@@ -1,0 +1,5 @@
+{
+  "_note": "Seconds and test counts per spec file, from the SHARD-TIME lines at the end of each CI playwright shard's log (tools/shard-times.js). Read by tools/shard-plan.js. Refresh from one green run now and then; a file missing here is weighed by its test count.",
+  "seconds": {},
+  "tests": {}
+}
