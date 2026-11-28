@@ -1015,12 +1015,12 @@ if (!window.DraftCutView) {
       ? ((split.mainJoistDepthIn ?? main.joistDepthIn) + (split.mainSheathingIn ?? main.sheathingIn)) / 12
       : pkgFt(3);
     const place = {};
-    place[3] = { floorTop: 0, floorBottom: -mainPkgFt, wallTop: storeyWallFt(env, 3, split.mainWallHeightFt) };
+    place[3] = { floorTop: 0, floorBottom: -mainPkgFt, wallTop: storeyWallFt(env, 3, split.mainWallHeightFt, [window.DraftLevelAssembly.DEFAULT_WALL_TOP_FT]) };
     const entrySill = -mainPkgFt - split.woodFillHeightFt;
     place[2] = { floorBottom: entrySill, floorTop: entrySill + pkgFt(2), wallTop: -mainPkgFt };
     if (split.upper && ids.includes(4)) {
       const deck = place[2].floorTop + split.upperDeckAboveEntryFt;
-      place[4] = { floorTop: deck, floorBottom: deck - pkgFt(4), wallTop: deck + storeyWallFt(env, 4, split.upperWallHeightFt) };
+      place[4] = { floorTop: deck, floorBottom: deck - pkgFt(4), wallTop: deck + storeyWallFt(env, 4, split.upperWallHeightFt, [window.DraftLevelAssembly.DEFAULT_WALL_TOP_FT]) };
     }
     // Everything else stacks on the last FULL storey below it in the list.
     let under = place[3];
@@ -1055,13 +1055,13 @@ if (!window.DraftCutView) {
   // plate, and are left out here the way garageOfWall leaves them out of
   // every other house question -- an untagged old garage must not outvote
   // the house.
-  function storeyWallFt(env, levelId, projectFt) {
+  function storeyWallFt(env, levelId, projectFt, alsoProject) {
     const LA = window.DraftLevelAssembly;
     if (!LA || !LA.storeyWallHeightFt || typeof env.walls !== 'function') return projectFt;
     const cache = {};
     const walls = (env.walls() || []).filter(wall => Number(wall.levelId) === Number(levelId)
       && !(typeof env.garageOutlines === 'function' && garageOfWall(wall, env, cache)));
-    return LA.storeyWallHeightFt(walls, levelId, projectFt);
+    return LA.storeyWallHeightFt(walls, levelId, projectFt, alsoProject);
   }
 
   function sectionLevelStack(env) {

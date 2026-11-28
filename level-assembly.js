@@ -511,7 +511,10 @@ if (!window.DraftLevelAssembly) {
   // storey with nothing drawn on it is not a storey at height zero.
   const LEGACY_WALL_TOP_FT = 8;
   const STOREY_MIN_WALL_FT = 5;
-  const storeyWallHeightFt = (walls, levelId, projectFt) => {
+  // `alsoProject`: more heights the caller knows mean "on PROJECT" -- a
+  // split's MAIN and OVER GARAGE pass the plain 8'-1 1/8", which is what a
+  // wall with no stored height reads as, and what no split row ever is.
+  const storeyWallHeightFt = (walls, levelId, projectFt, alsoProject = []) => {
     const project = Number(projectFt);
     const near = (a, b) => Math.abs(a - b) < 1 / 192;   // 1/16"
     const tally = new Map();
@@ -523,7 +526,8 @@ if (!window.DraftLevelAssembly) {
       if (!Number.isFinite(top) || top < STOREY_MIN_WALL_FT) return;
       const len = Math.hypot((wall.end?.x ?? 0) - (wall.start?.x ?? 0), (wall.end?.z ?? 0) - (wall.start?.z ?? 0));
       if (!(len > 0)) return;
-      if (near(top, LEGACY_WALL_TOP_FT) || near(top, project)) top = project;
+      if (near(top, LEGACY_WALL_TOP_FT) || near(top, project)
+        || (alsoProject || []).some(h => near(top, Number(h)))) top = project;
       const key = Math.round(top * 192);
       const was = tally.get(key) || { top, len: 0 };
       was.len += len;
