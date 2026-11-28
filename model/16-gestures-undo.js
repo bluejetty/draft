@@ -173,7 +173,7 @@
   const cancelGestures = () => {
     const had = !!(drawStart || rulerFrom || cutStart || beamStart || elevLineStart
       || elevSnapStart || elevShapePts.length || elevDimPts.length
-      || outlineCorners.length || floorCorners.length || shapeCorners.length || dimPoints.length
+      || outlineCorners.length || floorCorners.length || shapeCorners.length || holeCorners.length || dimPoints.length
       || stretchState.a || stairHand.at || draftCommandsBusy());
     if (typeof lineArcCancel === 'function') lineArcCancel();
     draftCommandsCancel();
@@ -202,6 +202,7 @@
     outlineCorners = [];
     floorCorners = [];
     shapeCorners = [];
+    holeCorners = [];
     outlineFamily = null;
     return had;
   };
@@ -527,6 +528,7 @@
     }
     if (hit.type === 'stair') return 'STAIR';
     if (hit.type === 'shape') return 'SHAPE';
+    if (hit.type === 'hole') return 'OPENING';
     if (hit.type === 'outline') return it.garage ? 'OUTLINE (GARAGE)' : 'OUTLINE';
     if (hit.type === 'roof') return `ROOF ${it.pitch ?? '?'}:12`;
     return String(hit.type || '').toUpperCase();
@@ -635,6 +637,7 @@
       // 20 Oct: "paste the properties of that door to another existing door
       // which the user would like to change"); bare wall takes a new one.
       brushWarnClear();
+      if (holeHost && holePress(at)) return;
       if (brushHas('fenestration')) {
         const hit = brushHitAt(at);
         if (hit?.type === 'fenestration') { brushDust(hit); return; }
@@ -806,7 +809,7 @@
     // wall's ends drag): the same handles, the same drag. Their corners are
     // plain points, never a wall's node or a link -- the format keeps a
     // floor's and a shape's corners as numbers.
-    const loopKind = selection.length === 1 && ['roomtag', 'shape', 'floor'].includes(selection[0].type)
+    const loopKind = selection.length === 1 && ['roomtag', 'shape', 'floor', 'hole'].includes(selection[0].type)
       && filterAllows(selection[0].type) && roomShapeOf(selection[0].item) ? selection[0].type : null;
     const shapedTag = loopKind ? selection[0].item : null;
     const handle = shapedTag ? roomHandleAt(shapedTag, at) : null;
@@ -1788,7 +1791,7 @@
             const next = pts[(i + 1) % pts.length], prev = pts[(i - 1 + pts.length) % pts.length];
             if (pts.length > 3 && (same(pts[i], next) || same(pts[i], prev))) pts.splice(i, 1);
             const crossed = window.DraftGeometry2D.selfIntersects(pts);
-            const split = crossed ? splitCrossedLoopItem(tag, md.loopKind, pts, md.before) : null;
+            const split = crossed && md.loopKind !== 'hole' ? splitCrossedLoopItem(tag, md.loopKind, pts, md.before) : null;
             if (split) {
               markDirty();
               setSelection(split.map(item => ({ type: md.loopKind, item })));
@@ -1805,7 +1808,7 @@
               markDirty();
               sayOnStrip(linked
                 ? `Corner linked to the wall\u2019s ${byFace ? 'corner' : 'node'} \u2014 the floor follows the wall now. UNDO frees it.`
-                : `${md.loopKind === 'roomtag' ? (tag.name || 'ROOM') : md.loopKind === 'floor' ? 'The floor' : 'The shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}.`);
+                : `${md.loopKind === 'roomtag' ? (tag.name || 'ROOM') : md.loopKind === 'floor' ? 'The floor' : md.loopKind === 'hole' ? 'The opening' : 'The shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}.`);
             }
           } else {
             tag.points = md.before.points;

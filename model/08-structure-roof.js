@@ -1171,6 +1171,9 @@
     // lines, can they be selectable so i can move some if there is a better
     // position"). It deletes like the rest; it is not copied.
     dimension: 'dimensions',
+    // A HOLE CUT IN A FLOOR OR ROOF BY HAND (model/11 commitHole): picked
+    // from inside it, deleted alone. Not copied: it is bound to its host.
+    hole: 'surfaceOpenings',
   });
 
   // HELD BY COPY ONLY WHERE A PASTE CAN LAND IT. A fixture rides a wall by
@@ -1199,7 +1202,7 @@
   // and paste it on that story, and the properties change if he does it").
   // Where it lands is pasteHeld's: on the ROOF plan it is the top roof, on a
   // storey it is that storey's lower roof (SITS ON the storey under it).
-  const NOT_COPIED = new Set(['roomtag']);
+  const NOT_COPIED = new Set(['roomtag', 'hole']);
 
   // DELETE A POINT, NOT THE LINE (Movie, 20 Oct): "rather than the dimension
   // line disappearing only that 'point' will no longer be measured and the
@@ -1320,6 +1323,18 @@
       sayOnStrip(`The footprint is off the site${over.length ? ' and its roof with it' : ''}`
         + `${storey ? ` \u2014 any walls on ${storey.name} still stand` : ''}. UNDO puts it back.`);
       return true;
+    }
+    // A FLOOR OR ROOF TAKES THE HOLES CUT IN IT BY HAND: a hole in nothing
+    // is nothing. Each is its own undo step, batched with the host's by
+    // deleteSelection, so one UNDO puts the host and its holes back.
+    if (entry.type === 'floor' || entry.type === 'roof') {
+      const holes = drawing.surfaceOpenings || [];
+      holes.filter(hole => handHole(hole) && hole.hostType === entry.type
+        && String(hole.hostId) === String(entry.item.id)).forEach(hole => {
+        const index = holes.indexOf(hole);
+        holes.splice(index, 1);
+        undoStack.push({ kind: 'remove-item', list: holes, index, item: hole });
+      });
     }
     if (entry.type === 'roof') return deleteRoofPiece(entry.item);
     const key = SELECTION_LISTS[entry.type];
