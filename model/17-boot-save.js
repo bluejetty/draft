@@ -417,7 +417,7 @@
     // Nothing is on the screen yet here -- boot has not adopted anything --
     // so there is nothing to lose and nothing to ask about.
     if (wantsBlank && !newForProject) {
-      await adoptAndShow(blankDrawingFile());
+      if (await adoptAndShow(blankDrawingFile())) await claimAndKeepLease();
       return;
     }
     if (!file) {
@@ -426,7 +426,10 @@
         backToProject();
         return;
       }
-      await adoptAndShow(blankDrawingFile());
+      // A FIRST VISIT IS STILL A DRAWING TO EDIT. Without the lease SAVE
+      // stays dead on a brand-new page with nothing stored, so the very first
+      // house a drafter draws could not be kept.
+      if (await adoptAndShow(blankDrawingFile())) await claimAndKeepLease();
       return;
     }
 
@@ -466,8 +469,7 @@
     // CLAIMED ONCE THERE IS SOMETHING TO EDIT. A page that failed to load a
     // drawing has nothing to protect and should not hold the lease shut against
     // a page that does.
-    await askForLease();
-    startLeaseHeartbeat();
+    await claimAndKeepLease();
   };
 
   // ── the Write Tier ──────────────────────────────────────────────────────────────────
@@ -1730,6 +1732,13 @@
     paintLease();
     if (wasTakenOver && !takeover && elsewhereNote) elsewhereNote.hidden = false;
     return true;
+  };
+
+  // Claim the lease and keep it beating: every way boot ends with a drawing
+  // on the screen to edit ends here.
+  const claimAndKeepLease = async () => {
+    await askForLease();
+    startLeaseHeartbeat();
   };
 
   const startLeaseHeartbeat = () => {
