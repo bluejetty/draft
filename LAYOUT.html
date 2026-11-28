@@ -118,6 +118,7 @@
 <script src="./footing-outline.js"></script>
 <script src="./plan-composition.js"></script>
 <script src="./layout-plan.js"></script>
+<script src="./viewport-kit.js"></script>
 <!-- SAVE DXF: the sheets as AutoCAD files for an engineer. -->
 <script src="./dxf-writer.js"></script>
 <script src="./pdf-writer.js"></script>
@@ -1319,33 +1320,9 @@ const EDGE_BAND_TOUCH_PX = 16;
 const GRIP_CURSORS = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize',
   nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' };
 
-// Architectural scales: label, paperInchesPerFoot
-const SCALES = [
-  { label: '1/16" = 1\'-0"', pif: 1/16 },
-  { label: '3/32" = 1\'-0"', pif: 3/32 },
-  { label: '1/8" = 1\'-0"',  pif: 1/8  },
-  { label: '3/16" = 1\'-0"', pif: 3/16 },
-  { label: '1/4" = 1\'-0"',  pif: 1/4  },
-  { label: '3/8" = 1\'-0"',  pif: 3/8  },
-  { label: '1/2" = 1\'-0"',  pif: 1/2  },
-  { label: '3/4" = 1\'-0"',  pif: 3/4  },
-  { label: '1" = 1\'-0"',    pif: 1    },
-  // THE ENGINEER'S SCALES, for the site plan (Movie, 16 Oct: "when the lots
-  // are larger i may have problems"): 1" = 10' up to 1" = 500' for an
-  // acreage. pif is paper inches per FOOT, so 1" = 10' is 1/10.
-  { label: '1" = 10\'',  pif: 1/10 },
-  { label: '1" = 20\'',  pif: 1/20 },
-  { label: '1" = 30\'',  pif: 1/30 },
-  { label: '1" = 40\'',  pif: 1/40 },
-  { label: '1" = 50\'',  pif: 1/50 },
-  { label: '1" = 60\'',  pif: 1/60 },
-  { label: '1" = 80\'',  pif: 1/80 },
-  { label: '1" = 100\'', pif: 1/100 },
-  { label: '1" = 200\'', pif: 1/200 },
-  { label: '1" = 300\'', pif: 1/300 },
-  { label: '1" = 400\'', pif: 1/400 },
-  { label: '1" = 500\'', pif: 1/500 },
-];
+// Architectural scales: label, paperInchesPerFoot -- shared with the REAL
+// ESTATE PLAN through viewport-kit.js, so the two sheets offer one list.
+const SCALES = window.DraftViewportKit.SCALES;
 
 // THE ARTWORK'S OWN BOX in a logo picture: what differs from the colour the
 // four corners agree on (transparent counts as one colour). Corners that
@@ -1372,51 +1349,9 @@ const trimBox = (g, w, h) => {
   return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 };
 
-// A SCALE'S NAME, for any pif: the list's own label when it is on the list,
-// else one written the way the list writes its two kinds -- an engineer's
-// "1\" = N'" when a whole number of feet goes to the inch, an architect's
-// "x\" = 1'-0\"" otherwise. A scale typed into CHANGE SCALE? is named too.
-const scaleLabelOf = pif => {
-  if (!(pif > 0)) return '';
-  const listed = SCALES.find(s => Math.abs(s.pif - pif) < 1e-9);
-  if (listed) return listed.label;
-  const feet = 1 / pif;
-  if (feet >= 1 && Math.abs(feet - Math.round(feet)) < 1e-6) return `1" = ${Math.round(feet)}'`;
-  for (const den of [2, 4, 8, 16, 32, 64]) {
-    const num = pif * den;
-    if (Math.abs(num - Math.round(num)) < 1e-6) {
-      const n = Math.round(num);
-      const whole = Math.floor(n / den), rest = n % den;
-      const g = (a, b) => (b ? g(b, a % b) : a);
-      const frac = rest ? `${rest / g(rest, den)}/${den / g(rest, den)}` : '';
-      return `${whole ? whole + (frac ? ' ' : '') : ''}${frac}" = 1'-0"`;
-    }
-  }
-  return `1" = ${Math.round(feet * 100) / 100}'`;
-};
-// WHAT A DRAFTER TYPES FOR A SCALE: 1/8" = 1'-0", 3/16, 1" = 25', 1"=25',
-// 25' or 1:300. A bare fraction or inch figure is inches to the foot; a
-// figure with ' (or 1" = N') is feet to the inch; 1:N is a ratio. Null for
-// anything else.
-const parseScale = text => {
-  const t = String(text || '').trim().replace(/\s+/g, '').replace(/[\u2019\u2032]/g, "'").replace(/[\u201d\u2033]/g, '"');
-  if (!t) return null;
-  const num = str => {
-    const m = /^(\d+(?:\.\d+)?)(?:-?(\d+)\/(\d+))?$|^(\d+)\/(\d+)$/.exec(str);
-    if (!m) return null;
-    if (m[4]) return Number(m[4]) / Number(m[5]);
-    return Number(m[1]) + (m[2] ? Number(m[2]) / Number(m[3]) : 0);
-  };
-  let m = /^1:(\d+(?:\.\d+)?)$/.exec(t);
-  if (m) return Number(m[1]) > 0 ? 12 / Number(m[1]) : null;
-  m = /^1"?=(\d+(?:\.\d+)?)'$/.exec(t);
-  if (m) return Number(m[1]) > 0 ? 1 / Number(m[1]) : null;
-  m = /^(\d+(?:\.\d+)?)'$/.exec(t);
-  if (m) return Number(m[1]) > 0 ? 1 / Number(m[1]) : null;
-  m = /^([\d./-]+)"?(?:=1'(?:-0"?)?)?$/.exec(t);
-  if (m) { const v = num(m[1]); return v > 0 ? v : null; }
-  return null;
-};
+// A SCALE'S NAME, and WHAT A DRAFTER TYPES FOR ONE: viewport-kit.js, shared
+// with the REAL ESTATE PLAN.
+const { scaleLabelOf, parseScale } = window.DraftViewportKit;
 
 // The auto composer's ladder, largest first: the working plan scale, then the
 // honest steps down. Largest first, first rung that fits. 3/32" is the floor —
@@ -1976,7 +1911,10 @@ class Component extends PageLogic {
       // A SET LAID OUT BEFORE THE LOCK, or one whose house has changed since,
       // comes in lined up: each locked plan's drawing slides inside its
       // window onto the group's spot. Saved with the next change.
-      else this.state.viewports = this._alignLocked();
+      else {
+        this._dropProjectDetails();
+        this.state.viewports = this._alignLocked();
+      }
       this._fitPaper();
       this._draw();
       // The sheet as it arrived is the state the first change undoes TO.
@@ -1987,6 +1925,28 @@ class Component extends PageLogic {
       if (!document.body.dataset.layoutSaveSeq) document.body.dataset.layoutSaveSeq = '0';
       this._adoptHouseLibrary();
     });
+  }
+
+  // PROJECT'S WALL SECTION OFF A SAVED SET TOO (jb, 28 Nov 2026: old saved
+  // layouts drop it on their own). The deal and + ADD VIEWPORT stopped
+  // making it the same day; a set arranged by hand before then still held
+  // the TYP. WALL SECTION and its EAVE / FLOOR / FOOTING details, drawn off
+  // PROJECT's numbers rather than the house. They come off on the way in;
+  // a sheet they leave with nothing on it goes too, and the sheets after it
+  // move up so the numbers stay 1, 2, 3. A sheet that also holds something
+  // else keeps it. Saved with the next change, like the locked line-up.
+  _dropProjectDetails() {
+    const viewports = this.state.viewports || [];
+    if (!viewports.some(isDetail)) return;
+    const held = new Set(viewports.filter(isDetail).map(viewport => viewport.sheet || 1));
+    const kept = viewports.filter(viewport => !isDetail(viewport));
+    const emptied = [...held].filter(sheet => !kept.some(viewport => (viewport.sheet || 1) === sheet))
+      .sort((a, b) => a - b);
+    const sheets = (this.state.sheets || []).filter((_, i) => !emptied.includes(i + 1));
+    const moved = sheet => sheet - emptied.filter(gone => gone < sheet).length;
+    this.state.sheets = sheets;
+    this.state.viewports = kept.map(viewport => (emptied.length
+      ? { ...viewport, sheet: moved(viewport.sheet || 1) } : viewport));
   }
 
   // THE LIBRARY THE HOUSE LOADED (MODEL's DETAILS tab, jb 20 Nov 2026: "a
@@ -3063,14 +3023,12 @@ class Component extends PageLogic {
     deal('FOUNDATION', [planSheet(1, 'foundation')]);
     if (!sectionViews.length) deal('SECTIONS');
     sectionViews.forEach(view => deal('SECTIONS', [view]));
-    // THE WALL SECTION AND ITS THREE DETAILS (jb, 9 Nov), on one sheet after
-    // the sections: the whole stack at 1/2" with the eave, the floor and the
-    // footing blown up beside it. Only when the drawing has a floor to stand
-    // a wall on -- the section is built off PROJECT's numbers, not drawn.
-    if (this._wallSection()) {
-      deal('WALL SECTION', (window.DraftWallSection?.DETAIL_IDS || [])
-        .map(detail => sized({ kind: 'detail', detail })));
-    }
+    // NO WALL SECTION SHEET (jb, 28 Nov 2026): the typical wall section and
+    // its eave / floor / footing details were built off PROJECT's pitch,
+    // overhang, heel and level numbers, not off the roof and walls drawn, so
+    // they could disagree with the house. jb: sections come from the actual
+    // house only -- S1, S2 above -- "we won't need those". A layout that
+    // already holds one keeps painting it until the drafter deletes it.
     // The basement after the sections and before ELECTRIC (Movie, 1 Oct).
     const basement = planSheet(1, 'plan');
     if (basement) deal('BASEMENT PLAN', [basement]);
@@ -3147,40 +3105,10 @@ class Component extends PageLogic {
           viewports.push({ ...base, kind: 'section', cutId: view.cutId });
         } else if (view.kind === 'schedule') {
           viewports.push({ ...base, kind: 'schedule', table: view.table, pif: SCHEDULE_PIF });
-        } else if (view.kind === 'detail') {
-          viewports.push({ ...base, kind: 'detail', detail: view.detail });
         } else {
           viewports.push({ ...base, kind: 'elevation', elevId: view.elevId });
         }
       };
-      // THE WALL SECTION SHEET: the section stands in the left share of the
-      // region at the biggest rung up to 1/2" that fits its height; the
-      // details stack down the right share at the biggest rung up to 1" at
-      // which all three fit, each centred in its column.
-      if (views.every(isDetail)) {
-        const section = views.find(view => view.detail === 'wallsection');
-        const details = views.filter(view => view.detail !== 'wallsection');
-        const gap = COMPOSE_GAP_IN;
-        const left = { ...region, w: details.length ? region.w * 0.56 - gap / 2 : region.w };
-        const right = { ...region, x: region.x + region.w * 0.56 + gap / 2, w: region.w * 0.44 - gap / 2 };
-        if (section) {
-          const own = this._detailPif(section, left);
-          commit(section, left.x + left.w / 2, left.y + (left.h - COMPOSE_LABEL_IN) / 2, null, own);
-        }
-        if (details.length) {
-          const share = { ...right, h: (right.h - (details.length - 1) * gap) / details.length };
-          const own = Math.min(...details.map(view => this._detailPif(view, share)));
-          const tall = view => view.hFt * own;
-          const stackH = details.reduce((sum, view) => sum + tall(view) + COMPOSE_LABEL_IN, 0)
-            + gap * (details.length - 1);
-          let y = right.y + Math.max(0, (right.h - stackH) / 2);
-          details.forEach(view => {
-            commit(view, right.x + right.w / 2, y + tall(view) / 2, null, own);
-            y += tall(view) + COMPOSE_LABEL_IN + gap;
-          });
-        }
-        return;
-      }
       if (cutSheet) {
         windowsFor(views, pifs, region).forEach(({ view, xIn, yIn, crop, pif: own }) => commit(view, xIn, yIn, crop, own));
         return;
@@ -5036,51 +4964,10 @@ class Component extends PageLogic {
   // viewport draws that a hologram never did: its dimension strings, its
   // notes and lines, and its structure. ADVANCED is every layer the
   // STANDARDS table names, one chip each.
+  // The rows themselves live in viewport-kit.js, shared with the REAL
+  // ESTATE PLAN's own SHOW LAYERS (jb, 28 Nov 2026).
   static get VIEWPORT_LAYER_GROUPS() {
-    return [
-      // OUTLINE rides WALLS (jb, 25 Nov 2026): a hologram's dashed
-      // footprint stayed on with every row off.
-      { id: 'walls', label: 'WALLS', layers: ['A-WALL-EXT', 'A-WALL-INT', 'A-WALL-PATT', 'OUTLINE'] },
-      { id: 'openings', label: 'DOORS & WINDOWS', layers: ['A-DOOR', 'A-GLAZ'] },
-      { id: 'fixtures', label: 'FIXTURES / CABINETS', layers: ['A-FIXT', 'E-POWER'] },
-      { id: 'flooring', label: 'FLOORING / AREAS', layers: ['A-FL', 'A-FL-DECK', 'A-FL-FLOORING', 'SHAPE'] },
-      // TEXT, ALL OF IT OR ONE KIND (jb, 25 Nov 2026): a press on the row is
-      // every kind; hover (or the arrow) shows each kind on its own.
-      // ANNOTATION TEXT is the NOTES layer, so it also rides NOTES & LINES.
-      // BUILTINS rides two text ids plan-composition.js stops the
-      // lettering under (TEXT_IDS), not layers anything is filed on.
-      { id: 'text', label: 'TEXT & ROOM NAMES', layers: ['ROOM-IDS-AREA', 'A-DIMS-WIN', 'A-DIMS-DOOR',
-        'A-DIMS-EQUIP', 'A-ANNO-NOTE', 'BUILTIN-TEXT'],
-      subs: [
-        { id: 'text-door', label: 'DOOR TEXT', layers: ['A-DIMS-DOOR'] },
-        { id: 'text-room', label: 'ROOM NAMES', layers: ['ROOM-IDS-AREA'] },
-        { id: 'text-window', label: 'WINDOW TEXT', layers: ['A-DIMS-WIN'] },
-        { id: 'text-note', label: 'ANNOTATION TEXT', layers: ['A-ANNO-NOTE'] },
-        // CABINETS AND EVERYTHING ELSE IN ONE ROW (jb: "change CABINET TEXT
-        // to BUILTINS TEXT ... put everything else in there").
-        { id: 'text-builtin', label: 'BUILTINS TEXT', layers: ['A-DIMS-EQUIP', 'BUILTIN-TEXT'],
-          title: 'Cabinets, bath and laundry pieces, stairs, beam and joist tags, pile marks, shape labels' },
-      ] },
-      // DIMENSIONS BY KIND the same way (jb, 25 Nov 2026), one row per
-      // A-DIMS layer the STANDARDS table names. A-DIMS-EQUIP (cabinet size
-      // tags) is BUILTINS TEXT now.
-      { id: 'dims', label: 'DIMENSIONS', layers: ['A-DIMS', 'A-DIMS-OVR', 'A-DIMS-EXT', 'A-DIMS-INT',
-        'A-DIMS-FENS', 'A-DIMS-COLS', 'A-DIMS-HAND'],
-      subs: [
-        { id: 'dims-fens', label: 'FENESTRATION DIMS', layers: ['A-DIMS-FENS'],
-          title: 'The string locating window and door centres from the corners' },
-        { id: 'dims-ext', label: 'EXT DIMS', layers: ['A-DIMS-EXT'], title: 'Overhang string and outline jogs' },
-        { id: 'dims-int', label: 'INT DIMS', layers: ['A-DIMS-INT'], title: 'Wall faces and items inside the footprint' },
-        { id: 'dims-ovr', label: 'OVERALL DIMS', layers: ['A-DIMS-OVR'], title: 'The footprint corner to corner' },
-        { id: 'dims-cols', label: 'STRUCTURE DIMS', layers: ['A-DIMS-COLS'], title: 'Column and beam locations' },
-        { id: 'dims-hand', label: 'HAND DIMS', layers: ['A-DIMS-HAND'], title: 'Drawn with the DIMENSION tool' },
-        { id: 'dims-special', label: 'SPECIAL DIMS', layers: ['A-DIMS'], title: 'Dimensions for cases the other rows do not cover (A-DIMS)' },
-      ] },
-      // A-SITE is the SITE plan's lot line (jb, 25 Nov 2026).
-      { id: 'notes', label: 'NOTES & LINES', layers: ['A-ANNO-NOTE', 'draft', 'A-SITE'] },
-      { id: 'structure', label: 'STRUCTURE / ROOF', layers: ['S-BEAM', 'S-SLAB', 'S-FDN', 'S-COL-FOOTING',
-        'S-FOOTING', 'A-STR', 'A-STR-DECK', 'A-ROOF'] },
-    ];
+    return window.DraftViewportKit.layerGroups();
   }
 
   _viewportLayersOff(viewport) {
@@ -5457,16 +5344,16 @@ class Component extends PageLogic {
       ({ kind: 'section', cutId: cut.id, label: `SECTION ${cut.name}` }));
     const shelves = (this._shelfLevels || []).map(level =>
       ({ kind: 'plan', levelId: level.id, label: `${level.name} PLAN` }));
-    // THE SCHEDULES AND THE DETAILS (jb, 9 Nov), offered whether or not the
-    // drawing has an opening or a wall yet, like every other view here.
+    // THE SCHEDULES (jb, 9 Nov), offered whether or not the drawing has an
+    // opening yet, like every other view here. NOT PROJECT'S WALL SECTION OR
+    // ITS DETAILS (jb, 28 Nov 2026: "don't allow it to be added for a
+    // viewport") -- they came off PROJECT's numbers, not the house drawn.
+    // The drafter's own details come from a DETAILS LIBRARY below.
     const schedules = siteOnly || !this._saved ? [] : SCHEDULE_TABLES.map(table =>
       ({ kind: 'schedule', table, label: table === 'door' ? 'DOOR SCHEDULE' : 'WINDOW SCHEDULE' }));
-    const WS = window.DraftWallSection;
-    const details = siteOnly || !this._saved || !WS ? [] : WS.DETAIL_IDS.map(detail =>
-      ({ kind: 'detail', detail, label: WS.DETAIL_TITLES[detail] }));
     return [['PLANS', this._saved ? plans : []], ['FLOOR LAYOUTS', this._saved ? floors : []],
       ['SHELVES', shelves], ['ELEVATIONS', this._saved ? elevations : []], ['SECTIONS', sections],
-      ['SCHEDULES', schedules], ['DETAILS', details],
+      ['SCHEDULES', schedules],
       // THE HOUSE IN 3D (jb, 27 Nov 2026), turned to taste once placed.
       ['3D VIEW', siteOnly || !this._saved ? [] : [{ kind: 'view3d', label: '3D VIEW' }]]]
       .filter(([, list]) => list.length);
@@ -6263,10 +6150,17 @@ class Component extends PageLogic {
 
     // SIZE THEN WAY UP, never width-by-height: `17" × 11"` for a landscape
     // ledger read as a bug to the first draftsman who saw it (9 Nov).
+    //
+    // WITH NOTHING SELECTED IT READS THE SHEET'S SCALE, the same words as the
+    // title block (audit 27 Nov 2026: the site sheet's title block said
+    // 1" = 10' while this line said 1/4" = 1'-0", the next placement's scale,
+    // which nothing on the sheet is drawn at). An empty sheet has no scale of
+    // its own, so it still shows the one the next viewport will take.
+    const sheetScale = selectedPif == null ? this._titleblockInfo().scale : '';
     document.querySelector('[data-sheet-readout]').textContent =
       `${window.DraftTitleblock.paperOnSheet(paperKey, orientation).short}  ·  ${selectedPif != null
         ? (scaleLabelOf(selectedPif) || 'AS NOTED')
-        : SCALES[activeScale].label}`;
+        : (sheetScale || SCALES[activeScale].label)}`;
 
     this._paintProfileDialog();
     this._paintEditInModel();

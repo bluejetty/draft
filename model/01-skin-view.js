@@ -1,4 +1,4 @@
-// MODEL.html's page script, part 1 of 17: the skin, zoom and pan, world to screen, the boneyard's state, the photo, a room tag's shape, ZOOM TO FILL, what holds a floor up.
+// MODEL.html's page script, part 1 of 22: the skin, zoom and pan, world to screen, the boneyard's state, the photo, a room tag's shape, ZOOM TO FILL, what holds a floor up.
 //
 // Stage 2 of the split (Movie, 24 Oct: "how can we reduce the MODEL.html
 // size in a nice organized way"): the one script the page carried, cut
@@ -206,6 +206,12 @@
   // active" for exactly as long as one synchronous draw, restored in a
   // `finally` so a throwing painter cannot leave the page pointing at a seat.
   let thumbTarget = null;
+  // THE JOIST ARROWS, SMALLER IN A SEAT (jb, 28 Nov 2026: "reduce the arrow
+  // end size for the layout views ... they are too big in those little
+  // viewports"). The heads are 11 px on the sheet, a sixth of an 82 px seat,
+  // so a seat draws the arrow at this share of its sheet size
+  // (paintJoistCallouts, paintLines). The sheet and print are as they were.
+  const SEAT_JOIST_INK = 0.4;
   let drawing = null;
   // The bucket revision the drawing was read at, handed back as `ifRev` on
   // save so a write that would land on top of someone else's is REFUSED
@@ -1148,6 +1154,12 @@
     // licence to re-zoom the drafter's page inside a rail change. The gap is
     // written up rather than smuggled; pressing 0 on ROOF still fits to
     // nothing, and that is one line to change when somebody rules on it.
+    //
+    // RULED, FOR ROOF ONLY (audit 27 Nov 2026, jb 28 Nov "sure why not"):
+    // the ROOF plan opened at scale 6 round the world origin, the house small
+    // and off to one side, while every floor plan filled the sheet. fit()
+    // now asks for roofs and outlines on the ROOF level, which holds nothing
+    // else to frame; every other level's default zoom is untouched.
     if (wide) {
       roofs().forEach(r => (r.points || []).forEach(p => pts.push(p)));
       outlines().forEach(o => (o.points || []).forEach(p => pts.push(p)));
@@ -1319,7 +1331,9 @@
   const fit = (wide = false, margin = 0.86) => {
     // 0 TO FIT on an elevation: back to the painter's own fit.
     elevPin = null; elevPinFor = null;
-    const own = allPoints(wide);
+    // THE ROOF PLAN FRAMES ITS ROOFS (see allPoints): it has no walls, lines
+    // or floors of its own, so without them the fit found nothing at all.
+    const own = allPoints(wide || activeLevelId() === ROOF_LEVEL_ID);
     // A SEAT OF HOLOGRAMS ALONE (jb, 24 Nov 2026: a file of PHASE 1/2/3
     // SUITES and nothing else had a blank rail) frames the holograms, since
     // there is no house of its own to frame. The ROOF and SITE seats take in
@@ -1329,8 +1343,21 @@
     // of its own: the buildings on it are the holograms, so the seat draws
     // them (paintPlanThumb) and takes them into its frame as the site does.
     const siteSeat = thumbTarget && activeLevelId() === SITE_LEVEL_ID;
+    // AND THE BUILDING ITSELF (jb, 28 Nov 2026: "the site plan layout small
+    // window is zooming in too far"). The seat paints the footprint and its
+    // roof through drawSitePlan, but `own` is only the SITE level's records:
+    // with no lot drawn it was empty, the fit fell to 6 px/ft at the origin,
+    // and the seat showed one corner of the house. Frame what is painted.
+    const siteParts = () => {
+      const LP = window.DraftLayoutPlan;
+      if (!LP || typeof LP.sitePlanParts !== 'function') return [];
+      const { lot, bodies, roofs } = LP.sitePlanParts(drawing);
+      return [lot, ...bodies, ...roofs].filter(Boolean)
+        .flatMap(item => item.points || [])
+        .filter(p => Number.isFinite(p?.x) && Number.isFinite(p?.z));
+    };
     const pts = shootingPaper ? own
-      : siteSeat ? own.concat(thumbHologramPoints())
+      : siteSeat ? own.concat(thumbHologramPoints(), siteParts())
       : thumbTarget ? (own.length ? own : thumbHologramPoints())
       : own.concat(hologramFramePoints());
     // THE EMPTY TEST STILL STANDS HERE FOR EVERY OTHER LEVEL, and only moves
@@ -1734,7 +1761,7 @@
       // unless the line was given a colour of its own.
       if (line.joist && R.drawJoistCallout2D) {
         R.drawJoistCallout2D(ctx, toS, { start: line.start, end: line.end, text: line.joist.text, side: line.joist.side, warn: line.joist.warn },
-          paintEnv(), { color: line.color || null });
+          paintEnv(), { color: line.color || null, inkScale: thumbTarget ? SEAT_JOIST_INK : 1 });
         return;
       }
       const ink = LS ? LS.strokeFor(line) : { lineWidth: 1, dash: [], color: null };
@@ -2096,7 +2123,7 @@
     if (!B?.joistCalloutSeeds || !R.drawJoistCallout2D) return;
     const seeds = B.joistCalloutSeeds(drawing, Number(activeLevelId()), belowBeams);
     seeds.forEach(seed => {
-      const at = R.drawJoistCallout2D(ctx, toS, seed, env);
+      const at = R.drawJoistCallout2D(ctx, toS, seed, env, { inkScale: thumbTarget ? SEAT_JOIST_INK : 1 });
       if (at) joistCalloutHits.push({ ...at, seed });
     });
     canvas.setAttribute('data-joist-callouts', String(joistCalloutHits.length));
