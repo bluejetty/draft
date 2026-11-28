@@ -68,9 +68,11 @@ if (!window.DraftBoneWallet) {
   // (phase 6) the same; turning the house round on screen is free.
   // TAKE PHOTO in the viewer (jb, 28 Nov 2026: "make a photo 1 bone too")
   // is 1 a picture, taken once the picture is saved.
+  // The REAL ESTATE PLAN's one-sheet SAVE PDF (jb, 28 Nov 2026: "make the
+  // real estate PDF 1 bone"); its PRINT is CONSTRUCTION LAYOUT's printPackage.
   const COSTS = Object.freeze({
     buildHouse: 1, saveToComputer: 1, saveZip: 5, emailBackup: 1, printPackage: 2, savePdf: 5, saveDxf: 15,
-    export3d: 1, printModel: 1, photo3d: 1,
+    export3d: 1, printModel: 1, photo3d: 1, realEstatePdf: 1,
   });
   const STORAGE_KEY = 'draft-bone-wallet';
 
