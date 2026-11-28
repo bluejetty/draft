@@ -45,7 +45,7 @@ const MUTATIONS = [
     c => c.replace('foundationAttachment: split.foundationAttachment ?? top.attachment,',
       'foundationAttachment: top.attachment,')],
   ['a floor on the sill plate paints its band over the plate line', 'cut-view.js',
-    c => c.replace('const onSill = Math.abs(level.floorBottom - fdn.wallTop) < 0.01;', 'const onSill = false;')],
+    c => c.replace('const onSill = Math.abs(level.floorBottom - fdn.wallTop) < SAME_POINT_FT;', 'const onSill = false;')],
   ['a wall face strokes along its foot again', 'cut-view.js',
     c => c.replace("      ctx.lineTo(xb, yFoot);\n      ctx.strokeStyle = C.face; ctx.lineWidth = 1;",
       "      ctx.lineTo(xb, yFoot);\n      ctx.lineTo(xa, yFoot);\n      ctx.strokeStyle = C.face; ctx.lineWidth = 1;")],

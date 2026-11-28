@@ -26,6 +26,23 @@
 if (!window.DraftCutView) {
 (() => {
   const geo = () => window.DraftGeometry2D;
+  // ONE "SAME POINT" RULE FOR THE WHOLE PAINTER. Two heights, two stations
+  // along the cut or two plan points closer than this are the same point; a
+  // length shorter than this is no length at all. It is a millionth of a foot:
+  // big enough to swallow the rounding a sum of inches picks up in the
+  // computer, far too small to swallow anything a drafter drew. The audit of
+  // 27 Nov 2026 found the painter deciding "same point" with four different
+  // numbers (0.01, 0.001, 1e-6 and 1e-9 ft, plus 1e-7), and a notch 5/8" off
+  // a corner is exactly the size of mistake that mix lets through. Every one
+  // of those checks now reads this value; all 40 proto houses paint exactly
+  // the same strokes in every elevation and section before and after.
+  //
+  // WHAT IS DELIBERATELY NOT THIS RULE: a probe a hair inside a face to ask
+  // what skin is there (lines.plate - 0.01), pixel-sized minimums on screen,
+  // straight-line and facing tests that are not distances, and the looser
+  // reaches that catch a near miss on purpose (0.05 ft and up, each with its
+  // reason written beside it). Those are their own rules, not "same point".
+  const SAME_POINT_FT = 1e-6;
   // The style a door is drawn in on an elevation: one of the styles below,
   // or a single for anything else -- a door drawn before styles existed has
   // always been a single.
@@ -807,7 +824,7 @@ if (!window.DraftCutView) {
     if (!wall) return null;
     const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
     const len = Math.hypot(dx, dz);
-    if (!(len > 1e-6)) return null;
+    if (!(len > SAME_POINT_FT)) return null;
     let nx = -dz / len, nz = dx / len;
     const pts = garage.points || [];
     if (pts.length) {
@@ -832,7 +849,7 @@ if (!window.DraftCutView) {
   // elevation worked it out inline from the same three numbers.
   function doorPoint(wall, f) {
     const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
-    const t = len > 1e-6 ? f.offset / len : 0;
+    const t = len > SAME_POINT_FT ? f.offset / len : 0;
     return { x: wall.start.x + (wall.end.x - wall.start.x) * t,
       z: wall.start.z + (wall.end.z - wall.start.z) * t };
   }
@@ -1371,7 +1388,7 @@ if (!window.DraftCutView) {
     // A cut through a VERTEX crosses two edges at the same parameter and
     // would toggle twice, turning a solid floor into two runs meeting at a
     // point. Collapse those before walking.
-    const uniq = hits.filter((s, i) => i === 0 || s - hits[i - 1] > 1e-7);
+    const uniq = hits.filter((s, i) => i === 0 || s - hits[i - 1] > SAME_POINT_FT);
     const ranges = [];
     let inside = pointInPolygon(a, pts);
     let start = inside ? 0 : null;
@@ -1414,7 +1431,7 @@ if (!window.DraftCutView) {
       const last = merged[merged.length - 1];
       // Touching runs are one floor: two polygons meeting on a shared edge
       // are not a courtyard. Only a real opening survives this.
-      if (last && span.min <= last.max + 0.01) last.max = Math.max(last.max, span.max);
+      if (last && span.min <= last.max + SAME_POINT_FT) last.max = Math.max(last.max, span.max);
       else merged.push({ ...span });
     });
     return merged;
@@ -1560,7 +1577,7 @@ if (!window.DraftCutView) {
     const out = [0];
     for (let i = 0; i < n; i += 1) {
       const lift = heelLiftAt(roof, i);
-      if (lift > 0 && !out.some(v => Math.abs(v - lift) < 1e-9)) out.push(lift);
+      if (lift > 0 && !out.some(v => Math.abs(v - lift) < SAME_POINT_FT)) out.push(lift);
     }
     return out;
   }
@@ -1673,7 +1690,7 @@ if (!window.DraftCutView) {
           : null;
         const seat = efoot ? efoot.top : cap ? cap.top : foot;
         const postFoot = seat + (base ? base.liftIn / 12 : 0);
-        if (held.top <= postFoot + 0.01) return null;
+        if (held.top <= postFoot + SAME_POINT_FT) return null;
         return { column, point: p, foot: postFoot, seat, top: held.top,
           sizeIn: spec ? spec.sizeIn : POST_SIZE_IN, shape: spec ? spec.shape : 'square',
           cap, base, efoot, carries: held.roof ? 'roof' : 'floor', levelId: held.levelId ?? null };
@@ -1718,7 +1735,7 @@ if (!window.DraftCutView) {
     const byId = id => stack.floors.find(level => Number(level.id) === Number(id)) || null;
     const above = id => {
       const here = byId(id);
-      return here ? storeys.find(l => l.floorTop > here.floorTop + 0.01) || null : null;
+      return here ? storeys.find(l => l.floorTop > here.floorTop + SAME_POINT_FT) || null : null;
     };
     const below = level => (level
       ? storeys.filter(l => l.floorTop < level.floorTop - 0.5).pop() || null : null);
@@ -1842,8 +1859,8 @@ if (!window.DraftCutView) {
       if (p.z < rzLo) rzLo = p.z;
       if (p.z > rzHi) rzHi = p.z;
     }
-    if (pt.x < rxLo - 1e-6 || pt.x > rxHi + 1e-6
-      || pt.z < rzLo - 1e-6 || pt.z > rzHi + 1e-6) return null;
+    if (pt.x < rxLo - SAME_POINT_FT || pt.x > rxHi + SAME_POINT_FT
+      || pt.z < rzLo - SAME_POINT_FT || pt.z > rzHi + SAME_POINT_FT) return null;
     // THEN EACH EDGE'S OWN BOX. A point within 1e-6 of a segment is inside
     // that segment's box grown by 1e-6, so every edge whose distance could
     // have been small still reaches the test below. A face-wide box would not
@@ -1853,9 +1870,9 @@ if (!window.DraftCutView) {
       const poly = face.points;
       for (let i = 0; i < poly.length; i++) {
         const a = poly[i], b = poly[(i + 1) % poly.length];
-        if (pt.x < Math.min(a.x, b.x) - 1e-6 || pt.x > Math.max(a.x, b.x) + 1e-6
-          || pt.z < Math.min(a.z, b.z) - 1e-6 || pt.z > Math.max(a.z, b.z) + 1e-6) continue;
-        if (geo().pointToSegment(pt, { start: a, end: b }).d > 1e-6) continue;
+        if (pt.x < Math.min(a.x, b.x) - SAME_POINT_FT || pt.x > Math.max(a.x, b.x) + SAME_POINT_FT
+          || pt.z < Math.min(a.z, b.z) - SAME_POINT_FT || pt.z > Math.max(a.z, b.z) + SAME_POINT_FT) continue;
+        if (geo().pointToSegment(pt, { start: a, end: b }).d > SAME_POINT_FT) continue;
         return geo().roofFaceRise(face, pt, roof.pitch || 4);
       }
     }
@@ -2133,7 +2150,7 @@ if (!window.DraftCutView) {
       });
       if (touches) return null;
       const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
-      if (!(len > 1e-6)) return null;
+      if (!(len > SAME_POINT_FT)) return null;
       const type = (window.DraftWallTypes && window.DraftWallTypes.isCustomWall(wall) ? window.DraftWallTypes.wallTypeOf(wall) : WALL_TYPES.find(w => w.id === wall.wallType));
       const total = (type ? type.totalIn : 6.5) / 12;
       const { startOff, endOff } = geo().wallFaceOffsets(wall, total);
@@ -2222,7 +2239,7 @@ if (!window.DraftCutView) {
           ...concreteSpanOf(wall, type),
           firstAtLo: f1.u <= f2.u,
           endOn: fdnWall !== wall,
-          bearing: wall.baseHeight <= 0.01,   // on a strip footing, not hung
+          bearing: wall.baseHeight <= SAME_POINT_FT,   // on a strip footing, not hung
           // WHOSE CONCRETE IT IS, for the sill plate on top of it: the house
           // bears on SILL_PLATE_IN, a garage on GARAGE_BEAM_PLATE_IN, and
           // the note at houseSillPlateFt is emphatic that those are the same
@@ -3024,7 +3041,7 @@ if (!window.DraftCutView) {
     // inverting it is the same interpolation the projection is.
     const ptAtU = (u) => {
       const span = uB - uA;
-      const t = Math.abs(span) < 1e-9 ? 0 : (u - uA) / span;
+      const t = Math.abs(span) < SAME_POINT_FT ? 0 : (u - uA) / span;
       return { x: cut.startPt.x + (cut.endPt.x - cut.startPt.x) * t,
         z: cut.startPt.z + (cut.endPt.z - cut.startPt.z) * t };
     };
@@ -3061,7 +3078,7 @@ if (!window.DraftCutView) {
       lo: c.u - c.width / 2, hi: c.u + c.width / 2, garage: c.garage,
       floor: buckFloor(c.garage),
     } : null)).filter(Boolean);
-    const buckAt = (u) => bucks.find(b => u > b.lo - 1e-6 && u < b.hi + 1e-6) || null;
+    const buckAt = (u) => bucks.find(b => u > b.lo - SAME_POINT_FT && u < b.hi + SAME_POINT_FT) || null;
     fdnCrossings.forEach(c => {
       // THE BUCK COMES OFF THE TOP, so the concrete drawn here is only what is
       // left under it. The slab poured over it fills the rest and is drawn by
@@ -3077,7 +3094,7 @@ if (!window.DraftCutView) {
       // PLATE ON THE CONCRETE below).
       const plateTop = c.garage ? garageBearing(env, fdn, c.garage) : fdn.wallTop;
       const plateFt = buck == null ? plateTop - top : 0;
-      const sill = plateFt > 0.01 && plateFt < 0.5;
+      const sill = plateFt > SAME_POINT_FT && plateFt < 0.5;
       const base = fdn.wallBottom + c.wall.baseHeight;
       ctx.fillStyle = weight(C.concrete, 0.5);
       ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
@@ -3094,7 +3111,7 @@ if (!window.DraftCutView) {
       const span = sectionConcreteSpan(c);
       const slabTop = fdn.slabTop;
       const lined = !c.garage && Number.isFinite(slabTop)
-        && span.hi - span.lo < c.width - 1e-3 && slabTop > base + 1e-3 && slabTop < top - 1e-3;
+        && span.hi - span.lo < c.width - SAME_POINT_FT && slabTop > base + SAME_POINT_FT && slabTop < top - SAME_POINT_FT;
       if (lined) {
         const cx = X(span.lo), cwid = (span.hi - span.lo) * pxPerFt;
         // THE LINING IS FRAMING AND RUNS UP TO THE JOISTS: only the pour
@@ -3129,7 +3146,7 @@ if (!window.DraftCutView) {
         // concrete is one pour top to footing and is outlined as one; only
         // the lining is boxed off at the slab.
         const box = (u0, u1, t, b) => {
-          if (!(u1 - u0 > 1e-6)) return;
+          if (!(u1 - u0 > SAME_POINT_FT)) return;
           ctx.beginPath();
           ctx.moveTo(X(u0), Y(t)); ctx.lineTo(X(u1), Y(t));
           ctx.lineTo(X(u1), Y(b)); ctx.lineTo(X(u0), Y(b));
@@ -3204,7 +3221,7 @@ if (!window.DraftCutView) {
         ctx.stroke();
         ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
       }
-      if (c.wall.baseHeight <= 0.01) {
+      if (c.wall.baseHeight <= SAME_POINT_FT) {
         // ── CENTRED ON THE CONCRETE ─────────────────────────────────────
         //
         // jb, 20 Nov 2026, on S1: "on 8\" conc wall it will be centered on
@@ -3257,7 +3274,7 @@ if (!window.DraftCutView) {
     // The house slab spans the HOUSE's bearing walls. A frost-wall garage
     // bears too, but its slab is its own, higher and sloped, so its
     // crossings are kept out of the house span and drawn below.
-    const bearingCrossings = fdnCrossings.filter(c => c.wall.baseHeight <= 0.01 && !c.garage);
+    const bearingCrossings = fdnCrossings.filter(c => c.wall.baseHeight <= SAME_POINT_FT && !c.garage);
     // The house slab, by the same rule as the floors above: its own polygon
     // where there is one, the bearing crossings where there is not. The
     // garage slab is a separate polygon, already flagged, and stays out.
@@ -3324,9 +3341,9 @@ if (!window.DraftCutView) {
       const d0 = D(lo), d1 = D(hi);
       const stations = [lo, hi];
       [0, GARAGE_SLAB_FLAT_AT_FT].forEach(d => {
-        if (Math.abs(d1 - d0) < 1e-9) return;
+        if (Math.abs(d1 - d0) < SAME_POINT_FT) return;
         const u = lo + (hi - lo) * ((d - d0) / (d1 - d0));
-        if (u > lo + 1e-6 && u < hi - 1e-6) stations.push(u);
+        if (u > lo + SAME_POINT_FT && u < hi - SAME_POINT_FT) stations.push(u);
       });
       stations.sort((a, b) => a - b);
       return stations.map(u => ({ u, e: F(u) }));
@@ -3339,7 +3356,7 @@ if (!window.DraftCutView) {
       const U = u => garageFloorAt(env, fdn, garage, ptAtU(u)) - GARAGE_SLAB_THICKNESS_IN / 12;
       const stops = [lo, hi];
       bucks.forEach(b => [b.lo, b.hi].forEach(u => {
-        if (u > lo + 1e-6 && u < hi - 1e-6) stops.push(u);
+        if (u > lo + SAME_POINT_FT && u < hi - SAME_POINT_FT) stops.push(u);
       }));
       stops.sort((a, b) => a - b);
       const out = [];
@@ -3349,7 +3366,7 @@ if (!window.DraftCutView) {
         const ea = buck ? buck.floor : U(a);
         const eb = buck ? buck.floor : U(b);
         const last = out[out.length - 1];
-        if (!last || Math.abs(last.u - a) > 1e-6 || Math.abs(last.e - ea) > 1e-6) {
+        if (!last || Math.abs(last.u - a) > SAME_POINT_FT || Math.abs(last.e - ea) > SAME_POINT_FT) {
           out.push({ u: a, e: ea });
         }
         out.push({ u: b, e: eb });
@@ -3379,7 +3396,7 @@ if (!window.DraftCutView) {
     };
     // A frost-wall garage's slab, between the garage's own bearing walls.
     const frostGarages = [...new Set(fdnCrossings
-      .filter(c => c.garage && c.wall.baseHeight <= 0.01 && env.garageFoundation(c.garage) === 'frostwall')
+      .filter(c => c.garage && c.wall.baseHeight <= SAME_POINT_FT && env.garageFoundation(c.garage) === 'frostwall')
       .map(c => c.garage))];
     frostGarages.forEach(garage => {
       const cs = fdnCrossings.filter(c => c.garage === garage);
@@ -3392,7 +3409,7 @@ if (!window.DraftCutView) {
     // Hung grade beams carry a slab poured over the plate on graded fill:
     // the 4" garage slab, its under-slab line dashed, gravel dotted below —
     // section detail only, elevations keep just the buried outline.
-    const beamCrossings = fdnCrossings.filter(c => c.wall.baseHeight > 0.01);
+    const beamCrossings = fdnCrossings.filter(c => c.wall.baseHeight > SAME_POINT_FT);
     if (beamCrossings.length) {
       // The slab spans its GARAGE, not the pair of legs the cut happened to
       // clip (audit C5): a cut through a single grade-beam leg used to draw
@@ -3626,7 +3643,7 @@ if (!window.DraftCutView) {
       // the envelope's break points are a profile's own ends, so the chord
       // that owns the point names the fascia.
       const fasciaAt = s => roofChords.find(c => c.profile.some(p =>
-        Math.abs(p.u - s.u) < 1e-6 && Math.abs(p.rise - s.elev) < 1e-6))?.fascia
+        Math.abs(p.u - s.u) < SAME_POINT_FT && Math.abs(p.rise - s.elev) < SAME_POINT_FT))?.fascia
         ?? ROOF_FASCIA_IN / 12;
       roofSamples.forEach(s => {
         if (s.elev == null) {
@@ -3676,9 +3693,9 @@ if (!window.DraftCutView) {
         const rightEave = hasHeel && eaveAt(last);
         const underAt = u => {
           for (let i = 1; i < prof.length; i++) {
-            if (u <= prof[i].u + 1e-9) {
+            if (u <= prof[i].u + SAME_POINT_FT) {
               const a = prof[i - 1], b = prof[i];
-              const m = b.u - a.u > 1e-9 ? (b.rise - a.rise) / (b.u - a.u) : 0;
+              const m = b.u - a.u > SAME_POINT_FT ? (b.rise - a.rise) / (b.u - a.u) : 0;
               return a.rise + (u - a.u) * m - chordFt * Math.hypot(1, m);
             }
           }
@@ -3716,7 +3733,7 @@ if (!window.DraftCutView) {
         // The top chord's underside, segment by segment, open over the heels.
         for (let i = 1; i < prof.length; i++) {
           const a = prof[i - 1], b = prof[i];
-          if (b.u - a.u < 1e-9) continue;
+          if (b.u - a.u < SAME_POINT_FT) continue;
           const m = (b.rise - a.rise) / (b.u - a.u);
           const drop = chordFt * Math.hypot(1, m);
           let spans = [[a.u, b.u]];
@@ -3730,7 +3747,7 @@ if (!window.DraftCutView) {
           });
           const eAt = u => a.rise + (u - a.u) * m - drop;
           spans.forEach(([s0, s1]) => {
-            if (s1 - s0 < 1e-6) return;
+            if (s1 - s0 < SAME_POINT_FT) return;
             ctx.moveTo(X(s0), Y(eAt(s0)));
             ctx.lineTo(X(s1), Y(eAt(s1)));
           });
@@ -3890,7 +3907,7 @@ if (!window.DraftCutView) {
       if (Math.min(da, db) <= half) {
         // Crosses the line: the slice is the beam's width over the angle it
         // crosses at, capped so a near-parallel beam does not smear.
-        const t = Math.abs(da - db) > 1e-9 ? da / (da - db) : 0.5;
+        const t = Math.abs(da - db) > SAME_POINT_FT ? da / (da - db) : 0.5;
         if (t < -0.02 || t > 1.02) return;
         const u = ua + (ub - ua) * Math.max(0, Math.min(1, t));
         const len = Math.hypot(b.b.x - b.a.x, b.b.z - b.a.z) || 1;
@@ -4230,11 +4247,11 @@ if (!window.DraftCutView) {
         const band = landing.flatIndex == null ? null : flatsSeen[landing.flatIndex];
         if (!band || !Array.isArray(landing.poly)) return;
         if (floorRuns(cut, axis, [{ points: landing.poly }]).length) return;
-        if (!landing.poly.every(p => depthOf(p) > -1e-6)) return;
+        if (!landing.poly.every(p => depthOf(p) > -SAME_POINT_FT)) return;
         const us = landing.poly.map(projU);
         const lo = Math.max(Math.min(...markU), Math.min(...us));
         const hi = Math.min(Math.max(...markU), Math.max(...us));
-        if (!(hi - lo > 1e-6)) return;
+        if (!(hi - lo > SAME_POINT_FT)) return;
         beyond(() => {
           const x = X(lo), wid = (hi - lo) * pxPerFt;
           ctx.fillStyle = weight(C.assembly, 0.08);
@@ -4285,8 +4302,8 @@ if (!window.DraftCutView) {
         const markLo = Math.min(...mark), markHi = Math.max(...mark);
         const rectUs = rect.map(projU);
         const uLo = Math.min(...rectUs), uHi = Math.max(...rectUs);
-        const seen = spans.length || !rect.every(p => depthOf(p) > -1e-6)
-          || uHi <= markLo + 1e-6 || uLo >= markHi - 1e-6
+        const seen = spans.length || !rect.every(p => depthOf(p) > -SAME_POINT_FT)
+          || uHi <= markLo + SAME_POINT_FT || uLo >= markHi - SAME_POINT_FT
           ? null
           : { min: Math.max(markLo, uLo), max: Math.min(markHi, uHi) };
         if (!spans.length && !seen) return;
@@ -4540,7 +4557,7 @@ if (!window.DraftCutView) {
     if (ref !== 'left' && ref !== 'right') return;
     if ((wall.view || 'plan') !== 'plan') return;
     const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
-    if (!(len > 1e-6)) return;
+    if (!(len > SAME_POINT_FT)) return;
     const nx = -(wall.end.z - wall.start.z) / len, nz = (wall.end.x - wall.start.x) / len;
     // The crossing's axis is not handed in; the slice sign carries its side.
     const axisDotNSign = crossing.sliceSign === -1 ? -1 : 1;
@@ -4990,7 +5007,7 @@ if (!window.DraftCutView) {
       tallestAtU = u => {
         const ua = cut.startPt.x * axis.x + cut.startPt.z * axis.z;
         const ub = cut.endPt.x * axis.x + cut.endPt.z * axis.z;
-        const s = Math.abs(ub - ua) < 1e-9 ? 0 : (u - ua) / (ub - ua);
+        const s = Math.abs(ub - ua) < SAME_POINT_FT ? 0 : (u - ua) / (ub - ua);
         return stationAt(
           cut.startPt.x + (cut.endPt.x - cut.startPt.x) * s,
           cut.startPt.z + (cut.endPt.z - cut.startPt.z) * s).elev;
@@ -5088,7 +5105,7 @@ if (!window.DraftCutView) {
     // lifts its roof carries -- 0 for every eave not raised. `eaveLiftOf`
     // answers which; `isEaveEdge` only whether.
     const eaveLiftOf = (ea, eb, eaveTop, lifts = [0]) => lifts.find(lift =>
-      Math.abs(ea - eaveTop - lift) < 0.01 && Math.abs(eb - eaveTop - lift) < 0.01);
+      Math.abs(ea - eaveTop - lift) < SAME_POINT_FT && Math.abs(eb - eaveTop - lift) < SAME_POINT_FT);
     const isEaveEdge = (ea, eb, eaveTop, lifts) => eaveLiftOf(ea, eb, eaveTop, lifts) != null;
     header(`${cut.name} — GENERATED ELEVATION`);
 
@@ -5256,7 +5273,7 @@ if (!window.DraftCutView) {
       ? garageBearing(env, fdn, g.garage) : fdn.wallTop);
     const plateOf = g => {
       const rise = plateTopOf(g) - g.topE;
-      return rise > 0.01 && rise < PLATE_CAP_FT ? rise : 0;
+      return rise > SAME_POINT_FT && rise < PLATE_CAP_FT ? rise : 0;
     };
     // HOW THIS CONCRETE HOLDS ITS FRAMING DOWN: PROJECT's FND ATTACHMENT
     // and LADDER DEPTH -- a split's own row, else the drawing's -- for the
@@ -5266,9 +5283,9 @@ if (!window.DraftCutView) {
     // walls"). Answers the ladder's depth in feet, or 0 for a sill.
     const holdDownOf = g => foundationHoldDownFt(env, g.wall, g.garage);
     const behindFdn = (g, o) => o !== g
-      && o.depth > g.depth + 1e-6
-      && o.topE + plateOf(o) >= g.topE - 1e-3
-      && Math.max(o.baseE, fdn.grade) <= Math.max(g.baseE, fdn.grade) + 1e-3;
+      && o.depth > g.depth + SAME_POINT_FT
+      && o.topE + plateOf(o) >= g.topE - SAME_POINT_FT
+      && Math.max(o.baseE, fdn.grade) <= Math.max(g.baseE, fdn.grade) + SAME_POINT_FT;
     const visibleRuns = g => exposed.reduce((runs, o) => (behindFdn(g, o)
       ? runs.flatMap(r => {
         if (o.hi <= r.lo + 0.05 || o.lo >= r.hi - 0.05) return [r];
@@ -5344,12 +5361,12 @@ if (!window.DraftCutView) {
       if (!garage) return;
       const p1 = proj(wall.start), p2 = proj(wall.end);
       const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
-      if (!(len > 1e-6)) return;
+      if (!(len > SAME_POINT_FT)) return;
       const perFt = (p2.u - p1.u) / len;
       env.fenestrations().forEach(f => {
         if (f.wallId !== wall.id || (f.type || f.kind) !== 'door') return;
         const open = garageDoorOpeningFt(env, garage, doorPoint(wall, f));
-        if (open <= 0.01) return;      // the slab has filled the whole buck
+        if (open <= SAME_POINT_FT) return;      // the slab has filled the whole buck
         const half = Math.abs(perFt) * f.width / 2;
         if (half < 0.05) return;       // this door is edge on to this view
         const uc = p1.u + perFt * f.offset;
@@ -5367,13 +5384,13 @@ if (!window.DraftCutView) {
     const notched = (r, bs) => {
       const cuts = [r.lo, r.hi];
       bs.forEach(b => [b.lo, b.hi].forEach(u => {
-        if (u > r.lo + 1e-6 && u < r.hi - 1e-6) cuts.push(u);
+        if (u > r.lo + SAME_POINT_FT && u < r.hi - SAME_POINT_FT) cuts.push(u);
       }));
       cuts.sort((a, b) => a - b);
       const out = [];
       for (let i = 0; i < cuts.length - 1; i += 1) {
         const lo = cuts[i], hi = cuts[i + 1];
-        if (hi - lo < 0.01) continue;
+        if (hi - lo < SAME_POINT_FT) continue;
         const mid = (lo + hi) / 2;
         const over = bs.filter(b => mid > b.lo && mid < b.hi);
         out.push({ lo, hi, drop: over.length ? Math.max(...over.map(b => b.open)) : 0 });
@@ -5549,7 +5566,7 @@ if (!window.DraftCutView) {
         // by a ladder.
         const ladderFt = holdDownOf(g);
         const ladderBottom = g.topE + plateLine - ladderFt;
-        if (ladderFt && ladderBottom > shownBase + 0.01 && ladderBottom < g.topE - 0.01) {
+        if (ladderFt && ladderBottom > shownBase + SAME_POINT_FT && ladderBottom < g.topE - SAME_POINT_FT) {
           ctx.strokeStyle = ink(0.45);
           ctx.beginPath();
           runs.forEach(r => notched(r, bs).filter(p => !p.drop).forEach(p => {
@@ -5620,12 +5637,12 @@ if (!window.DraftCutView) {
         // own walls took the generic default wall top, and reconciling those
         // is a question about the junction, not about the drawing of it.
         const hiddenTo = over.reduce((top, { g: o }) =>
-          (o.depth > g.depth + 1e-6 ? Math.max(top, o.topE) : top), shownBase);
+          (o.depth > g.depth + SAME_POINT_FT ? Math.max(top, o.topE) : top), shownBase);
         const foot = Math.max(shownBase, Math.min(g.topE, hiddenTo));
         // NOTHING LEFT MEANS NO CLAIM ON THIS u EITHER. The key is taken only
         // by a corner that actually draws, so a face buried here cannot stop
         // one that is not from drawing at the same spot.
-        if (g.topE - foot < 0.01) return;
+        if (g.topE - foot < SAME_POINT_FT) return;
         const key = `${X(u)}|${interior}`;
         if (strokedV.has(key)) return;
         strokedV.add(key);
@@ -5674,7 +5691,7 @@ if (!window.DraftCutView) {
       // Asked over the FOOTING's extent, to match the stops below: a wall's
       // concrete stops at g.lo, the footing under it does not.
       const bottomAt = u => Math.min(...run.faces
-        .filter(g => g.lo - g.projLo - 1e-6 <= u && u <= g.hi + g.projHi + 1e-6)
+        .filter(g => g.lo - g.projLo - SAME_POINT_FT <= u && u <= g.hi + g.projHi + SAME_POINT_FT)
         .map(bottomOf));
       // ── A FOOTING IS WIDER THAN THE WALL ON IT, AT BOTH ENDS ──────────
       //
@@ -5708,7 +5725,7 @@ if (!window.DraftCutView) {
       const endU = run.hi + rightF.projHi;
       const stops = [...new Set([startU, endU,
         ...run.faces.flatMap(g => [footLo(g), footHi(g)])])]
-        .filter(u => u >= startU - 1e-6 && u <= endU + 1e-6)
+        .filter(u => u >= startU - SAME_POINT_FT && u <= endU + SAME_POINT_FT)
         .sort((a, b) => a - b);
       // ── AND A FOOTING'S SIDE IS ONLY AS TALL AS THE FOOTING ───────────
       //
@@ -5740,10 +5757,10 @@ if (!window.DraftCutView) {
       // deeper bottom, not off a constant -- which keeps it right when the
       // footing depth or the beam changes.
       const sideTopAt = u => {
-        const here = run.faces.filter(g => footLo(g) - 1e-6 <= u && u <= footHi(g) + 1e-6);
+        const here = run.faces.filter(g => footLo(g) - SAME_POINT_FT <= u && u <= footHi(g) + SAME_POINT_FT);
         if (!here.length) return null;
         const deepest = Math.min(...here.map(bottomOf));
-        return Math.max(...here.filter(g => bottomOf(g) <= deepest + 1e-6)
+        return Math.max(...here.filter(g => bottomOf(g) <= deepest + SAME_POINT_FT)
           .map(g => g.baseE));
       };
       ctx.beginPath();
@@ -5873,7 +5890,7 @@ if (!window.DraftCutView) {
       // overlap through twice. Measured: E1 drew u -4.00..16.50 and then
       // u 16.00..16.50 again, half a foot of dashes at double weight.
       const clipOut = (parts, iv) => parts.flatMap(p => {
-        if (iv.hi <= p.lo + 1e-6 || iv.lo >= p.hi - 1e-6) return [p];
+        if (iv.hi <= p.lo + SAME_POINT_FT || iv.lo >= p.hi - SAME_POINT_FT) return [p];
         const kept = [];
         if (iv.lo > p.lo) kept.push({ lo: p.lo, hi: iv.lo });
         if (iv.hi < p.hi) kept.push({ lo: iv.hi, hi: p.hi });
@@ -5885,12 +5902,12 @@ if (!window.DraftCutView) {
         const lo = footLo(g), hi = footHi(g);
         const key = mine.toFixed(4);
         const walls = run.faces.filter(o => o.depth > g.depth + 1
-          && bottomOf(o) <= mine + 1e-6 && o.topE > mine + 1e-6);
+          && bottomOf(o) <= mine + SAME_POINT_FT && o.topE > mine + SAME_POINT_FT);
         const into = byElev.get(key) || byElev.set(key, { e: mine, segs: [] }).get(key);
         for (let s = 0; s < stops.length - 1; s++) {
           const a = Math.max(stops[s], lo), b = Math.min(stops[s + 1], hi);
           if (b - a < 0.05) continue;
-          if (bottomAt((a + b) / 2) > mine - 1e-6) continue;
+          if (bottomAt((a + b) / 2) > mine - SAME_POINT_FT) continue;
           walls.reduce(clipOut, [{ lo: a, hi: b }])
             .forEach(p => { if (p.hi - p.lo >= 0.05) into.segs.push(p); });
         }
@@ -5899,7 +5916,7 @@ if (!window.DraftCutView) {
         const merged = [];
         segs.sort((a, b) => a.lo - b.lo).forEach(seg => {
           const last = merged[merged.length - 1];
-          if (last && seg.lo <= last.hi + 1e-6) last.hi = Math.max(last.hi, seg.hi);
+          if (last && seg.lo <= last.hi + SAME_POINT_FT) last.hi = Math.max(last.hi, seg.hi);
           else merged.push({ lo: seg.lo, hi: seg.hi });
         });
         if (!merged.length) return;
@@ -5952,13 +5969,13 @@ if (!window.DraftCutView) {
         if (g.projFt <= 0) return;
         [[g.lo, footLo(g)], [g.hi, footHi(g)]].forEach(([at, out]) => {
           const lo = Math.min(at, out), hi = Math.max(at, out);
-          if (hi - lo < 1e-6) return;   // the lining side of a wall end on
+          if (hi - lo < SAME_POINT_FT) return;   // the lining side of a wall end on
           // An eighth of slack at the run's own ends: jb's T stub off the
           // corner sat 0.05" in from the outside face, and its footing's
           // end then drew a second shoulder over the outline's own.
           if (lo <= startU + SHOULDER_SLACK_FT || hi >= endU - SHOULDER_SLACK_FT) return;
-          if (run.faces.some(o => o !== g && o.baseE <= g.baseE + 1e-6
-            && o.lo <= lo + 1e-6 && o.hi >= hi - 1e-6)) return;
+          if (run.faces.some(o => o !== g && o.baseE <= g.baseE + SAME_POINT_FT
+            && o.lo <= lo + SAME_POINT_FT && o.hi >= hi - SAME_POINT_FT)) return;
           const key = `${g.baseE.toFixed(4)}|${lo.toFixed(4)}|${hi.toFixed(4)}`;
           if (shoulders.has(key)) return;
           shoulders.add(key);
@@ -5999,10 +6016,10 @@ if (!window.DraftCutView) {
           // is behind and the crease owns u 20; on E1 it is in front and
           // nothing did.
           const creased = run.faces.some(o => o !== g
-            && o.depth < g.depth - 1e-6 && at > o.lo + 0.05 && at < o.hi - 0.05);
+            && o.depth < g.depth - SAME_POINT_FT && at > o.lo + 0.05 && at < o.hi - 0.05);
           if (creased) return;
           const top = Math.min(g.topE, fdn.grade);
-          if (top - g.baseE < 0.01) return;
+          if (top - g.baseE < SAME_POINT_FT) return;
           ctx.beginPath();
           ctx.moveTo(X(at), Y(g.baseE));
           ctx.lineTo(X(at), Y(top));
@@ -6015,7 +6032,7 @@ if (!window.DraftCutView) {
       run.faces.forEach(g => {
         [g.lo, g.hi].forEach(u => {
           const behind = run.faces.some(o => o !== g
-            && o.depth < g.depth - 1e-6
+            && o.depth < g.depth - SAME_POINT_FT
             && u > o.lo + 0.05 && u < o.hi - 0.05);
           if (!behind) return;
           ctx.beginPath();
@@ -6042,7 +6059,7 @@ if (!window.DraftCutView) {
             // face covering the stretch the riser would bound means the
             // footing carries on under the building there, so no edge.
             const inward = run.faces.some(o => o !== g && o.bearing
-              && g.depth + 1e-6 < o.depth
+              && g.depth + SAME_POINT_FT < o.depth
               && o.lo <= Math.min(u, out) + 0.05 && o.hi >= Math.max(u, out) - 0.05);
             if (inward) return;
             ctx.beginPath();
@@ -6429,7 +6446,7 @@ if (!window.DraftCutView) {
           const gLen = Math.hypot(gx, gz) || 1;
           if (Math.abs(wallDir.x * gz - wallDir.z * gx) / gLen > 0.2) return;
           const along = ((pt.x - a.x) * gx + (pt.z - a.z) * gz) / gLen;
-          if (along < -1e-6 || along > gLen + 1e-6) return;
+          if (along < -SAME_POINT_FT || along > gLen + SAME_POINT_FT) return;
           // Inward normal and the piece's depth from its gable edge.
           let nx = -gz / gLen, nz = gx / gLen;
           const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
@@ -6445,7 +6462,7 @@ if (!window.DraftCutView) {
             const d = pts[(k + 1) % pts.length];
             if (Math.abs((d.x - c.x) * gz - (d.z - c.z) * gx) / gLen > 0.05 * Math.hypot(d.x - c.x, d.z - c.z)) return;
             const o = offOf(c);
-            if (o > 0.05 && o <= ROOF_JOG_PIECE_FT + 1e-6 && (step == null || o < step)) { step = o; stepEdge = [c, d]; }
+            if (o > 0.05 && o <= ROOF_JOG_PIECE_FT + SAME_POINT_FT && (step == null || o < step)) { step = o; stepEdge = [c, d]; }
           });
           if (step == null) return;
           // The partner: the big roof named, or -- a file written before the
@@ -6463,7 +6480,7 @@ if (!window.DraftCutView) {
           const over = Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))
             ? Number(roof.edgeOverhang[i]) : (Number(roof.overhang) || 0);
           const off = offOf(pt);
-          if (off < step - 1e-6 || off > over + step / 2 + 1e-6 || off < over - step / 2 - 1e-6) return;
+          if (off < step - SAME_POINT_FT || off > over + step / 2 + SAME_POINT_FT || off < over - step / 2 - SAME_POINT_FT) return;
           const q = { x: a.x + gx / gLen * along + nx * step / 2, z: a.z + gz / gLen * along + nz * step / 2 };
           const rise = sectionRoofHeightAt(pt, roof, roofFaces) ?? sectionRoofHeightAt(q, roof, roofFaces);
           if (rise == null) return;
@@ -6637,7 +6654,7 @@ if (!window.DraftCutView) {
     });
     const bearsOnGarage = face => {
       const at = garageGround.find(g => sameGarageBody(g.garage, face.garage));
-      return !at || face.level.floorTop <= at.floorTop + 0.01;
+      return !at || face.level.floorTop <= at.floorTop + SAME_POINT_FT;
     };
     // ── THE PEAK IS A STATION ─────────────────────────────────────────
     //
@@ -6656,7 +6673,7 @@ if (!window.DraftCutView) {
     // gap, or a sample there that misses the two lines, leaves the top as it
     // was -- so the plumb steps where a nearer roof swallows the top (two
     // stations a hair apart) are never touched.
-    const PEAK_GAP_MIN = 0.1, PEAK_EPS = 0.01;
+    const PEAK_GAP_MIN = 0.1, PEAK_EPS = SAME_POINT_FT;
     const peakStations = (tops, topAtU) => {
       if (tops.length < 4) return tops;
       const out = [tops[0]];
@@ -6667,7 +6684,7 @@ if (!window.DraftCutView) {
           const mid = (a.u + b.u) / 2;
           if (Math.abs(topAtU(mid) - (a.top + b.top) / 2) > PEAK_EPS) {
             const k1 = (a.top - p0.top) / (a.u - p0.u), k2 = (p3.top - b.top) / (p3.u - b.u);
-            if (Math.abs(k1 - k2) > 1e-6) {
+            if (Math.abs(k1 - k2) > SAME_POINT_FT) {
               const u = (b.top - a.top + k1 * a.u - k2 * b.u) / (k1 - k2);
               if (u > a.u + 1e-4 && u < b.u - 1e-4) {
                 const line = a.top + k1 * (u - a.u);
@@ -6761,7 +6778,7 @@ if (!window.DraftCutView) {
         const raw = gableTopAt(at, level.wallTop, wallDir, wall);
         const who = { roof: null };
         const top = Math.max(floor, roofClippedTop(at, face.depth, raw, who));
-        const clipped = top < raw - 1e-6;
+        const clipped = top < raw - SAME_POINT_FT;
         return { top, clipped, by: clipped ? who.roof : null };
       };
       const tops = steppedTops(loU, hiU, samples, sampleTop);
@@ -6770,12 +6787,12 @@ if (!window.DraftCutView) {
     // A face standing entirely behind a nearer, taller face paints nothing
     // visible; skipping it keeps the shared corner verticals single-stroked.
     const faceHidden = geom => faceGeoms.some(other =>
-      other !== geom && other.face.depth > geom.face.depth + 1e-6
+      other !== geom && other.face.depth > geom.face.depth + SAME_POINT_FT
       && other.loU <= geom.loU + 0.05 && other.hiU >= geom.hiU - 0.05
-      && other.floor <= geom.floor + 1e-3
+      && other.floor <= geom.floor + SAME_POINT_FT
       && geom.tops.every(s =>
         gableTopAt(other.worldAt(s.u), other.face.level.wallTop, other.wallDir,
-          other.face.wall) >= s.top - 1e-3));
+          other.face.wall) >= s.top - SAME_POINT_FT));
     // ── THE REST OF A GABLE, WHERE NO WALL STANDS UNDER THE RAKE ──────────
     //
     // Movie, 23 Oct, E3 of the clipped gable, the triangle between the 45
@@ -6884,7 +6901,7 @@ if (!window.DraftCutView) {
           const footDrop = roofFasciaFt(roof);
           const coveredBy = u => {
             const h = rakeAt(u);
-            return faceGeoms.find(g => u >= g.loU - 1e-6 && u <= g.hiU + 1e-6
+            return faceGeoms.find(g => u >= g.loU - SAME_POINT_FT && u <= g.hiU + SAME_POINT_FT
               && topOfAt(g, u) >= h - footDrop - GABLE_INFILL_EPS) || null;
           };
           const samples = Math.min(256, Math.max(2, Math.ceil((hi - lo) / 0.5)));
@@ -6908,8 +6925,8 @@ if (!window.DraftCutView) {
             // Snapped onto the covering wall's own end, so the seam is one
             // line and not a station's worth apart.
             let u0 = station(r.s0), u1 = station(r.s1);
-            if (r.before) u0 = r.before.loU <= u0 && r.before.hiU >= u0 - step - 1e-6 ? r.before.hiU : u0;
-            if (r.after) u1 = r.after.hiU >= u1 && r.after.loU <= u1 + step + 1e-6 ? r.after.loU : u1;
+            if (r.before) u0 = r.before.loU <= u0 && r.before.hiU >= u0 - step - SAME_POINT_FT ? r.before.hiU : u0;
+            if (r.after) u1 = r.after.hiU >= u1 && r.after.loU <= u1 + step + SAME_POINT_FT ? r.after.loU : u1;
             if (r.before && r.before.loU > u0) u0 = r.before.loU;   // the wall stands on the far side
             if (r.after && r.after.hiU < u1) u1 = r.after.hiU;
             if (u1 - u0 <= overhang + 0.75) return;
@@ -6918,7 +6935,7 @@ if (!window.DraftCutView) {
               const raw = rakeAt(u);
               const who = { roof: null };
               const top = Math.max(base, roofClippedTop(at(u), depth, raw, who));
-              const clipped = top < raw - 1e-6;
+              const clipped = top < raw - SAME_POINT_FT;
               return { top, clipped, by: clipped ? who.roof : null };
             }, { liftAll: true });
             tops.splice(0, tops.length, ...peakStations(tops, topAt));
@@ -7039,7 +7056,7 @@ if (!window.DraftCutView) {
     // SAME LEVEL AND SAME LAYER SET. A second-storey wall standing over this
     // one shares no corner with it in the building, only in plan; and a
     // foundation wall is concrete, which nothing wraps onto.
-    const WRAP_TOL_FT = 1e-6;
+    const WRAP_TOL_FT = SAME_POINT_FT;
     const sameCorner = (a, b) => !!a && !!b
       && Math.abs(Number(a.x) - Number(b.x)) < WRAP_TOL_FT
       && Math.abs(Number(a.z) - Number(b.z)) < WRAP_TOL_FT;
@@ -7363,7 +7380,7 @@ if (!window.DraftCutView) {
       if (specials.length) {
         const wallLen = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
         const floorE = geom.floor;
-        const du = wallLen > 1e-6 ? (face.u2 - face.u1) / wallLen : 0;
+        const du = wallLen > SAME_POINT_FT ? (face.u2 - face.u1) / wallLen : 0;
         specials.forEach(sp => {
           if (!Array.isArray(sp.pts) || sp.pts.length < 3 || !Number.isFinite(floorE)) return;
           const pts = sp.pts.map(q => ({ x: X(face.u1 + du * q.s), y: Y(floorE + q.h) }));
@@ -7430,7 +7447,7 @@ if (!window.DraftCutView) {
           // more across the view than along it.
           if (!(dd < -0.1) || Math.abs(du) > Math.abs(dd)) return;
           const len = Math.hypot(Number(far.x) - Number(corner.x), Number(far.z) - Number(corner.z));
-          if (!(len > 0.01)) return;
+          if (!(len > SAME_POINT_FT)) return;
           // How much of its thickness shows across the paper.
           const nx = -(Number(far.z) - Number(corner.z)) / len, nz = (Number(far.x) - Number(corner.x)) / len;
           const across = Math.abs(nx * axis.x + nz * axis.z);
@@ -7448,7 +7465,7 @@ if (!window.DraftCutView) {
             const b = lines.sill + (top - lines.sill) * (i + 1) / STEPS;
             const th = thAt((a + b) / 2);
             const last = runs[runs.length - 1];
-            if (last && Math.abs(last.th - th) < 1e-6) last.b = b;
+            if (last && Math.abs(last.th - th) < SAME_POINT_FT) last.b = b;
             else runs.push({ a, b, th });
           }
           runs.forEach(run => {
@@ -7553,7 +7570,7 @@ if (!window.DraftCutView) {
           const m = (a + b) / 2;
           const diff = thAt(m, e + epsE) - thAt(m, e - epsE);   // above less below
           if (Math.abs(diff) < PROUD_MIN_IN) { flush(); continue; }
-          if (run && Math.abs(run.diff - diff) < 1e-6) run.b = b;
+          if (run && Math.abs(run.diff - diff) < SAME_POINT_FT) run.b = b;
           else { flush(); run = { a, b, diff }; }
         }
         flush();
@@ -7577,7 +7594,7 @@ if (!window.DraftCutView) {
           const m = (a + b) / 2;
           const diff = thAt(leftU, m) - thAt(rightU, m);   // left less right
           if (Math.abs(diff) < PROUD_MIN_IN) { flush(); continue; }
-          if (run && Math.abs(run.diff - diff) < 1e-6) run.b = b;
+          if (run && Math.abs(run.diff - diff) < SAME_POINT_FT) run.b = b;
           else { flush(); run = { a, b, diff }; }
         }
         flush();
@@ -7591,7 +7608,7 @@ if (!window.DraftCutView) {
       const { face, loU, hiU } = geom;
       const wall = face.wall;
       const span = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
-      if (!(span > 0.01)) return;
+      if (!(span > SAME_POINT_FT)) return;
       // WINDOWS ONLY. A door has a threshold, not a sill: the masonry runs
       // past its jambs to the ground and there is no horizontal joint under it
       // for a ledge to cover. Written before any check asked -- the first
@@ -7694,10 +7711,10 @@ if (!window.DraftCutView) {
       // there: a foot with nothing of its own plane under it is a sill.
       const near = (a, b) => Math.abs(a - b) < 0.05;
       faceGeoms.forEach(g => {
-        if (g === geom || !near(g.face.depth, face.depth) || !(g.floor < floor - 0.01)
+        if (g === geom || !near(g.face.depth, face.depth) || !(g.floor < floor - SAME_POINT_FT)
           || g.face.level.wallTop < floor - 0.02) return;
         const a = Math.max(loU, g.loU), b = Math.min(hiU, g.hiU);
-        if (b - a < 0.01) return;
+        if (b - a < SAME_POINT_FT) return;
         // Wider than the ink, so the lower wall's own top edge goes under too.
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -7804,8 +7821,8 @@ if (!window.DraftCutView) {
           .map(g => ({ lo: g.floor, hi: g.face.level.wallTop }))
           // A floor band reaching into the neighbour's side of u.
           .concat(rimBands.filter(b => near(b.depth, face.depth) && (side < 0
-            ? b.lo < u - 0.05 && b.hi >= u - 1e-6
-            : b.hi > u + 0.05 && b.lo <= u + 1e-6))
+            ? b.lo < u - 0.05 && b.hi >= u - SAME_POINT_FT
+            : b.hi > u + 0.05 && b.lo <= u + SAME_POINT_FT))
             .map(b => ({ lo: b.bottom, hi: b.top })))
           .sort((a, b) => a.lo - b.lo);
         // THE STRETCHES NOTHING CARRIES ON ACROSS, not all-or-nothing. Movie,
@@ -7822,17 +7839,17 @@ if (!window.DraftCutView) {
           if (reach >= top - 0.02) break;
         }
         if (reach < top - 0.02) open.push([reach, top]);
-        return open.filter(([lo, hi]) => hi - lo > 0.01);
+        return open.filter(([lo, hi]) => hi - lo > SAME_POINT_FT);
       };
-      const endL = topL - footL > 0.01 ? carriesOn(loU, -1, footL, topL) : [];
-      const endR = topR - footR > 0.01 ? carriesOn(hiU, 1, footR, topR) : [];
+      const endL = topL - footL > SAME_POINT_FT ? carriesOn(loU, -1, footL, topL) : [];
+      const endR = topR - footR > SAME_POINT_FT ? carriesOn(hiU, 1, footR, topR) : [];
       // NOR A TOP WHERE A WALL OF THIS PLANE STANDS ON IT: the hood's front
       // on the entry's (the foot note above). Equal depths paint in either
       // order, so the top that would show is left out, not covered over.
       const standsOn = (a, b) => faceGeoms.some(g => g !== geom
         && Math.abs(g.face.depth - face.depth) < 0.05
         && Math.abs(g.floor - a.top) < 0.02 && Math.abs(g.floor - b.top) < 0.02
-        && g.loU <= Math.min(a.u, b.u) + 1e-6 && g.hiU >= Math.max(a.u, b.u) - 1e-6)
+        && g.loU <= Math.min(a.u, b.u) + SAME_POINT_FT && g.hiU >= Math.max(a.u, b.u) - SAME_POINT_FT)
         // THE SEAM RULE AT THE FLOOR: a floor band on this wall's head with
         // one skin over and under it is the same surface going on up, and
         // the plate line under the band is no line. Two skins, and the
@@ -7840,7 +7857,7 @@ if (!window.DraftCutView) {
         || rimBands.some(band => band.oneSkin
           && Math.abs(band.depth - face.depth) < 0.05
           && Math.abs(band.bottom - a.top) < 0.02 && Math.abs(band.bottom - b.top) < 0.02
-          && band.lo <= Math.min(a.u, b.u) + 1e-6 && band.hi >= Math.max(a.u, b.u) - 1e-6);
+          && band.lo <= Math.min(a.u, b.u) + SAME_POINT_FT && band.hi >= Math.max(a.u, b.u) - SAME_POINT_FT);
       ctx.beginPath();
       endL.forEach(([lo, hi]) => { ctx.moveTo(xa, Y(lo)); ctx.lineTo(xa, Y(hi)); });
       ctx.moveTo(X(tops[0].u), Y(tops[0].top));
@@ -7911,7 +7928,7 @@ if (!window.DraftCutView) {
       // bend without touching it.
       ctx.stroke();
       const wallLen = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
-      if (wallLen < 1e-6) return;
+      if (wallLen < SAME_POINT_FT) return;
       const du = (u2 - u1) / wallLen;
       // An end seen end on hangs none of its wall's openings: they are in
       // the wall's long faces, which this view does not show.
@@ -7986,7 +8003,7 @@ if (!window.DraftCutView) {
         // second occlusion rule: everything at or above the face's own floor
         // is covered by the nearer face painted after it, which is the order
         // working as intended. What hangs below it has nothing coming later.
-        const dips = reaches < floor - 1e-6;
+        const dips = reaches < floor - SAME_POINT_FT;
         const infront = dips && exposed.some(o => o.depth > face.depth + 1
           && o.lo < uc + half - 0.05 && o.hi > uc - half + 0.05);
         const bottom = infront ? floor : reaches;
@@ -8025,7 +8042,7 @@ if (!window.DraftCutView) {
         ctx.strokeStyle = INK; ctx.lineWidth = 1;
         ctx.fillRect(ox, Y(top), ow, (top - bottom) * pxPerFt);
         ctx.strokeRect(ox, Y(top), ow, (top - bottom) * pxPerFt);
-        const clipped = uc - half < uMin - 1e-6 || uc + half > uMax + 1e-6;
+        const clipped = uc - half < uMin - SAME_POINT_FT || uc + half > uMax + SAME_POINT_FT;
         if (clipped) return;
         // ── AND A WINDOW SAYS ITS SIZE, IN THE MIDDLE OF THE GLASS ──────
         //
@@ -8202,7 +8219,7 @@ if (!window.DraftCutView) {
             geo().sidelightPanelsFt(f).panels.forEach(p => {
               const a = atS(p.s0), b = atS(p.s1);
               const [x0, x1] = a <= b ? [a, b] : [b, a];
-              if (p.s0 > 0.01) seg(a, yt, a, yb);
+              if (p.s0 > SAME_POINT_FT) seg(a, yt, a, yb);
               if (p.kind === 'door') {
                 frameLines(x0, x1, 4 * IN);
                 const latchX = atS(p.s1);
@@ -8540,13 +8557,13 @@ if (!window.DraftCutView) {
     // removed").
     const uncovered = (lo, hi, depth, top = null) => {
       let parts = [{ lo, hi }];
-      allSpans.filter(other => other.depth > depth + 1e-6
-        && (top == null || other.top >= top - 1e-6)).forEach(other => {
+      allSpans.filter(other => other.depth > depth + SAME_POINT_FT
+        && (top == null || other.top >= top - SAME_POINT_FT)).forEach(other => {
         const next = [];
         parts.forEach(part => {
-          if (other.hi <= part.lo + 1e-6 || other.lo >= part.hi - 1e-6) { next.push(part); return; }
-          if (other.lo > part.lo + 1e-6) next.push({ lo: part.lo, hi: other.lo });
-          if (other.hi < part.hi - 1e-6) next.push({ lo: other.hi, hi: part.hi });
+          if (other.hi <= part.lo + SAME_POINT_FT || other.lo >= part.hi - SAME_POINT_FT) { next.push(part); return; }
+          if (other.lo > part.lo + SAME_POINT_FT) next.push({ lo: part.lo, hi: other.lo });
+          if (other.hi < part.hi - SAME_POINT_FT) next.push({ lo: other.hi, hi: part.hi });
         });
         parts = next;
       });
@@ -8641,7 +8658,7 @@ if (!window.DraftCutView) {
       const planesOf = run => {
         const over = spans.filter(span => span.hi > run.lo && span.lo < run.hi);
         const cuts = [...new Set([run.lo, run.hi, ...over.flatMap(span => [span.lo, span.hi])
-          .filter(u => u > run.lo + 1e-6 && u < run.hi - 1e-6)])].sort((a, b) => a - b);
+          .filter(u => u > run.lo + SAME_POINT_FT && u < run.hi - SAME_POINT_FT)])].sort((a, b) => a - b);
         const pieces = [];
         for (let i = 0; i + 1 < cuts.length; i++) {
           const mid = (cuts[i] + cuts[i + 1]) / 2;
@@ -8685,12 +8702,12 @@ if (!window.DraftCutView) {
         // drawn across it papered a strip of white over the front door.
         const shown = parts.flatMap(part => faces
           .filter(face => face.level.id !== level.id
-            && face.level.floorTop < level.floorBottom - 1e-6
-            && face.level.wallTop > level.floorTop + 1e-6
-            && face.depth >= depth - 1e-6)
+            && face.level.floorTop < level.floorBottom - SAME_POINT_FT
+            && face.level.wallTop > level.floorTop + SAME_POINT_FT
+            && face.depth >= depth - SAME_POINT_FT)
           .map(spanOf)
           .reduce((kept, through) => kept.flatMap(piece => {
-            if (through.hi <= piece.lo + 1e-6 || through.lo >= piece.hi - 1e-6) return [piece];
+            if (through.hi <= piece.lo + SAME_POINT_FT || through.lo >= piece.hi - SAME_POINT_FT) return [piece];
             return [{ lo: piece.lo, hi: through.lo }, { lo: through.hi, hi: piece.hi }]
               .filter(bit => bit.hi - bit.lo >= 0.5);
           }), [part]));
@@ -8700,7 +8717,7 @@ if (!window.DraftCutView) {
         const painted = paintedOf.get(whole) || [];
         shown.forEach(part => {
           const last = painted[painted.length - 1];
-          if (last && Math.abs(last.hi - part.lo) < 1e-6) painted[painted.length - 1] = { ...last, hi: part.hi };
+          if (last && Math.abs(last.hi - part.lo) < SAME_POINT_FT) painted[painted.length - 1] = { ...last, hi: part.hi };
           else painted.push({ ...part });
         });
         paintedOf.set(whole, painted);
@@ -8714,7 +8731,7 @@ if (!window.DraftCutView) {
         // papered over the column's cladding. The band goes down ahead of
         // the farthest wall of its own plane over it.
         const sortOf = part => Math.min(depth, ...spans
-          .filter(span => span.hi > part.lo + 1e-6 && span.lo < part.hi - 1e-6
+          .filter(span => span.hi > part.lo + SAME_POINT_FT && span.lo < part.hi - SAME_POINT_FT
             && Math.abs(span.depth - depth) < 0.05)
           .map(span => span.depth));
         shown.forEach(part => {
@@ -8752,14 +8769,14 @@ if (!window.DraftCutView) {
       // row (garage-elevation-occlusion.spec.js, E2). So the band now stops
       // short like the garage and lays the house's plate top back down
       // itself: the foundation pass's own segments, clipped to this band.
-      const onSill = Math.abs(level.floorBottom - fdn.wallTop) < 0.01;
+      const onSill = Math.abs(level.floorBottom - fdn.wallTop) < SAME_POINT_FT;
       const yTopPx = Y(level.floorTop) - 1;
       const yBotPx = onSill ? Y(level.floorBottom) - 0.5 : Y(level.floorBottom) + 1;
       ctx.fillStyle = C.face;
       ctx.fillRect(X(part.lo) - 1, yTopPx, (part.hi - part.lo) * pxPerFt + 2, yBotPx - yTopPx);
       if (onSill) {
-        const tops = housePlateTops.filter(p => Math.abs(p.e - level.floorBottom) < 0.01
-          && Math.min(p.hi, part.hi) - Math.max(p.lo, part.lo) > 0.01);
+        const tops = housePlateTops.filter(p => Math.abs(p.e - level.floorBottom) < SAME_POINT_FT
+          && Math.min(p.hi, part.hi) - Math.max(p.lo, part.lo) > SAME_POINT_FT);
         if (!tops.length) return;
         ctx.strokeStyle = INK; ctx.lineWidth = 1;
         ctx.beginPath();
@@ -8893,13 +8910,13 @@ if (!window.DraftCutView) {
         // was painted after the column and its bar ran across it. So the
         // deck is cut where its outline turns, each piece at the nearest
         // edge over its own stretch; pieces at one depth stay one.
-        const us = [...new Set(ps.map(p => p.u).filter(u => u > lo + 1e-6 && u < hi - 1e-6))]
+        const us = [...new Set(ps.map(p => p.u).filter(u => u > lo + SAME_POINT_FT && u < hi - SAME_POINT_FT))]
           .concat([lo, hi]).sort((a, b) => a - b);
         const nearestAt = u => {
           let d = null;
           ps.forEach((a, i) => {
             const b = ps[(i + 1) % ps.length];
-            if ((a.u - u) * (b.u - u) > 0 || Math.abs(b.u - a.u) < 1e-9) return;
+            if ((a.u - u) * (b.u - u) > 0 || Math.abs(b.u - a.u) < SAME_POINT_FT) return;
             const t = (u - a.u) / (b.u - a.u);
             const at = a.d + (b.d - a.d) * t;
             if (d == null || at > d) d = at;
@@ -8908,7 +8925,7 @@ if (!window.DraftCutView) {
         };
         const pieces = [];
         for (let i = 0; i + 1 < us.length; i++) {
-          if (us[i + 1] - us[i] < 1e-6) continue;
+          if (us[i + 1] - us[i] < SAME_POINT_FT) continue;
           const depth = nearestAt((us[i] + us[i + 1]) / 2);
           const last = pieces[pieces.length - 1];
           if (last && Math.abs(last.depth - depth) < 0.05) last.hi = us[i + 1];
@@ -9039,15 +9056,15 @@ if (!window.DraftCutView) {
         const ts = other.tops;
         for (let k = 1; k < ts.length; k++) {
           const a = ts[k - 1], b = ts[k];
-          if (u < Math.min(a.u, b.u) - 1e-6 || u > Math.max(a.u, b.u) + 1e-6) continue;
-          return Math.abs(b.u - a.u) < 1e-9 ? Math.max(a.top, b.top) : a.top + (b.top - a.top) * (u - a.u) / (b.u - a.u);
+          if (u < Math.min(a.u, b.u) - SAME_POINT_FT || u > Math.max(a.u, b.u) + SAME_POINT_FT) continue;
+          return Math.abs(b.u - a.u) < SAME_POINT_FT ? Math.max(a.top, b.top) : a.top + (b.top - a.top) * (u - a.u) / (b.u - a.u);
         }
         return -Infinity;
       };
       const nearerCovers = (u, foot, top) => faceGeoms.some(other => other !== geom
         && other.face.depth > face.depth + 0.05
-        && u >= other.loU - 1e-6 && u <= other.hiU + 1e-6
-        && other.floor <= foot + 1e-3 && topOf(other, u) >= top - 1e-3);
+        && u >= other.loU - SAME_POINT_FT && u <= other.hiU + SAME_POINT_FT
+        && other.floor <= foot + SAME_POINT_FT && topOf(other, u) >= top - SAME_POINT_FT);
       const strip = tops.map(s => {
         const foot = Math.min(s.top, footAt(s.u, floor));
         return { u: s.u, top: s.top, foot: nearerCovers(s.u, foot, s.top) ? s.top : foot };
@@ -9072,7 +9089,7 @@ if (!window.DraftCutView) {
         // clear; its top is the soffit's line, already drawn.
         run.forEach((s, i) => (i ? ctx.lineTo(X(s.u), Y(s.foot)) : ctx.moveTo(X(s.u), Y(s.foot))));
         [run[0], run[run.length - 1]].forEach(s => {
-          if (Math.abs(s.u - geom.loU) < 1e-6 || Math.abs(s.u - geom.hiU) < 1e-6) {
+          if (Math.abs(s.u - geom.loU) < SAME_POINT_FT || Math.abs(s.u - geom.hiU) < SAME_POINT_FT) {
             ctx.moveTo(X(s.u), Y(s.foot)); ctx.lineTo(X(s.u), Y(s.top));
           }
         });
@@ -9161,7 +9178,7 @@ if (!window.DraftCutView) {
     const edgeVisible = (u, depth, elev = null) => {
       // Asked of EVERY face, not just the house's: a garage standing in front
       // hides an edge exactly as another wing would.
-      if (allSpans.some(other => other.depth > depth + 1e-6
+      if (allSpans.some(other => other.depth > depth + SAME_POINT_FT
         && other.lo < u - 0.05 && other.hi > u + 0.05)) return false;
       if (elev != null && behindRoof(atUDepth(u, depth), elev)) return false;
       return true;
@@ -9280,7 +9297,7 @@ if (!window.DraftCutView) {
         && Math.abs(b.bottom - level.floorBottom) < 0.05
         && runs.some(run => b.lo >= run.lo - 0.05 && b.hi <= run.hi + 0.05);
       const nearerBothSides = (u, d) => [u - 0.1, u + 0.1].every(x => spans.some(sp =>
-        sp.depth > d + 1e-6 && sp.lo <= x && sp.hi >= x));
+        sp.depth > d + SAME_POINT_FT && sp.lo <= x && sp.hi >= x));
       ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
       ctx.beginPath();
       edges.forEach((d, u) => {
@@ -9291,10 +9308,10 @@ if (!window.DraftCutView) {
           // Hidden by a nearer face that stands at this height, or a roof.
           // A nearer floor band is as solid as a nearer wall: a house's own
           // band stands between its walls, and a face test alone saw a gap.
-          const seen = !allSpans.some(o => o.depth > d + 1e-6
-            && o.lo < u - 0.05 && o.hi > u + 0.05 && o.top >= e - 1e-6 && o.bottom <= e + 1e-6)
-            && !rimBands.some(b => b.depth > d + 1e-6 && (!ownBand(b) || nearerBothSides(u, d))
-              && b.lo < u - 0.05 && b.hi > u + 0.05 && b.top >= e - 1e-6 && b.bottom <= e + 1e-6)
+          const seen = !allSpans.some(o => o.depth > d + SAME_POINT_FT
+            && o.lo < u - 0.05 && o.hi > u + 0.05 && o.top >= e - SAME_POINT_FT && o.bottom <= e + SAME_POINT_FT)
+            && !rimBands.some(b => b.depth > d + SAME_POINT_FT && (!ownBand(b) || nearerBothSides(u, d))
+              && b.lo < u - 0.05 && b.hi > u + 0.05 && b.top >= e - SAME_POINT_FT && b.bottom <= e + SAME_POINT_FT)
             && !behindRoof(atUDepth(u, d), e);
           if (seen && from == null) from = e;
           if ((!seen || k === STEPS) && from != null) {
@@ -9400,8 +9417,8 @@ if (!window.DraftCutView) {
       const grownAt = new Map();
       runs.forEach(r => {
         if (r.i0 === r.i1) return;
-        if (Math.abs(r.u0 - silhouette[r.i0].u) > 1e-9) grownAt.set(r.i0, r.u0);
-        if (Math.abs(r.u1 - silhouette[r.i1].u) > 1e-9) grownAt.set(r.i1, r.u1);
+        if (Math.abs(r.u0 - silhouette[r.i0].u) > SAME_POINT_FT) grownAt.set(r.i0, r.u0);
+        if (Math.abs(r.u1 - silhouette[r.i1].u) > SAME_POINT_FT) grownAt.set(r.i1, r.u1);
       });
 
       ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
@@ -9471,7 +9488,7 @@ if (!window.DraftCutView) {
           const next = silhouette[i + 1];
           if (st.elev == null || !kept || kept.elev == null || !next || next.elev == null
             || kept.base !== st.base || next.base !== st.base
-            || grownAt.has(i) || Math.abs(next.u - kept.u) < 1e-9) {
+            || grownAt.has(i) || Math.abs(next.u - kept.u) < SAME_POINT_FT) {
             pending.forEach(j => skipStation.add(j));
             kept = st; pending = [];
             return;
@@ -9670,7 +9687,7 @@ if (!window.DraftCutView) {
       const outwardOf = (a, b, rpts) => {
         const dx = b.x - a.x, dz = b.z - a.z;
         const len = Math.hypot(dx, dz);
-        if (len < 0.01) return null;
+        if (len < SAME_POINT_FT) return null;
         const n = { x: -dz / len, z: dx / len };
         const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
         return pointInPolygon({ x: mid.x + n.x * 0.05, z: mid.z + n.z * 0.05 }, rpts)
@@ -9721,7 +9738,7 @@ if (!window.DraftCutView) {
           const b = rpts[(i + 1) % rpts.length];
           const dx = b.x - a.x, dz = b.z - a.z;
           const len = Math.hypot(dx, dz);
-          if (len < 0.01) return [];
+          if (len < SAME_POINT_FT) return [];
           // Outward is decided by the RING, not by its winding: a probe off
           // the mid-point either lands inside the footprint or it does not.
           let n = { x: -dz / len, z: dx / len };
@@ -9810,7 +9827,7 @@ if (!window.DraftCutView) {
               const pt = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
               const u = ua + (ub - ua) * t;
               const elev = ea + (eb - ea) * t;
-              if (u < uMin - 0.01 || u > uMax + 0.01 || hidden(pt, elev, u, roof)) return false;
+              if (u < uMin - SAME_POINT_FT || u > uMax + SAME_POINT_FT || hidden(pt, elev, u, roof)) return false;
               const tp = Math.min(Math.max(t, 0.02), 0.98);
               const past = {
                 x: a.x + (b.x - a.x) * tp + (outward ? outward.x * 0.05 : 0),
@@ -10009,7 +10026,7 @@ if (!window.DraftCutView) {
                 const edgeDepth = ((a.x + b.x) / 2) * dir.x + ((a.z + b.z) / 2) * dir.z;
                 const fasciaSkin = fasciaSkinOf(roof);
                 const seamlessAt = u => faceGeoms.some(g =>
-                  u > g.loU - 0.01 && u < g.hiU + 0.01
+                  u > g.loU - SAME_POINT_FT && u < g.hiU + SAME_POINT_FT
                   && Math.abs(g.face.depth - edgeDepth) < FLUSH_FT
                   && underBoard(topAtU(g, u), footE, roofFasciaFt(roof))
                   // What the wall wears at its head, bands included: vinyl
@@ -10131,7 +10148,7 @@ if (!window.DraftCutView) {
                   const rakeDepth = ((a.x + b.x) / 2) * dir.x + ((a.z + b.z) / 2) * dir.z;
                   const rakeSkin = fasciaSkinOf(roof);
                   const seamlessAt = q => faceGeoms.some(g =>
-                    q.u > g.loU - 0.01 && q.u < g.hiU + 0.01
+                    q.u > g.loU - SAME_POINT_FT && q.u < g.hiU + SAME_POINT_FT
                     && Math.abs(g.face.depth - rakeDepth) < FLUSH_FT
                     && underBoard(topAtU(g, q.u), q.e, drop)
                     && sameSkin(skinAtFt(g.face.wall, topAtU(g, q.u) - 0.01, faceLines(g)), rakeSkin));
@@ -10233,7 +10250,7 @@ if (!window.DraftCutView) {
               const noSoffit = k => edgeKind(k) === 'gable' || edgeKind(k) === 'joint';
               const atEave = footAt < 0 || !noSoffit(footAt) || !noSoffit(footAt - 1);
               if (shown && atEave && reach > 0.05 && Math.abs(wallU - lo.u) > 0.2
-                && lo.u >= uMin - 0.01 && lo.u <= uMax + 0.01) {
+                && lo.u >= uMin - SAME_POINT_FT && lo.u <= uMax + SAME_POINT_FT) {
                 const wallUc = Math.max(uMin, Math.min(uMax, wallU));
                 ctx.strokeStyle = INK; ctx.lineWidth = 1;
                 ctx.beginPath();
@@ -10326,7 +10343,7 @@ if (!window.DraftCutView) {
           // raised eave beside a plain one comes down to it on the plain
           // one's plane before the corner.
           const cornerTop = eaveTop + Math.min(heelLiftAt(roof, i - 1), heelLiftAt(roof, i));
-          if (u < uMin - 0.01 || u > uMax + 0.01 || hidden(pt, cornerTop, u, roof)) return;
+          if (u < uMin - SAME_POINT_FT || u > uMax + SAME_POINT_FT || hidden(pt, cornerTop, u, roof)) return;
           // ── AND NOT WHERE THE EAVE SIMPLY CARRIES ON ────────────────
           //
           // Movie, 25 Sep, on E4 of a 2 STOREY + GARAGE, twice: "the
@@ -10421,9 +10438,9 @@ if (!window.DraftCutView) {
     const deckOccluders = [...allSpans, ...rimBands,
       ...fdnGeoms.map(g => ({ lo: g.lo, hi: g.hi, depth: g.depth, top: g.topE, bottom: g.baseE }))];
     deckPieces.slice().sort((a, b) => a.depth - b.depth).forEach(band => {
-      const near = deckOccluders.filter(o => o.depth > band.depth + 1e-6
-        && o.hi > band.lo + 1e-6 && o.lo < band.hi - 1e-6
-        && o.top > band.bottom + 1e-6 && o.bottom < band.top - 1e-6);
+      const near = deckOccluders.filter(o => o.depth > band.depth + SAME_POINT_FT
+        && o.hi > band.lo + SAME_POINT_FT && o.lo < band.hi - SAME_POINT_FT
+        && o.top > band.bottom + SAME_POINT_FT && o.bottom < band.top - SAME_POINT_FT);
       const us = [...new Set([band.lo, band.hi, ...near.flatMap(o => [o.lo, o.hi])
         .filter(u => u > band.lo && u < band.hi)])].sort((a, b) => a - b);
       const es = [...new Set([band.bottom, band.top, ...near.flatMap(o => [o.bottom, o.top])
