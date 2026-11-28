@@ -288,6 +288,24 @@
   // `topHeight` is the wall to the BEARING LINE, pour + sill -- a bilevel
   // pours 5'-0" where a house pours 8'-0". Left out, the wall takes the
   // level's own default, as it always has.
+  // ── THE WALL TYPE PROJECT PICKED FOR A LEVEL ─────────────────────────────
+  //
+  // PROJECT stores its choices on levelAssemblies: the FOUNDATION WALL TYPE
+  // on the FOUNDATION level, and a floor's rare split from the shared
+  // exterior type on that floor. A stored id is used only when it is of the
+  // right kind for where it is built -- a foundation type under the house, an
+  // exterior type on a floor -- so a stale or hand-edited value falls back
+  // to what this page would draw anyway (contextWallType).
+  const projectWallTypeFor = (levelId, viewId) => {
+    const WTs = window.DraftWallTypes;
+    const LA = window.DraftLevelAssembly;
+    const chosen = LA?.levelAssemblyFor?.(drawing?.levelAssemblies, levelId)?.wallType;
+    const allowed = viewId === 'foundation'
+      ? WTs?.FOUNDATION_WALL_TYPE_IDS : WTs?.EXTERIOR_WALL_TYPE_IDS;
+    if (chosen && Array.isArray(allowed) && allowed.includes(chosen)) return chosen;
+    return contextWallType(viewId);
+  };
+
   const raiseFoundationUnder = (loop, { garage = false, topHeight } = {}) => {
     const made = { walls: [], items: [] };
     const levelId = FOUNDATION_LEVEL_ID;
@@ -295,9 +313,11 @@
     // 2026: "use that new 8\" wall ... as the default for 8\" conc
     // foundation when the OUTLINE is drawn"): the FOUNDATION plan still
     // shows the 8" pour, the BASEMENT plan its air space and batt wall too.
-    // Another foundation type picked on the WALL panel is still honoured.
+    // Another foundation type picked on the WALL panel is still honoured,
+    // and the FOUNDATION WALL TYPE picked on PROJECT comes before both (jb,
+    // 16 Sep ruling; 28 Nov 2026: BUILD follows PROJECT, as the old page did).
     const WTs = window.DraftWallTypes;
-    const picked = contextWallType('foundation');
+    const picked = projectWallTypeFor(levelId, 'foundation');
     const stock = WTs.STOCK_WALL_TYPES?.[0]?.id;
     const fdnType = picked === 'concrete_8' && stock ? stock : picked;
     const fdn = raiseLoop(loop, levelId, {
@@ -5023,7 +5043,8 @@
     // the overlap stands there instead (placeBilevelFraming) -- and stands
     // its walls PROJECT's 9'-1 1/8".
     const raised = storeys.map((level, index) => raiseLoop(plan.house, level.id,
-      { openings: index === 0 ? plan.houseOpenings
+      { wallType: projectWallTypeFor(level.id, 'plan'),
+        openings: index === 0 ? plan.houseOpenings
         : (plan.upperOpenings || plan.houseOpenings),
         ...(plan.entry ? { against: plan.entry, topHeight: split.mainWallHeightFt } : {}) }));
     // ── AND THE ENTRY, ON ITS OWN LEVEL ──────────────────────────────────
