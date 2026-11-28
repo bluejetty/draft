@@ -1813,14 +1813,15 @@
       // CONSTRUCTION LAYOUT does both: the sheet drawn at 300 dpi on a canvas
       // of its own; PRINT hands that to the browser's print window at the
       // paper's size, SAVE PDF writes it with pdf-writer.js. The 3D views are
-      // drawn again, sharp, for the paper first. The bones are LAYOUT's
-      // prices (bone-wallet.js COSTS), taken once the sheet is drawn, so a
+      // drawn again, sharp, for the paper first. PRINT is LAYOUT's price; the
+      // PDF is 1 bone (jb, 28 Nov 2026: "make the real estate PDF 1 bone"),
+      // both in bone-wallet.js COSTS, taken once the sheet is drawn, so a
       // sheet that fails costs nothing; short of bones, the press refuses.
       const PRINT_DPI = 300;
       const LOGICAL_PX_PER_IN = 96;
       const prices = () => {
         const costs = window.DraftBoneWallet?.COSTS || {};
-        return { print: Number(costs.printPackage) || 0, pdf: Number(costs.savePdf) || 0 };
+        return { print: Number(costs.printPackage) || 0, pdf: Number(costs.realEstatePdf) || 0 };
       };
       const paintPrintButtons = () => {
         const W = window.DraftBoneWallet;

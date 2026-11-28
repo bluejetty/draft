@@ -358,9 +358,10 @@ test('SAVE PDF writes one page at the paper\'s size and costs its bones; PRINT h
   });
   const costs = await page.evaluate(() => window.DraftBoneWallet.COSTS);
   // SHORT: greyed and named.
-  await bones(page, costs.savePdf - 1);
+  await bones(page, costs.realEstatePdf - 1);
   await expect(page.locator('#rp-pdf')).toBeDisabled();
-  await expect(page.locator('#rp-pdf')).toHaveText(`SAVE PDF · ${costs.savePdf} BONES`);
+  await expect(page.locator('#rp-pdf')).toHaveText('SAVE PDF · 1 BONE');
+  expect(costs.realEstatePdf).toBe(1);
   // Enough: one Letter landscape page, the price taken.
   await bones(page, 10);
   await page.locator('#rp-pdf').click();
@@ -370,14 +371,14 @@ test('SAVE PDF writes one page at the paper\'s size and costs its bones; PRINT h
   expect(pdf.pages).toBe(1);
   expect(pdf.boxes).toEqual(['/MediaBox [0 0 792.00 612.00]']);
   expect(pdf.name).toMatch(/real estate plan\.pdf$/);
-  expect(await balance(page)).toBe(10 - costs.savePdf);
+  expect(await balance(page)).toBe(10 - costs.realEstatePdf);
   // PRINT: the sheet as one image at the paper's size.
   await page.locator('#rp-print').click();
   await page.waitForFunction(() => window.__printed);
   const printed = await page.evaluate(() => window.__printed);
   expect(printed.imgs).toBe(1);
   expect(printed.css).toContain('@page{size:11in 8.5in;margin:0}');
-  expect(await balance(page)).toBe(10 - costs.savePdf - costs.printPackage);
+  expect(await balance(page)).toBe(10 - costs.realEstatePdf - costs.printPackage);
   expect(errors).toEqual([]);
 });
 
