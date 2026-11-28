@@ -11,8 +11,8 @@ the code's own words; this is the page to read before changing any of it.
 > from the house drawn, so it could disagree with it; sections come from the
 > actual house (S1, S2). The deal no longer makes the WALL SECTION sheet and
 > + ADD VIEWPORT no longer offers TYP. WALL SECTION / EAVE / FLOOR / FOOTING.
-> A layout saved before then keeps painting the ones it holds until the
-> drafter deletes the sheet. PROJECT's own wall section picture and the
+> A layout saved before then drops them (and a sheet they leave empty) when
+> it is opened. PROJECT's own wall section picture and the
 > schedules are unchanged. The wall section notes below are history.
 
 ## What he said
