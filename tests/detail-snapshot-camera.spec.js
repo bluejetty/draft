@@ -223,10 +223,29 @@ async function blankBox(page) {
   const open = await openArea(page);
   const ink = (await allInk(page)).map(s => [toClient(f, s.a), toClient(f, s.b)]);
   const W = 160, H = 44, PAD = 8;
+  // AND WHAT IS PAINTED BUT NOT RECORDED AS A LINE: the view's own title
+  // (E1 -- GENERATED ELEVATION), which since 28 Nov 2026 is written in the
+  // open corner below the top bar rather than under it. Read off the
+  // canvas, dark pixels in client coordinates, so blank means blank.
+  const dark = await page.evaluate(() => {
+    const c = document.getElementById('plan');
+    const r = c.getBoundingClientRect();
+    const sx = c.width / r.width, sy = c.height / r.height;
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const out = [];
+    for (let py = 0; py < c.height; py += 2) {
+      for (let px = 0; px < c.width; px += 2) {
+        const i = (py * c.width + px) * 4;
+        if (d[i + 3] > 40 && (d[i] + d[i + 1] + d[i + 2]) / 3 < 150) out.push([r.left + px / sx, r.top + py / sy]);
+      }
+    }
+    return out;
+  });
   // each piece's own box against this one, grown by the pad
   const hits = (x, y) => ink.some(([p, q]) =>
     Math.max(p.x, q.x) > x - PAD && Math.min(p.x, q.x) < x + W + PAD
-    && Math.max(p.y, q.y) > y - PAD && Math.min(p.y, q.y) < y + H + PAD);
+    && Math.max(p.y, q.y) > y - PAD && Math.min(p.y, q.y) < y + H + PAD)
+    || dark.some(([px, py]) => px > x - PAD && px < x + W + PAD && py > y - PAD && py < y + H + PAD);
   for (let y = Math.ceil(open.y0); y + H < open.y1; y += 6) {
     for (let x = Math.ceil(open.x0); x + W < open.x1; x += 6) {
       if (!hits(x, y)) return { a: { x, y }, b: { x: x + W, y: y + H } };
