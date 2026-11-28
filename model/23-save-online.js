@@ -51,8 +51,8 @@
   };
   const linkFor = name => `${siteRoot()}viewer/${name}`;
 
-  const fileRow = document.getElementById('file-row');
-  if (!fileRow) return;
+  const onlineFileRow = document.getElementById('file-row');
+  if (!onlineFileRow) return;
 
   // ── ONE BUTTON, after SAVE AS and its extension ──────────────────────
   // ONLINE, one press for both jobs: the top bar has no room for two more
@@ -66,7 +66,7 @@
   onlineButton.title = 'SAVE ONLINE: put this drawing online, its customer link shows this save. OPEN ONLINE: open one you saved online.';
   onlineButton.hidden = true;
   const extPick = document.getElementById('file-ext');
-  (extPick || document.getElementById('file-save-as') || fileRow.lastElementChild).after(onlineButton);
+  (extPick || document.getElementById('file-save-as') || onlineFileRow.lastElementChild).after(onlineButton);
 
   // ── THE CARD, in the shell every file question wears ─────────────────
   const box = document.createElement('div');
@@ -140,7 +140,7 @@
   };
   const UNREACHABLE = 'Could not reach your online projects store. It works once the Cloudflare setup is done (workers/projects/README.md); until then nothing is sent.';
 
-  let mode = 'save';
+  let onlineMode = 'save';
   const show = part => {
     ['lock', 'save', 'open'].forEach(p => { $(`[data-online-${p}]`).hidden = p !== part; });
     $('[data-online-forget]').hidden = part === 'lock' || !savedKey();
@@ -168,7 +168,7 @@
     if ($('[data-online-remember]').checked) { try { localStorage.setItem(KEY_STORE, pw); } catch { /* private window */ } }
     pwBox.value = '';
     said('');
-    await enter(mode);
+    await enter(onlineMode);
     return true;
   };
 
@@ -232,7 +232,7 @@
   };
 
   const enter = async want => {
-    mode = want;
+    onlineMode = want;
     box.querySelectorAll('[data-online-mode]').forEach(b => {
       b.setAttribute('aria-selected', String(b.dataset.onlineMode === want));
     });
