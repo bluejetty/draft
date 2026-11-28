@@ -636,8 +636,8 @@
       // THE BRUSH'S LOAD GOES ONTO AN OPENING PRESSED, not beside it (Movie,
       // 20 Oct: "paste the properties of that door to another existing door
       // which the user would like to change"); bare wall takes a new one.
-      brushWarnClear();
       if (holeHost && holePress(at)) return;
+      brushWarnClear();
       if (brushHas('fenestration')) {
         const hit = brushHitAt(at);
         if (hit?.type === 'fenestration') { brushDust(hit); return; }
@@ -809,8 +809,10 @@
     // wall's ends drag): the same handles, the same drag. Their corners are
     // plain points, never a wall's node or a link -- the format keeps a
     // floor's and a shape's corners as numbers.
-    const loopKind = selection.length === 1 && ['roomtag', 'shape', 'floor', 'hole'].includes(selection[0].type)
-      && filterAllows(selection[0].type) && roomShapeOf(selection[0].item) ? selection[0].type : null;
+    const loopKind = selection.length === 1 && ['roomtag', 'shape', 'floor'].includes(selection[0].type)
+      && filterAllows(selection[0].type) && roomShapeOf(selection[0].item) ? selection[0].type
+      // AND A HOLE CUT BY HAND (model/11 commitHole), the floor's handles.
+      : selection.length === 1 && selection[0].type === 'hole' && roomShapeOf(selection[0].item) ? 'hole' : null;
     const shapedTag = loopKind ? selection[0].item : null;
     const handle = shapedTag ? roomHandleAt(shapedTag, at) : null;
     if (handle) {

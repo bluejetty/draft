@@ -35,8 +35,7 @@
   // "the FLOORING , the T and NODES don't seem to work"): from the corner
   // before it, a loop's next corner is drawPoint's, as a wall run's next
   // point is -- squared, snapped along the square, by the foot when lit.
-  const loopPoint = (at, corners = activeTool === 'floor' ? floorCorners : activeTool === 'shape' ? shapeCorners
-    : activeTool === 'fenestration' && holeHost ? holeCorners : []) => {
+  const loopPoint = (at, corners = activeTool === 'floor' ? floorCorners : activeTool === 'shape' ? shapeCorners : []) => {
     const ref = refPoint(at);
     if (ref) return { x: ref.x, z: ref.z };
     const last = corners[corners.length - 1];

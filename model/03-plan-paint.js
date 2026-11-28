@@ -2772,7 +2772,7 @@
         // A HOLE IN HAND (model/11 holePress): the corners placed, a dashed
         // band to the cursor, and the close ring once three are down.
         if (activeTool === 'fenestration' && holeHost && holeCorners.length) {
-          const trace = cursorWorld ? holeCorners.concat([loopPoint(cursorWorld)]) : holeCorners;
+          const trace = cursorWorld ? holeCorners.concat([loopPoint(cursorWorld, holeCorners)]) : holeCorners;
           ctx.save();
           ctx.strokeStyle = skin['draw-floor-edge'];
           ctx.fillStyle = skin['draw-floor-edge'];

@@ -1202,7 +1202,9 @@
   // and paste it on that story, and the properties change if he does it").
   // Where it lands is pasteHeld's: on the ROOF plan it is the top roof, on a
   // storey it is that storey's lower roof (SITS ON the storey under it).
-  const NOT_COPIED = new Set(['roomtag', 'hole']);
+  const NOT_COPIED = new Set(['roomtag']);
+  // A HOLE CUT BY HAND is bound to its floor or roof by id: not carried.
+  NOT_COPIED.add('hole');
 
   // DELETE A POINT, NOT THE LINE (Movie, 20 Oct): "rather than the dimension
   // line disappearing only that 'point' will no longer be measured and the
