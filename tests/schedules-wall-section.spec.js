@@ -14,8 +14,7 @@
 // don't allow it to be added for a viewport". The section was built off
 // PROJECT's pitch, overhang, heel and level numbers, not off the house
 // drawn, so it could disagree with it; sections come from the house (S1,
-// S2). A layout saved before then still paints the ones it holds, until
-// the drafter deletes them.
+// S2). A layout saved before then drops them when it is opened.
 //
 // So four things are held here:
 //   1. the deal puts no WALL SECTION sheet and no detail anywhere, and a
@@ -26,7 +25,7 @@
 //   3. the section is drawn from PROJECT's numbers: change the pitch in the
 //      file and the callout follows;
 //   4. the viewports survive a reload through the layout reader, and an
-//      old file's details still print.
+//      old saved set drops PROJECT's section and details when opened.
 //
 // Mutation gate: proto/schedules-wall-section-mutants.js.
 const { test, expect } = require('@playwright/test');
@@ -73,24 +72,7 @@ const layoutState = page => page.evaluate(() => ({
     ({ id, kind, sheet, pif, ...(table ? { table } : {}), ...(detail ? { detail } : {}) })),
 }));
 
-// AN OLD FILE'S WALL SECTION AND DETAILS, one to a sheet past the dealt
-// set, placed the way + ADD VIEWPORT used to place them (it no longer
-// offers them, so the pick is armed by hand here).
 const DETAIL_IDS = ['wallsection', 'eave', 'floor', 'footing'];
-async function seatOldDetails(page) {
-  for (const detail of DETAIL_IDS) {
-    const seq = await page.evaluate(() => Number(document.body.dataset.layoutSaveSeq || 0));
-    await page.evaluate(detail => new Promise(done => {
-      page._addSheet();
-      page.setState({ addingViewport: { kind: 'detail', detail } }, () => {
-        const r = page._composeRegionIn();
-        page._placeViewport({ xIn: r.x + r.w / 2, yIn: r.y + r.h / 2 });
-        done();
-      });
-    }), detail);
-    await page.waitForFunction(prev => Number(document.body.dataset.layoutSaveSeq || 0) > prev, seq);
-  }
-}
 
 test('the deal puts no WALL SECTION sheet and no detail, and a SCHEDULES sheet after the sections', async ({ page }) => {
   await openLayout(page, house());
@@ -173,28 +155,39 @@ test('the section is drawn from PROJECT\'s numbers: the pitch callout follows th
   expect(windows.footing.maxY).toBeLessThan(windows.floor.minY);
 });
 
-test('an old file\'s wall section and details still print, ink in every one of the four windows', async ({ page }) => {
-  await openLayout(page, house());
-  await seatOldDetails(page);
-  const inks = await page.evaluate(() => {
-    return page.state.viewports.filter(v => v.kind === 'detail').map(v => {
-      const { canvas } = page._printSheetCanvas(v.sheet, 72);
-      const ctx = canvas.getContext('2d');
-      const r = page._viewportRectIn(v);
-      const data = ctx.getImageData(Math.round(r.xIn * 72), Math.round(r.yIn * 72),
-        Math.round(r.wIn * 72), Math.round(r.hIn * 72)).data;
-      let ink = 0;
-      for (let i = 0; i < data.length; i += 4) if (data[i] < 128 && data[i + 3] > 0) ink += 1;
-      return [v.detail, ink];
-    });
-  });
-  expect(inks.map(([detail]) => detail)).toEqual(DETAIL_IDS);
-  inks.forEach(([detail, ink]) => expect(ink, `${detail} draws`).toBeGreaterThan(200));
+// AN OLD SAVED SET DROPS THEM ON ITS OWN (jb, 28 Nov 2026). Arranged by
+// hand (auto off), so it is not re-dealt: the WALL SECTION sheet that held
+// only PROJECT's section and details goes, the sheets after it move up, and
+// a detail on a sheet with a plan beside it leaves the plan where it was.
+test('an old saved set drops PROJECT\'s wall section and details when opened, and its sheet if that empties it', async ({ page }) => {
+  const saved = house();
+  saved.layout = {
+    auto: false, nextViewportId: 8,
+    sheets: [{ title: 'MAIN FL PLAN' }, { title: 'WALL SECTION' }, { title: 'MIXED' }, { title: 'SCHEDULES' }],
+    viewports: [
+      { id: 1, kind: 'plan', levelId: 3, view: 'plan', pif: 1 / 4, xIn: 8, yIn: 5, sheet: 1 },
+      ...DETAIL_IDS.map((detail, i) => ({ id: 2 + i, kind: 'detail', detail, pif: 1 / 2, xIn: 4 + i * 3, yIn: 5, sheet: 2 })),
+      { id: 6, kind: 'plan', levelId: 3, view: 'plan', pif: 1 / 4, xIn: 6, yIn: 5, sheet: 3 },
+      { id: 7, kind: 'detail', detail: 'eave', pif: 1, xIn: 13, yIn: 5, sheet: 3 },
+      { id: 8, kind: 'schedule', table: 'door', pif: 1, xIn: 8, yIn: 3, sheet: 4 },
+    ],
+  };
+  await openLayout(page, saved);
+  const { sheets, viewports } = await layoutState(page);
+  expect(sheets).toEqual(['MAIN FL PLAN', 'MIXED', 'SCHEDULES']);
+  expect(viewports.filter(v => v.kind === 'detail')).toEqual([]);
+  expect(viewports.map(v => [v.id, v.kind, v.sheet])).toEqual([[1, 'plan', 1], [6, 'plan', 2], [8, 'schedule', 3]]);
+  // Saved with the next change: a reload reads the same set.
+  const seq = await page.evaluate(() => Number(document.body.dataset.layoutSaveSeq || 0));
+  await page.evaluate(() => page._persistLayout());
+  await page.waitForFunction(prev => Number(document.body.dataset.layoutSaveSeq || 0) > prev, seq);
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.layoutReady === '1');
+  expect((await layoutState(page)).sheets).toEqual(['MAIN FL PLAN', 'MIXED', 'SCHEDULES']);
 });
 
 test('+ ADD VIEWPORT offers the schedules and no PROJECT detail, and a placed schedule survives a reload', async ({ page }) => {
   await openLayout(page, house());
-  await seatOldDetails(page);
   await page.locator('[data-layout-add-viewport]').click();
   await expect(page.locator('.lay-add-head').first()).toBeVisible();
   const heads = await page.locator('.lay-add-head').allTextContents();
@@ -214,12 +207,9 @@ test('+ ADD VIEWPORT offers the schedules and no PROJECT detail, and a placed sc
   // Its frame is the table's own size, whatever rung the sheet is on.
   const frame = await page.evaluate(id => page._naturalRectIn(page.state.viewports.find(v => v.id === id)), placed.id);
   expect(frame.wIn).toBeCloseTo(7.4, 3);
-  // THE READER KEEPS IT: a reload finds the schedule, and an old file's
-  // details, still seated, with their references.
+  // THE READER KEEPS IT: a reload finds the schedule still seated.
   await page.reload();
   await page.waitForFunction(() => document.body.dataset.layoutReady === '1');
   const after = await layoutState(page);
   expect(after.viewports.find(v => v.id === placed.id)).toMatchObject({ kind: 'schedule', table: 'window', sheet: 1 });
-  expect(after.viewports.filter(v => v.kind === 'detail').map(v => v.detail))
-    .toEqual(['wallsection', 'eave', 'floor', 'footing']);
 });
