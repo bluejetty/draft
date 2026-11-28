@@ -1218,6 +1218,7 @@
         return { riseFt: own.floorTop - below.floorTop, landing: `the ${below.name} subfloor` };
       },
       floorFtFor: id => LA.levelFloorFt(assemblyFor(id)),
+      storeyFtFor: id => LA.storeyWallHeightFt(all, id, assemblyFor(id).wallHeightFt),
       // THE HOUSE'S OWN WALLS. A garage's concrete is filed on FOUNDATION
       // too, at its own height, and is not what a basement stair lands under:
       // on a bilevel its 8' beam out-measured the 5'-1 1/2" basement wall and

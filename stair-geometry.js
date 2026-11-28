@@ -112,6 +112,7 @@ if (!window.DraftStairGeometry) {
   //   assemblyFor   -- id => { wallHeightFt, slabThicknessIn }
   //   floorFtFor    -- id => the floor assembly thickness in feet
   //   wallTopFtFor  -- (id, view) => the wall top height in feet
+  //   storeyFtFor   -- optional, id => that storey's wall height off its walls
   const stairDescent = (levelId, levels) => {
     // A SPLIT'S LEVELS DO NOT STACK ONE ON THE NEXT, so a caller that knows
     // where its half-levels stand may answer for them. Absent, or with no
@@ -129,7 +130,12 @@ if (!window.DraftStairGeometry) {
       return { riseFt, landing: 'the basement slab' };
     }
     const lower = floors[idx - 1];
-    const riseFt = assemblyFor(lower.id).wallHeightFt + floorFtFor(levelId);
+    // THE STOREY BELOW IS AS TALL AS ITS WALLS (jb, 28 Nov 2026), when the
+    // caller can say so -- the same number the section stacks with
+    // (level-assembly.js storeyWallHeightFt). Without it, PROJECT's.
+    const wallFt = typeof levels.storeyFtFor === 'function' ? levels.storeyFtFor(lower.id) : null;
+    const riseFt = (Number.isFinite(wallFt) && wallFt > 0 ? wallFt : assemblyFor(lower.id).wallHeightFt)
+      + floorFtFor(levelId);
     return { riseFt, landing: `the ${lower.name} subfloor` };
   };
 

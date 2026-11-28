@@ -69,10 +69,21 @@ const LEVELS = [
   { id: 4, name: 'OVER GARAGE' }, { id: 3, name: 'MAIN FL' }, { id: 2, name: 'ENTRY' },
   { id: 1, name: 'FOUNDATION' },
 ];
-const wall = (levelId, id) => ({ id, levelId, start: { x: 0, z: 0 }, end: { x: 10, z: 0 } });
-const stackOf = (buildType, extra = {}) => CV.sectionLevelStack(H.buildEnv(win, {
-  buildType, levels: LEVELS, walls: [wall(2, 'e'), wall(3, 'm'), wall(4, 'g')], ...extra,
-}));
+const wall = (levelId, id, topHeight) =>
+  ({ id, levelId, start: { x: 0, z: 0 }, end: { x: 10, z: 0 }, ...(topHeight ? { topHeight } : {}) });
+// MAIN and OVER GARAGE walls at the heights a split build writes them
+// (PROJECT's split row): storeys follow their walls since jb's 28 Nov 2026
+// ruling, and a wall with no height reads the plain 8'-1 1/8".
+const stackOf = (buildType, extra = {}) => {
+  const LA = win.DraftLevelAssembly;
+  const split = LA.isSplitType(buildType)
+    ? LA.splitValues(buildType, extra.sectionTable?.rows?.[buildType]) : null;
+  return CV.sectionLevelStack(H.buildEnv(win, {
+    buildType, levels: LEVELS,
+    walls: [wall(2, 'e'), wall(3, 'm', split?.mainWallHeightFt), wall(4, 'g', split?.upperWallHeightFt)],
+    ...extra,
+  }));
+};
 const floor = (stack, id) => stack.floors.find(level => Number(level.id) === id);
 
 let failed = 0;
@@ -110,9 +121,12 @@ near('a typed WOOD FILL moves ENTRY with it', floor(typed, 2).floorBottom, -1.05
   const saved = {
     buildType: 'bilevel', levels: LEVELS,
     walls: [
-      front(3, 'mainL', -16, -10),
+      // MAIN's walls at the height a BILEVEL build writes them (PROJECT's
+      // split row, 9'-1 1/8"): storeys follow their walls since jb's 28 Nov
+      // 2026 ruling, and a wall with no height reads the plain 8'-1 1/8".
+      front(3, 'mainL', -16, -10, 9.0938),
       front(2, 'entry', -10, 2, 13.5417),
-      { id: 'back', levelId: 3, start: { x: -16, z: -20 }, end: { x: 16, z: -20 } },
+      { id: 'back', levelId: 3, start: { x: -16, z: -20 }, end: { x: 16, z: -20 }, topHeight: 9.0938 },
     ],
   };
   const env = H.buildEnv(win, saved);
