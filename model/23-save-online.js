@@ -77,16 +77,16 @@
   box.innerHTML = `
   <div class="promote-card">
     <div class="online-modes" role="tablist">
-      <button type="button" role="tab" data-online-mode="save">SAVE ONLINE</button>
-      <button type="button" role="tab" data-online-mode="open">OPEN ONLINE</button>
+      <button type="button" id="online-mode-save" role="tab" data-online-mode="save">SAVE ONLINE</button>
+      <button type="button" id="online-mode-open" role="tab" data-online-mode="open">OPEN ONLINE</button>
     </div>
     <div data-online-lock hidden>
       <p class="online-small">Type your projects password. It is checked by your Cloudflare store.</p>
       <input id="online-password" data-online-password type="password" autocomplete="current-password" aria-label="Projects password" />
-      <label class="online-small online-remember"><input type="checkbox" data-online-remember checked /> remember on this computer</label>
+      <label class="online-small online-remember"><input id="online-remember" type="checkbox" data-online-remember checked /> remember on this computer</label>
       <div class="promote-row">
-        <button type="button" data-online-unlock>UNLOCK</button>
-        <button type="button" data-online-cancel>Cancel</button>
+        <button type="button" id="online-unlock" data-online-unlock>UNLOCK</button>
+        <button type="button" id="online-cancel-lock" data-online-cancel>Cancel</button>
       </div>
     </div>
     <div data-online-save hidden>
@@ -94,20 +94,20 @@
       <input id="online-name" data-online-name type="text" spellcheck="false" autocomplete="off" aria-label="Project name" />
       <p class="online-small" data-online-link-preview></p>
       <div class="promote-row">
-        <button type="button" data-online-save-go>SAVE ONLINE</button>
-        <button type="button" data-online-cancel>Cancel</button>
+        <button type="button" id="online-save-go" data-online-save-go>SAVE ONLINE</button>
+        <button type="button" id="online-cancel-save" data-online-cancel>Cancel</button>
       </div>
     </div>
     <div data-online-open hidden>
       <p class="online-small">Your online projects. OPEN puts one on this page to keep working on.</p>
       <table class="online-list" data-online-list></table>
       <div class="promote-row">
-        <button type="button" data-online-cancel>Cancel</button>
+        <button type="button" id="online-cancel-open" data-online-cancel>Cancel</button>
       </div>
     </div>
     <p class="online-said" data-online-said role="status"></p>
     <p class="online-small" data-online-done hidden></p>
-    <p class="online-small online-forget"><button type="button" data-online-forget hidden>forget password on this computer</button></p>
+    <p class="online-small online-forget"><button type="button" id="online-forget" data-online-forget hidden>forget password on this computer</button></p>
   </div>`;
   document.body.append(box);
   const $ = sel => box.querySelector(sel);
