@@ -962,6 +962,8 @@
       stairs: () => drawing?.stairs || [],
       // EVERY LEVEL'S FIXTURES, for the bath pieces a section looks at.
       fixtures: () => drawing?.fixtures || [],
+      // MAIN WINDOWS / MAIN DOORS: frames, mullions, colours (15-panels openingLookNode).
+      openingLook: () => window.DraftDrawingFormat.openingLook?.(drawing?.openingLook),
       floorOpenings: floorId => (drawing?.surfaceOpenings || [])
         .filter(o => o.hostType === 'floor' && String(o.hostId) === String(floorId)),
       // THE SAME TICK THE PLAN READS, handed to the shared painter.

@@ -1643,7 +1643,146 @@
         applyToOpenings(openings, () => ({ headHeight: feet }));
         return null;
       }, showSelectionProps, { inches: true }));
+    const looks = openingLookNode(openings);
+    if (looks) box.append(looks);
     return box;
+  };
+
+  // ── FRAME, MULLION AND COLOUR: MAIN WINDOWS / MAIN DOORS + SPECIAL ─────
+  //
+  // jb, 28 Nov 2026: "an option for windows and doors to change the FRAME
+  // material/color/thickness and also the MULLION material/color", and
+  // "change all windows as one, all doors as one, and then also un'connect'
+  // a 'special' door that needs different colors or specs". The walls' and
+  // roofs' MAIN / SPECIAL CASE idea (wallMainNode): the drawing holds MAIN
+  // WINDOWS and MAIN DOORS (drawing.openingLook), and SPECIAL gives the
+  // picked opening(s) a whole record of their own (opening.look) that MAIN
+  // no longer reaches; MAIN takes it away again. Garage doors are DOORS.
+  // The 3D viewer and the elevations read it (drawing-format.js
+  // resolveOpeningLook).
+  const openingLookNode = openings => {
+    const DF = window.DraftDrawingFormat;
+    if (!DF || !DF.resolveOpeningLook || !drawing || !openings.length) return null;
+    const kind = agreedOn(openings, o => (o.type === 'door' ? 'door' : 'window'));
+    if (!kind) return null;
+    const WORD = kind === 'door' ? 'DOORS' : 'WINDOWS';
+    const all = (Array.isArray(drawing.fenestrations) ? drawing.fenestrations : [])
+      .filter(o => (o.type === 'door' ? 'door' : 'window') === kind);
+    const isSpecial = o => !!(o.look && typeof o.look === 'object');
+    const mode = agreedOn(openings, o => (isSpecial(o) ? 'special' : 'main'));
+    const wrap = document.createElement('div');
+    wrap.dataset.openingLook = kind;
+    const followers = all.filter(o => !isSpecial(o)).length;
+    wrap.append(wallSectionHead(`FRAME & COLOUR — ${WORD}`, 'opening-look'));
+
+    // MAIN OR SPECIAL: one undo for the switch.
+    const undoOpenings = (list, change) => {
+      const edits = list.map(item => ({ item, before: { ...item } }));
+      list.forEach(change);
+      undoStack.push({ kind: 'props', edits });
+      markDirty(); showSelectionProps(); paint();
+    };
+    const linkRow = propRow('USES', [['main', `MAIN ${WORD}`], ['special', 'SPECIAL']], mode, id => {
+      if (id === 'main') {
+        undoOpenings(openings.filter(isSpecial), o => { delete o.look; });
+        return;
+      }
+      // Disconnected AS IT LOOKS NOW: a copy of MAIN, which it then keeps.
+      const main = DF.openingLookRecord(drawing.openingLook?.[kind], kind) || {};
+      undoOpenings(openings.filter(o => !isSpecial(o)), o => { o.look = { ...main }; });
+    });
+    linkRow.dataset.propRow = 'opening look link';
+    wrap.append(linkRow);
+    if (mode == null) {
+      const note = document.createElement('div');
+      note.className = 'sel-help';
+      note.textContent = `Some picked ${WORD.toLowerCase()} are SPECIAL and some follow MAIN. Pick MAIN or SPECIAL for all of them first.`;
+      wrap.append(note);
+      return wrap;
+    }
+    const note = document.createElement('div');
+    note.className = 'sel-help';
+    note.dataset.openingLookSays = mode;
+    note.textContent = mode === 'main'
+      ? `MAIN ${WORD}: a change here changes all ${followers} that follow MAIN.`
+      : `SPECIAL: a change here changes only the ${openings.length} picked.`;
+    wrap.append(note);
+
+    // THE RECORD BEING EDITED: MAIN's, or each picked opening's own.
+    const recordOf = o => (mode === 'main'
+      ? (DF.openingLookRecord(drawing.openingLook?.[kind], kind) || {})
+      : (DF.openingLookRecord(o.look, kind) || {}));
+    const shownOf = key => agreedOn(openings, o => recordOf(o)[key] ?? null);
+    const resolved = agreedOn(openings, o => JSON.stringify(DF.resolveOpeningLook(drawing.openingLook, o)));
+    const look = resolved ? JSON.parse(resolved) : DF.resolveOpeningLook(drawing.openingLook, openings[0]);
+    // key -> value (null clears it back to the default).
+    const write = (key, v) => {
+      const put = rec => {
+        const next = { ...rec };
+        if (v == null) delete next[key]; else next[key] = v;
+        return next;
+      };
+      if (mode === 'main') {
+        if (!drawing.openingLook || typeof drawing.openingLook !== 'object') drawing.openingLook = {};
+        const item = drawing.openingLook;
+        const before = { ...item };
+        const next = put(DF.openingLookRecord(item[kind], kind) || {});
+        if (Object.keys(next).length) item[kind] = next; else delete item[kind];
+        undoStack.push({ kind: 'props', edits: [{ item, before }] });
+        markDirty(); showSelectionProps(); paint();
+        return;
+      }
+      undoOpenings(openings, o => { o.look = put(DF.openingLookRecord(o.look, kind) || {}); });
+    };
+    const UPPER = id => id.toUpperCase();
+    wrap.append(propRow('FRAME', DF.OPENING_MATERIALS.map(id => [id, UPPER(id)]),
+      agreedOn(openings, o => DF.resolveOpeningLook(drawing.openingLook, o).frameMaterial),
+      id => write('frameMaterial', id)));
+    wrap.append(colourRow('FRAME COLOUR', 'frameColor', shownOf('frameColor'), look.frameColour,
+      [['material', 'MATERIAL']], write));
+    // THE FRAME'S WIDTH, in inches as it reads from outside: 1" to 6".
+    // A bare number is inches here, as in a wall's Custom Width.
+    const frameField = wallWidthField('FRAME WIDTH',
+      agreedOn(openings, o => DF.resolveOpeningLook(drawing.openingLook, o).frameIn), inches => {
+        if (!(inches >= DF.OPENING_FRAME_IN.min - 1e-6 && inches <= DF.OPENING_FRAME_IN.max + 1e-6)) {
+          return `A frame is ${DF.OPENING_FRAME_IN.min}" to ${DF.OPENING_FRAME_IN.max}" wide.`;
+        }
+        write('frameIn', Math.round(inches * 8) / 8);
+        return null;
+      });
+    frameField.dataset.propRow = 'frame width';
+    wrap.append(frameField);
+    if (kind === 'window') {
+      wrap.append(propRow('MULLION', [['same', 'SAME AS FRAME'], ...DF.OPENING_MATERIALS.map(id => [id, UPPER(id)])],
+        agreedOn(openings, o => recordOf(o).mullionMaterial || 'same'), id => write('mullionMaterial', id === 'same' ? null : id)));
+      wrap.append(colourRow('MULLION COLOUR', 'mullionColor', shownOf('mullionColor'), look.mullionColour,
+        [['material', 'SAME']], write));
+    } else {
+      wrap.append(colourRow('DOOR COLOUR', 'slabColor', shownOf('slabColor'), look.slabColour,
+        [['material', 'STANDARD']], write));
+    }
+    return wrap;
+  };
+  // A colour: the default chip (null), the five stock colours, and a picker
+  // for anything else. `now` is the stored hex or null; `shows` what is in
+  // force, for the picker.
+  const colourRow = (label, key, now, shows, defaults, write) => {
+    const DF = window.DraftDrawingFormat;
+    const stock = DF.OPENING_COLOURS;
+    const current = now == null ? 'material' : (stock.find(([, hex]) => hex === now)?.[0] || 'custom');
+    const row = propRow(label, [...defaults, ...stock.map(([id]) => [id, id.toUpperCase()])], current, id => {
+      if (id === 'material') write(key, null);
+      else write(key, stock.find(([sid]) => sid === id)[1]);
+    });
+    const pick = document.createElement('input');
+    pick.type = 'color';
+    pick.dataset.openingColour = key;
+    pick.title = `${label}: any colour`;
+    pick.value = /^#[0-9a-f]{6}$/i.test(String(shows || '')) ? shows : '#ffffff';
+    pick.setAttribute('aria-pressed', String(current === 'custom'));
+    pick.addEventListener('change', () => write(key, pick.value.toLowerCase()));
+    row.querySelector('.chip-row').append(pick);
+    return row;
   };
 
   // PER ITEM, because two of these edits are not one patch: a width clamps to

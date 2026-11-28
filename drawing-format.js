@@ -391,6 +391,83 @@ if (!window.DraftDrawingFormat) {
   // need a TRIPLE option"), the double's natural next step.
   const CASEMENT_TYPES = Object.freeze(['single', 'double', 'triple']);
 
+  // ── WHAT A WINDOW OR DOOR IS MADE OF (jb, 28 Nov 2026) ──────────────────
+  //
+  // "an option for windows and doors to change the FRAME material/color/
+  // thickness and also the MULLION material/color", and "change all windows
+  // as one, all doors as one, and then also un'connect' a 'special' door that
+  // needs different colors or specs".
+  //
+  // So the drawing carries MAIN WINDOWS and MAIN DOORS (`openingLook`:
+  // { window, door }), the walls' and roofs' MAIN idea, and an opening that
+  // has been disconnected carries its own whole record (`look`) and answers
+  // to nothing else. Garage overhead doors are DOORS. Every key is optional:
+  // a file with none of this reads as white vinyl with a 2" frame, mullions
+  // the same as the frame, and each door the colour it has always been.
+  //
+  //   frameMaterial  one of OPENING_MATERIALS
+  //   frameColor     '#rrggbb', or absent for the material's own colour
+  //   frameIn        how wide the frame reads from outside, 1" to 6"
+  //   mullionMaterial  'same' (as the frame) or one of OPENING_MATERIALS
+  //   mullionColor     '#rrggbb', or absent: the frame's colour when the
+  //                    material is the same, else that material's own
+  //   slabColor      a door's leaf, '#rrggbb'; absent keeps its standard
+  const OPENING_MATERIALS = Object.freeze(['vinyl', 'aluminum', 'wood', 'fibreglass', 'steel']);
+  const OPENING_MATERIAL_COLOURS = Object.freeze({
+    vinyl: '#f4f3ee', aluminum: '#b9bdc1', wood: '#94653c', fibreglass: '#e9e4d6', steel: '#55595d',
+  });
+  const OPENING_COLOURS = Object.freeze([
+    ['white', '#f4f3ee'], ['black', '#26282a'], ['bronze', '#5b4a3a'], ['almond', '#e6dcc4'], ['grey', '#8d9196'],
+  ]);
+  const OPENING_FRAME_IN = Object.freeze({ standard: 2, min: 1, max: 6 });
+  const OPENING_LOOK_DEFAULTS = Object.freeze({ frameMaterial: 'vinyl', frameIn: 2, mullionMaterial: 'same' });
+  const LOOK_HEX = /^#[0-9a-f]{6}$/i;
+  // One record, its unknown or broken keys left out (absent = default).
+  const openingLookRecord = (raw, kind) => {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    if (OPENING_MATERIALS.includes(raw.frameMaterial)) out.frameMaterial = raw.frameMaterial;
+    if (LOOK_HEX.test(String(raw.frameColor ?? ''))) out.frameColor = String(raw.frameColor).toLowerCase();
+    const inches = Number(raw.frameIn);
+    if (Number.isFinite(inches) && inches > 0) {
+      out.frameIn = Math.min(OPENING_FRAME_IN.max, Math.max(OPENING_FRAME_IN.min, inches));
+    }
+    if (kind !== 'door') {
+      if (raw.mullionMaterial === 'same' || OPENING_MATERIALS.includes(raw.mullionMaterial)) out.mullionMaterial = raw.mullionMaterial;
+      if (LOOK_HEX.test(String(raw.mullionColor ?? ''))) out.mullionColor = String(raw.mullionColor).toLowerCase();
+    }
+    if (kind === 'door' && LOOK_HEX.test(String(raw.slabColor ?? ''))) out.slabColor = String(raw.slabColor).toLowerCase();
+    return out;
+  };
+  // The drawing's MAIN WINDOWS / MAIN DOORS, or undefined when it has none.
+  const openingLook = raw => {
+    if (!raw || typeof raw !== 'object') return undefined;
+    const out = {};
+    ['window', 'door'].forEach(kind => {
+      const rec = openingLookRecord(raw[kind], kind);
+      if (rec && Object.keys(rec).length) out[kind] = rec;
+    });
+    return Object.keys(out).length ? out : undefined;
+  };
+  // WHAT THIS OPENING WEARS: its own record when it is SPECIAL, else its
+  // kind's MAIN, over the defaults -- with every colour worked out.
+  const resolveOpeningLook = (main, opening) => {
+    const kind = opening?.type === 'door' ? 'door' : 'window';
+    const own = opening?.look && typeof opening.look === 'object' ? openingLookRecord(opening.look, kind) : null;
+    const base = own || openingLookRecord(main?.[kind], kind) || {};
+    const r = { ...OPENING_LOOK_DEFAULTS, ...base };
+    const frameColour = r.frameColor || OPENING_MATERIAL_COLOURS[r.frameMaterial];
+    const sameMullion = !r.mullionMaterial || r.mullionMaterial === 'same';
+    const mullionMaterial = sameMullion ? r.frameMaterial : r.mullionMaterial;
+    const mullionColour = r.mullionColor || (sameMullion ? frameColour : OPENING_MATERIAL_COLOURS[mullionMaterial]);
+    return {
+      kind, special: !!own,
+      frameMaterial: r.frameMaterial, frameColour, frameIn: r.frameIn,
+      mullionMaterial, mullionColour,
+      slabColour: kind === 'door' ? (r.slabColor || null) : null,
+    };
+  };
+
   // ── WHAT KIND OF DOOR, AND WHICH WAY IT OPENS ───────────────────────────
   //
   // Movie, 1 Oct: TYPE, STYLE and SIZE -- "GARAGE DOOR (TYPE) OVERHEAD
@@ -484,6 +561,10 @@ if (!window.DraftDrawingFormat) {
         // re-deal knows which are still its to replace. Old drawings have
         // no flag and validate unchanged as the drafter's.
         auto: opening?.auto === true,
+        // ITS OWN FRAME, MULLION AND COLOURS, when it has been made SPECIAL
+        // (see OPENING_MATERIALS). Absent: it wears MAIN WINDOWS / DOORS.
+        ...(opening?.look && typeof opening.look === 'object'
+          ? { look: openingLookRecord(opening.look, type) } : {}),
       };
     }).filter(Boolean);
 
@@ -3213,6 +3294,13 @@ if (!window.DraftDrawingFormat) {
     detailCard,
     BUILD_TYPES,
     CASEMENT_TYPES,
+    OPENING_MATERIALS,
+    OPENING_MATERIAL_COLOURS,
+    OPENING_COLOURS,
+    OPENING_FRAME_IN,
+    openingLookRecord,
+    openingLook,
+    resolveOpeningLook,
     DOOR_TYPES,
     DOOR_STYLES,
     garagePlan,
