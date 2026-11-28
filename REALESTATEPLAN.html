@@ -122,6 +122,10 @@
 <script src="./touch-device.js"></script>
 <!-- The 3D tile: a frame on viewer/, no 3D code on this page (view3d-host.js). -->
 <script src="./view3d-host.js"></script>
+<!-- PRINT and SAVE PDF: the bone prices and the PDF writer CONSTRUCTION
+     LAYOUT prints through. -->
+<script src="./bone-wallet.js"></script>
+<script src="./pdf-writer.js"></script>
 <script>
   // THE SKIN IS ONE CHOICE ACROSS THE WHOLE APP, read off the same
   // `draft-skin` key MODEL writes. Synchronous and in the head: a page written
@@ -318,6 +322,8 @@
           <label for="paper">Paper</label>
           <select id="paper"></select>
         </div>
+        <button type="button" id="rp-print" class="rail-btn" disabled>PRINT</button>
+        <button type="button" id="rp-pdf" class="rail-btn" disabled>SAVE PDF</button>
         <p class="empty" id="note"></p>
       </div>
       <div class="sheet-wrap"><canvas id="sheet" width="1000" height="640"></canvas></div>
@@ -677,12 +683,16 @@
         // THE LOGO AND THE COMPANY BOX WEAR NO FRAME: they are ink on the
         // sheet, not windows onto the drawing. Picked, every item is outlined.
         if (item.kind !== 'logo' && item.kind !== 'text') {
-          ctx.strokeStyle = skin['edge-panel'];
-          ctx.lineWidth = 1;
-          ctx.setLineDash([3, 3]);
-          ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.w, box.h);
-          ctx.setLineDash([]);
-          ctx.fillStyle = skin['ink-quiet'];
+          // THE DASHED FRAME IS THE SCREEN'S: on paper a listing shows the
+          // drawings and their titles, not the boxes round them.
+          if (!printPics) {
+            ctx.strokeStyle = skin['edge-panel'];
+            ctx.lineWidth = 1;
+            ctx.setLineDash([3, 3]);
+            ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.w, box.h);
+            ctx.setLineDash([]);
+          }
+          ctx.fillStyle = printPics ? '#55595c' : skin['ink-quiet'];
           ctx.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'alphabetic';
@@ -823,6 +833,7 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         if (!lines.length) {
+          if (printPics) return;
           ctx.fillStyle = skin['ink-quiet'];
           ctx.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
           ctx.fillText('COMPANY — DOUBLE-CLICK TO TYPE', box.x + box.w / 2, box.y + box.h / 2);
@@ -884,6 +895,8 @@
         return pics.get(id);
       };
       let viewerMissing = false;
+      // Set only while a sheet is being drawn for paper: id -> sharp picture.
+      let printPics = null;
       // WHICH HOUSE: its project block and its first wall, hashed -- the
       // sheet reads whatever drawing is in storage, and another house must
       // not open on this one's camera.
@@ -920,6 +933,16 @@
 
       // Contained in the tile, above the label line.
       const drawView3d = (ctx, box, item) => {
+        // ON PAPER: the sharp picture made for the print, else the screen's.
+        if (printPics) {
+          const img = printPics.get(item.id) || picOf(item.id).image;
+          if (!img || !img.naturalWidth) return;
+          const area = { x: box.x + 2, y: box.y + 2, w: box.w - 4, h: box.h - 18 };
+          const k = Math.min(area.w / img.naturalWidth, area.h / img.naturalHeight);
+          const w = img.naturalWidth * k, h = img.naturalHeight * k;
+          ctx.drawImage(img, area.x + (area.w - w) / 2, area.y + (area.h - h) / 2, w, h);
+          return;
+        }
         const pic = picOf(item.id);
         pic.box = box;
         pic.item = item;
@@ -1053,6 +1076,7 @@
         paintSheet();
         syncResetButton();
         syncUndo();
+        paintPrintButtons();
         if (card.item && !itemById(card.item)) closeCard();
         else if (card.item && !card.typing) paintCard();
       };
@@ -1783,6 +1807,153 @@
         }
       });
 
+      // ── PRINT AND SAVE PDF ────────────────────────────────────────────
+      //
+      // jb, 28 Nov 2026: "ok make a print and PDF button please". The way
+      // CONSTRUCTION LAYOUT does both: the sheet drawn at 300 dpi on a canvas
+      // of its own; PRINT hands that to the browser's print window at the
+      // paper's size, SAVE PDF writes it with pdf-writer.js. The 3D views are
+      // drawn again, sharp, for the paper first. The bones are LAYOUT's
+      // prices (bone-wallet.js COSTS), taken once the sheet is drawn, so a
+      // sheet that fails costs nothing; short of bones, the press refuses.
+      const PRINT_DPI = 300;
+      const LOGICAL_PX_PER_IN = 96;
+      const prices = () => {
+        const costs = window.DraftBoneWallet?.COSTS || {};
+        return { print: Number(costs.printPackage) || 0, pdf: Number(costs.savePdf) || 0 };
+      };
+      const paintPrintButtons = () => {
+        const W = window.DraftBoneWallet;
+        const have = W ? W.read().balance : Infinity;
+        [['print', 'rp-print', 'PRINT'], ['pdf', 'rp-pdf', 'SAVE PDF']].forEach(([mode, id, word]) => {
+          const b = document.getElementById(id);
+          const cost = prices()[mode];
+          b.textContent = cost ? `${word} · ${cost} BONE${cost === 1 ? '' : 'S'}` : word;
+          b.disabled = !drawing || printBusy || (cost > 0 && have < cost);
+          b.title = cost > 0 && have < cost
+            ? `${word} costs ${cost} bones and the wallet has ${have}.`
+            : `${word} this sheet (${paper.label})`;
+        });
+      };
+      let printBusy = false;
+      const sheetName = () => {
+        const info = FORMAT.projectInfo ? FORMAT.projectInfo(raw?.projectInfo) : (raw?.projectInfo || {});
+        return String(info?.name || raw?.name || 'drawing').replace(/[<>&"\/\\:*?|]/g, '').trim() || 'drawing';
+      };
+      // THE 3D VIEWS FOR PAPER, at 200 dpi on their own box (capped where the
+      // viewer caps a picture).
+      const sharpViews = async () => {
+        const host = window.DraftView3dHost;
+        const out = new Map();
+        if (!host || viewerMissing || !raw) return out;
+        for (const item of items().filter(it => it.on && it.kind === 'view3d')) {
+          const b = boxIn(item);
+          const k = Math.min(200, 2400 / Math.max(b.w, b.h));
+          const got = await host.picture({ drawing: raw, camera: item.camera, preset: item.preset,
+            w: Math.round((b.w - 4 / LOGICAL_PX_PER_IN) * k), h: Math.round((b.h - 18 / LOGICAL_PX_PER_IN) * k) });
+          if (!got) continue;
+          const img = new Image();
+          await new Promise(resolve => { img.onload = resolve; img.onerror = resolve; img.src = got.png; });
+          if (img.naturalWidth) out.set(item.id, img);
+        }
+        return out;
+      };
+      const printCanvas = sharp => {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(paper.w * PRINT_DPI);
+        canvas.height = Math.round(paper.h * PRINT_DPI);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const s = PRINT_DPI / LOGICAL_PX_PER_IN;
+        ctx.setTransform(s, 0, 0, s, 0, 0);
+        const k = LOGICAL_PX_PER_IN;
+        printPics = sharp;
+        try {
+          items().filter(it => it.on).forEach(item => {
+            const b = boxIn(item);
+            drawItem(ctx, item, { x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k }, k);
+          });
+        } finally {
+          printPics = null;
+        }
+        return canvas;
+      };
+      const printSheet = async mode => {
+        if (printBusy || !drawing) return;
+        const W = window.DraftBoneWallet;
+        const cost = prices()[mode];
+        if (W && cost && W.read().balance < cost) { paintPrintButtons(); say(`${mode === 'pdf' ? 'SAVE PDF' : 'PRINT'} needs ${cost} bones.`); return; }
+        printBusy = true;
+        paintPrintButtons();
+        let canvas = null;
+        try {
+          say('Drawing the sheet for paper…');
+          const sharp = await sharpViews();
+          canvas = printCanvas(sharp);
+          // A __rpAreas the print drew is the paper's, not a repaint's.
+          const name = sheetName();
+          if (mode === 'pdf') {
+            if (!window.DraftPdfWriter) throw new Error('the PDF writer did not load');
+            const blob = await window.DraftPdfWriter.write({
+              title: `${name} — real estate plan`,
+              pages: [{ canvas, widthIn: paper.w, heightIn: paper.h }],
+            });
+            if (W && cost && !W.spend(cost)) { say('Not enough bones.'); return; }
+            if (W && cost) window.dispatchEvent(new CustomEvent('draft-bones-changed'));
+            const fileName = `${name} real estate plan.pdf`;
+            if (typeof window.__draftPdfCapture === 'function') {
+              window.__draftPdfCapture({ blob, name: fileName });
+            } else {
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = fileName;
+              document.body.appendChild(link);
+              link.click();
+              link.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 0);
+            }
+            say(`Saved ${fileName}.`);
+            return;
+          }
+          const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+          if (!png) throw new Error('the sheet could not be drawn');
+          if (W && cost && !W.spend(cost)) { say('Not enough bones.'); return; }
+          if (W && cost) window.dispatchEvent(new CustomEvent('draft-bones-changed'));
+          const url = URL.createObjectURL(png);
+          const frame = document.createElement('iframe');
+          frame.setAttribute('aria-hidden', 'true');
+          frame.dataset.printFrame = '';
+          frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+          document.body.appendChild(frame);
+          const doc = frame.contentDocument;
+          doc.open();
+          doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${name} — real estate plan</title>`
+            + `<style>@page{size:${paper.w}in ${paper.h}in;margin:0}html,body{margin:0;padding:0;background:white}`
+            + `img{display:block;width:${paper.w}in;height:${paper.h}in}</style></head><body>`
+            + `<img src="${url}" alt="Real estate plan"></body></html>`);
+          doc.close();
+          await Promise.all([...doc.images].map(img => (img.decode ? img.decode().catch(() => {}) : null)));
+          const done = () => { URL.revokeObjectURL(url); frame.remove(); };
+          say('Sent to the print window.');
+          if (typeof window.__draftPrintCapture === 'function') {
+            window.__draftPrintCapture({ frame, doc, done });
+            return;
+          }
+          frame.contentWindow.addEventListener('afterprint', () => setTimeout(done, 0), { once: true });
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+        } catch (error) {
+          say(`Could not ${mode === 'pdf' ? 'write the PDF' : 'print'}: ${error?.message || error}.`);
+        } finally {
+          if (canvas && mode === 'pdf') { canvas.width = canvas.height = 0; }
+          printBusy = false;
+          paintPrintButtons();
+          paintSheet();
+        }
+      };
+
       // ── BOOT ──────────────────────────────────────────────────────────
       const paperSel = document.getElementById('paper');
       PAPERS.forEach(p => {
@@ -1823,6 +1994,10 @@
         openMenu(addMenuEntries(null), r.right + 4, r.top);
       });
       document.getElementById('rp-undo').addEventListener('click', undo);
+      document.getElementById('rp-print').addEventListener('click', () => printSheet('print'));
+      document.getElementById('rp-pdf').addEventListener('click', () => printSheet('pdf'));
+      window.addEventListener('draft-bones-changed', () => paintPrintButtons());
+      window.addEventListener('storage', e => { if (e.key === 'draft-bone-wallet') paintPrintButtons(); });
       document.getElementById('rp-redo').addEventListener('click', redo);
 
       document.getElementById('note').textContent =

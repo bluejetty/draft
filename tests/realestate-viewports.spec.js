@@ -331,3 +331,83 @@ test('on an arranged sheet a turned 3D view is kept in the drawing, and RESET pu
   expect((await sheetNow(page)).items.find(it => it.id === 'front').camera).toBeTruthy();
   expect(errors).toEqual([]);
 });
+
+// PRINT AND SAVE PDF (jb, 28 Nov 2026: "ok make a print and PDF button
+// please"), at CONSTRUCTION LAYOUT's bone prices, taken only once the sheet
+// is drawn, refused when short.
+const bones = (page, n) => page.evaluate(n => {
+  localStorage.setItem('draft-bone-wallet', JSON.stringify({ balance: n, lastDripAt: Date.now(), createdAt: Date.now() }));
+  window.dispatchEvent(new CustomEvent('draft-bones-changed'));
+}, n);
+const balance = page => page.evaluate(() => window.DraftBoneWallet.read().balance);
+
+test('SAVE PDF writes one page at the paper\'s size and costs its bones; PRINT hands the sheet to the print window', async ({ page }) => {
+  const errors = await openSheet(page);
+  await page.evaluate(() => {
+    window.__pdf = null;
+    window.__draftPdfCapture = async ({ blob, name }) => {
+      const text = new TextDecoder('latin1').decode(new Uint8Array(await blob.arrayBuffer()));
+      window.__pdf = { name, head: text.slice(0, 5), boxes: text.match(/\/MediaBox \[[^\]]+\]/g), pages: (text.match(/\/Type \/Page /g) || []).length };
+    };
+    window.__printed = null;
+    window.__draftPrintCapture = ({ doc, done }) => {
+      const img = doc.querySelector('img');
+      window.__printed = { imgs: doc.images.length, w: img.style.width || getComputedStyle(img).width, css: doc.querySelector('style').textContent };
+      done();
+    };
+  });
+  const costs = await page.evaluate(() => window.DraftBoneWallet.COSTS);
+  // SHORT: greyed and named.
+  await bones(page, costs.savePdf - 1);
+  await expect(page.locator('#rp-pdf')).toBeDisabled();
+  await expect(page.locator('#rp-pdf')).toHaveText(`SAVE PDF · ${costs.savePdf} BONES`);
+  // Enough: one Letter landscape page, the price taken.
+  await bones(page, 10);
+  await page.locator('#rp-pdf').click();
+  await page.waitForFunction(() => window.__pdf);
+  const pdf = await page.evaluate(() => window.__pdf);
+  expect(pdf.head).toBe('%PDF-');
+  expect(pdf.pages).toBe(1);
+  expect(pdf.boxes).toEqual(['/MediaBox [0 0 792.00 612.00]']);
+  expect(pdf.name).toMatch(/real estate plan\.pdf$/);
+  expect(await balance(page)).toBe(10 - costs.savePdf);
+  // PRINT: the sheet as one image at the paper's size.
+  await page.locator('#rp-print').click();
+  await page.waitForFunction(() => window.__printed);
+  const printed = await page.evaluate(() => window.__printed);
+  expect(printed.imgs).toBe(1);
+  expect(printed.css).toContain('@page{size:11in 8.5in;margin:0}');
+  expect(await balance(page)).toBe(10 - costs.savePdf - costs.printPackage);
+  expect(errors).toEqual([]);
+});
+
+test('the printed sheet carries the company box and leaves the screen\'s dashed frames off', async ({ page }) => {
+  await openSheet(page);
+  await page.locator('#rp-add').click();
+  await page.locator('#rp-menu [data-menu-item="add-text"]').click();
+  const s = await sheetNow(page);
+  const text = s.items[s.items.length - 1];
+  const tc = await centreOf(page, text.id);
+  await page.mouse.dblclick(tc.x, tc.y);
+  await page.locator('[data-line-text="0"]').fill('ACME HOMES');
+  await page.locator('[data-line-text="0"]').press('Enter');
+  await page.keyboard.press('Escape');
+  const seen = await page.evaluate(async () => {
+    const words = [], dashes = [];
+    const P = CanvasRenderingContext2D.prototype;
+    const f = P.fillText, d = P.setLineDash;
+    window.__draftPdfCapture = () => { window.__done = true; };
+    localStorage.setItem('draft-bone-wallet', JSON.stringify({ balance: 10, lastDripAt: Date.now(), createdAt: Date.now() }));
+    window.dispatchEvent(new CustomEvent('draft-bones-changed'));
+    P.fillText = function (t) { if (this.canvas.id !== 'sheet') words.push(String(t)); return f.apply(this, arguments); };
+    P.setLineDash = function (a) { if (this.canvas.id !== 'sheet' && a && a.length && this.canvas.width > 2000) dashes.push(a.join(',')); return d.apply(this, arguments); };
+    document.getElementById('rp-pdf').click();
+    await new Promise(r => { const t = setInterval(() => { if (window.__done) { clearInterval(t); r(); } }, 50); });
+    P.fillText = f; P.setLineDash = d;
+    return { words, dashes };
+  });
+  expect(seen.words).toContain('ACME HOMES');
+  expect(seen.words).toContain('MAIN FL');
+  expect(seen.words).not.toContain('DOUBLE-CLICK TO TURN');
+  expect(seen.dashes).not.toContain('3,3');
+});
