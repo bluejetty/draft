@@ -85,6 +85,7 @@ if (!window.DraftCutViewEnv) {
         ...(Array.isArray(wall?.finishBands) && wall.finishBands.length
           ? { finishBands: wall.finishBands } : {}),
         ...(wall?.gableFinish ? { gableFinish: wall.gableFinish } : {}),
+        ...(wall?.heelFinish ? { heelFinish: wall.heelFinish } : {}),
         ...(Array.isArray(wall?.finishSpecials) && wall.finishSpecials.length
           ? { finishSpecials: wall.finishSpecials } : {}),
         // WHICH FACE THE LINE IS. cut-view.js's section stands a wall's band

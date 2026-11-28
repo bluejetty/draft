@@ -401,9 +401,32 @@ if (!window.DraftCutView) {
         ? { ...band, toTop: true } : band;
     });
   };
+  // THE HEEL BAND'S OWN FINISH (`heelFinish`, jb 28 Nov 2026): under a
+  // raised heel, the strip from the plate up to the soffit (`lines.heelTop`)
+  // -- the band under an eave wall's fascia, the rectangle under a gable's
+  // triangle. Absent, it is the same as the wall: the wall's bands carry up
+  // as before, or, where the gable has a finish of its own, the strip wears
+  // what the wall wears at its plate.
+  const heelFinishIdOf = wall => {
+    const id = wall && typeof wall.heelFinish === 'string' ? wall.heelFinish : null;
+    return id && finishById(id)?.id === id ? id : null;
+  };
+  const heelTopOfLines = lines => (lines && Number.isFinite(lines.heelTop)
+    && lines.heelTop > lines.plate + 0.01 ? lines.heelTop : (lines ? lines.plate : null));
+  // WHAT "THE SAME AS THE WALL" MEANS UP THERE: what the wall wears at its
+  // plate, a band that reaches the plate carried on -- as if the gable had
+  // no finish of its own.
+  const wallSkinAtPlate = (wall, lines) =>
+    skinAtFt({ ...wall, gableFinish: null, heelFinish: null }, lines.plate - 0.01, lines);
   const skinAtFt = (wall, elev, lines) => {
-    if (lines && gableFinishIdOf(wall) && lines.head > lines.plate + 0.05
-      && elev >= lines.plate) return gableFinishIdOf(wall);
+    if (lines && elev >= lines.plate) {
+      const heelTop = heelTopOfLines(lines);
+      if (elev < heelTop) {
+        const heelId = heelFinishIdOf(wall);
+        if (heelId) return heelId;
+        if (gableFinishIdOf(wall)) return wallSkinAtPlate(wall, lines);
+      } else if (gableFinishIdOf(wall) && lines.head > heelTop + 0.05) return gableFinishIdOf(wall);
+    }
     if (!finishAtFt || !lines) return skinOf(wall);
     return finishAtFt({ ...wall, finishBands: carriedBands(wall, lines) }, elev, lines).id
       || skinOf(wall);
@@ -6361,6 +6384,32 @@ if (!window.DraftCutView) {
       });
       return top;
     };
+    // ── THE TOP OF THE HEEL BAND (jb, 28 Nov 2026) ─────────────────────
+    //
+    // "allow the user to select the band between the top of ceiling and
+    // bottom of soffit ... and for gable split it to 2 surface, a ractangle
+    // at the bottom and then the triangle". An eave wall under a raised heel
+    // climbs to its soffit (heelTopAt), so its whole climb is the band. A
+    // gable wall's band is the rectangle the same height as the eave walls
+    // round the corner: the plate plus the roof's RAISE HEEL. With no raise
+    // there is no band, and this answers the plate.
+    const heelBandTopOf = (plateTop, head) => {
+      if (!facesByRoof || !(head > plateTop + 0.01)) return plateTop;
+      let whole = 0, most = 0;
+      facesByRoof.forEach((roofFaces, roof) => {
+        const base = roofBaseElev(roof, stack, env);
+        if (Math.abs(base - plateTop) > 0.6) return;
+        const raise = Math.max(0, roofHeelShiftFt(roof));
+        const n = (roof.points || []).length;
+        let edge = 0;
+        for (let i = 0; i < n; i += 1) edge = Math.max(edge, heelLiftAt(roof, i));
+        whole = Math.max(whole, raise);
+        most = Math.max(most, raise + edge);
+      });
+      if (!(most > 0.01)) return plateTop;
+      if (head <= plateTop + most + 0.02) return head;
+      return whole > 0.01 ? Math.min(head, plateTop + whole) : plateTop;
+    };
     const GABLE_BROUGHT_OUT_FT = 6;   // geometry-2d's ROOF_GABLE_JOG_FT
     const gableTopAt = (pt, plateTop, wallDir, wall) => {
       let top = plateTop;
@@ -6990,6 +7039,9 @@ if (!window.DraftCutView) {
         // elevation can be held to the same heights as one on the next.
         lines: [faceSillFt(env, g.face, stack), g.face.level.floorBottom, g.face.level.wallTop]
           .filter(Number.isFinite),
+        // The top of the heel band (the plate when the heel is not raised),
+        // so a click between it and the plate picks the band.
+        heelTop: heelBandTopOf(g.face.level.wallTop, Math.max(...g.tops.map(t => t.top))),
       }));
     }
     // ── THE CLADDING ON ONE FACE ──────────────────────────────────────
@@ -7035,10 +7087,12 @@ if (!window.DraftCutView) {
       // Asked per station by the seam rule now, so kept on the geom.
       if (geom.lines) return geom.lines;
       const { face, floor, tops } = geom;
+      const head = Math.max(...tops.map(t => t.top));
       return geom.lines = {
         sill: faceSillFt(env, face, stack),
         plate: face.level.wallTop,
-        head: Math.max(...tops.map(t => t.top)),
+        head,
+        heelTop: heelBandTopOf(face.level.wallTop, head),
         foot: floor,
       };
     };
@@ -7348,26 +7402,47 @@ if (!window.DraftCutView) {
       // say -- painted last, so it wins over the wall's own bands there.
       // Where it differs from what the wall wears at its plate, the plate
       // is a seam and gets its line.
+      //
+      // AND UNDER A RAISED HEEL IT SPLITS IN TWO (jb, 28 Nov 2026): the
+      // HEEL BAND from the plate to the soffit (`heelFinish`, a rectangle
+      // on a gable wall, the strip under the fascia on an eave wall), and
+      // the triangle over it. Each is its own area with its own finish, and
+      // a line only where two different finishes meet.
       const gableId = gableFinishIdOf(wall);
-      if (gableId && lines.head > lines.plate + 0.05) {
-        const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb);
-        const yP = Y(lines.plate), yH = Y(lines.head);
+      const heelId = heelFinishIdOf(wall);
+      const heelTop = Math.min(lines.head, heelTopOfLines(lines));
+      const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb);
+      const below = wallSkinAtPlate(wall, lines);
+      const paintArea = (lo, hi, id) => {
+        const yLo = Y(lo), yHi = Y(hi);
         ctx.save();
         ctx.beginPath();
-        ctx.moveTo(x0, yH); ctx.lineTo(x1, yH); ctx.lineTo(x1, yP); ctx.lineTo(x0, yP);
+        ctx.moveTo(x0, yHi); ctx.lineTo(x1, yHi); ctx.lineTo(x1, yLo); ctx.lineTo(x0, yLo);
         ctx.closePath();
         ctx.clip();
         ctx.fillStyle = C.face;
-        ctx.fillRect(x0, yH, x1 - x0, yP - yH);
-        FP.drawFinish(ctx, boxAt(lines.plate, lines.head), finishById(gableId), C);
+        ctx.fillRect(x0, yHi, x1 - x0, yLo - yHi);
+        FP.drawFinish(ctx, boxAt(lo, hi), finishById(id), C);
         ctx.restore();
-        if (!sameSkin(gableId, skinAtFt(wall, lines.plate - 0.01, lines))) {
-          ctx.strokeStyle = INK; ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(x0, yP); ctx.lineTo(x1, yP);
-          ctx.stroke();
-        }
+      };
+      const seamAt = elev => {
+        ctx.strokeStyle = INK; ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x0, Y(elev)); ctx.lineTo(x1, Y(elev));
+        ctx.stroke();
+      };
+      let underGable = below;
+      if (heelTop > lines.plate + 0.01 && (heelId || gableId)) {
+        const bandId = heelId || below;
+        paintArea(lines.plate, heelTop, bandId);
+        if (!sameSkin(bandId, below)) seamAt(lines.plate);
+        underGable = bandId;
       }
+      if (gableId && lines.head > heelTop + 0.05) {
+        paintArea(heelTop, lines.head, gableId);
+        if (!sameSkin(gableId, underGable)) seamAt(heelTop);
+      } else if (heelId && lines.head > heelTop + 0.05 && heelTop > lines.plate + 0.01
+        && !sameSkin(heelId, skinAtFt(wall, heelTop + 0.01, lines))) seamAt(heelTop);
       // ── SPECIAL SHAPES ON THE WALL (jb, 27 Nov 2026) ─────────────────
       //
       // "i'd like to make a little RECTANGLE ... basically it would be even

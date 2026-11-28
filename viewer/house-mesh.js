@@ -591,8 +591,15 @@
       let outLo = !inLo, outHi = !inHi;
       if (outLo === outHi) { outLo = given || outLo; outHi = given || outHi; }
       const lines = { sill: bottom, plate, head: top };
-      const outside = y => { const f = WT.finishAtFt(wall, y, lines); return finishColour(f.id, f.color); };
-      const cuts = [];
+      // THE HEEL BAND (jb, 28 Nov 2026): a wall climbed to a raised soffit
+      // wears its `heelFinish` from the plate up, when it has one.
+      const heelId = heelFinishOf(wall);
+      const inHeel = y => !!heelId && top > plate + 0.01 && y >= plate - 1e-6;
+      const outside = y => {
+        if (inHeel(y)) return finishColour(heelId, null);
+        const f = WT.finishAtFt(wall, y, lines); return finishColour(f.id, f.color);
+      };
+      const cuts = heelId && top > plate + 0.01 ? [plate] : [];
       (wall.finishBands || []).forEach(band => {
         const r = WT.bandRange ? WT.bandRange(band, lines) : null;
         if (r) cuts.push(r.lo, r.hi);
@@ -619,6 +626,10 @@
     // At an inside corner it stops at the face; the neighbour's skin closes
     // it.
     const SKIN_MIN_FT = 1 / 96;   // an eighth of an inch: below it, no skin
+    function heelFinishOf(wall) {
+      const id = wall && typeof wall.heelFinish === 'string' ? wall.heelFinish : null;
+      return id && WT && WT.finishById && WT.finishById(id).id === id ? id : null;
+    }
     function finishSkin(wall, frame, bottom, top, paint, holes) {
       if (PRINT || !frame || !paint || !WT || !WT.finishById) return;
       const lines = paint.lines;
@@ -632,7 +643,9 @@
         const outerA = E[side][0] < E[other][0] - 1e-3;
         const outerB = E[side][1] > E[other][1] + 1e-3;
         // The cells: up the wall at every band edge, along it at every inset.
-        const ys = [bottom, top];
+        const heelId = heelFinishOf(wall);
+        const heelOn = !!heelId && top > lines.plate + 0.01;
+        const ys = heelOn ? [bottom, top, lines.plate] : [bottom, top];
         const ts = [ta, tb];
         bands.forEach(band => {
           const r = WT.bandRange ? WT.bandRange(band, lines) : null;
@@ -644,6 +657,7 @@
           .map(v => Math.round(v * 1e4) / 1e4))].sort((a, b) => a - b);
         const Y = clean(ys, bottom, top), T = clean(ts, ta, tb);
         const finishAt = (t, y) => {
+          if (heelOn && y >= lines.plate) return { id: heelId, color: null };
           for (let i = bands.length - 1; i >= 0; i -= 1) {
             const band = bands[i];
             const r = WT.bandRange ? WT.bandRange(band, lines) : null;
@@ -925,7 +939,52 @@
         solved.push({ roof, list, eave, base: CV.roofBaseElev(roof, stack, env) });
       }
     });
-    solved.forEach(item => dressRoof(item, solved, G, faces, counts));
+    // ── WHAT A GABLE WEARS (jb, 28 Nov 2026) ─────────────────────────────
+    // The gable was plain tan. Now it wears the wall it stands on: the
+    // rectangle under a raised heel its HEEL BAND finish, the triangle over
+    // it its GABLE finish, each "the same as the wall" -- what the wall wears
+    // at its plate, a band that reaches the plate carried up as the
+    // elevations carry it -- until it is given its own.
+    const gableWear = (pt, wa, wb, base, roof) => {
+      if (PRINT || !WT || !WT.finishAtFt) return null;
+      const raise = CV.roofHeelShiftFt ? CV.roofHeelShiftFt(roof) : 0;
+      const gx = wb.x - wa.x, gz = wb.z - wa.z;
+      const gLen = Math.hypot(gx, gz);
+      if (!(gLen > 1e-6)) return null;
+      let best = null;
+      env.walls().forEach(wall => {
+        if (!wall || !wall.start || !wall.end || (wall.view || 'plan') !== 'plan') return;
+        const storey = levelById[wall.levelId];
+        if (!storey || Math.abs(storey.wallTop - base) > 0.6) return;
+        const wx = wall.end.x - wall.start.x, wz = wall.end.z - wall.start.z;
+        const wLen = Math.hypot(wx, wz);
+        if (!(wLen > 1e-6) || Math.abs(wx * gz - wz * gx) / (wLen * gLen) > 0.05) return;
+        const along = ((pt.x - wall.start.x) * wx + (pt.z - wall.start.z) * wz) / wLen;
+        const off = Math.abs((pt.x - wall.start.x) * wz - (pt.z - wall.start.z) * wx) / wLen;
+        if (along < -0.5 || along > wLen + 0.5 || off > 1) return;
+        if (!best || off < best.off) best = { wall, storey, off };
+      });
+      if (!best) return null;
+      const { wall, storey } = best;
+      let sill = storey.floorBottom;
+      try { sill = CV.faceSillFt(env, { level: storey, garage: null }, stack); } catch (e) { /* the floor's underside */ }
+      const plate = storey.wallTop;
+      const lines = { sill, plate, head: plate };
+      const bands = (Array.isArray(wall.finishBands) ? wall.finishBands : []).map(band => {
+        if (!band || band.toTop || !WT.bandRange) return band;
+        const r = WT.bandRange(band, lines);
+        return r && r.lo < plate - 0.5 && r.hi >= plate - 0.5 ? { ...band, toTop: true } : band;
+      });
+      const atPlate = WT.finishAtFt({ ...wall, finishBands: bands }, plate - 0.01, lines);
+      const own = id => (id && WT.finishById(id).id === id ? id : null);
+      const lowId = own(wall.heelFinish), highId = own(wall.gableFinish);
+      return {
+        cut: base + Math.max(0, raise),
+        low: { id: lowId || atPlate.id, colour: lowId ? finishColour(lowId, null) : finishColour(atPlate.id, atPlate.color) },
+        high: { id: highId || atPlate.id, colour: highId ? finishColour(highId, null) : finishColour(atPlate.id, atPlate.color) },
+      };
+    };
+    solved.forEach(item => dressRoof(item, solved, G, faces, counts, gableWear));
     mark(roofFrom, 'roof');
 
     // ── BEAMS AND POSTS ──────────────────────────────────────────────────
@@ -1637,6 +1696,29 @@
     }
   }
 
+  // A flat polygon cut by the level y = c: the part under it, the part over.
+  function splitAtY(poly, c) {
+    const clip = keepUnder => {
+      const out = [];
+      for (let i = 0; i < poly.length; i += 1) {
+        const p = poly[i], q = poly[(i + 1) % poly.length];
+        const pin = keepUnder ? p.y <= c : p.y >= c;
+        const qin = keepUnder ? q.y <= c : q.y >= c;
+        if (pin) out.push(p);
+        if (pin !== qin && Math.abs(q.y - p.y) > 1e-9) {
+          const t = (c - p.y) / (q.y - p.y);
+          out.push({ x: p.x + (q.x - p.x) * t, y: c, z: p.z + (q.z - p.z) * t });
+        }
+      }
+      return out.filter((p, i, a) => {
+        const q = a[(i + 1) % a.length];
+        return Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) > 1e-6;
+      });
+    };
+    if (!(c > Math.min(...poly.map(p => p.y)) + 0.01)) return [[], poly];
+    return [clip(true), clip(false)];
+  }
+
   // Stations {t, top, foot} along a line, cut into the stretches where the
   // top stands above the foot. Both are straight between stations, so a
   // stretch starts and ends at the exact crossing, not the nearest station.
@@ -1681,7 +1763,7 @@
     return pts;
   }
 
-  function dressRoof(item, solved, G, out, counts) {
+  function dressRoof(item, solved, G, out, counts, gableWear) {
     const { roof, list, eave, base } = item;
     const pts = roof.points;
     const n = pts.length;
@@ -1755,7 +1837,20 @@
         const st = whole.map(s => ({ t: s.t, top: s.y - 1 / 12, foot: Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12)) }));
         openPieces(st).forEach(run => {
           if (!run.some(s => s.top > s.foot + 0.6)) return;   // nothing to fill under a near-flat run
-          slab(tidyRing(ringOf(run), len).map(q => wat(q.t, q.y)), inward, GABLE_THICK_FT, 'gable', COLOURS.gable, out);
+          const ring = tidyRing(ringOf(run), len).map(q => wat(q.t, q.y));
+          const wear = gableWear
+            ? gableWear(wat((run[0].t + run[run.length - 1].t) / 2, base), wa, wb, base, roof) : null;
+          if (!wear) slab(ring, inward, GABLE_THICK_FT, 'gable', COLOURS.gable, out);
+          else {
+            // Split at the top of the heel band: the rectangle, the triangle.
+            const [lo, hi] = splitAtY(ring, wear.cut);
+            [[lo, wear.low], [hi, wear.high]].forEach(([poly, w]) => {
+              if (poly.length < 3) return;
+              const n0 = out.length;
+              slab(poly, inward, GABLE_THICK_FT, 'gable', w.colour, out);
+              for (let k = n0; k < out.length; k += 1) out[k].wears = w.id;
+            });
+          }
           counts.gables = (counts.gables || 0) + 1;
         });
       });

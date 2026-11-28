@@ -794,6 +794,12 @@ if (!window.DraftDrawingFormat) {
     // wall's plate as a separate area. Absent = the wall carries on up.
     const askedGable = legacy[wall?.gableFinish] || wall?.gableFinish;
     const gable = ids.includes(askedGable) ? askedGable : null;
+    // THE HEEL BAND'S OWN FINISH (jb, 28 Nov 2026): under a raised heel, the
+    // strip from the plate (ceiling line) up to the soffit -- on an eave wall
+    // the band under the fascia, on a gable wall the rectangle under the
+    // triangle. Absent = the same as the wall.
+    const askedHeel = legacy[wall?.heelFinish] || wall?.heelFinish;
+    const heel = ids.includes(askedHeel) ? askedHeel : null;
     // SPECIAL SHAPES (jb, 27 Nov 2026): a shape of finish drawn on the wall
     // in EXT. FINISH, riding with the wall -- each point `s` feet along it
     // from its start and `h` feet above its floor. Any finish on the wall
@@ -813,6 +819,7 @@ if (!window.DraftDrawingFormat) {
       ...(color ? { finishColor: color } : {}),
       ...(bands.length ? { finishBands: bands } : {}),
       ...(gable ? { gableFinish: gable } : {}),
+      ...(heel ? { heelFinish: heel } : {}),
       ...(specials.length ? { finishSpecials: specials } : {}),
     };
   };
