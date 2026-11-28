@@ -1424,6 +1424,7 @@
     walls.forEach(wall => {
       WT.finishesOnWall(wall).forEach(id => ids.push(id));
       if (wall.gableFinish) ids.push(wall.gableFinish);
+      if (wall.heelFinish) ids.push(wall.heelFinish);
     });
     return [P.node({
       ids,

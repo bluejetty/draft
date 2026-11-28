@@ -312,6 +312,19 @@
           <p class="empty" id="gable-note"></p>
           <button class="btn" id="gable-wall" style="margin-top:6px; width:100%">The wall under it</button>
         </div>
+        <!-- THE HEEL BAND AS ITS OWN AREA (jb, 28 Nov 2026: "allow the user
+             to select the band between the top of ceiling and bottom of
+             soffit and select a type of siding"). Only there under a raised
+             heel: the strip under an eave wall's fascia, the rectangle under
+             a gable's triangle. -->
+        <div id="heel-props" hidden>
+          <div class="prop">
+            <label for="heel-finish">Heel band</label>
+            <select id="heel-finish"></select>
+          </div>
+          <p class="empty" id="heel-note"></p>
+          <button class="btn" id="heel-wall" style="margin-top:6px; width:100%">The wall under it</button>
+        </div>
         <div id="wall-props" hidden>
           <div class="prop">
             <label for="base-finish">Whole wall</label>
@@ -668,6 +681,8 @@
       document.getElementById('dormer-finish').innerHTML = finishOptions();
       document.getElementById('gable-finish').innerHTML =
         '<option value="">Same as the wall</option>' + finishOptions();
+      document.getElementById('heel-finish').innerHTML =
+        '<option value="">Same as the wall</option>' + finishOptions();
 
       const elevList = document.getElementById('elev-list');
       const paintElevList = () => {
@@ -704,6 +719,11 @@
       // be either, so the wall's own rail stays shut while the gable's is open.
       const storedGableWall = () => {
         const m = /^gable:(.+)$/.exec(picked || '');
+        return m ? (drawing?.walls || []).find(w => String(w.id) === m[1]) || null : null;
+      };
+      // A WALL'S HEEL BAND IS PICKED AS `heel:<wall id>` the same way.
+      const storedHeelWall = () => {
+        const m = /^heel:(.+)$/.exec(picked || '');
         return m ? (drawing?.walls || []).find(w => String(w.id) === m[1]) || null : null;
       };
       // A DORMER IS PICKED AS `dormer:<roof id>:<its index>`, which no wall id
@@ -897,7 +917,16 @@
         document.getElementById('dormer-props').hidden = !dormer;
         const gableWall = storedGableWall();
         document.getElementById('gable-props').hidden = !gableWall;
-        document.getElementById('pick-note').hidden = !!wall || !!dormer || !!gableWall;
+        const heelWall = storedHeelWall();
+        document.getElementById('heel-props').hidden = !heelWall;
+        document.getElementById('pick-note').hidden = !!wall || !!dormer || !!gableWall || !!heelWall;
+        if (heelWall) {
+          document.getElementById('heel-finish').value = heelWall.heelFinish || '';
+          const under = WT.finishById(heelWall.finish || WT.DEFAULT_FINISH_ID).label;
+          document.getElementById('heel-note').textContent = heelWall.heelFinish
+            ? 'Its own finish, from the ceiling line up to the soffit.'
+            : `Carries the wall up (${under} and its bands) until you pick one.`;
+        }
         if (gableWall) {
           document.getElementById('gable-finish').value = gableWall.gableFinish || '';
           const under = WT.finishById(gableWall.finish || WT.DEFAULT_FINISH_ID).label;
@@ -981,6 +1010,7 @@
         if (!host || !P) return;
         // ... and its SPECIAL shapes' finishes (PFM has no texture to size).
         const ids = [...new Set([...WT.finishesOnWall(wall), ...(wall.gableFinish ? [wall.gableFinish] : []),
+          ...(wall.heelFinish ? [wall.heelFinish] : []),
           ...specialsOf(wall).map(sp => sp.finishId).filter(id => id !== 'pfm')])];
         host.replaceChildren(P.node({
           ids,
@@ -1171,6 +1201,18 @@
         const wall = storedGableWall();
         if (!wall) return;
         writeWall({ gableFinish: event.target.value || null }, wall);
+      });
+      document.getElementById('heel-finish').addEventListener('change', event => {
+        const wall = storedHeelWall();
+        if (!wall) return;
+        writeWall({ heelFinish: event.target.value || null }, wall);
+      });
+      document.getElementById('heel-wall').addEventListener('click', () => {
+        const wall = storedHeelWall();
+        if (!wall) return;
+        picked = String(wall.id);
+        paintElevation();
+        paintProps();
       });
       document.getElementById('gable-wall').addEventListener('click', () => {
         const wall = storedGableWall();
@@ -1429,8 +1471,11 @@
           const plate = wallHeadFt(face);
           const outlines = outlinesOf(face.wall, lo, hi);
           const head = Math.max(plate, ...outlines.flatMap(o => o.tops.map(t => t.top)));
+          // The top of the heel band: the plate unless the heel is raised.
+          const heelTop = Math.min(head, Math.max(plate,
+            ...outlines.map(o => o.heelTop).filter(Number.isFinite)));
           out.push({ wall: face.wall, depth: face.depth, lo, hi,
-            foot: wallFootFt(face, stack), plate, head, outlines });
+            foot: wallFootFt(face, stack), plate, head, heelTop, outlines });
         });
         const fdn = stack.foundation;
         if (fdn) {
@@ -1519,6 +1564,9 @@
           const g = list[i];
           if (u < g.lo || u > g.hi) continue;
           if (e < g.foot || e > (g.outlines ? topOfPick(g, u) : g.head)) continue;
+          // OVER THE PLATE, UNDER A RAISED HEEL'S SOFFIT: the heel band.
+          if (g.outlines && g.plate != null && g.heelTop > g.plate + 0.01
+            && e > g.plate + 0.01 && e <= g.heelTop + 0.01) return { heel: g };
           // OVER THE PLATE, IN THE TRIANGLE: the gable, its own area.
           if (g.outlines && g.plate != null && e > g.plate + 0.01) return { gable: g };
           return g;
@@ -1529,7 +1577,8 @@
           && e >= o.floor && e <= (topOfOutline(o, u) ?? -Infinity));
         if (inGable) {
           const owner = list.find(g => String(g.wall.id) === inGable.wallId);
-          if (owner) return { gable: owner };
+          if (owner) return owner.heelTop > owner.plate + 0.01 && e <= owner.heelTop + 0.01
+            ? { heel: owner } : { gable: owner };
         }
         return null;
       };
@@ -1555,6 +1604,26 @@
           ctx.restore();
           return;
         }
+        const heelWall = storedHeelWall();
+        if (heelWall) {
+          ctx.save();
+          ctx.strokeStyle = window.__reSkin['accent-mark'];
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          pickables(stack).filter(f => String(f.wall.id) === String(heelWall.id)
+            && f.heelTop > f.plate + 0.01).forEach(f =>
+            (f.outlines || []).forEach(o => {
+              if (!o.tops.some(t => t.top > f.plate + 0.01)) return;
+              ctx.beginPath();
+              ctx.moveTo(X(o.tops[0].u), Y(f.plate));
+              o.tops.forEach(t => ctx.lineTo(X(t.u), Y(Math.min(f.heelTop, Math.max(t.top, f.plate)))));
+              ctx.lineTo(X(o.tops[o.tops.length - 1].u), Y(f.plate));
+              ctx.closePath();
+              ctx.stroke();
+            }));
+          ctx.restore();
+          return;
+        }
         const gableWall = storedGableWall();
         if (gableWall) {
           ctx.save();
@@ -1563,11 +1632,12 @@
           ctx.setLineDash([6, 4]);
           pickables(stack).filter(f => String(f.wall.id) === String(gableWall.id)).forEach(f =>
             (f.outlines || []).forEach(o => {
-              if (!o.tops.some(t => t.top > f.plate + 0.05)) return;
+              const base = Math.max(f.plate, f.heelTop ?? f.plate);
+              if (!o.tops.some(t => t.top > base + 0.05)) return;
               ctx.beginPath();
-              ctx.moveTo(X(o.tops[0].u), Y(f.plate));
-              o.tops.forEach(t => ctx.lineTo(X(t.u), Y(Math.max(t.top, f.plate))));
-              ctx.lineTo(X(o.tops[o.tops.length - 1].u), Y(f.plate));
+              ctx.moveTo(X(o.tops[0].u), Y(base));
+              o.tops.forEach(t => ctx.lineTo(X(t.u), Y(Math.max(t.top, base))));
+              ctx.lineTo(X(o.tops[o.tops.length - 1].u), Y(base));
               ctx.closePath();
               ctx.stroke();
             }));
@@ -1698,6 +1768,13 @@
             say(`Fascia of ${roofLabel(roofs[index], index)}, ${WT.fasciaFinishById(WT.fasciaFinishIdOf(roofs[index])).label}`);
             return;
           }
+        }
+        if (face?.heel) {
+          picked = `heel:${face.heel.wall.id}`;
+          paintElevation();
+          paintProps();
+          say(`Heel band over the wall, ${((face.heel.heelTop - face.heel.plate) * 12).toFixed(1)} in high on ${currentElev}`);
+          return;
         }
         if (face?.gable) {
           picked = `gable:${face.gable.wall.id}`;
