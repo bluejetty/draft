@@ -85,6 +85,8 @@ test('3DBONES on the pad shows the ONLINE button; taking it off hides it', async
   await standInWorker(page);
   await openWithPad(page, 'call the framer\n3DBONES');
   await expect(page.locator('#file-online')).toBeVisible();
+  // Last in the file row, after SAVE AS and its extension.
+  expect(await page.locator('#file-row').evaluate(el => el.lastElementChild.id)).toBe('file-online');
   await page.locator('#notes-tab').click();
   await page.locator('[data-notes-text]').fill('call the framer');
   await expect(page.locator('#file-online')).toBeHidden();
