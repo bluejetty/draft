@@ -58,7 +58,9 @@ for (const [kind, ft, said] of [['residential', 8, "8'-0\""], ['commercial', 10,
   });
 }
 
-test('a wall in a house file keeps the 8\'-0" it always had, and no note', async ({ page }) => {
+// A HOUSE WALL STANDS AT ITS STOREY'S PROJECT HEIGHT, not a flat 8'-0"
+// (jb, 28 Nov 2026: "they should be 8' 1.125").
+test('a wall in a house file stands at its storey\'s PROJECT height, and no note', async ({ page }) => {
   await open(page, drawing());
   const { at } = await h.planFrame(page);
   await h.armFromRail(page, 'wall');
@@ -66,7 +68,7 @@ test('a wall in a house file keeps the 8\'-0" it always had, and no note', async
   await page.mouse.click(...at(4, 0));
   await page.keyboard.press('Escape');
   const d = await saved(page);
-  expect(d.walls[0].topHeight).toBe(8);
+  expect(d.walls[0].topHeight).toBeCloseTo((8 * 12 + 1 + 1 / 8) / 12, 6);
   expect(d.walls[0].levelId).toBe(3);
 });
 
