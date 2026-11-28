@@ -2759,6 +2759,7 @@
       step.changes.slice().reverse().forEach(c => {
         c.wall[c.end] = c.was;
         c.shifts.forEach(sh => { sh.opening.offset = sh.was; });
+        if (typeof c.restore === 'function') c.restore();
       });
       (step.retired || []).forEach(corner => {
         if (!vertexPool.includes(corner)) vertexPool.push(corner);
@@ -2773,6 +2774,7 @@
       if ((step.added || []).length) retirePoolCorners(step.added.map(a => a.item.start));
       (step.removed || []).forEach(r => { if (!r.list.includes(r.item)) r.list.push(r.item); });
       (step.openings || []).forEach(o => { o.opening.offset = o.offset; o.opening.wallId = o.wallId; });
+      (step.handOvers || []).slice().reverse().forEach(undo => undo());
     } else if (step.kind === 'move-opening') {
       undoRedim(step);
       // The record is mutated in place, so undo puts the one number back
@@ -2879,6 +2881,7 @@
         items.forEach(item => { if (!list.includes(item)) list.push(item); });
       });
     } else if (step.kind === 'add') {
+      if (typeof step.handOver === 'function') step.handOver();
       const at = drawing.walls.indexOf(step.wall);
       if (at >= 0) drawing.walls.splice(at, 1);
       setSelection(selection.filter(entry => entry.item !== step.wall));

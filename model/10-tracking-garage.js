@@ -229,6 +229,94 @@
     return true;
   };
 
+  // ── WHAT RIDES A WALL, WHEN THE WALL IS CUT (jb, 28 Nov 2026) ─────────
+  //
+  // The audit of the fireplace and the SPECIAL shapes: a BREAK 12' along
+  // the TIMBERHOUSE window wall lost two windows, threw the fireplace back
+  // onto the short piece and slid a brick SPECIAL 12' along -- jb: "all
+  // looks good go ahead". Doors, windows, fixtures and wall devices are
+  // booked to a wall by `wallId` and an `offset` from its start, and a
+  // SPECIAL's points are `s` feet from its start too; a new piece made as a
+  // copy of the wall moved none of them, so everything past the cut sat on
+  // the short piece at a distance it no longer has. These put each where
+  // it stood: the ones past the cut onto the far piece, measured from its
+  // own start, and a SPECIAL cut in two at the break.
+  const WALL_HOSTED_LISTS = ['fenestrations', 'fixtures', 'electricDevices'];
+  const hostedOn = wall => WALL_HOSTED_LISTS.flatMap(key => (drawing[key] || [])
+    .filter(o => o && o.wallId != null && String(o.wallId) === String(wall.id)
+      && Number.isFinite(Number(o.offset))));
+  // A SPECIAL's outline kept to lo <= s <= hi (either may be null), moved by
+  // -shift: the part of the shape on that stretch of wall, measured from
+  // that stretch's start. Fewer than three corners, or no area, is nothing.
+  const clipSpecialPts = (pts, lo, hi, shift = 0) => {
+    const half = (list, keep, at) => {
+      const out = [];
+      list.forEach((p, i) => {
+        const q = list[(i + 1) % list.length];
+        const pin = keep(p.s), qin = keep(q.s);
+        if (pin) out.push(p);
+        if (pin !== qin) {
+          const t = (at - p.s) / (q.s - p.s);
+          out.push({ s: at, h: p.h + (q.h - p.h) * t });
+        }
+      });
+      return out;
+    };
+    let out = (pts || []).map(p => ({ s: Number(p.s), h: Number(p.h) }));
+    if (lo != null) out = half(out, s => s >= lo - 1e-9, lo);
+    if (hi != null && out.length) out = half(out, s => s <= hi + 1e-9, hi);
+    const area = out.reduce((a, p, i) => { const q = out[(i + 1) % out.length]; return a + p.s * q.h - q.s * p.h; }, 0);
+    if (out.length < 3 || Math.abs(area) < 1e-6) return null;
+    const r = v => Number(v.toFixed(4));
+    return out.map(p => ({ s: r(p.s - shift), h: r(p.h) }));
+  };
+  const specialsClipped = (list, lo, hi, shift) => (Array.isArray(list) ? list : [])
+    .map(sp => { const pts = clipSpecialPts(sp.pts, lo, hi, shift); return pts ? { ...sp, pts } : null; })
+    .filter(Boolean);
+  const setSpecials = (wall, list) => {
+    if (list.length) wall.finishSpecials = list; else delete wall.finishSpecials;
+  };
+  // A wall cut in two: `wall` keeps 0..fromFt, `tail` takes toFt..end (a
+  // BREAK has fromFt === toFt). Openings are left to the caller's own rule
+  // when `skipOpenings`; every other hosted piece goes to whichever side
+  // holds its middle, nearer side for one in the gap. Returns the undo.
+  const handWallOver = (wall, tail, fromFt, toFt, { skipOpenings = false } = {}) => {
+    const items = hostedOn(wall).filter(o => !(skipOpenings && (drawing.fenestrations || []).includes(o)));
+    const before = items.map(o => ({ o, wallId: o.wallId, offset: o.offset }));
+    const hadSpecials = Object.prototype.hasOwnProperty.call(wall, 'finishSpecials') ? wall.finishSpecials : undefined;
+    items.forEach(o => {
+      const c = Number(o.offset);
+      const toTail = c >= toFt || (c > fromFt && c - fromFt >= toFt - c);
+      if (toTail) { o.wallId = tail.id; o.offset = Math.max(0, c - toFt); }
+    });
+    if (Array.isArray(wall.finishSpecials) && wall.finishSpecials.length) {
+      const all = wall.finishSpecials;
+      setSpecials(wall, specialsClipped(all, null, fromFt, 0));
+      setSpecials(tail, specialsClipped(all, toFt, null, toFt));
+    } else delete tail.finishSpecials;
+    return () => {
+      before.forEach(b => { b.o.wallId = b.wallId; b.o.offset = b.offset; });
+      if (hadSpecials === undefined) delete wall.finishSpecials; else wall.finishSpecials = hadSpecials;
+    };
+  };
+  // A wall whose START moved `movedFt` along it (+ toward the end): what is
+  // measured from the start is measured again, so it stays where it stood.
+  // Returns the undo.
+  const shiftWallHosted = (wall, movedFt, { skipOpenings = false } = {}) => {
+    const items = hostedOn(wall).filter(o => !(skipOpenings && (drawing.fenestrations || []).includes(o)));
+    const before = items.map(o => ({ o, offset: o.offset }));
+    const hadSpecials = Array.isArray(wall.finishSpecials) ? wall.finishSpecials : undefined;
+    items.forEach(o => { o.offset = Math.max(0, Number(o.offset) - movedFt); });
+    if (hadSpecials) {
+      const r = v => Number(v.toFixed(4));
+      wall.finishSpecials = hadSpecials.map(sp => ({ ...sp, pts: sp.pts.map(p => ({ s: r(Number(p.s) - movedFt), h: p.h })) }));
+    }
+    return () => {
+      before.forEach(b => { b.o.offset = b.offset; });
+      if (hadSpecials) wall.finishSpecials = hadSpecials;
+    };
+  };
+
   const breakBoneAt = (wall, pt) => {
     // CAPTURED BEFORE THE MUTATION, because the ring still describes the wall
     // as it was and that is the edge the break has to be placed on.
@@ -236,9 +324,13 @@
       b: { x: wall.end.x, z: wall.end.z } };
     const mid = poolVertex(pt, wall.levelId, wall.view);
     const tail = { ...wall, id: newDrawingItemId('wall'), start: mid, end: wall.end };
+    // HOW FAR ALONG THE BREAK IS, on the wall as it was.
+    const len = Math.hypot(was.b.x - was.a.x, was.b.z - was.a.z) || 1;
+    const cutFt = ((mid.x - was.a.x) * (was.b.x - was.a.x) + (mid.z - was.a.z) * (was.b.z - was.a.z)) / len;
     wall.end = mid;
     const at = (drawing.walls || []).indexOf(wall);
     drawing.walls.splice(at < 0 ? drawing.walls.length : at + 1, 0, tail);
+    const handOver = handWallOver(wall, tail, cutFt, cutFt);
     boneGainsPoint(was.a, was.b, pt);
     // NO ROOF REBUILD. Movie, on a BREAK in an interior wall: *"i made a
     // 'BREAK' in an interior wall and a roof appeared. do you know why?"* --
@@ -254,7 +346,7 @@
     // The roof follows the bone when the bone's shape changes, which is the
     // drag that comes after a break (the boneFollows + rebuildRoofs on drag
     // end), not the break itself.
-    undoStack.push({ kind: 'add', wall: tail });
+    undoStack.push({ kind: 'add', wall: tail, handOver });
     markDirty();
     paint();
     return tail;

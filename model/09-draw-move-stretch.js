@@ -856,9 +856,12 @@
       const before = [...(drawing.outlines || []), ...(drawing.boneyardOutlines || [])]
         .map(o => ({ o, points: (o.points || []).map(pt => ({ ...pt })) }));
       const tail = breakBoneAt(item, at.p);
-      undoStack.pop();
+      // What rode the wall past the break went onto the new piece; UNDO
+      // brings it back before the piece goes.
+      const handOver = undoStack.pop()?.handOver;
       breakState.pieces.push({ type: 'wall', item: tail });
       undoStack.push({ kind: 'node', undo: () => {
+        if (typeof handOver === 'function') handOver();
         const k = drawing.walls.indexOf(tail);
         if (k >= 0) drawing.walls.splice(k, 1);
         item.end = end;

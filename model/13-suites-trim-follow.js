@@ -912,6 +912,7 @@
     const v = G.mergeVertex(vertexPool, { x: to.x, y: was.y, z: to.z },
       was._draftLevelId, was._draftViewId, was._draftBody || 'house');
     const shifts = [];
+    let restore = null;
     if (end === 'start') {
       const dirx = seg.end.x - was.x, dirz = seg.end.z - was.z;
       const dl = Math.hypot(dirx, dirz) || 1;
@@ -921,9 +922,13 @@
         shifts.push({ opening: o, was: o.offset });
         o.offset = (Number(o.offset) || 0) - moved;
       });
+      // AND THE FIXTURES, DEVICES AND SPECIAL SHAPES (jb, 28 Nov 2026):
+      // measured from the same start, so they take the same move and stay
+      // where they stood (shiftWallHosted, model/10).
+      restore = shiftWallHosted(seg, moved, { skipOpenings: true });
     }
     seg[end] = v;
-    changes.push({ wall: seg, end, was, shifts });
+    changes.push({ wall: seg, end, was, shifts, ...(restore ? { restore } : {}) });
   };
   // THE OPENINGS ON A WALL THAT CHANGED LENGTH, put back where they fit. The
   // ones that sat clear of the cut go first and keep their places; the ones
@@ -1059,6 +1064,7 @@
     const isLine = trimLines().has(seg);
     const changes = [], added = [], removed = [];
     const edits = new Map();
+    const handOvers = [];
     // Snapshot every opening on the wall before anything moves, so UNDO puts
     // each back on the wall and at the offset it had.
     (drawing.fenestrations || []).forEach(o => {
@@ -1098,6 +1104,9 @@
         if (c > fromFt && c < toFt) moved.add(o);
         if (toTail) { o.wallId = tail.id; o.offset = c - toFt; }
       });
+      // The fixtures, devices and SPECIAL shapes by the same rule (jb, 28
+      // Nov 2026): a SPECIAL is cut at both edges of the gap.
+      if (!isLine) handOvers.push(handWallOver(seg, tail, fromFt, toFt, { skipOpenings: true }));
       trimMoveEnd(seg, 'end', trimPointAt(seg, plan.from), changes);
       said = 'Trimmed out — two pieces left.';
     } else {
@@ -1132,7 +1141,7 @@
     const retired = retirePoolCorners(changes.map(c => c.was));
     if (!changes.length && !added.length) { sayOnStrip('Already there — nothing to change.'); paint(); return; }
     undoStack.push({ kind: 'trim', changes, retired, added, removed,
-      openings: [...edits.values()] });
+      openings: [...edits.values()], ...(handOvers.length ? { handOvers } : {}) });
     markDirty();
     const names = gone.map(o => `the ${window.DraftFormatters.formatArchitecturalInches((Number(o.width) || 0) * 12)} `
       + (o.type === 'door' ? 'door' : 'window'));
