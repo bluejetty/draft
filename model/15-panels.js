@@ -1465,6 +1465,14 @@
   const openingHostWall = opening =>
     walls().find(wall => wall.id === opening.wallId) || null;
 
+  // BOTH PROPERTY BOXES, after an opening's edit (jb, 28 Nov 2026: picked
+  // EXT – SIDELIGHT in OBJ / PROP and no SIDELIGHT or LIGHT WIDTH came up --
+  // only the left PROPERTIES box was rebuilt, so the floating card kept the
+  // rows of the door it was before).
+  const refreshOpeningProps = () => {
+    showSelectionProps();
+    if (typeof renderObjProp === 'function') renderObjProp();
+  };
   const openingPropsNode = openings => {
     const F = window.DraftFormatters;
     const G = window.DraftGeometry2D;
@@ -1548,6 +1556,17 @@
           : { garage: false, doorType: next.type, doorStyle: next.style,
             ...(next.style === 'garden' ? { gardenWindowWidth: null } : {}) });
         const typeChanges = openings.some(o => G.doorCatalogEntry(o)?.type !== next.type);
+        // INTO A SIDELIGHT, THE LEAF KEEPS ITS WIDTH (jb, 28 Nov 2026: a 3'-0"
+        // door turned SIDELIGHT came out D22/14): the light is added beside
+        // it, so a 36" door becomes 36" + 14".
+        if (!typeChanges && next.style === 'sidelight' && openings.length === 1
+          && openings[0].doorStyle !== 'sidelight') {
+          const light = G.SIDELIGHT_DEFAULT_FT;
+          const refusal = resizeOpenings((Number(openings[0].width) || 3) + light,
+            o => ({ ...kind(o), sidelightSides: 'latch', sidelightWidth: light }));
+          if (refusal) sayOnStrip(refusal);
+          return;
+        }
         if (!typeChanges) { applyToOpenings(openings, kind); return; }
         const head = next.defaultHeightFt || G.DEFAULT_OPENING_HEAD_FT;
         const refusal = resizeOpenings(next.defaultFt, o => ({ ...kind(o), headHeight: head }));
@@ -1559,11 +1578,11 @@
         box.append(propField('DOOR WIDTH', split.doorFt, feet => {
           if (!(feet > 0)) return 'The door needs a width greater than zero.';
           return resizeOpenings(feet + split.windowFt, () => ({ gardenWindowWidth: split.windowFt }));
-        }, showSelectionProps, { inches: true }));
+        }, refreshOpeningProps, { inches: true }));
         box.append(propField('WINDOW WIDTH', split.windowFt, feet => {
           if (!(feet > 0)) return 'The window needs a width greater than zero.';
           return resizeOpenings(split.doorFt + feet, () => ({ gardenWindowWidth: feet }));
-        }, showSelectionProps, { inches: true }));
+        }, refreshOpeningProps, { inches: true }));
       }
       // A SIDELIGHT'S SIDES AND ITS LIGHT (Movie, 24 Oct: "One or two,
       // picked", "36" door + 14" light"). The leaf keeps its width: a light
@@ -1581,11 +1600,11 @@
         box.append(propField('DOOR WIDTH', p.doorFt, feet => {
           if (!(feet >= 1)) return 'The door needs a width of a foot or more.';
           return resizeOpenings(feet + count(p.sides) * p.lightFt, () => ({ sidelightWidth: p.lightFt, sidelightSides: p.sides }));
-        }, showSelectionProps, { inches: true }));
+        }, refreshOpeningProps, { inches: true }));
         box.append(propField('LIGHT WIDTH', p.lightFt, feet => {
           if (!(feet > 0)) return 'The light needs a width greater than zero.';
           return resizeOpenings(p.doorFt + count(p.sides) * feet, () => ({ sidelightWidth: feet, sidelightSides: p.sides }));
-        }, showSelectionProps, { inches: true }));
+        }, refreshOpeningProps, { inches: true }));
       }
       if (openings.every(o => o.garage !== true)) {
         box.append(doorHandRow(
@@ -1615,7 +1634,7 @@
     }
 
     box.append(propField('WIDTH', agreedOn(openings, o => Number(o.width) || 0),
-      feet => resizeOpenings(feet), showSelectionProps, { inches: true }));
+      feet => resizeOpenings(feet), refreshOpeningProps, { inches: true }));
 
     // ONLY A WINDOW HAS ONE, for the reason above. A sill row on a door
     // would edit a number the record writes as zero whatever it said.
@@ -1630,7 +1649,7 @@
           }
           applyToOpenings(openings, () => ({ sillHeight: feet }));
           return null;
-        }, showSelectionProps, { inches: true }));
+        }, refreshOpeningProps, { inches: true }));
     }
 
     box.append(propField('HEAD', agreedOn(openings, o => Number(o.headHeight) || 0),
@@ -1643,7 +1662,7 @@
         }
         applyToOpenings(openings, () => ({ headHeight: feet }));
         return null;
-      }, showSelectionProps, { inches: true }));
+      }, refreshOpeningProps, { inches: true }));
     const looks = openingLookNode(openings);
     if (looks) box.append(looks);
     return box;
@@ -1681,7 +1700,7 @@
       const edits = list.map(item => ({ item, before: { ...item } }));
       list.forEach(change);
       undoStack.push({ kind: 'props', edits });
-      markDirty(); showSelectionProps(); paint();
+      markDirty(); refreshOpeningProps(); paint();
     };
     const linkRow = propRow('USES', [['main', `MAIN ${WORD}`], ['special', 'SPECIAL']], mode, id => {
       if (id === 'main') {
@@ -1730,7 +1749,7 @@
         const next = put(DF.openingLookRecord(item[kind], kind) || {});
         if (Object.keys(next).length) item[kind] = next; else delete item[kind];
         undoStack.push({ kind: 'props', edits: [{ item, before }] });
-        markDirty(); showSelectionProps(); paint();
+        markDirty(); refreshOpeningProps(); paint();
         return;
       }
       undoOpenings(openings, o => { o.look = put(DF.openingLookRecord(o.look, kind) || {}); });
@@ -1791,7 +1810,7 @@
   const applyToOpenings = (openings, patchFor) => {
     openings.forEach(opening => Object.assign(opening, patchFor(opening)));
     markDirty();
-    showSelectionProps();
+    refreshOpeningProps();
     paint();
   };
 
