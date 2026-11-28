@@ -3125,13 +3125,13 @@ const MUTATIONS = [
   ['a floor band stops half a row under its floor again',
     s => s.replace('      ctx.fillRect(X(part.lo) + 1, Y(level.floorBottom) + 0.5, (part.hi - part.lo) * pxPerFt - 2, 1);\n', '')],
   ['an end line is drawn full height when only part of it is uncovered',
-    s => s.replace('        return open.filter(([lo, hi]) => hi - lo > 0.01);',
+    s => s.replace('        return open.filter(([lo, hi]) => hi - lo > SAME_POINT_FT);',
       '        return open.length ? [[foot, top]] : [];')],
   ['a wall face draws its end where the same plane carries on',
-    s => s.replace('      const endL = topL - footL > 0.01 ? carriesOn(loU, -1, footL, topL) : [];',
-      '      const endL = topL - footL > 0.01 ? [[footL, topL]] : [];')],
+    s => s.replace('      const endL = topL - footL > SAME_POINT_FT ? carriesOn(loU, -1, footL, topL) : [];',
+      '      const endL = topL - footL > SAME_POINT_FT ? [[footL, topL]] : [];')],
   ['a floor band is clipped by a nearer face that stops below it',
-    s => s.replace('        && (top == null || other.top >= top - 1e-6)).forEach(other => {', '        ).forEach(other => {')],
+    s => s.replace('        && (top == null || other.top >= top - SAME_POINT_FT)).forEach(other => {', '        ).forEach(other => {')],
   ['a floor band draws its end against a wall in its own plane',
     s => s.replace('            if (flushStop(u, d, part)) return;', '')],
   // ── RE-AIMED: IT WAS NAMED FOR ONE FUNCTION AND MUTATING ANOTHER ────
@@ -3260,7 +3260,7 @@ const MUTATIONS = [
   // concrete where concrete really tops out; these two are what say the
   // 1 1/2" it opened up is now painted, and painted as WALL.
   ['the sill plate goes unpainted, and the wall floats a plate off the concrete',
-    s => s.replace('      return rise > 0.01 && rise < PLATE_CAP_FT ? rise : 0;',
+    s => s.replace('      return rise > SAME_POINT_FT && rise < PLATE_CAP_FT ? rise : 0;',
       '      return 0;')],
   // RE-AIMED. This anchored on `if (!plate) return;` + the fillStyle under it,
   // and ea3bc01 -- a COMMENT-ONLY commit -- put twenty lines of note between
@@ -3284,7 +3284,7 @@ const MUTATIONS = [
   // guard is the whole pass: with it always continuing, no stretch is
   // collected and the drawing is exactly what Movie marked in green.
   ['a hung beam loses its underside where the house footing runs deeper',
-    s => s.replace('          if (bottomAt((a + b) / 2) > mine - 1e-6) continue;',
+    s => s.replace('          if (bottomAt((a + b) / 2) > mine - SAME_POINT_FT) continue;',
       '          if (bottomAt((a + b) / 2) < Infinity) continue;')],
   // AND THE FOOTING GOES FLAT ON THE SIDE THE GARAGE IS ON. The shoulder is
   // then spent only at the run's two outer ends, which is where it was
@@ -3367,7 +3367,7 @@ const MUTATIONS = [
   // is not the place to assert a difference nothing can see. The fill is flat
   // because the outline is; the outline is what a drafter reads.
   ['no door notches the top of the beam at all',
-    s => s.replace('        if (open <= 0.01) return;      // the slab has filled the whole buck',
+    s => s.replace('        if (open <= SAME_POINT_FT) return;      // the slab has filled the whole buck',
       '        if (true) return;      // the slab has filled the whole buck')],
   ['every door is notched the same, whatever the slab has done',
     s => s.replace('    return garageSlabBelowConcreteIn(garageDepthFt(env, garage, pt)) / 12;',
@@ -3395,8 +3395,8 @@ const MUTATIONS = [
     s => s.replace('          : stands + (f.garage ? 0 : DOOR_THRESHOLD_IN / 12);',
       '          : stands + DOOR_THRESHOLD_IN / 12;')],
   ['a wall hides the beam from below its own footing',
-    s => s.replace('          && bottomOf(o) <= mine + 1e-6 && o.topE > mine + 1e-6);',
-      '          && bottomOf(o) >= mine + 1e-6 && o.topE > mine + 1e-6);')],
+    s => s.replace('          && bottomOf(o) <= mine + SAME_POINT_FT && o.topE > mine + SAME_POINT_FT);',
+      '          && bottomOf(o) >= mine + SAME_POINT_FT && o.topE > mine + SAME_POINT_FT);')],
   // ── AND THE SECTION HALF OF THE SAME BOARD ITEM ──────────────────────
   //
   // The buck seen from the side: the void formed in the top of the beam, the
@@ -3478,8 +3478,8 @@ const MUTATIONS = [
   // and asking only the concrete let the garage's foundation -- 26 ft behind
   // -- paint its top line and its buck across the back of the house.
   ['a face hides what is behind it only up to its concrete, not its plate',
-    s => s.replace('      && o.topE + plateOf(o) >= g.topE - 1e-3',
-      '      && o.topE >= g.topE - 1e-3')],
+    s => s.replace('      && o.topE + plateOf(o) >= g.topE - SAME_POINT_FT',
+      '      && o.topE >= g.topE - SAME_POINT_FT')],
   // AND THE DOOR'S OWN HALF OF IT: the dip is what hangs below the wall, into
   // a band the foundation pass painted first, so it is the part that has to
   // ask. Clipping every door, or none, is the same sheet without a body in

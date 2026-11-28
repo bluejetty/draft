@@ -82,7 +82,7 @@ const MUTATIONS = [
     c => c.replace('        return faceGeoms.some(geom => geom.face.depth > depth + WALL_COVER_EPS',
       '        return faceGeoms.some(geom => geom.face.depth < depth - WALL_COVER_EPS')],
   ['a sheet that carries on gets a line anyway: the wrap tolerance is lost', 'cut-view.js',
-    c => c.replace('    const WRAP_TOL_FT = 1e-6;', '    const WRAP_TOL_FT = -1;')],
+    c => c.replace('    const WRAP_TOL_FT = SAME_POINT_FT;', '    const WRAP_TOL_FT = -1;')],
   ['the sky above a roof is cut short', 'cut-view.js',
     c => c.replace('  const SKY_ABOVE_ROOF_FT = 10;', '  const SKY_ABOVE_ROOF_FT = 0;')],
   // Movie, 12 Oct -- the last block in this file.
@@ -95,8 +95,8 @@ const MUTATIONS = [
   // crease checks below still hold that the line is drawn. The nearest rule
   // is kept in cut-view.js; it no longer changes a pixel of this drawing.
   ['a house\'s band on its sill paints its plate top out again', 'cut-view.js',
-    c => c.replace('const onSill = Math.abs(level.floorBottom - fdn.wallTop) < 0.01;',
-      'const onSill = !!stack.split && Math.abs(level.floorBottom - fdn.wallTop) < 0.01;')],
+    c => c.replace('const onSill = Math.abs(level.floorBottom - fdn.wallTop) < SAME_POINT_FT;',
+      'const onSill = !!stack.split && Math.abs(level.floorBottom - fdn.wallTop) < SAME_POINT_FT;')],
   // Movie, 14 Oct -- the room over a detached garage, the last block here.
   ['every storey of a garage stands on the garage-s bearing', 'cut-view.js',
     c => c.replace('      const floor = face.garage && bearsOnGarage(face)',

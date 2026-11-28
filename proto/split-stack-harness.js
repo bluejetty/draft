@@ -45,7 +45,7 @@ const MUTATIONS = [
     c => c.replace('if (row?.[key] != null && Number.isFinite(value) && value > 0) out[key] = value;\n    });\n    [',
       'void value;\n    });\n    [')],
   ['MAIN\'s rim band is papered across the entry\'s tall wall again', 'cut-view.js',
-    c => c.replace('            && face.level.wallTop > level.floorTop + 1e-6',
+    c => c.replace('            && face.level.wallTop > level.floorTop + SAME_POINT_FT',
       '            && false')],
   ['the entry\'s wall stops at its own storey\'s ceiling again', 'cut-view.js',
     c => c.replace('      let level = ownTop > storey.wallTop + 0.05 && storey.id === ENTRY_LEVEL_ID',

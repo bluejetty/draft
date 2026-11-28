@@ -152,15 +152,15 @@ const MUTATIONS = [
       '        if (!(o.lo <= r.lo + 0.05 && o.hi >= r.hi - 0.05)) return [r];')],
 
   ['what hides a face is its concrete, not the plate on top of it', 'cut-view.js',
-    c => c.replace('&& o.topE + plateOf(o) >= g.topE - 1e-3',
-      '&& o.topE >= g.topE - 1e-3')],
+    c => c.replace('&& o.topE + plateOf(o) >= g.topE - SAME_POINT_FT',
+      '&& o.topE >= g.topE - SAME_POINT_FT')],
 
   ['a plate is never counted, however short the rise to it', 'cut-view.js',
-    c => c.replace('      return rise > 0.01 && rise < PLATE_CAP_FT ? rise : 0;',
+    c => c.replace('      return rise > SAME_POINT_FT && rise < PLATE_CAP_FT ? rise : 0;',
       '      return 0;')],
 
   ['a face at the SAME depth hides the one beside it', 'cut-view.js',
-    c => c.replace('      && o.depth > g.depth + 1e-6\n', '')],
+    c => c.replace('      && o.depth > g.depth + SAME_POINT_FT\n', '')],
 
   ['a corner stops at the concrete and leaves the plate unclosed', 'cut-view.js',
     c => c.replace('        ctx.moveTo(X(u), Y(g.topE + (interior ? 0 : plateOf(g))));',

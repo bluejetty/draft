@@ -280,7 +280,7 @@ const MUTATIONS = [
       'if (pen && pen.base !== s.base) closePen();')],
 
   ['a point exactly on a roof-s outline counts as off the roof', 'cut-view.js',
-    c => c.replace('        if (geo().pointToSegment(pt, { start: a, end: b }).d > 1e-6) continue;',
+    c => c.replace('        if (geo().pointToSegment(pt, { start: a, end: b }).d > SAME_POINT_FT) continue;',
       '        continue;')],
 ];
 
