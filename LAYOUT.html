@@ -1976,7 +1976,10 @@ class Component extends PageLogic {
       // A SET LAID OUT BEFORE THE LOCK, or one whose house has changed since,
       // comes in lined up: each locked plan's drawing slides inside its
       // window onto the group's spot. Saved with the next change.
-      else this.state.viewports = this._alignLocked();
+      else {
+        this._dropProjectDetails();
+        this.state.viewports = this._alignLocked();
+      }
       this._fitPaper();
       this._draw();
       // The sheet as it arrived is the state the first change undoes TO.
@@ -1987,6 +1990,28 @@ class Component extends PageLogic {
       if (!document.body.dataset.layoutSaveSeq) document.body.dataset.layoutSaveSeq = '0';
       this._adoptHouseLibrary();
     });
+  }
+
+  // PROJECT'S WALL SECTION OFF A SAVED SET TOO (jb, 28 Nov 2026: old saved
+  // layouts drop it on their own). The deal and + ADD VIEWPORT stopped
+  // making it the same day; a set arranged by hand before then still held
+  // the TYP. WALL SECTION and its EAVE / FLOOR / FOOTING details, drawn off
+  // PROJECT's numbers rather than the house. They come off on the way in;
+  // a sheet they leave with nothing on it goes too, and the sheets after it
+  // move up so the numbers stay 1, 2, 3. A sheet that also holds something
+  // else keeps it. Saved with the next change, like the locked line-up.
+  _dropProjectDetails() {
+    const viewports = this.state.viewports || [];
+    if (!viewports.some(isDetail)) return;
+    const held = new Set(viewports.filter(isDetail).map(viewport => viewport.sheet || 1));
+    const kept = viewports.filter(viewport => !isDetail(viewport));
+    const emptied = [...held].filter(sheet => !kept.some(viewport => (viewport.sheet || 1) === sheet))
+      .sort((a, b) => a - b);
+    const sheets = (this.state.sheets || []).filter((_, i) => !emptied.includes(i + 1));
+    const moved = sheet => sheet - emptied.filter(gone => gone < sheet).length;
+    this.state.sheets = sheets;
+    this.state.viewports = kept.map(viewport => (emptied.length
+      ? { ...viewport, sheet: moved(viewport.sheet || 1) } : viewport));
   }
 
   // THE LIBRARY THE HOUSE LOADED (MODEL's DETAILS tab, jb 20 Nov 2026: "a
