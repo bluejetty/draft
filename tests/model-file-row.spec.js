@@ -54,7 +54,11 @@ test('the row is six controls in the upper right, in the ruled order',
     await openPage(page);
     const row = page.locator('#file-row');
     await expect(row).toBeVisible();
+    // ONLINE (jb, 28 Nov 2026) sits last, after the extension, and only
+    // while 3DBONES is on the NOTES pad: an ordinary drafter's row is these
+    // six. tests/model-save-online.spec.js checks where it lands when shown.
     expect(await row.evaluate(el => [...el.children]
+      .filter(c => !(c.id === 'file-online' && c.hidden))
       .map(c => c.tagName === 'SELECT' ? 'EXT' : (c.textContent.trim() || c.type))))
       .toEqual(['NEW', 'OPEN', 'file', 'SAVE', 'SAVE AS', 'EXT']);
 
