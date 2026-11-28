@@ -254,6 +254,12 @@
   //
   // A face turned so its normal points along `outward` (any vector), its
   // seams kept on the same edges when the corners are turned round.
+  // '#rrggbb' to [r, g, b], or null.
+  function rgbOf(hex) {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || ''));
+    return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : null;
+  }
+
   function facing(pts, outward, kind, colour, seams, out, twoSided) {
     let p = pts, sm = seams || null;
     const n = normalOf(p);
@@ -386,15 +392,48 @@
       }
       // Glass in a window, a slab in a door: one sheet down the middle of
       // the wall, seen from both sides.
+      const slab = h.look && h.look.slabColour ? rgbOf(h.look.slabColour) : null;
       const fill = h.type === 'window' ? ['glass', COLOURS.glass]
-        : h.type === 'overhead' ? ['overhead', COLOURS.overhead] : ['door', COLOURS.door];
-      const pane = [at(h.t0, mid, h.y0), at(h.t1, mid, h.y0), at(h.t1, mid, h.y1), at(h.t0, mid, h.y1)];
-      // A finish skin (finishSkin) has the hole and its reveals, not a
-      // second pane: the wall behind it already glazed the opening.
-      if (!frame.noFill) out.push({ pts: pane, kind: fill[0], colour: fill[1], twoSided: true });
+        : h.type === 'overhead' ? ['overhead', slab || COLOURS.overhead] : ['door', slab || COLOURS.door];
       if (counts) {
         if (h.type === 'window') counts.windows += 1; else counts.doors += 1;
       }
+      // A finish skin (finishSkin) has the hole and its reveals, not a
+      // second pane: the wall behind it already glazed the opening.
+      if (frame.noFill) return;
+      // THE FRAME (jb, 28 Nov 2026): a ring of its own width and colour
+      // round the glass or the leaf, 3" deep at the middle of the wall (no
+      // sill piece under a door), and a 2" MULLION between the panes of a
+      // DOUBLE or TRIPLE. The glass or leaf fills what the frame leaves.
+      const L = h.look;
+      let g0 = h.t0, g1 = h.t1, gy0 = h.y0, gy1 = h.y1;
+      if (L) {
+        const w = h.t1 - h.t0, ht = h.y1 - h.y0;
+        const fw = Math.min(L.frameIn / 12, w * 0.3, ht * 0.3);
+        const half = Math.min(1.5 / 12, Math.max(0.5 / 12, (hi - lo) / 2 - 0.25 / 12));
+        const f0 = mid - half, f1 = mid + half;
+        const fc = rgbOf(L.frameColour) || COLOURS.fascia;
+        const bar = (a, b, y0, y1, kind, col) => {
+          if (b - a > 1e-4 && y1 - y0 > 1e-4) wallBox(at, frame.u, frame.n, [a, b, a, b], f0, f1, y0, y1, kind, col, out);
+        };
+        const sill = h.type === 'window';
+        bar(h.t0, h.t0 + fw, h.y0, h.y1, 'frame', fc);
+        bar(h.t1 - fw, h.t1, h.y0, h.y1, 'frame', fc);
+        bar(h.t0 + fw, h.t1 - fw, h.y1 - fw, h.y1, 'frame', fc);
+        if (sill) bar(h.t0 + fw, h.t1 - fw, h.y0, h.y0 + fw, 'frame', fc);
+        g0 = h.t0 + fw; g1 = h.t1 - fw; gy1 = h.y1 - fw; if (sill) gy0 = h.y0 + fw;
+        const panes = h.panes || 1;
+        if (h.type === 'window' && panes > 1) {
+          const mw = Math.min(2 / 12, (g1 - g0) / panes / 3);
+          const mc = rgbOf(L.mullionColour) || fc;
+          for (let k = 1; k < panes; k += 1) {
+            const c = h.t0 + (h.t1 - h.t0) * k / panes;
+            bar(c - mw / 2, c + mw / 2, gy0, gy1, 'mullion', mc);
+          }
+        }
+      }
+      const pane = [at(g0, mid, gy0), at(g1, mid, gy0), at(g1, mid, gy1), at(g0, mid, gy1)];
+      out.push({ pts: pane, kind: fill[0], colour: fill[1], twoSided: true });
     });
   }
 
@@ -503,6 +542,7 @@
     const HEAD_FT = 6 + 10 / 12, SILL_FT = 3;
     const THRESHOLD_FT = ((CV.STANDARDS && CV.STANDARDS.DOOR_THRESHOLD_IN) || 0.5) / 12;
     const fenByWall = new Map();
+    const mainLook = env.openingLook ? env.openingLook() : undefined;
     (env.fenestrations ? env.fenestrations() : []).forEach(f => {
       if (!f || f.wallId == null) return;
       const key = String(f.wallId);
@@ -527,7 +567,10 @@
       }
       const c = num(f.offset);
       return { t0: c - width / 2, t1: c + width / 2, y0, y1: Math.min(floor + head, top),
-        type: f.type === 'door' ? (f.garage ? 'overhead' : 'door') : 'window' };
+        type: f.type === 'door' ? (f.garage ? 'overhead' : 'door') : 'window',
+        // Its frame, mullions and colours (drawing-format resolveOpeningLook).
+        look: format.resolveOpeningLook ? format.resolveOpeningLook(mainLook, f) : null,
+        panes: (G.CASEMENT_PANES && G.CASEMENT_PANES[f.casement]) || 1 };
     }).filter(Boolean);
     // A garage's lowest storey, where its walls bear on the garage's own
     // foundation (cut-view.js bearsOnGarage).

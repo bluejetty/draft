@@ -8136,9 +8136,28 @@ if (!window.DraftCutView) {
             ctx.stroke();
           }
         }
-        ctx.fillStyle = C.recess;
+        // ITS FRAME, MULLIONS AND COLOURS (jb, 28 Nov 2026; drawing-format
+        // resolveOpeningLook): the frame at its own width always, and the
+        // colours where the elevation wears its finishes.
+        const DFL = window.DraftDrawingFormat;
+        const look = DFL && DFL.resolveOpeningLook
+          ? DFL.resolveOpeningLook(env.openingLook ? env.openingLook() : undefined, f) : null;
+        const coloured = !!(opts && opts.finishes && look);
+        ctx.fillStyle = coloured && f.type === 'door' && look.slabColour ? look.slabColour : C.recess;
         ctx.strokeStyle = INK; ctx.lineWidth = 1;
         ctx.fillRect(ox, Y(top), ow, (top - bottom) * pxPerFt);
+        if (coloured) {
+          // The frame band: round a window; up the jambs and over the head
+          // of a door.
+          const fw = Math.min((look.frameIn / 12) * pxPerFt, ow * 0.3, (top - bottom) * pxPerFt * 0.3);
+          const yT = Y(top), hgt = (top - bottom) * pxPerFt;
+          ctx.fillStyle = look.frameColour;
+          ctx.fillRect(ox, yT, fw, hgt);
+          ctx.fillRect(ox + ow - fw, yT, fw, hgt);
+          ctx.fillRect(ox, yT, ow, fw);
+          if (f.type === 'window') ctx.fillRect(ox, yT + hgt - fw, ow, fw);
+          ctx.fillStyle = INK;
+        }
         ctx.strokeRect(ox, Y(top), ow, (top - bottom) * pxPerFt);
         const clipped = uc - half < uMin - SAME_POINT_FT || uc + half > uMax + SAME_POINT_FT;
         if (clipped) return;
@@ -8338,7 +8357,7 @@ if (!window.DraftCutView) {
         } else if (f.type === 'window') {
           // The unit's frame face inside the rough opening: a 2"-wide border
           // around the glazing.
-          const inset = (2 / 12) * pxPerFt;
+          const inset = ((look ? look.frameIn : 2) / 12) * pxPerFt;
           const glassH = (top - bottom) * pxPerFt - inset * 2;
           if (ow > inset * 3 && glassH > 0 && (top - bottom) * pxPerFt > inset * 3) {
             ctx.strokeRect(ox + inset, Y(top) + inset, ow - inset * 2, glassH);
@@ -8369,14 +8388,21 @@ if (!window.DraftCutView) {
             // pane needs the frame's width again, so the room test scales
             // with the panes.
             const panes = f.casement === 'triple' ? 3 : f.casement === 'double' ? 2 : 1;
-            if (panes > 1 && ow > inset * (2 + 1.5 * panes)) {
+            // THE MULLION STAYS 2" whatever the frame is (jb's FRAME WIDTH
+            // is the frame's); in its own colour where colours show.
+            const bar = (2 / 12) * pxPerFt;
+            if (panes > 1 && ow > inset * 2 + bar * 1.5 * panes) {
               for (let k = 1; k < panes; k += 1) {
                 const mx = ox + ow * k / panes;
+                if (coloured) {
+                  ctx.fillStyle = look.mullionColour;
+                  ctx.fillRect(mx - bar / 2, Y(top) + inset, bar, glassH);
+                }
                 ctx.beginPath();
-                ctx.moveTo(mx - inset / 2, Y(top) + inset);
-                ctx.lineTo(mx - inset / 2, Y(top) + inset + glassH);
-                ctx.moveTo(mx + inset / 2, Y(top) + inset);
-                ctx.lineTo(mx + inset / 2, Y(top) + inset + glassH);
+                ctx.moveTo(mx - bar / 2, Y(top) + inset);
+                ctx.lineTo(mx - bar / 2, Y(top) + inset + glassH);
+                ctx.moveTo(mx + bar / 2, Y(top) + inset);
+                ctx.lineTo(mx + bar / 2, Y(top) + inset + glassH);
                 ctx.stroke();
               }
             }

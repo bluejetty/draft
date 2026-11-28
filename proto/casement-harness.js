@@ -96,7 +96,7 @@ const MUTATIONS = [
   // THE POINT OF THE WHOLE RULING IS A BAR DOWN THE MIDDLE OF THE GLASS.
   // Everything above this row could be true with nothing drawn.
   ['the mullion is never drawn', 'cut-view.js',
-    c => c.replace("            if (panes > 1 && ow > inset * (2 + 1.5 * panes)) {",
+    c => c.replace("            if (panes > 1 && ow > inset * 2 + bar * 1.5 * panes) {",
       '            if (false) {')],
 
   ['every window gets a mullion, double or not', 'cut-view.js',
@@ -332,6 +332,39 @@ check('and still the size it was',
   check('a drawing of nothing but triples wears two bars for every double\'s one',
     three.every((n, i) => n === 2 * every[i]) && three.some(n => n > 0),
     `triples: ${three.join(', ')}   doubles: ${every.join(', ')}`);
+}
+
+// ── FRAME, MULLION AND DOOR COLOURS ON THE ELEVATION (jb, 28 Nov 2026) ──
+//
+// MAIN WINDOWS / MAIN DOORS (drawing.openingLook) paint the frame band, the
+// mullions and a door's leaf in their colours where the elevation wears its
+// finishes -- and the line work is the same with or without them.
+{
+  const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-L-house.draft'), 'utf8'));
+  (raw.fenestrations || []).forEach(f => { if (f.type === 'window') f.casement = 'double'; });
+  const looked = JSON.parse(JSON.stringify(raw));
+  looked.openingLook = { window: { frameColor: '#26282a', mullionColor: '#5b4a3a' }, door: { slabColor: '#8a2a2a' } };
+  const inks = (saved, finishes) => {
+    const env = E.buildEnv(win, saved);
+    const seen = new Set();
+    E.standardElevationCuts(env).forEach(cut => {
+      (E.paintElevation(win, env, cut, { finishes }).fills || []).forEach(f => seen.add(String(f.ink).toLowerCase()));
+    });
+    return seen;
+  };
+  const on = inks(looked, true);
+  check('MAIN WINDOWS frame colour fills the frame band', on.has('#26282a'), [...on].join(' '));
+  check('and the mullion its own colour', on.has('#5b4a3a'), [...on].join(' '));
+  const doors = (raw.fenestrations || []).filter(f => f.type === 'door' && !f.garage).length;
+  check('and MAIN DOORS colour fills a door', doors === 0 || on.has('#8a2a2a'), `${doors} doors; ${[...on].join(' ')}`);
+  const off = inks(looked, false);
+  check('a construction elevation (no finishes) wears none of them',
+    !off.has('#26282a') && !off.has('#5b4a3a') && !off.has('#8a2a2a'), [...off].join(' '));
+  const strokes = saved => {
+    const env = E.buildEnv(win, saved);
+    return E.standardElevationCuts(env).reduce((n, cut) => n + E.paintElevation(win, env, cut).rawStrokes.length, 0);
+  };
+  eq('colours change no line work', strokes(looked), strokes(raw));
 }
 
 // ── AND THE PLAN DRAWS THEM TOO ───────────────────────────────────────────
