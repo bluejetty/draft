@@ -710,6 +710,13 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             'model-undo',
             'delete', 'save', 'take-over',
             'file-new', 'file-open', 'file-save-as',
+            // SAVE ONLINE / OPEN ONLINE (jb, 28 Nov 2026), shown only while
+            // 3DBONES is on the pad: the ONLINE key and its card's presses.
+            // It sends or fetches the whole drawing as SAVE AS and OPEN do
+            // and authors nothing, so no absence row moves.
+            'file-online', 'online-mode-save', 'online-mode-open', 'online-unlock',
+            'online-save-go', 'online-forget', 'online-cancel-lock', 'online-cancel-save',
+            'online-cancel-open',
             // REAL ESTATE LAYOUT LEFT THIS ROW FOR `anchors` ON 27 SEP, when
             // the page arrived: an unbuilt chip is a disabled BUTTON and a
             // built one is a LINK, which is the row's own rule working rather
@@ -1199,6 +1206,8 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
           // AND THE LESSON'S "Don't show this again" tick, a setting.
           inputs: ['size-w', 'size-d', 'frozen-length', 'frozen-angle',
             'file-input', 'save-as-name', 'garage-lesson-off',
+            // The ONLINE card's name, password and "remember" tick (28 Nov 2026).
+            'online-name', 'online-password', 'online-remember',
             // THE LENGTH HINT'S "DON'T SHOW THIS AGAIN" (12 Oct), the same
             // kind of switch as the garage lesson's: it puts a note away and
             // authors nothing.
