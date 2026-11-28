@@ -225,6 +225,9 @@
       acts.append(
         button('OPEN', `Open ${p.name} here`, () => openProject(p.name)),
         button('COPY LINK', linkFor(p.name), e => copy(linkFor(p.name), e.target)),
+        // THE HOUSE'S FOLDER (jb, 28 Nov 2026): zips, PDFs and photos for
+        // the customer's FILES list, added and taken out here (files.js).
+        button('FILES', `Add or remove files in ${p.name}'s folder`, () => window.DraftViewerFiles && window.DraftViewerFiles.manage(p.name)),
         button('DELETE', `Delete ${p.name} for good: its link stops working`, e => {
           const b = e.target;
           // Two presses, no browser dialog: DELETE, then SURE?
@@ -361,7 +364,7 @@
     }
   }
 
-  window.DraftViewerProjects = Object.freeze({ PROJECTS_API, cleanName, nameFromFile, linkFor, openProject, upload, refreshList, openPanel, pick });
+  window.DraftViewerProjects = Object.freeze({ PROJECTS_API, cleanName, nameFromFile, linkFor, openProject, upload, refreshList, openPanel, pick, authed, refused });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

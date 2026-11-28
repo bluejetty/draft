@@ -86,6 +86,12 @@ Each project name is a folder in the bucket:
 A project uploaded before folders (one loose file) still opens, and moves
 into its folder the next time it is saved.
 
+To fill a folder: in the viewer's PROJECTS panel press **FILES** on a
+project's row, then **ADD FILES...** (zips, PDFs, photos, up to 25 MB each).
+**DELETE** (pressed twice) takes one out. The customer's link then shows a
+**FILES** button listing them, each with **DOWNLOAD**; customers can never
+add anything.
+
 ## Notes
 
 - Anyone with a link can open that project. Names are letters, numbers and
