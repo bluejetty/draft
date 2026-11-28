@@ -5,6 +5,18 @@ on:
   push:
     branches: [main]
 
+# ONE RUN PER PULL REQUEST AT A TIME (28 Nov). Each run is 17 jobs (12
+# playwright shards, 4 mutation shards, harnesses) and the account runs about
+# 20 jobs at once, so runs queue one behind another. Without this, every push
+# or "merge main into the branch" left its older run waiting in line too; on
+# 28 Nov ten such runs sat ahead of current ones and PRs waited hours, with the
+# Pages deploy stuck behind them. A newer push to a PR now cancels that PR's
+# older run. Pushes to main get a group of their own run (run_id) and are never
+# cancelled, so every merge is still tested in full.
+concurrency:
+  group: tests-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # THE NODE HARNESSES, WHICH NOTHING HAS EVER RUN AUTOMATICALLY.
   #
