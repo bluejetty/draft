@@ -493,7 +493,7 @@
   }
   // One panel at a time over the stage: EXPORT, PRINT MODEL, TAKE PHOTO,
   // PROJECTS and the bone's card all sit in the same corner.
-  const PANELS = ['export', 'print', 'photo', 'projects', 'spend'];
+  const PANELS = ['export', 'print', 'photo', 'projects', 'spend', 'files'];
   function closeOthers(keep) {
     PANELS.filter(id => id !== keep).forEach(closePanel);
   }

@@ -216,6 +216,20 @@
       #projects-list td.acts { text-align: right; white-space: nowrap; }
       #projects-list td.acts button { font-size: 13px; padding: 1px 7px; margin-left: 3px; }
       #projects-list td.acts button.sure { background: #a33a2c; }
+      /* FILES (files.js): the customer's list and jb's folder in PROJECTS. */
+      .file-list { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 4px; }
+      .file-list td { padding: 6px 2px; border-bottom: 1px solid rgba(255,255,255,0.12); vertical-align: middle; }
+      .file-list td b { display: block; font-weight: 600; word-break: break-all; }
+      .file-list td small { display: block; font-size: 13px; opacity: 0.8; }
+      .file-list td.acts { text-align: right; white-space: nowrap; padding-left: 8px; }
+      .file-list td.acts button, .file-list td.acts a.btn { font-size: 13px; padding: 3px 9px; }
+      .file-list td.acts button.sure { background: #a33a2c; }
+      a.btn { display: inline-block; text-decoration: none; font: inherit; font-weight: 600; letter-spacing: 0.04em;
+        color: var(--bar-ink); background: var(--chip); border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; }
+      a.btn:hover { filter: brightness(1.2); }
+      #files-said { margin: 8px 0 0; font-size: 15px; }
+      #files-said.warn { color: var(--warn); }
+      #projects-folder { margin-top: 10px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.25); }
       /* THE BONE AT THE FOOT, bottom centre as on the drafter (jb, 28 Nov
          2026), the wallet's count on it; pressing it asks what to spend on. */
       #bone-foot {
@@ -300,6 +314,7 @@
         <button id="open" type="button">OPEN FILE</button>
         <input id="file" type="file" accept=".draft,.zip,.json,application/json,application/zip" hidden />
         <button id="projects-open" type="button" title="Your projects: upload a file and get its link" hidden>PROJECTS</button>
+        <button id="files-open" type="button" title="Everything for this house, to download" hidden>FILES</button>
       </span>
       <span class="grp" role="group" aria-label="View">
         <span class="gl">VIEW</span>
@@ -430,12 +445,30 @@
           <div id="projects-link" hidden></div>
           <label class="row">YOUR PROJECTS</label>
           <table id="projects-list"></table>
+          <!-- A HOUSE'S FOLDER (files.js): its FILES press in the list opens it. -->
+          <div id="projects-folder" hidden>
+            <label class="row" id="projects-folder-title">FOLDER</label>
+            <table id="projects-folder-list" class="file-list"></table>
+            <input id="projects-folder-file" type="file" multiple hidden />
+            <div class="foot">
+              <button type="button" id="projects-add-files" class="lit" title="Put zips, PDFs or photos in this house's folder (25 MB each)">ADD FILES...</button>
+              <button type="button" id="projects-folder-close">DONE</button>
+            </div>
+          </div>
         </div>
         <p id="projects-said" role="status"></p>
         <div class="foot">
           <button type="button" id="projects-forget" hidden title="Forget the password on this computer">LOCK</button>
           <button type="button" id="projects-close">CLOSE</button>
         </div>
+      </section>
+      <!-- FILES (jb, 28 Nov 2026): the house's folder, for anyone with the link to download. -->
+      <section id="files" class="panel" role="dialog" aria-label="Files" hidden>
+        <h2 id="files-title">FILES</h2>
+        <p class="note">Everything for this house. DOWNLOAD keeps a copy on your computer.</p>
+        <table id="files-list" class="file-list"></table>
+        <p id="files-said" role="status"></p>
+        <div class="foot"><button type="button" id="files-close">CLOSE</button></div>
       </section>
       <section id="spend" class="panel" role="dialog" aria-label="Spend a bone" hidden>
         <h2 id="spend-title">BONES</h2>
@@ -558,5 +591,6 @@
     <script src="notepad.js"></script>
     <script src="photo-bones.js"></script>
     <script src="projects.js"></script>
+    <script src="files.js"></script>
   </body>
 </html>
