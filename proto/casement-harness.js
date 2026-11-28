@@ -96,7 +96,7 @@ const MUTATIONS = [
   // THE POINT OF THE WHOLE RULING IS A BAR DOWN THE MIDDLE OF THE GLASS.
   // Everything above this row could be true with nothing drawn.
   ['the mullion is never drawn', 'cut-view.js',
-    c => c.replace("            if (panes > 1 && ow > inset * (2 + 1.5 * panes)) {",
+    c => c.replace("            if (panes > 1 && ow > inset * 2 + bar * 1.5 * panes) {",
       '            if (false) {')],
 
   ['every window gets a mullion, double or not', 'cut-view.js',
