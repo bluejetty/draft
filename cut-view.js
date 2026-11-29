@@ -8182,7 +8182,7 @@ if (!window.DraftCutView) {
         // colours where the elevation wears its finishes.
         const DFL = window.DraftDrawingFormat;
         const look = DFL && DFL.resolveOpeningLook
-          ? DFL.resolveOpeningLook(env.openingLook ? env.openingLook() : undefined, f) : null;
+          ? DFL.resolveOpeningLook(env.openingLook ? env.openingLook() : undefined, f, { exterior: true }) : null;
         const coloured = !!(opts && opts.finishes && look);
         ctx.fillStyle = coloured && f.type === 'door' && look.slabColour ? look.slabColour : C.recess;
         ctx.strokeStyle = INK; ctx.lineWidth = 1;

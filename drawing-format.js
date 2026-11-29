@@ -481,14 +481,25 @@ if (!window.DraftDrawingFormat) {
     });
     return Object.keys(out).length ? out : undefined;
   };
+  // THE DOOR COLOURS NOBODY PICKED (jb, 29 Nov 2026): "ext doors slate and
+  // slate materials. in doors white", garage overhead doors SLATE, windows
+  // white with white frames. Given only when the caller says which side the
+  // door is on (`opts.exterior`): an outside door (garage overhead too)
+  // wears SLATE leaf and frame, an inside door a WHITE leaf on its white
+  // vinyl frame. A colour or frame material picked in MAIN DOORS or on the
+  // door itself wins.
+  const DOOR_DEFAULT_COLOURS = Object.freeze({ exterior: '#4a5058', interior: '#f4f3ee' });
   // WHAT THIS OPENING WEARS: its own record when it is SPECIAL, else its
   // kind's MAIN, over the defaults -- with every colour worked out.
-  const resolveOpeningLook = (main, opening) => {
+  const resolveOpeningLook = (main, opening, opts = {}) => {
     const kind = opening?.type === 'door' ? 'door' : 'window';
     const own = opening?.look && typeof opening.look === 'object' ? openingLookRecord(opening.look, kind) : null;
     const base = own || openingLookRecord(main?.[kind], kind) || {};
     const r = { ...OPENING_LOOK_DEFAULTS, ...base };
-    const frameColour = r.frameColor || OPENING_MATERIAL_COLOURS[r.frameMaterial];
+    const sided = kind === 'door' && typeof opts?.exterior === 'boolean';
+    const sideColour = sided ? DOOR_DEFAULT_COLOURS[opts.exterior ? 'exterior' : 'interior'] : null;
+    const frameColour = r.frameColor
+      || (sided && opts.exterior && !base.frameMaterial ? sideColour : OPENING_MATERIAL_COLOURS[r.frameMaterial]);
     const sameMullion = !r.mullionMaterial || r.mullionMaterial === 'same';
     const mullionMaterial = sameMullion ? r.frameMaterial : r.mullionMaterial;
     const mullionColour = r.mullionColor || (sameMullion ? frameColour : OPENING_MATERIAL_COLOURS[mullionMaterial]);
@@ -496,7 +507,7 @@ if (!window.DraftDrawingFormat) {
       kind, special: !!own,
       frameMaterial: r.frameMaterial, frameColour, frameIn: r.frameIn,
       mullionMaterial, mullionColour,
-      slabColour: kind === 'door' ? (r.slabColor || null) : null,
+      slabColour: kind === 'door' ? (r.slabColor || sideColour || null) : null,
     };
   };
 
@@ -3423,6 +3434,7 @@ if (!window.DraftDrawingFormat) {
     openingLookRecord,
     openingLook,
     resolveOpeningLook,
+    DOOR_DEFAULT_COLOURS,
     DOOR_TYPES,
     DOOR_STYLES,
     DOOR_LEAF_DESIGNS,

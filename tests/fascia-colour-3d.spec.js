@@ -106,3 +106,34 @@ test('a cedar shake gable wears the shake texture, along its wall', async ({ pag
   expect(r.axisLevel).toBe(true);
   expect(r.off, 'TEXTURE IN 3D off for shake: plain').toBe(0);
 });
+
+// THE DEFAULT COLOURS (jb, 29 Nov 2026): "SIDING STUCCO WHITE, SHAKE BROWNs,
+// BOARD AND BATTEN WHITE", "GREY SLATE STONE", shingles dark grey / slate,
+// garage overhead doors SLATE, "ext windows white frames, ext doors slate and
+// slate materials. in doors white". A colour anyone picked still wins.
+test('unpicked colours: white siding, slate shingles, slate outside doors, white inside doors', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(saved => {
+    const DF = window.DraftDrawingFormat;
+    const door = { type: 'door' };
+    const outside = DF.resolveOpeningLook(undefined, door, { exterior: true });
+    const inside = DF.resolveOpeningLook(undefined, door, { exterior: false });
+    const picked = DF.resolveOpeningLook({ door: { slabColor: '#aa0000', frameMaterial: 'wood' } }, door, { exterior: true });
+    const win = DF.resolveOpeningLook(undefined, { type: 'window' }, { exterior: true });
+    const faces = window.DraftHouseMesh.build(saved).faces;
+    const kinds = k => [...new Set(faces.filter(f => f.kind === k).map(f => f.colour.join(',')))];
+    return { outside, inside, picked, win, roof: kinds('roof'), overhead: kinds('overhead'), doors: kinds('door'),
+      finishes: [...new Set(faces.filter(f => f.kind === 'finish' && f.finish === 'stucco').map(f => f.colour.join(',')))] };
+  }, JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-movie-2storey-garage.draft'), 'utf8')));
+  expect(r.outside.slabColour).toBe('#4a5058');
+  expect(r.outside.frameColour).toBe('#4a5058');
+  expect(r.inside.slabColour).toBe('#f4f3ee');
+  expect(r.inside.frameColour).toBe('#f4f3ee');
+  expect(r.picked.slabColour, 'a picked leaf colour wins').toBe('#aa0000');
+  expect(r.picked.frameColour, 'a picked frame material wins').toBe('#94653c');
+  expect(r.win.frameColour, 'windows keep white frames').toBe('#f4f3ee');
+  expect(r.roof).toEqual(['74,80,88']);
+  expect(r.overhead).toEqual(['74,80,88']);
+  expect(r.doors).toContain('74,80,88');
+  if (r.finishes.length) expect(r.finishes).toEqual(['246,246,243']);
+});
