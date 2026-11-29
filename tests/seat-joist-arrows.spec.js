@@ -54,7 +54,7 @@ const recordHeads = () => {
       const b = Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1]);
       const gap = Math.hypot(p[0][0] - p[2][0], p[0][1] - p[2][1]);
       // Equal arms and the V's opening (2 * 0.45 rad: gap = 2 a sin 0.45).
-      if (a > 0.5 && Math.abs(a - b) < 0.01 && Math.abs(gap - 2 * a * Math.sin(0.45)) < 0.05) {
+      if (a > 0.2 && Math.abs(a - b) < 0.01 && Math.abs(gap - 2 * a * Math.sin(0.45)) < 0.05) {
         const seat = this.canvas.closest && this.canvas.closest('.seat');
         const key = seat ? seat.textContent.trim() : this.canvas.id || 'other';
         (window.__heads[key] = window.__heads[key] || []).push(a);
@@ -73,8 +73,9 @@ test('the joist arrowheads in a LAYOUT (FLOOR) seat are drawn small', async ({ p
   const heads = await page.evaluate(() => window.__heads);
   const seatKey = Object.keys(heads).find(k => /MAIN FL LAYOUT \(FLOOR\)/.test(k));
   expect(seatKey, 'the MAIN FL LAYOUT (FLOOR) seat drew its joist arrow').toBeTruthy();
-  // 11 px on the sheet; in the seat about 4 px.
-  expect(Math.max(...heads[seatKey])).toBeLessThan(5);
+  // 11 px on the sheet; in the seat 11 x 0.4 x 1/3, about 1.5 px (jb, 28
+  // Nov 2026: "1/3 that size", the V's arms only).
+  expect(Math.max(...heads[seatKey])).toBeCloseTo(11 * 0.4 / 3, 1);
   // The main view's heads are as they were.
   expect(Math.max(...(heads.plan || [0]))).toBeCloseTo(11, 1);
 });
