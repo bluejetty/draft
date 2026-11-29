@@ -2479,15 +2479,10 @@
         // (:7380 against :7432), so the highlight is never buried under the
         // geometry it marks but never covers the annotation either.
         paintSelection();
-        // ── AND WHAT A PICKED OPENING IS FROM ITS CORNERS ─────────────────
-        //
-        // OUTSIDE paintSelection, which returns early when nothing is
-        // picked. Inside it the readout drew correctly and never CLEARED: a
-        // drafter who clicked a window and then clicked off it kept two
-        // numbers on the canvas measuring a selection that was gone, because
-        // the only code that could take them down was the code that does not
-        // run when there is no selection.
-        openingCornerDims(ctx, toS);
+        // A PICKED OPENING'S CENTRE-TO-CORNER READOUT (Movie, 15 Oct) WAS
+        // TAKEN OFF (jb, 29 Nov 2026: "i don't need that measurement or blue
+        // line"). The dimension strings and OBJ / PROP's SET TO still give
+        // the distances (dim-set-to).
         // AFTER the selection, so a hovered corner of a selected wall reads as
         // the ring over its own handle rather than under it.
         paintHoverCorner();
