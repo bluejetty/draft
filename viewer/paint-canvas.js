@@ -107,6 +107,9 @@
 
     // `size` ({ W, H } in pixels) draws at that exact size instead of the
     // canvas's size on screen: a picture for a sheet, made off screen.
+    // `size.full` ({ W, H, x, y }) draws only a window of a bigger view:
+    // the view is full.W x full.H and this picture is the W x H of it whose
+    // top left sits at (x, y) -- the TAKE PHOTO frame (jb, 29 Nov 2026).
     function render(camera, look, size) {
       const dpr = window.devicePixelRatio || 1;
       const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -121,12 +124,14 @@
       if (!tris) { ctx.putImageData(image, 0, 0); return 0; }
 
       const view = window.DraftViewerCamera.basis(camera);
-      const focal = (H / 2) / Math.tan(camera.fov * Math.PI / 360);
+      const full = size && size.full ? size.full : null;
+      const focal = ((full ? full.H : H) / 2) / Math.tan(camera.fov * Math.PI / 360);
+      const cx = full ? full.W / 2 - full.x : W / 2, cy = full ? full.H / 2 - full.y : H / 2;
       const eye = view.eye;
       const near = Math.max(0.1, camera.dist / 500);
       const proj = p => {
         const q = view.toCamera(p);
-        return { x: W / 2 + q.x * focal / q.z, y: H / 2 - q.y * focal / q.z, iz: 1 / q.z, z: q.z };
+        return { x: cx + q.x * focal / q.z, y: cy - q.y * focal / q.z, iz: 1 / q.z, z: q.z };
       };
       const lines = [];
       let drawn = 0;
