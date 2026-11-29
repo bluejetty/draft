@@ -386,6 +386,16 @@ if (!window.DraftWallTypes) {
   const fasciaFinishIdOf = roof => (typeof roof?.fasciaFinish === 'string'
     && FASCIA_FINISHES.some(f => f.id === roof.fasciaFinish))
     ? roof.fasciaFinish : DEFAULT_FASCIA_FINISH_ID;
+  // THE FASCIA'S COLOUR (jb, 29 Nov 2026): "the fascia of the roofs should
+  // be solid based on what the user selects for the 5.5" fascia
+  // material/color ... Make default color white and lets allow black and
+  // then a colorbar for now." A roof carries `fasciaColor` ('#rrggbb');
+  // absent is WHITE. It paints the board one solid colour in 3D whatever
+  // its finish (the elevations are ink and draw no colour).
+  const FASCIA_COLOURS = Object.freeze([['white', '#ffffff'], ['black', '#1f2022']]);
+  const DEFAULT_FASCIA_COLOUR = FASCIA_COLOURS[0][1];
+  const fasciaColourOf = roof => (typeof roof?.fasciaColor === 'string'
+    && /^#[0-9a-f]{6}$/i.test(roof.fasciaColor) ? roof.fasciaColor.toLowerCase() : DEFAULT_FASCIA_COLOUR);
   const stockFinishById = id => EXTERIOR_FINISHES.find(f => f.id === id)
     || EXTERIOR_FINISHES.find(f => f.id === LEGACY_FINISH_IDS[id])
     || EXTERIOR_FINISHES.find(f => f.id === DEFAULT_FINISH_ID);
@@ -909,6 +919,9 @@ if (!window.DraftWallTypes) {
     DEFAULT_FASCIA_FINISH_ID,
     fasciaFinishById,
     fasciaFinishIdOf,
+    FASCIA_COLOURS,
+    DEFAULT_FASCIA_COLOUR,
+    fasciaColourOf,
     FINISH_ANCHORS,
     DEFAULT_FINISH_ANCHOR,
     FINISH_NUDGE_FT,

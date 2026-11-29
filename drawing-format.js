@@ -1374,6 +1374,9 @@ if (!window.DraftDrawingFormat) {
         // name the list drops it on the way past.
         ...(typeof roof?.fasciaFinish === 'string' && /^[a-z0-9_-]{1,40}$/i.test(roof.fasciaFinish)
           ? { fasciaFinish: roof.fasciaFinish } : {}),
+        // ITS COLOUR (jb, 29 Nov 2026), '#rrggbb'; absent is white.
+        ...(typeof roof?.fasciaColor === 'string' && /^#[0-9a-f]{6}$/i.test(roof.fasciaColor)
+          ? { fasciaColor: roof.fasciaColor.toLowerCase() } : {}),
         // THE SETTINGS A PIECE KEEPS FOR ITSELF (jb, 15 Nov 2026: MAIN ROOF
         // and the SPECIAL CASE, model/15). Absent, the piece follows its
         // assembly's MAIN ROOF; the values themselves are on the record.

@@ -3905,7 +3905,7 @@
     const at = all.indexOf(small);
     // What was set on the big piece since carries over: pitch, board, seat.
     const keep = {};
-    ['pitch', 'fascia', 'fasciaFinish', 'sourceLevelId', 'drawnOn', 'levelId', 'layer'].forEach(key => {
+    ['pitch', 'fascia', 'fasciaFinish', 'fasciaColor', 'sourceLevelId', 'drawnOn', 'levelId', 'layer'].forEach(key => {
       if (key in big) keep[key] = big[key];
     });
     const id = big.id;
@@ -3978,7 +3978,7 @@
   // assembly ride along too.
   const keepJogSmall = (small, was, cutWas) => {
     if (!small || !was) return;
-    ['sourceLevelId', 'drawnOn', 'layer', 'plateHeightFt', 'fasciaFinish'].forEach(key => {
+    ['sourceLevelId', 'drawnOn', 'layer', 'plateHeightFt', 'fasciaFinish', 'fasciaColor'].forEach(key => {
       if (key in was) small[key] = was[key]; else delete small[key];
     });
     const own = (Array.isArray(was.own) ? was.own : []).filter(k => [...ROOF_OWN_KEYS, 'fasciaFinish'].includes(k));
@@ -4263,6 +4263,36 @@
       }, { fractions: true });
       raiseRow.dataset.roofRaiseHeel = 'lone';
       box.append(raiseRow, roofHeelHint(items));
+    }
+    // FASCIA COLOUR (jb, 29 Nov 2026): "the fascia of the roofs should be
+    // solid based on what the user selects ... default color white and lets
+    // allow black and then a colorbar for now". WHITE is stored as nothing.
+    // A joined roof's pieces all take it; the 3D paints the board this one
+    // colour whatever its finish (EXT. FINISH has the same three).
+    {
+      const WTc = window.DraftWallTypes;
+      const targets = joined ? kin : items;
+      const nowHex = WTc.fasciaColourOf(items[0]);
+      const stock = WTc.FASCIA_COLOURS;
+      const allSame = targets.every(r => WTc.fasciaColourOf(r) === nowHex);
+      const current = !allSame ? null : (stock.find(([, hex]) => hex === nowHex)?.[0] || 'custom');
+      const setColour = hex => {
+        const word = hex === WTc.DEFAULT_FASCIA_COLOUR ? null : hex;
+        const refusal = editRoofs(targets, roof => { if (word) roof.fasciaColor = word; else delete roof.fasciaColor; return null; });
+        if (refusal) sayOnStrip(refusal);
+        again();
+      };
+      const row = propRow('FASCIA COLOUR', stock.map(([id]) => [id, id.toUpperCase()]), current,
+        id => setColour(stock.find(([sid]) => sid === id)[1]));
+      row.dataset.roofFasciaColour = '1';
+      const pick = document.createElement('input');
+      pick.type = 'color';
+      pick.title = 'FASCIA COLOUR: any colour';
+      pick.value = nowHex;
+      pick.setAttribute('aria-pressed', String(current === 'custom'));
+      pick.addEventListener('change', () => setColour(pick.value.toLowerCase()));
+      row.querySelector('.chip-row').append(pick);
+      box.append(row);
     }
     // SITS ON (Movie, 27 Oct: "cut the roof how it is now and drop it down to
     // match the one beside it" -- "we shouldn't drop it automatically but

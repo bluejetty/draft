@@ -525,6 +525,19 @@
             <label for="fascia-finish-own">Fascia, this piece (special case)</label>
             <select id="fascia-finish-own"></select>
           </div>
+          <!-- THE FASCIA'S COLOUR (jb, 29 Nov 2026): "solid based on what the
+               user selects ... default color white and lets allow black and
+               then a colorbar for now". The board paints this one colour in
+               3D whatever its finish; the elevations are ink. Set on the
+               roof picked and the pieces joined to it. -->
+          <div class="prop" style="margin-top:6px">
+            <label for="fascia-colour">Fascia colour</label>
+            <div style="display:flex; gap:6px; align-items:center">
+              <button type="button" class="btn" data-fascia-colour="#ffffff">WHITE</button>
+              <button type="button" class="btn" data-fascia-colour="#1f2022">BLACK</button>
+              <input type="color" id="fascia-colour" value="#ffffff" title="Any colour">
+            </div>
+          </div>
           <p class="empty" id="roof-weight"></p>
         </div>
       </div>
@@ -840,6 +853,7 @@
         document.getElementById('fascia-own-row').hidden = !kin.length;
         document.getElementById('fascia-finish').value = kin.length ? mainFinishOf(kin) : WT.fasciaFinishIdOf(roof);
         document.getElementById('fascia-finish-own').value = ownsFinish(roof) ? WT.fasciaFinishIdOf(roof) : '';
+        document.getElementById('fascia-colour').value = WT.fasciaColourOf(roof);
         // THE WEIGHT, SAID OUT LOUD where the choice is made. It is the one
         // number on that table with a consequence -- a tile roof is four times
         // an asphalt one, which is a truss somebody designs rather than buys
@@ -901,6 +915,22 @@
         writeRoof(id ? { fasciaFinish: finishWord(id), own: [...own, 'fasciaFinish'] }
           : { fasciaFinish: finishWord(main), own: own.length ? own : null });
       });
+
+      // FASCIA COLOUR: WHITE is stored as nothing (the record rule). On a
+      // joined roof it goes to every piece that follows the main roof, or to
+      // this piece alone when its fascia is a special case.
+      const writeFasciaColour = hex => {
+        const roof = storedRoof();
+        if (!roof) return;
+        const word = String(hex).toLowerCase() === WT.DEFAULT_FASCIA_COLOUR ? null : String(hex).toLowerCase();
+        const kin = roofKin(roof);
+        if (kin.length && !ownsFinish(roof)) writeRoof({ fasciaColor: word }, kin.filter(r => !ownsFinish(r)));
+        else writeRoof({ fasciaColor: word });
+      };
+      document.querySelectorAll('[data-fascia-colour]').forEach(b =>
+        b.addEventListener('click', () => writeFasciaColour(b.dataset.fasciaColour)));
+      document.getElementById('fascia-colour').addEventListener('change', event =>
+        writeFasciaColour(event.target.value));
 
       // ── THE BAND BEING ADJUSTED ────────────────────────────────
       //
