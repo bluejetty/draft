@@ -246,9 +246,15 @@ if (!window.DraftFinishPatterns) {
       if (step < minPx) return;
       ctx.beginPath();
       const first = firstCourse(box, step);
-      let row = first.row;
-      for (let y = first.y; y > box.yTop - step; y -= step, row += 1) {
-        if (y > box.yTop) lineAcross(ctx, box.x0, box.x1, y);
+      // AND THE COURSE UNDER THE FIRST LINE (jb, 28 Nov 2026, a raised heel:
+      // "the gable and wall didn't fill in"). The first line is a course
+      // above the box's bottom (or, on the house's course grid, part way up),
+      // and the course under it is shakes too, butted at or under the box's
+      // bottom: its joints show, or the strip reads as bare.
+      const partial = box.yBottom - first.y > 1;
+      let row = partial ? first.row - 1 : first.row;
+      for (let y = partial ? first.y + step : first.y; y > box.yTop - step; y -= step, row += 1) {
+        if (y > box.yTop && y < box.yBottom) lineAcross(ctx, box.x0, box.x1, y);
         // NARROWER BY THIRTY PER CENT, Movie 27 Sep: *"can you strech reduce
         // the cedar shake widthwise maybe 70% so the vert lines of shake are
         // closer together about 30%"*. Was 1.4 to 2.2 of the exposure; a
@@ -257,10 +263,14 @@ if (!window.DraftFinishPatterns) {
         if (wide < minPx * 2) continue;
         const stub = Math.min(step * 0.62, y - box.yTop);
         if (stub < 1) continue;
+        // A joint runs up from its butt; under the box's bottom, only the
+        // part above the bottom is drawn.
+        const from = Math.min(y, box.yBottom);
+        if (from - (y - stub) < 1) continue;
         for (let x = box.x0 + wide * jitter(row, 0); x < box.x1; x += wide) {
           const at = x + wide * 0.5 * (jitter(row, Math.round(x)) - 0.5);
           if (at <= box.x0 || at >= box.x1) continue;
-          ctx.moveTo(at, y);
+          ctx.moveTo(at, from);
           ctx.lineTo(at, y - stub);
         }
       }
