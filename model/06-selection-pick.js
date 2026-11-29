@@ -1082,7 +1082,9 @@
   const withStairStacks = entries => {
     const out = entries.slice();
     if (stairStackAlone) return out;
-    entries.filter(e => e.type === 'stair').forEach(({ item }) => stairStackOf(item).forEach(mate => {
+    // STACK UNLINKED (stackFree, setStairStackLinked): that flight moves alone.
+    entries.filter(e => e.type === 'stair' && e.item?.stackFree !== true).forEach(({ item }) => stairStackOf(item)
+      .filter(mate => mate.stackFree !== true).forEach(mate => {
       if (!out.some(e => e.item === mate)) out.push({ type: 'stair', item: mate, stacked: true });
     }));
     return out;
