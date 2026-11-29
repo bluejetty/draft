@@ -2760,7 +2760,9 @@
         // fascia's own face, and the two painted in one spot came out in
         // stripes. There the gable stops at the fascia's foot, as the
         // elevation draws it: the board covers the top of the gable.
-        const underBoard = over < FASCIA_THICK_FT + 0.01;
+        // (PRINT MODEL keeps the old top: its pieces are welded into one
+        // solid, where the overlap ties the gable to the roof.)
+        const underBoard = !PRINT && over < FASCIA_THICK_FT + 0.01;
         const topOf = s => (underBoard ? s.y - fasciaFt : s.y - 1 / 12);
         const st = whole.map(s => ({ t: s.t, top: topOf(s), foot: Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12)) }));
         openPieces(st).forEach(run => {
