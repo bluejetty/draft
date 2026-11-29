@@ -410,3 +410,26 @@ test('a window reflects what lies along your line of sight: it slides as you wal
   // From below, the pane is sky: blue leads green.
   expect(r.lookUp[2]).toBeGreaterThan(r.lookUp[1]);
 });
+
+// jb, 29 Nov 2026: "allow the user to continue to walk backwards as if
+// there were a surface beyond the 'site plan' rectangle at the same height".
+test('outside, you walk on past the edge of the grass at the same height, and back again', async ({ page: p }) => {
+  await viewer(p);
+  await p.setInputFiles('#file', TIMBER);
+  await p.waitForFunction(() => DraftViewer.state.faces.some(f => f.kind === 'landing' && f.pts.some(q => q.y > 2)));
+  const r = await p.evaluate(() => {
+    const g = DraftViewer.state.faces.filter(f => f.kind === 'ground');
+    const zs = g.flatMap(f => f.pts.map(q => q.z)), y = g[0].pts[0].y, edge = Math.max(...zs);
+    const W = DraftViewerWalk;
+    W.start(); W.standAt(-20, y, edge - 3, 'ground', 'ground'); W.walker.yaw = 0;
+    W.keys.add('back'); for (let t = 0; t < 4; t += 0.05) W.step(0.05); W.keys.clear();
+    const out = { z: W.walker.z, feet: W.walker.feet, kind: W.walker.kind };
+    W.keys.add('fwd'); for (let t = 0; t < 4; t += 0.05) W.step(0.05); W.keys.clear();
+    return { y, edge, out, back: { z: W.walker.z, feet: W.walker.feet } };
+  });
+  expect(r.out.z).toBeGreaterThan(r.edge + 10);
+  expect(r.out.feet).toBeCloseTo(r.y, 5);
+  expect(r.out.kind).toBe('ground');
+  expect(r.back.z).toBeLessThan(r.edge - 2);
+  expect(r.back.feet).toBeCloseTo(r.y, 5);
+});
