@@ -2526,6 +2526,10 @@
   // taken along the wall line -- the edge moved in by its own overhang --
   // from the plate up to the roof.
   const FASCIA_THICK_FT = 1.5 / 12;
+  // The soffit's pattern (finish-texture.js 'vented'): 12" strips, 1/4"
+  // holes on a 1" grid. One object, so the WebGL painter makes one tile.
+  const SOFFIT_TUCK_FT = 1 / 96;
+  const VENTED_SOFFIT = Object.freeze({ id: 'soffit_vented', name: 'VENTED SOFFIT', pattern: 'vented', params: [] });
   const GABLE_THICK_FT = 5.5 / 12;
   const roofFasciaFt = roof => (Number(roof.fascia) > 0 ? Number(roof.fascia) : 5.5) / 12;
 
@@ -2728,6 +2732,114 @@
       const at = (t, y, shift = 0) => ({
         x: a.x + (b.x - a.x) * t + inward.x * shift, y, z: a.z + (b.z - a.z) * t + inward.z * shift,
       });
+      // ── THE SOFFIT (jb, 29 Nov 2026) ──────────────────────────────────
+      // "pit a 'soffit' peice from the bottom of the fascia back to the
+      // house, make it PFM same color as the fascia trim", vented, "with the
+      // little cut holes", in strips with "lines for the peices". Level
+      // under an eave, along the slope under a rake, from the back of the
+      // board in to the wall line. A rake's runs in only between the eaves
+      // round its corners, so the two never lie one over the other.
+      const edgeOver = k => (Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[k]))
+        ? Number(roof.edgeOverhang[k]) : Number(roof.overhang) || 0);
+      const overHere = edgeOver(i);
+      const isEave = k => { const e = edges[(k + n) % n] || 'eave'; return e === 'eave'; };
+      const tLo = kind === 'gable' && isEave(i - 1) ? Math.max(0, edgeOver(i - 1)) / len : 0;
+      const tHi = kind === 'gable' && isEave(i + 1) ? 1 - Math.max(0, edgeOver(i + 1)) / len : 1;
+      const soffitTex = { ax: { x: (b.x - a.x) / len, z: (b.z - a.z) / len }, ox: a.x, oz: a.z, ay: inward };
+      const soffitUnder = run => {
+        if (PRINT || !(overHere > FASCIA_THICK_FT + 0.02)) return;
+        // The run cut to tLo..tHi, its ends read off the board between
+        // stations so the rake's soffit meets the eave's at the wall line.
+        const cutAt = t => {
+          for (let k = 0; k + 1 < run.length; k += 1) {
+            const p = run[k], q = run[k + 1];
+            if (t >= p.t - 1e-9 && t <= q.t + 1e-9) {
+              const f = q.t - p.t > 1e-12 ? (t - p.t) / (q.t - p.t) : 0;
+              return { t, top: p.top + (q.top - p.top) * f };
+            }
+          }
+          return null;
+        };
+        if (!run.length) return;
+        const lo = Math.max(tLo, run[0].t), hi = Math.min(tHi, run[run.length - 1].t);
+        if (!(hi - lo > 1e-6)) return;
+        const st = [cutAt(lo), ...run.filter(s2 => s2.t > lo + 1e-6 && s2.t < hi - 1e-6), cutAt(hi)].filter(Boolean);
+        // AN EAVE MEETS AN EAVE ON A MITRE, the corner's own bisector from
+        // the roof's corner to the walls': cut short round an outside
+        // corner (no two strips on one spot), carried on round an inside
+        // one (no square left open).
+        const mitreT = (end, shift) => {
+          const k = end === 0 ? i - 1 : i + 1;
+          if (!isEave(k) || !(edgeOver(k) > 0)) return null;
+          const P = end === 0 ? a : b;
+          const kk = (k + n) % n;
+          const na = pts[kk], nb = pts[(kk + 1) % n];
+          const nl = Math.hypot(nb.x - na.x, nb.z - na.z);
+          if (!(nl > 1e-6)) return null;
+          const nIn = { x: -(nb.z - na.z) / nl * sign, z: (nb.x - na.x) / nl * sign };
+          // This edge's wall line and the neighbour's, where they cross.
+          const p0 = { x: a.x + inward.x * overHere, z: a.z + inward.z * overHere };
+          const d0 = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+          const q0 = { x: na.x + nIn.x * edgeOver(kk), z: na.z + nIn.z * edgeOver(kk) };
+          const e1 = { x: (nb.x - na.x) / nl, z: (nb.z - na.z) / nl };
+          const den = d0.x * e1.z - d0.z * e1.x;
+          if (Math.abs(den) < 1e-9) return null;
+          const u = ((q0.x - p0.x) * e1.z - (q0.z - p0.z) * e1.x) / den;
+          const W = { x: p0.x + d0.x * u, z: p0.z + d0.z * u };
+          const along = ((W.x - P.x) * d0.x + (W.z - P.z) * d0.z) * (shift / overHere);
+          return (end === 0 ? 0 : 1) + along / len;
+        };
+        const yAt = t => {
+          const c = cutAt(Math.min(st[st.length - 1].t, Math.max(st[0].t, t)));
+          return (c ? c.top : st[0].top) - fasciaFt - SOFFIT_TUCK_FT;
+        };
+        if (kind !== 'gable') {
+          // One piece the length of the run, its ends on the mitres.
+          const ends = sh => [st[0].t < 1e-6 ? mitreT(0, sh) ?? st[0].t : st[0].t,
+            st[st.length - 1].t > 1 - 1e-6 ? mitreT(1, sh) ?? st[st.length - 1].t : st[st.length - 1].t];
+          const [oa, ob] = ends(FASCIA_THICK_FT), [ia, ib] = ends(overHere);
+          if (!(ob - oa > 1e-4) || !(ib - ia > 1e-4)) return;
+          const mids = (lo, hi) => st.filter(s2 => s2.t > lo + 1e-6 && s2.t < hi - 1e-6).map(s2 => s2.t);
+          const outer = [oa, ...mids(oa, ob), ob].map(t => at(t, yAt(t), FASCIA_THICK_FT));
+          const inner = [ia, ...mids(ia, ib), ib].map(t => at(t, yAt(t), overHere)).reverse();
+          out.push({ pts: [...outer, ...inner], kind: 'soffit', colour: fasciaColour, twoSided: true, finish: VENTED_SOFFIT, tex: soffitTex });
+          counts.soffits = (counts.soffits || 0) + 1;
+          return;
+        }
+        for (let k = 0; k + 1 < st.length; k += 1) {
+          const p = st[k], q = st[k + 1];
+          if (!((q.t - p.t) * len > 1e-3)) continue;
+          // A hair under the board's foot, so the gable's end standing on
+          // the plate out in the eave's overhang stays above it.
+          const yp = p.top - fasciaFt - SOFFIT_TUCK_FT, yq = q.top - fasciaFt - SOFFIT_TUCK_FT;
+          out.push({ pts: [at(p.t, yp, FASCIA_THICK_FT), at(q.t, yq, FASCIA_THICK_FT), at(q.t, yq, overHere), at(p.t, yp, overHere)],
+            kind: 'soffit', colour: fasciaColour, twoSided: true, finish: VENTED_SOFFIT, tex: soffitTex });
+        }
+        // A RAKE'S SOFFIT STARTS UP ITS SLOPE from the eave's, which stays
+        // level out to the board: the step between them is closed by a
+        // plumb return, as a soffit is boxed at the corner.
+        if (kind === 'gable' && st.length) {
+          [[st[0], tLo > 1e-6 ? edgeOver(i - 1) : 0], [st[st.length - 1], tHi < 1 - 1e-6 ? edgeOver(i + 1) : 0]].forEach(([e, otherOver]) => {
+            if (!(otherOver > 0)) return;
+            const yHi = e.top - fasciaFt - SOFFIT_TUCK_FT;
+            const yLo = eaveFootNear(e.t);
+            if (!(yHi - yLo > 0.01)) return;
+            out.push({ pts: [at(e.t, yLo, FASCIA_THICK_FT), at(e.t, yHi, FASCIA_THICK_FT), at(e.t, yHi, overHere), at(e.t, yLo, overHere)],
+              kind: 'soffit', colour: fasciaColour, twoSided: true });
+          });
+        }
+        counts.soffits = (counts.soffits || 0) + 1;
+      };
+      // The eave soffit's height at the corner end of this rake: the
+      // roof's eave height less its board, as the eave's own board reads.
+      const eaveFootNear = t => {
+        const near = t < 0.5 ? a : b;
+        let y = Infinity;
+        surfaceAlong(roof, list, eave, near, near === a ? b : a, inward, G, null, alsoLists).forEach(w => {
+          if (w.length) y = Math.min(y, w[0].y);
+        });
+        return (Number.isFinite(y) ? y : eave) - fasciaFt - SOFFIT_TUCK_FT;
+      };
       // The fascia board: the surface along the edge, hung down by its depth.
       surfaceAlong(roof, list, eave, a, b, inward, G, null, alsoLists).forEach(whole => {
         // The board shows wherever its top stands above the other roof, and
@@ -2739,6 +2851,7 @@
           const board = run.map(s => ({ t: s.t, top: s.top, foot: s.top - fasciaFt }));
           slab(tidyRing(ringOf(board), len).map(q => at(q.t, q.y)), inward, FASCIA_THICK_FT, 'fascia', fasciaColour, out);
           counts.fascia = (counts.fascia || 0) + 1;
+          soffitUnder(run);
         });
       });
       if (kind !== 'gable') continue;
