@@ -57,3 +57,29 @@ test('a shake gable over a raised heel has joints down to its bottom, not a bare
   const lowest = Math.min(...shake.flatMap(s => s.pts.map(p => p.e)));
   expect(lowest, 'joints start at the bottom of the gable').toBeLessThan(heelTop + 0.05);
 });
+
+// jb, 29 Nov 2026, E3 - BACK of his two storey house with the heel raised
+// 12" (proto/repro-jb-raised-heel-gable.draft, the node bench's E2): "which
+// pr will fix the missing gable when i raise heel". The gable wall read the
+// rake where the roof had been before the raise, so its triangle stopped a
+// foot under the raised rake and a white strip showed between them.
+test('the gable wall climbs to the raised rake, its corners to the heel', () => {
+  const saved = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'proto', 'repro-jb-raised-heel-gable.draft'), 'utf8'));
+  const { view, faceOutlines } = paint(saved, 'E2');
+  const o = faceOutlines.find(x => x.wallId === 'wall-28' && !x.gable);
+  expect(o).toBeTruthy();
+  const plate = Math.max(...o.lines);
+  // 8/12 pitch, the eave 6" out past the wall: the roof's top over the wall
+  // line is 4" over the plate before the raise, a foot more after it.
+  const ends = [o.tops[0].top, o.tops[o.tops.length - 1].top];
+  ends.forEach(t => expect(t).toBeCloseTo(plate + 1 + 4 / 12, 2));
+  const peak = Math.max(...o.tops.map(t => t.top));
+  expect(peak).toBeCloseTo(plate + 1 + (4 / 12) + 9.75 * 8 / 12, 1);
+  // The corner line at each end runs on up to the top of the heel band.
+  [o.lo, o.hi].forEach(u => {
+    const ink = view.strokes.filter(s => s.ink === '#1d1f20' && s.pts.some((p, i) => i > 0
+      && Math.abs(p.u - u) < 0.02 && Math.abs(s.pts[i - 1].u - u) < 0.02
+      && Math.min(p.e, s.pts[i - 1].e) < plate + 0.5 && Math.max(p.e, s.pts[i - 1].e) > plate + 0.98));
+    expect(ink.length, `corner at u ${u}`).toBeGreaterThan(0);
+  });
+});
