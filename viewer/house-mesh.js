@@ -45,6 +45,9 @@
     overhead: [232, 232, 226],
     deck: [176, 150, 116],
     ground: [139, 156, 104],
+    // The dirt under the grass (jb, 29 Nov 2026: "about 3 feet of brown dirt
+    // under the grass layer"), its sides wearing the soil hatch.
+    dirt: [176, 132, 90],
     stringer: [196, 170, 128],
     riser: [200, 166, 120],
     underWood: [204, 180, 140],
@@ -275,6 +278,57 @@
     out.push(face);
   }
 
+  // ── A DOOR THAT OPENS IN THE WALKTHROUGH ──────────────────────────────
+  //
+  // jb, 29 Nov 2026: "can we make the doors open to 90 degrees when the
+  // user walks near it". Each leaf face carries `swing`: where the door is
+  // (`door`, shared by its leaves) and how this leaf moves, in world feet,
+  // so walk-doors.js can stand it open without knowing walls:
+  //   swing      turns about the hinge (hx, hz) from u (toward the latch)
+  //              round to n (the side the plan swings it to)
+  //   pocket     slides `len` back past the hinge jamb, into the wall
+  //   barn       the same, out on the swing face
+  //   slideOver  slides `len` toward the latch, just off the other panel
+  //   lift       a garage door tips up about its head, into the garage
+  // Nothing here moves a face: closed is how the house is built.
+  function doorOpener(h, frame, mid, lo, hi) {
+    const o = h.opens;
+    if (!o || (h.type !== 'door' && h.type !== 'overhead')) return null;
+    const U = frame.u, N = frame.n;
+    const a = frame.at(h.t0, mid, h.y0), b = frame.at(h.t1, mid, h.y0);
+    const door = { ax: a.x, az: a.z, bx: b.x, bz: b.z, y0: h.y0, y1: h.y1 };
+    const flipH = o.hingeFlip === true;
+    return {
+      opens: o,
+      // `t0`..`t1` the leaf along the wall; `hingeAtEnd` hangs it on its
+      // far edge (a FRENCH door's second leaf), else on the hinge jamb's side.
+      leaf(face, t0, t1, mode, hingeAtEnd) {
+        if (!face) return;
+        const len = t1 - t0;
+        if (mode === 'lift') {
+          const s = o.inSign || 1;
+          const top = Math.max(...face.pts.map(p => p.y));   // under the frame's head
+          const hp = frame.at(t0, mid, top);
+          face.swing = { door, mode, hx: hp.x, hz: hp.z, hy: top, nx: N.x * s, nz: N.z * s };
+          return;
+        }
+        // Along the wall from the hinge toward the latch.
+        const towardLatch = hingeAtEnd === undefined ? !flipH : !hingeAtEnd;
+        const ux = towardLatch ? U.x : -U.x, uz = towardLatch ? U.z : -U.z;
+        const sw = o.swingSign || 1;
+        const nx = N.x * sw, nz = N.z * sw;
+        const hingeT = towardLatch ? t0 : t1;
+        const hp = frame.at(hingeT, mid, h.y0);
+        const sv = { door, mode, hx: hp.x, hz: hp.z, ux, uz, nx, nz, len };
+        // A barn door rides out on the face it swings to; a slider passes
+        // 2" off its fixed panel.
+        if (mode === 'barn') sv.off = ((hi - lo) / 2) + 1.5 / 12;
+        if (mode === 'slideOver') sv.off = 2 / 12;
+        face.swing = sv;
+      },
+    };
+  }
+
   // The wall body between `bottom` and `top`, less its openings. `holes` are
   // { t0, t1, y0, y1, type } in the frame's own measure (feet along the line,
   // feet up). The wall is cut into upright columns at every jamb: a plain
@@ -401,6 +455,7 @@
       // A finish skin (finishSkin) has the hole and its reveals, not a
       // second pane: the wall behind it already glazed the opening.
       if (frame.noFill) return;
+      const door = doorOpener(h, frame, mid, lo, hi);
       // THE FRAME (jb, 28 Nov 2026): a ring of its own width and colour
       // round the glass or the leaf, 3" deep at the middle of the wall (no
       // sill piece under a door), and a 2" MULLION between the panes of a
@@ -450,12 +505,35 @@
           }
           if (b - a <= 1e-4) return;
           const pts = [at(a, mid, gy0), at(b, mid, gy0), at(b, mid, gy1), at(a, mid, gy1)];
-          out.push({ pts, kind: p.glass ? 'glass' : fill[0], colour: p.glass ? COLOURS.glass : fill[1], twoSided: true });
+          const face = { pts, kind: p.glass ? 'glass' : fill[0], colour: p.glass ? COLOURS.glass : fill[1], twoSided: true };
+          // The leaf swings (walk-doors.js); its lights stay put.
+          if (!p.glass && door) door.leaf(face, a, b, 'swing');
+          out.push(face);
         });
         return;
       }
-      const pane = [at(g0, mid, gy0), at(g1, mid, gy0), at(g1, mid, gy1), at(g0, mid, gy1)];
-      out.push({ pts: pane, kind: fill[0], colour: fill[1], twoSided: true });
+      const leafFace = (a, b) => {
+        const face = { pts: [at(a, mid, gy0), at(b, mid, gy0), at(b, mid, gy1), at(a, mid, gy1)], kind: fill[0], colour: fill[1], twoSided: true };
+        out.push(face);
+        return face;
+      };
+      if (!door) { leafFace(g0, g1); return; }
+      const st = door.opens.style;
+      if (st === 'french') {
+        const c = (g0 + g1) / 2;
+        door.leaf(leafFace(g0, c), g0, c, 'swing', false);
+        door.leaf(leafFace(c, g1), c, g1, 'swing', true);
+      } else if (st === 'slide' || st === 'bypass') {
+        // Two panels; the one at the hinge jamb slides over the other.
+        const c = (g0 + g1) / 2;
+        const hingeHalf = door.opens.hingeFlip ? [c, g1] : [g0, c];
+        const fixed = door.opens.hingeFlip ? [g0, c] : [c, g1];
+        door.leaf(leafFace(hingeHalf[0], hingeHalf[1]), hingeHalf[0], hingeHalf[1], 'slideOver');
+        leafFace(fixed[0], fixed[1]);
+      } else {
+        const mode = st === 'pocket' ? 'pocket' : st === 'barn' ? 'barn' : st === 'overhead' ? 'lift' : 'swing';
+        door.leaf(leafFace(g0, g1), g0, g1, mode);
+      }
     });
   }
 
@@ -591,6 +669,24 @@
         return { t0: a, t1: b, glass: p.glass };
       });
     };
+    // HOW A DOOR OPENS in the walkthrough (walk-doors.js): its style, the
+    // hinge jamb and the side it swings to as the plan hangs it (FLIP HINGE,
+    // FLIP SWING), and for a garage door the side the garage is on.
+    const opensOf = (wall, f, garage) => {
+      if (f.type !== 'door') return null;
+      if (f.garage) {
+        let inSign = 1;
+        try {
+          const a = wall.start, b = wall.end, L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+          const nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L;
+          const at = CV.doorPoint(wall, f);
+          const loop = garage && garage.points;
+          if (at && loop && G.pointInLoop) inSign = G.pointInLoop({ x: at.x + nx * 2, z: at.z + nz * 2 }, loop) ? 1 : -1;
+        } catch (e) { inSign = 1; }
+        return { style: 'overhead', inSign };
+      }
+      return { style: f.doorStyle || 'single', hingeFlip: f.hingeFlip === true, swingSign: f.swingFlip === true ? -1 : 1 };
+    };
     const holesFor = (wall, floor, top, garage) => (fenByWall.get(String(wall.id)) || []).map(f => {
       const width = num(f.width);
       if (!(width > 0)) return null;
@@ -613,7 +709,8 @@
         // Its frame, mullions and colours (drawing-format resolveOpeningLook).
         look: format.resolveOpeningLook ? format.resolveOpeningLook(mainLook, f) : null,
         panes: (G.CASEMENT_PANES && G.CASEMENT_PANES[f.casement]) || 1,
-        panels: doorPanels(f, c - width / 2, c + width / 2) };
+        panels: doorPanels(f, c - width / 2, c + width / 2),
+        opens: opensOf(wall, f, garage) };
     }).filter(Boolean);
     // A garage's lowest storey, where its walls bear on the garage's own
     // foundation (cut-view.js bearsOnGarage).
@@ -956,12 +1053,72 @@
         raisedEaves.push({ a, b: pts[(i + 1) % n], base, lift, reach: over + 1 });
       });
     });
+    const footedLevels = new Set();
     env.walls().forEach(wall => {
       if (!wall || !wall.start || !wall.end || wall.levelId < 0) return;
       const n0 = faces.length;
       wallOne(wall);
       mark(n0, (wall.view || 'plan') === 'foundation' || wall.levelId === 1 ? 'fdn' : `L${wall.levelId}`);
     });
+    {
+      const n0 = faces.length;
+      footedLevels.forEach(levelId => footingSolid(levelId));
+      mark(n0, 'fdn');
+    }
+    // ── THE STRIP FOOTING: ONE SOLID UNDER THE CONCRETE ──────────────────
+    //
+    // jb, 29 Nov 2026 (TIMBER from underneath): "the footings should be
+    // centered under the 8" conc part of the wall (or the center of a ICF
+    // wall). and the stub walls are alligned with the foundation so the
+    // footing should also align, and the corners shouldnt show sams. the
+    // front inner corner is missing a small peice too". Each wall's footing
+    // was its whole body (concrete AND 2x6 lining) grown to 20", a box of
+    // its own: off centre, out of line with an 8" stub beside it, a seam at
+    // every corner and a notch where a short jog's boxes did not reach.
+    // Now the footing rectangles are footing-outline.js's -- centred on the
+    // concrete, run out to the far edge of the footing they meet -- and
+    // their union is stood up as one solid: top and bottom cut in bands
+    // with no lines between them, a side on each straight run of outline.
+    function footingSolid(levelId) {
+      const FO = window.DraftFootingOutline;
+      let rects = [];
+      try {
+        rects = FO.footingRects({ walls: env.walls(), levelId, levelAssemblies: saved && saved.levelAssemblies });
+      } catch (e) { rects = []; }
+      const rings = rects.map(r => r.ring).filter(r => r && r.length >= 3);
+      if (!rings.length) return;
+      const top = fdn.wallBottom, bottom = fdn.footingBottom;
+      if (!(top - bottom > 1e-4)) return;
+      // A PRINT is closed solids a slicer welds: a box per rectangle, the
+      // boxes lapping where footings meet, as a printer takes them.
+      if (PRINT) { rings.forEach(r => prism(r, bottom, top, 'footing', COLOURS.footing, faces)); return; }
+      const traps = planRegion(rings, []);
+      traps.forEach(t => {
+        faces.push(flatFace(t, top, true, 'footing', COLOURS.footing));
+        faces.push(flatFace(t, bottom, false, 'footing', COLOURS.footing));
+      });
+      const inUnion = q => rings.some(r => {
+        let c = false;
+        for (let i = 0, j = r.length - 1; i < r.length; j = i, i += 1) {
+          if ((r[i].z > q.z) !== (r[j].z > q.z)
+            && q.x < (r[j].x - r[i].x) * (q.z - r[i].z) / (r[j].z - r[i].z) + r[i].x) c = !c;
+        }
+        return c;
+      });
+      FO.outlineOf(rings).forEach(seg => {
+        const dx = seg.end.x - seg.start.x, dz = seg.end.z - seg.start.z;
+        const len = Math.hypot(dx, dz);
+        if (!(len > 1e-4)) return;
+        const mid = { x: (seg.start.x + seg.end.x) / 2, z: (seg.start.z + seg.end.z) / 2 };
+        let nx = dz / len, nz = -dx / len;
+        // Out is the side with open ground.
+        if (inUnion({ x: mid.x + nx * 0.01, z: mid.z + nz * 0.01 })) { nx = -nx; nz = -nz; }
+        facing([
+          { x: seg.start.x, y: bottom, z: seg.start.z }, { x: seg.end.x, y: bottom, z: seg.end.z },
+          { x: seg.end.x, y: top, z: seg.end.z }, { x: seg.start.x, y: top, z: seg.start.z },
+        ], { x: nx, y: 0, z: nz }, 'footing', COLOURS.footing, null, faces);
+      });
+    }
     // ── A RAISED HEEL: THE WALL UNDER IT CLIMBS TO THE SOFFIT ────────────
     //
     // jb, 28 Nov 2026: with every eave raised, the roof and its fascia went
@@ -1005,7 +1162,15 @@
         wallWithOpenings(fFrame, bottom, top, holesFor(wall, bottom, top, garage),
           'foundation', COLOURS.foundation, faces, counts, garage ? null : basementGyp(wall, fFrame, bottom, top));
         // The strip footing under a wall that bears on one (base at 0).
-        if (num(wall.baseHeight) <= 0.01) {
+        // Bearing CONCRETE (8" concrete, ICF, the stock 8" CONC + 2X6) is
+        // footed as one solid after the walls (footingSolids), from the
+        // same rectangles the FOUNDATION plan dashes its outline round.
+        const FO = window.DraftFootingOutline;
+        if (FO && FO.footingRects && FO.isFooted(wall)) {
+          const f = wallFrame(wall, t);
+          if (f) footprints.push([f.p(f.t0, f.lo), f.p(f.t1, f.lo), f.p(f.t1, f.hi), f.p(f.t0, f.hi)]);
+          footedLevels.add(Number(wall.levelId));
+        } else if (num(wall.baseHeight) <= 0.01) {
           // THE WALL'S OWN BODY GROWN BY THE SAME AMOUNT ON EVERY SIDE (jb,
           // 27 Nov 2026: "the footing look a bit funny"). It was the wall
           // re-drawn centre-line at the footing's width, which runs each end
@@ -1232,12 +1397,15 @@
     // house's own footprint left open, so what is below grade (footings, the
     // basement's outside) is under ground as on the elevations. Its own
     // LEVELS chip, GROUND, takes it away. Not on a print model or a hologram.
+    let dirt = null;
     if (!PRINT && !opts.inner && Number.isFinite(fdn.grade) && footprints.length) {
       const b = boundsOf(faces);
       if (b) {
         const n0 = faces.length;
-        groundFaces(footprints, { minX: b.lo.x - 15, maxX: b.hi.x + 15, minZ: b.lo.z - 15, maxZ: b.hi.z + 15 },
-          fdn.grade, faces);
+        const box = { minX: b.lo.x - 15, maxX: b.hi.x + 15, minZ: b.lo.z - 15, maxZ: b.hi.z + 15 };
+        groundFaces(footprints, box, fdn.grade, faces);
+        dirt = { box, top: fdn.grade, bottom: fdn.grade - DIRT_FT, rings: footprints.map(r => r.map(p => ({ x: p.x, z: p.z }))) };
+        dirtFaces(dirt, faces);
         mark(n0, 'ground');
         counts.ground = faces.length > n0 ? 1 : 0;
       }
@@ -1253,7 +1421,7 @@
     // Framed on the house: the ground is 15' of margin, not part of it.
     if (!PRINT) blendSeams(faces);
     if (!opts.inner) markReflections(faces, Number.isFinite(fdn.grade) ? fdn.grade : 0);
-    return { faces, stack, counts, groups, bounds: boundsOf(faces.filter(f => f.kind !== 'ground')) };
+    return { faces, stack, counts, groups, dirt, bounds: boundsOf(faces.filter(f => f.group !== 'ground')) };
   }
 
   // ── NO CREASE WHERE ONE FINISH RUNS ON ──────────────────────────────────
@@ -1399,6 +1567,85 @@
   function groundFaces(rings, box, y, out) {
     const rect = [{ x: box.minX, z: box.minZ }, { x: box.maxX, z: box.minZ }, { x: box.maxX, z: box.maxZ }, { x: box.minX, z: box.maxZ }];
     planRegion([rect], rings).forEach(t => out.push(flatFace(t, y, true, 'ground', COLOURS.ground)));
+  }
+
+  // THE DIRT UNDER THE GRASS (jb, 29 Nov 2026): the ground is a slab
+  // DIRT_FT deep, green on top, brown sides wearing the soil hatch, and a
+  // brown bottom with the same hole the grass has, so the foundation runs
+  // down through it. A SECTION cut through it is closed by dirtCaps().
+  const DIRT_FT = 3;
+  // The soil hatch is painted, like a finish (finish-texture.js 'soil').
+  const SOIL = Object.freeze({ id: 'soil', pattern: 'soil' });
+  function dirtFaces(dirt, out) {
+    const { box, top, bottom } = dirt;
+    const rect = [{ x: box.minX, z: box.minZ }, { x: box.maxX, z: box.minZ }, { x: box.maxX, z: box.maxZ }, { x: box.minX, z: box.maxZ }];
+    planRegion([rect], dirt.rings).forEach(t => out.push(flatFace(t, bottom, false, 'dirt', COLOURS.dirt)));
+    const c = { x: (box.minX + box.maxX) / 2, z: (box.minZ + box.maxZ) / 2 };
+    rect.forEach((p, i) => out.push(dirtSide(p, rect[(i + 1) % 4], bottom, top, { x: (p.x + rect[(i + 1) % 4].x) / 2 - c.x, z: (p.z + rect[(i + 1) % 4].z) / 2 - c.z })));
+  }
+  // An upright face of dirt from p to q, turned to face `out` (plan), the
+  // hatch running along it.
+  function dirtSide(p, q, bottom, top, out) {
+    let pts = [{ x: p.x, y: bottom, z: p.z }, { x: q.x, y: bottom, z: q.z }, { x: q.x, y: top, z: q.z }, { x: p.x, y: top, z: p.z }];
+    const n = normalOf(pts);
+    if (n.x * out.x + n.z * out.z < 0) pts = pts.reverse();
+    const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+    return { pts, kind: 'dirt', colour: COLOURS.dirt, finish: SOIL,
+      tex: { ax: { x: (q.x - p.x) / len, z: (q.z - p.z) / len }, ox: p.x, oz: p.z } };
+  }
+  // Where the footprints cover the line `axis` = v, as intervals along the
+  // other plan axis (each ring a simple polygon; overlaps joined).
+  function coveredAlong(rings, axis, v) {
+    const other = axis === 'x' ? 'z' : 'x';
+    const spans = [];
+    rings.forEach(ring => {
+      const hits = [];
+      ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length];
+        if ((a[axis] <= v) === (b[axis] <= v)) return;
+        hits.push(a[other] + (b[other] - a[other]) * (v - a[axis]) / (b[axis] - a[axis]));
+      });
+      hits.sort((m, n) => m - n);
+      for (let k = 0; k + 1 < hits.length; k += 2) spans.push([hits[k], hits[k + 1]]);
+    });
+    spans.sort((m, n) => m[0] - n[0]);
+    const merged = [];
+    spans.forEach(sp => {
+      const last = merged[merged.length - 1];
+      if (last && sp[0] <= last[1] + 1e-9) last[1] = Math.max(last[1], sp[1]);
+      else merged.push(sp.slice());
+    });
+    return merged;
+  }
+  // THE DIRT'S CUT FACE for a SECTION plane ({ axis, value, keepBelow },
+  // viewer.js cutPlane): brown and hatched like the sides, facing the side
+  // that was taken away, with the house's footprint left out so the cut
+  // foundation shows in it.
+  function dirtCaps(dirt, plane) {
+    if (!dirt || !plane) return [];
+    const { box, top, bottom } = dirt, { axis, value: v } = plane;
+    const face = plane.keepBelow ? 1 : -1;
+    const out = [];
+    if (axis === 'y') {
+      if (!(v > bottom + 1e-6 && v < top - 1e-6)) return out;
+      const rect = [{ x: box.minX, z: box.minZ }, { x: box.maxX, z: box.minZ }, { x: box.maxX, z: box.maxZ }, { x: box.minX, z: box.maxZ }];
+      planRegion([rect], dirt.rings).forEach(t => out.push({ ...flatFace(t, v, face > 0, 'dirt', COLOURS.dirt), cap: true }));
+      return out;
+    }
+    const lo = axis === 'x' ? box.minX : box.minZ, hi = axis === 'x' ? box.maxX : box.maxZ;
+    if (!(v > lo && v < hi)) return out;
+    const from = axis === 'x' ? box.minZ : box.minX, to = axis === 'x' ? box.maxZ : box.maxX;
+    let at = from;
+    const pieces = [];
+    coveredAlong(dirt.rings, axis, v).forEach(([a, b]) => {
+      if (a > at) pieces.push([at, Math.min(a, to)]);
+      at = Math.max(at, b);
+    });
+    if (at < to) pieces.push([at, to]);
+    const pt = w => (axis === 'x' ? { x: v, z: w } : { x: w, z: v });
+    const dir = axis === 'x' ? { x: face, z: 0 } : { x: 0, z: face };
+    pieces.filter(([a, b]) => b - a > 1e-6).forEach(([a, b]) => out.push({ ...dirtSide(pt(a), pt(b), bottom, top, dir), cap: true }));
+    return out;
   }
 
   // A SLAB WITH HOLES IN IT (a floor with its stair opening): the top and
@@ -2170,5 +2417,5 @@
       f.refl = { ax, grade };
     });
   }
-  window.DraftHouseMesh = Object.freeze({ build, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame });
+  window.DraftHouseMesh = Object.freeze({ build, dirtCaps, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame });
 })();

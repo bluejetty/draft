@@ -84,7 +84,7 @@
         // it, and the way along the wall its pattern runs.
         const WT = window.DraftWallTypes;
         const tex = f.tex && f.finish && WT && window.DraftFinishTexture
-          ? { ...f.tex, finish: WT.finishById(f.finish) } : null;
+          ? { ...f.tex, finish: typeof f.finish === 'object' ? f.finish : WT.finishById(f.finish) } : null;
         M.triangulate(f.pts).forEach(([i, j, k]) => {
           const a = f.pts[i], b = f.pts[j], c = f.pts[k];
           (clear ? late : tris).push({
