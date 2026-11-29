@@ -663,6 +663,54 @@
       }
       return loopsByLevel.get(key);
     };
+    // An INTERIOR wall has its level's rooms on both sides of it. A wall
+    // with the outside on either side is the shell; one with rooms on
+    // neither side (walls that close nothing yet) is left as the shell too,
+    // and so is the wall between the house and its garage, whose garage
+    // face runs down past the floor package to the lower slab.
+    const isInteriorWall = wall => {
+      const frame = joined(wall);
+      if (!frame) return false;
+      const loops = loopsOn(wall.levelId, wall.view || 'plan');
+      if (!loops.length) return false;
+      const garages = garageRings([wall.levelId]);
+      const mid = (frame.t0 + frame.t1) / 2;
+      const inside = off => {
+        const q = frame.p(mid, off);
+        return loops.some(pts => G.pointInLoop(q, pts)) && !garages.some(pts => G.pointInLoop(q, pts));
+      };
+      return inside(frame.lo - 0.4) && inside(frame.hi + 0.4);
+    };
+    const garageRings = ids => {
+      const out = [];
+      ids.forEach(id => {
+        try { (env.garageOutlines(id) || []).forEach(g => { if (g && Array.isArray(g.points) && g.points.length >= 3) out.push(g.points); }); } catch (e) { /* none */ }
+      });
+      return out;
+    };
+    // THE BASEMENT SIDE OF A FOUNDATION WALL IS GYP (jb, 29 Nov 2026: "int
+    // of the basement wall will always be finished with the white gyp").
+    // The face toward the basement's rooms wears drywall from the slab up;
+    // below the slab, and the whole outside face, stay concrete.
+    const basementGyp = (wall, frame, bottom, top) => {
+      if (!frame) return null;
+      const loops = loopsOn(wall.levelId, wall.view || 'plan');
+      if (!loops.length) return null;
+      // A garage's frost walls close a loop too; its side is not basement.
+      const garages = garageRings([1, 2, 3]);
+      const mid = (frame.t0 + frame.t1) / 2;
+      const inside = off => {
+        const q = frame.p(mid, off);
+        return loops.some(pts => G.pointInLoop(q, pts)) && !garages.some(pts => G.pointInLoop(q, pts));
+      };
+      const inLo = inside(frame.lo - 0.4), inHi = inside(frame.hi + 0.4);
+      if (inLo === inHi) return null;
+      const floorY = Math.max(bottom, fdn.slabTop);
+      if (!(top > floorY + 1e-4)) return null;
+      const gyp = y => (y >= floorY ? COLOURS.drywall : COLOURS.foundation);
+      const bare = () => COLOURS.foundation;
+      return { lo: inLo ? gyp : bare, hi: inHi ? gyp : bare, cuts: floorY > bottom + 1e-4 ? [floorY] : [] };
+    };
     const finishColour = (id, own) => {
       if (typeof own === 'string' && /^#[0-9a-f]{6}$/i.test(own)) return hexRgb(own);
       return FINISH_COLOURS[id] || FINISH_COLOURS.stucco;
@@ -953,8 +1001,9 @@
         const t = thicknessFt(wall, 8);
         // A door drawn in a foundation wall (a detached garage's frost wall)
         // is cut down to the slab it closes onto.
-        wallWithOpenings(joined(wall), bottom, top, holesFor(wall, bottom, top, garage),
-          'foundation', COLOURS.foundation, faces, counts);
+        const fFrame = joined(wall);
+        wallWithOpenings(fFrame, bottom, top, holesFor(wall, bottom, top, garage),
+          'foundation', COLOURS.foundation, faces, counts, garage ? null : basementGyp(wall, fFrame, bottom, top));
         // The strip footing under a wall that bears on one (base at 0).
         if (num(wall.baseHeight) <= 0.01) {
           // THE WALL'S OWN BODY GROWN BY THE SAME AMOUNT ON EVERY SIDE (jb,
@@ -995,6 +1044,13 @@
         const plate = roofBaseFor(garage);
         if (plate != null) top = plate;
         bottom = CV.faceSillFt(env, { level: storey, garage }, stack);
+      } else if (isInteriorWall(wall)) {
+        // AN INTERIOR WALL STANDS ON ITS OWN FLOOR (jb, 29 Nov 2026: "the
+        // main floor INTERIOR walls should only go to 0", "the 2nd floor
+        // should go to the top of 2nd floor"). Only the shell runs down over
+        // the floor package; a partition hanging through it showed in the
+        // basement as a wall under the joists.
+        bottom = storey.floorTop;
       } else {
         // Down over the floor package (and the sill plate on the first
         // storey), as the cladding runs on the elevations.
