@@ -1065,6 +1065,20 @@
       markMagnet(moveDrag.lit);
       return;
     }
+    // A DOOR OR WINDOW SLIDING ALONG ITS WALL (jb, 29 Nov 2026): the
+    // magnets near the hand, and the ring on what caught it, with a dashed
+    // guide from its jamb or centre out to a target off the wall. A SELECT
+    // drag holds it in moveDrag, a MOVE drag in moveState.
+    const openingHeld = moveDrag?.kind === 'opening' && moveDrag.active ? moveDrag
+      : (() => { try { return moveState?.drag?.kind === 'opening' && moveState.drag.moved ? moveState.drag : null; } catch { return null; } })();
+    if (openingHeld) {
+      canvas.removeAttribute('data-snap-node');
+      paintMagnets(openingHeld.cursor, openingHeld.magnet, openingHeld.lit, { nodes: true });
+      if (openingHeld.lit?.guide) paintGuide(openingHeld.lit.guide, tierOf(openingHeld.lit));
+      if (openingHeld.lit) paintDonut(openingHeld.lit.pt, tierOf(openingHeld.lit));
+      markMagnet(openingHeld.lit || null);
+      return;
+    }
     // A SUITE HELD BY ITS CORNER (suiteGrabAt): the corner cyan in the
     // hand, or what it has landed on; before the press, the corner a press
     // would take -- with the suite in hand from its card's MOVE, or under

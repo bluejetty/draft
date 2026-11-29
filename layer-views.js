@@ -81,7 +81,12 @@ if (!window.DraftLayerViews) {
   // SITE and ROOF are whole-level drafting contexts; every other positive
   // level — including levels added with + ADD — is a floor with the
   // standard sets.
-  const WHOLE_LEVEL_IDS = Object.freeze([7, 8]);
+  // CEILING JOINS THEM (jb, 29 Nov 2026: "add another 'plan' for the ceiling
+  // between 2nd floor and roof plan"). Id 6 is the slot the odd/even
+  // numbering left free between 2ND FL (5) and ROOF (7). It carries no
+  // floor, so floorLevels() never stacks it as a storey.
+  const CEILING_LEVEL_ID = 6;
+  const WHOLE_LEVEL_IDS = Object.freeze([CEILING_LEVEL_ID, 7, 8]);
   const layerViewsForLevelId = levelId => {
     const id = Number(levelId);
     return LEVEL_LAYER_VIEWS[id]
@@ -140,7 +145,7 @@ if (!window.DraftLayerViews) {
   };
 
   window.DraftLayerViews = Object.freeze({
-    FLOOR_LEVEL_VIEWS, LEVEL_LAYER_VIEWS, WHOLE_LEVEL_IDS,
+    FLOOR_LEVEL_VIEWS, LEVEL_LAYER_VIEWS, WHOLE_LEVEL_IDS, CEILING_LEVEL_ID,
     layerViewsForLevelId, defaultLayerViewId, layersFor, floorLevels,
     floorHomeView,
   });

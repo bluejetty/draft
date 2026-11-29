@@ -2164,7 +2164,10 @@
       const wx = wall.end.x - wall.start.x, wz = wall.end.z - wall.start.z;
       const length = Math.hypot(wx, wz) || 1;
       const along = d.was + (dx * wx + dz * wz) / length;
-      const clamped = window.DraftGeometry2D.clampOpeningToWall(wall, along, d.opening.width, {
+      // AND IT CATCHES as it slides (jb, 29 Nov 2026; openingSlideSeek).
+      const caught = openingSlideSeek(d, along, at);
+      d.lit = caught ? caught.lit : null;
+      const clamped = caught ? { offset: caught.offset } : window.DraftGeometry2D.clampOpeningToWall(wall, along, d.opening.width, {
         walls: walls(), thicknessFt: openingThicknessFt(),
       });
       if (clamped && clamped.offset !== d.opening.offset) {

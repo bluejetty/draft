@@ -120,6 +120,12 @@ function runChecks() {
   // every roof on the sheet starts being asked whether its layer is carried.
   check('ROOF has no layer views', V.layerViewsForLevelId(7).length === 0);
   check('SITE has no layer views', V.layerViewsForLevelId(8).length === 0);
+  // THE CEILING PLAN (jb, 29 Nov 2026) is a plan, not a storey: no views,
+  // and floorLevels never stacks it.
+  check('CEILING has no layer views', V.layerViewsForLevelId(V.CEILING_LEVEL_ID).length === 0);
+  check('CEILING is id 6, between 2ND FL and ROOF', V.CEILING_LEVEL_ID === 6);
+  check('CEILING is never a floor',
+    V.floorLevels([{ id: 7 }, { id: 6 }, { id: 5 }, { id: 3 }]).map(l => l.id).join() === '3,5');
   check('a level id of zero or below has no views',
     V.layerViewsForLevelId(0).length === 0 && V.layerViewsForLevelId(-2).length === 0);
 
@@ -267,8 +273,12 @@ const MUTATIONS = [
     c => c.replace('const id = Number(levelId);', 'const id = levelId;')],
 
   ['ROOF and SITE become floors', 'layer-views.js',
-    c => c.replace('const WHOLE_LEVEL_IDS = Object.freeze([7, 8]);',
-      'const WHOLE_LEVEL_IDS = Object.freeze([]);')],
+    c => c.replace('const WHOLE_LEVEL_IDS = Object.freeze([CEILING_LEVEL_ID, 7, 8]);',
+      'const WHOLE_LEVEL_IDS = Object.freeze([CEILING_LEVEL_ID]);')],
+
+  ['the CEILING plan becomes a floor', 'layer-views.js',
+    c => c.replace('const WHOLE_LEVEL_IDS = Object.freeze([CEILING_LEVEL_ID, 7, 8]);',
+      'const WHOLE_LEVEL_IDS = Object.freeze([7, 8]);')],
 
   ['FOUNDATION opens on walls like a floor', 'layer-views.js',
     c => c.replace("return views.some(view => view.id === 'foundation') ? 'foundation' : 'plan';",

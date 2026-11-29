@@ -410,7 +410,7 @@ const MUTATIONS = [
     s => s.replace('const along = Math.min(Math.max(fixture.offset, half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));',
       'const along = fixture.offset;')],
   ['a fixture wider than its wall is cut down to it again',
-    s => s.replace('const width = Math.max(fixture.width, 0.5);',
+    s => s.replace('const width = Math.max(fixture.width, isBuiltIn(fixture) ? 0.25 / 12 : 0.5);',
       'const width = Math.min(fixture.width, Math.max(frame.len - 0.02, 0.5));')],
   ['the washer backs on the half inch, like the rest',
     s => s.replace("const BACK_GAP_FT = { washer: 7 / 12, dryer: 7 / 12 };", 'const BACK_GAP_FT = {};')],

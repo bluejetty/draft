@@ -225,6 +225,39 @@ check('the barn door parks past the hinge jamb, and moves with it',
   ['french', 'pocket', 'barn', 'slide', 'bypass', 'garden'].forEach(style =>
     check(`a ${style.toUpperCase()} door changes the elevation`, styled(style) !== base));
 
+  // ── THE HALF GLASS LEAF (jb, 29 Nov 2026) ─────────────────────────────
+  // A new door, not a change to the old ones: a door stored without it
+  // draws as it always did; with it a plain or SIDELIGHT door gains its
+  // glass, lock rail and two panels; a FRENCH door ignores the word.
+  const leafed = (style, leaf) => {
+    const copy = JSON.parse(JSON.stringify(raw));
+    copy.fenestrations.filter(f => f.type === 'door' && !f.garage).forEach(f => { f.doorStyle = style; f.doorLeaf = leaf; });
+    return strokes(copy);
+  };
+  eq('doorLeaf panel draws the same as none', leafed('single', 'panel') === base, true);
+  check('a HALF GLASS single changes the elevation', leafed('single', 'halfglass') !== base);
+  check('a HALF GLASS sidelight changes the elevation', leafed('sidelight', 'halfglass') !== styled('sidelight'));
+  eq('a FRENCH door ignores HALF GLASS', leafed('french', 'halfglass') === styled('french'), true);
+  // Its lock rail: a level line across the leaf at 3'-3" (the rail centred
+  // on the knob at 3'-0", 6" deep) and another at 2'-9", 4" in from each edge.
+  {
+    const copy = JSON.parse(JSON.stringify(raw));
+    const d0 = copy.fenestrations.find(f => f.type === 'door' && !f.garage);
+    Object.assign(d0, { doorStyle: 'single', doorLeaf: 'halfglass' });
+    copy.fenestrations = [d0];
+    const env = E.buildEnv(win, copy);
+    const segs = E.standardElevationCuts(env).flatMap(cut => E.paintElevation(win, env, cut).strokes
+      .flatMap(st => st.pts.slice(1).map((p, i) => [st.pts[i], p]).filter(([, b]) => !b.move)));
+    const level = segs.filter(([a, b]) => Math.abs(a.e - b.e) < 1e-6 && Math.abs(Math.abs(a.u - b.u) - (d0.width - 8 / 12)) < 0.02);
+    // The glass's foot runs the leaf's width less its stiles; the two
+    // panels' heads stop at the centre stile, 6" lower.
+    const heights = [...new Set(level.map(([a]) => a.e.toFixed(2)))];
+    const halfW = (d0.width - 12 / 12) / 2;
+    const heads = segs.filter(([a, b]) => Math.abs(a.e - b.e) < 1e-6 && Math.abs(Math.abs(a.u - b.u) - halfW) < 0.02);
+    check('the HALF GLASS door draws its lock rail: the glass foot and the two panel heads 6" apart',
+      heights.some(e => heads.filter(([a]) => Math.abs(Number(e) - a.e - 0.5) < 0.02).length >= 2), JSON.stringify(heights));
+  }
+
   // ── A DOOR'S SIZE ON AN ELEVATION: ON UNLESS THE OFFICE TURNS IT OFF ───
   // Movie, 1 Oct: "DOORS off by default but they could turn it on"; and 24
   // Oct, of the same switch: "ok put them on by default".

@@ -170,8 +170,9 @@ test('shut is shut; one press seats the whole chart, every seat reachable',
     await page.locator('#right-tab').click();
     await page.waitForTimeout(200);
     await expect(page.locator('#right-rail')).not.toHaveAttribute('data-collapsed', '');
-    // Fourteen views and the DETAILS LIBRARY seat after them (22 Nov 2026).
-    await expect(page.locator('.seat')).toHaveCount(15);
+    // Fourteen views and the DETAILS LIBRARY seat after them (22 Nov 2026),
+    // and the CEILING PLAN under ROOF PLAN (29 Nov 2026).
+    await expect(page.locator('.seat')).toHaveCount(16);
 
     // TWO COLUMNS AND NO MORE (Movie, 15 Sep: "only the one with 2 columns").
     // Asked as the seats' own geometry -- how many share a row -- because a
@@ -185,16 +186,17 @@ test('shut is shut; one press seats the whole chart, every seat reachable',
     // have passed that cut without noticing.
     const rows = await page.evaluate(() => {
       const tally = new Map();
-      // The DETAILS LIBRARY seat closes the grid under S1 and may stand
-      // alone; the views above it are the pairs this rule is about.
-      [...document.querySelectorAll('.seat:not([data-seat-details])')].forEach(el => {
+      // The DETAILS LIBRARY seat closes the grid and may stand alone, so
+      // it is counted with the views and only the LAST row may be short:
+      // with the CEILING PLAN (29 Nov 2026) it sits beside S2 instead.
+      [...document.querySelectorAll('.seat')].forEach(el => {
         const top = Math.round(el.getBoundingClientRect().top);
         tally.set(top, (tally.get(top) || 0) + 1);
       });
-      return [...tally.values()];
+      return [...tally.entries()].sort((a, b) => a[0] - b[0]).map(([, n]) => n);
     });
     expect(Math.max(...rows), 'the seat grid is not two across').toBe(2);
-    expect(rows.filter(n => n !== 2), 'every row is a pair; nothing stands alone')
+    expect(rows.slice(0, -1).filter(n => n !== 2), 'every row is a pair; nothing stands alone')
       .toEqual([]);
 
     // And a seat works -- the claim is that no view is ever more than a

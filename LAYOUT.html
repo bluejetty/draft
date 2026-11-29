@@ -2911,7 +2911,7 @@ class Component extends PageLogic {
     if (!this._saved) return;
     const region = this._composeRegionIn();
     const floorLevels = this._levelsWithWalls()
-      .filter(level => level.id > 0 && level.id !== 1 && level.id !== 7 && level.id !== 8)
+      .filter(level => level.id > 0 && level.id !== 1 && level.id !== 6 && level.id !== 7 && level.id !== 8)
       // A HALF-FLOOR is drawn on its full floor's sheet, not on one of its own.
       .filter(level => !window.DraftLayoutPlan.ridesOnFullFloor(this._saved, level.id))
       .slice()
@@ -5331,7 +5331,11 @@ class Component extends PageLogic {
     // A STANDALONE SITE PLAN OFFERS THE SITE PLAN ALONE: no storey, no
     // floor layout, no elevation, no section (Movie, 6 Nov).
     const siteOnly = this._standalone === 'site';
-    const plans = levels.filter(level => !siteOnly || level.id === SITE_LEVEL_ID).flatMap(level => {
+    // NOT THE CEILING PLAN YET (jb, 29 Nov 2026): it holds nothing of its
+    // own until TRAYS and VAULTS can be drawn on it, and a viewport of it
+    // would be a blank one.
+    const plans = levels.filter(level => (!siteOnly || level.id === SITE_LEVEL_ID)
+      && level.id !== VIEWS?.CEILING_LEVEL_ID).flatMap(level => {
       const views = viewsOf(level);
       if (views.includes('foundation')) return [plan(level.id, 'foundation'), plan(level.id, 'plan')];
       return [plan(level.id, views.includes('plan') ? 'plan' : null)];

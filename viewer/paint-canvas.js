@@ -88,7 +88,7 @@
         M.triangulate(f.pts).forEach(([i, j, k]) => {
           const a = f.pts[i], b = f.pts[j], c = f.pts[k];
           (clear ? late : tris).push({
-            a, b, c, n, twoSided: !!f.twoSided, colour: f.colour, clear, tex, refl: clear ? f.refl || null : null,
+            a, b, c, n, twoSided: !!f.twoSided, noBack: !!f.noBack, colour: f.colour, clear, tex, refl: clear ? f.refl || null : null,
             edges: [real(i, j), real(j, k), real(k, i)],
             mid: { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3 },
           });
@@ -142,7 +142,8 @@
         // The inside of a solid is only ever seen through a SECTION cut, and
         // there it is the solid's own body: drawn flat in the cut colour.
         const inside = facing < 0 && !whole.twoSided;
-        if (inside && !look.section) continue;
+        // A face with NO BACK (a ceiling) has no body behind it to cut.
+        if (inside && (!look.section || whole.noBack)) continue;
         // CLIPPED AT THE EYE (the WALKTHROUGH, jb 28 Nov 2026): standing in
         // a room, the wall beside you runs back past your shoulder. A
         // triangle partly behind the eye is cut at the near plane and the
