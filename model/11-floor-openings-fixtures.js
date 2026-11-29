@@ -1150,6 +1150,14 @@
       return null;
     }
     fixtureRunStart = null;
+    // A BUILT-IN'S ENDS RUN TO THE SIDE WALLS within a foot of them (jb, 29
+    // Nov 2026): fixture-geometry.js builtInRunEnds.
+    const FGb = window.DraftFixtureGeometry;
+    if (FGb?.isBuiltIn?.(kind.id) && FGb.builtInRunEnds) {
+      const [lo, hi] = FGb.builtInRunEnds(walls(), placement.wall,
+        Math.min(along, start.along), Math.max(along, start.along));
+      return addFixture(kind, placement.wall, { offset: (lo + hi) / 2, width: hi - lo, side: start.side });
+    }
     return addFixture(kind, placement.wall, {
       offset: (along + start.along) / 2, width, side: start.side,
     });

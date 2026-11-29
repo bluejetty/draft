@@ -16,13 +16,13 @@ const h = require('./helpers');
 const BUCKET = 'model-drawing';
 const W = (id, a, b, wallType) => ({ id, start: { x: a[0], y: 0, z: a[1] }, end: { x: b[0], y: 0, z: b[1] },
   levelId: 3, view: 'plan', wallType, refLine: 'center', baseHeight: 0, topHeight: 8 });
-const drawing = fixtures => ({
+const drawing = (fixtures, walls) => ({
   version: 1, board: 'drafting', planTurn: 0,
   levels: [{ id: 8, name: 'SITE', elev: 0 }, { id: 7, name: 'ROOF', elev: 0 },
     { id: 5, name: '2ND FL', elev: 9 }, { id: 3, name: 'MAIN FL', elev: 0 },
     { id: 1, name: 'FOUNDATION', elev: -8 }],
   activeLevelIdx: 3, nextDrawingItemId: 20,
-  walls: [W('back', [-10, 0], [10, 0], 'stud_2x4'), W('front', [-10, -12], [10, -12], 'stud_2x4')],
+  walls: walls || [W('back', [-10, 0], [10, 0], 'stud_2x4'), W('front', [-10, -12], [10, -12], 'stud_2x4')],
   fixtures,
   lines: [], floors: [], roofs: [], fenestrations: [], dimensions: [],
   outlines: [], shapes: [], surfaceOpenings: [], notes: [], stairs: [],
@@ -33,7 +33,7 @@ const PANTRY = (extra = {}) => ({ id: 'pan', wallId: 'back', levelId: 3, view: '
 const CLOSET = (extra = {}) => ({ id: 'clo', wallId: 'back', levelId: 3, view: 'plan', kind: 'closetshelf', layer: 'A-FIXT',
   offset: 14, width: 5, depth: 1.5, side: 1, ...extra });
 
-async function open(page, fixtures, pane = 'drafting') {
+async function open(page, fixtures, pane = 'drafting', walls) {
   await page.addInitScript(() => {
     window.__texts = [];
     window.__dashes = [];
@@ -43,7 +43,7 @@ async function open(page, fixtures, pane = 'drafting') {
     const dash = proto.setLineDash;
     proto.setLineDash = function (d) { window.__dashes.push(JSON.stringify(d)); return dash.call(this, d); };
   });
-  await h.openEditor(page, { drawing: drawing(fixtures), bucket: BUCKET, url: `/MODEL.html?left=1&lpane=${pane}&level=3`, webgl: false });
+  await h.openEditor(page, { drawing: drawing(fixtures, walls), bucket: BUCKET, url: `/MODEL.html?left=1&lpane=${pane}&level=3`, webgl: false });
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
   await page.waitForTimeout(200);
   return h.planFrame(page);
@@ -126,6 +126,12 @@ test('BUILT-INS chip beside CLOSET: a press arms the CLOSET SHELF, hover offers 
   const clo = await parts(page, 'closetshelf');
   expect([clo.shelves.map(s => s.h), clo.rod]).toEqual([[6], { h: 5.5, off: 1 }]);
   expect((await parts(page, 'sidepanel')).panelH).toBe(6);
+  // DRAWN its own 3/4", not held to the half foot other pieces are.
+  const panelAlong = await page.evaluate(() => {
+    const g = window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, drawing.fixtures.find(f => f.kind === 'sidepanel'));
+    return g.alongEnd - g.alongStart;
+  });
+  expect(r3(panelAlong * 12)).toBe(0.75);
   expect((await parts(page, 'rod')).rod).toEqual({ h: 5.5, off: 1 });
 });
 
@@ -251,4 +257,38 @@ test('in a section: each shelf at its height, the rod, the side panel; the cut f
   expect(faces.rodRing, 'the shelf and the rod').toBe(2);
   expect(faces.panel).toEqual([22, 72]);
   expect(faces.none).toBeNull();
+});
+
+// WALL TO WALL (jb, 29 Nov 2026: "the shelf should go to both sidewalls or
+// the 3/4" vertical 6ft peice would be used at the end for no wall
+// attachement"): an end pressed within a foot of a side wall runs to its
+// face; an end with no wall near stays where it was pressed.
+test('a shelf run goes to the side walls; an open end stays where it was pressed', async ({ page }) => {
+  // A 2x4 back wall along z = 0 from x = 0 to 12, a side wall at x = 0 and
+  // a short one at x = 6 standing out 3' (its faces at 5'-10 1/4" and 6'-1 3/4").
+  const walls = [W('back', [0, 0], [12, 0], 'stud_2x4'), W('left', [0, 0], [0, -6], 'stud_2x4'),
+    W('mid', [6, 0], [6, -3], 'stud_2x4')];
+  const { at } = await open(page, [], 'build', walls);
+  const chip = page.locator('[data-fixture-pop="built-ins"]');
+  const pop = page.locator('#built-in-pop');
+  const run = async (id, a, b) => {
+    await chip.hover();
+    await pop.locator(`[data-fixture-kind="${id}"]`).click();
+    for (const x of [a, b]) {
+      const [px, py] = at(x, -0.5);
+      await page.mouse.move(px, py);
+      await page.mouse.click(px, py);
+    }
+  };
+  // Pressed 8" off the left wall and 7" short of the middle one.
+  await run('closetshelf', 0.8, 5.25);
+  // Pressed 7" past the middle wall, and 3' short of the back wall's end.
+  await run('pantryshelf', 6.7, 9);
+  const d = await saved(page);
+  const ends = f => [r3(f.offset - f.width / 2), r3(f.offset + f.width / 2)];
+  const face = 1.75 / 12;
+  expect(ends(d.fixtures.find(f => f.kind === 'closetshelf')), 'wall to wall').toEqual([r3(face), r3(6 - face)]);
+  const pan = ends(d.fixtures.find(f => f.kind === 'pantryshelf'));
+  expect(pan[0], 'to the middle wall').toBe(r3(6 + face));
+  expect(Math.abs(pan[1] - 9), 'the open end where it was pressed').toBeLessThan(0.1);
 });

@@ -221,7 +221,9 @@ if (!window.DraftFixtureGeometry) {
   // the side named goes to the wall.
   const sideGeometry = (fixture, wall, frame, attach) => {
     const side = fixture.side === -1 ? -1 : 1;
-    const width = Math.max(Number(fixture.width) || 0, 0.5);
+    // A SIDE PANEL is its own 3/4" (jb, 29 Nov 2026), not the half foot
+    // every other piece is held to.
+    const width = Math.max(Number(fixture.width) || 0, isBuiltIn(fixture) ? 0.25 / 12 : 0.5);
     const depth = Math.max(Number(fixture.depth) || 0, 0.5);
     const half = depth / 2;
     const along = Math.min(Math.max(Number(fixture.offset), half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
@@ -274,7 +276,8 @@ if (!window.DraftFixtureGeometry) {
     // be cut down to the wall.
     const attach = attachOf(fixture);
     if (attach !== 'back') return sideGeometry(fixture, wall, frame, attach);
-    const width = Math.max(fixture.width, 0.5);
+    // A built-in keeps its own size: a SIDE PANEL is 3/4" (jb, 29 Nov 2026).
+    const width = Math.max(fixture.width, isBuiltIn(fixture) ? 0.25 / 12 : 0.5);
     const half = width / 2;
     const along = Math.min(Math.max(fixture.offset, half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
     // A standoff floats the body clear of the wall face (the island's aisle),
@@ -593,6 +596,31 @@ if (!window.DraftFixtureGeometry) {
     return { kind, depth, thick, shelves, rod, panelH };
   };
 
+  // WALL TO WALL (jb, 29 Nov 2026: "the shelf should go to both sidewalls
+  // or the 3/4" vertical 6ft peice would be used at the end for no wall
+  // attachement"). A shelf or rod run pressed with an end within a foot of a
+  // crossing wall runs to that wall's face; an end with no wall near stays
+  // where it was pressed, for a SIDE PANEL to close. `lo` < `hi`, along the
+  // host wall in feet.
+  const BUILT_IN_SNAP_FT = 1;
+  const builtInRunEnds = (walls, wall, lo, hi, reach = BUILT_IN_SNAP_FT) => {
+    const frame = wall && wallFrame(wall);
+    if (!frame) return [lo, hi];
+    let a = lo, b = hi, bestA = Infinity, bestB = Infinity;
+    (walls || []).forEach(other => {
+      if (!other || other === wall || !other.start || !other.end) return;
+      if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      const hit = wallCross(wall, frame, other);
+      if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
+      const [f0, f1] = facesAlong(frame, other, hit.along).sort((p, q) => p - q);
+      // The low end runs back to the wall's near (high) face, the high end
+      // on to its near (low) face -- never through the wall.
+      if (lo > f0 - 0.01 && lo < f1 + reach && hi > f1 + 0.25 && Math.abs(lo - f1) < bestA) { bestA = Math.abs(lo - f1); a = f1; }
+      if (hi < f1 + 0.01 && hi > f0 - reach && lo < f0 - 0.25 && Math.abs(hi - f0) < bestB) { bestB = Math.abs(hi - f0); b = f0; }
+    });
+    return [Math.max(0, a), Math.min(frame.len, b)];
+  };
+
   // ITS FACE IN A SECTION OR ON OBJ / PROP's views, in INCHES, the shape
   // fixture-profiles.js traces: polylines [a, h, ...], `h` up from the
   // floor; FRONT with `a` centred on the piece, SIDE with `a` out from the
@@ -639,6 +667,7 @@ if (!window.DraftFixtureGeometry) {
     isBuiltIn,
     builtInParts,
     builtInFace,
+    builtInRunEnds,
     fireplaceParts,
     FIREPLACE_OPENING_FT,
     FIREPLACE_HEARTH_FT,
