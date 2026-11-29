@@ -1744,8 +1744,9 @@
     const foot = siteFootprintHere();
     if (window.ModelGround) window.ModelGround.chipsFor(dimsShowBox);
     const groundChips = !!window.ModelGround?.refreshChips(dimsShowBox);
-    const any = dimensions().length > 0 || activeTool === 'dimension'
-      || (activeLevelId() < 0 && walls().length > 0) || siteRowsHere() || foot || groundChips;
+    const strings = dimensions().length > 0 || activeTool === 'dimension'
+      || (activeLevelId() < 0 && walls().length > 0) || siteRowsHere() || foot;
+    const any = strings || groundChips;
     const rowsBtn = dimsShowBox.querySelector('[data-auto-rows]');
     if (rowsBtn) rowsBtn.hidden = !(levelHasAutoDims() || autoRowsOff(activeLevelId(), activeViewId() || 'plan').length);
     const footBtn = dimsShowBox.querySelector('[data-site-footprint]');
