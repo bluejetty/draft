@@ -1058,6 +1058,8 @@
       if (!wall || !wall.start || !wall.end || wall.levelId < 0) return;
       const n0 = faces.length;
       wallOne(wall);
+      // A partition stands on its own floor: never skin it across the band.
+      if (isInteriorWall(wall)) for (let k = n0; k < faces.length; k++) faces[k].ownFloor = true;
       mark(n0, (wall.view || 'plan') === 'foundation' || wall.levelId === 1 ? 'fdn' : `L${wall.levelId}`);
     });
     {
@@ -1455,7 +1457,7 @@
       parallel.get(nk).push({ f, d });
       // The outside of the house: a finish's skin, or a wall face that wears
       // its finish flat (no thickness). Never the drywall in the rooms.
-      if (!BAND_SKINS.has(f.kind) || f.colour.join(',') === DRYWALL) return;
+      if (!BAND_SKINS.has(f.kind) || f.ownFloor || f.colour.join(',') === DRYWALL) return;
       const key = `${nk}|${d.toFixed(2)}|${f.finish || ''}|${f.colour.join(',')}`;
       if (!groups.has(key)) groups.set(key, { n, d, nk, tops: [], bottoms: [] });
       const g = groups.get(key);
