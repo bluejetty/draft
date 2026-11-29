@@ -226,13 +226,16 @@
   // to 3 ft is stepped onto.
   const stepUp = () => (walker.kind === 'stair' ? STEP_UP : STEP_UP_GROUND);
 
+  // The LENS slider's walking lens (lens.js), FOV until it is moved.
+  const walkLens = () => { const l = V().state.lens; return l && l.walk > 0 ? l.walk : FOV; };
+
   function cameraOf() {
     const eye = { x: walker.x, y: walker.feet + EYE, z: walker.z };
     const cp = Math.cos(rad(walker.pitch)), sp = Math.sin(rad(walker.pitch));
     const sy = Math.sin(rad(walker.yaw)), cy = Math.cos(rad(walker.yaw));
     return {
       target: { x: eye.x - LEAD * cp * sy, y: eye.y - LEAD * sp, z: eye.z - LEAD * cp * cy },
-      yaw: walker.yaw, pitch: walker.pitch, dist: LEAD, fov: FOV,
+      yaw: walker.yaw, pitch: walker.pitch, dist: LEAD, fov: walkLens(),
     };
   }
 

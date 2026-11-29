@@ -59,6 +59,11 @@
       /* On a phone the SECTION row wraps rather than running off the side. */
       #tools .chips { flex-wrap: wrap; }
       #cut-at { width: 180px; accent-color: var(--chip-lit); }
+      #lens-group { flex-wrap: wrap; max-width: 100%; }
+      #lens { width: 140px; max-width: 40vw; accent-color: var(--chip-lit); }
+      .lens-end { font-size: 12px; opacity: 0.75; letter-spacing: 0.05em; }
+      #lens-read { font-size: 14px; min-width: 6.5em; }
+      header #lens-normal { font-size: 14px; padding: 2px 9px; }
       #status { flex: 1 1 260px; text-align: right; font-size: 15px; opacity: 0.9; min-width: 0; }
       #status.warn { color: var(--warn); opacity: 1; }
       #painter-note { font-size: 13px; opacity: 0.8; }
@@ -328,6 +333,9 @@
         body:not([data-embed="1"]) #tools button { font-size: 15px; padding: 4px 10px; }
         body:not([data-embed="1"]) #walk, body:not([data-embed="1"]) #pad-tab { flex: 1 1 100%; }
         body:not([data-embed="1"]) #cut-at { flex: 1 1 100%; width: auto; }
+        /* The LENS slider runs the bar's width, WIDE and TELE at its ends. */
+        body:not([data-embed="1"]) #lens { flex: 1 1 0; width: auto; min-width: 0; }
+        body:not([data-embed="1"]) #lens-read { flex: 1 1 auto; }
         body:not([data-embed="1"]) #painter-note { flex: 0 0 100%; }
         body:not([data-embed="1"]) #status { flex: none; margin-top: auto; text-align: left; font-size: 14px; }
       }
@@ -359,6 +367,15 @@
       <span class="grp" role="group" aria-label="Walk through">
         <span class="gl">WALK THROUGH</span>
         <button id="walk" type="button" title="Walk through the house at eye height: click where to stand, then W/S or the arrows walk and dragging looks round (Esc stops)" disabled>WALK</button>
+      </span>
+      <!-- THE LENS (lens.js, jb 29 Nov 2026): how wide the camera sees. -->
+      <span class="chips" role="group" aria-label="Lens" id="lens-group">
+        <span class="label">LENS</span>
+        <span class="lens-end">WIDE</span>
+        <input id="lens" type="range" min="-100" max="-15" step="1" value="-40" aria-label="How wide the camera lens is" />
+        <span class="lens-end">TELE</span>
+        <span id="lens-read">40&deg; NORMAL</span>
+        <button type="button" id="lens-normal" class="lit" title="Back to the usual lens">NORMAL</button>
       </span>
       <span class="chips" role="group" aria-label="Painter">
         <span class="label">PAINTER</span>
@@ -629,6 +646,7 @@
     <script src="paint-webgl.js"></script>
     <script src="viewer.js"></script>
     <script src="walk.js"></script>
+    <script src="lens.js"></script>
     <script src="walk-doors.js"></script>
     <script src="../calc-engine.js"></script>
     <script src="notepad.js"></script>
