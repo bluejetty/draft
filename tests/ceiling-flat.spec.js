@@ -13,7 +13,7 @@ const ROOT = path.join(__dirname, '..');
 const FIXTURE = path.join(ROOT, 'proto', 'repro-movie-2storey-garage.draft');
 const SECOND = 9.145833333333334;
 
-test('a drawing with a ROOF reads with a CEILING level under it, once', async ({ page: p }) => {
+test('MODEL reads a drawing with a ROOF with a CEILING level under it, once', async ({ page: p }) => {
   await p.goto('/viewer/index.html?painter=plain');
   await p.waitForSelector('body[data-ready="1"]');
   const r = await p.evaluate(() => {
@@ -24,17 +24,21 @@ test('a drawing with a ROOF reads with a CEILING level under it, once', async ({
     const raw = F.withCeilingLevel(old);
     return {
       read: ids(F.levels(old)),
+      readCeiling: ids(F.levels(raw)),
       raw: ids(raw),
       rawName: raw[2].name,
-      again: ids(F.levels(F.levels(old))),
+      again: ids(F.withCeilingLevel(F.levels(raw))),
       kept: F.withCeilingLevel(raw) === raw,
-      noRoof: ids(F.levels([{ id: 8, name: 'SITE' }])),
+      noRoof: ids(F.withCeilingLevel([{ id: 8, name: 'SITE' }])),
       // The storeys the sections, elevations and 3D stack (cut-view-env.js).
-      floors: window.DraftCutViewEnv.buildCutViewEnv({ levels: old }, F.levels(old))
+      floors: window.DraftCutViewEnv.buildCutViewEnv({ levels: raw }, F.levels(raw))
         .floorLevels().map(l => l.id).join(','),
     };
   });
-  expect(r.read).toBe('8,7,6,5,3');
+  // The shared reader leaves the list as stored (the old page keeps an
+  // index into it); MODEL's load puts the CEILING in.
+  expect(r.read).toBe('8,7,5,3');
+  expect(r.readCeiling).toBe('8,7,6,5,3');
   expect(r.raw).toBe('8,7,6,5,3');
   expect(r.rawName).toBe('CEILING');
   expect(r.again).toBe('8,7,6,5,3');

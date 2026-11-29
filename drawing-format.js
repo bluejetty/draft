@@ -77,8 +77,15 @@ if (!window.DraftDrawingFormat) {
   // the ceiling between 2nd floor and roof plan"). Id 6 -- the free slot
   // between 2ND FL (5) and ROOF (7), layer-views.js CEILING_LEVEL_ID -- is
   // put in right under ROOF wherever a drawing has a ROOF and no CEILING,
-  // so a file saved before today opens with one the same as a new drawing.
-  // Never two, never without a ROOF over it.
+  // so a file saved before today opens in MODEL with one the same as a new
+  // drawing. Never two, never without a ROOF over it.
+  //
+  // ON MODEL'S LOAD ONLY, NOT IN levels() BELOW. The old page
+  // (MODEL.dc.html) keeps its active level as an INDEX into the list, so a
+  // level slipped in under ROOF on every read moved it a storey up after a
+  // reload (snap-settings.spec.js drew on MAIN FL and came back on 2ND FL).
+  // Every other reader skips id 6 as a storey, so a file gains the CEILING
+  // the first time MODEL saves it and nothing reads it differently before.
   const CEILING_LEVEL_ID = 6, ROOF_ID = 7;
   // The same on a RAW list (MODEL.html keeps the stored records as they
   // are, key for key): the list back unchanged when it has a CEILING or no
@@ -104,10 +111,6 @@ if (!window.DraftDrawingFormat) {
         elev: num(level.elev) ?? 0,
         visible: true,
       }));
-    const roofAt = list.findIndex(level => level.id === ROOF_ID);
-    if (roofAt >= 0 && !seen.has(CEILING_LEVEL_ID)) {
-      list.splice(roofAt + 1, 0, { id: CEILING_LEVEL_ID, name: 'CEILING', elev: list[roofAt].elev, visible: true });
-    }
     return list;
   };
 
