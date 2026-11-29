@@ -1712,6 +1712,12 @@ if (!window.DraftDrawingFormat) {
         // matched on the flights stacked over and under it. Written only when
         // set; absent (an older file) = this flight alone.
         ...(typeof stair?.matchStack === 'boolean' ? { matchStack: stair.matchStack } : {}),
+        // LOCK (jb, 29 Nov 2026): which end stays put when the stair changes
+        // -- 'bottom', 'both' or 'free'; absent = the top, as always. `footUV`
+        // where its foot stood from the top nosing (u along, v toward the turn).
+        ...(['bottom', 'both', 'free'].includes(stair?.holdEnd) ? { holdEnd: stair.holdEnd } : {}),
+        ...(Number.isFinite(stair?.footUV?.u) && Number.isFinite(stair?.footUV?.v)
+          ? { footUV: { u: Number(stair.footUV.u), v: Number(stair.footUV.v) } } : {}),
         layer: 'A-STR',
       };
     }).filter(Boolean);
