@@ -421,6 +421,11 @@
   let doorHingeFlip = false;
   let doorSwingFlip = false;
   let gardenWindowFt = null;
+  // A SIDELIGHT door's sides and light, picked BEFORE it is placed (jb, 28
+  // Nov: "i think the DOOR SIDELIGHT only have one sidelight (not 2)" -- BOTH
+  // SIDES was only offered once the door was down and picked).
+  let sidelightSidesPick = 'latch';
+  let sidelightLightFt = null;
   let openingPanelUp = false;
   let wallPanelUp = false;
 
@@ -670,6 +675,8 @@
         doorType: dusting.doorType ?? null,
         doorStyle: dusting.doorStyle || 'single',
         ...(dusting.doorStyle === 'garden' ? { gardenWindowWidth: dusting.gardenWindowWidth ?? null } : {}),
+        ...(dusting.doorStyle === 'sidelight' ? { sidelightWidth: dusting.sidelightWidth ?? null,
+          sidelightSides: dusting.sidelightSides || 'latch' } : {}),
         hingeFlip: dusting.hingeFlip === true,
         swingFlip: dusting.swingFlip === true,
       };
@@ -680,6 +687,11 @@
       doorType: entry.type,
       doorStyle: entry.style,
       ...(entry.style === 'garden' ? { gardenWindowWidth: gardenWindowFt } : {}),
+      ...(entry.style === 'sidelight' ? (() => {
+        const p = window.DraftGeometry2D.sidelightPanelsFt({ width: openingSizes.door,
+          sidelightWidth: sidelightLightFt, sidelightSides: sidelightSidesPick });
+        return { sidelightWidth: p.lightFt, sidelightSides: p.sides };
+      })() : {}),
       hingeFlip: doorHingeFlip,
       swingFlip: doorSwingFlip,
     };
@@ -815,6 +827,11 @@
           openingSizes.door = next.defaultFt;
           openingHeads.door = next.defaultHeightFt || G.DEFAULT_OPENING_HEAD_FT;
         }
+        // Into a SIDELIGHT the leaf keeps its width and the light goes beside it.
+        if (next.style === 'sidelight' && entry.style !== 'sidelight' && next.type === entry.type) {
+          sidelightLightFt = G.SIDELIGHT_DEFAULT_FT;
+          openingSizes.door += (sidelightSidesPick === 'both' ? 2 : 1) * G.SIDELIGHT_DEFAULT_FT;
+        }
         fenestrationDoor = id;
         gardenWindowFt = null;
         showOpeningProps();
@@ -839,6 +856,33 @@
           if (!(feet > 0)) return 'The window needs a width greater than zero.';
           gardenWindowFt = feet;
           openingSizes.door = split.doorFt + feet;
+          return null;
+        }));
+      }
+      // SIDELIGHT: one side or BOTH, and the leaf and light widths, here
+      // before it is placed, the same three the placed door's PROPERTIES has.
+      // The leaf keeps its width as lights are added or taken away.
+      if (entry.style === 'sidelight') {
+        const p = G.sidelightPanelsFt({ width: openingSizes.door, sidelightWidth: sidelightLightFt,
+          sidelightSides: sidelightSidesPick });
+        const count = sides => (sides === 'both' ? 2 : 1);
+        box.append(propSelect('SIDELIGHT', [['latch', 'LATCH SIDE'], ['hinge', 'HINGE SIDE'], ['both', 'BOTH SIDES']],
+          p.sides, sides => {
+            sidelightSidesPick = sides;
+            sidelightLightFt = p.lightFt;
+            openingSizes.door = p.doorFt + count(sides) * p.lightFt;
+            showOpeningProps();
+          }));
+        box.append(openingField('DOOR WIDTH', p.doorFt, feet => {
+          if (!(feet >= 1)) return 'The door needs a width of a foot or more.';
+          sidelightLightFt = p.lightFt;
+          openingSizes.door = feet + count(p.sides) * p.lightFt;
+          return null;
+        }));
+        box.append(openingField('LIGHT WIDTH', p.lightFt, feet => {
+          if (!(feet > 0)) return 'The light needs a width greater than zero.';
+          sidelightLightFt = feet;
+          openingSizes.door = p.doorFt + count(p.sides) * feet;
           return null;
         }));
       }

@@ -117,3 +117,66 @@ test('picked from the DOOR list, EXT – SIDELIGHT is a sidelight door, drawn wi
   expect(d.doorStyle).toBe('sidelight');
   await expect(page.locator('#props-slot [data-prop-select="sidelight"]')).toBeVisible();
 });
+
+// jb, 28 Nov 2026: "need 2 one on each side... don't see that". The DOOR
+// list in the floating OBJ / PROP card took EXT – SIDELIGHT, but only the
+// left PROPERTIES box was rebuilt, so the card never showed SIDELIGHT or
+// LIGHT WIDTH. And the door tool had no BOTH SIDES before it was placed.
+test('OBJ / PROP: EXT – SIDELIGHT picked there brings SIDELIGHT, DOOR WIDTH and LIGHT WIDTH there', async ({ page }) => {
+  const { at } = await open(page, drawing({ doorStyle: 'single', width: 3 }), '/MODEL.html?left=1&lpane=build');
+  await page.mouse.click(...at(10, 0));
+  const win = page.locator('#objprop');
+  if (!(await win.isVisible())) await page.locator('#objprop-tab').click();
+  await expect(win).toBeVisible();
+  await win.locator('[data-prop-select="door"]').selectOption('ext-sidelight');
+  const sides = win.locator('[data-prop-select="sidelight"]');
+  await expect(sides).toBeVisible();
+  await sides.selectOption('both');
+  const light = win.locator('[data-prop-field="light width"]');
+  await expect(light).toBeVisible();
+  await light.fill('12"');
+  await light.press('Enter');
+  const d = (await saved(page)).fenestrations[0];
+  expect([d.doorStyle, d.sidelightSides, r2(d.sidelightWidth * 12), r2(d.width * 12)], 'the 3\'-0" leaf kept')
+    .toEqual(['sidelight', 'both', 12, 60]);
+});
+
+test('the door tool: EXT – SIDELIGHT, BOTH SIDES, 36" leaf and 12" lights placed as a 5\'-0" unit', async ({ page }) => {
+  const f = drawing(); f.fenestrations = [];
+  const { at } = await open(page, f, '/MODEL.html?left=1&lpane=build&right=1');
+  await h.showLeftPane(page, 'build');
+  await page.locator('[data-tool-key="fenestration"]').click();
+  await page.locator('[data-prop-row="opening"] [data-prop-value="door"]').click();
+  await page.locator('[data-prop-select="door"]').first().selectOption('ext-sidelight');
+  await page.locator('[data-prop-select="sidelight"]').first().selectOption('both');
+  const light = page.locator('[data-prop-field="light width"]').first();
+  await light.fill('12"');
+  await light.press('Enter');
+  await page.mouse.click(...at(10, 0));
+  await page.waitForTimeout(150);
+  const d = (await saved(page)).fenestrations[0];
+  expect([d.doorStyle, d.sidelightSides, r2(d.sidelightWidth * 12), r2(d.width * 12)])
+    .toEqual(['sidelight', 'both', 12, 60]);
+});
+
+// 3D (jb, 28 Nov 2026): a sidelight door was one wood slab the width of the
+// whole unit. Now the leaf is the slab, each light is glass, a bar between.
+test('3D: the leaf is a slab, each light glass, a mullion at each join', async ({ page }) => {
+  await page.goto('/viewer/index.html?painter=plain');
+  const run = more => page.evaluate(f => {
+    const M = window.DraftHouseMesh;
+    const faces = M.build(f).faces;
+    const span = kind => faces.filter(x => x.kind === kind && x.twoSided)
+      .map(x => Math.round(Math.max(...x.pts.map(p => p.x)) * 12) - Math.round(Math.min(...x.pts.map(p => p.x)) * 12))
+      .sort((a, b) => a - b);
+    return { glass: span('glass'), door: span('door'), mullions: faces.filter(x => x.kind === 'mullion').length > 0 };
+  }, more);
+  const both = drawing({ width: 60 / 12, sidelightSides: 'both', sidelightWidth: 1 });
+  const got = await run(both);
+  expect(got.glass.length, 'two lights').toBe(2);
+  expect(got.door.length, 'one leaf').toBe(1);
+  expect(got.mullions).toBe(true);
+  expect(got.door[0], 'the leaf is the widest panel').toBeGreaterThan(got.glass[1]);
+  const plain = await run(drawing({ doorStyle: 'single', width: 3 }));
+  expect([plain.glass.length, plain.door.length], 'a plain door: one slab, no glass').toEqual([0, 1]);
+});

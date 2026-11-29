@@ -432,6 +432,28 @@
           }
         }
       }
+      // A door with lights beside it: a 2" bar at each join, and each
+      // panel filled with its own -- glass in a light, the slab in the leaf.
+      if (h.type === 'door' && Array.isArray(h.panels) && h.panels.length > 1) {
+        const mw = Math.min(2 / 12, (g1 - g0) / h.panels.length / 3);
+        const bc = L ? (rgbOf(L.mullionColour) || rgbOf(L.frameColour) || COLOURS.fascia) : COLOURS.fascia;
+        const half = Math.min(1.5 / 12, Math.max(0.5 / 12, (hi - lo) / 2 - 0.25 / 12));
+        const sorted = h.panels.slice().sort((p, q) => p.t0 - q.t0);
+        sorted.forEach((p, k) => {
+          let a = Math.max(g0, p.t0), b = Math.min(g1, p.t1);
+          if (k > 0) a += mw / 2;
+          if (k < sorted.length - 1) {
+            b -= mw / 2;
+            const c = p.t1;
+            if (mw > 1e-4) wallBox(at, frame.u, frame.n, [c - mw / 2, c + mw / 2, c - mw / 2, c + mw / 2],
+              mid - half, mid + half, gy0, gy1, 'mullion', bc, out);
+          }
+          if (b - a <= 1e-4) return;
+          const pts = [at(a, mid, gy0), at(b, mid, gy0), at(b, mid, gy1), at(a, mid, gy1)];
+          out.push({ pts, kind: p.glass ? 'glass' : fill[0], colour: p.glass ? COLOURS.glass : fill[1], twoSided: true });
+        });
+        return;
+      }
       const pane = [at(g0, mid, gy0), at(g1, mid, gy0), at(g1, mid, gy1), at(g0, mid, gy1)];
       out.push({ pts: pane, kind: fill[0], colour: fill[1], twoSided: true });
     });
@@ -549,6 +571,26 @@
       if (!fenByWall.has(key)) fenByWall.set(key, []);
       fenByWall.get(key).push(f);
     });
+    // A SIDELIGHT or GARDEN door's panels along the wall (jb, 28 Nov 2026:
+    // the sidelights read as one wood slab in 3D): the leaf a slab, each
+    // light glass. Measured from the hinge jamb -- the wall's start unless
+    // FLIP HINGE -- as the plan and the elevations hang it.
+    const doorPanels = (f, t0, t1) => {
+      if (f.type !== 'door' || f.garage) return null;
+      let list = null;
+      if (f.doorStyle === 'sidelight' && G.sidelightPanelsFt) {
+        list = G.sidelightPanelsFt(f).panels.map(p => ({ s0: p.s0, s1: p.s1, glass: p.kind === 'light' }));
+      } else if (f.doorStyle === 'garden' && G.gardenSplitFt) {
+        const sp = G.gardenSplitFt(f);
+        list = [{ s0: 0, s1: sp.doorFt, glass: false }, { s0: sp.doorFt, s1: sp.doorFt + sp.windowFt, glass: true }];
+      }
+      if (!list) return null;
+      const flip = f.hingeFlip === true;
+      return list.map(p => {
+        const a = flip ? t1 - p.s1 : t0 + p.s0, b = flip ? t1 - p.s0 : t0 + p.s1;
+        return { t0: a, t1: b, glass: p.glass };
+      });
+    };
     const holesFor = (wall, floor, top, garage) => (fenByWall.get(String(wall.id)) || []).map(f => {
       const width = num(f.width);
       if (!(width > 0)) return null;
@@ -570,7 +612,8 @@
         type: f.type === 'door' ? (f.garage ? 'overhead' : 'door') : 'window',
         // Its frame, mullions and colours (drawing-format resolveOpeningLook).
         look: format.resolveOpeningLook ? format.resolveOpeningLook(mainLook, f) : null,
-        panes: (G.CASEMENT_PANES && G.CASEMENT_PANES[f.casement]) || 1 };
+        panes: (G.CASEMENT_PANES && G.CASEMENT_PANES[f.casement]) || 1,
+        panels: doorPanels(f, c - width / 2, c + width / 2) };
     }).filter(Boolean);
     // A garage's lowest storey, where its walls bear on the garage's own
     // foundation (cut-view.js bearsOnGarage).
