@@ -2278,6 +2278,9 @@
     // Hand dimensions onto the corners they were put on, before anything draws.
     if (typeof followDimLinks === 'function') followDimLinks();
     if (typeof followRoomLinks === 'function') followRoomLinks();
+    // A STAIR WHOSE BOTTOM IS LOCKED keeps its foot where it was when a floor
+    // height changed under it (holdStairFeet, model/12).
+    if (typeof holdStairFeet === 'function') holdStairFeet();
     // THE ARROW'S HAND AND HOUSE ROTATE GO WITH THE ARROW: put away here and
     // seated again by paintNorth, which only a plan paint reaches -- so an
     // elevation or a section shows neither a click over nothing nor a turn

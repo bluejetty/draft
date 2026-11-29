@@ -2773,7 +2773,7 @@
     // CHANGE BOTH FLIGHTS ticked: the same change on every floor's flight
     // of the stack, in the same UNDO (stairEditMatched, model/12).
     const write = patch => {
-      stairEditMatched(stair, () => { writeOne(patch); return true; });
+      stairEditMatched(stair, () => writeOne(patch) !== false);
       if (stair.matchStack) {
         showSelectionProps();
         if (typeof renderObjProp === 'function') renderObjProp();
@@ -2782,6 +2782,9 @@
     };
     const writeOne = patch => {
       const before = { ...stair };
+      // THE LOCK (jb, 29 Nov 2026): the held part as it stands now, so it
+      // can be put back where it was (stairHoldAfter, model/12).
+      const heldWas = stairHoldsPart(stair) ? stairHeldAt(stair) : null;
       Object.assign(stair, patch);
       // THE FORMAT'S OWN RULE, applied here rather than discovered on the next
       // load: `winders: shape === 'L' ? ... : 0`. A U carrying 2 winders would
@@ -2792,6 +2795,10 @@
       if (stair.shape !== 'U') { delete stair.lowerWinders; delete stair.midRisers; }
       if (!stair.lowerWinders) delete stair.lowerWinders;
       if (!stair.midRisers) delete stair.midRisers;
+      // A LANDING OR THE BOTTOM held: the stair is put back so that part
+      // stays put, BEFORE the well is cut, so the well is cut where the top
+      // now is.
+      const held = stairHoldAfter(stair, heldWas);
       // Touched by hand, so no longer the suggester's placement -- the drag's
       // reason, and the same `auto` contract.
       stair.auto = false;
@@ -2806,7 +2813,7 @@
           // the points the edit produced.
           edits.push({ item: well.hole, before: { ...well.hole } });
           well.hole.points = points.map(pt => ({ x: pt.x, z: pt.z }));
-          said.push('its well re-cut');
+          said.push(held.by ? `${stairHoldName(stair)} held, the top and its well moved` : 'its well re-cut');
           if (wellOffItsFloor(well.hole)) said.push('and now running off its floor');
         } else {
           said.push('its well left as it was — no footprint could be cut for this shape');
@@ -2814,6 +2821,7 @@
       } else if (well.shared) {
         said.push('the shared well left as it is — two flights climb through it');
       }
+      if (held.by && !well.hole) said.push(`${stairHoldName(stair)} held, the top moved`);
       // A FLIGHT TOO SHORT TO TURN STILL DRAWS STRAIGHT, and that is
       // stairShapeSplit's rule (`layout.treads < 3` returns null), not a
       // refusal invented here. The word is stored either way -- a stair that
@@ -2859,6 +2867,30 @@
       });
     }
     box.append(shapeRow);
+
+    // ── LOCK: WHICH PART STAYS PUT (jb, 29 Nov 2026) ──────────────────────
+    //
+    // "a lock for top and bottom in OBJ PROP", then "lock landings LOWER /
+    // UPPER": ONE pick -- TOP (the default, jb: "make top default but allow
+    // user to change it"), a landing, or BOTTOM. The rest of the stair takes
+    // up a change around the part picked (setStairHoldEnd, model/12). An L
+    // has one landing, LANDING; a straight flight none.
+    {
+      const shapeNow = stair.shape || 'straight';
+      const picks = [['top', 'TOP']];
+      if (shapeNow === 'L') picks.push(['upper', 'LANDING']);
+      if (shapeNow === 'U') picks.push(['upper', 'UPPER LANDING'], ['lower', 'LOWER LANDING']);
+      picks.push(['bottom', 'BOTTOM']);
+      const hold = stairHoldOf(stair);
+      const lit = picks.some(([id]) => id === hold) ? hold : 'top';
+      const row = propRow('LOCK', picks, lit, id => {
+        setStairHoldEnd(stair, id);
+        showSelectionProps();
+        if (typeof renderObjProp === 'function') renderObjProp();
+      });
+      row.title = 'The part of the stair that stays put when its flights, landings, steps between or risers change.';
+      box.append(row);
+    }
 
     // THE TURN ONLY MEANS SOMETHING ONCE THERE IS ONE. A straight flight has
     // no handed version, so the row is not offered on one -- the old page's
