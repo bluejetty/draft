@@ -1565,13 +1565,22 @@
     // and the head goes with the size.
     if (agreedOn(openings, typeOf) === 'door') {
       const entryOf = o => G.doorCatalogEntry(o)?.id || null;
+      const sameLook = (a, b) => !!a && !!b && JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+      const lookFor = (opening, next) => {
+        if (next.look) return { look: { ...next.look } };
+        const was = G.doorCatalogEntry(opening);
+        return was && was.look && sameLook(opening.look, was.look) ? { look: undefined } : {};
+      };
       const current = agreedOn(openings, entryOf);
       box.append(propSelect('DOOR', G.DOOR_CATALOG.map(e => [e.id, e.label]), current, id => {
         const next = G.DOOR_CATALOG.find(e => e.id === id);
         if (!next) return;
         const kind = opening => (next.type === 'garage'
           ? { garage: true, doorType: 'garage', doorStyle: 'overhead' }
-          : { garage: false, doorType: next.type, doorStyle: next.style,
+          : { garage: false, doorType: next.type, doorStyle: next.style, doorLeaf: next.leaf || null,
+            // A door that comes in its own colours (the SLATE HALF GLASS) wears
+            // them; picked away to one that does not, an untouched copy goes.
+            ...lookFor(opening, next),
             ...(next.style === 'garden' ? { gardenWindowWidth: null } : {}) });
         const typeChanges = openings.some(o => G.doorCatalogEntry(o)?.type !== next.type);
         // INTO A SIDELIGHT, THE LEAF KEEPS ITS WIDTH (jb, 28 Nov 2026: a 3'-0"

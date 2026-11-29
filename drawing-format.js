@@ -447,6 +447,9 @@ if (!window.DraftDrawingFormat) {
   });
   const OPENING_COLOURS = Object.freeze([
     ['white', '#f4f3ee'], ['black', '#26282a'], ['bronze', '#5b4a3a'], ['almond', '#e6dcc4'], ['grey', '#8d9196'],
+    // SLATE (jb, 29 Nov 2026: "make them SLATE trim and door"), the HALF
+    // GLASS doors' own colour.
+    ['slate', '#4a5058'],
   ]);
   const OPENING_FRAME_IN = Object.freeze({ standard: 2, min: 1, max: 6 });
   const OPENING_LOOK_DEFAULTS = Object.freeze({ frameMaterial: 'vinyl', frameIn: 2, mullionMaterial: 'same' });
@@ -514,6 +517,10 @@ if (!window.DraftDrawingFormat) {
   // was inside or out, so the reader does not guess. Neither key appears on
   // a window. No version bump: the stored shape only gains optional keys.
   const DOOR_TYPES = Object.freeze(['ext', 'int', 'garage']);
+  // A door's LEAF design, when it is not the plain panel (geometry-2d
+  // DOOR_LEAF_DESIGNS says what each looks like; proto/door-style-harness
+  // keeps the two lists the same).
+  const DOOR_LEAF_DESIGNS = Object.freeze(['panel', 'halfglass']);
   const DOOR_STYLES = Object.freeze(['single', 'french', 'pocket', 'barn', 'slide', 'bypass', 'garden', 'sidelight', 'overhead']);
   // A GARDEN DOOR IS ONE UNIT, a leaf beside a fixed window, and `width` is
   // the whole unit; this is the window's share. One missing, or one that
@@ -581,6 +588,11 @@ if (!window.DraftDrawingFormat) {
         // nearer the wall's start and the leaf swings to the left of the
         // wall's direction -- how every door has always been drawn. The
         // pocket, the barn track and a GARDEN's leaf follow the same hinge.
+        // A HALF GLASS leaf (jb, 29 Nov 2026), on a plain or SIDELIGHT door
+        // only. Absent: the panel leaf every door has always had.
+        ...(isDoor && !isGarage && (doorStyle === 'single' || doorStyle === 'sidelight')
+          && DOOR_LEAF_DESIGNS.includes(opening?.doorLeaf) && opening.doorLeaf !== 'panel'
+          ? { doorLeaf: opening.doorLeaf } : {}),
         hingeFlip: isDoor ? opening?.hingeFlip === true : null,
         swingFlip: isDoor ? opening?.swingFlip === true : null,
         // SHOW HEIGHT (Movie, 24 Oct): the door's mark says its height at the
@@ -3403,6 +3415,7 @@ if (!window.DraftDrawingFormat) {
     resolveOpeningLook,
     DOOR_TYPES,
     DOOR_STYLES,
+    DOOR_LEAF_DESIGNS,
     garagePlan,
     GARAGE_PLANS,
     autoDimFirstOffsetFt,

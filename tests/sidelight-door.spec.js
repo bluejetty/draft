@@ -159,6 +159,40 @@ test('the door tool: EXT – SIDELIGHT, BOTH SIDES, 36" leaf and 12" lights plac
     .toEqual(['sidelight', 'both', 12, 60]);
 });
 
+// THE HALF GLASS DOORS (jb, 29 Nov 2026: "i should make this as a new
+// door"): two more in the DOOR list. Picked, the door keeps its size and
+// lights and wears the HALF GLASS leaf; picked back, it is a panel door.
+test('DOOR list: EXT – SIDELIGHT HALF GLASS keeps the unit and its lights, and back to EXT – SIDELIGHT drops the glass', async ({ page }) => {
+  const { at } = await open(page, drawing({ sidelightSides: 'both', width: 64 / 12 }), '/MODEL.html?left=1&lpane=build');
+  await page.mouse.click(...at(10, 0));
+  const kind = page.locator('#props-slot [data-prop-select="door"]');
+  await expect(kind).toHaveValue('ext-sidelight');
+  await kind.selectOption('ext-sidelight-halfglass');
+  let d = (await saved(page)).fenestrations[0];
+  expect([d.doorStyle, d.doorLeaf, d.sidelightSides, r2(d.width * 12)]).toEqual(['sidelight', 'halfglass', 'both', 64]);
+  // SLATE frame and door (jb: "make them SLATE trim and door material").
+  expect(d.look).toEqual({ frameColor: '#4a5058', slabColor: '#4a5058' });
+  await expect(page.locator('#props-slot [data-prop-select="door"]')).toHaveValue('ext-sidelight-halfglass');
+  await page.locator('#props-slot [data-prop-select="door"]').selectOption('ext-sidelight');
+  d = (await saved(page)).fenestrations[0];
+  expect([d.doorStyle, d.doorLeaf || null, r2(d.width * 12)]).toEqual(['sidelight', null, 64]);
+  expect(d.look, 'the untouched slate goes with it').toBeUndefined();
+});
+
+test('the door tool: EXT – HALF GLASS is placed as a 36" single with the HALF GLASS leaf', async ({ page }) => {
+  const f = drawing(); f.fenestrations = [];
+  const { at } = await open(page, f, '/MODEL.html?left=1&lpane=build&right=1');
+  await h.showLeftPane(page, 'build');
+  await page.locator('[data-tool-key="fenestration"]').click();
+  await page.locator('[data-prop-row="opening"] [data-prop-value="door"]').click();
+  await page.locator('[data-prop-select="door"]').first().selectOption('ext-halfglass');
+  await page.mouse.click(...at(10, 0));
+  await page.waitForTimeout(150);
+  const d = (await saved(page)).fenestrations[0];
+  expect([d.doorStyle, d.doorLeaf, r2(d.width * 12)]).toEqual(['single', 'halfglass', 36]);
+  expect(d.look).toEqual({ frameColor: '#4a5058', slabColor: '#4a5058' });
+});
+
 // 3D (jb, 28 Nov 2026): a sidelight door was one wood slab the width of the
 // whole unit. Now the leaf is the slab, each light is glass, a bar between.
 test('3D: the leaf is a slab, each light glass, a mullion at each join', async ({ page }) => {

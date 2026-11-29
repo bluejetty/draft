@@ -4342,7 +4342,8 @@
       } else {
         const entry = props.garage === true
           ? G.DOOR_CATALOG.find(e => e.type === 'garage')
-          : G.DOOR_CATALOG.find(e => e.type === props.doorType && e.style === (props.doorStyle || 'single'));
+          : (G.doorCatalogEntry({ ...props, type: 'door' })
+            || G.DOOR_CATALOG.find(e => e.type === props.doorType && e.style === (props.doorStyle || 'single')));
         if (entry) fenestrationDoor = entry.id;
         doorHingeFlip = props.hingeFlip === true;
         doorSwingFlip = props.swingFlip === true;

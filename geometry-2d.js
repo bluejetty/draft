@@ -4606,14 +4606,25 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
   // MORE WILL COME ("later on i'm sure i will need to add alot more
   // properties for doors"), and an entry is where a new one goes.
   const inches = list => Object.freeze(list.map(n => n / 12));
+  // The HALF GLASS doors come SLATE, frame and door (jb, 29 Nov 2026: "make
+  // them SLATE trim and door material"): their own SPECIAL look, put on the
+  // door when it is picked (drawing-format OPENING_COLOURS 'slate').
+  const SLATE_DOOR_LOOK = Object.freeze({ frameColor: '#4a5058', slabColor: '#4a5058' });
   const DOOR_CATALOG = Object.freeze([
     { id: 'ext-single', type: 'ext', style: 'single', label: 'EXT – TYP.', sizes: inches([32, 34, 36]), defaultFt: 36 / 12 },
+    // A HALF GLASS door (jb, 29 Nov 2026: "make the top panel glass bottom
+    // solid", "2 panels side by side with middle stile", "i should make this
+    // as a new door"): glass over a lock rail at the handle, two panels and
+    // a centre stile under it. A leaf of its own (`leaf`), on a plain door or
+    // a SIDELIGHT's; doorLeafPartsFt draws it for the elevations and 3D.
+    { id: 'ext-halfglass', type: 'ext', style: 'single', leaf: 'halfglass', look: SLATE_DOOR_LOOK, label: 'EXT – HALF GLASS', sizes: inches([32, 34, 36]), defaultFt: 36 / 12 },
     { id: 'ext-slide', type: 'ext', style: 'slide', label: 'EXT – SLIDER', sizes: inches([60, 72, 96]), defaultFt: 60 / 12 },
     { id: 'ext-french', type: 'ext', style: 'french', label: 'EXT – FRENCH', sizes: inches([48, 60, 72]), defaultFt: 60 / 12 },
     { id: 'ext-garden', type: 'ext', style: 'garden', label: 'EXT – GARDEN', sizes: inches([60, 72]), defaultFt: 60 / 12 },
     // A DOOR WITH ITS SIDELIGHTS (Movie, 24 Oct): a 36" leaf and a 14" light
     // by default, one side or both.
     { id: 'ext-sidelight', type: 'ext', style: 'sidelight', label: 'EXT – SIDELIGHT', sizes: inches([50, 64]), defaultFt: 50 / 12 },
+    { id: 'ext-sidelight-halfglass', type: 'ext', style: 'sidelight', leaf: 'halfglass', look: SLATE_DOOR_LOOK, label: 'EXT – SIDELIGHT HALF GLASS', sizes: inches([50, 64]), defaultFt: 50 / 12 },
     { id: 'int-single', type: 'int', style: 'single', label: 'INT – TYP.', sizes: inches([24, 28, 30, 32, 34, 36]), defaultFt: 30 / 12 },
     { id: 'int-pocket', type: 'int', style: 'pocket', label: 'INT – POCKET', sizes: inches([24, 28, 30, 32, 36]), defaultFt: 30 / 12 },
     { id: 'int-barn', type: 'int', style: 'barn', label: 'INT – BARN', sizes: inches([30, 36, 42]), defaultFt: 36 / 12 },
@@ -4630,9 +4641,97 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     if (!opening || opening.type !== 'door') return null;
     if (opening.garage === true) return DOOR_CATALOG.find(e => e.type === 'garage');
     const style = opening.doorStyle || 'single';
-    return DOOR_CATALOG.find(e => e.style === style && e.type === opening.doorType)
-      || DOOR_CATALOG.find(e => e.style === style) || DOOR_CATALOG[0];
+    const leaf = doorLeafOf(opening);
+    const same = e => e.style === style && (e.leaf || 'panel') === leaf;
+    return DOOR_CATALOG.find(e => same(e) && e.type === opening.doorType)
+      || DOOR_CATALOG.find(same) || DOOR_CATALOG.find(e => e.style === style) || DOOR_CATALOG[0];
   };
+  // ── A DOOR LEAF'S DESIGN, AS DATA ──────────────────────────────────────
+  //
+  // jb, 29 Nov 2026: "i will add more doors with 'special' designs and might
+  // need to make something so users can make their own doors". So a leaf is
+  // described, not drawn: a 4" stile-and-rail frame round the edge, the
+  // RAILS across it (centred on the knob, or a fraction of the way up), and
+  // each ROW between two rails, bottom first, split by stiles into its
+  // panels, each 'panel' (solid) or 'glass'. A new design is a new entry
+  // here; the elevations and the 3D viewer both read it.
+  const DOOR_LEAF_DESIGNS = Object.freeze({
+    // The leaf every door has had: one panel in the frame.
+    panel: Object.freeze({ rails: [], rows: [['panel']] }),
+    // HALF GLASS (jb: "add a stile at the midpoint where the door handle
+    // is, and make the top panel glass bottom solid", "2 panels side by
+    // side with middle stile").
+    halfglass: Object.freeze({ rails: ['knob'], rows: [['panel', 'panel'], ['glass']] }),
+  });
+  // Which design a door wears: its own `doorLeaf` on a plain or SIDELIGHT
+  // door, else 'panel' -- every door drawn before this.
+  const DOOR_LEAVES = Object.freeze(Object.keys(DOOR_LEAF_DESIGNS));
+  const DOOR_LEAF_STYLES = Object.freeze(['single', 'sidelight']);
+  const doorLeafOf = opening => (opening && opening.garage !== true && opening.doorLeaf
+    && opening.doorLeaf !== 'panel' && DOOR_LEAF_DESIGNS[opening.doorLeaf]
+    && DOOR_LEAF_STYLES.includes(opening.doorStyle || 'single') ? opening.doorLeaf : 'panel');
+
+  // ── A DOOR LEAF'S PANELS, STILES AND KNOB ──────────────────────────────
+  //
+  // jb, 29 Nov 2026: "on 2d the front door has a panel and handle but 3D
+  // didn't notice those". One answer for both: the elevation draws these
+  // lines, the 3D viewer builds these pieces, so the two cannot disagree.
+  //
+  // In the leaf's own feet: x from the HINGE edge (0) to the LATCH edge
+  // (widthFt), y up from the leaf's foot (0) to its head (heightFt).
+  //   leaf     a DOOR_LEAF_DESIGNS key
+  //   framed   a plain 'panel' leaf wears its frame (a FRENCH, GARDEN or
+  //            SIDELIGHT leaf, as the elevations always drew them); a plain
+  //            slab has none. Any other design is always framed.
+  //   knobFt   the knob's height up the leaf (3'-0" off the floor, or half
+  //            way up a short leaf)
+  // Returns { members: [rect], panels: [rect + glass], knob: { x, y, r } },
+  // each rect { x0, x1, y0, y1 }: members the stiles and rails, panels what
+  // they frame.
+  const DOOR_STILE_FT = 4 / 12;
+  const DOOR_LOCK_RAIL_FT = 6 / 12;
+  const DOOR_KNOB_IN_FT = 2.5 / 12;     // knob centre in from the latch edge
+  const DOOR_KNOB_R_FT = 1.25 / 12;
+  const doorLeafPartsFt = (widthFt, heightFt, { leaf = 'panel', framed = false, knobFt = 3 } = {}) => {
+    const w = Math.max(0, Number(widthFt) || 0), h = Math.max(0, Number(heightFt) || 0);
+    const ky = Math.max(0, Math.min(knobFt, h / 2));
+    const knob = { x: Math.max(w / 2, w - DOOR_KNOB_IN_FT), y: ky, r: DOOR_KNOB_R_FT };
+    const design = DOOR_LEAF_DESIGNS[leaf] || DOOR_LEAF_DESIGNS.panel;
+    const s = Math.min(DOOR_STILE_FT, w / 5, h / 5);
+    if ((design === DOOR_LEAF_DESIGNS.panel && !framed) || !(s > 0)) return { members: [], panels: [], knob };
+    const rect = (x0, x1, y0, y1, extra) => ({ x0, x1, y0, y1, ...(extra || {}) });
+    const members = [
+      rect(0, s, 0, h), rect(w - s, w, 0, h),          // hinge and latch stiles
+      rect(s, w - s, h - s, h), rect(s, w - s, 0, s),  // top and bottom rails
+    ];
+    // The rails between the rows, each kept clear of its neighbours.
+    const rh = Math.min(DOOR_LOCK_RAIL_FT, h / 8);
+    let floorOf = s;
+    const bands = [];
+    design.rails.forEach((at, i) => {
+      const centre = at === 'knob' ? ky : h * (Number(at) || 0.5);
+      const left = design.rails.length - i;   // rails still to place above this one
+      const r0 = Math.max(floorOf + s, Math.min(centre - rh / 2, h - s - left * (rh + s)));
+      members.push(rect(s, w - s, r0, r0 + rh));
+      bands.push([floorOf, r0]);
+      floorOf = r0 + rh;
+    });
+    bands.push([floorOf, h - s]);
+    const panels = [];
+    design.rows.forEach((row, i) => {
+      const band = bands[i];
+      if (!band || !(band[1] - band[0] > 1e-6)) return;
+      const n = Math.max(1, row.length);
+      const each = (w - 2 * s - (n - 1) * s) / n;
+      row.forEach((kind, k) => {
+        const x0 = s + k * (each + s);
+        if (k > 0) members.push(rect(x0 - s, x0, band[0], band[1]));   // a stile between
+        panels.push(rect(x0, x0 + each, band[0], band[1], { glass: kind === 'glass' }));
+      });
+    });
+    return { members, panels, knob };
+  };
+
   // A GARDEN's leaf and window, from its total; the same fallback the reader
   // applies (half each) for a record that does not say or cannot be right.
   const gardenSplitFt = opening => {
@@ -5331,6 +5430,11 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     doorCatalogEntry,
     gardenSplitFt,
     sidelightPanelsFt,
+    DOOR_LEAF_DESIGNS,
+    DOOR_LEAVES,
+    DOOR_LEAF_STYLES,
+    doorLeafOf,
+    doorLeafPartsFt,
     SIDELIGHT_SIDES,
     SIDELIGHT_DEFAULT_FT,
     DEFAULT_OPENING_HEAD_FT,
