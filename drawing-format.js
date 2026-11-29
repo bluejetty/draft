@@ -1193,6 +1193,35 @@ if (!window.DraftDrawingFormat) {
   const SHAPE_HATCH_IDS = Object.freeze(['black', 'grey', 'lightgrey', 'white', 'transparent', 'dots',
     'siding_h', 'siding_v_bb', 'shake', 'ledgestone', 'ashlar', 'roundstone', 'fieldstone', 'brick']);
   const SHAPE_STYLE_IDS = Object.freeze(['solid', 'dashed', 'dotdash', 'dotted']);
+  // A TRAY OR A VAULT ON THE CEILING PLAN (jb, 29 Nov 2026: "FLAT, TRAYS,
+  // VAULTS" -- "make a shape and allow the user to raise that area for roof
+  // truss builtin tray (or lower the outside edges of the area to frame down
+  // ceiling) and also will need ability to create vaulted ceilings"). A
+  // SHAPE drawn on the CEILING plan carries one:
+  //   { kind: 'tray', edges: 'raise', riseIn }        -- the area goes up,
+  //                                                     a tray built into the trusses
+  //   { kind: 'tray', edges: 'drop', bandIn, dropIn } -- a band round it comes
+  //                                                     down, a framed-down ceiling
+  //   { kind: 'vault', slope: 'half' | 'follow' }     -- rises from every edge,
+  //                                                     half the roof's pitch (scissor
+  //                                                     truss) or the roof's own
+  // FLAT is every other part of the ceiling, at the plate, and has no record.
+  // The defaults are jb's: raised 12", a 2'-0" band dropped 12", half pitch.
+  const CEILING_KINDS = Object.freeze(['tray', 'vault']);
+  const CEILING_DEFAULTS = Object.freeze({ riseIn: 12, bandIn: 24, dropIn: 12 });
+  const ceilingInches = (value, fallback, lo, hi) => {
+    const n = Number(value);
+    return Number.isFinite(n) && value !== null && value !== '' ? Math.max(lo, Math.min(hi, n)) : fallback;
+  };
+  const ceilingOf = raw => {
+    if (!raw || typeof raw !== 'object' || !CEILING_KINDS.includes(raw.kind)) return null;
+    if (raw.kind === 'vault') return { kind: 'vault', slope: raw.slope === 'follow' ? 'follow' : 'half' };
+    return raw.edges === 'drop'
+      ? { kind: 'tray', edges: 'drop',
+        bandIn: ceilingInches(raw.bandIn, CEILING_DEFAULTS.bandIn, 6, 96),
+        dropIn: ceilingInches(raw.dropIn, CEILING_DEFAULTS.dropIn, 1, 48) }
+      : { kind: 'tray', edges: 'raise', riseIn: ceilingInches(raw.riseIn, CEILING_DEFAULTS.riseIn, 1, 48) };
+  };
   const shapes = (rawShapes, levelIds, env = {}) => collectRefusals(
     Array.isArray(rawShapes) ? rawShapes : [],
     (Array.isArray(rawShapes) ? rawShapes : [])
@@ -1212,6 +1241,8 @@ if (!window.DraftDrawingFormat) {
         // shape and use that shape for the area)"). Its area is the suite's
         // line on the Real Estate plan. Absent unless ticked.
         ...(shape?.suite === true ? { suite: true } : {}),
+        // A TRAY OR A VAULT, on the CEILING plan only (ceilingOf above).
+        ...(shapeLevelId === CEILING_LEVEL_ID && ceilingOf(shape?.ceiling) ? { ceiling: ceilingOf(shape.ceiling) } : {}),
         // ITS HATCH AND ITS OUTLINE'S LINETYPE (jb, 6 Nov), kept when they
         // name one the painter knows and dropped otherwise: a shape that
         // carries neither draws as every shape did before today.
@@ -3341,6 +3372,8 @@ if (!window.DraftDrawingFormat) {
     fixtures,
     surfaceOpenings,
     shapes,
+    ceilingOf,
+    CEILING_DEFAULTS,
     roofs,
     ROOF_OVERHANG_MAX_FT,
     ROOF_FASCIA_IN,

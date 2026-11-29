@@ -5234,6 +5234,199 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
   };
   const isDeckFloor = (floor, walls) => deckFloors([floor], walls).length > 0;
 
+  // ── THE CEILING: TRAYS AND VAULTS (jb, 29 Nov 2026) ─────────────────────
+  //
+  // "FLAT, TRAYS, VAULTS". FLAT is the whole ceiling at the plate; a TRAY or
+  // a VAULT is a SHAPE drawn on the CEILING plan (level 6) carrying a
+  // `ceiling` record (drawing-format.js ceilingOf). Everything that draws a
+  // ceiling -- the 3D, the sections, the dotted outlines on the plans --
+  // reads it from here, as one OFFSET above the plate (feet, up positive):
+  //   TRAY, RAISE        the area +riseIn
+  //   TRAY, DROP EDGES   the band round the area -dropIn, the area itself
+  //                      stays at the plate
+  //   VAULT              rises from every edge at the vault's pitch, the
+  //                      roof's hip skeleton solved on the shape (a scissor
+  //                      truss at half the roof's pitch, or the roof's own)
+  const CEILING_PLAN_ID = 6;
+  // The pitch of the roof over a point, /12: the roof whose outline holds
+  // it, else the steepest roof drawn, else the 4/12 a new roof gets.
+  const ceilingRoofPitch = (p, roofs) => {
+    const list = (roofs || []).filter(r => r && Array.isArray(r.points) && r.points.length >= 3);
+    const over = list.find(r => ringInside(p, r.points.map(q => ({ x: q.x, z: q.z }))));
+    const pitch = Number(over?.pitch) || Math.max(0, ...list.map(r => Number(r.pitch) || 0));
+    return pitch > 0 ? pitch : 4;
+  };
+  const ringMiddle = ring => ({ x: ring.reduce((t, q) => t + q.x, 0) / ring.length,
+    z: ring.reduce((t, q) => t + q.z, 0) / ring.length });
+  // The trays and vaults of a drawing (its stored record or a page's live
+  // one), each { id, ring, spec, band?, pitch?, faces? } with the ring flat.
+  const ceilingShapes = (saved, roofs = saved?.roofs) => {
+    const F = (typeof window !== 'undefined' && window.DraftDrawingFormat) || null;
+    if (!F?.ceilingOf) return [];
+    return (Array.isArray(saved?.shapes) ? saved.shapes : []).map(shape => {
+      if (!shape || Number(shape.levelId) !== CEILING_PLAN_ID || !Array.isArray(shape.points) || shape.points.length < 3) return null;
+      const spec = F.ceilingOf(shape.ceiling);
+      if (!spec) return null;
+      const ring = flattenLoop(shape.points).map(q => ({ x: Number(q.x), z: Number(q.z) }))
+        .filter(q => Number.isFinite(q.x) && Number.isFinite(q.z));
+      if (ring.length < 3 || Math.abs(loopAreaSqFt(ring)) < 1e-6) return null;
+      const out = { id: String(shape.id ?? ''), ring, spec };
+      if (spec.kind === 'tray' && spec.edges === 'drop') out.band = offsetOutline(ring, spec.bandIn / 12);
+      if (spec.kind === 'vault') {
+        const roofPitch = ceilingRoofPitch(ringMiddle(ring), roofs);
+        out.roofPitch = roofPitch;
+        out.pitch = spec.slope === 'follow' ? roofPitch : roofPitch / 2;
+        const solid = { points: ring, pitch: out.pitch, edges: ring.map(() => ({ type: 'eave' })) };
+        try { out.faces = roofFaces(solid, roofSkeleton(solid)) || []; } catch (e) { out.faces = []; }
+      }
+      return out;
+    }).filter(Boolean);
+  };
+  // How far a vault has risen at p: the face holding it, else (a face the
+  // solve could not close) its pitch over the distance to the nearest edge.
+  const vaultRiseAt = (c, p) => {
+    const face = (c.faces || []).find(f => f.points && f.points.length >= 3 && ringInside(p, f.points));
+    if (face) return Math.max(0, roofFaceRise(face, p, c.pitch));
+    let d = Infinity;
+    c.ring.forEach((a, i) => { d = Math.min(d, pointToSegment(p, { start: a, end: c.ring[(i + 1) % c.ring.length], bulge: 0 }).d); });
+    return Number.isFinite(d) ? d * c.pitch / 12 : 0;
+  };
+  // THE CEILING'S OFFSET at a plan point, feet above the plate. A raised
+  // tray or a vault over the point wins (the highest); else a dropped band
+  // round a tray holds it down; else 0, FLAT.
+  const ceilingOffsetAt = (list, p) => {
+    let up = null, down = 0;
+    (list || []).forEach(c => {
+      const inRing = ringInside(p, c.ring);
+      if (c.spec.kind === 'vault') { if (inRing) up = Math.max(up ?? 0, vaultRiseAt(c, p)); return; }
+      if (c.spec.edges === 'raise') { if (inRing) up = Math.max(up ?? 0, c.spec.riseIn / 12); return; }
+      if (!inRing && c.band && ringInside(p, c.band)) down = Math.min(down, -c.spec.dropIn / 12);
+      if (inRing) up = Math.max(up ?? 0, 0);
+    });
+    return up != null ? up : down;
+  };
+  // THE CEILING ALONG A CUT from a to b, as [{ t, off }] with t 0..1 along
+  // the cut: straight between the breakpoints (every edge of a ring, a band
+  // and a vault's faces the cut crosses), and a step drawn as two points at
+  // one t. An empty list when no tray or vault is crossed.
+  const ceilingProfile = (list, a, b) => {
+    if (!list || !list.length) return [];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const ts = new Set([0, 1]);
+    const crossRing = ring => ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length];
+      const ex = q.x - p.x, ez = q.z - p.z;
+      const den = dx * ez - dz * ex;
+      if (Math.abs(den) < 1e-12) return;
+      const t = ((p.x - a.x) * ez - (p.z - a.z) * ex) / den;
+      const s = ((p.x - a.x) * dz - (p.z - a.z) * dx) / den;
+      if (t > 0 && t < 1 && s >= -1e-9 && s <= 1 + 1e-9) ts.add(t);
+    });
+    list.forEach(c => {
+      crossRing(c.ring);
+      if (c.band) crossRing(c.band);
+      (c.faces || []).forEach(f => f.points && crossRing(f.points));
+    });
+    const sorted = [...ts].sort((m, n) => m - n);
+    const at = t => ({ x: a.x + dx * t, z: a.z + dz * t });
+    const len = Math.hypot(dx, dz) || 1;
+    const eps = Math.min(1e-4, 0.001 / len);
+    const out = [];
+    let touched = false;
+    for (let k = 0; k + 1 < sorted.length; k += 1) {
+      const t0 = sorted[k], t1 = sorted[k + 1];
+      if (t1 - t0 < eps * 2) continue;
+      const o0 = ceilingOffsetAt(list, at(t0 + eps)), o1 = ceilingOffsetAt(list, at(t1 - eps));
+      if (Math.abs(o0) > 1e-9 || Math.abs(o1) > 1e-9) touched = true;
+      const last = out[out.length - 1];
+      if (!last || Math.abs(last.t - t0) > 1e-9 || Math.abs(last.off - o0) > 1e-9) out.push({ t: t0, off: o0 });
+      out.push({ t: t1, off: o1 });
+    }
+    return touched ? out : [];
+  };
+  // THE PIECES 3D BUILDS A CEILING FROM, each in plan with its offset:
+  //   holes   what comes out of the FLAT ceiling
+  //   flats   [{ outers, holes, off }] level patches
+  //   sides   [{ a, b, lo, hi, out: { x, z } }] plumb strips along an edge,
+  //           seen from the side `out` points to
+  //   slopes  [[{ x, z, off }...]] a vault's faces
+  const ceilingPieces = list => {
+    const holes = [], flats = [], sides = [], slopes = [];
+    const inward = (ring, sign) => {
+      const area = ring.reduce((t, p, i) => { const q = ring[(i + 1) % ring.length]; return t + p.x * q.z - q.x * p.z; }, 0);
+      return ring.map((p, i) => {
+        const q = ring[(i + 1) % ring.length];
+        const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+        // For a positive-area ring in (x, z), inside is to the left of a->b.
+        const k = (area > 0 ? 1 : -1) * sign;
+        return { a: p, b: q, out: { x: -(q.z - p.z) / l * k, z: (q.x - p.x) / l * k } };
+      });
+    };
+    (list || []).forEach(c => {
+      if (c.spec.kind === 'vault') {
+        holes.push(c.ring);
+        (c.faces || []).forEach(f => {
+          if (!f.points || f.points.length < 3) return;
+          slopes.push(f.points.map(p => ({ x: p.x, z: p.z, off: Math.max(0, roofFaceRise(f, p, c.pitch)) })));
+        });
+        return;
+      }
+      if (c.spec.edges === 'raise') {
+        const rise = c.spec.riseIn / 12;
+        holes.push(c.ring);
+        flats.push({ outers: [c.ring], holes: [], off: rise });
+        inward(c.ring, 1).forEach(e => sides.push({ ...e, lo: 0, hi: rise }));
+        return;
+      }
+      const drop = -c.spec.dropIn / 12;
+      holes.push(c.band);
+      flats.push({ outers: [c.band], holes: [c.ring], off: drop });
+      flats.push({ outers: [c.ring], holes: [], off: 0 });
+      inward(c.ring, 1).forEach(e => sides.push({ ...e, lo: drop, hi: 0 }));
+      inward(c.band, -1).forEach(e => sides.push({ ...e, lo: drop, hi: 0 }));
+    });
+    return { holes, flats, sides, slopes };
+  };
+  // THE TOP FLOOR the trays and vaults belong to (jb's ruling: top floor
+  // only, for now): the highest floor level, 1 to 5, with walls drawn on its
+  // FLOOR PLAN.
+  const ceilingFloorLevelId = saved => {
+    const built = (Array.isArray(saved?.walls) ? saved.walls : [])
+      .filter(w => w && (w.view || 'plan') === 'plan').map(w => Number(w.levelId))
+      .filter(id => id >= 1 && id <= 5);
+    return built.length ? Math.max(...built) : null;
+  };
+  // WHAT A PLAN WRITES FOR EACH: the outline, the band of a dropped tray,
+  // and the two lines of its tag -- dotted on the top floor plan and the
+  // ROOF plan (jb: "show the dotted lines for 'tray ceilings' or 'vaulted
+  // ceilings' on the roof plan and the 2nd floor plan"), solid on the
+  // CEILING plan, where the shape is the thing being drawn.
+  const ceilingInchText = inches => {
+    const n = Math.round(Number(inches) || 0);
+    return n >= 12 && n % 12 !== 0 ? `${Math.floor(n / 12)}'-${n % 12}"` : n >= 12 ? `${n / 12}'-0"` : `${n}"`;
+  };
+  const ceilingTagLines = c => {
+    const s = c.spec;
+    if (s.kind === 'vault') {
+      const p = Math.round((c.pitch || 0) * 4) / 4;
+      return ['VAULTED CEILING', s.slope === 'follow' ? `FOLLOWS ROOF ${p}/12` : `${p}/12 SCISSOR`];
+    }
+    return s.edges === 'drop'
+      ? ['TRAY CEILING', `${ceilingInchText(s.bandIn)} BAND DROPPED ${ceilingInchText(s.dropIn)}`]
+      : ['TRAY CEILING', `RAISED ${ceilingInchText(s.riseIn)}`];
+  };
+  const ceilingMarksFor = (saved, levelId, viewId = 'plan') => {
+    const id = Number(levelId);
+    const onCeiling = id === CEILING_PLAN_ID;
+    const onRoof = id === 7;
+    const onTop = id === ceilingFloorLevelId(saved) && (viewId == null || viewId === 'plan');
+    if (!onCeiling && !onRoof && !onTop) return [];
+    return ceilingShapes(saved).map(c => ({
+      id: c.id, ring: c.ring, band: c.band || null, kind: c.spec.kind,
+      dotted: !onCeiling, lines: ceilingTagLines(c), at: ringMiddle(c.ring),
+    }));
+  };
+
   window.DraftGeometry2D = {
     distance,
     worldPerPixel,
@@ -5354,6 +5547,14 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     cutDirVec,
     roofBearing,
     roofPlanWalls,
+    CEILING_PLAN_ID,
+    ceilingShapes,
+    ceilingOffsetAt,
+    ceilingProfile,
+    ceilingPieces,
+    ceilingFloorLevelId,
+    ceilingTagLines,
+    ceilingMarksFor,
   };
 })();
 }

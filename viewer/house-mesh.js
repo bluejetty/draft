@@ -1329,6 +1329,21 @@
           && f.view !== 'foundation' && f.structure !== 'slab' && f.garage !== true && !deckSet.has(f))
         .filter(f => { try { return !CV.garageOfFloor(f, env); } catch (e) { return true; } })
         .map(f => insetRing(f.points.map(p => ({ x: p.x, z: p.z })), 0.02));
+      // THE TRAYS AND VAULTS (jb, 29 Nov 2026: "FLAT, TRAYS, VAULTS"), on
+      // the top floor only, jb's ruling for now: the highest storey with a
+      // framed floor. Each comes out of the FLAT ceiling and is built from
+      // geometry-2d.js ceilingPieces -- a raised tray's lid and plumb sides,
+      // a dropped band's underside and its two sides, a vault's faces
+      // sloping up off its edges -- all white gyp, seen from below.
+      const ceilingList = typeof env.ceilings === 'function' ? env.ceilings() : [];
+      const topStorey = ceilingList.length ? stack.floors
+        .filter(s => ['floor', 'overGarage'].includes(roleOf(s.id)) && framedRings(s.id).length)
+        .sort((a, b) => b.floorTop - a.floorTop)[0] : null;
+      const facedAs = (pts, want) => {
+        const n = normalOf(pts);
+        return n.x * want.x + n.y * want.y + n.z * want.z < 0 ? pts.slice().reverse() : pts;
+      };
+      const ceilingFace = pts => ({ pts, kind: 'ceiling', colour: COLOURS.drywall, seams: pts.map(() => true), noBack: true });
       stack.floors.forEach(storey => {
         const role = roleOf(storey.id);
         if (role !== 'floor' && role !== 'overGarage') return;
@@ -1338,8 +1353,27 @@
           .flatMap(s => env.floors()
             .filter(f => f && Number(f.levelId) === Number(s.id) && Array.isArray(f.points) && f.points.length >= 3)
             .map(f => f.points.map(p => ({ x: p.x, z: p.z }))));
+        const pieces = storey === topStorey ? G.ceilingPieces(ceilingList) : null;
         const n0 = faces.length;
-        planRegion(own, above).forEach(t => faces.push({ ...flatFace(t, storey.wallTop, false, 'ceiling', COLOURS.drywall), noBack: true }));
+        const plate = storey.wallTop;
+        planRegion(own, above.concat(pieces ? pieces.holes : []))
+          .forEach(t => faces.push({ ...flatFace(t, plate, false, 'ceiling', COLOURS.drywall), noBack: true }));
+        if (pieces) {
+          pieces.flats.forEach(f => planRegion(f.outers, f.holes.concat(above))
+            .forEach(t => faces.push({ ...flatFace(t, plate + f.off, false, 'ceiling', COLOURS.drywall), noBack: true })));
+          pieces.sides.forEach(e => {
+            if (!(e.hi - e.lo > 1e-6)) return;
+            const pts = [{ x: e.a.x, y: plate + e.lo, z: e.a.z }, { x: e.b.x, y: plate + e.lo, z: e.b.z },
+              { x: e.b.x, y: plate + e.hi, z: e.b.z }, { x: e.a.x, y: plate + e.hi, z: e.a.z }];
+            faces.push(ceilingFace(facedAs(pts, { x: e.out.x, y: 0, z: e.out.z })));
+          });
+          pieces.slopes.forEach(poly => {
+            const pts = poly.map(p => ({ x: p.x, y: plate + p.off, z: p.z }));
+            faces.push(ceilingFace(facedAs(pts, { x: 0, y: -1, z: 0 })));
+          });
+          counts.trays = ceilingList.filter(c => c.spec.kind === 'tray').length;
+          counts.vaults = ceilingList.filter(c => c.spec.kind === 'vault').length;
+        }
         if (faces.length > n0) counts.ceilings = (counts.ceilings || 0) + 1;
         mark(n0, `L${storey.id}`);
       });

@@ -1025,6 +1025,10 @@
       // crossing count rather than that something was drawn.
       walls: () => drawing?.walls || [],
       roofs: () => drawing?.roofs || [],
+      // THE TRAYS AND VAULTS on the CEILING plan (jb, 29 Nov 2026), as
+      // cut-view-env.js gives the sheets them.
+      ceilings: () => (window.DraftGeometry2D?.ceilingShapes
+        ? window.DraftGeometry2D.ceilingShapes(drawing, drawing?.roofs || []) : []),
       floors: () => drawing?.floors || [],
       // EVERY LEVEL'S ROOM TAGS, for the flooring a shaped one lays.
       roomTags: () => drawing?.roomTags || [],
@@ -2438,6 +2442,7 @@
         // nobody could pick or clear; flooring is a room tag's or a shape's).
         paintRoomShapes();
         paintLines(); paintWalls();
+        paintCeilingMarks();
         // THE DOOR BUCKS, over the concrete they are cut from (Movie, 16 Oct).
         paintDoorBucks();
         paintBeamPockets();

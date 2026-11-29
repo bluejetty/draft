@@ -1019,6 +1019,28 @@
       // key among them that opens a card instead would be a tool whose
       // gesture is a pop-up. It wears the key's face (a drawing, no letter)
       // and opens the lot card on SITE, which used to come up on its own.
+      // THE CEILING KEY, BESIDE FLOOR (jb, 29 Nov 2026: "FLAT, TRAYS,
+      // VAULTS"). Not a tool either: it takes the drafter to the CEILING
+      // plan and arms SHAPE drawing a TRAY or a VAULT (ceilingKeyPress
+      // below), as FLOORING rides the SHAPE tool off the FLOOR key.
+      const buildGroup = group.id === 'build';
+      if (buildGroup) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tool-key';
+        btn.dataset.ceilingKey = '';
+        btn.setAttribute('aria-pressed', 'false');
+        btn.title = 'CEILING — FLAT, TRAYS and VAULTS on the CEILING plan.';
+        const letter = document.createElement('span');
+        letter.dataset.toolLetter = '';
+        const label = document.createElement('span');
+        label.dataset.toolName = '';
+        label.textContent = 'CEILING';
+        btn.append(letter, toolIcon('ceiling'), label);
+        btn.addEventListener('click', () => { if (typeof ceilingKeyPress === 'function') ceilingKeyPress(); });
+        const floorBtn = keys.querySelector('[data-tool-key="floor"]');
+        if (floorBtn) floorBtn.after(btn); else keys.append(btn);
+      }
       if (group.id === 'build') {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -1116,7 +1138,9 @@
   // PRESSING THE KEY ITSELF IS UNCHANGED: FLOOR, or back to SELECT when FLOOR
   // is up. The pop-up only adds the other two. What each choice makes is
   // model/11's floorChoice; which tool it rides on is here.
-  const FLOOR_CHOICE_TOOL = { floor: 'floor', deck: 'floor', flooring: 'shape' };
+  // TRAY and VAULT ride the SHAPE tool too, off the CEILING key below.
+  const FLOOR_CHOICE_TOOL = { floor: 'floor', deck: 'floor', flooring: 'shape', tray: 'shape', vault: 'shape' };
+  const CEILING_CHOICES = new Set(['tray', 'vault']);
   const FLOOR_CHOICE_SAY = {
     floor: 'FLOOR — click the corners, double-click or click the first corner to close.',
     deck: 'DECK — click the corners; each floor it closes is a deck (2x10 joists, 3/4" boards, a step down).',
@@ -1129,7 +1153,16 @@
   // drafter picked it off the FLOOR key, so the FLOOR key is the one lit.
   const markFloorChoice = () => {
     const key = floorKey();
-    const armedChoice = FLOOR_CHOICE_TOOL[floorChoice] === activeTool ? floorChoice : null;
+    const armedAny = FLOOR_CHOICE_TOOL[floorChoice] === activeTool ? floorChoice : null;
+    // A TRAY OR A VAULT LIGHTS THE CEILING KEY, not the FLOOR key.
+    const ceilingArmed = CEILING_CHOICES.has(armedAny) ? armedAny : null;
+    const armedChoice = ceilingArmed ? null : armedAny;
+    const ceilKey = document.querySelector('[data-ceiling-key]');
+    if (ceilKey) ceilKey.setAttribute('aria-pressed', String(!!ceilingArmed));
+    if (ceilingArmed) document.querySelector('[data-tool-key="shape"]')?.setAttribute('aria-pressed', 'false');
+    ceilingPopEl()?.querySelectorAll('[data-ceiling-pop-choice]').forEach(btn => {
+      btn.classList.toggle('lit', btn.dataset.ceilingPopChoice === ceilingArmed);
+    });
     if (key) {
       if (armedChoice && armedChoice !== 'floor') key.dataset.floorChoice = armedChoice;
       else delete key.dataset.floorChoice;
@@ -1221,6 +1254,121 @@
     window.addEventListener('keydown', e => {
       if (e.key === 'Escape' && !floorPop.hidden) { closeFloorPop(); e.stopPropagation(); }
     }, true);
+  }
+
+  // ── THE CEILING KEY'S POP-UP: FLAT, TRAYS, VAULTS (jb, 29 Nov 2026) ────
+  //
+  // "we will need FLAT, and TRAY AREA (like make a shape and allow the user
+  // to raise that area for roof truss builtin tray (or lower the ouside
+  // edges of the area to frame down ceiling) and also will need ability to
+  // create vaulted ceilings" -- "FLAT , TRAYS, VAULTS". The FLOOR key's
+  // pop-up is the pattern. TRAYS and VAULTS are the SHAPE tool's corners on
+  // the CEILING plan, each loop a shape carrying its `ceiling` record
+  // (model/11 commitCeiling); the key takes the drafter to the CEILING plan
+  // first. FLAT is the ceiling everywhere else, at the plate, so it draws
+  // nothing: with a tray or a vault selected it puts that one back flat.
+  const CEILING_CHOICE_SAY = {
+    tray: 'TRAYS — click the corners of the tray, close on the first. It is RAISED 12" (a tray built into the trusses); pick DROP EDGES on its panel for a framed-down band.',
+    vault: 'VAULTS — click the corners of the vaulted area, close on the first. It rises at half the roof’s pitch (scissor trusses); pick FOLLOW ROOF on its panel for the roof’s own.',
+  };
+  function ceilingPopEl() { return document.getElementById('ceiling-pop'); }
+  const ceilingKey = () => document.querySelector('[data-ceiling-key]');
+  let ceilingPopTimer = null;
+  const closeCeilingPop = () => {
+    clearTimeout(ceilingPopTimer);
+    const pop = ceilingPopEl();
+    if (pop && !pop.hidden) pop.hidden = true;
+  };
+  const openCeilingPop = () => {
+    clearTimeout(ceilingPopTimer);
+    const pop = ceilingPopEl(), key = ceilingKey();
+    if (!pop || !key || key.disabled || !drawing) return;
+    markFloorChoice();
+    pop.hidden = false;
+    const r = key.getBoundingClientRect();
+    const w = pop.offsetWidth, hh = pop.offsetHeight;
+    const right = r.right + 4 + w <= window.innerWidth - 4;
+    pop.style.left = `${Math.max(4, right ? r.right + 4 : r.left - w - 4)}px`;
+    pop.style.top = `${Math.max(4, Math.min(r.top + r.height / 2 - hh / 2, window.innerHeight - hh - 4))}px`;
+  };
+  const leaveCeilingPop = () => {
+    clearTimeout(ceilingPopTimer);
+    ceilingPopTimer = setTimeout(closeCeilingPop, 250);
+  };
+  // THE CEILING PLAN, gone to when the drafter is elsewhere. It comes with
+  // the ROOF (drawing-format.js withCeilingLevel), so a drawing with no
+  // roof has none and is told so.
+  const toCeilingPlan = () => {
+    const LV = window.DraftLayerViews;
+    const id = LV?.CEILING_LEVEL_ID ?? 6;
+    if (Number(activeLevelId()) === id) return true;
+    if (!(drawing?.levels || []).some(l => Number(l.id) === id)) {
+      sayOnStrip('The CEILING plan comes with the ROOF — draw the roof first.');
+      return false;
+    }
+    goToLevel(id);
+    return Number(activeLevelId()) === id;
+  };
+  const pickCeilingChoice = choice => {
+    closeCeilingPop();
+    if (choice === 'flat') {
+      const picked = selection.filter(e => e.type === 'shape' && e.item?.ceiling).map(e => e.item);
+      if (picked.length && typeof writeShapeProps === 'function') {
+        writeShapeProps(picked, { ceiling: null });
+        sayOnStrip(`${picked.length === 1 ? 'That area is' : 'Those areas are'} FLAT again, at the plate.`);
+      } else {
+        sayOnStrip('FLAT — the whole ceiling sits flat at the wall plate, so there is nothing to draw. Select a tray or a vault and pick FLAT to put it back flat.');
+      }
+      return;
+    }
+    if (!CEILING_CHOICES.has(choice)) return;
+    if (typeof detailsToolRefused === 'function' && detailsToolRefused('shape')) {
+      sayOnStrip(`${choice === 'tray' ? 'TRAYS' : 'VAULTS'} are not in a DETAILS LIBRARY.`);
+      return;
+    }
+    if (!toCeilingPlan()) return;
+    floorChoice = choice;
+    if (activeTool !== 'shape') setTool('shape'); else markFloorChoice();
+    sayOnStrip(CEILING_CHOICE_SAY[choice]);
+    paint();
+  };
+  // PRESSING THE KEY: TRAYS, or back to SELECT when a tray or vault is up.
+  const ceilingKeyPress = () => {
+    if (activeTool === 'shape' && CEILING_CHOICES.has(floorChoice)) { setTool('select'); return; }
+    pickCeilingChoice('tray');
+  };
+  {
+    const pop = ceilingPopEl();
+    if (pop) {
+      pop.querySelectorAll('[data-ceiling-pop-choice]').forEach(btn => {
+        btn.addEventListener('click', () => pickCeilingChoice(btn.dataset.ceilingPopChoice));
+      });
+      pop.addEventListener('pointerenter', () => clearTimeout(ceilingPopTimer));
+      pop.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') leaveCeilingPop(); });
+      const overKey = e => e.target instanceof Element && e.target.closest('[data-ceiling-key]');
+      document.addEventListener('pointerover', e => {
+        if (e.pointerType === 'touch' || !overKey(e)) return;
+        if (e.relatedTarget instanceof Element && overKey({ target: e.relatedTarget })) return;
+        openCeilingPop();
+      });
+      document.addEventListener('pointerout', e => {
+        if (e.pointerType === 'touch' || !overKey(e)) return;
+        if (e.relatedTarget instanceof Element
+          && (overKey({ target: e.relatedTarget }) || pop.contains(e.relatedTarget))) return;
+        leaveCeilingPop();
+      });
+      document.addEventListener('pointerup', e => {
+        if (!overKey(e)) return;
+        if (e.pointerType === 'touch') setTimeout(openCeilingPop, 0); else closeCeilingPop();
+      });
+      window.addEventListener('pointerdown', e => {
+        if (pop.hidden || pop.contains(e.target) || overKey(e)) return;
+        closeCeilingPop();
+      }, true);
+      window.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !pop.hidden) { closeCeilingPop(); e.stopPropagation(); }
+      }, true);
+    }
   }
 
   // ── THE LETTERS ON THE KEYS DO SOMETHING ─────────────────────────────────
