@@ -118,8 +118,14 @@ if (!window.DraftOutlineMaster) {
 
   // Every level's copy of one master, in the levels' own order. The loop is
   // here rather than at three call sites for the reason the module is here.
+  //
+  // NOT ON THE CEILING PLAN (id 6, jb 29 Nov 2026). It is a plan of the top
+  // floor's ceiling, drawn over that floor's walls, not a level the house is
+  // traced on -- and MODEL leaves it out of the file while nothing is on it.
+  const CEILING_LEVEL_ID = 6;
   const copiesForLevels = (master, levels, opts) =>
-    (levels || []).map(level => copyForLevel(master, level, opts));
+    (levels || []).filter(level => Number(level && level.id) !== CEILING_LEVEL_ID)
+      .map(level => copyForLevel(master, level, opts));
 
   // THE SAME MASTER, SPELLED THE WAY THE FILE SPELLS IT.
   //

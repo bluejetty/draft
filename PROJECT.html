@@ -1106,7 +1106,7 @@
       const levels = format.levels(drawing.levels || DEFAULT_LEVEL_LIST);
       // Floor levels climb the detail bottom-up; SITE, ROOF and FOUNDATION
       // have their own parts.
-      const floorLevels = levels.filter(level => ![1, 7, 8].includes(level.id))
+      const floorLevels = levels.filter(level => ![1, 6, 7, 8].includes(level.id))
         .sort((a, b) => a.elev - b.elev);
       // A ONE STOREY HOUSE HAS ONE FLOOR, and the section drew two on it.
       // 2ND FL is in every drawing's level list, so pressing 1 STOREY still

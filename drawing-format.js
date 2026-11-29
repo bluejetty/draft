@@ -72,9 +72,37 @@ if (!window.DraftDrawingFormat) {
   // sharing an id would give every reader two answers to "which level is
   // this item on"; MODEL.dc.html merged them on its own, but LAYOUT and the
   // cut views read this list raw (audit 2.1).
+  //
+  // EVERY HOUSE HAS A CEILING PLAN (jb, 29 Nov 2026: "add another 'plan' for
+  // the ceiling between 2nd floor and roof plan"). Id 6 -- the free slot
+  // between 2ND FL (5) and ROOF (7), layer-views.js CEILING_LEVEL_ID -- is
+  // put in right under ROOF wherever a drawing has a ROOF and no CEILING,
+  // so a file saved before today opens in MODEL with one the same as a new
+  // drawing. Never two, never without a ROOF over it.
+  //
+  // ON MODEL'S LOAD ONLY, NOT IN levels() BELOW. The old page
+  // (MODEL.dc.html) keeps its active level as an INDEX into the list, so a
+  // level slipped in under ROOF on every read moved it a storey up after a
+  // reload (snap-settings.spec.js drew on MAIN FL and came back on 2ND FL).
+  // Every other reader skips id 6 as a storey, so a file gains the CEILING
+  // the first time MODEL saves it and nothing reads it differently before.
+  const CEILING_LEVEL_ID = 6, ROOF_ID = 7;
+  // The same on a RAW list (MODEL.html keeps the stored records as they
+  // are, key for key): the list back unchanged when it has a CEILING or no
+  // ROOF, otherwise a copy with one put in under ROOF.
+  const withCeilingLevel = rawLevels => {
+    if (!Array.isArray(rawLevels)) return rawLevels;
+    const ids = rawLevels.map(level => Number(level && level.id));
+    const roofAt = ids.indexOf(ROOF_ID);
+    if (roofAt < 0 || ids.includes(CEILING_LEVEL_ID)) return rawLevels;
+    const roofElev = num(rawLevels[roofAt].elev) ?? 0;
+    const out = rawLevels.slice();
+    out.splice(roofAt + 1, 0, { id: CEILING_LEVEL_ID, name: 'CEILING', elev: roofElev, visible: true });
+    return out;
+  };
   const levels = rawLevels => {
     const seen = new Set();
-    return (Array.isArray(rawLevels) ? rawLevels : [])
+    const list = (Array.isArray(rawLevels) ? rawLevels : [])
       .filter(level => level && Number.isFinite(Number(level.id)))
       .filter(level => !seen.has(Number(level.id)) && seen.add(Number(level.id)))
       .map(level => ({
@@ -83,6 +111,7 @@ if (!window.DraftDrawingFormat) {
         elev: num(level.elev) ?? 0,
         visible: true,
       }));
+    return list;
   };
 
   // Cuts predating explicit ownership keep a null levelId: two levels can share
@@ -418,6 +447,9 @@ if (!window.DraftDrawingFormat) {
   });
   const OPENING_COLOURS = Object.freeze([
     ['white', '#f4f3ee'], ['black', '#26282a'], ['bronze', '#5b4a3a'], ['almond', '#e6dcc4'], ['grey', '#8d9196'],
+    // SLATE (jb, 29 Nov 2026: "make them SLATE trim and door"), the HALF
+    // GLASS doors' own colour.
+    ['slate', '#4a5058'],
   ]);
   const OPENING_FRAME_IN = Object.freeze({ standard: 2, min: 1, max: 6 });
   const OPENING_LOOK_DEFAULTS = Object.freeze({ frameMaterial: 'vinyl', frameIn: 2, mullionMaterial: 'same' });
@@ -485,6 +517,10 @@ if (!window.DraftDrawingFormat) {
   // was inside or out, so the reader does not guess. Neither key appears on
   // a window. No version bump: the stored shape only gains optional keys.
   const DOOR_TYPES = Object.freeze(['ext', 'int', 'garage']);
+  // A door's LEAF design, when it is not the plain panel (geometry-2d
+  // DOOR_LEAF_DESIGNS says what each looks like; proto/door-style-harness
+  // keeps the two lists the same).
+  const DOOR_LEAF_DESIGNS = Object.freeze(['panel', 'halfglass']);
   const DOOR_STYLES = Object.freeze(['single', 'french', 'pocket', 'barn', 'slide', 'bypass', 'garden', 'sidelight', 'overhead']);
   // A GARDEN DOOR IS ONE UNIT, a leaf beside a fixed window, and `width` is
   // the whole unit; this is the window's share. One missing, or one that
@@ -552,6 +588,11 @@ if (!window.DraftDrawingFormat) {
         // nearer the wall's start and the leaf swings to the left of the
         // wall's direction -- how every door has always been drawn. The
         // pocket, the barn track and a GARDEN's leaf follow the same hinge.
+        // A HALF GLASS leaf (jb, 29 Nov 2026), on a plain or SIDELIGHT door
+        // only. Absent: the panel leaf every door has always had.
+        ...(isDoor && !isGarage && (doorStyle === 'single' || doorStyle === 'sidelight')
+          && DOOR_LEAF_DESIGNS.includes(opening?.doorLeaf) && opening.doorLeaf !== 'panel'
+          ? { doorLeaf: opening.doorLeaf } : {}),
         hingeFlip: isDoor ? opening?.hingeFlip === true : null,
         swingFlip: isDoor ? opening?.swingFlip === true : null,
         // SHOW HEIGHT (Movie, 24 Oct): the door's mark says its height at the
@@ -3296,6 +3337,8 @@ if (!window.DraftDrawingFormat) {
     point,
     levelId,
     levels,
+    withCeilingLevel,
+    CEILING_LEVEL_ID,
     cuts,
     levelLocks,
     dimensions,
@@ -3378,6 +3421,7 @@ if (!window.DraftDrawingFormat) {
     resolveOpeningLook,
     DOOR_TYPES,
     DOOR_STYLES,
+    DOOR_LEAF_DESIGNS,
     garagePlan,
     GARAGE_PLANS,
     autoDimFirstOffsetFt,

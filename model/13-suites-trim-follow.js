@@ -2608,7 +2608,7 @@
   // the shell's in order from the one it is put on, so a two-storey suite
   // put on 2ND FL takes 2ND and 3RD. Where it stands on the plan does not
   // change -- lined up on one floor is lined up on the next.
-  const SUITE_NOT_FLOORS = new Set([1, 2, 4, 7, 8]);
+  const SUITE_NOT_FLOORS = new Set([1, 2, 4, 6, 7, 8]);   // 6: the CEILING plan
   const floorsOf = levels => (Array.isArray(levels) ? levels : [])
     .filter(l => l && !SUITE_NOT_FLOORS.has(Number(l.id)))
     .slice().sort((a, b) => (Number(a.elev) || 0) - (Number(b.elev) || 0));
@@ -4342,7 +4342,8 @@
       } else {
         const entry = props.garage === true
           ? G.DOOR_CATALOG.find(e => e.type === 'garage')
-          : G.DOOR_CATALOG.find(e => e.type === props.doorType && e.style === (props.doorStyle || 'single'));
+          : (G.doorCatalogEntry({ ...props, type: 'door' })
+            || G.DOOR_CATALOG.find(e => e.type === props.doorType && e.style === (props.doorStyle || 'single')));
         if (entry) fenestrationDoor = entry.id;
         doorHingeFlip = props.hingeFlip === true;
         doorSwingFlip = props.swingFlip === true;

@@ -8278,7 +8278,7 @@ if (!window.DraftCutView) {
           }
         }
         const doorStyle = f.type === 'door' && !f.garage ? elevationDoorStyle(f) : null;
-        if (doorStyle && doorStyle !== 'single') {
+        if (doorStyle) {
           // ── A DOOR BY ITS STYLE (Movie, 1 Oct) ──────────────────────────
           //
           // Each is drawn inside the same opening the single fills, with the
@@ -8308,15 +8308,35 @@ if (!window.DraftCutView) {
             ctx.arc(x, ky, r, 0, Math.PI * 2);
           };
           const mid = (xl + xr) / 2;
+          // ONE LEAF, from x0 to x1 with its hinge on the left or right: its
+          // panels (a 4" frame round one panel, or HALF GLASS's glass, lock
+          // rail and two panels) and its knob, out of geometry-2d's
+          // doorLeafPartsFt -- the same pieces the 3D viewer builds (jb, 29
+          // Nov 2026: "in 2D in 3D should match").
+          const leafDraw = (x0, x1, hingeOnLeft, framed) => {
+            const G2 = geo();
+            const parts = G2.doorLeafPartsFt((x1 - x0) / pxPerFt, (yb - yt) / pxPerFt, {
+              leaf: G2.doorLeafOf(f), framed,
+              knobFt: Math.min(floor + 3, (top + bottom) / 2) - bottom });
+            const px = x => (hingeOnLeft ? x0 + x * pxPerFt : x1 - x * pxPerFt);
+            const py = y => yb - y * pxPerFt;
+            parts.panels.forEach(r => {
+              const a = px(r.x0), b = px(r.x1), t = py(r.y1), u = py(r.y0);
+              seg(a, t, b, t); seg(b, t, b, u); seg(b, u, a, u); seg(a, u, a, t);
+            });
+            knob(px(parts.knob.x));
+          };
           ctx.beginPath();
-          if (doorStyle === 'french') {
+          if (doorStyle === 'single') {
+            // A flat slab with a round knob on the latch side; a HALF GLASS
+            // leaf its glass and panels too.
+            leafDraw(xl, xr, hingeLeft, false);
+          } else if (doorStyle === 'french') {
             // Two leaves meeting at a stile, a knob each side of it.
             seg(mid - 0.75 * IN, yt, mid - 0.75 * IN, yb);
             seg(mid + 0.75 * IN, yt, mid + 0.75 * IN, yb);
-            frameLines(xl, mid, 4 * IN);
-            frameLines(mid, xr, 4 * IN);
-            knob(mid - 2.5 * IN);
-            knob(mid + 2.5 * IN);
+            leafDraw(xl, mid, true, true);
+            leafDraw(mid, xr, false, true);
           } else if (doorStyle === 'pocket') {
             // No knob: a recessed pull at the latch edge.
             const px = hingeLeft ? xr - 3 * IN : xl + 1 * IN;
@@ -8366,9 +8386,8 @@ if (!window.DraftCutView) {
             seg(sx, yt, sx, yb);
             const [doorL, doorR] = hingeLeft ? [xl, sx] : [sx, xr];
             const [winL, winR] = hingeLeft ? [sx, xr] : [xl, sx];
-            frameLines(doorL, doorR, 4 * IN);
+            leafDraw(doorL, doorR, hingeLeft, true);
             frameLines(winL, winR, 2 * IN);
-            knob(hingeLeft ? sx - 2.5 * IN : sx + 2.5 * IN);
           } else if (doorStyle === 'sidelight') {
             // THE LEAF AND ITS LIGHTS, the same height, a mullion at each
             // join: the leaf with the wide frame and its knob at the latch
@@ -8379,22 +8398,13 @@ if (!window.DraftCutView) {
               const [x0, x1] = a <= b ? [a, b] : [b, a];
               if (p.s0 > SAME_POINT_FT) seg(a, yt, a, yb);
               if (p.kind === 'door') {
-                frameLines(x0, x1, 4 * IN);
-                const latchX = atS(p.s1);
-                knob(latchX > a ? latchX - 2.5 * IN : latchX + 2.5 * IN);
+                leafDraw(x0, x1, hingeLeft, true);
               } else {
                 frameLines(x0, x1, 2 * IN);
               }
             });
           }
           ctx.stroke();
-        } else if (f.type === 'door' && !f.garage) {
-          // Flat slab door face with a round knob at handle height on the
-          // latch side.
-          const knobR = Math.max(1.5, (1.25 / 12) * pxPerFt);
-          const kx = ox + ow - (2.5 / 12) * pxPerFt;
-          const ky = Y(Math.min(floor + 3, (top + bottom) / 2));
-          ctx.beginPath(); ctx.arc(kx, ky, knobR, 0, Math.PI * 2); ctx.stroke();
         } else if (f.type === 'window') {
           // The unit's frame face inside the rough opening: a 2"-wide border
           // around the glazing.

@@ -288,6 +288,53 @@ test('the edge of a stairwell holds you back like a rail: you do not drop to the
   expect(edge.z).toBeGreaterThan(-16);   // the well starts at -15.3; feet reach half a foot over
 });
 
+// jb, 29 Nov 2026: tilt the view "15degrees upward or 15degree downward"
+// on the stairs, starting "about 1-6 back" from the first step, full "by 0
+// ft", level again on the floor, and "if they move back tilt back ... to
+// original location". Up is a negative pitch.
+test('the eye tilts 15 degrees up or down on a stair, from 1\'-6" before the first step, and back to your own look off it', async ({ page: p }) => {
+  await viewer(p);
+  await p.setInputFiles('#file', TIMBER);
+  await p.waitForFunction(() => DraftViewer.state.faces.some(f => f.kind === 'landing' && f.pts.some(q => q.y > 2)));
+  const trace = (from, legs, look = 0) => p.evaluate(([from, legs, look]) => {
+    const W = DraftViewerWalk;
+    if (!W.walker.on) W.start();
+    W.standAt(from.x, from.y, from.z, from.kind, from.group); W.step(0);
+    W.walker.pitch = look;
+    const seen = [];
+    for (const [key, yaw, secs] of legs) {
+      if (yaw != null) W.walker.yaw = yaw;
+      W.keys.add(key);
+      for (let t = 0; t < secs; t += 0.05) {
+        W.step(0.05);
+        seen.push({ z: W.walker.z, x: W.walker.x, feet: W.walker.feet, kind: W.walker.kind, look: DraftViewer.state.camera ? W.walker.pitch + W.walker.tilt : 0, tilt: W.walker.tilt });
+      }
+      W.keys.clear();
+      for (let i = 0; i < 10; i += 1) W.step(0.05);
+      seen.push({ end: true, tilt: W.walker.tilt, kind: W.walker.kind, feet: W.walker.feet });
+    }
+    return seen;
+  }, [from, legs, look]);
+  // Up from the main floor: level until 1'-6" short of the first step (its
+  // edge is at z = -12.5), the full 15 up on the stair, level on the 2ND FL.
+  const up = await trace({ x: -3.3, y: 0, z: -9, kind: 'floor', group: 'L3' }, [['fwd', 0, 1.5], ['fwd', 90, 5]]);
+  const floorBit = up.filter(s => !s.end && s.kind === 'floor' && s.feet < 1);
+  floorBit.filter(s => s.z > -12.5 + 1.6 + 0.45).forEach(s => expect(s.tilt).toBeCloseTo(0, 5));
+  expect(Math.min(...floorBit.map(s => s.tilt))).toBeLessThan(-8);
+  up.filter(s => !s.end && s.kind === 'stair').forEach(s => expect(s.tilt).toBeCloseTo(-15, 5));
+  expect(up[up.length - 1]).toMatchObject({ kind: 'floor' });
+  expect(up[up.length - 1].tilt).toBeCloseTo(0, 5);
+  // Down from the 2ND FL: 15 down on the flight, level at the foot.
+  const down = await trace({ x: -20, y: 9.32, z: -17, kind: 'floor', group: 'L5' }, [['fwd', 270, 3.5], ['fwd', 180, 3]]);
+  down.filter(s => !s.end && s.kind === 'stair').forEach(s => expect(s.tilt).toBeCloseTo(15, 5));
+  expect(down[down.length - 1].tilt).toBeCloseTo(0, 5);
+  // Step toward the stair and back: the eye goes back to your own look.
+  const back = await trace({ x: -3.3, y: 0, z: -10.3, kind: 'floor', group: 'L3' }, [['fwd', 0, 0.3], ['back', null, 0.6]], -5);
+  expect(Math.min(...back.filter(s => !s.end).map(s => s.look))).toBeLessThan(-10);
+  expect(back[back.length - 1].tilt).toBeCloseTo(0, 5);
+  expect(await p.evaluate(() => DraftViewerWalk.walker.pitch)).toBe(-5);
+});
+
 test('standing in a room, the walls beside you are drawn, cut at the eye rather than left out', async ({ page: p }) => {
   await viewer(p);
   await p.evaluate(() => { DraftViewerWalk.start(); DraftViewerWalk.standAt(-3, 0, 16.7, 'floor', 'L3'); DraftViewerWalk.walker.yaw = 90; DraftViewerWalk.step(0); });
@@ -362,4 +409,27 @@ test('a window reflects what lies along your line of sight: it slides as you wal
   expect(dist(r.left, r.right)).toBeGreaterThan(4);
   // From below, the pane is sky: blue leads green.
   expect(r.lookUp[2]).toBeGreaterThan(r.lookUp[1]);
+});
+
+// jb, 29 Nov 2026: "allow the user to continue to walk backwards as if
+// there were a surface beyond the 'site plan' rectangle at the same height".
+test('outside, you walk on past the edge of the grass at the same height, and back again', async ({ page: p }) => {
+  await viewer(p);
+  await p.setInputFiles('#file', TIMBER);
+  await p.waitForFunction(() => DraftViewer.state.faces.some(f => f.kind === 'landing' && f.pts.some(q => q.y > 2)));
+  const r = await p.evaluate(() => {
+    const g = DraftViewer.state.faces.filter(f => f.kind === 'ground');
+    const zs = g.flatMap(f => f.pts.map(q => q.z)), y = g[0].pts[0].y, edge = Math.max(...zs);
+    const W = DraftViewerWalk;
+    W.start(); W.standAt(-20, y, edge - 3, 'ground', 'ground'); W.walker.yaw = 0;
+    W.keys.add('back'); for (let t = 0; t < 4; t += 0.05) W.step(0.05); W.keys.clear();
+    const out = { z: W.walker.z, feet: W.walker.feet, kind: W.walker.kind };
+    W.keys.add('fwd'); for (let t = 0; t < 4; t += 0.05) W.step(0.05); W.keys.clear();
+    return { y, edge, out, back: { z: W.walker.z, feet: W.walker.feet } };
+  });
+  expect(r.out.z).toBeGreaterThan(r.edge + 10);
+  expect(r.out.feet).toBeCloseTo(r.y, 5);
+  expect(r.out.kind).toBe('ground');
+  expect(r.back.z).toBeLessThan(r.edge - 2);
+  expect(r.back.feet).toBeCloseTo(r.y, 5);
 });
