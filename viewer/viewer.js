@@ -12,7 +12,11 @@
   'use strict';
 
   const $ = id => document.getElementById(id);
-  const LOOK = { background: '#dfe6ee', ambient: 0.42, edges: true, textures: true, section: false, cutColour: '#4a4744' };
+  // THE CUT IS SOLID BLACK (jb, 29 Nov 2026: "maybe all the cut surface we
+  // could just go BLACK ... don't worry about showing the seperate foundation
+  // and wood walls"): every wall, floor and footing a SECTION opens reads as
+  // poché, not as an empty grey box.
+  const LOOK = { background: '#dfe6ee', ambient: 0.42, edges: true, textures: true, section: false, cutColour: '#000000' };
   const PAINTER_KEY = 'draft-viewer-painter';
 
   const state = {

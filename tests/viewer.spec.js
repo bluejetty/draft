@@ -552,6 +552,11 @@ test('a SECTION keeps one side of the cut, and FLIP the other', async ({ page: p
   expect(await p.evaluate(() => DraftViewer.state.shown.length)).toBe(await p.evaluate(() => DraftViewer.state.faces.length));
 });
 
+test('the cut colour is solid black (jb, 29 Nov 2026)', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  expect(await p.evaluate(() => DraftViewer.LOOK.cutColour)).toBe('#000000');
+});
+
 test('what a section cuts open is drawn in the cut colour on the plain painter', async ({ page: p }) => {
   await openViewer(p, 'plain');
   const centre = await p.evaluate(() => {
