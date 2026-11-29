@@ -44,17 +44,6 @@
     // when the pointer leaves the chip and the pop-up both, on Esc, or on a
     // press anywhere else. A press on the chip itself arms the SINK CABINET;
     // a tablet's press does that AND puts the pop-up up.
-    const SINK_IDS = K.SINK_KIND_IDS || [];
-    let sinkChipLaid = false;
-    const sinkPop = document.createElement('div');
-    sinkPop.id = 'sink-pop';
-    sinkPop.dataset.sinkPop = '';
-    sinkPop.setAttribute('role', 'menu');
-    sinkPop.setAttribute('aria-label', 'Sinks');
-    sinkPop.hidden = true;
-    document.body.append(sinkPop);
-    let sinkPopTimer = null;
-    let sinkChipEl = null;
     const armFixtureKind = id => {
       if (selectPicking) { pickKind('fixture', id); return; }
       fixtureKindId = id;
@@ -64,58 +53,97 @@
       setTool('fixture');
       syncFixturePanel();
     };
-    const closeSinkPop = () => { clearTimeout(sinkPopTimer); sinkPop.hidden = true; };
-    const leaveSinkPop = () => { clearTimeout(sinkPopTimer); sinkPopTimer = setTimeout(closeSinkPop, 250); };
-    const openSinkPop = () => {
-      clearTimeout(sinkPopTimer);
-      if (!sinkChipEl || sinkChipEl.disabled || !sinkChipEl.isConnected) return;
-      sinkPop.hidden = false;
-      // BESIDE THE CHIP, toward the drawing, where it covers no other chip.
-      const r = sinkChipEl.getBoundingClientRect();
-      const w = sinkPop.offsetWidth, hh = sinkPop.offsetHeight;
-      const right = r.right + 4 + w <= window.innerWidth - 4;
-      sinkPop.style.left = `${Math.max(4, right ? r.right + 4 : r.left - w - 4)}px`;
-      sinkPop.style.top = `${Math.max(4, Math.min(r.top + r.height / 2 - hh / 2, window.innerHeight - hh - 4))}px`;
-    };
-    SINK_IDS.forEach(id => {
-      const kind = K.kindFor(id);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.dataset.fixtureKind = id;
-      btn.setAttribute('role', 'menuitem');
-      btn.textContent = kind.label;
-      btn.title = kind.note;
-      btn.addEventListener('click', () => { closeSinkPop(); armFixtureKind(id); });
-      sinkPop.append(btn);
-    });
-    sinkPop.addEventListener('pointerenter', () => clearTimeout(sinkPopTimer));
-    sinkPop.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') leaveSinkPop(); });
-    window.addEventListener('pointerdown', e => {
-      if (sinkPop.hidden || sinkPop.contains(e.target) || (sinkChipEl && sinkChipEl.contains(e.target))) return;
-      closeSinkPop();
-    }, true);
-    window.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !sinkPop.hidden) { closeSinkPop(); e.stopPropagation(); }
-    }, true);
-    const sinkChip = () => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'sel-chip';
-      btn.dataset.fixturePop = 'sink';
-      btn.setAttribute('aria-haspopup', 'menu');
-      btn.textContent = 'SINK';
-      btn.title = `SINK — press for a ${K.kindFor(SINK_IDS[0]).label}, or hover for ${SINK_IDS.map(id => K.kindFor(id).label).join(', ')}`;
-      btn.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') openSinkPop(); });
-      btn.addEventListener('pointerleave', e => {
-        if (e.pointerType === 'touch') return;
-        if (e.relatedTarget instanceof Element && sinkPop.contains(e.relatedTarget)) return;
-        leaveSinkPop();
+    // ONE CHIP, ITS KINDS IN A POP-UP BESIDE IT: the SINK chip's way, kept
+    // for the BUILT-INS chip too (jb, 29 Nov 2026), so the BUILD pane gains
+    // no row. `ids[0]` is what a press on the chip itself arms.
+    const fixturePopChip = ({ ids, popId, popKey, chipText, menuLabel }) => {
+      const pop = document.createElement('div');
+      pop.id = popId;
+      pop.dataset[popKey] = '';
+      pop.setAttribute('role', 'menu');
+      pop.setAttribute('aria-label', menuLabel);
+      pop.hidden = true;
+      document.body.append(pop);
+      let timer = null;
+      let chipEl = null;
+      const close = () => { clearTimeout(timer); pop.hidden = true; };
+      const leave = () => { clearTimeout(timer); timer = setTimeout(close, 250); };
+      const open = () => {
+        clearTimeout(timer);
+        if (!chipEl || chipEl.disabled || !chipEl.isConnected) return;
+        pop.hidden = false;
+        // BESIDE THE CHIP, toward the drawing, where it covers no other chip.
+        const r = chipEl.getBoundingClientRect();
+        const w = pop.offsetWidth, hh = pop.offsetHeight;
+        const right = r.right + 4 + w <= window.innerWidth - 4;
+        pop.style.left = `${Math.max(4, right ? r.right + 4 : r.left - w - 4)}px`;
+        pop.style.top = `${Math.max(4, Math.min(r.top + r.height / 2 - hh / 2, window.innerHeight - hh - 4))}px`;
+      };
+      ids.forEach(id => {
+        const kind = K.kindFor(id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.fixtureKind = id;
+        btn.setAttribute('role', 'menuitem');
+        btn.textContent = kind.label;
+        btn.title = kind.note;
+        btn.addEventListener('click', () => { close(); armFixtureKind(id); });
+        pop.append(btn);
       });
-      btn.addEventListener('pointerup', e => { if (e.pointerType === 'touch') setTimeout(openSinkPop, 0); });
-      btn.addEventListener('click', () => armFixtureKind(SINK_IDS[0]));
-      sinkChipEl = btn;
-      return btn;
+      pop.addEventListener('pointerenter', () => clearTimeout(timer));
+      pop.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') leave(); });
+      window.addEventListener('pointerdown', e => {
+        if (pop.hidden || pop.contains(e.target) || (chipEl && chipEl.contains(e.target))) return;
+        close();
+      }, true);
+      window.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !pop.hidden) { close(); e.stopPropagation(); }
+      }, true);
+      const chip = () => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sel-chip';
+        btn.dataset.fixturePop = chipText.toLowerCase();
+        btn.setAttribute('aria-haspopup', 'menu');
+        btn.textContent = chipText;
+        btn.title = `${chipText} — press for a ${K.kindFor(ids[0]).label}, or hover for ${ids.map(id => K.kindFor(id).label).join(', ')}`;
+        btn.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') open(); });
+        btn.addEventListener('pointerleave', e => {
+          if (e.pointerType === 'touch') return;
+          if (e.relatedTarget instanceof Element && pop.contains(e.relatedTarget)) return;
+          leave();
+        });
+        btn.addEventListener('pointerup', e => { if (e.pointerType === 'touch') setTimeout(open, 0); });
+        btn.addEventListener('click', () => armFixtureKind(ids[0]));
+        chipEl = btn;
+        return btn;
+      };
+      // THE CHIP IS LIT for whichever of its kinds is armed, and so is that
+      // kind in its pop-up.
+      const sync = on => {
+        const armed = activeTool === 'fixture' && !washroomPreset && !kitchenPreset && ids.includes(fixtureKindId);
+        slot.querySelectorAll(`[data-fixture-pop="${chipText.toLowerCase()}"]`).forEach(btn => {
+          btn.setAttribute('aria-pressed', String(armed));
+          btn.disabled = !on;
+        });
+        pop.querySelectorAll('[data-fixture-kind]').forEach(btn => {
+          btn.setAttribute('aria-pressed', String(armed && btn.dataset.fixtureKind === fixtureKindId));
+          btn.classList.toggle('lit', armed && btn.dataset.fixtureKind === fixtureKindId);
+          btn.disabled = !on;
+        });
+        if (!on) close();
+      };
+      return { ids, chip, sync, laid: false };
     };
+    const SINK_IDS = K.SINK_KIND_IDS || [];
+    // THE BUILT-INS (jb, 29 Nov 2026): one BUILT-INS chip on the BEDROOM
+    // row beside CLOSET, its pop-up the CLOSET SHELF (a press on the chip),
+    // PANTRY SHELF, SIDE PANEL and ROD.
+    const POP_CHIPS = [
+      fixturePopChip({ ids: SINK_IDS, popId: 'sink-pop', popKey: 'sinkPop', chipText: 'SINK', menuLabel: 'Sinks' }),
+      fixturePopChip({ ids: K.BUILT_IN_KIND_IDS || [], popId: 'built-in-pop', popKey: 'builtInPop',
+        chipText: 'BUILT-INS', menuLabel: 'Built-ins' }),
+    ].filter(p => p.ids.length);
 
     K.GROUPS.forEach(group => {
       const box = document.createElement('div');
@@ -145,10 +173,11 @@
       // stays in the shared catalogue, where MODEL.dc.html still builds it;
       // this page only ever answered it with "not on this page yet".
       K.kindsInGroup(group).filter(kind => kind.preset !== true).forEach(kind => {
-        // THE SINKS ARE ONE CHIP: the first sink met lays the SINK chip, the
-        // rest are its pop-up's (sinkChip).
-        if (SINK_IDS.includes(kind.id)) {
-          if (!sinkChipLaid) { sinkChipLaid = true; row.append(sinkChip()); }
+        // THE SINKS ARE ONE CHIP, and so are the BUILT-INS: the first of
+        // them met lays the chip, the rest are its pop-up's.
+        const popChip = POP_CHIPS.find(p => p.ids.includes(kind.id));
+        if (popChip) {
+          if (!popChip.laid) { popChip.laid = true; row.append(popChip.chip()); }
           return;
         }
         const btn = document.createElement('button');
@@ -235,19 +264,8 @@
           String(activeTool === 'fixture' && !washroomPreset && !kitchenPreset && btn.dataset.fixtureKind === fixtureKindId));
         btn.disabled = !on;
       });
-      // THE SINK CHIP IS LIT for whichever sink is armed, and so is that
-      // sink in its pop-up.
-      const sinkArmed = activeTool === 'fixture' && !washroomPreset && !kitchenPreset && SINK_IDS.includes(fixtureKindId);
-      slot.querySelectorAll('[data-fixture-pop="sink"]').forEach(btn => {
-        btn.setAttribute('aria-pressed', String(sinkArmed));
-        btn.disabled = !on;
-      });
-      sinkPop.querySelectorAll('[data-fixture-kind]').forEach(btn => {
-        btn.setAttribute('aria-pressed', String(sinkArmed && btn.dataset.fixtureKind === fixtureKindId));
-        btn.classList.toggle('lit', sinkArmed && btn.dataset.fixtureKind === fixtureKindId);
-        btn.disabled = !on;
-      });
-      if (!on) closeSinkPop();
+      // A POP-UP CHIP IS LIT for whichever of its kinds is armed.
+      POP_CHIPS.forEach(p => p.sync(on));
       slot.querySelectorAll('[data-washroom]').forEach(btn => {
         btn.setAttribute('aria-pressed',
           String(activeTool === 'fixture' && btn.dataset.washroom === washroomPreset));
@@ -4537,6 +4555,174 @@
       return at === item.offset ? null : { item, patch: { offset: at } };
     }).filter(Boolean);
   };
+  // ── THE BUILT-INS' OWN BOXES (jb, 29 Nov 2026) ───────────────────────
+  //
+  // "maybe you can make a nice one", "allow the user to add more shelves or
+  // remove them and place the heights", "or reduce/increase depth". A PANTRY
+  // or CLOSET SHELF lists its shelves top first, each with its HEIGHT (the
+  // top of the board off the floor) and its own DEPTH -- blank is the
+  // piece's DEPTH above -- and an x to take it out; + ADD SHELF puts one
+  // 1'-6" over the top one. THICKNESS is the board. A CLOSET SHELF's ROD
+  // goes ON or OFF, with its HEIGHT and how far OFF the WALL; a ROD has its
+  // HEIGHT; a SIDE PANEL its HEIGHT. One UNDO per change.
+  const SHELF_STEP_FT = 1.5;
+  const builtInPropsNode = (items, field) => {
+    const FG = window.DraftFixtureGeometry;
+    const box = document.createElement('div');
+    box.dataset.builtInProps = '';
+    const parts = f => FG.builtInParts(f);
+    const every = id => items.every(f => f.kind === id);
+    const shelfKinds = items.every(f => f.kind === 'pantryshelf' || f.kind === 'closetshelf');
+    const heightOk = feet => (feet > 0 ? null : 'A height needs to be above the floor.');
+    if (shelfKinds || every('sidepanel')) {
+      if (shelfKinds) {
+        box.append(field('THICKNESS', f => parts(f).thick, feet => {
+          if (!(feet > 0) || feet > 0.5) return 'A shelf board is thicker than zero and no more than 6".';
+          commitFixtureEdits(items.map(f => ({ item: f, patch: { thick: Math.abs(feet - 0.75 / 12) < 1e-9 ? null : feet } })));
+          return null;
+        }));
+      }
+      if (every('sidepanel')) {
+        box.append(field('HEIGHT', f => parts(f).panelH, feet => {
+          const no = heightOk(feet);
+          if (no) return no;
+          commitFixtureEdits(items.map(f => ({ item: f, patch: { height: feet } })));
+          return null;
+        }));
+      }
+    }
+    // THE SHELVES, one piece at a time: several pieces' shelves are not one
+    // list to edit.
+    if (shelfKinds && items.length === 1) {
+      const f = items[0];
+      const list = parts(f).shelves;
+      const write = shelves => commitFixtureEdits([{ item: f, patch: { shelves: shelves
+        .map(sh => (sh.own ? { h: sh.h, d: sh.d } : { h: sh.h })) } }]);
+      const head = document.createElement('div');
+      head.className = 'props-title';
+      head.dataset.builtInShelvesHead = '';
+      head.textContent = `SHELVES (${list.length})`;
+      box.append(head);
+      const table = document.createElement('div');
+      table.className = 'built-in-shelves';
+      table.dataset.builtInShelves = '';
+      const metric = metricSizes();
+      const shown = ft => (metric ? String(window.DraftFenLabels.mmTo(ft, 5))
+        : window.DraftFormatters.formatArchitecturalInches(ft * 12));
+      const parse = text => {
+        const parsed = (metric && parseMetricSize(text)) || window.DraftFormatters.parseArchitecturalLength(text);
+        return parsed && parsed.ok ? parsed.inches / 12 : null;
+      };
+      const input = (value, placeholder, aria, commit) => {
+        const el = document.createElement('input');
+        el.type = 'text';
+        el.className = 'prop-field';
+        el.value = value == null ? '' : shown(value);
+        if (placeholder) el.placeholder = placeholder;
+        el.setAttribute('aria-label', aria);
+        const was = el.value;
+        const apply = () => {
+          if (el.value === was) return;
+          const refusal = commit(el.value.trim());
+          if (refusal) { sayOnStrip(refusal); el.value = was; }
+        };
+        el.addEventListener('blur', apply);
+        el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
+        return el;
+      };
+      [...list].map((sh, i) => ({ sh, i })).reverse().forEach(({ sh, i }) => {
+        const row = document.createElement('div');
+        row.className = 'built-in-shelf-row';
+        row.dataset.builtInShelf = String(i);
+        const name = document.createElement('span');
+        name.className = 'props-title';
+        name.textContent = `SHELF ${i + 1}`;
+        const ht = input(sh.h, null, `SHELF ${i + 1} HEIGHT`, text => {
+          const feet = parse(text);
+          if (feet == null) return `${text} is not a height.`;
+          const no = heightOk(feet);
+          if (no) return no;
+          write(list.map((o, k) => (k === i ? { ...o, h: feet } : o)));
+          return null;
+        });
+        ht.dataset.builtInShelfHeight = String(i);
+        const dp = input(sh.own ? sh.d : null, shown(parts(f).depth), `SHELF ${i + 1} DEPTH`, text => {
+          if (!text) { write(list.map((o, k) => (k === i ? { ...o, own: false } : o))); return null; }
+          const feet = parse(text);
+          if (feet == null || !(feet > 0)) return `${text} is not a depth.`;
+          if (feet > parts(f).depth + 1e-6) return `${sizeText(feet)} is deeper than the piece (${sizeText(parts(f).depth)}): make DEPTH deeper first.`;
+          write(list.map((o, k) => (k === i ? { ...o, d: feet, own: Math.abs(feet - parts(f).depth) > 1e-6 } : o)));
+          return null;
+        });
+        dp.dataset.builtInShelfDepth = String(i);
+        const gone = document.createElement('button');
+        gone.type = 'button';
+        gone.className = 'sel-chip';
+        gone.dataset.builtInShelfRemove = String(i);
+        gone.textContent = '\u00d7';
+        gone.title = `Take SHELF ${i + 1} out`;
+        gone.disabled = list.length <= 1;
+        if (list.length <= 1) gone.title = 'The last shelf: delete the piece to take it away';
+        gone.addEventListener('click', () => {
+          if (list.length <= 1) return;
+          write(list.filter((_, k) => k !== i));
+        });
+        row.append(name, ht, dp, gone);
+        table.append(row);
+      });
+      const cap = document.createElement('div');
+      cap.className = 'built-in-shelf-row built-in-shelf-cap';
+      ['', 'HEIGHT', 'DEPTH', ''].forEach(word => {
+        const span = document.createElement('span');
+        span.textContent = word;
+        cap.append(span);
+      });
+      table.prepend(cap);
+      box.append(table);
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'sel-chip';
+      add.dataset.builtInShelfAdd = '';
+      add.textContent = '+ ADD SHELF';
+      add.title = 'A new shelf 1\'-6" over the top one';
+      add.addEventListener('click', () => {
+        const top = list.length ? list[list.length - 1].h : 1.5;
+        write([...list, { h: top + SHELF_STEP_FT, d: parts(f).depth, own: false }]);
+      });
+      const addRow = document.createElement('div');
+      addRow.className = 'chip-row';
+      addRow.append(add);
+      box.append(addRow);
+    } else if (shelfKinds) {
+      const note = document.createElement('div');
+      note.className = 'props-title';
+      note.textContent = 'SHELVES: pick one piece to edit its shelves';
+      box.append(note);
+    }
+    // THE ROD: a CLOSET SHELF's goes on or off; a ROD is all rod.
+    if (every('closetshelf')) {
+      box.append(propRow('ROD', [['on', 'ON'], ['off', 'OFF']],
+        agreedOn(items, f => (f.rodOn === false ? 'off' : 'on')), id => {
+          commitFixtureEdits(items.map(f => ({ item: f, patch: { rodOn: id === 'off' ? false : null } })));
+        }));
+    }
+    if (every('rod') || (every('closetshelf') && items.every(f => f.rodOn !== false))) {
+      box.append(field('ROD HEIGHT', f => parts(f).rod.h, feet => {
+        const no = heightOk(feet);
+        if (no) return no;
+        commitFixtureEdits(items.map(f => ({ item: f, patch: { rodH: feet } })));
+        return null;
+      }));
+    }
+    if (every('closetshelf') && items.every(f => f.rodOn !== false)) {
+      box.append(field('ROD OFF WALL', f => parts(f).rod.off, feet => {
+        if (!(feet > 0)) return 'The rod hangs out from the wall: more than zero.';
+        commitFixtureEdits(items.map(f => ({ item: f, patch: { rodOff: feet } })));
+        return null;
+      }));
+    }
+    return box;
+  };
   const fixturePropsNode = items => {
     const FG = window.DraftFixtureGeometry;
     const box = document.createElement('div');
@@ -4548,18 +4734,29 @@
     };
     const field = (label, read, commit) =>
       propField(label, agreedOn(items, read), commit, showSelectionProps, { inches: true });
-    box.append(field('WIDTH', f => Number(f.width) || 0, feet => {
+    // A BUILT-IN NAMES ITS SIZES FOR WHAT THEY ARE (jb, 29 Nov 2026): a
+    // SIDE PANEL's width along the wall is its THICKNESS, a ROD's width is
+    // its LENGTH and its depth how far OFF the WALL it hangs.
+    const allKind = id => items.every(f => f.kind === id);
+    const widthWord = allKind('sidepanel') ? 'THICKNESS' : allKind('rod') ? 'LENGTH' : 'WIDTH';
+    const depthWord = allKind('rod') ? 'OFF WALL' : 'DEPTH';
+    box.append(field(widthWord, f => Number(f.width) || 0, feet => {
       if (!(feet > 0)) return 'A fixture needs a width greater than zero.';
       if (items.some(f => feet > hostLen(f) - 0.02)) return `${sizeText(feet)} is longer than the wall it rides.`;
       commitFixtureEdits(items.flatMap(f => [{ item: f, patch: { width: feet } },
         ...(f.kind === 'island' ? islandPiecePatches(f, Number(f.offset) || 0, feet) : [])]));
       return null;
     }));
-    box.append(field('DEPTH', f => Number(f.depth) || 0, feet => {
+    box.append(field(depthWord, f => Number(f.depth) || 0, feet => {
       if (!(feet > 0)) return 'A fixture needs a depth greater than zero.';
-      commitFixtureEdits(items.map(f => ({ item: f, patch: { depth: feet } })));
+      // A shelf of its own depth deeper than the new DEPTH comes back to it:
+      // DEPTH is the deepest the piece reaches, its outline on the plan.
+      commitFixtureEdits(items.map(f => ({ item: f, patch: { depth: feet,
+        ...(Array.isArray(f.shelves) && f.shelves.some(sh => Number(sh.d) > feet)
+          ? { shelves: f.shelves.map(sh => (Number(sh.d) > feet ? { h: sh.h } : { ...sh })) } : {}) } })));
       return null;
     }));
+    if (FG?.isBuiltIn && items.every(f => FG.isBuiltIn(f))) box.append(builtInPropsNode(items, field));
     // A SINK IN THE CABINET OR NOT (jb, 27 Nov 2026: "allow the user to
     // either ADD a sink to a CABINET or REMOVE a sink from a SINK CABINET").
     // The two are one piece with the sink on or off: the kind changes in

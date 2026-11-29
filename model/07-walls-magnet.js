@@ -1832,6 +1832,120 @@
     if (!best) return null;
     return { k: k + best.gap, lit: { pt: { x: best.v.x, y: 0, z: best.v.z }, corner: best.v, node: true } };
   };
+  // ── A DOOR OR WINDOW SLIDING ALONG ITS WALL CATCHES (jb, 29 Nov 2026) ──
+  //
+  // "when i start to move the door the SNAPS stop working, can you make
+  // them work when i'm moving the doors and windows". An opening only ever
+  // goes along its wall, so a catch moves it along the wall only: one of its
+  // three marks -- either jamb or its centre -- goes to the target's spot
+  // along the wall, and the opening never leaves its wall.
+  //
+  // Two catches, the MOVE's order (moveSeek): THE HAND FIRST -- a node or a
+  // corner under the cursor, anywhere on the plan (a dimension's midpoint
+  // drawn out in the room, the centre of a window across the room), puts
+  // the opening's nearest mark square across from it, with a dashed guide
+  // out to it. Else THE MARKS THEMSELVES, against what stands in the wall:
+  // a crossing wall's face corner, a wall end, a dimension's midpoint or
+  // DIVIDE point on the wall's string, by the one snap rule (catchShare).
+  // The bearing clamp has the last word: a catch it would pull back is no
+  // catch, and the next nearest is tried. Ctrl held, or SNAP off, nothing.
+  //
+  // THE TARGETS ARE TAKEN ONCE, AT THE PRESS: the AUTO DIMS strings follow
+  // the opening live, and their midpoints with them, so a string that
+  // measures to this opening is left out -- a target that moves with the
+  // hand would only ever pull it further.
+  const openingSlideFrame = host => {
+    const len = Math.hypot(host.end.x - host.start.x, host.end.z - host.start.z);
+    if (!(len > 1e-6)) return null;
+    const u = { x: (host.end.x - host.start.x) / len, z: (host.end.z - host.start.z) / len };
+    const n = { x: -u.z, z: u.x };
+    const s = host.start;
+    return { len, u, n,
+      along: p => (p.x - s.x) * u.x + (p.z - s.z) * u.z,
+      across: p => (p.x - s.x) * n.x + (p.z - s.z) * n.z,
+      at: t => ({ x: s.x + u.x * t, z: s.z + u.z * t }) };
+  };
+  const OPENING_DIM_TOUCH_FT = 0.02;
+  const openingSlideMagnet = (opening, host) => {
+    const G = window.DraftGeometry2D;
+    const frame = openingSlideFrame(host);
+    if (!frame) return null;
+    const t = openingThicknessFt()(host);
+    const { startOff, endOff } = G?.wallFaceOffsets ? G.wallFaceOffsets(host, t) : { startOff: -t / 2, endOff: t / 2 };
+    const half = (Number(opening.width) || 0) / 2;
+    const o = Number(opening.offset) || 0;
+    const marks = [o - half, o, o + half];
+    // A STRING THAT MEASURES TO THIS OPENING follows it: its marks are out.
+    const R = window.DraftRender2D;
+    const followsIt = dim => [dim.start, dim.end].some(p => p
+      && Math.abs(frame.across(p)) <= Math.abs(startOff) + Math.abs(endOff) + 0.5
+      && marks.some(m => Math.abs(frame.along(p) - m) < OPENING_DIM_TOUCH_FT));
+    const out = R?.dimensionDividePoints2D ? shownDimensions().filter(followsIt)
+      .flatMap(dim => R.dimensionDividePoints2D(dim)) : [];
+    const kept = v => v && Number.isFinite(v.x) && Number.isFinite(v.z)
+      && !out.some(p => Math.abs(p.x - v.x) < 1e-6 && Math.abs(p.z - v.z) < 1e-6);
+    // AND EVERY OTHER OPENING'S JAMBS AND CENTRE on this plan, on its wall's
+    // line, as corners: a window lines up over one across the room.
+    const others = [];
+    try {
+      openingsOn(walls()).forEach(({ opening: other }) => {
+        if (other === opening) return;
+        const wall = walls().find(w => String(w.id) === String(other.wallId));
+        const f = wall && openingSlideFrame(wall);
+        if (!f) return;
+        const oh = (Number(other.width) || 0) / 2, oo = Number(other.offset) || 0;
+        [oo - oh, oo, oo + oh].forEach(m => { const p = f.at(m); others.push({ x: p.x, y: 0, z: p.z }); });
+      });
+    } catch { /* no openings to line up with */ }
+    return { frame, startOff, endOff,
+      nodes: nodeEnds({ faces: false }).filter(kept),
+      corners: [...actLikeNodes().filter(kept), ...others],
+      segs: [] };
+  };
+  // `wanted` is where the hand would put the opening's centre (its offset);
+  // `cursor` is the hand. `{ offset, lit }`, or null when nothing catches.
+  const openingSlideSeek = (md, wanted, cursor) => {
+    if (!snapLive()) return null;
+    const { opening, host } = md;
+    const magnet = (md.magnet ||= openingSlideMagnet(opening, host));
+    if (!magnet) return null;
+    const { frame } = magnet;
+    const half = (Number(opening.width) || 0) / 2;
+    const ks = [-half, 0, half];
+    const clamp = o => window.DraftGeometry2D.clampOpeningToWall(host, o, opening.width, {
+      walls: walls(), thicknessFt: openingThicknessFt() })?.offset;
+    const held = o => { const c = clamp(o); return c != null && Math.abs(c - o) < 1e-6; };
+    const lo = Math.min(magnet.startOff, magnet.endOff), hi = Math.max(magnet.startOff, magnet.endOff);
+    const slack = reachFt(NODE_REACH);
+    const inWall = v => { const a = frame.across(v); return a >= lo - slack && a <= hi + slack; };
+    // THE DASHED GUIDE only out to a target off the wall: one in it is seen.
+    const litFor = (v, node, o, k) => {
+      const on = frame.at(o + k);
+      const guide = !inWall(v) ? { from: on, to: { x: v.x, z: v.z } } : null;
+      return { pt: { x: v.x, y: 0, z: v.z }, corner: v, node, ...(guide ? { guide } : {}) };
+    };
+    // THE HAND'S OWN CATCH: the mark nearest the target goes across from it.
+    const hand = cursor ? strongerPoint(cursor, magnet.nodes, magnet.corners) : null;
+    if (hand) {
+      const t = frame.along(hand.v);
+      const k = ks.reduce((best, kk) => (Math.abs(wanted + kk - t) < Math.abs(wanted + best - t) ? kk : best), ks[0]);
+      const o = t - k;
+      if (held(o)) return { offset: o, lit: litFor(hand.v, hand.node, o, k) };
+    }
+    // THE MARKS' CATCH, against what stands in the wall itself.
+    const offers = [];
+    [[magnet.nodes, NODE_REACH, true], [magnet.corners, CORNER_REACH, false]].forEach(([list, kind, node]) => list.forEach(v => {
+      if (!inWall(v)) return;
+      const t = frame.along(v);
+      ks.forEach(k => {
+        const share = catchShare(Math.abs(t - (wanted + k)), kind);
+        if (share < Infinity) offers.push({ share: share - (node ? 1e-9 : 0), o: t - k, k, v, node });
+      });
+    }));
+    offers.sort((a, b) => a.share - b.share);
+    const hit = offers.find(h => held(h.o));
+    return hit ? { offset: hit.o, lit: litFor(hit.v, hit.node, hit.o, hit.k) } : null;
+  };
   // THE HALF-INCH CORNERS OF EVERY FIXTURE ON THE LEVEL, kept for the frame:
   // nodeEnds is asked on every pointer move, and a fixture's geometry does not
   // change between two paints.

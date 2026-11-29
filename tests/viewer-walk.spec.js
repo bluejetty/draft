@@ -122,14 +122,16 @@ test('the thumb pad steers: a bit to the side turns you slowly as you walk on, r
   // Forward and a bit right: walks on and slowly turns right (yaw goes down).
   const bit = await run(0.35, -0.94, 1);
   expect(bit.z).toBeLessThan(8 - 2.5);
-  expect(bit.yaw).toBeLessThan(-3);
-  expect(bit.yaw).toBeGreaterThan(-20);
-  // Right over: turns much faster, and steps right too.
-  const over = await run(1, 0, 0.5);
-  expect(over.yaw).toBeLessThan(-40);
+  expect(bit.yaw).toBeLessThan(-0.5);
+  expect(bit.yaw).toBeGreaterThan(-5);   // a tiny bit at a time
+  // Right over: turns faster, easing in like a person leaning into a turn
+  // (about 17 degrees in the first second), and steps right too.
+  const over = await run(1, 0, 1);
+  expect(over.yaw).toBeLessThan(-10);
+  expect(over.yaw).toBeGreaterThan(-20);
   expect(over.x).toBeGreaterThan(0.5);
   // Left turns left.
-  expect((await run(-0.6, -0.8, 1)).yaw).toBeGreaterThan(5);
+  expect((await run(-0.6, -0.8, 1)).yaw).toBeGreaterThan(3);
   // The real pad, by mouse: push the knob right and you turn right.
   await p.evaluate(() => { DraftViewerWalk.standAt(0, 9.145833333333334, 8, 'floor', 'L5'); DraftViewerWalk.walker.yaw = 0; });
   const pad = await p.locator('#walk-pad').boundingBox();
@@ -141,13 +143,53 @@ test('the thumb pad steers: a bit to the side turns you slowly as you walk on, r
   await p.mouse.up();
   const yaw = await p.evaluate(() => DraftViewerWalk.walker.yaw);
   expect(yaw).toBeGreaterThan(180);
-  expect(yaw).toBeLessThan(355);
+  expect(yaw).toBeLessThan(359);
+  // Let go and the turn settles out within a second.
+  await p.waitForTimeout(1000);
+  const settled = await p.evaluate(() => DraftViewerWalk.walker.yaw);
+  await p.waitForTimeout(300);
+  expect(await p.evaluate(() => DraftViewerWalk.walker.yaw)).toBe(settled);
   // D is still a plain sidestep: no turn.
   await p.evaluate(() => { DraftViewerWalk.walker.yaw = 0; });
   await p.keyboard.down('d');
   await p.waitForTimeout(300);
   await p.keyboard.up('d');
   expect(await p.evaluate(() => DraftViewerWalk.walker.yaw)).toBe(0);
+});
+
+test('the thumb pad sits bottom centre with its foot under the bone: the bone still takes its clicks, the pad still steers', async ({ page: p }) => {
+  // jb, 29 Nov 2026: "move the joystick to centered with the bone button, and
+  // it can slide under the button ... the user still should be able to move
+  // the joystick and won't interfere".
+  for (const size of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+    await p.setViewportSize(size);
+    await viewer(p);
+    await p.evaluate(() => { DraftViewerWalk.start(); DraftViewerWalk.standAt(0, 9.145833333333334, 8, 'floor', 'L5'); DraftViewerWalk.walker.yaw = 0; });
+    const pad = await p.locator('#walk-pad').boundingBox();
+    const bone = await p.locator('#bone-foot').boundingBox();
+    const knob = await p.locator('#walk-knob').boundingBox();
+    // Centred on each other, the bone over the pad's foot, the knob clear above it.
+    expect(Math.abs((pad.x + pad.width / 2) - (bone.x + bone.width / 2))).toBeLessThan(2);
+    expect(bone.y).toBeLessThan(pad.y + pad.height);
+    expect(bone.y).toBeGreaterThan(pad.y + pad.height / 2);
+    expect(knob.y + knob.height).toBeLessThan(bone.y);
+    // What is on top at the bone's middle is the bone.
+    const top = await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('#bone-foot'), [bone.x + bone.width / 2, bone.y + bone.height / 2]);
+    expect(top).toBe(true);
+    // The pad, pushed up from its middle: you walk forward.
+    const cx = pad.x + pad.width / 2, cy = pad.y + pad.height / 2;
+    await p.mouse.move(cx, cy);
+    await p.mouse.down();
+    await p.mouse.move(cx, cy - 40, { steps: 3 });
+    await p.waitForTimeout(300);
+    await p.mouse.up();
+    expect(await p.evaluate(() => DraftViewerWalk.walker.z)).toBeLessThan(7.5);
+    // A click on the bone opens the bones card and does not walk you.
+    const z = await p.evaluate(() => DraftViewerWalk.walker.z);
+    await p.mouse.click(bone.x + bone.width / 2, bone.y + bone.height / 2);
+    await expect(p.locator('#bone-foot')).toHaveAttribute('aria-expanded', 'true');
+    expect(await p.evaluate(() => DraftViewerWalk.walker.z)).toBe(z);
+  }
 });
 
 test('walls and windows stop you; a doorway lets you through and up into the house', async ({ page: p }) => {

@@ -161,7 +161,7 @@
         // Glass shows the sky it catches, so a window on the shady side
         // stays blue instead of going grey: it takes little of the shading.
         const k = t.clear ? 0.85 + 0.15 * lam : look.ambient + (1 - look.ambient) * lam;
-        const cut = inside ? hexRgb(look.cutColour || '#4a4744') : null;
+        const cut = inside ? hexRgb(look.cutColour || '#000000') : null;
         const r = cut ? cut[0] : Math.min(255, Math.round(t.colour[0] * k));
         const g = cut ? cut[1] : Math.min(255, Math.round(t.colour[1] * k));
         const b = cut ? cut[2] : Math.min(255, Math.round(t.colour[2] * k));

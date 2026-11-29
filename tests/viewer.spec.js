@@ -552,6 +552,11 @@ test('a SECTION keeps one side of the cut, and FLIP the other', async ({ page: p
   expect(await p.evaluate(() => DraftViewer.state.shown.length)).toBe(await p.evaluate(() => DraftViewer.state.faces.length));
 });
 
+test('the cut colour is solid black (jb, 29 Nov 2026)', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  expect(await p.evaluate(() => DraftViewer.LOOK.cutColour)).toBe('#000000');
+});
+
 test('what a section cuts open is drawn in the cut colour on the plain painter', async ({ page: p }) => {
   await openViewer(p, 'plain');
   const centre = await p.evaluate(() => {
@@ -831,9 +836,73 @@ test('the print house is closed solids: openings open, roofs slabs, walls thicke
   expect(Object.values(open).every(v => v === 0), JSON.stringify(open)).toBe(true);
 });
 
-test('PRINT MODEL lists the lift-off pieces at the scale, writes a 3MF a slicer reads, and takes 1 bone', async ({ page: p }) => {
+// EVERY HOUSE CLOSES (jb, 29 Nov 2026: a print shop must take the file).
+// The test above watches one house; TIMBER's floor strip at a 2 1/2" notch
+// and MOVIE's corner garage floor were left open and nothing saw it. Every
+// drawing in proto/ now builds a print house with no open edge.
+test('every proto drawing builds a print house with no open edge', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  const names = fs.readdirSync(path.join(ROOT, 'proto')).filter(n => n.endsWith('.draft'));
+  const open = {};
+  for (const name of names) {
+    const saved = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', name), 'utf8'));
+    const faces = await p.evaluate(s => DraftHouseMesh.build(s, { print: { minFt: DraftPrintModel.minFtAt(96) } })
+      .faces.map(f => f.pts.map(q => [q.x, q.y, q.z])), saved);
+    const n = openEdges(faces);
+    if (n) open[name] = n;
+  }
+  expect(names.length).toBeGreaterThan(20);
+  expect(open).toEqual({});
+});
+
+// ONE SOLID A PIECE (jb, 29 Nov 2026: "go for it !"). The written file has
+// each piece merged into one solid (manifold-3d, vendor/): in the 3MF every
+// edge is met by exactly one edge running back, no edge is shared by four
+// faces, the corners all join up into one body, and the colours survive.
+test('PRINT MODEL writes each piece as one strict solid, in colour', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  for (const [name, lumps] of [['repro-jb-timberhouse-notches.draft', [1, 1, 1, 1]], ['repro-movie-2storey-garage.draft', [1, 1, 1, 2]]]) {
+    const saved = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', name), 'utf8'));
+    const r = await p.evaluate(async s => {
+      const placed = DraftPrintModel.prepare(s, { ratio: 96, split: 'lift' });
+      const f = await DraftPrintModel.write(placed, 'house', '3mf');
+      const z = await DraftZipBundle.readZip(f.blob);
+      const doc = new DOMParser().parseFromString(new TextDecoder().decode(z.find(e => e.name === '3D/3dmodel.model').bytes), 'application/xml');
+      const colours = doc.getElementsByTagName('base').length;
+      return { merged: f.merged, colours, objects: [...doc.getElementsByTagName('object')].map(o => {
+        const t = [...o.getElementsByTagName('triangle')].map(e => ['v1', 'v2', 'v3'].map(a => Number(e.getAttribute(a))));
+        const dir = new Map(), und = new Map();
+        t.forEach(([a, b, c]) => [[a, b], [b, c], [c, a]].forEach(([x, y]) => {
+          dir.set(`${x}>${y}`, (dir.get(`${x}>${y}`) || 0) + 1);
+          const k = x < y ? `${x}-${y}` : `${y}-${x}`;
+          und.set(k, (und.get(k) || 0) + 1);
+        }));
+        let unpaired = 0;
+        dir.forEach((n, k) => { const [x, y] = k.split('>'); if ((dir.get(`${y}>${x}`) || 0) !== n) unpaired += 1; });
+        const shared = [...und.values()].filter(n => n !== 2).length;
+        // Bodies: corners joined by triangles.
+        const up = new Map();
+        const find = x => { while (up.has(x) && up.get(x) !== x) x = up.get(x); return x; };
+        t.forEach(([a, b, c]) => { [a, b, c].forEach(v => { if (!up.has(v)) up.set(v, v); }); up.set(find(b), find(a)); up.set(find(c), find(a)); });
+        const bodies = new Set([...up.keys()].map(find)).size;
+        return { name: o.getAttribute('name'), unpaired, shared, bodies };
+      }) };
+    }, saved);
+    expect(r.merged, name).toBe(true);
+    expect(r.colours, `${name} keeps its colours`).toBeGreaterThan(3);
+    expect(r.objects.map(o => o.name)).toEqual(['FOUNDATION', 'MAIN FL', '2ND FL', 'ROOF']);
+    r.objects.forEach(o => {
+      expect(o.unpaired, `${name} ${o.name} closed`).toBe(0);
+      expect(o.shared, `${name} ${o.name} no edge on four faces`).toBe(0);
+    });
+    // The garage's roof does not touch the house's: two bodies, honestly.
+    expect(r.objects.map(o => o.bodies), name).toEqual(lumps);
+  }
+});
+
+test('PRINT MODEL lists the lift-off pieces at the scale, writes a 3MF a slicer reads, and takes 5 bones', async ({ page: p }) => {
   await viewerWithPicker(p);
-  await wallet(p, 3);
+  await wallet(p, 7);
   await p.locator('#print-open').click();
   await expect(p.locator('#print')).toBeVisible();
   // Defaults: 1/8" = 1', LIFT-OFF, 3MF.
@@ -841,7 +910,7 @@ test('PRINT MODEL lists the lift-off pieces at the scale, writes a 3MF a slicer 
   await expect(p.locator('[data-split="lift"]')).toHaveClass(/lit/);
   await expect(p.locator('[data-piece]')).toHaveText([/^FOUNDATION: /, /^MAIN FL: /, /^2ND FL: /, /^ROOF: /]);
   await expect(p.locator('[data-print-fit]')).toHaveText('At 1/8" = 1\' every piece fits a 250 mm bed.');
-  await expect(p.locator('[data-print-toll]')).toHaveText('Costs 1 bone (you have 3).');
+  await expect(p.locator('[data-print-toll]')).toHaveText('Costs 5 bones (you have 7).');
   const at96 = await p.evaluate(() => DraftViewer.state.printPlaced.map(pc => pc.size));
   // Twice the scale, twice the size, and too big for the bed.
   await p.locator('[data-scale="48"]').click();
@@ -863,7 +932,7 @@ test('PRINT MODEL lists the lift-off pieces at the scale, writes a 3MF a slicer 
       return { ...h, createWritable: async () => ({ write: async b => { await w.write(b); res(Array.from(new Uint8Array(await b.arrayBuffer()))); }, close: async () => {} }) }; };
   }));
   await p.locator('#print-go').click();
-  await expect(p.locator('[data-print-toll]')).toHaveText('Saved repro-movie-2storey-garage-print.3mf (1 bone, 2 left).');
+  await expect(p.locator('[data-print-toll]')).toHaveText('Saved repro-movie-2storey-garage-print.3mf (5 bones, 2 left).');
   expect(await bonesLeft(p)).toBe(2);
   const bytes = await blob;
   const r = await p.evaluate(async bytes => {
@@ -902,7 +971,7 @@ test('PRINT MODEL lists the lift-off pieces at the scale, writes a 3MF a slicer 
 
 test('PRINT MODEL: STL pieces in a zip, ONE PIECE as one STL, refused at 0 bones', async ({ page: p }) => {
   await viewerWithPicker(p);
-  await wallet(p, 2);
+  await wallet(p, 10);
   await p.locator('#print-open').click();
   await p.locator('[data-print-format="stl"]').click();
   await p.locator('#print-go').click();
@@ -917,9 +986,9 @@ test('PRINT MODEL: STL pieces in a zip, ONE PIECE as one STL, refused at 0 bones
   await p.locator('[data-split="one"]').click();
   await expect(p.locator('[data-piece]')).toHaveText([/^HOUSE: /]);
   await p.locator('#print-go').click();
-  await expect(p.locator('[data-print-toll]')).toHaveText('Saved repro-movie-2storey-garage-print.stl (1 bone, 0 left).');
+  await expect(p.locator('[data-print-toll]')).toHaveText('Saved repro-movie-2storey-garage-print.stl (5 bones, 0 left).');
   await p.locator('#print-go').click();
-  await expect(p.locator('[data-print-toll]')).toHaveText(/A print file costs 1 bone and you have 0\./);
+  await expect(p.locator('[data-print-toll]')).toHaveText(/A print file costs 5 bones and you have 0\./);
   expect(await p.evaluate(() => window.__files.length), 'nothing written at 0').toBe(2);
 });
 
@@ -1193,7 +1262,7 @@ test('the grass sits on 3 feet of brown dirt, hatched, and a SECTION cuts it', a
     const grade = grass[0].pts[0].y;
     const sides = dirt.filter(f => f.tex);
     const bottoms = dirt.filter(f => !f.tex);
-    const hatch = y => window.DraftFinishTexture.shadeAt(sides[0].finish, y, y, 0.001);
+    const hatch = y => window.DraftFinishTexture.shadeAt(sides[0].finish, 0.37 * y, y, 0.001);
     // Along a diagonal of the first cell: on a line and between lines.
     const samples = [];
     for (let i = 0; i < 400; i += 1) samples.push(hatch(0.4 + i * 0.0018));
@@ -1212,6 +1281,33 @@ test('the grass sits on 3 feet of brown dirt, hatched, and a SECTION cuts it', a
         const mid = { x: (V.dirt.box.minX + V.dirt.box.maxX) / 2, z: (V.dirt.box.minZ + V.dirt.box.maxZ) / 2 };
         return n.x * (c.x - mid.x) + n.z * (c.z - mid.z) > 0; }),
       darkest: Math.min(...samples), lightest: Math.max(...samples),
+      // jb's earth hatch (his 142 MAZ section sheet): across the long lines,
+      // four lines 3 1/4" apart, then a 3-space band of rungs; along a rung
+      // band, rungs 3 1/4" apart. On the 45, a step of t in s and -t in y
+      // crosses the long lines square.
+      across: (() => {
+        const F = window.DraftFinishTexture, fin = sides[0].finish, hits = [];
+        let was = false;
+        for (let i = 0; i < 4000; i += 1) {
+          const t = i * 0.001, on = F.shadeAt(fin, -t / Math.SQRT2, t / Math.SQRT2 + 3.28 / 12 / Math.SQRT2, 0.001) < 0.9;
+          if (on && !was) hits.push(t);
+          was = on;
+        }
+        return hits;
+      })(),
+      // Up the 45 inside a rung band: rungs every 3 1/4".
+      along: (() => {
+        const F = window.DraftFinishTexture, fin = sides[0].finish, d = 3.28 / 12, hits = [];
+        let was = false;
+        for (let i = 0; i < 1200; i += 1) {
+          const t = i * 0.001, b = 4.5 * d;
+          const sv = (t - b) / Math.SQRT2, yv = (t + b) / Math.SQRT2;
+          const on = F.shadeAt(fin, sv, yv, 0.001) < 0.9;
+          if (on && !was) hits.push(t);
+          was = on;
+        }
+        return hits;
+      })(),
       colour: dirt[0].colour, groups: [...new Set(dirt.map(f => f.group))],
       // Framed on the house, not the 15' of ground round it.
       fitsHouse: V.bounds.lo.x > V.dirt.box.minX + 10,
@@ -1232,6 +1328,13 @@ test('the grass sits on 3 feet of brown dirt, hatched, and a SECTION cuts it', a
   expect(r.lightest).toBe(1);
   expect(r.darkest).toBeLessThan(0.75);
   expect(r.darkest).toBeGreaterThan(0.4);
+  const gaps = list => list.slice(1).map((t, i) => +(t - list[i]).toFixed(2));
+  // Four long lines 3 1/4" apart, a band three spaces wide, four again.
+  const across = gaps(r.across), band = across.indexOf(0.82);
+  expect(band).toBeGreaterThanOrEqual(0);
+  expect(across.slice(band, band + 5)).toEqual([0.82, 0.27, 0.27, 0.27, 0.82]);
+  expect(new Set(gaps(r.along).slice(1))).toEqual(new Set([0.27]));
+  expect(r.along.length).toBeGreaterThan(3);
   expect(r.groups).toEqual(['ground']);
   expect(r.fitsHouse).toBe(true);
   // The cut through the middle crosses the house: dirt either side of it,

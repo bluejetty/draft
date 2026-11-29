@@ -12,7 +12,11 @@
   'use strict';
 
   const $ = id => document.getElementById(id);
-  const LOOK = { background: '#dfe6ee', ambient: 0.42, edges: true, textures: true, section: false, cutColour: '#4a4744' };
+  // THE CUT IS SOLID BLACK (jb, 29 Nov 2026: "maybe all the cut surface we
+  // could just go BLACK ... don't worry about showing the seperate foundation
+  // and wood walls"): every wall, floor and footing a SECTION opens reads as
+  // poché, not as an empty grey box.
+  const LOOK = { background: '#dfe6ee', ambient: 0.42, edges: true, textures: true, section: false, cutColour: '#000000' };
   const PAINTER_KEY = 'draft-viewer-painter';
 
   const state = {
@@ -30,6 +34,11 @@
     hidden: new Set(),   // group ids switched off
     cut: { axis: 'off', at: 0.5, flip: false },
     shown: [],           // the faces the painter has now (levels and cut applied)
+    // THE LENS (lens.js, jb 29 Nov 2026): how wide the camera sees, in
+    // degrees top to bottom, one for turning the house round and one for
+    // WALK. These are the lenses the viewer always had, so nothing changes
+    // until the LENS slider is moved.
+    lens: { orbit: 40, walk: 65 },
   };
 
   // THE NAME FOLLOWS THE SKIN (jb, 26 Nov 2026: "ROUGH 3D / RUFF 3D"). The
@@ -230,7 +239,7 @@
     state.counts = built.counts;
     state.stack = built.stack;
     state.name = name || 'drawing';
-    state.camera = window.DraftViewerCamera.fit(built.bounds);
+    state.camera = withLens(window.DraftViewerCamera.fit(built.bounds));
     state.bounds = built.bounds;
     state.dirt = built.dirt || null;
     state.groups = built.groups || [];
@@ -332,8 +341,18 @@
       lo = { x: Math.min(lo.x, p.x), y: Math.min(lo.y, p.y), z: Math.min(lo.z, p.z) };
       hi = { x: Math.max(hi.x, p.x), y: Math.max(hi.y, p.y), z: Math.max(hi.z, p.z) };
     }));
-    state.camera = window.DraftViewerCamera.fit({ lo, hi });
+    state.camera = withLens(window.DraftViewerCamera.fit({ lo, hi }));
     redraw();
+  }
+
+  // The camera FIT and a newly opened house get, at the LENS chosen: pulled
+  // in or out so the house fills the window the same at any lens (at the
+  // NORMAL lens exactly the camera it always was).
+  function withLens(cam) {
+    const fov = state.lens.orbit;
+    if (!(fov > 0) || fov === cam.fov) return cam;
+    const t = d => Math.tan(d * Math.PI / 360);
+    return { ...cam, fov, dist: cam.dist * t(cam.fov) / t(fov) };
   }
 
   // ── EXPORT ─────────────────────────────────────────────────────────────
@@ -468,12 +487,12 @@
   //
   // Phase 6 (jb, 26 Nov 2026: "go Sir !!"). The panel builds the print house
   // (print-model.js) at the scale picked, lists each piece's size on the bed,
-  // and writes a 3MF or STL for 1 bone, taken once the file is written, the
+  // and writes a 3MF or STL for 5 bones (bone-wallet.js COSTS), taken once the file is written, the
   // same rule as EXPORT. What prints is the levels switched on.
   const PRINT_KEY = 'draft-viewer-print';
   const printCost = () => {
     const W = window.DraftBoneWallet;
-    return W && W.COSTS.printModel ? W.COSTS.printModel : 1;
+    return W && W.COSTS.printModel ? W.COSTS.printModel : 5;
   };
   function printPrefs() {
     let got = {};

@@ -1357,12 +1357,18 @@
           // drafter to trace a 6" strip to move a window three feet.
           const along = ((raw.x - wall.start.x) * dx + (raw.z - wall.start.z) * dz)
             / (length * length) * length;
+          // AND IT CATCHES as it slides (jb, 29 Nov 2026: "when i start to
+          // move the door the SNAPS stop working"; openingSlideSeek) -- a
+          // catch is already inside the clamp.
+          md.cursor = raw;
+          const caught = openingSlideSeek(md, along, raw);
+          md.lit = caught ? caught.lit : null;
           // CLAMPED EVERY EVENT, not checked at the end. The clamp is what
           // keeps the bearing under the lintel, and an opening allowed to run
           // off the end and be pulled back on release would be a drawing that
           // was briefly impossible -- and would stay impossible if the drag
           // ended off-canvas.
-          const clamped = G.clampOpeningToWall(wall, along, md.opening.width, {
+          const clamped = caught ? { offset: caught.offset } : G.clampOpeningToWall(wall, along, md.opening.width, {
             walls: walls(),
             thicknessFt: openingThicknessFt(),
           });

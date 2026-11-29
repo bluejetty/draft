@@ -129,6 +129,34 @@ if (!window.DraftFixtureKinds) {
     // fireplaceParts); it sits tight to the framing, no half inch.
     { id: 'fireplace', label: 'FIREPLACE', group: 'LIVING', widthFt: 5, depthFt: 19 / 12, casework: false, run: false,
       note: 'Gas fireplace — click it onto a 2x4 or 2x6 wall; the front faces the room with the opening, frame, glass and threshold. Change WIDTH, DEPTH, OPENING and THRESHOLD in OBJ / PROP.' },
+    // BUILT-INS (jb, 28-29 Nov 2026: "i need a ability to make 'shelf' and
+    // will need side of shelf too sometimes ... and i guess will need a bar
+    // for cloths hanging"). 3/4" wood, wood colour on plan, each at a height
+    // the drafter sets in OBJ / PROP; fixture-geometry.js builtInParts holds
+    // their defaults. Named WOOD / PANTRY / CLOSET SHELF, never plain SHELF:
+    // + SHELF and the SHELVES strip are the stored-drawings shelf. They sit
+    // on the BEDROOM row as ONE chip, BUILT-INS, beside CLOSET, the four in
+    // its pop-up like the sinks' (BUILT_IN_KIND_IDS below), so the BUILD
+    // pane still fits the rail at 1366x768.
+    //   PANTRY SHELF  two clicks along a wall; 1'-10" deep, shelves at
+    //                 3'-0", 4'-6" and 6'-0" (jb: "default 1-10 dp and make
+    //                 the shelves default 3' / 4'6 / 6'").
+    //   CLOSET SHELF  two clicks along a wall; one shelf at 6'-0", its edge
+    //                 1'-6" off the back wall, and a ROD 1'-0" off it at
+    //                 5'-6" (jb: "rail ... at 1' from the back wall and edge
+    //                 of shelf at 1'6 from back DEFAULT", "rod lets go 5-6").
+    //   SIDE PANEL    one click onto a wall: the 3/4" end board of a run of
+    //                 shelves, standing out from the wall, 6'-0" tall.
+    //   ROD           two clicks along a wall: a hanging rod on its own,
+    //                 1'-0" off the wall at 5'-6", a light dashed line.
+    { id: 'pantryshelf', label: 'PANTRY SHELF', group: 'BEDROOM', widthFt: 4, depthFt: 22 / 12, casework: false, run: true,
+      note: 'Pantry shelves — two clicks along a wall set the run; 3/4" wood shelves 1\'-10" deep at 3\'-0", 4\'-6" and 6\'-0". Add, remove or move shelves and change the depth in OBJ / PROP.' },
+    { id: 'closetshelf', label: 'CLOSET SHELF', group: 'BEDROOM', widthFt: 4, depthFt: 1.5, casework: false, run: true,
+      note: 'Closet shelf and rod — two clicks along a wall set the run; a 3/4" shelf 1\'-6" deep at 6\'-0" and a rod 1\'-0" off the wall at 5\'-6". Change them in OBJ / PROP.' },
+    { id: 'sidepanel', label: 'SIDE PANEL', group: 'BEDROOM', widthFt: 0.75 / 12, depthFt: 22 / 12, casework: false, run: false,
+      note: 'Side panel — click it onto a wall: a 3/4" wood board standing out from the wall, 1\'-10" deep and 6\'-0" tall. Change the depth and height in OBJ / PROP.' },
+    { id: 'rod', label: 'ROD', group: 'BEDROOM', widthFt: 4, depthFt: 1, casework: false, run: true,
+      note: 'Hanging rod — two clicks along a wall set its length; 1\'-0" off the wall at 5\'-6". Change the height and distance off the wall in OBJ / PROP.' },
   ];
 
   // The old page's own fallback, carried with it: an unknown id answers with
@@ -171,11 +199,15 @@ if (!window.DraftFixtureKinds) {
   // it on hover. A sink added to this list joins the pop-up by itself, and
   // OBJ / PROP's SINK TYPE offers the same list.
   const SINK_KIND_IDS = ['sinkbase', 'sink', 'laundrysink', 'mopsink'];
+  // THE BUILT-INS CHIP (jb, 29 Nov 2026), the same way: a press arms the
+  // CLOSET SHELF, hover offers the four.
+  const BUILT_IN_KIND_IDS = ['closetshelf', 'pantryshelf', 'sidepanel', 'rod'];
 
   window.DraftFixtureKinds = Object.freeze({
     FIXTURE_KINDS: Object.freeze(FIXTURE_KINDS.map(kind => Object.freeze({ ...kind }))),
     STORABLE_KIND_IDS: Object.freeze(STORABLE_KIND_IDS),
     SINK_KIND_IDS: Object.freeze(SINK_KIND_IDS),
+    BUILT_IN_KIND_IDS: Object.freeze(BUILT_IN_KIND_IDS),
     GROUPS: Object.freeze(GROUPS),
     kindFor,
     isKind,

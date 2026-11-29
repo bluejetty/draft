@@ -64,15 +64,17 @@ if (!window.DraftBoneWallet) {
   // to the downloads folder. Above DRIP_CAP, so the free drip alone never
   // reaches it: a DXF waits on a bought wallet (the server ledger, #52).
   // A 3D EXPORT from the viewer (viewer/, jb, 25 Nov 2026: "cost 1 bone")
-  // is 1 a file, taken once the file is written, and a PRINT MODEL file
-  // (phase 6) the same; turning the house round on screen is free.
+  // is 1 a file, taken once the file is written; turning the house round on
+  // screen is free. A PRINT MODEL file (phase 6) was 1 too, now 5 (jb, 29
+  // Nov 2026: "lets make it 15 for now" -- "actually lets just go 5 bones"),
+  // taken the same way, once the file is written.
   // TAKE PHOTO in the viewer (jb, 28 Nov 2026: "make a photo 1 bone too")
   // is 1 a picture, taken once the picture is saved.
   // The REAL ESTATE PLAN's one-sheet SAVE PDF (jb, 28 Nov 2026: "make the
   // real estate PDF 1 bone"); its PRINT is CONSTRUCTION LAYOUT's printPackage.
   const COSTS = Object.freeze({
     buildHouse: 1, saveToComputer: 1, saveZip: 5, emailBackup: 1, printPackage: 2, savePdf: 5, saveDxf: 15,
-    export3d: 1, printModel: 1, photo3d: 1, realEstatePdf: 1,
+    export3d: 1, printModel: 5, photo3d: 1, realEstatePdf: 1,
   });
   const STORAGE_KEY = 'draft-bone-wallet';
 

@@ -48,7 +48,7 @@
     const lambert = side => new THREE.MeshLambertMaterial({
       vertexColors: true, side, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     });
-    const backMat = new THREE.MeshBasicMaterial({ color: 0x4a4744, side: THREE.BackSide,
+    const backMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide,
       polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 
     // THE GLASS'S REFLECTION as a texture: the glass colour with a little of
