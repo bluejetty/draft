@@ -661,13 +661,13 @@
     // page does not act on is not one it writes. Destructured out of the
     // spread rather than overwritten with `undefined`, so the key is genuinely
     // absent from the OBJECT and not merely absent from its JSON.
-    const { board: _board, ...rest } = drawing;
     // THE CEILING PLAN IS NOT WRITTEN WHILE IT HOLDS NOTHING (jb, 29 Nov
     // 2026). Load puts it under ROOF (withCeilingLevel); a file opened and
     // saved untouched must come back key for key, so the level goes into the
     // file only once something is drawn on it, or a section is cut from it.
     const levels = ceilingHoldsSomething() || !Array.isArray(drawing.levels) ? drawing.levels
       : drawing.levels.filter(level => Number(level?.id) !== CEILING_LEVEL_ID);
+    const { board: _board, ...rest } = drawing;
     return {
       ...rest,
       ...(Array.isArray(drawing.levels) ? { levels } : {}),
