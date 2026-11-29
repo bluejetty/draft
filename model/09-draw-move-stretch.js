@@ -2074,7 +2074,7 @@
       const lone = selection.length === 1 && selection[0].type === 'fenestration' ? selection[0].item : null;
       const host = lone && walls().find(wall => String(wall.id) === String(lone.wallId));
       if (host) {
-        moveState.drag = { kind: 'opening', at, opening: lone, host, was: lone.offset, moved: false,
+        moveState.drag = { kind: 'opening', at, opening: lone, host, was: lone.offset, prior: openingSlideWas(lone), moved: false,
           live: liveRedimBegin() };
         canvas.setPointerCapture(event.pointerId);
         return;
@@ -2160,10 +2160,13 @@
     if (d.kind === 'opening') {
       // ALONG THE WALL ONLY, and clamped every event -- the SELECT drag's
       // reasons, the same bearing kept under the lintel.
+      // FROM WHERE IT STOOD AT THE PRESS, along the wall's line, so a slide
+      // across a joint onto the next piece (openingHostFor) keeps going.
+      const f0 = (d.line ||= (() => { const f = openingSlideFrame(d.host); return { o: f.at(d.was), u: f.u }; })());
+      const k = dx * f0.u.x + dz * f0.u.z;
+      openingHostFor(d, { x: f0.o.x + f0.u.x * k, z: f0.o.z + f0.u.z * k });
       const wall = d.host;
-      const wx = wall.end.x - wall.start.x, wz = wall.end.z - wall.start.z;
-      const length = Math.hypot(wx, wz) || 1;
-      const along = d.was + (dx * wx + dz * wz) / length;
+      const along = openingSlideFrame(wall).along({ x: f0.o.x + f0.u.x * k, z: f0.o.z + f0.u.z * k });
       // AND IT CATCHES as it slides (jb, 29 Nov 2026; openingSlideSeek).
       const caught = openingSlideSeek(d, along, at);
       d.lit = caught ? caught.lit : null;
@@ -2361,14 +2364,18 @@
     if (d.kind === 'opening') {
       // One slide, one UNDO, with the strings that measure it re-laid in the
       // same step; nothing pushed when the clamp held it where it was.
-      if (d.opening.offset !== d.was) {
-        undoStack.push(liveRedimFold({ kind: 'move-opening', opening: d.opening, was: d.was }, d.live));
+      if (d.opening.offset !== d.was || d.opening.wallId !== d.prior.wasWallId) {
+        undoStack.push(liveRedimFold({ kind: 'move-opening', opening: d.opening, was: d.was, ...d.prior }, d.live));
         // AND A TYPED DISTANCE MAY FINISH IT, as it does a wall (moveTyped):
         // the slide gives the way along the wall, the box how far.
-        moveTyped = { opening: d.opening, host: d.host, was: d.was,
+        // Not once it has crossed onto the next piece: the typed distance
+        // is measured on the wall it started on.
+        const hopped = d.opening.wallId !== d.prior.wasWallId;
+        if (!hopped) moveTyped = { opening: d.opening, host: d.host, was: d.was,
           dir: Math.sign(d.opening.offset - d.was), step: undoStack[undoStack.length - 1] };
         markDirty();
-        sayOnStrip('Slid along its wall. Type a distance for an exact one, or UNDO puts it back.');
+        sayOnStrip(hopped ? 'Slid along its wall onto the next piece. UNDO puts it back.'
+          : 'Slid along its wall. Type a distance for an exact one, or UNDO puts it back.');
       }
       finishTypedMidDrag();
       paint();

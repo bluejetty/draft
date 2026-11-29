@@ -122,9 +122,10 @@ test('with AUTO DIMS on the plan, the strings follow the door while it is being 
   await page.mouse.up();
   await page.waitForTimeout(150);
   const labels = live.join(' | ');
-  // TWICE: the opening's own pair follows it as it is drawn, and the auto
-  // string beside it is the one asked again on every move.
-  expect((labels.match(/15'-0"/g) || []).length, 'the strings read the door where the hand has it, before the release').toBe(2);
+  // The auto string beside it is the one asked again on every move. (The
+  // picked opening's own centre-to-corner pair was a second reading until
+  // jb had it taken off, 29 Nov 2026.)
+  expect((labels.match(/15'-0"/g) || []).length, 'the strings read the door where the hand has it, before the release').toBe(1);
   await page.keyboard.press('Control+z');
   await page.waitForTimeout(150);
   const undone = await saved(page);
