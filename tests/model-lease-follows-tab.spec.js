@@ -47,15 +47,19 @@ const FIXTURE = {
 };
 
 async function openModel(page, { seed = false } = {}) {
-  await page.goto('/MODEL.html?mode=night');
+  // SEEDED OFF THE EDITOR: a blank MODEL.html claims the lease like any
+  // other drawing, and sessionStorage is cleared on every load here, so a
+  // seed written from a blank editor would leave that page's lease standing
+  // against this one under a new holder id.
   if (seed) {
-    await page.waitForFunction(() => !!window.SharedFileStore, null, { timeout: 10000 });
+    await page.goto('/robots.txt');
+    await page.addScriptTag({ url: '/shared-file-store.js' });
     await page.evaluate(async ({ bucket, data }) => {
       await window.SharedFileStore.saveSharedFile(
         new File([JSON.stringify(data)], 'drawing.json', { type: 'application/json' }), bucket);
     }, { bucket: BUCKET, data: FIXTURE });
-    await page.goto('/MODEL.html?mode=night');
   }
+  await page.goto('/MODEL.html?mode=night');
   await expect(page.locator('#readout')).toContainText('walls 4/4', { timeout: 8000 });
   return page;
 }

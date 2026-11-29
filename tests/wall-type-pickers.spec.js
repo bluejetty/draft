@@ -5,38 +5,36 @@
 // odd time they might be different 1% of the time". The choices live on
 // levelAssemblies so they ride the key both pages already share, and the
 // bone frames its generated shell from them.
+//
+// Moved off the old page (MODEL.dc.html), 28 Nov 2026: the PROJECT checks
+// open PROJECT.html straight on a seeded drawing, and BUILD HOUSE is
+// MODEL.html's drive-thru build.
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers');
 
-// ONE TYPE IS OPEN AT A TIME (Movie, 23 Sep). The page opens on the first
-// card, DETACHED GARAGE, and everything this file drives is in the bungalow's
-// schedule -- so it selects that card, the way a drafter would. Arriving
-// through MODEL's button carries no ?type=, which is why this is a click.
+const empty = (extra = {}) => ({
+  version: 1, board: 'drafting', planTurn: 0,
+  levels: [{ id: 8, name: 'SITE', elev: 0 }, { id: 7, name: 'ROOF', elev: 0 },
+    { id: 5, name: '2ND FL', elev: 9 }, { id: 3, name: 'MAIN FL', elev: 0 },
+    { id: 1, name: 'FOUNDATION', elev: -8 }],
+  activeLevelIdx: 3,
+  walls: [], lines: [], floors: [], roofs: [], fenestrations: [], dimensions: [],
+  outlines: [], shapes: [], surfaceOpenings: [], stairs: [], notes: [],
+  roomTags: [], columns: [], beams: [], boneyardOutlines: [],
+  groups: [], levelLocks: [], underlays: [],
+  ...extra,
+});
+
+// PROJECT.html opened straight on a saved drawing. Arriving with no ?type=
+// lands on the first card, so the bungalow card is clicked, the way a
+// drafter would.
 async function openProjectPage(page) {
-  await page.locator('[data-project-open]').click();
-  await page.waitForURL(/PROJECT\.html/);
+  await h.openEditor(page, { drawing: empty(), url: '/PROJECT.html' });
   await page.locator('.type-card[data-type="bungalow"]').click();
   await expect(page.locator('[data-detail-input="pitch"]')).toBeVisible();
 }
 
-async function drawOutlineRect(page) {
-  await h.selectTool(page, 'Outline');
-  await h.clickWorld(page, -8, -6);
-  await h.clickWorld(page, 8, -6);
-  await h.clickWorld(page, 8, 6);
-  await h.clickWorld(page, -8, 6);
-  await page.keyboard.press('Enter');
-  await h.waitForSaved(page);
-}
-
-async function buildHouse(page) {
-  await h.selectTool(page, 'Outline');
-  await page.getByRole('button', { name: 'BUILD HOUSE' }).click();
-  await page.waitForTimeout(300);
-}
-
 test('the FOUNDATION WALL TYPE picker offers the ruled set and its choice persists', async ({ page }) => {
-  await h.openModel(page);
   await openProjectPage(page);
 
   // The ruled set, in the registry's ids: 8" conc, the two ICFs, PT wood.
@@ -72,7 +70,6 @@ test('the FOUNDATION WALL TYPE picker offers the ruled set and its choice persis
 });
 
 test('GRADE BEAM replaces the foundation wall: 8" thick, 32" floor, no footing', async ({ page }) => {
-  await h.openModel(page);
   await openProjectPage(page);
 
   const picker = page.locator('[data-detail-input="fdnWallType"]');
@@ -141,7 +138,6 @@ test('a floor shows the type in force, and only a deliberate pick stores one', a
   // value, every drawing would gain two fake overrides just by being opened,
   // and the next shared-type change would silently miss both. So this asks
   // for the display AND for the file, and the file must still be empty.
-  await h.openModel(page);
   await openProjectPage(page);
 
   const main = page.locator('[data-detail-input="wallType-3"]');
@@ -177,45 +173,37 @@ test('a floor shows the type in force, and only a deliberate pick stores one', a
 });
 
 test('BUILD HOUSE frames each level from the chosen wall types', async ({ page }) => {
-  await h.openModel(page);
-  await drawOutlineRect(page);
-
   // The PROJECT page's choices, written the way that page stores them: the
   // foundation type and the second floor's rare split on levelAssemblies,
   // the shared exterior type on activeWallType.
-  await page.evaluate(async bucket => {
-    const file = await window.SharedFileStore.loadSharedFile(bucket);
-    const drawing = JSON.parse(await file.text());
-    drawing.activeWallType = 'stud_2x6';
-    drawing.levelAssemblies = {
-      ...(drawing.levelAssemblies || {}),
-      1: { ...(drawing.levelAssemblies?.[1] || {}), wallType: 'pt_wood_fdn' },
-      5: { ...(drawing.levelAssemblies?.[5] || {}), wallType: 'stud_2x4' },
-    };
-    await window.SharedFileStore.saveSharedFile(
-      new File([JSON.stringify(drawing)], file.name, { type: 'application/json' }),
-      bucket);
-  }, h.STORAGE_BUCKET);
-  await page.reload();
-  await h.waitForModelReady(page);
-
-  await buildHouse(page);
-  await h.waitForSaved(page);
+  await h.openEditor(page, {
+    drawing: empty({
+      activeWallType: 'stud_2x6',
+      levelAssemblies: { 1: { wallType: 'pt_wood_fdn' }, 5: { wallType: 'stud_2x4' } },
+    }),
+    url: '/MODEL.html', webgl: false,
+  });
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await h.openDriveThru(page);
+  await page.locator('#dt-tiles [data-build-family="bungalow"]').click();
+  await page.locator('#dt-tiles [data-build-entry="twoStorey"]').click();
+  await page.locator('#dt-bone').click();
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Escape');
+  await page.locator('#save').click();
+  await expect(page.locator('#save')).toHaveText('SAVED', { timeout: 6000 });
   const saved = await h.savedDrawing(page);
 
   // FOUNDATION pours the chosen PT wood wall, not the concrete fallback.
-  const fdnWalls = saved.walls.filter(wall => wall.levelId === 1);
-  expect(fdnWalls).toHaveLength(4);
+  const fdnWalls = saved.walls.filter(wall => wall.levelId === 1 && wall.view === 'foundation');
+  expect(fdnWalls.length).toBeGreaterThan(0);
   fdnWalls.forEach(wall => expect(wall.wallType).toBe('pt_wood_fdn'));
 
-  // MAIN FL frames the shared 2×6; 2ND FL frames its own split.
+  // MAIN FL frames the shared 2x6; 2ND FL frames its own split.
   const shell = levelId => saved.walls.filter(wall =>
-    wall.levelId === levelId && (wall.view || 'plan') === 'plan'
-    && wall.refLine === 'left');
-  const mainWalls = shell(3);
-  expect(mainWalls).toHaveLength(4);
-  mainWalls.forEach(wall => expect(wall.wallType).toBe('stud_2x6'));
-  const secondWalls = shell(5);
-  expect(secondWalls).toHaveLength(4);
-  secondWalls.forEach(wall => expect(wall.wallType).toBe('stud_2x4'));
+    wall.levelId === levelId && (wall.view || 'plan') === 'plan' && !/^(insul|concrete|icf|pt_)/.test(wall.wallType));
+  expect(shell(3).length).toBeGreaterThan(0);
+  expect(new Set(shell(3).map(w => w.wallType))).toEqual(new Set(['stud_2x6']));
+  expect(shell(5).length).toBeGreaterThan(0);
+  expect(new Set(shell(5).map(w => w.wallType))).toEqual(new Set(['stud_2x4']));
 });

@@ -83,10 +83,13 @@ test('a new drawing opens with E1 on the right, looking left at the house',
     await h.suppressEntryCoach(page);
     await page.goto('/MODEL.html');
     await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
-    // NOTHING STORED, so this is the blank sheet the page makes itself -- and
-    // one SAVE cannot write until it has a name, so this reads the marks the
-    // page draws rather than the file.
+    // NOTHING STORED, so this is the blank sheet the page makes itself. The
+    // order spends a bone, and a new browser's first bone sends it round
+    // BONEYARD to grow the pile, so wait to land back on the editor, then
+    // read the marks the page draws.
     await order(page, 'bungalow', 'bungalow');
+    await page.waitForURL(/MODEL\.html/, { timeout: 15000 });
+    await expect(page.locator('#plan')).toHaveAttribute('data-e-marks', /E1/, { timeout: 15000 });
     const marks = JSON.parse(await page.locator('#plan').getAttribute('data-e-marks'));
     const at = id => marks.find(m => m.id === id);
     // `d` IS THE SIDE A MARK STANDS ON, outward from the house (cut-marks.js
