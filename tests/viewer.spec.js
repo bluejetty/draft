@@ -1193,7 +1193,7 @@ test('the grass sits on 3 feet of brown dirt, hatched, and a SECTION cuts it', a
     const grade = grass[0].pts[0].y;
     const sides = dirt.filter(f => f.tex);
     const bottoms = dirt.filter(f => !f.tex);
-    const hatch = y => window.DraftFinishTexture.shadeAt(sides[0].finish, y, y, 0.001);
+    const hatch = y => window.DraftFinishTexture.shadeAt(sides[0].finish, 0.37 * y, y, 0.001);
     // Along a diagonal of the first cell: on a line and between lines.
     const samples = [];
     for (let i = 0; i < 400; i += 1) samples.push(hatch(0.4 + i * 0.0018));
@@ -1212,6 +1212,33 @@ test('the grass sits on 3 feet of brown dirt, hatched, and a SECTION cuts it', a
         const mid = { x: (V.dirt.box.minX + V.dirt.box.maxX) / 2, z: (V.dirt.box.minZ + V.dirt.box.maxZ) / 2 };
         return n.x * (c.x - mid.x) + n.z * (c.z - mid.z) > 0; }),
       darkest: Math.min(...samples), lightest: Math.max(...samples),
+      // jb's earth hatch (his 142 MAZ section sheet): across the long lines,
+      // four lines 3 1/4" apart, then a 3-space band of rungs; along a rung
+      // band, rungs 3 1/4" apart. On the 45, a step of t in s and -t in y
+      // crosses the long lines square.
+      across: (() => {
+        const F = window.DraftFinishTexture, fin = sides[0].finish, hits = [];
+        let was = false;
+        for (let i = 0; i < 4000; i += 1) {
+          const t = i * 0.001, on = F.shadeAt(fin, -t / Math.SQRT2, t / Math.SQRT2 + 3.28 / 12 / Math.SQRT2, 0.001) < 0.9;
+          if (on && !was) hits.push(t);
+          was = on;
+        }
+        return hits;
+      })(),
+      // Up the 45 inside a rung band: rungs every 3 1/4".
+      along: (() => {
+        const F = window.DraftFinishTexture, fin = sides[0].finish, d = 3.28 / 12, hits = [];
+        let was = false;
+        for (let i = 0; i < 1200; i += 1) {
+          const t = i * 0.001, b = 4.5 * d;
+          const sv = (t - b) / Math.SQRT2, yv = (t + b) / Math.SQRT2;
+          const on = F.shadeAt(fin, sv, yv, 0.001) < 0.9;
+          if (on && !was) hits.push(t);
+          was = on;
+        }
+        return hits;
+      })(),
       colour: dirt[0].colour, groups: [...new Set(dirt.map(f => f.group))],
       // Framed on the house, not the 15' of ground round it.
       fitsHouse: V.bounds.lo.x > V.dirt.box.minX + 10,
@@ -1232,6 +1259,13 @@ test('the grass sits on 3 feet of brown dirt, hatched, and a SECTION cuts it', a
   expect(r.lightest).toBe(1);
   expect(r.darkest).toBeLessThan(0.75);
   expect(r.darkest).toBeGreaterThan(0.4);
+  const gaps = list => list.slice(1).map((t, i) => +(t - list[i]).toFixed(2));
+  // Four long lines 3 1/4" apart, a band three spaces wide, four again.
+  const across = gaps(r.across), band = across.indexOf(0.82);
+  expect(band).toBeGreaterThanOrEqual(0);
+  expect(across.slice(band, band + 5)).toEqual([0.82, 0.27, 0.27, 0.27, 0.82]);
+  expect(new Set(gaps(r.along).slice(1))).toEqual(new Set([0.27]));
+  expect(r.along.length).toBeGreaterThan(3);
   expect(r.groups).toEqual(['ground']);
   expect(r.fitsHouse).toBe(true);
   // The cut through the middle crosses the house: dirt either side of it,

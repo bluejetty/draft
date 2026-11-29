@@ -1845,9 +1845,11 @@
     let pts = [{ x: p.x, y: bottom, z: p.z }, { x: q.x, y: bottom, z: q.z }, { x: q.x, y: top, z: q.z }, { x: p.x, y: top, z: p.z }];
     const n = normalOf(pts);
     if (n.x * out.x + n.z * out.z < 0) pts = pts.reverse();
-    const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+    // The hatch runs to the right as you face it, so its long lines lean
+    // up to the right on every face, as on a drawn section.
+    const f = normalOf(pts), len = Math.hypot(f.z, f.x) || 1;
     return { pts, kind: 'dirt', colour: COLOURS.dirt, finish: SOIL,
-      tex: { ax: { x: (q.x - p.x) / len, z: (q.z - p.z) / len }, ox: p.x, oz: p.z } };
+      tex: { ax: { x: f.z / len, z: -f.x / len }, ox: p.x, oz: p.z } };
   }
   // Where the footprints cover the line `axis` = v, as intervals along the
   // other plan axis (each ring a simple polygon; overlaps joined).
