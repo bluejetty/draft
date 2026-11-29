@@ -831,9 +831,9 @@ test('the print house is closed solids: openings open, roofs slabs, walls thicke
   expect(Object.values(open).every(v => v === 0), JSON.stringify(open)).toBe(true);
 });
 
-test('PRINT MODEL lists the lift-off pieces at the scale, writes a 3MF a slicer reads, and takes 1 bone', async ({ page: p }) => {
+test('PRINT MODEL lists the lift-off pieces at the scale, writes a 3MF a slicer reads, and takes 5 bones', async ({ page: p }) => {
   await viewerWithPicker(p);
-  await wallet(p, 3);
+  await wallet(p, 7);
   await p.locator('#print-open').click();
   await expect(p.locator('#print')).toBeVisible();
   // Defaults: 1/8" = 1', LIFT-OFF, 3MF.
@@ -841,7 +841,7 @@ test('PRINT MODEL lists the lift-off pieces at the scale, writes a 3MF a slicer 
   await expect(p.locator('[data-split="lift"]')).toHaveClass(/lit/);
   await expect(p.locator('[data-piece]')).toHaveText([/^FOUNDATION: /, /^MAIN FL: /, /^2ND FL: /, /^ROOF: /]);
   await expect(p.locator('[data-print-fit]')).toHaveText('At 1/8" = 1\' every piece fits a 250 mm bed.');
-  await expect(p.locator('[data-print-toll]')).toHaveText('Costs 1 bone (you have 3).');
+  await expect(p.locator('[data-print-toll]')).toHaveText('Costs 5 bones (you have 7).');
   const at96 = await p.evaluate(() => DraftViewer.state.printPlaced.map(pc => pc.size));
   // Twice the scale, twice the size, and too big for the bed.
   await p.locator('[data-scale="48"]').click();
@@ -863,7 +863,7 @@ test('PRINT MODEL lists the lift-off pieces at the scale, writes a 3MF a slicer 
       return { ...h, createWritable: async () => ({ write: async b => { await w.write(b); res(Array.from(new Uint8Array(await b.arrayBuffer()))); }, close: async () => {} }) }; };
   }));
   await p.locator('#print-go').click();
-  await expect(p.locator('[data-print-toll]')).toHaveText('Saved repro-movie-2storey-garage-print.3mf (1 bone, 2 left).');
+  await expect(p.locator('[data-print-toll]')).toHaveText('Saved repro-movie-2storey-garage-print.3mf (5 bones, 2 left).');
   expect(await bonesLeft(p)).toBe(2);
   const bytes = await blob;
   const r = await p.evaluate(async bytes => {
@@ -902,7 +902,7 @@ test('PRINT MODEL lists the lift-off pieces at the scale, writes a 3MF a slicer 
 
 test('PRINT MODEL: STL pieces in a zip, ONE PIECE as one STL, refused at 0 bones', async ({ page: p }) => {
   await viewerWithPicker(p);
-  await wallet(p, 2);
+  await wallet(p, 10);
   await p.locator('#print-open').click();
   await p.locator('[data-print-format="stl"]').click();
   await p.locator('#print-go').click();
@@ -917,9 +917,9 @@ test('PRINT MODEL: STL pieces in a zip, ONE PIECE as one STL, refused at 0 bones
   await p.locator('[data-split="one"]').click();
   await expect(p.locator('[data-piece]')).toHaveText([/^HOUSE: /]);
   await p.locator('#print-go').click();
-  await expect(p.locator('[data-print-toll]')).toHaveText('Saved repro-movie-2storey-garage-print.stl (1 bone, 0 left).');
+  await expect(p.locator('[data-print-toll]')).toHaveText('Saved repro-movie-2storey-garage-print.stl (5 bones, 0 left).');
   await p.locator('#print-go').click();
-  await expect(p.locator('[data-print-toll]')).toHaveText(/A print file costs 1 bone and you have 0\./);
+  await expect(p.locator('[data-print-toll]')).toHaveText(/A print file costs 5 bones and you have 0\./);
   expect(await p.evaluate(() => window.__files.length), 'nothing written at 0').toBe(2);
 });
 
