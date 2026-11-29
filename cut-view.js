@@ -6504,7 +6504,12 @@ if (!window.DraftCutView) {
         const rise = sectionRoofHeightAt(pt, roof, roofFaces);
         if (rise == null) return;
         if (jogFront && jogFront.has(String(roof.id))) return;   // the small gable carries this wall
-        top = Math.max(top, base + rise);   // wall stops under the fascia
+        // ON THE RAISED ROOF (jb, 29 Nov 2026: "the missing gable when i
+        // raise heel"): RAISE HEEL lifts every plane, so the gable wall reads
+        // the rake where it now is. Read off the plate alone, the triangle
+        // stayed where the roof had been, a strip of nothing between it and
+        // the raised rake.
+        top = Math.max(top, base + roofHeelShiftFt(roof) + rise);   // wall stops under the fascia
       });
       return top;
     };
@@ -6579,7 +6584,8 @@ if (!window.DraftCutView) {
           const q = { x: a.x + gx / gLen * along + nx * step / 2, z: a.z + gz / gLen * along + nz * step / 2 };
           const rise = sectionRoofHeightAt(pt, roof, roofFaces) ?? sectionRoofHeightAt(q, roof, roofFaces);
           if (rise == null) return;
-          if (best == null || base + rise > best) { best = base + rise; skip = partner; }
+          const at = base + roofHeelShiftFt(roof) + rise;   // on the raised roof
+          if (best == null || at > best) { best = at; skip = partner; }
         });
       });
       return best == null ? null : { top: best, skip };
@@ -6979,7 +6985,7 @@ if (!window.DraftCutView) {
           // which the `base + 0.05` test below then throws away.
           const rakeAt = u => {
             const rise = sectionRoofHeightAt(at(u), roof, roofFaces);
-            return rise == null ? base : base + rise;
+            return rise == null ? base : base + roofHeelShiftFt(roof) + rise;   // on the raised roof
           };
           const topAt = u => Math.max(base, roofClippedTop(at(u), depth, rakeAt(u)));
           // COVERED UP TO THE BOARD'S FOOT. The rake board hangs `fascia`
@@ -7907,8 +7913,13 @@ if (!window.DraftCutView) {
       // the rake's underside -- the parallel wall behind it climbs the same
       // rake, so the corner climbs with it, as the 45 above does.
       const cornerTopAt = (u, own) => {
-        const lifted = worldAt && geom.wallDir
-          ? heelTopAt(worldAt(Math.min(hiU, Math.max(loU, u))), level.wallTop, geom.wallDir, wall)
+        const cornerPt = worldAt && geom.wallDir ? worldAt(Math.min(hiU, Math.max(loU, u))) : null;
+        // The eave wall round a gable corner runs square to this one, so its
+        // climb is read along that wall too (jb, 29 Nov 2026: the gable end's
+        // corner line stopped short of the raised heel on E3 - BACK).
+        const lifted = cornerPt
+          ? Math.max(heelTopAt(cornerPt, level.wallTop, geom.wallDir, wall),
+            heelTopAt(cornerPt, level.wallTop, { x: -geom.wallDir.z, z: geom.wallDir.x }, null))
           : level.wallTop;
         let top = Math.min(own, Math.max(level.wallTop, lifted));
         faceGeoms.forEach(g => {
