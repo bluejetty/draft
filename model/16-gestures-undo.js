@@ -2189,8 +2189,13 @@
         if (moveState?.node) moveState.node = null;
         const held = selection.length === 1 && selection[0].type === 'roof' ? selection[0].item : null;
         const roofHit = hit?.type === 'roof' ? hit.item
-          : (!hit && held && roofEdgeNear(held, world) != null ? held : null);
+          : (!hit && held && (roofEdgeNear(held, world) != null || roofWallNear(held, world) != null) ? held : null);
         roofEdgeIdx = roofHit ? roofEdgeNear(roofHit, world) : null;
+        // A GABLE WALL SET BACK FROM ITS EDGE is picked by its own line (jb,
+        // 29 Nov 2026: the "line drawn" gable made a real gable wall).
+        const roofWallIdx = roofHit && roofEdgeIdx == null ? roofWallNear(roofHit, world) : null;
+        roofWallPicked = roofWallIdx != null;
+        if (roofWallPicked) roofEdgeIdx = roofWallIdx;
         roofEdgeClick = roofEdgeIdx != null ? world : null;
         // The wall a click landed on, for WALL OFF: a click on a WC wall now
         // picks the whole WC, and the verb still needs to know which wall.
