@@ -198,6 +198,12 @@
     'fenestrations', 'fixtures', 'stairs', 'notes', 'roomTags',
     'electricDevices', 'underlays',
   ];
+  // THE CEILING PLAN (id 6, jb 29 Nov 2026) IS EMPTY until something is
+  // drawn on it or a section is cut from it. Empty, it is left out of the
+  // file (serializeDrawing) and off PRINTSCREEN's views page: it shows only
+  // the top floor's walls, which have a page of their own.
+  const ceilingHoldsSomething = () => LEVEL_OWNED_COLLECTIONS.concat(['cuts'])
+    .some(field => (drawing?.[field] || []).some(item => item && Number(item.levelId) === 6));
 
   // ADD A LEVEL — MODEL.dc.html:9850 `_addLevel`, carried rather than invented.
   // The elevation it suggests is the assembly below plus its floor sandwich,
@@ -2313,6 +2319,7 @@
     // The DETAILS LIBRARY seat is not a view of this house, so it stays off
     // the presentation's views page.
     if (seat.disabled || 'seatCut' in seat.dataset || 'seatDetails' in seat.dataset) return false;
+    if (seat.dataset.seat === '6:all' && !ceilingHoldsSomething()) return false;
     const screen = seat.firstChild;
     if (!screen || !screen.width) return false;
     const { data } = screen.getContext('2d')

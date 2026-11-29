@@ -666,9 +666,7 @@
     // 2026). Load puts it under ROOF (withCeilingLevel); a file opened and
     // saved untouched must come back key for key, so the level goes into the
     // file only once something is drawn on it, or a section is cut from it.
-    const ceilingHoldsSomething = LEVEL_OWNED_COLLECTIONS.concat(['cuts'])
-      .some(field => (drawing[field] || []).some(item => item && Number(item.levelId) === CEILING_LEVEL_ID));
-    const levels = ceilingHoldsSomething || !Array.isArray(drawing.levels) ? drawing.levels
+    const levels = ceilingHoldsSomething() || !Array.isArray(drawing.levels) ? drawing.levels
       : drawing.levels.filter(level => Number(level?.id) !== CEILING_LEVEL_ID);
     return {
       ...rest,
