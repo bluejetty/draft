@@ -84,6 +84,98 @@
     paint();
   };
 
+  // ── A HOLE IN A FLOOR OR A ROOF ──────────────────────────────────────────
+  //
+  // jb, 28 Nov 2026, keeping the old page's free-form holes: pick a floor or
+  // a roof, press E (FENESTRATION), and click the corners of any closed shape
+  // inside it -- close on the first corner, or ENTER. The hole is its own
+  // record in surfaceOpenings, filed to its host by id and on the host's
+  // layer (A-FL or A-ROOF: jb, 1 Oct, "we won't need roof opening" layers),
+  // and the host's own boundary is never touched. The painters already cut
+  // a hosted opening out of the fill (render-2d surfaceOpeningsFor), as
+  // they do a stair's well.
+  //
+  // THE FIRST CORNER MUST BE INSIDE THE HOST: a hole that starts off the
+  // floor is a press in the wrong place, and is said so rather than taken.
+  const holeHostLive = () => {
+    if (!holeHost) return null;
+    const list = holeHost.type === 'floor' ? drawing?.floors : drawing?.roofs;
+    return Array.isArray(list) && list.includes(holeHost.item) ? holeHost : null;
+  };
+  const holeHostName = () => (holeHost?.type === 'roof' ? 'roof' : 'floor');
+  const insideHoleHost = pt => {
+    const host = holeHostLive();
+    const pts = host?.item?.points;
+    if (!Array.isArray(pts) || pts.length < 3) return false;
+    const G = window.DraftGeometry2D;
+    const ring = G?.flattenLoop ? G.flattenLoop(pts) : pts;
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+      const a = ring[i], b = ring[j];
+      if ((a.z > pt.z) !== (b.z > pt.z) && pt.x < ((b.x - a.x) * (pt.z - a.z)) / (b.z - a.z) + a.x) inside = !inside;
+    }
+    return inside;
+  };
+  const holePress = at => {
+    if (!holeHostLive()) { holeHost = null; holeCorners = []; return false; }
+    const here = loopPoint(at, holeCorners);
+    if (loopRepress(holeCorners, here)) return true;
+    // THE PRESS ITSELF, not where the magnet pulled it: a press off the
+    // floor that the floor's own edge caught is still a press off the floor.
+    if (!holeCorners.length && !insideHoleHost(at)) {
+      sayOnStrip(`Click inside the selected ${holeHostName()} to start the opening.`);
+      return true;
+    }
+    if (holeCorners.length >= 3) {
+      const first = holeCorners[0];
+      if (Math.hypot(here.x - first.x, here.z - first.z) <= OUTLINE_CLOSE_FT) {
+        commitHole();
+        return true;
+      }
+    }
+    if (loopTailIs(holeCorners, here)) return true;
+    holeCorners.push(here);
+    paint();
+    return true;
+  };
+  const commitHole = () => {
+    const host = holeHostLive();
+    const loop = holeCorners.slice();
+    if (!host || loop.length < 3) return null;
+    if (window.DraftGeometry2D.selfIntersects(loop)) {
+      sayOnStrip('That opening crosses itself, so it encloses no area.');
+      return null;
+    }
+    if (!Array.isArray(drawing.surfaceOpenings)) drawing.surfaceOpenings = [];
+    const opening = {
+      id: newDrawingItemId('opening'),
+      hostType: host.type,
+      hostId: host.item.id,
+      points: loop.map(pt => ({ x: pt.x, z: pt.z })),
+      levelId: host.item.levelId,
+      layer: host.type === 'roof' ? 'A-ROOF' : 'A-FL',
+    };
+    drawing.surfaceOpenings.push(opening);
+    undoStack.push({ kind: 'add-item', list: drawing.surfaceOpenings, item: opening });
+    holeCorners = [];
+    markLoopClosed(loop[0]);
+    // THE TOOL STAYS UP on the same host, for the next hole in it.
+    sayOnStrip(`Opening cut in the ${holeHostName()}. Click inside it for another, or SELECT to finish.`);
+    markDirty();
+    paint();
+    return opening;
+  };
+  // A HOLE OF THE DRAFTER'S OWN, not a stair's well: those are cut and moved
+  // with their stair, and stay its business.
+  const handHole = hole => !!hole && hole.stairId == null && !(hole.stairIds || []).length
+    && Array.isArray(hole.points) && hole.points.length >= 3;
+  // THE HAND HOLES IN VIEW: those whose floor or roof is on screen.
+  const handHolesShown = () => {
+    const ids = { floor: new Set(floors().map(f => String(f.id))), roof: new Set(pickRoofs().map(r => String(r.id))) };
+    return (drawing?.surfaceOpenings || []).filter(hole => handHole(hole)
+      && ids[hole.hostType]?.has(String(hole.hostId)));
+  };
+
   // ── SHAPE ─────────────────────────────────────────────────────────────────
   // A closed outline of the drafter's own, corner by corner, closed on the
   // first corner -- the FLOOR gesture, saving a SHAPE. Movie, 1 Oct: a

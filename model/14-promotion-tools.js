@@ -214,6 +214,7 @@
     if (activeTool === 'outline') outlineAdd(first, first);
     else if (activeTool === 'floor') commitFloor();
     else if (activeTool === 'shape') commitShape();
+    else if (activeTool === 'fenestration' && holeHost) commitHole();
     else if (activeTool === 'roof') commitShedRoof();
     return true;
   };

@@ -801,7 +801,8 @@
   const pendingCornerList = () => {
     const list = activeTool === 'outline' ? outlineCorners
       : activeTool === 'floor' ? floorCorners
-        : activeTool === 'shape' ? shapeCorners : null;
+        : activeTool === 'shape' ? shapeCorners
+          : activeTool === 'fenestration' && holeHost ? holeCorners : null;
     return list && list.length ? list : null;
   };
   // THE TRACE IN HAND, whichever tool holds it: an outline's, a floor's or a
@@ -1268,6 +1269,12 @@
   // finish as the other.
   let floorCorners = [];
   let shapeCorners = [];
+  // A HOLE CUT IN A FLOOR OR ROOF (jb, 28 Nov 2026: "i guess we should keep
+  // that part"), traced under FENESTRATION while one floor or roof is
+  // picked. `holeHost` is that floor or roof ({ type, item }); its own list
+  // for the reason the floor's is its own.
+  let holeHost = null;
+  let holeCorners = [];
 
   // THE FAMILY COLOURS, and what each one is answerable to.
   //
@@ -1486,6 +1493,12 @@
     outlineCorners = [];
     floorCorners = [];
     shapeCorners = [];
+    holeCorners = [];
+    // FENESTRATION ARMED OVER ONE PICKED FLOOR OR ROOF CUTS A HOLE IN IT;
+    // with anything else picked, or nothing, it hangs doors and windows.
+    const lone = next === 'fenestration' && selection.length === 1 ? selection[0] : null;
+    holeHost = lone && (lone.type === 'floor' || lone.type === 'roof') ? { type: lone.type, item: lone.item } : null;
+    if (holeHost) sayOnStrip(`Click the corners of an opening inside the picked ${holeHost.type}; close on the first corner or press ENTER.`);
     outlineFamily = null;
     outlineGarage = false;
     // ARMED FROM THE KEY, which carries no house type with it -- so the trace
