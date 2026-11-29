@@ -332,14 +332,16 @@ test('NEW past the guard is the five-level blank, read in through the format',
     // screen: it is that NEW lays down the five-level blank, and a level's
     // identity in this repo is its id. So the ids are the assertion and the
     // labels are checked against the module that derives them.
+    // AND THE CEILING PLAN under ROOF (jb, 29 Nov 2026), a plan and not a
+    // storey, so still the five storey-and-context levels plus it.
     expect(fresh.cards.map(c => c.id), 'NEW must lay down the five-level blank')
-      .toEqual([8, 7, 5, 3, 1]);
+      .toEqual([8, 7, 6, 5, 3, 1]);
     // THE STOREYS ARE NUMBERED AND THE REST ARE NOT -- Movie, 19 Sep, "lets
     // name them ... 1 MAIN FL ... 2 2ND FL" and, on the others, "(and
     // foundation boneyard etc roof site". Written out in his own words so this
     // cannot go quietly green on a page that derives nothing.
     expect(fresh.cards.map(c => c.label), 'the cards must read as storeys')
-      .toEqual(['SITE', 'ROOF', '2 2ND FL', '1 MAIN FL', 'FOUNDATION']);
+      .toEqual(['SITE', 'ROOF', 'CEILING', '2 2ND FL', '1 MAIN FL', 'FOUNDATION']);
     // AND THE MODULE IS WHERE THOSE TWO COME FROM, not this file: the blank's
     // stored names are the old page's, and levelLabel is what turns them into
     // what the card shows. Only the numbered pair is asked, because the other
