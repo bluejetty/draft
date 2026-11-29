@@ -12,7 +12,8 @@
 //   the left and right arrows         turn
 //   drag                              look round, up and down
 //   Shift                             walk faster
-//   the thumb pad (bottom left)       walk on a tablet; drag elsewhere looks
+//   the thumb pad (bottom left)       walk on a tablet; push it to the side and
+//                                     you turn that way; drag elsewhere looks
 //   Esc, or WALK again                back to turning the house round
 //
 // THE HOUSE HOLDS YOU UP AND STOPS YOU. It is read from the same faces the
@@ -53,6 +54,15 @@
   const WALK_FPS = 4.5;         // feet a second
   const RUN_FPS = 11;
   const TURN_DPS = 100;         // degrees a second on the arrow keys
+  // jb, 29 Nov 2026: "can it also cause the guy to start turning in the
+  // direction as he moves to the side" ... "forward to the side a bit would
+  // go forward and angle a bit slowly turn". The thumb pad steers: push it
+  // sideways and you turn that way, faster the further over it goes (a bit
+  // over turns slowly, all the way over at the arrow keys' rate), and you
+  // still step sideways, at half the pace. A / D stay a plain sidestep.
+  const PAD_DEAD = 0.1;         // a thumb's wobble off straight ahead does not turn you
+  const PAD_TURN_DPS = TURN_DPS;
+  const PAD_SIDESTEP = 0.5;
   const RISE_FPS = 7;           // how fast the eye climbs a step
   const FALL_FPS = 16;          // and drops
   const LOOK_DEG_PX = 0.25;     // degrees of look per pixel dragged
@@ -340,7 +350,11 @@
     if (keys.has('turnR')) walker.yaw = (walker.yaw - TURN_DPS * dt + 360) % 360;
     let f = (keys.has('fwd') ? 1 : 0) - (keys.has('back') ? 1 : 0);
     let s = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
-    if (pad.active) { f += -pad.dy; s += pad.dx; }
+    if (pad.active) {
+      f += -pad.dy; s += pad.dx * PAD_SIDESTEP;
+      const over = Math.max(0, Math.abs(pad.dx) - PAD_DEAD) / (1 - PAD_DEAD);
+      walker.yaw = (walker.yaw - Math.sign(pad.dx) * over * over * PAD_TURN_DPS * dt + 360) % 360;
+    }
     const mag = Math.hypot(f, s);
     if (mag > 1) { f /= mag; s /= mag; }
     const sy = Math.sin(rad(walker.yaw)), cy = Math.cos(rad(walker.yaw));
@@ -501,7 +515,7 @@
   window.DraftViewerWalk = Object.freeze({
     EYE, RADIUS, STEP_UP, STEP_UP_GROUND,
     start, stop, standAt, step, pick, floorAt, wallsNear,
-    keys, walker,
+    keys, walker, pad,
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

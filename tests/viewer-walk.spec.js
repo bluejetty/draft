@@ -102,6 +102,54 @@ test('the keys walk you, a drag looks round, and the plain painter draws half si
   expect(await p.evaluate(() => DraftViewerWalk.walker.pitch)).toBeLessThan(-15);
 });
 
+test('the thumb pad steers: a bit to the side turns you slowly as you walk on, right over turns faster; A / D only sidestep', async ({ page: p }) => {
+  // jb, 29 Nov 2026: "forward to the side a bit would go forward and angle a
+  // bit slowly turn". Upstairs, in the open middle of the second floor.
+  await viewer(p);
+  const run = (dx, dy, secs) => p.evaluate(([dx, dy, secs]) => {
+    const W = DraftViewerWalk;
+    if (!W.walker.on) W.start();
+    W.standAt(0, 9.145833333333334, 8, 'floor', 'L5');
+    W.walker.yaw = 0; W.keys.clear();
+    Object.assign(W.pad, { active: true, dx, dy });
+    for (let t = 0; t < secs; t += 0.05) W.step(0.05);
+    Object.assign(W.pad, { active: false, dx: 0, dy: 0 });
+    const w = W.walker;
+    return { x: w.x, z: w.z, yaw: w.yaw > 180 ? w.yaw - 360 : w.yaw };
+  }, [dx, dy, secs]);
+  // Straight ahead, a thumb's wobble over: no turn.
+  expect((await run(0.08, -1, 0.5)).yaw).toBeCloseTo(0, 5);
+  // Forward and a bit right: walks on and slowly turns right (yaw goes down).
+  const bit = await run(0.35, -0.94, 1);
+  expect(bit.z).toBeLessThan(8 - 2.5);
+  expect(bit.yaw).toBeLessThan(-3);
+  expect(bit.yaw).toBeGreaterThan(-20);
+  // Right over: turns much faster, and steps right too.
+  const over = await run(1, 0, 0.5);
+  expect(over.yaw).toBeLessThan(-40);
+  expect(over.x).toBeGreaterThan(0.5);
+  // Left turns left.
+  expect((await run(-0.6, -0.8, 1)).yaw).toBeGreaterThan(5);
+  // The real pad, by mouse: push the knob right and you turn right.
+  await p.evaluate(() => { DraftViewerWalk.standAt(0, 9.145833333333334, 8, 'floor', 'L5'); DraftViewerWalk.walker.yaw = 0; });
+  const pad = await p.locator('#walk-pad').boundingBox();
+  const cx = pad.x + pad.width / 2, cy = pad.y + pad.height / 2;
+  await p.mouse.move(cx, cy);
+  await p.mouse.down();
+  await p.mouse.move(cx + 60, cy, { steps: 3 });
+  await p.waitForTimeout(400);
+  await p.mouse.up();
+  const yaw = await p.evaluate(() => DraftViewerWalk.walker.yaw);
+  expect(yaw).toBeGreaterThan(180);
+  expect(yaw).toBeLessThan(355);
+  // D is still a plain sidestep: no turn.
+  await p.evaluate(() => { DraftViewerWalk.walker.yaw = 0; });
+  await p.keyboard.down('d');
+  await p.waitForTimeout(300);
+  await p.keyboard.up('d');
+  expect(await p.evaluate(() => DraftViewerWalk.walker.yaw)).toBe(0);
+});
+
 test('walls and windows stop you; a doorway lets you through and up into the house', async ({ page: p }) => {
   await viewer(p);
   // Upstairs, walking north into the outside wall: stopped a little short of it.
