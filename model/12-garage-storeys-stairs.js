@@ -4568,6 +4568,41 @@
     flights.filter(st => st !== base && Number(st.levelId) !== low)
       .forEach(up => editStair(up, st => stairSetLegWiden(st, stairLegWidenFor(st, base)), { follow: true }));
   };
+  // THE FLIGHTS ABOVE WIDENED AGAIN AFTER ANY CHANGE (jb, 29 Nov 2026: "one
+  // of the flights of the U stairs isn't going to 44\" wide (at the
+  // bottom)", "bottom landing not a square"). The widening was worked out
+  // only when an EXT. WALL switch was pressed or CHANGE BOTH FLIGHTS
+  // matched, so a flight above re-shaped on its own -- an L made a U, steps
+  // put between its landings -- kept the legs it had before: the 8" stayed
+  // on its first flight and its new bottom flight, the one over the
+  // basement's second leg, stayed 36" (its lower landing 36" x 45"). Now
+  // every change to any flight of a stack works them out again.
+  const stairRewidenAbove = stair => {
+    const base = stairBasementFlightOf(stair);
+    if (!base || !Array.isArray(base.extLegs)) return;
+    stairUpperFlightsOf(base).forEach(up => {
+      const want = stairLegWidenFor(up, base);
+      const norm = w => JSON.stringify((w || []).map(e => (e && Number(e.in) > 0 ? { in: Number(e.in), side: e.side } : null)));
+      if (norm(want) === norm(up.legWiden) || (!want && !(up.legWiden || []).some(Boolean))) return;
+      // Its LOCK holds: a flight locked at a landing or its bottom keeps
+      // that part where it is and the leg grows from there.
+      editStair(up, st => stairSetLegWiden(st, want));
+    });
+  };
+  // ON OPEN, the same, without an UNDO: a file saved with legs worked out
+  // for the flight's old shape is drawn with the right ones.
+  const stairRewidenAllOnOpen = () => {
+    const floors = stairFloorLevels();
+    if (!floors.length) return;
+    const low = Number(floors[0].id);
+    (drawing?.stairs || []).filter(st => Number(st.levelId) === low && Array.isArray(st.extLegs)).forEach(base => {
+      stairUpperFlightsOf(base).forEach(up => {
+        const was = stairHoldsPart(up) ? stairHeldAt(up) : null;
+        stairSetLegWiden(up, stairLegWidenFor(up, base));
+        if (was) stairHoldAfter(up, was);
+      });
+    });
+  };
   const stairMatchSaid = mates => {
     const names = [...new Set(mates.map(st => (drawing?.levels || [])
       .find(l => Number(l.id) === Number(st.levelId))?.name || 'another floor'))];
@@ -4585,6 +4620,7 @@
       stairRewidenStack([stair, ...mates]);
       sayOnStrip(`${String(stripNotice || '').replace(/\.?\s*(UNDO puts it back\.)?\s*$/, '')} · ${stairMatchSaid(mates)}. UNDO puts it all back.`);
     }
+    if (ok) { const said = stripNotice; stairRewidenAbove(stair); if (said) sayOnStrip(said); }
     const steps = undoStack.splice(was);
     if (steps.length === 1) undoStack.push(steps[0]);
     else if (steps.length) undoStack.push({ kind: 'batch', steps });
@@ -4630,7 +4666,12 @@
       sayOnStrip(`STAIR -- ${next} risers would be ${F.formatInchesOnly(layout.riseFt * 12 / next)} each, under the ${F.formatInchesOnly(SG.STAIR_MIN_RISER_IN)} least.`);
       return false;
     }
+    const was = undoStack.length;
     const done = editStair(stair, st => { st.riserCount = next; return null; });
+    if (done) stairRewidenAbove(stair);
+    const steps = undoStack.splice(was);
+    if (steps.length === 1) undoStack.push(steps[0]);
+    else if (steps.length) undoStack.push({ kind: 'batch', steps });
     if (done) sayOnStrip(`STAIR ${next} risers at ${F.formatInchesOnly(layout.riseFt * 12 / next)} -- its run ${F.formatArchitecturalInches(Math.max(1, next - 1) * SG.STAIR_TREAD_RUN_IN)}. UNDO puts it back.`);
     return done;
   };
