@@ -193,6 +193,9 @@
     // The dirt under the grass is a solid: its cut face is brown and
     // hatched, not the poché of a wall (house-mesh.js dirtCaps).
     if (plane && state.dirt && !state.hidden.has('ground')) list.push(...window.DraftHouseMesh.dirtCaps(state.dirt, plane));
+    // Each cut wall shows what it is made of (house-mesh.js wallCaps): its
+    // type's slices, concrete, foam, studs, the air space a dark gap.
+    if (plane && state.cutWalls) list.push(...window.DraftHouseMesh.wallCaps(state.cutWalls, plane).filter(f => !f.group || !state.hidden.has(f.group)));
     state.shown = list;
     LOOK.section = !!plane;
     if (state.painter) state.painter.setFaces(list);
@@ -233,6 +236,7 @@
     state.camera = window.DraftViewerCamera.fit(built.bounds);
     state.bounds = built.bounds;
     state.dirt = built.dirt || null;
+    state.cutWalls = built.cutWalls || null;
     state.groups = built.groups || [];
     state.hidden = new Set();
     showLevelChips();

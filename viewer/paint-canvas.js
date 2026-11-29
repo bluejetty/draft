@@ -89,6 +89,7 @@
           const a = f.pts[i], b = f.pts[j], c = f.pts[k];
           (clear ? late : tris).push({
             a, b, c, n, twoSided: !!f.twoSided, colour: f.colour, clear, tex, refl: clear ? f.refl || null : null,
+            flat: !!f.flat,
             edges: [real(i, j), real(j, k), real(k, i)],
             mid: { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3 },
           });
@@ -160,7 +161,9 @@
           + BOUNCE * Math.max(0, -sn * n.y));
         // Glass shows the sky it catches, so a window on the shady side
         // stays blue instead of going grey: it takes little of the shading.
-        const k = t.clear ? 0.85 + 0.15 * lam : look.ambient + (1 - look.ambient) * lam;
+        // A WALL'S CUT FACE (house-mesh.js wallCaps) is a drawing of what
+        // the wall is made of, lit evenly like a section sheet, not shaded.
+        const k = t.clear ? 0.85 + 0.15 * lam : t.flat ? 1 : look.ambient + (1 - look.ambient) * lam;
         const cut = inside ? hexRgb(look.cutColour || '#4a4744') : null;
         const r = cut ? cut[0] : Math.min(255, Math.round(t.colour[0] * k));
         const g = cut ? cut[1] : Math.min(255, Math.round(t.colour[1] * k));
