@@ -1062,6 +1062,25 @@
       return { item: fixture, before };
     });
   };
+  // ── A FIREPLACE AND AN OPENING DO NOT SHARE A STRETCH OF WALL ──────────
+  //
+  // jb, 28 Nov 2026, from the audit of the fireplace: one pressed on to the
+  // window wall right where a W 30 X 42 was went down, and the plan blanked
+  // the window out under it (the set-in fireplace knocks its wall out) while
+  // the elevation still showed it. "All three, one PR each" -- the fireplace
+  // is refused there with a note, whichever of the two comes second: the
+  // fireplace pressed or slid on to an opening, or a door or window pressed
+  // on to a fireplace. Both are kept by their middle (`offset`) and width
+  // along the same wall.
+  const overlapAlong = (a, b) => Math.abs((Number(a.offset) || 0) - (Number(b.offset) || 0))
+    < ((Number(a.width) || 0) + (Number(b.width) || 0)) / 2 - 1e-6;
+  const openingsUnderFireplace = fp => (fp && fp.kind === 'fireplace' && fp.wallId != null
+    ? (drawing.fenestrations || []).filter(o => o && String(o.wallId) === String(fp.wallId) && overlapAlong(o, fp))
+    : []);
+  const fireplacesOverOpening = (wallId, offset, width) => (drawing.fixtures || []).filter(f => f
+    && f.kind === 'fireplace' && f.wallId != null && String(f.wallId) === String(wallId) && overlapAlong(f, { offset, width }));
+  const openingWords = o => `${o.type === 'door' ? 'door' : 'window'}`
+    + ` (${window.DraftFormatters.formatArchitecturalInches((Number(o.width) || 0) * 12)} wide)`;
   const addFixture = (kind, wall, props) => {
     const record = {
       id: newDrawingItemId('fixture'),
@@ -1751,6 +1770,17 @@
     const withLinks = step => (md.links?.length
       ? { kind: 'batch', steps: [step, { kind: 'move', before: md.links.map(({ vtx, x, z, offX, offZ }) => ({ vtx, x, z, offX, offZ })) }] }
       : step);
+    // SLID ON TO A DOOR OR WINDOW, A FIREPLACE GOES BACK where it was.
+    const covered = md.moved && !md.free ? openingsUnderFireplace(md.fixture) : [];
+    if (covered.length) {
+      md.edits.forEach(({ item, before }) => {
+        Object.keys(item).forEach(k => { if (!(k in before)) delete item[k]; });
+        Object.assign(item, before);
+      });
+      (md.links || []).forEach(({ vtx, x, z }) => { if (vtx) { vtx.x = x; vtx.z = z; } });
+      sayOnStrip(`${fixtureLabel(md.fixture)} would cover the ${openingWords(covered[0])} -- put back where it was.`);
+      return;
+    }
     if (md.moved && !md.free) { gapIn(); carryFixtureLinks(md); }
     if (md.moved && md.free) {
       const onto = freeFixtureLand(md);
@@ -1914,6 +1944,11 @@
       kind: kind.id, wallId: placement.wall.id, side: placement.side,
       offset: clamped.offset, width: kind.widthFt,
     }), kind);
+    const covered = openingsUnderFireplace({ kind: kind.id, wallId: placement.wall.id, offset, width: kind.widthFt });
+    if (covered.length) {
+      sayOnStrip(`The ${kind.label} would cover the ${openingWords(covered[0])} on that wall -- press it clear of the opening.`);
+      return null;
+    }
     const placed = addFixture(kind, placement.wall, {
       offset, width: kind.widthFt, side: placement.side,
     });
@@ -2074,6 +2109,10 @@
     if (!clamped) {
       brushWarn(`TOO BIG — that wall is too short to carry a ${window.DraftFormatters
         .formatArchitecturalInches(width * 12)} opening.`, { wall });
+      return null;
+    }
+    if (fireplacesOverOpening(wall.id, clamped.offset, width).length) {
+      brushWarn(`A FIREPLACE is set into that stretch of wall -- put the ${type} clear of it.`, { wall });
       return null;
     }
     const record = {
