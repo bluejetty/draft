@@ -258,6 +258,27 @@
       #spend .choices button span { float: right; font-weight: 400; font-size: 14px; opacity: 0.85; padding-top: 2px; }
       #photo-size-note { font-size: 14px; opacity: 0.85; margin-left: 6px; }
       #photo-toll { margin: 8px 0 0; font-size: 15px; }
+      #photo-frame-note { display: block; font-size: 14px; opacity: 0.85; margin-top: 4px; }
+      /* THE PHOTO FRAME (jb, 29 Nov 2026): drawn on the stage, the rest dimmed. */
+      #photo-frame-layer { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
+      #stage.photo-framing canvas { cursor: crosshair; }
+      #photo-frame { position: absolute; box-sizing: border-box; border: 2px dashed var(--chip-lit); pointer-events: auto; cursor: move;
+        box-shadow: 0 0 0 9999px rgba(10, 20, 35, 0.45); }
+      #photo-frame i { position: absolute; width: 12px; height: 12px; margin: -7px 0 0 -7px; background: var(--chip-lit);
+        border: 1px solid #1d1f20; box-sizing: border-box; }
+      #photo-frame i[data-grip="nw"] { left: 0; top: 0; cursor: nwse-resize; }
+      #photo-frame i[data-grip="n"] { left: 50%; top: 0; cursor: ns-resize; }
+      #photo-frame i[data-grip="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
+      #photo-frame i[data-grip="e"] { left: 100%; top: 50%; cursor: ew-resize; }
+      #photo-frame i[data-grip="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+      #photo-frame i[data-grip="s"] { left: 50%; top: 100%; cursor: ns-resize; }
+      #photo-frame i[data-grip="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
+      #photo-frame i[data-grip="w"] { left: 0; top: 50%; cursor: ew-resize; }
+      /* With a frame drawn the bone is the shutter: it glows and says so. */
+      #bone-foot[data-shutter] img { filter: drop-shadow(0 0 6px var(--chip-lit)) drop-shadow(0 0 3px var(--chip-lit)); }
+      #bone-say { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 6px; white-space: nowrap;
+        background: var(--chip-lit); color: #1d1f20; font-size: 14px; font-weight: 700; letter-spacing: 0.04em;
+        line-height: 1.2; padding: 4px 10px; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
       #photo-toll.warn { color: var(--warn); }
       body[data-embed="1"] #pad, body[data-embed="1"] #bone-foot { display: none !important; }
       @media (max-width: 600px) { #bone-foot img { height: 38px; } }
@@ -410,10 +431,16 @@
         </div>
         <p id="print-toll" data-print-toll></p>
       </section>
+      <div id="photo-frame-layer" hidden><div id="photo-frame" hidden><i data-grip="nw"></i><i data-grip="n"></i><i data-grip="ne"></i><i data-grip="e"></i><i data-grip="se"></i><i data-grip="s"></i><i data-grip="sw"></i><i data-grip="w"></i></div></div>
       <div id="walk-pad" title="Push the knob the way to walk" hidden><div id="walk-knob"></div></div>
       <section id="photo" class="panel" role="dialog" aria-label="Take a photo" hidden>
         <h2>TAKE PHOTO</h2>
         <p class="note">A picture of what is on screen: this angle, the levels that are on, the section as it is cut. No buttons in it.</p>
+        <div class="chips" role="group" aria-label="Photo frame">
+          <span class="label">FRAME</span>
+          <button type="button" id="photo-whole" title="No frame: the photo is the whole view">WHOLE VIEW</button>
+          <span id="photo-frame-note"></span>
+        </div>
         <div class="chips" role="group" aria-label="Photo file">
           <span class="label">FILE</span>
           <button type="button" data-photo-format="png" title="Sharp, every line crisp: best for drawings">PNG</button>
@@ -422,9 +449,9 @@
         </div>
         <div class="chips" role="group" aria-label="Photo size">
           <span class="label">SIZE</span>
-          <button type="button" data-photo-scale="1" title="The size of the window">1x</button>
-          <button type="button" data-photo-scale="2" title="Twice the window: sharper">2x</button>
-          <button type="button" data-photo-scale="4" title="Four times the window: for printing">4x</button>
+          <button type="button" data-photo-scale="1" title="The size of the frame (or the window) on screen">1x</button>
+          <button type="button" data-photo-scale="2" title="Twice the frame: sharper">2x</button>
+          <button type="button" data-photo-scale="4" title="Four times the frame: for printing">4x</button>
           <span id="photo-size-note"></span>
         </div>
         <div class="foot">
@@ -488,7 +515,7 @@
         </div>
         <div class="foot"><button type="button" id="spend-close">CLOSE</button></div>
       </section>
-      <button id="bone-foot" type="button" title="Your bones: take a photo or export the house"><img id="bone-art" src="../assets/bone-red.png" alt="BONES" /><span id="bone-count" aria-hidden="true"></span></button>
+      <button id="bone-foot" type="button" title="Your bones: take a photo or export the house"><img id="bone-art" src="../assets/bone-red.png" alt="BONES" /><span id="bone-count" aria-hidden="true"></span><span id="bone-say" hidden></span></button>
       <!-- THE NOTEPAD, the drafter's own (jb, 28 Nov 2026: "when it open make
            it look and act like the other one (yellow or blue) keep the text
            allow save as text etc. maybe even calculator too"): NOTES and CALC

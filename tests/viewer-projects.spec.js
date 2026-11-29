@@ -308,3 +308,91 @@ test('the photo is the view on screen: the same picture the painter draws, with 
   expect(r.h).toBe(r.stageH);
   expect(r.inked).toBeGreaterThan(r.w * r.h * 0.03);
 });
+
+// THE PHOTO FRAME (jb, 29 Nov 2026): "have rectangle to frame the house in
+// the photo" ... "when they make the frame a bone button appears in the
+// bottom center and they press it to finialize the photo".
+test('TAKE PHOTO: a frame dragged on the house is the photo, and the bone at the foot takes it', async ({ page: p }) => {
+  const errors = await withHouse(p);
+  await wallet(p, 3);
+  await p.locator('#photo-open').click();
+  await p.locator('[data-photo-format="png"]').click();
+  await p.locator('[data-photo-scale="2"]').click();
+  await expect(p.locator('#photo-frame')).toBeHidden();
+  await expect(p.locator('#bone-say')).toBeHidden();
+  const cam0 = await p.evaluate(() => JSON.stringify(DraftViewer.state.camera));
+  const s = await p.locator('#stage').boundingBox();
+  // Drawn bottom left, away from the box: the house does not turn.
+  await p.mouse.move(s.x + 40, s.y + s.height - 260);
+  await p.mouse.down();
+  await p.mouse.move(s.x + 140, s.y + s.height - 200, { steps: 4 });
+  await p.mouse.move(s.x + 240, s.y + s.height - 110, { steps: 4 });
+  await p.mouse.up();
+  expect(await p.evaluate(() => JSON.stringify(DraftViewer.state.camera))).toBe(cam0);
+  await expect(p.locator('#photo-frame')).toBeVisible();
+  const f = await p.locator('#photo-frame').boundingBox();
+  expect(Math.abs(f.width - 200)).toBeLessThan(2);
+  expect(Math.abs(f.height - 150)).toBeLessThan(2);
+  // 2x the frame (the stage can sit a part pixel off the mouse's grid).
+  const size = async () => (await p.locator('#photo-size-note').textContent()).match(/^(\d+) x (\d+) pixels$/).slice(1).map(Number);
+  let [pw, ph] = await size();
+  expect(Math.abs(pw - 400)).toBeLessThanOrEqual(2);
+  expect(Math.abs(ph - 300)).toBeLessThanOrEqual(2);
+  await expect(p.locator('#bone-say')).toBeVisible();
+  await expect(p.locator('#bone-foot')).toHaveAttribute('data-shutter', '');
+  // Moved by its middle, sized by its right side.
+  await p.mouse.move(f.x + 100, f.y + 75);
+  await p.mouse.down();
+  await p.mouse.move(f.x + 130, f.y + 65, { steps: 4 });
+  await p.mouse.up();
+  const g = await p.locator('#photo-frame').boundingBox();
+  expect(Math.abs(g.x - (f.x + 30))).toBeLessThan(2);
+  expect(Math.abs(g.y - (f.y - 10))).toBeLessThan(2);
+  expect(Math.abs(g.width - 200)).toBeLessThan(2);
+  const grip = await p.locator('[data-grip="e"]').boundingBox();
+  await p.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(grip.x + grip.width / 2 + 50, grip.y + grip.height / 2, { steps: 4 });
+  await p.mouse.up();
+  [pw, ph] = await size();
+  expect(Math.abs(pw - 500)).toBeLessThanOrEqual(2);
+  // The bone is the shutter: the photo is the frame at 2x, one bone.
+  await p.locator('#bone-foot').click();
+  await expect(p.locator('#spend')).toBeHidden();
+  await expect(p.locator('#photo-toll')).toHaveText(new RegExp(`^Saved .* 3D\\.png, ${pw} x ${ph}`));
+  const files = await p.evaluate(() => window.__files);
+  expect(files.length).toBe(1);
+  expect(files[0]).toMatchObject({ type: 'image/png', w: pw, h: ph });
+  expect(await p.evaluate(() => DraftBoneWallet.read().balance)).toBe(2);
+  // WHOLE VIEW takes the frame off; the bone asks again as before.
+  await p.locator('#photo-whole').click();
+  await expect(p.locator('#photo-frame')).toBeHidden();
+  await expect(p.locator('#bone-say')).toBeHidden();
+  await p.locator('#bone-foot').click();
+  await expect(p.locator('#spend')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the framed photo is the same pixels as that part of the whole view', async ({ page: p }) => {
+  await withHouse(p);
+  const r = await p.evaluate(() => {
+    const st = document.getElementById('stage');
+    const W = st.clientWidth, H = st.clientHeight;
+    // Whole pixels, so the frame's corner lands on a pixel of the view.
+    const fr = { x: Math.round(W * 0.25) / W, y: Math.round(H * 0.2) / H, w: Math.round(W * 0.5) / W, h: Math.round(H * 0.5) / H };
+    const whole = DraftViewerPhoto.draw(W, H);
+    const { w, h, full } = DraftViewerPhoto.sizeFor(1, fr);
+    const part = DraftViewerPhoto.draw(w, h, full);
+    const a = whole.getContext('2d').getImageData(Math.round(full.x), Math.round(full.y), w, h).data;
+    const b = part.getContext('2d').getImageData(0, 0, w, h).data;
+    let off = 0, inked = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) off++;
+      if (Math.abs(b[i] - 0xdf) + Math.abs(b[i + 1] - 0xe6) + Math.abs(b[i + 2] - 0xee) > 30) inked++;
+    }
+    return { off, inked, n: w * h, w, h, W, H, full };
+  });
+  expect(r.inked).toBeGreaterThan(r.n * 0.05);
+  // Rounding of the frame's corner can shift a pixel: only edges may differ.
+  expect(r.off).toBeLessThan(r.n * 0.03);
+});
