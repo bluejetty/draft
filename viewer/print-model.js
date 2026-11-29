@@ -8,7 +8,8 @@
 // a closed solid, the openings open, roofs as slabs, walls and roofs no
 // thinner than MIN_MM at the scale. This file cuts that house into pieces,
 // scales it to millimetres, stands each piece on the bed (z up, its lowest
-// point on z = 0) and lays the pieces out in a row, then writes them:
+// point on z = 0) and lays the pieces out in a row, MERGES each piece into
+// one solid (below), then writes them:
 //   3MF -- one object per piece, each in the house's colours, one file;
 //   STL -- one file per piece (a zip when there is more than one).
 // What prints is the levels switched on; a SECTION cut is not printed (a
@@ -29,6 +30,9 @@
   const BED_MM = 250;      // a common printer bed; a piece bigger than this is called out
   const GAP_MM = 10;       // between pieces on the bed
   const MM_PER_FT = 304.8;
+  // Where the merge library sits: ../vendor/ from this file.
+  const HERE = (document.currentScript && document.currentScript.src) || location.href;
+  const MANIFOLD_DIR = new URL('../vendor/manifold-3d-3.5.5/', HERE).href;
 
   const mmPerFt = ratio => MM_PER_FT / ratio;
   // The minimum, in the model's own feet.
@@ -59,7 +63,7 @@
     let x = 0, y = 0, rowDeep = 0;
     return list.map(piece => {
       const tris = [];
-      piece.faces.forEach(f => {
+      piece.faces.forEach((f, face) => {
         const ft = f.pts;
         const rgb = (f.colour || [200, 200, 200]).map(v => Math.max(0, Math.min(255, Math.round(v))));
         M.triangulate(ft).forEach(([a, b, c]) => {
@@ -70,7 +74,7 @@
           const same = (P, Q) => Math.hypot(P.x - Q.x, P.y - Q.y, P.z - Q.z) < 1e-9;
           if (same(A, B) || same(B, C) || same(A, C)) return;
           // y up, plan z toward the viewer -> z up: (x, -z, y), right-handed.
-          tris.push({ p: [A, B, C].map(q => [q.x * k, -q.z * k, q.y * k]), rgb });
+          tris.push({ p: [A, B, C].map(q => [q.x * k, -q.z * k, q.y * k]), rgb, face });
         });
       });
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -85,25 +89,105 @@
     }).filter(p => p.tris.length);
   }
 
+  // ── ONE SOLID A PIECE ──────────────────────────────────────────────────
+  //
+  // jb, 29 Nov 2026 ("go for it !", "both you pick order"): a print shop's
+  // checker (Netfabb, Materialise, a slicer's repair) wants each piece to be
+  // ONE closed solid. The print house is a pile of closed solids -- a box a
+  // wall, a slab a floor, a footing a box -- lapping where they meet, which
+  // a slicer fills but a shop's check flags as overlapping shells. So each
+  // piece is unioned before it is written, with manifold-3d (Apache-2.0,
+  // vendor/manifold-3d-3.5.5, loaded only when a print file is saved). Each
+  // triangle keeps the colour of the face it came from (faceID). If the
+  // library cannot load or a piece will not merge, that piece is written as
+  // it was (closed solids, lapping) and `merged` says so.
+  let libPromise = null;
+  function manifoldLib() {
+    if (!libPromise) {
+      libPromise = (async () => {
+        const mod = await import(`${MANIFOLD_DIR}manifold.js`);
+        const wasm = await mod.default({ locateFile: file => `${MANIFOLD_DIR}${file}` });
+        wasm.setup();
+        return wasm;
+      })();
+      libPromise.catch(() => { libPromise = null; });
+    }
+    return libPromise;
+  }
+
+  // One placed piece -> the same piece as one solid (or several, where the
+  // house really is apart, as a garage roof that does not touch the house's).
+  function unionPiece(wasm, pc) {
+    const index = new Map(), pos = [], tri = [], faceOf = [], rgbOf = new Map();
+    const vid = q => {
+      const key = q.map(num).join(' ');
+      if (!index.has(key)) { index.set(key, pos.length / 3); pos.push(q[0], q[1], q[2]); }
+      return index.get(key);
+    };
+    pc.tris.forEach(t => {
+      const [a, b, c] = t.p.map(vid);
+      if (a === b || b === c || a === c) return;
+      tri.push(a, b, c);
+      faceOf.push(t.face);
+      if (!rgbOf.has(t.face)) rgbOf.set(t.face, t.rgb);
+    });
+    const junk = [];
+    const keep = o => { junk.push(o); return o; };
+    try {
+      const mesh = new wasm.Mesh({ numProp: 3, vertProperties: new Float32Array(pos), triVerts: new Uint32Array(tri), faceID: new Uint32Array(faceOf) });
+      const whole = keep(new wasm.Manifold(mesh));
+      if (whole.status() !== 'NoError') return { ...pc, merged: false };
+      const parts = whole.decompose().map(keep);
+      const one = parts.length > 1 ? keep(wasm.Manifold.union(parts)) : whole;
+      if (one.status() !== 'NoError' || one.isEmpty()) return { ...pc, merged: false };
+      const out = one.getMesh();
+      const P = out.vertProperties, T = out.triVerts, F = out.faceID, np = out.numProp;
+      const at = v => [P[v * np], P[v * np + 1], P[v * np + 2]];
+      const tris = [];
+      for (let i = 0; i < T.length / 3; i += 1) {
+        const face = F && F.length ? F[i] : 0;
+        const v = [T[i * 3], T[i * 3 + 1], T[i * 3 + 2]];
+        tris.push({ p: v.map(at), v, rgb: rgbOf.get(face) || [200, 200, 200], face });
+      }
+      return { ...pc, tris, merged: true, solids: one.decompose().map(keep).length };
+    } catch (e) {
+      return { ...pc, merged: false };
+    } finally {
+      junk.forEach(o => { try { o.delete(); } catch (e) { /* already gone */ } });
+    }
+  }
+
+  async function solidify(placed) {
+    let wasm = null;
+    try { wasm = await manifoldLib(); } catch (e) { wasm = null; }
+    if (!wasm) return placed.map(pc => ({ ...pc, merged: false }));
+    return placed.map(pc => unionPiece(wasm, pc));
+  }
+
   const num = v => (Math.abs(v) < 1e-9 ? '0' : String(Math.round(v * 1e4) / 1e4));
   const xml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const hex = rgb => rgb.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
   const safe = s => String(s).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'piece';
 
   // One 3MF, one object per piece. Each object's corners are welded (shared
-  // by index), which is how a slicer knows the shell is closed.
+  // by index), which is how a slicer knows the shell is closed. A merged
+  // piece keeps the merge's own corner numbers (`v`): where two parts of the
+  // house touch along just a line (a corner meeting a corner, two hip slabs
+  // at the hip) the merge keeps two corners on one point, so the 3MF stays a
+  // strict solid. An STL has no corner numbers; a shop's software reads
+  // those few lines as edges shared by four faces and mends them.
   async function write3mf(placed, name) {
     const colours = new Map();
     placed.forEach(pc => pc.tris.forEach(t => { const h = hex(t.rgb); if (!colours.has(h)) colours.set(h, colours.size); }));
     const objects = placed.map((pc, i) => {
       const index = new Map(), verts = [], tris = [];
-      const vid = q => {
-        const key = q.map(num).join(' ');
+      const vid = (q, id) => {
+        const key = id != null ? `#${id}` : q.map(num).join(' ');
         if (!index.has(key)) { index.set(key, verts.length); verts.push(`<vertex x="${num(q[0])}" y="${num(q[1])}" z="${num(q[2])}"/>`); }
         return index.get(key);
       };
       pc.tris.forEach(t => {
-        const [a, b, c] = t.p.map(vid);
+        const [a, b, c] = t.p.map((q, j) => vid(q, t.v ? t.v[j] : null));
         if (a === b || b === c || a === c) return;
         tris.push(`<triangle v1="${a}" v2="${b}" v3="${c}" pid="1" p1="${colours.get(hex(t.rgb))}"/>`);
       });
@@ -164,9 +248,12 @@ ${objects.join('\n')}
     return place(pieces(built, hidden, split), ratio);
   }
 
+  // The file: each piece merged into one solid first.
   async function write(placed, name, format) {
-    return format === 'stl' ? writeStl(placed, name) : write3mf(placed, name);
+    const solid = await solidify(placed);
+    const file = format === 'stl' ? await writeStl(solid, name) : await write3mf(solid, name);
+    return { ...file, merged: solid.every(pc => pc.merged) };
   }
 
-  window.DraftPrintModel = Object.freeze({ SCALES, MIN_MM, BED_MM, GAP_MM, mmPerFt, minFtAt, pieces, place, prepare, write });
+  window.DraftPrintModel = Object.freeze({ SCALES, MIN_MM, BED_MM, GAP_MM, mmPerFt, minFtAt, pieces, place, prepare, solidify, write });
 })();
