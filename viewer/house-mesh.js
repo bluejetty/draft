@@ -42,6 +42,9 @@
     // much of it covers what is behind (both painters use it).
     glass: [118, 168, 212],
     door: [150, 106, 72],
+    // A door's knob and pulls: brushed aluminium (jb, 29 Nov 2026: "the
+    // handles BRUSSED ALUMN").
+    hardware: [196, 200, 204],
     overhead: [232, 232, 226],
     deck: [176, 150, 116],
     ground: [139, 156, 104],
@@ -329,6 +332,82 @@
     };
   }
 
+  // ── A DOOR LEAF'S PANELS, STILES, RAILS AND KNOB ───────────────────────
+  //
+  // jb, 29 Nov 2026: "on 2d the front door has a panel and handle but 3D
+  // didn't notice those" -- "in 2D in 3D should match". The pieces come
+  // from geometry-2d doorLeafPartsFt, the same call the elevation draws its
+  // lines from, laid out over the leaf's own opening (`ta`..`tb`, `ya`..`yb`,
+  // as the elevation measures it) and kept inside what the frame leaves
+  // (`clip`). The stiles and rails stand a 1-3/4" door thick; the panels sit
+  // back in the middle of it (glass where the design says glass); the knob
+  // goes right through, 2-1/4" proud each face. Returns the faces made, so
+  // the caller can hang them on the leaf's hinge for WALK.
+  const LEAF_HALF_FT = 0.875 / 12;
+  const KNOB_PROUD_FT = 2.25 / 12;
+  function doorLeafPieces(at, frame, mid, ext, clip, parts, colour, hingeAtStart, out) {
+    const made = [];
+    const from = out.length;
+    const { ta, tb, ya } = ext;
+    const T = x => (hingeAtStart ? ta + x : tb - x);
+    const Yat = y => ya + y;
+    const inT = t => Math.max(clip.t0, Math.min(clip.t1, t));
+    const inY = y => Math.max(clip.y0, Math.min(clip.y1, y));
+    const span = r => {
+      const a = inT(Math.min(T(r.x0), T(r.x1))), b = inT(Math.max(T(r.x0), T(r.x1)));
+      const y0 = inY(Yat(r.y0)), y1 = inY(Yat(r.y1));
+      return b - a > 1e-4 && y1 - y0 > 1e-4 ? { a, b, y0, y1 } : null;
+    };
+    if (!parts.panels.length) {
+      // A plain slab: the whole leaf.
+      out.push({ pts: [at(clip.t0, mid, clip.y0), at(clip.t1, mid, clip.y0), at(clip.t1, mid, clip.y1), at(clip.t0, mid, clip.y1)],
+        kind: 'door', colour, twoSided: true });
+    } else {
+      parts.panels.forEach(r => {
+        const q = span(r);
+        if (!q) return;
+        out.push({ pts: [at(q.a, mid, q.y0), at(q.b, mid, q.y0), at(q.b, mid, q.y1), at(q.a, mid, q.y1)],
+          kind: r.glass ? 'glass' : 'door', colour: r.glass ? COLOURS.glass : colour, twoSided: true });
+      });
+      parts.members.forEach(r => {
+        const q = span(r);
+        if (q) wallBox(at, frame.u, frame.n, [q.a, q.b, q.a, q.b], mid - LEAF_HALF_FT, mid + LEAF_HALF_FT, q.y0, q.y1, 'door', colour, out);
+      });
+    }
+    // THE KNOB: an eight-sided boss through the leaf at its own height.
+    const k = parts.knob;
+    if (k && k.r > 0) {
+      const tc = inT(T(k.x)), yc = Yat(k.y), r = k.r;
+      const lo = mid - LEAF_HALF_FT - KNOB_PROUD_FT, hi = mid + LEAF_HALF_FT + KNOB_PROUD_FT;
+      const ring = [];
+      for (let i = 0; i < 8; i += 1) {
+        const th = (i + 0.5) * Math.PI / 4;
+        ring.push([tc + r * Math.cos(th), yc + r * Math.sin(th), th]);
+      }
+      const u = frame.u, n = frame.n;
+      facing(ring.map(([t, y]) => at(t, lo, y)), { x: -n.x, y: 0, z: -n.z }, 'hardware', COLOURS.hardware, null, out);
+      facing(ring.map(([t, y]) => at(t, hi, y)), { x: n.x, y: 0, z: n.z }, 'hardware', COLOURS.hardware, null, out);
+      ring.forEach(([t, y], i) => {
+        const [t2, y2] = ring[(i + 1) % 8];
+        const th = (i + 1) * Math.PI / 4;
+        const c = Math.cos(th), sn = Math.sin(th);
+        facing([at(t, lo, y), at(t2, lo, y2), at(t2, hi, y2), at(t, hi, y)],
+          { x: u.x * c, y: sn, z: u.z * c }, 'hardware', COLOURS.hardware, null, out);
+      });
+    }
+    for (let i = from; i < out.length; i += 1) made.push(out[i]);
+    return made;
+  }
+
+  // A PULL on a pocket, barn, slider or bypass door, as the elevation draws
+  // it: a short bar `y0`..`y1` at `t`, standing off each face.
+  function doorPull(at, frame, mid, t, w, y0, y1, out) {
+    const from = out.length;
+    wallBox(at, frame.u, frame.n, [t - w / 2, t + w / 2, t - w / 2, t + w / 2],
+      mid - LEAF_HALF_FT - 1 / 12, mid + LEAF_HALF_FT + 1 / 12, y0, y1, 'hardware', COLOURS.hardware, out);
+    return out.slice(from);
+  }
+
   // The wall body between `bottom` and `top`, less its openings. `holes` are
   // { t0, t1, y0, y1, type } in the frame's own measure (feet along the line,
   // feet up). The wall is cut into upright columns at every jamb: a plain
@@ -456,6 +535,21 @@
       // second pane: the wall behind it already glazed the opening.
       if (frame.noFill) return;
       const door = doorOpener(h, frame, mid, lo, hi);
+      // ONE LEAF over the opening `ta`..`tb` (as the elevation measures it),
+      // within `clip`, framed or a plain slab, hung on its hinge for WALK.
+      const leafOf = (ta, tb, clip, framed, hingeAtEnd, mode) => {
+        const flipH = !!(h.opens && h.opens.hingeFlip === true);
+        const hingeAtStart = hingeAtEnd === undefined ? !flipH : !hingeAtEnd;
+        const G2 = window.DraftGeometry2D;
+        const floor = h.floor != null ? h.floor : h.y0;
+        const parts = G2 && G2.doorLeafPartsFt
+          ? G2.doorLeafPartsFt(tb - ta, h.y1 - h.y0, { leaf: h.leaf || 'panel', framed,
+            knobFt: Math.min(floor + 3, (h.y0 + h.y1) / 2) - h.y0 })
+          : { members: [], panels: [], knob: null };
+        const slab = h.look && h.look.slabColour ? rgbOf(h.look.slabColour) : null;
+        const faces = doorLeafPieces(at, frame, mid, { ta, tb, ya: h.y0 }, clip, parts, slab || COLOURS.door, hingeAtStart, out);
+        if (door) faces.forEach(face => door.leaf(face, clip.t0, clip.t1, mode, hingeAtEnd));
+      };
       // THE FRAME (jb, 28 Nov 2026): a ring of its own width and colour
       // round the glass or the leaf, 3" deep at the middle of the wall (no
       // sill piece under a door), and a 2" MULLION between the panes of a
@@ -504,11 +598,14 @@
               mid - half, mid + half, gy0, gy1, 'mullion', bc, out);
           }
           if (b - a <= 1e-4) return;
-          const pts = [at(a, mid, gy0), at(b, mid, gy0), at(b, mid, gy1), at(a, mid, gy1)];
-          const face = { pts, kind: p.glass ? 'glass' : fill[0], colour: p.glass ? COLOURS.glass : fill[1], twoSided: true };
-          // The leaf swings (walk-doors.js); its lights stay put.
-          if (!p.glass && door) door.leaf(face, a, b, 'swing');
-          out.push(face);
+          if (p.glass) {
+            out.push({ pts: [at(a, mid, gy0), at(b, mid, gy0), at(b, mid, gy1), at(a, mid, gy1)],
+              kind: 'glass', colour: COLOURS.glass, twoSided: true });
+            return;
+          }
+          // The leaf, framed and with its knob, swings (walk-doors.js); its
+          // lights stay put.
+          leafOf(p.t0, p.t1, { t0: a, t1: b, y0: gy0, y1: gy1 }, true, undefined, 'swing');
         });
         return;
       }
@@ -519,20 +616,48 @@
       };
       if (!door) { leafFace(g0, g1); return; }
       const st = door.opens.style;
+      const hingeFlip = door.opens.hingeFlip === true;
+      const swingAll = (faces, a, b, mode, hingeAtEnd) => faces.forEach(face => door.leaf(face, a, b, mode, hingeAtEnd));
+      // The pulls stand where the elevation draws them, 3' up or half way.
+      const pullY = Math.min((h.floor != null ? h.floor : h.y0) + 3, (h.y0 + h.y1) / 2);
       if (st === 'french') {
-        const c = (g0 + g1) / 2;
-        door.leaf(leafFace(g0, c), g0, c, 'swing', false);
-        door.leaf(leafFace(c, g1), c, g1, 'swing', true);
+        const c = (g0 + g1) / 2, oc = (h.t0 + h.t1) / 2;
+        leafOf(h.t0, oc, { t0: g0, t1: c, y0: gy0, y1: gy1 }, true, false, 'swing');
+        leafOf(oc, h.t1, { t0: c, t1: g1, y0: gy0, y1: gy1 }, true, true, 'swing');
       } else if (st === 'slide' || st === 'bypass') {
         // Two panels; the one at the hinge jamb slides over the other.
         const c = (g0 + g1) / 2;
-        const hingeHalf = door.opens.hingeFlip ? [c, g1] : [g0, c];
-        const fixed = door.opens.hingeFlip ? [g0, c] : [c, g1];
-        door.leaf(leafFace(hingeHalf[0], hingeHalf[1]), hingeHalf[0], hingeHalf[1], 'slideOver');
-        leafFace(fixed[0], fixed[1]);
+        const hingeHalf = hingeFlip ? [c, g1] : [g0, c];
+        const fixed = hingeFlip ? [g0, c] : [c, g1];
+        const moving = [leafFace(hingeHalf[0], hingeHalf[1])];
+        const still = [leafFace(fixed[0], fixed[1])];
+        // Their pulls: a slider's 8" bar on the sliding panel 3" off the
+        // meeting stile; a bypass's 6" pull 3" in from each outer edge.
+        const IN = 1 / 12, oc = (h.t0 + h.t1) / 2;
+        if (st === 'slide') {
+          const t = hingeFlip ? oc + 3 * IN : oc - 3 * IN;
+          moving.push(...doorPull(at, frame, mid, t, 1 * IN, pullY - 4 * IN, pullY + 4 * IN, out));
+        } else {
+          const tHinge = hingeFlip ? h.t1 - 3 * IN : h.t0 + 3 * IN;
+          const tFixed = hingeFlip ? h.t0 + 3 * IN : h.t1 - 3 * IN;
+          moving.push(...doorPull(at, frame, mid, tHinge, 1 * IN, pullY - 3 * IN, pullY + 3 * IN, out));
+          still.push(...doorPull(at, frame, mid, tFixed, 1 * IN, pullY - 3 * IN, pullY + 3 * IN, out));
+        }
+        swingAll(moving, hingeHalf[0], hingeHalf[1], 'slideOver');
+      } else if (st === 'pocket' || st === 'barn') {
+        // A pocket's recessed pull 1" to 3" in from the latch edge, 6" tall;
+        // a barn door's 18" bar 3" in.
+        const IN = 1 / 12;
+        const latchT = hingeFlip ? h.t0 : h.t1, inward = hingeFlip ? 1 : -1;
+        const faces = [leafFace(g0, g1)];
+        if (st === 'pocket') faces.push(...doorPull(at, frame, mid, latchT + inward * 2 * IN, 2 * IN, pullY - 3 * IN, pullY + 3 * IN, out));
+        else faces.push(...doorPull(at, frame, mid, latchT + inward * 3 * IN, 1 * IN, pullY - 9 * IN, pullY + 9 * IN, out));
+        swingAll(faces, g0, g1, st);
+      } else if (st === 'overhead') {
+        door.leaf(leafFace(g0, g1), g0, g1, 'lift');
       } else {
-        const mode = st === 'pocket' ? 'pocket' : st === 'barn' ? 'barn' : st === 'overhead' ? 'lift' : 'swing';
-        door.leaf(leafFace(g0, g1), g0, g1, mode);
+        // A single: a slab with its knob, or a design's panels and glass.
+        leafOf(h.t0, h.t1, { t0: g0, t1: g1, y0: gy0, y1: gy1 }, false, undefined, 'swing');
       }
     });
   }
@@ -710,6 +835,10 @@
         look: format.resolveOpeningLook ? format.resolveOpeningLook(mainLook, f) : null,
         panes: (G.CASEMENT_PANES && G.CASEMENT_PANES[f.casement]) || 1,
         panels: doorPanels(f, c - width / 2, c + width / 2),
+        // Its leaf design and the floor its knob is measured from (geometry-2d
+        // doorLeafPartsFt, as the elevations draw them).
+        leaf: f.type === 'door' && G.doorLeafOf ? G.doorLeafOf(f) : 'panel',
+        floor,
         opens: opensOf(wall, f, garage) };
     }).filter(Boolean);
     // A garage's lowest storey, where its walls bear on the garage's own
@@ -1302,9 +1431,47 @@
         // ceiling and inside of stair opening default to WHITE (GYP
         // Painted)"): the floor's top stays wood, what is seen from below
         // is painted board.
-        holedSlab(insetRing(ring, 0.02), holes, storey.floorBottom, storey.floorTop, 'floor', COLOURS.floor, faces, COLOURS.drywall);
+        // The 1/4" inset keeps the floor's edge off the wall faces on screen;
+        // a PRINT is welded into one solid, and the inset can fold a short
+        // jog in the outline back over itself (MOVIE's corner garage), so a
+        // print floor takes the ring as drawn.
+        holedSlab(PRINT ? ring : insetRing(ring, 0.02), holes, storey.floorBottom, storey.floorTop, 'floor', COLOURS.floor, faces, COLOURS.drywall);
       }
       counts.floors += 1;
+    }
+
+    // ── THE TOP FLOOR'S CEILING (jb, 29 Nov 2026) ───────────────────────
+    // "we don't have a 'ceiling' on the 2nd floor": a storey's ceiling was
+    // only ever the underside of the floor over it, so the top floor -- and
+    // any part of a lower one with no floor above, a bungalow wing beside a
+    // 2nd floor -- looked straight up into the roof sheathing. FLAT, at the
+    // plate (the storey's wallTop, the line the sections draw the truss's
+    // bottom chord on), over the storey's own framed floors less every floor
+    // of a storey above. White gyp facing down only, so from outside, with
+    // the roof hidden, the rooms still show. Not on the bilevel ENTRY, whose
+    // foyer is open to MAIN's ceiling. Not printed: the print is the shell.
+    if (!PRINT) {
+      const LA = window.DraftLevelAssembly;
+      const roleOf = id => (LA && LA.levelRole ? LA.levelRole(id) : 'floor');
+      const framedRings = levelId => env.floors()
+        .filter(f => f && Number(f.levelId) === Number(levelId) && Array.isArray(f.points) && f.points.length >= 3
+          && f.view !== 'foundation' && f.structure !== 'slab' && f.garage !== true && !deckSet.has(f))
+        .filter(f => { try { return !CV.garageOfFloor(f, env); } catch (e) { return true; } })
+        .map(f => insetRing(f.points.map(p => ({ x: p.x, z: p.z })), 0.02));
+      stack.floors.forEach(storey => {
+        const role = roleOf(storey.id);
+        if (role !== 'floor' && role !== 'overGarage') return;
+        const own = framedRings(storey.id);
+        if (!own.length) return;
+        const above = stack.floors.filter(s => s.floorTop > storey.floorTop + 1e-6)
+          .flatMap(s => env.floors()
+            .filter(f => f && Number(f.levelId) === Number(s.id) && Array.isArray(f.points) && f.points.length >= 3)
+            .map(f => f.points.map(p => ({ x: p.x, z: p.z }))));
+        const n0 = faces.length;
+        planRegion(own, above).forEach(t => faces.push({ ...flatFace(t, storey.wallTop, false, 'ceiling', COLOURS.drywall), noBack: true }));
+        if (faces.length > n0) counts.ceilings = (counts.ceilings || 0) + 1;
+        mark(n0, `L${storey.id}`);
+      });
     }
 
     // ── ROOFS ────────────────────────────────────────────────────────────
@@ -1932,9 +2099,27 @@
     if (!traps.length) return;
     // WELDED: a band corner that lands part way along a neighbour's edge (or
     // a side's) is put into that edge too, so the solid has no T-joints and
-    // closes for PRINT.
+    // closes for PRINT. The ring's and holes' own corners go in the pool
+    // too: a band can run straight past one (TIMBER's floor strip at a 2 1/2"
+    // notch did), and the side wall there is split at it, so the band's top
+    // and bottom must be as well or the slab is left open (jb, 29 Nov 2026).
     const pool = [];
-    traps.forEach(t => t.forEach(p => { if (!pool.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 1e-7)) pool.push(p); }));
+    const toPool = p => { if (!pool.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 1e-7)) pool.push(p); };
+    [ring, ...holes, ...traps].forEach(t => t.forEach(toPool));
+    // And where a hole's edge CROSSES the ring's (or another hole's), so the
+    // side walls stop there and the band edges meet them (a hood's floor).
+    const segs = [];
+    [ring, ...holes].forEach(l => l.forEach((a, i) => segs.push([a, l[(i + 1) % l.length]])));
+    for (let i = 0; i < segs.length; i += 1) {
+      for (let j = i + 1; j < segs.length; j += 1) {
+        const [p, p2] = segs[i], [q, q2] = segs[j];
+        const rx = p2.x - p.x, rz = p2.z - p.z, sx = q2.x - q.x, sz = q2.z - q.z;
+        const den = rx * sz - rz * sx;
+        if (Math.abs(den) < 1e-12) continue;
+        const t = ((q.x - p.x) * sz - (q.z - p.z) * sx) / den, u = ((q.x - p.x) * rz - (q.z - p.z) * rx) / den;
+        if (t > 1e-7 && t < 1 - 1e-7 && u > 1e-7 && u < 1 - 1e-7) toPool({ x: p.x + rx * t, z: p.z + rz * t });
+      }
+    }
     const between = (a, b) => {
       const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz;
       if (!(L2 > 1e-14)) return [];
@@ -2688,7 +2873,9 @@
         // fascia's own face, and the two painted in one spot came out in
         // stripes. There the gable stops at the fascia's foot, as the
         // elevation draws it: the board covers the top of the gable.
-        const underBoard = over < FASCIA_THICK_FT + 0.01;
+        // (PRINT MODEL keeps the old top: its pieces are welded into one
+        // solid, where the overlap ties the gable to the roof.)
+        const underBoard = !PRINT && over < FASCIA_THICK_FT + 0.01;
         const topOf = s => (underBoard ? s.y - fasciaFt : s.y - 1 / 12);
         const st = whole.map(s => ({ t: s.t, top: topOf(s), foot: Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12)) }));
         openPieces(st).forEach(run => {

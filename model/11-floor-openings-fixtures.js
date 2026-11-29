@@ -674,6 +674,7 @@
       return {
         doorType: dusting.doorType ?? null,
         doorStyle: dusting.doorStyle || 'single',
+        doorLeaf: dusting.doorLeaf && dusting.doorLeaf !== 'panel' ? dusting.doorLeaf : null,
         ...(dusting.doorStyle === 'garden' ? { gardenWindowWidth: dusting.gardenWindowWidth ?? null } : {}),
         ...(dusting.doorStyle === 'sidelight' ? { sidelightWidth: dusting.sidelightWidth ?? null,
           sidelightSides: dusting.sidelightSides || 'latch' } : {}),
@@ -686,6 +687,8 @@
     return {
       doorType: entry.type,
       doorStyle: entry.style,
+      doorLeaf: entry.leaf || null,
+      ...(entry.look ? { look: { ...entry.look } } : {}),
       ...(entry.style === 'garden' ? { gardenWindowWidth: gardenWindowFt } : {}),
       ...(entry.style === 'sidelight' ? (() => {
         const p = window.DraftGeometry2D.sidelightPanelsFt({ width: openingSizes.door,
@@ -1150,6 +1153,14 @@
       return null;
     }
     fixtureRunStart = null;
+    // A BUILT-IN'S ENDS RUN TO THE SIDE WALLS within a foot of them (jb, 29
+    // Nov 2026): fixture-geometry.js builtInRunEnds.
+    const FGb = window.DraftFixtureGeometry;
+    if (FGb?.isBuiltIn?.(kind.id) && FGb.builtInRunEnds) {
+      const [lo, hi] = FGb.builtInRunEnds(walls(), placement.wall,
+        Math.min(along, start.along), Math.max(along, start.along));
+      return addFixture(kind, placement.wall, { offset: (lo + hi) / 2, width: hi - lo, side: start.side });
+    }
     return addFixture(kind, placement.wall, {
       offset: (along + start.along) / 2, width, side: start.side,
     });
@@ -1887,7 +1898,10 @@
       sayOnStrip(`${kind.label} is not on this page yet — it takes a gesture of its own.`);
       return null;
     }
-    const placement = fixturePlacement(at, kind.run ? 0 : (Number(kind.depthFt) || 0) + 0.5);
+    // A BUILT-IN's run reaches as far as the piece does (jb, 29 Nov 2026):
+    // a shelf is pressed where it will be, a foot or so off the wall.
+    const reachAll = !kind.run || window.DraftFixtureGeometry?.isBuiltIn?.(kind.id);
+    const placement = fixturePlacement(at, reachAll ? (Number(kind.depthFt) || 0) + 0.5 : 0);
     // AWAY FROM EVERY WALL, IT DROPS FREE WHERE IT IS PRESSED (Movie, 24
     // Oct: "i can't place the INDUVIDUAL items of the kitchen items manually
     // yet - like STOVE / CABINET / or FRIDGE etc. i'l like to be able to

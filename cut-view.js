@@ -4067,7 +4067,11 @@ if (!window.DraftCutView) {
   function drawSectionFixtures(env, ctx, cut, axis, stack, X, Y, pxPerFt, C) {
     const FP = window.DraftFixtureProfiles, FG = window.DraftFixtureGeometry;
     if (!FP || !FG || typeof env.fixtures !== 'function') return;
-    const fixtures = (env.fixtures() || []).filter(fx => fx && FP.profileFor(fx.kind, 'front'));
+    // A BUILT-IN (jb, 29 Nov 2026: "yes show on sections") has no traced
+    // face: fixture-geometry.js builds its own from its shelves, rod and
+    // board, at its own width and depth, filled the colour of wood.
+    const faceFor = (fx, view) => (FG.builtInFace && FG.builtInFace(fx, view)) || FP.profileFor(fx.kind, view);
+    const fixtures = (env.fixtures() || []).filter(fx => fx && faceFor(fx, 'front'));
     if (!fixtures.length) return;
     const walls = typeof env.walls === 'function' ? env.walls() || [] : [];
     const dir = cut.dirVec || { x: -axis.z, z: axis.x };
@@ -4093,7 +4097,7 @@ if (!window.DraftCutView) {
       const dirC = geo.frontOff >= geo.backOff ? 1 : -1;
       const out = { x: f.nx * dirC, z: f.nz * dirC };
       const view = sectionFixtureView(out, dir);
-      const profile = FP.profileFor(fx.kind, view);
+      const profile = faceFor(fx, view);
       if (!profile) return;
       const a0 = geo.tub ? geo.tubAlongStart : geo.alongStart;
       const a1 = geo.tub ? geo.tubAlongEnd : geo.alongEnd;
@@ -4137,12 +4141,15 @@ if (!window.DraftCutView) {
             }
           });
         };
-        trace(profile.sil || []); ctx.fill();
+        if (profile.wood) {
+          ctx.save(); ctx.fillStyle = SECTION_WOOD_FILL; trace(profile.sil || []); ctx.fill(); ctx.restore();
+        } else { trace(profile.sil || []); ctx.fill(); }
         trace(profile.polys); ctx.stroke();
       });
     });
     ctx.restore();
   }
+  const SECTION_WOOD_FILL = '#d9b98a';
 
   // ── STAIRS IN A SECTION ───────────────────────────────────────────────
   //
@@ -6504,7 +6511,12 @@ if (!window.DraftCutView) {
         const rise = sectionRoofHeightAt(pt, roof, roofFaces);
         if (rise == null) return;
         if (jogFront && jogFront.has(String(roof.id))) return;   // the small gable carries this wall
-        top = Math.max(top, base + rise);   // wall stops under the fascia
+        // ON THE RAISED ROOF (jb, 29 Nov 2026: "the missing gable when i
+        // raise heel"): RAISE HEEL lifts every plane, so the gable wall reads
+        // the rake where it now is. Read off the plate alone, the triangle
+        // stayed where the roof had been, a strip of nothing between it and
+        // the raised rake.
+        top = Math.max(top, base + roofHeelShiftFt(roof) + rise);   // wall stops under the fascia
       });
       return top;
     };
@@ -6579,7 +6591,8 @@ if (!window.DraftCutView) {
           const q = { x: a.x + gx / gLen * along + nx * step / 2, z: a.z + gz / gLen * along + nz * step / 2 };
           const rise = sectionRoofHeightAt(pt, roof, roofFaces) ?? sectionRoofHeightAt(q, roof, roofFaces);
           if (rise == null) return;
-          if (best == null || base + rise > best) { best = base + rise; skip = partner; }
+          const at = base + roofHeelShiftFt(roof) + rise;   // on the raised roof
+          if (best == null || at > best) { best = at; skip = partner; }
         });
       });
       return best == null ? null : { top: best, skip };
@@ -6979,7 +6992,7 @@ if (!window.DraftCutView) {
           // which the `base + 0.05` test below then throws away.
           const rakeAt = u => {
             const rise = sectionRoofHeightAt(at(u), roof, roofFaces);
-            return rise == null ? base : base + rise;
+            return rise == null ? base : base + roofHeelShiftFt(roof) + rise;   // on the raised roof
           };
           const topAt = u => Math.max(base, roofClippedTop(at(u), depth, rakeAt(u)));
           // COVERED UP TO THE BOARD'S FOOT. The rake board hangs `fascia`
@@ -7907,8 +7920,13 @@ if (!window.DraftCutView) {
       // the rake's underside -- the parallel wall behind it climbs the same
       // rake, so the corner climbs with it, as the 45 above does.
       const cornerTopAt = (u, own) => {
-        const lifted = worldAt && geom.wallDir
-          ? heelTopAt(worldAt(Math.min(hiU, Math.max(loU, u))), level.wallTop, geom.wallDir, wall)
+        const cornerPt = worldAt && geom.wallDir ? worldAt(Math.min(hiU, Math.max(loU, u))) : null;
+        // The eave wall round a gable corner runs square to this one, so its
+        // climb is read along that wall too (jb, 29 Nov 2026: the gable end's
+        // corner line stopped short of the raised heel on E3 - BACK).
+        const lifted = cornerPt
+          ? Math.max(heelTopAt(cornerPt, level.wallTop, geom.wallDir, wall),
+            heelTopAt(cornerPt, level.wallTop, { x: -geom.wallDir.z, z: geom.wallDir.x }, null))
           : level.wallTop;
         let top = Math.min(own, Math.max(level.wallTop, lifted));
         faceGeoms.forEach(g => {
@@ -8260,7 +8278,7 @@ if (!window.DraftCutView) {
           }
         }
         const doorStyle = f.type === 'door' && !f.garage ? elevationDoorStyle(f) : null;
-        if (doorStyle && doorStyle !== 'single') {
+        if (doorStyle) {
           // ── A DOOR BY ITS STYLE (Movie, 1 Oct) ──────────────────────────
           //
           // Each is drawn inside the same opening the single fills, with the
@@ -8290,15 +8308,35 @@ if (!window.DraftCutView) {
             ctx.arc(x, ky, r, 0, Math.PI * 2);
           };
           const mid = (xl + xr) / 2;
+          // ONE LEAF, from x0 to x1 with its hinge on the left or right: its
+          // panels (a 4" frame round one panel, or HALF GLASS's glass, lock
+          // rail and two panels) and its knob, out of geometry-2d's
+          // doorLeafPartsFt -- the same pieces the 3D viewer builds (jb, 29
+          // Nov 2026: "in 2D in 3D should match").
+          const leafDraw = (x0, x1, hingeOnLeft, framed) => {
+            const G2 = geo();
+            const parts = G2.doorLeafPartsFt((x1 - x0) / pxPerFt, (yb - yt) / pxPerFt, {
+              leaf: G2.doorLeafOf(f), framed,
+              knobFt: Math.min(floor + 3, (top + bottom) / 2) - bottom });
+            const px = x => (hingeOnLeft ? x0 + x * pxPerFt : x1 - x * pxPerFt);
+            const py = y => yb - y * pxPerFt;
+            parts.panels.forEach(r => {
+              const a = px(r.x0), b = px(r.x1), t = py(r.y1), u = py(r.y0);
+              seg(a, t, b, t); seg(b, t, b, u); seg(b, u, a, u); seg(a, u, a, t);
+            });
+            knob(px(parts.knob.x));
+          };
           ctx.beginPath();
-          if (doorStyle === 'french') {
+          if (doorStyle === 'single') {
+            // A flat slab with a round knob on the latch side; a HALF GLASS
+            // leaf its glass and panels too.
+            leafDraw(xl, xr, hingeLeft, false);
+          } else if (doorStyle === 'french') {
             // Two leaves meeting at a stile, a knob each side of it.
             seg(mid - 0.75 * IN, yt, mid - 0.75 * IN, yb);
             seg(mid + 0.75 * IN, yt, mid + 0.75 * IN, yb);
-            frameLines(xl, mid, 4 * IN);
-            frameLines(mid, xr, 4 * IN);
-            knob(mid - 2.5 * IN);
-            knob(mid + 2.5 * IN);
+            leafDraw(xl, mid, true, true);
+            leafDraw(mid, xr, false, true);
           } else if (doorStyle === 'pocket') {
             // No knob: a recessed pull at the latch edge.
             const px = hingeLeft ? xr - 3 * IN : xl + 1 * IN;
@@ -8348,9 +8386,8 @@ if (!window.DraftCutView) {
             seg(sx, yt, sx, yb);
             const [doorL, doorR] = hingeLeft ? [xl, sx] : [sx, xr];
             const [winL, winR] = hingeLeft ? [sx, xr] : [xl, sx];
-            frameLines(doorL, doorR, 4 * IN);
+            leafDraw(doorL, doorR, hingeLeft, true);
             frameLines(winL, winR, 2 * IN);
-            knob(hingeLeft ? sx - 2.5 * IN : sx + 2.5 * IN);
           } else if (doorStyle === 'sidelight') {
             // THE LEAF AND ITS LIGHTS, the same height, a mullion at each
             // join: the leaf with the wide frame and its knob at the latch
@@ -8361,22 +8398,13 @@ if (!window.DraftCutView) {
               const [x0, x1] = a <= b ? [a, b] : [b, a];
               if (p.s0 > SAME_POINT_FT) seg(a, yt, a, yb);
               if (p.kind === 'door') {
-                frameLines(x0, x1, 4 * IN);
-                const latchX = atS(p.s1);
-                knob(latchX > a ? latchX - 2.5 * IN : latchX + 2.5 * IN);
+                leafDraw(x0, x1, hingeLeft, true);
               } else {
                 frameLines(x0, x1, 2 * IN);
               }
             });
           }
           ctx.stroke();
-        } else if (f.type === 'door' && !f.garage) {
-          // Flat slab door face with a round knob at handle height on the
-          // latch side.
-          const knobR = Math.max(1.5, (1.25 / 12) * pxPerFt);
-          const kx = ox + ow - (2.5 / 12) * pxPerFt;
-          const ky = Y(Math.min(floor + 3, (top + bottom) / 2));
-          ctx.beginPath(); ctx.arc(kx, ky, knobR, 0, Math.PI * 2); ctx.stroke();
         } else if (f.type === 'window') {
           // The unit's frame face inside the rough opening: a 2"-wide border
           // around the glazing.

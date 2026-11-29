@@ -1010,6 +1010,10 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // FIXTURE tool with that sink, as the chips they replaced did, so
             // no absence row moves.
             'SINK CABINET', 'SINK APRON', 'SINK LAUNDRY', 'SINK MOP',
+            // THE BUILT-INS CHIP'S POP-UP (jb, 29 Nov 2026), the sinks' way:
+            // each arms the FIXTURE tool with that piece, so no absence row
+            // moves.
+            'CLOSET SHELF', 'PANTRY SHELF', 'SIDE PANEL', 'ROD',
             // THE BONE'S SECOND PRESS (Movie, 19 Sep): "on 2nd always offer
             // choice between drivetrhu or house build". Two answers to one
             // question, like every other card on this page -- and neither

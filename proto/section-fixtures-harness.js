@@ -36,7 +36,7 @@ const MUTATIONS = [
   ['the nearest fixture goes down first', 'cut-view.js',
     c => c.replace('.sort((p, q) => q.depth - p.depth);', '.sort((p, q) => p.depth - q.depth);')],
   ['a fixture hides nothing behind it', 'cut-view.js',
-    c => c.replace('        trace(profile.sil || []); ctx.fill();\n', '')],
+    c => c.replace('        } else { trace(profile.sil || []); ctx.fill(); }\n', '        }\n')],
   ['a cabinet run is one stretched door base', 'cut-view.js',
     c => c.replace('const n = tile ? Math.max(1, Math.round(runIn / tile)) : 1;', 'const n = 1;')],
 ];

@@ -198,6 +198,12 @@
     'fenestrations', 'fixtures', 'stairs', 'notes', 'roomTags',
     'electricDevices', 'underlays',
   ];
+  // THE CEILING PLAN (id 6, jb 29 Nov 2026) IS EMPTY until something is
+  // drawn on it or a section is cut from it. Empty, it is left out of the
+  // file (serializeDrawing) and off PRINTSCREEN's views page: it shows only
+  // the top floor's walls, which have a page of their own.
+  const ceilingHoldsSomething = () => LEVEL_OWNED_COLLECTIONS.concat(['cuts'])
+    .some(field => (drawing?.[field] || []).some(item => item && Number(item.levelId) === 6));
 
   // ADD A LEVEL — MODEL.dc.html:9850 `_addLevel`, carried rather than invented.
   // The elevation it suggests is the assembly below plus its floor sandwich,
@@ -541,7 +547,11 @@
 
       const headRow = document.createElement('div');
       headRow.className = 'lv-card-head';
-      headRow.append(name, del);
+      // THE CEILING PLAN COMES WITH THE ROOF (jb, 29 Nov 2026) and the file
+      // reader puts it back under any ROOF that lacks one, so a × here
+      // would delete a level that returns on the next open.
+      if (Number(level.id) === LV.CEILING_LEVEL_ID) headRow.append(name);
+      else headRow.append(name, del);
       body.append(headRow);
       if (rides) body.append(rides);
 
@@ -1557,6 +1567,10 @@
     if (drawing?.standalone === 'details') return [];
     ['E1', 'E2', 'E3', 'E4'].forEach(id => seats.push({ kind: 'cut', name: id }));
     planSeat(byId(ROOF_LEVEL_ID), null, 'ROOF PLAN');
+    // THE CEILING PLAN, under the ROOF PLAN as its level sits under ROOF
+    // (jb, 29 Nov 2026): the top floor's walls drawn faint, the ceiling
+    // worked over them.
+    planSeat(byId(LV.CEILING_LEVEL_ID), null, 'CEILING PLAN');
     // ── A HALF FLOOR TAKES NO SEAT OF ITS OWN (Movie, 14 Oct) ──────────────
     //
     // "in the layout viewports, let show all the info in the 2nd floor from
@@ -2042,6 +2056,7 @@
       }
       paintOutlines(); paintLines();
       paintHalfLevelGhost();
+      paintCeilingGhost();
       // BASEMENT (WALLS) SHOWS THE FOUNDATION IT STANDS IN, faded, as the
       // main view does (jb, 25 Nov 2026: the seat was blank on a house whose
       // basement holds no walls of its own). Its walls only: the posts'
@@ -2304,6 +2319,7 @@
     // The DETAILS LIBRARY seat is not a view of this house, so it stays off
     // the presentation's views page.
     if (seat.disabled || 'seatCut' in seat.dataset || 'seatDetails' in seat.dataset) return false;
+    if (seat.dataset.seat === '6:all' && !ceilingHoldsSomething()) return false;
     const screen = seat.firstChild;
     if (!screen || !screen.width) return false;
     const { data } = screen.getContext('2d')

@@ -159,6 +159,8 @@ test('the rail seats the chart the old page seats', async ({ page }) => {
     'SITE PLAN', 'E1 · FRONT',
     'E2 · LEFT', 'E3 · BACK',
     'E4 · RIGHT', 'ROOF PLAN',
+    // THE CEILING PLAN under ROOF (jb, 29 Nov 2026).
+    'CEILING PLAN',
     '2 2ND FL PLAN (WALLS)', '2 2ND FL LAYOUT (FLOOR)',
     '1 MAIN FL PLAN (WALLS)', '1 MAIN FL LAYOUT (FLOOR)',
     'FOUNDATION', 'BASEMENT (WALLS)',
