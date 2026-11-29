@@ -831,6 +831,70 @@ test('the print house is closed solids: openings open, roofs slabs, walls thicke
   expect(Object.values(open).every(v => v === 0), JSON.stringify(open)).toBe(true);
 });
 
+// EVERY HOUSE CLOSES (jb, 29 Nov 2026: a print shop must take the file).
+// The test above watches one house; TIMBER's floor strip at a 2 1/2" notch
+// and MOVIE's corner garage floor were left open and nothing saw it. Every
+// drawing in proto/ now builds a print house with no open edge.
+test('every proto drawing builds a print house with no open edge', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  const names = fs.readdirSync(path.join(ROOT, 'proto')).filter(n => n.endsWith('.draft'));
+  const open = {};
+  for (const name of names) {
+    const saved = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', name), 'utf8'));
+    const faces = await p.evaluate(s => DraftHouseMesh.build(s, { print: { minFt: DraftPrintModel.minFtAt(96) } })
+      .faces.map(f => f.pts.map(q => [q.x, q.y, q.z])), saved);
+    const n = openEdges(faces);
+    if (n) open[name] = n;
+  }
+  expect(names.length).toBeGreaterThan(20);
+  expect(open).toEqual({});
+});
+
+// ONE SOLID A PIECE (jb, 29 Nov 2026: "go for it !"). The written file has
+// each piece merged into one solid (manifold-3d, vendor/): in the 3MF every
+// edge is met by exactly one edge running back, no edge is shared by four
+// faces, the corners all join up into one body, and the colours survive.
+test('PRINT MODEL writes each piece as one strict solid, in colour', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  for (const [name, lumps] of [['repro-jb-timberhouse-notches.draft', [1, 1, 1, 1]], ['repro-movie-2storey-garage.draft', [1, 1, 1, 2]]]) {
+    const saved = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', name), 'utf8'));
+    const r = await p.evaluate(async s => {
+      const placed = DraftPrintModel.prepare(s, { ratio: 96, split: 'lift' });
+      const f = await DraftPrintModel.write(placed, 'house', '3mf');
+      const z = await DraftZipBundle.readZip(f.blob);
+      const doc = new DOMParser().parseFromString(new TextDecoder().decode(z.find(e => e.name === '3D/3dmodel.model').bytes), 'application/xml');
+      const colours = doc.getElementsByTagName('base').length;
+      return { merged: f.merged, colours, objects: [...doc.getElementsByTagName('object')].map(o => {
+        const t = [...o.getElementsByTagName('triangle')].map(e => ['v1', 'v2', 'v3'].map(a => Number(e.getAttribute(a))));
+        const dir = new Map(), und = new Map();
+        t.forEach(([a, b, c]) => [[a, b], [b, c], [c, a]].forEach(([x, y]) => {
+          dir.set(`${x}>${y}`, (dir.get(`${x}>${y}`) || 0) + 1);
+          const k = x < y ? `${x}-${y}` : `${y}-${x}`;
+          und.set(k, (und.get(k) || 0) + 1);
+        }));
+        let unpaired = 0;
+        dir.forEach((n, k) => { const [x, y] = k.split('>'); if ((dir.get(`${y}>${x}`) || 0) !== n) unpaired += 1; });
+        const shared = [...und.values()].filter(n => n !== 2).length;
+        // Bodies: corners joined by triangles.
+        const up = new Map();
+        const find = x => { while (up.has(x) && up.get(x) !== x) x = up.get(x); return x; };
+        t.forEach(([a, b, c]) => { [a, b, c].forEach(v => { if (!up.has(v)) up.set(v, v); }); up.set(find(b), find(a)); up.set(find(c), find(a)); });
+        const bodies = new Set([...up.keys()].map(find)).size;
+        return { name: o.getAttribute('name'), unpaired, shared, bodies };
+      }) };
+    }, saved);
+    expect(r.merged, name).toBe(true);
+    expect(r.colours, `${name} keeps its colours`).toBeGreaterThan(3);
+    expect(r.objects.map(o => o.name)).toEqual(['FOUNDATION', 'MAIN FL', '2ND FL', 'ROOF']);
+    r.objects.forEach(o => {
+      expect(o.unpaired, `${name} ${o.name} closed`).toBe(0);
+      expect(o.shared, `${name} ${o.name} no edge on four faces`).toBe(0);
+    });
+    // The garage's roof does not touch the house's: two bodies, honestly.
+    expect(r.objects.map(o => o.bodies), name).toEqual(lumps);
+  }
+});
+
 test('PRINT MODEL lists the lift-off pieces at the scale, writes a 3MF a slicer reads, and takes 1 bone', async ({ page: p }) => {
   await viewerWithPicker(p);
   await wallet(p, 3);
