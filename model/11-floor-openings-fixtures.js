@@ -1638,6 +1638,9 @@
       fixture.offset = offset;
       setStandoff(fixture, standoff);
       md.riders.forEach(r => { r.item.offset = r.offset + (offset - md.was.offset); setStandoff(r.item, standoff); });
+    } else if (fixture.kind === 'tub' && fixture.endWallId && Math.abs(dAcross) > PULL_FREE_FT && pullTubFree(md)) {
+      fixtureMoveTo(md, raw);
+      return;
     } else if (fixture.kind === 'tub' && fixture.endWallId) {
       const geo = FG.tubGeometry(walls(), fixture, md.host, frame);
       if (geo) fixture.offset = Math.min(Math.max(geo.dir * (here.along - geo.face) - geo.tubLen / 2, 0), geo.gap);
@@ -1673,6 +1676,172 @@
     md.moved = md.edits.some(({ item, before }) => item.offset !== before.offset
       || (Number(item.standoff) || 0) !== (Number(before.standoff) || 0));
   };
+  // ── THE TUB'S TAP END GOES TO A WALL, LIKE A MAGNET (jb, 29 Nov 2026) ──
+  //
+  // "i tried to drop the tub in but it is rotating sidways for some reason"
+  // -- "the back part with the tap should go to a wall magentically". A tub
+  // let go turned no quarter to put its back on whichever wall an edge met
+  // first, and its tap end stayed wherever it fell. Now, let go:
+  //   - its END against a wall and its long side along another that crosses
+  //     it (a corner): the tap end goes to that end wall, the back to the
+  //     other, the way the tub is held -- an alcove tub, as TUB pressed by a
+  //     corner makes;
+  //   - its long side against a wall: its back goes there and its tap end
+  //     slides to the nearest crossing wall within CORNER_REACH_FT;
+  //   - only its END against a wall: it turns end for end if it must, so the
+  //     tap end is the one against that wall, and stays free on the floor.
+  // Nothing near: as any piece (freeFixtureLand below).
+  const unitOf = (a, b) => {
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    return { x: (b.x - a.x) / l, z: (b.z - a.z) / l };
+  };
+  const midOf = (a, b) => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
+  // THE CROSSING WALL NEAREST `along` on a tub's back wall, within reach --
+  // the wall its tap end goes to. Shared with TUB pressed by a corner.
+  const tubEndWallNear = (wall, frame, along) => {
+    const FG = window.DraftFixtureGeometry;
+    let best = null;
+    walls().forEach(other => {
+      if (other === wall || !other.start || !other.end) return;
+      if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      const hit = FG.wallCross(wall, frame, other);
+      if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
+      const d = Math.abs(hit.along - along);
+      if (d <= CORNER_REACH_FT && (!best || d < best.d)) best = { other, d, dir: hit.along <= along ? 1 : -1 };
+    });
+    return best;
+  };
+  // A FREE TUB on a line of its own: its middle at `centre`, its tap end the
+  // way `toward` points (the tap is drawn at the far end of a plain tub's
+  // line), its front the way `front` points.
+  const freeTubAt = (tub, centre, toward, front) => {
+    const FG = window.DraftFixtureGeometry;
+    const L = Number(tub.width) || 5;
+    const host = { id: `free:${tub.id}`, wallType: 'stud_2x4', refLine: 'center',
+      start: { x: centre.x - toward.x * L, y: 0, z: centre.z - toward.z * L },
+      end: { x: centre.x + toward.x * L, y: 0, z: centre.z + toward.z * L } };
+    tub.wallId = null;
+    tub.host = host;
+    tub.offset = L;
+    delete tub.endWallId; delete tub.dir; delete tub.standoff;
+    for (const side of [1, -1]) {
+      tub.side = side;
+      const g = FG.fixtureGeometry([], tub);
+      const back = midOf(g.corners[0], g.corners[1]);
+      if ((g.center.x - back.x) * front.x + (g.center.z - back.z) * front.z > 0) break;
+    }
+    const g = FG.fixtureGeometry([], tub);
+    const dx = centre.x - g.center.x, dz = centre.z - g.center.z;
+    host.start = { x: host.start.x + dx, y: 0, z: host.start.z + dz };
+    host.end = { x: host.end.x + dx, y: 0, z: host.end.z + dz };
+  };
+  const tubLand = (md, geo) => {
+    const FG = window.DraftFixtureGeometry;
+    const G = window.DraftGeometry2D;
+    const tub = md.fixture;
+    const c = geo.corners;
+    if (!c || c.length < 4) return null;
+    const u = unitOf(c[0], c[1]);                  // head to tap, along the tub
+    const backMid = midOf(c[0], c[1]), frontMid = midOf(c[2], c[3]);
+    const front = unitOf(backMid, frontMid);
+    // The tap end by the tub's own drawing: an alcove tub's tap stands at
+    // its faucetAlong, a plain one's at the far end of its line.
+    const ends = [midOf(c[1], c[2]), midOf(c[3], c[0])];
+    if (geo.faucetAlong != null && Math.abs(geo.faucetAlong - geo.tubAlongStart) < Math.abs(geo.faucetAlong - geo.tubAlongEnd)) ends.reverse();
+    const faceGap = (pt, wall, frame) => {
+      const { d } = G.pointToSegment(pt, wall);
+      return Math.max(0, d - Math.max(Math.abs(frame.startOff), Math.abs(frame.endOff)));
+    };
+    // EVERY WALL AN END OR A LONG SIDE IS LET GO AGAINST, nearest first: a
+    // stub too short to hold the tub is passed over for the next.
+    const Es = [], Bs = [];
+    walls().forEach(wall => {
+      const frame = wall.start && wall.end && FG.wallFrame(wall);
+      if (!frame) return;
+      const k = Math.abs(frame.ux * u.x + frame.uz * u.z);
+      if (k < 0.26) {
+        const hits = ends.map((p, i) => ({ wall, frame, d: faceGap(p, wall, frame), tapEnd: i === 0 }))
+          .filter(e => e.d <= FREE_LAND_FT).sort((a, b) => a.d - b.d);
+        if (hits.length) Es.push(hits[0]);
+      }
+      if (k > 0.97) {
+        const d = Math.min(faceGap(backMid, wall, frame), faceGap(frontMid, wall, frame));
+        if (d <= FREE_LAND_FT) Bs.push({ wall, frame, d });
+      }
+    });
+    Es.sort((a, b) => a.d - b.d);
+    Bs.sort((a, b) => a.d - b.d);
+    // ITS BACK ON `wall`, its tap end against `end` (or the nearest crossing
+    // wall when none is given): an alcove tub, if the alcove takes it.
+    const onCorner = (wall, frame, end) => {
+      const rx = geo.center.x - wall.start.x, rz = geo.center.z - wall.start.z;
+      const along = rx * frame.ux + rz * frame.uz;
+      const across = rx * frame.nx + rz * frame.nz;
+      const side = across >= (frame.startOff + frame.endOff) / 2 ? 1 : -1;
+      let endWall = end, dir;
+      if (endWall) {
+        const hit = FG.wallCross(wall, frame, endWall);
+        if (!hit || hit.s < -0.2 || hit.s > 1.2) return false;
+        dir = along >= hit.along ? 1 : -1;
+      } else {
+        const near = tubEndWallNear(wall, frame, along);
+        if (!near) return false;
+        endWall = near.other;
+        dir = near.dir;
+      }
+      const record = { kind: 'tub', offset: 0, width: tub.width, depth: tub.depth, side, endWallId: endWall.id, dir };
+      if (!FG.tubGeometry(walls(), record, wall, frame)) return false;
+      tub.wallId = wall.id;
+      tub.offset = 0;
+      tub.side = side;
+      tub.endWallId = endWall.id;
+      tub.dir = dir;
+      delete tub.host; delete tub.standoff; delete tub.attach;
+      return true;
+    };
+    for (const E of Es) for (const B of Bs) if (onCorner(B.wall, B.frame, E.wall)) return { wall: B.wall, how: 'corner' };
+    for (const B of Bs) if (onCorner(B.wall, B.frame, null)) return { wall: B.wall, how: 'corner' };
+    const E = Es[0];
+    if (E && !Bs.length) {
+      // FREE, ITS TAP END ON THE WALL: turned end for end if the head met it,
+      // then up against the wall's face, its half inch off.
+      freeTubAt(tub, geo.center, E.tapEnd ? u : { x: -u.x, z: -u.z }, front);
+      const g = FG.fixtureGeometry([], tub);
+      const tap = midOf(g.corners[1], g.corners[2]);
+      const f = E.frame, n = { x: f.nx, z: f.nz };
+      const at = p => (p.x - E.wall.start.x) * n.x + (p.z - E.wall.start.z) * n.z;
+      const sign = at(g.center) >= (f.startOff + f.endOff) / 2 ? 1 : -1;
+      const face = sign > 0 ? Math.max(f.startOff, f.endOff) : Math.min(f.startOff, f.endOff);
+      const move = face + sign * FG.wallGapOf(tub) - at(tap);
+      const h = tub.host;
+      h.start = { x: h.start.x + n.x * move, y: 0, z: h.start.z + n.z * move };
+      h.end = { x: h.end.x + n.x * move, y: 0, z: h.end.z + n.z * move };
+      return { wall: null, how: 'end' };
+    }
+    return null;
+  };
+  // AN ALCOVE TUB PULLED OUT OF ITS ALCOVE: as any piece pulled off its wall
+  // (pullFixtureFree), a free tub on a line of its own, its tap end kept.
+  const pullTubFree = md => {
+    const FG = window.DraftFixtureGeometry;
+    const { fixture, host, frame } = md;
+    const geo = FG.tubGeometry(walls(), fixture, host, frame);
+    if (!geo) return false;
+    const c = geo.corners;
+    const near = frame.at(geo.faucetAlong, geo.backOff);
+    const far = frame.at(geo.faucetAlong + geo.dir * geo.tubLen, geo.backOff);
+    fixture.width = Math.max(Number(fixture.width) || 0, 0.5);
+    freeTubAt(fixture, geo.center, unitOf(far, near), unitOf(midOf(c[0], c[1]), midOf(c[2], c[3])));
+    fixture.levelId = fixture.levelId ?? host.levelId;
+    md.free = true;
+    md.pulled = true;
+    md.lit = null;
+    md.joint = null;
+    md.hostsWas = new Map([[fixture, hostCopy(fixture.host)]]);
+    md.riders = [];
+    sayOnStrip('TUB pulled out of its corner -- let it go with its tap end against a wall to stick it there.');
+    return true;
+  };
   // LET GO AGAINST A WALL, A KEPT FIXTURE GOES ONTO IT: the wall its back
   // face lands on (within 9"), its middle along that wall, the side it stands
   // on -- the WALL OFF projection. An island's pieces go with it.
@@ -1682,6 +1851,11 @@
     const G = window.DraftGeometry2D;
     const geo = FG.fixtureGeometry(drawing.walls, md.fixture);
     if (!geo || !G) return null;
+    md.tubLanded = null;
+    if (md.fixture.kind === 'tub' && !md.riders.length) {
+      const landed = tubLand(md, geo);
+      if (landed) { md.tubLanded = landed; return landed.wall; }
+    }
     // ITS BACK OR ITS FRONT: brought up front first, it turns round and
     // hangs with its back on that wall, facing the room.
     // OR EITHER SIDE (Movie, 25 Oct: "the VANITY doesn't go with its back
@@ -1693,9 +1867,14 @@
     const c = geo.corners;
     const edges = [mid(c[0], c[1]), mid(c[2], c[3]), mid(c[1], c[2]), mid(c[3], c[0])];
     let best = null, bestD = Infinity;
+    // NOT A WALL TOO SHORT TO CARRY IT (jb, 29 Nov 2026: a 5' TUB let go
+    // against a 2'-6" stub went on it, hung past both its ends, and the file
+    // refused it on the next open -- the tub was gone). Such a wall is passed
+    // over, so the piece goes on the next wall it meets, or stays free.
+    const reach = FG.alongWidth(md.fixture);
     walls().forEach(wall => {
       const frame = wall.start && wall.end && FG.wallFrame(wall);
-      if (!frame) return;
+      if (!frame || frame.len + 1e-6 < reach) return;
       edges.forEach(edge => {
         const { d } = G.pointToSegment(edge, wall);
         // THE FACE, not the centre line: half the wall's thickness counts.
@@ -1799,7 +1978,10 @@
       carryFixtureLinks(md);
       undoStack.push(withLinks({ kind: 'props', edits: [...md.edits] }));
       markDirty();
-      sayOnStrip(onto ? `${fixtureLabel(md.fixture)} is on that wall now -- ATTACH TO: B, L or R. UNDO puts it back.`
+      const tubWords = { corner: 'TUB is in that corner now, its tap end against the wall. UNDO puts it back.',
+        end: 'TUB has its tap end against that wall, standing free. UNDO puts it back.' };
+      if (md.tubLanded) sayOnStrip(tubWords[md.tubLanded.how]);
+      else sayOnStrip(onto ? `${fixtureLabel(md.fixture)} is on that wall now -- ATTACH TO: B, L or R. UNDO puts it back.`
         : `${fixtureLabel(md.fixture)} moved, on no wall -- let it go against one to put it on it. UNDO puts it back.`);
       if (onto && !md.riders.length) offerAttach(md.fixture);
     } else if (md.moved) {
@@ -2008,15 +2190,7 @@
   const tubPress = (kind, placement) => {
     const FG = window.DraftFixtureGeometry;
     const { wall, frame, along } = placement;
-    let best = null;
-    walls().forEach(other => {
-      if (other === wall || !other.start || !other.end) return;
-      if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
-      const hit = FG.wallCross(wall, frame, other);
-      if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
-      const d = Math.abs(hit.along - along);
-      if (d <= CORNER_REACH_FT && (!best || d < best.d)) best = { other, d, dir: hit.along <= along ? 1 : -1 };
-    });
+    const best = tubEndWallNear(wall, frame, along);
     if (!best) return null;
     const record = { offset: 0, width: kind.widthFt, side: placement.side, endWallId: best.other.id, dir: best.dir };
     if (!FG.tubGeometry(walls(), { ...record, kind: 'tub', depth: kind.depthFt }, wall, frame)) return null;
