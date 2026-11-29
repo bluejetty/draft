@@ -3730,7 +3730,7 @@
   const roofStoreys = () => {
     const built = new Set((drawing?.walls || []).map(w => Number(w.levelId)));
     return (drawing?.levels || [])
-      .filter(l => ![1, ROOF_LEVEL_ID, SITE_LEVEL_ID].includes(Number(l.id)) && built.has(Number(l.id)))
+      .filter(l => ![1, 6, ROOF_LEVEL_ID, SITE_LEVEL_ID].includes(Number(l.id)) && built.has(Number(l.id)))
       .map(l => ({ id: Number(l.id), name: l.name, elev: Number(l.elev) || 0 }))
       .sort((a, b) => a.elev - b.elev || a.id - b.id);
   };

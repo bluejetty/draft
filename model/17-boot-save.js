@@ -81,6 +81,9 @@
     // existed still gets its default shelf and nothing changes for it.
     const shelfIds = window.DraftDrawingFormat
       .boneyardShelves(parsed.boneyardShelves).map(shelf => -shelf.id);
+    // THE CEILING PLAN under ROOF, on a file saved before it existed (jb,
+    // 29 Nov 2026; drawing-format.js withCeilingLevel).
+    if (F.withCeilingLevel) parsed = { ...parsed, levels: F.withCeilingLevel(parsed.levels) };
     const levelIds = new Set((parsed.levels || [])
       .map(level => Number(level.id)).concat(shelfIds));
     const WT = window.DraftWallTypes;
@@ -1137,6 +1140,7 @@
   const BLANK_LEVELS = [
     { id: 8, name: 'SITE', elev: 0, visible: true },
     { id: 7, name: 'ROOF', elev: 18, visible: true },
+    { id: 6, name: 'CEILING', elev: 18, visible: true },
     { id: 5, name: '2ND FL', elev: 9, visible: true },
     { id: 3, name: 'MAIN FL', elev: 0, visible: true },
     { id: 1, name: 'FOUNDATION', elev: -10, visible: true },

@@ -282,6 +282,10 @@
       const n = M.normalOf(f.pts);
       const den = n.x * d.x + n.y * d.y + n.z * d.z;
       if (Math.abs(den) < 1e-9) return;
+      // A CEILING SEEN FROM ABOVE IS NOT THERE (it is painted facing down
+      // only), so a press from over the house drops through it onto the
+      // floor under it, as the eye sees.
+      if (f.kind === 'ceiling' && den > 0) return;
       const p0 = f.pts[0];
       const t = (n.x * (p0.x - o.x) + n.y * (p0.y - o.y) + n.z * (p0.z - o.z)) / den;
       if (!(t > 0) || (best && t >= best.t)) return;

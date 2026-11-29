@@ -24,6 +24,17 @@ const BUCKET = 'model-drawing';
 // hard-coded one. proto/README.md says what this file is and is not.
 const HOUSE = JSON.parse(fs.readFileSync(
   path.join(__dirname, '..', 'proto', 'perf-bungalow.draft'), 'utf8'));
+// AS THE PAGE READS IT: a CEILING level (id 6) under ROOF on a file saved
+// before the CEILING plan existed (jb, 29 Nov 2026; drawing-format.js
+// withCeilingLevel). The cards and the saved file hold it too.
+const READ_LEVELS = (() => {
+  const list = HOUSE.levels.slice();
+  if (!list.some(l => Number(l.id) === 6)) {
+    const at = list.findIndex(l => Number(l.id) === 7);
+    if (at >= 0) list.splice(at + 1, 0, { id: 6, name: 'CEILING', elev: list[at].elev, visible: true });
+  }
+  return list;
+})();
 
 async function openPanel(page, query = '') {
   await h.openEditor(page, { drawing: HOUSE, bucket: BUCKET, url: `/MODEL.html?mode=night&right=1${query}`, webgl: false });
@@ -48,7 +59,7 @@ test('a card per level, and the layer rows are the module\'s not a copy', async 
   // while the record goes on holding 'MAIN FL' -- deliberately, so no file
   // changes and no lookup by stored name breaks.
   const labels = await page.evaluate(levels => levels
-    .map(l => window.DraftLevelAssembly.levelLabel(l.id, l.name)), HOUSE.levels);
+    .map(l => window.DraftLevelAssembly.levelLabel(l.id, l.name)), READ_LEVELS);
   expect(names).toEqual(labels);
   // AND THE TWO ARE ACTUALLY DIFFERENT on this fixture, so the check above is
   // comparing a derivation against a panel rather than a record against
@@ -80,7 +91,7 @@ test('a card per level, and the layer rows are the module\'s not a copy', async 
       out[LA.levelLabel(id, name)] = LV.layerViewsForLevelId(id).map(v => v.label || v.id);
     });
     return out;
-  }, HOUSE.levels.map(l => [l.id, l.name]));
+  }, READ_LEVELS.map(l => [l.id, l.name]));
   expect(rows).toEqual(fromModule);
   expect(rows.SITE, 'SITE has no layer views and must show no rows').toEqual([]);
   expect(rows.ROOF, 'ROOF has no layer views and must show no rows').toEqual([]);
@@ -500,7 +511,7 @@ test('the record keeps the name it was saved with, whatever the card reads',
       return (raw.levels || []).map(l => `${l.id}:${l.name}`);
     }, BUCKET);
     expect(stored, 'a label was written into the drawing')
-      .toEqual(HOUSE.levels.map(l => `${l.id}:${l.name}`));
+      .toEqual(READ_LEVELS.map(l => `${l.id}:${l.name}`));
 
     // AND THE LOOKUP BY STORED NAME STILL FINDS IT, which is the thing that
     // would have broken: audit-repros and specs alike do

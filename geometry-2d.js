@@ -4992,7 +4992,7 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
   //
   // `exclude`: where a roof on a storey of its own stands over the house
   // roof, the house roof stops at that storey's outline -- the outside face.
-  const ROOF_PLAN_SKIP_LEVELS = new Set([7, 8]);
+  const ROOF_PLAN_SKIP_LEVELS = new Set([6, 7, 8]); // CEILING, ROOF, SITE
   const roofBearing = ({ roofs = [], walls = [], outlines = [], levels = [] } = {}) => {
     const houseWalls = id => walls.filter(w => Number(w.levelId) === Number(id)
       && w.body !== 'garage' && !w.hoodOf && w.start && w.end);

@@ -2430,6 +2430,7 @@
         paintOpeningsAbove();
         paintOutlines();
         paintHalfLevelGhost();
+        paintCeilingGhost();
         paintBasementFoundationGhost();
         // The room shapes with the flooring they lay, under the walls so
         // their fill stops it at the face. No floor is laid on its own any
