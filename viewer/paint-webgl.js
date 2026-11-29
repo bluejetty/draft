@@ -121,7 +121,7 @@
         let part = null;
         if (f.tex && f.finish && WT && FT) {
           if (!byFinish.has(f.finish)) {
-            const finish = WT.finishById(f.finish);
+            const finish = typeof f.finish === 'object' ? f.finish : WT.finishById(f.finish);
             byFinish.set(f.finish, { pos: [], col: [], uv: [], finish, tile: FT.tileOf(finish) });
           }
           part = byFinish.get(f.finish);

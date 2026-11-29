@@ -153,6 +153,25 @@
         const split = c.covX * (c.yy < exp * 0.92 ? 1 : 0);
         return ink((0.88 + 0.16 * c.tone) * (1 - 0.42 * butt) * (1 - 0.35 * split), fadeFor(exp, px));
       }
+      case 'soil': {
+        // THE SOIL HATCH (jb, 29 Nov 2026: "3 diag lines each direction in
+        // a pattern repeated"), on the dirt under the grass: a 1'-6" square
+        // cell holds three short parallel diagonals, the next cell leans the
+        // other way, a checkerboard of them, two rows down the 3' of dirt;
+        // lines a little darker than the brown.
+        const cell = 1.5;
+        const i = Math.floor(s / cell), j = Math.floor(y / cell);
+        const u = s - (i + 0.5) * cell, v = y - (j + 0.5) * cell;
+        const lean = mod(i + j, 2) ? -1 : 1;
+        const along = (u + lean * v) / Math.SQRT2, across = (u - lean * v) / Math.SQRT2;
+        const gap = 0.09 * cell;
+        let cov = 0;
+        [-1, 0, 1].forEach(k => {
+          const half = (k ? 0.17 : 0.22) * cell;   // the middle line a little longer
+          if (Math.abs(along) <= half) cov = Math.max(cov, cover(across - k * gap, 0.02, px));
+        });
+        return ink(1 - 0.45 * cov, fadeFor(cell / 3, px));
+      }
       case 'stipple': {
         const g = 0.03;
         const n = hash2(wrapI(Math.floor(s / g), wrap && wrap.cols), wrapI(Math.floor(y / g), wrap && wrap.rows));
@@ -177,6 +196,7 @@
       case 'lines': { const E = P('exposureIn', 4); return { w: 2, h: E * 6, wrap: null }; }
       case 'batten': { const B = P('boardIn', 12); return { w: B * 4, h: 2, wrap: null }; }
       case 'shake': { const E = P('exposureIn', 7); return { w: 0.6 * 12, h: E * 12, wrap: { cols: 12, rows: 12 } }; }
+      case 'soil': return { w: 3, h: 3, wrap: null };
       case 'stipple': return { w: 0.03 * 64, h: 0.03 * 64, wrap: { cols: 64, rows: 64 } };
       default: return null;
     }

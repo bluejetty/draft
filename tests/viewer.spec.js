@@ -360,7 +360,7 @@ async function build3(p, change = null) {
       deckTop: ys('deck').length ? Math.max(...ys('deck')) : null, deckLow: ys('deck').length ? Math.min(...ys('deck')) : null,
       holoFaces: built.faces.filter(f => f.hologram).length,
       holoColour: (built.faces.find(f => f.hologram && f.kind === 'wall') || {}).colour || null,
-      houseX: [Math.min(...xs(f => !f.hologram && f.kind !== 'ground')), Math.max(...xs(f => !f.hologram && f.kind !== 'ground'))],
+      houseX: [Math.min(...xs(f => !f.hologram && f.group !== 'ground')), Math.max(...xs(f => !f.hologram && f.group !== 'ground'))],
       holoX: built.faces.some(f => f.hologram) ? [Math.min(...xs(f => f.hologram)), Math.max(...xs(f => f.hologram))] : null,
       status: document.getElementById('status').textContent,
     };
@@ -1138,4 +1138,70 @@ test('windows and doors have frames and mullions in MAIN or their own colours', 
   expect(r.printKinds).not.toContain('frame');
   expect(r.printKinds).not.toContain('mullion');
   expect(run.errors).toEqual([]);
+});
+
+// THE DIRT UNDER THE GRASS (jb, 29 Nov 2026: "about 3 feet of brown dirt
+// under the grass layer", its outside faces in the soil hatch, "3 diag lines
+// each direction in a pattern repeated"): the ground is a slab 3'-0" deep,
+// green on top, brown hatched sides and a bottom with the house's hole, and a
+// SECTION closes its cut with a brown hatched face that stops at the house.
+test('the grass sits on 3 feet of brown dirt, hatched, and a SECTION cuts it', async ({ page: p }) => {
+  const { errors } = await openViewer(p, 'plain');
+  await p.setInputFiles('#file', FIXTURE);
+  await p.waitForFunction(() => document.body.dataset.loaded);
+  const r = await p.evaluate(() => {
+    const V = DraftViewer.state, M = DraftHouseMesh;
+    const grass = V.faces.filter(f => f.kind === 'ground'), dirt = V.faces.filter(f => f.kind === 'dirt');
+    const grade = grass[0].pts[0].y;
+    const sides = dirt.filter(f => f.tex);
+    const bottoms = dirt.filter(f => !f.tex);
+    const hatch = y => window.DraftFinishTexture.shadeAt(sides[0].finish, y, y, 0.001);
+    // Along a diagonal of the first cell: on a line and between lines.
+    const samples = [];
+    for (let i = 0; i < 400; i += 1) samples.push(hatch(0.4 + i * 0.0018));
+    const capsOf = (axis, keepBelow) => {
+      const lo = V.bounds.lo[axis], hi = V.bounds.hi[axis];
+      return M.dirtCaps(V.dirt, { axis, value: (lo + hi) / 2, keepBelow });
+    };
+    const x = capsOf('x', true);
+    document.querySelector('[data-cut="x"]').click();
+    return {
+      grade, sideCount: sides.length,
+      sideYs: [...new Set(sides.flatMap(f => f.pts.map(q => +q.y.toFixed(4))))].sort((a, b) => a - b),
+      bottomY: [...new Set(bottoms.flatMap(f => f.pts.map(q => +q.y.toFixed(4))))],
+      bottomDown: bottoms.every(f => M.normalOf(f.pts).y < -0.99),
+      sidesOut: sides.every(f => { const n = M.normalOf(f.pts), c = f.pts.reduce((a, q) => ({ x: a.x + q.x / 4, z: a.z + q.z / 4 }), { x: 0, z: 0 });
+        const mid = { x: (V.dirt.box.minX + V.dirt.box.maxX) / 2, z: (V.dirt.box.minZ + V.dirt.box.maxZ) / 2 };
+        return n.x * (c.x - mid.x) + n.z * (c.z - mid.z) > 0; }),
+      darkest: Math.min(...samples), lightest: Math.max(...samples),
+      colour: dirt[0].colour, groups: [...new Set(dirt.map(f => f.group))],
+      // Framed on the house, not the 15' of ground round it.
+      fitsHouse: V.bounds.lo.x > V.dirt.box.minX + 10,
+      caps: x.length, capFacing: x.map(f => M.normalOf(f.pts).x),
+      capGap: x.length === 2 ? Math.min(...x[1].pts.map(q => q.z)) - Math.max(...x[0].pts.map(q => q.z)) : 0,
+      capsShown: V.shown.filter(f => f.cap).length,
+      noCapAboveGrade: M.dirtCaps(V.dirt, { axis: 'y', value: grade + 2, keepBelow: true }).length,
+    };
+  });
+  expect(r.sideCount).toBe(4);
+  expect(r.sideYs).toEqual([+(r.grade - 3).toFixed(4), +r.grade.toFixed(4)]);
+  expect(r.bottomY).toEqual([+(r.grade - 3).toFixed(4)]);
+  expect(r.bottomDown).toBe(true);
+  expect(r.sidesOut).toBe(true);
+  // Brown, with the hatch's lines a little darker than the brown.
+  expect(r.colour[0]).toBeGreaterThan(r.colour[1]);
+  expect(r.colour[1]).toBeGreaterThan(r.colour[2]);
+  expect(r.lightest).toBe(1);
+  expect(r.darkest).toBeLessThan(0.75);
+  expect(r.darkest).toBeGreaterThan(0.4);
+  expect(r.groups).toEqual(['ground']);
+  expect(r.fitsHouse).toBe(true);
+  // The cut through the middle crosses the house: dirt either side of it,
+  // both pieces facing the side taken away.
+  expect(r.caps).toBe(2);
+  r.capFacing.forEach(n => expect(n).toBeCloseTo(1, 5));
+  expect(r.capGap).toBeGreaterThan(10);
+  expect(r.capsShown).toBe(2);
+  expect(r.noCapAboveGrade).toBe(0);
+  expect(errors).toEqual([]);
 });
