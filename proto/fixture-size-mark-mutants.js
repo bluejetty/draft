@@ -18,7 +18,7 @@ const MUTANTS = [
     test: 'DELETE on a wall of the WC' },
   { file: 'fixture-geometry.js',
     name: 'a fixture is cut down to its wall again',
-    find: "    const width = Math.max(fixture.width, 0.5);\n",
+    find: "    const width = Math.max(fixture.width, isBuiltIn(fixture) ? 0.25 / 12 : 0.5);\n",
     with: "    const width = Math.min(fixture.width, Math.max(frame.len - 0.02, 0.5));\n",
     test: 'a fixture keeps its own width' },
   { file: 'model/02-holograms-tags.js',

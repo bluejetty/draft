@@ -221,7 +221,9 @@ if (!window.DraftFixtureGeometry) {
   // the side named goes to the wall.
   const sideGeometry = (fixture, wall, frame, attach) => {
     const side = fixture.side === -1 ? -1 : 1;
-    const width = Math.max(Number(fixture.width) || 0, 0.5);
+    // A SIDE PANEL is its own 3/4" (jb, 29 Nov 2026), not the half foot
+    // every other piece is held to.
+    const width = Math.max(Number(fixture.width) || 0, isBuiltIn(fixture) ? 0.25 / 12 : 0.5);
     const depth = Math.max(Number(fixture.depth) || 0, 0.5);
     const half = depth / 2;
     const along = Math.min(Math.max(Number(fixture.offset), half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
@@ -274,7 +276,8 @@ if (!window.DraftFixtureGeometry) {
     // be cut down to the wall.
     const attach = attachOf(fixture);
     if (attach !== 'back') return sideGeometry(fixture, wall, frame, attach);
-    const width = Math.max(fixture.width, 0.5);
+    // A built-in keeps its own size: a SIDE PANEL is 3/4" (jb, 29 Nov 2026).
+    const width = Math.max(fixture.width, isBuiltIn(fixture) ? 0.25 / 12 : 0.5);
     const half = width / 2;
     const along = Math.min(Math.max(fixture.offset, half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
     // A standoff floats the body clear of the wall face (the island's aisle),
@@ -541,9 +544,130 @@ if (!window.DraftFixtureGeometry) {
   };
   const CENTRE_TAB_KINDS = Object.freeze(['fireplace']);
 
+  // ── THE BUILT-INS (jb, 28-29 Nov 2026) ──────────────────────────────────
+  //
+  // Wood shelving for pantries and closets, a side panel, a hanging rod:
+  // PANTRY SHELF, CLOSET SHELF, SIDE PANEL and ROD on the BUILD pane's
+  // BUILT-INS chip (BEDROOM row). Each is an ordinary fixture on its wall -- width along
+  // it, depth out from it -- and what makes it a built-in is here: its
+  // heights, its 3/4" board, its rod. Everything in FEET; a key the record
+  // does not carry is the default below (jb's numbers, word for word in
+  // fixture-kinds.js).
+  //   shelves  [{ h, d }] -- each shelf's TOP off the floor, lowest first,
+  //            `d` its own depth (none: the piece's DEPTH)
+  //   rod      null, or { h, off } -- the rod's centre off the floor and
+  //            out from the wall
+  //   panelH   a SIDE PANEL's height
+  // They tuck tight to the wall and the walls each side, no half inch, and
+  // never stand on their side.
+  const BUILT_IN_KINDS = Object.freeze(['pantryshelf', 'closetshelf', 'sidepanel', 'rod']);
+  const SHELF_KINDS = Object.freeze(['pantryshelf', 'closetshelf']);
+  BUILT_IN_KINDS.forEach(kind => { NO_WALL_GAP.add(kind); NO_SIDE_ATTACH.add(kind); });
+  const isBuiltIn = fixture => !!fixture && BUILT_IN_KINDS.includes(typeof fixture === 'string' ? fixture : fixture.kind);
+  const WOOD_FT = 0.75 / 12;
+  const BUILT_IN_DEFAULTS = Object.freeze({
+    pantryShelves: Object.freeze([3, 4.5, 6]),
+    closetShelves: Object.freeze([6]),
+    rodH: 5.5,
+    rodOff: 1,
+    panelH: 6,
+    rodDiaFt: 1.25 / 12,
+  });
+  const posOr = (v, fallback) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : fallback);
+  const builtInParts = fixture => {
+    if (!isBuiltIn(fixture)) return null;
+    const kind = fixture.kind;
+    const depth = posOr(fixture.depth, 0);
+    const thick = posOr(fixture.thick, WOOD_FT);
+    const stack = Array.isArray(fixture.shelves) && fixture.shelves.length
+      ? fixture.shelves
+      : (kind === 'pantryshelf' ? BUILT_IN_DEFAULTS.pantryShelves
+        : kind === 'closetshelf' ? BUILT_IN_DEFAULTS.closetShelves : []).map(h => ({ h }));
+    const shelves = SHELF_KINDS.includes(kind)
+      ? stack.map(sh => ({ h: posOr(sh?.h, 0), d: posOr(sh?.d, depth), own: posOr(sh?.d, 0) > 0 }))
+        .filter(sh => sh.h > 0).sort((p, q) => p.h - q.h)
+      : [];
+    const rod = kind === 'rod'
+      ? { h: posOr(fixture.rodH, BUILT_IN_DEFAULTS.rodH), off: depth }
+      : kind === 'closetshelf' && fixture.rodOn !== false
+        ? { h: posOr(fixture.rodH, BUILT_IN_DEFAULTS.rodH), off: posOr(fixture.rodOff, BUILT_IN_DEFAULTS.rodOff) }
+        : null;
+    const panelH = kind === 'sidepanel' ? posOr(fixture.height, BUILT_IN_DEFAULTS.panelH) : 0;
+    return { kind, depth, thick, shelves, rod, panelH };
+  };
+
+  // WALL TO WALL (jb, 29 Nov 2026: "the shelf should go to both sidewalls
+  // or the 3/4" vertical 6ft peice would be used at the end for no wall
+  // attachement"). A shelf or rod run pressed with an end within a foot of a
+  // crossing wall runs to that wall's face; an end with no wall near stays
+  // where it was pressed, for a SIDE PANEL to close. `lo` < `hi`, along the
+  // host wall in feet.
+  const BUILT_IN_SNAP_FT = 1;
+  const builtInRunEnds = (walls, wall, lo, hi, reach = BUILT_IN_SNAP_FT) => {
+    const frame = wall && wallFrame(wall);
+    if (!frame) return [lo, hi];
+    let a = lo, b = hi, bestA = Infinity, bestB = Infinity;
+    (walls || []).forEach(other => {
+      if (!other || other === wall || !other.start || !other.end) return;
+      if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      const hit = wallCross(wall, frame, other);
+      if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
+      const [f0, f1] = facesAlong(frame, other, hit.along).sort((p, q) => p - q);
+      // The low end runs back to the wall's near (high) face, the high end
+      // on to its near (low) face -- never through the wall.
+      if (lo > f0 - 0.01 && lo < f1 + reach && hi > f1 + 0.25 && Math.abs(lo - f1) < bestA) { bestA = Math.abs(lo - f1); a = f1; }
+      if (hi < f1 + 0.01 && hi > f0 - reach && lo < f0 - 0.25 && Math.abs(hi - f0) < bestB) { bestB = Math.abs(hi - f0); b = f0; }
+    });
+    return [Math.max(0, a), Math.min(frame.len, b)];
+  };
+
+  // ITS FACE IN A SECTION OR ON OBJ / PROP's views, in INCHES, the shape
+  // fixture-profiles.js traces: polylines [a, h, ...], `h` up from the
+  // floor; FRONT with `a` centred on the piece, SIDE with `a` out from the
+  // wall face. `w` is the face's own width, so nothing stretches it; `wood`
+  // says to fill it the colour of wood. Null for anything not a built-in.
+  const builtInFace = (fixture, view) => {
+    const parts = builtInParts(fixture);
+    if (!parts) return null;
+    const front = view === 'front';
+    const widthIn = posOr(fixture.width, 0) * 12;
+    const rect = (x0, x1, y0, y1) => [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0];
+    const t = parts.thick * 12;
+    const polys = [];
+    parts.shelves.forEach(sh => {
+      const top = sh.h * 12;
+      polys.push(front ? rect(-widthIn / 2, widthIn / 2, top - t, top) : rect(0, sh.d * 12, top - t, top));
+    });
+    if (parts.kind === 'sidepanel') {
+      polys.push(front ? rect(-widthIn / 2, widthIn / 2, 0, parts.panelH * 12)
+        : rect(0, parts.depth * 12, 0, parts.panelH * 12));
+    }
+    if (parts.rod) {
+      const r = (BUILT_IN_DEFAULTS.rodDiaFt * 12) / 2, h = parts.rod.h * 12;
+      if (front) {
+        const inset = Math.min(1, widthIn / 4);
+        polys.push(rect(-widthIn / 2 + inset, widthIn / 2 - inset, h - r, h + r));
+      } else {
+        const ring = [];
+        for (let i = 0; i <= 12; i += 1) {
+          const a = (i / 12) * Math.PI * 2;
+          ring.push(parts.rod.off * 12 + Math.cos(a) * r, h + Math.sin(a) * r);
+        }
+        polys.push(ring);
+      }
+    }
+    return { w: front ? widthIn : parts.depth * 12, sil: polys, polys, wood: true };
+  };
+
   window.DraftFixtureGeometry = Object.freeze({
     centreTab,
     CENTRE_TAB_KINDS,
+    BUILT_IN_KINDS,
+    BUILT_IN_DEFAULTS,
+    isBuiltIn,
+    builtInParts,
+    builtInFace,
+    builtInRunEnds,
     fireplaceParts,
     FIREPLACE_OPENING_FT,
     FIREPLACE_HEARTH_FT,
