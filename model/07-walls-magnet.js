@@ -2376,6 +2376,31 @@
   const SUITE_STAND_IN_FT = { residential: 8, commercial: 10 };
   const suiteStandIn = levelId => (drawing?.suiteKind && Number(levelId) < 0
     ? SUITE_STAND_IN_FT[drawing.suiteKind] ?? null : null);
+  // A NEW WALL STANDS AT ITS STOREY'S PROJECT HEIGHT (jb, 28 Nov 2026: "they
+  // should be 8' 1.125"). The tool used to fall back to a flat 8'-0", which
+  // left every hand-drawn house 1 1/8" off PROJECT; level-assembly.js
+  // storeyWallHeightFt now reads 8'-0" as PROJECT for the files already
+  // saved that way. A height the drafter typed for the tool (wallTopHeight,
+  // anything but that old 8'-0") still wins, and the foundation keeps its
+  // own 8'-0" pour.
+  const wallTopDefault = (levelId, view) => {
+    const LA = window.DraftLevelAssembly;
+    const typed = wallSetting('wallTopHeight', null);
+    const legacy = LA?.LEGACY_WALL_TOP_FT ?? 8;
+    if (Number(typed) > 0 && Math.abs(Number(typed) - legacy) > 1e-9) return Number(typed);
+    if (view === 'foundation' || !LA || !(Number(levelId) > 1) || Number(levelId) === 7 || Number(levelId) === 8) {
+      return Number(typed) > 0 ? Number(typed) : 8;
+    }
+    // A SPLIT'S MAIN FL AND OVER GARAGE stand at PROJECT's split row, the
+    // heights the section stacks them at (cut-view.js splitFloorStack).
+    if (LA.isSplitType && LA.isSplitType(drawing?.buildType) && LA.splitValues
+      && (Number(levelId) === 3 || Number(levelId) === 4)) {
+      const split = LA.splitValues(drawing.buildType, drawing.sectionTable?.rows?.[drawing.buildType]);
+      const ft = Number(levelId) === 3 ? split?.mainWallHeightFt : split?.upperWallHeightFt;
+      if (Number(ft) > 0) return Number(ft);
+    }
+    return assemblyFor(levelId).wallHeightFt;
+  };
   const commitWall = (startPt, endPt,
     { refLine, levelId: onLevel, view: onView, wallType,
       baseHeight, topHeight, body } = {}) => {
@@ -2396,7 +2421,7 @@
       // a band of concrete hanging off grade -- its base and top are derived
       // from the foundation datum, not from a setting.
       baseHeight: baseHeight ?? wallSetting('wallBaseHeight', 0),
-      topHeight: topHeight ?? suiteStandIn(levelId) ?? wallSetting('wallTopHeight', 8),
+      topHeight: topHeight ?? suiteStandIn(levelId) ?? wallTopDefault(levelId, homeView),
       // 'center', not 'centre'. drawing-format.js:400 folds the British
       // spelling on LOAD, but this page has no serializer — a record written
       // with 'centre' reaches the file unvalidated and only the next load

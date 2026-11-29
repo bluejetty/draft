@@ -488,6 +488,59 @@ if (!window.DraftLevelAssembly) {
     return tops.length ? Math.max(...tops) : DEFAULT_WALL_TOP_FT;
   };
 
+  // ── A STOREY IS AS TALL AS THE WALLS DRAWN ON IT ───────────────────────
+  //
+  // jb, 28 Nov 2026: sections are drawn "from the actual house", not from
+  // PROJECT, and storey heights follow the walls. Every section, elevation,
+  // 3D view and stair took a storey's height from PROJECT's wallHeightFt, so
+  // MAIN FL walls typed up to 9'-1 1/8" in OBJ PROP still had 2ND FL drawn
+  // at 8'-1 1/8" -- while the 3D viewer stood the walls at 9'.
+  //
+  // THE HEIGHT MOST OF THE WALL LENGTH STANDS AT, so one tall foyer wall or a
+  // short half wall does not move the floor above. Only full storey walls
+  // count: plan walls standing on the floor (no raised base), at least
+  // STOREY_MIN_WALL_FT tall (rails and knee walls are not a storey), not a
+  // garage's (its own plate) and not one hung under a roof (`hoodOf`).
+  //
+  // 8'-0" COUNTS AS PROJECT (jb, 28 Nov 2026: "they should be 8' 1.125").
+  // The wall tool put hand-drawn walls in at a flat 8'-0" while PROJECT said
+  // 8'-1 1/8", so a great many saved houses carry 8'-0" walls that were never
+  // a choice. Read as typed, every one of them would drop 1 1/8" a storey.
+  //
+  // No qualifying wall, or a tie with PROJECT in it, answers PROJECT -- a
+  // storey with nothing drawn on it is not a storey at height zero.
+  const LEGACY_WALL_TOP_FT = 8;
+  const STOREY_MIN_WALL_FT = 5;
+  // `alsoProject`: more heights the caller knows mean "on PROJECT" -- a
+  // split's MAIN and OVER GARAGE pass the plain 8'-1 1/8", which is what a
+  // wall with no stored height reads as, and what no split row ever is.
+  const storeyWallHeightFt = (walls, levelId, projectFt, alsoProject = []) => {
+    const project = Number(projectFt);
+    const near = (a, b) => Math.abs(a - b) < 1 / 192;   // 1/16"
+    const tally = new Map();
+    (walls || []).forEach(wall => {
+      if (!wall || Number(wall.levelId) !== Number(levelId)) return;
+      if ((wall.view || 'plan') !== 'plan' || wall.body === 'garage' || wall.hoodOf != null) return;
+      if ((Number(wall.baseHeight) || 0) > 0.01) return;
+      let top = Number(wall.topHeight);
+      if (!Number.isFinite(top) || top < STOREY_MIN_WALL_FT) return;
+      const len = Math.hypot((wall.end?.x ?? 0) - (wall.start?.x ?? 0), (wall.end?.z ?? 0) - (wall.start?.z ?? 0));
+      if (!(len > 0)) return;
+      if (near(top, LEGACY_WALL_TOP_FT) || near(top, project)
+        || (alsoProject || []).some(h => near(top, Number(h)))) top = project;
+      const key = Math.round(top * 192);
+      const was = tally.get(key) || { top, len: 0 };
+      was.len += len;
+      tally.set(key, was);
+    });
+    let best = null;
+    tally.forEach(entry => {
+      if (!best || entry.len > best.len + 1e-6
+        || (Math.abs(entry.len - best.len) <= 1e-6 && entry.top === project)) best = entry;
+    });
+    return best ? best.top : project;
+  };
+
   // ── THE SPLIT'S HEIGHTS: ONE TABLE FOR EVERY PAGE ──────────────────────
   //
   // Movie, 2 Oct, on the premade BILEVEL: "use the 'PROJECT' information for
@@ -790,6 +843,8 @@ if (!window.DraftLevelAssembly) {
     levelAssemblyFor,
     wallsFollowingHeights,
     levelWallTopFt,
+    storeyWallHeightFt,
+    LEGACY_WALL_TOP_FT,
     DEFAULT_WALL_TOP_FT,
     DEFAULT_FLOOR_ASSEMBLY,
     JOIST_TYPES,

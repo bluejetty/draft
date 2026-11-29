@@ -1429,6 +1429,8 @@ if (!window.DraftLayoutPlan) {
       assemblyFor: id => LEVELS.levelAssemblyFor(saved?.levelAssemblies, id),
       floorFtFor: id => LEVELS.levelFloorFt(LEVELS.levelAssemblyFor(saved?.levelAssemblies, id)),
       wallTopFtFor: (id, forView) => LEVELS.levelWallTopFt(of('walls'), id, forView),
+      storeyFtFor: id => LEVELS.storeyWallHeightFt(of('walls'), id,
+        LEVELS.levelAssemblyFor(saved?.levelAssemblies, id).wallHeightFt),
     } : null;
     // THE STAIRS THIS LEVEL'S PLAN SHOWS, by role (stair-geometry
     // stairsShownOn): only the plan's stairs, which is where a stair lives.

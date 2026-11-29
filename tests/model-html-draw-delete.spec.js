@@ -192,7 +192,9 @@ test.describe('MODEL.html draw + delete a wall', () => {
       expect(drawn.view).toBe('plan');
       expect(drawn.wallType).toBe('stud_2x6');
       expect(drawn.baseHeight).toBe(0);
-      expect(drawn.topHeight).toBe(8);
+      // The old flat 8'-0" setting reads as PROJECT's storey height now
+      // (jb, 28 Nov 2026: "they should be 8' 1.125").
+      expect(drawn.topHeight).toBeCloseTo((8 * 12 + 1 + 1 / 8) / 12, 6);
       expect(drawn.refLine).toBe('left');
       // CONDITIONAL KEYS ARE NOT INVENTED. `auto: true` would make the old
       // page treat this as generated geometry (MODEL.dc.html:22218).

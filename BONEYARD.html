@@ -514,6 +514,8 @@
           assemblyFor: id => LEVELS.levelAssemblyFor(d.levelAssemblies, id),
           floorFtFor: id => LEVELS.levelFloorFt(LEVELS.levelAssemblyFor(d.levelAssemblies, id)),
           wallTopFtFor: (id, forView) => LEVELS.levelWallTopFt(d.walls, id, forView),
+          storeyFtFor: id => LEVELS.storeyWallHeightFt(d.walls, id,
+            LEVELS.levelAssemblyFor(d.levelAssemblies, id).wallHeightFt),
         };
         return {
           layer: { visible: true, printable: true },

@@ -961,7 +961,7 @@
       view,
       wallType: shape.wallType,
       baseHeight: like ? like.baseHeight : wallSetting('wallBaseHeight', 0),
-      topHeight: like ? like.topHeight : (suiteStandIn(levelId) ?? wallSetting('wallTopHeight', 8)),
+      topHeight: like ? like.topHeight : (suiteStandIn(levelId) ?? wallTopDefault(levelId, view)),
       refLine: shape.refLine,
     };
   };
