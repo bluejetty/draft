@@ -1511,7 +1511,7 @@
     // FENESTRATION ARMED OVER ONE PICKED FLOOR OR ROOF CUTS A HOLE IN IT;
     // with anything else picked, or nothing, it hangs doors and windows.
     const lone = next === 'fenestration' && selection.length === 1 ? selection[0] : null;
-    holeHost = lone && (lone.type === 'floor' || lone.type === 'roof') ? { type: lone.type, item: lone.item } : null;
+    holeHost = lone && (lone.type === 'floor' || lone.type === 'roof' || lone.type === 'ground') ? { type: lone.type, item: lone.item } : null;
     if (holeHost) sayOnStrip(`Click the corners of an opening inside the picked ${holeHost.type}; close on the first corner or press ENTER.`);
     outlineFamily = null;
     outlineGarage = false;
@@ -2901,18 +2901,26 @@
       paintLotPick();
     });
     // DRAW IT MYSELF: the card steps out of the way and hands over the
-    // OUTLINE tool, armed on the SITE level the drafter is already standing
-    // on. The loop he closes is an ordinary outline -- which is what AUTOSITE
-    // lays too, so a hand-drawn lot and a generated one are the same object
-    // from here on. It does not carry `site: true`, deliberately: this page
-    // cannot tell a lot line from a shed he drew, and guessing wrong would
-    // quietly drop a building out of the dimension strings.
+    // PROPERTY LINE tool (model/24), armed on the SITE level the drafter is
+    // already standing on. The loop he closes is the lot -- an outline with
+    // `site: true`, which is what AUTOSITE lays too, so a hand-drawn lot and
+    // a generated one are the same object from here on. Until 29 Nov 2026
+    // this handed over the plain OUTLINE tool and the loop was NOT marked,
+    // because the page could not tell a lot line from a shed; now the tool
+    // says which it is (jb: "designate a special SITE PLAN line so that its
+    // easy to determine").
     lotCard.querySelector('[data-lot-pick-hand]').addEventListener('click', () => {
       lotTouched = true;
       lotReopen = false;
       paintLotPick();
-      setTool('outline');
-      sayOnStrip('Draw the lot line \u2014 click each corner, and close the loop on the first.');
+      // THE PROPERTY LINE TOOL now (jb, 29 Nov 2026: "designate a special
+      // SITE PLAN line so that its easy to determine"): the loop he closes
+      // IS the lot, `site: true`, not a plain outline (model/24).
+      if (window.ModelGround) window.ModelGround.armPropertyLine();
+      else {
+        setTool('outline');
+        sayOnStrip('Draw the lot line \u2014 click each corner, and close the loop on the first.');
+      }
     });
     // UPLOAD: TRACE's own file picker, which already takes PDF, JPG, PNG,
     // DXF and DWG and already asks the scale question a scanned site plan

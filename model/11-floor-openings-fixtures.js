@@ -99,12 +99,17 @@
   // floor is a press in the wrong place, and is said so rather than taken.
   const holeHostLive = () => {
     if (!holeHost) return null;
+    // THE GROUND (model/24): its one record, while it is on.
+    if (holeHost.type === 'ground') {
+      return drawing?.ground === holeHost.item && window.ModelGround?.shown() ? holeHost : null;
+    }
     const list = holeHost.type === 'floor' ? drawing?.floors : drawing?.roofs;
     return Array.isArray(list) && list.includes(holeHost.item) ? holeHost : null;
   };
-  const holeHostName = () => (holeHost?.type === 'roof' ? 'roof' : 'floor');
+  const holeHostName = () => (holeHost?.type === 'roof' ? 'roof' : holeHost?.type === 'ground' ? 'ground' : 'floor');
   const insideHoleHost = pt => {
     const host = holeHostLive();
+    if (host && host.type === 'ground') return !!window.ModelGround.at(pt);
     const pts = host?.item?.points;
     if (!Array.isArray(pts) || pts.length < 3) return false;
     const G = window.DraftGeometry2D;
@@ -147,13 +152,14 @@
       return null;
     }
     if (!Array.isArray(drawing.surfaceOpenings)) drawing.surfaceOpenings = [];
+    const ground = host.type === 'ground';
     const opening = {
       id: newDrawingItemId('opening'),
       hostType: host.type,
-      hostId: host.item.id,
+      hostId: ground ? 'ground' : host.item.id,
       points: loop.map(pt => ({ x: pt.x, z: pt.z })),
-      levelId: host.item.levelId,
-      layer: host.type === 'roof' ? 'A-ROOF' : 'A-FL',
+      levelId: ground ? SITE_LEVEL_ID : host.item.levelId,
+      layer: host.type === 'roof' ? 'A-ROOF' : ground ? 'GROUND' : 'A-FL',
     };
     drawing.surfaceOpenings.push(opening);
     undoStack.push({ kind: 'add-item', list: drawing.surfaceOpenings, item: opening });
@@ -171,7 +177,9 @@
     && Array.isArray(hole.points) && hole.points.length >= 3;
   // THE HAND HOLES IN VIEW: those whose floor or roof is on screen.
   const handHolesShown = () => {
-    const ids = { floor: new Set(floors().map(f => String(f.id))), roof: new Set(pickRoofs().map(r => String(r.id))) };
+    const ids = { floor: new Set(floors().map(f => String(f.id))), roof: new Set(pickRoofs().map(r => String(r.id))),
+      // THE GROUND'S, on SITE while it shows (model/24).
+      ground: new Set(window.ModelGround?.shown() ? ['ground'] : []) };
     return (drawing?.surfaceOpenings || []).filter(hole => handHole(hole)
       && ids[hole.hostType]?.has(String(hole.hostId)));
   };
@@ -274,6 +282,8 @@
       return null;
     }
     if (floorChoice === 'flooring') return commitFlooring(loop);
+    // THE PROPERTY LINE drawn with these corners (model/24).
+    if (window.ModelGround?.takesShapeLoop()) return window.ModelGround.commitLot(loop);
     const { levelId } = onActiveLevel();
     drawing.shapes = drawing.shapes || [];
     const shape = addItem(drawing.shapes, {

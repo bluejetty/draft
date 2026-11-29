@@ -529,6 +529,7 @@
     if (hit.type === 'stair') return 'STAIR';
     if (hit.type === 'shape') return 'SHAPE';
     if (hit.type === 'hole') return 'OPENING';
+    if (hit.type === 'ground') return 'GROUND';
     if (hit.type === 'outline') return it.garage ? 'OUTLINE (GARAGE)' : 'OUTLINE';
     if (hit.type === 'roof') return `ROOF ${it.pitch ?? '?'}:12`;
     return String(hit.type || '').toUpperCase();
@@ -812,7 +813,9 @@
     const loopKind = selection.length === 1 && ['roomtag', 'shape', 'floor'].includes(selection[0].type)
       && filterAllows(selection[0].type) && roomShapeOf(selection[0].item) ? selection[0].type
       // AND A HOLE CUT BY HAND (model/11 commitHole), the floor's handles.
-      : selection.length === 1 && selection[0].type === 'hole' && roomShapeOf(selection[0].item) ? 'hole' : null;
+      : selection.length === 1 && selection[0].type === 'hole' && roomShapeOf(selection[0].item) ? 'hole'
+      // AND THE GROUND WITH ITS OWN SHAPE (jb, 29 Nov 2026), model/24.
+      : selection.length === 1 && selection[0].type === 'ground' && roomShapeOf(selection[0].item) ? 'ground' : null;
     const shapedTag = loopKind ? selection[0].item : null;
     const handle = shapedTag ? roomHandleAt(shapedTag, at) : null;
     if (handle) {
@@ -1799,7 +1802,7 @@
             const next = pts[(i + 1) % pts.length], prev = pts[(i - 1 + pts.length) % pts.length];
             if (pts.length > 3 && (same(pts[i], next) || same(pts[i], prev))) pts.splice(i, 1);
             const crossed = window.DraftGeometry2D.selfIntersects(pts);
-            const split = crossed && md.loopKind !== 'hole' ? splitCrossedLoopItem(tag, md.loopKind, pts, md.before) : null;
+            const split = crossed && md.loopKind !== 'hole' && md.loopKind !== 'ground' ? splitCrossedLoopItem(tag, md.loopKind, pts, md.before) : null;
             if (split) {
               markDirty();
               setSelection(split.map(item => ({ type: md.loopKind, item })));
@@ -1816,7 +1819,7 @@
               markDirty();
               sayOnStrip(linked
                 ? `Corner linked to the wall\u2019s ${byFace ? 'corner' : 'node'} \u2014 the floor follows the wall now. UNDO frees it.`
-                : `${md.loopKind === 'roomtag' ? (tag.name || 'ROOM') : md.loopKind === 'floor' ? 'The floor' : md.loopKind === 'hole' ? 'The opening' : 'The shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}.`);
+                : `${md.loopKind === 'roomtag' ? (tag.name || 'ROOM') : md.loopKind === 'floor' ? 'The floor' : md.loopKind === 'hole' ? 'The opening' : md.loopKind === 'ground' ? 'The ground' : 'The shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}.`);
             }
           } else {
             tag.points = md.before.points;
@@ -1834,7 +1837,7 @@
             const crossed = window.DraftGeometry2D.selfIntersects(pts);
             // PULLED ACROSS ITSELF, IT IS TWO (jb, 14 Nov 2026, ArchiCAD's
             // way): the lobes become their own shapes or floors, both picked.
-            const split = crossed ? splitCrossedLoopItem(tag, md.loopKind, pts, md.before) : null;
+            const split = crossed && md.loopKind !== 'ground' ? splitCrossedLoopItem(tag, md.loopKind, pts, md.before) : null;
             if (split) {
               markDirty();
               setSelection(split.map(item => ({ type: md.loopKind, item })));
@@ -1849,7 +1852,7 @@
               markDirty();
               const jogged = pts.length > md.before.points.length;
               sayOnStrip(`Edge ${md.dist > 0 ? 'pushed' : 'pulled'} ${feetLabel(Math.abs(md.dist))}${jogged ? ', a jog made at the break' : ''} — `
-                + `${md.loopKind === 'floor' ? 'the floor' : 'the shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}. UNDO puts it back.`);
+                + `${md.loopKind === 'floor' ? 'the floor' : md.loopKind === 'ground' ? 'the ground' : 'the shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}. UNDO puts it back.`);
             }
           } else {
             tag.points = md.before.points;

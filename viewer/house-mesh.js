@@ -1566,22 +1566,47 @@
     // house's own footprint left open, so what is below grade (footings, the
     // basement's outside) is under ground as on the elevations. Its own
     // LEVELS chip, GROUND, takes it away. Not on a print model or a hologram.
+    // THE GROUND IS DRAWN NOW (jb, 29 Nov 2026: "an actual GROUND / GRASS
+    // object ... fill in the site area and leave a hole for the house"):
+    // ground.js reads it off the drawing -- the PROPERTY LINE (or its own
+    // shape), raised or lowered as a block by its HEIGHT, its dirt as deep
+    // as it says, and the holes cut in it by hand. No property line: the
+    // 15' round the house it always was. DELETED on SITE: no ground at all.
+    // THE HOLOGRAMS ARE BUILT FIRST (jb, 29 Nov 2026: a SITE PLAN drawn on
+    // its own, brought in as a hologram beside a house hologram or into a
+    // file with a house): a hologram house's foundation cuts its hole in the
+    // ground too, and a hologram house alone still stands in grass.
+    const holoFaces = [];
+    const holoFoot = { rings: [], grade: null };
+    if (!opts.inner) buildHolograms(saved, holoFaces, counts, holoFoot);
+    const allFoot = [...footprints, ...holoFoot.rings];
+    const grade = Number.isFinite(fdn.grade) ? fdn.grade : holoFoot.grade;
     let dirt = null;
-    if (!PRINT && !opts.inner && Number.isFinite(fdn.grade) && footprints.length) {
-      const b = boundsOf(faces);
+    const GR = window.DraftGround;
+    if (!PRINT && !opts.inner && Number.isFinite(grade) && allFoot.length && !(GR && GR.isOff(saved))) {
+      const b = boundsOf([...faces, ...holoFaces]);
       if (b) {
         const n0 = faces.length;
-        const box = { minX: b.lo.x - 15, maxX: b.hi.x + 15, minZ: b.lo.z - 15, maxZ: b.hi.z + 15 };
-        groundFaces(footprints, box, fdn.grade, faces);
-        dirt = { box, top: fdn.grade, bottom: fdn.grade - DIRT_FT, rings: footprints.map(r => r.map(p => ({ x: p.x, z: p.z }))) };
+        const drawn = GR ? GR.ring(saved) : null;
+        const edge = drawn && drawn.length >= 3 ? drawn
+          : (GR ? GR.marginRing({ minX: b.lo.x, maxX: b.hi.x, minZ: b.lo.z, maxZ: b.hi.z })
+            : [{ x: b.lo.x - 15, z: b.lo.z - 15 }, { x: b.hi.x + 15, z: b.lo.z - 15 }, { x: b.hi.x + 15, z: b.hi.z + 15 }, { x: b.lo.x - 15, z: b.hi.z + 15 }]);
+        const top = grade + (GR ? GR.heightIn(saved) / 12 : 0);
+        const deep = GR ? GR.dirtFt(saved) : DIRT_FT;
+        const handHoles = GR ? GR.handHoles(saved) : [];
+        const xs = edge.map(p => p.x), zs = edge.map(p => p.z);
+        const box = { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+        dirt = { box, edge, top, bottom: top - deep,
+          rings: [...allFoot.map(r => r.map(p => ({ x: p.x, z: p.z }))), ...handHoles], handHoles };
+        groundFaces(dirt, faces);
         dirtFaces(dirt, faces);
         mark(n0, 'ground');
         counts.ground = faces.length > n0 ? 1 : 0;
       }
     }
 
-    // ── HOLOGRAMS ────────────────────────────────────────────────────────
-    if (!opts.inner) buildHolograms(saved, faces, counts);
+    // ── HOLOGRAMS (built above, before the ground) ──────────────────────
+    holoFaces.forEach(f => faces.push(f));
 
     const groups = [{ id: 'fdn', name: 'FOUNDATION' },
       ...stack.floors.slice().sort((a, b) => a.floorTop - b.floorTop).map(l => ({
@@ -1590,7 +1615,7 @@
     // Framed on the house: the ground is 15' of margin, not part of it.
     if (!PRINT) { bridgeFinishBands(faces); blendSeams(faces); }
     if (!opts.inner) markReflections(faces, Number.isFinite(fdn.grade) ? fdn.grade : 0);
-    return { faces, stack, counts, groups, dirt, bounds: boundsOf(faces.filter(f => f.group !== 'ground')) };
+    return { faces, stack, counts, groups, dirt, footprints, grade: fdn.grade, bounds: boundsOf(faces.filter(f => f.group !== 'ground')) };
   }
 
   // ── ONE FINISH CARRIED OVER THE FLOOR BAND ──────────────────────────────
@@ -1988,25 +2013,38 @@
     return { pts, kind, colour, seams: pts.map(() => true) };
   }
 
-  // THE GROUND: a rectangle less the house, flat at grade, facing up.
-  function groundFaces(rings, box, y, out) {
-    const rect = [{ x: box.minX, z: box.minZ }, { x: box.maxX, z: box.minZ }, { x: box.maxX, z: box.maxZ }, { x: box.minX, z: box.maxZ }];
-    planRegion([rect], rings).forEach(t => out.push(flatFace(t, y, true, 'ground', COLOURS.ground)));
+  // THE GROUND: its edge less the house (and the holes cut by hand), flat
+  // at its height, facing up.
+  function groundFaces(dirt, out) {
+    planRegion([dirt.edge], dirt.rings).forEach(t => out.push(flatFace(t, dirt.top, true, 'ground', COLOURS.ground)));
   }
 
   // THE DIRT UNDER THE GRASS (jb, 29 Nov 2026): the ground is a slab
-  // DIRT_FT deep, green on top, brown sides wearing the soil hatch, and a
-  // brown bottom with the same hole the grass has, so the foundation runs
-  // down through it. A SECTION cut through it is closed by dirtCaps().
+  // DIRT_FT deep (the GROUND's DIRT DEPTH), green on top, brown sides
+  // wearing the soil hatch on every edge of the ground -- and round each
+  // hole cut by hand, facing into it -- and a brown bottom with the same
+  // holes the grass has, so the foundation runs down through it. A SECTION
+  // cut through it is closed by dirtCaps().
   const DIRT_FT = 3;
   // The soil hatch is painted, like a finish (finish-texture.js 'soil').
   const SOIL = Object.freeze({ id: 'soil', pattern: 'soil' });
   function dirtFaces(dirt, out) {
-    const { box, top, bottom } = dirt;
-    const rect = [{ x: box.minX, z: box.minZ }, { x: box.maxX, z: box.minZ }, { x: box.maxX, z: box.maxZ }, { x: box.minX, z: box.maxZ }];
-    planRegion([rect], dirt.rings).forEach(t => out.push(flatFace(t, bottom, false, 'dirt', COLOURS.dirt)));
-    const c = { x: (box.minX + box.maxX) / 2, z: (box.minZ + box.maxZ) / 2 };
-    rect.forEach((p, i) => out.push(dirtSide(p, rect[(i + 1) % 4], bottom, top, { x: (p.x + rect[(i + 1) % 4].x) / 2 - c.x, z: (p.z + rect[(i + 1) % 4].z) / 2 - c.z })));
+    const { edge, top, bottom } = dirt;
+    planRegion([edge], dirt.rings).forEach(t => out.push(flatFace(t, bottom, false, 'dirt', COLOURS.dirt)));
+    // Out of the ground on its edge; into the hole on a hole's.
+    const sides = (ring, outward) => {
+      const ccw = planArea(ring) > 0;
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length];
+        if (Math.hypot(q.x - p.x, q.z - p.z) < 1e-6) return;
+        // Left of p->q in plan, for a ring planArea calls positive.
+        let n = { x: -(q.z - p.z), z: q.x - p.x };
+        if (ccw !== outward) n = { x: -n.x, z: -n.z };
+        out.push(dirtSide(p, q, bottom, top, { x: -n.x, z: -n.z }));
+      });
+    };
+    sides(edge, true);
+    (dirt.handHoles || []).forEach(h => sides(h, false));
   }
   // An upright face of dirt from p to q, turned to face `out` (plan), the
   // hatch running along it.
@@ -2050,25 +2088,29 @@
   // foundation shows in it.
   function dirtCaps(dirt, plane) {
     if (!dirt || !plane) return [];
-    const { box, top, bottom } = dirt, { axis, value: v } = plane;
+    const { top, bottom } = dirt, { axis, value: v } = plane;
+    const edge = dirt.edge || (dirt.box && [{ x: dirt.box.minX, z: dirt.box.minZ }, { x: dirt.box.maxX, z: dirt.box.minZ },
+      { x: dirt.box.maxX, z: dirt.box.maxZ }, { x: dirt.box.minX, z: dirt.box.maxZ }]);
+    if (!edge) return [];
     const face = plane.keepBelow ? 1 : -1;
     const out = [];
     if (axis === 'y') {
       if (!(v > bottom + 1e-6 && v < top - 1e-6)) return out;
-      const rect = [{ x: box.minX, z: box.minZ }, { x: box.maxX, z: box.minZ }, { x: box.maxX, z: box.maxZ }, { x: box.minX, z: box.maxZ }];
-      planRegion([rect], dirt.rings).forEach(t => out.push({ ...flatFace(t, v, face > 0, 'dirt', COLOURS.dirt), cap: true }));
+      planRegion([edge], dirt.rings).forEach(t => out.push({ ...flatFace(t, v, face > 0, 'dirt', COLOURS.dirt), cap: true }));
       return out;
     }
-    const lo = axis === 'x' ? box.minX : box.minZ, hi = axis === 'x' ? box.maxX : box.maxZ;
-    if (!(v > lo && v < hi)) return out;
-    const from = axis === 'x' ? box.minZ : box.minX, to = axis === 'x' ? box.maxZ : box.maxX;
-    let at = from;
+    // Where the ground covers the cut line, less where the house and the
+    // hand holes do.
     const pieces = [];
-    coveredAlong(dirt.rings, axis, v).forEach(([a, b]) => {
-      if (a > at) pieces.push([at, Math.min(a, to)]);
-      at = Math.max(at, b);
+    coveredAlong([edge], axis, v).forEach(([from, to]) => {
+      let at = from;
+      coveredAlong(dirt.rings, axis, v).forEach(([a, b]) => {
+        if (b <= at || a >= to) return;
+        if (a > at) pieces.push([at, a]);
+        at = Math.max(at, b);
+      });
+      if (at < to) pieces.push([at, to]);
     });
-    if (at < to) pieces.push([at, to]);
     const pt = w => (axis === 'x' ? { x: v, z: w } : { x: w, z: v });
     const dir = axis === 'x' ? { x: face, z: 0 } : { x: 0, z: face };
     pieces.filter(([a, b]) => b - a > 1e-6).forEach(([a, b]) => out.push({ ...dirtSide(pt(a), pt(b), bottom, top, dir), cap: true }));
@@ -2471,7 +2513,7 @@
   // house's own colours, as it does on the plan.
   const SHELL_HEIGHT_KEYS = ['levelAssemblies', 'sectionTable', 'buildType', 'zoneHeights',
     'foundationAttachment', 'foundationAttachmentIn', 'foundationLadderIn', 'elevationDatum'];
-  function buildHolograms(saved, out, counts) {
+  function buildHolograms(saved, out, counts, foot) {
     const H = window.DraftHologram;
     const F = window.DraftDrawingFormat;
     if (!H || !Array.isArray(saved.holograms) || !saved.holograms.length) return;
@@ -2489,6 +2531,12 @@
         if (fits) SHELL_HEIGHT_KEYS.forEach(key => { heights[key] = saved[key]; });
         const moved = H.placed(holo, H.parts(holo).existing);
         const built = build({ ...moved, holograms: [], ...heights }, { inner: true, levels });
+        // A house hologram's foundation is a hole in the ground (not a suite's:
+        // it stands inside a house that has its own).
+        if (foot && !fits && Array.isArray(built.footprints)) {
+          built.footprints.forEach(r => foot.rings.push(r));
+          if (foot.grade == null && built.footprints.length && Number.isFinite(built.grade)) foot.grade = built.grade;
+        }
         const tint = suite ? null
           : HOLO_TINTS[(Number.isInteger(holo.colour) ? holo.colour : index) % HOLO_TINTS.length];
         built.faces.forEach(f => {

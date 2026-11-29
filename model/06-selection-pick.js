@@ -1544,6 +1544,12 @@
     if (filterAllows('roof')) {
       if (takeAll('roof', roofsAt(worldPt))) return out;
     }
+    // THE GROUND ON SITE (jb, 29 Nov 2026), model/24: a press on the green,
+    // clear of the house and of everything drawn over it.
+    if (filterAllows('ground')) {
+      const ground = window.ModelGround?.at(worldPt);
+      if (ground && take({ type: 'ground', item: ground })) return out;
+    }
     // A PHOTO LAST OF ALL (Movie, 23 Oct: "click on the bg photo"): it lies
     // under everything drawn, so it is picked only where nothing else is,
     // and only while TRACE shows it.
@@ -1634,7 +1640,8 @@
     const onScreen = { wall: walls(), line: lines(), floor: floors(), outline: outlines(),
       fixture: fixtures(), stair: stairs(), roof: pickRoofs(), roomtag: roomTags(), shape: shapes(),
       dimension: shownDimensions(), note: notes(), beam: beams(), column: columns(),
-      hologram: holograms(), underlay: traceOn ? underlays() : [], hole: handHolesShown() };
+      hologram: holograms(), underlay: traceOn ? underlays() : [], hole: handHolesShown(),
+      ground: window.ModelGround?.shown() && drawing?.ground ? [drawing.ground] : [] };
     // THE OPENINGS AND THEIR SHAPES IN ONE PASS. openingsOn resolves geometry
     // per opening, which is not free, and the highlight needs both the list
     // (to answer "is it still on screen") and the quad (to draw it). Calling
@@ -1670,7 +1677,10 @@
       // A PICKED SHAPE OR FLOOR SHOWS ITS CORNER HANDLES (Movie, 25 Oct): a
       // hollow square on each corner to drag, a ring on each edge's midpoint
       // to grow a corner -- the room shape's, without the wall-node fill.
-      if ((type === 'shape' || type === 'floor' || type === 'hole') && selection.length === 1 && roomShapeOf(item)) {
+      // THE GROUND FOLLOWING ITS LOT is lit round its edge; with its own
+      // shape it shows a floor's handles (below).
+      if (type === 'ground' && !roomShapeOf(item)) { window.ModelGround?.paintPicked(); return; }
+      if ((type === 'shape' || type === 'floor' || type === 'hole' || type === 'ground') && selection.length === 1 && roomShapeOf(item)) {
         const screen = item.points.map(toS);
         const G = window.DraftGeometry2D;
         const pts = item.points;
