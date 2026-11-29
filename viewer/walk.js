@@ -68,6 +68,23 @@
   const LOOK_DEG_PX = 0.25;     // degrees of look per pixel dragged
   const FOV = 65;
   const LEAD = 1;               // feet from the eye to the camera's target
+  // THE EYE FOLLOWS THE STAIR (jb, 29 Nov 2026): "when a guy comes towards
+  // the stairs ... tilt his view up a bit maybe 15degrees upward or 15degree
+  // downward when he approached and climbs down the stairs and then go back
+  // to level view at the top or bottom tread when he is onto the floor level
+  // again" ... "before he hits the first stair about 1-6 back start to tilt
+  // at top and bottom and then full tilt by 0 ft when he hits the first
+  // step" ... "if they move back tilt back".
+  // On a floor, facing a stair's first step (up or down) TILT_START or
+  // closer, the eye tilts by how near you are: level at 1'-6", the full
+  // TILT_DEG at the step, and back as you back away. On the stair it stays
+  // tilted, up or down by the tread LOOK_AHEAD in front of you (across a
+  // landing it keeps what it had), and levels again once you are on the
+  // floor. A drag to look adds to it.
+  const TILT_DEG = 15;
+  const TILT_START = 1.5;
+  const TILT_DPS = 90;          // how fast the eye follows (walking asks ~45)
+  const LOOK_AHEAD = 2.5;
 
   const WALK_KINDS = new Set(['floor', 'slab', 'stair', 'landing', 'ground', 'deck']);
   // A landing is part of the stair: a stair's rise up from it, "on the stairs".
@@ -125,11 +142,11 @@
   // and half a foot round, the highest wins, so a sliver of gap between a
   // top tread and the floor's edge is stepped over, not fallen through.
   const FOOT = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]];
-  function floorAt(x, z, feet, up) {
+  function floorAt(x, z, feet, up, ring = FOOT) {
     let best = null, blocked = false;
     for (const w of ensureIndex().walk) {
       if (x < w.box.x0 - 0.5 || x > w.box.x1 + 0.5 || z < w.box.z0 - 0.5 || z > w.box.z1 + 0.5) continue;
-      FOOT.forEach(([ox, oz], i) => {
+      ring.forEach(([ox, oz], i) => {
         const px = x + ox, pz = z + oz;
         if (!inPoly(w.poly, px, pz)) return;
         const y = (w.d - w.n.x * px - w.n.z * pz) / w.n.y;
@@ -213,7 +230,7 @@
   }
 
   // ── THE WALKER ─────────────────────────────────────────────────────────
-  const walker = { on: false, picking: false, x: 0, z: 0, feet: 0, ground: 0, kind: null, group: null, yaw: 0, pitch: 0, orbit: null };
+  const walker = { on: false, picking: false, x: 0, z: 0, feet: 0, ground: 0, kind: null, group: null, yaw: 0, pitch: 0, tilt: 0, tiltTo: 0, orbit: null };
 
   // On a stair, a stair's rise. Anywhere else a bigger step: entry steps
   // and the garage's steps up into the house are not drawn, so a sill up
@@ -222,11 +239,12 @@
 
   function cameraOf() {
     const eye = { x: walker.x, y: walker.feet + EYE, z: walker.z };
-    const cp = Math.cos(rad(walker.pitch)), sp = Math.sin(rad(walker.pitch));
+    const pitch = Math.max(-80, Math.min(80, walker.pitch + walker.tilt));
+    const cp = Math.cos(rad(pitch)), sp = Math.sin(rad(pitch));
     const sy = Math.sin(rad(walker.yaw)), cy = Math.cos(rad(walker.yaw));
     return {
       target: { x: eye.x - LEAD * cp * sy, y: eye.y - LEAD * sp, z: eye.z - LEAD * cp * cy },
-      yaw: walker.yaw, pitch: walker.pitch, dist: LEAD, fov: FOV,
+      yaw: walker.yaw, pitch, dist: LEAD, fov: FOV,
     };
   }
 
@@ -251,7 +269,7 @@
   function standAt(x, y, z, kind, group) {
     walker.x = x; walker.z = z; walker.feet = y; walker.ground = y;
     walker.kind = kind; walker.group = group;
-    walker.pitch = 0;
+    walker.pitch = 0; walker.tilt = 0; walker.tiltTo = 0;
     walker.on = true; walker.picking = false;
     document.body.dataset.walking = '1';
     $('walk-pad').hidden = false;
@@ -331,13 +349,40 @@
   let last = 0, ticking = false, sharpen = null;
 
   const moving = () => keys.has('fwd') || keys.has('back') || keys.has('left') || keys.has('right') || keys.has('turnL') || keys.has('turnR')
-    || (pad.active && (Math.abs(pad.dx) > 0.08 || Math.abs(pad.dy) > 0.08)) || Math.abs(walker.feet - walker.ground) > 0.005;
+    || (pad.active && (Math.abs(pad.dx) > 0.08 || Math.abs(pad.dy) > 0.08)) || Math.abs(walker.feet - walker.ground) > 0.005
+    || Math.abs(walker.tilt - walker.tiltTo) > 0.05;
 
   function blur() {
     const v = V();
     v.state.lowRes = true;
     clearTimeout(sharpen);
     sharpen = setTimeout(() => { v.state.lowRes = false; v.redraw(); }, 180);
+  }
+
+  // The tilt the stair asks for, facing (fx, fz). Up is a negative pitch.
+  const CENTRE = [[0, 0]];
+  const slopeOf = dy => (dy > 0.3 ? -TILT_DEG : dy < -0.3 ? TILT_DEG : 0);
+  function stairTilt(fx, fz) {
+    if (walker.kind === 'stair') {
+      // On the flight: up or down by the tread ahead; a landing or the
+      // floor at the top or foot ahead keeps what you have.
+      const ax = walker.x + fx * LOOK_AHEAD, az = walker.z + fz * LOOK_AHEAD;
+      if (crosses(walker.x, walker.z, ax, az, wallsNear(ax, az, walker.ground, STEP_UP_GROUND))) return walker.tiltTo;
+      const ahead = floorAt(ax, az, walker.ground, STEP_UP_GROUND);
+      const t = ahead && ahead.kind === 'stair' ? slopeOf(ahead.y - walker.ground) : 0;
+      return t || walker.tiltTo;
+    }
+    // On a floor: the first step within TILT_START in front of your feet.
+    const R = RADIUS * 0.5;   // your toes, just ahead of the middle of you
+    for (let d = 0; d <= TILT_START + 1e-6; d += 0.125) {
+      const ax = walker.x + fx * (d + R), az = walker.z + fz * (d + R);
+      const ahead = floorAt(ax, az, walker.ground, STEP_UP_GROUND, CENTRE);
+      if (!ahead || ahead.kind !== 'stair') continue;
+      if (crosses(walker.x, walker.z, ax, az, wallsNear(ax, az, walker.ground, STEP_UP_GROUND))) return 0;
+      const t = slopeOf(ahead.y - walker.ground);
+      if (t) return t * (1 - d / TILT_START);
+    }
+    return 0;
   }
 
   // One step of dt seconds. Exposed for the spec, which walks without a clock.
@@ -378,6 +423,11 @@
     // Where you stand now, even without a step (a level shown again, say).
     const under = floorAt(walker.x, walker.z, walker.feet, stepUp());
     if (under) { walker.ground = under.y; walker.kind = under.kind; walker.group = under.group; }
+    // Facing the flight on a floor, or walking forward on it (backing down
+    // a stair keeps the tilt you had).
+    if (walker.kind !== 'stair' || f > 0.1) walker.tiltTo = stairTilt(fx, fz);
+    const dTilt = walker.tiltTo - walker.tilt;
+    walker.tilt += Math.sign(dTilt) * Math.min(Math.abs(dTilt), TILT_DPS * dt);
     if (walker.ground > walker.feet) walker.feet = Math.min(walker.ground, walker.feet + RISE_FPS * dt);
     else if (walker.ground < walker.feet) walker.feet = Math.max(walker.ground, walker.feet - FALL_FPS * dt);
     if (`${walker.kind}|${walker.group}` !== was) sayWhere();
