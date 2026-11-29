@@ -380,8 +380,12 @@
       const segs = wallsNear(tx, tz, walker.feet, up);
       const q = pushOut(tx, tz, segs, walker.x, walker.z);
       if (crosses(walker.x, walker.z, q.x, q.z, segs)) break;
-      const under = floorAt(q.x, q.z, walker.feet, up);
-      if (!under || under.blocked) break;   // the edge of the world, or a floor's edge: stay put
+      // Past the grass's edge, outside: the ground goes on at the height you
+      // are at (jb, 29 Nov 2026: "allow the user to continue to walk
+      // backwards as if there were a surface beyond the 'site plan'
+      // rectangle at the same height"), so you can stand back from the house.
+      const under = floorAt(q.x, q.z, walker.feet, up) || (walker.kind === 'ground' ? { y: walker.ground, kind: 'ground', group: 'ground', blocked: false } : null);
+      if (!under || under.blocked) break;   // a floor's edge, or off the end of a floor: stay put
       if (under.y < walker.ground - STEP_DOWN) break;   // a stairwell or a deck's edge: the rail holds you
       walker.x = q.x; walker.z = q.z;
       walker.ground = under.y; walker.kind = under.kind; walker.group = under.group;
