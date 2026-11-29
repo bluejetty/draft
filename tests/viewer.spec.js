@@ -471,6 +471,44 @@ test('a wall wears its finish outside, its bands where they lie, drywall inside'
   expect(r.counts.walls).toBe(16);
 });
 
+// jb, 29 Nov 2026, walking the TIMBER basement: "the main floor INTERIOR
+// walls should only go to 0", "the 2nd floor should go to the top of 2nd
+// floor", "int of the basement wall will always be finished with the white
+// gyp".
+test('interior walls stand on their own floor, the shell runs down over the floor package, and the basement side of a foundation wall is gyp', async ({ page: p }) => {
+  const r = await build3(p, `
+    s.walls.push(
+      { id: 'part-3', levelId: 3, view: 'plan', wallType: 'stud_2x4', start: { x: -31, y: 0, z: 15 }, end: { x: 9, y: 0, z: 15 } },
+      { id: 'part-5', levelId: 5, view: 'plan', wallType: 'stud_2x4', start: { x: -31, y: 0, z: 15 }, end: { x: 9, y: 0, z: 15 } });
+    return s;`);
+  const got = await p.evaluate(() => {
+    const F = DraftViewer.state.faces;
+    // A long face of a wall along z = 15 (the partition) or x = -31 (the shell).
+    const along = (f, key, v) => f.pts.every(q => Math.abs(q[key] - v) < 0.5);
+    const low = list => Math.min(...list.map(f => Math.min(...f.pts.map(q => q.y))));
+    const out = {};
+    ['L3', 'L5'].forEach(g => {
+      const walls = F.filter(f => f.group === g && f.kind === 'wall');
+      out[g] = { part: low(walls.filter(f => along(f, 'z', 15))), shell: low(walls.filter(f => along(f, 'x', -31))) };
+    });
+    const fdn = F.filter(f => f.kind === 'foundation' && f.pts.every(q => Math.abs(q.x + 31) < 0.8) && f.pts.every(q => q.z > -2 && q.z < 32));
+    const gyp = c => Math.abs(c[0] - 238) <= 1 && Math.abs(c[1] - 236) <= 1;
+    out.inGyp = fdn.filter(f => gyp(f.colour)).map(f => ({ x: f.pts[0].x, lo: Math.min(...f.pts.map(q => q.y)) }));
+    out.concrete = fdn.filter(f => !gyp(f.colour)).map(f => f.pts[0].x);
+    return out;
+  });
+  expect(got.L3.part).toBeCloseTo(r.levels[3], 3);
+  expect(got.L5.part).toBeCloseTo(r.levels[5], 3);
+  expect(got.L3.shell).toBeLessThan(r.levels[3] - 0.5);
+  expect(got.L5.shell).toBeLessThan(r.levels[5] - 0.5);
+  // The basement side of the foundation wall at x = -31 (its outside face;
+  // the basement face is 8" in) is gyp from the slab up; outside, concrete.
+  expect(got.inGyp.length).toBeGreaterThan(0);
+  got.inGyp.forEach(f => { expect(f.x).toBeGreaterThan(-30.9); expect(f.lo).toBeCloseTo(r.slabTop, 3); });
+  expect(got.concrete.some(x => x < -30.99)).toBe(true);
+  expect(got.inGyp.some(f => f.x < -30.99)).toBe(false);
+});
+
 test('the drafter\'s own colour wins over the finish\'s', async ({ page: p }) => {
   await build3(p, `
     s.walls.filter(w => w.levelId === 3).forEach(w => { w.finish = 'siding_h'; w.finishColor = '#336699'; });
