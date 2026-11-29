@@ -463,7 +463,7 @@ test('a wall wears its finish outside, its bands where they lie, drywall inside'
     .filter(f => f.group === 'L3' && (f.kind === 'wall' || f.kind === 'garageWall'))
     .map(f => ({ colour: f.colour, lo: Math.min(...f.pts.map(q => q.y)), hi: Math.max(...f.pts.map(q => q.y)) })));
   const brick = faces.filter(f => near(f.colour, [166, 88, 66]));
-  const stone = faces.filter(f => near(f.colour, [172, 160, 140]));
+  const stone = faces.filter(f => near(f.colour, [112, 118, 124]));   // grey slate (jb, 29 Nov 2026)
   const dry = faces.filter(f => near(f.colour, [238, 236, 230]));
   expect(brick.length).toBeGreaterThan(10);
   expect(stone.length).toBeGreaterThan(4);

@@ -34,18 +34,22 @@
     footing: [140, 140, 136],
     floor: [196, 164, 120],
     slab: [184, 184, 178],
-    roof: [96, 92, 90],
+    // Shingles dark grey / slate (jb, 29 Nov 2026).
+    roof: [74, 80, 88],
     gable: [226, 220, 205],
     fascia: [238, 236, 228],
     // Sky-blue, like a window catching the sky: jb 28 Nov, the old pale
     // [168,212,240] at a third read as no glass at all. GLASS_SHOW says how
     // much of it covers what is behind (both painters use it).
     glass: [118, 168, 212],
-    door: [150, 106, 72],
+    // A door's leaf when nobody picked one and its side is not known; an
+    // outside door is SLATE and an inside one WHITE (drawing-format
+    // DOOR_DEFAULT_COLOURS).
+    door: [74, 80, 88],
     // A door's knob and pulls: brushed aluminium (jb, 29 Nov 2026: "the
     // handles BRUSSED ALUMN").
     hardware: [196, 200, 204],
-    overhead: [232, 232, 226],
+    overhead: [74, 80, 88],
     deck: [176, 150, 116],
     ground: [139, 156, 104],
     // The dirt under the grass (jb, 29 Nov 2026: "about 3 feet of brown dirt
@@ -64,11 +68,13 @@
   // the fascia's PFM). The drafter's own colour (finishColor, a band's
   // color) wins over these -- Movie, 27 Sep: "we don't have 3d Window yet so
   // COLOR won't show anywhere yet". It shows here.
+  // jb, 29 Nov 2026, the defaults: "SIDING STUCCO WHITE, SHAKE BROWNs,
+  // BOARD AND BATTEN WHITE", "GREY SLATE STONE", brick its own red.
   const FINISH_COLOURS = Object.freeze({
-    stucco: [232, 224, 204], siding_v_bb: [208, 202, 184], siding_h: [214, 218, 214],
-    shake: [168, 136, 100], ledgestone: [172, 160, 140], ashlar: [196, 186, 166],
-    roundstone: [164, 158, 148], fieldstone: [152, 142, 126], brick: [166, 88, 66],
-    pfm: [240, 240, 236],
+    stucco: [246, 246, 243], stucco_dark: [128, 126, 122], siding_v_bb: [246, 246, 243], siding_h: [246, 246, 243],
+    shake: [168, 136, 100], ledgestone: [112, 118, 124], ashlar: [128, 133, 138],
+    roundstone: [118, 122, 128], fieldstone: [104, 110, 116], brick: [166, 88, 66],
+    pfm: [246, 246, 243],
   });
   // What a hologram's faces are mixed toward, by its file's colour (the same
   // order as hologram.js COLOURS: blue first). A suite keeps the house's own.
@@ -812,6 +818,20 @@
       }
       return { style: f.doorStyle || 'single', hingeFlip: f.hingeFlip === true, swingSign: f.swingFlip === true ? -1 : 1 };
     };
+    // Is the wall at `c` feet along it on the house's outline: inside a
+    // floor loop on one side, not on the other?
+    const doorOutside = (wall, c) => {
+      const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+      const len = Math.hypot(dx, dz);
+      if (!(len > 1e-6)) return true;
+      const ux = dx / len, uz = dz / len;
+      const px = wall.start.x + ux * c, pz = wall.start.z + uz * c;
+      const loops = loopsOn(wall.levelId, wall.view || 'plan');
+      if (!loops.length) return true;
+      const off = thicknessFt(wall, 5.5) / 2 + 0.4;
+      const inside = sg => loops.some(pts => G.pointInLoop({ x: px - uz * off * sg, z: pz + ux * off * sg }, pts));
+      return inside(1) !== inside(-1);
+    };
     const holesFor = (wall, floor, top, garage) => (fenByWall.get(String(wall.id)) || []).map(f => {
       const width = num(f.width);
       if (!(width > 0)) return null;
@@ -832,7 +852,10 @@
       return { t0: c - width / 2, t1: c + width / 2, y0, y1: Math.min(floor + head, top),
         type: f.type === 'door' ? (f.garage ? 'overhead' : 'door') : 'window',
         // Its frame, mullions and colours (drawing-format resolveOpeningLook).
-        look: format.resolveOpeningLook ? format.resolveOpeningLook(mainLook, f) : null,
+        // A door unpicked takes its side's colours (jb, 29 Nov 2026): SLATE
+        // outside, garage overhead doors too, WHITE inside.
+        look: format.resolveOpeningLook ? format.resolveOpeningLook(mainLook, f,
+          f.type === 'door' ? { exterior: !!f.garage || !!garage || doorOutside(wall, c) } : {}) : null,
         panes: (G.CASEMENT_PANES && G.CASEMENT_PANES[f.casement]) || 1,
         panels: doorPanels(f, c - width / 2, c + width / 2),
         // Its leaf design and the floor its knob is measured from (geometry-2d
@@ -1758,7 +1781,12 @@
       const d = n.x * f.pts[0].x + n.y * f.pts[0].y + n.z * f.pts[0].z;
       const key = `${n.x.toFixed(3)},${n.y.toFixed(3)},${n.z.toFixed(3)}`;
       if (!buckets.has(key)) buckets.set(key, { n, list: [] });
-      buckets.get(key).list.push({ fi, d, colour: f.colour.join(','), glass: f.kind === 'glass' });
+      // The colour, and the finish when the face wears one: with siding and
+      // stucco both white now (jb, 29 Nov 2026 defaults) the colour alone no
+      // longer tells two finishes apart, and "a change of finish keeps its
+      // line". A face with no finish id (a wall wearing its finish flat)
+      // still blends on colour.
+      buckets.get(key).list.push({ fi, d, colour: f.colour.join(','), finish: typeof f.finish === 'string' ? f.finish : (f.wears || null), glass: f.kind === 'glass' });
     });
     // Inside a face, in its own plane: dropped to the two axes the normal
     // leans on least.
@@ -1801,9 +1829,10 @@
     const T5 = [0.03, 0.25, 0.5, 0.75, 0.97];
     const splits = [];
     buckets.forEach(({ n, list, polys }) => {
-      list.forEach(({ fi, d, colour }) => {
+      list.forEach(({ fi, d, colour, finish }) => {
         const f = faces[fi];
-        const same0 = polys.filter(o => o.fi !== fi && o.colour === colour && Math.abs(o.d - d) < 0.005);
+        const same0 = polys.filter(o => o.fi !== fi && o.colour === colour && !(o.finish && finish && o.finish !== finish)
+          && Math.abs(o.d - d) < 0.005);
         const over0 = polys.filter(o => o.d - d > 0.001 && o.d - d < 0.1);
         const c = f.pts.reduce((m, p) => ({ x: m.x + p.x / f.pts.length, y: m.y + p.y / f.pts.length, z: m.z + p.z / f.pts.length }), { x: 0, y: 0, z: 0 });
         const cuts = [];
