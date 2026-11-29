@@ -6,7 +6,7 @@
 //     "when they press it ask them if they would like to take a photo or
 //     export the 3D model". The bone wears the wallet's count, the drafter's
 //     art for the skin (shell-bars.js BONE_ART), and opens a card: TAKE
-//     PHOTO, EXPORT 3D MODEL, PRINT MODEL, each 1 bone.
+//     PHOTO and EXPORT 3D MODEL 1 bone each, PRINT MODEL 5 (jb, 29 Nov 2026).
 //   - "in the 3D area we should also allow the user to TAKE PHOTO" ... "and
 //     give them a file JPG or PNG etc whatever they choose" ... "make a photo
 //     1 bone too". What is on screen -- the angle, the levels that are on,
@@ -297,7 +297,7 @@
         ? 'No bones left. A free bone drips in every hour.'
         : 'What would you like to do with this house?';
     const costs = W() ? W().COSTS : {};
-    const price = { photo: costs.photo3d || 1, export: costs.export3d || 1, print: costs.printModel || 1 };
+    const price = { photo: costs.photo3d || 1, export: costs.export3d || 1, print: costs.printModel || 5 };
     document.querySelectorAll('[data-spend]').forEach(b => {
       b.disabled = !loaded;
       b.querySelector('span').textContent = bonesWord(price[b.dataset.spend]);

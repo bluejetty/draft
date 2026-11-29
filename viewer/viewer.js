@@ -468,12 +468,12 @@
   //
   // Phase 6 (jb, 26 Nov 2026: "go Sir !!"). The panel builds the print house
   // (print-model.js) at the scale picked, lists each piece's size on the bed,
-  // and writes a 3MF or STL for 1 bone, taken once the file is written, the
+  // and writes a 3MF or STL for 5 bones (bone-wallet.js COSTS), taken once the file is written, the
   // same rule as EXPORT. What prints is the levels switched on.
   const PRINT_KEY = 'draft-viewer-print';
   const printCost = () => {
     const W = window.DraftBoneWallet;
-    return W && W.COSTS.printModel ? W.COSTS.printModel : 1;
+    return W && W.COSTS.printModel ? W.COSTS.printModel : 5;
   };
   function printPrefs() {
     let got = {};

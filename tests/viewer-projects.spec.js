@@ -233,7 +233,7 @@ test('the bone at the foot wears the count, and pressing it asks: photo, export 
   await foot.click();
   await expect(p.locator('#spend')).toBeVisible();
   await expect(p.locator('#spend-title')).toHaveText('YOU HAVE 4 BONES');
-  await expect(p.locator('[data-spend]')).toHaveText(['TAKE PHOTO 1 bone', 'EXPORT 3D MODEL 1 bone', 'PRINT MODEL 1 bone']);
+  await expect(p.locator('[data-spend]')).toHaveText(['TAKE PHOTO 1 bone', 'EXPORT 3D MODEL 1 bone', 'PRINT MODEL 5 bones']);
   await p.locator('[data-spend="export"]').click();
   await expect(p.locator('#spend')).toBeHidden();
   await expect(p.locator('#export')).toBeVisible();
