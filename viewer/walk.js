@@ -12,8 +12,8 @@
 //   the left and right arrows         turn
 //   drag                              look round, up and down
 //   Shift                             walk faster
-//   the thumb pad (bottom left)       walk on a tablet; push it to the side and
-//                                     you turn that way; drag elsewhere looks
+//   the thumb pad (bottom centre,     walk on a tablet; push it to the side and
+//     its foot under the bone)        you turn that way; drag elsewhere looks
 //   Esc, or WALK again                back to turning the house round
 //
 // THE HOUSE HOLDS YOU UP AND STOPS YOU. It is read from the same faces the
