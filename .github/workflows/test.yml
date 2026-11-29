@@ -638,7 +638,32 @@ jobs:
       # file's own history called changing the count "a one-character change in
       # two places", which is a count of the places it can be got half-done.
       # Now there is one.
-      - run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      #
+      # SHARED BY TIME, NOT BY COUNT (jb, 28 Nov 2026: "go ahead" on the
+      # audit's time-balanced sharding). --shard=N/M gave every shard the same
+      # NUMBER of tests in file order, and on run 3224 that was 6 minutes for
+      # the shortest shard and 16 for the longest. tools/shard-plan.js deals
+      # whole files longest-first from tools/shard-times.json instead; every
+      # shard computes the same plan, so each file runs exactly once
+      # (proto/shard-plan-harness.js checks that for 1-16 shards). The divisor
+      # is still the matrix.
+      - name: Run this shard's spec files
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: shard-report.json
+        run: node tools/shard-plan.js ${{ matrix.shard }} ${{ strategy.job-total }} --reporter=list,json
+      # WHAT EACH FILE TOOK, for the next refresh of tools/shard-times.json.
+      # Printed LAST so it sits at the end of the log (SHARD-TIME lines), and
+      # kept as an artifact. Always, so a red shard still says how long it ran.
+      - name: Record this shard's file times
+        if: always()
+        run: node tools/shard-times.js shard-report.json shard-times-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shard-times-${{ matrix.shard }}
+          path: shard-times-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 30
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
