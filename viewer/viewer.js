@@ -12,7 +12,11 @@
   'use strict';
 
   const $ = id => document.getElementById(id);
-  const LOOK = { background: '#dfe6ee', ambient: 0.42, edges: true, textures: true, section: false, cutColour: '#4a4744' };
+  // THE CUT IS SOLID BLACK (jb, 29 Nov 2026: "maybe all the cut surface we
+  // could just go BLACK ... don't worry about showing the seperate foundation
+  // and wood walls"): every wall, floor and footing a SECTION opens reads as
+  // poché, not as an empty grey box.
+  const LOOK = { background: '#dfe6ee', ambient: 0.42, edges: true, textures: true, section: false, cutColour: '#000000' };
   const PAINTER_KEY = 'draft-viewer-painter';
 
   const state = {
@@ -193,9 +197,6 @@
     // The dirt under the grass is a solid: its cut face is brown and
     // hatched, not the poché of a wall (house-mesh.js dirtCaps).
     if (plane && state.dirt && !state.hidden.has('ground')) list.push(...window.DraftHouseMesh.dirtCaps(state.dirt, plane));
-    // Each cut wall shows what it is made of (house-mesh.js wallCaps): its
-    // type's slices, concrete, foam, studs, the air space a dark gap.
-    if (plane && state.cutWalls) list.push(...window.DraftHouseMesh.wallCaps(state.cutWalls, plane).filter(f => !f.group || !state.hidden.has(f.group)));
     state.shown = list;
     LOOK.section = !!plane;
     if (state.painter) state.painter.setFaces(list);
@@ -236,7 +237,6 @@
     state.camera = window.DraftViewerCamera.fit(built.bounds);
     state.bounds = built.bounds;
     state.dirt = built.dirt || null;
-    state.cutWalls = built.cutWalls || null;
     state.groups = built.groups || [];
     state.hidden = new Set();
     showLevelChips();

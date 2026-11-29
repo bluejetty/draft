@@ -172,16 +172,6 @@
         });
         return ink(1 - 0.45 * cov, fadeFor(cell / 3, px));
       }
-      case 'hatch': {
-        // A CUT WALL'S SECTION HATCH (house-mesh.js wallCaps): thin lines at
-        // 45 degrees, `spacingFt` apart, leaning `lean` -- concrete one way,
-        // foam the other, as the 2D sections hatch them.
-        const sp = finish.spacingFt > 0 ? finish.spacingFt : 0.25;
-        const u = (s + (finish.lean === -1 ? -y : y)) / Math.SQRT2;
-        const d = mod(u + sp / 2, sp) - sp / 2;
-        const cov = cover(d, 0.012, px);
-        return ink(1 - 0.55 * cov, fadeFor(sp, px));
-      }
       case 'stipple': {
         const g = 0.03;
         const n = hash2(wrapI(Math.floor(s / g), wrap && wrap.cols), wrapI(Math.floor(y / g), wrap && wrap.rows));
@@ -207,7 +197,6 @@
       case 'batten': { const B = P('boardIn', 12); return { w: B * 4, h: 2, wrap: null }; }
       case 'shake': { const E = P('exposureIn', 7); return { w: 0.6 * 12, h: E * 12, wrap: { cols: 12, rows: 12 } }; }
       case 'soil': return { w: 3, h: 3, wrap: null };
-      case 'hatch': { const P = (finish.spacingFt > 0 ? finish.spacingFt : 0.25) * Math.SQRT2; return { w: P, h: P, wrap: null }; }
       case 'stipple': return { w: 0.03 * 64, h: 0.03 * 64, wrap: { cols: 64, rows: 64 } };
       default: return null;
     }

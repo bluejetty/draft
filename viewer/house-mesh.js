@@ -1053,21 +1053,6 @@
         raisedEaves.push({ a, b: pts[(i + 1) % n], base, lift, reach: over + 1 });
       });
     });
-    // WHAT EACH WALL IS MADE OF, for a SECTION to close its cut with
-    // (wallCaps): kept as each wall is built. A hologram's walls are not
-    // kept (its house is moved after it is built).
-    const cutWalls = [];
-    const keepCut = (wall, frame, bottom, top, holes, whole, group) => {
-      if (PRINT || opts.inner || !frame || !(top - bottom > 1e-4)) return;
-      const E = frame.ends || { lo: [frame.t0, frame.t1], hi: [frame.t0, frame.t1] };
-      const fits = (holes || []).map(h => ({
-        t0: Math.max(h.t0, frame.t0 + 0.02), t1: Math.min(h.t1, frame.t1 - 0.02),
-        y0: Math.max(h.y0, bottom), y1: Math.min(h.y1, top),
-      })).filter(h => h.t1 - h.t0 > 0.05 && h.y1 - h.y0 > 0.05);
-      const slices = cutSlicesOf(wall, frame, whole).map(sl => ({ ...sl, group }));
-      cutWalls.push({ p: frame.p, at: frame.at, o: frame.p(0, 0), u: frame.u, lo: frame.lo, hi: frame.hi, E,
-        bottom, top, holes: fits, slices });
-    };
     const footedLevels = new Set();
     env.walls().forEach(wall => {
       if (!wall || !wall.start || !wall.end || wall.levelId < 0) return;
@@ -1174,10 +1159,8 @@
         // A door drawn in a foundation wall (a detached garage's frost wall)
         // is cut down to the slab it closes onto.
         const fFrame = joined(wall);
-        const fHoles = holesFor(wall, bottom, top, garage);
-        wallWithOpenings(fFrame, bottom, top, fHoles,
+        wallWithOpenings(fFrame, bottom, top, holesFor(wall, bottom, top, garage),
           'foundation', COLOURS.foundation, faces, counts, garage ? null : basementGyp(wall, fFrame, bottom, top));
-        keepCut(wall, fFrame, bottom, top, fHoles, 'concrete', 'fdn');
         // The strip footing under a wall that bears on one (base at 0).
         // Bearing CONCRETE (8" concrete, ICF, the stock 8" CONC + 2X6) is
         // footed as one solid after the walls (footingSolids), from the
@@ -1214,7 +1197,6 @@
         const holes = holesFor(wall, bottom, top, null);
         const paint = paintFor(wall, frame, bottom, top, top);
         wallWithOpenings(frame, bottom, top, holes, 'wall', COLOURS.wall, faces, counts, paint);
-        if (CUT_SLICES_ABOVE) keepCut(wall, frame, bottom, top, holes, 'stud', 'fdn');
         counts.walls += 1;
         return;
       }
@@ -1250,7 +1232,6 @@
       const paint = paintFor(wall, frame, bottom, top, Math.min(plateTop, storey.wallTop));
       wallWithOpenings(frame, bottom, top, holes,
         garage ? 'garageWall' : 'wall', garage ? COLOURS.garageWall : COLOURS.wall, faces, counts, paint);
-      if (CUT_SLICES_ABOVE) keepCut(wall, frame, bottom, top, holes, 'stud', `L${wall.levelId}`);
       finishSkin(wall, frame, bottom, top, paint, holes, floor);
       counts.walls += 1;
     }
@@ -1440,7 +1421,7 @@
     // Framed on the house: the ground is 15' of margin, not part of it.
     if (!PRINT) { bridgeFinishBands(faces); blendSeams(faces); }
     if (!opts.inner) markReflections(faces, Number.isFinite(fdn.grade) ? fdn.grade : 0);
-    return { faces, stack, counts, groups, dirt, cutWalls, bounds: boundsOf(faces.filter(f => f.group !== 'ground')) };
+    return { faces, stack, counts, groups, dirt, bounds: boundsOf(faces.filter(f => f.group !== 'ground')) };
   }
 
   // ── ONE FINISH CARRIED OVER THE FLOOR BAND ──────────────────────────────
@@ -1921,203 +1902,6 @@
     const dir = axis === 'x' ? { x: face, z: 0 } : { x: 0, z: face };
     pieces.filter(([a, b]) => b - a > 1e-6).forEach(([a, b]) => out.push({ ...dirtSide(pt(a), pt(b), bottom, top, dir), cap: true }));
     return out;
-  }
-
-  // ── WHAT A CUT WALL IS MADE OF (jb, 29 Nov 2026) ──────────────────────
-  //
-  // jb: "is it possible to show the 'cut of the foundation with the 8" conc
-  // air space and 2x6 wall, or ICF thicknesses when its ICF, in section
-  // (right now looks empty in there". A wall is one solid; a SECTION opened
-  // it to its inside, drawn flat in the cut colour. Now the cut is closed
-  // by a face for each slice of the wall's own TYPE (wall-types.js layers,
-  // outside to inside, a made type's FLIP SLICES kept), each its material:
-  // concrete grey and hatched, foam and batt pale blue and hatched the
-  // other way, studs wood, the shades a made slice picks as picked. An AIR
-  // SPACE ('transparent') gets no face: it stays the dark gap it is. The
-  // same reading the 2D sections give (cut-view.js sectionSlices).
-  //
-  // Each cut wall is kept as the walls are built (`cutWalls`): its frame,
-  // its slices across it, its height and its openings; wallCaps() makes the
-  // faces for whatever plane the viewer cuts at, so the slider costs no
-  // rebuild.
-  // The walls above the foundation are cut the same way (stud walls,
-  // made types and all) -- see the thread's question to jb.
-  const CUT_SLICES_ABOVE = true;
-  const CUT_HATCH_CONCRETE = Object.freeze({ id: 'cut-concrete', pattern: 'hatch', spacingFt: 4 / 12, lean: 1 });
-  const CUT_HATCH_FOAM = Object.freeze({ id: 'cut-foam', pattern: 'hatch', spacingFt: 3 / 12, lean: -1 });
-  const CUT_FILLS = Object.freeze({
-    concrete: { colour: [178, 178, 174], finish: CUT_HATCH_CONCRETE },
-    insulation: { colour: [205, 228, 248], finish: CUT_HATCH_FOAM },
-    stud: { colour: [214, 184, 138] },
-    black: { colour: [40, 40, 40] },
-    grey: { colour: [128, 128, 128] },
-    lightgrey: { colour: [200, 200, 200] },
-    white: { colour: [246, 246, 244] },
-    dots: { colour: [222, 222, 218] },
-  });
-  const cutFillOf = fill => {
-    if (fill === 'transparent') return null;
-    if (CUT_FILLS[fill]) return CUT_FILLS[fill];
-    if (FINISH_COLOURS[fill]) return { colour: FINISH_COLOURS[fill] };
-    return CUT_FILLS.lightgrey;
-  };
-  // A wall's slices as offsets across its frame (lo..hi), stretched to the
-  // body the house built (a type's inches may not add to the drawn width).
-  // A wall whose type lists no slices is one slice of `whole`.
-  function cutSlicesOf(wall, frame, whole) {
-    const WT = window.DraftWallTypes;
-    let type = null;
-    try { type = WT && WT.wallTypeOf ? WT.wallTypeOf(wall) : null; } catch (e) { type = null; }
-    const width = frame.hi - frame.lo;
-    const raw = type && Array.isArray(type.layers) && type.layers.length && type.totalIn > 0 ? type.layers : null;
-    if (!raw) return [{ a: frame.lo, b: frame.hi, fill: whole }];
-    const layers = wall.sliceFlip === true && type.user ? [...raw].reverse() : raw;
-    const total = layers.reduce((s, l) => s + (Number(l.in) || 0), 0);
-    if (!(total > 0)) return [{ a: frame.lo, b: frame.hi, fill: whole }];
-    const out = [];
-    let acc = frame.lo;
-    layers.forEach(l => {
-      const run = (Number(l.in) || 0) / total * width;
-      if (run > 1e-6) out.push({ a: acc, b: acc + run, fill: l.fill });
-      acc += run;
-    });
-    return out;
-  }
-  // The faces closing a SECTION plane's cut through the walls kept in
-  // `cutWalls` (buildHouse), each facing the side taken away.
-  function wallCaps(cutWalls, plane) {
-    const out = [];
-    if (!Array.isArray(cutWalls) || !plane) return out;
-    const { axis, value: v } = plane;
-    const face = plane.keepBelow ? 1 : -1;
-    cutWalls.forEach(cw => {
-      if (axis === 'y') planCaps(cw, v, face, out);
-      else uprightCaps(cw, axis, v, face, out);
-    });
-    return out;
-  }
-  // A slice's outline in plan, as (t, off) corners: its two long sides, its
-  // ends on the wall's own mitres (each end a straight line from where the
-  // lo face stops to where the hi face stops).
-  function sliceQuad(cw, s) {
-    const { lo, hi, E } = cw;
-    const end = (k, off) => E.lo[k] + (E.hi[k] - E.lo[k]) * (hi - lo > 1e-9 ? (off - lo) / (hi - lo) : 0);
-    return [[end(0, s.a), s.a], [end(1, s.a), s.a], [end(1, s.b), s.b], [end(0, s.b), s.b]];
-  }
-  function capFace(pts, outward, s, out, tex, seams) {
-    const look = cutFillOf(s.fill);
-    if (!look) return;
-    const n0 = out.length;
-    facing(pts, outward, 'cut', look.colour, seams || null, out);
-    if (out.length === n0) return;
-    const f = out[out.length - 1];
-    f.flat = true;
-    f.group = s.group;
-    if (look.finish && tex) { f.finish = look.finish; f.tex = tex; }
-  }
-  function uprightCaps(cw, axis, v, face, out) {
-    const other = axis === 'x' ? 'z' : 'x';
-    const dir = axis === 'x' ? { x: face, y: 0, z: 0 } : { x: 0, y: 0, z: face };
-    const tex = { ax: axis === 'x' ? { x: 0, z: 1 } : { x: 1, z: 0 }, ox: 0, oz: 0 };
-    const tOf = q => (q.x - cw.o.x) * cw.u.x + (q.z - cw.o.z) * cw.u.z;
-    cw.slices.forEach(s => {
-      const ring = sliceQuad(cw, s).map(([t, off]) => cw.p(t, off));
-      const hits = [];
-      ring.forEach((p, i) => {
-        const q = ring[(i + 1) % ring.length];
-        const dp = p[axis] - v, dq = q[axis] - v;
-        if (Math.abs(dp) < 1e-9) hits.push(p);
-        if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)) {
-          const k = dp / (dp - dq);
-          hits.push({ x: p.x + (q.x - p.x) * k, z: p.z + (q.z - p.z) * k });
-        }
-      });
-      if (hits.length < 2) return;
-      hits.sort((m, n) => m[other] - n[other]);
-      const P0 = hits[0], P1 = hits[hits.length - 1];
-      if (!(P1[other] - P0[other] > 1e-4)) return;
-      const t0 = tOf(P0), t1 = tOf(P1);
-      // Each opening as the part of the cut (0..1 along it) and the height
-      // it takes out.
-      const gaps = [];
-      cw.holes.forEach(h => {
-        let a, b;
-        if (Math.abs(t1 - t0) < 1e-6) {
-          if (!(t0 > h.t0 && t0 < h.t1)) return;
-          a = 0; b = 1;
-        } else {
-          a = (h.t0 - t0) / (t1 - t0); b = (h.t1 - t0) / (t1 - t0);
-          if (a > b) [a, b] = [b, a];
-          a = Math.max(0, a); b = Math.min(1, b);
-          if (!(b - a > 1e-6)) return;
-        }
-        gaps.push({ a, b, y0: h.y0, y1: h.y1 });
-      });
-      const ss = [...new Set([0, 1, ...gaps.flatMap(g => [g.a, g.b])])].sort((m, n) => m - n);
-      const ys = [...new Set([cw.bottom, cw.top, ...gaps.flatMap(g => [g.y0, g.y1])])]
-        .filter(y => y >= cw.bottom - 1e-9 && y <= cw.top + 1e-9).sort((m, n) => m - n);
-      const at = (k, y) => ({ x: P0.x + (P1.x - P0.x) * k, y, z: P0.z + (P1.z - P0.z) * k });
-      for (let i = 0; i + 1 < ss.length; i += 1) {
-        const sa = ss[i], sb = ss[i + 1];
-        if (!(sb - sa > 1e-6)) continue;
-        const sm = (sa + sb) / 2;
-        // Up the column, runs of solid between the openings.
-        let run = null;
-        // A side where the next column carries on solid is a seam, not a
-        // line: only the opening's jambs and the wall's ends are drawn.
-        const solidBeside = (k, y0, y1) => k > 1e-9 && k < 1 - 1e-9
-          && !gaps.some(g => (Math.abs(g.a - k) < 1e-9 || Math.abs(g.b - k) < 1e-9) && g.y0 < y1 - 1e-6 && g.y1 > y0 + 1e-6);
-        const flush = () => {
-          if (run && run[1] - run[0] > 1e-4) {
-            capFace([at(sa, run[0]), at(sb, run[0]), at(sb, run[1]), at(sa, run[1])], dir, s, out, tex,
-              [false, solidBeside(sb, run[0], run[1]), false, solidBeside(sa, run[0], run[1])]);
-          }
-          run = null;
-        };
-        for (let j = 0; j + 1 < ys.length; j += 1) {
-          const y0 = ys[j], y1 = ys[j + 1], ym = (y0 + y1) / 2;
-          const open = gaps.some(g => sm > g.a && sm < g.b && ym > g.y0 && ym < g.y1);
-          if (open) { flush(); continue; }
-          if (run) run[1] = y1; else run = [y0, y1];
-        }
-        flush();
-      }
-    });
-  }
-  // Keep the part of a (t, off) polygon with t between a and b.
-  function clipT(poly, a, b) {
-    const half = (pts, keep, at) => {
-      const res = [];
-      pts.forEach((p, i) => {
-        const q = pts[(i + 1) % pts.length];
-        const pin = keep(p[0]), qin = keep(q[0]);
-        if (pin) res.push(p);
-        if (pin !== qin) {
-          const k = (at - p[0]) / (q[0] - p[0]);
-          res.push([at, p[1] + (q[1] - p[1]) * k]);
-        }
-      });
-      return res;
-    };
-    let r = half(poly, t => t >= a, a);
-    if (r.length >= 3) r = half(r, t => t <= b, b);
-    return r.length >= 3 ? r : null;
-  }
-  function planCaps(cw, v, face, out) {
-    if (!(v > cw.bottom + 1e-6 && v < cw.top - 1e-6)) return;
-    const gaps = cw.holes.filter(h => v > h.y0 && v < h.y1).map(h => [h.t0, h.t1]).sort((m, n) => m[0] - n[0]);
-    const runs = [];
-    let at = -Infinity;
-    gaps.forEach(([a, b]) => { if (a > at) runs.push([at, a]); at = Math.max(at, b); });
-    runs.push([at, Infinity]);
-    cw.slices.forEach(s => {
-      const quad = sliceQuad(cw, s);
-      runs.forEach(([a, b]) => {
-        const poly = clipT(quad, a === -Infinity ? -1e9 : a, b === Infinity ? 1e9 : b);
-        if (!poly) return;
-        capFace(poly.map(([t, off]) => cw.at(t, off, v)), { x: 0, y: face, z: 0 }, s, out, null);
-      });
-    });
   }
 
   // A SLAB WITH HOLES IN IT (a floor with its stair opening): the top and
@@ -2889,5 +2673,5 @@
       f.refl = { ax, grade };
     });
   }
-  window.DraftHouseMesh = Object.freeze({ build, dirtCaps, wallCaps, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame });
+  window.DraftHouseMesh = Object.freeze({ build, dirtCaps, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame });
 })();

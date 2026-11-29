@@ -40,7 +40,7 @@
     // with a SECTION on, the INSIDE of every solid is drawn flat in the cut
     // colour -- what you see through a cut is the wall's own body, poché,
     // the same rule the plain painter follows.
-    let mesh = null, thin = null, flatMesh = null, glass = null, back = null, edges = null;
+    let mesh = null, thin = null, glass = null, back = null, edges = null;
     // THE TEXTURED FINISHES (finish-texture.js): one mesh per finish, its
     // pattern painted once into a tile and repeated; with TEXTURES off the
     // same mesh wears the plain material.
@@ -48,7 +48,7 @@
     const lambert = side => new THREE.MeshLambertMaterial({
       vertexColors: true, side, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     });
-    const backMat = new THREE.MeshBasicMaterial({ color: 0x4a4744, side: THREE.BackSide,
+    const backMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide,
       polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 
     // THE GLASS'S REFLECTION as a texture: the glass colour with a little of
@@ -105,14 +105,14 @@
 
     function setFaces(faces) {
       const M = window.DraftHouseMesh;
-      [mesh, thin, flatMesh, glass, back, edges].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
+      [mesh, thin, glass, back, edges].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
       textured.forEach(t => {
         scene.remove(t.mesh, t.back); t.mesh.geometry.dispose();
         if (t.texMat.map) t.texMat.map.dispose();
         t.texMat.dispose(); t.plainMat.dispose();
       });
       textured = [];
-      const solid = { pos: [], col: [] }, flat = { pos: [], col: [] }, sheet = { pos: [], col: [] }, clear = { pos: [], col: [], uv: [], refl: [] }, edgePos = [];
+      const solid = { pos: [], col: [] }, sheet = { pos: [], col: [] }, clear = { pos: [], col: [], uv: [], refl: [] }, edgePos = [];
       const WT = window.DraftWallTypes, FT = window.DraftFinishTexture;
       const byFinish = new Map();   // id -> { pos, col, uv, tile }
       faces.forEach(f => {
@@ -122,7 +122,7 @@
         if (f.tex && f.finish && WT && FT) {
           if (!byFinish.has(f.finish)) {
             const finish = typeof f.finish === 'object' ? f.finish : WT.finishById(f.finish);
-            byFinish.set(f.finish, { pos: [], col: [], uv: [], finish, tile: FT.tileOf(finish), flat: !!f.flat });
+            byFinish.set(f.finish, { pos: [], col: [], uv: [], finish, tile: FT.tileOf(finish) });
           }
           part = byFinish.get(f.finish);
           if (!part.tile) part = null;
@@ -137,7 +137,7 @@
           }));
         } else {
           // Glass is see-through: its own mesh, drawn last, blended.
-          const into = f.kind === 'glass' ? clear : f.twoSided ? sheet : f.flat ? flat : solid;
+          const into = f.kind === 'glass' ? clear : f.twoSided ? sheet : solid;
           tris.forEach(t => t.forEach(i => { const p = f.pts[i]; into.pos.push(p.x, p.y, p.z); into.col.push(r, g, b); }));
           // Glass carries where it sits in the reflected scene
           // (glass-reflection.js), in feet along the wall and up from grade.
@@ -165,10 +165,6 @@
       };
       mesh = new THREE.Mesh(geoOf(solid), lambert(THREE.FrontSide));
       thin = new THREE.Mesh(geoOf(sheet), lambert(THREE.DoubleSide));
-      // A WALL'S CUT FACE (house-mesh.js wallCaps) is lit evenly, like a
-      // section sheet: its own colour, not shaded by the sun.
-      flatMesh = new THREE.Mesh(geoOf(flat), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide }));
-      scene.add(flatMesh);
       // Glass shows the sky it catches, so it is not shaded like a wall: a
       // window on the shady side stays blue instead of going grey.
       const glassGeo = geoOf(clear);
@@ -190,15 +186,14 @@
         // A finish with no repeat to paint (a pattern of 'none', or a
         // tile the finish's numbers can't make) is drawn plain.
         const made = FT.tileCanvas(part.finish, 512);
-        const plainMat = part.flat ? new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide }) : lambert(THREE.FrontSide);
+        const plainMat = lambert(THREE.FrontSide);
         let texMat = plainMat;
         if (made && made.canvas) {
           const map = new THREE.CanvasTexture(made.canvas);
           map.wrapS = map.wrapT = THREE.RepeatWrapping;
           map.anisotropy = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
-          texMat = part.flat ? new THREE.MeshBasicMaterial({ vertexColors: true, map, side: THREE.FrontSide })
-            : new THREE.MeshLambertMaterial({ vertexColors: true, map, side: THREE.FrontSide,
-              polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+          texMat = new THREE.MeshLambertMaterial({ vertexColors: true, map, side: THREE.FrontSide,
+            polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
         }
         const m = new THREE.Mesh(geo, texMat);
         const bk = new THREE.Mesh(geo, backMat);
@@ -254,7 +249,7 @@
     }
 
     function dispose() {
-      [mesh, thin, flatMesh, glass, back, edges].forEach(o => { if (o) o.geometry.dispose(); });
+      [mesh, thin, glass, back, edges].forEach(o => { if (o) o.geometry.dispose(); });
       textured.forEach(t => { t.mesh.geometry.dispose(); if (t.texMat.map) t.texMat.map.dispose(); });
       textured = [];
       renderer.dispose();
