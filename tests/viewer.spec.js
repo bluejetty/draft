@@ -960,6 +960,92 @@ test('a join inside one finish in one plane is not inked', async ({ page: p }) =
   expect(r.inked, 'a floor rim behind the siding shows a line').toBe(0);
 });
 
+// ONE FINISH OVER THE FLOOR BAND (jb, 29 Nov 2026: "blend edges (don't
+// show seam line) where the 2 textures are the same for adjacent aligned
+// surfaces"). Each storey's skin stopped at its own wall, so the floor band
+// between two storeys of one stucco was a bare groove inked at both lips.
+// The skin is carried across it now, and nothing is inked along it on the
+// outside -- while a change of finish (stucco heel band over siding) keeps
+// its line, and so do the roof's hips.
+test('one finish runs over the floor band with no line; a change of finish keeps its line', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  const read = name => JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', name), 'utf8'));
+  const r = await p.evaluate(([two, timber]) => {
+    const M = DraftHouseMesh;
+    // Inked stretches of edge running along the wall, between y0 and y1,
+    // in the outside face plane z = zf (the front, facing -z).
+    const inkedAlong = (faces, zf, y0, y1, x0, x1) => {
+      let n = 0;
+      faces.forEach(f => f.pts.forEach((a, i) => {
+        if (f.seams && f.seams[i]) return;
+        const b = f.pts[(i + 1) % f.pts.length];
+        if (Math.abs(a.y - b.y) > 1e-4 || a.y < y0 || a.y > y1) return;
+        if (Math.abs(a.z - zf) > 0.06 || Math.abs(b.z - zf) > 0.06) return;
+        if (Math.min(a.x, b.x) > x1 || Math.max(a.x, b.x) < x0 || Math.abs(a.x - b.x) < 0.5) return;
+        n += 1;
+      }));
+      return n;
+    };
+    const A = DraftViewer.loadDrawing(two, 'two').faces;
+    const bands = A.filter(f => f.band && f.kind === 'finish' && M.normalOf(f.pts).z < -0.99
+      && f.pts.every(q => Math.abs(q.z + 1.04) < 0.01));
+    const front = inkedAlong(A, -1.02, 7.99, 8.1, -31, -21);
+    // Hips: two roof planes that meet at a slant keep their line.
+    const roofs = A.filter(f => f.kind === 'roof');
+    const hipsInked = roofs.every(f => f.pts.every((a, i) => {
+      const b = f.pts[(i + 1) % f.pts.length];
+      if (Math.abs(a.y - b.y) < 0.01) return true;   // eaves and ridges: not a hip
+      return !(f.seams && f.seams[i]);
+    }));
+    const T = DraftViewer.loadDrawing(timber, 'timber').faces;
+    // The stucco heel band over the siding, on the back wall (z = 0.04 out).
+    let heelLine = 0;
+    T.forEach(f => f.pts.forEach((a, i) => {
+      if (f.seams && f.seams[i]) return;
+      const b = f.pts[(i + 1) % f.pts.length];
+      if (Math.abs(a.y - 17.09) < 0.01 && Math.abs(b.y - 17.09) < 0.01 && Math.abs(a.z - 0.04) < 0.01 && Math.abs(b.z - 0.04) < 0.01) heelLine += 1;
+    }));
+    return { bands: bands.length, front, hipsInked, heelLine };
+  }, [read('repro-movie-2storey-garage.draft'), read('repro-jb-timberhouse-notches.draft')]);
+  expect(r.bands, 'the stucco is carried across the floor band').toBeGreaterThan(0);
+  expect(r.front, 'a line along the floor band on the front').toBe(0);
+  expect(r.hipsInked, 'a hip lost its line').toBe(true);
+  expect(r.heelLine, 'stucco over siding lost its line').toBeGreaterThan(0);
+});
+
+// ROOF PIECES IN ONE PLANE: one roofing, one surface, no line between them.
+test('roof pieces lying in one plane with one roofing show no joint', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  const saved = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-modbilevel-roof-hood.draft'), 'utf8'));
+  const r = await p.evaluate(s => {
+    const M = DraftHouseMesh;
+    const roofs = DraftViewer.loadDrawing(s, 'hood').faces.filter(f => f.kind === 'roof');
+    const plane = f => { const n = M.normalOf(f.pts); return { n, d: n.x * f.pts[0].x + n.y * f.pts[0].y + n.z * f.pts[0].z }; };
+    const onEdge = (q, a, b) => {
+      const D = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, LL = D.x * D.x + D.y * D.y + D.z * D.z;
+      const t = ((q.x - a.x) * D.x + (q.y - a.y) * D.y + (q.z - a.z) * D.z) / LL;
+      return t > -1e-3 && t < 1 + 1e-3 && Math.hypot(a.x + D.x * t - q.x, a.y + D.y * t - q.y, a.z + D.z * t - q.z) < 0.01;
+    };
+    let hidden = 0, wrong = 0;
+    roofs.forEach(f => f.pts.forEach((a, i) => {
+      if (!(f.seams && f.seams[i])) return;
+      hidden += 1;
+      const b = f.pts[(i + 1) % f.pts.length];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
+      const P = plane(f);
+      // Every face beside a hidden joint lies in the same plane.
+      roofs.forEach(o => {
+        if (o === f || !o.pts.some((c, k) => onEdge(mid, c, o.pts[(k + 1) % o.pts.length]))) return;
+        const Q = plane(o), dot = P.n.x * Q.n.x + P.n.y * Q.n.y + P.n.z * Q.n.z;
+        if (Math.abs(dot) < 0.9999 || Math.abs(P.d - Math.sign(dot) * Q.d) > 0.01) wrong += 1;
+      });
+    }));
+    return { hidden, wrong };
+  }, saved);
+  expect(r.hidden, 'no joint between roof pieces was hidden').toBeGreaterThan(0);
+  expect(r.wrong, 'a fold between two planes was hidden').toBe(0);
+});
+
 // SEE-THROUGH GLASS: what is behind a window shows through it, tinted.
 test('glass is see-through on the plain painter', async ({ page: p }) => {
   await openViewer(p, 'plain');

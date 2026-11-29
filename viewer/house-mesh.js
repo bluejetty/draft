@@ -1168,34 +1168,57 @@
         id: `L${l.id}`, name: ((levels.find(v => v.id === l.id) || {}).name || `LEVEL ${l.id}`).toUpperCase() })),
       { id: 'roof', name: 'ROOF' }, { id: 'ground', name: 'GROUND' }].filter(g => faces.some(f => f.group === g.id));
     // Framed on the house: the ground is 15' of margin, not part of it.
-    if (!PRINT) blendSeams(faces);
+    if (!PRINT) { bridgeFinishBands(faces); blendSeams(faces); }
     if (!opts.inner) markReflections(faces, Number.isFinite(fdn.grade) ? fdn.grade : 0);
     return { faces, stack, counts, groups, bounds: boundsOf(faces.filter(f => f.kind !== 'ground')) };
   }
 
-  // ── NO CREASE WHERE ONE FINISH RUNS ON ──────────────────────────────────
+  // ── ONE FINISH CARRIED OVER THE FLOOR BAND ──────────────────────────────
   //
-  // jb, 27 Nov 2026: "creases in the exter finish where there is a same
-  // finish on both surfaces -- shouldn't be a crease, should blend where
-  // surfaces match on adjacent lined up surfaces". An edge is left un-inked
-  // (a seam) where faces in the SAME PLANE and the SAME COLOUR cover the
-  // whole of it on the other side: the storey break up a wall of one
-  // siding, two walls in line, a floor's bands. A real corner, a change of
-  // finish, or an edge with nothing beside it is still drawn.
-  function blendSeams(faces) {
-    const buckets = new Map();
+  // jb, 29 Nov 2026: "blend edges (don't show seam line) where the 2
+  // textures are the same for adjacent aligned surfaces". Each storey's wall
+  // wears its own skin, from its own bottom to its own top, so where one
+  // siding runs up two storeys the floor band between them (the rim, an
+  // inch or a foot of it) was left bare: a groove the skin's thickness deep
+  // across the house, inked at both lips. The elevations paint the cladding
+  // across that band when it is one finish over and under (cut-view.js
+  // rimBands oneSkin); here the skin is carried across it the same way: a
+  // piece of the same finish, in the same plane, from the top of the skin
+  // below to the bottom of the skin above. Only where nothing else is in
+  // the band, or what is behind it is house (a floor's rim, a wall): never
+  // over a window or a door.
+  const BAND_MAX_FT = 2;
+  const BAND_SKINS = new Set(['finish', 'wall', 'garageWall']);
+  const DRYWALL = COLOURS.drywall.join(',');
+  const BAND_BEHIND = new Set(['floor', 'wall', 'garageWall', 'finish', 'beam', 'foundation', 'slab']);
+  function bridgeFinishBands(faces) {
+    const groups = new Map();
+    const parallel = new Map();
     faces.forEach((f, fi) => {
       if (f.twoSided || f.pts.length < 3) return;
       const n = normalOf(f.pts);
-      const d = n.x * f.pts[0].x + n.y * f.pts[0].y + n.z * f.pts[0].z;
-      const key = `${n.x.toFixed(3)},${n.y.toFixed(3)},${n.z.toFixed(3)}`;
-      if (!buckets.has(key)) buckets.set(key, []);
-      buckets.get(key).push({ fi, d, colour: f.colour.join(',') });
+      if (Math.abs(n.y) > 0.01) return;
+      const d = n.x * f.pts[0].x + n.z * f.pts[0].z;
+      const nk = `${n.x.toFixed(3)},${n.z.toFixed(3)}`;
+      if (!parallel.has(nk)) parallel.set(nk, []);
+      parallel.get(nk).push({ f, d });
+      // The outside of the house: a finish's skin, or a wall face that wears
+      // its finish flat (no thickness). Never the drywall in the rooms.
+      if (!BAND_SKINS.has(f.kind) || f.colour.join(',') === DRYWALL) return;
+      const key = `${nk}|${d.toFixed(2)}|${f.finish || ''}|${f.colour.join(',')}`;
+      if (!groups.has(key)) groups.set(key, { n, d, nk, tops: [], bottoms: [] });
+      const g = groups.get(key);
+      const cy = f.pts.reduce((m, p) => m + p.y, 0) / f.pts.length;
+      const u = { x: -n.z, z: n.x };
+      f.pts.forEach((a, i) => {
+        const b = f.pts[(i + 1) % f.pts.length];
+        if (Math.abs(a.y - b.y) > 1e-4) return;
+        const sa = a.x * u.x + a.z * u.z, sb = b.x * u.x + b.z * u.z;
+        const e = { f, y: a.y, s0: Math.min(sa, sb), s1: Math.max(sa, sb) };
+        if (!(e.s1 - e.s0 > 0.05)) return;
+        (cy < a.y ? g.tops : g.bottoms).push(e);
+      });
     });
-    // Inside a face, in its own plane: dropped to the two axes the normal
-    // leans on least.
-    const flat = (n, p) => (Math.abs(n.x) >= Math.abs(n.y) && Math.abs(n.x) >= Math.abs(n.z) ? [p.y, p.z]
-      : Math.abs(n.y) >= Math.abs(n.z) ? [p.x, p.z] : [p.x, p.y]);
     const inside = (poly, q) => {
       let c = false;
       for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
@@ -1204,17 +1227,127 @@
       }
       return c;
     };
-    buckets.forEach(list => {
-      if (list.length < 2) return;
-      const n = normalOf(faces[list[0].fi].pts);
-      const polys = list.map(m => ({ ...m, poly: faces[m.fi].pts.map(p => flat(n, p)) }));
+    const added = [];
+    groups.forEach(g => {
+      if (!g.tops.length || !g.bottoms.length) return;
+      const u = { x: -g.n.z, z: g.n.x };
+      const along = p => p.x * u.x + p.z * u.z;
+      // Everything facing the same way, in (s, y), with how far behind.
+      const near = (parallel.get(g.nk) || []).map(o => ({
+        f: o.f, back: g.d - o.d, poly: o.f.pts.map(p => [along(p), p.y]),
+      })).filter(o => o.back > -0.005 && o.back < 1.5);
+      g.tops.forEach(t => {
+        g.bottoms.forEach(b => {
+          const gap = b.y - t.y;
+          if (!(gap > 0.005 && gap <= BAND_MAX_FT)) return;
+          const s0 = Math.max(t.s0, b.s0), s1 = Math.min(t.s1, b.s1);
+          if (!(s1 - s0 > 0.05)) return;
+          // Open all the way across: nothing in the skin's plane there, and
+          // the nearest thing behind every sample is house.
+          const ok = [0.02, 0.25, 0.5, 0.75, 0.98].every(fs => [0.2, 0.5, 0.8].every(fy => {
+            const q = [s0 + (s1 - s0) * fs, t.y + gap * fy];
+            let best = null;
+            near.forEach(o => {
+              if (!inside(o.poly, q)) return;
+              if (!best || o.back < best.back) best = o;
+            });
+            return !best || (best.back > 0.005 && BAND_BEHIND.has(best.f.kind));
+          }));
+          if (!ok) return;
+          const at = (s, y) => ({ x: u.x * s + g.n.x * g.d, y, z: u.z * s + g.n.z * g.d });
+          let pts = [at(s0, t.y), at(s1, t.y), at(s1, b.y), at(s0, b.y)];
+          const nn = normalOf(pts);
+          if (nn.x * g.n.x + nn.z * g.n.z < 0) pts = pts.reverse();
+          const face = { ...t.f, pts, band: true };
+          delete face.seams;
+          face.group = b.f.group || t.f.group;
+          added.push(face);
+        });
+      });
+    });
+    faces.push(...added);
+    return added.length;
+  }
+
+  // ── NO CREASE WHERE ONE FINISH RUNS ON ──────────────────────────────────
+  //
+  // jb, 27 Nov 2026: "creases in the exter finish where there is a same
+  // finish on both surfaces -- shouldn't be a crease, should blend where
+  // surfaces match on adjacent lined up surfaces"; and again 29 Nov: "blend
+  // edges (don't show seam line) where the 2 textures are the same for
+  // adjacent aligned surfaces". A stretch of edge is left un-inked (a seam)
+  // where, on the other side of it:
+  //   - faces in the SAME PLANE and the SAME COLOUR carry on (the storey
+  //     break up a wall of one siding, two walls in line, a floor's bands);
+  //   - a face a hair in front covers it (a floor's rim tucked behind the
+  //     siding never shows, nor its edges);
+  //   - or it is BURIED: the face stands back from a surface, its edge in
+  //     that surface or just behind it, and the surface goes on over both
+  //     sides of it (the top of the skin under the floor band, the top of
+  //     the wall under that). A face standing OUT of a surface (a sill, a
+  //     ledge, a deck) is in front of it and keeps its line.
+  // An edge only partly covered -- the garage's top under the room over it
+  // and then under nothing -- is cut where the cover ends, and only the
+  // open part inked. A real corner, a change of finish, or an edge with
+  // nothing beside it is still drawn.
+  const BURIED_FT = 0.1;
+  function blendSeams(faces) {
+    const buckets = new Map();
+    faces.forEach((f, fi) => {
+      if (f.twoSided || f.pts.length < 3) return;
+      const n = normalOf(f.pts);
+      const d = n.x * f.pts[0].x + n.y * f.pts[0].y + n.z * f.pts[0].z;
+      const key = `${n.x.toFixed(3)},${n.y.toFixed(3)},${n.z.toFixed(3)}`;
+      if (!buckets.has(key)) buckets.set(key, { n, list: [] });
+      buckets.get(key).list.push({ fi, d, colour: f.colour.join(','), glass: f.kind === 'glass' });
+    });
+    // Inside a face, in its own plane: dropped to the two axes the normal
+    // leans on least.
+    const flat = (n, p) => (Math.abs(n.x) >= Math.abs(n.y) && Math.abs(n.x) >= Math.abs(n.z) ? [p.y, p.z]
+      : Math.abs(n.y) >= Math.abs(n.z) ? [p.x, p.z] : [p.x, p.y]);
+    const inPoly = (poly, q) => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+        const [ax, ay] = poly[i], [bx, by] = poly[j];
+        if ((ay > q[1]) !== (by > q[1]) && q[0] < (bx - ax) * (q[1] - ay) / (by - ay) + ax) c = !c;
+      }
+      return c;
+    };
+    // `poly` is a face as seen in its plane, its box kept to look past it fast.
+    const inside = (o, q) => q[0] >= o.box[0] && q[0] <= o.box[1] && q[1] >= o.box[2] && q[1] <= o.box[3]
+      && inPoly(o.poly, q);
+    const boxOf = poly => poly.reduce((b, p) => [Math.min(b[0], p[0]), Math.max(b[1], p[0]),
+      Math.min(b[2], p[1]), Math.max(b[3], p[1])], [Infinity, -Infinity, Infinity, -Infinity]);
+    // An edge's box in a plane, a little over, and whether two boxes meet.
+    const edgeBox = (m, a, b) => {
+      const p = flat(m, a), q = flat(m, b);
+      return [Math.min(p[0], q[0]) - 0.02, Math.max(p[0], q[0]) + 0.02, Math.min(p[1], q[1]) - 0.02, Math.max(p[1], q[1]) + 0.02];
+    };
+    const meets = (u, v) => u[0] <= v[1] && v[0] <= u[1] && u[2] <= v[3] && v[2] <= u[3];
+    const planes = [];
+    buckets.forEach(b => {
+      b.polys = b.list.map(m => {
+        const poly = faces[m.fi].pts.map(p => flat(b.n, p));
+        return { ...m, poly, box: boxOf(poly) };
+      });
+      // Glass is see-through: it buries nothing.
+      const solid = b.polys.filter(m => !m.glass).sort((p, q) => p.d - q.d);
+      if (solid.length) planes.push({ n: b.n, list: solid, ds: solid.map(m => m.d) });
+    });
+    const across = (D, n) => {
+      const w = { x: D.y * n.z - D.z * n.y, y: D.z * n.x - D.x * n.z, z: D.x * n.y - D.y * n.x };
+      const wl = Math.hypot(w.x, w.y, w.z) || 1;
+      return { x: w.x / wl, y: w.y / wl, z: w.z / wl };
+    };
+    const T5 = [0.03, 0.25, 0.5, 0.75, 0.97];
+    const splits = [];
+    buckets.forEach(({ n, list, polys }) => {
       list.forEach(({ fi, d, colour }) => {
         const f = faces[fi];
-        const same = polys.filter(o => o.fi !== fi && o.colour === colour && Math.abs(o.d - d) < 0.005);
-        // A face a hair in front of this one, over the edge: a floor's rim
-        // tucked behind the wall's siding never shows, nor its edges.
-        const over = polys.filter(o => o.d - d > 0.001 && o.d - d < 0.1);
+        const same0 = polys.filter(o => o.fi !== fi && o.colour === colour && Math.abs(o.d - d) < 0.005);
+        const over0 = polys.filter(o => o.d - d > 0.001 && o.d - d < 0.1);
         const c = f.pts.reduce((m, p) => ({ x: m.x + p.x / f.pts.length, y: m.y + p.y / f.pts.length, z: m.z + p.z / f.pts.length }), { x: 0, y: 0, z: 0 });
+        const cuts = [];
         f.pts.forEach((a, i) => {
           if (f.seams && f.seams[i]) return;
           const b = f.pts[(i + 1) % f.pts.length];
@@ -1222,22 +1355,145 @@
           const L = Math.hypot(D.x, D.y, D.z);
           if (!(L > 1e-4)) return;
           // Across the edge, in the plane, away from this face.
-          let w = { x: D.y * n.z - D.z * n.y, y: D.z * n.x - D.x * n.z, z: D.x * n.y - D.y * n.x };
-          const wl = Math.hypot(w.x, w.y, w.z) || 1;
-          w = { x: w.x / wl, y: w.y / wl, z: w.z / wl };
+          let w = across(D, n);
           if ((c.x - a.x) * w.x + (c.y - a.y) * w.y + (c.z - a.z) * w.z > 0) w = { x: -w.x, y: -w.y, z: -w.z };
-          const T = [0.03, 0.25, 0.5, 0.75, 0.97];
-          const covered = T.every(t => {
-            const q = flat(n, { x: a.x + D.x * t + w.x * 0.01, y: a.y + D.y * t + w.y * 0.01, z: a.z + D.z * t + w.z * 0.01 });
-            return same.some(o => inside(o.poly, q));
-          }) || (over.length && T.every(t => {
-            const q = flat(n, { x: a.x + D.x * t, y: a.y + D.y * t, z: a.z + D.z * t });
-            return over.some(o => inside(o.poly, q));
-          }));
-          if (!covered) return;
-          if (!f.seams) f.seams = f.pts.map(() => false);
-          f.seams[i] = true;
+          // The surfaces this edge could be buried in.
+          const da0 = n.x * a.x + n.y * a.y + n.z * a.z;
+          const graves = planes.map(P => {
+            const m = P.n;
+            if (Math.abs(m.x * n.x + m.y * n.y + m.z * n.z) > 0.999) return null;
+            if (Math.abs(m.x * D.x + m.y * D.y + m.z * D.z) > 1e-3 * L) return null;
+            const da = m.x * a.x + m.y * a.y + m.z * a.z;
+            let lo = 0, hi = P.ds.length;
+            while (lo < hi) { const mid = (lo + hi) >> 1; if (P.ds[mid] <= da - 0.005) lo = mid + 1; else hi = mid; }
+            if (lo >= P.ds.length || P.ds[lo] >= da + BURIED_FT) return null;
+            const eb = edgeBox(m, a, b);
+            const on = [];
+            for (let k = lo; k < P.ds.length && P.ds[k] < da + BURIED_FT; k += 1) if (meets(P.list[k].box, eb)) on.push(P.list[k]);
+            if (!on.length) return null;
+            // The face behind the surface, all of it.
+            if (f.pts.some(p => m.x * p.x + m.y * p.y + m.z * p.z > da + 0.005)) return null;
+            return { m, on, w: across(D, m) };
+          }).filter(Boolean);
+          const ebox = edgeBox(n, a, b);
+          const same = same0.filter(o => meets(o.box, ebox)), over = over0.filter(o => meets(o.box, ebox));
+          if (!same.length && !over.length && !graves.length) return;
+          const covered = t => {
+            const p = { x: a.x + D.x * t, y: a.y + D.y * t, z: a.z + D.z * t };
+            if (same.length) {
+              const q = flat(n, { x: p.x + w.x * 0.01, y: p.y + w.y * 0.01, z: p.z + w.z * 0.01 });
+              if (same.some(o => inside(o, q))) return true;
+            }
+            if (over.length) {
+              const q = flat(n, p);
+              if (over.some(o => inside(o, q))) return true;
+            }
+            return graves.some(({ m, on, w: v }) => [-0.01, 0.01].every(k => {
+              const q = flat(m, { x: p.x + v.x * k, y: p.y + v.y * k, z: p.z + v.z * k });
+              return on.some(o => inside(o, q));
+            }));
+          };
+          // A first look every couple of feet (five times at least).
+          const M0 = Math.max(5, Math.ceil(L / 2));
+          const five = M0 === 5 ? T5.map(covered) : Array.from({ length: M0 }, (_, k) => covered((k + 0.5) / M0));
+          if (five.every(Boolean)) { cuts.push({ i, spans: null }); return; }
+          if (!five.some(Boolean)) return;
+          // Partly covered: in cells of about an inch, then each change
+          // found to a hair.
+          const N = Math.min(400, Math.max(8, Math.ceil(L / 0.1)));
+          const cell = [];
+          for (let k = 0; k < N; k += 1) cell.push(covered((k + 0.5) / N));
+          if (!cell.some(Boolean)) return;
+          if (cell.every(Boolean)) { cuts.push({ i, spans: null }); return; }
+          const spans = [];
+          let from = 0;
+          for (let k = 1; k < N; k += 1) {
+            if (cell[k] === cell[k - 1]) continue;
+            let lo = (k - 0.5) / N, hi = (k + 0.5) / N;
+            for (let r = 0; r < 12; r += 1) {
+              const mid = (lo + hi) / 2;
+              if (covered(mid) === cell[k - 1]) lo = mid; else hi = mid;
+            }
+            const at = (lo + hi) / 2;
+            spans.push({ t0: from, t1: at, seam: cell[k - 1] });
+            from = at;
+          }
+          spans.push({ t0: from, t1: 1, seam: cell[N - 1] });
+          // Too short to matter either way: joined to its neighbour.
+          const kept = spans.filter(s => (s.t1 - s.t0) * L > 0.02);
+          if (kept.length) cuts.push({ i, spans: kept });
         });
+        if (cuts.length) splits.push({ f, cuts });
+      });
+    });
+    splits.forEach(({ f, cuts }) => {
+      const by = new Map(cuts.map(c => [c.i, c.spans]));
+      const pts = [], seams = [];
+      f.pts.forEach((a, i) => {
+        const was = !!(f.seams && f.seams[i]);
+        if (!by.has(i)) { pts.push(a); seams.push(was); return; }
+        const spans = by.get(i);
+        if (!spans) { pts.push(a); seams.push(true); return; }
+        const b = f.pts[(i + 1) % f.pts.length];
+        spans.forEach((s, k) => {
+          pts.push(k === 0 ? a : { x: a.x + (b.x - a.x) * s.t0, y: a.y + (b.y - a.y) * s.t0, z: a.z + (b.z - a.z) * s.t0 });
+          seams.push(s.seam);
+        });
+      });
+      f.pts = pts;
+      if (seams.some(Boolean)) f.seams = seams; else delete f.seams;
+    });
+    roofFolds(faces);
+  }
+
+  // ── ONE ROOFING OVER A FOLD ─────────────────────────────────────────────
+  //
+  // jb, 29 Nov 2026: "also for the roof lines when the textures match".
+  // Two roof pieces lying in ONE plane with the same roofing, side by side,
+  // are one surface: the join between them is not inked. A hip, a valley
+  // or a ridge is a real fold and keeps its line (jb: "you can show the
+  // hips and valleys"); so does a change of roofing, and the roof's own
+  // edge over the fascia.
+  function roofFolds(faces) {
+    const roofs = faces.filter(f => f.kind === 'roof' && f.pts.length >= 3);
+    if (roofs.length < 2) return;
+    const segs = roofs.map(f => f.pts.map((a, i) => ({ a, b: f.pts[(i + 1) % f.pts.length] })));
+    const onSeg = (q, s) => {
+      const D = { x: s.b.x - s.a.x, y: s.b.y - s.a.y, z: s.b.z - s.a.z };
+      const LL = D.x * D.x + D.y * D.y + D.z * D.z;
+      if (!(LL > 1e-8)) return false;
+      const t = ((q.x - s.a.x) * D.x + (q.y - s.a.y) * D.y + (q.z - s.a.z) * D.z) / LL;
+      if (t < -1e-3 || t > 1 + 1e-3) return false;
+      return Math.hypot(s.a.x + D.x * t - q.x, s.a.y + D.y * t - q.y, s.a.z + D.z * t - q.z) < 0.01;
+    };
+    // A roof face is two-sided: the same plane whichever way it is wound.
+    const planeOf = f => {
+      const n = normalOf(f.pts);
+      return { n, d: n.x * f.pts[0].x + n.y * f.pts[0].y + n.z * f.pts[0].z };
+    };
+    const planes = roofs.map(planeOf);
+    const samePlane = (p, q) => {
+      const dot = p.n.x * q.n.x + p.n.y * q.n.y + p.n.z * q.n.z;
+      if (Math.abs(dot) < 0.9999) return false;
+      return Math.abs(p.d - Math.sign(dot) * q.d) < 0.01;
+    };
+    roofs.forEach((f, fi) => {
+      const colour = f.colour.join(',');
+      const others = [];
+      roofs.forEach((o, oi) => {
+        if (oi !== fi && o.colour.join(',') === colour && samePlane(planes[fi], planes[oi])) others.push(...segs[oi]);
+      });
+      if (!others.length) return;
+      f.pts.forEach((a, i) => {
+        if (f.seams && f.seams[i]) return;
+        const b = f.pts[(i + 1) % f.pts.length];
+        const shared = [0.03, 0.25, 0.5, 0.75, 0.97].every(t => {
+          const q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
+          return others.some(s => onSeg(q, s));
+        });
+        if (!shared) return;
+        if (!f.seams) f.seams = f.pts.map(() => false);
+        f.seams[i] = true;
       });
     });
   }
