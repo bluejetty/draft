@@ -634,6 +634,7 @@
       let outLo = !inLo, outHi = !inHi;
       if (outLo === outHi) { outLo = given || outLo; outHi = given || outHi; }
       const lines = { sill: bottom, plate, head: top };
+      wall = carriedWall(wall, lines);
       // THE HEEL BAND (jb, 28 Nov 2026): a wall climbed to a raised soffit
       // wears its `heelFinish` from the plate up, when it has one.
       const heelId = heelFinishOf(wall);
@@ -648,7 +649,7 @@
         if (r) cuts.push(r.lo, r.hi);
       });
       return { lo: outLo ? outside : () => COLOURS.drywall, hi: outHi ? outside : () => COLOURS.drywall, cuts,
-        outLo, outHi, lines };
+        outLo, outHi, lines, carried: wall };
     };
 
     // ── THE FINISH STANDS OUT OFF THE WALL (jb, 27 Nov 2026) ──────────────
@@ -669,6 +670,18 @@
     // At an inside corner it stops at the face; the neighbour's skin closes
     // it.
     const SKIN_MIN_FT = 1 / 96;   // an eighth of an inch: below it, no skin
+    // A BAND THAT REACHES THE PLATE CARRIES ON UP a wall climbed to a raised
+    // soffit, as the elevations carry it (cut-view carriedBands; jb: "i like
+    // how the siding moves up automatically").
+    function carriedWall(wall, lines) {
+      const bands = Array.isArray(wall.finishBands) ? wall.finishBands : [];
+      if (!bands.length || !(lines.head > lines.plate + 0.01) || !WT.bandRange) return wall;
+      return { ...wall, finishBands: bands.map(band => {
+        if (!band || band.toTop) return band;
+        const r = WT.bandRange(band, lines);
+        return r && r.lo < lines.plate - 0.5 && r.hi >= lines.plate - 0.5 ? { ...band, toTop: true } : band;
+      }) };
+    }
     function heelFinishOf(wall) {
       const id = wall && typeof wall.heelFinish === 'string' ? wall.heelFinish : null;
       return id && WT && WT.finishById && WT.finishById(id).id === id ? id : null;
@@ -676,6 +689,7 @@
     function finishSkin(wall, frame, bottom, top, paint, holes) {
       if (PRINT || !frame || !paint || !WT || !WT.finishById) return;
       const lines = paint.lines;
+      if (paint.carried) wall = paint.carried;
       const bands = Array.isArray(wall.finishBands) ? wall.finishBands : [];
       const E = frame.ends || { lo: [frame.t0, frame.t1], hi: [frame.t0, frame.t1] };
       [['lo', 'hi', -1, paint.outLo], ['hi', 'lo', 1, paint.outHi]].forEach(([side, other, sg, out]) => {
@@ -778,7 +792,20 @@
       if (!Number.isFinite(base)) return;
       pts.forEach((a, i) => {
         const kind = roof.edges && roof.edges[i];
-        if (kind === 'gable' || kind === 'sloped' || kind === 'joint' || kind === 'flush') return;
+        if (kind === 'sloped' || kind === 'joint' || kind === 'flush') return;
+        // AND THE GABLE END CLIMBS WITH THEM, by the roof's RAISE HEEL (jb,
+        // 28 Nov 2026: "the heel height on the 3D shouldn't go past the corner
+        // below the eave"). With only the eave walls up, their raised ends
+        // stood out past the gable end's face at every corner, the gable over
+        // them a thinner board. Now the corner is the walls' own, square,
+        // and the gable stands on the raised wall.
+        if (kind === 'gable') {
+          if (!(raise > 0)) return;
+          const overG = Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))
+            ? Number(roof.edgeOverhang[i]) : Number(roof.overhang) || 0;
+          raisedEaves.push({ a, b: pts[(i + 1) % n], base, lift: raise, reach: overG + 1 });
+          return;
+        }
         const lift = (heel ? Math.max(0, Number(heel[i]) || 0) / 12 : 0) + raise;
         if (!(lift > 0)) return;
         const over = Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))
@@ -1885,9 +1912,11 @@
             ? gableWear(wat((run[0].t + run[run.length - 1].t) / 2, base), wa, wb, base, roof) : null;
           if (!wear) slab(ring, inward, GABLE_THICK_FT, 'gable', COLOURS.gable, out);
           else {
-            // Split at the top of the heel band: the rectangle, the triangle.
-            const [lo, hi] = splitAtY(ring, wear.cut);
-            [[lo, wear.low], [hi, wear.high]].forEach(([poly, w]) => {
+            // Split at the top of the heel band: the rectangle is the wall
+            // under it, climbed to the band's top (heelTopFor), so only the
+            // triangle is the gable's.
+            const [, hi] = splitAtY(ring, wear.cut);
+            [[hi, wear.high]].forEach(([poly, w]) => {
               if (poly.length < 3) return;
               const n0 = out.length;
               slab(poly, inward, GABLE_THICK_FT, 'gable', w.colour, out);

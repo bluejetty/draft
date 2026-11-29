@@ -158,7 +158,9 @@ test('a joined roof: RAISE HEEL in MAIN ROOF reaches every piece; THIS PIECE kee
 });
 
 // 3D: the wall along a raised eave stands up to the fascia's foot, so no
-// slot opens over the plate; the wall under a gable does not move.
+// slot opens over the plate; the wall under a gable climbs with it (jb,
+// 29 Nov 2026: "the heel height on the 3D shouldn't go past the corner below
+// the eave"), so the corners stay square.
 test('3D: a wall under a raised eave climbs by the lift, its finish with it', async ({ page }) => {
   await page.goto('/viewer/index.html?painter=plain');
   await page.waitForSelector('body[data-ready="1"]');
@@ -178,7 +180,7 @@ test('3D: a wall under a raised eave climbs by the lift, its finish with it', as
     return { before, after: { eave: topOf(built.faces, eaveWall), gable: topOf(built.faces, gableWall), foot: fasciaFoot(built.faces) } };
   }, saved);
   expect(r.after.eave - r.before.eave, 'the eave wall up 6 1/2"').toBeCloseTo(6.5 / 12, 2);
-  expect(r.after.gable, 'the gable-end wall stays on the plate').toBeCloseTo(r.before.gable, 3);
+  expect(r.after.gable - r.before.gable, 'the gable-end wall up 6 1/2" too').toBeCloseTo(6.5 / 12, 2);
   expect(r.after.foot - r.after.eave, 'the fascia lands on the wall top, no slot').toBeLessThan(0.05);
   expect(r.after.foot - r.before.foot, 'and the fascia went up the 6 1/2"').toBeCloseTo(6.5 / 12, 2);
 });
