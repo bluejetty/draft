@@ -168,6 +168,27 @@
         if (bm > 3 * d && bm < 6 * d) cov = Math.max(cov, cover(mod(a + d / 2, d) - d / 2, 0.02, px));
         return ink(1 - 0.45 * cov, fadeFor(d, px));
       }
+      case 'vented': {
+        // VENTED SOFFIT (jb, 29 Nov 2026: "make it look like 'vented' soffit
+        // with the little cut holes ... the soffits are installed in strips
+        // maybe show lines for the peices too"). `s` runs along the eave,
+        // `y` across the overhang. A strip `stripIn` wide runs from the
+        // fascia back to the wall; a joint line between strips, and rows of
+        // little holes across each.
+        const strip = param(finish, 'stripIn', 12);
+        const hole = param(finish, 'holeIn', 0.25);
+        const pitch = param(finish, 'holePitchIn', 1);
+        const xx = mod(s, strip);
+        const joint = cover(Math.min(xx, strip - xx), 0.012, px);
+        // Holes on a 1" grid across the strip, clear of its edges.
+        let holes = 0;
+        if (xx > pitch && xx < strip - pitch) {
+          const hx = mod(xx, pitch) - pitch / 2, hy = mod(y, pitch) - pitch / 2;
+          holes = cover(Math.hypot(hx, hy), hole / 2, px);
+        }
+        const far = 1 - fadeFor(pitch * 2, px);   // too fine to see: a touch darker
+        return ink(1 - 0.38 * joint, fadeFor(strip, px)) * (1 - 0.55 * holes * (1 - far)) * (1 - 0.05 * far);
+      }
       case 'stipple': {
         const g = 0.03;
         const n = hash2(wrapI(Math.floor(s / g), wrap && wrap.cols), wrapI(Math.floor(y / g), wrap && wrap.rows));
@@ -193,6 +214,7 @@
       case 'batten': { const B = P('boardIn', 12); return { w: B * 4, h: 2, wrap: null }; }
       case 'shake': { const E = P('exposureIn', 7); return { w: 0.6 * 12, h: E * 12, wrap: { cols: 12, rows: 12 } }; }
       case 'soil': { const T = 6 * Math.SQRT2 * 3.28 / 12; return { w: T, h: T, wrap: null }; }
+      case 'vented': { const S = P('stripIn', 12); return { w: S * 2, h: P('holePitchIn', 1) * 12, wrap: null }; }
       case 'stipple': return { w: 0.03 * 64, h: 0.03 * 64, wrap: { cols: 64, rows: 64 } };
       default: return null;
     }

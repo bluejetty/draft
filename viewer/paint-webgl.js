@@ -133,7 +133,9 @@
             const p = f.pts[i];
             const s = (p.x - tx.ox) * tx.ax.x + (p.z - tx.oz) * tx.ax.z;
             part.pos.push(p.x, p.y, p.z); part.col.push(r, g, b);
-            part.uv.push(s / part.tile.w, p.y / part.tile.h);
+            // A level face (a soffit) reads its second axis across the plan.
+            const y = tx.ay ? (p.x - tx.ox) * tx.ay.x + (p.z - tx.oz) * tx.ay.z : p.y;
+            part.uv.push(s / part.tile.w, y / part.tile.h);
           }));
         } else {
           // Glass is see-through: its own mesh, drawn last, blended.
