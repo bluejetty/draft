@@ -122,14 +122,16 @@ test('the thumb pad steers: a bit to the side turns you slowly as you walk on, r
   // Forward and a bit right: walks on and slowly turns right (yaw goes down).
   const bit = await run(0.35, -0.94, 1);
   expect(bit.z).toBeLessThan(8 - 2.5);
-  expect(bit.yaw).toBeLessThan(-3);
-  expect(bit.yaw).toBeGreaterThan(-20);
-  // Right over: turns much faster, and steps right too.
-  const over = await run(1, 0, 0.5);
-  expect(over.yaw).toBeLessThan(-40);
+  expect(bit.yaw).toBeLessThan(-0.5);
+  expect(bit.yaw).toBeGreaterThan(-5);   // a tiny bit at a time
+  // Right over: turns faster, easing in like a person leaning into a turn
+  // (about 17 degrees in the first second), and steps right too.
+  const over = await run(1, 0, 1);
+  expect(over.yaw).toBeLessThan(-10);
+  expect(over.yaw).toBeGreaterThan(-20);
   expect(over.x).toBeGreaterThan(0.5);
   // Left turns left.
-  expect((await run(-0.6, -0.8, 1)).yaw).toBeGreaterThan(5);
+  expect((await run(-0.6, -0.8, 1)).yaw).toBeGreaterThan(3);
   // The real pad, by mouse: push the knob right and you turn right.
   await p.evaluate(() => { DraftViewerWalk.standAt(0, 9.145833333333334, 8, 'floor', 'L5'); DraftViewerWalk.walker.yaw = 0; });
   const pad = await p.locator('#walk-pad').boundingBox();
@@ -141,7 +143,12 @@ test('the thumb pad steers: a bit to the side turns you slowly as you walk on, r
   await p.mouse.up();
   const yaw = await p.evaluate(() => DraftViewerWalk.walker.yaw);
   expect(yaw).toBeGreaterThan(180);
-  expect(yaw).toBeLessThan(355);
+  expect(yaw).toBeLessThan(359);
+  // Let go and the turn settles out within a second.
+  await p.waitForTimeout(1000);
+  const settled = await p.evaluate(() => DraftViewerWalk.walker.yaw);
+  await p.waitForTimeout(300);
+  expect(await p.evaluate(() => DraftViewerWalk.walker.yaw)).toBe(settled);
   // D is still a plain sidestep: no turn.
   await p.evaluate(() => { DraftViewerWalk.walker.yaw = 0; });
   await p.keyboard.down('d');

@@ -58,10 +58,16 @@
   // direction as he moves to the side" ... "forward to the side a bit would
   // go forward and angle a bit slowly turn". The thumb pad steers: push it
   // sideways and you turn that way, faster the further over it goes (a bit
-  // over turns slowly, all the way over at the arrow keys' rate), and you
+  // over turns slowly, all the way over at PAD_TURN_DPS), and you
   // still step sideways, at half the pace. A / D stay a plain sidestep.
   const PAD_DEAD = 0.1;         // a thumb's wobble off straight ahead does not turn you
-  const PAD_TURN_DPS = TURN_DPS;
+  // jb, 29 Nov 2026, after trying it: "turns too fast, can you make it just
+  // turn a tiny bit at a time". A quarter of the arrow keys' rate, right over.
+  // "i want to try to make it like a guy walking how he would turn": the
+  // turn eases in over about half a second and eases out when you let go,
+  // the way a person leans into a turn, rather than snapping round.
+  const PAD_TURN_DPS = 25;
+  const PAD_TURN_EASE = 0.35;   // seconds for the turn to come most of the way up to speed
   const PAD_SIDESTEP = 0.5;
   const RISE_FPS = 7;           // how fast the eye climbs a step
   const FALL_FPS = 16;          // and drops
@@ -251,7 +257,7 @@
   function standAt(x, y, z, kind, group) {
     walker.x = x; walker.z = z; walker.feet = y; walker.ground = y;
     walker.kind = kind; walker.group = group;
-    walker.pitch = 0;
+    walker.pitch = 0; padTurn = 0;
     walker.on = true; walker.picking = false;
     document.body.dataset.walking = '1';
     $('walk-pad').hidden = false;
@@ -316,7 +322,7 @@
     const v = V();
     const was = walker.on || walker.picking;
     walker.on = false; walker.picking = false;
-    keys.clear(); pad.active = false;
+    keys.clear(); pad.active = false; padTurn = 0;
     $('walk').classList.remove('lit');
     $('walk-pad').hidden = true;
     $('stage').classList.remove('walk-picking');
@@ -329,9 +335,10 @@
   const keys = new Set();
   const pad = { active: false, id: null, cx: 0, cy: 0, dx: 0, dy: 0 };
   let last = 0, ticking = false, sharpen = null;
+  let padTurn = 0;   // degrees a second the thumb pad is turning you now (eased)
 
   const moving = () => keys.has('fwd') || keys.has('back') || keys.has('left') || keys.has('right') || keys.has('turnL') || keys.has('turnR')
-    || (pad.active && (Math.abs(pad.dx) > 0.08 || Math.abs(pad.dy) > 0.08)) || Math.abs(walker.feet - walker.ground) > 0.005;
+    || (pad.active && (Math.abs(pad.dx) > 0.08 || Math.abs(pad.dy) > 0.08)) || padTurn !== 0 || Math.abs(walker.feet - walker.ground) > 0.005;
 
   function blur() {
     const v = V();
@@ -352,9 +359,13 @@
     let s = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
     if (pad.active) {
       f += -pad.dy; s += pad.dx * PAD_SIDESTEP;
-      const over = Math.max(0, Math.abs(pad.dx) - PAD_DEAD) / (1 - PAD_DEAD);
-      walker.yaw = (walker.yaw - Math.sign(pad.dx) * over * over * PAD_TURN_DPS * dt + 360) % 360;
     }
+    const over = pad.active ? Math.max(0, Math.abs(pad.dx) - PAD_DEAD) / (1 - PAD_DEAD) : 0;
+    const want = -Math.sign(pad.dx) * over * over * PAD_TURN_DPS;
+    const ease = Math.abs(want) < Math.abs(padTurn) ? PAD_TURN_EASE / 2 : PAD_TURN_EASE;   // settles quicker than it builds
+    padTurn += (want - padTurn) * (1 - Math.exp(-dt / ease));
+    if (!pad.active && Math.abs(padTurn) < 0.05) padTurn = 0;
+    if (padTurn) walker.yaw = (walker.yaw + padTurn * dt + 360) % 360;
     const mag = Math.hypot(f, s);
     if (mag > 1) { f /= mag; s /= mag; }
     const sy = Math.sin(rad(walker.yaw)), cy = Math.cos(rad(walker.yaw));
