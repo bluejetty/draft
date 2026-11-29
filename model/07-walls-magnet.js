@@ -847,6 +847,7 @@
     const segs = (own.length ? own : (activeLevelId() === ROOF_LEVEL_ID && G.roofPlanWalls
       ? G.roofPlanWalls({ walls: drawing.walls || [], outlines: drawing.outlines || [],
         floors: drawing.floors || [], levels: drawing.levels || [] }) : [])).concat(bgWalls());
+    if (!own.length) segs.push(...ceilingGhostWalls());
     faceCornerCache = { key, list: wallCornersOf(segs) };
     return faceCornerCache.list;
   };
@@ -896,6 +897,7 @@
     const segs = (own.length ? own : (activeLevelId() === ROOF_LEVEL_ID && G.roofPlanWalls
       ? G.roofPlanWalls({ walls: drawing.walls || [], outlines: drawing.outlines || [],
         floors: drawing.floors || [], levels: drawing.levels || [] }) : [])).concat(basementGhostWalls());
+    if (!own.length) segs.push(...ceilingGhostWalls());
     faceLineCache = { key, list: G.wallFaceLines(segs, openingThicknessFt()) };
     return faceLineCache.list;
   };
@@ -1120,8 +1122,18 @@
   // carried over a wall's corner found nothing to catch. The same tops go
   // into the drag's nodes, corners and faces, exactly as the hover's.
   let roofPlanTopsCache = { key: null, list: [] };
+  // AND ON THE CEILING PLAN, THE TOP FLOOR'S WALLS IT SHOWS FADED (jb, 29
+  // Nov 2026): a tray or a vault is drawn to the rooms under it, so their
+  // corners and faces pull the shape's corners as the walls' own would.
+  const CEILING_PLAN_LEVEL_ID = 6;
+  const ceilingGhostWalls = () => {
+    const under = typeof ceilingGhostLevelId === 'function' ? ceilingGhostLevelId() : null;
+    if (under == null || !drawing) return [];
+    return (drawing.walls || []).filter(w => w && Number(w.levelId) === under && (w.view || 'plan') === 'plan');
+  };
   const roofPlanWallTops = () => {
     const G = window.DraftGeometry2D;
+    if (drawing && !walls().length && activeLevelId() === CEILING_PLAN_LEVEL_ID) return ceilingGhostWalls();
     if (!drawing || !G?.roofPlanWalls || activeLevelId() !== ROOF_LEVEL_ID || walls().length) return [];
     const key = `${modelEpoch}|${activeLevelId()}|${activeViewId() || ''}`;
     if (roofPlanTopsCache.key === key) return roofPlanTopsCache.list;
@@ -1865,6 +1877,75 @@
       across: p => (p.x - s.x) * n.x + (p.z - s.z) * n.z,
       at: t => ({ x: s.x + u.x * t, z: s.z + u.z * t }) };
   };
+  // ── ACROSS A JOINT IN A STRAIGHT WALL (jb, 29 Nov 2026) ────────────────
+  //
+  // "the door i can't move it all the way to the top of this wall - it gets
+  // stuck": the wall was drawn in two pieces, joined in a straight line, and
+  // an opening belongs to one piece -- so it stopped a lintel's bearing short
+  // of the joint, as if the joint were a corner. Asked, jb said a door
+  // should carry on onto the next piece. A joint is a NEXT PIECE when
+  // exactly one other wall meets that end, on the same line, going on the
+  // other way, as thick as this one and with its faces in line. A wall
+  // teeing in at the joint makes it a real corner, and the door stops.
+  const openingJointNext = (host, which) => {
+    const v = which === 'start' ? host.start : host.end;
+    const near = p => p && Math.hypot(p.x - v.x, p.z - v.z) < 0.02;
+    const level = w => `${w.levelId}|${w.view || 'plan'}`;
+    const meet = walls().filter(w => w !== host && w.start && w.end && level(w) === level(host)
+      && (near(w.start) || near(w.end)));
+    if (meet.length !== 1) return null;
+    const next = meet[0];
+    const f = openingSlideFrame(host), g = openingSlideFrame(next);
+    if (!f || !g) return null;
+    // Straight on: parallel, and its far end beyond this end.
+    if (Math.abs(f.u.x * g.u.z - f.u.z * g.u.x) > 1e-3) return null;
+    const far = near(next.start) ? next.end : next.start;
+    const beyond = f.along(far) - (which === 'start' ? 0 : f.len);
+    if (which === 'start' ? beyond > -1e-3 : beyond < 1e-3) return null;
+    if (Math.abs(f.across(far)) > 1e-3) return null;
+    // The same wall, faces in line.
+    const th = openingThicknessFt();
+    if (Math.abs(th(host) - th(next)) > 1e-4) return null;
+    const G = window.DraftGeometry2D;
+    if (G?.wallFaceOffsets) {
+      const a = G.wallFaceOffsets(host, th(host)), b = G.wallFaceOffsets(next, th(next));
+      const reversed = f.u.x * g.u.x + f.u.z * g.u.z < 0;
+      const bb = reversed ? [-b.endOff, -b.startOff] : [b.startOff, b.endOff];
+      if (Math.abs(a.startOff - bb[0]) > 1e-3 || Math.abs(a.endOff - bb[1]) > 1e-3) return null;
+    }
+    return next;
+  };
+  // Where the opening's centre is wanted, `W` (a point on the wall's line),
+  // decides its wall: past an end with a next piece, that piece -- as many
+  // pieces on as it takes -- so long as the opening fits on it. The record
+  // follows: its wall, and on a piece drawn the other way its hinge and
+  // swing flipped, so the door hangs as it did. md.magnet is taken again.
+  const openingHostFor = (md, W) => {
+    const fits = w => !!window.DraftGeometry2D.clampOpeningToWall(w, 0, md.opening.width,
+      { walls: walls(), thicknessFt: openingThicknessFt() });
+    let host = md.host;
+    for (let i = 0; i < 12; i += 1) {
+      const f = openingSlideFrame(host);
+      if (!f) break;
+      const t = f.along(W);
+      const which = t < 0 ? 'start' : t > f.len ? 'end' : null;
+      const next = which && openingJointNext(host, which);
+      if (!next || !fits(next)) break;
+      host = next;
+    }
+    if (host === md.host) return;
+    const f = openingSlideFrame(md.host), g = openingSlideFrame(host);
+    if (f.u.x * g.u.x + f.u.z * g.u.z < 0) {
+      if (md.opening.type === 'door') md.opening.hingeFlip = md.opening.hingeFlip !== true;
+      md.opening.swingFlip = md.opening.swingFlip !== true;
+    }
+    md.host = host;
+    md.opening.wallId = host.id;
+    md.magnet = null;
+  };
+  // What a slide changed besides the offset, for its UNDO step.
+  const openingSlideWas = opening => ({ wasWallId: opening.wallId,
+    wasHinge: opening.hingeFlip, wasSwing: opening.swingFlip });
   const OPENING_DIM_TOUCH_FT = 0.02;
   const openingSlideMagnet = (opening, host) => {
     const G = window.DraftGeometry2D;

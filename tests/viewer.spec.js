@@ -285,8 +285,12 @@ test('a lower wing running into a gable leaves no hole: the gable comes down ont
     };
   });
   expect(r.gables).toBe(1);
-  // Wall and rake both start right at the wing's ridge, not a foot behind it.
-  expect(r.gableFront).toBeCloseTo(-6.5, 2);
+  // The rake starts right at the wing's ridge. This gable has no rake
+  // overhang, so it stops under the board (jb, 29 Nov 2026: the two in one
+  // face painted in stripes) and starts where it shows below the board's
+  // 5 1/2" -- a few inches back, the board's foot on the wing till then.
+  expect(r.gableFront).toBeLessThan(-6.5);
+  expect(r.gableFront).toBeGreaterThan(-6.5 - 0.5);
   expect(r.rakeFront).toBeCloseTo(-6.5, 2);
   // jb: the board's end is cut plumb at the lower peak, full depth (5 1/2"),
   // its foot tucked behind the wing -- not sliced along the wing's slope.
@@ -459,7 +463,7 @@ test('a wall wears its finish outside, its bands where they lie, drywall inside'
     .filter(f => f.group === 'L3' && (f.kind === 'wall' || f.kind === 'garageWall'))
     .map(f => ({ colour: f.colour, lo: Math.min(...f.pts.map(q => q.y)), hi: Math.max(...f.pts.map(q => q.y)) })));
   const brick = faces.filter(f => near(f.colour, [166, 88, 66]));
-  const stone = faces.filter(f => near(f.colour, [172, 160, 140]));
+  const stone = faces.filter(f => near(f.colour, [112, 118, 124]));   // grey slate (jb, 29 Nov 2026)
   const dry = faces.filter(f => near(f.colour, [238, 236, 230]));
   expect(brick.length).toBeGreaterThan(10);
   expect(stone.length).toBeGreaterThan(4);

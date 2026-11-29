@@ -259,6 +259,13 @@ if (!window.DraftCutViewEnv) {
       })(),
       walls: () => walls,
       roofs: () => roofs,
+      // THE TRAYS AND VAULTS on the CEILING plan (jb, 29 Nov 2026), solved
+      // once: geometry-2d.js ceilingShapes, read by the sections and 3D.
+      ceilings: (() => {
+        let solved = null;
+        return () => solved || (solved = window.DraftGeometry2D?.ceilingShapes
+          ? window.DraftGeometry2D.ceilingShapes(saved, roofs) : []);
+      })(),
       floors: () => floors,
       stairs: () => (Array.isArray(saved.stairs) ? saved.stairs : []),
       fixtures: () => (Array.isArray(saved.fixtures) ? saved.fixtures : []),

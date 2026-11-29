@@ -686,6 +686,22 @@ if (!window.DraftLayoutPlan) {
     });
   }
 
+  const CEILING_SHEET_LEVEL_ID = 6;
+  // THE TRAYS AND VAULTS on a sheet with no walls of its own -- dotted on
+  // the ROOF plan, tagged on the CEILING PLAN (jb, 29 Nov 2026). A storey's
+  // sheet draws them through the composer, over its walls.
+  function drawCeilingSheetMarks(ctx, toS, saved, levelId, env = {}) {
+    const geo = window.DraftGeometry2D, render = window.DraftRender2D;
+    if (!geo?.ceilingMarksFor || !render?.drawCeilingMarks2D) return false;
+    if (env.shell === true || env.listing === true || env.hologram === true || env.siteFootprint === true) return false;
+    if (env.layersOff && env.layersOff.has('SHAPE')) return false;
+    const marks = geo.ceilingMarksFor(saved, levelId, 'plan');
+    if (!marks.length) return false;
+    render.drawCeilingMarks2D(penned(ctx, env), toS, marks,
+      { tags: !(env.layersOff && env.layersOff.has('BUILTIN-TEXT')) }, shapeEnv(saved, env.inkScale));
+    return true;
+  }
+  const CEILING_GHOST_ALPHA = 0.45;
   function drawFloorBelowGhost(ctx, toS, saved, levelId) {
     const loops = ghostLoops(saved, levelId);
     if (!loops.length) return;
@@ -1262,9 +1278,23 @@ if (!window.DraftLayoutPlan) {
       // A ROOF LEVEL, OR A STOREY WITH NO WALLS YET: its roofs, then the
       // lines and notes drawn on it (Movie, 6 Nov). drawRoofPlan carries the
       // level's dimensions itself, but only when it finds a roof to draw.
+      // THE CEILING PLAN DRAWS THE TOP FLOOR IT COVERS (jb, 29 Nov 2026), its
+      // walls alone and faded, as MODEL shows them, under the trays and vaults.
+      let drewUnder = false;
+      if (num(levelId) === CEILING_SHEET_LEVEL_ID && env.shell !== true && env.hologram !== true
+        && env.ceilingGhost !== true) {
+        const top = window.DraftGeometry2D?.ceilingFloorLevelId?.(saved);
+        if (top != null) {
+          ctx.save();
+          ctx.globalAlpha *= CEILING_GHOST_ALPHA;
+          drewUnder = drawPlan(ctx, toS, saved, top, { ...env, view: 'plan', shell: true, ceilingGhost: true }) !== false;
+          ctx.restore();
+        }
+      }
       const drewRoof = drawRoofPlan(ctx, toS, saved, levelId, env);
       const drewMarks = drawLevelMarks(ctx, toS, saved, levelId, env, { dimensions: !drewRoof });
-      return drewRoof || drewMarks;
+      const drewCeilings = drawCeilingSheetMarks(ctx, toS, saved, levelId, env);
+      return drewRoof || drewMarks || drewUnder || drewCeilings;
     }
 
     // THE STOREY UNDER THIS ONE, FIRST OF ALL, so every other line on the
@@ -1562,6 +1592,9 @@ if (!window.DraftLayoutPlan) {
       floors: env.halfLevel === true && view === 'floor' ? of('floors') : only(of('floors')),
       roofs: only(of('roofs')),
       shapes: only(of('shapes')),
+      // THE TRAYS AND VAULTS, dotted on the top floor and ROOF sheets, with
+      // their tags on the CEILING PLAN (jb, 29 Nov 2026).
+      ceilingMarks: geo.ceilingMarksFor ? geo.ceilingMarksFor(saved, levelId, view ?? 'plan') : [],
       lines: only(of('lines')),
       dimensions: under
         ? of('dimensions').filter(dimension => !ownBeamRow(dimension)).concat(borrowed('dimensions', beamRow))

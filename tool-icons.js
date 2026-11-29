@@ -58,6 +58,12 @@ if (!window.DraftToolIcons) {
     // DETAIL SNAPSHOT (jb, 20 Nov 2026: "make it camera" -- "a square with a
     // circle in the middle").
     snapshot: '<rect x="4" y="4" width="16" height="16" /><circle cx="12" cy="12" r="4.5" />',
+    // CEILING (jb, 29 Nov 2026: "FLAT, TRAYS, VAULTS"): the ceiling line
+    // over two walls, stepping up into a tray in the middle.
+    ceiling: '<path d="M2 10h5V5h10v5h5" /><path d="M4 10v10M20 10v10" stroke-width="1" />',
+    tray: '<path d="M2 10h5V5h10v5h5" /><path d="M4 10v10M20 10v10" stroke-width="1" />',
+    vault: '<path d="M2 12l10-7 10 7" /><path d="M4 12v8M20 12v8" stroke-width="1" />',
+    flat: '<path d="M2 7h20" /><path d="M4 7v13M20 7v13" stroke-width="1" />',
     siteplan: '<path d="M3 4h18v16H3z" stroke-dasharray="3 1.4 0.8 1.4" />'
       + '<path d="M7 17v-6l4-3 4 3v6z" /><path d="M7 11h8" stroke-width="1" />'
       + '<path d="M18 11V6.5" stroke-width="1.2" /><path d="M16.6 8.2L18 6.3l1.4 1.9" stroke-width="1.2" />',
@@ -94,6 +100,7 @@ if (!window.DraftToolIcons) {
     stair: 'place a stair',
     fixture: 'place a fixture',
     siteplan: 'size the lot, draw it, or bring a site plan in',
+    ceiling: 'draw trays and vaults on the CEILING plan',
     outline: 'trace the house outline',
   });
 

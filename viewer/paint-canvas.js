@@ -183,7 +183,10 @@
         if (tx) {
           const sOf = p => (p.x - tx.ox) * tx.ax.x + (p.z - tx.oz) * tx.ax.z;
           sA = sOf(t.a) * A.iz; sB = sOf(t.b) * B.iz; sC = sOf(t.c) * C.iz;
-          yA = t.a.y * A.iz; yB = t.b.y * B.iz; yC = t.c.y * C.iz;
+          // A level face (a soffit) runs its pattern across the plan by
+          // a second axis, `ay`, in place of feet up.
+          const yOf = tx.ay ? p => (p.x - tx.ox) * tx.ay.x + (p.z - tx.oz) * tx.ay.z : p => p.y;
+          yA = yOf(t.a) * A.iz; yB = yOf(t.b) * B.iz; yC = yOf(t.c) * C.iz;
           const mz = view.toCamera(t.mid).z;
           // Seen at a slant a pixel covers more of the wall.
           const toEye = { x: eye.x - m.x, y: eye.y - m.y, z: eye.z - m.z };

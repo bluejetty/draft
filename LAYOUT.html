@@ -5331,11 +5331,12 @@ class Component extends PageLogic {
     // A STANDALONE SITE PLAN OFFERS THE SITE PLAN ALONE: no storey, no
     // floor layout, no elevation, no section (Movie, 6 Nov).
     const siteOnly = this._standalone === 'site';
-    // NOT THE CEILING PLAN YET (jb, 29 Nov 2026): it holds nothing of its
-    // own until TRAYS and VAULTS can be drawn on it, and a viewport of it
-    // would be a blank one.
+    // THE CEILING PLAN ONCE A TRAY OR A VAULT IS DRAWN ON IT (jb, 29 Nov
+    // 2026): before that it holds nothing of its own, and a viewport of it
+    // would be the top floor's walls and nothing else.
+    const ceilingDrawn = (window.DraftGeometry2D?.ceilingShapes?.(this._saved) || []).length > 0;
     const plans = levels.filter(level => (!siteOnly || level.id === SITE_LEVEL_ID)
-      && level.id !== VIEWS?.CEILING_LEVEL_ID).flatMap(level => {
+      && (level.id !== VIEWS?.CEILING_LEVEL_ID || ceilingDrawn)).flatMap(level => {
       const views = viewsOf(level);
       if (views.includes('foundation')) return [plan(level.id, 'foundation'), plan(level.id, 'plan')];
       return [plan(level.id, views.includes('plan') ? 'plan' : null)];

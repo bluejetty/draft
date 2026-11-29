@@ -1055,6 +1055,36 @@
     <span>DECK</span>
   </button>
 </div>
+<!-- THE CEILING KEY'S POP-UP (jb, 29 Nov 2026: "FLAT, TRAYS, VAULTS").
+     TRAYS and VAULTS are the SHAPE tool's corners on the CEILING plan; FLAT
+     is the ceiling everywhere else and puts a picked tray or vault back
+     (model/14 the pop-up, model/11 commitCeiling). -->
+<div id="ceiling-pop" data-ceiling-pop role="menu" hidden aria-label="Flat, trays or vaults">
+  <button type="button" data-ceiling-pop-choice="flat" role="menuitem"
+    title="FLAT — the ceiling at the wall plate; puts a selected tray or vault back flat">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M2 7h20"></path><path d="M4 7v13M20 7v13" stroke-width="1"></path>
+    </svg>
+    <span>FLAT</span>
+  </button>
+  <button type="button" data-ceiling-pop-choice="tray" role="menuitem"
+    title="TRAYS — draw an area raised into the trusses, or with its edges dropped">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M2 10h5V5h10v5h5"></path><path d="M4 10v10M20 10v10" stroke-width="1"></path>
+    </svg>
+    <span>TRAYS</span>
+  </button>
+  <button type="button" data-ceiling-pop-choice="vault" role="menuitem"
+    title="VAULTS — draw a vaulted area (scissor trusses at half the roof pitch, or following the roof)">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M2 12l10-7 10 7"></path><path d="M4 12v8M20 12v8" stroke-width="1"></path>
+    </svg>
+    <span>VAULTS</span>
+  </button>
+</div>
 <!-- THE CHIP'S RIGHT-CLICK MENU. The lines carry the old PHOTO and HOLOGRAM
      chips' ids and data-mode names on purpose: the handlers and the specs
      that pressed those chips press these. -->

@@ -481,14 +481,25 @@ if (!window.DraftDrawingFormat) {
     });
     return Object.keys(out).length ? out : undefined;
   };
+  // THE DOOR COLOURS NOBODY PICKED (jb, 29 Nov 2026): "ext doors slate and
+  // slate materials. in doors white", garage overhead doors SLATE, windows
+  // white with white frames. Given only when the caller says which side the
+  // door is on (`opts.exterior`): an outside door (garage overhead too)
+  // wears SLATE leaf and frame, an inside door a WHITE leaf on its white
+  // vinyl frame. A colour or frame material picked in MAIN DOORS or on the
+  // door itself wins.
+  const DOOR_DEFAULT_COLOURS = Object.freeze({ exterior: '#4a5058', interior: '#f4f3ee' });
   // WHAT THIS OPENING WEARS: its own record when it is SPECIAL, else its
   // kind's MAIN, over the defaults -- with every colour worked out.
-  const resolveOpeningLook = (main, opening) => {
+  const resolveOpeningLook = (main, opening, opts = {}) => {
     const kind = opening?.type === 'door' ? 'door' : 'window';
     const own = opening?.look && typeof opening.look === 'object' ? openingLookRecord(opening.look, kind) : null;
     const base = own || openingLookRecord(main?.[kind], kind) || {};
     const r = { ...OPENING_LOOK_DEFAULTS, ...base };
-    const frameColour = r.frameColor || OPENING_MATERIAL_COLOURS[r.frameMaterial];
+    const sided = kind === 'door' && typeof opts?.exterior === 'boolean';
+    const sideColour = sided ? DOOR_DEFAULT_COLOURS[opts.exterior ? 'exterior' : 'interior'] : null;
+    const frameColour = r.frameColor
+      || (sided && opts.exterior && !base.frameMaterial ? sideColour : OPENING_MATERIAL_COLOURS[r.frameMaterial]);
     const sameMullion = !r.mullionMaterial || r.mullionMaterial === 'same';
     const mullionMaterial = sameMullion ? r.frameMaterial : r.mullionMaterial;
     const mullionColour = r.mullionColor || (sameMullion ? frameColour : OPENING_MATERIAL_COLOURS[mullionMaterial]);
@@ -496,7 +507,7 @@ if (!window.DraftDrawingFormat) {
       kind, special: !!own,
       frameMaterial: r.frameMaterial, frameColour, frameIn: r.frameIn,
       mullionMaterial, mullionColour,
-      slabColour: kind === 'door' ? (r.slabColor || null) : null,
+      slabColour: kind === 'door' ? (r.slabColor || sideColour || null) : null,
     };
   };
 
@@ -1206,6 +1217,35 @@ if (!window.DraftDrawingFormat) {
   const SHAPE_HATCH_IDS = Object.freeze(['black', 'grey', 'lightgrey', 'white', 'transparent', 'dots',
     'siding_h', 'siding_v_bb', 'shake', 'ledgestone', 'ashlar', 'roundstone', 'fieldstone', 'brick']);
   const SHAPE_STYLE_IDS = Object.freeze(['solid', 'dashed', 'dotdash', 'dotted']);
+  // A TRAY OR A VAULT ON THE CEILING PLAN (jb, 29 Nov 2026: "FLAT, TRAYS,
+  // VAULTS" -- "make a shape and allow the user to raise that area for roof
+  // truss builtin tray (or lower the outside edges of the area to frame down
+  // ceiling) and also will need ability to create vaulted ceilings"). A
+  // SHAPE drawn on the CEILING plan carries one:
+  //   { kind: 'tray', edges: 'raise', riseIn }        -- the area goes up,
+  //                                                     a tray built into the trusses
+  //   { kind: 'tray', edges: 'drop', bandIn, dropIn } -- a band round it comes
+  //                                                     down, a framed-down ceiling
+  //   { kind: 'vault', slope: 'half' | 'follow' }     -- rises from every edge,
+  //                                                     half the roof's pitch (scissor
+  //                                                     truss) or the roof's own
+  // FLAT is every other part of the ceiling, at the plate, and has no record.
+  // The defaults are jb's: raised 12", a 2'-0" band dropped 12", half pitch.
+  const CEILING_KINDS = Object.freeze(['tray', 'vault']);
+  const CEILING_DEFAULTS = Object.freeze({ riseIn: 12, bandIn: 24, dropIn: 12 });
+  const ceilingInches = (value, fallback, lo, hi) => {
+    const n = Number(value);
+    return Number.isFinite(n) && value !== null && value !== '' ? Math.max(lo, Math.min(hi, n)) : fallback;
+  };
+  const ceilingOf = raw => {
+    if (!raw || typeof raw !== 'object' || !CEILING_KINDS.includes(raw.kind)) return null;
+    if (raw.kind === 'vault') return { kind: 'vault', slope: raw.slope === 'follow' ? 'follow' : 'half' };
+    return raw.edges === 'drop'
+      ? { kind: 'tray', edges: 'drop',
+        bandIn: ceilingInches(raw.bandIn, CEILING_DEFAULTS.bandIn, 6, 96),
+        dropIn: ceilingInches(raw.dropIn, CEILING_DEFAULTS.dropIn, 1, 48) }
+      : { kind: 'tray', edges: 'raise', riseIn: ceilingInches(raw.riseIn, CEILING_DEFAULTS.riseIn, 1, 48) };
+  };
   const shapes = (rawShapes, levelIds, env = {}) => collectRefusals(
     Array.isArray(rawShapes) ? rawShapes : [],
     (Array.isArray(rawShapes) ? rawShapes : [])
@@ -1225,6 +1265,8 @@ if (!window.DraftDrawingFormat) {
         // shape and use that shape for the area)"). Its area is the suite's
         // line on the Real Estate plan. Absent unless ticked.
         ...(shape?.suite === true ? { suite: true } : {}),
+        // A TRAY OR A VAULT, on the CEILING plan only (ceilingOf above).
+        ...(shapeLevelId === CEILING_LEVEL_ID && ceilingOf(shape?.ceiling) ? { ceiling: ceilingOf(shape.ceiling) } : {}),
         // ITS HATCH AND ITS OUTLINE'S LINETYPE (jb, 6 Nov), kept when they
         // name one the painter knows and dropped otherwise: a shape that
         // carries neither draws as every shape did before today.
@@ -1443,6 +1485,9 @@ if (!window.DraftDrawingFormat) {
         // name the list drops it on the way past.
         ...(typeof roof?.fasciaFinish === 'string' && /^[a-z0-9_-]{1,40}$/i.test(roof.fasciaFinish)
           ? { fasciaFinish: roof.fasciaFinish } : {}),
+        // ITS COLOUR (jb, 29 Nov 2026), '#rrggbb'; absent is white.
+        ...(typeof roof?.fasciaColor === 'string' && /^#[0-9a-f]{6}$/i.test(roof.fasciaColor)
+          ? { fasciaColor: roof.fasciaColor.toLowerCase() } : {}),
         // THE SETTINGS A PIECE KEEPS FOR ITSELF (jb, 15 Nov 2026: MAIN ROOF
         // and the SPECIAL CASE, model/15). Absent, the piece follows its
         // assembly's MAIN ROOF; the values themselves are on the record.
@@ -1754,6 +1799,13 @@ if (!window.DraftDrawingFormat) {
         // matched on the flights stacked over and under it. Written only when
         // set; absent (an older file) = this flight alone.
         ...(typeof stair?.matchStack === 'boolean' ? { matchStack: stair.matchStack } : {}),
+        // LOCK (jb, 29 Nov 2026): the part that stays put when the stair
+        // changes -- 'upper' / 'lower' landing or 'bottom'; absent = the top,
+        // as always. `holdUV` where that part stood from the top nosing (u
+        // along the first flight, v toward the turn).
+        ...(['upper', 'lower', 'bottom'].includes(stair?.holdEnd) ? { holdEnd: stair.holdEnd } : {}),
+        ...(Number.isFinite(stair?.holdUV?.u) && Number.isFinite(stair?.holdUV?.v)
+          ? { holdUV: { u: Number(stair.holdUV.u), v: Number(stair.holdUV.v) } } : {}),
         layer: 'A-STR',
       };
     }).filter(Boolean);
@@ -3354,6 +3406,8 @@ if (!window.DraftDrawingFormat) {
     fixtures,
     surfaceOpenings,
     shapes,
+    ceilingOf,
+    CEILING_DEFAULTS,
     roofs,
     ROOF_OVERHANG_MAX_FT,
     ROOF_FASCIA_IN,
@@ -3414,6 +3468,7 @@ if (!window.DraftDrawingFormat) {
     openingLookRecord,
     openingLook,
     resolveOpeningLook,
+    DOOR_DEFAULT_COLOURS,
     DOOR_TYPES,
     DOOR_STYLES,
     DOOR_LEAF_DESIGNS,

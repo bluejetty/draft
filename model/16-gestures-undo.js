@@ -956,6 +956,7 @@
           // is the whole of what a slide changes: an opening is a width and
           // an offset along a wall, and nothing else about it moves.
           was: slide.offset,
+          prior: openingSlideWas(slide),
           live: liveRedimBegin(),
           sx: e.clientX, sy: e.clientY, active: false,
         };
@@ -1350,6 +1351,9 @@
         if (md.kind === 'fixture') { fixtureMoveTo(md, raw); carryFixtureLinks(md); paint(); return; }
         if (md.kind === 'opening') {
           const G = window.DraftGeometry2D;
+          // PAST A JOINT IN A STRAIGHT WALL, onto the next piece (jb, 29 Nov
+          // 2026; openingHostFor): the hand's spot on the wall's line decides.
+          { const f = openingSlideFrame(md.host); if (f) openingHostFor(md, f.at(f.along(raw))); }
           const wall = md.host;
           const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
           const length = Math.hypot(dx, dz);
@@ -1961,12 +1965,13 @@
           // against its bearing, pulled further -- changed nothing, and an
           // undo step for it would cost the drafter a Ctrl+Z that appears to
           // do nothing.
-          if (md.opening.offset !== md.was) {
+          if (md.opening.offset !== md.was || md.opening.wallId !== md.prior.wasWallId) {
             // AND THE STRINGS THAT MEASURE IT: auto-dims strings the openings'
             // own centres, so a window slid along its wall leaves its jamb
             // dimensions reading where it used to be. One gesture, one undo,
             // so the re-laid strings ride this step rather than a second one.
-            undoStack.push(liveRedimFold({ kind: 'move-opening', opening: md.opening, was: md.was }, md.live));
+            // AND ITS WALL, when it crossed a joint onto the next piece.
+            undoStack.push(liveRedimFold({ kind: 'move-opening', opening: md.opening, was: md.was, ...md.prior }, md.live));
             markDirty();
           }
           moveDrag = null;
@@ -2800,6 +2805,12 @@
       // rather than restoring a copy -- a copy would detach the opening
       // every other reader already holds by reference.
       step.opening.offset = step.was;
+      // AND ITS WALL, when the slide crossed a joint onto the next piece.
+      if (step.wasWallId !== undefined && step.opening.wallId !== step.wasWallId) {
+        step.opening.wallId = step.wasWallId;
+        step.opening.hingeFlip = step.wasHinge;
+        step.opening.swingFlip = step.wasSwing;
+      }
     } else if (step.kind === 'size-opening') {
       // A typed size moves two numbers, and both go back together: undoing
       // the width alone would leave the window the height it was retyped to

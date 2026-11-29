@@ -34,18 +34,22 @@
     footing: [140, 140, 136],
     floor: [196, 164, 120],
     slab: [184, 184, 178],
-    roof: [96, 92, 90],
+    // Shingles dark grey / slate (jb, 29 Nov 2026).
+    roof: [74, 80, 88],
     gable: [226, 220, 205],
     fascia: [238, 236, 228],
     // Sky-blue, like a window catching the sky: jb 28 Nov, the old pale
     // [168,212,240] at a third read as no glass at all. GLASS_SHOW says how
     // much of it covers what is behind (both painters use it).
     glass: [118, 168, 212],
-    door: [150, 106, 72],
+    // A door's leaf when nobody picked one and its side is not known; an
+    // outside door is SLATE and an inside one WHITE (drawing-format
+    // DOOR_DEFAULT_COLOURS).
+    door: [74, 80, 88],
     // A door's knob and pulls: brushed aluminium (jb, 29 Nov 2026: "the
     // handles BRUSSED ALUMN").
     hardware: [196, 200, 204],
-    overhead: [232, 232, 226],
+    overhead: [74, 80, 88],
     deck: [176, 150, 116],
     ground: [139, 156, 104],
     // The dirt under the grass (jb, 29 Nov 2026: "about 3 feet of brown dirt
@@ -64,11 +68,13 @@
   // the fascia's PFM). The drafter's own colour (finishColor, a band's
   // color) wins over these -- Movie, 27 Sep: "we don't have 3d Window yet so
   // COLOR won't show anywhere yet". It shows here.
+  // jb, 29 Nov 2026, the defaults: "SIDING STUCCO WHITE, SHAKE BROWNs,
+  // BOARD AND BATTEN WHITE", "GREY SLATE STONE", brick its own red.
   const FINISH_COLOURS = Object.freeze({
-    stucco: [232, 224, 204], siding_v_bb: [208, 202, 184], siding_h: [214, 218, 214],
-    shake: [168, 136, 100], ledgestone: [172, 160, 140], ashlar: [196, 186, 166],
-    roundstone: [164, 158, 148], fieldstone: [152, 142, 126], brick: [166, 88, 66],
-    pfm: [240, 240, 236],
+    stucco: [246, 246, 243], stucco_dark: [128, 126, 122], siding_v_bb: [246, 246, 243], siding_h: [246, 246, 243],
+    shake: [168, 136, 100], ledgestone: [112, 118, 124], ashlar: [128, 133, 138],
+    roundstone: [118, 122, 128], fieldstone: [104, 110, 116], brick: [166, 88, 66],
+    pfm: [246, 246, 243],
   });
   // What a hologram's faces are mixed toward, by its file's colour (the same
   // order as hologram.js COLOURS: blue first). A suite keeps the house's own.
@@ -812,6 +818,20 @@
       }
       return { style: f.doorStyle || 'single', hingeFlip: f.hingeFlip === true, swingSign: f.swingFlip === true ? -1 : 1 };
     };
+    // Is the wall at `c` feet along it on the house's outline: inside a
+    // floor loop on one side, not on the other?
+    const doorOutside = (wall, c) => {
+      const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+      const len = Math.hypot(dx, dz);
+      if (!(len > 1e-6)) return true;
+      const ux = dx / len, uz = dz / len;
+      const px = wall.start.x + ux * c, pz = wall.start.z + uz * c;
+      const loops = loopsOn(wall.levelId, wall.view || 'plan');
+      if (!loops.length) return true;
+      const off = thicknessFt(wall, 5.5) / 2 + 0.4;
+      const inside = sg => loops.some(pts => G.pointInLoop({ x: px - uz * off * sg, z: pz + ux * off * sg }, pts));
+      return inside(1) !== inside(-1);
+    };
     const holesFor = (wall, floor, top, garage) => (fenByWall.get(String(wall.id)) || []).map(f => {
       const width = num(f.width);
       if (!(width > 0)) return null;
@@ -832,7 +852,10 @@
       return { t0: c - width / 2, t1: c + width / 2, y0, y1: Math.min(floor + head, top),
         type: f.type === 'door' ? (f.garage ? 'overhead' : 'door') : 'window',
         // Its frame, mullions and colours (drawing-format resolveOpeningLook).
-        look: format.resolveOpeningLook ? format.resolveOpeningLook(mainLook, f) : null,
+        // A door unpicked takes its side's colours (jb, 29 Nov 2026): SLATE
+        // outside, garage overhead doors too, WHITE inside.
+        look: format.resolveOpeningLook ? format.resolveOpeningLook(mainLook, f,
+          f.type === 'door' ? { exterior: !!f.garage || !!garage || doorOutside(wall, c) } : {}) : null,
         panes: (G.CASEMENT_PANES && G.CASEMENT_PANES[f.casement]) || 1,
         panels: doorPanels(f, c - width / 2, c + width / 2),
         // Its leaf design and the floor its knob is measured from (geometry-2d
@@ -1458,6 +1481,21 @@
           && f.view !== 'foundation' && f.structure !== 'slab' && f.garage !== true && !deckSet.has(f))
         .filter(f => { try { return !CV.garageOfFloor(f, env); } catch (e) { return true; } })
         .map(f => insetRing(f.points.map(p => ({ x: p.x, z: p.z })), 0.02));
+      // THE TRAYS AND VAULTS (jb, 29 Nov 2026: "FLAT, TRAYS, VAULTS"), on
+      // the top floor only, jb's ruling for now: the highest storey with a
+      // framed floor. Each comes out of the FLAT ceiling and is built from
+      // geometry-2d.js ceilingPieces -- a raised tray's lid and plumb sides,
+      // a dropped band's underside and its two sides, a vault's faces
+      // sloping up off its edges -- all white gyp, seen from below.
+      const ceilingList = typeof env.ceilings === 'function' ? env.ceilings() : [];
+      const topStorey = ceilingList.length ? stack.floors
+        .filter(s => ['floor', 'overGarage'].includes(roleOf(s.id)) && framedRings(s.id).length)
+        .sort((a, b) => b.floorTop - a.floorTop)[0] : null;
+      const facedAs = (pts, want) => {
+        const n = normalOf(pts);
+        return n.x * want.x + n.y * want.y + n.z * want.z < 0 ? pts.slice().reverse() : pts;
+      };
+      const ceilingFace = pts => ({ pts, kind: 'ceiling', colour: COLOURS.drywall, seams: pts.map(() => true), noBack: true });
       stack.floors.forEach(storey => {
         const role = roleOf(storey.id);
         if (role !== 'floor' && role !== 'overGarage') return;
@@ -1467,8 +1505,27 @@
           .flatMap(s => env.floors()
             .filter(f => f && Number(f.levelId) === Number(s.id) && Array.isArray(f.points) && f.points.length >= 3)
             .map(f => f.points.map(p => ({ x: p.x, z: p.z }))));
+        const pieces = storey === topStorey ? G.ceilingPieces(ceilingList) : null;
         const n0 = faces.length;
-        planRegion(own, above).forEach(t => faces.push({ ...flatFace(t, storey.wallTop, false, 'ceiling', COLOURS.drywall), noBack: true }));
+        const plate = storey.wallTop;
+        planRegion(own, above.concat(pieces ? pieces.holes : []))
+          .forEach(t => faces.push({ ...flatFace(t, plate, false, 'ceiling', COLOURS.drywall), noBack: true }));
+        if (pieces) {
+          pieces.flats.forEach(f => planRegion(f.outers, f.holes.concat(above))
+            .forEach(t => faces.push({ ...flatFace(t, plate + f.off, false, 'ceiling', COLOURS.drywall), noBack: true })));
+          pieces.sides.forEach(e => {
+            if (!(e.hi - e.lo > 1e-6)) return;
+            const pts = [{ x: e.a.x, y: plate + e.lo, z: e.a.z }, { x: e.b.x, y: plate + e.lo, z: e.b.z },
+              { x: e.b.x, y: plate + e.hi, z: e.b.z }, { x: e.a.x, y: plate + e.hi, z: e.a.z }];
+            faces.push(ceilingFace(facedAs(pts, { x: e.out.x, y: 0, z: e.out.z })));
+          });
+          pieces.slopes.forEach(poly => {
+            const pts = poly.map(p => ({ x: p.x, y: plate + p.off, z: p.z }));
+            faces.push(ceilingFace(facedAs(pts, { x: 0, y: -1, z: 0 })));
+          });
+          counts.trays = ceilingList.filter(c => c.spec.kind === 'tray').length;
+          counts.vaults = ceilingList.filter(c => c.spec.kind === 'vault').length;
+        }
         if (faces.length > n0) counts.ceilings = (counts.ceilings || 0) + 1;
         mark(n0, `L${storey.id}`);
       });
@@ -1521,6 +1578,7 @@
       });
       if (!best) return null;
       const { wall, storey } = best;
+      const wx0 = wall.end.x - wall.start.x, wz0 = wall.end.z - wall.start.z, wLen0 = Math.hypot(wx0, wz0);
       let sill = storey.floorBottom;
       try { sill = CV.faceSillFt(env, { level: storey, garage: null }, stack); } catch (e) { /* the floor's underside */ }
       const plate = storey.wallTop;
@@ -1533,7 +1591,11 @@
       const atPlate = WT.finishAtFt({ ...wall, finishBands: bands }, plate - 0.01, lines);
       const own = id => (id && WT.finishById(id).id === id ? id : null);
       const lowId = own(wall.heelFinish), highId = own(wall.gableFinish);
+      // The pattern runs along the wall from the wall's own start, as its
+      // finish skin does (finishSkin), so the courses carry on up the gable.
+      const tex = { ax: { x: wx0 / wLen0, z: wz0 / wLen0 }, ox: wall.start.x, oz: wall.start.z };
       return {
+        tex,
         cut: base + Math.max(0, raise),
         low: { id: lowId || atPlate.id, colour: lowId ? finishColour(lowId, null) : finishColour(atPlate.id, atPlate.color) },
         high: { id: highId || atPlate.id, colour: highId ? finishColour(highId, null) : finishColour(atPlate.id, atPlate.color) },
@@ -1744,7 +1806,12 @@
       const d = n.x * f.pts[0].x + n.y * f.pts[0].y + n.z * f.pts[0].z;
       const key = `${n.x.toFixed(3)},${n.y.toFixed(3)},${n.z.toFixed(3)}`;
       if (!buckets.has(key)) buckets.set(key, { n, list: [] });
-      buckets.get(key).list.push({ fi, d, colour: f.colour.join(','), glass: f.kind === 'glass' });
+      // The colour, and the finish when the face wears one: with siding and
+      // stucco both white now (jb, 29 Nov 2026 defaults) the colour alone no
+      // longer tells two finishes apart, and "a change of finish keeps its
+      // line". A face with no finish id (a wall wearing its finish flat)
+      // still blends on colour.
+      buckets.get(key).list.push({ fi, d, colour: f.colour.join(','), finish: typeof f.finish === 'string' ? f.finish : (f.wears || null), glass: f.kind === 'glass' });
     });
     // Inside a face, in its own plane: dropped to the two axes the normal
     // leans on least.
@@ -1787,9 +1854,10 @@
     const T5 = [0.03, 0.25, 0.5, 0.75, 0.97];
     const splits = [];
     buckets.forEach(({ n, list, polys }) => {
-      list.forEach(({ fi, d, colour }) => {
+      list.forEach(({ fi, d, colour, finish }) => {
         const f = faces[fi];
-        const same0 = polys.filter(o => o.fi !== fi && o.colour === colour && Math.abs(o.d - d) < 0.005);
+        const same0 = polys.filter(o => o.fi !== fi && o.colour === colour && !(o.finish && finish && o.finish !== finish)
+          && Math.abs(o.d - d) < 0.005);
         const over0 = polys.filter(o => o.d - d > 0.001 && o.d - d < 0.1);
         const c = f.pts.reduce((m, p) => ({ x: m.x + p.x / f.pts.length, y: m.y + p.y / f.pts.length, z: m.z + p.z / f.pts.length }), { x: 0, y: 0, z: 0 });
         const cuts = [];
@@ -2569,6 +2637,10 @@
   // taken along the wall line -- the edge moved in by its own overhang --
   // from the plate up to the roof.
   const FASCIA_THICK_FT = 1.5 / 12;
+  // The soffit's pattern (finish-texture.js 'vented'): 12" strips, 1/4"
+  // holes on a 1" grid. One object, so the WebGL painter makes one tile.
+  const SOFFIT_TUCK_FT = 1 / 96;
+  const VENTED_SOFFIT = Object.freeze({ id: 'soffit_vented', name: 'VENTED SOFFIT', pattern: 'vented', params: [] });
   const GABLE_THICK_FT = 5.5 / 12;
   const roofFasciaFt = roof => (Number(roof.fascia) > 0 ? Number(roof.fascia) : 5.5) / 12;
 
@@ -2733,7 +2805,9 @@
     const fasciaFt = roofFasciaFt(roof);
     // What the fascia wears (jb, 13 Nov 2026: FASCIA finish), PFM unless set.
     const WTs = window.DraftWallTypes;
-    const fasciaColour = FINISH_COLOURS[WTs && WTs.fasciaFinishIdOf ? WTs.fasciaFinishIdOf(roof) : 'pfm'] || COLOURS.fascia;
+    // Its colour is the roof's FASCIA COLOUR (jb, 29 Nov 2026: "solid based
+    // on what the user selects"), white unless picked, whatever the finish.
+    const fasciaColour = WTs && WTs.fasciaColourOf ? hexRgb(WTs.fasciaColourOf(roof)) : COLOURS.fascia;
     for (let i = 0; i < n; i += 1) {
       const kind = edges[i] || 'eave';
       if (kind !== 'eave' && kind !== 'gable') continue;
@@ -2769,6 +2843,114 @@
       const at = (t, y, shift = 0) => ({
         x: a.x + (b.x - a.x) * t + inward.x * shift, y, z: a.z + (b.z - a.z) * t + inward.z * shift,
       });
+      // ── THE SOFFIT (jb, 29 Nov 2026) ──────────────────────────────────
+      // "pit a 'soffit' peice from the bottom of the fascia back to the
+      // house, make it PFM same color as the fascia trim", vented, "with the
+      // little cut holes", in strips with "lines for the peices". Level
+      // under an eave, along the slope under a rake, from the back of the
+      // board in to the wall line. A rake's runs in only between the eaves
+      // round its corners, so the two never lie one over the other.
+      const edgeOver = k => (Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[k]))
+        ? Number(roof.edgeOverhang[k]) : Number(roof.overhang) || 0);
+      const overHere = edgeOver(i);
+      const isEave = k => { const e = edges[(k + n) % n] || 'eave'; return e === 'eave'; };
+      const tLo = kind === 'gable' && isEave(i - 1) ? Math.max(0, edgeOver(i - 1)) / len : 0;
+      const tHi = kind === 'gable' && isEave(i + 1) ? 1 - Math.max(0, edgeOver(i + 1)) / len : 1;
+      const soffitTex = { ax: { x: (b.x - a.x) / len, z: (b.z - a.z) / len }, ox: a.x, oz: a.z, ay: inward };
+      const soffitUnder = run => {
+        if (PRINT || !(overHere > FASCIA_THICK_FT + 0.02)) return;
+        // The run cut to tLo..tHi, its ends read off the board between
+        // stations so the rake's soffit meets the eave's at the wall line.
+        const cutAt = t => {
+          for (let k = 0; k + 1 < run.length; k += 1) {
+            const p = run[k], q = run[k + 1];
+            if (t >= p.t - 1e-9 && t <= q.t + 1e-9) {
+              const f = q.t - p.t > 1e-12 ? (t - p.t) / (q.t - p.t) : 0;
+              return { t, top: p.top + (q.top - p.top) * f };
+            }
+          }
+          return null;
+        };
+        if (!run.length) return;
+        const lo = Math.max(tLo, run[0].t), hi = Math.min(tHi, run[run.length - 1].t);
+        if (!(hi - lo > 1e-6)) return;
+        const st = [cutAt(lo), ...run.filter(s2 => s2.t > lo + 1e-6 && s2.t < hi - 1e-6), cutAt(hi)].filter(Boolean);
+        // AN EAVE MEETS AN EAVE ON A MITRE, the corner's own bisector from
+        // the roof's corner to the walls': cut short round an outside
+        // corner (no two strips on one spot), carried on round an inside
+        // one (no square left open).
+        const mitreT = (end, shift) => {
+          const k = end === 0 ? i - 1 : i + 1;
+          if (!isEave(k) || !(edgeOver(k) > 0)) return null;
+          const P = end === 0 ? a : b;
+          const kk = (k + n) % n;
+          const na = pts[kk], nb = pts[(kk + 1) % n];
+          const nl = Math.hypot(nb.x - na.x, nb.z - na.z);
+          if (!(nl > 1e-6)) return null;
+          const nIn = { x: -(nb.z - na.z) / nl * sign, z: (nb.x - na.x) / nl * sign };
+          // This edge's wall line and the neighbour's, where they cross.
+          const p0 = { x: a.x + inward.x * overHere, z: a.z + inward.z * overHere };
+          const d0 = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+          const q0 = { x: na.x + nIn.x * edgeOver(kk), z: na.z + nIn.z * edgeOver(kk) };
+          const e1 = { x: (nb.x - na.x) / nl, z: (nb.z - na.z) / nl };
+          const den = d0.x * e1.z - d0.z * e1.x;
+          if (Math.abs(den) < 1e-9) return null;
+          const u = ((q0.x - p0.x) * e1.z - (q0.z - p0.z) * e1.x) / den;
+          const W = { x: p0.x + d0.x * u, z: p0.z + d0.z * u };
+          const along = ((W.x - P.x) * d0.x + (W.z - P.z) * d0.z) * (shift / overHere);
+          return (end === 0 ? 0 : 1) + along / len;
+        };
+        const yAt = t => {
+          const c = cutAt(Math.min(st[st.length - 1].t, Math.max(st[0].t, t)));
+          return (c ? c.top : st[0].top) - fasciaFt - SOFFIT_TUCK_FT;
+        };
+        if (kind !== 'gable') {
+          // One piece the length of the run, its ends on the mitres.
+          const ends = sh => [st[0].t < 1e-6 ? mitreT(0, sh) ?? st[0].t : st[0].t,
+            st[st.length - 1].t > 1 - 1e-6 ? mitreT(1, sh) ?? st[st.length - 1].t : st[st.length - 1].t];
+          const [oa, ob] = ends(FASCIA_THICK_FT), [ia, ib] = ends(overHere);
+          if (!(ob - oa > 1e-4) || !(ib - ia > 1e-4)) return;
+          const mids = (lo, hi) => st.filter(s2 => s2.t > lo + 1e-6 && s2.t < hi - 1e-6).map(s2 => s2.t);
+          const outer = [oa, ...mids(oa, ob), ob].map(t => at(t, yAt(t), FASCIA_THICK_FT));
+          const inner = [ia, ...mids(ia, ib), ib].map(t => at(t, yAt(t), overHere)).reverse();
+          out.push({ pts: [...outer, ...inner], kind: 'soffit', colour: fasciaColour, twoSided: true, finish: VENTED_SOFFIT, tex: soffitTex });
+          counts.soffits = (counts.soffits || 0) + 1;
+          return;
+        }
+        for (let k = 0; k + 1 < st.length; k += 1) {
+          const p = st[k], q = st[k + 1];
+          if (!((q.t - p.t) * len > 1e-3)) continue;
+          // A hair under the board's foot, so the gable's end standing on
+          // the plate out in the eave's overhang stays above it.
+          const yp = p.top - fasciaFt - SOFFIT_TUCK_FT, yq = q.top - fasciaFt - SOFFIT_TUCK_FT;
+          out.push({ pts: [at(p.t, yp, FASCIA_THICK_FT), at(q.t, yq, FASCIA_THICK_FT), at(q.t, yq, overHere), at(p.t, yp, overHere)],
+            kind: 'soffit', colour: fasciaColour, twoSided: true, finish: VENTED_SOFFIT, tex: soffitTex });
+        }
+        // A RAKE'S SOFFIT STARTS UP ITS SLOPE from the eave's, which stays
+        // level out to the board: the step between them is closed by a
+        // plumb return, as a soffit is boxed at the corner.
+        if (kind === 'gable' && st.length) {
+          [[st[0], tLo > 1e-6 ? edgeOver(i - 1) : 0], [st[st.length - 1], tHi < 1 - 1e-6 ? edgeOver(i + 1) : 0]].forEach(([e, otherOver]) => {
+            if (!(otherOver > 0)) return;
+            const yHi = e.top - fasciaFt - SOFFIT_TUCK_FT;
+            const yLo = eaveFootNear(e.t);
+            if (!(yHi - yLo > 0.01)) return;
+            out.push({ pts: [at(e.t, yLo, FASCIA_THICK_FT), at(e.t, yHi, FASCIA_THICK_FT), at(e.t, yHi, overHere), at(e.t, yLo, overHere)],
+              kind: 'soffit', colour: fasciaColour, twoSided: true });
+          });
+        }
+        counts.soffits = (counts.soffits || 0) + 1;
+      };
+      // The eave soffit's height at the corner end of this rake: the
+      // roof's eave height less its board, as the eave's own board reads.
+      const eaveFootNear = t => {
+        const near = t < 0.5 ? a : b;
+        let y = Infinity;
+        surfaceAlong(roof, list, eave, near, near === a ? b : a, inward, G, null, alsoLists).forEach(w => {
+          if (w.length) y = Math.min(y, w[0].y);
+        });
+        return (Number.isFinite(y) ? y : eave) - fasciaFt - SOFFIT_TUCK_FT;
+      };
       // The fascia board: the surface along the edge, hung down by its depth.
       surfaceAlong(roof, list, eave, a, b, inward, G, null, alsoLists).forEach(whole => {
         // The board shows wherever its top stands above the other roof, and
@@ -2780,6 +2962,7 @@
           const board = run.map(s => ({ t: s.t, top: s.top, foot: s.top - fasciaFt }));
           slab(tidyRing(ringOf(board), len).map(q => at(q.t, q.y)), inward, FASCIA_THICK_FT, 'fascia', fasciaColour, out);
           counts.fascia = (counts.fascia || 0) + 1;
+          soffitUnder(run);
         });
       });
       if (kind !== 'gable') continue;
@@ -2795,7 +2978,17 @@
       surfaceAlong(roof, list, eave, wa, wb, inward, G, null, alsoLists).forEach(whole => {
         // An inch under the roof, so its top never shares a plane with the
         // roof sheathing (the two would flicker through each other).
-        const st = whole.map(s => ({ t: s.t, top: s.y - 1 / 12, foot: Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12)) }));
+        // jb, 29 Nov 2026: "the back fascia looks like it is 2 colors, the
+        // darker color coming through in diag lines". With no (or less than
+        // a board's thickness of) rake overhang the gable stands in the
+        // fascia's own face, and the two painted in one spot came out in
+        // stripes. There the gable stops at the fascia's foot, as the
+        // elevation draws it: the board covers the top of the gable.
+        // (PRINT MODEL keeps the old top: its pieces are welded into one
+        // solid, where the overlap ties the gable to the roof.)
+        const underBoard = !PRINT && over < FASCIA_THICK_FT + 0.01;
+        const topOf = s => (underBoard ? s.y - fasciaFt : s.y - 1 / 12);
+        const st = whole.map(s => ({ t: s.t, top: topOf(s), foot: Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12)) }));
         openPieces(st).forEach(run => {
           if (!run.some(s => s.top > s.foot + 0.6)) return;   // nothing to fill under a near-flat run
           const ring = tidyRing(ringOf(run), len).map(q => wat(q.t, q.y));
@@ -2811,7 +3004,20 @@
               if (poly.length < 3) return;
               const n0 = out.length;
               slab(poly, inward, GABLE_THICK_FT, 'gable', w.colour, out);
-              for (let k = n0; k < out.length; k += 1) out[k].wears = w.id;
+              // jb, 29 Nov 2026: "can we add the HATCH pattern for the cedar
+              // shake" -- the gable wears its finish's texture (shake,
+              // siding...) on its faces, not a flat colour.
+              const WTt = window.DraftWallTypes;
+              const textured = wear.tex && w.id && w.id !== 'pfm'
+                && (WTt && WTt.finishTextureOn ? WTt.finishTextureOn(w.id) : true);
+              for (let k = n0; k < out.length; k += 1) {
+                out[k].wears = w.id;
+                if (!textured) continue;
+                const nn = normalOf(out[k].pts);
+                if (Math.abs(nn.x * inward.x + nn.z * inward.z) < 0.7) continue;
+                out[k].finish = w.id;
+                out[k].tex = wear.tex;
+              }
             });
           }
           counts.gables = (counts.gables || 0) + 1;

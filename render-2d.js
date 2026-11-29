@@ -1893,6 +1893,61 @@ if (!window.DraftRender2D) {
   // same weight read as one line type at plan scale, and a drafter looking for
   // the difference between "buried footing" and "hole overhead" would not find
   // it.
+  // A TRAY OR A VAULT ON A PLAN (jb, 29 Nov 2026: "show the dotted lines
+  // for 'tray ceilings' or 'vaulted ceilings' on the roof plan and the 2nd
+  // floor plan"). Each mark is geometry-2d's ceilingMarksFor: the outline
+  // (dotted on the top floor and ROOF plans, solid on the CEILING plan),
+  // a dropped tray's band dashed outside it, and its two-line tag in the
+  // middle -- TRAY CEILING / RAISED 1'-0", VAULTED CEILING / 3/12 SCISSOR.
+  // The tag holds its printed size on a sheet by `inkScale`, as a shape's
+  // label does.
+  function drawCeilingMarks2D(ctx, toS, marks, options = {}, env = {}) {
+    const list = (marks || []).filter(m => Array.isArray(m?.ring) && m.ring.length >= 3);
+    if (!list.length) return;
+    const ink = Number.isFinite(env.inkScale) && env.inkScale > 0 ? env.inkScale : 1;
+    const colour = env.ceilingColor || env.shapeColor || '#3a3a3a';
+    const ring = pts => {
+      ctx.beginPath();
+      pts.forEach((pt, i) => {
+        const p = toS({ x: pt.x, y: 0, z: pt.z });
+        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      });
+      ctx.closePath();
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.strokeStyle = colour;
+    list.forEach(m => {
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash(m.dotted ? [1.5 * ink, 3 * ink] : []);
+      ring(m.ring);
+      if (m.band && m.band.length >= 3) {
+        ctx.lineWidth = 1;
+        ctx.setLineDash([6 * ink, 3 * ink]);
+        ring(m.band);
+      }
+      ctx.setLineDash([]);
+      if (options.tags === false || !Array.isArray(m.lines) || !m.lines.length) return;
+      const c = toS({ x: m.at.x, y: 0, z: m.at.z });
+      const lines = m.lines.map((text, i) => ({ text,
+        font: `${i ? 600 : 700} ${(i ? 10 : 11) * ink}px 'Barlow Condensed', system-ui, sans-serif`,
+        high: (i ? 13 : 14) * ink }));
+      let y = c.y - lines.reduce((t, l) => t + l.high, 0) / 2;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      lines.forEach(line => {
+        ctx.font = line.font;
+        const w = ctx.measureText(line.text).width;
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        ctx.fillRect(c.x - w / 2 - 2 * ink, y, w + 4 * ink, line.high);
+        ctx.fillStyle = colour;
+        ctx.fillText(line.text, c.x, y + line.high / 2);
+        y += line.high;
+      });
+    });
+    ctx.restore();
+  }
+
   function drawOpeningAbove2D(ctx, toS, points, options = {}, env) {
     const pts = (points || []).filter(pt => Number.isFinite(pt?.x) && Number.isFinite(pt?.z));
     if (pts.length < 3) return;
@@ -5174,6 +5229,7 @@ if (!window.DraftRender2D) {
     drawColumn2D,
     drawPadGroup2D,
     drawOpeningAbove2D,
+    drawCeilingMarks2D,
     drawOpening2D,
   });
 })();

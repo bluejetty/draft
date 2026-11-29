@@ -2205,6 +2205,110 @@
   // flooring area that was never told otherwise (the label it has carried
   // since the flooring work, kept so no drawing changes under this).
   const shapeAreaShown = shape => shape.showArea === true || (!!shape.flooring && shape.showArea !== false);
+  // ── A TRAY'S OR A VAULT'S PROPERTIES (jb, 29 Nov 2026) ─────────────────
+  //
+  // FLAT / TRAY / VAULT; a tray RAISED (built into the trusses, its rise)
+  // or with DROP EDGES (a framed-down band round it, its width and drop);
+  // a vault at HALF ROOF PITCH (scissor trusses) or FOLLOW ROOF. The
+  // record is drawing-format.js ceilingOf's, written through it so a typed
+  // figure is kept inside its limits. One undo for every shape picked.
+  const writeCeilings = (list, change) => {
+    const F = window.DraftDrawingFormat;
+    const edits = list.map(shape => ({ item: shape, before: { ...shape } }));
+    list.forEach(shape => {
+      const next = change(shape.ceiling || null);
+      const spec = next && F?.ceilingOf ? F.ceilingOf(next) : next;
+      if (spec) shape.ceiling = spec; else delete shape.ceiling;
+    });
+    undoStack.push({ kind: 'props', edits });
+    markDirty();
+    showSelectionProps();
+    paint();
+  };
+  const ceilingPropsNode = (shapes, title, chip) => {
+    const wrap = document.createElement('div');
+    wrap.dataset.ceilingProps = '';
+    // One answer when every shape picked agrees, else none lit.
+    const same = read => { const first = read(shapes[0]); return shapes.every(s => read(s) === first) ? first : undefined; };
+    const kind = same(s => s.ceiling?.kind || 'flat');
+    wrap.append(title('CEILING'));
+    const kinds = document.createElement('div');
+    kinds.className = 'chip-row';
+    [['flat', 'FLAT'], ['tray', 'TRAY'], ['vault', 'VAULT']].forEach(([id, label]) => {
+      kinds.append(chip({ shapeCeiling: id }, label, kind === id, () => {
+        if (kind === id) return;
+        writeCeilings(shapes, now => (id === 'flat' ? null : now?.kind === id ? now : { kind: id }));
+      }));
+    });
+    wrap.append(kinds);
+    // A FIGURE IN INCHES, written on Enter or on leaving the box.
+    const inchBox = (data, label, value, key) => {
+      const row = document.createElement('label');
+      row.className = 'chip-row';
+      row.style.alignItems = 'center';
+      row.style.gap = '6px';
+      const t = document.createElement('span');
+      t.className = 'props-title';
+      t.textContent = label;
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.className = 'prop-field';
+      input.style.width = '64px';
+      input.min = '1';
+      input.step = '1';
+      Object.entries(data).forEach(([k, v]) => { input.dataset[k] = v; });
+      input.value = value == null ? '' : String(value);
+      const unit = document.createElement('span');
+      unit.textContent = 'IN';
+      const commit = () => {
+        const n = Number(input.value);
+        if (!Number.isFinite(n) || n <= 0 || n === value) return;
+        writeCeilings(shapes, now => ({ ...now, [key]: n }));
+      };
+      input.addEventListener('change', commit);
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commit(); input.blur(); } });
+      row.append(t, input, unit);
+      return row;
+    };
+    if (kind === 'tray') {
+      const edges = same(s => s.ceiling.edges);
+      const row = document.createElement('div');
+      row.className = 'chip-row';
+      [['raise', 'RAISE'], ['drop', 'DROP EDGES']].forEach(([id, label]) => {
+        row.append(chip({ ceilingEdges: id }, label, edges === id, () => {
+          if (edges !== id) writeCeilings(shapes, now => ({ kind: 'tray', ...(now?.kind === 'tray' ? now : {}), edges: id }));
+        }));
+      });
+      wrap.append(row);
+      if (edges === 'raise') wrap.append(inchBox({ ceilingRise: '' }, 'RAISED', same(s => s.ceiling.riseIn), 'riseIn'));
+      if (edges === 'drop') {
+        wrap.append(inchBox({ ceilingBand: '' }, 'BAND', same(s => s.ceiling.bandIn), 'bandIn'));
+        wrap.append(inchBox({ ceilingDrop: '' }, 'DROPPED', same(s => s.ceiling.dropIn), 'dropIn'));
+      }
+    }
+    if (kind === 'vault') {
+      const slope = same(s => s.ceiling.slope);
+      const row = document.createElement('div');
+      row.className = 'chip-row';
+      [['half', 'HALF ROOF PITCH'], ['follow', 'FOLLOW ROOF']].forEach(([id, label]) => {
+        row.append(chip({ ceilingSlope: id }, label, slope === id, () => {
+          if (slope !== id) writeCeilings(shapes, () => ({ kind: 'vault', slope: id }));
+        }));
+      });
+      wrap.append(row);
+      const G = window.DraftGeometry2D;
+      const solved = one => G?.ceilingShapes ? G.ceilingShapes({ shapes: [one], roofs: drawing?.roofs || [] })[0] : null;
+      const c = shapes.length === 1 ? solved(shapes[0]) : null;
+      if (c && c.pitch) {
+        const note = document.createElement('div');
+        note.className = 'props-title';
+        note.dataset.ceilingPitch = '';
+        note.textContent = `${Math.round(c.pitch * 4) / 4}/12 — ROOF ${Math.round(c.roofPitch * 4) / 4}/12`;
+        wrap.append(note);
+      }
+    }
+    return wrap;
+  };
   const shapePropsNode = shapes => {
     const R = window.DraftRender2D, LS = window.DraftLineStyles;
     const FMT = window.DraftDrawingFormat;
@@ -2234,6 +2338,9 @@
     const sqft = shapes.reduce((sum, shape) => sum + shapeAreaSqFt(shape), 0);
     area.textContent = `${one ? '' : 'TOTAL '}AREA ${Math.round(sqft).toLocaleString('en-US')} SQ FT`;
     box.append(area);
+    // ON THE CEILING PLAN, WHAT THE AREA DOES TO THE CEILING (jb, 29 Nov
+    // 2026: "FLAT, TRAYS, VAULTS").
+    if (shapes.every(s => Number(s.levelId) === 6)) box.append(ceilingPropsNode(shapes, title, chip));
     // MAKE LINES (jb, 11 Nov: "option to turn a closed shape into lines"):
     // one line per edge, one assembly, the shape gone (shapeToLines).
     if (one && typeof shapeToLines === 'function') {
@@ -2773,7 +2880,7 @@
     // CHANGE BOTH FLIGHTS ticked: the same change on every floor's flight
     // of the stack, in the same UNDO (stairEditMatched, model/12).
     const write = patch => {
-      stairEditMatched(stair, () => { writeOne(patch); return true; });
+      stairEditMatched(stair, () => writeOne(patch) !== false);
       if (stair.matchStack) {
         showSelectionProps();
         if (typeof renderObjProp === 'function') renderObjProp();
@@ -2782,6 +2889,9 @@
     };
     const writeOne = patch => {
       const before = { ...stair };
+      // THE LOCK (jb, 29 Nov 2026): the held part as it stands now, so it
+      // can be put back where it was (stairHoldAfter, model/12).
+      const heldWas = stairHoldsPart(stair) ? stairHeldAt(stair) : null;
       Object.assign(stair, patch);
       // THE FORMAT'S OWN RULE, applied here rather than discovered on the next
       // load: `winders: shape === 'L' ? ... : 0`. A U carrying 2 winders would
@@ -2792,6 +2902,10 @@
       if (stair.shape !== 'U') { delete stair.lowerWinders; delete stair.midRisers; }
       if (!stair.lowerWinders) delete stair.lowerWinders;
       if (!stair.midRisers) delete stair.midRisers;
+      // A LANDING OR THE BOTTOM held: the stair is put back so that part
+      // stays put, BEFORE the well is cut, so the well is cut where the top
+      // now is.
+      const held = stairHoldAfter(stair, heldWas);
       // Touched by hand, so no longer the suggester's placement -- the drag's
       // reason, and the same `auto` contract.
       stair.auto = false;
@@ -2806,7 +2920,7 @@
           // the points the edit produced.
           edits.push({ item: well.hole, before: { ...well.hole } });
           well.hole.points = points.map(pt => ({ x: pt.x, z: pt.z }));
-          said.push('its well re-cut');
+          said.push(held.by ? `${stairHoldName(stair)} held, the top and its well moved` : 'its well re-cut');
           if (wellOffItsFloor(well.hole)) said.push('and now running off its floor');
         } else {
           said.push('its well left as it was — no footprint could be cut for this shape');
@@ -2814,6 +2928,7 @@
       } else if (well.shared) {
         said.push('the shared well left as it is — two flights climb through it');
       }
+      if (held.by && !well.hole) said.push(`${stairHoldName(stair)} held, the top moved`);
       // A FLIGHT TOO SHORT TO TURN STILL DRAWS STRAIGHT, and that is
       // stairShapeSplit's rule (`layout.treads < 3` returns null), not a
       // refusal invented here. The word is stored either way -- a stair that
@@ -2859,6 +2974,30 @@
       });
     }
     box.append(shapeRow);
+
+    // ── LOCK: WHICH PART STAYS PUT (jb, 29 Nov 2026) ──────────────────────
+    //
+    // "a lock for top and bottom in OBJ PROP", then "lock landings LOWER /
+    // UPPER": ONE pick -- TOP (the default, jb: "make top default but allow
+    // user to change it"), a landing, or BOTTOM. The rest of the stair takes
+    // up a change around the part picked (setStairHoldEnd, model/12). An L
+    // has one landing, LANDING; a straight flight none.
+    {
+      const shapeNow = stair.shape || 'straight';
+      const picks = [['top', 'TOP']];
+      if (shapeNow === 'L') picks.push(['upper', 'LANDING']);
+      if (shapeNow === 'U') picks.push(['upper', 'UPPER LANDING'], ['lower', 'LOWER LANDING']);
+      picks.push(['bottom', 'BOTTOM']);
+      const hold = stairHoldOf(stair);
+      const lit = picks.some(([id]) => id === hold) ? hold : 'top';
+      const row = propRow('LOCK', picks, lit, id => {
+        setStairHoldEnd(stair, id);
+        showSelectionProps();
+        if (typeof renderObjProp === 'function') renderObjProp();
+      });
+      row.title = 'The part of the stair that stays put when its flights, landings, steps between or risers change.';
+      box.append(row);
+    }
 
     // THE TURN ONLY MEANS SOMETHING ONCE THERE IS ONE. A straight flight has
     // no handed version, so the row is not offered on one -- the old page's
@@ -3932,7 +4071,7 @@
     const at = all.indexOf(small);
     // What was set on the big piece since carries over: pitch, board, seat.
     const keep = {};
-    ['pitch', 'fascia', 'fasciaFinish', 'sourceLevelId', 'drawnOn', 'levelId', 'layer'].forEach(key => {
+    ['pitch', 'fascia', 'fasciaFinish', 'fasciaColor', 'sourceLevelId', 'drawnOn', 'levelId', 'layer'].forEach(key => {
       if (key in big) keep[key] = big[key];
     });
     const id = big.id;
@@ -4005,7 +4144,7 @@
   // assembly ride along too.
   const keepJogSmall = (small, was, cutWas) => {
     if (!small || !was) return;
-    ['sourceLevelId', 'drawnOn', 'layer', 'plateHeightFt', 'fasciaFinish'].forEach(key => {
+    ['sourceLevelId', 'drawnOn', 'layer', 'plateHeightFt', 'fasciaFinish', 'fasciaColor'].forEach(key => {
       if (key in was) small[key] = was[key]; else delete small[key];
     });
     const own = (Array.isArray(was.own) ? was.own : []).filter(k => [...ROOF_OWN_KEYS, 'fasciaFinish'].includes(k));
@@ -4290,6 +4429,36 @@
       }, { fractions: true });
       raiseRow.dataset.roofRaiseHeel = 'lone';
       box.append(raiseRow, roofHeelHint(items));
+    }
+    // FASCIA COLOUR (jb, 29 Nov 2026): "the fascia of the roofs should be
+    // solid based on what the user selects ... default color white and lets
+    // allow black and then a colorbar for now". WHITE is stored as nothing.
+    // A joined roof's pieces all take it; the 3D paints the board this one
+    // colour whatever its finish (EXT. FINISH has the same three).
+    {
+      const WTc = window.DraftWallTypes;
+      const targets = joined ? kin : items;
+      const nowHex = WTc.fasciaColourOf(items[0]);
+      const stock = WTc.FASCIA_COLOURS;
+      const allSame = targets.every(r => WTc.fasciaColourOf(r) === nowHex);
+      const current = !allSame ? null : (stock.find(([, hex]) => hex === nowHex)?.[0] || 'custom');
+      const setColour = hex => {
+        const word = hex === WTc.DEFAULT_FASCIA_COLOUR ? null : hex;
+        const refusal = editRoofs(targets, roof => { if (word) roof.fasciaColor = word; else delete roof.fasciaColor; return null; });
+        if (refusal) sayOnStrip(refusal);
+        again();
+      };
+      const row = propRow('FASCIA COLOUR', stock.map(([id]) => [id, id.toUpperCase()]), current,
+        id => setColour(stock.find(([sid]) => sid === id)[1]));
+      row.dataset.roofFasciaColour = '1';
+      const pick = document.createElement('input');
+      pick.type = 'color';
+      pick.title = 'FASCIA COLOUR: any colour';
+      pick.value = nowHex;
+      pick.setAttribute('aria-pressed', String(current === 'custom'));
+      pick.addEventListener('change', () => setColour(pick.value.toLowerCase()));
+      row.querySelector('.chip-row').append(pick);
+      box.append(row);
     }
     // SITS ON (Movie, 27 Oct: "cut the roof how it is now and drop it down to
     // match the one beside it" -- "we shouldn't drop it automatically but

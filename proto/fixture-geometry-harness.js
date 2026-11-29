@@ -274,7 +274,12 @@ check('an alcove a hair longer than the tub draws no deck sliver',
            tub({ width: round(g.alcove) - 0.06 })); return [h.decks.length, 0]; });
 
 check('what it cannot fill becomes deck',
-  G => [alcove(20)(G).decks.length > 0, true]);
+  G => [alcove(7.5)(G).decks.length > 0, true]);
+
+// jb, 29 Nov 2026: a tub in the corner of a long wall drew deck clear across
+// the room, under the toilet and the vanity. Past 2' it is floor.
+check('but a room of floor past it is not deck',
+  G => [alcove(20)(G).decks.length, 0]);
 
 check('an alcove it exactly fills has no deck',
   G => [alcove(6)(G).decks.length, 0]);

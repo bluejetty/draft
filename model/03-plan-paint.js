@@ -1025,6 +1025,10 @@
       // crossing count rather than that something was drawn.
       walls: () => drawing?.walls || [],
       roofs: () => drawing?.roofs || [],
+      // THE TRAYS AND VAULTS on the CEILING plan (jb, 29 Nov 2026), as
+      // cut-view-env.js gives the sheets them.
+      ceilings: () => (window.DraftGeometry2D?.ceilingShapes
+        ? window.DraftGeometry2D.ceilingShapes(drawing, drawing?.roofs || []) : []),
       floors: () => drawing?.floors || [],
       // EVERY LEVEL'S ROOM TAGS, for the flooring a shaped one lays.
       roomTags: () => drawing?.roomTags || [],
@@ -2286,6 +2290,9 @@
     // Hand dimensions onto the corners they were put on, before anything draws.
     if (typeof followDimLinks === 'function') followDimLinks();
     if (typeof followRoomLinks === 'function') followRoomLinks();
+    // A STAIR WHOSE BOTTOM IS LOCKED keeps its foot where it was when a floor
+    // height changed under it (holdStairFeet, model/12).
+    if (typeof holdStairFeet === 'function') holdStairFeet();
     // THE ARROW'S HAND AND HOUSE ROTATE GO WITH THE ARROW: put away here and
     // seated again by paintNorth, which only a plan paint reaches -- so an
     // elevation or a section shows neither a click over nothing nor a turn
@@ -2446,6 +2453,7 @@
         // nobody could pick or clear; flooring is a room tag's or a shape's).
         paintRoomShapes();
         paintLines(); paintWalls();
+        paintCeilingMarks();
         // THE DOOR BUCKS, over the concrete they are cut from (Movie, 16 Oct).
         paintDoorBucks();
         paintBeamPockets();
@@ -2487,15 +2495,10 @@
         // (:7380 against :7432), so the highlight is never buried under the
         // geometry it marks but never covers the annotation either.
         paintSelection();
-        // ── AND WHAT A PICKED OPENING IS FROM ITS CORNERS ─────────────────
-        //
-        // OUTSIDE paintSelection, which returns early when nothing is
-        // picked. Inside it the readout drew correctly and never CLEARED: a
-        // drafter who clicked a window and then clicked off it kept two
-        // numbers on the canvas measuring a selection that was gone, because
-        // the only code that could take them down was the code that does not
-        // run when there is no selection.
-        openingCornerDims(ctx, toS);
+        // A PICKED OPENING'S CENTRE-TO-CORNER READOUT (Movie, 15 Oct) WAS
+        // TAKEN OFF (jb, 29 Nov 2026: "i don't need that measurement or blue
+        // line"). The dimension strings and OBJ / PROP's SET TO still give
+        // the distances (dim-set-to).
         // AFTER the selection, so a hovered corner of a selected wall reads as
         // the ring over its own handle rather than under it.
         paintHoverCorner();

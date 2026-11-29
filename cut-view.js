@@ -3733,11 +3733,40 @@ if (!window.DraftCutView) {
       // across the joint. The truss's internal webs are the truss designer's
       // part and are deliberately never drawn.
       const chordFt = ROOF_CHORD_IN / 12;
+      // THE TRAYS AND VAULTS the cut crosses (jb, 29 Nov 2026: "FLAT, TRAYS,
+      // VAULTS"), as the ceiling's offset off the plate along the cut
+      // (geometry-2d.js ceilingProfile). A raised tray or a vault lifts the
+      // bottom chord with it -- a tray built into the trusses, a scissor
+      // truss; a dropped band hangs under the chord, framed down, its
+      // underside and its two sides drawn below the plate line.
+      const ceilingList = typeof env.ceilings === 'function' ? env.ceilings() : [];
+      const ceilingAlong = (u0, u1) => {
+        if (!ceilingList.length || !(u1 - u0 > SAME_POINT_FT)) return [];
+        return geo().ceilingProfile(ceilingList, ptAtU(u0), ptAtU(u1))
+          .map(p => ({ u: u0 + (u1 - u0) * p.t, off: p.off }));
+      };
+      const pathAlong = (prof, lift) => prof.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(X(p.u), Y(lift(p)));
+        else ctx.lineTo(X(p.u), Y(lift(p)));
+      });
       ctx.strokeStyle = ink(0.6); ctx.lineWidth = 1;
       ctx.beginPath();
       roofChords.forEach(chord => {
-        ctx.moveTo(X(chord.u0), Y(chord.elev));
-        ctx.lineTo(X(chord.u1), Y(chord.elev));
+        const ceiling = ceilingAlong(chord.u0, chord.u1);
+        if (ceiling.length) {
+          pathAlong(ceiling, p => chord.elev + Math.max(0, p.off));
+          // The dropped band: its underside and sides, where the ceiling is
+          // under the plate.
+          for (let i = 1; i < ceiling.length; i++) {
+            const a = ceiling[i - 1], b = ceiling[i];
+            if (a.off >= -1e-9 && b.off >= -1e-9) continue;
+            ctx.moveTo(X(a.u), Y(chord.elev + Math.min(0, a.off)));
+            ctx.lineTo(X(b.u), Y(chord.elev + Math.min(0, b.off)));
+          }
+        } else {
+          ctx.moveTo(X(chord.u0), Y(chord.elev));
+          ctx.lineTo(X(chord.u1), Y(chord.elev));
+        }
         const prof = chord.profile;
         // An end is an EAVE when the surface lands on the fascia top there;
         // the bearing wall stands the overhang inside it, and the heel's two
@@ -3788,8 +3817,14 @@ if (!window.DraftCutView) {
         const bcLo = leftEave ? first.u + chord.overhang + chordFt : first.u;
         const bcHi = rightEave ? last.u - chord.overhang - chordFt : last.u;
         if (bcHi > bcLo) {
-          ctx.moveTo(X(bcLo), Y(chord.elev + chordFt));
-          ctx.lineTo(X(bcHi), Y(chord.elev + chordFt));
+          // Over a raised tray or a vault the chord's upper line rises with
+          // its underside.
+          const upper = ceilingAlong(bcLo, bcHi);
+          if (upper.length) pathAlong(upper, p => chord.elev + chordFt + Math.max(0, p.off));
+          else {
+            ctx.moveTo(X(bcLo), Y(chord.elev + chordFt));
+            ctx.lineTo(X(bcHi), Y(chord.elev + chordFt));
+          }
         }
         // The top chord's underside, segment by segment, open over the heels.
         for (let i = 1; i < prof.length; i++) {
@@ -8182,7 +8217,7 @@ if (!window.DraftCutView) {
         // colours where the elevation wears its finishes.
         const DFL = window.DraftDrawingFormat;
         const look = DFL && DFL.resolveOpeningLook
-          ? DFL.resolveOpeningLook(env.openingLook ? env.openingLook() : undefined, f) : null;
+          ? DFL.resolveOpeningLook(env.openingLook ? env.openingLook() : undefined, f, { exterior: true }) : null;
         const coloured = !!(opts && opts.finishes && look);
         ctx.fillStyle = coloured && f.type === 'door' && look.slabColour ? look.slabColour : C.recess;
         ctx.strokeStyle = INK; ctx.lineWidth = 1;

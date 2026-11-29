@@ -13,15 +13,15 @@ const W = (id, a, b) => ({ id, levelId: 3, view: 'plan', wallType: 'stud_2x4', r
 const FX = (id, kind, offset, width) => ({ id, wallId: 'a', levelId: 3, view: 'plan', kind, offset, width, depth: 2, side: 1 });
 // A 4' sink base from 7' to 11' on wall a; wall b runs 12' across the room
 // from it, on the side the sink faces (set once the side is known).
-const drawing = (bz) => ({
+const drawing = (bz, more = []) => ({
   version: 1, board: 'drafting', levels: [{ id: 3, name: 'MAIN FL', elev: 0 }], activeLevelIdx: 0, nextDrawingItemId: 50,
-  walls: [W('a', [0, 0], [16, 0]), W('b', [0, bz], [16, bz])],
+  walls: [W('a', [0, 0], [16, 0]), W('b', [0, bz], [16, bz]), ...more],
   fixtures: [FX('s', 'sinkbase', 9, 4)],
   fenestrations: [], lines: [], floors: [], roofs: [], dimensions: [], outlines: [], shapes: [], groups: [],
   surfaceOpenings: [], stairs: [], notes: [], roomTags: [], columns: [], beams: [], boneyardOutlines: [], levelLocks: [], underlays: [],
 });
 
-async function open(page) {
+async function open(page, more = () => []) {
   page.__errors = [];
   page.on('pageerror', err => page.__errors.push(String(err)));
   await h.openModel(page, { webgl: false });
@@ -29,7 +29,7 @@ async function open(page) {
   const z = await page.evaluate(d => window.DraftFixtureGeometry.fixtureGeometry(d.walls, d.fixtures[0]).center.z, drawing(12));
   const sign = z > 0 ? 1 : -1;
   await page.evaluate(async f => window.SharedFileStore.saveSharedFile(
-    new File([JSON.stringify(f)], 'drawing.json', { type: 'application/json' }), 'model-drawing'), drawing(12 * sign));
+    new File([JSON.stringify(f)], 'drawing.json', { type: 'application/json' }), 'model-drawing'), drawing(12 * sign, more(sign)));
   await page.goto('/MODEL.html?level=3');
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
   await page.keyboard.press('0');
@@ -91,4 +91,21 @@ test('pulled across the room against another wall, it sticks to that wall', asyn
   expect(s.wallId).toBe('b');
   expect(s.host).toBeUndefined();
   expect(s.offset).toBeCloseTo(6, 0);
+});
+
+// NOT ONTO A WALL TOO SHORT FOR IT (jb, 29 Nov 2026): a 5' TUB let go
+// against a 2'-6" stub standing on the face of the outside wall went on the
+// stub, hung past both its ends, and the next open refused it -- the tub was
+// gone. The stub is passed over; the piece goes on the long wall behind it.
+test('let go against a stub shorter than itself, it goes on the long wall behind', async ({ page }) => {
+  // A 2' stub (wall c) lying on wall b's room face, where the 4' sink lands.
+  const { at, sign } = await open(page, s => [W('c', [5, 12 * s - 0.3 * s], [7, 12 * s - 0.3 * s])]);
+  await selectDrag(page, at(9, 0.9 * sign), at(6, 12 * sign - 1.7 * sign));
+  await expect(page.locator('#strip-message')).toContainText('is on that wall now');
+  const s = await sinkOf(page);
+  expect(s.wallId).toBe('b');
+  // And it comes back when the file is opened again.
+  await page.reload();
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  expect(await page.evaluate(() => drawing.fixtures.some(f => f.id === 's' && f.wallId === 'b'))).toBe(true);
 });
