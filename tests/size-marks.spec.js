@@ -154,7 +154,9 @@ test('the tub is its own 72", reads 42X72 once, inside it by the open side', asy
     return { len: g.tubLen, decks: g.decks.length };
   }, drawing());
   expect(geo.len, 'no growing to fill the alcove').toBeCloseTo(6, 6);
-  expect(geo.decks).toBeGreaterThan(0);
+  // 3 ft left over past the tub is floor, not deck (jb, 29 Nov 2026: a deck
+  // ran clear across a room past a corner tub; decks stop at 2 ft).
+  expect(geo.decks).toBe(0);
   const tags = (await fixtureTags(page)).filter(t => t.id === 'tub');
   expect(tags.map(t => t.label)).toEqual(['42X72']);
   const c = await cornersOf(page, 'tub');

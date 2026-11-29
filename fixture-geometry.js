@@ -41,6 +41,11 @@ if (!window.DraftFixtureGeometry) {
   // tub and its two half inches draws no sliver of a deck strip.
   const TUB_DECK_MIN_FT = 1 / 12;
   const TUB_MIN_LENGTH_FT = 4;       // an alcove shorter than this can't take the tub
+  // NOR A ROOM'S LENGTH OF DECK (jb, 29 Nov 2026): a tub's tap end in the
+  // corner of a long wall drew a deck strip from its far end clear across
+  // the room, under the toilet and the vanity. Past 2' the leftover is
+  // floor, not deck.
+  const TUB_DECK_MAX_FT = 2;
   // Not read in this file: drawFixture2D takes it through env, and the kitchen
   // island reads it to stand its cabinet off the counter. It lives here because
   // it is the fixture's spec and both boards need the same number -- a counter
@@ -196,13 +201,16 @@ if (!window.DraftFixtureGeometry) {
       frame.at(a0, backOff), frame.at(a1, backOff), frame.at(a1, frontOff), frame.at(a0, frontOff),
     ];
     const decks = [];
-    if (slide > TUB_DECK_MIN_FT) decks.push(rect(Math.min(face, near), Math.max(face, near)));
-    if (room - slide > TUB_DECK_MIN_FT) decks.push(rect(Math.min(far, farFace), Math.max(far, farFace)));
+    const decked = d => d > TUB_DECK_MIN_FT && d <= TUB_DECK_MAX_FT;
+    if (decked(slide)) decks.push(rect(Math.min(face, near), Math.max(face, near)));
+    if (decked(room - slide)) decks.push(rect(Math.min(far, farFace), Math.max(far, farFace)));
     return {
       wall, frame, tub: true, dir, face, farFace, alcove, tubLen, gap: room, wallGap: gap, faceOff, slide,
       faucetAlong: near,
       along: (near + far) / 2,
-      alongStart: Math.min(face, farFace), alongEnd: Math.max(face, farFace),
+      // What it takes up: the tub and any deck strip, not a room of floor.
+      alongStart: Math.min(decked(slide) ? face : near, decked(room - slide) ? farFace : far),
+      alongEnd: Math.max(decked(slide) ? face : near, decked(room - slide) ? farFace : far),
       tubAlongStart: Math.min(near, far), tubAlongEnd: Math.max(near, far),
       backOff, frontOff, width: tubLen, side: fixture.side,
       corners: rect(Math.min(near, far), Math.max(near, far)),
