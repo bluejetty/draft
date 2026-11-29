@@ -6385,9 +6385,14 @@ if (!window.DraftCutView) {
     // soffit -- the lift where the eave is level, and where it comes down on
     // a plain neighbour's plane toward a corner, that lower height (the roof
     // read at the eave line straight out from the wall).
-    const heelTopAt = (pt, plateTop, wallDir, wall) => {
+    const heelTopAt = (pt, plateTop, wallDirIn, wall) => {
       let top = plateTop;
-      if (!facesByRoof || !wallDir) return top;
+      if (!facesByRoof || !wallDirIn) return top;
+      // A WALL SEEN END ON is painted as a cap across its thickness, so the
+      // cap's direction is square to the wall's. The wall runs along the
+      // eave, not the cap (jb, 28 Nov 2026: the 2 ft stucco columns either
+      // side of a front gable stopped short of a raised soffit).
+      const wallDir = wall && wall.endCapOf != null ? { x: -wallDirIn.z, z: wallDirIn.x } : wallDirIn;
       facesByRoof.forEach((roofFaces, roof) => {
         const pts = roof.points || [];
         const raise = Math.max(0, roofHeelShiftFt(roof));

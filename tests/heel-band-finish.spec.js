@@ -171,17 +171,31 @@ test('EXT. FINISH: a click in the heel band picks the HEEL BAND; over it, the ga
   await expect(page.locator('#heel-props')).toBeHidden();
 });
 
-test('3D: the gable wears the wall -- its rectangle the heel band finish, its triangle the gable finish',
+test('3D: the heel band climbs the wall in its own finish; the gable over it is the triangle in the gable finish',
   async ({ page }) => {
+    // jb, 29 Nov 2026: "the heel height on the 3D shouldn't go past the
+    // corner below the eave" -- the rectangle under a raised heel is now the
+    // gable-end wall itself, climbed like the eave walls, wearing the HEEL
+    // BAND finish; the gable slab over it is only the triangle.
     await page.goto('/viewer/index.html?painter=plain');
     await page.waitForSelector('body[data-ready="1"]');
-    const got = await page.evaluate(s => {
-      const faces = window.DraftHouseMesh.build(s).faces.filter(f => f.kind === 'gable' && f.wears);
-      const ys = id => faces.filter(f => f.wears === id).flatMap(f => f.pts.map(p => p.y));
-      return { brick: [Math.min(...ys('brick')), Math.max(...ys('brick'))],
-        shake: [Math.min(...ys('shake')), Math.max(...ys('shake'))] };
-    }, raised(d => { wallOf(d, GABLE_WALL).gableFinish = 'shake'; wallOf(d, GABLE_WALL).heelFinish = 'brick'; }));
-    expect(got.brick[1] - got.brick[0], 'the rectangle is the 12" raise').toBeCloseTo(RAISE_IN / 12, 2);
-    expect(got.shake[0], 'the triangle starts where it stops').toBeCloseTo(got.brick[1], 3);
+    const got = await page.evaluate(({ s, id }) => {
+      const M = window.DraftHouseMesh;
+      const w = s.walls.find(x => String(x.id) === id);
+      const dx = w.end.x - w.start.x, dz = w.end.z - w.start.z, L = Math.hypot(dx, dz);
+      const near = f => f.pts.every(p => Math.abs((p.x - w.start.x) * dz - (p.z - w.start.z) * dx) / L < 1.2);
+      const faces = M.build(s).faces.filter(near);
+      const brick = faces.filter(f => f.kind !== 'gable' && Array.isArray(f.colour)
+        && f.colour.join() === '166,88,66').flatMap(f => f.pts.map(p => p.y));
+      const shake = faces.filter(f => f.kind === 'gable' && f.wears === 'shake').flatMap(f => f.pts.map(p => p.y));
+      const gableLow = Math.min(...faces.filter(f => f.kind === 'gable').flatMap(f => f.pts.map(p => p.y)));
+      return { brick: [Math.min(...brick), Math.max(...brick)], shake: [Math.min(...shake), Math.max(...shake)], gableLow };
+    }, { s: raised(d => { wallOf(d, GABLE_WALL).gableFinish = 'shake'; wallOf(d, GABLE_WALL).heelFinish = 'brick'; }), id: GABLE_WALL });
+    // From the wall's own plate (this file's walls stop 1 1/8" under the
+    // storey's) to the roof's base plus the 12" raise.
+    expect(got.brick[1] - got.brick[0], 'the wall climbs the 12" raise in brick').toBeGreaterThan(RAISE_IN / 12 - 1e-3);
+    expect(got.brick[1] - got.brick[0]).toBeLessThan(RAISE_IN / 12 + 0.1);
+    expect(got.shake[0], 'the triangle starts where the wall stops').toBeCloseTo(got.brick[1], 3);
+    expect(got.gableLow, 'no gable slab below the climbed wall').toBeGreaterThan(got.brick[1] - 1e-3);
     expect(got.shake[1]).toBeGreaterThan(got.shake[0] + 3);
   });

@@ -1255,8 +1255,9 @@ if (!window.DraftRender2D) {
   // bearing to bearing, an open V at each end (drawJoistSpans2D's heads), and
   // the text along it. `options.color` overrides the structure ink (a LINE
   // record's own colour), `options.inkScale` scales the heads and the
-  // lettering on a sheet, `options.noText` leaves the words off. Answers the
-  // screen ends { a, b } for a page's click, or null.
+  // lettering on a sheet, `options.headScale` shrinks the heads' arm length
+  // on top of that (and nothing else), `options.noText` leaves the words
+  // off. Answers the screen ends { a, b } for a page's click, or null.
   function drawJoistCallout2D(ctx, toS, callout, env = {}, options = {}) {
     if (!callout?.start || !callout?.end) return null;
     const a = toS({ x: callout.start.x, y: 0, z: callout.start.z });
@@ -1265,7 +1266,8 @@ if (!window.DraftRender2D) {
     const ink = Number.isFinite(options.inkScale) && options.inkScale > 0 ? options.inkScale : 1;
     const colour = options.color || env.joistColor || env.columnColor || '#1d1f20';
     const angle = Math.atan2(b.y - a.y, b.x - a.x);
-    const size = JOIST_ARROW_PX * ink;
+    const headScale = Number.isFinite(options.headScale) && options.headScale > 0 ? options.headScale : 1;
+    const size = JOIST_ARROW_PX * ink * headScale;
     ctx.save();
     ctx.strokeStyle = colour;
     ctx.fillStyle = colour;

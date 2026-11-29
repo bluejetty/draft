@@ -211,7 +211,13 @@
   // viewports"). The heads are 11 px on the sheet, a sixth of an 82 px seat,
   // so a seat draws the arrow at this share of its sheet size
   // (paintJoistCallouts, paintLines). The sheet and print are as they were.
+  // THE HEADS A THIRD OF THAT AGAIN (jb, 28 Nov 2026: "the arrows on the
+  // little viewports on the floor layouts are still pretty big can we make
+  // them 1/3 that size ... the diag parts the straight lines are ok"). Only
+  // the V's arms shrink; the shaft and lettering keep SEAT_JOIST_INK.
   const SEAT_JOIST_INK = 0.4;
+  const SEAT_JOIST_HEAD = 1 / 3;
+  const seatJoistInk = () => (thumbTarget ? { inkScale: SEAT_JOIST_INK, headScale: SEAT_JOIST_HEAD } : { inkScale: 1 });
   let drawing = null;
   // The bucket revision the drawing was read at, handed back as `ifRev` on
   // save so a write that would land on top of someone else's is REFUSED
@@ -1761,7 +1767,7 @@
       // unless the line was given a colour of its own.
       if (line.joist && R.drawJoistCallout2D) {
         R.drawJoistCallout2D(ctx, toS, { start: line.start, end: line.end, text: line.joist.text, side: line.joist.side, warn: line.joist.warn },
-          paintEnv(), { color: line.color || null, inkScale: thumbTarget ? SEAT_JOIST_INK : 1 });
+          paintEnv(), { color: line.color || null, ...seatJoistInk() });
         return;
       }
       const ink = LS ? LS.strokeFor(line) : { lineWidth: 1, dash: [], color: null };
@@ -2123,7 +2129,7 @@
     if (!B?.joistCalloutSeeds || !R.drawJoistCallout2D) return;
     const seeds = B.joistCalloutSeeds(drawing, Number(activeLevelId()), belowBeams);
     seeds.forEach(seed => {
-      const at = R.drawJoistCallout2D(ctx, toS, seed, env, { inkScale: thumbTarget ? SEAT_JOIST_INK : 1 });
+      const at = R.drawJoistCallout2D(ctx, toS, seed, env, seatJoistInk());
       if (at) joistCalloutHits.push({ ...at, seed });
     });
     canvas.setAttribute('data-joist-callouts', String(joistCalloutHits.length));
