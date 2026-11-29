@@ -847,6 +847,7 @@
     const segs = (own.length ? own : (activeLevelId() === ROOF_LEVEL_ID && G.roofPlanWalls
       ? G.roofPlanWalls({ walls: drawing.walls || [], outlines: drawing.outlines || [],
         floors: drawing.floors || [], levels: drawing.levels || [] }) : [])).concat(bgWalls());
+    if (!own.length) segs.push(...ceilingGhostWalls());
     faceCornerCache = { key, list: wallCornersOf(segs) };
     return faceCornerCache.list;
   };
@@ -896,6 +897,7 @@
     const segs = (own.length ? own : (activeLevelId() === ROOF_LEVEL_ID && G.roofPlanWalls
       ? G.roofPlanWalls({ walls: drawing.walls || [], outlines: drawing.outlines || [],
         floors: drawing.floors || [], levels: drawing.levels || [] }) : [])).concat(basementGhostWalls());
+    if (!own.length) segs.push(...ceilingGhostWalls());
     faceLineCache = { key, list: G.wallFaceLines(segs, openingThicknessFt()) };
     return faceLineCache.list;
   };
@@ -1120,8 +1122,18 @@
   // carried over a wall's corner found nothing to catch. The same tops go
   // into the drag's nodes, corners and faces, exactly as the hover's.
   let roofPlanTopsCache = { key: null, list: [] };
+  // AND ON THE CEILING PLAN, THE TOP FLOOR'S WALLS IT SHOWS FADED (jb, 29
+  // Nov 2026): a tray or a vault is drawn to the rooms under it, so their
+  // corners and faces pull the shape's corners as the walls' own would.
+  const CEILING_PLAN_LEVEL_ID = 6;
+  const ceilingGhostWalls = () => {
+    const under = typeof ceilingGhostLevelId === 'function' ? ceilingGhostLevelId() : null;
+    if (under == null || !drawing) return [];
+    return (drawing.walls || []).filter(w => w && Number(w.levelId) === under && (w.view || 'plan') === 'plan');
+  };
   const roofPlanWallTops = () => {
     const G = window.DraftGeometry2D;
+    if (drawing && !walls().length && activeLevelId() === CEILING_PLAN_LEVEL_ID) return ceilingGhostWalls();
     if (!drawing || !G?.roofPlanWalls || activeLevelId() !== ROOF_LEVEL_ID || walls().length) return [];
     const key = `${modelEpoch}|${activeLevelId()}|${activeViewId() || ''}`;
     if (roofPlanTopsCache.key === key) return roofPlanTopsCache.list;

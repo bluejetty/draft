@@ -1297,6 +1297,46 @@ suite('drawOpeningAbove2D', 'fewer than three corners is not an opening', R => {
   expect('a NaN corner leaves too few to enclose anything', painted(ctx), false);
 });
 
+// ── drawCeilingMarks2D (jb, 29 Nov 2026: trays and vaults) ──
+const CEIL_MARK = (dotted, band) => ({ id: 't', ring: [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 8 }, { x: 0, z: 8 }],
+  band: band ? [{ x: -2, z: -2 }, { x: 12, z: -2 }, { x: 12, z: 10 }, { x: -2, z: 10 }] : null,
+  kind: 'tray', dotted, lines: ['TRAY CEILING', 'RAISED 1\'-0"'], at: { x: 5, z: 4 } });
+
+suite('drawCeilingMarks2D', 'dotted on the floor and roof plans, solid on the CEILING plan', R => {
+  const dotted = recordingCtx();
+  R.drawCeilingMarks2D(dotted, toS, [CEIL_MARK(true, false)], {}, { shapeColor: SENTINEL_ABOVE });
+  expect('the outline is dotted', calls(dotted, 'setLineDash').some(a => (a[0] || []).length === 2 && a[0][0] < a[0][1]), true);
+  expect('in the ink the caller named', sets(dotted, 'strokeStyle').includes(SENTINEL_ABOVE), true);
+  const solid = recordingCtx();
+  R.drawCeilingMarks2D(solid, toS, [CEIL_MARK(false, false)], {}, {});
+  expect('a solid outline sets no dash before it strokes', JSON.stringify(calls(solid, 'setLineDash')[0]), '[[]]');
+});
+
+suite('drawCeilingMarks2D', 'the tag is written, and only when asked', R => {
+  const ctx = recordingCtx();
+  R.drawCeilingMarks2D(ctx, toS, [CEIL_MARK(true, false)], {}, {});
+  expect('both lines of the tag', calls(ctx, 'fillText').map(a => a[0]).join(' / '), 'TRAY CEILING / RAISED 1\'-0"');
+  const bare = recordingCtx();
+  R.drawCeilingMarks2D(bare, toS, [CEIL_MARK(true, false)], { tags: false }, {});
+  expect('no tag when tags are off', count(bare, 'fillText'), 0);
+});
+
+suite('drawCeilingMarks2D', 'a dropped tray strokes its band too', R => {
+  const one = recordingCtx();
+  R.drawCeilingMarks2D(one, toS, [CEIL_MARK(true, false)], { tags: false }, {});
+  const two = recordingCtx();
+  R.drawCeilingMarks2D(two, toS, [CEIL_MARK(true, true)], { tags: false }, {});
+  expect('one more ring stroked', count(two, 'stroke') - count(one, 'stroke'), 1);
+});
+
+suite('drawCeilingMarks2D', 'nothing to mark paints nothing', R => {
+  const ctx = recordingCtx();
+  R.drawCeilingMarks2D(ctx, toS, [], {}, {});
+  R.drawCeilingMarks2D(ctx, toS, null, {}, {});
+  R.drawCeilingMarks2D(ctx, toS, [{ ring: [{ x: 0, z: 0 }, { x: 1, z: 1 }] }], {}, {});
+  expect('no ring under three corners', painted(ctx), false);
+});
+
 // ── drawRoomTag2D ──
 // The painter MODEL.dc.html held locally until 21 Sep. What kept it there was
 // that it recorded its own hit boxes onto the page as it drew; it now RETURNS

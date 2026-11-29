@@ -2459,6 +2459,15 @@
       ghostLevelId = null; ghostViewId = null;
     }
   };
+  // THE TRAYS AND VAULTS, dotted on the top floor plan and the ROOF plan,
+  // solid with their tags on the CEILING plan (jb, 29 Nov 2026;
+  // geometry-2d.js ceilingMarksFor, render-2d.js drawCeilingMarks2D).
+  const paintCeilingMarks = () => {
+    const G = window.DraftGeometry2D, R = window.DraftRender2D;
+    if (!drawing || !G?.ceilingMarksFor || !R?.drawCeilingMarks2D || showingBoneyard()) return;
+    const marks = G.ceilingMarksFor(drawing, activeLevelId(), activeViewId() || 'plan');
+    if (marks.length) R.drawCeilingMarks2D(ctx, toS, marks, {}, paintEnv());
+  };
   // THE BASEMENT PLAN SHOWS THE FOUNDATION IT STANDS IN (Movie, 7 Oct): "on
   // the 'BASEMENT' plan ... can you show the FOUNDATION WALL (slightly
   // lighter and not editable) (don't show footings, but show where columns

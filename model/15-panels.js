@@ -2205,6 +2205,110 @@
   // flooring area that was never told otherwise (the label it has carried
   // since the flooring work, kept so no drawing changes under this).
   const shapeAreaShown = shape => shape.showArea === true || (!!shape.flooring && shape.showArea !== false);
+  // ── A TRAY'S OR A VAULT'S PROPERTIES (jb, 29 Nov 2026) ─────────────────
+  //
+  // FLAT / TRAY / VAULT; a tray RAISED (built into the trusses, its rise)
+  // or with DROP EDGES (a framed-down band round it, its width and drop);
+  // a vault at HALF ROOF PITCH (scissor trusses) or FOLLOW ROOF. The
+  // record is drawing-format.js ceilingOf's, written through it so a typed
+  // figure is kept inside its limits. One undo for every shape picked.
+  const writeCeilings = (list, change) => {
+    const F = window.DraftDrawingFormat;
+    const edits = list.map(shape => ({ item: shape, before: { ...shape } }));
+    list.forEach(shape => {
+      const next = change(shape.ceiling || null);
+      const spec = next && F?.ceilingOf ? F.ceilingOf(next) : next;
+      if (spec) shape.ceiling = spec; else delete shape.ceiling;
+    });
+    undoStack.push({ kind: 'props', edits });
+    markDirty();
+    showSelectionProps();
+    paint();
+  };
+  const ceilingPropsNode = (shapes, title, chip) => {
+    const wrap = document.createElement('div');
+    wrap.dataset.ceilingProps = '';
+    // One answer when every shape picked agrees, else none lit.
+    const same = read => { const first = read(shapes[0]); return shapes.every(s => read(s) === first) ? first : undefined; };
+    const kind = same(s => s.ceiling?.kind || 'flat');
+    wrap.append(title('CEILING'));
+    const kinds = document.createElement('div');
+    kinds.className = 'chip-row';
+    [['flat', 'FLAT'], ['tray', 'TRAY'], ['vault', 'VAULT']].forEach(([id, label]) => {
+      kinds.append(chip({ shapeCeiling: id }, label, kind === id, () => {
+        if (kind === id) return;
+        writeCeilings(shapes, now => (id === 'flat' ? null : now?.kind === id ? now : { kind: id }));
+      }));
+    });
+    wrap.append(kinds);
+    // A FIGURE IN INCHES, written on Enter or on leaving the box.
+    const inchBox = (data, label, value, key) => {
+      const row = document.createElement('label');
+      row.className = 'chip-row';
+      row.style.alignItems = 'center';
+      row.style.gap = '6px';
+      const t = document.createElement('span');
+      t.className = 'props-title';
+      t.textContent = label;
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.className = 'prop-field';
+      input.style.width = '64px';
+      input.min = '1';
+      input.step = '1';
+      Object.entries(data).forEach(([k, v]) => { input.dataset[k] = v; });
+      input.value = value == null ? '' : String(value);
+      const unit = document.createElement('span');
+      unit.textContent = 'IN';
+      const commit = () => {
+        const n = Number(input.value);
+        if (!Number.isFinite(n) || n <= 0 || n === value) return;
+        writeCeilings(shapes, now => ({ ...now, [key]: n }));
+      };
+      input.addEventListener('change', commit);
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commit(); input.blur(); } });
+      row.append(t, input, unit);
+      return row;
+    };
+    if (kind === 'tray') {
+      const edges = same(s => s.ceiling.edges);
+      const row = document.createElement('div');
+      row.className = 'chip-row';
+      [['raise', 'RAISE'], ['drop', 'DROP EDGES']].forEach(([id, label]) => {
+        row.append(chip({ ceilingEdges: id }, label, edges === id, () => {
+          if (edges !== id) writeCeilings(shapes, now => ({ kind: 'tray', ...(now?.kind === 'tray' ? now : {}), edges: id }));
+        }));
+      });
+      wrap.append(row);
+      if (edges === 'raise') wrap.append(inchBox({ ceilingRise: '' }, 'RAISED', same(s => s.ceiling.riseIn), 'riseIn'));
+      if (edges === 'drop') {
+        wrap.append(inchBox({ ceilingBand: '' }, 'BAND', same(s => s.ceiling.bandIn), 'bandIn'));
+        wrap.append(inchBox({ ceilingDrop: '' }, 'DROPPED', same(s => s.ceiling.dropIn), 'dropIn'));
+      }
+    }
+    if (kind === 'vault') {
+      const slope = same(s => s.ceiling.slope);
+      const row = document.createElement('div');
+      row.className = 'chip-row';
+      [['half', 'HALF ROOF PITCH'], ['follow', 'FOLLOW ROOF']].forEach(([id, label]) => {
+        row.append(chip({ ceilingSlope: id }, label, slope === id, () => {
+          if (slope !== id) writeCeilings(shapes, () => ({ kind: 'vault', slope: id }));
+        }));
+      });
+      wrap.append(row);
+      const G = window.DraftGeometry2D;
+      const solved = one => G?.ceilingShapes ? G.ceilingShapes({ shapes: [one], roofs: drawing?.roofs || [] })[0] : null;
+      const c = shapes.length === 1 ? solved(shapes[0]) : null;
+      if (c && c.pitch) {
+        const note = document.createElement('div');
+        note.className = 'props-title';
+        note.dataset.ceilingPitch = '';
+        note.textContent = `${Math.round(c.pitch * 4) / 4}/12 — ROOF ${Math.round(c.roofPitch * 4) / 4}/12`;
+        wrap.append(note);
+      }
+    }
+    return wrap;
+  };
   const shapePropsNode = shapes => {
     const R = window.DraftRender2D, LS = window.DraftLineStyles;
     const FMT = window.DraftDrawingFormat;
@@ -2234,6 +2338,9 @@
     const sqft = shapes.reduce((sum, shape) => sum + shapeAreaSqFt(shape), 0);
     area.textContent = `${one ? '' : 'TOTAL '}AREA ${Math.round(sqft).toLocaleString('en-US')} SQ FT`;
     box.append(area);
+    // ON THE CEILING PLAN, WHAT THE AREA DOES TO THE CEILING (jb, 29 Nov
+    // 2026: "FLAT, TRAYS, VAULTS").
+    if (shapes.every(s => Number(s.levelId) === 6)) box.append(ceilingPropsNode(shapes, title, chip));
     // MAKE LINES (jb, 11 Nov: "option to turn a closed shape into lines"):
     // one line per edge, one assembly, the shape gone (shapeToLines).
     if (one && typeof shapeToLines === 'function') {

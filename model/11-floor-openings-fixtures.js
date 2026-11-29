@@ -262,6 +262,40 @@
     return tag;
   };
 
+  // A TRAY OR A VAULT IS A SHAPE ON THE CEILING PLAN (jb, 29 Nov 2026:
+  // "FLAT, TRAYS, VAULTS"), carrying its `ceiling` record
+  // (drawing-format.js ceilingOf): a tray RAISED 12", a vault at half the
+  // roof's pitch, jb's defaults -- DROP EDGES and FOLLOW ROOF are on its
+  // panel. Drawn anywhere but the CEILING plan it is refused, since it
+  // would be a ceiling filed to a floor.
+  const commitCeiling = (loop, kind) => {
+    const { levelId } = onActiveLevel();
+    if (Number(levelId) !== 6) {
+      sayOnStrip(`${kind === 'vault' ? 'VAULTS' : 'TRAYS'} go on the CEILING plan — press CEILING to go there.`);
+      return null;
+    }
+    const F = window.DraftDrawingFormat;
+    drawing.shapes = drawing.shapes || [];
+    const shape = addItem(drawing.shapes, {
+      id: newDrawingItemId('shape'),
+      points: loop,
+      levelId,
+      sourceLevelId: null,
+      flooring: null,
+      layer: 'SHAPE',
+      ceiling: F?.ceilingOf ? F.ceilingOf({ kind }) : (kind === 'vault' ? { kind, slope: 'half' } : { kind, edges: 'raise', riseIn: 12 }),
+    });
+    shapeCorners = [];
+    markLoopClosed(loop[0]);
+    selectPlaced('shape', shape);
+    sayOnStrip(kind === 'vault'
+      ? 'VAULT drawn, at half the roof\u2019s pitch. FOLLOW ROOF is on its panel; press for the next one.'
+      : 'TRAY drawn, RAISED 12". DROP EDGES and the heights are on its panel; press for the next one.');
+    markDirty();
+    paint();
+    return shape;
+  };
+
   // THE LOOP MAY BE HANDED IN (19-line-arcs.js: a CIRCLE, or corners whose
   // closing edge was just bent); its corners may carry a `bulge`, the arc
   // leaving each, and the crossing test reads the arcs flattened.
@@ -274,6 +308,7 @@
       return null;
     }
     if (floorChoice === 'flooring') return commitFlooring(loop);
+    if (floorChoice === 'tray' || floorChoice === 'vault') return commitCeiling(loop, floorChoice);
     const { levelId } = onActiveLevel();
     drawing.shapes = drawing.shapes || [];
     const shape = addItem(drawing.shapes, {
