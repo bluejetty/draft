@@ -976,6 +976,11 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // writes a switch in the file and makes nothing, so no absence
             // row moves.
             'HOUSE FOOTPRINT',
+            // AND GROUND and PROPERTY LINE (jb, 29 Nov 2026): GROUND shows or
+            // hides the grass on SITE (one switch in the file); PROPERTY LINE
+            // arms the SHAPE tool to draw the lot. Neither is a new verb, so
+            // no absence row moves.
+            'GROUND', 'PROPERTY LINE',
             // AND ROWS (Movie, 26 Oct): the auto rows a side, ticked on or off
             // -- strings that measure what is drawn, so no absence row moves.
             'ROWS',

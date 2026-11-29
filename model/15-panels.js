@@ -5029,7 +5029,19 @@
   const SELECTION_PANELS = {
     roomtag: items => (items.length === 1
       ? { title: 'ROOM TAG', node: roomTagPropsNode(items[0]) } : null),
-    shape: items => ({ title: 'SHAPE', node: shapePropsNode(items) }),
+    // A SHAPE ON SITE CAN BE MADE THE PROPERTY LINE (jb, 29 Nov 2026), model/24.
+    shape: items => {
+      const node = shapePropsNode(items);
+      if (items.length === 1 && Number(items[0].levelId) === SITE_LEVEL_ID && window.ModelGround) {
+        node.prepend(window.ModelGround.propertyLineRow(items[0]));
+      }
+      return { title: 'SHAPE', node };
+    },
+    // THE GROUND (jb, 29 Nov 2026): SHAPE, HEIGHT - / +, DIRT, model/24.
+    ground: () => (window.ModelGround ? { title: 'GROUND', node: window.ModelGround.panel() } : null),
+    // AN OUTLINE ON SITE: the PROPERTY LINE chip, and nothing else -- an
+    // outline on a storey is still a guide with no panel (below).
+    outline: items => window.ModelGround?.outlinePanel(items) || null,
     wall: items => ({ title: 'WALL', node: wallPropsNode(items) }),
     fenestration: items => ({ title: 'OPENING', node: openingPropsNode(items) }),
     // A FIXTURE'S SIZE, and an island's aisle (Movie, 20 Oct).
@@ -5471,6 +5483,8 @@
   // DECK DROP IN was refused -- a number box takes no slash). A text box
   // then, read by DraftFormatters.parseInches (4, 4.625, 5/8, 4 5/8, 4-5/8,
   // 4-5/8") and shown back as 4 5/8. Decimals still go in as before.
+  // The GROUND's DIRT box (model/24) is this box.
+  window.ModelGroundNumberField = (...args) => numberField(...args);
   const numberField = (label, value, min, max, step, commit, opts = {}) => {
     const row = document.createElement('div');
     row.dataset.propRow = label.toLowerCase();

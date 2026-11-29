@@ -740,7 +740,8 @@ if (!window.DraftDrawingFormat) {
   const surfaceOpenings = (rawOpenings, levelIds) => (Array.isArray(rawOpenings) ? rawOpenings : [])
     .map(opening => {
       const openingLevelId = levelId(opening?.levelId, levelIds);
-      const hostType = oneOf(opening?.hostType, ['floor', 'roof'], null);
+      // 'ground': a hole cut by hand in the GROUND on SITE (ground.js).
+      const hostType = oneOf(opening?.hostType, ['floor', 'roof', 'ground'], null);
       const hostId = String(opening?.hostId || '').trim();
       const points = (Array.isArray(opening?.points) ? opening.points : []).map(point).filter(Boolean);
       if (openingLevelId == null || !hostType || !hostId || points.length < 3) return null;
@@ -755,7 +756,7 @@ if (!window.DraftDrawingFormat) {
         // (Movie, 1 Oct: "i don't think we need A-FL-OPNG its just when the
         // A-FL has a hole in it"; and the roof the same). A file saved with
         // the old A-FL-OPNG / A-ROOF-OPNG reads onto the new ones here.
-        layer: hostType === 'roof' ? 'A-ROOF' : 'A-FL',
+        layer: hostType === 'roof' ? 'A-ROOF' : hostType === 'ground' ? 'GROUND' : 'A-FL',
         ...(hostType === 'floor' && Number.isInteger(stairId) && stairId > 0 ? { stairId } : {}),
         // ONE HOLE OVER TWO FLIGHTS, a bilevel's: every stair it serves.
         ...(hostType === 'floor' && Array.isArray(opening?.stairIds)

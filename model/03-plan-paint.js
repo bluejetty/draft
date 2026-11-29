@@ -1737,6 +1737,8 @@
         paint();
       });
       dimsShowBox.append(footBtn);
+      // AND THE GROUND AND THE PROPERTY LINE (jb, 29 Nov 2026), model/24.
+      window.ModelGround?.chipsFor(dimsShowBox);
       dock.append(dimsShowBox);
     }
     // AND ON A SHELF WITH WALLS, so a suite with no strings yet still offers
@@ -1744,8 +1746,11 @@
     // the SHELF"). A floor keeps its rule: the chips stand over the sheet's
     // top corner, where a floor is drawn, only once there are strings.
     const foot = siteFootprintHere();
-    const any = dimensions().length > 0 || activeTool === 'dimension'
+    if (window.ModelGround) window.ModelGround.chipsFor(dimsShowBox);
+    const groundChips = !!window.ModelGround?.refreshChips(dimsShowBox);
+    const strings = dimensions().length > 0 || activeTool === 'dimension'
       || (activeLevelId() < 0 && walls().length > 0) || siteRowsHere() || foot;
+    const any = strings || groundChips;
     const rowsBtn = dimsShowBox.querySelector('[data-auto-rows]');
     if (rowsBtn) rowsBtn.hidden = !(levelHasAutoDims() || autoRowsOff(activeLevelId(), activeViewId() || 'plan').length);
     const footBtn = dimsShowBox.querySelector('[data-site-footprint]');
@@ -1990,6 +1995,9 @@
     // here is context for dragging the lot around, which is the one thing a
     // drafter does on this level.
     if (activeLevelId() === SITE_LEVEL_ID && window.DraftLayoutPlan) {
+      // THE GROUND FIRST, under the lot and the footprint (jb, 29 Nov 2026:
+      // "fill in the site area and leave a hole for the house"), model/24.
+      window.ModelGround?.paint(ctx);
       ctx.save();
       // AND THE PROPERTY LINE IN THE SKIN'S INK (Movie, 14 Oct: "on the
       // NIGHT make them bright thick white"). The sheet paints it black,

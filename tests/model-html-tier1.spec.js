@@ -415,6 +415,11 @@ test.describe('MODEL.html tier 1', () => {
       // question off it, which is the reason it is a module and not a table
       // typed into two pages.
       './lot-sizes.js',
+      // ground.js is the GROUND on SITE (jb, 29 Nov 2026): the grass that
+      // fills the property line with a hole at the house, its HEIGHT and its
+      // dirt. MODEL paints, picks and edits it; ROUGH 3D draws it off the
+      // same reader.
+      './ground.js',
       // building-bodies.js is DEVIN'S, carried in this branch with his
       // garage-sizing commits: what counts as "a house already stands" and "a
       // garage already stands", which PROJECT and the drive-thru tiles both
@@ -694,6 +699,8 @@ test.describe('MODEL.html tier 1', () => {
       // SAVE ONLINE / OPEN ONLINE (jb, 28 Nov): the drawing to the house's
       // online folder, shown only while 3DBONES is on the NOTES pad.
       './model/23-save-online.js',
+      // The GROUND and the PROPERTY LINE on SITE (jb, 29 Nov 2026).
+      './model/24-ground.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT
