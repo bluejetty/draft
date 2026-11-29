@@ -1311,6 +1311,40 @@
       counts.floors += 1;
     }
 
+    // ── THE TOP FLOOR'S CEILING (jb, 29 Nov 2026) ───────────────────────
+    // "we don't have a 'ceiling' on the 2nd floor": a storey's ceiling was
+    // only ever the underside of the floor over it, so the top floor -- and
+    // any part of a lower one with no floor above, a bungalow wing beside a
+    // 2nd floor -- looked straight up into the roof sheathing. FLAT, at the
+    // plate (the storey's wallTop, the line the sections draw the truss's
+    // bottom chord on), over the storey's own framed floors less every floor
+    // of a storey above. White gyp facing down only, so from outside, with
+    // the roof hidden, the rooms still show. Not on the bilevel ENTRY, whose
+    // foyer is open to MAIN's ceiling. Not printed: the print is the shell.
+    if (!PRINT) {
+      const LA = window.DraftLevelAssembly;
+      const roleOf = id => (LA && LA.levelRole ? LA.levelRole(id) : 'floor');
+      const framedRings = levelId => env.floors()
+        .filter(f => f && Number(f.levelId) === Number(levelId) && Array.isArray(f.points) && f.points.length >= 3
+          && f.view !== 'foundation' && f.structure !== 'slab' && f.garage !== true && !deckSet.has(f))
+        .filter(f => { try { return !CV.garageOfFloor(f, env); } catch (e) { return true; } })
+        .map(f => insetRing(f.points.map(p => ({ x: p.x, z: p.z })), 0.02));
+      stack.floors.forEach(storey => {
+        const role = roleOf(storey.id);
+        if (role !== 'floor' && role !== 'overGarage') return;
+        const own = framedRings(storey.id);
+        if (!own.length) return;
+        const above = stack.floors.filter(s => s.floorTop > storey.floorTop + 1e-6)
+          .flatMap(s => env.floors()
+            .filter(f => f && Number(f.levelId) === Number(s.id) && Array.isArray(f.points) && f.points.length >= 3)
+            .map(f => f.points.map(p => ({ x: p.x, z: p.z }))));
+        const n0 = faces.length;
+        planRegion(own, above).forEach(t => faces.push({ ...flatFace(t, storey.wallTop, false, 'ceiling', COLOURS.drywall), noBack: true }));
+        if (faces.length > n0) counts.ceilings = (counts.ceilings || 0) + 1;
+        mark(n0, `L${storey.id}`);
+      });
+    }
+
     // ── ROOFS ────────────────────────────────────────────────────────────
     const roofFrom = faces.length;
     const solved = [];

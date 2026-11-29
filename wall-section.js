@@ -72,7 +72,7 @@ if (!window.DraftWallSection) {
     const slicesOf = layers => layers.map(layer => ({ in: layer.in, name: layer.name || '' }));
     const levels = format.levels(saved.levels);
     // PROJECT: floorLevels = levels not FOUNDATION / ROOF / SITE, by elev.
-    const floorLevels = levels.filter(level => ![1, 7, 8].includes(level.id))
+    const floorLevels = levels.filter(level => ![1, 6, 7, 8].includes(level.id))
       .sort((a, b) => a.elev - b.elev);
     if (!floorLevels.length) return null;
     const buildType = format.buildType(saved.buildType);

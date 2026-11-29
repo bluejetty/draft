@@ -81,6 +81,9 @@
     // existed still gets its default shelf and nothing changes for it.
     const shelfIds = window.DraftDrawingFormat
       .boneyardShelves(parsed.boneyardShelves).map(shelf => -shelf.id);
+    // THE CEILING PLAN under ROOF, on a file saved before it existed (jb,
+    // 29 Nov 2026; drawing-format.js withCeilingLevel).
+    if (F.withCeilingLevel) parsed = { ...parsed, levels: F.withCeilingLevel(parsed.levels) };
     const levelIds = new Set((parsed.levels || [])
       .map(level => Number(level.id)).concat(shelfIds));
     const WT = window.DraftWallTypes;
@@ -658,9 +661,16 @@
     // page does not act on is not one it writes. Destructured out of the
     // spread rather than overwritten with `undefined`, so the key is genuinely
     // absent from the OBJECT and not merely absent from its JSON.
+    // THE CEILING PLAN IS NOT WRITTEN WHILE IT HOLDS NOTHING (jb, 29 Nov
+    // 2026). Load puts it under ROOF (withCeilingLevel); a file opened and
+    // saved untouched must come back key for key, so the level goes into the
+    // file only once something is drawn on it, or a section is cut from it.
+    const levels = ceilingHoldsSomething() || !Array.isArray(drawing.levels) ? drawing.levels
+      : drawing.levels.filter(level => Number(level?.id) !== CEILING_LEVEL_ID);
     const { board: _board, ...rest } = drawing;
     return {
       ...rest,
+      ...(Array.isArray(drawing.levels) ? { levels } : {}),
       walls: withRefused('walls', drawing.walls.map(wall => {
         // Restored ONLY while the wall still carries the type this page
         // substituted; a deliberate later change is the drafter's edit and is
@@ -1134,6 +1144,9 @@
   // SITE_LEVEL_ID here). It goes in through adoptFile like every other load,
   // so a new drawing is built by the one reader rather than assembled on the
   // page and hoped over.
+  // The CEILING (6) is not in the blank: adoptFile puts it under ROOF on
+  // every load, NEW included, and the save leaves it out while it is empty.
+  const CEILING_LEVEL_ID = 6;
   const BLANK_LEVELS = [
     { id: 8, name: 'SITE', elev: 0, visible: true },
     { id: 7, name: 'ROOF', elev: 18, visible: true },
