@@ -674,6 +674,7 @@
       return {
         doorType: dusting.doorType ?? null,
         doorStyle: dusting.doorStyle || 'single',
+        doorLeaf: dusting.doorLeaf && dusting.doorLeaf !== 'panel' ? dusting.doorLeaf : null,
         ...(dusting.doorStyle === 'garden' ? { gardenWindowWidth: dusting.gardenWindowWidth ?? null } : {}),
         ...(dusting.doorStyle === 'sidelight' ? { sidelightWidth: dusting.sidelightWidth ?? null,
           sidelightSides: dusting.sidelightSides || 'latch' } : {}),
@@ -686,6 +687,7 @@
     return {
       doorType: entry.type,
       doorStyle: entry.style,
+      doorLeaf: entry.leaf || null,
       ...(entry.style === 'garden' ? { gardenWindowWidth: gardenWindowFt } : {}),
       ...(entry.style === 'sidelight' ? (() => {
         const p = window.DraftGeometry2D.sidelightPanelsFt({ width: openingSizes.door,

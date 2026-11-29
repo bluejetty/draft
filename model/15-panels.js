@@ -1571,7 +1571,7 @@
         if (!next) return;
         const kind = opening => (next.type === 'garage'
           ? { garage: true, doorType: 'garage', doorStyle: 'overhead' }
-          : { garage: false, doorType: next.type, doorStyle: next.style,
+          : { garage: false, doorType: next.type, doorStyle: next.style, doorLeaf: next.leaf || null,
             ...(next.style === 'garden' ? { gardenWindowWidth: null } : {}) });
         const typeChanges = openings.some(o => G.doorCatalogEntry(o)?.type !== next.type);
         // INTO A SIDELIGHT, THE LEAF KEEPS ITS WIDTH (jb, 28 Nov 2026: a 3'-0"
