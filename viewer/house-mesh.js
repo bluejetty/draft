@@ -275,6 +275,57 @@
     out.push(face);
   }
 
+  // ── A DOOR THAT OPENS IN THE WALKTHROUGH ──────────────────────────────
+  //
+  // jb, 29 Nov 2026: "can we make the doors open to 90 degrees when the
+  // user walks near it". Each leaf face carries `swing`: where the door is
+  // (`door`, shared by its leaves) and how this leaf moves, in world feet,
+  // so walk-doors.js can stand it open without knowing walls:
+  //   swing      turns about the hinge (hx, hz) from u (toward the latch)
+  //              round to n (the side the plan swings it to)
+  //   pocket     slides `len` back past the hinge jamb, into the wall
+  //   barn       the same, out on the swing face
+  //   slideOver  slides `len` toward the latch, just off the other panel
+  //   lift       a garage door tips up about its head, into the garage
+  // Nothing here moves a face: closed is how the house is built.
+  function doorOpener(h, frame, mid, lo, hi) {
+    const o = h.opens;
+    if (!o || (h.type !== 'door' && h.type !== 'overhead')) return null;
+    const U = frame.u, N = frame.n;
+    const a = frame.at(h.t0, mid, h.y0), b = frame.at(h.t1, mid, h.y0);
+    const door = { ax: a.x, az: a.z, bx: b.x, bz: b.z, y0: h.y0, y1: h.y1 };
+    const flipH = o.hingeFlip === true;
+    return {
+      opens: o,
+      // `t0`..`t1` the leaf along the wall; `hingeAtEnd` hangs it on its
+      // far edge (a FRENCH door's second leaf), else on the hinge jamb's side.
+      leaf(face, t0, t1, mode, hingeAtEnd) {
+        if (!face) return;
+        const len = t1 - t0;
+        if (mode === 'lift') {
+          const s = o.inSign || 1;
+          const top = Math.max(...face.pts.map(p => p.y));   // under the frame's head
+          const hp = frame.at(t0, mid, top);
+          face.swing = { door, mode, hx: hp.x, hz: hp.z, hy: top, nx: N.x * s, nz: N.z * s };
+          return;
+        }
+        // Along the wall from the hinge toward the latch.
+        const towardLatch = hingeAtEnd === undefined ? !flipH : !hingeAtEnd;
+        const ux = towardLatch ? U.x : -U.x, uz = towardLatch ? U.z : -U.z;
+        const sw = o.swingSign || 1;
+        const nx = N.x * sw, nz = N.z * sw;
+        const hingeT = towardLatch ? t0 : t1;
+        const hp = frame.at(hingeT, mid, h.y0);
+        const sv = { door, mode, hx: hp.x, hz: hp.z, ux, uz, nx, nz, len };
+        // A barn door rides out on the face it swings to; a slider passes
+        // 2" off its fixed panel.
+        if (mode === 'barn') sv.off = ((hi - lo) / 2) + 1.5 / 12;
+        if (mode === 'slideOver') sv.off = 2 / 12;
+        face.swing = sv;
+      },
+    };
+  }
+
   // The wall body between `bottom` and `top`, less its openings. `holes` are
   // { t0, t1, y0, y1, type } in the frame's own measure (feet along the line,
   // feet up). The wall is cut into upright columns at every jamb: a plain
@@ -401,6 +452,7 @@
       // A finish skin (finishSkin) has the hole and its reveals, not a
       // second pane: the wall behind it already glazed the opening.
       if (frame.noFill) return;
+      const door = doorOpener(h, frame, mid, lo, hi);
       // THE FRAME (jb, 28 Nov 2026): a ring of its own width and colour
       // round the glass or the leaf, 3" deep at the middle of the wall (no
       // sill piece under a door), and a 2" MULLION between the panes of a
@@ -450,12 +502,35 @@
           }
           if (b - a <= 1e-4) return;
           const pts = [at(a, mid, gy0), at(b, mid, gy0), at(b, mid, gy1), at(a, mid, gy1)];
-          out.push({ pts, kind: p.glass ? 'glass' : fill[0], colour: p.glass ? COLOURS.glass : fill[1], twoSided: true });
+          const face = { pts, kind: p.glass ? 'glass' : fill[0], colour: p.glass ? COLOURS.glass : fill[1], twoSided: true };
+          // The leaf swings (walk-doors.js); its lights stay put.
+          if (!p.glass && door) door.leaf(face, a, b, 'swing');
+          out.push(face);
         });
         return;
       }
-      const pane = [at(g0, mid, gy0), at(g1, mid, gy0), at(g1, mid, gy1), at(g0, mid, gy1)];
-      out.push({ pts: pane, kind: fill[0], colour: fill[1], twoSided: true });
+      const leafFace = (a, b) => {
+        const face = { pts: [at(a, mid, gy0), at(b, mid, gy0), at(b, mid, gy1), at(a, mid, gy1)], kind: fill[0], colour: fill[1], twoSided: true };
+        out.push(face);
+        return face;
+      };
+      if (!door) { leafFace(g0, g1); return; }
+      const st = door.opens.style;
+      if (st === 'french') {
+        const c = (g0 + g1) / 2;
+        door.leaf(leafFace(g0, c), g0, c, 'swing', false);
+        door.leaf(leafFace(c, g1), c, g1, 'swing', true);
+      } else if (st === 'slide' || st === 'bypass') {
+        // Two panels; the one at the hinge jamb slides over the other.
+        const c = (g0 + g1) / 2;
+        const hingeHalf = door.opens.hingeFlip ? [c, g1] : [g0, c];
+        const fixed = door.opens.hingeFlip ? [g0, c] : [c, g1];
+        door.leaf(leafFace(hingeHalf[0], hingeHalf[1]), hingeHalf[0], hingeHalf[1], 'slideOver');
+        leafFace(fixed[0], fixed[1]);
+      } else {
+        const mode = st === 'pocket' ? 'pocket' : st === 'barn' ? 'barn' : st === 'overhead' ? 'lift' : 'swing';
+        door.leaf(leafFace(g0, g1), g0, g1, mode);
+      }
     });
   }
 
@@ -591,6 +666,24 @@
         return { t0: a, t1: b, glass: p.glass };
       });
     };
+    // HOW A DOOR OPENS in the walkthrough (walk-doors.js): its style, the
+    // hinge jamb and the side it swings to as the plan hangs it (FLIP HINGE,
+    // FLIP SWING), and for a garage door the side the garage is on.
+    const opensOf = (wall, f, garage) => {
+      if (f.type !== 'door') return null;
+      if (f.garage) {
+        let inSign = 1;
+        try {
+          const a = wall.start, b = wall.end, L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+          const nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L;
+          const at = CV.doorPoint(wall, f);
+          const loop = garage && garage.points;
+          if (at && loop && G.pointInLoop) inSign = G.pointInLoop({ x: at.x + nx * 2, z: at.z + nz * 2 }, loop) ? 1 : -1;
+        } catch (e) { inSign = 1; }
+        return { style: 'overhead', inSign };
+      }
+      return { style: f.doorStyle || 'single', hingeFlip: f.hingeFlip === true, swingSign: f.swingFlip === true ? -1 : 1 };
+    };
     const holesFor = (wall, floor, top, garage) => (fenByWall.get(String(wall.id)) || []).map(f => {
       const width = num(f.width);
       if (!(width > 0)) return null;
@@ -613,7 +706,8 @@
         // Its frame, mullions and colours (drawing-format resolveOpeningLook).
         look: format.resolveOpeningLook ? format.resolveOpeningLook(mainLook, f) : null,
         panes: (G.CASEMENT_PANES && G.CASEMENT_PANES[f.casement]) || 1,
-        panels: doorPanels(f, c - width / 2, c + width / 2) };
+        panels: doorPanels(f, c - width / 2, c + width / 2),
+        opens: opensOf(wall, f, garage) };
     }).filter(Boolean);
     // A garage's lowest storey, where its walls bear on the garage's own
     // foundation (cut-view.js bearsOnGarage).
