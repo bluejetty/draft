@@ -192,6 +192,60 @@ test('the stairs carry you up a tread at a time to the second floor, and back do
   await expect(p.locator('#status')).toContainText('MAIN FL');
 });
 
+// jb, 29 Nov 2026: "i tried to go to the 2nd floor and then i fell into
+// the basement". TIMBERHOUSE has two L stairs, one over the other (main
+// floor at 0, the second at 9.32, the basement slab at -9.23): the first
+// flight runs -z from z = -12.5 to a landing at x -5.4..-1.5, z -19..-15.1,
+// the second flight -x to x = -13.75. The landing was not stood on, so you
+// dropped through it and down the basement stair's well.
+const TIMBER = path.join(ROOT, 'proto', 'repro-jb-timberhouse-notches.draft');
+const walkLegs = (p, from, legs) => p.evaluate(([from, legs]) => {
+  const W = DraftViewerWalk;
+  if (!W.walker.on) W.start();
+  W.standAt(from.x, from.y, from.z, from.kind, from.group); W.step(0);
+  let lowest = W.walker.feet;
+  for (const [yaw, secs] of legs) {
+    W.walker.yaw = yaw; W.keys.add('fwd');
+    for (let t = 0; t < secs; t += 0.05) { W.step(0.05); lowest = Math.min(lowest, W.walker.feet); }
+    W.keys.clear();
+    for (let i = 0; i < 20; i += 1) W.step(0.05);
+  }
+  const w = W.walker;
+  return { x: w.x, z: w.z, feet: w.feet, kind: w.kind, group: w.group, lowest };
+}, [from, legs]);
+
+test('an L stair with a landing carries you up and down, from the basement to the second floor', async ({ page: p }) => {
+  const errors = await viewer(p);
+  await p.setInputFiles('#file', TIMBER);
+  await p.waitForFunction(() => DraftViewer.state.faces.some(f => f.kind === 'landing' && f.pts.some(q => q.y > 2)));
+  // Main floor up the first flight, across the landing, up to the 2ND FL.
+  const up = await walkLegs(p, { x: -3.3, y: 0, z: -10, kind: 'floor', group: 'L3' }, [[0, 1.5], [90, 5]]);
+  expect(up).toMatchObject({ kind: 'floor', group: 'L5' });
+  expect(up.feet).toBeCloseTo(9.32, 1);
+  expect(up.lowest).toBeGreaterThan(-0.01);
+  // Basement up to the main floor.
+  const fromBasement = await walkLegs(p, { x: -3.6, y: -9.23, z: -10, kind: 'slab', group: 'fdn' }, [[0, 1.5], [90, 4]]);
+  expect(fromBasement).toMatchObject({ kind: 'floor', group: 'L3' });
+  expect(fromBasement.feet).toBeCloseTo(0, 2);
+  // Second floor back down to the main floor, never lower.
+  const down = await walkLegs(p, { x: -20, y: 9.32, z: -17, kind: 'floor', group: 'L5' }, [[270, 4], [180, 3]]);
+  expect(down).toMatchObject({ kind: 'floor', group: 'L3' });
+  expect(down.lowest).toBeGreaterThan(-0.01);
+  await expect(p.locator('#status')).toContainText('MAIN FL');
+  expect(errors).toEqual([]);
+});
+
+test('the edge of a stairwell holds you back like a rail: you do not drop to the stair below', async ({ page: p }) => {
+  await viewer(p);
+  await p.setInputFiles('#file', TIMBER);
+  await p.waitForFunction(() => DraftViewer.state.faces.some(f => f.kind === 'landing' && f.pts.some(q => q.y > 2)));
+  // On the 2ND FL just north of the well, walking into it: the stair is 4 ft down.
+  const edge = await walkLegs(p, { x: -8, y: 9.32, z: -13.8, kind: 'floor', group: 'L5' }, [[0, 3]]);
+  expect(edge).toMatchObject({ kind: 'floor', group: 'L5' });
+  expect(edge.lowest).toBeCloseTo(9.32, 1);
+  expect(edge.z).toBeGreaterThan(-16);   // the well starts at -15.3; feet reach half a foot over
+});
+
 test('standing in a room, the walls beside you are drawn, cut at the eye rather than left out', async ({ page: p }) => {
   await viewer(p);
   await p.evaluate(() => { DraftViewerWalk.start(); DraftViewerWalk.standAt(-3, 0, 16.7, 'floor', 'L3'); DraftViewerWalk.walker.yaw = 90; DraftViewerWalk.step(0); });

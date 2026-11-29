@@ -22,7 +22,14 @@
 //     under you that you can step onto: a stair's rise (STEP_UP), or a
 //     door's sill height off the ground outside (STEP_UP_GROUND), since
 //     entry steps are not drawn. Lower than you, you go down to it -- the
-//     next tread, or the basement floor if you walk off the stair's side.
+//     next tread or landing -- but never more than STEP_DOWN at once: a
+//     stairwell's edge, a stair's open side or a deck's edge holds you back
+//     like a rail, so you cannot fall through to the floor below.
+//   - a stair's landing is stood on like a tread. (jb, 29 Nov 2026: "i
+//     tried to go to the 2nd floor and then i fell into the basement" --
+//     TIMBERHOUSE's L stairs, one over the other: the main stair's landing
+//     was not walkable, so you dropped through it and down the basement
+//     stair's well to the FOUNDATION.)
 //   - walls, their finish, foundation walls, posts and glass stop you, cut
 //     at your knees, chest and head, so you pass under a door's head and
 //     through its opening, not through the wall beside it or a window over
@@ -43,6 +50,7 @@
   const RADIUS = 0.9;           // feet: how close a wall lets you come
   const STEP_UP = 1.0;          // a stair's rise, with room to spare
   const STEP_UP_GROUND = 3.0;   // from grade, up through a door with no steps drawn
+  const STEP_DOWN = 3.0;        // the most you go down in one step; more is a rail
   const WALK_FPS = 4.5;         // feet a second
   const RUN_FPS = 11;
   const TURN_DPS = 100;         // degrees a second on the arrow keys
@@ -61,7 +69,9 @@
   const FOV = 65;
   const LEAD = 1;               // feet from the eye to the camera's target
 
-  const WALK_KINDS = new Set(['floor', 'slab', 'stair', 'ground', 'deck']);
+  const WALK_KINDS = new Set(['floor', 'slab', 'stair', 'landing', 'ground', 'deck']);
+  // A landing is part of the stair: a stair's rise up from it, "on the stairs".
+  const walkKind = k => (k === 'landing' ? 'stair' : k);
   const BLOCK_KINDS = new Set(['wall', 'finish', 'garageWall', 'foundation', 'glass', 'post']);
 
   const rad = d => d * Math.PI / 180;
@@ -79,7 +89,7 @@
       const box = { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
       if (WALK_KINDS.has(f.kind) && n.y > 0.6) {
         const p0 = f.pts[0];
-        walk.push({ f, n, d: n.x * p0.x + n.y * p0.y + n.z * p0.z, poly: f.pts.map(p => [p.x, p.z]), box, group: f.group, kind: f.kind });
+        walk.push({ f, n, d: n.x * p0.x + n.y * p0.y + n.z * p0.z, poly: f.pts.map(p => [p.x, p.z]), box, group: f.group, kind: walkKind(f.kind) });
       } else if (BLOCK_KINDS.has(f.kind) && Math.abs(n.y) < 0.25) {
         const hl = Math.hypot(n.x, n.z) || 1;
         const axis = { x: -n.z / hl, z: n.x / hl };   // along the wall, level
@@ -285,7 +295,7 @@
     });
     if (!best) return null;
     const ok = WALK_KINDS.has(best.f.kind) && best.n.y > 0.6;
-    return { ...best.hit, ok, kind: best.f.kind, group: best.f.group };
+    return { ...best.hit, ok, kind: walkKind(best.f.kind), group: best.f.group };
   }
 
   function start() {
@@ -361,6 +371,7 @@
       if (crosses(walker.x, walker.z, q.x, q.z, segs)) break;
       const under = floorAt(q.x, q.z, walker.feet, up);
       if (!under || under.blocked) break;   // the edge of the world, or a floor's edge: stay put
+      if (under.y < walker.ground - STEP_DOWN) break;   // a stairwell or a deck's edge: the rail holds you
       walker.x = q.x; walker.z = q.z;
       walker.ground = under.y; walker.kind = under.kind; walker.group = under.group;
     }
