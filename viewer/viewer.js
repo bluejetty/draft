@@ -190,6 +190,9 @@
     const plane = cutPlane();
     let list = state.faces.filter(f => !f.group || !state.hidden.has(f.group));
     if (plane) list = list.map(f => clipFace(f, plane)).filter(Boolean);
+    // The dirt under the grass is a solid: its cut face is brown and
+    // hatched, not the poché of a wall (house-mesh.js dirtCaps).
+    if (plane && state.dirt && !state.hidden.has('ground')) list.push(...window.DraftHouseMesh.dirtCaps(state.dirt, plane));
     state.shown = list;
     LOOK.section = !!plane;
     if (state.painter) state.painter.setFaces(list);
@@ -229,6 +232,7 @@
     state.name = name || 'drawing';
     state.camera = window.DraftViewerCamera.fit(built.bounds);
     state.bounds = built.bounds;
+    state.dirt = built.dirt || null;
     state.groups = built.groups || [];
     state.hidden = new Set();
     showLevelChips();
@@ -323,8 +327,8 @@
   function fit() {
     if (!state.faces.length) return;
     let lo = { x: Infinity, y: Infinity, z: Infinity }, hi = { x: -Infinity, y: -Infinity, z: -Infinity };
-    // On the house: the GROUND is a margin round it, not part of it.
-    state.faces.filter(f => f.kind !== 'ground').forEach(f => f.pts.forEach(p => {
+    // On the house: the GROUND (grass and dirt) is a margin round it, not part of it.
+    state.faces.filter(f => f.group !== 'ground').forEach(f => f.pts.forEach(p => {
       lo = { x: Math.min(lo.x, p.x), y: Math.min(lo.y, p.y), z: Math.min(lo.z, p.z) };
       hi = { x: Math.max(hi.x, p.x), y: Math.max(hi.y, p.y), z: Math.max(hi.z, p.z) };
     }));

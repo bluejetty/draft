@@ -45,6 +45,9 @@
     overhead: [232, 232, 226],
     deck: [176, 150, 116],
     ground: [139, 156, 104],
+    // The dirt under the grass (jb, 29 Nov 2026: "about 3 feet of brown dirt
+    // under the grass layer"), its sides wearing the soil hatch.
+    dirt: [176, 132, 90],
     stringer: [196, 170, 128],
     riser: [200, 166, 120],
     underWood: [204, 180, 140],
@@ -1149,12 +1152,15 @@
     // house's own footprint left open, so what is below grade (footings, the
     // basement's outside) is under ground as on the elevations. Its own
     // LEVELS chip, GROUND, takes it away. Not on a print model or a hologram.
+    let dirt = null;
     if (!PRINT && !opts.inner && Number.isFinite(fdn.grade) && footprints.length) {
       const b = boundsOf(faces);
       if (b) {
         const n0 = faces.length;
-        groundFaces(footprints, { minX: b.lo.x - 15, maxX: b.hi.x + 15, minZ: b.lo.z - 15, maxZ: b.hi.z + 15 },
-          fdn.grade, faces);
+        const box = { minX: b.lo.x - 15, maxX: b.hi.x + 15, minZ: b.lo.z - 15, maxZ: b.hi.z + 15 };
+        groundFaces(footprints, box, fdn.grade, faces);
+        dirt = { box, top: fdn.grade, bottom: fdn.grade - DIRT_FT, rings: footprints.map(r => r.map(p => ({ x: p.x, z: p.z }))) };
+        dirtFaces(dirt, faces);
         mark(n0, 'ground');
         counts.ground = faces.length > n0 ? 1 : 0;
       }
@@ -1170,7 +1176,7 @@
     // Framed on the house: the ground is 15' of margin, not part of it.
     if (!PRINT) blendSeams(faces);
     if (!opts.inner) markReflections(faces, Number.isFinite(fdn.grade) ? fdn.grade : 0);
-    return { faces, stack, counts, groups, bounds: boundsOf(faces.filter(f => f.kind !== 'ground')) };
+    return { faces, stack, counts, groups, dirt, bounds: boundsOf(faces.filter(f => f.group !== 'ground')) };
   }
 
   // ── NO CREASE WHERE ONE FINISH RUNS ON ──────────────────────────────────
@@ -1316,6 +1322,85 @@
   function groundFaces(rings, box, y, out) {
     const rect = [{ x: box.minX, z: box.minZ }, { x: box.maxX, z: box.minZ }, { x: box.maxX, z: box.maxZ }, { x: box.minX, z: box.maxZ }];
     planRegion([rect], rings).forEach(t => out.push(flatFace(t, y, true, 'ground', COLOURS.ground)));
+  }
+
+  // THE DIRT UNDER THE GRASS (jb, 29 Nov 2026): the ground is a slab
+  // DIRT_FT deep, green on top, brown sides wearing the soil hatch, and a
+  // brown bottom with the same hole the grass has, so the foundation runs
+  // down through it. A SECTION cut through it is closed by dirtCaps().
+  const DIRT_FT = 3;
+  // The soil hatch is painted, like a finish (finish-texture.js 'soil').
+  const SOIL = Object.freeze({ id: 'soil', pattern: 'soil' });
+  function dirtFaces(dirt, out) {
+    const { box, top, bottom } = dirt;
+    const rect = [{ x: box.minX, z: box.minZ }, { x: box.maxX, z: box.minZ }, { x: box.maxX, z: box.maxZ }, { x: box.minX, z: box.maxZ }];
+    planRegion([rect], dirt.rings).forEach(t => out.push(flatFace(t, bottom, false, 'dirt', COLOURS.dirt)));
+    const c = { x: (box.minX + box.maxX) / 2, z: (box.minZ + box.maxZ) / 2 };
+    rect.forEach((p, i) => out.push(dirtSide(p, rect[(i + 1) % 4], bottom, top, { x: (p.x + rect[(i + 1) % 4].x) / 2 - c.x, z: (p.z + rect[(i + 1) % 4].z) / 2 - c.z })));
+  }
+  // An upright face of dirt from p to q, turned to face `out` (plan), the
+  // hatch running along it.
+  function dirtSide(p, q, bottom, top, out) {
+    let pts = [{ x: p.x, y: bottom, z: p.z }, { x: q.x, y: bottom, z: q.z }, { x: q.x, y: top, z: q.z }, { x: p.x, y: top, z: p.z }];
+    const n = normalOf(pts);
+    if (n.x * out.x + n.z * out.z < 0) pts = pts.reverse();
+    const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+    return { pts, kind: 'dirt', colour: COLOURS.dirt, finish: SOIL,
+      tex: { ax: { x: (q.x - p.x) / len, z: (q.z - p.z) / len }, ox: p.x, oz: p.z } };
+  }
+  // Where the footprints cover the line `axis` = v, as intervals along the
+  // other plan axis (each ring a simple polygon; overlaps joined).
+  function coveredAlong(rings, axis, v) {
+    const other = axis === 'x' ? 'z' : 'x';
+    const spans = [];
+    rings.forEach(ring => {
+      const hits = [];
+      ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length];
+        if ((a[axis] <= v) === (b[axis] <= v)) return;
+        hits.push(a[other] + (b[other] - a[other]) * (v - a[axis]) / (b[axis] - a[axis]));
+      });
+      hits.sort((m, n) => m - n);
+      for (let k = 0; k + 1 < hits.length; k += 2) spans.push([hits[k], hits[k + 1]]);
+    });
+    spans.sort((m, n) => m[0] - n[0]);
+    const merged = [];
+    spans.forEach(sp => {
+      const last = merged[merged.length - 1];
+      if (last && sp[0] <= last[1] + 1e-9) last[1] = Math.max(last[1], sp[1]);
+      else merged.push(sp.slice());
+    });
+    return merged;
+  }
+  // THE DIRT'S CUT FACE for a SECTION plane ({ axis, value, keepBelow },
+  // viewer.js cutPlane): brown and hatched like the sides, facing the side
+  // that was taken away, with the house's footprint left out so the cut
+  // foundation shows in it.
+  function dirtCaps(dirt, plane) {
+    if (!dirt || !plane) return [];
+    const { box, top, bottom } = dirt, { axis, value: v } = plane;
+    const face = plane.keepBelow ? 1 : -1;
+    const out = [];
+    if (axis === 'y') {
+      if (!(v > bottom + 1e-6 && v < top - 1e-6)) return out;
+      const rect = [{ x: box.minX, z: box.minZ }, { x: box.maxX, z: box.minZ }, { x: box.maxX, z: box.maxZ }, { x: box.minX, z: box.maxZ }];
+      planRegion([rect], dirt.rings).forEach(t => out.push({ ...flatFace(t, v, face > 0, 'dirt', COLOURS.dirt), cap: true }));
+      return out;
+    }
+    const lo = axis === 'x' ? box.minX : box.minZ, hi = axis === 'x' ? box.maxX : box.maxZ;
+    if (!(v > lo && v < hi)) return out;
+    const from = axis === 'x' ? box.minZ : box.minX, to = axis === 'x' ? box.maxZ : box.maxX;
+    let at = from;
+    const pieces = [];
+    coveredAlong(dirt.rings, axis, v).forEach(([a, b]) => {
+      if (a > at) pieces.push([at, Math.min(a, to)]);
+      at = Math.max(at, b);
+    });
+    if (at < to) pieces.push([at, to]);
+    const pt = w => (axis === 'x' ? { x: v, z: w } : { x: w, z: v });
+    const dir = axis === 'x' ? { x: face, z: 0 } : { x: 0, z: face };
+    pieces.filter(([a, b]) => b - a > 1e-6).forEach(([a, b]) => out.push({ ...dirtSide(pt(a), pt(b), bottom, top, dir), cap: true }));
+    return out;
   }
 
   // A SLAB WITH HOLES IN IT (a floor with its stair opening): the top and
@@ -2085,5 +2170,5 @@
       f.refl = { ax, grade };
     });
   }
-  window.DraftHouseMesh = Object.freeze({ build, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame });
+  window.DraftHouseMesh = Object.freeze({ build, dirtCaps, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame });
 })();
