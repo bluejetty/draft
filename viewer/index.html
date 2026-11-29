@@ -118,13 +118,18 @@
       }
       #embed-bar button { font-size: 11px; padding: 1px 6px; line-height: 1.4; }
       /* THE WALKTHROUGH (walk.js, jb 28 Nov 2026). Picking where to stand:
-         a crosshair. Walking: the thumb pad, bottom left, for a tablet (a
-         mouse can push it too). */
+         a crosshair. Walking: the thumb pad for a tablet (a mouse can push
+         it too). jb, 29 Nov 2026: "move the joystick to centered with the
+         bone button, and it can slide under the button (cover the bottom of
+         th joystick with the bone button)". So it sits bottom centre, a step
+         below the bone so the bone covers its foot; the bone (#bone-foot,
+         z-index 6, later in the page) stays on top and takes its own clicks,
+         and the knob at rest sits clear above it. */
       #stage.walk-picking canvas { cursor: crosshair; }
       body[data-walking="1"] #stage canvas { cursor: move; }
       body[data-walking="1"] #help { display: none; }
       #walk-pad {
-        position: absolute; left: 22px; bottom: 22px; z-index: 6; width: 120px; height: 120px; border-radius: 50%;
+        position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 5; width: 120px; height: 120px; border-radius: 50%;
         background: rgba(15, 42, 74, 0.28); border: 2px solid rgba(15, 42, 74, 0.55);
         display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab;
       }

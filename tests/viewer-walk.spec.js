@@ -157,6 +157,41 @@ test('the thumb pad steers: a bit to the side turns you slowly as you walk on, r
   expect(await p.evaluate(() => DraftViewerWalk.walker.yaw)).toBe(0);
 });
 
+test('the thumb pad sits bottom centre with its foot under the bone: the bone still takes its clicks, the pad still steers', async ({ page: p }) => {
+  // jb, 29 Nov 2026: "move the joystick to centered with the bone button, and
+  // it can slide under the button ... the user still should be able to move
+  // the joystick and won't interfere".
+  for (const size of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+    await p.setViewportSize(size);
+    await viewer(p);
+    await p.evaluate(() => { DraftViewerWalk.start(); DraftViewerWalk.standAt(0, 9.145833333333334, 8, 'floor', 'L5'); DraftViewerWalk.walker.yaw = 0; });
+    const pad = await p.locator('#walk-pad').boundingBox();
+    const bone = await p.locator('#bone-foot').boundingBox();
+    const knob = await p.locator('#walk-knob').boundingBox();
+    // Centred on each other, the bone over the pad's foot, the knob clear above it.
+    expect(Math.abs((pad.x + pad.width / 2) - (bone.x + bone.width / 2))).toBeLessThan(2);
+    expect(bone.y).toBeLessThan(pad.y + pad.height);
+    expect(bone.y).toBeGreaterThan(pad.y + pad.height / 2);
+    expect(knob.y + knob.height).toBeLessThan(bone.y);
+    // What is on top at the bone's middle is the bone.
+    const top = await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('#bone-foot'), [bone.x + bone.width / 2, bone.y + bone.height / 2]);
+    expect(top).toBe(true);
+    // The pad, pushed up from its middle: you walk forward.
+    const cx = pad.x + pad.width / 2, cy = pad.y + pad.height / 2;
+    await p.mouse.move(cx, cy);
+    await p.mouse.down();
+    await p.mouse.move(cx, cy - 40, { steps: 3 });
+    await p.waitForTimeout(300);
+    await p.mouse.up();
+    expect(await p.evaluate(() => DraftViewerWalk.walker.z)).toBeLessThan(7.5);
+    // A click on the bone opens the bones card and does not walk you.
+    const z = await p.evaluate(() => DraftViewerWalk.walker.z);
+    await p.mouse.click(bone.x + bone.width / 2, bone.y + bone.height / 2);
+    await expect(p.locator('#bone-foot')).toHaveAttribute('aria-expanded', 'true');
+    expect(await p.evaluate(() => DraftViewerWalk.walker.z)).toBe(z);
+  }
+});
+
 test('walls and windows stop you; a doorway lets you through and up into the house', async ({ page: p }) => {
   await viewer(p);
   // Upstairs, walking north into the outside wall: stopped a little short of it.
