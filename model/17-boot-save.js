@@ -662,8 +662,17 @@
     // spread rather than overwritten with `undefined`, so the key is genuinely
     // absent from the OBJECT and not merely absent from its JSON.
     const { board: _board, ...rest } = drawing;
+    // THE CEILING PLAN IS NOT WRITTEN WHILE IT HOLDS NOTHING (jb, 29 Nov
+    // 2026). Load puts it under ROOF (withCeilingLevel); a file opened and
+    // saved untouched must come back key for key, so the level goes into the
+    // file only once something is drawn on it, or a section is cut from it.
+    const ceilingHoldsSomething = LEVEL_OWNED_COLLECTIONS.concat(['cuts'])
+      .some(field => (drawing[field] || []).some(item => item && Number(item.levelId) === CEILING_LEVEL_ID));
+    const levels = ceilingHoldsSomething || !Array.isArray(drawing.levels) ? drawing.levels
+      : drawing.levels.filter(level => Number(level?.id) !== CEILING_LEVEL_ID);
     return {
       ...rest,
+      ...(Array.isArray(drawing.levels) ? { levels } : {}),
       walls: withRefused('walls', drawing.walls.map(wall => {
         // Restored ONLY while the wall still carries the type this page
         // substituted; a deliberate later change is the drafter's edit and is
@@ -1137,10 +1146,12 @@
   // SITE_LEVEL_ID here). It goes in through adoptFile like every other load,
   // so a new drawing is built by the one reader rather than assembled on the
   // page and hoped over.
+  // The CEILING (6) is not in the blank: adoptFile puts it under ROOF on
+  // every load, NEW included, and the save leaves it out while it is empty.
+  const CEILING_LEVEL_ID = 6;
   const BLANK_LEVELS = [
     { id: 8, name: 'SITE', elev: 0, visible: true },
     { id: 7, name: 'ROOF', elev: 18, visible: true },
-    { id: 6, name: 'CEILING', elev: 18, visible: true },
     { id: 5, name: '2ND FL', elev: 9, visible: true },
     { id: 3, name: 'MAIN FL', elev: 0, visible: true },
     { id: 1, name: 'FOUNDATION', elev: -10, visible: true },

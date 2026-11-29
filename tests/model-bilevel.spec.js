@@ -58,7 +58,7 @@ test('BILEVEL + GARAGE: an ENTRY level, the entry cut out of the house, and both
       expect(w.baseHeight).toBeCloseTo(5 - 32 / 12, 3);
     });
     expect(d.levels.map(l => Number(l.id)), 'ENTRY added between MAIN FL and FOUNDATION')
-      .toEqual([8, 7, 6, 5, 3, 2, 1]);
+      .toEqual([8, 7, 5, 3, 2, 1]);
     const house = d.outlines.find(o => Number(o.levelId) === 3 && !o.garage);
     const entry = d.outlines.find(o => Number(o.levelId) === 2);
     const garage = d.outlines.find(o => o.garage);
@@ -223,7 +223,7 @@ test('one Ctrl+Z takes the whole bilevel back, ENTRY level and all', async ({ pa
   expect(d.stairs.length).toBe(0);
   expect(d.beams.length).toBe(0);
   expect(d.columns.length).toBe(0);
-  expect(d.levels.map(l => Number(l.id))).toEqual([8, 7, 6, 5, 3, 1]);
+  expect(d.levels.map(l => Number(l.id))).toEqual([8, 7, 5, 3, 1]);
 });
 
 // THE MODIFIED BILEVEL: the 2 STOREY's room over the garage on OVER GARAGE,
@@ -234,7 +234,7 @@ test('MODIFIED BILEVEL: the room over the garage, its landing, the third flight 
     const d = await buildBilevel(page, 'modifiedBilevel');
     expect(d.buildType).toBe('modifiedBilevel');
     expect(d.levels.map(l => Number(l.id)), 'OVER GARAGE above MAIN, ENTRY below it')
-      .toEqual([8, 7, 6, 5, 4, 3, 2, 1]);
+      .toEqual([8, 7, 5, 4, 3, 2, 1]);
     const room = d.outlines.find(o => Number(o.levelId) === 4);
     expect(room, 'the room is filed on OVER GARAGE').toBeTruthy();
     const roomWalls = d.walls.filter(w => Number(w.levelId) === 4);

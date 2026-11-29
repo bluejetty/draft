@@ -26,7 +26,8 @@ const HOUSE = JSON.parse(fs.readFileSync(
   path.join(__dirname, '..', 'proto', 'perf-bungalow.draft'), 'utf8'));
 // AS THE PAGE READS IT: a CEILING level (id 6) under ROOF on a file saved
 // before the CEILING plan existed (jb, 29 Nov 2026; drawing-format.js
-// withCeilingLevel). The cards and the saved file hold it too.
+// withCeilingLevel). The cards show it; the save leaves it out while
+// nothing is drawn on it, so the file is unchanged.
 const READ_LEVELS = (() => {
   const list = HOUSE.levels.slice();
   if (!list.some(l => Number(l.id) === 6)) {
@@ -511,7 +512,7 @@ test('the record keeps the name it was saved with, whatever the card reads',
       return (raw.levels || []).map(l => `${l.id}:${l.name}`);
     }, BUCKET);
     expect(stored, 'a label was written into the drawing')
-      .toEqual(READ_LEVELS.map(l => `${l.id}:${l.name}`));
+      .toEqual(HOUSE.levels.map(l => `${l.id}:${l.name}`));
 
     // AND THE LOOKUP BY STORED NAME STILL FINDS IT, which is the thing that
     // would have broken: audit-repros and specs alike do
