@@ -1,0 +1,254 @@
+// THE BUILT-INS (jb, 28-29 Nov 2026): "i guess i need a ability to make
+// 'shelf' and will need side of shelf too sometimes but not often. and i
+// guess will need a bar for cloths hanging", "for a pantry i will want to
+// have multiple shelves and for a clothes closet have the shelf at 6ft".
+//
+// A BUILT-INS row on the BUILD pane: PANTRY SHELF (two clicks along a wall,
+// 1'-10" deep, shelves at 3'-0", 4'-6" and 6'-0"), CLOSET SHELF (two clicks,
+// one 1'-6" shelf at 6'-0" and a rod 1'-0" off the wall at 5'-6"), SIDE
+// PANEL (one click, a 3/4" board 1'-10" out and 6'-0" tall) and ROD (two
+// clicks, 1'-0" off the wall at 5'-6"). Tight to the wall, no half inch.
+// OBJ / PROP lists a shelf piece's shelves to add, remove, raise and make
+// shallower; sections draw them at their heights.
+const { test, expect } = require('@playwright/test');
+const h = require('./helpers');
+
+const BUCKET = 'model-drawing';
+const W = (id, a, b, wallType) => ({ id, start: { x: a[0], y: 0, z: a[1] }, end: { x: b[0], y: 0, z: b[1] },
+  levelId: 3, view: 'plan', wallType, refLine: 'center', baseHeight: 0, topHeight: 8 });
+const drawing = fixtures => ({
+  version: 1, board: 'drafting', planTurn: 0,
+  levels: [{ id: 8, name: 'SITE', elev: 0 }, { id: 7, name: 'ROOF', elev: 0 },
+    { id: 5, name: '2ND FL', elev: 9 }, { id: 3, name: 'MAIN FL', elev: 0 },
+    { id: 1, name: 'FOUNDATION', elev: -8 }],
+  activeLevelIdx: 3, nextDrawingItemId: 20,
+  walls: [W('back', [-10, 0], [10, 0], 'stud_2x4'), W('front', [-10, -12], [10, -12], 'stud_2x4')],
+  fixtures,
+  lines: [], floors: [], roofs: [], fenestrations: [], dimensions: [],
+  outlines: [], shapes: [], surfaceOpenings: [], notes: [], stairs: [],
+  roomTags: [], columns: [], beams: [], boneyardOutlines: [], groups: [], levelLocks: [], underlays: [],
+});
+const PANTRY = (extra = {}) => ({ id: 'pan', wallId: 'back', levelId: 3, view: 'plan', kind: 'pantryshelf', layer: 'A-FIXT',
+  offset: 4, width: 4, depth: 22 / 12, side: 1, ...extra });
+const CLOSET = (extra = {}) => ({ id: 'clo', wallId: 'back', levelId: 3, view: 'plan', kind: 'closetshelf', layer: 'A-FIXT',
+  offset: 14, width: 5, depth: 1.5, side: 1, ...extra });
+
+async function open(page, fixtures, pane = 'drafting') {
+  await page.addInitScript(() => {
+    window.__texts = [];
+    window.__dashes = [];
+    const proto = CanvasRenderingContext2D.prototype;
+    const orig = proto.fillText;
+    proto.fillText = function (text, ...rest) { window.__texts.push(String(text)); return orig.call(this, text, ...rest); };
+    const dash = proto.setLineDash;
+    proto.setLineDash = function (d) { window.__dashes.push(JSON.stringify(d)); return dash.call(this, d); };
+  });
+  await h.openEditor(page, { drawing: drawing(fixtures), bucket: BUCKET, url: `/MODEL.html?left=1&lpane=${pane}&level=3`, webgl: false });
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await page.waitForTimeout(200);
+  return h.planFrame(page);
+}
+async function saved(page) {
+  await page.locator('#save').click();
+  await h.waitForSaved(page);
+  return h.savedDrawing(page);
+}
+const r3 = n => Math.round(n * 1000) / 1000;
+// Press the middle of a placed piece with SELECT.
+async function pick(page, at, id) {
+  const selectKey = page.locator('[data-tool-key="select"]');
+  if (await selectKey.getAttribute('aria-pressed') !== 'true') await h.armFromRail(page, 'select');
+  const c = await page.evaluate(i => {
+    const f = drawing.fixtures.find(fx => fx.id === i);
+    return window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, f).center;
+  }, id);
+  await page.mouse.click(...at(c.x, c.z));
+  await expect(page.locator('#delete')).toBeVisible();
+}
+const parts = (page, id) => page.evaluate(i => {
+  const f = drawing.fixtures.find(fx => fx.id === i || fx.kind === i);
+  const p = window.DraftFixtureGeometry.builtInParts(f);
+  const g = window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, f);
+  return { ...p, backOff: g.backOff, faceOff: g.faceOff, gap: window.DraftFixtureGeometry.wallGapOf(f) };
+}, id);
+
+test('BUILT-INS chip beside CLOSET: a press arms the CLOSET SHELF, hover offers all four; shelves and rod take two clicks along a wall, SIDE PANEL one; all tight to the wall', async ({ page }) => {
+  const { at } = await open(page, [], 'build');
+  const row = page.locator('[data-tool-group="fixture-bedroom"]');
+  const chip = row.locator('[data-fixture-pop="built-ins"]');
+  await expect(chip).toHaveText('BUILT-INS');
+  await expect(row.locator('[data-fixture-kind="closet"]')).toHaveText('CLOSET');
+  await chip.click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => fixtureKindId)).toBe('closetshelf');
+  const pop = page.locator('#built-in-pop');
+  await chip.hover();
+  await expect(pop).toBeVisible();
+  for (const [id, label] of [['closetshelf', 'CLOSET SHELF'], ['pantryshelf', 'PANTRY SHELF'], ['sidepanel', 'SIDE PANEL'], ['rod', 'ROD']]) {
+    await expect(pop.locator(`[data-fixture-kind="${id}"]`)).toHaveText(label);
+  }
+  const arm = async id => {
+    await chip.hover();
+    await pop.locator(`[data-fixture-kind="${id}"]`).click();
+    await expect(pop).toBeHidden();
+  };
+  const twoClicks = async (id, a, b) => {
+    await arm(id);
+    for (const x of [a, b]) {
+      const [px, py] = at(x, 1);
+      await page.mouse.move(px, py);
+      await page.mouse.click(px, py);
+    }
+  };
+  await twoClicks('pantryshelf', -9, -5);
+  await twoClicks('closetshelf', -4, 1);
+  await twoClicks('rod', 2, 5);
+  await arm('sidepanel');
+  const [px, py] = at(7, 1);
+  await page.mouse.move(px, py);
+  await page.mouse.click(px, py);
+
+  const d = await saved(page);
+  const byKind = k => d.fixtures.find(f => f.kind === k);
+  expect(d.fixtures.map(f => f.kind).sort()).toEqual(['closetshelf', 'pantryshelf', 'rod', 'sidepanel']);
+  expect([r3(byKind('pantryshelf').width), r3(byKind('pantryshelf').depth)]).toEqual([4, r3(22 / 12)]);
+  expect([r3(byKind('closetshelf').width), r3(byKind('closetshelf').depth)]).toEqual([5, 1.5]);
+  expect([r3(byKind('rod').width), r3(byKind('rod').depth)]).toEqual([3, 1]);
+  expect([r3(byKind('sidepanel').width * 12), r3(byKind('sidepanel').depth)]).toEqual([0.75, r3(22 / 12)]);
+
+  // jb's defaults: pantry 3'-0" / 4'-6" / 6'-0"; closet 6'-0" with the rod
+  // 1'-0" off the wall at 5'-6"; side panel 6'-0"; a ROD 5'-6".
+  const pan = await parts(page, 'pantryshelf');
+  expect(pan.shelves.map(s => s.h)).toEqual([3, 4.5, 6]);
+  expect(r3(pan.thick * 12)).toBe(0.75);
+  expect(pan.gap, 'no half inch off the wall').toBe(0);
+  expect(r3(pan.backOff)).toBe(r3(pan.faceOff));
+  const clo = await parts(page, 'closetshelf');
+  expect([clo.shelves.map(s => s.h), clo.rod]).toEqual([[6], { h: 5.5, off: 1 }]);
+  expect((await parts(page, 'sidepanel')).panelH).toBe(6);
+  expect((await parts(page, 'rod')).rod).toEqual({ h: 5.5, off: 1 });
+});
+
+test('on plan: wood fill, the rod a light dashed line, the pantry says how many shelves', async ({ page }) => {
+  await open(page, [PANTRY(), CLOSET()]);
+  const texts = await page.evaluate(() => window.__texts);
+  expect(texts).toContain('3 SHELVES');
+  expect(texts).toContain('SHELF & ROD');
+  const dashes = await page.evaluate(() => window.__dashes);
+  expect(dashes).toContain('[6,4]');
+});
+
+test('OBJ / PROP: edit a shelf height, add one, take one out, give one its own depth; UNDO; the file keeps them', async ({ page }) => {
+  const { at } = await open(page, [PANTRY()]);
+  await pick(page, at, 'pan');
+  const slot = page.locator('#props-slot');
+  await expect(slot.locator('[data-built-in-shelves-head]')).toHaveText('SHELVES (3)');
+  await expect(slot.locator('[data-prop-field="thickness"]')).toHaveValue('0\'-0 3/4"');
+  const height = i => slot.locator(`[data-built-in-shelf-height="${i}"]`);
+  const depth = i => slot.locator(`[data-built-in-shelf-depth="${i}"]`);
+  await expect(height(0)).toHaveValue('3\'-0"');
+  await expect(height(2)).toHaveValue('6\'-0"');
+
+  // The bottom shelf down to 1'-6", and 1'-0" deep of its own.
+  await height(0).fill('1-6');
+  await height(0).press('Enter');
+  await depth(0).fill('1');
+  await depth(0).press('Enter');
+  let d = await saved(page);
+  expect(d.fixtures[0].shelves).toEqual([{ h: 1.5, d: 1 }, { h: 4.5 }, { h: 6 }]);
+
+  // + ADD SHELF: 1'-6" over the top one.
+  await slot.locator('[data-built-in-shelf-add]').click();
+  await expect(slot.locator('[data-built-in-shelves-head]')).toHaveText('SHELVES (4)');
+  d = await saved(page);
+  expect(d.fixtures[0].shelves.map(s => s.h)).toEqual([1.5, 4.5, 6, 7.5]);
+
+  // x takes the 4'-6" one out; UNDO puts it back.
+  await slot.locator('[data-built-in-shelf-remove="1"]').click();
+  d = await saved(page);
+  expect(d.fixtures[0].shelves.map(s => s.h)).toEqual([1.5, 6, 7.5]);
+  await page.locator('#model-undo').click();
+  d = await saved(page);
+  expect(d.fixtures[0].shelves.map(s => s.h)).toEqual([1.5, 4.5, 6, 7.5]);
+
+  // A shelf deeper than the piece is refused; DEPTH shallower than a
+  // shelf's own brings that shelf back to it.
+  await depth(2).fill('3');
+  await depth(2).press('Enter');
+  await expect(page.locator('#strip-message')).toContainText(/deeper than the piece/i);
+  await slot.locator('[data-prop-field="depth"]').fill('0-9');
+  await slot.locator('[data-prop-field="depth"]').press('Enter');
+  d = await saved(page);
+  expect([r3(d.fixtures[0].depth), d.fixtures[0].shelves[0]]).toEqual([0.75, { h: 1.5 }]);
+
+  // A RELOAD KEEPS THEM.
+  await page.reload();
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  d = await saved(page);
+  expect(d.fixtures[0].shelves.map(s => s.h)).toEqual([1.5, 4.5, 6, 7.5]);
+});
+
+test('OBJ / PROP: a CLOSET SHELF\'s ROD goes off and on, its height and distance off the wall change', async ({ page }) => {
+  const { at } = await open(page, [CLOSET()]);
+  await pick(page, at, 'clo');
+  const slot = page.locator('#props-slot');
+  await expect(slot.locator('[data-prop-field="rod height"]')).toHaveValue('5\'-6"');
+  await expect(slot.locator('[data-prop-field="rod off wall"]')).toHaveValue('1\'-0"');
+  await slot.locator('[data-prop-field="rod height"]').fill('5-8');
+  await slot.locator('[data-prop-field="rod height"]').press('Enter');
+  await slot.locator('[data-prop-field="rod off wall"]').fill('0-11');
+  await slot.locator('[data-prop-field="rod off wall"]').press('Enter');
+  let d = await saved(page);
+  expect([r3(d.fixtures[0].rodH), r3(d.fixtures[0].rodOff)]).toEqual([r3(68 / 12), r3(11 / 12)]);
+  await slot.locator('[data-prop-row="rod"] [data-prop-value="off"]').click();
+  await expect(slot.locator('[data-prop-field="rod height"]')).toHaveCount(0);
+  d = await saved(page);
+  expect(d.fixtures[0].rodOn).toBe(false);
+  expect(await page.evaluate(() => window.DraftFixtureGeometry.builtInParts(drawing.fixtures[0]).rod)).toBeNull();
+});
+
+test('the file keeps a built-in\'s sizes and drops what is not one', async ({ page }) => {
+  await open(page, []);
+  const out = await page.evaluate(() => {
+    const F = window.DraftDrawingFormat;
+    const ids = new Set([3]);
+    const base = { wallId: 'w', levelId: 3, offset: 2, width: 4, depth: 1.5, side: 1 };
+    return F.fixtures([
+      { ...base, id: 'a', kind: 'pantryshelf', shelves: [{ h: 6 }, { h: 'x' }, { h: 3, d: 1 }, { h: -1 }], thick: 1 / 12, rodH: 5 },
+      { ...base, id: 'b', kind: 'closetshelf', rodH: 5.5, rodOff: 1, rodOn: false, height: 9 },
+      { ...base, id: 'c', kind: 'sidepanel', height: 7, shelves: [{ h: 2 }] },
+      { ...base, id: 'd', kind: 'rod', rodH: 5, rodOff: 3 },
+    ], ids).map(({ id, shelves, thick, rodH, rodOff, rodOn, height }) => ({ id, shelves, thick, rodH, rodOff, rodOn, height }));
+  });
+  const clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+  expect(out.map(clean)).toEqual([
+    { id: 'a', shelves: [{ h: 3, d: 1 }, { h: 6 }], thick: 1 / 12 },
+    { id: 'b', rodH: 5.5, rodOff: 1, rodOn: false },
+    { id: 'c', height: 7 },
+    { id: 'd', rodH: 5 },
+  ]);
+});
+
+test('in a section: each shelf at its height, the rod, the side panel; the cut fills them wood', async ({ page }) => {
+  await open(page, []);
+  const faces = await page.evaluate(() => {
+    const FG = window.DraftFixtureGeometry;
+    const tops = face => face.polys.map(p => Math.max(p[1], p[3], p[5], p[7]));
+    const pan = FG.builtInFace({ kind: 'pantryshelf', width: 4, depth: 22 / 12 }, 'front');
+    const side = FG.builtInFace({ kind: 'pantryshelf', width: 4, depth: 22 / 12, shelves: [{ h: 3, d: 1 }, { h: 6 }] }, 'side');
+    const clo = FG.builtInFace({ kind: 'closetshelf', width: 4, depth: 1.5 }, 'side');
+    const panel = FG.builtInFace({ kind: 'sidepanel', width: 0.75 / 12, depth: 22 / 12 }, 'side');
+    return {
+      pan: [pan.w, pan.wood, tops(pan)],
+      side: side.polys.map(p => Math.max(p[0], p[2], p[4])),
+      rodRing: clo.polys.length,
+      panel: [panel.w, Math.max(...panel.polys[0].filter((v, i) => i % 2 === 1))],
+      none: FG.builtInFace({ kind: 'toilet', width: 1.5, depth: 2 }, 'front'),
+    };
+  });
+  expect(faces.pan).toEqual([48, true, [36, 54, 72]]);
+  expect(faces.side, 'the 3\' shelf its own 1\'-0", the 6\' one the piece\'s 1\'-10"').toEqual([12, 22]);
+  expect(faces.rodRing, 'the shelf and the rod').toBe(2);
+  expect(faces.panel).toEqual([22, 72]);
+  expect(faces.none).toBeNull();
+});

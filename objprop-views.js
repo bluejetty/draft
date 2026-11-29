@@ -28,6 +28,17 @@ if (!window.DraftObjViews) {
     const widthIn = (Number(fixture?.width) || 0) * 12;
     const depthIn = (Number(fixture?.depth) || 0) * 12;
     const spanIn = view === 'front' ? widthIn : depthIn;
+    // A BUILT-IN (jb, 29 Nov 2026) draws its own face at its own size: its
+    // shelves at their heights, the rod, the side panel's board.
+    const FGb = typeof window !== 'undefined' ? window.DraftFixtureGeometry : null;
+    const built = FGb?.builtInFace ? FGb.builtInFace(fixture, view === 'front' ? 'front' : 'side') : null;
+    if (built) {
+      const at = view === 'front' ? (a => spanIn / 2 + a) : view === 'right' ? (a => a) : (a => spanIn - a);
+      const each = flats => flats.map(flat => flat.map((v, i) => (i % 2 === 0 ? at(v) : v)));
+      const polys = each(built.polys);
+      const heightIn = Math.max(1, ...polys.flatMap(flat => flat.filter((v, i) => i % 2 === 1)));
+      return { widthIn: spanIn, heightIn, sil: each(built.sil), polys, traced: true };
+    }
     const profile = FP && FP.profileFor(fixture?.kind, view === 'front' ? 'front' : 'side');
     // THE FIREPLACE'S FRONT (jb, 27 Nov 2026): its box, the frame round the
     // opening, the glass in it, and the threshold strip on the floor -- the

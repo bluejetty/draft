@@ -1033,6 +1033,13 @@
     color: var(--ink); font-family: var(--font-ui); font-size:11px;
     letter-spacing:0.02em; line-height:1.2; }
   .prop-field:focus { outline:none; border-color: var(--accent); }
+  /* THE BUILT-INS' SHELF LIST (jb, 29 Nov 2026): one row a shelf, top
+     first -- its name, HEIGHT and DEPTH boxes side by side, and an x. */
+  .built-in-shelves { display:flex; flex-direction:column; gap:3px; margin:2px 0 4px; }
+  .built-in-shelf-row { display:grid; grid-template-columns: 44px 1fr 1fr 22px; gap:4px; align-items:center; }
+  .built-in-shelf-row .sel-chip { padding:3px 0; text-align:center; }
+  .built-in-shelf-cap span { font-family: var(--font-ui); font-size:8px; font-weight:600;
+    letter-spacing:0.04em; color: var(--ink-quiet); }
   /* §6's other two surfaces go down the same way the keys do, and the same
      0.35 so one number governs "unavailable" across the whole column. Read as
      computed opacity by the spec, never as the attribute. */
@@ -1983,16 +1990,16 @@
 #floor-pop button.lit { color: var(--accent); border-color: var(--accent); }
 /* THE SINK CHIP'S POP-UP (jb, 27 Nov 2026): the FLOOR key's pop-up look,
    one button per sink beside the BUILD pane's SINK chip. */
-#sink-pop { position:fixed; z-index:40; display:flex; gap:6px; padding:5px; box-sizing:border-box;
+#sink-pop, #built-in-pop { position:fixed; z-index:40; display:flex; gap:6px; padding:5px; box-sizing:border-box;
     background: var(--surface-panel); border:1px solid var(--edge-panel); border-radius:4px;
     box-shadow: 0 16px 44px rgba(0,0,0,0.35); }
-#sink-pop[hidden] { display:none; }
-#sink-pop button { min-width:76px; height:32px; padding:0 8px; border:1px solid var(--edge-panel); border-radius:3px;
+#sink-pop[hidden], #built-in-pop[hidden] { display:none; }
+#sink-pop button, #built-in-pop button { min-width:76px; height:32px; padding:0 8px; border:1px solid var(--edge-panel); border-radius:3px;
     background:none; color: var(--ink-primary); cursor:pointer; white-space:nowrap;
     font-family: var(--font-ui); font-weight:600; font-size:10px; letter-spacing:0.05em; text-transform:uppercase; }
-#sink-pop button:hover, #sink-pop button:focus-visible { border-color: var(--accent); color: var(--accent); outline:none; }
-#sink-pop button.lit { color: var(--accent); border-color: var(--accent); }
-#sink-pop button:disabled { opacity:0.4; cursor:default; }
+#sink-pop button:hover, #sink-pop button:focus-visible, #built-in-pop button:hover, #built-in-pop button:focus-visible { border-color: var(--accent); color: var(--accent); outline:none; }
+#sink-pop button.lit, #built-in-pop button.lit { color: var(--accent); border-color: var(--accent); }
+#sink-pop button:disabled, #built-in-pop button:disabled { opacity:0.4; cursor:default; }
 /* THE UNDERLAY CHIP'S MENU (jb, 13 Nov), the LINE menu's look to the pixel. */
 #underlay-menu { position:fixed; z-index:40; min-width:150px; padding:4px; box-sizing:border-box;
     background: var(--surface-panel); border:1px solid var(--edge-panel); border-radius:4px;

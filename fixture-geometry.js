@@ -541,9 +541,104 @@ if (!window.DraftFixtureGeometry) {
   };
   const CENTRE_TAB_KINDS = Object.freeze(['fireplace']);
 
+  // ── THE BUILT-INS (jb, 28-29 Nov 2026) ──────────────────────────────────
+  //
+  // Wood shelving for pantries and closets, a side panel, a hanging rod:
+  // PANTRY SHELF, CLOSET SHELF, SIDE PANEL and ROD on the BUILD pane's
+  // BUILT-INS chip (BEDROOM row). Each is an ordinary fixture on its wall -- width along
+  // it, depth out from it -- and what makes it a built-in is here: its
+  // heights, its 3/4" board, its rod. Everything in FEET; a key the record
+  // does not carry is the default below (jb's numbers, word for word in
+  // fixture-kinds.js).
+  //   shelves  [{ h, d }] -- each shelf's TOP off the floor, lowest first,
+  //            `d` its own depth (none: the piece's DEPTH)
+  //   rod      null, or { h, off } -- the rod's centre off the floor and
+  //            out from the wall
+  //   panelH   a SIDE PANEL's height
+  // They tuck tight to the wall and the walls each side, no half inch, and
+  // never stand on their side.
+  const BUILT_IN_KINDS = Object.freeze(['pantryshelf', 'closetshelf', 'sidepanel', 'rod']);
+  const SHELF_KINDS = Object.freeze(['pantryshelf', 'closetshelf']);
+  BUILT_IN_KINDS.forEach(kind => { NO_WALL_GAP.add(kind); NO_SIDE_ATTACH.add(kind); });
+  const isBuiltIn = fixture => !!fixture && BUILT_IN_KINDS.includes(typeof fixture === 'string' ? fixture : fixture.kind);
+  const WOOD_FT = 0.75 / 12;
+  const BUILT_IN_DEFAULTS = Object.freeze({
+    pantryShelves: Object.freeze([3, 4.5, 6]),
+    closetShelves: Object.freeze([6]),
+    rodH: 5.5,
+    rodOff: 1,
+    panelH: 6,
+    rodDiaFt: 1.25 / 12,
+  });
+  const posOr = (v, fallback) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : fallback);
+  const builtInParts = fixture => {
+    if (!isBuiltIn(fixture)) return null;
+    const kind = fixture.kind;
+    const depth = posOr(fixture.depth, 0);
+    const thick = posOr(fixture.thick, WOOD_FT);
+    const stack = Array.isArray(fixture.shelves) && fixture.shelves.length
+      ? fixture.shelves
+      : (kind === 'pantryshelf' ? BUILT_IN_DEFAULTS.pantryShelves
+        : kind === 'closetshelf' ? BUILT_IN_DEFAULTS.closetShelves : []).map(h => ({ h }));
+    const shelves = SHELF_KINDS.includes(kind)
+      ? stack.map(sh => ({ h: posOr(sh?.h, 0), d: posOr(sh?.d, depth), own: posOr(sh?.d, 0) > 0 }))
+        .filter(sh => sh.h > 0).sort((p, q) => p.h - q.h)
+      : [];
+    const rod = kind === 'rod'
+      ? { h: posOr(fixture.rodH, BUILT_IN_DEFAULTS.rodH), off: depth }
+      : kind === 'closetshelf' && fixture.rodOn !== false
+        ? { h: posOr(fixture.rodH, BUILT_IN_DEFAULTS.rodH), off: posOr(fixture.rodOff, BUILT_IN_DEFAULTS.rodOff) }
+        : null;
+    const panelH = kind === 'sidepanel' ? posOr(fixture.height, BUILT_IN_DEFAULTS.panelH) : 0;
+    return { kind, depth, thick, shelves, rod, panelH };
+  };
+
+  // ITS FACE IN A SECTION OR ON OBJ / PROP's views, in INCHES, the shape
+  // fixture-profiles.js traces: polylines [a, h, ...], `h` up from the
+  // floor; FRONT with `a` centred on the piece, SIDE with `a` out from the
+  // wall face. `w` is the face's own width, so nothing stretches it; `wood`
+  // says to fill it the colour of wood. Null for anything not a built-in.
+  const builtInFace = (fixture, view) => {
+    const parts = builtInParts(fixture);
+    if (!parts) return null;
+    const front = view === 'front';
+    const widthIn = posOr(fixture.width, 0) * 12;
+    const rect = (x0, x1, y0, y1) => [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0];
+    const t = parts.thick * 12;
+    const polys = [];
+    parts.shelves.forEach(sh => {
+      const top = sh.h * 12;
+      polys.push(front ? rect(-widthIn / 2, widthIn / 2, top - t, top) : rect(0, sh.d * 12, top - t, top));
+    });
+    if (parts.kind === 'sidepanel') {
+      polys.push(front ? rect(-widthIn / 2, widthIn / 2, 0, parts.panelH * 12)
+        : rect(0, parts.depth * 12, 0, parts.panelH * 12));
+    }
+    if (parts.rod) {
+      const r = (BUILT_IN_DEFAULTS.rodDiaFt * 12) / 2, h = parts.rod.h * 12;
+      if (front) {
+        const inset = Math.min(1, widthIn / 4);
+        polys.push(rect(-widthIn / 2 + inset, widthIn / 2 - inset, h - r, h + r));
+      } else {
+        const ring = [];
+        for (let i = 0; i <= 12; i += 1) {
+          const a = (i / 12) * Math.PI * 2;
+          ring.push(parts.rod.off * 12 + Math.cos(a) * r, h + Math.sin(a) * r);
+        }
+        polys.push(ring);
+      }
+    }
+    return { w: front ? widthIn : parts.depth * 12, sil: polys, polys, wood: true };
+  };
+
   window.DraftFixtureGeometry = Object.freeze({
     centreTab,
     CENTRE_TAB_KINDS,
+    BUILT_IN_KINDS,
+    BUILT_IN_DEFAULTS,
+    isBuiltIn,
+    builtInParts,
+    builtInFace,
     fireplaceParts,
     FIREPLACE_OPENING_FT,
     FIREPLACE_HEARTH_FT,

@@ -2489,6 +2489,63 @@ if (!window.DraftRender2D) {
   // A PIECE ATTACHED BY ITS SIDE (fixture-geometry's sideGeometry) is drawn
   // by its own axes, so its symbol faces its front and not the wall.
   const asPiece = geo => (geo && geo.piece ? { ...geo, ...geo.piece } : geo);
+  // ── THE BUILT-INS ON PLAN (jb, 28-29 Nov 2026) ───────────────────────
+  //
+  // As jb's mock-up drew them, approved 29 Nov ("sure light wood good"):
+  //   a SHELF     its outline in a thin line and a light wood fill; a shelf
+  //               shallower than the rest a thin line at its own depth
+  //   a SIDE PANEL  the 3/4" board, wood filled, outlined
+  //   a ROD       a LIGHT DASHED line along the wall at its distance off it
+  //               (jb: "rail should be drawn dashed line", "also lighter line")
+  // A PANTRY SHELF says how many shelves it holds, a CLOSET SHELF "SHELF &
+  // ROD", once the plan is near enough to read them.
+  const WOOD_FILL = 'rgba(214, 178, 122, 0.42)';
+  const WOOD_PANEL_FILL = 'rgba(201, 150, 90, 0.85)';
+  function drawBuiltIn2D(ctx, fixture, env, { P, rect, a0, a1, cBack, cFront, pxPerFt }) {
+    const parts = window.DraftFixtureGeometry.builtInParts(fixture);
+    if (!parts) return;
+    const dir = cFront >= cBack ? 1 : -1;
+    const at = off => cBack + dir * off;
+    const seg = (pa, pb) => { ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke(); };
+    ctx.save();
+    ctx.strokeStyle = env.FIXTURE_COLOR;
+    if (parts.kind === 'sidepanel') {
+      rect(a0, a1, cBack, cFront);
+      ctx.fillStyle = WOOD_PANEL_FILL; ctx.fill();
+      ctx.lineWidth = 0.8; ctx.stroke();
+    } else if (parts.shelves.length) {
+      const deepest = Math.max(...parts.shelves.map(sh => sh.d));
+      rect(a0, a1, cBack, at(deepest));
+      ctx.fillStyle = WOOD_FILL; ctx.fill();
+      ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.save();
+      ctx.lineWidth = 0.5; ctx.globalAlpha *= 0.55;
+      [...new Set(parts.shelves.map(sh => sh.d).filter(d => d < deepest - 1e-6))]
+        .forEach(d => seg(P(a0, at(d)), P(a1, at(d))));
+      ctx.restore();
+    }
+    if (parts.rod) {
+      const inset = Math.min(2 / 12, (a1 - a0) / 4);
+      ctx.save();
+      ctx.lineWidth = 0.8; ctx.globalAlpha *= 0.6; ctx.setLineDash([6, 4]);
+      seg(P(a0 + inset, at(parts.rod.off)), P(a1 - inset, at(parts.rod.off)));
+      ctx.restore();
+    }
+    const word = parts.kind === 'pantryshelf'
+      ? `${parts.shelves.length} ${parts.shelves.length === 1 ? "SHELF" : "SHELVES"}`
+      : parts.kind === 'closetshelf' ? (parts.rod ? 'SHELF & ROD' : 'SHELF') : null;
+    if (word && pxPerFt > 14 && (a1 - a0) * pxPerFt > 50) {
+      const depth = parts.shelves.length ? Math.max(...parts.shelves.map(sh => sh.d)) : 0;
+      const off = parts.rod && parts.rod.off < depth ? (parts.rod.off + depth) / 2 : depth / 2;
+      const c = P((a0 + a1) / 2, at(Math.max(off, 0.25)));
+      ctx.fillStyle = env.FIXTURE_COLOR;
+      ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(word, c.x, c.y);
+    }
+    ctx.restore();
+  }
+
   function drawFixture2D(ctx, toS, fixture, options, wall, env) {
     const geo = asPiece(env.fixtureGeometry(fixture, wall));
     if (!geo) return;
@@ -2579,7 +2636,7 @@ if (!window.DraftRender2D) {
       } else rect(a0, a1, cBack, cFront);
       ctx.fill();
       ctx.save(); ctx.lineWidth = 0.5; ctx.globalAlpha *= 0.45; ctx.stroke(); ctx.restore();
-    } else if (kind !== 'toilet' && !PEDESTAL_KINDS.includes(kind) && !joined) {
+    } else if (kind !== 'toilet' && !PEDESTAL_KINDS.includes(kind) && !joined && !window.DraftFixtureGeometry?.isBuiltIn?.(fixture)) {
       // A FIREPLACE SET INTO ITS WALL opens the wall where it passes: the
       // paper, opaque, first, so the wall's faces and hatch stop at its sides.
       if (kind === 'fireplace' && geo.recess > 0 && env.paperColor) {
@@ -2826,6 +2883,8 @@ if (!window.DraftRender2D) {
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText('PANTRY', c.x, c.y);
       }
+    } else if (window.DraftFixtureGeometry?.isBuiltIn?.(fixture)) {
+      drawBuiltIn2D(ctx, fixture, env, { P, rect, a0, a1, cBack, cFront, pxPerFt });
     } else if (kind === 'closet') {
       // A small room off the host wall: 2x4 side walls (skipped where the run
       // end snugs into an existing crossing wall), a 2x4 front wall carrying a

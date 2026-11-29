@@ -1887,7 +1887,10 @@
       sayOnStrip(`${kind.label} is not on this page yet — it takes a gesture of its own.`);
       return null;
     }
-    const placement = fixturePlacement(at, kind.run ? 0 : (Number(kind.depthFt) || 0) + 0.5);
+    // A BUILT-IN's run reaches as far as the piece does (jb, 29 Nov 2026):
+    // a shelf is pressed where it will be, a foot or so off the wall.
+    const reachAll = !kind.run || window.DraftFixtureGeometry?.isBuiltIn?.(kind.id);
+    const placement = fixturePlacement(at, reachAll ? (Number(kind.depthFt) || 0) + 0.5 : 0);
     // AWAY FROM EVERY WALL, IT DROPS FREE WHERE IT IS PRESSED (Movie, 24
     // Oct: "i can't place the INDUVIDUAL items of the kitchen items manually
     // yet - like STOVE / CABINET / or FRIDGE etc. i'l like to be able to

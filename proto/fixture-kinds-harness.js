@@ -138,8 +138,10 @@ check('and those constants still carry closets.js\u2019s own numbers',
 
 // Only these three take two clicks; a fourth arriving silently would change
 // what a single click does on that kind.
-check('cabinet, vanity and closet are the only runs',
-  K.FIXTURE_KINDS.filter(k => k.run).map(k => k.id).sort().join(',') === 'cabinet,closet,vanity',
+// The built-ins' shelves and rod (jb, 29 Nov 2026) are runs too: two
+// clicks along a wall set their length.
+check('cabinet, vanity, closet and the built-in shelves and rod are the only runs',
+  K.FIXTURE_KINDS.filter(k => k.run).map(k => k.id).sort().join(',') === 'cabinet,closet,closetshelf,pantryshelf,rod,vanity',
   K.FIXTURE_KINDS.filter(k => k.run).map(k => k.id).join(','));
 check('casework is cabinet and vanity',
   K.FIXTURE_KINDS.filter(k => k.casework).map(k => k.id).sort().join(',') === 'cabinet,vanity',

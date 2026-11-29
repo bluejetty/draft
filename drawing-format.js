@@ -583,12 +583,32 @@ if (!window.DraftDrawingFormat) {
   // the island's near edge, so it stands free of the wall but still rides it.
   // The last five are Movie's kitchen pieces (KITCHENITEMS1/2.DXF, 9 Oct).
   const SINK_BOWLS = ['single', 'double', 'right'];
-  const FIXTURE_KINDS = ['cabinet', 'vanity', 'sink', 'fridge', 'stove', 'dish', 'island', 'pantry', 'sinkbase', 'drawerbase', 'doorbase', 'cornerbase', 'tallcab', 'fridge30', 'washer', 'dryer', 'laundrysink', 'mopsink', 'fireplace', 'toilet', 'tub', 'shower', 'stall', 'closet', 'pedestal', 'pedestal30'];
+  const FIXTURE_KINDS = ['cabinet', 'vanity', 'sink', 'fridge', 'stove', 'dish', 'island', 'pantry', 'sinkbase', 'drawerbase', 'doorbase', 'cornerbase', 'tallcab', 'fridge30', 'washer', 'dryer', 'laundrysink', 'mopsink', 'fireplace', 'pantryshelf', 'closetshelf', 'sidepanel', 'rod', 'toilet', 'tub', 'shower', 'stall', 'closet', 'pedestal', 'pedestal30'];
   // `env.drops` like walls, lines, floors and dimensions: a refused record is
   // REPORTED rather than silently gone. MODEL.html re-emits what it refused
   // on save (withRefused), so without this sink a caller that normalises
   // fixtures would delete a drafter's fixture from the file instead of
   // merely declining to act on it.
+  const WOOD_SHELF_KINDS = ['pantryshelf', 'closetshelf'];
+  const builtInRecord = (kind, fixture) => {
+    const out = {};
+    const pos = v => { const n = Number(v); return v !== null && v !== '' && Number.isFinite(n) && n > 0 ? n : null; };
+    if (WOOD_SHELF_KINDS.includes(kind) && Array.isArray(fixture?.shelves)) {
+      const shelves = fixture.shelves.map(raw => {
+        const h = pos(raw?.h);
+        if (h == null) return null;
+        const d = pos(raw?.d);
+        return d == null ? { h } : { h, d };
+      }).filter(Boolean).sort((p, q) => p.h - q.h);
+      if (shelves.length) out.shelves = shelves;
+    }
+    if ((WOOD_SHELF_KINDS.includes(kind) || kind === 'sidepanel') && pos(fixture?.thick) != null) out.thick = pos(fixture.thick);
+    if ((kind === 'closetshelf' || kind === 'rod') && pos(fixture?.rodH) != null) out.rodH = pos(fixture.rodH);
+    if (kind === 'closetshelf' && pos(fixture?.rodOff) != null) out.rodOff = pos(fixture.rodOff);
+    if (kind === 'closetshelf' && fixture?.rodOn === false) out.rodOn = false;
+    if (kind === 'sidepanel' && pos(fixture?.height) != null) out.height = pos(fixture.height);
+    return out;
+  };
   const fixtures = (rawFixtures, levelIds, env = {}) => collectRefusals(
     Array.isArray(rawFixtures) ? rawFixtures : [],
     (Array.isArray(rawFixtures) ? rawFixtures : [])
@@ -650,6 +670,13 @@ if (!window.DraftDrawingFormat) {
         // ATTACHED BY ITS SIDE (jb, 27 Nov 2026: ATTACH TO BACK / LEFT /
         // RIGHT). Only a side is written; no key is its back.
         ...(fixture?.attach === 'left' || fixture?.attach === 'right' ? { attach: fixture.attach } : {}),
+        // THE BUILT-INS' OWN SIZES (jb, 29 Nov 2026), all in feet, each kept
+        // only when said -- no key is fixture-geometry.js builtInParts'
+        // default. `shelves` is every shelf in a PANTRY or CLOSET SHELF, its
+        // top `h` off the floor and, when it has one of its own, its depth
+        // `d`; `thick` the board; `rodH` / `rodOff` / `rodOn` the rod (a
+        // ROD's distance off the wall is its depth); `height` a SIDE PANEL's.
+        ...builtInRecord(kind, fixture),
       };
     }), env.drops).filter(Boolean);
 
