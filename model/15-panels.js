@@ -2775,7 +2775,7 @@
       const before = { ...stair };
       // THE LOCK (jb, 29 Nov 2026): the foot as it stands now, so a held
       // bottom can be put back where it was (stairHoldAfter, model/12).
-      const footWas = stairHoldsFoot(stair) ? (stair.footUV || stairFootUV(stair)) : null;
+      const footWas = stairHoldsFoot(stair) ? stairFootAt(stair) : null;
       Object.assign(stair, patch);
       // THE FORMAT'S OWN RULE, applied here rather than discovered on the next
       // load: `winders: shape === 'L' ? ... : 0`. A U carrying 2 winders would

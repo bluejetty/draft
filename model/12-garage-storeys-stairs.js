@@ -4158,27 +4158,66 @@
     const rx = r.start.x + r.dir.x * r.lenFt - st.start.x, rz = r.start.z + r.dir.z * r.lenFt - st.start.z;
     return { u: rx * f.d.x + rz * f.d.z, v: rx * f.p.x + rz * f.p.z };
   };
-  const stairFootMoved = (a, b) => !a || !b || Math.hypot(a.u - b.u, a.v - b.v) > 1e-4;
-  // SLID SO THE FOOT IS BACK AT `was` (u / v as it stood before): the top
-  // goes where the change sends it. Returns the slide, {x, z}, or null.
+  // THE SAME FOOT ON THE PLAN, and u / v back to the plan in the stair's
+  // frame as it stands now.
+  const stairUVToPlan = (st, uv) => {
+    const f = stairFootFrame(st);
+    return f && uv ? { x: st.start.x + f.d.x * uv.u + f.p.x * uv.v, z: st.start.z + f.d.z * uv.u + f.p.z * uv.v } : null;
+  };
+  // THE FOOT ON THE PLAN and the way the last flight runs down to it.
+  const stairFootAt = st => {
+    const at = stairUVToPlan(st, stairFootUV(st));
+    if (!at) return null;
+    const SG = window.DraftStairGeometry;
+    let parts = null;
+    try { parts = SG.stairPlanParts(st, SG.stairCurrentLayout(st, stairLevels())); } catch (_) { parts = null; }
+    const r = parts?.runs?.[parts.runs.length - 1];
+    return r ? { x: at.x, z: at.z, dx: r.dir.x, dz: r.dir.z } : { x: at.x, z: at.z };
+  };
+  // PUT BACK SO THE BOTTOM STEP IS WHERE IT WAS AND THE LAST FLIGHT RUNS THE
+  // WAY IT DID (jb, 29 Nov 2026: "lock the bottom and change direction of
+  // top", "if i lock bottom and then change from L to U the extra turn will
+  // go to the top"): the stair is turned about its top until its last
+  // flight runs as before, then slid until the foot is back. A plan point,
+  // not u / v, because a change of TURN mirrors the frame. `was` without a
+  // way (a floor height changed under it) is only slid. Returns the slide
+  // of the top, {x, z}, or null when nothing moved.
   const stairSlideToFoot = (st, was) => {
-    const now = stairFootUV(st), f = stairFootFrame(st);
-    if (!was || !now || !f) return null;
-    const du = was.u - now.u, dv = was.v - now.v;
-    if (Math.hypot(du, dv) < 1e-6) return null;
-    const by = { x: f.d.x * du + f.p.x * dv, z: f.d.z * du + f.p.z * dv };
+    if (!was) return null;
+    let now = stairFootAt(st);
+    if (!now) return null;
+    let turned = false;
+    if (Number.isFinite(was.dx) && Number.isFinite(now.dx)) {
+      const ang = Math.atan2(was.dz, was.dx) - Math.atan2(now.dz, now.dx);
+      if (Math.abs(Math.sin(ang)) > 1e-9 || Math.cos(ang) < 0) {
+        const c = Math.cos(ang), sn = Math.sin(ang);
+        const ex = st.end.x - st.start.x, ez = st.end.z - st.start.z;
+        st.end = { ...st.end, x: st.start.x + ex * c - ez * sn, z: st.start.z + ex * sn + ez * c };
+        turned = true;
+        now = stairFootAt(st);
+        if (!now) return null;
+      }
+    }
+    const by = { x: was.x - now.x, z: was.z - now.z };
+    if (!turned && Math.hypot(by.x, by.z) < 1e-6) return null;
     st.start = { ...st.start, x: st.start.x + by.x, z: st.start.z + by.z };
     st.end = { ...st.end, x: st.end.x + by.x, z: st.end.z + by.z };
     return by;
   };
-  // THE LOCK ITSELF, after a change: `was` the foot's u / v before it.
+  // THE LOCK ITSELF, after a change: `was` the foot on the plan before it.
   // 'both' with the foot moved is refused (the sentence handed back);
   // 'bottom' slides the stair so the foot is where it was. Either way the
   // foot now is kept for the next time.
   const STAIR_BOTH_LOCKED_SAID = 'STAIR -- TOP and BOTTOM are both locked, and that change would move the bottom. Unlock one in OBJ / PROP (LOCK) to make it.';
   const stairHoldAfter = (st, was) => {
     const hold = stairHoldOf(st);
-    if (hold === 'both' && was && stairFootMoved(was, stairFootUV(st))) return { why: STAIR_BOTH_LOCKED_SAID };
+    if (hold === 'both' && was) {
+      const now = stairFootAt(st);
+      if (!now || Math.hypot(now.x - was.x, now.z - was.z) > 1e-4
+        || (Number.isFinite(was.dx) && Math.hypot((now.dx ?? 0) - was.dx, (now.dz ?? 0) - was.dz) > 1e-4)) {
+        return { why: STAIR_BOTH_LOCKED_SAID };
+      }
+    }
     const by = hold === 'bottom' || hold === 'both' ? stairSlideToFoot(st, was) : null;
     const now = stairHoldsFoot(st) ? stairFootUV(st) : null;
     if (now) st.footUV = now; else delete st.footUV;
@@ -4196,7 +4235,7 @@
     (drawing?.stairs || []).forEach(st => {
       if (!st || !stairHoldsFoot(st)) return;
       if (!st.footUV) { const now = stairFootUV(st); if (now) st.footUV = now; return; }
-      const by = stairSlideToFoot(st, st.footUV);
+      const by = stairSlideToFoot(st, stairUVToPlan(st, st.footUV));
       if (!by) return;
       const now = stairFootUV(st);
       if (now) st.footUV = now;
@@ -4232,7 +4271,7 @@
       ...(stair.lock ? { lock: JSON.parse(JSON.stringify(stair.lock)) } : {}) };
     const hole = stairWellOf(stair).hole;
     const holeBefore = hole ? { ...hole } : null;
-    const footWas = !follow && stairHoldsFoot(stair) ? (stair.footUV || stairFootUV(stair)) : null;
+    const footWas = !follow && stairHoldsFoot(stair) ? stairFootAt(stair) : null;
     let why = change(stair);
     if (!why && !follow) why = stairHoldAfter(stair, footWas).why || null;
     else if (!why && stairHoldsFoot(stair)) { const now = stairFootUV(stair); if (now) stair.footUV = now; }

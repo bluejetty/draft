@@ -60,7 +60,7 @@ async function open(page, file = house()) {
     paint();
   }, STAIR_ID);
 }
-const r3 = v => Math.round(v * 1000) / 1000;
+const r3 = v => Math.round(v * 1000) / 1000 + 0;
 // The top nosing, and the middle of the last flight's bottom riser.
 const ends = page => page.evaluate(id => {
   const SG = window.DraftStairGeometry;
@@ -191,4 +191,49 @@ test('BOTTOM locked holds when the risers change under it (a floor height elsewh
   const st = saved.stairs.find(s => Number(s.id) === STAIR_ID);
   expect(st.holdEnd).toBe('bottom');
   expect(Number.isFinite(st.footUV.u) && Number.isFinite(st.footUV.v)).toBe(true);
+});
+
+test('BOTTOM locked, TURN RIGHT to TURN LEFT: the bottom step stays where it was, the top swings to the other side', async ({ page }) => {
+  // jb: "lock the bottom and change direction of top should work i think".
+  await open(page);
+  await pick(page);
+  await lockChip(page, 'bottom').click();
+  await lockChip(page, 'top').click();
+  for (let i = 0; i < 2; i += 1) await stepsMore(page).click();
+  const was = await ends(page);
+  await page.locator('[data-prop-row="turn"] [data-prop-value="left"]').first().click();
+  const now = await ends(page);
+  expect(near(now.foot, was.foot), `foot held: ${JSON.stringify([was.foot, now.foot])}`).toBe(true);
+  expect([r3(now.way.x), r3(now.way.z)], 'bottom flight runs the same way').toEqual([r3(was.way.x), r3(was.way.z)]);
+  expect(near(now.top, was.top), 'the top moved to the other side').toBe(false);
+  // And back again: the stair is where it started.
+  await page.locator('[data-prop-row="turn"] [data-prop-value="right"]').first().click();
+  const back = await ends(page);
+  expect(near(back.foot, was.foot) && near(back.top, was.top)).toBe(true);
+});
+
+test('BOTTOM locked, L to U: the bottom flight keeps its spot and its way; the extra turn goes to the top', async ({ page }) => {
+  // jb: "so if i lock bottom and then change from L to U the extra turn will go to the top right".
+  await open(page, house(uStair({ shape: 'L' })));
+  await pick(page);
+  await lockChip(page, 'bottom').click();
+  await lockChip(page, 'top').click();
+  const was = await ends(page);
+  await page.locator('[data-prop-row="shape"] [data-prop-value="U"]').first().click();
+  const now = await ends(page);
+  expect(near(now.foot, was.foot), `foot held: ${JSON.stringify([was.foot, now.foot])}`).toBe(true);
+  expect([r3(now.way.x), r3(now.way.z)], 'bottom flight runs the same way').toEqual([r3(was.way.x), r3(was.way.z)]);
+  expect(near(now.top, was.top)).toBe(false);
+  // L turned the other way: the bottom flight still runs as it did.
+  await page.locator('[data-prop-row="shape"] [data-prop-value="L"]').first().click();
+  const l = await ends(page);
+  await page.locator('[data-prop-row="turn"] [data-prop-value="left"]').first().click();
+  const lLeft = await ends(page);
+  expect(near(lLeft.foot, l.foot)).toBe(true);
+  expect([r3(lLeft.way.x), r3(lLeft.way.z)]).toEqual([r3(l.way.x), r3(l.way.z)]);
+  // UNDO x3 puts it back where it began.
+  await page.keyboard.press('Escape');
+  for (let i = 0; i < 3; i += 1) await page.locator('#model-undo').click();
+  const back = await ends(page);
+  expect(near(back.top, was.top) && near(back.foot, was.foot)).toBe(true);
 });
