@@ -175,6 +175,8 @@
   }
   .btn:hover:not(:disabled) { border-color: var(--accent-mark); color: var(--accent-mark); }
   .btn:disabled { cursor: default; color: var(--ink-quiet); opacity: .5; }
+  .undo-pair { display: flex; gap: 6px; margin-bottom: 10px; }
+  .undo-pair .btn { flex: 1; }
   .empty { font-size: 11px; color: var(--ink-quiet); line-height: 1.45; margin: 0; }
   .band-list { display: flex; flex-direction: column; gap: 4px; }
   /* FINISH THICKNESS & TEXTURE */
@@ -287,6 +289,16 @@
         <button type="button" id="elev-fit" class="elev-fit" hidden
           title="FIT — show the whole house again (0)">FIT</button></div>
       <div class="rail right">
+        <!-- UNDO AND REDO (28 Nov 2026 audit: "EXT. FINISH has no UNDO", and
+             a special shape was gone the moment x, Delete this special or
+             Backspace was pressed). One step per change written to the
+             drawing -- a finish picked, a band nudged, a special drawn,
+             dragged or deleted, a roof edit. Ctrl+Z / Ctrl+Y as on REAL
+             ESTATE PLAN. -->
+        <div class="undo-pair">
+          <button type="button" id="ef-undo" class="btn" disabled title="Undo the last change (Ctrl+Z)">UNDO</button>
+          <button type="button" id="ef-redo" class="btn" disabled title="Redo (Ctrl+Y)">REDO</button>
+        </div>
         <p class="rail-title">Wall finish</p>
         <p class="empty" id="pick-note">Click a wall on the elevation.</p>
         <!-- A DORMER'S GABLE WALL (Movie, 18 Oct: "'gable wall in the
@@ -1275,7 +1287,59 @@
       // house flattened by this page writing its own snapshot over it. Only
       // `walls` and `roofs` go back, which is all this page touches.
       let queue = Promise.resolve();
-      const save = () => {
+      // ── UNDO / REDO ───────────────────────────────────────────────────
+      // EVERY CHANGE ALREADY ENDS IN save(), so that is where the step is
+      // taken: what this page writes back (walls, roofs, finish settings) is
+      // compared with what it last wrote, and a difference puts the old one
+      // on the UNDO list. A drag that edits the wall live and saves once on
+      // release is one step, from where the drag began.
+      const editSnap = () => JSON.stringify({ walls: drawing?.walls || [], roofs: drawing?.roofs || [],
+        finishSettings: drawing?.finishSettings || null });
+      const history = { undo: [], redo: [], last: null };
+      const syncUndo = () => {
+        const u = document.getElementById('ef-undo'), r = document.getElementById('ef-redo');
+        if (u) u.disabled = !history.undo.length;
+        if (r) r.disabled = !history.redo.length;
+      };
+      const takeStep = () => {
+        if (!drawing) return;
+        const now = editSnap();
+        if (history.last != null && now !== history.last) {
+          history.undo.push(history.last);
+          if (history.undo.length > 100) history.undo.shift();
+          history.redo.length = 0;
+        }
+        history.last = now;
+        syncUndo();
+      };
+      const putBack = (text, word) => {
+        const was = JSON.parse(text);
+        drawing.walls = was.walls;
+        drawing.roofs = was.roofs;
+        // NULL, NOT DELETED: save() reads null as "write it off the drawing",
+        // so undoing the first thickness change clears it from the store too.
+        drawing.finishSettings = was.finishSettings;
+        history.last = text;
+        env = null;
+        rebuild();
+        paintProps();
+        writeOut(`${word} Saved with the drawing.`);
+        syncUndo();
+      };
+      const undoStep = () => {
+        if (!drawing || !history.undo.length) return false;
+        history.redo.push(history.last);
+        putBack(history.undo.pop(), 'Undone.');
+        return true;
+      };
+      const redoStep = () => {
+        if (!drawing || !history.redo.length) return false;
+        history.undo.push(history.last);
+        putBack(history.redo.pop(), 'Redone.');
+        return true;
+      };
+      const save = () => { takeStep(); writeOut(); };
+      const writeOut = (done = 'Saved with the drawing.') => {
         queue = queue.catch(() => {}).then(async (tries = 3) => {
           const store = window.SharedFileStore;
           if (!store) return;
@@ -1292,14 +1356,15 @@
           const merged = { ...base, walls: drawing.walls, roofs: drawing.roofs,
             // Each finish's thickness and texture (jb, 27 Nov 2026).
             ...(drawing.finishSettings ? { finishSettings: drawing.finishSettings } : {}) };
+          if (drawing.finishSettings === null) delete merged.finishSettings;
           const file = new File([JSON.stringify(merged)], 'drawing.json',
             { type: 'application/json' });
           try { await store.saveSharedFile(file, BUCKET, { ifRev: at.rev }); }
           catch (error) {
-            if (error?.stale && tries > 0) return save();
+            if (error?.stale && tries > 0) return writeOut(done);
             throw error;
           }
-          say('Saved with the drawing.');
+          say(done);
         }).catch(error => {
           console.warn('Unable to save the finishes:', error);
           say('Could not save — is browser storage available?');
@@ -2301,6 +2366,17 @@
         }),
       };
       rebuild();
+      history.last = editSnap();
+      document.getElementById('ef-undo').addEventListener('click', undoStep);
+      document.getElementById('ef-redo').addEventListener('click', redoStep);
+      window.addEventListener('keydown', event => {
+        const t = event.target;
+        if (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return;
+        if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+        const key = event.key.toLowerCase();
+        if (key === 'z' && !event.shiftKey) { event.preventDefault(); undoStep(); }
+        else if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); redoStep(); }
+      });
       say(cuts.length ? 'Click a wall on the elevation to clad it.'
         : 'This drawing has no walls to clad yet.');
 
