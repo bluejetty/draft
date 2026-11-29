@@ -4119,72 +4119,91 @@
   // UNDO for the lot. A stair the drafter has touched is his, not AUTO
   // STAIR's suggestion any more.
   // THE OFFICE'S LEAST WIDTH (STANDARDS, STAIRS; 36" by default).
-  // ── WHICH END OF A STAIR STAYS PUT (jb, 29 Nov 2026) ──────────────────
+  // ── WHICH PART OF A STAIR STAYS PUT: LOCK (jb, 29 Nov 2026) ───────────
   //
   // "when it changes the tops of the stairs appear locked, but i should have
-  // had the bottoms locked because they aren't alligned now" -- and "a lock
-  // for top and bottom in OBJ PROP where the 2 are locked together or free".
+  // had the bottoms locked because they aren't alligned now", then "or maybe
+  // it would be actually better to LOCK the Lower landing or upper landing
+  // ... if the landing is locked then i can add and subtract stairs and
+  // won't effect the landing", and "lock landings LOWER / UPPER".
+  //
   // A stair is laid from its TOP NOSING (`start`): its flights, landings and
-  // the steps between are all worked out from there, so any change to them
-  // moves the bottom. `holdEnd` says which end stays put instead:
-  //   absent / 'top'  the top (as it always was -- jb: "make top default")
-  //   'bottom'        the foot of the last flight; the top takes up the change
-  //   'both'          neither; a change that would move the foot is refused
-  //   'free'          nothing held -- laid from the top, as today
-  // `footUV` is where the foot stood from the top nosing, along the flight
-  // (u) and toward the turn (v), the last time the stair was right. A floor
-  // height changed elsewhere (jb: "2 ok lets try it") re-derives the risers
-  // at paint time; holdStairFeet puts the foot back there, the well going
+  // the steps between are all worked out from there, so any change moves
+  // everything below the top. `holdEnd` picks the ONE part that stays put:
+  //   absent / 'top'  the top nosing, as always (jb: "make top default")
+  //   'upper'         the upper landing (an L's one landing)
+  //   'lower'         a U's lower landing
+  //   'bottom'        the foot of the last flight
+  // The part held keeps its place on the plan AND its way -- the flight
+  // into it runs as it did -- so a change of TURN or of SHAPE swings the
+  // rest about it (jb: "lock the bottom and change direction of top";
+  // "if i lock bottom and then change from L to U the extra turn will go to
+  // the top"). `holdUV` is where the held part stood from the top nosing,
+  // along the flight (u) and toward the turn (v), the last time the stair
+  // was right: a floor height changed elsewhere re-derives the risers at
+  // paint time, and holdStairFeet puts the part back there, the well going
   // along with the top. Moved, turned or flipped, u and v ride with the
   // stair, so only a change of its own shape is taken up.
-  const STAIR_HOLD_ENDS = ['top', 'bottom', 'both', 'free'];
-  const stairHoldOf = st => (STAIR_HOLD_ENDS.includes(st?.holdEnd) ? st.holdEnd : 'top');
-  const stairHoldsFoot = st => ['bottom', 'both'].includes(stairHoldOf(st));
+  const STAIR_HOLDS = ['top', 'upper', 'lower', 'bottom'];
+  const stairHoldOf = st => (STAIR_HOLDS.includes(st?.holdEnd) ? st.holdEnd : 'top');
+  const stairHoldsPart = st => stairHoldOf(st) !== 'top';
   const stairFootFrame = st => {
     const dx = st.end.x - st.start.x, dz = st.end.z - st.start.z, len = Math.hypot(dx, dz);
     if (len < 1e-9) return null;
     const d = { x: dx / len, z: dz / len }, s = st.turn === 'left' ? -1 : 1;
     return { d, p: { x: -d.z * s, z: d.x * s } };
   };
-  // THE FOOT: the middle of the last flight's bottom riser, in u / v.
-  const stairFootUV = st => {
+  // THE HELD PART ON THE PLAN and the way a flight beside it runs: the
+  // bottom riser's middle (last flight), or a landing's outside corner. A
+  // landing asked of
+  // a stair that has none (drawn straight) holds nothing.
+  const stairHeldAt = st => {
     if (!st?.start || !st?.end) return null;
+    const hold = stairHoldOf(st);
+    if (hold === 'top') return null;
     const SG = window.DraftStairGeometry;
     let parts = null;
     try { parts = SG.stairPlanParts(st, SG.stairCurrentLayout(st, stairLevels())); } catch (_) { parts = null; }
-    const r = parts?.runs?.[parts.runs.length - 1];
+    const runs = parts?.runs || [];
+    const last = runs[runs.length - 1];
+    if (!last) return null;
+    if (hold === 'bottom') {
+      return { x: last.start.x + last.dir.x * last.lenFt, z: last.start.z + last.dir.z * last.lenFt,
+        dx: last.dir.x, dz: last.dir.z };
+    }
+    const lands = parts.landings || [];
+    const land = hold === 'upper' ? lands[0] : lands[lands.length - 1];
+    // The landing's OUTSIDE corner where the flight beside it meets it: an
+    // upper landing's first corner (the outer edge of the flight onto it), a
+    // U's lower landing's last (the outer edge of the flight off it). The
+    // inside corners move when steps are put between the two.
+    const p = hold === 'upper' || lands.length < 2 ? land?.poly?.[0] : land?.poly?.[3];
+    if (!p) return null;
+    // The way: the flight onto an upper landing, the flight off a lower one
+    // -- neither turns when steps are put between the two.
+    const way = hold === 'upper' ? runs[0] : last;
+    return { x: p.x, z: p.z, dx: way.dir.x, dz: way.dir.z };
+  };
+  const stairPlanToUV = (st, at) => {
     const f = stairFootFrame(st);
-    if (!r || !f) return null;
-    const rx = r.start.x + r.dir.x * r.lenFt - st.start.x, rz = r.start.z + r.dir.z * r.lenFt - st.start.z;
+    if (!f || !at) return null;
+    const rx = at.x - st.start.x, rz = at.z - st.start.z;
     return { u: rx * f.d.x + rz * f.d.z, v: rx * f.p.x + rz * f.p.z };
   };
-  // THE SAME FOOT ON THE PLAN, and u / v back to the plan in the stair's
-  // frame as it stands now.
   const stairUVToPlan = (st, uv) => {
     const f = stairFootFrame(st);
     return f && uv ? { x: st.start.x + f.d.x * uv.u + f.p.x * uv.v, z: st.start.z + f.d.z * uv.u + f.p.z * uv.v } : null;
   };
-  // THE FOOT ON THE PLAN and the way the last flight runs down to it.
-  const stairFootAt = st => {
-    const at = stairUVToPlan(st, stairFootUV(st));
-    if (!at) return null;
-    const SG = window.DraftStairGeometry;
-    let parts = null;
-    try { parts = SG.stairPlanParts(st, SG.stairCurrentLayout(st, stairLevels())); } catch (_) { parts = null; }
-    const r = parts?.runs?.[parts.runs.length - 1];
-    return r ? { x: at.x, z: at.z, dx: r.dir.x, dz: r.dir.z } : { x: at.x, z: at.z };
-  };
-  // PUT BACK SO THE BOTTOM STEP IS WHERE IT WAS AND THE LAST FLIGHT RUNS THE
-  // WAY IT DID (jb, 29 Nov 2026: "lock the bottom and change direction of
-  // top", "if i lock bottom and then change from L to U the extra turn will
-  // go to the top"): the stair is turned about its top until its last
-  // flight runs as before, then slid until the foot is back. A plan point,
-  // not u / v, because a change of TURN mirrors the frame. `was` without a
-  // way (a floor height changed under it) is only slid. Returns the slide
-  // of the top, {x, z}, or null when nothing moved.
-  const stairSlideToFoot = (st, was) => {
+  const stairHeldUV = st => stairPlanToUV(st, stairHeldAt(st));
+  // PUT BACK SO THE HELD PART IS WHERE IT WAS AND RUNS THE WAY IT DID: the
+  // stair is turned about its top until the flight into the part runs as
+  // before, then slid until the part is back. A plan point, not u / v,
+  // because a change of TURN mirrors the frame. `was` without a way (a floor
+  // height changed under it) is only slid. Returns the slide of the top,
+  // {x, z}, or null when nothing moved.
+  const stairSlideToHeld = (st, was) => {
     if (!was) return null;
-    let now = stairFootAt(st);
+    let now = stairHeldAt(st);
     if (!now) return null;
     let turned = false;
     if (Number.isFinite(was.dx) && Number.isFinite(now.dx)) {
@@ -4194,7 +4213,7 @@
         const ex = st.end.x - st.start.x, ez = st.end.z - st.start.z;
         st.end = { ...st.end, x: st.start.x + ex * c - ez * sn, z: st.start.z + ex * sn + ez * c };
         turned = true;
-        now = stairFootAt(st);
+        now = stairHeldAt(st);
         if (!now) return null;
       }
     }
@@ -4204,23 +4223,13 @@
     st.end = { ...st.end, x: st.end.x + by.x, z: st.end.z + by.z };
     return by;
   };
-  // THE LOCK ITSELF, after a change: `was` the foot on the plan before it.
-  // 'both' with the foot moved is refused (the sentence handed back);
-  // 'bottom' slides the stair so the foot is where it was. Either way the
-  // foot now is kept for the next time.
-  const STAIR_BOTH_LOCKED_SAID = 'STAIR -- TOP and BOTTOM are both locked, and that change would move the bottom. Unlock one in OBJ / PROP (LOCK) to make it.';
+  // THE LOCK ITSELF, after a change: `was` the held part on the plan before
+  // it. The stair is put back so the part is where it was, and the part as
+  // it now stands is kept for the next time.
   const stairHoldAfter = (st, was) => {
-    const hold = stairHoldOf(st);
-    if (hold === 'both' && was) {
-      const now = stairFootAt(st);
-      if (!now || Math.hypot(now.x - was.x, now.z - was.z) > 1e-4
-        || (Number.isFinite(was.dx) && Math.hypot((now.dx ?? 0) - was.dx, (now.dz ?? 0) - was.dz) > 1e-4)) {
-        return { why: STAIR_BOTH_LOCKED_SAID };
-      }
-    }
-    const by = hold === 'bottom' || hold === 'both' ? stairSlideToFoot(st, was) : null;
-    const now = stairHoldsFoot(st) ? stairFootUV(st) : null;
-    if (now) st.footUV = now; else delete st.footUV;
+    const by = stairHoldsPart(st) ? stairSlideToHeld(st, was) : null;
+    const now = stairHoldsPart(st) ? stairHeldUV(st) : null;
+    if (now) st.holdUV = now; else delete st.holdUV;
     return { by };
   };
   // A WELL CUT FOR THE TOP, slid along with it.
@@ -4229,52 +4238,54 @@
     if (!hole || !Array.isArray(hole.points)) return;
     hole.points = hole.points.map(pt => ({ ...pt, x: pt.x + by.x, z: pt.z + by.z }));
   };
-  // EVERY PAINT: a held foot that drifted because the floor heights moved
+  // EVERY PAINT: a held part that drifted because the floor heights moved
   // under it (no edit of the stair's own) is put back.
   const holdStairFeet = () => {
     (drawing?.stairs || []).forEach(st => {
-      if (!st || !stairHoldsFoot(st)) return;
-      if (!st.footUV) { const now = stairFootUV(st); if (now) st.footUV = now; return; }
-      const by = stairSlideToFoot(st, stairUVToPlan(st, st.footUV));
+      if (!st || !stairHoldsPart(st)) return;
+      if (!st.holdUV) { const now = stairHeldUV(st); if (now) st.holdUV = now; return; }
+      const by = stairSlideToHeld(st, stairUVToPlan(st, st.holdUV));
       if (!by) return;
-      const now = stairFootUV(st);
-      if (now) st.footUV = now;
+      const now = stairHeldUV(st);
+      if (now) st.holdUV = now;
       slideStairWell(st, by);
     });
   };
-  // THE LOCK ROW'S CHIPS: TOP and BOTTOM each on or off. One UNDO.
-  const setStairHoldEnd = (stair, end, on) => {
-    const hold = stairHoldOf(stair);
-    const top = end === 'top' ? on : hold === 'top' || hold === 'both';
-    const bottom = end === 'bottom' ? on : hold === 'bottom' || hold === 'both';
-    const next = top && bottom ? 'both' : top ? 'top' : bottom ? 'bottom' : 'free';
+  // THE LOCK ROW: one pick. One UNDO.
+  const STAIR_HOLD_SAID = {
+    top: 'STAIR LOCK -- TOP: the top stays put; a change is taken up below it.',
+    upper: 'STAIR LOCK -- UPPER LANDING: the landing stays put; steps added above it move the top, below it the bottom.',
+    lower: 'STAIR LOCK -- LOWER LANDING: the landing stays put; steps added above it move the top, below it the bottom.',
+    bottom: 'STAIR LOCK -- BOTTOM: the bottom stays put and the top (and its well) takes up a change.',
+  };
+  const stairHoldName = st => ({ upper: (st.shape || 'straight') === 'L' ? 'its landing' : 'its upper landing',
+    lower: 'its lower landing', bottom: 'its bottom' }[stairHoldOf(st)] || 'its top');
+  const setStairHoldEnd = (stair, hold) => {
+    const next = STAIR_HOLDS.includes(hold) ? hold : 'top';
     const before = { ...stair };
     if (next === 'top') delete stair.holdEnd; else stair.holdEnd = next;
-    const foot = stairHoldsFoot(stair) ? stairFootUV(stair) : null;
-    if (foot) stair.footUV = foot; else delete stair.footUV;
+    const now = stairHoldsPart(stair) ? stairHeldUV(stair) : null;
+    if (now) stair.holdUV = now; else delete stair.holdUV;
     undoStack.push({ kind: 'props', edits: [{ item: stair, before }] });
     markDirty();
     paint();
-    sayOnStrip({
-      top: 'STAIR LOCK -- TOP: the top stays put and the bottom takes up a change.',
-      bottom: 'STAIR LOCK -- BOTTOM: the bottom stays put and the top (and its well) takes up a change.',
-      both: 'STAIR LOCK -- TOP and BOTTOM: neither end moves; a change that would move one is refused.',
-      free: 'STAIR LOCK -- FREE: nothing held; a change is laid from the top, as before.',
-    }[next] + ' UNDO puts it back.');
+    const said = next === 'upper' && (stair.shape || 'straight') === 'L'
+      ? STAIR_HOLD_SAID.upper.replace('UPPER LANDING', 'LANDING') : STAIR_HOLD_SAID[next];
+    sayOnStrip(`${said} UNDO puts it back.`);
     return true;
   };
   const stairMinWidthIn = () => window.DraftStairGeometry.STAIR_MIN_WIDTH_IN;
   // `follow`: the stair is being lined up with another (CHANGE BOTH
-  // FLIGHTS), so its own LOCK does not hold it -- its foot is only noted.
+  // FLIGHTS), so its own LOCK does not hold it -- where its part stands is only noted.
   const editStair = (stair, change, { follow = false } = {}) => {
     const before = { ...stair, start: { ...stair.start }, end: { ...stair.end },
       ...(stair.lock ? { lock: JSON.parse(JSON.stringify(stair.lock)) } : {}) };
     const hole = stairWellOf(stair).hole;
     const holeBefore = hole ? { ...hole } : null;
-    const footWas = !follow && stairHoldsFoot(stair) ? stairFootAt(stair) : null;
+    const heldWas = !follow && stairHoldsPart(stair) ? stairHeldAt(stair) : null;
     let why = change(stair);
-    if (!why && !follow) why = stairHoldAfter(stair, footWas).why || null;
-    else if (!why && stairHoldsFoot(stair)) { const now = stairFootUV(stair); if (now) stair.footUV = now; }
+    if (!why && !follow) stairHoldAfter(stair, heldWas);
+    else if (!why && stairHoldsPart(stair)) { const now = stairHeldUV(stair); if (now) stair.holdUV = now; }
     if (why) {
       Object.keys(stair).forEach(key => { if (!(key in before)) delete stair[key]; });
       Object.assign(stair, before);
