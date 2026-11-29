@@ -1521,6 +1521,7 @@
       });
       if (!best) return null;
       const { wall, storey } = best;
+      const wx0 = wall.end.x - wall.start.x, wz0 = wall.end.z - wall.start.z, wLen0 = Math.hypot(wx0, wz0);
       let sill = storey.floorBottom;
       try { sill = CV.faceSillFt(env, { level: storey, garage: null }, stack); } catch (e) { /* the floor's underside */ }
       const plate = storey.wallTop;
@@ -1533,7 +1534,11 @@
       const atPlate = WT.finishAtFt({ ...wall, finishBands: bands }, plate - 0.01, lines);
       const own = id => (id && WT.finishById(id).id === id ? id : null);
       const lowId = own(wall.heelFinish), highId = own(wall.gableFinish);
+      // The pattern runs along the wall from the wall's own start, as its
+      // finish skin does (finishSkin), so the courses carry on up the gable.
+      const tex = { ax: { x: wx0 / wLen0, z: wz0 / wLen0 }, ox: wall.start.x, oz: wall.start.z };
       return {
+        tex,
         cut: base + Math.max(0, raise),
         low: { id: lowId || atPlate.id, colour: lowId ? finishColour(lowId, null) : finishColour(atPlate.id, atPlate.color) },
         high: { id: highId || atPlate.id, colour: highId ? finishColour(highId, null) : finishColour(atPlate.id, atPlate.color) },
@@ -2685,7 +2690,9 @@
     const fasciaFt = roofFasciaFt(roof);
     // What the fascia wears (jb, 13 Nov 2026: FASCIA finish), PFM unless set.
     const WTs = window.DraftWallTypes;
-    const fasciaColour = FINISH_COLOURS[WTs && WTs.fasciaFinishIdOf ? WTs.fasciaFinishIdOf(roof) : 'pfm'] || COLOURS.fascia;
+    // Its colour is the roof's FASCIA COLOUR (jb, 29 Nov 2026: "solid based
+    // on what the user selects"), white unless picked, whatever the finish.
+    const fasciaColour = WTs && WTs.fasciaColourOf ? hexRgb(WTs.fasciaColourOf(roof)) : COLOURS.fascia;
     for (let i = 0; i < n; i += 1) {
       const kind = edges[i] || 'eave';
       if (kind !== 'eave' && kind !== 'gable') continue;
@@ -2747,7 +2754,17 @@
       surfaceAlong(roof, list, eave, wa, wb, inward, G, null, alsoLists).forEach(whole => {
         // An inch under the roof, so its top never shares a plane with the
         // roof sheathing (the two would flicker through each other).
-        const st = whole.map(s => ({ t: s.t, top: s.y - 1 / 12, foot: Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12)) }));
+        // jb, 29 Nov 2026: "the back fascia looks like it is 2 colors, the
+        // darker color coming through in diag lines". With no (or less than
+        // a board's thickness of) rake overhang the gable stands in the
+        // fascia's own face, and the two painted in one spot came out in
+        // stripes. There the gable stops at the fascia's foot, as the
+        // elevation draws it: the board covers the top of the gable.
+        // (PRINT MODEL keeps the old top: its pieces are welded into one
+        // solid, where the overlap ties the gable to the roof.)
+        const underBoard = !PRINT && over < FASCIA_THICK_FT + 0.01;
+        const topOf = s => (underBoard ? s.y - fasciaFt : s.y - 1 / 12);
+        const st = whole.map(s => ({ t: s.t, top: topOf(s), foot: Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12)) }));
         openPieces(st).forEach(run => {
           if (!run.some(s => s.top > s.foot + 0.6)) return;   // nothing to fill under a near-flat run
           const ring = tidyRing(ringOf(run), len).map(q => wat(q.t, q.y));
@@ -2763,7 +2780,20 @@
               if (poly.length < 3) return;
               const n0 = out.length;
               slab(poly, inward, GABLE_THICK_FT, 'gable', w.colour, out);
-              for (let k = n0; k < out.length; k += 1) out[k].wears = w.id;
+              // jb, 29 Nov 2026: "can we add the HATCH pattern for the cedar
+              // shake" -- the gable wears its finish's texture (shake,
+              // siding...) on its faces, not a flat colour.
+              const WTt = window.DraftWallTypes;
+              const textured = wear.tex && w.id && w.id !== 'pfm'
+                && (WTt && WTt.finishTextureOn ? WTt.finishTextureOn(w.id) : true);
+              for (let k = n0; k < out.length; k += 1) {
+                out[k].wears = w.id;
+                if (!textured) continue;
+                const nn = normalOf(out[k].pts);
+                if (Math.abs(nn.x * inward.x + nn.z * inward.z) < 0.7) continue;
+                out[k].finish = w.id;
+                out[k].tex = wear.tex;
+              }
             });
           }
           counts.gables = (counts.gables || 0) + 1;

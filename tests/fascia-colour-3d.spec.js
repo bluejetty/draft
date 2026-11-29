@@ -1,0 +1,108 @@
+// SOLID FASCIA, ITS COLOUR, AND THE SHAKE HATCH ON A 3D GABLE.
+//
+// jb, 29 Nov 2026, TIMBER house in WALK, back wall, PLAIN painter: "can we
+// add the HATCH pattern for the cedar shake, also the back fasica looks like
+// it is 2 colors. and the darker color is coming through in diag lines ...
+// the fascia of the roofs should be solid based on what the user selects for
+// the 5.5" fascia material/color ... Make default color white and lets allow
+// black and then a colorbar for now".
+//
+// Causes: with no rake overhang the gable triangle stood in the rake board's
+// own face, the two painted in one spot came out in stripes; the gable wore
+// its finish's colour but not its texture.
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const TIMBER = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timberhouse-notches.draft'), 'utf8'));
+
+const open = async page => {
+  await page.goto('/viewer/index.html?painter=plain');
+  await page.waitForSelector('body[data-ready="1"]');
+};
+
+test('the fascia is white unless picked, BLACK or any colour when picked, kept in the file', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(saved => {
+    const M = window.DraftHouseMesh, DF = window.DraftDrawingFormat;
+    const colours = d => [...new Set(M.build(d).faces.filter(f => f.kind === 'fascia').map(f => f.colour.join(',')))];
+    const plain = JSON.parse(JSON.stringify(saved));
+    plain.roofs.forEach(r => { delete r.fasciaColor; });
+    const black = JSON.parse(JSON.stringify(plain));
+    black.roofs.forEach(r => { r.fasciaColor = '#1f2022'; });
+    const kept = DF.roofs([{ ...plain.roofs[0], fasciaColor: '#AA3311' }], new Set(plain.levels.map(l => l.id)))[0];
+    const junk = DF.roofs([{ ...plain.roofs[0], fasciaColor: 'red' }], new Set(plain.levels.map(l => l.id)))[0];
+    return { white: colours(plain), black: colours(black), kept: kept.fasciaColor, junk: 'fasciaColor' in junk };
+  }, TIMBER);
+  expect(r.white).toEqual(['255,255,255']);
+  expect(r.black).toEqual(['31,32,34']);
+  expect(r.kept).toBe('#aa3311');
+  expect(r.junk).toBe(false);
+});
+
+test('a gable with no rake overhang stops under the board, so the two never share a face', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(saved => {
+    const faces = window.DraftHouseMesh.build(saved).faces;
+    const plane = f => {
+      const n = window.DraftHouseMesh.normalOf(f.pts);
+      if (Math.abs(n.y) > 0.3) return null;
+      const p = f.pts[0];
+      return { n, d: n.x * p.x + n.z * p.z };
+    };
+    // Every corner of a gable face lying in the outer face of a rake board
+    // must sit a board's depth under the board's top there.
+    let overlaps = 0;
+    const boards = faces.filter(f => f.kind === 'fascia').map(f => ({ f, pl: plane(f) })).filter(b => b.pl);
+    // The board's top over a point `s` along it (highest crossing of its outline).
+    const topAt = (pts, along, s) => {
+      let y = -Infinity;
+      pts.forEach((q, i) => {
+        const n = pts[(i + 1) % pts.length];
+        const a = along(q), b = along(n);
+        if ((a - s) * (b - s) > 0 || Math.abs(a - b) < 1e-9) return;
+        y = Math.max(y, q.y + (n.y - q.y) * (s - a) / (b - a));
+      });
+      return y;
+    };
+    faces.filter(f => f.kind === 'gable').forEach(g => {
+      const pl = plane(g);
+      if (!pl) return;
+      boards.forEach(({ f, pl: bp }) => {
+        if (Math.abs(Math.abs(pl.n.x * bp.n.x + pl.n.z * bp.n.z) - 1) > 1e-3) return;
+        if (Math.abs(pl.d * Math.sign(pl.n.x * bp.n.x + pl.n.z * bp.n.z) - bp.d) > 1e-3) return;
+        const along = q => q.x * bp.n.z - q.z * bp.n.x;
+        g.pts.forEach(q => {
+          const top = topAt(f.pts, along, along(q));
+          if (Number.isFinite(top) && q.y > top - 5.5 / 12 + 1e-3) overlaps += 1;
+        });
+      });
+    });
+    return { overlaps, gables: faces.filter(f => f.kind === 'gable').length };
+  }, TIMBER);
+  expect(r.gables).toBeGreaterThan(0);
+  expect(r.overlaps).toBe(0);
+});
+
+test('a cedar shake gable wears the shake texture, along its wall', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(saved => {
+    const d = JSON.parse(JSON.stringify(saved));
+    d.walls.forEach(w => { if ((w.view || 'plan') === 'plan') w.gableFinish = 'shake'; });
+    const faces = window.DraftHouseMesh.build(d).faces.filter(f => f.kind === 'gable');
+    const shake = faces.filter(f => f.wears === 'shake');
+    const off = window.DraftHouseMesh.build({ ...d, finishSettings: { shake: { texture: false } } }).faces
+      .filter(f => f.kind === 'gable' && f.tex);
+    return {
+      shake: shake.length,
+      textured: shake.filter(f => f.tex && f.finish === 'shake').length,
+      axisLevel: shake.filter(f => f.tex).every(f => Math.abs(Math.hypot(f.tex.ax.x, f.tex.ax.z) - 1) < 1e-6),
+      off: off.length,
+    };
+  }, TIMBER);
+  expect(r.shake).toBeGreaterThan(0);
+  expect(r.textured).toBeGreaterThan(0);
+  expect(r.axisLevel).toBe(true);
+  expect(r.off, 'TEXTURE IN 3D off for shake: plain').toBe(0);
+});
