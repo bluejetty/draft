@@ -688,6 +688,7 @@
       doorType: entry.type,
       doorStyle: entry.style,
       doorLeaf: entry.leaf || null,
+      ...(entry.look ? { look: { ...entry.look } } : {}),
       ...(entry.style === 'garden' ? { gardenWindowWidth: gardenWindowFt } : {}),
       ...(entry.style === 'sidelight' ? (() => {
         const p = window.DraftGeometry2D.sidelightPanelsFt({ width: openingSizes.door,

@@ -4606,6 +4606,10 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
   // MORE WILL COME ("later on i'm sure i will need to add alot more
   // properties for doors"), and an entry is where a new one goes.
   const inches = list => Object.freeze(list.map(n => n / 12));
+  // The HALF GLASS doors come SLATE, frame and door (jb, 29 Nov 2026: "make
+  // them SLATE trim and door material"): their own SPECIAL look, put on the
+  // door when it is picked (drawing-format OPENING_COLOURS 'slate').
+  const SLATE_DOOR_LOOK = Object.freeze({ frameColor: '#4a5058', slabColor: '#4a5058' });
   const DOOR_CATALOG = Object.freeze([
     { id: 'ext-single', type: 'ext', style: 'single', label: 'EXT – TYP.', sizes: inches([32, 34, 36]), defaultFt: 36 / 12 },
     // A HALF GLASS door (jb, 29 Nov 2026: "make the top panel glass bottom
@@ -4613,14 +4617,14 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     // as a new door"): glass over a lock rail at the handle, two panels and
     // a centre stile under it. A leaf of its own (`leaf`), on a plain door or
     // a SIDELIGHT's; doorLeafPartsFt draws it for the elevations and 3D.
-    { id: 'ext-halfglass', type: 'ext', style: 'single', leaf: 'halfglass', label: 'EXT – HALF GLASS', sizes: inches([32, 34, 36]), defaultFt: 36 / 12 },
+    { id: 'ext-halfglass', type: 'ext', style: 'single', leaf: 'halfglass', look: SLATE_DOOR_LOOK, label: 'EXT – HALF GLASS', sizes: inches([32, 34, 36]), defaultFt: 36 / 12 },
     { id: 'ext-slide', type: 'ext', style: 'slide', label: 'EXT – SLIDER', sizes: inches([60, 72, 96]), defaultFt: 60 / 12 },
     { id: 'ext-french', type: 'ext', style: 'french', label: 'EXT – FRENCH', sizes: inches([48, 60, 72]), defaultFt: 60 / 12 },
     { id: 'ext-garden', type: 'ext', style: 'garden', label: 'EXT – GARDEN', sizes: inches([60, 72]), defaultFt: 60 / 12 },
     // A DOOR WITH ITS SIDELIGHTS (Movie, 24 Oct): a 36" leaf and a 14" light
     // by default, one side or both.
     { id: 'ext-sidelight', type: 'ext', style: 'sidelight', label: 'EXT – SIDELIGHT', sizes: inches([50, 64]), defaultFt: 50 / 12 },
-    { id: 'ext-sidelight-halfglass', type: 'ext', style: 'sidelight', leaf: 'halfglass', label: 'EXT – SIDELIGHT HALF GLASS', sizes: inches([50, 64]), defaultFt: 50 / 12 },
+    { id: 'ext-sidelight-halfglass', type: 'ext', style: 'sidelight', leaf: 'halfglass', look: SLATE_DOOR_LOOK, label: 'EXT – SIDELIGHT HALF GLASS', sizes: inches([50, 64]), defaultFt: 50 / 12 },
     { id: 'int-single', type: 'int', style: 'single', label: 'INT – TYP.', sizes: inches([24, 28, 30, 32, 34, 36]), defaultFt: 30 / 12 },
     { id: 'int-pocket', type: 'int', style: 'pocket', label: 'INT – POCKET', sizes: inches([24, 28, 30, 32, 36]), defaultFt: 30 / 12 },
     { id: 'int-barn', type: 'int', style: 'barn', label: 'INT – BARN', sizes: inches([30, 36, 42]), defaultFt: 36 / 12 },

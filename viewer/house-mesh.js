@@ -42,9 +42,9 @@
     // much of it covers what is behind (both painters use it).
     glass: [118, 168, 212],
     door: [150, 106, 72],
-    // A door's knob and pulls: brass, which reads on a white door and on a
-    // dark slate one alike.
-    hardware: [186, 152, 80],
+    // A door's knob and pulls: brushed aluminium (jb, 29 Nov 2026: "the
+    // handles BRUSSED ALUMN").
+    hardware: [196, 200, 204],
     overhead: [232, 232, 226],
     deck: [176, 150, 116],
     ground: [139, 156, 104],

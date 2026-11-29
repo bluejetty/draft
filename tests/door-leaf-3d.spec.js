@@ -61,6 +61,9 @@ test('the leaf rule: a framed panel, or HALF GLASS with its lock rail at the kno
       glass: glass.panels.map(p => [p.glass, ...inches(p)]),
       rails: glass.members.length,
       catalog: G.DOOR_CATALOG.filter(e => e.leaf).map(e => [e.id, e.style, e.label]),
+      // jb: "make them SLATE trim and door material".
+      slate: G.DOOR_CATALOG.filter(e => e.leaf).map(e => [e.id, e.look.frameColor, e.look.slabColor]),
+      slateListed: window.DraftDrawingFormat.OPENING_COLOURS.some(([id, hex]) => id === 'slate' && hex === '#4a5058'),
       leafOf: [G.doorLeafOf({ doorLeaf: 'halfglass' }), G.doorLeafOf({ doorLeaf: 'halfglass', doorStyle: 'french' }),
         G.doorLeafOf({ doorLeaf: 'halfglass', garage: true }), G.doorLeafOf({})],
       entry: G.doorCatalogEntry({ type: 'door', doorType: 'ext', doorStyle: 'sidelight', doorLeaf: 'halfglass' }).id,
@@ -76,6 +79,8 @@ test('the leaf rule: a framed panel, or HALF GLASS with its lock rail at the kno
   // it to the top rail, two panels under it each side of a 4" centre stile.
   expect(got.glass).toEqual([[false, 4, 16, 4, 33], [false, 20, 32, 4, 33], [true, 4, 32, 39, 76]]);
   expect(got.rails).toBe(6);   // two stiles, top and bottom rail, lock rail, centre stile
+  expect(got.slate).toEqual([['ext-halfglass', '#4a5058', '#4a5058'], ['ext-sidelight-halfglass', '#4a5058', '#4a5058']]);
+  expect(got.slateListed).toBe(true);
   expect(got.catalog).toEqual([['ext-halfglass', 'single', 'EXT – HALF GLASS'],
     ['ext-sidelight-halfglass', 'sidelight', 'EXT – SIDELIGHT HALF GLASS']]);
   expect(got.leafOf).toEqual(['halfglass', 'panel', 'panel', 'panel']);
@@ -83,7 +88,7 @@ test('the leaf rule: a framed panel, or HALF GLASS with its lock rail at the kno
   expect(got.read).toBe('halfglass');
 });
 
-test('3D: the sidelight leaf has its stiles and rails and a brass knob on the latch side, 3 ft up, both faces', async ({ page }) => {
+test('3D: the sidelight leaf has its stiles and rails and a brushed aluminium knob on the latch side, 3 ft up, both faces', async ({ page }) => {
   await viewer(page);
   const { all } = await doorFaces(page, drawing());
   // The leaf runs from the hinge at x = 10 - 25" to 36" on; the light after.

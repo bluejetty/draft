@@ -170,10 +170,13 @@ test('DOOR list: EXT – SIDELIGHT HALF GLASS keeps the unit and its lights, and
   await kind.selectOption('ext-sidelight-halfglass');
   let d = (await saved(page)).fenestrations[0];
   expect([d.doorStyle, d.doorLeaf, d.sidelightSides, r2(d.width * 12)]).toEqual(['sidelight', 'halfglass', 'both', 64]);
+  // SLATE frame and door (jb: "make them SLATE trim and door material").
+  expect(d.look).toEqual({ frameColor: '#4a5058', slabColor: '#4a5058' });
   await expect(page.locator('#props-slot [data-prop-select="door"]')).toHaveValue('ext-sidelight-halfglass');
   await page.locator('#props-slot [data-prop-select="door"]').selectOption('ext-sidelight');
   d = (await saved(page)).fenestrations[0];
   expect([d.doorStyle, d.doorLeaf || null, r2(d.width * 12)]).toEqual(['sidelight', null, 64]);
+  expect(d.look, 'the untouched slate goes with it').toBeUndefined();
 });
 
 test('the door tool: EXT – HALF GLASS is placed as a 36" single with the HALF GLASS leaf', async ({ page }) => {
@@ -187,6 +190,7 @@ test('the door tool: EXT – HALF GLASS is placed as a 36" single with the HALF 
   await page.waitForTimeout(150);
   const d = (await saved(page)).fenestrations[0];
   expect([d.doorStyle, d.doorLeaf, r2(d.width * 12)]).toEqual(['single', 'halfglass', 36]);
+  expect(d.look).toEqual({ frameColor: '#4a5058', slabColor: '#4a5058' });
 });
 
 // 3D (jb, 28 Nov 2026): a sidelight door was one wood slab the width of the

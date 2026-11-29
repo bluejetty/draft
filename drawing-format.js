@@ -418,6 +418,9 @@ if (!window.DraftDrawingFormat) {
   });
   const OPENING_COLOURS = Object.freeze([
     ['white', '#f4f3ee'], ['black', '#26282a'], ['bronze', '#5b4a3a'], ['almond', '#e6dcc4'], ['grey', '#8d9196'],
+    // SLATE (jb, 29 Nov 2026: "make them SLATE trim and door"), the HALF
+    // GLASS doors' own colour.
+    ['slate', '#4a5058'],
   ]);
   const OPENING_FRAME_IN = Object.freeze({ standard: 2, min: 1, max: 6 });
   const OPENING_LOOK_DEFAULTS = Object.freeze({ frameMaterial: 'vinyl', frameIn: 2, mullionMaterial: 'same' });
