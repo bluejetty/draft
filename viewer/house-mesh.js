@@ -1302,7 +1302,11 @@
         // ceiling and inside of stair opening default to WHITE (GYP
         // Painted)"): the floor's top stays wood, what is seen from below
         // is painted board.
-        holedSlab(insetRing(ring, 0.02), holes, storey.floorBottom, storey.floorTop, 'floor', COLOURS.floor, faces, COLOURS.drywall);
+        // The 1/4" inset keeps the floor's edge off the wall faces on screen;
+        // a PRINT is welded into one solid, and the inset can fold a short
+        // jog in the outline back over itself (MOVIE's corner garage), so a
+        // print floor takes the ring as drawn.
+        holedSlab(PRINT ? ring : insetRing(ring, 0.02), holes, storey.floorBottom, storey.floorTop, 'floor', COLOURS.floor, faces, COLOURS.drywall);
       }
       counts.floors += 1;
     }
@@ -1927,9 +1931,27 @@
     if (!traps.length) return;
     // WELDED: a band corner that lands part way along a neighbour's edge (or
     // a side's) is put into that edge too, so the solid has no T-joints and
-    // closes for PRINT.
+    // closes for PRINT. The ring's and holes' own corners go in the pool
+    // too: a band can run straight past one (TIMBER's floor strip at a 2 1/2"
+    // notch did), and the side wall there is split at it, so the band's top
+    // and bottom must be as well or the slab is left open (jb, 29 Nov 2026).
     const pool = [];
-    traps.forEach(t => t.forEach(p => { if (!pool.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 1e-7)) pool.push(p); }));
+    const toPool = p => { if (!pool.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 1e-7)) pool.push(p); };
+    [ring, ...holes, ...traps].forEach(t => t.forEach(toPool));
+    // And where a hole's edge CROSSES the ring's (or another hole's), so the
+    // side walls stop there and the band edges meet them (a hood's floor).
+    const segs = [];
+    [ring, ...holes].forEach(l => l.forEach((a, i) => segs.push([a, l[(i + 1) % l.length]])));
+    for (let i = 0; i < segs.length; i += 1) {
+      for (let j = i + 1; j < segs.length; j += 1) {
+        const [p, p2] = segs[i], [q, q2] = segs[j];
+        const rx = p2.x - p.x, rz = p2.z - p.z, sx = q2.x - q.x, sz = q2.z - q.z;
+        const den = rx * sz - rz * sx;
+        if (Math.abs(den) < 1e-12) continue;
+        const t = ((q.x - p.x) * sz - (q.z - p.z) * sx) / den, u = ((q.x - p.x) * rz - (q.z - p.z) * rx) / den;
+        if (t > 1e-7 && t < 1 - 1e-7 && u > 1e-7 && u < 1 - 1e-7) toPool({ x: p.x + rx * t, z: p.z + rz * t });
+      }
+    }
     const between = (a, b) => {
       const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz;
       if (!(L2 > 1e-14)) return [];

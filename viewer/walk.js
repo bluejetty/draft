@@ -12,8 +12,8 @@
 //   the left and right arrows         turn
 //   drag                              look round, up and down
 //   Shift                             walk faster
-//   the thumb pad (bottom left)       walk on a tablet; push it to the side and
-//                                     you turn that way; drag elsewhere looks
+//   the thumb pad (bottom centre,     walk on a tablet; push it to the side and
+//     its foot under the bone)        you turn that way; drag elsewhere looks
 //   Esc, or WALK again                back to turning the house round
 //
 // THE HOUSE HOLDS YOU UP AND STOPS YOU. It is read from the same faces the
@@ -226,13 +226,16 @@
   // to 3 ft is stepped onto.
   const stepUp = () => (walker.kind === 'stair' ? STEP_UP : STEP_UP_GROUND);
 
+  // The LENS slider's walking lens (lens.js), FOV until it is moved.
+  const walkLens = () => { const l = V().state.lens; return l && l.walk > 0 ? l.walk : FOV; };
+
   function cameraOf() {
     const eye = { x: walker.x, y: walker.feet + EYE, z: walker.z };
     const cp = Math.cos(rad(walker.pitch)), sp = Math.sin(rad(walker.pitch));
     const sy = Math.sin(rad(walker.yaw)), cy = Math.cos(rad(walker.yaw));
     return {
       target: { x: eye.x - LEAD * cp * sy, y: eye.y - LEAD * sp, z: eye.z - LEAD * cp * cy },
-      yaw: walker.yaw, pitch: walker.pitch, dist: LEAD, fov: FOV,
+      yaw: walker.yaw, pitch: walker.pitch, dist: LEAD, fov: walkLens(),
     };
   }
 

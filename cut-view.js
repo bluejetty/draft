@@ -4067,7 +4067,11 @@ if (!window.DraftCutView) {
   function drawSectionFixtures(env, ctx, cut, axis, stack, X, Y, pxPerFt, C) {
     const FP = window.DraftFixtureProfiles, FG = window.DraftFixtureGeometry;
     if (!FP || !FG || typeof env.fixtures !== 'function') return;
-    const fixtures = (env.fixtures() || []).filter(fx => fx && FP.profileFor(fx.kind, 'front'));
+    // A BUILT-IN (jb, 29 Nov 2026: "yes show on sections") has no traced
+    // face: fixture-geometry.js builds its own from its shelves, rod and
+    // board, at its own width and depth, filled the colour of wood.
+    const faceFor = (fx, view) => (FG.builtInFace && FG.builtInFace(fx, view)) || FP.profileFor(fx.kind, view);
+    const fixtures = (env.fixtures() || []).filter(fx => fx && faceFor(fx, 'front'));
     if (!fixtures.length) return;
     const walls = typeof env.walls === 'function' ? env.walls() || [] : [];
     const dir = cut.dirVec || { x: -axis.z, z: axis.x };
@@ -4093,7 +4097,7 @@ if (!window.DraftCutView) {
       const dirC = geo.frontOff >= geo.backOff ? 1 : -1;
       const out = { x: f.nx * dirC, z: f.nz * dirC };
       const view = sectionFixtureView(out, dir);
-      const profile = FP.profileFor(fx.kind, view);
+      const profile = faceFor(fx, view);
       if (!profile) return;
       const a0 = geo.tub ? geo.tubAlongStart : geo.alongStart;
       const a1 = geo.tub ? geo.tubAlongEnd : geo.alongEnd;
@@ -4137,12 +4141,15 @@ if (!window.DraftCutView) {
             }
           });
         };
-        trace(profile.sil || []); ctx.fill();
+        if (profile.wood) {
+          ctx.save(); ctx.fillStyle = SECTION_WOOD_FILL; trace(profile.sil || []); ctx.fill(); ctx.restore();
+        } else { trace(profile.sil || []); ctx.fill(); }
         trace(profile.polys); ctx.stroke();
       });
     });
     ctx.restore();
   }
+  const SECTION_WOOD_FILL = '#d9b98a';
 
   // ── STAIRS IN A SECTION ───────────────────────────────────────────────
   //

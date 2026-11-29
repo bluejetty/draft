@@ -59,6 +59,11 @@
       /* On a phone the SECTION row wraps rather than running off the side. */
       #tools .chips { flex-wrap: wrap; }
       #cut-at { width: 180px; accent-color: var(--chip-lit); }
+      #lens-group { flex-wrap: wrap; max-width: 100%; }
+      #lens { width: 140px; max-width: 40vw; accent-color: var(--chip-lit); }
+      .lens-end { font-size: 12px; opacity: 0.75; letter-spacing: 0.05em; }
+      #lens-read { font-size: 14px; min-width: 6.5em; }
+      header #lens-normal { font-size: 14px; padding: 2px 9px; }
       #status { flex: 1 1 260px; text-align: right; font-size: 15px; opacity: 0.9; min-width: 0; }
       #status.warn { color: var(--warn); opacity: 1; }
       #painter-note { font-size: 13px; opacity: 0.8; }
@@ -118,13 +123,18 @@
       }
       #embed-bar button { font-size: 11px; padding: 1px 6px; line-height: 1.4; }
       /* THE WALKTHROUGH (walk.js, jb 28 Nov 2026). Picking where to stand:
-         a crosshair. Walking: the thumb pad, bottom left, for a tablet (a
-         mouse can push it too). */
+         a crosshair. Walking: the thumb pad for a tablet (a mouse can push
+         it too). jb, 29 Nov 2026: "move the joystick to centered with the
+         bone button, and it can slide under the button (cover the bottom of
+         th joystick with the bone button)". So it sits bottom centre, a step
+         below the bone so the bone covers its foot; the bone (#bone-foot,
+         z-index 6, later in the page) stays on top and takes its own clicks,
+         and the knob at rest sits clear above it. */
       #stage.walk-picking canvas { cursor: crosshair; }
       body[data-walking="1"] #stage canvas { cursor: move; }
       body[data-walking="1"] #help { display: none; }
       #walk-pad {
-        position: absolute; left: 22px; bottom: 22px; z-index: 6; width: 120px; height: 120px; border-radius: 50%;
+        position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 5; width: 120px; height: 120px; border-radius: 50%;
         background: rgba(15, 42, 74, 0.28); border: 2px solid rgba(15, 42, 74, 0.55);
         display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab;
       }
@@ -323,6 +333,9 @@
         body:not([data-embed="1"]) #tools button { font-size: 15px; padding: 4px 10px; }
         body:not([data-embed="1"]) #walk, body:not([data-embed="1"]) #pad-tab { flex: 1 1 100%; }
         body:not([data-embed="1"]) #cut-at { flex: 1 1 100%; width: auto; }
+        /* The LENS slider runs the bar's width, WIDE and TELE at its ends. */
+        body:not([data-embed="1"]) #lens { flex: 1 1 0; width: auto; min-width: 0; }
+        body:not([data-embed="1"]) #lens-read { flex: 1 1 auto; }
         body:not([data-embed="1"]) #painter-note { flex: 0 0 100%; }
         body:not([data-embed="1"]) #status { flex: none; margin-top: auto; text-align: left; font-size: 14px; }
       }
@@ -354,6 +367,15 @@
       <span class="grp" role="group" aria-label="Walk through">
         <span class="gl">WALK THROUGH</span>
         <button id="walk" type="button" title="Walk through the house at eye height: click where to stand, then W/S or the arrows walk and dragging looks round (Esc stops)" disabled>WALK</button>
+      </span>
+      <!-- THE LENS (lens.js, jb 29 Nov 2026): how wide the camera sees. -->
+      <span class="chips" role="group" aria-label="Lens" id="lens-group">
+        <span class="label">LENS</span>
+        <span class="lens-end">WIDE</span>
+        <input id="lens" type="range" min="-100" max="-15" step="1" value="-40" aria-label="How wide the camera lens is" />
+        <span class="lens-end">TELE</span>
+        <span id="lens-read">40&deg; NORMAL</span>
+        <button type="button" id="lens-normal" class="lit" title="Back to the usual lens">NORMAL</button>
       </span>
       <span class="chips" role="group" aria-label="Painter">
         <span class="label">PAINTER</span>
@@ -408,7 +430,7 @@
       </section>
       <section id="print" class="panel" role="dialog" aria-label="Print model" hidden>
         <h2>PRINT MODEL</h2>
-        <p class="note">For a 3D printer: every part a closed solid, the windows and doors open, walls and roofs at least 1.2&nbsp;mm thick. Prints the levels that are on; a SECTION cut is not printed.</p>
+        <p class="note">For a 3D printer: each piece one closed solid a print shop can take, the windows and doors open, walls and roofs at least 1.2&nbsp;mm thick. Prints the levels that are on; a SECTION cut is not printed.</p>
         <div class="chips" role="group" aria-label="Scale">
           <span class="label">SCALE</span>
           <span id="print-scales"></span>
@@ -624,6 +646,7 @@
     <script src="paint-webgl.js"></script>
     <script src="viewer.js"></script>
     <script src="walk.js"></script>
+    <script src="lens.js"></script>
     <script src="walk-doors.js"></script>
     <script src="../calc-engine.js"></script>
     <script src="notepad.js"></script>
