@@ -3236,6 +3236,186 @@
     if (next.some(v => v > 0)) roof.edgeHeelIn = next; else delete roof.edgeHeelIn;
     return null;
   };
+  // ── THE ROOF'S OWN WALLS: GABLE WALLS AND SIDE WALLS (jb, 29 Nov 2026) ──
+  //
+  // "can we make the 'line drawn' gable on the roof plan a real editable
+  // 'gable wall'" -- "and the side walls too - for when the heel is raised
+  // (and also when not raised they will just have a 0 height)".
+  //
+  // They are kept WITH THEIR ROOF EDGE, not as wall records: the elevations,
+  // sections and 3D already stand a gable wall on the edge's wall line (the
+  // edge in by `edgeOverhang`) and climb a side wall by its RAISE HEEL, so
+  // the edge's numbers ARE the walls and every view keeps agreeing.
+  //
+  // A GABLE WALL MOVES, THE ROOF EDGE STAYS (jb's pick). Its SET BACK is
+  // that edge's overhang taken from the roof edge inward, so the rake keeps
+  // its place and the overhang grows or shrinks to match -- the other way
+  // round from OVERHANG, THIS EDGE, which keeps the wall and moves the eave.
+  const setGableSetBack = (roof, index, ft) => {
+    const G = window.DraftGeometry2D;
+    const max = window.DraftDrawingFormat.ROOF_OVERHANG_MAX_FT;
+    if (!(ft >= 0) || ft > max) return `A gable wall sets back 0 to ${max}' from the roof edge.`;
+    const pts = roof.points.map(pt => ({ x: pt.x, z: pt.z }));
+    if (pts.some((pt, i) => {
+      const next = pts[(i + 1) % pts.length];
+      return Math.hypot(next.x - pt.x, next.z - pt.z) < 1e-6;
+    })) return 'This roof has an edge of no length, so its wall line cannot be found.';
+    const want = roofOverhangs(roof).map((v, i) => (i === index ? ft : v));
+    const footprint = G.offsetOutlineVariable(pts, want.map(v => -v));
+    if (footprint.some(pt => !Number.isFinite(pt.x) || !Number.isFinite(pt.z))
+      || Math.sign(ringArea(footprint)) !== Math.sign(ringArea(pts))
+      || Math.abs(ringArea(footprint)) < 1e-6) {
+      return 'That set back runs the gable wall past the other side of the roof.';
+    }
+    roof.footprint = footprint.map(pt => ({ x: pt.x, y: 0, z: pt.z }));
+    roof.edgeOverhang = want;
+    roof.follows = 'none';
+    return null;
+  };
+  // A roof edge's wall line: the edge in by its own overhang (the same ring
+  // the roof plan's inner gable stroke is drawn on).
+  const roofWallLine = (roof, index) => {
+    const G = window.DraftGeometry2D;
+    const pts = roof?.points || [];
+    const n = pts.length;
+    if (n < 3 || index == null || index >= n) return null;
+    const overs = roofOverhangs(roof);
+    const ring = overs.some(v => v > 0) ? G.offsetOutlineVariable(pts.map(pt => ({ x: pt.x, z: pt.z })), overs.map(v => -v)) : pts;
+    const a = ring[index], b = ring[(index + 1) % n];
+    if (!a || !b || ![a.x, a.z, b.x, b.z].every(Number.isFinite)) return null;
+    return { a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, over: overs[index] };
+  };
+  // A click near a GABLE wall line set back from its edge picks that wall
+  // (an edge with no overhang is its own wall line, so the edge pick has it).
+  let roofWallPicked = false;
+  const roofWallNear = (roof, worldPt) => {
+    const G = window.DraftGeometry2D;
+    let best = null, bestD = SELECT_GRAB_PX / view.scale;
+    (roof?.points || []).forEach((_, index) => {
+      if (roofEdgeKind(roof.edges?.[index]) !== 'gable') return;
+      const line = roofWallLine(roof, index);
+      if (!line || !(line.over > 1e-6)) return;
+      const { d } = G.pointToSegment(worldPt, { start: line.a, end: line.b });
+      if (d < bestD) { bestD = d; best = index; }
+    });
+    return best;
+  };
+  // The plan walls a roof wall line stands on: parallel, within 7" of the
+  // line, and overlapping it, on the highest storey that has any.
+  const wallsUnderRoofLine = line => {
+    if (!line) return [];
+    const lx = line.b.x - line.a.x, lz = line.b.z - line.a.z;
+    const len = Math.hypot(lx, lz);
+    if (!(len > 1e-6)) return [];
+    const ux = lx / len, uz = lz / len;
+    const levels = drawing?.levels || [];
+    const found = (drawing?.walls || []).filter(wall => {
+      if (!wall?.start || !wall?.end || (wall.view || 'plan') !== 'plan') return false;
+      const wx = wall.end.x - wall.start.x, wz = wall.end.z - wall.start.z;
+      const wl = Math.hypot(wx, wz);
+      if (!(wl > 1e-6) || Math.abs((wx * uz - wz * ux) / wl) > 0.02) return false;
+      const off = pt => Math.abs((pt.x - line.a.x) * uz - (pt.z - line.a.z) * ux);
+      if (off(wall.start) > 0.6 || off(wall.end) > 0.6) return false;
+      const t = pt => (pt.x - line.a.x) * ux + (pt.z - line.a.z) * uz;
+      const lo = Math.min(t(wall.start), t(wall.end)), hi = Math.max(t(wall.start), t(wall.end));
+      return Math.min(hi, len) - Math.max(lo, 0) > 0.25;
+    });
+    if (!found.length) return [];
+    const rank = wall => {
+      const i = levels.findIndex(l => Number(l.id) === Number(wall.levelId));
+      return i < 0 ? Infinity : i;
+    };
+    const top = Math.min(...found.map(rank));
+    return found.filter(wall => rank(wall) === top);
+  };
+  // ON THE WALL BELOW: the nearest wall under the roof that runs along this
+  // gable, inward from its edge -- the set back that stands the gable on it
+  // (jb's TIMBER: the porch roof's gable out at the deck's edge, the 2nd
+  // floor wall two feet back).
+  const gableSetBackOntoWall = (roof, index) => {
+    const pts = roof?.points || [];
+    const n = pts.length;
+    const a = pts[index], b = pts[(index + 1) % n];
+    if (!a || !b) return null;
+    const lx = b.x - a.x, lz = b.z - a.z;
+    const len = Math.hypot(lx, lz);
+    if (!(len > 1e-6)) return null;
+    const ux = lx / len, uz = lz / len;
+    const sign = ringArea(pts) > 0 ? 1 : -1;
+    // Into the roof: the left of a ring of positive area in x/z.
+    const inx = -uz * sign, inz = ux * sign;
+    const inside = p => {
+      let hit = false;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const pi = pts[i], pj = pts[j];
+        if ((pi.z > p.z) !== (pj.z > p.z)
+          && p.x < (pj.x - pi.x) * (p.z - pi.z) / (pj.z - pi.z) + pi.x) hit = !hit;
+      }
+      return hit;
+    };
+    const max = window.DraftDrawingFormat.ROOF_OVERHANG_MAX_FT;
+    let best = null;
+    (drawing?.walls || []).forEach(wall => {
+      if (!wall?.start || !wall?.end || (wall.view || 'plan') !== 'plan') return;
+      const wx = wall.end.x - wall.start.x, wz = wall.end.z - wall.start.z;
+      const wl = Math.hypot(wx, wz);
+      if (!(wl > 1e-6) || Math.abs((wx * uz - wz * ux) / wl) > 0.02) return;
+      const d = (wall.start.x - a.x) * inx + (wall.start.z - a.z) * inz;
+      if (!(d > 0.05) || d > max) return;
+      const t = pt => (pt.x - a.x) * ux + (pt.z - a.z) * uz;
+      const lo = Math.min(t(wall.start), t(wall.end)), hi = Math.max(t(wall.start), t(wall.end));
+      if (Math.min(hi, len) - Math.max(lo, 0) < Math.min(len * 0.5, 2)) return;
+      const mid = { x: (wall.start.x + wall.end.x) / 2, z: (wall.start.z + wall.end.z) / 2 };
+      if (!inside(mid)) return;
+      if (best == null || d < best) best = d;
+    });
+    return best == null ? null : Math.round(best * 96) / 96;
+  };
+  // What a roof wall wears, read off the walls under it: GABLE finish for a
+  // gable wall, HEEL BAND finish for a side wall ('' = same as the wall).
+  const roofWallFinishRow = (roof, index, key) => {
+    const WT = window.DraftWallTypes;
+    const row = document.createElement('div');
+    row.dataset.propRow = 'roof wall finish';
+    const name = document.createElement('div');
+    name.className = 'props-title';
+    name.textContent = 'FINISH';
+    row.append(name);
+    const under = wallsUnderRoofLine(roofWallLine(roof, index));
+    if (!under.length || !WT || !Array.isArray(WT.EXTERIOR_FINISHES)) {
+      const note = document.createElement('div');
+      note.className = 'props-title';
+      note.dataset.roofWallNoWall = '';
+      note.textContent = key === 'gableFinish'
+        ? 'NO WALL UNDER THIS GABLE -- SET IT BACK ONTO ONE TO GIVE IT A FINISH'
+        : 'NO WALL UNDER THIS EDGE';
+      row.append(note);
+      return row;
+    }
+    const select = document.createElement('select');
+    select.className = 'prop-field';
+    select.dataset.roofWallFinish = key;
+    const same = document.createElement('option');
+    same.value = '';
+    same.textContent = 'Same as the wall';
+    select.append(same, ...WT.EXTERIOR_FINISHES.map(f => {
+      const o = document.createElement('option');
+      o.value = f.id;
+      o.textContent = f.label;
+      return o;
+    }));
+    const now = under.map(w => w[key] || '');
+    select.value = now.every(v => v === now[0]) ? now[0] : '';
+    select.addEventListener('change', () => {
+      const edits = under.map(item => ({ item, before: { ...item } }));
+      under.forEach(w => { if (select.value) w[key] = select.value; else delete w[key]; });
+      undoStack.push({ kind: 'props', edits });
+      markDirty();
+      paint();
+    });
+    row.append(select);
+    return row;
+  };
   // ONE UNDO PER EDIT, however many roofs it touched, and nothing at all if
   // any one of them refuses -- a half-applied edit across an assembly would
   // leave the drafter guessing which roofs took it.
@@ -4124,6 +4304,7 @@
       const step = by => {
         roofEdgeIdx = roofEdgeIdx == null ? (by > 0 ? 0 : count - 1) : (roofEdgeIdx + by + count) % count;
         roofEdgeClick = null;
+        roofWallPicked = false;
         again();
         paint();
       };
@@ -4163,6 +4344,69 @@
           });
           again();
         }));
+        // THE WALL ON THIS EDGE (jb, 29 Nov 2026): a gable wall or a side
+        // wall, picked by its edge or by its own line on the roof plan.
+        if (kind === 'gable' || kind === 'eave') {
+          const head2 = document.createElement('div');
+          head2.className = 'props-title';
+          head2.dataset.roofWall = kind;
+          head2.textContent = kind === 'gable' ? 'GABLE WALL' : 'SIDE WALL';
+          box.append(head2);
+        }
+        if (kind === 'gable') {
+          box.append(propField('SET BACK FROM ROOF EDGE', roofOverhangs(lone)[index], ft => {
+            const refusal = editRoofs([lone], roof => setGableSetBack(roof, index, ft));
+            if (!refusal) sayOnStrip(ft > 0 ? `GABLE WALL set back ${window.DraftFormatters.formatArchitecturalInches(ft * 12)} -- the roof edge stays, the rake overhangs it.`
+              : 'GABLE WALL out at the roof edge.');
+            return refusal;
+          }, again));
+          const onto = gableSetBackOntoWall(lone, index);
+          if (onto != null && Math.abs(onto - roofOverhangs(lone)[index]) > 1e-3) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sel-chip';
+            btn.dataset.roofWallOnto = '';
+            btn.textContent = 'ON THE WALL BELOW';
+            btn.title = `Set the gable wall back ${window.DraftFormatters.formatArchitecturalInches(onto * 12)}, onto the wall under the roof`;
+            btn.addEventListener('click', () => {
+              const refusal = editRoofs([lone], roof => setGableSetBack(roof, index, onto));
+              sayOnStrip(refusal || `GABLE WALL set back ${window.DraftFormatters.formatArchitecturalInches(onto * 12)}, onto the wall below.`);
+              again();
+            });
+            box.append(btn);
+          }
+          box.append(roofWallFinishRow(lone, index, 'gableFinish'));
+        }
+        if (kind === 'eave') {
+          const raise = roofRaiseOf(lone);
+          const edgeHeel = () => {
+            const list = Array.isArray(lone.edgeHeelIn) && lone.edgeHeelIn.length === lone.points.length
+              ? lone.edgeHeelIn : null;
+            return list ? Number(list[index]) || 0 : 0;
+          };
+          const height = () => Math.max(0, raise + edgeHeel());
+          box.append(numberField('SIDE WALL HEIGHT, IN', height(), 0, 48 + Math.max(0, raise), 0.25, v => {
+            if (v === null) {
+              sayOnStrip('A side wall runs from 0" up to its raised heel.');
+              return height();
+            }
+            const edge = v - raise;
+            if (edge < -1e-9) {
+              sayOnStrip(`The whole roof is raised ${inchText(raise)} -- lower RAISE HEEL to bring this side under that.`);
+              return height();
+            }
+            if (edge > ROOF_HEEL_MAX_IN) {
+              sayOnStrip(`A side wall goes up to ${inchText(raise + ROOF_HEEL_MAX_IN)} on this roof.`);
+              return height();
+            }
+            if (Math.abs(edge - edgeHeel()) < 1e-9) return v;
+            editRoofs([lone], roof => setRoofHeel(roof, index, Math.max(0, edge)));
+            sayOnStrip(v > 0 ? `SIDE WALL ${inchText(v)} high -- the eave rides up on it.` : 'SIDE WALL at 0" -- the eave sits on the plate.');
+            again();
+            return height();
+          }, { fractions: true }));
+          box.append(roofWallFinishRow(lone, index, 'heelFinish'));
+        }
         box.append(propField('OVERHANG, THIS EDGE', roofOverhangs(lone)[index],
           ft => editRoofs([lone], roof => setRoofOverhangs(roof,
             roofOverhangs(roof).map((v, i) => (i === index ? ft : v)))), again));

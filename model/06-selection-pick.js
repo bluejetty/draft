@@ -1866,7 +1866,11 @@
       // THE PICKED EDGE, in the handle colour over the halo, so the panel's
       // EDGE 3 OF 12 is the line the drafter is looking at.
       if (type === 'roof' && selection.length === 1 && roofEdgeIdx != null && pts[roofEdgeIdx]) {
-        const a = toS(pts[roofEdgeIdx]), b = toS(pts[(roofEdgeIdx + 1) % pts.length]);
+        // A GABLE WALL picked by its own line lights that line, set back
+        // from the edge, rather than the edge.
+        const wallLine = roofWallPicked ? roofWallLine(item, roofEdgeIdx) : null;
+        const a = toS(wallLine ? wallLine.a : pts[roofEdgeIdx]);
+        const b = toS(wallLine ? wallLine.b : pts[(roofEdgeIdx + 1) % pts.length]);
         ctx.save();
         ctx.strokeStyle = selectHandle();
         ctx.lineWidth = 4;
