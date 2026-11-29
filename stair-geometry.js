@@ -277,7 +277,62 @@ if (!window.DraftStairGeometry) {
     if (!e || (e.side !== 'left' && e.side !== 'right')) return false;
     return (s > 0 ? 'right' : 'left') === e.side;
   };
+  // ── EACH FLIGHT SLID SIDEWAYS (jb, 29 Nov 2026) ──────────────────────
+  //
+  // "maybe have an adjustment for each stair to right and to left and i can
+  // adjust on site as needed" ... "might need it for each flight". A flight
+  // over one of a different width lines up on one edge only; the drafter
+  // slides it the odd inch to the edge that matters. `flightShift` holds one
+  // entry per leg, numbered as `legWiden` (an L's two flights; a U's first
+  // flight, its middle flight between the landings, its return flight), each
+  // in inches, PLUS TO THE RIGHT LOOKING UP THAT FLIGHT. Only the flight
+  // moves; the landing it stands on stretches to keep it (never shrinks),
+  // and a flight slid into the next part pushes that part along. A U's
+  // middle flight goes out from the flights only, and its return flight no
+  // closer in than the middle flight's foot (or, with no middle flight, the
+  // first flight's edge).
+  const STAIR_FLIGHT_SHIFT_MAX_IN = 24;
+  const stairFlightShiftIn = (stair, i) => {
+    const v = Number(Array.isArray(stair?.flightShift) ? stair.flightShift[i] : 0);
+    return Number.isFinite(v) ? Math.max(-STAIR_FLIGHT_SHIFT_MAX_IN, Math.min(STAIR_FLIGHT_SHIFT_MAX_IN, v)) : 0;
+  };
   const stairLegFrame = (stair, split) => {
+    const base = stairLegFrameBase(stair, split);
+    if (!split) {
+      // A straight flight walks down +u; right looking up is -v.
+      const a = -stairFlightShiftIn(stair, 0) / 12;
+      return { ...base, lo1: base.lo1 + a, hi1: base.hi1 + a, landLo: base.lo1 + a };
+    }
+    const s = base.s;
+    // Right looking up: flight 1 (down +u) is -s along v; an L's second
+    // flight and a U's middle (down +v) +s along u; a U's return (down -u)
+    // +s along v.
+    const a = -s * stairFlightShiftIn(stair, 0) / 12;
+    const b = s * stairFlightShiftIn(stair, 1) / 12;
+    const c = s * stairFlightShiftIn(stair, 2) / 12;
+    const lo1 = base.lo1 + a, hi1 = base.hi1 + a;
+    const landLo = Math.min(base.lo1, lo1);
+    if (split.shape === 'L') {
+      const v1 = Math.max(base.v1, hi1);
+      const u2lo = base.u2lo + b, u2hi = base.u2hi + b;
+      return { ...base, lo1, hi1, landLo, v1, u2lo, u2hi,
+        landU: Math.max(base.landU, u2hi), notchU: u2lo, notchV: v1 - hi1 };
+    }
+    const mid = split.midTreads > 0;
+    const push = Math.max(0, a);
+    const bm = Math.max(0, b);
+    const midV0 = base.hi1 + push;
+    const floor3 = mid ? base.lo3 + push : hi1;
+    const lo3 = Math.max(floor3, base.lo3 + push + c);
+    const hi3 = lo3 + (base.hi3 - base.lo3);
+    const upTop0 = mid ? midV0 : base.hi1 + split.sepFt / 2 + push;
+    const upTop = mid ? upTop0 : Math.max(hi1, Math.min(upTop0, lo3));
+    const lowBot = mid ? base.lo3 + push : upTop;
+    return { ...base, lo1, hi1, landLo, lo3, hi3, landU: base.landU + bm,
+      upTop, lowBot, landHi: Math.max(base.hi3 + push, hi3),
+      midU0: bm, midW: base.landU, midV0 };
+  };
+  const stairLegFrameBase = (stair, split) => {
     const w = Number(stair.widthFt) || 3;
     const s = split && split.turn === 'left' ? -1 : 1;
     const ex = e => ({ L: e && e.side === 'left' ? e.ft : 0, R: e && e.side === 'right' ? e.ft : 0 });
@@ -403,7 +458,9 @@ if (!window.DraftStairGeometry) {
     const run2Len = split.t2 * runStep;
     const L = F.landU;
     const S1 = at(0, c1);
-    const v0 = F.lo1;
+    // The landing's outer edge on flight 1's far side: past the flight when
+    // it was slid toward the turn (flightShift).
+    const v0 = F.landLo;
     if (split.shape === 'L') {
       // Landing square: spans the first run's width and grows toward the
       // turn side; the second run comes off its far edge.
@@ -423,8 +480,11 @@ if (!window.DraftStairGeometry) {
         const u = run1Len + (-side * s > 0 ? F.u2hi - I : F.u2lo + I);
         return [at(0, v), at(u, v), at(u, v1 + run2Len)];
       });
+      // The notch: the landing between flight 1's edge and flight 2's head
+      // starts at flight 2's near edge -- a slid flight 2 can put that edge
+      // back beside flight 1 (nu < 0), the landing following it there.
       const nu = F.notchU, nv = F.notchV;
-      const landing = { poly: nu > 1e-6 && nv > 1e-6
+      const landing = { poly: Math.abs(nu) > 1e-6 && nv > 1e-6
         ? [at(run1Len, v0), at(run1Len + L, v0), at(run1Len + L, v1), at(run1Len + nu, v1),
           at(run1Len + nu, F.hi1), at(run1Len, F.hi1)]
         : [at(run1Len, v0), at(run1Len + L, v0), at(run1Len + L, v1), at(run1Len, v1)],
@@ -442,15 +502,14 @@ if (!window.DraftStairGeometry) {
     // 1, the space between them a rail's 4.5" or a middle flight's run.
     const gapFt = STAIR_U_GAP_IN / 12;
     const c3 = (F.lo3 + F.hi3) / 2, w3 = F.hi3 - F.lo3;
-    const vTop = F.hi3;
     const back = { x: -d.x, z: -d.z };
     const run2Start = at(run1Len, c3);
     const run2End = { x: run2Start.x + back.x * run2Len, z: run2Start.z + back.z * run2Len };
     // Where the upper square stops and the lower begins: level squares meet
     // in the middle of the 4.5"; a middle flight stands between them.
     const mid = split.midTreads > 0;
-    const upTop = mid ? F.hi1 : F.hi1 + split.sepFt / 2;
-    const lowBot = mid ? F.lo3 : upTop;
+    const upTop = F.upTop, lowBot = F.lowBot;
+    const vTopLand = F.landHi;
     const upFlat = split.winders ? null : 0;
     const lowFlat = split.lowerWinders ? null : split.merged ? 0 : (upFlat == null ? 0 : 1);
     // Upper square: in along +u, out along +v; its inside corner is on the
@@ -458,12 +517,12 @@ if (!window.DraftStairGeometry) {
     const upper = { poly: [at(run1Len, v0), at(run1Len + L, v0), at(run1Len + L, upTop), at(run1Len, upTop)],
       winderLines: winderFan(split.winders, at(run1Len, F.hi1), d, { x: -perp.x, z: -perp.z }, L, w1),
       flatIndex: upFlat };
-    const lower = { poly: [at(run1Len, lowBot), at(run1Len + L, lowBot), at(run1Len + L, vTop), at(run1Len, vTop)],
+    const lower = { poly: [at(run1Len, lowBot), at(run1Len + L, lowBot), at(run1Len + L, vTopLand), at(run1Len, vTopLand)],
       winderLines: winderFan(split.lowerWinders, at(run1Len, F.lo3), d, perp, L, w3),
       flatIndex: lowFlat };
     const middle = mid
-      ? { start: at(run1Len + L / 2, F.hi1), dir: perp, treads: split.midTreads,
-        lenFt: split.midTreads * runStep, widthFt: L }
+      ? { start: at(run1Len + F.midU0 + F.midW / 2, F.midV0), dir: perp, treads: split.midTreads,
+        lenFt: split.midTreads * runStep, widthFt: F.midW }
       : null;
     // The two flights are antiparallel, so a rail on one hand can't corner
     // straight across: it runs out to the far landing edge, turns level along
@@ -474,13 +533,13 @@ if (!window.DraftStairGeometry) {
       const uEdge = run1Len + L - I;
       return [at(0, v), at(uEdge, v), at(uEdge, v2), at(run1Len - run2Len, v2)];
     });
-    const gapV = F.hi1 + split.sepFt / 2;
+    const gapV = (F.hi1 + F.lo3) / 2;
     return { shape: 'U', split,
       runs: [
         { start: S1, dir: d, treads: split.t1, lenFt: run1Len, widthFt: w1 },
         { start: run2Start, dir: back, treads: split.t2, lenFt: run2Len, widthFt: w3 },
       ],
-      landing: { poly: [at(run1Len, v0), at(run1Len + L, v0), at(run1Len + L, vTop), at(run1Len, vTop)],
+      landing: { poly: [at(run1Len, v0), at(run1Len + L, v0), at(run1Len + L, vTopLand), at(run1Len, vTopLand)],
         winderLines: [...upper.winderLines, ...lower.winderLines], flatIndex: upFlat },
       landings: [upper, lower],
       middle,
@@ -715,6 +774,8 @@ if (!window.DraftStairGeometry) {
     stairPlanParts,
     stairLegWiden,
     stairLegFrame,
+    stairFlightShiftIn,
+    STAIR_FLIGHT_SHIFT_MAX_IN,
     stairLandExtraIn,
     STAIR_LANDING_EXTRA_IN,
     // READ LIVE, so every painter and every page follows the office's numbers

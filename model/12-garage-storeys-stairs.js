@@ -2688,6 +2688,9 @@
     // side opens a hole that much wider on that side.
     const F = SG.stairLegFrame(stair, split);
     const lo1 = F.lo1, hi1 = F.hi1;
+    // The landing's edge on flight 1's far side (wider when flight 1 was
+    // slid toward the turn, flightShift).
+    const lo0 = F.landLo ?? lo1;
     let uv;
     if (!split || slots <= split.t1) {
       const capFt = split ? split.t1 * runStep : layout.runFt;
@@ -2709,25 +2712,34 @@
         const u2a = run1 + F.u2lo;
         const u2b = run1 + F.u2hi;
         // The landing's inside corner, notched or square (stairLegFrame).
-        const notch = F.notchU > 1e-6 && F.notchV > 1e-6
+        const notch = Math.abs(F.notchU) > 1e-6 && F.notchV > 1e-6
           ? [{ u: run1 + F.notchU, v: v1 }, { u: run1 + F.notchU, v: hi1 }]
           : [{ u: run1, v: v1 }];
+        const foot = lo0 < lo1 - 1e-6
+          ? [{ u: -noseFt, v: lo1 }, { u: run1, v: lo1 }, { u: run1, v: lo0 }, { u: run1 + L, v: lo0 }]
+          : [{ u: -noseFt, v: lo1 }, { u: run1 + L, v: lo1 }];
         uv = r2c <= 0
-          ? [{ u: -noseFt, v: lo1 }, { u: run1 + L, v: lo1 }, { u: run1 + L, v: v1 },
+          ? [...foot, { u: run1 + L, v: v1 },
              ...notch, { u: run1, v: hi1 }, { u: -noseFt, v: hi1 }]
-          : [{ u: -noseFt, v: lo1 }, { u: run1 + L, v: lo1 }, { u: run1 + L, v: v1 },
+          : [...foot, { u: run1 + L, v: v1 },
              { u: u2b, v: v1 }, { u: u2b, v: v1 + r2c }, { u: u2a, v: v1 + r2c },
              { u: u2a, v: v1 }, ...notch, { u: run1, v: hi1 }, { u: -noseFt, v: hi1 }];
       } else {
         // Run 2 stands across the space between the flights -- 4.5", or a
         // middle flight's run.
+        // The landing reaches landHi; a return flight slid in from it
+        // (flightShift) leaves landing on its outside.
         const vTop = F.hi3;
         const vLow = F.lo3;
+        const vLand = F.landHi ?? vTop;
+        const foot = [...(lo0 < lo1 - 1e-6
+          ? [{ u: -noseFt, v: lo1 }, { u: run1, v: lo1 }, { u: run1, v: lo0 }, { u: run1 + L, v: lo0 }]
+          : [{ u: -noseFt, v: lo1 }, { u: run1 + L, v: lo1 }]),
+        { u: run1 + L, v: vLand }];
+        const side3 = vLand > vTop + 1e-6 ? [{ u: run1, v: vLand }, { u: run1, v: vTop }] : [];
         uv = r2c <= 0
-          ? [{ u: -noseFt, v: lo1 }, { u: run1 + L, v: lo1 }, { u: run1 + L, v: vTop },
-             { u: run1, v: vTop }, { u: run1, v: hi1 }, { u: -noseFt, v: hi1 }]
-          : [{ u: -noseFt, v: lo1 }, { u: run1 + L, v: lo1 }, { u: run1 + L, v: vTop },
-             { u: run1 - r2c, v: vTop }, { u: run1 - r2c, v: vLow }, { u: run1, v: vLow },
+          ? [...foot, { u: run1, v: vLand }, { u: run1, v: hi1 }, { u: -noseFt, v: hi1 }]
+          : [...foot, ...side3, { u: run1 - r2c, v: vTop }, { u: run1 - r2c, v: vLow }, { u: run1, v: vLow },
              { u: run1, v: hi1 }, { u: -noseFt, v: hi1 }];
       }
     }
@@ -3293,7 +3305,7 @@
       const Fb = SG.stairLegFrame(below, belowSplit);
       const run1b = belowSplit.t1 * runStep;
       const cu = run1b + Fb.landU / 2;
-      const cv = belowSplit.shape === 'L' ? (Fb.lo1 + Fb.v1) / 2 : (-below.widthFt / 2 + Fb.landU / 2);
+      const cv = belowSplit.shape === 'L' ? (Fb.landLo + Fb.v1) / 2 : (-below.widthFt / 2 + Fb.landU / 2);
       const landingCentre = {
         x: below.start.x + d.x * cu + perp.x * cv,
         z: below.start.z + d.z * cu + perp.z * cv,
@@ -4308,6 +4320,32 @@
     paint();
     return true;
   };
+  // ── EACH FLIGHT SLID SIDEWAYS (jb, 29 Nov 2026) ───────────────────────
+  //
+  // "maybe have an adjustment for each stair to right and to left and i can
+  // adjust on site as needed" ... "might need it for each flight". `leg` as
+  // legWiden numbers them (stair-geometry stairFlightShiftIn); inches PLUS
+  // TO THE RIGHT LOOKING UP THAT FLIGHT. Only this flight moves and the
+  // landing stretches to keep it, so the LOCK does not slide the stair back
+  // -- where its held part now stands is only noted. This stair alone, never
+  // its stacked mates: the shift is the odd inch between the two.
+  const setStairFlightShift = (stair, leg, inches) => {
+    const SG = window.DraftStairGeometry;
+    const max = SG.STAIR_FLIGHT_SHIFT_MAX_IN;
+    const want = Math.round(Number(inches) * 8) / 8;
+    if (!(Math.abs(want) <= max)) {
+      sayOnStrip(`SHIFT -- ${max}" either way at the most.`);
+      return false;
+    }
+    const ok = editStair(stair, st => {
+      const arr = [0, 1, 2].map(i => SG.stairFlightShiftIn(st, i));
+      arr[leg] = want;
+      if (arr.some(v => v !== 0)) st.flightShift = arr; else delete st.flightShift;
+      return null;
+    }, { follow: true });
+    if (ok) sayOnStrip(`FLIGHT SHIFTED ${want}" -- the landing follows it. UNDO puts it back.`);
+    return ok;
+  };
   // ITS WIDTH, IN INCHES: a side that lies on a wall's face stays on it and
   // the flight grows away from it; free on both sides, it grows both ways.
   const setStairWidth = (stair, inches) => {
@@ -4376,6 +4414,7 @@
     const SG = window.DraftStairGeometry;
     const plain = { ...stair };
     delete plain.legWiden;
+    delete plain.flightShift;
     const parts = SG.stairPlanParts(plain, SG.stairCurrentLayout(plain, stairLevels()));
     const mid = r => ({ x: r.start.x + r.dir.x * r.lenFt / 2, z: r.start.z + r.dir.z * r.lenFt / 2 });
     const r0 = parts.runs[0];
@@ -4646,6 +4685,34 @@
       ? 'CHANGE BOTH FLIGHTS -- no stair stacked over or under this one yet.'
       : on ? `${stairMatchSaid(mates)}, landings lined up with this one. UNDO puts it back.`
         : 'CHANGE BOTH FLIGHTS off -- an edit changes this flight only. UNDO puts it back.');
+    return true;
+  };
+
+  // ── STACK LINKED / UNLINKED (jb, 29 Nov 2026) ─────────────────────────
+  //
+  // "is it possible to UNLOCK them position wise so i can move one set and
+  // adjust everything and then re-LOCK them together". UNLINKED (`stackFree`
+  // on every flight of the stack): a flight moves alone, as an ALT press
+  // does, and CHANGE BOTH FLIGHTS goes off with it -- a matched edit lays
+  // the mates from this flight's top nosing and would undo the hand
+  // adjustment. LINKED again: they move together from where they now
+  // stand; nothing is lined up, and CHANGE BOTH FLIGHTS is left off for the
+  // same reason (ticking it is the drafter's own call). One UNDO.
+  const stairStackLinked = stair => stair?.stackFree !== true;
+  const setStairStackLinked = (stair, linked) => {
+    const mates = stairStackMates(stair);
+    const all = [stair, ...mates];
+    undoStack.push({ kind: 'props', edits: all.map(st => ({ item: st, before: { ...st } })) });
+    all.forEach(st => {
+      if (linked) delete st.stackFree;
+      else { st.stackFree = true; st.matchStack = false; }
+    });
+    markDirty();
+    paint();
+    sayOnStrip(!mates.length
+      ? `STACK ${linked ? 'LINKED' : 'UNLINKED'} -- no stair stacked over or under this one yet.`
+      : linked ? `STACK LINKED -- the stairs on ${[...new Set(mates.map(st => (drawing?.levels || []).find(l => Number(l.id) === Number(st.levelId))?.name || 'another floor'))].join(', ')} move with this one again, from where they stand. UNDO puts it back.`
+        : `STACK UNLINKED -- each flight moves alone; CHANGE BOTH FLIGHTS off. LINK again when they line up. UNDO puts it back.`);
     return true;
   };
 

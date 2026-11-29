@@ -1787,6 +1787,13 @@ if (!window.DraftDrawingFormat) {
         ...(Array.isArray(stair?.legWiden) && stair.legWiden.some(e => Number(e?.in) > 0)
           ? { legWiden: stair.legWiden.slice(0, 3).map(e => (Number(e?.in) > 0 && Number(e.in) <= 24
             && ['left', 'right'].includes(e?.side) ? { in: Number(e.in), side: e.side } : null)) } : {}),
+        // EACH FLIGHT SLID SIDEWAYS (jb, 29 Nov 2026): inches per leg, plus to
+        // the right looking up that flight. Written only when one is set.
+        ...(Array.isArray(stair?.flightShift) && stair.flightShift.some(v => Number(v) !== 0 && Number.isFinite(Number(v)))
+          ? { flightShift: [0, 1, 2].map(i => {
+            const v = Number(stair.flightShift[i]);
+            return Number.isFinite(v) ? Math.max(-24, Math.min(24, v)) : 0;
+          }) } : {}),
         // THE LANDING (jb, 24 Nov 2026): inches past the flights along the
         // first flight (`landExtraU`, an L's or a U's landing length) and
         // toward the turn (`landExtraV`, an L), 3" each when unset; `uGapIn`
@@ -1799,6 +1806,9 @@ if (!window.DraftDrawingFormat) {
         // matched on the flights stacked over and under it. Written only when
         // set; absent (an older file) = this flight alone.
         ...(typeof stair?.matchStack === 'boolean' ? { matchStack: stair.matchStack } : {}),
+        // STACK UNLINKED (jb, 29 Nov 2026): this flight moves alone. Written
+        // only when set; absent = linked, moving with its stack as before.
+        ...(stair?.stackFree === true ? { stackFree: true } : {}),
         // LOCK (jb, 29 Nov 2026): the part that stays put when the stair
         // changes -- 'upper' / 'lower' landing or 'bottom'; absent = the top,
         // as always. `holdUV` where that part stood from the top nosing (u

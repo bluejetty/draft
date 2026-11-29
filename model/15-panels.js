@@ -2998,6 +2998,19 @@
       row.title = 'The part of the stair that stays put when its flights, landings, steps between or risers change.';
       box.append(row);
     }
+    // STACK LINKED / UNLINKED (jb, 29 Nov 2026: "UNLOCK them position wise
+    // so i can move one set and adjust everything and then re-LOCK them
+    // together"). Only on a flight with a stair stacked over or under it.
+    if (stair.stackFree === true || stairStackMates(stair).length) {
+      const row = propRow('STACK', [['linked', 'LINKED'], ['free', 'UNLINKED']],
+        stairStackLinked(stair) ? 'linked' : 'free', id => {
+          setStairStackLinked(stair, id === 'linked');
+          showSelectionProps();
+          if (typeof renderObjProp === 'function') renderObjProp();
+        });
+      row.title = 'LINKED: the stairs on the other floors move with this one. UNLINKED: each moves alone (CHANGE BOTH FLIGHTS off) -- line them up, then LINK again.';
+      box.append(row);
+    }
 
     // THE TURN ONLY MEANS SOMETHING ONCE THERE IS ONE. A straight flight has
     // no handed version, so the row is not offered on one -- the old page's
@@ -3149,11 +3162,61 @@
         const baseLen = lenIn - extraNow('landExtraU');
         box.append(inchRow(`LANDING LENGTH (${along})`, 'landing length', lenIn, '"',
           Math.ceil(baseLen), Math.floor(baseLen + 48), v => write({ landExtraU: Math.max(0, Math.round((v - baseLen) * 8) / 8) })));
-        const widIn = (F.hi3 - F.lo1) * 12;
+        // Read off the flights as drawn before any SHIFT: a slid flight's
+        // stretch is not the landing's width to keep.
+        const F0 = SG.stairLegFrame({ ...stair, flightShift: null }, split);
+        const widIn = (F0.hi3 - F0.lo1) * 12;
         const flightsIn = widIn - split.sepFt * 12;
         box.append(inchRow(`LANDING WIDTH (${across})`, 'landing width', widIn, '"',
           Math.ceil(flightsIn), Math.floor(flightsIn + 96), v => write({ uGapIn: Math.max(0, Math.round((v - flightsIn) * 8) / 8) })));
       }
+    }
+
+    // ── EACH FLIGHT SLID SIDEWAYS (jb, 29 Nov 2026) ────────────────────────
+    //
+    // "maybe have an adjustment for each stair to right and to left and i
+    // can adjust on site as needed" ... "might need it for each flight". One
+    // inch box per flight, plus to the right looking up it -- the compass
+    // beside it says which way plus goes on the plan (setStairFlightShift).
+    {
+      const legsNow = stairLegWalks(stair);
+      const flights = !split ? [[0, 'SHIFT FLIGHT']]
+        : split.shape === 'L' ? [[0, 'SHIFT TOP FLIGHT'], [1, 'SHIFT BOTTOM FLIGHT']]
+        : [[0, 'SHIFT TOP FLIGHT'], ...(split.midTreads > 0 ? [[1, 'SHIFT MIDDLE FLIGHT']] : []),
+          [2, 'SHIFT BOTTOM FLIGHT']];
+      flights.forEach(([leg, label]) => {
+        const walk = legsNow[leg];
+        if (!walk) return;
+        const rh = rightHand(walk.dir);
+        const plus = compassOf({ x: -rh.x, z: -rh.z }), minus = compassOf(rh);
+        const row = document.createElement('div');
+        row.dataset.propRow = `shift ${leg + 1}`;
+        const name = document.createElement('div');
+        name.className = 'props-title';
+        name.textContent = label;
+        const chips = document.createElement('div');
+        chips.className = 'chip-row';
+        const inch = document.createElement('input');
+        inch.type = 'number';
+        inch.dataset.stairShift = String(leg + 1);
+        inch.min = String(-SG.STAIR_FLIGHT_SHIFT_MAX_IN);
+        inch.max = String(SG.STAIR_FLIGHT_SHIFT_MAX_IN);
+        inch.step = '0.5';
+        inch.value = String(SG.stairFlightShiftIn(stair, leg));
+        inch.style.width = '60px';
+        inch.title = 'Slides this flight sideways, in inches: plus to the right looking up it, minus to the left. The landing stretches to keep it.';
+        inch.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') inch.blur(); });
+        inch.addEventListener('change', () => {
+          setStairFlightShift(stair, leg, inch.value);
+          showSelectionProps();
+          if (typeof renderObjProp === 'function') renderObjProp();
+        });
+        const unit = document.createElement('span');
+        unit.textContent = `" (+ ${plus} \u00b7 \u2212 ${minus})`;
+        chips.append(inch, unit);
+        row.append(name, chips);
+        box.append(row);
+      });
     }
 
     // ITS WIDTH, ONE RISER MORE OR LESS, AND ITS RAIL (Movie, 25 Oct: "One

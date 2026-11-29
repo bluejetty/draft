@@ -920,7 +920,9 @@
       // LOCKED together, so that the stairs move as one peice"): every
       // flight on another floor it overlaps, each with its own well and
       // framing, by the grabbed flight's delta. ALT on the press: alone.
-      moveDrag.mates = (e.altKey ? [] : stairStackOf(stairGrab)).map(mate => {
+      // STACK UNLINKED (stackFree): alone too.
+      moveDrag.mates = (e.altKey || stairGrab.stackFree === true ? []
+        : stairStackOf(stairGrab).filter(mate => mate.stackFree !== true)).map(mate => {
         const w = stairWellOf(mate);
         const f = stairFramingOf(mate);
         return {
