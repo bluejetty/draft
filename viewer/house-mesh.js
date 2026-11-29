@@ -716,10 +716,40 @@
       const id = wall && typeof wall.heelFinish === 'string' ? wall.heelFinish : null;
       return id && WT && WT.finishById && WT.finishById(id).id === id ? id : null;
     }
-    function finishSkin(wall, frame, bottom, top, paint, holes) {
+    // ── SPECIAL SHAPES ON THE WALL (jb, 28 Nov 2026) ─────────────────────
+    //
+    // The audit: a ledgestone base and a brick patch drawn as SPECIAL shapes
+    // in EXT. FINISH showed on every elevation and not at all in 3D -- jb:
+    // "all three, one PR each". A shape is the wall's own (`finishSpecials`,
+    // each point `s` feet along the wall from its start and `h` feet above
+    // its floor, as the elevations paint it). Here it becomes the finish of
+    // the skin cells it covers: the grid is cut at its corners, and along a
+    // sloped edge every quarter foot so a raked shape steps finely. Its
+    // COLOUR and pattern only: a shape's own thickness is still the later
+    // job, so it stands at the thickness of what it covers.
+    const SPECIAL_STEP_FT = 0.25;
+    function specialsOf(wall, floor) {
+      if (wall.gableOf || !Array.isArray(wall.finishSpecials) || !Number.isFinite(floor)) return [];
+      return wall.finishSpecials.map(sp => {
+        const pts = (Array.isArray(sp && sp.pts) ? sp.pts : [])
+          .map(q => ({ t: Number(q && q.s), y: floor + Number(q && q.h) }))
+          .filter(q => Number.isFinite(q.t) && Number.isFinite(q.y));
+        return pts.length >= 3 && sp.finishId ? { id: sp.finishId, pts } : null;
+      }).filter(Boolean);
+    }
+    const insidePts = (pts, t, y) => {
+      let hit = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const a = pts[i], b = pts[j];
+        if ((a.y > y) !== (b.y > y) && t < (b.t - a.t) * (y - a.y) / (b.y - a.y) + a.t) hit = !hit;
+      }
+      return hit;
+    };
+    function finishSkin(wall, frame, bottom, top, paint, holes, floor) {
       if (PRINT || !frame || !paint || !WT || !WT.finishById) return;
       const lines = paint.lines;
       const bands = Array.isArray(wall.finishBands) ? wall.finishBands : [];
+      const specials = specialsOf(wall, floor);
       const E = frame.ends || { lo: [frame.t0, frame.t1], hi: [frame.t0, frame.t1] };
       [['lo', 'hi', -1, paint.outLo], ['hi', 'lo', 1, paint.outHi]].forEach(([side, other, sg, out]) => {
         if (!out) return;
@@ -739,10 +769,18 @@
           const sp = WT.bandSpan ? WT.bandSpan(band, ta, tb) : null;
           if (sp) ts.push(sp.lo, sp.hi);
         });
+        specials.forEach(sp => sp.pts.forEach((p, i) => {
+          ts.push(p.t); ys.push(p.y);
+          const q = sp.pts[(i + 1) % sp.pts.length];
+          if (Math.abs(q.t - p.t) > 1e-3 && Math.abs(q.y - p.y) > 1e-3) {
+            const n = Math.min(64, Math.ceil(Math.max(Math.abs(q.t - p.t), Math.abs(q.y - p.y)) / SPECIAL_STEP_FT));
+            for (let k = 1; k < n; k += 1) { ts.push(p.t + (q.t - p.t) * k / n); ys.push(p.y + (q.y - p.y) * k / n); }
+          }
+        }));
         const clean = (list, lo, hi) => [...new Set(list.filter(v => Number.isFinite(v) && v >= lo - 1e-6 && v <= hi + 1e-6)
           .map(v => Math.round(v * 1e4) / 1e4))].sort((a, b) => a - b);
         const Y = clean(ys, bottom, top), T = clean(ts, ta, tb);
-        const finishAt = (t, y) => {
+        const baseAt = (t, y) => {
           if (heelOn && y >= lines.plate) return { id: heelId, color: null };
           for (let i = bands.length - 1; i >= 0; i -= 1) {
             const band = bands[i];
@@ -754,6 +792,17 @@
           }
           return { id: wall.finish || WT.DEFAULT_FINISH_ID, color: wall.finishColor || null };
         };
+        // The last shape laid wins, as the elevations paint them.
+        const finishAt = (t, y) => {
+          for (let i = specials.length - 1; i >= 0; i -= 1) {
+            if (insidePts(specials[i].pts, t, y)) {
+              const under = baseAt(t, y);
+              return { id: specials[i].id, color: null, special: true,
+                thickIn: Number(WT.finishById(under.id).thicknessIn) || 0 };
+            }
+          }
+          return baseAt(t, y);
+        };
         for (let j = 0; j + 1 < Y.length; j += 1) {
           const y0 = Y[j], y1 = Y[j + 1];
           if (!(y1 - y0 > 1e-3)) continue;
@@ -764,11 +813,14 @@
             if (!(b - a > 1e-3)) continue;
             const f = finishAt((a + b) / 2, (y0 + y1) / 2);
             const last = runs[runs.length - 1];
-            if (last && last.id === f.id && last.color === f.color) last.b = b;
-            else runs.push({ a, b, id: f.id, color: f.color });
+            if (last && last.id === f.id && last.color === f.color && !!last.special === !!f.special
+              && last.thickIn === f.thickIn) last.b = b;
+            else runs.push({ a, b, id: f.id, color: f.color, special: !!f.special, thickIn: f.thickIn });
           }
           runs.forEach(run => {
-            const th = (Number(WT.finishById(run.id).thicknessIn) || 0) / 12;
+            const th = run.special
+              ? Math.max(SKIN_MIN_FT, (Number(run.thickIn) || 0) / 12)
+              : (Number(WT.finishById(run.id).thicknessIn) || 0) / 12;
             if (!(th >= SKIN_MIN_FT)) return;
             const a = run.a - (outerA && Math.abs(run.a - ta) < 1e-3 ? th : 0);
             const b = run.b + (outerB && Math.abs(run.b - tb) < 1e-3 ? th : 0);
@@ -780,7 +832,7 @@
             // THE TEXTURE'S CO-ORDINATES (step 3): feet along the wall from
             // its start, feet up. A reveal or an end runs across the wall,
             // so it measures across instead; a ledge or soffit has none.
-            const textured = WT.finishTextureOn ? WT.finishTextureOn(run.id) : true;
+            const textured = run.id !== 'pfm' && (WT.finishTextureOn ? WT.finishTextureOn(run.id) : true);
             for (let k = n0; k < faces.length; k += 1) {
               faces[k].finish = run.id;
               if (!textured) continue;
@@ -932,7 +984,7 @@
       const paint = paintFor(wall, frame, bottom, top, Math.min(plateTop, storey.wallTop));
       wallWithOpenings(frame, bottom, top, holes,
         garage ? 'garageWall' : 'wall', garage ? COLOURS.garageWall : COLOURS.wall, faces, counts, paint);
-      finishSkin(wall, frame, bottom, top, paint, holes);
+      finishSkin(wall, frame, bottom, top, paint, holes, floor);
       counts.walls += 1;
     }
 
