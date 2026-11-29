@@ -244,7 +244,11 @@ if (!window.DraftFootingOutline) {
   // levelId: the foundation level drawn.
   // levelAssemblies: the drawing's, for a footing width set in PROJECT
   //   (20" when none is; ICF never under 24").
-  const footingOutline = ({ walls, levelId, levelAssemblies,
+  // THE FOOTING RECTANGLES THEMSELVES, one per bearing concrete wall, each
+  // with the wall it is under: the plan draws their outline, and the 3D
+  // viewer (viewer/house-mesh.js) stands their union up as one solid, so
+  // the two show the same footing.
+  const footingRects = ({ walls, levelId, levelAssemblies,
     footingWidthIn = null, wallTotalIn = null, faceOffsets = null }) => {
     const LA = window.DraftLevelAssembly, WT = window.DraftWallTypes, G = window.DraftGeometry2D;
     footingWidthIn = footingWidthIn || (id => (LA && LA.levelAssemblyFor
@@ -278,7 +282,12 @@ if (!window.DraftFootingOutline) {
       // Past a free end: the even share.
       f.proj = f.p.even;
     });
-    return outlineOf(frames.map(f => rectOf(f, frames)));
+    return frames.map(f => ({ wall: f.wall, ring: rectOf(f, frames) }));
+  };
+
+  const footingOutline = args => {
+    const rects = footingRects(args);
+    return rects.length ? outlineOf(rects.map(r => r.ring)) : [];
   };
 
   // Dashed, the way a footing under the concrete is shown on a plan.
@@ -302,6 +311,6 @@ if (!window.DraftFootingOutline) {
     ctx.restore();
   };
 
-  window.DraftFootingOutline = Object.freeze({ footingOutline, drawFootingOutline2D, projectionFt, isFooted, concreteBandIn });
+  window.DraftFootingOutline = Object.freeze({ footingOutline, footingRects, outlineOf, drawFootingOutline2D, projectionFt, isFooted, concreteBandIn });
 })();
 }

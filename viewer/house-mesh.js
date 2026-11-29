@@ -908,12 +908,72 @@
         raisedEaves.push({ a, b: pts[(i + 1) % n], base, lift, reach: over + 1 });
       });
     });
+    const footedLevels = new Set();
     env.walls().forEach(wall => {
       if (!wall || !wall.start || !wall.end || wall.levelId < 0) return;
       const n0 = faces.length;
       wallOne(wall);
       mark(n0, (wall.view || 'plan') === 'foundation' || wall.levelId === 1 ? 'fdn' : `L${wall.levelId}`);
     });
+    {
+      const n0 = faces.length;
+      footedLevels.forEach(levelId => footingSolid(levelId));
+      mark(n0, 'fdn');
+    }
+    // ── THE STRIP FOOTING: ONE SOLID UNDER THE CONCRETE ──────────────────
+    //
+    // jb, 29 Nov 2026 (TIMBER from underneath): "the footings should be
+    // centered under the 8" conc part of the wall (or the center of a ICF
+    // wall). and the stub walls are alligned with the foundation so the
+    // footing should also align, and the corners shouldnt show sams. the
+    // front inner corner is missing a small peice too". Each wall's footing
+    // was its whole body (concrete AND 2x6 lining) grown to 20", a box of
+    // its own: off centre, out of line with an 8" stub beside it, a seam at
+    // every corner and a notch where a short jog's boxes did not reach.
+    // Now the footing rectangles are footing-outline.js's -- centred on the
+    // concrete, run out to the far edge of the footing they meet -- and
+    // their union is stood up as one solid: top and bottom cut in bands
+    // with no lines between them, a side on each straight run of outline.
+    function footingSolid(levelId) {
+      const FO = window.DraftFootingOutline;
+      let rects = [];
+      try {
+        rects = FO.footingRects({ walls: env.walls(), levelId, levelAssemblies: saved && saved.levelAssemblies });
+      } catch (e) { rects = []; }
+      const rings = rects.map(r => r.ring).filter(r => r && r.length >= 3);
+      if (!rings.length) return;
+      const top = fdn.wallBottom, bottom = fdn.footingBottom;
+      if (!(top - bottom > 1e-4)) return;
+      // A PRINT is closed solids a slicer welds: a box per rectangle, the
+      // boxes lapping where footings meet, as a printer takes them.
+      if (PRINT) { rings.forEach(r => prism(r, bottom, top, 'footing', COLOURS.footing, faces)); return; }
+      const traps = planRegion(rings, []);
+      traps.forEach(t => {
+        faces.push(flatFace(t, top, true, 'footing', COLOURS.footing));
+        faces.push(flatFace(t, bottom, false, 'footing', COLOURS.footing));
+      });
+      const inUnion = q => rings.some(r => {
+        let c = false;
+        for (let i = 0, j = r.length - 1; i < r.length; j = i, i += 1) {
+          if ((r[i].z > q.z) !== (r[j].z > q.z)
+            && q.x < (r[j].x - r[i].x) * (q.z - r[i].z) / (r[j].z - r[i].z) + r[i].x) c = !c;
+        }
+        return c;
+      });
+      FO.outlineOf(rings).forEach(seg => {
+        const dx = seg.end.x - seg.start.x, dz = seg.end.z - seg.start.z;
+        const len = Math.hypot(dx, dz);
+        if (!(len > 1e-4)) return;
+        const mid = { x: (seg.start.x + seg.end.x) / 2, z: (seg.start.z + seg.end.z) / 2 };
+        let nx = dz / len, nz = -dx / len;
+        // Out is the side with open ground.
+        if (inUnion({ x: mid.x + nx * 0.01, z: mid.z + nz * 0.01 })) { nx = -nx; nz = -nz; }
+        facing([
+          { x: seg.start.x, y: bottom, z: seg.start.z }, { x: seg.end.x, y: bottom, z: seg.end.z },
+          { x: seg.end.x, y: top, z: seg.end.z }, { x: seg.start.x, y: top, z: seg.start.z },
+        ], { x: nx, y: 0, z: nz }, 'footing', COLOURS.footing, null, faces);
+      });
+    }
     // ── A RAISED HEEL: THE WALL UNDER IT CLIMBS TO THE SOFFIT ────────────
     //
     // jb, 28 Nov 2026: with every eave raised, the roof and its fascia went
@@ -956,7 +1016,15 @@
         wallWithOpenings(joined(wall), bottom, top, holesFor(wall, bottom, top, garage),
           'foundation', COLOURS.foundation, faces, counts);
         // The strip footing under a wall that bears on one (base at 0).
-        if (num(wall.baseHeight) <= 0.01) {
+        // Bearing CONCRETE (8" concrete, ICF, the stock 8" CONC + 2X6) is
+        // footed as one solid after the walls (footingSolids), from the
+        // same rectangles the FOUNDATION plan dashes its outline round.
+        const FO = window.DraftFootingOutline;
+        if (FO && FO.footingRects && FO.isFooted(wall)) {
+          const f = wallFrame(wall, t);
+          if (f) footprints.push([f.p(f.t0, f.lo), f.p(f.t1, f.lo), f.p(f.t1, f.hi), f.p(f.t0, f.hi)]);
+          footedLevels.add(Number(wall.levelId));
+        } else if (num(wall.baseHeight) <= 0.01) {
           // THE WALL'S OWN BODY GROWN BY THE SAME AMOUNT ON EVERY SIDE (jb,
           // 27 Nov 2026: "the footing look a bit funny"). It was the wall
           // re-drawn centre-line at the footing's width, which runs each end
