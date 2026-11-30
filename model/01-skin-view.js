@@ -1922,10 +1922,6 @@
       R.drawRoof2D(ctx, toS, roof, b && b.exclude.length ? { exclude: b.exclude } : {},
         lower ? { ...env, colors: { ...env.colors, roof: skin['draw-roof-lower'] } } : env);
     });
-    // THE SHEET ONLY: the rail paints each level's thumbnail through here.
-    if (ctx.canvas === canvas) {
-      canvas.dataset.lowerRoofs = String(lowered);
-    }
     const thicknessFt = openingThicknessFt();
     // EVERY wall top a roof rests on -- entry and garage too -- once each,
     // not roof by roof (geometry-2d roofPlanWalls).
@@ -1943,6 +1939,38 @@
       R.drawWallTops2D(ctx, toS, tops, {
         thicknessFt, color: skin['draw-wall-edge'] || skin['draw-line'],
       }, { wallFaceOffsets: G.wallFaceOffsets });
+    }
+    // THE GABLE WALLS, WHERE THE 3D STANDS THEM (jb, 30 Nov 2026: "it sits
+    // out on the 3D but isn't shown like that on 2D ... i need to be able to
+    // move it back but i can't"). A gable flush with its roof edge drew no
+    // line of its own -- the edge was the wall -- so the 3D's gable had
+    // nothing on the plan to pick. Each GABLE edge's wall is drawn as the 3D
+    // slab: 5 1/2" thick on its wall line, filled, and one press on it picks
+    // it and drags it (model/15 gableWallBands / gableWallGrab).
+    paintGableWallBands();
+    // THE SHEET ONLY: the rail paints each level's thumbnail through here.
+    if (ctx.canvas === canvas) {
+      canvas.dataset.lowerRoofs = String(lowered);
+    }
+  };
+  const paintGableWallBands = () => {
+    if (typeof gableWallBands === 'function' && typeof gableWallRoofs === 'function') {
+      const bands = gableWallBands(gableWallRoofs());
+      if (bands.length) {
+        ctx.save();
+        ctx.fillStyle = skin['draw-gable-wall'] || 'rgba(120,126,134,0.55)';
+        ctx.strokeStyle = skin['draw-wall-edge'] || skin['draw-line'] || '#333';
+        ctx.lineWidth = 1.25;
+        bands.forEach(({ quad }) => {
+          ctx.beginPath();
+          quad.forEach((pt, i) => { const q = toS(pt); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+        if (ctx.canvas === canvas) canvas.dataset.gableWalls = String(bands.length);
+      }
     }
   };
 
@@ -2458,37 +2486,12 @@
     } finally {
       ghostLevelId = null; ghostViewId = null;
     }
-    paintCeilingGableWalls();
+    paintGableWallBands();
   };
-  // THE GABLE WALLS OVER IT (jb, 30 Nov 2026: "edit the 'gablewall' on the
-  // roof plan (and maybe show it on the ceiling plan too)" -- shown only,
-  // jb's pick). Each roof's GABLE edges, on their wall lines (the edge in
-  // by its set back, model/15 roofWallLine), grey and dashed, so a tray or
-  // a vault can be checked against where the gable stands.
-  const CEILING_GABLE_WALL_INK = '#8a8f96';
-  const ceilingGableWallLines = () => {
-    if (!drawing || typeof roofWallLine !== 'function') return [];
-    return (drawing.roofs || []).filter(roof => Number(roof?.levelId) === ROOF_LEVEL_ID && (roof.points || []).length >= 3)
-      .flatMap(roof => roof.points.map((_, i) => (roofEdgeKind(roof.edges?.[i]) === 'gable' ? roofWallLine(roof, i) : null))
-        .filter(Boolean).map(line => ({ roof, ...line })));
-  };
-  const paintCeilingGableWalls = () => {
-    const lines = ceilingGableWallLines();
-    if (!lines.length) return;
-    ctx.save();
-    ctx.strokeStyle = CEILING_GABLE_WALL_INK;
-    ctx.lineWidth = 3;
-    ctx.setLineDash([10, 6]);
-    ctx.lineCap = 'butt';
-    lines.forEach(({ a, b }) => {
-      const p = toS(a), q = toS(b);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(q.x, q.y);
-      ctx.stroke();
-    });
-    ctx.restore();
-  };
+  // THE GABLE WALLS OVER IT (jb, 30 Nov 2026: "maybe the 'gables on the
+  // ceiling and roof plan can act like WALLS"): the same bands as the ROOF
+  // plan's, picked and dragged the same way (paintGableWallBands, model/15
+  // gableWallRoofs).
   // THE TRAYS AND VAULTS, dotted on the top floor plan and the ROOF plan,
   // solid with their tags on the CEILING plan (jb, 29 Nov 2026;
   // geometry-2d.js ceilingMarksFor, render-2d.js drawCeilingMarks2D).
