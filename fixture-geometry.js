@@ -629,6 +629,39 @@ if (!window.DraftFixtureGeometry) {
     return [Math.max(0, a), Math.min(frame.len, b)];
   };
 
+  // ITS ENDS TAKE HOLD LIKE A WALL'S (jb, 30 Nov 2026: "CAN WE MAKE THE
+  // ENDs of the closet shelf/rod so i can click on it like a wall and extend
+  // or reduce the shelf to meet the wall (or where user chooses)" -- "like
+  // click on the edge than move it paralell like moving a wall"). A shelf or
+  // rod run on a wall has two end edges, back to front; each is a grip.
+  // [{ end: 'lo' | 'hi', a, b, along }] in world feet, `along` on the wall.
+  // None for a SIDE PANEL (its width is its 3/4") or a piece on no wall.
+  const BUILT_IN_END_KINDS = Object.freeze(['pantryshelf', 'closetshelf', 'rod']);
+  const builtInEndGrips = (walls, fixture) => {
+    if (!fixture || !BUILT_IN_END_KINDS.includes(fixture.kind) || fixture.wallId == null) return [];
+    const geo = fixtureGeometry(walls, fixture);
+    if (!geo?.frame || geo.wall?.id == null) return [];
+    return [['lo', geo.alongStart], ['hi', geo.alongEnd]].map(([end, along]) => ({
+      end, along, a: geo.frame.at(along, geo.backOff), b: geo.frame.at(along, geo.frontOff),
+    }));
+  };
+  // THE WALLS CROSSING `wall`, each as its two faces along it in feet,
+  // [[near, far], ...]: where a dragged end meets a wall, and the body it
+  // stops at rather than run through.
+  const crossFaces = (walls, wall) => {
+    const frame = wall && wallFrame(wall);
+    if (!frame) return [];
+    const out = [];
+    (walls || []).forEach(other => {
+      if (!other || other === wall || !other.start || !other.end) return;
+      if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      const hit = wallCross(wall, frame, other);
+      if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
+      out.push(facesAlong(frame, other, hit.along).sort((p, q) => p - q));
+    });
+    return out;
+  };
+
   // ITS FACE IN A SECTION OR ON OBJ / PROP's views, in INCHES, the shape
   // fixture-profiles.js traces: polylines [a, h, ...], `h` up from the
   // floor; FRONT with `a` centred on the piece, SIDE with `a` out from the
@@ -676,6 +709,9 @@ if (!window.DraftFixtureGeometry) {
     builtInParts,
     builtInFace,
     builtInRunEnds,
+    BUILT_IN_END_KINDS,
+    builtInEndGrips,
+    crossFaces,
     fireplaceParts,
     FIREPLACE_OPENING_FT,
     FIREPLACE_HEARTH_FT,

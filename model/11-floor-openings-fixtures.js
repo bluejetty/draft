@@ -1570,14 +1570,94 @@
     // middle on a node -- a dimension's midpoint, to centre it in the wall.
     const tab = FG.CENTRE_TAB_KINDS?.includes(fixture.kind) ? FG.centreTab(walls(), fixture) : null;
     const centreGrab = !!tab && Math.hypot(at.x - tab.x, at.z - tab.z) <= CENTRE_TAB_PX / view.scale;
+    // HELD BY AN END (jb, 30 Nov 2026), a shelf or rod: that end goes where
+    // the hand takes it, along the wall, and the other stays put.
+    const endHeld = builtInEndAt(at);
+    const endDrag = endHeld && endHeld.fixture === fixture ? builtInEndBegin(fixture, endHeld.end, host, frame) : null;
     return {
-      centreGrab,
+      centreGrab, endDrag,
       fixture, host, frame, local, grab: local(at), grabWorld: { x: at.x, z: at.z }, island,
       was: { offset: Number(fixture.offset) || 0, standoff: Number(fixture.standoff) || 0 },
       riders: riders.map(item => ({ item, offset: Number(item.offset) || 0 })),
-      edits: [fixture, ...riders].map(item => ({ item, before: { ...item } })),
+      edits: [fixture, ...riders, ...(endDrag ? endDrag.mates.map(m => m.item) : [])].map(item => ({ item, before: { ...item } })),
       moved: false,
     };
+  };
+  // ── AN END OF A SHELF OR ROD, DRAGGED LIKE A WALL (jb, 30 Nov 2026) ─────
+  //
+  // "CAN WE MAKE THE ENDs of the closet shelf/rod so i can click on it like
+  // a wall and extend or reduce the shelf to meet the wall (or where user
+  // chooses)" -- "like click on the edge than move it paralell like moving a
+  // wall" -- "the length will increase of decrease of both the rod and the
+  // shelf". The held end follows the hand along the wall; the far end stays
+  // where it is, so WIDTH and the centre change together. A shelf or rod on
+  // the same wall whose same end stood there too (within an inch) rides the
+  // end, so a shelf and its rod stay one length. SNAP lit, the end catches a
+  // crossing wall's face and a node (a dimension's point, a wall end) by the
+  // one snap rule; however far the hand goes, it never runs into a wall --
+  // it stops at the face. Never under 6".
+  const BUILT_IN_END_MATE_FT = 1 / 12;
+  const BUILT_IN_MIN_FT = 0.5;
+  const builtInEndBegin = (fixture, end, host, frame) => {
+    const FG = window.DraftFixtureGeometry;
+    const span = f => {
+      const w = FG.alongWidth(f);
+      return [Number(f.offset) - w / 2, Number(f.offset) + w / 2];
+    };
+    const [lo, hi] = span(fixture);
+    const at = end === 'lo' ? lo : hi;
+    const fixed = end === 'lo' ? hi : lo;
+    const mates = fixtures().filter(o => o !== fixture && FG.BUILT_IN_END_KINDS.includes(o.kind)
+      && String(o.wallId) === String(fixture.wallId) && String(o.levelId) === String(fixture.levelId)
+      && Math.abs(span(o)[end === 'lo' ? 0 : 1] - at) <= BUILT_IN_END_MATE_FT)
+      .map(item => ({ item, fixed: span(item)[end === 'lo' ? 1 : 0] }));
+    return { end, at, fixed, mates, walls: FG.crossFaces(walls(), host), len: frame.len };
+  };
+  const builtInEndTo = (md, raw) => {
+    const ed = md.endDrag;
+    const dir = ed.end === 'lo' ? -1 : 1;           // the way the end grows
+    let want = ed.at + (md.local(raw).along - md.grab.along);
+    md.lit = null;
+    md.joint = null;
+    if (snapLive()) {
+      // A WALL'S FACE: the near face of each crossing wall, facing the piece.
+      let best = null;
+      const reach = reachFt('node');
+      ed.walls.forEach(([f0, f1]) => {
+        const face = dir > 0 ? f0 : f1;
+        const d = Math.abs(face - want);
+        if (d <= reach && (!best || d < best.d)) best = { d, along: face, face: true };
+      });
+      const node = typeof snapNodeAt === 'function' ? snapNodeAt(raw) : null;
+      if (node) {
+        const along = md.local(node).along;
+        const d = Math.abs(md.local(raw).along - along);
+        if (!best || d < best.d) best = { d, along, pt: node };
+      }
+      if (best) {
+        want = best.along;
+        const p = best.pt || md.frame.at(best.along, md.local(raw).across);
+        md.lit = { pt: { x: p.x, y: 0, z: p.z }, node: true, along: best.along };
+      }
+    }
+    // NEVER INTO A WALL: the first wall body between the far end and the
+    // hand stops it at its face. And never past the host wall's own ends.
+    ed.walls.forEach(([f0, f1]) => {
+      if (dir > 0 && f1 > ed.fixed + 0.01 && want > f0) want = Math.min(want, Math.max(f0, ed.fixed));
+      if (dir < 0 && f0 < ed.fixed - 0.01 && want < f1) want = Math.max(want, Math.min(f1, ed.fixed));
+    });
+    want = Math.min(Math.max(want, 0), ed.len);
+    if (dir > 0) want = Math.max(want, ed.fixed + BUILT_IN_MIN_FT);
+    else want = Math.min(want, ed.fixed - BUILT_IN_MIN_FT);
+    if (md.lit && Math.abs(want - md.lit.along) > 1e-6) md.lit = null;
+    const put = (item, fixed) => {
+      const a = Math.min(fixed, want), b = Math.max(fixed, want);
+      if (b - a < BUILT_IN_MIN_FT) return;
+      item.width = b - a;
+      item.offset = (a + b) / 2;
+    };
+    put(md.fixture, ed.fixed);
+    ed.mates.forEach(m => put(m.item, m.fixed));
   };
   // ITS SIDE GOES TO A NEIGHBOUR'S SIDE within an inch (Movie, 24 Oct: "can
   // you make the edges (not the 1/2" extra but the main edge of the cabinet)
@@ -1675,7 +1755,9 @@
     const here = md.local(raw);
     let dAlong = here.along - md.grab.along, dAcross = here.across - md.grab.across;
     const half = Math.min(FG.alongWidth(fixture), frame.len) / 2;
-    if (fixture.kind === 'island') {
+    if (md.endDrag) {
+      builtInEndTo(md, raw);
+    } else if (fixture.kind === 'island') {
       // ANYWHERE: along the wall and off it, held square by the T-SQUARE as
       // the MOVE verb is -- the larger travel wins.
       if (tsquareLive()) { if (Math.abs(dAlong) >= Math.abs(dAcross)) dAcross = 0; else dAlong = 0; }
@@ -1720,7 +1802,7 @@
       if (at != null) fixture.offset = at;
       md.lit = fixtureLit(md, caught);
     }
-    md.moved = md.edits.some(({ item, before }) => item.offset !== before.offset
+    md.moved = md.edits.some(({ item, before }) => item.offset !== before.offset || item.width !== before.width
       || (Number(item.standoff) || 0) !== (Number(before.standoff) || 0));
   };
   // ── THE TUB'S TAP END GOES TO A WALL, LIKE A MAGNET (jb, 29 Nov 2026) ──
@@ -2034,7 +2116,10 @@
     } else if (md.moved) {
       undoStack.push(withLinks({ kind: 'props', edits: md.edits }));
       markDirty();
-      sayOnStrip(md.fixture.kind === 'island'
+      sayOnStrip(md.endDrag
+        ? `${fixtureLabel(md.fixture)} ${md.endDrag.mates.length ? `and its ${md.endDrag.mates.map(m => fixtureLabel(m.item)).join(' and ')} ` : ''}`
+          + `now ${sizeText(md.fixture.width)} long. UNDO puts it back.`
+        : md.fixture.kind === 'island'
         ? `ISLAND moved${md.riders.length ? ', its pieces with it' : ''}. UNDO puts it back.`
         : `${fixtureLabel(md.fixture)} slid ${md.island ? 'inside its island' : 'along its wall'}. UNDO puts it back.`);
     }
