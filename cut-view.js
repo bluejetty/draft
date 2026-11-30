@@ -8027,9 +8027,17 @@ if (!window.DraftCutView) {
         // The eave wall round a gable corner runs square to this one, so its
         // climb is read along that wall too (jb, 29 Nov 2026: the gable end's
         // corner line stopped short of the raised heel on E3 - BACK).
+        // A WALL SEEN END ON IS ONE WALL'S END, under one soffit, so both its
+        // corners climb as far as either does (jb, 30 Nov 2026, E1 of
+        // TIMBERHOUSE with the porch's heel raised: the 1 ft stucco column on
+        // the left stopped its inside line at the plate, a gap under the 18"
+        // board, while the right one ran up to it -- the left wall sat 1/20"
+        // further from its eave, past heelTopAt's one-foot reach).
+        const liftAt = p => Math.max(heelTopAt(p, level.wallTop, geom.wallDir, wall),
+          heelTopAt(p, level.wallTop, { x: -geom.wallDir.z, z: geom.wallDir.x }, null));
+        const capEnds = cornerPt && wall.endCapOf != null ? [loU, hiU].map(worldAt) : [];
         const lifted = cornerPt
-          ? Math.max(heelTopAt(cornerPt, level.wallTop, geom.wallDir, wall),
-            heelTopAt(cornerPt, level.wallTop, { x: -geom.wallDir.z, z: geom.wallDir.x }, null))
+          ? Math.max(liftAt(cornerPt), ...capEnds.map(liftAt))
           : level.wallTop;
         let top = Math.min(own, Math.max(level.wallTop, lifted));
         faceGeoms.forEach(g => {

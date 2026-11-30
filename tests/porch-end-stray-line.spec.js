@@ -45,3 +45,32 @@ test('his file: the porch END is out 2\'-0" and the main gable meets it plumb, n
     .map(({ a, b }) => Math.max(a.e, b.e));
   expect(Math.max(...corner)).toBeGreaterThan(24);
 });
+
+// THE LEFT COLUMN'S INSIDE LINE UNDER A RAISED HEEL (jb, 30 Nov 2026): "i'm
+// making the roofs line up at high heel and it is missing a line on the left
+// top inside by the column". The porch's heel raised 16": the two 1 ft stucco
+// columns are the porch's side walls seen end on, and a wall's end climbs to
+// the soffit only where heelTopAt finds an eave within a foot -- the left
+// wall sits 1/20" further from its eave than the right one, so its inside
+// corner stopped at the plate and left a gap under the 18" board. A wall's
+// end is one end under one soffit: both its corners now climb as far as
+// either does.
+test('his file, porch heel raised 16": the left column\'s inside line runs up under the board like the right one', async ({ page }) => {
+  const h = require('./helpers');
+  const drawing = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  drawing.roofs.find(r => r.id === 'roof-64').heelIn = 16;
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await h.openEditor(page, { drawing, url: '/MODEL.html?level=7&view=cut:E1' });
+  await page.waitForTimeout(400);
+  const tops = await page.evaluate(() => {
+    // Each edge is drawn twice, a face-coloured halo and the ink over it;
+    // the lower of the two from the floor band up is the ink.
+    const top = u => Math.min(...elevInkFeet()
+      .filter(s => Math.abs(s.a.u - u) < 0.05 && Math.abs(s.b.u - u) < 0.05 && Math.abs(Math.min(s.a.e, s.b.e) - 10.3) < 0.1)
+      .map(s => Math.max(s.a.e, s.b.e)));
+    // The columns' inside edges, 1 ft in from each side of the porch.
+    return { left: top(-18.49), right: top(-7.48) };
+  });
+  expect(tops.right).toBeGreaterThan(19);
+  expect(tops.left).toBeCloseTo(tops.right, 1);
+});
