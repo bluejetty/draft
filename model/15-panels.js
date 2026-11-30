@@ -3504,6 +3504,51 @@
     roof.follows = 'none';
     return null;
   };
+  // ── OUT PAST THE ROOF EDGE, THE EDGE COMES WITH IT (jb, 30 Nov 2026) ──
+  //
+  // "so i can align it with below, or move it out if i need too" -- and,
+  // asked whether the roof edge should follow a gable wall dragged out past
+  // it or stop it, jb: "go as you have it" (the edge comes out). A set back
+  // under 0 is how far OUT: the gable edge is slid square to itself that
+  // far, the edges either side run on along their own lines to meet it, and
+  // the wall stands on the new edge with no overhang. 0 and up is
+  // setGableSetBack as it was.
+  const GABLE_OUT_MAX_FT = 10;
+  const setGableWallAt = (roof, index, ft) => {
+    if (!Number.isFinite(ft)) return 'Type how far the gable wall sets back from the roof edge.';
+    if (ft >= 0) return setGableSetBack(roof, index, ft);
+    if (-ft > GABLE_OUT_MAX_FT + 1e-9) return `A gable wall comes out ${GABLE_OUT_MAX_FT}' past its roof edge at most.`;
+    const pts = roof.points;
+    const n = pts.length;
+    if (n < 3) return 'This roof has too few corners to move an edge.';
+    const a = pts[index], b = pts[(index + 1) % n];
+    const p0 = pts[(index - 1 + n) % n], p3 = pts[(index + 2) % n];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (!(len > 1e-6)) return 'This roof has an edge of no length, so its wall line cannot be found.';
+    const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+    const sign = ringArea(pts) > 0 ? 1 : -1;
+    // OUT OF THE ROOF: the right of a ring of positive area in x/z.
+    const ox = uz * sign, oz = -ux * sign;
+    const by = -ft;
+    // Where the slid edge's line meets the line through q along (dx, dz).
+    const meet = (q, dx, dz) => {
+      const den = dx * uz - dz * ux;
+      if (Math.abs(den) < 1e-6 * Math.hypot(dx, dz)) return null;
+      const sx = a.x + ox * by, sz = a.z + oz * by;
+      const t = ((sx - q.x) * uz - (sz - q.z) * ux) / den;
+      return { x: q.x + dx * t, z: q.z + dz * t };
+    };
+    const na = meet(a, a.x - p0.x, a.z - p0.z);
+    const nb = meet(b, p3.x - b.x, p3.z - b.z);
+    if (!na || !nb) return 'This gable runs on in line with the next edge, so it cannot come out past it here.';
+    const next = pts.map((pt, i) => (i === index ? { ...pt, x: na.x, z: na.z }
+      : i === (index + 1) % n ? { ...pt, x: nb.x, z: nb.z } : pt));
+    const was = roof.points;
+    roof.points = next;
+    const refusal = setGableSetBack(roof, index, 0);
+    if (refusal) { roof.points = was; return refusal; }
+    return null;
+  };
   // A roof edge's wall line: the edge in by its own overhang (the same ring
   // the roof plan's inner gable stroke is drawn on).
   const roofWallLine = (roof, index) => {
@@ -3531,6 +3576,80 @@
       if (d < bestD) { bestD = d; best = index; }
     });
     return best;
+  };
+  // ── THE GABLE WALL'S DRAG (model/16 moveDrag kind 'gablewall') ─────────
+  // The press: on the wall line of the picked roof's picked GABLE edge.
+  const gableWallGrab = worldPt => {
+    const G = window.DraftGeometry2D;
+    const lone = selection.length === 1 && selection[0].type === 'roof' ? selection[0].item : null;
+    const index = roofEdgeIdx;
+    if (!lone || index == null || roofEdgeKind(lone.edges?.[index]) !== 'gable') return null;
+    const line = roofWallLine(lone, index);
+    if (!line) return null;
+    const { d } = G.pointToSegment(worldPt, { start: line.a, end: line.b });
+    if (!(d <= SELECT_GRAB_PX / view.scale)) return null;
+    const pts = lone.points.map(pt => ({ x: pt.x, z: pt.z }));
+    const overs = roofOverhangs(lone);
+    const ring = overs.some(v => v > 0) ? G.offsetOutlineVariable(pts, overs.map(v => -v)) : pts;
+    return {
+      roof: lone, index, before: { ...lone }, from: overs[index] || 0,
+      line, sign: ringArea(pts) > 0 ? 1 : -1,
+      seek: { before: { points: ring }, index, magnet: null },
+    };
+  };
+  const gableWallPut = (md, setback) => {
+    const roof = md.roof;
+    Object.keys(roof).forEach(key => { if (!(key in md.before)) delete roof[key]; });
+    Object.assign(roof, md.before);
+    return setback == null ? null : setGableWallAt(roof, md.index, setback);
+  };
+  const gableWallSays = ft => {
+    const F = window.DraftFormatters;
+    return ft < -1e-6 ? `GABLE WALL ${F.formatArchitecturalInches(-ft * 12)} OUT past where the roof edge was -- the edge comes with it.`
+      : ft > 1e-6 ? `GABLE WALL set back ${F.formatArchitecturalInches(ft * 12)} from the roof edge -- the rake overhangs it.`
+        : 'GABLE WALL out at the roof edge.';
+  };
+  const gableWallDragTo = (md, raw) => {
+    const { a, b } = md.line;
+    const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const n = { x: -(b.z - a.z) / len, z: (b.x - a.x) / len };
+    let dist = (raw.x - md.grab.x) * n.x + (raw.z - md.grab.z) * n.z;
+    // THE CATCH BEATS THE FOOT, as on every drag: the faces of the walls
+    // below (the outside face is the one jb lines up on), the roof's own
+    // edge, a node; nothing in reach, the SET BACK goes by the foot with the
+    // 1 FT light lit, else by the quarter inch.
+    const caught = snapLive() ? loopEdgeSeek(md.seek, dist, raw) : null;
+    md.magnet = md.seek.magnet;
+    let setback;
+    if (caught) setback = md.from + caught.dist * md.sign;
+    else {
+      setback = md.from + dist * md.sign;
+      setback = footOn ? quantiseFeet(setback) : Math.round(setback * 48) / 48;
+    }
+    setback = Math.round(setback * 1e6) / 1e6;
+    md.lit = caught ? caught.lit : null;
+    md.cursor = raw;
+    const refusal = gableWallPut(md, setback);
+    if (refusal) {
+      gableWallPut(md, md.setback ?? null);
+      sayOnStrip(refusal);
+      return;
+    }
+    md.setback = setback;
+    sayOnStrip(gableWallSays(setback) + (caught?.lit?.seg ? ' Caught a wall face below.' : ''));
+  };
+  const gableWallDragEnd = md => {
+    if (!md.active || md.setback == null || Math.abs(md.setback - md.from) < 1e-6) {
+      gableWallPut(md, null);
+      return;
+    }
+    undoStack.push({ kind: 'props', edits: [{ item: md.roof, before: md.before }] });
+    markDirty();
+    roofEdgeIdx = md.index;
+    roofWallPicked = md.setback > 1e-6;
+    sayOnStrip(`${gableWallSays(md.setback)} UNDO puts it back.`);
+    showSelectionProps();
+    renderObjProp();
   };
   // The plan walls a roof wall line stands on: parallel, within 7" of the
   // line, and overlapping it, on the highest storey that has any.
@@ -3592,14 +3711,28 @@
       const wx = wall.end.x - wall.start.x, wz = wall.end.z - wall.start.z;
       const wl = Math.hypot(wx, wz);
       if (!(wl > 1e-6) || Math.abs((wx * uz - wz * ux) / wl) > 0.02) return;
-      const d = (wall.start.x - a.x) * inx + (wall.start.z - a.z) * inz;
-      if (!(d > 0.05) || d > max) return;
+      // ON ITS OUTSIDE FACE (jb, 30 Nov 2026: "line up on the outside face"
+      // so the siding runs straight up): the nearer of the wall's two faces
+      // to the roof edge, not the line it was drawn on.
+      const G = window.DraftGeometry2D;
+      const faces = G?.wallFaceLines ? G.wallFaceLines([wall], openingThicknessFt()) : [];
+      const ds = (faces.length ? faces.map(f => f.a) : [wall.start])
+        .map(pt => (pt.x - a.x) * inx + (pt.z - a.z) * inz);
+      const d = Math.min(...ds);
+      // A FACE JUST OUTSIDE THE EDGE COUNTS TOO (the edge then comes out to
+      // it, setGableWallAt), as long as the wall itself is under the roof.
+      if (d < -GABLE_OUT_MAX_FT || d > max) return;
       const t = pt => (pt.x - a.x) * ux + (pt.z - a.z) * uz;
       const lo = Math.min(t(wall.start), t(wall.end)), hi = Math.max(t(wall.start), t(wall.end));
       if (Math.min(hi, len) - Math.max(lo, 0) < Math.min(len * 0.5, 2)) return;
-      const mid = { x: (wall.start.x + wall.end.x) / 2, z: (wall.start.z + wall.end.z) / 2 };
-      if (!inside(mid)) return;
-      if (best == null || d < best) best = d;
+      // UNDER THE ROOF: the wall's inner face is in from the edge, and a
+      // spot halfway to it, beside the wall's middle, is inside the roof.
+      const deep = Math.max(...ds);
+      if (!(deep > 0.05)) return;
+      const tm = (Math.max(lo, 0) + Math.min(hi, len)) / 2;
+      const probe = { x: a.x + ux * tm + inx * deep / 2, z: a.z + uz * tm + inz * deep / 2 };
+      if (!inside(probe)) return;
+      if (best == null || Math.abs(d) < Math.abs(best)) best = d;
     });
     return best == null ? null : Math.round(best * 96) / 96;
   };
@@ -4617,7 +4750,7 @@
         }
         if (kind === 'gable') {
           box.append(propField('SET BACK FROM ROOF EDGE', roofOverhangs(lone)[index], ft => {
-            const refusal = editRoofs([lone], roof => setGableSetBack(roof, index, ft));
+            const refusal = editRoofs([lone], roof => setGableWallAt(roof, index, ft));
             if (!refusal) sayOnStrip(ft > 0 ? `GABLE WALL set back ${window.DraftFormatters.formatArchitecturalInches(ft * 12)} -- the roof edge stays, the rake overhangs it.`
               : 'GABLE WALL out at the roof edge.');
             return refusal;
@@ -4629,10 +4762,14 @@
             btn.className = 'sel-chip';
             btn.dataset.roofWallOnto = '';
             btn.textContent = 'ON THE WALL BELOW';
-            btn.title = `Set the gable wall back ${window.DraftFormatters.formatArchitecturalInches(onto * 12)}, onto the wall under the roof`;
+            btn.title = onto < 0
+              ? `Bring the gable wall and its roof edge out ${window.DraftFormatters.formatArchitecturalInches(-onto * 12)}, onto the outside face of the wall under the roof`
+              : `Set the gable wall back ${window.DraftFormatters.formatArchitecturalInches(onto * 12)}, onto the outside face of the wall under the roof`;
             btn.addEventListener('click', () => {
-              const refusal = editRoofs([lone], roof => setGableSetBack(roof, index, onto));
-              sayOnStrip(refusal || `GABLE WALL set back ${window.DraftFormatters.formatArchitecturalInches(onto * 12)}, onto the wall below.`);
+              const refusal = editRoofs([lone], roof => setGableWallAt(roof, index, onto));
+              sayOnStrip(refusal || (onto < 0
+                ? `GABLE WALL out ${window.DraftFormatters.formatArchitecturalInches(-onto * 12)} with its roof edge, onto the outside face of the wall below.`
+                : `GABLE WALL set back ${window.DraftFormatters.formatArchitecturalInches(onto * 12)}, onto the outside face of the wall below.`));
               again();
             });
             box.append(btn);
