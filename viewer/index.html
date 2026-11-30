@@ -290,7 +290,7 @@
         background: var(--chip-lit); color: #1d1f20; font-size: 14px; font-weight: 700; letter-spacing: 0.04em;
         line-height: 1.2; padding: 4px 10px; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
       #photo-toll.warn { color: var(--warn); }
-      /* WALKTHROUGH ON THE PICTURE (jb, 30 Nov 2026: "put that button over
+      /* WALK / DRONE ON THE PICTURE (jb, 30 Nov 2026: "put that button over
          the actual 3D screen at the bottom at the same height as the bone
          button, but to the right of the bone button about halfway to the
          blue bar (centered between) so the user will notice it more"). Its
@@ -305,11 +305,24 @@
         box-shadow: 0 3px 10px rgba(0,0,0,0.35);
       }
       #walk:disabled { opacity: 0.55; }
+      /* WALK / DRONE ON ONE BUTTON (jb, 30 Nov 2026: "can you put WALK /
+         DRONE on one button same button just go back and forth", "light up
+         the word being used at the time somehow"). DRONE is the ordinary
+         outside view (drag to turn, wheel to zoom); WALK is the walkthrough.
+         Both words show; the one in use is lit gold, and a press goes to the
+         other. walk.js's own .lit on the button is left to the words. */
+      #walk { display: inline-flex; align-items: stretch; gap: 0; padding: 0; overflow: hidden; }
+      #walk.lit { background: var(--chip); color: var(--bar-ink); }
+      #walk .wm { padding: 8px 14px; }
+      #walk .wm + .wm { border-left: 2px solid #0b1f38; }
+      body:not([data-walking="1"]) #walk:not(:disabled) .wm-drone,
+      body[data-walking="1"] #walk .wm-walk { background: var(--chip-lit); color: var(--chip-lit-ink); }
       body[data-embed="1"] #pad, body[data-embed="1"] #bone-foot { display: none !important; }
       @media (max-width: 600px) {
         #bone-foot img { height: 38px; }
-        #walk { bottom: 27px; font-size: 15px; letter-spacing: 0.02em; padding: 6px 8px;
+        #walk { bottom: 27px; font-size: 15px; letter-spacing: 0.02em;
           left: min(max(75%, calc(50% + 66px + 3.6em)), calc(100% - 3.6em - 4px)); }
+        #walk .wm { padding: 6px 7px; }
       }
       /* THE GROUPS (FILE, VIEW, SAVE) only show as groups in
          the side bars below; in the rows across the top their buttons run on
@@ -552,8 +565,8 @@
         </div>
         <div class="foot"><button type="button" id="spend-close">CLOSE</button></div>
       </section>
-      <!-- WALKTHROUGH sits on the picture, beside the bone (jb, 30 Nov 2026). -->
-      <button id="walk" type="button" title="Walk through the house at eye height: you start out front, facing the front door, then W/S or the arrows walk and dragging looks round (Esc stops)" disabled>WALKTHROUGH</button>
+      <!-- WALK / DRONE sits on the picture, beside the bone (jb, 30 Nov 2026): the lit word is the view in use, a press goes to the other. -->
+      <button id="walk" type="button" aria-label="WALK / DRONE" title="WALK: walk through the house at eye height, starting out front facing the front door; W/S or the arrows walk and dragging looks round. DRONE: fly round the outside, drag to turn, wheel to zoom. Press to go back and forth (Esc goes back to DRONE)" disabled><span class="wm wm-walk">WALK</span><span class="wm wm-drone">DRONE</span></button>
       <button id="bone-foot" type="button" title="Your bones: take a photo or export the house"><img id="bone-art" src="../assets/bone-red.png" alt="BONES" /><span id="bone-count" aria-hidden="true"></span><span id="bone-say" hidden></span></button>
       <!-- THE NOTEPAD, the drafter's own (jb, 28 Nov 2026: "when it open make
            it look and act like the other one (yellow or blue) keep the text
@@ -628,7 +641,7 @@
         <button type="button" id="embed-done" class="lit" title="Keep this view on the sheet">DONE</button>
       </div>
       <div id="visits" data-visit-counter-home></div>
-      <div id="help">Drag to turn · right-drag or Shift-drag to slide · wheel to zoom · arrows turn 15° · F fits · SECTION cuts the house (PLAN takes floors off)</div>
+      <div id="help">DRONE: drag to turn · right-drag or Shift-drag to slide · wheel to zoom · arrows turn 15° · F fits · SECTION cuts the house (PLAN takes floors off)</div>
     </main>
 
     <!-- The drafter's own modules, read from the folder above. Order as LAYOUT.html loads them. -->
