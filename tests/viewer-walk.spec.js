@@ -449,3 +449,49 @@ test('outside, you walk on past the edge of the grass at the same height, and ba
   expect(r.back.z).toBeLessThan(r.edge - 2);
   expect(r.back.feet).toBeCloseTo(r.y, 5);
 });
+
+// jb, 30 Nov 2026: "put that button over the actual 3D screen at the bottom
+// at the same height as the bone button, but to the right of the bone button
+// about halfway to the blue bar (centered between) so the user will notice
+// it more" -- and called WALKTHROUGH.
+test('WALKTHROUGH sits on the picture, level with the bone, halfway from the bone to the right bar, clear of the thumb pad', async ({ page: p }) => {
+  for (const size of [{ width: 1366, height: 680 }, { width: 1024, height: 768 }, { width: 390, height: 800 }, { width: 360, height: 740 }, { width: 320, height: 640 }]) {
+    await p.setViewportSize(size);
+    await viewer(p);
+    const walk = p.locator('#walk');
+    await expect(walk).toHaveText('WALKTHROUGH');
+    await expect(walk).toBeEnabled();
+    const stage = await p.locator('#stage').boundingBox();
+    const w = await walk.boundingBox();
+    const bone = await p.locator('#bone-foot').boundingBox();
+    // On the picture, not in a side bar.
+    expect(w.x).toBeGreaterThanOrEqual(stage.x);
+    expect(w.x + w.width).toBeLessThanOrEqual(stage.x + stage.width);
+    // Level with the bone: middles within 2px.
+    expect(Math.abs((w.y + w.height / 2) - (bone.y + bone.height / 2))).toBeLessThanOrEqual(2);
+    // Right of the bone.
+    expect(w.x).toBeGreaterThan(bone.x + bone.width);
+    // On a wide picture, centred halfway between the bone and the right bar.
+    if (size.width >= 820) {
+      const want = stage.x + stage.width * 0.75;
+      expect(Math.abs(w.x + w.width / 2 - want)).toBeLessThanOrEqual(2);
+    }
+    // Pressing it walks, and the thumb pad that comes up does not run under it.
+    await walk.click();
+    await expect(p.locator('#walk-pad')).toBeVisible();
+    await expect(walk).toHaveClass(/lit/);
+    // The pad is round: the button's nearest corner stays outside its rim.
+    const pad = await p.locator('#walk-pad').boundingBox();
+    const cx = pad.x + pad.width / 2, cy = pad.y + pad.height / 2;
+    const nx = Math.max(w.x, Math.min(cx, w.x + w.width)), ny = Math.max(w.y, Math.min(cy, w.y + w.height));
+    expect(Math.hypot(nx - cx, ny - cy)).toBeGreaterThan(pad.width / 2);
+    // The hint text at the bottom left never reaches it.
+    await walk.click();
+    await expect(p.locator('#walk-pad')).toBeHidden();
+    const help = p.locator('#help');
+    if (await help.isVisible()) {
+      const h = await help.boundingBox();
+      expect(h.x + h.width).toBeLessThan(w.x);
+    }
+  }
+});
