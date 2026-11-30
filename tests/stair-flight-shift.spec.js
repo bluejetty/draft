@@ -145,6 +145,50 @@ test('a U with steps between: SHIFT TOP / MIDDLE / BOTTOM FLIGHT; the bottom fli
 
 });
 
+// jb, 30 Nov 2026: "the stair on the end of the u should align on the
+// outside edge of the u not inside" -- the landing's edge on a flight's
+// outer side stays flush with that flight, whichever way it is slid.
+const outerFlush = (run, poly) => {
+  // Run 1's outer side is its LEFT walking down for a right-turning stair.
+  const n = { x: run.dir.z, z: -run.dir.x }, w = run.widthFt / 2;
+  const edge = run.start.x * n.x + run.start.z * n.z + w;
+  return Math.max(...poly.map(q => q.x * n.x + q.z * n.z)) - edge;
+};
+for (const inches of [4, -4]) {
+  test(`a U: SHIFT TOP FLIGHT ${inches}" -- the U's outside edge stays flush with the top flight`, async ({ page }) => {
+    await open(page, house([stair({ midRisers: 3 })]));
+    await pickAt(page, -2, -10);
+    const was = await parts(page);
+    expect(outerFlush(was.runs[0], was.lands[0]), 'flush as drawn').toBeCloseTo(0, 6);
+    await typeShift(page, 1, inches);
+    const now = await parts(page);
+    const by = movedBy(was.runs[0].start, now.runs[0].start), want = upRight(was.runs[0].dir);
+    expect(by.x).toBeCloseTo(want.x * inches / 12, 4);
+    expect(by.z).toBeCloseTo(want.z * inches / 12, 4);
+    expect(outerFlush(now.runs[0], now.lands[0]), 'the upper landing\'s outside edge went with it').toBeCloseTo(0, 6);
+    const r0 = now.runs[0], foot = { ...r0, start: { x: r0.start.x + r0.dir.x * r0.lenFt, z: r0.start.z + r0.dir.z * r0.lenFt } };
+    headCorners(foot).forEach(pt => expect(onLanding(now.lands, pt), 'its foot on the landing').toBe(true));
+    expect(now.wellMatches).toBe(true);
+  });
+}
+
+test('a U: SHIFT BOTTOM FLIGHT in or out -- the lower landing\'s outside edge stays flush with it', async ({ page }) => {
+  await open(page, house([stair({ uGapIn: 12 })]));
+  await pickAt(page, -2, -10);
+  const was = await parts(page);
+  for (const inches of [3, -3]) {
+    await typeShift(page, 3, inches);
+    const now = await parts(page);
+    const r = now.runs[1];
+    // The return flight's outer side is its LEFT walking down (it runs back).
+    const n = { x: r.dir.z, z: -r.dir.x };
+    const edge = r.start.x * n.x + r.start.z * n.z + r.widthFt / 2;
+    const far = Math.max(...now.lands[1].map(q => q.x * n.x + q.z * n.z));
+    expect(far - edge, `${inches}": flush`).toBeCloseTo(0, 6);
+    expect(now.runs[0]).toEqual(was.runs[0]);
+  }
+});
+
 test('an L: SHIFT BOTTOM FLIGHT both ways keeps it on the landing; SHIFT TOP FLIGHT slides only the top flight; a held BOTTOM does not slide the stair back', async ({ page }) => {
   await open(page, house([stair({ shape: 'L', holdEnd: 'bottom' })]));
   await pickAt(page, -2, -10);

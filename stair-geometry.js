@@ -286,8 +286,11 @@ if (!window.DraftStairGeometry) {
   // entry per leg, numbered as `legWiden` (an L's two flights; a U's first
   // flight, its middle flight between the landings, its return flight), each
   // in inches, PLUS TO THE RIGHT LOOKING UP THAT FLIGHT. Only the flight
-  // moves; the landing it stands on stretches to keep it (never shrinks),
-  // and a flight slid into the next part pushes that part along. A U's
+  // moves, and a flight slid into the next part pushes that part along.
+  // THE STAIR'S OUTSIDE EDGE GOES WITH IT (jb, 30 Nov 2026: "the stair on
+  // the end of the u should align on the outside edge of the u not
+  // inside"): the landing's edge on a flight's outer side stays flush with
+  // that flight, in or out; on its inner side the landing stretches. A U's
   // middle flight goes out from the flights only, and its return flight no
   // closer in than the middle flight's foot (or, with no middle flight, the
   // first flight's edge).
@@ -311,12 +314,12 @@ if (!window.DraftStairGeometry) {
     const b = s * stairFlightShiftIn(stair, 1) / 12;
     const c = s * stairFlightShiftIn(stair, 2) / 12;
     const lo1 = base.lo1 + a, hi1 = base.hi1 + a;
-    const landLo = Math.min(base.lo1, lo1);
+    const landLo = lo1;
     if (split.shape === 'L') {
       const v1 = Math.max(base.v1, hi1);
       const u2lo = base.u2lo + b, u2hi = base.u2hi + b;
       return { ...base, lo1, hi1, landLo, v1, u2lo, u2hi,
-        landU: Math.max(base.landU, u2hi), notchU: u2lo, notchV: v1 - hi1 };
+        landU: base.landU + b, notchU: u2lo, notchV: v1 - hi1 };
     }
     const mid = split.midTreads > 0;
     const push = Math.max(0, a);
@@ -329,7 +332,7 @@ if (!window.DraftStairGeometry) {
     const upTop = mid ? upTop0 : Math.max(hi1, Math.min(upTop0, lo3));
     const lowBot = mid ? base.lo3 + push : upTop;
     return { ...base, lo1, hi1, landLo, lo3, hi3, landU: base.landU + bm,
-      upTop, lowBot, landHi: Math.max(base.hi3 + push, hi3),
+      upTop, lowBot, landHi: hi3,
       midU0: bm, midW: base.landU, midV0 };
   };
   const stairLegFrameBase = (stair, split) => {
