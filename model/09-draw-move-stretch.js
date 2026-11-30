@@ -2718,7 +2718,9 @@
   // WALL everything the same WALL works good". Same presses, same chaining,
   // same instruments and typed boxes; only the record each piece writes
   // differs (commitDrawn).
-  const drawsRun = () => activeTool === 'wall' || activeTool === 'line';
+  // AND RAILING (jb, 30 Nov 2026): drawn corner to corner like a wall, each
+  // piece one railing (model/25).
+  const drawsRun = () => activeTool === 'wall' || activeTool === 'line' || activeTool === 'railing';
   // Where the wall gesture's pointer went down, and whether that press opened
   // the run. Read by the pointerup that places the line; see its comment.
   let wallPress = null;

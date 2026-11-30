@@ -426,10 +426,34 @@ if (!window.DraftDeckStairs) {
     return best;
   };
 
+  // THE NOSING LINE a railing down the stair's side follows (railings.js
+  // nosingLines' shape): the deck edge at the deck's top, falling one riser
+  // a tread out to the last nosing, one riser over the pad.
+  const nosingLine = (stair, lay) => (lay && lay.treads > 0 ? {
+    start: { x: stair.start.x, z: stair.start.z }, dir: { x: stair.dir.x, z: stair.dir.z },
+    lenFt: lay.runFt, widthFt: widthFt(stair), headFt: lay.deckTopFt, slope: (lay.riserIn / 12) / lay.stepFt,
+  } : null);
+
+  // WHERE THE STAIR MEETS ITS DECK EDGE a to b: the stretch of the edge
+  // (as 0..1 along it) the stair's width takes, or null if it is not on it.
+  const spanOn = (stair, a, b) => {
+    const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+    if (!(len > 1e-6) || !stair.start || !stair.dir) return null;
+    const ux = dx / len, uz = dz / len;
+    const off = Math.abs((stair.start.x - a.x) * -uz + (stair.start.z - a.z) * ux);
+    if (off > 0.1) return null;
+    if (Math.abs(stair.dir.x * ux + stair.dir.z * uz) > 0.1) return null;
+    const t = (stair.start.x - a.x) * ux + (stair.start.z - a.z) * uz;
+    const half = widthFt(stair) / 2;
+    const t0 = Math.max(0, t - half), t1 = Math.min(len, t + half);
+    return t1 - t0 > 1e-6 ? [t0 / len, t1 / len] : null;
+  };
+
   window.DraftDeckStairs = Object.freeze({
     DEFAULTS, LIMITS, BOARD_IN, BOARD_WIDE_IN, NOSE_IN, STRINGER_THICK_IN, STRINGER_DEEP_IN, RISER_BOARD_IN,
     clean, cleanList, widthFt, padOf, gradeInOf, treadRunIn, riserRange, layout, frame,
     stringerProfile, padSpan, stringerStations, planParts, solids, corners, seen, sliceSolid, onEdge,
+    nosingLine, spanOn,
   });
 })();
 }

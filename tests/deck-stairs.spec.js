@@ -275,3 +275,46 @@ test('DECK STAIR in 3D: deck-wood treads and stringers, a concrete pad, and WALK
   expect(walked.end.y).toBeLessThan(walked.start.y - 1.5);
   expect(errors).toEqual([]);
 });
+
+test('DECK STAIR and railings: no guard wanted across its top; RAIL BOTH SIDES slopes 3\'-0" over the nosings', async ({ page }) => {
+  await open(page, 'floor', WITH_STAIR);
+  // The deck's open edges: the stair's 42" cut out of its east edge.
+  const edges = await page.evaluate(() => {
+    const deck = drawing.floors.find(f => f.id === 'deck-e');
+    return window.ModelRailings.openEdges(3, deck).map(([a, b]) => [a.x, a.z, b.x, b.z]);
+  });
+  const east = edges.filter(([ax, , bx]) => Math.abs(ax - 8) < 1e-6 && Math.abs(bx - 8) < 1e-6);
+  expect(east.length).toBe(2);
+  const zs = east.flatMap(([, az, , bz]) => [az, bz]).sort((p, q) => p - q);
+  expect(zs[1]).toBeCloseTo(-11.75, 4);
+  expect(zs[2]).toBeCloseTo(-8.25, 4);
+
+  // RAIL BOTH SIDES: two wood guards from the deck edge to the last nosing.
+  await page.evaluate(() => setSelection([{ type: 'deckstair', item: drawing.deckStairs[0] }]));
+  await page.locator('[data-deck-stair-rail-sides]').evaluate(b => b.click());
+  const lay = (await says(page))[0];
+  const rails = await page.evaluate(() => drawing.railings.map(r => ({ ...r })));
+  expect(rails.length).toBe(2);
+  rails.forEach(r => {
+    expect(r.kind).toBe('guard');
+    expect(r.style).toBe('wood');
+    expect(r.start.x).toBeCloseTo(8, 4);
+    expect(r.end.x - r.start.x).toBeCloseTo(lay.runFt, 4);
+  });
+  expect(rails.map(r => r.start.z).sort((p, q) => p - q)).toEqual([expect.closeTo(-11.75, 4), expect.closeTo(-8.25, 4)]);
+  // Their top rail falls with the stair, 3'-0" over the deck at the top.
+  const prof = await page.evaluate(() => {
+    const env = cutEnv();
+    const stack = window.DraftCutView.sectionLevelStack(env);
+    return window.DraftCutView.railingProfiles(env, stack)
+      .map(rp => rp.profile.topRail.map(p => p.ft));
+  });
+  expect(prof.length).toBe(2);
+  prof.forEach(top => {
+    const hi = Math.max(...top), lo = Math.min(...top);
+    expect(hi - lo).toBeCloseTo((lay.treads * lay.riserIn) / 12, 1);
+  });
+  // One UNDO takes both off.
+  await page.evaluate(() => { undoOnce(); paint(); });
+  expect(await page.evaluate(() => drawing.railings.length)).toBe(0);
+});

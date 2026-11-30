@@ -52,6 +52,10 @@ if (!window.DraftToolIcons) {
       + '<path d="M6 12h12" stroke-dasharray="3 1.8" />',
     stair: '<path d="M3 21h5v-5h4v-5h4V6h5" /><path d="M3 21V16" stroke-width="1" />',
     fixture: '<rect x="7" y="3" width="10" height="5" rx="1" /><ellipse cx="12" cy="14.5" rx="5" ry="6.5" />',
+    // RAILING (jb, 30 Nov 2026): two posts, the top and bottom rails, the
+    // balusters between.
+    railing: '<path d="M3 21V5M21 21V5" stroke-width="2.2" /><path d="M3 7h18M3 17h18" />'
+      + '<path d="M7 7v10M11 7v10M15 7v10M18.5 7v10" stroke-width="1" />',
     // DECK STAIR (jb, 30 Nov 2026): the deck's edge at the top, three steps
     // down, and the pad on the ground.
     deckstair: '<path d="M2 6h6v4h4v4h4v4h3" /><path d="M14 21h8" stroke-width="2.4" />',
@@ -102,6 +106,7 @@ if (!window.DraftToolIcons) {
     beam: 'place a beam',
     stair: 'place a stair',
     fixture: 'place a fixture',
+    railing: 'draw a deck or stair railing',
     deckstair: 'put a stair down off a deck edge, with its concrete pad',
     siteplan: 'size the lot, draw it, or bring a site plan in',
     ceiling: 'draw trays, vaults and bulkheads on the CEILING plan',

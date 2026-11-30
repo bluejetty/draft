@@ -1,0 +1,310 @@
+// RAILINGS — the deck guard, the stairwell guard and the stair handrail.
+//
+// jb, 30 Nov 2026: "i will need another - BUILD command - RAILING. on the
+// deck the guardrails around any deck more than 2ft above grade needs a
+// guardrail. the bottom rail will be 6" above the surface, and then the top
+// rail 3'6 above the surface, and 1.5" x1.5" bullasters not more than 4"
+// space between (so lets place them at 4" oc so if the user reduces the width
+// of the ballusters we won't need to worry. allow the user to place 'POSTS'
+// 3.5x3.5 or 5.5x5.5 7.25x7.25 etc or round too" -- and on stairs "the
+// handrail ... will slope at rate which is 3ft above the stair nosings
+// (rather than 3'6) the other properties should be the same" -- "these
+// measurements work for the interior stair openings and handrails too. if
+// there is a wall on each side you don't need the bullaster for a handrail
+// (just a rail 3ft above the nosings)" -- "the interior we will use 1" dia
+// black metal ... and a flat rail on top and bott maybe 2" wide" -- "use
+// thicker steel for the posts maybe 2.5"".
+//
+// WHAT A RAILING IS: one straight run, `start` to `end`, on a level. A run
+// drawn corner to corner is several of them, as a wall run is. Its record
+// keeps only what the drafter chose; every number it does not carry is the
+// STYLE's default below, so a default changed here reaches every railing
+// drawn before it.
+//
+//   kind   'guard'    posts, a top rail, a bottom rail and balusters
+//          'handrail' one rail 3'-0" over the nosings, no posts (on a wall)
+//   style  'wood'     a deck's: 1 1/2" square balusters, 2x4 rails, 4x4 posts
+//          'metal'    inside the house: 1" round black balusters, flat
+//                     2" x 3/4" rails, 2 1/2" square steel posts
+//
+// HEIGHTS are measured up from what the railing stands on: the deck or the
+// floor, or -- beside a stair -- the line of its nosings. The TOP RAIL's top
+// is 3'-6" over a floor and 3'-0" over the nosings; the BOTTOM RAIL's TOP is
+// 6" up (jb's 6", read as the top of the rail so the gap under it stays under
+// a 4" ball; it is a box in OBJ / PROP).
+//
+// PURE: plain data in, plain data out, no DOM. MODEL.html draws the plan and
+// the panel from it, cut-view.js the elevations and sections, the viewer the
+// 3D. What stands under a railing (a deck's top, a floor's, a stair's
+// nosings) is the CALLER's to say -- this file knows railings, not levels --
+// so `profile` takes two questions as functions.
+if (!window.DraftRailings) {
+(() => {
+  const KINDS = Object.freeze(['guard', 'handrail']);
+  const STYLES = Object.freeze(['wood', 'metal']);
+  const SHAPES = Object.freeze(['square', 'round']);
+
+  // EVERY NUMBER IN ONE TABLE, so jb's tweaks are one edit. Inches unless
+  // the name says feet.
+  const COMMON = Object.freeze({
+    heightIn: 42,          // top of the top rail over a deck or floor (3'-6")
+    stairHeightIn: 36,     // top of the top rail over the nosings (3'-0")
+    bottomRailIn: 6,       // top of the bottom rail over the surface
+    balusterOcIn: 4,       // baluster centres: jb's 4" o.c.
+    postMaxFt: 6,          // posts no farther apart than this
+  });
+  const STYLE_DEFAULTS = Object.freeze({
+    wood: Object.freeze({
+      balusterIn: 1.5, balusterShape: 'square',
+      postIn: 3.5, postShape: 'square',
+      railWIn: 3.5, railTIn: 1.5,           // a 2x4 laid flat
+      handrailIn: 1.5,                       // a graspable 1 1/2" rail
+    }),
+    metal: Object.freeze({
+      balusterIn: 1, balusterShape: 'round',
+      postIn: 2.5, postShape: 'square',
+      railWIn: 2, railTIn: 0.75,             // flat bar, 2" x 3/4"
+      handrailIn: 1.5,
+    }),
+  });
+  // THE CHIPS OBJ / PROP OFFERS, by style. A size outside them is typed.
+  const POST_SIZES = Object.freeze({ wood: Object.freeze([3.5, 5.5, 7.25]), metal: Object.freeze([2, 2.5, 3]) });
+  const BALUSTER_SIZES = Object.freeze({ wood: Object.freeze([1.5, 1.25]), metal: Object.freeze([1, 0.75, 0.5]) });
+  // THE SPANS A TYPED NUMBER MAY TAKE. A value outside is refused, not
+  // clamped: the panel says so and keeps the old one.
+  const LIMITS = Object.freeze({
+    heightIn: [24, 72], stairHeightIn: [24, 60], bottomRailIn: [1, 24],
+    balusterIn: [0.25, 4], balusterOcIn: [2, 12], postIn: [1, 16], postMaxFt: [2, 16],
+    railWIn: [0.5, 8], railTIn: [0.25, 4], handrailIn: [0.75, 3],
+  });
+  const FIELDS = Object.freeze(Object.keys(LIMITS));
+  // A DECK OVER THIS FAR ABOVE GRADE NEEDS A GUARD (jb: "more than 2ft").
+  const GUARD_OVER_FT = 2;
+
+  const num = v => (v === null || v === undefined || v === '' ? NaN : Number(v));
+  const within = (key, v) => {
+    const n = num(v);
+    const [lo, hi] = LIMITS[key];
+    return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
+  };
+
+  // THE WHOLE SPEC: the record's own choices over its style's defaults.
+  const spec = railing => {
+    const r = railing || {};
+    const kind = KINDS.includes(r.kind) ? r.kind : 'guard';
+    const style = STYLES.includes(r.style) ? r.style : 'wood';
+    const out = { kind, style, ...COMMON, ...STYLE_DEFAULTS[style] };
+    FIELDS.forEach(key => { const v = within(key, r[key]); if (v != null) out[key] = v; });
+    if (SHAPES.includes(r.postShape)) out.postShape = r.postShape;
+    if (SHAPES.includes(r.balusterShape)) out.balusterShape = r.balusterShape;
+    // The bottom rail always sits under the top one, with room for a baluster.
+    out.bottomRailIn = Math.min(out.bottomRailIn, Math.max(1, out.stairHeightIn - out.railTIn - 6));
+    return out;
+  };
+
+  // ── ALONG THE RUN ──────────────────────────────────────────────────────
+  const lengthOf = r => (r && r.start && r.end ? Math.hypot(r.end.x - r.start.x, r.end.z - r.start.z) : 0);
+  const pointAt = (r, t) => {
+    const len = lengthOf(r) || 1;
+    const k = t / len;
+    return { x: r.start.x + (r.end.x - r.start.x) * k, z: r.start.z + (r.end.z - r.start.z) * k };
+  };
+  // Distance along the run of the point nearest `p`, held to the run.
+  const tOf = (r, p) => {
+    const len = lengthOf(r);
+    if (!(len > 0)) return 0;
+    const ux = (r.end.x - r.start.x) / len, uz = (r.end.z - r.start.z) / len;
+    return Math.max(0, Math.min(len, (p.x - r.start.x) * ux + (p.z - r.start.z) * uz));
+  };
+  const offRun = (r, p) => {
+    const t = tOf(r, p);
+    const q = pointAt(r, t);
+    return Math.hypot(p.x - q.x, p.z - q.z);
+  };
+
+  // ── THE POSTS ──────────────────────────────────────────────────────────
+  // AUTO: one at each end, and as few between as keep every gap at or under
+  // POST MAX, evenly spaced. An end against a wall (the caller's
+  // `endOnWall(0 | 1)`) has no post: the rails fasten to the wall. A
+  // HANDRAIL has none at all.
+  // HAND: `posts` on the record, distances along the run in feet, once the
+  // drafter has added, moved or deleted one. Kept in order, inside the run.
+  const autoPostStations = (r, { endOnWall = () => false } = {}) => {
+    const s = spec(r);
+    const len = lengthOf(r);
+    if (s.kind === 'handrail' || !(len > 0)) return [];
+    const n = Math.max(1, Math.ceil(len / s.postMaxFt - 1e-9));
+    const out = [];
+    for (let i = 0; i <= n; i += 1) out.push((len * i) / n);
+    const half = s.postIn / 24;
+    return out
+      .filter((t, i) => !(i === 0 && endOnWall(0)) && !(i === n && endOnWall(1)))
+      // An end post stands inside the run, its face at the end.
+      .map(t => Math.max(Math.min(t, len - half), Math.min(half, len / 2)));
+  };
+  const postStations = (r, opts = {}) => {
+    const len = lengthOf(r);
+    if (spec(r).kind === 'handrail' || !(len > 0)) return [];
+    if (Array.isArray(r.posts)) {
+      return [...new Set(r.posts.map(Number).filter(t => Number.isFinite(t) && t >= -1e-6 && t <= len + 1e-6)
+        .map(t => Math.round(Math.max(0, Math.min(len, t)) * 10000) / 10000))].sort((a, b) => a - b);
+    }
+    return autoPostStations(r, opts);
+  };
+
+  // ── THE BALUSTERS ──────────────────────────────────────────────────────
+  // Between each pair of posts (and between an end and its nearest post),
+  // at the o.c. spacing, CENTRED in the clear span so both ends come out
+  // even -- and never with more clear space at an end than between two
+  // balusters. A handrail has none.
+  const balusterStations = (r, posts) => {
+    const s = spec(r);
+    const len = lengthOf(r);
+    if (s.kind !== 'guard' || !(len > 0)) return [];
+    const half = s.postIn / 24;
+    const b = s.balusterIn / 12, oc = s.balusterOcIn / 12;
+    const gap = Math.max(0, oc - b);
+    // The clear spans: from each post's face to the next, and from a run's
+    // end to its first post where there is no post at the end.
+    const stops = [];
+    const sorted = (posts || []).slice().sort((p, q) => p - q);
+    let from = 0;
+    sorted.forEach(t => {
+      stops.push([from, Math.max(from, t - half)]);
+      from = Math.min(len, t + half);
+    });
+    stops.push([from, len]);
+    const out = [];
+    stops.forEach(([a, z]) => {
+      const span = z - a;
+      if (!(span > b + 1e-6)) return;
+      const k = Math.max(1, Math.ceil((span - b - 2 * gap) / oc - 1e-9) + 1);
+      const mid = (a + z) / 2;
+      for (let i = 0; i < k; i += 1) {
+        const t = mid + (i - (k - 1) / 2) * oc;
+        if (t - b / 2 >= a - 1e-6 && t + b / 2 <= z + 1e-6) out.push(t);
+      }
+    });
+    return out;
+  };
+
+  // ── HOW HIGH, ALONG THE RUN ────────────────────────────────────────────
+  // `base(t)`: what it stands on there -- the nosing line beside a stair, the
+  // deck or floor elsewhere -- and whether that is a stair. The caller
+  // answers with `surfaceFt(pt)` (feet, the same datum as everything else it
+  // draws) and `nosingFt(pt)` (feet, or null off a stair).
+  const SAMPLE_FT = 1 / 12;
+  const baseAt = (r, ask) => t => {
+    const p = pointAt(r, t);
+    const nose = typeof ask.nosingFt === 'function' ? ask.nosingFt(p) : null;
+    if (Number.isFinite(nose)) return { ft: nose, stair: true };
+    const ft = typeof ask.surfaceFt === 'function' ? ask.surfaceFt(p) : 0;
+    return { ft: Number.isFinite(ft) ? ft : 0, stair: false };
+  };
+  // A polyline in (t, ft): sampled every inch, the bends kept and the
+  // straight stretches between them dropped.
+  const traceLine = (len, f) => {
+    const n = Math.max(1, Math.ceil(len / SAMPLE_FT));
+    const pts = [];
+    for (let i = 0; i <= n; i += 1) { const t = (len * i) / n; pts.push({ t, ft: f(t) }); }
+    return pts.filter((p, i) => {
+      if (i === 0 || i === pts.length - 1) return true;
+      const a = pts[i - 1], c = pts[i + 1];
+      const want = a.ft + ((c.ft - a.ft) * (p.t - a.t)) / (c.t - a.t);
+      return Math.abs(want - p.ft) > 1e-4;
+    });
+  };
+  const profile = (r, ask = {}) => {
+    const s = spec(r);
+    const len = lengthOf(r);
+    if (!(len > 0)) return null;
+    const base = baseAt(r, ask);
+    const topOf = t => { const b = base(t); return b.ft + (b.stair || s.kind === 'handrail' ? s.stairHeightIn : s.heightIn) / 12; };
+    const bottomOf = t => base(t).ft + s.bottomRailIn / 12;
+    const at = list => list.map(p => ({ ...p, ...pointAt(r, p.t) }));
+    const topRail = at(traceLine(len, topOf));
+    const posts = postStations(r, ask).map(t => ({ t, ...pointAt(r, t), sizeIn: s.postIn, shape: s.postShape,
+      bottomFt: base(t).ft, topFt: topOf(t) }));
+    if (s.kind === 'handrail') {
+      return { spec: s, length: len, topRail, bottomRail: [], posts: [], balusters: [] };
+    }
+    const bottomRail = at(traceLine(len, bottomOf));
+    const balusters = balusterStations(r, posts.map(p => p.t)).map(t => ({ t, ...pointAt(r, t),
+      sizeIn: s.balusterIn, shape: s.balusterShape,
+      bottomFt: bottomOf(t), topFt: topOf(t) - s.railTIn / 12 }));
+    return { spec: s, length: len, topRail, bottomRail, posts, balusters };
+  };
+
+  // ── A STAIR'S NOSING LINE ──────────────────────────────────────────────
+  // From stair-geometry's plan parts and the heights at its two floors: each
+  // flight a band on the plan, and along it the line through its nosings.
+  // The first flight comes off the top floor (nosing at the top floor at its
+  // head); the last lands one riser over the floor below at its foot; a
+  // middle flight between, from the landing. A point within `reachFt` of a
+  // flight's side -- a railing drawn along its stringer or the well's edge
+  // -- takes the line's height where it stands along the flight.
+  const nosingLines = (parts, { topFt, bottomFt, riserFt, treadFt }) => {
+    if (!parts || !Array.isArray(parts.runs) || !(riserFt > 0) || !(treadFt > 0)) return [];
+    const slope = riserFt / treadFt;
+    const runs = [...parts.runs];
+    return runs.map((run, i) => {
+      const len = Number(run.lenFt) || 0;
+      if (!(len > 0) || !run.dir) return null;
+      const last = i === runs.length - 1 && i > 0;
+      // Head height: the top floor for the first flight; for the last, the
+      // foot is one riser over the floor below and the head climbs from it.
+      const headFt = last ? bottomFt + riserFt + len * slope : topFt;
+      return { start: run.start, dir: run.dir, lenFt: len, widthFt: Number(run.widthFt) || 3, headFt, slope };
+    }).filter(Boolean);
+  };
+  const nosingAt = (lines, p, reachFt = 0.75) => {
+    let best = null;
+    (lines || []).forEach(line => {
+      const d = line.dir;
+      const u = (p.x - line.start.x) * d.x + (p.z - line.start.z) * d.z;
+      const v = (p.x - line.start.x) * -d.z + (p.z - line.start.z) * d.x;
+      if (u < -1e-6 || u > line.lenFt + 1e-6) return;
+      if (Math.abs(v) > line.widthFt / 2 + reachFt) return;
+      const ft = line.headFt - u * line.slope;
+      if (best == null || ft > best) best = ft;
+    });
+    return best;
+  };
+
+  // ── A RECORD AS THE FILE HOLDS IT ──────────────────────────────────────
+  // drawing-format.js reads railings through this, so the page and the file
+  // agree on what one is. Null for one that is not a railing.
+  const clean = (raw, { levelIds = null } = {}) => {
+    if (!raw || typeof raw !== 'object') return null;
+    const pt = p => (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.z))
+      ? { x: Number(p.x), z: Number(p.z) } : null);
+    const start = pt(raw.start), end = pt(raw.end);
+    const levelId = Number(raw.levelId);
+    if (!start || !end || !Number.isInteger(levelId)) return null;
+    if (levelIds && !levelIds.has(levelId)) return null;
+    if (Math.hypot(end.x - start.x, end.z - start.z) < 0.01) return null;
+    const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, 64)
+      : Number.isSafeInteger(raw.id) ? `railing-${raw.id}` : null;
+    if (!id) return null;
+    const out = { id, levelId, view: ['plan', 'floor'].includes(raw.view) ? raw.view : 'floor', start, end };
+    if (KINDS.includes(raw.kind)) out.kind = raw.kind;
+    if (STYLES.includes(raw.style)) out.style = raw.style;
+    FIELDS.forEach(key => { const v = within(key, raw[key]); if (v != null) out[key] = v; });
+    if (SHAPES.includes(raw.postShape)) out.postShape = raw.postShape;
+    if (SHAPES.includes(raw.balusterShape)) out.balusterShape = raw.balusterShape;
+    if (Array.isArray(raw.posts)) {
+      const len = Math.hypot(end.x - start.x, end.z - start.z);
+      out.posts = [...new Set(raw.posts.map(Number).filter(t => Number.isFinite(t) && t >= 0 && t <= len + 1e-6))]
+        .sort((a, b) => a - b);
+    }
+    return out;
+  };
+
+  window.DraftRailings = Object.freeze({
+    KINDS, STYLES, SHAPES, COMMON, STYLE_DEFAULTS, POST_SIZES, BALUSTER_SIZES, LIMITS, FIELDS, GUARD_OVER_FT,
+    spec, within, lengthOf, pointAt, tOf, offRun,
+    autoPostStations, postStations, balusterStations, profile,
+    nosingLines, nosingAt, clean,
+  });
+})();
+}

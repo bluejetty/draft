@@ -102,6 +102,10 @@
     { id: 'beam',         name: 'BEAM',         group: 'build', kind: 'contextual', command: null },
     { id: 'stair',        name: 'STAIR',        group: 'build', kind: 'contextual', command: null },
     { id: 'fixture',      name: 'FIXTURE',      group: 'build', kind: 'contextual', command: null },
+    // RAILING (jb, 30 Nov 2026: "i will need another - BUILD command -
+    // RAILING"): deck and stairwell guards and stair handrails, drawn corner
+    // to corner like a wall (model/25-railings.js). No letter yet.
+    { id: 'railing',      name: 'RAILING',      group: 'build', kind: 'contextual', command: null },
     // DECK STAIR (jb, 30 Nov 2026: "a 'special' set of stairs for the
     // exterior that i can put on the edge of the deck"): one straight flight
     // off a deck's edge down to a concrete pad (model/26-deck-stairs.js,

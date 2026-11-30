@@ -971,6 +971,9 @@
       deckStairs: () => drawing?.deckStairs || [],
       // EVERY LEVEL'S FIXTURES, for the bath pieces a section looks at.
       fixtures: () => drawing?.fixtures || [],
+      // EVERY LEVEL'S RAILINGS (jb, 30 Nov 2026), for the elevations and
+      // sections (model/25-railings.js, railings.js).
+      railings: () => drawing?.railings || [],
       // MAIN WINDOWS / MAIN DOORS: frames, mullions, colours (15-panels openingLookNode).
       openingLook: () => window.DraftDrawingFormat.openingLook?.(drawing?.openingLook),
       floorOpenings: floorId => (drawing?.surfaceOpenings || [])
@@ -2477,6 +2480,9 @@
         // straight past the fixture and beam passes, and well before the
         // selection highlight and the dimension strings).
         paintStairs();
+        // THE RAILINGS (jb, 30 Nov 2026), model/25: over the stairs and the
+        // deck they stand on, and a deck's GUARD NEEDED edges.
+        window.ModelRailings?.paint(ctx);
         // THE DECK STAIRS (jb, 30 Nov 2026), model/26: off the deck's edge
         // down to their concrete pads.
         window.ModelDeckStairs?.paint(ctx);

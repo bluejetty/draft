@@ -250,9 +250,9 @@
   // refused record back on save, so refusing is declining to act on it rather
   // than deleting it from the drafter's file.
   const REFUSED_KEYS = ['walls', 'lines', 'floors', 'dimensions',
-    'beams', 'columns', 'shapes', 'fixtures'];
+    'beams', 'columns', 'shapes', 'fixtures', 'railings'];
   let refusedItems = { walls: [], lines: [], floors: [], dimensions: [],
-    beams: [], columns: [], shapes: [], fixtures: [] };
+    beams: [], columns: [], shapes: [], fixtures: [], railings: [] };
   // PAINT THE SUBSTITUTE, NEVER PERSIST IT (RULING-substitution-is-not-a-save,
   // Movie, 11 Sep). `LEGACY_WALL_TYPES` rewrites a retired wall type to the
   // nearest surviving assembly so the wall can be DRAWN — a reader's

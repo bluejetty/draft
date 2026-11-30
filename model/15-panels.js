@@ -1898,6 +1898,9 @@
             applyToItems(floors, { deckDropIn: value });
             return value;
           }, { fractions: true }));
+        // RAIL OPEN EDGES (jb, 30 Nov 2026), model/25.
+        const railRow = window.ModelRailings?.deckRow(floors);
+        if (railRow) box.append(railRow);
         deckOnly = true;
       }
     }
@@ -5459,6 +5462,9 @@
     // A BEAM IS A ROW: AUTO BEAM lays one in pieces post to post, and a
     // click takes the whole row, so the panel answers for all of it.
     beam: items => (items.length ? { title: 'BEAM', node: beamPropsNode(items) } : null),
+    // A RAILING (jb, 30 Nov 2026): GUARD / HANDRAIL, WOOD / METAL, heights,
+    // balusters, posts and rails (model/25).
+    railing: items => window.ModelRailings?.panel(items) || null,
     // A DECK STAIR (jb, 30 Nov 2026): width, risers, open / closed, the pad
     // and the ground under it (model/26).
     deckstair: items => window.ModelDeckStairs?.panel(items) || null,

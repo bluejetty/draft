@@ -1720,6 +1720,23 @@ if (!window.DraftDrawingFormat) {
       || (samePoint(a.start, b.end) && samePoint(a.end, b.start)))), env.drops).filter(Boolean);
   };
 
+  // A RAILING (jb, 30 Nov 2026): one straight run of a deck or stairwell
+  // guard or a stair handrail. railings.js owns what one is (DraftRailings
+  // .clean); a page without it keeps the list as it came, so nothing is lost.
+  // Ids are strings (`railing-N`), one record per id.
+  const railings = (rawRailings, levelIds, env = {}) => {
+    const raw = Array.isArray(rawRailings) ? rawRailings : [];
+    const R = typeof window !== 'undefined' ? window.DraftRailings : null;
+    if (!R || typeof R.clean !== 'function') return raw.filter(r => r && typeof r === 'object');
+    const seen = new Set();
+    return collectRefusals(raw, raw.map(item => {
+      const read = R.clean(item, { levelIds });
+      if (!read || seen.has(read.id)) return null;
+      seen.add(read.id);
+      return read;
+    }), env.drops).filter(Boolean);
+  };
+
   // A stair placed from the top nosing: start is the upper-floor nosing at
   // the opening, end fixes the downhill direction of the first run, and the
   // rise / riser count re-derive from the level heights on load. Handrail
@@ -3436,6 +3453,7 @@ if (!window.DraftDrawingFormat) {
     columns,
     superNodes,
     beams,
+    railings,
     stairs,
     deckStairs,
     notes,

@@ -245,6 +245,7 @@
     return made;
   };
   const commitDrawnPiece = (from, to) => {
+    if (activeTool === 'railing' && window.ModelRailings) return window.ModelRailings.commit(from, to);
     if (activeTool !== 'line') {
       return { type: 'wall', item: commitWall(from, to, brushOptions('wall')) };
     }
@@ -1168,6 +1169,8 @@
     outline: 'outlines',
     column: 'columns',
     beam: 'beams',
+    // A RAILING (jb, 30 Nov 2026), model/25: DELETE, COPY and PASTE as a beam's.
+    railing: 'railings',
     // DELETE COMES FREE WITH THE ENTRY. deleteEntry splices out of whatever
     // list this names and pushes the undo step, so an opening needs no branch
     // of its own -- and the cascade the other way already worked: deleteWall

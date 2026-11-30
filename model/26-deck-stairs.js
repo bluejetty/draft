@@ -43,7 +43,7 @@
   const dsAll = () => (drawing && Array.isArray(drawing.deckStairs) ? drawing.deckStairs : []);
   const isDeckStair = item => dsAll().includes(item);
   const offBoard = () => !drawing || (typeof boneyardActive !== 'undefined' && boneyardActive);
-  const viewOk = () => {
+  const dsViewOk = () => {
     if (offBoard()) return false;
     const v = onActiveLevel().viewId;
     return v === 'plan' || v === 'floor';
@@ -51,30 +51,30 @@
   const onSiteDS = () => !offBoard() && Number(activeLevelId()) === SITE_LEVEL_ID;
   // The ones this plan shows and picks: its own storey's.
   const dsList = () => {
-    if (!viewOk()) return [];
+    if (!dsViewOk()) return [];
     const id = Number(onActiveLevel().levelId);
     return dsAll().filter(s => Number(s.levelId) === id && s.start && s.dir);
   };
 
   // ── THE DECKS ───────────────────────────────────────────────────────────
   const dsFlat = pts => (GX()?.flattenLoop ? GX().flattenLoop(pts) : pts);
-  const decksOn = levelId => {
+  const dsDecksOn = levelId => {
     const own = (drawing?.floors || []).filter(f => f && Number(f.levelId) === Number(levelId)
       && (f.view || 'floor') === 'floor' && Array.isArray(f.points) && f.points.length >= 3);
     return own.length && GX()?.deckFloors ? GX().deckFloors(own, drawing?.walls || []) : [];
   };
   const deckOf = stair => (drawing?.floors || []).find(f => f && stair.deckId != null && String(f.id) === String(stair.deckId)) || null;
-  const levelWalls = levelId => (drawing?.walls || []).filter(w => w && w.start && w.end
+  const dsLevelWalls = levelId => (drawing?.walls || []).filter(w => w && w.start && w.end
     && Number(w.levelId) === Number(levelId) && (w.view || 'plan') === 'plan');
-  const distSeg = (p, a, b) => {
+  const dsDistSeg = (p, a, b) => {
     const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz;
     const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / len2)) : 0;
     return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz));
   };
   // AN EDGE THE HOUSE CLOSES: its middle within 9" of a wall of the storey.
-  const edgeOnHouse = (levelId, a, b) => {
+  const dsEdgeOnHouse = (levelId, a, b) => {
     const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
-    return levelWalls(levelId).some(w => distSeg(mid, w.start, w.end) <= 0.75);
+    return dsLevelWalls(levelId).some(w => dsDistSeg(mid, w.start, w.end) <= 0.75);
   };
 
   // ── HEIGHTS ─────────────────────────────────────────────────────────────
@@ -143,11 +143,11 @@
   // top on it. `widthIn` the stair's width.
   const edgeNear = (levelId, at, widthIn, reachFt) => {
     let best = null;
-    decksOn(levelId).forEach(deck => {
+    dsDecksOn(levelId).forEach(deck => {
       const pts = dsFlat(deck.points);
       const hit = DSX().onEdge(pts, at, widthIn / 12, reachFt);
       if (!hit || (best && hit.dist >= best.dist)) return;
-      best = { ...hit, deck, house: edgeOnHouse(levelId, hit.a, hit.b) };
+      best = { ...hit, deck, house: dsEdgeOnHouse(levelId, hit.a, hit.b) };
     });
     return best;
   };
@@ -160,12 +160,12 @@
     return `${lay.risers} riser${lay.risers > 1 ? 's' : ''} of ${dsInch(lay.riserIn)}${warn}${runs}`;
   };
   const place = at => {
-    if (!viewOk()) {
+    if (!dsViewOk()) {
       sayOnStrip('DECK STAIR goes on a storey\'s FLOOR LAYOUT, on the edge of a deck.');
       return;
     }
     const levelId = Number(onActiveLevel().levelId);
-    if (!decksOn(levelId).length) {
+    if (!dsDecksOn(levelId).length) {
       sayOnStrip('DECK STAIR: there is no deck on this storey. Draw one with FLOOR on its FLOOR LAYOUT (out past the walls) first.');
       return;
     }
@@ -190,7 +190,7 @@
   // ARMED: said, and where it cannot go, SELECT again.
   toolListeners.push(next => {
     if (next !== 'deckstair') return;
-    if (!viewOk()) {
+    if (!dsViewOk()) {
       sayOnStrip('DECK STAIR goes on a storey\'s FLOOR LAYOUT, on the edge of a deck -- go to one first.');
       setTimeout(() => { if (activeTool === 'deckstair') setTool(RESTING_TOOL); }, 0);
       return;
@@ -212,7 +212,7 @@
   };
   // `mode`: 'full' on the FLOOR LAYOUT, 'thin' on the walls plan and SITE,
   // 'ghost' for the one following the cursor.
-  const paintOne = (c, stair, lay, mode) => {
+  const dsPaintOne = (c, stair, lay, mode) => {
     const parts = DSX().planParts(stair, lay);
     const full = mode === 'full', ghost = mode === 'ghost';
     const colour = ghost ? (skin['draw-selected'] || '#d4500a') : dsInk();
@@ -301,7 +301,7 @@
   };
   // THE ONE THE CURSOR WOULD PLACE.
   const ghostAt = at => {
-    if (!at || !viewOk()) return null;
+    if (!at || !dsViewOk()) return null;
     const levelId = Number(onActiveLevel().levelId);
     const hit = edgeNear(levelId, at, DSX().DEFAULTS.widthIn, PLACE_REACH_PX / dsPxPerFt());
     if (!hit || hit.house) return null;
@@ -313,13 +313,13 @@
     if (!drawing) return;
     settleAll();
     const says = [];
-    const mode = !viewOk() ? (onSiteDS() ? 'thin' : null) : (onActiveLevel().viewId === 'floor' ? 'full' : 'thin');
+    const mode = !dsViewOk() ? (onSiteDS() ? 'thin' : null) : (onActiveLevel().viewId === 'floor' ? 'full' : 'thin');
     const shown = mode === 'thin' && onSiteDS() ? dsAll() : dsList();
     if (mode) {
       shown.forEach(stair => {
         const lay = layoutOf(stair);
         if (!lay) return;
-        paintOne(c, stair, lay, mode);
+        dsPaintOne(c, stair, lay, mode);
         if (stairPicked(stair)) paintStairPicked(c, stair, lay);
         says.push({ id: stair.id, risers: lay.risers, riserIn: Number(lay.riserIn.toFixed(4)), treads: lay.treads,
           runFt: Number(lay.runFt.toFixed(4)), riseIn: Number(lay.riseIn.toFixed(4)), gradeIn: stair.gradeIn ?? null, warn: lay.warn });
@@ -328,7 +328,7 @@
     if (activeTool === 'deckstair' && typeof cursorWorld !== 'undefined' && cursorWorld) {
       const g = ghostAt(cursorWorld);
       const lay = g && layoutOf(g);
-      if (lay) paintOne(c, g, lay, 'ghost');
+      if (lay) dsPaintOne(c, g, lay, 'ghost');
     }
     if (canvas && canvas.setAttribute) canvas.setAttribute('data-deck-stairs', JSON.stringify(says));
   };
@@ -431,15 +431,15 @@
     d.textContent = text;
     return d;
   };
-  const agreed = (items, f) => { const v = f(items[0]); return items.every(i => f(i) === v) ? v : null; };
+  const dsAgreed = (items, f) => { const v = f(items[0]); return items.every(i => f(i) === v) ? v : null; };
   const dsInch = v => FMTX().formatInchesOnly(Math.round(v * 16) / 16);
-  const feetInches = v => (FMTX().formatArchitecturalInches ? FMTX().formatArchitecturalInches(Math.round(v * 16) / 16) : dsInch(v));
+  const dsFeetInches = v => (FMTX().formatArchitecturalInches ? FMTX().formatArchitecturalInches(Math.round(v * 16) / 16) : dsInch(v));
   const dsField = (label, items, read, lo, hi, step, write, data, opts = {}) => {
-    const now = agreed(items, read);
+    const now = dsAgreed(items, read);
     const f = window.ModelGroundNumberField(label, now ?? '', lo, hi, step, v => {
       if (v === null) {
         sayOnStrip(`${label.replace(/, (IN|FT)$/, '')} runs from ${lo} to ${hi}.`);
-        return agreed(items, read) ?? '';
+        return dsAgreed(items, read) ?? '';
       }
       dsEdit(items, s => write(s, v));
       return v;
@@ -471,7 +471,7 @@
           'The fewest risers that keep each at or under 7 1/2"'),
       )));
     }
-    const open = agreed(stairs, s => (s.risers === 'closed' ? 'closed' : 'open'));
+    const open = dsAgreed(stairs, s => (s.risers === 'closed' ? 'closed' : 'open'));
     box.append(dsRow('RISER BOARDS', dsChips(
       dsChip('OPEN', { deckStairRiserBoards: 'open' }, open === 'open', () => dsEdit(stairs, s => { delete s.risers; })),
       dsChip('CLOSED', { deckStairRiserBoards: 'closed' }, open === 'closed', () => dsEdit(stairs, s => { s.risers = 'closed'; })),
@@ -483,7 +483,7 @@
     box.append(dsField('PAD THICK, IN', stairs, s => DSX().padOf(s).thickFt * 12, L.padThickIn[0], L.padThickIn[1], 0.5,
       (s, v) => { if (v === D.padThickIn) delete s.padThickIn; else s.padThickIn = v; }, 'padThick', { fractions: true }));
     // THE GROUND AT THE PAD: the GROUND's, until typed.
-    const hand = agreed(stairs, s => s.gradeHand === true);
+    const hand = dsAgreed(stairs, s => s.gradeHand === true);
     box.append(dsField('GROUND AT PAD, IN', stairs, s => DSX().gradeInOf(s), L.gradeIn[0], L.gradeIn[1], 0.0625,
       (s, v) => { s.gradeIn = v; s.gradeHand = true; }, 'grade', { fractions: true }));
     box.append(dsChips(dsChip('FROM GROUND', { deckStairGradeAuto: '' }, hand === false,
@@ -491,19 +491,61 @@
       'Take the ground height at the pad from the GROUND (its HEIGHT and ELEVATION POINTS)')));
     if (stairs.length === 1 && lays[0]) {
       const lay = lays[0], pad = DSX().padSpan(stairs[0], lay);
-      box.append(dsHelp(`DECK TOP ${feetInches(lay.riseIn)} ABOVE THE PAD (PAD 1" ABOVE GRADE). `
+      box.append(dsHelp(`DECK TOP ${dsFeetInches(lay.riseIn)} ABOVE THE PAD (PAD 1" ABOVE GRADE). `
         + `${lay.treads} TREAD${lay.treads === 1 ? '' : 'S'} OF ${dsInch(DSX().treadRunIn())} + 1" NOSING, `
-        + `RUN ${feetInches(lay.runFt * 12)}. PAD ${feetInches(pad.widthFt * 12)} x ${feetInches(pad.lengthFt * 12)}.`, 'deckStairSays'));
+        + `RUN ${dsFeetInches(lay.runFt * 12)}. PAD ${dsFeetInches(pad.widthFt * 12)} x ${dsFeetInches(pad.lengthFt * 12)}.`, 'deckStairSays'));
       if (lay.warn === 'short') box.append(dsHelp(`NO COUNT OF RISERS KEEPS THIS RISE BETWEEN ${dsInch(D.minRiserIn)} AND ${dsInch(D.maxRiserIn)}: `
         + `EACH IS ${dsInch(lay.riserIn)}. RAISE OR LOWER THE PAD (GROUND AT PAD) TO FIX IT.`, 'deckStairWarn'));
       if (lay.warn === 'low') box.append(dsHelp(`THE DECK IS ONLY ${dsInch(lay.riseIn)} ABOVE THE PAD: NO STEP.`, 'deckStairWarn'));
     }
+    if (stairs.length === 1) {
+      box.append(dsChips(dsChip('RAIL BOTH SIDES', { deckStairRailSides: '' }, null, () => railSides(stairs[0]),
+        'A wood guard down each side of the stair, 3\'-0" over the nosings (one UNDO)')));
+    }
     return { title: stairs.length > 1 ? `${stairs.length} DECK STAIRS` : 'DECK STAIR', node: box };
+  };
+
+  // ── RAILINGS (model/25) ────────────────────────────────────────────────
+  // The stairs' nosing lines on a level, heights from its own floor (0), so
+  // a railing drawn down a stair's side slopes 3'-0" over its nosings.
+  const nosingLinesOn = levelId => dsAll().filter(s => s && s.start && s.dir && Number(s.levelId) === Number(levelId))
+    .map(s => {
+      const h = heightsOf(s);
+      const lay = h ? DSX().layout(s, h) : null;
+      const line = lay ? DSX().nosingLine(s, lay) : null;
+      const stack = levelStack();
+      const level = stack?.floors?.find(l => Number(l.id) === Number(s.levelId));
+      return line && level ? { ...line, headFt: line.headFt - level.floorTop } : null;
+    }).filter(Boolean);
+  // The stretches of a deck edge a to b (0..1 along it) the stairs take: no
+  // guard is wanted across a stair's top.
+  const gapsOn = (levelId, a, b) => dsAll().filter(s => s && s.start && s.dir && Number(s.levelId) === Number(levelId))
+    .map(s => DSX().spanOn(s, a, b)).filter(Boolean);
+  // RAIL BOTH SIDES: a WOOD GUARD down each side of the stair, the deck edge
+  // to the last nosing, sloping over them; one UNDO for both.
+  const railSides = stair => {
+    const lay = layoutOf(stair);
+    if (!lay || !(lay.treads > 0)) { sayOnStrip('This deck stair has no treads to rail.'); return []; }
+    const F = DSX().frame(stair), half = DSX().widthFt(stair) / 2;
+    drawing.railings = Array.isArray(drawing.railings) ? drawing.railings : [];
+    const levelId = Number(stair.levelId);
+    const made = [-half, half].map(v => {
+      const a = F.at(0, v), b = F.at(lay.runFt, v);
+      return { id: newDrawingItemId('railing'), levelId, view: 'floor',
+        start: { x: a.x, z: a.z }, end: { x: b.x, z: b.z }, kind: 'guard', style: 'wood' };
+    });
+    made.forEach(r => drawing.railings.push(r));
+    undoStack.push({ kind: 'batch', steps: made.map(item => ({ kind: 'add-item', list: drawing.railings, item })) });
+    markDirty();
+    sayOnStrip('DECK STAIR: a wood guard down each side. UNDO takes both off.');
+    dsRefresh();
+    paint();
+    return made;
   };
 
   window.ModelDeckStairs = Object.freeze({
     all: dsAll, list: dsList, isDeckStair, place, paint: paintAll, at: deckStairAt, panel: dsPanel, grab: dsGrab, dragTo, dragEnd,
-    layoutOf, settleGrade, decksOn, viewOk, footprintOf,
+    layoutOf, settleGrade, decksOn: dsDecksOn, viewOk: dsViewOk, footprintOf, nosingLinesOn, gapsOn, railSides,
   });
   if (typeof paint === 'function') paint();
 })();
