@@ -61,4 +61,13 @@ test('TUB pressed far from any corner goes on the wall where pressed, a plain 60
   const tub = await page.evaluate(() => drawing.fixtures.find(f => f.kind === 'tub'));
   expect(tub.endWallId, 'no corner, no faucet wall').toBeUndefined();
   expect(tub.offset).toBeCloseTo(10, 1);
+  // AND IT IS STILL THERE WHEN THE FILE IS OPENED AGAIN (jb, 29 Nov 2026: a
+  // plain tub on a wall was refused on open, so MODEL lost it while the
+  // LAYOUT sheet still printed it).
+  await page.locator('#save').click();
+  await h.waitForSaved(page);
+  await page.reload();
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  const back = await page.evaluate(() => drawing.fixtures.filter(f => f.kind === 'tub').map(f => [f.wallId, f.offset]));
+  expect(back).toEqual([['a', tub.offset]]);
 });

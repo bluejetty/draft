@@ -685,9 +685,12 @@ if (!window.DraftDrawingFormat) {
       })();
       if ((!wallId && !host) || fixtureLevelId == null || !kind || width == null || depth == null || offset === null || offset < 0) return null;
       const endWallId = String(fixture?.endWallId || '').trim();
-      // A TUB WITHOUT ITS END WALL -- kept when that wall went -- is a plain
-      // tub of its width; one with both is the alcove's.
-      if (kind === 'tub' && !endWallId && wallId) return null;
+      // A TUB WITHOUT ITS END WALL is a plain tub of its width, on its wall or
+      // kept free; one with both is the alcove's. A plain tub on a wall used
+      // to be refused here, so MODEL dropped it on the next open while the
+      // LAYOUT sheet, reading the file as saved, still drew it (jb, 29 Nov
+      // 2026: "there is an extra tub that isn't in model area but shows on
+      // construction plan").
       const standoff = num(fixture?.standoff);
       return {
         id: String(fixture?.id || '').trim(),
