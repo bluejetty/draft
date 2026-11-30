@@ -94,31 +94,6 @@ test('the top floor has a flat white ceiling at its plate, seen from below only'
   expect(errors).toEqual([]);
 });
 
-test('WALK: a press from above drops through the ceiling onto the floor under it', async ({ page: p }) => {
-  await p.goto('/viewer/index.html?painter=plain');
-  await p.waitForSelector('body[data-ready="1"]');
-  await p.setInputFiles('#file', FIXTURE);
-  await p.waitForFunction(() => Number(document.body.dataset.loaded) > 0);
-  const r = await p.evaluate(() => {
-    const V = DraftViewer, W = DraftViewerWalk;
-    // The roof lifted off, the camera looking down on the middle of the
-    // 2nd floor's ceiling from well above.
-    const ceil = V.state.faces.filter(f => f.kind === 'ceiling');
-    const big = ceil.slice().sort((a, b) => b.pts.length - a.pts.length)[0];
-    const mid = { x: big.pts.reduce((s, q) => s + q.x, 0) / big.pts.length, y: big.pts[0].y,
-      z: big.pts.reduce((s, q) => s + q.z, 0) / big.pts.length };
-    V.state.shown = V.state.shown.filter(f => f.group !== 'roof');
-    V.state.camera = { ...V.state.camera, target: mid, dist: 40, pitch: 85 };
-    const st = document.getElementById('stage');
-    const hit = W.pick(st.clientWidth / 2, st.clientHeight / 2);
-    return { hit, ceilingY: mid.y };
-  });
-  expect(r.hit).not.toBeNull();
-  expect(r.hit.ok).toBe(true);
-  expect(r.hit.group).toBe('L5');
-  expect(r.hit.y).toBeLessThan(r.ceilingY - 7);
-});
-
 test('MODEL: CEILING sits between ROOF and 2ND FL, has no delete, and shows the 2nd floor faint', async ({ page: p }) => {
   const drawing = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
   const errors = [];

@@ -38,43 +38,59 @@ const walkFor = (p, from, yaw, secs, key = 'fwd') => p.evaluate(([from, yaw, sec
   return { x: w.x, z: w.z, feet: w.feet, kind: w.kind, group: w.group };
 }, [from, yaw, secs, key]);
 
-// The screen spot of a point in the house, for the click that picks it.
-const screenOf = (p, pt) => p.evaluate(pt => {
-  const st = document.getElementById('stage'), r = st.getBoundingClientRect();
-  const cam = DraftViewer.state.camera, b = DraftViewerCamera.basis(cam);
-  const q = b.toCamera(pt), focal = (st.clientHeight / 2) / Math.tan(cam.fov * Math.PI / 360);
-  return { x: r.left + st.clientWidth / 2 + q.x * focal / q.z, y: r.top + st.clientHeight / 2 - q.y * focal / q.z };
-}, pt);
-
-test('WALK, then a click on the ground: you stand there with your eye 5\'-6" up, and Esc puts the house back', async ({ page: p }) => {
+// jb, 29 Nov 2026: "rather than the user picking a point let move the camera
+// to in front of the house looking towards the front door and he can start
+// to walk from there" -- "when they press the walk button". This house's
+// E1 faces east (+x); its front door is in the jog at x = 8.8, z = 22.5.
+test('WALK puts you out front on the ground looking at the front door, eye 5\'-6" up, and Esc puts the house back', async ({ page: p }) => {
   const errors = await viewer(p);
   const orbit = await p.evaluate(() => DraftViewer.state.camera);
   await p.locator('#walk').click();
-  await expect(p.locator('body')).toHaveAttribute('data-walking', 'pick');
-  await expect(p.locator('#status')).toContainText('click a spot on a floor');
-  // A wall is not somewhere to stand.
-  const wall = await screenOf(p, { x: 9, y: 5, z: 31 });
-  // The ground in front of the house.
-  const spot = { x: 20, y: -2.34375, z: 40 };
-  const at = await screenOf(p, spot);
-  await p.mouse.click(at.x, at.y);
   await expect(p.locator('body')).toHaveAttribute('data-walking', '1');
   await expect(p.locator('#walk-pad')).toBeVisible();
-  const w = await p.evaluate(() => ({ ...DraftViewerWalk.walker, eye: DraftViewerCamera.eyeOf(DraftViewer.state.camera) }));
-  expect(Math.abs(w.x - spot.x)).toBeLessThan(0.5);
-  expect(Math.abs(w.z - spot.z)).toBeLessThan(0.5);
+  const w = await p.evaluate(() => ({ ...DraftViewerWalk.walker, eye: DraftViewerCamera.eyeOf(DraftViewer.state.camera), front: DraftViewer.frontYaw() }));
+  expect(w.front).toBe(90);
   expect(w.kind).toBe('ground');
-  expect(w.eye.y).toBeCloseTo(spot.y + 5.5, 2);
+  expect(w.z).toBeCloseTo(22.5, 1);              // square in front of the door
+  expect(w.x).toBeGreaterThan(8.8 + 10);         // well out on the lawn
+  expect(w.yaw).toBeCloseTo(90, 3);              // looking back at it (-x)
+  expect(w.pitch).toBe(0);
+  expect(w.eye.y).toBeCloseTo(-2.34375 + 5.5, 2);
   await expect(p.locator('#status')).toContainText('WALKING outside');
+  // Walk straight ahead: you go up to the door and in through it.
+  await p.evaluate(() => {
+    const W = DraftViewerWalk;
+    W.keys.add('fwd');
+    for (let t = 0; t < 6; t += 0.05) W.step(0.05);
+    W.keys.clear();
+    for (let t = 0; t < 1; t += 0.05) W.step(0.05);
+  });
+  const inside = await p.evaluate(() => ({ ...DraftViewerWalk.walker }));
+  expect(inside.x).toBeLessThan(8.8);
+  expect(inside.kind).toBe('floor');
   await p.keyboard.press('Escape');
   await expect(p.locator('body')).toHaveAttribute('data-walking', '');
   expect(await p.evaluate(() => DraftViewer.state.camera)).toEqual(orbit);
-  // And a click on a wall while picking is refused in words.
+  // WALK again starts at the same spot, whatever you did last time.
   await p.locator('#walk').click();
-  await p.mouse.click(wall.x, wall.y);
-  await expect(p.locator('#status')).toContainText('not something to stand on');
-  await expect(p.locator('body')).toHaveAttribute('data-walking', 'pick');
+  const again = await p.evaluate(() => ({ ...DraftViewerWalk.walker }));
+  expect(again.x).toBeCloseTo(w.x, 3);
+  expect(again.z).toBeCloseTo(w.z, 3);
   expect(errors).toEqual([]);
+});
+
+test('a house with no outside door: WALK puts you on the lawn in the middle of the front, looking square at it', async ({ page: p }) => {
+  await p.goto('/viewer/index.html?painter=plain');
+  await p.waitForSelector('body[data-ready="1"]');
+  await p.setInputFiles('#file', path.join(ROOT, 'proto', 'perf-bungalow.draft'));
+  await p.waitForFunction(() => Number(document.body.dataset.loaded) > 0);
+  await p.locator('#walk').click();
+  const r = await p.evaluate(() => ({ w: { ...DraftViewerWalk.walker }, b: DraftViewer.state.bounds, door: DraftViewerWalk.frontDoor() }));
+  expect(r.door).toBeNull();
+  expect(r.w.kind).toBe('ground');
+  expect(r.w.yaw).toBe(0);                         // E1 to the south, looking north
+  expect(r.w.z).toBeGreaterThan(r.b.hi.z + 10);
+  expect(r.w.x).toBeCloseTo((r.b.lo.x + r.b.hi.x) / 2, 3);
 });
 
 test('the keys walk you, a drag looks round, and the plain painter draws half size while you move', async ({ page: p }) => {
