@@ -3589,6 +3589,15 @@
   // 5 1/2") stood on the edge's wall line and run inward. Every GABLE edge
   // of every roof on the ROOF plan; { roof, index, a, b, quad } in world ft.
   const GABLE_WALL_THICK_FT = 5.5 / 12;
+  // GABLE WALL ON / OFF for one edge (roof.edgeOpen, geometry-2d
+  // roofGableOpen). The list is dropped once nothing is open.
+  const setRoofGableOpen = (roof, index, open) => {
+    const n = (roof.points || []).length;
+    const list = Array.isArray(roof.edgeOpen) && roof.edgeOpen.length === n
+      ? roof.edgeOpen.map(v => v === true) : roof.points.map(() => false);
+    list[index] = !!open;
+    if (list.some(Boolean)) roof.edgeOpen = list; else delete roof.edgeOpen;
+  };
   const gableWallBands = (list = roofs()) => list.flatMap(roof => {
     const pts = roof?.points || [];
     if (pts.length < 3) return [];
@@ -3602,7 +3611,10 @@
       if (!(len > 1e-6)) return null;
       const t = GABLE_WALL_THICK_FT;
       const ix = -(b.z - a.z) / len * sign * t, iz = (b.x - a.x) / len * sign * t;
-      return { roof, index, a, b, quad: [a, b, { x: b.x + ix, z: b.z + iz }, { x: a.x + ix, z: a.z + iz }] };
+      // GABLE WALL OFF: still a band to pick (and switch back on), drawn
+      // as an empty dashed outline -- no wall stands there.
+      const open = !!window.DraftGeometry2D.roofGableOpen(roof, index);
+      return { roof, index, a, b, open, quad: [a, b, { x: b.x + ix, z: b.z + iz }, { x: a.x + ix, z: a.z + iz }] };
     }).filter(Boolean);
   });
   // A press on a gable wall band (or within grab of its line), nearest first.
@@ -4924,6 +4936,7 @@
             const G = window.DraftGeometry2D;
             roof.edges = G && G.gableJogKinds ? G.gableJogKinds(roof.points, kinds) : kinds;
             roof.follows = 'none';
+            setRoofGableOpen(roof, index, false);   // a new gable starts with its wall
             return null;
           });
           again();
@@ -4938,6 +4951,16 @@
           box.append(head2);
         }
         if (kind === 'gable') {
+          // ON / OFF (jb, 30 Nov 2026: "yes on and off for those"): OFF
+          // leaves the side open, the rake board with no wall under it.
+          const isOpen = !!window.DraftGeometry2D.roofGableOpen(lone, index);
+          box.append(propRow('GABLE WALL', [['on', 'ON'], ['off', 'OFF']], isOpen ? 'off' : 'on', id => {
+            if ((id === 'off') === isOpen) return;
+            editRoofs([lone], roof => { setRoofGableOpen(roof, index, id === 'off'); return null; });
+            sayOnStrip(id === 'off' ? 'GABLE WALL OFF -- this side is open, the rake board only.'
+              : 'GABLE WALL ON -- a wall fills under this side again.');
+            again();
+          }));
           box.append(propField('SET BACK FROM ROOF EDGE', roofOverhangs(lone)[index], ft => {
             const refusal = editRoofs([lone], roof => setGableWallAt(roof, index, ft));
             if (!refusal) sayOnStrip(ft > 0 ? `GABLE WALL set back ${window.DraftFormatters.formatArchitecturalInches(ft * 12)} -- the roof edge stays, the rake overhangs it.`

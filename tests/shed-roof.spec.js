@@ -91,6 +91,9 @@ test('the three steps make a single slope roof: eave out from the wall, flush at
   expect(roof.sourceLevelId, 'bearing on the main floor under it').toBe(3);
   expect(roof.pitch, 'the PROJECT pitch to start').toBe(3);
   expect(roof.edges).toEqual(['eave', 'gable', 'gable', 'gable']);
+  // jb, 30 Nov 2026: no automatic gable walls under a SHED ROOF's sloped
+  // sides; the high side against the taller wall keeps its wall.
+  expect(roof.edgeOpen, 'the two rakes open, the high side walled').toEqual([false, true, false, true]);
   expect(roof.edgeOverhang.map(v => Number(v.toFixed(3))), 'eave 2 ft out, rakes 1 ft past the end walls, flush at the 2nd floor wall')
     .toEqual([2, 1, 0, 1]);
   expect(roof.follows).toBe('none');
@@ -243,6 +246,7 @@ test('a line clicked on the high side still makes ONE slope: no ridge, the far e
   const { at } = await open(page);
   const roof = await drawShedFromHighSide(page, at, -1);
   expect(roof.edges, 'flush high side at the line, rakes, one eave out front').toEqual(['gable', 'gable', 'eave', 'gable']);
+  expect(roof.edgeOpen, 'the rakes open').toEqual([false, true, false, true]);
   expect(Number(roof.edgeOverhang[2].toFixed(3)), 'the eave 1 ft past the main floor wall under it').toBe(1);
   expect(Number(roof.edgeOverhang[0].toFixed(3)), 'flush at the house wall').toBe(0);
   const planes = await page.evaluate(r => { const G = window.DraftGeometry2D; return G.roofFaces(r, G.roofSkeleton(r)).length; }, roof);

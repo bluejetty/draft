@@ -776,7 +776,7 @@
         const { d } = G.pointToSegment(mid, w);
         if (d < bestD) { bestD = d; over = d; }
       });
-      return { kind: 'gable', over };
+      return { kind: 'gable', over, rake: true };
     });
   };
   const commitShedRoof = () => {
@@ -806,6 +806,11 @@
       drawnOn: Number(activeLevelId()),
       sourceShapeId: null,
       edges: read.map(e => e.kind),
+      // THE SLOPED SIDES START OPEN (jb, 30 Nov 2026: "can we make the
+      // standalone roofs not have the autogables for SHED roof"): no gable
+      // wall under a rake until GABLE WALL ON is picked for it. The high
+      // side against the taller wall keeps its wall.
+      ...(read.some(e => e.rake) ? { edgeOpen: read.map(e => !!e.rake) } : {}),
       overhang: Number(eave.over.toFixed(4)),
       edgeOverhang: overs,
       ...(footOk ? { footprint: foot.map(p => ({ x: p.x, y: 0, z: p.z })) } : {}),

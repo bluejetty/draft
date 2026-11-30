@@ -843,6 +843,11 @@
       const heel = roof.edgeHeelIn;
       roof.edgeHeelIn = [...heel.slice(0, i + 1), heel[i], ...heel.slice(i + 1)];
     }
+    // GABLE WALL OFF holds along both halves too.
+    if (Array.isArray(roof.edgeOpen) && roof.edgeOpen.length === n) {
+      const open = roof.edgeOpen;
+      roof.edgeOpen = [...open.slice(0, i + 1), open[i], ...open.slice(i + 1)];
+    }
     if (foot && foot.length === n) {
       const a = foot[i], b = foot[(i + 1) % n];
       const ex = b.x - a.x, ez = b.z - a.z, l2 = ex * ex + ez * ez;
@@ -1073,6 +1078,7 @@
       roof.edges.splice(at, 0, roof.edges[from]);
       roof.edgeOverhang.splice(at, 0, roof.edgeOverhang[from]);
       if (Array.isArray(roof.edgeHeelIn)) roof.edgeHeelIn.splice(at, 0, roof.edgeHeelIn[from]);
+      if (Array.isArray(roof.edgeOpen)) roof.edgeOpen.splice(at, 0, roof.edgeOpen[from]);
       if (roof.footprint) roof.footprint.splice(at, 0, { ...roof.footprint[pt] });
     };
     let n = roof.points.length;
@@ -1107,6 +1113,7 @@
       roof.edges.splice(i, 1);
       roof.edgeOverhang.splice(i, 1);
       if (Array.isArray(roof.edgeHeelIn)) roof.edgeHeelIn = roof.edgeHeelIn.filter((_, k) => k !== i);
+      if (Array.isArray(roof.edgeOpen)) roof.edgeOpen = roof.edgeOpen.filter((_, k) => k !== i);
       if (roof.footprint) roof.footprint.splice(i, 1);
     };
     for (let guard = 0; guard < 200 && roof.points.length > 3; guard += 1) {
@@ -1149,6 +1156,7 @@
     const kinds = roof.points.map((_, k) => roofEdgeKind(roof.edges?.[k]));
     const overs = roofOverhangs(roof);
     const heels = Array.isArray(roof.edgeHeelIn) && roof.edgeHeelIn.length === n ? roof.edgeHeelIn : null;
+    const opens = Array.isArray(roof.edgeOpen) && roof.edgeOpen.length === n ? roof.edgeOpen : null;
     const gables = Array.isArray(roof.crossGables) ? roof.crossGables : [];
     const freshId = () => {
       let id = newDrawingItemId('roof');
@@ -1164,6 +1172,7 @@
         edges: lobe.map(e => kinds[e.edge]),
         edgeOverhang: lobe.map(e => overs[e.edge]) };
       if (heels) piece.edgeHeelIn = lobe.map(e => heels[e.edge]);
+      if (opens && lobe.some(e => opens[e.edge] === true)) piece.edgeOpen = lobe.map(e => opens[e.edge] === true);
       const own = gables.filter(g => g?.at && pointInRing(piece.points, g.at));
       if (own.length) piece.crossGables = own.map(g => ({ ...g, at: { ...g.at } }));
       return piece;
@@ -1197,6 +1206,7 @@
   const roofBefore = roof => ({ ...roof, points: roof.points.map(p => ({ ...p })),
     edges: roof.edges.slice(), edgeOverhang: roofOverhangs(roof).slice(),
     ...(Array.isArray(roof.edgeHeelIn) ? { edgeHeelIn: roof.edgeHeelIn.slice() } : {}),
+    ...(Array.isArray(roof.edgeOpen) ? { edgeOpen: roof.edgeOpen.slice() } : {}),
     ...(roof.footprint ? { footprint: roof.footprint.map(p => ({ ...p })) } : {}),
     ...(roof.crossGables ? { crossGables: roof.crossGables.map(g => ({ ...g, at: { ...g.at } })) } : {}) });
   const normaliseForMove = roof => {
@@ -1258,6 +1268,7 @@
       roof.edges.splice(i, 1);
       roof.edgeOverhang.splice(i, 1);
       if (Array.isArray(roof.edgeHeelIn)) roof.edgeHeelIn = roof.edgeHeelIn.filter((_, k) => k !== i);
+      if (Array.isArray(roof.edgeOpen)) roof.edgeOpen = roof.edgeOpen.filter((_, k) => k !== i);
       if (roof.footprint) roof.footprint.splice(i, 1);
     });
     undoStack.push({ kind: 'props', edits: [{ item: roof, before }] });
@@ -2274,6 +2285,7 @@
       if (b.footprint) roof.footprint = b.footprint.map(p => ({ ...p }));
       roof.edges = b.edges.slice(); roof.edgeOverhang = b.edgeOverhang.slice();
       if (Array.isArray(b.edgeHeelIn)) roof.edgeHeelIn = b.edgeHeelIn.slice();
+      if (Array.isArray(b.edgeOpen)) roof.edgeOpen = b.edgeOpen.slice();
       if (d.kind === 'roof') {
         const by = p => ({ ...p, x: p.x + dx, z: p.z + dz });
         roof.points = roof.points.map(by);
