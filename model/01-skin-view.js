@@ -594,6 +594,34 @@
   // that shows is a cross that catches. On the FOUNDATION view the pads'
   // corners catch too (build-house padGroups, the dashed squares). Snaps
   // only: nothing here is picked.
+  // A DECK'S OWN POSTS, piles too (jb, 30 Nov 2026). The floor layout leaves
+  // the level under's piles out because a pile there is the garage slab's
+  // concrete, not what the floor stands on -- but a post set under a DECK of
+  // this floor stands on whatever AUTO answered, and over 6 ft that is a 10"
+  // pile. So a pile inside a deck of the level, or within a foot of its edge
+  // (a post under the rim joist), is drawn with the deck's other posts.
+  const DECK_POST_REACH_FT = 1;
+  function deckPostOf(column, levelId) {
+    const p = column && column.point;
+    const G = window.DraftGeometry2D;
+    if (!p || !G || typeof G.deckFloors !== 'function') return false;
+    const floors = (drawing?.floors || []).filter(f => Number(f.levelId) === Number(levelId));
+    if (!floors.length) return false;
+    return G.deckFloors(floors, drawing?.walls || []).some(f => {
+      const pts = f.points || [];
+      let inside = false;
+      let near = Infinity;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const a = pts[i], b = pts[j];
+        if ((a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+        const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz;
+        const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / len2)) : 0;
+        near = Math.min(near, Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz)));
+      }
+      return inside || near <= DECK_POST_REACH_FT;
+    });
+  }
+
   let columnSnapCache = { key: null, list: [] };
   function columnSnapPoints() {
     if (!drawing || !(drawing.columns || []).length || ghostLevelId != null || ghostViewId != null) return [];
@@ -628,7 +656,7 @@
       if (from != null && Number(from) !== levelId) {
         const view = Number(from) === FOUNDATION_LEVEL_ID ? 'foundation' : 'floor';
         (drawing.columns || []).filter(c => Number(c.levelId) === Number(from)
-          && (c.view === view || (c.view || 'plan') === 'plan') && !isPile(c))
+          && (c.view === view || (c.view || 'plan') === 'plan') && (!isPile(c) || deckPostOf(c, levelId)))
           .forEach(c => add(c.point));
       }
     }
@@ -2286,7 +2314,7 @@
     // The posts with it, and NOT the piles: a pile is concrete in the ground
     // under a garage slab, which is not what this floor stands on.
     const belowPosts = (drawing?.columns || []).filter(column => mine(column)
-      && !String(column.footing || '').startsWith('pile'));
+      && (!String(column.footing || '').startsWith('pile') || deckPostOf(column, activeLevelId())));
     canvas.setAttribute('data-posts-below', String(belowPosts.length));
     belowPosts.forEach(column => R.drawColumn2D(ctx, toS, column, {
         below: true, footing: B ? B.footingFor(column.footing) : null,

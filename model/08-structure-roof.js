@@ -85,10 +85,30 @@
     }, 60);
   };
 
+  // A COLUMN PLACED ON A FLOOR LAYOUT HOLDS THAT FLOOR UP (jb, 30 Nov 2026:
+  // "trying to place a elephant foot with a short column under the deck at
+  // front and back but the post and elephant foot aren't materializing").
+  // The wall rule filed it on this level's WALLS plan, a post standing on
+  // this floor and carrying the storey above -- drawn there, never on the
+  // layout where it was pressed, and nowhere near the deck. A post under a
+  // floor stands on the level that frames it (framesFrom, the same level
+  // whose posts the layout draws lighter as `posts-below`): on the
+  // FOUNDATION plan under the lowest storey, where AUTO answers pile or
+  // elephant foot from the deck's height, else on the walls plan under.
+  const columnHome = (levelId, viewId) => {
+    if (viewId === 'floor' && typeof framesFrom === 'function') {
+      const from = framesFrom(levelId);
+      if (from != null && Number(from) !== Number(levelId)) {
+        return { levelId: Number(from), view: Number(from) === FOUNDATION_LEVEL_ID ? 'foundation' : 'plan' };
+      }
+    }
+    return { levelId, view: wallHomeView(viewId) };
+  };
+
   const placeColumn = at => {
-    const { levelId, viewId } = onActiveLevel();
+    const { levelId: activeId, viewId } = onActiveLevel();
     drawing.columns = drawing.columns || [];
-    const view = wallHomeView(viewId);
+    const { levelId, view } = columnHome(activeId, viewId);
     const probe = { point: { x: at.x, y: 0, z: at.z }, view };
     const auto = autoFootingFor(probe);
     return selectPlaced('column', addItem(drawing.columns, {
