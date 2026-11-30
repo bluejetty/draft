@@ -41,7 +41,7 @@ const run = name => {
     execSync(`npx playwright test ${SPEC} --workers=1 --reporter=line`
       + (name ? ` -g ${JSON.stringify(name)}` : ''),
       { cwd: ROOT, stdio: 'pipe',
-        env: { ...process.env, DRAFT_TEST_PORT: '4571' } });
+        env: { ...process.env, DRAFT_TEST_PORT: '4583' } });
     return 'passed';
   } catch { return 'failed'; }
 };
