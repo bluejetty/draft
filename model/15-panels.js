@@ -2083,7 +2083,7 @@
       const how = document.createElement('div');
       how.className = 'props-title';
       how.dataset.propNote = '';
-      how.textContent = 'DRAG A CORNER ONTO A WALL NODE TO LINK IT. PRESS AN EDGE\u2019S MIDPOINT TO ADD A CORNER.';
+      how.textContent = 'DRAG A CORNER ONTO A WALL NODE TO LINK IT. PRESS AN EDGE\u2019S MIDPOINT TO ADD A CORNER. DRAG AN EDGE ANYWHERE ELSE TO PUSH OR PULL IT SQUARE.';
       box.append(how);
     }
     box.append(roomTagLookNode(tag));
