@@ -1613,6 +1613,33 @@
       .map(item => ({ item, fixed: span(item)[end === 'lo' ? 1 : 0] }));
     return { end, at, fixed, mates, walls: FG.crossFaces(walls(), host), len: frame.len };
   };
+  // ITS CORNERS CATCH (jb, 30 Nov 2026: "i think i need snapnodes to work on
+  // the closer corners and the wall corners once i try to move it to line
+  // up"). A shelf, rod or side panel slid along its wall puts an end on a
+  // crossing wall's face, or a corner -- back or front, either end -- on a
+  // node: a wall's end or face corner, a dimension's point. The one snap
+  // rule's node reach; the nearest catch wins. { offset, lit } or null.
+  const builtInCornerCatch = (md, offset, half) => {
+    const FG = window.DraftFixtureGeometry;
+    if (!FG.isBuiltIn(md.fixture) || !snapLive()) return null;
+    const geo = FG.fixtureGeometry(walls(), md.fixture);
+    if (!geo?.frame) return null;
+    const reach = reachFt('node');
+    let best = null;
+    const take = (shift, pt) => {
+      if (Math.abs(shift) <= reach && (!best || Math.abs(shift) < Math.abs(best.shift))) best = { shift, pt };
+    };
+    [offset - half, offset + half].forEach(along => {
+      md.endWalls = md.endWalls || FG.crossFaces(walls(), md.host);
+      md.endWalls.forEach(([f0, f1]) => [f0, f1].forEach(face => take(face - along, md.frame.at(face, geo.backOff))));
+      [geo.backOff, geo.frontOff].forEach(off => {
+        const pt = md.frame.at(along, off);
+        const node = typeof snapNodeAt === 'function' ? snapNodeAt(pt) : null;
+        if (node) take(md.local(node).along - along, node);
+      });
+    });
+    return best ? { offset: offset + best.shift, lit: { pt: { x: best.pt.x, y: 0, z: best.pt.z }, node: true } } : null;
+  };
   const builtInEndTo = (md, raw) => {
     const ed = md.endDrag;
     const dir = ed.end === 'lo' ? -1 : 1;           // the way the end grows
@@ -1628,12 +1655,17 @@
         const d = Math.abs(face - want);
         if (d <= reach && (!best || d < best.d)) best = { d, along: face, face: true };
       });
-      const node = typeof snapNodeAt === 'function' ? snapNodeAt(raw) : null;
-      if (node) {
+      // A NODE under the hand, or by either corner of the end in hand.
+      const geo = window.DraftFixtureGeometry.fixtureGeometry(walls(), md.fixture);
+      const spots = [{ pt: raw, along: md.local(raw).along }];
+      if (geo) [geo.backOff, geo.frontOff].forEach(off => spots.push({ pt: md.frame.at(want, off), along: want }));
+      spots.forEach(spot => {
+        const node = typeof snapNodeAt === 'function' ? snapNodeAt(spot.pt) : null;
+        if (!node) return;
         const along = md.local(node).along;
-        const d = Math.abs(md.local(raw).along - along);
+        const d = Math.abs(spot.along - along);
         if (!best || d < best.d) best = { d, along, pt: node };
-      }
+      });
       if (best) {
         want = best.along;
         const p = best.pt || md.frame.at(best.along, md.local(raw).across);
@@ -1797,10 +1829,13 @@
       const blocks = runs(fixture) ? []
         : FG.runMates(fixtures(), fixture).filter(o => o.kind !== 'island' && !runs(o))
           .map(o => [Number(o.offset) - FG.alongWidth(o) / 2, Number(o.offset) + FG.alongWidth(o) / 2]);
-      const caught = sideSnap(fixture, md.was.offset + dAlong, half, md);
+      const sided = sideSnap(fixture, md.was.offset + dAlong, half, md);
+      const corner = md.joint == null ? builtInCornerCatch(md, sided, half) : null;
+      const caught = corner ? corner.offset : sided;
       const at = FG.slideClamp(caught, half, bounds, blocks);
       if (at != null) fixture.offset = at;
       md.lit = fixtureLit(md, caught);
+      if (corner && Math.abs(fixture.offset - caught) < 1e-6) md.lit = corner.lit;
     }
     md.moved = md.edits.some(({ item, before }) => item.offset !== before.offset || item.width !== before.width
       || (Number(item.standoff) || 0) !== (Number(before.standoff) || 0));

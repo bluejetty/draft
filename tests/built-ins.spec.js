@@ -347,3 +347,27 @@ test('a picked shelf: drag an end edge, the other end stays, the rod rides, it s
   expect(ends(d.fixtures.find(f => f.id === 'clo'))).toEqual(lo);
   expect(ends(d.fixtures.find(f => f.id === 'rod1'))).toEqual(lo);
 });
+
+// ITS CORNERS CATCH WHEN IT SLIDES (jb, 30 Nov 2026: "i think i need
+// snapnodes to work on the closer corners and the wall corners once i try
+// to move it to line up"): slid along its wall to within the snap reach of
+// a side wall, its end goes to the wall's face, the orange ring on it.
+test('a shelf slid along its wall: its end catches a side wall\'s face', async ({ page }) => {
+  const walls = [W('back', [0, 0], [12, 0], 'stud_2x4'), W('mid', [8, 3], [8, -3], 'stud_2x4')];
+  const face = 1.75 / 12;
+  // Its right end an inch short of the middle wall's face.
+  const { at } = await open(page, [CLOSET({ offset: 6 - (face + 1 / 12) / 2, width: 4 - face - 1 / 12 })], 'drafting', walls);
+  await pick(page, at, 'clo');
+  const c = await page.evaluate(() => window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, drawing.fixtures[0]).center);
+  await page.mouse.move(...at(c.x, c.z));
+  await page.mouse.down();
+  await page.mouse.move(...at(c.x + 0.5, c.z), { steps: 3 });
+  await page.mouse.move(...at(c.x + 0.06, c.z), { steps: 3 });
+  const lit = await page.evaluate(() => !!moveDrag?.lit);
+  await page.mouse.up();
+  expect(lit, 'the ring shows what caught').toBe(true);
+  const d = await saved(page);
+  const f = d.fixtures[0];
+  expect(r3(f.offset + f.width / 2), 'its end on the face').toBe(r3(8 - face));
+  expect(r3(f.width), 'a slide keeps its length').toBe(r3(4 - face - 1 / 12));
+});
