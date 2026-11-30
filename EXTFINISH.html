@@ -516,14 +516,14 @@
                a wall flush under a fascia in the same finish draws no line
                between them, and the comparison is by these ids. -->
           <div class="prop" style="margin-top:6px">
-            <label for="fascia-finish" id="fascia-finish-label">Fascia</label>
+            <label for="fascia-finish" id="fascia-finish-label">Fascia material</label>
             <select id="fascia-finish"></select>
           </div>
           <!-- A PIECE OF A JOINED ROOF (jb, 15 Nov 2026): the select above is
                the MAIN ROOF's fascia, this one the piece's SPECIAL CASE --
                MAIN until a finish is chosen. -->
           <div class="prop" style="margin-top:6px" id="fascia-own-row" hidden>
-            <label for="fascia-finish-own">Fascia, this piece (special case)</label>
+            <label for="fascia-finish-own">Fascia material, this piece (special case)</label>
             <select id="fascia-finish-own"></select>
           </div>
           <!-- THE FASCIA'S COLOUR (jb, 29 Nov 2026): "solid based on what the
@@ -533,11 +533,18 @@
                roof picked and the pieces joined to it. -->
           <div class="prop" style="margin-top:6px">
             <label for="fascia-colour">Fascia colour</label>
-            <div style="display:flex; gap:6px; align-items:center">
-              <button type="button" class="btn" data-fascia-colour="#ffffff">WHITE</button>
-              <button type="button" class="btn" data-fascia-colour="#1f2022">BLACK</button>
+            <!-- The colours the MATERIAL offers (wall-types fasciaColoursFor),
+                 filled in when a roof is picked, then the colour bar. -->
+            <div style="display:flex; gap:6px; align-items:center" id="fascia-colour-chips">
               <input type="color" id="fascia-colour" value="#ffffff" title="Any colour">
             </div>
+          </div>
+          <!-- THE SOFFIT'S MATERIAL (jb, 30 Nov 2026: "allow user to change
+               soffit material (i need stucco for sure, get light and dark
+               stucco)"). Vented PFM in the fascia's colour by default. -->
+          <div class="prop" style="margin-top:6px">
+            <label for="soffit-finish">Soffit material</label>
+            <select id="soffit-finish"></select>
           </div>
           <p class="empty" id="roof-weight"></p>
         </div>
@@ -850,11 +857,22 @@
         document.getElementById('roofing').value = roofing.id;
         document.getElementById('gable-corner').value = roof.gableCorner || '';
         const kin = roofKin(roof);
-        document.getElementById('fascia-finish-label').textContent = kin.length ? 'Fascia, main roof' : 'Fascia';
+        document.getElementById('fascia-finish-label').textContent = kin.length ? 'Fascia material, main roof' : 'Fascia material';
         document.getElementById('fascia-own-row').hidden = !kin.length;
         document.getElementById('fascia-finish').value = kin.length ? mainFinishOf(kin) : WT.fasciaFinishIdOf(roof);
         document.getElementById('fascia-finish-own').value = ownsFinish(roof) ? WT.fasciaFinishIdOf(roof) : '';
         document.getElementById('fascia-colour').value = WT.fasciaColourOf(roof);
+        // The material's own colours, as chips before the colour bar.
+        const chips = document.getElementById('fascia-colour-chips');
+        chips.querySelectorAll('[data-fascia-colour]').forEach(b => b.remove());
+        const bar = document.getElementById('fascia-colour');
+        WT.fasciaColoursFor(WT.fasciaFinishIdOf(roof)).forEach(([name, hex]) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'btn'; b.dataset.fasciaColour = hex; b.textContent = name.toUpperCase();
+          b.addEventListener('click', () => writeFasciaColour(hex));
+          chips.insertBefore(b, bar);
+        });
+        document.getElementById('soffit-finish').value = WT.soffitFinishIdOf(roof);
         // THE WEIGHT, SAID OUT LOUD where the choice is made. It is the one
         // number on that table with a consequence -- a tile roof is four times
         // an asphalt one, which is a truss somebody designs rather than buys
@@ -923,15 +941,28 @@
       const writeFasciaColour = hex => {
         const roof = storedRoof();
         if (!roof) return;
-        const word = String(hex).toLowerCase() === WT.DEFAULT_FASCIA_COLOUR ? null : String(hex).toLowerCase();
+        // WHITE on a painted board is its default, stored as nothing; on a
+        // board in a wall finish any colour picked is kept.
+        const word = String(hex).toLowerCase() === WT.DEFAULT_FASCIA_COLOUR && WT.fasciaPainted(WT.fasciaFinishIdOf(roof))
+          ? null : String(hex).toLowerCase();
         const kin = roofKin(roof);
         if (kin.length && !ownsFinish(roof)) writeRoof({ fasciaColor: word }, kin.filter(r => !ownsFinish(r)));
         else writeRoof({ fasciaColor: word });
       };
-      document.querySelectorAll('[data-fascia-colour]').forEach(b =>
-        b.addEventListener('click', () => writeFasciaColour(b.dataset.fasciaColour)));
       document.getElementById('fascia-colour').addEventListener('change', event =>
         writeFasciaColour(event.target.value));
+      document.getElementById('soffit-finish').innerHTML = WT.SOFFIT_FINISHES
+        .map(f => `<option value="${f.id}">${f.label}</option>`).join('');
+      // SOFFIT MATERIAL: the vented PFM stored as nothing; a joined roof's
+      // pieces all take it.
+      document.getElementById('soffit-finish').addEventListener('change', event => {
+        const roof = storedRoof();
+        if (!roof) return;
+        const id = event.target.value === WT.DEFAULT_SOFFIT_FINISH_ID ? null : event.target.value;
+        const kin = roofKin(roof);
+        if (kin.length) writeRoof({ soffitFinish: id }, kin);
+        else writeRoof({ soffitFinish: id });
+      });
 
       // ── THE BAND BEING ADJUSTED ────────────────────────────────
       //
@@ -1928,7 +1959,8 @@
       let specialDragged = false;
       const SNAP_PX = 8;
       const specialFinishSel = document.getElementById('special-finish');
-      specialFinishSel.innerHTML = WT.FASCIA_FINISHES
+      // (The fascia-only boards, wood and fibre cement, are not wall shapes.)
+      specialFinishSel.innerHTML = WT.FASCIA_FINISHES.filter(f => !f.painted || f.id === WT.DEFAULT_FASCIA_FINISH_ID)
         .map(f => `<option value="${f.id}">${f.label}</option>`).join('');
       const specialsOf = wall => (Array.isArray(wall?.finishSpecials) ? wall.finishSpecials : []);
       const wallLenOf = wall => Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);

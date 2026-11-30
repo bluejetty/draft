@@ -71,6 +71,7 @@
   // jb, 29 Nov 2026, the defaults: "SIDING STUCCO WHITE, SHAKE BROWNs,
   // BOARD AND BATTEN WHITE", "GREY SLATE STONE", brick its own red.
   const FINISH_COLOURS = Object.freeze({
+    wood: [246, 246, 243], fibre_cement: [246, 246, 243],
     stucco: [246, 246, 243], stucco_dark: [128, 126, 122], siding_v_bb: [246, 246, 243], siding_h: [246, 246, 243],
     shake: [168, 136, 100], ledgestone: [112, 118, 124], ashlar: [128, 133, 138],
     roundstone: [118, 122, 128], fieldstone: [104, 110, 116], brick: [166, 88, 66],
@@ -2916,7 +2917,22 @@
     const WTs = window.DraftWallTypes;
     // Its colour is the roof's FASCIA COLOUR (jb, 29 Nov 2026: "solid based
     // on what the user selects"), white unless picked, whatever the finish.
-    const fasciaColour = WTs && WTs.fasciaColourOf ? hexRgb(WTs.fasciaColourOf(roof)) : COLOURS.fascia;
+    // jb, 30 Nov 2026: a FASCIA MATERIAL other than PFM. A painted board
+    // (PFM, wood, fibre cement) is white until a colour is picked; a board
+    // in a wall finish wears that finish's colour until one is picked.
+    const fasciaId = WTs && WTs.fasciaFinishIdOf ? WTs.fasciaFinishIdOf(roof) : 'pfm';
+    const fasciaPicked = WTs && WTs.fasciaColourPickedOf ? WTs.fasciaColourPickedOf(roof) : null;
+    const fasciaColour = fasciaPicked ? hexRgb(fasciaPicked)
+      : (!WTs || !WTs.fasciaPainted || WTs.fasciaPainted(fasciaId)) ? hexRgb(WTs && WTs.DEFAULT_FASCIA_COLOUR || '#ffffff')
+        : (FINISH_COLOURS[fasciaId] || COLOURS.fascia);
+    // THE SOFFIT'S MATERIAL (jb, 30 Nov 2026: "allow user to change soffit
+    // material (i need stucco for sure, get light and dark stucco)"): the
+    // vented PFM soffit in the fascia's colour unless another is picked,
+    // which wears its own finish colour (and texture, where it has one).
+    const soffitId = WTs && WTs.soffitFinishIdOf ? WTs.soffitFinishIdOf(roof) : 'pfm';
+    const soffitColour = soffitId === 'pfm' ? fasciaColour : (FINISH_COLOURS[soffitId] || fasciaColour);
+    const soffitFinish = soffitId === 'pfm' ? VENTED_SOFFIT
+      : (WTs.finishById && WTs.finishById(soffitId).id === soffitId ? soffitId : null);
     for (let i = 0; i < n; i += 1) {
       const kind = edges[i] || 'eave';
       if (kind !== 'eave' && kind !== 'gable') continue;
@@ -3022,7 +3038,7 @@
           const mids = (lo, hi) => st.filter(s2 => s2.t > lo + 1e-6 && s2.t < hi - 1e-6).map(s2 => s2.t);
           const outer = [oa, ...mids(oa, ob), ob].map(t => at(t, yAt(t), FASCIA_THICK_FT));
           const inner = [ia, ...mids(ia, ib), ib].map(t => at(t, yAt(t), overHere)).reverse();
-          out.push({ pts: [...outer, ...inner], kind: 'soffit', colour: fasciaColour, twoSided: true, finish: VENTED_SOFFIT, tex: soffitTex });
+          out.push({ pts: [...outer, ...inner], kind: 'soffit', colour: soffitColour, twoSided: true, ...(soffitFinish ? { finish: soffitFinish, tex: soffitTex } : {}) });
           counts.soffits = (counts.soffits || 0) + 1;
           return;
         }
@@ -3033,7 +3049,7 @@
           // the plate out in the eave's overhang stays above it.
           const yp = p.top - fasciaFt - SOFFIT_TUCK_FT, yq = q.top - fasciaFt - SOFFIT_TUCK_FT;
           out.push({ pts: [at(p.t, yp, FASCIA_THICK_FT), at(q.t, yq, FASCIA_THICK_FT), at(q.t, yq, overHere), at(p.t, yp, overHere)],
-            kind: 'soffit', colour: fasciaColour, twoSided: true, finish: VENTED_SOFFIT, tex: soffitTex });
+            kind: 'soffit', colour: soffitColour, twoSided: true, ...(soffitFinish ? { finish: soffitFinish, tex: soffitTex } : {}) });
         }
         // A RAKE'S SOFFIT STARTS UP ITS SLOPE from the eave's, which stays
         // level out to the board: the step between them is closed by a
@@ -3045,7 +3061,7 @@
             const yLo = eaveFootNear(e.t);
             if (!(yHi - yLo > 0.01)) return;
             out.push({ pts: [at(e.t, yLo, FASCIA_THICK_FT), at(e.t, yHi, FASCIA_THICK_FT), at(e.t, yHi, overHere), at(e.t, yLo, overHere)],
-              kind: 'soffit', colour: fasciaColour, twoSided: true });
+              kind: 'soffit', colour: soffitColour, twoSided: true });
           });
         }
         counts.soffits = (counts.soffits || 0) + 1;

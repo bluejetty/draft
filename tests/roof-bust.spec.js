@@ -432,3 +432,32 @@ test('LAYOUT\'s reader keeps a piece\'s JOINT edges and its typed fascia', async
     { id: 'roof-2', edges: saved.roofs[0].edges, fascia: 5.5 },
   ]);
 });
+
+// FASCIA MATERIAL, FASCIA COLOUR, SOFFIT MATERIAL on the ROOF panel (jb, 30
+// Nov 2026): PFM by default with WHITE / BLACK; a board in a wall finish
+// offers AS FINISH; the soffit stucco light or dark; the file keeps them.
+test('FASCIA MATERIAL, FASCIA COLOUR and SOFFIT MATERIAL on the ROOF panel', async ({ page }) => {
+  const { at } = await open(page);
+  await click(page, at, 30, 15);
+  expect((await state(page)).picked).toEqual(['roof:roof-1']);
+  const material = page.locator('#props-slot [data-roof-material="fasciaFinish"]');
+  await expect(material).toHaveValue('pfm');
+  await expect(page.locator('#props-slot [data-prop-row="fascia colour"]')).toContainText('WHITE');
+  await expect(page.locator('#props-slot [data-prop-row="fascia colour"]')).not.toContainText('AS FINISH');
+  await material.selectOption('stucco_dark');
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => drawing.roofs[0].fasciaFinish)).toBe('stucco_dark');
+  await expect(page.locator('#props-slot [data-prop-row="fascia colour"]')).toContainText('AS FINISH');
+  const soffit = page.locator('#props-slot [data-roof-material="soffitFinish"]');
+  await expect(soffit).toHaveValue('pfm');
+  await soffit.selectOption('stucco');
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => drawing.roofs[0].soffitFinish)).toBe('stucco');
+  await page.locator('#save').click();
+  await h.waitForSaved(page);
+  const saved = (await h.savedDrawing(page)).roofs[0];
+  expect([saved.fasciaFinish, saved.soffitFinish]).toEqual(['stucco_dark', 'stucco']);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => drawing.roofs[0].soffitFinish), 'UNDO takes the soffit back').toBeUndefined();
+});

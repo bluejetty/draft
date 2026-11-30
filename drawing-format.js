@@ -1513,6 +1513,10 @@ if (!window.DraftDrawingFormat) {
         // ITS COLOUR (jb, 29 Nov 2026), '#rrggbb'; absent is white.
         ...(typeof roof?.fasciaColor === 'string' && /^#[0-9a-f]{6}$/i.test(roof.fasciaColor)
           ? { fasciaColor: roof.fasciaColor.toLowerCase() } : {}),
+        // ITS SOFFIT'S MATERIAL (jb, 30 Nov 2026), a word off wall-types'
+        // SOFFIT_FINISHES; absent is the vented PFM soffit.
+        ...(typeof roof?.soffitFinish === 'string' && /^[a-z0-9_-]{1,40}$/i.test(roof.soffitFinish)
+          ? { soffitFinish: roof.soffitFinish } : {}),
         // THE SETTINGS A PIECE KEEPS FOR ITSELF (jb, 15 Nov 2026: MAIN ROOF
         // and the SPECIAL CASE, model/15). Absent, the piece follows its
         // assembly's MAIN ROOF; the values themselves are on the record.
