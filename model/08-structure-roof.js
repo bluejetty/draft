@@ -144,15 +144,99 @@
     drawing.nextRoomTagId = id + 1;
     // WITH A SMALL SQUARE FOR ITS SHAPE (Movie, 23 Oct): its corners drag
     // out to the walls, or stay a square for a drafter who wants only a name.
+    // ITS NAME FROM THE TAB LIST (jb, 30 Nov 2026): BEDROOM n unless Tab
+    // picked another before the press. AREA OFF (jb, 30 Nov 2026: "AREA OFF
+    // by default - just show the room name"); SHOW AREA turns it on.
+    const index = roomTagPick.armed ? roomTagPick.index : 0;
+    const tagName = roomTagOffer(index);
     const tag = selectPlaced('roomtag', addItem(drawing.roomTags, {
       id, at: { x: at.x, z: at.z }, levelId, view: 'plan',
-      name: 'ROOM', areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,
+      name: tagName, areaShown: false, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,
       points: roomSquare(at),
     }));
+    roomTagPick.index = index;
+    roomTagPick.armed = false;
+    roomTagPick.tag = tag;
+    roomTagPick.name = tagName;
+    // THE PICK BOX MOVES TO THE NEW TAG at once, not at the next repaint.
+    paint();
     const name = document.querySelector('[data-prop-text="name"]');
     if (name) { name.focus(); name.select(); }
+    sayOnStrip(`${tagName} placed -- TAB / SHIFT+TAB for the next name, or type one.`);
     return tag;
   };
+
+  // ── TAB STEPS THE ROOM TAG'S NAME (jb, 30 Nov 2026) ────────────────────
+  // "can i have a few room names change by pressing tab when i'm placing
+  // it ... BEDROOM (1), WC (1), KITCHEN, LIVING RM, DINING RM, ENTRY,
+  // GARAGE, UTIL., MECH." BEDROOM and WC carry the next number free in the
+  // WHOLE HOUSE, every level: BEDROOM 1 placed, the next offered is BEDROOM
+  // 2 (and a BEDROOM 2 deleted is offered again). A WC 1 / WC 2 washroom
+  // dropped from BUILD is a tag named WC 1 / WC 2 too, so it counts. WC BF1
+  // and the like do not.
+  //
+  // Tab with the tag just dropped still picked (and its name not typed
+  // over) renames THAT tag; Tab before the press picks the name the next
+  // press puts down. Every press after a placed tag starts at BEDROOM again.
+  // Shift+Tab steps back. The list wraps.
+  const ROOM_TAG_NAMES = Object.freeze([
+    { base: 'BEDROOM', numbered: true }, { base: 'WC', numbered: true },
+    { base: 'KITCHEN' }, { base: 'LIVING RM' }, { base: 'DINING RM' },
+    { base: 'ENTRY' }, { base: 'GARAGE' }, { base: 'UTIL.' }, { base: 'MECH.' },
+  ]);
+  const roomTagPick = { index: 0, armed: false, tag: null, name: null };
+  const roomTagOffer = (index, skip = null) => {
+    const entry = ROOM_TAG_NAMES[((index % ROOM_TAG_NAMES.length) + ROOM_TAG_NAMES.length) % ROOM_TAG_NAMES.length];
+    if (!entry.numbered) return entry.base;
+    const ladder = new RegExp(`^${entry.base} ?(\\d+)$`);
+    const taken = new Set((drawing.roomTags || [])
+      .filter(t => t !== skip)
+      .map(t => ladder.exec(String(t.name || '').replace(/\s+/g, ' ').trim().toUpperCase()))
+      .filter(Boolean).map(m => Number(m[1])));
+    let n = 1;
+    while (taken.has(n)) n += 1;
+    return `${entry.base} ${n}`;
+  };
+  const roomTagJustPlaced = () => {
+    const tag = roomTagPick.tag;
+    return tag && selection.length === 1 && selection[0].item === tag
+      && (drawing.roomTags || []).includes(tag) && tag.name === roomTagPick.name ? tag : null;
+  };
+  // THE STRIP SAYS IT when the tool is armed (model/09 toolListeners).
+  const roomTagToolArmed = () => {
+    roomTagPick.armed = false;
+    roomTagPick.tag = null;
+    sayOnStrip(`ROOM TAG: click to place ${roomTagOffer(0)} -- TAB / SHIFT+TAB change the name.`);
+  };
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || activeTool !== 'roomtag') return;
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const target = event.target;
+    const nameBox = target instanceof HTMLElement && target.matches('[data-prop-text="name"]') ? target : null;
+    const typing = target instanceof HTMLElement
+      && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+    const tag = roomTagJustPlaced();
+    // A NAME BEING TYPED, or any other box, keeps Tab as the browser's.
+    if (typing && !(nameBox && tag && nameBox.value.trim().toUpperCase() === tag.name)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const step = event.shiftKey ? -1 : 1;
+    const len = ROOM_TAG_NAMES.length;
+    roomTagPick.index = (((roomTagPick.index + step) % len) + len) % len;
+    if (tag) {
+      tag.name = roomTagOffer(roomTagPick.index, tag);
+      roomTagPick.name = tag.name;
+      markDirty();
+      showSelectionProps();
+      paint();
+      const box = document.querySelector('[data-prop-text="name"]');
+      if (box) { box.focus(); box.select(); }
+      sayOnStrip(`${tag.name} -- TAB / SHIFT+TAB for the next name, or type one.`);
+      return;
+    }
+    if (!roomTagPick.armed) { roomTagPick.armed = true; if (step > 0) roomTagPick.index = 1; else roomTagPick.index = len - 1; }
+    sayOnStrip(`ROOM TAG: click to place ${roomTagOffer(roomTagPick.index)} -- TAB / SHIFT+TAB change the name.`);
+  }, true);
 
   // WHAT WAS JUST PLACED IS WHAT IS SELECTED, exactly as commitWall does for a
   // wall. It is also what gives the properties panel something to show: this
