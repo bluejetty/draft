@@ -668,6 +668,8 @@ if (!window.DraftDrawingFormat) {
     if ((kind === 'closetshelf' || kind === 'rod') && pos(fixture?.rodH) != null) out.rodH = pos(fixture.rodH);
     if (kind === 'closetshelf' && pos(fixture?.rodOff) != null) out.rodOff = pos(fixture.rodOff);
     if (kind === 'closetshelf' && fixture?.rodOn === false) out.rodOn = false;
+    if (WOOD_SHELF_KINDS.includes(kind) && fixture?.panelL === true) out.panelL = true;
+    if (WOOD_SHELF_KINDS.includes(kind) && fixture?.panelR === true) out.panelR = true;
     if (kind === 'sidepanel' && pos(fixture?.height) != null) out.height = pos(fixture.height);
     return out;
   };

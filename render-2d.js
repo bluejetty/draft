@@ -2578,6 +2578,16 @@ if (!window.DraftRender2D) {
       [...new Set(parts.shelves.map(sh => sh.d).filter(d => d < deepest - 1e-6))]
         .forEach(d => seg(P(a0, at(d)), P(a1, at(d))));
       ctx.restore();
+      // ITS SIDE PANELS (jb, 30 Nov 2026), each the board at its end, the
+      // piece's depth deep, filled as a SIDE PANEL is.
+      const ends = window.DraftFixtureGeometry.builtInPanelEnds(fixture);
+      const t = Math.min(parts.thick, (a1 - a0) / 2);
+      [[ends.lo, a0, a0 + t], [ends.hi, a1 - t, a1]].forEach(([on, b0, b1]) => {
+        if (!on) return;
+        rect(b0, b1, cBack, at(parts.depth));
+        ctx.fillStyle = WOOD_PANEL_FILL; ctx.fill();
+        ctx.lineWidth = 0.8; ctx.stroke();
+      });
     }
     if (parts.rod) {
       const inset = Math.min(2 / 12, (a1 - a0) / 4);
