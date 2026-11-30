@@ -2351,6 +2351,7 @@
     set.points.forEach(relinkVertex);
     const moveStep = { kind: 'rotate', before: set.before, detached: set.detached, wells: set.wells };
     const settled = settleSelectionMove(set);
+    foldRedim(moveStep);
     const steps = [moveStep, ...settled.steps];
     undoStack.push(steps.length > 1 ? { kind: 'batch', steps } : moveStep);
     markDirty();
@@ -2760,6 +2761,9 @@
       step.removed.slice().sort((p, q) => p.index - q.index).forEach(({ item, index }) => step.list.splice(index, 0, item));
       setSelection([]);
     } else if (step.kind === 'rotate') {
+      // The auto strings a MOVE, ROTATE, FLIP or STRETCH re-laid come off,
+      // and the ones it swept go back.
+      undoRedim(step);
       step.before.forEach(b => {
         b.vtx.x = b.x;
         b.vtx.z = b.z;
