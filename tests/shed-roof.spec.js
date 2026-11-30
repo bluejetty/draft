@@ -68,7 +68,7 @@ test('ROOF on the 2nd floor asks which roof; CANCEL puts the popup away', async 
   await open(page);
   await page.locator('[data-tool-key="roof"]').click();
   await expect(page.locator('#roof-pick')).toBeVisible();
-  await expect(page.locator('[data-roof-kind="shed"]')).toHaveText(/SINGLE SLOPE ROOF/);
+  await expect(page.locator('[data-roof-kind="shed"]')).toHaveText(/SHED ROOF/);
   await page.locator('[data-roof-pick-cancel]').click();
   await expect(page.locator('#roof-pick')).toBeHidden();
 });
@@ -84,7 +84,7 @@ test('a press on the plan instead puts the popup away -- it is the ROOF tool\'s 
 test('the three steps make a single slope roof: eave out from the wall, flush at the taller wall, rakes at the ends', async ({ page }) => {
   const { at } = await open(page);
   await drawShed(page, at);
-  await expect(strip(page)).toContainText('SINGLE SLOPE ROOF made at 3/12');
+  await expect(strip(page)).toContainText('SHED ROOF made at 3/12');
   const roof = (await saved(page)).roofs[0];
   expect(roof.levelId, 'filed on the ROOF plan').toBe(7);
   expect(roof.drawnOn, 'drawn on the 2nd floor').toBe(5);
@@ -161,7 +161,7 @@ test('the T-square holds for the wall line and the outline\'s corners', async ({
   // EACH CORNER A LITTLE OFF SQUARE TO THE ONE BEFORE.
   for (const [x, z] of [[-1, -2], [31, -1.6], [30.6, 12], [-1, 12.3]]) await press(page, at, x, z);
   await page.keyboard.press('Enter'); // ENTER once closes the outline on its first corner
-  await expect(strip(page)).toContainText('SINGLE SLOPE ROOF made');
+  await expect(strip(page)).toContainText('SHED ROOF made');
   const roof = (await saved(page)).roofs[0];
   expect(roof.points.map(p => [Number(p.x.toFixed(3)), Number(p.z.toFixed(3))]), 'every corner square to the one before')
     .toEqual([[-1, -2], [31, -2], [31, 12], [-1, 12]]);
@@ -215,8 +215,49 @@ test('the LENGTH box types the wall line and each edge of the outline: R opens i
   await page.mouse.move(...at(10, 5));
   await page.waitForTimeout(80);
   await page.keyboard.press('Enter');
-  await expect(strip(page)).toContainText('SINGLE SLOPE ROOF made');
+  await expect(strip(page)).toContainText('SHED ROOF made');
   const roof = (await saved(page)).roofs[0];
   expect(roof.points.map(p => [Number(p.x.toFixed(2)), Number(p.z.toFixed(2))]))
     .toEqual([[-1, -2], [31, -2], [31, 12], [-1, 12]]);
+});
+
+// THE LINE CLICKED ON THE HIGH SIDE (jb, 30 Nov 2026: "but it has a peak -
+// the peak should be at the wall ?(only one half)"). His porch roof: the line
+// along the house wall it leans on, the slope away from it, the outline from
+// that wall out over the porch. The back edge lies ON the line and the front
+// edge far downhill; only the front is the eave, the back the flush high side.
+async function drawShedFromHighSide(page, at, front) {
+  await page.locator('[data-tool-key="roof"]').click();
+  await page.locator('[data-roof-kind="shed"]').click();
+  await press(page, at, 0.3, 10);
+  await press(page, at, 29.7, 10);
+  await press(page, at, 15, 5);
+  await expect(strip(page)).toContainText('3/3');
+  for (const [x, z] of [[-1, 10], [31, 10], [31, front], [-1, front]]) await press(page, at, x, z);
+  await page.keyboard.press('Enter'); // ENTER once closes the outline on its first corner
+  await expect(strip(page)).toContainText('SHED ROOF made');
+  return (await saved(page)).roofs[0];
+}
+
+test('a line clicked on the high side still makes ONE slope: no ridge, the far edge the only eave', async ({ page }) => {
+  const { at } = await open(page);
+  const roof = await drawShedFromHighSide(page, at, -1);
+  expect(roof.edges, 'flush high side at the line, rakes, one eave out front').toEqual(['gable', 'gable', 'eave', 'gable']);
+  expect(Number(roof.edgeOverhang[2].toFixed(3)), 'the eave 1 ft past the main floor wall under it').toBe(1);
+  expect(Number(roof.edgeOverhang[0].toFixed(3)), 'flush at the house wall').toBe(0);
+  const planes = await page.evaluate(r => { const G = window.DraftGeometry2D; return G.roofFaces(r, G.roofSkeleton(r)).length; }, roof);
+  expect(planes, 'one plane, no ridge').toBe(1);
+});
+
+test('an open porch: no wall under the far edge within 4 ft, so the eave sits flush on it', async ({ page }) => {
+  await open(page);
+  // ZOOMED OUT A NOTCH so the porch's front edge 6 ft out is on screen.
+  const box = await page.locator('#plan').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(200);
+  const { at } = await h.planFrame(page);
+  const roof = await drawShedFromHighSide(page, at, -6);
+  expect(roof.edges).toEqual(['gable', 'gable', 'eave', 'gable']);
+  expect(Number(roof.edgeOverhang[2].toFixed(3))).toBe(0);
 });
