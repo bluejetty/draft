@@ -2458,6 +2458,36 @@
     } finally {
       ghostLevelId = null; ghostViewId = null;
     }
+    paintCeilingGableWalls();
+  };
+  // THE GABLE WALLS OVER IT (jb, 30 Nov 2026: "edit the 'gablewall' on the
+  // roof plan (and maybe show it on the ceiling plan too)" -- shown only,
+  // jb's pick). Each roof's GABLE edges, on their wall lines (the edge in
+  // by its set back, model/15 roofWallLine), grey and dashed, so a tray or
+  // a vault can be checked against where the gable stands.
+  const CEILING_GABLE_WALL_INK = '#8a8f96';
+  const ceilingGableWallLines = () => {
+    if (!drawing || typeof roofWallLine !== 'function') return [];
+    return (drawing.roofs || []).filter(roof => Number(roof?.levelId) === ROOF_LEVEL_ID && (roof.points || []).length >= 3)
+      .flatMap(roof => roof.points.map((_, i) => (roofEdgeKind(roof.edges?.[i]) === 'gable' ? roofWallLine(roof, i) : null))
+        .filter(Boolean).map(line => ({ roof, ...line })));
+  };
+  const paintCeilingGableWalls = () => {
+    const lines = ceilingGableWallLines();
+    if (!lines.length) return;
+    ctx.save();
+    ctx.strokeStyle = CEILING_GABLE_WALL_INK;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 6]);
+    ctx.lineCap = 'butt';
+    lines.forEach(({ a, b }) => {
+      const p = toS(a), q = toS(b);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(q.x, q.y);
+      ctx.stroke();
+    });
+    ctx.restore();
   };
   // THE TRAYS AND VAULTS, dotted on the top floor plan and the ROOF plan,
   // solid with their tags on the CEILING plan (jb, 29 Nov 2026;

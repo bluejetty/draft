@@ -29,6 +29,7 @@
     const d = moveDrag;
     if (d && d.active) {
       if (d.kind === 'opening' && d.opening) return Math.abs((Number(d.opening.offset) || 0) - (Number(d.was) || 0));
+      if (d.kind === 'gablewall') return Math.abs((d.setback ?? d.from) - d.from);
       const first = Array.isArray(d.before) && d.before.find(b => b && b.vtx);
       if (first) return Math.hypot(first.vtx.x - first.x, first.vtx.z - first.z);
       if (d.grab && cursorWorld) return Math.hypot(cursorWorld.x - d.grab.x, cursorWorld.z - d.grab.z);
@@ -716,6 +717,21 @@
         return;
       }
     }
+    // ── A GABLE WALL DRAGGED IN OR OUT ON THE ROOF PLAN (jb, 30 Nov 2026) ──
+    // "i'd like to be able to edit the 'gablewall' on the roof plan ... so
+    // i can align it with below, or move it out if i need too". A press on
+    // the wall line of the picked roof's picked GABLE edge slides that wall
+    // square to itself: in, the roof edge stays and the rake overhangs it;
+    // out past the edge, the edge comes with it (setGableWallAt, model/15).
+    // It catches the faces of the walls below as it goes (loopEdgeSeek).
+    if (activeTool === RESTING_TOOL && !e.shiftKey) {
+      const grab = gableWallGrab(at);
+      if (grab) {
+        moveDrag = { kind: 'gablewall', ...grab, grab: at, sx: e.clientX, sy: e.clientY, active: false };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
     if (activeTool === RESTING_TOOL && !e.shiftKey) {
       const end = beamEndAt(at);
       if (end) {
@@ -1156,6 +1172,7 @@
         const rect = canvas.getBoundingClientRect();
         const raw = toWorld(e.clientX - rect.left, e.clientY - rect.top);
         if (md.kind === 'groundpt') { window.ModelGround.pointDragTo(md, raw); paint(); return; }
+        if (md.kind === 'gablewall') { gableWallDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'beamend') {
           md.cursor = raw;
           beamEndDragTo(md, raw);
@@ -1777,6 +1794,13 @@
     }
     if (moveDrag) {
       const md = moveDrag;
+      if (md.kind === 'gablewall') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        gableWallDragEnd(md);
+        paint();
+        return;
+      }
       // A grab that never armed moved nothing, so there is nothing to undo —
       // and a snapshot pushed for it would make one Ctrl+Z do nothing visible.
       if (md.active) {
