@@ -3716,6 +3716,8 @@ if (!window.DraftCutView) {
     // drive-under roof on posts, its pile caps shown "from under grade to
     // where the wood starts").
     drawSectionPosts(env, ctx, cut, axis, stack, X, Y, C, INK, ink, yBottom);
+    // AND THE RAILINGS, cut or seen beyond (jb, 30 Nov 2026).
+    drawSectionRailings(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink);
     // AND EVERY OTHER POST AND THE BEAMS THEY CARRY (jb, 26 Nov 2026: "we
     // should show the columns on the sections").
     drawSectionFraming(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids);
@@ -3941,6 +3943,178 @@ if (!window.DraftCutView) {
       const v = ((a.x - pt.x) * d1z - (a.z - pt.z) * d1x) / den;
       return t > 0.02 && t < 1 && v >= 0 && v <= 1;
     });
+  }
+
+  // ── RAILINGS, STOOD UP (jb, 30 Nov 2026) ──────────────────────────────
+  //
+  // "BUILD command - RAILING": a deck's guard, a stairwell's, a stair's
+  // handrail. railings.js lays each run out -- posts, the two rails, the
+  // balusters -- once it is told what the run stands on: the deck's top (a
+  // step under its storey's floor, geometry-2d deckSpec) where it is over a
+  // deck, the storey's floor elsewhere, and beside a stair the line through
+  // its nosings (the flight laid out from the section's own rise, as
+  // drawSectionStairs lays it). Absolute feet, the datum every face here is
+  // drawn in. A page without railings.js draws none.
+  function railingProfiles(env, stack) {
+    const RL = window.DraftRailings, SG = window.DraftStairGeometry;
+    if (!RL || !stack || typeof env.railings !== 'function') return [];
+    const list = (env.railings() || []).filter(r => r && r.start && r.end);
+    if (!list.length) return [];
+    const floors = typeof env.floors === 'function' ? env.floors() || [] : [];
+    const walls = typeof env.walls === 'function' ? env.walls() || [] : [];
+    const deckSet = new Set(geo().deckFloors(floors, walls));
+    const near = (p, pts, tol) => pts.some((a, i) => {
+      const b = pts[(i + 1) % pts.length];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len2 = dx * dx + dz * dz;
+      const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / len2)) : 0;
+      return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz)) <= tol;
+    });
+    const levelOf = id => stack.floors.find(l => Number(l.id) === Number(id)) || null;
+    const belowOf = top => stack.floors
+      .filter(l => l.floorTop < top.floorTop - 0.5)
+      .reduce((hi, l) => (!hi || l.floorTop > hi.floorTop ? l : hi), null);
+    // EVERY FLIGHT'S NOSING LINE, once, filed under both floors it joins.
+    const linesBy = new Map();
+    const file = (id, lines) => { if (!linesBy.has(id)) linesBy.set(id, []); linesBy.get(id).push(...lines); };
+    if (SG && typeof env.stairs === 'function') {
+      (env.stairs() || []).filter(st => st && st.start && st.end && (st.view || 'plan') === 'plan' && st.widthFt > 0)
+        .forEach(stair => {
+          const top = levelOf(stair.levelId);
+          if (!top) return;
+          const below = belowOf(top);
+          const bottomFt = below ? below.floorTop : stack.foundation.slabTop;
+          if (!Number.isFinite(bottomFt)) return;
+          const layout = SG.stairLayout(top.floorTop - bottomFt);
+          if (!(layout.riseFt > 0.5)) return;
+          const lines = RL.nosingLines(SG.stairPlanParts(stair, layout), {
+            topFt: top.floorTop, bottomFt, riserFt: layout.riserIn / 12, treadFt: SG.STAIR_TREAD_RUN_IN / 12 });
+          // ON THE FLOOR IT LEAVES a guard along the flight is the well's,
+          // level over that floor; only a handrail follows the nosings there.
+          // On the floor it comes up to, a guard along it follows them too.
+          file(Number(top.id), lines.map(line => ({ ...line, own: true })));
+          file(below ? Number(below.id) : 1, lines);
+        });
+    }
+    return list.map(railing => {
+      const level = levelOf(railing.levelId)
+        || (Number(railing.levelId) === 1 && stack.foundation && Number.isFinite(stack.foundation.slabTop)
+          ? { id: 1, floorTop: stack.foundation.slabTop } : null);
+      if (!level) return null;
+      const decks = floors.filter(f => deckSet.has(f) && Number(f.levelId) === Number(level.id) && f.points && f.points.length >= 3);
+      const handrail = RL.spec(railing).kind === 'handrail';
+      const lines = (linesBy.get(Number(level.id)) || []).filter(line => handrail || !line.own);
+      const profile = RL.profile(railing, {
+        surfaceFt: p => {
+          const deck = decks.find(f => pointInPolygon(p, f.points) || near(p, f.points, 0.5));
+          return deck ? level.floorTop - geo().deckSpec(deck).dropFt : level.floorTop;
+        },
+        nosingFt: p => RL.nosingAt(lines, p),
+      });
+      return profile ? { railing, level, profile } : null;
+    }).filter(Boolean);
+  }
+
+  // A RAILING SEEN FROM IN FRONT, in the elevation's or section's lighter or
+  // heavier line: posts as boxes, the rails as bands following the run (level
+  // over a deck, sloped beside a stair), the balusters between. Each piece
+  // filled with the paper first so a post in front hides the rail behind it;
+  // the open spaces between balusters stay open, so the house shows through.
+  // `uOf` puts a plan point across the sheet.
+  function paintRailing(ctx, X, Y, pxPerFt, rp, uOf, C, ink, { fill = null } = {}) {
+    const { profile } = rp;
+    const s = profile.spec;
+    const paper = fill || C.face;
+    const box = (u, half, lo, hi) => {
+      const x0 = X(u - half), x1 = X(u + half), y0 = Y(hi), y1 = Y(lo);
+      const w = Math.max(1, x1 - x0);
+      ctx.fillStyle = paper; ctx.fillRect(Math.min(x0, x1), y0, Math.abs(w), y1 - y0);
+      ctx.strokeRect(Math.min(x0, x1), y0, Math.abs(w), y1 - y0);
+    };
+    // A rail: the band under its top line, the rail's own depth.
+    const band = (line, depthFt) => {
+      if (line.length < 2) return;
+      ctx.beginPath();
+      line.forEach((p, i) => { const x = X(uOf(p)), y = Y(p.ft); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+      line.slice().reverse().forEach(p => ctx.lineTo(X(uOf(p)), Y(p.ft - depthFt)));
+      ctx.closePath();
+      ctx.fillStyle = paper; ctx.fill(); ctx.stroke();
+    };
+    ctx.save();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([]);
+    profile.balusters.forEach(b => box(uOf(b), b.sizeIn / 24, b.bottomFt, b.topFt));
+    const railDeep = (s.kind === 'handrail' ? s.handrailIn : s.railTIn) / 12;
+    band(profile.bottomRail, s.railTIn / 12);
+    band(profile.topRail, railDeep);
+    profile.posts.forEach(p => box(uOf(p), p.sizeIn / 24, p.bottomFt, p.topFt));
+    ctx.restore();
+  }
+
+  // ── RAILINGS IN A SECTION (jb, 30 Nov 2026) ──────────────────────────
+  //
+  // CUT -- a run the line crosses shows its two rails cut through, filled
+  // boxes the rail's width by its depth at their heights there, and the
+  // post or baluster the line passes through, bold.
+  // BEYOND -- a run past the cut, looking the way the arrow points, drawn
+  // as the elevation draws it, unless a wall of its storey stands between it
+  // and the cut. Nearer the cut than the viewer, it is not seen.
+  function drawSectionRailings(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink) {
+    let rps = [];
+    try { rps = railingProfiles(env, stack); } catch (e) { rps = []; }
+    if (!rps.length) return;
+    const dir = cut.dirVec || { x: -axis.z, z: axis.x };
+    const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
+    const projU = pt => pt.x * axis.x + pt.z * axis.z;
+    const walls = typeof env.walls === 'function' ? env.walls() || [] : [];
+    const says = [];
+    ctx.save();
+    rps.map(rp => ({ rp, a: depthOf(rp.railing.start), b: depthOf(rp.railing.end) }))
+      .sort((p, q) => Math.max(q.a, q.b) - Math.max(p.a, p.b))
+      .forEach(({ rp, a, b }) => {
+        const { railing, profile } = rp;
+        const s = profile.spec;
+        if (a * b < 0) {
+          // CROSSED: where along the run the line falls.
+          const t = profile.length * (a / (a - b));
+          const at = list => {
+            if (!list.length) return null;
+            for (let i = 0; i + 1 < list.length; i += 1) {
+              const p = list[i], q = list[i + 1];
+              if (t >= p.t - 1e-9 && t <= q.t + 1e-9) return p.ft + ((q.ft - p.ft) * (t - p.t)) / ((q.t - p.t) || 1);
+            }
+            return list[list.length - 1].ft;
+          };
+          const R = window.DraftRailings;
+          const u = projU(R.pointAt(railing, t));
+          const cutBox = (half, lo, hi) => {
+            const x0 = X(u - half), x1 = X(u + half);
+            ctx.fillStyle = C.ink; ctx.strokeStyle = INK;
+            ctx.fillRect(Math.min(x0, x1), Y(hi), Math.abs(x1 - x0), Y(lo) - Y(hi));
+          };
+          ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+          const topFt = at(profile.topRail);
+          const deep = (s.kind === 'handrail' ? s.handrailIn : s.railTIn) / 12;
+          const wide = (s.kind === 'handrail' ? s.handrailIn : s.railWIn) / 24;
+          if (topFt != null) cutBox(wide, topFt - deep, topFt);
+          const botFt = at(profile.bottomRail);
+          if (botFt != null) cutBox(s.railWIn / 24, botFt - s.railTIn / 12, botFt);
+          // A post or baluster the line passes through.
+          [...profile.posts, ...profile.balusters].filter(p => Math.abs(p.t - t) <= p.sizeIn / 24)
+            .forEach(p => cutBox(p.sizeIn / 24, p.bottomFt, p.topFt));
+          says.push({ id: railing.id, cut: true, u: Number(u.toFixed(3)), top: topFt != null ? Number(topFt.toFixed(4)) : null });
+          return;
+        }
+        if (a <= 0 && b <= 0) return;
+        const mid = { x: (railing.start.x + railing.end.x) / 2, z: (railing.start.z + railing.end.z) / 2 };
+        const own = walls.filter(w => Number(w.levelId) === Number(railing.levelId) && (w.view || 'plan') === 'plan');
+        if (sightBlocked(mid, depthOf(mid), dir, own)) return;
+        paintRailing(ctx, X, Y, pxPerFt, rp, projU, C, C.line);
+        says.push({ id: railing.id, cut: false });
+      });
+    ctx.restore();
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-railings', JSON.stringify(says));
   }
 
   // THE POSTS A SECTION SEES: every pile post (pilePosts) the cut runs
@@ -9203,10 +9377,28 @@ if (!window.DraftCutView) {
       ctx.setLineDash([]);
       ctx.strokeRect(x0, yT, x1 - x0, yB - yT);
     };
+    // ── THE RAILINGS (jb, 30 Nov 2026) ──────────────────────────────────
+    // Each run in the painter's sort at its nearer end: a deck's guard in
+    // front of the house laps over its wall, a stair rail inside the house
+    // is painted before the wall in front of it and is hidden by it.
+    const railingItems = [];
+    const railingSays = [];
+    let railings = [];
+    try { railings = railingProfiles(env, stack); } catch (e) { railings = []; }
+    railings.forEach(rp => {
+      const a = proj(rp.railing.start), b = proj(rp.railing.end);
+      if (Math.max(a.u, b.u) < uMin - 0.5 || Math.min(a.u, b.u) > uMax + 0.5) return;
+      railingItems.push({ depth: Math.max(a.d, b.d), go: () => paintRailing(ctx, X, Y, pxPerFt, rp, p => proj(p).u, C, INK) });
+      railingSays.push({ id: rp.railing.id, lo: Number(Math.min(a.u, b.u).toFixed(3)), hi: Number(Math.max(a.u, b.u).toFixed(3)),
+        top: Number(Math.max(...rp.profile.topRail.map(p => p.ft)).toFixed(4)),
+        posts: rp.profile.posts.length, balusters: rp.profile.balusters.length });
+    });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-railings', JSON.stringify(railingSays));
     [
       ...wallItems,
       ...roofFills.map(fill => ({ depth: fill.depth, go: () => paintRoof(fill) })),
       ...deckPieces.map(band => ({ depth: band.depth, deck: true, go: () => paintDeckBand(band) })),
+      ...railingItems,
     ].sort((a, b) => a.depth - b.depth).forEach(item => item.go());
     if (ctx.canvas && ctx.canvas.setAttribute) {
       ctx.canvas.setAttribute('data-decks', JSON.stringify(deckBands.map(b => ({
@@ -10837,6 +11029,7 @@ if (!window.DraftCutView) {
     roofEaveElev,
     roofHeelShiftFt,
     pilePosts,
+    railingProfiles,
     heldOver,
     framingPieces,
     POST_SIZE_IN,

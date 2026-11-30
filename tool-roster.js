@@ -102,6 +102,10 @@
     { id: 'beam',         name: 'BEAM',         group: 'build', kind: 'contextual', command: null },
     { id: 'stair',        name: 'STAIR',        group: 'build', kind: 'contextual', command: null },
     { id: 'fixture',      name: 'FIXTURE',      group: 'build', kind: 'contextual', command: null },
+    // RAILING (jb, 30 Nov 2026: "i will need another - BUILD command -
+    // RAILING"): deck and stairwell guards and stair handrails, drawn corner
+    // to corner like a wall (model/25-railings.js). No letter yet.
+    { id: 'railing',      name: 'RAILING',      group: 'build', kind: 'contextual', command: null },
     // OUTLINE HAS A KEY AND NO BUTTON, which is not an oversight in this list
     // -- it is what the old page is. MODEL.dc.html's own column is these
     // seventeen and no more (:24035), while `outline` is a live activeTool

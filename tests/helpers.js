@@ -752,7 +752,7 @@ const TOOL_PANE = Object.freeze({
   node: 'drafting', line: 'drafting', shape: 'drafting',
   dimension: 'drafting', annotation: 'drafting', roomtag: 'drafting',
   wall: 'build', fenestration: 'build', floor: 'build', roof: 'build',
-  column: 'build', beam: 'build', stair: 'build', fixture: 'build',
+  column: 'build', beam: 'build', stair: 'build', fixture: 'build', railing: 'build',
 });
 
 const LEFT_TAB = Object.freeze({

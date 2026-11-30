@@ -349,6 +349,9 @@ test.describe('MODEL.html tier 1', () => {
       './roof-types.js',
       './roof-patterns.js',
       './formatters.js',
+      // The RAILING record and its rules (jb, 30 Nov 2026): cut-view draws
+      // railings on elevations and sections from it.
+      './railings.js',
       './cut-view.js',
       // elev-snap.js (jb, 14 Nov 2026: "node snap on the corners
       // intersections etc" on the sections and elevations): the recording
@@ -701,6 +704,8 @@ test.describe('MODEL.html tier 1', () => {
       './model/23-save-online.js',
       // The GROUND and the PROPERTY LINE on SITE (jb, 29 Nov 2026).
       './model/24-ground.js',
+      // RAILING: deck guards and stair handrails (jb, 30 Nov 2026).
+      './model/25-railings.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT
