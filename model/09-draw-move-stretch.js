@@ -251,6 +251,7 @@
     });
     const reframed = entries.filter(entry => entry.type === 'stair').map(({ item }) => reframeStair(item));
     const steps = [...(holoEdits.length ? [{ kind: 'props', edits: holoEdits }] : []), ...reframed.flatMap(r => r.steps)];
+    foldRedim(turn);   // the auto strings re-laid round what turned (redimAfterMove)
     undoStack.push(steps.length ? { kind: 'batch', steps: [turn, ...steps] } : turn);
     markDirty();
     paint();
@@ -355,6 +356,7 @@
     const flipped = { kind: 'rotate', before, detached, wells };
     const reframed = entries.filter(e => e.type === 'stair').map(({ item }) => reframeStair(item));
     const steps = [flipped, ...(edits.length ? [{ kind: 'props', edits }] : []), ...reframed.flatMap(r => r.steps)];
+    foldRedim(flipped);
     undoStack.push(steps.length > 1 ? { kind: 'batch', steps } : flipped);
     markDirty();
     paint();
@@ -1941,7 +1943,8 @@
       holo.z = (Number(holo.z) || 0) + dz;
     });
     const settled = settleSelectionMove({ run: null, stairs: stairsMoved });
-    const steps = [{ kind: 'rotate', before, detached: [], wells },
+    const stretchStep = foldRedim({ kind: 'rotate', before, detached: [], wells });
+    const steps = [stretchStep,
       ...(props.length ? [{ kind: 'props', edits: props }] : []), ...settled.steps];
     undoStack.push(steps.length > 1 ? { kind: 'batch', steps } : steps[0]);
     markDirty();
@@ -2422,6 +2425,10 @@
       d.set.points.forEach(relinkVertex);
       const moveStep = { kind: 'rotate', before: d.set.before, detached: d.set.detached, wells: d.set.wells };
       const settled = settleSelectionMove(d.set);
+      // THE AUTO STRINGS GO WITH IT (jb, 30 Nov 2026: "when i moved the walls
+      // the dimensions didn't follow them"): a SELECT drag re-laid them, MOVE
+      // did not, so they stood over where the walls had been.
+      foldRedim(moveStep);
       const steps = [moveStep, ...settled.steps];
       undoStack.push(steps.length > 1 ? { kind: 'batch', steps } : moveStep);
       // A TYPED LENGTH MAY FINISH IT -- see moveTyped.
