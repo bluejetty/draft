@@ -25,8 +25,14 @@
 // place. A shape or an outline already on SITE becomes the property line
 // with the PROPERTY LINE chip on its panel, and back to a shape with it.
 //
-// ELEVATION POINTS (jb, "later") come next, on the ground's corners and its
-// surface; this part keeps the ground flat.
+// ELEVATION POINTS (jb, 29 Nov 2026, part 2): + ELEVATION POINT on the
+// ground's panel, then a click on a corner of the ground (it catches) or
+// anywhere on the grass drops one, at the height the ground already has
+// there, so nothing moves until its height is changed. It shows as a cross
+// with its height beside it; a press on it picks it (HEIGHT, IN with - / +
+// or typed, from the house's grade), a picked one drags, DELETE removes it.
+// The grass is flat triangles between them, flat at the house (ground.js
+// surface). The block HEIGHT carries every point with it.
 //
 // Loaded after part 23 and sharing the page's scope: drawing, selection,
 // activeLevelId, SITE_LEVEL_ID, undoStack, markDirty, paint, setTool,
@@ -117,6 +123,151 @@
     c.lineWidth = 1;
     GR().handHoles(drawing).forEach(h => { c.beginPath(); tracePath(c, h); c.stroke(); });
     c.restore();
+    paintPoints(c);
+  };
+
+  // ── ELEVATION POINTS ────────────────────────────────────────────────────
+  const POINT_PX = 6;
+  const POINT_HIT_PX = 9;
+  const CATCH_PX = 12;
+  const livePoints = () => (drawing && drawing.ground && Array.isArray(drawing.ground.elevationPoints)
+    ? drawing.ground.elevationPoints : []);
+  const heightSaid = v => {
+    const a = Math.abs(v);
+    const FMT = window.DraftFormatters;
+    const body = a >= 12 && FMT.formatArchitecturalInches ? FMT.formatArchitecturalInches(a) : FMT.formatInchesOnly(a);
+    return (v > 0 ? '+' : v < 0 ? '\u2212' : '') + body;
+  };
+  const isPicked = p => selection.some(en => en.item === p);
+  const paintPoints = c => {
+    const pts = livePoints();
+    if (!pts.length) return;
+    c.save();
+    c.font = '600 11px system-ui, sans-serif';
+    c.textBaseline = 'middle';
+    pts.forEach(p => {
+      const s = toS(p);
+      const bold = isPicked(p);
+      const r = bold ? POINT_PX + 2 : POINT_PX;
+      const ink = bold ? (skin['draw-selected'] || '#d4500a') : (skin['draw-note'] || '#2a5a1e');
+      c.strokeStyle = ink;
+      c.lineWidth = bold ? 2.5 : 1.5;
+      c.beginPath();
+      c.moveTo(s.x - r, s.y); c.lineTo(s.x + r, s.y);
+      c.moveTo(s.x, s.y - r); c.lineTo(s.x, s.y + r);
+      c.stroke();
+      c.beginPath(); c.arc(s.x, s.y, r * 0.55, 0, Math.PI * 2); c.stroke();
+      const text = heightSaid(Number(p.heightIn) || 0);
+      c.lineWidth = 3;
+      c.strokeStyle = skin['surface-page'] || '#ffffff';
+      c.strokeText(text, s.x + r + 3, s.y - r);
+      c.fillStyle = ink;
+      c.fillText(text, s.x + r + 3, s.y - r);
+    });
+    c.restore();
+  };
+  // Both points through toS, so the reach is in screen pixels.
+  const pxApart = (a, b) => { const sa = toS(a), sb = toS(b); return Math.hypot(sa.x - sb.x, sa.y - sb.y); };
+  const pointAt = pt => {
+    if (!shown()) return null;
+    let best = null, bestD = POINT_HIT_PX;
+    livePoints().forEach(p => { const d = pxApart(p, pt); if (d <= bestD) { best = p; bestD = d; } });
+    return best;
+  };
+  const isPoint = item => livePoints().includes(item);
+  // A CORNER CATCHES the point: the ground's edge, then the house's.
+  const caught = pt => {
+    const corners = [...(ring() || []), ...bodies().flat()];
+    let best = null, bestD = CATCH_PX;
+    corners.forEach(q => { const d = pxApart(q, pt); if (d <= bestD) { best = q; bestD = d; } });
+    return best ? { x: best.x, z: best.z } : { x: pt.x, z: pt.z };
+  };
+  const surfaceHere = () => GR().surface(drawing, ring(), bodies());
+  const heightHere = pt => {
+    const tin = surfaceHere();
+    const v = tin ? tin.heightAt(pt.x, pt.z) : GR().heightIn(drawing);
+    return Math.round(v * 16) / 16;
+  };
+
+  // PLACING: + ELEVATION POINT arms it; each click on the ground drops one
+  // and picks it, and the next click drops the next. Esc, or another tool,
+  // ends it.
+  let placing = false;
+  toolListeners.push(() => { placing = false; });
+  const armPoint = () => {
+    if (!drawing || !shown()) return;
+    placing = true;
+    sayOnStrip('ELEVATION POINT: click a corner of the ground or a spot on the grass. Each starts at the height the ground has there. Esc when done.');
+    refreshPanels();
+  };
+  const cancelPlacing = () => { placing = false; };
+  const placePress = pt => {
+    if (!placing || !shown()) return false;
+    const at = caught(pt);
+    const onEdge = (ring() || []).some(q => Math.hypot(q.x - at.x, q.z - at.z) < 1e-6);
+    if (!onEdge && !GR().inside(ring(), at)) {
+      sayOnStrip('That is off the ground: click a corner of the ground or a spot on the grass (Esc when done).');
+      return true;
+    }
+    const near = livePoints().find(p => Math.hypot(p.x - at.x, p.z - at.z) < GR().SAME_SPOT_FT);
+    if (near) {
+      setSelection([{ type: 'groundPoint', item: near }]);
+      sayOnStrip('There is a point there already — it is picked.');
+      paint();
+      return true;
+    }
+    const g = record();
+    const point = { id: newDrawingItemId('gpt'), x: at.x, z: at.z, heightIn: heightHere(at) };
+    const listBefore = Array.isArray(g.elevationPoints) ? g.elevationPoints.slice() : null;
+    g.elevationPoints = [...(listBefore || []), point];
+    undoStack.push({ kind: 'node', undo: () => {
+      if (listBefore) g.elevationPoints = listBefore; else delete g.elevationPoints;
+      setSelection(selection.filter(en => en.item !== point));
+    } });
+    setSelection([{ type: 'groundPoint', item: point }]);
+    markDirty();
+    sayOnStrip(`ELEVATION POINT at ${heightSaid(point.heightIn)} — set its HEIGHT on the panel, or click the next one (Esc when done).`);
+    paint();
+    return true;
+  };
+  const setPointHeight = (pts, v) => {
+    const max = GR().HEIGHT_MAX_IN;
+    const inches = Math.max(-max, Math.min(max, Math.round(v * 16) / 16));
+    const edits = pts.map(p => ({ item: p, before: { ...p } }));
+    pts.forEach(p => { p.heightIn = inches; });
+    undoStack.push({ kind: 'props', edits });
+    markDirty();
+    sayOnStrip(`ELEVATION POINT${pts.length > 1 ? 'S' : ''} at ${heightSaid(inches)} from the house's grade.`);
+    refreshPanels();
+    paint();
+  };
+  const removePoint = point => {
+    const g = drawing && drawing.ground;
+    if (!g || !Array.isArray(g.elevationPoints) || !g.elevationPoints.includes(point)) return false;
+    const listBefore = g.elevationPoints.slice();
+    g.elevationPoints = g.elevationPoints.filter(p => p !== point);
+    if (!g.elevationPoints.length) delete g.elevationPoints;
+    undoStack.push({ kind: 'node', undo: () => { g.elevationPoints = listBefore; } });
+    markDirty();
+    return true;
+  };
+  // THE DRAG of a picked point (model/16 moveDrag kind 'groundpt').
+  const pointGrab = pt => {
+    const p = pointAt(pt);
+    if (!p || !isPicked(p)) return null;
+    return { point: p, before: { ...p } };
+  };
+  const pointDragTo = (md, raw) => {
+    const at = caught(raw);
+    md.point.x = at.x;
+    md.point.z = at.z;
+  };
+  const pointDragEnd = md => {
+    const p = md.point;
+    if (p.x === md.before.x && p.z === md.before.z) return;
+    undoStack.push({ kind: 'props', edits: [{ item: p, before: md.before }] });
+    markDirty();
+    sayOnStrip('ELEVATION POINT moved; it keeps its height. UNDO puts it back.');
   };
 
   // ── PICK ────────────────────────────────────────────────────────────────
@@ -141,11 +292,11 @@
   };
 
   // ── EDITS, each one UNDO ────────────────────────────────────────────────
-  const edit = (change, said) => {
+  const edit = (change, said, also = []) => {
     const g = record();
     const before = { ...g };
     change(g);
-    undoStack.push({ kind: 'props', edits: [{ item: g, before }] });
+    undoStack.push({ kind: 'props', edits: [{ item: g, before }, ...also] });
     markDirty();
     if (said) sayOnStrip(said);
     refreshPanels();
@@ -160,9 +311,13 @@
   const setHeight = v => {
     const max = GR().HEIGHT_MAX_IN;
     const inches = Math.max(-max, Math.min(max, Math.round(v * 16) / 16));
+    const by = inches - GR().heightIn(drawing);
+    // THE POINTS RIDE WITH THE BLOCK, each one UNDO with it.
+    const carried = livePoints().map(p => ({ item: p, before: { ...p } }));
+    livePoints().forEach(p => { p.heightIn = Math.max(-max, Math.min(max, (Number(p.heightIn) || 0) + by)); });
     edit(g => { if (inches) g.heightIn = inches; else delete g.heightIn; },
       inches > 0 ? `GROUND raised ${inchSaid(inches)} above the house's grade.`
-        : inches < 0 ? `GROUND lowered ${inchSaid(-inches)} below the house's grade.` : 'GROUND back at the house’s grade.');
+        : inches < 0 ? `GROUND lowered ${inchSaid(-inches)} below the house's grade.` : 'GROUND back at the house’s grade.', carried);
   };
   const setDirt = v => edit(g => { if (Math.abs(v - GR().DIRT_FT) > 1e-9) g.dirtFt = v; else delete g.dirtFt; },
     `Dirt under the grass ${window.DraftFormatters.formatArchitecturalInches ? window.DraftFormatters.formatArchitecturalInches(v * 12) : `${v}'`} deep.`);
@@ -232,6 +387,57 @@
     d.textContent = text;
     return d;
   };
+  // A HEIGHT IN INCHES, - / + round a typed box. `key` names its data
+  // attributes: 'ground' gives data-ground-height and data-ground-step.
+  const heightField = (now, set, key, what) => {
+    const FMT = window.DraftFormatters;
+    const shown = v => (v < 0 ? '-' : '') + FMT.formatInchesOnly(Math.abs(v)).replace(/"$/, '');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.className = 'roof-field';
+    input.dataset[`${key}Height`] = '';
+    input.style.width = '6em';
+    input.style.textAlign = 'center';
+    input.value = shown(now);
+    input.addEventListener('change', () => {
+      const raw = String(input.value).trim();
+      const neg = raw.startsWith('-') || raw.startsWith('\u2212');
+      const parsed = FMT.parseInches(neg ? raw.slice(1) : raw);
+      const max = GR().HEIGHT_MAX_IN;
+      if (!parsed.ok || parsed.inches > max) {
+        sayOnStrip(`HEIGHT runs from -${max}" to ${max}" (0 = the house's grade).`);
+        input.value = shown(now);
+        return;
+      }
+      set(neg ? -parsed.inches : parsed.inches);
+    });
+    const steps = document.createElement('div');
+    steps.className = 'chip-row';
+    const down = chip('\u2212', { [`${key}Step`]: 'down' }, null, () => set(now - 1), `Lower the ${what} 1"`);
+    const up = chip('+', { [`${key}Step`]: 'up' }, null, () => set(now + 1), `Raise the ${what} 1"`);
+    [down, up].forEach(b => { b.style.minWidth = '2.4em'; b.style.fontSize = '16px'; });
+    steps.style.alignItems = 'center';
+    steps.append(down, input, up);
+    return steps;
+  };
+  const pointChip = () => chip('+ ELEVATION POINT', { groundPointTool: '' }, placing, () => {
+    if (placing) { placing = false; refreshPanels(); sayOnStrip('Done placing ELEVATION POINTS.'); } else armPoint();
+  }, 'Drop elevation points on the ground: a corner of it, or any spot on the grass');
+  // AN ELEVATION POINT'S PANEL (one or several picked).
+  const pointPanel = items => {
+    const pts = items.filter(isPoint);
+    if (!pts.length) return null;
+    const box = document.createElement('div');
+    box.dataset.groundPointPanel = '';
+    box.append(row('HEIGHT, IN', heightField(Number(pts[0].heightIn) || 0, v => setPointHeight(pts, v), 'groundPoint',
+      pts.length > 1 ? 'points' : 'point')));
+    box.append(help('FROM THE HOUSE’S GRADE (0). THE GRASS TILTS BETWEEN THE POINTS AND IS FLAT AT THE HOUSE. DRAG A PICKED POINT TO MOVE IT; DELETE REMOVES IT.', 'groundPointHelp'));
+    box.append(row('MORE', pointChip()));
+    return { title: pts.length > 1 ? `${pts.length} ELEVATION POINTS` : 'ELEVATION POINT', node: box };
+  };
   const panel = () => {
     const box = document.createElement('div');
     box.dataset.groundPanel = '';
@@ -249,39 +455,16 @@
     if (src === 'hologram') box.append(help(`FOLLOWS THE PROPERTY LINE OF THE HOLOGRAM ${String(GR().propertyLine(drawing)?.name || '').toUpperCase()} (REGISTRATION CHOOSES WHICH SITE SHOWS).`, 'groundHologramLot'));
     if (src === 'house') box.append(help('NO PROPERTY LINE DRAWN: THE GROUND IS 15’ ROUND THE HOUSE. DRAW ONE WITH THE PROPERTY LINE CHIP.', 'groundNoLot'));
     // HEIGHT, - / +
-    const now = GR().heightIn(drawing);
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.inputMode = 'decimal';
-    input.autocomplete = 'off';
-    input.spellcheck = false;
-    input.className = 'roof-field';
-    input.dataset.groundHeight = '';
-    input.style.width = '6em';
-    input.style.textAlign = 'center';
-    input.value = (now < 0 ? '-' : '') + FMT.formatInchesOnly(Math.abs(now)).replace(/"$/, '');
-    input.addEventListener('change', () => {
-      const raw = String(input.value).trim();
-      const neg = raw.startsWith('-');
-      const parsed = FMT.parseInches(neg ? raw.slice(1) : raw);
-      const max = GR().HEIGHT_MAX_IN;
-      if (!parsed.ok || parsed.inches > max) {
-        sayOnStrip(`GROUND HEIGHT runs from -${max}" to ${max}" (0 = the house's grade).`);
-        input.value = (now < 0 ? '-' : '') + FMT.formatInchesOnly(Math.abs(now)).replace(/"$/, '');
-        return;
-      }
-      setHeight(neg ? -parsed.inches : parsed.inches);
-    });
-    const step = d => () => setHeight(GR().heightIn(drawing) + d);
-    const steps = document.createElement('div');
-    steps.className = 'chip-row';
-    const down = chip('\u2212', { groundStep: 'down' }, null, step(-1), 'Lower the whole ground 1"');
-    const up = chip('+', { groundStep: 'up' }, null, step(1), 'Raise the whole ground 1"');
-    [down, up].forEach(b => { b.style.minWidth = '2.4em'; b.style.fontSize = '16px'; });
-    steps.style.alignItems = 'center';
-    steps.append(down, input, up);
-    box.append(row('HEIGHT, IN', steps));
-    box.append(help('0 = THE HOUSE’S GRADE. + RAISES THE WHOLE GROUND, − LOWERS IT. ROUGH 3D, WALK AND ITS SECTIONS FOLLOW; THE ELEVATIONS KEEP THEIR GRADE LINE FOR NOW.', 'groundHeightHelp'));
+    box.append(row('HEIGHT, IN', heightField(GR().heightIn(drawing), v => setHeight(v), 'ground', 'whole ground')));
+    box.append(help(livePoints().length
+      ? '0 = THE HOUSE’S GRADE. + RAISES THE WHOLE GROUND, − LOWERS IT, ITS ELEVATION POINTS WITH IT. ROUGH 3D, WALK AND ITS SECTIONS FOLLOW; THE ELEVATIONS KEEP THEIR GRADE LINE FOR NOW.'
+      : '0 = THE HOUSE’S GRADE. + RAISES THE WHOLE GROUND, − LOWERS IT. ROUGH 3D, WALK AND ITS SECTIONS FOLLOW; THE ELEVATIONS KEEP THEIR GRADE LINE FOR NOW.', 'groundHeightHelp'));
+    // ELEVATION POINTS
+    box.append(row('ELEVATION POINTS', pointChip()));
+    const np = livePoints().length;
+    box.append(help(np
+      ? `${np} POINT${np > 1 ? 'S' : ''}: THE GRASS TILTS BETWEEN THEM, FLAT AT THE HOUSE. PICK ONE TO SET ITS HEIGHT OR DRAG IT.`
+      : 'CLICK A CORNER OF THE GROUND OR A SPOT ON THE GRASS, THEN SET ITS HEIGHT: THE GRASS TILTS BETWEEN THE POINTS, FLAT AT THE HOUSE.', 'groundPointsHelp'));
     // DIRT
     box.append(window.ModelGroundNumberField
       ? window.ModelGroundNumberField('DIRT, FT', GR().dirtFt(drawing), GR().DIRT_MIN_FT, GR().DIRT_MAX_FT, 0.5, v => {
@@ -430,6 +613,8 @@
 
   window.ModelGround = Object.freeze({
     paint: paintGround, paintPicked, at, isGround, ring, record, remove, toggleOff, panel,
+    pointAt, isPoint, armPoint, cancelPlacing, placePress, setPointHeight, removePoint, pointGrab, pointDragTo, pointDragEnd,
+    pointPanel, placing: () => placing,
     setHeight, setDirt, setShape, armPropertyLine, takesShapeLoop, commitLot, propertyLineRow, outlinePanel,
     chipsFor, refreshChips, shown,
   });

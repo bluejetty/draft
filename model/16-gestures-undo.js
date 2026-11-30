@@ -176,6 +176,8 @@
       || outlineCorners.length || floorCorners.length || shapeCorners.length || holeCorners.length || dimPoints.length
       || stretchState.a || stairHand.at || draftCommandsBusy());
     if (typeof lineArcCancel === 'function') lineArcCancel();
+    // ELEVATION POINTS being dropped (model/24) stop.
+    if (window.ModelGround) window.ModelGround.cancelPlacing();
     draftCommandsCancel();
     drawStart = null;
     stretchState = { a: null, b: null, base: null };
@@ -530,6 +532,7 @@
     if (hit.type === 'shape') return 'SHAPE';
     if (hit.type === 'hole') return 'OPENING';
     if (hit.type === 'ground') return 'GROUND';
+    if (hit.type === 'groundPoint') return 'ELEVATION POINT';
     if (hit.type === 'outline') return it.garage ? 'OUTLINE (GARAGE)' : 'OUTLINE';
     if (hit.type === 'roof') return `ROOF ${it.pitch ?? '?'}:12`;
     return String(hit.type || '').toUpperCase();
@@ -702,6 +705,17 @@
     // A PICKED BEAM ROW'S END SQUARE TAKES THE PRESS (jb, 25 Nov 2026):
     // that end alone, never the wall corner under it (beamEndAt, model/09).
     // Under SELECT and with MOVE lit alike.
+    // ELEVATION POINTS (jb, 29 Nov 2026), model/24: while + ELEVATION POINT
+    // is lit a press drops one; a press on a picked one drags it.
+    if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelGround) {
+      if (window.ModelGround.placePress(at)) return;
+      const spot = window.ModelGround.pointGrab(at);
+      if (spot) {
+        moveDrag = { kind: 'groundpt', ...spot, grab: at, sx: e.clientX, sy: e.clientY, active: false };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
     if (activeTool === RESTING_TOOL && !e.shiftKey) {
       const end = beamEndAt(at);
       if (end) {
@@ -1111,6 +1125,7 @@
       if (md.active) {
         const rect = canvas.getBoundingClientRect();
         const raw = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+        if (md.kind === 'groundpt') { window.ModelGround.pointDragTo(md, raw); paint(); return; }
         if (md.kind === 'beamend') {
           md.cursor = raw;
           beamEndDragTo(md, raw);
@@ -1729,6 +1744,13 @@
       if (md.active) {
         // Both halves of a locked move go into ONE history entry: the drafter
         // made one gesture, so one Ctrl+Z undoes all of it. See lockBefore.
+        if (md.kind === 'groundpt') {
+          window.ModelGround.pointDragEnd(md);
+          moveDrag = null;
+          if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+          paint();
+          return;
+        }
         if (md.kind === 'beamend') {
           // ONE UNDO puts the end back; a typed length after it puts it
           // exactly that far from where it was (dragByTyped), as a node's.

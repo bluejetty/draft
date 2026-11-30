@@ -5102,6 +5102,7 @@
     },
     // THE GROUND (jb, 29 Nov 2026): SHAPE, HEIGHT - / +, DIRT, model/24.
     ground: () => (window.ModelGround ? { title: 'GROUND', node: window.ModelGround.panel() } : null),
+    groundPoint: items => window.ModelGround?.pointPanel(items) || null,
     // AN OUTLINE ON SITE: the PROPERTY LINE chip, and nothing else -- an
     // outline on a storey is still a guide with no panel (below).
     outline: items => window.ModelGround?.outlinePanel(items) || null,

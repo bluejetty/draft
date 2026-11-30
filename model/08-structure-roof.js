@@ -1255,6 +1255,7 @@
     if (entry.type === 'wall') return !!deleteWall(entry.item);
     // THE GROUND goes off, its record kept for the GROUND chip (model/24).
     if (entry.type === 'ground') return !!window.ModelGround?.remove();
+    if (entry.type === 'groundPoint') return !!window.ModelGround?.removePoint(entry.item);
     // A STAIR TAKES ITS STAIRWELL WITH IT. AUTO STAIR cuts a surface opening
     // in the floor above and tags it with the stair's id; deleting the stair
     // alone would leave a hole in the floor that nothing explains. One undo

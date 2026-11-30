@@ -1518,6 +1518,12 @@
       const stair = stairAt(worldPt);
       if ((stair) && take({ type: 'stair', item: stair })) return out;
     }
+    // AN ELEVATION POINT ON THE GROUND (jb, 29 Nov 2026), model/24: the
+    // small cross, ahead of the lot's corner and the shapes it sits on.
+    if (filterAllows('ground')) {
+      const spot = window.ModelGround?.pointAt(worldPt);
+      if (spot && take({ type: 'groundPoint', item: spot })) return out;
+    }
     // A HOLE BEATS THE FLOOR OR ROOF IT IS CUT IN (the old page's rule: "a
     // click inside an opening selects it; Delete removes just the hole"),
     // or the hole could never be picked at all.
