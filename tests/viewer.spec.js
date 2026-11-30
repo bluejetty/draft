@@ -1098,8 +1098,14 @@ test('one finish runs over the floor band with no line; a change of finish keeps
       return n;
     };
     const A = DraftViewer.loadDrawing(two, 'two').faces;
-    const bands = A.filter(f => f.band && f.kind === 'finish' && M.normalOf(f.pts).z < -0.99
+    const skins = A.filter(f => f.kind === 'finish' && M.normalOf(f.pts).z < -0.99
       && f.pts.every(q => Math.abs(q.z + 1.04) < 0.01));
+    // CARRIED ACROSS: a band face fills the floor band, or -- now that an
+    // 8'-0" wall stands at its storey's height (jb, 30 Nov 2026) -- the main
+    // floor's skin runs right up to where the 2ND FL's starts.
+    const lo = f => Math.min(...f.pts.map(q => q.y)), hi = f => Math.max(...f.pts.map(q => q.y));
+    const bands = skins.filter(f => f.band
+      || skins.some(g => g !== f && lo(g) > lo(f) + 1 && Math.abs(lo(g) - hi(f)) < 1e-3));
     const front = inkedAlong(A, -1.02, 7.99, 8.1, -31, -21);
     // Hips: two roof planes that meet at a slant keep their line.
     const roofs = A.filter(f => f.kind === 'roof');
@@ -1349,6 +1355,24 @@ test('the grass sits on 3 feet of brown dirt, hatched, and a SECTION cuts it', a
   expect(r.capsShown).toBe(2);
   expect(r.noCapAboveGrade).toBe(0);
   expect(errors).toEqual([]);
+});
+
+// AN 8'-0" PARTITION STANDS AT ITS STOREY'S HEIGHT (jb, 30 Nov 2026: "i
+// change the main floor from 8-1 1/8" to 9- 1 1/8" but it didn;t change the
+// int walls"). The old wall-tool default reads as PROJECT, as the sections do.
+test('a MAIN FL raised to 9\'-1 1/8" takes its 8\'-0" walls up with it', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  const d = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timberhouse-notches.draft'), 'utf8'));
+  const NOW = 9 + 1.125 / 12;
+  d.levelAssemblies = { ...(d.levelAssemblies || {}), 3: { ...((d.levelAssemblies || {})[3] || {}), wallHeightFt: NOW } };
+  d.walls.forEach(w => { if (w.levelId === 3 && Math.abs(w.topHeight - (8 + 1.125 / 12)) < 1e-3) w.topHeight = NOW; });
+  expect(d.walls.some(w => w.levelId === 3 && w.topHeight === 8), 'the fixture has 8\'-0" walls').toBe(true);
+  const tops = await p.evaluate(d => {
+    const faces = DraftViewer.loadDrawing(d, 'timber').faces.filter(f => f.kind === 'wall' && f.group === 'L3');
+    return [...new Set(faces.map(f => Math.max(...f.pts.map(q => q.y)).toFixed(3)))];
+  }, d);
+  expect(tops.length).toBeGreaterThan(0);
+  expect(tops, 'no main floor wall stops at 8\'-0"').not.toContain('8.000');
 });
 
 // jb, 30 Nov 2026, TIMBER zoomed out on the plain painter: "the stairs are

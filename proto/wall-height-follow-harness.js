@@ -170,11 +170,11 @@ const MUTATIONS = [
   // Compare against the NEW height, so nothing is ever recognised as having
   // been on the old one and no wall follows.
   ['a wall is matched against the height it is moving TO',
-    s => s.replace('if (!(Math.abs(Number(wall.topHeight) - step.was) < 1e-9)) return wall;',
-      'if (!(Math.abs(Number(wall.topHeight) - step.now) < 1e-9)) return wall;')],
+    s => s.replace('const onDefault = Math.abs(top - step.was) < 1e-9',
+      'const onDefault = Math.abs(top - step.now) < 1e-9')],
   // Move every wall on the storey, which eats the one the drafter adjusted.
   ['every wall on the storey is dragged along, the drafter-s included',
-    s => s.replace('      if (!(Math.abs(Number(wall.topHeight) - step.was) < 1e-9)) return wall;\n',
+    s => s.replace('      if (!onDefault) return wall;\n',
       '')],
   // Hand back the array even when nothing moved, so PROJECT writes a walls
   // key it has deliberately never written.

@@ -24,6 +24,8 @@ if (!window.DraftLevelAssembly) {
 (() => {
   // 8'-1 1/8": eight foot studs on a plate, plus the double top plate.
   const DEFAULT_WALL_TOP_FT = (8 * 12 + 1 + 1 / 8) / 12;
+  // The wall tool's old flat default, read as "on PROJECT" (jb, 28 Nov 2026).
+  const LEGACY_WALL_TOP_FT = 8;
   const DEFAULT_FLOOR_ASSEMBLY = Object.freeze({
     joistDepthIn: 11 + 7 / 8,
     joistSpacingIn: 16,
@@ -471,7 +473,16 @@ if (!window.DraftLevelAssembly) {
       if (wall?.body === 'garage') return wall;
       const step = moved.get(String(wall?.levelId));
       if (!step) return wall;
-      if (!(Math.abs(Number(wall.topHeight) - step.was) < 1e-9)) return wall;
+      // AN 8'-0" WALL IS ON THE DEFAULT TOO (jb, 30 Nov 2026: "i change the
+      // main floor from 8-1 1/8\" to 9- 1 1/8\" but it didn;t change the int
+      // walls"). The wall tool put hand-drawn walls in at a flat 8'-0" until
+      // 28 Nov, and jb ruled those "should be 8' 1.125" -- storeyWallHeightFt
+      // already reads them as PROJECT. Any other height (a pony wall, a half
+      // wall, a typed 10' foyer) is the drafter's and stays.
+      const top = Number(wall.topHeight);
+      const onDefault = Math.abs(top - step.was) < 1e-9
+        || Math.abs(top - LEGACY_WALL_TOP_FT) < 1 / 192;
+      if (!onDefault) return wall;
       changed = true;
       return { ...wall, topHeight: step.now };
     });
@@ -509,7 +520,6 @@ if (!window.DraftLevelAssembly) {
   //
   // No qualifying wall, or a tie with PROJECT in it, answers PROJECT -- a
   // storey with nothing drawn on it is not a storey at height zero.
-  const LEGACY_WALL_TOP_FT = 8;
   const STOREY_MIN_WALL_FT = 5;
   // `alsoProject`: more heights the caller knows mean "on PROJECT" -- a
   // split's MAIN and OVER GARAGE pass the plain 8'-1 1/8", which is what a

@@ -95,5 +95,20 @@ const r1 = SG.stairDescent(5, levelsFor(tall)).riseFt;
 check(near(r1, up1.floorTop - main1.floorTop), 'the stair up rises exactly what the section stacks');
 check(near(r1 - r0, 1), 'and is a foot taller');
 
+// ── RAISING THE STOREY ON PROJECT TAKES THE 8'-0" PARTITIONS WITH IT ─────
+// jb, 30 Nov 2026: MAIN FL from 8'-1 1/8" to 9'-1 1/8" moved the outside
+// walls and left the hand-drawn inside ones at 8'-0".
+{
+  const NOW = 9 + 1.125 / 12;
+  const walls = [W(0, 0, 40, 0, PROJECT, { id: 'ext' }), W(5, 5, 5, 20, 8, { id: 'int' }),
+    W(5, 5, 20, 5, 3.5, { id: 'pony' }), W(10, 10, 10, 20, 12, { id: 'foyer' })];
+  const out = LA.wallsFollowingHeights(walls, {}, { 3: { wallHeightFt: NOW } }) || walls;
+  const top = id => out.find(w => w.id === id).topHeight;
+  check(near(top('ext'), NOW), 'the outside wall on PROJECT follows');
+  check(near(top('int'), NOW), "an 8'-0\" partition follows too");
+  check(near(top('pony'), 3.5), 'a pony wall keeps its own height');
+  check(near(top('foyer'), 12), 'a typed 12\' wall keeps its own height');
+}
+
 console.log(failed ? `${failed} FAILED` : 'all passed');
 process.exit(failed ? 1 : 0);
