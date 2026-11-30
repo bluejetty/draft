@@ -166,6 +166,57 @@ check('a storey missing from the table being written is left completely alone',
     AT({ [MAIN]: { wallHeightFt: 9 }, [SECOND]: { wallHeightFt: 9 } }),
     AT({ [MAIN]: { wallHeightFt: 9 } })), null]);
 
+// ── A SIDING BAND THAT REACHED THE TOP STAYS AT THE TOP (jb, 30 Nov 2026) ──
+//
+// TIMBER: siding typed 10'-3" up from the sill while MAIN FL was 8'-1 1/8";
+// MAIN FL went to 9'-1 1/8" and the band stopped 2 3/8" short of the floor
+// above. jb chose: on a height change, a band that ended within 6" under the
+// old top (or above it) is saved TO TOP; a lower band is the drafter's.
+// The sill sits under the floor package: 14 3/4" of floor on MAIN plus the
+// 1 1/2" sill plate on the lowest storey (the office default floor).
+const banded = (id, levelId, bands, extra = {}) => ({ ...wall(id, levelId, DEFAULT_TOP), finishBands: bands, ...extra });
+const RAISE = L => (walls) => L.wallsFollowingHeights(walls,
+  AT({ [MAIN]: { wallHeightFt: DEFAULT_TOP } }), AT({ [MAIN]: { wallHeightFt: DEFAULT_TOP + 1 } }));
+const bandOf = (walls, id, i = 0) => walls.find(w => w.id === id).finishBands[i];
+const SIDING_PAST_TOP = { finishId: 'siding_h', lowFt: 0, highFt: 10.25 };
+const WAINSCOT = { finishId: 'ledgestone', lowFt: 0, highFt: 3 };
+
+check('a band typed past the old top is saved TO TOP when the storey goes up',
+  L => { const out = RAISE(L)([banded('w', MAIN, [SIDING_PAST_TOP])]);
+    return [`${bandOf(out, 'w').toTop}|${out[0].topHeight}`, `true|${DEFAULT_TOP + 1}`]; });
+
+check('a band ending 4 inches under the old top is saved TO TOP too',
+  L => { const drop = L.sillDropFt({}, MAIN, MAIN);
+    const out = RAISE(L)([banded('w', MAIN, [{ finishId: 'siding_h', lowFt: 0, highFt: drop + DEFAULT_TOP - 4 / 12 }])]);
+    return [bandOf(out, 'w').toTop, true]; });
+
+check('a wainscot stays where the drafter put it',
+  L => { const out = RAISE(L)([banded('w', MAIN, [WAINSCOT, SIDING_PAST_TOP])]);
+    return [`${JSON.stringify(bandOf(out, 'w', 0))}|${bandOf(out, 'w', 1).toTop}`, `${JSON.stringify(WAINSCOT)}|true`]; });
+
+check('a band ending 8 inches under the old top stays',
+  L => { const drop = L.sillDropFt({}, MAIN, MAIN);
+    const hi = drop + DEFAULT_TOP - 8 / 12;
+    const out = RAISE(L)([banded('w', MAIN, [{ finishId: 'siding_h', lowFt: 0, highFt: hi }])]);
+    return [`${bandOf(out, 'w').toTop}|${bandOf(out, 'w').highFt}`, `undefined|${hi}`]; });
+
+check('the sill sits under the floor and, on the lowest storey, the sill plate',
+  L => [`${L.sillDropFt({}, MAIN, MAIN).toFixed(4)}|${L.sillDropFt({}, SECOND, MAIN).toFixed(4)}`,
+    `${(L.levelFloorFt(L.levelAssemblyFor({}, MAIN)) + L.SILL_PLATE_IN / 12).toFixed(4)}|${L.levelFloorFt(L.levelAssemblyFor({}, SECOND)).toFixed(4)}`]);
+
+check('a wall whose gable has its own finish moves its band top by the change instead',
+  L => { const out = RAISE(L)([banded('w', MAIN, [SIDING_PAST_TOP], { gableFinish: 'shake' })]);
+    return [`${bandOf(out, 'w').toTop}|${bandOf(out, 'w').highFt}`, `undefined|${10.25 + 1}`]; });
+
+check('a band anchored to the plate is left alone (it moves with the top already)',
+  L => { const b = { finishId: 'siding_h', lowFt: -2, highFt: 9.5, anchor: 'plate' };
+    const out = RAISE(L)([banded('w', MAIN, [b])]);
+    return [JSON.stringify(bandOf(out, 'w')), JSON.stringify(b)]; });
+
+check('the bands handed in are not edited where they lie',
+  L => { const walls = [banded('w', MAIN, [{ ...SIDING_PAST_TOP }])];
+    RAISE(L)(walls); return [walls[0].finishBands[0].toTop, undefined]; });
+
 const MUTATIONS = [
   // Compare against the NEW height, so nothing is ever recognised as having
   // been on the old one and no wall follows.
@@ -188,17 +239,32 @@ const MUTATIONS = [
       'const ids = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]);')],
   // Move the base instead of the top.
   ['the bottom of the wall follows instead of the top',
-    s => s.replace('      return { ...wall, topHeight: step.now };',
-      '      return { ...wall, baseHeight: step.now };')],
+    s => s.replace('lowest)), topHeight: step.now };',
+      'lowest)), baseHeight: step.now };')],
   // Mutate the caller's array in place.
   ['the walls handed in are edited where they lie',
-    s => s.replace('      return { ...wall, topHeight: step.now };',
+    s => s.replace(/      return \{ \.\.\.bandsFollowingTop\(.*topHeight: step\.now \};/,
       '      wall.topHeight = step.now; return wall;')],
   // Compare ids without making them both strings, so a numeric levelId on a
   // wall never finds its storey.
   ['a numeric level id is looked up as a number',
     s => s.replace('      const step = moved.get(String(wall?.levelId));',
       '      const step = moved.get(wall?.levelId);')],
+  // jb's band rule: no carry at all.
+  ['a band that reached the top is left behind',
+    s => s.replace('      changed = true;\n      return ownGable', '      return band; changed = true;\n      return ownGable')],
+  // Carry every band, the wainscot too.
+  ['a wainscot is carried to the top',
+    s => s.replace('      if (hi < plate - BAND_TOP_CARRY_FT) return band;\n', '')],
+  // Forget the floor package under the sill.
+  ['the top is measured from the floor, not the sill',
+    s => s.replace('    const plate = drop + was;', '    const plate = was;')],
+  // Run the band up the gable that has its own finish.
+  ['a gable with its own finish gets the siding too',
+    s => s.replace("return ownGable ? { ...band, highFt: hi + (now - was) } : { ...band, toTop: true };", "return { ...band, toTop: true };")],
+  // Carry plate-anchored bands as if from the sill.
+  ['a plate-anchored band is read as from the sill',
+    s => s.replace("(band.anchor && band.anchor !== 'sill')", 'false')],
 ];
 
 function run() {
