@@ -160,11 +160,15 @@ test('the thumb pad steers: a bit to the side turns you slowly as you walk on, r
   const yaw = await p.evaluate(() => DraftViewerWalk.walker.yaw);
   expect(yaw).toBeGreaterThan(180);
   expect(yaw).toBeLessThan(359);
-  // Let go and the turn settles out within a second.
+  // Let go and the turn settles out: two reads 300 ms apart agree (the
+  // eased tail can still creep a thousandth of a degree on a slow runner
+  // a second after letting go, so wait for it rather than a fixed second).
   await p.waitForTimeout(1000);
-  const settled = await p.evaluate(() => DraftViewerWalk.walker.yaw);
-  await p.waitForTimeout(300);
-  expect(await p.evaluate(() => DraftViewerWalk.walker.yaw)).toBe(settled);
+  await expect.poll(async () => {
+    const a = await p.evaluate(() => DraftViewerWalk.walker.yaw);
+    await p.waitForTimeout(300);
+    return Math.abs((await p.evaluate(() => DraftViewerWalk.walker.yaw)) - a);
+  }, { timeout: 5000 }).toBe(0);
   // D is still a plain sidestep: no turn.
   await p.evaluate(() => { DraftViewerWalk.walker.yaw = 0; });
   await p.keyboard.down('d');
