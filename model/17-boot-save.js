@@ -92,7 +92,7 @@
     WT.adoptDrawing(parsed);
     const madeWallTypes = WT.normalizeUserWallTypes(parsed.wallTypes);
     refusedItems = { walls: [], lines: [], floors: [], dimensions: [],
-      beams: [], columns: [], shapes: [], fixtures: [] };
+      beams: [], columns: [], shapes: [], fixtures: [], railings: [] };
     drawing = {
       ...parsed,
       // The drafter's lines and notes on the elevations, by view name. ONLY
@@ -183,6 +183,10 @@
       superNodes: undefined,
       shapes: F.shapes(parsed.shapes, levelIds, { drops: refusedItems.shapes }),
       fixtures: F.fixtures(parsed.fixtures, levelIds, { drops: refusedItems.fixtures }),
+      // RAILINGS (jb, 30 Nov 2026), only when the file has them, so a drawing
+      // opened and saved untouched comes back key for key (model/25).
+      ...(parsed.railings !== undefined && F.railings
+        ? { railings: F.railings(parsed.railings, levelIds, { drops: refusedItems.railings }) } : {}),
     };
     if (WT.adoptFinishSettings) WT.adoptFinishSettings(drawing);
     adoptNotes();
@@ -691,6 +695,7 @@
       columns: withRefused('columns', drawing.columns || []),
       shapes: withRefused('shapes', drawing.shapes || []),
       fixtures: withRefused('fixtures', drawing.fixtures || []),
+      ...(drawing.railings !== undefined ? { railings: withRefused('railings', drawing.railings || []) } : {}),
       // A SHAPED TAG'S CORNERS ARE POOLED OBJECTS, written as plain points;
       // its area is the shape's as it stands, the figure the roll-ups read.
       roomTags: (drawing.roomTags || []).map(tag => (roomShapeOf(tag)

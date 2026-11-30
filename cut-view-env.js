@@ -269,6 +269,12 @@ if (!window.DraftCutViewEnv) {
       floors: () => floors,
       stairs: () => (Array.isArray(saved.stairs) ? saved.stairs : []),
       fixtures: () => (Array.isArray(saved.fixtures) ? saved.fixtures : []),
+      // THE RAILINGS (jb, 30 Nov 2026), read through the format's reader.
+      railings: (() => {
+        let read = null;
+        return () => read || (read = format && format.railings
+          ? format.railings(saved.railings, levelIds, {}) : (Array.isArray(saved.railings) ? saved.railings : []));
+      })(),
       // THE ROOM TAGS, for the flooring a shaped tag lays (cut-view.js).
       roomTags: () => (format && format.roomTags
         ? format.roomTags(saved.roomTags, levelIds) : (Array.isArray(saved.roomTags) ? saved.roomTags : [])),

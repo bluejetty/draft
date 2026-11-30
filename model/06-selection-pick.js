@@ -377,6 +377,8 @@
     if (filterAllows('roof')) pickRoofs(levelId).forEach(item => out.push({ type: 'roof', item, parts: ring(item) }));
     if (filterAllows('hole') && Number(levelId) === Number(activeLevelId())) handHolesShown().forEach(item => out.push({ type: 'hole', item, parts: ring(item) }));
     if (filterAllows('beam')) beams().forEach(item => out.push({ type: 'beam', item, parts: seg(item), open: true }));
+    if (filterAllows('railing') && Number(levelId) === Number(activeLevelId())) (window.ModelRailings?.list() || [])
+      .forEach(item => out.push({ type: 'railing', item, parts: seg(item), open: true }));
     if (filterAllows('column')) columns().filter(c => c.point)
       .forEach(item => out.push({ type: 'column', item, parts: [[item.point]], open: true }));
     if (filterAllows('fenestration')) {
@@ -1512,6 +1514,12 @@
       const dimension = dimensionAt(worldPt);
       if ((dimension) && take({ type: 'dimension', item: dimension })) return out;
     }
+    // A RAILING (jb, 30 Nov 2026), model/25: before the wall it may stand
+    // against, as a fixture is.
+    if (filterAllows('railing')) {
+      const railing = window.ModelRailings?.at(worldPt);
+      if (railing && take({ type: 'railing', item: railing })) return out;
+    }
     if (filterAllows('wall')) {
       if (takeAll('wall', segsAt(walls(), worldPt))) return out;
     }
@@ -1668,7 +1676,8 @@
       fixture: fixtures(), stair: stairs(), roof: pickRoofs(), roomtag: roomTags(), shape: shapes(),
       dimension: shownDimensions(), note: notes(), beam: beams(), column: columns(),
       hologram: holograms(), underlay: traceOn ? underlays() : [], hole: handHolesShown(),
-      ground: window.ModelGround?.shown() && drawing?.ground ? [drawing.ground] : [] };
+      ground: window.ModelGround?.shown() && drawing?.ground ? [drawing.ground] : [],
+      railing: window.ModelRailings?.list() || [] };
     // THE OPENINGS AND THEIR SHAPES IN ONE PASS. openingsOn resolves geometry
     // per opening, which is not free, and the highlight needs both the list
     // (to answer "is it still on screen") and the quad (to draw it). Calling
@@ -1784,7 +1793,7 @@
         ctx.restore();
         return;
       }
-      if (type === 'wall' || type === 'line' || type === 'beam') {
+      if (type === 'wall' || type === 'line' || type === 'beam' || type === 'railing') {
         const a = toS(item.start), b = toS(item.end);
         if (item.bulge) {
           // The halo follows the curve the line is drawn on.

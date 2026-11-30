@@ -180,6 +180,7 @@
     if (typeof lineArcCancel === 'function') lineArcCancel();
     // ELEVATION POINTS being dropped (model/24) stop.
     if (window.ModelGround) window.ModelGround.cancelPlacing();
+    if (window.ModelRailings) window.ModelRailings.cancelPostMode();
     draftCommandsCancel();
     drawStart = null;
     stretchState = { a: null, b: null, base: null };
@@ -717,6 +718,17 @@
     // Under SELECT and with MOVE lit alike.
     // ELEVATION POINTS (jb, 29 Nov 2026), model/24: while + ELEVATION POINT
     // is lit a press drops one; a press on a picked one drags it.
+    // + POST / - POST on a RAILING (jb, 30 Nov 2026), model/25: the press
+    // is the post's; a press on a picked railing's post drags it along.
+    if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelRailings) {
+      if (window.ModelRailings.postPress(at)) { paint(); return; }
+      const post = window.ModelRailings.postGrab(at);
+      if (post) {
+        moveDrag = { kind: 'railpost', ...post, grab: at, sx: e.clientX, sy: e.clientY, active: false };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
     if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelGround) {
       if (window.ModelGround.placePress(at)) return;
       const spot = window.ModelGround.pointGrab(at);
@@ -1192,6 +1204,7 @@
         const rect = canvas.getBoundingClientRect();
         const raw = toWorld(e.clientX - rect.left, e.clientY - rect.top);
         if (md.kind === 'groundpt') { window.ModelGround.pointDragTo(md, raw); paint(); return; }
+        if (md.kind === 'railpost') { window.ModelRailings.postDragTo(md, raw); paint(); return; }
         if (md.kind === 'gablewall') { gableWallDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'roofend') { roofEndDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'beamend') {
@@ -1826,6 +1839,14 @@
         moveDrag = null;
         if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         roofEndDragEnd(md);
+        paint();
+        return;
+      }
+      // A RAILING'S POST (model/25): dragged along it, or only pressed.
+      if (md.kind === 'railpost') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        if (md.active) window.ModelRailings.postDragEnd(md);
         paint();
         return;
       }
