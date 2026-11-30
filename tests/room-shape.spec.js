@@ -65,17 +65,18 @@ async function click(page, at, pt) {
   await page.waitForTimeout(100);
 }
 
-test('ROOM TAG placed by hand starts as a 3 ft square whose AREA shows; dragging the name never moves the square, and outside it a leader runs back', async ({ page }) => {
+test('ROOM TAG placed by hand starts as a 3 ft square named BEDROOM 1, its AREA off (jb, 30 Nov 2026); dragging the name never moves the square, and outside it a leader runs back', async ({ page }) => {
   const { at } = await open(page);
   await h.armFromRail(page, 'roomtag');
   await click(page, at, [3, 7]);
   await expect(page.locator('[data-prop-text="name"]')).toBeFocused();
   await expect(page.locator('[data-prop-room-area]')).toHaveText('AREA 9 SQ FT');
-  await expect(page.locator('[data-room-area-shown]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-room-area-shown]')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('[data-room-flooring="none"]')).toHaveAttribute('aria-pressed', 'true');
-  let tag = tagNamed(await saved(page), 'ROOM');
+  let tag = tagNamed(await saved(page), 'BEDROOM 1');
   expect(xz(tag.points)).toEqual([[1.5, 5.5], [4.5, 5.5], [4.5, 8.5], [1.5, 8.5]]);
-  expect(tag.areaSqFt).toBe(9);
+  expect(tag.areaShown).toBe(false);
+  expect(tag.areaSqFt).toBe(0);
   expect(tag.flooring).toBeUndefined();
   // THE NAME DRAGGED OUT OF ITS SQUARE LEAVES THE SQUARE BEHIND (jb, 10 Nov
   // 2026: "allow the 'room tag' to be in a position on the outside of the
@@ -84,7 +85,7 @@ test('ROOM TAG placed by hand starts as a 3 ft square whose AREA shows; dragging
   await h.armFromRail(page, 'select');
   await click(page, at, [3, 7]);
   await drag(page, at, [3, 7], [8, 7]);
-  tag = tagNamed(await saved(page), 'ROOM');
+  tag = tagNamed(await saved(page), 'BEDROOM 1');
   expect(tag.at.x).toBeCloseTo(8, 1);
   expect(xz(tag.points), 'the square untouched').toEqual([[1.5, 5.5], [4.5, 5.5], [4.5, 8.5], [1.5, 8.5]]);
   const leader = await page.evaluate(t => window.DraftRender2D.roomTagLeader(t, p => ({ x: p.x * 10, y: p.z * 10 }), { x: 80, y: 60, w: 30, h: 20 }), tag);
@@ -96,7 +97,7 @@ test('ROOM TAG placed by hand starts as a 3 ft square whose AREA shows; dragging
   // the flooring"), and there is no leader to draw.
   await click(page, at, [8, 7]);
   await drag(page, at, [8, 7], [3, 8]);
-  tag = tagNamed(await saved(page), 'ROOM');
+  tag = tagNamed(await saved(page), 'BEDROOM 1');
   expect(tag.at.x).toBeCloseTo(3, 1);
   expect(xz(tag.points), 'the square untouched').toEqual([[1.5, 5.5], [4.5, 5.5], [4.5, 8.5], [1.5, 8.5]]);
   expect(await page.evaluate(t => window.DraftRender2D.roomTagLeader(t, p => ({ x: p.x * 10, y: p.z * 10 }), { x: 30, y: 80, w: 30, h: 20 }), tag)).toBeNull();
@@ -293,8 +294,10 @@ test('a dropped WC brings its tag, shaped to the room\'s inside and tiled; one U
   expect(wc.points.length).toBeGreaterThanOrEqual(4);
   expect(wc.points.every(p => p.link && p.link.wallId), 'every corner linked to a wall of the room').toBe(true);
   expect(wc.flooring).toEqual({ type: 'tile' });
-  // 5'-1" x 8'-1" inside.
-  expect(wc.areaSqFt).toBeCloseTo((61 / 12) * (97 / 12), 1);
+  // 5'-1" x 8'-1" inside; its AREA off on the plan like every new tag (jb,
+  // 30 Nov 2026), so the figure is the shape's own.
+  expect(wc.areaShown).toBe(false);
+  expect(await page.evaluate(pts => window.DraftDrawingFormat.loopAreaSqFt(pts), wc.points)).toBeCloseTo((61 / 12) * (97 / 12), 1);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+z');
   await page.waitForTimeout(150);

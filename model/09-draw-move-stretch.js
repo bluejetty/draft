@@ -2722,6 +2722,9 @@
   // the run. Read by the pointerup that places the line; see its comment.
   let wallPress = null;
   const toolListeners = [];
+  // ROOM TAG armed: the strip names the first tag and says Tab steps it
+  // (model/08 roomTagToolArmed).
+  toolListeners.push(next => { if (next === 'roomtag') roomTagToolArmed(); });
   // ROOF ON A STOREY ASKS WHICH ROOF TO DRAW (Movie, 21 Oct: "when i click
   // on the ROOF command now, nothing really happens, instead, lets make a
   // POPUP"). Any other tool puts a half-drawn one down.

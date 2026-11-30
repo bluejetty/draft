@@ -292,3 +292,129 @@ test('a shelf run goes to the side walls; an open end stays where it was pressed
   expect(pan[0], 'to the middle wall').toBe(r3(6 + face));
   expect(Math.abs(pan[1] - 9), 'the open end where it was pressed').toBeLessThan(0.1);
 });
+
+// ITS ENDS DRAG LIKE A WALL (jb, 30 Nov 2026: "CAN WE MAKE THE ENDs of the
+// closet shelf/rod so i can click on it like a wall and extend or reduce the
+// shelf to meet the wall (or where user chooses)" -- "like click on the edge
+// than move it paralell like moving a wall" -- "the length will increase of
+// decrease of both the rod and the shelf"). The held end goes with the hand,
+// the other stays; a rod whose end stood there too goes with it; dragged
+// past a side wall it stops at the face; one UNDO each.
+test('a picked shelf: drag an end edge, the other end stays, the rod rides, it stops at a side wall; UNDO', async ({ page }) => {
+  const walls = [W('back', [0, 0], [12, 0], 'stud_2x4'), W('left', [0, 3], [0, -3], 'stud_2x4'),
+    W('mid', [8, 3], [8, -3], 'stud_2x4')];
+  const shelf = { ...CLOSET({ offset: 2.25, width: 3.5 }), rodOn: false };
+  const rod = { id: 'rod1', wallId: 'back', levelId: 3, view: 'plan', kind: 'rod', layer: 'A-FIXT',
+    offset: 2.25, width: 3.5, depth: 1, side: 1 };
+  const { at } = await open(page, [shelf, rod], 'drafting', walls);
+  await pick(page, at, 'clo');
+  const grip = end => page.evaluate(([i, e]) => {
+    const f = drawing.fixtures.find(fx => fx.id === i);
+    const g = window.DraftFixtureGeometry.builtInEndGrips(drawing.walls, f).find(x => x.end === e);
+    return { x: (g.a.x + g.b.x) / 2, z: (g.a.z + g.b.z) / 2 };
+  }, ['clo', end]);
+  const drag = async (from, x) => {
+    const [px, py] = at(from.x, from.z);
+    await page.mouse.move(px, py);
+    await page.mouse.down();
+    for (const k of [0.25, 0.5, 0.75, 1]) {
+      const [qx, qy] = at(from.x + (x - from.x) * k, from.z);
+      await page.mouse.move(qx, qy);
+    }
+    await page.mouse.up();
+  };
+  const ends = f => [r3(f.offset - f.width / 2), r3(f.offset + f.width / 2)];
+  const face = 1.75 / 12;
+  // The right end dragged well past the middle wall: it stops at its face.
+  await drag(await grip('hi'), 10);
+  let d = await saved(page);
+  expect(ends(d.fixtures.find(f => f.id === 'clo')), 'left end stays, right end at the wall').toEqual([0.5, r3(8 - face)]);
+  expect(ends(d.fixtures.find(f => f.id === 'rod1')), 'the rod rides').toEqual([0.5, r3(8 - face)]);
+  // The left end dragged in a foot and a half: the shelf is shorter.
+  await drag(await grip('lo'), 2);
+  d = await saved(page);
+  const lo = ends(d.fixtures.find(f => f.id === 'clo'));
+  expect(Math.abs(lo[0] - 2), 'where the hand let go').toBeLessThan(0.1);
+  expect(lo[1]).toBe(r3(8 - face));
+  expect(ends(d.fixtures.find(f => f.id === 'rod1'))).toEqual(lo);
+  // And out past the left wall: stops at its face.
+  await drag(await grip('lo'), -2);
+  d = await saved(page);
+  expect(ends(d.fixtures.find(f => f.id === 'clo'))).toEqual([r3(face), r3(8 - face)]);
+  // One UNDO puts the last drag back, rod and all.
+  await page.locator('#model-undo').click();
+  d = await saved(page);
+  expect(ends(d.fixtures.find(f => f.id === 'clo'))).toEqual(lo);
+  expect(ends(d.fixtures.find(f => f.id === 'rod1'))).toEqual(lo);
+});
+
+// ITS CORNERS CATCH WHEN IT SLIDES (jb, 30 Nov 2026: "i think i need
+// snapnodes to work on the closer corners and the wall corners once i try
+// to move it to line up"): slid along its wall to within the snap reach of
+// a side wall, its end goes to the wall's face, the orange ring on it.
+test('a shelf slid along its wall: its end catches a side wall\'s face', async ({ page }) => {
+  const walls = [W('back', [0, 0], [12, 0], 'stud_2x4'), W('mid', [8, 3], [8, -3], 'stud_2x4')];
+  const face = 1.75 / 12;
+  // Its right end an inch short of the middle wall's face.
+  const { at } = await open(page, [CLOSET({ offset: 6 - (face + 1 / 12) / 2, width: 4 - face - 1 / 12 })], 'drafting', walls);
+  await pick(page, at, 'clo');
+  const c = await page.evaluate(() => window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, drawing.fixtures[0]).center);
+  await page.mouse.move(...at(c.x, c.z));
+  await page.mouse.down();
+  await page.mouse.move(...at(c.x + 0.5, c.z), { steps: 3 });
+  await page.mouse.move(...at(c.x + 0.06, c.z), { steps: 3 });
+  const lit = await page.evaluate(() => !!moveDrag?.lit);
+  await page.mouse.up();
+  expect(lit, 'the ring shows what caught').toBe(true);
+  const d = await saved(page);
+  const f = d.fixtures[0];
+  expect(r3(f.offset + f.width / 2), 'its end on the face').toBe(r3(8 - face));
+  expect(r3(f.width), 'a slide keeps its length').toBe(r3(4 - face - 1 / 12));
+});
+
+// ITS OWN SIDE PANELS (jb, 30 Nov 2026: "on the closet shelf/rod can we
+// allow the user to change in OBJ PROP. so it can have a 3/4" ply side self
+// supporting 'wall' edge of cabinet from floor to 6' shelf 1'6 from wall.
+// allow user to turn on or off the side panels for each side" -- "Left &
+// right"). Off by default; each on or off; floor to the top shelf, the
+// piece's depth, the shelf's 3/4"; on plan at its end, in the views.
+test('OBJ / PROP: a CLOSET SHELF\'s LEFT and RIGHT PANEL go on and off; floor to the top shelf, its depth; UNDO; the file keeps them', async ({ page }) => {
+  const { at } = await open(page, [CLOSET(), { ...PANTRY({ id: 'pan2', offset: 4, side: -1 }) }]);
+  await pick(page, at, 'clo');
+  const slot = page.locator('#props-slot');
+  const left = slot.locator('[data-built-in-panel="left"]');
+  const right = slot.locator('[data-built-in-panel="right"]');
+  await expect(left.locator('[data-prop-value="off"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(right.locator('[data-prop-value="off"]')).toHaveAttribute('aria-pressed', 'true');
+  await left.locator('[data-prop-value="on"]').click();
+  let d = await saved(page);
+  expect([d.fixtures[0].panelL, d.fixtures[0].panelR]).toEqual([true, undefined]);
+  await slot.locator('[data-built-in-panel="right"] [data-prop-value="on"]').click();
+  d = await saved(page);
+  expect([d.fixtures[0].panelL, d.fixtures[0].panelR]).toEqual([true, true]);
+  const faces = await page.evaluate(() => {
+    const FG = window.DraftFixtureGeometry;
+    const f = drawing.fixtures.find(x => x.id === 'clo');
+    const front = FG.builtInFace(f, 'front');
+    const side = FG.builtInFace(f, 'side');
+    const box = poly => { const xs = poly.filter((_, i) => i % 2 === 0), ys = poly.filter((_, i) => i % 2 === 1);
+      return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(n => Math.round(n * 100) / 100); };
+    return { front: front.polys.map(box), side: box(side.polys[0]),
+      ends: FG.builtInPanelEnds(f), flipped: FG.builtInPanelEnds({ ...f, side: -1, panelR: false }) };
+  });
+  // 5' wide: the left board at -30 to -29.25, the right at 29.25 to 30, both
+  // floor to 72"; the shelf between them.
+  expect(faces.front[0]).toEqual([-30, -29.25, 0, 72]);
+  expect(faces.front[1]).toEqual([29.25, 30, 0, 72]);
+  expect(faces.front[2]).toEqual([-29.25, 29.25, 71.25, 72]);
+  expect(faces.side, '1\'-6" deep, floor to 6\'-0"').toEqual([0, 18, 0, 72]);
+  expect(faces.ends).toEqual({ lo: true, hi: true });
+  expect(faces.flipped, 'on the wall\'s other side LEFT is its high end').toEqual({ lo: false, hi: true });
+  await page.locator('#model-undo').click();
+  d = await saved(page);
+  expect([d.fixtures[0].panelL, d.fixtures[0].panelR]).toEqual([true, undefined]);
+  await pick(page, at, 'clo');
+  await slot.locator('[data-built-in-panel="left"] [data-prop-value="off"]').click();
+  d = await saved(page);
+  expect(d.fixtures[0].panelL).toBeUndefined();
+});

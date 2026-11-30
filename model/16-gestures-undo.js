@@ -1027,7 +1027,10 @@
       canvas.setPointerCapture(e.pointerId);
       return;
     }
-    const corner = cornerAt(at);
+    // AN END OF A PICKED SHELF OR ROD beats the wall corner it stands by:
+    // the press is on the piece's own grip (builtInEndAt).
+    const endGrip = builtInEndAt(at);
+    const corner = endGrip ? null : cornerAt(at);
     // ── SLIDING AN OPENING ALONG ITS WALL ────────────────────────────────
     //
     // The third of the three Movie asked for: "i'll change them if i need to
@@ -1040,7 +1043,7 @@
     // cannot be in the same place -- the bearing reserve keeps an opening off
     // both ends of its wall -- so the corner half is a rule stated rather
     // than a conflict resolved.
-    const slide = corner ? null : openingBodyAt(at);
+    const slide = corner || endGrip ? null : openingBodyAt(at);
     if (slide) {
       const host = walls().find(wall => String(wall.id) === String(slide.wallId));
       if (host) {
@@ -1062,7 +1065,7 @@
     // After the opening, before the wall body, for the opening's reason: a
     // fixture already in the selection is a grab, and it beats the wall it
     // stands against. fixtureMoveBegin / fixtureMoveTo say what moves.
-    const fixtureGrab = corner || slide ? null : fixtureBodyAt(at);
+    const fixtureGrab = endGrip ? endGrip.fixture : corner || slide ? null : fixtureBodyAt(at);
     if (fixtureGrab) {
       const held = fixtureMoveBegin(fixtureGrab, at);
       if (held) {
