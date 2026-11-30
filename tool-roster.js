@@ -102,6 +102,11 @@
     { id: 'beam',         name: 'BEAM',         group: 'build', kind: 'contextual', command: null },
     { id: 'stair',        name: 'STAIR',        group: 'build', kind: 'contextual', command: null },
     { id: 'fixture',      name: 'FIXTURE',      group: 'build', kind: 'contextual', command: null },
+    // DECK STAIR (jb, 30 Nov 2026: "a 'special' set of stairs for the
+    // exterior that i can put on the edge of the deck"): one straight flight
+    // off a deck's edge down to a concrete pad (model/26-deck-stairs.js,
+    // deck-stairs.js). No letter yet.
+    { id: 'deckstair',    name: 'DECK STAIR',   group: 'build', kind: 'contextual', command: null },
     // OUTLINE HAS A KEY AND NO BUTTON, which is not an oversight in this list
     // -- it is what the old page is. MODEL.dc.html's own column is these
     // seventeen and no more (:24035), while `outline` is a live activeTool

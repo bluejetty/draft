@@ -78,6 +78,8 @@ const ROSTER = [
   ['build', 'beam', 'BEAM', ''],
   ['build', 'stair', 'STAIR', ''],
   ['build', 'fixture', 'FIXTURE', ''],
+  // DECK STAIR (jb, 30 Nov 2026: "a 'special' set of stairs for the exterior").
+  ['build', 'deckstair', 'DECK STAIR', ''],
 ];
 
 // `?left=1` opens the tool rail. The shell keeps that in the URL on purpose —
@@ -122,7 +124,7 @@ const keys = page => page.locator('[data-tool-key]').evaluateAll(els => els.map(
   armed: el.getAttribute('aria-pressed') === 'true',
 })));
 
-test('twenty-six keys, in the old page\'s order and grouping', async ({ page }) => {
+test('twenty-seven keys, in the old page\'s order and grouping', async ({ page }) => {
   await openColumn(page);
   const got = await keys(page);
 
@@ -138,7 +140,7 @@ test('twenty-six keys, in the old page\'s order and grouping', async ({ page }) 
     .toHaveText('BUILD');
 });
 
-test('nineteen keys carry a letter and eight are deliberately bare',
+test('nineteen keys carry a letter and the rest are deliberately bare',
   async ({ page }) => {
     await openColumn(page);
     const got = await keys(page);
@@ -150,7 +152,7 @@ test('nineteen keys carry a letter and eight are deliberately bare',
     // letters were ever loosened to ''.
     expect(got.filter(k => k.key !== '')).toHaveLength(19);
     expect(got.filter(k => k.key === '').map(k => k.id))
-      .toEqual(['annotation', 'roomtag', 'array', 'snapshot', 'dormer', 'column', 'beam', 'stair', 'fixture']);
+      .toEqual(['annotation', 'roomtag', 'array', 'snapshot', 'dormer', 'column', 'beam', 'stair', 'fixture', 'deckstair']);
   });
 
 test('a SETTINGS remap moves the letter on the key face', async ({ page }) => {

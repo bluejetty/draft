@@ -1993,6 +1993,33 @@ if (!window.DraftCutView) {
   // a seventh, so it reads grey on the day skin and the night one alike.
   const DECK_SHADE = C => weight(C.ink, 0.14);
 
+  // ── DECK STAIRS (jb, 30 Nov 2026) ───────────────────────────────────────
+  //
+  // "a 'special' set of stairs for the exterior that i can put on the edge
+  // of the deck" -- one straight flight off a deck's edge down to a concrete
+  // pad 1" above grade (deck-stairs.js). Each laid out from its deck's top
+  // (the storey's floor less the deck's drop) to its pad; the solids are the
+  // ones the 3D builds, so every view draws the same stair.
+  const deckStairBuilds = (env, stack) => {
+    const DS = typeof window !== 'undefined' ? window.DraftDeckStairs : null;
+    const list = DS && env && typeof env.deckStairs === 'function' ? (env.deckStairs() || []) : [];
+    if (!list.length || !stack || !Array.isArray(stack.floors)) return [];
+    const floors = typeof env.floors === 'function' ? (env.floors() || []) : [];
+    const grade = Number.isFinite(stack.foundation?.grade) ? stack.foundation.grade : 0;
+    return list.map(stair => {
+      if (!stair || !stair.start || !stair.dir) return null;
+      const level = stack.floors.find(l => Number(l.id) === Number(stair.levelId));
+      if (!level) return null;
+      const deck = floors.find(f => f && stair.deckId != null && String(f.id) === String(stair.deckId)) || null;
+      const lay = DS.layout(stair, { deckTopFt: level.floorTop - geo().deckSpec(deck).dropFt, houseGradeFt: grade });
+      return { stair, lay, solids: DS.solids(stair, lay), footprint: DS.planParts(stair, lay).footprint };
+    }).filter(Boolean);
+  };
+  // Their look on an elevation or a section: the deck's light grey on the
+  // wood, the concrete a touch lighter.
+  const DECK_STAIR_SHADE = (C, part) => (part === 'pad' ? weight(C.ink, 0.07)
+    : part === 'stringer' ? weight(C.ink, 0.2) : DECK_SHADE(C));
+
   // THE SKIN, TRANSLATED INTO THE EIGHT THINGS THIS PAINTER DRAWS.
   //
   // It lives here rather than in the model space because the MAPPING is the
@@ -2402,7 +2429,12 @@ if (!window.DraftCutView) {
     // further out than the marks' 2 ft, and its band drew cut off at the
     // window's edge the way a long eave did.
     const decks = env.floors && env.walls ? geo().deckFloors(env.floors(), env.walls()) : [];
-    [...(env.roofs() || []), ...decks].forEach(item => (item.points || []).forEach(pt => {
+    // AND THE DECK STAIRS AND THEIR PADS, out past the deck (jb, 30 Nov 2026).
+    let deckStairs = [];
+    if (typeof env.deckStairs === 'function' && (env.deckStairs() || []).length) {
+      try { deckStairs = deckStairBuilds(env, sectionLevelStack(env)).map(b => ({ points: b.footprint })); } catch (e) { deckStairs = []; }
+    }
+    [...(env.roofs() || []), ...decks, ...deckStairs].forEach(item => (item.points || []).forEach(pt => {
       const u = pt.x * axis.x + pt.z * axis.z;
       if (Number.isFinite(u)) { uMin = Math.min(uMin, u); uMax = Math.max(uMax, u); }
     }));
@@ -3710,6 +3742,8 @@ if (!window.DraftCutView) {
       }).filter(Boolean),
     ];
     drawSectionStairs(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, ptAtU, cutSolids);
+    // AND THE DECK STAIRS, cut or seen beyond (jb, 30 Nov 2026).
+    drawSectionDeckStairs(env, ctx, cut, axis, stack, X, Y, C, INK, cutSolids);
     // AND THE BATH FIXTURES BEYOND THE CUT (Movie, 9 Oct: "redraw all").
     drawSectionFixtures(env, ctx, cut, axis, stack, X, Y, pxPerFt, C);
     // AND THE POSTS ON PILES, cut or seen beyond (jb, 25 Nov 2026: a
@@ -4250,6 +4284,93 @@ if (!window.DraftCutView) {
   // A turned stair draws flight by flight in its real place; the landing
   // between them draws where the cut crosses it. Pages without
   // stair-section.js (an elevation-only page) simply draw no stairs.
+  // ── A DECK STAIR ON A SECTION (jb, 30 Nov 2026) ─────────────────────────
+  //
+  // What the cut slices -- a tread, a stringer, the pad -- is drawn as its
+  // cut face, darker; what lies wholly past the cut is drawn as seen, in the
+  // light line, hidden behind every band and wall the cut slices; what is
+  // in front of the cut is not drawn.
+  function drawSectionDeckStairs(env, ctx, cut, axis, stack, X, Y, C, INK, cutSolids = []) {
+    const DS = window.DraftDeckStairs;
+    const builds = DS ? deckStairBuilds(env, stack) : [];
+    const says = [];
+    if (!builds.length) {
+      if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-deck-stairs', '[]');
+      return;
+    }
+    const projU = pt => pt.x * axis.x + pt.z * axis.z;
+    const dir = cut.dirVec || { x: -axis.z, z: axis.x };
+    const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
+    const u0 = projU(cut.startPt);
+    let open = [{ lo: -1e6, hi: 1e6, bottom: -1e6, top: 1e6 }];
+    cutSolids.forEach(box => {
+      open = open.flatMap(r => {
+        if (box.hi <= r.lo || box.lo >= r.hi || box.top <= r.bottom || box.bottom >= r.top) return [r];
+        const out = [];
+        if (box.lo > r.lo) out.push({ ...r, hi: box.lo });
+        if (box.hi < r.hi) out.push({ ...r, lo: box.hi });
+        const lo = Math.max(r.lo, box.lo), hi = Math.min(r.hi, box.hi);
+        if (box.bottom > r.bottom) out.push({ lo, hi, bottom: r.bottom, top: box.bottom });
+        if (box.top < r.top) out.push({ lo, hi, bottom: box.top, top: r.top });
+        return out;
+      });
+    });
+    const polyPath = poly => {
+      ctx.beginPath();
+      poly.forEach((p, i) => (i ? ctx.lineTo(X(p.u), Y(p.y)) : ctx.moveTo(X(p.u), Y(p.y))));
+      ctx.closePath();
+    };
+    builds.forEach(({ stair, solids }) => {
+      const cutFaces = [], past = [];
+      solids.forEach(sol => {
+        const ds = DS.corners(stair, sol).map(depthOf);
+        if (Math.max(...ds) < -1e-6) return;
+        if (Math.min(...ds) > 1e-6) { past.push(sol); return; }
+        const face = DS.sliceSolid(stair, sol, cut.startPt, axis);
+        if (face) cutFaces.push({ part: sol.part, poly: face.map(p => ({ u: u0 + p.s, y: p.y })) });
+      });
+      // Seen past the cut, far first.
+      DS.seen(stair, past, p => ({ u: projU(p), d: -depthOf(p) })).forEach(piece => {
+        open.forEach(r => {
+          const xa = Math.max(-1e5, X(r.lo)), xb = Math.min(1e5, X(r.hi));
+          const ya = Math.max(-1e5, Y(r.top)), yb = Math.min(1e5, Y(r.bottom));
+          if (!(xb - xa > 0.01) || !(yb - ya > 0.01)) return;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(xa, ya, xb - xa, yb - ya);
+          ctx.clip();
+          ctx.setLineDash([]);
+          ctx.lineWidth = 0.75;
+          ctx.strokeStyle = weight(C.ink, 0.6);
+          piece.polys.forEach(poly => {
+            if (poly.length < 3) return;
+            polyPath(poly);
+            ctx.fillStyle = C.face;
+            ctx.fill();
+            ctx.fillStyle = DECK_STAIR_SHADE(C, piece.part);
+            ctx.fill();
+            ctx.stroke();
+          });
+          ctx.restore();
+        });
+      });
+      // Sliced, over everything else of it.
+      cutFaces.forEach(({ part, poly }) => {
+        polyPath(poly);
+        ctx.fillStyle = C.face;
+        ctx.fill();
+        ctx.fillStyle = part === 'pad' ? weight(C.ink, 0.3) : weight(C.ink, 0.45);
+        ctx.fill();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = INK;
+        ctx.stroke();
+      });
+      if (cutFaces.length || past.length) says.push({ id: stair.id, cut: cutFaces.map(f => f.part), seen: past.length });
+    });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-deck-stairs', JSON.stringify(says));
+  }
+
   function drawSectionStairs(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, ptAtU, cutSolids = []) {
     const SS = window.DraftStairSection, SG = window.DraftStairGeometry;
     if (!SS || !SG || typeof env.stairs !== 'function') return;
@@ -9203,11 +9324,54 @@ if (!window.DraftCutView) {
       ctx.setLineDash([]);
       ctx.strokeRect(x0, yT, x1 - x0, yB - yT);
     };
+    // ── THE DECK STAIRS, EACH PIECE WHERE IT STANDS (jb, 30 Nov 2026) ──
+    //
+    // Treads, stringers (the saw-tooth seen from the side, a strip seen end
+    // on), closed risers and the pad, each sorted with the house at its own
+    // nearest point: a stair in front of the wall laps over it, one round
+    // the back is hidden by the house. The pad shows only above grade -- the
+    // 1" it stands up.
+    const deckStairItems = [];
+    const deckStairSays = [];
+    deckStairBuilds(env, stack).forEach(({ stair, lay, solids }) => {
+      const DS = window.DraftDeckStairs;
+      const shown = solids.map(sol => (sol.part === 'pad' ? { ...sol, y0: Math.max(sol.y0, lay.gradeFt) } : sol))
+        .filter(sol => sol.type !== 'box' || sol.y1 - sol.y0 > 1e-4);
+      const pieces = DS.seen(stair, shown, proj);
+      let lo = Infinity, hi = -Infinity, top = -Infinity, bottom = Infinity;
+      pieces.forEach(piece => {
+        piece.polys.forEach(poly => poly.forEach(p => {
+          lo = Math.min(lo, p.u); hi = Math.max(hi, p.u); top = Math.max(top, p.y); bottom = Math.min(bottom, p.y);
+        }));
+        deckStairItems.push({ depth: piece.depth, deck: true, go: () => {
+          ctx.setLineDash([]);
+          ctx.lineWidth = piece.part === 'tread' ? 1 : 0.9;
+          ctx.strokeStyle = INK;
+          piece.polys.forEach(poly => {
+            if (poly.length < 3) return;
+            ctx.beginPath();
+            poly.forEach((p, i) => (i ? ctx.lineTo(X(p.u), Y(p.y)) : ctx.moveTo(X(p.u), Y(p.y))));
+            ctx.closePath();
+            ctx.fillStyle = C.face;
+            ctx.fill();
+            ctx.fillStyle = DECK_STAIR_SHADE(C, piece.part);
+            ctx.fill();
+            ctx.stroke();
+          });
+        } });
+      });
+      if (Number.isFinite(lo)) {
+        deckStairSays.push({ id: stair.id, risers: lay.risers, lo: Number(lo.toFixed(3)), hi: Number(hi.toFixed(3)),
+          top: Number(top.toFixed(4)), bottom: Number(bottom.toFixed(4)) });
+      }
+    });
     [
       ...wallItems,
       ...roofFills.map(fill => ({ depth: fill.depth, go: () => paintRoof(fill) })),
       ...deckPieces.map(band => ({ depth: band.depth, deck: true, go: () => paintDeckBand(band) })),
+      ...deckStairItems,
     ].sort((a, b) => a.depth - b.depth).forEach(item => item.go());
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-deck-stairs-elev', JSON.stringify(deckStairSays));
     if (ctx.canvas && ctx.canvas.setAttribute) {
       ctx.canvas.setAttribute('data-decks', JSON.stringify(deckBands.map(b => ({
         id: b.id, lo: Number(b.lo.toFixed(3)), hi: Number(b.hi.toFixed(3)),
@@ -10827,6 +10991,7 @@ if (!window.DraftCutView) {
     garageDepthFt,
     cutAxis,
     sectionLevelStack,
+    deckStairBuilds,
     extendRunsToEaves,
     sectionWallCrossings,
     cutViewExtents,

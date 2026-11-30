@@ -183,6 +183,10 @@
       superNodes: undefined,
       shapes: F.shapes(parsed.shapes, levelIds, { drops: refusedItems.shapes }),
       fixtures: F.fixtures(parsed.fixtures, levelIds, { drops: refusedItems.fixtures }),
+      // DECK STAIRS (jb, 30 Nov 2026), only when the file has them, so a
+      // drawing opened and saved untouched comes back key for key (model/26).
+      ...(parsed.deckStairs !== undefined && F.deckStairs
+        ? { deckStairs: F.deckStairs(parsed.deckStairs, levelIds) } : {}),
     };
     if (WT.adoptFinishSettings) WT.adoptFinishSettings(drawing);
     adoptNotes();

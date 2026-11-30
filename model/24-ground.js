@@ -183,6 +183,13 @@
     return best ? { x: best.x, z: best.z } : { x: pt.x, z: pt.z };
   };
   const surfaceHere = () => GR().surface(drawing, ring(), bodies());
+  // THE GROUND'S HEIGHT AT A SPOT, inches from house grade, unrounded: a
+  // DECK STAIR's pad stands on it (model/26). No ground: house grade.
+  const heightAt = pt => {
+    if (!drawing || GR().isOff(drawing)) return 0;
+    const tin = surfaceHere();
+    return tin ? tin.heightAt(pt.x, pt.z) : GR().heightIn(drawing);
+  };
   const heightHere = pt => {
     const tin = surfaceHere();
     const v = tin ? tin.heightAt(pt.x, pt.z) : GR().heightIn(drawing);
@@ -616,7 +623,7 @@
     pointAt, isPoint, armPoint, cancelPlacing, placePress, setPointHeight, removePoint, pointGrab, pointDragTo, pointDragEnd,
     pointPanel, placing: () => placing,
     setHeight, setDirt, setShape, armPropertyLine, takesShapeLoop, commitLot, propertyLineRow, outlinePanel,
-    chipsFor, refreshChips, shown,
+    chipsFor, refreshChips, shown, heightAt,
   });
   // The dock's chips were built before this part loaded.
   const dock = document.querySelector('[data-site-footprint]')?.parentElement;

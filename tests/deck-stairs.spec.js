@@ -1,0 +1,277 @@
+// DECK STAIRS (jb, 30 Nov 2026): "a 'special' set of stairs for the exterior
+// that i can put on the edge of the deck ... default 42" wide ... a 4x4 conc
+// pad that sits 1" above grade that the edge of the stair stringers can rest
+// ... 6" min to 7.5" max rise. run same as int stairs ... the deck wood
+// colour" -- "just straight one for now" -- "length will depend on height
+// from top of deck to grade level (top of placed conc pad)".
+//
+// deck-stairs.js is the record and the numbers; model/26-deck-stairs.js the
+// tool, the plan and the panel; cut-view.js the elevations and sections;
+// viewer/house-mesh.js the 3D.
+const { test, expect } = require('@playwright/test');
+const h = require('./helpers');
+
+const P = (x, z) => ({ x, y: 0, z });
+const wall = (id, a, b, levelId, view) => ({ id, start: a, end: b, levelId, view,
+  wallType: view === 'foundation' ? 'concrete_8' : 'stud_2x6', baseHeight: 0, topHeight: 8 });
+const ring = (prefix, levelId, view) => {
+  const c = [P(0, 0), P(-30, 0), P(-30, -20), P(0, -20)];
+  return c.map((a, i) => wall(`${prefix}-${i}`, a, c[(i + 1) % 4], levelId, view));
+};
+const TH = 10 / 12;
+const FIXTURE = {
+  version: 1,
+  levels: [
+    { id: 8, name: 'SITE', elev: 0, visible: true },
+    { id: 7, name: 'ROOF', elev: 9, visible: true },
+    { id: 3, name: 'MAIN FL', elev: 0, visible: true },
+    { id: 1, name: 'FOUNDATION', elev: -10, visible: true },
+  ],
+  activeLevelIdx: 2,
+  walls: [...ring('m', 3, 'plan'), ...ring('f', 1, 'foundation')],
+  lines: [], outlines: [], groups: [], roofs: [], fenestrations: [], dimensions: [],
+  shapes: [], surfaceOpenings: [], stairs: [], notes: [], roomTags: [],
+  columns: [], beams: [], boneyardOutlines: [], boneyardShelves: [], levelLocks: [], underlays: [],
+  floors: [
+    { id: 'house', levelId: 3, view: 'floor', structure: 'floor', thickness: 1.0521,
+      points: [P(0, 0), P(-30, 0), P(-30, -20), P(0, -20)] },
+    // Off the +x end, 8 ft out, 12 ft wide.
+    { id: 'deck-e', levelId: 3, view: 'floor', structure: 'floor', thickness: TH,
+      points: [P(0, -16), P(8, -16), P(8, -4), P(0, -4)] },
+  ],
+};
+
+async function open(page, view, file = FIXTURE) {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await h.openModel(page, { webgl: false });
+  await page.evaluate(async file => {
+    await window.SharedFileStore.saveSharedFile(
+      new File([JSON.stringify(file)], 'drawing.json', { type: 'application/json' }), 'model-drawing');
+  }, file);
+  await page.goto(`/MODEL.html?left=1&level=3&view=${encodeURIComponent(view)}`);
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  // The deck and its stair in the middle of the sheet, clear of the seats.
+  await page.evaluate(() => { view.cx = 4; view.cz = -10; view.scale = 22; paint(); });
+}
+const says = page => page.evaluate(() => JSON.parse(document.getElementById('plan').getAttribute('data-deck-stairs') || 'null'));
+
+const SHOTS = process.env.DECK_STAIR_SHOTS || null;
+const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null);
+const PLACED = { id: 'deckstair-1', levelId: 3, deckId: 'deck-e', start: { x: 8, z: -10 }, dir: { x: 1, z: 0 }, widthIn: 42 };
+const WITH_STAIR = { ...FIXTURE, deckStairs: [PLACED] };
+const attr = (page, name) => page.evaluate(n => JSON.parse(document.getElementById('plan').getAttribute(n) || 'null'), name);
+
+test('DECK STAIR: a click on the deck edge puts a 42" straight flight square off it, down to a 4x4 pad', async ({ page }) => {
+  await open(page, 'floor');
+  await page.evaluate(() => setTool('deckstair'));
+  const f = await h.planFrame(page);
+  // The ghost follows the hand along the edge before the click.
+  await page.mouse.move(...f.at(8.1, -9));
+  await page.mouse.move(...f.at(8.1, -10), { steps: 3 });
+  await shot(page, '1-ghost-on-deck-edge');
+  await page.mouse.click(...f.at(8.1, -10));
+  const st = await page.evaluate(() => drawing.deckStairs);
+  expect(st).toHaveLength(1);
+  expect(st[0].start.x).toBeCloseTo(8, 3);
+  expect(st[0].start.z).toBeCloseTo(-10, 3);
+  expect(st[0].dir.x).toBeCloseTo(1, 6);
+  expect(st[0].dir.z).toBeCloseTo(0, 6);
+  expect(st[0].widthIn).toBe(42);
+  expect(st[0].deckId).toBe('deck-e');
+  // Picked, with its panel, and the tool put down.
+  expect(await page.evaluate(() => [activeTool, selection.map(e => e.type)])).toEqual(['select', ['deckstair']]);
+  await expect(page.locator('[data-deck-stair-panel]')).toHaveCount(1);
+  const [said] = await says(page);
+  // Deck top 2" under MAIN FL; pad 1" over grade: the rise between them
+  // in risers no taller than 7 1/2" and no shorter than 6".
+  expect(said.riserIn).toBeLessThanOrEqual(7.5);
+  expect(said.riserIn).toBeGreaterThanOrEqual(6);
+  expect(said.risers).toBe(Math.ceil(said.riseIn / 7.5));
+  expect(said.treads).toBe(said.risers - 1);
+  // The run is the interior stair's 10" tread.
+  expect(said.runFt).toBeCloseTo(said.treads * 10 / 12, 4);
+  await shot(page, '2-placed-floor-layout');
+  // UNDO takes it away.
+  await page.evaluate(() => { undoOnce(); paint(); });
+  expect(await page.evaluate(() => drawing.deckStairs.length)).toBe(0);
+});
+
+test('DECK STAIR: an edge against the house is refused, and a click off any deck says where to go', async ({ page }) => {
+  await open(page, 'floor');
+  await page.evaluate(() => setTool('deckstair'));
+  await page.evaluate(() => window.ModelDeckStairs.place({ x: 0.05, z: -10 }));
+  expect(await page.evaluate(() => (drawing.deckStairs || []).length)).toBe(0);
+  expect(await page.evaluate(() => stripNotice)).toContain('against the house');
+  await page.evaluate(() => window.ModelDeckStairs.place({ x: 20, z: -40 }));
+  expect(await page.evaluate(() => (drawing.deckStairs || []).length)).toBe(0);
+  expect(await page.evaluate(() => stripNotice)).toContain('ON the edge');
+});
+
+test('DECK STAIR: risers + / - stay inside 6" to 7 1/2"; the pad and the ground under it set the rise', async ({ page }) => {
+  await open(page, 'floor', WITH_STAIR);
+  const first = (await says(page))[0];
+  await page.evaluate(() => setSelection([{ type: 'deckstair', item: drawing.deckStairs[0] }]));
+  const more = page.locator('[data-deck-stair-risers="more"]');
+  await more.evaluate(b => b.click());
+  const second = (await says(page))[0];
+  if (first.riseIn / (first.risers + 1) >= 6) {
+    expect(second.risers).toBe(first.risers + 1);
+    expect(second.riserIn).toBeGreaterThanOrEqual(6);
+  } else {
+    expect(second.risers).toBe(first.risers);
+  }
+  // Down past the fewest is refused: each would be over 7 1/2".
+  await page.locator('[data-deck-stair-risers="auto"]').evaluate(b => b.click());
+  await page.locator('[data-deck-stair-risers="less"]').evaluate(b => b.click());
+  expect((await says(page))[0].risers).toBe(first.risers);
+  // The ground at the pad 18" lower: more risers, a longer run, the pad further out.
+  const g = page.locator('[data-deck-stair-field="grade"] input');
+  await g.evaluate(input => { input.value = '-18'; input.dispatchEvent(new Event('change')); });
+  const lower = (await says(page))[0];
+  expect(lower.gradeIn).toBe(-18);
+  expect(lower.riseIn).toBeCloseTo(first.riseIn + 18, 4);
+  expect(lower.risers).toBe(Math.ceil(lower.riseIn / 7.5));
+  expect(lower.runFt).toBeGreaterThan(first.runFt);
+  // FROM GROUND puts it back on the GROUND (flat at house grade here).
+  await page.locator('[data-deck-stair-grade-auto]').evaluate(b => b.click());
+  expect((await says(page))[0].gradeIn).toBe(0);
+  // CLOSED risers, and a wider stair.
+  await page.locator('[data-deck-stair-riser-boards="closed"]').evaluate(b => b.click());
+  const w = page.locator('[data-deck-stair-field="width"] input');
+  await w.evaluate(input => { input.value = '48'; input.dispatchEvent(new Event('change')); });
+  expect(await page.evaluate(() => ({ r: drawing.deckStairs[0].risers, w: drawing.deckStairs[0].widthIn })))
+    .toEqual({ r: 'closed', w: 48 });
+});
+
+test('DECK STAIR: the ground\'s ELEVATION POINTS set the pad; a picked stair drags along the deck and round its corner', async ({ page }) => {
+  // The ground 2 ft down out past the stair's pad.
+  const file = { ...WITH_STAIR, ground: {
+    points: [P(-45, -35), P(30, -35), P(30, 15), P(-45, 15)],
+    elevationPoints: [{ id: 'gp1', x: 16, z: -10, heightIn: -24 }] } };
+  await open(page, 'floor', file);
+  const [said] = await says(page);
+  expect(said.gradeIn).toBeLessThan(-1);
+  await page.evaluate(() => setSelection([{ type: 'deckstair', item: drawing.deckStairs[0] }]));
+  await page.evaluate(() => paint());
+  const f = await h.planFrame(page);
+  // Pressed on the treads and slid 3 ft along the edge.
+  await page.mouse.move(...f.at(8.5, -10));
+  await page.mouse.down();
+  await page.mouse.move(...f.at(8.5, -8.5), { steps: 4 });
+  await page.mouse.move(...f.at(8.5, -7), { steps: 4 });
+  await page.mouse.up();
+  let st = await page.evaluate(() => drawing.deckStairs[0]);
+  expect(st.start.x).toBeCloseTo(8, 3);
+  expect(st.start.z).toBeCloseTo(-7, 2);
+  // On round the corner onto the deck's south edge: it turns to run out of it.
+  await page.mouse.move(...f.at(8.5, -7));
+  await page.mouse.down();
+  await page.mouse.move(...f.at(6, -3), { steps: 6 });
+  await page.mouse.move(...f.at(5, -2.5), { steps: 4 });
+  await page.mouse.up();
+  st = await page.evaluate(() => drawing.deckStairs[0]);
+  expect(st.start.z).toBeCloseTo(-4, 3);
+  expect(st.dir.z).toBeCloseTo(1, 6);
+  await shot(page, '3-dragged-round-the-corner');
+  // One UNDO puts it back where the last drag took it from.
+  await page.evaluate(() => { undoOnce(); paint(); });
+  st = await page.evaluate(() => drawing.deckStairs[0]);
+  expect(st.start.z).toBeCloseTo(-7, 2);
+});
+
+test('DECK STAIR: it saves and opens again key for key; a file without any writes none', async ({ page }) => {
+  await open(page, 'floor', WITH_STAIR);
+  const saved = await page.evaluate(() => JSON.parse(JSON.stringify(serializeDrawing()))).catch(() => null);
+  expect(saved.deckStairs).toHaveLength(1);
+  expect(saved.deckStairs[0]).toMatchObject({ id: 'deckstair-1', levelId: 3, deckId: 'deck-e', widthIn: 42 });
+  await open(page, 'floor');
+  const bare = await page.evaluate(() => serializeDrawing());
+  expect('deckStairs' in bare).toBe(false);
+});
+
+test('DECK STAIR on the elevations: the flight and the pad, in front of the house wall on its side', async ({ page }) => {
+  const seen = {};
+  for (const id of ['E1', 'E2', 'E3', 'E4']) {
+    await open(page, `cut:${id}`, WITH_STAIR);
+    await expect.poll(() => attr(page, 'data-deck-stairs-elev')).not.toBeNull();
+    seen[id] = await attr(page, 'data-deck-stairs-elev');
+    await shot(page, `4-elevation-${id}`);
+  }
+  for (const id of ['E1', 'E2', 'E3', 'E4']) {
+    expect(seen[id], id).toHaveLength(1);
+    const [s] = seen[id];
+    // From the deck's top (2" under MAIN FL) down to the pad, 1" over grade.
+    expect(s.top, id).toBeLessThanOrEqual(-2 / 12 - 0.0001 + 1e-3);
+    expect(s.top - s.bottom, id).toBeGreaterThan(1.5);
+  }
+  // From the side the flight and pad run out from the deck; end on, 4' across.
+  const widths = Object.values(seen).map(([s]) => Math.round((s.hi - s.lo) * 12) / 12).sort((a, b) => a - b);
+  expect(widths[0]).toBeCloseTo(4, 3);
+  expect(widths[1]).toBeCloseTo(4, 3);
+  expect(widths[2]).toBeGreaterThan(4);
+});
+
+test('DECK STAIR on a section: treads, a stringer and the pad cut where the line crosses them', async ({ page }) => {
+  const S1 = { id: 'S1', name: 'S1', elev: 0, levelId: null,
+    startPt: { x: -36, z: -10.5625 }, endPt: { x: 20, z: -10.5625 }, dirVec: { x: 0, z: 1 } };
+  await open(page, 'cut:S1', { ...WITH_STAIR, cuts: [S1] });
+  await expect.poll(() => attr(page, 'data-section-deck-stairs')).not.toBeNull();
+  const [cut] = await attr(page, 'data-section-deck-stairs');
+  expect(cut.id).toBe('deckstair-1');
+  expect(cut.cut).toContain('tread');
+  expect(cut.cut).toContain('stringer');
+  expect(cut.cut).toContain('pad');
+  await shot(page, '5-section-through-stringer');
+});
+
+test('DECK STAIR in 3D: deck-wood treads and stringers, a concrete pad, and WALK goes down it to the grass', async ({ page }, info) => {
+  const fs = require('fs');
+  const file = info.outputPath('deck-stair.draft');
+  fs.writeFileSync(file, JSON.stringify(WITH_STAIR));
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.goto('/viewer/index.html?painter=plain');
+  await page.waitForSelector('body[data-ready="1"]');
+  await page.setInputFiles('#file', file);
+  await page.waitForFunction(() => Number(document.body.dataset.loaded) > 0);
+  const got = await page.evaluate(() => {
+    const faces = DraftViewer.state.faces;
+    const near = f => f.pts.every(p => p.x > 7.9);
+    const pick = kind => faces.filter(f => f.kind === kind && near(f));
+    return {
+      count: DraftViewer.state.counts.deckStairs,
+      treads: pick('stair').length,
+      stringers: pick('stringer').length,
+      pads: pick('slab').length,
+      wood: [...new Set(pick('stair').concat(pick('stringer')).map(f => String(f.colour)))],
+    };
+  });
+  expect(got.count).toBe(1);
+  expect(got.treads).toBeGreaterThan(0);
+  expect(got.stringers).toBeGreaterThan(0);
+  expect(got.pads).toBe(6);
+  // The deck's own wood colour (viewer/house-mesh.js COLOURS.deck).
+  expect(got.wood).toEqual(['176,150,116']);
+  await page.evaluate(() => { DraftViewer.state.camera && DraftViewer.redraw && DraftViewer.redraw(); });
+  await shot(page, '6-viewer-3d');
+  // Walk off the deck straight down the flight onto the pad and the grass.
+  const walked = await page.evaluate(() => {
+    const W = DraftViewerWalk;
+    W.start();
+    const top = W.floorAt(6, -10, 5, 3);
+    W.standAt(6, top.y, -10, top.kind, top.group);
+    // Facing +x: yaw 270 looks along +x (forward is (-sin, -cos)).
+    W.walker.yaw = 270;
+    const trail = [];
+    W.keys.clear(); W.keys.add('fwd');
+    for (let t = 0; t < 6; t += 0.05) { W.step(0.05); trail.push({ x: W.walker.x, y: W.walker.ground, kind: W.walker.kind }); }
+    W.keys.clear();
+    for (let t = 0; t < 1; t += 0.05) W.step(0.05);
+    return { start: top, end: { x: W.walker.x, y: W.walker.ground, kind: W.walker.kind }, kinds: [...new Set(trail.map(s => s.kind))] };
+  });
+  expect(walked.start.kind).toBe('deck');
+  expect(walked.kinds).toContain('stair');
+  expect(walked.end.x).toBeGreaterThan(12);
+  expect(walked.end.y).toBeLessThan(walked.start.y - 1.5);
+  expect(errors).toEqual([]);
+});

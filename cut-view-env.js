@@ -268,6 +268,13 @@ if (!window.DraftCutViewEnv) {
       })(),
       floors: () => floors,
       stairs: () => (Array.isArray(saved.stairs) ? saved.stairs : []),
+      // THE DECK STAIRS (jb, 30 Nov 2026), read through the format's reader:
+      // the elevations, sections and 3D draw them (deck-stairs.js).
+      deckStairs: (() => {
+        let read = null;
+        return () => read || (read = format && format.deckStairs
+          ? format.deckStairs(saved.deckStairs, levelIds) : (Array.isArray(saved.deckStairs) ? saved.deckStairs : []));
+      })(),
       fixtures: () => (Array.isArray(saved.fixtures) ? saved.fixtures : []),
       // THE ROOM TAGS, for the flooring a shaped tag lays (cut-view.js).
       roomTags: () => (format && format.roomTags

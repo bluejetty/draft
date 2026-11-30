@@ -1736,6 +1736,15 @@ if (!window.DraftDrawingFormat) {
     const left = side(raw?.left), right = side(raw?.right);
     return left || right ? { lock: { ...(left ? { left } : {}), ...(right ? { right } : {}) } } : {};
   };
+  // A DECK STAIR (jb, 30 Nov 2026): one straight outside flight off a deck's
+  // edge down to its concrete pad. deck-stairs.js owns what one is
+  // (DraftDeckStairs.clean); a page without it keeps the list as it came.
+  const deckStairs = (raw, levelIds) => {
+    const DS = typeof window !== 'undefined' ? window.DraftDeckStairs : null;
+    if (!DS) return (Array.isArray(raw) ? raw : []).filter(r => r && typeof r === 'object');
+    return DS.cleanList(raw, { levelIds });
+  };
+
   const stairs = (rawStairs, levelIds) => {
     const seen = new Set();
     return (Array.isArray(rawStairs) ? rawStairs : []).map(stair => {
@@ -3428,6 +3437,7 @@ if (!window.DraftDrawingFormat) {
     superNodes,
     beams,
     stairs,
+    deckStairs,
     notes,
     roomTags,
     FLOORING_TYPES,
