@@ -371,3 +371,50 @@ test('a shelf slid along its wall: its end catches a side wall\'s face', async (
   expect(r3(f.offset + f.width / 2), 'its end on the face').toBe(r3(8 - face));
   expect(r3(f.width), 'a slide keeps its length').toBe(r3(4 - face - 1 / 12));
 });
+
+// ITS OWN SIDE PANELS (jb, 30 Nov 2026: "on the closet shelf/rod can we
+// allow the user to change in OBJ PROP. so it can have a 3/4" ply side self
+// supporting 'wall' edge of cabinet from floor to 6' shelf 1'6 from wall.
+// allow user to turn on or off the side panels for each side" -- "Left &
+// right"). Off by default; each on or off; floor to the top shelf, the
+// piece's depth, the shelf's 3/4"; on plan at its end, in the views.
+test('OBJ / PROP: a CLOSET SHELF\'s LEFT and RIGHT PANEL go on and off; floor to the top shelf, its depth; UNDO; the file keeps them', async ({ page }) => {
+  const { at } = await open(page, [CLOSET(), { ...PANTRY({ id: 'pan2', offset: 4, side: -1 }) }]);
+  await pick(page, at, 'clo');
+  const slot = page.locator('#props-slot');
+  const left = slot.locator('[data-built-in-panel="left"]');
+  const right = slot.locator('[data-built-in-panel="right"]');
+  await expect(left.locator('[data-prop-value="off"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(right.locator('[data-prop-value="off"]')).toHaveAttribute('aria-pressed', 'true');
+  await left.locator('[data-prop-value="on"]').click();
+  let d = await saved(page);
+  expect([d.fixtures[0].panelL, d.fixtures[0].panelR]).toEqual([true, undefined]);
+  await slot.locator('[data-built-in-panel="right"] [data-prop-value="on"]').click();
+  d = await saved(page);
+  expect([d.fixtures[0].panelL, d.fixtures[0].panelR]).toEqual([true, true]);
+  const faces = await page.evaluate(() => {
+    const FG = window.DraftFixtureGeometry;
+    const f = drawing.fixtures.find(x => x.id === 'clo');
+    const front = FG.builtInFace(f, 'front');
+    const side = FG.builtInFace(f, 'side');
+    const box = poly => { const xs = poly.filter((_, i) => i % 2 === 0), ys = poly.filter((_, i) => i % 2 === 1);
+      return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(n => Math.round(n * 100) / 100); };
+    return { front: front.polys.map(box), side: box(side.polys[0]),
+      ends: FG.builtInPanelEnds(f), flipped: FG.builtInPanelEnds({ ...f, side: -1, panelR: false }) };
+  });
+  // 5' wide: the left board at -30 to -29.25, the right at 29.25 to 30, both
+  // floor to 72"; the shelf between them.
+  expect(faces.front[0]).toEqual([-30, -29.25, 0, 72]);
+  expect(faces.front[1]).toEqual([29.25, 30, 0, 72]);
+  expect(faces.front[2]).toEqual([-29.25, 29.25, 71.25, 72]);
+  expect(faces.side, '1\'-6" deep, floor to 6\'-0"').toEqual([0, 18, 0, 72]);
+  expect(faces.ends).toEqual({ lo: true, hi: true });
+  expect(faces.flipped, 'on the wall\'s other side LEFT is its high end').toEqual({ lo: false, hi: true });
+  await page.locator('#model-undo').click();
+  d = await saved(page);
+  expect([d.fixtures[0].panelL, d.fixtures[0].panelR]).toEqual([true, undefined]);
+  await pick(page, at, 'clo');
+  await slot.locator('[data-built-in-panel="left"] [data-prop-value="off"]').click();
+  d = await saved(page);
+  expect(d.fixtures[0].panelL).toBeUndefined();
+});

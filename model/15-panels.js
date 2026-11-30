@@ -5266,6 +5266,20 @@
       note.textContent = 'SHELVES: pick one piece to edit its shelves';
       box.append(note);
     }
+    // ITS SIDE PANELS (jb, 30 Nov 2026: "allow user to turn on or off the
+    // side panels for each side" -- "Left & right"): LEFT and RIGHT as you
+    // stand in front of it, each on or off; floor to the top shelf, the
+    // piece's depth, the shelf's thickness.
+    if (shelfKinds) {
+      [['LEFT PANEL', 'panelL'], ['RIGHT PANEL', 'panelR']].forEach(([label, key]) => {
+        const row = propRow(label, [['on', 'ON'], ['off', 'OFF']],
+          agreedOn(items, f => (f[key] === true ? 'on' : 'off')), id => {
+            commitFixtureEdits(items.map(f => ({ item: f, patch: { [key]: id === 'on' ? true : null } })));
+          });
+        row.dataset.builtInPanel = key === 'panelL' ? 'left' : 'right';
+        box.append(row);
+      });
+    }
     // THE ROD: a CLOSET SHELF's goes on or off; a ROD is all rod.
     if (every('closetshelf')) {
       box.append(propRow('ROD', [['on', 'ON'], ['off', 'OFF']],
