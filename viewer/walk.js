@@ -5,8 +5,9 @@
 // through the house and rise up using the staircase etc ?" ... "ok go ahead
 // lets try it".
 //
-// WALK, then a click on a floor, a stair, a deck or the ground puts you
-// there, the eye 5'-6" over your feet (a 6 ft person's eyes). Then:
+// WALK puts you out in front of the house, looking at the front door (see
+// WHERE YOU START below), the eye 5'-6" over your feet (a 6 ft person's
+// eyes). Then:
 //   W / S or the up and down arrows   walk forward and back
 //   A / D                             step sideways
 //   the left and right arrows         turn
@@ -236,7 +237,7 @@
   }
 
   // ── THE WALKER ─────────────────────────────────────────────────────────
-  const walker = { on: false, picking: false, x: 0, z: 0, feet: 0, ground: 0, kind: null, group: null, yaw: 0, pitch: 0, tilt: 0, tiltTo: 0, orbit: null };
+  const walker = { on: false, x: 0, z: 0, feet: 0, ground: 0, kind: null, group: null, yaw: 0, pitch: 0, tilt: 0, tiltTo: 0, orbit: null };
 
   // On a stair, a stair's rise. Anywhere else a bigger step: entry steps
   // and the garage's steps up into the house are not drawn, so a sill up
@@ -274,83 +275,157 @@
     v.redraw();
   }
 
-  // Stand at a spot (the click). The eye looks the way the house was seen.
+  // Stand at a spot, looking the way walker.yaw already points.
   function standAt(x, y, z, kind, group) {
     walker.x = x; walker.z = z; walker.feet = y; walker.ground = y;
     walker.kind = kind; walker.group = group;
     walker.pitch = 0; walker.tilt = 0; walker.tiltTo = 0; padTurn = 0;
-    walker.on = true; walker.picking = false;
+    walker.on = true;
     document.body.dataset.walking = '1';
     $('walk-pad').hidden = false;
-    $('stage').classList.remove('walk-picking');
     sayWhere();
     show();
   }
 
-  // ── PICKING WHERE TO STAND ─────────────────────────────────────────────
-  // A ray from the eye through the pixel, against what is on screen: the
-  // nearest face it meets. A floor-like face there is where you stand.
-  function pick(px, py) {
-    const v = V(), M = window.DraftHouseMesh;
-    const st = $('stage');
-    const W = st.clientWidth, H = st.clientHeight;
-    const b = window.DraftViewerCamera.basis(v.state.camera);
-    const focal = (H / 2) / Math.tan(rad(v.state.camera.fov / 2));
-    const qx = (px - W / 2) / focal, qy = -(py - H / 2) / focal;
-    const d = {
-      x: b.forward.x + b.right.x * qx + b.up.x * qy,
-      y: b.forward.y + b.right.y * qx + b.up.y * qy,
-      z: b.forward.z + b.right.z * qx + b.up.z * qy,
-    };
-    const o = b.eye;
-    let best = null;
-    v.state.shown.forEach(f => {
-      if (!f.pts || f.pts.length < 3 || f.kind === 'glass') return;
-      const n = M.normalOf(f.pts);
-      const den = n.x * d.x + n.y * d.y + n.z * d.z;
-      if (Math.abs(den) < 1e-9) return;
-      // A CEILING SEEN FROM ABOVE IS NOT THERE (it is painted facing down
-      // only), so a press from over the house drops through it onto the
-      // floor under it, as the eye sees.
-      if (f.kind === 'ceiling' && den > 0) return;
-      const p0 = f.pts[0];
-      const t = (n.x * (p0.x - o.x) + n.y * (p0.y - o.y) + n.z * (p0.z - o.z)) / den;
-      if (!(t > 0) || (best && t >= best.t)) return;
-      const hit = { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t };
-      // Inside the polygon: on its own plane, dropped onto the two axes the
-      // normal leans least along.
-      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
-      const [u, w] = ay >= ax && ay >= az ? ['x', 'z'] : ax >= az ? ['y', 'z'] : ['x', 'y'];
-      if (!inPoly(f.pts.map(p => [p[u], p[w]]), hit[u], hit[w])) return;
-      best = { t, hit, f, n };
+  // ── WHERE YOU START: OUT FRONT, FACING THE FRONT DOOR ──────────────────
+  //
+  // jb, 29 Nov 2026: "for the walkthrough, rather than the user picking a
+  // point let move the camera to in front of the house looking towards the
+  // front door and he can start to walk from there" ... "when they press
+  // the walk button".
+  //
+  // THE FRONT is E1's side, which follows HOUSE ROTATE (viewer.js frontYaw).
+  // THE FRONT DOOR is an outside door -- a swinging one (walk-doors.js tags
+  // its leaves), not a garage door -- with a house floor on one side and
+  // the ground, a deck or nothing on the other. Of those that face the
+  // front (within about 45 degrees), the one furthest forward; two level
+  // with each other, the one nearer the middle of the house. None facing
+  // the front: the outside door that faces most nearly that way (a side
+  // door). No outside door at all: the middle of the front.
+  //
+  // You stand STAND_FT out from it, on the ground (or the porch deck, or
+  // past the grass at grade), looking straight at it; nearer if that spot
+  // is in the house (a door in an inside corner of an L).
+  const STAND_FT = 25;
+  const SPARE_FT = 15;
+  const PROBE_FT = 3;
+  const INDOOR = new Set(['floor', 'slab', 'stair']);
+  const CENTRE_RING = [[0, 0]];
+
+  function frontDir() {
+    const v = V();
+    const yaw = v.frontYaw ? v.frontYaw() : 0;
+    return { x: Math.sin(rad(yaw)), z: Math.cos(rad(yaw)), yaw };
+  }
+
+  // The grade: the ground's own height, where there is ground.
+  function gradeY() {
+    const g = ensureIndex().walk.find(w => w.kind === 'ground');
+    if (!g) return null;
+    const cx = (g.box.x0 + g.box.x1) / 2, cz = (g.box.z0 + g.box.z1) / 2;
+    return (g.d - g.n.x * cx - g.n.z * cz) / g.n.y;
+  }
+
+  // Every outside door: its middle, the way out, and its sill.
+  function outsideDoors() {
+    const seen = new Set(), out = [];
+    ensureIndex().faces.forEach(f => {
+      const sv = f && f.swing;
+      if (!sv || !sv.door || sv.mode === 'lift' || seen.has(sv.door)) return;
+      seen.add(sv.door);
+      const d = sv.door;
+      const L = Math.hypot(d.bx - d.ax, d.bz - d.az);
+      if (!(L > 1e-6)) return;
+      const mx = (d.ax + d.bx) / 2, mz = (d.az + d.bz) / 2;
+      const nx = -(d.bz - d.az) / L, nz = (d.bx - d.ax) / L;
+      const side = sg => {
+        const hit = floorAt(mx + nx * PROBE_FT * sg, mz + nz * PROBE_FT * sg, d.y0, 0.5, CENTRE_RING);
+        return !!(hit && INDOOR.has(hit.kind));
+      };
+      const inA = side(1), inB = side(-1);
+      if (inA === inB) return;   // between two rooms, or standing alone
+      const sg = inA ? -1 : 1;
+      out.push({ x: mx, z: mz, ox: nx * sg, oz: nz * sg, y0: d.y0, width: L });
     });
-    if (!best) return null;
-    const ok = WALK_KINDS.has(best.f.kind) && best.n.y > 0.6;
-    return { ...best.hit, ok, kind: walkKind(best.f.kind), group: best.f.group };
+    return out;
+  }
+
+  function frontDoor() {
+    const F = frontDir();
+    const doors = outsideDoors().map(d => ({ ...d, facing: d.ox * F.x + d.oz * F.z, ahead: d.x * F.x + d.z * F.z }));
+    if (!doors.length) return null;
+    const b = V().state.bounds;
+    const cx = b ? (b.lo.x + b.hi.x) / 2 : 0, cz = b ? (b.lo.z + b.hi.z) / 2 : 0;
+    const across = d => Math.abs((d.x - cx) * F.z - (d.z - cz) * F.x);
+    const front = doors.filter(d => d.facing > 0.7);
+    if (front.length) {
+      front.sort((p, q) => (Math.abs(p.ahead - q.ahead) > 2 ? q.ahead - p.ahead : across(p) - across(q)));
+      return front[0];
+    }
+    doors.sort((p, q) => q.facing - p.facing);
+    return doors[0];
+  }
+
+  // Where to stand when WALK is pressed: some of DISTS feet out
+  // along (ox, oz) from (x, z), the furthest of DISTS that is on the ground
+  // or a deck (not in the house, not past the grass); else, past the grass
+  // at grade, the one nearest SPARE_FT out.
+  function standOut(x, z, ox, oz, from, dists) {
+    const grade = gradeY();
+    let spare = null;
+    for (const dist of dists) {
+      const px = x + ox * dist, pz = z + oz * dist;
+      const hit = floorAt(px, pz, from, 0.5, CENTRE_RING);
+      if (hit && INDOOR.has(hit.kind)) continue;
+      if (hit && !hit.blocked) return { x: px, y: hit.y, z: pz, kind: hit.kind, group: hit.group };
+      // Past the grass, at grade: kept as a spare, the one nearest SPARE_FT.
+      if (!spare || Math.abs(dist - SPARE_FT) < Math.abs(spare.dist - SPARE_FT)) spare = { dist, x: px, y: grade != null ? grade : from, z: pz, kind: 'ground', group: 'ground' };
+    }
+    if (!spare) return null;
+    const { dist, ...at } = spare;
+    return at;
+  }
+
+  function frontSpot() {
+    const door = frontDoor();
+    if (door) {
+      const at = standOut(door.x, door.z, door.ox, door.oz, door.y0, [STAND_FT, 20, 15, 12, 9, 6, 4]);
+      if (at) return { ...at, yaw: (Math.atan2(door.ox, door.oz) * 180 / Math.PI + 360) % 360, door };
+    }
+    // No outside door: the middle of the front, looking square at it.
+    const F = frontDir();
+    const b = V().state.bounds;
+    const lo = b ? b.lo : { x: 0, y: 0, z: 0 }, hi = b ? b.hi : { x: 0, y: 0, z: 0 };
+    const cx = (lo.x + hi.x) / 2, cz = (lo.z + hi.z) / 2;
+    const reach = Math.abs(F.x) * (hi.x - lo.x) / 2 + Math.abs(F.z) * (hi.z - lo.z) / 2;
+    const grade = gradeY();
+    const from = (grade != null ? grade : lo.y) + 1;
+    // Out from the middle of the front of everything drawn.
+    const fx = cx + F.x * reach, fz = cz + F.z * reach;
+    const at = standOut(fx, fz, F.x, F.z, from, [STAND_FT, 22, 20, 18, 15, 12])
+      || { x: fx + F.x * STAND_FT, y: from - 1, z: fz + F.z * STAND_FT, kind: 'ground', group: 'ground' };
+    return { ...at, yaw: F.yaw, door: null };
   }
 
   function start() {
     const v = V();
     if (!v.state.shown || !v.state.shown.length) return;
-    if (walker.on || walker.picking) { stop(); return; }
+    if (walker.on) { stop(); return; }
     v.closeOthers && v.closeOthers('');
     walker.orbit = v.state.camera;
-    walker.yaw = v.state.camera.yaw;
-    walker.picking = true;
     $('walk').classList.add('lit');
-    $('stage').classList.add('walk-picking');
-    document.body.dataset.walking = 'pick';
-    v.setStatus('WALK: click a spot on a floor, a stair, a deck or the ground to stand there. (SECTION PLAN takes the floors above off, to reach the one under.) Esc cancels.');
+    const at = frontSpot();
+    walker.yaw = at.yaw;
+    standAt(at.x, at.y, at.z, at.kind, at.group);
   }
 
   function stop() {
     const v = V();
-    const was = walker.on || walker.picking;
-    walker.on = false; walker.picking = false;
+    const was = walker.on;
+    walker.on = false;
     keys.clear(); pad.active = false; padTurn = 0;
     $('walk').classList.remove('lit');
     $('walk-pad').hidden = true;
-    $('stage').classList.remove('walk-picking');
     document.body.dataset.walking = '';
     if (was && walker.orbit) { v.state.camera = walker.orbit; v.state.lowRes = false; v.redraw(); }
     if (was) v.setStatus(`${v.state.name}: turning the house round again.`);
@@ -484,10 +559,9 @@
 
     // Keys: caught before the viewer's own (arrows turn the house, F fits).
     window.addEventListener('keydown', e => {
-      if (!walker.on && !walker.picking) return;
+      if (!walker.on) return;
       if (e.target.closest && e.target.closest('input,select,textarea')) return;
       if (e.key === 'Escape') { stop(); e.preventDefault(); e.stopPropagation(); return; }
-      if (!walker.on) return;
       const k = KEYMAP[e.code];
       if (!k) { if (/^(f|F|Home|\+|=|-)$/.test(e.key)) e.stopPropagation(); return; }
       keys.add(k);
@@ -504,18 +578,16 @@
     let drag = null;
     const onUi = e => !!(e.target.closest && e.target.closest('.panel, #embed-bar, #pad, #pad-tab, #bone-foot, #walk-pad'));
     stage.addEventListener('pointerdown', e => {
-      if (!walker.on && !walker.picking) return;
+      if (!walker.on) return;
       if (onUi(e)) return;
       e.stopPropagation();
-      drag = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
+      drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
       try { stage.setPointerCapture(e.pointerId); } catch (err) { /* gone */ }
     }, true);
     stage.addEventListener('pointermove', e => {
       if (!drag || drag.id !== e.pointerId) return;
       e.stopPropagation();
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
-      if (!walker.on) return;
       drag.x = e.clientX; drag.y = e.clientY;
       walker.yaw = (walker.yaw - dx * LOOK_DEG_PX + 360) % 360;
       walker.pitch = Math.max(-80, Math.min(80, walker.pitch + dy * LOOK_DEG_PX));
@@ -525,14 +597,7 @@
     const up = e => {
       if (!drag || drag.id !== e.pointerId) return;
       e.stopPropagation();
-      const was = drag;
       drag = null;
-      if (walker.picking && !was.moved) {
-        const r = stage.getBoundingClientRect();
-        const hit = pick(e.clientX - r.left, e.clientY - r.top);
-        if (hit && hit.ok) standAt(hit.x, hit.y, hit.z, hit.kind, hit.group);
-        else V().setStatus(hit ? 'That is not something to stand on: click a floor, a stair, a deck or the ground. (SECTION PLAN takes the floors above off, to reach the one under.)' : 'Nothing there: click a floor, a stair, a deck or the ground.', true);
-      }
     };
     stage.addEventListener('pointerup', up, true);
     stage.addEventListener('pointercancel', up, true);
@@ -574,7 +639,7 @@
     window.addEventListener('draft-viewer-shown', () => {
       const v = V();
       $('walk').disabled = !(v.state.shown && v.state.shown.length);
-      if ((walker.on || walker.picking) && index && index.faces !== v.state.faces) { walker.orbit = null; stop(); }
+      if (walker.on && index && index.faces !== v.state.faces) { walker.orbit = null; stop(); }
     });
   }
 
@@ -586,7 +651,7 @@
 
   window.DraftViewerWalk = Object.freeze({
     EYE, RADIUS, STEP_UP, STEP_UP_GROUND,
-    start, stop, standAt, step, pick, floorAt, wallsNear,
+    start, stop, standAt, step, frontDoor, frontSpot, floorAt, wallsNear,
     keys, walker, pad,
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
