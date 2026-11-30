@@ -267,7 +267,7 @@ test('a joined roof: FASCIA is the main roof\'s, a piece keeps its own special c
   const pick = id => page.locator(`#roof-list [data-roof="${id}"]`).click();
   await pick(ids[0]);
   await expect(page.locator('#fascia-own-row')).toBeVisible();
-  await expect(page.locator('#fascia-finish-label')).toHaveText('Fascia, main roof');
+  await expect(page.locator('#fascia-finish-label')).toHaveText('Fascia material, main roof');
   await page.locator('#fascia-finish').selectOption('stucco');
   await expect.poll(async () => (await storedRoofs(page)).filter(r => ids.includes(r.id)).map(r => r.fasciaFinish))
     .toEqual(['stucco', 'stucco']);

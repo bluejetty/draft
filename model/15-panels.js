@@ -4471,7 +4471,7 @@
     const at = all.indexOf(small);
     // What was set on the big piece since carries over: pitch, board, seat.
     const keep = {};
-    ['pitch', 'fascia', 'fasciaFinish', 'fasciaColor', 'sourceLevelId', 'drawnOn', 'levelId', 'layer'].forEach(key => {
+    ['pitch', 'fascia', 'fasciaFinish', 'fasciaColor', 'soffitFinish', 'sourceLevelId', 'drawnOn', 'levelId', 'layer'].forEach(key => {
       if (key in big) keep[key] = big[key];
     });
     const id = big.id;
@@ -4544,7 +4544,7 @@
   // assembly ride along too.
   const keepJogSmall = (small, was, cutWas) => {
     if (!small || !was) return;
-    ['sourceLevelId', 'drawnOn', 'layer', 'plateHeightFt', 'fasciaFinish', 'fasciaColor'].forEach(key => {
+    ['sourceLevelId', 'drawnOn', 'layer', 'plateHeightFt', 'fasciaFinish', 'fasciaColor', 'soffitFinish'].forEach(key => {
       if (key in was) small[key] = was[key]; else delete small[key];
     });
     const own = (Array.isArray(was.own) ? was.own : []).filter(k => [...ROOF_OWN_KEYS, 'fasciaFinish'].includes(k));
@@ -4830,26 +4830,66 @@
       raiseRow.dataset.roofRaiseHeel = 'lone';
       box.append(raiseRow, roofHeelHint(items));
     }
-    // FASCIA COLOUR (jb, 29 Nov 2026): "the fascia of the roofs should be
-    // solid based on what the user selects ... default color white and lets
-    // allow black and then a colorbar for now". WHITE is stored as nothing.
-    // A joined roof's pieces all take it; the 3D paints the board this one
-    // colour whatever its finish (EXT. FINISH has the same three).
+    // FASCIA MATERIAL, FASCIA COLOUR, SOFFIT MATERIAL (jb, 29-30 Nov 2026):
+    // "the fascia of the roofs should be solid based on what the user
+    // selects ... default color white and lets allow black and then a
+    // colorbar", "can PFM be default materia with white and black and other
+    // colors options as they are added", "allow user to change soffit
+    // material (i need stucco for sure, get light and dark stucco)". Each
+    // default (PFM, WHITE on a painted board, vented PFM soffit) is stored
+    // as nothing. A joined roof's pieces all take them; EXT. FINISH has the
+    // same choices.
     {
       const WTc = window.DraftWallTypes;
       const targets = joined ? kin : items;
+      const selectRow = (label, key, list, nowId, defaultId) => {
+        const row = document.createElement('div');
+        row.dataset.propRow = label.toLowerCase();
+        const name = document.createElement('div');
+        name.className = 'props-title';
+        name.textContent = label;
+        const select = document.createElement('select');
+        select.className = 'prop-field';
+        select.dataset.roofMaterial = key;
+        select.append(...list.map(f => {
+          const o = document.createElement('option');
+          o.value = f.id;
+          o.textContent = f.label;
+          return o;
+        }));
+        select.value = nowId;
+        select.addEventListener('change', () => {
+          const word = select.value === defaultId ? null : select.value;
+          // A piece with its own (SPECIAL) fascia material keeps it.
+          const to = key === 'fasciaFinish' && joined
+            ? targets.filter(r => !(Array.isArray(r.own) && r.own.includes('fasciaFinish'))) : targets;
+          const refusal = editRoofs(to.length ? to : targets, roof => { if (word) roof[key] = word; else delete roof[key]; return null; });
+          if (refusal) sayOnStrip(refusal);
+          again();
+        });
+        row.append(name, select);
+        return row;
+      };
+      const materialId = WTc.fasciaFinishIdOf(items[0]);
+      box.append(selectRow('FASCIA MATERIAL', 'fasciaFinish', WTc.FASCIA_FINISHES, materialId, WTc.DEFAULT_FASCIA_FINISH_ID));
+      const painted = WTc.fasciaPainted(materialId);
       const nowHex = WTc.fasciaColourOf(items[0]);
-      const stock = WTc.FASCIA_COLOURS;
+      const stock = WTc.fasciaColoursFor(materialId);
       const allSame = targets.every(r => WTc.fasciaColourOf(r) === nowHex);
-      const current = !allSame ? null : (stock.find(([, hex]) => hex === nowHex)?.[0] || 'custom');
+      const picked = targets.some(r => WTc.fasciaColourPickedOf(r));
+      const current = !allSame ? null
+        : (!painted && !picked ? 'material' : (stock.find(([, hex]) => hex === nowHex)?.[0] || 'custom'));
       const setColour = hex => {
-        const word = hex === WTc.DEFAULT_FASCIA_COLOUR ? null : hex;
+        const word = hex === null || (painted && hex === WTc.DEFAULT_FASCIA_COLOUR) ? null : hex;
         const refusal = editRoofs(targets, roof => { if (word) roof.fasciaColor = word; else delete roof.fasciaColor; return null; });
         if (refusal) sayOnStrip(refusal);
         again();
       };
-      const row = propRow('FASCIA COLOUR', stock.map(([id]) => [id, id.toUpperCase()]), current,
-        id => setColour(stock.find(([sid]) => sid === id)[1]));
+      // A board in a wall finish wears that finish's colour until one is
+      // picked: AS FINISH puts it back.
+      const chips = [...(painted ? [] : [['material', 'AS FINISH']]), ...stock.map(([id]) => [id, id.toUpperCase()])];
+      const row = propRow('FASCIA COLOUR', chips, current,
+        id => setColour(id === 'material' ? null : stock.find(([sid]) => sid === id)[1]));
       row.dataset.roofFasciaColour = '1';
       const pick = document.createElement('input');
       pick.type = 'color';
@@ -4859,6 +4899,7 @@
       pick.addEventListener('change', () => setColour(pick.value.toLowerCase()));
       row.querySelector('.chip-row').append(pick);
       box.append(row);
+      box.append(selectRow('SOFFIT MATERIAL', 'soffitFinish', WTc.SOFFIT_FINISHES, WTc.soffitFinishIdOf(items[0]), WTc.DEFAULT_SOFFIT_FINISH_ID));
     }
     // SITS ON (Movie, 27 Oct: "cut the roof how it is now and drop it down to
     // match the one beside it" -- "we shouldn't drop it automatically but
