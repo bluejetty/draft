@@ -1414,3 +1414,52 @@ test('lines behind a wall never show through it, near or far (plain painter)', a
     expect(inked, `at ${dist} ft the wall keeps its outline`).toBeGreaterThan(20);
   }
 });
+
+// ── TILE FLOORS (jb, 30 Nov 2026: "can you show the tile flooring in 3D as
+// white floor (could put the 1ftx1ft grid if you want too") ─────────────
+// TIMBER's three WCs carry TILE flooring on their room tags: each lays a
+// white floor a hair over its own storey's floor, wearing the 1 ft grid from
+// the corner the plan's tiler starts at, and the grid is really painted.
+test('a room with TILE flooring gets a white floor with the plan\'s 1 ft grid on it', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  await p.setInputFiles('#file', path.join(ROOT, 'proto', 'repro-jb-timber-porch-end-out.draft'));
+  await p.waitForFunction(() => document.body.dataset.loaded);
+  const r = await p.evaluate(() => {
+    const s = DraftViewer.state;
+    const tops = Object.fromEntries(s.stack.floors.map(l => [l.id, l.floorTop]));
+    const tiles = s.faces.filter(f => f.kind === 'tileFloor');
+    const R2 = window.DraftRender2D, FT = window.DraftFinishTexture;
+    return {
+      count: s.counts.tileFloors,
+      faces: tiles.map(f => ({ group: f.group, lift: f.pts[0].y - tops[f.group.slice(1)], flat: f.pts.every(q => q.y === f.pts[0].y),
+        colour: f.colour, pattern: f.finish.pattern, up: window.DraftHouseMesh.normalOf(f.pts).y })),
+      // The grid's corner and side are the plan's (render-2d.js squareSideOf).
+      origins: tiles.map(f => [f.tex.ox, f.tex.oz]),
+      // Grout on a joint, tile between joints; fades out when far.
+      joint: FT.shadeAt(tiles[0].finish, 2, 0.4, 0.002), field: FT.shadeAt(tiles[0].finish, 2.5, 0.5, 0.002),
+      far: FT.shadeAt(tiles[0].finish, 2, 0.4, 1), squareSide: typeof R2.squareSideOf,
+    };
+  });
+  expect(r.count).toBe(3);
+  expect(r.faces.map(f => f.group).sort()).toEqual(['L3', 'L5', 'L5']);
+  r.faces.forEach(f => {
+    expect(f.lift).toBeCloseTo(0.25 / 12, 5);
+    expect(f.flat).toBe(true);
+    expect(f.up).toBeGreaterThan(0.99);
+    expect(Math.min(...f.colour)).toBeGreaterThan(235);
+    expect(f.pattern).toBe('floortile');
+  });
+  expect(r.squareSide).toBe('function');
+  expect(r.origins).toContainEqual([-3.852148, -6.541667]);
+  expect(r.joint).toBeLessThan(0.75);
+  expect(r.field).toBe(1);
+  expect(r.far).toBe(1);
+  // HARDWOOD keeps the plain floor, and a print model leaves the tile out.
+  const other = await p.evaluate(() => {
+    const M = window.DraftHouseMesh, saved = JSON.parse(JSON.stringify(DraftViewer.state.saved));
+    const printed = M.build(saved, { print: { minFt: 0.1 } }).faces.filter(f => f.kind === 'tileFloor').length;
+    saved.roomTags.forEach(t => { if (t.flooring) t.flooring.type = 'hardwood'; });
+    return { hardwood: M.build(saved).faces.filter(f => f.kind === 'tileFloor').length, printed };
+  });
+  expect(other).toEqual({ hardwood: 0, printed: 0 });
+});
