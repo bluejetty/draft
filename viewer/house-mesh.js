@@ -63,6 +63,10 @@
     drywall: [238, 236, 230],
     beam: [158, 124, 86],
     post: [150, 118, 82],
+    // RAILINGS (jb, 30 Nov 2026): a deck's in wood, inside the house "1" dia
+    // black metal".
+    railWood: [176, 146, 108],
+    railMetal: [34, 34, 36],
   });
   // WHAT EACH EXTERIOR FINISH LOOKS LIKE (wall-types.js EXTERIOR_FINISHES and
   // the fascia's PFM). The drafter's own colour (finishColor, a band's
@@ -1629,6 +1633,11 @@
       if (group) { counts.stairs += 1; mark(n0, group); }
     });
 
+    // ── RAILINGS (jb, 30 Nov 2026) ───────────────────────────────────────
+    const railFrom = faces.length;
+    buildRailings(env, stack, faces, counts);
+    for (let i = railFrom; i < faces.length; i += 1) if (!faces[i].group) faces[i].group = faces[i].groupHint || 'fdn';
+
     // ── THE GROUND (jb, 27 Nov 2026: "ground at grad nice idea") ────────
     // A plain at grade round the house, 15' past it on every side, with the
     // house's own footprint left open, so what is below grade (footings, the
@@ -2676,6 +2685,63 @@
       }
       for (let i = n0; i < out.length; i += 1) out[i].groupHint = group;
       counts.posts += 1;
+    });
+  }
+
+  // ── RAILINGS, AS THE ELEVATIONS STAND THEM ─────────────────────────────
+  //
+  // jb, 30 Nov 2026: a guard round a deck (3'-6", 1 1/2" balusters at 4"
+  // o.c., posts), sloping 3'-0" over the nosings on a stair, black steel
+  // inside the house. cut-view.js railingProfiles answers every height --
+  // the same answer the elevations and sections draw -- and this builds the
+  // solids: each rail swept along its line (sloping where it slopes), each
+  // post and baluster a square or round upright. A print leaves the
+  // balusters off: they are too thin to print.
+  function roundRing(p, dia, sides) {
+    return Array.from({ length: sides }, (_, i) => ({
+      x: p.x + Math.cos(i * 2 * Math.PI / sides) * dia / 2, z: p.z + Math.sin(i * 2 * Math.PI / sides) * dia / 2 }));
+  }
+  function squareRing(p, size, u) {
+    const h = size / 2, n = { x: -u.z, z: u.x };
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({
+      x: p.x + (u.x * a + n.x * b) * h, z: p.z + (u.z * a + n.z * b) * h }));
+  }
+  function buildRailings(env, stack, out, counts) {
+    const CV = window.DraftCutView;
+    if (!CV || !CV.railingProfiles) return;
+    let rps = [];
+    try { rps = CV.railingProfiles(env, stack); } catch (e) { rps = []; }
+    counts.railings = 0;
+    rps.forEach(({ railing, profile }) => {
+      const s = profile.spec;
+      const a = railing.start, b = railing.end;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (!(len > 0.05)) return;
+      const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len }, n = { x: -u.z, z: u.x };
+      const colour = s.style === 'metal' ? COLOURS.railMetal : COLOURS.railWood;
+      const at = (t, v, y) => ({ x: a.x + u.x * t + n.x * v, y, z: a.z + u.z * t + n.z * v });
+      const n0 = out.length;
+      // A RAIL: its line's points as the top, its depth under them.
+      const rail = (line, widthFt, depthFt) => {
+        if (!line || line.length < 2) return;
+        const prof = [...line.map(p => [p.t, p.ft]), ...line.slice().reverse().map(p => [p.t, p.ft - depthFt])];
+        extrudeProfile(prof, at, -widthFt / 2, widthFt / 2, 'railing', colour, out);
+      };
+      const handrail = s.kind === 'handrail';
+      if (handrail) rail(profile.topRail, s.handrailIn / 12, s.handrailIn / 12);
+      else {
+        rail(profile.topRail, s.railWIn / 12, s.railTIn / 12);
+        rail(profile.bottomRail, s.railWIn / 12, s.railTIn / 12);
+      }
+      const upright = (p, round, sizeIn, sides) => {
+        if (!(p.topFt - p.bottomFt > 0.02)) return;
+        const ring = round ? roundRing(p, sizeIn / 12, sides) : squareRing(p, sizeIn / 12, u);
+        prism(ring, p.bottomFt, p.topFt, 'railing', colour, out);
+      };
+      profile.posts.forEach(p => upright(p, p.shape === 'round', p.sizeIn, 12));
+      if (!PRINT) profile.balusters.forEach(p => upright(p, p.shape === 'round', p.sizeIn, 6));
+      for (let i = n0; i < out.length; i += 1) out[i].groupHint = `L${railing.levelId}`;
+      if (out.length > n0) counts.railings += 1;
     });
   }
 
