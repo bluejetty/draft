@@ -256,7 +256,7 @@
     drawing.nextRoomTagId = id + 1;
     const tag = addItem(drawing.roomTags, {
       id, at, levelId, view: 'plan',
-      name: 'ROOM', areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,
+      name: 'ROOM', areaShown: false, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,
       points: flat,
       flooring: { type: flooringDefault },
     });
@@ -1389,7 +1389,7 @@
     });
     const tag = inside.length >= 3 ? addItem(drawing.roomTags, {
       id: tagId, at: { x: room.centre.x, z: room.centre.z }, levelId, view: 'plan',
-      name: room.name, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,
+      name: room.name, areaShown: false, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,
       points: inside, flooring: { type: 'tile' },
     }) : null;
     // ONE STEP BACK TAKES THE ROOM: the walls' own 'add' steps give way to a
