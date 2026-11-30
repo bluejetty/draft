@@ -290,9 +290,28 @@
         background: var(--chip-lit); color: #1d1f20; font-size: 14px; font-weight: 700; letter-spacing: 0.04em;
         line-height: 1.2; padding: 4px 10px; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
       #photo-toll.warn { color: var(--warn); }
+      /* WALKTHROUGH ON THE PICTURE (jb, 30 Nov 2026: "put that button over
+         the actual 3D screen at the bottom at the same height as the bone
+         button, but to the right of the bone button about halfway to the
+         blue bar (centered between) so the user will notice it more"). Its
+         middle sits three quarters across the picture, level with the
+         bone's middle; on a narrow screen it keeps clear of the walking
+         thumb pad (120px round the bottom centre) and of the right edge. */
+      #walk {
+        position: absolute; z-index: 6; bottom: 31px; transform: translate(-50%, 50%);
+        left: min(max(75%, calc(50% + 66px + 4.2em)), calc(100% - 4.2em - 6px));
+        font-size: 18px; font-weight: 700; letter-spacing: 0.08em; white-space: nowrap;
+        padding: 8px 18px; border: 2px solid #0b1f38; border-radius: 6px;
+        box-shadow: 0 3px 10px rgba(0,0,0,0.35);
+      }
+      #walk:disabled { opacity: 0.55; }
       body[data-embed="1"] #pad, body[data-embed="1"] #bone-foot { display: none !important; }
-      @media (max-width: 600px) { #bone-foot img { height: 38px; } }
-      /* THE GROUPS (FILE, VIEW, WALK THROUGH, SAVE) only show as groups in
+      @media (max-width: 600px) {
+        #bone-foot img { height: 38px; }
+        #walk { bottom: 27px; font-size: 15px; letter-spacing: 0.02em; padding: 6px 8px;
+          left: min(max(75%, calc(50% + 66px + 3.6em)), calc(100% - 3.6em - 4px)); }
+      }
+      /* THE GROUPS (FILE, VIEW, SAVE) only show as groups in
          the side bars below; in the rows across the top their buttons run on
          as before. */
       .grp { display: contents; }
@@ -331,7 +350,7 @@
           border-bottom: 1px solid rgba(255,255,255,0.18); padding-bottom: 3px;
         }
         body:not([data-embed="1"]) #tools button { font-size: 15px; padding: 4px 10px; }
-        body:not([data-embed="1"]) #walk, body:not([data-embed="1"]) #pad-tab { flex: 1 1 100%; }
+        body:not([data-embed="1"]) #pad-tab { flex: 1 1 100%; }
         body:not([data-embed="1"]) #cut-at { flex: 1 1 100%; width: auto; }
         /* The LENS slider runs the bar's width, WIDE and TELE at its ends. */
         body:not([data-embed="1"]) #lens { flex: 1 1 0; width: auto; min-width: 0; }
@@ -363,10 +382,6 @@
         <button id="fit" type="button" title="Fit the house to the window (F)">FIT</button>
         <button id="edges" type="button" class="lit" title="Draw the edges of every face">EDGES</button>
         <button id="textures" type="button" class="lit" title="Brick joints, siding laps, battens, shake and stone on the walls (each finish can be turned off in its THICKNESS &amp; TEXTURE section)">TEXTURES</button>
-      </span>
-      <span class="grp" role="group" aria-label="Walk through">
-        <span class="gl">WALK THROUGH</span>
-        <button id="walk" type="button" title="Walk through the house at eye height: you start out front, facing the front door, then W/S or the arrows walk and dragging looks round (Esc stops)" disabled>WALK</button>
       </span>
       <!-- THE LENS (lens.js, jb 29 Nov 2026): how wide the camera sees. -->
       <span class="chips" role="group" aria-label="Lens" id="lens-group">
@@ -537,6 +552,8 @@
         </div>
         <div class="foot"><button type="button" id="spend-close">CLOSE</button></div>
       </section>
+      <!-- WALKTHROUGH sits on the picture, beside the bone (jb, 30 Nov 2026). -->
+      <button id="walk" type="button" title="Walk through the house at eye height: you start out front, facing the front door, then W/S or the arrows walk and dragging looks round (Esc stops)" disabled>WALKTHROUGH</button>
       <button id="bone-foot" type="button" title="Your bones: take a photo or export the house"><img id="bone-art" src="../assets/bone-red.png" alt="BONES" /><span id="bone-count" aria-hidden="true"></span><span id="bone-say" hidden></span></button>
       <!-- THE NOTEPAD, the drafter's own (jb, 28 Nov 2026: "when it open make
            it look and act like the other one (yellow or blue) keep the text

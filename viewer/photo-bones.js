@@ -167,7 +167,7 @@
   // slides, wheel zooms) go on to the house.
   function wireFrame() {
     const stage = $('stage');
-    const onUi = e => !!(e.target.closest && e.target.closest('.panel, #embed-bar, #pad, #pad-tab, #bone-foot, #walk-pad'));
+    const onUi = e => !!(e.target.closest && e.target.closest('.panel, #embed-bar, #pad, #pad-tab, #bone-foot, #walk, #walk-pad'));
     let drag = null;
     const at = e => {
       const r = stage.getBoundingClientRect();

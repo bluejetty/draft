@@ -83,15 +83,13 @@ test('WALK has its own lens: the slider shows 65 walking, changes it, and the ho
   expect(errors).toEqual([]);
 });
 
-test('the lens sits on the left bar, under WALK THROUGH, and not on a sheet\'s 3D viewport', async ({ page: p }) => {
+test('the lens sits on the left bar, and not on a sheet\'s 3D viewport', async ({ page: p }) => {
   await p.setViewportSize({ width: 1400, height: 800 });
   await viewer(p);
   const bar = await p.locator('header').boundingBox();
   const lens = await p.locator('#lens').boundingBox();
   expect(lens.x).toBeGreaterThanOrEqual(bar.x);
   expect(lens.x + lens.width).toBeLessThanOrEqual(bar.x + bar.width + 1);
-  const walk = await p.locator('#walk').boundingBox();
-  expect(lens.y).toBeGreaterThan(walk.y);
   await p.goto('/viewer/index.html?painter=plain&embed=1');
   await expect(p.locator('#lens')).toBeHidden();
 });

@@ -576,7 +576,7 @@
 
     // The mouse: caught on the stage before the viewer's orbit drag.
     let drag = null;
-    const onUi = e => !!(e.target.closest && e.target.closest('.panel, #embed-bar, #pad, #pad-tab, #bone-foot, #walk-pad'));
+    const onUi = e => !!(e.target.closest && e.target.closest('.panel, #embed-bar, #pad, #pad-tab, #bone-foot, #walk, #walk-pad'));
     stage.addEventListener('pointerdown', e => {
       if (!walker.on) return;
       if (onUi(e)) return;
