@@ -24,6 +24,8 @@ async function build(p, patch) {
     const file = JSON.parse(JSON.stringify(saved.base));
     if (saved.patch.lot) file.outlines.push({ id: 'lot', levelId: 8, site: true, points: lot });
     if (saved.patch.ground) file.ground = saved.patch.ground;
+    // AN ELEVATION POINT on the lot's far corner (part 2).
+    if (saved.patch.cornerIn) file.ground = { ...(file.ground || {}), elevationPoints: [{ id: 'gpt-1', x: lot[2].x, z: lot[2].z, heightIn: saved.patch.cornerIn }] };
     if (saved.patch.hole) {
       const x = b.hi.x + 10, z = b.lo.z;
       file.surfaceOpenings = [...(file.surfaceOpenings || []), { id: 'pond', hostType: 'ground', hostId: 'ground', levelId: 8,
@@ -59,6 +61,22 @@ async function build(p, patch) {
         });
       })(),
       groups: built.groups.map(g => g.id),
+      grassUp: grass.every(f => M.normalOf(f.pts).y > 0),
+      grassMaxY: all.length ? Math.max(...all.map(q => q.y)) : null,
+      atCorner: (() => { const q = all.find(v => Math.hypot(v.x - lot[2].x, v.z - lot[2].z) < 1e-6); return q ? q.y : null; })(),
+      // The grass where it meets the house: every grass corner on the
+      // house's box edges.
+      atHouse: (() => {
+        const segs = (built.footprints || []).flatMap(r => r.map((p, k) => [p, r[(k + 1) % r.length]]));
+        const on = v => segs.some(([p, q]) => {
+          const dx = q.x - p.x, dz = q.z - p.z, L = dx * dx + dz * dz || 1;
+          const t = Math.max(0, Math.min(1, ((v.x - p.x) * dx + (v.z - p.z) * dz) / L));
+          return Math.hypot(p.x + dx * t - v.x, p.z + dz * t - v.z) < 1e-4;
+        });
+        return [...new Set(all.filter(on).map(v => +v.y.toFixed(3)))];
+      })(),
+      dirtSidesTopMax: Math.max(...dirt.filter(f => f.tex).flatMap(f => f.pts.map(q => q.y))),
+      capTops: [...new Set(capX.flatMap(f => f.pts.map(q => +q.y.toFixed(3))))].length,
     };
   }, { base: BASE, patch });
   return { r, errors };
@@ -182,5 +200,24 @@ test('a SITE PLAN hologram beside a HOUSE hologram, nothing of this file\'s own:
   expect(r.holograms).toBeGreaterThan(0);
   expect(r.box).toEqual(r.lot);
   expect(r.overHouse).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('ELEVATION POINTS (part 2): the grass tilts up to a point on the lot corner, flat at the house; dirt sides and a section follow', async ({ page }) => {
+  const { r, errors } = await build(page, { lot: true, cornerIn: 48 });
+  const grade = r.plainGrade;
+  expect(r.box).toEqual(r.lot);
+  expect(r.grassUp).toBe(true);
+  expect(r.atCorner).toBeCloseTo(grade + 4, 4);
+  expect(r.grassMaxY).toBeCloseTo(grade + 4, 4);
+  expect(r.atHouse).toEqual([+grade.toFixed(3)]);
+  expect(r.dirtSidesTopMax).toBeCloseTo(grade + 4, 4);
+  // The section through the far side cuts a sloped top: more than a
+  // bottom and one top height.
+  expect(r.capPieces).toBeGreaterThan(1);
+  expect(r.capTops).toBeGreaterThan(2);
+  // The whole lot is still covered, less the house: same plan area as flat.
+  const flat = await build(page, { lot: true });
+  expect(r.grassArea).toBeCloseTo(flat.r.grassArea, 3);
   expect(errors).toEqual([]);
 });

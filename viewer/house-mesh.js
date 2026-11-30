@@ -1658,8 +1658,14 @@
         const handHoles = GR ? GR.handHoles(saved) : [];
         const xs = edge.map(p => p.x), zs = edge.map(p => p.z);
         const box = { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
-        dirt = { box, edge, top, bottom: top - deep,
-          rings: [...allFoot.map(r => r.map(p => ({ x: p.x, z: p.z }))), ...handHoles], handHoles };
+        const houses = allFoot.map(r => r.map(p => ({ x: p.x, z: p.z })));
+        // ELEVATION POINTS (jb, 29 Nov 2026): the grass tilts between them,
+        // flat at the house; the dirt's bottom stays level, under the lowest.
+        const tin = GR && GR.surface ? GR.surface(saved, edge, houses) : null;
+        const surf = tin ? { tris: tin.tris, at: (x, z) => grade + tin.heightAt(x, z) / 12 } : null;
+        const low = surf ? Math.min(top, ...tin.tris.flat().map(v => grade + v.h / 12)) : top;
+        dirt = { box, edge, top, bottom: low - deep, surf,
+          rings: [...houses, ...handHoles], handHoles };
         groundFaces(dirt, faces);
         dirtFaces(dirt, faces);
         mark(n0, 'ground');
@@ -2084,7 +2090,85 @@
   // THE GROUND: its edge less the house (and the holes cut by hand), flat
   // at its height, facing up.
   function groundFaces(dirt, out) {
-    planRegion([dirt.edge], dirt.rings).forEach(t => out.push(flatFace(t, dirt.top, true, 'ground', COLOURS.ground)));
+    const traps = planRegion([dirt.edge], dirt.rings);
+    if (!dirt.surf) {
+      traps.forEach(t => out.push(flatFace(t, dirt.top, true, 'ground', COLOURS.ground)));
+      return;
+    }
+    tiltedPieces(traps, dirt.surf).forEach(pts => {
+      const facesUp = planArea(pts) < 0;
+      const up = facesUp ? pts : pts.slice().reverse();
+      out.push({ pts: up, kind: 'ground', colour: COLOURS.ground, seams: up.map(() => true) });
+    });
+  }
+  // THE GRASS TILTED (ground.js surface): each plan trapezoid cut by every
+  // triangle of the surface it overlaps, each piece flat in its triangle's
+  // plane. Returns 3D rings.
+  function tiltedPieces(traps, surf) {
+    const boxOf = r => r.reduce((b, p) => ({ x0: Math.min(b.x0, p.x), x1: Math.max(b.x1, p.x), z0: Math.min(b.z0, p.z), z1: Math.max(b.z1, p.z) }),
+      { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
+    const tris = surf.tris.map(t => ({ t, b: boxOf(t) }));
+    const pieces = [];
+    traps.forEach(trap => {
+      const tb = boxOf(trap);
+      tris.forEach(({ t, b }) => {
+        if (b.x1 < tb.x0 || b.x0 > tb.x1 || b.z1 < tb.z0 || b.z0 > tb.z1) return;
+        const poly = clipConvex(trap, t);
+        if (poly.length < 3 || Math.abs(planArea(poly)) < 1e-8) return;
+        const [a, c, d] = t;
+        const det = (c.z - d.z) * (a.x - d.x) + (d.x - c.x) * (a.z - d.z);
+        const y = p => {
+          const l1 = ((c.z - d.z) * (p.x - d.x) + (d.x - c.x) * (p.z - d.z)) / det;
+          const l2 = ((d.z - a.z) * (p.x - d.x) + (a.x - d.x) * (p.z - d.z)) / det;
+          return surf.at(a.x, a.z) * l1 + surf.at(c.x, c.z) * l2 + surf.at(d.x, d.z) * (1 - l1 - l2);
+        };
+        pieces.push(poly.map(p => ({ x: p.x, y: y(p), z: p.z })));
+      });
+    });
+    return pieces;
+  }
+  // A convex plan polygon clipped by a convex one (Sutherland-Hodgman).
+  function clipConvex(subject, clip) {
+    const ccw = planArea(clip) > 0;
+    let out = subject.map(p => ({ x: p.x, z: p.z }));
+    for (let i = 0; i < clip.length && out.length; i += 1) {
+      const a = clip[i], b = clip[(i + 1) % clip.length];
+      const side = p => ((b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x)) * (ccw ? 1 : -1);
+      const input = out;
+      out = [];
+      input.forEach((p, k) => {
+        const q = input[(k + 1) % input.length];
+        const sp = side(p), sq = side(q);
+        if (sp >= -1e-12) out.push(p);
+        if ((sp >= -1e-12) !== (sq >= -1e-12)) {
+          const t = sp / (sp - sq);
+          out.push({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t });
+        }
+      });
+    }
+    return out.filter((p, k) => Math.hypot(p.x - out[(k + 1) % out.length].x, p.z - out[(k + 1) % out.length].z) > 1e-7);
+  }
+  // A plan run p->q cut where it crosses the surface's triangles, each bit
+  // [{x, z, y}, {x, z, y}] with the grass's height at its ends: the dirt's
+  // top along an edge or a cut follows the tilt.
+  function alongSurface(p, q, surf, top) {
+    if (!surf) return [[{ ...p, y: top }, { ...q, y: top }]];
+    const ts = [0, 1];
+    const dx = q.x - p.x, dz = q.z - p.z;
+    surf.tris.forEach(t => t.forEach((a, i) => {
+      const b = t[(i + 1) % 3];
+      const ex = b.x - a.x, ez = b.z - a.z;
+      const den = dx * ez - dz * ex;
+      if (Math.abs(den) < 1e-12) return;
+      const u = ((a.x - p.x) * ez - (a.z - p.z) * ex) / den;
+      const v = ((a.x - p.x) * dz - (a.z - p.z) * dx) / den;
+      if (u > 1e-9 && u < 1 - 1e-9 && v >= -1e-9 && v <= 1 + 1e-9) ts.push(u);
+    }));
+    ts.sort((m, n) => m - n);
+    const at = u => { const x = p.x + dx * u, z = p.z + dz * u; return { x, z, y: surf.at(x, z) }; };
+    const bits = [];
+    for (let k = 0; k + 1 < ts.length; k += 1) if (ts[k + 1] - ts[k] > 1e-9) bits.push([at(ts[k]), at(ts[k + 1])]);
+    return bits;
   }
 
   // THE DIRT UNDER THE GRASS (jb, 29 Nov 2026): the ground is a slab
@@ -2108,7 +2192,7 @@
         // Left of p->q in plan, for a ring planArea calls positive.
         let n = { x: -(q.z - p.z), z: q.x - p.x };
         if (ccw !== outward) n = { x: -n.x, z: -n.z };
-        out.push(dirtSide(p, q, bottom, top, { x: -n.x, z: -n.z }));
+        alongSurface(p, q, dirt.surf, top).forEach(([a, b]) => out.push(dirtSide(a, b, bottom, a.y, { x: -n.x, z: -n.z }, b.y)));
       });
     };
     sides(edge, true);
@@ -2116,8 +2200,9 @@
   }
   // An upright face of dirt from p to q, turned to face `out` (plan), the
   // hatch running along it.
-  function dirtSide(p, q, bottom, top, out) {
-    let pts = [{ x: p.x, y: bottom, z: p.z }, { x: q.x, y: bottom, z: q.z }, { x: q.x, y: top, z: q.z }, { x: p.x, y: top, z: p.z }];
+  // `topQ`, when given, is the top at q (the grass tilted); else level.
+  function dirtSide(p, q, bottom, top, out, topQ = top) {
+    let pts = [{ x: p.x, y: bottom, z: p.z }, { x: q.x, y: bottom, z: q.z }, { x: q.x, y: topQ, z: q.z }, { x: p.x, y: top, z: p.z }];
     const n = normalOf(pts);
     if (n.x * out.x + n.z * out.z < 0) pts = pts.reverse();
     // The hatch runs to the right as you face it, so its long lines lean
@@ -2163,6 +2248,23 @@
     const face = plane.keepBelow ? 1 : -1;
     const out = [];
     if (axis === 'y') {
+      if (dirt.surf) {
+        // TILTED: where the grass is above the cut, each piece's plan part.
+        if (!(v > bottom + 1e-6)) return out;
+        tiltedPieces(planRegion([edge], dirt.rings), dirt.surf).forEach(piece => {
+          const kept = [];
+          piece.forEach((p, k) => {
+            const q = piece[(k + 1) % piece.length];
+            if (p.y >= v) kept.push({ x: p.x, z: p.z });
+            if ((p.y >= v) !== (q.y >= v)) {
+              const t = (v - p.y) / (q.y - p.y);
+              kept.push({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t });
+            }
+          });
+          if (kept.length >= 3 && Math.abs(planArea(kept)) > 1e-8) out.push({ ...flatFace(kept, v, face > 0, 'dirt', COLOURS.dirt), cap: true });
+        });
+        return out;
+      }
       if (!(v > bottom + 1e-6 && v < top - 1e-6)) return out;
       planRegion([edge], dirt.rings).forEach(t => out.push({ ...flatFace(t, v, face > 0, 'dirt', COLOURS.dirt), cap: true }));
       return out;
@@ -2181,7 +2283,8 @@
     });
     const pt = w => (axis === 'x' ? { x: v, z: w } : { x: w, z: v });
     const dir = axis === 'x' ? { x: face, z: 0 } : { x: 0, z: face };
-    pieces.filter(([a, b]) => b - a > 1e-6).forEach(([a, b]) => out.push({ ...dirtSide(pt(a), pt(b), bottom, top, dir), cap: true }));
+    pieces.filter(([a, b]) => b - a > 1e-6).forEach(([a, b]) => alongSurface(pt(a), pt(b), dirt.surf, top)
+      .forEach(([p, q]) => out.push({ ...dirtSide(p, q, bottom, p.y, dir, q.y), cap: true })));
     return out;
   }
 
