@@ -65,7 +65,7 @@ test('the roof outline in hand sends cross lines from its corners, its first cor
   // THE FOURTH CORNER, a hair off the first corner's plumb line, lands ON it.
   await press(page, at, -1.15, 10);
   await press(page, at, -1.1, -2.1);
-  await expect(strip(page)).toContainText('SINGLE SLOPE ROOF made');
+  await expect(strip(page)).toContainText('SHED ROOF made');
   const roof = (await saved(page)).roofs[0];
   const ring = roof.points || roof.footprint;
   expect(ring.map(p => [r2(p.x), r2(p.z)])).toEqual([[-1, -2], [31, -2], [31, 10], [-1, 10]]);

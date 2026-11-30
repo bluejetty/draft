@@ -2131,6 +2131,17 @@ const crossGableLines = roof => crossGableShapes(roof).flatMap(g => [
 // half-edge walk taking the sharpest counter-clockwise turn, keeping
 // bounded faces. Each bounded face names the one EAVE footprint edge on
 // its boundary — that edge's line plus the pitch is the face's plane.
+// A GABLE EDGE LEFT OPEN (jb, 30 Nov 2026): GABLE WALL OFF in OBJ/PROP, a
+// SHED ROOF's sloped sides to start ("can we make the standalone roofs not
+// have the autogables for SHED roof"). The edge is still a GABLE to the
+// solver and keeps its rake board; only the wall under it is not built.
+// A list that no longer matches the ring (an edit that forgot it) reads as
+// every wall on, as before the switch existed.
+const roofGableOpen = (roof, i) => {
+  const list = roof && roof.edgeOpen;
+  const n = (roof && roof.points || []).length;
+  return Array.isArray(list) && list.length === n && list[i] === true;
+};
 const roofFaces = (roof, arcs) => {
   // A SLIVER OR A SPIKE IN THE RING: the ring without it (cleanRoofRing).
   const cleaned = cleanRoofRing(roof);
@@ -5668,6 +5679,7 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     roofSkeleton,
     mergeVertex,
     roofFaces,
+    roofGableOpen,
     cutRoofSegment,
     roofFaceRise,
     crossGableShapes,

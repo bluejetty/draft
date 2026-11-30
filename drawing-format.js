@@ -1451,6 +1451,15 @@ if (!window.DraftDrawingFormat) {
             ? roof.edgeHeelIn.map(value => Math.min(48, Math.max(0, number(value, 0)))) : null;
           return heel && heel.some(v => v > 0) ? { edgeHeelIn: heel } : {};
         })()),
+        // GABLE WALL ON / OFF PER EDGE (jb, 30 Nov 2026: "yes on and off
+        // for those"). true = that gable edge is OPEN: its rake board only,
+        // no gable wall under it. Kept only when it matches the ring and
+        // opens something.
+        ...((() => {
+          const open = Array.isArray(roof?.edgeOpen) && roof.edgeOpen.length === points.length
+            ? roof.edgeOpen.map(value => value === true) : null;
+          return open && open.some(Boolean) ? { edgeOpen: open } : {};
+        })()),
         // RAISE HEEL FOR THE WHOLE ROOF (jb, 28 Nov 2026), inches, + or -.
         // Kept only when it moves the roof, clamped to what the roof allows.
         ...((() => {

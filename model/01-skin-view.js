@@ -2002,9 +2002,17 @@
         };
         bands.forEach(band => {
           trace(band.quad);
+          if (band.open) {
+            ctx.save();
+            ctx.setLineDash([5, 4]);
+            ctx.stroke();
+            ctx.restore();
+            return;
+          }
           ctx.fill();
           ctx.stroke();
         });
+        if (ctx.canvas === canvas) canvas.dataset.gableWallsOpen = String(bands.filter(b => b.open).length);
         const lit = skin['draw-selected'] || '#2f8cff';
         bands.filter(picked).forEach(band => {
           trace(band.quad);

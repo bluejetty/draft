@@ -572,9 +572,9 @@
     return true;
   }
   const SHED_SAYS = {
-    bearing: 'SINGLE SLOPE 1/3: click two points along the wall the roof sits on.',
-    slope: 'SINGLE SLOPE 2/3: click the EAVE side -- the way the roof slopes down.',
-    shape: 'SINGLE SLOPE 3/3: click the roof’s outline from above, overhang and all; close on the first corner or ENTER.',
+    bearing: 'SHED ROOF 1/3: click two points along the wall the roof sits on.',
+    slope: 'SHED ROOF 2/3: click the EAVE side -- the way the roof slopes down.',
+    shape: 'SHED ROOF 3/3: click the roof’s outline from above, overhang and all; close on the first corner or ENTER.',
   };
   const GABLE_SAYS = {
     bearing: 'GABLE ROOF 1/3: click two points along the wall one eave sits on.',
@@ -805,19 +805,53 @@
   // distance out from the wall; one along it uphill stands against the taller
   // wall, a gable cut FLUSH; the rest are the sloping ends, RAKES, overhanging
   // the end wall under them where one runs within 4 ft, else flush.
+  //
+  // ONE SLOPE, ONE EAVE (jb, 30 Nov 2026: "but it has a peak - the peak
+  // should be at the wall ?(only one half)"). He clicked the HOUSE wall the
+  // porch roof leans on as its line, so the outline's back edge lay ON the
+  // line and its front edge 13 ft downhill, and both read as eaves -- a
+  // ridge down the middle. Only the edge farthest downhill is the eave; any
+  // other edge along the line is the high side, flush against the wall.
+  // Where the line was the HIGH side, the eave hangs past the nearest wall
+  // under it running along it within 4 ft, else sits flush (an open porch).
   const shedEdges = (ring, s) => {
     const G = window.DraftGeometry2D;
     const ax = s.b.x - s.a.x, az = s.b.z - s.a.z, al = Math.hypot(ax, az);
     const along = { x: ax / al, z: az / al };
     const below = shedWallsBelow();
+    const parallelOff = (p, q) => {
+      const ex = q.x - p.x, ez = q.z - p.z, el = Math.hypot(ex, ez) || 1;
+      if (Math.abs((ex / el) * along.z - (ez / el) * along.x) >= Math.sin(10 * Math.PI / 180)) return null;
+      return (((p.x + q.x) / 2) - s.a.x) * s.down.x + (((p.z + q.z) / 2) - s.a.z) * s.down.z;
+    };
+    const offs = ring.map((p, i) => parallelOff(p, ring[(i + 1) % ring.length]));
+    const downhill = offs.filter(o => o !== null && o >= -0.5);
+    const lowest = downhill.length ? Math.max(...downhill) : 0;
+    const highSide = lowest > 2 && downhill.some(o => o <= 0.5);
+    const eaveOver = (p, q) => {
+      if (!highSide) return null;
+      const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+      let over = 0, bestD = 4;
+      below.forEach(w => {
+        const wx = w.end.x - w.start.x, wz = w.end.z - w.start.z, wl = Math.hypot(wx, wz) || 1;
+        if (Math.abs((wx / wl) * along.z - (wz / wl) * along.x) > Math.sin(10 * Math.PI / 180)) return;
+        const { d, t } = G.pointToSegment(mid, w);
+        const foot = { x: w.start.x + wx * t, z: w.start.z + wz * t };
+        if (!Number.isFinite(d) || (mid.x - foot.x) * s.down.x + (mid.z - foot.z) * s.down.z < -0.01) return;
+        if (d < bestD) { bestD = d; over = d; }
+      });
+      return over;
+    };
     return ring.map((p, i) => {
       const q = ring[(i + 1) % ring.length];
       const ex = q.x - p.x, ez = q.z - p.z, el = Math.hypot(ex, ez) || 1;
       const u = { x: ex / el, z: ez / el };
       const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
-      if (Math.abs(u.x * along.z - u.z * along.x) < Math.sin(10 * Math.PI / 180)) {
-        const off = (mid.x - s.a.x) * s.down.x + (mid.z - s.a.z) * s.down.z;
-        return off >= -0.5 ? { kind: 'eave', over: Math.max(0, off) } : { kind: 'gable', over: 0 };
+      const off = offs[i];
+      if (off !== null) {
+        if (off < -0.5 || off < lowest - 0.5) return { kind: 'gable', over: 0 };
+        const over = eaveOver(p, q);
+        return { kind: 'eave', over: over === null ? Math.max(0, off) : over };
       }
       let over = 0, bestD = 4;
       below.forEach(w => {
@@ -826,7 +860,7 @@
         const { d } = G.pointToSegment(mid, w);
         if (d < bestD) { bestD = d; over = d; }
       });
-      return { kind: 'gable', over };
+      return { kind: 'gable', over, rake: true };
     });
   };
   const commitShedRoof = () => {
@@ -856,6 +890,11 @@
       drawnOn: Number(activeLevelId()),
       sourceShapeId: null,
       edges: read.map(e => e.kind),
+      // THE SLOPED SIDES START OPEN (jb, 30 Nov 2026: "can we make the
+      // standalone roofs not have the autogables for SHED roof"): no gable
+      // wall under a rake until GABLE WALL ON is picked for it. The high
+      // side against the taller wall keeps its wall.
+      ...(read.some(e => e.rake) ? { edgeOpen: read.map(e => !!e.rake) } : {}),
       overhang: Number(eave.over.toFixed(4)),
       edgeOverhang: overs,
       ...(footOk ? { footprint: foot.map(p => ({ x: p.x, y: 0, z: p.z })) } : {}),
@@ -869,7 +908,7 @@
     markDirty();
     setTool(RESTING_TOOL);
     selectPlaced('roof', roof);
-    sayOnStrip(`SINGLE SLOPE ROOF made at ${pitch}/12. Change its pitch or overhangs in PROPERTIES.`);
+    sayOnStrip(`SHED ROOF made at ${pitch}/12. Change its pitch or overhangs in PROPERTIES.`);
     return roof;
   };
   // THE GABLE ROOF ITSELF: each eave out past its own line by the eave
@@ -1147,7 +1186,7 @@
       const kind = shedRoof.kind;
       endShedRoof();
       sayOnStrip(kind === 'gable' ? 'GABLE ROOF put down.' : kind === 'piece' ? 'ROOF PIECE put down.'
-        : kind === 'hip' ? 'HIP ROOF put down.' : 'SINGLE SLOPE ROOF put down.');
+        : kind === 'hip' ? 'HIP ROOF put down.' : 'SHED ROOF put down.');
     }
   }, true);
 

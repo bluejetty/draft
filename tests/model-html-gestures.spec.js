@@ -951,7 +951,7 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // ROOF ON A STOREY ASKS WHICH ROOF (Movie, 21 Oct: "lets make a
             // POPUP ... option 1 - simple 1 slope roof"), or not now. The
             // roof it starts is the ROOF tool's own verb, already counted.
-            '1 \u00B7 SINGLE SLOPE ROOF', 'CANCEL',
+            '1 \u00B7 SHED ROOF', 'CANCEL',
             // OPTION 2, THE GABLE ROOF (Movie, 22 Oct), and its questions --
             // "for this one ASK overhang (and pitch)": the ROOF tool's own
             // verb again, so no absence row moves.

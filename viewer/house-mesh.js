@@ -3136,6 +3136,8 @@
         });
       });
       if (kind !== 'gable') continue;
+      // GABLE WALL OFF (jb, 30 Nov 2026): an open side, the rake board only.
+      if (G.roofGableOpen && G.roofGableOpen(roof, i)) continue;
       // The gable wall: on the wall line (the edge in by its overhang), from
       // the plate the roof bears on up to the underside of the roof.
       const over = Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))
