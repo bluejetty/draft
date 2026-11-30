@@ -4061,7 +4061,10 @@ if (!window.DraftRender2D) {
     // stand-off and the line the pick reads stay where they were. MODEL
     // hands it the printed height at the level's sheet scale over the 11px
     // figure; a sheet passes nothing and is unchanged.
-    const t = env && Number.isFinite(env.textScale) && env.textScale > 0 ? env.textScale : 1;
+    // AND EACH DIMENSION MAY CARRY ITS OWN TEXT SIZE on top (jb, 30 Nov
+    // 2026: "maybe change text scale in OBJ PROP"): `textSize`, 1 when absent.
+    const own = dimensionTextSize2D(dimension);
+    const t = (env && Number.isFinite(env.textScale) && env.textScale > 0 ? env.textScale : 1) * own;
     const FULL_FONT = `600 ${11 * k * t}px 'Barlow Condensed', system-ui, sans-serif`;
     const TIGHT_FONT = `600 ${8 * k * t}px 'Barlow Condensed', system-ui, sans-serif`;
     ctx.font = FULL_FONT;
@@ -4154,15 +4157,105 @@ if (!window.DraftRender2D) {
       const free = [1, 2, 3].map(row => push + row * 16 * k * t).find(p => !hits(plateAt(p)));
       if (free !== undefined) push = free;
     }
-    if (plates) plates.push(plateAt(push));
+    // ── TEXT PUT BY HAND (jb, 30 Nov 2026: "click on dim text that is in a
+    // bad spot and move the text to a better location") ─────────────────
+    //
+    // `textAt: { along, off }` is in plan feet from the middle of the DRAWN
+    // line: along it toward its end, and square to it on the side the line
+    // stands off toward. Relative to the line, so the figure rides with its
+    // dimension when the walls under it move, and lands the same distance
+    // off the line on a sheet, where the line is drawn at its record. The
+    // automatic rows above are skipped: where he put it is where it goes.
+    const midS = { x: (da.x + db.x) / 2, y: (da.y + db.y) / 2 };
+    const moved = dimensionTextAt2D(dimension);
+    let centre;
+    if (moved) {
+      const f = dimensionTextFrame2D(toS, dimension);
+      centre = f ? {
+        x: midS.x + f.alongS.x * moved.along + f.offS.x * moved.off,
+        y: midS.y + f.alongS.y * moved.along + f.offS.y * moved.off,
+      } : null;
+    }
+    if (!centre) centre = { x: midS.x + nx * push, y: midS.y + ny * push };
+    const box = (() => {
+      const c = Math.abs(Math.cos(angleT)), s = Math.abs(Math.sin(angleT));
+      const hw = (plateW * c + plateH * s) / 2, hh = (plateW * s + plateH * c) / 2;
+      return { x0: centre.x - hw, x1: centre.x + hw, y0: centre.y - hh, y1: centre.y + hh };
+    })();
+    if (plates) plates.push(box);
+    // WHERE EVERY FIGURE ENDED UP, for a page that picks by the text (MODEL
+    // hands a fresh array per paint): its middle, its slant and half its
+    // plate along and across the text.
+    if (env && Array.isArray(env.textPlates)) {
+      env.textPlates.push({ dimension, cx: centre.x, cy: centre.y, angle: angleT,
+        hw: plateW / 2, hh: plateH / 2, lineMid: midS });
+    }
+    // A LEADER BACK TO ITS LINE when the figure no longer sits on it: from
+    // the nearest point of the dimension line to the edge of the plate, so
+    // a figure carried clear of a crowded string still says which piece it
+    // reads. Thin, in the dimension's own colour, with a dot on the line.
+    if (moved) {
+      const lx = db.x - da.x, ly = db.y - da.y, ll = lx * lx + ly * ly || 1;
+      const u = Math.max(0, Math.min(1, ((centre.x - da.x) * lx + (centre.y - da.y) * ly) / ll));
+      const q = { x: da.x + lx * u, y: da.y + ly * u };
+      const vx = q.x - centre.x, vy = q.y - centre.y;
+      const ca = Math.cos(angleT), sa = Math.sin(angleT);
+      const along = vx * ca + vy * sa, across = -vx * sa + vy * ca;
+      const hw = plateW / 2, hh = plateH / 2;
+      const reach = Math.min(Math.abs(along) > 1e-9 ? hw / Math.abs(along) : Infinity,
+        Math.abs(across) > 1e-9 ? hh / Math.abs(across) : Infinity);
+      if (reach < 1 && Math.hypot(vx, vy) * (1 - reach) > 3 * k) {
+        ctx.lineWidth = 1 * k;
+        ctx.beginPath();
+        ctx.moveTo(centre.x + vx * reach, centre.y + vy * reach);
+        ctx.lineTo(q.x, q.y);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, 1.6 * k, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const ux = Math.cos(angleT), uy = Math.sin(angleT);
     labelAlongLine2D(ctx,
-      { x: da.x + nx * push, y: da.y + ny * push },
-      { x: db.x + nx * push, y: db.y + ny * push },
+      { x: centre.x - ux, y: centre.y - uy },
+      { x: centre.x + ux, y: centre.y + uy },
       label, {
         font: labelFont,
         color, background: env.colors.labelBack, offset: 0, scale: k * t,
       });
     ctx.restore();
+  }
+
+  // A DIMENSION'S HAND-PUT TEXT, or null: two finite numbers in plan feet.
+  function dimensionTextAt2D(dimension) {
+    const at = dimension && dimension.textAt;
+    if (!at || !Number.isFinite(Number(at.along)) || !Number.isFinite(Number(at.off))) return null;
+    return { along: Number(at.along), off: Number(at.off) };
+  }
+  // ITS OWN TEXT SIZE, 1 when it has none. Kept to a quarter .. four times.
+  function dimensionTextSize2D(dimension) {
+    const n = Number(dimension && dimension.textSize);
+    return Number.isFinite(n) && n >= 0.25 && n <= 4 ? n : 1;
+  }
+  // THE TWO PLAN DIRECTIONS textAt is measured in, and what one foot of each
+  // is on screen through this toS: along the record start to end, and
+  // square to it on the side the drawn line stands off toward. Null for a
+  // dimension too short to have a direction.
+  function dimensionTextFrame2D(toS, dimension) {
+    const dx = dimension.end.x - dimension.start.x, dz = dimension.end.z - dimension.start.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-9) return null;
+    const U = { x: dx / len, z: dz / len };
+    let N = { x: -U.z, z: U.x };
+    const m = { x: (dimension.start.x + dimension.end.x) / 2, y: 0, z: (dimension.start.z + dimension.end.z) / 2 };
+    const sm = toS(m);
+    const step = v => { const p = toS({ x: m.x + v.x, y: 0, z: m.z + v.z }); return { x: p.x - sm.x, y: p.y - sm.y }; };
+    const a = toS(dimension.start), b = toS(dimension.end);
+    const sl = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const n = { x: -(b.y - a.y) / sl, y: (b.x - a.x) / sl };
+    let offS = step(N);
+    if (offS.x * n.x + offS.y * n.y < 0) { N = { x: -N.x, z: -N.z }; offS = { x: -offS.x, y: -offS.y }; }
+    return { U, N, alongS: step(U), offS };
   }
 
 
@@ -5196,6 +5289,9 @@ if (!window.DraftRender2D) {
     drawBoneyardMark2D,
     drawDimension2D,
     dimensionDividePoints2D,
+    dimensionTextAt2D,
+    dimensionTextSize2D,
+    dimensionTextFrame2D,
     drawOutlines2D,
     strokeSegPath2D,
     traceSegTo2D,

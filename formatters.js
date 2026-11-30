@@ -259,8 +259,19 @@ if (!window.DraftFormatters) {
   function formatDimension(feet, drawingUnits, dimensionUnits) {
     const mode = DIMENSION_UNITS.includes(dimensionUnits) ? dimensionUnits
       : (drawingUnits === 'metric' ? 'metric' : 'imperial');
-    if (mode === 'both') return `${formatArchitecturalInches(feet * 12)} / ${formatMetres(feet)}`;
-    return formatLength(feet, mode);
+    if (mode === 'both') return `${inchesOnlyUnderAFoot(formatArchitecturalInches(feet * 12))} / ${formatMetres(feet)}`;
+    const text = formatLength(feet, mode);
+    return mode === 'imperial' ? inchesOnlyUnderAFoot(text) : text;
+  }
+  // A DIMENSION UNDER A FOOT READS IN INCHES ALONE (jb, 30 Nov 2026: "for
+  // the dims of 3 1/2" and 5 1/2" can you take off the (0'-) part"). On the
+  // dimension's figure only: every other length box keeps its feet. A piece
+  // under an inch keeps just the fraction ("0'-0 1/2"" reads 1/2").
+  function inchesOnlyUnderAFoot(text) {
+    const s = String(text);
+    if (!/^0'-/.test(s)) return s;
+    const rest = s.slice(3);
+    return /^0 \d/.test(rest) ? rest.slice(2) : rest;
   }
 
   // WHAT A TYPED LENGTH MEANS ON A METRIC DRAWING: a bare number is METRES,

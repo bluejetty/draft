@@ -344,6 +344,14 @@ if (!window.DraftDrawingFormat) {
         return { kind: r.kind, id: String(r.id).trim(), end, x: Number(r.x), z: Number(r.z) };
       };
       const startRef = ref(dimension?.startRef), endRef = ref(dimension?.endRef);
+      // ITS TEXT PUT BY HAND (jb, 30 Nov 2026): `textAt: { along, off }` in
+      // plan feet from the middle of the drawn line, and its own TEXT SIZE,
+      // a quarter to four times. Written only when present.
+      const ta = dimension?.textAt;
+      const textAt = ta && Number.isFinite(Number(ta.along)) && Number.isFinite(Number(ta.off))
+        ? { along: Number(ta.along), off: Number(ta.off) } : null;
+      const ts = Number(dimension?.textSize);
+      const textSize = Number.isFinite(ts) && ts >= 0.25 && ts <= 4 && ts !== 1 ? ts : null;
       return {
         id, start, end, levelId: dimensionLevelId, view,
         ...(layer ? { layer } : {}),
@@ -353,6 +361,8 @@ if (!window.DraftDrawingFormat) {
         ...(moved ? { moved } : {}),
         ...(startRef ? { startRef } : {}),
         ...(endRef ? { endRef } : {}),
+        ...(textAt ? { textAt } : {}),
+        ...(textSize ? { textSize } : {}),
       };
     }), env.drops).filter(Boolean);
   };

@@ -1427,6 +1427,23 @@
     });
     return best;
   };
+  // A PRESS ON A DIMENSION'S FIGURE TAKES THAT DIMENSION (jb, 30 Nov 2026:
+  // "click on dim text that is in a bad spot and move the text"). The small
+  // 3 1/2" figure stood over its own two ticks, so the press read as a DIM
+  // POINT and the piece itself could not be had. The plate as last painted,
+  // topmost (painted last) first; it beats the points under it.
+  const dimTextAt = worldPt => {
+    const s = toS(worldPt);
+    const shown = new Set(shownDimensions());
+    for (let i = dimTextPlates.length - 1; i >= 0; i -= 1) {
+      const p = dimTextPlates[i];
+      if (!shown.has(p.dimension)) continue;
+      const vx = s.x - p.cx, vy = s.y - p.cy;
+      const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
+      if (Math.abs(vx * ca + vy * sa) <= p.hw + 1 && Math.abs(-vx * sa + vy * ca) <= p.hh + 1) return p;
+    }
+    return null;
+  };
   const dimRow = grabbed => {
     const n = dimNormal(grabbed);
     const at = p => p.x * n.x + p.z * n.z;
@@ -1488,6 +1505,8 @@
     // A DIMENSION IS ANNOTATION, painted over the plan, and its line stands
     // off what it measures -- so it is asked before the walls it sits beside.
     if (filterAllows('dimension')) {
+      const figure = dimTextAt(worldPt);
+      if (figure && take({ type: 'dimension', item: figure.dimension })) return out;
       const point = dimPointAt(worldPt);
       if (point && take(point)) return out;
       const dimension = dimensionAt(worldPt);

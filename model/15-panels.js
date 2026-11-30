@@ -5364,6 +5364,19 @@
     renderObjProp();
     paint();
   };
+  // A DIMENSION'S OWN TEXT SIZE and its hand-put spot (jb, 30 Nov 2026).
+  // The sizes stepped through; 1 carries no key (drawing-format).
+  const DIM_TEXT_SIZES = Object.freeze([0.5, 0.625, 0.75, 0.875, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]);
+  const dimensionTextSizeOf = dim => window.DraftRender2D.dimensionTextSize2D(dim);
+  const writeDimensionText = (list, change) => {
+    const edits = list.map(dim => ({ item: dim, before: { ...dim } }));
+    list.forEach(change);
+    undoStack.push({ kind: 'props', edits });
+    markDirty();
+    showSelectionProps();
+    renderObjProp();
+    paint();
+  };
   const DIMENSION_UNIT_CHIPS = Object.freeze([
     { id: 'imperial', label: 'IMPERIAL' },
     { id: 'metric', label: 'METRIC' },
@@ -5493,6 +5506,52 @@
       : pieces === 1 ? 'NO SNAP ALONG THIS DIMENSION'
         : pieces === 2 ? 'ONE MIDPOINT SNAP: THE CENTRELINE' : `${pieces} EQUAL PIECES: ${pieces - 1} SNAPS ALONG IT`;
     box.append(dHint);
+    // TEXT: its size [-] N% [+], and TEXT BACK to its own spot on the line
+    // (jb, 30 Nov 2026: "click on dim text that is in a bad spot and move
+    // the text ... maybe change text scale in OBJ PROP").
+    const tTitle = document.createElement('div');
+    tTitle.className = 'props-title';
+    tTitle.textContent = 'TEXT';
+    box.append(tTitle);
+    const tRow = document.createElement('div');
+    tRow.className = 'chip-row';
+    tRow.dataset.propRow = 'dim-text';
+    const sizeNow = dims.every(d => dimensionTextSizeOf(d) === dimensionTextSizeOf(dims[0])) ? dimensionTextSizeOf(dims[0]) : null;
+    const sizeStep = by => {
+      const at = DIM_TEXT_SIZES.indexOf(sizeNow ?? 1);
+      const i = Math.min(DIM_TEXT_SIZES.length - 1, Math.max(0, (at < 0 ? DIM_TEXT_SIZES.indexOf(1) : at) + by));
+      writeDimensionText(dims, dim => { if (DIM_TEXT_SIZES[i] === 1) delete dim.textSize; else dim.textSize = DIM_TEXT_SIZES[i]; });
+    };
+    const tLess = document.createElement('button');
+    tLess.type = 'button'; tLess.className = 'sel-chip'; tLess.dataset.dimTextSize = '-1'; tLess.textContent = '−';
+    tLess.title = 'Smaller text';
+    tLess.disabled = sizeNow != null && sizeNow <= DIM_TEXT_SIZES[0];
+    tLess.addEventListener('click', () => sizeStep(-1));
+    const tShow = document.createElement('span');
+    tShow.className = 'sel-help';
+    tShow.dataset.dimTextSizeShown = '';
+    tShow.textContent = sizeNow == null ? 'DIFFER' : `${Math.round(sizeNow * 100)}%`;
+    tShow.style.minWidth = '3.5em';
+    tShow.style.textAlign = 'center';
+    const tMore = document.createElement('button');
+    tMore.type = 'button'; tMore.className = 'sel-chip'; tMore.dataset.dimTextSize = '1'; tMore.textContent = '+';
+    tMore.title = 'Bigger text';
+    tMore.disabled = sizeNow != null && sizeNow >= DIM_TEXT_SIZES[DIM_TEXT_SIZES.length - 1];
+    tMore.addEventListener('click', () => sizeStep(1));
+    const anyMoved = dims.some(d => d.textAt);
+    const back = document.createElement('button');
+    back.type = 'button'; back.className = 'sel-chip'; back.dataset.dimTextBack = ''; back.textContent = 'TEXT BACK';
+    back.title = 'Put the text back on its line, where the dimension puts it by itself';
+    back.disabled = !anyMoved;
+    back.addEventListener('click', () => writeDimensionText(dims, dim => { delete dim.textAt; }));
+    tRow.append(tLess, tShow, tMore, back);
+    box.append(tRow);
+    const tHint = document.createElement('div');
+    tHint.className = 'sel-help';
+    tHint.dataset.propRow = 'dim-text-hint';
+    tHint.textContent = anyMoved ? 'MOVED BY HAND: DRAG THE TEXT AGAIN, OR TEXT BACK'
+      : 'DRAG THE TEXT TO MOVE IT; A LEADER JOINS IT TO ITS LINE';
+    box.append(tHint);
     return { title: dims.length > 1 ? 'DIMENSIONS' : 'DIMENSION', node: box };
   };
   const setObjOpen = on => {
