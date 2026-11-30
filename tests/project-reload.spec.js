@@ -67,16 +67,18 @@ const r3 = n => Math.round(n * 1000) / 1000;
 
 test('the BONE on a standing house reloads it to the PROJECT numbers', async ({ page }) => {
   await openProject(page, drawn());
-  // The page says ICF at 9' on MAIN FL, ICF under it, a 6/12 roof -- and the
-  // drawn walls stand at the tool's 8' 2x6 and the roof at 4/12, which no
-  // save follows.
+  // The page says ICF at 9' on MAIN FL, ICF under it, a 6/12 roof. The
+  // tool's 8'-0" walls follow the new height as it is typed (jb, 30 Nov
+  // 2026: an 8'-0" wall is on PROJECT); their 2x6 and the roof's 4/12 wait
+  // for the BONE.
   await page.locator('[data-detail-input="wallType-3"]').selectOption('icf');
   await typeIn(page, 'wallHeight-3', `9'-0"`);
   await page.locator('[data-detail-input="fdnWallType"]').selectOption('icf');
   await expect(page.locator('[data-detail-input="pitch"]')).toHaveValue('6');
   await expect.poll(async () => (await stored(page)).levelAssemblies?.[1]?.wallType).toBe('icf');
   let d = await stored(page);
-  expect(d.walls.find(w => w.id === 'w1').topHeight).toBe(8);
+  expect(d.walls.find(w => w.id === 'w1').topHeight).toBe(9);
+  expect(d.walls.find(w => w.id === 'w1').wallType).toBe('stud_2x6');
   expect(d.roofs.find(r => r.id === 'r1').pitch).toBe(4);
 
   await page.locator('#bone').click();
