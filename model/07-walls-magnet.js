@@ -960,8 +960,27 @@
   // faces (neon); and where any two runs cross with no node there is a
   // corner that acts like one (yellow). One list each, read by the draw,
   // the drag and the paint alike.
-  const loopsHere = () => [...floors(), ...roofs(), ...outlines(), ...shapes()]
+  const loopsHere = () => [...floors(), ...roofs(), ...outlines(), ...shapes(), ...deckEdgesShown()]
     .filter(item => Array.isArray(item?.points) && item.points.length >= 3);
+  // AND A DECK'S OUTLINE WHERE THE WALLS PLAN DRAWS IT (jb, 30 Nov 2026:
+  // "when i grab the colum snap i try to place it at the corner of the
+  // floor, but a snap isn't appearing there (corner of deck floor)"). The
+  // deck is drawn on its FLOOR LAYOUT, where its corners and edges already
+  // catch; the walls plan shows the same outline (model/01 paintDeckEdges)
+  // but only as ink, so a post moved there to the deck's corner found
+  // nothing. Its corners are nodes and its edges faces here too -- caught,
+  // never picked: the deck is still edited on its layout.
+  let deckEdgeCache = { key: null, list: [] };
+  const deckEdgesShown = () => {
+    const G = window.DraftGeometry2D;
+    if (!drawing || !G?.deckFloors || activeViewId() !== 'plan') return [];
+    const key = `${modelEpoch}|${activeLevelId()}`;
+    if (deckEdgeCache.key === key) return deckEdgeCache.list;
+    const levelId = Number(activeLevelId());
+    const own = (drawing.floors || []).filter(f => f && Number(f.levelId) === levelId && (f.view || 'floor') === 'floor');
+    deckEdgeCache = { key, list: own.length ? G.deckFloors(own, drawing.walls || []) : [] };
+    return deckEdgeCache.list;
+  };
   const loopCorners = () => loopsHere().flatMap(item => item.points
     .filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.z)));
   const loopEdges = () => loopsHere().flatMap(item => item.points.map((p, i) =>
