@@ -3635,7 +3635,8 @@
     const near = line ? G.pointToSegment(worldPt, { start: line.a, end: line.b }).d <= SELECT_GRAB_PX / view.scale : false;
     if (!near) {
       // ONE PRESS PICKS IT: no roof to pick first, no edge after.
-      if (!filterAllows('roof') || !gableWallRoofs().length) return null;
+      // A GABLE WALL IS A ROOF'S AND A WALL, so either filter lets it through.
+      if (!(filterAllows('roof') || filterAllows('wall')) || !gableWallRoofs().length) return null;
       const band = gableWallBandAt(worldPt);
       if (!band) return null;
       lone = band.roof; index = band.index; line = roofWallLine(lone, index);

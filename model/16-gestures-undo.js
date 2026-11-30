@@ -556,7 +556,13 @@
     if (!hoverName) return;
     if (e.pointerType === 'touch' || hoverBusy() || !drawing) { hideHoverName(); return; }
     const rect = canvas.getBoundingClientRect();
-    const says = hitSays(hitAt(toWorld(e.clientX - rect.left, e.clientY - rect.top)));
+    const overAt = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+    // A GABLE WALL SAYS WHAT A PRESS ON IT DOES (jb, 30 Nov 2026: "the
+    // gables are there but can't select or move them").
+    const gableOver = activeTool === RESTING_TOOL && typeof gableWallBandAt === 'function'
+      && gableWallRoofs().length ? gableWallBandAt(overAt) : null;
+    canvas.classList.toggle('over-gable-wall', Boolean(gableOver));
+    const says = gableOver ? 'GABLE WALL -- press and drag in or out' : hitSays(hitAt(overAt));
     if (!says) { hideHoverName(); return; }
     hoverName.textContent = says;
     // BESIDE THE CURSOR, not under it, and flipped near the right edge so the
