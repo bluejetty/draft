@@ -950,13 +950,22 @@
     // edges either side stretch along their own lines, and one that runs
     // in line with it (the other half of a BREAK) gets a JOG corner
     // instead of a tilt. slideLoopEdge has the rule.
-    const edgeHeld = shapedTag && loopKind !== 'roomtag' ? roomEdgeAt(shapedTag, at) : null;
+    // AND A ROOM TAG'S FLOOR AREA (jb, 30 Nov 2026: "if i grab near middle
+    // (but not on the seperation notch) push and pull it parellel", "like
+    // the walls"). Its corners may be a wall's own node or linked to a
+    // wall's corner; the two the push carries off become plain points (the
+    // others keep their links), and one set down on a node or a wall's
+    // corner takes it again on the release (roomEdgeRelink).
+    const edgeHeld = shapedTag ? roomEdgeAt(shapedTag, at) : null;
     if (edgeHeld != null) {
       moveDrag = {
         kind: 'roomedge', loopKind, tag: shapedTag, before: { ...shapedTag, points: shapedTag.points.slice() },
         points: shapedTag.points.slice(), index: edgeHeld,
         grab: at, sx: e.clientX, sy: e.clientY, active: false, moved: false,
       };
+      // A ROOM'S RING SHARES WALL NODES: keeping those in the magnet's
+      // "own" list would take the walls standing on them out of reach.
+      if (loopKind === 'roomtag') moveDrag.magnet = magnetExcluding(shapedTag.points.filter(p => !wallsOnCorner(p).length));
       canvas.setPointerCapture(e.pointerId);
       return;
     }
@@ -1987,7 +1996,7 @@
         if (md.kind === 'roomedge') {
           const tag = md.tag;
           if (md.moved) {
-            const pts = tidyLoop(md.points);
+            const pts = md.loopKind === 'roomtag' ? roomEdgeRelink(md, tidyLoop(md.points)) : tidyLoop(md.points);
             const crossed = window.DraftGeometry2D.selfIntersects(pts);
             // PULLED ACROSS ITSELF, IT IS TWO (jb, 14 Nov 2026, ArchiCAD's
             // way): the lobes become their own shapes or floors, both picked.
@@ -2006,7 +2015,7 @@
               markDirty();
               const jogged = pts.length > md.before.points.length;
               sayOnStrip(`Edge ${md.dist > 0 ? 'pushed' : 'pulled'} ${feetLabel(Math.abs(md.dist))}${jogged ? ', a jog made at the break' : ''} — `
-                + `${md.loopKind === 'floor' ? 'the floor' : md.loopKind === 'ground' ? 'the ground' : 'the shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}. UNDO puts it back.`);
+                + `${md.loopKind === 'roomtag' ? (tag.name || 'the room') : md.loopKind === 'floor' ? 'the floor' : md.loopKind === 'ground' ? 'the ground' : 'the shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}. UNDO puts it back.`);
             }
           } else {
             tag.points = md.before.points;
