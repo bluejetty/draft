@@ -291,6 +291,8 @@
     const feet = parsed.inches / 12;
     const m = moveTyped;
     if (m.opening) return slideByTyped(m, feet);
+    // A GABLE END'S OVERHANG (model/15, jb 30 Nov 2026): a minus is fine there.
+    if (m.roofEnd) return roofEndByTyped(m, feet);
     if (m.drag) return dragByTyped(m, feet);
     const wx = m.way ? m.way.x : m.dx, wz = m.way ? m.way.z : m.dz;
     const len = Math.hypot(wx, wz);
