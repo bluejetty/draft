@@ -2234,7 +2234,9 @@
     wrap.append(title('CEILING'));
     const kinds = document.createElement('div');
     kinds.className = 'chip-row';
-    [['flat', 'FLAT'], ['tray', 'TRAY'], ['vault', 'VAULT']].forEach(([id, label]) => {
+    // BULKHEAD built down, HOLE the part of a bulkhead left at the ceiling
+    // (jb, 30 Nov 2026: "TRAY up cavity / BULKHEAD down").
+    [['flat', 'FLAT'], ['tray', 'TRAY'], ['vault', 'VAULT'], ['drop', 'BULKHEAD'], ['hole', 'HOLE']].forEach(([id, label]) => {
       kinds.append(chip({ shapeCeiling: id }, label, kind === id, () => {
         if (kind === id) return;
         writeCeilings(shapes, now => (id === 'flat' ? null : now?.kind === id ? now : { kind: id }));
@@ -2286,6 +2288,7 @@
         wrap.append(inchBox({ ceilingDrop: '' }, 'DROPPED', same(s => s.ceiling.dropIn), 'dropIn'));
       }
     }
+    if (kind === 'drop') wrap.append(inchBox({ ceilingDrop: '' }, 'DOWN', same(s => s.ceiling.dropIn), 'dropIn'));
     if (kind === 'vault') {
       const slope = same(s => s.ceiling.slope);
       const row = document.createElement('div');

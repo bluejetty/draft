@@ -1033,7 +1033,7 @@
         btn.className = 'tool-key';
         btn.dataset.ceilingKey = '';
         btn.setAttribute('aria-pressed', 'false');
-        btn.title = 'CEILING — FLAT, TRAYS and VAULTS on the CEILING plan.';
+        btn.title = 'CEILING — FLAT, TRAYS, VAULTS and BULKHEADS on the CEILING plan.';
         const letter = document.createElement('span');
         letter.dataset.toolLetter = '';
         const label = document.createElement('span');
@@ -1142,8 +1142,9 @@
   // is up. The pop-up only adds the other two. What each choice makes is
   // model/11's floorChoice; which tool it rides on is here.
   // TRAY and VAULT ride the SHAPE tool too, off the CEILING key below.
-  const FLOOR_CHOICE_TOOL = { floor: 'floor', deck: 'floor', flooring: 'shape', tray: 'shape', vault: 'shape' };
-  const CEILING_CHOICES = new Set(['tray', 'vault']);
+  const FLOOR_CHOICE_TOOL = { floor: 'floor', deck: 'floor', flooring: 'shape', tray: 'shape', vault: 'shape', hole: 'shape' };
+  // BULKHEAD fills the ceiling, then arms HOLE: the holes cut in it.
+  const CEILING_CHOICES = new Set(['tray', 'vault', 'hole']);
   const FLOOR_CHOICE_SAY = {
     floor: 'FLOOR — click the corners, double-click or click the first corner to close.',
     deck: 'DECK — click the corners; each floor it closes is a deck (2x10 joists, 3/4" boards, a step down).',
@@ -1164,7 +1165,7 @@
     if (ceilKey) ceilKey.setAttribute('aria-pressed', String(!!ceilingArmed));
     if (ceilingArmed) document.querySelector('[data-tool-key="shape"]')?.setAttribute('aria-pressed', 'false');
     ceilingPopEl()?.querySelectorAll('[data-ceiling-pop-choice]').forEach(btn => {
-      btn.classList.toggle('lit', btn.dataset.ceilingPopChoice === ceilingArmed);
+      btn.classList.toggle('lit', btn.dataset.ceilingPopChoice === (ceilingArmed === 'hole' ? 'drop' : ceilingArmed));
     });
     if (key) {
       if (armedChoice && armedChoice !== 'floor') key.dataset.floorChoice = armedChoice;
@@ -1273,6 +1274,7 @@
   const CEILING_CHOICE_SAY = {
     tray: 'TRAYS — click the corners of the tray, close on the first. It is RAISED 12" (a tray built into the trusses); pick DROP EDGES on its panel for a framed-down band.',
     vault: 'VAULTS — click the corners of the vaulted area, close on the first. It rises at half the roof’s pitch (scissor trusses); pick FOLLOW ROOF on its panel for the roof’s own.',
+    hole: 'BULKHEAD — the ceiling is built down 12" to the inside of the outside walls. Click the corners of each hole to leave at the ceiling height; drag the bulkhead\u2019s corners in to keep it to a few rooms.',
   };
   function ceilingPopEl() { return document.getElementById('ceiling-pop'); }
   const ceilingKey = () => document.querySelector('[data-ceiling-key]');
@@ -1312,6 +1314,30 @@
     goToLevel(id);
     return Number(activeLevelId()) === id;
   };
+  // THE BULKHEAD FILL, once: a CEILING plan that has a bulkhead keeps it
+  // (the drafter may have dragged it in). False when there are no walls on
+  // the top floor to fill to.
+  const fillCeilingBulkhead = () => {
+    drawing.shapes = drawing.shapes || [];
+    const has = drawing.shapes.some(s => s && Number(s.levelId) === 6 && s.ceiling?.kind === 'drop');
+    if (has) return true;
+    const G = window.DraftGeometry2D, F = window.DraftDrawingFormat;
+    const rings = G?.ceilingFillRings ? G.ceilingFillRings(drawing) : [];
+    if (!rings.length) {
+      sayOnStrip('BULKHEAD fills the ceiling to the outside walls of the top floor — draw its walls first.');
+      return false;
+    }
+    rings.forEach(ring => addItem(drawing.shapes, {
+      id: newDrawingItemId('shape'),
+      points: ring.map(p => ({ x: p.x, z: p.z })),
+      levelId: 6,
+      sourceLevelId: null,
+      flooring: null,
+      layer: 'SHAPE',
+      ceiling: F?.ceilingOf ? F.ceilingOf({ kind: 'drop' }) : { kind: 'drop', dropIn: 12 },
+    }));
+    return true;
+  };
   const pickCeilingChoice = choice => {
     closeCeilingPop();
     if (choice === 'flat') {
@@ -1323,6 +1349,20 @@
         sayOnStrip('FLAT — the whole ceiling sits flat at the wall plate, so there is nothing to draw. Select a tray or a vault and pick FLAT to put it back flat.');
       }
       return;
+    }
+    // BULKHEAD (jb, 30 Nov 2026: "when he clicks on it fill in the ceiling
+    // and allow him to draw the tray holes" -- "TRAY up cavity / BULKHEAD
+    // down"): the first press fills the CEILING plan with one bulkhead per
+    // block of rooms, to the inside of the outside walls, an ordinary shape
+    // to drag in; then each loop drawn is a HOLE in it.
+    if (choice === 'drop') {
+      if (typeof detailsToolRefused === 'function' && detailsToolRefused('shape')) {
+        sayOnStrip('BULKHEADS are not in a DETAILS LIBRARY.');
+        return;
+      }
+      if (!toCeilingPlan()) return;
+      if (!fillCeilingBulkhead()) return;
+      choice = 'hole';
     }
     if (!CEILING_CHOICES.has(choice)) return;
     if (typeof detailsToolRefused === 'function' && detailsToolRefused('shape')) {

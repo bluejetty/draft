@@ -173,7 +173,7 @@ test('MODEL: CEILING beside FLOOR offers FLAT, TRAYS, VAULTS; TRAYS goes to the 
   expect(after).toBe(true);
   await key.hover();
   await expect(p.locator('#ceiling-pop')).toBeVisible();
-  await expect(p.locator('#ceiling-pop button')).toHaveText(['FLAT', 'TRAYS', 'VAULTS']);
+  await expect(p.locator('#ceiling-pop button')).toHaveText(['FLAT', 'TRAYS', 'VAULTS', 'BULKHEAD']);
   await choice(p, 'tray').click();
   expect(await p.evaluate(() => [Number(activeLevelId()), activeTool, floorChoice])).toEqual([6, 'shape', 'tray']);
   await expect(key).toHaveAttribute('aria-pressed', 'true');

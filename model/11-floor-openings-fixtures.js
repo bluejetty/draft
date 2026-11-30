@@ -279,7 +279,7 @@
   const commitCeiling = (loop, kind) => {
     const { levelId } = onActiveLevel();
     if (Number(levelId) !== 6) {
-      sayOnStrip(`${kind === 'vault' ? 'VAULTS' : 'TRAYS'} go on the CEILING plan — press CEILING to go there.`);
+      sayOnStrip(`${kind === 'vault' ? 'VAULTS' : kind === 'hole' ? 'BULKHEADS' : 'TRAYS'} go on the CEILING plan — press CEILING to go there.`);
       return null;
     }
     const F = window.DraftDrawingFormat;
@@ -296,7 +296,9 @@
     shapeCorners = [];
     markLoopClosed(loop[0]);
     selectPlaced('shape', shape);
-    sayOnStrip(kind === 'vault'
+    sayOnStrip(kind === 'hole'
+      ? 'HOLE cut in the bulkhead, at the ceiling height. Drag it to move it; press for the next one.'
+      : kind === 'vault'
       ? 'VAULT drawn, at half the roof\u2019s pitch. FOLLOW ROOF is on its panel; press for the next one.'
       : 'TRAY drawn, RAISED 12". DROP EDGES and the heights are on its panel; press for the next one.');
     markDirty();
@@ -318,7 +320,7 @@
     if (floorChoice === 'flooring') return commitFlooring(loop);
     // THE PROPERTY LINE drawn with these corners (model/24).
     if (window.ModelGround?.takesShapeLoop()) return window.ModelGround.commitLot(loop);
-    if (floorChoice === 'tray' || floorChoice === 'vault') return commitCeiling(loop, floorChoice);
+    if (floorChoice === 'tray' || floorChoice === 'vault' || floorChoice === 'hole') return commitCeiling(loop, floorChoice);
     const { levelId } = onActiveLevel();
     drawing.shapes = drawing.shapes || [];
     const shape = addItem(drawing.shapes, {
