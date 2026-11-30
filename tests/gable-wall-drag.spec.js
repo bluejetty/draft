@@ -64,6 +64,29 @@ test('dragged in, the porch gable catches the outside face of the wall below; th
   expect(errors).toEqual([]);
 });
 
+test('the porch gable is drawn on the ROOF plan where 3D stands it, and one press-and-drag moves it back', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  const { at } = await open(page, TIMBER());
+  // Three gable walls drawn: the main roof's two ends and the porch's.
+  await expect(page.locator('#plan')).toHaveAttribute('data-gable-walls', '3');
+  const bands = await page.evaluate(() => gableWallBands().map(b => [b.roof.id, b.index, b.a.x, b.b.x]));
+  expect(bands).toContainEqual(['roof-64', 2, 2, 2]);
+  // Nothing picked: press on the porch gable band (just inside its edge) and drag back.
+  await page.mouse.click(...at(-20, -30));
+  await page.waitForTimeout(120);
+  await drag(page, at, [1.95, -6.5], [0.1, -6.5]);
+  expect((await porch(page)).edgeOverhang).toEqual([0, 0, 2, 0]);
+  expect(await page.evaluate(() => [selection.map(e => e.item.id), roofEdgeIdx])).toEqual([['roof-64'], 2]);
+  await expect(page.locator('[data-roof-wall="gable"]')).toHaveText('GABLE WALL');
+  // A press that never travels just picks it.
+  await page.mouse.click(...at(-20, -30));
+  await page.mouse.click(...at(-1.15, -16));
+  await page.waitForTimeout(120);
+  expect(await page.evaluate(() => [selection.map(e => e.item.id), roofEdgeIdx])).toEqual([['roof-61'], 3]);
+  expect(errors).toEqual([]);
+});
+
 test('dragged out past the roof edge, the edge comes out with it', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -101,15 +124,17 @@ test('ON THE WALL BELOW brings a gable out when the wall\'s outside face is past
   expect(now.edgeOverhang).toEqual([0, 0, 0, 0]);
 });
 
-test('the CEILING plan shows each gable wall, grey and dashed, where it stands', async ({ page }) => {
-  const f = TIMBER();
-  f.roofs.find(roof => roof.id === 'roof-64').edgeOverhang = [0, 0, 2, 0];
-  await open(page, f, 6);
-  const lines = await page.evaluate(() => ceilingGableWallLines()
+test('the CEILING plan shows each gable wall as a wall where it stands, and drags it like the ROOF plan', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  const { at } = await open(page, TIMBER(), 6);
+  await expect(page.locator('#plan')).toHaveAttribute('data-gable-walls', '3');
+  const lines = await page.evaluate(() => gableWallBands(gableWallRoofs())
     .map(l => [l.roof.id, Math.round(l.a.x * 100) / 100, Math.round(l.b.x * 100) / 100]));
-  // The main roof's two gable ends and the porch's, set back onto x = 0.
-  expect(lines).toContainEqual(['roof-64', 0, 0]);
+  expect(lines).toContainEqual(['roof-64', 2, 2]);
   expect(lines.filter(l => l[0] === 'roof-61').length).toBe(2);
-  // Not on the 2nd floor plan.
-  await page.goto('about:blank');
+  // Each belongs to its own roof: the porch's gable moves the porch roof.
+  await drag(page, at, [1.95, -6.5], [0.1, -6.5]);
+  expect((await porch(page)).edgeOverhang).toEqual([0, 0, 2, 0]);
+  expect(errors).toEqual([]);
 });

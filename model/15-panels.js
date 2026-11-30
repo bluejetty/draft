@@ -3579,17 +3579,76 @@
   };
   // ── THE GABLE WALL'S DRAG (model/16 moveDrag kind 'gablewall') ─────────
   // The press: on the wall line of the picked roof's picked GABLE edge.
+  // THE GABLE WALL AS THE ROOF PLAN DRAWS IT (jb, 30 Nov 2026: "it doesn't
+  // appear on the plan as it does in the 3D i want the ones on the plan to
+  // be the one on the 3D so i can edit it on the plan and the 3D will
+  // change"): the 3D's own gable slab (viewer/house-mesh.js GABLE_THICK_FT,
+  // 5 1/2") stood on the edge's wall line and run inward. Every GABLE edge
+  // of every roof on the ROOF plan; { roof, index, a, b, quad } in world ft.
+  const GABLE_WALL_THICK_FT = 5.5 / 12;
+  const gableWallBands = (list = roofs()) => list.flatMap(roof => {
+    const pts = roof?.points || [];
+    if (pts.length < 3) return [];
+    const sign = ringArea(pts) > 0 ? 1 : -1;
+    return pts.map((_, index) => {
+      if (roofEdgeKind(roof.edges?.[index]) !== 'gable') return null;
+      const line = roofWallLine(roof, index);
+      if (!line) return null;
+      const { a, b } = line;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (!(len > 1e-6)) return null;
+      const t = GABLE_WALL_THICK_FT;
+      const ix = -(b.z - a.z) / len * sign * t, iz = (b.x - a.x) / len * sign * t;
+      return { roof, index, a, b, quad: [a, b, { x: b.x + ix, z: b.z + iz }, { x: a.x + ix, z: a.z + iz }] };
+    }).filter(Boolean);
+  });
+  // A press on a gable wall band (or within grab of its line), nearest first.
+  // The roofs whose gable walls this plan shows: the ROOF plan's own, and
+  // on the CEILING plan the ROOF level's (jb, 30 Nov 2026: "maybe the
+  // 'gables on the ceiling and roof plan can act like WALLS").
+  const gableWallRoofs = () => {
+    const lv = Number(activeLevelId());
+    if (lv === ROOF_LEVEL_ID) return roofs();
+    const LV = window.DraftLayerViews;
+    if (LV && lv === LV.CEILING_LEVEL_ID) {
+      return (drawing?.roofs || []).filter(roof => Number(roof?.levelId) === ROOF_LEVEL_ID);
+    }
+    return [];
+  };
+  const gableWallBandAt = worldPt => {
+    const G = window.DraftGeometry2D;
+    const reach = SELECT_GRAB_PX / view.scale;
+    let best = null;
+    gableWallBands(gableWallRoofs()).forEach(band => {
+      const mid = { a: { x: (band.quad[0].x + band.quad[3].x) / 2, z: (band.quad[0].z + band.quad[3].z) / 2 },
+        b: { x: (band.quad[1].x + band.quad[2].x) / 2, z: (band.quad[1].z + band.quad[2].z) / 2 } };
+      const { d } = G.pointToSegment(worldPt, { start: mid.a, end: mid.b });
+      if (d <= reach + GABLE_WALL_THICK_FT / 2 && (!best || d < best.d)) best = { ...band, d };
+    });
+    return best;
+  };
   const gableWallGrab = worldPt => {
     const G = window.DraftGeometry2D;
-    const lone = selection.length === 1 && selection[0].type === 'roof' ? selection[0].item : null;
-    const index = roofEdgeIdx;
-    if (!lone || index == null || roofEdgeKind(lone.edges?.[index]) !== 'gable') return null;
-    const line = roofWallLine(lone, index);
+    let lone = selection.length === 1 && selection[0].type === 'roof' ? selection[0].item : null;
+    let index = roofEdgeIdx;
+    let line = lone && index != null && roofEdgeKind(lone.edges?.[index]) === 'gable' ? roofWallLine(lone, index) : null;
+    const near = line ? G.pointToSegment(worldPt, { start: line.a, end: line.b }).d <= SELECT_GRAB_PX / view.scale : false;
+    if (!near) {
+      // ONE PRESS PICKS IT: no roof to pick first, no edge after.
+      if (!filterAllows('roof') || !gableWallRoofs().length) return null;
+      const band = gableWallBandAt(worldPt);
+      if (!band) return null;
+      lone = band.roof; index = band.index; line = roofWallLine(lone, index);
+      roofEdgeIdx = index;
+      roofEdgeClick = null;
+      roofWallPicked = true;
+      setSelection([{ type: 'roof', item: lone }]);
+      sayOnStrip('GABLE WALL picked -- drag it in or out; it catches the outside face of the wall below. OBJ / PROP has SET BACK and ON THE WALL BELOW.');
+    }
     if (!line) return null;
-    const { d } = G.pointToSegment(worldPt, { start: line.a, end: line.b });
-    if (!(d <= SELECT_GRAB_PX / view.scale)) return null;
     const pts = lone.points.map(pt => ({ x: pt.x, z: pt.z }));
     const overs = roofOverhangs(lone);
+    // (an edge just picked here: a ring, fresh)
     const ring = overs.some(v => v > 0) ? G.offsetOutlineVariable(pts, overs.map(v => -v)) : pts;
     return {
       roof: lone, index, before: { ...lone }, from: overs[index] || 0,
