@@ -42,7 +42,7 @@ test('TIMBERHOUSE main floor: a 3 1/2" figure sits just off its own string, not 
   const outer = across.find(s => s.text === '40\'-6"');
   expect(onLine).toBeTruthy();
   expect(outer).toBeTruthy();
-  const small = across.filter(s => s.text === '0\'-3 1/2"' && Math.abs(s.y - onLine.y) < 40 * rows.t);
+  const small = across.filter(s => s.text === '3 1/2"' && Math.abs(s.y - onLine.y) < 40 * rows.t);
   expect(small.length).toBeGreaterThan(0);
   small.forEach(s => {
     // The close row: 10 x the text scale off its line (render-2d), not 26.

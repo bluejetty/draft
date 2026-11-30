@@ -344,6 +344,14 @@ if (!window.DraftDrawingFormat) {
         return { kind: r.kind, id: String(r.id).trim(), end, x: Number(r.x), z: Number(r.z) };
       };
       const startRef = ref(dimension?.startRef), endRef = ref(dimension?.endRef);
+      // ITS TEXT PUT BY HAND (jb, 30 Nov 2026): `textAt: { along, off }` in
+      // plan feet from the middle of the drawn line, and its own TEXT SIZE,
+      // a quarter to four times. Written only when present.
+      const ta = dimension?.textAt;
+      const textAt = ta && Number.isFinite(Number(ta.along)) && Number.isFinite(Number(ta.off))
+        ? { along: Number(ta.along), off: Number(ta.off) } : null;
+      const ts = Number(dimension?.textSize);
+      const textSize = Number.isFinite(ts) && ts >= 0.25 && ts <= 4 && ts !== 1 ? ts : null;
       return {
         id, start, end, levelId: dimensionLevelId, view,
         ...(layer ? { layer } : {}),
@@ -353,6 +361,8 @@ if (!window.DraftDrawingFormat) {
         ...(moved ? { moved } : {}),
         ...(startRef ? { startRef } : {}),
         ...(endRef ? { endRef } : {}),
+        ...(textAt ? { textAt } : {}),
+        ...(textSize ? { textSize } : {}),
       };
     }), env.drops).filter(Boolean);
   };
@@ -1232,9 +1242,17 @@ if (!window.DraftDrawingFormat) {
   //   { kind: 'vault', slope: 'half' | 'follow' }     -- rises from every edge,
   //                                                     half the roof's pitch (scissor
   //                                                     truss) or the roof's own
+  //   { kind: 'drop', dropIn }                        -- a BULKHEAD: the area itself
+  //                                                     is built down (jb, 30 Nov 2026:
+  //                                                     "when he clicks on it fill in the
+  //                                                     ceiling and allow him to draw the
+  //                                                     tray holes" -- "TRAY up cavity /
+  //                                                     BULKHEAD down")
+  //   { kind: 'hole' }                                -- a HOLE cut in a bulkhead,
+  //                                                     left at the plate
   // FLAT is every other part of the ceiling, at the plate, and has no record.
   // The defaults are jb's: raised 12", a 2'-0" band dropped 12", half pitch.
-  const CEILING_KINDS = Object.freeze(['tray', 'vault']);
+  const CEILING_KINDS = Object.freeze(['tray', 'vault', 'drop', 'hole']);
   const CEILING_DEFAULTS = Object.freeze({ riseIn: 12, bandIn: 24, dropIn: 12 });
   const ceilingInches = (value, fallback, lo, hi) => {
     const n = Number(value);
@@ -1243,6 +1261,10 @@ if (!window.DraftDrawingFormat) {
   const ceilingOf = raw => {
     if (!raw || typeof raw !== 'object' || !CEILING_KINDS.includes(raw.kind)) return null;
     if (raw.kind === 'vault') return { kind: 'vault', slope: raw.slope === 'follow' ? 'follow' : 'half' };
+    if (raw.kind === 'drop') {
+      return { kind: 'drop', dropIn: ceilingInches(raw.dropIn, CEILING_DEFAULTS.dropIn, 1, 48) };
+    }
+    if (raw.kind === 'hole') return { kind: 'hole' };
     return raw.edges === 'drop'
       ? { kind: 'tray', edges: 'drop',
         bandIn: ceilingInches(raw.bandIn, CEILING_DEFAULTS.bandIn, 6, 96),

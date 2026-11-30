@@ -1582,6 +1582,32 @@
       end[axis] += m.by;
       dimension.moved = { axis, from: m.from, by: m.by };
     };
+    // A FIGURE PUT BY HAND STAYS PUT (jb, 30 Nov 2026), and its own TEXT
+    // SIZE with it: a fresh piece takes them from the piece it replaces --
+    // the same ends first, else (a wall moved and the string with it) the
+    // nearest piece of the same layer, direction and length within 3 ft.
+    const withText = removed.filter(d => d.textAt || d.textSize);
+    const claimed = new Set();
+    const keepText = dimension => {
+      if (!withText.length) return;
+      const len = d => Math.hypot(d.end.x - d.start.x, d.end.z - d.start.z);
+      const dir = d => { const l = len(d) || 1; return { x: (d.end.x - d.start.x) / l, z: (d.end.z - d.start.z) / l }; };
+      const mid = d => ({ x: (d.start.x + d.end.x) / 2, z: (d.start.z + d.end.z) / 2 });
+      const near = (p, q, tol) => Math.abs(p.x - q.x) < tol && Math.abs(p.z - q.z) < tol;
+      const free = withText.filter(d => !claimed.has(d) && d.layer === dimension.layer);
+      let from = free.find(d => near(d.start, dimension.start, 0.01) && near(d.end, dimension.end, 0.01));
+      if (!from) {
+        const u = dir(dimension), m = mid(dimension);
+        from = free.filter(d => Math.abs(len(d) - len(dimension)) < 0.01
+          && Math.abs(Math.abs(dir(d).x * u.x + dir(d).z * u.z) - 1) < 1e-6)
+          .map(d => ({ d, gap: Math.hypot(mid(d).x - m.x, mid(d).z - m.z) }))
+          .filter(o => o.gap < 3).sort((a, b) => a.gap - b.gap)[0]?.d;
+      }
+      if (!from) return;
+      claimed.add(from);
+      if (from.textAt) dimension.textAt = { ...from.textAt };
+      if (from.textSize) dimension.textSize = from.textSize;
+    };
     allSegments.forEach(segment => {
       // THE srcIds ARE DROPPED, AND THAT IS A REAL LOSS RATHER THAN A TIDY-UP.
       // The module returns srcStartId/srcEndId so the old page can link each
@@ -1608,6 +1634,7 @@
         auto: true,
       };
       keepMove(dimension);
+      keepText(dimension);
       drawing.dimensions.push(dimension);
       made.push(dimension);
     });

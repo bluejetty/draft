@@ -1016,7 +1016,7 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // THE CEILING KEY'S POP-UP (jb, 29 Nov 2026: "FLAT, TRAYS,
             // VAULTS"): TRAYS and VAULTS arm SHAPE's corners on the CEILING
             // plan, FLAT puts a picked one back, so no absence row moves.
-            'FLAT', 'TRAYS', 'VAULTS',
+            'FLAT', 'TRAYS', 'VAULTS', 'BULKHEAD',
             // THE SINK CHIP'S POP-UP (jb, 27 Nov 2026): "one SINK button but
             // when user scolls over offers the 4 buttons". Each arms the
             // FIXTURE tool with that sink, as the chips they replaced did, so

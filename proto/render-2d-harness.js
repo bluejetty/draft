@@ -2274,6 +2274,50 @@ suite('dimensionDividePoints2D', 'N pieces are N-1 equal divisions, 1 is none, j
   expect('no record is no points', R.dimensionDividePoints2D(null).length, 0);
 });
 
+// ── TEXT PUT BY HAND (jb, 30 Nov 2026: "click on dim text that is in a bad
+// spot and move the text to a better location") ──
+// toS is 10 px a foot, +z down the screen: a 10' run along +x draws its
+// line 19 px below, its middle at (450, 319), and +off runs down the screen.
+suite('dimensionTextAt2D', 'two finite numbers or nothing', R => {
+  expect('none', R.dimensionTextAt2D({}), null);
+  expect('junk', R.dimensionTextAt2D({ textAt: { along: 'x', off: 1 } }), null);
+  expect('kept', JSON.stringify(R.dimensionTextAt2D({ textAt: { along: '2', off: -3 } })), '{"along":2,"off":-3}');
+  expect('no record', R.dimensionTextAt2D(null), null);
+});
+suite('dimensionTextSize2D', 'its own size, a quarter to four times, else 1', R => {
+  expect('none', R.dimensionTextSize2D({}), 1);
+  expect('kept', R.dimensionTextSize2D({ textSize: 1.5 }), 1.5);
+  expect('too small', R.dimensionTextSize2D({ textSize: 0.1 }), 1);
+  expect('too big', R.dimensionTextSize2D({ textSize: 5 }), 1);
+  expect('no record', R.dimensionTextSize2D(null), 1);
+});
+suite('dimensionTextFrame2D', 'along the record, off toward the side the line stands', R => {
+  const f = R.dimensionTextFrame2D(toS, { start: { x: 0, z: 0 }, end: { x: 10, z: 0 } });
+  expect('along', JSON.stringify(f.alongS), '{"x":10,"y":0}');
+  expect('off is down the screen, where the line stands', JSON.stringify(f.offS), '{"x":0,"y":10}');
+  const back = R.dimensionTextFrame2D(toS, { start: { x: 10, z: 0 }, end: { x: 0, z: 0 } });
+  expect('drawn the other way, off follows its line up', JSON.stringify(back.offS), '{"x":0,"y":-10}');
+  expect('no length, no frame', R.dimensionTextFrame2D(toS, { start: { x: 1, z: 1 }, end: { x: 1, z: 1 } }), null);
+});
+suite('drawDimension2D', 'a figure put by hand stands where it was put, with a leader to its line', R => {
+  const draw = extra => {
+    const ctx = recordingCtx();
+    const env = { ...dimEnv, textPlates: [] };
+    R.drawDimension2D(ctx, toS, { start: { x: 0, z: 0 }, end: { x: 10, z: 0 }, ...extra }, {}, env);
+    return { ctx, plate: env.textPlates[0] };
+  };
+  const auto = draw({});
+  expect('on its line by itself: x', auto.plate.cx, 450);
+  expect('on its line by itself: y', auto.plate.cy, 319);
+  expect('no leader by itself', calls(auto.ctx, 'lineTo').some(a => a[0] === 470 && a[1] === 319), false);
+  const moved = draw({ textAt: { along: 2, off: 3 } });
+  expect('moved: x', moved.plate.cx, 470);
+  expect('moved: y', moved.plate.cy, 349);
+  expect('the leader ends on the line under it', calls(moved.ctx, 'lineTo').some(a => a[0] === 470 && a[1] === 319), true);
+  const bigger = draw({ textSize: 2 });
+  expect('its own size doubles the plate', Math.round(bigger.plate.hh), 15);
+});
+
 suite('drawDimension2D', 'the divide marks show only where the page asks for them', R => {
   const arcsFor = (env, divide) => {
     const ctx = recordingCtx();

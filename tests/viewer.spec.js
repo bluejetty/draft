@@ -1374,3 +1374,43 @@ test('a MAIN FL raised to 9\'-1 1/8" takes its 8\'-0" walls up with it', async (
   expect(tops.length).toBeGreaterThan(0);
   expect(tops, 'no main floor wall stops at 8\'-0"').not.toContain('8.000');
 });
+
+// jb, 30 Nov 2026, TIMBER zoomed out on the plain painter: "the stairs are
+// showing through too.. shouldn't", and a line across the wall at the 2nd
+// floor. The edge pass let a line through anything within 0.4% of its
+// distance -- 8" at 160 ft -- so a stair half a foot behind the outside
+// wall came through it. Now a line shows only where its own face is, or
+// where nothing stands more than a hair in front of it, near or far.
+test('lines behind a wall never show through it, near or far (plain painter)', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  const r = await p.evaluate(() => {
+    const quad = (x0, x1, y0, y1, z, colour) => ({ kind: 'wall', colour,
+      pts: [{ x: x0, y: y0, z }, { x: x1, y: y0, z }, { x: x1, y: y1, z }, { x: x0, y: y1, z }] });
+    const wall = quad(-10, 10, 0, 10, 0, [200, 200, 200]);
+    // A stair's side, 6" inside the wall.
+    const behind = quad(-3, 3, 2, 8, -0.5, [120, 90, 60]);
+    const shot = (faces, dist, edges = true) => {
+      const look = { background: '#ffffff', ambient: 0.6, edges };
+      const cv = document.createElement('canvas');
+      const pt = window.DraftPaintCanvas.create(cv);
+      pt.setFaces(faces);
+      pt.render({ target: { x: 0, y: 5, z: 0 }, yaw: 0, pitch: 0, dist, fov: 40 }, look, { W: 400, H: 300 });
+      return cv.getContext('2d').getImageData(0, 0, 400, 300).data;
+    };
+    const out = [];
+    for (const dist of [30, 160, 400]) {
+      const a = shot([wall], dist), b = shot([wall, behind], dist), bare = shot([wall], dist, false);
+      let differ = 0, inked = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) differ += 1;
+        if (a[i] !== bare[i]) inked += 1;   // the wall's own outline
+      }
+      out.push({ dist, differ, inked });
+    }
+    return out;
+  });
+  for (const { dist, differ, inked } of r) {
+    expect(differ, `at ${dist} ft`).toBe(0);
+    expect(inked, `at ${dist} ft the wall keeps its outline`).toBeGreaterThan(20);
+  }
+});

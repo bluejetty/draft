@@ -25,6 +25,10 @@
   // in the ambient alone, where white board read as dark grey. The WebGL
   // painter has the same light (paint-webgl.js `bounce`).
   const BOUNCE = 0.75;
+  // How far (feet) something may stand in front of an edge and still let it
+  // show: the edge's own pixel is shared with the face beside it. A quarter
+  // inch, at any distance (see the edge pass in render).
+  const EDGE_SLACK_FT = 0.02;
   const LIGHT = (() => { const v = { x: -0.45, y: 0.8, z: 0.4 }; const l = Math.hypot(v.x, v.y, v.z); return { x: v.x / l, y: v.y / l, z: v.z / l }; })();
 
   const hexRgb = hex => {
@@ -58,13 +62,13 @@
   function create(canvas) {
     const ctx = canvas.getContext('2d');
     let tris = null;   // [{ a, b, c, edges:[ab,bc,ca], n, twoSided, colour, mid }]
-    let image = null, depth = null, pix = null;
+    let image = null, depth = null, pix = null, owner = null;
 
     function setFaces(faces) {
       const M = window.DraftHouseMesh;
       tris = [];
       const late = [];   // glass: drawn after every solid, blended over it
-      faces.forEach(f => {
+      faces.forEach((f, fi) => {
         const n = M.normalOf(f.pts);
         const count = f.pts.length;
         // A triangle edge is one of the face's own edges when its corners
@@ -85,10 +89,11 @@
         const WT = window.DraftWallTypes;
         const tex = f.tex && f.finish && WT && window.DraftFinishTexture
           ? { ...f.tex, finish: typeof f.finish === 'object' ? f.finish : WT.finishById(f.finish) } : null;
+        const id = fi + 1;
         M.triangulate(f.pts).forEach(([i, j, k]) => {
           const a = f.pts[i], b = f.pts[j], c = f.pts[k];
           (clear ? late : tris).push({
-            a, b, c, n, twoSided: !!f.twoSided, noBack: !!f.noBack, colour: f.colour, clear, tex, refl: clear ? f.refl || null : null,
+            id, a, b, c, n, twoSided: !!f.twoSided, noBack: !!f.noBack, colour: f.colour, clear, tex, refl: clear ? f.refl || null : null,
             edges: [real(i, j), real(j, k), real(k, i)],
             mid: { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3 },
           });
@@ -101,6 +106,7 @@
       if (!image || image.width !== W || image.height !== H) {
         image = ctx.createImageData(W, H);
         depth = new Float32Array(W * H);
+        owner = new Int32Array(W * H);
         pix = new Uint32Array(image.data.buffer);
       }
     }
@@ -121,6 +127,7 @@
       // Little-endian RGBA packed into one 32-bit word.
       pix.fill(((255 << 24) | (bb << 16) | (bg << 8) | br) >>> 0);
       depth.fill(0);   // 1/z: 0 is infinitely far, bigger is nearer
+      owner.fill(0);   // which face won the pixel (its number + 1)
       if (!tris) { ctx.putImageData(image, 0, 0); return 0; }
 
       const view = window.DraftViewerCamera.basis(camera);
@@ -223,9 +230,9 @@
               if (iz > depth[idx]) {
                 if (!t.clear && tx) {
                   const q = shadeAt(tx.finish, (w0 * sA + w1 * sB + w2 * sC) / iz, (w0 * yA + w1 * yB + w2 * yC) / iz, ftPx);
-                  depth[idx] = iz;
+                  depth[idx] = iz; owner[idx] = t.id;
                   pix[idx] = ((255 << 24) | (Math.min(255, b * q) << 16) | (Math.min(255, g * q) << 8) | Math.min(255, r * q)) >>> 0;
-                } else if (!t.clear) { depth[idx] = iz; pix[idx] = word; } else {
+                } else if (!t.clear) { depth[idx] = iz; owner[idx] = t.id; pix[idx] = word; } else {
                   // SEE-THROUGH: half sky-blue glass over what is behind
                   // it (GLASS_SHOW), and no depth kept, so the room beyond
                   // still shows.
@@ -249,30 +256,54 @@
           w0r += e0dy; w1r += e1dy; w2r += e2dy;
         }
         if (look.edges && !inside) {
-          if (t.edges[0]) lines.push(A, B);
-          if (t.edges[1]) lines.push(B, C);
-          if (t.edges[2]) lines.push(C, A);
+          if (t.edges[0]) lines.push(A, B, t.id);
+          if (t.edges[1]) lines.push(B, C, t.id);
+          if (t.edges[2]) lines.push(C, A, t.id);
         }
         }
       }
 
-      // The edges, darkened in where nothing nearer covers them. A pixel on
-      // an edge is shared with the face it bounds, so the test allows a
-      // little slack toward the eye.
+      // The edges, darkened in where nothing nearer covers them. An edge
+      // shows where its own face won the pixel or one beside it (the face
+      // it bounds is right there), or where nothing stands more than
+      // EDGE_SLACK_FT in front of it.
+      //
+      // jb, 30 Nov 2026 (TIMBER, zoomed out): "the stairs are showing
+      // through too.. shouldn't", and lines at the 2nd floor. The old test
+      // let an edge through anything within 0.4% of its distance: 2" at
+      // 40 ft but 8" at 160 ft, so from far off the stair's lines and the
+      // inside walls' ends came through the outside wall. The slack is now
+      // a fixed fraction of an inch, whatever the distance, and an edge
+      // seen at a slant along its own face is kept by the face test.
       const thick = size ? Math.max(1, Math.round(Math.min(W, H) / 500)) : Math.max(1, Math.round(dpr));
-      for (let i = 0; i < lines.length; i += 2) {
-        const P = lines[i], Q = lines[i + 1];
+      const ownsNear = (x, y, id) => {
+        for (let dy = -1; dy <= 1; dy += 1) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= H) continue;
+          for (let dx = -1; dx <= 1; dx += 1) {
+            const xx = x + dx;
+            if (xx >= 0 && xx < W && owner[yy * W + xx] === id) return true;
+          }
+        }
+        return false;
+      };
+      for (let i = 0; i < lines.length; i += 3) {
+        const P = lines[i], Q = lines[i + 1], id = lines[i + 2];
         const steps = Math.ceil(Math.max(Math.abs(Q.x - P.x), Math.abs(Q.y - P.y)));
         if (!(steps >= 1) || steps > 20000) continue;
         for (let s = 0; s <= steps; s += 1) {
           const f = s / steps;
           const x = Math.floor(P.x + (Q.x - P.x) * f), y = Math.floor(P.y + (Q.y - P.y) * f);
+          // Depth along the line in true feet (1/z runs straight on screen).
           const iz = P.iz + (Q.iz - P.iz) * f;
+          if (x < 0 || x >= W || y < 0 || y >= H) continue;
+          const at = depth[y * W + x];
+          const seen = at <= iz || (1 / iz - 1 / at) < EDGE_SLACK_FT || ownsNear(x, y, id);
+          if (!seen) continue;
           for (let oy = 0; oy < thick; oy += 1) {
             const yy = y + oy;
-            if (x < 0 || x >= W || yy < 0 || yy >= H) continue;
+            if (yy >= H) continue;
             const idx = yy * W + x;
-            if (iz < depth[idx] * 0.996) continue;
             const v = pix[idx];
             const rr = Math.round((v & 255) * 0.62);
             const gg = Math.round(((v >>> 8) & 255) * 0.62);
