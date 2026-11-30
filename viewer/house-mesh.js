@@ -1012,10 +1012,15 @@
     const SKIN_MIN_FT = 1 / 96;   // an eighth of an inch: below it, no skin
     // A BAND THAT REACHES THE PLATE CARRIES ON UP a wall climbed to a raised
     // soffit, as the elevations carry it (cut-view carriedBands; jb: "i like
-    // how the siding moves up automatically").
+    // how the siding moves up automatically"). And a band that stops within
+    // half a foot of the plate runs on TO the plate on any wall, as the
+    // elevations draw it: a band typed when the storey was 8'-1 1/8" left
+    // a 2 3/8" strip of the base finish under the floor once the storey
+    // went to 9'-1 1/8" (jb's TIMBER, 30 Nov 2026: "2 dark lines along the
+    // middle band" on two sides only).
     function carriedWall(wall, lines) {
       const bands = Array.isArray(wall.finishBands) ? wall.finishBands : [];
-      if (!bands.length || !(lines.head > lines.plate + 0.01) || !WT.bandRange) return wall;
+      if (!bands.length || !Number.isFinite(lines.plate) || !WT.bandRange) return wall;
       return { ...wall, finishBands: bands.map(band => {
         if (!band || band.toTop) return band;
         const r = WT.bandRange(band, lines);

@@ -1115,22 +1115,60 @@ test('one finish runs over the floor band with no line; a change of finish keeps
       return !(f.seams && f.seams[i]);
     }));
     const T = DraftViewer.loadDrawing(timber, 'timber').faces;
-    // The stucco heel band over the siding, on the back wall (z = 0.04 out).
+    // The siding meeting the STUCCO DARK corner column on the back wall
+    // (z = 0.04 out, x = 0), up the 2ND FL: a change of finish, so a line.
+    // (It used to be the siding band's top 4" under the plate, but a band
+    // that close runs on to the plate, as the elevations draw it.)
     let heelLine = 0;
     T.forEach(f => f.pts.forEach((a, i) => {
       if (f.seams && f.seams[i]) return;
       const b = f.pts[(i + 1) % f.pts.length];
-      if (Math.abs(a.y - 17.09) < 0.01 && Math.abs(b.y - 17.09) < 0.01 && Math.abs(a.z - 0.04) < 0.01 && Math.abs(b.z - 0.04) < 0.01) heelLine += 1;
+      if (Math.abs(a.x) < 0.01 && Math.abs(b.x) < 0.01 && Math.abs(a.z - 0.04) < 0.01 && Math.abs(b.z - 0.04) < 0.01
+        && Math.min(a.y, b.y) > 8 && Math.abs(a.y - b.y) > 5) heelLine += 1;
     }));
     return { bands: bands.length, front, hipsInked, heelLine };
   }, [read('repro-movie-2storey-garage.draft'), read('repro-jb-timberhouse-notches.draft')]);
   expect(r.bands, 'the stucco is carried across the floor band').toBeGreaterThan(0);
   expect(r.front, 'a line along the floor band on the front').toBe(0);
   expect(r.hipsInked, 'a hip lost its line').toBe(true);
-  expect(r.heelLine, 'stucco over siding lost its line').toBeGreaterThan(0);
+  expect(r.heelLine, 'siding against stucco dark lost its line').toBeGreaterThan(0);
 });
 
 // ROOF PIECES IN ONE PLANE: one roofing, one surface, no line between them.
+// A BAND THAT STOPS JUST SHORT OF THE PLATE (jb, 30 Nov 2026, TIMBER: "the
+// back and right sides have 2 dark lines along the middle band where the
+// 2nd floor is"). Two main-floor walls wear siding as a band typed 10'-3"
+// up from the sill when the storey was 8'-1 1/8"; at 9'-1 1/8" it stops
+// 2 3/8" short of the plate. The elevations carry such a band to the plate
+// (cut-view carriedBands); the 3D left a strip of the wall's base stucco
+// there, so the floor band showed two lines. Now it runs on to the plate
+// and the siding blends over the floor band, all four sides alike.
+test('a siding band stopping just under the plate runs on to it: no strip at the floor band', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  const saved = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timber-band-short.draft'), 'utf8'));
+  const r = await p.evaluate(s => {
+    const M = DraftHouseMesh;
+    const built = DraftViewer.loadDrawing(s, 'test');
+    const inked = [];
+    let strips = 0;
+    built.faces.forEach(f => {
+      if (f.kind !== 'finish') return;
+      const n = M.normalOf(f.pts);
+      if (Math.abs(n.y) > 0.01) return;
+      const ys = f.pts.map(q => q.y);
+      if (f.finish === 'stucco' && Math.max(...ys) - Math.min(...ys) < 0.5 && Math.min(...ys) > 8 && Math.max(...ys) < 10) strips += 1;
+      f.pts.forEach((a, i) => {
+        const b = f.pts[(i + 1) % f.pts.length];
+        if (Math.abs(a.y - b.y) > 1e-3 || a.y < 8.5 || a.y > 9.5 || (f.seams && f.seams[i])) return;
+        if (Math.hypot(a.x - b.x, a.z - b.z) > 10) inked.push(a.y.toFixed(3));
+      });
+    });
+    return { strips, inked };
+  }, saved);
+  expect(r.strips, 'stucco strips under the 2nd floor').toBe(0);
+  expect(r.inked, 'long lines inked at the 2nd floor band').toEqual([]);
+});
+
 test('roof pieces lying in one plane with one roofing show no joint', async ({ page: p }) => {
   await openViewer(p, 'plain');
   const saved = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-modbilevel-roof-hood.draft'), 'utf8'));
