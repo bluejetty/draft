@@ -161,6 +161,7 @@
     if (after) edits.push(...(after(entries, holos) || []));
     const reframed = entries.filter(e => e.type === 'stair').map(({ item }) => reframeStair(item));
     const steps = [moved, ...(edits.length ? [{ kind: 'props', edits }] : []), ...reframed.flatMap(r => r.steps)];
+    foldRedim(moved);
     undoStack.push(steps.length > 1 ? { kind: 'batch', steps } : moved);
     markDirty();
     return { entries, reframed };

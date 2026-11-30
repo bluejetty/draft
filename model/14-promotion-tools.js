@@ -305,12 +305,15 @@
     // measured from.
     const after = m.step.kind === 'batch' ? m.step.steps.slice(1) : [];
     after.slice().reverse().forEach(step => { undoStack.push(step); undoOnce(); });
+    // The strings the drag laid come off, to be laid again at the exact place.
+    undoRedim(m.moveStep); delete m.moveStep.items; delete m.moveStep.restored;
     m.set.before.forEach(b => { b.vtx.x = b.x + dx; b.vtx.z = b.z + dz; });
     if (m.set.run) reclipRun(m.set.run, m.set.runFree);
     m.set.wells.forEach(w => { w.hole.points = w.points.map(p => ({ ...p, x: p.x + dx, z: p.z + dz })); });
     m.set.points.forEach(relinkVertex);
     m.dx = dx; m.dz = dz;
     // AND IS WORKED OUT AGAIN FOR THE EXACT PLACE, in the same UNDO.
+    foldRedim(m.moveStep);
     const settled = settleSelectionMove(m.set);
     const steps = [m.moveStep, ...settled.steps];
     const entry = steps.length > 1 ? { kind: 'batch', steps } : m.moveStep;
