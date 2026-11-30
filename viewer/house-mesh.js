@@ -1357,7 +1357,13 @@
       const storey = levelById[wall.levelId];
       if (!storey) return;
       const garage = CV.garageOfWall(wall, env, garageCache);
-      let top = storey.floorTop + num(wall.topHeight, storey.wallTop - storey.floorTop);
+      // AN 8'-0" WALL STANDS AT ITS STOREY'S HEIGHT (jb, 28 and 30 Nov 2026):
+      // the old wall-tool default, read as PROJECT everywhere else
+      // (level-assembly.js storeyWallHeightFt), so a MAIN FL raised to
+      // 9'-1 1/8" does not leave its hand-drawn partitions a foot short.
+      const legacyFt = window.DraftLevelAssembly?.LEGACY_WALL_TOP_FT ?? 8;
+      const ownFt = num(wall.topHeight, storey.wallTop - storey.floorTop);
+      let top = storey.floorTop + (Math.abs(ownFt - legacyFt) < 1 / 192 ? storey.wallTop - storey.floorTop : ownFt);
       let bottom;
       if (garage) {
         const plate = roofBaseFor(garage);
