@@ -1982,6 +1982,9 @@
     background: var(--surface-panel); border:1px solid var(--edge-panel); border-radius:4px;
     box-shadow: 0 16px 44px rgba(0,0,0,0.35); }
 #floor-pop[hidden], #ceiling-pop[hidden] { display:none; }
+/* FOUR CEILING CHOICES two by two (BULKHEAD made it four, 30 Nov 2026): a
+   row of four reached out over the plan where the next click lands. */
+#ceiling-pop:not([hidden]) { display:grid; grid-template-columns: repeat(2, 76px); }
 #floor-pop button, #ceiling-pop button { width:76px; height:56px; display:flex; flex-direction:column; align-items:center;
     justify-content:center; gap:5px; border:1px solid var(--edge-panel); border-radius:3px;
     background:none; color: var(--ink-primary); cursor:pointer; padding:0;
