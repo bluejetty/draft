@@ -6668,8 +6668,29 @@ if (!window.DraftCutView) {
           }
           const over = Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))
             ? Number(roof.edgeOverhang[i]) : (Number(roof.overhang) || 0);
+          // THE BIG ROOF'S OWN GABLE WALL STAYS THE BIG ROOF'S (jb, 30 Nov
+          // 2026, E1 of TIMBERHOUSE: the porch's gable END pulled out to a
+          // 2'-0" overhang, and a line leaned up the main gable from the
+          // porch's eave corner to the main rake). The small gable's wall
+          // stands `over` in from its gable edge; the big gable's wall
+          // stands at the JOINT plus the big roof's own overhang there. A
+          // wall belongs to whichever of the two it is nearer. Halfway was
+          // `over + step / 2`, which is only that when the two overhangs
+          // match: with the big gable flush on the joint and the porch's
+          // overhang grown, the big gable's own wall fell inside the window
+          // and its corner stopped at the porch's eave.
+          let behind = over;
+          const big = [...facesByRoof.keys()].find(other => String(other.id) === partner);
+          const bp = big?.points || [];
+          bp.forEach((e, k) => {
+            if (edgeKindOf(big, k) !== 'gable') return;
+            if (!stepEdge.every(p => distToLine(p, e, bp[(k + 1) % bp.length]) < 0.05)) return;
+            const v = Array.isArray(big.edgeOverhang) ? Number(big.edgeOverhang[k]) : NaN;
+            behind = Number.isFinite(v) ? v : (Number(big.overhang) || 0);
+          });
+          const reach = Math.min(step / 2, (step + behind - over) / 2);
           const off = offOf(pt);
-          if (off < step - SAME_POINT_FT || off > over + step / 2 + SAME_POINT_FT || off < over - step / 2 - SAME_POINT_FT) return;
+          if (off < step - SAME_POINT_FT || off > over + reach + SAME_POINT_FT || off < over - step / 2 - SAME_POINT_FT) return;
           const q = { x: a.x + gx / gLen * along + nx * step / 2, z: a.z + gz / gLen * along + nz * step / 2 };
           const rise = sectionRoofHeightAt(pt, roof, roofFaces) ?? sectionRoofHeightAt(q, roof, roofFaces);
           if (rise == null) return;
