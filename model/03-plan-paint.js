@@ -194,6 +194,9 @@
     // Figures placed so far this paint (render-2d: an overflowing figure
     // steps out a row only past one of these). Fresh per paint.
     placedPlates: [],
+    // Where each figure ended up this paint, for the pick by its text
+    // (dimTextAt, model/06). Fresh per paint.
+    textPlates: [],
     // IMPERIAL IS THE FALL-THROUGH, DELIBERATELY -- MODEL.dc.html:8058 reads
     // `units !== 'metric'`, not `units === 'imperial'`. Nothing normalises
     // `units`: drawing-format.js has no rule for it, so it arrives here raw
@@ -239,6 +242,8 @@
     },
   });
 
+  // THE FIGURES AS LAST PAINTED, in screen pixels (render-2d textPlates).
+  let dimTextPlates = [];
   const paintDimensions = () => {
     const R = window.DraftRender2D;
     const F = window.DraftFormatters;
@@ -248,6 +253,7 @@
         + 'did not load. Check the script order in the page head.');
     }
     const env = dimensionEnv();
+    dimTextPlates = env.textPlates;
     const lit = new Set(selection.filter(entry => entry.type === 'dimension' && !entry.point).map(entry => entry.item));
     const shown = shownDimensions();
     shown.forEach(dimension => R.drawDimension2D(ctx, toS, dimension,
