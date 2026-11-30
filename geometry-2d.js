@@ -5395,14 +5395,20 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
   // round a tray holds it down; else 0, FLAT.
   const ceilingOffsetAt = (list, p) => {
     let up = null, down = 0;
+    // A BULKHEAD holds the point down by its drop; a HOLE cut in one leaves
+    // it at the plate.
+    let dropped = 0, holed = false;
     (list || []).forEach(c => {
       const inRing = ringInside(p, c.ring);
+      if (c.spec.kind === 'hole') { if (inRing) holed = true; return; }
+      if (c.spec.kind === 'drop') { if (inRing) dropped = Math.min(dropped, -c.spec.dropIn / 12); return; }
       if (c.spec.kind === 'vault') { if (inRing) up = Math.max(up ?? 0, vaultRiseAt(c, p)); return; }
       if (c.spec.edges === 'raise') { if (inRing) up = Math.max(up ?? 0, c.spec.riseIn / 12); return; }
       if (!inRing && c.band && ringInside(p, c.band)) down = Math.min(down, -c.spec.dropIn / 12);
       if (inRing) up = Math.max(up ?? 0, 0);
     });
-    return up != null ? up : down;
+    if (up != null) return up;
+    return holed ? down : Math.min(down, dropped);
   };
   // THE CEILING ALONG A CUT from a to b, as [{ t, off }] with t 0..1 along
   // the cut: straight between the breakpoints (every edge of a ring, a band
@@ -5461,7 +5467,25 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
         return { a: p, b: q, out: { x: -(q.z - p.z) / l * k, z: (q.x - p.x) / l * k } };
       });
     };
-    (list || []).forEach(c => {
+    const all = list || [];
+    // A BULKHEAD: its underside at the drop, less every hole, tray and
+    // vault drawn in it, a plumb strip down its outside edge, and one round
+    // each hole and each raised piece inside it from the drop up to the
+    // plate. A HOLE in no bulkhead is the FLAT ceiling.
+    all.filter(c => c.spec.kind === 'drop').forEach(c => {
+      const drop = -c.spec.dropIn / 12;
+      const inside = all.filter(o => o !== c && o.spec.kind !== 'drop' && ringInsideRing(o.ring, c.ring));
+      holes.push(c.ring);
+      flats.push({ outers: [c.ring], holes: inside.map(o => o.band || o.ring), off: drop });
+      inward(c.ring, -1).forEach(e => sides.push({ ...e, lo: drop, hi: 0 }));
+      inside.forEach(o => {
+        const edge = o.band || o.ring;
+        if (o.spec.kind === 'hole') flats.push({ outers: [o.ring], holes: [], off: 0 });
+        inward(edge, o.band ? -1 : 1).forEach(e => sides.push({ ...e, lo: drop, hi: 0 }));
+      });
+    });
+    all.forEach(c => {
+      if (c.spec.kind === 'drop' || c.spec.kind === 'hole') return;
       if (c.spec.kind === 'vault') {
         holes.push(c.ring);
         (c.faces || []).forEach(f => {
@@ -5506,6 +5530,8 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
   };
   const ceilingTagLines = c => {
     const s = c.spec;
+    if (s.kind === 'drop') return ['BULKHEAD', `DOWN ${ceilingInchText(s.dropIn)}`];
+    if (s.kind === 'hole') return ['FLAT CEILING', 'AT CEILING HEIGHT'];
     if (s.kind === 'vault') {
       const p = Math.round((c.pitch || 0) * 4) / 4;
       return ['VAULTED CEILING', s.slope === 'follow' ? `FOLLOWS ROOF ${p}/12` : `${p}/12 SCISSOR`];
@@ -5520,10 +5546,85 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     const onRoof = id === 7;
     const onTop = id === ceilingFloorLevelId(saved) && (viewId == null || viewId === 'plan');
     if (!onCeiling && !onRoof && !onTop) return [];
-    return ceilingShapes(saved).map(c => ({
+    const list = ceilingShapes(saved);
+    return list.map(c => ({
       id: c.id, ring: c.ring, band: c.band || null, kind: c.spec.kind,
-      dotted: !onCeiling, lines: ceilingTagLines(c), at: ringMiddle(c.ring),
+      dotted: !onCeiling, lines: ceilingTagLines(c), at: ceilingTagAt(c, list),
     }));
+  };
+  // WHERE A TAG SITS: the middle of the shape -- but a bulkhead's middle
+  // is mostly a hole, so its tag moves in off its longest edge to the
+  // first spot that is in the bulkhead itself.
+  const ceilingTagAt = (c, list) => {
+    const mid = ringMiddle(c.ring);
+    if (c.spec.kind !== 'drop') return mid;
+    const inOther = p => list.some(o => o !== c && o.spec.kind !== 'drop' && ringInside(p, o.ring));
+    if (ringInside(mid, c.ring) && !inOther(mid)) return mid;
+    const area = c.ring.reduce((t, p, i) => { const q = c.ring[(i + 1) % c.ring.length]; return t + p.x * q.z - q.x * p.z; }, 0);
+    const edges = c.ring.map((p, i) => ({ a: p, b: c.ring[(i + 1) % c.ring.length] }))
+      .sort((m, n) => Math.hypot(n.b.x - n.a.x, n.b.z - n.a.z) - Math.hypot(m.b.x - m.a.x, m.b.z - m.a.z));
+    for (const e of edges) {
+      const l = Math.hypot(e.b.x - e.a.x, e.b.z - e.a.z) || 1;
+      const k = area > 0 ? 1 : -1;
+      const n = { x: -(e.b.z - e.a.z) / l * k, z: (e.b.x - e.a.x) / l * k };
+      for (const d of [1.5, 1, 2.5, 0.6]) {
+        const p = { x: (e.a.x + e.b.x) / 2 + n.x * d, z: (e.a.z + e.b.z) / 2 + n.z * d };
+        if (ringInside(p, c.ring) && !inOther(p)) return p;
+      }
+    }
+    return mid;
+  };
+  // THE CEILING FILLED IN, for BULKHEAD (jb, 30 Nov 2026: "fill the rest of
+  // the ceiling with the dropped part to the edges of the ceiling (int of
+  // ext wall)"): the top floor's rooms put together, their outside edge
+  // taken in to the inside face of the exterior walls, one ring per
+  // separate block of rooms. Corners where an interior wall only meets the
+  // outside one go, so the ring is the drafter's to drag about.
+  const ceilingFillRings = saved => {
+    const levelId = ceilingFloorLevelId(saved);
+    if (levelId == null) return [];
+    const walls = (saved?.walls || []).filter(w => w && Number(w.levelId) === levelId
+      && (w.view || 'plan') === 'plan' && w.start && w.end);
+    const rooms = roomLoops(walls);
+    const key = p => `${Math.round(p.x * 1000)},${Math.round(p.z * 1000)}`;
+    const edges = new Map();
+    rooms.forEach(r => r.points.forEach((p, i) => {
+      const q = r.points[(i + 1) % r.points.length];
+      edges.set(`${key(p)}|${key(q)}`, { a: p, b: q });
+    }));
+    const outer = [...edges.values()].filter(e => !edges.has(`${key(e.b)}|${key(e.a)}`));
+    const from = new Map();
+    outer.forEach(e => { const k = key(e.a); if (!from.has(k)) from.set(k, []); from.get(k).push(e); });
+    const used = new Set(), rings = [];
+    outer.forEach(e0 => {
+      if (used.has(e0)) return;
+      const ring = [];
+      let e = e0, guard = outer.length + 2;
+      while (e && !used.has(e) && guard-- > 0) {
+        used.add(e);
+        ring.push({ x: e.a.x, z: e.a.z });
+        e = (from.get(key(e.b)) || []).find(x => !used.has(x));
+      }
+      const plain = ring.filter((p, i) => {
+        const a = ring[(i + ring.length - 1) % ring.length], b = ring[(i + 1) % ring.length];
+        return Math.abs((p.x - a.x) * (b.z - p.z) - (p.z - a.z) * (b.x - p.x)) > 1e-6;
+      });
+      if (plain.length >= 3 && Math.abs(loopAreaSqFt(plain)) > 4) rings.push(plain);
+    });
+    const WT = typeof window !== 'undefined' ? window.DraftWallTypes : null;
+    const halfOf = (a, b) => {
+      const m = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+      let best = null, bd = Infinity;
+      walls.forEach(w => {
+        const d = pointToSegment(m, { start: w.start, end: w.end, bulge: 0 }).d;
+        if (d < bd) { bd = d; best = w; }
+      });
+      const t = best && WT?.wallThicknessFt ? WT.wallThicknessFt(best) : (Number(best?.thickness) || 5.5) / 12;
+      return (Number.isFinite(t) && t > 0 ? t : 5.5 / 12) / 2;
+    };
+    return rings
+      .filter(r => !rings.some(o => o !== r && ringInsideRing(r, o)))
+      .map(r => offsetOutlineVariable(r, r.map((p, i) => -halfOf(p, r[(i + 1) % r.length]))));
   };
 
   window.DraftGeometry2D = {
@@ -5659,6 +5760,7 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     ceilingFloorLevelId,
     ceilingTagLines,
     ceilingMarksFor,
+    ceilingFillRings,
   };
 })();
 }

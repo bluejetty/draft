@@ -100,7 +100,7 @@ if (!window.DraftToolIcons) {
     stair: 'place a stair',
     fixture: 'place a fixture',
     siteplan: 'size the lot, draw it, or bring a site plan in',
-    ceiling: 'draw trays and vaults on the CEILING plan',
+    ceiling: 'draw trays, vaults and bulkheads on the CEILING plan',
     outline: 'trace the house outline',
   });
 
