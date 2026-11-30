@@ -33,6 +33,8 @@
     foundation: [168, 168, 164],
     footing: [140, 140, 136],
     floor: [196, 164, 120],
+    // TILE flooring: white (jb, 30 Nov 2026), its grout grid painted on.
+    tile: [246, 246, 242],
     slab: [184, 184, 178],
     // Shingles dark grey / slate (jb, 29 Nov 2026).
     roof: [74, 80, 88],
@@ -1407,6 +1409,40 @@
       floorOne(floor);
       mark(n0, floor && (floor.view === 'foundation' || floor.levelId === 1) ? 'fdn' : `L${floor && floor.levelId}`);
     });
+
+    // ── TILE FLOORS (jb, 30 Nov 2026: "can you show the tile flooring in 3D
+    // as white floor (could put the 1ftx1ft grid if you want too") ────────
+    // A room tag or a SHAPE laying TILE flooring (the FLOORING tool) lays a
+    // white floor over its loop, a hair over the floor it stands on, with
+    // the plan's 1 ft grid painted on it as a texture: the same corner and
+    // the same square side the plan's tiler starts from (render-2d.js
+    // squareSideOf), so a joint in 3D is the joint on the plan. Hardwood,
+    // laminate and carpet keep the plain floor. Not on a print.
+    if (!PRINT) {
+      const tiled = [...(env.roomTags ? env.roomTags() : []),
+        ...(Array.isArray(saved.shapes) ? saved.shapes : [])]
+        .filter(t => t && t.flooring && t.flooring.type === 'tile' && Array.isArray(t.points) && t.points.length >= 3);
+      tiled.forEach(tag => {
+        const n0 = faces.length;
+        const below = tag.levelId === 1 ? null : levelById[tag.levelId];
+        if (!below && tag.levelId !== 1) return;
+        const top = (below ? below.floorTop : fdn.slabTop) + TILE_LIFT_FT;
+        if (!Number.isFinite(top)) return;
+        const ring = tag.points.map(p => ({ x: Number(p.x), z: Number(p.z) }));
+        if (ring.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.z))) return;
+        const floorIds = new Set((Array.isArray(saved.floors) ? saved.floors : []).filter(f => f && f.levelId === tag.levelId).map(f => f.id));
+        const holes = (Array.isArray(saved.surfaceOpenings) ? saved.surfaceOpenings : [])
+          .filter(o => o && o.hostType === 'floor' && floorIds.has(o.hostId) && Array.isArray(o.points) && o.points.length >= 3)
+          .map(o => o.points.map(p => ({ x: p.x, z: p.z })));
+        // Only the holes that reach into this room cut it.
+        const box = l => ({ x0: Math.min(...l.map(p => p.x)), x1: Math.max(...l.map(p => p.x)), z0: Math.min(...l.map(p => p.z)), z1: Math.max(...l.map(p => p.z)) });
+        const rb = box(ring);
+        const inRoom = holes.filter(h => { const hb = box(h); return hb.x0 < rb.x1 && hb.x1 > rb.x0 && hb.z0 < rb.z1 && hb.z1 > rb.z0; });
+        faces.push(...tileFloorFaces(ring, inRoom, top));
+        mark(n0, tag.levelId === 1 ? 'fdn' : `L${tag.levelId}`);
+        counts.tileFloors = (counts.tileFloors || 0) + 1;
+      });
+    }
     function floorOne(floor) {
       const pts = (floor && floor.points) || [];
       if (pts.length < 3 || floor.levelId < 0) return;
@@ -2085,6 +2121,31 @@
 
   // A plan trapezoid laid flat at y, facing up (or down), its edges seams:
   // the bands are one surface to the eye.
+  // THE TILE FLOOR'S FACES: the loop (less any stair hole in it) flat at
+  // `top`, facing up, white, wearing the grid. The grid's axes are the
+  // plan's: from the corner of the side the tile is square to, along it.
+  const TILE_LIFT_FT = 1 / 4 / 12;
+  const FLOOR_TILE = Object.freeze({ id: 'floor_tile', name: 'TILE', pattern: 'floortile',
+    params: Object.freeze([{ key: 'tileIn', in: 12 }, { key: 'jointIn', in: 3 / 16 }]) });
+  function tileFloorFaces(ring, holes, top) {
+    const R2 = window.DraftRender2D;
+    const n = ring.length;
+    let k = 0;
+    try { if (R2 && R2.squareSideOf) k = R2.squareSideOf(ring); } catch (e) { k = 0; }
+    const o = ring[k], q = ring[(k + 1) % n];
+    const len = Math.hypot(q.x - o.x, q.z - o.z) || 1;
+    const ax = { x: (q.x - o.x) / len, z: (q.z - o.z) / len };
+    const tex = { ax, ay: { x: -ax.z, z: ax.x }, ox: o.x, oz: o.z };
+    const dress = f => ({ ...f, kind: 'tileFloor', colour: COLOURS.tile, finish: FLOOR_TILE, tex, seams: undefined });
+    if (!holes.length) {
+      const pts = ring.map(p => ({ x: p.x, y: top, z: p.z }));
+      return [dress({ pts: planArea(pts) < 0 ? pts : pts.reverse() })];
+    }
+    // A hole through it: in bands, as the floor under it is cut; the bands'
+    // joins are not drawn.
+    return planRegion([ring], holes).map(t => ({ ...dress(flatFace(t, top, true, 'tileFloor', COLOURS.tile)), seams: t.map(() => true) }));
+  }
+
   function flatFace(trap, y, up, kind, colour) {
     const ring = trap.map(p => ({ x: p.x, y, z: p.z }));
     // Facing up is counter-clockwise from above: a NEGATIVE planArea.
