@@ -79,6 +79,7 @@ test('the porch gable is drawn on the ROOF plan where 3D stands it, and one pres
   expect((await porch(page)).edgeOverhang).toEqual([0, 0, 2, 0]);
   expect(await page.evaluate(() => [selection.map(e => e.item.id), roofEdgeIdx])).toEqual([['roof-64'], 2]);
   await expect(page.locator('[data-roof-wall="gable"]')).toHaveText('GABLE WALL');
+  await expect(page.locator('#plan')).toHaveAttribute('data-gable-wall-picked', 'roof-64:2');
   // A press that never travels just picks it.
   await page.mouse.click(...at(-20, -30));
   await page.mouse.click(...at(-1.15, -16));
@@ -136,5 +137,7 @@ test('the CEILING plan shows each gable wall as a wall where it stands, and drag
   // Each belongs to its own roof: the porch's gable moves the porch roof.
   await drag(page, at, [1.95, -6.5], [0.1, -6.5]);
   expect((await porch(page)).edgeOverhang).toEqual([0, 0, 2, 0]);
+  // The picked gable wall lights up here as on the ROOF plan.
+  await expect(page.locator('#plan')).toHaveAttribute('data-gable-wall-picked', 'roof-64:2');
   expect(errors).toEqual([]);
 });

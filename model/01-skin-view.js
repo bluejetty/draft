@@ -1961,13 +1961,40 @@
         ctx.fillStyle = skin['draw-gable-wall'] || 'rgba(120,126,134,0.55)';
         ctx.strokeStyle = skin['draw-wall-edge'] || skin['draw-line'] || '#333';
         ctx.lineWidth = 1.25;
-        bands.forEach(({ quad }) => {
+        // THE PICKED ONE LIGHTS UP (jb, 30 Nov 2026: "it is selected but it
+        // didn't light up so i didn't notice"): the selection colour, filled
+        // and haloed, on the ROOF plan and the CEILING plan alike.
+        const held = ctx.canvas === canvas && selection.length === 1 && selection[0].type === 'roof'
+          ? selection[0].item : null;
+        const picked = band => held && band.roof === held && roofEdgeIdx === band.index;
+        const trace = quad => {
           ctx.beginPath();
           quad.forEach((pt, i) => { const q = toS(pt); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
           ctx.closePath();
+        };
+        bands.forEach(band => {
+          trace(band.quad);
           ctx.fill();
           ctx.stroke();
         });
+        const lit = skin['draw-selected'] || '#2f8cff';
+        bands.filter(picked).forEach(band => {
+          trace(band.quad);
+          ctx.save();
+          ctx.globalAlpha = 0.45;
+          ctx.fillStyle = lit;
+          ctx.fill();
+          ctx.restore();
+          ctx.save();
+          ctx.strokeStyle = lit;
+          ctx.lineWidth = 4;
+          ctx.shadowColor = lit;
+          ctx.shadowBlur = 10;
+          ctx.stroke();
+          ctx.restore();
+          if (ctx.canvas === canvas) canvas.dataset.gableWallPicked = `${band.roof.id}:${band.index}`;
+        });
+        if (ctx.canvas === canvas && !bands.some(picked)) delete canvas.dataset.gableWallPicked;
         ctx.restore();
         if (ctx.canvas === canvas) canvas.dataset.gableWalls = String(bands.length);
       }
