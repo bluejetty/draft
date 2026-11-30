@@ -2978,6 +2978,30 @@ if (!window.DraftCutView) {
     const roofSamples = [];
     const roofChords = [];
     const roofs = env.roofs();
+    // How far in from a profile end its wall stands, along the cut: the
+    // overhang of the roof edge that end lies on, over the cut's slant to it.
+    const endOverhang = (roof, u) => {
+      const t = Math.abs(uB - uA) < SAME_POINT_FT ? 0 : (u - uA) / (uB - uA);
+      const q = { x: cut.startPt.x + (cut.endPt.x - cut.startPt.x) * t,
+        z: cut.startPt.z + (cut.endPt.z - cut.startPt.z) * t };
+      const pts = roof.points, n = pts.length;
+      const fallback = Number(roof.overhang) || 0;
+      let best = null;
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        const ex = b.x - a.x, ez = b.z - a.z, len = Math.hypot(ex, ez);
+        if (len < SAME_POINT_FT) continue;
+        const along = ((q.x - a.x) * ex + (q.z - a.z) * ez) / len;
+        if (along < -SAME_POINT_FT || along > len + SAME_POINT_FT) continue;
+        const off = Math.abs((q.x - a.x) * ez - (q.z - a.z) * ex) / len;
+        if (off > 0.05 || (best && off >= best.off)) continue;
+        const v = Array.isArray(roof.edgeOverhang) ? Number(roof.edgeOverhang[i]) : NaN;
+        const over = Number.isFinite(v) ? v : fallback;
+        const slant = Math.abs((axis.x * ez - axis.z * ex) / len);
+        best = { off, over: over / Math.max(0.2, slant) };
+      }
+      return best ? best.over : fallback;
+    };
     if (roofs.length) {
       const profiles = [];
       roofs
@@ -2993,6 +3017,11 @@ if (!window.DraftCutView) {
           roofChords.push({
             u0: profile[0].u, u1: profile[profile.length - 1].u, elev: base, shift: roofHeelShiftFt(roof),
             profile, overhang: Number(roof.overhang) || 0, fascia: roofFasciaFt(roof),
+            // Each end's own overhang, along the cut: the overhang of the
+            // roof edge the end lands on (a roof drawn with a 6" eave on one
+            // side and none on the gables keeps its walls where they stand).
+            overLo: endOverhang(roof, profile[0].u),
+            overHi: endOverhang(roof, profile[profile.length - 1].u),
           });
         });
       geo().profileEnvelope(profiles).forEach(pt => {
@@ -3752,7 +3781,39 @@ if (!window.DraftCutView) {
       ctx.strokeStyle = ink(0.6); ctx.lineWidth = 1;
       ctx.beginPath();
       roofChords.forEach(chord => {
-        const ceiling = ceilingAlong(chord.u0, chord.u1);
+        const prof = chord.profile;
+        // An end is an EAVE when the surface lands on the fascia top there;
+        // the bearing wall stands the overhang inside it, and the heel's two
+        // faces rise from the plate and the bottom chord to the underside.
+        const eaveTop = chord.elev + ROOF_FASCIA_IN / 12 + (chord.shift || 0);
+        const eaveAt = pt => Math.abs(pt.rise - eaveTop) < 0.05;
+        const first = prof[0], last = prof[prof.length - 1];
+        const span = last.u - first.u;
+        // A whole roof raised over a wall with no overhang (jb, 28 Nov 2026)
+        // stands its heel on the wall face too: without it the band and the
+        // raised fascia left the truss end open.
+        const overLo = chord.overLo ?? chord.overhang, overHi = chord.overHi ?? chord.overhang;
+        const heelAt = over => (over > 0.05 || (chord.shift || 0) > 0.01) && span > overLo + overHi + 2 * chordFt;
+        const leftEave = heelAt(overLo) && eaveAt(first);
+        const rightEave = heelAt(overHi) && eaveAt(last);
+        // THE SOFFIT rides up with a raised heel (jb, 29 Nov 2026: "the
+        // soffit should raise (only should be 5.5" down from top of eave
+        // fascia"): across the overhang it hangs at the fascia's foot, as the
+        // 3D soffit does, and meets the heel face at the wall. Never below
+        // the plate: an unraised roof keeps its plate line as soffit.
+        const soffitElev = Math.max(chord.elev, eaveTop - (chord.fascia ?? ROOF_FASCIA_IN / 12));
+        const lifted = soffitElev - chord.elev > 0.01;
+        const plateLo = leftEave && lifted && overLo > 0.05 ? first.u + overLo : chord.u0;
+        const plateHi = rightEave && lifted && overHi > 0.05 ? last.u - overHi : chord.u1;
+        if (plateLo > chord.u0) {
+          ctx.moveTo(X(chord.u0), Y(soffitElev));
+          ctx.lineTo(X(plateLo), Y(soffitElev));
+        }
+        if (plateHi < chord.u1) {
+          ctx.moveTo(X(plateHi), Y(soffitElev));
+          ctx.lineTo(X(chord.u1), Y(soffitElev));
+        }
+        const ceiling = ceilingAlong(plateLo, plateHi);
         if (ceiling.length) {
           pathAlong(ceiling, p => chord.elev + Math.max(0, p.off));
           // The dropped band: its underside and sides, where the ceiling is
@@ -3764,23 +3825,9 @@ if (!window.DraftCutView) {
             ctx.lineTo(X(b.u), Y(chord.elev + Math.min(0, b.off)));
           }
         } else {
-          ctx.moveTo(X(chord.u0), Y(chord.elev));
-          ctx.lineTo(X(chord.u1), Y(chord.elev));
+          ctx.moveTo(X(plateLo), Y(chord.elev));
+          ctx.lineTo(X(plateHi), Y(chord.elev));
         }
-        const prof = chord.profile;
-        // An end is an EAVE when the surface lands on the fascia top there;
-        // the bearing wall stands the overhang inside it, and the heel's two
-        // faces rise from the plate and the bottom chord to the underside.
-        const eaveAt = pt => Math.abs(pt.rise - (chord.elev + ROOF_FASCIA_IN / 12 + (chord.shift || 0))) < 0.05;
-        const first = prof[0], last = prof[prof.length - 1];
-        const span = last.u - first.u;
-        // A whole roof raised over a wall with no overhang (jb, 28 Nov 2026)
-        // stands its heel on the wall face too: without it the band and the
-        // raised fascia left the truss end open.
-        const hasHeel = (chord.overhang > 0.05 || (chord.shift || 0) > 0.01)
-          && span > 2 * (chord.overhang + chordFt);
-        const leftEave = hasHeel && eaveAt(first);
-        const rightEave = hasHeel && eaveAt(last);
         const underAt = u => {
           for (let i = 1; i < prof.length; i++) {
             if (u <= prof[i].u + SAME_POINT_FT) {
@@ -3802,20 +3849,20 @@ if (!window.DraftCutView) {
         };
         const gaps = [];
         if (leftEave) {
-          const wallU = first.u + chord.overhang;
+          const wallU = first.u + overLo;
           gaps.push([wallU, wallU + chordFt]);
           heelFace(wallU, chord.elev);
           heelFace(wallU + chordFt, chord.elev + chordFt);
         }
         if (rightEave) {
-          const wallU = last.u - chord.overhang;
+          const wallU = last.u - overHi;
           gaps.push([wallU - chordFt, wallU]);
           heelFace(wallU, chord.elev);
           heelFace(wallU - chordFt, chord.elev + chordFt);
         }
         // The bottom chord's upper line stops against the heels.
-        const bcLo = leftEave ? first.u + chord.overhang + chordFt : first.u;
-        const bcHi = rightEave ? last.u - chord.overhang - chordFt : last.u;
+        const bcLo = leftEave ? first.u + overLo + chordFt : first.u;
+        const bcHi = rightEave ? last.u - overHi - chordFt : last.u;
         if (bcHi > bcLo) {
           // Over a raised tray or a vault the chord's upper line rises with
           // its underside.
