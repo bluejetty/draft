@@ -3635,7 +3635,8 @@
     const near = line ? G.pointToSegment(worldPt, { start: line.a, end: line.b }).d <= SELECT_GRAB_PX / view.scale : false;
     if (!near) {
       // ONE PRESS PICKS IT: no roof to pick first, no edge after.
-      if (!filterAllows('roof') || !gableWallRoofs().length) return null;
+      // A GABLE WALL IS A ROOF'S AND A WALL, so either filter lets it through.
+      if (!(filterAllows('roof') || filterAllows('wall')) || !gableWallRoofs().length) return null;
       const band = gableWallBandAt(worldPt);
       if (!band) return null;
       lone = band.roof; index = band.index; line = roofWallLine(lone, index);
@@ -3655,6 +3656,132 @@
       line, sign: ringArea(pts) > 0 ? 1 : -1,
       seek: { before: { points: ring }, index, magnet: null },
     };
+  };
+  // ── A GABLE END'S OVERHANG, DRAGGED (jb, 30 Nov 2026) ───────────────────
+  // "on the gable end of a roof can i select the END so that i could
+  // increase or reduce the overhang easily (like when i select a wall in
+  // the middle and then can move it paralel real easy". A press on the
+  // middle of a GABLE edge's own line (clear of its two nodes, and on the
+  // outside of the gable wall when the two share the line) picks that END
+  // and a drag slides it square to itself: the overhang there grows or
+  // shrinks and the gable wall stays (setRoofOverhangs, as OVERHANG does).
+  const roofEndAt = worldPt => {
+    if (!(filterAllows('roof') || filterAllows('wall')) || Number(activeLevelId()) !== ROOF_LEVEL_ID) return null;
+    const reach = SELECT_GRAB_PX / view.scale;
+    const clearOfNode = (SELECT_GRAB_PX * 1.5) / view.scale;
+    let best = null;
+    roofs().forEach(roof => {
+      const pts = roof?.points || [];
+      const n = pts.length;
+      if (n < 3) return;
+      const sign = ringArea(pts) > 0 ? 1 : -1;
+      const overs = roofOverhangs(roof);
+      pts.forEach((a, i) => {
+        if (roofEdgeKind(roof.edges?.[i]) !== 'gable') return;
+        const b = pts[(i + 1) % n];
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (!(len > 1e-6)) return;
+        const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+        const t = (worldPt.x - a.x) * ux + (worldPt.z - a.z) * uz;
+        if (t < clearOfNode || t > len - clearOfNode) return;
+        // Into the roof is +.
+        const s = ((worldPt.x - a.x) * -uz + (worldPt.z - a.z) * ux) * sign;
+        const flush = !((overs[i] || 0) > 1e-6);
+        // FLUSH, the wall's band owns the inside of the line; the END is the
+        // line itself and the outside of it.
+        const hit = flush ? (s >= -reach && s <= 2 / view.scale) : Math.abs(s) <= reach;
+        if (hit && (!best || Math.abs(s) < best.d)) {
+          best = { roof, index: i, d: Math.abs(s), sign, out: { x: uz * sign, z: -ux * sign } };
+        }
+      });
+    });
+    return best;
+  };
+  const roofEndGrab = worldPt => {
+    const best = roofEndAt(worldPt);
+    if (!best) return null;
+    const { roof, index } = best;
+    roofEdgeIdx = index;
+    roofEdgeClick = null;
+    roofWallPicked = false;
+    setSelection([{ type: 'roof', item: roof }]);
+    sayOnStrip('GABLE END picked -- drag it out or in to change this overhang; the gable wall stays where it is.');
+    return { roof, index, before: { ...roof }, from: roofOverhangs(roof)[index] || 0, out: best.out, sign: best.sign,
+      seek: { before: { points: roof.points.map(pt => ({ x: pt.x, z: pt.z })) }, index, magnet: null } };
+  };
+  // Put the END at an overhang, from where the drag began. null = refused.
+  const roofEndPut = (md, want) => {
+    const roof = md.roof;
+    Object.keys(roof).forEach(key => { if (!(key in md.before)) delete roof[key]; });
+    Object.assign(roof, md.before);
+    if (want == null) return null;
+    return setRoofOverhangs(roof, roofOverhangs(roof).map((v, i) => (i === md.index ? want : v)));
+  };
+  const roofEndDragTo = (md, raw) => {
+    const max = window.DraftDrawingFormat.ROOF_OVERHANG_MAX_FT;
+    let by = (raw.x - md.grab.x) * md.out.x + (raw.z - md.grab.z) * md.out.z;
+    // IT SNAPS (jb, 30 Nov 2026: "and then i can snap to the edge"): the
+    // END's line catches a wall face, a roof edge or a node in reach, as a
+    // shape's edge does (loopEdgeSeek, which slides along the left normal --
+    // out of the roof is the left on a ring of negative area).
+    const caught = snapLive() ? loopEdgeSeek(md.seek, -md.sign * by, raw) : null;
+    md.magnet = md.seek.magnet;
+    md.lit = caught ? caught.lit : null;
+    md.cursor = raw;
+    if (caught) by = -md.sign * caught.dist;
+    // ELSE BY THE INCH: an overhang is set in inches (1'-6", 2'-0").
+    let want = caught ? md.from + by : Math.round((md.from + by) * 12) / 12;
+    want = Math.round(Math.min(max, Math.max(0, want)) * 1e6) / 1e6;
+    const refusal = roofEndPut(md, want);
+    if (refusal) {
+      roofEndPut(md, md.over ?? null);
+      sayOnStrip(refusal);
+      return;
+    }
+    md.over = want;
+    sayOnStrip(`GABLE END OVERHANG ${window.DraftFormatters.formatArchitecturalInches(want * 12)} -- the gable wall stays.`
+      + (caught ? ' Caught.' : ' Type a length for an exact distance after you let go.'));
+  };
+  const roofEndDragEnd = md => {
+    if (!md.active || md.over == null || Math.abs(md.over - md.from) < 1e-6) {
+      roofEndPut(md, null);
+      return;
+    }
+    const step = { kind: 'props', edits: [{ item: md.roof, before: md.before }] };
+    undoStack.push(step);
+    markDirty();
+    roofEdgeIdx = md.index;
+    roofWallPicked = false;
+    // A TYPED LENGTH MAKES IT EXACT (jb: "or enter a distance to add or
+    // subtract from it"): the distance from where the END was, the way the
+    // drag went (moveByTyped, model/14).
+    moveTyped = { drag: true, before: md.before, step, roofEnd: md, dir: md.over >= md.from ? 1 : -1,
+      dx: Math.abs(md.over - md.from), dz: 0 };
+    stripRefresh();
+    sayOnStrip(`GABLE END OVERHANG ${window.DraftFormatters.formatArchitecturalInches(md.over * 12)} -- the gable wall stays. Type a length for an exact distance; UNDO puts it back.`);
+    finishTypedMidDrag();
+    showSelectionProps();
+    renderObjProp();
+  };
+  // THE TYPED LENGTH: `feet` from where the END began, out or in as the drag
+  // went; a minus sign turns it round. The drag's own undo entry stands.
+  const roofEndByTyped = (m, feet) => {
+    const md = m.roofEnd;
+    const want = Math.round((md.from + m.dir * feet) * 1e6) / 1e6;
+    const refusal = want < -1e-9 ? 'An overhang runs from 0 up.' : roofEndPut(md, Math.max(0, want));
+    if (refusal) {
+      roofEndPut(md, md.over);
+      sayOnStrip(refusal);
+      return;
+    }
+    md.over = Math.max(0, want);
+    m.dx = Math.abs(md.over - md.from);
+    lengthBox.blur();
+    markDirty();
+    sayOnStrip(`GABLE END OVERHANG ${window.DraftFormatters.formatArchitecturalInches(md.over * 12)} (${m.dir * feet >= 0 ? 'out' : 'in'} ${feetLabel(Math.abs(feet))}) -- UNDO puts it back.`);
+    showSelectionProps();
+    renderObjProp();
+    paint();
   };
   const gableWallPut = (md, setback) => {
     const roof = md.roof;

@@ -151,6 +151,8 @@
   /* Over a grabbable corner. Declared AFTER .dragging so it wins while a
      corner is actually being dragged -- equal specificity, later rule. */
   #plan.over-corner, #plan.over-wall { cursor:move; }
+  /* A GABLE WALL on the ROOF / CEILING plan slides square to itself (jb, 30 Nov 2026). */
+  #plan.over-gable-wall { cursor:move; }
 
   /* STATUS READOUT ON THE RIGHT (Movie, 11 Nov, with a mockup: "move
      STATUS REPORT over to the right side"): the row stands left of the pan

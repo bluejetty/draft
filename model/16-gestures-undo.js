@@ -30,6 +30,7 @@
     if (d && d.active) {
       if (d.kind === 'opening' && d.opening) return Math.abs((Number(d.opening.offset) || 0) - (Number(d.was) || 0));
       if (d.kind === 'gablewall') return Math.abs((d.setback ?? d.from) - d.from);
+      if (d.kind === 'roofend') return Math.abs((d.over ?? d.from) - d.from);
       const first = Array.isArray(d.before) && d.before.find(b => b && b.vtx);
       if (first) return Math.hypot(first.vtx.x - first.x, first.vtx.z - first.z);
       if (d.grab && cursorWorld) return Math.hypot(cursorWorld.x - d.grab.x, cursorWorld.z - d.grab.z);
@@ -556,7 +557,15 @@
     if (!hoverName) return;
     if (e.pointerType === 'touch' || hoverBusy() || !drawing) { hideHoverName(); return; }
     const rect = canvas.getBoundingClientRect();
-    const says = hitSays(hitAt(toWorld(e.clientX - rect.left, e.clientY - rect.top)));
+    const overAt = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+    // A GABLE WALL SAYS WHAT A PRESS ON IT DOES (jb, 30 Nov 2026: "the
+    // gables are there but can't select or move them").
+    const endOver = activeTool === RESTING_TOOL && typeof roofEndAt === 'function' ? roofEndAt(overAt) : null;
+    const gableOver = !endOver && activeTool === RESTING_TOOL && typeof gableWallBandAt === 'function'
+      && gableWallRoofs().length ? gableWallBandAt(overAt) : null;
+    canvas.classList.toggle('over-gable-wall', Boolean(gableOver || endOver));
+    const says = endOver ? 'GABLE END -- drag out or in to change the overhang'
+      : gableOver ? 'GABLE WALL -- press and drag in or out' : hitSays(hitAt(overAt));
     if (!says) { hideHoverName(); return; }
     hoverName.textContent = says;
     // BESIDE THE CURSOR, not under it, and flipped near the right edge so the
@@ -724,6 +733,17 @@
     // square to itself: in, the roof edge stays and the rake overhangs it;
     // out past the edge, the edge comes with it (setGableWallAt, model/15).
     // It catches the faces of the walls below as it goes (loopEdgeSeek).
+    if (activeTool === RESTING_TOOL && !e.shiftKey) {
+      // THE GABLE END FIRST, THEN ITS WALL (jb, 30 Nov 2026): the roof's own
+      // edge line slides the overhang, the band inside it the wall.
+      const end = roofEndGrab(at);
+      if (end) {
+        moveDrag = { kind: 'roofend', ...end, grab: at, sx: e.clientX, sy: e.clientY, active: false };
+        canvas.setPointerCapture(e.pointerId);
+        paint();
+        return;
+      }
+    }
     if (activeTool === RESTING_TOOL && !e.shiftKey) {
       const grab = gableWallGrab(at);
       if (grab) {
@@ -1173,6 +1193,7 @@
         const raw = toWorld(e.clientX - rect.left, e.clientY - rect.top);
         if (md.kind === 'groundpt') { window.ModelGround.pointDragTo(md, raw); paint(); return; }
         if (md.kind === 'gablewall') { gableWallDragTo(md, raw); cursorWorld = raw; paint(); return; }
+        if (md.kind === 'roofend') { roofEndDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'beamend') {
           md.cursor = raw;
           beamEndDragTo(md, raw);
@@ -1798,6 +1819,13 @@
         moveDrag = null;
         if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         gableWallDragEnd(md);
+        paint();
+        return;
+      }
+      if (md.kind === 'roofend') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        roofEndDragEnd(md);
         paint();
         return;
       }

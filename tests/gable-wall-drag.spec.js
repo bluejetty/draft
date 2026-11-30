@@ -52,7 +52,7 @@ test('dragged in, the porch gable catches the outside face of the wall below; th
   await page.mouse.click(...at(2, -6.5));
   await page.waitForTimeout(120);
   await expect(page.locator('[data-roof-wall="gable"]')).toHaveText('GABLE WALL');
-  await drag(page, at, [2, -6.5], [0.15, -6.5]);
+  await drag(page, at, [1.77, -6.5], [-0.08, -6.5]);
   const now = await porch(page);
   expect(now.points, 'the roof edge stays put').toEqual(before.points);
   expect(now.edgeOverhang, 'on the wall face at x = 0').toEqual([0, 0, 2, 0]);
@@ -75,10 +75,11 @@ test('the porch gable is drawn on the ROOF plan where 3D stands it, and one pres
   // Nothing picked: press on the porch gable band (just inside its edge) and drag back.
   await page.mouse.click(...at(-20, -30));
   await page.waitForTimeout(120);
-  await drag(page, at, [1.95, -6.5], [0.1, -6.5]);
+  await drag(page, at, [1.77, -6.5], [-0.1, -6.5]);
   expect((await porch(page)).edgeOverhang).toEqual([0, 0, 2, 0]);
   expect(await page.evaluate(() => [selection.map(e => e.item.id), roofEdgeIdx])).toEqual([['roof-64'], 2]);
   await expect(page.locator('[data-roof-wall="gable"]')).toHaveText('GABLE WALL');
+  await expect(page.locator('#plan')).toHaveAttribute('data-gable-wall-picked', 'roof-64:2');
   // A press that never travels just picks it.
   await page.mouse.click(...at(-20, -30));
   await page.mouse.click(...at(-1.15, -16));
@@ -94,7 +95,7 @@ test('dragged out past the roof edge, the edge comes out with it', async ({ page
   await page.mouse.click(...at(2, -6.5));
   await page.waitForTimeout(120);
   await page.evaluate(() => { snapOn = false; footOn = true; });
-  await drag(page, at, [2, -6.5], [4.1, -6.5]);
+  await drag(page, at, [1.77, -6.5], [3.87, -6.5]);
   const now = await porch(page);
   expect(now.points, 'the gable edge out 2 ft, the eaves run on to it')
     .toEqual([[-1, 0], [-1, -13], [4, -13], [4, 0]]);
@@ -134,7 +135,46 @@ test('the CEILING plan shows each gable wall as a wall where it stands, and drag
   expect(lines).toContainEqual(['roof-64', 2, 2]);
   expect(lines.filter(l => l[0] === 'roof-61').length).toBe(2);
   // Each belongs to its own roof: the porch's gable moves the porch roof.
-  await drag(page, at, [1.95, -6.5], [0.1, -6.5]);
+  await drag(page, at, [1.77, -6.5], [-0.1, -6.5]);
   expect((await porch(page)).edgeOverhang).toEqual([0, 0, 2, 0]);
+  // The picked gable wall lights up here as on the ROOF plan.
+  await expect(page.locator('#plan')).toHaveAttribute('data-gable-wall-picked', 'roof-64:2');
+  expect(errors).toEqual([]);
+});
+
+// THE GABLE END'S OVERHANG, DRAGGED (jb, 30 Nov 2026): "on the gable end of
+// a roof can i select the END so that i could increase or reduce the
+// overhang easily" -- "and then i can snap to the edge or enter a distance
+// to add or subtract from it".
+test('a gable END drags out square to itself: the overhang grows, the gable wall stays; a typed length makes it exact', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  const { at } = await open(page, TIMBER());
+  const main = () => page.evaluate(() => {
+    const r = drawing.roofs.find(roof => roof.id === 'roof-61');
+    return { x: r.points.map(p => Math.round(p.x * 1000) / 1000), eo: r.edgeOverhang };
+  });
+  // The main roof's left gable (edge 1, x = -41.5, flush): pressed just outside it.
+  await page.evaluate(() => { snapOn = false; });
+  await drag(page, at, [-41.6, -10], [-43.1, -10]);
+  let now = await main();
+  expect(now.eo[1], 'the left END out 1\'-6"').toBeCloseTo(1.5, 3);
+  expect(now.x, 'the END moved, the wall line did not').toEqual([-1, -43, -43, -1]);
+  expect(await page.evaluate(() => [selection.map(e => e.item.id), roofEdgeIdx, roofWallPicked])).toEqual([['roof-61'], 1, false]);
+  // The gable wall still stands at x = -41.5.
+  const wall = await page.evaluate(() => gableWallBands().filter(b => b.roof.id === 'roof-61' && b.index === 1).map(b => b.a.x));
+  expect(wall[0]).toBeCloseTo(-41.5, 6);
+  // Typed: 2 -- the END two feet out from where it began.
+  const box = page.locator('#frozen-length');
+  await box.fill('2');
+  await box.press('Enter');
+  await page.waitForTimeout(150);
+  now = await main();
+  expect(now.eo[1]).toBeCloseTo(2, 6);
+  expect(now.x).toEqual([-1, -43.5, -43.5, -1]);
+  // ONE UNDO puts the END back flush.
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  expect((await main()).eo[1]).toBe(0);
   expect(errors).toEqual([]);
 });
