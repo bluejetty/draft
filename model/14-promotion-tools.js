@@ -313,8 +313,8 @@
     m.set.points.forEach(relinkVertex);
     m.dx = dx; m.dz = dz;
     // AND IS WORKED OUT AGAIN FOR THE EXACT PLACE, in the same UNDO.
-    const settled = settleSelectionMove(m.set);
     foldRedim(m.moveStep);
+    const settled = settleSelectionMove(m.set);
     const steps = [m.moveStep, ...settled.steps];
     const entry = steps.length > 1 ? { kind: 'batch', steps } : m.moveStep;
     undoStack[undoStack.length - 1] = entry;
