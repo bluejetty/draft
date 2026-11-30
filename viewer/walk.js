@@ -60,7 +60,7 @@
   // go forward and angle a bit slowly turn". The thumb pad steers: push it
   // sideways and you turn that way, faster the further over it goes (a bit
   // over turns slowly, all the way over at PAD_TURN_DPS), and you
-  // still step sideways, at half the pace. A / D stay a plain sidestep.
+  // still step sideways, at half the pace (until 30 Nov, below). A / D stay a plain sidestep.
   const PAD_DEAD = 0.1;         // a thumb's wobble off straight ahead does not turn you
   // jb, 29 Nov 2026, after trying it: "turns too fast, can you make it just
   // turn a tiny bit at a time". A quarter of the arrow keys' rate, right over.
@@ -69,7 +69,11 @@
   // the way a person leans into a turn, rather than snapping round.
   const PAD_TURN_DPS = 25;
   const PAD_TURN_EASE = 0.35;   // seconds for the turn to come most of the way up to speed
-  const PAD_SIDESTEP = 0.5;
+  // jb, 30 Nov 2026: "for the joystick, he can only go FORWARD and BACKWARD,
+  // if he presses to the side he will slow down and start to turn (in spot,
+  // not advancing)". So the pad no longer sidesteps: up and down walk, and
+  // the further over it goes the more the walk gives way to the turn, until
+  // right over you stand and turn on the spot. A / D still step sideways.
   const RISE_FPS = 7;           // how fast the eye climbs a step
   const FALL_FPS = 16;          // and drops
   const LOOK_DEG_PX = 0.25;     // degrees of look per pixel dragged
@@ -88,7 +92,9 @@
   // tilted, up or down by the tread LOOK_AHEAD in front of you (across a
   // landing it keeps what it had), and levels again once you are on the
   // floor. A drag to look adds to it.
-  const TILT_DEG = 15;
+  // jb, 30 Nov 2026: "when he goes up and down stairs can we make the head
+  // angle 8 degree rather than 15 degree".
+  const TILT_DEG = 8;
   const TILT_START = 1.5;
   const TILT_DPS = 90;          // how fast the eye follows (walking asks ~45)
   const LOOK_AHEAD = 2.5;
@@ -484,10 +490,8 @@
     if (keys.has('turnR')) walker.yaw = (walker.yaw - TURN_DPS * dt + 360) % 360;
     let f = (keys.has('fwd') ? 1 : 0) - (keys.has('back') ? 1 : 0);
     let s = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
-    if (pad.active) {
-      f += -pad.dy; s += pad.dx * PAD_SIDESTEP;
-    }
     const over = pad.active ? Math.max(0, Math.abs(pad.dx) - PAD_DEAD) / (1 - PAD_DEAD) : 0;
+    if (pad.active) f += -pad.dy * (1 - over);
     const want = -Math.sign(pad.dx) * over * over * PAD_TURN_DPS;
     const ease = Math.abs(want) < Math.abs(padTurn) ? PAD_TURN_EASE / 2 : PAD_TURN_EASE;   // settles quicker than it builds
     padTurn += (want - padTurn) * (1 - Math.exp(-dt / ease));

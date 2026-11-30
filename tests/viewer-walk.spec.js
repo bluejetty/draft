@@ -118,7 +118,7 @@ test('the keys walk you, a drag looks round, and the plain painter draws half si
   expect(await p.evaluate(() => DraftViewerWalk.walker.pitch)).toBeLessThan(-15);
 });
 
-test('the thumb pad steers: a bit to the side turns you slowly as you walk on, right over turns faster; A / D only sidestep', async ({ page: p }) => {
+test('the thumb pad walks forward and back only: a bit to the side turns you as you walk on, right over turns you on the spot; A / D only sidestep', async ({ page: p }) => {
   // jb, 29 Nov 2026: "forward to the side a bit would go forward and angle a
   // bit slowly turn". Upstairs, in the open middle of the second floor.
   await viewer(p);
@@ -140,12 +140,25 @@ test('the thumb pad steers: a bit to the side turns you slowly as you walk on, r
   expect(bit.z).toBeLessThan(8 - 2.5);
   expect(bit.yaw).toBeLessThan(-0.5);
   expect(bit.yaw).toBeGreaterThan(-5);   // a tiny bit at a time
-  // Right over: turns faster, easing in like a person leaning into a turn
-  // (about 17 degrees in the first second), and steps right too.
+  // jb, 30 Nov 2026: "he can only go FORWARD and BACKWARD, if he presses to
+  // the side he will slow down and start to turn (in spot, not advancing)".
+  // Right over: no step at all, a turn on the spot, easing in like a person
+  // leaning into a turn (about 17 degrees in the first second).
   const over = await run(1, 0, 1);
+  expect(Math.hypot(over.x, over.z - 8)).toBeLessThan(0.01);
   expect(over.yaw).toBeLessThan(-10);
   expect(over.yaw).toBeGreaterThan(-20);
-  expect(over.x).toBeGreaterThan(0.5);
+  // Right over with a touch forward: as good as on the spot.
+  const nearly = await run(0.97, -0.24, 1);
+  expect(Math.hypot(nearly.x, nearly.z - 8)).toBeLessThan(0.2);
+  // Halfway over: walks on, slower than straight ahead, with no sidestep.
+  const half = await run(0.55, -0.83, 1);
+  const ahead = await run(0, -1, 1);
+  expect(8 - half.z).toBeGreaterThan(0.5);
+  expect(8 - half.z).toBeLessThan((8 - ahead.z) * 0.6);
+  expect(Math.abs(half.x)).toBeLessThan(0.5);
+  // Back and over: backs up slowly while turning.
+  expect((await run(0.5, 0.86, 1)).z).toBeGreaterThan(8.5);
   // Left turns left.
   expect((await run(-0.6, -0.8, 1)).yaw).toBeGreaterThan(3);
   // The real pad, by mouse: push the knob right and you turn right.
@@ -305,10 +318,11 @@ test('the edge of a stairwell holds you back like a rail: you do not drop to the
 });
 
 // jb, 29 Nov 2026: tilt the view "15degrees upward or 15degree downward"
+// (30 Nov: "make the head angle 8 degree rather than 15 degree")
 // on the stairs, starting "about 1-6 back" from the first step, full "by 0
 // ft", level again on the floor, and "if they move back tilt back ... to
 // original location". Up is a negative pitch.
-test('the eye tilts 15 degrees up or down on a stair, from 1\'-6" before the first step, and back to your own look off it', async ({ page: p }) => {
+test('the eye tilts 8 degrees up or down on a stair, from 1\'-6" before the first step, and back to your own look off it', async ({ page: p }) => {
   await viewer(p);
   await p.setInputFiles('#file', TIMBER);
   await p.waitForFunction(() => DraftViewer.state.faces.some(f => f.kind === 'landing' && f.pts.some(q => q.y > 2)));
@@ -332,21 +346,21 @@ test('the eye tilts 15 degrees up or down on a stair, from 1\'-6" before the fir
     return seen;
   }, [from, legs, look]);
   // Up from the main floor: level until 1'-6" short of the first step (its
-  // edge is at z = -12.5), the full 15 up on the stair, level on the 2ND FL.
+  // edge is at z = -12.5), the full 8 up on the stair, level on the 2ND FL.
   const up = await trace({ x: -3.3, y: 0, z: -9, kind: 'floor', group: 'L3' }, [['fwd', 0, 1.5], ['fwd', 90, 5]]);
   const floorBit = up.filter(s => !s.end && s.kind === 'floor' && s.feet < 1);
   floorBit.filter(s => s.z > -12.5 + 1.6 + 0.45).forEach(s => expect(s.tilt).toBeCloseTo(0, 5));
-  expect(Math.min(...floorBit.map(s => s.tilt))).toBeLessThan(-8);
-  up.filter(s => !s.end && s.kind === 'stair').forEach(s => expect(s.tilt).toBeCloseTo(-15, 5));
+  expect(Math.min(...floorBit.map(s => s.tilt))).toBeLessThan(-4);
+  up.filter(s => !s.end && s.kind === 'stair').forEach(s => expect(s.tilt).toBeCloseTo(-8, 5));
   expect(up[up.length - 1]).toMatchObject({ kind: 'floor' });
   expect(up[up.length - 1].tilt).toBeCloseTo(0, 5);
-  // Down from the 2ND FL: 15 down on the flight, level at the foot.
+  // Down from the 2ND FL: 8 down on the flight, level at the foot.
   const down = await trace({ x: -20, y: 9.32, z: -17, kind: 'floor', group: 'L5' }, [['fwd', 270, 3.5], ['fwd', 180, 3]]);
-  down.filter(s => !s.end && s.kind === 'stair').forEach(s => expect(s.tilt).toBeCloseTo(15, 5));
+  down.filter(s => !s.end && s.kind === 'stair').forEach(s => expect(s.tilt).toBeCloseTo(8, 5));
   expect(down[down.length - 1].tilt).toBeCloseTo(0, 5);
   // Step toward the stair and back: the eye goes back to your own look.
   const back = await trace({ x: -3.3, y: 0, z: -10.3, kind: 'floor', group: 'L3' }, [['fwd', 0, 0.3], ['back', null, 0.6]], -5);
-  expect(Math.min(...back.filter(s => !s.end).map(s => s.look))).toBeLessThan(-10);
+  expect(Math.min(...back.filter(s => !s.end).map(s => s.look))).toBeLessThan(-7);
   expect(back[back.length - 1].tilt).toBeCloseTo(0, 5);
   expect(await p.evaluate(() => DraftViewerWalk.walker.pitch)).toBe(-5);
 });
