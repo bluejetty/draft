@@ -4434,7 +4434,7 @@
     const split = SG.stairShapeSplit(stair, SG.stairCurrentLayout(stair, stairLevels()));
     if (!split) return setStairWidth(stair, inches);
     const want = Math.round(Number(inches) * 8) / 8;
-    if (!(want >= stairMinWidthIn())) {
+    if (!Number.isFinite(want) || want < stairMinWidthIn()) {
       sayOnStrip(`STAIR WIDTH -- ${stairMinWidthIn()}" at the least.`);
       return false;
     }
