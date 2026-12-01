@@ -542,6 +542,23 @@ if (!window.DraftDrawingFormat) {
   // DOOR_LEAF_DESIGNS says what each looks like; proto/door-style-harness
   // keeps the two lists the same).
   const DOOR_LEAF_DESIGNS = Object.freeze(['panel', 'halfglass']);
+  // A swinging door's 2D OPEN ANGLE: 0 is shut, 175 is as far as it goes.
+  // A door's FROM FLOOR: how far its bottom sits off its floor, feet, up
+  // positive, held to four feet either way. Garage doors keep their own rule.
+  const DOOR_FROM_FLOOR_MAX_FT = 4;
+  const doorFromFloorFt = opening => {
+    if (!opening || opening.type !== 'door' || opening.garage === true) return 0;
+    const n = Number(opening.fromFloor);
+    if (!Number.isFinite(n) || Math.abs(n) < 1 / 96) return 0;
+    return Math.min(DOOR_FROM_FLOOR_MAX_FT, Math.max(-DOOR_FROM_FLOOR_MAX_FT, n));
+  };
+  const DOOR_OPEN_ANGLE_DEFAULT = 90;
+  const DOOR_OPEN_ANGLE_MAX = 175;
+  const doorOpenAngleDeg = raw => {
+    const n = Number(raw);
+    if (raw == null || raw === '' || !Number.isFinite(n)) return DOOR_OPEN_ANGLE_DEFAULT;
+    return Math.min(DOOR_OPEN_ANGLE_MAX, Math.max(0, n));
+  };
   const DOOR_STYLES = Object.freeze(['single', 'french', 'pocket', 'barn', 'slide', 'bypass', 'garden', 'sidelight', 'overhead']);
   // A GARDEN DOOR IS ONE UNIT, a leaf beside a fixed window, and `width` is
   // the whole unit; this is the window's share. One missing, or one that
@@ -616,6 +633,18 @@ if (!window.DraftDrawingFormat) {
           ? { doorLeaf: opening.doorLeaf } : {}),
         hingeFlip: isDoor ? opening?.hingeFlip === true : null,
         swingFlip: isDoor ? opening?.swingFlip === true : null,
+        // 2D OPEN ANGLE (jb, 1 Dec 2026: "default 90 as they are" ... "down
+        // to 0 closed" ... "lets go 175 fully open"). How far a swinging
+        // leaf is drawn open on plan, in degrees. Only a door that changed it
+        // carries the key; absent is the 90 every door has always had.
+        // FROM FLOOR (jb, 1 Dec 2026: the side door "needs to be down 14"" for
+        // a dropped landing -- "default at floor level but can move up and
+        // down"). Feet, up positive: the whole door moves, its head with it.
+        // Only a door that moved carries the key.
+        ...(isDoor && !isGarage && doorFromFloorFt(opening) !== 0
+          ? { fromFloor: doorFromFloorFt(opening) } : {}),
+        ...(isDoor && !isGarage && doorOpenAngleDeg(opening?.openAngle) !== DOOR_OPEN_ANGLE_DEFAULT
+          ? { openAngle: doorOpenAngleDeg(opening.openAngle) } : {}),
         // SHOW HEIGHT (Movie, 24 Oct): the door's mark says its height at the
         // standard 80" too. Only a door that asked carries the key.
         ...(isDoor && opening?.showHeight === true ? { showHeight: true } : {}),
@@ -3577,6 +3606,11 @@ if (!window.DraftDrawingFormat) {
     openingLookRecord,
     openingLook,
     resolveOpeningLook,
+    doorOpenAngleDeg,
+    doorFromFloorFt,
+    DOOR_FROM_FLOOR_MAX_FT,
+    DOOR_OPEN_ANGLE_DEFAULT,
+    DOOR_OPEN_ANGLE_MAX,
     DOOR_DEFAULT_COLOURS,
     DOOR_TYPES,
     DOOR_STYLES,

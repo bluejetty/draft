@@ -1657,6 +1657,60 @@
           openings.every(o => o.swingFlip === true),
           which => applyToOpenings(openings, o => (which === 'hinge'
             ? { hingeFlip: o.hingeFlip !== true } : { swingFlip: o.swingFlip !== true }))));
+        // 2D OPEN ANGLE (jb, 1 Dec 2026: "default 90 as they are" but
+        // "allow to go down to 0 closed", and "lets go 175 fully open"). How
+        // far the leaf is drawn open on plan; only doors that swing have one.
+        const DF = window.DraftDrawingFormat;
+        const SWINGS = ['single', 'french', 'garden', 'sidelight'];
+        if (DF && DF.doorOpenAngleDeg && openings.every(o => SWINGS.includes(o.doorStyle || 'single'))) {
+          const angle = agreedOn(openings, o => DF.doorOpenAngleDeg(o.openAngle));
+          const row = document.createElement('div');
+          row.dataset.propRow = '2d open angle';
+          const name = document.createElement('div');
+          name.className = 'props-title';
+          name.textContent = '2D OPEN ANGLE';
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'prop-field';
+          input.dataset.propField = '2d open angle';
+          input.setAttribute('aria-label', '2D OPEN ANGLE');
+          input.value = angle == null ? '' : `${angle}°`;
+          if (angle == null) input.placeholder = '\u2014';
+          const apply = () => {
+            const text = input.value.trim().replace(/°|deg(rees)?/gi, '').trim();
+            if (angle == null && !text) return;
+            const n = Number(text);
+            if (!text || !Number.isFinite(n) || n < 0 || n > DF.DOOR_OPEN_ANGLE_MAX) {
+              sayOnStrip(`2D OPEN ANGLE is 0 (shut) to ${DF.DOOR_OPEN_ANGLE_MAX} (fully open); 90 is square to the wall.`);
+              input.value = angle == null ? '' : `${angle}°`;
+              return;
+            }
+            const deg = Math.round(n * 10) / 10;
+            if (deg === angle) { input.value = `${deg}°`; return; }
+            applyToOpenings(openings, () => ({
+              openAngle: deg === DF.DOOR_OPEN_ANGLE_DEFAULT ? undefined : deg }));
+          };
+          input.addEventListener('blur', apply);
+          input.addEventListener('keydown', event => {
+            if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
+          });
+          row.append(name, input);
+          box.append(row);
+        }
+        // FROM FLOOR (jb, 1 Dec 2026, the side door over a dropped landing:
+        // "the door needs to be down 14"" -- "default at floor level but can
+        // move up and down"). The whole door moves, its head with it; minus
+        // is down. Elevations, sections and 3D all stand it there.
+        if (DF && DF.doorFromFloorFt) {
+          const MAX = DF.DOOR_FROM_FLOOR_MAX_FT || 4;
+          box.append(propField('FROM FLOOR', agreedOn(openings, o => DF.doorFromFloorFt(o)), feet => {
+            if (!(Math.abs(feet) <= MAX + 1e-9)) {
+              return `FROM FLOOR goes ${sizeText(MAX)} down (-) or up at most; 0 is on the floor.`;
+            }
+            applyToOpenings(openings, () => ({ fromFloor: Math.abs(feet) < 1 / 96 ? undefined : feet }));
+            return null;
+          }, refreshOpeningProps, { inches: true }));
+        }
         // SHOW HEIGHT (Movie, 24 Oct: "doors only mark WIDTH, but allow them
         // to add X 80"): the mark says the height on this door even at the
         // standard 80". Off the height is said only when it is not 80".

@@ -845,6 +845,9 @@
       const head = f.headHeight > 0 ? f.headHeight : HEAD_FT;
       const sill = f.sillHeight > 0 ? f.sillHeight : SILL_FT;
       let y0 = floor + sill;
+      // FROM FLOOR (jb, 1 Dec 2026): the whole door set down or up off its
+      // floor (drawing-format doorFromFloorFt), its head with it.
+      const rise = f.type === 'door' && format.doorFromFloorFt ? format.doorFromFloorFt(f) : 0;
       if (f.type === 'door') {
         let stands = floor;
         if (garage) {
@@ -853,10 +856,10 @@
             if (Number.isFinite(at)) stands = at;
           } catch (e) { stands = floor; }
         }
-        y0 = stands + (f.garage ? 0 : THRESHOLD_FT);
+        y0 = stands + (f.garage ? 0 : THRESHOLD_FT) + rise;
       }
       const c = num(f.offset);
-      return { t0: c - width / 2, t1: c + width / 2, y0, y1: Math.min(floor + head, top),
+      return { t0: c - width / 2, t1: c + width / 2, y0, y1: Math.min(floor + head + rise, top),
         type: f.type === 'door' ? (f.garage ? 'overhead' : 'door') : 'window',
         // Its frame, mullions and colours (drawing-format resolveOpeningLook).
         // A door unpicked takes its side's colours (jb, 29 Nov 2026): SLATE
@@ -868,7 +871,7 @@
         // Its leaf design and the floor its knob is measured from (geometry-2d
         // doorLeafPartsFt, as the elevations draw them).
         leaf: f.type === 'door' && G.doorLeafOf ? G.doorLeafOf(f) : 'panel',
-        floor,
+        floor: floor + rise,
         opens: opensOf(wall, f, garage) };
     }).filter(Boolean);
     // A garage's lowest storey, where its walls bear on the garage's own
