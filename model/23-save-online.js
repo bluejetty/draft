@@ -106,6 +106,9 @@
       </div>
     </div>
     <p class="online-said" data-online-said role="status"></p>
+    <div class="promote-row" data-online-take-over-row hidden>
+      <button type="button" id="online-take-over" data-online-take-over>TAKE OVER AND SAVE ONLINE</button>
+    </div>
     <p class="online-small" data-online-done hidden></p>
     <p class="online-small online-forget"><button type="button" id="online-forget" data-online-forget hidden>forget password on this computer</button></p>
   </div>`;
@@ -239,11 +242,14 @@
     // No drawing on the page, nothing to save: OPEN is the only way in.
     box.querySelector('[data-online-mode="save"]').disabled = !drawing;
     $('[data-online-done]').hidden = true;
+    takeOverRow.hidden = true;
     if (!key()) { show('lock'); pwBox.focus(); return; }
     if (want === 'save') {
       show('save');
       if (!nameBox.value.trim()) nameBox.value = lastName() || generated();
       paintPreview();
+      // TOLD BEFORE THE PRESS, not after it.
+      if (!holdsLease()) { said(LEASE_REFUSED.replace(', so nothing was saved or sent', ''), true); takeOverRow.hidden = false; }
       nameBox.focus();
       nameBox.select();
       fetchList(); // quietly, for the replace check
@@ -260,12 +266,20 @@
     box.hidden = false;
     await enter(want);
   };
-  const close = () => { box.hidden = true; said(''); resetReplace(); };
+  const close = () => { box.hidden = true; said(''); resetReplace(); takeOverRow.hidden = true; };
 
   // ── SAVE ONLINE ──────────────────────────────────────────────────────
   // SAVING OVER ANOTHER HOUSE ASKS TWICE: a name already online that this
   // page did not last save or open turns the button to REPLACE IT? for four
   // seconds, the same two-press the viewer's DELETE uses (no browser dialog).
+  const LEASE_REFUSED = 'This drawing is open in another tab or window, and only one can save it at a time, so nothing was saved or sent. Press TAKE OVER AND SAVE ONLINE to save and send from this tab, then close the other tab.';
+  const takeOverRow = $('[data-online-take-over-row]');
+  $('[data-online-take-over]').addEventListener('click', async () => {
+    takeOverRow.hidden = true;
+    said('Taking over...');
+    if (!(await takeOverLease())) { said(LEASE_REFUSED, true); takeOverRow.hidden = false; return; }
+    saveOnline();
+  });
   let replaceArmed = false;
   let replaceTimer = null;
   const goButton = $('[data-online-save-go]');
@@ -290,8 +304,27 @@
     goButton.disabled = true;
     // SAVED HERE FIRST, as SAVE AS does: what goes online is what the store
     // took. A refused save (another window holds the drawing) sends nothing.
+    // ANOTHER TAB HAS THE DRAWING (jb, 1 Dec 2026). Said here, in the card,
+    // with the press that fixes it: the page's notice sits under this card,
+    // and "nothing was sent" alone left jb with no idea why or what next.
+    if (!holdsLease()) {
+      goButton.disabled = false;
+      paintLease();
+      said(LEASE_REFUSED, true);
+      takeOverRow.hidden = false;
+      return null;
+    }
+    takeOverRow.hidden = true;
     said('Saving...');
-    if (!(await save())) { goButton.disabled = false; said('The drawing was not saved here, so nothing was sent.', true); return null; }
+    if (!(await save())) {
+      goButton.disabled = false;
+      if (!holdsLease()) { said(LEASE_REFUSED, true); takeOverRow.hidden = false; return null; }
+      // ANY OTHER REFUSAL put its reason on the page's notice (another
+      // window saved first, the store failed). That notice is under this
+      // card, so the card steps aside for it.
+      close();
+      return null;
+    }
     const packed = await withUnderlayFiles(JSON.stringify(serializeDrawing()));
     const body = new Blob([packed], { type: 'application/json' });
     if (body.size > MAX_BYTES) {
