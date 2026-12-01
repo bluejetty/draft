@@ -360,3 +360,33 @@ test('DECK STAIR top: a 1 1/2" backer on the deck face, the top riser 1 1/2" out
   expect(top.stringerTopU).toBeCloseTo(0, 6);
   expect(Math.min(...top.outline)).toBeCloseTo(8, 4);
 });
+
+test('DECK STAIR grab and snaps: a click on it beats a LINE across it; its points are nodes; the centre tab carries it onto a deck edge middle', async ({ page }) => {
+  // jb, 1 Dec 2026: "can we have a centered 'grab' piece for the ext.
+  // stairs so i can position it easily. also make sure the snaps will
+  // work ... the snapping to pick the stairs doesn't seem to work".
+  const file = { ...FIXTURE, deckStairs: [{ ...PLACED, start: { x: 8, z: -7 } }],
+    lines: [{ id: 'line-x', start: { x: 6, y: 0, z: -7 }, end: { x: 16, y: 0, z: -7 }, levelId: 3, view: 'floor' }] };
+  await open(page, 'floor', file);
+  const f = await h.planFrame(page);
+  // A click on the treads, right on the LINE drawn across them, picks the stair.
+  await page.mouse.click(...f.at(9.2, -7));
+  expect(await page.evaluate(() => selection.map(e => e.type))).toEqual(['deckstair']);
+  // Its points are nodes for every tool: the top's middle on the deck edge.
+  const node = await page.evaluate(() => snapNodeAt({ x: 8.04, z: -7.03 }));
+  expect(node.x).toBeCloseTo(8, 6);
+  expect(node.z).toBeCloseTo(-7, 6);
+  // The centre tab: pressed, it carries the stair by its middle; let go a
+  // hair off the deck edge's middle (8, -10), the middle catches it exactly.
+  await page.mouse.move(...f.at(8, -7));
+  await page.mouse.down();
+  await page.mouse.move(...f.at(8.3, -8.5), { steps: 4 });
+  await page.mouse.move(...f.at(8.1, -10.08), { steps: 4 });
+  await page.mouse.up();
+  const st = await page.evaluate(() => drawing.deckStairs[0]);
+  expect(st.start.x).toBeCloseTo(8, 6);
+  expect(st.start.z).toBeCloseTo(-10, 6);
+  // One UNDO puts it back.
+  await page.evaluate(() => { undoOnce(); paint(); });
+  expect((await page.evaluate(() => drawing.deckStairs[0])).start.z).toBeCloseTo(-7, 6);
+});

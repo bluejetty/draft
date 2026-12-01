@@ -532,7 +532,7 @@
       return `DIM ${ftIn(Math.hypot(dx, dz))}`;
     }
     if (hit.type === 'stair') return 'STAIR';
-    if (hit.type === 'deckstair') return 'DECK STAIR -- press and drag along the deck';
+    if (hit.type === 'deckstair') return 'DECK STAIR -- press and drag along the deck (the square at its top carries it by its middle)';
     if (hit.type === 'shape') return 'SHAPE';
     if (hit.type === 'hole') return 'OPENING';
     if (hit.type === 'ground') return 'GROUND';

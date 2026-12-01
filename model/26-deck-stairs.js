@@ -298,6 +298,18 @@
     pathOf(c, parts.footprint);
     c.stroke();
     c.restore();
+    // ITS CENTRE TAB (jb, 1 Dec 2026: "a centered 'grab' piece for the ext.
+    // stairs so i can position it easily"): a small filled square at the
+    // middle of the stair's top, on the deck's edge. Pressed, it carries the
+    // stair by that middle, which catches nodes as it goes.
+    const t = toS(stair.start);
+    c.save();
+    c.fillStyle = typeof selectInk === 'function' ? selectInk() : (skin['draw-selected'] || '#d4500a');
+    c.fillRect(t.x - 5, t.y - 5, 10, 10);
+    c.strokeStyle = skin['surface-page'] || '#ffffff';
+    c.lineWidth = 1;
+    c.strokeRect(t.x - 5, t.y - 5, 10, 10);
+    c.restore();
   };
   // THE ONE THE CURSOR WOULD PLACE.
   const ghostAt = at => {
@@ -354,14 +366,74 @@
   // ── DRAGGED ALONG THE DECK ──────────────────────────────────────────────
   // A press on a picked deck stair takes it; it slides along the deck's
   // edges, onto whichever open edge is nearest the hand.
+  //
+  // HELD BY A POINT OF ITS OWN (jb, 1 Dec 2026: "make sure the snaps will
+  // work"): a press on the centre tab, or within a node's reach of one of
+  // the stair's own snap points (its top corners on the deck, the flight's
+  // foot, the pad's corners), takes it by exactly that point; the held
+  // point then catches any node as it is carried -- a deck corner or the
+  // middle of a deck edge, a wall end, a dimension's midpoint.
+  const CENTRE_TAB_PX_DS = 10;
+  const snapPointsOf = stair => {
+    const lay = layoutOf(stair);
+    if (!lay) return [];
+    const F = DSX().frame(stair), h = DSX().widthFt(stair) / 2, B0 = DSX().BACKER_IN / 12;
+    const parts = DSX().planParts(stair, lay);
+    const pad = DSX().padSpan(stair, lay);
+    const out = [{ x: stair.start.x, z: stair.start.z, centre: true }, F.at(-B0, -h), F.at(-B0, h)];
+    if (lay.treads) out.push(F.at(parts.endFt, -h), F.at(parts.endFt, h));
+    out.push(F.at(pad.u0, -pad.half), F.at(pad.u0, pad.half), F.at(pad.u1, -pad.half), F.at(pad.u1, pad.half),
+      F.at((pad.u0 + pad.u1) / 2, 0));
+    return out;
+  };
+  // Every deck stair's points on this storey, as nodes for every tool
+  // (model/07 nodeEnds) -- but not the one in hand, which would catch
+  // itself.
+  const snapNodes = () => {
+    if (!dsViewOk()) return [];
+    const held = typeof moveDrag !== 'undefined' && moveDrag && moveDrag.kind === 'deckstair' ? moveDrag.stair : null;
+    return dsList().filter(s => s !== held).flatMap(s => snapPointsOf(s).map(p => ({ x: p.x, z: p.z })));
+  };
+  // The decks' edge middles, a place to centre a stair.
+  const deckEdgeMiddles = levelId => dsDecksOn(levelId).flatMap(deck => {
+    const pts = dsFlat(deck.points);
+    return pts.map((a, i) => {
+      const b = pts[(i + 1) % pts.length];
+      return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, a, b };
+    }).filter(m => Math.hypot(m.b.x - m.a.x, m.b.z - m.a.z) > 0.25 && !dsEdgeOnHouse(levelId, m.a, m.b));
+  });
   const dsGrab = p => {
-    const stair = deckStairAt(p);
+    const stair = deckStairAt(p) || (selection.find(en => en.type === 'deckstair'
+      && Math.hypot(p.x - en.item.start.x, p.z - en.item.start.z) <= CENTRE_TAB_PX_DS / dsPxPerFt())?.item ?? null);
     if (!stair || !stairPicked(stair)) return null;
-    return { stair, before: JSON.parse(JSON.stringify(stair)), off: { x: p.x - stair.start.x, z: p.z - stair.start.z } };
+    const tabFt = CENTRE_TAB_PX_DS / dsPxPerFt();
+    const centre = Math.hypot(p.x - stair.start.x, p.z - stair.start.z) <= tabFt;
+    let held = centre ? stair.start : null;
+    if (!held && typeof snapLive === 'function' && snapLive() && typeof reachFt === 'function') {
+      const r = reachFt('node');
+      held = snapPointsOf(stair).map(q => ({ q, d: Math.hypot(q.x - p.x, q.z - p.z) }))
+        .filter(o => o.d <= r).sort((a, b) => a.d - b.d)[0]?.q || null;
+    }
+    const at = held || p;
+    return { stair, centre, before: JSON.parse(JSON.stringify(stair)), off: { x: at.x - stair.start.x, z: at.z - stair.start.z } };
+  };
+  // Where the held point goes: the node under the hand, SNAP lit.
+  const heldCatch = (stair, p) => {
+    if (typeof snapLive !== 'function' || !snapLive()) return null;
+    const node = typeof snapNodeAt === 'function' ? snapNodeAt(p) : null;
+    if (node) return node;
+    const r = typeof reachFt === 'function' ? reachFt('node') : 2 / 12;
+    return deckEdgeMiddles(Number(stair.levelId)).map(m => ({ m, d: Math.hypot(m.x - p.x, m.z - p.z) }))
+      .filter(o => o.d <= r).sort((a, b) => a.d - b.d)[0]?.m || null;
   };
   const dragTo = (md, p) => {
     const stair = md.stair;
-    const want = { x: p.x - md.off.x, z: p.z - md.off.z };
+    const node = heldCatch(stair, p);
+    md.caught = node ? { x: node.x, z: node.z } : null;
+    // The orange ring on what caught it (model/10 paintSnapNode).
+    md.lit = node ? { pt: { x: node.x, y: 0, z: node.z }, node: true } : null;
+    const at = node || p;
+    const want = { x: at.x - md.off.x, z: at.z - md.off.z };
     const hit = edgeNear(Number(stair.levelId), want, DSX().widthFt(stair) * 12, Infinity);
     if (!hit || hit.house) return;
     stair.start = { x: hit.start.x, z: hit.start.z };
@@ -546,6 +618,7 @@
   window.ModelDeckStairs = Object.freeze({
     all: dsAll, list: dsList, isDeckStair, place, paint: paintAll, at: deckStairAt, panel: dsPanel, grab: dsGrab, dragTo, dragEnd,
     layoutOf, settleGrade, decksOn: dsDecksOn, viewOk: dsViewOk, footprintOf, nosingLinesOn, gapsOn, railSides,
+    snapNodes, snapPointsOf,
   });
   if (typeof paint === 'function') paint();
 })();
