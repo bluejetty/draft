@@ -204,6 +204,11 @@ test('DECK STAIR on the elevations: the flight and the pad, in front of the hous
     expect(s.top, id).toBeLessThanOrEqual(-2 / 12 - 0.0001 + 1e-3);
     expect(s.top - s.bottom, id).toBeGreaterThan(1.5);
   }
+  // Round the back (E2 here, the house between) every piece is behind the
+  // foundation wall and clipped off by it (jb, 1 Dec 2026); in front (E4)
+  // none is.
+  expect(seen.E2[0].behindFoundation).toBeGreaterThan(0);
+  expect(seen.E4[0].behindFoundation).toBe(0);
   // From the side the flight and pad run out from the deck; end on, 4' across.
   const widths = Object.values(seen).map(([s]) => Math.round((s.hi - s.lo) * 12) / 12).sort((a, b) => a - b);
   expect(widths[0]).toBeCloseTo(4, 3);
