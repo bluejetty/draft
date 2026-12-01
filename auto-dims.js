@@ -322,6 +322,7 @@ if (!window.DraftAutoDims) {
       corners: cluster.flatMap(item => item.pts.map(toCorner)),
       house: cluster.some(item => !item.outline.garage),
       facing: seenFacing(cluster.map(item => item.pts)),
+      loops: cluster.map(item => item.pts),
     }));
     if (!groups.length) {
       const wallCorners = walls.flatMap(wall => [toCorner(wall.start), toCorner(wall.end)]);
@@ -472,6 +473,53 @@ if (!window.DraftAutoDims) {
     };
 
     const outward = { N: -1, S: 1, W: -1, E: 1 };
+    // ── THE EXTERIOR CORNER WALLS A SIDE'S OPENINGS ARE LOCATED FROM ─────
+    //
+    // jb, 1 Dec 2026, on the TIMBER entry (a 13' wall with the sidelight
+    // door centred in it, a short wall standing out at each end): "the FENS
+    // layer of dimensions should also identify the EXT CORNER walls too --
+    // see where the dim is 13' -- should be 6'6 on each side". The row ran
+    // from the far corner of the house to the door centre straight past the
+    // corner wall between them, so the door was located from nothing a
+    // framer can find on site.
+    //
+    // A corner wall here is a wall that STANDS OUT from this side: square
+    // to the string, one end on (or in) the footprint, the other out past
+    // it on this side. The line it was drawn on is where it is measured --
+    // the drafter's own reference, as the stored line is everywhere else a
+    // wall is located. Walls inside the footprint are partitions and belong
+    // to the INT row; a wall clear of the building is not a corner of it.
+    const ON_FOOTPRINT_FT = 0.1;
+    const distToLoops = (loops, p) => {
+      let best = Infinity;
+      loops.forEach(pts => pts.forEach((a, i) => {
+        const b = pts[(i + 1) % pts.length];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const len2 = dx * dx + dz * dz;
+        const t = len2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / len2));
+        best = Math.min(best, Math.hypot(p.x - (a.x + dx * t), p.z - (a.z + dz * t)));
+      }));
+      return best;
+    };
+    const cornerWallLines = (group, side, along, across) => {
+      if (!group.loops || !group.loops.length) return [];
+      const onOrIn = p => insideAny(group.loops, p) || distToLoops(group.loops, p) <= ON_FOOTPRINT_FT;
+      const coords = [];
+      walls.forEach(wall => {
+        if (!wall || !wall.start || !wall.end) return;
+        const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.25) return;
+        if (Math.abs((across === 'x' ? dx : dz) / len) < 0.9) return;
+        // The end further out on this side is the one standing clear.
+        const [near, far] = (wall.end[across] - wall.start[across]) * outward[side] >= 0
+          ? [wall.start, wall.end] : [wall.end, wall.start];
+        if ((far[across] - near[across]) * outward[side] < 0.25) return;
+        if (!onOrIn(near) || onOrIn(far)) return;
+        coords.push((wall.start[along] + wall.end[along]) / 2);
+      });
+      return coords;
+    };
     const entries = [];
     sized.forEach((group, groupIndex) => {
       const corners = group.corners;
@@ -564,7 +612,16 @@ if (!window.DraftAutoDims) {
           const centres = uniqSorted(openingsFor[groupIndex][side])
             .filter(value => value > lo + 0.01 && value < hi - 0.01);
           if (centres.length) {
-            strings.push({ coords: uniqSorted([lo, ...centres, hi]), layer: DIM_LAYERS.FENESTRATION });
+            // AND THE EXTERIOR CORNERS, so each opening is located from the
+            // corner nearest it (jb, 1 Dec 2026, above cornerWallLines): the
+            // jogs of the footprint this side sees, and the corner walls
+            // standing out from it. Only on a row that has an opening -- a
+            // side with none still has no FENS row.
+            const corners = [
+              ...(group.facing ? mergeJogs(group.facing[side]) : []),
+              ...cornerWallLines(group, side, along, across),
+            ].filter(value => value > lo + 0.01 && value < hi - 0.01);
+            strings.push({ coords: uniqSorted([lo, ...centres, ...corners, hi]), layer: DIM_LAYERS.FENESTRATION });
           }
           // ── THE INTERIOR STRING, SECOND OUT ────────────────────────────
           //
