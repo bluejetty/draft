@@ -2496,7 +2496,7 @@ function run(win) {
   // box and asks what is 6" under it, which is the same question for both.
   {
     const MARK = '#ff00ff';
-    const bareFt = 6 / 12;
+    const bareFt = 4 / 12;   // jb, 1 Dec 2026: 4", not 6"
     const tSaved = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto',
       'repro-2storey-garage-beam.draft'), 'utf8'));
     const tMainId = Number(buildEnv(win, tSaved).floorLevels()[0].id);
@@ -3567,9 +3567,15 @@ const MUTATIONS = [
   ['an exterior door is clad straight past its threshold, with no bare strip',
     src => src.replace("        if (opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage) {",
       "        if (false && opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage) {")],
+  // AND THE STRIP NOW STOPS AT THE CLADDING'S FOOT (jb, 1 Dec 2026), which
+  // on a garage wall is above the slab its doors stand on -- so the garage
+  // gate alone no longer shows. The mutant lifts both: the strip on a garage
+  // door, hung down over its slab.
   ['a GARAGE door gets the strip too, on a slab with no deck coming to it',
     src => src.replace("        if (opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage) {",
-      "        if (opts && opts.finishes && f.type === 'door') {")],
+      "        if (opts && opts.finishes && f.type === 'door') {")
+      .replace('          const stop = Math.max(bare, clad);', '          const stop = bare;')
+      .replace('            if (bare >= clad) {', '            if (true) {')],
   // HUNG OFF THE WALL'S FLOOR AGAIN rather than off the door's own bottom.
   // On a house door that is half an inch, which is the threshold -- small,
   // and it is the whole difference between a strip that follows a door up a
@@ -3577,15 +3583,15 @@ const MUTATIONS = [
   ['the bare strip hangs off the floor, not off the door bottom',
     src => src.replace('          const bare = reaches - DOOR_SILL_BARE_IN / 12;',
       '          const bare = floor - DOOR_SILL_BARE_IN / 12;')
-      .replace('            ctx.fillRect(bx0, Y(reaches), bx1 - bx0, (reaches - bare) * pxPerFt);',
-        '            ctx.fillRect(bx0, Y(floor), bx1 - bx0, (floor - bare) * pxPerFt);')],
-  ['the strip is a foot, not the six inches he asked for',
-    src => src.replace('  const DOOR_SILL_BARE_IN = 6;', '  const DOOR_SILL_BARE_IN = 12;')],
+      .replace('            ctx.fillRect(bx0, Y(reaches), bx1 - bx0, (reaches - stop) * pxPerFt);',
+        '            ctx.fillRect(bx0, Y(floor), bx1 - bx0, (floor - stop) * pxPerFt);')],
+  ['the strip is six inches, not the four jb asked for on 1 Dec 2026',
+    src => src.replace('  const DOOR_SILL_BARE_IN = 4;', '  const DOOR_SILL_BARE_IN = 6;')],
   ['the strip is left open at the bottom, with no line under it',
-    src => src.replace(`            ctx.beginPath();
-            ctx.moveTo(bx0, Y(bare));
-            ctx.lineTo(bx1, Y(bare));
-            ctx.stroke();`, '            ctx.beginPath();')],
+    src => src.replace(`              ctx.beginPath();
+              ctx.moveTo(bx0, Y(bare));
+              ctx.lineTo(bx1, Y(bare));
+              ctx.stroke();`, '              ctx.beginPath();')],
   // AND THE CLADDING GOES BACK OVER IT. A blank spot the stone is painted on
   // top of is not a blank spot, and paintFace is where that order lives: it
   // clads the wall and then draws the openings in it. One more call at the
