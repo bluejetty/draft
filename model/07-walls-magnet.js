@@ -1624,6 +1624,12 @@
     // "can we make the node snap work on the corner of the stairs when i'm
     // using the ROTATE command") -- every outside corner of the flights and
     // landing (model/06 stairOutlineOf).
+    // AND A DECK STAIR'S POINTS (jb, 1 Dec 2026: "make sure the snaps will
+    // work"): its top centre and corners on the deck, the flight's foot,
+    // the pad's corners and middle (model/26 snapNodes).
+    (window.ModelDeckStairs?.snapNodes?.() || []).forEach(v => {
+      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+    });
     stairSnapNodes().forEach(v => {
       if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
     });

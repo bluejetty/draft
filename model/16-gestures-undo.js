@@ -532,7 +532,7 @@
       return `DIM ${ftIn(Math.hypot(dx, dz))}`;
     }
     if (hit.type === 'stair') return 'STAIR';
-    if (hit.type === 'deckstair') return 'DECK STAIR -- press and drag along the deck';
+    if (hit.type === 'deckstair') return 'DECK STAIR -- press and drag along the deck (the square at its top carries it by its middle)';
     if (hit.type === 'shape') return 'SHAPE';
     if (hit.type === 'hole') return 'OPENING';
     if (hit.type === 'ground') return 'GROUND';
@@ -2515,6 +2515,12 @@
   const NUDGE_FT = 1 / 12;
   const nudgeSelection = (dx, dz) => {
     if (!selection.length) return false;
+    // A DECK STAIR slides along its deck's edge (model/26).
+    if (selection.length === 1 && selection[0].type === 'deckstair' && window.ModelDeckStairs) {
+      if (!window.ModelDeckStairs.nudge(selection[0].item, dx, dz)) sayOnStrip('DECK STAIR: it slides along its deck edge only, and that edge ends there.');
+      paint();
+      return true;
+    }
     const set = selectionMoveSet();
     if (!set.before.length) {
       set.detached.forEach(x => { x.wall[x.key] = x.orig; });
