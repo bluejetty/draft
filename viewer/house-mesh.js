@@ -1697,6 +1697,18 @@
     buildRailings(env, stack, faces, counts);
     for (let i = railFrom; i < faces.length; i += 1) if (!faces[i].group) faces[i].group = faces[i].groupHint || 'fdn';
 
+    // ── FIXTURES (jb, 1 Dec 2026: "start the 3D cabinets toilet etc") ───
+    // Cabinets, counters, uppers, appliances, the bath and laundry pieces,
+    // the built-ins and the fireplace, as simple solids (fixtures-3d.js).
+    // Not printed: PRINT MODEL is the shell.
+    counts.fixtures = 0;
+    if (!PRINT && !opts.inner && window.DraftFixtures3D) {
+      const n0 = faces.length;
+      try {
+        window.DraftFixtures3D.build({ saved, env, levelById, out: faces, prism, holedSlab, facing, counts });
+      } catch (e) { faces.length = n0; counts.fixtures = 0; }
+    }
+
     // ── THE GROUND (jb, 27 Nov 2026: "ground at grad nice idea") ────────
     // A plain at grade round the house, 15' past it on every side, with the
     // house's own footprint left open, so what is below grade (footings, the

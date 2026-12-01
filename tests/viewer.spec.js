@@ -1501,3 +1501,95 @@ test('a room with TILE flooring gets a white floor with the plan\'s 1 ft grid on
   });
   expect(other).toEqual({ hardwood: 0, printed: 0 });
 });
+
+// ── FIXTURES IN 3D (jb, 1 Dec 2026: "start the 3D cabinets toilet etc") ──
+// TIMBER with one of every kind on its main floor (kitchen on the north
+// wall, an island holding an apron sink, fridges and the FULL HT CAB on the
+// kitchen's west wall, the walk-in pantry, bath and laundry pieces and the
+// built-ins on the south wall) beside jb's own baths, laundry and closet.
+function allFixturesHouse() {
+  const d = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timber-main-end-out.draft'), 'utf8'));
+  let n = 0;
+  const fx = (kind, wallId, offset, width, depth, more = {}) => ({ id: `fx3d-${n += 1}`, wallId, levelId: 3, view: 'plan',
+    kind, layer: 'A-FIXT', offset, width, depth, side: 1, ...more });
+  d.fixtures = d.fixtures.filter(f => f.levelId !== 3 || ['toilet', 'vanity', 'fireplace', 'closetshelf'].includes(f.kind)).concat([
+    fx('cornerbase', 'wall-14', 8.52, 28 / 12, 2, { corner: -1 }),
+    fx('cabinet', 'wall-14', 15.7, 12, 2),
+    fx('sinkbase', 'wall-14', 13, 4, 2),
+    fx('dish', 'wall-14', 16, 2, 2),
+    fx('stove', 'wall-14', 19, 2.5, 2.17),
+    fx('drawerbase', 'wall-14', 22.7, 2, 2),
+    fx('doorbase', 'wall-14', 24.6, 1.8, 2),
+    fx('island', 'wall-14', 15, 6, 3, { standoff: 5.5 }),
+    fx('sink', 'wall-14', 15.5, 2.5, 2, { standoff: 5.5 }),
+    fx('fridge', 'wall-196', 1.6, 3, 2.5),
+    fx('fridge30', 'wall-196', 4.5, 2.5, 2),
+    fx('tallcab', 'wall-196', 6.54, 17.75 / 12, 2),
+    fx('pantry', 'wall-19', 2.3, 4, 4),
+    fx('stall', 'wall-16', 13.5, 4, 8 / 3),
+    fx('pedestal', 'wall-16', 16.5, 2, 22 / 12),
+    fx('pedestal30', 'wall-16', 19, 2.5, 22 / 12),
+    fx('laundrysink', 'wall-16', 21.5, 2, 22 / 12),
+    fx('pantryshelf', 'wall-16', 26, 4, 22 / 12, { panelL: true }),
+    fx('sidepanel', 'wall-16', 28.4, 0.75 / 12, 22 / 12),
+    fx('rod', 'wall-16', 31, 4, 1),
+    fx('mopsink', 'wall-16', 31, 2, 2),
+    fx('washer', 'wall-16', 34.7, 2.25, 2.25, { attach: 'left' }),
+    fx('shower', 'wall-16', 38.7, 3, 3),
+  ]);
+  return { name: 'fixtures-3d.draft', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(d)) };
+}
+
+test('every fixture on the plan stands in 3D on its own floor, and none is printed', async ({ page: p }) => {
+  const v = await openViewer(p, 'plain');
+  await p.setInputFiles('#file', allFixturesHouse());
+  await p.waitForFunction(() => document.body.dataset.loaded);
+  const r = await p.evaluate(() => {
+    const s = DraftViewer.state;
+    const tops = Object.fromEntries(s.stack.floors.map(l => [`L${l.id}`, l.floorTop]));
+    const fx = s.faces.filter(f => f.kind === 'fixture');
+    const FG = window.DraftFixtureGeometry;
+    // How high each kind stands over its floor: the faces round its plan box.
+    const heightOf = kind => {
+      const f = s.saved.fixtures.find(x => x.kind === kind);
+      const g = FG.fixtureGeometry(s.saved.walls, f);
+      const xs = g.corners.map(q => q.x), zs = g.corners.map(q => q.z);
+      const inBox = q => q.x >= Math.min(...xs) - 0.01 && q.x <= Math.max(...xs) + 0.01 && q.z >= Math.min(...zs) - 0.01 && q.z <= Math.max(...zs) + 0.01;
+      const ys = fx.filter(face => face.group === `L${f.levelId}` && face.pts.every(inBox)).flatMap(face => face.pts.map(q => q.y));
+      return ys.length ? Math.round((Math.max(...ys) - tops[`L${f.levelId}`]) * 12 * 100) / 100 : null;
+    };
+    const M = window.DraftHouseMesh;
+    const printed = M.build(JSON.parse(JSON.stringify(s.saved)), { print: { minFt: 0.05 } });
+    return {
+      count: s.counts.fixtures, total: s.saved.fixtures.length,
+      groups: [...new Set(fx.map(f => f.group))].sort(),
+      below: fx.filter(f => f.pts.some(q => q.y < tops[f.group] - 0.6 / 12)).length,
+      glass: s.faces.filter(f => f.kind === 'glass' && f.twoSided && f.group === 'L3').length,
+      toilet: heightOf('toilet'), tub: heightOf('tub'), dish: heightOf('dish'), drawers: heightOf('drawerbase'),
+      tall: heightOf('tallcab'), washer: heightOf('washer'), laundry: heightOf('laundrysink'),
+      printedFixtures: printed.faces.filter(f => f.kind === 'fixture').length, printedCount: printed.counts.fixtures,
+    };
+  });
+  expect(v.errors).toEqual([]);
+  // Every fixture on a drawn level (35 in the file, all on MAIN FL or 2ND FL;
+  // the SINK APRON the island holds is drawn in the island's top).
+  expect(r.count).toBe(r.total - 1);
+  expect(r.groups).toEqual(['L3', 'L5']);
+  // Nothing hangs below its floor but a bowl's bottom under a counter.
+  expect(r.below).toBe(0);
+  // Real heights off the floor: a 36" counter (the uppers stand 84" over
+  // a DW and the DRAWERS), the toilet's 28 1/2" tank, a 20" tub, the FULL HT
+  // CAB, a 38" washer plus its 4" back, the laundry tub's 34" rim.
+  expect(r.dish).toBeCloseTo(84, 1);
+  expect(r.drawers).toBeCloseTo(84, 1);
+  expect(r.toilet).toBeCloseTo(28.5, 1);
+  expect(r.tub).toBeCloseTo(20, 1);
+  expect(r.tall).toBeCloseTo(82.75, 1);
+  expect(r.washer).toBeCloseTo(42, 1);
+  expect(r.laundry).toBeCloseTo(34, 1);
+  // The stall's and shower's glass, seen from both sides.
+  expect(r.glass).toBeGreaterThan(6);
+  // PRINT MODEL is the shell: no fixtures in it.
+  expect(r.printedFixtures).toBe(0);
+  expect(r.printedCount).toBe(0);
+});
