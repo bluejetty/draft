@@ -1080,7 +1080,23 @@
     if (on) list.push(key);
     if (list.length) wall.own = list; else delete wall.own;
   };
+  // A SIDING BAND THAT REACHED THE OLD TOP GOES TO THE NEW ONE (jb, 30 Nov
+  // 2026: "can we make so when a guy changes it it will automatically
+  // correct that problem?"). A band ending within 6" under the old top, or
+  // past it, is saved TO TOP; a wainscot stays (level-assembly
+  // bandsFollowingTop). Its own edit is part of the same UNDO as the height,
+  // because both are written onto the wall the undo record copied.
+  const topWithBands = (wall, feet) => {
+    const LA = window.DraftLevelAssembly;
+    const moved = LA.bandsFollowingTop(wall, Number(wall.topHeight) || 0, feet,
+      LA.sillDropFt(drawing?.levelAssemblies, wall.levelId, LA.lowestStoreyId(drawing?.walls)));
+    return moved === wall ? { topHeight: feet } : { topHeight: feet, finishBands: moved.finishBands };
+  };
   const writeWallValue = (wall, key, v) => {
+    if (key === 'topHeight' && Number.isFinite(Number(v)) && Array.isArray(drawing?.walls) && drawing.walls.includes(wall)) {
+      Object.assign(wall, topWithBands(wall, Number(v)));
+      return;
+    }
     if (key === 'wallType') {
       wall.wallType = v.wallType;
       if (v.widthIn != null && (v.wallType === 'custom' || window.DraftWallTypes.isUserWallTypeId(v.wallType))) wall.widthIn = v.widthIn;
@@ -1352,7 +1368,9 @@
           return `A wall from ${ftIn(which === 'base' ? feet : Number(bad.baseHeight) || 0)} `
             + `to ${ftIn(which === 'base' ? Number(bad.topHeight) || 0 : feet)} is not a wall.`;
         }
-        applyToWalls(walls, which === 'base' ? { baseHeight: feet } : { topHeight: feet });
+        if (which === 'base') applyToWalls(walls, { baseHeight: feet });
+        // A siding band at the old top goes to the new one, same UNDO.
+        else applyToWalls(walls, wall => topWithBands(wall, feet));
         return null;
       }, showSelectionProps);
     box.append(height('base', 'BASE'), height('top', 'TOP'));

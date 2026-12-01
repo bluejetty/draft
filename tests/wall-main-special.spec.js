@@ -153,3 +153,41 @@ test('a wall already a different height when Y\'d is SPECIAL without being touch
   const d = await saved(page);
   expect(['n', 'e', 's', 'w'].map(id => wall(d, id).topHeight)).toEqual([9, 9, 4, 9]);
 });
+
+// A SIDING BAND FOLLOWS THE TOP (jb, 30 Nov 2026, TIMBER: siding typed
+// 10'-3" up from the sill at 8'-0" stopped 2 3/8" under the floor once the
+// walls went to 9'-1 1/8"; jb: "can we make so when a guy changes it it will
+// automatically correct that problem?"). A band that reached within 6" of
+// the old top is saved TO TOP; a wainscot stays; one UNDO puts both back.
+test('raising the walls carries a siding band that reached the top, leaves a wainscot, and one UNDO puts both back', async ({ page }) => {
+  const bands = [{ finishId: 'ledgestone', lowFt: 0, highFt: 3 }, { finishId: 'siding_h', lowFt: 0, highFt: 10.25 }];
+  const d0 = drawing();
+  d0.walls.forEach(w => { w.finishBands = bands.map(b => ({ ...b })); });
+  await h.openEditor(page, { drawing: d0, bucket: BUCKET, url: '/MODEL.html?left=1&right=1&level=3', webgl: false });
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await page.keyboard.press('0');
+  await page.waitForTimeout(200);
+  const { at } = await h.planFrame(page);
+  // MAIN TOP (the group's four walls).
+  await page.mouse.click(...at(6, 0));
+  await typeIn(page, `${slot} [data-wall-main] [data-prop-field="top"]`, '9-1 1/8');
+  let d = await saved(page);
+  ['n', 'e', 's', 'w'].forEach(id => {
+    expect(wall(d, id).topHeight, id).toBeCloseTo(9.09375, 5);
+    expect(wall(d, id).finishBands[0], `${id}: the wainscot stays`).toEqual(bands[0]);
+    expect(wall(d, id).finishBands[1].toTop, `${id}: the siding goes to the top`).toBe(true);
+  });
+  expect(wall(d, 'loose').finishBands[1].toTop, 'a wall not raised is not touched').toBeUndefined();
+  // A lone wall's TOP does the same.
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...at(18, 5));
+  await typeIn(page, `${slot} [data-prop-field="top"]`, '9');
+  d = await saved(page);
+  expect(wall(d, 'loose').finishBands[1].toTop).toBe(true);
+  // ONE UNDO: the lone wall's height and its band together.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  d = await saved(page);
+  expect(wall(d, 'loose').topHeight).toBe(8);
+  expect(wall(d, 'loose').finishBands).toEqual(bands);
+});

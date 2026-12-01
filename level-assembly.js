@@ -435,6 +435,59 @@ if (!window.DraftLevelAssembly) {
   //
   // Returns null when nothing moved, so a caller can leave the walls key
   // alone entirely rather than writing an identical array back.
+  // ── A SIDING BAND THAT REACHED THE TOP STAYS AT THE TOP ────────────────
+  //
+  // jb, 30 Nov 2026 (TIMBER): siding typed as a band 10'-3" up from the sill
+  // while MAIN FL was 8'-1 1/8"; MAIN FL went to 9'-1 1/8" and the band
+  // stopped 2 3/8" under the floor above, a strip of the base stucco showing.
+  // jb: "can we make so when a guy changes it it will automatically correct
+  // that problem?" -- and chose: when a height changes, a band that ended
+  // within 6" under the OLD top, or anywhere above it, is saved TO TOP, so it
+  // follows the wall from then on. A band that stops lower -- a stone
+  // wainscot, a belly band -- is the drafter's and stays. Nothing typed in
+  // EXT. FINISH is touched; only a height change does this.
+  //
+  // THE SAME 6" THE ELEVATIONS CARRY A BAND BY (cut-view CARRY_EPS_FT), so
+  // the file now says what the drawings already drew.
+  //
+  // MEASURED FROM THE SILL, as a band is: the sill sits under the floor
+  // package (and under the sill plate on the lowest storey), so the old top
+  // is that drop plus the wall's old height. A band anchored to the plate or
+  // the head moves with the top already and is left alone.
+  //
+  // A WALL WHOSE GABLE HAS ITS OWN FINISH keeps its gable: TO TOP would run
+  // the siding up the triangle, so there the band's top moves by the change
+  // instead.
+  const BAND_TOP_CARRY_FT = 0.5;
+  const NOT_A_STOREY = new Set(['0', '1', '6', '7', '8']);
+  const lowestStoreyId = walls => {
+    const ids = (walls || [])
+      .filter(wall => wall && (wall.view || 'plan') === 'plan' && !NOT_A_STOREY.has(String(wall.levelId)))
+      .map(wall => Number(wall.levelId)).filter(Number.isFinite);
+    return ids.length ? Math.min(...ids) : null;
+  };
+  const sillDropFt = (levelAssemblies, levelId, lowestId) =>
+    levelFloorFt(levelAssemblyFor(levelAssemblies, levelId))
+      + (Number(levelId) === Number(lowestId) ? SILL_PLATE_IN / 12 : 0);
+  // The wall with its bands carried to the new top, or the same wall.
+  const bandsFollowingTop = (wall, wasTopFt, nowTopFt, dropFt) => {
+    const bands = Array.isArray(wall?.finishBands) ? wall.finishBands : [];
+    const was = Number(wasTopFt), now = Number(nowTopFt), drop = Number(dropFt) || 0;
+    if (!bands.length || !Number.isFinite(was) || !Number.isFinite(now) || Math.abs(was - now) < 1e-9) return wall;
+    const plate = drop + was;
+    const ownGable = typeof wall.gableFinish === 'string' && !!wall.gableFinish;
+    let changed = false;
+    const next = bands.map(band => {
+      if (!band || band.toTop || (band.anchor && band.anchor !== 'sill')) return band;
+      const lo = Number(band.lowFt) || 0, hi = Number(band.highFt);
+      if (!Number.isFinite(hi) || !(lo < plate - BAND_TOP_CARRY_FT)) return band;
+      if (hi < plate - BAND_TOP_CARRY_FT) return band;
+      changed = true;
+      return ownGable ? { ...band, highFt: hi + (now - was) } : { ...band, toTop: true };
+    });
+    return changed ? { ...wall, finishBands: next } : wall;
+  };
+
   const wallsFollowingHeights = (walls, before, after) => {
     if (!Array.isArray(walls) || !walls.length) return null;
     const topFor = (table, levelId) =>
@@ -464,6 +517,7 @@ if (!window.DraftLevelAssembly) {
     });
     if (!moved.size) return null;
     let changed = false;
+    const lowest = lowestStoreyId(walls);
     const next = walls.map(wall => {
       // A GARAGE WALL IS NOT THE HOUSE'S. Movie, 6 Oct: "i increased the
       // HOUSE wall (not GARAGE WALL) the garage wall also moved to house
@@ -484,7 +538,7 @@ if (!window.DraftLevelAssembly) {
         || Math.abs(top - LEGACY_WALL_TOP_FT) < 1 / 192;
       if (!onDefault) return wall;
       changed = true;
-      return { ...wall, topHeight: step.now };
+      return { ...bandsFollowingTop(wall, top, step.now, sillDropFt(before, wall.levelId, lowest)), topHeight: step.now };
     });
     return changed ? next : null;
   };
@@ -852,6 +906,10 @@ if (!window.DraftLevelAssembly) {
     levelFloorFt,
     levelAssemblyFor,
     wallsFollowingHeights,
+    bandsFollowingTop,
+    sillDropFt,
+    lowestStoreyId,
+    BAND_TOP_CARRY_FT,
     levelWallTopFt,
     storeyWallHeightFt,
     LEGACY_WALL_TOP_FT,
