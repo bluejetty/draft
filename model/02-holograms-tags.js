@@ -572,11 +572,11 @@
   // THE BATH FIXTURES' SIZE MARKS (Movie, 23 Oct), kept apart from the
   // windows' so each list clears with its own painter's guards.
   const fixtureTagHits = [];
-  const SIZE_MARKED_KINDS = new Set(['shower', 'stall', 'tub', 'vanity', 'pedestal', 'pedestal30']);
+  const SIZE_MARKED_KINDS = new Set(['shower', 'stall', 'tub', 'vanity', 'vanitydrawers', 'pedestal', 'pedestal30']);
   // THE PIECES WHOSE MARK SAYS THEIR WIDTH ONLY, as the kitchen cabinets'
   // do (jb, 27 Nov: "we don't need the depth of the vanity the width should
   // be good enough"). The depth stays on OBJ / PROP.
-  const WIDTH_ONLY_MARKED_KINDS = new Set(['vanity']);
+  const WIDTH_ONLY_MARKED_KINDS = new Set(['vanity', 'vanitydrawers']);
   const SIZE_MARK_OFF_PX = 11;
   // HOW FAR IN FROM AN EDGE a mark that sits INSIDE its piece is drawn: the
   // 9px text centred this far in has its foot about a pixel off the edge.
@@ -773,7 +773,7 @@
           ? say(a1 - a0) : `${say(fx.depth)}X${say(a1 - a0)}`;
         if (fx.kind === 'tub') {
           take(fx, label, draw(lineAt(geo, a0, a1, geo.frontOff, SIZE_MARK_IN_PX), label));
-        } else if (fx.kind === 'vanity') {
+        } else if (fx.kind === 'vanity' || fx.kind === 'vanitydrawers') {
           // THE FRONT LEFT: a run along the front from the drafter's left
           // corner, as long as the mark and a little, with the mark on it.
           const leftLow = R.viewerLeftIsLow(P, a0, a1, geo.backOff, geo.frontOff);

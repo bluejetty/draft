@@ -1527,6 +1527,7 @@ function allFixturesHouse() {
     fx('tallcab', 'wall-196', 6.54, 17.75 / 12, 2),
     fx('pantry', 'wall-19', 2.3, 4, 4),
     fx('stall', 'wall-16', 13.5, 4, 8 / 3),
+    fx('vanitydrawers', 'wall-16', 5, 1, 2),
     fx('pedestal', 'wall-16', 16.5, 2, 22 / 12),
     fx('pedestal30', 'wall-16', 19, 2.5, 22 / 12),
     fx('laundrysink', 'wall-16', 21.5, 2, 22 / 12),
@@ -1566,7 +1567,7 @@ test('every fixture on the plan stands in 3D on its own floor, and none is print
       below: fx.filter(f => f.pts.some(q => q.y < tops[f.group] - 0.6 / 12)).length,
       glass: s.faces.filter(f => f.kind === 'glass' && f.twoSided && f.group === 'L3').length,
       toilet: heightOf('toilet'), tub: heightOf('tub'), dish: heightOf('dish'), drawers: heightOf('drawerbase'),
-      tall: heightOf('tallcab'), washer: heightOf('washer'), laundry: heightOf('laundrysink'),
+      tall: heightOf('tallcab'), vanityDrawers: heightOf('vanitydrawers'), washer: heightOf('washer'), laundry: heightOf('laundrysink'),
       printedFixtures: printed.faces.filter(f => f.kind === 'fixture').length, printedCount: printed.counts.fixtures,
     };
   });
@@ -1585,6 +1586,8 @@ test('every fixture on the plan stands in 3D on its own floor, and none is print
   expect(r.toilet).toBeCloseTo(28.5, 1);
   expect(r.tub).toBeCloseTo(20, 1);
   expect(r.tall).toBeCloseTo(82.75, 1);
+  // VANITY DRAWERS (jb, 1 Dec 2026): the vanity's 36" top and 3 1/2" splash.
+  expect(r.vanityDrawers).toBeCloseTo(39.5, 1);
   expect(r.washer).toBeCloseTo(42, 1);
   expect(r.laundry).toBeCloseTo(34, 1);
   // The stall's and shower's glass, seen from both sides.

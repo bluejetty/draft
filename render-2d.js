@@ -2790,14 +2790,19 @@ if (!window.DraftRender2D) {
       ctx.stroke();
       ctx.restore();
     }
-    if (kind === 'vanity') {
+    if (kind === 'vanity' || kind === 'vanitydrawers') {
+      // THE VANITY, doors or drawers (jb, 1 Dec 2026), its backsplash line
+      // and, when it has its sink, the basin -- none on a plain top.
       const widthIn = (a1 - a0) * 12, depthIn = (cMax - cMin) * 12;
       const back = P(a0, cBack + dirC * BACKSPLASH_IN / 12), backEnd = P(a1, cBack + dirC * BACKSPLASH_IN / 12);
       ctx.beginPath(); ctx.moveTo(back.x, back.y); ctx.lineTo(backEnd.x, backEnd.y); ctx.stroke();
-      const s = Math.min(1, depthIn / BASIN_D_IN, widthIn / (BASIN_W_IN + 4));
-      const centre = (a0 + a1) / 2;
-      const lift = (depthIn - BASIN_D_IN * s) / 2;
-      BASIN.forEach(flat => { tracePath(flat, x => centre + x * s / 12, o => (lift + o * s) / 12); ctx.stroke(); });
+      const K = typeof window !== 'undefined' ? window.DraftFixtureKinds : null;
+      if (K && K.vanityHasSink ? K.vanityHasSink(fixture) : kind === 'vanity') {
+        const s = Math.min(1, depthIn / BASIN_D_IN, widthIn / (BASIN_W_IN + 4));
+        const centre = (a0 + a1) / 2;
+        const lift = (depthIn - BASIN_D_IN * s) / 2;
+        BASIN.forEach(flat => { tracePath(flat, x => centre + x * s / 12, o => (lift + o * s) / 12); ctx.stroke(); });
+      }
     } else if (PEDESTAL_KINDS.includes(kind)) {
       // THE PEDESTAL SINK: no cabinet, so no box -- a ledge along the back,
       // the basin's rim round the front, the bowl inside it and the drain.
