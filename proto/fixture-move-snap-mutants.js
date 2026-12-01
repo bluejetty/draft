@@ -53,7 +53,7 @@ const MUTANTS = [
     test: 'orange ring on the joint' },
   { file: 'model/10-tracking-garage.js',
     name: 'a MOVE drag of a fixture paints no ring',
-    find: "        return dr?.kind === 'fixture' ? dr.md : dr?.kind === 'fixtures' ? dr : null;\n",
+    find: "        return dr?.kind === 'fixture' || dr?.kind === 'deckstair' ? dr.md : dr?.kind === 'fixtures' ? dr : null;\n",
     with: "        return null;\n",
     test: 'orange ring on the joint' },
   // ...AND AN ASSEMBLY OF PIECES (Movie, 25 Oct: "ONE at a time unless the

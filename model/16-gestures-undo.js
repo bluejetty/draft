@@ -385,8 +385,13 @@
     box.step = '1';
     // The mark says the first leg as drawn, wider beside an exterior wall
     // (legWiden); the box edits the flight's own width under it.
+    // EACH FLIGHT ITS OWN (jb, 1 Dec 2026: "when i change middle landing
+    // width the bottom changes, should stay as is"): the figure's flight
+    // alone changes; the others stay where they are.
+    const leg = Number.isInteger(mark.leg) ? mark.leg : 0;
     const extra = Number.isFinite(mark.extraIn) ? mark.extraIn : (Number(mark.stair.legWiden?.[0]?.in) || 0);
-    box.value = String(Math.round((Number(mark.stair.widthFt) || 3) * 12 + extra));
+    const ownIn = window.DraftStairGeometry.stairFlightWidthFt(mark.stair, leg) * 12;
+    box.value = String(Math.round(ownIn + extra));
     box.style.cssText = `position:fixed;left:${clientX - 30}px;top:${clientY - 12}px;width:60px;z-index:60;`;
     let done = false;
     const settle = keep => {
@@ -394,7 +399,11 @@
       done = true;
       const value = box.value;
       box.remove();
-      if (keep) { setStairWidth(mark.stair, Number(value) - extra); showSelectionProps(); renderObjProp(); }
+      if (keep && Math.abs(Number(value) - Math.round(ownIn + extra)) > 1e-6) {
+        setStairFlightWidth(mark.stair, leg, Number(value) - extra);
+        showSelectionProps();
+        renderObjProp();
+      }
       paint();
     };
     box.addEventListener('keydown', ev => {
@@ -532,7 +541,7 @@
       return `DIM ${ftIn(Math.hypot(dx, dz))}`;
     }
     if (hit.type === 'stair') return 'STAIR';
-    if (hit.type === 'deckstair') return 'DECK STAIR -- press and drag along the deck';
+    if (hit.type === 'deckstair') return 'DECK STAIR -- press and drag along the deck (the square at its top carries it by its middle)';
     if (hit.type === 'shape') return 'SHAPE';
     if (hit.type === 'hole') return 'OPENING';
     if (hit.type === 'ground') return 'GROUND';
@@ -2515,6 +2524,12 @@
   const NUDGE_FT = 1 / 12;
   const nudgeSelection = (dx, dz) => {
     if (!selection.length) return false;
+    // A DECK STAIR slides along its deck's edge (model/26).
+    if (selection.length === 1 && selection[0].type === 'deckstair' && window.ModelDeckStairs) {
+      if (!window.ModelDeckStairs.nudge(selection[0].item, dx, dz)) sayOnStrip('DECK STAIR: it slides along its deck edge only, and that edge ends there.');
+      paint();
+      return true;
+    }
     const set = selectionMoveSet();
     if (!set.before.length) {
       set.detached.forEach(x => { x.wall[x.key] = x.orig; });

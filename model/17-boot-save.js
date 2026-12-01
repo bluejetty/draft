@@ -845,13 +845,50 @@
   // has to know: a guard that offered to save, failed, and threw the drawing
   // away anyway would be worse than no guard at all.
   let lastLocalSave = null;
-  const save = async ({ download = null, handle = null, overTop = false, zip = false } = {}) => {
+  // ANOTHER TAB HAS THE DRAWING, SAID OUT LOUD (jb, 1 Dec 2026: "having a
+  // problem saving stuff"). A second tab of MODEL.html held the edit lease,
+  // so SAVE AS and SAVE ONLINE in this one went quiet -- no file, nothing
+  // sent, and a SAVED TO YOUR DOWNLOADS chip still up from yesterday's save.
+  // A press that cannot save now says why, and carries the one press that
+  // fixes it. TAKE OVER AND SAVE saves to this browser; a file or an online
+  // copy is pressed again, because those presses have their own price and
+  // dialog.
+  const sayLeaseRefused = ({ again = '' } = {}) => {
+    leaseParked = false;
+    paintLease();
+    // A DOWNLOADS CHIP FROM AN EARLIER SAVE would read as this press's file.
+    if (again && savedWhereNote) savedWhereNote.hidden = true;
+    say('This drawing is open in another tab',
+      `<p>Only one tab or window can save this drawing at a time, and another
+          one has it right now. Nothing was saved from this tab, and your work
+          here is still on screen.</p>
+       <p>Press TAKE OVER AND SAVE to save from this tab. The other tab stops
+          saving until you go back to it, so close it when you can.${again
+            ? ` Then press ${escapeHtml(again)} again.` : ''}</p>
+       <div class="promote-row">
+         <button type="button" data-notice-take-over>TAKE OVER AND SAVE</button>
+         <button type="button" data-notice-close>NOT NOW</button>
+       </div>`);
+  };
+  // TAKE OVER, THEN THE PLAIN SAVE. Shared by the notice above and the
+  // SAVE ONLINE card (model/23-save-online.js), which takes over and then
+  // sends.
+  const takeOverLease = async () => {
+    const got = await askForLease({ takeover: true }).catch(() => false);
+    if (got) startLeaseHeartbeat();
+    return got;
+  };
+  const save = async ({ download = null, handle = null, overTop = false, zip = false, tell = '' } = {}) => {
     if (!drawing) return false;
     // A READ-ONLY PAGE DOES NOT ASK. The store would refuse it anyway — that gate
     // is the authority and is tested on its own — but a page that fires a write
     // it knows will be refused spends the drafter's attention to learn something
-    // it already knew.
-    if (!holdsLease()) { paintLease(); return false; }
+    // it already knew. A press that asked (`tell` names it) is told why.
+    if (!holdsLease()) {
+      if (tell) sayLeaseRefused({ again: tell });
+      else paintLease();
+      return false;
+    }
     saveButton.disabled = true;
     saveButton.textContent = 'SAVING…';
     try {
@@ -893,7 +930,8 @@
       if (error?.lease) {
         leaseGeneration = null;
         leaseHolder = error.holderId;
-        paintLease();
+        if (tell) sayLeaseRefused({ again: tell });
+        else paintLease();
         return false;
       }
       if (error?.stale) {
@@ -927,6 +965,11 @@
       if (press.hasAttribute('data-save-over-top')) {
         hideNotice();
         save({ overTop: true }).catch(error => console.warn('draft: save over top failed', error));
+      } else if (press.hasAttribute('data-notice-take-over')) {
+        hideNotice();
+        takeOverLease()
+          .then(got => (got ? save({ tell: 'SAVE' }) : sayLeaseRefused()))
+          .catch(error => console.warn('draft: take over and save failed', error));
       } else if (press.hasAttribute('data-notice-close')) {
         hideNotice();
       }
@@ -1306,7 +1349,7 @@
     askToSave('NEW clears this drawing from this browser. Save a copy to your computer first?',
       clear, async () => {
         const name = generatedFileName();
-        const ok = await save({ download: name });
+        const ok = await save({ download: name, tell: 'SAVE' });
         return ok;
       }, onCancel);
   };
@@ -1543,6 +1586,11 @@
     if (!drawing || !saveAsBox || !saveAsName) return;
     saveAsName.value = generatedFileName();
     paintSaveAsToll();
+    // TOLD ON THE CARD, before the press (jb, 1 Dec 2026).
+    if (!holdsLease() && saveAsTollLine) {
+      saveAsTollLine.textContent = 'This drawing is open in another tab, so this one cannot save it. Close the other tab first, or press Save here to take it over.';
+      saveAsTollLine.dataset.kind = 'error';
+    }
     saveAsBox.hidden = false;
     paint();
     saveAsName.focus();
@@ -1583,11 +1631,12 @@
       const typed = saveAsName.value.trim() || generatedFileName();
       const zipName = `${typed.replace(/\.(zip|draft|json|model|plan)$/i, '')}.zip`;
       if (!zipAffordable()) { paintZipToll(); return; }
+      if (!holdsLease()) { closeSaveAs(); sayLeaseRefused({ again: 'SAVE AS ZIP' }); return; }
       const handle = await pickSaveTarget(zipName, { zip: true });
       if (handle === 'cancelled') return;
       closeSaveAs();
       lastLocalSave = null;
-      if ((await save({ download: zipName, handle, zip: true })) && lastLocalSave) {
+      if ((await save({ download: zipName, handle, zip: true, tell: 'SAVE AS ZIP' })) && lastLocalSave) {
         if (window.DraftBoneWallet && zipToll()) {
           window.DraftBoneWallet.spend(zipToll());
           window.dispatchEvent(new CustomEvent('draft-bones-changed'));
@@ -1600,6 +1649,8 @@
       const typed = saveAsName.value.trim() || generatedFileName();
       // NO BONE, NO PICKER: the card stays up with the price line in red.
       if (!saveAsAffordable()) { paintSaveAsToll(); return; }
+      // NO LEASE, NO PICKER: a file chosen for a save that cannot happen.
+      if (!holdsLease()) { closeSaveAs(); sayLeaseRefused({ again: 'SAVE AS' }); return; }
       // The picker first, because the gesture is spent by the first await.
       const handle = await pickSaveTarget(typed);
       // A cancelled dialog leaves the card up: the drafter's typed name is
@@ -1608,7 +1659,7 @@
       if (handle === 'cancelled') return;
       closeSaveAs();
       lastLocalSave = null;
-      if ((await save({ download: typed, handle })) && lastLocalSave) {
+      if ((await save({ download: typed, handle, tell: 'SAVE AS' })) && lastLocalSave) {
         // PAID ONCE THE FILE IS ON THE DISK.
         if (window.DraftBoneWallet && saveAsToll()) {
           window.DraftBoneWallet.spend(saveAsToll());
@@ -1902,6 +1953,15 @@
   // the asking stops -- somebody really is editing in a visible window.
   const reclaimLease = async () => {
     const run = ++reclaimRun;
+    // THE BANNER COMES UP EVEN IF AN ASK NEVER ANSWERS (jb, 1 Dec 2026). The
+    // loop below lowers `leaseParked` only once every ask has come back; a
+    // claim stuck behind a busy store would leave this tab parked for good,
+    // SAVE dead and no banner to say why -- the state jb's screenshot showed.
+    setTimeout(() => {
+      if (run !== reclaimRun || !leaseParked || document.visibilityState === 'hidden') return;
+      leaseParked = false;
+      paintLease();
+    }, 6000);
     for (const ms of [0, 400, 1200, 2600]) {
       if (ms) await new Promise(resolve => setTimeout(resolve, ms));
       if (run !== reclaimRun || document.visibilityState === 'hidden') return;

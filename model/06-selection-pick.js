@@ -1545,6 +1545,15 @@
       const railing = window.ModelRailings?.at(worldPt);
       if (railing && take({ type: 'railing', item: railing })) return out;
     }
+    // A DECK STAIR (jb, 30 Nov 2026), model/26: its flight and its pad.
+    // Ahead of a wall or line (jb, 1 Dec 2026: "the snapping to pick the
+    // stairs doesn't seem to work" -- a LINE drawn across his stair took
+    // every click on it): the stair stands over what is drawn under it, as
+    // a railing does.
+    if (filterAllows('deckstair')) {
+      const deckStair = window.ModelDeckStairs?.at(worldPt);
+      if (deckStair && take({ type: 'deckstair', item: deckStair })) return out;
+    }
     if (filterAllows('wall')) {
       if (takeAll('wall', segsAt(walls(), worldPt))) return out;
     }
@@ -1566,11 +1575,6 @@
     }
     // A STAIR BEATS THE FLOOR IT STANDS IN, which would otherwise take every
     // click inside the stairwell.
-    // A DECK STAIR (jb, 30 Nov 2026), model/26: its flight and its pad.
-    if (filterAllows('deckstair')) {
-      const deckStair = window.ModelDeckStairs?.at(worldPt);
-      if (deckStair && take({ type: 'deckstair', item: deckStair })) return out;
-    }
     if (filterAllows('stair')) {
       const stair = stairAt(worldPt);
       if ((stair) && take({ type: 'stair', item: stair })) return out;

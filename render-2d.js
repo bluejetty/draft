@@ -3831,7 +3831,10 @@ if (!window.DraftRender2D) {
       const up = role === 'lands';
       const tag = (() => {
         const runs = parts.runs || [];
-        const run = up ? runs[runs.length - 1] : runs[0];
+        // A top flight of one riser has no tread (jb, 1 Dec 2026: UPPER 1):
+        // DN goes on the first flight down that has one.
+        const run = up ? runs[runs.length - 1]
+          : [runs[0], parts.middle, runs[1]].find(r => r && r.lenFt > 0);
         if (!run || !(run.lenFt > 0)) return null;
         const step = (env.treadRunIn || 10) / 12;
         const treads = Math.max(1, Math.round(run.lenFt / step));

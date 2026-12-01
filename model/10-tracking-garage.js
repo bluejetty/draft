@@ -1063,10 +1063,10 @@
     // A FIXTURE THAT CAUGHT ITS NEIGHBOUR: the orange ring on the joint.
     // A SELECT drag holds it in moveDrag, a MOVE drag in moveState.
     // A BLOCK OF THEM TOO (fixtureSetSlide).
-    const fixtureHeld = moveDrag?.kind === 'fixture' || moveDrag?.kind === 'fixtures' ? moveDrag
+    const fixtureHeld = moveDrag?.kind === 'fixture' || moveDrag?.kind === 'fixtures' || moveDrag?.kind === 'deckstair' ? moveDrag
       : (() => { try {
         const dr = moveState?.drag;
-        return dr?.kind === 'fixture' ? dr.md : dr?.kind === 'fixtures' ? dr : null;
+        return dr?.kind === 'fixture' || dr?.kind === 'deckstair' ? dr.md : dr?.kind === 'fixtures' ? dr : null;
       } catch { return null; } })();
     if (fixtureHeld) {
       canvas.removeAttribute('data-snap-node');
