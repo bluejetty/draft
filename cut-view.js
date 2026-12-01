@@ -8256,10 +8256,57 @@ if (!window.DraftCutView) {
       // along the foot rubbed it out on every face that reached it. Movie, 4
       // Oct: "sill plate looks to me only on house (not completely) and not
       // on garage". Both seams this stroke is for are a side and a top.
+      // THE CORNER'S INK TOP: how far up each end is drawn as a line (the
+      // full reasoning is at its first use, by topL / topR below).
+      const cornerTopAt = (u, own) => {
+        const cornerPt = worldAt && geom.wallDir ? worldAt(Math.min(hiU, Math.max(loU, u))) : null;
+        // The eave wall round a gable corner runs square to this one, so its
+        // climb is read along that wall too (jb, 29 Nov 2026: the gable end's
+        // corner line stopped short of the raised heel on E3 - BACK).
+        // A WALL SEEN END ON IS ONE WALL'S END, under one soffit, so both its
+        // corners climb as far as either does (jb, 30 Nov 2026, E1 of
+        // TIMBERHOUSE with the porch's heel raised: the 1 ft stucco column on
+        // the left stopped its inside line at the plate, a gap under the 18"
+        // board, while the right one ran up to it -- the left wall sat 1/20"
+        // further from its eave, past heelTopAt's one-foot reach).
+        const liftAt = p => Math.max(heelTopAt(p, level.wallTop, geom.wallDir, wall),
+          heelTopAt(p, level.wallTop, { x: -geom.wallDir.z, z: geom.wallDir.x }, null));
+        const capEnds = cornerPt && wall.endCapOf != null ? [loU, hiU].map(worldAt) : [];
+        const lifted = cornerPt
+          ? Math.max(liftAt(cornerPt), ...capEnds.map(liftAt))
+          : level.wallTop;
+        let top = Math.min(own, Math.max(level.wallTop, lifted));
+        faceGeoms.forEach(g => {
+          if (g === geom || Math.abs(g.face.depth - face.depth) < 0.05) return;
+          const end = Math.abs(g.loU - u) < 0.05 ? g.tops[0]
+            : Math.abs(g.hiU - u) < 0.05 ? g.tops[g.tops.length - 1] : null;
+          if (!end) return;
+          top = Math.max(top, Math.min(own, end.top));
+        });
+        return top;
+      };
+      //
+      // A SIDE IS A SEAM ONLY WHERE A FACE OF THIS PLANE MEETS IT (jb, 1 Dec
+      // 2026, E1 of TIMBER: a white hairline up the main gable's shingles
+      // from the porch's eave corner to the main rake). The main front wall
+      // climbs into the gable beside the porch with nothing of its own plane
+      // next to it: its end is ink only to the plate, and the stroke above
+      // that wiped a white pixel up through the shingles of the gable behind.
+      // With no face of this plane at a side, the stroke there stops where
+      // that end's ink stops (cornerTopAt).
+      const sideSeamTop = (u, side, top) => (faceGeoms.some(g => g !== geom
+        && Math.abs(g.face.depth - face.depth) < 0.05
+        && Math.abs((side < 0 ? g.hiU : g.loU) - u) < 0.05)
+        ? top : Math.min(top, Math.max(floor, cornerTopAt(u, top))));
+      const haloL = sideSeamTop(loU, -1, tops[0].top);
+      const haloR = sideSeamTop(hiU, 1, tops[tops.length - 1].top);
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(xa, yFoot);
-      tops.forEach(s => ctx.lineTo(X(s.u), Y(s.top)));
+      ctx.lineTo(xa, Y(haloL));
+      ctx.moveTo(X(tops[0].u), Y(tops[0].top));
+      tops.slice(1).forEach(s => ctx.lineTo(X(s.u), Y(s.top)));
+      ctx.moveTo(xb, Y(haloR));
       ctx.lineTo(xb, yFoot);
       ctx.strokeStyle = C.face; ctx.lineWidth = 1;
       ctx.stroke();
@@ -8345,33 +8392,7 @@ if (!window.DraftCutView) {
       // apart, and the front one's edge is a corner the whole way up to
       // the rake's underside -- the parallel wall behind it climbs the same
       // rake, so the corner climbs with it, as the 45 above does.
-      const cornerTopAt = (u, own) => {
-        const cornerPt = worldAt && geom.wallDir ? worldAt(Math.min(hiU, Math.max(loU, u))) : null;
-        // The eave wall round a gable corner runs square to this one, so its
-        // climb is read along that wall too (jb, 29 Nov 2026: the gable end's
-        // corner line stopped short of the raised heel on E3 - BACK).
-        // A WALL SEEN END ON IS ONE WALL'S END, under one soffit, so both its
-        // corners climb as far as either does (jb, 30 Nov 2026, E1 of
-        // TIMBERHOUSE with the porch's heel raised: the 1 ft stucco column on
-        // the left stopped its inside line at the plate, a gap under the 18"
-        // board, while the right one ran up to it -- the left wall sat 1/20"
-        // further from its eave, past heelTopAt's one-foot reach).
-        const liftAt = p => Math.max(heelTopAt(p, level.wallTop, geom.wallDir, wall),
-          heelTopAt(p, level.wallTop, { x: -geom.wallDir.z, z: geom.wallDir.x }, null));
-        const capEnds = cornerPt && wall.endCapOf != null ? [loU, hiU].map(worldAt) : [];
-        const lifted = cornerPt
-          ? Math.max(liftAt(cornerPt), ...capEnds.map(liftAt))
-          : level.wallTop;
-        let top = Math.min(own, Math.max(level.wallTop, lifted));
-        faceGeoms.forEach(g => {
-          if (g === geom || Math.abs(g.face.depth - face.depth) < 0.05) return;
-          const end = Math.abs(g.loU - u) < 0.05 ? g.tops[0]
-            : Math.abs(g.hiU - u) < 0.05 ? g.tops[g.tops.length - 1] : null;
-          if (!end) return;
-          top = Math.max(top, Math.min(own, end.top));
-        });
-        return top;
-      };
+      // cornerTopAt is defined above, before the face's own-colour stroke.
       const topL = cornerTopAt(loU, tops[0].top);
       const topR = cornerTopAt(hiU, tops[tops.length - 1].top);
       const footL = footAt(loU + nudge, topL);

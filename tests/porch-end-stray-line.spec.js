@@ -41,8 +41,10 @@ test('his file: the porch END is out 2\'-0" and the main gable meets it plumb, n
   }
   // The main gable's wall beside the porch climbs to its own rake right at the
   // porch's corner (z = -6.5), not to the porch's eave there.
-  const corner = segments(views.E2).filter(({ a, b }) => Math.abs(a.u + 6.5) < 1e-3 && Math.abs(b.u + 6.5) < 1e-3)
-    .map(({ a, b }) => Math.max(a.e, b.e));
+  // Read off the wall's top where it starts at the corner (the face's own
+  // white edge no longer climbs past the corner's ink, 1 Dec 2026).
+  const corner = segments(views.E2).filter(({ a, b }) => Math.abs(a.u + 6.5) < 1e-3 && Math.abs(b.u + 6.5) > 0.1 && Math.abs(b.u + 6.5) < 0.6)
+    .map(({ a }) => a.e);
   expect(Math.max(...corner)).toBeGreaterThan(24);
 });
 
@@ -104,4 +106,24 @@ test('his later file: main gable END out 6" past the porch joint, still no leani
       .map(({ a }) => a.e);
     expect(Math.max(...tops)).toBeGreaterThan(24);
   }
+});
+
+// THE WHITE HAIRLINE ABOVE IT (jb, 1 Dec 2026, same E1: "the hairline in E1,
+// from the lower eave upwards?"). Each wall face strokes its own colour round
+// its sides and top to close the half pixel where two faces of one plane
+// meet. The main front wall climbs into the gable beside the porch with no
+// face of its own plane next to it, so that stroke ran a white pixel up
+// through the shingles of the gable behind, from the porch's eave corner to
+// the main rake. A side with no face of its plane beside it is stroked only
+// as far up as that end's ink line goes.
+test('his later file: no white hairline up the main gable\'s shingles at the porch corner', () => {
+  const file = path.join(__dirname, '..', 'proto', 'repro-jb-timber-main-end-out.draft');
+  const win = H.loadDraftModules();
+  const env = H.buildEnv(win, JSON.parse(fs.readFileSync(file, 'utf8')));
+  const cut = H.standardElevationCuts(env).find(c => c.id === 'E2');
+  const view = H.paintElevation(win, env, cut, { finishes: true });
+  const white = view.strokes.filter(s => /^#fff/i.test(String(s.ink)))
+    .flatMap(s => s.pts.slice(1).map((b, i) => ({ a: s.pts[i], b })).filter(g => !g.b.move))
+    .filter(({ a, b }) => Math.abs(a.u + 6.5) < 0.02 && Math.abs(b.u + 6.5) < 0.02 && Math.max(a.e, b.e) > 20.5);
+  expect(white).toEqual([]);
 });
