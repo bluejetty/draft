@@ -117,3 +117,19 @@ test('3D: the dropped door\'s leaf and its hole stand 14" lower than the plain o
   expect(spans['-10'].y0 - spans['-20'].y0).toBeCloseTo(DROP, 3);
   expect(spans['-10'].y1 - spans['-20'].y1).toBeCloseTo(DROP, 3);
 });
+
+test('the 4" drip-edge blank stays on the siding: under the dropped door it would land on the foundation, so it is not drawn', () => {
+  const win = H.loadDraftModules();
+  const env = H.buildEnv(win, FILE());
+  const cut = H.standardElevationCuts(env).find(c => c.id === 'E1');
+  const got = H.paintElevation(win, env, cut, { finishes: true });
+  // The blank: a fill about 4" tall, a little wider than its 3 ft door.
+  const blanks = got.modelFills.filter(f => f.pts.length === 4).map(f => {
+    const us = f.pts.map(p => p.u), es = f.pts.map(p => p.e);
+    return { lo: Math.min(...us), hi: Math.max(...us), h: Math.max(...es) - Math.min(...es) };
+  }).filter(r => r.hi - r.lo > 2.95 && r.hi - r.lo < 3.6 && Math.abs(r.h - 4 / 12) < 0.03);
+  // The plain door (20 ft along) keeps its blank; the dropped one (10 ft) has none.
+  const at = u => blanks.filter(r => r.lo < u && r.hi > u).length;
+  expect(at(-20), 'the plain door keeps its blank').toBe(1);
+  expect(at(-10), 'none under the dropped door').toBe(0);
+});

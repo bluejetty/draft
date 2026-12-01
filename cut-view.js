@@ -805,7 +805,9 @@ if (!window.DraftCutView) {
   // The cladding is painted first and this is laid back over it, which is
   // the same way the band under a water table is done a few hundred lines
   // down -- paint it, then take it away where something else belongs.
-  const DOOR_SILL_BARE_IN = 6;
+  // 4", NOT 6" (jb, 1 Dec 2026: "a 4" drip edge is bit enough for default",
+  // "4" rather than 6" in general cases please").
+  const DOOR_SILL_BARE_IN = 4;
   // WHAT THE TRIM ADDS EACH SIDE, AND THERE IS NO TRIM YET. He asked for the
   // strip to run *"the full with of DOOR + TRIM (if trim is added)"*, so the
   // width is one expression rather than a number written twice: nothing
@@ -8849,15 +8851,24 @@ if (!window.DraftCutView) {
           const trimHalf = half + Math.abs(du) * doorTrimFt(f);
           const bx0 = X(Math.max(uc - trimHalf, uMin));
           const bx1 = X(Math.min(uc + trimHalf, uMax));
+          // ONLY OVER THE CLADDING (jb, 1 Dec 2026, a side door set 14"
+          // down with FROM FLOOR: "what's that white mark under the door
+          // threshold?"). The strip is a hole in the siding; below the
+          // face's sill is the foundation, with no siding to leave bare, so
+          // the strip stops there -- and a sliver under an inch is none.
           const bare = reaches - DOOR_SILL_BARE_IN / 12;
-          if (bx1 - bx0 > 0) {
+          const clad = faceSillFt(env, face, stack);
+          const stop = Math.max(bare, clad);
+          if (bx1 - bx0 > 0 && reaches - stop >= 1 / 12) {
             ctx.fillStyle = C.face;
-            ctx.fillRect(bx0, Y(reaches), bx1 - bx0, (reaches - bare) * pxPerFt);
-            ctx.strokeStyle = INK; ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(bx0, Y(bare));
-            ctx.lineTo(bx1, Y(bare));
-            ctx.stroke();
+            ctx.fillRect(bx0, Y(reaches), bx1 - bx0, (reaches - stop) * pxPerFt);
+            if (bare >= clad) {
+              ctx.strokeStyle = INK; ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(bx0, Y(bare));
+              ctx.lineTo(bx1, Y(bare));
+              ctx.stroke();
+            }
           }
         }
         // ITS FRAME, MULLIONS AND COLOURS (jb, 28 Nov 2026; drawing-format

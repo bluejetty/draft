@@ -2496,7 +2496,7 @@ function run(win) {
   // box and asks what is 6" under it, which is the same question for both.
   {
     const MARK = '#ff00ff';
-    const bareFt = 6 / 12;
+    const bareFt = 4 / 12;   // jb, 1 Dec 2026: 4", not 6"
     const tSaved = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto',
       'repro-2storey-garage-beam.draft'), 'utf8'));
     const tMainId = Number(buildEnv(win, tSaved).floorLevels()[0].id);
@@ -3577,15 +3577,15 @@ const MUTATIONS = [
   ['the bare strip hangs off the floor, not off the door bottom',
     src => src.replace('          const bare = reaches - DOOR_SILL_BARE_IN / 12;',
       '          const bare = floor - DOOR_SILL_BARE_IN / 12;')
-      .replace('            ctx.fillRect(bx0, Y(reaches), bx1 - bx0, (reaches - bare) * pxPerFt);',
-        '            ctx.fillRect(bx0, Y(floor), bx1 - bx0, (floor - bare) * pxPerFt);')],
-  ['the strip is a foot, not the six inches he asked for',
-    src => src.replace('  const DOOR_SILL_BARE_IN = 6;', '  const DOOR_SILL_BARE_IN = 12;')],
+      .replace('            ctx.fillRect(bx0, Y(reaches), bx1 - bx0, (reaches - stop) * pxPerFt);',
+        '            ctx.fillRect(bx0, Y(floor), bx1 - bx0, (floor - stop) * pxPerFt);')],
+  ['the strip is six inches, not the four jb asked for on 1 Dec 2026',
+    src => src.replace('  const DOOR_SILL_BARE_IN = 4;', '  const DOOR_SILL_BARE_IN = 6;')],
   ['the strip is left open at the bottom, with no line under it',
-    src => src.replace(`            ctx.beginPath();
-            ctx.moveTo(bx0, Y(bare));
-            ctx.lineTo(bx1, Y(bare));
-            ctx.stroke();`, '            ctx.beginPath();')],
+    src => src.replace(`              ctx.beginPath();
+              ctx.moveTo(bx0, Y(bare));
+              ctx.lineTo(bx1, Y(bare));
+              ctx.stroke();`, '              ctx.beginPath();')],
   // AND THE CLADDING GOES BACK OVER IT. A blank spot the stone is painted on
   // top of is not a blank spot, and paintFace is where that order lives: it
   // clads the wall and then draws the openings in it. One more call at the
