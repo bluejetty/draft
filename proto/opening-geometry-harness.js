@@ -125,10 +125,12 @@ check('so that end still reserves the free post, not that wall',
   G => [ft(G.openingEndReserveFt(HOST, HOST.end, 0.125,
     { walls: [HOST, PASSES_NEAR], thicknessFt })), ft(5.5 / 12 + 0.125)]);
 
-// THE RESERVE IS THE CARRIER PLUS THE BEARING, and the carrier is whatever
-// actually stands there -- the MEETING wall's thickness, not the host's.
+// AT A MET END THE OPENING GOES RIGHT TO THE MEETING WALL'S FACE (jb, 1 Dec
+// 2026: "lets allow the doors to slide right to the edge", windows "same"):
+// no bearing, and the face is the MEETING wall's, not the host's -- half of
+// its 3" here, centre-referenced and square to the host.
 check('the carrier is the meeting wall, not the wall being opened',
-  G => [ft(G.openingEndReserveFt(HOST, HOST.start, 0.125, opts())), ft(0.25 + 0.125)]);
+  G => [ft(G.openingEndReserveFt(HOST, HOST.start, 0.125, opts())), ft(0.125)]);
 
 // "If nothing there use a 6x6 post" -- there is no free end, so the rule has
 // no undefined case.
@@ -136,10 +138,10 @@ check('a free end reserves a dressed 6x6 post plus the bearing',
   G => [ft(G.openingEndReserveFt(HOST, HOST.end, 0.125, opts())), ft(5.5 / 12 + 0.125)]);
 
 // ── the clamp ──
-// Wall 20' long, opening 3' wide: 1.5 + (0.25 + 0.125) at the met end, and
-// 1.5 + (5.5/12 + 0.125) at the free one.
-check('an opening pushed off the met end lands at its own bearing line',
-  G => [ft(G.clampOpeningToWall(HOST, 0, 3, opts()).offset), ft(1.5 + 0.375)]);
+// Wall 20' long, opening 3' wide: 1.5 + 0.125 (the meeting wall's face) at
+// the met end, and 1.5 + (5.5/12 + 0.125) at the free one.
+check('an opening pushed off the met end lands at the meeting wall\'s face',
+  G => [ft(G.clampOpeningToWall(HOST, 0, 3, opts()).offset), ft(1.5 + 0.125)]);
 
 check('and off the free end, at the post line, which is further in',
   G => [ft(G.clampOpeningToWall(HOST, 99, 3, opts()).offset), ft(20 - 1.5 - (5.5 / 12 + 0.125))]);
@@ -213,7 +215,7 @@ check('the glazing line runs down the middle of the wall',
 // The footprint is built from the CLAMPED offset, so an opening asked for off
 // the end draws where it will be built rather than where it was asked for.
 check('a footprint asked for off the end is drawn where the clamp puts it',
-  G => [ft(geom(G, {}, { offset: 0 }).center.x), ft(1.5 + 0.375)]);
+  G => [ft(geom(G, {}, { offset: 0 }).center.x), ft(1.5 + 0.125)]);
 
 check('a wall too short has no footprint at all',
   G => [G.openingGeometry(opening(), wall({ end: { x: 2, y: 0, z: 0 } }), opts()), null]);
