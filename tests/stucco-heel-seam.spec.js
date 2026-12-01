@@ -98,3 +98,29 @@ test('his file, E2: the foot-long eave line over the strip is light, the long on
   const heavyLong = flat.filter(({ a, b, s }) => s.w === 2.25 && s.ink === INK && Math.abs(a.u - b.u) > 10);
   expect(heavyLong.length, 'the long eave feet keep their heavy line').toBeGreaterThan(0);
 });
+
+// AND THE SHORT LINE AT THE HEEL ON E3, BACK (jb, 1 Dec 2026): "cut from
+// probably the front eave where its shorter is showing through on the back
+// as a short line where the heel is" -- "shouldn't show". It was the porch
+// roof's fascia CREASE at its corner on the far side of the house: 18" of
+// board whose top, at 20.21, sits right on the main rake's top edge at that
+// u, so the one visibility probe at the top read it as showing and the
+// whole crease ran down through the main rake board. A crease whose middle
+// is behind a roof is now not drawn, and the wall's corner, which the crease
+// had been standing in for, climbs the last 4" to the foot of its gable.
+test('his file, E3: no crease from the far side runs down through the main rake at the corner', () => {
+  const win = H.loadDraftModules();
+  const env = H.buildEnv(win, load());
+  // His E3 is the harness's E4.
+  const cut = H.standardElevationCuts(env).find(c => c.id === 'E4');
+  const view = H.paintElevation(win, env, cut, { finishes: true });
+  const plumb = view.strokes.filter(s => s.ink === INK)
+    .flatMap(s => s.pts.slice(1).map((b, i) => ({ a: s.pts[i], b })).filter(g => !g.b.move))
+    .filter(({ a, b }) => Math.abs(a.u - 19.5) < 0.02 && Math.abs(b.u - 19.5) < 0.02)
+    .map(({ a, b }) => [Math.min(a.e, b.e), Math.max(a.e, b.e)]);
+  // The wall's own corner runs up to the foot of its gable (19.77), right
+  // under the rake, as the other corner does ...
+  expect(plumb.some(([lo, hi]) => lo < 11 && hi > 19.7), 'the back wall\'s corner line up to the rake').toBe(true);
+  // ... and nothing climbs on up into the rake board (top 20.22 there).
+  expect(plumb.filter(([lo, hi]) => lo < 19.5 && hi > 19.85), 'a line up through the main rake').toEqual([]);
+});

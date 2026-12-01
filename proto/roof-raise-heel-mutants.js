@@ -32,7 +32,7 @@ const MUTANTS = [
     test: 'the elevations' },
   { file: 'cut-view.js',
     name: 'the wall\'s corners stop at the plate under a raised eave',
-    find: '        let top = Math.min(own, Math.max(level.wallTop, lifted));',
+    find: '        let top = lifted > level.wallTop + SAME_POINT_FT && own - lifted < 0.5\n          ? own : Math.min(own, Math.max(level.wallTop, lifted));',
     with: '        let top = Math.min(own, level.wallTop);',
     test: 'corners climb' },
   { file: 'cut-view.js',
