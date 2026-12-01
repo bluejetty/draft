@@ -74,3 +74,34 @@ test('his file, porch heel raised 16": the left column\'s inside line runs up un
   expect(tops.right).toBeGreaterThan(19);
   expect(tops.left).toBeCloseTo(tops.right, 1);
 });
+
+// AND THE MAIN GABLE'S OWN END OUT 6" (jb, 30 Nov 2026, the same E1 later
+// that day, "the line still there"): the main roof's gable edge given 6" of
+// overhang stands half a foot out past the porch's JOINT. jogGableTopAt only
+// recognised the big gable ON the joint line, missed it, fell back to the
+// porch's 2'-0" overhang for its window, and the main front wall's end at the
+// joint read the porch's eave height again. The big gable's wall is now read
+// off its own edge plus its overhang, wherever it stands.
+// jb's own file, as sent (proto/repro-jb-timber-main-end-out.draft).
+test('his later file: main gable END out 6" past the porch joint, still no leaning line', () => {
+  const file = path.join(__dirname, '..', 'proto', 'repro-jb-timber-main-end-out.draft');
+  const drawing = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const main = drawing.roofs.find(r => r.id === 'roof-61');
+  expect(main.points[0].x).toBe(-39);
+  expect(main.edgeOverhang[3]).toBe(0.5);
+  const win = H.loadDraftModules();
+  const env = H.buildEnv(win, drawing);
+  for (const cut of H.standardElevationCuts(env)) {
+    const view = H.paintElevation(win, env, cut, { finishes: true });
+    const leaning = segments(view).filter(({ a, b }) => {
+      const du = Math.abs(a.u - b.u), de = Math.abs(a.e - b.e);
+      return du > 0.1 && du < 1 && de > 2;
+    });
+    expect(leaning, `${cut.id}: no line leaning up a wall`).toEqual([]);
+    if (cut.id !== 'E2') continue;
+    // The main front wall's top at the porch's corner is on the main rake.
+    const tops = segments(view).filter(({ a, b }) => Math.abs(a.u + 6.5) < 1e-3 && Math.abs(b.u + 6.5) > 0.1 && Math.abs(b.u + 6.5) < 0.6)
+      .map(({ a }) => a.e);
+    expect(Math.max(...tops)).toBeGreaterThan(24);
+  }
+});
