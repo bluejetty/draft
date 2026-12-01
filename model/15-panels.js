@@ -56,7 +56,7 @@
     // ONE CHIP, ITS KINDS IN A POP-UP BESIDE IT: the SINK chip's way, kept
     // for the BUILT-INS chip too (jb, 29 Nov 2026), so the BUILD pane gains
     // no row. `ids[0]` is what a press on the chip itself arms.
-    const fixturePopChip = ({ ids, popId, popKey, chipText, menuLabel }) => {
+    const fixturePopChip = ({ ids, popId, popKey, chipText, menuLabel, popLabels = {} }) => {
       const pop = document.createElement('div');
       pop.id = popId;
       pop.dataset[popKey] = '';
@@ -85,7 +85,7 @@
         btn.type = 'button';
         btn.dataset.fixtureKind = id;
         btn.setAttribute('role', 'menuitem');
-        btn.textContent = kind.label;
+        btn.textContent = popLabels[id] || kind.label;
         btn.title = kind.note;
         btn.addEventListener('click', () => { close(); armFixtureKind(id); });
         pop.append(btn);
@@ -143,6 +143,10 @@
       fixturePopChip({ ids: SINK_IDS, popId: 'sink-pop', popKey: 'sinkPop', chipText: 'SINK', menuLabel: 'Sinks' }),
       fixturePopChip({ ids: K.BUILT_IN_KIND_IDS || [], popId: 'built-in-pop', popKey: 'builtInPop',
         chipText: 'BUILT-INS', menuLabel: 'Built-ins' }),
+      // THE VANITY (jb, 1 Dec 2026): a press arms the VANITY with its sink,
+      // hover offers SINK or DRAWERS (the VANITY DRAWERS, no sink).
+      fixturePopChip({ ids: K.VANITY_KIND_IDS || [], popId: 'vanity-pop', popKey: 'vanityPop',
+        chipText: 'VANITY', menuLabel: 'Vanities', popLabels: K.VANITY_POP_LABELS || {} }),
     ].filter(p => p.ids.length);
 
     K.GROUPS.forEach(group => {
@@ -5454,6 +5458,38 @@
           commitFixtureEdits(items.map(f => ({ item: f,
             patch: { kind: id, ...(id === 'sink' || id === 'sinkbase' ? {} : { bowls: null }) } })));
         }));
+    }
+    // A VANITY'S FRONT AND ITS SINK (jb, 1 Dec 2026: "in OBJ - PROP allow
+    // them to switch to the drawers / and also allow them to turn on and off
+    // the sink so they can have a cabinet with doors and no sink"). FRONT
+    // swaps DOORS (the VANITY) and 4 DRAWERS (the VANITY DRAWERS) in place --
+    // same width, depth and spot on the wall, the sink as it was; the SINK
+    // chip takes the basin and tap off the top or puts them on. One UNDO each.
+    const KV = window.DraftFixtureKinds;
+    const VANITIES = KV?.VANITY_KIND_IDS || [];
+    if (VANITIES.length && KV.vanityHasSink && items.every(f => VANITIES.includes(f.kind))) {
+      box.append(propSelect('FRONT', [['vanity', 'DOORS'], ['vanitydrawers', '4 DRAWERS']],
+        agreedOn(items, f => f.kind), id => {
+          // The sink key only when it is not the new kind's own (no key is).
+          commitFixtureEdits(items.map(f => {
+            const sink = KV.vanityHasSink(f);
+            return { item: f, patch: { kind: id, sink: sink === (id === 'vanity') ? null : sink } };
+          }));
+        }));
+      const on = items.every(f => KV.vanityHasSink(f));
+      const row = document.createElement('div');
+      row.className = 'chip-row';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sel-chip';
+      btn.dataset.vanitySink = on ? 'remove' : 'add';
+      btn.textContent = on ? 'REMOVE SINK' : 'ADD SINK';
+      btn.title = on ? 'Take the sink and tap off this vanity: a plain top (UNDO puts it back)'
+        : 'Put a sink and tap in this vanity\'s top (UNDO takes it out)';
+      btn.addEventListener('click', () => commitFixtureEdits(items.map(f => ({ item: f,
+        patch: { sink: !on === (f.kind === 'vanity') ? null : !on } }))));
+      row.append(btn);
+      box.append(row);
     }
     // A SINK CABINET'S BOWLS (Movie, 24 Oct: "add double sink right bowl
     // option"): one bowl, two equal, or two with the bigger, 60/40, on the

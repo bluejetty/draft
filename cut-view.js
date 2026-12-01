@@ -4492,7 +4492,7 @@ if (!window.DraftCutView) {
     // overhangs, the cabinet, and the 2x4 PONY WALL to the counter's
     // underside (fixture-geometry.js islandFace).
     const faceFor = (fx, view, geo) => (fx.kind === 'island' && FG.islandFace ? FG.islandFace(fx, view, geo)
-      : (FG.builtInFace && FG.builtInFace(fx, view)) || FP.profileFor(fx.kind, view));
+      : (FG.builtInFace && FG.builtInFace(fx, view)) || (FP.profileOf ? FP.profileOf(fx, view) : FP.profileFor(fx.kind, view)));
     const fixtures = (env.fixtures() || []).filter(fx => fx && (fx.kind === 'island' || faceFor(fx, 'front')));
     if (!fixtures.length) return;
     const walls = typeof env.walls === 'function' ? env.walls() || [] : [];

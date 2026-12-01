@@ -99,6 +99,13 @@ if (!window.DraftFixtureKinds) {
       note: '48" x 32" shower stall — click it onto a wall.' },
     { id: 'vanity',  label: 'VANITY',  group: 'BATH',     widthFt: 2.5,    depthFt: 2,      casework: true,  run: true,
       note: 'Vanity run — two clicks along a wall set the run; 24" deep with a basin.' },
+    // VANITY DRAWERS (jb, 1 Dec 2026: "a vanity type cabinet for the WC with
+    // 4 drawers on the front and no sink", "1ft width default"): the vanity's
+    // box, top and backsplash at the vanity's height, four drawers on the
+    // front, no basin. One click onto a wall; pressed beside a vanity it
+    // stands flush against it.
+    { id: 'vanitydrawers', label: 'VANITY DRAWERS', group: 'BATH', widthFt: 1, depthFt: 2, casework: true, run: false,
+      note: '12" vanity drawer cabinet, 24" deep, four drawers and no sink, the vanity\'s height and top — click it onto a wall. Change WIDTH in OBJ / PROP.' },
     // THE PEDESTAL SINK (Movie, 24 Oct: "add PEDESTAL SINK 2ft and 30"",
     // "make 22" for both pedestals", "pedestal also 1/2" off wall"): a basin
     // on a column, no cabinet under it, so it is drawn with no box -- like
@@ -210,12 +217,30 @@ if (!window.DraftFixtureKinds) {
   // THE BUILT-INS CHIP (jb, 29 Nov 2026), the same way: a press arms the
   // CLOSET SHELF, hover offers the four.
   const BUILT_IN_KIND_IDS = ['closetshelf', 'pantryshelf', 'sidepanel', 'rod'];
+  // THE VANITY CHIP (jb, 1 Dec 2026: "make when scroll over vanity ask for
+  // SINK / DRAWERS", "sink or drawers 2 options for now"): a press arms the
+  // VANITY with its sink, hover offers SINK or DRAWERS (VANITY_POP_LABELS).
+  const VANITY_KIND_IDS = ['vanity', 'vanitydrawers'];
+  const VANITY_POP_LABELS = Object.freeze({ vanity: 'SINK', vanitydrawers: 'DRAWERS' });
+  // A VANITY'S SINK ON OR OFF (jb, 1 Dec 2026: "allow them to turn on and
+  // off the sink so they can have a cabinet with doors and no sink"): the
+  // VANITY (doors) has one unless its `sink` is false, the VANITY DRAWERS
+  // has none unless its `sink` is true.
+  const vanityHasSink = fixture => {
+    const id = typeof fixture === 'string' ? fixture : fixture?.kind;
+    if (id !== 'vanity' && id !== 'vanitydrawers') return false;
+    if (typeof fixture !== 'string' && typeof fixture?.sink === 'boolean') return fixture.sink;
+    return id === 'vanity';
+  };
 
   window.DraftFixtureKinds = Object.freeze({
     FIXTURE_KINDS: Object.freeze(FIXTURE_KINDS.map(kind => Object.freeze({ ...kind }))),
     STORABLE_KIND_IDS: Object.freeze(STORABLE_KIND_IDS),
     SINK_KIND_IDS: Object.freeze(SINK_KIND_IDS),
     BUILT_IN_KIND_IDS: Object.freeze(BUILT_IN_KIND_IDS),
+    VANITY_KIND_IDS: Object.freeze(VANITY_KIND_IDS),
+    VANITY_POP_LABELS,
+    vanityHasSink,
     GROUPS: Object.freeze(GROUPS),
     kindFor,
     isKind,

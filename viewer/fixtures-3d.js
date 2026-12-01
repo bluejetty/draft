@@ -16,7 +16,7 @@
 //                   stove (room for a hood), 72" over a fridge
 //   appliances      STOVE, FRIDGE, FRIDGE 30, DW, WASHER, DRYER
 //   bath            TOILET, TUB (and its deck strips), SHOWER, STALL, VANITY,
-//                   PEDESTAL 24 / 30
+//                   VANITY DRAWERS, PEDESTAL 24 / 30
 //   laundry         SINK LAUNDRY on legs, SINK MOP on the floor
 //   built-ins       PANTRY / CLOSET SHELF, SIDE PANEL, ROD (fixture-geometry
 //                   builtInParts: the plan's own heights), the old CLOSET's
@@ -325,17 +325,29 @@
           if (!closed(a0)) box(a0 + wall / 2 - G / 2, a0 + wall / 2 + G / 2, 0, D - wall / 2 - G / 2, curb, top, COLOURS.glass, 'glass');
           if (!closed(a1)) box(a1 - wall / 2 - G / 2, a1 - wall / 2 + G / 2, 0, D - wall / 2 - G / 2, curb, top, COLOURS.glass, 'glass');
         }
-      } else if (kind === 'vanity') {
-        const spans = without(a0, a1, spansOf(mates));
+      } else if (kind === 'vanity' || kind === 'vanitydrawers') {
+        // THE VANITY, doors or four drawers, its sink on or off (jb, 1 Dec
+        // 2026), the backsplash along the wall either way.
+        const spans = kind === 'vanity' ? without(a0, a1, spansOf(mates)) : [[a0, a1]];
         baseBody(spans);
-        spans.forEach(([b0, b1]) => fronts(baysOf(b0, b1, 1.5), [[KICK_H, BODY_TOP - 2 * IN]]));
-        // One basin, centred on the run, as the plan draws it.
-        const mid = (a0 + a1) / 2;
-        const rx = Math.min(8.5 * IN, (a1 - a0) / 2 - 2 * IN), rz = Math.min(7 * IN, D / 2 - 2 * IN);
-        const c = P(mid, D / 2 + 1 * IN);
-        const basin = ellipse(c.x, c.z, rx, rz, U, N);
-        counter(spans, [basin]);
-        bowl(basin, COUNTER_TOP - 6 * IN, COUNTER_TOP - 0.05 * IN, COLOURS.porcelain);
+        if (kind === 'vanity') {
+          spans.forEach(([b0, b1]) => fronts(baysOf(b0, b1, 1.5), [[KICK_H, BODY_TOP - 2 * IN]]));
+        } else {
+          const h = (BODY_TOP - KICK_H) / 4;
+          fronts([[a0, a1]], [0, 1, 2, 3].map(i => [KICK_H + h * i, KICK_H + h * (i + 1)]));
+        }
+        const sink = KINDS && KINDS.vanityHasSink ? KINDS.vanityHasSink(fx) : kind === 'vanity';
+        if (sink) {
+          // One basin, centred on the piece, as the plan draws it.
+          const mid = (a0 + a1) / 2;
+          const rx = Math.max(1 * IN, Math.min(8.5 * IN, (a1 - a0) / 2 - 2 * IN)), rz = Math.min(7 * IN, D / 2 - 2 * IN);
+          const c = P(mid, D / 2 + 1 * IN);
+          const basin = ellipse(c.x, c.z, rx, rz, U, N);
+          counter(spans, [basin]);
+          bowl(basin, COUNTER_TOP - 6 * IN, COUNTER_TOP - 0.05 * IN, COLOURS.porcelain);
+        } else {
+          counter(spans);
+        }
         box(a0, a1, 0, 0.75 * IN, COUNTER_TOP, COUNTER_TOP + 3.5 * IN, COLOURS.counter);
       } else if (kind === 'pedestal' || kind === 'pedestal30') {
         const mid = (a0 + a1) / 2;
