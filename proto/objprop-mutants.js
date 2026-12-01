@@ -30,7 +30,7 @@ const MUTANTS = [
     test: 'the tab hangs' },
   { file: 'model/15-panels.js',
     name: 'the TOP view draws nothing',
-    find: "        const { toS } = V.topFrame(geo, box);\n",
+    find: "        const { toS } = V.topFrame(geo, box, 0.25, fx.kind === 'island' && FG.islandReach ? FG.islandReach(fx, geo) : null);\n",
     with: "        return;\n",
     test: 'the tab hangs' },
   { file: 'objprop-views.js',
