@@ -27,7 +27,10 @@ test('3D: a level soffit from the out-standing gable back to the wall below, in 
   await page.waitForSelector('body[data-ready="1"]');
   const read = saved => page.evaluate(s => {
     const faces = window.DraftHouseMesh.build(s).faces;
-    const under = faces.filter(f => f.gableSoffit);
+    // Under the porch gable: the strip from the gable to the wall below,
+    // laid as the porch roof's ceiling (it stands mostly out past the 2nd
+    // floor) or as the gable's own strip, in pieces or one.
+    const under = faces.filter(f => (f.gableSoffit || f.canopySoffit) && f.pts.every(p => p.y > 15));
     const gable = faces.filter(f => f.kind === 'gable' && f.pts.every(p => Math.abs(p.x + 41.5) < 0.5));
     return {
       under: under.map(f => ({ xs: f.pts.map(p => p.x), ys: f.pts.map(p => p.y), zs: f.pts.map(p => p.z),
@@ -37,10 +40,9 @@ test('3D: a level soffit from the out-standing gable back to the wall below, in 
     };
   }, saved);
   const out = await read(TIMBER(true));
-  expect(out.under).toHaveLength(1);
-  const s = out.under[0];
-  expect(s.kind).toBe('soffit');
-  expect(s.vented).toBe(true);
+  expect(out.under.length).toBeGreaterThan(0);
+  expect(out.under.every(u => u.kind === 'soffit' && u.vented)).toBe(true);
+  const s = { xs: out.under.flatMap(u => u.xs), ys: out.under.flatMap(u => u.ys), zs: out.under.flatMap(u => u.zs) };
   // From the gable's face at the roof's edge back to the wall below.
   expect(Math.min(...s.xs)).toBeCloseTo(-41.5, 3);
   expect(Math.max(...s.xs)).toBeCloseTo(-39.5, 3);
@@ -78,4 +80,52 @@ test('elevation: a light line across the out-standing gable\'s foot, face on', (
   expect(out[0][0]).toBeCloseTo(-19.5, 2);
   expect(out[0][1]).toBeCloseTo(-6.5, 2);
   expect(paint(TIMBER(false)), 'gable on the wall below: no line').toHaveLength(0);
+});
+
+// ── THE ENTRY CANOPY OVER THE FRONT DOOR (jb, 1 Dec 2026) ─────────────────
+// "the soffit between the gables not showing, and on the plan the gables
+// look right, but on the 3D they cut of before the building". TIMBER's
+// canopy (roof-633, drawn on the 2nd floor, bearing on MAIN FL) runs 6'-6"
+// out from the house with gable walls down both sides; the 2nd floor porch
+// roof overhangs it high above. That roof, read from straight above, cut
+// the canopy's side gables and rake boards off part way back. Now they run
+// to the house, and the underside between them is closed at the plate.
+const CANOPY = () => {
+  const f = TIMBER(false);
+  const r = f.roofs.find(x => x.id === 'roof-633');
+  r.edgeOpen = [false, false, false, false];
+  // jb's drag: one side's gable 6 1/2" out, its edge with it.
+  r.points[0].z -= 6.5 / 12; r.points[3].z -= 6.5 / 12;
+  r.footprint = r.points.map(p => ({ ...p }));
+  return f;
+};
+
+test('3D: the canopy\'s side gables run back to the house, and its ceiling is closed', async ({ page }) => {
+  await page.goto('/viewer/index.html?painter=plain');
+  await page.waitForSelector('body[data-ready="1"]');
+  const r = await page.evaluate(s => {
+    const faces = window.DraftHouseMesh.build(s).faces;
+    const canopy = f => f.pts.every(p => p.x < -38.9 && p.x > -46 && p.z < -7 && p.z > -19.2 && p.y < 15);
+    const reach = kind => Math.max(...faces.filter(f => f.kind === kind && canopy(f)).flatMap(f => f.pts.map(p => p.x)));
+    const ceiling = faces.filter(f => f.canopySoffit);
+    const area = ceiling.reduce((sum, f) => {
+      let a = 0;
+      f.pts.forEach((p, i) => { const q = f.pts[(i + 1) % f.pts.length]; a += p.x * q.z - q.x * p.z; });
+      return sum + Math.abs(a) / 2;
+    }, 0);
+    return { gable: reach('gable'), fascia: reach('fascia'), ceiling: ceiling.length, area,
+      ys: [...new Set(ceiling.flatMap(f => f.pts.map(p => p.y.toFixed(3))))],
+      gableLow: Math.min(...faces.filter(f => f.kind === 'gable' && canopy(f)).flatMap(f => f.pts.map(p => p.y))) };
+  }, CANOPY());
+  // Back to the roof's edge at the house (x = -39.04), not stopped at -42.2.
+  expect(r.gable).toBeGreaterThan(-39.2);
+  expect(r.fascia).toBeGreaterThan(-39.2);
+  // The ceiling: off the house's front (x -39.5) out to the eave (-45.5),
+  // between the gables (z -19.04 .. -7.5): 6 x 11.54 sq ft, level at the
+  // gables' foot.
+  expect(r.ceiling).toBeGreaterThan(0);
+  expect(r.area).toBeCloseTo(6 * (19.04 - 7.5), 0);
+  expect(r.ys).toHaveLength(1);
+  expect(Number(r.ys[0])).toBeLessThan(r.gableLow);
+  expect(Number(r.ys[0])).toBeGreaterThan(r.gableLow - 0.05);
 });
