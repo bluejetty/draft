@@ -59,7 +59,10 @@ if (!window.DraftStairSection) {
     const segs = [], flats = [], flights = [];
     let u = 0, e = 0, open = { u0: 0, e0: 0, treads: 0 };
     seq.forEach(item => {
-      if (item.treads) {
+      // A flight of no treads (UPPER 1, jb 1 Dec 2026) is still a flight:
+      // only a landing carries flatFt.
+      if (item.flatFt == null) {
+        if (!item.treads) return;
         segs.push({ u0: u, treads: item.treads });
         open.treads += item.treads;
         u += item.treads * runStep;

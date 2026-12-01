@@ -1313,7 +1313,7 @@
     // from its top, its foot on the nosing at `to`. `extraIn` is how much
     // wider this flight is drawn than the stair's own width (legWiden), so a
     // double-click edits the stair under it.
-    const widthMark = (stair, run, from, to, region) => {
+    const widthMark = (stair, run, from, to, region, leg = 0) => {
       const p0 = { x: run.start.x + run.dir.x * from, z: run.start.z + run.dir.z * from };
       const p1 = { x: run.start.x + run.dir.x * to, z: run.start.z + run.dir.z * to };
       const a = toS(p0), b = toS(p1);
@@ -1346,17 +1346,24 @@
       ctx.fillText(text, 0, 0);
       const w = ctx.measureText(text).width;
       ctx.restore();
-      const extraIn = widthIn - (Number(stair.widthFt) || 3) * 12;
-      stairWidthMarks.push({ stair, x: mid.x, y: mid.y, w: w + 6, h: len, angle, extraIn });
+      // How much wider this flight is drawn than its own width (legWiden
+      // beside an exterior wall), and which flight it is: a double-click
+      // changes that flight alone (jb, 1 Dec 2026).
+      const extraIn = widthIn - SG.stairFlightWidthFt(stair, leg) * 12;
+      stairWidthMarks.push({ stair, x: mid.x, y: mid.y, w: w + 6, h: len, angle, extraIn, leg, widthIn });
     };
     // A broken UP flight's top is the part not drawn, so its width mark,
     // which sits there, goes with it; the DN flight's mark says the width.
     shown.filter(entry => entry.role !== 'below'
       && !(entry.role === 'lands' && breaks.has(entry.stair))).forEach(({ stair }) => {
       const layout = SG.stairCurrentLayout(stair, levels);
-      const run = SG.stairPlanParts(stair, layout).runs[0];
+      // A top flight of one riser has no tread (UPPER 1): the figure goes
+      // on the first flight down that has one.
+      const p = SG.stairPlanParts(stair, layout);
+      const [run, leg] = [[p.runs[0], 0], [p.middle, 1], [p.runs[1], p.shape === 'U' ? 2 : 1]]
+        .find(([r]) => r && r.lenFt > 1e-6) || [];
       if (!run) return;
-      widthMark(stair, run, 0, step);
+      widthMark(stair, run, 0, step, null, leg);
     });
     // AND ON THE WAY UP (jb, 1 Dec 2026: "can you put the stair width for UP
     // stairs (near the UP)" ... "also on the first step on the middle flight
@@ -1373,15 +1380,16 @@
       const region = brk && brk.region ? { poly: brk.region.map(toS), invert: brk.invert } : null;
       const foot = runs[runs.length - 1];
       const footTreads = Math.round(foot.lenFt / step);
-      if (footTreads >= 2) widthMark(stair, foot, foot.lenFt - 2 * step, foot.lenFt - step, region);
+      const footLeg = parts.shape === 'U' ? 2 : parts.shape === 'L' ? 1 : 0;
+      if (footTreads >= 2) widthMark(stair, foot, foot.lenFt - 2 * step, foot.lenFt - step, region, footLeg);
       // The flights above it, in the order they are climbed.
-      const after = [...(parts.middle ? [parts.middle] : []), ...runs.slice(0, -1).reverse()];
-      after.forEach(run => {
+      const after = [...(parts.middle ? [[parts.middle, 1]] : []), ...runs.slice(0, -1).reverse().map(r => [r, 0])];
+      after.forEach(([run, leg]) => {
         if (!(run.lenFt >= step - 1e-6)) return;
-        widthMark(stair, run, run.lenFt - step, run.lenFt, region);
+        widthMark(stair, run, run.lenFt - step, run.lenFt, region, leg);
       });
     });
-    if (!thumbTarget) canvas.dataset.stairWidthMarks = JSON.stringify(stairWidthMarks.map(m => [Number(m.stair.id), Math.round(m.x), Math.round(m.y)]));
+    if (!thumbTarget) canvas.dataset.stairWidthMarks = JSON.stringify(stairWidthMarks.map(m => [Number(m.stair.id), Math.round(m.x), Math.round(m.y), m.leg]));
   };
 
   // THE DATUM MADE VISIBLE. Tier 2d anchored the grid to the datum but never

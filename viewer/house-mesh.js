@@ -2624,9 +2624,25 @@
         if (!run) return;
         const d = run.dir, side = { x: -d.z, z: d.x }, half = run.widthFt / 2;
         const count = Math.max(0, Math.round(run.treads != null ? run.treads : item.treads));
-        if (!count) return;
         const at3 = (u, v, yy) => ({ x: run.start.x + d.x * u + side.x * v, y: yy, z: run.start.z + d.z * u + side.z * v });
         const at = (u, v) => ({ x: run.start.x + d.x * u + side.x * v, z: run.start.z + d.z * u + side.z * v });
+        // A FLIGHT OF ONE RISER, NO TREAD (jb, 1 Dec 2026: "1 rise ... only
+        // need 1.5\" backing and 0.5\" nosing"): the floor's backing and
+        // nosing over the riser board down to the landing.
+        if (!count) {
+          if (!PRINT && idx === 0) {
+            const back = headGap(run.start, d, holes);
+            const nTop = y, nLow = y - TREAD_FT;
+            if (back > 1e-3) {
+              extrudeProfile([[-back, storey.floorBottom], [0, storey.floorBottom], [0, nLow], [-back, nLow]], at3, -half, half, 'stair-head', COLOURS.stair, out);
+            }
+            extrudeProfile([[-back, nLow], [BOARD_FT + NOSE_FT, nLow], [BOARD_FT + NOSE_FT, nTop], [-back, nTop]], at3, -half, half, 'stair-head', COLOURS.stair, out);
+            if (stair.riserBoards !== false) {
+              prism([at(0, -half), at(BOARD_FT, -half), at(BOARD_FT, half), at(0, half)], y - riser, nLow, 'riser', COLOURS.riser, out);
+            }
+          }
+          return;
+        }
         const yTop = y;
         const tops = [];
         for (let k = 0; k < count; k += 1) {

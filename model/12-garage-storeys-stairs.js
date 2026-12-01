@@ -4419,8 +4419,51 @@
     if (ok) sayOnStrip(`FLIGHT SHIFTED ${want}" -- the landing follows it. UNDO puts it back.`);
     return ok;
   };
+  // ── ONE FLIGHT'S WIDTH (jb, 1 Dec 2026: "when i change middle landing
+  // width the bottom changes, should stay as is") ─────────────────────────
+  //
+  // The figure on a flight, double-clicked on the plan, changes THAT flight
+  // only. `leg` as legWiden numbers them: 0 the top flight, 1 an L's second
+  // flight or a U's middle flight (its landings' depth), 2 a U's return
+  // flight. The top flight keeps its edge on the turn side and grows out,
+  // so the flights after it stay where they are; a later flight keeps its
+  // edge toward the stair's top and grows away from it (stair-geometry
+  // stairFlightWidthFt). A straight flight is the whole stair (setStairWidth).
+  const setStairFlightWidth = (stair, leg, inches) => {
+    const SG = window.DraftStairGeometry;
+    const split = SG.stairShapeSplit(stair, SG.stairCurrentLayout(stair, stairLevels()));
+    if (!split) return setStairWidth(stair, inches);
+    const want = Math.round(Number(inches) * 8) / 8;
+    if (!Number.isFinite(want) || want < stairMinWidthIn()) {
+      sayOnStrip(`STAIR WIDTH -- ${stairMinWidthIn()}" at the least.`);
+      return false;
+    }
+    const legs = split.shape === 'U' ? [0, 1, 2] : [0, 1];
+    if (!legs.includes(leg)) return false;
+    const ok = stairEditMatched(stair, () => editStair(stair, st => {
+      const own = [0, 1, 2].map(i => SG.stairFlightWidthFt(st, i) * 12);
+      if (leg === 0) {
+        const grow = (want - own[0]) / 12;
+        const dx = st.end.x - st.start.x, dz = st.end.z - st.start.z, len = Math.hypot(dx, dz) || 1;
+        const s = st.turn === 'left' ? -1 : 1;
+        const toTurn = { x: -dz / len * s, z: dx / len * s };
+        st.start = { ...st.start, x: st.start.x - toTurn.x * grow / 2, z: st.start.z - toTurn.z * grow / 2 };
+        st.end = { ...st.end, x: st.end.x - toTurn.x * grow / 2, z: st.end.z - toTurn.z * grow / 2 };
+        st.widthFt = want / 12;
+      }
+      own[leg] = want;
+      const top = Number(st.widthFt) * 12;
+      const arr = [null, ...legs.slice(1).map(i => (Math.abs(own[i] - top) > 1e-6 ? own[i] : null))];
+      if (arr.some(v => v != null)) st.flightWidthIn = arr; else delete st.flightWidthIn;
+      return null;
+    }, { follow: true }));
+    if (ok) sayOnStrip(`FLIGHT ${want}" wide -- the other flights stay as they were. UNDO puts it back.`);
+    return ok;
+  };
   // ITS WIDTH, IN INCHES: a side that lies on a wall's face stays on it and
   // the flight grows away from it; free on both sides, it grows both ways.
+  // A later flight with a width of its own (flightWidthIn) changes by as
+  // much, so the flights keep their difference.
   const setStairWidth = (stair, inches) => {
     const want = Math.round(Number(inches) * 8) / 8;
     if (!(want >= stairMinWidthIn())) {
@@ -4435,6 +4478,10 @@
       if (frame && shift) {
         st.start = { ...st.start, x: st.start.x + frame.n.x * shift, z: st.start.z + frame.n.z * shift };
         st.end = { ...st.end, x: st.end.x + frame.n.x * shift, z: st.end.z + frame.n.z * shift };
+      }
+      if (Array.isArray(st.flightWidthIn)) {
+        const by = want - (Number(st.widthFt) || 3) * 12;
+        st.flightWidthIn = st.flightWidthIn.map(v => (Number.isFinite(Number(v)) && v != null ? Math.max(stairMinWidthIn(), Number(v) + by) : null));
       }
       st.widthFt = want / 12;
       return null;
@@ -4651,7 +4698,7 @@
   // worked out again after, so the 9" stays on the wall side. UNTICKED, an
   // edit is the one flight's alone, as before.
   const STAIR_MATCH_FIELDS = ['shape', 'turn', 'winders', 'lowerWinders', 'midRisers',
-    'landExtraU', 'landExtraV', 'uGapIn', 'widthFt', 'rail', 'underside', 'riserBoards'];
+    'landExtraU', 'landExtraV', 'uGapIn', 'widthFt', 'flightWidthIn', 'upperLandExtraIn', 'rail', 'underside', 'riserBoards'];
   const stairStackMates = stair => (stair ? stairStackOf(stair) : [])
     .filter(st => (st.view || 'plan') === (stair.view || 'plan'));
   const stairMatchOnto = (src, mate) => editStair(mate, st => {

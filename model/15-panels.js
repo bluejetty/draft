@@ -2967,7 +2967,7 @@
       const nowSplit = SG.stairShapeSplit(stair, layout);
       sayOnStrip(`STAIR ${stair.shape === 'straight' ? 'STRAIGHT'
         : `${stair.shape} turning ${stair.turn}`}`
-        + (nowSplit ? ` · UPPER FLIGHT ${nowSplit.t1}, LOWER ${nowSplit.t2} treads` : '')
+        + (nowSplit ? ` · UPPER FLIGHT ${nowSplit.t1 + 1}, LOWER ${nowSplit.t2 + 1} risers` : '')
         + (nowSplit?.shape === 'U' && !nowSplit.merged
           ? ` · ${nowSplit.midRisers} step${nowSplit.midRisers === 1 ? '' : 's'} between the landings` : '')
         + `${stair.winders ? ` with ${stair.winders} winders` : ''}`
@@ -3114,8 +3114,11 @@
       };
       const avail = split.t1 + split.t2;
       // FLIGHTS: + takes a tread from the lower flight into the upper.
-      box.append(stepper('FLIGHTS (TREADS)', 'flights', `UPPER ${split.t1} \u00b7 LOWER ${split.t2}`,
-        split.t1 > 1 ? () => write({ splitTreads: split.t1 - 1 }) : null,
+      // COUNTED IN RISERS -- NOSINGS (jb, 1 Dec 2026: "tread is basically
+      // number of nosings"): a flight of n risers has n - 1 treads, so UPPER
+      // 1 is the floor's nosing and the landing one rise down, no tread.
+      box.append(stepper('FLIGHTS (RISERS)', 'flights', `UPPER ${split.t1 + 1} \u00b7 LOWER ${split.t2 + 1}`,
+        split.t1 > 0 ? () => write({ splitTreads: split.t1 - 1 }) : null,
         split.t2 > 1 ? () => write({ splitTreads: split.t1 + 1 }) : null));
       box.lastElementChild.querySelector('.chip-row').append(matchBox());
       // A landing's chips. What the rise can afford is the geometry's to say
@@ -3132,7 +3135,7 @@
         const mid = split.midRisers;
         box.append(stepper('STEPS BETWEEN LANDINGS', 'steps between', mid === 0 ? 'LEVEL' : `${mid} RISER${mid === 1 ? '' : 'S'}`,
           mid > 0 ? () => write({ midRisers: mid - 1, splitTreads: split.t1 + 1 }) : null,
-          avail > 2 ? () => write({ midRisers: mid + 1, splitTreads: Math.max(1, split.t1 - 1) }) : null));
+          avail > 2 ? () => write({ midRisers: mid + 1, splitTreads: Math.max(0, split.t1 - 1) }) : null));
         landingChips('LOWER LANDING', 'lowerWinders', split.lowerWinders);
       }
 
@@ -3193,6 +3196,16 @@
         const flightsIn = widIn - split.sepFt * 12;
         box.append(inchRow(`LANDING WIDTH (${across})`, 'landing width', widIn, '"',
           Math.ceil(flightsIn), Math.floor(flightsIn + 96), v => write({ uGapIn: Math.max(0, Math.round((v - flightsIn) * 8) / 8) })));
+        // THE SPARE BETWEEN THE LANDINGS (jb, 1 Dec 2026: "extra should go
+        // to the top and bottom landings even it out or allow the user to
+        // adjust that"): what the middle flight does not take, half to each
+        // landing unless set here -- the upper landing's share, the rest to
+        // the lower.
+        if (F.spareIn > 1e-6) {
+          const spare = Math.round(F.spareIn * 8) / 8;
+          box.append(inchRow('UPPER LANDING EXTRA', 'upper landing extra', F.upperExtraIn, `" OF ${spare}" (REST TO LOWER)`,
+            0, Math.floor(spare * 8) / 8, v => write({ upperLandExtraIn: v })));
+        }
       }
     }
 
