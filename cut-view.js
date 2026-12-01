@@ -1579,6 +1579,92 @@ if (!window.DraftCutView) {
     return stack.bearing;
   }
 
+  // ── WHERE A GABLE WALL STANDS OUT PAST THE WALL BELOW ─────────────────
+  //
+  // jb, 1 Dec 2026: "under the 'gable walls' for the 2nd floor roof that
+  // covers entry can we put a light line under where soffit would be and add
+  // the soffit for 3D". A gable wall dragged out on the ROOF plan (its set
+  // back less than the overhang that would put it on the wall below) stands
+  // on nothing: between its foot and the wall under it is an underside a
+  // builder closes with a soffit, level at the plate the roof bears on.
+  //
+  // The stretches of gable edge `i` where that is so, measured along the
+  // gable's WALL line (the edge moved in by its own overhang) from the
+  // edge's first point: { lo, hi, off }, `off` the distance in from the
+  // gable's wall line to the wall below's own line. A stretch where some
+  // wall stands under the gable itself (within its thickness) has none.
+  // Shared by the elevation's light line and the 3D soffit, so the two
+  // never disagree about where one is.
+  const GABLE_WALL_THICK_FT = 5.5 / 12;
+  // A soffit this deep or less: further back than that the wall below is
+  // some other wall across a porch or a garage, not the gable's own.
+  const GABLE_SOFFIT_REACH_FT = 4;
+  // `kindOf(roof, k)` reads an edge's kind where the caller knows better
+  // than the file (the elevation's orphan JOINT, which draws as a gable).
+  function gableSoffitSpans(env, stack, roof, i, kindOf = null) {
+    const pts = roof && Array.isArray(roof.points) ? roof.points : [];
+    const n = pts.length;
+    const kind = k => (kindOf ? kindOf(roof, (k + n) % n) : (roof.edges || [])[(k + n) % n]) || 'eave';
+    if (n < 3 || !stack || kind(i) !== 'gable' || geo().roofGableOpen(roof, i)) return [];
+    const a = pts[i], b = pts[(i + 1) % n];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (!(len > 0.5)) return [];
+    const d = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+    let nIn = { x: -d.z, z: d.x };
+    const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+    if (!pointInPolygon({ x: mid.x + nIn.x * 0.05, z: mid.z + nIn.z * 0.05 }, pts)) nIn = { x: -nIn.x, z: -nIn.z };
+    const ov = Array.isArray(roof.edgeOverhang) ? Number(roof.edgeOverhang[i]) : NaN;
+    const over = Number.isFinite(ov) ? ov : (Number(roof.overhang) || 0);
+    const wa = { x: a.x + nIn.x * over, z: a.z + nIn.z * over };
+    const base = roofBaseElev(roof, stack, env);
+    const under = [];
+    (env.walls ? env.walls() : []).forEach(wall => {
+      if (!wall || !wall.start || !wall.end || (wall.view || 'plan') !== 'plan') return;
+      const wx = wall.end.x - wall.start.x, wz = wall.end.z - wall.start.z;
+      const wLen = Math.hypot(wx, wz);
+      if (!(wLen > 0.1) || Math.abs(wx * d.z - wz * d.x) / wLen > 0.05) return;
+      const off = (wall.start.x - wa.x) * nIn.x + (wall.start.z - wa.z) * nIn.z;
+      if (off < -0.5 || off > GABLE_SOFFIT_REACH_FT) return;
+      // Any wall right under the gable carries it (a garage's own front,
+      // whatever its plate); one further back must be on the storey the
+      // roof bears on to close a soffit to.
+      const level = stack.floors.find(l => Number(l.id) === Number(wall.levelId));
+      const carries = off <= GABLE_WALL_THICK_FT + 1 / 12;
+      if (!carries && (!level || Math.abs(level.wallTop - base) > 0.6)) return;
+      const s0 = (wall.start.x - wa.x) * d.x + (wall.start.z - wa.z) * d.z;
+      const s1 = (wall.end.x - wa.x) * d.x + (wall.end.z - wa.z) * d.z;
+      const lo = Math.max(0, Math.min(s0, s1)), hi = Math.min(len, Math.max(s0, s1));
+      if (hi - lo < 0.1) return;
+      under.push({ lo, hi, off });
+    });
+    // Nearest first: a wall under the gable itself takes its stretch away,
+    // else the nearest wall behind it is where that stretch's soffit ends.
+    under.sort((p, q) => p.off - q.off);
+    // Inside the eaves round its corners: out there the eave's own soffit
+    // closes the underside already.
+    const edgeOver = k => {
+      const kk = (k + n) % n;
+      if (kind(kk) !== 'eave') return 0;
+      const v = Array.isArray(roof.edgeOverhang) ? Number(roof.edgeOverhang[kk]) : NaN;
+      return Math.max(0, Number.isFinite(v) ? v : (Number(roof.overhang) || 0));
+    };
+    let open = [{ lo: edgeOver(i - 1), hi: len - edgeOver(i + 1) }].filter(o => o.hi - o.lo > 0.1);
+    const spans = [];
+    under.forEach(w => {
+      const next = [];
+      open.forEach(o => {
+        const lo = Math.max(o.lo, w.lo), hi = Math.min(o.hi, w.hi);
+        if (hi - lo < 0.1) { next.push(o); return; }
+        if (w.off > GABLE_WALL_THICK_FT + 1 / 12) spans.push({ lo, hi, off: w.off });
+        if (lo - o.lo > 0.01) next.push({ lo: o.lo, hi: lo });
+        if (o.hi - hi > 0.01) next.push({ lo: hi, hi: o.hi });
+      });
+      open = next;
+    });
+    return spans.sort((p, q) => p.lo - q.lo)
+      .map(s => ({ ...s, base, wa, dir: d, inward: nIn }));
+  }
+
   // ── AND THE ELEVATION THE ROOF SURFACE STARTS FROM, WHICH IS NOT THAT ──
   //
   // `roofBaseElev` is where the roof BEARS -- the bottom of the fascia, the
@@ -9497,6 +9583,50 @@ if (!window.DraftCutView) {
     });
     faceGeoms.filter(geom => !faceHidden(geom) && !onLevel.has(geom))
       .forEach(geom => wallItems.push({ depth: geom.face.depth, go: () => paintFace(geom) }));
+    // ── A LIGHT LINE UNDER A GABLE WALL STANDING OUT PAST THE WALL BELOW ──
+    //
+    // jb, 1 Dec 2026: "under the 'gable walls' for the 2nd floor roof that
+    // covers entry can we put a light line under where soffit would be". A
+    // gable dragged out on the ROOF plan stands in front of the wall below,
+    // and its foot is the front edge of the soffit closing the underside
+    // between them (gableSoffitSpans, which the 3D soffit reads too). Seen
+    // face on it is one line across at the plate, in a light pen; it sorts
+    // a hair behind the gable's own line, so a wall end standing out there
+    // with it (TIMBER's stucco columns) still covers it.
+    if (facesByRoof) {
+      const uOf = p => p.x * axis.x + p.z * axis.z;
+      const runs = [];
+      facesByRoof.forEach((_, roof) => (roof.points || []).forEach((_p, i) => {
+        gableSoffitSpans(env, stack, roof, i, edgeKindOf).forEach(span => {
+          if (span.inward.x * dir.x + span.inward.z * dir.z > -0.3) return;   // face on, toward the viewer
+          const at = s => ({ x: span.wa.x + span.dir.x * s, z: span.wa.z + span.dir.z * s });
+          const ua = uOf(at(span.lo)), ub = uOf(at(span.hi));
+          const lo = Math.max(Math.min(ua, ub), uMin), hi = Math.min(Math.max(ua, ub), uMax);
+          if (hi - lo < 0.1) return;
+          runs.push({ lo, hi, e: span.base, depth: span.wa.x * dir.x + span.wa.z * dir.z - 0.01 });
+        });
+      }));
+      // One line where two pieces of one gable (a busted roof) meet end to
+      // end, as the one-record gable draws it.
+      runs.sort((p, q) => p.e - q.e || p.depth - q.depth || p.lo - q.lo);
+      const merged = [];
+      runs.forEach(r => {
+        const last = merged[merged.length - 1];
+        if (last && Math.abs(last.e - r.e) < 0.01 && Math.abs(last.depth - r.depth) < 0.05 && r.lo <= last.hi + 0.01) {
+          last.hi = Math.max(last.hi, r.hi);
+        } else merged.push({ ...r });
+      });
+      merged.forEach(r => wallItems.push({ depth: r.depth, gableSoffit: true, go: () => {
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = ink(0.45); ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(X(r.lo), Y(r.e));
+        ctx.lineTo(X(r.hi), Y(r.e));
+        ctx.stroke();
+        ctx.restore();
+      } }));
+    }
     // ── A DECK IS A FLOOR OUT PAST THE WALLS, SEEN EDGE ON (jb, 19 Nov 2026) ──
     //
     // jb: "i'm drawing in decks but they aren't showing on the elevations".
@@ -11299,6 +11429,7 @@ if (!window.DraftCutView) {
     faceSillFt,
     roofBaseElev,
     roofEaveElev,
+    gableSoffitSpans,
     roofHeelShiftFt,
     pilePosts,
     railingProfiles,

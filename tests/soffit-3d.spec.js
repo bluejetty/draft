@@ -65,8 +65,10 @@ test('a soffit runs from the fascia\'s foot in to the wall, in the fascia colour
 
 test('no overhang, no soffit', async ({ page }) => {
   await open(page);
+  // (The porch gable here stands 2 ft out past the wall below, and that
+  // underside has its own soffit since 1 Dec 2026: tests/gable-soffit.)
   const n = await page.evaluate(saved => window.DraftHouseMesh.build(saved).faces
-    .filter(f => f.kind === 'soffit').length, TIMBER);
+    .filter(f => f.kind === 'soffit' && !f.gableSoffit).length, TIMBER);
   expect(n).toBe(0);
 });
 
