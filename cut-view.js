@@ -9600,6 +9600,31 @@ if (!window.DraftCutView) {
     // nearest point: a stair in front of the wall laps over it, one round
     // the back is hidden by the house. The pad shows only above grade -- the
     // 1" it stands up.
+    //
+    // THE FOUNDATION IS ALREADY DOWN (every foundation is painted before any
+    // face, see the door's dip above), so a stair standing behind the house
+    // would land on the concrete in front of it (jb, 1 Dec 2026, TIMBER E1:
+    // "the deck stairs are showing through the foundatation wall"). Each
+    // piece is clipped off where a nearer foundation wall shows above grade:
+    // the walls' strips split into side-by-side slabs, each as high as the
+    // tallest wall over it, so the holes never overlap.
+    const clipBehindFoundation = depth => {
+      const near = exposed.filter(g => g.depth > depth + 0.05);
+      if (!near.length) return;
+      const us = [...new Set(near.flatMap(g => [g.lo, g.hi]))].sort((a, b) => a - b);
+      ctx.beginPath();
+      ctx.rect(-1e5, -1e5, 2e5, 2e5);
+      for (let i = 0; i + 1 < us.length; i += 1) {
+        const a = us[i], b = us[i + 1], m = (a + b) / 2;
+        const over = near.filter(g => g.lo <= m && g.hi >= m);
+        if (!over.length) continue;
+        // The house's sill plate over its concrete is the foundation pass's too.
+        const top = Math.max(...over.map(g => (g.garage ? g.topE : Math.max(g.topE, fdn.wallTop))));
+        const x0 = X(a), x1 = X(b), y0 = Y(top), y1 = Y(fdn.grade);
+        ctx.rect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+      }
+      ctx.clip('evenodd');
+    };
     const deckStairItems = [];
     const deckStairSays = [];
     deckStairBuilds(env, stack).forEach(({ stair, lay, solids }) => {
@@ -9607,12 +9632,15 @@ if (!window.DraftCutView) {
       const shown = solids.map(sol => (sol.part === 'pad' ? { ...sol, y0: Math.max(sol.y0, lay.gradeFt) } : sol))
         .filter(sol => sol.type !== 'box' || sol.y1 - sol.y0 > 1e-4);
       const pieces = DS.seen(stair, shown, proj);
+      const behind = pieces.filter(piece => exposed.some(g => g.depth > piece.depth + 0.05)).length;
       let lo = Infinity, hi = -Infinity, top = -Infinity, bottom = Infinity;
       pieces.forEach(piece => {
         piece.polys.forEach(poly => poly.forEach(p => {
           lo = Math.min(lo, p.u); hi = Math.max(hi, p.u); top = Math.max(top, p.y); bottom = Math.min(bottom, p.y);
         }));
         deckStairItems.push({ depth: piece.depth, deck: true, go: () => {
+          ctx.save();
+          clipBehindFoundation(piece.depth);
           ctx.setLineDash([]);
           ctx.lineWidth = piece.part === 'tread' ? 1 : 0.9;
           ctx.strokeStyle = INK;
@@ -9627,11 +9655,12 @@ if (!window.DraftCutView) {
             ctx.fill();
             ctx.stroke();
           });
+          ctx.restore();
         } });
       });
       if (Number.isFinite(lo)) {
         deckStairSays.push({ id: stair.id, risers: lay.risers, lo: Number(lo.toFixed(3)), hi: Number(hi.toFixed(3)),
-          top: Number(top.toFixed(4)), bottom: Number(bottom.toFixed(4)) });
+          top: Number(top.toFixed(4)), bottom: Number(bottom.toFixed(4)), behindFoundation: behind });
       }
     });
     [

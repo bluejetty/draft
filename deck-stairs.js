@@ -70,6 +70,13 @@ if (!window.DraftDeckStairs) {
   const STRINGER_DEEP_IN = 11.25;
   const STRINGER_MAX_OC_IN = 16;
   const RISER_BOARD_IN = 0.75;
+  // AT THE TOP (jb, 1 Dec 2026: "at the top we should put in 1.5" backer and
+  // then a 0.5" nosing ... riser edge will be 1.5" from deck edge ... the
+  // edge of step will be 2" from the deck edge"): a 1 1/2" backer board on
+  // the deck's face that the stringers hang from, so the top riser stands
+  // 1 1/2" out; a top board at the deck's level 2" out over it.
+  const BACKER_IN = 1.5;
+  const TOP_NOSE_IN = 0.5;
 
   const num = v => (v === null || v === undefined || v === '' ? NaN : Number(v));
   const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
@@ -163,10 +170,13 @@ if (!window.DraftDeckStairs) {
   };
 
   // ── THE FRAME ───────────────────────────────────────────────────────────
-  // u down the flight from its top on the deck's edge, v across it (to the
-  // right looking down the flight), in plan feet.
+  // u down the flight from its top riser, v across it (to the right looking
+  // down the flight), in plan feet. The top riser is the backer's face,
+  // 1 1/2" out from the deck's edge (`stair.start`), so the deck edge is at
+  // u = -BACKER_IN.
   const frame = stair => {
-    const o = stair.start, d = stair.dir;
+    const d = stair.dir, B0 = BACKER_IN / 12;
+    const o = { x: stair.start.x + d.x * B0, z: stair.start.z + d.z * B0 };
     const s = { x: -d.z, z: d.x };
     const at = (u, v) => ({ x: o.x + d.x * u + s.x * v, z: o.z + d.z * u + s.z * v });
     const local = p => ({ u: (p.x - o.x) * d.x + (p.z - o.z) * d.z, v: (p.x - o.x) * s.x + (p.z - o.z) * s.z });
@@ -231,14 +241,17 @@ if (!window.DraftDeckStairs) {
       joints.push([F.at(u, -h), F.at(u, h)]);
     }
     const pad = padSpan(stair, lay);
+    const B0 = BACKER_IN / 12, N0 = TOP_NOSE_IN / 12;
+    // The top board's edge, 2" out from the deck's.
+    if (lay.treads) risers.unshift([F.at(N0, -h), F.at(N0, h)]);
     return {
-      outline: lay.treads ? rect(0, end, -h, h) : null,
+      outline: lay.treads ? rect(-B0, end, -h, h) : null,
       risers,
       joints,
       stringers: lay.treads ? stringerStations(stair).map(v => [F.at(0, v), F.at(lay.runFt, v)]) : [],
       pad: rect(pad.u0, pad.u1, -pad.half, pad.half),
       arrow: { from: F.at(0.5, 0), to: F.at(Math.max(0.6, end + 0.5 * (pad.u1 - end)), 0) },
-      footprint: rect(0, Math.max(end, pad.u1), -Math.max(h, pad.half), Math.max(h, pad.half)),
+      footprint: rect(lay.treads ? -B0 : 0, Math.max(end, pad.u1), -Math.max(h, pad.half), Math.max(h, pad.half)),
       endFt: end,
     };
   };
@@ -270,6 +283,13 @@ if (!window.DraftDeckStairs) {
           if (hi - lo > 1e-4) out.push({ type: 'box', part: 'riser', ring: rect((k + 1) * step, (k + 1) * step + R, -h, h), y0: lo, y1: hi });
         });
       }
+      // THE TOP: the backer on the deck's face, from under the top board
+      // down to the stringers' back edge where they hang on it; the top
+      // board over it at the deck's level, 1/2" past it.
+      const B0 = BACKER_IN / 12, N0 = TOP_NOSE_IN / 12;
+      const hang = str.prof[0][0] === 0 ? Math.min(str.prof[0][1], str.tops[0] - T) : str.tops[0] - T;
+      out.push({ type: 'box', part: 'backer', ring: rect(-B0, 0, -h, h), y0: Math.max(lay.padTopFt, hang), y1: lay.deckTopFt - T });
+      out.push({ type: 'box', part: 'nose', ring: rect(-B0, N0, -h, h), y0: lay.deckTopFt - T, y1: lay.deckTopFt });
       const t2 = STRINGER_THICK_IN / 24;
       stringerStations(stair).forEach(v => out.push({ type: 'profile', part: 'stringer', prof: str.prof, v0: v - t2, v1: v + t2 }));
     }
@@ -429,10 +449,13 @@ if (!window.DraftDeckStairs) {
   // THE NOSING LINE a railing down the stair's side follows (railings.js
   // nosingLines' shape): the deck edge at the deck's top, falling one riser
   // a tread out to the last nosing, one riser over the pad.
-  const nosingLine = (stair, lay) => (lay && lay.treads > 0 ? {
-    start: { x: stair.start.x, z: stair.start.z }, dir: { x: stair.dir.x, z: stair.dir.z },
-    lenFt: lay.runFt, widthFt: widthFt(stair), headFt: lay.deckTopFt, slope: (lay.riserIn / 12) / lay.stepFt,
-  } : null);
+  // It starts at the deck's edge, 1 1/2" back of the top riser.
+  const nosingLine = (stair, lay) => {
+    if (!lay || !(lay.treads > 0)) return null;
+    const slope = (lay.riserIn / 12) / lay.stepFt, B0 = BACKER_IN / 12;
+    return { start: { x: stair.start.x, z: stair.start.z }, dir: { x: stair.dir.x, z: stair.dir.z },
+      lenFt: lay.runFt + B0, widthFt: widthFt(stair), headFt: lay.deckTopFt + B0 * slope, slope };
+  };
 
   // WHERE THE STAIR MEETS ITS DECK EDGE a to b: the stretch of the edge
   // (as 0..1 along it) the stair's width takes, or null if it is not on it.
@@ -450,7 +473,7 @@ if (!window.DraftDeckStairs) {
   };
 
   window.DraftDeckStairs = Object.freeze({
-    DEFAULTS, LIMITS, BOARD_IN, BOARD_WIDE_IN, NOSE_IN, STRINGER_THICK_IN, STRINGER_DEEP_IN, RISER_BOARD_IN,
+    DEFAULTS, LIMITS, BACKER_IN, TOP_NOSE_IN, BOARD_IN, BOARD_WIDE_IN, NOSE_IN, STRINGER_THICK_IN, STRINGER_DEEP_IN, RISER_BOARD_IN,
     clean, cleanList, widthFt, padOf, gradeInOf, treadRunIn, riserRange, layout, frame,
     stringerProfile, padSpan, stringerStations, planParts, solids, corners, seen, sliceSolid, onEdge,
     nosingLine, spanOn,

@@ -2545,7 +2545,7 @@
 
   // A DECK STAIR's solids as faces (deck-stairs.js solids): boxes stood up
   // as prisms, each stringer's (u, y) saw-tooth across its 1 1/2".
-  const DECK_STAIR_KIND = { tread: 'stair', riser: 'riser', pad: 'slab', stringer: 'stringer' };
+  const DECK_STAIR_KIND = { tread: 'stair', nose: 'stair', riser: 'riser', backer: 'riser', pad: 'slab', stringer: 'stringer' };
   function buildDeckStair({ stair, solids }, out) {
     const DS = window.DraftDeckStairs;
     const F = DS.frame(stair);
