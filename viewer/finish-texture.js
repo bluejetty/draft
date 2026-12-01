@@ -48,7 +48,7 @@
   const ink = (m, fade) => 1 - (1 - m) * fade;
 
   // A running-bond grid: brick, ashlar. Returns { cov, tone }.
-  const bond = (s, y, long, high, joint, offsetOf, wrap, px) => {
+  const bond = (s, y, long, high, joint, offsetOf, wrap, px, pxY = px) => {
     const row = Math.floor(y / high);
     const yy = y - row * high;
     const dy = Math.min(Math.abs(yy - joint / 2), Math.abs(yy - high - joint / 2));
@@ -57,13 +57,13 @@
     const k = Math.floor(sx / long);
     const xx = sx - k * long;
     const dx = Math.min(Math.abs(xx - joint / 2), Math.abs(xx - long - joint / 2));
-    const cov = Math.max(cover(dy, joint / 2, px), cover(dx, joint / 2, px));
+    const cov = Math.max(cover(dy, joint / 2, pxY), cover(dx, joint / 2, px));
     const tone = hash2(wrapI(k, wrap && wrap.cols), wrapI(row, wrap && wrap.rows));
     return { cov, tone };
   };
 
   // A random-length course: ledgestone, shake. Joints wander inside cells.
-  const courses = (s, y, high, cell, joint, wrap, px, salt) => {
+  const courses = (s, y, high, cell, joint, wrap, px, salt, pxY = px) => {
     const row = Math.floor(y / high);
     const yy = y - row * high;
     const dy = Math.min(Math.abs(yy - joint / 2), Math.abs(yy - high - joint / 2));
@@ -73,7 +73,7 @@
     const at = i => (i + 0.5 + (hash2(r, wrapI(i, wrap && wrap.cols) + salt) - 0.5) * 0.7) * cell;
     const dx = Math.min(Math.abs(sx - at(k - 1)), Math.abs(sx - at(k)), Math.abs(sx - at(k + 1)));
     const piece = sx < at(k) ? k : k + 1;
-    return { covY: cover(dy, joint / 2, px), covX: cover(dx, joint / 2, px), yy, row,
+    return { covY: cover(dy, joint / 2, pxY), covX: cover(dx, joint / 2, px), yy, row,
       tone: hash2(wrapI(piece, wrap && wrap.cols), r + 31) };
   };
 
@@ -95,47 +95,53 @@
   };
 
   // `wrap` (optional) makes the hashes repeat every so many units, for a tile.
-  function shadeAt(finish, s, y, ftPerPx, wrap) {
+  // `ftPerPxY` (optional): feet a pixel covers UP the surface, when that
+  // differs from along it (the plain painter, a wall seen at a slant); a
+  // line running along the wall (a siding lap, a brick bed joint) thins and
+  // fades by that one, a joint running up it by `ftPerPx`.
+  function shadeAt(finish, s, y, ftPerPx, wrap, ftPerPxY) {
     if (!finish || finish.texture === false) return 1;
     const px = ftPerPx > 0 ? ftPerPx : 0;
+    const pxY = ftPerPxY > 0 ? ftPerPxY : px;
+    const pxM = Math.max(px, pxY);
     switch (finish.pattern) {
       case 'brick': {
         const joint = param(finish, 'jointIn', 0.375);
         const long = param(finish, 'brickLongIn', 7.625) + joint;
         const high = param(finish, 'brickHighIn', 2.25) + joint;
-        const b = bond(s, y, long, high, joint, row => (row % 2) * 0.5, wrap, px);
-        const fade = fadeFor(high, px);
+        const b = bond(s, y, long, high, joint, row => (row % 2) * 0.5, wrap, px, pxY);
+        const fade = fadeFor(high, pxY);
         return ink((0.9 + 0.12 * b.tone) * (1 - 0.42 * b.cov), fade);
       }
       case 'ashlar': {
         const joint = param(finish, 'jointIn', 1);
         const long = param(finish, 'stoneLongIn', 16) + joint;
         const high = param(finish, 'stoneHighIn', 8) + joint;
-        const b = bond(s, y, long, high, joint, row => hash2(row, 3), wrap, px);
-        return ink((0.86 + 0.16 * b.tone) * (1 - 0.45 * b.cov), fadeFor(high, px));
+        const b = bond(s, y, long, high, joint, row => hash2(row, 3), wrap, px, pxY);
+        return ink((0.86 + 0.16 * b.tone) * (1 - 0.45 * b.cov), fadeFor(high, pxY));
       }
       case 'stacked': {
         const joint = param(finish, 'jointIn', 1) * 0.5;
         const high = param(finish, 'courseIn', 3) + joint;
-        const c = courses(s, y, high, 1.1, joint, wrap, px, 0);
+        const c = courses(s, y, high, 1.1, joint, wrap, px, 0, pxY);
         const cov = Math.max(c.covY, c.covX);
-        return ink((0.82 + 0.22 * c.tone) * (1 - 0.5 * cov), fadeFor(high, px));
+        return ink((0.82 + 0.22 * c.tone) * (1 - 0.5 * cov), fadeFor(high, pxY));
       }
       case 'round':
       case 'field': {
         const joint = param(finish, 'jointIn', finish.pattern === 'field' ? 0.5 : 1);
         const size = param(finish, 'stoneIn', finish.pattern === 'field' ? 12 : 8) + joint;
-        const r = rubble(s, y, size, joint, wrap, px);
-        const cov = cover(r.edge, joint / 2, px);
+        const r = rubble(s, y, size, joint, wrap, pxM);
+        const cov = cover(r.edge, joint / 2, pxM);
         const dome = finish.pattern === 'round' ? 1 - 0.18 * Math.min(1, r.d1 / (size * 0.6)) : 1;
-        return ink((0.82 + 0.22 * r.tone) * dome * (1 - 0.5 * cov), fadeFor(size, px));
+        return ink((0.82 + 0.22 * r.tone) * dome * (1 - 0.5 * cov), fadeFor(size, pxM));
       }
       case 'lines': {
         // Lap siding: each board's butt throws a thin shadow on the one under.
         const exp = param(finish, 'exposureIn', 4);
         const yy = mod(y, exp);
-        const cov = cover(yy - 0.03, 0.03, px);
-        return ink(1 - 0.38 * cov - 0.06 * (yy / exp), fadeFor(exp, px));
+        const cov = cover(yy - 0.03, 0.03, pxY);
+        return ink(1 - 0.38 * cov - 0.06 * (yy / exp), fadeFor(exp, pxY));
       }
       case 'batten': {
         const board = param(finish, 'boardIn', 12);
@@ -148,10 +154,10 @@
       }
       case 'shake': {
         const exp = param(finish, 'exposureIn', 7);
-        const c = courses(s, y, exp, 0.6, 0.025, wrap, px, 11);
-        const butt = cover(c.yy - 0.03, 0.03, px);
+        const c = courses(s, y, exp, 0.6, 0.025, wrap, px, 11, pxY);
+        const butt = cover(c.yy - 0.03, 0.03, pxY);
         const split = c.covX * (c.yy < exp * 0.92 ? 1 : 0);
-        return ink((0.88 + 0.16 * c.tone) * (1 - 0.42 * butt) * (1 - 0.35 * split), fadeFor(exp, px));
+        return ink((0.88 + 0.16 * c.tone) * (1 - 0.42 * butt) * (1 - 0.35 * split), fadeFor(exp, pxY));
       }
       case 'soil': {
         // THE EARTH HATCH, as jb draws it (jb, 29 Nov 2026: "make it look
@@ -164,9 +170,9 @@
         const a = (s + y) / Math.SQRT2, b = (y - s) / Math.SQRT2;
         const bm = mod(b, 6 * d);
         const toLine = Math.min(...[0, 1, 2, 3, 6].map(k => Math.abs(bm - k * d)));
-        let cov = cover(toLine, 0.02, px);
-        if (bm > 3 * d && bm < 6 * d) cov = Math.max(cov, cover(mod(a + d / 2, d) - d / 2, 0.02, px));
-        return ink(1 - 0.45 * cov, fadeFor(d, px));
+        let cov = cover(toLine, 0.02, pxM);
+        if (bm > 3 * d && bm < 6 * d) cov = Math.max(cov, cover(mod(a + d / 2, d) - d / 2, 0.02, pxM));
+        return ink(1 - 0.45 * cov, fadeFor(d, pxM));
       }
       case 'vented': {
         // VENTED SOFFIT (jb, 29 Nov 2026: "make it look like 'vented' soffit
@@ -184,9 +190,9 @@
         let holes = 0;
         if (xx > pitch && xx < strip - pitch) {
           const hx = mod(xx, pitch) - pitch / 2, hy = mod(y, pitch) - pitch / 2;
-          holes = cover(Math.hypot(hx, hy), hole / 2, px);
+          holes = cover(Math.hypot(hx, hy), hole / 2, pxM);
         }
-        const far = 1 - fadeFor(pitch * 2, px);   // too fine to see: a touch darker
+        const far = 1 - fadeFor(pitch * 2, pxM);   // too fine to see: a touch darker
         return ink(1 - 0.38 * joint, fadeFor(strip, px)) * (1 - 0.55 * holes * (1 - far)) * (1 - 0.05 * far);
       }
       case 'floortile': {
@@ -197,13 +203,13 @@
         const size = param(finish, 'tileIn', 12);
         const joint = param(finish, 'jointIn', 0.1875);
         const xx = mod(s, size), yy = mod(y, size);
-        const cov = Math.max(cover(Math.min(xx, size - xx), joint / 2, px), cover(Math.min(yy, size - yy), joint / 2, px));
-        return ink(1 - 0.45 * cov, fadeFor(size, px));
+        const cov = Math.max(cover(Math.min(xx, size - xx), joint / 2, px), cover(Math.min(yy, size - yy), joint / 2, pxY));
+        return ink(1 - 0.45 * cov, fadeFor(size, pxM));
       }
       case 'stipple': {
         const g = 0.03;
         const n = hash2(wrapI(Math.floor(s / g), wrap && wrap.cols), wrapI(Math.floor(y / g), wrap && wrap.rows));
-        return ink(0.9 + 0.12 * n, fadeFor(g * 3, px));
+        return ink(0.9 + 0.12 * n, fadeFor(g * 3, pxM));
       }
       default:
         return 1;

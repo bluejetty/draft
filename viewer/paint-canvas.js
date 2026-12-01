@@ -184,9 +184,10 @@
         const inv = 1 / area;
         // TEXTURED: feet along the wall and feet up at each corner, over z,
         // so the pattern stays put in perspective; and how many feet a pixel
-        // covers here, so a far wall's joints fade instead of shimmering.
+        // covers (below, per pixel), so a far wall's joints fade instead of
+        // shimmering.
         const tx = !inside && look.textures !== false && t.tex ? t.tex : null;
-        let sA = 0, sB = 0, sC = 0, yA = 0, yB = 0, yC = 0, ftPx = 0, shadeAt = null;
+        let sA = 0, sB = 0, sC = 0, yA = 0, yB = 0, yC = 0, shadeAt = null;
         if (tx) {
           const sOf = p => (p.x - tx.ox) * tx.ax.x + (p.z - tx.oz) * tx.ax.z;
           sA = sOf(t.a) * A.iz; sB = sOf(t.b) * B.iz; sC = sOf(t.c) * C.iz;
@@ -194,11 +195,6 @@
           // a second axis, `ay`, in place of feet up.
           const yOf = tx.ay ? p => (p.x - tx.ox) * tx.ay.x + (p.z - tx.oz) * tx.ay.z : p => p.y;
           yA = yOf(t.a) * A.iz; yB = yOf(t.b) * B.iz; yC = yOf(t.c) * C.iz;
-          const mz = view.toCamera(t.mid).z;
-          // Seen at a slant a pixel covers more of the wall.
-          const toEye = { x: eye.x - m.x, y: eye.y - m.y, z: eye.z - m.z };
-          const cos = Math.abs(facing) / (Math.hypot(toEye.x, toEye.y, toEye.z) || 1);
-          ftPx = mz / focal / Math.max(0.25, cos);
           shadeAt = window.DraftFinishTexture.shadeAt;
         }
         // GLASS REFLECTS (glass-reflection.js): where in the picture each
@@ -217,6 +213,23 @@
         const e1dx = (C.y - A.y) * inv, e1dy = (A.x - C.x) * inv;
         const e2dx = (A.y - B.y) * inv, e2dy = (B.x - A.x) * inv;
         const px0 = x0 + 0.5, py0 = y0 + 0.5;
+        // HOW MANY FEET A PIXEL COVERS, worked out AT EACH PIXEL, along the
+        // wall and up it apart (jb, 1 Dec 2026: the siding "goes off and on
+        // ... looks like triangle ... keep them all solid up close"). It
+        // was one figure per triangle, from the triangle's middle, and
+        // spread both ways by the slant: a long wall seen at an angle has
+        // its far triangle's middle much further off than the near one's,
+        // so one triangle kept its laps and the other lost them along the
+        // diagonal. Now the fade follows the real distance pixel by pixel,
+        // evenly across the wall, and a lap line (which runs along the
+        // wall) only thins when the laps really crowd UP the screen; seeing
+        // the wall at a slant no longer wipes them.
+        let dSx = 0, dSy = 0, dYx = 0, dYy = 0, dZx = 0, dZy = 0;
+        if (tx) {
+          dSx = e0dx * sA + e1dx * sB + e2dx * sC; dSy = e0dy * sA + e1dy * sB + e2dy * sC;
+          dYx = e0dx * yA + e1dx * yB + e2dx * yC; dYy = e0dy * yA + e1dy * yB + e2dy * yC;
+          dZx = e0dx * A.iz + e1dx * B.iz + e2dx * C.iz; dZy = e0dy * A.iz + e1dy * B.iz + e2dy * C.iz;
+        }
         let w0r = ((B.x - px0) * (C.y - py0) - (B.y - py0) * (C.x - px0)) * inv;
         let w1r = ((C.x - px0) * (A.y - py0) - (C.y - py0) * (A.x - px0)) * inv;
         let w2r = ((A.x - px0) * (B.y - py0) - (A.y - py0) * (B.x - px0)) * inv;
@@ -229,7 +242,10 @@
               const iz = w0 * A.iz + w1 * B.iz + w2 * C.iz;
               if (iz > depth[idx]) {
                 if (!t.clear && tx) {
-                  const q = shadeAt(tx.finish, (w0 * sA + w1 * sB + w2 * sC) / iz, (w0 * yA + w1 * yB + w2 * yC) / iz, ftPx);
+                  const sv = (w0 * sA + w1 * sB + w2 * sC) / iz, yv = (w0 * yA + w1 * yB + w2 * yC) / iz;
+                  const gsx = (dSx - sv * dZx) / iz, gsy = (dSy - sv * dZy) / iz;
+                  const gyx = (dYx - yv * dZx) / iz, gyy = (dYy - yv * dZy) / iz;
+                  const q = shadeAt(tx.finish, sv, yv, Math.sqrt(gsx * gsx + gsy * gsy), null, Math.sqrt(gyx * gyx + gyy * gyy));
                   depth[idx] = iz; owner[idx] = t.id;
                   pix[idx] = ((255 << 24) | (Math.min(255, b * q) << 16) | (Math.min(255, g * q) << 8) | Math.min(255, r * q)) >>> 0;
                 } else if (!t.clear) { depth[idx] = iz; owner[idx] = t.id; pix[idx] = word; } else {

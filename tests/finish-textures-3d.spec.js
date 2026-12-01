@@ -107,3 +107,49 @@ test('a finish with nothing to repeat is drawn plain in WebGL', async ({ page })
   expect(r).toBe('ok');
   expect(errors).toEqual([]);
 });
+
+// THE LAPS DO NOT GO OFF AND ON TRIANGLE BY TRIANGLE (jb, 1 Dec 2026: the
+// siding on the long side wall *"goes off and on ... looks like triangle ...
+// keep them all solid up close"*). How fine a pixel is on the wall was one
+// figure per triangle, from its middle, spread both ways by the slant: a
+// long wall seen at an angle lost its laps on the far triangle of the two
+// and kept them on the near one, split along the diagonal. Now it is worked
+// out at each pixel, and a lap (running along the wall) thins only by how
+// close the laps come UP the screen.
+test('a long siding wall at a slant keeps its laps on both its triangles (plain painter)', async ({ page }) => {
+  await page.goto('/viewer/index.html?painter=plain');
+  await page.waitForSelector('body[data-ready="1"]');
+  const r = await page.evaluate(() => {
+    const s = window.DraftViewer.state;
+    // One 60 ft long, 18 ft high siding wall: two triangles split corner to corner.
+    s.faces = [{ kind: 'finish', finish: 'siding_h', colour: [230, 230, 230], twoSided: true,
+      tex: { ox: 0, oz: 0, ax: { x: 1, z: 0 } },
+      pts: [{ x: 0, y: 0, z: 0 }, { x: 60, y: 0, z: 0 }, { x: 60, y: 18, z: 0 }, { x: 0, y: 18, z: 0 }] }];
+    s.painter.setFaces(s.faces);
+    // From near the right end, looking along it.
+    s.camera = { target: { x: 40, y: 9, z: 0 }, yaw: 70, pitch: 10, dist: 30, fov: 40 };
+    s.painter.render(s.camera, { background: '#dfe6ee', ambient: 1, edges: false, textures: true });
+    const c = document.getElementById('plain');
+    const { width: W, height: H } = c;
+    const d = c.getContext('2d').getImageData(0, 0, W, H).data;
+    const wall = (x, y) => { const i = (y * W + x) * 4; return Math.abs(d[i] - 0xdf) + Math.abs(d[i + 1] - 0xe6) + Math.abs(d[i + 2] - 0xee) > 12 ? d[i] : -1; };
+    // In each column, the lap contrast in the top and the bottom third of the
+    // wall: the diagonal puts them on different triangles over much of the wall.
+    const spread = v => Math.max(...v) - Math.min(...v);
+    let worst = 1, cols = 0;
+    for (let x = 4; x < W - 4; x += 6) {
+      const run = [];
+      for (let y = 0; y < H; y += 1) { const v = wall(x, y); if (v >= 0) run.push(v); }
+      // Up close only: the wall at least 400 px tall here, a lap every 7 px
+      // or more. Further off they rightly start to thin.
+      if (run.length < 400) continue;
+      const n = Math.floor(run.length / 3);
+      const top = spread(run.slice(2, n)), bottom = spread(run.slice(run.length - n, run.length - 2));
+      cols += 1;
+      worst = Math.min(worst, Math.min(top, bottom) / Math.max(top, bottom, 1));
+    }
+    return { cols, worst };
+  });
+  expect(r.cols).toBeGreaterThan(20);
+  expect(r.worst, 'top and bottom of the wall keep laps alike in every column').toBeGreaterThan(0.6);
+});
