@@ -1661,8 +1661,46 @@
     };
     // Where a gable wall stands out past the wall below (cut-view.js
     // gableSoffitSpans), shared with the elevation's light line.
-    const gableSoffits = (roof, i) => (CV.gableSoffitSpans ? CV.gableSoffitSpans(env, stack, roof, i) : []);
-    solved.forEach(item => dressRoof(item, solved, G, faces, counts, gableWear, gableSoffits));
+    // ── A ROOF STANDING MOSTLY OUT PAST THE BUILDING: ITS CEILING ─────────
+    //
+    // jb, 1 Dec 2026, TIMBER's entry canopy over the front door ("the
+    // soffit between the gables not showing"): a roof drawn out from the
+    // house over the door, its sides gable walls, has the whole underside
+    // between them open. Where most of a roof's plan, inside its wall lines
+    // (each edge in by its own overhang), lies off the floor of the storey
+    // it bears on, what lies off it is closed level at the plate: a porch
+    // ceiling, the soffit between the gables. Off for every ordinary roof
+    // (mostly over its storey), whose underside the house closes.
+    const canopyCache = new Map();
+    const canopyOf = item => {
+      if (canopyCache.has(item.roof)) return canopyCache.get(item.roof);
+      let traps = null;
+      // (A garage roof stands over its own slab, not a storey's floor.)
+      let garage = false;
+      try { garage = !!(CV.isGarageRoof && CV.isGarageRoof(item.roof, env)); } catch (e) { garage = false; }
+      if (!PRINT && !garage && Array.isArray(item.roof.points) && item.roof.points.length >= 3) {
+        const storey = stack.floors.find(l => Math.abs(l.wallTop - item.base) <= 0.6);
+        const rings = storey ? env.floors()
+          .filter(f => f && Number(f.levelId) === Number(storey.id) && Array.isArray(f.points) && f.points.length >= 3
+            && f.view !== 'foundation' && !deckSet.has(f))
+          .map(f => f.points.map(p => ({ x: p.x, z: p.z }))) : [];
+        if (rings.length) {
+          const ring = wallLineRing(item.roof);
+          const whole = Math.abs(planArea(ring));
+          const off = planRegion([ring], rings);
+          const area = off.reduce((sum, t) => sum + Math.abs(planArea(t)), 0);
+          if (whole > 1 && area > whole / 2) traps = off;
+        }
+      }
+      canopyCache.set(item.roof, traps);
+      return traps;
+    };
+    const gableSoffits = (roof, i) => {
+      const item = solved.find(it => it.roof === roof);
+      if (item && canopyOf(item)) return [];   // the canopy's ceiling closes it
+      return CV.gableSoffitSpans ? CV.gableSoffitSpans(env, stack, roof, i) : [];
+    };
+    solved.forEach(item => dressRoof(item, solved, G, faces, counts, gableWear, gableSoffits, canopyOf(item)));
     mark(roofFrom, 'roof');
 
     // ── BEAMS AND POSTS ──────────────────────────────────────────────────
@@ -3091,7 +3129,36 @@
     return pts;
   }
 
-  function dressRoof(item, solved, G, out, counts, gableWear, gableSoffits) {
+  const inRing = (p, ring) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+    }
+    return inside;
+  };
+  // A roof's wall lines: each edge moved in by its own overhang.
+  const wallLineRing = roof => {
+    const pts = roof.points, n = pts.length;
+    const sg = planArea(pts) > 0 ? 1 : -1;
+    const ov = k => (Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[k]))
+      ? Number(roof.edgeOverhang[k]) : Number(roof.overhang) || 0);
+    const lines = pts.map((a, k) => {
+      const b = pts[(k + 1) % n];
+      const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const d = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+      const inn = { x: -d.z * sg, z: d.x * sg };
+      return { p: { x: a.x + inn.x * ov(k), z: a.z + inn.z * ov(k) }, d };
+    });
+    return lines.map((L, k) => {
+      const P = lines[(k + n - 1) % n];
+      const den = P.d.x * L.d.z - P.d.z * L.d.x;
+      if (Math.abs(den) < 1e-9) return { ...L.p };
+      const u = ((L.p.x - P.p.x) * L.d.z - (L.p.z - P.p.z) * L.d.x) / den;
+      return { x: P.p.x + P.d.x * u, z: P.p.z + P.d.z * u };
+    });
+  };
+  function dressRoof(item, solved, G, out, counts, gableWear, gableSoffits, canopy) {
     const { roof, list, eave, base } = item;
     const pts = roof.points;
     const n = pts.length;
@@ -3138,13 +3205,32 @@
       const alsoLists = others.map(o => o.list);
       // The highest other roof just outside the line from (pa) to (pb) at t,
       // tucked `tuck` under its sheathing, or -Infinity.
-      const otherTopAt = (pa, pb, tRaw, tuck) => {
+      // A ROOF WHOLLY ABOVE THIS ONE BURIES NOTHING (jb, 1 Dec 2026, TIMBER:
+      // the entry canopy over the front door, under the 2nd floor porch
+      // roof). Read from straight above, the porch roof is "higher just
+      // outside the line" all along the canopy's side gables where it
+      // overhangs them, so their gable walls and rake boards stopped there,
+      // well short of the house. Only a roof bearing below this one's top
+      // can run into it.
+      const otherTopAt = (pa, pb, tRaw, tuck, below = Infinity) => {
         // A hair in from each end, as surfaceAlong reads: a point exactly on
         // the other roof's own edge can fall outside all its faces.
         const t = Math.min(1 - 1e-4, Math.max(1e-4, tRaw));
         const q = { x: pa.x + (pb.x - pa.x) * t - inward.x * 0.15, z: pa.z + (pb.z - pa.z) * t - inward.z * 0.15 };
         let y = -Infinity;
         others.forEach(other => {
+          // Over its own wall lines it stands on its storey's walls, which
+          // close it down to this roof whatever its height (a split-level's
+          // hood gables against the storey above); out in its overhang it
+          // is only a lid overhead.
+          // (Not at a rake's ends out in its eaves' overhang: there a wing's
+          // gable meeting a taller storey's corner stays tucked under it.)
+          if (!(other.base < below) && tRaw > (tLo > 0 ? tLo + 0.25 / len : -1) && tRaw < (tHi < 1 ? tHi - 0.25 / len : 2)) {
+            if (!other.ring) other.ring = wallLineRing(other.roof);
+            // (Read half a foot deeper in, so a gable standing right on the
+            // other roof's wall line counts as against that wall.)
+            if (!inRing({ x: q.x - inward.x * 0.5, z: q.z - inward.z * 0.5 }, other.ring)) return;
+          }
           const rise = G.roofRiseAt(other.roof, q, other.list);
           if (rise != null && Number.isFinite(rise)) y = Math.max(y, other.eave + rise - tuck);
         });
@@ -3267,7 +3353,7 @@
         // ends there with a plumb cut, full depth, its foot tucked behind
         // the other roof (jb, 28 Nov 2026: "should be cut VERT at the lower
         // roof peak"), not sliced along the other roof's slope.
-        const st = whole.map(s => ({ t: s.t, top: s.y, foot: Math.max(s.y - fasciaFt, otherTopAt(a, b, s.t, 0)) }));
+        const st = whole.map(s => ({ t: s.t, top: s.y, foot: Math.max(s.y - fasciaFt, otherTopAt(a, b, s.t, 0, s.y)) }));
         openPieces(st).forEach(run => {
           const board = run.map(s => ({ t: s.t, top: s.top, foot: s.top - fasciaFt }));
           slab(tidyRing(ringOf(board), len).map(q => at(q.t, q.y)), inward, FASCIA_THICK_FT, 'fascia', fasciaColour, out);
@@ -3300,7 +3386,7 @@
         // solid, where the overlap ties the gable to the roof.)
         const underBoard = !PRINT && over < FASCIA_THICK_FT + 0.01;
         const topOf = s => (underBoard ? s.y - fasciaFt : s.y - 1 / 12);
-        const st = whole.map(s => ({ t: s.t, top: topOf(s), foot: Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12)) }));
+        const st = whole.map(s => ({ t: s.t, top: topOf(s), foot: Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12, s.y)) }));
         openPieces(st).forEach(run => {
           if (!run.some(s => s.top > s.foot + 0.6)) return;   // nothing to fill under a near-flat run
           const ring = tidyRing(ringOf(run), len).map(q => wat(q.t, q.y));
@@ -3356,6 +3442,21 @@
           ...(soffitFinish ? { finish: soffitFinish, tex: { ...soffitTex, ay: span.inward } } : {}) });
         counts.soffits = (counts.soffits || 0) + 1;
       });
+    }
+    // The canopy's ceiling (build: canopyOf), level a hair under the plate,
+    // facing down, in the roof's soffit material, strips running out from
+    // the house along the first eave.
+    if (canopy && canopy.length) {
+      const k = Math.max(0, edges.findIndex(e => (e || 'eave') === 'eave'));
+      const ea = pts[k], eb = pts[(k + 1) % n];
+      const el = Math.hypot(eb.x - ea.x, eb.z - ea.z) || 1;
+      const ax = { x: (eb.x - ea.x) / el, z: (eb.z - ea.z) / el };
+      const tex = { ax, ox: ea.x, oz: ea.z, ay: { x: -ax.z * sign, z: ax.x * sign } };
+      canopy.forEach(t => {
+        out.push({ ...flatFace(t, base - SOFFIT_TUCK_FT, false, 'soffit', soffitColour), twoSided: true, canopySoffit: true,
+          ...(soffitFinish ? { finish: soffitFinish, tex } : {}) });
+      });
+      counts.soffits = (counts.soffits || 0) + 1;
     }
   }
 
