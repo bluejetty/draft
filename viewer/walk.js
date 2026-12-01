@@ -96,7 +96,7 @@
   const WALK_KINDS = new Set(['floor', 'slab', 'stair', 'landing', 'ground', 'deck']);
   // A landing is part of the stair: a stair's rise up from it, "on the stairs".
   const walkKind = k => (k === 'landing' ? 'stair' : k);
-  const BLOCK_KINDS = new Set(['wall', 'finish', 'garageWall', 'foundation', 'glass', 'post']);
+  const BLOCK_KINDS = new Set(['wall', 'finish', 'garageWall', 'foundation', 'glass', 'post', 'railing']);
 
   const rad = d => d * Math.PI / 180;
 
@@ -118,7 +118,8 @@
         const hl = Math.hypot(n.x, n.z) || 1;
         const axis = { x: -n.z / hl, z: n.x / hl };   // along the wall, level
         const o = f.pts[0];
-        block.push({ pts: f.pts, axis, o, y0: Math.min(...ys), y1: Math.max(...ys), box, nrm: { x: n.x / hl, z: n.z / hl } });
+        block.push({ pts: f.pts, axis, o, y0: Math.min(...ys), y1: Math.max(...ys), box, nrm: { x: n.x / hl, z: n.z / hl },
+          rail: f.kind === 'railing' });
       }
     });
     return { faces, walk, block };
@@ -171,8 +172,17 @@
     const segs = [];
     for (const b of ensureIndex().block) {
       if (x < b.box.x0 - reach || x > b.box.x1 + reach || z < b.box.z0 - reach || z > b.box.z1 + reach) continue;
-      if (b.y1 < hs[0] || b.y0 > hs[2]) continue;
-      hs.forEach(h => {
+      // A RAILING (jb, 30 Nov 2026: WALK stops at the rail) is cut wherever
+      // it stands between your knee and your eye -- a guard is lower than
+      // a wall, and a lowered top rail or a stair's 3'-0" would pass under
+      // the knee and chest cuts. One under your feet is a floor below.
+      let cuts = hs;
+      if (b.rail) {
+        const lo = Math.max(b.y0, feet + 0.3), hi = Math.min(b.y1, feet + EYE);
+        if (!(hi > lo)) continue;
+        cuts = [(lo + hi) / 2];
+      } else if (b.y1 < hs[0] || b.y0 > hs[2]) continue;
+      cuts.forEach(h => {
         if (h < b.y0 || h > b.y1) return;
         const us = [];
         const P = b.pts;
