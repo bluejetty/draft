@@ -9780,6 +9780,7 @@ if (!window.DraftCutView) {
     };
     const deckStairItems = [];
     const deckStairSays = [];
+    const deckStairPieces = [];
     deckStairBuilds(env, stack).forEach(({ stair, lay, solids }) => {
       const DS = window.DraftDeckStairs;
       const shown = solids.map(sol => (sol.part === 'pad' ? { ...sol, y0: Math.max(sol.y0, lay.gradeFt) } : sol))
@@ -9791,9 +9792,7 @@ if (!window.DraftCutView) {
         piece.polys.forEach(poly => poly.forEach(p => {
           lo = Math.min(lo, p.u); hi = Math.max(hi, p.u); top = Math.max(top, p.y); bottom = Math.min(bottom, p.y);
         }));
-        deckStairItems.push({ depth: piece.depth, deck: true, go: () => {
-          ctx.save();
-          clipBehindFoundation(piece.depth);
+        const drawPiece = () => {
           ctx.setLineDash([]);
           ctx.lineWidth = piece.part === 'tread' ? 1 : 0.9;
           ctx.strokeStyle = INK;
@@ -9808,8 +9807,17 @@ if (!window.DraftCutView) {
             ctx.fill();
             ctx.stroke();
           });
+        };
+        deckStairItems.push({ depth: piece.depth, deck: true, go: () => {
+          ctx.save();
+          clipBehindFoundation(piece.depth);
+          drawPiece();
           ctx.restore();
         } });
+        const pts = piece.polys.flat();
+        if (pts.length) deckStairPieces.push({ depth: piece.depth, draw: drawPiece,
+          lo: Math.min(...pts.map(p => p.u)), hi: Math.max(...pts.map(p => p.u)),
+          bottom: Math.min(...pts.map(p => p.y)), top: Math.max(...pts.map(p => p.y)) });
       });
       if (Number.isFinite(lo)) {
         deckStairSays.push({ id: stair.id, risers: lay.risers, lo: Number(lo.toFixed(3)), hi: Number(hi.toFixed(3)),
@@ -11392,6 +11400,71 @@ if (!window.DraftCutView) {
         sizeIn: post.sizeIn, shape: post.shape, ...(post.base ? { base: post.base.kind } : {}) });
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-posts', JSON.stringify(drawn));
+
+    // ── A DECK STAIR IN FRONT IS LAID BACK DOWN OVER THE DECK AND POSTS ──
+    //
+    // jb, 1 Dec 2026, TIMBER E3, a stair coming down off the side deck
+    // toward the back: "the stairs don't show properly from the back view
+    // where i should see the top nosing and stringers ... and the pile is in
+    // front of it but the stairs and conc should be in front". The stair
+    // goes down in the painter's sort, but two passes come after it: the
+    // deck laid back down over the line passes (above) and the posts with
+    // their piles, painted last. Neither knows the stair, so the deck's band
+    // covered its top (the nosing, the backer, the stringers' heads) and a
+    // post behind it stood over its treads and pad.
+    //
+    // So each stair piece is painted again here, far first, everywhere
+    // except where something NEARER than it stands: a wall, a rim band, the
+    // foundation (to the sill's top), a deck, a post or a railing. Where
+    // nothing nearer stands, the stair is the nearest thing there and this
+    // is the right paint; where something does, the sort's paint stays.
+    // A grid of cells at every occluder's edge is cut out of the clip, so
+    // the holes never overlap and one even-odd path does it.
+    if (deckStairPieces.length) {
+      const postOcc = posts.map(post => {
+        const u = post.point.x * axis.x + post.point.z * axis.z;
+        const half = Math.max(post.sizeIn || 0, post.cap?.sizeIn || 0, 12) / 24;
+        return { lo: u - half, hi: u + half, depth: post.point.x * dir.x + post.point.z * dir.z,
+          top: post.top, bottom: -Infinity };
+      });
+      const railOcc = railingSays.map((r, i) => ({ lo: r.lo, hi: r.hi, depth: railingItems[i]?.depth ?? -Infinity,
+        top: r.top, bottom: r.top - 4 }));
+      const occ = [...allSpans, ...rimBands, ...deckPieces, ...postOcc, ...railOcc,
+        ...fdnGeoms.map(g => ({ lo: g.lo, hi: g.hi, depth: g.depth, bottom: g.baseE,
+          top: g.garage ? g.topE : Math.max(g.topE, fdn.wallTop) }))];
+      let overDeck = 0;
+      deckStairPieces.slice().sort((a, b) => a.depth - b.depth).forEach(piece => {
+        if (deckPieces.some(d => d.depth < piece.depth - 0.05 && d.hi > piece.lo && d.lo < piece.hi
+          && d.top > piece.bottom && d.bottom < piece.top)) overDeck += 1;
+        const near = occ.filter(o => o.depth > piece.depth + 0.05
+          && o.hi > piece.lo - 0.5 && o.lo < piece.hi + 0.5 && o.top > piece.bottom - 0.5 && o.bottom < piece.top + 0.5);
+        const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+        // The grid reaches a few pixels past the piece, so its outline's
+        // stroke is cut with it.
+        const pad = 3 / pxPerFt;
+        const lo = piece.lo - pad, hi = piece.hi + pad, bottom = piece.bottom - pad, top = piece.top + pad;
+        const us = [...new Set([lo, hi, ...near.flatMap(o => [clamp(o.lo, lo, hi), clamp(o.hi, lo, hi)])])].sort((a, b) => a - b);
+        const es = [...new Set([bottom, top, ...near.flatMap(o => [clamp(o.bottom, bottom, top), clamp(o.top, bottom, top)])])].sort((a, b) => a - b);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(-1e5, -1e5); ctx.lineTo(1e5, -1e5); ctx.lineTo(1e5, 1e5); ctx.lineTo(-1e5, 1e5); ctx.closePath();
+        for (let i = 0; i + 1 < us.length; i += 1) {
+          for (let j = 0; j + 1 < es.length; j += 1) {
+            const um = (us[i] + us[i + 1]) / 2, em = (es[j] + es[j + 1]) / 2;
+            if (!near.some(o => o.lo < um && o.hi > um && o.bottom < em && o.top > em)) continue;
+            const x0 = X(us[i]), x1 = X(us[i + 1]), y0 = Y(es[j + 1]), y1 = Y(es[j]);
+            const l = Math.min(x0, x1), r = Math.max(x0, x1), t = Math.min(y0, y1), b = Math.max(y0, y1);
+            ctx.moveTo(l, t); ctx.lineTo(l, b); ctx.lineTo(r, b); ctx.lineTo(r, t); ctx.closePath();
+          }
+        }
+        ctx.clip('evenodd');
+        piece.draw();
+        ctx.restore();
+      });
+      // How many stair pieces stand in front of a deck they overlap: the
+      // ones that pass used to leave under the deck's band.
+      if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-deck-stairs-over-deck', String(overDeck));
+    }
 
     // Grade, heavy, straight across the sheet — the exposed concrete stands
     // on it and everything below it reads dashed.
