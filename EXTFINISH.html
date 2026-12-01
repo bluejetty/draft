@@ -339,6 +339,19 @@
           <p class="empty" id="heel-note"></p>
           <button class="btn" id="heel-wall" style="margin-top:6px; width:100%">The wall under it</button>
         </div>
+        <!-- A SIDE FACE AS ITS OWN AREA (jb, 1 Dec 2026: "on the front i
+             can grab the 'line' where that inner wall" -- the inside of a
+             covered entry's wing wall, which faces sideways and shows on the
+             front only as the line along its edge). Clicked on that line; it
+             wears the wall's finish until it is given its own. -->
+        <div id="side-props" hidden>
+          <div class="prop">
+            <label for="side-finish">Side face</label>
+            <select id="side-finish"></select>
+          </div>
+          <p class="empty" id="side-note"></p>
+          <button class="btn" id="side-wall" style="margin-top:6px; width:100%">The wall itself</button>
+        </div>
         <div id="wall-props" hidden>
           <div class="prop">
             <label for="base-finish">Whole wall</label>
@@ -717,6 +730,8 @@
         '<option value="">Same as the wall</option>' + finishOptions();
       document.getElementById('heel-finish').innerHTML =
         '<option value="">Same as the wall</option>' + finishOptions();
+      document.getElementById('side-finish').innerHTML =
+        '<option value="">Same as the wall</option>' + finishOptions();
 
       const elevList = document.getElementById('elev-list');
       const paintElevList = () => {
@@ -754,6 +769,13 @@
       const storedGableWall = () => {
         const m = /^gable:(.+)$/.exec(picked || '');
         return m ? (drawing?.walls || []).find(w => String(w.id) === m[1]) || null : null;
+      };
+      // A WALL'S SIDE FACE IS PICKED AS `side:<wall id>:<left|right>` (the
+      // side of its stored line, wall-types.js sideFinishes).
+      const storedSide = () => {
+        const m = /^side:(.+):(left|right)$/.exec(picked || '');
+        const wall = m && (drawing?.walls || []).find(w => String(w.id) === m[1]);
+        return wall ? { wall, side: m[2] } : null;
       };
       // A WALL'S HEEL BAND IS PICKED AS `heel:<wall id>` the same way.
       const storedHeelWall = () => {
@@ -994,7 +1016,17 @@
         document.getElementById('gable-props').hidden = !gableWall;
         const heelWall = storedHeelWall();
         document.getElementById('heel-props').hidden = !heelWall;
-        document.getElementById('pick-note').hidden = !!wall || !!dormer || !!gableWall || !!heelWall;
+        const sideFace = storedSide();
+        document.getElementById('side-props').hidden = !sideFace;
+        document.getElementById('pick-note').hidden = !!wall || !!dormer || !!gableWall || !!heelWall || !!sideFace;
+        if (sideFace) {
+          const own = WT.sideFinishOf(sideFace.wall, sideFace.side);
+          document.getElementById('side-finish').value = own || '';
+          const under = WT.finishById(sideFace.wall.finish || WT.DEFAULT_FINISH_ID).label;
+          document.getElementById('side-note').textContent = own
+            ? 'Its own finish, over the whole face.'
+            : `Wears the wall\u2019s finish (${under} and its bands) until you pick one.`;
+        }
         if (heelWall) {
           document.getElementById('heel-finish').value = heelWall.heelFinish || '';
           const under = WT.finishById(heelWall.finish || WT.DEFAULT_FINISH_ID).label;
@@ -1276,6 +1308,21 @@
         const wall = storedGableWall();
         if (!wall) return;
         writeWall({ gableFinish: event.target.value || null }, wall);
+      });
+      document.getElementById('side-finish').addEventListener('change', event => {
+        const sideFace = storedSide();
+        if (!sideFace) return;
+        const sides = { ...(sideFace.wall.sideFinishes || {}) };
+        if (event.target.value) sides[sideFace.side] = event.target.value;
+        else delete sides[sideFace.side];
+        writeWall({ sideFinishes: Object.keys(sides).length ? sides : null }, sideFace.wall);
+      });
+      document.getElementById('side-wall').addEventListener('click', () => {
+        const sideFace = storedSide();
+        if (!sideFace) return;
+        picked = String(sideFace.wall.id);
+        paintElevation();
+        paintProps();
       });
       document.getElementById('heel-finish').addEventListener('change', event => {
         const wall = storedHeelWall();
@@ -1603,7 +1650,9 @@
           const heelTop = Math.min(head, Math.max(plate,
             ...outlines.map(o => o.heelTop).filter(Number.isFinite)));
           out.push({ wall: face.wall, depth: face.depth, lo, hi,
-            foot: wallFootFt(face, stack), plate, head, heelTop, outlines });
+            foot: wallFootFt(face, stack), plate, head, heelTop, outlines,
+            ...(face.capEdges ? { capEdges: face.capEdges } : {}),
+            ...(face.side ? { side: face.side } : {}) });
         });
         const fdn = stack.foundation;
         if (fdn) {
@@ -1668,6 +1717,7 @@
         ctx.restore();
       };
 
+      const SIDE_LINE_PX = 5;
       const faceAt = (px, py) => {
         if (!frame || !env) return null;
         const u = frame.uMin + (px - frame.x0) / frame.pxPerFt;
@@ -1690,6 +1740,15 @@
         // and the one a click means.
         for (let i = list.length - 1; i >= 0; i -= 1) {
           const g = list[i];
+          // THE LINE ALONG A WALL SEEN END ON IS ITS SIDE FACE (jb, 1 Dec
+          // 2026): a few pixels either side of each edge of the end strip,
+          // never more than a third of the strip, so its middle still picks
+          // the wall. Ahead of the faces behind it, which it stands in front of.
+          if (g.capEdges && e >= g.foot && e <= g.plate) {
+            const reach = Math.min(SIDE_LINE_PX, (g.hi - g.lo) * frame.pxPerFt / 3) / frame.pxPerFt;
+            const edge = g.capEdges.find(c => Math.abs(u - c.u) <= reach);
+            if (edge) return { sideFace: { wall: g.wall, side: edge.side } };
+          }
           if (u < g.lo || u > g.hi) continue;
           if (e < g.foot || e > (g.outlines ? topOfPick(g, u) : g.head)) continue;
           // OVER THE PLATE, UNDER A RAISED HEEL'S SOFFIT: the heel band.
@@ -1697,6 +1756,8 @@
             && e > g.plate + 0.01 && e <= g.heelTop + 0.01) return { heel: g };
           // OVER THE PLATE, IN THE TRIANGLE: the gable, its own area.
           if (g.outlines && g.plate != null && e > g.plate + 0.01) return { gable: g };
+          // A FACE WEARING ITS SIDE'S OWN FINISH is that side face.
+          if (g.side && WT.sideFinishOf(g.wall, g.side)) return { sideFace: { wall: g.wall, side: g.side } };
           return g;
         }
         // THE TRIANGLE BESIDE ITS WALL: a gable infill can run past the
@@ -1729,6 +1790,27 @@
           ctx.moveTo(X(dg.lo), Y(dg.base)); ctx.lineTo(X(dg.mid), Y(dg.apex)); ctx.lineTo(X(dg.hi), Y(dg.base));
           ctx.closePath();
           ctx.stroke();
+          ctx.restore();
+          return;
+        }
+        const sideFace = storedSide();
+        if (sideFace) {
+          ctx.save();
+          ctx.strokeStyle = window.__reSkin['accent-mark'];
+          ctx.lineWidth = 3;
+          ctx.setLineDash([6, 4]);
+          pickables(stack).filter(f => String(f.wall.id) === String(sideFace.wall.id)).forEach(f => {
+            const top = f.plate ?? f.head;
+            (f.capEdges || []).filter(c => c.side === sideFace.side).forEach(c => {
+              ctx.beginPath();
+              ctx.moveTo(X(c.u), Y(f.foot));
+              ctx.lineTo(X(c.u), Y(top));
+              ctx.stroke();
+            });
+            if (f.side === sideFace.side) {
+              ctx.strokeRect(X(f.lo), Y(top), (f.hi - f.lo) * frame.pxPerFt, (top - f.foot) * frame.pxPerFt);
+            }
+          });
           ctx.restore();
           return;
         }
@@ -1896,6 +1978,13 @@
             say(`Fascia of ${roofLabel(roofs[index], index)}, ${WT.fasciaFinishById(WT.fasciaFinishIdOf(roofs[index])).label}`);
             return;
           }
+        }
+        if (face?.sideFace) {
+          picked = `side:${face.sideFace.wall.id}:${face.sideFace.side}`;
+          paintElevation();
+          paintProps();
+          say(`Side face of the wall (${face.sideFace.side} of its line) on ${currentElev}`);
+          return;
         }
         if (face?.heel) {
           picked = `heel:${face.heel.wall.id}`;

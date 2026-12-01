@@ -313,6 +313,7 @@ function buildEnv(win, saved) {
         ? { finishBands: wall.finishBands } : {}),
       ...(wall?.gableFinish ? { gableFinish: wall.gableFinish } : {}),
       ...(wall?.heelFinish ? { heelFinish: wall.heelFinish } : {}),
+      ...(wall?.sideFinishes ? { sideFinishes: wall.sideFinishes } : {}),
       ...(Array.isArray(wall?.finishSpecials) && wall.finishSpecials.length
         ? { finishSpecials: wall.finishSpecials } : {}),
       // AND WHICH FACE THE LINE IS, for the same reason cut-view-env.js

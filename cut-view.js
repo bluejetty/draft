@@ -2489,9 +2489,33 @@ if (!window.DraftCutView) {
         const plate = garageRoofBase(garage);
         if (plate != null) level = { ...level, wallTop: plate };
       }
+      // ── A SIDE FACE WITH ITS OWN FINISH (jb, 1 Dec 2026) ─────────────
+      //
+      // A wall seen face on shows the face turned to the viewer (who sits on
+      // +depth); where that side has its own finish (`sideFinishes`), the face
+      // wears it. A wall seen end on hands out its two edges instead: the
+      // lines where its side faces leave the end strip, `right` at the
+      // start-offset corner and `left` at the end-offset one (endCapOf builds
+      // the strip from right face to left), so EXT. FINISH can pick a side
+      // face no elevation shows -- the inside of an entry's wing wall.
+      let faceSide = null;
+      let capEdges = null;
+      if (faceWall.endCapOf != null) {
+        capEdges = [{ u: f1.u, side: 'right' }, { u: f2.u, side: 'left' }];
+      } else {
+        const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+        if (len > 1e-9) {
+          const n = { x: -(wall.end.z - wall.start.z) / len, z: (wall.end.x - wall.start.x) / len };
+          const toward = proj({ x: wall.start.x + n.x, z: wall.start.z + n.z }).d - p1.d;
+          faceSide = toward > 0 ? 'left' : 'right';
+        }
+        const WT = window.DraftWallTypes;
+        if (faceSide && WT && WT.sideFinishOf && WT.sideFinishOf(wall, faceSide)) faceWall = WT.sideWall(wall, faceSide);
+      }
       faces.push({
         wall: faceWall, u1: f1.u, u2: f2.u, depth: faceDepth, level, garage,
-        ...(faceWall.endCapOf != null ? { endCap: true } : {}),
+        ...(faceWall.endCapOf != null ? { endCap: true, capEdges } : {}),
+        ...(faceSide ? { side: faceSide } : {}),
       });
     });
     faces.sort((a, b) => a.depth - b.depth);   // viewer sits on +dir: far first
