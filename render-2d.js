@@ -2552,8 +2552,8 @@ if (!window.DraftRender2D) {
   //   a SIDE PANEL  the 3/4" board, wood filled, outlined
   //   a ROD       a LIGHT DASHED line along the wall at its distance off it
   //               (jb: "rail should be drawn dashed line", "also lighter line")
-  // A PANTRY SHELF says how many shelves it holds, a CLOSET SHELF "SHELF &
-  // ROD", once the plan is near enough to read them.
+  // A PANTRY SHELF says how many shelves it holds, once the plan is near
+  // enough to read it; a CLOSET SHELF says nothing (jb, 1 Dec 2026).
   const WOOD_FILL = 'rgba(214, 178, 122, 0.42)';
   const WOOD_PANEL_FILL = 'rgba(201, 150, 90, 0.85)';
   function drawBuiltIn2D(ctx, fixture, env, { P, rect, a0, a1, cBack, cFront, pxPerFt }) {
@@ -2596,9 +2596,11 @@ if (!window.DraftRender2D) {
       seg(P(a0 + inset, at(parts.rod.off)), P(a1 - inset, at(parts.rod.off)));
       ctx.restore();
     }
+    // A CLOSET SHELF CARRIES NO WORDS (jb, 1 Dec 2026: "the shef and rod
+    // doesn't need the 'SHELF AND ROD' text"): its wood and dashed rod say it.
     const word = parts.kind === 'pantryshelf'
       ? `${parts.shelves.length} ${parts.shelves.length === 1 ? "SHELF" : "SHELVES"}`
-      : parts.kind === 'closetshelf' ? (parts.rod ? 'SHELF & ROD' : 'SHELF') : null;
+      : null;
     if (word && pxPerFt > 14 && (a1 - a0) * pxPerFt > 50) {
       const depth = parts.shelves.length ? Math.max(...parts.shelves.map(sh => sh.d)) : 0;
       const off = parts.rod && parts.rod.off < depth ? (parts.rod.off + depth) / 2 : depth / 2;

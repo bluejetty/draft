@@ -1175,11 +1175,60 @@
     const onGrain = datum + Math.round((placement.along - datum) / 0.5) * 0.5;
     return Math.max(0, Math.min(len, onGrain));
   };
-  const fixtureRunPress = (kind, placement) => {
+  // ── A SHELF OR ROD IN A SMALL CLOSET (jb, 1 Dec 2026: "i'm having a hard
+  // time getting the shelf and rods in this closet, can you adjust the rules
+  // make it easier to place") ─────────────────────────────────────────────
+  // In a closet two or three feet deep every press is near two or three
+  // walls, and the first press, taken alone, often took a side wall: the
+  // second press then read as a new wall (the run restarted) or as a few
+  // inches along the side wall ("Runs need at least 6""). So the SECOND
+  // press of a shelf or rod decides the wall from BOTH presses: the wall
+  // the line between them runs along (within 30 degrees), both presses in
+  // front of the same face and within the piece's reach, the nearest such
+  // wall. Each press goes square on to it, even a little past its end, and
+  // builtInRunEnds then takes the ends to the side walls' faces.
+  // { start, placement } for fixtureRunPress, or null to read the press as before.
+  const RUN_ALONG_COS = Math.cos(Math.PI / 6);
+  const builtInRunPlacement = (p0, p1, reach) => {
+    const FG = window.DraftFixtureGeometry;
+    const dx = p1.x - p0.x, dz = p1.z - p0.z;
+    const L = Math.hypot(dx, dz);
+    if (L < 0.25) return null;
+    let best = null;
+    walls().forEach(wall => {
+      if (!wall.start || !wall.end) return;
+      const frame = FG.wallFrame(wall);
+      if (!frame) return;
+      if (Math.abs(dx * frame.ux + dz * frame.uz) / L < RUN_ALONG_COS) return;
+      const local = p => ({
+        along: (p.x - wall.start.x) * frame.ux + (p.z - wall.start.z) * frame.uz,
+        across: (p.x - wall.start.x) * frame.nx + (p.z - wall.start.z) * frame.nz,
+      });
+      const a = local(p0), b = local(p1);
+      const mid = (frame.startOff + frame.endOff) / 2;
+      const side = a.across >= mid ? 1 : -1;
+      if ((b.across >= mid ? 1 : -1) !== side) return;
+      const face = side === 1 ? frame.endOff : frame.startOff;
+      const offA = side * (a.across - face), offB = side * (b.across - face);
+      if (offA < -0.05 || offB < -0.05 || offA > reach || offB > reach) return;
+      const OVER = 1;
+      if (Math.max(a.along, b.along) < -OVER || Math.min(a.along, b.along) > frame.len + OVER) return;
+      if (Math.min(a.along, b.along) < -OVER && Math.max(a.along, b.along) > frame.len + OVER) return;
+      const score = offA + offB;
+      if (!best || score < best.score) best = { score, wall, frame, a, b, side };
+    });
+    if (!best) return null;
+    const clamp = v => Math.max(0, Math.min(best.frame.len, v));
+    return {
+      start: { wallId: best.wall.id, along: clamp(best.a.along), side: best.side, pt: p0 },
+      placement: { wall: best.wall, frame: best.frame, along: clamp(best.b.along), side: best.side },
+    };
+  };
+  const fixtureRunPress = (kind, placement, pt = null) => {
     const start = fixtureRunStart;
     const along = caseworkAlong(kind, placement);
     if (!start || start.wallId !== placement.wall.id || start.side !== placement.side) {
-      fixtureRunStart = { wallId: placement.wall.id, along, side: placement.side };
+      fixtureRunStart = { wallId: placement.wall.id, along, side: placement.side, pt };
       sayOnStrip(start
         ? `New ${start.wallId !== placement.wall.id ? 'wall' : 'face'} — the `
           + `${kind.label.toLowerCase()} run restarted: press the other end.`
@@ -1205,7 +1254,7 @@
     const FGb = window.DraftFixtureGeometry;
     if (FGb?.isBuiltIn?.(kind.id) && FGb.builtInRunEnds) {
       const [lo, hi] = FGb.builtInRunEnds(walls(), placement.wall,
-        Math.min(along, start.along), Math.max(along, start.along));
+        Math.min(along, start.along), Math.max(along, start.along), undefined, start.side);
       return addFixture(kind, placement.wall, { offset: (lo + hi) / 2, width: hi - lo, side: start.side });
     }
     return addFixture(kind, placement.wall, {
@@ -1611,7 +1660,7 @@
       && String(o.wallId) === String(fixture.wallId) && String(o.levelId) === String(fixture.levelId)
       && Math.abs(span(o)[end === 'lo' ? 0 : 1] - at) <= BUILT_IN_END_MATE_FT)
       .map(item => ({ item, fixed: span(item)[end === 'lo' ? 1 : 0] }));
-    return { end, at, fixed, mates, walls: FG.crossFaces(walls(), host), len: frame.len };
+    return { end, at, fixed, mates, walls: FG.crossFaces(walls(), host, fixture.side === -1 ? -1 : 1), len: frame.len };
   };
   // ITS CORNERS CATCH (jb, 30 Nov 2026: "i think i need snapnodes to work on
   // the closer corners and the wall corners once i try to move it to line
@@ -1630,7 +1679,7 @@
       if (Math.abs(shift) <= reach && (!best || Math.abs(shift) < Math.abs(best.shift))) best = { shift, pt };
     };
     [offset - half, offset + half].forEach(along => {
-      md.endWalls = md.endWalls || FG.crossFaces(walls(), md.host);
+      md.endWalls = md.endWalls || FG.crossFaces(walls(), md.host, md.fixture.side === -1 ? -1 : 1);
       md.endWalls.forEach(([f0, f1]) => [f0, f1].forEach(face => take(face - along, md.frame.at(face, geo.backOff))));
       [geo.backOff, geo.frontOff].forEach(off => {
         const pt = md.frame.at(along, off);
@@ -1640,6 +1689,7 @@
     });
     return best ? { offset: offset + best.shift, lit: { pt: { x: best.pt.x, y: 0, z: best.pt.z }, node: true } } : null;
   };
+  const FG_OVER = () => window.DraftFixtureGeometry.BUILT_IN_OVER_FT || 0;
   const builtInEndTo = (md, raw) => {
     const ed = md.endDrag;
     const dir = ed.end === 'lo' ? -1 : 1;           // the way the end grows
@@ -1678,7 +1728,7 @@
       if (dir > 0 && f1 > ed.fixed + 0.01 && want > f0) want = Math.min(want, Math.max(f0, ed.fixed));
       if (dir < 0 && f0 < ed.fixed - 0.01 && want < f1) want = Math.max(want, Math.min(f1, ed.fixed));
     });
-    want = Math.min(Math.max(want, 0), ed.len);
+    want = Math.min(Math.max(want, -FG_OVER()), ed.len + FG_OVER());
     if (dir > 0) want = Math.max(want, ed.fixed + BUILT_IN_MIN_FT);
     else want = Math.min(want, ed.fixed - BUILT_IN_MIN_FT);
     if (md.lit && Math.abs(want - md.lit.along) > 1e-6) md.lit = null;
@@ -2151,6 +2201,9 @@
     } else if (md.moved) {
       undoStack.push(withLinks({ kind: 'props', edits: md.edits }));
       markDirty();
+      // ITS WIDTH IN OBJ / PROP READS THE LENGTH THE DRAG LEFT (jb, 1 Dec
+      // 2026: the panel still said 3'-6 1/8" after an end was dragged).
+      if (md.endDrag) { showSelectionProps(); renderObjProp(); }
       sayOnStrip(md.endDrag
         ? `${fixtureLabel(md.fixture)} ${md.endDrag.mates.length ? `and its ${md.endDrag.mates.map(m => fixtureLabel(m.item)).join(' and ')} ` : ''}`
           + `now ${sizeText(md.fixture.width)} long. UNDO puts it back.`
@@ -2258,8 +2311,15 @@
     // its back to the top of the sheet, standing on a line of its own as a
     // fixture kept when its wall went does. Dragged against a wall and let
     // go, it goes onto that wall (freeFixtureLand).
+    // A SHELF OR ROD'S SECOND PRESS: the wall both presses run along.
+    const runBoth = kind.run && fixtureRunStart?.pt && window.DraftFixtureGeometry?.isBuiltIn?.(kind.id)
+      ? builtInRunPlacement(fixtureRunStart.pt, at, (Number(kind.depthFt) || 0) + 0.5) : null;
+    if (runBoth) {
+      fixtureRunStart = runBoth.start;
+      return fixtureRunPress(kind, runBoth.placement);
+    }
     if (!placement) return freeFixturePress(kind, at);
-    if (kind.run) return fixtureRunPress(kind, placement);
+    if (kind.run) return fixtureRunPress(kind, placement, at);
     // CLAMPED, NOT REFUSED, when the press lands near a corner. Null means the
     // wall cannot carry the width at all, which is a different answer and gets
     // a different sentence.
