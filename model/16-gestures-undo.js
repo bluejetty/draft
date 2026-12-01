@@ -1088,6 +1088,15 @@
     // fixture already in the selection is a grab, and it beats the wall it
     // stands against. fixtureMoveBegin / fixtureMoveTo say what moves.
     const fixtureGrab = endGrip ? endGrip.fixture : corner || slide ? null : fixtureBodyAt(at);
+    // TWO OR MORE FIXTURES IN HAND GO TOGETHER (jb, 1 Dec 2026), the one
+    // under the hand among them -- the MOVE verb's block (fixtureSetSlide).
+    // Not by a shelf's end (that end alone) nor its centre tab.
+    const block = fixtureGrab && !endGrip && selection.some(entry => entry.item === fixtureGrab) ? fixtureSetSlide(at) : null;
+    if (block && block.carry.moving.includes(fixtureGrab)) {
+      moveDrag = { ...block, sx: e.clientX, sy: e.clientY, active: false };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     if (fixtureGrab) {
       const held = fixtureMoveBegin(fixtureGrab, at);
       if (held) {
@@ -1130,6 +1139,13 @@
           itemsOfGroupAnywhere(rigidGroup));
         moveDrag = {
           kind: 'group', body, group: rigidGroup, grab: at, slide: anchorSlide(rigidGroup),
+          // ITS FIXTURES GO WITH IT (jb, 1 Dec 2026: "just the wall seems to
+          // move and the cabinets stay where they are"): a piece on one of
+          // its walls rides that wall; any other is carried as a block.
+          carry: selectionFixtureCarry([
+            ...itemsOfGroupAnywhere(rigidGroup).filter(item => (drawing.walls || []).includes(item)).map(item => ({ type: 'wall', item })),
+            ...fixtures().filter(f => (rigidGroup.members || []).some(m => m.type === 'fixture' && String(m.id) === String(f.id)))
+              .map(item => ({ type: 'fixture', item }))]),
           before: pts.map(v => ({ vtx: v, x: v.x, z: v.z, offX: v.offX, offZ: v.offZ })),
           // THE SIBLINGS GO IN THE UNDO SNAPSHOT TOO, taken here at arm time
           // while nothing has moved yet. Undo restores from `before`, and a
@@ -1481,6 +1497,7 @@
           return;
         }
         if (md.kind === 'fixture') { fixtureMoveTo(md, raw); carryFixtureLinks(md); paint(); return; }
+        if (md.kind === 'fixtures') { fixtureSetTo(md, raw); paint(); return; }
         if (md.kind === 'opening') {
           const G = window.DraftGeometry2D;
           // PAST A JOINT IN A STRAIGHT WALL, onto the next piece (jb, 29 Nov
@@ -1536,6 +1553,7 @@
           if (footOn && !md.slide) { dx = quantiseFeet(dx); dz = quantiseFeet(dz); }
           md.before.forEach(b => { b.vtx.x = b.x + dx; b.vtx.z = b.z + dz; });
           md.before.forEach(b => relinkVertex(b.vtx));
+          if (md.carry) fixtureCarryTo(md.carry, dx, dz);
           // THE LOCKED SIBLINGS DO NOT MOVE HERE. They move ONCE, on the
           // release, by the drag's TOTAL displacement -- which is what
           // MODEL.dc.html does (:7059, inside the pointerup handler at :6973,
@@ -2128,6 +2146,14 @@
           paint();
           return;
         }
+        if (md.kind === 'fixtures') {
+          fixtureSetRelease(md);
+          moveDrag = null;
+          if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+          setSelection([...selection]);
+          paint();
+          return;
+        }
         if (md.kind === 'fixture') {
           fixtureMoveRelease(md);
           moveDrag = null;
@@ -2173,6 +2199,9 @@
         // AN END DRAGGED SETTLES ITS WALLS' OPENINGS (settleOpeningsPut): the
         // steps ride the move's as one batch, so one UNDO puts it all back.
         const settledOpenings = md.kind === 'corner' ? settleOpeningsPut(md) : [];
+        // AN ASSEMBLY'S CARRIED FIXTURES land, in the same step.
+        const carried = md.kind === 'group' ? fixtureCarryFinish(md.carry) : null;
+        if (carried) settledOpenings.push(carried.step);
         undoStack.push(settledOpenings.length ? { kind: 'batch', steps: [moveStep, ...settledOpenings] } : moveStep);
         markDirty();
         // §5: the bone moved, so what the storey above covers has changed and
@@ -2238,7 +2267,8 @@
         // empty when no level lock carries siblings, and `!md.lockBefore`
         // refused the typed length to every one of them -- which is why L
         // mid-drag under SELECT moved nothing until 20 Oct.
-        moveTyped = !offered && !md.loose && !(md.lockBefore && md.lockBefore.length) && !master
+        // NOR ONE THAT CARRIED FIXTURES, which landed where it let go.
+        moveTyped = !offered && !md.loose && !(md.lockBefore && md.lockBefore.length) && !master && !carried
           && (md.kind === 'wall' || md.kind === 'group' || md.kind === 'corner') && Math.hypot(ddx, ddz) > 1e-6
           ? { drag: true, before: md.before, dx: ddx, dz: ddz, step: moveStep } : null;
         if (moveTyped) stripRefresh();

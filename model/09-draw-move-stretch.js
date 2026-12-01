@@ -1773,6 +1773,9 @@
       // nodes, T corners and wall faces (jb, 15 Nov 2026).
       stairOutlines: entries.filter(e => e.type === 'stair').map(e => stairOutlineOf(e.item)),
       holos: entries.filter(e => e.type === 'hologram').map(e => e.item),
+      // THE FIXTURES IN HAND WHOSE WALL STAYS go with it as a block (jb, 1
+      // Dec 2026), lifted off their walls and landed again on the release.
+      fixtureCarry: selectionFixtureCarry(entries),
       before: [...points.map(vtx => ({ vtx, x: vtx.x, z: vtx.z,
         ...(vtx.offX !== undefined ? { offX: vtx.offX, offZ: vtx.offZ } : {}) })),
         // A HOLOGRAM MOVES BY ITS OWN x AND z -- its offset on this drawing,
@@ -2101,9 +2104,10 @@
       // points of its own, so the selection move carried nothing and said
       // "Moved." -- MOVE now drives fixtureMoveBegin / fixtureMoveTo by the
       // press's travel, wherever on the sheet the press began.
-      // TWO OR MORE JOINED WITH Y SLIDE TOGETHER (Movie, 25 Oct: "ONE at a
-      // time unless the user connects 2 with Y ASSEMBLY (2 or mor)"): an
-      // assembly of pieces on one wall goes along it as one, its gaps kept.
+      // TWO OR MORE IN HAND GO TOGETHER (jb, 1 Dec 2026: "select them and
+      // move as a block but keep them 'UNASSEMBLED'"), picked or joined with
+      // Y: along their wall as one, gaps kept, or off it as a block
+      // (fixtureSetSlide).
       const set = fixtureSetSlide(at);
       if (set) {
         moveState.drag = set;
@@ -2261,6 +2265,7 @@
         if (seek) { dx = seek.dx; dz = seek.dz; }
       }
       d.set.before.forEach(b => { b.vtx.x = b.x + dx; b.vtx.z = b.z + dz; });
+      if (d.set.fixtureCarry) fixtureCarryTo(d.set.fixtureCarry, dx, dz);
       d.dx = dx; d.dz = dz;
       if (d.set.run) reclipRun(d.set.run, d.set.runFree);
       d.set.wells.forEach(w => { w.hole.points = w.points.map(p => ({ ...p, x: p.x + dx, z: p.z + dz })); });
@@ -2400,13 +2405,7 @@
       return;
     }
     if (d.kind === 'fixtures') {
-      if (d.moved) {
-        const edits = [...d.edits];
-        settleFixtureGaps().forEach(e => { if (!edits.some(x => x.item === e.item)) edits.push(e); });
-        undoStack.push({ kind: 'props', edits });
-        markDirty();
-        sayOnStrip(`${d.pieces.length} pieces slid along their wall together. UNDO puts them back.`);
-      }
+      fixtureSetRelease(d);
       setSelection([...selection]);
       paint();
       return;
@@ -2418,9 +2417,14 @@
       return;
     }
     if (d.kind === 'selection') {
-      if (!d.moved) { d.set.detached.forEach(x => { x.wall[x.key] = x.orig; }); finishTypedMidDrag(); paint(); return; }
+      if (!d.moved) {
+        d.set.detached.forEach(x => { x.wall[x.key] = x.orig; });
+        if (d.set.fixtureCarry) fixtureCarryRevert(d.set.fixtureCarry);
+        finishTypedMidDrag(); paint(); return;
+      }
       if (d.set.column?.pinned) {
         d.set.before.forEach(b => { b.vtx.x = b.x; b.vtx.z = b.z; });
+        if (d.set.fixtureCarry) fixtureCarryRevert(d.set.fixtureCarry);
         d.set.detached.forEach(x => { x.wall[x.key] = x.orig; });
         sayOnStrip(d.set.column.say);
         finishTypedMidDrag(); paint(); return;
@@ -2439,12 +2443,13 @@
       }
       d.set.points.forEach(relinkVertex);
       const moveStep = { kind: 'rotate', before: d.set.before, detached: d.set.detached, wells: d.set.wells };
+      const carried = fixtureCarryFinish(d.set.fixtureCarry);
       const settled = settleSelectionMove(d.set);
       // THE AUTO STRINGS GO WITH IT (jb, 30 Nov 2026: "when i moved the walls
       // the dimensions didn't follow them"): a SELECT drag re-laid them, MOVE
       // did not, so they stood over where the walls had been.
       foldRedim(moveStep);
-      const steps = [moveStep, ...settled.steps];
+      const steps = [moveStep, ...(carried ? [carried.step] : []), ...settled.steps];
       undoStack.push(steps.length > 1 ? { kind: 'batch', steps } : moveStep);
       // A TYPED LENGTH MAY FINISH IT -- see moveTyped.
       // THE WAY A TYPED LENGTH GOES is the hand's own travel, press to

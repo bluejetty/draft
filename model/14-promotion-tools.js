@@ -314,10 +314,13 @@
     m.set.wells.forEach(w => { w.hole.points = w.points.map(p => ({ ...p, x: p.x + dx, z: p.z + dz })); });
     m.set.points.forEach(relinkVertex);
     m.dx = dx; m.dz = dz;
+    // THE FIXTURES IT CARRIED, from where they stood, the same distance.
+    if (m.set.fixtureCarry) fixtureCarryTo(m.set.fixtureCarry, dx, dz);
+    const carried = fixtureCarryFinish(m.set.fixtureCarry);
     // AND IS WORKED OUT AGAIN FOR THE EXACT PLACE, in the same UNDO.
     foldRedim(m.moveStep);
     const settled = settleSelectionMove(m.set);
-    const steps = [m.moveStep, ...settled.steps];
+    const steps = [m.moveStep, ...(carried ? [carried.step] : []), ...settled.steps];
     const entry = steps.length > 1 ? { kind: 'batch', steps } : m.moveStep;
     undoStack[undoStack.length - 1] = entry;
     m.step = entry;
