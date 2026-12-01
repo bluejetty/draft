@@ -475,14 +475,20 @@ test('outside, you walk on past the edge of the grass at the same height, and ba
 // jb, 30 Nov 2026: "put that button over the actual 3D screen at the bottom
 // at the same height as the bone button, but to the right of the bone button
 // about halfway to the blue bar (centered between) so the user will notice
-// it more" -- and called WALKTHROUGH.
-test('WALKTHROUGH sits on the picture, level with the bone, halfway from the bone to the right bar, clear of the thumb pad', async ({ page: p }) => {
+// it more"; then "put WALK / DRONE on one button same button just go back
+// and forth" and "light up the word being used at the time".
+test('WALK / DRONE sits on the picture, level with the bone, halfway from the bone to the right bar, clear of the thumb pad', async ({ page: p }) => {
   for (const size of [{ width: 1366, height: 680 }, { width: 1024, height: 768 }, { width: 390, height: 800 }, { width: 360, height: 740 }, { width: 320, height: 640 }]) {
     await p.setViewportSize(size);
     await viewer(p);
     const walk = p.locator('#walk');
-    await expect(walk).toHaveText('WALKTHROUGH');
+    await expect(walk).toHaveText('WALKDRONE');
     await expect(walk).toBeEnabled();
+    // jb: "light up the word being used at the time": DRONE lit out here.
+    const gold = 'rgb(240, 180, 41)';
+    const bg = sel => p.locator(sel).evaluate(e => getComputedStyle(e).backgroundColor);
+    expect(await bg('#walk .wm-drone')).toBe(gold);
+    expect(await bg('#walk .wm-walk')).not.toBe(gold);
     const stage = await p.locator('#stage').boundingBox();
     const w = await walk.boundingBox();
     const bone = await p.locator('#bone-foot').boundingBox();
@@ -502,6 +508,8 @@ test('WALKTHROUGH sits on the picture, level with the bone, halfway from the bon
     await walk.click();
     await expect(p.locator('#walk-pad')).toBeVisible();
     await expect(walk).toHaveClass(/lit/);
+    expect(await bg('#walk .wm-walk')).toBe(gold);
+    expect(await bg('#walk .wm-drone')).not.toBe(gold);
     // The pad is round: the button's nearest corner stays outside its rim.
     const pad = await p.locator('#walk-pad').boundingBox();
     const cx = pad.x + pad.width / 2, cy = pad.y + pad.height / 2;
@@ -510,6 +518,7 @@ test('WALKTHROUGH sits on the picture, level with the bone, halfway from the bon
     // The hint text at the bottom left never reaches it.
     await walk.click();
     await expect(p.locator('#walk-pad')).toBeHidden();
+    expect(await bg('#walk .wm-drone')).toBe(gold);
     const help = p.locator('#help');
     if (await help.isVisible()) {
       const h = await help.boundingBox();
