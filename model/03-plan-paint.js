@@ -1308,30 +1308,36 @@
     // double-click on it can change the width ("allow the user to change that
     // number on the plan").
     stairWidthMarks = [];
-    // A broken UP flight's top is the part not drawn, so its width mark,
-    // which sits there, goes with it; the DN flight's mark says the width.
-    shown.filter(entry => entry.role !== 'below'
-      && !(entry.role === 'lands' && breaks.has(entry.stair))).forEach(({ stair }) => {
-      const layout = SG.stairCurrentLayout(stair, levels);
-      const run = SG.stairPlanParts(stair, layout).runs[0];
-      if (!run) return;
-      const step = SG.STAIR_TREAD_RUN_IN / 12;
-      const nose = { x: run.start.x + run.dir.x * step, z: run.start.z + run.dir.z * step };
-      const a = toS(run.start), b = toS(nose);
+    const step = SG.STAIR_TREAD_RUN_IN / 12;
+    // One width figure in the tread from `from` to `to` feet down `run`
+    // from its top, its foot on the nosing at `to`. `extraIn` is how much
+    // wider this flight is drawn than the stair's own width (legWiden), so a
+    // double-click edits the stair under it.
+    const widthMark = (stair, run, from, to, region) => {
+      const p0 = { x: run.start.x + run.dir.x * from, z: run.start.z + run.dir.z * from };
+      const p1 = { x: run.start.x + run.dir.x * to, z: run.start.z + run.dir.z * to };
+      const a = toS(p0), b = toS(p1);
       const dsx = b.x - a.x, dsy = b.y - a.y;
       const len = Math.hypot(dsx, dsy);
       if (len < 4) return;
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      // NOT ON THE PART A Z CUTS AWAY.
+      if (region && R.clipSegToRegion2D(mid.x - 0.5, mid.y, mid.x + 0.5, mid.y, region.poly, region.invert).length === 0) return;
       const ux = dsx / len, uy = dsy / len;
       // UP FOR THE TEXT IS BACK UP THE FLIGHT, so its foot rests on the nosing;
       // turned over to stay readable, it hangs from the nosing instead.
       let angle = Math.atan2(-ux, uy);
       let baseline = 'alphabetic';
       if (Math.abs(angle) > Math.PI / 2 + 1e-6) { angle += angle > 0 ? -Math.PI : Math.PI; baseline = 'top'; }
-      const text = String(Math.round((Number(run.widthFt) || Number(stair.widthFt) || 3) * 12));
+      const widthIn = Math.round((Number(run.widthFt) || Number(stair.widthFt) || 3) * 12);
+      const text = String(widthIn);
       const px = Math.max(7, Math.min(16, len * 0.7));
       const at = { x: b.x - ux * 1, y: b.y - uy * 1 };
       ctx.save();
-      ctx.translate(baseline === 'top' ? b.x - ux * (len - 1) : at.x, baseline === 'top' ? b.y - uy * (len - 1) : at.y);
+      // Both ways the anchor is the nosing at `to`: turned over, the text's
+      // top hangs from it back into the tread (it used to hang from the far
+      // nosing, out of its tread).
+      ctx.translate(at.x, at.y);
       ctx.rotate(angle);
       ctx.font = `600 ${px}px 'Barlow Condensed', system-ui, sans-serif`;
       ctx.textAlign = 'center';
@@ -1340,8 +1346,40 @@
       ctx.fillText(text, 0, 0);
       const w = ctx.measureText(text).width;
       ctx.restore();
-      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      stairWidthMarks.push({ stair, x: mid.x, y: mid.y, w: w + 6, h: len, angle });
+      const extraIn = widthIn - (Number(stair.widthFt) || 3) * 12;
+      stairWidthMarks.push({ stair, x: mid.x, y: mid.y, w: w + 6, h: len, angle, extraIn });
+    };
+    // A broken UP flight's top is the part not drawn, so its width mark,
+    // which sits there, goes with it; the DN flight's mark says the width.
+    shown.filter(entry => entry.role !== 'below'
+      && !(entry.role === 'lands' && breaks.has(entry.stair))).forEach(({ stair }) => {
+      const layout = SG.stairCurrentLayout(stair, levels);
+      const run = SG.stairPlanParts(stair, layout).runs[0];
+      if (!run) return;
+      widthMark(stair, run, 0, step);
+    });
+    // AND ON THE WAY UP (jb, 1 Dec 2026: "can you put the stair width for UP
+    // stairs (near the UP)" ... "also on the first step on the middle flight
+    // of steps after the 90"): a stair landing here says its width in the
+    // tread above the UP word at its foot, and again on the first step up of
+    // every flight after a turn -- each flight its own drawn width -- where
+    // the Z leaves that step on the plan.
+    shown.filter(entry => entry.role === 'lands').forEach(({ stair }) => {
+      const layout = SG.stairCurrentLayout(stair, levels);
+      const parts = SG.stairPlanParts(stair, layout);
+      const runs = parts.runs || [];
+      if (!runs.length) return;
+      const brk = breaks.get(stair);
+      const region = brk && brk.region ? { poly: brk.region.map(toS), invert: brk.invert } : null;
+      const foot = runs[runs.length - 1];
+      const footTreads = Math.round(foot.lenFt / step);
+      if (footTreads >= 2) widthMark(stair, foot, foot.lenFt - 2 * step, foot.lenFt - step, region);
+      // The flights above it, in the order they are climbed.
+      const after = [...(parts.middle ? [parts.middle] : []), ...runs.slice(0, -1).reverse()];
+      after.forEach(run => {
+        if (!(run.lenFt >= step - 1e-6)) return;
+        widthMark(stair, run, run.lenFt - step, run.lenFt, region);
+      });
     });
     if (!thumbTarget) canvas.dataset.stairWidthMarks = JSON.stringify(stairWidthMarks.map(m => [Number(m.stair.id), Math.round(m.x), Math.round(m.y)]));
   };

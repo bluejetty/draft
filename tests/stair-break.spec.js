@@ -202,3 +202,47 @@ test('a wider UP flight over a straight DN one gets its own Z 1\'-6" toward its 
   expect(b[2].centre.z - b[1].centre.z).toBeGreaterThanOrEqual(1.5 - 1e-6);
   expect(b[2].centre.z - b[1].centre.z).toBeLessThan(2.5);
 });
+
+// THE WIDTH ON THE WAY UP (jb, 1 Dec 2026: "can you put the stair width for
+// UP stairs (near the UP)" ... "also on the first step on the middle flight
+// of steps after the 90"). TIMBER's 2ND FL U lands on MAIN FL: a figure in
+// the tread above UP at its foot, and one on the middle flight's first step
+// up after the landing, each that flight's own drawn width.
+test('an UP stair says its width beside UP and on the first step after the turn', async ({ page }) => {
+  await openModel(page, timberFixture());
+  const marks = JSON.parse(await page.locator('#plan').getAttribute('data-stair-width-marks') || '[]');
+  const up = marks.filter(m => m[0] === 12);
+  expect(marks.filter(m => m[0] === 11), 'the DN flight keeps its one mark').toHaveLength(1);
+  expect(up, 'beside UP and after the turn').toHaveLength(2);
+  const { at } = await h.planFrame(page);
+  const box = await page.locator('#plan').boundingBox();
+  const want = await page.evaluate(() => {
+    const SG = window.DraftStairGeometry;
+    const s = drawing.stairs.find(st => Number(st.id) === 12);
+    const p = SG.stairPlanParts(s, SG.stairCurrentLayout(s, stairLevels()));
+    const step = SG.STAIR_TREAD_RUN_IN / 12;
+    const pt = (run, along) => ({ x: run.start.x + run.dir.x * along, z: run.start.z + run.dir.z * along });
+    const foot = p.runs[p.runs.length - 1];
+    return [pt(foot, foot.lenFt - 1.5 * step), pt(p.middle, p.middle.lenFt - step / 2)];
+  });
+  want.forEach((w, i) => {
+    const [sx, sy] = at(w.x, w.z);
+    expect(Math.abs(box.x + up[i][1] - sx), `mark ${i} across`).toBeLessThan(3);
+    expect(Math.abs(box.y + up[i][2] - sy), `mark ${i} along`).toBeLessThan(3);
+  });
+  // A double-click on the foot's figure edits the stair under it: the box
+  // shows the drawn width, and ENTER on it leaves the stair as it was.
+  await page.mouse.dblclick(box.x + up[0][1], box.y + up[0][2]);
+  const edit = page.locator('#stair-width-edit');
+  await expect(edit).toBeVisible();
+  const drawn = await page.evaluate(() => {
+    const SG = window.DraftStairGeometry;
+    const s = drawing.stairs.find(st => Number(st.id) === 12);
+    const p = SG.stairPlanParts(s, SG.stairCurrentLayout(s, stairLevels()));
+    return String(Math.round(p.runs[p.runs.length - 1].widthFt * 12));
+  });
+  await expect(edit).toHaveValue(drawn);
+  await edit.press('Enter');
+  const w = await page.evaluate(() => drawing.stairs.find(st => Number(st.id) === 12).widthFt);
+  expect(w).toBeCloseTo(3.6666666666666665, 6);
+});
