@@ -318,13 +318,16 @@ function run() {
       northZs.map(z => `${z}:${rowAt(horiz, 'z', z).join('+')}`).join(' '));
 
     // THE TWO DOORS SHARE A ROW. One FENS line across the whole north side,
-    // breaking at both centres -- 9.5 and 27 of the 35.
+    // breaking at both centres -- 9.5 and 27 of the 35 -- and at the step
+    // where the garage front meets the house at 19, the exterior corner each
+    // door is located from (jb, 1 Dec 2026: "the FENS layer of dimensions
+    // should also identify the EXT CORNER walls too").
     const fens = horiz.filter(s => s.layer === 'A-DIMS-FENS');
     const fensZ = uniqOf(fens.map(s => s.start.z));
     ok('the front door and the garage door string on ONE row, not two',
       fensZ.length === 1, `FENS rows at z ${fensZ.join(', ')}`);
-    ok('and that row breaks at both door centres',
-      uniqOf(fens.flatMap(s => [s.start.x, s.end.x])).join() === '0,9.5,27,35',
+    ok('and that row breaks at both door centres and the step between them',
+      uniqOf(fens.flatMap(s => [s.start.x, s.end.x])).join() === '0,9.5,19,27,35',
       uniqOf(fens.flatMap(s => [s.start.x, s.end.x])).join());
 
     // ── THE ORDER OF THE ROWS, OUTWARD (Movie, 12 Oct) ────────────────
