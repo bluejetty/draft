@@ -8498,7 +8498,26 @@ if (!window.DraftCutView) {
         const cover = faceGeoms
           .filter(g => g !== geom && near(g.face.depth, face.depth)
             && (side < 0 ? near(g.hiU, u) : near(g.loU, u)))
-          .map(g => ({ lo: g.floor, hi: g.face.level.wallTop }))
+          // AND ON UP INTO THE HEEL, WHERE THE NEIGHBOUR CLIMBS TOO (jb, 1 Dec
+          // 2026, TIMBER E4: "there is a little line where 2 edges meet both
+          // are stucco should blend (maybe eave height?"). Two stucco walls
+          // in one plane, both climbing 3 1/2" past the plate to a raised
+          // heel: the neighbour covered this end only to its PLATE, so the
+          // shared edge drew from the plate (+18'-5") to the heel as a tick.
+          // Where the neighbour's own top at this end reaches higher, and it
+          // wears what this wall wears there, the cladding runs straight
+          // across that stretch too. A different finish above the plate
+          // keeps the edge: that is a seam.
+          .map(g => {
+            const plate = g.face.level.wallTop;
+            const theirs = side < 0 ? g.tops[g.tops.length - 1].top : g.tops[0].top;
+            const upTo = Math.min(theirs, top);
+            if (!(upTo > plate + SAME_POINT_FT)) return { lo: g.floor, hi: plate };
+            const mine = faceLines(geom), next = faceLines(g);
+            const same = [plate + 0.01, upTo - 0.01].every(e =>
+              sameSkin(skinAtFt(wall, e, mine), skinAtFt(g.face.wall, e, next)));
+            return { lo: g.floor, hi: same ? upTo : plate };
+          })
           // A floor band reaching into the neighbour's side of u.
           .concat(rimBands.filter(b => near(b.depth, face.depth) && (side < 0
             ? b.lo < u - 0.05 && b.hi >= u - SAME_POINT_FT
@@ -10893,12 +10912,27 @@ if (!window.DraftCutView) {
                     open.u1 = u1;
                   }
                 });
-                ctx.strokeStyle = INK; ctx.lineWidth = 2.25;
+                // ── A SHORT PIECE OF FOOT IS DRAWN LIGHT ───────────────
+                //
+                // jb, 1 Dec 2026, TIMBER E2 / LAYOUT 2 ELEVATIONS, where the
+                // main eave ends over the stucco strip: "for this short eave
+                // line can we make it lighterweight, if a user needs it
+                // darker they can draw over on the elevation with a LINE" --
+                // "about 1 ft long horiz line near bottom of 18\" fascia".
+                // The rest of that board's foot is hidden or seamless, and
+                // the foot left showing was a foot-long heavy dash. A piece
+                // shorter than SHORT_FOOT_FT goes on in the board's own top
+                // pen (light, 1px); every longer run keeps the heavy shadow.
+                const SHORT_FOOT_FT = 1.5;
                 lined.filter(f => f.u1 - f.u0 > 0.05).forEach(f => {
+                  const short = f.u1 - f.u0 < SHORT_FOOT_FT;
+                  ctx.strokeStyle = short ? ink(0.6) : INK;
+                  ctx.lineWidth = short ? 1 : 2.25;
                   ctx.beginPath();
                   ctx.moveTo(X(f.u0), Y(footE)); ctx.lineTo(X(f.u1), Y(footE));
                   ctx.stroke();
                 });
+                ctx.strokeStyle = INK; ctx.lineWidth = 2.25;
               } else if (rake && Math.abs(r.u1 - r.u0) > 0.2
                 && Math.abs(r.e1 - r.e0) > 0.05) {
                 // A rake wears its fascia too: the sloped board along the
