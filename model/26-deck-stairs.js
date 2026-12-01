@@ -530,7 +530,7 @@
     drawing.railings = Array.isArray(drawing.railings) ? drawing.railings : [];
     const levelId = Number(stair.levelId);
     const made = [-half, half].map(v => {
-      const a = F.at(0, v), b = F.at(lay.runFt, v);
+      const a = F.at(-DSX().BACKER_IN / 12, v), b = F.at(lay.runFt, v);
       return { id: newDrawingItemId('railing'), levelId, view: 'floor',
         start: { x: a.x, z: a.z }, end: { x: b.x, z: b.z }, kind: 'guard', style: 'wood' };
     });

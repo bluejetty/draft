@@ -299,7 +299,7 @@ test('DECK STAIR and railings: no guard wanted across its top; RAIL BOTH SIDES s
     expect(r.kind).toBe('guard');
     expect(r.style).toBe('wood');
     expect(r.start.x).toBeCloseTo(8, 4);
-    expect(r.end.x - r.start.x).toBeCloseTo(lay.runFt, 4);
+    expect(r.end.x - r.start.x).toBeCloseTo(lay.runFt + 1.5 / 12, 4);   // from the deck edge
   });
   expect(rails.map(r => r.start.z).sort((p, q) => p - q)).toEqual([expect.closeTo(-11.75, 4), expect.closeTo(-8.25, 4)]);
   // Their top rail falls with the stair, 3'-0" over the deck at the top.
@@ -312,9 +312,38 @@ test('DECK STAIR and railings: no guard wanted across its top; RAIL BOTH SIDES s
   expect(prof.length).toBe(2);
   prof.forEach(top => {
     const hi = Math.max(...top), lo = Math.min(...top);
-    expect(hi - lo).toBeCloseTo((lay.treads * lay.riserIn) / 12, 1);
+    expect(hi - lo).toBeCloseTo((lay.treads * lay.riserIn) / 12 + (1.5 / 12) * (lay.riserIn / 12) / (lay.runFt / lay.treads), 2);
   });
   // One UNDO takes both off.
   await page.evaluate(() => { undoOnce(); paint(); });
   expect(await page.evaluate(() => drawing.railings.length)).toBe(0);
+});
+
+test('DECK STAIR top: a 1 1/2" backer on the deck face, the top riser 1 1/2" out and the top board\'s edge 2" out', async ({ page }) => {
+  await open(page, 'floor', WITH_STAIR);
+  const top = await page.evaluate(() => {
+    const DS = window.DraftDeckStairs;
+    const stair = drawing.deckStairs[0];
+    const lay = window.ModelDeckStairs.layoutOf(stair);
+    const sol = DS.solids(stair, lay);
+    const xs = part => sol.filter(x => x.part === part && x.type === 'box').map(x => {
+      const v = x.ring.map(p => p.x);
+      return { x0: Math.min(...v), x1: Math.max(...v), y0: x.y0, y1: x.y1 };
+    });
+    const stringer = sol.find(x => x.part === 'stringer');
+    return { lay, backer: xs('backer'), nose: xs('nose'), treads: xs('tread'),
+      stringerTopU: Math.min(...stringer.prof.map(p => p[0])), outline: DS.planParts(stair, lay).outline.map(p => p.x) };
+  });
+  // Deck edge at x 8, the stair going +x.
+  expect(top.backer.length).toBe(1);
+  expect(top.backer[0].x0).toBeCloseTo(8, 4);
+  expect(top.backer[0].x1).toBeCloseTo(8 + 1.5 / 12, 4);
+  expect(top.backer[0].y1).toBeCloseTo(top.lay.deckTopFt - 1 / 12, 4);
+  expect(top.nose[0].x0).toBeCloseTo(8, 4);
+  expect(top.nose[0].x1).toBeCloseTo(8 + 2 / 12, 4);
+  expect(top.nose[0].y1).toBeCloseTo(top.lay.deckTopFt, 4);
+  // The first tread starts at the top riser, the backer's face.
+  expect(Math.min(...top.treads.map(t => t.x0))).toBeCloseTo(8 + 1.5 / 12, 4);
+  expect(top.stringerTopU).toBeCloseTo(0, 6);
+  expect(Math.min(...top.outline)).toBeCloseTo(8, 4);
 });
