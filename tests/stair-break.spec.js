@@ -62,7 +62,7 @@ const breaksOn = (page, levelId) => page.evaluate(id => {
   const out = {};
   SG.stairBreaksOn(shown, levels).forEach((b, stair) => {
     out[stair.id] = { keep: b.keep, invert: b.invert, runIndex: b.runIndex, drawLine: b.drawLine,
-      centre: b.centre, line: b.line, walk: b.walk };
+      centre: b.centre, line: b.line, walk: b.walk, hideGap: b.hideGap };
   });
   return out;
 }, levelId);
@@ -138,4 +138,67 @@ test('MODEL paints the Z on MAIN FL and keeps both tags; LAYOUT\'s MAIN FL PLAN 
   const [x, y] = at(b[1].centre.x, b[1].centre.z);
   await page.screenshot({ path: test.info().outputPath('main-fl.png') });
   expect(Number.isFinite(x) && Number.isFinite(y)).toBe(true);
+});
+
+// THE UP FLIGHT'S Z MID-FLIGHT, 1'-6" PAST THE BASEMENT STAIR'S (jb, 30 Nov
+// 2026: "the stairs going up the cut line is too close to the bottom, should
+// be closer to the middle ... maybe 1-2 ft from that basement stair
+// cutline"). jb's TIMBER house: a basement L (long first leg) under a 2ND FL
+// U whose middle flight runs over it. The UP Z used to sit halfway down the
+// U's short return flight, a tread from the foot.
+const TIMBER_DN = {
+  id: 11, levelId: 3, view: 'plan', start: point(-25.5, -2.625), end: point(-33.833333, -2.625),
+  widthFt: 3, riseFt: 8.979166666666666, risers: 14, treadRunIn: 10, rail: 'left', shape: 'L', turn: 'right',
+  winders: 0, matchStack: false, splitTreads: 10, landExtraV: 2,
+  extLegs: [{ in: 3, side: 'right' }, { in: 3, side: 'left' }, { in: 9, side: 'off' }],
+};
+// 16 risers as on jb's file (whose taller floor assemblies this fixture
+// doesn't carry), a 10-riser middle flight, the landings 8 ft apart.
+const TIMBER_UP = {
+  id: 12, levelId: 5, view: 'plan', start: point(-23.916667, -5.208333), end: point(-23.916667, -4.375),
+  widthFt: 3.6666666666666665, riseFt: 9.322916666666666, risers: 16, riserCount: 16, treadRunIn: 10,
+  rail: 'left', shape: 'U', turn: 'right', winders: 0, matchStack: false, splitTreads: 1, holdEnd: 'lower',
+  holdUV: { u: 0.833333333333333, v: 14.125 }, midRisers: 10, landExtraU: 0, uGapIn: 96,
+  legWiden: [null, { in: 3, side: 'right' }, { in: 3, side: 'left' }], flightShift: [-4, 3, 0.5],
+};
+const timberFixture = () => {
+  const file = fixture([TIMBER_DN, TIMBER_UP]);
+  const box = rect(-40, -10, 0, 6);
+  file.walls = [...wallsOf(5, 200, box), ...wallsOf(3, 100, box), ...wallsOf(1, 300, box), ...wallsOf(1, 310, box, 'foundation')];
+  file.outlines = [{ id: 1, levelId: 3, points: box }, { id: 2, levelId: 5, points: box }];
+  file.levels = file.levels.map(level => (level.id === 1 ? { ...level, elev: -10 } : level));
+  const floor = (id, levelId, view, structure, thickness) => ({ id, levelId, view, structure, garage: false,
+    slopeInPerFt: 0, thickness, thickenedEdge: false, points: box });
+  file.floors = [floor('f3', 3, 'floor', 'floor', 1.0520833333333333), floor('f5', 5, 'floor', 'floor', 1.0520833333333333),
+    floor('f1', 1, 'foundation', 'slab', 0.25)];
+  return file;
+};
+
+test('an UP flight turning off the DN flight breaks mid-flight, 1\'-6" past the DN Z', async ({ page }) => {
+  await openModel(page, timberFixture());
+  const b = await breaksOn(page, 3);
+  expect(b[11].keep).toBe('top');
+  expect(b[12].keep).toBe('bottom');
+  // On the U's middle flight now, not its short return flight at the foot.
+  expect(b[12].runIndex, 'the middle flight').toBe(-1);
+  expect(b[12].hideGap, 'the rail between the U\'s flights is left off').toBe(true);
+  // Two Zs, 1'-6" apart along the middle flight, the UP one toward its foot.
+  expect(b[11].drawLine).toBe(true);
+  expect(b[12].drawLine).toBe(true);
+  expect(b[11].centre.x - b[12].centre.x).toBeCloseTo(1.5, 2);
+  // The UP walk starts past its Z and ends at the foot of the return flight.
+  expect(b[12].walk[0].x).toBeLessThan(b[12].centre.x);
+  const foot = b[12].walk[b[12].walk.length - 1];
+  expect(foot.x).toBeLessThan(-35);
+  expect(foot.z).toBeLessThan(-6);
+});
+
+test('a wider UP flight over a straight DN one gets its own Z 1\'-6" toward its foot', async ({ page }) => {
+  // Rule B's 3'-9" flight over the 3'-0" basement one, inside edges lined up.
+  await openModel(page, fixture([stairOn(1, 3, 4, 4), stairOn(2, 5, 3.625, 4, { widthFt: 3.75 })]));
+  const b = await breaksOn(page, 3);
+  expect(b[1].drawLine).toBe(true);
+  expect(b[2].drawLine).toBe(true);
+  expect(b[2].centre.z - b[1].centre.z).toBeGreaterThanOrEqual(1.5 - 1e-6);
+  expect(b[2].centre.z - b[1].centre.z).toBeLessThan(2.5);
 });

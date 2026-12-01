@@ -3667,7 +3667,7 @@ if (!window.DraftRender2D) {
         });
       });
       // The U gap line: the rail or wall the 4.5" between the runs is for.
-      if (parts.gap) {
+      if (parts.gap && !(brk && brk.hideGap)) {
         const a = pt(parts.gap[0]), b = pt(parts.gap[1]);
         ctx.lineWidth = 2.5;
         ctx.beginPath(); line(a.x, a.y, b.x, b.y); ctx.stroke();
