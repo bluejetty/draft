@@ -2268,7 +2268,8 @@
         // refused the typed length to every one of them -- which is why L
         // mid-drag under SELECT moved nothing until 20 Oct.
         // NOR ONE THAT CARRIED FIXTURES, which landed where it let go.
-        moveTyped = !offered && !md.loose && !(md.lockBefore && md.lockBefore.length) && !master && !carried
+        moveTyped = !offered && !md.loose && !(md.lockBefore && md.lockBefore.length) && !master
+          && !carried
           && (md.kind === 'wall' || md.kind === 'group' || md.kind === 'corner') && Math.hypot(ddx, ddz) > 1e-6
           ? { drag: true, before: md.before, dx: ddx, dz: ddz, step: moveStep } : null;
         if (moveTyped) stripRefresh();

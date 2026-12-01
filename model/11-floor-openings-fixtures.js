@@ -1913,9 +1913,9 @@
       // ANYWHERE: along the wall and off it, held square by the T-SQUARE as
       // the MOVE verb is -- the larger travel wins.
       if (tsquareLive()) { if (Math.abs(dAlong) >= Math.abs(dAcross)) dAcross = 0; else dAlong = 0; }
-      const offset = Math.min(Math.max(md.was.offset + dAlong, half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
+      let offset = Math.min(Math.max(md.was.offset + dAlong, half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
       const side = fixture.side === -1 ? -1 : 1;
-      const standoff = Math.max(0, md.was.standoff + side * dAcross);
+      let standoff = Math.max(0, md.was.standoff + side * dAcross);
       fixture.offset = offset;
       setStandoff(fixture, standoff);
       // ITS CORNERS CATCH, the counter's with the cabinet's (fixtureCornerCatch):
@@ -1925,10 +1925,12 @@
       md.lit = caught ? caught.lit : null;
       if (caught) {
         const kA = caught.dx * frame.ux + caught.dz * frame.uz, kC = caught.dx * frame.nx + caught.dz * frame.nz;
-        fixture.offset = Math.min(Math.max(offset + kA, half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
-        setStandoff(fixture, Math.max(0, standoff + side * kC));
+        offset = Math.min(Math.max(offset + kA, half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
+        standoff = Math.max(0, standoff + side * kC);
+        fixture.offset = offset;
+        setStandoff(fixture, standoff);
       }
-      md.riders.forEach(r => { r.item.offset = r.offset + (fixture.offset - md.was.offset); setStandoff(r.item, Number(fixture.standoff) || 0); });
+      md.riders.forEach(r => { r.item.offset = r.offset + (offset - md.was.offset); setStandoff(r.item, standoff); });
     } else if (fixture.kind === 'tub' && fixture.endWallId && Math.abs(dAcross) > PULL_FREE_FT && pullTubFree(md)) {
       fixtureMoveTo(md, raw);
       return;

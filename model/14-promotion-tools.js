@@ -320,7 +320,8 @@
     // AND IS WORKED OUT AGAIN FOR THE EXACT PLACE, in the same UNDO.
     foldRedim(m.moveStep);
     const settled = settleSelectionMove(m.set);
-    const steps = [m.moveStep, ...(carried ? [carried.step] : []), ...settled.steps];
+    const steps = [m.moveStep, ...settled.steps];
+    if (carried) steps.splice(1, 0, carried.step);
     const entry = steps.length > 1 ? { kind: 'batch', steps } : m.moveStep;
     undoStack[undoStack.length - 1] = entry;
     m.step = entry;
