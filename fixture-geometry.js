@@ -113,6 +113,38 @@ if (!window.DraftFixtureGeometry) {
     const c0 = geo.backOff - dir * r.back, c1 = geo.frontOff + dir * r.front;
     return [geo.frame.at(a0, c0), geo.frame.at(a1, c0), geo.frame.at(a1, c1), geo.frame.at(a0, c1)];
   };
+  // AN ISLAND SEEN IN A SECTION (jb, 1 Dec 2026: "doesn't show a wall in
+  // elev ... should be an actual pony wall to underside of counter"), in
+  // inches as fixture-profiles.js faces are: 'front' across its width,
+  // centred on the cabinet, `a` running with its wall (alongStart low);
+  // 'side' out from the cabinet's back (its door side, toward the counter
+  // it stands off). The counter 1 1/2" thick on top at 36", the cabinet
+  // with its toe kick under the doors, the 2x4 PONY WALL floor to the
+  // underside of the counter.
+  const ISLAND_COUNTER_TOP_IN = 36, ISLAND_BODY_TOP_IN = 34.5, ISLAND_KICK_IN = 4, ISLAND_KICK_BACK_IN = 3;
+  const islandFace = (fixture, view, geo) => {
+    if (!fixture || fixture.kind !== 'island') return null;
+    const r = islandReach(fixture, geo);
+    const w = (Number(fixture.width) || 0) * 12, d = (Number(fixture.depth) || 0) * 12;
+    const wall = r.wall * 12;
+    const T = ISLAND_COUNTER_TOP_IN, B = ISLAND_BODY_TOP_IN, K = ISLAND_KICK_IN;
+    const box = (x0, x1, y0, y1) => [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0];
+    if (view === 'front') {
+      const c0 = -w / 2 - r.lo * 12, c1 = w / 2 + r.hi * 12;
+      const top = box(c0, c1, B, T);
+      const body = box(-w / 2, w / 2, 0, B);
+      const polys = [top, body];
+      if (!(wall > 0)) polys.push([-w / 2, K, w / 2, K]);
+      return { w: c1 - c0, sil: [top, body], polys };
+    }
+    const c0 = -r.back * 12, c1 = d + r.front * 12;
+    const top = box(c0, c1, B, T);
+    const cab = box(0, d, K, B), kick = box(ISLAND_KICK_BACK_IN, d, 0, K);
+    const polys = [top, cab, kick];
+    const sil = [top, cab, kick];
+    if (wall > 0) { const pw = box(d, d + wall, 0, B); polys.push(pw); sil.push(pw); }
+    return { w: c1 - c0, sil, polys, ponyWall: wall > 0 ? [d, d + wall] : null };
+  };
   // A SINK IN THE ISLAND: 'double' (a double drop-in, centred on the
   // cabinet) or none. Only the double for now (jb, 1 Dec 2026).
   const islandSinkOf = fixture => (fixture && fixture.kind === 'island' && fixture.sink === 'double' ? 'double' : null);
@@ -873,6 +905,7 @@ if (!window.DraftFixtureGeometry) {
     islandReach,
     islandSinkOf,
     islandCounterRing,
+    islandFace,
   });
 })();
 }

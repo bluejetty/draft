@@ -4454,8 +4454,12 @@ if (!window.DraftCutView) {
     // A BUILT-IN (jb, 29 Nov 2026: "yes show on sections") has no traced
     // face: fixture-geometry.js builds its own from its shelves, rod and
     // board, at its own width and depth, filled the colour of wood.
-    const faceFor = (fx, view) => (FG.builtInFace && FG.builtInFace(fx, view)) || FP.profileFor(fx.kind, view);
-    const fixtures = (env.fixtures() || []).filter(fx => fx && faceFor(fx, 'front'));
+    // AN ISLAND (jb, 1 Dec 2026) builds its own too: its counter at its own
+    // overhangs, the cabinet, and the 2x4 PONY WALL to the counter's
+    // underside (fixture-geometry.js islandFace).
+    const faceFor = (fx, view, geo) => (fx.kind === 'island' && FG.islandFace ? FG.islandFace(fx, view, geo)
+      : (FG.builtInFace && FG.builtInFace(fx, view)) || FP.profileFor(fx.kind, view));
+    const fixtures = (env.fixtures() || []).filter(fx => fx && (fx.kind === 'island' || faceFor(fx, 'front')));
     if (!fixtures.length) return;
     const walls = typeof env.walls === 'function' ? env.walls() || [] : [];
     const dir = cut.dirVec || { x: -axis.z, z: axis.x };
@@ -4481,11 +4485,11 @@ if (!window.DraftCutView) {
       const dirC = geo.frontOff >= geo.backOff ? 1 : -1;
       const out = { x: f.nx * dirC, z: f.nz * dirC };
       const view = sectionFixtureView(out, dir);
-      const profile = faceFor(fx, view);
+      const profile = faceFor(fx, view, geo);
       if (!profile) return;
       const a0 = geo.tub ? geo.tubAlongStart : geo.alongStart;
       const a1 = geo.tub ? geo.tubAlongEnd : geo.alongEnd;
-      const stretch = FP.stretches(fx.kind);
+      const stretch = fx.kind !== 'island' && FP.stretches(fx.kind);
       // Each BAY is one copy of the face: a CABINET run's front is its
       // 24" door bases side by side (fixture-profiles tileIn), every other
       // fixture is one bay the width it is.
