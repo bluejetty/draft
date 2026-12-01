@@ -5135,9 +5135,17 @@ if (!window.DraftRender2D) {
       // A leaf standing open off a hinge at s = sHinge, `len` long, toward
       // +s (dir 1) or -s (dir -1), and the quarter arc back to where it
       // closes. The single door is exactly this call with (0, W, 1).
+      // 2D OPEN ANGLE (jb, 1 Dec 2026): 90 is square to the wall, as every
+      // door has always been drawn; 0 is shut in the opening; 175 is as far
+      // as it goes, nearly back flat on the wall.
+      const openRaw = Number(opening.openAngle);
+      const openDeg = opening.openAngle == null || opening.openAngle === '' || !Number.isFinite(openRaw)
+        ? 90 : Math.min(175, Math.max(0, openRaw));
+      const openRad = openDeg * Math.PI / 180;
       const swing = (sHinge, len, dir) => {
         const hinge = P(sHinge, 0);
-        const tip = P(sHinge, len);
+        const tip = openDeg === 90 ? P(sHinge, len)
+          : P(sHinge + dir * len * Math.cos(openRad), len * Math.sin(openRad));
         const latch = P(sHinge + dir * len, 0);
         ctx.lineWidth = 1.5;
         line(hinge, tip);
@@ -5147,6 +5155,7 @@ if (!window.DraftRender2D) {
         let sweep = a1 - a0;
         while (sweep > Math.PI) sweep -= 2 * Math.PI;
         while (sweep < -Math.PI) sweep += 2 * Math.PI;
+        if (!(openDeg > 0)) return;
         ctx.lineWidth = 1.25;
         ctx.beginPath(); ctx.arc(hinge.x, hinge.y, r, a0, a0 + sweep, sweep < 0); ctx.stroke();
       };

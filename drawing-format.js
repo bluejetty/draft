@@ -542,6 +542,14 @@ if (!window.DraftDrawingFormat) {
   // DOOR_LEAF_DESIGNS says what each looks like; proto/door-style-harness
   // keeps the two lists the same).
   const DOOR_LEAF_DESIGNS = Object.freeze(['panel', 'halfglass']);
+  // A swinging door's 2D OPEN ANGLE: 0 is shut, 175 is as far as it goes.
+  const DOOR_OPEN_ANGLE_DEFAULT = 90;
+  const DOOR_OPEN_ANGLE_MAX = 175;
+  const doorOpenAngleDeg = raw => {
+    const n = Number(raw);
+    if (raw == null || raw === '' || !Number.isFinite(n)) return DOOR_OPEN_ANGLE_DEFAULT;
+    return Math.min(DOOR_OPEN_ANGLE_MAX, Math.max(0, n));
+  };
   const DOOR_STYLES = Object.freeze(['single', 'french', 'pocket', 'barn', 'slide', 'bypass', 'garden', 'sidelight', 'overhead']);
   // A GARDEN DOOR IS ONE UNIT, a leaf beside a fixed window, and `width` is
   // the whole unit; this is the window's share. One missing, or one that
@@ -616,6 +624,12 @@ if (!window.DraftDrawingFormat) {
           ? { doorLeaf: opening.doorLeaf } : {}),
         hingeFlip: isDoor ? opening?.hingeFlip === true : null,
         swingFlip: isDoor ? opening?.swingFlip === true : null,
+        // 2D OPEN ANGLE (jb, 1 Dec 2026: "default 90 as they are" ... "down
+        // to 0 closed" ... "lets go 175 fully open"). How far a swinging
+        // leaf is drawn open on plan, in degrees. Only a door that changed it
+        // carries the key; absent is the 90 every door has always had.
+        ...(isDoor && !isGarage && doorOpenAngleDeg(opening?.openAngle) !== DOOR_OPEN_ANGLE_DEFAULT
+          ? { openAngle: doorOpenAngleDeg(opening.openAngle) } : {}),
         // SHOW HEIGHT (Movie, 24 Oct): the door's mark says its height at the
         // standard 80" too. Only a door that asked carries the key.
         ...(isDoor && opening?.showHeight === true ? { showHeight: true } : {}),
@@ -3566,6 +3580,9 @@ if (!window.DraftDrawingFormat) {
     openingLookRecord,
     openingLook,
     resolveOpeningLook,
+    doorOpenAngleDeg,
+    DOOR_OPEN_ANGLE_DEFAULT,
+    DOOR_OPEN_ANGLE_MAX,
     DOOR_DEFAULT_COLOURS,
     DOOR_TYPES,
     DOOR_STYLES,
