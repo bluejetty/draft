@@ -2516,7 +2516,8 @@ if (!window.DraftRender2D) {
   // A SINK BASE'S BOWLS, as spans along the wall, and which bowl carries the
   // mark (Movie, 24 Oct: "kitchen sinks number left bowl (right if bigger) or
   // centre if single"). 'single' is one bowl; 'right' a double with the
-  // bigger, 60/40, on the drafter's right; anything else the equal double.
+  // bigger, 60/40, on the drafter's right; 'left' the same on the left (a
+  // 'right' FLIPPED, jb 1 Dec 2026); anything else the equal double.
   // A SINK's bowls when it does not say: one up to 26 1/2", two past it --
   // how the drop-in SINK has always drawn. A SINK BASE is two unless told.
   function sinkBowlsOf(fixture) {
@@ -2536,7 +2537,7 @@ if (!window.DraftRender2D) {
     if (inset != null) {
       const lo = a0 + inset, hi = a1 - inset, w = hi - lo;
       if (bowls === 'single') return { spans: [[lo, hi]], mark: 0 };
-      const cut = lo + w * (bowls === 'right' ? (leftIsLow ? 0.4 : 0.6) : 0.5);
+      const cut = lo + w * (bowls === 'right' ? (leftIsLow ? 0.4 : 0.6) : bowls === 'left' ? (leftIsLow ? 0.6 : 0.4) : 0.5);
       return { spans: [[lo, cut - 0.05], [cut + 0.05, hi]],
         mark: bowls === 'right' ? (leftIsLow ? 1 : 0) : (leftIsLow ? 0 : 1) };
     }
@@ -2546,7 +2547,7 @@ if (!window.DraftRender2D) {
     const lo = rim[0] + SINK_LIP_FT, hi = rim[1] - SINK_LIP_FT, w = hi - lo;
     if (bowls === 'single') return { spans: [[lo, hi]], mark: 0, rim };
     const gap = Math.min(SINK_DIVIDER_FT, w / 6) / 2;
-    const cut = lo + w * (bowls === 'right' ? (leftIsLow ? 0.4 : 0.6) : 0.5);
+    const cut = lo + w * (bowls === 'right' ? (leftIsLow ? 0.4 : 0.6) : bowls === 'left' ? (leftIsLow ? 0.6 : 0.4) : 0.5);
     return { spans: [[lo, cut - gap], [cut + gap, hi]],
       mark: bowls === 'right' ? (leftIsLow ? 1 : 0) : (leftIsLow ? 0 : 1), rim };
   }
