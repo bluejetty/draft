@@ -1787,6 +1787,65 @@
     const p = md.frame.at(md.joint, geo.frontOff);
     return { pt: { x: p.x, y: 0, z: p.z }, node: true };
   };
+  // ── CORNERS CATCH CORNERS AS FIXTURES MOVE (jb, 1 Dec 2026) ───────────
+  //
+  // "i'm trying to move cabinets and corner snaps don't seem to work when i
+  // try too". A piece moved caught only a run mate's side on its own wall,
+  // and an island caught nothing. Now the pieces in hand offer their corners
+  // -- the box's, and an island's counter, overhang and all -- and the
+  // nearest of them within the one snap rule's node reach goes onto: another
+  // fixture's corner (its counter's too), a half-inch corner, a wall's end
+  // or face corner, a dimension's point. Along its wall only for a piece on
+  // a wall; any way for an island or a free piece, held to the T-SQUARE's
+  // axis when that is lit. A run mate's side (sideSnap) still comes first.
+  const fixtureCatchCorners = item => {
+    const FG = window.DraftFixtureGeometry;
+    const geo = FG?.fixtureGeometry(walls(), item);
+    if (!geo?.corners) return [];
+    const ring = item.kind === 'island' ? FG.islandCounterRing(item, geo) : null;
+    return [...geo.corners, ...(ring || [])].map(p => ({ x: p.x, z: p.z }));
+  };
+  // WHAT THEY MAY CATCH, read once as the drag starts: nothing that moves
+  // with them (an island's own pieces included).
+  const fixtureCornerTargets = moving => {
+    const FG = window.DraftFixtureGeometry;
+    const all = fixtures();
+    const away = new Set(moving);
+    moving.filter(f => f.kind === 'island').forEach(f => FG.islandPieces(all, f).forEach(p => away.add(p)));
+    return [
+      ...all.filter(f => !away.has(f) && f.kind !== 'toilet').flatMap(fixtureCatchCorners),
+      ...nodeEnds({ faces: false }).filter(v => !(v.fixture && away.has(v.fixture))),
+      ...actLikeNodes(),
+    ].filter(v => Number.isFinite(v?.x) && Number.isFinite(v?.z));
+  };
+  // THE SHIFT that puts the nearest corner on its catch, along `axis` (a
+  // unit) when given; with the orange ring's spot. null: nothing in reach.
+  const fixtureCornerCatch = (pieces, targets, axis = null) => {
+    if (!snapLive()) return null;
+    const reach = reachFt('node');
+    if (!(reach > 0)) return null;
+    let best = null;
+    pieces.flatMap(fixtureCatchCorners).forEach(c => targets.forEach(t => {
+      const d = Math.hypot(t.x - c.x, t.z - c.z);
+      if (d <= reach && (!best || d < best.d)) best = { d, sx: t.x - c.x, sz: t.z - c.z, pt: t };
+    }));
+    if (!best) return null;
+    let { sx, sz } = best;
+    if (axis) { const k = sx * axis.x + sz * axis.z; sx = axis.x * k; sz = axis.z * k; }
+    return { dx: sx, dz: sz, lit: { pt: { x: best.pt.x, y: 0, z: best.pt.z }, node: true } };
+  };
+  // A PIECE ON ITS WALL at `offset`: the offset its corner catch takes it to.
+  const wallPieceCornerCatch = (md, offset) => {
+    const { fixture, frame } = md;
+    const was = fixture.offset;
+    fixture.offset = offset;
+    const caught = fixtureCornerCatch([fixture], (md.cornerTargets ||= fixtureCornerTargets([fixture])),
+      { x: frame.ux, z: frame.uz });
+    fixture.offset = was;
+    return caught ? { offset: offset + caught.dx * frame.ux + caught.dz * frame.uz, lit: caught.lit } : null;
+  };
+  // THE T-SQUARE'S AXIS for a catch on a drag of (dx, dz) squared to it.
+  const squareAxisOf = (dx, dz) => (!tsquareLive() ? null : Math.abs(dx) >= Math.abs(dz) ? { x: 1, z: 0 } : { x: 0, z: 1 });
   // ── PULLED OFF ITS WALL (jb, 27 Nov 2026) ──────────────────────────────
   //
   // "the cabinets stick to the wall but a user can pull it away from the
@@ -1830,11 +1889,17 @@
       // A PIECE LEAVES ITS RUN when it moves on its own; an island takes its
       // pieces. A new line object each time, so the undo's before keeps the old.
       const own = md.fixture.kind === 'island' || !md.riders.length ? null : `free:${md.fixture.id}`;
-      md.hostsWas.forEach((was, item) => {
+      const place = () => md.hostsWas.forEach((was, item) => {
         item.host = { ...was, ...(own && item === md.fixture ? { id: own } : {}),
           start: { x: was.start.x + dx, y: 0, z: was.start.z + dz },
           end: { x: was.end.x + dx, y: 0, z: was.end.z + dz } };
       });
+      place();
+      // ITS CORNERS CATCH (fixtureCornerCatch).
+      const caught = md.endDrag ? null : fixtureCornerCatch([md.fixture],
+        (md.cornerTargets ||= fixtureCornerTargets([md.fixture])), squareAxisOf(dx, dz));
+      md.lit = caught ? caught.lit : null;
+      if (caught) { dx += caught.dx; dz += caught.dz; place(); }
       md.moved = Math.hypot(dx, dz) > 1e-6;
       return;
     }
@@ -1848,11 +1913,23 @@
       // ANYWHERE: along the wall and off it, held square by the T-SQUARE as
       // the MOVE verb is -- the larger travel wins.
       if (tsquareLive()) { if (Math.abs(dAlong) >= Math.abs(dAcross)) dAcross = 0; else dAlong = 0; }
-      const offset = Math.min(Math.max(md.was.offset + dAlong, half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
+      let offset = Math.min(Math.max(md.was.offset + dAlong, half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
       const side = fixture.side === -1 ? -1 : 1;
-      const standoff = Math.max(0, md.was.standoff + side * dAcross);
+      let standoff = Math.max(0, md.was.standoff + side * dAcross);
       fixture.offset = offset;
       setStandoff(fixture, standoff);
+      // ITS CORNERS CATCH, the counter's with the cabinet's (fixtureCornerCatch):
+      // the shift split into along its wall and its aisle.
+      const axis = !tsquareLive() ? null : dAcross === 0 ? { x: frame.ux, z: frame.uz } : { x: frame.nx, z: frame.nz };
+      const caught = fixtureCornerCatch([fixture], (md.cornerTargets ||= fixtureCornerTargets([fixture])), axis);
+      md.lit = caught ? caught.lit : null;
+      if (caught) {
+        const kA = caught.dx * frame.ux + caught.dz * frame.uz, kC = caught.dx * frame.nx + caught.dz * frame.nz;
+        offset = Math.min(Math.max(offset + kA, half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
+        standoff = Math.max(0, standoff + side * kC);
+        fixture.offset = offset;
+        setStandoff(fixture, standoff);
+      }
       md.riders.forEach(r => { r.item.offset = r.offset + (offset - md.was.offset); setStandoff(r.item, standoff); });
     } else if (fixture.kind === 'tub' && fixture.endWallId && Math.abs(dAcross) > PULL_FREE_FT && pullTubFree(md)) {
       fixtureMoveTo(md, raw);
@@ -1885,7 +1962,8 @@
         : FG.runMates(fixtures(), fixture).filter(o => o.kind !== 'island' && !runs(o))
           .map(o => [Number(o.offset) - FG.alongWidth(o) / 2, Number(o.offset) + FG.alongWidth(o) / 2]);
       const sided = sideSnap(fixture, md.was.offset + dAlong, half, md);
-      const corner = md.joint == null ? builtInCornerCatch(md, sided, half) : null;
+      const corner = md.joint != null ? null : builtInCornerCatch(md, sided, half)
+        || (FG.isBuiltIn(fixture) ? null : wallPieceCornerCatch(md, sided));
       const caught = corner ? corner.offset : sided;
       const at = FG.slideClamp(caught, half, bounds, blocks);
       if (at != null) fixture.offset = at;
@@ -2091,7 +2169,22 @@
     // refused it on the next open -- the tub was gone). Such a wall is passed
     // over, so the piece goes on the next wall it meets, or stays free.
     const reach = FG.alongWidth(md.fixture);
-    walls().forEach(wall => {
+    // THE WALL IT CAME OFF FIRST, when its back is still against it (a
+    // block moved along its wall), so a crossing wall at its end does not
+    // take it.
+    const near = wall => {
+      const frame = wall?.start && wall.end && FG.wallFrame(wall);
+      if (!frame || frame.len + 1e-6 < reach) return null;
+      let d = Infinity;
+      edges.forEach(edge => {
+        const off = G.pointToSegment(edge, wall).d;
+        d = Math.min(d, Math.max(0, off - Math.max(Math.abs(frame.startOff), Math.abs(frame.endOff))));
+      });
+      return { d, frame };
+    };
+    const own = md.prefer && walls().includes(md.prefer) ? near(md.prefer) : null;
+    if (own && own.d <= FREE_LAND_FT) { best = { wall: md.prefer, frame: own.frame }; bestD = own.d; }
+    else walls().forEach(wall => {
       const frame = wall.start && wall.end && FG.wallFrame(wall);
       if (!frame || frame.len + 1e-6 < reach) return;
       edges.forEach(edge => {
@@ -2118,39 +2211,151 @@
     });
     return wall;
   };
-  // AN ASSEMBLY OF PIECES ON ONE WALL, in MOVE: every one along that wall by
-  // the same travel, held inside the wall, and its outer sides caught to a
-  // neighbour's within an inch as one piece's are (sideSnap). The piece in
-  // hand belongs to a Y ASSEMBLY of two or more fixtures and nothing else
-  // (a kitchen preset's assembly has its walls in it, and its pieces still
-  // move one at a time), all on one wall.
-  const fixtureSetSlide = at => {
+  // ── PICKED FIXTURES MOVE AS ONE BLOCK (jb, 1 Dec 2026) ────────────────
+  //
+  // "i'd like to be able to select these 2 items and them move them as a
+  // group" -- "if i could select them and move as a block but keep them
+  // 'UNASSEMBLED' i'd like that". Two or more fixtures in hand -- picked
+  // with Shift or a box, or joined with Y (Movie, 25 Oct) -- go together
+  // under MOVE and under a SELECT drag on one of them, and stay separate
+  // pieces. On one wall they slide along it as one, their gaps kept, held
+  // inside it, and their outer sides catch a neighbour's within an inch
+  // (sideSnap). Pulled PULL_FREE_FT square off the wall -- a lone piece's
+  // rule -- the whole block comes off and goes where the hand takes it; let
+  // go, each piece goes onto a wall its back lands against (its own first),
+  // or stands free. Pieces on different walls, or already free, go as one
+  // rigid block from the press. An island takes its pieces; a piece inside
+  // an island goes with its island only. One UNDO puts the lot back.
+  //
+  // THE CARRY: a set of fixtures lifted off their walls onto lines of their
+  // own (as pullFixtureFree lifts one), moved by a travel, landed again. Also
+  // what a selection MOVE or an assembly's drag uses for the fixtures it
+  // holds whose wall is not moving with it (jb, 1 Dec 2026: "even when its
+  // assembles just the wall seems to move and the cabinets stay where they
+  // are").
+  const fixtureCarryBegin = items => {
+    const FG = window.DraftFixtureGeometry;
+    const all = fixtures();
+    // NOT A TUB HELD IN ITS ALCOVE by an end wall: it comes out of its
+    // corner on its own drag only (pullTubFree).
+    const lead = items.filter(f => f && !(f.kind === 'tub' && f.endWallId)
+      && (f.kind === 'island' || !items.includes(FG.islandHolding(all, f))));
+    if (!lead.length) return null;
+    const riders = new Map(lead.map(f => [f, f.kind === 'island' ? FG.islandPieces(all, f) : []]));
+    const moving = [...new Set(lead.flatMap(f => [f, ...riders.get(f)]))];
+    // ONE LINE PER WALL THEY CAME OFF, so pieces of one run stay a run.
+    const lineOf = new Map();
+    const hosts = new Map();
+    for (const f of lead) {
+      const wall = f.wallId != null ? walls().find(w => String(w.id) === String(f.wallId)) : null;
+      const host = wall ? wall : f.host;
+      if (!host?.start || !host?.end) return null;
+      const key = wall ? `w:${wall.id}` : `h:${f.host.id}`;
+      if (!lineOf.has(key)) lineOf.set(key, `free:${f.id}`);
+      const line = { id: f.kind === 'island' ? `free:${f.id}` : lineOf.get(key),
+        start: { x: host.start.x, y: 0, z: host.start.z }, end: { x: host.end.x, y: 0, z: host.end.z },
+        wallType: host.wallType, refLine: host.refLine || 'center' };
+      [f, ...riders.get(f)].forEach(item => hosts.set(item, { line, wall }));
+    }
+    return { lead, riders, moving, hosts, edits: moving.map(item => ({ item, before: { ...item } })), lifted: false };
+  };
+  const fixtureCarryTo = (c, dx, dz) => {
+    c.edits.forEach(({ item, before }) => { item.offset = before.offset; });
+    c.hosts.forEach(({ line }, item) => {
+      item.wallId = null;
+      item.host = { ...line, start: { x: line.start.x + dx, y: 0, z: line.start.z + dz },
+        end: { x: line.end.x + dx, y: 0, z: line.end.z + dz } };
+    });
+    c.lifted = true;
+  };
+  const fixtureCarryRevert = c => {
+    c.edits.forEach(({ item, before }) => {
+      Object.keys(item).forEach(k => { if (!(k in before)) delete item[k]; });
+      Object.assign(item, before);
+    });
+    c.lifted = false;
+  };
+  // LET GO: each lead piece onto the wall it came off if its back is still
+  // against it, else any wall freeFixtureLand finds, else free. The words.
+  const fixtureCarryLand = c => {
+    let onWall = 0;
+    c.lead.forEach(f => {
+      const md = { fixture: f, riders: c.riders.get(f).map(item => ({ item })), prefer: c.hosts.get(f)?.wall || null };
+      if (freeFixtureLand(md)) onWall += 1;
+    });
+    return { onWall, free: c.lead.length - onWall };
+  };
+  // A CARRY LET GO after a move of other things too: landed, its run's half
+  // inches settled, and the 'props' step that puts it back -- for the
+  // caller to fold into its own, so one UNDO takes the lot. null if nothing
+  // was lifted.
+  const fixtureCarryFinish = c => {
+    if (!c?.lifted) return null;
+    const landed = fixtureCarryLand(c);
+    const edits = [...c.edits];
+    settleFixtureGaps().forEach(e => { if (!edits.some(x => x.item === e.item)) edits.push(e); });
+    return { step: { kind: 'props', edits }, landed };
+  };
+  // WHAT IN THE HAND IS A BLOCK: two or more fixtures and nothing else, or a
+  // Y assembly of fixtures only that the hand is on.
+  const fixtureBlockPieces = () => {
     if (!selection.length || selection.some(entry => entry.type !== 'fixture')) return null;
+    const FG = window.DraftFixtureGeometry;
+    const all = fixtures();
+    let picked = selection.map(entry => entry.item);
     const owner = groupOf(selection[0]);
-    if (!owner || selection.some(entry => groupOf(entry) !== owner)) return null;
-    if ((owner.members || []).some(m => m.type !== 'fixture')) return null;
-    const pieces = fixtures().filter(f => owner.members.some(m => String(m.id) === String(f.id)));
-    if (pieces.length < 2) return null;
+    if (owner && selection.every(entry => groupOf(entry) === owner)
+      && !(owner.members || []).some(m => m.type !== 'fixture')) {
+      picked = all.filter(f => owner.members.some(m => String(m.id) === String(f.id)));
+    }
+    const pieces = picked.filter(f => f.kind === 'island' || !picked.includes(FG.islandHolding(all, f)));
+    return pieces.length >= 2 ? pieces : null;
+  };
+  const fixtureSetSlide = at => {
+    const pieces = fixtureBlockPieces();
+    if (!pieces) return null;
+    const carry = fixtureCarryBegin(pieces);
+    if (!carry) return null;
     const hostId = pieces[0].wallId;
-    if (hostId == null || pieces.some(p => String(p.wallId) !== String(hostId))) return null;
-    const wall = walls().find(wl => String(wl.id) === String(hostId));
+    const oneWall = hostId != null && pieces.every(p => String(p.wallId) === String(hostId) && p.kind !== 'island');
+    const wall = oneWall ? walls().find(wl => String(wl.id) === String(hostId)) : null;
     const frame = wall && window.DraftFixtureGeometry?.wallFrame(wall);
-    if (!frame) return null;
-    return { kind: 'fixtures', at, pieces, frame, was: pieces.map(p => Number(p.offset) || 0),
-      edits: pieces.map(item => ({ item, before: { ...item } })), moved: false };
+    return { kind: 'fixtures', at, pieces, frame: frame || null, free: !frame, carry,
+      was: pieces.map(p => Number(p.offset) || 0), edits: carry.edits, moved: false };
   };
   const fixtureSetTo = (d, raw) => {
     const { frame, pieces, was } = d;
-    let dAlong = (raw.x - d.at.x) * frame.ux + (raw.z - d.at.z) * frame.uz;
+    let dx = raw.x - d.at.x, dz = raw.z - d.at.z;
+    if (!d.free && Math.abs(dx * frame.nx + dz * frame.nz) > PULL_FREE_FT) {
+      // PULLED OFF THE WALL, all of them at once.
+      d.free = true;
+      d.lit = null;
+      sayOnStrip(`${pieces.length} pieces pulled off their wall -- let go against a wall to stick them there, `
+        + 'or on the floor to leave them free.');
+    }
+    if (d.free) {
+      if (tsquareLive()) { if (Math.abs(dx) >= Math.abs(dz)) dz = 0; else dx = 0; }
+      if (footOn) { dx = quantiseFeet(dx); dz = quantiseFeet(dz); }
+      fixtureCarryTo(d.carry, dx, dz);
+      // ITS CORNERS CATCH (fixtureCornerCatch).
+      const caught = fixtureCornerCatch(d.carry.lead, (d.cornerTargets ||= fixtureCornerTargets(d.carry.moving)), squareAxisOf(dx, dz));
+      d.lit = caught ? caught.lit : null;
+      if (caught) { dx += caught.dx; dz += caught.dz; fixtureCarryTo(d.carry, dx, dz); }
+      d.moved = Math.hypot(dx, dz) > 1e-6;
+      return;
+    }
+    let dAlong = dx * frame.ux + dz * frame.uz;
     // THE SIDES CATCH: the nearest of any piece's sides to a neighbour's
     // side outside the set, within an inch.
+    d.lit = null;
     if (snapLive()) {
       let best = null, bestD = SIDE_SNAP_FT + 1e-9;
       pieces.forEach((p, i) => {
-        const half = (Number(p.width) || 0) / 2;
+        const half = window.DraftFixtureGeometry.alongWidth(p) / 2;
         window.DraftFixtureGeometry.runMates(fixtures(), p)
           .filter(o => o.kind !== 'island' && !pieces.includes(o)).forEach(o => {
-            const o0 = Number(o.offset) - Number(o.width) / 2, o1 = Number(o.offset) + Number(o.width) / 2;
+            const oh = window.DraftFixtureGeometry.alongWidth(o) / 2;
+            const o0 = Number(o.offset) - oh, o1 = Number(o.offset) + oh;
             [o1 + half, o0 - half].forEach(t => {
               const shift = t - was[i];
               if (Math.abs(shift - dAlong) < bestD) { bestD = Math.abs(shift - dAlong); best = shift; }
@@ -2158,13 +2363,45 @@
           });
       });
       if (best != null) dAlong = best;
+      // ELSE A CORNER, along the wall (fixtureCornerCatch).
+      else {
+        pieces.forEach((p, i) => { p.offset = was[i] + dAlong; });
+        const caught = fixtureCornerCatch(pieces, (d.cornerTargets ||= fixtureCornerTargets(d.carry.moving)), { x: frame.ux, z: frame.uz });
+        if (caught) { dAlong += caught.dx * frame.ux + caught.dz * frame.uz; d.lit = caught.lit; }
+      }
     }
     // INSIDE THE WALL, all of them.
-    const lo = Math.max(...pieces.map((p, i) => (Number(p.width) || 0) / 2 - was[i]));
-    const hi = Math.min(...pieces.map((p, i) => frame.len - (Number(p.width) || 0) / 2 - was[i]));
+    const lo = Math.max(...pieces.map((p, i) => window.DraftFixtureGeometry.alongWidth(p) / 2 - was[i]));
+    const hi = Math.min(...pieces.map((p, i) => frame.len - window.DraftFixtureGeometry.alongWidth(p) / 2 - was[i]));
     dAlong = Math.min(Math.max(dAlong, lo), Math.max(hi, lo));
     pieces.forEach((p, i) => { p.offset = was[i] + dAlong; });
     d.moved = Math.abs(dAlong) > 1e-9;
+  };
+  // LET GO, from MOVE or a SELECT drag: one 'props' step for every piece.
+  const fixtureSetRelease = d => {
+    if (!d.moved) {
+      fixtureCarryRevert(d.carry);
+      return;
+    }
+    let landed = null;
+    if (d.free) landed = fixtureCarryLand(d.carry);
+    const edits = [...d.edits];
+    settleFixtureGaps().forEach(e => { if (!edits.some(x => x.item === e.item)) edits.push(e); });
+    undoStack.push({ kind: 'props', edits });
+    markDirty();
+    const n = d.pieces.length;
+    sayOnStrip(!landed ? `${n} pieces slid along their wall together. UNDO puts them back.`
+      : !landed.free ? `${n} pieces moved together, on ${landed.onWall === 1 ? 'a wall' : 'their walls'}. UNDO puts them back.`
+        : !landed.onWall ? `${n} pieces moved together, standing free -- let them go against a wall to put them on it. UNDO puts them back.`
+          : `${n} pieces moved together: ${landed.onWall} on a wall, ${landed.free} standing free. UNDO puts them back.`);
+  };
+  // THE FIXTURES A SELECTION MOVE CARRIES BESIDE ITS POINTS: those in hand
+  // whose wall is not in hand too (a piece on a moving wall rides it).
+  const selectionFixtureCarry = entries => {
+    const moving = new Set(entries.filter(e => e.type === 'wall').map(e => String(e.item.id)));
+    const loose = entries.filter(e => e.type === 'fixture' && !(e.item.wallId != null && moving.has(String(e.item.wallId))))
+      .map(e => e.item);
+    return loose.length ? fixtureCarryBegin(loose) : null;
   };
   // A FIXTURE LET GO, from the SELECT drag or the MOVE verb alike.
   // ONE GESTURE, ONE UNDO: a 'props' step restores each record in place,

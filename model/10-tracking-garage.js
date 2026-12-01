@@ -1062,8 +1062,12 @@
   const paintSnapNode = () => {
     // A FIXTURE THAT CAUGHT ITS NEIGHBOUR: the orange ring on the joint.
     // A SELECT drag holds it in moveDrag, a MOVE drag in moveState.
-    const fixtureHeld = moveDrag?.kind === 'fixture' ? moveDrag
-      : (() => { try { return moveState?.drag?.kind === 'fixture' ? moveState.drag.md : null; } catch { return null; } })();
+    // A BLOCK OF THEM TOO (fixtureSetSlide).
+    const fixtureHeld = moveDrag?.kind === 'fixture' || moveDrag?.kind === 'fixtures' ? moveDrag
+      : (() => { try {
+        const dr = moveState?.drag;
+        return dr?.kind === 'fixture' ? dr.md : dr?.kind === 'fixtures' ? dr : null;
+      } catch { return null; } })();
     if (fixtureHeld) {
       canvas.removeAttribute('data-snap-node');
       if (fixtureHeld.lit) paintDonut(fixtureHeld.lit.pt, 'orange');
