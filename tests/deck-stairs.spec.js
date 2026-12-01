@@ -390,3 +390,40 @@ test('DECK STAIR grab and snaps: a click on it beats a LINE across it; its point
   await page.evaluate(() => { undoOnce(); paint(); });
   expect((await page.evaluate(() => drawing.deckStairs[0])).start.z).toBeCloseTo(-7, 6);
 });
+
+test('DECK STAIR with MOVE and the arrows: a 10 ft stair slides along its 12 ft edge and stops at its ends', async ({ page }) => {
+  // jb, 1 Dec 2026, a 120" stair: "i don't think i can move these stairs
+  // back and forth even" -- MOVE said "Moved." and it stood still.
+  const file = { ...FIXTURE, deckStairs: [{ ...PLACED, widthIn: 120 }] };
+  await open(page, 'floor', file);
+  const f = await h.planFrame(page);
+  const st = () => page.evaluate(() => drawing.deckStairs[0].start);
+  await page.evaluate(() => { setSelection([{ type: 'deckstair', item: drawing.deckStairs[0] }]); paint(); });
+  await page.locator('#model-move').click();
+  // Pressed off the stair, carried 0.7 ft up the sheet: it goes 0.7 ft along the edge.
+  await page.mouse.move(...f.at(12, -12));
+  await page.mouse.down();
+  await page.mouse.move(...f.at(12, -11.6), { steps: 4 });
+  await page.mouse.move(...f.at(12, -11.3), { steps: 4 });
+  await page.mouse.up();
+  let s = await st();
+  expect(s.x).toBeCloseTo(8, 6);
+  expect(s.z).toBeCloseTo(-9.3, 1);
+  // Carried far past the edge's end, it stops with its side at the end (z -4).
+  await page.mouse.move(...f.at(12, -12));
+  await page.mouse.down();
+  await page.mouse.move(...f.at(12, -9), { steps: 6 });
+  await page.mouse.up();
+  s = await st();
+  expect(s.z).toBeCloseTo(-9, 6);
+  // One UNDO puts the last move back.
+  await page.evaluate(() => { undoOnce(); paint(); });
+  expect((await st()).z).toBeCloseTo(-9.3, 1);
+  // The arrows nudge it an inch along the edge.
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { setSelection([{ type: 'deckstair', item: drawing.deckStairs[0] }]); paint(); });
+  const was = (await st()).z;
+  await page.keyboard.press('ArrowUp');
+  expect((await st()).z).toBeCloseTo(was - 1 / 12, 6);
+  expect((await st()).x).toBeCloseTo(8, 6);
+});

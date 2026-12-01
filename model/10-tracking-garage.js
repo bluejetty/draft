@@ -1066,7 +1066,7 @@
     const fixtureHeld = moveDrag?.kind === 'fixture' || moveDrag?.kind === 'fixtures' || moveDrag?.kind === 'deckstair' ? moveDrag
       : (() => { try {
         const dr = moveState?.drag;
-        return dr?.kind === 'fixture' ? dr.md : dr?.kind === 'fixtures' ? dr : null;
+        return dr?.kind === 'fixture' || dr?.kind === 'deckstair' ? dr.md : dr?.kind === 'fixtures' ? dr : null;
       } catch { return null; } })();
     if (fixtureHeld) {
       canvas.removeAttribute('data-snap-node');

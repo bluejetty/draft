@@ -426,9 +426,27 @@
     return deckEdgeMiddles(Number(stair.levelId)).map(m => ({ m, d: Math.hypot(m.x - p.x, m.z - p.z) }))
       .filter(o => o.d <= r).sort((a, b) => a.d - b.d)[0]?.m || null;
   };
+  // A MOVE PRESS anywhere on the sheet (model/09, jb 1 Dec 2026: "i don't
+  // think i can move these stairs back and forth"): MOVE carried no points
+  // of the stair's and said "Moved." over a stair that stood still. It takes
+  // the stair as the SELECT press does -- by its centre or one of its own
+  // points when the press is on one -- else by the press's travel.
+  const moveGrab = (stair, p) => {
+    const held = dsGrab(p);
+    if (held && held.stair === stair) return held;
+    return { stair, centre: false, before: JSON.parse(JSON.stringify(stair)), off: { x: p.x - stair.start.x, z: p.z - stair.start.z } };
+  };
+  // THE ARROWS slide it the same way, an inch or a foot along its edge.
+  const nudge = (stair, dx, dz) => {
+    const md = { stair, before: JSON.parse(JSON.stringify(stair)), off: { x: 0, z: 0 }, plain: true };
+    dragTo(md, { x: stair.start.x + dx, z: stair.start.z + dz });
+    const moved = JSON.stringify(stair) !== JSON.stringify(md.before);
+    dragEnd(md);
+    return moved;
+  };
   const dragTo = (md, p) => {
     const stair = md.stair;
-    const node = heldCatch(stair, p);
+    const node = md.plain ? null : heldCatch(stair, p);
     md.caught = node ? { x: node.x, z: node.z } : null;
     // The orange ring on what caught it (model/10 paintSnapNode).
     md.lit = node ? { pt: { x: node.x, y: 0, z: node.z }, node: true } : null;
@@ -616,7 +634,7 @@
   };
 
   window.ModelDeckStairs = Object.freeze({
-    all: dsAll, list: dsList, isDeckStair, place, paint: paintAll, at: deckStairAt, panel: dsPanel, grab: dsGrab, dragTo, dragEnd,
+    all: dsAll, list: dsList, isDeckStair, place, paint: paintAll, at: deckStairAt, panel: dsPanel, grab: dsGrab, moveGrab, nudge, dragTo, dragEnd,
     layoutOf, settleGrade, decksOn: dsDecksOn, viewOk: dsViewOk, footprintOf, nosingLinesOn, gapsOn, railSides,
     snapNodes, snapPointsOf,
   });

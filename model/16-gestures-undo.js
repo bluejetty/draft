@@ -2515,6 +2515,12 @@
   const NUDGE_FT = 1 / 12;
   const nudgeSelection = (dx, dz) => {
     if (!selection.length) return false;
+    // A DECK STAIR slides along its deck's edge (model/26).
+    if (selection.length === 1 && selection[0].type === 'deckstair' && window.ModelDeckStairs) {
+      if (!window.ModelDeckStairs.nudge(selection[0].item, dx, dz)) sayOnStrip('DECK STAIR: it slides along its deck edge only, and that edge ends there.');
+      paint();
+      return true;
+    }
     const set = selectionMoveSet();
     if (!set.before.length) {
       set.detached.forEach(x => { x.wall[x.key] = x.orig; });

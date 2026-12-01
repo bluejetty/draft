@@ -2108,6 +2108,17 @@
       // move as a block but keep them 'UNASSEMBLED'"), picked or joined with
       // Y: along their wall as one, gaps kept, or off it as a block
       // (fixtureSetSlide).
+      // A DECK STAIR RIDES ITS DECK'S EDGES (model/26): MOVE slides it along
+      // them as its SELECT drag does -- it has no points for the selection
+      // move to carry, so MOVE said "Moved." and it stood still (jb, 1 Dec
+      // 2026: "i don't think i can move these stairs back and forth").
+      const deckStair = selection.length === 1 && selection[0].type === 'deckstair' && window.ModelDeckStairs
+        ? selection[0].item : null;
+      if (deckStair) {
+        moveState.drag = { kind: 'deckstair', at, md: { kind: 'deckstair', ...window.ModelDeckStairs.moveGrab(deckStair, at) }, moved: false };
+        canvas.setPointerCapture(event.pointerId);
+        return;
+      }
       const set = fixtureSetSlide(at);
       if (set) {
         moveState.drag = set;
@@ -2198,6 +2209,12 @@
         d.opening.offset = clamped.offset;
         liveRedimStep(d.live);
       }
+      paint();
+      return;
+    }
+    if (d.kind === 'deckstair') {
+      window.ModelDeckStairs.dragTo(d.md, at);
+      d.lit = d.md.lit;
       paint();
       return;
     }
@@ -2400,6 +2417,12 @@
         sayOnStrip(hopped ? 'Slid along its wall onto the next piece. UNDO puts it back.'
           : 'Slid along its wall. Type a distance for an exact one, or UNDO puts it back.');
       }
+      finishTypedMidDrag();
+      paint();
+      return;
+    }
+    if (d.kind === 'deckstair') {
+      if (d.moved) window.ModelDeckStairs.dragEnd(d.md);
       finishTypedMidDrag();
       paint();
       return;
