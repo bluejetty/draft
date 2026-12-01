@@ -5563,7 +5563,7 @@
     // right. The equal double is what a sink base always was.
     const R2 = window.DraftRender2D;
     if (R2 && items.every(f => f.kind === 'sinkbase' || f.kind === 'sink')) {
-      box.append(propSelect('BOWLS', [['double', 'DOUBLE'], ['single', 'SINGLE'], ['right', 'DOUBLE, BIG RIGHT 60/40']],
+      box.append(propSelect('BOWLS', [['double', 'DOUBLE'], ['single', 'SINGLE'], ['right', 'DOUBLE, BIG RIGHT 60/40'], ['left', 'DOUBLE, BIG LEFT 60/40']],
         agreedOn(items, f => R2.sinkBowlsOf(f)), id => {
           commitFixtureEdits(items.map(f => ({ item: f, patch: { bowls: id } })));
         }));

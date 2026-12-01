@@ -2020,7 +2020,7 @@
     tub.wallId = null;
     tub.host = host;
     tub.offset = L;
-    delete tub.endWallId; delete tub.dir; delete tub.standoff;
+    delete tub.endWallId; delete tub.dir; delete tub.standoff; delete tub.tapStart;
     for (const side of [1, -1]) {
       tub.side = side;
       const g = FG.fixtureGeometry([], tub);
@@ -2044,7 +2044,7 @@
     // The tap end by the tub's own drawing: an alcove tub's tap stands at
     // its faucetAlong, a plain one's at the far end of its line.
     const ends = [midOf(c[1], c[2]), midOf(c[3], c[0])];
-    if (geo.faucetAlong != null && Math.abs(geo.faucetAlong - geo.tubAlongStart) < Math.abs(geo.faucetAlong - geo.tubAlongEnd)) ends.reverse();
+    if (geo.faucetAlong != null && Math.abs(geo.faucetAlong - (geo.tubAlongStart ?? geo.alongStart)) < Math.abs(geo.faucetAlong - (geo.tubAlongEnd ?? geo.alongEnd))) ends.reverse();
     const faceGap = (pt, wall, frame) => {
       const { d } = G.pointToSegment(pt, wall);
       return Math.max(0, d - Math.max(Math.abs(frame.startOff), Math.abs(frame.endOff)));

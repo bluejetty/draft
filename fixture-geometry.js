@@ -412,6 +412,10 @@ if (!window.DraftFixtureGeometry) {
       ],
       center: frame.at(along, (backOff + frontOff) / 2),
     };
+    // A PLAIN TUB'S TAP END (jb, 1 Dec 2026, FLIP): the far end of its line
+    // unless `tapStart` puts it at the near one. Only the near one is said,
+    // so a tub that never flipped draws as it always did.
+    if (fixture.kind === 'tub' && fixture.tapStart === true) geo.faucetAlong = geo.alongStart;
     // THE CORNER PIECE'S OTHER LEG: out along the crossing wall to its own
     // length off this wall, its depth deep off that one -- the box is the leg
     // on this wall, the deck the 4" of the other leg past it, so a pick takes

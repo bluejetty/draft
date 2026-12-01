@@ -186,7 +186,7 @@
         const c0 = deepT / 2 - rimD / 2 + SINK_LIP, c1 = deepT / 2 + rimD / 2 - SINK_LIP;
         let spans = [[lo, hi]];
         if (bowls !== 'single') {
-          const gap = Math.min(2 * IN, w / 6) / 2, cut = lo + w * (bowls === 'right' ? 0.4 : 0.5);
+          const gap = Math.min(2 * IN, w / 6) / 2, cut = lo + w * (bowls === 'right' ? 0.4 : bowls === 'left' ? 0.6 : 0.5);
           spans = [[lo, cut - gap], [cut + gap, hi]];
         }
         return spans.map(([s0, s1]) => ring(s0, s1, c0, c1));

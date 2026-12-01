@@ -673,7 +673,7 @@ if (!window.DraftDrawingFormat) {
   // island records a standoff: the clear distance from the host wall face to
   // the island's near edge, so it stands free of the wall but still rides it.
   // The last five are Movie's kitchen pieces (KITCHENITEMS1/2.DXF, 9 Oct).
-  const SINK_BOWLS = ['single', 'double', 'right'];
+  const SINK_BOWLS = ['single', 'double', 'right', 'left'];
   const FIXTURE_KINDS = ['cabinet', 'vanity', 'vanitydrawers', 'sink', 'fridge', 'stove', 'dish', 'island', 'pantry', 'sinkbase', 'drawerbase', 'doorbase', 'cornerbase', 'tallcab', 'fridge30', 'washer', 'dryer', 'laundrysink', 'mopsink', 'fireplace', 'pantryshelf', 'closetshelf', 'sidepanel', 'rod', 'toilet', 'tub', 'shower', 'stall', 'closet', 'pedestal', 'pedestal30'];
   // `env.drops` like walls, lines, floors and dimensions: a refused record is
   // REPORTED rather than silently gone. MODEL.html re-emits what it refused
@@ -764,6 +764,9 @@ if (!window.DraftDrawingFormat) {
         side: fixture?.side === -1 ? -1 : 1,
         ...(standoff !== null && standoff > 0 ? { standoff } : {}),
         ...(endWallId ? { endWallId, dir: fixture?.dir === -1 ? -1 : 1 } : {}),
+        // A PLAIN TUB FLIPPED END FOR END (jb, 1 Dec 2026): its tap at the
+        // near end of its line. No key is the far end, as it always drew.
+        ...(kind === 'tub' && !endWallId && fixture?.tapStart === true ? { tapStart: true } : {}),
         // THE CORNER PIECE'S CORNER: which end along its wall stands in it.
         ...(kind === 'cornerbase' ? { corner: fixture?.corner === -1 ? -1 : 1 } : {}),
         // A SINK BASE'S BOWLS (Movie, 24 Oct: "add double sink right bowl
