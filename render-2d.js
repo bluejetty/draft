@@ -3616,6 +3616,63 @@ if (!window.DraftRender2D) {
     return out;
   }
 
+  // A screen segment cut to what a floor over it leaves seen (jb, 1 Dec
+  // 2026; stair-geometry stairCoversOn): the pieces off every `floors` ring,
+  // or in a `holes` ring. A piece on an opening's edge -- a stringer drawn
+  // right along the well -- counts as in the opening, so it stays.
+  const COVER_EDGE_PX = 0.75;
+  function pointInRing2D(ring, x, y) {
+    let hit = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) hit = !hit;
+    }
+    return hit;
+  }
+  function nearRingEdge2D(ring, x, y, tol) {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+      const t = L2 > 1e-12 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / L2)) : 0;
+      if (Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t)) <= tol) return true;
+    }
+    return false;
+  }
+  function coverSeen2D(cover, x, y) {
+    if (!cover) return true;
+    if (cover.holes.some(ring => pointInRing2D(ring, x, y) || nearRingEdge2D(ring, x, y, COVER_EDGE_PX))) return true;
+    return !cover.floors.some(ring => pointInRing2D(ring, x, y));
+  }
+  function clipSegToCover2D(ax, ay, bx, by, cover) {
+    if (!cover) return [[{ x: ax, y: ay }, { x: bx, y: by }]];
+    const dx = bx - ax, dy = by - ay;
+    const ts = [0, 1];
+    [...cover.floors, ...cover.holes].forEach(ring => {
+      for (let i = 0; i < ring.length; i++) {
+        const p = ring[i], q = ring[(i + 1) % ring.length];
+        const ex = q.x - p.x, ey = q.y - p.y;
+        const den = dx * ey - dy * ex;
+        if (Math.abs(den) < 1e-12) continue;
+        const t = ((p.x - ax) * ey - (p.y - ay) * ex) / den;
+        const u = ((p.x - ax) * dy - (p.y - ay) * dx) / den;
+        if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t);
+      }
+    });
+    ts.sort((m, n) => m - n);
+    const out = [];
+    for (let i = 0; i + 1 < ts.length; i++) {
+      const t0 = ts[i], t1 = ts[i + 1];
+      if (t1 - t0 < 1e-9) continue;
+      const tm = (t0 + t1) / 2;
+      if (!coverSeen2D(cover, ax + dx * tm, ay + dy * tm)) continue;
+      const p = { x: ax + dx * t0, y: ay + dy * t0 }, q = { x: ax + dx * t1, y: ay + dy * t1 };
+      const prev = out[out.length - 1];
+      if (prev && Math.abs(prev[1].x - p.x) < 1e-9 && Math.abs(prev[1].y - p.y) < 1e-9) prev[1] = q;
+      else out.push([p, q]);
+    }
+    return out;
+  }
+
   // The walk line cut back from its labelled end -- the top for DN, the foot
   // for UP -- so the word sits clear of it. Only the end segment is cut, and
   // only when it is long enough to keep some of itself; a short one is left.
@@ -3659,10 +3716,23 @@ if (!window.DraftRender2D) {
       // a canvas clip -- the DXF and PDF writers clip to a box at most.
       const brk = typeof env.breakFor === 'function' ? env.breakFor(stair) : null;
       const region = brk ? brk.region.map(pt) : null;
+      // THE FLOOR OVER IT (jb, 1 Dec 2026; stair-geometry stairCoversOn):
+      // what lies under this level's floor, off its openings, is hidden.
+      const coverW = typeof env.coverFor === 'function' ? env.coverFor(stair) : null;
+      const cover = coverW ? {
+        floors: coverW.floors.map(ring => ring.map(pt)),
+        holes: coverW.holes.map(ring => ring.map(pt)),
+      } : null;
       const line = (ax, ay, bx, by) => {
-        if (!region) { ctx.moveTo(ax, ay); ctx.lineTo(bx, by); return; }
-        clipSegToRegion2D(ax, ay, bx, by, region, brk.invert).forEach(([p, q]) => {
-          ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+        const pieces = region
+          ? clipSegToRegion2D(ax, ay, bx, by, region, brk.invert)
+          : [[{ x: ax, y: ay }, { x: bx, y: by }]];
+        pieces.forEach(([p0, q0]) => {
+          clipSegToCover2D(p0.x, p0.y, q0.x, q0.y, cover).forEach(([p, q]) => {
+            // A crumb left at the floor's edge is not a line.
+            if (cover && Math.hypot(q.x - p.x, q.y - p.y) < 1.5) return;
+            ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+          });
         });
       };
       const path = (points, closed) => {
@@ -3786,18 +3856,32 @@ if (!window.DraftRender2D) {
       if (showTag) walk = trimWalkEnd2D(walk, up, tag.clearPx);
       ctx.lineWidth = 1;
       ctx.beginPath();
-      walk.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      if (cover) {
+        // Under the floor the walk line goes too.
+        for (let i = 0; i + 1 < walk.length; i++) {
+          clipSegToCover2D(walk[i].x, walk[i].y, walk[i + 1].x, walk[i + 1].y, cover).forEach(([p, q]) => {
+            ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+          });
+        }
+      } else {
+        walk.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      }
       ctx.stroke();
       const wa = up ? walk[1] : walk[walk.length - 2];
       const wb = up ? walk[0] : walk[walk.length - 1];
       const wd = Math.hypot(wb.x - wa.x, wb.y - wa.y) || 1;
       const wux = (wb.x - wa.x) / wd, wuy = (wb.y - wa.y) / wd;
       const wpx = -wuy, wpy = wux;
-      ctx.beginPath();
-      ctx.moveTo(wb.x - wux * 8 - wpx * 4, wb.y - wuy * 8 - wpy * 4); ctx.lineTo(wb.x, wb.y);
-      ctx.lineTo(wb.x - wux * 8 + wpx * 4, wb.y - wuy * 8 + wpy * 4);
-      ctx.stroke();
-      if (showTag) labelAlongLine2D(ctx, tag.a, tag.b, up ? 'UP' : 'DN', { font, offset: 0 });
+      // The arrowhead only where its point is seen.
+      if (coverSeen2D(cover, wb.x, wb.y)) {
+        ctx.beginPath();
+        ctx.moveTo(wb.x - wux * 8 - wpx * 4, wb.y - wuy * 8 - wpy * 4); ctx.lineTo(wb.x, wb.y);
+        ctx.lineTo(wb.x - wux * 8 + wpx * 4, wb.y - wuy * 8 + wpy * 4);
+        ctx.stroke();
+      }
+      if (showTag && coverSeen2D(cover, (tag.a.x + tag.b.x) / 2, (tag.a.y + tag.b.y) / 2)) {
+        labelAlongLine2D(ctx, tag.a, tag.b, up ? 'UP' : 'DN', { font, offset: 0 });
+      }
       ctx.restore();
     });
   }
@@ -5361,6 +5445,8 @@ if (!window.DraftRender2D) {
     drawOrigin2D,
     drawStairs2D,
     clipSegToRegion2D,
+    clipSegToCover2D,
+    coverSeen2D,
     drawFloor2D,
     drawBoneyardMark2D,
     drawDimension2D,
