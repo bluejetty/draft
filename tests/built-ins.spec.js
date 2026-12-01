@@ -451,8 +451,9 @@ test('in a small closet: two presses along the side wall put the shelf on it, wh
 // walls stop at the back wall's face, short of its line; both ends still go
 // to their faces.
 test('in a small closet: a shelf across the back runs from side wall face to side wall face', async ({ page }) => {
-  const walls = [W('ext', [-14, -19.5], [-4, -19.5], 'stud_2x6'), W('a', [-10.08, -13.65], [-10.08, -19.27], 'stud_2x4'),
-    W('b', [-7.79, -13.65], [-7.79, -19.27], 'stud_2x4'), W('top', [-7.79, -13.65], [-12, -13.65], 'stud_2x4')];
+  // As jb's: the side walls stop 5'-4 3/4" down, short of the back wall's line.
+  const walls = [W('ext', [-14, -19.5], [-4, -19.5], 'stud_2x6'), W('a', [-10.08, -13.65], [-10.08, -19.04], 'stud_2x4'),
+    W('b', [-7.79, -13.65], [-7.79, -19.04], 'stud_2x4'), W('top', [-7.79, -13.65], [-12, -13.65], 'stud_2x4')];
   const { at } = await open(page, [], 'build', walls);
   await page.locator('[data-fixture-pop="built-ins"]').hover();
   await page.locator('#built-in-pop [data-fixture-kind="closetshelf"]').click();
