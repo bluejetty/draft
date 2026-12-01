@@ -1057,8 +1057,8 @@ if (!window.DraftDrawingFormat) {
       ...(bands.length ? { finishBands: bands } : {}),
       ...(gable ? { gableFinish: gable } : {}),
       ...(heel ? { heelFinish: heel } : {}),
-      ...(specials.length ? { finishSpecials: specials } : {}),
       ...(Object.keys(sides).length ? { sideFinishes: sides } : {}),
+      ...(specials.length ? { finishSpecials: specials } : {}),
     };
   };
 
