@@ -327,7 +327,10 @@ if (!window.DraftPlanComposition) {
       const wallById = new Map(walls.map(wall => [wall.id, wall]));
       const drawn = list(env.fixtures)
         .filter(fixture => fixture.levelId === levelId
-          && (wallById.has(fixture.wallId) || (fixture.wallId == null && fixture.host)) && shows(fixture.layer)
+          // A FREE PIECE (no wall, `host`) is a FLOOR PLAN piece: not on the
+          // FLOOR LAYOUT (jb, 1 Dec 2026), as one on a wall goes by its wall.
+          && (wallById.has(fixture.wallId) || (fixture.wallId == null && fixture.host && (!hasLayerViews || viewId == null || viewId === 'plan')))
+          && shows(fixture.layer)
           && !off(fixture.layer || 'A-FIXT'));
       drawn.forEach(fixture => muted(isCabinet(fixture) ? TEXT_IDS.cabinet : TEXT_IDS.builtin, () => {
         onLayer(ctx, fixture.layer || 'A-FIXT');
