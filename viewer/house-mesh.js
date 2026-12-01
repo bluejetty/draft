@@ -3231,7 +3231,7 @@
       // overhangs them, so their gable walls and rake boards stopped there,
       // well short of the house. Only a roof bearing below this one's top
       // can run into it.
-      const otherTopAt = (pa, pb, tRaw, tuck, below = Infinity) => {
+      const otherTopAt = (pa, pb, tRaw, tuck, below = Infinity, lid = false) => {
         // A hair in from each end, as surfaceAlong reads: a point exactly on
         // the other roof's own edge can fall outside all its faces.
         const t = Math.min(1 - 1e-4, Math.max(1e-4, tRaw));
@@ -3251,7 +3251,20 @@
             if (!inRing({ x: q.x - inward.x * 0.5, z: q.z - inward.z * 0.5 }, other.ring)) return;
           }
           const rise = G.roofRiseAt(other.roof, q, other.list);
-          if (rise != null && Number.isFinite(rise)) y = Math.max(y, other.eave + rise - tuck);
+          if (!(rise != null && Number.isFinite(rise))) return;
+          // A LID HIGH OVERHEAD BURIES NOTHING EITHER (jb, 1 Dec 2026,
+          // TIMBER: "the fascia trim gap" where the porch roof meets the main
+          // gable). Out in the other roof's overhang (not over its walls),
+          // with its whole board still above this edge's top, the two never
+          // meet: the porch's eave board runs on under the main rake right
+          // to the gable face instead of stopping where the rake starts.
+          // (Eave boards only: a wing's gable dying into a bigger roof keeps
+          // the old reading.)
+          if (lid && other.eave + rise - roofFasciaFt(other.roof) > below + 1 / 12) {
+            if (!other.ring) other.ring = wallLineRing(other.roof);
+            if (!inRing({ x: q.x - inward.x * 0.5, z: q.z - inward.z * 0.5 }, other.ring)) return;
+          }
+          y = Math.max(y, other.eave + rise - tuck);
         });
         return y;
       };
@@ -3265,8 +3278,12 @@
       // under an eave, along the slope under a rake, from the back of the
       // board in to the wall line. A rake's runs in only between the eaves
       // round its corners, so the two never lie one over the other.
-      const edgeOver = k => (Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[k]))
-        ? Number(roof.edgeOverhang[k]) : Number(roof.overhang) || 0);
+      // (Round the ring: the last edge's neighbour is the first.)
+      const edgeOver = k0 => {
+        const k = ((k0 % n) + n) % n;
+        return Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[k]))
+          ? Number(roof.edgeOverhang[k]) : Number(roof.overhang) || 0;
+      };
       const overHere = edgeOver(i);
       const isEave = k => { const e = edges[(k + n) % n] || 'eave'; return e === 'eave'; };
       const tLo = kind === 'gable' && isEave(i - 1) ? Math.max(0, edgeOver(i - 1)) / len : 0;
@@ -3366,15 +3383,75 @@
         });
         return (Number.isFinite(y) ? y : eave) - fasciaFt - SOFFIT_TUCK_FT;
       };
+      // ── THE CORNER WHERE A RAKE MEETS AN EAVE (jb, 1 Dec 2026, TIMBER:
+      // "the gable wall can be seen at the edge where it shouldn't show",
+      // "something is poking out at the bottom of the eave on the corner").
+      // Out in the eave's overhang the rake board's foot climbs the slope
+      // while the eave's soffit stays level, which left a little open
+      // triangle at the corner, and the gable wall ran on out to the roof's
+      // edge, its end showing as a square of shake on the eave board's face.
+      // As a builder boxes it: the rake board comes down plumb to the eave
+      // board's foot across the eave's overhang (a fascia return), and the
+      // gable wall stops at the eave's wall line, the soffit closing under.
+      const soffitAt = k => isEave(k) && edgeOver(k) > FASCIA_THICK_FT + 0.02;
+      // Only round an outside corner: there the eave's wall line crosses
+      // this edge inside it, its inward side pointing along this edge.
+      const outsideAt = end => {
+        const kk = ((end === 0 ? i - 1 : i + 1) + n) % n;
+        const na = pts[kk], nb = pts[(kk + 1) % n];
+        const nl = Math.hypot(nb.x - na.x, nb.z - na.z);
+        if (!(nl > 1e-6)) return false;
+        const along = (-(nb.z - na.z) / nl * sign * (b.x - a.x) + (nb.x - na.x) / nl * sign * (b.z - a.z)) / len;
+        return end === 0 ? along > 0.5 : along < -0.5;
+      };
+      const boxLo = !PRINT && kind === 'gable' && tLo > 1e-6 && soffitAt(i - 1) && outsideAt(0);
+      const boxHi = !PRINT && kind === 'gable' && tHi < 1 - 1e-6 && soffitAt(i + 1) && outsideAt(1);
+      // The stations cut to lo..hi, top and foot read between stations.
+      const clipStations = (st, lo, hi) => {
+        const lerp = (p, q, t) => {
+          const f = q.t - p.t > 1e-12 ? (t - p.t) / (q.t - p.t) : 0;
+          return { t, top: p.top + (q.top - p.top) * f, foot: p.foot + (q.foot - p.foot) * f };
+        };
+        const outSt = [];
+        for (let k = 0; k < st.length; k += 1) {
+          const p = st[k], q = st[k + 1];
+          if (p.t >= lo - 1e-9 && p.t <= hi + 1e-9) outSt.push(p);
+          if (!q) break;
+          if (p.t < lo - 1e-9 && q.t > lo + 1e-9) outSt.push(lerp(p, q, lo));
+          if (p.t < hi - 1e-9 && q.t > hi + 1e-9) outSt.push(lerp(p, q, hi));
+        }
+        return outSt;
+      };
+      // The rake board's foot, dropped plumb to the eave board's foot out in
+      // the eave's overhang (only where the board reaches the roof's corner).
+      const boxedReturn = board => {
+        if (!board.length) return board;
+        let st = board;
+        const drop = (end, tw) => {
+          const corner = end === 0 ? st[0] : st[st.length - 1];
+          if (Math.abs(corner.t - end) > 1e-6) return;
+          const y = corner.top - fasciaFt;
+          const cut = end === 0 ? clipStations(st, tw, st[st.length - 1].t) : clipStations(st, st[0].t, tw);
+          const at0 = end === 0 ? cut[0] : cut[cut.length - 1];
+          if (!at0 || Math.abs(at0.t - tw) > 1e-6) return;
+          const inside = cut.filter(s => (end === 0 ? s.t > tw + 1e-9 : s.t < tw - 1e-9));
+          const outside = st.filter(s => (end === 0 ? s.t < tw - 1e-9 : s.t > tw + 1e-9)).map(s => ({ ...s, foot: Math.min(s.foot, y) }));
+          const step = [{ ...at0, foot: Math.min(at0.foot, y) }, { ...at0 }];
+          st = end === 0 ? [...outside, ...step, ...inside] : [...inside, ...step.reverse(), ...outside];
+        };
+        if (boxLo) drop(0, tLo);
+        if (boxHi) drop(1, tHi);
+        return st;
+      };
       // The fascia board: the surface along the edge, hung down by its depth.
       surfaceAlong(roof, list, eave, a, b, inward, G, null, alsoLists).forEach(whole => {
         // The board shows wherever its top stands above the other roof, and
         // ends there with a plumb cut, full depth, its foot tucked behind
         // the other roof (jb, 28 Nov 2026: "should be cut VERT at the lower
         // roof peak"), not sliced along the other roof's slope.
-        const st = whole.map(s => ({ t: s.t, top: s.y, foot: Math.max(s.y - fasciaFt, otherTopAt(a, b, s.t, 0, s.y)) }));
+        const st = whole.map(s => ({ t: s.t, top: s.y, foot: Math.max(s.y - fasciaFt, otherTopAt(a, b, s.t, 0, s.y, kind === 'eave')) }));
         openPieces(st).forEach(run => {
-          const board = run.map(s => ({ t: s.t, top: s.top, foot: s.top - fasciaFt }));
+          const board = boxedReturn(run.map(s => ({ t: s.t, top: s.top, foot: s.top - fasciaFt })));
           slab(tidyRing(ringOf(board), len).map(q => at(q.t, q.y)), inward, FASCIA_THICK_FT, 'fascia', fasciaColour, out);
           counts.fascia = (counts.fascia || 0) + 1;
           soffitUnder(run);
@@ -3405,7 +3482,15 @@
         // solid, where the overlap ties the gable to the roof.)
         const underBoard = !PRINT && over < FASCIA_THICK_FT + 0.01;
         const topOf = s => (underBoard ? s.y - fasciaFt : s.y - 1 / 12);
-        const st = whole.map(s => ({ t: s.t, top: topOf(s), foot: Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12, s.y)) }));
+        const st0 = whole.map(s => ({ t: s.t, top: topOf(s), foot: Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12, s.y)) }));
+        // Stopped at the eaves' wall lines where their soffits close under
+        // (see the corner above): no end of it out at the eave board's face.
+        // Where an eave has no soffit (no overhang past its board), the
+        // board stands at the wall line: the gable stops just behind its back,
+        // so its end never lies in the board's face (the porch's gable showed
+        // there as a little square).
+        const inBoard = (k, end) => (isEave(k) && !soffitAt(k) && !PRINT && outsideAt(end) ? (FASCIA_THICK_FT + SOFFIT_TUCK_FT) / len : 0);
+        const st = clipStations(st0, boxLo ? tLo : inBoard(i - 1, 0), boxHi ? tHi : 1 - inBoard(i + 1, 1));
         openPieces(st).forEach(run => {
           if (!run.some(s => s.top > s.foot + 0.6)) return;   // nothing to fill under a near-flat run
           const ring = tidyRing(ringOf(run), len).map(q => wat(q.t, q.y));
