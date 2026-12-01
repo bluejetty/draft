@@ -4075,6 +4075,12 @@ if (!window.DraftCutView) {
   // its nosings (the flight laid out from the section's own rise, as
   // drawSectionStairs lays it). Absolute feet, the datum every face here is
   // drawn in. A page without railings.js draws none.
+  const railHalfThickFt = w => {
+    const WT = window.DraftWallTypes;
+    let inches = 5.5;
+    try { inches = Number(WT && WT.wallTypeOf && WT.wallTypeOf(w) && WT.wallTypeOf(w).totalIn) || 5.5; } catch (e) { inches = 5.5; }
+    return inches / 24;
+  };
   function railingProfiles(env, stack) {
     const RL = window.DraftRailings, SG = window.DraftStairGeometry;
     if (!RL || !stack || typeof env.railings !== 'function') return [];
@@ -4124,7 +4130,7 @@ if (!window.DraftCutView) {
         if (line) file(Number(b.stair.levelId), [line]);
       });
     } catch (e) { /* no deck stair rails */ }
-    return list.map(railing => {
+    const rps = list.map(railing => {
       const level = levelOf(railing.levelId)
         || (Number(railing.levelId) === 1 && stack.foundation && Number.isFinite(stack.foundation.slabTop)
           ? { id: 1, floorTop: stack.foundation.slabTop } : null);
@@ -4132,15 +4138,43 @@ if (!window.DraftCutView) {
       const decks = floors.filter(f => deckSet.has(f) && Number(f.levelId) === Number(level.id) && f.points && f.points.length >= 3);
       const handrail = RL.spec(railing).kind === 'handrail';
       const lines = (linesBy.get(Number(level.id)) || []).filter(line => handrail || !line.own);
+      // Its posts as the plan stands them: none at an end against one of
+      // its storey's walls, one only at a corner two guards share.
+      const levelWalls = walls.filter(w => w && w.start && w.end && Number(w.levelId) === Number(railing.levelId)
+        && (w.view || 'plan') === 'plan');
       const profile = RL.profile(railing, {
         surfaceFt: p => {
           const deck = decks.find(f => pointInPolygon(p, f.points) || near(p, f.points, 0.5));
           return deck ? level.floorTop - geo().deckSpec(deck).dropFt : level.floorTop;
         },
-        nosingFt: p => RL.nosingAt(lines, p),
+        nosingFt: (p, dir) => RL.nosingAt(lines, p, 0.75, dir),
+        endOnWall: RL.endOnWallIn ? RL.endOnWallIn(railing, levelWalls, railHalfThickFt) : undefined,
+        endShared: RL.endSharedIn ? RL.endSharedIn(railing, list) : undefined,
       });
       return profile ? { railing, level, profile } : null;
     }).filter(Boolean);
+    // A SHARED CORNER'S ONE POST stands as tall as the taller rail it holds:
+    // where a level guard meets the top of a stair's, the guard's 3'-6"
+    // top rail still dies into the post.
+    rps.forEach(rp => {
+      const r = rp.railing;
+      const shared = RL.endSharedIn ? RL.endSharedIn(r, list) : null;
+      if (!shared) return;
+      [0, 1].forEach(end => {
+        if (!shared(end)) return;
+        const p = end ? r.end : r.start;
+        const line = rp.profile.topRail;
+        const top = line.length ? (end ? line[line.length - 1].ft : line[0].ft) : null;
+        if (!Number.isFinite(top)) return;
+        rps.forEach(o => {
+          if (o === rp) return;
+          o.profile.posts.forEach(post => {
+            if (Math.hypot(post.x - p.x, post.z - p.z) <= RL.CORNER_FT && post.topFt < top) post.topFt = top;
+          });
+        });
+      });
+    });
+    return rps;
   }
 
   // A RAILING SEEN FROM IN FRONT, in the elevation's or section's lighter or

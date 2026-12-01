@@ -182,3 +182,52 @@ test('the RAILING key refuses an elevation', async ({ page }) => {
   expect(await page.evaluate(() => window.ModelRailings.viewOk())).toBe(false);
   expect(errors).toEqual([]);
 });
+
+// jb, 1 Dec 2026: "can we place the corners in the middle of the post (and
+// at corner only need 1 post not 2. Also don't reduce the height a rail if
+// it isn't the sloped stair handrail."
+test('two guards meeting at a deck corner share one post, centred on the corner', async ({ page }) => {
+  const corner = { x: 6, z: -0.003816 };
+  const SAVED = { ...HOUSE, railings: [
+    { id: 'railing-1', levelId: 3, view: 'floor', start: { x: 2.4, z: corner.z }, end: corner, kind: 'guard', style: 'wood' },
+    { id: 'railing-2', levelId: 3, view: 'floor', start: corner, end: { x: 6, z: -13.003816 }, kind: 'guard', style: 'wood' },
+  ] };
+  const errors = await open(page, SAVED, '/MODEL.html?left=1&right=0&level=3&view=floor');
+  const got = await page.evaluate(() => {
+    const env = cutEnv();
+    const rps = window.DraftCutView.railingProfiles(env, window.DraftCutView.sectionLevelStack(env));
+    const posts = rps.flatMap(rp => rp.profile.posts.map(p => ({ id: rp.railing.id, x: p.x, z: p.z })));
+    const plan = JSON.parse(document.querySelector('#plan').getAttribute('data-railings-plan'));
+    return { posts, plan: plan.map(r => [r.id, r.posts.length]), balusters: rps.map(rp => rp.profile.balusters.length) };
+  });
+  const atCorner = got.posts.filter(p => Math.hypot(p.x - corner.x, p.z - corner.z) < 0.01);
+  expect(atCorner.length).toBe(1);   // one post, its middle on the corner
+  expect(atCorner[0].id).toBe('railing-1');
+  // railing-1 starts against the house wall (no post there) and stands the
+  // corner's; railing-2 (13 ft) leaves the corner to it: 3 of its own.
+  expect(got.plan).toEqual([['railing-1', 1], ['railing-2', 3]]);
+  expect(got.posts.length).toBe(4);   // the elevations stand the same four
+  // The balusters still stop at the shared post's face.
+  expect(got.balusters.every(n => n > 0)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a guard across the stair, not along it, keeps its full 3\'-6"; the one down the stair drops to 3\'-0"', async ({ page }) => {
+  const SAVED = { ...HOUSE, railings: [
+    // Stair 2 comes down to MAIN FL along +x (z -15.33 to -19). This guard crosses it.
+    { id: 'railing-1', levelId: 3, view: 'plan', start: { x: -9, z: -14 }, end: { x: -9, z: -20.5 }, kind: 'guard', style: 'metal' },
+    { id: 'railing-2', levelId: 3, view: 'plan', start: { x: -13.75, z: -15.333 }, end: { x: -5.4167, z: -15.333 }, kind: 'guard', style: 'metal' },
+  ] };
+  const errors = await open(page, SAVED, '/MODEL.html?left=1&right=0&level=3&view=floor');
+  const got = await page.evaluate(() => {
+    const env = cutEnv();
+    const stack = window.DraftCutView.sectionLevelStack(env);
+    const floor = stack.floors.find(l => Number(l.id) === 3).floorTop;
+    const rps = window.DraftCutView.railingProfiles(env, stack);
+    const tops = id => rps.find(rp => rp.railing.id === id).profile.topRail.map(p => p.ft - floor);
+    return { across: tops('railing-1'), along: tops('railing-2') };
+  });
+  got.across.forEach(ft => expect(ft).toBeCloseTo(3.5, 3));
+  expect(Math.max(...got.along) - Math.min(...got.along)).toBeGreaterThan(4);
+  expect(errors).toEqual([]);
+});

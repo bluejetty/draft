@@ -124,9 +124,11 @@ if (!window.DraftRailings) {
 
   // ── THE POSTS ──────────────────────────────────────────────────────────
   // AUTO: one at each end, and as few between as keep every gap at or under
-  // POST MAX, evenly spaced. An end against a wall (the caller's
-  // `endOnWall(0 | 1)`) has no post: the rails fasten to the wall. A
-  // HANDRAIL has none at all.
+  // POST MAX, evenly spaced. An end post stands CENTRED on the run's end
+  // (jb, 1 Dec 2026: "place the corners in the middle of the post"), so
+  // where two runs meet at a corner both end on the middle of one post. An
+  // end against a wall (the caller's `endOnWall(0 | 1)`) has no post: the
+  // rails fasten to the wall. A HANDRAIL has none at all.
   // HAND: `posts` on the record, distances along the run in feet, once the
   // drafter has added, moved or deleted one. Kept in order, inside the run.
   const autoPostStations = (r, { endOnWall = () => false } = {}) => {
@@ -136,11 +138,40 @@ if (!window.DraftRailings) {
     const n = Math.max(1, Math.ceil(len / s.postMaxFt - 1e-9));
     const out = [];
     for (let i = 0; i <= n; i += 1) out.push((len * i) / n);
-    const half = s.postIn / 24;
-    return out
-      .filter((t, i) => !(i === 0 && endOnWall(0)) && !(i === n && endOnWall(1)))
-      // An end post stands inside the run, its face at the end.
-      .map(t => Math.max(Math.min(t, len - half), Math.min(half, len / 2)));
+    return out.filter((t, i) => !(i === 0 && endOnWall(0)) && !(i === n && endOnWall(1)));
+  };
+  // ONE POST AT A CORNER (jb, 1 Dec 2026: "at corner only need 1 post not
+  // 2"): an end of `r` that meets an end of a guard earlier in `list`, on
+  // the same storey, within `tolFt`, takes that guard's post. Its station
+  // still spaces the balusters; it is just not stood up twice.
+  const CORNER_FT = 0.25;
+  const endSharedIn = (r, list, tolFt = CORNER_FT) => {
+    const rails = (list || []).filter(Boolean);
+    const at = rails.indexOf(r);
+    const before = (at < 0 ? rails : rails.slice(0, at))
+      .filter(o => o !== r && o.start && o.end && Number(o.levelId) === Number(r.levelId) && spec(o).kind !== 'handrail');
+    return end => {
+      const p = end ? r.end : r.start;
+      return before.some(o => [o.start, o.end].some(q => Math.hypot(q.x - p.x, q.z - p.z) <= tolFt));
+    };
+  };
+  // AN END AGAINST A WALL: within the wall's half thickness and `slackFt` of
+  // its line. `halfThickFt(wall)` is the caller's (it knows the wall types).
+  const distSeg = (p, a, b) => {
+    const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz;
+    const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / len2)) : 0;
+    return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz));
+  };
+  const endOnWallIn = (r, walls, halfThickFt = () => 5.5 / 24, slackFt = 2 / 12) => end => {
+    const p = end ? r.end : r.start;
+    return (walls || []).some(w => w && w.start && w.end && distSeg(p, w.start, w.end) <= halfThickFt(w) + slackFt);
+  };
+  // The stations stood up as posts: all of them less a corner another guard
+  // already stands.
+  const standingPosts = (r, stations, endShared) => {
+    const len = lengthOf(r);
+    if (typeof endShared !== 'function') return stations.slice();
+    return stations.filter(t => !((t <= 1e-4 && endShared(0)) || (t >= len - 1e-4 && endShared(1))));
   };
   const postStations = (r, opts = {}) => {
     const len = lengthOf(r);
@@ -194,9 +225,13 @@ if (!window.DraftRailings) {
   // answers with `surfaceFt(pt)` (feet, the same datum as everything else it
   // draws) and `nosingFt(pt)` (feet, or null off a stair).
   const SAMPLE_FT = 1 / 12;
+  const dirOf = r => {
+    const len = lengthOf(r) || 1;
+    return { x: (r.end.x - r.start.x) / len, z: (r.end.z - r.start.z) / len };
+  };
   const baseAt = (r, ask) => t => {
     const p = pointAt(r, t);
-    const nose = typeof ask.nosingFt === 'function' ? ask.nosingFt(p) : null;
+    const nose = typeof ask.nosingFt === 'function' ? ask.nosingFt(p, dirOf(r)) : null;
     if (Number.isFinite(nose)) return { ft: nose, stair: true };
     const ft = typeof ask.surfaceFt === 'function' ? ask.surfaceFt(p) : 0;
     return { ft: Number.isFinite(ft) ? ft : 0, stair: false };
@@ -223,13 +258,14 @@ if (!window.DraftRailings) {
     const bottomOf = t => base(t).ft + s.bottomRailIn / 12;
     const at = list => list.map(p => ({ ...p, ...pointAt(r, p.t) }));
     const topRail = at(traceLine(len, topOf));
-    const posts = postStations(r, ask).map(t => ({ t, ...pointAt(r, t), sizeIn: s.postIn, shape: s.postShape,
+    const stations = postStations(r, ask);
+    const posts = standingPosts(r, stations, ask.endShared).map(t => ({ t, ...pointAt(r, t), sizeIn: s.postIn, shape: s.postShape,
       bottomFt: base(t).ft, topFt: topOf(t) }));
     if (s.kind === 'handrail') {
       return { spec: s, length: len, topRail, bottomRail: [], posts: [], balusters: [] };
     }
     const bottomRail = at(traceLine(len, bottomOf));
-    const balusters = balusterStations(r, posts.map(p => p.t)).map(t => ({ t, ...pointAt(r, t),
+    const balusters = balusterStations(r, stations).map(t => ({ t, ...pointAt(r, t),
       sizeIn: s.balusterIn, shape: s.balusterShape,
       bottomFt: bottomOf(t), topFt: topOf(t) - s.railTIn / 12 }));
     return { spec: s, length: len, topRail, bottomRail, posts, balusters };
@@ -257,10 +293,17 @@ if (!window.DraftRailings) {
       return { start: run.start, dir: run.dir, lenFt: len, widthFt: Number(run.widthFt) || 3, headFt, slope };
     }).filter(Boolean);
   };
-  const nosingAt = (lines, p, reachFt = 0.75) => {
+  // `runDir`, when given, is the railing's own direction: only a run going
+  // ALONG the flight takes its nosings. A guard ACROSS the stair's head --
+  // the deck's edge the stair comes off -- stays level at its full height
+  // (jb, 1 Dec 2026: "don't reduce the height a rail if it isn't the sloped
+  // stair handrail").
+  const ALONG_COS = Math.cos(30 * Math.PI / 180);
+  const nosingAt = (lines, p, reachFt = 0.75, runDir = null) => {
     let best = null;
     (lines || []).forEach(line => {
       const d = line.dir;
+      if (runDir && Math.abs(runDir.x * d.x + runDir.z * d.z) < ALONG_COS) return;
       const u = (p.x - line.start.x) * d.x + (p.z - line.start.z) * d.z;
       const v = (p.x - line.start.x) * -d.z + (p.z - line.start.z) * d.x;
       if (u < -1e-6 || u > line.lenFt + 1e-6) return;
@@ -303,7 +346,7 @@ if (!window.DraftRailings) {
   window.DraftRailings = Object.freeze({
     KINDS, STYLES, SHAPES, COMMON, STYLE_DEFAULTS, POST_SIZES, BALUSTER_SIZES, LIMITS, FIELDS, GUARD_OVER_FT,
     spec, within, lengthOf, pointAt, tOf, offRun,
-    autoPostStations, postStations, balusterStations, profile,
+    autoPostStations, postStations, balusterStations, profile, endSharedIn, endOnWallIn, standingPosts, CORNER_FT,
     nosingLines, nosingAt, clean,
   });
 })();
