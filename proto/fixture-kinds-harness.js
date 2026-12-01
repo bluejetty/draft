@@ -143,8 +143,8 @@ check('and those constants still carry closets.js\u2019s own numbers',
 check('cabinet, vanity, closet and the built-in shelves and rod are the only runs',
   K.FIXTURE_KINDS.filter(k => k.run).map(k => k.id).sort().join(',') === 'cabinet,closet,closetshelf,pantryshelf,rod,vanity',
   K.FIXTURE_KINDS.filter(k => k.run).map(k => k.id).join(','));
-check('casework is cabinet and vanity',
-  K.FIXTURE_KINDS.filter(k => k.casework).map(k => k.id).sort().join(',') === 'cabinet,vanity',
+check('casework is cabinet, vanity and the vanity drawers',
+  K.FIXTURE_KINDS.filter(k => k.casework).map(k => k.id).sort().join(',') === 'cabinet,vanity,vanitydrawers',
   K.FIXTURE_KINDS.filter(k => k.casework).map(k => k.id).join(','));
 
 // THE FALLBACK IS THE OLD PAGE'S, carried on purpose: an id the catalogue

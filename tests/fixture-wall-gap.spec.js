@@ -42,6 +42,8 @@ async function saved(page) {
   return h.savedDrawing(page);
 }
 async function place(page, at, kind, x, z) {
+  // THE VANITIES SHARE ONE CHIP (jb, 1 Dec 2026): hover it to reach them.
+  if (kind === 'vanity' || kind === 'vanitydrawers') await page.locator('[data-fixture-pop="vanity"]').hover();
   const chip = page.locator(`[data-fixture-kind="${kind}"]`);
   await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');

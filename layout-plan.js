@@ -1472,6 +1472,13 @@ if (!window.DraftLayoutPlan) {
     const stairBreaks = stairLevels && typeof stairs.stairBreaksOn === 'function'
       ? stairs.stairBreaksOn([...stairRoles].map(([stair, role]) => ({ stair, role })), stairLevels)
       : new Map();
+    // THE FLOOR OVER A STAIR HIDES IT (jb, 1 Dec 2026): the DN flight and
+    // any stair under this level show only through the openings in its
+    // floor layout -- the same answer MODEL gives.
+    const stairCovers = stairLevels && typeof stairs.stairCoversOn === 'function'
+      ? stairs.stairCoversOn([...stairRoles].map(([stair, role]) => ({ stair, role })), stairLevels,
+        levelId, of('floors'), of('surfaceOpenings'))
+      : new Map();
 
     // ── THE GATE GETS ITS HANDLE ────────────────────────────────────────
     //
@@ -1670,6 +1677,7 @@ if (!window.DraftLayoutPlan) {
         // THE Z BREAK where a DN flight and an UP flight stack (jb, 16 Nov
         // 2026) -- the same answer MODEL gives.
         breakFor: stair => (stairBreaks.get(stair) || null),
+        coverFor: stair => (stairCovers.get(stair) || null),
       } : null,
       stairs: of('stairs'),
       // WHICH STAIRS THIS SHEET SHOWS, AND HOW (Movie, 16 Oct; stair-geometry

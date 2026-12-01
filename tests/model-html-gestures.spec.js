@@ -1033,6 +1033,10 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // each arms the FIXTURE tool with that piece, so no absence row
             // moves.
             'CLOSET SHELF', 'PANTRY SHELF', 'SIDE PANEL', 'ROD',
+            // THE VANITY CHIP'S POP-UP (jb, 1 Dec 2026: "when scroll over
+            // vanity ask for SINK / DRAWERS"): each arms the FIXTURE tool
+            // with that vanity, so no absence row moves.
+            'SINK', 'DRAWERS',
             // THE BONE'S SECOND PRESS (Movie, 19 Sep): "on 2nd always offer
             // choice between drivetrhu or house build". Two answers to one
             // question, like every other card on this page -- and neither

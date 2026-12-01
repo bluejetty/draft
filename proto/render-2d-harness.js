@@ -2416,6 +2416,25 @@ suite('clipSegToRegion2D', 'inside keeps the piece in the polygon, invert the pi
   expect('and dropped inside', clipXs(R.clipSegToRegion2D(-5, 20, 15, 20, CLIP_SQUARE, false)), '[]');
 });
 
+// ── clipSegToCover2D / coverSeen2D: the floor over a stair (jb, 1 Dec 2026) ──
+const COVER = {
+  floors: [[{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 0, y: 10 }]],
+  holes: [[{ x: 5, y: 2 }, { x: 10, y: 2 }, { x: 10, y: 8 }, { x: 5, y: 8 }]],
+};
+suite('clipSegToCover2D', 'keeps what is off the floor or in its opening, drops what is on the floor', R => {
+  expect('across floor, hole and floor', clipXs(R.clipSegToCover2D(-5, 5, 25, 5, COVER)), '[[-5,0],[5,10],[20,25]]');
+  expect('a stringer on the opening edge stays', clipXs(R.clipSegToCover2D(6, 2, 9, 2, COVER)), '[[6,9]]');
+  expect('wholly under the floor, gone', clipXs(R.clipSegToCover2D(12, 5, 18, 5, COVER)), '[]');
+  expect('no cover, whole', clipXs(R.clipSegToCover2D(-5, 5, 25, 5, null)), '[[-5,25]]');
+});
+suite('coverSeen2D', 'a point is seen off the floor, in an opening or on its edge', R => {
+  expect('off the floor', R.coverSeen2D(COVER, -1, 5), true);
+  expect('in the opening', R.coverSeen2D(COVER, 7, 5), true);
+  expect('on the opening edge', R.coverSeen2D(COVER, 7, 2), true);
+  expect('on the floor', R.coverSeen2D(COVER, 15, 5), false);
+  expect('no cover', R.coverSeen2D(null, 15, 5), true);
+});
+
 suite('drawStairs2D', 'a break clips the treads to its side and draws the Z once', R => {
   // Region: the first half of the 10 ft run (x 0..5), z band wide of the stair.
   const region = [{ x: -1, z: -3 }, { x: 5, z: -3 }, { x: 5, z: 3 }, { x: -1, z: 3 }];

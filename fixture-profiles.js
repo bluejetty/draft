@@ -1178,6 +1178,90 @@ if (!window.DraftFixtureProfiles) {
     },
   };
 
+  // THE VANITY DRAWERS (jb, 1 Dec 2026: "a vanity type cabinet for the WC
+  // with 4 drawers on the front and no sink"): the VANITY's own heights --
+  // toe kick to 3.4", the box to 33.9", a 2" top to 35.9" and the backsplash
+  // to 39.4" -- with four equal drawers between kick and top, a pull on
+  // each, and no basin or tap. Drawn 12" wide (its default) and stretched to
+  // the width placed, like the vanity's own face.
+  PROFILES.vanitydrawers = (() => {
+    const W = 12, h = W / 2, R = 0.4;
+    const rect = (x0, x1, y0, y1) => [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0];
+    const KICK = 3.4, BOX = 33.9, TOP = 35.9, SPLASH = 39.4;
+    const front = [
+      [-h, 0, h, 0],
+      [-h, KICK, h, KICK],
+      rect(-h, h, BOX, TOP),
+      rect(-h, h, TOP, SPLASH),
+      [-h, 0, -h, BOX],
+      [h, 0, h, BOX],
+    ];
+    const rowH = (BOX - KICK) / 4;
+    for (let i = 0; i < 4; i += 1) {
+      const y0 = KICK + rowH * i, y1 = y0 + rowH;
+      front.push(rect(-h + R, h - R, y0 + R, y1 - R));
+      const py = y1 - Math.min(2.5, rowH / 3);
+      front.push(rect(-1.75, 1.75, py - 0.25, py + 0.25));
+    }
+    const D = 24.5;
+    const side = [
+      [21.3, 0, 21.3, KICK, 0.5, KICK, 0.5, 0, 21.3, 0],
+      rect(0.5, 22.5, KICK, BOX),
+      [22.5, KICK + R, 23.3, KICK + R, 23.3, BOX - R, 22.5, BOX - R],
+      rect(0.5, D, BOX, TOP),
+      rect(0.5, 1.3, TOP, SPLASH),
+    ];
+    for (let i = 1; i < 4; i += 1) side.push([22.5, KICK + rowH * i, 23.3, KICK + rowH * i]);
+    return {
+      front: { w: W, sil: [rect(-h, h, 0, SPLASH)], polys: front },
+      side: { w: D, sil: [[0.4, 0, 21.3, 0, 21.3, KICK, 23.3, KICK, 23.3, BOX, D, BOX, D, TOP, 1.3, TOP, 1.3, SPLASH, 0.4, SPLASH, 0.4, 0]], polys: side },
+      stretch: true,
+    };
+  })();
+
+  // THE VANITY WITH ITS SINK SWITCHED (jb, 1 Dec 2026: "allow them to turn
+  // on and off the sink"). The tap, its handles and the basin's rim stand
+  // over the top in the middle of the traced vanity: a VANITY with no sink
+  // is that face without them, and a VANITY DRAWERS with one carries them.
+  const tapOnly = {
+    // Front: everything above the top within the basin's reach.
+    front: flat => flat.every((v, i) => (i % 2 === 0 ? Math.abs(v) <= 12.3 : v >= 35.9)),
+    // Side: everything above the top clear of the backsplash.
+    side: flat => flat.every((v, i) => (i % 2 === 0 ? v >= 2 && v <= 21 : v >= 35.9)),
+  };
+  const V = PROFILES.vanity;
+  PROFILES['vanity:nosink'] = {
+    front: { w: V.front.w, sil: [[-17.6, 0, 17.8, 0, 17.8, 39.5, -17.6, 39.5, -17.6, 0]],
+      polys: [...V.front.polys.filter(f => !tapOnly.front(f)), [-0.9, 39.4, 0.1, 39.4]] },
+    side: { w: V.side.w, sil: [[0.4, 0, 24.5, 0, 24.5, 36, 1.4, 36, 1.4, 39.5, 0.4, 39.5, 0.4, 0]],
+      polys: V.side.polys.filter(f => !tapOnly.side(f)) },
+    stretch: true,
+  };
+  {
+    const D = PROFILES.vanitydrawers;
+    const k = D.front.w / V.front.w;
+    const tapFront = V.front.polys.filter(tapOnly.front).map(f => f.map((v, i) => (i % 2 === 0 ? v * k : v)));
+    PROFILES['vanitydrawers:sink'] = {
+      front: { w: D.front.w, sil: [...D.front.sil, ...V.front.sil.map(f => f.map((v, i) => (i % 2 === 0 ? v * k : v)))],
+        polys: [...D.front.polys, ...tapFront] },
+      side: { w: D.side.w, sil: [...D.side.sil, ...V.side.sil], polys: [...D.side.polys, ...V.side.polys.filter(tapOnly.side)] },
+      stretch: true,
+    };
+  }
+  // THE FACE OF ONE PIECE: its kind's, or for a vanity whose sink is
+  // switched from its kind's own, the variant above.
+  const keyOf = fixture => {
+    const kind = fixture?.kind;
+    const K = typeof window !== 'undefined' ? window.DraftFixtureKinds : null;
+    if ((kind === 'vanity' || kind === 'vanitydrawers') && K && K.vanityHasSink) {
+      const sink = K.vanityHasSink(fixture);
+      if (kind === 'vanity' && !sink) return 'vanity:nosink';
+      if (kind === 'vanitydrawers' && sink) return 'vanitydrawers:sink';
+    }
+    return kind;
+  };
+  const profileOf = (fixture, view) => profileFor(keyOf(fixture), view);
+
   // The face a section sees, or null for a kind with no elevation yet.
   const profileFor = (kind, view) => (PROFILES[kind] && PROFILES[kind][view]) || null;
   const stretches = kind => Boolean(PROFILES[kind] && PROFILES[kind].stretch);
@@ -1186,8 +1270,9 @@ if (!window.DraftFixtureProfiles) {
   const tileIn = kind => (PROFILES[kind] && PROFILES[kind].tile) || null;
 
   window.DraftFixtureProfiles = Object.freeze({
-    KINDS: Object.freeze(Object.keys(PROFILES)),
+    KINDS: Object.freeze(Object.keys(PROFILES).filter(k => !k.includes(':'))),
     profileFor,
+    profileOf,
     stretches,
     tileIn,
   });

@@ -39,7 +39,8 @@ if (!window.DraftObjViews) {
       const heightIn = Math.max(1, ...polys.flatMap(flat => flat.filter((v, i) => i % 2 === 1)));
       return { widthIn: spanIn, heightIn, sil: each(built.sil), polys, traced: true };
     }
-    const profile = FP && FP.profileFor(fixture?.kind, view === 'front' ? 'front' : 'side');
+    const profile = FP && (FP.profileOf ? FP.profileOf(fixture, view === 'front' ? 'front' : 'side')
+      : FP.profileFor(fixture?.kind, view === 'front' ? 'front' : 'side'));
     // THE FIREPLACE'S FRONT (jb, 27 Nov 2026): its box, the frame round the
     // opening, the glass in it, and the threshold strip on the floor -- the
     // OPENING and THRESHOLD the drafter typed below, so the window shows
