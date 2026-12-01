@@ -400,6 +400,12 @@
     });
     return { edits, along, across };
   };
+  // THE PICKED PIECE'S PANEL AND OBJ / PROP VIEWS drawn again: a tub's TOP
+  // view shows its drain where the flip put it.
+  const flipRedrawProps = () => {
+    if (typeof showSelectionProps === 'function') showSelectionProps();
+    if (typeof renderObjProp === 'function') renderObjProp();
+  };
   var flipState = { open: false };
   const flipButton = document.getElementById('model-flip');
   const flipBar = document.getElementById('flip-bar');
@@ -422,6 +428,7 @@
       undoStack.push({ kind: 'props', edits: done.edits });
       markDirty();
       paint();
+      flipRedrawProps();
       sayOnStrip(`${done.along ? 'Flipped end for end where it stands' : 'Flipped to the other face of its wall'}`
         + `${done.along && done.across ? ' (and the rest to the other face of their walls)' : ''}. UNDO flips it back.`);
       return;
@@ -502,6 +509,7 @@
     undoStack.push(steps.length > 1 ? { kind: 'batch', steps } : flipped);
     markDirty();
     paint();
+    flipRedrawProps();
     sayOnStrip(`Flipped ${axis === 'x' ? 'left for right' : 'top for bottom'} about its middle.${stairFramingSaid(reframed)} UNDO flips it back.`);
   };
   const setFlipOpen = open => { flipState.open = !!open; paint(); };
