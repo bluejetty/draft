@@ -189,6 +189,17 @@
         const far = 1 - fadeFor(pitch * 2, px);   // too fine to see: a touch darker
         return ink(1 - 0.38 * joint, fadeFor(strip, px)) * (1 - 0.55 * holes * (1 - far)) * (1 - 0.05 * far);
       }
+      case 'floortile': {
+        // TILE FLOORING (jb, 30 Nov 2026: "white floor ... the 1ftx1ft
+        // grid"): square tiles `tileIn` a side, grout `jointIn` wide, the
+        // joints on the plan's grid lines (s and y are feet from the plan
+        // tiler's corner, along and across its square side).
+        const size = param(finish, 'tileIn', 12);
+        const joint = param(finish, 'jointIn', 0.1875);
+        const xx = mod(s, size), yy = mod(y, size);
+        const cov = Math.max(cover(Math.min(xx, size - xx), joint / 2, px), cover(Math.min(yy, size - yy), joint / 2, px));
+        return ink(1 - 0.45 * cov, fadeFor(size, px));
+      }
       case 'stipple': {
         const g = 0.03;
         const n = hash2(wrapI(Math.floor(s / g), wrap && wrap.cols), wrapI(Math.floor(y / g), wrap && wrap.rows));
@@ -215,6 +226,7 @@
       case 'shake': { const E = P('exposureIn', 7); return { w: 0.6 * 12, h: E * 12, wrap: { cols: 12, rows: 12 } }; }
       case 'soil': { const T = 6 * Math.SQRT2 * 3.28 / 12; return { w: T, h: T, wrap: null }; }
       case 'vented': { const S = P('stripIn', 12); return { w: S * 2, h: P('holePitchIn', 1) * 12, wrap: null }; }
+      case 'floortile': { const S = P('tileIn', 12); return { w: S * 4, h: S * 4, wrap: null }; }
       case 'stipple': return { w: 0.03 * 64, h: 0.03 * 64, wrap: { cols: 64, rows: 64 } };
       default: return null;
     }

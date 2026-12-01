@@ -5327,6 +5327,10 @@ if (!window.DraftCutView) {
       if (kind !== 'joint') return kind;
       return jointShared(roof, pts[k], pts[(k + 1) % n]) ? 'joint' : 'gable';
     };
+    // A GABLE WALL SWITCHED OFF (jb, 30 Nov 2026): the rake still draws, but
+    // no wall climbs to it and no infill fills under it.
+    const gableWallOf = (roof, i) => edgeKindOf(roof, i) === 'gable'
+      && !geo().roofGableOpen(roof, ((i % (roof.points || []).length) + (roof.points || []).length) % (roof.points || []).length);
     const silhouette = [];
     // The stations' own spacing, kept apart from the list: a step in the
     // roofline adds stations a hair apart (below).
@@ -6866,7 +6870,7 @@ if (!window.DraftCutView) {
         // the overhang and a foot, as before.
         const inside = pointInPolygon(pt, pts);
         const nearGable = pts.some((a, i) => {
-          if (edgeKindOf(roof, i) !== 'gable') return false;
+          if (!gableWallOf(roof, i)) return false;
           const b = pts[(i + 1) % pts.length];
           const reach = inside ? Math.max(reachOut, GABLE_BROUGHT_OUT_FT) : reachOut;
           const gx = b.x - a.x, gz = b.z - a.z;
@@ -7369,7 +7373,7 @@ if (!window.DraftCutView) {
           .find(f => !f.garage && Math.abs(f.level.wallTop - base) <= 0.6);
         if (!storey) return;
         pts.forEach((a, i) => {
-          if (edgeKindOf(roof, i) !== 'gable') return;
+          if (!gableWallOf(roof, i)) return;
           const b = pts[(i + 1) % pts.length];
           const ex = b.x - a.x, ez = b.z - a.z;
           const len = Math.hypot(ex, ez);

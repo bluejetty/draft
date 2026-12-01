@@ -28,7 +28,8 @@ test('the fascia is white unless picked, BLACK or any colour when picked, kept i
     const M = window.DraftHouseMesh, DF = window.DraftDrawingFormat;
     const colours = d => [...new Set(M.build(d).faces.filter(f => f.kind === 'fascia').map(f => f.colour.join(',')))];
     const plain = JSON.parse(JSON.stringify(saved));
-    plain.roofs.forEach(r => { delete r.fasciaColor; });
+    // On a PFM board (a stucco dark board wears its finish's grey, below).
+    plain.roofs.forEach(r => { delete r.fasciaColor; delete r.fasciaFinish; });
     const black = JSON.parse(JSON.stringify(plain));
     black.roofs.forEach(r => { r.fasciaColor = '#1f2022'; });
     const kept = DF.roofs([{ ...plain.roofs[0], fasciaColor: '#AA3311' }], new Set(plain.levels.map(l => l.id)))[0];
@@ -136,4 +137,44 @@ test('unpicked colours: white siding, slate shingles, slate outside doors, white
   expect(r.overhead).toEqual(['74,80,88']);
   expect(r.doors).toContain('74,80,88');
   if (r.finishes.length) expect(r.finishes).toEqual(['246,246,243']);
+});
+
+// FASCIA MATERIAL AND SOFFIT MATERIAL (jb, 30 Nov 2026): "can PFM be default
+// materia with white and black and other colors options as they are added",
+// "allow user to change soffit material (i need stucco for sure, get light
+// and dark stucco)".
+test('fascia material: PFM by default, painted boards white until picked; soffit material stucco light or dark', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(saved => {
+    const M = window.DraftHouseMesh, WT = window.DraftWallTypes, DF = window.DraftDrawingFormat;
+    const base = JSON.parse(JSON.stringify(saved));
+    base.roofs.forEach(r => { delete r.fasciaColor; delete r.fasciaFinish; delete r.soffitFinish; r.overhang = 1.5; r.edgeOverhang = r.edgeOverhang && r.edgeOverhang.map(() => 1.5); });
+    const withRoofs = patch => { const d = JSON.parse(JSON.stringify(base)); d.roofs.forEach(r => Object.assign(r, patch)); return d; };
+    const colours = (d, k) => [...new Set(M.build(d).faces.filter(f => f.kind === k).map(f => f.colour.join(',')))];
+    const ids = list => list.map(f => f.id);
+    return {
+      fasciaList: ids(WT.FASCIA_FINISHES).slice(0, 3),
+      soffitList: ids(WT.SOFFIT_FINISHES),
+      pfmColours: WT.fasciaColoursFor('pfm').map(c => c[0]),
+      defaultMaterial: WT.fasciaFinishIdOf(base.roofs[0]),
+      woodFascia: colours(withRoofs({ fasciaFinish: 'wood' }), 'fascia'),
+      darkStuccoFascia: colours(withRoofs({ fasciaFinish: 'stucco_dark' }), 'fascia'),
+      darkStuccoBlack: colours(withRoofs({ fasciaFinish: 'stucco_dark', fasciaColor: '#1f2022' }), 'fascia'),
+      pfmSoffit: colours(withRoofs({ fasciaColor: '#1f2022' }), 'soffit'),
+      lightSoffit: colours(withRoofs({ soffitFinish: 'stucco' }), 'soffit'),
+      darkSoffit: colours(withRoofs({ soffitFinish: 'stucco_dark' }), 'soffit'),
+      kept: DF.roofs([{ ...base.roofs[0], soffitFinish: 'stucco_dark' }], new Set(base.levels.map(l => l.id)))[0].soffitFinish,
+    };
+  }, TIMBER);
+  expect(r.fasciaList).toEqual(['pfm', 'wood', 'fibre_cement']);
+  expect(r.soffitList).toEqual(['pfm', 'stucco', 'stucco_dark', 'wood', 'fibre_cement']);
+  expect(r.pfmColours).toEqual(['white', 'black']);
+  expect(r.defaultMaterial).toBe('pfm');
+  expect(r.woodFascia).toEqual(['255,255,255']);
+  expect(r.darkStuccoFascia, 'a stucco dark board wears its finish colour').toEqual(['128,126,122']);
+  expect(r.darkStuccoBlack, 'a picked colour wins').toEqual(['31,32,34']);
+  expect(r.pfmSoffit, 'the PFM soffit follows the fascia colour').toEqual(['31,32,34']);
+  expect(r.lightSoffit).toEqual(['246,246,243']);
+  expect(r.darkSoffit).toEqual(['128,126,122']);
+  expect(r.kept).toBe('stucco_dark');
 });

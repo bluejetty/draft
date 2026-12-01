@@ -1439,6 +1439,49 @@
     return { placed, removed };
   };
 
+  // ── REGENERATE AUTO DIMS ────────────────────────────────────────────────
+  //
+  // jb, 30 Nov 2026: "i deleted some of the autodims, is there button we
+  // could add so a user can 'REGENERATE' the autodims, delete them all off a
+  // LEVEL/LAYER and then redraw the autodims". The level and layer view he
+  // is standing on: every auto string comes off, and so does the record of
+  // what he took away (rows, points, single pieces), and the full set is laid
+  // again as a first press would lay it -- rows he moved back on their first
+  // line, figures he dragged back on their string, TEXT SIZE / DIVIDE / UNITS
+  // gone with the old pieces. HAND DIMS are never touched. ONE UNDO puts the
+  // strings and the records back as they were.
+  const regenerateAutoDims = (levelId, view) => {
+    if (!drawing) return -1;
+    levelId = Number(levelId);
+    view = view || 'plan';
+    const before = {
+      rows: autoRowsOff(levelId, view),
+      points: autoPointsOff(levelId, view),
+      pieces: autoPiecesOff(levelId, view),
+    };
+    setAutoRowsOff(levelId, view, []);
+    setAutoPointsOff(levelId, view, []);
+    setAutoPiecesOff(levelId, view, []);
+    const result = placeAutoDims(levelId, view, { fresh: true });
+    if (result === -1) {
+      setAutoRowsOff(levelId, view, before.rows);
+      setAutoPointsOff(levelId, view, before.points);
+      setAutoPiecesOff(levelId, view, before.pieces);
+      return -1;
+    }
+    const { placed, removed } = result;
+    undoStack.push({ kind: 'node', undo: () => {
+      setAutoRowsOff(levelId, view, before.rows);
+      setAutoPointsOff(levelId, view, before.points);
+      setAutoPiecesOff(levelId, view, before.pieces);
+      drawing.dimensions = (drawing.dimensions || []).filter(d => !placed.includes(d));
+      removed.forEach(d => { if (!drawing.dimensions.includes(d)) drawing.dimensions.push(d); });
+      setSelection([]);
+    } });
+    markDirty();
+    return { placed, removed };
+  };
+
   // THE ROWS STAND IN PAPER (Movie, 26 Oct: "the text changes size but the
   // lines don't move to new spacings for the altered scale"). The first-row
   // offset and the step between rows are the drafting standard's feet AT
@@ -1447,7 +1490,7 @@
   // roof plan at 1" = 80' strings its rows 3/8" apart on that sheet as a
   // floor at 1/4" does on its own. At 1/4" nothing moves.
   const autoDimPaperFactor = levelId => AUTO_DIM_BASE_PIF / dimScalePif(levelId);
-  const placeAutoDims = (levelId, view) => {
+  const placeAutoDims = (levelId, view, opts = {}) => {
     if (!drawing) return -1;
     const G = window.DraftGeometry2D;
     const paper = autoDimPaperFactor(levelId);
@@ -1633,8 +1676,11 @@
         layer: segment.layer,
         auto: true,
       };
-      keepMove(dimension);
-      keepText(dimension);
+      // REGENERATE lays every piece fresh: no moved rows, no hand-put text.
+      if (!opts.fresh) {
+        keepMove(dimension);
+        keepText(dimension);
+      }
       drawing.dimensions.push(dimension);
       made.push(dimension);
     });

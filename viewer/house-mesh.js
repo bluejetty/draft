@@ -33,6 +33,8 @@
     foundation: [168, 168, 164],
     footing: [140, 140, 136],
     floor: [196, 164, 120],
+    // TILE flooring: white (jb, 30 Nov 2026), its grout grid painted on.
+    tile: [246, 246, 242],
     slab: [184, 184, 178],
     // Shingles dark grey / slate (jb, 29 Nov 2026).
     roof: [74, 80, 88],
@@ -63,6 +65,10 @@
     drywall: [238, 236, 230],
     beam: [158, 124, 86],
     post: [150, 118, 82],
+    // RAILINGS (jb, 30 Nov 2026): a deck's in wood, inside the house "1" dia
+    // black metal".
+    railWood: [176, 146, 108],
+    railMetal: [34, 34, 36],
   });
   // WHAT EACH EXTERIOR FINISH LOOKS LIKE (wall-types.js EXTERIOR_FINISHES and
   // the fascia's PFM). The drafter's own colour (finishColor, a band's
@@ -71,6 +77,7 @@
   // jb, 29 Nov 2026, the defaults: "SIDING STUCCO WHITE, SHAKE BROWNs,
   // BOARD AND BATTEN WHITE", "GREY SLATE STONE", brick its own red.
   const FINISH_COLOURS = Object.freeze({
+    wood: [246, 246, 243], fibre_cement: [246, 246, 243],
     stucco: [246, 246, 243], stucco_dark: [128, 126, 122], siding_v_bb: [246, 246, 243], siding_h: [246, 246, 243],
     shake: [168, 136, 100], ledgestone: [112, 118, 124], ashlar: [128, 133, 138],
     roundstone: [118, 122, 128], fieldstone: [104, 110, 116], brick: [166, 88, 66],
@@ -1012,10 +1019,15 @@
     const SKIN_MIN_FT = 1 / 96;   // an eighth of an inch: below it, no skin
     // A BAND THAT REACHES THE PLATE CARRIES ON UP a wall climbed to a raised
     // soffit, as the elevations carry it (cut-view carriedBands; jb: "i like
-    // how the siding moves up automatically").
+    // how the siding moves up automatically"). And a band that stops within
+    // half a foot of the plate runs on TO the plate on any wall, as the
+    // elevations draw it: a band typed when the storey was 8'-1 1/8" left
+    // a 2 3/8" strip of the base finish under the floor once the storey
+    // went to 9'-1 1/8" (jb's TIMBER, 30 Nov 2026: "2 dark lines along the
+    // middle band" on two sides only).
     function carriedWall(wall, lines) {
       const bands = Array.isArray(wall.finishBands) ? wall.finishBands : [];
-      if (!bands.length || !(lines.head > lines.plate + 0.01) || !WT.bandRange) return wall;
+      if (!bands.length || !Number.isFinite(lines.plate) || !WT.bandRange) return wall;
       return { ...wall, finishBands: bands.map(band => {
         if (!band || band.toTop) return band;
         const r = WT.bandRange(band, lines);
@@ -1407,6 +1419,40 @@
       floorOne(floor);
       mark(n0, floor && (floor.view === 'foundation' || floor.levelId === 1) ? 'fdn' : `L${floor && floor.levelId}`);
     });
+
+    // ── TILE FLOORS (jb, 30 Nov 2026: "can you show the tile flooring in 3D
+    // as white floor (could put the 1ftx1ft grid if you want too") ────────
+    // A room tag or a SHAPE laying TILE flooring (the FLOORING tool) lays a
+    // white floor over its loop, a hair over the floor it stands on, with
+    // the plan's 1 ft grid painted on it as a texture: the same corner and
+    // the same square side the plan's tiler starts from (render-2d.js
+    // squareSideOf), so a joint in 3D is the joint on the plan. Hardwood,
+    // laminate and carpet keep the plain floor. Not on a print.
+    if (!PRINT) {
+      const tiled = [...(env.roomTags ? env.roomTags() : []),
+        ...(Array.isArray(saved.shapes) ? saved.shapes : [])]
+        .filter(t => t && t.flooring && t.flooring.type === 'tile' && Array.isArray(t.points) && t.points.length >= 3);
+      tiled.forEach(tag => {
+        const n0 = faces.length;
+        const below = tag.levelId === 1 ? null : levelById[tag.levelId];
+        if (!below && tag.levelId !== 1) return;
+        const top = (below ? below.floorTop : fdn.slabTop) + TILE_LIFT_FT;
+        if (!Number.isFinite(top)) return;
+        const ring = tag.points.map(p => ({ x: Number(p.x), z: Number(p.z) }));
+        if (ring.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.z))) return;
+        const floorIds = new Set((Array.isArray(saved.floors) ? saved.floors : []).filter(f => f && f.levelId === tag.levelId).map(f => f.id));
+        const holes = (Array.isArray(saved.surfaceOpenings) ? saved.surfaceOpenings : [])
+          .filter(o => o && o.hostType === 'floor' && floorIds.has(o.hostId) && Array.isArray(o.points) && o.points.length >= 3)
+          .map(o => o.points.map(p => ({ x: p.x, z: p.z })));
+        // Only the holes that reach into this room cut it.
+        const box = l => ({ x0: Math.min(...l.map(p => p.x)), x1: Math.max(...l.map(p => p.x)), z0: Math.min(...l.map(p => p.z)), z1: Math.max(...l.map(p => p.z)) });
+        const rb = box(ring);
+        const inRoom = holes.filter(h => { const hb = box(h); return hb.x0 < rb.x1 && hb.x1 > rb.x0 && hb.z0 < rb.z1 && hb.z1 > rb.z0; });
+        faces.push(...tileFloorFaces(ring, inRoom, top));
+        mark(n0, tag.levelId === 1 ? 'fdn' : `L${tag.levelId}`);
+        counts.tileFloors = (counts.tileFloors || 0) + 1;
+      });
+    }
     function floorOne(floor) {
       const pts = (floor && floor.points) || [];
       if (pts.length < 3 || floor.levelId < 0) return;
@@ -1645,6 +1691,11 @@
         if (faces.length > n0) { counts.deckStairs += 1; mark(n0, `L${build.stair.levelId}`); }
       });
     }
+
+    // ── RAILINGS (jb, 30 Nov 2026) ───────────────────────────────────────
+    const railFrom = faces.length;
+    buildRailings(env, stack, faces, counts);
+    for (let i = railFrom; i < faces.length; i += 1) if (!faces[i].group) faces[i].group = faces[i].groupHint || 'fdn';
 
     // ── THE GROUND (jb, 27 Nov 2026: "ground at grad nice idea") ────────
     // A plain at grade round the house, 15' past it on every side, with the
@@ -2102,6 +2153,31 @@
 
   // A plan trapezoid laid flat at y, facing up (or down), its edges seams:
   // the bands are one surface to the eye.
+  // THE TILE FLOOR'S FACES: the loop (less any stair hole in it) flat at
+  // `top`, facing up, white, wearing the grid. The grid's axes are the
+  // plan's: from the corner of the side the tile is square to, along it.
+  const TILE_LIFT_FT = 1 / 4 / 12;
+  const FLOOR_TILE = Object.freeze({ id: 'floor_tile', name: 'TILE', pattern: 'floortile',
+    params: Object.freeze([{ key: 'tileIn', in: 12 }, { key: 'jointIn', in: 3 / 16 }]) });
+  function tileFloorFaces(ring, holes, top) {
+    const R2 = window.DraftRender2D;
+    const n = ring.length;
+    let k = 0;
+    try { if (R2 && R2.squareSideOf) k = R2.squareSideOf(ring); } catch (e) { k = 0; }
+    const o = ring[k], q = ring[(k + 1) % n];
+    const len = Math.hypot(q.x - o.x, q.z - o.z) || 1;
+    const ax = { x: (q.x - o.x) / len, z: (q.z - o.z) / len };
+    const tex = { ax, ay: { x: -ax.z, z: ax.x }, ox: o.x, oz: o.z };
+    const dress = f => ({ ...f, kind: 'tileFloor', colour: COLOURS.tile, finish: FLOOR_TILE, tex, seams: undefined });
+    if (!holes.length) {
+      const pts = ring.map(p => ({ x: p.x, y: top, z: p.z }));
+      return [dress({ pts: planArea(pts) < 0 ? pts : pts.reverse() })];
+    }
+    // A hole through it: in bands, as the floor under it is cut; the bands'
+    // joins are not drawn.
+    return planRegion([ring], holes).map(t => ({ ...dress(flatFace(t, top, true, 'tileFloor', COLOURS.tile)), seams: t.map(() => true) }));
+  }
+
   function flatFace(trap, y, up, kind, colour) {
     const ring = trap.map(p => ({ x: p.x, y, z: p.z }));
     // Facing up is counter-clockwise from above: a NEGATIVE planArea.
@@ -2711,6 +2787,63 @@
     });
   }
 
+  // ── RAILINGS, AS THE ELEVATIONS STAND THEM ─────────────────────────────
+  //
+  // jb, 30 Nov 2026: a guard round a deck (3'-6", 1 1/2" balusters at 4"
+  // o.c., posts), sloping 3'-0" over the nosings on a stair, black steel
+  // inside the house. cut-view.js railingProfiles answers every height --
+  // the same answer the elevations and sections draw -- and this builds the
+  // solids: each rail swept along its line (sloping where it slopes), each
+  // post and baluster a square or round upright. A print leaves the
+  // balusters off: they are too thin to print.
+  function roundRing(p, dia, sides) {
+    return Array.from({ length: sides }, (_, i) => ({
+      x: p.x + Math.cos(i * 2 * Math.PI / sides) * dia / 2, z: p.z + Math.sin(i * 2 * Math.PI / sides) * dia / 2 }));
+  }
+  function squareRing(p, size, u) {
+    const h = size / 2, n = { x: -u.z, z: u.x };
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({
+      x: p.x + (u.x * a + n.x * b) * h, z: p.z + (u.z * a + n.z * b) * h }));
+  }
+  function buildRailings(env, stack, out, counts) {
+    const CV = window.DraftCutView;
+    if (!CV || !CV.railingProfiles) return;
+    let rps = [];
+    try { rps = CV.railingProfiles(env, stack); } catch (e) { rps = []; }
+    counts.railings = 0;
+    rps.forEach(({ railing, profile }) => {
+      const s = profile.spec;
+      const a = railing.start, b = railing.end;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (!(len > 0.05)) return;
+      const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len }, n = { x: -u.z, z: u.x };
+      const colour = s.style === 'metal' ? COLOURS.railMetal : COLOURS.railWood;
+      const at = (t, v, y) => ({ x: a.x + u.x * t + n.x * v, y, z: a.z + u.z * t + n.z * v });
+      const n0 = out.length;
+      // A RAIL: its line's points as the top, its depth under them.
+      const rail = (line, widthFt, depthFt) => {
+        if (!line || line.length < 2) return;
+        const prof = [...line.map(p => [p.t, p.ft]), ...line.slice().reverse().map(p => [p.t, p.ft - depthFt])];
+        extrudeProfile(prof, at, -widthFt / 2, widthFt / 2, 'railing', colour, out);
+      };
+      const handrail = s.kind === 'handrail';
+      if (handrail) rail(profile.topRail, s.handrailIn / 12, s.handrailIn / 12);
+      else {
+        rail(profile.topRail, s.railWIn / 12, s.railTIn / 12);
+        rail(profile.bottomRail, s.railWIn / 12, s.railTIn / 12);
+      }
+      const upright = (p, round, sizeIn, sides) => {
+        if (!(p.topFt - p.bottomFt > 0.02)) return;
+        const ring = round ? roundRing(p, sizeIn / 12, sides) : squareRing(p, sizeIn / 12, u);
+        prism(ring, p.bottomFt, p.topFt, 'railing', colour, out);
+      };
+      profile.posts.forEach(p => upright(p, p.shape === 'round', p.sizeIn, 12));
+      if (!PRINT) profile.balusters.forEach(p => upright(p, p.shape === 'round', p.sizeIn, 6));
+      for (let i = n0; i < out.length; i += 1) out[i].groupHint = `L${railing.levelId}`;
+      if (out.length > n0) counts.railings += 1;
+    });
+  }
+
   // ── HOLOGRAMS, STOOD WHERE THE PLAN PUTS THEM ───────────────────────────
   //
   // Each hologram as hologram.js draws it (drawn(): its own holograms come
@@ -2948,7 +3081,22 @@
     const WTs = window.DraftWallTypes;
     // Its colour is the roof's FASCIA COLOUR (jb, 29 Nov 2026: "solid based
     // on what the user selects"), white unless picked, whatever the finish.
-    const fasciaColour = WTs && WTs.fasciaColourOf ? hexRgb(WTs.fasciaColourOf(roof)) : COLOURS.fascia;
+    // jb, 30 Nov 2026: a FASCIA MATERIAL other than PFM. A painted board
+    // (PFM, wood, fibre cement) is white until a colour is picked; a board
+    // in a wall finish wears that finish's colour until one is picked.
+    const fasciaId = WTs && WTs.fasciaFinishIdOf ? WTs.fasciaFinishIdOf(roof) : 'pfm';
+    const fasciaPicked = WTs && WTs.fasciaColourPickedOf ? WTs.fasciaColourPickedOf(roof) : null;
+    const fasciaColour = fasciaPicked ? hexRgb(fasciaPicked)
+      : (!WTs || !WTs.fasciaPainted || WTs.fasciaPainted(fasciaId)) ? hexRgb(WTs && WTs.DEFAULT_FASCIA_COLOUR || '#ffffff')
+        : (FINISH_COLOURS[fasciaId] || COLOURS.fascia);
+    // THE SOFFIT'S MATERIAL (jb, 30 Nov 2026: "allow user to change soffit
+    // material (i need stucco for sure, get light and dark stucco)"): the
+    // vented PFM soffit in the fascia's colour unless another is picked,
+    // which wears its own finish colour (and texture, where it has one).
+    const soffitId = WTs && WTs.soffitFinishIdOf ? WTs.soffitFinishIdOf(roof) : 'pfm';
+    const soffitColour = soffitId === 'pfm' ? fasciaColour : (FINISH_COLOURS[soffitId] || fasciaColour);
+    const soffitFinish = soffitId === 'pfm' ? VENTED_SOFFIT
+      : (WTs.finishById && WTs.finishById(soffitId).id === soffitId ? soffitId : null);
     for (let i = 0; i < n; i += 1) {
       const kind = edges[i] || 'eave';
       if (kind !== 'eave' && kind !== 'gable') continue;
@@ -3054,7 +3202,7 @@
           const mids = (lo, hi) => st.filter(s2 => s2.t > lo + 1e-6 && s2.t < hi - 1e-6).map(s2 => s2.t);
           const outer = [oa, ...mids(oa, ob), ob].map(t => at(t, yAt(t), FASCIA_THICK_FT));
           const inner = [ia, ...mids(ia, ib), ib].map(t => at(t, yAt(t), overHere)).reverse();
-          out.push({ pts: [...outer, ...inner], kind: 'soffit', colour: fasciaColour, twoSided: true, finish: VENTED_SOFFIT, tex: soffitTex });
+          out.push({ pts: [...outer, ...inner], kind: 'soffit', colour: soffitColour, twoSided: true, ...(soffitFinish ? { finish: soffitFinish, tex: soffitTex } : {}) });
           counts.soffits = (counts.soffits || 0) + 1;
           return;
         }
@@ -3065,7 +3213,7 @@
           // the plate out in the eave's overhang stays above it.
           const yp = p.top - fasciaFt - SOFFIT_TUCK_FT, yq = q.top - fasciaFt - SOFFIT_TUCK_FT;
           out.push({ pts: [at(p.t, yp, FASCIA_THICK_FT), at(q.t, yq, FASCIA_THICK_FT), at(q.t, yq, overHere), at(p.t, yp, overHere)],
-            kind: 'soffit', colour: fasciaColour, twoSided: true, finish: VENTED_SOFFIT, tex: soffitTex });
+            kind: 'soffit', colour: soffitColour, twoSided: true, ...(soffitFinish ? { finish: soffitFinish, tex: soffitTex } : {}) });
         }
         // A RAKE'S SOFFIT STARTS UP ITS SLOPE from the eave's, which stays
         // level out to the board: the step between them is closed by a
@@ -3077,7 +3225,7 @@
             const yLo = eaveFootNear(e.t);
             if (!(yHi - yLo > 0.01)) return;
             out.push({ pts: [at(e.t, yLo, FASCIA_THICK_FT), at(e.t, yHi, FASCIA_THICK_FT), at(e.t, yHi, overHere), at(e.t, yLo, overHere)],
-              kind: 'soffit', colour: fasciaColour, twoSided: true });
+              kind: 'soffit', colour: soffitColour, twoSided: true });
           });
         }
         counts.soffits = (counts.soffits || 0) + 1;
@@ -3107,6 +3255,8 @@
         });
       });
       if (kind !== 'gable') continue;
+      // GABLE WALL OFF (jb, 30 Nov 2026): an open side, the rake board only.
+      if (G.roofGableOpen && G.roofGableOpen(roof, i)) continue;
       // The gable wall: on the wall line (the edge in by its overhang), from
       // the plate the roof bears on up to the underside of the roof.
       const over = Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))

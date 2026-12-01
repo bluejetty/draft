@@ -98,7 +98,7 @@ test('SPACE once closes the single slope ROOF outline on its first corner; the r
   await press(page, at, -1, 10);
   await hover(page, at, 15, 4);
   await page.keyboard.press(' ');
-  await expect(strip(page)).toContainText('SINGLE SLOPE ROOF made');
+  await expect(strip(page)).toContainText('SHED ROOF made');
   const roof = (await saved(page)).roofs[0];
   expect(ring(roof.points || roof.footprint)).toEqual([[-1, -2], [31, -2], [31, 10], [-1, 10]]);
   await arm(page, 'floor');

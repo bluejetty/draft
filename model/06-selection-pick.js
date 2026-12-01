@@ -966,6 +966,25 @@
     const fixture = fixtureAt(worldPt);
     return fixture && selection.some(entry => entry.item === fixture) ? fixture : null;
   };
+  // AN END OF A PICKED SHELF OR ROD, held like a wall's (jb, 30 Nov 2026:
+  // "click on the edge than move it paralell like moving a wall"): within
+  // BUILT_IN_END_PX of one of its end edges (FG.builtInEndGrips), inside the
+  // piece or just past it. { fixture, end } or null; the nearest wins.
+  const BUILT_IN_END_PX = 7;
+  const builtInEndAt = worldPt => {
+    const FG = window.DraftFixtureGeometry;
+    const G = window.DraftGeometry2D;
+    if (!FG?.builtInEndGrips || !G) return null;
+    const all = drawing?.walls || [];
+    let best = null;
+    selection.forEach(entry => {
+      FG.builtInEndGrips(all, entry.item).forEach(grip => {
+        const d = G.pointToSegment(worldPt, { start: grip.a, end: grip.b }).d * view.scale;
+        if (d <= BUILT_IN_END_PX && (!best || d < best.d)) best = { fixture: entry.item, end: grip.end, d };
+      });
+    });
+    return best;
+  };
   const fixtureAt = worldPt => {
     const FG = window.DraftFixtureGeometry;
     if (!FG) return null;
@@ -1886,6 +1905,16 @@
             ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
             ctx.restore();
           }
+          // ITS END GRIPS (jb, 30 Nov 2026), a shelf's or rod's: each end
+          // edge drawn heavy, the edge to press and drag like a wall's.
+          (FG?.builtInEndGrips ? FG.builtInEndGrips(drawing?.walls || [], item) : []).forEach(grip => {
+            const a = toS(grip.a), b = toS(grip.b);
+            ctx.save();
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            ctx.restore();
+          });
         }
         return;
       }

@@ -160,15 +160,19 @@ test('the thumb pad steers: a bit to the side turns you slowly as you walk on, r
   const yaw = await p.evaluate(() => DraftViewerWalk.walker.yaw);
   expect(yaw).toBeGreaterThan(180);
   expect(yaw).toBeLessThan(359);
-  // Let go and the turn settles out: two reads 300 ms apart agree (the
-  // eased tail can still creep a thousandth of a degree on a slow runner
-  // a second after letting go, so wait for it rather than a fixed second).
-  await p.waitForTimeout(1000);
-  await expect.poll(async () => {
-    const a = await p.evaluate(() => DraftViewerWalk.walker.yaw);
-    await p.waitForTimeout(300);
-    return Math.abs((await p.evaluate(() => DraftViewerWalk.walker.yaw)) - a);
-  }, { timeout: 5000 }).toBe(0);
+  // Let go and the turn settles out in about a second -- of WALK time,
+  // stepped here: the page's own frames each count at most 0.06 s (walk.js),
+  // so on a slow machine a second on the clock is less than a second of
+  // walking and the turn had not died away when it was read (CI, 30 Nov
+  // 2026). From right over (25 deg/s) the ease-out (PAD_TURN_EASE / 2) is
+  // under the 0.05 deg/s stop after about 1.2 s, so 1.5 s is allowed.
+  const settledAfter = secs => p.evaluate(secs => {
+    const W = DraftViewerWalk;
+    for (let t = 0; t < secs; t += 0.05) W.step(0.05);
+    return W.walker.yaw;
+  }, secs);
+  const settled = await settledAfter(1.5);
+  expect(await settledAfter(0.3)).toBe(settled);
   // D is still a plain sidestep: no turn.
   await p.evaluate(() => { DraftViewerWalk.walker.yaw = 0; });
   await p.keyboard.down('d');

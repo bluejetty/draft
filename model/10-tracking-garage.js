@@ -611,6 +611,25 @@
     }
     return out;
   };
+  // A ROOM'S EDGE SET DOWN (jb, 30 Nov 2026): a corner the push carried
+  // off that lands on a wall's node takes the node itself, and one on a
+  // wall's corner (an inside face corner, say) links to it, as a dragged
+  // corner does -- so the floor follows those walls again. Corners the
+  // push left alone are the same objects as before, links and all.
+  const ROOM_RELINK_FT = 0.01;
+  const roomEdgeRelink = (md, pts) => {
+    const kept = new Set(md.before.points);
+    const near = (p, v) => v && Math.abs(p.x - v.x) <= ROOM_RELINK_FT && Math.abs(p.z - v.z) <= ROOM_RELINK_FT;
+    const corners = md.magnet?.corners || [];
+    return pts.map(p => {
+      if (kept.has(p)) return p;
+      const wall = walls().find(w => near(p, w.start) || near(p, w.end));
+      if (wall) return near(p, wall.start) ? wall.start : wall.end;
+      const corner = corners.find(c => near(p, c));
+      const link = corner ? roomLinkAt(corner) : null;
+      return link ? { x: corner.x, z: corner.z, link } : p;
+    });
+  };
   // A LOOP PULLED ACROSS ITSELF IS TWO LOOPS (jb, 14 Nov 2026, from
   // ArchiCAD: "take one side and break it and pull it across and over the
   // other side edge ... it would split it into 2 shapes when i finish the

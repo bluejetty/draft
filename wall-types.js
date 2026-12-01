@@ -375,9 +375,22 @@ if (!window.DraftWallTypes) {
   //
   // A roof carries `fasciaFinish`; absent means PFM, the record rule every
   // finish on this file keeps (the default is stored as nothing).
+  //
+  // FASCIA MATERIAL (jb, 30 Nov 2026: "sometimes i will need the fascia to
+  // be a different material other than PFM, can PFM be default materia with
+  // white and black and other colors options as they are added"). The
+  // PAINTED boards (PFM, wood, fibre cement) carry their own colour list --
+  // add a colour to a material by adding a row here -- and are WHITE until
+  // a colour is picked; a board in a wall finish (stucco, siding...) wears
+  // that finish's own colour until one is picked.
+  const PAINTED_COLOURS = Object.freeze([['white', '#ffffff'], ['black', '#1f2022']]);
   const PFM_FINISH = Object.freeze({ id: 'pfm', label: 'Pre-Finished Metal (PFM)',
-    pattern: 'none', thicknessIn: 0, params: Object.freeze([]) });
-  const FASCIA_FINISHES = Object.freeze([PFM_FINISH, ...EXTERIOR_FINISHES]);
+    pattern: 'none', thicknessIn: 0, params: Object.freeze([]), painted: true, colours: PAINTED_COLOURS });
+  const WOOD_FASCIA = Object.freeze({ id: 'wood', label: 'Wood (painted)',
+    pattern: 'none', thicknessIn: 0, params: Object.freeze([]), painted: true, colours: PAINTED_COLOURS });
+  const FIBRE_FASCIA = Object.freeze({ id: 'fibre_cement', label: 'Fibre Cement Board',
+    pattern: 'none', thicknessIn: 0, params: Object.freeze([]), painted: true, colours: PAINTED_COLOURS });
+  const FASCIA_FINISHES = Object.freeze([PFM_FINISH, WOOD_FASCIA, FIBRE_FASCIA, ...EXTERIOR_FINISHES]);
   const DEFAULT_FASCIA_FINISH_ID = PFM_FINISH.id;
   const fasciaFinishById = id => FASCIA_FINISHES.find(f => f.id === id)
     || PFM_FINISH;
@@ -394,8 +407,25 @@ if (!window.DraftWallTypes) {
   // its finish (the elevations are ink and draw no colour).
   const FASCIA_COLOURS = Object.freeze([['white', '#ffffff'], ['black', '#1f2022']]);
   const DEFAULT_FASCIA_COLOUR = FASCIA_COLOURS[0][1];
-  const fasciaColourOf = roof => (typeof roof?.fasciaColor === 'string'
-    && /^#[0-9a-f]{6}$/i.test(roof.fasciaColor) ? roof.fasciaColor.toLowerCase() : DEFAULT_FASCIA_COLOUR);
+  const fasciaColourPickedOf = roof => (typeof roof?.fasciaColor === 'string'
+    && /^#[0-9a-f]{6}$/i.test(roof.fasciaColor) ? roof.fasciaColor.toLowerCase() : null);
+  const fasciaColourOf = roof => fasciaColourPickedOf(roof) || DEFAULT_FASCIA_COLOUR;
+  // The colours offered for a material: its own list, else the painted one.
+  const fasciaColoursFor = id => fasciaFinishById(id).colours || FASCIA_COLOURS;
+  // Is the board painted (WHITE until picked), or wearing a wall finish?
+  const fasciaPainted = id => !!fasciaFinishById(id).painted;
+  // SOFFIT MATERIAL (jb, 30 Nov 2026: "allow user to change soffit material
+  // (i need stucco for sure, get light and dark stucco)"). A roof carries
+  // `soffitFinish`; absent is the vented PFM soffit, in the fascia's
+  // colour. The stuccos are the wall table's own, so they match the walls.
+  const SOFFIT_FINISHES = Object.freeze([
+    Object.freeze({ ...PFM_FINISH, label: 'Pre-Finished Metal (PFM), vented' }),
+    ...['stucco', 'stucco_dark'].map(id => EXTERIOR_FINISHES.find(f => f.id === id)).filter(Boolean),
+    WOOD_FASCIA, FIBRE_FASCIA,
+  ]);
+  const DEFAULT_SOFFIT_FINISH_ID = PFM_FINISH.id;
+  const soffitFinishIdOf = roof => (typeof roof?.soffitFinish === 'string'
+    && SOFFIT_FINISHES.some(f => f.id === roof.soffitFinish)) ? roof.soffitFinish : DEFAULT_SOFFIT_FINISH_ID;
   const stockFinishById = id => EXTERIOR_FINISHES.find(f => f.id === id)
     || EXTERIOR_FINISHES.find(f => f.id === LEGACY_FINISH_IDS[id])
     || EXTERIOR_FINISHES.find(f => f.id === DEFAULT_FINISH_ID);
@@ -922,6 +952,12 @@ if (!window.DraftWallTypes) {
     FASCIA_COLOURS,
     DEFAULT_FASCIA_COLOUR,
     fasciaColourOf,
+    fasciaColourPickedOf,
+    fasciaColoursFor,
+    fasciaPainted,
+    SOFFIT_FINISHES,
+    DEFAULT_SOFFIT_FINISH_ID,
+    soffitFinishIdOf,
     FINISH_ANCHORS,
     DEFAULT_FINISH_ANCHOR,
     FINISH_NUDGE_FT,

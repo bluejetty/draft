@@ -601,7 +601,26 @@ if (!window.DraftFixtureGeometry) {
         ? { h: posOr(fixture.rodH, BUILT_IN_DEFAULTS.rodH), off: posOr(fixture.rodOff, BUILT_IN_DEFAULTS.rodOff) }
         : null;
     const panelH = kind === 'sidepanel' ? posOr(fixture.height, BUILT_IN_DEFAULTS.panelH) : 0;
-    return { kind, depth, thick, shelves, rod, panelH };
+    // ITS OWN SIDE PANELS (jb, 30 Nov 2026: "so it can have a 3/4" ply side
+    // self supporting 'wall' edge of cabinet from floor to 6' shelf 1'6 from
+    // wall. allow user to turn on or off the side panels for each side" --
+    // "Left & right"). A board the shelf's thickness at that end, inside its
+    // width, the piece's depth deep, from the floor to the top shelf's top.
+    // LEFT and RIGHT as the drafter stands in front of it.
+    const ends = SHELF_KINDS.includes(kind)
+      ? { left: fixture.panelL === true, right: fixture.panelR === true } : { left: false, right: false };
+    const endH = shelves.length ? Math.max(...shelves.map(sh => sh.h)) : 0;
+    return { kind, depth, thick, shelves, rod, panelH, ends, endH };
+  };
+  // WHICH END ALONG THE WALL each side panel stands at: the drafter in
+  // front of it has the wall's low end on the left when the piece stands on
+  // its wall's +side (sideGeometry's rule: left is (-F.z, F.x) for front F).
+  // { lo, hi } true where a panel stands.
+  const builtInPanelEnds = fixture => {
+    const parts = builtInParts(fixture);
+    if (!parts) return { lo: false, hi: false };
+    const leftIsLo = fixture.side !== -1;
+    return { lo: leftIsLo ? parts.ends.left : parts.ends.right, hi: leftIsLo ? parts.ends.right : parts.ends.left };
   };
 
   // WALL TO WALL (jb, 29 Nov 2026: "the shelf should go to both sidewalls
@@ -629,6 +648,39 @@ if (!window.DraftFixtureGeometry) {
     return [Math.max(0, a), Math.min(frame.len, b)];
   };
 
+  // ITS ENDS TAKE HOLD LIKE A WALL'S (jb, 30 Nov 2026: "CAN WE MAKE THE
+  // ENDs of the closet shelf/rod so i can click on it like a wall and extend
+  // or reduce the shelf to meet the wall (or where user chooses)" -- "like
+  // click on the edge than move it paralell like moving a wall"). A shelf or
+  // rod run on a wall has two end edges, back to front; each is a grip.
+  // [{ end: 'lo' | 'hi', a, b, along }] in world feet, `along` on the wall.
+  // None for a SIDE PANEL (its width is its 3/4") or a piece on no wall.
+  const BUILT_IN_END_KINDS = Object.freeze(['pantryshelf', 'closetshelf', 'rod']);
+  const builtInEndGrips = (walls, fixture) => {
+    if (!fixture || !BUILT_IN_END_KINDS.includes(fixture.kind) || fixture.wallId == null) return [];
+    const geo = fixtureGeometry(walls, fixture);
+    if (!geo?.frame || geo.wall?.id == null) return [];
+    return [['lo', geo.alongStart], ['hi', geo.alongEnd]].map(([end, along]) => ({
+      end, along, a: geo.frame.at(along, geo.backOff), b: geo.frame.at(along, geo.frontOff),
+    }));
+  };
+  // THE WALLS CROSSING `wall`, each as its two faces along it in feet,
+  // [[near, far], ...]: where a dragged end meets a wall, and the body it
+  // stops at rather than run through.
+  const crossFaces = (walls, wall) => {
+    const frame = wall && wallFrame(wall);
+    if (!frame) return [];
+    const out = [];
+    (walls || []).forEach(other => {
+      if (!other || other === wall || !other.start || !other.end) return;
+      if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      const hit = wallCross(wall, frame, other);
+      if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
+      out.push(facesAlong(frame, other, hit.along).sort((p, q) => p - q));
+    });
+    return out;
+  };
+
   // ITS FACE IN A SECTION OR ON OBJ / PROP's views, in INCHES, the shape
   // fixture-profiles.js traces: polylines [a, h, ...], `h` up from the
   // floor; FRONT with `a` centred on the piece, SIDE with `a` out from the
@@ -642,9 +694,19 @@ if (!window.DraftFixtureGeometry) {
     const rect = (x0, x1, y0, y1) => [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0];
     const t = parts.thick * 12;
     const polys = [];
+    // Its side panels, LEFT on the left of its front; the shelves run
+    // between them.
+    const endH = parts.endH * 12;
+    const inL = front && parts.ends.left ? t : 0, inR = front && parts.ends.right ? t : 0;
+    if (front) {
+      if (parts.ends.left) polys.push(rect(-widthIn / 2, -widthIn / 2 + t, 0, endH));
+      if (parts.ends.right) polys.push(rect(widthIn / 2 - t, widthIn / 2, 0, endH));
+    } else if (parts.ends.left || parts.ends.right) {
+      polys.push(rect(0, parts.depth * 12, 0, endH));
+    }
     parts.shelves.forEach(sh => {
       const top = sh.h * 12;
-      polys.push(front ? rect(-widthIn / 2, widthIn / 2, top - t, top) : rect(0, sh.d * 12, top - t, top));
+      polys.push(front ? rect(-widthIn / 2 + inL, widthIn / 2 - inR, top - t, top) : rect(0, sh.d * 12, top - t, top));
     });
     if (parts.kind === 'sidepanel') {
       polys.push(front ? rect(-widthIn / 2, widthIn / 2, 0, parts.panelH * 12)
@@ -676,6 +738,10 @@ if (!window.DraftFixtureGeometry) {
     builtInParts,
     builtInFace,
     builtInRunEnds,
+    builtInPanelEnds,
+    BUILT_IN_END_KINDS,
+    builtInEndGrips,
+    crossFaces,
     fireplaceParts,
     FIREPLACE_OPENING_FT,
     FIREPLACE_HEARTH_FT,

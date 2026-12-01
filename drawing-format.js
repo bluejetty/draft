@@ -668,6 +668,8 @@ if (!window.DraftDrawingFormat) {
     if ((kind === 'closetshelf' || kind === 'rod') && pos(fixture?.rodH) != null) out.rodH = pos(fixture.rodH);
     if (kind === 'closetshelf' && pos(fixture?.rodOff) != null) out.rodOff = pos(fixture.rodOff);
     if (kind === 'closetshelf' && fixture?.rodOn === false) out.rodOn = false;
+    if (WOOD_SHELF_KINDS.includes(kind) && fixture?.panelL === true) out.panelL = true;
+    if (WOOD_SHELF_KINDS.includes(kind) && fixture?.panelR === true) out.panelR = true;
     if (kind === 'sidepanel' && pos(fixture?.height) != null) out.height = pos(fixture.height);
     return out;
   };
@@ -1449,6 +1451,15 @@ if (!window.DraftDrawingFormat) {
             ? roof.edgeHeelIn.map(value => Math.min(48, Math.max(0, number(value, 0)))) : null;
           return heel && heel.some(v => v > 0) ? { edgeHeelIn: heel } : {};
         })()),
+        // GABLE WALL ON / OFF PER EDGE (jb, 30 Nov 2026: "yes on and off
+        // for those"). true = that gable edge is OPEN: its rake board only,
+        // no gable wall under it. Kept only when it matches the ring and
+        // opens something.
+        ...((() => {
+          const open = Array.isArray(roof?.edgeOpen) && roof.edgeOpen.length === points.length
+            ? roof.edgeOpen.map(value => value === true) : null;
+          return open && open.some(Boolean) ? { edgeOpen: open } : {};
+        })()),
         // RAISE HEEL FOR THE WHOLE ROOF (jb, 28 Nov 2026), inches, + or -.
         // Kept only when it moves the roof, clamped to what the roof allows.
         ...((() => {
@@ -1513,6 +1524,10 @@ if (!window.DraftDrawingFormat) {
         // ITS COLOUR (jb, 29 Nov 2026), '#rrggbb'; absent is white.
         ...(typeof roof?.fasciaColor === 'string' && /^#[0-9a-f]{6}$/i.test(roof.fasciaColor)
           ? { fasciaColor: roof.fasciaColor.toLowerCase() } : {}),
+        // ITS SOFFIT'S MATERIAL (jb, 30 Nov 2026), a word off wall-types'
+        // SOFFIT_FINISHES; absent is the vented PFM soffit.
+        ...(typeof roof?.soffitFinish === 'string' && /^[a-z0-9_-]{1,40}$/i.test(roof.soffitFinish)
+          ? { soffitFinish: roof.soffitFinish } : {}),
         // THE SETTINGS A PIECE KEEPS FOR ITSELF (jb, 15 Nov 2026: MAIN ROOF
         // and the SPECIAL CASE, model/15). Absent, the piece follows its
         // assembly's MAIN ROOF; the values themselves are on the record.
