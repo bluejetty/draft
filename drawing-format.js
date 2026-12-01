@@ -543,6 +543,15 @@ if (!window.DraftDrawingFormat) {
   // keeps the two lists the same).
   const DOOR_LEAF_DESIGNS = Object.freeze(['panel', 'halfglass']);
   // A swinging door's 2D OPEN ANGLE: 0 is shut, 175 is as far as it goes.
+  // A door's FROM FLOOR: how far its bottom sits off its floor, feet, up
+  // positive, held to four feet either way. Garage doors keep their own rule.
+  const DOOR_FROM_FLOOR_MAX_FT = 4;
+  const doorFromFloorFt = opening => {
+    if (!opening || opening.type !== 'door' || opening.garage === true) return 0;
+    const n = Number(opening.fromFloor);
+    if (!Number.isFinite(n) || Math.abs(n) < 1 / 96) return 0;
+    return Math.min(DOOR_FROM_FLOOR_MAX_FT, Math.max(-DOOR_FROM_FLOOR_MAX_FT, n));
+  };
   const DOOR_OPEN_ANGLE_DEFAULT = 90;
   const DOOR_OPEN_ANGLE_MAX = 175;
   const doorOpenAngleDeg = raw => {
@@ -628,6 +637,12 @@ if (!window.DraftDrawingFormat) {
         // to 0 closed" ... "lets go 175 fully open"). How far a swinging
         // leaf is drawn open on plan, in degrees. Only a door that changed it
         // carries the key; absent is the 90 every door has always had.
+        // FROM FLOOR (jb, 1 Dec 2026: the side door "needs to be down 14"" for
+        // a dropped landing -- "default at floor level but can move up and
+        // down"). Feet, up positive: the whole door moves, its head with it.
+        // Only a door that moved carries the key.
+        ...(isDoor && !isGarage && doorFromFloorFt(opening) !== 0
+          ? { fromFloor: doorFromFloorFt(opening) } : {}),
         ...(isDoor && !isGarage && doorOpenAngleDeg(opening?.openAngle) !== DOOR_OPEN_ANGLE_DEFAULT
           ? { openAngle: doorOpenAngleDeg(opening.openAngle) } : {}),
         // SHOW HEIGHT (Movie, 24 Oct): the door's mark says its height at the
@@ -3581,6 +3596,8 @@ if (!window.DraftDrawingFormat) {
     openingLook,
     resolveOpeningLook,
     doorOpenAngleDeg,
+    doorFromFloorFt,
+    DOOR_FROM_FLOOR_MAX_FT,
     DOOR_OPEN_ANGLE_DEFAULT,
     DOOR_OPEN_ANGLE_MAX,
     DOOR_DEFAULT_COLOURS,

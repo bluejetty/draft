@@ -785,6 +785,13 @@ if (!window.DraftCutView) {
   // showing ...) and usually there is one on exterior doors". An overhead
   // door takes none -- it seals to the slab.
   const DOOR_THRESHOLD_IN = 0.5;
+  // A door's FROM FLOOR (jb, 1 Dec 2026: the side door set 14" down for a
+  // dropped landing): feet, up positive; the whole door moves. 0 for a
+  // window, a garage door and every door that was never moved.
+  const doorRiseFt = f => {
+    const F = typeof window !== 'undefined' ? window.DraftDrawingFormat : null;
+    return F && F.doorFromFloorFt ? F.doorFromFloorFt(f) : 0;
+  };
   // ── AND THE BARE STRIP UNDER AN EXTERIOR DOOR ─────────────────────────
   //
   // Movie, 28 Sep, having just got the stone to run under his front door:
@@ -5159,7 +5166,9 @@ if (!window.DraftCutView) {
     if (opening) {
       const headFt = opening.headHeight > 0 ? opening.headHeight : 6 + 10 / 12;
       const sillFt = opening.sillHeight > 0 ? opening.sillHeight : 3;
-      gap = { lo: opening.type === 'window' ? bottom + sillFt : sill, hi: Math.min(bottom + headFt, top) };
+      const rise = opening.type === 'door' ? doorRiseFt(opening) : 0;
+      gap = { lo: opening.type === 'window' ? bottom + sillFt : Math.min(sill, bottom + rise),
+        hi: Math.min(bottom + rise + headFt, top) };
     }
     const STEPS = 48;
     const runs = [];
@@ -5262,10 +5271,11 @@ if (!window.DraftCutView) {
     // painter guessed at.
     const stands = opening.type === 'door' && crossing.garage && fdn
       ? garageFloorAt(env, fdn, crossing.garage, doorPoint(wall, opening))
-        + (opening.garage ? 0 : DOOR_THRESHOLD_IN / 12)
-      : bottom;
+        + (opening.garage ? 0 : DOOR_THRESHOLD_IN / 12) + doorRiseFt(opening)
+      : bottom + (opening.type === 'door' ? doorRiseFt(opening) : 0);
     const gapBottom = opening.type === 'door' ? stands : bottom + sillFt;
-    const gapTop = Math.min(bottom + headFt, top);
+    // FROM FLOOR moves the whole door, its head with it.
+    const gapTop = Math.min(bottom + headFt + (opening.type === 'door' ? doorRiseFt(opening) : 0), top);
     // Above the head (header + plates) and, for windows, below the sill.
     ctx.fillRect(x, Y(top), wid, (top - gapTop) * pxPerFt);
     sectionSlices(ctx, X, Y, pxPerFt, crossing, top, gapTop, C);
@@ -5300,6 +5310,24 @@ if (!window.DraftCutView) {
         ctx.fillRect(X(su) - stop / 2, Y(glassTop), stop, stop);
       });
     } else {
+      // A DOOR SET DOWN INTO THE FLOOR PACKAGE (FROM FLOOR, jb 1 Dec 2026):
+      // the rim is cut out across the wall's thickness where it stands, and
+      // the floor band ends at each face of the wall.
+      if (gapBottom < bottom - SAME_POINT_FT && Number.isFinite(level.floorBottom)) {
+        const lo = Math.max(gapBottom, level.floorBottom);
+        if (bottom - lo > SAME_POINT_FT) {
+          ctx.save();
+          ctx.fillStyle = C.ground;
+          ctx.fillRect(x, Y(bottom), wid, (bottom - lo) * pxPerFt);
+          ctx.strokeStyle = INK; ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, Y(bottom)); ctx.lineTo(x, Y(lo));
+          ctx.moveTo(x + wid, Y(bottom)); ctx.lineTo(x + wid, Y(lo));
+          ctx.stroke();
+          ctx.restore();
+          ctx.fillStyle = C.face;
+        }
+      }
       // A flat 1-3/4" slab door standing in the opening.
       const slabW = Math.max(1.5, (1.75 / 12) * pxPerFt);
       ctx.fillRect(X(u) - slabW / 2, Y(gapTop), slabW, (gapTop - gapBottom) * pxPerFt);
@@ -8676,7 +8704,7 @@ if (!window.DraftCutView) {
         if (ow <= 0) return;
         const head = f.headHeight > 0 ? f.headHeight : HEAD_FT;
         const sill = f.sillHeight > 0 ? f.sillHeight : SILL_FT;
-        const top = Math.min(floor + head, level.wallTop);
+        const top = Math.min(floor + head + (f.type === 'door' ? doorRiseFt(f) : 0), level.wallTop);
         // ── A DOOR STANDS ON WHAT IS ACTUALLY UNDER IT ──────────────────
         //
         // Movie, 26 Sep, on the elevation once the bucks were drawn: "why is
@@ -8706,8 +8734,9 @@ if (!window.DraftCutView) {
         // `f.garage` takes none.
         const buck = f.type === 'door' && face.garage
           ? bucks.find(b => b.id === f.id) : null;
+        const rise = f.type === 'door' ? doorRiseFt(f) : 0;
         const stands = buck
-          ? garageConcreteTop(env, fdn, face.garage) - buck.open : floor;
+          ? garageConcreteTop(env, fdn, face.garage) - buck.open + rise : floor + rise;
         const reaches = f.type !== 'door' ? floor + sill
           : stands + (f.garage ? 0 : DOOR_THRESHOLD_IN / 12);
         // ── AND IT REACHES BELOW ITS OWN WALL ONLY WHERE NOTHING IS IN
@@ -8901,7 +8930,7 @@ if (!window.DraftCutView) {
           };
           const knob = x => {
             const r = Math.max(1.5, 1.25 * IN);
-            const ky = Y(Math.min(floor + 3, (top + bottom) / 2));
+            const ky = Y(Math.min(floor + rise + 3, (top + bottom) / 2));
             ctx.moveTo(x + r, ky);
             ctx.arc(x, ky, r, 0, Math.PI * 2);
           };
@@ -8915,7 +8944,7 @@ if (!window.DraftCutView) {
             const G2 = geo();
             const parts = G2.doorLeafPartsFt((x1 - x0) / pxPerFt, (yb - yt) / pxPerFt, {
               leaf: G2.doorLeafOf(f), framed,
-              knobFt: Math.min(floor + 3, (top + bottom) / 2) - bottom });
+              knobFt: Math.min(floor + rise + 3, (top + bottom) / 2) - bottom });
             const px = x => (hingeOnLeft ? x0 + x * pxPerFt : x1 - x * pxPerFt);
             const py = y => yb - y * pxPerFt;
             parts.panels.forEach(r => {
@@ -8938,7 +8967,7 @@ if (!window.DraftCutView) {
           } else if (doorStyle === 'pocket') {
             // No knob: a recessed pull at the latch edge.
             const px = hingeLeft ? xr - 3 * IN : xl + 1 * IN;
-            const py = Y(Math.min(floor + 3, (top + bottom) / 2));
+            const py = Y(Math.min(floor + rise + 3, (top + bottom) / 2));
             seg(px, py - 3 * IN, px + 2 * IN, py - 3 * IN);
             seg(px + 2 * IN, py - 3 * IN, px + 2 * IN, py + 3 * IN);
             seg(px + 2 * IN, py + 3 * IN, px, py + 3 * IN);
@@ -8954,7 +8983,7 @@ if (!window.DraftCutView) {
             seg(xl - 2 * IN, trackY, xl - 2 * IN, yb);
             seg(xr + 2 * IN, trackY, xr + 2 * IN, yb);
             const bar = hingeLeft ? xr - 3 * IN : xl + 3 * IN;
-            const by = Y(Math.min(floor + 3, (top + bottom) / 2));
+            const by = Y(Math.min(floor + rise + 3, (top + bottom) / 2));
             seg(bar, by - 9 * IN, bar, by + 9 * IN);
           } else if (doorStyle === 'slide') {
             // A framed patio unit: two glass panels and the stile where
@@ -8965,13 +8994,13 @@ if (!window.DraftCutView) {
             frameLines(xl + 2 * IN, mid, 2 * IN);
             frameLines(mid, xr - 2 * IN, 2 * IN);
             const hx = hingeLeft ? mid - 3 * IN : mid + 3 * IN;
-            const hy = Y(Math.min(floor + 3, (top + bottom) / 2));
+            const hy = Y(Math.min(floor + rise + 3, (top + bottom) / 2));
             seg(hx, hy - 4 * IN, hx, hy + 4 * IN);
           } else if (doorStyle === 'bypass') {
             // Two slabs overlapping at the middle, a pull at each outer edge.
             seg(mid - 0.5 * IN, yt, mid - 0.5 * IN, yb);
             seg(mid + 0.5 * IN, yt, mid + 0.5 * IN, yb);
-            const py = Y(Math.min(floor + 3, (top + bottom) / 2));
+            const py = Y(Math.min(floor + rise + 3, (top + bottom) / 2));
             seg(xl + 3 * IN, py - 3 * IN, xl + 3 * IN, py + 3 * IN);
             seg(xr - 3 * IN, py - 3 * IN, xr - 3 * IN, py + 3 * IN);
           } else if (doorStyle === 'garden') {

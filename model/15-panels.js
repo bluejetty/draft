@@ -1697,6 +1697,20 @@
           row.append(name, input);
           box.append(row);
         }
+        // FROM FLOOR (jb, 1 Dec 2026, the side door over a dropped landing:
+        // "the door needs to be down 14"" -- "default at floor level but can
+        // move up and down"). The whole door moves, its head with it; minus
+        // is down. Elevations, sections and 3D all stand it there.
+        if (DF && DF.doorFromFloorFt) {
+          const MAX = DF.DOOR_FROM_FLOOR_MAX_FT || 4;
+          box.append(propField('FROM FLOOR', agreedOn(openings, o => DF.doorFromFloorFt(o)), feet => {
+            if (!(Math.abs(feet) <= MAX + 1e-9)) {
+              return `FROM FLOOR goes ${sizeText(MAX)} down (-) or up at most; 0 is on the floor.`;
+            }
+            applyToOpenings(openings, () => ({ fromFloor: Math.abs(feet) < 1 / 96 ? undefined : feet }));
+            return null;
+          }, refreshOpeningProps, { inches: true }));
+        }
         // SHOW HEIGHT (Movie, 24 Oct: "doors only mark WIDTH, but allow them
         // to add X 80"): the mark says the height on this door even at the
         // standard 80". Off the height is said only when it is not 80".
