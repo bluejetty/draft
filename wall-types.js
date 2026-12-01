@@ -675,6 +675,32 @@ if (!window.DraftWallTypes) {
     ...(Array.isArray(wall?.finishBands) ? wall.finishBands.map(b => b.finishId) : []),
   ].filter((id, i, all) => all.indexOf(id) === i));
 
+  // ── A SIDE FACE WITH ITS OWN FINISH (jb, 1 Dec 2026) ──────────────────
+  //
+  // jb, on the TIMBER covered entry between two 1 FT wing walls: "the
+  // exterior on the inside walls i can't grab", and chose (card, 1 Dec) to
+  // give each wing's inside face its OWN material. A wall record has one
+  // finish for all its faces; `sideFinishes` names a whole-face finish for
+  // one of its two long faces, by the side of its stored line (start to
+  // end): `left` is the face on the left normal (-dz, dx), `right` the other.
+  // Absent = the face wears the wall's own finish, bands and all.
+  const WALL_SIDES = Object.freeze(['left', 'right']);
+  const sideFinishOf = (wall, side) => {
+    const own = wall && wall.sideFinishes && typeof wall.sideFinishes === 'object'
+      ? wall.sideFinishes[side] : null;
+    return typeof own === 'string' && own ? own : null;
+  };
+  // The wall as that face wears it: its side finish over the whole face (no
+  // bands, colour or shapes of the wall's), or the wall itself.
+  const sideWall = (wall, side) => {
+    const id = sideFinishOf(wall, side);
+    if (!id) return wall;
+    const out = { ...wall, finish: id, finishBands: [], finishSpecials: [], cladSide: side };
+    delete out.finishColor;
+    delete out.heelFinish;
+    return out;
+  };
+
   // ── AND WHETHER THE BAND IS CAPPED ────────────────────────────────────
   //
   // Movie gave the test himself, in the same breath as the ledge: *"(if its not
@@ -966,6 +992,9 @@ if (!window.DraftWallTypes) {
     bandSpan,
     finishAtFt,
     finishesOnWall,
+    WALL_SIDES,
+    sideFinishOf,
+    sideWall,
     bandIsCapped,
   });
 })();

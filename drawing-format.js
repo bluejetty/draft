@@ -1033,6 +1033,14 @@ if (!window.DraftDrawingFormat) {
     // in EXT. FINISH, riding with the wall -- each point `s` feet along it
     // from its start and `h` feet above its floor. Any finish on the wall
     // table, or PFM.
+    // A SIDE FACE'S OWN FINISH (jb, 1 Dec 2026): `left` / `right` of the
+    // stored line, a whole-face finish. Absent = the wall's own.
+    const sides = {};
+    ['left', 'right'].forEach(side => {
+      const raw = wall?.sideFinishes && typeof wall.sideFinishes === 'object' ? wall.sideFinishes[side] : null;
+      const asked = legacy[raw] || raw;
+      if (ids.includes(asked)) sides[side] = asked;
+    });
     const specials = (Array.isArray(wall?.finishSpecials) ? wall.finishSpecials : []).map(sp => {
       const finishId = legacy[sp?.finishId] || sp?.finishId;
       if (!(ids.includes(finishId) || finishId === 'pfm')) return null;
@@ -1050,6 +1058,7 @@ if (!window.DraftDrawingFormat) {
       ...(gable ? { gableFinish: gable } : {}),
       ...(heel ? { heelFinish: heel } : {}),
       ...(specials.length ? { finishSpecials: specials } : {}),
+      ...(Object.keys(sides).length ? { sideFinishes: sides } : {}),
     };
   };
 

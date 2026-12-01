@@ -998,7 +998,13 @@
         const r = WT.bandRange ? WT.bandRange(band, lines) : null;
         if (r) cuts.push(r.lo, r.hi);
       });
-      return { lo: outLo ? outside : () => COLOURS.drywall, hi: outHi ? outside : () => COLOURS.drywall, cuts,
+      // A SIDE FACE WITH ITS OWN FINISH (jb, 1 Dec 2026, wall-types.js
+      // sideFinishes): `lo` is the right of the stored line, `hi` the left.
+      const ownSide = side => {
+        const id = WT.sideFinishOf ? WT.sideFinishOf(wall, side) : null;
+        return id ? () => finishColour(id, null) : outside;
+      };
+      return { lo: outLo ? ownSide('right') : () => COLOURS.drywall, hi: outHi ? ownSide('left') : () => COLOURS.drywall, cuts,
         outLo, outHi, lines, carried: wall };
     };
 
@@ -1074,11 +1080,15 @@
       if (PRINT || !frame || !paint || !WT || !WT.finishById) return;
       const lines = paint.lines;
       if (paint.carried) wall = paint.carried;
-      const bands = Array.isArray(wall.finishBands) ? wall.finishBands : [];
-      const specials = specialsOf(wall, floor);
       const E = frame.ends || { lo: [frame.t0, frame.t1], hi: [frame.t0, frame.t1] };
+      const asBuilt = wall;
       [['lo', 'hi', -1, paint.outLo], ['hi', 'lo', 1, paint.outHi]].forEach(([side, other, sg, out]) => {
         if (!out) return;
+        // A side with its own finish wears it over the whole face (lo is the
+        // right of the stored line, hi the left).
+        const wall = WT.sideWall ? WT.sideWall(asBuilt, side === 'hi' ? 'left' : 'right') : asBuilt;
+        const bands = Array.isArray(wall.finishBands) ? wall.finishBands : [];
+        const specials = specialsOf(wall, floor);
         const ta = E[side][0], tb = E[side][1];
         if (!(tb - ta > 0.05)) return;
         // Is each end an OUTSIDE corner (this face runs past the other)?

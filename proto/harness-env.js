@@ -315,6 +315,7 @@ function buildEnv(win, saved) {
       ...(wall?.heelFinish ? { heelFinish: wall.heelFinish } : {}),
       ...(Array.isArray(wall?.finishSpecials) && wall.finishSpecials.length
         ? { finishSpecials: wall.finishSpecials } : {}),
+      ...(wall?.sideFinishes ? { sideFinishes: wall.sideFinishes } : {}),
       // AND WHICH FACE THE LINE IS, for the same reason cut-view-env.js
       // carries it: the section stands the band inside the reference line,
       // and a mirror that drops the key makes every wall read centred.
