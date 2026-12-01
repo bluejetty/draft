@@ -4814,10 +4814,34 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
   // always carries it, so the reserve is always (what is there) + bearing and
   // the rule has no undefined case. A rule with an "and otherwise, nothing" in
   // it is a bug with a delay on it.
+  //
+  // RIGHT TO THE FACE OF THE WALL IT MEETS (jb, 1 Dec 2026: "lets allow the
+  // doors to slide right to the edge", windows "same", "the user can
+  // adjust"). Where another wall meets this end, the opening may go right up
+  // to that wall's face -- no carrier thickness, no bearing reserved: the
+  // drafter places it where the framing allows. The reserve is how far the
+  // face that looks down this wall stands off the end point, measured along
+  // this wall; a wall going on in line (a joint, not a corner) reserves
+  // nothing. A FREE END keeps the post and the bearing: nothing is there to
+  // be the edge.
   const openingEndReserveFt = (wall, point, bearingFt, { walls, thicknessFt }) => {
     const meeting = wallMeetingAt(wall, point, walls);
-    const carrier = meeting ? thicknessFt(meeting) : OPENING_FREE_END_POST_IN / 12;
-    return carrier + bearingFt;
+    if (!meeting) return OPENING_FREE_END_POST_IN / 12 + bearingFt;
+    const other = distance(wall.start, point) < distance(wall.end, point) ? wall.end : wall.start;
+    const len = distance(point, other);
+    const mlen = distance(meeting.start, meeting.end);
+    if (!(len > 1e-9) || !(mlen > 1e-9)) return 0;
+    const d = { x: (other.x - point.x) / len, z: (other.z - point.z) / len };
+    // The meeting wall's left normal, the side wallFaceOffsets measures to.
+    const mu = { x: (meeting.end.x - meeting.start.x) / mlen, z: (meeting.end.z - meeting.start.z) / mlen };
+    const n = { x: -mu.z, z: mu.x };
+    const c = d.x * n.x + d.z * n.z;
+    if (Math.abs(c) < 0.2) return 0;
+    const { startOff, endOff } = wallFaceOffsets(meeting, thicknessFt(meeting));
+    // Where the meeting wall's line runs through, relative to this end: the
+    // end is on that line, so the face is its offset away along the normal.
+    const face = c > 0 ? Math.max(startOff, endOff) : Math.min(startOff, endOff);
+    return Math.max(0, face / c);
   };
 
   // Keep the whole opening on the wall, with its bearing left at each end.

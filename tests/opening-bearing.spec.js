@@ -110,8 +110,9 @@ test('a wall too short for the opening plus both bearings refuses it', async ({ 
 });
 
 // THE POINT OF THE RULE: the reserve is read off the wall that MEETS this
-// one, not off a constant. A 2x4 partition is 2" thinner than the 6x6 post a
-// free end assumes, so an opening may sit 2" closer to it.
+// one, not off a constant. Since jb, 1 Dec 2026 ("lets allow the doors to
+// slide right to the edge", windows "same"), an opening may go right up to
+// that wall's face: no bearing at a met end. A free end keeps the post.
 test('the reserve comes from the wall at that end, not from the wall itself', async ({ page }) => {
   await open(page, base([
     wall('w', V(-10, 0), V(10, 0)),
@@ -119,8 +120,9 @@ test('the reserve comes from the wall at that end, not from the wall itself', as
   ]));
   const opening = await placeAtFarEnd(page);
 
-  // 3'-4 1/2" clear of the partition's centreline: its 3 1/2" plus 1 1/2".
-  expect(opening.offset).toBeCloseTo(20 - 1.5 - (STUD_2X4_FT + SHORT_BEARING_FT), 4);
+  // The partition is left-referenced on its line at x = 10, so its face looks
+  // down this wall 3 1/2" back from the end: the jamb stops right there.
+  expect(opening.offset).toBeCloseTo(20 - 1.5 - STUD_2X4_FT, 4);
   expect(opening.offset).toBeGreaterThan(20 - 1.5 - (POST_FT + SHORT_BEARING_FT) + 0.1);
   expect(POST_FT - STUD_2X4_FT).toBeCloseTo(2 / 12, 6);
   expect(STUD_2X6_FT).toBeCloseTo(POST_FT, 6);
