@@ -385,8 +385,13 @@
     box.step = '1';
     // The mark says the first leg as drawn, wider beside an exterior wall
     // (legWiden); the box edits the flight's own width under it.
+    // EACH FLIGHT ITS OWN (jb, 1 Dec 2026: "when i change middle landing
+    // width the bottom changes, should stay as is"): the figure's flight
+    // alone changes; the others stay where they are.
+    const leg = Number.isInteger(mark.leg) ? mark.leg : 0;
     const extra = Number.isFinite(mark.extraIn) ? mark.extraIn : (Number(mark.stair.legWiden?.[0]?.in) || 0);
-    box.value = String(Math.round((Number(mark.stair.widthFt) || 3) * 12 + extra));
+    const ownIn = window.DraftStairGeometry.stairFlightWidthFt(mark.stair, leg) * 12;
+    box.value = String(Math.round(ownIn + extra));
     box.style.cssText = `position:fixed;left:${clientX - 30}px;top:${clientY - 12}px;width:60px;z-index:60;`;
     let done = false;
     const settle = keep => {
@@ -394,7 +399,11 @@
       done = true;
       const value = box.value;
       box.remove();
-      if (keep) { setStairWidth(mark.stair, Number(value) - extra); showSelectionProps(); renderObjProp(); }
+      if (keep && Math.abs(Number(value) - Math.round(ownIn + extra)) > 1e-6) {
+        setStairFlightWidth(mark.stair, leg, Number(value) - extra);
+        showSelectionProps();
+        renderObjProp();
+      }
       paint();
     };
     box.addEventListener('keydown', ev => {

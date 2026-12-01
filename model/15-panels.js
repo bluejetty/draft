@@ -3193,6 +3193,16 @@
         const flightsIn = widIn - split.sepFt * 12;
         box.append(inchRow(`LANDING WIDTH (${across})`, 'landing width', widIn, '"',
           Math.ceil(flightsIn), Math.floor(flightsIn + 96), v => write({ uGapIn: Math.max(0, Math.round((v - flightsIn) * 8) / 8) })));
+        // THE SPARE BETWEEN THE LANDINGS (jb, 1 Dec 2026: "extra should go
+        // to the top and bottom landings even it out or allow the user to
+        // adjust that"): what the middle flight does not take, half to each
+        // landing unless set here -- the upper landing's share, the rest to
+        // the lower.
+        if (F.spareIn > 1e-6) {
+          const spare = Math.round(F.spareIn * 8) / 8;
+          box.append(inchRow('UPPER LANDING EXTRA', 'upper landing extra', F.upperExtraIn, `" OF ${spare}" (REST TO LOWER)`,
+            0, Math.floor(spare * 8) / 8, v => write({ upperLandExtraIn: v })));
+        }
       }
     }
 

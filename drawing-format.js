@@ -1888,6 +1888,17 @@ if (!window.DraftDrawingFormat) {
           && Number(stair[k]) <= 48 ? { ...o, [k]: Number(stair[k]) } : o), {})),
         ...(stair?.uGapIn != null && Number(stair.uGapIn) >= 0 && Number(stair.uGapIn) <= 96
           ? { uGapIn: Number(stair.uGapIn) } : {}),
+        // EACH FLIGHT ITS OWN WIDTH (jb, 1 Dec 2026): inches per leg after
+        // the top (an L's second flight; a U's middle and return flights),
+        // null where it is the stair's own; `upperLandExtraIn` the upper
+        // landing's share of a U's spare between its flights (half unset).
+        ...(Array.isArray(stair?.flightWidthIn) && stair.flightWidthIn.some(v => v != null && Number(v) >= 24 && Number(v) <= 120)
+          ? { flightWidthIn: [0, 1, 2].map(i => {
+            const v = stair.flightWidthIn[i];
+            return i > 0 && v != null && Number(v) >= 24 && Number(v) <= 120 ? Number(v) : null;
+          }) } : {}),
+        ...(stair?.upperLandExtraIn != null && Number(stair.upperLandExtraIn) >= 0 && Number(stair.upperLandExtraIn) <= 96
+          ? { upperLandExtraIn: Number(stair.upperLandExtraIn) } : {}),
         // CHANGE BOTH FLIGHTS (jb, 25 Nov 2026): an edit to this flight is
         // matched on the flights stacked over and under it. Written only when
         // set; absent (an older file) = this flight alone.
