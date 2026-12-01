@@ -172,3 +172,60 @@ test('before the Cloudflare setup it fails politely, in words', async ({ page })
   await expect(card.locator('[data-online-said]')).toContainText('Cloudflare setup');
   expect(errors).toEqual([]);
 });
+
+// ANOTHER TAB HAS THE DRAWING (jb, 1 Dec 2026: "having a problem saving
+// stuff"). A second MODEL.html tab held the edit lease; SAVE ONLINE said only
+// "The drawing was not saved here, so nothing was sent" and SAVE AS wrote no
+// file at all. Both now say why and carry TAKE OVER.
+const otherTabTakes = page => page.evaluate(() => window.SharedFileStore.claimLease(
+  'model-drawing', 'model', 'other-tab', { ttlMs: 60000, takeover: true }));
+
+// MUTATION: drop the holdsLease() check in saveOnline. The card goes back to
+// the old line and never offers TAKE OVER.
+test('SAVE ONLINE while another tab has the drawing says so, and TAKE OVER sends it', async ({ page }) => {
+  const { bucket } = await standInWorker(page);
+  await openWithPad(page, '3DBONES', BOX, { password: PASSWORD });
+  await expect(page.locator('body')).toHaveAttribute('data-lease-held', '1', { timeout: 8000 });
+  await otherTabTakes(page);
+  await expect(page.locator('body')).toHaveAttribute('data-lease-held', '0', { timeout: 8000 });
+  await expect(page.locator('[data-lease-banner]')).toBeVisible();
+
+  await page.locator('#file-online').click();
+  const card = page.locator('#save-online');
+  await expect(card.locator('[data-online-said]')).toContainText('open in another tab');
+  await card.locator('[data-online-name]').fill('timber');
+  await card.locator('[data-online-save-go]').click();
+  await expect(card.locator('[data-online-said]')).toContainText('nothing was saved or sent');
+  expect(bucket.has('timber')).toBe(false);
+
+  await card.locator('[data-online-take-over]').click();
+  await expect(card.locator('[data-online-said]')).toContainText('Saved online', { timeout: 8000 });
+  expect(bucket.has('timber')).toBe(true);
+  await expect(page.locator('body')).toHaveAttribute('data-lease-held', '1');
+  await expect(page.locator('[data-lease-banner]')).toBeHidden();
+});
+
+// MUTATION: drop `tell` from SAVE AS's save() call. The press goes quiet again.
+test('SAVE AS while another tab has the drawing says so, writes nothing, and TAKE OVER AND SAVE saves', async ({ page }) => {
+  await openWithPad(page, null);
+  await expect(page.locator('body')).toHaveAttribute('data-lease-held', '1', { timeout: 8000 });
+  await otherTabTakes(page);
+  await expect(page.locator('body')).toHaveAttribute('data-lease-held', '0', { timeout: 8000 });
+
+  let downloads = 0;
+  page.on('download', () => { downloads += 1; });
+  await page.evaluate(() => { delete window.showSaveFilePicker; });
+  await page.locator('#file-save-as').click();
+  await expect(page.locator('[data-save-as-toll]')).toContainText('open in another tab');
+  await page.locator('[data-save-as-go]').click();
+  const notice = page.locator('#notice');
+  await expect(notice).toContainText('This drawing is open in another tab');
+  await expect(notice).toContainText('Then press SAVE AS again.');
+  await page.waitForTimeout(300);
+  expect(downloads, 'no file for a save that did not happen').toBe(0);
+
+  await notice.locator('[data-notice-take-over]').click();
+  await expect(page.locator('body')).toHaveAttribute('data-lease-held', '1', { timeout: 8000 });
+  const lease = await page.evaluate(() => window.SharedFileStore.readLease('model-drawing', 'model'));
+  expect(lease.holderId).toBe(await page.evaluate(() => window.SharedFileStore.leaseHolderId()));
+});
