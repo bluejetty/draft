@@ -318,6 +318,15 @@ const CHECKS = [
       return [run(win, { fixtures }).filter(m => m.startsWith('fixture')).join(' '), 'fixture#xOn'];
     },
   },
+  {
+    label: 'a free island (no wall, its own host) draws on the floor plan only, not the floor layout',
+    fn: win => {
+      const fixtures = [{ id: 'xFree', levelId: 3, view: 'plan', layer: 'A-FIXT', wallId: null,
+        host: { start: { x: 0, z: 2 }, end: { x: 6, z: 2 } } }];
+      const on = viewId => run(win, { fixtures, viewId }).filter(m => m.startsWith('fixture')).join(' ');
+      return [`plan:${on('plan')} floor:${on('floor')}`, 'plan:fixture#xFree floor:'];
+    },
+  },
   // ── THE LAYER TABLE ──────────────────────────────────────────────────
   {
     label: 'a layer switched off takes its entities with it',
@@ -497,9 +506,14 @@ const MUTATIONS = [
   ['a fixture is filtered by view instead of by its host wall',
     s => s.replace(`      const drawn = list(env.fixtures)
         .filter(fixture => fixture.levelId === levelId
-          && (wallById.has(fixture.wallId) || (fixture.wallId == null && fixture.host)) && shows(fixture.layer)
+          // A FREE PIECE (no wall, \`host\`) is a FLOOR PLAN piece: not on the
+          // FLOOR LAYOUT (jb, 1 Dec 2026), as one on a wall goes by its wall.
+          && (wallById.has(fixture.wallId) || (fixture.wallId == null && fixture.host && (!hasLayerViews || viewId == null || viewId === 'plan')))
+          && shows(fixture.layer)
           && !off(fixture.layer || 'A-FIXT'));`,
     '      const drawn = pick(env.fixtures).filter(fixture => shows(fixture.layer));')],
+  ['a free piece draws on every layer view again',
+    s => s.replace("fixture.host && (!hasLayerViews || viewId == null || viewId === 'plan')))", 'fixture.host))')],
   ['a layer the view does not carry is drawn anyway',
     s => s.replace("      if (carried && layerId != null && layerId !== '' && !carried.has(layerId)) return false;", '')],
   ['the view list gates by presence rather than by membership',

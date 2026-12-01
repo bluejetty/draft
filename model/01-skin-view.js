@@ -991,8 +991,16 @@
   const fixtures = () => {
     const shown = new Set(walls().map(w => w.id));
     return (drawing?.fixtures || [])
-      // A FIXTURE KEPT WHEN ITS WALL WENT (`host`) shows on its own level.
-      .filter(fx => onActiveLevel().byLevel(fx) && (fx.wallId == null ? !!fx.host : shown.has(fx.wallId)));
+      // A FIXTURE KEPT WHEN ITS WALL WENT (`host`), or an island pulled free
+      // of its wall, shows on its own level's FLOOR PLAN only -- not on the
+      // FLOOR LAYOUT or any other layer view of it (jb, 1 Dec 2026: "the
+      // ISLAND shouldn't show on the MAIN FLOOR LAYOUT - should only show on
+      // the FLOOR PLAN"), as a piece on a wall does by its wall.
+      .filter(fx => {
+        const f = onActiveLevel();
+        if (!f.byLevel(fx)) return false;
+        return fx.wallId == null ? !!fx.host && f.onPlan({ view: 'plan' }) : shown.has(fx.wallId);
+      });
   };
   // CUTS TAKE NO LEVEL FILTER, and that is the bone's rule rather than an
   // omission here. _drawCuts2D (MODEL.dc.html:7432) is called ungated -- no

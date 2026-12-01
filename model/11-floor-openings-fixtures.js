@@ -2626,9 +2626,11 @@
     const active = onActiveLevel();
     const width = Number(kind.widthFt) || 1;
     const id = newDrawingItemId('fixture');
+    // A FIXTURE IS A FLOOR PLAN PIECE, whichever layer view it was pressed
+    // on (drawing-format.js reads every one back as 'plan').
     const host = { id: `free:${id}`, start: { x: at.x - width, y: 0, z: at.z }, end: { x: at.x + width, y: 0, z: at.z },
-      wallType: 'stud_2x4', refLine: 'center', levelId: active.levelId, view: active.viewId || 'plan' };
-    const record = { id, wallId: null, host, levelId: active.levelId, view: active.viewId || 'plan',
+      wallType: 'stud_2x4', refLine: 'center', levelId: active.levelId, view: 'plan' };
+    const record = { id, wallId: null, host, levelId: active.levelId, view: 'plan',
       kind: kind.id, layer: FIXTURE_LAYER, offset: width, width, depth: kind.depthFt, side: 1, ...newIslandKeys(kind.id) };
     // CENTRED ON THE PRESS: its line moved by however far the piece's middle
     // stands off it.
