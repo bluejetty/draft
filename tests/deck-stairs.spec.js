@@ -191,10 +191,12 @@ test('DECK STAIR: it saves and opens again key for key; a file without any write
 
 test('DECK STAIR on the elevations: the flight and the pad, in front of the house wall on its side', async ({ page }) => {
   const seen = {};
+  const overDeck = {};
   for (const id of ['E1', 'E2', 'E3', 'E4']) {
     await open(page, `cut:${id}`, WITH_STAIR);
     await expect.poll(() => attr(page, 'data-deck-stairs-elev')).not.toBeNull();
     seen[id] = await attr(page, 'data-deck-stairs-elev');
+    overDeck[id] = await attr(page, 'data-deck-stairs-over-deck');
     await shot(page, `4-elevation-${id}`);
   }
   for (const id of ['E1', 'E2', 'E3', 'E4']) {
@@ -209,6 +211,12 @@ test('DECK STAIR on the elevations: the flight and the pad, in front of the hous
   // none is.
   expect(seen.E2[0].behindFoundation).toBeGreaterThan(0);
   expect(seen.E4[0].behindFoundation).toBe(0);
+  // Coming toward you (E4), the stair's top -- its nosing board, backer
+  // and the stringers' heads -- stands in front of the deck's band and is
+  // laid back over it after the deck pass (jb, 1 Dec 2026, TIMBER E3);
+  // round the back nothing of it is in front of the deck.
+  expect(overDeck.E4).toBeGreaterThan(0);
+  expect(overDeck.E2 ?? 0).toBe(0);
   // From the side the flight and pad run out from the deck; end on, 4' across.
   const widths = Object.values(seen).map(([s]) => Math.round((s.hi - s.lo) * 12) / 12).sort((a, b) => a - b);
   expect(widths[0]).toBeCloseTo(4, 3);
