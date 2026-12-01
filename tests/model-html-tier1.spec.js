@@ -600,6 +600,8 @@ test.describe('MODEL.html tier 1', () => {
       // disagreeing about what a lock does. No dependency of its own; it is
       // arithmetic over ids and points.
       './level-lock.js', './stair-geometry.js',
+      // DECK STAIR's record and numbers (jb, 30 Nov 2026), deck-stairs.js.
+      './deck-stairs.js',
       // A STAIR BY HAND (Movie, 25 Oct): the downward record for a press, an
       // aim, a shape and UP or DOWN. Pure, beside the geometry it reads.
       './stair-place.js',
@@ -706,6 +708,8 @@ test.describe('MODEL.html tier 1', () => {
       './model/24-ground.js',
       // RAILING: deck guards and stair handrails (jb, 30 Nov 2026).
       './model/25-railings.js',
+      // DECK STAIR: off a deck's edge to a concrete pad (jb, 30 Nov 2026).
+      './model/26-deck-stairs.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT

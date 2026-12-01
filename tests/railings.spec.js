@@ -35,7 +35,7 @@ const W = (page, x, z) => page.evaluate(([x, z]) => {
 }, [x, z]);
 const clickAt = async (page, x, z) => { await page.mouse.click(...await W(page, x, z)); await page.waitForTimeout(150); };
 const save = async page => { await page.locator('#save').click(); await h.waitForSaved(page); return h.savedDrawing(page); };
-const rails = page => page.evaluate(() => (drawing.railings || []).map(r => ({ ...r })));
+const rails = page => page.evaluate(() => ((typeof drawing !== 'undefined' && drawing && drawing.railings) || []).map(r => ({ ...r })));
 const pick = (page, ids) => page.evaluate(ids => {
   setSelection(drawing.railings.filter(r => ids.includes(r.id)).map(item => ({ type: 'railing', item })));
   showSelectionProps();

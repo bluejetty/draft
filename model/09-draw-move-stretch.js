@@ -85,6 +85,9 @@
     // it ... didn't work"): standing on no wall, it has nothing to turn with.
     if (type === 'fixture' && item.wallId == null && item.host?.start && item.host?.end) return [item.host.start, item.host.end];
     if (type === 'fixture' || type === 'fenestration') return [];
+    // A DECK STAIR rides its deck's edge (model/26): dragged along it, never
+    // turned or carried by a move of its own.
+    if (type === 'deckstair') return [];
     if (type === 'roomtag') return [item.at, ...(roomShapeOf(item) || [])].filter(Boolean);
     if (type === 'note') return [item.anchor, item.text].filter(Boolean);
     if (type === 'column') return item.point ? [item.point] : [];

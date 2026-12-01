@@ -97,6 +97,8 @@
           .map(line => ({ ...line, own })));
       } catch (e) { /* a stair that will not lay out carries no rail */ }
     });
+    // A DECK STAIR (model/26) going down from this storey's deck to its pad.
+    try { out.push(...(window.ModelDeckStairs?.nosingLinesOn?.(levelId) || []).map(line => ({ ...line, own: false }))); } catch (e) { /* none */ }
     return out;
   };
   // `ownToo`: a stair going DOWN from this floor counts. A GUARD drawn
@@ -346,8 +348,26 @@
     }
     return false;
   };
+  // An edge a DECK STAIR leaves from is open only either side of the stair.
+  const besideStairs = (levelId, [a, b]) => {
+    let gaps = [];
+    try { gaps = window.ModelDeckStairs?.gapsOn?.(levelId, a, b) || []; } catch (e) { gaps = []; }
+    if (!gaps.length) return [[a, b]];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const at = t => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+    const pieces = [];
+    let from = 0;
+    gaps.sort((p, q) => p[0] - q[0]).forEach(([t0, t1]) => {
+      if ((t0 - from) * len > 0.25) pieces.push([at(from), at(t0)]);
+      from = Math.max(from, t1);
+    });
+    if ((1 - from) * len > 0.25) pieces.push([at(from), b]);
+    return pieces;
+  };
   const openEdges = (levelId, deck) => edgesOf(deck)
-    .filter(([a, b]) => !edgeOnHouse(levelId, a, b) && !edgeRailed(levelId, a, b));
+    .filter(([a, b]) => !edgeOnHouse(levelId, a, b))
+    .flatMap(edge => besideStairs(levelId, edge))
+    .filter(([a, b]) => !edgeRailed(levelId, a, b));
   const needsGuard = (levelId, deck) => (deckHeights(levelId).get(deck) ?? 0) > RL().GUARD_OVER_FT + 1e-6;
   const guardWarnings = () => {
     if (!viewOk()) return [];

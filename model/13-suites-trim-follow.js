@@ -1400,6 +1400,8 @@
     || (activeTool === 'stretch' && !!stretchState.a)
     // A STAIR FROM ITS FIRST STEP, at its real length.
     || (activeTool === 'stair' && !!stairHand.at)
+    // A DECK STAIR's ghost on the deck edge under the hand (model/26).
+    || activeTool === 'deckstair'
     // A POINTER's leader, from the thing tapped to wherever the text will go.
     || planNoteInHand()
     // OFFSET, MIRROR, ROTATE, FILLET from their first press (model/18): the

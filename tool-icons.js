@@ -56,6 +56,9 @@ if (!window.DraftToolIcons) {
     // balusters between.
     railing: '<path d="M3 21V5M21 21V5" stroke-width="2.2" /><path d="M3 7h18M3 17h18" />'
       + '<path d="M7 7v10M11 7v10M15 7v10M18.5 7v10" stroke-width="1" />',
+    // DECK STAIR (jb, 30 Nov 2026): the deck's edge at the top, three steps
+    // down, and the pad on the ground.
+    deckstair: '<path d="M2 6h6v4h4v4h4v4h3" /><path d="M14 21h8" stroke-width="2.4" />',
     // SITE PLAN (jb, 9 Nov: "make it look like a site plan"): the lot line
     // dot-dashed the way the plan draws it, the house footprint inside with
     // its gable, and a north arrow in the corner.
@@ -104,6 +107,7 @@ if (!window.DraftToolIcons) {
     stair: 'place a stair',
     fixture: 'place a fixture',
     railing: 'draw a deck or stair railing',
+    deckstair: 'put a stair down off a deck edge, with its concrete pad',
     siteplan: 'size the lot, draw it, or bring a site plan in',
     ceiling: 'draw trays, vaults and bulkheads on the CEILING plan',
     outline: 'trace the house outline',

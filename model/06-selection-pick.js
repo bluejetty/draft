@@ -392,6 +392,10 @@
         if (geo) out.push({ type: 'fixture', item, parts: [geo.corners, ...(geo.decks || [])] });
       });
     }
+    if (filterAllows('deckstair')) (window.ModelDeckStairs?.list() || []).forEach(item => {
+      const ring = window.ModelDeckStairs.footprintOf(item);
+      if (ring) out.push({ type: 'deckstair', item, parts: [ring] });
+    });
     if (filterAllows('stair')) {
       const levels = stairLevels();
       stairs().forEach(item => out.push({ type: 'stair', item, parts: stairRings(item, levels) }));
@@ -1560,6 +1564,11 @@
     }
     // A STAIR BEATS THE FLOOR IT STANDS IN, which would otherwise take every
     // click inside the stairwell.
+    // A DECK STAIR (jb, 30 Nov 2026), model/26: its flight and its pad.
+    if (filterAllows('deckstair')) {
+      const deckStair = window.ModelDeckStairs?.at(worldPt);
+      if (deckStair && take({ type: 'deckstair', item: deckStair })) return out;
+    }
     if (filterAllows('stair')) {
       const stair = stairAt(worldPt);
       if ((stair) && take({ type: 'stair', item: stair })) return out;

@@ -5561,6 +5561,9 @@
     // A RAILING (jb, 30 Nov 2026): GUARD / HANDRAIL, WOOD / METAL, heights,
     // balusters, posts and rails (model/25).
     railing: items => window.ModelRailings?.panel(items) || null,
+    // A DECK STAIR (jb, 30 Nov 2026): width, risers, open / closed, the pad
+    // and the ground under it (model/26).
+    deckstair: items => window.ModelDeckStairs?.panel(items) || null,
     // A NOTE'S LOOK (jb, 10 Nov): pointer, its line and end, text size and
     // font, node, justification, turn, box.
     note: items => (items.length ? { title: 'NOTE', node: notePropsNode(items) } : null),

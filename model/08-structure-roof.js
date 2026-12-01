@@ -1320,6 +1320,8 @@
     // A HOLE CUT IN A FLOOR OR ROOF BY HAND (model/11 commitHole): picked
     // from inside it, deleted alone. Not copied: it is bound to its host.
     hole: 'surfaceOpenings',
+    // A DECK STAIR (jb, 30 Nov 2026), model/26: deleted like the rest.
+    deckstair: 'deckStairs',
   });
 
   // HELD BY COPY ONLY WHERE A PASTE CAN LAND IT. A fixture rides a wall by
@@ -1351,6 +1353,8 @@
   const NOT_COPIED = new Set(['roomtag']);
   // A HOLE CUT BY HAND is bound to its floor or roof by id: not carried.
   NOT_COPIED.add('hole');
+  // A DECK STAIR is bound to its deck's edge: not carried.
+  NOT_COPIED.add('deckstair');
 
   // DELETE A POINT, NOT THE LINE (Movie, 20 Oct): "rather than the dimension
   // line disappearing only that 'point' will no longer be measured and the

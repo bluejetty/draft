@@ -966,6 +966,9 @@
       elevationMarks: name => (drawing?.elevationMarks || []).filter(m => m.cut === name),
       // EVERY LEVEL'S STAIRS, not the active level's: a section cuts them all.
       stairs: () => drawing?.stairs || [],
+      // EVERY DECK STAIR (jb, 30 Nov 2026), for the elevations and sections
+      // (model/26-deck-stairs.js, deck-stairs.js).
+      deckStairs: () => drawing?.deckStairs || [],
       // EVERY LEVEL'S FIXTURES, for the bath pieces a section looks at.
       fixtures: () => drawing?.fixtures || [],
       // EVERY LEVEL'S RAILINGS (jb, 30 Nov 2026), for the elevations and
@@ -2517,6 +2520,9 @@
         // THE RAILINGS (jb, 30 Nov 2026), model/25: over the stairs and the
         // deck they stand on, and a deck's GUARD NEEDED edges.
         window.ModelRailings?.paint(ctx);
+        // THE DECK STAIRS (jb, 30 Nov 2026), model/26: off the deck's edge
+        // down to their concrete pads.
+        window.ModelDeckStairs?.paint(ctx);
         // ── BEAMS AND COLUMNS ON TOP (jb, 28 Nov 2026: "can you bring the
         // BEAM and columns to the top layer") ─────────────────────────────
         // A beam running along a stairwell was buried under the stair's

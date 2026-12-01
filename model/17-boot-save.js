@@ -187,6 +187,10 @@
       // opened and saved untouched comes back key for key (model/25).
       ...(parsed.railings !== undefined && F.railings
         ? { railings: F.railings(parsed.railings, levelIds, { drops: refusedItems.railings }) } : {}),
+      // DECK STAIRS (jb, 30 Nov 2026), only when the file has them, so a
+      // drawing opened and saved untouched comes back key for key (model/26).
+      ...(parsed.deckStairs !== undefined && F.deckStairs
+        ? { deckStairs: F.deckStairs(parsed.deckStairs, levelIds) } : {}),
     };
     if (WT.adoptFinishSettings) WT.adoptFinishSettings(drawing);
     adoptNotes();

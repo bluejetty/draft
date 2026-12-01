@@ -743,7 +743,7 @@
     const stack = CV.sectionLevelStack(env);
     const faces = [];
     const counts = { walls: 0, foundationWalls: 0, floors: 0, roofs: 0, gables: 0, fascia: 0,
-      windows: 0, doors: 0, stairs: 0, decks: 0, holograms: 0, beams: 0, posts: 0 };
+      windows: 0, doors: 0, stairs: 0, deckStairs: 0, decks: 0, holograms: 0, beams: 0, posts: 0 };
     if (!stack) return { faces, stack: null, counts, groups: [], bounds: boundsOf(faces) };
 
     const fdn = stack.foundation;
@@ -1675,6 +1675,23 @@
       if (group) { counts.stairs += 1; mark(n0, group); }
     });
 
+    // ── DECK STAIRS (jb, 30 Nov 2026) ────────────────────────────────────
+    // "a 'special' set of stairs for the exterior that i can put on the edge
+    // of the deck ... a 4x4 conc pad that sits 1" above grade ... make the
+    // material default the deck wood colour". The same solids the elevations
+    // and sections draw (cut-view.js deckStairBuilds, deck-stairs.js): the
+    // treads (WALK steps down them), the 2x12 stringers' saw-tooth, closed
+    // risers when asked, all in the deck's wood; the pad in concrete.
+    if (CV.deckStairBuilds && window.DraftDeckStairs) {
+      let builds = [];
+      try { builds = CV.deckStairBuilds(env, stack); } catch (e) { builds = []; }
+      builds.forEach(build => {
+        const n0 = faces.length;
+        try { buildDeckStair(build, faces); } catch (e) { faces.length = n0; return; }
+        if (faces.length > n0) { counts.deckStairs += 1; mark(n0, `L${build.stair.levelId}`); }
+      });
+    }
+
     // ── RAILINGS (jb, 30 Nov 2026) ───────────────────────────────────────
     const railFrom = faces.length;
     buildRailings(env, stack, faces, counts);
@@ -2512,6 +2529,21 @@
       if (t >= -1e-6 && sv >= -1e-6 && sv <= 1 + 1e-6) best = Math.min(best, Math.max(0, t));
     });
     return Number.isFinite(best) && best <= 0.5 ? best : 0;
+  }
+
+  // A DECK STAIR's solids as faces (deck-stairs.js solids): boxes stood up
+  // as prisms, each stringer's (u, y) saw-tooth across its 1 1/2".
+  const DECK_STAIR_KIND = { tread: 'stair', riser: 'riser', pad: 'slab', stringer: 'stringer' };
+  function buildDeckStair({ stair, solids }, out) {
+    const DS = window.DraftDeckStairs;
+    const F = DS.frame(stair);
+    const at3 = (u, v, y) => { const p = F.at(u, v); return { x: p.x, y, z: p.z }; };
+    solids.forEach(sol => {
+      const kind = DECK_STAIR_KIND[sol.part] || 'stair';
+      const colour = sol.part === 'pad' ? COLOURS.slab : COLOURS.deck;
+      if (sol.type === 'box') prism(sol.ring.map(p => ({ x: p.x, z: p.z })), sol.y0, sol.y1, kind, colour, out);
+      else extrudeProfile(sol.prof, at3, sol.v0, sol.v1, kind, colour, out);
+    });
   }
 
   function buildStair(stair, stack, levelById, SG, out, holes = []) {

@@ -532,6 +532,7 @@
       return `DIM ${ftIn(Math.hypot(dx, dz))}`;
     }
     if (hit.type === 'stair') return 'STAIR';
+    if (hit.type === 'deckstair') return 'DECK STAIR -- press and drag along the deck';
     if (hit.type === 'shape') return 'SHAPE';
     if (hit.type === 'hole') return 'OPENING';
     if (hit.type === 'ground') return 'GROUND';
@@ -671,6 +672,8 @@
     // STAIR, BY HAND (Movie, 25 Oct): the first step, then the way it runs
     // (stairHandPress). AUTO STAIR stays in its properties panel.
     if (activeTool === 'stair') { stairHandPress(at); return; }
+    // DECK STAIR (jb, 30 Nov 2026), model/26: one click on a deck's edge.
+    if (activeTool === 'deckstair') { window.ModelDeckStairs?.place(at); return; }
     if (activeTool === 'cut') { cutPress(at); return; }
     if (activeTool === 'stretch') { stretchPress(at); return; }
     // THE CLASSIC EDITS (18-draft-commands.js): OFFSET, MIRROR, ROTATE
@@ -725,6 +728,16 @@
       const post = window.ModelRailings.postGrab(at);
       if (post) {
         moveDrag = { kind: 'railpost', ...post, grab: at, sx: e.clientX, sy: e.clientY, active: false };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    // A PICKED DECK STAIR (jb, 30 Nov 2026), model/26: a press on it slides
+    // it along its deck's edges.
+    if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelDeckStairs) {
+      const held = window.ModelDeckStairs.grab(at);
+      if (held) {
+        moveDrag = { kind: 'deckstair', ...held, grab: at, sx: e.clientX, sy: e.clientY, active: false };
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -1217,6 +1230,7 @@
         const raw = toWorld(e.clientX - rect.left, e.clientY - rect.top);
         if (md.kind === 'groundpt') { window.ModelGround.pointDragTo(md, raw); paint(); return; }
         if (md.kind === 'railpost') { window.ModelRailings.postDragTo(md, raw); paint(); return; }
+        if (md.kind === 'deckstair') { window.ModelDeckStairs.dragTo(md, raw); paint(); return; }
         if (md.kind === 'gablewall') { gableWallDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'roofend') { roofEndDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'beamend') {
@@ -1859,6 +1873,14 @@
         moveDrag = null;
         if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         if (md.active) window.ModelRailings.postDragEnd(md);
+        paint();
+        return;
+      }
+      // A DECK STAIR slid along its deck (model/26), or only pressed.
+      if (md.kind === 'deckstair') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        if (md.active) window.ModelDeckStairs.dragEnd(md);
         paint();
         return;
       }
