@@ -2961,7 +2961,25 @@ if (!window.DraftRender2D) {
         ctx.fill(); ctx.stroke();
         underCounter(() => rect(a0, a1, cBack, cFront));
       }
-      if (r.wall > 0) underCounter(() => rect(a0, a1, cFront, cFront + dirC * r.wall));
+      if (r.wall > 0) {
+        // THE PONY WALL READS AS A WALL (jb, 1 Dec 2026: "should be an
+        // actual pony wall"): hatched like a cut wall, light, inside its
+        // dotted faces, the cabinet's back against it.
+        const pts = [P(a0, cFront), P(a1, cFront), P(a1, cFront + dirC * r.wall), P(a0, cFront + dirC * r.wall)];
+        ctx.save();
+        rect(a0, a1, cFront, cFront + dirC * r.wall);
+        ctx.clip();
+        const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const step = Math.max(3, Math.min(8, pxPerFt * r.wall / 2));
+        ctx.lineWidth = 0.6;
+        ctx.globalAlpha *= 0.55;
+        ctx.beginPath();
+        for (let k = x0 - (y1 - y0); k < x1; k += step) { ctx.moveTo(k, y1); ctx.lineTo(k + (y1 - y0), y0); }
+        ctx.stroke();
+        ctx.restore();
+        underCounter(() => rect(a0, a1, cFront, cFront + dirC * r.wall));
+      }
       const FGs = window.DraftFixtureGeometry;
       const sinkKind = FGs && FGs.islandSinkOf ? FGs.islandSinkOf(fixture) : null;
       if (sinkKind) dropInSink(a0, a1, cMin, cMax, sinkKind);
