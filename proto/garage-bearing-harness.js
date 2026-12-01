@@ -3567,9 +3567,15 @@ const MUTATIONS = [
   ['an exterior door is clad straight past its threshold, with no bare strip',
     src => src.replace("        if (opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage) {",
       "        if (false && opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage) {")],
+  // AND THE STRIP NOW STOPS AT THE CLADDING'S FOOT (jb, 1 Dec 2026), which
+  // on a garage wall is above the slab its doors stand on -- so the garage
+  // gate alone no longer shows. The mutant lifts both: the strip on a garage
+  // door, hung down over its slab.
   ['a GARAGE door gets the strip too, on a slab with no deck coming to it',
     src => src.replace("        if (opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage) {",
-      "        if (opts && opts.finishes && f.type === 'door') {")],
+      "        if (opts && opts.finishes && f.type === 'door') {")
+      .replace('          const stop = Math.max(bare, clad);', '          const stop = bare;')
+      .replace('            if (bare >= clad) {', '            if (true) {')],
   // HUNG OFF THE WALL'S FLOOR AGAIN rather than off the door's own bottom.
   // On a house door that is half an inch, which is the threshold -- small,
   // and it is the whole difference between a strip that follows a door up a
