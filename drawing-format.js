@@ -1842,7 +1842,7 @@ if (!window.DraftDrawingFormat) {
         ...(shape === 'U' && Number.isInteger(Number(stair?.midRisers)) && Number(stair?.midRisers) > 0
           ? { midRisers: Number(stair.midRisers) } : {}),
         auto: stair?.auto === true,
-        ...(Number.isInteger(splitTreads) && splitTreads > 0 ? { splitTreads } : {}),
+        ...(Number.isInteger(splitTreads) && splitTreads >= 0 ? { splitTreads } : {}),
         ...(Number.isInteger(riserCount) && riserCount > 0 ? { riserCount } : {}),
         // THE UNDERSIDE (jb, 28 Nov 2026): closed with a 1/2" board on the
         // slope, wood ("DEFAULT WOOD for backing") or GYP painted white, or

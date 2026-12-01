@@ -131,14 +131,14 @@ test('FLIGHTS moves a tread from one flight to the other; the risers stay; UNDO 
   await open(page, base({ shape: 'L' }));
   await pickStair(page, base({ shape: 'L' }).stairs[0]);
   const was = await parts(page);
-  await expect(said(page, 'flights')).toHaveText(`UPPER ${was.split.t1} \u00b7 LOWER ${was.split.t2}`);
+  await expect(said(page, 'flights')).toHaveText(`UPPER ${was.split.t1 + 1} \u00b7 LOWER ${was.split.t2 + 1}`);
 
   await step(page, 'flights', 'more').click();
   let now = await parts(page);
   expect(now.split.t1, 'the upper flight gains a tread').toBe(was.split.t1 + 1);
   expect(now.split.t2, 'the lower loses it').toBe(was.split.t2 - 1);
   expect(now.risers, 'the risers never change').toBe(was.risers);
-  await expect(said(page, 'flights')).toHaveText(`UPPER ${was.split.t1 + 1} \u00b7 LOWER ${was.split.t2 - 1}`);
+  await expect(said(page, 'flights')).toHaveText(`UPPER ${was.split.t1 + 2} \u00b7 LOWER ${was.split.t2}`);
 
   await step(page, 'flights', 'less').click();
   await step(page, 'flights', 'less').click();

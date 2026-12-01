@@ -233,10 +233,14 @@ if (!window.DraftStairGeometry) {
     // upper portion (delete from lower) or vice versa"). Clamped so both legs
     // keep at least one tread; absent = the even split, unchanged.
     const avail = layout.treads - landTreads;
-    const override = Number.isInteger(stair.splitTreads) && stair.splitTreads > 0
+    // UPPER 1 IS ONE RISER (jb, 1 Dec 2026: "i asked for 1 rise which
+    // should only be 1 step ... but it shows the entire top tread"): 0 is a
+    // top flight of no treads at all -- the floor's nosing, then the landing
+    // one rise down.
+    const override = Number.isInteger(stair.splitTreads) && stair.splitTreads >= 0
       ? Math.min(stair.splitTreads, avail - 1)
       : null;
-    const t1 = override != null ? Math.max(1, override)
+    const t1 = override != null ? Math.max(0, override)
       : Math.max(1, Math.floor(avail / 2));
     const t2 = Math.max(1, avail - t1);
     const runStep = stairStandards().treadRunIn / 12;

@@ -1357,9 +1357,13 @@
     shown.filter(entry => entry.role !== 'below'
       && !(entry.role === 'lands' && breaks.has(entry.stair))).forEach(({ stair }) => {
       const layout = SG.stairCurrentLayout(stair, levels);
-      const run = SG.stairPlanParts(stair, layout).runs[0];
+      // A top flight of one riser has no tread (UPPER 1): the figure goes
+      // on the first flight down that has one.
+      const p = SG.stairPlanParts(stair, layout);
+      const [run, leg] = [[p.runs[0], 0], [p.middle, 1], [p.runs[1], p.shape === 'U' ? 2 : 1]]
+        .find(([r]) => r && r.lenFt > 1e-6) || [];
       if (!run) return;
-      widthMark(stair, run, 0, step);
+      widthMark(stair, run, 0, step, null, leg);
     });
     // AND ON THE WAY UP (jb, 1 Dec 2026: "can you put the stair width for UP
     // stairs (near the UP)" ... "also on the first step on the middle flight
