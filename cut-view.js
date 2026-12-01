@@ -8399,7 +8399,18 @@ if (!window.DraftCutView) {
         const lifted = cornerPt
           ? Math.max(liftAt(cornerPt), ...capEnds.map(liftAt))
           : level.wallTop;
-        let top = Math.min(own, Math.max(level.wallTop, lifted));
+        // AND UNDER A RAISED HEEL, UP TO THE FACE'S OWN HEAD WHERE THAT IS
+        // ONLY A STEP HIGHER (jb, 1 Dec 2026, TIMBER E3, BACK). The gable end
+        // under a raised heel starts its gable a few inches above the eave
+        // board's foot (the gable's own heel band), and its corner stopped
+        // at the eave's heel, leaving the last 4" of siding with no edge
+        // under the rake. A crease from the porch roof on the far side was
+        // being drawn down that gap and hid it; with the crease gone the
+        // corner climbs to its own head, as the other corner already did.
+        // A head more than half a foot higher is a gable climbing, not a
+        // step, and keeps the cap.
+        let top = lifted > level.wallTop + SAME_POINT_FT && own - lifted < 0.5
+          ? own : Math.min(own, Math.max(level.wallTop, lifted));
         faceGeoms.forEach(g => {
           if (g === geom || Math.abs(g.face.depth - face.depth) < 0.05) return;
           const end = Math.abs(g.loU - u) < 0.05 ? g.tops[0]
@@ -11340,6 +11351,17 @@ if (!window.DraftCutView) {
             stepPast({ x: -d2.x, z: -d2.z }, l2, pt, next),
           ];
           if (past.some(p => carriedOn(roof, p, cornerTop))) return;
+          // ── AND NOT A BOARD BEHIND THE HOUSE (jb, 1 Dec 2026, TIMBER E3,
+          // BACK: "cut from probably the front eave where its shorter is
+          // showing through on the back as a short line where the heel is"
+          // -- "shouldn't show"). Visibility above is asked at the crease's
+          // TOP. The porch roof's corner on the far side of the house has
+          // its 18" board's top at 20.21, which is right where the main
+          // rake's top edge crosses that u, so it read as showing, and the
+          // whole 18" crease was drawn down through the main rake board and
+          // the soffit under it. A crease whose middle stands behind a wall
+          // of the house is a board on the far side: not drawn.
+          if (behindRoof(pt, cornerTop - roofFasciaFt(roof) / 2)) return;
           ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
           ctx.beginPath();
           ctx.moveTo(X(u), Y(cornerTop));
