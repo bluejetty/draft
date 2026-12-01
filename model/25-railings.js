@@ -72,6 +72,9 @@
     .some(w => distSeg(p, w.start, w.end) <= halfThickFt(w) + slackFt);
   const endOnWall = r => end => onWall(r.levelId, end ? r.end : r.start);
   const postsOf = r => RL().postStations(r, { endOnWall: endOnWall(r) });
+  // The posts stood up: a corner two guards meet at has one (the earlier
+  // guard's), not one each.
+  const standingOf = r => (RL().standingPosts ? RL().standingPosts(r, postsOf(r), RL().endSharedIn(r, all())) : postsOf(r));
   const insideHouse = (levelId, p) => {
     const walls = levelWalls(levelId);
     if (!walls.length || !G()?.roomLoops) return false;
@@ -165,7 +168,7 @@
     c.stroke();
     // THE POSTS, solid, turned with the run.
     c.fillStyle = s.style === 'metal' ? '#1d1d1d' : railInk();
-    postsOf(r).forEach(t => {
+    standingOf(r).forEach(t => {
       const p = RL().pointAt(r, t);
       const half = s.postIn / 24;
       if (s.postShape === 'round') {
@@ -198,7 +201,7 @@
     paintGuardNeeded(target);
     if (canvas && canvas.setAttribute) {
       canvas.setAttribute('data-railings-plan', JSON.stringify(here.map(r => ({ id: r.id, kind: RL().spec(r).kind,
-        style: RL().spec(r).style, posts: postsOf(r).map(t => Number(t.toFixed(4))) }))));
+        style: RL().spec(r).style, posts: standingOf(r).map(t => Number(t.toFixed(4))) }))));
     }
   };
 
@@ -571,7 +574,7 @@
             'One at each end (none against a wall) and evenly between, no farther apart than POST MAX'),
           railChip('+ POST', { railingPostAdd: '' }, postMode?.kind === 'add', () => armPost('add', r), 'Click on the railing to add a post'),
           railChip('− POST', { railingPostRemove: '' }, postMode?.kind === 'remove', () => armPost('remove', r), 'Click a post to take it away'))));
-        box.append(railHelp(`${postsOf(r).length} POSTS${hand ? ' PLACED BY HAND' : ' (AUTO)'}. DRAG A POST ALONG THE RAILING TO MOVE IT.`, 'railingPostsHelp'));
+        box.append(railHelp(`${standingOf(r).length} POSTS${hand ? ' PLACED BY HAND' : ' (AUTO)'}. DRAG A POST ALONG THE RAILING TO MOVE IT.`, 'railingPostsHelp'));
       }
       // RAILS
       box.append(inchBox('RAIL WIDTH, IN', rails, 'railWIn', 'railW'));
