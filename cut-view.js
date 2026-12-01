@@ -7401,6 +7401,13 @@ if (!window.DraftCutView) {
       }
       return tops;
     };
+    // Finish seams found this pass ({ u, depth, lo, hi }): both walls at a
+    // joint find the same seam, and it is drawn once. seamsOf holds each
+    // face's to draw, in the painter's sort a hair in front of that face
+    // (the nearer of the two at the joint), so the neighbour's own fill,
+    // painted after the face that found the seam, does not cover it.
+    const seamsDrawn = [];
+    const seamsOf = new Map();
     const faceGeoms = faces.map(face => {
       const { wall, u1, u2, level } = face;
       const loU = Math.max(Math.min(u1, u2), uMin);
@@ -8549,23 +8556,16 @@ if (!window.DraftCutView) {
             && (side < 0 ? near(g.hiU, u) : near(g.loU, u)))
           // AND ON UP INTO THE HEEL, WHERE THE NEIGHBOUR CLIMBS TOO (jb, 1 Dec
           // 2026, TIMBER E4: "there is a little line where 2 edges meet both
-          // are stucco should blend (maybe eave height?"). Two stucco walls
-          // in one plane, both climbing 3 1/2" past the plate to a raised
-          // heel: the neighbour covered this end only to its PLATE, so the
-          // shared edge drew from the plate (+18'-5") to the heel as a tick.
-          // Where the neighbour's own top at this end reaches higher, and it
-          // wears what this wall wears there, the cladding runs straight
-          // across that stretch too. A different finish above the plate
-          // keeps the edge: that is a seam.
+          // are stucco should blend (maybe eave height?"). Two walls in one
+          // plane, both climbing 3 1/2" past the plate to a raised heel: the
+          // neighbour covered this end only to its PLATE, so the shared edge
+          // drew from the plate (+18'-5") to the heel as a tick. The
+          // neighbour covers up to its own top at this end. Where the two
+          // wear different finishes the joint is a SEAM, drawn thin by
+          // finishSeamsAt below, not a corner.
           .map(g => {
-            const plate = g.face.level.wallTop;
             const theirs = side < 0 ? g.tops[g.tops.length - 1].top : g.tops[0].top;
-            const upTo = Math.min(theirs, top);
-            if (!(upTo > plate + SAME_POINT_FT)) return { lo: g.floor, hi: plate };
-            const mine = faceLines(geom), next = faceLines(g);
-            const same = [plate + 0.01, upTo - 0.01].every(e =>
-              sameSkin(skinAtFt(wall, e, mine), skinAtFt(g.face.wall, e, next)));
-            return { lo: g.floor, hi: same ? upTo : plate };
+            return { lo: g.floor, hi: Math.max(g.face.level.wallTop, Math.min(theirs, top)) };
           })
           // A floor band reaching into the neighbour's side of u.
           .concat(rimBands.filter(b => near(b.depth, face.depth) && (side < 0
@@ -8591,6 +8591,51 @@ if (!window.DraftCutView) {
       };
       const endL = topL - footL > SAME_POINT_FT ? carriesOn(loU, -1, footL, topL) : [];
       const endR = topR - footR > SAME_POINT_FT ? carriesOn(hiU, 1, footR, topR) : [];
+      // ── A THIN LINE WHERE TWO FINISHES MEET IN ONE PLANE ─────────────
+      //
+      // jb, 1 Dec 2026, TIMBER E2: "we should put a light /thin line to
+      // seperate the stucco from the siding. maybe not as thick as that
+      // small line up top where the top of the seam would be." Where a wall
+      // carries straight on into its neighbour (carriesOn) there is no
+      // corner, but if the two wear different finishes at a height the
+      // joint is a seam. Asked every few inches up the stretch the
+      // neighbour covers; the stretches where the skins differ are drawn in
+      // the light pen, after the outline. The same joint up at the heel used
+      // to draw heavy for its last 3 1/2" (the "small line up top"): it is
+      // the same seam and now draws the same thin line.
+      const finishSeamsAt = (u, side, foot, top) => {
+        const near = (a, b) => Math.abs(a - b) < 0.05;
+        const mine = faceLines(geom);
+        faceGeoms.forEach(g => {
+          if (g === geom || !near(g.face.depth, face.depth)
+            || !(side < 0 ? near(g.hiU, u) : near(g.loU, u))) return;
+          const theirs = side < 0 ? g.tops[g.tops.length - 1].top : g.tops[0].top;
+          const lo = Math.max(foot, g.floor);
+          const hi = Math.min(top, Math.max(g.face.level.wallTop, theirs));
+          if (hi - lo <= SAME_POINT_FT) return;
+          const next = faceLines(g);
+          const n = Math.max(2, Math.ceil((hi - lo) / 0.25));
+          const runs = [];
+          let run = null;
+          for (let k = 0; k < n; k += 1) {
+            const a = lo + (hi - lo) * k / n, b = lo + (hi - lo) * (k + 1) / n;
+            const e = (a + b) / 2;
+            if (sameSkin(skinAtFt(wall, e, mine), skinAtFt(g.face.wall, e, next))
+              || seamsDrawn.some(d => near(d.u, u) && near(d.depth, face.depth)
+                && e > d.lo && e < d.hi)) { run = null; continue; }
+            if (!run) { run = [a, b]; runs.push(run); }
+            run[1] = b;
+          }
+          const owner = g.face.depth > face.depth && !faceHidden(g) ? g : geom;
+          if (!seamsOf.has(owner)) seamsOf.set(owner, []);
+          runs.filter(([a, b]) => b - a > SAME_POINT_FT).forEach(([a, b]) => {
+            seamsDrawn.push({ u, depth: face.depth, lo: a, hi: b });
+            seamsOf.get(owner).push({ u, lo: a, hi: b });
+          });
+        });
+      };
+      if (topL - footL > SAME_POINT_FT) finishSeamsAt(loU, -1, footL, topL);
+      if (topR - footR > SAME_POINT_FT) finishSeamsAt(hiU, 1, footR, topR);
       // NOR A TOP WHERE A WALL OF THIS PLANE STANDS ON IT: the hood's front
       // on the entry's (the foot note above). Equal depths paint in either
       // order, so the top that would show is left out, not covered over.
@@ -9651,6 +9696,20 @@ if (!window.DraftCutView) {
     });
     faceGeoms.filter(geom => !faceHidden(geom) && !onLevel.has(geom))
       .forEach(geom => wallItems.push({ depth: geom.face.depth, go: () => paintFace(geom) }));
+    // The thin finish seams (paintFace's finishSeamsAt), a hair in front of
+    // the face that holds them: after both walls at the joint are painted.
+    faceGeoms.filter(geom => !faceHidden(geom)).forEach(geom => wallItems.push({
+      depth: geom.face.depth + 0.01, seam: true, go: () => {
+        const seams = seamsOf.get(geom);
+        if (!seams || !seams.length) return;
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = weight(C.ink, 0.4); ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        seams.forEach(r => { ctx.moveTo(X(r.u), Y(r.lo)); ctx.lineTo(X(r.u), Y(r.hi)); });
+        ctx.stroke();
+        ctx.restore();
+      } }));
     // ── A LIGHT LINE UNDER A GABLE WALL STANDING OUT PAST THE WALL BELOW ──
     //
     // jb, 1 Dec 2026: "under the 'gable walls' for the 2nd floor roof that

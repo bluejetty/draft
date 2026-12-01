@@ -23,16 +23,19 @@ const H = require('../proto/harness-env.js');
 const FILE = path.join(__dirname, '..', 'proto', 'repro-jb-timber-main-end-out.draft');
 const PLATE = 18 + 5 / 12;
 const INK = '#1d1f20';
+// The thin finish seam's pen (cut-view.js finishSeamsAt): ink at 0.4, 0.75 px.
+const SEAM = 'rgba(29,31,32,0.4)';
 
 // His E4 is the harness's E1 (his plan is turned): u = -39.5 is the joint.
-const jointInk = drawing => {
+// His E2 is the harness's E3, where the same joint is at u = +39.5.
+const jointInk = (drawing, ink = INK, cutId = 'E1', u = -39.5) => {
   const win = H.loadDraftModules();
   const env = H.buildEnv(win, drawing);
-  const cut = H.standardElevationCuts(env).find(c => c.id === 'E1');
+  const cut = H.standardElevationCuts(env).find(c => c.id === cutId);
   const view = H.paintElevation(win, env, cut, { finishes: true });
-  return view.strokes.filter(s => s.ink === INK)
+  return view.strokes.filter(s => s.ink === ink)
     .flatMap(s => s.pts.slice(1).map((b, i) => ({ a: s.pts[i], b })).filter(g => !g.b.move))
-    .filter(({ a, b }) => Math.abs(a.u + 39.5) < 0.05 && Math.abs(b.u + 39.5) < 0.05)
+    .filter(({ a, b }) => Math.abs(a.u - u) < 0.05 && Math.abs(b.u - u) < 0.05)
     .map(({ a, b }) => [Math.min(a.e, b.e), Math.max(a.e, b.e)]);
 };
 const load = () => JSON.parse(fs.readFileSync(FILE, 'utf8'));
@@ -44,12 +47,33 @@ test('his file, E4: no line from the plate up where the two stucco walls meet', 
   expect(['wall-31', 'wall-69'].map(id => drawing.walls.find(w => w.id === id).finishBands[0].finishId))
     .toEqual(['stucco_dark', 'stucco_dark']);
   expect(jointInk(drawing).filter(upPastPlate), 'a line up the stucco joint above the plate').toEqual([]);
+  expect(jointInk(drawing, SEAM).filter(upPastPlate), 'nor a seam: one finish runs on').toEqual([]);
 });
 
-test('his file, one of the two clad in siding instead: the joint above the plate keeps its line', () => {
+test('his file, one of the two clad in siding instead: the joint above the plate is a thin seam', () => {
   const drawing = load();
   drawing.walls.find(w => w.id === 'wall-31').finishBands = [{ finishId: 'siding_h', lowFt: 0, toTop: true }];
-  expect(jointInk(drawing).filter(upPastPlate).length, 'stucco beside siding is a seam').toBeGreaterThan(0);
+  expect(jointInk(drawing, SEAM).filter(upPastPlate).length, 'stucco beside siding is a seam').toBeGreaterThan(0);
+  expect(jointInk(drawing).filter(upPastPlate), 'drawn thin, not in the heavy pen').toEqual([]);
+});
+
+// A THIN LINE BETWEEN THE STUCCO AND THE SIDING (jb, 1 Dec 2026, his E2):
+// "we should put a light /thin line to seperate the stucco from the siding.
+// maybe not as thick as that small line up top where the top of the seam
+// would be." The siding wall and the stucco strip meet in one plane; the
+// joint was drawn only from the plate to the heel, heavy. Now the whole
+// joint where the finishes differ is one thin light seam, drawn once, and
+// the heavy tick at the top is gone (it was the same seam).
+test('his file, E2: one thin seam up the stucco / siding joint, no heavy tick at the top', () => {
+  const drawing = load();
+  const heavy = jointInk(drawing, INK, 'E3', 39.5);
+  expect(heavy.filter(([lo, hi]) => lo < PLATE + 0.05 && hi > PLATE + 0.1 && hi < 19.5),
+    'no heavy tick from the plate to the heel').toEqual([]);
+  const seams = jointInk(drawing, SEAM, 'E3', 39.5).sort((p, q) => p[0] - q[0]);
+  expect(seams.length, 'the seam is drawn').toBeGreaterThan(0);
+  expect(seams[0][0], 'from the bottom of the wall').toBeLessThan(0.5);
+  expect(seams[seams.length - 1][1], 'up to the heel').toBeGreaterThan(18.6);
+  seams.slice(1).forEach((r, i) => expect(r[0], 'drawn once, no overlaps').toBeGreaterThanOrEqual(seams[i][1] - 0.01));
 });
 
 // AND THE SHORT EAVE LINE AT THE SAME STRIP (jb, 1 Dec 2026, on his LAYOUT
