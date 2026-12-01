@@ -673,6 +673,21 @@ if (!window.DraftDrawingFormat) {
     if (kind === 'sidepanel' && pos(fixture?.height) != null) out.height = pos(fixture.height);
     return out;
   };
+  const islandRecord = fixture => {
+    const out = {};
+    const o = fixture?.overhang;
+    if (o && typeof o === 'object') {
+      const sides = {};
+      ['front', 'back', 'left', 'right'].forEach(side => {
+        const n = Number(o[side]);
+        if (o[side] !== null && o[side] !== '' && Number.isFinite(n) && n >= 0) sides[side] = n;
+      });
+      if (Object.keys(sides).length) out.overhang = sides;
+    }
+    if (fixture?.kneeWall === true) out.kneeWall = true;
+    if (fixture?.sink === 'double') out.sink = 'double';
+    return out;
+  };
   const fixtures = (rawFixtures, levelIds, env = {}) => collectRefusals(
     Array.isArray(rawFixtures) ? rawFixtures : [],
     (Array.isArray(rawFixtures) ? rawFixtures : [])
@@ -729,6 +744,11 @@ if (!window.DraftDrawingFormat) {
         // ITS UPPERS SWITCHED OFF (Movie, 24 Oct: "allow the lower cabinets
         // to turn on or off upper cabinet"). Only OFF is written; no key is ON.
         ...(fixture?.uppers === false ? { uppers: false } : {}),
+        // AN ISLAND'S COUNTER (jb, 1 Dec 2026): its overhang past the cabinet
+        // on each side, FRONT / BACK / LEFT / RIGHT in feet; the 2x4 PONY
+        // WALL behind the cabinet; a double drop-in SINK. No key is how an
+        // island always drew (fixture-geometry.js islandOverhang).
+        ...(kind === 'island' ? islandRecord(fixture) : {}),
         // A FIREPLACE'S OPENING (the glass, along the wall) and THRESHOLD
         // (the hearth strip in front, 0 for none) -- jb, 27 Nov 2026. No key
         // is the catalogue's 3'-0" and 4".

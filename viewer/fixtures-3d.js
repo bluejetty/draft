@@ -252,8 +252,18 @@
             sinkSet(rings);
           }
         });
+        // ITS OWN SINK (jb, 1 Dec 2026): a double drop-in centred on it.
+        if (FG.islandSinkOf && FG.islandSinkOf(fx)) {
+          const rings = sinkBowls(a0, a1, 'double');
+          holes.push(...rings);
+          sinkSet(rings);
+        }
         baysOf(a0, a1).forEach(([b0, b1]) => box(b0 + REVEAL, b1 - REVEAL, -PROUD, 0, KICK_H + REVEAL, BODY_TOP - REVEAL, COLOURS.front));
-        slabWithHoles(ring(a0 - OVERHANG, a1 + OVERHANG, -OVERHANG, D + OVERHANG), holes, BODY_TOP, COUNTER_TOP, COLOURS.counter);
+        // ITS OWN OVERHANG EACH SIDE, and the 2x4 PONY WALL against the
+        // cabinet's front, floor to counter (jb, 1 Dec 2026).
+        const r = FG.islandReach ? FG.islandReach(fx, geo) : { lo: OVERHANG, hi: OVERHANG, back: OVERHANG, front: OVERHANG, wall: 0 };
+        if (r.wall > 0) box(a0, a1, D, D + r.wall, 0, BODY_TOP, COLOURS.cabinet);
+        slabWithHoles(ring(a0 - r.lo, a1 + r.hi, -r.back, D + r.front), holes, BODY_TOP, COUNTER_TOP, COLOURS.counter);
       } else if (kind === 'stove') {
         box(a0, a1, 0, D, 0, STOVE_H - 0.5 * IN, COLOURS.steel);
         box(a0, a1, 0, D, STOVE_H - 0.5 * IN, STOVE_H, COLOURS.black);

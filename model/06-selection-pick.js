@@ -993,7 +993,9 @@
     for (let i = list.length - 1; i >= 0; i -= 1) {
       const geo = FG.fixtureGeometry(all, list[i]);
       if (!geo) continue;
-      const rings = [geo.corners, ...(geo.decks || [])];
+      // AN ISLAND'S WHOLE TOP picks it, its overhang too (jb, 1 Dec 2026).
+      const top = FG.islandCounterRing ? FG.islandCounterRing(list[i], geo) : null;
+      const rings = [geo.corners, ...(geo.decks || []), ...(top ? [top] : [])];
       if (rings.some(ring => ring?.length >= 3 && pointInRing(ring, worldPt))) return list[i];
     }
     return null;

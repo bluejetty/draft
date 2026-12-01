@@ -60,6 +60,30 @@ if (!window.DraftObjViews) {
       }
       return { widthIn: spanIn, heightIn: h, sil: [box], polys, traced: false };
     }
+    // AN ISLAND'S COUNTER (jb, 1 Dec 2026): the top past the cabinet by its
+    // own overhang each side, the cabinet (toe kick toward its back, where
+    // its doors are) and the 2x4 PONY WALL against its front under it. Seen
+    // from the FRONT, the pony wall when it has one, else the cabinet.
+    if (fixture?.kind === 'island' && FG?.islandOverhang) {
+      const oh = FG.islandOverhang(fixture), wall = FG.islandWallFt(fixture) * 12;
+      const top = 36, body = 34.5, kick = 4, kickBack = 3;
+      const rectIn = (x0, x1, y0, y1) => [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0];
+      const L = oh.left * 12, R = oh.right * 12, B = oh.back * 12, Fr = oh.front * 12;
+      let span, polys;
+      if (view === 'front') {
+        span = L + widthIn + R;
+        polys = [rectIn(0, span, body, top), rectIn(L, L + widthIn, wall > 0 ? 0 : kick, body)];
+        if (!(wall > 0)) polys.push(rectIn(L, L + widthIn, 0, kick));
+      } else {
+        span = B + depthIn + wall + Fr;
+        // x from the back (the wall it stands off) for RIGHT, mirrored for LEFT.
+        const at = view === 'right' ? (x => x) : (x => span - x);
+        const r = (x0, x1, y0, y1) => { const p = at(x0), q = at(x1); return rectIn(Math.min(p, q), Math.max(p, q), y0, y1); };
+        polys = [r(0, span, body, top), r(B, B + depthIn, kick, body), r(B + kickBack, B + depthIn, 0, kick)];
+        if (wall > 0) polys.push(r(B + depthIn, B + depthIn + wall, 0, body));
+      }
+      return { widthIn: span, heightIn: top, sil: polys, polys, traced: false };
+    }
     if (!profile) {
       const h = plainHeightIn(fixture?.kind);
       const box = [0, 0, spanIn, 0, spanIn, h, 0, h, 0, 0];
@@ -132,12 +156,15 @@ if (!window.DraftObjViews) {
   // THE TOP VIEW'S MAPPING: world to the box, the piece's own wall along the
   // top of it and its front toward the bottom, fitted whole. `geo` is
   // fixture-geometry's; the page paints through the returned toS.
-  function topFrame(geo, box, padFt = 0.25) {
+  // `reach` (an island's counter past its cabinet, fixture-geometry.js
+  // islandReach) widens the fit so the whole top shows.
+  function topFrame(geo, box, padFt = 0.25, reach = null) {
     const f = geo.frame;
     const o = f.at(0, 0);
     const dir = geo.frontOff >= geo.backOff ? 1 : -1;
-    const a0 = geo.alongStart - padFt, a1 = geo.alongEnd + padFt;
-    const c0 = geo.backOff, c1 = geo.frontOff + dir * padFt;
+    const r = reach || { lo: 0, hi: 0, back: 0, front: 0 };
+    const a0 = geo.alongStart - padFt - r.lo, a1 = geo.alongEnd + padFt + r.hi;
+    const c0 = geo.backOff - dir * (r.back + (reach ? padFt : 0)), c1 = geo.frontOff + dir * (padFt + r.front);
     const lenA = Math.max(a1 - a0, 0.1), lenC = Math.max(Math.abs(c1 - c0), 0.1);
     const s = Math.min((box.w - MARGIN_PX * 2) / lenA, (box.h - MARGIN_PX * 2) / lenC);
     const x0 = box.x + (box.w - lenA * s) / 2, y0 = box.y + (box.h - lenC * s) / 2;
