@@ -880,8 +880,70 @@ if (!window.DraftStairGeometry) {
     return out;
   };
 
+  // ── THE FLOOR OVER A STAIR HIDES IT (jb, 1 Dec 2026) ──────────────────
+  //
+  // "i need to cut off showing the bottom of the upper flight under the 2nd
+  // floor (where the bedroom is) ... maybe use the FLOOR LAYOUT to make the
+  // cut". Looking down at a level's plan, the stair going DN from it -- and
+  // any stair wholly under it -- is seen only through the hole in that
+  // level's floor. Where a flight runs on under the floor itself (a U's
+  // foot under the bedroom over it) it is hidden.
+  //
+  // THE CUT IS THE FLOOR LAYOUT: the level's floors (not its foundation or
+  // garage slab) and the openings cut in them. A line is kept where it is
+  // off every floor, or in an opening; it is hidden where it is on a floor
+  // and in no opening. The stair coming UP to the level stands on it and is
+  // never cut.
+  //
+  // ONLY A STAIR AN OPENING REACHES IS CUT: a level whose floor has no hole
+  // over the stair at all (a floor laid with no well yet) draws it whole, as
+  // before, rather than making it vanish.
+  const STAIR_COVER_ROLES = new Set(['own', 'below']);
+  const ringBox = ring => ring.reduce((box, p) => ({
+    x0: Math.min(box.x0, p.x), x1: Math.max(box.x1, p.x),
+    z0: Math.min(box.z0, p.z), z1: Math.max(box.z1, p.z),
+  }), { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
+  const boxesOverlap = (a, b) => a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6
+    && a.z0 < b.z1 - 1e-6 && b.z0 < a.z1 - 1e-6;
+  const ringOf = points => (Array.isArray(points) ? points : [])
+    .filter(p => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.z)))
+    .map(p => ({ x: Number(p.x), z: Number(p.z) }));
+  // The level's floor layout as rings: { floors, holes }, or null when it has
+  // no floor. `floors` and `openings` are the drawing's own lists.
+  const levelFloorCover = (levelId, floors, openings) => {
+    const here = (Array.isArray(floors) ? floors : []).filter(floor => floor
+      && Number(floor.levelId) === Number(levelId) && !floor.garage
+      && (floor.view || 'floor') !== 'foundation' && (floor.points || []).length >= 3);
+    if (!here.length) return null;
+    const ids = new Set(here.map(floor => String(floor.id)));
+    const holes = (Array.isArray(openings) ? openings : []).filter(o => o
+      && o.hostType === 'floor' && ids.has(String(o.hostId)) && (o.points || []).length >= 3)
+      .map(o => ringOf(o.points)).filter(ring => ring.length >= 3);
+    return { floors: here.map(floor => ringOf(floor.points)).filter(ring => ring.length >= 3), holes };
+  };
+  // Every cover on a plan: a Map from stair to { floors, holes } for the
+  // stairs stairsShownOn gave this level that its floor layout cuts.
+  const stairCoversOn = (shown, levels, levelId, floors, openings) => {
+    const out = new Map();
+    const cover = levelFloorCover(levelId, floors, openings);
+    if (!cover || !cover.holes.length) return out;
+    const holeBoxes = cover.holes.map(ringBox);
+    (Array.isArray(shown) ? shown : []).forEach(entry => {
+      if (!entry || !entry.stair || !STAIR_COVER_ROLES.has(entry.role)) return;
+      let parts = null;
+      try { parts = stairPlanParts(entry.stair, stairCurrentLayout(entry.stair, levels)); } catch (_) { parts = null; }
+      if (!parts || !parts.runs || !parts.runs.length) return;
+      const boxes = stairFootprintRings(parts, entry.stair).map(ringBox);
+      if (!boxes.some(b => holeBoxes.some(hb => boxesOverlap(b, hb)))) return;
+      out.set(entry.stair, cover);
+    });
+    return out;
+  };
+
   window.DraftStairGeometry = Object.freeze({
     stairBreaksOn,
+    stairCoversOn,
+    levelFloorCover,
     stairBreakFor,
     stairFootprintRings,
     stairLandingLevelId,

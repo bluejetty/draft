@@ -1285,8 +1285,15 @@
     // A DN FLIGHT AND AN UP FLIGHT STACKED HERE meet at a Z break (jb, 16
     // Nov 2026): the DN one's top, the UP one's foot.
     const breaks = typeof SG.stairBreaksOn === 'function' ? SG.stairBreaksOn(shown, levels) : new Map();
+    // THE FLOOR OVER A STAIR HIDES IT (jb, 1 Dec 2026): the DN flight and
+    // any stair under this level show only through the openings in this
+    // level's FLOOR LAYOUT.
+    const covers = typeof SG.stairCoversOn === 'function'
+      ? SG.stairCoversOn(shown, levels, hereId, drawing?.floors || [], drawing?.surfaceOpenings || [])
+      : new Map();
     R.drawStairs2D(ctx, toS, {
       breakFor: stair => breaks.get(stair) || null,
+      coverFor: stair => covers.get(stair) || null,
       layer: STAIR_LAYER_STANDARD,
       isPrinting: false,
       stairs: shown.map(entry => entry.stair),
@@ -1323,6 +1330,11 @@
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       // NOT ON THE PART A Z CUTS AWAY.
       if (region && R.clipSegToRegion2D(mid.x - 0.5, mid.y, mid.x + 0.5, mid.y, region.poly, region.invert).length === 0) return;
+      // NOR UNDER THE FLOOR OVER IT.
+      const cw = covers.get(stair);
+      if (cw && typeof R.coverSeen2D === 'function' && !R.coverSeen2D({
+        floors: cw.floors.map(ring => ring.map(toS)), holes: cw.holes.map(ring => ring.map(toS)),
+      }, mid.x, mid.y)) return;
       const ux = dsx / len, uy = dsy / len;
       // UP FOR THE TEXT IS BACK UP THE FLIGHT, so its foot rests on the nosing;
       // turned over to stay readable, it hangs from the nosing instead.
