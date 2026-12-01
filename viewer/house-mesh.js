@@ -1625,7 +1625,10 @@
         if (!(wLen > 1e-6) || Math.abs(wx * gz - wz * gx) / (wLen * gLen) > 0.05) return;
         const along = ((pt.x - wall.start.x) * wx + (pt.z - wall.start.z) * wz) / wLen;
         const off = Math.abs((pt.x - wall.start.x) * wz - (pt.z - wall.start.z) * wx) / wLen;
-        if (along < -0.5 || along > wLen + 0.5 || off > 1) return;
+        // A GABLE DRAGGED OUT PAST THE WALL BELOW (jb, 1 Dec 2026) still
+        // wears that wall: the nearest one within the gable's reach, when
+        // none stands right under it.
+        if (along < -0.5 || along > wLen + 0.5 || off > 4) return;
         if (!best || off < best.off) best = { wall, storey, off };
       });
       if (!best) return null;
@@ -1648,12 +1651,18 @@
       const tex = { ax: { x: wx0 / wLen0, z: wz0 / wLen0 }, ox: wall.start.x, oz: wall.start.z };
       return {
         tex,
+        // Out past the wall below, no wall climbs under the heel band here,
+        // so the gable keeps its rectangle as well as its triangle.
+        away: best.off > 1,
         cut: base + Math.max(0, raise),
         low: { id: lowId || atPlate.id, colour: lowId ? finishColour(lowId, null) : finishColour(atPlate.id, atPlate.color) },
         high: { id: highId || atPlate.id, colour: highId ? finishColour(highId, null) : finishColour(atPlate.id, atPlate.color) },
       };
     };
-    solved.forEach(item => dressRoof(item, solved, G, faces, counts, gableWear));
+    // Where a gable wall stands out past the wall below (cut-view.js
+    // gableSoffitSpans), shared with the elevation's light line.
+    const gableSoffits = (roof, i) => (CV.gableSoffitSpans ? CV.gableSoffitSpans(env, stack, roof, i) : []);
+    solved.forEach(item => dressRoof(item, solved, G, faces, counts, gableWear, gableSoffits));
     mark(roofFrom, 'roof');
 
     // ── BEAMS AND POSTS ──────────────────────────────────────────────────
@@ -3082,7 +3091,7 @@
     return pts;
   }
 
-  function dressRoof(item, solved, G, out, counts, gableWear) {
+  function dressRoof(item, solved, G, out, counts, gableWear, gableSoffits) {
     const { roof, list, eave, base } = item;
     const pts = roof.points;
     const n = pts.length;
@@ -3302,8 +3311,10 @@
             // Split at the top of the heel band: the rectangle is the wall
             // under it, climbed to the band's top (heelTopFor), so only the
             // triangle is the gable's.
-            const [, hi] = splitAtY(ring, wear.cut);
-            [[hi, wear.high]].forEach(([poly, w]) => {
+            // (A gable standing out past the wall below keeps its rectangle,
+            // in the band's finish: no wall below climbs into it there.)
+            const [lo, hi] = splitAtY(ring, wear.cut);
+            [...(wear.away ? [[lo, wear.low]] : []), [hi, wear.high]].forEach(([poly, w]) => {
               if (poly.length < 3) return;
               const n0 = out.length;
               slab(poly, inward, GABLE_THICK_FT, 'gable', w.colour, out);
@@ -3325,6 +3336,25 @@
           }
           counts.gables = (counts.gables || 0) + 1;
         });
+      });
+      // ── A SOFFIT UNDER A GABLE WALL STANDING OUT PAST THE WALL BELOW ────
+      //
+      // jb, 1 Dec 2026: "under the 'gable walls' for the 2nd floor roof that
+      // covers entry ... add the soffit for 3D". Dragged out on the ROOF
+      // plan, the gable stands on nothing, and from below one looked up past
+      // its foot into the underside of the roof. Closed here as a builder
+      // closes it: level at the gable's foot (the plate), from the gable's
+      // outside face back to the wall below, in the roof's own soffit
+      // material. A hair under the plate, so it runs inside the walls it
+      // meets rather than in the plane of their tops.
+      if (PRINT || !gableSoffits) continue;
+      gableSoffits(roof, i).forEach(span => {
+        const y = span.base - SOFFIT_TUCK_FT;
+        const p = (s, off) => ({ x: span.wa.x + span.dir.x * s + span.inward.x * off, y, z: span.wa.z + span.dir.z * s + span.inward.z * off });
+        out.push({ pts: [p(span.lo, 0), p(span.hi, 0), p(span.hi, span.off), p(span.lo, span.off)],
+          kind: 'soffit', colour: soffitColour, twoSided: true, gableSoffit: true,
+          ...(soffitFinish ? { finish: soffitFinish, tex: { ...soffitTex, ay: span.inward } } : {}) });
+        counts.soffits = (counts.soffits || 0) + 1;
       });
     }
   }
