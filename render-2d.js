@@ -3754,7 +3754,9 @@ if (!window.DraftRender2D) {
         const w = (Number(run.widthFt) || stair.widthFt || 3) / 2;
         const side = { x: -run.dir.z * w, z: run.dir.x * w };
         // How far in from the labelled end of the walk the word reaches.
-        const clear = up ? step : (treads >= 2 ? step * 2 : step);
+        // The tread next to the word holds the width figure (MODEL's
+        // stairWidthMarks): tread 1 at a DN top, the one above UP at a foot.
+        const clear = treads >= 2 ? step * 2 : step;
         return {
           a: pt({ x: c.x - side.x, z: c.z - side.z }),
           b: pt({ x: c.x + side.x, z: c.z + side.z }),

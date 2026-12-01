@@ -2555,10 +2555,11 @@ suite('drawStairs2D', 'the floor a stair lands on reads it UP, at the foot, the 
   const lineTosAt = (c, p) => calls(c, 'lineTo').filter(a => a.length === 2
     && Math.abs(a[0] - toS(p).x) < 0.01 && Math.abs(a[1] - toS(p).y) < 0.01).length;
   expect('and the arrow points up the stair', lineTosAt(ctx, { x: 0.5, z: 1.5 }), 1);
-  // THE WALK LINE STOPS SHORT OF THE WORD: the foot of the walk is cut back
-  // a tread, so nothing reaches the old end.
+  // THE WALK LINE STOPS SHORT OF THE WORD AND THE WIDTH: the foot of the
+  // walk is cut back two treads (UP, then MODEL's width figure above it), so
+  // nothing reaches the old end.
   expect('the walk line no longer reaches the foot', lineTosAt(ctx, { x: 9.5, z: 1.5 }), 0);
-  expect('it stops a tread short', lineTosAt(ctx, { x: 9.5 - step, z: 1.5 }), 1);
+  expect('it stops two treads short', lineTosAt(ctx, { x: 9.5 - 2 * step, z: 1.5 }), 1);
   const own = recordingCtx();
   R.drawStairs2D(own, toS, stairsEnv({ roleFor: () => 'own' }));
   expect('its own floor still reads DN', calls(own, 'fillText')[0][0], 'DN');
