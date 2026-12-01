@@ -172,7 +172,7 @@
       // need the KITCHEN L1 don't worry about the othe L PReset one"). It
       // stays in the shared catalogue, where MODEL.dc.html still builds it;
       // this page only ever answered it with "not on this page yet".
-      K.kindsInGroup(group).filter(kind => kind.preset !== true).forEach(kind => {
+      K.kindsInGroup(group).filter(kind => kind.preset !== true && kind.offered !== false).forEach(kind => {
         // THE SINKS ARE ONE CHIP, and so are the BUILT-INS: the first of
         // them met lays the chip, the rest are its pop-up's.
         const popChip = POP_CHIPS.find(p => p.ids.includes(kind.id));

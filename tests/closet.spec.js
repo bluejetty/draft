@@ -5,6 +5,11 @@
 //
 // Moved off the old page (MODEL.dc.html), 28 Nov 2026: the CLOSET chip on
 // MODEL.html's BUILD pane, the same closets.js door table.
+//
+// THE CHIP IS GONE (jb, 1 Dec 2026: "oh ya the other 'BEDROOM / CLOSET
+// button' that one lets delete it, this one much better" -- the CLOSET SHELF
+// in BUILT-INS). Closets already in a file still load, draw and pick, and
+// the placing code stays, so these arm the kind the way the chip did.
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers');
 
@@ -30,8 +35,14 @@ async function open(page, walls = ONE_WALL()) {
 }
 const chip = page => page.locator('[data-fixture-kind="closet"]');
 async function arm(page) {
-  await chip(page).click();
-  await expect(chip(page)).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => {
+    fixtureKindId = 'closet';
+    washroomPreset = null;
+    kitchenPreset = null;
+    fixtureRunStart = null;
+    setTool('fixture');
+    syncFixturePanel();
+  });
 }
 async function press(page, at, x, z) {
   await page.mouse.move(...at(x, z));
@@ -46,9 +57,11 @@ async function saved(page) {
   return h.savedDrawing(page);
 }
 
-test('CLOSET is on the fixture chips', async ({ page }) => {
+test('CLOSET is no longer on the BUILD pane; CLOSET SHELF is, in BUILT-INS', async ({ page }) => {
   await open(page);
-  await expect(chip(page)).toBeVisible();
+  await expect(page.locator('[data-tool-group="fixture-bedroom"]')).toBeVisible();
+  await expect(chip(page)).toHaveCount(0);
+  await expect(page.locator('[data-fixture-pop="built-ins"]')).toBeVisible();
 });
 
 test('two clicks along a wall place a closet on A-FIXT with the clicked width', async ({ page }) => {

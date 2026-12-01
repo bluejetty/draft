@@ -34,6 +34,16 @@ const MUTANTS = [
     find: "    if (!FG.isBuiltIn(md.fixture) || !snapLive()) return null;\n",
     with: "    return null;\n",
     test: 'catches a side wall' },
+  { file: 'model/11-floor-openings-fixtures.js',
+    name: 'a shelf\'s second press is read alone again, so a closet press restarts the run',
+    find: "    if (runBoth) {\n",
+    with: "    if (false) {\n",
+    test: 'whichever wall the first press' },
+  { file: 'fixture-geometry.js',
+    name: 'a short side wall that stops at the back wall\'s face is no end',
+    find: "    const tol = Math.max(0.05, (frame.totalFt + 1 / 12) / len);\n",
+    with: "    const tol = 0.05;\n",
+    test: 'side wall face to side wall face' },
 ];
 
 const run = name => {

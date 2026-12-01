@@ -412,7 +412,7 @@ const MUTATIONS = [
   ['the crossing parameter is swapped for the distance along',
     s => s.replace('s: (frame.uz * rx - frame.ux * rz) / denom,', 's: (rx * vz - rz * vx) / denom,')],
   ['the fixture is drawn at its placed offset, unclamped',
-    s => s.replace('const along = Math.min(Math.max(fixture.offset, half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));',
+    s => s.replace('const along = Math.min(Math.max(fixture.offset, half + 0.01 - over), Math.max(frame.len - half - 0.01 + over, half + 0.01 - over));',
       'const along = fixture.offset;')],
   ['a fixture wider than its wall is cut down to it again',
     s => s.replace('const width = Math.max(fixture.width, isBuiltIn(fixture) ? 0.25 / 12 : 0.5);',

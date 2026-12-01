@@ -287,7 +287,11 @@ if (!window.DraftFixtureGeometry) {
     // A built-in keeps its own size: a SIDE PANEL is 3/4" (jb, 29 Nov 2026).
     const width = Math.max(fixture.width, isBuiltIn(fixture) ? 0.25 / 12 : 0.5);
     const half = width / 2;
-    const along = Math.min(Math.max(fixture.offset, half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
+    // A SHELF OR ROD MAY RUN A LITTLE PAST ITS WALL'S END (jb, 1 Dec 2026):
+    // a closet's side wall stops at the back wall's centreline or short of
+    // it, and the shelf goes on to the back wall's face.
+    const over = isBuiltIn(fixture) ? BUILT_IN_OVER_FT : 0;
+    const along = Math.min(Math.max(fixture.offset, half + 0.01 - over), Math.max(frame.len - half - 0.01 + over, half + 0.01 - over));
     // A standoff floats the body clear of the wall face (the island's aisle),
     // and the half inch off the wall does the same (wallGapOf).
     const faceOff = fixture.side === -1 ? frame.startOff : frame.endOff;
@@ -630,22 +634,49 @@ if (!window.DraftFixtureGeometry) {
   // where it was pressed, for a SIDE PANEL to close. `lo` < `hi`, along the
   // host wall in feet.
   const BUILT_IN_SNAP_FT = 1;
-  const builtInRunEnds = (walls, wall, lo, hi, reach = BUILT_IN_SNAP_FT) => {
+  const BUILT_IN_OVER_FT = 1;
+  // A CROSSING WALL ON THE PIECE'S SIDE (jb, 1 Dec 2026: "think it has
+  // something to do with the plumbing wall in the WC next door"): a wall
+  // that meets the host wall only from the far side -- the WC's own walls
+  // behind a closet's side wall -- is no end for a shelf in the closet. Kept
+  // when some of it stands out past the host's face on `side`, or no side
+  // is given.
+  // A SHORT CROSSING WALL THAT STOPS AT THE HOST'S FACE still meets it
+  // (jb, 1 Dec 2026): a closet's 5'-4" side walls end at the back wall's
+  // face, 2 3/4" short of its line, which a share of the wall's own length
+  // missed. Its end may stand the host's thickness and an inch off the line.
+  const meetsHost = (hit, other, frame) => {
+    if (!hit) return false;
+    const len = Math.hypot(other.end.x - other.start.x, other.end.z - other.start.z) || 1;
+    const tol = Math.max(0.05, (frame.totalFt + 1 / 12) / len);
+    return hit.s >= -tol && hit.s <= 1 + tol;
+  };
+  const reachesSide = (wall, frame, other, side) => {
+    if (side !== 1 && side !== -1) return true;
+    const face = side === 1 ? frame.endOff : frame.startOff;
+    const across = p => (p.x - wall.start.x) * frame.nx + (p.z - wall.start.z) * frame.nz;
+    const of = wallFrame(other);
+    const half = of ? of.totalFt / 2 : 0;
+    return Math.max(side * across(other.start), side * across(other.end)) > side * face + half + 0.01;
+  };
+  const builtInRunEnds = (walls, wall, lo, hi, reach = BUILT_IN_SNAP_FT, side = null) => {
     const frame = wall && wallFrame(wall);
     if (!frame) return [lo, hi];
     let a = lo, b = hi, bestA = Infinity, bestB = Infinity;
     (walls || []).forEach(other => {
       if (!other || other === wall || !other.start || !other.end) return;
       if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      if (!reachesSide(wall, frame, other, side)) return;
       const hit = wallCross(wall, frame, other);
-      if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
+      if (!meetsHost(hit, other, frame)) return;
       const [f0, f1] = facesAlong(frame, other, hit.along).sort((p, q) => p - q);
       // The low end runs back to the wall's near (high) face, the high end
       // on to its near (low) face -- never through the wall.
       if (lo > f0 - 0.01 && lo < f1 + reach && hi > f1 + 0.25 && Math.abs(lo - f1) < bestA) { bestA = Math.abs(lo - f1); a = f1; }
       if (hi < f1 + 0.01 && hi > f0 - reach && lo < f0 - 0.25 && Math.abs(hi - f0) < bestB) { bestB = Math.abs(hi - f0); b = f0; }
     });
-    return [Math.max(0, a), Math.min(frame.len, b)];
+    // To the face found, a little past the wall's end if it stands there.
+    return [Math.max(a === lo ? 0 : -BUILT_IN_OVER_FT, a), Math.min(frame.len + (b === hi ? 0 : BUILT_IN_OVER_FT), b)];
   };
 
   // ITS ENDS TAKE HOLD LIKE A WALL'S (jb, 30 Nov 2026: "CAN WE MAKE THE
@@ -667,15 +698,16 @@ if (!window.DraftFixtureGeometry) {
   // THE WALLS CROSSING `wall`, each as its two faces along it in feet,
   // [[near, far], ...]: where a dragged end meets a wall, and the body it
   // stops at rather than run through.
-  const crossFaces = (walls, wall) => {
+  const crossFaces = (walls, wall, side = null) => {
     const frame = wall && wallFrame(wall);
     if (!frame) return [];
     const out = [];
     (walls || []).forEach(other => {
       if (!other || other === wall || !other.start || !other.end) return;
       if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      if (!reachesSide(wall, frame, other, side)) return;
       const hit = wallCross(wall, frame, other);
-      if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
+      if (!meetsHost(hit, other, frame)) return;
       out.push(facesAlong(frame, other, hit.along).sort((p, q) => p - q));
     });
     return out;
@@ -740,6 +772,7 @@ if (!window.DraftFixtureGeometry) {
     builtInRunEnds,
     builtInPanelEnds,
     BUILT_IN_END_KINDS,
+    BUILT_IN_OVER_FT,
     builtInEndGrips,
     crossFaces,
     fireplaceParts,

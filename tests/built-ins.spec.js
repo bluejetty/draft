@@ -72,12 +72,12 @@ const parts = (page, id) => page.evaluate(i => {
   return { ...p, backOff: g.backOff, faceOff: g.faceOff, gap: window.DraftFixtureGeometry.wallGapOf(f) };
 }, id);
 
-test('BUILT-INS chip beside CLOSET: a press arms the CLOSET SHELF, hover offers all four; shelves and rod take two clicks along a wall, SIDE PANEL one; all tight to the wall', async ({ page }) => {
+test('BUILT-INS chip on the BEDROOM row (the old CLOSET chip gone, jb 1 Dec 2026): a press arms the CLOSET SHELF, hover offers all four; shelves and rod take two clicks along a wall, SIDE PANEL one; all tight to the wall', async ({ page }) => {
   const { at } = await open(page, [], 'build');
   const row = page.locator('[data-tool-group="fixture-bedroom"]');
   const chip = row.locator('[data-fixture-pop="built-ins"]');
   await expect(chip).toHaveText('BUILT-INS');
-  await expect(row.locator('[data-fixture-kind="closet"]')).toHaveText('CLOSET');
+  await expect(row.locator('[data-fixture-kind="closet"]')).toHaveCount(0);
   await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => fixtureKindId)).toBe('closetshelf');
@@ -139,7 +139,7 @@ test('on plan: wood fill, the rod a light dashed line, the pantry says how many 
   await open(page, [PANTRY(), CLOSET()]);
   const texts = await page.evaluate(() => window.__texts);
   expect(texts).toContain('3 SHELVES');
-  expect(texts).toContain('SHELF & ROD');
+  expect(texts.filter(t => /SHELF & ROD|^SHELF$/.test(t)), 'a closet shelf carries no words (jb, 1 Dec 2026)').toEqual([]);
   const dashes = await page.evaluate(() => window.__dashes);
   expect(dashes).toContain('[6,4]');
 });
@@ -417,4 +417,55 @@ test('OBJ / PROP: a CLOSET SHELF\'s LEFT and RIGHT PANEL go on and off; floor to
   await slot.locator('[data-built-in-panel="left"] [data-prop-value="off"]').click();
   d = await saved(page);
   expect(d.fixtures[0].panelL).toBeUndefined();
+});
+
+// A SHELF IN A SMALL CLOSET (jb, 1 Dec 2026: "i'm having a hard time getting
+// the shelf and rods in this closet, can you adjust the rules make it easier
+// to place"). jb's TIMBER 2nd floor closet, 2'-3" wide and 5'-4" deep: the
+// first press, a foot in, was nearer the closet's front wall than the side
+// wall the shelf goes on, so the second press restarted the run. Now the
+// second press takes the wall both presses run along, and the ends go to
+// the walls' faces.
+test('in a small closet: two presses along the side wall put the shelf on it, whichever wall the first press was nearest', async ({ page }) => {
+  const walls = [W('ext', [-14, -19.5], [-4, -19.5], 'stud_2x6'), W('a', [-10.08, -10], [-10.08, -19.04], 'stud_2x4'),
+    W('b', [-7.79, -13.65], [-7.79, -19.04], 'stud_2x4'), W('top', [-7.79, -13.65], [-12, -13.65], 'stud_2x4')];
+  const { at } = await open(page, [], 'build', walls);
+  const chip = page.locator('[data-fixture-pop="built-ins"]');
+  await chip.hover();
+  await page.locator('#built-in-pop [data-fixture-kind="closetshelf"]').click();
+  for (const [x, z] of [[-9.5, -14.0], [-9.5, -18.8]]) {
+    await page.mouse.move(...at(x, z));
+    await page.mouse.click(...at(x, z));
+  }
+  const d = await saved(page);
+  expect(d.fixtures.length).toBe(1);
+  const f = d.fixtures[0];
+  expect(f.wallId, 'on the side wall it runs along').toBe('a');
+  const face = 1.75 / 12;
+  expect([r3(f.offset - f.width / 2), r3(f.offset + f.width / 2)], 'from the front wall\'s face to the back wall\'s')
+    // ...on past the side wall's own end to the back wall's face (2x6 on its centre).
+    .toEqual([r3(3.65 + face), r3(9.5 - 2.75 / 12)]);
+});
+
+// ACROSS THE BACK, BETWEEN TWO SHORT SIDE WALLS (jb, 1 Dec 2026): the side
+// walls stop at the back wall's face, short of its line; both ends still go
+// to their faces.
+test('in a small closet: a shelf across the back runs from side wall face to side wall face', async ({ page }) => {
+  // As jb's: the side walls stop 5'-4 3/4" down, short of the back wall's line.
+  const walls = [W('ext', [-14, -19.5], [-4, -19.5], 'stud_2x6'), W('a', [-10.08, -13.65], [-10.08, -19.04], 'stud_2x4'),
+    W('b', [-7.79, -13.65], [-7.79, -19.04], 'stud_2x4'), W('top', [-7.79, -13.65], [-12, -13.65], 'stud_2x4')];
+  const { at } = await open(page, [], 'build', walls);
+  await page.locator('[data-fixture-pop="built-ins"]').hover();
+  await page.locator('#built-in-pop [data-fixture-kind="closetshelf"]').click();
+  for (const [x, z] of [[-9.6, -18.6], [-8.2, -18.6]]) {
+    await page.mouse.move(...at(x, z));
+    await page.mouse.click(...at(x, z));
+  }
+  const d = await saved(page);
+  expect(d.fixtures.length).toBe(1);
+  const f = d.fixtures[0];
+  expect(f.wallId).toBe('ext');
+  const face = 1.75 / 12;
+  // Along 'ext' from x = -14: the faces at x = -10.08 + 1 3/4" and -7.79 - 1 3/4".
+  expect([r3(f.offset - f.width / 2), r3(f.offset + f.width / 2)]).toEqual([r3(14 - 10.08 + face), r3(14 - 7.79 - face)]);
 });

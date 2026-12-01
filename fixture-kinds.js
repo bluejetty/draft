@@ -117,7 +117,12 @@ if (!window.DraftFixtureKinds) {
       note: 'Laundry tub, 24" x 22", one deep bowl — click it onto a wall.' },
     { id: 'mopsink', label: 'SINK MOP', group: 'LAUNDRY', widthFt: 2, depthFt: 2, casework: false, run: false,
       note: 'Mop sink, a 24" x 24" floor basin with a curb — click it onto a wall.' },
-    { id: 'closet',  label: 'CLOSET',  group: 'BEDROOM',  widthFt: 4,      depthFt: CLOSET_INSIDE_DEPTH_FT + CLOSET_WALL_FT, casework: false, run: true,
+    // NO LONGER OFFERED ON MODEL.html's BUILD pane (jb, 1 Dec 2026: "oh ya
+    // the other 'BEDROOM / CLOSET button' that one lets delete it, this one
+    // much better" -- the CLOSET SHELF in BUILT-INS). Closets already drawn
+    // still open, draw, pick and save as before; `offered: false` only keeps
+    // the chip off the row.
+    { id: 'closet',  label: 'CLOSET',  group: 'BEDROOM',  widthFt: 4,      depthFt: CLOSET_INSIDE_DEPTH_FT + CLOSET_WALL_FT, casework: false, run: true, offered: false,
       note: 'Closet — two clicks along a wall set the width; 2\'-1" inside with 2x4 closet walls, rod + shelf, and the door picked from the DD/D ladder.' },
     // THE FIREPLACE (jb, 27 Nov 2026: "i need a 'fireplace' ... 'attach'
     // itself to a 2x4 or 2x6 wall so the front will show the opening and
