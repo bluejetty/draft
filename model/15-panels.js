@@ -5511,6 +5511,33 @@
           ...FG.islandPieces(fixtures(), f).map(item => ({ item, patch: { standoff } }))]));
         return null;
       }));
+      // ITS COUNTER'S OVERHANG EACH SIDE (jb, 1 Dec 2026: "the ability to
+      // change the OVERHANG of each end (all 4 ends)"): past the cabinet --
+      // FRONT past the pony wall when it has one. FRONT is the seating side,
+      // away from the counter the island faces; LEFT and RIGHT as seen
+      // standing at the FRONT, as the views above. One UNDO each.
+      if (FG.islandOverhang) {
+        FG.ISLAND_SIDES.forEach(side => {
+          box.append(field(`OVERHANG ${side.toUpperCase()}`, f => FG.islandOverhang(f)[side], feet => {
+            if (!(feet >= 0)) return 'An overhang is how far the counter runs past the cabinet: zero or more.';
+            if (feet > 4) return 'An overhang past 4\'-0" needs legs, not a cabinet.';
+            commitFixtureEdits(items.map(f => ({ item: f, patch: { overhang: { ...FG.islandOverhang(f), [side]: feet } } })));
+            return null;
+          }));
+        });
+        // THE 2x4 PONY WALL behind the cabinet, under the seating side
+        // (jb, 1 Dec 2026: "put in a 2x4 wall behind the cabinet").
+        box.append(propRow('PONY WALL', [['on', 'ON'], ['off', 'OFF']],
+          agreedOn(items, f => (f.kneeWall === true ? 'on' : 'off')), id => {
+            commitFixtureEdits(items.map(f => ({ item: f, patch: { kneeWall: id === 'on' ? true : null } })));
+          }));
+        // A SINK IN IT (jb, 1 Dec 2026: "also need option to have SINK in
+        // the Island. just a double drop in for now"), centred on the cabinet.
+        box.append(propSelect('SINK', [['none', 'NONE'], ['double', 'DOUBLE DROP-IN']],
+          agreedOn(items, f => (FG.islandSinkOf(f) || 'none')), id => {
+            commitFixtureEdits(items.map(f => ({ item: f, patch: { sink: id === 'double' ? 'double' : null } })));
+          }));
+      }
     }
     return box;
   };
@@ -5651,7 +5678,7 @@
         const env = fixturePaintEnv();
         const geo = env.fixtureGeometry(fx);
         if (!geo || !geo.frame) return;
-        const { toS } = V.topFrame(geo, box);
+        const { toS } = V.topFrame(geo, box, 0.25, fx.kind === 'island' && FG.islandReach ? FG.islandReach(fx, geo) : null);
         const wall = (drawing?.walls || []).find(wl => wl.id === fx.wallId);
         R.drawFixture2D(c, toS, fx, {}, wall, { ...env, meldCounters: false });
         if (env.hasUppers(fx) && R.drawUpperCabinets2D) R.drawUpperCabinets2D(c, toS, fx, wall, { ...env, meldCounters: false });

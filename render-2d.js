@@ -2292,6 +2292,14 @@ if (!window.DraftRender2D) {
   // dishwasher and the sink base and stops at the stove and the fridge.
   const MELD_KINDS = Object.freeze(['cabinet', 'sinkbase', 'drawerbase', 'doorbase', 'cornerbase', 'dish', 'island']);
   const MELD_EPS_FT = 0.03;
+  // AN ISLAND'S COUNTER past its cabinet (fixture-geometry.js islandReach);
+  // the old half inch all round where that module is not loaded.
+  const islandReachOf = (fixture, geo) => {
+    const FG = typeof window !== 'undefined' ? window.DraftFixtureGeometry : null;
+    if (FG && FG.islandReach) return FG.islandReach(fixture, geo);
+    const o = 0.5 / 12;
+    return { lo: o, hi: o, back: o, front: o, wall: 0 };
+  };
   const insideRing = (p, ring) => {
     let inside = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
@@ -2361,8 +2369,10 @@ if (!window.DraftRender2D) {
     const dir = geo.frontOff >= geo.backOff ? 1 : -1;
     const o = overhang || 0;
     if (fixture.kind === 'island') {
-      const c0 = Math.min(geo.backOff, geo.frontOff), c1 = Math.max(geo.backOff, geo.frontOff);
-      return [geoRect(geo, geo.alongStart - o, geo.alongEnd + o, c0 - o, c1 + o)];
+      // ITS OWN OVERHANG EACH SIDE, the pony wall under the front (jb, 1 Dec
+      // 2026; fixture-geometry.js islandReach).
+      const r = islandReachOf(fixture, geo);
+      return [geoRect(geo, geo.alongStart - r.lo, geo.alongEnd + r.hi, geo.backOff - dir * r.back, geo.frontOff + dir * r.front)];
     }
     const front = geo.frontOff + dir * o;
     // THE COUNTER STILL MEETS THE WALL: the cabinet stands its half inch
@@ -2676,6 +2686,33 @@ if (!window.DraftRender2D) {
     // placed by `along` (inches -> feet along the wall) and `out` (inches off
     // the back, toward the room).
     const dirC = cFront >= cBack ? 1 : -1;
+    // WHAT STANDS UNDER A COUNTER, DOTTED (jb, 1 Dec 2026: "show a dotted
+    // line where the lower cabinet edge [is]" -- "pony wall underneath
+    // dotted lines"): `trace` lays the path, this strokes it.
+    const underCounter = trace => {
+      ctx.save();
+      ctx.lineWidth = 0.9;
+      ctx.setLineDash([3, 2.5]);
+      trace();
+      ctx.stroke();
+      ctx.restore();
+    };
+    // A DOUBLE DROP-IN SINK centred on [b0, b1] along and [c0, c1] across:
+    // the rim, the bowls inside it and a drain in each (the SINK CABINET's).
+    const dropInSink = (b0, b1, c0, c1, bowls) => {
+      const left = viewerLeftIsLow(P, b0, b1, cBack, cFront);
+      const sink = sinkBowlSpans(b0, b1, bowls, left);
+      const m = (c0 + c1) / 2;
+      const rimD = Math.max(0.3, Math.min(SINK_RIM_DEPTH_FT, Math.abs(c1 - c0) - 2 / 12));
+      const r0 = m - rimD / 2, r1 = m + rimD / 2;
+      roundRect(sink.rim[0], sink.rim[1], r0, r1, 1.5 / 12); ctx.stroke();
+      sink.spans.forEach(([s0, s1]) => {
+        const q0 = r0 + SINK_LIP_FT, q1 = r1 - SINK_LIP_FT;
+        roundRect(s0, s1, q0, q1, 2 / 12); ctx.stroke();
+        // The drain toward the back, clear of the size mark at the middle.
+        oval((s0 + s1) / 2, (q0 + q1) / 2 - dirC * (q1 - q0) * 0.25, 1.75 / 12, 1.75 / 12); ctx.stroke();
+      });
+    };
     const tracePath = (flat, along, out) => {
       ctx.beginPath();
       for (let i = 0; i < flat.length; i += 2) {
@@ -2702,7 +2739,11 @@ if (!window.DraftRender2D) {
           P(geo.legAlong, geo.legOff), P(geo.cornerAlong, geo.legOff)]);
       } else rect(a0, a1, cBack, cFront);
       ctx.fill();
-      ctx.save(); ctx.lineWidth = 0.5; ctx.globalAlpha *= 0.45; ctx.stroke(); ctx.restore();
+      // AN ISLAND'S CABINET IS UNDER ITS COUNTER: dotted (jb, 1 Dec 2026).
+      if (kind === 'island') underCounter(() => rect(a0, a1, cBack, cFront));
+      else { ctx.save(); ctx.lineWidth = 0.5; ctx.globalAlpha *= 0.45; ctx.stroke(); ctx.restore(); }
+    } else if (kind === 'island') {
+      // Drawn whole below: the counter, then what stands under it.
     } else if (kind !== 'toilet' && !PEDESTAL_KINDS.includes(kind) && !joined && !window.DraftFixtureGeometry?.isBuiltIn?.(fixture)) {
       // A FIREPLACE SET INTO ITS WALL opens the wall where it passes: the
       // paper, opaque, first, so the wall's faces and hatch stop at its sides.
@@ -2787,17 +2828,7 @@ if (!window.DraftRender2D) {
         // the cabinet, the bowls inside it (an equal double unless the piece
         // says one bowl or the bigger on the right, sinkBowlSpans), and a
         // drain in each. The cabinet's own box and counter line stay round it.
-        const left = viewerLeftIsLow(P, a0, a1, cBack, cFront);
-        const sink = sinkBowlSpans(a0, a1, sinkBowlsOf(fixture), left);
-        const rimD = Math.max(0.3, Math.min(SINK_RIM_DEPTH_FT, (cMax - cMin) - 2 / 12));
-        const r0 = mid - rimD / 2, r1 = mid + rimD / 2;
-        roundRect(sink.rim[0], sink.rim[1], r0, r1, 1.5 / 12); ctx.stroke();
-        sink.spans.forEach(([b0, b1]) => {
-          const c0 = r0 + SINK_LIP_FT, c1 = r1 - SINK_LIP_FT;
-          roundRect(b0, b1, c0, c1, 2 / 12); ctx.stroke();
-          // The drain toward the back, clear of the size mark at the middle.
-          oval((b0 + b1) / 2, (c0 + c1) / 2 - dirC * (c1 - c0) * 0.25, 1.75 / 12, 1.75 / 12); ctx.stroke();
-        });
+        dropInSink(a0, a1, cMin, cMax, sinkBowlsOf(fixture));
       }
     } else if (kind === 'tallcab') {
       // A full-height piece reads by its cross, the plan convention for a
@@ -2919,8 +2950,21 @@ if (!window.DraftRender2D) {
       // IT (Movie, 20 Oct: "don't need the ISLAND mark on the island (no
       // title) its obvious to a person looking of what it is"): the sink and
       // the dishwasher it holds say what it is.
-      const o = env.COUNTER_OVERHANG_FT;
-      if (!melded) { rect(a0 - o, a1 + o, cMin - o, cMax + o); ctx.stroke(); }
+      //
+      // ITS OWN OVERHANG EACH SIDE (jb, 1 Dec 2026), the counter solid and
+      // what stands under it dotted: the cabinet, and the 2x4 PONY WALL
+      // against its front when it has one. A double drop-in SINK, centred
+      // on the cabinet, when it has one.
+      const r = islandReachOf(fixture, geo);
+      if (!melded) {
+        rect(a0 - r.lo, a1 + r.hi, cBack - dirC * r.back, cFront + dirC * r.front);
+        ctx.fill(); ctx.stroke();
+        underCounter(() => rect(a0, a1, cBack, cFront));
+      }
+      if (r.wall > 0) underCounter(() => rect(a0, a1, cFront, cFront + dirC * r.wall));
+      const FGs = window.DraftFixtureGeometry;
+      const sinkKind = FGs && FGs.islandSinkOf ? FGs.islandSinkOf(fixture) : null;
+      if (sinkKind) dropInSink(a0, a1, cMin, cMax, sinkKind);
     } else if (kind === 'pantry') {
       // Corner walk-in pantry: shelves dashed along the back, and the classic
       // 45° angled door across the open front corner — the end away from the

@@ -1131,6 +1131,10 @@
     && f.kind === 'fireplace' && f.wallId != null && String(f.wallId) === String(wallId) && overlapAlong(f, { offset, width }));
   const openingWords = o => `${o.type === 'door' ? 'door' : 'window'}`
     + ` (${window.DraftFormatters.formatArchitecturalInches((Number(o.width) || 0) * 12)} wide)`;
+  // A NEW ISLAND'S COUNTER AND PONY WALL (jb, 1 Dec 2026): 1" overhang
+  // back and ends, the 2x4 behind the cabinet, 13 1/2" past it -- 42" deep.
+  const newIslandKeys = id => (id !== 'island' ? {} : {
+    overhang: { ...window.DraftFixtureGeometry.ISLAND_DEFAULT_OVERHANG }, kneeWall: true });
   const addFixture = (kind, wall, props) => {
     const record = {
       id: newDrawingItemId('fixture'),
@@ -1140,6 +1144,7 @@
       kind: kind.id,
       layer: FIXTURE_LAYER,
       depth: kind.depthFt,
+      ...newIslandKeys(kind.id),
       ...props,
     };
     if (!Array.isArray(drawing.fixtures)) drawing.fixtures = [];
@@ -2387,7 +2392,7 @@
     const host = { id: `free:${id}`, start: { x: at.x - width, y: 0, z: at.z }, end: { x: at.x + width, y: 0, z: at.z },
       wallType: 'stud_2x4', refLine: 'center', levelId: active.levelId, view: active.viewId || 'plan' };
     const record = { id, wallId: null, host, levelId: active.levelId, view: active.viewId || 'plan',
-      kind: kind.id, layer: FIXTURE_LAYER, offset: width, width, depth: kind.depthFt, side: 1 };
+      kind: kind.id, layer: FIXTURE_LAYER, offset: width, width, depth: kind.depthFt, side: 1, ...newIslandKeys(kind.id) };
     // CENTRED ON THE PRESS: its line moved by however far the piece's middle
     // stands off it.
     const geo = FG.fixtureGeometry(drawing.walls || [], record);

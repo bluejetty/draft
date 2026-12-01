@@ -56,8 +56,11 @@ if (!window.DraftFixtureKinds) {
       note: 'Range with burners — click it onto a wall.' },
     { id: 'dish',    label: 'DW',      group: 'KITCHEN',  widthFt: 2,      depthFt: 2,      casework: false, run: false, uppers: true,
       note: '24" dishwasher — click it onto a wall, usually beside the sink.' },
-    { id: 'island',  label: 'ISLAND',  group: 'KITCHEN',  widthFt: 6,      depthFt: 3,      casework: false, run: false,
-      note: '36" x 72" island — click it onto a wall; it stands 42" clear of the counter and slides along the run.' },
+    // A NEW ISLAND (jb, 1 Dec 2026): a 24" x 72" cabinet with a 2x4 pony
+    // wall behind it and a 42" deep counter -- fixture-geometry.js
+    // ISLAND_DEFAULT_OVERHANG, put on by the BUILD press.
+    { id: 'island',  label: 'ISLAND',  group: 'KITCHEN',  widthFt: 6,      depthFt: 2,      casework: false, run: false,
+      note: '72" island, 24" cabinet + 2x4 pony wall under a 42" counter — click it onto a wall; it stands 42" clear of the counter and slides along the run.' },
     { id: 'pantry',  label: 'PANTRY',  group: 'KITCHEN',  widthFt: 4,      depthFt: 4,      casework: false, run: false,
       note: '48" x 48" corner walk-in pantry with a 45° angled door — click it into a corner.' },
     // MOVIE'S KITCHEN PIECES (KITCHENITEMS1/2.DXF, 9 Oct): each placed on its
