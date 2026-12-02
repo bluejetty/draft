@@ -72,3 +72,30 @@ test('a partition hides what it stands in front of; a stub wall stands at its ow
   expect(hidden).toBeGreaterThan(9.5);
   expect(hidden).toBeLessThan(10.6);
 });
+
+// THE DECK AND THE ROOF IN THE DISTANCE (same message): a deck the line
+// never reaches, out past the end of the house, and a lean-to roof over it.
+const attr = (page, saved, name) => page.evaluate(({ s, cut, name }) => {
+  const env = window.DraftCutViewEnv.buildCutViewEnv(s, s.levels);
+  const canvas = document.createElement('canvas');
+  canvas.width = 1600; canvas.height = 1000;
+  window.DraftCutView.drawCutView(env, canvas.getContext('2d'), 1600, 1000, cut, { pxPerFt: 40 });
+  return JSON.parse(canvas.getAttribute(name) || 'null');
+}, { s: saved, cut: CUT, name });
+
+test('a deck and a roof wholly past the cut are drawn as seen; behind the house wall they are not', async ({ page }) => {
+  const side = { id: 'deckS', levelId: 3, view: 'floor', structure: 'floor', deck: true,
+    points: [P(0, -2), P(8, -2), P(8, -10), P(0, -10)] };
+  const front = { id: 'deckF', levelId: 3, view: 'floor', structure: 'floor', deck: true,
+    points: [P(-20, 0), P(-10, 0), P(-10, 6), P(-20, 6)] };
+  const roof = { id: 'lean', levelId: 7, points: [P(0, -2), P(8, -2), P(8, -10), P(0, -10)],
+    edges: ['gable', 'eave', 'gable', 'joint'], overhang: 0, edgeOverhang: [0, 0, 0, 0], pitch: 4, fascia: 5.5 };
+  const saved = { ...FILE(), roofs: [roof] };
+  saved.floors = [...saved.floors, side, front];
+  const decks = await attr(page, saved, 'data-section-decks-beyond');
+  expect(decks.map(d => d.id)).toEqual(['deckS']);
+  const d = decks[0];
+  expect(d.hi - d.lo).toBeCloseTo(8, 3);
+  const roofs = await attr(page, saved, 'data-section-roofs-beyond');
+  expect(roofs.map(r => r.id)).toEqual(['lean']);
+});
