@@ -77,9 +77,30 @@
     if (empty) empty.hidden = !propsBox.hidden;
   };
 
+  // ── OBJ / PROP SHOWS THE ARMED TOOL'S PANEL TOO (jb, 2 Dec 2026: "when
+  // i'm placing objects walls doors etc. can we show the OBJ PROP of what
+  // will be placed so i can change it if i need to as i go"). Each tool's
+  // panel is built by a show*Props that writes here; OBJ / PROP builds the
+  // same panel a second time by CAPTURING that write instead of letting it
+  // land (a node can stand in one place only), and hears every real write
+  // so its copy is rebuilt whenever the box's is -- a size typed into
+  // either one shows in both.
+  let propsCapture = null;
+  let propsHeard = () => {};
   window.ModelProps = Object.freeze({
     slot: () => propsSlot,
+    // Runs `build` with the box's writes caught: answers { title, node } as
+    // the panel would have been set, the box itself untouched.
+    capture: build => {
+      const was = propsCapture;
+      const caught = { title: null, node: null };
+      propsCapture = caught;
+      try { build(); } finally { propsCapture = was; }
+      return caught;
+    },
+    onChange: fn => { propsHeard = typeof fn === 'function' ? fn : () => {}; },
     clear: () => {
+      if (propsCapture) { propsCapture.title = null; propsCapture.node = null; return; }
       propsSlot.replaceChildren();
       propsSlot.hidden = true;
       // THE BOX GOES WITH ITS CONTENTS. An empty box would leave a PROPERTIES
@@ -87,8 +108,10 @@
       // a control that does nothing, which is the same lie a stale panel is.
       propsBox.hidden = true;
       markPropsTab();
+      propsHeard();
     },
     set: (title, node) => {
+      if (propsCapture) { propsCapture.title = title || null; propsCapture.node = node || null; return; }
       propsSlot.replaceChildren();
       if (title) {
         const head = document.createElement('div');
@@ -100,6 +123,7 @@
       propsSlot.hidden = !(title || node);
       propsBox.hidden = propsSlot.hidden;
       markPropsTab();
+      propsHeard();
     },
   });
   // ONCE AT BOOT, because both the dot and the NOTHING SELECTED line are

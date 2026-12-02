@@ -638,6 +638,11 @@
       // to the nearest 5 mm, so committing it back would move a 36" window to
       // 915 mm -- 36.02" -- on every blur, a change nobody made.
       if (metric && input.value.trim() === shown()) return;
+      // NOR IS AN IMPERIAL ONE (jb, 2 Dec 2026, OBJ / PROP while placing): a
+      // box left as shown, blurred by a press on the NEXT box, used to commit
+      // its own number back and rebuild the panel -- taking away the box just
+      // pressed, so what was typed next went nowhere.
+      if (valueFt != null && input.value.trim() === shown()) return;
       const parsed = (metric && parseMetricSize(input.value))
         || F.parseArchitecturalLength(input.value);
       if (!parsed.ok) {
@@ -1073,7 +1078,20 @@
   let fixtureRunStart = null;          // { wallId, along, side }
   let syncFixturePanel = () => {};
 
-  const fixtureKind = () => window.DraftFixtureKinds.kindFor(fixtureKindId);
+  // ── THE NEXT ONE'S SIZE, PER KIND (jb, 2 Dec 2026: "show the OBJ PROP of
+  // what will be placed so i can change it if i need to as i go") ──────────
+  // A WIDTH or DEPTH typed into the FIXTURE tool's panel before a press is
+  // held here for that kind and every press after it takes it, until it is
+  // changed again, RESET, or the page reloads -- session state, like the
+  // door and window sizes above, never written to the file. Pieces already
+  // placed are not touched: picking one is how that one changes.
+  const fixtureNextSizes = {};
+  let refreshFixtureToolPanel = () => {};
+  const fixtureKind = () => {
+    const kind = window.DraftFixtureKinds.kindFor(fixtureKindId);
+    const own = kind && fixtureNextSizes[kind.id];
+    return own ? { ...kind, ...own } : kind;
+  };
 
   // THE WALL UNDER THE PRESS, plus where along it and WHICH FACE.
   //
@@ -2954,8 +2972,10 @@
       thicknessFt: openingThicknessFt(),
     });
     if (!clamped) {
-      brushWarn(`TOO BIG — that wall is too short to carry a ${window.DraftFormatters
-        .formatArchitecturalInches(width * 12)} opening.`, { wall });
+      // AND HOW BIG IT CAN GO (jb, 2 Dec 2026, a door refused on a short
+      // stretch by the stair): the same sentence a resize already ends with.
+      brushWarn(`TOO BIG — that wall is too short to carry a ${sizeText(width)} opening.`
+        + widestSaid(wall, sizeText), { wall });
       return null;
     }
     if (fireplacesOverOpening(wall.id, clamped.offset, width).length) {
