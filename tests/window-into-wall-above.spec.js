@@ -135,3 +135,29 @@ test('the MAIN FL plan shows the piece in its wall dashed', async ({ page }) => 
   await page.waitForTimeout(200);
   expect(await darkest(6.8, 9.2, 2.75 / 12)).toBeGreaterThan(200);
 });
+
+// ON A SECTION, UNDER THE WALL'S OWN WINDOW (jb, 2 Dec 2026, TIMBER S3: "the
+// window on the section missing top where it goes under the band/upper
+// wall"). The main floor wall has its own window over the basement one, and
+// the section cut only that: the wall stood solid down through the band, so
+// the basement window had no top. Both are cut now.
+test('a section through both windows cuts the basement one up into the wall above, under the wall\'s own', async ({ page }) => {
+  const h = require('./helpers');
+  page.__errors = [];
+  const saved = drawing();
+  saved.fenestrations.push({ id: 'mw', wallId: 'mn', levelId: 3, view: 'plan', type: 'window',
+    offset: 8, width: 3, sillHeight: 4, headHeight: 7 });
+  saved.cuts = [{ id: 1, name: 'S1', startPt: { x: 8, z: -3 }, endPt: { x: 8, z: 19 }, dirVec: { x: 1, z: 0 }, elev: 0, levelId: null }];
+  await h.openEditor(page, { drawing: saved, bucket: 'model-drawing', url: '/MODEL.html?left=1&right=1&level=3&view=cut%3A1&mode=day', webgl: false });
+  const says = () => page.evaluate(() => JSON.parse(document.getElementById('plan').getAttribute('data-section-stacked-windows') || 'null'));
+  await expect.poll(says).not.toBeNull();
+  const got = (await says()).filter(s => s.wall === 'mn');
+  expect(got.length).toBe(1);
+  const [cut] = got;
+  // From the top of the concrete, through the band, up to the basement
+  // window's head (10'-8" off the concrete's foot), under the own sill.
+  expect(cut.head).toBe(true);
+  expect(cut.bottom).toBeLessThan(-0.5);
+  expect(cut.top).toBeGreaterThan(0.3);
+  expect(cut.top).toBeLessThan(cut.ownSill);
+});
