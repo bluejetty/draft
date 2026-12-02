@@ -3535,7 +3535,7 @@ const MUTATIONS = [
   // that the fixture raises one head on purpose.
   ['the elevation tag reads the height the plate cut it to, not the window',
     src => src.replace('            heightFt: piece && piece.whole ? piece.whole.head - piece.whole.sill : head - sill, units: env.units });',
-      '            heightFt: piece && piece.whole ? piece.whole.head - piece.whole.sill : top - bottom, units: env.units });')],
+      '            heightFt: top - bottom, units: env.units });')],
   // ── AND THE FINISH ON THE EXPOSED CONCRETE ──────────────────────────
   ['the foundation is never clad, whatever the drafter picked',
     src => src.replace("      if (opts && opts.finishes && g.wall && g.wall.finish",
