@@ -17,7 +17,7 @@ const BUCKET = 'model-drawing';
 const SHOTS = process.env.BASEMENT_WINDOW_SHOTS || '';
 const STOCK = 'wt_stock_conc8_bsmt';
 const F = (id, a, b) => ({ id, start: { x: a[0], y: 0, z: a[1] }, end: { x: b[0], y: 0, z: b[1] },
-  levelId: 1, view: 'foundation', wallType: STOCK, widthIn: 14, refLine: 'left', baseHeight: -8, topHeight: 0 });
+  levelId: 1, view: 'foundation', wallType: STOCK, widthIn: 14, refLine: 'left', baseHeight: 0, topHeight: 8 });
 const drawing = () => ({
   version: 1, planTurn: 0,
   levels: [{ id: 8, name: 'SITE', elev: 0 }, { id: 7, name: 'ROOF', elev: 0 },

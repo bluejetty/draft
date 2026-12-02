@@ -511,8 +511,49 @@
     // their windows out, so a basement window read as two faint ticks.
     openingsOn(fdnUnder.length ? [...shown, ...fdnUnder] : shown, true).forEach(({ opening, geometry }) =>
       R.drawOpening2D(ctx, toS, opening, { geometry }, openingEnv()));
+    paintStackedWindows(ctx, toS, fdnUnder.length ? [...shown, ...fdnUnder] : shown);
     paintTooBig(ctx, toS, shown);
     paintWindowSizes(ctx, toS, shown);
+  };
+
+  // ── A WINDOW RUN INTO THIS WALL FROM THE LEVEL ABOVE OR BELOW ─────────
+  //
+  // jb, 2 Dec 2026: a basement window moved up for the stairs runs on into
+  // the main floor wall over it, and cuts it (cut-view stackedWindowPieces).
+  // That part sits under the plan's cut, so this plan shows it DASHED in
+  // the wall -- "try it first i'll check it". The window itself, picked and
+  // moved, stays on its own wall's plan.
+  //
+  // Only asked when some window reaches past an ordinary wall's height, so
+  // a drawing with none pays nothing.
+  const paintStackedWindows = (ctx, toS, shown) => {
+    const CV = window.DraftCutView, G = window.DraftGeometry2D;
+    if (!CV?.stackedWindowPieces || !G?.openingGeometry || !shown.length) return;
+    const reach = (drawing?.fenestrations || []).some(f => f.type === 'window'
+      && (Number(f.headHeight) > 7.9 || !(Number(f.sillHeight) >= 0.5)));
+    if (!reach) return;
+    let pieces;
+    try {
+      const env = cutEnv();
+      const stack = CV.sectionLevelStack(env);
+      pieces = stack ? CV.stackedWindowPieces(env, stack) : null;
+    } catch (e) { pieces = null; }
+    if (!pieces || !pieces.size) return;
+    const opts = { walls: shown, thicknessFt: openingThicknessFt(), padFt: 0 };
+    ctx.save();
+    ctx.strokeStyle = skin['draw-wall-edge'];
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 3]);
+    shown.forEach(wall => (pieces.get(String(wall.id)) || []).filter(p => !p.own).forEach(p => {
+      const geometry = G.openingGeometry({ offset: p.offset, width: p.width }, wall, opts);
+      if (!geometry) return;
+      const pts = geometry.corners.map(toS);
+      ctx.beginPath();
+      pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+      ctx.closePath();
+      ctx.stroke();
+    }));
+    ctx.restore();
   };
 
   // ── WHAT COULD NOT BE MADE GLOWS ───────────────────────────────────────
