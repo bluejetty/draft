@@ -143,3 +143,38 @@ test('only an end no wall meets is wrapped, in the wall\'s own finish; corners s
   // The box's corner is two stucco skins meeting, nothing added.
   expect(r.cornerFinishes).toEqual(['stucco']);
 });
+
+// jb, 2 Dec 2026, the same entry from the front: "the line between the back
+// gable and wall showing". The set-back wall and the gable over it both wear
+// Stucco. Two causes: the gable stood on the bare wall line, half an inch
+// behind the wall's stucco skin; and blendSeams sorted faces into planes by
+// their normals rounded to text, so a gable whose normal came out -0.000 was
+// never compared with a wall at 0.000 in the very same plane.
+test('the gable over the set-back wall is flush with its stucco, and no line between them', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(saved => {
+    const M = window.DraftHouseMesh;
+    const faces = M.build(saved).faces;
+    // Facing the front (-x), on the set-back wall between the stubs (x -39.5,
+    // z -6.96 .. -19.04), at the gable's foot (the plate, 19.75).
+    const front = faces.filter(f => M.normalOf(f.pts).x < -0.99 && f.pts.every(q => q.x > -39.6 && q.x < -39.45
+      && q.z < -6.6 && q.z > -19.4) && f.pts.some(q => q.y > 19.7));
+    const gable = front.filter(f => f.kind === 'gable');
+    const skin = front.filter(f => f.kind === 'finish' && f.finish === 'stucco');
+    // Inked edges lying along y 19.75 on either.
+    const inked = fs => fs.reduce((n, f) => n + f.pts.filter((q, i) => {
+      const p = f.pts[(i + 1) % f.pts.length];
+      return Math.abs(q.y - 19.75) < 0.01 && Math.abs(p.y - 19.75) < 0.01 && Math.abs(q.z - p.z) > 0.1 && !(f.seams && f.seams[i]);
+    }).length, 0);
+    return {
+      gableX: [...new Set(gable.map(f => f.pts[0].x.toFixed(3)))],
+      skinX: [...new Set(skin.map(f => f.pts[0].x.toFixed(3)))],
+      gableFinish: [...new Set(gable.map(f => f.finish))],
+      skins: skin.length, inked: inked(gable) + inked(skin),
+    };
+  }, TIMBER);
+  expect(r.gableFinish).toEqual(['stucco']);
+  expect(r.skins).toBeGreaterThan(0);
+  expect(r.gableX).toEqual(r.skinX);
+  expect(r.inked).toBe(0);
+});

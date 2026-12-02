@@ -251,7 +251,10 @@ test('3D: a gable pushed out over the piece next door keeps its board down to th
   const saved = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timberhouse-6in-eave.draft'), 'utf8'));
   const r = await page.evaluate(s => {
     const built = DraftViewer.loadDrawing(s, 't');
-    const on = (f, x) => f.pts.every(q => Math.abs(q.x - x) < 0.01);
+    // A gable's face stands out past its wall line by its finish, flush with
+    // the wall's skin (jb, 2 Dec 2026); a board is read on its own line.
+    const skinOf = f => (f.kind === 'gable' && f.wears ? (Number(DraftWallTypes.finishById(f.wears).thicknessIn) || 0) / 12 : 0);
+    const on = (f, x) => f.pts.every(q => Math.abs(Math.abs(q.x - x) - skinOf(f)) < 0.01);
     const nearest = (kind, x) => Math.max(...built.faces.filter(f => f.kind === kind && on(f, x))
       .flatMap(f => f.pts.map(q => q.z)).filter(z => z < -1));
     // The front piece's ridge runs at z = -6.5 (eaves at 0.5 and -13.5).

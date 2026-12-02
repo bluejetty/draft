@@ -255,7 +255,10 @@ test('a lower wing running into a gable leaves no hole: the gable comes down ont
     const s = DraftViewer.state;
     // The outer face of each piece standing on the plane x = -1.
     const onPlane = (kind, off = 0) => s.faces.filter(f => f.kind === kind && f.pts.every(q => Math.abs(Math.abs(q.x + 1) - off) < 1e-6));
-    const gable = onPlane('gable');
+    // The gable's face stands out past the wall line by its finish, flush
+    // with the wall's skin under it (jb, 2 Dec 2026).
+    const skinOf = f => (f.wears ? (Number(DraftWallTypes.finishById(f.wears).thicknessIn) || 0) / 12 : 0);
+    const gable = s.faces.filter(f => f.kind === 'gable' && f.pts.every(q => Math.abs(Math.abs(q.x + 1) - skinOf(f)) < 1e-6));
     // The rake board itself, not the end caps of the eave boards. A board
     // in a wall finish (this one is Stucco Dark) stands out past the roof's
     // edge by the finish (jb, 1 Dec 2026: one surface with the wall's skin).
