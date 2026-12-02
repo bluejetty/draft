@@ -2721,7 +2721,9 @@ suite('drawFixture2D', 'the four appliances are one box that differs only by its
     .replace(/fillText\([^)]*\)/, 'fillText(LETTER)');
   expect('washer matches fridge', withoutLetter('washer'), withoutLetter('fridge'));
   expect('dryer matches fridge', withoutLetter('dryer'), withoutLetter('fridge'));
-  expect('dishwasher matches fridge', withoutLetter('dish'), withoutLetter('fridge'));
+  // THE DW IS UNDER THE COUNTERTOP (jb, 2 Dec 2026): the same box, but
+  // drawn in the light dotted under-counter line, so it differs on purpose.
+  expect('dishwasher is drawn apart from the fridge', withoutLetter('dish') === withoutLetter('fridge'), false);
   expect('and the box is a real box -- a sink is not one of them',
     withoutLetter('fridge') === withoutLetter('sink'), false);
 });
@@ -2736,6 +2738,16 @@ suite('drawFixture2D', 'the four appliances carry their own letters', R => {
   expect('a washer', letterFor('washer'), 'W');
   expect('a dryer', letterFor('dryer'), 'D');
   expect('a dishwasher', letterFor('dish'), 'DW');
+});
+
+suite('drawFixture2D', 'the dishwasher box is dashed and thinner, the fridge solid (jb, 2 Dec 2026)', R => {
+  const dashesOf = kind => {
+    const ctx = recordingCtx();
+    R.drawFixture2D(ctx, toS, { kind }, {}, null, fixtureEnv());
+    return calls(ctx, 'setLineDash').filter(a => a[0] && a[0].length).length;
+  };
+  expect('the DW dashes its box', dashesOf('dish') > 0, true);
+  expect('the fridge does not', dashesOf('fridge'), 0);
 });
 
 // Movie, 24 Oct: "can the fridge size mark be brought to the front edge of
