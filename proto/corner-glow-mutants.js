@@ -28,8 +28,8 @@ const MUTANTS = [
 
   { file: 'model/16-gestures-undo.js',
     name: 'the ring is painted and NEVER CLEARED: every corner visited stays lit',
-    find: '      if (corner !== hoverCorner) { hoverCorner = corner; paint(); }',
-    with: '      if (corner && corner !== hoverCorner) { hoverCorner = corner; paint(); }',
+    find: '      if (corner !== hoverCorner) { hoverCorner = corner; litCornerChanged(); paint(); }',
+    with: '      if (corner && corner !== hoverCorner) { hoverCorner = corner; litCornerChanged(); paint(); }',
     test: 'leaves nothing behind' },
 
   { file: 'model/16-gestures-undo.js',

@@ -1777,6 +1777,7 @@
           ctx.arc(m.x, m.y, h / 2 - 0.5, 0, Math.PI * 2);
           ctx.stroke();
         });
+        paintLitCorner(screen[litLoopCorner(item)], h);
         ctx.restore();
         return;
       }
@@ -1809,6 +1810,7 @@
             ctx.arc((p.x + q.x) / 2, (p.y + q.y) / 2, h / 2 - 0.5, 0, Math.PI * 2);
             ctx.stroke();
           });
+          paintLitCorner(screen[litLoopCorner(item)], h);
         }
         ctx.restore();
         return;

@@ -611,6 +611,94 @@
     }
     return out;
   };
+  // ── ALT + DELETE: ONE CORNER OUT OF A LOOP (jb, 2 Dec 2026) ───────────
+  //
+  // "i need to be able to 'delete' a node ... when i press on a node to
+  // select to move it, press ATL DELETE and delete it". The corner in hand
+  // (a corner drag under way), or the corner grip under the cursor on the
+  // one picked shape, floor, room tag, opening or ground. Three corners
+  // stay; a ring that would cross itself is refused. One UNDO.
+  const deleteLoopCorner = () => {
+    let tag = null, index = -1, before = null, kind = null;
+    const md = moveDrag;
+    if (md && md.kind === 'roomcorner') {
+      tag = md.tag; kind = md.loopKind; before = md.before;
+      // A corner grown from an edge's midpoint is not in the ring yet:
+      // letting go of it is putting the ring back.
+      if (md.points.length > before.points.length) {
+        tag.points = before.points;
+        moveDrag = null;
+        sayOnStrip('Corner not added.');
+        paint();
+        return true;
+      }
+      index = md.index;
+      tag.points = before.points;
+      moveDrag = null;
+    } else {
+      if (selection.length !== 1 || !cursorWorld) return false;
+      const { type, item } = selection[0];
+      if (!['roomtag', 'shape', 'floor', 'hole', 'ground'].includes(type) || !roomShapeOf(item)) return false;
+      const handle = roomHandleAt(item, cursorWorld);
+      if (!handle || handle.kind !== 'corner') return false;
+      tag = item; kind = type; index = handle.index;
+      before = { ...item, points: item.points.slice() };
+    }
+    const pts = before.points;
+    if (pts.length <= 3) {
+      sayOnStrip('Three corners have to stay, so that one stays.');
+      paint();
+      return true;
+    }
+    const next = pts.filter((_, i) => i !== index);
+    if (window.DraftGeometry2D.selfIntersects(next)) {
+      sayOnStrip('Without that corner the outline would cross itself, so it stays.');
+      paint();
+      return true;
+    }
+    tag.points = next;
+    if (kind === 'hole' && stairWellHole(tag)) tag.handShaped = true;
+    undoStack.push({ kind: 'props', edits: [{ item: tag, before }] });
+    markDirty();
+    sayOnStrip(`Corner deleted \u2014 ${next.length} corners left. UNDO puts it back.${kind === 'hole' ? tallWallNote(tag) : ''}`);
+    showSelectionProps();
+    paint();
+    return true;
+  };
+  // THE CORNER ALT + DELETE WOULD TAKE, LIT (jb, 2 Dec 2026: "when a NODE
+  // is selected light it up so the user will know its activly selected"):
+  // the corner in hand, or the corner grip under the cursor. -1 for none.
+  const litLoopCorner = item => {
+    const md = moveDrag;
+    if (md && md.kind === 'roomcorner') return md.tag === item ? md.index : -1;
+    if (!cursorWorld || !roomShapeOf(item)) return -1;
+    const hd = roomHandleAt(item, cursorWorld);
+    return hd && hd.kind === 'corner' ? hd.index : -1;
+  };
+  // Filled in the skin's accent, a size up, with a ring round it.
+  const paintLitCorner = (p, h) => {
+    if (!p) return;
+    const big = h + 4;
+    ctx.save();
+    ctx.fillStyle = skin['accent'] || selectInk();
+    ctx.strokeStyle = skin['accent'] || selectInk();
+    ctx.fillRect(p.x - big / 2, p.y - big / 2, big, big);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, big * 0.95, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  };
+  // THE LOOP CORNER UNDER THE HAND, as the hover last painted it.
+  let litCornerKey = '';
+  const litCornerChanged = () => {
+    const one = selection.length === 1 && ['roomtag', 'shape', 'floor', 'hole', 'ground'].includes(selection[0].type)
+      ? selection[0].item : null;
+    const key = one ? String(litLoopCorner(one)) : '';
+    if (key === litCornerKey) return false;
+    litCornerKey = key;
+    return true;
+  };
   // A ROOM'S EDGE SET DOWN (jb, 30 Nov 2026): a corner the push carried
   // off that lands on a wall's node takes the node itself, and one on a
   // wall's corner (an inside face corner, say) links to it, as a dragged

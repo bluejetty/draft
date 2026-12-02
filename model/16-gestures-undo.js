@@ -1374,6 +1374,23 @@
           } else pt = { x: landed.x, z: landed.z };
           // A SHAPE'S OR FLOOR'S CORNER TAKES THE NUMBERS ONLY: no node, no link.
           if (md.loopKind !== 'roomtag') pt = md.loopKind === 'floor' ? { x: pt.x, y: 0, z: pt.z } : { x: pt.x, z: pt.z };
+          // A CORNER TAKEN ONTO ITS NEIGHBOUR MERGES WITH IT (jb, 2 Dec 2026:
+          // "if i place one node on top of another it deletes the lines
+          // between those 2 nodes makes it one node"). The neighbours are
+          // not in the magnet (a loop's own corners are not snap targets),
+          // so the hand within a grip's reach of one is put right on it,
+          // lit, and the release (below) lets the corner go.
+          {
+            const n = md.points.length;
+            const near = n > 3 ? [md.points[(md.index + n - 1) % n], md.points[(md.index + 1) % n]]
+              .find(q => Math.hypot(q.x - raw.x, q.z - raw.z) <= CORNER_GRAB_PX / view.scale) : null;
+            if (near) {
+              pt = md.loopKind === 'floor' ? { x: near.x, y: 0, z: near.z }
+                : md.loopKind === 'roomtag' ? (near.link || walls().some(w => w.start === near || w.end === near) ? near : { x: near.x, z: near.z })
+                  : { x: near.x, z: near.z };
+              md.lit = { pt: { x: near.x, y: 0, z: near.z }, corner: near, node: true };
+            }
+          }
           md.points = md.points.map((p, i) => (i === md.index ? pt : p));
           md.tag.points = md.points;
           md.moved = true;
@@ -1792,7 +1809,9 @@
       //
       // Entering a corner, leaving it, and crossing straight from one to its
       // neighbour are all the same test, which is why it is one line.
-      if (corner !== hoverCorner) { hoverCorner = corner; paint(); }
+      if (corner !== hoverCorner) { hoverCorner = corner; litCornerChanged(); paint(); }
+      // AND A PICKED LOOP'S CORNER GRIP UNDER THE HAND LIGHTS (litLoopCorner).
+      else if (litCornerChanged()) paint();
       // AND THE ONE EXCEPTION TO THE RULE ABOVE -- see previewTracksCursor.
       // `else`, so a move that crossed a corner boundary paints ONCE: the
       // branch above has already done it.
@@ -2012,7 +2031,8 @@
             const i = md.index;
             const same = (a, b) => a === b || (Math.abs(a.x - b.x) < 0.05 && Math.abs(a.z - b.z) < 0.05);
             const next = pts[(i + 1) % pts.length], prev = pts[(i - 1 + pts.length) % pts.length];
-            if (pts.length > 3 && (same(pts[i], next) || same(pts[i], prev))) pts.splice(i, 1);
+            const merged = pts.length > 3 && (same(pts[i], next) || same(pts[i], prev));
+            if (merged) pts.splice(i, 1);
             const crossed = window.DraftGeometry2D.selfIntersects(pts);
             const split = crossed && md.loopKind !== 'hole' && md.loopKind !== 'ground' ? splitCrossedLoopItem(tag, md.loopKind, pts, md.before) : null;
             if (split) {
@@ -2030,7 +2050,9 @@
               const byFace = linked && !!md.points[i].link;
               undoStack.push({ kind: 'props', edits: [{ item: tag, before: md.before }] });
               markDirty();
-              sayOnStrip(linked
+              sayOnStrip(merged && !linked
+                ? `Corner merged into the one beside it \u2014 ${pts.length} corners left. UNDO puts it back.${md.loopKind === 'hole' ? tallWallNote(tag) : ''}`
+                : linked
                 ? `Corner linked to the wall\u2019s ${byFace ? 'corner' : 'node'} \u2014 the floor follows the wall now. UNDO frees it.`
                 : `${md.loopKind === 'roomtag' ? (tag.name || 'ROOM') : md.loopKind === 'floor' ? 'The floor' : md.loopKind === 'hole' ? 'The opening' : md.loopKind === 'ground' ? 'The ground' : 'The shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}.${md.loopKind === 'hole' ? tallWallNote(tag) : ''}`);
             }
@@ -2720,6 +2742,12 @@
     // the two: a drafter who rubber-banded a wall and a floor could delete
     // the wall and watch the floor stay. Both now call pressDelete, so
     // neither can learn something the other does not.
+    // ALT + DELETE TAKES ONE CORNER OUT OF A LOOP (jb, 2 Dec 2026: "when i
+    // press on a node to select to move it, press ATL DELETE and delete it").
+    if (e.altKey && (e.key === 'Delete' || e.key === 'Backspace') && deleteLoopCorner()) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === 'Delete' || e.key === 'Backspace') {
       if (activeCut() && elevSelected) { e.preventDefault(); deleteElevMark(); return; }
       if (!selection.length) return;
