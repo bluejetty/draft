@@ -54,6 +54,14 @@ test('the VANITY chip: a press arms the vanity with its sink, hover offers SINK 
   await chip.hover();
   await expect(pop).toBeVisible();
   await expect(pop.locator('button')).toHaveText(['SINK', 'DRAWERS']);
+  // Solid (2 Dec 2026): the plan's floating view buttons sat behind SINK
+  // and showed through a see-through pop-up.
+  const alpha = await pop.evaluate(el => {
+    const m = getComputedStyle(el).backgroundColor.match(/rgba?\(([^)]+)\)/);
+    const parts = m ? m[1].split(',').map(Number) : [];
+    return parts.length === 4 ? parts[3] : 1;
+  });
+  expect(alpha, 'the VANITY pop-up is solid').toBe(1);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/1-vanity-hover.png` });
   await pop.locator('[data-fixture-kind="vanitydrawers"]').click();
   expect(await page.evaluate(() => fixtureKindId)).toBe('vanitydrawers');

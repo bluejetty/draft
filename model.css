@@ -1981,7 +1981,7 @@
 /* THE FLOOR KEY'S POP-UP (jb, 27 Nov 2026): the house chip's pop-up look,
    three buttons beside the key. */
 #floor-pop, #ceiling-pop, #wall-pop { position:fixed; z-index:40; display:flex; gap:6px; padding:5px; box-sizing:border-box;
-    background: var(--surface-panel); border:1px solid var(--edge-panel); border-radius:4px;
+    background: var(--surface-page); border:1px solid var(--edge-panel); border-radius:4px;
     box-shadow: 0 16px 44px rgba(0,0,0,0.35); }
 #floor-pop[hidden], #ceiling-pop[hidden], #wall-pop[hidden] { display:none; }
 /* FOUR CEILING CHOICES two by two (BULKHEAD made it four, 30 Nov 2026): a
@@ -1994,9 +1994,11 @@
 #floor-pop button:hover, #floor-pop button:focus-visible, #ceiling-pop button:hover, #ceiling-pop button:focus-visible, #wall-pop button:hover, #wall-pop button:focus-visible { border-color: var(--accent); color: var(--accent); outline:none; }
 #floor-pop button.lit, #ceiling-pop button.lit, #wall-pop button.lit { color: var(--accent); border-color: var(--accent); }
 /* THE SINK CHIP'S POP-UP (jb, 27 Nov 2026): the FLOOR key's pop-up look,
-   one button per sink beside the BUILD pane's SINK chip. */
+   one button per sink beside the BUILD pane's SINK chip. These pop-ups are
+   SOLID (2 Dec 2026): the see-through panel let the plan's floating view
+   buttons show through the VANITY pop-up's SINK button. */
 #sink-pop, #built-in-pop, #vanity-pop { position:fixed; z-index:40; display:flex; gap:6px; padding:5px; box-sizing:border-box;
-    background: var(--surface-panel); border:1px solid var(--edge-panel); border-radius:4px;
+    background: var(--surface-page); border:1px solid var(--edge-panel); border-radius:4px;
     box-shadow: 0 16px 44px rgba(0,0,0,0.35); }
 #sink-pop[hidden], #built-in-pop[hidden], #vanity-pop[hidden] { display:none; }
 #sink-pop button, #built-in-pop button, #vanity-pop button { min-width:76px; height:32px; padding:0 8px; border:1px solid var(--edge-panel); border-radius:3px;
