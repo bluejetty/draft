@@ -19,20 +19,20 @@
 
 (() => {
   const SKX = () => window.DraftDeckSkirt;
-  const GX = () => window.DraftGeometry2D;
+  const SKG = () => window.DraftGeometry2D;
 
-  const decksOf = () => {
-    if (!drawing || !GX() || !GX().deckFloors) return [];
-    try { return GX().deckFloors(drawing.floors || [], drawing.walls || []); } catch (e) { return []; }
+  const skDecksOf = () => {
+    if (!drawing || !SKG() || !SKG().deckFloors) return [];
+    try { return SKG().deckFloors(drawing.floors || [], drawing.walls || []); } catch (e) { return []; }
   };
-  const runsOf = deck => {
+  const skRunsOf = deck => {
     const levelId = Number(deck.levelId);
     const walls = (drawing?.walls || []).filter(w => w && w.start && w.end
       && Number(w.levelId) === levelId && (w.view || 'plan') === 'plan');
     const stairs = (drawing?.deckStairs || []).filter(s => s && Number(s.levelId) === levelId);
     return SKX().runs(deck, { walls, stairs });
   };
-  const groundInAt = p => {
+  const skGroundInAt = p => {
     const GM = window.ModelGround;
     if (GM && typeof GM.heightAt === 'function') {
       const v = GM.heightAt(p);
@@ -41,36 +41,36 @@
     return 0;
   };
   // THE LOWEST GROUND ALONG THE SKIRT, so it never stands off the grass.
-  const settle = deck => {
+  const skSettle = deck => {
     if (!SKX() || !SKX().isOn(deck)) return false;
-    const pts = SKX().samplePoints(runsOf(deck));
+    const pts = SKX().samplePoints(skRunsOf(deck));
     if (!pts.length) return false;
-    const g = Math.round(Math.min(...pts.map(groundInAt)) * 16) / 16;
+    const g = Math.round(Math.min(...pts.map(skGroundInAt)) * 16) / 16;
     if (deck.deckSkirtGradeIn === g) return false;
     deck.deckSkirtGradeIn = g;
     return true;
   };
-  let settledEpoch = -1;
-  const settleAll = () => {
+  let skSettledEpoch = -1;
+  const skSettleAll = () => {
     const epoch = typeof modelEpoch !== 'undefined' ? modelEpoch : 0;
-    if (settledEpoch === epoch) return;
-    settledEpoch = epoch;
-    decksOf().forEach(settle);
+    if (skSettledEpoch === epoch) return;
+    skSettledEpoch = epoch;
+    skDecksOf().forEach(skSettle);
   };
 
   // ── OBJ / PROP: DECK SKIRT ON / OFF ─────────────────────────────────────
   // `propRow` and `applyToItems` are part 15's; it hands them in.
-  const row = (floors, { propRow, applyToItems }) => {
+  const skRow = (floors, { propRow, applyToItems }) => {
     if (!SKX() || !floors.length) return null;
     const ons = floors.map(f => SKX().isOn(f));
     const said = ons.every(Boolean) ? 'on' : ons.some(Boolean) ? null : 'off';
     const box = propRow('DECK SKIRT', [['on', 'ON'], ['off', 'OFF']], said, id => {
       applyToItems(floors, { deckSkirt: id === 'on' });
-      if (id === 'on') floors.forEach(settle);
+      if (id === 'on') floors.forEach(skSettle);
     });
     if (box && box.dataset) box.dataset.propRow = 'deck-skirt';
     return box;
   };
 
-  window.ModelDeckSkirt = Object.freeze({ settle, settleAll, paint: () => settleAll(), row, runsOf });
+  window.ModelDeckSkirt = Object.freeze({ settle: skSettle, settleAll: skSettleAll, paint: () => skSettleAll(), row: skRow, runsOf: skRunsOf });
 })();
