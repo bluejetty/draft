@@ -39,7 +39,7 @@ test('the stub walls\' fronts wear dark stucco, flush with the stucco fascia ove
     const front = faces.filter(f => M.normalOf(f.pts).x < -0.99 && f.pts.every(q => q.x < -41.4 && q.x > -41.6)
       && f.pts.some(q => q.y > 9.5) && f.pts.every(q => q.z < -6.3 && q.z > -19.7));
     const stub = front.filter(f => f.kind !== 'fascia' && f.pts.every(q => q.y < 19.8 && (q.z > -7.6 || q.z < -18.4)));
-    const board = front.filter(f => f.kind === 'fascia');
+    const board = front.filter(f => f.kind === 'fascia' && !f.drip);   // (the board, not its drip edge)
     const planeX = fs => [...new Set(fs.map(f => f.pts[0].x.toFixed(3)))];
     // Each stub front face's edges along its top (where the fascia comes
     // down over it) are not inked.
@@ -193,7 +193,7 @@ test('the dark eave board ends at the stub\'s corner; over the siding the board 
     const pick = s => {
       const faces = M.build(s).faces;
       // The eave boards' outside faces on each side of the entry.
-      const side = (zLo, zHi, sign) => faces.filter(f => f.kind === 'fascia' && M.normalOf(f.pts).z * sign > 0.99
+      const side = (zLo, zHi, sign) => faces.filter(f => f.kind === 'fascia' && !f.drip && M.normalOf(f.pts).z * sign > 0.99
         && f.pts.every(q => q.z > zLo && q.z < zHi && q.x < -38.4 && q.x > -41.6 && q.y > 18.6)
         // (Not the rake board's end, 2" across, at the front corner.)
         && Math.max(...f.pts.map(q => q.x)) - Math.min(...f.pts.map(q => q.x)) > 0.5);
