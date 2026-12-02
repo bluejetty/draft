@@ -396,6 +396,10 @@
       const ring = window.ModelDeckStairs.footprintOf(item);
       if (ring) out.push({ type: 'deckstair', item, parts: [ring] });
     });
+    if (filterAllows('windowwell')) (window.ModelWindowWells?.list() || []).forEach(item => {
+      const ring = window.ModelWindowWells.footprintOf(item);
+      if (ring) out.push({ type: 'windowwell', item, parts: [ring] });
+    });
     if (filterAllows('stair')) {
       const levels = stairLevels();
       stairs().forEach(item => out.push({ type: 'stair', item, parts: stairRings(item, levels) }));
@@ -1554,6 +1558,12 @@
     if (filterAllows('deckstair')) {
       const deckStair = window.ModelDeckStairs?.at(worldPt);
       if (deckStair && take({ type: 'deckstair', item: deckStair })) return out;
+    }
+    // A WINDOW WELL (jb, 2 Dec 2026), model/28: ahead of the wall it stands
+    // against, as a deck stair is.
+    if (filterAllows('windowwell')) {
+      const well = window.ModelWindowWells?.at(worldPt);
+      if (well && take({ type: 'windowwell', item: well })) return out;
     }
     if (filterAllows('wall')) {
       if (takeAll('wall', segsAt(walls(), worldPt))) return out;

@@ -283,6 +283,13 @@ if (!window.DraftCutViewEnv) {
         return () => read || (read = format && format.deckStairs
           ? format.deckStairs(saved.deckStairs, levelIds) : (Array.isArray(saved.deckStairs) ? saved.deckStairs : []));
       })(),
+      // THE WINDOW WELLS (jb, 2 Dec 2026), read through the format's reader
+      // (window-wells.js).
+      windowWells: (() => {
+        let read = null;
+        return () => read || (read = format && format.windowWells
+          ? format.windowWells(saved.windowWells, levelIds) : (Array.isArray(saved.windowWells) ? saved.windowWells : []));
+      })(),
       fixtures: () => (Array.isArray(saved.fixtures) ? saved.fixtures : []),
       // THE RAILINGS (jb, 30 Nov 2026), read through the format's reader.
       railings: (() => {

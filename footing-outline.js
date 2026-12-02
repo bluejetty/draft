@@ -290,6 +290,73 @@ if (!window.DraftFootingOutline) {
     return rects.length ? outlineOf(rects.map(r => r.ring)) : [];
   };
 
+  // ── THE FOOTING DRAIN TILE (jb, 2 Dec 2026) ───────────────────────────
+  //
+  // "can we draw that pipe around the outside of the footing too" -- the
+  // SPECS' 4" perforated drainage tile, "FULL PERIMETER OF FOOTING", the one
+  // a window well's drain runs down to. It lies against the footing's
+  // OUTSIDE edge, so its middle is half the pipe out from it: every edge of
+  // the footing outline with open ground (not the house) on its far side,
+  // pushed out by `offsetFt`; at a corner going round the house the two
+  // lines are run on to meet, at one going in they are cut where they cross.
+  const drainTileLines = (args, offsetFt) => {
+    const rects = footingRects(args);
+    if (!rects.length || !(offsetFt >= 0)) return [];
+    const rings = rects.map(r => r.ring);
+    const segs = outlineOf(rings);
+    const walls = rects.map(r => r.wall);
+    const enclosed = p => {
+      let odd = false;
+      walls.forEach(w => {
+        const a = w.start, b = w.end;
+        if ((a.z > p.z) !== (b.z > p.z)) {
+          const x = a.x + (p.z - a.z) * (b.x - a.x) / (b.z - a.z);
+          if (x > p.x) odd = !odd;
+        }
+      });
+      return odd;
+    };
+    const out = [];
+    segs.forEach(sg => {
+      const len = Math.hypot(sg.end.x - sg.start.x, sg.end.z - sg.start.z);
+      if (len < EPS) return;
+      const d = { x: (sg.end.x - sg.start.x) / len, z: (sg.end.z - sg.start.z) / len };
+      const n = { x: -d.z, z: d.x };
+      const mid = { x: (sg.start.x + sg.end.x) / 2, z: (sg.start.z + sg.end.z) / 2 };
+      const p1 = { x: mid.x + n.x * 0.01, z: mid.z + n.z * 0.01 }, p2 = { x: mid.x - n.x * 0.01, z: mid.z - n.z * 0.01 };
+      const in1 = rings.some(r => inside(p1, r)), in2 = rings.some(r => inside(p2, r));
+      if (in1 === in2) return;
+      const away = in1 ? { x: -n.x, z: -n.z } : n;
+      const probe = { x: mid.x + away.x * 0.25, z: mid.z + away.z * 0.25 };
+      if (enclosed(probe)) return;                       // the inside edge
+      const o = { x: away.x * offsetFt, z: away.z * offsetFt };
+      out.push({ start: { x: sg.start.x + o.x - d.x * offsetFt, z: sg.start.z + o.z - d.z * offsetFt },
+        end: { x: sg.end.x + o.x + d.x * offsetFt, z: sg.end.z + o.z + d.z * offsetFt }, d, len: len + 2 * offsetFt });
+    });
+    // Cut each end back to the nearest crossing with another line near it.
+    const cross = (a, b, c, e) => {
+      const rx = b.x - a.x, rz = b.z - a.z, sx = e.x - c.x, sz = e.z - c.z;
+      const den = rx * sz - rz * sx;
+      if (Math.abs(den) < 1e-12) return null;
+      const t = ((c.x - a.x) * sz - (c.z - a.z) * sx) / den;
+      const v = ((c.x - a.x) * rz - (c.z - a.z) * rx) / den;
+      return v >= -1e-6 && v <= 1 + 1e-6 ? t : null;
+    };
+    return out.map((sg, i) => {
+      let t0 = 0, t1 = 1;
+      const reach = (2 * offsetFt + 1e-4) / sg.len;
+      out.forEach((o, j) => {
+        if (j === i) return;
+        const t = cross(sg.start, sg.end, o.start, o.end);
+        if (t == null) return;
+        if (t >= -1e-6 && t <= reach) t0 = Math.max(t0, t);
+        if (t <= 1 + 1e-6 && t >= 1 - reach) t1 = Math.min(t1, t);
+      });
+      const at = t => ({ x: sg.start.x + (sg.end.x - sg.start.x) * t, z: sg.start.z + (sg.end.z - sg.start.z) * t });
+      return t1 - t0 > 1e-6 ? { start: at(t0), end: at(t1) } : null;
+    }).filter(Boolean);
+  };
+
   // Dashed, the way a footing under the concrete is shown on a plan.
   const FOOTING_DASH = [6, 4];
   const drawFootingOutline2D = (ctx, toS, segs, { ink = '#1d1f20', alpha = 1 } = {}) => {
@@ -311,6 +378,6 @@ if (!window.DraftFootingOutline) {
     ctx.restore();
   };
 
-  window.DraftFootingOutline = Object.freeze({ footingOutline, footingRects, outlineOf, drawFootingOutline2D, projectionFt, isFooted, concreteBandIn });
+  window.DraftFootingOutline = Object.freeze({ footingOutline, footingRects, drainTileLines, outlineOf, drawFootingOutline2D, projectionFt, isFooted, concreteBandIn });
 })();
 }

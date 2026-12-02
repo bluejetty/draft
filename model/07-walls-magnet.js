@@ -1636,6 +1636,10 @@
     (window.ModelDeckStairs?.snapNodes?.() || []).forEach(v => {
       if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
     });
+    // AND A WINDOW WELL'S CORNERS and its middle on the wall (model/28).
+    (window.ModelWindowWells?.snapNodes?.() || []).forEach(v => {
+      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+    });
     stairSnapNodes().forEach(v => {
       if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
     });

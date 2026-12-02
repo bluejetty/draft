@@ -82,6 +82,8 @@ const ROSTER = [
   ['build', 'railing', 'RAILING', ''],
   // DECK STAIR (jb, 30 Nov 2026: "a 'special' set of stairs for the exterior").
   ['build', 'deckstair', 'DECK STAIR', ''],
+  // WINDOW WELL (jb, 2 Dec 2026: "i will need to place 'WINDOW WELLS'").
+  ['build', 'windowwell', 'WINDOW WELL', ''],
 ];
 
 // `?left=1` opens the tool rail. The shell keeps that in the URL on purpose —
@@ -154,7 +156,7 @@ test('nineteen keys carry a letter and the rest are deliberately bare',
     // letters were ever loosened to ''.
     expect(got.filter(k => k.key !== '')).toHaveLength(19);
     expect(got.filter(k => k.key === '').map(k => k.id))
-      .toEqual(['annotation', 'roomtag', 'array', 'snapshot', 'dormer', 'column', 'beam', 'stair', 'fixture', 'railing', 'deckstair']);
+      .toEqual(['annotation', 'roomtag', 'array', 'snapshot', 'dormer', 'column', 'beam', 'stair', 'fixture', 'railing', 'deckstair', 'windowwell']);
   });
 
 test('a SETTINGS remap moves the letter on the key face', async ({ page }) => {

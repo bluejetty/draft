@@ -191,6 +191,9 @@
       // drawing opened and saved untouched comes back key for key (model/26).
       ...(parsed.deckStairs !== undefined && F.deckStairs
         ? { deckStairs: F.deckStairs(parsed.deckStairs, levelIds) } : {}),
+      // WINDOW WELLS (jb, 2 Dec 2026), the same way (model/28).
+      ...(parsed.windowWells !== undefined && F.windowWells
+        ? { windowWells: F.windowWells(parsed.windowWells, levelIds) } : {}),
     };
     if (WT.adoptFinishSettings) WT.adoptFinishSettings(drawing);
     adoptNotes();

@@ -167,7 +167,7 @@ if (!window.DraftFixtureKinds) {
     //   ROD           two clicks along a wall: a hanging rod on its own,
     //                 1'-0" off the wall at 5'-6", a light dashed line.
     { id: 'pantryshelf', label: 'PANTRY SHELF', group: 'BEDROOM', widthFt: 4, depthFt: 1, casework: false, run: true,
-      note: 'Pantry shelves — two clicks along a wall set the run; 3/4" wood shelves 1\'-0" deep at 3\'-0", 4\'-6" and 6\'-0", with a 3/4" side at each end down to the floor. Add, remove or move shelves, change the depth or take a side off in OBJ / PROP.' },
+      note: 'Pantry shelves — two clicks along a wall set the run; 3/4" wood shelves 1\'-0" deep at 3\'-0", 4\'-6" and 6\'-0", with a 3/4" side at each end down to the floor. Add, remove or move shelves, change the depth, take a side off or add MIDDLE SUPPORTs in OBJ / PROP.' },
     { id: 'closetshelf', label: 'CLOSET SHELF', group: 'BEDROOM', widthFt: 4, depthFt: 1.5, casework: false, run: true,
       note: 'Closet shelf and rod — two clicks along a wall set the run; a 3/4" shelf 1\'-6" deep at 6\'-0" and a rod 1\'-0" off the wall at 5\'-6". Change them in OBJ / PROP.' },
     { id: 'sidepanel', label: 'SIDE PANEL', group: 'BEDROOM', widthFt: 0.75 / 12, depthFt: 22 / 12, casework: false, run: false,
