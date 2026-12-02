@@ -86,3 +86,41 @@ test('a window that stays in its wall cuts nothing above it, and a wall set well
   near.walls = near.walls.map(w => (w.id === 'mn' ? { ...w, start: { ...w.start, z: 0.25 }, end: { ...w.end, z: 0.25 } } : w));
   expect(await count(near)).toBeGreaterThan(0);
 });
+
+// THE PLAN ABOVE SHOWS ITS PIECE DASHED (jb: "try it first i'll check it"):
+// the jambs across the main floor wall and the glass along its middle.
+test('the MAIN FL plan shows the piece in its wall dashed', async ({ page }) => {
+  const h = require('./helpers');
+  page.__errors = [];
+  await h.openEditor(page, { drawing: drawing(), bucket: 'model-drawing', url: '/MODEL.html?left=1&right=1&level=3&view=plan&mode=day', webgl: false });
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await page.keyboard.press('0');
+  await page.waitForTimeout(200);
+  const darkest = async (x0, x1, z) => {
+    const { at } = await h.planFrame(page);
+    const a = at(x0, z), b = at(x1, z);
+    return page.evaluate(([ax, ay, bx, by]) => {
+      const c = document.querySelector('#plan');
+      const r = c.getBoundingClientRect();
+      const k = c.width / r.width;
+      const ctx = c.getContext('2d');
+      const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) * k));
+      let min = 255;
+      for (let i = 0; i <= n; i += 1) {
+        const d = ctx.getImageData(Math.round((ax + (bx - ax) * i / n - r.left) * k), Math.round((ay + (by - ay) * i / n - r.top) * k), 1, 1).data;
+        min = Math.min(min, (d[0] + d[1] + d[2]) / 3);
+      }
+      return min;
+    }, [...a, ...b]);
+  };
+  // Along the middle of the 2x6 (z 0 .. 5 1/2"): dashes over the window,
+  // plain wall either side of it.
+  expect(await darkest(6.8, 9.2, 2.75 / 12)).toBeLessThan(150);
+  expect(await darkest(2, 5, 2.75 / 12)).toBeGreaterThan(200);
+  // A window that stays in the concrete leaves the wall above plain.
+  await h.openEditor(page, { drawing: drawing(3, 7 + 8 / 12), bucket: 'model-drawing', url: '/MODEL.html?left=1&right=1&level=3&view=plan&mode=day', webgl: false });
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await page.keyboard.press('0');
+  await page.waitForTimeout(200);
+  expect(await darkest(6.8, 9.2, 2.75 / 12)).toBeGreaterThan(200);
+});

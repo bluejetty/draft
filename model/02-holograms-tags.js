@@ -543,14 +543,17 @@
     ctx.save();
     ctx.strokeStyle = skin['draw-wall-edge'];
     ctx.lineWidth = 1;
-    ctx.setLineDash([5, 3]);
+    ctx.setLineDash([4, 3]);
     shown.forEach(wall => (pieces.get(String(wall.id)) || []).filter(p => !p.own).forEach(p => {
       const geometry = G.openingGeometry({ offset: p.offset, width: p.width }, wall, opts);
       if (!geometry) return;
-      const pts = geometry.corners.map(toS);
+      // Its two jambs across the wall and the glass along its middle, all
+      // dashed: the long sides would land on the wall's own face lines.
       ctx.beginPath();
-      pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-      ctx.closePath();
+      [...geometry.jambs, geometry.glazing].forEach(([a, b]) => {
+        const sa = toS(a), sb = toS(b);
+        ctx.moveTo(sa.x, sa.y); ctx.lineTo(sb.x, sb.y);
+      });
       ctx.stroke();
     }));
     ctx.restore();
