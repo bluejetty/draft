@@ -174,7 +174,7 @@ const timberFixture = () => {
   return file;
 };
 
-test('an UP flight turning off the DN flight breaks mid-flight, 1\'-6" past the DN Z', async ({ page }) => {
+test('an UP flight turning off the DN flight breaks mid-flight, the DN Z 1\'-0" back from it', async ({ page }) => {
   await openModel(page, timberFixture());
   const b = await breaksOn(page, 3);
   expect(b[11].keep).toBe('top');
@@ -182,10 +182,11 @@ test('an UP flight turning off the DN flight breaks mid-flight, 1\'-6" past the 
   // On the U's middle flight now, not its short return flight at the foot.
   expect(b[12].runIndex, 'the middle flight').toBe(-1);
   expect(b[12].hideGap, 'the rail between the U\'s flights is left off').toBe(true);
-  // Two Zs, 1'-6" apart along the middle flight, the UP one toward its foot.
+  // Two Zs, 1'-0" apart along the middle flight, the UP one toward its foot
+  // (jb, 2 Dec 2026: "maybe 1ft cut from the other thunderbolt cut").
   expect(b[11].drawLine).toBe(true);
   expect(b[12].drawLine).toBe(true);
-  expect(b[11].centre.x - b[12].centre.x).toBeCloseTo(1.5, 2);
+  expect(b[11].centre.x - b[12].centre.x).toBeCloseTo(1.0, 2);
   // The UP walk starts past its Z and ends at the foot of the return flight.
   expect(b[12].walk[0].x).toBeLessThan(b[12].centre.x);
   const foot = b[12].walk[b[12].walk.length - 1];
@@ -193,14 +194,52 @@ test('an UP flight turning off the DN flight breaks mid-flight, 1\'-6" past the 
   expect(foot.z).toBeLessThan(-6);
 });
 
-test('a wider UP flight over a straight DN one gets its own Z 1\'-6" toward its foot', async ({ page }) => {
+test('a wider UP flight over a straight DN one gets its own Z mid-flight, the DN Z 1\'-0" above it', async ({ page }) => {
   // Rule B's 3'-9" flight over the 3'-0" basement one, inside edges lined up.
   await openModel(page, fixture([stairOn(1, 3, 4, 4), stairOn(2, 5, 3.625, 4, { widthFt: 3.75 })]));
   const b = await breaksOn(page, 3);
   expect(b[1].drawLine).toBe(true);
   expect(b[2].drawLine).toBe(true);
-  expect(b[2].centre.z - b[1].centre.z).toBeGreaterThanOrEqual(1.5 - 1e-6);
-  expect(b[2].centre.z - b[1].centre.z).toBeLessThan(2.5);
+  expect(b[2].centre.z - b[1].centre.z).toBeCloseTo(1.0, 2);
+});
+
+// THE BASEMENT U CARRIED ON PAST ITS LANDING (jb, 2 Dec 2026: "make the TOP
+// stairs going down on these cut closer to the upper flight stairs (maybe 1ft
+// cut from the other thunderbolt cut)" ... "show the landing and few steps
+// down in the middle flight"). jb's TIMBER now has a U to the basement under
+// the 2ND FL U. The basement U's longest flight was its one-tread top flight,
+// so its Z sat inches from the top and the landing and middle flight were
+// blank. Now its Z is on the middle flight, 1'-0" short of the UP flight's.
+const TIMBER_DN_U = {
+  id: 21, levelId: 3, view: 'plan', start: point(-24.331315, -5), end: point(-24.331315, -4.166667),
+  widthFt: 3.6666666666666665, riseFt: 8.979166666666666, risers: 14, treadRunIn: 10, rail: 'left', shape: 'U',
+  turn: 'right', winders: 0, matchStack: false, splitTreads: 1, landExtraV: 2, holdEnd: 'bottom',
+  holdUV: { u: 0, v: 11.333333 }, midRisers: 10, stackFree: true, uGapIn: 96, landExtraU: 0,
+  extLegs: [{ in: 3, side: 'right' }, { in: 3, side: 'left' }, { in: 9, side: 'off' }], flightWidthIn: [null, 36, 36],
+};
+const TIMBER_UP_U = { ...TIMBER_UP, id: 22, stackFree: true, flightWidthIn: [null, 41, null],
+  legWiden: [{ in: 3, side: 'right' }, { in: 3, side: 'left' }, null] };
+
+test('a DN U under an UP U shows its landing and middle flight to a Z 1\'-0" short of the UP Z', async ({ page }) => {
+  const file = timberFixture();
+  file.stairs = [TIMBER_DN_U, TIMBER_UP_U];
+  await openModel(page, file);
+  const b = await breaksOn(page, 3);
+  expect(b[21].keep).toBe('top');
+  expect(b[22].keep).toBe('bottom');
+  // Both Zs on the middle flights, drawn side by side, 1'-0" apart.
+  expect(b[21].runIndex, 'the DN Z on its middle flight, past the landing').toBe(-1);
+  expect(b[22].runIndex).toBe(-1);
+  expect(b[21].drawLine).toBe(true);
+  expect(b[22].drawLine).toBe(true);
+  expect(b[21].centre.x - b[22].centre.x).toBeCloseTo(1.0, 2);
+  // The DN walk runs from the top, round the landing and down the middle
+  // flight to its Z: well past the 0'-10" top flight.
+  const walk = b[21].walk;
+  expect(walk.length, 'top, landing turn, middle flight').toBeGreaterThanOrEqual(3);
+  expect(walk[0].x).toBeCloseTo(-24.33, 1);
+  expect(walk[walk.length - 1].x).toBeGreaterThan(b[21].centre.x);
+  expect(walk[walk.length - 1].x).toBeLessThan(-28);
 });
 
 // THE WIDTH ON THE WAY UP (jb, 1 Dec 2026: "can you put the stair width for

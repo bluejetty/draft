@@ -660,7 +660,9 @@ if (!window.DraftStairGeometry) {
   // THE BREAK SITS ACROSS THE MIDDLE OF THE DN FLIGHT'S LONGEST RUN, and the
   // UP flight takes the same spot when its own run crosses it and the two
   // lines are one (stacked flights share one line); otherwise its own Z
-  // halfway along the whole flight, 1'-6" past the DN one (upBreakAlong).
+  // halfway along the whole flight, and the DN one 1'-0" back from it along
+  // the DN flight (dnUpPairAlong) -- or, where that doesn't fit, the DN Z
+  // stays mid-run and the UP one goes 1'-6" past it (upBreakAlong).
   // The Z is point-symmetric about its centre, so a flight running the other
   // way over the same spot draws the very same line.
   const STAIR_BREAK_PAD_FT = 0.15;   // past the stringer, inside the U's 4.5"
@@ -798,6 +800,42 @@ if (!window.DraftStairGeometry) {
   // flight keeps never draw over each other. A spot on a landing moves on to
   // the next flight; past the last flight it stays on the last.
   const STAIR_BREAK_GAP_FT = 1.5;
+  // The flights of a stair in walking order, each with where it starts and
+  // ends along its walk line.
+  const walkPieces = (stair, parts, along) => {
+    const runs = parts.runs;
+    const pieces = [{ run: runs[0], index: 0 }];
+    if (parts.middle) pieces.push({ run: parts.middle, index: -1 });
+    runs.slice(1).forEach((run, i) => pieces.push({ run, index: i + 1 }));
+    pieces.forEach(piece => {
+      const fr = stairRunFrame(piece.run, stair);
+      piece.s0 = along.project(fr.at(0, 0)).s;
+      piece.s1 = piece.s0 + piece.run.lenFt;
+    });
+    return pieces;
+  };
+  // A break `target` ft along the walk line. A spot on a landing moves on to
+  // the next flight (`onLanding` 'next') or back onto the end of the one
+  // before it ('back'); past the last flight it stays on the last.
+  const breakAlongWalk = (stair, parts, along, target, keep, onLanding = 'next') => {
+    const pieces = walkPieces(stair, parts, along);
+    let pick = pieces.find(piece => target >= piece.s0 && target <= piece.s1);
+    let centreU;
+    if (pick) centreU = target - pick.s0;
+    else if (onLanding === 'back' && target > pieces[0].s0) {
+      pick = [...pieces].reverse().find(piece => piece.s1 < target && piece.run.lenFt > 0) || pieces[0];
+      centreU = Math.max(pick.run.lenFt / 2, pick.run.lenFt - 1);
+    } else {
+      pick = pieces.find(piece => piece.s0 > target) || pieces[pieces.length - 1];
+      const u = Math.max(0, Math.min(pick.run.lenFt, target - pick.s0));
+      centreU = pick.run.lenFt > 0 && u === 0 && target < pick.s0 ? Math.min(pick.run.lenFt / 2, 1) : u;
+    }
+    return pick.index < 0
+      ? stairBreakFor(stair, parts, -1, centreU, keep, pick.run)
+      : stairBreakFor(stair, parts, pick.index, centreU, keep);
+  };
+  const widestHalf = (stair, parts) => Math.max(...[...parts.runs, ...(parts.middle ? [parts.middle] : [])]
+    .map(run => Number(run.widthFt) || stair.widthFt)) / 2 + 0.5;
   const upBreakAlong = (up, upParts, dnCentre) => {
     const walk = upParts.walk || [];
     const along = walkAlong(walk);
@@ -807,26 +845,48 @@ if (!window.DraftStairGeometry) {
     }
     let target = along.total / 2;
     const dn = dnCentre ? along.project(dnCentre) : null;
-    const reach = Math.max(...[...upParts.runs, ...(upParts.middle ? [upParts.middle] : [])]
-      .map(run => Number(run.widthFt) || up.widthFt)) / 2 + 0.5;
-    if (dn && dn.off <= reach) target = Math.max(target, dn.s + STAIR_BREAK_GAP_FT);
-    // The flights in walking order, each with where it starts along the walk.
-    const runs = upParts.runs;
-    const pieces = [{ run: runs[0], index: 0 }];
-    if (upParts.middle) pieces.push({ run: upParts.middle, index: -1 });
-    runs.slice(1).forEach((run, i) => pieces.push({ run, index: i + 1 }));
-    pieces.forEach(piece => {
-      const fr = stairRunFrame(piece.run, up);
-      piece.s0 = along.project(fr.at(0, 0)).s;
-      piece.s1 = piece.s0 + piece.run.lenFt;
-    });
-    let pick = pieces.find(piece => target >= piece.s0 && target <= piece.s1)
-      || pieces.find(piece => piece.s0 > target) || pieces[pieces.length - 1];
-    const u = Math.max(0, Math.min(pick.run.lenFt, target - pick.s0));
-    const centreU = pick.run.lenFt > 0 && u === 0 && target < pick.s0 ? Math.min(pick.run.lenFt / 2, 1) : u;
-    return pick.index < 0
-      ? stairBreakFor(up, upParts, -1, centreU, 'bottom', pick.run)
-      : stairBreakFor(up, upParts, pick.index, centreU, 'bottom');
+    if (dn && dn.off <= widestHalf(up, upParts)) target = Math.max(target, dn.s + STAIR_BREAK_GAP_FT);
+    return breakAlongWalk(up, upParts, along, target, 'bottom');
+  };
+  // THE DN FLIGHT CARRIED ON TO 1'-0" SHORT OF THE UP FLIGHT'S Z (jb, 2 Dec
+  // 2026: "make the TOP stairs going down ... cut closer to the upper flight
+  // stairs (maybe 1ft cut from the other thunderbolt cut)" ... "show the
+  // landing and few steps down in the middle flight"). On TIMBER the basement
+  // U's longest flight was its one-tread top flight, so the DN Z sat a few
+  // inches from the top and the landing and middle flight were blank beside
+  // the UP flight's Z. Now, where the UP flight has its own Z lying over the
+  // DN stair and both walk down the same way there, the UP Z sits halfway
+  // along its flight and the DN Z STAIR_BREAK_DN_GAP_FT back from it along
+  // the DN walk line -- through landings and flights alike -- so the two Zs
+  // stand side by side, each flight shown up to its own. A spot on a landing
+  // goes back onto the end of the flight before it, so the DN never reaches
+  // past the gap. null when the rule doesn't fit (the old placement stands).
+  const STAIR_BREAK_DN_GAP_FT = 1.0;
+  const dnUpPairAlong = (dn, dnParts, up, upParts) => {
+    const dnWalk = dnParts.walk || [], upWalk = upParts.walk || [];
+    if (dnWalk.length < 2 || upWalk.length < 2) return null;
+    const dnAlong = walkAlong(dnWalk), upAlong = walkAlong(upWalk);
+    if (!(dnAlong.total > 0) || !(upAlong.total > 0)) return null;
+    const upBreak = breakAlongWalk(up, upParts, upAlong, upAlong.total / 2, 'bottom');
+    const at = dnAlong.project(upBreak.centre);
+    if (at.off > widestHalf(dn, dnParts)) return null;
+    // Both walking down the same way at the UP Z: the DN keeps the side
+    // before it, the UP the side after it, so the two never overlap.
+    const dirAt = (walk, along, s) => {
+      for (let i = 1; i < walk.length; i++) {
+        if (s <= along.dist[i] + 1e-9 || i === walk.length - 1) {
+          const dx = walk[i].x - walk[i - 1].x, dz = walk[i].z - walk[i - 1].z, L = Math.hypot(dx, dz) || 1;
+          return { x: dx / L, z: dz / L };
+        }
+      }
+      return null;
+    };
+    const dDn = dirAt(dnWalk, dnAlong, at.s);
+    const dUp = dirAt(upWalk, upAlong, upAlong.project(upBreak.centre).s);
+    if (!dDn || !dUp || dDn.x * dUp.x + dDn.z * dUp.z < 0.7) return null;
+    const target = at.s - STAIR_BREAK_DN_GAP_FT;
+    if (target < 0.5) return null;
+    return { dnBreak: breakAlongWalk(dn, dnParts, dnAlong, target, 'top', 'back'), upBreak };
   };
   // Every break on a plan: a Map from stair to its break, for the stairs
   // stairsShownOn gave this level.
@@ -872,9 +932,14 @@ if (!window.DraftStairGeometry) {
       const same = shared && upBreak.line.every((p, i) =>
         Math.hypot(p.x - dnBreak.line[i].x, p.z - dnBreak.line[i].z) < 0.05
         || Math.hypot(p.x - dnBreak.line[3 - i].x, p.z - dnBreak.line[3 - i].z) < 0.05);
+      let dnOut = dnBreak;
       if (same) upBreak.drawLine = false;
-      else upBreak = upBreakAlong(up, upParts, dnBreak.centre);
-      out.set(dn, dnBreak);
+      else {
+        const pair = dnUpPairAlong(dn, dnParts, up, upParts);
+        if (pair) { dnOut = pair.dnBreak; upBreak = pair.upBreak; }
+        else upBreak = upBreakAlong(up, upParts, dnBreak.centre);
+      }
+      out.set(dn, dnOut);
       out.set(up, upBreak);
     });
     return out;
