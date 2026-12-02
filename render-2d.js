@@ -5445,8 +5445,8 @@ if (!window.DraftRender2D) {
   // passes the 'FLOOR LEVEL'"). `pieces` are { t0, t1, blue } in feet along
   // the wall (pony-walls.js planPieces); none given is the whole wall, grey.
   // Each piece is filled with the paper first: the wall stands there.
-  function drawPonyWall2D(ctx, toS, wall, { pieces = null, thicknessFt = 3.5 / 12, grey = '#8c8f93',
-    blue = '#2f7fd8', paper = null, lineWidth = 1 } = {}) {
+  function drawPonyWall2D(ctx, toS, wall, opts = {}) {
+    const { pieces = null, thicknessFt = 3.5 / 12, grey = '#8c8f93', blue = '#2f7fd8', paper = null, lineWidth = 1 } = opts;
     if (!wall || !wall.start || !wall.end) return;
     const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
     const len = Math.hypot(dx, dz);

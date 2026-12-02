@@ -3003,6 +3003,19 @@ suite('drawCounters2D', 'touching base pieces are one counter, nothing on the wa
       .reduce((s, [a, b]) => s + Math.abs(b[0] - a[0]), 0).toFixed(3), '4.000');
 });
 
+// PONY WALL (jb, 2 Dec 2026): "a more gray line slightly grey and maybe
+// thinner", changing colour where its top passes the floor line.
+suite('drawPonyWall2D', 'a thin grey outline, blue past the floor line', R => {
+  const ctx = recordingCtx();
+  const wall = { start: { x: 0, z: 0 }, end: { x: 4, z: 0 } };
+  R.drawPonyWall2D(ctx, p => ({ x: p.x, y: p.z }), wall,
+    { pieces: [{ t0: 0, t1: 2, blue: false }, { t0: 2, t1: 4, blue: true }], thicknessFt: 0.5 });
+  expect('one outline per piece', count(ctx, 'stroke'), 2);
+  expect('grey, then blue', JSON.stringify(sets(ctx, 'strokeStyle').map(String)), '["#8c8f93","#2f7fd8"]');
+  expect('a thin line', sets(ctx, 'lineWidth').map(Number).every(w => w <= 1), true);
+  expect('no paper, no fill', count(ctx, 'fill'), 0);
+});
+
 suite('drawFixture2D', 'a full height cab reads by its cross', R => {
   const ctx = recordingCtx();
   R.drawFixture2D(ctx, toS, { kind: 'tallcab' }, {}, null, fixtureEnv());
@@ -4806,6 +4819,8 @@ function coverage() {
       'const wet = (fixtures || []).filter(fx => WET_FIXTURE_KINDS.includes(fx.kind));', 'const wet = (fixtures || []);')],
     ['wetRoomLoops takes the biggest room, not the smallest', src => src.replace(
       'loop.area < best.area', 'loop.area > best.area')],
+    ['drawPonyWall2D never turns blue', src => src.replace(
+      'ctx.strokeStyle = piece.blue ? blue : grey;', 'ctx.strokeStyle = grey;')],
     ['drawCounters2D keeps every edge, joints and all', src => src.replace(
       'if (covered({ x: m.x + nx, z: m.z + nz }) !== covered({ x: m.x - nx, z: m.z - nz })) {', 'if (true) {')],
     ['snapCounterOffset never snaps', src => src.replace(
