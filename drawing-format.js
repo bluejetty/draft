@@ -834,6 +834,9 @@ if (!window.DraftDrawingFormat) {
           && opening.stairIds.length > 1
           && opening.stairIds.every(id => Number.isInteger(Number(id)) && Number(id) > 0)
           ? { stairIds: opening.stairIds.map(Number) } : {}),
+        // A STAIR'S WELL SHAPED BY HAND (jb, 1 Dec 2026): a change to the
+        // stair no longer cuts it fresh over the drafter's edges.
+        ...(hostType === 'floor' && opening?.handShaped === true ? { handShaped: true } : {}),
       };
     }).filter(Boolean);
 
