@@ -11012,15 +11012,22 @@ if (!window.DraftCutView) {
       const over = walls.map(sol => ({ ...sol, y0: Math.max(sol.y0, lay.groundFt) })).filter(sol => sol.y1 - sol.y0 > 1e-4);
       const pieces = WW.seen(over, proj);
       pieces.forEach(piece => {
-        wellItems.push({ depth: piece.depth, deck: true, go: () => {
+        // A vertical box seen square on is a rectangle: its run across the
+        // sheet, from the ground to its top. NEVER THINNER THAN 4 PX (jb, 2
+        // Dec 2026: "the window well needs to show on elevations too (top
+        // sticking out of ground 2"") -- 2" at a whole-house scale is a
+        // pixel or two, and the heavy grade line drawn over its foot hid it.
+        const lo = Math.min(...piece.poly.map(p => p.u)), hi = Math.max(...piece.poly.map(p => p.u));
+        wellItems.push({ depth: piece.depth, deck: true, lip: true, go: () => {
+          const x0 = X(Math.min(lo, hi)), x1 = X(Math.max(lo, hi));
+          const yFoot = Y(lay.groundFt), yTop = Math.min(Y(piece.solid.y1), yFoot - 4);
           ctx.save();
           clipBehindFoundation(piece.depth);
           ctx.beginPath();
-          piece.poly.forEach((p, i) => (i ? ctx.lineTo(X(p.u), Y(p.y)) : ctx.moveTo(X(p.u), Y(p.y))));
-          ctx.closePath();
+          ctx.rect(Math.min(x0, x1), yTop, Math.abs(x1 - x0), yFoot - yTop);
           ctx.fillStyle = C.face; ctx.fill();
           ctx.fillStyle = DECK_SHADE(C); ctx.fill();
-          ctx.setLineDash([]); ctx.lineWidth = 0.9; ctx.strokeStyle = INK; ctx.stroke();
+          ctx.setLineDash([]); ctx.lineWidth = 1.25; ctx.strokeStyle = INK; ctx.stroke();
           ctx.restore();
         } });
       });
