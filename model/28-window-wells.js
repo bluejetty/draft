@@ -26,17 +26,17 @@
 
 (() => {
   const WWX = () => window.DraftWindowWells;
-  const FMTX = () => window.DraftFormatters;
-  const PLACE_REACH_PX = 60;
-  const CENTRE_TAB_PX = 10;
+  const WW_FMTX = () => window.DraftFormatters;
+  const WW_PLACE_REACH_PX = 60;
+  const WW_CENTRE_TAB_PX = 10;
 
   // ── WHERE WINDOW WELLS LIVE ─────────────────────────────────────────────
   const wwAll = () => (drawing && Array.isArray(drawing.windowWells) ? drawing.windowWells : []);
   const isWell = item => wwAll().includes(item);
-  const offBoard = () => !drawing || (typeof boneyardActive !== 'undefined' && boneyardActive);
+  const wwOffBoard = () => !drawing || (typeof boneyardActive !== 'undefined' && boneyardActive);
   // Level 1's BASEMENT (its walls plan) and FOUNDATION plans.
   const wwViewOk = () => {
-    if (offBoard()) return false;
+    if (wwOffBoard()) return false;
     const on = onActiveLevel();
     return Number(on.levelId) === 1 && (on.viewId === 'plan' || on.viewId === 'foundation');
   };
@@ -47,17 +47,17 @@
   const fens = () => drawing?.fenestrations || [];
 
   // ── THE LAYOUT (cut-view.js windowWellBuilds) ───────────────────────────
-  let stackCache = { epoch: -1, stack: null };
-  const levelStack = () => {
+  let wwStackCache = { epoch: -1, stack: null };
+  const wwLevelStack = () => {
     const epoch = typeof modelEpoch !== 'undefined' ? modelEpoch : 0;
-    if (stackCache.epoch === epoch && stackCache.stack) return stackCache.stack;
+    if (wwStackCache.epoch === epoch && wwStackCache.stack) return wwStackCache.stack;
     let stack = null;
     try { stack = window.DraftCutView.sectionLevelStack(cutEnv()); } catch (e) { stack = null; }
-    stackCache = { epoch, stack };
+    wwStackCache = { epoch, stack };
     return stack;
   };
   const buildsOf = list => {
-    const stack = levelStack();
+    const stack = wwLevelStack();
     if (!stack || !list.length) return [];
     try {
       const env = cutEnv();
@@ -67,7 +67,7 @@
   const buildOf = well => buildsOf([well])[0] || null;
 
   // THE GROUND AT THE WELL, from the GROUND (model/24), until typed.
-  const settleGrade = well => {
+  const wwSettleGrade = well => {
     if (well.gradeHand === true) return false;
     const wall = wallOf(well);
     const F = wall ? WWX().frame(well, wall) : null;
@@ -80,12 +80,12 @@
     if (g === 0) delete well.gradeIn; else well.gradeIn = g;
     return well.gradeIn !== before;
   };
-  let settledEpoch = -1;
-  const settleAll = () => {
+  let wwSettledEpoch = -1;
+  const wwSettleAll = () => {
     const epoch = typeof modelEpoch !== 'undefined' ? modelEpoch : 0;
-    if (settledEpoch === epoch) return;
-    settledEpoch = epoch;
-    wwAll().forEach(settleGrade);
+    if (wwSettledEpoch === epoch) return;
+    wwSettledEpoch = epoch;
+    wwAll().forEach(wwSettleGrade);
   };
 
   // ── PLACING ─────────────────────────────────────────────────────────────
@@ -94,17 +94,17 @@
     return Math.hypot(b.x - a.x, b.y - a.y) || 1;
   };
   const catchFt = () => (typeof reachFt === 'function' ? Math.max(reachFt('node'), 0.5) : 0.75);
-  const hitAt = (at, opts = {}) => WWX().onWall(fdnWalls(), fens(), at, {
-    reachFt: PLACE_REACH_PX / pxPerFt(), catchFt: catchFt(), ...opts });
-  const inch = v => FMTX().formatInchesOnly(Math.round(v * 16) / 16);
-  const feetInches = v => (FMTX().formatArchitecturalInches ? FMTX().formatArchitecturalInches(Math.round(v * 16) / 16) : inch(v));
+  const wwHitAt = (at, opts = {}) => WWX().onWall(fdnWalls(), fens(), at, {
+    reachFt: WW_PLACE_REACH_PX / pxPerFt(), catchFt: catchFt(), ...opts });
+  const wwInch = v => WW_FMTX().formatInchesOnly(Math.round(v * 16) / 16);
+  const wwFeetInches = v => (WW_FMTX().formatArchitecturalInches ? WW_FMTX().formatArchitecturalInches(Math.round(v * 16) / 16) : wwInch(v));
   const depthSays = b => {
     if (!b) return '';
     const lay = b.lay;
     const from = lay.hasWindow ? `rock fill 4" under the window` : 'no window over it: rock fill 3\'-0" under the ground';
-    return `${feetInches(lay.depthFt * 12)} deep (${from})`;
+    return `${wwFeetInches(lay.depthFt * 12)} deep (${from})`;
   };
-  const place = at => {
+  const wwPlace = at => {
     if (!wwViewOk()) {
       sayOnStrip('WINDOW WELL goes on the BASEMENT or FOUNDATION plan, outside a foundation wall.');
       return;
@@ -113,12 +113,12 @@
       sayOnStrip('WINDOW WELL: there is no foundation wall to stand it against.');
       return;
     }
-    const hit = hitAt(at);
+    const hit = wwHitAt(at);
     if (!hit) { sayOnStrip('WINDOW WELL: click by the foundation wall, at the window it serves.'); return; }
     drawing.windowWells = Array.isArray(drawing.windowWells) ? drawing.windowWells : [];
     const well = { id: newDrawingItemId('windowwell'), levelId: 1, wallId: hit.wall.id,
       alongFt: Math.round(hit.alongFt * 192) / 192, side: hit.side };
-    settleGrade(well);
+    wwSettleGrade(well);
     drawing.windowWells.push(well);
     undoStack.push({ kind: 'add-item', list: drawing.windowWells, item: well });
     markDirty();
@@ -140,19 +140,19 @@
   });
 
   // ── THE PLAN ────────────────────────────────────────────────────────────
-  const pathOf = (c, pts) => {
+  const wwPathOf = (c, pts) => {
     c.beginPath();
     pts.map(toS).forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
     c.closePath();
   };
   // `mode`: 'full', or 'ghost' for the one following the cursor.
-  const paintOne = (c, b, mode) => {
+  const wwPaintOne = (c, b, mode) => {
     const parts = b.plan, ghost = mode === 'ghost';
     const ink = ghost ? (skin['draw-selected'] || '#d4500a') : (skin['draw-wall-edge'] || skin['ink-primary'] || '#222');
     c.save();
     c.setLineDash(ghost ? [6, 4] : []);
     // THE ROCK FILL: light grey, stippled.
-    pathOf(c, parts.inside);
+    wwPathOf(c, parts.inside);
     c.fillStyle = ghost ? 'rgba(212,80,10,0.06)' : 'rgba(150,150,150,0.16)';
     c.fill();
     if (!ghost) {
@@ -171,7 +171,7 @@
     }
     // THE THREE WOOD WALLS, the deck's wood.
     parts.walls.forEach(ring => {
-      pathOf(c, ring);
+      wwPathOf(c, ring);
       c.fillStyle = ghost ? 'rgba(212,80,10,0.12)' : 'rgba(176,150,116,0.75)';
       c.fill();
       c.strokeStyle = ink;
@@ -202,13 +202,13 @@
     c.restore();
   };
   const picked = w => selection.some(en => en.item === w);
-  const paintPicked = (c, b) => {
+  const wwPaintPicked = (c, b) => {
     c.save();
     c.strokeStyle = typeof selectInk === 'function' ? selectInk() : (skin['draw-selected'] || '#d4500a');
     c.globalAlpha = 0.55;
     c.lineWidth = 5;
     c.lineJoin = 'round';
-    pathOf(c, b.plan.footprint);
+    wwPathOf(c, b.plan.footprint);
     c.stroke();
     c.restore();
     // ITS CENTRE TAB, on the wall's face at its middle: pressed, it carries
@@ -228,7 +228,7 @@
   const paintDrainTile = c => {
     const FO = window.DraftFootingOutline;
     const std = typeof layerStandardOf === 'function' ? layerStandardOf('S-FOOTING') : null;
-    const on = !offBoard() && Number(activeLevelId()) === 1 && onActiveLevel().viewId === 'foundation'
+    const on = !wwOffBoard() && Number(activeLevelId()) === 1 && onActiveLevel().viewId === 'foundation'
       && FO && FO.drainTileLines && !(std && std.visible === false);
     const segs = on ? FO.drainTileLines({ walls: drawing?.walls || [], levelId: 1,
       levelAssemblies: drawing?.levelAssemblies }, WWX().DEFAULTS.tileIn / 24) : [];
@@ -258,7 +258,7 @@
       c.textAlign = 'center';
       c.textBaseline = 'bottom';
       c.globalAlpha = 1;
-      const label = `${inch(WWX().DEFAULTS.tileIn)} PERF. DRAIN TILE`;
+      const label = `${wwInch(WWX().DEFAULTS.tileIn)} PERF. DRAIN TILE`;
       c.lineWidth = 3;
       c.strokeStyle = skin['surface-page'] || '#ffffff';
       c.strokeText(label, 0, -3);
@@ -267,23 +267,23 @@
     }
     c.restore();
   };
-  const ghostAt = at => {
+  const wwGhostAt = at => {
     if (!at || !wwViewOk()) return null;
-    const hit = hitAt(at);
+    const hit = wwHitAt(at);
     if (!hit) return null;
     const well = { id: 'ghost', levelId: 1, wallId: hit.wall.id, alongFt: hit.alongFt, side: hit.side };
-    settleGrade(well);
+    wwSettleGrade(well);
     return buildOf(well);
   };
-  const paintAll = c => {
+  const wwPaintAll = c => {
     if (!drawing) return;
     paintDrainTile(c);
     const says = [];
     if (wwViewOk()) {
-      settleAll();
+      wwSettleAll();
       buildsOf(wwList()).forEach(b => {
-        paintOne(c, b, 'full');
-        if (picked(b.well)) paintPicked(c, b);
+        wwPaintOne(c, b, 'full');
+        if (picked(b.well)) wwPaintPicked(c, b);
         const L = b.lay, r = v => Number(v.toFixed(4));
         says.push({ id: b.well.id, wallId: b.well.wallId, alongFt: r(Number(b.well.alongFt)), side: b.well.side,
           window: b.window ? b.window.id ?? null : null, topFt: r(L.topFt), fillTopFt: r(L.fillTopFt), bottomFt: r(L.bottomFt),
@@ -293,8 +293,8 @@
       });
     }
     if (activeTool === 'windowwell' && typeof cursorWorld !== 'undefined' && cursorWorld) {
-      const g = ghostAt(cursorWorld);
-      if (g) paintOne(c, g, 'ghost');
+      const g = wwGhostAt(cursorWorld);
+      if (g) wwPaintOne(c, g, 'ghost');
     }
     if (canvas && canvas.setAttribute) canvas.setAttribute('data-window-wells', JSON.stringify(says));
   };
@@ -308,21 +308,21 @@
     }
     return inside;
   };
-  const footprintOf = well => {
+  const wwFootprintOf = well => {
     const wall = wallOf(well);
     if (!wall) return null;
     const lay = WWX().layout(well, {});
     return WWX().planParts(well, wall, lay)?.footprint || null;
   };
   const wellAt = p => wwList().slice().reverse().find(w => {
-    const ring = footprintOf(w);
+    const ring = wwFootprintOf(w);
     return ring && inRing(ring, p);
   }) || null;
 
   // ── SNAPS ───────────────────────────────────────────────────────────────
   // Its corners out from the wall and its middle on the wall's face, nodes
   // for every tool (model/07 nodeEnds) -- not the one in hand.
-  const snapPointsOf = well => {
+  const wwSnapPointsOf = well => {
     const wall = wallOf(well);
     if (!wall) return [];
     const lay = WWX().layout(well, {});
@@ -331,10 +331,10 @@
     const h = lay.W / 2;
     return [{ ...F.o, centre: true }, F.at(0, -h), F.at(0, h), F.at(lay.A, -h), F.at(lay.A, h)].map(p => ({ x: p.x, z: p.z }));
   };
-  const snapNodes = () => {
+  const wwSnapNodes = () => {
     if (!wwViewOk()) return [];
     const held = typeof moveDrag !== 'undefined' && moveDrag && moveDrag.kind === 'windowwell' ? moveDrag.well : null;
-    return wwList().filter(w => w !== held).flatMap(snapPointsOf);
+    return wwList().filter(w => w !== held).flatMap(wwSnapPointsOf);
   };
 
   // ── DRAGGED ALONG THE WALL ──────────────────────────────────────────────
@@ -343,7 +343,7 @@
   // nearest the hand, its middle catching a window's middle (jb: "add snaps
   // please") or any node, SNAP lit.
   const grab = p => {
-    const tabFt = CENTRE_TAB_PX / pxPerFt();
+    const tabFt = WW_CENTRE_TAB_PX / pxPerFt();
     const byTab = selection.find(en => en.type === 'windowwell' && isWell(en.item) && (() => {
       const wall = wallOf(en.item), F = wall && WWX().frame(en.item, wall);
       return F && Math.hypot(p.x - F.o.x, p.z - F.o.z) <= tabFt;
@@ -354,13 +354,13 @@
     const at = byTab ? F.o : p;
     return { well, centre: !!byTab, before: JSON.parse(JSON.stringify(well)), off: { x: at.x - F.o.x, z: at.z - F.o.z } };
   };
-  const moveGrab = (well, p) => {
+  const wwMoveGrab = (well, p) => {
     const held = grab(p);
     if (held && held.well === well) return held;
     const wall = wallOf(well), F = wall && WWX().frame(well, wall);
     return { well, centre: false, before: JSON.parse(JSON.stringify(well)), off: F ? { x: p.x - F.o.x, z: p.z - F.o.z } : { x: 0, z: 0 } };
   };
-  const dragTo = (md, p) => {
+  const wwDragTo = (md, p) => {
     const well = md.well;
     const live = !md.plain && typeof snapLive === 'function' && snapLive();
     const node = live && typeof snapNodeAt === 'function' ? snapNodeAt(p) : null;
@@ -375,53 +375,53 @@
     well.wallId = hit.wall.id;
     well.alongFt = Math.round(hit.alongFt * 192) / 192;
     well.side = hit.side;
-    settleGrade(well);
+    wwSettleGrade(well);
   };
-  const dragEnd = md => {
+  const wwDragEnd = md => {
     const well = md.well;
     if (JSON.stringify(well) === JSON.stringify(md.before)) return;
     undoStack.push({ kind: 'props', edits: [{ item: well, before: md.before }] });
     markDirty();
     sayOnStrip(`WINDOW WELL moved: ${depthSays(buildOf(well))}.`);
-    refresh();
+    wwRefresh();
   };
   // THE ARROWS slide it an inch or a foot along its wall.
-  const nudge = (well, dx, dz) => {
+  const wwNudge = (well, dx, dz) => {
     const wall = wallOf(well);
     if (!wall) return false;
     const fr = WWX().wallFrame(wall);
     const before = JSON.parse(JSON.stringify(well));
     const along = Number(well.alongFt) + dx * fr.u.x + dz * fr.u.z;
     well.alongFt = Math.round(Math.max(0, Math.min(fr.len, along)) * 192) / 192;
-    settleGrade(well);
+    wwSettleGrade(well);
     const moved = JSON.stringify(well) !== JSON.stringify(before);
     if (moved) {
       undoStack.push({ kind: 'props', edits: [{ item: well, before }] });
       markDirty();
-      refresh();
+      wwRefresh();
     }
     return moved;
   };
 
   // ── EDITS ───────────────────────────────────────────────────────────────
-  const refresh = () => {
+  const wwRefresh = () => {
     if (typeof showSelectionProps === 'function') showSelectionProps();
     if (typeof renderObjProp === 'function') renderObjProp();
   };
-  const edit = (items, change, said) => {
+  const wwEdit = (items, change, said) => {
     const edits = items.map(item => ({ item, before: JSON.parse(JSON.stringify(item)) }));
     items.forEach(change);
-    items.forEach(settleGrade);
+    items.forEach(wwSettleGrade);
     undoStack.push({ kind: 'props', edits });
     markDirty();
     if (said) sayOnStrip(said);
-    refresh();
+    wwRefresh();
     paint();
   };
 
   // ── THE PANEL ───────────────────────────────────────────────────────────
-  const row = (...kids) => { const d = document.createElement('div'); d.className = 'chip-row'; d.append(...kids); return d; };
-  const chip = (text, data, pressed, onClick, title) => {
+  const wwRow = (...kids) => { const d = document.createElement('div'); d.className = 'chip-row'; d.append(...kids); return d; };
+  const wwChip = (text, data, pressed, onClick, title) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'sel-chip';
@@ -432,30 +432,30 @@
     b.addEventListener('click', onClick);
     return b;
   };
-  const help = (text, data) => {
+  const wwHelp = (text, data) => {
     const d = document.createElement('div');
     d.className = 'sel-help';
     if (data) d.dataset[data] = '';
     d.textContent = text;
     return d;
   };
-  const agreed = (items, f) => { const v = f(items[0]); return items.every(i => f(i) === v) ? v : null; };
+  const wwAgreed = (items, f) => { const v = f(items[0]); return items.every(i => f(i) === v) ? v : null; };
   const field = (label, items, key, step, data) => {
     const D = WWX().DEFAULTS, L = WWX().LIMITS;
     const read = w => WWX().valueOf(w, key);
-    const now = agreed(items, read);
+    const now = wwAgreed(items, read);
     const f = window.ModelGroundNumberField(label, now ?? '', L[key][0], L[key][1], step, v => {
       if (v === null) {
         sayOnStrip(`${label.replace(/, IN$/, '')} runs from ${L[key][0]}" to ${L[key][1]}".`);
-        return agreed(items, read) ?? '';
+        return wwAgreed(items, read) ?? '';
       }
-      edit(items, w => { if (v === D[key]) delete w[key]; else w[key] = v; });
+      wwEdit(items, w => { if (v === D[key]) delete w[key]; else w[key] = v; });
       return v;
     }, { fractions: true });
     f.dataset.windowWellField = data;
     return f;
   };
-  const panel = items => {
+  const wwPanel = items => {
     const wells = items.filter(isWell);
     if (!wells.length) return null;
     const box = document.createElement('div');
@@ -468,37 +468,38 @@
     box.append(field('DRAIN PIPE, IN', wells, 'pipeIn', 0.5, 'pipe'));
     // THE GROUND AT THE WELL: the GROUND's, until typed.
     const L = WWX().LIMITS;
-    const hand = agreed(wells, w => w.gradeHand === true);
-    const g = window.ModelGroundNumberField('GROUND AT WELL, IN', agreed(wells, w => Number(w.gradeIn) || 0) ?? '',
+    const hand = wwAgreed(wells, w => w.gradeHand === true);
+    const g = window.ModelGroundNumberField('GROUND AT WELL, IN', wwAgreed(wells, w => Number(w.gradeIn) || 0) ?? '',
       L.gradeIn[0], L.gradeIn[1], 0.0625, v => {
-        if (v === null) return agreed(wells, w => Number(w.gradeIn) || 0) ?? '';
-        edit(wells, w => { w.gradeIn = v; w.gradeHand = true; });
+        if (v === null) return wwAgreed(wells, w => Number(w.gradeIn) || 0) ?? '';
+        wwEdit(wells, w => { w.gradeIn = v; w.gradeHand = true; });
         return v;
       }, { fractions: true });
     g.dataset.windowWellField = 'grade';
     box.append(g);
-    box.append(row(chip('FROM GROUND', { windowWellGradeAuto: '' }, hand === false,
-      () => edit(wells, w => { delete w.gradeHand; }, 'WINDOW WELL: the ground follows the GROUND again.'),
+    box.append(wwRow(wwChip('FROM GROUND', { windowWellGradeAuto: '' }, hand === false,
+      () => wwEdit(wells, w => { delete w.gradeHand; }, 'WINDOW WELL: the ground follows the GROUND again.'),
       'Take the ground height at the well from the GROUND (its HEIGHT and ELEVATION POINTS)')));
     if (wells.length === 1) {
       const b = buildOf(wells[0]);
       if (b) {
         const L2 = b.lay;
-        box.append(help(`1 1/2" WOOD WALLS ${feetInches(L2.W * 12)} x ${feetInches(L2.A * 12)}, ${feetInches(L2.depthFt * 12)} DEEP: `
-          + `TOP ${inch(WWX().valueOf(wells[0], 'aboveGradeIn'))} OVER GRADE, ${inch(WWX().valueOf(wells[0], 'fillIn'))} GRANULAR ROCK FILL `
-          + (L2.hasWindow ? `TOPPED ${inch(WWX().valueOf(wells[0], 'toWindowIn'))} UNDER THE WINDOW. ` : `(NO WINDOW OVER IT: FILL 3'-0" UNDER GRADE). `)
-          + (Number.isFinite(L2.tileFt) ? `${inch(WWX().valueOf(wells[0], 'pipeIn'))} DRAIN DOWN TO THE ${inch(WWX().DEFAULTS.tileIn)} FOOTING TILE.` : ''),
+        box.append(wwHelp(`1 1/2" WOOD WALLS ${wwFeetInches(L2.W * 12)} x ${wwFeetInches(L2.A * 12)}, ${wwFeetInches(L2.depthFt * 12)} DEEP: `
+          + `TOP ${wwInch(WWX().valueOf(wells[0], 'aboveGradeIn'))} OVER GRADE, ${wwInch(WWX().valueOf(wells[0], 'fillIn'))} GRANULAR ROCK FILL `
+          + (L2.hasWindow ? `TOPPED ${wwInch(WWX().valueOf(wells[0], 'toWindowIn'))} UNDER THE WINDOW. ` : `(NO WINDOW OVER IT: FILL 3'-0" UNDER GRADE). `)
+          + (Number.isFinite(L2.tileFt) ? `${wwInch(WWX().valueOf(wells[0], 'pipeIn'))} DRAIN DOWN TO THE ${wwInch(WWX().DEFAULTS.tileIn)} FOOTING TILE.` : ''),
         'windowWellSays'));
-        if (L2.warn === 'shallow') box.append(help('THE WINDOW SITS ABOVE THE WELL\'S TOP: NO WELL NEEDED HERE.', 'windowWellWarn'));
-        if (L2.warn === 'above') box.append(help('THE WINDOW IS ABOVE THE GROUND HERE.', 'windowWellWarn'));
+        if (L2.warn === 'shallow') box.append(wwHelp('THE WINDOW SITS ABOVE THE WELL\'S TOP: NO WELL NEEDED HERE.', 'windowWellWarn'));
+        if (L2.warn === 'above') box.append(wwHelp('THE WINDOW IS ABOVE THE GROUND HERE.', 'windowWellWarn'));
       }
     }
     return { title: wells.length > 1 ? `${wells.length} WINDOW WELLS` : 'WINDOW WELL', node: box };
   };
 
   window.ModelWindowWells = Object.freeze({
-    all: wwAll, list: wwList, isWell, place, paint: paintAll, at: wellAt, panel, grab, moveGrab, nudge, dragTo, dragEnd,
-    footprintOf, snapNodes, snapPointsOf, viewOk: wwViewOk, buildOf, settleGrade,
+    all: wwAll, list: wwList, isWell, place: wwPlace, paint: wwPaintAll, at: wellAt, panel: wwPanel, grab, moveGrab: wwMoveGrab,
+    nudge: wwNudge, dragTo: wwDragTo, dragEnd: wwDragEnd, footprintOf: wwFootprintOf, snapNodes: wwSnapNodes,
+    snapPointsOf: wwSnapPointsOf, viewOk: wwViewOk, buildOf, settleGrade: wwSettleGrade,
   });
   if (typeof paint === 'function') paint();
 })();
