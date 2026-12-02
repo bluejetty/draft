@@ -153,9 +153,11 @@ if (!window.DraftFixtureKinds) {
     // on the BEDROOM row as ONE chip, BUILT-INS, beside CLOSET, the four in
     // its pop-up like the sinks' (BUILT_IN_KIND_IDS below), so the BUILD
     // pane still fits the rail at 1366x768.
-    //   PANTRY SHELF  two clicks along a wall; 1'-10" deep, shelves at
-    //                 3'-0", 4'-6" and 6'-0" (jb: "default 1-10 dp and make
-    //                 the shelves default 3' / 4'6 / 6'").
+    //   PANTRY SHELF  two clicks along a wall; 1'-0" deep (jb, 2 Dec 2026:
+    //                 "1ft deep (can we make that default", was 1'-10"),
+    //                 shelves at 3'-0", 4'-6" and 6'-0" (jb: "make the
+    //                 shelves default 3' / 4'6 / 6'"), a 3/4" side at each
+    //                 end down to the floor, on by default.
     //   CLOSET SHELF  two clicks along a wall; one shelf at 6'-0", its edge
     //                 1'-6" off the back wall, and a ROD 1'-0" off it at
     //                 5'-6" (jb: "rail ... at 1' from the back wall and edge
@@ -164,8 +166,8 @@ if (!window.DraftFixtureKinds) {
     //                 shelves, standing out from the wall, 6'-0" tall.
     //   ROD           two clicks along a wall: a hanging rod on its own,
     //                 1'-0" off the wall at 5'-6", a light dashed line.
-    { id: 'pantryshelf', label: 'PANTRY SHELF', group: 'BEDROOM', widthFt: 4, depthFt: 22 / 12, casework: false, run: true,
-      note: 'Pantry shelves — two clicks along a wall set the run; 3/4" wood shelves 1\'-10" deep at 3\'-0", 4\'-6" and 6\'-0". Add, remove or move shelves and change the depth in OBJ / PROP.' },
+    { id: 'pantryshelf', label: 'PANTRY SHELF', group: 'BEDROOM', widthFt: 4, depthFt: 1, casework: false, run: true,
+      note: 'Pantry shelves — two clicks along a wall set the run; 3/4" wood shelves 1\'-0" deep at 3\'-0", 4\'-6" and 6\'-0", with a 3/4" side at each end down to the floor. Add, remove or move shelves, change the depth or take a side off in OBJ / PROP.' },
     { id: 'closetshelf', label: 'CLOSET SHELF', group: 'BEDROOM', widthFt: 4, depthFt: 1.5, casework: false, run: true,
       note: 'Closet shelf and rod — two clicks along a wall set the run; a 3/4" shelf 1\'-6" deep at 6\'-0" and a rod 1\'-0" off the wall at 5\'-6". Change them in OBJ / PROP.' },
     { id: 'sidepanel', label: 'SIDE PANEL', group: 'BEDROOM', widthFt: 0.75 / 12, depthFt: 22 / 12, casework: false, run: false,
