@@ -378,3 +378,29 @@ test('on MAIN FL a HANDRAIL follows the flight up and stands on MAIN FL; KIND is
   expect((await ponies(page)).length).toBe(3);
   expect(errors).toEqual([]);
 });
+
+test('a door on a landing breaks the stair rail over it (TIMBER S3 side door)', async ({ page }) => {
+  // jb, 2 Dec 2026: "the handrail for going downstairs should have a gap in
+  // the rail at the landing where the door opening is". TIMBER's side door
+  // (fenestration-659, 14" down) stands at the end of the MAIN FL stair's
+  // first landing; on S3 the level rail over that landing ran across it.
+  const JB = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timber-handrail-u.draft'), 'utf8'));
+  const errors = await open(page, JB, '/MODEL.html?left=0&right=0&level=3&view=cut:4');
+  const got = await page.evaluate(() => {
+    paint();
+    const plan = document.querySelector('#plan');
+    return { rails: JSON.parse(plan.getAttribute('data-section-landing-rails')),
+      door: JSON.parse(plan.getAttribute('data-section-doors-beyond')).find(d => d.id === 'fenestration-659') };
+  });
+  expect(got.door).toBeTruthy();
+  const mainFl = got.rails.filter(r => r.level === 3);
+  const atLanding = mainFl.filter(r => r.e > -2 && r.e < -1);
+  // Rail both sides of the doorway, none of it across.
+  expect(atLanding.length).toBe(2);
+  atLanding.forEach(r => expect(r.hi <= got.door.lo + 0.01 || r.lo >= got.door.hi - 0.01).toBe(true));
+  expect(atLanding.some(r => Math.abs(r.hi - got.door.lo) < 0.01)).toBe(true);
+  expect(atLanding.some(r => Math.abs(r.lo - got.door.hi) < 0.01)).toBe(true);
+  // The lower landing has no door on it and keeps its whole rail.
+  expect(mainFl.filter(r => r.e < -5).length).toBe(1);
+  expect(errors).toEqual([]);
+});

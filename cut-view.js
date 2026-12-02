@@ -5905,6 +5905,7 @@ if (!window.DraftCutView) {
     const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
     const RAIL_FT = 3;
     const runStep = SG.STAIR_TREAD_RUN_IN / 12;
+    const railSays = [];
     stairs.forEach(stair => {
       const top = stack.floors.find(level => level.id === Number(stair.levelId));
       if (!top) return;
@@ -5981,6 +5982,50 @@ if (!window.DraftCutView) {
         : stair.rail === 'none' || !stair.rail ? []
           : [stair.rail === 'right' ? 1 : -1];
       const yOf = e => Y(top.floorTop + e);
+      // ── A DOOR ON THE LANDING BREAKS THE RAIL (jb, 2 Dec 2026, TIMBER S3:
+      // "the handrail for going downstairs should have a gap in the rail at
+      // the landing where the door opening is"). The level rail over a
+      // landing ran straight across the side door at knob height. A door in
+      // a wall along the landing, where that rail line passes through the
+      // doorway, takes the door's width out of the rail.
+      const landingRail = (lo, hi, poly, eL) => {
+        const spans = landingRailSpans(lo, hi, poly, eL);
+        spans.forEach(([a, b]) => railSays.push({ level: Number(stair.levelId), lo: Number(a.toFixed(3)), hi: Number(b.toFixed(3)), e: Number(eL.toFixed(4)) }));
+        return spans;
+      };
+      const landingRailSpans = (lo, hi, poly, eL) => {
+        let spans = [[lo, hi]];
+        const walls = typeof env.walls === 'function' ? (env.walls() || []) : [];
+        const doors = typeof env.fenestrations === 'function' ? (env.fenestrations() || []) : [];
+        doors.forEach(f => {
+          if (!f || f.type !== 'door' || !(f.width > 0)) return;
+          const wall = walls.find(w => w.id === f.wallId);
+          if (!wall || !wall.start || !wall.end || Number(wall.levelId) !== Number(stair.levelId)) return;
+          const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+          if (!(len > SAME_POINT_FT)) return;
+          const ux = (wall.end.x - wall.start.x) / len, uz = (wall.end.z - wall.start.z) / len;
+          const mid = { x: wall.start.x + ux * f.offset, z: wall.start.z + uz * f.offset };
+          // A foot past the wall face: TIMBER's landing stops 10 1/2" short
+          // of the outside wall's inside face, and its side door is still on it.
+          const reach = railHalfThickFt(wall) + 1;
+          const near = poly.some((a, i) => {
+            const b = poly[(i + 1) % poly.length];
+            const ex = b.x - a.x, ez = b.z - a.z, l2 = ex * ex + ez * ez;
+            const t = l2 > 0 ? Math.max(0, Math.min(1, ((mid.x - a.x) * ex + (mid.z - a.z) * ez) / l2)) : 0;
+            return Math.hypot(a.x + ex * t - mid.x, a.z + ez * t - mid.z) <= reach;
+          });
+          if (!near) return;
+          // Only where the rail line runs through the doorway itself.
+          const foot = doorRiseFt(f), head = foot + (f.headHeight > 0 ? f.headHeight : 6 + 8 / 12);
+          if (!(foot < eL + RAIL_FT && head > eL + RAIL_FT)) return;
+          const half = Math.abs(ux * axis.x + uz * axis.z) * f.width / 2;
+          if (!(half > SAME_POINT_FT)) return;
+          const c = projU(mid), dLo = c - half, dHi = c + half;
+          spans = spans.flatMap(([a, b]) => (dHi <= a || dLo >= b ? [[a, b]]
+            : [[a, Math.min(b, dLo)], [Math.max(a, dHi), b]].filter(([p, q]) => q - p > SAME_POINT_FT)));
+        });
+        return spans;
+      };
       // ── BEYOND THE CUT, BEHIND WHAT IT SLICES (jb, 22 Nov 2026) ─────────
       //
       // On S2 a flight seen end-on past the landing painted its risers up
@@ -6048,7 +6093,9 @@ if (!window.DraftCutView) {
           ctx.strokeRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
           if (railSides.length) {
             ctx.beginPath();
-            ctx.moveTo(x, yOf(band.e + RAIL_FT)); ctx.lineTo(x + wid, yOf(band.e + RAIL_FT));
+            landingRail(lo, hi, landing.poly, band.e).forEach(([a, b]) => {
+              ctx.moveTo(X(a), yOf(band.e + RAIL_FT)); ctx.lineTo(X(b), yOf(band.e + RAIL_FT));
+            });
             ctx.stroke();
           }
         });
@@ -6227,13 +6274,16 @@ if (!window.DraftCutView) {
           if (railSides.length) {
             ctx.strokeStyle = C.line; ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.moveTo(x, yOf(eL + RAIL_FT)); ctx.lineTo(x + wid, yOf(eL + RAIL_FT));
+            landingRail(span.min, span.max, landing.poly, eL).forEach(([a, b]) => {
+              ctx.moveTo(X(a), yOf(eL + RAIL_FT)); ctx.lineTo(X(b), yOf(eL + RAIL_FT));
+            });
             ctx.stroke();
           }
         });
       });
       ctx.restore();
     });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-landing-rails', JSON.stringify(railSays));
   }
 
   // One crossed wall on the section: the stud rectangle for its level, with
