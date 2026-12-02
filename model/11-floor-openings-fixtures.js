@@ -1832,7 +1832,9 @@
     const geo = FG?.fixtureGeometry(walls(), item);
     if (!geo?.corners) return [];
     const ring = item.kind === 'island' ? FG.islandCounterRing(item, geo) : null;
-    return [...geo.corners, ...(ring || [])].map(p => ({ x: p.x, z: p.z }));
+    // A CORNER's other leg too, so its end is a corner others catch.
+    const leg = item.kind === 'cornerbase' && geo.decks ? geo.decks[0] : null;
+    return [...geo.corners, ...(ring || []), ...(leg || [])].map(p => ({ x: p.x, z: p.z }));
   };
   // WHAT THEY MAY CATCH, read once as the drag starts: nothing that moves
   // with them (an island's own pieces included).
@@ -1862,6 +1864,20 @@
     let { sx, sz } = best;
     if (axis) { const k = sx * axis.x + sz * axis.z; sx = axis.x * k; sz = axis.z * k; }
     return { dx: sx, dz: sz, lit: { pt: { x: best.pt.x, y: 0, z: best.pt.z }, node: true } };
+  };
+  // THE CORNER SEATS AGAINST BOTH WALLS (jb, 2 Dec 2026: "the back of the
+  // CORNER cab isn't seeming to find the ext sidewall ... it will need to
+  // BLEND the counter with the counter beside it"). A CORNER slid along its
+  // wall: its corner end to the side wall's face, the half inch off it. Any
+  // other counter piece slid along a wall: its end to a CORNER's leg there.
+  // Within FG.CORNER_CATCH_FT, SNAP lit; the orange ring where they meet.
+  const cornerSeatCatch = (fixture, offset) => {
+    const FG = window.DraftFixtureGeometry;
+    if (!snapLive() || !FG?.cornerEndCatch) return null;
+    const hit = fixture.kind === 'cornerbase'
+      ? FG.cornerEndCatch(walls(), fixture, offset)
+      : FG.cornerLegCatch(walls(), fixtures(), fixture, offset);
+    return hit ? { offset: hit.offset, lit: { pt: hit.pt, node: true } } : null;
   };
   // A PIECE ON ITS WALL at `offset`: the offset its corner catch takes it to.
   const wallPieceCornerCatch = (md, offset) => {
@@ -1991,7 +2007,9 @@
         : FG.runMates(fixtures(), fixture).filter(o => o.kind !== 'island' && !runs(o))
           .map(o => [Number(o.offset) - FG.alongWidth(o) / 2, Number(o.offset) + FG.alongWidth(o) / 2]);
       const sided = sideSnap(fixture, md.was.offset + dAlong, half, md);
-      const corner = md.joint != null ? null : builtInCornerCatch(md, sided, half)
+      // A CORNER'S END GOES TO ITS SIDE WALL, a piece's end to a CORNER's leg
+      // on the crossing wall, like a magnet (cornerSeatCatch); then corners.
+      const corner = md.joint != null ? null : cornerSeatCatch(fixture, sided) || builtInCornerCatch(md, sided, half)
         || (FG.isBuiltIn(fixture) ? null : wallPieceCornerCatch(md, sided));
       const caught = corner ? corner.offset : sided;
       const at = FG.slideClamp(caught, half, bounds, blocks);

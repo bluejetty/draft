@@ -576,6 +576,97 @@ if (!window.DraftFixtureGeometry) {
     return best;
   };
 
+  // ── THE CORNER SEATS AGAINST BOTH WALLS (jb, 2 Dec 2026) ──────────────
+  //
+  // "the back of the CORNER cab isn't seeming to find the ext sidewall, for
+  // snapping/magnetic it will need to BLEND the counter with the counter
+  // beside it on each side (or maybe no side or just one of the sides)". A
+  // CORNER slid along its wall found the side wall only at the half-inch
+  // settle (3") on let go, and a cabinet slid along the side wall never
+  // found the corner's leg at all, so the counter showed a joint and a gap.
+  // Both now catch, like a magnet, within CORNER_CATCH_FT.
+  const CORNER_CATCH_FT = 0.5;
+  // THE FACES OF THE WALLS THAT RUN INTO THE ROOM off `wall`'s face `side`,
+  // along it: a wall crossing it on the far side (a closet behind) is not a
+  // wall a cabinet in this room can stand against.
+  const roomSideFaces = (walls, wall, frame, side) => {
+    const faceOff = side === -1 ? frame.startOff : frame.endOff;
+    const out = [];
+    (walls || []).forEach(other => {
+      if (!other || other === wall || !other.start || !other.end) return;
+      if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      const hit = wallCross(wall, frame, other);
+      if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
+      const across = p => (p.x - wall.start.x) * frame.nx + (p.z - wall.start.z) * frame.nz;
+      const reachIn = Math.max(side * (across(other.start) - faceOff), side * (across(other.end) - faceOff));
+      if (reachIn < 0.25) return;
+      out.push(facesAlong(frame, other, hit.along).slice().sort((a, b) => a - b));
+    });
+    return out;
+  };
+  // A CORNER AT `offset` ON ITS WALL: the offset that stands its corner end
+  // the half inch off the side wall's face, when that end is within `reach`
+  // of it (or a little into it); null when no side wall is near.
+  const cornerEndCatch = (walls, fixture, offset, reach = CORNER_CATCH_FT) => {
+    if (!fixture || fixture.kind !== 'cornerbase') return null;
+    const wall = hostOf(walls, fixture);
+    const frame = wall && wallFrame(wall);
+    if (!frame) return null;
+    const c = fixture.corner === -1 ? -1 : 1;
+    const side = fixture.side === -1 ? -1 : 1;
+    const half = (Number(fixture.width) || 0) / 2;
+    const end = offset + c * half;
+    const gap = wallGapOf(fixture);
+    let best = null;
+    roomSideFaces(walls, wall, frame, side).forEach(([f0, f1]) => {
+      // THE FACE LOOKING AT THE PIECE: the near one, the way its corner points.
+      const face = c > 0 ? f0 : f1;
+      if (c * (face - offset) <= 0) return;
+      const at = face - c * (gap + half);
+      const d = Math.abs(at + c * half - end);
+      if (d <= reach && (!best || d < best.d)) best = { d, offset: at, face };
+    });
+    if (!best) return null;
+    const faceOff = side === -1 ? frame.startOff : frame.endOff;
+    const p = frame.at(best.face, faceOff);
+    return { offset: best.offset, pt: { x: p.x, y: 0, z: p.z } };
+  };
+  // A PIECE ON A WALL AT `offset`: the offset that puts its end against a
+  // CORNER's leg on a crossing wall (the leg's end, 28" out, is where the
+  // next drawers or doors start), so the counter turns the corner as one.
+  // Within `reach`; the piece goes on the side away from the corner.
+  const cornerLegCatch = (walls, fixtures, piece, offset, reach = CORNER_CATCH_FT) => {
+    if (!piece || piece.kind === 'cornerbase' || piece.kind === 'island' || Number(piece.standoff) > 0) return null;
+    const wall = hostOf(walls, piece);
+    const frame = wall && wallFrame(wall);
+    if (!frame) return null;
+    const side = piece.side === -1 ? -1 : 1;
+    const faceOff = side === -1 ? frame.startOff : frame.endOff;
+    const half = alongWidth(piece) / 2;
+    let best = null;
+    (fixtures || []).forEach(fx => {
+      if (!fx || fx === piece || fx.kind !== 'cornerbase' || hostKey(fx) === hostKey(piece)) return;
+      if (String(fx.levelId) !== String(piece.levelId)) return;
+      const geo = fixtureGeometry(walls, fx);
+      if (!geo || geo.cornerAlong == null) return;
+      const local = q => ({ along: (q.x - wall.start.x) * frame.ux + (q.z - wall.start.z) * frame.uz,
+        across: (q.x - wall.start.x) * frame.nx + (q.z - wall.start.z) * frame.nz });
+      // THE LEG'S END EDGE, its middle on this wall's face side, half the
+      // corner's depth off it.
+      const m = local(geo.frame.at((geo.cornerAlong + geo.legAlong) / 2, geo.legOff));
+      if (Math.abs(side * (m.across - faceOff) - (Number(fx.depth) || 0) / 2) > 0.3) return;
+      const centre = local(geo.center);
+      const away = m.along >= centre.along ? 1 : -1;
+      const at = m.along + away * half;
+      const d = Math.abs(at - offset);
+      if (d <= reach && (!best || d < best.d)) {
+        const p = geo.frame.at(geo.cornerAlong - (geo.cornerAlong > geo.legAlong ? 1 : -1) * (Number(fx.depth) || 0), geo.legOff);
+        best = { d, offset: at, pt: { x: p.x, y: 0, z: p.z } };
+      }
+    });
+    return best ? { offset: best.offset, pt: best.pt } : null;
+  };
+
   // ── THE HALF INCH'S CORNERS, AS NODES (Movie, 24 Oct) ─────────────────
   //
   // "the corner where the 2 X 1/2" faint lines meet so the user can place it
@@ -882,6 +973,9 @@ if (!window.DraftFixtureGeometry) {
     alongWidth,
     WALL_GAP_FT,
     snapToWallGap,
+    CORNER_CATCH_FT,
+    cornerEndCatch,
+    cornerLegCatch,
     wallGapOf,
     backGapOf,
     settleWallGaps,
