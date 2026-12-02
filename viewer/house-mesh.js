@@ -1766,6 +1766,41 @@
         high: { id: highId || atPlate.id, colour: highId ? finishColour(highId, null) : finishColour(atPlate.id, atPlate.color) },
       };
     };
+    // ── WHAT THE WALLS UNDER AN EAVE BOARD WEAR (jb, 2 Dec 2026) ─────────
+    // Along the wall line from (wa) to (wb), the walls of the storey the
+    // roof bears on that stand on it, each as the stretch (t0..t1, 0 at wa)
+    // it covers and what it wears at its plate. dressRoof stops a fascia in
+    // a wall finish where its own walls end (see there).
+    const wearsUnderEave = (wa, wb, base) => {
+      if (PRINT || !WT || !WT.finishAtFt) return [];
+      const gx = wb.x - wa.x, gz = wb.z - wa.z;
+      const gLen = Math.hypot(gx, gz);
+      if (!(gLen > 1e-6)) return [];
+      const spans = [];
+      env.walls().forEach(wall => {
+        if (!wall || !wall.start || !wall.end || (wall.view || 'plan') !== 'plan') return;
+        const storey = levelById[wall.levelId];
+        if (!storey || Math.abs(storey.wallTop - base) > 0.6) return;
+        const wx = wall.end.x - wall.start.x, wz = wall.end.z - wall.start.z;
+        const wLen = Math.hypot(wx, wz);
+        if (!(wLen > 1e-6) || Math.abs(wx * gz - wz * gx) / (wLen * gLen) > 0.02) return;
+        const off = p => Math.abs((p.x - wa.x) * gz - (p.z - wa.z) * gx) / gLen;
+        if (off(wall.start) > 0.25 || off(wall.end) > 0.25) return;
+        const tOf = p => ((p.x - wa.x) * gx + (p.z - wa.z) * gz) / (gLen * gLen);
+        const t0 = Math.max(0, Math.min(tOf(wall.start), tOf(wall.end)));
+        const t1 = Math.min(1, Math.max(tOf(wall.start), tOf(wall.end)));
+        if (!((t1 - t0) * gLen > 0.05)) return;
+        let sill = storey.floorBottom;
+        try { sill = CV.faceSillFt(env, { level: storey, garage: null }, stack); } catch (e) { /* the floor's underside */ }
+        const plate = storey.wallTop;
+        const lines = { sill, plate, head: plate };
+        const at = WT.finishAtFt(carriedWall(wall, lines), plate - 0.01, lines);
+        if (!at || !at.id) return;
+        spans.push({ t0, t1, id: at.id, colour: finishColour(at.id, at.color),
+          tex: { ax: { x: wx / wLen, z: wz / wLen }, ox: wall.start.x, oz: wall.start.z } });
+      });
+      return spans.sort((p, q) => p.t0 - q.t0);
+    };
     // Where a gable wall stands out past the wall below (cut-view.js
     // gableSoffitSpans), shared with the elevation's light line.
     // ── A ROOF STANDING MOSTLY OUT PAST THE BUILDING: ITS CEILING ─────────
@@ -1807,7 +1842,7 @@
       if (item && canopyOf(item)) return [];   // the canopy's ceiling closes it
       return CV.gableSoffitSpans ? CV.gableSoffitSpans(env, stack, roof, i) : [];
     };
-    solved.forEach(item => dressRoof(item, solved, G, faces, counts, gableWear, gableSoffits, canopyOf(item)));
+    solved.forEach(item => dressRoof(item, solved, G, faces, counts, gableWear, gableSoffits, canopyOf(item), wearsUnderEave));
     mark(roofFrom, 'roof');
 
     // ── BEAMS AND POSTS ──────────────────────────────────────────────────
@@ -3342,7 +3377,7 @@
       return { x: P.p.x + P.d.x * u, z: P.p.z + P.d.z * u };
     });
   };
-  function dressRoof(item, solved, G, out, counts, gableWear, gableSoffits, canopy) {
+  function dressRoof(item, solved, G, out, counts, gableWear, gableSoffits, canopy, wearsUnderEave) {
     const { roof, list, eave, base } = item;
     const pts = roof.points;
     const n = pts.length;
@@ -3638,6 +3673,32 @@
         if (boxHi) drop(1, tHi);
         return st;
       };
+      // A BOARD IN A WALL FINISH STOPS WHERE ITS WALLS END (jb, 2 Dec 2026,
+      // TIMBER's front entry: "there are extra lines on the side of the
+      // front gable, opposite side doesn't have these lines"). The entry
+      // roof's Stucco Dark eave boards run 1 ft past the stub walls to the
+      // house. On one side that foot is over a 1 ft Stucco Dark wall and the
+      // two blend; on the long-wall side it is over the siding, and a dark
+      // box stood out at the top of the siding, lines round it. jb's pick:
+      // the dark board ends at the stub's corner, and over a wall in
+      // another finish the board wears that wall's finish, so the wall runs
+      // on up to the roof. Only where the edge also runs over walls in the
+      // board's own finish, and only a board on the wall line: a dark board
+      // chosen over siding all along, or out on an overhang, stays dark.
+      let eaveWears = [], under = [];
+      if (kind === 'eave' && fasciaWears && wearsUnderEave) {
+        const wa = { x: a.x + inward.x * overHere, z: a.z + inward.z * overHere };
+        const wb = { x: b.x + inward.x * overHere, z: b.z + inward.z * overHere };
+        under = wearsUnderEave(wa, wb, base);
+        // (Only a board standing on the wall line, no soffit: a board out
+        // on an overhang is a fascia whatever the walls in under it wear.)
+        if (overHere < FASCIA_THICK_FT + 0.02 && under.some(w => w.id === fasciaWears)) {
+          eaveWears = under.filter(w => w.id !== fasciaWears && !under.some(o => o.id === fasciaWears && o.t0 < w.t1 - 1e-6 && o.t1 > w.t0 + 1e-6))
+            .map(w => ({ ...w,
+              outFt: (Number(WTs.finishById(w.id).thicknessIn) || 0) / 12 + FASCIA_PROUD_FT,
+              textured: WTs.finishTextureOn ? WTs.finishTextureOn(w.id) : true }));
+        }
+      }
       // The fascia board: the surface along the edge, hung down by its depth.
       surfaceAlong(roof, list, eave, a, b, inward, G, null, alsoLists).forEach(whole => {
         // The board shows wherever its top stands above the other roof, and
@@ -3660,11 +3721,53 @@
               .some(([dx, dz]) => G.pointInLoop({ x: p.x + dx, z: p.z + dz }, ring));
           });
           const runA = fasciaSkinFt > 0 && freeCorner(a), runB = fasciaSkinFt > 0 && freeCorner(b);
-          const runOn = q => (runA && q.t < 1e-9 ? { ...q, t: q.t - fasciaSkinFt / len }
-            : runB && q.t > 1 - 1e-9 ? { ...q, t: q.t + fasciaSkinFt / len } : q);
-          slab(tidyRing(ringOf(board), len).map(runOn).map(q => at(q.t, q.y)).map(p => ({ x: p.x - inward.x * fasciaSkinFt, y: p.y, z: p.z - inward.z * fasciaSkinFt })),
-            inward, FASCIA_THICK_FT + fasciaSkinFt, 'fascia', fasciaColour, out);
-          wearFasciaFinish(out, n0);
+          // The board in pieces where it passes over a wall in another
+          // finish (eaveWears, below): each piece its own slab.
+          const pieces = [];
+          let from = board[0].t;
+          eaveWears.forEach(w => {
+            const lo = Math.max(from, w.t0), hi = Math.min(board[board.length - 1].t, w.t1);
+            if (!(hi - lo > 1e-6)) return;
+            if (lo > from + 1e-6) pieces.push({ lo: from, hi: lo, wear: null });
+            pieces.push({ lo, hi, wear: w });
+            from = hi;
+          });
+          if (board[board.length - 1].t > from + 1e-6) pieces.push({ lo: from, hi: board[board.length - 1].t, wear: null });
+          pieces.forEach(piece => {
+            const part = pieces.length > 1 ? clipStations(board, piece.lo, piece.hi) : board;
+            if (part.length < 2) return;
+            const m0 = out.length;
+            const outFt = piece.wear ? piece.wear.outFt : fasciaSkinFt;
+            const runOn = q => (runA && q.t < 1e-9 ? { ...q, t: q.t - outFt / len }
+              : runB && q.t > 1 - 1e-9 ? { ...q, t: q.t + outFt / len } : q);
+            slab(tidyRing(ringOf(part), len).map(runOn).map(q => at(q.t, q.y)).map(p => ({ x: p.x - inward.x * outFt, y: p.y, z: p.z - inward.z * outFt })),
+              inward, FASCIA_THICK_FT + outFt, 'fascia', piece.wear ? piece.wear.colour : fasciaColour, out);
+            // STANDING ON THE WALL (no overhang, walls right under it all
+            // along), the board's underside is only a sliver the hair it
+            // stands proud of the wall's skin, which runs on up behind the
+            // board. Looking up at it, the sliver and its edges came
+            // through as a dotted line along the board's foot: it is left
+            // out, and the skin behind shows there.
+            const covered = (lo, hi) => {
+              let reach = lo;
+              under.forEach(w => { if (w.t0 <= reach + 1e-4 && w.t1 > reach) reach = w.t1; });
+              return reach >= hi - 1e-4;
+            };
+            if (outFt > 0 && overHere < FASCIA_THICK_FT + 0.02 && covered(piece.lo, piece.hi)) {
+              for (let k = out.length - 1; k >= m0; k -= 1) {
+                if (normalOf(out[k].pts).y < -0.99) out.splice(k, 1);
+              }
+            }
+            if (!piece.wear) { wearFasciaFinish(out, m0); return; }
+            // Over the other wall the board wears that wall's finish, its
+            // pattern run from the wall's own start, so the wall carries on
+            // up its face (the siding's courses run on up to the roof).
+            for (let k = m0; k < out.length; k += 1) {
+              const f = out[k];
+              f.finish = piece.wear.id;
+              if (piece.wear.textured && Math.abs(normalOf(f.pts).y) <= 0.7) f.tex = piece.wear.tex;
+            }
+          });
           counts.fascia = (counts.fascia || 0) + 1;
           soffitUnder(run);
         });
