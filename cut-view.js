@@ -7150,6 +7150,40 @@ if (!window.DraftCutView) {
       }));
     });
 
+    // ── A WINDOW IN PIECES (jb, 2 Dec 2026) ──────────────────────────────
+    // Where a window runs on from one wall into the next (stackedWindowPieces)
+    // each piece draws the glass's edge lines on its own stretch, the frame
+    // closed only at the head and the sill it owns, so the pieces join into
+    // one window. Lines, not strokeRect, so the harness sees them.
+    const frameInOf = f => {
+      try {
+        const DFL = window.DraftDrawingFormat;
+        const look = DFL && DFL.resolveOpeningLook
+          ? DFL.resolveOpeningLook(env.openingLook ? env.openingLook() : undefined, f, { exterior: true }) : null;
+        return look && look.frameIn > 0 ? look.frameIn : 2;
+      } catch (e) { return 2; }
+    };
+    const stackedGlassLines = (x0, x1, yT, yB, capTop, capBot) => {
+      ctx.beginPath();
+      ctx.moveTo(x0, yT); ctx.lineTo(x0, yB);
+      ctx.moveTo(x1, yT); ctx.lineTo(x1, yB);
+      if (capTop) { ctx.moveTo(x0, yT); ctx.lineTo(x1, yT); }
+      if (capBot) { ctx.moveTo(x0, yB); ctx.lineTo(x1, yB); }
+      ctx.stroke();
+    };
+    // Where the size tag of a window goes: the middle of the drawing span
+    // for a window kept in its wall; for one in pieces, the middle of all of
+    // it that shows above grade -- or null when that middle is not in this
+    // piece, which leaves the tag to the piece it is in.
+    const stackedTagSpot = (piece, bottom, top) => {
+      if (!piece || !piece.whole) return { e: (top + bottom) / 2, tall: top - bottom };
+      const wTop = piece.whole.up, wBot = Math.max(piece.whole.lo, fdn.grade);
+      if (!(wTop - wBot > 0.05)) return null;
+      const e = (wTop + wBot) / 2;
+      if (e < bottom - SAME_POINT_FT || e >= top + SAME_POINT_FT) return null;
+      return { e, tall: wTop - wBot };
+    };
+
     // ── THE WINDOWS IN THE FOUNDATION WALLS (jb, 2 Dec 2026) ─────────────
     //
     // A basement window drew on the plans and in 3D and on no elevation at
@@ -7202,8 +7236,24 @@ if (!window.DraftCutView) {
             ctx.fillStyle = C.recess;
             ctx.fillRect(x0, Y(top), x1 - x0, (top - showsLo) * pxPerFt);
             ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.setLineDash([]);
-            outline(top, showsLo, p.hasHead && top >= span.floor + p.head - SAME_POINT_FT,
-              p.hasSill && bot >= fdn.grade && bot <= span.floor + p.sill + SAME_POINT_FT);
+            const capTop = p.hasHead && top >= span.floor + p.head - SAME_POINT_FT;
+            const capBot = p.hasSill && bot >= fdn.grade && bot <= span.floor + p.sill + SAME_POINT_FT;
+            outline(top, showsLo, capTop, capBot);
+            // And the glass in it, inside the frame, as on any window; the
+            // size tag where the middle of the window falls in this piece.
+            const inset = (frameInOf(p.f) / 12) * pxPerFt;
+            const yT = Y(top) + (capTop ? inset : 0), yB = Y(showsLo) - (capBot ? inset : 0);
+            if (edgeL && edgeR && x1 - x0 > inset * 3 && yB - yT > 1) {
+              stackedGlassLines(x0 + inset, x1 - inset, yT, yB, capTop, capBot);
+            }
+            const tagAt = p.whole ? stackedTagSpot(p, bot, top)
+              : { e: (top + showsLo) / 2, tall: top - showsLo };
+            if (tagAt && edgeL && edgeR && showFenTags && window.DraftFenLabels) {
+              const label = window.DraftFenLabels.fenLabel({ type: 'window', widthFt: p.f.width,
+                heightFt: (p.whole ? p.whole.head - p.whole.sill : p.head - p.sill), units: env.units });
+              ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              if (label && fitTagText(ctx, label, x1 - x0, tagAt.tall * pxPerFt)) ctx.fillText(label, (x0 + x1) / 2, Y(tagAt.e));
+            }
           }
           if (bot < fdn.grade - 0.02) {
             const bTop = Math.min(top, fdn.grade);
@@ -9854,8 +9904,12 @@ if (!window.DraftCutView) {
         }
         const clipped = uc - half < uMin - SAME_POINT_FT || uc + half > uMax + SAME_POINT_FT;
         if (clipped) return;
-        // ONE SIZE TAG PER WINDOW: on the piece in its own wall.
-        if (f.stackPiece) return;
+        // A WINDOW IN PIECES TAGS ONCE (jb, 2 Dec 2026, of the basement
+        // window run up into the main floor wall: "the window hole for the
+        // basement on elevation isn't quite right"): in the middle of the
+        // whole of it that shows -- head down to its sill, or to grade --
+        // drawn by whichever piece that middle falls in.
+        const tagAt = stackedTagSpot(piece, bottom, top);
         // ── AND A WINDOW SAYS ITS SIZE, IN THE MIDDLE OF THE GLASS ──────
         //
         // Movie, 28 Sep: *"on the elevations i'd like the window marked in
@@ -9888,9 +9942,10 @@ if (!window.DraftCutView) {
             + 'any elevation carries its size tag -- the glass draws, the size '
             + 'does not.');
         }
-        if (f.type === 'window' && window.DraftFenLabels && showFenTags) {
+        if (f.type === 'window' && window.DraftFenLabels && showFenTags && tagAt) {
           const sizeLabel = window.DraftFenLabels.fenLabel({
-            type: 'window', widthFt: f.width, heightFt: head - sill, units: env.units });
+            type: 'window', widthFt: f.width,
+            heightFt: piece && piece.whole ? piece.whole.head - piece.whole.sill : head - sill, units: env.units });
           if (sizeLabel) {
             ctx.save();
             ctx.fillStyle = INK;
@@ -9905,8 +9960,8 @@ if (!window.DraftCutView) {
             // if necessary"), so it tries 9, 8 and 7 px before giving up --
             // never below 7, where a tag stops being read and starts being
             // texture.
-            if (fitTagText(ctx, sizeLabel, ow, (top - bottom) * pxPerFt)) {
-              ctx.fillText(sizeLabel, ox + ow / 2, (Y(top) + Y(bottom)) / 2);
+            if (fitTagText(ctx, sizeLabel, ow, tagAt.tall * pxPerFt)) {
+              ctx.fillText(sizeLabel, ox + ow / 2, Y(tagAt.e));
             }
             ctx.restore();
           }
@@ -10063,9 +10118,14 @@ if (!window.DraftCutView) {
           // The unit's frame face inside the rough opening: a 2"-wide border
           // around the glazing.
           const inset = ((look ? look.frameIn : 2) / 12) * pxPerFt;
-          const glassH = (top - bottom) * pxPerFt - inset * 2;
-          if (ow > inset * 3 && glassH > 0 && (top - bottom) * pxPerFt > inset * 3) {
-            ctx.strokeRect(ox + inset, Y(top) + inset, ow - inset * 2, glassH);
+          // A piece of a window that runs on past its wall leaves the frame
+          // open on the side it runs on: the glass goes on into the next.
+          const capTop = !piece || piece.hasHead, capBot = !piece || piece.hasSill;
+          const gTop = Y(top) + (capTop ? inset : 0);
+          const glassH = Y(bottom) - (capBot ? inset : 0) - gTop;
+          if (ow > inset * 3 && glassH > 0 && (piece || (top - bottom) * pxPerFt > inset * 3)) {
+            if (!piece) ctx.strokeRect(ox + inset, Y(top) + inset, ow - inset * 2, glassH);
+            else stackedGlassLines(ox + inset, ox + ow - inset, gTop, gTop + glassH, capTop, capBot);
             // A DOUBLE CASEMENT IS ONE WINDOW WITH TWO PANES -- Movie, 22 Sep:
             // *"1 window, with 2 window panes"*. So what divides them is a
             // MULLION inside the one frame, drawn at the same 2" as the frame
@@ -10101,13 +10161,13 @@ if (!window.DraftCutView) {
                 const mx = ox + ow * k / panes;
                 if (coloured) {
                   ctx.fillStyle = look.mullionColour;
-                  ctx.fillRect(mx - bar / 2, Y(top) + inset, bar, glassH);
+                  ctx.fillRect(mx - bar / 2, gTop, bar, glassH);
                 }
                 ctx.beginPath();
-                ctx.moveTo(mx - bar / 2, Y(top) + inset);
-                ctx.lineTo(mx - bar / 2, Y(top) + inset + glassH);
-                ctx.moveTo(mx + bar / 2, Y(top) + inset);
-                ctx.lineTo(mx + bar / 2, Y(top) + inset + glassH);
+                ctx.moveTo(mx - bar / 2, gTop);
+                ctx.lineTo(mx - bar / 2, gTop + glassH);
+                ctx.moveTo(mx + bar / 2, gTop);
+                ctx.lineTo(mx + bar / 2, gTop + glassH);
                 ctx.stroke();
               }
             }
