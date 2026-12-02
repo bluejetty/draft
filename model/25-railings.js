@@ -96,7 +96,7 @@
         const layout = SG.stairCurrentLayout(stair, levels);
         const topFt = own ? 0 : layout.riseFt;
         out.push(...RL().nosingLines(SG.stairPlanParts(stair, layout), {
-          topFt, bottomFt: topFt - layout.riseFt, riserFt: layout.riserIn / 12, treadFt: SG.STAIR_TREAD_RUN_IN / 12 })
+          topFt, bottomFt: topFt - layout.riseFt, riserFt: layout.riserIn / 12, treadFt: SG.STAIR_TREAD_RUN_IN / 12, layout })
           .map(line => ({ ...line, own })));
       } catch (e) { /* a stair that will not lay out carries no rail */ }
     });

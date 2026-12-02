@@ -146,10 +146,11 @@ test('sections draw it: seen beyond with its sloped top, and cut as a wall from 
   // At x = -9 it is 3'-0" over the nosing there: lower than the 2nd floor.
   expect(cut[0].top).toBeGreaterThan(3);
   expect(cut[0].top).toBeLessThan(9.3);
-  // An elevation draws without a fault (the wall is inside the house, hidden).
+  // An outside elevation leaves it out: it stands inside the house (jb, 2 Dec
+  // 2026: "the handrail is showing through the foundation wall").
   await page.goto('/MODEL.html?left=0&right=1&level=5&view=cut:E2');
   await expect(page.locator('#readout')).toContainText(/\S/, { timeout: 10000 });
-  expect(await page.evaluate(() => JSON.parse(document.querySelector('#plan').getAttribute('data-pony-walls')).length)).toBe(1);
+  expect(await page.evaluate(() => JSON.parse(document.querySelector('#plan').getAttribute('data-pony-walls')))).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -303,5 +304,77 @@ test('PONY WALL and GUARDRAIL stand level on their floor, even beside the stair'
   // Saved and read back.
   const saved = await save(page);
   expect(saved.walls.filter(w => w.pony).map(w => w.pony)).toEqual([{ top: 'guard' }]);
+  expect(errors).toEqual([]);
+});
+
+// jb, 2 Dec 2026, on his TIMBERHOUSE S4: "how come the HANDRAIL angle and the
+// RAIL angle are different? both should be 3' above the nosing line" -- "at
+// the corner the handrail can adjust height up or down" -- "the angle along
+// the main sections should go by the straight stair nosing". The stair's RAIL
+// ran from the top nosing to 3'-0" over the landing at the last riser's face,
+// steeper than the nosings; it now follows them and steps at the landing, and
+// the HANDRAIL wall beside the landing sits 3'-0" over the landing.
+test('the stair RAIL and the HANDRAIL wall are one line, 3\'-0" over the nosings, stepping at the landing', async ({ page }) => {
+  const JB = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timber-handrail-u.draft'), 'utf8'));
+  const errors = await open(page, JB, '/MODEL.html?left=0&right=1&level=5&view=cut:5');
+  const got = await page.evaluate(() => {
+    const SG = window.DraftStairGeometry, SS = window.DraftStairSection;
+    const st = cutEnv().stairs().find(x => x.levelId === 5);
+    const lay = SG.stairLayout(10.322917);
+    const parts = SG.stairPlanParts(st, lay);
+    const mid = SS.stairFlights(lay, parts.split).flights[1];
+    return { rail: SS.flightRailPoints(mid, lay), mid, riser: lay.riserIn / 12, run: SG.STAIR_TREAD_RUN_IN / 12,
+      pony: JSON.parse(document.querySelector('#plan').getAttribute('data-section-pony-walls')) };
+  });
+  // The middle flight's rail: along the nosings, then a step down to 3'-0" over the landing.
+  const [a, b, c] = got.rail;
+  expect(got.rail.length).toBe(3);
+  expect((a.e - b.e) / (b.u - a.u)).toBeCloseTo(got.riser / got.run, 6);
+  expect(b.u - a.u).toBeCloseTo((got.mid.risers - 1) * got.run, 6);
+  expect(c.u).toBeCloseTo(b.u, 6);
+  expect(b.e - c.e).toBeCloseTo(got.riser, 6);
+  // The HANDRAIL wall beside it: level 3'-0" over the upper landing (9.03'),
+  // then down at the same pitch.
+  const wall = got.pony.find(p => p.id === 'wall-691');
+  expect(wall.top[0][1]).toBeCloseTo(10.322917 + got.mid.e0 + 3, 2);
+  const [p1, p2] = wall.top.slice(-2);
+  expect((p1[1] - p2[1]) / (p2[0] - p1[0])).toBeCloseTo(got.riser / got.run, 3);
+  expect(errors).toEqual([]);
+});
+
+// jb, 2 Dec 2026: "when i draw the HANDRAIL on the MAIN FLOOR can you start it
+// on the main floor" -- his U stairs stack: MAIN FL has the flight up to 2ND FL
+// and the flight down to the basement beside the same wall. Drawn on MAIN FL it
+// follows the flight UP and stands on MAIN FL. And "in OBJ PROP can i change a
+// regular wall to a HANDRAIL wall?": two of the MAIN WALLS group's walls picked
+// get the KIND row, first in the panel.
+test('on MAIN FL a HANDRAIL follows the flight up and stands on MAIN FL; KIND is offered for group walls', async ({ page }) => {
+  const JB = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timber-handrail-u.draft'), 'utf8'));
+  const main = { id: 'wall-main-rail', start: { x: -27, z: -4.1667 }, end: { x: -34, z: -4.1667 }, levelId: 3, view: 'plan',
+    wallType: 'stud_2x4', baseHeight: 0, topHeight: 3.5, refLine: 'left', pony: {}, own: ['topHeight', 'wallType'] };
+  const errors = await open(page, { ...JB, walls: [...JB.walls.filter(w => !w.pony), main] }, '/MODEL.html?left=1&right=0&level=3&view=plan');
+  const prof = await profileOf(page);
+  expect(prof.floor).toBeCloseTo(0, 3);
+  prof.pts.forEach(q => expect(q[2]).toBeCloseTo(0, 3));            // on MAIN FL all along
+  const tops = prof.pts.map(q => q[1]);
+  expect(Math.max(...tops) - Math.min(...tops)).toBeGreaterThan(4);  // sloped with the flight up
+  expect(Math.min(...tops)).toBeGreaterThan(3);                      // over MAIN FL, not down to the basement
+  // Two walls of the MAIN WALLS group picked: KIND is the panel's first row.
+  const pair = await page.evaluate(() => {
+    // jb's MAIN FL walls are not grouped in this copy, so group two the way
+    // Y does, then pick both.
+    const groupWalls = drawing.walls.filter(w => !w.pony && w.levelId === 3 && (w.view || 'plan') === 'plan').slice(0, 2);
+    drawing.groups.push({ id: 'group-test', name: 'WALLS T', members: groupWalls.map(w => ({ type: 'wall', id: w.id })) });
+    const two = groupWalls.slice(0, 2);
+    setSelection(two.map(item => ({ type: 'wall', item })));
+    showSelectionProps();
+    paint();
+    return two.length;
+  });
+  expect(pair).toBe(2);
+  await h.showLeftPane(page, 'properties');
+  await expect(page.locator('[data-pony-top="auto"]').first()).toBeVisible();
+  await page.locator('[data-pony-top="auto"]').first().click();
+  expect((await ponies(page)).length).toBe(3);
   expect(errors).toEqual([]);
 });

@@ -271,6 +271,27 @@ if (!window.DraftStairSection) {
 
   // Where a flight's rail ends: the face of its last riser, 36" over the
   // floor it lands on -- the same line the section pane draws.
+  // THE RAIL ALONG A FLIGHT, 36" over its NOSING LINE (jb, 2 Dec 2026: "how
+  // come the HANDRAIL angle and the RAIL angle are different? both should be
+  // 3' above the nosing line" -- "the angle along the main sections should go
+  // by the straight stair nosing"): from the top nosing to the last one at
+  // the nosings' own pitch. A flight onto a landing then steps to 36" over
+  // the landing ("at the corner the handrail can adjust height up or down")
+  // and runs level to the last riser's face. Points { u, e } in stair u and
+  // elevation under the top floor; add the 36" to draw.
+  const flightRailPoints = (flight, layout) => {
+    const run = treadRunIn() / 12, rise = layout.riserIn / 12;
+    const last = Math.max(0, flight.risers - 1);
+    const pts = [{ u: flight.u0, e: flight.e0 }];
+    if (last > 0) pts.push({ u: flight.u0 + last * run, e: flight.e0 - last * rise });
+    if (flight.ontoLanding) {
+      const end = flightRailEnd(flight, layout);
+      const at = pts[pts.length - 1];
+      pts.push({ u: at.u, e: end.e });
+      if (end.u > at.u) pts.push({ u: end.u, e: end.e });
+    }
+    return pts;
+  };
   const flightRailEnd = (flight, layout) => ({
     u: flight.u0 + flight.risers * treadRunIn() / 12 - STAIR_RISER_FACE_IN / 12,
     e: flight.e0 - flight.risers * layout.riserIn / 12,
@@ -291,7 +312,7 @@ if (!window.DraftStairSection) {
     const fadeLine = 'rgba(89,128,166,0.55)';
     const noteFont = "600 9px 'Barlow Condensed', system-ui, sans-serif";
 
-    const { flat, flats, flights, landU } = stairFlights(layout, split);
+    const { flat, flats, flights } = stairFlights(layout, split);
 
     // Faded upper floor band, cut at the opening edge: the 2" between it and
     // the top nosing is the backing and the nosing, drawn with the flight.
@@ -339,12 +360,12 @@ if (!window.DraftStairSection) {
     // each flight, LEVEL across the landing, connected through the turn.
     if (stair.rail && stair.rail !== 'none') {
       const railFt = 3;
-      const railPts = [{ u: 0, e: railFt }];
-      flats.forEach(band => {
-        railPts.push({ u: band.u0, e: band.e + railFt });
-        railPts.push({ u: band.u1, e: band.e + railFt });
+      // Over each flight's nosings, stepping at a landing and level across
+      // it to the next flight's top nosing (flightRailPoints).
+      const railPts = [];
+      flights.forEach(f => {
+        flightRailPoints(f, layout).forEach(p => railPts.push({ u: p.u, e: p.e + railFt }));
       });
-      railPts.push({ u: landU, e: -layout.riseFt + railFt });
       ctx.strokeStyle = STAIR_COLOR;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
@@ -585,6 +606,7 @@ if (!window.DraftStairSection) {
     stairUnfold,
     notchRootE,
     flightRailEnd,
+    flightRailPoints,
     drawFlight,
     paneRects,
     paneAtY,

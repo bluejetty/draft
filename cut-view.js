@@ -4640,7 +4640,8 @@ if (!window.DraftCutView) {
           const layout = SG.stairLayout(top.floorTop - bottomFt);
           if (!(layout.riseFt > 0.5)) return;
           const lines = RL.nosingLines(SG.stairPlanParts(stair, layout), {
-            topFt: top.floorTop, bottomFt, riserFt: layout.riserIn / 12, treadFt: SG.STAIR_TREAD_RUN_IN / 12 });
+            topFt: top.floorTop, bottomFt, riserFt: layout.riserIn / 12, treadFt: SG.STAIR_TREAD_RUN_IN / 12,
+            layout, landings: true });
           // ON THE FLOOR IT LEAVES a guard along the flight is the well's,
           // level over that floor; only a handrail follows the nosings there.
           // On the floor it comes up to, a guard along it follows them too.
@@ -4682,7 +4683,7 @@ if (!window.DraftCutView) {
       if (!level) return null;
       const decks = floors.filter(f => deckSet.has(f) && Number(f.levelId) === Number(level.id) && f.points && f.points.length >= 3);
       const handrail = RL.spec(railing).kind === 'handrail';
-      const lines = (linesBy.get(Number(level.id)) || []).filter(line => handrail || !line.own);
+      const lines = (linesBy.get(Number(level.id)) || []).filter(line => !line.landing && (handrail || !line.own));
       // Its posts as the plan stands them: none at an end against one of
       // its storey's walls, one only at a corner two guards share.
       const levelWalls = walls.filter(w => w && w.start && w.end && Number(w.levelId) === Number(railing.levelId)
@@ -6108,12 +6109,14 @@ if (!window.DraftCutView) {
             seen ? { line: ink(0.45), stringer: weight(C.assembly, 0.08),
               tread: weight(C.face, 0.5), riser: weight(C.face, 0.5) } : inks);
           if (railSides.length) {
-            const end = SS.flightRailEnd(flight, layout);
+            // 36" over the nosings, a step at the landing (SS.flightRailPoints).
             ctx.strokeStyle = seen ? ink(0.45) : C.line;
             ctx.lineWidth = seen ? 1 : 2;
             ctx.beginPath();
-            ctx.moveTo(X(station(flight.u0)), yOf(flight.e0 + RAIL_FT));
-            ctx.lineTo(X(station(end.u)), yOf(end.e + RAIL_FT));
+            SS.flightRailPoints(flight, layout).forEach((p, i) => {
+              const x = X(station(p.u)), y = yOf(p.e + RAIL_FT);
+              if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+            });
             ctx.stroke();
           }
           };
@@ -11388,7 +11391,24 @@ if (!window.DraftCutView) {
     const ponyElevSays = [];
     let ponies = [];
     try { ponies = ponyWallProfiles(env, stack); } catch (e) { ponies = []; }
+    // INSIDE THE HOUSE IT IS NOT AN OUTSIDE VIEW'S (jb, 2 Dec 2026: "the
+    // handrail is showing through the foundation wall" on TIMBER's E2): a
+    // pony wall over a floor of the house -- not a deck -- stands behind the
+    // outside walls, and under grade nothing is filled to hide it. Only one
+    // out on a deck or in the yard is drawn.
+    const ponyFloors = (() => {
+      try {
+        const floors = typeof env.floors === 'function' ? env.floors() || [] : [];
+        const decks = new Set(geo().deckFloors(floors, typeof env.walls === 'function' ? env.walls() || [] : []));
+        return floors.filter(f => !decks.has(f) && f.points && f.points.length >= 3);
+      } catch (e) { return []; }
+    })();
+    const indoors = wall => {
+      const mid = { x: (wall.start.x + wall.end.x) / 2, z: (wall.start.z + wall.end.z) / 2 };
+      return ponyFloors.some(f => pointInPolygon(mid, f.points));
+    };
     ponies.forEach(pw => {
+      if (indoors(pw.wall)) return;
       const a = proj(pw.wall.start), b = proj(pw.wall.end);
       if (Math.max(a.u, b.u) < uMin - 0.5 || Math.min(a.u, b.u) > uMax + 0.5) return;
       ponyItems.push({ depth: Math.max(a.d, b.d), go: () => paintPonyWall(ctx, X, Y, pw, p => proj(p).u, C, INK) });

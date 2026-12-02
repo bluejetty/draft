@@ -279,30 +279,65 @@ if (!window.DraftRailings) {
   // middle flight between, from the landing. A point within `reachFt` of a
   // flight's side -- a railing drawn along its stringer or the well's edge
   // -- takes the line's height where it stands along the flight.
-  const nosingLines = (parts, { topFt, bottomFt, riserFt, treadFt }) => {
+  //
+  // `layout`, when given, pins each flight's head to the flight the section
+  // draws (DraftStairSection.stairFlights: its e0 under the top floor), so a
+  // handrail here and the stair's own RAIL line are one line (jb, 2 Dec 2026:
+  // "how come the HANDRAIL angle and the RAIL angle are different? both
+  // should be 3' above the nosing line"). Without it the last flight's head
+  // was worked back from its plan length, which a shifted or widened U flight
+  // throws off. `landings` adds each landing as a level line at its own
+  // height ("at the corner the handrail can adjust height up or down").
+  const nosingLines = (parts, { topFt, bottomFt, riserFt, treadFt, layout = null, landings = false }) => {
     if (!parts || !Array.isArray(parts.runs) || !(riserFt > 0) || !(treadFt > 0)) return [];
     const slope = riserFt / treadFt;
     const runs = [...parts.runs];
     const line = (run, headFt) => {
       const len = Number(run && run.lenFt) || 0;
-      if (!(len > 0) || !run.dir) return null;
+      if (!(len > 0) || !run.dir || !Number.isFinite(headFt)) return null;
       return { start: run.start, dir: run.dir, lenFt: len, widthFt: Number(run.widthFt) || 3, headFt, slope };
     };
-    const out = runs.map((run, i) => {
-      const len = Number(run.lenFt) || 0;
-      const last = i === runs.length - 1 && i > 0;
-      // Head height: the top floor for the first flight; for the last, the
-      // foot is one riser over the floor below and the head climbs from it.
-      return line(run, last ? bottomFt + riserFt + len * slope : topFt);
-    });
-    // A U's MIDDLE FLIGHT, between its two landings (jb, 2 Dec 2026: the pony
-    // wall beside TIMBER's U stood flat over it). Its head is the upper
-    // landing: the first flight's treads and one more riser under the top floor.
-    if (parts.middle && runs.length) {
-      const first = runs[0];
-      const treads = Number.isFinite(Number(first.treads)) ? Number(first.treads)
-        : Math.round((Number(first.lenFt) || 0) / treadFt);
-      out.splice(1, 0, line(parts.middle, topFt - (treads + 1) * riserFt));
+    const SS = typeof window !== 'undefined' ? window.DraftStairSection : null;
+    let unfold = null;
+    try { unfold = layout && SS && SS.stairFlights ? SS.stairFlights(layout, parts.split) : null; } catch (e) { unfold = null; }
+    const flights = unfold && unfold.flights && unfold.flights.length ? unfold.flights : null;
+    const out = [];
+    if (flights && flights.length > 1) {
+      // THE SECTION'S PAIRING: top run the first flight, bottom run the
+      // last, a U's middle flight the one between its landings.
+      out.push(line(runs[0], topFt + flights[0].e0));
+      if (parts.middle && flights.length > 2) out.push(line(parts.middle, topFt + flights[1].e0));
+      if (runs.length > 1) out.push(line(runs[runs.length - 1], topFt + flights[flights.length - 1].e0));
+    } else {
+      // One flight (straight, or turned on winders): the first run off the
+      // top floor; a run after winders worked back from its foot.
+      runs.forEach((run, i) => {
+        const len = Number(run.lenFt) || 0;
+        const last = i === runs.length - 1 && i > 0;
+        out.push(line(run, last ? bottomFt + riserFt + len * slope : topFt));
+      });
+      if (parts.middle && runs.length) {
+        const first = runs[0];
+        const treads = Number.isFinite(Number(first.treads)) ? Number(first.treads)
+          : Math.round((Number(first.lenFt) || 0) / treadFt);
+        out.splice(1, 0, line(parts.middle, topFt - (treads + 1) * riserFt));
+      }
+    }
+    // A LANDING: level, at its own height, whichever way along it.
+    if (landings && unfold && Array.isArray(parts.landings)) {
+      parts.landings.forEach(landing => {
+        const flat = landing && landing.flatIndex != null ? (unfold.flats || [])[landing.flatIndex] : null;
+        const poly = landing && Array.isArray(landing.poly) ? landing.poly : null;
+        if (!flat || !poly || poly.length < 3) return;
+        const a = poly[0], b = poly[1], c = poly[2];
+        const len = Math.hypot(b.x - a.x, b.z - a.z), wid = Math.hypot(c.x - b.x, c.z - b.z);
+        if (!(len > 0.01) || !(wid > 0.01)) return;
+        const dir = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+        // nosingAt measures across from the line's centre: start it mid-width.
+        const nx = (c.x - b.x) / wid, nz = (c.z - b.z) / wid;
+        out.push({ start: { x: a.x + nx * wid / 2, z: a.z + nz * wid / 2 }, dir, lenFt: len, widthFt: wid,
+          headFt: topFt + flat.e, slope: 0, landing: true });
+      });
     }
     return out.filter(Boolean);
   };
@@ -316,9 +351,19 @@ if (!window.DraftRailings) {
     let best = null;
     (lines || []).forEach(line => {
       const d = line.dir;
-      if (runDir && Math.abs(runDir.x * d.x + runDir.z * d.z) < ALONG_COS) return;
+      if (runDir && !line.landing && Math.abs(runDir.x * d.x + runDir.z * d.z) < ALONG_COS) return;
       const u = (p.x - line.start.x) * d.x + (p.z - line.start.z) * d.z;
       const v = (p.x - line.start.x) * -d.z + (p.z - line.start.z) * d.x;
+      if (line.landing) {
+        // A LANDING reaches out only across the run going by it, never
+        // along it: a wall past the landing's end is beside the flight.
+        const along = runDir ? Math.abs(runDir.x * d.x + runDir.z * d.z) : 1;
+        const uReach = along >= Math.SQRT1_2 ? 0 : reachFt, vReach = along >= Math.SQRT1_2 ? reachFt : 0;
+        if (u < -uReach - 1e-6 || u > line.lenFt + uReach + 1e-6) return;
+        if (Math.abs(v) > line.widthFt / 2 + vReach) return;
+        if (best == null || line.headFt > best) best = line.headFt;
+        return;
+      }
       if (u < -1e-6 || u > line.lenFt + 1e-6) return;
       if (Math.abs(v) > line.widthFt / 2 + reachFt) return;
       const ft = line.headFt - u * line.slope;

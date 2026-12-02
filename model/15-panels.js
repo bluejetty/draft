@@ -1318,6 +1318,13 @@
     const view = agreedOn(walls, wall => wall.view || 'plan');
     const types = contextWallTypes(view);
 
+    // ── KIND FIRST: FULL WALL / PONY WALL / GUARDRAIL / HANDRAIL / MANUAL ──
+    // (model/27). At the top so it is found, and for walls of a MAIN WALLS
+    // group too (jb, 2 Dec 2026: "in OBJ PROP can i change a regular wall to
+    // a HANDRAIL wall?" -- with two of the group's walls picked it was not
+    // offered at all).
+    box.append(...(window.ModelPonyWalls?.panelNodes(walls) || []));
+
     // ── ONE ASSEMBLY: MAIN WALLS + THIS WALL (SPECIAL CASE) ──────────────
     // jb, 15 Nov 2026 -- the roof's MAIN ROOF / SPECIAL CASE idea, per
     // assembly. See wallMainNode.
@@ -1447,7 +1454,6 @@
         }, showSelectionProps));
     }
     // PONY WALL (jb, 2 Dec 2026), model/27: ON/OFF, and its top AUTO or MANUAL.
-    box.append(...(window.ModelPonyWalls?.panelNodes(walls) || []));
     box.append(...finishSettingsNodes(walls));
     return box;
   };

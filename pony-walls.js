@@ -34,7 +34,8 @@
 // WHERE IT STANDS: on its own floor, except BESIDE A FLIGHT GOING DOWN from
 // that floor, where it stands on the floor the flight lands on and climbs
 // with the stair -- one wall on two levels, drawn once on the upper one (jb's
-// pick, 2 Dec 2026). A GUARDRAIL or a PONY WALL stands on its own floor
+// pick, 2 Dec 2026) -- unless a flight comes UP to its floor there too, which
+// it follows instead, standing on its own floor. A GUARDRAIL or a PONY WALL stands on its own floor
 // always (jb, 2 Dec 2026: "should we have GUARDRAIL and HANDRAIL options for
 // walls (as well as PONY WALLS which could be just a short wall they can place
 // anywhere"). A flight coming UP to its floor from below leaves it on
@@ -109,8 +110,14 @@ if (!window.DraftPonyWalls) {
     const dir = dirOf(w);
     const floorFt = Number(ask.floorFt) || 0;
     const belowFt = Number.isFinite(Number(ask.belowFt)) ? Number(ask.belowFt) : floorFt;
-    const down = typeof ask.downNosingFt === 'function' ? ask.downNosingFt(p, dir) : null;
-    const up = Number.isFinite(down) || typeof ask.upNosingFt !== 'function' ? null : ask.upNosingFt(p, dir);
+    // A FLIGHT COMING UP TO ITS FLOOR FIRST (jb, 2 Dec 2026: "when i draw the
+    // HANDRAIL on the MAIN FLOOR can you start it on the main floor"): where
+    // stairs stack, the one drawn on MAIN FL follows the flight up from it and
+    // stands on MAIN FL; the flight down to the basement has its own, drawn
+    // on the basement. Only with no flight up beside it does it follow one
+    // going down and stand on the floor below.
+    const up = typeof ask.upNosingFt === 'function' ? ask.upNosingFt(p, dir) : null;
+    const down = Number.isFinite(up) || typeof ask.downNosingFt !== 'function' ? null : ask.downNosingFt(p, dir);
     if (s.top === 'manual') {
       const len = lengthOf(w) || 1;
       const top = floorFt + (s.startIn + ((s.endIn - s.startIn) * t) / len) / 12;
