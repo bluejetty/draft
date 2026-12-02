@@ -2369,6 +2369,35 @@ if (!window.DraftRender2D) {
     });
     return parts;
   };
+  // ── THE JOINTS UNDER ONE TOP, DOTTED (jb, 2 Dec 2026: "can we show dotted
+  // lines where the seperation of cabinets under countertop (not solid)") ──
+  //
+  // Where two pieces stand side by side under one top -- kitchen cabinets
+  // under the counter, vanities and VANITY DRAWERS under theirs -- the line
+  // between them is the box below the top, hidden: drawn in the light dotted
+  // under-counter line the dishwasher and the island cabinet wear. An end
+  // standing against a stove, a fridge or a full-height cabinet, or against
+  // nothing, keeps its line. Found by footprint, not by wall, so the CORNER
+  // cabinet's leg meeting the run on the other wall is a joint too.
+  const UNDER_TOP_KINDS = Object.freeze(['cabinet', 'sinkbase', 'drawerbase', 'doorbase', 'cornerbase', 'dish', 'island',
+    'vanity', 'vanitydrawers']);
+  const UNDER_TOP_REACH_FT = 1 / 12;
+  function underTopRings(fixture, env) {
+    const others = Array.isArray(env.fixtures) ? env.fixtures : null;
+    if (!others || typeof env.fixtureGeometry !== 'function') return [];
+    return others.flatMap(o => {
+      if (!o || o === fixture || !UNDER_TOP_KINDS.includes(o.kind)) return [];
+      if (fixture.levelId != null && o.levelId != null && String(o.levelId) !== String(fixture.levelId)) return [];
+      const g = asPiece(env.fixtureGeometry(o));
+      if (!g || g.tub || !g.frame) return [];
+      return MELD_KINDS.includes(o.kind) ? counterRings(o, g, 0)
+        : [geoRect(g, g.alongStart, g.alongEnd, g.backOff, g.frontOff)];
+    });
+  }
+  // Does the end at `along` -- `out` the way off the piece, -1 or 1 -- stand
+  // against another piece under a top? Tried an inch past it, `across` in.
+  const endUnderTop = (geo, along, out, across, rings) => rings.length > 0
+    && rings.some(r => insideRing(geo.frame.at(along + out * UNDER_TOP_REACH_FT, across), r));
   // A PIECE'S COUNTER, as rings in plan feet: none for a piece not under one.
   function counterRings(fixture, geo, overhang, cuts = []) {
     if (!geo || geo.tub || !MELD_KINDS.includes(fixture.kind)) return [];
@@ -2767,7 +2796,21 @@ if (!window.DraftRender2D) {
     // cabinet beside it still reads.
     const fullHt = kind === 'tallcab' && env.meldCounters === true;
     const melded = fullHt || (env.meldCounters === true && MELD_KINDS.includes(kind));
-    const joined = !melded && !geo.piece && COUNTER_KINDS.includes(kind) ? counterJoints(fixture, geo, a0, a1, env) : null;
+    // Each end of a piece under a top: 'under' against another piece under
+    // the same top (dotted), 'light' against a counter piece on the old
+    // board's light joint, false a free end.
+    const isVanity = kind === 'vanity' || kind === 'vanitydrawers';
+    const across0 = cBack + (cFront - cBack) * 0.25;
+    let joined = null;
+    if (!melded && !geo.piece && COUNTER_KINDS.includes(kind)) {
+      const j = counterJoints(fixture, geo, a0, a1, env);
+      joined = j && { start: j.start && 'light', end: j.end && 'light' };
+    } else if (isVanity && !geo.piece && geo.frame) {
+      const rings = underTopRings(fixture, env);
+      const start = endUnderTop(geo, a0, -1, across0, rings) && 'under';
+      const end = endUnderTop(geo, a1, 1, across0, rings) && 'under';
+      joined = start || end ? { start, end } : null;
+    }
     if (melded) {
       const c = kind === 'cornerbase' && geo.cornerAlong != null ? (geo.cornerAlong > geo.legAlong ? 1 : -1) : 0;
       const far = c > 0 ? a0 : a1;
@@ -2778,7 +2821,30 @@ if (!window.DraftRender2D) {
       ctx.fill();
       // AN ISLAND'S CABINET IS UNDER ITS COUNTER: dotted (jb, 1 Dec 2026).
       if (kind === 'island') underCounter(() => rect(a0, a1, cBack, cFront));
-      else { ctx.save(); ctx.lineWidth = 0.5; ctx.globalAlpha *= 0.45; ctx.stroke(); ctx.restore(); }
+      else if (fullHt || !geo.frame) { ctx.save(); ctx.lineWidth = 0.5; ctx.globalAlpha *= 0.45; ctx.stroke(); ctx.restore(); }
+      else {
+        // The box light, as before, but an end against another piece under
+        // the counter dotted (jb, 2 Dec 2026).
+        const rings = underTopRings(fixture, env);
+        const edges = c
+          ? [[[geo.cornerAlong, cBack], [far, cBack], false],
+            [[far, cBack], [far, cFront], endUnderTop(geo, far, far === a0 ? -1 : 1, across0, rings)],
+            [[far, cFront], [geo.legAlong, cFront], false],
+            [[geo.legAlong, cFront], [geo.legAlong, geo.legOff],
+              endUnderTop(geo, geo.legAlong, -c, (cFront + geo.legOff) / 2, rings)],
+            [[geo.legAlong, geo.legOff], [geo.cornerAlong, geo.legOff], false],
+            [[geo.cornerAlong, geo.legOff], [geo.cornerAlong, cBack], false]]
+          : [[[a0, cBack], [a1, cBack], false], [[a1, cBack], [a1, cFront], endUnderTop(geo, a1, 1, across0, rings)],
+            [[a1, cFront], [a0, cFront], false], [[a0, cFront], [a0, cBack], endUnderTop(geo, a0, -1, across0, rings)]];
+        const trace = list => {
+          ctx.beginPath();
+          list.forEach(([p, q]) => { const A = P(p[0], p[1]), B = P(q[0], q[1]); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); });
+        };
+        ctx.save(); ctx.lineWidth = 0.5; ctx.globalAlpha *= 0.45;
+        trace(edges.filter(e => !e[2])); ctx.stroke(); ctx.restore();
+        const dotted = edges.filter(e => e[2]);
+        if (dotted.length) underCounter(() => trace(dotted));
+      }
     } else if (kind === 'island') {
       // Drawn whole below: the counter, then what stands under it.
     } else if (kind !== 'toilet' && !PEDESTAL_KINDS.includes(kind) && !joined && !window.DraftFixtureGeometry?.isBuiltIn?.(fixture)) {
@@ -2794,9 +2860,10 @@ if (!window.DraftRender2D) {
       rect(a0, a1, cBack, cFront); ctx.fill();
       const seg = (p, q) => { const A = P(p[0], p[1]), B = P(q[0], q[1]); ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke(); };
       seg([a0, cBack], [a1, cBack]); seg([a0, cFront], [a1, cFront]);
-      [[a0, joined.start], [a1, joined.end]].forEach(([a, light]) => {
+      [[a0, joined.start], [a1, joined.end]].forEach(([a, how]) => {
+        if (how === 'under') { underCounter(() => { const A = P(a, cBack), B = P(a, cFront); ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); }); return; }
         ctx.save();
-        if (light) { ctx.lineWidth = 0.5; ctx.globalAlpha *= 0.45; }
+        if (how) { ctx.lineWidth = 0.5; ctx.globalAlpha *= 0.45; }
         seg([a, cBack], [a, cFront]);
         ctx.restore();
       });

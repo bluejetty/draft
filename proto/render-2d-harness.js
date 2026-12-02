@@ -3042,6 +3042,56 @@ suite('drawFixture2D', 'a full height cab is a plain box saying FULL HT., no cro
   expect('it says FULL HT.', calls(ctx, 'fillText').some(a => a[0] === 'FULL HT.'), true);
 });
 
+// jb, 2 Dec 2026: "can we show dotted lines where the seperation of cabinets
+// under countertop (not solid)". A run along one wall: pieces 0-3, 3-4 and
+// 4-7 ft, toS putting along 0 at x 400, 10 px a foot. The joints at x 430
+// and 440 are dotted; the free ends at 400 and 470 are not.
+const underTopRun = (kinds, over = {}) => {
+  const spans = [[0, 3], [3, 4], [4, 7]];
+  const fixtures = kinds.map((kind, i) => ({ kind, levelId: 1, i }));
+  const geoOf = fx => fixtureGeo({ alongStart: spans[fx.i][0], alongEnd: spans[fx.i][1] });
+  return { fixtures, env: fixtureEnv({ fixtures, fixtureGeometry: geoOf, ...over }) };
+};
+// The x of every vertical line drawn while a dash is set, and while none is.
+const endLines = ctx => {
+  const dotted = new Set(), solid = new Set();
+  // Only what is stroked: a path filled and not stroked draws no line.
+  let dash = false, from = null, path = [];
+  ctx.tape.forEach(e => {
+    if (e.op === 'setLineDash') dash = !!(e.args[0] && e.args[0].length);
+    else if (e.op === 'restore') dash = false;
+    else if (e.op === 'beginPath') path = [];
+    else if (e.op === 'moveTo') from = e.args;
+    else if (e.op === 'lineTo' && from) {
+      if (Math.abs(e.args[0] - from[0]) < 0.01 && Math.abs(e.args[1] - from[1]) > 1) path.push(Math.round(from[0]));
+      from = e.args;
+    } else if (e.op === 'stroke') path.forEach(x => (dash ? dotted : solid).add(x));
+  });
+  return { dotted: [...dotted].sort(), solid: [...solid].sort() };
+};
+suite('drawFixture2D', 'vanities side by side: the joints under their top dotted, the free ends solid', R => {
+  const { fixtures, env } = underTopRun(['vanity', 'vanitydrawers', 'vanity']);
+  const lines = fixtures.map(fx => { const ctx = recordingCtx(); R.drawFixture2D(ctx, toS, fx, {}, null, env); return endLines(ctx); });
+  expect('the left vanity: its joint dotted', JSON.stringify(lines[0].dotted), '[430]');
+  expect('its free end solid', lines[0].solid.includes(400), true);
+  expect('the drawers: both ends dotted', JSON.stringify(lines[1].dotted), '[430,440]');
+  expect('and neither solid', lines[1].solid.some(x => x === 430 || x === 440), false);
+  expect('the right vanity: its joint dotted, its free end solid',
+    JSON.stringify([lines[2].dotted, lines[2].solid.includes(470)]), '[[440],true]');
+  const alone = recordingCtx();
+  R.drawFixture2D(alone, toS, { kind: 'vanity' }, {}, null, fixtureEnv());
+  expect('a vanity on its own dots nothing', endLines(alone).dotted.length, 0);
+});
+suite('drawFixture2D', 'a melded kitchen run dots its joints, not its end at the stove', R => {
+  const { fixtures, env } = underTopRun(['cabinet', 'dish', 'stove'], { meldCounters: true });
+  const draw = fx => { const ctx = recordingCtx(); R.drawFixture2D(ctx, toS, fx, {}, null, env); return endLines(ctx); };
+  const cab = draw(fixtures[0]), dw = draw(fixtures[1]);
+  expect('the cabinet: its joint to the DW dotted', JSON.stringify(cab.dotted), '[430]');
+  expect('its free end not', cab.solid.includes(400), true);
+  expect('the DW: the joint to the cabinet dotted, the end at the stove not',
+    JSON.stringify([dw.dotted.includes(430), dw.solid.includes(440)]), '[true,true]');
+});
+
 suite('drawFixture2D', 'a melded full height cab fronts in line with the counter', R => {
   // "same size so it lines up with the lower cabinet" (jb, 2 Dec 2026): its
   // outline runs from the wall face to the counter's front, the overhang
