@@ -54,7 +54,7 @@ const MUTANTS = [
     test: 'an edge\'s midpoint pressed grows a corner' },
   { file: 'model/16-gestures-undo.js',
     name: 'a corner dropped on its neighbour stays',
-    find: "            if (pts.length > 3 && (same(pts[i], next) || same(pts[i], prev))) pts.splice(i, 1);\n",
+    find: "            if (merged) pts.splice(i, 1);\n",
     with: "",
     test: 'an edge\'s midpoint pressed grows a corner' },
   { file: 'drawing-format.js',

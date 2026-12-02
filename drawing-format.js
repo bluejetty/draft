@@ -330,7 +330,7 @@ if (!window.DraftDrawingFormat) {
       // names a line's, beam's, lot's, floor's, roof's or shape's corner, or
       // a column's point -- `end` is 'start' or 'end' for a run, 'point' for
       // a column, and the corner's index for a loop.
-      const REF_KINDS = ['line', 'outline', 'floor', 'roof', 'shape', 'beam', 'column'];
+      const REF_KINDS = ['line', 'outline', 'floor', 'roof', 'shape', 'beam', 'column', 'hole'];
       const ref = r => {
         if (!r || !Number.isFinite(Number(r.x)) || !Number.isFinite(Number(r.z))) return null;
         if (String(r.openingId ?? '').trim()) return { openingId: String(r.openingId).trim(), x: Number(r.x), z: Number(r.z) };

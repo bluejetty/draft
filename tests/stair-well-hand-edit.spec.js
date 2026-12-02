@@ -185,3 +185,29 @@ test('3D: no floor left under the wall where the opening runs out through it', a
   expect(covered.out).toBe(false);
   expect(covered.face).toBe(true);
 });
+
+// jb, 2 Dec 2026, TIMBER E4: "there is lines at floor level where that new
+// node is". The band is cut where the tall stretch starts, and a
+// partition's end standing just behind that cut came through the floor
+// strip as a short tick. The pieces meet: to what stands behind, they are
+// one strip.
+test('elevation: no tick through the floor strip where the tall stretch ends beside a partition', () => {
+  const win = H.loadDraftModules();
+  const file = FILE({ well: OUT });
+  // A 2ND FL partition running along the house, deep inside it, ending a
+  // quarter inch past the opening's edge (x = -9): TIMBER's wall-613
+  // against its opening's end.
+  file.walls.push({ id: 'p-1', start: P(-15, -6), end: P(-9.02, -6), levelId: 5, view: 'plan',
+    wallType: 'stud_2x4', baseHeight: 0, topHeight: 8, refLine: 'left' });
+  const env = H.buildEnv(win, file);
+  const level = win.DraftCutView.sectionLevelStack(env).floors.find(l => l.id === 5);
+  const cut = H.standardElevationCuts(env).find(c => Math.abs(c.dirVec.x) < 1e-6 && c.startPt.z > 0);
+  const r = H.paintElevation(win, env, cut, { pxPerFt: 40, finishes: true });
+  const ticks = [];
+  r.strokes.forEach(s => s.pts.forEach((b, i) => {
+    const a = s.pts[i - 1];
+    if (!a || b.move || Math.abs(a.u - b.u) > 0.02 || Math.abs(Math.abs(a.u) - 9.02) > 0.1) return;
+    if (Math.max(a.e, b.e) <= level.floorTop + 0.1 && Math.min(a.e, b.e) >= level.floorBottom - 0.1) ticks.push([a.u, a.e, b.e]);
+  }));
+  expect(ticks).toEqual([]);
+});

@@ -9706,6 +9706,21 @@ if (!window.DraftCutView) {
       }));
       bandLevels.push({ level, spans, runs, paintedOf, bandFills });
     });
+    // THE BANDS AS COVER: pieces of one floor package in one plane that
+    // meet are one strip to whatever stands behind them. jb, 2 Dec 2026, E4
+    // of TIMBER with the stair opening run out through the wall: the band
+    // is cut where the TALL stretch starts (its piece wears the wall above's
+    // skin), and a partition's end standing just behind that cut was no
+    // longer under any one piece -- "lines at floor level where that new
+    // node is". Asked by every "is this hidden behind a band" test below.
+    const rimCover = rimBands.slice().sort((a, b) => a.depth - b.depth || a.bottom - b.bottom || a.lo - b.lo).reduce((acc, b) => {
+      const last = acc[acc.length - 1];
+      if (last && Math.abs(last.depth - b.depth) < SAME_POINT_FT && Math.abs(last.top - b.top) < SAME_POINT_FT
+        && Math.abs(last.bottom - b.bottom) < SAME_POINT_FT && b.lo <= last.hi + SAME_POINT_FT) {
+        last.hi = Math.max(last.hi, b.hi);
+      } else acc.push({ lo: b.lo, hi: b.hi, depth: b.depth, top: b.top, bottom: b.bottom });
+      return acc;
+    }, []);
     const paintRimBand = (level, part, depth) => {
       const oneSkin = skinsAtBand(level, part, depth);
       // A FLOOR ON THE FOUNDATION HAS NO WALL HEAD UNDER IT, only the sill
@@ -10423,7 +10438,7 @@ if (!window.DraftCutView) {
           // band stands between its walls, and a face test alone saw a gap.
           const seen = !allSpans.some(o => o.depth > d + SAME_POINT_FT
             && o.lo < u - 0.05 && o.hi > u + 0.05 && o.top >= e - SAME_POINT_FT && o.bottom <= e + SAME_POINT_FT)
-            && !rimBands.some(b => b.depth > d + SAME_POINT_FT && (!ownBand(b) || nearerBothSides(u, d))
+            && !rimCover.some(b => b.depth > d + SAME_POINT_FT && (!ownBand(b) || nearerBothSides(u, d))
               && b.lo < u - 0.05 && b.hi > u + 0.05 && b.top >= e - SAME_POINT_FT && b.bottom <= e + SAME_POINT_FT)
             && !behindRoof(atUDepth(u, d), e);
           if (seen && from == null) from = e;
@@ -10703,7 +10718,7 @@ if (!window.DraftCutView) {
           && u > geom.loU + WALL_EDGE_EPS && u < geom.hiU - WALL_EDGE_EPS
           && elev > geom.floor - ROOF_COVER_EPS
           && elev < topAtU(geom, u) - ROOF_COVER_EPS)
-        || rimBands.some(band => band.depth > depth + WALL_COVER_EPS
+        || rimCover.some(band => band.depth > depth + WALL_COVER_EPS
           && u > band.lo + WALL_EDGE_EPS && u < band.hi - WALL_EDGE_EPS
           && elev > band.bottom - ROOF_COVER_EPS && elev < band.top + ROOF_COVER_EPS);
       };
