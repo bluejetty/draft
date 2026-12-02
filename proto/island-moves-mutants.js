@@ -15,8 +15,8 @@ const SPEC = 'tests/island-moves.spec.js';
 const MUTANTS = [
   { file: 'render-2d.js',
     name: 'the island gets its name back',
-    find: "      if (sinkKind) dropInSink(a0, a1, cMin, cMax, sinkKind);\n    } else if (kind === 'pantry') {",
-    with: "      if (sinkKind) dropInSink(a0, a1, cMin, cMax, sinkKind);\n      if (pxPerFt > 6) { const c = toS(geo.center); ctx.fillStyle = env.FIXTURE_COLOR; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('ISLAND', c.x, c.y); }\n    } else if (kind === 'pantry') {",
+    find: "      if (sinkKind) dropInSink(a0 + sinkShift, a1 + sinkShift, cMin, cMax, sinkKind);\n    } else if (kind === 'pantry') {",
+    with: "      if (sinkKind) dropInSink(a0 + sinkShift, a1 + sinkShift, cMin, cMax, sinkKind);\n      if (pxPerFt > 6) { const c = toS(geo.center); ctx.fillStyle = env.FIXTURE_COLOR; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('ISLAND', c.x, c.y); }\n    } else if (kind === 'pantry') {",
     test: 'the island carries no name; its dishwasher still says DW' },
   { file: 'model/11-floor-openings-fixtures.js',
     name: 'a piece slides over its mates',

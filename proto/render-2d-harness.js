@@ -4841,7 +4841,7 @@ function coverage() {
     ['snapCounterOffset slides into a neighbour', src => src.replace(
       'if (d < gap && !overlaps(at)) {', 'if (d < gap) {')],
     ['snapCounterOffset snaps across the wall', src => src.replace(
-      '&& sameHost(o, piece) && (o.side === -1 ? -1 : 1) === side);', '&& sameHost(o, piece));')],
+      '&& sameHost(o, piece) && (o.side === -1 ? -1 : 1) === side && sameStandoff(o, piece));', '&& sameHost(o, piece) && sameStandoff(o, piece));')],
     ['drawUnderlays2D a DXF ignores its switched-off layers', src => src.replace(
       'if (hidden.has(p.layer) || !onScreen(p.box)) return;', 'if (!onScreen(p.box)) return;')],
     ['drawUnderlays2D a DXF colour 7 in a fixed grey', src => src.replace(

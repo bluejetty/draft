@@ -148,6 +148,25 @@ if (!window.DraftFixtureGeometry) {
   // A SINK IN THE ISLAND: 'double' (a double drop-in, centred on the
   // cabinet) or none. Only the double for now (jb, 1 Dec 2026).
   const islandSinkOf = fixture => (fixture && fixture.kind === 'island' && fixture.sink === 'double' ? 'double' : null);
+  // THE SINK SLIDES OVER FOR A DW (jb, 2 Dec 2026: "good idea to slide the
+  // sink"): `sinkShift`, feet along the island's wall from its middle; none
+  // is centred, as every island sink was before. Its rim as the plan and
+  // 3D draw it: 33" or the cabinet less 3" each end, whichever is less.
+  const ISLAND_SINK_RIM_FT = 33 / 12, ISLAND_SINK_END_FT = 3 / 12;
+  const islandSinkShift = fixture => {
+    const n = Number(fixture && fixture.sinkShift);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const islandSinkRimFt = fixture => Math.max(0.5,
+    Math.min(ISLAND_SINK_RIM_FT, (Number(fixture && fixture.width) || 0) - 2 * ISLAND_SINK_END_FT));
+  // ITS RIM along the island's wall, [lo, hi] in the record's own `offset`
+  // terms (or about `centre`, a geometry's `along`); null with no sink.
+  const islandSinkSpan = (fixture, centre) => {
+    if (!islandSinkOf(fixture)) return null;
+    const mid = (centre != null ? centre : Number(fixture.offset) || 0) + islandSinkShift(fixture);
+    const half = islandSinkRimFt(fixture) / 2;
+    return [mid - half, mid + half];
+  };
 
   // HALF AN INCH OFF THE WALLS IT STANDS AGAINST (Movie, 23 Oct: "for the
   // BATHRUB / SHOWER / and SINK / KITCHEN CABINETS.. can you add 1/2" to the
@@ -458,6 +477,50 @@ if (!window.DraftFixtureGeometry) {
     : runMates(fixtures, piece).find(other => other.kind === 'island' && within(other, piece)) || null);
   const islandPieces = (fixtures, island) => (island.kind !== 'island' ? []
     : runMates(fixtures, island).filter(other => other.kind !== 'island' && within(island, other)));
+  // ── A DW PRESSED ONTO AN ISLAND (jb, 2 Dec 2026) ─────────────────────
+  //
+  // "can we make it so a user can place it into a 2' wide area on the
+  // island (2ft default)" -- "good idea to slide the sink" -- "don't
+  // increase the width, if it doesn't fit give them a note". Where along
+  // the island a piece `width` wide goes for a press at `target` (offset
+  // terms): the nearest place inside the cabinet clear of the island's
+  // sink and the pieces it already holds, caught flush to an island end,
+  // the sink or a piece within ISLAND_BAY_CATCH_FT. No room beside a
+  // centred sink: the piece goes to the island end nearer the press and
+  // the sink slides over tight against it. { offset, sinkShift } -- the
+  // shift only when the sink moved -- or null when even that will not fit.
+  const ISLAND_BAY_CATCH_FT = 0.5;
+  const islandBayFor = (fixtures, island, target, width) => {
+    if (!island || island.kind !== 'island') return null;
+    const mid = Number(island.offset) || 0;
+    const half = width / 2;
+    const bounds = [mid - island.width / 2, mid + island.width / 2];
+    const held = islandPieces(fixtures || [], island).map(spanOf);
+    const sink = islandSinkSpan(island);
+    const fits = (at, blocks) => at - half >= bounds[0] - 1e-6 && at + half <= bounds[1] + 1e-6
+      && blocks.every(([lo, hi]) => Math.min(at + half, hi) - Math.max(at - half, lo) <= 1e-6);
+    const blocks = held.concat(sink ? [sink] : []);
+    const at = slideClamp(target, half, bounds, blocks);
+    if (at != null) {
+      const edges = [bounds[0] + half, bounds[1] - half];
+      blocks.forEach(([lo, hi]) => edges.push(lo - half, hi + half));
+      let best = at, gap = ISLAND_BAY_CATCH_FT + 1e-9;
+      edges.forEach(e => { if (Math.abs(e - at) < gap && fits(e, blocks)) { best = e; gap = Math.abs(e - at); } });
+      return { offset: best };
+    }
+    if (!sink) return null;
+    const rim = sink[1] - sink[0];
+    const ends = target <= mid ? [-1, 1] : [1, -1];
+    for (const end of ends) {
+      const offset = end < 0 ? bounds[0] + half : bounds[1] - half;
+      const sinkMid = offset - end * (half + rim / 2);
+      const sinkSpan = [sinkMid - rim / 2, sinkMid + rim / 2];
+      if (sinkSpan[0] < bounds[0] - 1e-6 || sinkSpan[1] > bounds[1] + 1e-6) continue;
+      if (!fits(offset, held) || held.some(([lo, hi]) => Math.min(sinkSpan[1], hi) - Math.max(sinkSpan[0], lo) > 1e-6)) continue;
+      return { offset, sinkShift: sinkMid - mid };
+    }
+    return null;
+  };
   // WHERE A SLIDE MAY PUT A CENTRE: the nearest point to `target` inside
   // `bounds` that keeps the piece -- half its width each way -- off every
   // block. Null when nothing fits.
@@ -982,6 +1045,7 @@ if (!window.DraftFixtureGeometry) {
     runMates,
     islandHolding,
     islandPieces,
+    islandBayFor,
     slideClamp,
     wallFrame,
     wallCross,
@@ -1002,6 +1066,9 @@ if (!window.DraftFixtureGeometry) {
     islandLeftIsLow,
     islandReach,
     islandSinkOf,
+    islandSinkShift,
+    islandSinkRimFt,
+    islandSinkSpan,
     islandCounterRing,
     islandFace,
   });

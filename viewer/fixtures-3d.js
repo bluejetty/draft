@@ -252,13 +252,19 @@
             sinkSet(rings);
           }
         });
-        // ITS OWN SINK (jb, 1 Dec 2026): a double drop-in centred on it.
+        // ITS OWN SINK (jb, 1 Dec 2026): a double drop-in centred on it, or
+        // slid over beside a DW (jb, 2 Dec 2026: sinkShift).
         if (FG.islandSinkOf && FG.islandSinkOf(fx)) {
-          const rings = sinkBowls(a0, a1, 'double');
+          const shift = FG.islandSinkShift ? FG.islandSinkShift(fx) : 0;
+          const rings = sinkBowls(a0 + shift, a1 + shift, 'double');
           holes.push(...rings);
           sinkSet(rings);
         }
-        baysOf(a0, a1).forEach(([b0, b1]) => box(b0 + REVEAL, b1 - REVEAL, -PROUD, 0, KICK_H + REVEAL, BODY_TOP - REVEAL, COLOURS.front));
+        // ITS DOORS, less the bays a DW it holds stands in (heldBy draws
+        // that door).
+        const dishSpans = held.filter(o => o.kind === 'dish').map(o => [geoOf.get(o).alongStart, geoOf.get(o).alongEnd]);
+        without(a0, a1, dishSpans).forEach(([s0, s1]) => baysOf(s0, s1)
+          .forEach(([b0, b1]) => box(b0 + REVEAL, b1 - REVEAL, -PROUD, 0, KICK_H + REVEAL, BODY_TOP - REVEAL, COLOURS.front)));
         // ITS OWN OVERHANG EACH SIDE, and the 2x4 PONY WALL against the
         // cabinet's front, floor to counter (jb, 1 Dec 2026).
         const r = FG.islandReach ? FG.islandReach(fx, geo) : { lo: OVERHANG, hi: OVERHANG, back: OVERHANG, front: OVERHANG, wall: 0 };
@@ -510,7 +516,13 @@
       const a0 = geo.alongStart, a1 = geo.alongEnd;
       const D = Math.abs(geo.frontOff - geo.backOff);
       if (fx.kind === 'stove') box(a0 + 2 * IN, a1 - 2 * IN, 2 * IN, D - 2 * IN, COUNTER_TOP, COUNTER_TOP + 0.25 * IN, COLOURS.black);
-      if (fx.kind === 'dish') box(a0 + REVEAL, a1 - REVEAL, D + OVERHANG, D + OVERHANG + PROUD, KICK_H, BODY_TOP - 4 * IN, COLOURS.steel);
+      // A DW's door on the island's door side -- its back, toward the
+      // counter it stands off -- under the island's top (jb, 2 Dec 2026),
+      // not out on the seating side behind the pony wall.
+      if (fx.kind === 'dish') {
+        box(a0 + REVEAL, a1 - REVEAL, -PROUD, 0, KICK_H + REVEAL, BODY_TOP - 4 * IN, COLOURS.steel);
+        box(a0 + REVEAL, a1 - REVEAL, -PROUD, 0, BODY_TOP - 4 * IN, BODY_TOP - REVEAL, COLOURS.black);
+      }
     }
   }
   window.DraftFixtures3D = Object.freeze({ build, COLOURS });
