@@ -3519,13 +3519,15 @@ if (!window.DraftCutView) {
       }
       return null;
     };
+    // The elevation's joint test, to the delete's own 0.1 ft slack.
+    const JOINT_SLACK_FT = 0.1;
     const roofEdgeKind = (roof, k) => {
       const kind = roof.edges?.[k];
       if (kind !== 'joint') return kind;
       const pts = roof.points, a = pts[k], b = pts[(k + 1) % pts.length];
       return roofs.some(other => other !== roof && (other.points || []).some((p, j, arr) => {
         const seg = { start: p, end: arr[(j + 1) % arr.length] };
-        return geo().pointToSegment(a, seg).d < 0.1 && geo().pointToSegment(b, seg).d < 0.1;
+        return geo().pointToSegment(a, seg).d < JOINT_SLACK_FT && geo().pointToSegment(b, seg).d < JOINT_SLACK_FT;
       })) ? 'joint' : 'gable';
     };
     const allWalls = typeof env.walls === 'function' ? env.walls() || [] : [];
