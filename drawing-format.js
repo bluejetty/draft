@@ -1158,6 +1158,21 @@ if (!window.DraftDrawingFormat) {
     const list = Array.isArray(wall?.own) ? [...new Set(wall.own.filter(k => WALL_OWN_KEYS.includes(k)))] : [];
     return list.length ? list : null;
   };
+  // A PONY WALL'S OWN RECORD (pony-walls.js owns what it may hold; a page
+  // without it keeps the same few keys, bounded, so nothing is lost).
+  const ponyOf = wall => {
+    const raw = wall?.pony;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const P = typeof window !== 'undefined' ? window.DraftPonyWalls : null;
+    if (P && typeof P.clean === 'function') return P.clean(raw);
+    const out = {};
+    if (raw.top === 'manual') out.top = 'manual';
+    ['stairIn', 'guardIn', 'startIn', 'endIn'].forEach(key => {
+      const n = Number(raw[key]);
+      if (raw[key] !== null && raw[key] !== '' && Number.isFinite(n) && Math.abs(n) <= 240) out[key] = n;
+    });
+    return out;
+  };
   const walls = (rawWalls, levelIds, env = {}) => {
     const types = env.wallTypes || [];
     const legacy = env.legacyWallTypes || {};
@@ -1241,6 +1256,9 @@ if (!window.DraftDrawingFormat) {
         // #275: grown interior walls stay auto until the drafter touches them
         // -- regeneration replaces only still-tagged walls.
         ...(wall?.auto === true ? { auto: true } : {}),
+        // A PONY WALL (jb, 2 Dec 2026; pony-walls.js): its top set by the
+        // stair beside it. Kept when it is an object, its numbers bounded.
+        ...(ponyOf(wall) ? { pony: ponyOf(wall) } : {}),
         // THE ROOF A CAVITY WALL CLOSES IN UNDER (boneyard-edit.js roofHood):
         // the walls an upper roof stands on where it runs out over the main
         // roof, regenerated whenever that roof is pushed -- so they carry the

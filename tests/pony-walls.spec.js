@@ -1,0 +1,226 @@
+// PONY WALL (jb, 2 Dec 2026): "see that wall beside the stairs. i'm trying to
+// think of a way i could cut it so that the height if the wall is determined
+// based on the stair slope (like the railing with 3' above the nosings at the
+// end and then at top flat at 3'6 for the OPENING" -- "call it PONY WALL" --
+// "it could be a 2nd button when you scroll over WALL" -- the GUARDRAIL part
+// flat at 3'-6", beside the stair "copy the slope and go to 3ft", a
+// "non-auto" top the drafter sets, "a more gray line slightly grey and maybe
+// thinner" on the plan, changing colour where it "passes the 'FLOOR LEVEL'",
+// and the stair part "on both levels".
+//
+// TIMBERHOUSE's 2ND FL stair goes down to MAIN FL along x -13.75 .. -5.42;
+// its opening's long edge runs along z = -15.29, from x -13.96 (2 1/2" past
+// the top nosing) to x -5.42.
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const h = require('./helpers');
+
+const BUCKET = 'model-drawing';
+const ROOT = path.join(__dirname, '..');
+const HOUSE = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-timberhouse-jog-fascia.draft'), 'utf8'));
+// Two sections: S1 looking along the wall from the stair's middle, S3 across it.
+const CUT = { ...HOUSE, cuts: [...HOUSE.cuts,
+  { id: 3, name: 'S1', startPt: { x: -22, z: -17 }, endPt: { x: 6, z: -17 }, dirVec: { x: 0, z: -1 }, elev: 9, levelId: 5 },
+  { id: 4, name: 'S3', startPt: { x: -9, z: -30 }, endPt: { x: -9, z: 8 }, dirVec: { x: 1, z: 0 }, elev: 9, levelId: 5 }] };
+// The pony wall along the opening, as the WALL tool lays it (left face on the line).
+const PONY = { id: 'wall-pony', start: { x: -13.958, z: -15.0833 }, end: { x: -5.4167, z: -15.0833 }, levelId: 5, view: 'plan',
+  wallType: 'stud_2x4', baseHeight: 0, topHeight: 3.5, refLine: 'left', pony: {}, own: ['topHeight', 'wallType'] };
+const WITH_PONY = (pony = {}) => ({ ...CUT, walls: [...CUT.walls, { ...PONY, pony }] });
+
+async function open(page, saved, url) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await h.openEditor(page, { drawing: saved, bucket: BUCKET, url, webgl: false });
+  return errors;
+}
+const W = (page, x, z) => page.evaluate(([x, z]) => {
+  const s = toS({ x, z });
+  const r = document.querySelector('#plan').getBoundingClientRect();
+  return [r.left + s.x, r.top + s.y];
+}, [x, z]);
+const save = async page => { await page.locator('#save').click(); await h.waitForSaved(page); return h.savedDrawing(page); };
+const ponies = page => page.evaluate(() => ((typeof drawing !== 'undefined' && drawing && drawing.walls) || []).filter(w => w.pony).map(w => JSON.parse(JSON.stringify(w))));
+const planPieces = page => page.evaluate(() => { paint(); return JSON.parse(document.querySelector('#plan').getAttribute('data-pony-plan')); });
+// The profile cut-view stands it up with: [t, top, base] in section feet.
+const profileOf = page => page.evaluate(() => {
+  const pw = window.ModelPonyWalls.profiles().list[0];
+  return { floor: pw.level.floorTop, pts: pw.profile.points.map(p => [p.t, p.top, p.base]) };
+});
+const pick = page => page.evaluate(() => {
+  setSelection(drawing.walls.filter(w => w.pony).map(item => ({ type: 'wall', item })));
+  showSelectionProps();
+  paint();
+});
+
+test('hovering WALL offers PONY WALL; it draws a pony wall whose top follows the stair', async ({ page }) => {
+  const errors = await open(page, HOUSE, '/MODEL.html?left=1&right=0&level=5&view=plan');
+  await h.showLeftPane(page, 'build');
+  await page.locator('[data-tool-key="wall"]').hover();
+  await expect(page.locator('#wall-pop')).toBeVisible();
+  await page.locator('[data-wall-pop-choice="pony"]').click();
+  await expect(page.locator('[data-tool-key="wall"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-tool-key="wall"]')).toHaveAttribute('data-wall-choice', 'pony');
+  await page.evaluate(() => { view.scale = 40; view.cx = -9.5; view.cz = -16; paint(); });
+  await page.mouse.click(...await W(page, -13.958, -15.15));
+  await page.mouse.click(...await W(page, -5.4167, -15.15));
+  await page.keyboard.press('Enter');
+  const drawn = await ponies(page);
+  expect(drawn.length).toBe(1);
+  expect(drawn[0]).toMatchObject({ levelId: 5, wallType: 'stud_2x4', topHeight: 3.5, pony: {} });
+  // AUTO: 3'-6" level over the 2nd floor at the opening past the top nosing,
+  // then 3'-0" over the nosings down the flight, standing on MAIN FL there.
+  const { floor, pts } = await profileOf(page);
+  const first = pts[0], last = pts[pts.length - 1];
+  expect(first[1] - floor).toBeCloseTo(3.5, 3);
+  expect(first[2]).toBeCloseTo(floor, 3);
+  const stepAt = pts.findIndex(p => p[1] - floor < 3.25);
+  expect(pts[stepAt][0]).toBeCloseTo(0.208, 2);                // the top nosing
+  expect(pts[stepAt][1] - floor).toBeCloseTo(3, 3);            // 3'-0" over it
+  expect(pts[stepAt][2]).toBeCloseTo(0, 3);                    // on MAIN FL
+  expect(last[1]).toBeLessThan(floor);                         // well down the flight
+  // A plain WALL press after it draws a plain wall again.
+  await page.locator('[data-tool-key="wall"]').hover();
+  await page.locator('[data-wall-pop-choice="wall"]').click();
+  expect(await page.evaluate(() => window.ModelPonyWalls.armed())).toBe(false);
+  await expect(page.locator('[data-tool-key="wall"]')).not.toHaveAttribute('data-wall-choice', 'pony');
+  const saved = await save(page);
+  expect(saved.walls.filter(w => w.pony).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('on the plan: grey above the floor line, blue below it -- and the reverse on the floor below', async ({ page }) => {
+  const errors = await open(page, WITH_PONY(), '/MODEL.html?left=1&right=0&level=5&view=plan');
+  const upper = await planPieces(page);
+  expect(upper.length).toBe(1);
+  expect(upper[0]).toMatchObject({ id: 'wall-pony', own: true });
+  const [grey, blue] = upper[0].pieces;
+  expect(grey).toMatchObject({ t0: 0, blue: false });
+  expect(blue.blue).toBe(true);
+  expect(blue.t0).toBeCloseTo(grey.t1, 3);
+  expect(blue.t1).toBeCloseTo(8.542, 2);
+  // MAIN FL: only the stretch standing on it (not the 2 1/2" on the 2nd
+  // floor), grey under the 2nd floor, blue where it rises through it.
+  await page.goto('/MODEL.html?left=1&right=0&level=3&view=plan');
+  await expect(page.locator('#readout')).toContainText(/\S/, { timeout: 10000 });
+  const lower = await planPieces(page);
+  expect(lower.length).toBe(1);
+  expect(lower[0].own).toBe(false);
+  const pieces = lower[0].pieces;
+  expect(pieces[0]).toMatchObject({ blue: true });
+  expect(pieces[0].t0).toBeCloseTo(0.208, 2);
+  expect(pieces[0].t1).toBeCloseTo(grey.t1, 3);
+  expect(pieces[1]).toMatchObject({ blue: false });
+  // FOUNDATION: nothing of it.
+  await page.goto('/MODEL.html?left=1&right=0&level=1&view=plan');
+  await expect(page.locator('#readout')).toContainText(/\S/, { timeout: 10000 });
+  expect(await planPieces(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('a pony wall with no stair beside it is a level 3\'-6" guard, grey all along', async ({ page }) => {
+  const away = { ...PONY, id: 'wall-away', start: { x: -30, z: -5 }, end: { x: -24, z: -5 } };
+  const errors = await open(page, { ...CUT, walls: [...CUT.walls, away] }, '/MODEL.html?left=1&right=0&level=5&view=plan');
+  const { floor, pts } = await profileOf(page);
+  pts.forEach(p => { expect(p[1] - floor).toBeCloseTo(3.5, 3); expect(p[2]).toBeCloseTo(floor, 3); });
+  const plan = await planPieces(page);
+  expect(plan[0].pieces).toEqual([{ t0: 0, t1: 6, blue: false }]);
+  expect(errors).toEqual([]);
+});
+
+test('sections draw it: seen beyond with its sloped top, and cut as a wall from MAIN FL up', async ({ page }) => {
+  const errors = await open(page, WITH_PONY(), '/MODEL.html?left=0&right=1&level=5&view=cut:3');
+  const beyond = await page.evaluate(() => JSON.parse(document.querySelector('#plan').getAttribute('data-section-pony-walls')));
+  expect(beyond.length).toBe(1);
+  expect(beyond[0]).toMatchObject({ id: 'wall-pony', cut: false, base: 0 });
+  const tops = beyond[0].top.map(p => p[1]);
+  expect(Math.max(...tops) - Math.min(...tops)).toBeGreaterThan(5);   // sloped down the flight
+  await page.goto('/MODEL.html?left=0&right=1&level=5&view=cut:4');
+  await expect(page.locator('#readout')).toContainText(/\S/, { timeout: 10000 });
+  const cut = await page.evaluate(() => JSON.parse(document.querySelector('#plan').getAttribute('data-section-pony-cut')));
+  expect(cut.length).toBe(1);
+  expect(cut[0].base).toBeCloseTo(0, 3);
+  // At x = -9 it is 3'-0" over the nosing there: lower than the 2nd floor.
+  expect(cut[0].top).toBeGreaterThan(3);
+  expect(cut[0].top).toBeLessThan(9.3);
+  // An elevation draws without a fault (the wall is inside the house, hidden).
+  await page.goto('/MODEL.html?left=0&right=1&level=5&view=cut:E2');
+  await expect(page.locator('#readout')).toContainText(/\S/, { timeout: 10000 });
+  expect(await page.evaluate(() => JSON.parse(document.querySelector('#plan').getAttribute('data-pony-walls')).length)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('OBJ / PROP: TOP MANUAL takes the heights by hand, AUTO puts the stair back, OFF makes a full wall', async ({ page }) => {
+  const errors = await open(page, WITH_PONY(), '/MODEL.html?left=1&right=0&level=5&view=plan');
+  await pick(page);
+  await h.showLeftPane(page, 'properties');
+  await expect(page.locator('[data-pony-wall="on"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-pony-top="auto"]')).toHaveAttribute('aria-pressed', 'true');
+  // LEVEL (the guard part) to 3'-8".
+  await page.locator('[data-pony-field="guard"]').fill('3-8');
+  await page.locator('[data-pony-field="guard"]').press('Enter');
+  expect((await ponies(page))[0].pony).toEqual({ guardIn: 44 });
+  let prof = await profileOf(page);
+  expect(prof.pts[0][1] - prof.floor).toBeCloseTo(44 / 12, 3);
+  // MANUAL starts where AUTO left it, then a level 3'-6" all along (slope 0).
+  await page.locator('[data-pony-top="manual"]').click();
+  let p = (await ponies(page))[0].pony;
+  expect(p.top).toBe('manual');
+  expect(p.startIn).toBeCloseTo(44, 2);
+  expect(p.endIn).toBeLessThan(0);
+  await page.locator('[data-pony-field="start"]').fill('3-6');
+  await page.locator('[data-pony-field="start"]').press('Enter');
+  await page.locator('[data-pony-field="slope"]').fill('0');
+  await page.locator('[data-pony-field="slope"]').press('Enter');
+  p = (await ponies(page))[0].pony;
+  expect(p.startIn).toBe(42);
+  expect(p.endIn).toBe(42);
+  prof = await profileOf(page);
+  prof.pts.forEach(q => expect(q[1] - prof.floor).toBeCloseTo(3.5, 3));
+  // Beside the flight it still stands on MAIN FL.
+  expect(prof.pts[prof.pts.length - 1][2]).toBeCloseTo(0, 3);
+  // A minus END: under the floor.
+  await page.locator('[data-pony-field="end"]').fill('-2');
+  await page.locator('[data-pony-field="end"]').press('Enter');
+  expect((await ponies(page))[0].pony.endIn).toBe(-24);
+  // Saved and opened again, the manual top comes back.
+  const saved = await save(page);
+  expect(saved.walls.find(w => w.id === 'wall-pony').pony).toMatchObject({ top: 'manual', startIn: 42, endIn: -24, guardIn: 44 });
+  await page.reload();
+  await expect.poll(() => ponies(page).then(list => list[0]?.pony?.endIn)).toBe(-24);
+  // AUTO again.
+  await pick(page);
+  await page.locator('[data-pony-top="auto"]').click();
+  expect((await ponies(page))[0].pony.top).toBeUndefined();
+  // OFF: a full wall at the storey's height; UNDO makes it a pony wall again.
+  await page.locator('[data-pony-wall="off"]').click();
+  const off = await page.evaluate(() => drawing.walls.find(w => w.id === 'wall-pony'));
+  expect(off.pony).toBeUndefined();
+  expect(off.topHeight).toBeGreaterThan(7);
+  await page.keyboard.press('Control+z');
+  expect((await ponies(page)).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('the 3D viewer stands it up: one solid, sloped beside the flight, down to MAIN FL', async ({ page: p }) => {
+  const errors = [];
+  p.on('pageerror', e => errors.push(String(e)));
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pony-')), 'house.draft');
+  fs.writeFileSync(file, JSON.stringify(WITH_PONY()));
+  await p.goto('/viewer/index.html?painter=plain');
+  await p.waitForSelector('body[data-ready="1"]');
+  await p.setInputFiles('#file', file);
+  await p.waitForFunction(() => Number(document.body.dataset.loaded) > 0);
+  const faces = await p.evaluate(() => DraftViewer.state.faces
+    .filter(f => f.kind === 'wall' && f.pts.every(q => q.x > -14.1 && q.x < -5.3 && q.z > -15.2 && q.z < -14.7))
+    .map(f => ({ group: f.group, y0: Math.min(...f.pts.map(q => q.y)), y1: Math.max(...f.pts.map(q => q.y)) })));
+  expect(faces.length).toBeGreaterThan(5);
+  faces.forEach(f => expect(f.group).toBe('L5'));
+  const top = Math.max(...faces.map(f => f.y1)), bottom = Math.min(...faces.map(f => f.y0));
+  // 3'-6" over the 2nd floor (9'-3 7/8") at the opening, down to MAIN FL (0).
+  expect(top).toBeCloseTo(9.3229 + 3.5, 1);
+  expect(bottom).toBeCloseTo(0, 1);
+  expect(errors).toEqual([]);
+});

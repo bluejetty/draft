@@ -1035,7 +1035,10 @@
       // crossings where this one reported none — the third env existing is
       // what made the disagreement visible, and the spec now asserts the
       // crossing count rather than that something was drawn.
-      walls: () => drawing?.walls || [],
+      // A PONY WALL (jb, 2 Dec 2026) is handed apart: its top is the
+      // stair's (cut-view.js ponyWallProfiles), never a storey's wall height.
+      walls: () => (drawing?.walls || []).filter(w => !(w && w.pony)),
+      ponyWalls: () => (drawing?.walls || []).filter(w => w && w.pony),
       roofs: () => drawing?.roofs || [],
       // THE TRAYS AND VAULTS on the CEILING plan (jb, 29 Nov 2026), as
       // cut-view-env.js gives the sheets them.

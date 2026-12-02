@@ -1849,6 +1849,8 @@
     // ── RAILINGS (jb, 30 Nov 2026) ───────────────────────────────────────
     const railFrom = faces.length;
     buildRailings(env, stack, faces, counts);
+    // AND THE PONY WALLS (jb, 2 Dec 2026), the env hands them apart from the walls.
+    buildPonyWalls(env, stack, faces, counts);
     for (let i = railFrom; i < faces.length; i += 1) if (!faces[i].group) faces[i].group = faces[i].groupHint || 'fdn';
 
     // ── FIXTURES (jb, 1 Dec 2026: "start the 3D cabinets toilet etc") ───
@@ -3050,6 +3052,38 @@
       if (!PRINT) profile.balusters.forEach(p => upright(p, p.shape === 'round', p.sizeIn, 6));
       for (let i = n0; i < out.length; i += 1) out[i].groupHint = `L${railing.levelId}`;
       if (out.length > n0) counts.railings += 1;
+    });
+  }
+
+  // ── PONY WALLS (jb, 2 Dec 2026) ────────────────────────────────────────
+  //
+  // "call it PONY WALL": a half wall whose top the stair beside it sets --
+  // 3'-0" over the nosings along a flight, 3'-6" level elsewhere, or the
+  // drafter's own (pony-walls.js). cut-view.js ponyWallProfiles answers the
+  // top and the base along it, the same answer the sections draw, and this
+  // stands the wall's thickness up under it: one solid, sloped where the
+  // stair is, standing on the floor below beside a flight going down.
+  function buildPonyWalls(env, stack, out, counts) {
+    const CV = window.DraftCutView;
+    const G = window.DraftGeometry2D;
+    if (!CV || !CV.ponyWallProfiles) return;
+    let pws = [];
+    try { pws = CV.ponyWallProfiles(env, stack); } catch (e) { pws = []; }
+    counts.ponyWalls = 0;
+    pws.forEach(({ wall, profile, halfFt }) => {
+      const a = wall.start, b = wall.end;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (!(len > 0.05) || profile.points.length < 2) return;
+      const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len }, n = { x: -u.z, z: u.x };
+      const faces = G && G.wallFaceOffsets ? G.wallFaceOffsets(wall, halfFt * 2) : { startOff: -halfFt, endOff: halfFt };
+      const at = (t, v, y) => ({ x: a.x + u.x * t + n.x * v, y, z: a.z + u.z * t + n.z * v });
+      const pts = profile.points;
+      const prof = [...pts.map(p => [p.t, p.top]), ...pts.slice().reverse().map(p => [p.t, p.base])]
+        .filter((p, i, arr) => i === 0 || Math.hypot(p[0] - arr[i - 1][0], p[1] - arr[i - 1][1]) > 1e-7);
+      const n0 = out.length;
+      extrudeProfile(prof, at, faces.startOff, faces.endOff, 'wall', COLOURS.wall, out);
+      for (let i = n0; i < out.length; i += 1) out[i].groupHint = `L${wall.levelId}`;
+      if (out.length > n0) counts.ponyWalls += 1;
     });
   }
 

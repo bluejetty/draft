@@ -352,6 +352,8 @@ test.describe('MODEL.html tier 1', () => {
       // The RAILING record and its rules (jb, 30 Nov 2026): cut-view draws
       // railings on elevations and sections from it.
       './railings.js',
+      // PONY WALL (jb, 2 Dec 2026): the half wall whose top the stair sets.
+      './pony-walls.js',
       './cut-view.js',
       // elev-snap.js (jb, 14 Nov 2026: "node snap on the corners
       // intersections etc" on the sections and elevations): the recording
@@ -710,6 +712,8 @@ test.describe('MODEL.html tier 1', () => {
       './model/25-railings.js',
       // DECK STAIR: off a deck's edge to a concrete pad (jb, 30 Nov 2026).
       './model/26-deck-stairs.js',
+      // PONY WALL: the WALL key's second choice (jb, 2 Dec 2026).
+      './model/27-pony-walls.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT
