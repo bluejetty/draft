@@ -699,6 +699,7 @@ if (!window.DraftDrawingFormat) {
     if (kind === 'closetshelf' && fixture?.rodOn === false) out.rodOn = false;
     if (WOOD_SHELF_KINDS.includes(kind) && fixture?.panelL === true) out.panelL = true;
     if (WOOD_SHELF_KINDS.includes(kind) && fixture?.panelR === true) out.panelR = true;
+    if (kind === 'pantryshelf' && [1, 2, 3].includes(Number(fixture?.mids))) out.mids = Number(fixture.mids);
     if (kind === 'sidepanel' && pos(fixture?.height) != null) out.height = pos(fixture.height);
     return out;
   };
