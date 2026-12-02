@@ -204,7 +204,9 @@ async function built(p, file) {
   await p.waitForFunction(() => document.body.dataset.loaded);
   return p.evaluate(() => {
     const s = DraftViewer.state;
-    const ys = kind => s.faces.filter(f => f.kind === kind).flatMap(f => f.pts.map(q => q.y));
+    // (The roof sheets and boards themselves: not the roofing's lip out
+    // over the fascia or the drip edge, roof-fascia-cover.spec.js.)
+    const ys = kind => s.faces.filter(f => f.kind === kind && !f.lip && !f.drip).flatMap(f => f.pts.map(q => q.y));
     return {
       counts: s.counts,
       gableTop: Math.max(...ys('gable')), gableLow: Math.min(...ys('gable')),
@@ -287,7 +289,7 @@ test('a lower wing running into a gable leaves no hole: the gable comes down ont
         return { top: Math.max(...ys), low: Math.min(...ys) };
       })(),
       foot: [-7, -9.75, -12, -16].map(footAt),
-      eave: Math.min(...s.faces.filter(f => f.kind === 'roof').flatMap(f => f.pts.map(q => q.y))),
+      eave: Math.min(...s.faces.filter(f => f.kind === 'roof' && !f.lip).flatMap(f => f.pts.map(q => q.y))),
     };
   });
   expect(r.gables).toBe(1);
@@ -606,7 +608,9 @@ test('beams carry the floor over them, and a basement column stands up under one
   expect(r.counts.posts).toBe(7);
   const got = await p.evaluate(() => {
     const s = DraftViewer.state;
-    const ys = kind => s.faces.filter(f => f.kind === kind).flatMap(f => f.pts.map(q => q.y));
+    // (The roof sheets and boards themselves: not the roofing's lip out
+    // over the fascia or the drip edge, roof-fascia-cover.spec.js.)
+    const ys = kind => s.faces.filter(f => f.kind === kind && !f.lip && !f.drip).flatMap(f => f.pts.map(q => q.y));
     // The added post: the faces nearest the middle of the first flush foundation beam.
     const posts = s.faces.filter(f => f.kind === 'post');
     const mid = f => ({ x: f.pts.reduce((a, q) => a + q.x, 0) / f.pts.length, z: f.pts.reduce((a, q) => a + q.z, 0) / f.pts.length });
@@ -1114,10 +1118,28 @@ test('one finish runs over the floor band with no line; a change of finish keeps
       || skins.some(g => g !== f && lo(g) > lo(f) + 1 && Math.abs(lo(g) - hi(f)) < 1e-3));
     const front = inkedAlong(A, -1.02, 7.99, 8.1, -31, -21);
     // Hips: two roof planes that meet at a slant keep their line.
-    const roofs = A.filter(f => f.kind === 'roof');
+    // An edge lying along the inner edge of the roofing's lip (the roof's
+    // own edge over the fascia).
+    const underLipOf = faces => {
+      const lips = faces.filter(f => f.lip);
+      const on = (q, c, d) => {
+        const D = { x: d.x - c.x, y: d.y - c.y, z: d.z - c.z }, LL = D.x * D.x + D.y * D.y + D.z * D.z;
+        if (!(LL > 1e-8)) return false;
+        const t = ((q.x - c.x) * D.x + (q.y - c.y) * D.y + (q.z - c.z) * D.z) / LL;
+        return t > -1e-3 && t < 1 + 1e-3 && Math.hypot(c.x + D.x * t - q.x, c.y + D.y * t - q.y, c.z + D.z * t - q.z) < 0.01;
+      };
+      return (a, b) => lips.some(l => [a, b, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 }]
+        .every(q => l.pts.some((c, k) => on(q, c, l.pts[(k + 1) % l.pts.length]))))
+        || [a, b].every(q => lips.some(l => l.pts.some((c, k) => on(q, c, l.pts[(k + 1) % l.pts.length]))));
+    };
+    // (The roof sheets: the roofing's lip out over a rake, and the rake's
+    // own edge under it, are no hips.)
+    const roofs = A.filter(f => f.kind === 'roof' && !f.lip);
+    const underLip = underLipOf(A);
     const hipsInked = roofs.every(f => f.pts.every((a, i) => {
       const b = f.pts[(i + 1) % f.pts.length];
       if (Math.abs(a.y - b.y) < 0.01) return true;   // eaves and ridges: not a hip
+      if (underLip(a, b)) return true;
       return !(f.seams && f.seams[i]);
     }));
     const T = DraftViewer.loadDrawing(timber, 'timber').faces;
@@ -1180,7 +1202,25 @@ test('roof pieces lying in one plane with one roofing show no joint', async ({ p
   const saved = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-modbilevel-roof-hood.draft'), 'utf8'));
   const r = await p.evaluate(s => {
     const M = DraftHouseMesh;
-    const roofs = DraftViewer.loadDrawing(s, 'hood').faces.filter(f => f.kind === 'roof');
+    // An edge lying along the inner edge of the roofing's lip (the roof's
+    // own edge over the fascia).
+    const underLipOf = faces => {
+      const lips = faces.filter(f => f.lip);
+      const on = (q, c, d) => {
+        const D = { x: d.x - c.x, y: d.y - c.y, z: d.z - c.z }, LL = D.x * D.x + D.y * D.y + D.z * D.z;
+        if (!(LL > 1e-8)) return false;
+        const t = ((q.x - c.x) * D.x + (q.y - c.y) * D.y + (q.z - c.z) * D.z) / LL;
+        return t > -1e-3 && t < 1 + 1e-3 && Math.hypot(c.x + D.x * t - q.x, c.y + D.y * t - q.y, c.z + D.z * t - q.z) < 0.01;
+      };
+      return (a, b) => lips.some(l => [a, b, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 }]
+        .every(q => l.pts.some((c, k) => on(q, c, l.pts[(k + 1) % l.pts.length]))))
+        || [a, b].every(q => lips.some(l => l.pts.some((c, k) => on(q, c, l.pts[(k + 1) % l.pts.length]))));
+    };
+    // The roof pieces themselves (not the roofing's lip over the fascia;
+    // the roof's own edge under the lip is not a joint between pieces).
+    const all = DraftViewer.loadDrawing(s, 'hood').faces;
+    const roofs = all.filter(f => f.kind === 'roof' && !f.lip);
+    const underLip = underLipOf(all);
     const plane = f => { const n = M.normalOf(f.pts); return { n, d: n.x * f.pts[0].x + n.y * f.pts[0].y + n.z * f.pts[0].z }; };
     const onEdge = (q, a, b) => {
       const D = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, LL = D.x * D.x + D.y * D.y + D.z * D.z;
@@ -1190,8 +1230,9 @@ test('roof pieces lying in one plane with one roofing show no joint', async ({ p
     let hidden = 0, wrong = 0;
     roofs.forEach(f => f.pts.forEach((a, i) => {
       if (!(f.seams && f.seams[i])) return;
-      hidden += 1;
       const b = f.pts[(i + 1) % f.pts.length];
+      if (underLip(a, b)) return;
+      hidden += 1;
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
       const P = plane(f);
       // Every face beside a hidden joint lies in the same plane.

@@ -1728,16 +1728,17 @@
       let list = [];
       try { list = G.roofFaces(roof, G.roofSkeleton(roof)) || []; } catch (e) { list = []; }
       const eave = CV.roofEaveElev(roof, stack, env);
+      const sheets = [];
       list.forEach(face => {
         const poly = face.points || [];
         if (poly.length < 3) return;
         const pts = poly.map(p => ({ x: p.x, y: eave + G.roofFaceRise(face, p, roof.pitch || 4), z: p.z }));
         if (PRINT) sheetSlab(pts, Math.max(PRINT.minFt, PRINT_ROOF_FT), 'roof', COLOURS.roof, faces);
-        else faces.push({ pts, kind: 'roof', colour: COLOURS.roof, twoSided: true });
+        else { const f = { pts, kind: 'roof', colour: COLOURS.roof, twoSided: true }; faces.push(f); sheets.push(f); }
       });
       if (list.length) {
         counts.roofs += 1;
-        solved.push({ roof, list, eave, base: CV.roofBaseElev(roof, stack, env) });
+        solved.push({ roof, list, eave, sheets, base: CV.roofBaseElev(roof, stack, env) });
       }
     });
     // ── WHAT A GABLE WEARS (jb, 28 Nov 2026) ─────────────────────────────
@@ -3254,6 +3255,17 @@
   const SOFFIT_TUCK_FT = 1 / 96;
   const VENTED_SOFFIT = Object.freeze({ id: 'soffit_vented', name: 'VENTED SOFFIT', pattern: 'vented', params: [] });
   const GABLE_THICK_FT = 5.5 / 12;
+  // THE ROOFING RUNS OUT OVER THE FASCIA (jb, 2 Dec 2026: "can we make it
+  // so the roof covers the fascia board (the shingles would overlap the
+  // edge with a drip edge at the edge that would be same color as fascia
+  // and overlap the fascia"). As a roofer finishes an edge: a drip edge in
+  // the fascia's own material and colour laps 2" down over the board's
+  // face, standing 1/4" off it, and the shingles run on 1/2" past the drip
+  // edge, their own 1/4" edge showing.
+  const DRIP_OUT_FT = 0.25 / 12;
+  const DRIP_DROP_FT = 2 / 12;
+  const SHINGLE_PAST_FT = 0.5 / 12;
+  const SHINGLE_EDGE_FT = 0.25 / 12;
   const roofFasciaFt = roof => (Number(roof.fascia) > 0 ? Number(roof.fascia) : 5.5) / 12;
 
   // The roof surface's height along a -> b, as runs of {t, y} where the
@@ -3439,6 +3451,7 @@
   };
   function dressRoof(item, solved, G, out, counts, gableWear, gableSoffits, canopy, wearsUnderEave) {
     const { roof, list, eave, base } = item;
+    const sheets = item.sheets || [];
     const pts = roof.points;
     const n = pts.length;
     const edges = Array.isArray(roof.edges) ? roof.edges : [];
@@ -3759,6 +3772,108 @@
               textured: WTs.finishTextureOn ? WTs.finishTextureOn(w.id) : true }));
         }
       }
+      // ── THE ROOFING'S LIP AND THE DRIP EDGE (jb, 2 Dec 2026) ─────────────
+      // The roof surface carried on out past the board, in its own plane
+      // (level over a board stood out in a wall finish, so the board's face
+      // meets it), to the drip edge and half an inch past.
+      // How far this edge's outer line runs on past its end (feet per foot
+      // out; less than nothing at an inside corner) to meet the neighbour's
+      // on a mitre, or null where the neighbour has no board of its own.
+      const mitreAt = end => {
+        const kk = ((end === 0 ? i - 1 : i + 1) + n) % n;
+        const nk = edges[kk] || 'eave';
+        if (nk !== 'eave' && nk !== 'gable') return null;
+        const na = pts[kk], nb = pts[(kk + 1) % n];
+        const nl = Math.hypot(nb.x - na.x, nb.z - na.z);
+        if (!(nl > 1e-6)) return null;
+        const nd = { x: (nb.x - na.x) / nl, z: (nb.z - na.z) / nl };
+        const nin = { x: -nd.z * sign, z: nd.x * sign };
+        const d = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+        // The two outer lines a foot out, c - inward + d s and c - nin + nd u.
+        const rx = inward.x - nin.x, rz = inward.z - nin.z;
+        const den = d.x * -nd.z - d.z * -nd.x;
+        if (Math.abs(den) < 1e-6) return null;
+        const sAlong = (rx * -nd.z - rz * -nd.x) / den;
+        const m = end === 0 ? -sAlong : sAlong;
+        return Math.max(-4, Math.min(4, m));
+      };
+      // `standFt`: how far the board's face stands out past the roof's edge
+      // (the most of any piece of it).
+      const roofingLip = (run, freeCorner, standFt) => {
+        let st = run.map(s => ({ t: s.t, y: s.top }));
+        st = st.filter((s, k) => {
+          if (k === 0 || k === st.length - 1) return true;
+          const p = st[k - 1], q = st[k + 1];
+          const ux = (s.t - p.t) * len, uy = s.y - p.y, vx = (q.t - s.t) * len, vy = q.y - s.y;
+          return Math.abs(ux * vy - uy * vx) > 1e-6 * Math.max(1, Math.hypot(ux, uy) * Math.hypot(vx, vy));
+        });
+        const k1 = st.length - 1;
+        if (k1 < 1) return null;
+        // How fast the roof falls going out across the edge at each station
+        // (an eave its pitch, a rake nothing), read a few inches in.
+        const fall = st.map(s => {
+          const tt = Math.min(1 - 1e-3, Math.max(1e-3, s.t));
+          const q = { x: a.x + (b.x - a.x) * tt + inward.x * 0.25, z: a.z + (b.z - a.z) * tt + inward.z * 0.25 };
+          const rise = G.roofRiseAt(roof, q, list);
+          return rise != null && Number.isFinite(rise) ? Math.max(0, (eave + rise - s.y) / 0.25) : 0;
+        });
+        // And going on past each end along the edge (a rake's foot falls).
+        const fallLo = (st[1].y - st[0].y) / Math.max(1e-9, (st[1].t - st[0].t) * len);
+        const fallHi = (st[k1 - 1].y - st[k1].y) / Math.max(1e-9, (st[k1].t - st[k1 - 1].t) * len);
+        const m0 = Math.abs(st[0].t) < 1e-6 && freeCorner(a) ? mitreAt(0) : null;
+        const m1 = Math.abs(st[k1].t - 1) < 1e-6 && freeCorner(b) ? mitreAt(1) : null;
+        const outFt = standFt + DRIP_OUT_FT + SHINGLE_PAST_FT;
+        // Station k, d feet out past the edge (on along the edge at a mitred end).
+        const P = (k, d, dy = 0) => {
+          const m = k === 0 ? m0 : k === k1 ? m1 : null;
+          const e = m != null ? m * d : 0;
+          const t = st[k].t + (k === 0 ? -e : k === k1 ? e : 0) / len;
+          const f = k === 0 ? fallLo : fallHi;
+          const y = st[k].y - (e > 0 ? f * Math.max(0, e - standFt) : 0) - fall[k] * Math.max(0, d - standFt);
+          return at(t, y + dy, -d);
+        };
+        const faces = [];
+        const ds = standFt > 1e-4 ? [0, standFt, outFt] : [0, outFt];
+        for (let r = 0; r + 1 < ds.length; r += 1) {
+          const last = r + 2 === ds.length;
+          for (let k = 0; k < k1; k += 1) {
+            faces.push({ pts: [P(k, ds[r]), P(k + 1, ds[r]), P(k + 1, ds[r + 1]), P(k, ds[r + 1])],
+              kind: 'roof', colour: COLOURS.roof, twoSided: true, lip: true, seams: [true, k + 1 < k1, !last, k > 0] });
+          }
+        }
+        // The shingles' own edge, turned down at the lip.
+        for (let k = 0; k < k1; k += 1) {
+          faces.push({ pts: [P(k, outFt), P(k + 1, outFt), P(k + 1, outFt, -SHINGLE_EDGE_FT), P(k, outFt, -SHINGLE_EDGE_FT)],
+            kind: 'roof', colour: COLOURS.roof, twoSided: true, lip: true, seams: [true, k + 1 < k1, false, k > 0] });
+        }
+        // The drip edge: its face 1/4" off the board's, down 2" over it,
+        // its top tucked 3/8" under the shingles (so its edge is never inked
+        // through them). A slab with no top (under the shingles) and no back
+        // (on the board's face).
+        const dOut = standFt + DRIP_OUT_FT;
+        const drop = Math.min(DRIP_DROP_FT, fasciaFt * 0.6);
+        const tops = st.map((_, k) => P(k, dOut, -0.03));
+        const front = [...tops, ...tops.slice().reverse().map(p => ({ ...p, y: p.y - drop }))];
+        const drip = [];
+        slab(front, inward, DRIP_OUT_FT, 'fascia', fasciaColour, drip);
+        drip.forEach(f => {
+          const nn = normalOf(f.pts);
+          if (nn.y > 0.2 || nn.x * inward.x + nn.z * inward.z > 0.9) return;
+          f.drip = true;
+          faces.push(f);
+        });
+        // The roof's own edge is now inside the roofing: not inked.
+        const tt = v => ((v.x - a.x) * (b.x - a.x) + (v.z - a.z) * (b.z - a.z)) / (len * len);
+        const off = v => Math.abs((v.x - a.x) * (b.z - a.z) - (v.z - a.z) * (b.x - a.x)) / len;
+        sheets.forEach(f => f.pts.forEach((p, j) => {
+          const q = f.pts[(j + 1) % f.pts.length];
+          if (!(off(p) < 0.01 && off(q) < 0.01)) return;
+          if (Math.min(tt(p), tt(q)) < st[0].t - 1e-3 || Math.max(tt(p), tt(q)) > st[k1].t + 1e-3) return;
+          if (!f.seams) f.seams = f.pts.map(() => false);
+          f.seams[j] = true;
+        }));
+        return faces;
+      };
       // The fascia board: the surface along the edge, hung down by its depth.
       surfaceAlong(roof, list, eave, a, b, inward, G, null, alsoLists).forEach(whole => {
         // The board shows wherever its top stands above the other roof, and
@@ -3802,6 +3917,14 @@
               : runB && q.t > 1 - 1e-9 ? { ...q, t: q.t + outFt / len } : q);
             slab(tidyRing(ringOf(part), len).map(runOn).map(q => at(q.t, q.y)).map(p => ({ x: p.x - inward.x * outFt, y: p.y, z: p.z - inward.z * outFt })),
               inward, FASCIA_THICK_FT + outFt, 'fascia', piece.wear ? piece.wear.colour : fasciaColour, out);
+            // Under the roofing's lip the board's top is never seen; left
+            // in, it lay in the roof's own plane up a rake and came through
+            // the shingles in a ragged white strip.
+            if (!PRINT) {
+              for (let k = out.length - 1; k >= m0; k -= 1) {
+                if (normalOf(out[k].pts).y > 0.2) out.splice(k, 1);
+              }
+            }
             // STANDING ON THE WALL (no overhang, walls right under it all
             // along), the board's underside is only a sliver the hair it
             // stands proud of the wall's skin, which runs on up behind the
@@ -3828,6 +3951,16 @@
               if (piece.wear.textured && Math.abs(normalOf(f.pts).y) <= 0.7) f.tex = piece.wear.tex;
             }
           });
+          if (!PRINT) {
+            const standFt = Math.max(fasciaSkinFt, ...eaveWears.map(w => w.outFt));
+            const lip = roofingLip(run, freeCorner, standFt);
+            if (lip) {
+              // The drip edge in the fascia's own material: one with the board.
+              wearFasciaFinish(lip.filter(f => f.drip), 0);
+              out.push(...lip);
+              counts.dripEdges = (counts.dripEdges || 0) + 1;
+            }
+          }
           counts.fascia = (counts.fascia || 0) + 1;
           soffitUnder(run);
         });
