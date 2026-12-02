@@ -1818,22 +1818,20 @@
     return node ? { node, along: md.local(node).along } : null;
   };
   // BESIDE A STOVE the side lands on the stove's half-inch line instead
-  // (FG.sideGapBetween), caught from as far as a corner would catch it, so
-  // the stove's own corner never wins the slide and leaves it tight.
-  const sideReachFor = gap => (gap > 0 ? Math.max(SIDE_SNAP_FT, reachFt('node')) : SIDE_SNAP_FT);
+  // (FG.sideGapBetween): tight against it is no catch at all. Further out
+  // than the inch, the line's half-inch node catches it (wallPieceCornerCatch).
   const sideSnap = (fixture, target, half, md = {}) => {
     md.joint = null;
     if (!snapLive()) return target;
     const FG = window.DraftFixtureGeometry;
-    let best = target, bestD = Infinity;
+    let best = target, bestD = SIDE_SNAP_FT + 1e-9;
     FG.runMates(fixtures(), fixture).filter(o => o.kind !== 'island').forEach(o => {
       const ow = FG.alongWidth(o);
       const o0 = Number(o.offset) - ow / 2, o1 = Number(o.offset) + ow / 2;
       const gap = FG.sideGapBetween(fixture, o);
-      const reach = sideReachFor(gap) + 1e-9;
       [[o1 + gap + half, o1 + gap], [o0 - gap - half, o0 - gap]].forEach(([t, edge]) => {
         const d = Math.abs(t - target);
-        if (d < reach && d < bestD) { bestD = d; best = t; md.joint = edge; }
+        if (d < bestD) { bestD = d; best = t; md.joint = edge; }
       });
     });
     return best;
@@ -2432,7 +2430,7 @@
     // side outside the set, within an inch.
     d.lit = null;
     if (snapLive()) {
-      let best = null, bestD = Infinity;
+      let best = null, bestD = SIDE_SNAP_FT + 1e-9;
       pieces.forEach((p, i) => {
         const half = window.DraftFixtureGeometry.alongWidth(p) / 2;
         window.DraftFixtureGeometry.runMates(fixtures(), p)
@@ -2441,11 +2439,9 @@
             const o0 = Number(o.offset) - oh, o1 = Number(o.offset) + oh;
             // Beside a stove, its half-inch line (sideSnap).
             const gap = window.DraftFixtureGeometry.sideGapBetween(p, o);
-            const reach = sideReachFor(gap) + 1e-9;
             [o1 + gap + half, o0 - gap - half].forEach(t => {
               const shift = t - was[i];
-              const dd = Math.abs(shift - dAlong);
-              if (dd < reach && dd < bestD) { bestD = dd; best = shift; }
+              if (Math.abs(shift - dAlong) < bestD) { bestD = Math.abs(shift - dAlong); best = shift; }
             });
           });
       });

@@ -2,9 +2,8 @@
 // MUTATION GATE for the half inch beside a stove (jb, 2 Dec 2026): "having
 // a hard time connecting the stove at the 1/2" gap line so its same as the
 // other side of stove". A piece's side slid up to a stove's catches on the
-// stove's half-inch line, from as far as a corner would catch it. Each row
-// breaks one line, runs the one test that should notice, and restores from
-// HEAD.
+// stove's half-inch line. Each row breaks one line, runs the one test that
+// should notice, and restores from HEAD.
 //
 //   node proto/fixture-stove-gap-mutants.js
 const { execSync } = require('child_process');
@@ -18,11 +17,6 @@ const MUTANTS = [
     name: 'a stove\'s neighbour goes tight to it again',
     find: "  const SIDE_GAP_KINDS = new Set(['stove']);\n",
     with: "  const SIDE_GAP_KINDS = new Set([]);\n",
-    test: 'half-inch line' },
-  { file: 'model/11-floor-openings-fixtures.js',
-    name: 'the stove gap catches only within an inch, so a side let go tight stays tight',
-    find: "  const sideReachFor = gap => (gap > 0 ? Math.max(SIDE_SNAP_FT, reachFt('node')) : SIDE_SNAP_FT);\n",
-    with: "  const sideReachFor = gap => SIDE_SNAP_FT;\n",
     test: 'half-inch line' },
   { file: 'model/11-floor-openings-fixtures.js',
     name: 'a block slid by a stove goes tight to it',
