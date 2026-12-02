@@ -1402,6 +1402,8 @@
     || (activeTool === 'stair' && !!stairHand.at)
     // A DECK STAIR's ghost on the deck edge under the hand (model/26).
     || activeTool === 'deckstair'
+    // A WINDOW WELL's ghost by the wall under the hand (model/28).
+    || activeTool === 'windowwell'
     // A POINTER's leader, from the thing tapped to wherever the text will go.
     || planNoteInHand()
     // OFFSET, MIRROR, ROTATE, FILLET from their first press (model/18): the

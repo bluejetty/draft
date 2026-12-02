@@ -59,6 +59,10 @@ if (!window.DraftToolIcons) {
     // DECK STAIR (jb, 30 Nov 2026): the deck's edge at the top, three steps
     // down, and the pad on the ground.
     deckstair: '<path d="M2 6h6v4h4v4h4v4h3" /><path d="M14 21h8" stroke-width="2.4" />',
+    // WINDOW WELL (jb, 2 Dec 2026): the foundation wall with its window, the
+    // three-sided well out from it, and the rock in the bottom.
+    windowwell: '<path d="M4 3v18" stroke-width="2.6" /><path d="M4 9h3v6H4" stroke-width="1" />'
+      + '<path d="M4 6h15v12H4" /><path d="M8 16h1M12 15h1M15 16h1M10 17h1" stroke-width="1.6" />',
     // SITE PLAN (jb, 9 Nov: "make it look like a site plan"): the lot line
     // dot-dashed the way the plan draws it, the house footprint inside with
     // its gable, and a north arrow in the corner.
@@ -108,6 +112,7 @@ if (!window.DraftToolIcons) {
     fixture: 'place a fixture',
     railing: 'draw a deck or stair railing',
     deckstair: 'put a stair down off a deck edge, with its concrete pad',
+    windowwell: 'put a window well outside a basement window',
     siteplan: 'size the lot, draw it, or bring a site plan in',
     ceiling: 'draw trays, vaults and bulkheads on the CEILING plan',
     outline: 'trace the house outline',

@@ -53,6 +53,8 @@
     hardware: [196, 200, 204],
     overhead: [74, 80, 88],
     deck: [176, 150, 116],
+    // A window well's granular rock fill (jb, 2 Dec 2026).
+    gravel: [158, 156, 148],
     ground: [139, 156, 104],
     // The dirt under the grass (jb, 29 Nov 2026: "about 3 feet of brown dirt
     // under the grass layer"), its sides wearing the soil hatch.
@@ -1888,6 +1890,36 @@
       });
     }
 
+    // ── WINDOW WELLS (jb, 2 Dec 2026) ────────────────────────────────────
+    // "elevations and 3D ... yes": the three 1 1/2" walls in the deck's
+    // wood, 2" over the grass, and the granular rock fill at the bottom --
+    // the same solids the sections cut (cut-view.js windowWellBuilds). The
+    // drain pipe runs on down in the dirt, out of sight. The grass is cut
+    // open over each well (wellHoles, below) so the well can be seen into.
+    const wellHoles = [];
+    if (CV.windowWellBuilds && window.DraftWindowWells) {
+      let builds = [];
+      try { builds = CV.windowWellBuilds(env, stack); } catch (e) { builds = []; }
+      builds.forEach(build => {
+        const n0 = faces.length;
+        try {
+          build.solids.forEach(sol => {
+            if (sol.part === 'pipe') return;
+            const ring = sol.ring.map(p => ({ x: p.x, z: p.z }));
+            if (sol.part === 'fill') prism(ring, sol.y0, sol.y1, 'slab', COLOURS.gravel, faces);
+            else prism(ring, sol.y0, sol.y1, 'stringer', COLOURS.deck, faces);
+          });
+        } catch (e) { faces.length = n0; return; }
+        if (faces.length > n0) {
+          counts.windowWells = (counts.windowWells || 0) + 1;
+          mark(n0, 'fdn');
+          const F = build.plan.frame, L = build.lay;
+          wellHoles.push([F.at(-0.05, -L.W / 2), F.at(L.A, -L.W / 2), F.at(L.A, L.W / 2), F.at(-0.05, L.W / 2)]
+            .map(p => ({ x: p.x, z: p.z })));
+        }
+      });
+    }
+
     // ── RAILINGS (jb, 30 Nov 2026) ───────────────────────────────────────
     const railFrom = faces.length;
     buildRailings(env, stack, faces, counts);
@@ -1949,7 +1981,7 @@
         const surf = tin ? { tris: tin.tris, at: (x, z) => grade + tin.heightAt(x, z) / 12 } : null;
         const low = surf ? Math.min(top, ...tin.tris.flat().map(v => grade + v.h / 12)) : top;
         dirt = { box, edge, top, bottom: low - deep, surf,
-          rings: [...houses, ...handHoles], handHoles };
+          rings: [...houses, ...handHoles, ...wellHoles], handHoles };
         groundFaces(dirt, faces);
         dirtFaces(dirt, faces);
         mark(n0, 'ground');

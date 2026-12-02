@@ -5701,6 +5701,8 @@
     // A DECK STAIR (jb, 30 Nov 2026): width, risers, open / closed, the pad
     // and the ground under it (model/26).
     deckstair: items => window.ModelDeckStairs?.panel(items) || null,
+    // A WINDOW WELL (jb, 2 Dec 2026): its sizes, fill, pipe and ground.
+    windowwell: items => window.ModelWindowWells?.panel(items) || null,
     // A NOTE'S LOOK (jb, 10 Nov): pointer, its line and end, text size and
     // font, node, justification, turn, box.
     note: items => (items.length ? { title: 'NOTE', node: notePropsNode(items) } : null),

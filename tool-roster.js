@@ -111,6 +111,11 @@
     // off a deck's edge down to a concrete pad (model/26-deck-stairs.js,
     // deck-stairs.js). No letter yet.
     { id: 'deckstair',    name: 'DECK STAIR',   group: 'build', kind: 'contextual', command: null },
+    // WINDOW WELL (jb, 2 Dec 2026: "i will need to place 'WINDOW WELLS' on
+    // the Basement plan and Foundation plan"): a three-sided wood box outside
+    // a basement window, rock fill and a drain to the footing tile
+    // (model/28-window-wells.js, window-wells.js). No letter yet.
+    { id: 'windowwell',   name: 'WINDOW WELL',  group: 'build', kind: 'contextual', command: null },
     // OUTLINE HAS A KEY AND NO BUTTON, which is not an oversight in this list
     // -- it is what the old page is. MODEL.dc.html's own column is these
     // seventeen and no more (:24035), while `outline` is a live activeTool
