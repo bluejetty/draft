@@ -161,3 +161,29 @@ test('a section through both windows cuts the basement one up into the wall abov
   expect(cut.top).toBeGreaterThan(0.3);
   expect(cut.top).toBeLessThan(cut.ownSill);
 });
+
+// A HEAD PARTWAY UP THE FLOOR BAND (jb, 2 Dec 2026: "i moved the basement
+// window down a bit, i think its only halfway through the floor band ... its
+// not showing right anymore"). The window runs past the concrete's top but
+// stops in the band, short of the main floor: the wall over the band still
+// takes the piece, its head below its own floor, and nothing goes above.
+test('a head partway up the floor band: the glass goes on from the concrete to the head in the band, and no higher', async ({ page }) => {
+  await viewer(page);
+  const got = await page.evaluate(saved => {
+    const built = window.DraftHouseMesh.build(saved);
+    const box = f => ({ x0: Math.min(...f.pts.map(p => p.x)), x1: Math.max(...f.pts.map(p => p.x)),
+      y0: Math.min(...f.pts.map(p => p.y)), y1: Math.max(...f.pts.map(p => p.y)), z1: Math.max(...f.pts.map(p => p.z)) });
+    return { glass: built.faces.filter(f => f.kind === 'glass').map(box),
+      fdnTop: built.stack.foundation.wallTop, main: built.stack.floors.find(l => l.id === 3).floorTop };
+  }, drawing(6, 8.6));
+  const back = got.glass.filter(b => b.z1 < 1.5 && b.x0 > 6 && b.x1 < 10);
+  const top = Math.max(...back.map(b => b.y1));
+  // The head is 8'-7 1/4" off the concrete's foot (-9.18): -0.58, in the band.
+  expect(top).toBeGreaterThan(got.fdnTop + 0.2);
+  expect(top).toBeLessThan(got.main - 0.3);
+  // And unbroken from the concrete up to it.
+  const ys = back.map(b => [b.y0, b.y1]).sort((a, b) => a[0] - b[0]);
+  let reach = ys[0][1];
+  ys.slice(1).forEach(([y0, y1]) => { if (y0 <= reach + 0.02) reach = Math.max(reach, y1); });
+  expect(reach).toBeCloseTo(top, 2);
+});

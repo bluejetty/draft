@@ -120,6 +120,22 @@ const paint = (sill, head) => {
     && segs.some(s => near(s.a.e, sillE) && near(s.b.e, sillE) && Math.abs(s.a.u - s.b.u) > 2.5));
 }
 {
+  // A HEAD PARTWAY UP THE FLOOR BAND (jb, 2 Dec 2026: "i moved the basement
+  // window down a bit, i think its only halfway through the floor band"):
+  // the head is drawn in the band, the jambs run up to it, and the window is
+  // tagged once with its whole height.
+  const { stack, span, segs, texts } = paint(6, 8.6);
+  const main = stack.floors.find(l => l.id === 3).floorTop;
+  const headE = span.floor + 8.6;
+  check('band head: the head lies in the band', headE > span.top + 0.2 && headE < main - 0.2, `${headE} ${span.top} ${main}`);
+  check('band head: the head line is drawn across the window', segs.some(s => near(s.a.e, headE) && near(s.b.e, headE)
+    && Math.abs(s.a.u - s.b.u) > 2.5));
+  check('band head: the jambs run up from the concrete to the head', [-9.5, -6.5].every(u => segs.some(s =>
+    near(s.a.u, u, 0.02) && near(s.b.u, u, 0.02) && Math.max(s.a.e, s.b.e) >= headE - 0.03 && Math.min(s.a.e, s.b.e) <= span.top + 0.03)));
+  const tags = texts.filter(t => /36/.test(t.text) && t.u > -9.5 && t.u < -6.5);
+  check('band head: one tag, 36 X 31', tags.length === 1 && /36\D+31/.test(tags[0].text), JSON.stringify(tags.map(t => t.text)));
+}
+{
   // A window that stays in its wall: no piece above the main floor.
   const { stack, segs } = paint(3, 7 + 8 / 12);
   const main = stack.floors.find(l => l.id === 3).floorTop;

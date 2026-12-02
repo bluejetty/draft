@@ -944,6 +944,10 @@ if (!window.DraftCutView) {
   // within half the thinner wall's thickness of the window's wall's body
   // (offset walls: jb, "add some tolerance"), the window's width falls on
   // it, and its height span takes in some of the window's.
+  // How deep a floor band between two stacked walls can be: a floor package
+  // and its plates, with room to spare (a 16" joist + sheathing + plates is
+  // under 2').
+  const BAND_REACH_FT = 3;
   function stackedWindowPieces(env, stack) {
     const out = new Map();
     const fens = typeof env.fenestrations === 'function' ? env.fenestrations() || [] : [];
@@ -1005,9 +1009,18 @@ if (!window.DraftCutView) {
         const along = (c.x - w.start.x) * wi.ux + (c.z - w.start.z) * wi.uz;
         const a0 = Math.max(along - f.width / 2, 0), a1 = Math.min(along + f.width / 2, wi.len);
         if (a1 - a0 < 0.25) return;
-        // Up: the part of the window this wall's height takes in.
-        const bot = Math.max(lo, wi.span.floor), top = Math.min(up, wi.span.top);
-        if (top - bot < 0.05) return;
+        // Up: the part of the window this wall's height takes in. A wall
+        // standing on the floor over the window's own wall reaches down
+        // through that floor's band to the wall's top (jb, 2 Dec 2026: "i
+        // moved the basement window down a bit, i think its only halfway
+        // through the floor band"): a head in the band is this wall's piece,
+        // its head below its own floor.
+        const overBand = wi.span.floor >= hi.span.top - SAME_POINT_FT
+          && wi.span.floor - hi.span.top < BAND_REACH_FT;
+        const reach = overBand ? Math.min(wi.span.floor, hi.span.top) : wi.span.floor;
+        const bot = Math.max(lo, reach), top = Math.min(up, wi.span.top);
+        if (top - bot < (overBand ? SAME_POINT_FT : 0.05)) return;
+        if (!overBand && top - Math.max(lo, wi.span.floor) < 0.05) return;
         pieces.push({ wall: w, f, offset: (a0 + a1) / 2, width: a1 - a0, own: false, span: wi.span,
           sill: bot - wi.span.floor, head: top - wi.span.floor,
           hasSill: lo >= wi.span.floor - SAME_POINT_FT, hasHead: up <= wi.span.top + SAME_POINT_FT });
