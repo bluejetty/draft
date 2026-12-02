@@ -3860,6 +3860,8 @@ if (!window.DraftCutView) {
         };
       }).filter(Boolean),
     ];
+    // AN EXTERIOR DOOR SEEN BEYOND, under the stairs and everything nearer.
+    drawSectionDoorsBeyond(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids);
     drawSectionStairs(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, ptAtU, cutSolids);
     // AND THE DECK STAIRS, cut or seen beyond (jb, 30 Nov 2026).
     drawSectionDeckStairs(env, ctx, cut, axis, stack, X, Y, C, INK, cutSolids);
@@ -4095,6 +4097,23 @@ if (!window.DraftCutView) {
       const t = ((a.x - pt.x) * d2z - (a.z - pt.z) * d2x) / den;
       const v = ((a.x - pt.x) * d1z - (a.z - pt.z) * d1x) / den;
       return t > 0.02 && t < 1 && v >= 0 && v <= 1;
+    });
+  }
+
+  // sightBlocked, except that a wall crossed inside one of its own doorways
+  // does not block: the line of sight goes through the opening.
+  function sightBlockedPastDoorways(pt, depth, dir, walls, doorsOn) {
+    const end = { x: pt.x + dir.x * depth, z: pt.z + dir.z * depth };
+    return walls.some(wall => {
+      const a = wall.start, b = wall.end;
+      const d1x = end.x - pt.x, d1z = end.z - pt.z, d2x = b.x - a.x, d2z = b.z - a.z;
+      const den = d1x * d2z - d1z * d2x;
+      if (Math.abs(den) < 1e-9) return false;
+      const t = ((a.x - pt.x) * d2z - (a.z - pt.z) * d2x) / den;
+      const v = ((a.x - pt.x) * d1z - (a.z - pt.z) * d1x) / den;
+      if (!(t > 0.02 && t < 1 && v >= 0 && v <= 1)) return false;
+      const along = v * Math.hypot(d2x, d2z);
+      return !(doorsOn.get(wall.id) || []).some(o => Math.abs(along - o.offset) < o.width / 2);
     });
   }
 
@@ -4708,6 +4727,197 @@ if (!window.DraftCutView) {
       if (cutFaces.length || past.length) says.push({ id: stair.id, cut: cutFaces.map(f => f.part), seen: past.length });
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-deck-stairs', JSON.stringify(says));
+  }
+
+  // ── AN EXTERIOR DOOR SEEN BEYOND THE CUT (jb, 2 Dec 2026) ─────────────
+  //
+  // TIMBER S3, looking at the side wall from inside: "the EXTERIOR door is
+  // showing on the section at the back wall section but it doesn't show the
+  // door going out the side that i dropped down 14"". The back wall's door
+  // is CUT, and drawSectionWall draws it as the gap in the wall. The side
+  // door is in a wall the cut never touches -- the wall the section looks
+  // at -- and nothing on a section drew a door that was only seen.
+  //
+  // NOW EACH DOOR IN AN OUTSIDE WALL FACING THE CUT IS DRAWN where it
+  // stands (FROM FLOOR and all, on its 1/2" threshold as on the elevation):
+  // its outline, its leaves and knob, in the lighter line of everything
+  // beyond, only where no wall of its storey stands between it and the cut
+  // (the fixtures' sight test), and only where nothing the cut slices
+  // covers it (the framing's clip). Doors in partitions and windows are not
+  // drawn -- the section shows no wall beyond, and a door is what was asked.
+  function drawSectionDoorsBeyond(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids = []) {
+    if (typeof env.fenestrations !== 'function' || typeof env.walls !== 'function') return;
+    const walls = env.walls() || [];
+    const doors = (env.fenestrations() || []).filter(f => f && f.type === 'door' && !f.garage);
+    const says = [];
+    if (!doors.length) {
+      if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-doors-beyond', '[]');
+      return;
+    }
+    const dir = cut.dirVec || { x: -axis.z, z: axis.x };
+    const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
+    const projU = pt => pt.x * axis.x + pt.z * axis.z;
+    let open = [{ lo: -1e6, hi: 1e6, bottom: -1e6, top: 1e6 }];
+    cutSolids.forEach(box => {
+      open = open.flatMap(r => {
+        if (box.hi <= r.lo || box.lo >= r.hi || box.top <= r.bottom || box.bottom >= r.top) return [r];
+        const out = [];
+        if (box.lo > r.lo) out.push({ ...r, hi: box.lo });
+        if (box.hi < r.hi) out.push({ ...r, lo: box.hi });
+        const lo = Math.max(r.lo, box.lo), hi = Math.min(r.hi, box.hi);
+        if (box.bottom > r.bottom) out.push({ lo, hi, bottom: r.bottom, top: box.bottom });
+        if (box.top < r.top) out.push({ lo, hi, bottom: box.top, top: r.top });
+        return out;
+      });
+    });
+    const garages = {};
+    const doorsOn = new Map();
+    (env.fenestrations() || []).forEach(o => {
+      if (!o || o.type !== 'door') return;
+      if (!doorsOn.has(o.wallId)) doorsOn.set(o.wallId, []);
+      doorsOn.get(o.wallId).push(o);
+    });
+    // AN OUTSIDE WALL IS ONE WITH THE HOUSE'S FLOOR ON ONE SIDE ONLY. Not the
+    // door's EXT / INT: TIMBER has EXT doors hung in 2x4 partitions, and old
+    // files have doors with no type at all. A storey with no floor drawn
+    // falls back on the door's own word.
+    const decks = geo() && geo().deckFloors ? geo().deckFloors(env.floors ? env.floors() || [] : [], walls) : [];
+    const houseFloors = levelId => (typeof env.floors === 'function' ? env.floors() || [] : [])
+      .filter(fl => Number(fl.levelId) === Number(levelId) && !fl.garage && (fl.view || 'plan') !== 'foundation'
+        && (fl.points || []).length >= 3 && !decks.includes(fl));
+    const onHouse = (pt, floors) => floors.some(fl => pointInPolygon(pt, fl.points));
+    const HEAD_FT = 6 + 10 / 12;
+    const IN = pxPerFt / 12;
+    const SEEN = weight(C.ink, 0.6);
+    ctx.save();
+    ctx.setLineDash([]);
+    doors.forEach(f => {
+      const wall = walls.find(w => w.id === f.wallId);
+      if (!wall || !wall.start || !wall.end || (wall.view || 'plan') !== 'plan') return;
+      const level = stack.floors.find(l => Number(l.id) === Number(wall.levelId));
+      if (!level) return;
+      if (garageOfWall(wall, env, garages)) return;
+      const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+      if (!(len > SAME_POINT_FT)) return;
+      const ux = (wall.end.x - wall.start.x) / len, uz = (wall.end.z - wall.start.z) / len;
+      // Facing the cut: a wall seen end on shows the door's edge, not it.
+      if (Math.abs(-uz * dir.x + ux * dir.z) < Math.SQRT1_2) return;
+      const mid = { x: wall.start.x + ux * f.offset, z: wall.start.z + uz * f.offset };
+      const floors = houseFloors(wall.levelId);
+      if (floors.length) {
+        const a = onHouse({ x: mid.x - uz, z: mid.z + ux }, floors);
+        const b = onHouse({ x: mid.x + uz, z: mid.z - ux }, floors);
+        if (a === b) return;
+      } else if (f.doorType !== 'ext') return;
+      const depth = depthOf(mid);
+      // Past the cut by more than the wall itself: a door the cut slices
+      // is drawSectionWall's.
+      if (!(depth > railHalfThickFt(wall) + 0.05)) return;
+      const blockers = walls.filter(w => w !== wall && Number(w.levelId) === Number(wall.levelId)
+        && (w.view || 'plan') === 'plan' && w.start && w.end);
+      const near = { x: mid.x + dir.x * (railHalfThickFt(wall) + 0.05), z: mid.z + dir.z * (railHalfThickFt(wall) + 0.05) };
+      const nearDepth = depthOf(near);
+      // Seen past either jamb counts: a partition stopping in front of half
+      // the door hides only that half, and the cut's clip does the rest.
+      // AND THROUGH A DOORWAY: TIMBER's side door stands at the end of a
+      // landing closed off by a 2x4 partition with its own door in it, right
+      // in line -- the section, which draws no wall beyond, sees through that
+      // doorway to the door out.
+      const jamb = s => ({ x: near.x + ux * s, z: near.z + uz * s });
+      const seen = [0, -f.width / 2 + 0.1, f.width / 2 - 0.1]
+        .some(s => !sightBlockedPastDoorways(jamb(s), nearDepth, dir, blockers, doorsOn));
+      if (!seen) return;
+      const du = ux * axis.x + uz * axis.z;
+      const uc = projU(mid), half = Math.abs(du) * f.width / 2;
+      const rise = doorRiseFt(f);
+      const head = f.headHeight > 0 ? f.headHeight : HEAD_FT;
+      const floor = level.floorTop;
+      const bottom = floor + rise + DOOR_THRESHOLD_IN / 12;
+      const top = Math.min(floor + head + rise, level.wallTop);
+      if (!(top - bottom > SAME_POINT_FT)) return;
+      // Nothing of it shows below its own floor package: under that is the
+      // storey below, looking at the plate and the concrete.
+      const shownTo = Number.isFinite(level.floorBottom) ? Math.max(bottom, level.floorBottom) : bottom;
+      const hingeU = uc + (f.hingeFlip === true ? 1 : -1) * du * f.width / 2;
+      const latchU = uc - (f.hingeFlip === true ? 1 : -1) * du * f.width / 2;
+      const hingeLeft = X(hingeU) <= X(latchU);
+      const xl = X(uc - half), xr = X(uc + half), yt = Y(top), yb = Y(bottom);
+      const knobFt = Math.min(floor + rise + 3, (top + bottom) / 2) - bottom;
+      const seg = (x0, y0, x1, y1) => { ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); };
+      const frameLines = (x0, x1, inset) => {
+        if (x1 - x0 <= inset * 2 || yb - yt <= inset * 2) return;
+        seg(x0 + inset, yt + inset, x1 - inset, yt + inset);
+        seg(x1 - inset, yt + inset, x1 - inset, yb - inset);
+        seg(x1 - inset, yb - inset, x0 + inset, yb - inset);
+        seg(x0 + inset, yb - inset, x0 + inset, yt + inset);
+      };
+      const leafDraw = (x0, x1, hingeOnLeft, framed) => {
+        const G2 = geo();
+        if (!G2 || !G2.doorLeafPartsFt) return;
+        const parts = G2.doorLeafPartsFt((x1 - x0) / pxPerFt, (yb - yt) / pxPerFt,
+          { leaf: G2.doorLeafOf ? G2.doorLeafOf(f) : 'panel', framed, knobFt });
+        const px = x => (hingeOnLeft ? x0 + x * pxPerFt : x1 - x * pxPerFt);
+        const py = y => yb - y * pxPerFt;
+        parts.panels.forEach(r => {
+          const a = px(r.x0), b = px(r.x1), t = py(r.y1), u = py(r.y0);
+          seg(a, t, b, t); seg(b, t, b, u); seg(b, u, a, u); seg(a, u, a, t);
+        });
+        const r = Math.max(1.5, 1.25 * IN), kx = px(parts.knob.x), ky = py(knobFt);
+        ctx.moveTo(kx + r, ky);
+        ctx.arc(kx, ky, r, 0, Math.PI * 2);
+      };
+      const style = elevationDoorStyle(f);
+      const paint = () => {
+        ctx.fillStyle = C.face;
+        ctx.fillRect(xl, yt, xr - xl, yb - yt);
+        ctx.strokeStyle = SEEN; ctx.lineWidth = 1;
+        ctx.beginPath();
+        frameLines(xl, xr, 0);
+        const m = (xl + xr) / 2;
+        if (style === 'french') {
+          seg(m, yt, m, yb);
+          leafDraw(xl, m, true, true); leafDraw(m, xr, false, true);
+        } else if (style === 'slide' || style === 'bypass') {
+          frameLines(xl, xr, 2 * IN);
+          seg(m, yt + 2 * IN, m, yb - 2 * IN);
+        } else if (style === 'garden' && geo().gardenSplitFt) {
+          const split = geo().gardenSplitFt(f);
+          const sx = X(hingeU + (latchU - hingeU) * (split.doorFt / f.width));
+          seg(sx, yt, sx, yb);
+          const [dL, dR] = hingeLeft ? [xl, sx] : [sx, xr];
+          const [wL, wR] = hingeLeft ? [sx, xr] : [xl, sx];
+          leafDraw(dL, dR, hingeLeft, true);
+          frameLines(wL, wR, 2 * IN);
+        } else if (style === 'sidelight' && geo().sidelightPanelsFt) {
+          const atS = sFt => X(hingeU + (latchU - hingeU) * (sFt / f.width));
+          geo().sidelightPanelsFt(f).panels.forEach(p => {
+            const a = atS(p.s0), b = atS(p.s1);
+            const [x0, x1] = a <= b ? [a, b] : [b, a];
+            if (p.s0 > SAME_POINT_FT) seg(a, yt, a, yb);
+            if (p.kind === 'door') leafDraw(x0, x1, hingeLeft, true); else frameLines(x0, x1, 2 * IN);
+          });
+        } else {
+          leafDraw(xl, xr, hingeLeft, false);
+        }
+        ctx.stroke();
+      };
+      let drawn = false;
+      open.forEach(r => {
+        if (r.hi <= uc - half || r.lo >= uc + half || r.top <= shownTo || r.bottom >= top) return;
+        const xa = Math.max(-1e5, X(r.lo)), xb = Math.min(1e5, X(r.hi));
+        const ya = Math.max(-1e5, Y(r.top)), yb2 = Math.min(1e5, Y(Math.max(r.bottom, shownTo)));
+        if (!(xb - xa > 0.01) || !(yb2 - ya > 0.01)) return;
+        ctx.save();
+        ctx.beginPath(); ctx.rect(xa, ya, xb - xa, yb2 - ya); ctx.clip();
+        paint();
+        ctx.restore();
+        drawn = true;
+      });
+      if (drawn) says.push({ id: f.id, lo: Number((uc - half).toFixed(3)), hi: Number((uc + half).toFixed(3)),
+        bottom: Number(bottom.toFixed(4)), top: Number(top.toFixed(4)) });
+    });
+    ctx.restore();
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-doors-beyond', JSON.stringify(says));
   }
 
   function drawSectionStairs(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, ptAtU, cutSolids = []) {
