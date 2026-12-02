@@ -1,0 +1,145 @@
+// A FASCIA AND THE WALLS UNDER IT IN ONE FINISH ARE ONE SURFACE, IN 3D.
+//
+// jb, 1 Dec 2026, TIMBER's front entry, ROUGH 3D on the PLAIN painter: "the
+// DARK STUCCO - isn't blending propertly - the fascia is DARK STUCCO and the
+// 2 stub walls i have all DARK STUCCO but they look differnt colors and there
+// are lines not blending".
+//
+// Three causes, all in viewer/house-mesh.js:
+//  - the front of each 1 FT stub wall (an end no other wall meets) was bare
+//    wall body, the tan of the raw walls, not stucco: wearFreeEnds wraps the
+//    finish round it now, a skin's thickness deep;
+//  - the fascia board wore the finish's grey flat, with no finish id and no
+//    stipple, so it shaded unlike the textured walls and blendSeams always
+//    kept the line between them: it wears the finish and its texture now;
+//  - the board's face stood half an inch behind the walls' stucco skin, so
+//    the skin's top edge drew a line across it: a board in a wall finish
+//    stands out by the finish (and a hair), and blendSeams takes the two as
+//    flush.
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const TIMBER = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timber-dark-entry.draft'), 'utf8'));
+
+const open = async page => {
+  await page.goto('/viewer/index.html?painter=plain');
+  await page.waitForSelector('body[data-ready="1"]');
+};
+
+test('the stub walls\' fronts wear dark stucco, flush with the stucco fascia over them, and no line between', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(saved => {
+    const M = window.DraftHouseMesh;
+    const faces = M.build(saved).faces;
+    const out = M.fasciaStandOutFt(saved.roofs.find(x => x.id === 'roof-64'));
+    // Looking at the entry from the front (-x): the stubs stand x -39.5 to
+    // -41.5, z -6.5 to -7.5 and -18.5 to -19.5, up past the second floor.
+    const front = faces.filter(f => M.normalOf(f.pts).x < -0.99 && f.pts.every(q => q.x < -41.4 && q.x > -41.6)
+      && f.pts.some(q => q.y > 9.5) && f.pts.every(q => q.z < -6.3 && q.z > -19.7));
+    const stub = front.filter(f => f.kind !== 'fascia' && f.pts.every(q => q.y < 19.8 && (q.z > -7.6 || q.z < -18.4)));
+    const board = front.filter(f => f.kind === 'fascia');
+    const planeX = fs => [...new Set(fs.map(f => f.pts[0].x.toFixed(3)))];
+    // Each stub front face's edges along its top (where the fascia comes
+    // down over it) are not inked.
+    const topLines = stub.filter(f => f.pts.some(q => q.y > 19.7)).map(f => f.pts.filter((q, i) => {
+      const n = f.pts[(i + 1) % f.pts.length];
+      return q.y > 19.7 && n.y > 19.7 && !(f.seams && f.seams[i]);
+    }).length);
+    return {
+      stubKinds: [...new Set(stub.map(f => `${f.kind}:${f.finish}`))],
+      stubColours: [...new Set(stub.map(f => f.colour.join(',')))],
+      textured: stub.every(f => !!f.tex) && board.every(f => !!f.tex),
+      boardFinish: [...new Set(board.map(f => f.finish))],
+      boardColours: [...new Set(board.map(f => f.colour.join(',')))],
+      stubX: planeX(stub), boardX: planeX(board), out,
+      topLines,
+    };
+  }, TIMBER);
+  // The fronts are dark stucco skin, not bare wall.
+  expect(r.stubKinds).toEqual(['finish:stucco_dark']);
+  // The board is the same finish, the same colour, both textured.
+  expect(r.boardFinish).toEqual(['stucco_dark']);
+  expect(r.boardColours).toEqual(r.stubColours);
+  expect(r.textured).toBe(true);
+  // The board stands out by the stucco's 1/2" and a hair: flush with the
+  // stub's skin, which stands 1/2" out from the wall's end at x -41.5.
+  expect(r.out).toBeCloseTo(0.5 / 12 + 0.01, 4);
+  expect(r.stubX).toEqual([(-41.5 - 0.5 / 12).toFixed(3)]);
+  expect(r.boardX).toEqual([(-41.5 - r.out).toFixed(3)]);
+  // No line along the top of either stub's front.
+  expect(r.topLines.length).toBeGreaterThan(0);
+  expect(r.topLines.every(n => n === 0)).toBe(true);
+});
+
+test('a painted fascia stays a plain board where it was, and no stub front is left bare', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(saved => {
+    const M = window.DraftHouseMesh;
+    const plain = JSON.parse(JSON.stringify(saved));
+    plain.roofs.forEach(x => { delete x.fasciaFinish; });
+    const faces = M.build(plain).faces;
+    const fascia = faces.filter(f => f.kind === 'fascia');
+    return {
+      // A PFM board: no finish, no texture, white, standing where it always did.
+      pfmFinish: fascia.some(f => f.finish || f.tex),
+      pfmColours: [...new Set(fascia.map(f => f.colour.join(',')))],
+      out: M.fasciaStandOutFt(plain.roofs[0]),
+      // The stubs' fronts are skinned whatever the fascia is.
+      bareFront: faces.filter(f => f.kind === 'wall' && M.normalOf(f.pts).x < -0.99
+        && f.pts.every(q => Math.abs(q.x + 41.5) < 1e-3)).length,
+    };
+  }, TIMBER);
+  expect(r.pfmFinish).toBe(false);
+  expect(r.pfmColours).toEqual(['255,255,255']);
+  expect(r.out).toBe(0);
+  expect(r.bareFront).toBe(0);
+});
+
+// A 30 x 20 box, the front (z 0) set back 2 ft between x 10 and 20, two 2 ft
+// wings standing out of it at x 10 and x 20 (as tests/entry-side-face.spec.js).
+const W = (id, a, b, extra = {}) => ({ id, start: { x: a[0], y: 0, z: a[1] }, end: { x: b[0], y: 0, z: b[1] },
+  levelId: 3, view: 'plan', wallType: 'stud_2x6', baseHeight: 0, topHeight: 8, refLine: 'left', ...extra });
+const BOX = {
+  version: 1, board: 'drafting', planTurn: 0, buildType: 'bungalow', autoRoof: false,
+  levels: [{ id: 8, name: 'SITE', elev: 0 }, { id: 7, name: 'ROOF', elev: 9 },
+    { id: 3, name: 'MAIN FL', elev: 0 }, { id: 1, name: 'FOUNDATION', elev: -10 }],
+  activeLevelIdx: 2, nextDrawingItemId: 50,
+  walls: [
+    W('w1', [0, 0], [0, -20]), W('w2', [0, -20], [30, -20]), W('w3', [30, -20], [30, 0]),
+    W('w4', [30, 0], [20, 0]), W('w5', [20, 0], [20, -2]), W('w6', [20, -2], [10, -2]),
+    W('w7', [10, -2], [10, 0]), W('w8', [10, 0], [0, 0]),
+    W('wing-a', [10, 2], [10, 0], { finish: 'brick' }), W('wing-b', [20, 0], [20, 2]),
+  ],
+  lines: [], floors: [], fenestrations: [], dimensions: [], outlines: [], shapes: [], surfaceOpenings: [], stairs: [], notes: [],
+  roomTags: [], columns: [], beams: [], boneyardOutlines: [], groups: [], levelLocks: [], underlays: [], roofs: [],
+};
+
+test('only an end no wall meets is wrapped, in the wall\'s own finish; corners stay as they were', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(saved => {
+    const M = window.DraftHouseMesh;
+    const faces = M.build(saved).faces;
+    // Faces looking out of the house's front (+z) out at the wings' tips.
+    const tips = faces.filter(f => M.normalOf(f.pts).z > 0.99 && f.pts.every(q => q.z > 1.9) && f.pts.some(q => q.y > 1));
+    const at = x => tips.filter(f => f.pts.every(q => Math.abs(q.x - x) < 0.6));
+    // A corner of the box (0, 0): the walls' own end faces there are body.
+    const corner = faces.filter(f => f.kind === 'finish' && f.pts.every(q => Math.abs(q.x) < 0.7 && Math.abs(q.z) < 0.7)
+      && Math.abs(M.normalOf(f.pts).y) < 0.5);
+    return {
+      a: at(10).map(f => `${f.kind}:${f.finish}`), b: at(20).map(f => `${f.kind}:${f.finish}`),
+      aZ: [...new Set(at(10).map(f => f.pts[0].z.toFixed(3)))],
+      bareTips: tips.filter(f => f.kind === 'wall').length,
+      cornerFinishes: [...new Set(corner.map(f => f.finish))],
+    };
+  }, BOX);
+  expect(r.bareTips).toBe(0);
+  // wing-a is brick: its tip wears brick, a brick's thickness proud of z 2.
+  expect([...new Set(r.a)]).toEqual(['finish:brick']);
+  expect(Number(r.aZ[0])).toBeGreaterThan(2.05);
+  // wing-b has no finish of its own: the house's stucco.
+  expect([...new Set(r.b)]).toEqual(['finish:stucco']);
+  // The box's corner is two stucco skins meeting, nothing added.
+  expect(r.cornerFinishes).toEqual(['stucco']);
+});

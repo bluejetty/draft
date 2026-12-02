@@ -254,10 +254,13 @@ test('a lower wing running into a gable leaves no hole: the gable comes down ont
   const r = await p.evaluate(() => {
     const s = DraftViewer.state;
     // The outer face of each piece standing on the plane x = -1.
-    const onPlane = kind => s.faces.filter(f => f.kind === kind && f.pts.every(q => Math.abs(q.x + 1) < 1e-6));
+    const onPlane = (kind, off = 0) => s.faces.filter(f => f.kind === kind && f.pts.every(q => Math.abs(Math.abs(q.x + 1) - off) < 1e-6));
     const gable = onPlane('gable');
-    // The rake board itself, not the end caps of the eave boards.
-    const rake = onPlane('fascia').filter(f => {
+    // The rake board itself, not the end caps of the eave boards. A board
+    // in a wall finish (this one is Stucco Dark) stands out past the roof's
+    // edge by the finish (jb, 1 Dec 2026: one surface with the wall's skin).
+    const out = DraftHouseMesh.fasciaStandOutFt(s.saved.roofs.find(r => r.id === 'roof-61'));
+    const rake = onPlane('fascia', out).filter(f => {
       const z = f.pts.map(q => q.z);
       return Math.max(...z) - Math.min(...z) > 5;
     });

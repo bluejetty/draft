@@ -31,16 +31,23 @@ test('a rake meeting an eave is boxed: gable stops at the wall line, board drops
     const faces = window.DraftHouseMesh.build(saved).faces;
     const pts = kind => faces.filter(f => f.kind === kind).flatMap(f => f.pts);
     const gable = pts('gable'), fascia = pts('fascia');
+    // A board in a wall finish (roof-61's is Stucco, the porch's Stucco
+    // Dark) stands out past the roof's edge by the finish, and runs on as
+    // far again at a free corner (jb, 1 Dec 2026: one surface with the
+    // wall's skin). The boards are read where they stand.
+    const M = window.DraftHouseMesh;
+    const out = M.fasciaStandOutFt(saved.roofs.find(r => r.id === 'roof-61'));
+    const outPorch = M.fasciaStandOutFt(saved.roofs.find(r => r.id === 'roof-64'));
     // roof-61's front gable wall: x -38.5 .. -38.042, eaves' wall lines at
     // z = 0 and z = -19.5, roof edges at z = 0.5 and z = -20.
     const front = gable.filter(p => p.x > -38.51 && p.x < -38.03 && p.y > 19);
     // The front rake board (x -39 .. -38.875) out in the eaves' overhangs.
-    const rakeFoot = z0 => Math.min(...fascia.filter(p => p.x > -39.01 && p.x < -38.87 && p.z > z0 - 0.26 && p.z < z0 + 0.26).map(p => p.y));
+    const rakeFoot = z0 => Math.min(...fascia.filter(p => p.x > -39.01 - out && p.x < -38.87 && p.z > z0 - 0.26 - out && p.z < z0 + 0.26 + out).map(p => p.y));
     // The eave board's foot.
-    const eaveFoot = Math.min(...fascia.filter(p => Math.abs(p.z - 0.5) < 0.01 && p.x > 2.4).map(p => p.y));
+    const eaveFoot = Math.min(...fascia.filter(p => Math.abs(p.z - 0.5 - out) < 0.01 && p.x > 2.4).map(p => p.y));
     // The porch's eave board along z = -6.5, and the porch's own gable wall
     // (x -39.5 .. -39.042, standing 2 ft in from its edge).
-    const porchBoard = fascia.filter(p => Math.abs(p.z + 6.5) < 0.01 && p.y < 20.3 && p.x < -38.4);
+    const porchBoard = fascia.filter(p => Math.abs(p.z + 6.5 - outPorch) < 0.01 && p.y < 20.3 && p.x < -38.4);
     const porchGable = gable.filter(p => p.x > -39.51 && p.x < -39.03 && p.y > 19.7);
     return {
       frontZ: [Math.min(...front.map(p => p.z)), Math.max(...front.map(p => p.z))],
