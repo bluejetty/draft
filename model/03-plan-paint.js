@@ -378,6 +378,9 @@
       CLOSET_SHELF_FT: CL.SHELF_FT, CLOSET_CLOTHES_FT: CL.CLOTHES_FT,
       COUNTER_OVERHANG_FT: FG.COUNTER_OVERHANG_FT,
       FIXTURE_COLOR: skin['draw-fixture'],
+      // THE SIZE MARKS' INK (02-holograms-tags.js paintFixtureMarks): what a
+      // word that sits with them is said in -- the FULL HT CAB's FULL HT.
+      markColor: skin['ink-quiet'] || skin['draw-wall-edge'],
       fixtureFill: fixtureFill(),
       // THE PAPER, opaque: a fireplace set into its wall knocks the wall out
       // where it passes through (jb, 27 Nov 2026).
