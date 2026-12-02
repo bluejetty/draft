@@ -99,6 +99,21 @@ test('a DECK is its own band on a section, 2" down and ending at the wall; the h
   expect(deck.top - deck.bottom).toBeCloseTo(TH, 3);
 });
 
+test('a cut that stops part way out over a deck still draws the whole deck band (jb, 2 Dec 2026, TIMBER S1/S3)', async ({ page }) => {
+  // The line stops 2 ft out over the 8 ft deck, as jb's S3 did: the band
+  // runs on to the deck's edge, where its railing and stair already draw.
+  const short = { ...S1, endPt: { x: 2, z: -10 } };
+  await open(page, 'cut:S1', { ...FIXTURE, cuts: [short] });
+  await expect.poll(() => attr(page, 'data-section-decks')).not.toBeNull();
+  const [deck, ...rest] = await attr(page, 'data-section-decks');
+  expect(rest).toEqual([]);
+  expect(deck.hi - deck.lo).toBeCloseTo(8, 2);
+  // A line that stops short of the deck does not reach out and draw it.
+  const off = { ...S1, endPt: { x: -1, z: -10 } };
+  await open(page, 'cut:S1', { ...FIXTURE, cuts: [off] });
+  await expect.poll(() => attr(page, 'data-section-decks')).toEqual([]);
+});
+
 test('the DECK DROP box moves a deck\'s top, and FLOOR on the type chips makes it a plain floor again', async ({ page }) => {
   const file = { ...FIXTURE, floors: FIXTURE.floors.map(f => (f.id === 'deck-e' ? { ...f, deckDropIn: 3 } : f)) };
   await open(page, 'cut:E1', file);

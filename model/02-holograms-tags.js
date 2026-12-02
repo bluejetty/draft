@@ -463,15 +463,20 @@
     // painter is handed the walls cut at those points so the T and the X join
     // like corners do (geometry-2d's meldPieces). Drawing only -- `shown`
     // stays the real walls for the openings below and for everything else.
-    const melded = G.meldPieces ? G.meldPieces(G.sharedEnds ? G.sharedEnds(shown) : shown) : shown;
+    // A PONY WALL (jb, 2 Dec 2026) is a low wall, not a storey's: it joins no
+    // corner here and model/27 draws it as a thin grey outline, blue past
+    // the floor line.
+    const standing = shown.filter(wall => !wall.pony);
+    const melded = G.meldPieces ? G.meldPieces(G.sharedEnds ? G.sharedEnds(standing) : standing) : standing;
     const pieces = G.offsetApart ? G.offsetApart(melded) : melded;
     const joins = G.wallJoins(pieces);
     pieces.forEach(wall => {
       if (!wall.start || !wall.end) return;
       R.drawWallSeg2D(ctx, toS, wall, false, joins, 'both', wallEnv());
     });
+    window.ModelPonyWalls?.paint(ctx);
     // BRICK AND STONE OUTSIDE THE WALL at the plan's cut (jb, 27 Nov 2026).
-    if (R.drawFinishVeneer2D) R.drawFinishVeneer2D(ctx, toS, shown.filter(wall => Number(wall.levelId) > 1), wallEnv(), drawing?.fenestrations || []);
+    if (R.drawFinishVeneer2D) R.drawFinishVeneer2D(ctx, toS, standing.filter(wall => Number(wall.levelId) > 1), wallEnv(), drawing?.fenestrations || []);
     // THE DRAWN LINE OF A WALL SET OFF IT (OFFSET, jb 16 Nov 2026): a thin
     // dash where the line was traced, so the drafter still sees what the
     // wall is measured from. MODEL only -- sheets print the wall, not this.

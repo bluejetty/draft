@@ -250,7 +250,11 @@ if (!window.DraftPlanComposition) {
     // NO FLOOR LAID BY THE FIXTURES (jb, 27 Nov 2026): a toilet no longer
     // tiles its room on its own; flooring is a room tag's or a shape's, so
     // the drafter can pick it and change or clear it.
-    const melded = env.meldPieces ? env.meldPieces(walls) : walls;
+    // A PONY WALL (jb, 2 Dec 2026) is not a full-height wall: it joins no
+    // corner and is drawn below as a low wall's thin grey outline.
+    const ponyWalls = walls.filter(wall => wall && wall.pony);
+    const standing = ponyWalls.length ? walls.filter(wall => !(wall && wall.pony)) : walls;
+    const melded = env.meldPieces ? env.meldPieces(standing) : standing;
     // Walls set OFF their line join only walls of the same offset (geometry-2d offsetApart).
     const pieces = window.DraftGeometry2D && window.DraftGeometry2D.offsetApart
       ? window.DraftGeometry2D.offsetApart(melded) : melded;
@@ -279,6 +283,14 @@ if (!window.DraftPlanComposition) {
     const drawnPieces = pieces.filter(wall => !off(wallLayer(wall)));
     drawnPieces.forEach(wall => { if (off('A-WALL-PATT')) return; onLayer(ctx, 'A-WALL-PATT'); render.drawWallSeg2D(ctx, toS, wall, false, joins, 'fill', env.wallEnv); });
     drawnPieces.forEach(wall => { onLayer(ctx, wallLayer(wall)); render.drawWallSeg2D(ctx, toS, wall, false, joins, 'stroke', env.wallEnv); });
+    if (render.drawPonyWall2D && env.wallEnv) ponyWalls.filter(wall => !off(wallLayer(wall))).forEach(wall => {
+      onLayer(ctx, wallLayer(wall));
+      const WT = window.DraftWallTypes;
+      let inches = 3.5;
+      try { inches = Number(WT && WT.wallTypeOf && WT.wallTypeOf(wall) && WT.wallTypeOf(wall).totalIn) || 3.5; } catch (e) { inches = 3.5; }
+      render.drawPonyWall2D(ctx, toS, wall, { thicknessFt: inches / 12, pieces: env.ponyPieces ? env.ponyPieces(wall, levelId) : null,
+        grey: env.wallEnv.colors && env.wallEnv.colors.ponyEdge || '#8c8f93' });
+    });
     // THE TRAYS AND VAULTS over the walls (jb, 29 Nov 2026), their tags
     // with the other words a plan writes on its pieces.
     if (env.shapeEnv && (env.ceilingMarks || []).length && render.drawCeilingMarks2D && !off('SHAPE')) {

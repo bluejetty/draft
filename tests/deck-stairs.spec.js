@@ -427,3 +427,35 @@ test('DECK STAIR with MOVE and the arrows: a 10 ft stair slides along its 12 ft 
   expect((await st()).z).toBeCloseTo(was - 1 / 12, 6);
   expect((await st()).x).toBeCloseTo(8, 6);
 });
+
+// jb, 2 Dec 2026, TIMBER E1: "turn on the front 'riser board' to cover the
+// stringers from front view". Seen head on, CLOSED riser boards paint over
+// the stringers behind them; OPEN shows the stringers between the treads.
+// From the side the near stringer still laps the tread ends.
+test('DECK STAIR: CLOSED riser boards hide the stringers seen head on, OPEN shows them', async ({ page }) => {
+  await open(page, 'floor', WITH_STAIR);
+  const got = await page.evaluate(() => {
+    const DS = window.DraftDeckStairs;
+    const run = (risers, look) => {
+      const stair = { id: 'x', levelId: 3, deckId: 'deck-e', start: { x: 8, z: -10 }, dir: { x: 1, z: 0 }, widthIn: 120 };
+      if (risers) stair.risers = risers;
+      const lay = DS.layout(stair, { deckTopFt: 0, houseGradeFt: -2.4 });
+      // Head on: looking back toward the deck from +x (d grows with x).
+      // From the side: looking from +z (d grows with z).
+      const proj = look === 'front' ? p => ({ u: -p.z, d: p.x }) : p => ({ u: p.x, d: p.z });
+      const parts = DS.seen(stair, DS.solids(stair, lay), proj).map(p => p.part);
+      const lastStringer = parts.lastIndexOf('stringer');
+      const firstRiser = parts.indexOf('riser');
+      const lastTread = parts.lastIndexOf('tread');
+      return { parts: parts.length, risers: parts.filter(p => p === 'riser').length, lastStringer, firstRiser, lastTread };
+    };
+    return { closed: run('closed', 'front'), open: run(null, 'front'), side: run('closed', 'side') };
+  });
+  expect(got.closed.risers).toBeGreaterThan(0);
+  expect(got.open.risers).toBe(0);
+  // Every stringer under every riser board (and tread) seen head on.
+  expect(got.closed.lastStringer).toBeLessThan(got.closed.firstRiser);
+  expect(got.closed.lastStringer).toBeLessThan(got.open.lastTread);
+  // From the side the near stringer is painted last, over the tread ends.
+  expect(got.side.lastStringer).toBeGreaterThan(got.side.lastTread);
+});

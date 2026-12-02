@@ -1487,6 +1487,29 @@ if (!window.DraftCutView) {
     return merged;
   }
 
+  // The cut carried on past both its ends far enough to clear `pts`, the
+  // same line, so u along it reads the same.
+  function longCut(cut, pts) {
+    const a = cut.startPt, b = cut.endPt;
+    const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+    const reach = (pts || []).reduce((m, q) => Math.max(m, Math.hypot(q.x - a.x, q.z - a.z),
+      Math.hypot(q.x - b.x, q.z - b.z)), 0) + 1;
+    return { ...cut,
+      startPt: { ...a, x: a.x - ux * reach, z: a.z - uz * reach },
+      endPt: { ...b, x: b.x + ux * reach, z: b.z + uz * reach } };
+  }
+
+  // A deck's runs on a section: where the line, carried on past its ends,
+  // lies over the deck, keeping each run the drawn line itself touches. The
+  // cut's end stops the house, not the deck it reaches out onto.
+  function deckRuns(cut, axis, deck) {
+    const drawn = floorRuns(cut, axis, [deck]);
+    if (!drawn.length) return [];
+    return floorRuns(longCut(cut, deck.points), axis, [deck])
+      .filter(run => drawn.some(d => d.max >= run.min - SAME_POINT_FT && d.min <= run.max + SAME_POINT_FT));
+  }
+
   // Where the cut segment crosses a wall centreline: the position along the
   // viewer's horizontal axis, the wall, and how far along the wall it lands
   // (for reading fenestrations at the crossing).
@@ -3789,8 +3812,18 @@ if (!window.DraftCutView) {
         const top = level.floorTop - spec.dropFt;
         const holes = typeof env.floorOpenings === 'function'
           ? (env.floorOpenings(deck.id) || []).filter(hole => (hole.points || []).length >= 3) : [];
-        const runs = floorRuns(cut, axis, [deck]);
-        (holes.length ? subtractRuns(runs, floorRuns(cut, axis, holes)) : runs).forEach(span => {
+        // THE WHOLE DECK, NOT WHERE THE LINE HAPPENS TO STOP (jb, 2 Dec
+        // 2026, TIMBER S1 and S3: "the deck at the back for section doesn't
+        // show the deck all the way"). A cut drawn across the house often
+        // ends a foot or two out over the deck, and the band stopped there
+        // while the deck's railing, its stair and its piers -- drawn as seen,
+        // not clipped at the line's end -- ran on out to the deck's edge. So
+        // a deck the line reaches is read along the line carried on past
+        // both ends, and every run of it that the drawn line touches is
+        // drawn whole. A deck the line never reaches stays off.
+        const runs = deckRuns(cut, axis, deck);
+        const holeRuns = holes.length ? floorRuns(longCut(cut, deck.points), axis, holes) : [];
+        (holes.length ? subtractRuns(runs, holeRuns) : runs).forEach(span => {
           if (span.max - span.min <= 0.1) return;
           const x = X(span.min), wid = (span.max - span.min) * pxPerFt;
           const tall = spec.thickFt * pxPerFt;
@@ -3862,6 +3895,10 @@ if (!window.DraftCutView) {
     ];
     // AN EXTERIOR DOOR SEEN BEYOND, under the stairs and everything nearer.
     drawSectionDoorsBeyond(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids);
+    // THE PONY WALLS SEEN BEYOND (jb, 2 Dec 2026), before the stairs so a
+    // flight in front of one is drawn over it; the ones the line cuts hide
+    // a flight beyond them.
+    cutSolids.push(...drawSectionPonyWalls(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids, 'beyond'));
     drawSectionStairs(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, ptAtU, cutSolids);
     // AND THE DECK STAIRS, cut or seen beyond (jb, 30 Nov 2026).
     drawSectionDeckStairs(env, ctx, cut, axis, stack, X, Y, C, INK, cutSolids);
@@ -3873,6 +3910,8 @@ if (!window.DraftCutView) {
     drawSectionPosts(env, ctx, cut, axis, stack, X, Y, C, INK, ink, yBottom);
     // AND THE RAILINGS, cut or seen beyond (jb, 30 Nov 2026).
     drawSectionRailings(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink);
+    // AND THE PONY WALLS THE LINE CUTS, as a cut wall.
+    drawSectionPonyWalls(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, [], 'cut');
     // AND EVERY OTHER POST AND THE BEAMS THEY CARRY (jb, 26 Nov 2026: "we
     // should show the columns on the sections").
     drawSectionFraming(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids);
@@ -4133,27 +4172,18 @@ if (!window.DraftCutView) {
     try { inches = Number(WT && WT.wallTypeOf && WT.wallTypeOf(w) && WT.wallTypeOf(w).totalIn) || 5.5; } catch (e) { inches = 5.5; }
     return inches / 24;
   };
-  function railingProfiles(env, stack) {
+  // EVERY FLIGHT'S NOSING LINE, once, filed under both floors it joins --
+  // `own` on the floor the flight goes DOWN from, plain on the floor it lands
+  // on. The railings and the pony walls (jb, 2 Dec 2026) read the same lines,
+  // so a handrail and the pony wall beside it never disagree.
+  function stairNosingLinesBy(env, stack) {
     const RL = window.DraftRailings, SG = window.DraftStairGeometry;
-    if (!RL || !stack || typeof env.railings !== 'function') return [];
-    const list = (env.railings() || []).filter(r => r && r.start && r.end);
-    if (!list.length) return [];
-    const floors = typeof env.floors === 'function' ? env.floors() || [] : [];
-    const walls = typeof env.walls === 'function' ? env.walls() || [] : [];
-    const deckSet = new Set(geo().deckFloors(floors, walls));
-    const near = (p, pts, tol) => pts.some((a, i) => {
-      const b = pts[(i + 1) % pts.length];
-      const dx = b.x - a.x, dz = b.z - a.z;
-      const len2 = dx * dx + dz * dz;
-      const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / len2)) : 0;
-      return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz)) <= tol;
-    });
+    const linesBy = new Map();
+    if (!RL || !stack) return linesBy;
     const levelOf = id => stack.floors.find(l => Number(l.id) === Number(id)) || null;
     const belowOf = top => stack.floors
       .filter(l => l.floorTop < top.floorTop - 0.5)
       .reduce((hi, l) => (!hi || l.floorTop > hi.floorTop ? l : hi), null);
-    // EVERY FLIGHT'S NOSING LINE, once, filed under both floors it joins.
-    const linesBy = new Map();
     const file = (id, lines) => { if (!linesBy.has(id)) linesBy.set(id, []); linesBy.get(id).push(...lines); };
     if (SG && typeof env.stairs === 'function') {
       (env.stairs() || []).filter(st => st && st.start && st.end && (st.view || 'plan') === 'plan' && st.widthFt > 0)
@@ -4182,6 +4212,25 @@ if (!window.DraftCutView) {
         if (line) file(Number(b.stair.levelId), [line]);
       });
     } catch (e) { /* no deck stair rails */ }
+    return linesBy;
+  }
+  function railingProfiles(env, stack) {
+    const RL = window.DraftRailings;
+    if (!RL || !stack || typeof env.railings !== 'function') return [];
+    const list = (env.railings() || []).filter(r => r && r.start && r.end);
+    if (!list.length) return [];
+    const floors = typeof env.floors === 'function' ? env.floors() || [] : [];
+    const walls = typeof env.walls === 'function' ? env.walls() || [] : [];
+    const deckSet = new Set(geo().deckFloors(floors, walls));
+    const near = (p, pts, tol) => pts.some((a, i) => {
+      const b = pts[(i + 1) % pts.length];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len2 = dx * dx + dz * dz;
+      const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / len2)) : 0;
+      return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz)) <= tol;
+    });
+    const levelOf = id => stack.floors.find(l => Number(l.id) === Number(id)) || null;
+    const linesBy = stairNosingLinesBy(env, stack);
     const rps = list.map(railing => {
       const level = levelOf(railing.levelId)
         || (Number(railing.levelId) === 1 && stack.foundation && Number.isFinite(stack.foundation.slabTop)
@@ -4329,6 +4378,153 @@ if (!window.DraftCutView) {
       });
     ctx.restore();
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-railings', JSON.stringify(says));
+  }
+
+  // ── PONY WALLS, STOOD UP (jb, 2 Dec 2026) ────────────────────────────
+  //
+  // "call it PONY WALL": a half wall whose top the stair beside it sets --
+  // 3'-0" over the nosings along a flight, 3'-6" over its floor anywhere
+  // else, or the drafter's own top (pony-walls.js). Beside a flight going
+  // down from its floor it stands on the floor below and climbs with the
+  // stair. The env hands them apart from the other walls (`ponyWalls`), so
+  // nothing that builds a storey's walls stands one up at full height.
+  function ponyWallProfiles(env, stack) {
+    const P = window.DraftPonyWalls, RL = window.DraftRailings;
+    if (!P || !stack || typeof env.ponyWalls !== 'function') return [];
+    const list = (env.ponyWalls() || []).filter(w => w && w.start && w.end && P.isPony(w));
+    if (!list.length) return [];
+    const linesBy = RL ? stairNosingLinesBy(env, stack) : new Map();
+    const slab = stack.foundation && Number.isFinite(stack.foundation.slabTop) ? stack.foundation.slabTop : null;
+    const levelOf = id => stack.floors.find(l => Number(l.id) === Number(id))
+      || (Number(id) === 1 && slab != null ? { id: 1, floorTop: slab } : null);
+    const belowOf = top => stack.floors
+      .filter(l => l.floorTop < top.floorTop - 0.5)
+      .reduce((hi, l) => (!hi || l.floorTop > hi.floorTop ? l : hi), null);
+    return list.map(wall => {
+      const level = levelOf(wall.levelId);
+      if (!level) return null;
+      const below = belowOf(level);
+      const lines = linesBy.get(Number(level.id)) || [];
+      const down = lines.filter(line => line.own), up = lines.filter(line => !line.own);
+      const halfFt = railHalfThickFt(wall);
+      const reach = P.REACH_FT + halfFt;
+      const profile = P.profile(wall, {
+        floorFt: level.floorTop,
+        belowFt: below ? below.floorTop : (slab != null ? slab : level.floorTop),
+        downNosingFt: RL ? (p, dir) => RL.nosingAt(down, p, reach, dir) : null,
+        upNosingFt: RL ? (p, dir) => RL.nosingAt(up, p, reach, dir) : null,
+      });
+      return profile ? { wall, level, below, profile, halfFt } : null;
+    }).filter(Boolean);
+  }
+  // A PONY WALL SEEN SIDE ON: its outline, the top along the run (sloped
+  // beside a flight, a step up to the level part) and the base under it,
+  // filled with the paper so it hides what stands behind it.
+  function paintPonyWall(ctx, X, Y, pw, uOf, C, ink, { lineWidth = 1 } = {}) {
+    const pts = pw.profile.points;
+    if (pts.length < 2) return;
+    ctx.save();
+    ctx.beginPath();
+    pts.forEach((p, i) => { const x = X(uOf(p)), y = Y(p.top); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    pts.slice().reverse().forEach(p => ctx.lineTo(X(uOf(p)), Y(p.base)));
+    ctx.closePath();
+    ctx.fillStyle = C.face;
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = lineWidth;
+    ctx.setLineDash([]);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const ponySays = pw => ({ id: pw.wall.id,
+    top: pw.profile.points.map(p => [Number(p.t.toFixed(3)), Number(p.top.toFixed(4))]),
+    base: Number(pw.profile.minBase.toFixed(4)) });
+
+  // ── PONY WALLS IN A SECTION ──────────────────────────────────────────
+  //
+  // BEYOND (phase 'beyond', before the stairs, so a flight in front of it is
+  // painted over it): as the elevation draws it, hidden where what the cut
+  // slices stands in front, and behind a wall of its storey. Returns the
+  // boxes of the ones the line CUTS, so a stair beyond hides behind them too.
+  // CUT (phase 'cut'): those boxes, drawn as a cut wall is -- the wall's
+  // thickness by its height there, from its base to its top.
+  function drawSectionPonyWalls(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids, phase) {
+    let pws = [];
+    try { pws = ponyWallProfiles(env, stack); } catch (e) { pws = []; }
+    if (!pws.length) return [];
+    const P = window.DraftPonyWalls;
+    const dir = cut.dirVec || { x: -axis.z, z: axis.x };
+    const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
+    const projU = pt => pt.x * axis.x + pt.z * axis.z;
+    const walls = typeof env.walls === 'function' ? env.walls() || [] : [];
+    const boxes = [];
+    const says = [];
+    // What the cut slices, taken out of the sheet (as drawSectionFraming).
+    let open = [{ lo: -1e6, hi: 1e6, bottom: -1e6, top: 1e6 }];
+    (cutSolids || []).forEach(box => {
+      open = open.flatMap(r => {
+        if (box.hi <= r.lo || box.lo >= r.hi || box.top <= r.bottom || box.bottom >= r.top) return [r];
+        const out = [];
+        if (box.lo > r.lo) out.push({ ...r, hi: box.lo });
+        if (box.hi < r.hi) out.push({ ...r, lo: box.hi });
+        const lo = Math.max(r.lo, box.lo), hi = Math.min(r.hi, box.hi);
+        if (box.bottom > r.bottom) out.push({ lo, hi, bottom: r.bottom, top: box.bottom });
+        if (box.top < r.top) out.push({ lo, hi, bottom: box.top, top: r.top });
+        return out;
+      });
+    });
+    ctx.save();
+    pws.map(pw => ({ pw, a: depthOf(pw.wall.start), b: depthOf(pw.wall.end) }))
+      .sort((p, q) => Math.max(q.a, q.b) - Math.max(p.a, p.b))
+      .forEach(({ pw, a, b }) => {
+        const { wall, profile } = pw;
+        if (a * b < 0) {
+          const t = profile.length * (a / (a - b));
+          const top = P.along(profile.points, t, 'top'), base = P.along(profile.points, t, 'base');
+          const len = profile.length || 1;
+          const n = { x: -(wall.end.z - wall.start.z) / len, z: (wall.end.x - wall.start.x) / len };
+          const faces = geo().wallFaceOffsets(wall, pw.halfFt * 2);
+          const at = P.pointAt(wall, t);
+          const u0 = projU({ x: at.x + n.x * faces.startOff, z: at.z + n.z * faces.startOff });
+          const u1 = projU({ x: at.x + n.x * faces.endOff, z: at.z + n.z * faces.endOff });
+          const box = { lo: Math.min(u0, u1), hi: Math.max(u0, u1), bottom: base, top };
+          boxes.push(box);
+          if (phase === 'cut') {
+            const x0 = X(box.lo), x1 = X(box.hi);
+            ctx.fillStyle = ink(0.12);
+            ctx.strokeStyle = INK; ctx.lineWidth = 1.25; ctx.setLineDash([]);
+            ctx.fillRect(Math.min(x0, x1), Y(top), Math.abs(x1 - x0), (top - base) * pxPerFt);
+            ctx.strokeRect(Math.min(x0, x1), Y(top), Math.abs(x1 - x0), (top - base) * pxPerFt);
+            says.push({ id: wall.id, cut: true, u: Number(((box.lo + box.hi) / 2).toFixed(3)),
+              top: Number(top.toFixed(4)), base: Number(base.toFixed(4)) });
+          }
+          return;
+        }
+        if (phase !== 'beyond' || (a <= 0 && b <= 0)) return;
+        const mid = { x: (wall.start.x + wall.end.x) / 2, z: (wall.start.z + wall.end.z) / 2 };
+        const own = walls.filter(w => (Number(w.levelId) === Number(wall.levelId)
+          || (pw.below && Number(w.levelId) === Number(pw.below.id))) && (w.view || 'plan') === 'plan');
+        if (sightBlocked(mid, depthOf(mid), dir, own)) return;
+        const us = profile.points.map(projU);
+        const u0 = Math.min(...us), u1 = Math.max(...us);
+        open.forEach(r => {
+          if (r.hi <= u0 || r.lo >= u1 || r.top <= profile.minBase || r.bottom >= profile.maxTop) return;
+          const xa = Math.max(-1e5, Math.min(X(r.lo), X(r.hi))), xb = Math.min(1e5, Math.max(X(r.lo), X(r.hi)));
+          const ya = Math.max(-1e5, Y(r.top)), yb = Math.min(1e5, Y(r.bottom));
+          if (!(xb - xa > 0.01) || !(yb - ya > 0.01)) return;
+          ctx.save();
+          ctx.beginPath(); ctx.rect(xa, ya, xb - xa, yb - ya); ctx.clip();
+          paintPonyWall(ctx, X, Y, pw, projU, C, C.line);
+          ctx.restore();
+        });
+        says.push({ ...ponySays(pw), cut: false });
+      });
+    ctx.restore();
+    if (ctx.canvas && ctx.canvas.setAttribute) {
+      const key = phase === 'cut' ? 'data-section-pony-cut' : 'data-section-pony-walls';
+      ctx.canvas.setAttribute(key, JSON.stringify(says));
+    }
+    return boxes;
   }
 
   // THE POSTS A SECTION SEES: every pile post (pilePosts) the cut runs
@@ -10203,6 +10399,19 @@ if (!window.DraftCutView) {
         posts: rp.profile.posts.length, balusters: rp.profile.balusters.length });
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-railings', JSON.stringify(railingSays));
+    // ── THE PONY WALLS (jb, 2 Dec 2026), each sorted at its nearer end as
+    // a railing is: inside the house the wall in front hides it.
+    const ponyItems = [];
+    const ponyElevSays = [];
+    let ponies = [];
+    try { ponies = ponyWallProfiles(env, stack); } catch (e) { ponies = []; }
+    ponies.forEach(pw => {
+      const a = proj(pw.wall.start), b = proj(pw.wall.end);
+      if (Math.max(a.u, b.u) < uMin - 0.5 || Math.min(a.u, b.u) > uMax + 0.5) return;
+      ponyItems.push({ depth: Math.max(a.d, b.d), go: () => paintPonyWall(ctx, X, Y, pw, p => proj(p).u, C, INK) });
+      ponyElevSays.push(ponySays(pw));
+    });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-pony-walls', JSON.stringify(ponyElevSays));
     // ── THE DECK STAIRS, EACH PIECE WHERE IT STANDS (jb, 30 Nov 2026) ──
     //
     // Treads, stringers (the saw-tooth seen from the side, a strip seen end
@@ -10286,6 +10495,7 @@ if (!window.DraftCutView) {
       ...roofFills.map(fill => ({ depth: fill.depth, go: () => paintRoof(fill) })),
       ...deckPieces.map(band => ({ depth: band.depth, deck: true, go: () => paintDeckBand(band) })),
       ...railingItems,
+      ...ponyItems,
       ...deckStairItems,
     ].sort((a, b) => a.depth - b.depth).forEach(item => item.go());
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-deck-stairs-elev', JSON.stringify(deckStairSays));
@@ -12012,6 +12222,8 @@ if (!window.DraftCutView) {
     roofHeelShiftFt,
     pilePosts,
     railingProfiles,
+    ponyWallProfiles,
+    stairNosingLinesBy,
     heldOver,
     framingPieces,
     POST_SIZE_IN,

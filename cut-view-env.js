@@ -98,8 +98,12 @@ if (!window.DraftCutViewEnv) {
         // should be the EXT of the EXT wall and line up with the GRADE BEAM
         // edge below - all in line with the OUTLINE line").
         ...(wall?.refLine ? { refLine: wall.refLine } : {}),
+        // A PONY WALL'S OWN TOP (jb, 2 Dec 2026; pony-walls.js).
+        ...(wall?.pony && typeof wall.pony === 'object' ? { pony: { ...wall.pony } } : {}),
       };
     }).filter(Boolean);
+    const standingWalls = walls.filter(wall => !wall.pony);
+    const ponyWalls = walls.filter(wall => wall.pony);
     const floors = (Array.isArray(saved.floors) ? saved.floors : []).map(floor => {
       const points = (Array.isArray(floor?.points) ? floor.points : []).map(point).filter(Boolean);
       if (points.length < 3 || !levelIds.has(Number(floor?.levelId))) return null;
@@ -258,7 +262,10 @@ if (!window.DraftCutViewEnv) {
         const marks = format && format.elevationMarks ? format.elevationMarks(saved.elevationMarks) : [];
         return name => marks.filter(m => m.cut === name);
       })(),
-      walls: () => walls,
+      // A PONY WALL (jb, 2 Dec 2026) is handed apart: its top is the
+      // stair's (cut-view.js ponyWallProfiles), never a storey's wall height.
+      walls: () => standingWalls,
+      ponyWalls: () => ponyWalls,
       roofs: () => roofs,
       // THE TRAYS AND VAULTS on the CEILING plan (jb, 29 Nov 2026), solved
       // once: geometry-2d.js ceilingShapes, read by the sections and 3D.
