@@ -626,6 +626,19 @@
     // AN ELEVATION ON SCREEN takes its own presses: LINE, ANNOTATION, and
     // Select on a mark. Anything else falls through as it always did.
     if (drawing && activeCut() && elevPress(e, rect)) return;
+    // AND SELECT ON A VIEW GRABS NOTHING OF THE PLAN (jb, 2 Dec 2026). Every
+    // grab below -- an opening's slide, a corner, a wall body, the item box --
+    // reads the press through the hidden plan's camera, so on a section it
+    // took and moved plan things nobody could see. The press pans instead,
+    // and a click lets go of any plan item still in hand, so OBJ/PROP never
+    // edits something the view does not show.
+    if (drawing && activeCut() && (activeTool === RESTING_TOOL || activeTool === 'assembly')) {
+      if (selection.length) { setSelection([]); paint(); }
+      dragging = startPan(e.clientX, e.clientY);
+      canvas.classList.add('dragging');
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     const at = toWorld(e.clientX - rect.left, e.clientY - rect.top);
     // THE RULER TAKES THE PRESS BEFORE ANYTHING ELSE, because it is the one
     // instrument that must be usable ON TOP of whatever is being drawn: a

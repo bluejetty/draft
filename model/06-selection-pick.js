@@ -1492,6 +1492,13 @@
   // (pickUnder). `first` stops at the first, which is every hover's need.
   const hitsAt = (worldPt, first = false) => {
     const out = [];
+    // NOTHING OF THE PLAN IS ON SCREEN IN A SECTION OR ELEVATION (jb, 2 Dec
+    // 2026: "i'm trying to adjust height and size of this window and its not
+    // adjusting in the section"). A press there used to fall through to this
+    // plan pick, read through the hidden plan's camera, so it took whatever
+    // plan item happened to lie under that spot -- on TIMBER S3, the basement
+    // window -- and OBJ/PROP then edited that while the section did not move.
+    if (typeof activeCut === 'function' && activeCut()) return out;
     const take = hit => { if (hit && !out.some(h => h.item === hit.item)) out.push(hit); return first && out.length > 0; };
     // ALL OF A KIND AT THE SPOT, top first: the stop-at-first rule still
     // holds, for a hover that only wants the top one.
