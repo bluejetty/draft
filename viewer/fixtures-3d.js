@@ -444,7 +444,12 @@
       const inLo = ends.lo ? t : 0, inHi = ends.hi ? t : 0;
       if (ends.lo) box(a0, a0 + t, 0, parts.depth, 0, parts.endH, COLOURS.wood);
       if (ends.hi) box(a1 - t, a1, 0, parts.depth, 0, parts.endH, COLOURS.wood);
-      parts.shelves.forEach(sh => box(a0 + inLo, a1 - inHi, 0, sh.d, sh.h - t, sh.h, COLOURS.wood));
+      // Its middle supports, the shelves cut into bays between them.
+      const n = parts.mids || 0;
+      const spans = FG.builtInMiddleSpans ? FG.builtInMiddleSpans(a0, a1, t, inLo, inHi, n) : [];
+      spans.forEach(([b0, b1]) => box(b0, b1, 0, parts.depth, 0, parts.endH, COLOURS.wood));
+      const bays = spans.length ? FG.builtInBays(a0, a1, t, inLo, inHi, n) : [[a0 + inLo, a1 - inHi]];
+      parts.shelves.forEach(sh => bays.forEach(([s0, s1]) => box(s0, s1, 0, sh.d, sh.h - t, sh.h, COLOURS.wood)));
       if (parts.kind === 'sidepanel') box(a0, a1, 0, parts.depth, 0, parts.panelH, COLOURS.wood);
       if (parts.rod) rodAlong(a0 + inLo + 0.5 * IN, a1 - inHi - 0.5 * IN, parts.rod.off, parts.rod.h, P);
     }

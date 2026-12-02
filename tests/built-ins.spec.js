@@ -515,3 +515,35 @@ test('pantry shelf with a picked cabinet still under MOVE: arming the tool ends 
   const pan2 = d2.fixtures.find(f => f.kind === 'pantryshelf');
   expect([pan2.panelL, pan2.panelR]).toEqual([undefined, true]);
 });
+
+// MIDDLE SUPPORT (jb, 2 Dec 2026: "allow th user to add "MIDDLE SUPPORT" and
+// divide the space evenly based on how many middle peices they ask for allow
+// for 0-3 middle peices"). OBJ / PROP 0 to 3; each a 3/4" board floor to the
+// top shelf, its depth deep, the space between the sides split evenly; the
+// shelves cut into bays between them, on its views and in 3D. UNDO; saved.
+test('OBJ / PROP: a PANTRY SHELF\'s MIDDLE SUPPORT 0-3 splits the run evenly; front view and 3D show the boards and the bays; UNDO; the file keeps it', async ({ page }) => {
+  const { at } = await open(page, [PANTRY({ width: 5, depth: 1, panelL: true, panelR: true })]);
+  await pick(page, at, 'pan');
+  const row = page.locator('[data-built-in-mids]').first();
+  await expect(row.locator('[data-prop-value="0"]')).toHaveAttribute('aria-pressed', 'true');
+  await row.locator('[data-prop-value="2"]').click();
+  await expect(row.locator('[data-prop-value="2"]')).toHaveAttribute('aria-pressed', 'true');
+  expect((await parts(page, 'pan')).mids).toBe(2);
+  // Inside the 3/4" sides, 5'-0" less 2 x 3/4" = 58 1/2"; two more boards
+  // leave 57", three bays of 19".
+  const spans = await page.evaluate(() => window.DraftFixtureGeometry.builtInMiddleSpans(0, 60, 0.75, 0.75, 0.75, 2));
+  expect(spans.map(s => s.map(r3))).toEqual([[19.75, 20.5], [39.5, 40.25]]);
+  const front = await page.evaluate(() => window.DraftFixtureGeometry.builtInFace(drawing.fixtures[0], 'front'));
+  // 2 sides + 2 middles + 3 shelves x 3 bays.
+  expect(front.polys ? front.polys.length : front.length).toBe(2 + 2 + 9);
+  // UNDO puts it back to none; REDO-free: pick 3 then 0.
+  await page.keyboard.press('Control+z');
+  expect((await parts(page, 'pan')).mids).toBe(0);
+  await pick(page, at, 'pan');
+  await page.locator('[data-built-in-mids] [data-prop-value="3"]').first().click();
+  let d = await saved(page);
+  expect(d.fixtures[0].mids).toBe(3);
+  await page.locator('[data-built-in-mids] [data-prop-value="0"]').first().click();
+  d = await saved(page);
+  expect(d.fixtures[0].mids).toBeUndefined();
+});
