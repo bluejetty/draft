@@ -1862,6 +1862,14 @@ if (!window.DraftDrawingFormat) {
     if (!DS) return (Array.isArray(raw) ? raw : []).filter(r => r && typeof r === 'object');
     return DS.cleanList(raw, { levelIds });
   };
+  // A WINDOW WELL (jb, 2 Dec 2026): the wood box dug in outside a basement
+  // window. window-wells.js owns what one is (DraftWindowWells.clean); a page
+  // without it keeps the list as it came.
+  const windowWells = (raw, levelIds) => {
+    const WW = typeof window !== 'undefined' ? window.DraftWindowWells : null;
+    if (!WW) return (Array.isArray(raw) ? raw : []).filter(r => r && typeof r === 'object');
+    return WW.cleanList(raw, { levelIds });
+  };
 
   const stairs = (rawStairs, levelIds) => {
     const seen = new Set();
@@ -3568,6 +3576,7 @@ if (!window.DraftDrawingFormat) {
     railings,
     stairs,
     deckStairs,
+    windowWells,
     notes,
     roomTags,
     FLOORING_TYPES,
