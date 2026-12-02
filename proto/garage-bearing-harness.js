@@ -3485,11 +3485,11 @@ const MUTATIONS = [
   // ask. Clipping every door, or none, is the same sheet without a body in
   // front of one -- which the fixture claim beside these asserts there is.
   ['a door reaches below its wall even with a house standing in front of it',
-    s => s.replace('        const bottom = piece && !piece.hasSill ? floor : infront ? floor : reaches;',
-      '        const bottom = piece && !piece.hasSill ? floor : reaches;')],
+    s => s.replace('        const bottom = piece && !piece.hasSill ? floor + Math.min(0, piece.bandSill || 0) : infront ? floor : reaches;',
+      '        const bottom = piece && !piece.hasSill ? floor + Math.min(0, piece.bandSill || 0) : reaches;')],
   ['every door is cut off at its wall, buck or no buck',
-    s => s.replace('        const bottom = piece && !piece.hasSill ? floor : infront ? floor : reaches;',
-      '        const bottom = piece && !piece.hasSill ? floor : dips ? floor : reaches;')],
+    s => s.replace('        const bottom = piece && !piece.hasSill ? floor + Math.min(0, piece.bandSill || 0) : infront ? floor : reaches;',
+      '        const bottom = piece && !piece.hasSill ? floor + Math.min(0, piece.bandSill || 0) : dips ? floor : reaches;')],
   ['one garage filed on two storeys is two garages again',
     s => s.replace('  const sameGarageBody = (a, b) => !!a && !!b && (a === b',
       '  const sameGarageBody = (a, b) => !!a && !!b && (a === b && false')],

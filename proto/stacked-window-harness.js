@@ -5,8 +5,9 @@
 // the upper adjacent wall surface, can we allow the window to cut an opening
 // for that adjacent wall". cut-view.js stackedWindowPieces gives each wall
 // the window reaches its piece; the elevation draws each piece in its own
-// wall, the floor band left running across between them, and no head line
-// where the glass goes on up. Before this a foundation wall's window drew
+// wall, the floor band between them cut through as one opening (jb: "no
+// floor band in the window area for adjacent 'floor band' for elevations"),
+// and no head line where the glass goes on up. Before this a foundation wall's window drew
 // on no elevation at all.
 const { loadDraftModules, buildEnv, standardElevationCuts, paintElevation } = require('./harness-env');
 require('./harness-args.js').noFlags();
@@ -43,7 +44,7 @@ const segmentsOf = res => {
     for (let i = 1; i < s.pts.length; i += 1) {
       const a = s.pts[i - 1], b = s.pts[i];
       if (b.move) continue;
-      out.push({ a, b, ink: s.ink });
+      out.push({ a, b, ink: s.ink, seq: s.seq });
     }
   });
   return out;
@@ -58,11 +59,11 @@ const paint = (sill, head) => {
   const cut = standardElevationCuts(env).find(c => c.dirVec.z < -0.5);
   const res = paintElevation(win, env, cut);
   const span = CV.stackWallSpanFt(env, stack, env.walls().find(w => w.id === 'fn'), {});
-  return { env, stack, res, span, segs: segmentsOf(res) };
+  return { env, stack, res, span, segs: segmentsOf(res), fills: res.modelFills };
 };
 
 {
-  const { stack, span, segs } = paint(6, 10 + 8 / 12);
+  const { stack, span, segs, fills } = paint(6, 10 + 8 / 12);
   const fdnTop = span.top, main = stack.floors.find(l => l.id === 3).floorTop;
   const headE = span.floor + 10 + 8 / 12, sillE = span.floor + 6;
   const horiz = e => segs.filter(s => near(s.a.e, e) && near(s.b.e, e) && Math.abs(s.a.u - s.b.u) > 2.5);
@@ -74,11 +75,35 @@ const paint = (sill, head) => {
   // The jambs: in the main wall from its floor to the head, and on the
   // concrete from the sill (or grade) up to the concrete's top.
   const jambU = [...new Set(segs.filter(s => near(s.a.u, s.b.u, 0.001) && Math.abs(s.a.e - s.b.e) > 0.3
-    && Math.min(s.a.e, s.b.e) >= main - 0.05 && Math.max(s.a.e, s.b.e) <= headE + 0.05).map(s => Math.round(s.a.u * 100) / 100))];
-  check('two jambs in the main floor wall, floor to head', jambU.length === 2, JSON.stringify(jambU));
+    && Math.min(s.a.u, s.b.u) > -10 && Math.max(s.a.u, s.b.u) < -6
+    && Math.min(s.a.e, s.b.e) >= fdnTop - 0.05 && Math.max(s.a.e, s.b.e) <= headE + 0.05).map(s => Math.round(s.a.u * 100) / 100))];
+  check('two jambs in the main floor wall, down to the concrete and up to the head', jambU.length === 2, JSON.stringify(jambU));
   const onConcrete = jambU.length === 2 && jambU.every(u => vert(u).some(s =>
     Math.max(s.a.e, s.b.e) >= fdnTop - 0.05 && Math.min(s.a.e, s.b.e) < fdnTop - 0.3));
   check('the same jambs run on down the concrete under the floor band', onConcrete);
+  // Across the band: each jamb unbroken from the concrete's top to the main
+  // floor, and no band line drawn across the window between them.
+  const covers = (u, e0, e1) => {
+    const runs = vert(u).map(s => [Math.min(s.a.e, s.b.e), Math.max(s.a.e, s.b.e)]).sort((a, b) => a[0] - b[0]);
+    let reach = e0;
+    runs.forEach(([a, b]) => { if (a <= reach + 0.02) reach = Math.max(reach, b); });
+    return reach >= e1 - 0.02;
+  };
+  check('the jambs run straight across the floor band', jambU.length === 2 && jambU.every(u => covers(u, fdnTop - 0.05, main + 0.05)));
+  // A line counts as seen at the window's middle (u -8) unless a fill laid
+  // down after it covers that spot.
+  const inside = (pt, poly) => {
+    let k = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+      const a = poly[i], b = poly[j];
+      if ((a.e > pt.e) !== (b.e > pt.e) && pt.u < (b.u - a.u) * (pt.e - a.e) / (b.e - a.e) + a.u) k = !k;
+    }
+    return k;
+  };
+  const seen = s => !fills.some(f => f.seq > s.seq && f.pts.length >= 3 && inside({ u: -8, e: s.a.e }, f.pts));
+  const bandLines = segs.filter(s => near(s.a.e, s.b.e, 0.001) && s.a.e > fdnTop + 0.02 && s.a.e < main - 0.02
+    && Math.min(s.a.u, s.b.u) < -8 && Math.max(s.a.u, s.b.u) > -8 && seen(s));
+  check('no floor band line seen across the window', !bandLines.length, JSON.stringify(bandLines.map(s => [s.a.u, s.b.u, s.a.e])));
   check('the sill is below grade, so it is drawn dashed below grade', sillE < stack.foundation.grade
     && segs.some(s => near(s.a.e, sillE) && near(s.b.e, sillE) && Math.abs(s.a.u - s.b.u) > 2.5));
 }

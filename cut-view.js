@@ -968,7 +968,7 @@ if (!window.DraftCutView) {
       const lo = hi.span.floor + sill, up = hi.span.floor + head;
       const pieces = [];
       // Its own wall's piece first.
-      pieces.push({ wall: host, f, offset: f.offset, width: f.width, own: true,
+      pieces.push({ wall: host, f, offset: f.offset, width: f.width, own: true, span: hi.span,
         sill: Math.max(sill, 0), head: Math.min(head, hi.span.top - hi.span.floor),
         hasSill: lo >= hi.span.floor - SAME_POINT_FT, hasHead: up <= hi.span.top + SAME_POINT_FT });
       if (up <= hi.span.top + SAME_POINT_FT && lo >= hi.span.floor - SAME_POINT_FT) return;
@@ -994,9 +994,22 @@ if (!window.DraftCutView) {
         // Up: the part of the window this wall's height takes in.
         const bot = Math.max(lo, wi.span.floor), top = Math.min(up, wi.span.top);
         if (top - bot < 0.05) return;
-        pieces.push({ wall: w, f, offset: (a0 + a1) / 2, width: a1 - a0, own: false,
+        pieces.push({ wall: w, f, offset: (a0 + a1) / 2, width: a1 - a0, own: false, span: wi.span,
           sill: bot - wi.span.floor, head: top - wi.span.floor,
           hasSill: lo >= wi.span.floor - SAME_POINT_FT, hasHead: up <= wi.span.top + SAME_POINT_FT });
+      });
+      // ── AND THROUGH THE FLOOR BETWEEN (jb, 2 Dec 2026, seeing it drawn
+      // with the band left solid: "the floor level isn't creating the hole
+      // for the adjacent wall with the window moving up") ──────────────────
+      // A piece that runs on down past its wall's floor reaches on to the top
+      // of the wall under it -- the rim, the floor band and the sill plate
+      // between are cut with it. `bandSill` is that reach, measured from the
+      // piece's own wall's floor (so below zero).
+      pieces.sort((a, b) => a.span.floor - b.span.floor);
+      pieces.forEach((p, i) => {
+        if (p.hasSill || i === 0) return;
+        const under = pieces[i - 1].span.top;
+        if (under < p.span.floor - SAME_POINT_FT) p.bandSill = Math.max(lo, under) - p.span.floor;
       });
       pieces.forEach(p => add(p.wall, { ...p, whole: { sill, head, lo, up } }));
     });
@@ -6140,7 +6153,24 @@ if (!window.DraftCutView) {
         ctx.fillRect(fx, Y(gapBottom + 2 / 12), fw, frameThick);
         ctx.strokeRect(fx, Y(gapBottom + 2 / 12), fw, frameThick);
       }
-      const glassTop = gapTop - (withHead ? 2 / 12 : 0), glassBottom = gapBottom + (withSill ? 2 / 12 : 0);
+      // THROUGH THE FLOOR UNDER IT (jb, 2 Dec 2026): a piece running on down
+      // past this wall's floor opens the rim and plate under it, across the
+      // wall's thickness, down to the top of the wall below.
+      const bandLo = piece && !piece.hasSill && piece.bandSill < 0 ? bottom + piece.bandSill : null;
+      if (bandLo != null) {
+        ctx.save();
+        ctx.fillStyle = C.ground;
+        ctx.fillRect(x, Y(bottom), wid, (bottom - bandLo) * pxPerFt);
+        ctx.strokeStyle = INK; ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, Y(bottom)); ctx.lineTo(x, Y(bandLo));
+        ctx.moveTo(x + wid, Y(bottom)); ctx.lineTo(x + wid, Y(bandLo));
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = C.face; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+      }
+      const glassTop = gapTop - (withHead ? 2 / 12 : 0);
+      const glassBottom = bandLo != null ? bandLo : gapBottom + (withSill ? 2 / 12 : 0);
       [0.375 / 12, -0.375 / 12].forEach(off => {
         const gx = X(u + off);
         ctx.beginPath(); ctx.moveTo(gx, Y(glassTop)); ctx.lineTo(gx, Y(glassBottom)); ctx.stroke();
@@ -9665,8 +9695,9 @@ if (!window.DraftCutView) {
       // the wall's long faces, which this view does not show.
       // A WINDOW RUNNING ON PAST THIS WALL'S TOP OR FOOT (jb, 2 Dec 2026) is
       // drawn here only as far as this wall goes, and the wall it runs into
-      // draws the rest as a BORROWED piece; the floor band between them runs
-      // on across it, as jb asked. Neither piece draws the edge it does not
+      // draws the rest as a BORROWED piece, its jambs run on down across the
+      // floor band between ("no floor band in the window area", jb), which
+      // its fill covers. Neither piece draws the edge it does not
       // own: no head line where the glass goes on up, no sill where it goes
       // on down, so the two read as one opening.
       const piecesHere = stackedPieces.get(String(wall.id)) || [];
@@ -9749,7 +9780,7 @@ if (!window.DraftCutView) {
         const dips = reaches < floor - SAME_POINT_FT;
         const infront = dips && exposed.some(o => o.depth > face.depth + 1
           && o.lo < uc + half - 0.05 && o.hi > uc - half + 0.05);
-        const bottom = piece && !piece.hasSill ? floor : infront ? floor : reaches;
+        const bottom = piece && !piece.hasSill ? floor + Math.min(0, piece.bandSill || 0) : infront ? floor : reaches;
         // ── AND AN EXTERIOR DOOR KEEPS ITS SIX INCHES BARE ─────────────
         //
         // See DOOR_SILL_BARE_IN. HUNG OFF `reaches`, which is the door's own

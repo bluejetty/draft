@@ -5,7 +5,9 @@
 // opening for that adjacent wall in cases where the window moves onto 2
 // adjacent surfaces up or down". Asked: any wall on another level over the
 // same spot counts, with tolerance for offset walls; as many walls as it
-// crosses; the FLOOR BAND between them stays ("the user will deal with it").
+// crosses; and the FLOOR BAND between them is cut too, one opening from sill
+// to head (jb: "no floor band in the window area for adjacent 'floor band'
+// for elevations", having first said to leave it, thinking of the plan).
 //
 // cut-view.js stackedWindowPieces is the one rule; the elevation
 // (paintFace + the foundation faces), the section (drawSectionWall +
@@ -50,26 +52,35 @@ const pieces = (page, saved) => page.evaluate(saved => {
 
 test('the rule: the window keeps its piece in the concrete and cuts the main floor wall over it, and nothing else', async ({ page }) => {
   await viewer(page);
+  const saved = drawing();
+  // The main floor over the basement, out to the walls' outside faces.
+  saved.floors = [{ id: 'mf', levelId: 3, view: 'plan', points: [{ x: 0, z: 0 }, { x: 20, z: 0 }, { x: 20, z: 16 }, { x: 0, z: 16 }] }];
   const got = await page.evaluate(saved => {
     const built = window.DraftHouseMesh.build(saved);
     const glass = built.faces.filter(f => f.kind === 'glass');
+    const floorIn = built.faces.filter(f => f.kind === 'floor'
+      && Math.min(...f.pts.map(p => p.x)) < 8 && Math.max(...f.pts.map(p => p.x)) > 8 && Math.min(...f.pts.map(p => p.z)) < 0.1);
     const box = f => ({ x0: Math.min(...f.pts.map(p => p.x)), x1: Math.max(...f.pts.map(p => p.x)),
       y0: Math.min(...f.pts.map(p => p.y)), y1: Math.max(...f.pts.map(p => p.y)),
       z0: Math.min(...f.pts.map(p => p.z)), z1: Math.max(...f.pts.map(p => p.z)) });
-    return { glass: glass.map(box), windows: built.counts.windows, stack: {
+    return { glass: glass.map(box), floorIn: floorIn.length, windows: built.counts.windows, stack: {
       fdnTop: built.stack.foundation.wallTop, main: built.stack.floors.find(l => l.id === 3).floorTop } };
-  }, drawing());
+  }, saved);
   // Two pieces of glass, both at x 6.5..9.5 on the back (z near 0): one in
-  // the concrete up to its top, one in the main floor wall from its floor.
+  // the concrete up to its top, one in the main floor wall, down through the floor band.
   const back = got.glass.filter(b => b.z1 < 1.5 && b.x0 > 6 && b.x1 < 10);
   expect(back.length).toBeGreaterThanOrEqual(2);
   const ys = back.map(b => [b.y0, b.y1]).sort((a, b) => a[0] - b[0]);
   expect(ys[0][1]).toBeLessThanOrEqual(got.stack.fdnTop + 0.01);
-  expect(ys[ys.length - 1][0]).toBeGreaterThanOrEqual(got.stack.main - 0.01);
+  // The upper piece starts down at the concrete's top, under the floor.
+  expect(ys[ys.length - 1][0]).toBeLessThan(got.stack.main - 0.2);
   expect(ys[ys.length - 1][1]).toBeGreaterThan(got.stack.main + 0.5);
-  // The floor band between stays: no glass between the concrete's top and
-  // the main floor.
-  expect(back.some(b => b.y0 < got.stack.main - 0.2 && b.y1 > got.stack.fdnTop + 0.2)).toBe(false);
+  // Through the band between: the glass runs on unbroken from the concrete
+  // into the wall above, and the floor's edge is notched out of the hole.
+  let reach = ys[0][1];
+  ys.slice(1).forEach(([y0, y1]) => { if (y0 <= reach + 0.02) reach = Math.max(reach, y1); });
+  expect(reach).toBeGreaterThan(got.stack.main + 0.5);
+  expect(got.floorIn).toBe(0);
 });
 
 test('a window that stays in its wall cuts nothing above it, and a wall set well off the line is not cut', async ({ page }) => {
