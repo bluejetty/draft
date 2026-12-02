@@ -61,7 +61,11 @@ if (!window.DraftFixtureKinds) {
     // ISLAND_DEFAULT_OVERHANG, put on by the BUILD press.
     { id: 'island',  label: 'ISLAND',  group: 'KITCHEN',  widthFt: 6,      depthFt: 2,      casework: false, run: false,
       note: '72" island, 24" cabinet + 2x4 pony wall under a 42" counter — click it onto a wall; it stands 42" clear of the counter and slides along the run.' },
-    { id: 'pantry',  label: 'PANTRY',  group: 'KITCHEN',  widthFt: 4,      depthFt: 4,      casework: false, run: false,
+    // NO LONGER OFFERED ON MODEL.html's BUILD pane (jb, 2 Dec 2026: "we can
+    // remove the PANTRY which is old, i will make a better one later").
+    // Pantries already drawn still open, draw, pick and save as before;
+    // `offered: false` only keeps the chip off the KITCHEN row, as CLOSET's.
+    { id: 'pantry',  label: 'PANTRY',  group: 'KITCHEN',  widthFt: 4,      depthFt: 4,      casework: false, run: false, offered: false,
       note: '48" x 48" corner walk-in pantry with a 45° angled door — click it into a corner.' },
     // MOVIE'S KITCHEN PIECES (KITCHENITEMS1/2.DXF, 9 Oct): each placed on its
     // own, one click onto a wall; where two touch they read as one counter
