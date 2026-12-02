@@ -69,12 +69,17 @@ test('tallWallSpans: an opening out through the wall makes a tall stretch; one t
       // the wall's storey.
       on: r(G.tallWallSpansOn(w, () => 5.5 / 12, floors, [{ hostType: 'floor', hostId: 'second', points: out }])),
       otherStorey: r(G.tallWallSpansOn({ ...w, levelId: 3 }, () => 5.5 / 12, floors, [{ hostType: 'floor', hostId: 'second', points: out }])),
+      // A partition standing across the well has floor beyond both faces:
+      // it is no exterior wall, and stands on its own floor as before.
+      partition: r(G.tallWallSpansOn({ ...w, start: { x: -3, z: -6 }, end: { x: -11, z: -6 } }, () => 3.5 / 12, floors,
+        [{ hostType: 'floor', hostId: 'second', points: out }])),
     };
   }, [OUT, TO_FACE]);
   expect(got.out).toEqual([[5, 9]]);
   expect(got.toFace).toEqual([]);
   expect(got.on).toEqual([[5, 9]]);
   expect(got.otherStorey).toEqual([]);
+  expect(got.partition).toEqual([]);
 });
 
 test('FLOOR LAYOUT: a click in the stair\'s well picks it; its edge drags out to the floor edge, the strip says tall, UNDO puts it back', async ({ page }) => {

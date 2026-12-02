@@ -5760,7 +5760,23 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
       const WT = typeof window !== 'undefined' ? window.DraftWallTypes : null;
       t = WT && WT.wallThicknessFt ? WT.wallThicknessFt(wall) : 5.5 / 12;
     }
-    return tallWallSpans(wall, t, holes);
+    // AN EXTERIOR WALL ONLY: off one face or the other, at the stretch's
+    // middle, there is no floor of the storey (the outside). A partition
+    // standing over a stairwell has floor beyond both faces, and stands on
+    // its own floor as before.
+    const rings = (floors || []).filter(f => ids.has(String(f.id)) && Array.isArray(f.points) && f.points.length >= 3)
+      .map(f => f.points.map(p => ({ x: Number(p.x), z: Number(p.z) })));
+    const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+    const len = Math.hypot(dx, dz);
+    const n = { x: -dz / len, z: dx / len };
+    const { startOff, endOff } = wallFaceOffsets(wall, t);
+    const onFloor = q => rings.some(r => ringInside(q, r));
+    return tallWallSpans(wall, t, holes).filter(sp => {
+      const m = (sp.a + sp.b) / 2 / len;
+      const at = off => ({ x: wall.start.x + dx * m + n.x * off, z: wall.start.z + dz * m + n.z * off });
+      const lo = Math.min(startOff, endOff) - 0.25, hi = Math.max(startOff, endOff) + 0.25;
+      return !onFloor(at(lo)) || !onFloor(at(hi));
+    });
   };
 
   window.DraftGeometry2D = {
