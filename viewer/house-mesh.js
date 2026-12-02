@@ -2066,7 +2066,12 @@
       if (f.twoSided || f.pts.length < 3) return;
       const n = normalOf(f.pts);
       const d = n.x * f.pts[0].x + n.y * f.pts[0].y + n.z * f.pts[0].z;
-      const key = `${n.x.toFixed(3)},${n.y.toFixed(3)},${n.z.toFixed(3)}`;
+      // Rounded to a thousandth, -0 read as 0: a face whose normal came out
+      // a hair under zero (a gable's, wound by its slope) is in the same
+      // plane as one a hair over (jb, 2 Dec 2026: the line between the
+      // back gable and the wall under it).
+      const r3 = v => (Math.round(v * 1000) + 0) / 1000;
+      const key = `${r3(n.x)},${r3(n.y)},${r3(n.z)}`;
       if (!buckets.has(key)) buckets.set(key, { n, list: [] });
       // The colour, and the finish when the face wears one: with siding and
       // stucco both white now (jb, 29 Nov 2026 defaults) the colour alone no
@@ -3680,7 +3685,18 @@
             [...(wear.away ? [[lo, wear.low]] : []), [hi, wear.high]].forEach(([poly, w]) => {
               if (poly.length < 3) return;
               const n0 = out.length;
-              slab(poly, inward, GABLE_THICK_FT, 'gable', w.colour, out);
+              // ITS FACE IN THE WALL'S SKIN (jb, 2 Dec 2026, TIMBER's entry:
+              // "the line between the back gable and wall showing"). The
+              // wall's finish stands its thickness proud of the wall line
+              // (finishSkin); the gable stood on the bare line, half an inch
+              // behind, so the skin's top edge drew a line across the face.
+              // The gable stands out by its finish's thickness too: one plane
+              // with the wall under it, and blendSeams joins them where the
+              // finish runs on.
+              const skin = !PRINT && w.id && WTs && WTs.finishById && WTs.finishById(w.id).id === w.id
+                ? (Number(WTs.finishById(w.id).thicknessIn) || 0) / 12 : 0;
+              const face = skin > 0 ? poly.map(q => ({ x: q.x - inward.x * skin, y: q.y, z: q.z - inward.z * skin })) : poly;
+              slab(face, inward, GABLE_THICK_FT + skin, 'gable', w.colour, out);
               // jb, 29 Nov 2026: "can we add the HATCH pattern for the cedar
               // shake" -- the gable wears its finish's texture (shake,
               // siding...) on its faces, not a flat colour.
