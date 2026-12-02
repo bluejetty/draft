@@ -42,7 +42,7 @@ const W = (page, x, z) => page.evaluate(([x, z]) => {
   return [r.left + s.x, r.top + s.y];
 }, [x, z]);
 const save = async page => { await page.locator('#save').click(); await h.waitForSaved(page); return h.savedDrawing(page); };
-const ponies = page => page.evaluate(() => drawing.walls.filter(w => w.pony).map(w => JSON.parse(JSON.stringify(w))));
+const ponies = page => page.evaluate(() => ((typeof drawing !== 'undefined' && drawing && drawing.walls) || []).filter(w => w.pony).map(w => JSON.parse(JSON.stringify(w))));
 const planPieces = page => page.evaluate(() => { paint(); return JSON.parse(document.querySelector('#plan').getAttribute('data-pony-plan')); });
 // The profile cut-view stands it up with: [t, top, base] in section feet.
 const profileOf = page => page.evaluate(() => {

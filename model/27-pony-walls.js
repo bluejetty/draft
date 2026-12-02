@@ -31,10 +31,10 @@
 
 (() => {
   const P = () => window.DraftPonyWalls;
-  const FMT = () => window.DraftFormatters;
+  const ponyFmt = () => window.DraftFormatters;
   const PONY_TYPE = () => P()?.DEFAULTS?.typeId || 'stud_2x4';
 
-  const all = () => (drawing?.walls || []).filter(w => w && w.pony && w.start && w.end);
+  const allPony = () => (drawing?.walls || []).filter(w => w && w.pony && w.start && w.end);
   const isPony = w => !!(w && w.pony);
 
   // ── EVERY PONY WALL STOOD UP, once per edit ─────────────────────────────
@@ -43,7 +43,7 @@
   // a wall dragged before the edit lands still follows.
   let cache = { key: null, list: [], stack: null };
   const profiles = () => {
-    const list = all();
+    const list = allPony();
     if (!list.length || !window.DraftCutView?.ponyWallProfiles || !P()) return { list: [], stack: null };
     const key = `${typeof modelEpoch !== 'undefined' ? modelEpoch : 0}|${list.map(w => [w.id, w.levelId, w.start.x, w.start.z,
       w.end.x, w.end.z, w.wallType, w.refLine, JSON.stringify(w.pony)].join(',')).join(';')}`;
@@ -60,7 +60,7 @@
   const profileOf = wall => profiles().list.find(pw => pw.wall === wall) || null;
 
   // A LEVEL'S FLOOR AND THE FLOOR OVER IT, in the section's feet.
-  const floorsOf = (stack, levelId) => {
+  const ponyFloorsOf = (stack, levelId) => {
     if (!stack) return null;
     const level = stack.floors.find(l => Number(l.id) === Number(levelId))
       || (Number(levelId) === 1 && stack.foundation && Number.isFinite(stack.foundation.slabTop)
@@ -88,9 +88,9 @@
     const levelId = Number(f.levelId);
     const own = new Set(walls().filter(isPony));
     const { list, stack } = profiles();
-    const floors = floorsOf(stack, levelId);
+    const floors = ponyFloorsOf(stack, levelId);
     const out = [];
-    all().forEach(wall => {
+    allPony().forEach(wall => {
       const mine = Number(wall.levelId) === levelId;
       if (mine && !own.has(wall)) return;
       const pw = list.find(p => p.wall === wall);
@@ -224,7 +224,7 @@
     if (typeof renderObjProp === 'function') renderObjProp();
     paint();
   };
-  const edit = (walls, change, said) => {
+  const ponyEdit = (walls, change, said) => {
     undoStack.push({ kind: 'props', edits: walls.map(item => ({ item, before: { ...item } })) });
     walls.forEach(change);
     markDirty();
@@ -232,12 +232,12 @@
     refresh();
   };
   // A NEW pony object every edit, so UNDO's copy of the old one stays the old one.
-  const setPony = (walls, patch, said) => edit(walls, w => {
+  const setPony = (walls, patch, said) => ponyEdit(walls, w => {
     const next = { ...(w.pony || {}), ...patch };
     Object.keys(next).forEach(k => { if (next[k] == null) delete next[k]; });
     w.pony = next;
   }, said);
-  const row = (label, ...kids) => {
+  const ponyRow = (label, ...kids) => {
     const r = document.createElement('div');
     r.dataset.propRow = label.toLowerCase();
     const name = document.createElement('div');
@@ -246,7 +246,7 @@
     r.append(name, ...kids);
     return r;
   };
-  const chip = (text, data, pressed, onClick, title) => {
+  const ponyChip = (text, data, pressed, onClick, title) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'sel-chip';
@@ -257,17 +257,17 @@
     b.addEventListener('click', onClick);
     return b;
   };
-  const chips = (...kids) => { const d = document.createElement('div'); d.className = 'chip-row'; d.append(...kids); return d; };
-  const help = (text, data) => {
+  const ponyChips = (...kids) => { const d = document.createElement('div'); d.className = 'chip-row'; d.append(...kids); return d; };
+  const ponyHelp = (text, data) => {
     const d = document.createElement('div');
     d.className = 'sel-help';
     if (data) d.dataset[data] = '';
     d.textContent = text;
     return d;
   };
-  const agreed = (items, f) => { const v = f(items[0]); return items.every(i => f(i) === v) ? v : null; };
+  const ponyAgreed = (items, f) => { const v = f(items[0]); return items.every(i => f(i) === v) ? v : null; };
   const ftIn = inches => {
-    const F = FMT();
+    const F = ponyFmt();
     const s = F?.formatArchitecturalInches ? F.formatArchitecturalInches(Math.abs(inches)) : `${Math.abs(inches)}"`;
     return inches < 0 ? `-${s}` : s;
   };
@@ -291,7 +291,7 @@
       const raw = input.value.trim();
       if (!raw || raw === shown()) { input.value = shown(); return; }
       const neg = /^-/.test(raw);
-      const parsed = FMT()?.parseArchitecturalLength ? FMT().parseArchitecturalLength(raw.replace(/^-\s*/, '')) : { ok: false };
+      const parsed = ponyFmt()?.parseArchitecturalLength ? ponyFmt().parseArchitecturalLength(raw.replace(/^-\s*/, '')) : { ok: false };
       const v = parsed.ok ? (neg ? -parsed.inches : parsed.inches) : NaN;
       if (!Number.isFinite(v) || v < lo || v > hi) {
         sayOnStrip(parsed.ok ? `${label} runs from ${ftIn(lo)} to ${ftIn(hi)}.` : (parsed.error || `${label}: type a height like 3-6.`));
@@ -348,17 +348,17 @@
     const walls = (items || []).filter(w => w && w.start && w.end);
     if (!walls.length || !P()) return [];
     const out = [];
-    const on = agreed(walls, isPony);
-    out.push(row('PONY WALL', chips(
-      chip('ON', { ponyWall: 'on' }, on === true, () => {
+    const on = ponyAgreed(walls, isPony);
+    out.push(ponyRow('PONY WALL', ponyChips(
+      ponyChip('ON', { ponyWall: 'on' }, on === true, () => {
         const off = walls.filter(w => !isPony(w));
         if (!off.length) return;
-        edit(off, makePony, 'PONY WALL — its top follows the stair beside it (3\'-0" over the nosings), 3\'-6" level elsewhere.');
+        ponyEdit(off, makePony, 'PONY WALL — its top follows the stair beside it (3\'-0" over the nosings), 3\'-6" level elsewhere.');
       }, 'A half wall: 3\'-0" over the stair nosings beside a flight, 3\'-6" level anywhere else'),
-      chip('OFF', { ponyWall: 'off' }, on === false, () => {
+      ponyChip('OFF', { ponyWall: 'off' }, on === false, () => {
         const ponies = walls.filter(isPony);
         if (!ponies.length) return;
-        edit(ponies, w => {
+        ponyEdit(ponies, w => {
           delete w.pony;
           w.topHeight = typeof wallTopDefault === 'function' ? wallTopDefault(w.levelId, w.view || 'plan') : 8;
           if (Array.isArray(w.own)) {
@@ -369,32 +369,32 @@
       }, 'A full-height wall'))));
     if (on !== true) return out;
     const specs = walls.map(w => P().spec(w));
-    const top = agreed(specs, s => s.top);
-    out.push(row('TOP', chips(
-      chip('AUTO', { ponyTop: 'auto' }, top === 'auto', () => setPony(walls, { top: null },
+    const top = ponyAgreed(specs, s => s.top);
+    out.push(ponyRow('TOP', ponyChips(
+      ponyChip('AUTO', { ponyTop: 'auto' }, top === 'auto', () => setPony(walls, { top: null },
         'PONY WALL TOP AUTO — 3\'-0" over the nosings beside the stair, 3\'-6" level elsewhere.'),
       'The stair beside it sets the top'),
-      chip('MANUAL', { ponyTop: 'manual' }, top === 'manual', () => {
+      ponyChip('MANUAL', { ponyTop: 'manual' }, top === 'manual', () => {
         const auto = walls.filter(w => P().spec(w).top !== 'manual');
         if (!auto.length) return;
-        edit(auto, w => { w.pony = { ...(w.pony || {}), top: 'manual', ...autoEnds(w) }; },
+        ponyEdit(auto, w => { w.pony = { ...(w.pony || {}), top: 'manual', ...autoEnds(w) }; },
           'PONY WALL TOP MANUAL — set the START and END heights (or the SLOPE) below.');
       }, 'Set the heights and the slope by hand'))));
     const L = P().LIMITS;
     if (top === 'auto') {
-      out.push(heightBox('ON STAIRS', agreed(specs, s => s.stairIn), L.stairIn,
+      out.push(heightBox('ON STAIRS', ponyAgreed(specs, s => s.stairIn), L.stairIn,
         v => setPony(walls, { stairIn: v }, `PONY WALL — ${ftIn(v)} over the nosings beside the stair.`), 'stair'));
-      out.push(help(`TOP OVER THE STAIR NOSINGS, SLOPING WITH THE FLIGHT (${ftIn(P().DEFAULTS.stairIn)} HANDRAIL DEFAULT).`));
-      out.push(heightBox('LEVEL', agreed(specs, s => s.guardIn), L.guardIn,
+      out.push(ponyHelp(`TOP OVER THE STAIR NOSINGS, SLOPING WITH THE FLIGHT (${ftIn(P().DEFAULTS.stairIn)} HANDRAIL DEFAULT).`));
+      out.push(heightBox('LEVEL', ponyAgreed(specs, s => s.guardIn), L.guardIn,
         v => setPony(walls, { guardIn: v }, `PONY WALL — ${ftIn(v)} over the floor at the opening and away from the stair.`), 'guard'));
-      out.push(help(`TOP OVER ITS FLOOR AT THE OPENING AND ANYWHERE NOT BESIDE A STAIR (${ftIn(P().DEFAULTS.guardIn)} GUARDRAIL DEFAULT).`));
+      out.push(ponyHelp(`TOP OVER ITS FLOOR AT THE OPENING AND ANYWHERE NOT BESIDE A STAIR (${ftIn(P().DEFAULTS.guardIn)} GUARDRAIL DEFAULT).`));
     } else if (top === 'manual') {
-      out.push(heightBox('START', agreed(specs, s => s.startIn), L.startIn,
+      out.push(heightBox('START', ponyAgreed(specs, s => s.startIn), L.startIn,
         v => setPony(walls, { startIn: v }, `PONY WALL — ${ftIn(v)} at its START.`), 'start'));
-      out.push(heightBox('END', agreed(specs, s => s.endIn), L.endIn,
+      out.push(heightBox('END', ponyAgreed(specs, s => s.endIn), L.endIn,
         v => setPony(walls, { endIn: v }, `PONY WALL — ${ftIn(v)} at its END.`), 'end'));
       if (walls.length === 1) out.push(slopeBox(walls, specs[0]));
-      out.push(help('HEIGHTS OVER ITS OWN FLOOR, STRAIGHT FROM START TO END. UNDER THE FLOOR IS MINUS (-2\'): THAT STRETCH STANDS ON THE FLOOR BELOW. SLOPE 0 IS A LEVEL GUARD.'));
+      out.push(ponyHelp('HEIGHTS OVER ITS OWN FLOOR, STRAIGHT FROM START TO END. UNDER THE FLOOR IS MINUS (-2\'): THAT STRETCH STANDS ON THE FLOOR BELOW. SLOPE 0 IS A LEVEL GUARD.'));
     }
     // HOW IT STANDS NOW.
     if (walls.length === 1) {
@@ -403,7 +403,7 @@
         const floor = pw.level.floorTop;
         const stair = pw.profile.points.some(p => p.stair);
         const drop = pw.profile.minBase < floor - 0.01;
-        out.push(help(`${stair ? 'BESIDE A STAIR. ' : 'NO STAIR BESIDE IT. '}TOP ${ftIn(Math.round((pw.profile.points[0].top - floor) * 96) / 8)}`
+        out.push(ponyHelp(`${stair ? 'BESIDE A STAIR. ' : 'NO STAIR BESIDE IT. '}TOP ${ftIn(Math.round((pw.profile.points[0].top - floor) * 96) / 8)}`
           + ` AT ITS START, ${ftIn(Math.round((pw.profile.points[pw.profile.points.length - 1].top - floor) * 96) / 8)} AT ITS END (OVER ITS FLOOR).`
           + `${drop ? ' BESIDE THE FLIGHT IT STANDS ON THE FLOOR BELOW (BLUE ON THIS PLAN).' : ''}`, 'ponyNow'));
       }
@@ -412,7 +412,7 @@
   };
 
   window.ModelPonyWalls = Object.freeze({
-    all, isPony, paint: paintPonyWalls, profiles, profileOf, panelNodes, decorate, makePony,
+    all: allPony, isPony, paint: paintPonyWalls, profiles, profileOf, panelNodes, decorate, makePony,
     armed, pick: pickChoice, shownHere,
   });
 })();
