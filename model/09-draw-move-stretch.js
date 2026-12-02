@@ -88,6 +88,8 @@
     // A DECK STAIR rides its deck's edge (model/26): dragged along it, never
     // turned or carried by a move of its own.
     if (type === 'deckstair') return [];
+    // A WINDOW WELL rides its foundation wall (model/28) the same way.
+    if (type === 'windowwell') return [];
     if (type === 'roomtag') return [item.at, ...(roomShapeOf(item) || [])].filter(Boolean);
     if (type === 'note') return [item.anchor, item.text].filter(Boolean);
     if (type === 'column') return item.point ? [item.point] : [];
@@ -2274,6 +2276,14 @@
         canvas.setPointerCapture(event.pointerId);
         return;
       }
+      // A WINDOW WELL rides its foundation wall the same way (model/28).
+      const well = selection.length === 1 && selection[0].type === 'windowwell' && window.ModelWindowWells
+        ? selection[0].item : null;
+      if (well) {
+        moveState.drag = { kind: 'windowwell', at, md: { kind: 'windowwell', ...window.ModelWindowWells.moveGrab(well, at) }, moved: false };
+        canvas.setPointerCapture(event.pointerId);
+        return;
+      }
       const set = fixtureSetSlide(at);
       if (set) {
         moveState.drag = set;
@@ -2369,6 +2379,12 @@
     }
     if (d.kind === 'deckstair') {
       window.ModelDeckStairs.dragTo(d.md, at);
+      d.lit = d.md.lit;
+      paint();
+      return;
+    }
+    if (d.kind === 'windowwell') {
+      window.ModelWindowWells.dragTo(d.md, at);
       d.lit = d.md.lit;
       paint();
       return;
@@ -2578,6 +2594,12 @@
     }
     if (d.kind === 'deckstair') {
       if (d.moved) window.ModelDeckStairs.dragEnd(d.md);
+      finishTypedMidDrag();
+      paint();
+      return;
+    }
+    if (d.kind === 'windowwell') {
+      if (d.moved) window.ModelWindowWells.dragEnd(d.md);
       finishTypedMidDrag();
       paint();
       return;

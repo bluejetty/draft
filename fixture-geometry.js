@@ -829,6 +829,7 @@ if (!window.DraftFixtureGeometry) {
   BUILT_IN_KINDS.forEach(kind => { NO_WALL_GAP.add(kind); NO_SIDE_ATTACH.add(kind); });
   const isBuiltIn = fixture => !!fixture && BUILT_IN_KINDS.includes(typeof fixture === 'string' ? fixture : fixture.kind);
   const WOOD_FT = 0.75 / 12;
+  const BUILT_IN_MAX_MIDS = 3;
   const BUILT_IN_DEFAULTS = Object.freeze({
     pantryShelves: Object.freeze([3, 4.5, 6]),
     closetShelves: Object.freeze([6]),
@@ -866,7 +867,36 @@ if (!window.DraftFixtureGeometry) {
     const ends = SHELF_KINDS.includes(kind)
       ? { left: fixture.panelL === true, right: fixture.panelR === true } : { left: false, right: false };
     const endH = shelves.length ? Math.max(...shelves.map(sh => sh.h)) : 0;
-    return { kind, depth, thick, shelves, rod, panelH, ends, endH };
+    // ITS MIDDLE SUPPORTS (jb, 2 Dec 2026: "allow the user to add the
+    // 'vertical 3/4" end peices to seperate the 'shelves' ... allow user to
+    // add "MIDDLE SUPPORT" and divide the space evenly based on how many
+    // middle peices they ask for allow for 0-3"). A pantry's only; each a
+    // board like its side panels, floor to the top shelf, its depth deep.
+    const mids = kind === 'pantryshelf' ? Math.max(0, Math.min(BUILT_IN_MAX_MIDS, Math.round(Number(fixture.mids) || 0))) : 0;
+    return { kind, depth, thick, shelves, rod, panelH, ends, endH, mids };
+  };
+  // WHERE THE MIDDLE SUPPORTS STAND between a run's two ends `a0` < `a1`
+  // (with `in0` / `in1` taken by side panels there): the space between the
+  // ends' inner faces split into equal bays, `n` boards `t` thick between
+  // them. [[b0, b1], ...] in the same measure as a0 / a1.
+  const builtInMiddleSpans = (a0, a1, t, in0, in1, n) => {
+    const lo = a0 + in0, hi = a1 - in1;
+    const bay = (hi - lo - n * t) / (n + 1);
+    if (!(n > 0) || !(bay > 0)) return [];
+    return Array.from({ length: n }, (_, k) => {
+      const b0 = lo + (k + 1) * bay + k * t;
+      return [b0, b0 + t];
+    });
+  };
+  // The shelves' own pieces between the side panels and middle supports:
+  // [[s0, s1], ...] in the same measure.
+  const builtInBays = (a0, a1, t, in0, in1, n) => {
+    const cuts = builtInMiddleSpans(a0, a1, t, in0, in1, n);
+    const out = [];
+    let from = a0 + in0;
+    cuts.forEach(([b0, b1]) => { out.push([from, b0]); from = b1; });
+    out.push([from, a1 - in1]);
+    return out;
   };
   // WHICH END ALONG THE WALL each side panel stands at: the drafter in
   // front of it has the wall's low end on the left when the piece stands on
@@ -985,12 +1015,16 @@ if (!window.DraftFixtureGeometry) {
     if (front) {
       if (parts.ends.left) polys.push(rect(-widthIn / 2, -widthIn / 2 + t, 0, endH));
       if (parts.ends.right) polys.push(rect(widthIn / 2 - t, widthIn / 2, 0, endH));
-    } else if (parts.ends.left || parts.ends.right) {
+      // The middle supports between them, the shelves cut into bays.
+      builtInMiddleSpans(-widthIn / 2, widthIn / 2, t, inL, inR, parts.mids)
+        .forEach(([b0, b1]) => polys.push(rect(b0, b1, 0, endH)));
+    } else if (parts.ends.left || parts.ends.right || parts.mids) {
       polys.push(rect(0, parts.depth * 12, 0, endH));
     }
+    const bays = front ? builtInBays(-widthIn / 2, widthIn / 2, t, inL, inR, parts.mids) : [null];
     parts.shelves.forEach(sh => {
       const top = sh.h * 12;
-      polys.push(front ? rect(-widthIn / 2 + inL, widthIn / 2 - inR, top - t, top) : rect(0, sh.d * 12, top - t, top));
+      bays.forEach(bay => polys.push(front ? rect(bay[0], bay[1], top - t, top) : rect(0, sh.d * 12, top - t, top)));
     });
     if (parts.kind === 'sidepanel') {
       polys.push(front ? rect(-widthIn / 2, widthIn / 2, 0, parts.panelH * 12)
@@ -1023,6 +1057,9 @@ if (!window.DraftFixtureGeometry) {
     builtInFace,
     builtInRunEnds,
     builtInPanelEnds,
+    builtInMiddleSpans,
+    builtInBays,
+    BUILT_IN_MAX_MIDS,
     BUILT_IN_END_KINDS,
     BUILT_IN_OVER_FT,
     builtInEndGrips,

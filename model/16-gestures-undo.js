@@ -542,6 +542,7 @@
     }
     if (hit.type === 'stair') return 'STAIR';
     if (hit.type === 'deckstair') return 'DECK STAIR -- press and drag along the deck (the square at its top carries it by its middle)';
+    if (hit.type === 'windowwell') return 'WINDOW WELL -- press and drag along the wall (it catches a window\'s middle)';
     if (hit.type === 'shape') return 'SHAPE';
     if (hit.type === 'hole') return 'OPENING';
     if (hit.type === 'ground') return 'GROUND';
@@ -683,6 +684,8 @@
     if (activeTool === 'stair') { stairHandPress(at); return; }
     // DECK STAIR (jb, 30 Nov 2026), model/26: one click on a deck's edge.
     if (activeTool === 'deckstair') { window.ModelDeckStairs?.place(at); return; }
+    // WINDOW WELL (jb, 2 Dec 2026), model/28: one click by a foundation wall.
+    if (activeTool === 'windowwell') { window.ModelWindowWells?.place(at); return; }
     if (activeTool === 'cut') { cutPress(at); return; }
     if (activeTool === 'stretch') { stretchPress(at); return; }
     // THE CLASSIC EDITS (18-draft-commands.js): OFFSET, MIRROR, ROTATE
@@ -747,6 +750,15 @@
       const held = window.ModelDeckStairs.grab(at);
       if (held) {
         moveDrag = { kind: 'deckstair', ...held, grab: at, sx: e.clientX, sy: e.clientY, active: false };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    // A PICKED WINDOW WELL (jb, 2 Dec 2026), model/28: slid along its wall.
+    if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelWindowWells) {
+      const held = window.ModelWindowWells.grab(at);
+      if (held) {
+        moveDrag = { kind: 'windowwell', ...held, grab: at, sx: e.clientX, sy: e.clientY, active: false };
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -1256,6 +1268,7 @@
         if (md.kind === 'groundpt') { window.ModelGround.pointDragTo(md, raw); paint(); return; }
         if (md.kind === 'railpost') { window.ModelRailings.postDragTo(md, raw); paint(); return; }
         if (md.kind === 'deckstair') { window.ModelDeckStairs.dragTo(md, raw); paint(); return; }
+        if (md.kind === 'windowwell') { window.ModelWindowWells.dragTo(md, raw); paint(); return; }
         if (md.kind === 'gablewall') { gableWallDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'roofend') { roofEndDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'beamend') {
@@ -1930,6 +1943,14 @@
         paint();
         return;
       }
+      // A WINDOW WELL slid along its wall (model/28), or only pressed.
+      if (md.kind === 'windowwell') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        if (md.active) window.ModelWindowWells.dragEnd(md);
+        paint();
+        return;
+      }
       // A grab that never armed moved nothing, so there is nothing to undo —
       // and a snapshot pushed for it would make one Ctrl+Z do nothing visible.
       if (md.active) {
@@ -2551,6 +2572,12 @@
     // A DECK STAIR slides along its deck's edge (model/26).
     if (selection.length === 1 && selection[0].type === 'deckstair' && window.ModelDeckStairs) {
       if (!window.ModelDeckStairs.nudge(selection[0].item, dx, dz)) sayOnStrip('DECK STAIR: it slides along its deck edge only, and that edge ends there.');
+      paint();
+      return true;
+    }
+    // A WINDOW WELL slides along its wall (model/28).
+    if (selection.length === 1 && selection[0].type === 'windowwell' && window.ModelWindowWells) {
+      if (!window.ModelWindowWells.nudge(selection[0].item, dx, dz)) sayOnStrip('WINDOW WELL: it slides along its wall only, and the wall ends there.');
       paint();
       return true;
     }

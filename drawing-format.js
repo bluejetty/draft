@@ -699,6 +699,7 @@ if (!window.DraftDrawingFormat) {
     if (kind === 'closetshelf' && fixture?.rodOn === false) out.rodOn = false;
     if (WOOD_SHELF_KINDS.includes(kind) && fixture?.panelL === true) out.panelL = true;
     if (WOOD_SHELF_KINDS.includes(kind) && fixture?.panelR === true) out.panelR = true;
+    if (kind === 'pantryshelf' && [1, 2, 3].includes(Number(fixture?.mids))) out.mids = Number(fixture.mids);
     if (kind === 'sidepanel' && pos(fixture?.height) != null) out.height = pos(fixture.height);
     return out;
   };
@@ -1861,6 +1862,14 @@ if (!window.DraftDrawingFormat) {
     const DS = typeof window !== 'undefined' ? window.DraftDeckStairs : null;
     if (!DS) return (Array.isArray(raw) ? raw : []).filter(r => r && typeof r === 'object');
     return DS.cleanList(raw, { levelIds });
+  };
+  // A WINDOW WELL (jb, 2 Dec 2026): the wood box dug in outside a basement
+  // window. window-wells.js owns what one is (DraftWindowWells.clean); a page
+  // without it keeps the list as it came.
+  const windowWells = (raw, levelIds) => {
+    const WW = typeof window !== 'undefined' ? window.DraftWindowWells : null;
+    if (!WW) return (Array.isArray(raw) ? raw : []).filter(r => r && typeof r === 'object');
+    return WW.cleanList(raw, { levelIds });
   };
 
   const stairs = (rawStairs, levelIds) => {
@@ -3568,6 +3577,7 @@ if (!window.DraftDrawingFormat) {
     railings,
     stairs,
     deckStairs,
+    windowWells,
     notes,
     roomTags,
     FLOORING_TYPES,

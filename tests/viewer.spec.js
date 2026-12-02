@@ -1547,6 +1547,36 @@ function allFixturesHouse() {
   return { name: 'fixtures-3d.draft', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(d)) };
 }
 
+// A PANTRY'S MIDDLE SUPPORTS IN 3D (jb, 2 Dec 2026): each a board floor to
+// the top shelf, the shelves cut into bays between them. The pantry here
+// has its LEFT side: 1 side + 3 shelves is 4 boxes; with 2 supports it is
+// 1 side + 2 supports + 3 shelves x 3 bays, 12 boxes.
+test('a pantry shelf\'s MIDDLE SUPPORTs stand in 3D and cut its shelves into bays', async ({ page: p }) => {
+  const v = await openViewer(p, 'plain');
+  await p.setInputFiles('#file', allFixturesHouse());
+  await p.waitForFunction(() => document.body.dataset.loaded);
+  const r = await p.evaluate(() => {
+    const M = window.DraftHouseMesh;
+    const FG = window.DraftFixtureGeometry;
+    const count = mids => {
+      const saved = JSON.parse(JSON.stringify(DraftViewer.state.saved));
+      const f = saved.fixtures.find(x => x.kind === 'pantryshelf');
+      if (mids) f.mids = mids;
+      const g = FG.fixtureGeometry(saved.walls, f);
+      const xs = g.corners.map(q => q.x), zs = g.corners.map(q => q.z);
+      const inBox = q => q.x >= Math.min(...xs) - 0.01 && q.x <= Math.max(...xs) + 0.01 && q.z >= Math.min(...zs) - 0.01 && q.z <= Math.max(...zs) + 0.01;
+      const faces = M.build(saved).faces.filter(face => face.kind === 'fixture' && face.group === 'L3' && face.pts.every(inBox));
+      const ys = faces.flatMap(face => face.pts.map(q => q.y));
+      return { n: faces.length, tall: Math.max(...ys) - Math.min(...ys) };
+    };
+    return { none: count(0), two: count(2) };
+  });
+  expect(v.errors).toEqual([]);
+  expect(r.none.n).toBeGreaterThan(0);
+  expect(r.two.n).toBe(r.none.n * 3);
+  expect(r.two.tall).toBeCloseTo(r.none.tall, 3);
+});
+
 test('every fixture on the plan stands in 3D on its own floor, and none is printed', async ({ page: p }) => {
   const v = await openViewer(p, 'plain');
   await p.setInputFiles('#file', allFixturesHouse());

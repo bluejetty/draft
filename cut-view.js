@@ -2258,6 +2258,51 @@ if (!window.DraftCutView) {
       return { stair, lay, solids: DS.solids(stair, lay), footprint: DS.planParts(stair, lay).footprint };
     }).filter(Boolean);
   };
+  // ── WINDOW WELLS (jb, 2 Dec 2026) ──────────────────────────────────────
+  //
+  // "make it outside deck material make a 1.5" ... box that is open at the
+  // house/window side ... 3ftx3ft", 2" over the ground, its 6" of granular
+  // rock fill topped 4" under the window's foot, a 4" drain pipe down to
+  // the footing tile (window-wells.js). Each laid out from the window it
+  // serves (its wall's floor + its sill, stackWallSpanFt) and the footing
+  // under its wall; the solids are the ones the 3D builds, so every view
+  // draws the same well.
+  const windowWellBuilds = (env, stack) => {
+    const WW = typeof window !== 'undefined' ? window.DraftWindowWells : null;
+    const list = WW && env && typeof env.windowWells === 'function' ? (env.windowWells() || []) : [];
+    if (!list.length || !stack || !stack.foundation) return [];
+    const fdn = stack.foundation;
+    const walls = (env.walls() || []).filter(w => w && w.start && w.end && (w.view || 'plan') === 'foundation');
+    const byId = new Map(walls.map(w => [String(w.id), w]));
+    const fens = typeof env.fenestrations === 'function' ? env.fenestrations() || [] : [];
+    const FO = window.DraftFootingOutline;
+    const cache = {};
+    return list.map(well => {
+      const wall = well && byId.get(String(well.wallId));
+      if (!wall) return null;
+      const f = WW.servedWindow(well, fens);
+      const span = f ? stackWallSpanFt(env, stack, wall, cache) : null;
+      const sill = f && f.sillHeight > 0 ? f.sillHeight : 3;
+      const windowFootFt = f && span ? span.floor + sill : null;
+      // The footing's outside edge past the wall's outside face: centred on
+      // the concrete (footing-outline.js), so half of what it is wider.
+      const bearing = !(Number(wall.baseHeight) > SAME_POINT_FT);
+      let concIn = WW.wallFrame(wall) ? WW.wallFrame(wall).t * 12 : 8;
+      try { const band = FO && FO.concreteBandIn ? FO.concreteBandIn(wall) : null; if (band) concIn = band.to - band.from; } catch (e) { /* the whole wall */ }
+      const fw0 = Number(fdn.footingWidthIn) > 0 ? Number(fdn.footingWidthIn) : 20;
+      const fwIn = String(wall.wallType || '').startsWith('icf') ? Math.max(fw0, 24) : fw0;
+      const outFt = FO && FO.projectionFt ? FO.projectionFt(fwIn, concIn).out : Math.max(0, (fwIn - concIn) / 2) / 12;
+      const lay = WW.layout(well, {
+        gradeFt: Number.isFinite(fdn.grade) ? fdn.grade : 0,
+        windowFootFt,
+        footingBottomFt: bearing && Number.isFinite(fdn.footingBottom) ? fdn.footingBottom : null,
+        footingOutFt: outFt,
+      });
+      const plan = WW.planParts(well, wall, lay);
+      if (!plan) return null;
+      return { well, wall, window: f, lay, solids: WW.solids(well, wall, lay), plan, footprint: plan.footprint };
+    }).filter(Boolean);
+  };
   // Their look on an elevation or a section: the deck's light grey on the
   // wood, the concrete a touch lighter.
   const DECK_STAIR_SHADE = (C, part) => (part === 'pad' ? weight(C.ink, 0.07)
@@ -2701,7 +2746,12 @@ if (!window.DraftCutView) {
     if (typeof env.deckStairs === 'function' && (env.deckStairs() || []).length) {
       try { deckStairs = deckStairBuilds(env, sectionLevelStack(env)).map(b => ({ points: b.footprint })); } catch (e) { deckStairs = []; }
     }
-    [...(env.roofs() || []), ...decks, ...deckStairs].forEach(item => (item.points || []).forEach(pt => {
+    // AND THE WINDOW WELLS, 3 ft out from the concrete (jb, 2 Dec 2026).
+    let wells = [];
+    if (typeof env.windowWells === 'function' && (env.windowWells() || []).length) {
+      try { wells = windowWellBuilds(env, sectionLevelStack(env)).map(b => ({ points: b.footprint })); } catch (e) { wells = []; }
+    }
+    [...(env.roofs() || []), ...decks, ...deckStairs, ...wells].forEach(item => (item.points || []).forEach(pt => {
       const u = pt.x * axis.x + pt.z * axis.z;
       if (Number.isFinite(u)) { uMin = Math.min(uMin, u); uMax = Math.max(uMax, u); }
     }));
@@ -3554,6 +3604,23 @@ if (!window.DraftCutView) {
       floor: buckFloor(c.garage),
     } : null)).filter(Boolean);
     const buckAt = (u) => bucks.find(b => u > b.lo - SAME_POINT_FT && u < b.hi + SAME_POINT_FT) || null;
+    // WHICH WAY ALONG THE CUT IS OUT OF THE HOUSE at a foundation crossing:
+    // the side of its wall the house is not on (window-wells.js
+    // insideSide, ray parity over the house's foundation walls), as the
+    // cut runs. 0 when the cut runs along the wall or neither side is in.
+    const houseFdnWalls = (env.walls() || []).filter(w => w && w.start && w.end && (w.view || 'plan') === 'foundation'
+      && Number(w.levelId) === 1 && !w.endCapOf);
+    const sectionOutsideSign = c => {
+      const WW = window.DraftWindowWells;
+      if (!WW) return 0;
+      const fr = WW.wallFrame(c.wall);
+      if (!fr) return 0;
+      const across = fr.n.x * axis.x + fr.n.z * axis.z;
+      if (Math.abs(across) < 0.2) return 0;
+      const inside = WW.insideSide(c.wall, houseFdnWalls);
+      return inside === 0 ? 0 : (-inside * Math.sign(across));
+    };
+    const sectionTileSays = [];
     fdnCrossings.forEach(c => {
       // THE BUCK COMES OFF THE TOP, so the concrete drawn here is only what is
       // left under it. The slab poured over it fills the rest and is drawn by
@@ -3712,6 +3779,25 @@ if (!window.DraftCutView) {
         const fx = X(mid - fw / 2), fwid = fw * pxPerFt;
         ctx.fillRect(fx, Y(base), fwid, (fdn.footingIn / 12) * pxPerFt);
         ctx.strokeRect(fx, Y(base), fwid, (fdn.footingIn / 12) * pxPerFt);
+        // ── THE FOOTING DRAIN TILE (jb, 2 Dec 2026) ──────────────────────
+        //
+        // The SPECS' 4" perforated tile, "FULL PERIMETER OF FOOTING", lying
+        // on the footing's level against its OUTSIDE edge -- the pipe a
+        // window well drains down to. Not under a garage's frost wall.
+        if (!c.garage) {
+          const side = sectionOutsideSign(c);
+          if (side) {
+            const r = (window.DraftWindowWells ? window.DraftWindowWells.DEFAULTS.tileIn : 4) / 24;
+            const cu = mid + side * (fw / 2 + r), cy = base - fdn.footingIn / 12 + r;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(X(cu), Y(cy), Math.max(1.5, r * pxPerFt), 0, Math.PI * 2);
+            ctx.fillStyle = C.ground; ctx.fill();
+            ctx.lineWidth = 1; ctx.strokeStyle = INK; ctx.stroke();
+            ctx.restore();
+            sectionTileSays.push({ u: Number(cu.toFixed(4)), y: Number(cy.toFixed(4)), r: Number(r.toFixed(4)) });
+          }
+        }
       }
     });
     // ── A WINDOW IN THE CONCRETE (jb, 2 Dec 2026) ─────────────────────────
@@ -3739,6 +3825,7 @@ if (!window.DraftCutView) {
       paintSectionWindow(ctx, X, Y, pxPerFt, c.u, c.width, bot, top, piece.hasSill, piece.hasHead, C, INK, ink,
         { wallTop: span.top, wallFoot: fdn.wallBottom + (Number(c.wall.baseHeight) || 0) });
     });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-drain-tile', JSON.stringify(sectionTileSays));
     // ── THE SLAB STOPS AT THE INSIDE FACE ────────────────────────────────
     //
     // Movie, 14 Oct, reading S2 of the two-storey detached garage: "the slab
@@ -3988,6 +4075,9 @@ if (!window.DraftCutView) {
       ctx.moveTo(X(uHi), Y(fdn.grade)); ctx.lineTo(w - marginR, Y(fdn.grade));
       ctx.stroke();
     }
+    // THE WINDOW WELLS THE LINE CUTS (jb, 2 Dec 2026), over the grade line
+    // they are dug through.
+    drawSectionWindowWells(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK);
 
     // Floor levels: assembly band, then the crossed walls standing on it.
     stack.floors.forEach(level => {
@@ -5265,6 +5355,80 @@ if (!window.DraftCutView) {
       if (cutFaces.length || past.length) says.push({ id: stair.id, cut: cutFaces.map(f => f.part), seen: past.length });
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-deck-stairs', JSON.stringify(says));
+  }
+
+  // ── A WINDOW WELL CUT BY THE SECTION (jb, 2 Dec 2026) ─────────────────
+  //
+  // "sections if they cut through": each of its solids the line passes
+  // through, sliced. The well's open inside is cleared down to the rock
+  // fill (the grade line runs across the hole it is dug in), the fill is
+  // grey and stippled, the drain pipe a strip from the fill down to the
+  // footing tile, and the three 1 1/2" walls the deck's wood, cut.
+  function drawSectionWindowWells(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK) {
+    const WW = window.DraftWindowWells;
+    let builds = [];
+    try { builds = WW ? windowWellBuilds(env, stack) : []; } catch (e) { builds = []; }
+    const says = [];
+    const projU = pt => pt.x * axis.x + pt.z * axis.z;
+    const u0 = projU(cut.startPt);
+    const sA = 0, sB = projU(cut.endPt) - u0;
+    const sLo = Math.min(sA, sB) - 1e-6, sHi = Math.max(sA, sB) + 1e-6;
+    const slice = ring => {
+      const hit = WW.sliceRing(ring, cut.startPt, axis);
+      if (!hit) return null;
+      const a = Math.max(hit[0], sLo), b = Math.min(hit[1], sHi);
+      return b - a > 1e-6 ? [u0 + a, u0 + b] : null;
+    };
+    builds.forEach(b => {
+      const lay = b.lay;
+      const cutParts = [];
+      const hole = slice(b.plan.inside);
+      if (hole && lay.topFt > lay.fillTopFt) {
+        ctx.fillStyle = C.ground;
+        ctx.fillRect(X(hole[0]), Y(lay.topFt + 0.05), (hole[1] - hole[0]) * pxPerFt, (lay.topFt + 0.05 - lay.fillTopFt) * pxPerFt);
+      }
+      const order = { fill: 0, pipe: 1, wall: 2 };
+      b.solids.slice().sort((p, q) => order[p.part] - order[q.part]).forEach(sol => {
+        const span = slice(sol.ring);
+        if (!span) return;
+        const x = X(span[0]), wid = (span[1] - span[0]) * pxPerFt, y = Y(sol.y1), hgt = (sol.y1 - sol.y0) * pxPerFt;
+        ctx.save();
+        ctx.setLineDash([]);
+        if (sol.part === 'fill') {
+          ctx.fillStyle = C.ground; ctx.fillRect(x, y, wid, hgt);
+          ctx.fillStyle = weight(C.ink, 0.12); ctx.fillRect(x, y, wid, hgt);
+          // THE ROCK: a scatter of small stones.
+          ctx.beginPath(); ctx.rect(x, y, wid, hgt); ctx.clip();
+          ctx.fillStyle = weight(C.ink, 0.6);
+          const step = Math.max(3, 0.12 * pxPerFt);
+          for (let gx = x + step / 2; gx < x + wid; gx += step) {
+            for (let gy = y + step / 2; gy < y + hgt; gy += step) {
+              const j = ((Math.round(gx * 7 + gy * 3) % 5) + 5) % 5;
+              ctx.beginPath(); ctx.arc(gx + (j - 2) * 0.6, gy + ((j * 3) % 5 - 2) * 0.6, 0.7 + j * 0.15, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+          ctx.restore(); ctx.save();
+          ctx.lineWidth = 1; ctx.strokeStyle = INK; ctx.strokeRect(x, y, wid, hgt);
+        } else if (sol.part === 'pipe') {
+          ctx.fillStyle = C.ground; ctx.fillRect(x, y, wid, hgt);
+          ctx.lineWidth = 1; ctx.strokeStyle = INK;
+          ctx.beginPath();
+          ctx.moveTo(x, y); ctx.lineTo(x, y + hgt); ctx.moveTo(x + wid, y); ctx.lineTo(x + wid, y + hgt);
+          ctx.moveTo(x, y); ctx.lineTo(x + wid, y);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = C.face; ctx.fillRect(x, y, wid, hgt);
+          ctx.fillStyle = DECK_SHADE(C); ctx.fillRect(x, y, wid, hgt);
+          ctx.lineWidth = 1.25; ctx.strokeStyle = INK; ctx.strokeRect(x, y, wid, hgt);
+        }
+        ctx.restore();
+        cutParts.push(sol.part);
+      });
+      if (cutParts.length) says.push({ id: b.well.id, cut: cutParts, topFt: Number(lay.topFt.toFixed(4)),
+        fillTopFt: Number(lay.fillTopFt.toFixed(4)), bottomFt: Number(lay.bottomFt.toFixed(4)),
+        tileFt: lay.tileFt == null ? null : Number(lay.tileFt.toFixed(4)) });
+    });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-window-wells', JSON.stringify(says));
   }
 
   // ── A DOOR SEEN BEYOND THE CUT (jb, 2 Dec 2026) ───────────────────────
@@ -10943,6 +11107,62 @@ if (!window.DraftCutView) {
           top: Number(top.toFixed(4)), bottom: Number(bottom.toFixed(4)), behindFoundation: behind });
       }
     });
+    // ── THE WINDOW WELLS (jb, 2 Dec 2026) ───────────────────────────────
+    //
+    // "elevations and 3D ... yes". What stands out of the ground -- the 2"
+    // of its three wood walls over grade -- is drawn like the deck's wood,
+    // sorted with the house at its nearest point and clipped off behind a
+    // nearer foundation wall, as a deck stair is. Below grade the box is
+    // dashed, the way the basement window it serves is. A well round the
+    // back of the house (facing away) is not drawn at all.
+    const wellItems = [];
+    const wellSays = [];
+    let wellBuilds = [];
+    try { wellBuilds = windowWellBuilds(env, stack); } catch (e) { wellBuilds = []; }
+    wellBuilds.forEach(b => {
+      const WW = window.DraftWindowWells;
+      const F = b.plan.frame;
+      const facing = F.d.x * dir.x + F.d.z * dir.z;
+      if (facing < -0.05) return;
+      const lay = b.lay;
+      const walls = b.solids.filter(sol => sol.part === 'wall');
+      const over = walls.map(sol => ({ ...sol, y0: Math.max(sol.y0, lay.groundFt) })).filter(sol => sol.y1 - sol.y0 > 1e-4);
+      const pieces = WW.seen(over, proj);
+      pieces.forEach(piece => {
+        wellItems.push({ depth: piece.depth, deck: true, go: () => {
+          ctx.save();
+          clipBehindFoundation(piece.depth);
+          ctx.beginPath();
+          piece.poly.forEach((p, i) => (i ? ctx.lineTo(X(p.u), Y(p.y)) : ctx.moveTo(X(p.u), Y(p.y))));
+          ctx.closePath();
+          ctx.fillStyle = C.face; ctx.fill();
+          ctx.fillStyle = DECK_SHADE(C); ctx.fill();
+          ctx.setLineDash([]); ctx.lineWidth = 0.9; ctx.strokeStyle = INK; ctx.stroke();
+          ctx.restore();
+        } });
+      });
+      // Below grade: the box's outline, dashed, and the fill's top.
+      const whole = { part: 'box', ring: b.plan.outline, y0: lay.bottomFt, y1: Math.min(lay.groundFt, lay.topFt) };
+      const shape = WW.seen([whole], proj)[0];
+      if (shape && whole.y1 - whole.y0 > 0.02) {
+        const lo = Math.min(...shape.poly.map(p => p.u)), hi = Math.max(...shape.poly.map(p => p.u));
+        wellItems.push({ depth: shape.depth, go: () => {
+          ctx.save();
+          ctx.strokeStyle = ink(0.5); ctx.lineWidth = 1; ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(X(lo), Y(whole.y1)); ctx.lineTo(X(lo), Y(whole.y0));
+          ctx.lineTo(X(hi), Y(whole.y0)); ctx.lineTo(X(hi), Y(whole.y1));
+          if (lay.fillTopFt < whole.y1 && lay.fillTopFt > whole.y0) {
+            ctx.moveTo(X(lo), Y(lay.fillTopFt)); ctx.lineTo(X(hi), Y(lay.fillTopFt));
+          }
+          ctx.stroke();
+          ctx.restore();
+        } });
+        wellSays.push({ id: b.well.id, lo: Number(lo.toFixed(3)), hi: Number(hi.toFixed(3)),
+          top: Number(lay.topFt.toFixed(4)), bottom: Number(lay.bottomFt.toFixed(4)), fillTop: Number(lay.fillTopFt.toFixed(4)) });
+      }
+    });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-window-wells-elev', JSON.stringify(wellSays));
     [
       ...wallItems,
       ...roofFills.map(fill => ({ depth: fill.depth, go: () => paintRoof(fill) })),
@@ -10950,6 +11170,7 @@ if (!window.DraftCutView) {
       ...railingItems,
       ...ponyItems,
       ...deckStairItems,
+      ...wellItems,
     ].sort((a, b) => a.depth - b.depth).forEach(item => item.go());
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-deck-stairs-elev', JSON.stringify(deckStairSays));
     if (ctx.canvas && ctx.canvas.setAttribute) {
@@ -12663,6 +12884,7 @@ if (!window.DraftCutView) {
     cutAxis,
     sectionLevelStack,
     deckStairBuilds,
+    windowWellBuilds,
     extendRunsToEaves,
     sectionWallCrossings,
     cutViewExtents,

@@ -2614,6 +2614,13 @@ if (!window.DraftRender2D) {
         ctx.fillStyle = WOOD_PANEL_FILL; ctx.fill();
         ctx.lineWidth = 0.8; ctx.stroke();
       });
+      // ITS MIDDLE SUPPORTS (jb, 2 Dec 2026), drawn as its side panels are.
+      window.DraftFixtureGeometry.builtInMiddleSpans(a0, a1, t, ends.lo ? t : 0, ends.hi ? t : 0, parts.mids || 0)
+        .forEach(([b0, b1]) => {
+          rect(b0, b1, cBack, at(parts.depth));
+          ctx.fillStyle = WOOD_PANEL_FILL; ctx.fill();
+          ctx.lineWidth = 0.8; ctx.stroke();
+        });
     }
     if (parts.rod) {
       const inset = Math.min(2 / 12, (a1 - a0) / 4);
@@ -2630,7 +2637,13 @@ if (!window.DraftRender2D) {
     if (word && pxPerFt > 14 && (a1 - a0) * pxPerFt > 50) {
       const depth = parts.shelves.length ? Math.max(...parts.shelves.map(sh => sh.d)) : 0;
       const off = parts.rod && parts.rod.off < depth ? (parts.rod.off + depth) / 2 : depth / 2;
-      const c = P((a0 + a1) / 2, at(Math.max(off, 0.25)));
+      // In the middle bay, off any MIDDLE SUPPORT standing at the centre.
+      const FGw = window.DraftFixtureGeometry;
+      const endsW = FGw.builtInPanelEnds(fixture);
+      const tw = Math.min(parts.thick, (a1 - a0) / 2);
+      const bays = parts.mids ? FGw.builtInBays(a0, a1, tw, endsW.lo ? tw : 0, endsW.hi ? tw : 0, parts.mids) : [[a0, a1]];
+      const bay = bays[Math.floor((bays.length - 1) / 2)];
+      const c = P((bay[0] + bay[1]) / 2, at(Math.max(off, 0.25)));
       ctx.fillStyle = env.FIXTURE_COLOR;
       ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
