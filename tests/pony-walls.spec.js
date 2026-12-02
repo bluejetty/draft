@@ -55,14 +55,15 @@ const pick = page => page.evaluate(() => {
   paint();
 });
 
-test('hovering WALL offers PONY WALL; it draws a pony wall whose top follows the stair', async ({ page }) => {
+test('hovering WALL offers HANDRAIL; it draws a handrail wall whose top follows the stair', async ({ page }) => {
   const errors = await open(page, HOUSE, '/MODEL.html?left=1&right=0&level=5&view=plan');
   await h.showLeftPane(page, 'build');
   await page.locator('[data-tool-key="wall"]').hover();
   await expect(page.locator('#wall-pop')).toBeVisible();
-  await page.locator('[data-wall-pop-choice="pony"]').click();
+  await expect(page.locator('#wall-pop [data-wall-pop-choice]')).toHaveText(['WALL', 'PONY WALL', 'GUARDRAIL', 'HANDRAIL']);
+  await page.locator('[data-wall-pop-choice="handrail"]').click();
   await expect(page.locator('[data-tool-key="wall"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-tool-key="wall"]')).toHaveAttribute('data-wall-choice', 'pony');
+  await expect(page.locator('[data-tool-key="wall"]')).toHaveAttribute('data-wall-choice', 'handrail');
   await page.evaluate(() => { view.scale = 40; view.cx = -9.5; view.cz = -16; paint(); });
   await page.mouse.click(...await W(page, -13.958, -15.15));
   await page.mouse.click(...await W(page, -5.4167, -15.15));
@@ -84,8 +85,8 @@ test('hovering WALL offers PONY WALL; it draws a pony wall whose top follows the
   // A plain WALL press after it draws a plain wall again.
   await page.locator('[data-tool-key="wall"]').hover();
   await page.locator('[data-wall-pop-choice="wall"]').click();
-  expect(await page.evaluate(() => window.ModelPonyWalls.armed())).toBe(false);
-  await expect(page.locator('[data-tool-key="wall"]')).not.toHaveAttribute('data-wall-choice', 'pony');
+  expect(await page.evaluate(() => window.ModelPonyWalls.armed())).toBe(null);
+  await expect(page.locator('[data-tool-key="wall"]')).not.toHaveAttribute('data-wall-choice', /./);
   const saved = await save(page);
   expect(saved.walls.filter(w => w.pony).length).toBe(1);
   expect(errors).toEqual([]);
@@ -156,7 +157,7 @@ test('OBJ / PROP: TOP MANUAL takes the heights by hand, AUTO puts the stair back
   const errors = await open(page, WITH_PONY(), '/MODEL.html?left=1&right=0&level=5&view=plan');
   await pick(page);
   await h.showLeftPane(page, 'properties');
-  await expect(page.locator('[data-pony-wall="on"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-pony-wall="off"]')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('[data-pony-top="auto"]')).toHaveAttribute('aria-pressed', 'true');
   // LEVEL (the guard part) to 3'-8".
   await page.locator('[data-pony-field="guard"]').fill('3-8');
@@ -251,5 +252,56 @@ test('beside a U stair\'s middle flight it follows the nosings too', async ({ pa
   // Sloped, not flat, and standing on MAIN FL.
   expect(prof.pts[0][1] - prof.pts[prof.pts.length - 1][1]).toBeGreaterThan(4);
   expect(Math.max(...prof.pts.map(q => q[2]))).toBeCloseTo(0, 3);
+  expect(errors).toEqual([]);
+});
+
+// jb, 2 Dec 2026: "should we have GUARDRAIL and HANDRAIL options for walls (as
+// well as PONY WALLS which could be just a short wall they can place anywhere".
+test('PONY WALL and GUARDRAIL stand level on their floor, even beside the stair', async ({ page }) => {
+  const errors = await open(page, HOUSE, '/MODEL.html?left=1&right=0&level=5&view=plan');
+  await h.showLeftPane(page, 'build');
+  await page.evaluate(() => { view.scale = 40; view.cx = -9.5; view.cz = -16; paint(); });
+  const draw = async choice => {
+    await page.locator('[data-tool-key="wall"]').hover();
+    await page.locator(`[data-wall-pop-choice="${choice}"]`).click();
+    await page.mouse.click(...await W(page, -13.958, -15.15));
+    await page.mouse.click(...await W(page, -5.4167, -15.15));
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+  };
+  await draw('pony');
+  let drawn = await ponies(page);
+  expect(drawn[0]).toMatchObject({ topHeight: 3, pony: { top: 'pony' } });
+  let prof = await profileOf(page);
+  prof.pts.forEach(q => { expect(q[1] - prof.floor).toBeCloseTo(3, 3); expect(q[2]).toBeCloseTo(prof.floor, 3); });
+  await page.evaluate(() => { drawing.walls = drawing.walls.filter(w => !w.pony); markDirty(); });
+  await draw('guard');
+  drawn = await ponies(page);
+  expect(drawn[0]).toMatchObject({ topHeight: 3.5, pony: { top: 'guard' } });
+  prof = await profileOf(page);
+  prof.pts.forEach(q => { expect(q[1] - prof.floor).toBeCloseTo(3.5, 3); expect(q[2]).toBeCloseTo(prof.floor, 3); });
+  // OBJ / PROP: the KIND row switches it, and HEIGHT sets a PONY WALL's top.
+  await pick(page);
+  await h.showLeftPane(page, 'properties');
+  await expect(page.locator('[data-pony-top="guard"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-pony-top="pony"]').click();
+  await page.locator('[data-pony-field="pony"]').fill('2-6');
+  await page.locator('[data-pony-field="pony"]').press('Enter');
+  drawn = await ponies(page);
+  expect(drawn[0]).toMatchObject({ topHeight: 2.5, pony: { top: 'pony', ponyIn: 30 } });
+  // HANDRAIL puts the stair back.
+  await page.locator('[data-pony-top="auto"]').click();
+  drawn = await ponies(page);
+  expect(drawn[0].pony.top).toBeUndefined();
+  prof = await profileOf(page);
+  expect(Math.min(...prof.pts.map(q => q[2]))).toBeCloseTo(0, 3);
+  // A FULL WALL turned into a GUARDRAIL in one press.
+  await page.locator('[data-pony-wall="off"]').click();
+  expect((await ponies(page)).length).toBe(0);
+  await page.locator('[data-pony-top="guard"]').click();
+  expect((await ponies(page))[0]).toMatchObject({ topHeight: 3.5, pony: { top: 'guard' } });
+  // Saved and read back.
+  const saved = await save(page);
+  expect(saved.walls.filter(w => w.pony).map(w => w.pony)).toEqual([{ top: 'guard' }]);
   expect(errors).toEqual([]);
 });

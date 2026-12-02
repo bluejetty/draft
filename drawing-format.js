@@ -1166,8 +1166,8 @@ if (!window.DraftDrawingFormat) {
     const P = typeof window !== 'undefined' ? window.DraftPonyWalls : null;
     if (P && typeof P.clean === 'function') return P.clean(raw);
     const out = {};
-    if (raw.top === 'manual') out.top = 'manual';
-    ['stairIn', 'guardIn', 'startIn', 'endIn'].forEach(key => {
+    if (['manual', 'guard', 'pony'].includes(raw.top)) out.top = raw.top;
+    ['stairIn', 'guardIn', 'ponyIn', 'startIn', 'endIn'].forEach(key => {
       const n = Number(raw[key]);
       if (raw[key] !== null && raw[key] !== '' && Number.isFinite(n) && Math.abs(n) <= 240) out[key] = n;
     });

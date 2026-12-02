@@ -1060,7 +1060,7 @@
      shows it beside the key, and so does a press on a tablet. WALL is the
      WALL tool as it always was; PONY WALL is the WALL tool drawing half
      walls whose top the stair beside them sets (model/27-pony-walls.js). -->
-<div id="wall-pop" data-wall-pop role="menu" hidden aria-label="Wall or pony wall">
+<div id="wall-pop" data-wall-pop role="menu" hidden aria-label="Wall, pony wall, guardrail or handrail">
   <button type="button" data-wall-pop-choice="wall" role="menuitem"
     title="WALL — draw a wall">
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"
@@ -1071,14 +1071,33 @@
     <span>WALL</span>
   </button>
   <button type="button" data-wall-pop-choice="pony" role="menuitem"
-    title="PONY WALL — a half wall: 3'-0&quot; over the stair nosings beside a flight, 3'-6&quot; level at the opening and anywhere else">
+    title="PONY WALL — a short wall anywhere, level at 3'-0&quot; over its floor (OBJ / PROP sets the height)">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="4" y="12" width="16" height="9"></rect>
+      <path d="M4 16.5h16M12 12v4.5M8 16.5v4.5M16 16.5v4.5" stroke-width="1"></path>
+    </svg>
+    <span>PONY WALL</span>
+  </button>
+  <button type="button" data-wall-pop-choice="guard" role="menuitem"
+    title="GUARDRAIL — a half wall level at 3'-6&quot; over its floor, stair or no stair">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="4" y="8" width="16" height="13"></rect>
+      <path d="M2 21h20" stroke-width="1"></path>
+      <path d="M2 8h2M20 8h2" stroke-width="1" stroke-dasharray="1 1"></path>
+    </svg>
+    <span>GUARDRAIL</span>
+  </button>
+  <button type="button" data-wall-pop-choice="handrail" role="menuitem"
+    title="HANDRAIL — beside a stair, 3'-0&quot; over the nosings sloping with the flight; 3'-6&quot; level past it at the opening">
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"
       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M3 21V16L15 7H21V21Z"></path>
       <path d="M3 21h18" stroke-width="1"></path>
       <path d="M6 21v-3h3v-3h3v-3h3" stroke-width="1" stroke-dasharray="2 1.5"></path>
     </svg>
-    <span>PONY WALL</span>
+    <span>HANDRAIL</span>
   </button>
 </div>
 <!-- THE CEILING KEY'S POP-UP (jb, 29 Nov 2026: "FLAT, TRAYS, VAULTS").

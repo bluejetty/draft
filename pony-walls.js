@@ -19,10 +19,14 @@
 // reader that knows nothing of pony walls still sees a guard-high wall.
 // Everything below is how the ones that do know draw its top.
 //
-//   pony.top   'auto'    (default) the stair beside it sets the top:
-//                        along a flight, `stairIn` (3'-0") over the
+//   pony.top   'auto'    (default) HANDRAIL: the stair beside it sets the
+//                        top: along a flight, `stairIn` (3'-0") over the
 //                        nosings; anywhere else, `guardIn` (3'-6") over
 //                        its own floor, level.
+//              'guard'   GUARDRAIL: `guardIn` (3'-6") over its own floor,
+//                        level all along, stair or no stair.
+//              'pony'    PONY WALL: a short wall anywhere, `ponyIn` (3'-0")
+//                        over its own floor, level.
 //              'manual'  the drafter's: `startIn` at its start, `endIn` at
 //                        its end, straight between (heights over its own
 //                        floor; under the floor is negative).
@@ -30,7 +34,10 @@
 // WHERE IT STANDS: on its own floor, except BESIDE A FLIGHT GOING DOWN from
 // that floor, where it stands on the floor the flight lands on and climbs
 // with the stair -- one wall on two levels, drawn once on the upper one (jb's
-// pick, 2 Dec 2026). A flight coming UP to its floor from below leaves it on
+// pick, 2 Dec 2026). A GUARDRAIL or a PONY WALL stands on its own floor
+// always (jb, 2 Dec 2026: "should we have GUARDRAIL and HANDRAIL options for
+// walls (as well as PONY WALLS which could be just a short wall they can place
+// anywhere"). A flight coming UP to its floor from below leaves it on
 // its own floor, its top following the nosings above it.
 //
 // PURE: plain data in, plain data out. What a stair's nosings are and where
@@ -38,11 +45,13 @@
 // asks railings.js the same way the railings do).
 if (!window.DraftPonyWalls) {
 (() => {
-  const DEFAULTS = Object.freeze({ stairIn: 36, guardIn: 42, typeId: 'stud_2x4' });
+  const DEFAULTS = Object.freeze({ stairIn: 36, guardIn: 42, ponyIn: 36, typeId: 'stud_2x4' });
   // THE SPANS A TYPED NUMBER MAY TAKE, inches. A manual height may run down
   // under the floor (the part beside the flight below) to a storey and more.
-  const LIMITS = Object.freeze({ stairIn: [12, 96], guardIn: [12, 96], startIn: [-240, 240], endIn: [-240, 240] });
-  const TOPS = Object.freeze(['auto', 'manual']);
+  const LIMITS = Object.freeze({ stairIn: [12, 96], guardIn: [12, 96], ponyIn: [6, 96], startIn: [-240, 240], endIn: [-240, 240] });
+  const TOPS = Object.freeze(['auto', 'guard', 'pony', 'manual']);
+  // What each is called on the page.
+  const NAMES = Object.freeze({ auto: 'HANDRAIL', guard: 'GUARDRAIL', pony: 'PONY WALL', manual: 'MANUAL' });
   const GUARD_FT = DEFAULTS.guardIn / 12;
   // How far off a flight's side its run still counts as beside it: a wall's
   // centre line sits half its own thickness and a little off the stringer.
@@ -69,7 +78,7 @@ if (!window.DraftPonyWalls) {
   const spec = wall => {
     const p = (wall && wall.pony) || {};
     const out = { top: TOPS.includes(p.top) ? p.top : 'auto', stairIn: DEFAULTS.stairIn, guardIn: DEFAULTS.guardIn,
-      startIn: DEFAULTS.guardIn, endIn: DEFAULTS.guardIn };
+      ponyIn: DEFAULTS.ponyIn, startIn: DEFAULTS.guardIn, endIn: DEFAULTS.guardIn };
     Object.keys(LIMITS).forEach(key => { const v = within(key, p[key]); if (v != null) out[key] = v; });
     return out;
   };
@@ -91,6 +100,11 @@ if (!window.DraftPonyWalls) {
   //                            its floor beside p, or null
   //   ask.upNosingFt(p, dir)   of a flight coming UP to its floor, or null
   const heightsAt = (w, s, ask, t) => {
+    // GUARDRAIL and PONY WALL: level on its own floor, no stair asked.
+    if (s.top === 'guard' || s.top === 'pony') {
+      const floorFt = Number(ask.floorFt) || 0;
+      return { top: floorFt + (s.top === 'guard' ? s.guardIn : s.ponyIn) / 12, base: floorFt, stair: false };
+    }
     const p = pointAt(w, t);
     const dir = dirOf(w);
     const floorFt = Number(ask.floorFt) || 0;
@@ -199,8 +213,16 @@ if (!window.DraftPonyWalls) {
     return own || passes ? out : [];
   };
 
+  // THE `topHeight` A READER THAT KNOWS NOTHING OF PONY WALLS SEES, feet.
+  const plainTopFt = wall => {
+    const s = spec(wall);
+    if (s.top === 'pony') return s.ponyIn / 12;
+    if (s.top === 'manual') return Math.max(s.startIn, s.endIn, 1) / 12;
+    return s.guardIn / 12;
+  };
+
   window.DraftPonyWalls = Object.freeze({
-    DEFAULTS, LIMITS, TOPS, GUARD_FT, REACH_FT,
+    DEFAULTS, LIMITS, TOPS, NAMES, GUARD_FT, REACH_FT, plainTopFt,
     isPony, clean, spec, lengthOf, pointAt, dirOf, heightsAt, profile, along, planPieces,
   });
 })();
