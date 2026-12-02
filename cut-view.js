@@ -3316,6 +3316,7 @@ if (!window.DraftCutView) {
           if (profile.length < 2) return;
           profiles.push(profile);
           roofChords.push({
+            roof,
             u0: profile[0].u, u1: profile[profile.length - 1].u, elev: base, shift: roofHeelShiftFt(roof),
             profile, overhang: Number(roof.overhang) || 0, fascia: roofFasciaFt(roof),
             // Each end's own overhang, along the cut: the overhang of the
@@ -3432,6 +3433,92 @@ if (!window.DraftCutView) {
       const t = Math.abs(span) < SAME_POINT_FT ? 0 : (u - uA) / span;
       return { x: cut.startPt.x + (cut.endPt.x - cut.startPt.x) * t,
         z: cut.startPt.z + (cut.endPt.z - cut.startPt.z) * t };
+    };
+    // ── A GABLE-END WALL THE CUT SLICES CLIMBS TO THE ROOF (jb, 2 Dec 2026)
+    //
+    // TIMBER S4, a cut running with the ridge: "at the back you should see a
+    // gable wall extend up from 2nd floor wall". Every wall the cut slices
+    // stopped at its plate, so the gable triangle -- wall, as the elevation
+    // has long drawn it -- left sky between the plate and the roof.
+    //
+    // NOW A WALL UNDER A GABLE EDGE goes on up to the underside of the top
+    // chord where the cut slices it: a wall running along the edge, within
+    // the edge's own overhang and a foot of it, on the last storey there (no
+    // wall of a storey above standing on it), under a gable that is not
+    // switched off. The roof's height is the roof line this section draws.
+    const roofLineAt = u => {
+      const lit = roofSamples;
+      for (let i = 0; i + 1 < lit.length; i += 1) {
+        const a = lit[i], b = lit[i + 1];
+        if (a.elev == null || b.elev == null) continue;
+        const lo = Math.min(a.u, b.u), hi = Math.max(a.u, b.u);
+        if (u < lo - 1e-6 || u > hi + 1e-6) continue;
+        if (hi - lo < 1e-9) return Math.max(a.elev, b.elev);
+        return a.elev + (b.elev - a.elev) * ((u - a.u) / (b.u - a.u));
+      }
+      return null;
+    };
+    const profileAt = (prof, u) => {
+      if (!prof || !prof.length) return null;
+      const lo = Math.min(prof[0].u, prof[prof.length - 1].u), hi = Math.max(prof[0].u, prof[prof.length - 1].u);
+      const q = Math.max(lo, Math.min(hi, u));
+      for (let i = 0; i + 1 < prof.length; i += 1) {
+        const a = prof[i], b = prof[i + 1];
+        if (q < Math.min(a.u, b.u) - 1e-6 || q > Math.max(a.u, b.u) + 1e-6) continue;
+        return Math.abs(b.u - a.u) < 1e-9 ? Math.max(a.rise, b.rise) : a.rise + (b.rise - a.rise) * ((q - a.u) / (b.u - a.u));
+      }
+      return null;
+    };
+    const roofEdgeKind = (roof, k) => {
+      const kind = roof.edges?.[k];
+      if (kind !== 'joint') return kind;
+      const pts = roof.points, a = pts[k], b = pts[(k + 1) % pts.length];
+      return roofs.some(other => other !== roof && (other.points || []).some((p, j, arr) => {
+        const seg = { start: p, end: arr[(j + 1) % arr.length] };
+        return geo().pointToSegment(a, seg).d < 0.1 && geo().pointToSegment(b, seg).d < 0.1;
+      })) ? 'joint' : 'gable';
+    };
+    const allWalls = typeof env.walls === 'function' ? env.walls() || [] : [];
+    const sectionGableSays = [];
+    const gableTopOf = (crossing, level) => {
+      const wall = crossing.wall;
+      if (!wall || !wall.start || !wall.end || (wall.view || 'plan') !== 'plan' || crossing.garage) return null;
+      const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+      if (!(len > SAME_POINT_FT)) return null;
+      const wx = (wall.end.x - wall.start.x) / len, wz = (wall.end.z - wall.start.z) / len;
+      const pt = ptAtU(crossing.u);
+      // A storey above standing on this wall: no triangle, a floor.
+      const above = allWalls.some(w => w !== wall && (w.view || 'plan') === 'plan' && w.start && w.end
+        && (() => { const lv = stack.floors.find(l => Number(l.id) === Number(w.levelId)); return lv && lv.floorTop > level.floorTop + 0.5; })()
+        && geo().pointToSegment(pt, w).d <= 1);
+      if (above) return null;
+      const gableRoof = roofs.find(roof => {
+        const pts = roof.points || [];
+        const n = pts.length;
+        if (n < 3) return false;
+        return pts.some((a, k) => {
+          if (roofEdgeKind(roof, k) !== 'gable' || geo().roofGableOpen(roof, k)) return false;
+          const b = pts[(k + 1) % n];
+          const el = Math.hypot(b.x - a.x, b.z - a.z);
+          if (!(el > SAME_POINT_FT)) return false;
+          const ex = (b.x - a.x) / el, ez = (b.z - a.z) / el;
+          if (Math.abs(ex * wz - ez * wx) > 0.05) return false;
+          const v = Array.isArray(roof.edgeOverhang) ? Number(roof.edgeOverhang[k]) : NaN;
+          const reach = (Number.isFinite(v) ? v : Number(roof.overhang) || 0) + 1;
+          const off = Math.abs((pt.x - a.x) * ez - (pt.z - a.z) * ex);
+          const along = (pt.x - a.x) * ex + (pt.z - a.z) * ez;
+          return off <= reach && along >= -reach && along <= el + reach;
+        });
+      });
+      if (!gableRoof) return null;
+      // THE GABLE'S OWN ROOF, read at the wall (or at its end, when the
+      // wall stands just past it): a lower porch roof run in under the
+      // gable is not what the wall climbs to.
+      const chord = roofChords.find(c => c.roof === gableRoof);
+      const line = chord ? profileAt(chord.profile, crossing.u) : roofLineAt(crossing.u);
+      if (line == null) return null;
+      const top = line - ROOF_CHORD_IN / 12;
+      return top > level.wallTop + SAME_POINT_FT ? top : null;
     };
     // ── WHERE THE CUT PASSES A GARAGE DOOR, THE CONCRETE IS BUCKED OUT ──
     //
@@ -4020,10 +4107,15 @@ if (!window.DraftCutView) {
         });
       }
       crossings.filter(c => c.wall.levelId === level.id && (c.wall.view || 'plan') === 'plan')
-        .forEach(c => drawSectionWall(env, ctx, X, Y, pxPerFt, c, level, { ...(opts || {}), stackedPieces }, C, fdn));
+        .forEach(c => {
+          const gableTop = gableTopOf(c, level);
+          if (gableTop != null) sectionGableSays.push({ id: c.wall.id, u: Number(c.u.toFixed(3)), top: Number(gableTop.toFixed(4)), plate: Number(level.wallTop.toFixed(4)) });
+          drawSectionWall(env, ctx, X, Y, pxPerFt, c, level, { ...(opts || {}), stackedPieces, gableTop }, C, fdn);
+        });
     });
 
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-decks', JSON.stringify(sectionDeckSays));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-gable-walls', JSON.stringify(sectionGableSays));
 
     // THE STAIRS THE CUT PASSES THROUGH, with their rails (Movie, 7 Oct: "i
     // will need them to also display on the SECTIONS when i make cuts" --
@@ -5950,7 +6042,8 @@ if (!window.DraftCutView) {
     const bottom = crossing.garage && fdn
       ? garageBearing(env, fdn, crossing.garage)
       : level.floorTop;
-    const top = level.wallTop;
+    // A gable-end wall climbs to its roof (gableTopOf, jb 2 Dec 2026).
+    const top = opts && Number.isFinite(opts.gableTop) ? opts.gableTop : level.wallTop;
     // A TALL WALL (jb, 1 Dec 2026; geometry-2d tallWallSpans): where its
     // floor's opening runs out through the wall there is no floor under it,
     // and the wall goes on down through the floor package to the plate or
