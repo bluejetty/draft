@@ -151,3 +151,56 @@ test('with BG off the same press stays where it was pressed', async ({ page }) =
   const [, z] = await startNearCorner(page, at);
   expect(z).toBe(0.05);
 });
+
+// THE BACKGROUND'S FLOOR CORNERS SNAP TOO (jb, 2 Dec 2026: "can i make the
+// background corners snap for positioning walls etc"). The main floor's own
+// FLOOR LAYOUT lit as BG behind its walls plan: a floor outline clear of
+// every wall, whose corner caught nothing -- only a BG wall's ends did.
+const FLOOR = { id: 'f1', levelId: 3, view: 'floor', points: [
+  { x: 10, y: 0, z: 5 }, { x: 20, y: 0, z: 5 }, { x: 20, y: 0, z: 15 }, { x: 10, y: 0, z: 15 }] };
+async function openWithFloor(page, lit) {
+  page.__errors = [];
+  page.on('pageerror', err => page.__errors.push(String(err)));
+  await h.openModel(page, { webgl: false });
+  await page.evaluate(async ({ bucket, f, lit }) => {
+    localStorage.setItem('draft-bg-layers', JSON.stringify(lit));
+    await window.SharedFileStore.saveSharedFile(
+      new File([JSON.stringify(f)], 'drawing.json', { type: 'application/json' }), bucket);
+  }, { bucket: BUCKET, f: { ...drawing(), floors: [FLOOR] }, lit });
+  await page.goto('/MODEL.html?level=3&view=plan');
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await page.keyboard.press('0');
+  await page.waitForTimeout(200);
+  return h.planFrame(page);
+}
+async function wallFrom(page, at, from, to) {
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.keyboard.press('w');
+  await expect(page.locator('[data-tool-key="wall"]')).toHaveAttribute('aria-pressed', 'true');
+  for (const pt of [from, to]) {
+    await page.mouse.move(...at(...pt));
+    await page.waitForTimeout(60);
+    await page.mouse.click(...at(...pt));
+    await page.waitForTimeout(60);
+  }
+  await page.keyboard.press('Escape');
+  await page.locator('#save').click();
+  await h.waitForSaved(page);
+  const d = await h.savedDrawing(page);
+  const drawn = d.walls.find(w => !/^[mu]\d$/.test(w.id));
+  expect(drawn, 'a wall was drawn').toBeTruthy();
+  return drawn;
+}
+const r3 = v => Number(v.toFixed(3));
+
+test('the background floor\'s corner snaps: a wall started by it lands on it', async ({ page }) => {
+  const { at } = await openWithFloor(page, ['3:floor']);
+  const drawn = await wallFrom(page, at, [10.06, 5.05], [10.06, 12]);
+  expect([r3(drawn.start.x), r3(drawn.start.z)]).toEqual([10, 5]);
+});
+
+test('with the floor layout not lit as BG, the same press is not pulled to it', async ({ page }) => {
+  const { at } = await openWithFloor(page, []);
+  const drawn = await wallFrom(page, at, [10.06, 5.05], [10.06, 12]);
+  expect(r3(drawn.start.z)).toBe(5.05);
+});

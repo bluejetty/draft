@@ -1619,6 +1619,11 @@
     bgWalls().forEach(w => [w.start, w.end].forEach(v => {
       if (v && !out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
     }));
+    // AND THE BG LAYERS' FLOOR AND ROOF CORNERS AND LINE ENDS (jb, 2 Dec
+    // 2026: "can i make the background corners snap"; model/01 bgSnapPoints).
+    bgSnapPoints().forEach(v => {
+      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+    });
     // AND EVERY COLUMN'S CENTRE (jb, 19 Nov 2026: "make the column node a
     // snappoint for the walls (also lines shapes etc)") -- each post this
     // plan draws, and on the FOUNDATION view its pad's corners
