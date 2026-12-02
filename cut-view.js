@@ -1487,6 +1487,29 @@ if (!window.DraftCutView) {
     return merged;
   }
 
+  // The cut carried on past both its ends far enough to clear `pts`, the
+  // same line, so u along it reads the same.
+  function longCut(cut, pts) {
+    const a = cut.startPt, b = cut.endPt;
+    const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+    const reach = (pts || []).reduce((m, q) => Math.max(m, Math.hypot(q.x - a.x, q.z - a.z),
+      Math.hypot(q.x - b.x, q.z - b.z)), 0) + 1;
+    return { ...cut,
+      startPt: { ...a, x: a.x - ux * reach, z: a.z - uz * reach },
+      endPt: { ...b, x: b.x + ux * reach, z: b.z + uz * reach } };
+  }
+
+  // A deck's runs on a section: where the line, carried on past its ends,
+  // lies over the deck, keeping each run the drawn line itself touches. The
+  // cut's end stops the house, not the deck it reaches out onto.
+  function deckRuns(cut, axis, deck) {
+    const drawn = floorRuns(cut, axis, [deck]);
+    if (!drawn.length) return [];
+    return floorRuns(longCut(cut, deck.points), axis, [deck])
+      .filter(run => drawn.some(d => d.max >= run.min - SAME_POINT_FT && d.min <= run.max + SAME_POINT_FT));
+  }
+
   // Where the cut segment crosses a wall centreline: the position along the
   // viewer's horizontal axis, the wall, and how far along the wall it lands
   // (for reading fenestrations at the crossing).
@@ -3789,8 +3812,18 @@ if (!window.DraftCutView) {
         const top = level.floorTop - spec.dropFt;
         const holes = typeof env.floorOpenings === 'function'
           ? (env.floorOpenings(deck.id) || []).filter(hole => (hole.points || []).length >= 3) : [];
-        const runs = floorRuns(cut, axis, [deck]);
-        (holes.length ? subtractRuns(runs, floorRuns(cut, axis, holes)) : runs).forEach(span => {
+        // THE WHOLE DECK, NOT WHERE THE LINE HAPPENS TO STOP (jb, 2 Dec
+        // 2026, TIMBER S1 and S3: "the deck at the back for section doesn't
+        // show the deck all the way"). A cut drawn across the house often
+        // ends a foot or two out over the deck, and the band stopped there
+        // while the deck's railing, its stair and its piers -- drawn as seen,
+        // not clipped at the line's end -- ran on out to the deck's edge. So
+        // a deck the line reaches is read along the line carried on past
+        // both ends, and every run of it that the drawn line touches is
+        // drawn whole. A deck the line never reaches stays off.
+        const runs = deckRuns(cut, axis, deck);
+        const holeRuns = holes.length ? floorRuns(longCut(cut, deck.points), axis, holes) : [];
+        (holes.length ? subtractRuns(runs, holeRuns) : runs).forEach(span => {
           if (span.max - span.min <= 0.1) return;
           const x = X(span.min), wid = (span.max - span.min) * pxPerFt;
           const tall = spec.thickFt * pxPerFt;
