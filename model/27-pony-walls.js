@@ -117,26 +117,38 @@
     }
   };
 
-  // ── THE WALL KEY'S POP-UP: WALL, PONY WALL ──────────────────────────────
+  // ── THE WALL KEY'S POP-UP: WALL, PONY WALL, GUARDRAIL, HANDRAIL ─────────
   // The FLOOR key's pop-up is the pattern (model/14): hovering shows it, it
   // goes when the pointer leaves the key and the pop-up both, on Esc, or on a
   // press anywhere else; on a tablet a press on the key puts it up.
-  // PONY WALL rides the WALL tool: the walls it draws carry `pony`.
-  let ponyArmed = false;
-  const armed = () => ponyArmed && activeTool === 'wall';
+  // The three short walls ride the WALL tool: the walls it draws carry
+  // `pony`, its `top` the kind (jb, 2 Dec 2026: "should we have GUARDRAIL and
+  // HANDRAIL options for walls (as well as PONY WALLS which could be just a
+  // short wall they can place anywhere"). Pop-up choice -> pony.top.
+  const KIND_OF_CHOICE = { pony: 'pony', guard: 'guard', handrail: 'auto' };
+  const CHOICE_OF_KIND = { pony: 'pony', guard: 'guard', auto: 'handrail' };
+  let armedKind = null;
+  const KIND_SAYS = {
+    pony: 'PONY WALL — a short wall anywhere, level at 3\'-0" over its floor. OBJ / PROP sets its height.',
+    guard: 'GUARDRAIL — a half wall level at 3\'-6" over its floor, stair or no stair.',
+    auto: 'HANDRAIL — draw it beside the stair: its top follows the nosings at 3\'-0" '
+      + '(down to the floor below beside a flight going down), level at 3\'-6" past the stair.',
+  };
+  const ponyArmed = () => !!armedKind;
+  const armed = () => (armedKind && activeTool === 'wall' ? armedKind : null);
   const pop = document.getElementById('wall-pop');
   const wallKey = () => document.querySelector('[data-tool-key="wall"]');
   let popTimer = null;
   const markChoice = () => {
     const key = wallKey();
-    if (key) { if (armed()) key.dataset.wallChoice = 'pony'; else delete key.dataset.wallChoice; }
+    const now = armed() ? CHOICE_OF_KIND[armed()] : 'wall';
+    if (key) { if (armed()) key.dataset.wallChoice = now; else delete key.dataset.wallChoice; }
     pop?.querySelectorAll('[data-wall-pop-choice]').forEach(btn => {
-      const lit = activeTool === 'wall' && (btn.dataset.wallPopChoice === 'pony') === ponyArmed;
-      btn.classList.toggle('lit', lit);
+      btn.classList.toggle('lit', activeTool === 'wall' && btn.dataset.wallPopChoice === now);
     });
   };
   toolListeners.push(next => {
-    if (next !== 'wall') ponyArmed = false;
+    if (next !== 'wall') armedKind = null;
     markChoice();
   });
   const closePop = () => { clearTimeout(popTimer); if (pop && !pop.hidden) pop.hidden = true; };
@@ -161,12 +173,9 @@
       return;
     }
     if (activeTool !== 'wall') setTool('wall');
-    ponyArmed = choice === 'pony';
+    armedKind = KIND_OF_CHOICE[choice] || null;
     markChoice();
-    sayOnStrip(ponyArmed
-      ? 'PONY WALL — draw it like a wall. Beside a stair its top follows the nosings at 3\'-0"; '
-        + 'anywhere else it is level at 3\'-6". OBJ / PROP sets it by hand.'
-      : 'WALL — click the corners, ENTER or a right click to end.');
+    sayOnStrip(KIND_SAYS[armedKind] || 'WALL — click the corners, ENTER or a right click to end.');
     paint();
   };
   if (pop) {
@@ -192,7 +201,7 @@
       if (e.pointerType === 'touch') setTimeout(openPop, 0); else closePop();
     });
     document.addEventListener('click', e => {
-      if (overKey(e)) { ponyArmed = false; setTimeout(markChoice, 0); }
+      if (overKey(e)) { armedKind = null; setTimeout(markChoice, 0); }
     }, true);
     window.addEventListener('pointerdown', e => {
       if (pop.hidden || pop.contains(e.target) || overKey(e)) return;
@@ -206,9 +215,9 @@
   // ── A WALL DRAWN WHILE PONY WALL IS UP ──────────────────────────────────
   // model/08 commitDrawnPiece hands each new wall here. Its height and type
   // are its own (`own`), so a MAIN WALLS change to the storey leaves it be.
-  const makePony = wall => {
-    wall.pony = {};
-    wall.topHeight = P() ? P().GUARD_FT : 3.5;
+  const makePony = (wall, kind = 'auto') => {
+    wall.pony = kind && kind !== 'auto' ? { top: kind } : {};
+    wall.topHeight = P() ? P().plainTopFt(wall) : 3.5;
     wall.wallType = PONY_TYPE();
     delete wall.widthIn;
     const own = new Set(Array.isArray(wall.own) ? wall.own : []);
@@ -216,7 +225,7 @@
     wall.own = [...own];
     return wall;
   };
-  const decorate = wall => (armed() && wall ? makePony(wall) : wall);
+  const decorate = wall => (armed() && wall ? makePony(wall, armed()) : wall);
 
   // ── OBJ / PROP ──────────────────────────────────────────────────────────
   const refresh = () => {
@@ -236,6 +245,7 @@
     const next = { ...(w.pony || {}), ...patch };
     Object.keys(next).forEach(k => { if (next[k] == null) delete next[k]; });
     w.pony = next;
+    w.topHeight = P().plainTopFt(w);
   }, said);
   const ponyRow = (label, ...kids) => {
     const r = document.createElement('div');
@@ -349,13 +359,24 @@
     if (!walls.length || !P()) return [];
     const out = [];
     const on = ponyAgreed(walls, isPony);
-    out.push(ponyRow('PONY WALL', ponyChips(
-      ponyChip('ON', { ponyWall: 'on' }, on === true, () => {
-        const off = walls.filter(w => !isPony(w));
-        if (!off.length) return;
-        ponyEdit(off, makePony, 'PONY WALL — its top follows the stair beside it (3\'-0" over the nosings), 3\'-6" level elsewhere.');
-      }, 'A half wall: 3\'-0" over the stair nosings beside a flight, 3\'-6" level anywhere else'),
-      ponyChip('OFF', { ponyWall: 'off' }, on === false, () => {
+    const specs = walls.map(w => (isPony(w) ? P().spec(w) : null));
+    const top = on === true ? ponyAgreed(specs, s => s.top) : null;
+    // ONE ROW, WHAT THE WALL IS: a full wall, or one of the short ones.
+    const toKind = kind => {
+      const change = walls.filter(w => !isPony(w) || P().spec(w).top !== kind);
+      if (!change.length) return;
+      ponyEdit(change, w => {
+        if (!isPony(w)) makePony(w, kind === 'manual' ? 'auto' : kind);
+        const extra = kind === 'manual' ? autoEnds(w) : {};
+        const next = { ...(w.pony || {}), ...extra };
+        if (kind === 'auto') delete next.top; else next.top = kind;
+        w.pony = next;
+        w.topHeight = P().plainTopFt(w);
+      }, KIND_SAYS[kind] || 'MANUAL — set the START and END heights (or the SLOPE) below.');
+    };
+    const kindChip = (kind, title) => ponyChip(P().NAMES[kind], { ponyTop: kind }, top === kind, () => toKind(kind), title);
+    out.push(ponyRow('KIND', ponyChips(
+      ponyChip('FULL WALL', { ponyWall: 'off' }, on === false, () => {
         const ponies = walls.filter(isPony);
         if (!ponies.length) return;
         ponyEdit(ponies, w => {
@@ -366,27 +387,27 @@
             if (!w.own.length) delete w.own;
           }
         }, 'A full wall again, at its storey\'s height.');
-      }, 'A full-height wall'))));
+      }, 'A full-height wall'),
+      kindChip('pony', 'A short wall anywhere, level at the height you set (3\'-0" to start)'),
+      kindChip('guard', 'A half wall level at 3\'-6" over its floor, stair or no stair'),
+      kindChip('auto', 'Beside a stair 3\'-0" over the nosings, sloping with the flight; 3\'-6" level past it'),
+      kindChip('manual', 'Set the start and end heights (the slope) by hand'))));
     if (on !== true) return out;
-    const specs = walls.map(w => P().spec(w));
-    const top = ponyAgreed(specs, s => s.top);
-    out.push(ponyRow('TOP', ponyChips(
-      ponyChip('AUTO', { ponyTop: 'auto' }, top === 'auto', () => setPony(walls, { top: null },
-        'PONY WALL TOP AUTO — 3\'-0" over the nosings beside the stair, 3\'-6" level elsewhere.'),
-      'The stair beside it sets the top'),
-      ponyChip('MANUAL', { ponyTop: 'manual' }, top === 'manual', () => {
-        const auto = walls.filter(w => P().spec(w).top !== 'manual');
-        if (!auto.length) return;
-        ponyEdit(auto, w => { w.pony = { ...(w.pony || {}), top: 'manual', ...autoEnds(w) }; },
-          'PONY WALL TOP MANUAL — set the START and END heights (or the SLOPE) below.');
-      }, 'Set the heights and the slope by hand'))));
     const L = P().LIMITS;
-    if (top === 'auto') {
+    if (top === 'guard') {
+      out.push(heightBox('HEIGHT', ponyAgreed(specs, s => s.guardIn), L.guardIn,
+        v => setPony(walls, { guardIn: v }, `GUARDRAIL — ${ftIn(v)} over its floor.`), 'guard'));
+      out.push(ponyHelp(`LEVEL OVER ITS OWN FLOOR, STAIR OR NO STAIR (${ftIn(P().DEFAULTS.guardIn)} GUARDRAIL DEFAULT).`));
+    } else if (top === 'pony') {
+      out.push(heightBox('HEIGHT', ponyAgreed(specs, s => s.ponyIn), L.ponyIn,
+        v => setPony(walls, { ponyIn: v }, `PONY WALL — ${ftIn(v)} over its floor.`), 'pony'));
+      out.push(ponyHelp(`A SHORT WALL, LEVEL OVER ITS OWN FLOOR (${ftIn(P().DEFAULTS.ponyIn)} TO START).`));
+    } else if (top === 'auto') {
       out.push(heightBox('ON STAIRS', ponyAgreed(specs, s => s.stairIn), L.stairIn,
-        v => setPony(walls, { stairIn: v }, `PONY WALL — ${ftIn(v)} over the nosings beside the stair.`), 'stair'));
+        v => setPony(walls, { stairIn: v }, `HANDRAIL — ${ftIn(v)} over the nosings beside the stair.`), 'stair'));
       out.push(ponyHelp(`TOP OVER THE STAIR NOSINGS, SLOPING WITH THE FLIGHT (${ftIn(P().DEFAULTS.stairIn)} HANDRAIL DEFAULT).`));
       out.push(heightBox('LEVEL', ponyAgreed(specs, s => s.guardIn), L.guardIn,
-        v => setPony(walls, { guardIn: v }, `PONY WALL — ${ftIn(v)} over the floor at the opening and away from the stair.`), 'guard'));
+        v => setPony(walls, { guardIn: v }, `HANDRAIL — ${ftIn(v)} over the floor at the opening and away from the stair.`), 'guard'));
       out.push(ponyHelp(`TOP OVER ITS FLOOR AT THE OPENING AND ANYWHERE NOT BESIDE A STAIR (${ftIn(P().DEFAULTS.guardIn)} GUARDRAIL DEFAULT).`));
     } else if (top === 'manual') {
       out.push(heightBox('START', ponyAgreed(specs, s => s.startIn), L.startIn,
@@ -413,6 +434,6 @@
 
   window.ModelPonyWalls = Object.freeze({
     all: allPony, isPony, paint: paintPonyWalls, profiles, profileOf, panelNodes, decorate, makePony,
-    armed, pick: pickChoice, shownHere,
+    armed, pick: pickChoice, shownHere, ponyArmed,
   });
 })();
