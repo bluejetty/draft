@@ -1817,16 +1817,23 @@
     const node = snapNodeAt(raw);
     return node ? { node, along: md.local(node).along } : null;
   };
+  // BESIDE A STOVE the side lands on the stove's half-inch line instead
+  // (FG.sideGapBetween), caught from as far as a corner would catch it, so
+  // the stove's own corner never wins the slide and leaves it tight.
+  const sideReachFor = gap => (gap > 0 ? Math.max(SIDE_SNAP_FT, reachFt('node')) : SIDE_SNAP_FT);
   const sideSnap = (fixture, target, half, md = {}) => {
     md.joint = null;
     if (!snapLive()) return target;
-    let best = target, bestD = SIDE_SNAP_FT + 1e-9;
-    window.DraftFixtureGeometry.runMates(fixtures(), fixture).filter(o => o.kind !== 'island').forEach(o => {
-      const ow = window.DraftFixtureGeometry.alongWidth(o);
+    const FG = window.DraftFixtureGeometry;
+    let best = target, bestD = Infinity;
+    FG.runMates(fixtures(), fixture).filter(o => o.kind !== 'island').forEach(o => {
+      const ow = FG.alongWidth(o);
       const o0 = Number(o.offset) - ow / 2, o1 = Number(o.offset) + ow / 2;
-      [[o1 + half, o1], [o0 - half, o0]].forEach(([t, edge]) => {
+      const gap = FG.sideGapBetween(fixture, o);
+      const reach = sideReachFor(gap) + 1e-9;
+      [[o1 + gap + half, o1 + gap], [o0 - gap - half, o0 - gap]].forEach(([t, edge]) => {
         const d = Math.abs(t - target);
-        if (d < bestD) { bestD = d; best = t; md.joint = edge; }
+        if (d < reach && d < bestD) { bestD = d; best = t; md.joint = edge; }
       });
     });
     return best;
@@ -2425,16 +2432,20 @@
     // side outside the set, within an inch.
     d.lit = null;
     if (snapLive()) {
-      let best = null, bestD = SIDE_SNAP_FT + 1e-9;
+      let best = null, bestD = Infinity;
       pieces.forEach((p, i) => {
         const half = window.DraftFixtureGeometry.alongWidth(p) / 2;
         window.DraftFixtureGeometry.runMates(fixtures(), p)
           .filter(o => o.kind !== 'island' && !pieces.includes(o)).forEach(o => {
             const oh = window.DraftFixtureGeometry.alongWidth(o) / 2;
             const o0 = Number(o.offset) - oh, o1 = Number(o.offset) + oh;
-            [o1 + half, o0 - half].forEach(t => {
+            // Beside a stove, its half-inch line (sideSnap).
+            const gap = window.DraftFixtureGeometry.sideGapBetween(p, o);
+            const reach = sideReachFor(gap) + 1e-9;
+            [o1 + gap + half, o0 - gap - half].forEach(t => {
               const shift = t - was[i];
-              if (Math.abs(shift - dAlong) < bestD) { bestD = Math.abs(shift - dAlong); best = shift; }
+              const dd = Math.abs(shift - dAlong);
+              if (dd < reach && dd < bestD) { bestD = dd; best = shift; }
             });
           });
       });

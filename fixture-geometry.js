@@ -189,6 +189,16 @@ if (!window.DraftFixtureGeometry) {
   // washer or a dryer stands 7" off the wall it backs onto; its ends keep
   // the half inch (wallGapOf).
   const BACK_GAP_FT = { washer: 7 / 12, dryer: 7 / 12 };
+  // ── THE HALF INCH BESIDE A STOVE (jb, 2 Dec 2026) ──────────────────────
+  //
+  // "having a hard time connecting the stove at the 1/2" gap line so its
+  // same as the other side of stove". A stove slides in between its
+  // cabinets with its half-inch side lines kept, so a piece's side caught
+  // by a stove's (or a stove's by a piece's) stands WALL_GAP_FT off it, not
+  // tight. 0 for every other pair, which still meet side to side.
+  const SIDE_GAP_KINDS = new Set(['stove']);
+  const sideGapBetween = (a, b) => (!a || !b || !(SIDE_GAP_KINDS.has(a.kind) || SIDE_GAP_KINDS.has(b.kind))
+    || !wallGapOf(a) || !wallGapOf(b) ? 0 : WALL_GAP_FT);
   const backGapOf = fixture => (wallGapOf(fixture) ? (BACK_GAP_FT[fixture.kind] ?? WALL_GAP_FT) : 0);
 
   // ── ATTACHED BY ITS SIDE (jb, 27 Nov 2026) ─────────────────────────────
@@ -1077,6 +1087,7 @@ if (!window.DraftFixtureGeometry) {
     cornerEndCatch,
     cornerLegCatch,
     wallGapOf,
+    sideGapBetween,
     backGapOf,
     settleWallGaps,
     runMates,
