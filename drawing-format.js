@@ -577,7 +577,16 @@ if (!window.DraftDrawingFormat) {
       const width = positive(opening?.width, null);
       const offset = num(opening?.offset);
       if (!wallId || openingLevelId == null || !type || width == null || offset === null || offset < 0) return null;
-      const storedSill = Math.max(0, number(opening?.sillHeight, 0));
+      // A WINDOW THAT NEVER HAD A SILL KEEPS THE 3'-0" IT WAS ALWAYS DRAWN AT.
+      // The elevations used to read any 0" sill as "unset"; they now take a
+      // window's 0" at its word (cut-view.js windowSillFt), so only a record
+      // with no number at all is given the old default here.
+      const rawSill = opening?.sillHeight;
+      const noSill = type === 'window' && (rawSill == null || rawSill === ''
+        || !Number.isFinite(Number(rawSill)));
+      const storedSill = noSill
+        ? (positive(opening?.headHeight, 0) > 3 ? 3 : 0)
+        : Math.max(0, number(rawSill, 0));
       const storedHead = positive(opening?.headHeight, null);
       if (storedHead == null || storedHead <= storedSill) return null;
       // THE SIZE IS WHAT SURVIVES, not the sill: a window moved to the new

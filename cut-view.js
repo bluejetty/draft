@@ -43,6 +43,20 @@ if (!window.DraftCutView) {
   // reaches that catch a near miss on purpose (0.05 ft and up, each with its
   // reason written beside it). Those are their own rules, not "same point".
   const SAME_POINT_FT = 1e-6;
+
+  // A WINDOW'S SILL IS THE NUMBER ON ITS RECORD, 0" INCLUDED (jb, 2 Dec 2026:
+  // "trying to change the window to 36 height but it isn't working"). The old
+  // rule here read `sillHeight > 0 ? sillHeight : 3`, so a window sitting on
+  // its floor -- a door switched to WINDOW keeps the door's 0" sill -- was
+  // drawn at 3'-0" while the plan tag read the record. The plan said 36 X 80,
+  // the elevation drew 36 x 44, and whichever one he typed into, the other
+  // still looked wrong. drawing-format.js gives every loaded window a number,
+  // so only a record that never had one falls back to the old 3'-0".
+  const windowSillFt = (f, fallback = 3) => {
+    const sill = f == null ? NaN : Number(f.sillHeight);
+    if (f && f.type === 'window' && f.sillHeight != null && Number.isFinite(sill) && sill >= 0) return sill;
+    return sill > 0 ? sill : fallback;
+  };
   // The style a door is drawn in on an elevation: one of the styles below,
   // or a single for anything else -- a door drawn before styles existed has
   // always been a single.
@@ -963,7 +977,7 @@ if (!window.DraftCutView) {
       const host = byId.get(String(f.wallId));
       const hi = host && infoOf(host);
       if (!hi || !hi.span) return;
-      const sill = f.sillHeight > 0 ? f.sillHeight : 3;
+      const sill = windowSillFt(f);
       const head = f.headHeight > 0 ? f.headHeight : 6 + 10 / 12;
       const lo = hi.span.floor + sill, up = hi.span.floor + head;
       const pieces = [];
@@ -2295,7 +2309,7 @@ if (!window.DraftCutView) {
       if (!wall) return null;
       const f = WW.servedWindow(well, fens);
       const span = f ? stackWallSpanFt(env, stack, wall, cache) : null;
-      const sill = f && f.sillHeight > 0 ? f.sillHeight : 3;
+      const sill = f ? windowSillFt(f) : 3;
       const windowFootFt = f && span ? span.floor + sill : null;
       // The footing's outside edge past the wall's outside face: centred on
       // the concrete (footing-outline.js), so half of what it is wider.
@@ -3741,7 +3755,7 @@ if (!window.DraftCutView) {
       const own = env.fenestrations().find(f => f.wallId === c.wall.id && f.type === 'window'
         && Math.abs(c.alongWall - f.offset) < f.width / 2);
       const piece = own ? (here.find(p => p.own && p.f === own) || {
-        sill: own.sillHeight > 0 ? own.sillHeight : 3, head: own.headHeight > 0 ? own.headHeight : 6 + 10 / 12,
+        sill: windowSillFt(own), head: own.headHeight > 0 ? own.headHeight : 6 + 10 / 12,
         hasSill: true, hasHead: true })
         : here.find(p => !p.own && Math.abs(c.alongWall - p.offset) < p.width / 2);
       if (!piece) return;
@@ -5970,7 +5984,7 @@ if (!window.DraftCutView) {
     let gap = null;
     if (opening) {
       const headFt = opening.headHeight > 0 ? opening.headHeight : 6 + 10 / 12;
-      const sillFt = opening.sillHeight > 0 ? opening.sillHeight : 3;
+      const sillFt = windowSillFt(opening);
       const rise = opening.type === 'door' ? doorRiseFt(opening) : 0;
       gap = { lo: opening.type === 'window' ? bottom + sillFt : Math.min(sill, bottom + rise),
         hi: Math.min(bottom + rise + headFt, top) };
@@ -6098,7 +6112,7 @@ if (!window.DraftCutView) {
       return;
     }
     const headFt = piece && !piece.own ? piece.head : opening.headHeight > 0 ? opening.headHeight : HEAD_FT;
-    const sillFt = piece && !piece.own ? piece.sill : opening.sillHeight > 0 ? opening.sillHeight : SILL_FT;
+    const sillFt = piece && !piece.own ? piece.sill : windowSillFt(opening, SILL_FT);
     // ── A GARAGE DOOR STANDS ON THE FLOOR, NOT ON THE PLATE ─────────────
     //
     // The elevation learned this in board #45's first half; the section stood
@@ -7173,7 +7187,7 @@ if (!window.DraftCutView) {
         ...env.fenestrations().filter(f => f.wallId === wall.id && f.type === 'window').map(f => {
           const own = here.find(p => p.own && p.f === f);
           if (own) return own;
-          const sill = f.sillHeight > 0 ? f.sillHeight : 3, head = f.headHeight > 0 ? f.headHeight : 6 + 10 / 12;
+          const sill = windowSillFt(f), head = f.headHeight > 0 ? f.headHeight : 6 + 10 / 12;
           return { f, offset: f.offset, width: f.width, sill, head, hasSill: true, hasHead: true, own: true };
         }),
         ...here.filter(p => !p.own),
@@ -9285,7 +9299,7 @@ if (!window.DraftCutView) {
         const hi = Math.min(lines.head, range.hi);
         openings.forEach(open => {
           const sillE = face.level.floorTop
-            + (open.sillHeight > 0 ? open.sillHeight : SILL_FT);
+            + windowSillFt(open, SILL_FT);
           // THE BRICK HAS TO REACH IT. Below the band there is no masonry to
           // terminate, and above its top the wall is something else.
           if (!(sillE >= range.lo && sillE < hi)) return;
@@ -9711,7 +9725,7 @@ if (!window.DraftCutView) {
         const ox = X(Math.max(uc - half, uMin)), ow = X(Math.min(uc + half, uMax)) - ox;
         if (ow <= 0) return;
         const head = f.stackPiece ? f.headHeight : f.headHeight > 0 ? f.headHeight : HEAD_FT;
-        const sill = f.stackPiece ? f.sillHeight : f.sillHeight > 0 ? f.sillHeight : SILL_FT;
+        const sill = f.stackPiece ? f.sillHeight : windowSillFt(f, SILL_FT);
         const top = Math.min(floor + head + (f.type === 'door' ? doorRiseFt(f) : 0), level.wallTop);
         // ── A DOOR STANDS ON WHAT IS ACTUALLY UNDER IT ──────────────────
         //
@@ -12792,6 +12806,7 @@ if (!window.DraftCutView) {
     doorPoint,
     stackWallSpanFt,
     stackedWindowPieces,
+    windowSillFt,
     sameGarageBody,
     gradeFromBearing,
     frostWallTop,
