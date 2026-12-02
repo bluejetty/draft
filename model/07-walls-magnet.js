@@ -2613,13 +2613,39 @@
   // saved that way. A height the drafter typed for the tool (wallTopHeight,
   // anything but that old 8'-0") still wins, and the foundation keeps its
   // own 8'-0" pour.
+  //
+  // A TOOL HEIGHT THAT IS A STOREY HEIGHT IS NOT A CHOICE (jb, 2 Dec 2026:
+  // "the ceilings on some of the main floor walls still 8-1.125 looks like
+  // should be 9-1.125"). The setting is filled in without anyone typing it:
+  // a BRUSH pickup of an ordinary wall writes that wall's top, and the old
+  // page saves its own 8'-1 1/8" default. TIMBERHOUSE carried 8'-1 1/8" that
+  // way, so after MAIN FL went to 9'-1 1/8" every new main floor wall still
+  // came in a foot short of the ceiling. A setting equal to the old 8'-0",
+  // the office 8'-1 1/8" or any storey's PROJECT height now means "this
+  // storey's height"; only a height that is none of those (a pony wall's
+  // 3'-6", a typed 10' foyer) is the drafter's and wins.
+  const toolTopIsStorey = typed => {
+    const LA = window.DraftLevelAssembly;
+    const near = (a, b) => Math.abs(Number(a) - Number(b)) < 1 / 192;
+    const heights = [LA?.LEGACY_WALL_TOP_FT ?? 8, LA?.DEFAULT_WALL_TOP_FT ?? (8 * 12 + 1 + 1 / 8) / 12];
+    if (LA) {
+      (drawing?.levels || []).forEach(level => {
+        const id = Number(level?.id);
+        if (id > 1 && id !== 6 && id !== 7 && id !== 8) heights.push(assemblyFor(id).wallHeightFt);
+      });
+      if (LA.isSplitType && LA.isSplitType(drawing?.buildType) && LA.splitValues) {
+        const split = LA.splitValues(drawing.buildType, drawing.sectionTable?.rows?.[drawing.buildType]);
+        heights.push(split?.mainWallHeightFt, split?.upperWallHeightFt);
+      }
+    }
+    return heights.some(h => Number(h) > 0 && near(typed, h));
+  };
   const wallTopDefault = (levelId, view) => {
     const LA = window.DraftLevelAssembly;
     const typed = wallSetting('wallTopHeight', null);
-    const legacy = LA?.LEGACY_WALL_TOP_FT ?? 8;
-    if (Number(typed) > 0 && Math.abs(Number(typed) - legacy) > 1e-9) return Number(typed);
+    if (Number(typed) > 0 && !toolTopIsStorey(typed)) return Number(typed);
     if (view === 'foundation' || !LA || !(Number(levelId) > 1) || Number(levelId) === 7 || Number(levelId) === 8) {
-      return Number(typed) > 0 ? Number(typed) : 8;
+      return 8;
     }
     // A SPLIT'S MAIN FL AND OVER GARAGE stand at PROJECT's split row, the
     // heights the section stacks them at (cut-view.js splitFloorStack).
