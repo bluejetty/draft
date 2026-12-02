@@ -4227,6 +4227,9 @@ if (!window.DraftCutView) {
         };
       }).filter(Boolean),
     ];
+    // THE WALLS SEEN BEYOND (jb, 2 Dec 2026), farthest of all: everything
+    // else seen past the cut stands in front of them or in them.
+    drawSectionWallsBeyond(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids, crossings, fdn);
     // A DOOR SEEN BEYOND, under the stairs and everything nearer.
     drawSectionDoorsBeyond(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids);
     // THE PONY WALLS SEEN BEYOND (jb, 2 Dec 2026), before the stairs so a
@@ -5429,6 +5432,93 @@ if (!window.DraftCutView) {
         tileFt: lay.tileFt == null ? null : Number(lay.tileFt.toFixed(4)) });
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-window-wells', JSON.stringify(says));
+  }
+
+  // ── A WALL SEEN BEYOND THE CUT (jb, 2 Dec 2026) ───────────────────────
+  //
+  // TIMBER S4: "the deck, and stub walls and roof in the distance don't
+  // show". A section drew only the walls it slices. NOW EVERY WALL OF A
+  // STOREY THE CUT DOES NOT SLICE, past the cut, is drawn as seen: its
+  // outline from its floor to its top, in the light line of everything
+  // beyond, filled with the ground so what stands behind it is covered.
+  // Only the stretches no nearer wall of its storey stands in front of are
+  // drawn (the fixtures' and doors' 2" sight test, through doorways), and
+  // never over what the cut slices. A wall running away from the cut shows
+  // its end. Farthest first. A wall shorter than its storey (a stub, a
+  // knee wall) stands at its own height; garage walls on their bearing.
+  function drawSectionWallsBeyond(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids, crossings, fdn) {
+    const says = [];
+    const walls = typeof env.walls === 'function' ? env.walls() || [] : [];
+    const crossed = new Set((crossings || []).map(c => c.wall));
+    const dir = cut.dirVec || { x: -axis.z, z: axis.x };
+    const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
+    const projU = pt => pt.x * axis.x + pt.z * axis.z;
+    const open = openPastCut(cutSolids);
+    const doorsOn = new Map();
+    (typeof env.fenestrations === 'function' ? env.fenestrations() || [] : []).forEach(o => {
+      if (!o || o.type !== 'door') return;
+      if (!doorsOn.has(o.wallId)) doorsOn.set(o.wallId, []);
+      doorsOn.get(o.wallId).push(o);
+    });
+    const garages = {};
+    const SEEN = weight(C.ink, 0.6);
+    const items = [];
+    walls.forEach(wall => {
+      if (!wall || !wall.start || !wall.end || (wall.view || 'plan') !== 'plan' || crossed.has(wall)) return;
+      const level = stack.floors.find(l => Number(l.id) === Number(wall.levelId));
+      if (!level) return;
+      const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+      if (!(len > SAME_POINT_FT)) return;
+      const ux = (wall.end.x - wall.start.x) / len, uz = (wall.end.z - wall.start.z) / len;
+      const t = railHalfThickFt(wall) * 2;
+      const offs = geo().wallFaceOffsets ? geo().wallFaceOffsets(wall, t) : { startOff: -t / 2, endOff: t / 2 };
+      const corners = [wall.start, wall.end].flatMap(p => [offs.startOff, offs.endOff]
+        .map(o => ({ x: p.x - uz * o, z: p.z + ux * o })));
+      const ds = corners.map(depthOf);
+      if (!(Math.min(...ds) > 0.01)) return;
+      const us = corners.map(projU);
+      const garage = garageOfWall(wall, env, garages);
+      const bottom = garage && fdn ? garageBearing(env, fdn, garage) : level.floorTop;
+      const own = Number(wall.topHeight);
+      const storeyFt = level.wallTop - level.floorTop;
+      const top = Number.isFinite(own) && own > 0 && own < storeyFt - 0.25
+        ? level.floorTop + (Number(wall.baseHeight) || 0) + own : level.wallTop;
+      if (!(top - bottom > SAME_POINT_FT)) return;
+      items.push({ wall, level, near: Math.min(...ds), lo: Math.min(...us), hi: Math.max(...us), bottom, top });
+    });
+    items.sort((a, b) => b.near - a.near);
+    const short = new Set(walls.filter(w => {
+      const lv = w && stack.floors.find(l => Number(l.id) === Number(w.levelId));
+      const own = Number(w && w.topHeight);
+      return lv && Number.isFinite(own) && own > 0 && own < lv.wallTop - lv.floorTop - 0.25;
+    }));
+    ctx.save();
+    ctx.setLineDash([]);
+    items.forEach(it => {
+      // A wall shorter than its storey hides only what is under its top:
+      // the painting, far to near and filled, does that; it is no blocker.
+      const blockers = walls.filter(w => w !== it.wall && Number(w.levelId) === Number(it.wall.levelId)
+        && (w.view || 'plan') === 'plan' && w.start && w.end && !short.has(w));
+      const spans = seenSpans(cut, axis, dir, it.lo, it.hi, Math.max(0.05, it.near - 0.01),
+        (pt, d) => sightBlockedPastDoorways(pt, d, dir, blockers, doorsOn));
+      if (!spans.length) return;
+      ctx.save();
+      if (!clipSeen(ctx, X, Y, spans, open, it.bottom, it.top + 0.05)) { ctx.restore(); return; }
+      const xa = X(it.lo), xb = X(it.hi), yt = Y(it.top), yb = Y(it.bottom);
+      const l = Math.min(xa, xb), w = Math.abs(xb - xa);
+      ctx.fillStyle = C.ground;
+      ctx.fillRect(l, yt, w, yb - yt);
+      ctx.strokeStyle = SEEN; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(l, yb); ctx.lineTo(l, yt); ctx.lineTo(l + w, yt); ctx.lineTo(l + w, yb);
+      ctx.stroke();
+      ctx.restore();
+      says.push({ id: it.wall.id, lo: Number(it.lo.toFixed(3)), hi: Number(it.hi.toFixed(3)),
+        bottom: Number(it.bottom.toFixed(4)), top: Number(it.top.toFixed(4)),
+        spans: spans.map(sp => [Number(sp.lo.toFixed(3)), Number(sp.hi.toFixed(3))]) });
+    });
+    ctx.restore();
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-walls-beyond', JSON.stringify(says));
   }
 
   // ── A DOOR SEEN BEYOND THE CUT (jb, 2 Dec 2026) ───────────────────────
