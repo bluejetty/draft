@@ -22,9 +22,9 @@ const ROOT = path.join(__dirname, '..');
 
 const MUTATIONS = [
   ['the section never draws its fixtures', 'cut-view.js',
-    c => c.replace('    drawSectionFixtures(env, ctx, cut, axis, stack, X, Y, pxPerFt, C);\n', '')],
+    c => c.replace('    drawSectionFixtures(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids);\n', '')],
   ['a wall between the fixture and the cut hides nothing', 'cut-view.js',
-    c => c.replace('      if (sightBlocked(geo.center, depth, dir, levelWalls)) return;\n', '')],
+    c => c.replace('(pt, d) => sightBlocked(pt, d, dir, levelWalls));', '() => false);')],
   ['a fixture facing the cut is drawn side-on', 'cut-view.js',
     c => c.replace("return Math.abs(facing) >= FIXTURE_FRONT_COS ? 'front' : 'side';", "return 'side';")],
   ['a fixture on the viewer\'s side of the cut is drawn', 'cut-view.js',
