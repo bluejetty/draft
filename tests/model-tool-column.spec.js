@@ -156,7 +156,7 @@ test('nineteen keys carry a letter and the rest are deliberately bare',
     // letters were ever loosened to ''.
     expect(got.filter(k => k.key !== '')).toHaveLength(19);
     expect(got.filter(k => k.key === '').map(k => k.id))
-      .toEqual(['annotation', 'roomtag', 'array', 'snapshot', 'dormer', 'column', 'beam', 'stair', 'fixture', 'railing', 'deckstair']);
+      .toEqual(['annotation', 'roomtag', 'array', 'snapshot', 'dormer', 'column', 'beam', 'stair', 'fixture', 'railing', 'deckstair', 'windowwell']);
   });
 
 test('a SETTINGS remap moves the letter on the key face', async ({ page }) => {
