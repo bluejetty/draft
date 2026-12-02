@@ -1164,6 +1164,13 @@
   // back and ends, the 2x4 behind the cabinet, 13 1/2" past it -- 42" deep.
   const newIslandKeys = id => (id !== 'island' ? {} : {
     overhang: { ...window.DraftFixtureGeometry.ISLAND_DEFAULT_OVERHANG }, kneeWall: true });
+  // A NEW PANTRY SHELF STANDS ON ITS OWN 3/4" SIDES (jb, 2 Dec 2026: "put
+  // in 3/4" sides that go down to the floor at the end permenantly (even
+  // when its up against the wall", then "put the sides in by default but
+  // allow the user to remove them"). Both on when it goes in, even at a
+  // wall -- they carry the shelves -- and LEFT / RIGHT PANEL in OBJ / PROP
+  // take either off. Pantries already drawn keep what they had.
+  const newBuiltInKeys = id => (id !== 'pantryshelf' ? {} : { panelL: true, panelR: true });
   const addFixture = (kind, wall, props) => {
     const record = {
       id: newDrawingItemId('fixture'),
@@ -1174,6 +1181,7 @@
       layer: FIXTURE_LAYER,
       depth: kind.depthFt,
       ...newIslandKeys(kind.id),
+      ...newBuiltInKeys(kind.id),
       ...props,
     };
     if (!Array.isArray(drawing.fixtures)) drawing.fixtures = [];
@@ -2660,7 +2668,7 @@
     const host = { id: `free:${id}`, start: { x: at.x - width, y: 0, z: at.z }, end: { x: at.x + width, y: 0, z: at.z },
       wallType: 'stud_2x4', refLine: 'center', levelId: active.levelId, view: 'plan' };
     const record = { id, wallId: null, host, levelId: active.levelId, view: 'plan',
-      kind: kind.id, layer: FIXTURE_LAYER, offset: width, width, depth: kind.depthFt, side: 1, ...newIslandKeys(kind.id) };
+      kind: kind.id, layer: FIXTURE_LAYER, offset: width, width, depth: kind.depthFt, side: 1, ...newIslandKeys(kind.id), ...newBuiltInKeys(kind.id) };
     // CENTRED ON THE PRESS: its line moved by however far the piece's middle
     // stands off it.
     const geo = FG.fixtureGeometry(drawing.walls || [], record);

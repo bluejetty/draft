@@ -2970,6 +2970,12 @@
     // what it is holding here would delete the very thing that sentence asks
     // to survive. Two facts, and only one of them is about the tool.
     if (next !== RESTING_TOOL) brushOn = false;
+    // A PLACING TOOL PUTS MOVE DOWN (jb, 2 Dec 2026: pantry shelves "aren't
+    // placing"). MOVE stays lit while something is picked, and its press
+    // came before the tool's, so a CORNER cabinet slid with MOVE and then
+    // BUILT-INS armed ate every press on the wall: the cabinet's MOVE took
+    // them and no shelf went in. Arming any tool but SELECT ends the MOVE.
+    if (next !== RESTING_TOOL && moveState?.on) endMove();
     // Any half-finished gesture belongs to the tool being put down. Carrying an
     // anchor across a tool change is how a chain commits into the next tool's
     // first tap -- and the beam's anchor is a second one of exactly the same
