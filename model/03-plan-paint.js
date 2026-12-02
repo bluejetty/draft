@@ -74,6 +74,9 @@
     openingColor: skin['draw-wall-edge'],
     openingGapColor: skin['surface-page'],
     selectColor: skin['accent'],
+    // FOUNDATION draws a window as its hole, BASEMENT as the whole window
+    // (jb, 2 Dec 2026) -- render-2d reads which plan this is.
+    slicePlan: slicePlanNow(),
   });
 
   // The openings that belong to the walls being drawn, each with its geometry

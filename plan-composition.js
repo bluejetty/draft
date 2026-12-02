@@ -323,7 +323,10 @@ if (!window.DraftPlanComposition) {
       render.drawBeamPockets2D(ctx, toS, env.beamPockets, env.buckEnv || {});
     }
 
-    drawOpenings(ctx, toS, env, walls, shows, off);
+    // FOUNDATION draws a window as its hole, BASEMENT draws the windows in
+    // the foundation walls it shows as whole windows (jb, 2 Dec 2026).
+    drawOpenings(ctx, toS, slicePlan ? { ...env, openingEnv: { ...(env.openingEnv || {}), slicePlan } } : env,
+      fdnUnder.length ? [...walls, ...fdnUnder] : walls, shows, off);
 
     // FIXTURES RIDE THEIR HOST WALL, so the painter is handed the wall as its
     // own argument rather than looking it up. `_redrawOverlay` draws them

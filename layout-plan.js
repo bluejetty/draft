@@ -1612,7 +1612,8 @@ if (!window.DraftLayoutPlan) {
       meldPieces: walls => geo.meldPieces(geo.sharedEnds ? geo.sharedEnds(walls) : walls),
       lineControlPoint: geo.lineControlPoint,
       openingGeometry: opening => {
-        const wall = walls.find(w => w.id === opening.wallId);
+        const wall = walls.find(w => w.id === opening.wallId)
+          || foundationUnder.find(w => w.id === opening.wallId);
         return wall && geo.openingGeometry(opening, wall,
           { walls, thicknessFt, padFt: env.padFt || 0 });
       },

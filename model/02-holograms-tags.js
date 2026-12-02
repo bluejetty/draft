@@ -505,7 +505,11 @@
     // every real drawing in this app -- opened here showing BLANK WALLS, and
     // nothing said so: the records were loaded, saved back untouched, and
     // simply never drawn.
-    openingsOn(shown, true).forEach(({ opening, geometry }) =>
+    // THE BASEMENT PLAN DRAWS THE WINDOWS IN THE FOUNDATION WALLS IT SHOWS
+    // (jb, 2 Dec 2026: "how they are drawn on the foundation plan is how
+    // they should look in the basement plan"). It drew the walls and left
+    // their windows out, so a basement window read as two faint ticks.
+    openingsOn(fdnUnder.length ? [...shown, ...fdnUnder] : shown, true).forEach(({ opening, geometry }) =>
       R.drawOpening2D(ctx, toS, opening, { geometry }, openingEnv()));
     paintTooBig(ctx, toS, shown);
     paintWindowSizes(ctx, toS, shown);
