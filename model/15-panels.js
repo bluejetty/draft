@@ -1993,6 +1993,10 @@
         // RAIL OPEN EDGES (jb, 30 Nov 2026), model/25.
         const railRow = window.ModelRailings?.deckRow(floors);
         if (railRow) box.append(railRow);
+        // DECK SKIRT (jb, 2 Dec 2026), model/29: a 1 1/2" board under the
+        // deck's open edges down to 2" over grade, ON / OFF per deck.
+        const skirtRow = window.ModelDeckSkirt?.row(floors, { propRow, applyToItems });
+        if (skirtRow) box.append(skirtRow);
         deckOnly = true;
       }
     }

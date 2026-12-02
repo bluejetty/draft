@@ -604,6 +604,8 @@ test.describe('MODEL.html tier 1', () => {
       './level-lock.js', './stair-geometry.js',
       // DECK STAIR's record and numbers (jb, 30 Nov 2026), deck-stairs.js.
       './deck-stairs.js',
+      // DECK SKIRT's runs and numbers (jb, 2 Dec 2026), deck-skirt.js.
+      './deck-skirt.js',
       // WINDOW WELL's record and numbers (jb, 2 Dec 2026), window-wells.js.
       './window-wells.js',
       // A STAIR BY HAND (Movie, 25 Oct): the downward record for a press, an
@@ -718,6 +720,8 @@ test.describe('MODEL.html tier 1', () => {
       './model/27-pony-walls.js',
       // WINDOW WELL: outside a basement window (jb, 2 Dec 2026).
       './model/28-window-wells.js',
+      // DECK SKIRT: OBJ / PROP row and the ground under it (jb, 2 Dec 2026).
+      './model/29-deck-skirt.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT

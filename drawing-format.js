@@ -1317,6 +1317,10 @@ if (!window.DraftDrawingFormat) {
         ...(Number.isFinite(Number(floor?.deckDropIn)) && floor?.deckDropIn !== null
           && floor?.deckDropIn !== '' && Number(floor.deckDropIn) >= 0
           ? { deckDropIn: Number(floor.deckDropIn) } : {}),
+        // DECK SKIRT (jb, 2 Dec 2026, deck-skirt.js): ON, and the ground under it.
+        ...(floor?.deckSkirt === true ? { deckSkirt: true } : {}),
+        ...(Number.isFinite(Number(floor?.deckSkirtGradeIn)) && floor?.deckSkirtGradeIn !== null
+          && floor?.deckSkirtGradeIn !== '' ? { deckSkirtGradeIn: Number(floor.deckSkirtGradeIn) } : {}),
         assembly: { ...(env.defaultFloorAssembly || {}), ...(floor?.assembly || {}) },
       };
     }), env.drops).filter(Boolean))(Array.isArray(rawFloors) ? rawFloors : []));

@@ -1911,6 +1911,23 @@
       });
     }
 
+    // ── DECK SKIRTS (jb, 2 Dec 2026) ─────────────────────────────────────
+    // "a flat peice sam color as the deck that goes to 2" above grade": a
+    // 1 1/2" board round each open edge of a deck whose OBJ / PROP says DECK
+    // SKIRT ON, 1/2" in under its edge, the corners mitred -- the same
+    // solids the elevations and sections draw (cut-view.js deckSkirtBuilds).
+    if (CV.deckSkirtBuilds && window.DraftDeckSkirt) {
+      let builds = [];
+      try { builds = CV.deckSkirtBuilds(env, stack); } catch (e) { builds = []; }
+      builds.forEach(build => {
+        const n0 = faces.length;
+        try {
+          build.solids.forEach(sol => prism(sol.ring.map(p => ({ x: p.x, z: p.z })), sol.y0, sol.y1, 'stringer', COLOURS.deck, faces));
+        } catch (e) { faces.length = n0; return; }
+        if (faces.length > n0) { counts.deckSkirts = (counts.deckSkirts || 0) + 1; mark(n0, `L${build.deck.levelId}`); }
+      });
+    }
+
     // ── WINDOW WELLS (jb, 2 Dec 2026) ────────────────────────────────────
     // "elevations and 3D ... yes": the three 1 1/2" walls in the deck's
     // wood, 2" over the grass, and the granular rock fill at the bottom --

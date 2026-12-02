@@ -2285,6 +2285,34 @@ if (!window.DraftCutView) {
       return { stair, lay, solids: DS.solids(stair, lay), footprint: DS.planParts(stair, lay).footprint };
     }).filter(Boolean);
   };
+  // ── DECK SKIRTS (jb, 2 Dec 2026) ───────────────────────────────────────
+  //
+  // "a cover peice for the underside of the deck (maybe 1/2" in at the
+  // underside of the deck to create a small shadow ...) and then a flat
+  // peice sam color as the deck that goes to 2" above grade" -- a 1 1/2"
+  // board round the deck's open edges (deck-skirt.js), on a deck whose
+  // OBJ / PROP says DECK SKIRT ON. Each laid out from the deck's own top and
+  // framing; the solids are the ones the 3D builds, so every view draws the
+  // same skirt.
+  const deckSkirtBuilds = (env, stack) => {
+    const SK = typeof window !== 'undefined' ? window.DraftDeckSkirt : null;
+    if (!SK || !env || !stack || !Array.isArray(stack.floors)) return [];
+    const floors = typeof env.floors === 'function' ? (env.floors() || []) : [];
+    if (!floors.some(SK.isOn)) return [];
+    const walls = typeof env.walls === 'function' ? (env.walls() || []) : [];
+    const stairs = typeof env.deckStairs === 'function' ? (env.deckStairs() || []) : [];
+    const grade = Number.isFinite(stack.foundation?.grade) ? stack.foundation.grade : 0;
+    return geo().deckFloors(floors, walls).filter(SK.isOn).map(deck => {
+      const level = stack.floors.find(l => Number(l.id) === Number(deck.levelId));
+      if (!level) return null;
+      const spec = geo().deckSpec(deck);
+      const lay = SK.layout(deck, { deckTopFt: level.floorTop - spec.dropFt, deckThickFt: spec.thickFt, houseGradeFt: grade });
+      const own = walls.filter(w => w && Number(w.levelId) === Number(deck.levelId) && (w.view || 'plan') === 'plan');
+      const runList = SK.runs(deck, { walls: own, stairs: stairs.filter(s => s && Number(s.levelId) === Number(deck.levelId)) });
+      const solids = SK.solids(deck, runList, lay);
+      return solids.length ? { deck, lay, runs: runList, solids } : null;
+    }).filter(Boolean);
+  };
   // ── WINDOW WELLS (jb, 2 Dec 2026) ──────────────────────────────────────
   //
   // "make it outside deck material make a 1.5" ... box that is open at the
@@ -4285,6 +4313,8 @@ if (!window.DraftCutView) {
     drawSectionStairs(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, ptAtU, cutSolids);
     // AND THE DECK STAIRS, cut or seen beyond (jb, 30 Nov 2026).
     drawSectionDeckStairs(env, ctx, cut, axis, stack, X, Y, C, INK, cutSolids);
+    // AND THE DECK SKIRTS, cut or seen beyond (jb, 2 Dec 2026).
+    drawSectionDeckSkirts(env, ctx, cut, axis, stack, X, Y, C, INK, cutSolids);
     // AND THE BATH FIXTURES BEYOND THE CUT (Movie, 9 Oct: "redraw all").
     drawSectionFixtures(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids);
     // AND THE POSTS ON PILES, cut or seen beyond (jb, 25 Nov 2026: a
@@ -5404,6 +5434,95 @@ if (!window.DraftCutView) {
       if (cutFaces.length || past.length) says.push({ id: stair.id, cut: cutFaces.map(f => f.part), seen: past.length });
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-deck-stairs', JSON.stringify(says));
+  }
+
+  // ── A DECK SKIRT, CUT OR SEEN BEYOND (jb, 2 Dec 2026) ─────────────────
+  //
+  // A board the line passes through is sliced: the 1 1/2" of it, from the
+  // deck's underside down to 2" over grade, the cut deck wood's dark grey,
+  // standing 1/2" in under the deck's edge. One past the cut is seen: its
+  // face in the deck's light grey, under whatever the cut slices.
+  function drawSectionDeckSkirts(env, ctx, cut, axis, stack, X, Y, C, INK, cutSolids = []) {
+    let builds = [];
+    try { builds = deckSkirtBuilds(env, stack); } catch (e) { builds = []; }
+    const says = [];
+    if (!builds.length) {
+      if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-deck-skirts', '[]');
+      return;
+    }
+    const SK = window.DraftDeckSkirt;
+    const projU = pt => pt.x * axis.x + pt.z * axis.z;
+    const dir = cut.dirVec || { x: -axis.z, z: axis.x };
+    const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
+    const u0 = projU(cut.startPt);
+    const grade = Number.isFinite(stack.foundation?.grade) ? stack.foundation.grade : -Infinity;
+    const cutBoxes = (cutSolids || []).slice();
+    const openOf = boxes => {
+      let open = [{ lo: -1e6, hi: 1e6, bottom: -1e6, top: 1e6 }];
+      boxes.forEach(box => {
+        open = open.flatMap(r => {
+          if (box.hi <= r.lo || box.lo >= r.hi || box.top <= r.bottom || box.bottom >= r.top) return [r];
+          const out = [];
+          if (box.lo > r.lo) out.push({ ...r, hi: box.lo });
+          if (box.hi < r.hi) out.push({ ...r, lo: box.hi });
+          const lo = Math.max(r.lo, box.lo), hi = Math.min(r.hi, box.hi);
+          if (box.bottom > r.bottom) out.push({ lo, hi, bottom: r.bottom, top: box.bottom });
+          if (box.top < r.top) out.push({ lo, hi, bottom: box.top, top: r.top });
+          return out;
+        });
+      });
+      return open;
+    };
+    const open = openOf(cutBoxes);
+    builds.forEach(({ deck, solids }) => {
+      const cutSpans = [], past = [];
+      solids.forEach(sol => {
+        const ds = sol.ring.map(depthOf);
+        if (Math.max(...ds) < -1e-6) return;
+        const bottom = Math.max(sol.y0, grade);
+        if (!(sol.y1 - bottom > 1e-4)) return;
+        if (Math.min(...ds) > 1e-6) { past.push({ sol, bottom, depth: Math.min(...ds) }); return; }
+        const hit = SK.sliceRing(sol.ring, cut.startPt, axis);
+        if (!hit) return;
+        // Along the line carried past both its ends, as the deck's own band
+        // is (deckRuns, jb 2 Dec 2026: the deck "all the way").
+        cutSpans.push({ lo: u0 + hit[0], hi: u0 + hit[1], bottom, top: sol.y1 });
+      });
+      // Seen past the cut, far first.
+      past.sort((p, q) => q.depth - p.depth).forEach(({ sol, bottom }) => {
+        const us = sol.ring.map(projU);
+        const lo = Math.min(...us), hi = Math.max(...us);
+        if (hi - lo < 1e-4) return;
+        open.forEach(r => {
+          const xa = Math.max(-1e5, X(Math.max(r.lo, lo))), xb = Math.min(1e5, X(Math.min(r.hi, hi)));
+          const ya = Math.max(-1e5, Y(Math.min(r.top, sol.y1))), yb = Math.min(1e5, Y(Math.max(r.bottom, bottom)));
+          if (!(xb - xa > 0.01) || !(yb - ya > 0.01)) return;
+          ctx.save();
+          ctx.beginPath(); ctx.rect(xa, ya, xb - xa, yb - ya); ctx.clip();
+          const x0 = X(lo), x1 = X(hi), yT = Y(sol.y1), yB = Y(bottom);
+          ctx.setLineDash([]);
+          ctx.fillStyle = C.face; ctx.fillRect(x0, yT, x1 - x0, yB - yT);
+          ctx.fillStyle = DECK_SHADE(C); ctx.fillRect(x0, yT, x1 - x0, yB - yT);
+          ctx.lineWidth = 0.75; ctx.strokeStyle = weight(C.ink, 0.6);
+          ctx.strokeRect(x0, yT, x1 - x0, yB - yT);
+          ctx.restore();
+        });
+      });
+      // Sliced, over everything else of it.
+      cutSpans.forEach(s => {
+        const x0 = X(s.lo), x1 = X(s.hi), yT = Y(s.top), yB = Y(s.bottom);
+        ctx.setLineDash([]);
+        ctx.fillStyle = C.face; ctx.fillRect(x0, yT, x1 - x0, yB - yT);
+        ctx.fillStyle = weight(C.ink, 0.45); ctx.fillRect(x0, yT, x1 - x0, yB - yT);
+        ctx.lineWidth = 1.25; ctx.strokeStyle = INK;
+        ctx.strokeRect(x0, yT, x1 - x0, yB - yT);
+      });
+      if (cutSpans.length || past.length) {
+        says.push({ id: deck.id || null, cut: cutSpans.map(s => ({ lo: Number(s.lo.toFixed(4)), hi: Number(s.hi.toFixed(4)),
+          top: Number(s.top.toFixed(4)), bottom: Number(s.bottom.toFixed(4)) })), seen: past.length });
+      }
+    });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-deck-skirts', JSON.stringify(says));
   }
 
   // ── A WINDOW WELL CUT BY THE SECTION (jb, 2 Dec 2026) ─────────────────
@@ -11473,6 +11592,49 @@ if (!window.DraftCutView) {
           top: Number(top.toFixed(4)), bottom: Number(bottom.toFixed(4)), behindFoundation: behind });
       }
     });
+    // ── THE DECK SKIRTS (jb, 2 Dec 2026) ────────────────────────────────
+    //
+    // "a flat peice sam color as the deck that goes to 2" above grade": each
+    // board the deck's wood grey, from the deck's underside down to 2" over
+    // grade, sorted with the house at its nearest point and laid back down
+    // over the deck and the posts with the deck stairs (below) -- the posts
+    // and piers behind it are what it hides. Its top edge is drawn heavy:
+    // the 1/2" it is set in under the deck's face is the shadow line jb
+    // asked for, which on a drawing is a darker line under the deck's band.
+    const skirtSays = [];
+    let skirtBuilds = [];
+    try { skirtBuilds = deckSkirtBuilds(env, stack); } catch (e) { skirtBuilds = []; }
+    skirtBuilds.forEach(({ deck, lay, solids }) => {
+      solids.forEach(sol => {
+        const us = sol.ring.map(p => proj(p).u);
+        const lo = Math.min(...us), hi = Math.max(...us);
+        if (hi - lo < 1e-4 || hi < uMin - 0.5 || lo > uMax + 0.5) return;
+        const depth = Math.max(...sol.ring.map(p => proj(p).d));
+        const bottom = Math.max(sol.y0, fdn.grade);
+        if (!(sol.y1 - bottom > 1e-4)) return;
+        const drawPiece = () => {
+          const x0 = X(lo), x1 = X(hi), yT = Y(sol.y1), yB = Y(bottom);
+          ctx.setLineDash([]);
+          ctx.fillStyle = C.face; ctx.fillRect(x0, yT, x1 - x0, yB - yT);
+          ctx.fillStyle = DECK_SHADE(C); ctx.fillRect(x0, yT, x1 - x0, yB - yT);
+          ctx.lineWidth = 0.9; ctx.strokeStyle = INK;
+          ctx.strokeRect(x0, yT, x1 - x0, yB - yT);
+          // THE SHADOW LINE under the deck's band.
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(x0, yT + 1); ctx.lineTo(x1, yT + 1); ctx.stroke();
+        };
+        deckStairItems.push({ depth, deck: true, go: () => {
+          ctx.save();
+          clipBehindFoundation(depth);
+          drawPiece();
+          ctx.restore();
+        } });
+        deckStairPieces.push({ depth, draw: drawPiece, skirt: true, lo, hi, bottom, top: sol.y1 });
+        skirtSays.push({ id: deck.id || null, lo: Number(lo.toFixed(3)), hi: Number(hi.toFixed(3)),
+          top: Number(sol.y1.toFixed(4)), bottom: Number(bottom.toFixed(4)) });
+      });
+    });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-deck-skirts', JSON.stringify(skirtSays));
     // ── THE WINDOW WELLS (jb, 2 Dec 2026) ───────────────────────────────
     //
     // "elevations and 3D ... yes". What stands out of the ground -- the 2"
@@ -13159,7 +13321,7 @@ if (!window.DraftCutView) {
           top: g.garage ? g.topE : Math.max(g.topE, fdn.wallTop) }))];
       let overDeck = 0;
       deckStairPieces.slice().sort((a, b) => a.depth - b.depth).forEach(piece => {
-        if (deckPieces.some(d => d.depth < piece.depth - 0.05 && d.hi > piece.lo && d.lo < piece.hi
+        if (!piece.skirt && deckPieces.some(d => d.depth < piece.depth - 0.05 && d.hi > piece.lo && d.lo < piece.hi
           && d.top > piece.bottom && d.bottom < piece.top)) overDeck += 1;
         const near = occ.filter(o => o.depth > piece.depth + 0.05
           && o.hi > piece.lo - 0.5 && o.lo < piece.hi + 0.5 && o.top > piece.bottom - 0.5 && o.bottom < piece.top + 0.5);
@@ -13256,7 +13418,7 @@ if (!window.DraftCutView) {
     garageDepthFt,
     cutAxis,
     sectionLevelStack,
-    deckStairBuilds,
+    deckStairBuilds, deckSkirtBuilds,
     windowWellBuilds,
     extendRunsToEaves,
     sectionWallCrossings,
