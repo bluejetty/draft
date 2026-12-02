@@ -580,12 +580,12 @@
         const bar = (a, b, y0, y1, kind, col) => {
           if (b - a > 1e-4 && y1 - y0 > 1e-4) wallBox(at, frame.u, frame.n, [a, b, a, b], f0, f1, y0, y1, kind, col, out);
         };
-        const sill = h.type === 'window';
+        const sill = h.type === 'window' && !h.openBottom;
         bar(h.t0, h.t0 + fw, h.y0, h.y1, 'frame', fc);
         bar(h.t1 - fw, h.t1, h.y0, h.y1, 'frame', fc);
-        bar(h.t0 + fw, h.t1 - fw, h.y1 - fw, h.y1, 'frame', fc);
+        if (!h.openTop) bar(h.t0 + fw, h.t1 - fw, h.y1 - fw, h.y1, 'frame', fc);
         if (sill) bar(h.t0 + fw, h.t1 - fw, h.y0, h.y0 + fw, 'frame', fc);
-        g0 = h.t0 + fw; g1 = h.t1 - fw; gy1 = h.y1 - fw; if (sill) gy0 = h.y0 + fw;
+        g0 = h.t0 + fw; g1 = h.t1 - fw; if (!h.openTop) gy1 = h.y1 - fw; if (sill) gy0 = h.y0 + fw;
         const panes = h.panes || 1;
         if (h.type === 'window' && panes > 1) {
           const mw = Math.min(2 / 12, (g1 - g0) / panes / 3);
@@ -843,7 +843,8 @@
     };
     // A WINDOW RUN INTO THE WALL ABOVE OR BELOW (jb, 2 Dec 2026): each wall
     // it reaches is cut where it passes (cut-view stackedWindowPieces), with
-    // its sill and head off that wall's floor. The floor band between stays.
+    // its sill and head off that wall's floor, and the floor band between
+    // is cut too (jb: "no floor band in the window area").
     let stackedPieces = new Map();
     try { if (CV.stackedWindowPieces) stackedPieces = CV.stackedWindowPieces(env, stack); } catch (e) { stackedPieces = new Map(); }
     const holesFor = (wall, floor, top, garage) => [...(fenByWall.get(String(wall.id)) || []),
@@ -853,7 +854,9 @@
       if (!(width > 0)) return null;
       const head = f.stackPiece ? f.headHeight : f.headHeight > 0 ? f.headHeight : HEAD_FT;
       const sill = f.stackPiece ? f.sillHeight : f.sillHeight > 0 ? f.sillHeight : SILL_FT;
-      let y0 = floor + sill;
+      // A piece run on down through the floor under its wall (jb, 2 Dec
+      // 2026) opens the band down to the top of the wall below.
+      let y0 = floor + (f.stackPiece && f.stackPiece.bandSill < 0 ? f.stackPiece.bandSill : sill);
       // FROM FLOOR (jb, 1 Dec 2026): the whole door set down or up off its
       // floor (drawing-format doorFromFloorFt), its head with it.
       const rise = f.type === 'door' && format.doorFromFloorFt ? format.doorFromFloorFt(f) : 0;
@@ -868,7 +871,12 @@
         y0 = stands + (f.garage ? 0 : THRESHOLD_FT) + rise;
       }
       const c = num(f.offset);
+      // Where the window runs on into the wall above or below, no frame
+      // across the join: one glass from sill to head.
+      const piece = f.stackPiece || (f.type === 'window'
+        ? (stackedPieces.get(String(wall.id)) || []).find(p => p.own && p.f === f) : null);
       return { t0: c - width / 2, t1: c + width / 2, y0, y1: Math.min(floor + head + rise, top),
+        openTop: !!(piece && !piece.hasHead), openBottom: !!(piece && !piece.hasSill),
         type: f.type === 'door' ? (f.garage ? 'overhead' : 'door') : 'window',
         // Its frame, mullions and colours (drawing-format resolveOpeningLook).
         // A door unpicked takes its side's colours (jb, 29 Nov 2026): SLATE
@@ -1616,6 +1624,18 @@
         const holes = (Array.isArray(saved.surfaceOpenings) ? saved.surfaceOpenings : [])
           .filter(o => o && o.hostType === 'floor' && o.hostId === floor.id && Array.isArray(o.points) && o.points.length >= 3)
           .map(o => o.points.map(p => ({ x: p.x, z: p.z })));
+        // A WINDOW RUN DOWN THROUGH THIS FLOOR'S BAND (jb, 2 Dec 2026: "the
+        // floor level isn't creating the hole"): the floor's edge is notched
+        // across its wall's thickness where the window passes, so the
+        // opening reads as one hole from outside, no floor showing in it.
+        stackedPieces.forEach(list => list.forEach(piece => {
+          const w = piece.wall;
+          if (!w || piece.own || !(piece.bandSill < 0) || Number(w.levelId) !== Number(floor.levelId)) return;
+          const fr = wallFrame(w, wallThick(w));
+          if (!fr) return;
+          const t0 = piece.offset - piece.width / 2, t1 = piece.offset + piece.width / 2;
+          holes.push([fr.p(t0, fr.lo - 0.01), fr.p(t1, fr.lo - 0.01), fr.p(t1, fr.hi + 0.01), fr.p(t0, fr.hi + 0.01)]);
+        }));
         // CEILINGS AND THE STAIR WELL WHITE (jb, 28 Nov 2026: "make the
         // ceiling and inside of stair opening default to WHITE (GYP
         // Painted)"): the floor's top stays wood, what is seen from below
