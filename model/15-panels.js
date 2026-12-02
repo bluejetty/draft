@@ -1377,7 +1377,9 @@
         else applyToWalls(walls, wall => topWithBands(wall, feet));
         return null;
       }, showSelectionProps);
-    box.append(height('base', 'BASE'), height('top', 'TOP'));
+    // A PONY WALL'S HEIGHTS ARE ITS OWN ROWS (model/27): the stair sets its
+    // base and top, so BASE and TOP would edit numbers nothing draws from.
+    if (!walls.every(wall => wall.pony)) box.append(height('base', 'BASE'), height('top', 'TOP'));
     // A SUITE'S HEIGHT IS SET WHERE IT IS PLACED, and PROPERTIES says so over
     // the stand-in it is drawn at (Movie, 20 Oct).
     const standIn = drawing?.suiteKind && walls.every(wall => Number(wall.levelId) < 0)
@@ -1443,6 +1445,8 @@
           return null;
         }, showSelectionProps));
     }
+    // PONY WALL (jb, 2 Dec 2026), model/27: ON/OFF, and its top AUTO or MANUAL.
+    box.append(...(window.ModelPonyWalls?.panelNodes(walls) || []));
     box.append(...finishSettingsNodes(walls));
     return box;
   };

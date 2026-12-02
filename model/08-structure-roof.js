@@ -331,7 +331,9 @@
   const commitDrawnPiece = (from, to) => {
     if (activeTool === 'railing' && window.ModelRailings) return window.ModelRailings.commit(from, to);
     if (activeTool !== 'line') {
-      return { type: 'wall', item: commitWall(from, to, brushOptions('wall')) };
+      // PONY WALL (jb, 2 Dec 2026), model/27: the WALL tool's second choice.
+      const wall = commitWall(from, to, brushOptions('wall'));
+      return { type: 'wall', item: window.ModelPonyWalls ? window.ModelPonyWalls.decorate(wall) : wall };
     }
     const { levelId, viewId } = onActiveLevel();
     const lineView = lineHomeView(viewId);

@@ -5437,11 +5437,49 @@ if (!window.DraftRender2D) {
     });
   }
 
+  // ── A PONY WALL ON THE PLAN (jb, 2 Dec 2026) ──────────────────────────
+  // "lets make it a more gray line slightly grey and maybe thinner line
+  // too": a low wall, under the plan's cut, drawn as its outline only, in a
+  // lighter grey and a thinner line than a wall -- and BLUE along the
+  // stretches past the floor line ("changes color at the point where it
+  // passes the 'FLOOR LEVEL'"). `pieces` are { t0, t1, blue } in feet along
+  // the wall (pony-walls.js planPieces); none given is the whole wall, grey.
+  // Each piece is filled with the paper first: the wall stands there.
+  function drawPonyWall2D(ctx, toS, wall, { pieces = null, thicknessFt = 3.5 / 12, grey = '#8c8f93',
+    blue = '#2f7fd8', paper = null, lineWidth = 1 } = {}) {
+    if (!wall || !wall.start || !wall.end) return;
+    const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.001) return;
+    const ux = dx / len, uz = dz / len, nx = -uz, nz = ux;
+    const G = window.DraftGeometry2D;
+    const faces = G && G.wallFaceOffsets ? G.wallFaceOffsets(wall, thicknessFt)
+      : { startOff: -thicknessFt / 2, endOff: thicknessFt / 2 };
+    const at = (t, off) => toS({ x: wall.start.x + ux * t + nx * off, y: 0, z: wall.start.z + uz * t + nz * off });
+    const list = Array.isArray(pieces) ? pieces : [{ t0: 0, t1: len, blue: false }];
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.lineWidth = lineWidth;
+    list.forEach(piece => {
+      const t0 = Math.max(0, piece.t0), t1 = Math.min(len, piece.t1);
+      if (!(t1 - t0 > 1e-4)) return;
+      const q = [at(t0, faces.startOff), at(t1, faces.startOff), at(t1, faces.endOff), at(t0, faces.endOff)];
+      ctx.beginPath();
+      q.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      if (paper) { ctx.fillStyle = paper; ctx.fill(); }
+      ctx.strokeStyle = piece.blue ? blue : grey;
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
   window.DraftRender2D = Object.freeze({
     drawFinishVeneer2D,
     snapCounterOffset,
     drawCounters2D,
     drawWallSeg2D,
+    drawPonyWall2D,
     drawRoof2D,
     drawWallTops2D,
     drawShape2D,
