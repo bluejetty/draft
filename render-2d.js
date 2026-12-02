@@ -2933,7 +2933,12 @@ if (!window.DraftRender2D) {
         ctx.stroke();
       });
     } else if (kind === 'fridge' || kind === 'fridge30' || kind === 'washer' || kind === 'dryer' || kind === 'dish') {
-      rect(a0 + inset, a1 - inset, cMin + inset, cMax - inset); ctx.stroke();
+      // THE DISHWASHER IS UNDER THE COUNTERTOP (jb, 2 Dec 2026: "make the DW
+      // outline not as dark, (thinner line) and also dashed to show its
+      // UNDER the countertop"): its box in the light dotted line of what
+      // stands under a counter, as the island cabinet and pony wall are.
+      if (kind === 'dish') underCounter(() => rect(a0 + inset, a1 - inset, cMin + inset, cMax - inset));
+      else { rect(a0 + inset, a1 - inset, cMin + inset, cMax - inset); ctx.stroke(); }
       if (pxPerFt > 6) {
         let c = toS(geo.center);
         ctx.fillStyle = env.FIXTURE_COLOR;
