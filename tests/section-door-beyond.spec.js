@@ -58,7 +58,7 @@ for (const pageName of ['MODEL.html', 'LAYOUT.html']) {
     await page.goto(`/${pageName}`);
     await page.waitForFunction(() => window.DraftCutView && window.DraftCutViewEnv);
     const got = await seen(page, FILE(), ALONG);
-    expect(got.map(d => d.id).sort(), 'the outside wall\'s three, not the partition\'s').toEqual(['down', 'flat', 'old']);
+    expect(got.map(d => d.id).sort(), 'the outside wall\'s three and the partition\'s (jb, 2 Dec: partition doors too)').toEqual(['down', 'flat', 'old', 'part']);
     const down = got.find(d => d.id === 'down'), flat = got.find(d => d.id === 'flat');
     expect(down.bottom - flat.bottom).toBeCloseTo(DROP, 3);
     expect(down.top - flat.top).toBeCloseTo(DROP, 3);
@@ -73,7 +73,7 @@ test('a partition between the door and the cut hides it; a door the cut slices i
   await page.waitForFunction(() => window.DraftCutView && window.DraftCutViewEnv);
   // A partition at z = -5 from x = -14 to x = -6, in front of the dropped door only.
   const hidden = await seen(page, FILE([wall('p', P(-14, -5), P(-6, -5), 3, 'plan')]), ALONG);
-  expect(hidden.map(d => d.id).sort()).toEqual(['flat', 'old']);
+  expect(hidden.map(d => d.id).sort()).toEqual(['flat', 'old', 'part']);
   const cutThrough = await seen(page, FILE(), THROUGH);
   expect(cutThrough).toEqual([]);
 });

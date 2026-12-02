@@ -4045,7 +4045,7 @@ if (!window.DraftCutView) {
         };
       }).filter(Boolean),
     ];
-    // AN EXTERIOR DOOR SEEN BEYOND, under the stairs and everything nearer.
+    // A DOOR SEEN BEYOND, under the stairs and everything nearer.
     drawSectionDoorsBeyond(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids);
     // THE PONY WALLS SEEN BEYOND (jb, 2 Dec 2026), before the stairs so a
     // flight in front of one is drawn over it; the ones the line cuts hide
@@ -4055,7 +4055,7 @@ if (!window.DraftCutView) {
     // AND THE DECK STAIRS, cut or seen beyond (jb, 30 Nov 2026).
     drawSectionDeckStairs(env, ctx, cut, axis, stack, X, Y, C, INK, cutSolids);
     // AND THE BATH FIXTURES BEYOND THE CUT (Movie, 9 Oct: "redraw all").
-    drawSectionFixtures(env, ctx, cut, axis, stack, X, Y, pxPerFt, C);
+    drawSectionFixtures(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids);
     // AND THE POSTS ON PILES, cut or seen beyond (jb, 25 Nov 2026: a
     // drive-under roof on posts, its pile caps shown "from under grade to
     // where the wood starts").
@@ -4306,6 +4306,67 @@ if (!window.DraftCutView) {
       const along = v * Math.hypot(d2x, d2z);
       return !(doorsOn.get(wall.id) || []).some(o => Math.abs(along - o.offset) < o.width / 2);
     });
+  }
+
+  // ── WHAT A NEARER WALL HIDES OF A THING BEYOND (jb, 2 Dec 2026) ───────
+  //
+  // TIMBER S4: "the island is showing through the walls in the section".
+  // One sight line from a fixture's middle said all of it showed or none
+  // did, so an island half behind the stairwell partition was drawn whole.
+  // NOW THE THING IS LOOKED AT EVERY 2" ACROSS ITS WIDTH, from its nearest
+  // face back to the cut, and only the stretches no wall stands in front of
+  // are drawn. `blocked(pt, depth)` is the sight test to use.
+  const SEEN_STEP_FT = 2 / 12;
+  function seenSpans(cut, axis, dir, uLo, uHi, depth, blocked) {
+    const u0 = cut.startPt.x * axis.x + cut.startPt.z * axis.z;
+    const n = Math.max(3, Math.ceil((uHi - uLo) / SEEN_STEP_FT));
+    const step = (uHi - uLo) / n;
+    const spans = [];
+    for (let i = 0; i < n; i += 1) {
+      const u = uLo + (i + 0.5) * step;
+      const pt = { x: cut.startPt.x + axis.x * (u - u0) - dir.x * depth, z: cut.startPt.z + axis.z * (u - u0) - dir.z * depth };
+      if (blocked(pt, depth)) continue;
+      const lo = uLo + i * step, hi = lo + step;
+      const last = spans[spans.length - 1];
+      if (last && Math.abs(last.hi - lo) < 1e-9) last.hi = hi; else spans.push({ lo, hi });
+    }
+    return spans;
+  }
+  // The open boxes left between everything the cut slices, in section feet:
+  // what lies beyond is drawn only inside them.
+  function openPastCut(cutSolids) {
+    let open = [{ lo: -1e6, hi: 1e6, bottom: -1e6, top: 1e6 }];
+    cutSolids.forEach(box => {
+      open = open.flatMap(r => {
+        if (box.hi <= r.lo || box.lo >= r.hi || box.top <= r.bottom || box.bottom >= r.top) return [r];
+        const out = [];
+        if (box.lo > r.lo) out.push({ ...r, hi: box.lo });
+        if (box.hi < r.hi) out.push({ ...r, lo: box.hi });
+        const lo = Math.max(r.lo, box.lo), hi = Math.min(r.hi, box.hi);
+        if (box.bottom > r.bottom) out.push({ lo, hi, bottom: r.bottom, top: box.bottom });
+        if (box.top < r.top) out.push({ lo, hi, bottom: box.top, top: r.top });
+        return out;
+      });
+    });
+    return open;
+  }
+  // Clip to the seen stretches inside the open boxes (one path of
+  // rectangles, none overlapping). False when nothing is left to draw.
+  function clipSeen(ctx, X, Y, spans, open, bottom = -1e6, top = 1e6) {
+    let any = false;
+    ctx.beginPath();
+    spans.forEach(s => open.forEach(r => {
+      const lo = Math.max(s.lo, r.lo), hi = Math.min(s.hi, r.hi);
+      const b = Math.max(r.bottom, bottom), t = Math.min(r.top, top);
+      if (!(hi - lo > 1e-6) || !(t - b > 1e-6)) return;
+      const xa = Math.max(-1e5, Math.min(X(lo), X(hi))), xb = Math.min(1e5, Math.max(X(lo), X(hi)));
+      const ya = Math.max(-1e5, Math.min(Y(t), Y(b))), yb = Math.min(1e5, Math.max(Y(t), Y(b)));
+      if (!(xb - xa > 0.01) || !(yb - ya > 0.01)) return;
+      ctx.rect(xa, ya, xb - xa, yb - ya);
+      any = true;
+    }));
+    if (any) ctx.clip();
+    return any;
   }
 
   // ── RAILINGS, STOOD UP (jb, 30 Nov 2026) ──────────────────────────────
@@ -4882,7 +4943,7 @@ if (!window.DraftCutView) {
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-framing', JSON.stringify(said));
   }
 
-  function drawSectionFixtures(env, ctx, cut, axis, stack, X, Y, pxPerFt, C) {
+  function drawSectionFixtures(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids = []) {
     const FP = window.DraftFixtureProfiles, FG = window.DraftFixtureGeometry;
     if (!FP || !FG || typeof env.fixtures !== 'function') return;
     // A BUILT-IN (jb, 29 Nov 2026: "yes show on sections") has no traced
@@ -4916,6 +4977,10 @@ if (!window.DraftCutView) {
       const islGeo = isl ? FG.fixtureGeometry(walls, isl) : null;
       return { fx, geo, depth: islGeo && islGeo.center ? depthOf(islGeo.center) - 0.01 : depthOf(geo.center), held: !!isl };
     }).filter(p => p && p.depth > 0).sort((p, q) => q.depth - p.depth);
+    // NOTHING BEYOND IS PAINTED OVER WHAT THE CUT SLICES (jb, 2 Dec 2026,
+    // TIMBER S4: the island was drawn over the cut stairwell partition).
+    const open = openPastCut(cutSolids);
+    const says = [];
     ctx.save();
     ctx.strokeStyle = C.line;
     ctx.fillStyle = C.ground;
@@ -4924,8 +4989,16 @@ if (!window.DraftCutView) {
       const level = stack.floors.find(lv => lv.id === Number(fx.levelId));
       if (!level) return;
       const levelWalls = walls.filter(w => w.levelId === fx.levelId && (w.view || 'plan') === 'plan');
-      if (sightBlocked(geo.center, depth, dir, levelWalls)) return;
       const f = geo.frame;
+      // ACROSS ITS WIDTH, from its nearest face: a partition in front of
+      // half of it hides that half.
+      // An island's counter reaches past its cabinet: its ring, overhangs and all.
+      const corners = (fx.kind === 'island' && FG.islandCounterRing && FG.islandCounterRing(fx, geo))
+        || [geo.alongStart, geo.alongEnd].flatMap(a => [geo.backOff, geo.frontOff].map(o => f.at(a, o)));
+      const us = corners.map(projU), ds = corners.map(depthOf);
+      const near = Math.max(0.05, Math.min(...ds));
+      const spans = seenSpans(cut, axis, dir, Math.min(...us), Math.max(...us), near, (pt, d) => sightBlocked(pt, d, dir, levelWalls));
+      if (!spans.length) return;
       const dirC = (geo.frontOff >= geo.backOff ? 1 : -1) * (held ? -1 : 1);
       const out = { x: f.nx * dirC, z: f.nz * dirC };
       const view = sectionFixtureView(out, dir);
@@ -4964,6 +5037,9 @@ if (!window.DraftCutView) {
         bays.push(a => projU(back) + sign * (a * k) / 12);
       }
       const floor = level.floorTop;
+      ctx.save();
+      if (!clipSeen(ctx, X, Y, spans, open)) { ctx.restore(); return; }
+      says.push({ id: fx.id, spans: spans.map(sp => [Number(sp.lo.toFixed(3)), Number(sp.hi.toFixed(3))]) });
       if (held) {
         // UNDER THE ISLAND'S TOP: nothing of it above the counter's underside.
         ctx.save();
@@ -4988,8 +5064,10 @@ if (!window.DraftCutView) {
         trace(profile.polys); ctx.stroke();
       });
       if (held) ctx.restore();
+      ctx.restore();
     });
     ctx.restore();
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-fixtures', JSON.stringify(says));
   }
   const SECTION_WOOD_FILL = '#d9b98a';
 
@@ -5097,7 +5175,7 @@ if (!window.DraftCutView) {
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-deck-stairs', JSON.stringify(says));
   }
 
-  // ── AN EXTERIOR DOOR SEEN BEYOND THE CUT (jb, 2 Dec 2026) ─────────────
+  // ── A DOOR SEEN BEYOND THE CUT (jb, 2 Dec 2026) ───────────────────────
   //
   // TIMBER S3, looking at the side wall from inside: "the EXTERIOR door is
   // showing on the section at the back wall section but it doesn't show the
@@ -5111,8 +5189,14 @@ if (!window.DraftCutView) {
   // its outline, its leaves and knob, in the lighter line of everything
   // beyond, only where no wall of its storey stands between it and the cut
   // (the fixtures' sight test), and only where nothing the cut slices
-  // covers it (the framing's clip). Doors in partitions and windows are not
-  // drawn -- the section shows no wall beyond, and a door is what was asked.
+  // covers it (the framing's clip). Windows are not drawn.
+  //
+  // AND A DOOR IN A PARTITION TOO (jb, 2 Dec 2026, TIMBER S4: "the door
+  // from staircase to the kitchen isn't showing on the section"). Once it
+  // was outside walls only; now any door facing the cut is drawn, whatever
+  // wall it hangs in, by the same sight test. The partition itself is not
+  // drawn -- a section draws no wall it only sees -- so the door stands in
+  // its frame lines as the outside doors do.
   function drawSectionDoorsBeyond(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids = []) {
     if (typeof env.fenestrations !== 'function' || typeof env.walls !== 'function') return;
     const walls = env.walls() || [];
@@ -5125,19 +5209,7 @@ if (!window.DraftCutView) {
     const dir = cut.dirVec || { x: -axis.z, z: axis.x };
     const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
     const projU = pt => pt.x * axis.x + pt.z * axis.z;
-    let open = [{ lo: -1e6, hi: 1e6, bottom: -1e6, top: 1e6 }];
-    cutSolids.forEach(box => {
-      open = open.flatMap(r => {
-        if (box.hi <= r.lo || box.lo >= r.hi || box.top <= r.bottom || box.bottom >= r.top) return [r];
-        const out = [];
-        if (box.lo > r.lo) out.push({ ...r, hi: box.lo });
-        if (box.hi < r.hi) out.push({ ...r, lo: box.hi });
-        const lo = Math.max(r.lo, box.lo), hi = Math.min(r.hi, box.hi);
-        if (box.bottom > r.bottom) out.push({ lo, hi, bottom: r.bottom, top: box.bottom });
-        if (box.top < r.top) out.push({ lo, hi, bottom: box.top, top: r.top });
-        return out;
-      });
-    });
+    const open = openPastCut(cutSolids);
     const garages = {};
     const doorsOn = new Map();
     (env.fenestrations() || []).forEach(o => {
@@ -5145,21 +5217,20 @@ if (!window.DraftCutView) {
       if (!doorsOn.has(o.wallId)) doorsOn.set(o.wallId, []);
       doorsOn.get(o.wallId).push(o);
     });
-    // AN OUTSIDE WALL IS ONE WITH THE HOUSE'S FLOOR ON ONE SIDE ONLY. Not the
-    // door's EXT / INT: TIMBER has EXT doors hung in 2x4 partitions, and old
-    // files have doors with no type at all. A storey with no floor drawn
-    // falls back on the door's own word.
-    const decks = geo() && geo().deckFloors ? geo().deckFloors(env.floors ? env.floors() || [] : [], walls) : [];
-    const houseFloors = levelId => (typeof env.floors === 'function' ? env.floors() || [] : [])
-      .filter(fl => Number(fl.levelId) === Number(levelId) && !fl.garage && (fl.view || 'plan') !== 'foundation'
-        && (fl.points || []).length >= 3 && !decks.includes(fl));
-    const onHouse = (pt, floors) => floors.some(fl => pointInPolygon(pt, fl.points));
     const HEAD_FT = 6 + 10 / 12;
     const IN = pxPerFt / 12;
     const SEEN = weight(C.ink, 0.6);
+    // FARTHEST FIRST: a door seen through a nearer partition's doorway is
+    // covered where the nearer door stands in front of it.
+    const midDepth = f => {
+      const w = walls.find(x => x.id === f.wallId);
+      if (!w || !w.start || !w.end) return 0;
+      const l = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z) || 1;
+      return depthOf({ x: w.start.x + (w.end.x - w.start.x) * f.offset / l, z: w.start.z + (w.end.z - w.start.z) * f.offset / l });
+    };
     ctx.save();
     ctx.setLineDash([]);
-    doors.forEach(f => {
+    doors.map(f => ({ f, d: midDepth(f) })).sort((a, b) => b.d - a.d).forEach(({ f }) => {
       const wall = walls.find(w => w.id === f.wallId);
       if (!wall || !wall.start || !wall.end || (wall.view || 'plan') !== 'plan') return;
       const level = stack.floors.find(l => Number(l.id) === Number(wall.levelId));
@@ -5171,12 +5242,6 @@ if (!window.DraftCutView) {
       // Facing the cut: a wall seen end on shows the door's edge, not it.
       if (Math.abs(-uz * dir.x + ux * dir.z) < Math.SQRT1_2) return;
       const mid = { x: wall.start.x + ux * f.offset, z: wall.start.z + uz * f.offset };
-      const floors = houseFloors(wall.levelId);
-      if (floors.length) {
-        const a = onHouse({ x: mid.x - uz, z: mid.z + ux }, floors);
-        const b = onHouse({ x: mid.x + uz, z: mid.z - ux }, floors);
-        if (a === b) return;
-      } else if (f.doorType !== 'ext') return;
       const depth = depthOf(mid);
       // Past the cut by more than the wall itself: a door the cut slices
       // is drawSectionWall's.
@@ -5185,18 +5250,16 @@ if (!window.DraftCutView) {
         && (w.view || 'plan') === 'plan' && w.start && w.end);
       const near = { x: mid.x + dir.x * (railHalfThickFt(wall) + 0.05), z: mid.z + dir.z * (railHalfThickFt(wall) + 0.05) };
       const nearDepth = depthOf(near);
-      // Seen past either jamb counts: a partition stopping in front of half
-      // the door hides only that half, and the cut's clip does the rest.
-      // AND THROUGH A DOORWAY: TIMBER's side door stands at the end of a
-      // landing closed off by a 2x4 partition with its own door in it, right
-      // in line -- the section, which draws no wall beyond, sees through that
-      // doorway to the door out.
-      const jamb = s => ({ x: near.x + ux * s, z: near.z + uz * s });
-      const seen = [0, -f.width / 2 + 0.1, f.width / 2 - 0.1]
-        .some(s => !sightBlockedPastDoorways(jamb(s), nearDepth, dir, blockers, doorsOn));
-      if (!seen) return;
+      // ACROSS ITS WIDTH, 2" at a time: a partition stopping in front of
+      // half the door hides only that half. AND THROUGH A DOORWAY: TIMBER's
+      // side door stands at the end of a landing closed off by a 2x4
+      // partition with its own door in it, right in line -- the section
+      // sees through that doorway to the door out.
       const du = ux * axis.x + uz * axis.z;
       const uc = projU(mid), half = Math.abs(du) * f.width / 2;
+      const spans = seenSpans(cut, axis, dir, uc - half, uc + half, nearDepth,
+        (pt, d) => sightBlockedPastDoorways(pt, d, dir, blockers, doorsOn));
+      if (!spans.length) return;
       const rise = doorRiseFt(f);
       const head = f.headHeight > 0 ? f.headHeight : HEAD_FT;
       const floor = level.floorTop;
@@ -5269,18 +5332,10 @@ if (!window.DraftCutView) {
         }
         ctx.stroke();
       };
-      let drawn = false;
-      open.forEach(r => {
-        if (r.hi <= uc - half || r.lo >= uc + half || r.top <= shownTo || r.bottom >= top) return;
-        const xa = Math.max(-1e5, X(r.lo)), xb = Math.min(1e5, X(r.hi));
-        const ya = Math.max(-1e5, Y(r.top)), yb2 = Math.min(1e5, Y(Math.max(r.bottom, shownTo)));
-        if (!(xb - xa > 0.01) || !(yb2 - ya > 0.01)) return;
-        ctx.save();
-        ctx.beginPath(); ctx.rect(xa, ya, xb - xa, yb2 - ya); ctx.clip();
-        paint();
-        ctx.restore();
-        drawn = true;
-      });
+      ctx.save();
+      const drawn = clipSeen(ctx, X, Y, spans, open, shownTo, top);
+      if (drawn) paint();
+      ctx.restore();
       if (drawn) says.push({ id: f.id, lo: Number((uc - half).toFixed(3)), hi: Number((uc + half).toFixed(3)),
         bottom: Number(bottom.toFixed(4)), top: Number(top.toFixed(4)) });
     });
