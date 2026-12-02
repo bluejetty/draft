@@ -841,11 +841,18 @@
       const inside = sg => loops.some(pts => G.pointInLoop({ x: px - uz * off * sg, z: pz + ux * off * sg }, pts));
       return inside(1) !== inside(-1);
     };
-    const holesFor = (wall, floor, top, garage) => (fenByWall.get(String(wall.id)) || []).map(f => {
+    // A WINDOW RUN INTO THE WALL ABOVE OR BELOW (jb, 2 Dec 2026): each wall
+    // it reaches is cut where it passes (cut-view stackedWindowPieces), with
+    // its sill and head off that wall's floor. The floor band between stays.
+    let stackedPieces = new Map();
+    try { if (CV.stackedWindowPieces) stackedPieces = CV.stackedWindowPieces(env, stack); } catch (e) { stackedPieces = new Map(); }
+    const holesFor = (wall, floor, top, garage) => [...(fenByWall.get(String(wall.id)) || []),
+      ...(stackedPieces.get(String(wall.id)) || []).filter(p => !p.own).map(p => ({ ...p.f, wallId: wall.id,
+        offset: p.offset, width: p.width, sillHeight: p.sill, headHeight: p.head, stackPiece: p }))].map(f => {
       const width = num(f.width);
       if (!(width > 0)) return null;
-      const head = f.headHeight > 0 ? f.headHeight : HEAD_FT;
-      const sill = f.sillHeight > 0 ? f.sillHeight : SILL_FT;
+      const head = f.stackPiece ? f.headHeight : f.headHeight > 0 ? f.headHeight : HEAD_FT;
+      const sill = f.stackPiece ? f.sillHeight : f.sillHeight > 0 ? f.sillHeight : SILL_FT;
       let y0 = floor + sill;
       // FROM FLOOR (jb, 1 Dec 2026): the whole door set down or up off its
       // floor (drawing-format doorFromFloorFt), its head with it.

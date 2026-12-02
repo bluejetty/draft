@@ -5159,9 +5159,62 @@ if (!window.DraftRender2D) {
         : [['light', 0, lightFt], ['door', lightFt, lightFt + doorFt], ['light', lightFt + doorFt, total]];
   };
 
+  // ── A WINDOW IN A FOUNDATION WALL, PLAN BY PLAN (jb, 2 Dec 2026) ───────
+  //
+  // "how they are drawn on the foundation plan is how they should look in
+  // the basement plan. in the foundation plan just put a hole in the
+  // foundation wall where the window is located don't show the frame."
+  //
+  // So on FOUNDATION (env.slicePlan 'fdn') a window is a HOLE: the gap and
+  // its two jambs, no glass and no frame; on BASEMENT it is the whole window.
+  // Either way the hole spans only the slices that plan DRAWS -- the stock
+  // 8" CONC + 2X6 BSMT shows its concrete alone on FOUNDATION, and a hole cut
+  // across its hidden lining would draw jambs on bare floor.
+  const shownBandGeometry = (geoInfo, env) => {
+    const WT = typeof window !== 'undefined' ? window.DraftWallTypes : null;
+    const wall = geoInfo.wall;
+    if (!env.slicePlan || !wall || !WT?.isCustomWall || !WT.sliceShows || !WT.isCustomWall(wall)) return geoInfo;
+    const def = WT.wallTypeOf(wall);
+    if (!def || !Array.isArray(def.layers) || !def.layers.length) return geoInfo;
+    const layers = wall.sliceFlip === true && def.user ? [...def.layers].reverse() : def.layers;
+    let at = 0, lo = null, hi = null;
+    layers.forEach(layer => {
+      const to = at + layer.in / 12;
+      if (WT.sliceShows(layer, env.slicePlan)) { if (lo == null) lo = at; hi = to; }
+      at = to;
+    });
+    const total = at;
+    if (lo == null || (lo < 1e-6 && hi > total - 1e-6)) return geoInfo;
+    const trim = ([a, b]) => {
+      const run = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const ux = (b.x - a.x) / run, uz = (b.z - a.z) / run;
+      const pad = Math.max(0, (run - total) / 2);
+      const P = d => ({ ...a, x: a.x + ux * d, z: a.z + uz * d });
+      return [P(lo), P(hi + 2 * pad)];
+    };
+    const jambs = geoInfo.jambs.map(trim);
+    const across = (lo + hi) / 2 + Math.max(0, (Math.hypot(geoInfo.jambs[0][1].x - geoInfo.jambs[0][0].x,
+      geoInfo.jambs[0][1].z - geoInfo.jambs[0][0].z) - total) / 2);
+    const mid = ([a, b]) => {
+      const run = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      return { ...a, x: a.x + (b.x - a.x) / run * across, z: a.z + (b.z - a.z) / run * across };
+    };
+    const glazing = [mid(geoInfo.jambs[0]), mid(geoInfo.jambs[1])];
+    return {
+      ...geoInfo,
+      corners: [jambs[0][0], jambs[1][0], jambs[1][1], jambs[0][1]],
+      jambs,
+      glazing,
+      center: { ...geoInfo.center, x: (glazing[0].x + glazing[1].x) / 2, z: (glazing[0].z + glazing[1].z) / 2 },
+    };
+  };
+
   function drawOpening2D(ctx, toS, opening, options = {}, env = {}) {
-    const geoInfo = options.geometry;
-    if (!geoInfo) return;
+    if (!options.geometry) return;
+    const geoInfo = opening.type === 'window' ? shownBandGeometry(options.geometry, env) : options.geometry;
+    // A WINDOW ON THE FOUNDATION PLAN IS ONLY ITS HOLE (jb, 2 Dec 2026).
+    const holeOnly = opening.type === 'window' && env.slicePlan === 'fdn'
+      && (geoInfo.wall?.view || 'plan') === 'foundation';
     const { preview = false, selected = false } = options;
     const ink = env.openingColor || '#1d1f20';
     const gap = env.openingGapColor || '#fafafa';
@@ -5186,7 +5239,7 @@ if (!window.DraftRender2D) {
     const glazeRun = Math.hypot(gwb.x - gwa.x, gwb.z - gwa.z) || 1;
     const gux = (gwb.x - gwa.x) / glazeRun, guz = (gwb.z - gwa.z) / glazeRun;
     const gnx = -guz, gnz = gux;
-    if (opening.type === 'window') {
+    if (opening.type === 'window' && !holeOnly) {
       // Double-glazed unit: two panes 1/2" apart on the wall centreline, with
       // 2"-wide frame blocks at each jamb reaching 1/2" past both wall faces.
       ctx.lineWidth = 1.25;
