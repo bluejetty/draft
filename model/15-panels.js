@@ -6520,7 +6520,7 @@
   // THE LISTS A REF CAN NAME, by kind, over the whole drawing: a dimension
   // follows its corner wherever the level switch is.
   const DIM_LINK_LISTS = { line: 'lines', outline: 'outlines', floor: 'floors', roof: 'roofs',
-    shape: 'shapes', beam: 'beams', column: 'columns' };
+    shape: 'shapes', beam: 'beams', column: 'columns', hole: 'surfaceOpenings' };
   // THE CORNERS ON THE LEVEL a point can take hold of, each with the ref
   // that names it -- only the level's own, as the snap offers them.
   const dimLinkTargets = () => {
@@ -6543,6 +6543,8 @@
     roofs().forEach(r => loop('roof', r));
     outlines().forEach(o => loop('outline', o));
     shapes().forEach(s => loop('shape', s));
+    // A FLOOR OPENING'S CORNERS (jb, 2 Dec 2026), the ones this layout picks.
+    pickHolesShown().forEach(h => loop('hole', h));
     return out;
   };
   const dimLinkAt = (p, within = DIM_LINK_FT) => {

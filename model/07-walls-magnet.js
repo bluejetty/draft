@@ -960,8 +960,14 @@
   // faces (neon); and where any two runs cross with no node there is a
   // corner that acts like one (yellow). One list each, read by the draw,
   // the drag and the paint alike.
-  const loopsHere = () => [...floors(), ...roofs(), ...outlines(), ...shapes(), ...deckEdgesShown()]
+  const loopsHere = () => [...floors(), ...roofs(), ...outlines(), ...shapes(), ...deckEdgesShown(), ...holesShownHere()]
     .filter(item => Array.isArray(item?.points) && item.points.length >= 3);
+  // AND THE FLOOR OPENINGS THIS LAYOUT PICKS (jb, 2 Dec 2026: "can you check
+  // to make sure the snaps nodes on the hole i can use for dimensionsing"):
+  // a hole drawn by hand and a stair's well (model/11 pickHolesShown) are
+  // loops like the floor they are cut in -- their corners nodes, their
+  // edges faces -- for the DIMENSION tool and every other.
+  const holesShownHere = () => (typeof pickHolesShown === 'function' ? pickHolesShown() : []);
   // AND A DECK'S OUTLINE WHERE THE WALLS PLAN DRAWS IT (jb, 30 Nov 2026:
   // "when i grab the colum snap i try to place it at the corner of the
   // floor, but a snap isn't appearing there (corner of deck floor)"). The
