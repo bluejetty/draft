@@ -4120,7 +4120,7 @@
       fresh.filter(st => st !== base && Number(st.levelId) !== ids[0]).forEach(st => {
         stairSetLegWiden(st, stairLegWidenFor(st, base));
         const hole = stairWellOf(st).hole;
-        const ring = hole && stairOpeningFootprint(st);
+        const ring = hole && !hole.handShaped && stairOpeningFootprint(st);
         if (ring && ring.length >= 3) hole.points = ring.map(pt => ({ x: pt.x, z: pt.z }));
       });
     }
@@ -4383,7 +4383,8 @@
     stair.risers = layout.risers;
     const end = SG.stairEndFor(stair, layout);
     stair.end = { x: end.x, y: 0, z: end.z };
-    const ring = hole && stairOpeningFootprint(stair);
+    // A WELL SHAPED BY HAND keeps the drafter's edges (model/11 stairWellHole).
+    const ring = hole && !hole.handShaped && stairOpeningFootprint(stair);
     if (ring && ring.length >= 3) hole.points = ring.map(pt => ({ x: pt.x, z: pt.z }));
     const reframed = reframeStair(stair);
     undoStack.push({ kind: 'batch', steps: [

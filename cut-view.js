@@ -5159,6 +5159,30 @@ if (!window.DraftCutView) {
   // wall is a partition and wears no cladding here. Where the cut goes
   // through an opening the layer stops at the head and the sill, as the
   // cladding does round a window.
+  // WHERE A WALL STANDS TALL THROUGH ITS FLOOR PACKAGE (geometry-2d
+  // tallWallSpans): its floor's opening runs out through it. Asked of the
+  // env's floors and their openings, once per wall per env.
+  const tallSpansCache = new WeakMap();
+  function tallSpansOf(env, wall) {
+    if (!wall || !env || typeof env.floors !== 'function' || typeof env.floorOpenings !== 'function') return [];
+    const G = geo();
+    if (!G || !G.tallWallSpansOn) return [];
+    let byWall = tallSpansCache.get(env);
+    if (!byWall) { byWall = new Map(); tallSpansCache.set(env, byWall); }
+    if (byWall.has(wall)) return byWall.get(wall);
+    let spans = [];
+    try {
+      const floors = env.floors().filter(f => f && Number(f.levelId) === Number(wall.levelId));
+      const openings = floors.flatMap(f => env.floorOpenings(f.id) || []);
+      spans = openings.length ? G.tallWallSpansOn(wall, null, floors, openings) : [];
+    } catch (e) { spans = []; }
+    byWall.set(wall, spans);
+    return spans;
+  }
+  function tallWallAt(env, wall, along) {
+    return Number.isFinite(along) && tallSpansOf(env, wall).some(s => along > s.a - 1e-6 && along < s.b + 1e-6);
+  }
+
   function sectionFinishLayer(ctx, X, Y, pxPerFt, crossing, level, bottom, top, opening, fdn, C) {
     const WT = window.DraftWallTypes;
     const { wall } = crossing;
@@ -5264,15 +5288,21 @@ if (!window.DraftCutView) {
       ? garageBearing(env, fdn, crossing.garage)
       : level.floorTop;
     const top = level.wallTop;
+    // A TALL WALL (jb, 1 Dec 2026; geometry-2d tallWallSpans): where its
+    // floor's opening runs out through the wall there is no floor under it,
+    // and the wall goes on down through the floor package to the plate or
+    // sill it bears on. `bottom` stays the floor the doors stand on.
+    const tall = !crossing.garage && tallWallAt(env, wall, alongWall);
+    const foot = tall && Number.isFinite(level.floorBottom) ? Math.min(bottom, level.floorBottom) : bottom;
     const opening = env.fenestrations().find(f => f.wallId === wall.id
       && Math.abs(alongWall - f.offset) < f.width / 2);
     sectionFinishLayer(ctx, X, Y, pxPerFt, crossing, level, bottom, top, opening, fdn, C);
     ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
     ctx.fillStyle = ink(0.12);
     if (!opening) {
-      ctx.fillRect(x, Y(top), wid, (top - bottom) * pxPerFt);
-      sectionSlices(ctx, X, Y, pxPerFt, crossing, top, bottom, C);
-      ctx.strokeRect(x, Y(top), wid, (top - bottom) * pxPerFt);
+      ctx.fillRect(x, Y(top), wid, (top - foot) * pxPerFt);
+      sectionSlices(ctx, X, Y, pxPerFt, crossing, top, foot, C);
+      ctx.strokeRect(x, Y(top), wid, (top - foot) * pxPerFt);
       return;
     }
     const headFt = opening.headHeight > 0 ? opening.headHeight : HEAD_FT;
@@ -5306,10 +5336,10 @@ if (!window.DraftCutView) {
     ctx.fillRect(x, Y(top), wid, (top - gapTop) * pxPerFt);
     sectionSlices(ctx, X, Y, pxPerFt, crossing, top, gapTop, C);
     ctx.strokeRect(x, Y(top), wid, (top - gapTop) * pxPerFt);
-    if (gapBottom > bottom) {
-      ctx.fillRect(x, Y(gapBottom), wid, (gapBottom - bottom) * pxPerFt);
-      sectionSlices(ctx, X, Y, pxPerFt, crossing, gapBottom, bottom, C);
-      ctx.strokeRect(x, Y(gapBottom), wid, (gapBottom - bottom) * pxPerFt);
+    if (gapBottom > foot + SAME_POINT_FT) {
+      ctx.fillRect(x, Y(gapBottom), wid, (gapBottom - foot) * pxPerFt);
+      sectionSlices(ctx, X, Y, pxPerFt, crossing, gapBottom, foot, C);
+      ctx.strokeRect(x, Y(gapBottom), wid, (gapBottom - foot) * pxPerFt);
     }
     ctx.fillStyle = C.face; ctx.lineWidth = 1;
     if (opening.type === 'window') {
@@ -5339,7 +5369,7 @@ if (!window.DraftCutView) {
       // A DOOR SET DOWN INTO THE FLOOR PACKAGE (FROM FLOOR, jb 1 Dec 2026):
       // the rim is cut out across the wall's thickness where it stands, and
       // the floor band ends at each face of the wall.
-      if (gapBottom < bottom - SAME_POINT_FT && Number.isFinite(level.floorBottom)) {
+      if (!tall && gapBottom < bottom - SAME_POINT_FT && Number.isFinite(level.floorBottom)) {
         const lo = Math.max(gapBottom, level.floorBottom);
         if (bottom - lo > SAME_POINT_FT) {
           ctx.save();
@@ -9521,9 +9551,30 @@ if (!window.DraftCutView) {
           return skinAtFt(f.wall, side > 0 ? level.floorTop + 0.01 : lines.plate - 0.01, lines);
         });
       const above = skins(1), below = skins(-1);
+      // A TALL WALL'S PIECE (`tall`, below) is the wall above carried down:
+      // its own skin, whatever is under the floor line.
+      if (part && part.tall) return above.length ? above[0] : null;
       if (!above.length || !below.length) return null;
       return new Set([...above, ...below]).size === 1 ? above[0] : null;
     };
+    // THE STRETCHES OF A STOREY'S FACES IN ONE PLANE THAT STAND TALL
+    // through its floor package, in elevation u.
+    const tallUsAt = (level, depth) => faces
+      .filter(f => f.level.id === level.id && !f.garage && !f.endCap && Math.abs(f.depth - depth) < 0.05)
+      .flatMap(f => {
+        const wall = f.wall;
+        const spans = tallSpansOf(env, wall);
+        if (!spans.length) return [];
+        const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+        if (!(len > SAME_POINT_FT)) return [];
+        const at = d => proj({ x: wall.start.x + (wall.end.x - wall.start.x) * d / len,
+          z: wall.start.z + (wall.end.z - wall.start.z) * d / len }).u;
+        const flo = Math.min(f.u1, f.u2), fhi = Math.max(f.u1, f.u2);
+        return spans.map(sp => {
+          const u1 = at(sp.a), u2 = at(sp.b);
+          return { lo: Math.max(Math.min(u1, u2), flo), hi: Math.min(Math.max(u1, u2), fhi) };
+        }).filter(r => r.hi - r.lo > SAME_POINT_FT);
+      });
     const rimBands = [];
     const bandLevels = [];
     stack.floors.forEach(level => {
@@ -9593,7 +9644,7 @@ if (!window.DraftCutView) {
         // front stands on the landing and climbs to MAIN FL's ceiling -- the
         // foyer is open, there is no floor package in it -- so MAIN's rim
         // drawn across it papered a strip of white over the front door.
-        const shown = parts.flatMap(part => faces
+        const shownAll = parts.flatMap(part => faces
           .filter(face => face.level.id !== level.id
             && face.level.floorTop < level.floorBottom - SAME_POINT_FT
             && face.level.wallTop > level.floorTop + SAME_POINT_FT
@@ -9604,6 +9655,19 @@ if (!window.DraftCutView) {
             return [{ lo: piece.lo, hi: through.lo }, { lo: through.hi, hi: piece.hi }]
               .filter(bit => bit.hi - bit.lo >= 0.5);
           }), [part]));
+        // A TALL WALL (jb, 1 Dec 2026; geometry-2d tallWallSpans): where
+        // this storey's floor opening runs out through its wall there is no
+        // floor package behind the face -- the wall above runs on down
+        // through it. The piece stays (it still hides what is behind the
+        // wall) but is marked `tall`, and wears the wall above's own skin
+        // with no plate or floor line across it.
+        const talls = tallUsAt(level, depth);
+        const shown = talls.length ? shownAll.flatMap(piece => talls.reduce((kept, cut) => kept.flatMap(bit => {
+          if (bit.tall || cut.hi <= bit.lo + SAME_POINT_FT || cut.lo >= bit.hi - SAME_POINT_FT) return [bit];
+          return [{ ...bit, hi: Math.max(bit.lo, cut.lo) },
+            { ...bit, lo: Math.max(bit.lo, cut.lo), hi: Math.min(bit.hi, cut.hi), tall: true },
+            { ...bit, lo: Math.min(bit.hi, cut.hi) }].filter(b => b.hi - b.lo >= 1 / 48);
+        }), [piece])) : shownAll;
         // The edge pass reads the band's ENDS: pieces of one run that meet
         // are one band there, so they are joined back before it sees them.
         // A joint between two planes is still found as a joint (below).

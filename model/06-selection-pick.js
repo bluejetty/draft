@@ -375,7 +375,7 @@
     if (filterAllows('outline')) [...outlines(), ...siteParts(levelId).bodies].forEach(item => out.push({ type: 'outline', item, parts: ring(item) }));
     if (filterAllows('shape')) shapes().forEach(item => out.push({ type: 'shape', item, parts: ring(item) }));
     if (filterAllows('roof')) pickRoofs(levelId).forEach(item => out.push({ type: 'roof', item, parts: ring(item) }));
-    if (filterAllows('hole') && Number(levelId) === Number(activeLevelId())) handHolesShown().forEach(item => out.push({ type: 'hole', item, parts: ring(item) }));
+    if (filterAllows('hole') && Number(levelId) === Number(activeLevelId())) pickHolesShown().forEach(item => out.push({ type: 'hole', item, parts: ring(item) }));
     if (filterAllows('beam')) beams().forEach(item => out.push({ type: 'beam', item, parts: seg(item), open: true }));
     if (filterAllows('railing') && Number(levelId) === Number(activeLevelId())) (window.ModelRailings?.list() || [])
       .forEach(item => out.push({ type: 'railing', item, parts: seg(item), open: true }));
@@ -1322,7 +1322,8 @@
       stair.end = by(stair.end);
       stair.widthFt = widthFt;
       const hole = stairWellOf(stair).hole;
-      const ring = hole && stairOpeningFootprint(stair);
+      // A WELL SHAPED BY HAND keeps the drafter's edges.
+      const ring = hole && !hole.handShaped && stairOpeningFootprint(stair);
       if (ring && ring.length >= 3) hole.points = ring.map(pt => ({ x: pt.x, z: pt.z }));
       const landing = window.DraftStairGeometry?.stairLandingLevelId?.(stair.levelId, stairLevels().floors);
       changed.push({ stair, was, now: widthFt, basement: Number(landing) === 1 });
@@ -1589,7 +1590,7 @@
     // click inside an opening selects it; Delete removes just the hole"),
     // or the hole could never be picked at all.
     if (filterAllows('hole')) {
-      const inside = handHolesShown().slice().reverse()
+      const inside = pickHolesShown().slice().reverse()
         .filter(hole => pointInRing(loopRing(hole.points), worldPt));
       if (takeAll('hole', inside)) return out;
     }
@@ -1709,7 +1710,7 @@
     const onScreen = { wall: walls(), line: lines(), floor: floors(), outline: outlines(),
       fixture: fixtures(), stair: stairs(), roof: pickRoofs(), roomtag: roomTags(), shape: shapes(),
       dimension: shownDimensions(), note: notes(), beam: beams(), column: columns(),
-      hologram: holograms(), underlay: traceOn ? underlays() : [], hole: handHolesShown(),
+      hologram: holograms(), underlay: traceOn ? underlays() : [], hole: pickHolesShown(),
       ground: window.ModelGround?.shown() && drawing?.ground ? [drawing.ground] : [],
       railing: window.ModelRailings?.list() || [] };
     // THE OPENINGS AND THEIR SHAPES IN ONE PASS. openingsOn resolves geometry

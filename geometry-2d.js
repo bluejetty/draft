@@ -5662,6 +5662,123 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
       .map(r => offsetOutlineVariable(r, r.map((p, i) => -halfOf(p, r[(i + 1) % r.length]))));
   };
 
+  // ── A TALL WALL: NO FLOOR UNDER IT WHERE ITS FLOOR'S OPENING RUNS OUT
+  //    THROUGH IT (jb, 1 Dec 2026) ─────────────────────────────────────────
+  //
+  // "i am going to need to remove the floor between the ext and the floor
+  // opening in some areas (will be a tall wall)", and "will you be able to
+  // fill in the missing floor with a wall that will extend through the floor
+  // space even when a floor isn't there?". A storey's floor runs out under
+  // its exterior walls to their outside face, so a hole cut only to a wall's
+  // INSIDE face still leaves the strip the wall stands on -- jb wants that
+  // strip kept (26 Nov, S2 beside the stair). Only where the opening is
+  // carried right through the wall's body, out to the floor's edge, is there
+  // no floor under the wall: there it is one tall wall through the floor
+  // package, and every view draws it so.
+  //
+  // `holes` are rings of plan points. The answer is the stretches along the
+  // wall's line, in feet from its start, where both inner quarter lines of
+  // the wall's body lie inside a hole (the faces themselves sit ON the
+  // hole's edge when it was snapped to the floor's edge, so they are not
+  // asked). Stretches under an inch are dropped.
+  const TALL_WALL_MIN_FT = 1 / 12;
+  const segInsideRing = (a, b, ring) => {
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const ts = [0, 1];
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length];
+      const ex = q.x - p.x, ez = q.z - p.z;
+      const den = dx * ez - dz * ex;
+      if (Math.abs(den) < 1e-12) return;
+      const t = ((p.x - a.x) * ez - (p.z - a.z) * ex) / den;
+      const u = ((p.x - a.x) * dz - (p.z - a.z) * dx) / den;
+      if (t > 0 && t < 1 && u >= -1e-9 && u <= 1 + 1e-9) ts.push(t);
+    });
+    ts.sort((m, n) => m - n);
+    const out = [];
+    for (let i = 0; i + 1 < ts.length; i += 1) {
+      if (ts[i + 1] - ts[i] < 1e-9) continue;
+      const m = (ts[i] + ts[i + 1]) / 2;
+      if (!ringInside({ x: a.x + dx * m, z: a.z + dz * m }, ring)) continue;
+      const last = out[out.length - 1];
+      if (last && Math.abs(last.b - ts[i]) < 1e-9) last.b = ts[i + 1];
+      else out.push({ a: ts[i], b: ts[i + 1] });
+    }
+    return out;
+  };
+  const unionSpans = spans => spans.slice().sort((m, n) => m.a - n.a).reduce((acc, s) => {
+    const last = acc[acc.length - 1];
+    if (last && s.a <= last.b + 1e-9) last.b = Math.max(last.b, s.b);
+    else acc.push({ ...s });
+    return acc;
+  }, []);
+  const intersectSpans = (xs, ys) => {
+    const out = [];
+    xs.forEach(x => ys.forEach(y => {
+      const a = Math.max(x.a, y.a), b = Math.min(x.b, y.b);
+      if (b > a) out.push({ a, b });
+    }));
+    return unionSpans(out);
+  };
+  const tallWallSpans = (wall, totalFt, holes) => {
+    if (!wall || !wall.start || !wall.end || !Array.isArray(holes) || !holes.length) return [];
+    if (Number(wall.bulge)) return [];
+    const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+    const len = Math.hypot(dx, dz);
+    const t = Number(totalFt);
+    if (!(len > 1e-6) || !(t > 0)) return [];
+    const n = { x: -dz / len, z: dx / len };
+    const { startOff, endOff } = wallFaceOffsets(wall, t);
+    const rings = holes.filter(r => Array.isArray(r) && r.length >= 3)
+      .map(r => r.map(p => ({ x: Number(p.x), z: Number(p.z) })));
+    if (!rings.length) return [];
+    const along = k => {
+      const off = startOff + (endOff - startOff) * k;
+      const a = { x: wall.start.x + n.x * off, z: wall.start.z + n.z * off };
+      const b = { x: wall.end.x + n.x * off, z: wall.end.z + n.z * off };
+      return unionSpans(rings.flatMap(r => segInsideRing(a, b, r)));
+    };
+    return intersectSpans(along(0.25), along(0.75))
+      .map(s => ({ a: s.a * len, b: s.b * len }))
+      .filter(s => s.b - s.a >= TALL_WALL_MIN_FT);
+  };
+  // THE SAME, ASKED OF A DRAWING'S OWN LISTS: the framed floors of the
+  // wall's storey (not a slab, a garage's or a deck) and the floor openings
+  // cut in them. `thicknessOf` is the page's wall thickness in feet.
+  const tallWallSpansOn = (wall, thicknessOf, floors, openings) => {
+    if (!wall || (wall.view || 'plan') !== 'plan') return [];
+    const ids = new Set((floors || []).filter(f => f && Number(f.levelId) === Number(wall.levelId)
+      && (f.view || 'plan') !== 'foundation' && f.structure !== 'slab' && f.garage !== true)
+      .map(f => String(f.id)));
+    if (!ids.size) return [];
+    const holes = (openings || []).filter(o => o && o.hostType === 'floor' && ids.has(String(o.hostId))
+      && Array.isArray(o.points) && o.points.length >= 3).map(o => o.points);
+    if (!holes.length) return [];
+    let t = null;
+    try { t = typeof thicknessOf === 'function' ? thicknessOf(wall) : null; } catch (e) { t = null; }
+    if (!(Number(t) > 0)) {
+      const WT = typeof window !== 'undefined' ? window.DraftWallTypes : null;
+      t = WT && WT.wallThicknessFt ? WT.wallThicknessFt(wall) : 5.5 / 12;
+    }
+    // AN EXTERIOR WALL ONLY: off one face or the other, at the stretch's
+    // middle, there is no floor of the storey (the outside). A partition
+    // standing over a stairwell has floor beyond both faces, and stands on
+    // its own floor as before.
+    const rings = (floors || []).filter(f => ids.has(String(f.id)) && Array.isArray(f.points) && f.points.length >= 3)
+      .map(f => f.points.map(p => ({ x: Number(p.x), z: Number(p.z) })));
+    const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+    const len = Math.hypot(dx, dz);
+    const n = { x: -dz / len, z: dx / len };
+    const { startOff, endOff } = wallFaceOffsets(wall, t);
+    const onFloor = q => rings.some(r => ringInside(q, r));
+    return tallWallSpans(wall, t, holes).filter(sp => {
+      const m = (sp.a + sp.b) / 2 / len;
+      const at = off => ({ x: wall.start.x + dx * m + n.x * off, z: wall.start.z + dz * m + n.z * off });
+      const lo = Math.min(startOff, endOff) - 0.25, hi = Math.max(startOff, endOff) + 0.25;
+      return !onFloor(at(lo)) || !onFloor(at(hi));
+    });
+  };
+
   window.DraftGeometry2D = {
     distance,
     worldPerPixel,
@@ -5779,6 +5896,8 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     clampOpeningToWall,
     openingGeometry,
     wallFaceOffsets,
+    tallWallSpans,
+    tallWallSpansOn,
     wallFaceCorners,
     wallFaceLines,
     lineCrossings,

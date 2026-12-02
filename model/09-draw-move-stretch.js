@@ -180,10 +180,18 @@
   // already left behind by an earlier turn comes back around its flight.
   // A NEW ring is written so the undo keeps the old one. A shared well (two
   // flights through one hole) stays, as a drag leaves it.
-  const recutWells = entries => {
+  // A WELL SHAPED BY HAND (handShaped) IS NOT CUT AGAIN, which would throw
+  // the drafter's edits away: it goes round, or over, with its flight by
+  // the same `carry` the flight's own points took.
+  const recutWells = (entries, carry) => {
     const wells = [];
     entries.filter(entry => entry.type === 'stair').forEach(({ item }) => {
       const hole = stairWellOf(item).hole;
+      if (hole && hole.handShaped && typeof carry === 'function') {
+        wells.push({ hole, points: hole.points });
+        hole.points = hole.points.map(pt => { const q = { ...pt }; carry(q); return q; });
+        return;
+      }
       const ring = hole && stairOpeningFootprint(item);
       if (!ring || ring.length < 3) return;
       wells.push({ hole, points: hole.points });
@@ -234,7 +242,7 @@
     const framing = turnFraming(entries, points);
     framing.forEach(vtx => before.push({ vtx, x: vtx.x, z: vtx.z }));
     framing.forEach(turnPoint);
-    const wells = recutWells(entries);
+    const wells = recutWells(entries, turnPoint);
     points.forEach(relinkVertex);
     // AND ITS FRAMING IS LAID AGAIN (reframeStair), not left as it turned: a
     // run turned to lie with the joists needs no side beam, and one turned
@@ -452,7 +460,7 @@
     const framing = turnFraming(entries, points);
     framing.forEach(vtx => before.push({ vtx, x: vtx.x, z: vtx.z }));
     framing.forEach(mirror);
-    const wells = recutWells(entries);
+    const wells = recutWells(entries, mirror);
     points.forEach(relinkVertex);
     // THE SIDES SWAP.
     const edits = [];

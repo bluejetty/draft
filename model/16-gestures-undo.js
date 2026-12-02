@@ -2025,13 +2025,14 @@
               sayOnStrip('That corner would make the shape cross itself, so it goes back.');
             } else {
               tag.points = pts;
+              if (md.loopKind === 'hole' && stairWellHole(tag)) tag.handShaped = true;
               const linked = md.loopKind === 'roomtag' && pts.includes(md.points[i]) && wallsOnCorner(md.points[i]).length > 0;
               const byFace = linked && !!md.points[i].link;
               undoStack.push({ kind: 'props', edits: [{ item: tag, before: md.before }] });
               markDirty();
               sayOnStrip(linked
                 ? `Corner linked to the wall\u2019s ${byFace ? 'corner' : 'node'} \u2014 the floor follows the wall now. UNDO frees it.`
-                : `${md.loopKind === 'roomtag' ? (tag.name || 'ROOM') : md.loopKind === 'floor' ? 'The floor' : md.loopKind === 'hole' ? 'The opening' : md.loopKind === 'ground' ? 'The ground' : 'The shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}.`);
+                : `${md.loopKind === 'roomtag' ? (tag.name || 'ROOM') : md.loopKind === 'floor' ? 'The floor' : md.loopKind === 'hole' ? 'The opening' : md.loopKind === 'ground' ? 'The ground' : 'The shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}.${md.loopKind === 'hole' ? tallWallNote(tag) : ''}`);
             }
           } else {
             tag.points = md.before.points;
@@ -2060,11 +2061,12 @@
               sayOnStrip('That push would make the shape cross itself, so it goes back.');
             } else {
               tag.points = pts;
+              if (md.loopKind === 'hole' && stairWellHole(tag)) tag.handShaped = true;
               undoStack.push({ kind: 'props', edits: [{ item: tag, before: md.before }] });
               markDirty();
               const jogged = pts.length > md.before.points.length;
               sayOnStrip(`Edge ${md.dist > 0 ? 'pushed' : 'pulled'} ${feetLabel(Math.abs(md.dist))}${jogged ? ', a jog made at the break' : ''} — `
-                + `${md.loopKind === 'roomtag' ? (tag.name || 'the room') : md.loopKind === 'floor' ? 'the floor' : md.loopKind === 'ground' ? 'the ground' : 'the shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}. UNDO puts it back.`);
+                + `${md.loopKind === 'roomtag' ? (tag.name || 'the room') : md.loopKind === 'floor' ? 'the floor' : md.loopKind === 'ground' ? 'the ground' : md.loopKind === 'hole' ? 'the opening' : 'the shape'} is ${roomTagEnv().areaLabel(window.DraftDrawingFormat.loopAreaSqFt(pts))}. UNDO puts it back.${md.loopKind === 'hole' ? tallWallNote(tag) : ''}`);
             }
           } else {
             tag.points = md.before.points;

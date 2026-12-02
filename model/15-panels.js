@@ -2994,7 +2994,10 @@
       const edits = [{ item: stair, before }];
       const said = [];
       const well = stairWellOf(stair);
-      if (well.hole) {
+      if (well.hole && well.hole.handShaped) {
+        // SHAPED BY HAND (model/11 stairWellHole): the drafter's edges stand.
+        said.push('its opening kept as you shaped it');
+      } else if (well.hole) {
         const points = stairOpeningFootprint(stair);
         if (points && points.length >= 3) {
           // THE OLD RING IS KEPT BY REFERENCE in `before` and a NEW array is

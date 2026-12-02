@@ -146,7 +146,7 @@
     const framing = turnFraming(entries, points);
     framing.forEach(vtx => before.push({ vtx, x: vtx.x, z: vtx.z }));
     framing.forEach(map.pt);
-    const wells = recutWells(entries);
+    const wells = recutWells(entries, map.pt);
     points.forEach(relinkVertex);
     const moved = { kind: 'rotate', before, detached, wells };
     const edits = holos.map(h => {

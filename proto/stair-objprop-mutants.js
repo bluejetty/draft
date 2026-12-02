@@ -61,7 +61,7 @@ const MUTANTS = [
     test: 'past the 6" least' },
   { file: 'model/12-garage-storeys-stairs.js',
     name: 'the well is not cut again',
-    find: "    const ring = hole && stairOpeningFootprint(stair);\n    if (ring && ring.length >= 3) hole.points = ring.map(pt => ({ x: pt.x, z: pt.z }));\n    const reframed",
+    find: "    const ring = hole && !hole.handShaped && stairOpeningFootprint(stair);\n    if (ring && ring.length >= 3) hole.points = ring.map(pt => ({ x: pt.x, z: pt.z }));\n    const reframed",
     with: "    const reframed",
     test: 'WIDTH 42' },
   { file: 'model/12-garage-storeys-stairs.js',

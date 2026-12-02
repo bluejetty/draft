@@ -183,6 +183,35 @@
     return (drawing?.surfaceOpenings || []).filter(hole => handHole(hole)
       && ids[hole.hostType]?.has(String(hole.hostId)));
   };
+  // ── A STAIR'S WELL IS PICKED AND SHAPED BY HAND TOO (jb, 1 Dec 2026) ───
+  //
+  // "i can't grab and manually adjust the stair opening but will need to be
+  // able too. so i can remove the 'edge peice'". The well the stair cut is
+  // still its stair's (it moves with the flight, and a DELETE of the stair
+  // takes it), but it is picked like a hole drawn by hand: a click inside it
+  // on FLOOR LAYOUT, then its corners and edges dragged like a floor's. Once
+  // shaped by hand it carries `handShaped`, and a change to the stair (its
+  // width, its risers, a wall it is fitted to) no longer cuts it fresh over
+  // the drafter's edits; a MOVE still carries it with the flight.
+  const stairWellHole = hole => !!hole && hole.hostType === 'floor' && !handHole(hole)
+    && Array.isArray(hole.points) && hole.points.length >= 3;
+  // WHAT THE STRIP SAYS when a floor opening now runs out through a wall:
+  // the stretch with no floor under it, which every view draws as one tall
+  // wall through the floor package (geometry-2d tallWallSpans).
+  const tallWallNote = hole => {
+    const G = window.DraftGeometry2D;
+    if (!hole || hole.hostType !== 'floor' || !G?.tallWallSpansOn) return '';
+    const ft = (drawing?.walls || []).filter(w => Number(w.levelId) === Number(hole.levelId)
+      && (w.view || 'plan') === 'plan')
+      .reduce((sum, w) => sum + G.tallWallSpansOn(w, null, drawing.floors || [], [hole])
+        .reduce((t, sp) => t + sp.b - sp.a, 0), 0);
+    return ft > 0 ? ` It runs out through the wall: ${feetLabel(ft)} of wall stands tall through the floor, with no floor under it.` : '';
+  };
+  const pickHolesShown = () => {
+    const floorIds = new Set(floors().map(f => String(f.id)));
+    return [...handHolesShown(), ...(drawing?.surfaceOpenings || []).filter(hole => stairWellHole(hole)
+      && floorIds.has(String(hole.hostId)))];
+  };
 
   // ── SHAPE ─────────────────────────────────────────────────────────────────
   // A closed outline of the drafter's own, corner by corner, closed on the
