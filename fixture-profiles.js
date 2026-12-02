@@ -768,7 +768,13 @@ if (!window.DraftFixtureProfiles) {
         [11.8,22.9,11.8,21.7],
         [-11.8,22.9,11.8,22.9],
         [-11.8,21.7,11.8,21.7],
-        [-12,34.3,12,34.3,12,35.5,-12,35.5,-12,34.3],
+        // THE COUNTER ON THE DW, NOT FLOATING (jb, 2 Dec 2026: "the counter
+        // is raised up floating" -- "make DW same height as normal counter"):
+        // the 2" top at 33.5"-35.5" as the cabinets carry it, and the DW's
+        // top band run up to meet it.
+        [-12,28,-12,33.5],
+        [12,28,12,33.5],
+        [-12,33.5,12,33.5,12,35.5,-12,35.5,-12,33.5],
       ] },
       side: { w: 23.5, sil: [[0,0,23.5,0,23.5,35.5,0,35.5]], polys: [
         [21.5,28,0,28],
@@ -809,7 +815,10 @@ if (!window.DraftFixtureProfiles) {
         [23.4,21.7,23.4,22.9],
         [23.4,22.9,22.3,22.9],
         [21.5,22.9,23.5,22.9],
-        [0,34.3,23.5,34.3,23.5,35.5,0,35.5,0,34.3],
+        // The counter at the cabinets' height, the DW's sides up to it.
+        [0,28,0,33.5],
+        [21.5,28,21.5,33.5],
+        [0,33.5,23.5,33.5,23.5,35.5,0,35.5,0,33.5],
       ] },
       stretch: true,
     },
