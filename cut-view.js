@@ -4750,23 +4750,34 @@ if (!window.DraftCutView) {
     // FARTHEST FIRST, each one's silhouette filled with the ground before its
     // lines go down: a toilet standing in front of the vanity hides the
     // vanity behind it.
+    // A PIECE AN ISLAND HOLDS (a DW in it, jb 2 Dec 2026) stands under the
+    // island's top with its door on the island's door side -- its back,
+    // toward the counter it stands off. Seen from there it is drawn just in
+    // front of the island, below the top; from the seating side or an end
+    // the island hides it.
+    const heldBy = new Map();
+    if (FG.islandHolding) fixtures.forEach(fx => { const isl = FG.islandHolding(fixtures, fx); if (isl) heldBy.set(fx, isl); });
     const placed = fixtures.map(fx => {
       const geo = FG.fixtureGeometry(walls, fx);
-      return geo && geo.frame && geo.center ? { fx, geo, depth: depthOf(geo.center) } : null;
+      if (!geo || !geo.frame || !geo.center) return null;
+      const isl = heldBy.get(fx);
+      const islGeo = isl ? FG.fixtureGeometry(walls, isl) : null;
+      return { fx, geo, depth: islGeo && islGeo.center ? depthOf(islGeo.center) - 0.01 : depthOf(geo.center), held: !!isl };
     }).filter(p => p && p.depth > 0).sort((p, q) => q.depth - p.depth);
     ctx.save();
     ctx.strokeStyle = C.line;
     ctx.fillStyle = C.ground;
     ctx.lineWidth = 1;
-    placed.forEach(({ fx, geo, depth }) => {
+    placed.forEach(({ fx, geo, depth, held }) => {
       const level = stack.floors.find(lv => lv.id === Number(fx.levelId));
       if (!level) return;
       const levelWalls = walls.filter(w => w.levelId === fx.levelId && (w.view || 'plan') === 'plan');
       if (sightBlocked(geo.center, depth, dir, levelWalls)) return;
       const f = geo.frame;
-      const dirC = geo.frontOff >= geo.backOff ? 1 : -1;
+      const dirC = (geo.frontOff >= geo.backOff ? 1 : -1) * (held ? -1 : 1);
       const out = { x: f.nx * dirC, z: f.nz * dirC };
       const view = sectionFixtureView(out, dir);
+      if (held && (view !== 'front' || out.x * dir.x + out.z * dir.z <= 0)) return;
       const profile = faceFor(fx, view, geo);
       if (!profile) return;
       const a0 = geo.tub ? geo.tubAlongStart : geo.alongStart;
@@ -4801,6 +4812,14 @@ if (!window.DraftCutView) {
         bays.push(a => projU(back) + sign * (a * k) / 12);
       }
       const floor = level.floorTop;
+      if (held) {
+        // UNDER THE ISLAND'S TOP: nothing of it above the counter's underside.
+        ctx.save();
+        ctx.beginPath();
+        const yTop = Y(floor + (FG.ISLAND_BODY_TOP_IN || 34.5) / 12), yBot = Y(floor - 1);
+        ctx.rect(-1e5, Math.min(yTop, yBot), 2e5, Math.abs(yBot - yTop));
+        ctx.clip();
+      }
       bays.forEach(uOf => {
         const trace = polys => {
           ctx.beginPath();
@@ -4816,6 +4835,7 @@ if (!window.DraftCutView) {
         } else { trace(profile.sil || []); ctx.fill(); }
         trace(profile.polys); ctx.stroke();
       });
+      if (held) ctx.restore();
     });
     ctx.restore();
   }

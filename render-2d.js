@@ -2241,6 +2241,11 @@ if (!window.DraftRender2D) {
   const sameHost = (a, b) => (a.wallId != null || b.wallId != null
     ? a.wallId != null && a.wallId === b.wallId
     : !!a.host && !!b.host && String(a.host.id) === String(b.host.id));
+  // THE SAME DISTANCE OFF IT: a piece in an island across the aisle stands
+  // on the counter's own wall line too, but is no neighbour of the counter's
+  // pieces (jb, 2 Dec 2026: a DW pressed beside a cabinet caught the end of
+  // the DW in the island instead).
+  const sameStandoff = (a, b) => Math.abs((Number(a.standoff) || 0) - (Number(b.standoff) || 0)) < 0.01;
   function counterJoints(fixture, geo, a0, a1, env) {
     const others = Array.isArray(env.fixtures) ? env.fixtures : null;
     if (!others || typeof env.fixtureGeometry !== 'function') return null;
@@ -2248,6 +2253,7 @@ if (!window.DraftRender2D) {
     others.forEach(other => {
       if (other === fixture || !COUNTER_KINDS.includes(other.kind)) return;
       if (!sameHost(other, fixture) || (other.side === -1 ? -1 : 1) !== (fixture.side === -1 ? -1 : 1)) return;
+      if (!sameStandoff(other, fixture)) return;
       const g = env.fixtureGeometry(other);
       if (!g) return;
       if (Math.abs(g.alongEnd - a0) < JOINT_FT) start = true;
@@ -2268,7 +2274,7 @@ if (!window.DraftRender2D) {
     const side = piece.side === -1 ? -1 : 1;
     const half = piece.width / 2;
     const near = (fixtures || []).filter(o => o && o !== piece && COUNTER_KINDS.includes(o.kind)
-      && sameHost(o, piece) && (o.side === -1 ? -1 : 1) === side);
+      && sameHost(o, piece) && (o.side === -1 ? -1 : 1) === side && sameStandoff(o, piece));
     const overlaps = at => near.some(o => Math.min(at + half, o.offset + o.width / 2)
       - Math.max(at - half, o.offset - o.width / 2) > JOINT_FT);
     let best = piece.offset, gap = snapFt;
@@ -2475,7 +2481,12 @@ if (!window.DraftRender2D) {
       const spansOn = (fx, kinds) => list.filter(o => kinds.includes(o.kind) && sameHost(o, fx)
         && (o.side === -1 ? -1 : 1) === (fx.side === -1 ? -1 : 1))
         .map(o => env.fixtureGeometry(o)).filter(Boolean).map(g => [g.alongStart, g.alongEnd]);
+      const FGh = typeof window !== 'undefined' ? window.DraftFixtureGeometry : null;
       list.forEach(fx => {
+        // A PIECE AN ISLAND HOLDS (a DW in it, jb 2 Dec 2026) stands under
+        // the island's counter: no top of its own reaching back to the wall
+        // the island stands off, and no uppers over the island.
+        if (FGh && FGh.islandHolding && FGh.islandHolding(list, fx)) return;
         const wallGeo = env.fixtureGeometry(fx);
         const geo = asPiece(wallGeo);
         const cuts = wallGeo && wallGeo.piece ? [] : spansOn(fx, NO_COUNTER_KINDS);
@@ -2988,7 +2999,9 @@ if (!window.DraftRender2D) {
       }
       const FGs = window.DraftFixtureGeometry;
       const sinkKind = FGs && FGs.islandSinkOf ? FGs.islandSinkOf(fixture) : null;
-      if (sinkKind) dropInSink(a0, a1, cMin, cMax, sinkKind);
+      // SLID OVER FOR A DW (jb, 2 Dec 2026): fixture-geometry islandSinkShift.
+      const sinkShift = sinkKind && FGs.islandSinkShift ? FGs.islandSinkShift(fixture) : 0;
+      if (sinkKind) dropInSink(a0 + sinkShift, a1 + sinkShift, cMin, cMax, sinkKind);
     } else if (kind === 'pantry') {
       // Corner walk-in pantry: shelves dashed along the back, and the classic
       // 45° angled door across the open front corner — the end away from the
