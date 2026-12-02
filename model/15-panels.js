@@ -1531,9 +1531,20 @@
         // which is the old page's rule at the point of writing the record
         // rather than a second number kept beside the first. So the switch
         // carries it, and the SILL row below goes away with it.
+        //
+        // AND A DOOR MADE A WINDOW GETS A WINDOW'S SILL (jb, 2 Dec 2026). It
+        // used to keep the door's 0", so the tag read the whole door -- a
+        // D36 became W 36 X 80 -- and the elevation, which then took 0" as
+        // "unset", drew it at 3'-0". The head stays where the door's was and
+        // the window is the app's own default height under it.
+        const G2 = window.DraftGeometry2D;
+        const windowTallFt = G2.DEFAULT_OPENING_HEAD_FT - G2.DEFAULT_WINDOW_SILL_FT;
         applyToOpenings(openings, opening => ({
           type: id, layer: id === 'door' ? 'A-DOOR' : 'A-GLAZ',
           ...(id === 'door' ? { sillHeight: 0 } : {}),
+          ...(id === 'window' && opening.type === 'door'
+            ? { sillHeight: Number(Math.max(0, (Number(opening.headHeight) || 0) - windowTallFt).toFixed(4)) }
+            : {}),
         }));
       }));
 
