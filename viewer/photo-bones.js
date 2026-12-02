@@ -29,6 +29,29 @@
 // the frame. The frame is kept as parts of the stage, so it holds its place
 // when the window is sized.
 //
+// THE SET SHAPES (jb, 2 Dec 2026): "can we add buttons beside the WHOLE VIEW
+// button have a couple standard aspect ratios that will place rectangles on
+// the scree they can change H-V if they want and scale but the ASPECT ratio
+// loced" ... "so when they press it a good size apect ration rectange appear
+// on the viewport they can move anround and adjust size". 16:9, 4:3, 3:2
+// and 1:1 beside WHOLE VIEW: each puts a frame of that shape in the middle of
+// the stage, as big as fits with a margin. Moved as before; its corners and
+// sides size it about the far corner (or far side's middle) and the shape
+// holds. H / V (or the lit shape pressed again) turns it wide to tall. A
+// frame drawn out new while a shape is lit comes out that shape; WHOLE VIEW
+// (or Esc) lets the shape go and the next frame drawn is free again.
+// "and then a last buttons FREEHAND RECTANLGE": the frame of any shape, as
+// it always was; pressed with a set shape up it lets the shape go and keeps
+// the frame where it is, with none up it puts one in the middle.
+// "maybe has a spot where it shows what current WIDTH / HEIGHT is and allow
+// them to change it. if they chose ASPECT RATIO LOCK change both when they
+// change either side": WIDTH / HEIGHT are the photo's own pixels, typed in
+// exactly. With a set shape (or the whole view, the window's shape) a new
+// width makes the height and the other way; a FREEHAND frame takes each on
+// its own and changes shape to suit. The frame on screen takes the typed
+// shape about its middle; the photo is drawn at the typed size exactly, so
+// 1x / 2x / 4x go dark until one is pressed or the frame is dragged.
+//
 // Always drawn by the plain painter, whatever is on screen: it draws at any
 // size on any computer, jb's PC without a graphics card included.
 (function () {
@@ -75,6 +98,14 @@
   // { x, y, w, h } as parts (0..1) of the stage, or null for the whole view.
   let frame = null;
   const MIN_PX = 24;   // smallest frame side on screen
+  // The set shape, width over height lying wide; null is a free frame.
+  const RATIOS = Object.freeze({ '16:9': 16 / 9, '4:3': 4 / 3, '3:2': 3 / 2, '1:1': 1 });
+  let ratio = null;    // { key, tall }
+  const ratioWH = () => (ratio ? (ratio.tall ? 1 / RATIOS[ratio.key] : RATIOS[ratio.key]) : null);
+  const FILL = 0.8;    // a new set-shape frame: as big as fits in 80% of the stage
+  // The photo's size typed in WIDTH / HEIGHT, { w, h } pixels; null when it
+  // is the frame times 1x / 2x / 4x.
+  let exact = null;
   const stageSize = () => {
     const st = $('stage');
     return { w: Math.max(16, st ? st.clientWidth : 800), h: Math.max(16, st ? st.clientHeight : 600) };
@@ -86,10 +117,18 @@
   function sizeFor(scale, fr = frame) {
     const { w: w0, h: h0 } = stageSize();
     const f = fr || { x: 0, y: 0, w: 1, h: 1 };
+    if (exact && fr === frame) {
+      // Typed in: that many pixels, the view drawn big enough to fill them.
+      const k = exact.w / (w0 * f.w);
+      const full = fr ? { W: w0 * k, H: h0 * k, x: f.x * w0 * k, y: f.y * h0 * k } : null;
+      return { w: exact.w, h: exact.h, full };
+    }
     let w = w0 * f.w * scale, h = h0 * f.h * scale;
     const shrink = Math.min(1, MAX_SIDE / Math.max(w, h), Math.sqrt(MAX_PIXELS / (w * h)));
     const k = scale * shrink;
     w = Math.max(16, Math.round(w * shrink)); h = Math.max(16, Math.round(h * shrink));
+    // A set shape saves that shape to the pixel, not the frame's rounding.
+    if (fr && fr === frame && ratio) h = Math.max(16, Math.round(w / ratioWH()));
     const full = fr ? { W: w0 * k, H: h0 * k, x: f.x * w0 * k, y: f.y * h0 * k } : null;
     return { w, h, full };
   }
@@ -127,13 +166,27 @@
   function showPanel() {
     const p = prefs();
     document.querySelectorAll('[data-photo-format]').forEach(b => b.classList.toggle('lit', b.dataset.photoFormat === p.format));
-    document.querySelectorAll('[data-photo-scale]').forEach(b => b.classList.toggle('lit', Number(b.dataset.photoScale) === p.scale));
+    document.querySelectorAll('[data-photo-scale]').forEach(b => b.classList.toggle('lit', !exact && Number(b.dataset.photoScale) === p.scale));
     const { w, h } = sizeFor(p.scale);
-    $('photo-size-note').textContent = `${w} x ${h} pixels`;
-    $('photo-frame-note').textContent = frame
-      ? 'Framed. Drag inside it to move it, its corners to size it, or drag out a new one.'
-      : 'Drag on the house to draw a frame around what you want. No frame takes the whole view.';
+    $('photo-size-note').textContent = exact ? 'typed in below' : `${w} x ${h} pixels`;
+    if (document.activeElement !== $('photo-w')) $('photo-w').value = String(w);
+    if (document.activeElement !== $('photo-h')) $('photo-h').value = String(h);
+    $('photo-wh-note').textContent = ratio
+      ? `Shape held at ${ratio.tall && ratio.key !== '1:1' ? ratio.key.split(':').reverse().join(':') : ratio.key}: type either, the other follows.`
+      : frame
+        ? 'FREEHAND: type each on its own, the frame takes that shape.'
+        : 'The whole view keeps the window\'s shape: type either, the other follows.';
+    $('photo-frame-note').textContent = frame && ratio
+      ? `${ratio.key} frame, ${ratio.key === '1:1' ? 'square' : ratio.tall ? 'tall' : 'wide'}. Drag inside it to move it, its corners or sides to size it: the shape stays.${ratio.key === '1:1' ? '' : ' H / V turns it.'}`
+      : frame
+        ? 'Framed. Drag inside it to move it, its corners to size it, or drag out a new one.'
+        : 'Drag on the house to draw a frame around what you want, or pick a shape. No frame takes the whole view.';
     $('photo-whole').classList.toggle('lit', !frame);
+    $('photo-free').classList.toggle('lit', !!frame && !ratio);
+    document.querySelectorAll('[data-photo-ratio]').forEach(b => b.classList.toggle('lit', !!ratio && b.dataset.photoRatio === ratio.key));
+    const turn = $('photo-turn');
+    turn.disabled = !ratio || ratio.key === '1:1';
+    turn.classList.toggle('lit', !!ratio && ratio.tall && ratio.key !== '1:1');
     showToll();
     paintFrame();
   }
@@ -157,9 +210,112 @@
     document.body.dataset.photoFrame = on ? [frame.x, frame.y, frame.w, frame.h].map(n => n.toFixed(4)).join(',') : '';
   }
 
-  function setFrame(fr) {
+  function setFrame(fr, keepExact) {
     frame = fr;
+    if (!fr) ratio = null;   // WHOLE VIEW / Esc lets the shape go
+    if (!keepExact) exact = null;
     if (!$('photo').hidden) showPanel();
+  }
+
+  // A frame of w x h screen pixels about (cx, cy), brought down (same
+  // shape) to fit the stage and kept on it, as parts of the stage.
+  function fitAbout(cx, cy, w, h) {
+    const { w: W, h: H } = stageSize();
+    const k = Math.min(1, W / w, H / h);
+    w *= k; h *= k;
+    const x = Math.max(0, Math.min(W - w, cx - w / 2)), y = Math.max(0, Math.min(H - h, cy - h / 2));
+    return { x: x / W, y: y / H, w: w / W, h: h / H };
+  }
+
+  // A shape button: a new frame of that shape in the middle; the lit one
+  // pressed again turns it.
+  function pickRatio(key) {
+    if (!RATIOS[key]) return;
+    if (ratio && ratio.key === key && frame) { turnFrame(); return; }
+    ratio = { key, tall: !!(ratio && ratio.tall) };
+    const r = ratioWH(), { w: W, h: H } = stageSize();
+    let w = W * FILL, h = w / r;
+    if (h > H * FILL) { h = H * FILL; w = h * r; }
+    setFrame(fitAbout(W / 2, H / 2, w, h));
+  }
+
+  // FREEHAND RECTANGLE: any shape. The frame up stays where it is, its
+  // shape let go; with none, one in the middle to drag about or draw over.
+  function pickFree() {
+    ratio = null;
+    if (frame) { setFrame(frame, true); return; }
+    const { w: W, h: H } = stageSize();
+    setFrame(fitAbout(W / 2, H / 2, W * FILL, H * FILL));
+  }
+
+  // WIDTH / HEIGHT typed in (which: 'w' or 'h'). Held shapes make the
+  // other side; the photo's limits bring both down together.
+  function typeSize(which) {
+    const p = prefs();
+    const now = sizeFor(p.scale);
+    let w = Math.round(Number($('photo-w').value)), h = Math.round(Number($('photo-h').value));
+    if (!(w > 0)) w = now.w;
+    if (!(h > 0)) h = now.h;
+    const { w: W, h: H } = stageSize();
+    const r = ratio ? ratioWH() : frame ? null : W / H;
+    if (r) { if (which === 'h') w = h * r; else h = w / r; }
+    const shrink = Math.min(1, MAX_SIDE / Math.max(w, h), Math.sqrt(MAX_PIXELS / (w * h)));
+    w *= shrink; h *= shrink;
+    const grow = Math.max(1, 16 / Math.min(w, h));
+    w *= grow; h *= grow;
+    // The side typed is rounded; with a held shape the other follows it.
+    if (r && which === 'h') { h = Math.round(h); w = Math.round(h * r); }
+    else if (r) { w = Math.round(w); h = Math.round(w / r); }
+    else { w = Math.round(w); h = Math.round(h); }
+    exact = { w, h };
+    if (frame) {
+      // The frame takes that shape about its middle, at the size 1x / 2x /
+      // 4x would give it, kept on the stage.
+      const cx = (frame.x + frame.w / 2) * W, cy = (frame.y + frame.h / 2) * H;
+      setFrame(fitAbout(cx, cy, w / p.scale, h / p.scale), true);
+    } else if (!$('photo').hidden) showPanel();
+  }
+
+  // H / V: the set-shape frame on its side, about its own middle.
+  function turnFrame() {
+    if (!ratio || ratio.key === '1:1') return;
+    ratio.tall = !ratio.tall;
+    if (!frame) { pickRatio(ratio.key); return; }
+    const { w: W, h: H } = stageSize();
+    const w = frame.w * W, h = frame.h * H;
+    if (exact) exact = { w: exact.h, h: exact.w };   // a typed size turns with it
+    setFrame(fitAbout((frame.x + frame.w / 2) * W, (frame.y + frame.h / 2) * H, h, w), !!exact);
+  }
+
+  // The window sized: a set-shape frame keeps its shape (the stage's own
+  // shape may have changed under it), its width and middle.
+  function refit() {
+    if (!ratio || !frame) return;
+    const { w: W, h: H } = stageSize();
+    const w = frame.w * W;
+    frame = fitAbout((frame.x + frame.w / 2) * W, (frame.y + frame.h / 2) * H, w, w / ratioWH());
+  }
+
+  // A set-shape box held at (ax, ay): sx / sy say which way it grows from
+  // there (+1 right / down, -1 left / up, 0 centred on it). wantW / wantH
+  // are where the mouse would put the sides (null for a side not dragged).
+  // Drawn out, the bigger wins; a corner of a frame (cur, its old size)
+  // goes by the side the mouse moved more, so it shrinks as well as grows.
+  // The shape holds and the stage bounds it.
+  function lockedBox(ax, ay, sx, sy, wantW, wantH, W, H, cur) {
+    const r = ratioWH();
+    let w;
+    if (wantW != null && wantH != null && cur) {
+      w = Math.abs(wantW - cur.w) / cur.w >= Math.abs(wantH - cur.h) / cur.h ? wantW : wantH * r;
+    } else w = Math.max(wantW == null ? 0 : wantW, wantH == null ? 0 : wantH * r);
+    w = Math.max(w, MIN_PX, MIN_PX * r);
+    let h = w / r;
+    const room = (s, a, L) => (s > 0 ? L - a : s < 0 ? a : 2 * Math.min(a, L - a));
+    const k = Math.min(1, room(sx, ax, W) / w, room(sy, ay, H) / h);
+    w *= k; h *= k;
+    const x0 = sx > 0 ? ax : sx < 0 ? ax - w : ax - w / 2;
+    const y0 = sy > 0 ? ay : sy < 0 ? ay - h : ay - h / 2;
+    return [x0, y0, x0 + w, y0 + h];
   }
 
   // The mouse on the stage while the box is open: caught before the orbit
@@ -192,7 +348,11 @@
       const p = at(e), s = drag.start;
       const clampX = v => Math.max(0, Math.min(p.W, v)), clampY = v => Math.max(0, Math.min(p.H, v));
       let x0, y0, x1, y1;
-      if (drag.mode === 'draw') {
+      if (drag.mode === 'draw' && ratio) {
+        const dx = p.x - s.x, dy = p.y - s.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < MIN_PX) return;   // a click, not a frame yet
+        [x0, y0, x1, y1] = lockedBox(clampX(s.x), clampY(s.y), dx < 0 ? -1 : 1, dy < 0 ? -1 : 1, Math.abs(dx), Math.abs(dy), p.W, p.H);
+      } else if (drag.mode === 'draw') {
         x0 = clampX(Math.min(s.x, p.x)); x1 = clampX(Math.max(s.x, p.x));
         y0 = clampY(Math.min(s.y, p.y)); y1 = clampY(Math.max(s.y, p.y));
         if (x1 - x0 < MIN_PX || y1 - y0 < MIN_PX) return;   // a click, not a frame yet
@@ -201,6 +361,13 @@
         const nx = Math.max(0, Math.min(p.W - q.w, q.x + p.x - s.x));
         const ny = Math.max(0, Math.min(p.H - q.h, q.y + p.y - s.y));
         x0 = nx; y0 = ny; x1 = nx + q.w; y1 = ny + q.h;
+      } else if (ratio) {
+        const q = drag.px, g = drag.grip, dx = p.x - s.x, dy = p.y - s.y;
+        const sx = g.includes('e') ? 1 : g.includes('w') ? -1 : 0;
+        const sy = g.includes('s') ? 1 : g.includes('n') ? -1 : 0;
+        const ax = sx > 0 ? q.x : sx < 0 ? q.x + q.w : q.x + q.w / 2;
+        const ay = sy > 0 ? q.y : sy < 0 ? q.y + q.h : q.y + q.h / 2;
+        [x0, y0, x1, y1] = lockedBox(ax, ay, sx, sy, sx ? q.w + sx * dx : null, sy ? q.h + sy * dy : null, p.W, p.H, q);
       } else {
         const q = drag.px, g = drag.grip, dx = p.x - s.x, dy = p.y - s.y;
         x0 = q.x; y0 = q.y; x1 = q.x + q.w; y1 = q.y + q.h;
@@ -209,7 +376,8 @@
         if (g.includes('n')) y0 = clampY(Math.min(y1 - MIN_PX, y0 + dy));
         if (g.includes('s')) y1 = clampY(Math.max(y0 + MIN_PX, y1 + dy));
       }
-      setFrame({ x: x0 / p.W, y: y0 / p.H, w: (x1 - x0) / p.W, h: (y1 - y0) / p.H });
+      // Moving keeps a typed size; drawing or sizing goes back to 1x/2x/4x.
+      setFrame({ x: x0 / p.W, y: y0 / p.H, w: (x1 - x0) / p.W, h: (y1 - y0) / p.H }, drag.mode === 'move');
     }, true);
     const up = e => {
       if (!drag || drag.id !== e.pointerId) return;
@@ -319,8 +487,12 @@
     $('photo-close').addEventListener('click', () => openPanel(false));
     $('photo-go').addEventListener('click', () => takePhoto());
     document.querySelectorAll('[data-photo-format]').forEach(b => b.addEventListener('click', () => { setPref('format', b.dataset.photoFormat); showPanel(); }));
-    document.querySelectorAll('[data-photo-scale]').forEach(b => b.addEventListener('click', () => { setPref('scale', Number(b.dataset.photoScale)); showPanel(); }));
-    window.addEventListener('resize', () => { if (!$('photo').hidden) showPanel(); });
+    document.querySelectorAll('[data-photo-scale]').forEach(b => b.addEventListener('click', () => { exact = null; setPref('scale', Number(b.dataset.photoScale)); showPanel(); }));
+    $('photo-w').addEventListener('change', () => typeSize('w'));
+    $('photo-h').addEventListener('change', () => typeSize('h'));
+    // The view's own keys (F fits, arrows turn) are not for these boxes.
+    [$('photo-w'), $('photo-h')].forEach(el => el.addEventListener('keydown', e => e.stopPropagation()));
+    window.addEventListener('resize', () => { refit(); if (!$('photo').hidden) showPanel(); });
 
     // With a frame drawn the bone is the shutter.
     $('bone-foot').addEventListener('click', () => {
@@ -328,6 +500,9 @@
       else openSpend();
     });
     $('photo-whole').addEventListener('click', () => setFrame(null));
+    document.querySelectorAll('[data-photo-ratio]').forEach(b => b.addEventListener('click', () => pickRatio(b.dataset.photoRatio)));
+    $('photo-turn').addEventListener('click', turnFrame);
+    $('photo-free').addEventListener('click', pickFree);
     wireFrame();
     // The box closed any other way (another panel opened) takes the frame off.
     new MutationObserver(() => { if ($('photo').hidden) paintFrame(); }).observe($('photo'), { attributes: true, attributeFilter: ['hidden'] });
@@ -346,7 +521,8 @@
     setInterval(paintBone, 60000);
   }
 
-  window.DraftViewerPhoto = Object.freeze({ takePhoto, sizeFor, draw, FORMATS, SCALES, paintBone, openSpend, setFrame, getFrame: () => frame });
+  window.DraftViewerPhoto = Object.freeze({ takePhoto, sizeFor, draw, FORMATS, SCALES, paintBone, openSpend, setFrame, getFrame: () => frame,
+    pickRatio, turnFrame, pickFree, typeSize, RATIOS, getRatio: () => (ratio ? { ...ratio } : null) });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

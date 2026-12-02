@@ -396,3 +396,128 @@ test('the framed photo is the same pixels as that part of the whole view', async
   // Rounding of the frame's corner can shift a pixel: only edges may differ.
   expect(r.off).toBeLessThan(r.n * 0.03);
 });
+
+// THE SET SHAPES, FREEHAND AND WIDTH / HEIGHT (jb, 2 Dec 2026).
+test('TAKE PHOTO: 16:9 / 4:3 / 3:2 / 1:1 put a held-shape frame in the middle; H / V turns it; sizing keeps the shape', async ({ page: p }) => {
+  const errors = await withHouse(p);
+  await wallet(p, 3);
+  await p.locator('#photo-open').click();
+  await p.locator('[data-photo-scale="1"]').click();
+  const s = await p.locator('#stage').boundingBox();
+  const shape = async () => { const b = await p.locator('#photo-frame').boundingBox(); return { ...b, r: b.width / b.height }; };
+  await p.locator('[data-photo-ratio="16:9"]').click();
+  await expect(p.locator('#photo-frame')).toBeVisible();
+  await expect(p.locator('[data-photo-ratio="16:9"]')).toHaveClass(/lit/);
+  let f = await shape();
+  expect(Math.abs(f.r - 16 / 9)).toBeLessThan(0.01);
+  // A good size, in the middle.
+  expect(Math.max(f.width / s.width, f.height / s.height)).toBeGreaterThan(0.75);
+  expect(Math.abs(f.x + f.width / 2 - (s.x + s.width / 2))).toBeLessThan(2);
+  expect(Math.abs(f.y + f.height / 2 - (s.y + s.height / 2))).toBeLessThan(2);
+  const wh = async () => [Number(await p.locator('#photo-w').inputValue()), Number(await p.locator('#photo-h').inputValue())];
+  let [w, h] = await wh();
+  expect(Math.abs(w / h - 16 / 9)).toBeLessThan(0.01);
+  // H / V: tall, about the same middle.
+  await p.locator('#photo-turn').click();
+  let g = await shape();
+  expect(Math.abs(g.r - 9 / 16)).toBeLessThan(0.01);
+  expect(Math.abs(g.x + g.width / 2 - (f.x + f.width / 2))).toBeLessThan(2);
+  expect(await p.evaluate(() => DraftViewerPhoto.getRatio())).toEqual({ key: '16:9', tall: true });
+  // The lit shape pressed again turns it back.
+  await p.locator('[data-photo-ratio="16:9"]').click();
+  f = await shape();
+  expect(Math.abs(f.r - 16 / 9)).toBeLessThan(0.01);
+  // A corner dragged in, mostly sideways: the shape holds, the far corner stays.
+  const se = await p.locator('[data-grip="se"]').boundingBox();
+  await p.mouse.move(se.x + se.width / 2, se.y + se.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(se.x - 200, se.y - 20, { steps: 5 });
+  await p.mouse.up();
+  g = await shape();
+  expect(Math.abs(g.r - 16 / 9)).toBeLessThan(0.01);
+  expect(Math.abs(g.x - f.x)).toBeLessThan(2);
+  expect(Math.abs(g.y - f.y)).toBeLessThan(2);
+  expect(g.width).toBeLessThan(f.width - 150);
+  // A side dragged: the shape holds about the side's middle.
+  const e = await p.locator('[data-grip="e"]').boundingBox();
+  await p.mouse.move(e.x + e.width / 2, e.y + e.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(e.x + e.width / 2 + 60, e.y + e.height / 2, { steps: 4 });
+  await p.mouse.up();
+  const k = await shape();
+  expect(Math.abs(k.r - 16 / 9)).toBeLessThan(0.01);
+  expect(Math.abs(k.y + k.height / 2 - (g.y + g.height / 2))).toBeLessThan(2);
+  // A new frame drawn out while a shape is lit comes out that shape.
+  await p.locator('[data-photo-ratio="1:1"]').click();
+  await expect(p.locator('#photo-turn')).toBeDisabled();
+  await p.mouse.move(s.x + 30, s.y + s.height - 250);
+  await p.mouse.down();
+  await p.mouse.move(s.x + 230, s.y + s.height - 200, { steps: 5 });
+  await p.mouse.up();
+  g = await shape();
+  expect(Math.abs(g.r - 1)).toBeLessThan(0.01);
+  expect(Math.abs(g.width - 200)).toBeLessThan(2);
+  // The photo saved is the held shape to the pixel.
+  await p.locator('[data-photo-ratio="3:2"]').click();
+  await p.locator('#bone-foot').click();
+  await expect(p.locator('#photo-toll')).toHaveText(/^Saved /);
+  const files = await p.evaluate(() => window.__files);
+  expect(Math.abs(files[0].w / files[0].h - 1.5)).toBeLessThan(0.005);
+  // WHOLE VIEW lets the shape go.
+  await p.locator('#photo-whole').click();
+  expect(await p.evaluate(() => DraftViewerPhoto.getRatio())).toBe(null);
+  await expect(p.locator('[data-photo-ratio="3:2"]')).not.toHaveClass(/lit/);
+  expect(errors).toEqual([]);
+});
+
+test('TAKE PHOTO: FREEHAND RECTANGLE is any shape; WIDTH / HEIGHT typed in is the photo, held shapes keep both sides together', async ({ page: p }) => {
+  const errors = await withHouse(p);
+  await wallet(p, 5);
+  await p.locator('#photo-open').click();
+  await p.locator('[data-photo-scale="2"]').click();
+  // 4:3, then 1200 wide typed: 900 high follows; the photo is 1200 x 900.
+  await p.locator('[data-photo-ratio="4:3"]').click();
+  await p.locator('#photo-w').fill('1200');
+  await p.locator('#photo-w').press('Enter');
+  await expect(p.locator('#photo-h')).toHaveValue('900');
+  await expect(p.locator('[data-photo-scale="2"]')).not.toHaveClass(/lit/);
+  let f = await p.locator('#photo-frame').boundingBox();
+  expect(Math.abs(f.width / f.height - 4 / 3)).toBeLessThan(0.01);
+  // Height typed: width follows.
+  await p.locator('#photo-h').fill('600');
+  await p.locator('#photo-h').press('Enter');
+  await expect(p.locator('#photo-w')).toHaveValue('800');
+  await p.locator('#bone-foot').click();
+  await expect(p.locator('#photo-toll')).toHaveText(/^Saved .*, 800 x 600 /);
+  let files = await p.evaluate(() => window.__files);
+  expect(files[0]).toMatchObject({ w: 800, h: 600 });
+  // FREEHAND: the frame stays, its shape let go; each side typed on its own.
+  await p.locator('#photo-free').click();
+  await expect(p.locator('#photo-free')).toHaveClass(/lit/);
+  await expect(p.locator('[data-photo-ratio="4:3"]')).not.toHaveClass(/lit/);
+  await p.locator('#photo-w').fill('1000');
+  await p.locator('#photo-w').press('Enter');
+  await expect(p.locator('#photo-h')).toHaveValue('600');
+  f = await p.locator('#photo-frame').boundingBox();
+  expect(Math.abs(f.width / f.height - 1000 / 600)).toBeLessThan(0.02);
+  await p.locator('#bone-foot').click();
+  await expect(p.locator('#photo-toll')).toHaveText(/^Saved .*, 1000 x 600 /);
+  files = await p.evaluate(() => window.__files);
+  expect(files[1]).toMatchObject({ w: 1000, h: 600 });
+  // A side dragged freehand changes the shape, and 2x is back (the left
+  // side: the box sits over the right of the stage).
+  const e = await p.locator('[data-grip="w"]').boundingBox();
+  await p.mouse.move(e.x + e.width / 2, e.y + e.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(e.x + e.width / 2 + 80, e.y + e.height / 2, { steps: 4 });
+  await p.mouse.up();
+  const g = await p.locator('#photo-frame').boundingBox();
+  expect(Math.abs(g.height - f.height)).toBeLessThan(2);
+  expect(g.width).toBeLessThan(f.width - 60);
+  await expect(p.locator('[data-photo-scale="2"]')).toHaveClass(/lit/);
+  // FREEHAND with no frame up puts one in the middle.
+  await p.locator('#photo-whole').click();
+  await p.locator('#photo-free').click();
+  await expect(p.locator('#photo-frame')).toBeVisible();
+  expect(errors).toEqual([]);
+});

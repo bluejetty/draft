@@ -268,6 +268,10 @@
       #spend .choices button span { float: right; font-weight: 400; font-size: 14px; opacity: 0.85; padding-top: 2px; }
       #photo-size-note { font-size: 14px; opacity: 0.85; margin-left: 6px; }
       #photo-toll { margin: 8px 0 0; font-size: 15px; }
+      #photo-w, #photo-h { width: 6.5em; font: inherit; font-size: 15px; padding: 2px 6px; box-sizing: border-box;
+        background: #0b1f38; color: inherit; border: 1px solid rgba(255,255,255,0.35); border-radius: 4px; }
+      #photo .by { font-size: 14px; opacity: 0.85; }
+      #photo-wh-note { flex: 0 0 100%; font-size: 14px; opacity: 0.85; }
       #photo-frame-note { display: block; font-size: 14px; opacity: 0.85; margin-top: 4px; }
       /* THE PHOTO FRAME (jb, 29 Nov 2026): drawn on the stage, the rest dimmed. */
       #photo-frame-layer { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
@@ -489,6 +493,12 @@
         <div class="chips" role="group" aria-label="Photo frame">
           <span class="label">FRAME</span>
           <button type="button" id="photo-whole" title="No frame: the photo is the whole view">WHOLE VIEW</button>
+          <button type="button" data-photo-ratio="16:9" title="A 16:9 frame (wide screen, video): move and size it, the shape stays">16:9</button>
+          <button type="button" data-photo-ratio="4:3" title="A 4:3 frame (screens, slides): move and size it, the shape stays">4:3</button>
+          <button type="button" data-photo-ratio="3:2" title="A 3:2 frame (camera photo, 4x6 print): move and size it, the shape stays">3:2</button>
+          <button type="button" data-photo-ratio="1:1" title="A square frame: move and size it, the shape stays">1:1</button>
+          <button type="button" id="photo-turn" title="Turn the frame on its side: wide to tall, tall to wide">H / V</button>
+          <button type="button" id="photo-free" title="A frame of any shape: drag it out on the house, size each side as you like">FREEHAND RECTANGLE</button>
           <span id="photo-frame-note"></span>
         </div>
         <div class="chips" role="group" aria-label="Photo file">
@@ -503,6 +513,14 @@
           <button type="button" data-photo-scale="2" title="Twice the frame: sharper">2x</button>
           <button type="button" data-photo-scale="4" title="Four times the frame: for printing">4x</button>
           <span id="photo-size-note"></span>
+        </div>
+        <div class="chips" role="group" aria-label="Photo width and height">
+          <span class="label">WIDTH / HEIGHT</span>
+          <input id="photo-w" type="number" min="16" max="8192" step="1" inputmode="numeric" aria-label="Photo width in pixels" title="The photo's width in pixels: type a new one" />
+          <span class="by">x</span>
+          <input id="photo-h" type="number" min="16" max="8192" step="1" inputmode="numeric" aria-label="Photo height in pixels" title="The photo's height in pixels: type a new one" />
+          <span class="by">pixels</span>
+          <span id="photo-wh-note"></span>
         </div>
         <div class="foot">
           <button type="button" id="photo-go" class="lit">SAVE PHOTO</button>
