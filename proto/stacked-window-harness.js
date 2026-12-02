@@ -59,11 +59,11 @@ const paint = (sill, head) => {
   const cut = standardElevationCuts(env).find(c => c.dirVec.z < -0.5);
   const res = paintElevation(win, env, cut);
   const span = CV.stackWallSpanFt(env, stack, env.walls().find(w => w.id === 'fn'), {});
-  return { env, stack, res, span, segs: segmentsOf(res), fills: res.modelFills };
+  return { env, stack, res, span, segs: segmentsOf(res), fills: res.modelFills, texts: res.texts };
 };
 
 {
-  const { stack, span, segs, fills } = paint(6, 10 + 8 / 12);
+  const { stack, span, segs, fills, texts } = paint(6, 10 + 8 / 12);
   const fdnTop = span.top, main = stack.floors.find(l => l.id === 3).floorTop;
   const headE = span.floor + 10 + 8 / 12, sillE = span.floor + 6;
   const horiz = e => segs.filter(s => near(s.a.e, e) && near(s.b.e, e) && Math.abs(s.a.u - s.b.u) > 2.5);
@@ -75,7 +75,7 @@ const paint = (sill, head) => {
   // The jambs: in the main wall from its floor to the head, and on the
   // concrete from the sill (or grade) up to the concrete's top.
   const jambU = [...new Set(segs.filter(s => near(s.a.u, s.b.u, 0.001) && Math.abs(s.a.e - s.b.e) > 0.3
-    && Math.min(s.a.u, s.b.u) > -10 && Math.max(s.a.u, s.b.u) < -6
+    && (near(s.a.u, -9.5, 0.02) || near(s.a.u, -6.5, 0.02))
     && Math.min(s.a.e, s.b.e) >= fdnTop - 0.05 && Math.max(s.a.e, s.b.e) <= headE + 0.05).map(s => Math.round(s.a.u * 100) / 100))];
   check('two jambs in the main floor wall, down to the concrete and up to the head', jambU.length === 2, JSON.stringify(jambU));
   const onConcrete = jambU.length === 2 && jambU.every(u => vert(u).some(s =>
@@ -104,6 +104,18 @@ const paint = (sill, head) => {
   const bandLines = segs.filter(s => near(s.a.e, s.b.e, 0.001) && s.a.e > fdnTop + 0.02 && s.a.e < main - 0.02
     && Math.min(s.a.u, s.b.u) < -8 && Math.max(s.a.u, s.b.u) > -8 && seen(s));
   check('no floor band line seen across the window', !bandLines.length, JSON.stringify(bandLines.map(s => [s.a.u, s.b.u, s.a.e])));
+  // A WINDOW, NOT A HOLE (jb, 2 Dec 2026: "the window hole for the
+  // basement on elevation isn't quite right"): the glass lines inside the
+  // frame run unbroken from the head down to grade, across the band, and
+  // the size tag is printed once, in the middle of what shows.
+  const glassU = [...new Set(segs.filter(s => near(s.a.u, s.b.u, 0.001) && Math.abs(s.a.e - s.b.e) > 0.2
+    && Math.min(s.a.u, s.b.u) > -9.45 && Math.max(s.a.u, s.b.u) < -6.55).map(s => Math.round(s.a.u * 100) / 100))];
+  check('the glass lines run inside the frame from the head down to grade', glassU.length === 2
+    && glassU.every(u => covers(u, stack.foundation.grade + 0.05, headE - 0.25)), JSON.stringify(glassU));
+  const tags = texts.filter(t => /36/.test(t.text) && t.u > -9.5 && t.u < -6.5);
+  const midE = (headE + Math.max(sillE, stack.foundation.grade)) / 2;
+  check('one size tag, 36 X 56, in the middle of the window that shows', tags.length === 1
+    && /36\D+56/.test(tags[0].text) && near(tags[0].e, midE, 0.1), JSON.stringify(tags.map(t => [t.text, t.e, midE])));
   check('the sill is below grade, so it is drawn dashed below grade', sillE < stack.foundation.grade
     && segs.some(s => near(s.a.e, sillE) && near(s.b.e, sillE) && Math.abs(s.a.u - s.b.u) > 2.5));
 }
