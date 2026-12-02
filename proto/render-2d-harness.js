@@ -3016,17 +3016,30 @@ suite('drawPonyWall2D', 'a thin grey outline, blue past the floor line', R => {
   expect('no paper, no fill', count(ctx, 'fill'), 0);
 });
 
-suite('drawFixture2D', 'a full height cab reads by its cross', R => {
+suite('drawFixture2D', 'a full height cab is a plain box saying FULL HT., no cross', R => {
+  // jb, 2 Dec 2026: "should look like the lower cabinet but without the
+  // upper dotted line and then above the width also add centred text FULL
+  // HT." -- and "no x".
   const ctx = recordingCtx();
   R.drawFixture2D(ctx, toS, { kind: 'tallcab' }, {}, null, fixtureEnv());
-  // The box runs 0..4 along and 0..2 across; the cross joins its opposite
-  // corners -- a move to one corner and a line straight to the far one,
-  // which the box's own edges never draw.
   const ops = ctx.tape.filter(e => e.op === 'moveTo' || e.op === 'lineTo')
     .map(e => `${e.op}:${Math.round(e.args[0])},${Math.round(e.args[1])}`);
   const diag = (a, b) => ops.some((o, i) => o === `moveTo:${a}` && ops[i + 1] === `lineTo:${b}`);
-  expect('one diagonal', diag('400,300', '440,320'), true);
-  expect('and the other', diag('440,300', '400,320'), true);
+  expect('no diagonal', diag('400,300', '440,320'), false);
+  expect('nor the other', diag('440,300', '400,320'), false);
+  expect('it says FULL HT.', calls(ctx, 'fillText').some(a => a[0] === 'FULL HT.'), true);
+});
+
+suite('drawFixture2D', 'a melded full height cab fronts in line with the counter', R => {
+  // "same size so it lines up with the lower cabinet" (jb, 2 Dec 2026): its
+  // outline runs from the wall face to the counter's front, the overhang
+  // past its own box.
+  const ctx = recordingCtx();
+  R.drawFixture2D(ctx, toS, { kind: 'tallcab' }, {}, null,
+    fixtureEnv({ meldCounters: true }, { faceOff: 0 }));
+  const ys = calls(ctx, 'lineTo').map(a => Math.round(a[1] * 10) / 10);
+  // toS: y = 300 + 10 * across; the box front is 2 ft, the overhang 0.1 ft.
+  expect('the front at the counter line', ys.includes(321), true);
 });
 
 suite('drawFixture2D', 'a preview is drawn faint', R => {

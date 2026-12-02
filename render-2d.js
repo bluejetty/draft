@@ -2502,6 +2502,10 @@ if (!window.DraftRender2D) {
   }
   // THE PEDESTAL SINKS, drawn with no box (Movie, 24 Oct).
   const PEDESTAL_KINDS = Object.freeze(['pedestal', 'pedestal30']);
+  // HOW FAR IN FROM ITS FRONT the FULL HT CAB says FULL HT.: a 9px line
+  // inside the width figure, which sits 7px in (02-holograms-tags.js
+  // SIZE_MARK_IN_PX).
+  const FULL_HT_MARK_IN_PX = 18;
   // ── WHICH WAY IS THE DRAFTER'S LEFT, STANDING AT A PIECE ──────────────
   //
   // Facing the wall from the room, in SCREEN space -- the page may turn the
@@ -2730,7 +2734,15 @@ if (!window.DraftRender2D) {
     // drawn light, the rest of the box at full weight.
     // MELDED (env.meldCounters): a piece under the counter is its box filled
     // and stroked light, and drawCounters2D draws the counter over the lot.
-    const melded = env.meldCounters === true && MELD_KINDS.includes(kind);
+    // THE FULL HEIGHT CABINET SITS IN THE RUN LIKE A LOWER CABINET (jb, 2 Dec
+    // 2026: "should look like the lower cabinet but without the upper dotted
+    // line", "same size so it lines up with the lower cabinet"): its box
+    // light, as a melded piece's, and its outline drawn below from the wall
+    // face to the counters' front edge, so its front runs on in line with
+    // theirs. Its own outline, not the counter's, so the joint to the
+    // cabinet beside it still reads.
+    const fullHt = kind === 'tallcab' && env.meldCounters === true;
+    const melded = fullHt || (env.meldCounters === true && MELD_KINDS.includes(kind));
     const joined = !melded && !geo.piece && COUNTER_KINDS.includes(kind) ? counterJoints(fixture, geo, a0, a1, env) : null;
     if (melded) {
       const c = kind === 'cornerbase' && geo.cornerAlong != null ? (geo.cornerAlong > geo.legAlong ? 1 : -1) : 0;
@@ -2837,11 +2849,31 @@ if (!window.DraftRender2D) {
         dropInSink(a0, a1, cMin, cMax, sinkBowlsOf(fixture));
       }
     } else if (kind === 'tallcab') {
-      // A full-height piece reads by its cross, the plan convention for a
-      // cabinet that stands to the ceiling.
-      const p0 = P(a0, cBack), p1 = P(a1, cFront), q0 = P(a1, cBack), q1 = P(a0, cFront);
-      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
-      ctx.moveTo(q0.x, q0.y); ctx.lineTo(q1.x, q1.y); ctx.stroke();
+      // NO CROSS ANY MORE (jb, 2 Dec 2026): a plain box like the lower
+      // cabinet, the words FULL HT. saying what it is.
+      if (fullHt) {
+        // Both sides and the front, the front at the counters' overhang; the
+        // back is the wall's face, which nothing draws over.
+        const back = geo.faceOff != null ? geo.faceOff : cBack;
+        const front = cFront + dirC * (env.COUNTER_OVERHANG_FT || 0);
+        ctx.beginPath();
+        [P(a0, back), P(a0, front), P(a1, front), P(a1, back)]
+          .forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.stroke();
+      }
+      // "FULL HT." CENTRED ABOVE THE WIDTH (jb, 2 Dec 2026): along the front,
+      // a line further in than the width figure the plan says just inside
+      // it, and upright whichever way the piece turns.
+      if (pxPerFt > 6) {
+        const f0 = P(a0, cFront), f1 = P(a1, cFront), c = toS(geo.center);
+        const mx = (f0.x + f1.x) / 2, my = (f0.y + f1.y) / 2;
+        const len = Math.hypot(c.x - mx, c.y - my) || 1;
+        const step = Math.min(len, FULL_HT_MARK_IN_PX);
+        const nx = (c.x - mx) / len * step, ny = (c.y - my) / len * step;
+        labelAlongLine2D(ctx, { x: f0.x + nx, y: f0.y + ny }, { x: f1.x + nx, y: f1.y + ny }, 'FULL HT.', {
+          offset: 0, color: env.markColor || env.FIXTURE_COLOR, font: "600 9px 'Barlow Condensed', system-ui, sans-serif",
+        });
+      }
     } else if (kind === 'sink') {
       const left = viewerLeftIsLow(P, a0, a1, cBack, cFront);
       sinkBowlSpans(a0, a1, sinkBowlsOf(fixture), left, inset).spans.forEach(([b0, b1]) => {
