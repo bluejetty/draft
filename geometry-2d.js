@@ -1861,7 +1861,12 @@ if (!window.DraftGeometry2D) {
     if (asDrawn !== true) {
       const arcs = roofSkeleton(roof, true);
       const squared = arcsRunOff(arcs, roof) ? squareRoofRing(roof) : null;
-      return squared ? roofSkeleton(squared, true) : arcs;
+      if (!squared) return arcs;
+      // THE SQUARED RING RIDES ON THE ARCS, so roofFaces traces its planes
+      // off the same ring without running the wavefront a second time.
+      const again = roofSkeleton(squared, true);
+      again.squaredRing = squared;
+      return again;
     }
     // A STEP IN A GABLE WALL: the ring squared past it, the strip cut away.
     const stepped = stepVirtual(roof);
@@ -2212,7 +2217,10 @@ const roofFaces = (roof, arcs) => {
   // A SLIVER OR A SPIKE IN THE RING: the ring without it (cleanRoofRing).
   const cleaned = cleanRoofRing(roof);
   if (cleaned) return roofFaces(cleaned, roofSkeleton(cleaned));
-  const squared = arcsRunOff(roofSkeleton(roof, true), roof) ? squareRoofRing(roof) : null;
+  // Off the arcs handed in: squared already (squaredRing), or ones that ran
+  // off this ring -- never a second wavefront for a ring that traced clean.
+  const squared = arcs && arcs.squaredRing
+    ? arcs.squaredRing : (arcsRunOff(arcs || [], roof) ? squareRoofRing(roof) : null);
   if (squared) return roofFaces(squared, roofSkeleton(squared, true));
   // A RAISED HEEL: the pushed-out roof's planes, cut back to the real eave.
   const raised = heelVirtual(roof);
