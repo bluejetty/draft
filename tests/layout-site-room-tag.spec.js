@@ -117,3 +117,28 @@ test('a tag lettered in feet is taller on the sheet than the screen tag', async 
   expect(metrics.screen).toBe(13);
   expect(metrics.sized).toBeCloseTo(4 * 2 * 1.4, 6);
 });
+
+// THE TYPED SIZE TEXT PRINTS ON A CONSTRUCTION SHEET TOO (jb, 2 Dec 2026:
+// "shows on the model plan but not on construction plan"). As MODEL draws
+// it: the name, the typed text, then the measured area when SHOW AREA is on.
+test('a construction sheet prints the typed SIZE text: alone with SHOW AREA off, above the area with it on', async ({ page }) => {
+  const d = siteWithTag();
+  d.roomTags[0].size = '1515 SQFT';
+  d.roomTags.push({ id: 2, at: point(70, 10), levelId: SITE, view: 'plan', name: '2ND FL', size: '712 SQFT',
+    areaShown: false, areaSqFt: 0, stamped: true, points: [point(10, 10), point(20, 10), point(20, 20), point(10, 20)] });
+  await openLayout(page, d);
+  await page.waitForFunction(() => Number(document.body.dataset.layoutSaveSeq || 0) > 0
+    && document.body.dataset.layoutSaveDirty !== '1');
+  const layout = await savedLayout(page);
+  const site = (layout.sheets || []).findIndex(s => /SITE/i.test(s.title || ''));
+  await watchTags(page);
+  await page.locator(`[data-layout-sheet="${site + 1}"]`).click();
+  const box = await page.locator('[data-layout-canvas]').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, -120);
+  await page.waitForTimeout(400);
+  const paints = await page.evaluate(() => window.__tagPaints);
+  expect(paints.find(p => p.name === 'ROOM').lines, 'SHOW AREA on: typed text, then the area').toEqual(['1515 SQFT', '111.5 m²']);
+  expect(paints.find(p => p.name === '2ND FL').lines, 'SHOW AREA off: the typed text alone').toEqual(['712 SQFT']);
+  if (process.env.TAG_SHOTS) await page.screenshot({ path: `${process.env.TAG_SHOTS}/sheet.png` });
+});
