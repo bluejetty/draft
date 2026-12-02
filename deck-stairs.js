@@ -327,9 +327,25 @@ if (!window.DraftDeckStairs) {
     P.slice().reverse().forEach(p => { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); });
     return lower.slice(0, -1).concat(upper.slice(0, -1));
   };
-  const seen = (stair, solidList, proj) => solidList.map(solid => {
+  // A stringer seen down the flight (head on, as from the front of the
+  // stair) sorts at its far end, just in front of the deck face, so the
+  // treads and CLOSED riser boards in front of it paint over it (jb, 2 Dec
+  // 2026, TIMBER E1: "turn on the front 'riser board' to cover the
+  // stringers from front view"). By its nearest point it came after every
+  // riser board and showed through them as ticks. Seen from the side it
+  // keeps its nearest point, so the near stringer laps the tread ends.
+  const seen = (stair, solidList, proj) => {
+    const F = frame(stair);
+    const o = proj({ x: F.at(0, 0).x, y: 0, z: F.at(0, 0).z }).d;
+    const du = Math.abs(proj({ x: F.at(1, 0).x, y: 0, z: F.at(1, 0).z }).d - o);
+    const dv = Math.abs(proj({ x: F.at(0, 1).x, y: 0, z: F.at(0, 1).z }).d - o);
+    const headOn = du > dv;
+    return seenBy(stair, solidList, proj, headOn);
+  };
+  const seenBy = (stair, solidList, proj, headOn) => solidList.map(solid => {
     const cs = corners(stair, solid);
-    const depth = Math.max(...cs.map(p => proj(p).d));
+    const ds = cs.map(p => proj(p).d);
+    const depth = headOn && solid.part === 'stringer' ? Math.min(...ds) + 0.01 : Math.max(...ds);
     let polys;
     if (solid.type === 'box') {
       polys = [hull(cs.map(p => ({ u: proj(p).u, y: p.y })))];
