@@ -1766,10 +1766,11 @@ if (!window.DraftGeometry2D) {
   // feet up the SITE PLAN, through three lots, that nothing could pick or
   // delete -- it is not a line in the drawing, it is the roof's own guide.
   //
-  // FOR THE TRACE ONLY. Ring x values within a quarter inch of each other
-  // become one (the one most corners already share), and the same for z,
-  // before the wavefront runs and the planes are traced. The stored roof is
-  // left as drawn; no corner moves more than the quarter inch.
+  // FOR THE TRACE ONLY, AND ONLY WHEN IT RAN OFF (arcsRunOff). Ring x
+  // values within a quarter inch of each other become one (the one most
+  // corners already share), and the same for z, and the wavefront and the
+  // planes are traced again off that. The stored roof is left as drawn; no
+  // corner moves more than the quarter inch.
   const ROOF_SQUARE_FT = 1 / 48;
   const squareRoofRing = roof => {
     const pts = roof.points || [];
@@ -1799,6 +1800,18 @@ if (!window.DraftGeometry2D) {
     const squared = { ...roof, points };
     delete squared.footprint;
     return squared;
+  };
+
+  // ONLY WHERE THE TRACE RAN OFF: a guide with an end outside the roof's
+  // own box by more than the quarter inch. Every ring that traces on itself
+  // is traced exactly as drawn, as it always was.
+  const arcsRunOff = (arcs, roof) => {
+    const pts = roof.points || [];
+    if (!arcs.length || !pts.length) return false;
+    const xs = pts.map(p => Number(p.x)), zs = pts.map(p => Number(p.z));
+    const x0 = Math.min(...xs) - ROOF_SQUARE_FT, x1 = Math.max(...xs) + ROOF_SQUARE_FT;
+    const z0 = Math.min(...zs) - ROOF_SQUARE_FT, z1 = Math.max(...zs) + ROOF_SQUARE_FT;
+    return arcs.some(arc => [arc.a, arc.b].some(p => p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1));
   };
 
   // ── AN ARC RUNNING ON ALONG A SOLID EDGE (jb, 15 Nov 2026) ───────────
@@ -1838,13 +1851,18 @@ if (!window.DraftGeometry2D) {
     return rp.map((a, i) => ({ a, b: rp[(i + 1) % rp.length], solid: roof.edges?.[i] === 'joint' }))
       .filter(e => e.solid);
   };
-  const roofSkeleton = (roof) => {
+  const roofSkeleton = (roof, asDrawn) => {
     const initialCount = roof.points.length;
     if (initialCount < 3) return [];
     const cleaned = cleanRoofRing(roof);
     if (cleaned) return roofSkeleton(cleaned);
-    const squared = squareRoofRing(roof);
-    if (squared) return roofSkeleton(squared);
+    // A RING THAT RUNS OFF ITSELF IS SQUARED AND TRACED AGAIN; one that
+    // stays on itself is traced as drawn (squareRoofRing).
+    if (asDrawn !== true) {
+      const arcs = roofSkeleton(roof, true);
+      const squared = arcsRunOff(arcs, roof) ? squareRoofRing(roof) : null;
+      return squared ? roofSkeleton(squared, true) : arcs;
+    }
     // A STEP IN A GABLE WALL: the ring squared past it, the strip cut away.
     const stepped = stepVirtual(roof);
     if (stepped) {
@@ -2194,8 +2212,8 @@ const roofFaces = (roof, arcs) => {
   // A SLIVER OR A SPIKE IN THE RING: the ring without it (cleanRoofRing).
   const cleaned = cleanRoofRing(roof);
   if (cleaned) return roofFaces(cleaned, roofSkeleton(cleaned));
-  const squared = squareRoofRing(roof);
-  if (squared) return roofFaces(squared, roofSkeleton(squared));
+  const squared = arcsRunOff(roofSkeleton(roof, true), roof) ? squareRoofRing(roof) : null;
+  if (squared) return roofFaces(squared, roofSkeleton(squared, true));
   // A RAISED HEEL: the pushed-out roof's planes, cut back to the real eave.
   const raised = heelVirtual(roof);
   if (raised) return roofFaces(raised.roof, roofSkeleton(raised.roof));
