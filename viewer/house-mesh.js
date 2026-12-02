@@ -143,6 +143,8 @@
     const f = wallFrame(wall, thickFt);
     if (!f) return null;
     const ends = { lo: [f.t0, f.t1], hi: [f.t0, f.t1] };
+    // An end no other wall meets stands in the open (a wing wall's front).
+    const free = [false, false];
     const near = (p, q) => Math.hypot(p.x - q.x, p.z - q.z) < 0.08;
     const hitT = (off, g, gOff) => {
       // Where this wall's line at `off` across crosses g's line at gOff.
@@ -184,7 +186,7 @@
         if (keep(a) && keep(b)) { ends.lo[k] = a; ends.hi[k] = b; }
         return;
       }
-      if (meets.length !== 1) return;
+      if (meets.length !== 1) { if (!meets.length) free[k] = true; return; }
       const pw = meets[0], g = pw.frame;
       const gOther = near(E, pw.wall.start) ? pw.wall.end : pw.wall.start;
       const gAway = { x: gOther.x - E.x, z: gOther.z - E.z };
@@ -203,7 +205,7 @@
       const tIn = hitT(f[myIn], g, itsIn), tOut = hitT(f[myOut], g, itsOut);
       if (keep(tIn) && keep(tOut)) { ends[myIn][k] = tIn; ends[myOut][k] = tOut; }
     });
-    return { ...f, ends, t0: Math.max(ends.lo[0], ends.hi[0]), t1: Math.min(ends.lo[1], ends.hi[1]) };
+    return { ...f, ends, free, t0: Math.max(ends.lo[0], ends.hi[0]), t1: Math.min(ends.lo[1], ends.hi[1]) };
   }
   function wallFootprint(wall, thickFt) {
     const f = wallFrame(wall, thickFt);
@@ -1076,12 +1078,13 @@
       }
       return hit;
     };
-    function finishSkin(wall, frame, bottom, top, paint, holes, floor) {
+    function finishSkin(wall, frame, bottom, top, paint, holes, floor, bodyFrom) {
       if (PRINT || !frame || !paint || !WT || !WT.finishById) return;
       const lines = paint.lines;
       if (paint.carried) wall = paint.carried;
       const E = frame.ends || { lo: [frame.t0, frame.t1], hi: [frame.t0, frame.t1] };
       const asBuilt = wall;
+      wearFreeEnds(asBuilt, frame, bottom, top, paint, bodyFrom);
       [['lo', 'hi', -1, paint.outLo], ['hi', 'lo', 1, paint.outHi]].forEach(([side, other, sg, out]) => {
         if (!out) return;
         // A side with its own finish wears it over the whole face (lo is the
@@ -1092,8 +1095,11 @@
         const ta = E[side][0], tb = E[side][1];
         if (!(tb - ta > 0.05)) return;
         // Is each end an OUTSIDE corner (this face runs past the other)?
-        const outerA = E[side][0] < E[other][0] - 1e-3;
-        const outerB = E[side][1] > E[other][1] + 1e-3;
+        // A free end (wearFreeEnds) is an outside corner both ways: the
+        // skin runs on round it to meet the end's own skin.
+        const free = frame.free && (paint.outLo || paint.outHi) ? frame.free : [false, false];
+        const outerA = E[side][0] < E[other][0] - 1e-3 || free[0];
+        const outerB = E[side][1] > E[other][1] + 1e-3 || free[1];
         // The cells: up the wall at every band edge, along it at every inset.
         const heelId = heelFinishOf(wall);
         const heelOn = !!heelId && top > lines.plate + 0.01;
@@ -1179,6 +1185,93 @@
             }
           });
         }
+      });
+    }
+
+    // ── A FREE END WEARS THE FINISH (jb, 1 Dec 2026, TIMBER's entry) ─────
+    //
+    // "the fascia is DARK STUCCO and the 2 stub walls i have all DARK
+    // STUCCO but they look differnt colors and there are lines". A wing
+    // wall's front -- an end no other wall meets -- was left as bare wall
+    // body (the tan the house's raw walls are), so the 1 FT front of each
+    // stub read as a different colour from its stucco sides and from the
+    // stucco fascia over it. The skin wraps round it now: the bare end is
+    // replaced, flush where it stood, by one face for each finish up it --
+    // the outside face's finish (the face without a side finish of its own
+    // when both are outside), its heel band over the plate -- textured
+    // across the wall, as a skin's own ends are -- a box the finish's
+    // thickness deep, the side skins running on round it, so its face lies
+    // in the plane of a fascia in that finish hung over it (dressRoof
+    // stands such a board's face out by the same thickness) and blendSeams
+    // joins them where they match.
+    function wearFreeEnds(wall, frame, bottom, top, paint, bodyFrom) {
+      if (!Number.isFinite(bodyFrom) || !frame.free || !(paint.outLo || paint.outHi)) return;
+      const sides = [['lo', 'right', paint.outLo], ['hi', 'left', paint.outHi]].filter(s => s[2]);
+      const pick = sides.find(([, name]) => !(WT.sideFinishOf && WT.sideFinishOf(wall, name))) || sides[0];
+      const worn = WT.sideWall ? WT.sideWall(wall, pick[1]) : wall;
+      const lines = paint.lines;
+      const heelId = heelFinishOf(worn);
+      const heelOn = !!heelId && top > lines.plate + 0.01;
+      const finishAt = y => (heelOn && y >= lines.plate ? { id: heelId, color: null } : WT.finishAtFt(worn, y, lines));
+      const ys = [bottom, top];
+      if (heelOn) ys.push(lines.plate);
+      (Array.isArray(worn.finishBands) ? worn.finishBands : []).forEach(band => {
+        const r = WT.bandRange ? WT.bandRange(band, lines) : null;
+        if (r) ys.push(r.lo, r.hi);
+      });
+      const Y = [...new Set(ys.filter(v => Number.isFinite(v) && v >= bottom - 1e-6 && v <= top + 1e-6)
+        .map(v => Math.round(v * 1e4) / 1e4))].sort((a, b) => a - b);
+      const textured = id => id !== 'pfm' && (WT.finishTextureOn ? WT.finishTextureOn(id) : true);
+      [[0, -1], [1, 1]].forEach(([k, sg]) => {
+        if (!frame.free[k]) return;
+        const t = frame.ends ? frame.ends.lo[k] : (k ? frame.t1 : frame.t0);
+        const dir = { x: frame.u.x * sg, y: 0, z: frame.u.z * sg };
+        // The body's own end face: facing out along the wall, at its end.
+        const at = faces.findIndex((f, i) => {
+          if (i < bodyFrom || (f.kind !== 'wall' && f.kind !== 'garageWall')) return false;
+          const nn = normalOf(f.pts);
+          if (nn.x * dir.x + nn.z * dir.z < 0.999) return false;
+          const q = f.pts[0];
+          const along = (q.x - wall.start.x) * frame.u.x + (q.z - wall.start.z) * frame.u.z;
+          return Math.abs(along - t) < 1e-3;
+        });
+        if (at < 0) return;
+        const body = faces[at];
+        const pieces = [];
+        for (let j = 0; j + 1 < Y.length; j += 1) {
+          const y0 = Y[j], y1 = Y[j + 1];
+          if (!(y1 - y0 > 1e-3)) continue;
+          const f = finishAt((y0 + y1) / 2);
+          const last = pieces[pieces.length - 1];
+          if (last && last.id === f.id && last.color === f.color) last.y1 = y1;
+          else pieces.push({ y0, y1, id: f.id, color: f.color });
+        }
+        // Each piece a box its finish's thickness deep out from the end,
+        // as wide as the wall body; the side skins run on over its sides.
+        faces.splice(at, 1);
+        pieces.forEach(pc => {
+          const th = (Number(WT.finishById(pc.id).thicknessIn) || 0) / 12;
+          const n0 = faces.length;
+          if (!(th >= SKIN_MIN_FT)) {
+            // No thickness to speak of: the bare end, painted.
+            facing([frame.at(t, frame.lo, pc.y0), frame.at(t, frame.hi, pc.y0), frame.at(t, frame.hi, pc.y1), frame.at(t, frame.lo, pc.y1)],
+              dir, 'finish', finishColour(pc.id, pc.color), null, faces);
+          } else {
+            const a = k ? t : t - th, b = k ? t + th : t;
+            const sub = { ...frame, t0: a, t1: b, ends: { lo: [a, b], hi: [a, b] }, noFill: true };
+            wallWithOpenings(sub, pc.y0, pc.y1, [], 'finish', finishColour(pc.id, pc.color), faces, null, null);
+          }
+          for (let i = n0; i < faces.length; i += 1) {
+            const f = faces[i];
+            f.finish = pc.id;
+            if (body.group != null) f.group = body.group;
+            if (!textured(pc.id)) continue;
+            const nn = normalOf(f.pts);
+            if (Math.abs(nn.y) > 0.7) continue;
+            const alongN = Math.abs(nn.x * frame.n.x + nn.z * frame.n.z) > 0.7;
+            f.tex = { ax: alongN ? frame.u : frame.n, ox: wall.start.x, oz: wall.start.z };
+          }
+        });
       });
     }
 
@@ -1415,9 +1508,10 @@
       const frame = joined(wall);
       const holes = holesFor(wall, floor, top, garage);
       const paint = paintFor(wall, frame, bottom, top, Math.min(plateTop, storey.wallTop));
+      const bodyFrom = faces.length;
       wallWithOpenings(frame, bottom, top, holes,
         garage ? 'garageWall' : 'wall', garage ? COLOURS.garageWall : COLOURS.wall, faces, counts, paint);
-      finishSkin(wall, frame, bottom, top, paint, holes, floor);
+      finishSkin(wall, frame, bottom, top, paint, holes, floor, bodyFrom);
       counts.walls += 1;
     }
 
@@ -1950,6 +2044,22 @@
   // open part inked. A real corner, a change of finish, or an edge with
   // nothing beside it is still drawn.
   const BURIED_FT = 0.1;
+  const FASCIA_PROUD_FT = 0.01;
+  const FASCIA_SKIN_FLUSH_FT = 0.02;
+  // The wall finish a roof's fascia board is in (Stucco Dark, say), or null
+  // for a painted board (PFM, wood, fibre cement).
+  function fasciaWallFinishOf(roof) {
+    const WTs = window.DraftWallTypes;
+    if (!WTs || !WTs.fasciaFinishIdOf || !WTs.fasciaPainted || !WTs.finishById) return null;
+    const id = WTs.fasciaFinishIdOf(roof);
+    return !WTs.fasciaPainted(id) && WTs.finishById(id).id === id ? id : null;
+  }
+  // How far such a board's face stands out past the roof's edge: its
+  // finish's thickness and a hair (dressRoof). 0 for a painted board.
+  function fasciaStandOutFt(roof) {
+    const id = fasciaWallFinishOf(roof);
+    return id ? (Number(window.DraftWallTypes.finishById(id).thicknessIn) || 0) / 12 + FASCIA_PROUD_FT : 0;
+  }
   function blendSeams(faces) {
     const buckets = new Map();
     faces.forEach((f, fi) => {
@@ -1963,7 +2073,7 @@
       // longer tells two finishes apart, and "a change of finish keeps its
       // line". A face with no finish id (a wall wearing its finish flat)
       // still blends on colour.
-      buckets.get(key).list.push({ fi, d, colour: f.colour.join(','), finish: typeof f.finish === 'string' ? f.finish : (f.wears || null), glass: f.kind === 'glass' });
+      buckets.get(key).list.push({ fi, d, colour: f.colour.join(','), finish: typeof f.finish === 'string' ? f.finish : (f.wears || null), glass: f.kind === 'glass', fascia: f.kind === 'fascia' });
     });
     // Inside a face, in its own plane: dropped to the two axes the normal
     // leans on least.
@@ -2006,10 +2116,16 @@
     const T5 = [0.03, 0.25, 0.5, 0.75, 0.97];
     const splits = [];
     buckets.forEach(({ n, list, polys }) => {
-      list.forEach(({ fi, d, colour, finish }) => {
+      list.forEach(({ fi, d, colour, finish, fascia }) => {
         const f = faces[fi];
+        // A FASCIA IN THE WALL'S OWN FINISH (jb, 1 Dec 2026, TIMBER's dark
+        // stucco entry) stands a hair proud of the wall's skin (dressRoof,
+        // FASCIA_PROUD_FT); the two are one surface all the same, as the
+        // elevations take them. Only a board and a face wearing the same
+        // finish id, and only that far apart.
+        const flush = o => (finish && o.finish === finish && fascia !== o.fascia ? FASCIA_SKIN_FLUSH_FT : 0.005);
         const same0 = polys.filter(o => o.fi !== fi && o.colour === colour && !(o.finish && finish && o.finish !== finish)
-          && Math.abs(o.d - d) < 0.005);
+          && Math.abs(o.d - d) < flush(o));
         const over0 = polys.filter(o => o.d - d > 0.001 && o.d - d < 0.1);
         const c = f.pts.reduce((m, p) => ({ x: m.x + p.x / f.pts.length, y: m.y + p.y / f.pts.length, z: m.z + p.z / f.pts.length }), { x: 0, y: 0, z: 0 });
         const cuts = [];
@@ -3214,6 +3330,36 @@
     const soffitColour = soffitId === 'pfm' ? fasciaColour : (FINISH_COLOURS[soffitId] || fasciaColour);
     const soffitFinish = soffitId === 'pfm' ? VENTED_SOFFIT
       : (WTs.finishById && WTs.finishById(soffitId).id === soffitId ? soffitId : null);
+    // A BOARD IN A WALL FINISH IS THAT FINISH (jb, 1 Dec 2026, TIMBER's
+    // entry: the front gable's fascia and the two 1 FT wing walls all Stucco
+    // Dark "look different colors and there are lines not blending"). The
+    // board wears the finish's id and its texture, as a wall skin does, so
+    // it shades the same as the wall beside it and blendSeams drops the
+    // line where the two meet in one plane. A painted board (PFM, wood,
+    // fibre cement) stays a plain board in its colour.
+    const fasciaWears = fasciaWallFinishOf(roof);
+    // Its face stands out by the finish's own thickness, as the finish
+    // stands proud of a wall's body, so the board's face and the wall's
+    // skin meet in one plane -- and a hair more (FASCIA_PROUD_FT), so that
+    // where a wall's skin runs on up behind the board the board is in front
+    // of it, not fighting it in one plane. blendSeams takes the two as
+    // flush (FASCIA_SKIN_FLUSH_FT).
+    const fasciaSkinFt = fasciaStandOutFt(roof);
+    const fasciaTextured = !!fasciaWears && (WTs.finishTextureOn ? WTs.finishTextureOn(fasciaWears) : true);
+    const wearFasciaFinish = (list, from) => {
+      if (!fasciaWears) return;
+      for (let k = from; k < list.length; k += 1) {
+        const f = list[k];
+        f.finish = fasciaWears;
+        if (!fasciaTextured) continue;
+        const nn = normalOf(f.pts);
+        if (Math.abs(nn.y) > 0.7) continue;
+        // Feet along the face (level, across its normal) and feet up, the
+        // same measure a wall's skin is textured in.
+        const hl = Math.hypot(nn.x, nn.z) || 1;
+        f.tex = { ax: { x: -nn.z / hl, z: nn.x / hl }, ox: 0, oz: 0 };
+      }
+    };
     for (let i = 0; i < n; i += 1) {
       const kind = edges[i] || 'eave';
       if (kind !== 'eave' && kind !== 'gable') continue;
@@ -3462,7 +3608,24 @@
         const st = whole.map(s => ({ t: s.t, top: s.y, foot: Math.max(s.y - fasciaFt, otherTopAt(a, b, s.t, 0, s.y, kind === 'eave')) }));
         openPieces(st).forEach(run => {
           const board = boxedReturn(run.map(s => ({ t: s.t, top: s.top, foot: s.top - fasciaFt })));
-          slab(tidyRing(ringOf(board), len).map(q => at(q.t, q.y)), inward, FASCIA_THICK_FT, 'fascia', fasciaColour, out);
+          const n0 = out.length;
+          // A board stood out runs on as far again at a corner of the
+          // roof, so two boards stood out still close the corner.
+          // (t runs 0 to 1 along the edge.)
+          // Not where the corner is in under another roof (a porch's eave
+          // board butting the house's gable): nothing stands out there.
+          const freeCorner = p => !others.some(o => {
+            const ring = o.roof && o.roof.points;
+            if (!Array.isArray(ring) || ring.length < 3 || !G.pointInLoop) return false;
+            return [[0, 0], [0.02, 0], [-0.02, 0], [0, 0.02], [0, -0.02]]
+              .some(([dx, dz]) => G.pointInLoop({ x: p.x + dx, z: p.z + dz }, ring));
+          });
+          const runA = fasciaSkinFt > 0 && freeCorner(a), runB = fasciaSkinFt > 0 && freeCorner(b);
+          const runOn = q => (runA && q.t < 1e-9 ? { ...q, t: q.t - fasciaSkinFt / len }
+            : runB && q.t > 1 - 1e-9 ? { ...q, t: q.t + fasciaSkinFt / len } : q);
+          slab(tidyRing(ringOf(board), len).map(runOn).map(q => at(q.t, q.y)).map(p => ({ x: p.x - inward.x * fasciaSkinFt, y: p.y, z: p.z - inward.z * fasciaSkinFt })),
+            inward, FASCIA_THICK_FT + fasciaSkinFt, 'fascia', fasciaColour, out);
+          wearFasciaFinish(out, n0);
           counts.fascia = (counts.fascia || 0) + 1;
           soffitUnder(run);
         });
@@ -3664,5 +3827,5 @@
       f.refl = { ax, grade };
     });
   }
-  window.DraftHouseMesh = Object.freeze({ build, dirtCaps, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame });
+  window.DraftHouseMesh = Object.freeze({ build, dirtCaps, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame, fasciaStandOutFt });
 })();
