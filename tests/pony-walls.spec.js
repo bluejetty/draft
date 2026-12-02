@@ -224,3 +224,32 @@ test('the 3D viewer stands it up: one solid, sloped beside the flight, down to M
   expect(bottom).toBeCloseTo(0, 1);
   expect(errors).toEqual([]);
 });
+
+// jb, 2 Dec 2026 (after PR 1303), on his TIMBER with the U stair: the pony wall
+// beside the U's MIDDLE flight stood flat at 3'-6" on 2ND FL -- the middle
+// flight had no nosing line, so nothing was found beside it. It follows the
+// flight now, 3'-0" over its nosings, down to MAIN FL.
+test('beside a U stair\'s middle flight it follows the nosings too', async ({ page }) => {
+  const U = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timber-main-end-out.draft'), 'utf8'));
+  // The 2ND FL U: middle flight down -x from x -26.33 to -33.83, its far side at z -0.46.
+  const wall = { id: 'wall-pony-u', start: { x: -26.4, z: -0.35 }, end: { x: -33.8, z: -0.35 }, levelId: 5, view: 'plan',
+    wallType: 'stud_2x4', baseHeight: 0, topHeight: 3.5, refLine: 'center', pony: {}, own: ['topHeight', 'wallType'] };
+  const errors = await open(page, { ...U, walls: [...U.walls, wall] }, '/MODEL.html?left=1&right=0&level=5&view=plan');
+  const prof = await profileOf(page);
+  const at = t => {
+    const i = prof.pts.findIndex((q, k) => k + 1 < prof.pts.length && q[0] <= t && prof.pts[k + 1][0] >= t);
+    const a = prof.pts[i], b = prof.pts[i + 1];
+    return [t, a[1] + ((b[1] - a[1]) * (t - a[0])) / ((b[0] - a[0]) || 1)];
+  };
+  // Riser 7.74" over a 10" tread; the head nosing at the upper landing, 9.03 ft.
+  const slope = (10.322917 / 16) / (10 / 12);
+  const head = 10.322917 - 2 * (10.322917 / 16);
+  [1, 3.7, 7].forEach(t => {
+    const q = at(t);
+    expect(q[1]).toBeCloseTo(head - (t + 0.0667) * slope + 3, 0);
+  });
+  // Sloped, not flat, and standing on MAIN FL.
+  expect(prof.pts[0][1] - prof.pts[prof.pts.length - 1][1]).toBeGreaterThan(4);
+  expect(Math.max(...prof.pts.map(q => q[2]))).toBeCloseTo(0, 3);
+  expect(errors).toEqual([]);
+});

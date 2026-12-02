@@ -283,15 +283,28 @@ if (!window.DraftRailings) {
     if (!parts || !Array.isArray(parts.runs) || !(riserFt > 0) || !(treadFt > 0)) return [];
     const slope = riserFt / treadFt;
     const runs = [...parts.runs];
-    return runs.map((run, i) => {
-      const len = Number(run.lenFt) || 0;
+    const line = (run, headFt) => {
+      const len = Number(run && run.lenFt) || 0;
       if (!(len > 0) || !run.dir) return null;
+      return { start: run.start, dir: run.dir, lenFt: len, widthFt: Number(run.widthFt) || 3, headFt, slope };
+    };
+    const out = runs.map((run, i) => {
+      const len = Number(run.lenFt) || 0;
       const last = i === runs.length - 1 && i > 0;
       // Head height: the top floor for the first flight; for the last, the
       // foot is one riser over the floor below and the head climbs from it.
-      const headFt = last ? bottomFt + riserFt + len * slope : topFt;
-      return { start: run.start, dir: run.dir, lenFt: len, widthFt: Number(run.widthFt) || 3, headFt, slope };
-    }).filter(Boolean);
+      return line(run, last ? bottomFt + riserFt + len * slope : topFt);
+    });
+    // A U's MIDDLE FLIGHT, between its two landings (jb, 2 Dec 2026: the pony
+    // wall beside TIMBER's U stood flat over it). Its head is the upper
+    // landing: the first flight's treads and one more riser under the top floor.
+    if (parts.middle && runs.length) {
+      const first = runs[0];
+      const treads = Number.isFinite(Number(first.treads)) ? Number(first.treads)
+        : Math.round((Number(first.lenFt) || 0) / treadFt);
+      out.splice(1, 0, line(parts.middle, topFt - (treads + 1) * riserFt));
+    }
+    return out.filter(Boolean);
   };
   // `runDir`, when given, is the railing's own direction: only a run going
   // ALONG the flight takes its nosings. A guard ACROSS the stair's head --
