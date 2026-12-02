@@ -4913,7 +4913,14 @@ function coverage() {
     ['drawFixture2D counter joints never melded', src => src.replace(
       'if (Math.abs(g.alongEnd - a0) < JOINT_FT) start = true;', 'if (false) start = true;')],
     ['drawFixture2D a joint end drawn at full weight', src => src.replace(
-      'if (light) { ctx.lineWidth = 0.5; ctx.globalAlpha *= 0.45; }', 'if (false) { ctx.lineWidth = 0.5; }')],
+      'if (how) { ctx.lineWidth = 0.5; ctx.globalAlpha *= 0.45; }', 'if (false) { ctx.lineWidth = 0.5; }')],
+    // jb, 2 Dec 2026: joints under one top dotted.
+    ['drawFixture2D vanity joints drawn solid again', src => src.replace(
+      "if (how === 'under') { underCounter(", "if (false) { underCounter(")],
+    ['drawFixture2D melded joints drawn light again', src => src.replace(
+      'if (dotted.length) underCounter(() => trace(dotted));', '')],
+    ['drawFixture2D a stove counts as under the top', src => src.replace(
+      "'vanity', 'vanitydrawers']);", "'vanity', 'vanitydrawers', 'stove']);")],
     ['drawFixture2D joints across both faces of a wall', src => src.replace(
       "if (!sameHost(other, fixture) || (other.side === -1 ? -1 : 1) !== (fixture.side === -1 ? -1 : 1)) return;",
       'if (!sameHost(other, fixture)) return;')],
