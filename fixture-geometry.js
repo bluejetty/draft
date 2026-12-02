@@ -153,12 +153,16 @@ if (!window.DraftFixtureGeometry) {
   // is centred, as every island sink was before. Its rim as the plan and
   // 3D draw it: 33" or the cabinet less 3" each end, whichever is less.
   const ISLAND_SINK_RIM_FT = 33 / 12, ISLAND_SINK_END_FT = 3 / 12;
-  const islandSinkShift = fixture => {
-    const n = Number(fixture && fixture.sinkShift);
-    return Number.isFinite(n) ? n : 0;
-  };
+  // Never past the cabinet's ends, so an island made narrower after its
+  // sink was slid (jb, 2 Dec 2026: slid by hand) keeps the sink inside it.
   const islandSinkRimFt = fixture => Math.max(0.5,
     Math.min(ISLAND_SINK_RIM_FT, (Number(fixture && fixture.width) || 0) - 2 * ISLAND_SINK_END_FT));
+  const islandSinkShift = fixture => {
+    const n = Number(fixture && fixture.sinkShift);
+    if (!Number.isFinite(n)) return 0;
+    const room = Math.max(0, ((Number(fixture.width) || 0) - islandSinkRimFt(fixture)) / 2);
+    return Math.min(Math.max(n, -room), room);
+  };
   // ITS RIM along the island's wall, [lo, hi] in the record's own `offset`
   // terms (or about `centre`, a geometry's `along`); null with no sink.
   const islandSinkSpan = (fixture, centre) => {
@@ -544,6 +548,47 @@ if (!window.DraftFixtureGeometry) {
       if (best === null || Math.abs(at - target) < Math.abs(best - target)) best = at;
     });
     return best;
+  };
+
+  // ── THE ISLAND SINK SLID BY HAND (jb, 2 Dec 2026) ─────────────────────
+  //
+  // "make it so the user can grab the sink within the island and move it
+  // side to side (to one end or the other or back to center etc". The rim
+  // stays inside the cabinet, ISLAND_SINK_END_FT in from each end, and off
+  // any piece the island holds (a DW bay). `shift` asks for a `sinkShift`;
+  // the answer is the nearest one that fits, caught within `catchFt` of the
+  // centre, either end, or flush against a held piece. { shift, caught }
+  // -- caught 'centre' | 'end' | 'piece' | null -- or null when no place.
+  const islandSinkSlide = (fixtures, island, shift, catchFt = 0) => {
+    if (!islandSinkOf(island)) return null;
+    const mid = Number(island.offset) || 0;
+    const w = Number(island.width) || 0;
+    const half = islandSinkRimFt(island) / 2;
+    const end = Math.max(0, Math.min(ISLAND_SINK_END_FT, w / 2 - half));
+    const bounds = [mid - w / 2 + end, mid + w / 2 - end];
+    const blocks = islandPieces(fixtures || [], island).map(spanOf);
+    const at = slideClamp(mid + shift, half, bounds, blocks);
+    if (at == null) return null;
+    const fits = x => x - half >= bounds[0] - 1e-6 && x + half <= bounds[1] + 1e-6
+      && blocks.every(([lo, hi]) => Math.min(x + half, hi) - Math.max(x - half, lo) <= 1e-6);
+    const marks = [[mid, 'centre'], [bounds[0] + half, 'end'], [bounds[1] - half, 'end']];
+    blocks.forEach(([lo, hi]) => marks.push([lo - half, 'piece'], [hi + half, 'piece']));
+    let best = at, caught = null, gap = catchFt + 1e-9;
+    marks.forEach(([x, why]) => {
+      if (Math.abs(x - at) < gap && fits(x)) { best = x; caught = why; gap = Math.abs(x - at); }
+    });
+    const out = best - mid;
+    return { shift: Math.abs(out) < 1e-6 ? 0 : out, caught };
+  };
+  // ITS RIM IN PLAN, world feet, across the cabinet's depth: a press inside
+  // it on a picked island takes the sink, not the island.
+  const islandSinkRing = (fixture, geo) => {
+    if (!islandSinkOf(fixture) || !geo || !geo.frame) return null;
+    const half = islandSinkRimFt(fixture) / 2;
+    const mid = (geo.alongStart + geo.alongEnd) / 2 + islandSinkShift(fixture);
+    const f = geo.frame;
+    return [f.at(mid - half, geo.backOff), f.at(mid + half, geo.backOff),
+      f.at(mid + half, geo.frontOff), f.at(mid - half, geo.frontOff)];
   };
 
   // ── THE HALF INCH OFF A CROSSING WALL (Movie, 23 Oct) ─────────────────
@@ -1106,6 +1151,8 @@ if (!window.DraftFixtureGeometry) {
     islandSinkShift,
     islandSinkRimFt,
     islandSinkSpan,
+    islandSinkSlide,
+    islandSinkRing,
     islandCounterRing,
     islandFace,
   });

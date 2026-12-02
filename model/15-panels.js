@@ -5670,6 +5670,32 @@
           agreedOn(items, f => (FG.islandSinkOf(f) || 'none')), id => {
             commitFixtureEdits(items.map(f => ({ item: f, patch: { sink: id === 'double' ? 'double' : null } })));
           }));
+        // WHERE THE SINK SITS ALONG IT (jb, 2 Dec 2026: "to one end or the
+        // other or back to center"): L and R as seen from the FRONT, as the
+        // overhangs; each as far as the cabinet and any DW it holds allow.
+        // Dragging the sink on the plan does the same by hand.
+        if (FG.islandSinkSlide && items.every(f => FG.islandSinkOf(f))) {
+          const sinkSpot = (f, id) => {
+            if (id === 'centre') return FG.islandSinkSlide(fixtures(), f, 0, 0);
+            const geo = FG.fixtureGeometry(walls(), f);
+            const lowIsLeft = FG.islandReach(f, geo).leftIsLow;
+            return FG.islandSinkSlide(fixtures(), f, ((id === 'left') === lowIsLeft ? -1 : 1) * 1e3, 0);
+          };
+          const spotOf = f => {
+            const shift = FG.islandSinkShift(f);
+            return ['left', 'centre', 'right'].find(id => {
+              const got = sinkSpot(f, id);
+              return got && Math.abs(got.shift - shift) < 1e-4;
+            }) || null;
+          };
+          box.append(propRow('SINK AT', [['left', 'L'], ['centre', 'CENTRE'], ['right', 'R']],
+            agreedOn(items, spotOf), id => {
+              commitFixtureEdits(items.map(f => {
+                const got = sinkSpot(f, id);
+                return { item: f, patch: { sinkShift: got && got.shift ? got.shift : null } };
+              }));
+            }));
+        }
       }
     }
     return box;

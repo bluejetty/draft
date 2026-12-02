@@ -2530,6 +2530,57 @@
         : `${fixtureLabel(md.fixture)} slid ${md.island ? 'inside its island' : 'along its wall'}. UNDO puts it back.`);
     }
   };
+  // ── THE ISLAND SINK SLID BY HAND (jb, 2 Dec 2026) ─────────────────────
+  //
+  // "grab the sink within the island and move it side to side (to one end
+  // or the other or back to center etc". jb chose: pick the island first,
+  // then a press on its sink slides the sink along it (the island stays
+  // put); a press anywhere else on the top still moves the island. It
+  // catches at the centre, at either end (3" in from the cabinet's end)
+  // and flush against a DW the island holds (FG.islandSinkSlide).
+  const ISLAND_SINK_CATCH_PX = 12;
+  const islandSinkAt = at => {
+    const FG = window.DraftFixtureGeometry;
+    if (!FG?.islandSinkRing || selection.length !== 1) return null;
+    const island = selection[0].item;
+    if (!island || island.kind !== 'island' || !FG.islandSinkOf(island)) return null;
+    const geo = FG.fixtureGeometry(walls(), island);
+    const ring = geo && FG.islandSinkRing(island, geo);
+    return ring && pointInRing(ring, at) ? { island, geo } : null;
+  };
+  const islandSinkBegin = (grab, at) => {
+    const f = grab.geo.frame;
+    const o = f.at(0, 0);
+    const along = p => (p.x - o.x) * f.ux + (p.z - o.z) * f.uz;
+    return {
+      kind: 'islandsink', island: grab.island, along, grabAlong: along(at),
+      was: window.DraftFixtureGeometry.islandSinkShift(grab.island),
+      before: { ...grab.island }, caught: null, moved: false,
+    };
+  };
+  const islandSinkTo = (md, raw) => {
+    const FG = window.DraftFixtureGeometry;
+    const want = md.was + md.along(raw) - md.grabAlong;
+    const catchFt = Math.max(1 / 12, ISLAND_SINK_CATCH_PX / view.scale);
+    const got = FG.islandSinkSlide(fixtures(), md.island, want, catchFt);
+    if (!got) return;
+    if (got.shift) md.island.sinkShift = got.shift;
+    else delete md.island.sinkShift;
+    md.caught = got.caught;
+    md.moved = Math.abs(got.shift - md.was) > 1e-6;
+  };
+  const islandSinkRelease = md => {
+    if (!md.moved) return;
+    undoStack.push({ kind: 'props', edits: [{ item: md.island, before: md.before }] });
+    markDirty();
+    const FG = window.DraftFixtureGeometry;
+    const shift = FG.islandSinkShift(md.island);
+    const where = md.caught === 'centre' || !shift ? 'centred in the island'
+      : md.caught === 'end' ? 'at the end of the island'
+        : md.caught === 'piece' ? 'tight against the DW'
+          : `${sizeText(Math.abs(shift))} off centre`;
+    sayOnStrip(`SINK ${where}. UNDO puts it back.`);
+  };
   // ── ATTACH TO BACK / LEFT / RIGHT (jb, 27 Nov 2026) ─────────────────────
   //
   // "when it attached to the wall can we have a popup that says ATTACH TO

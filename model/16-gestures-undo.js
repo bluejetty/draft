@@ -1108,6 +1108,14 @@
     // After the opening, before the wall body, for the opening's reason: a
     // fixture already in the selection is a grab, and it beats the wall it
     // stands against. fixtureMoveBegin / fixtureMoveTo say what moves.
+    // THE SINK OF A PICKED ISLAND slides along it (jb, 2 Dec 2026), the
+    // island staying put: islandSinkAt / islandSinkTo in model/11.
+    const sinkGrab = endGrip || corner || slide ? null : islandSinkAt(at);
+    if (sinkGrab) {
+      moveDrag = { ...islandSinkBegin(sinkGrab, at), sx: e.clientX, sy: e.clientY, active: false };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     const fixtureGrab = endGrip ? endGrip.fixture : corner || slide ? null : fixtureBodyAt(at);
     // TWO OR MORE FIXTURES IN HAND GO TOGETHER (jb, 1 Dec 2026), the one
     // under the hand among them -- the MOVE verb's block (fixtureSetSlide).
@@ -1536,6 +1544,7 @@
           return;
         }
         if (md.kind === 'fixture') { fixtureMoveTo(md, raw); carryFixtureLinks(md); paint(); return; }
+        if (md.kind === 'islandsink') { islandSinkTo(md, raw); paint(); return; }
         if (md.kind === 'fixtures') { fixtureSetTo(md, raw); paint(); return; }
         if (md.kind === 'opening') {
           const G = window.DraftGeometry2D;
@@ -2205,6 +2214,13 @@
           moveDrag = null;
           if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
           setSelection([...selection]);
+          paint();
+          return;
+        }
+        if (md.kind === 'islandsink') {
+          islandSinkRelease(md);
+          moveDrag = null;
+          if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
           paint();
           return;
         }
