@@ -4507,6 +4507,11 @@ if (!window.DraftCutView) {
   }
 
   // Does a wall cross the line of sight from `pt` back to the cut?
+  // A wall counts from 1/8" in front of the point on (jb, 2 Dec 2026,
+  // TIMBER S4: "the refrig is showing through this section" -- the fridge
+  // stood an inch behind the centre of a partition, and the old slack, a
+  // fiftieth of the whole sight line, was 2" at 8 ft and let it through).
+  const SIGHT_SLACK_FT = 1 / 96;
   function sightBlocked(pt, depth, dir, walls) {
     const end = { x: pt.x + dir.x * depth, z: pt.z + dir.z * depth };
     return walls.some(wall => {
@@ -4516,7 +4521,7 @@ if (!window.DraftCutView) {
       if (Math.abs(den) < 1e-9) return false;
       const t = ((a.x - pt.x) * d2z - (a.z - pt.z) * d2x) / den;
       const v = ((a.x - pt.x) * d1z - (a.z - pt.z) * d1x) / den;
-      return t > 0.02 && t < 1 && v >= 0 && v <= 1;
+      return t * depth > SIGHT_SLACK_FT && t < 1 && v >= 0 && v <= 1;
     });
   }
 
