@@ -11,6 +11,9 @@ if (!window.DraftDrawingFormat) {
   const safeId = id => Number.isSafeInteger(id) && id < Number.MAX_SAFE_INTEGER;
   // Bump when the stored shape changes; loads of any other version are refused.
   const VERSION = 1;
+  // How far a LAYOUT viewport window may be trimmed in or grown out off its
+  // natural frame, each side, paper inches (see the viewport reader).
+  const CROP_LIMIT_IN = 2000;
 
   // A REAL number, nothing coerced. `Number(value)` turned null, '', [], false
   // and whitespace all into 0, so a coordinate that was missing or damaged did
@@ -577,7 +580,16 @@ if (!window.DraftDrawingFormat) {
       const width = positive(opening?.width, null);
       const offset = num(opening?.offset);
       if (!wallId || openingLevelId == null || !type || width == null || offset === null || offset < 0) return null;
-      const storedSill = Math.max(0, number(opening?.sillHeight, 0));
+      // A WINDOW THAT NEVER HAD A SILL KEEPS THE 3'-0" IT WAS ALWAYS DRAWN AT.
+      // The elevations used to read any 0" sill as "unset"; they now take a
+      // window's 0" at its word (cut-view.js windowSillFt), so only a record
+      // with no number at all is given the old default here.
+      const rawSill = opening?.sillHeight;
+      const noSill = type === 'window' && (rawSill == null || rawSill === ''
+        || !Number.isFinite(Number(rawSill)));
+      const storedSill = noSill
+        ? (positive(opening?.headHeight, 0) > 3 ? 3 : 0)
+        : Math.max(0, number(rawSill, 0));
       const storedHead = positive(opening?.headHeight, null);
       if (storedHead == null || storedHead <= storedSill) return null;
       // THE SIZE IS WHAT SURVIVES, not the sill: a window moved to the new
@@ -3277,12 +3289,20 @@ if (!window.DraftDrawingFormat) {
       // the view would have uncropped: positive trims in, negative grows out.
       // The drawing never moves or rescales with it. Absent when untouched,
       // so every viewport saved before it reads the same.
+      //
+      // NO 40" CAP (jb, 2 Dec 2026: "i moved this window smaller ... several
+      // times, and when i go back later it is enlarged at the top again").
+      // The cap here was 40", but a SITE plan's natural frame takes in every
+      // lot and street string: TIMBERHOUSE's is 73" tall at 1" = 10', so
+      // trimming it to an 11x17 sheet needs 45" off the top. Each reload cut
+      // that back to 40" and the window grew 5" out over the top of the paper.
+      // The bound is only a guard against nonsense now.
       const crop = (() => {
         const c = viewport?.crop;
         if (!c || typeof c !== 'object') return null;
         const sides = ['l', 't', 'r', 'b'].map(side => {
           const value = num(c[side]);
-          return value === null ? 0 : Math.max(-40, Math.min(40, value));
+          return value === null ? 0 : Math.max(-CROP_LIMIT_IN, Math.min(CROP_LIMIT_IN, value));
         });
         return sides.some(value => value !== 0)
           ? { l: sides[0], t: sides[1], r: sides[2], b: sides[3] } : null;

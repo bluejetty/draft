@@ -855,7 +855,8 @@
       const width = num(f.width);
       if (!(width > 0)) return null;
       const head = f.stackPiece ? f.headHeight : f.headHeight > 0 ? f.headHeight : HEAD_FT;
-      const sill = f.stackPiece ? f.sillHeight : f.sillHeight > 0 ? f.sillHeight : SILL_FT;
+      const sill = f.stackPiece ? f.sillHeight
+        : CV && CV.windowSillFt ? CV.windowSillFt(f, SILL_FT) : f.sillHeight > 0 ? f.sillHeight : SILL_FT;
       // A piece run on down through the floor under its wall (jb, 2 Dec
       // 2026) opens the band down to the top of the wall below.
       let y0 = floor + (f.stackPiece && f.stackPiece.bandSill < 0 ? f.stackPiece.bandSill : sill);

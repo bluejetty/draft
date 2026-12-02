@@ -1078,7 +1078,9 @@ for (const id of ['E1', 'E2', 'E3', 'E4']) {
     // it -- 6'-6" becomes 7'-0" and a sill of nothing becomes a sill of six
     // inches. Which is how the first version of this record still failed to
     // reach the branch it was written for.
-      offset: 33, width: 3.5, sillHeight: 0, headHeight: 7, garage: false });
+    // NO sillHeight KEY, not a 0: a window's 0" is a real sill now, drawn on
+    // its floor (jb, 2 Dec 2026), so only a missing number is "no sill".
+      offset: 33, width: 3.5, headHeight: 7, garage: false });
     const laid = extra => {
       const copy = JSON.parse(JSON.stringify(clad));
       copy.walls.forEach(w => {
@@ -1106,7 +1108,10 @@ for (const id of ['E1', 'E2', 'E3', 'E4']) {
         // THE THREE IS A LITERAL ON PURPOSE. Read off cut-view's own SILL_FT
         // this line would agree with the painter whatever the painter said,
         // which is a mirror and not a check.
-        return { e: level.floorTop + (f.sillHeight > 0 ? f.sillHeight : 3),
+        // A WINDOW'S 0" COUNTS (jb, 2 Dec 2026); only no number at all is 3'.
+        const sill = f.sillHeight != null && Number.isFinite(Number(f.sillHeight))
+          && Number(f.sillHeight) >= 0 ? Number(f.sillHeight) : 3;
+        return { e: level.floorTop + sill,
           width: f.width,
           u: (uA + uB) / 2 + (uB - uA) * ((f.offset / span) - 0.5) };
       }).filter(Boolean);

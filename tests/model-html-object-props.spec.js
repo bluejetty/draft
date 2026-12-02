@@ -156,6 +156,26 @@ test.describe('MODEL.html object properties', () => {
       expect(opening.layer, 'the layer follows the type').toBe('A-DOOR');
     });
 
+  // AND BACK: A DOOR MADE A WINDOW GETS A WINDOW'S SILL (jb, 2 Dec 2026).
+  // It used to keep the door's 0", so the tag read the whole door height
+  // (W 36 X 80) and the elevation, which took 0" as "unset", drew another.
+  // The head stays; the window under it is the app's default 4'-2".
+  test('switching a door to a window gives it a window sill under the same head',
+    async ({ page }) => {
+      await pressWorld(page, 0, 0);
+      await row(page, 'opening').locator('[data-prop-value="door"]').click();
+      await expect(field(page, 'sill')).toHaveCount(0);
+      await row(page, 'opening').locator('[data-prop-value="window"]').click();
+      await expect(field(page, 'sill')).toBeVisible();
+      await save(page);
+
+      const opening = (await saved(page)).fenestrations[0];
+      expect(opening.type).toBe('window');
+      expect(opening.headHeight, 'the head stayed').toBeCloseTo(7, 5);
+      expect(opening.sillHeight, 'a window sill, not the door\'s 0"')
+        .toBeCloseTo(7 - 50 / 12, 3);
+    });
+
   // ── FLOOR ──────────────────────────────────────────────────────────────
   test('a floor reads its structure and area, and takes a thickened edge',
     async ({ page }) => {
