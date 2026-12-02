@@ -1755,6 +1755,52 @@ if (!window.DraftGeometry2D) {
       edgeOverhang: pick(roof.edgeOverhang), edgeHeelIn: pick(roof.edgeHeelIn) };
   };
 
+  // ── A CORNER A HAIR OFF SQUARE IS SQUARE (jb, 2 Dec 2026) ─────────────
+  //
+  // TIMBERHOUSE's lower porch roof (a shed: one eave, the rest gables) had
+  // two corners drawn an eighth of an inch off the line their neighbours
+  // stand on (x -41.4894 and -41.4990 against -41.5). The gable between
+  // them leaned about a degree, so when the eave swept up to it the two
+  // lines met almost parallel: the corner between them shot off along the
+  // gable's line at fifty feet a foot and drew a dashed "ridge" a hundred
+  // feet up the SITE PLAN, through three lots, that nothing could pick or
+  // delete -- it is not a line in the drawing, it is the roof's own guide.
+  //
+  // FOR THE TRACE ONLY. Ring x values within a quarter inch of each other
+  // become one (the one most corners already share), and the same for z,
+  // before the wavefront runs and the planes are traced. The stored roof is
+  // left as drawn; no corner moves more than the quarter inch.
+  const ROOF_SQUARE_FT = 1 / 48;
+  const squareRoofRing = roof => {
+    const pts = roof.points || [];
+    if (pts.length < 3) return null;
+    const snapOf = key => {
+      const order = pts.map((p, i) => ({ v: Number(p[key]), i })).sort((a, b) => a.v - b.v);
+      const out = new Map();
+      for (let g = 0; g < order.length;) {
+        let h = g + 1;
+        while (h < order.length && order[h].v - order[h - 1].v < ROOF_SQUARE_FT) h += 1;
+        const group = order.slice(g, h);
+        if (group.length > 1 && group[group.length - 1].v - group[0].v > 1e-9) {
+          const counts = new Map();
+          group.forEach(e => counts.set(e.v, (counts.get(e.v) || 0) + 1));
+          let best = group[0].v, most = 0;
+          counts.forEach((c, v) => { if (c > most) { most = c; best = v; } });
+          group.forEach(e => { if (e.v !== best) out.set(e.i, best); });
+        }
+        g = h;
+      }
+      return out;
+    };
+    const xs = snapOf('x'), zs = snapOf('z');
+    if (!xs.size && !zs.size) return null;
+    const points = pts.map((p, i) => ({ ...p,
+      x: xs.has(i) ? xs.get(i) : p.x, z: zs.has(i) ? zs.get(i) : p.z }));
+    const squared = { ...roof, points };
+    delete squared.footprint;
+    return squared;
+  };
+
   // ── AN ARC RUNNING ON ALONG A SOLID EDGE (jb, 15 Nov 2026) ───────────
   //
   // The small of two gables tucked back over the jog-out has its ridge end
@@ -1797,6 +1843,8 @@ if (!window.DraftGeometry2D) {
     if (initialCount < 3) return [];
     const cleaned = cleanRoofRing(roof);
     if (cleaned) return roofSkeleton(cleaned);
+    const squared = squareRoofRing(roof);
+    if (squared) return roofSkeleton(squared);
     // A STEP IN A GABLE WALL: the ring squared past it, the strip cut away.
     const stepped = stepVirtual(roof);
     if (stepped) {
@@ -2146,6 +2194,8 @@ const roofFaces = (roof, arcs) => {
   // A SLIVER OR A SPIKE IN THE RING: the ring without it (cleanRoofRing).
   const cleaned = cleanRoofRing(roof);
   if (cleaned) return roofFaces(cleaned, roofSkeleton(cleaned));
+  const squared = squareRoofRing(roof);
+  if (squared) return roofFaces(squared, roofSkeleton(squared));
   // A RAISED HEEL: the pushed-out roof's planes, cut back to the real eave.
   const raised = heelVirtual(roof);
   if (raised) return roofFaces(raised.roof, roofSkeleton(raised.roof));
@@ -5902,6 +5952,7 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     wallFaceLines,
     lineCrossings,
     cleanRoofRing,
+    squareRoofRing,
     cutPerpendiculars,
     cutSide,
     cutDirVec,
