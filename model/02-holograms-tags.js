@@ -544,7 +544,9 @@
     ctx.strokeStyle = skin['draw-wall-edge'];
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 3]);
-    shown.forEach(wall => (pieces.get(String(wall.id)) || []).filter(p => !p.own).forEach(p => {
+    // A piece whose head stops in the floor band under this wall never
+    // reaches the storey this plan shows: nothing to dash.
+    shown.forEach(wall => (pieces.get(String(wall.id)) || []).filter(p => !p.own && p.head > 0).forEach(p => {
       const geometry = G.openingGeometry({ offset: p.offset, width: p.width }, wall, opts);
       if (!geometry) return;
       // Its two jambs across the wall and the glass along its middle, all

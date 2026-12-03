@@ -944,6 +944,10 @@ if (!window.DraftCutView) {
   // within half the thinner wall's thickness of the window's wall's body
   // (offset walls: jb, "add some tolerance"), the window's width falls on
   // it, and its height span takes in some of the window's.
+  // How deep a floor band between two stacked walls can be: a floor package
+  // and its plates, with room to spare (a 16" joist + sheathing + plates is
+  // under 2').
+  const BAND_REACH_FT = 3;
   function stackedWindowPieces(env, stack) {
     const out = new Map();
     const fens = typeof env.fenestrations === 'function' ? env.fenestrations() || [] : [];
@@ -1005,9 +1009,18 @@ if (!window.DraftCutView) {
         const along = (c.x - w.start.x) * wi.ux + (c.z - w.start.z) * wi.uz;
         const a0 = Math.max(along - f.width / 2, 0), a1 = Math.min(along + f.width / 2, wi.len);
         if (a1 - a0 < 0.25) return;
-        // Up: the part of the window this wall's height takes in.
-        const bot = Math.max(lo, wi.span.floor), top = Math.min(up, wi.span.top);
-        if (top - bot < 0.05) return;
+        // Up: the part of the window this wall's height takes in. A wall
+        // standing on the floor over the window's own wall reaches down
+        // through that floor's band to the wall's top (jb, 2 Dec 2026: "i
+        // moved the basement window down a bit, i think its only halfway
+        // through the floor band"): a head in the band is this wall's piece,
+        // its head below its own floor.
+        const overBand = wi.span.floor >= hi.span.top - SAME_POINT_FT
+          && wi.span.floor - hi.span.top < BAND_REACH_FT;
+        const reach = overBand ? Math.min(wi.span.floor, hi.span.top) : wi.span.floor;
+        const bot = Math.max(lo, reach), top = Math.min(up, wi.span.top);
+        if (top - bot < (overBand ? SAME_POINT_FT : 0.05)) return;
+        if (!overBand && top - Math.max(lo, wi.span.floor) < 0.05) return;
         pieces.push({ wall: w, f, offset: (a0 + a1) / 2, width: a1 - a0, own: false, span: wi.span,
           sill: bot - wi.span.floor, head: top - wi.span.floor,
           hasSill: lo >= wi.span.floor - SAME_POINT_FT, hasHead: up <= wi.span.top + SAME_POINT_FT });
@@ -3502,6 +3515,8 @@ if (!window.DraftCutView) {
     // band is drawn on its own below, ending in a line at the wall.
     const sectionDecks = geo().deckFloors(env.floors(), env.walls());
     const sectionDeckSays = [];
+    // Each window piece cut in a wall beside the wall's own opening (drawSectionWall).
+    const stackedSays = [];
     const levelRuns = levelId => {
       const polys = env.floors().filter(floor => floor.levelId === levelId
         && !floor.garage && (floor.view || 'plan') !== 'foundation'
@@ -4257,9 +4272,10 @@ if (!window.DraftCutView) {
         .forEach(c => {
           const gableTop = gableTopOf(c, level);
           if (gableTop != null) sectionGableSays.push({ id: c.wall.id, u: Number(c.u.toFixed(3)), top: Number(gableTop.toFixed(4)), plate: Number(level.wallTop.toFixed(4)) });
-          drawSectionWall(env, ctx, X, Y, pxPerFt, c, level, { ...(opts || {}), stackedPieces, gableTop }, C, fdn);
+          drawSectionWall(env, ctx, X, Y, pxPerFt, c, level, { ...(opts || {}), stackedPieces, gableTop, stackedSays }, C, fdn);
         });
     });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-stacked-windows', JSON.stringify(stackedSays));
 
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-decks', JSON.stringify(sectionDeckSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-gable-walls', JSON.stringify(sectionGableSays));
@@ -6839,6 +6855,51 @@ if (!window.DraftCutView) {
       const slabW = Math.max(1.5, (1.75 / 12) * pxPerFt);
       ctx.fillRect(X(u) - slabW / 2, Y(gapTop), slabW, (gapTop - gapBottom) * pxPerFt);
       ctx.strokeRect(X(u) - slabW / 2, Y(gapTop), slabW, (gapTop - gapBottom) * pxPerFt);
+    }
+    // ── AND A WINDOW RUN INTO THIS WALL BESIDE ITS OWN (jb, 2 Dec 2026,
+    // TIMBER S3: "the window on the section missing top where it goes under
+    // the band/upper wall") ────────────────────────────────────────────────
+    // The main floor window over the basement one is this wall's own opening
+    // at the cut, and the basement window's piece run up into the same wall
+    // under it was left out: the wall stood solid down through the band and
+    // the basement window had no top. Cut it too, down through the band.
+    const extra = ownOpening && opening.type === 'window'
+      ? stackedHere.find(p => !p.own && Math.abs(alongWall - p.offset) < p.width / 2) : null;
+    if (extra) {
+      const eTop = Math.min(bottom + extra.head, top);
+      const eBot = extra.hasSill ? bottom + extra.sill
+        : extra.bandSill < 0 ? bottom + extra.bandSill : Math.max(bottom, foot);
+      const clear = eTop <= gapBottom + SAME_POINT_FT || eBot >= gapTop - SAME_POINT_FT;
+      if (clear && eTop - eBot > SAME_POINT_FT) {
+        if (opts && Array.isArray(opts.stackedSays)) opts.stackedSays.push({ wall: String(wall.id),
+          top: Number(eTop.toFixed(4)), bottom: Number(eBot.toFixed(4)), head: !!extra.hasHead,
+          ownSill: Number(gapBottom.toFixed(4)) });
+        ctx.save();
+        ctx.fillStyle = C.ground;
+        ctx.fillRect(x, Y(eTop), wid, (eTop - eBot) * pxPerFt);
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(x, Y(eTop)); ctx.lineTo(x, Y(eBot));
+        ctx.moveTo(x + wid, Y(eTop)); ctx.lineTo(x + wid, Y(eBot));
+        // The wall left over it (or under it) closes on the opening.
+        if (eTop < top - SAME_POINT_FT) { ctx.moveTo(x, Y(eTop)); ctx.lineTo(x + wid, Y(eTop)); }
+        if (extra.hasSill && eBot > foot + SAME_POINT_FT) { ctx.moveTo(x, Y(eBot)); ctx.lineTo(x + wid, Y(eBot)); }
+        ctx.stroke();
+        ctx.lineWidth = 1; ctx.fillStyle = C.face;
+        const frameDeep = Math.max(6 / 12, width + 1 / 12);
+        const fx = X(u - frameDeep / 2), fw = frameDeep * pxPerFt;
+        const frameThick = (2 / 12) * pxPerFt;
+        if (extra.hasHead) { ctx.fillRect(fx, Y(eTop), fw, frameThick); ctx.strokeRect(fx, Y(eTop), fw, frameThick); }
+        if (extra.hasSill) { ctx.fillRect(fx, Y(eBot + 2 / 12), fw, frameThick); ctx.strokeRect(fx, Y(eBot + 2 / 12), fw, frameThick); }
+        const glassTop = eTop - (extra.hasHead ? 2 / 12 : 0), glassBottom = eBot + (extra.hasSill ? 2 / 12 : 0);
+        if (glassTop > glassBottom) {
+          [0.375 / 12, -0.375 / 12].forEach(off => {
+            const gx = X(u + off);
+            ctx.beginPath(); ctx.moveTo(gx, Y(glassTop)); ctx.lineTo(gx, Y(glassBottom)); ctx.stroke();
+          });
+        }
+        ctx.restore();
+      }
     }
   }
 
