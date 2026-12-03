@@ -5320,7 +5320,11 @@ if (!window.DraftRender2D) {
       const sa = toS(a), sb = toS(b);
       ctx.beginPath(); ctx.moveTo(sa.x, sa.y); ctx.lineTo(sb.x, sb.y); ctx.stroke();
     });
-    const [gwa, gwb] = geoInfo.glazing;
+    // A basement window set to the depth of the wall over it (jb, 3 Dec
+    // 2026): its panes and frame blocks in that wall's plane, the rest of
+    // the concrete the open return round it.
+    const unit = opening.type === 'window' && options.geometry.unit ? options.geometry.unit : null;
+    const [gwa, gwb] = unit ? unit.glazing : geoInfo.glazing;
     const glazeRun = Math.hypot(gwb.x - gwa.x, gwb.z - gwa.z) || 1;
     const gux = (gwb.x - gwa.x) / glazeRun, guz = (gwb.z - gwa.z) / glazeRun;
     const gnx = -guz, gnz = gux;
@@ -5333,7 +5337,7 @@ if (!window.DraftRender2D) {
         const b = toS({ x: gwb.x + gnx * off, z: gwb.z + gnz * off });
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       });
-      const halfDepth = Math.max(...geoInfo.corners.map(corner =>
+      const halfDepth = unit ? unit.halfDepth : Math.max(...geoInfo.corners.map(corner =>
         Math.abs((corner.x - geoInfo.center.x) * gnx + (corner.z - geoInfo.center.z) * gnz)));
       const poke = halfDepth + 0.5 / 12;
       const frameAlong = 2 / 12;

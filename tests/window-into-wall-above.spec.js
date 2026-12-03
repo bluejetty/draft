@@ -219,3 +219,51 @@ test('a head in the floor band under a main floor window over it: the band is st
     && b.x0 < 8 && b.x1 > 8 && b.y0 < y && b.y1 > y && b.z1 - b.z0 < 0.05);
   expect(over).toEqual([]);
 });
+
+// jb, 3 Dec 2026: "always have it sized for 2x6 ext wall if the upper floor
+// is 2x6 ... in the basement too and frame around any extra depth needed
+// ... the glass will all line up"; asked, "should be a flush window that is
+// same width as main floor wall all the way down, extra in the basement
+// framed out with a ledge", and a 2x4 wall over it gives a 2x4 deep window.
+test('a basement window is as deep as the wall over it, flush with it: 2x6 over gives 5 1/2", 2x4 over gives 3 1/2"', async ({ page }) => {
+  await viewer(page);
+  const band = mainType => page.evaluate(saved => {
+    const CV = window.DraftCutView, format = window.DraftDrawingFormat;
+    window.DraftWallTypes.adoptDrawing(saved);
+    const env = window.DraftCutViewEnv.buildCutViewEnv(saved, format.levels(saved.levels));
+    const b = CV.windowDepthBands(env, CV.sectionLevelStack(env)).get('bw');
+    return b ? { lo: b.lo, hi: b.hi, wallLo: b.wallLo, wallHi: b.wallHi, above: b.above.id } : null;
+  }, (() => { const d = drawing(3, 7); d.walls = d.walls.map(w => (w.levelId === 3 ? { ...w, wallType: mainType } : w)); return d; })());
+  const six = await band('stud_2x6');
+  expect(six.above).toBe('mn');
+  expect(six.lo).toBeCloseTo(six.wallLo, 3);              // flush with the outside face
+  expect((six.hi - six.lo) * 12).toBeCloseTo(5.5, 1);
+  expect((six.wallHi - six.wallLo) * 12).toBeCloseTo(14, 1);
+  const four = await band('stud_2x4');
+  expect((four.hi - four.lo) * 12).toBeCloseTo(3.5, 1);
+  // No wall over it: the window keeps the concrete's whole depth.
+  const bare = drawing(3, 7);
+  bare.walls = bare.walls.filter(w => w.levelId !== 3);
+  expect(await page.evaluate(saved => {
+    const CV = window.DraftCutView, format = window.DraftDrawingFormat;
+    const env = window.DraftCutViewEnv.buildCutViewEnv(saved, format.levels(saved.levels));
+    return CV.windowDepthBands(env, CV.sectionLevelStack(env)).has('bw');
+  }, bare)).toBe(false);
+});
+
+test('in 3D the basement window\'s glass stands in the main floor wall\'s plane and runs on into the band with no line across it', async ({ page }) => {
+  await viewer(page);
+  const got = await page.evaluate(saved => {
+    const built = window.DraftHouseMesh.build(saved);
+    return built.faces.filter(f => f.kind === 'glass' && Math.max(...f.pts.map(p => p.z)) < 1.5
+      && Math.min(...f.pts.map(p => p.x)) > 6 && Math.max(...f.pts.map(p => p.x)) < 10)
+      .map(f => ({ z: f.pts.map(p => p.z), y0: Math.min(...f.pts.map(p => p.y)), y1: Math.max(...f.pts.map(p => p.y)), seams: f.seams || null }));
+  }, drawing(6, 8.6));
+  expect(got.length).toBeGreaterThanOrEqual(2);
+  // Every pane at the middle of the 2x6 wall's 5 1/2", not the concrete's 14".
+  got.forEach(g => g.z.forEach(z => expect(z * 12).toBeCloseTo(2.75, 1)));
+  // Where the two panes meet, neither inks the edge.
+  const ys = got.slice().sort((a, b) => a.y0 - b.y0);
+  expect(ys[0].seams && ys[0].seams[2]).toBe(true);
+  expect(ys[1].seams && ys[1].seams[0]).toBe(true);
+});

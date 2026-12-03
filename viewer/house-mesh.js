@@ -450,7 +450,10 @@
     }
     const fits = (holes || []).map(h => ({
       ...h, t0: Math.max(h.t0, T0 + 0.02), t1: Math.min(h.t1, T1 - 0.02),
-      y0: Math.max(h.y0, bottom), y1: Math.min(h.y1, top),
+      // An opening a hair off the wall's foot or top runs to it: no sliver
+      // of sill or head left across it (a window run down through the band
+      // to the top of the wall under it, a rounding off its skin's foot).
+      y0: h.y0 - bottom < 0.01 ? bottom : h.y0, y1: top - h.y1 < 0.01 ? top : h.y1,
     })).filter(h => h.t1 - h.t0 > 0.05 && h.y1 - h.y0 > 0.05).sort((x, y) => x.t0 - y.t0);
     // Two openings that overlap (a drafting slip) keep the first. Two one
     // above the other in the same stretch of wall both stay (jb, 3 Dec 2026:
@@ -531,8 +534,10 @@
         { x: u.x * sg, y: 0, z: u.z * sg }, kind, colour, null, out);
     });
     // Each opening: its reveals, and what fills it.
-    const mid = (lo + hi) / 2;
+    const mid0 = (lo + hi) / 2;
     keep.forEach(h => {
+      // A basement window sits in the plane of the wall over it (h.depth).
+      const mid = h.depth ? (h.depth.lo + h.depth.hi) / 2 : mid0;
       facing([at(h.t0, lo, h.y0), at(h.t0, hi, h.y0), at(h.t0, hi, h.y1), at(h.t0, lo, h.y1)],
         { x: u.x, y: 0, z: u.z }, kind, colour, null, out);
       facing([at(h.t1, lo, h.y0), at(h.t1, hi, h.y0), at(h.t1, hi, h.y1), at(h.t1, lo, h.y1)],
@@ -581,8 +586,10 @@
       if (L) {
         const w = h.t1 - h.t0, ht = h.y1 - h.y0;
         const fw = Math.min(L.frameIn / 12, w * 0.3, ht * 0.3);
-        const half = Math.min(1.5 / 12, Math.max(0.5 / 12, (hi - lo) / 2 - 0.25 / 12));
-        const f0 = mid - half, f1 = mid + half;
+        const dLo = h.depth ? h.depth.lo : lo, dHi = h.depth ? h.depth.hi : hi;
+        const dMid = (dLo + dHi) / 2;
+        const half = Math.min(1.5 / 12, Math.max(0.5 / 12, (dHi - dLo) / 2 - 0.25 / 12));
+        const f0 = dMid - half, f1 = dMid + half;
         const fc = rgbOf(L.frameColour) || COLOURS.fascia;
         const bar = (a, b, y0, y1, kind, col) => {
           if (b - a > 1e-4 && y1 - y0 > 1e-4) wallBox(at, frame.u, frame.n, [a, b, a, b], f0, f1, y0, y1, kind, col, out);
@@ -633,6 +640,10 @@
       }
       const leafFace = (a, b) => {
         const face = { pts: [at(a, mid, gy0), at(b, mid, gy0), at(b, mid, gy1), at(a, mid, gy1)], kind: fill[0], colour: fill[1], twoSided: true };
+        // Where a window runs on into the next wall, no line where its two
+        // panes meet (jb, 3 Dec 2026: "lines in the window in 3D where the
+        // floor and basement wall meet").
+        if (h.openBottom || h.openTop) face.seams = [!!h.openBottom, false, !!h.openTop, false];
         out.push(face);
         return face;
       };
@@ -854,6 +865,11 @@
     // is cut too (jb: "no floor band in the window area").
     let stackedPieces = new Map();
     try { if (CV.stackedWindowPieces) stackedPieces = CV.stackedWindowPieces(env, stack); } catch (e) { stackedPieces = new Map(); }
+    // A BASEMENT WINDOW AS DEEP AS THE WALL OVER IT (jb, 3 Dec 2026): its
+    // frame and glass in that wall's plane, so the panes line up all the way
+    // up; the rest of the concrete's depth is the open return round it.
+    let depthBands = new Map();
+    try { if (CV.windowDepthBands) depthBands = CV.windowDepthBands(env, stack); } catch (e) { depthBands = new Map(); }
     const holesFor = (wall, floor, top, garage) => [...(fenByWall.get(String(wall.id)) || []),
       ...(stackedPieces.get(String(wall.id)) || []).filter(p => !p.own).map(p => ({ ...p.f, wallId: wall.id,
         offset: p.offset, width: p.width, sillHeight: p.sill, headHeight: p.head, stackPiece: p }))].map(f => {
@@ -885,6 +901,7 @@
         ? (stackedPieces.get(String(wall.id)) || []).find(p => p.own && p.f === f) : null);
       return { t0: c - width / 2, t1: c + width / 2, y0, y1: Math.min(floor + head + rise, top),
         openTop: !!(piece && !piece.hasHead), openBottom: !!(piece && !piece.hasSill),
+        depth: f.type === 'window' && !f.stackPiece ? depthBands.get(String(f.id)) || null : null,
         type: f.type === 'door' ? (f.garage ? 'overhead' : 'door') : 'window',
         // Its frame, mullions and colours (drawing-format resolveOpeningLook).
         // A door unpicked takes its side's colours (jb, 29 Nov 2026): SLATE
