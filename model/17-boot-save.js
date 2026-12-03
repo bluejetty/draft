@@ -1491,6 +1491,24 @@
       });
   };
 
+  // A LOCKED COPY (locked-copy.js; jb, 3 Dec 2026: "if i open it in my
+  // browser with the NOTEPAD CODE ... it will just open it as if unlocked.
+  // or if they don't have that code in their notepad they won't even see it
+  // it will just take them to the 3D page"). With the code on the NOTES pad
+  // the drawing inside opens like any .draft (a SAVE writes it unlocked);
+  // without it this tab goes to the 3D page with the file, saying nothing.
+  // Resolves the file to adopt, or null when the 3D page took it.
+  const openLocked = async file => {
+    const L = window.DraftLockedCopy;
+    if (!file || !L || typeof file.text !== 'function') return file;
+    const text = await file.text();
+    const got = await L.read(text);
+    if (!got) return file;
+    if (got.drawing) return new File([JSON.stringify(got.drawing)], file.name, { type: 'application/json' });
+    if (!L.handOff(text, file.name)) say('This file opens in ROUGH 3D', '<p>Open it from the 3D page: <a href="./viewer/index.html">ROUGH 3D</a>.</p>');
+    return null;
+  };
+
   if (fileInput) {
     fileInput.addEventListener('change', async event => {
       const file = event.target.files && event.target.files[0];
@@ -1499,7 +1517,8 @@
       event.target.value = '';
       // A SAVED FILE OPENS ONTO LEVELS / LAYERS (Movie, 10 Oct), so the
       // previews of what was just opened are the first thing in view.
-      const opened = file && (await window.DraftZipBundle?.looksLikeZip(file)) ? await openZipBundle(file) : file;
+      const zipped = file && (await window.DraftZipBundle?.looksLikeZip(file)) ? await openZipBundle(file) : file;
+      const opened = await openLocked(zipped);
       if (opened && (await adoptAndShow(await unpackUnderlayFiles(opened)))) setRail('right', true);
     });
   }

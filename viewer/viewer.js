@@ -718,11 +718,16 @@
   // as a .draft under its own name: it opens on this page as the 3D house
   // (and PRINT MODEL), and opens for editing only where that code is on the
   // pad. Free. A locked copy open here saves as it is.
+  // Checking the pad takes a moment per line, so two checks can overlap
+  // (a file loading while the pad is typed on): only the latest one shows.
+  let lockAsked = 0;
   async function showLockSave() {
     const L = window.DraftLockedCopy, b = $('lock-save');
     if (!L || !b) return null;
+    const mine = ++lockAsked;
     let code = null;
     try { code = await L.padCode(); } catch (e) { code = null; }
+    if (mine !== lockAsked) return code;
     b.hidden = !code;
     b.disabled = !(state.faces && state.faces.length);
     return code;
@@ -963,7 +968,10 @@
       LOOK.edges = true;
       LOOK.ambient = 0.5;
       listenForHost();
-    } else listenForDrafter();
+    } else {
+      listenForDrafter();
+      listenForHandOff();
+    }
     document.body.dataset.ready = '1';
   }
 
@@ -982,6 +990,15 @@
   // and hands it the drawing as it stands, unsaved edits and all. This page
   // says it is ready; the drafter answers with the drawing. Same site only,
   // both ways. Nothing here is loaded by MODEL: it only opens a tab.
+  // A LOCKED COPY OPENED IN ROUGH-DRAFTER WITHOUT THE CODE comes here
+  // (?from=file), carried in this tab's session store (locked-copy.js).
+  function listenForHandOff() {
+    if (new URLSearchParams(location.search).get('from') !== 'file') return;
+    const L = window.DraftLockedCopy;
+    const got = L && L.takeHandOff();
+    if (got) openFile(new File([got.text], got.name, { type: 'application/json' }));
+  }
+
   function listenForDrafter() {
     const from = new URLSearchParams(location.search).get('from');
     if (from !== 'drafter') return;

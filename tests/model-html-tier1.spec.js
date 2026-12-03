@@ -523,6 +523,12 @@ test.describe('MODEL.html tier 1', () => {
       // proto/bone-wallet-harness.js on the arithmetic. Carrying the rules
       // here instead would have given one economy two sets of books.
       './bone-wallet.js',
+      // locked-copy.js (jb, 3 Dec 2026): a locked copy saved on the 3D page
+      // opens here as its drawing with the drafter's code on the NOTES pad,
+      // or goes to the 3D page without it. Its own spec is
+      // tests/model-locked-copy.spec.js. It builds nothing 3D: the house in
+      // the file was built on the 3D page.
+      './locked-copy.js',
       './premade-plans.js',
       // tour.js joined for the RISING REVEAL (board #283), and by this list's
       // own rule it is the kind of entry to grow by: it stops a rule having a
