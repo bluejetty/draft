@@ -5040,8 +5040,9 @@ if (!window.DraftCutView) {
       .sort((a, b) => b.depth - a.depth)
       .forEach(({ post }) => {
         const u = post.point.x * axis.x + post.point.z * axis.z;
-        paintPostStack(ctx, X, Y, post, u, stack.foundation.grade, yBottom, C, INK, ink);
+        const painted = paintPostStack(ctx, X, Y, post, u, stack.foundation.grade, yBottom, C, INK, ink);
         drawn.push({ u: Number(u.toFixed(3)), foot: Number(post.foot.toFixed(4)), top: Number(post.top.toFixed(4)),
+          lowest: Number(painted.lowest.toFixed(4)), ...(post.efoot ? { efoot: true } : {}),
           ...(post.cap ? { capTop: Number(post.cap.top.toFixed(4)) } : {}) });
       });
     ctx.restore();
@@ -6946,7 +6947,42 @@ if (!window.DraftCutView) {
     };
     ctx.setLineDash([]);
     const cap = post.cap;
-    if (cap) {
+    const ef = post.efoot;
+    // How deep the drawing of what it stands on goes: a pile's shaft runs
+    // off the sheet, an elephant foot stops 2" under grade.
+    let lowest = yBottom;
+    if (ef && Number.isFinite(ef.top) && Number.isFinite(ef.bottom)) {
+      // AN ELEPHANT FOOT (jb, 3 Dec 2026: "looks right on the 3D but on
+      // elevation/section they look like piles ... 2" below grade just
+      // resting near grade level with that shape like in 3D"). The precast
+      // block the viewer builds (viewer/house-mesh.js buildFraming): its foot
+      // 1.5x its size wide, its top 0.8x (never narrower than the post plus
+      // an inch each side), set 2" into grade. No shaft under it: the
+      // buried 2" is dashed with its bottom, the rest solid.
+      const w = (ef.sizeIn || 12) / 12;
+      const loHalf = w * 0.75;
+      const hiHalf = Math.max(w * 0.4, half + 0.08);
+      const halfAt = e => loHalf + (hiHalf - loHalf) * (e - ef.bottom) / (ef.top - ef.bottom);
+      const g = Math.max(ef.bottom, Math.min(ef.top, grade));
+      if (g > ef.bottom) {
+        ctx.strokeStyle = ink(0.5); ctx.lineWidth = 1;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(X(u - halfAt(g)), Y(g)); ctx.lineTo(X(u - loHalf), Y(ef.bottom));
+        ctx.lineTo(X(u + loHalf), Y(ef.bottom)); ctx.lineTo(X(u + halfAt(g)), Y(g));
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (ef.top > g) {
+        ctx.beginPath();
+        ctx.moveTo(X(u - halfAt(g)), Y(g)); ctx.lineTo(X(u + halfAt(g)), Y(g));
+        ctx.lineTo(X(u + hiHalf), Y(ef.top)); ctx.lineTo(X(u - hiHalf), Y(ef.top));
+        ctx.closePath();
+        ctx.fillStyle = C.faceShade; ctx.fill();
+        ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.stroke();
+      }
+      lowest = ef.bottom;
+    } else if (cap) {
       const capHalf = cap.sizeIn / 24;
       // The pile from under the cap down off the sheet.
       dashed(u - pileHalf, u + pileHalf, cap.bottom, yBottom);
@@ -6963,6 +6999,7 @@ if (!window.DraftCutView) {
       box(u - bHalf, u + bHalf, post.seat, post.foot, INK);
     }
     box(u - half, u + half, post.foot, post.top, C.face);
+    return { lowest };
   }
 
   function drawElevationView(env, ctx, w, h, cut, stack, axis, header, opts) {
@@ -13438,8 +13475,9 @@ if (!window.DraftCutView) {
       if (u < uMin - 0.5 || u > uMax + 0.5) return;
       const depth = post.point.x * dir.x + post.point.z * dir.z;
       if (fdnGeoms.some(g => g.depth > depth + 1 && u > g.lo + 0.05 && u < g.hi - 0.05)) return;
-      paintPostStack(ctx, X, Y, post, u, fdn.grade, yBottom, C, INK, ink);
+      const painted = paintPostStack(ctx, X, Y, post, u, fdn.grade, yBottom, C, INK, ink);
       drawn.push({ u: Number(u.toFixed(3)), foot: Number(post.foot.toFixed(4)),
+        lowest: Number(painted.lowest.toFixed(4)), ...(post.efoot ? { efoot: true } : {}),
         top: Number(post.top.toFixed(4)), carries: post.carries,
         ...(post.cap ? { capTop: Number(post.cap.top.toFixed(4)), capBottom: Number(post.cap.bottom.toFixed(4)),
           capIn: post.cap.sizeIn } : {}),
