@@ -127,6 +127,31 @@
       .holos-list li.off > .row label { opacity: 0.45; }
       .holos-list .kind { font-size: 11px; opacity: 0.6; letter-spacing: 0.08em; }
       #print-fit.warn, #print-toll.warn { color: var(--warn); }
+      /* EXT FINISH (ext-finish.js): big, touch-first. */
+      #extfin-hl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+      #extfin.panel { width: min(340px, calc(100% - 32px)); }
+      #extfin .pick { background: rgba(255,255,255,0.08); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; }
+      #extfin .pick b { display: block; font-size: 20px; letter-spacing: 0.03em; }
+      #extfin .pick small { font-size: 14px; opacity: 0.85; }
+      #extfin .seg { display: flex; border: 1px solid rgba(255,255,255,0.25); border-radius: 6px; overflow: hidden; margin-bottom: 8px; }
+      #extfin .seg button { flex: 1; border: 0; border-radius: 0; padding: 11px 4px; font-size: 15px; }
+      #extfin .seg button.on, #extfin .mat.on { background: var(--chip-lit); color: var(--chip-lit-ink); }
+      #extfin .head { font-size: 12px; letter-spacing: 0.14em; opacity: 0.75; margin: 6px 0 5px; border-bottom: 1px solid rgba(255,255,255,0.18); padding-bottom: 3px; }
+      #extfin-mats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+      #extfin .mat { height: 50px; border-radius: 6px; border: 2px solid rgba(255,255,255,0.2); color: #fff;
+        font-size: 12px; font-weight: 800; display: flex; align-items: flex-end; justify-content: center; padding: 0 2px 3px;
+        text-shadow: 0 1px 2px #000; }
+      #extfin .mat.on { outline: 3px solid var(--chip-lit); outline-offset: -1px; }
+      #extfin-colours { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 4px; }
+      #extfin .sw { aspect-ratio: 1; min-height: 44px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.35); padding: 0; }
+      #extfin .sw.on { border: 4px solid var(--chip-lit); box-shadow: 0 0 0 3px var(--bar), 0 0 0 5px var(--chip-lit); }
+      #extfin .foot { display: flex; gap: 6px; }
+      #extfin .foot button { flex: 1; margin: 0; padding: 10px 4px; }
+      @media (max-width: 900px) and (max-aspect-ratio: 1/1) {
+        #extfin.panel { top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-height: 62%; border-radius: 16px 16px 0 0; z-index: 30; }
+        #extfin-mats { grid-template-columns: repeat(6, 1fr); }
+        #extfin-colours { grid-template-columns: repeat(8, 1fr); gap: 8px; }
+      }
       .panel .foot button { margin-left: 6px; }
       .panel .foot { margin-top: 8px; text-align: right; }
       /* ON A SHEET (?embed=1): only the house, the view buttons while it is
@@ -488,6 +513,10 @@
         <button type="button" id="holos-open" title="Turn buildings and suite types on and off, or show one suite on its own">HOLOGRAMS</button>
         <button type="button" id="holos-all" title="Back to the whole drawing: every hologram on" hidden>SHOW ALL</button>
       </span>
+      <span class="grp" role="group" aria-label="Ext finish">
+        <span class="gl">EXT FINISH</span>
+        <button id="extfin-open" type="button" title="Change the outside of the house: tap a part, pick a material and a colour" disabled>EXT FINISH</button>
+      </span>
       <span class="grp" role="group" aria-label="Save">
         <span class="gl">SAVE</span>
         <button id="photo-open" type="button" title="Save what is on screen as a picture: PNG, JPG or WEBP (1 bone a picture)" disabled>TAKE PHOTO</button>
@@ -507,6 +536,29 @@
     <main id="stage">
       <canvas id="gl" hidden></canvas>
       <canvas id="plain" hidden></canvas>
+      <canvas id="extfin-hl" aria-hidden="true"></canvas>
+      <!-- EXT FINISH (ext-finish.js, jb 3 Dec 2026): tap a part, pick a
+           material and a colour; a bottom sheet on a phone or upright iPad. -->
+      <section id="extfin" class="panel" role="dialog" aria-label="Ext finish" hidden>
+        <h2>EXT FINISH</h2>
+        <p id="extfin-hint" class="note">Tap any part of the outside of the house to change it.</p>
+        <div id="extfin-body" hidden>
+          <div class="pick"><b id="extfin-name"></b><small id="extfin-now"></small></div>
+          <div id="extfin-seg" class="seg" role="group" aria-label="How much">
+            <button type="button" id="extfin-one" class="on">THIS PIECE</button>
+            <button type="button" id="extfin-all">ALL</button>
+          </div>
+          <div class="head" id="extfin-mats-head">MATERIAL</div>
+          <div id="extfin-mats"></div>
+          <div class="head">COLOUR</div>
+          <div id="extfin-colours"></div>
+        </div>
+        <div class="foot">
+          <button type="button" id="extfin-undo" disabled>UNDO</button>
+          <button type="button" id="extfin-reset" disabled>RESET TO ORIGINAL</button>
+          <button type="button" id="extfin-close">CLOSE</button>
+        </div>
+      </section>
       <div id="drop-hint">Drop a .draft or a SAVE AS ZIP here, or press OPEN FILE.</div>
       <section id="export" class="panel" role="dialog" aria-label="Export the house" hidden>
         <h2>EXPORT THE HOUSE</h2>
@@ -785,6 +837,7 @@
     <script src="mirror-view.js"></script>
     <script src="viewer.js"></script>
     <script src="hologram-panel.js"></script>
+    <script src="ext-finish.js"></script>
     <script src="walk.js"></script>
     <script src="spot-memory.js"></script>
     <script src="lens.js"></script>

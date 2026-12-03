@@ -83,6 +83,13 @@
   // nearest face under screen pixel (ox, oy) from the middle stands, or 0
   // when the ray misses everything. Faces are { pts:[{x,y,z}...] }.
   function rayDepth(c, faces, ox, oy, heightPx) {
+    const hit = rayHit(c, faces, ox, oy, heightPx);
+    return hit ? hit.depth : 0;
+  }
+
+  // The nearest face under screen pixel (ox, oy) from the middle, and its
+  // depth: { face, depth }, or null when the ray misses everything.
+  function rayHit(c, faces, ox, oy, heightPx) {
     const b = basis(c);
     const focal = (Math.max(heightPx, 1) / 2) / Math.tan(rad(c.fov / 2));
     const u = ox / focal, v = -oy / focal;
@@ -92,7 +99,7 @@
       z: b.forward.z + b.right.z * u + b.up.z * v,
     };
     const e = b.eye;
-    let best = Infinity;
+    let best = Infinity, bestFace = null;
     for (const f of faces || []) {
       const pts = f.pts;
       if (!pts || pts.length < 3) continue;
@@ -116,9 +123,10 @@
         const ai = pts[i][A], bi = pts[i][B], aj = pts[j][A], bj = pts[j][B];
         if ((bi > pb) !== (bj > pb) && pa < (aj - ai) * (pb - bi) / (bj - bi) + ai) inside = !inside;
       }
-      if (inside) best = t;
+      if (inside) { best = t; bestFace = f; }
     }
-    return Number.isFinite(best) ? best : 0;   // dir's forward part is 1, so t is depth
+    // dir's forward part is 1, so t is depth
+    return bestFace ? { face: bestFace, depth: best } : null;
   }
 
   // Slide the target across the screen, in screen pixels at this distance.
@@ -160,5 +168,5 @@
     return cam;
   }
 
-  window.DraftViewerCamera = Object.freeze({ fit, frame, eyeOf, basis, orbit, zoom, zoomAt, rayDepth, pan });
+  window.DraftViewerCamera = Object.freeze({ fit, frame, eyeOf, basis, orbit, zoom, zoomAt, rayDepth, rayHit, pan });
 })();
