@@ -452,25 +452,41 @@
       ...h, t0: Math.max(h.t0, T0 + 0.02), t1: Math.min(h.t1, T1 - 0.02),
       y0: Math.max(h.y0, bottom), y1: Math.min(h.y1, top),
     })).filter(h => h.t1 - h.t0 > 0.05 && h.y1 - h.y0 > 0.05).sort((x, y) => x.t0 - y.t0);
-    // Two openings that overlap (a drafting slip) keep the first.
+    // Two openings that overlap (a drafting slip) keep the first. Two one
+    // above the other in the same stretch of wall both stay (jb, 3 Dec 2026:
+    // a basement window run up into the floor band under the main floor's
+    // window -- the band's hole was dropped as an overlap and the siding
+    // covered the window's top).
     const keep = [];
-    fits.forEach(h => { if (!keep.length || h.t0 >= keep[keep.length - 1].t1 + 0.01) keep.push(h); });
+    fits.forEach(h => {
+      if (!keep.some(k => h.t0 < k.t1 + 0.01 && h.t1 > k.t0 - 0.01 && h.y0 < k.y1 + 0.01 && h.y1 > k.y0 - 0.01)) keep.push(h);
+    });
+    // The wall in columns, cut at every opening's sides; each column with
+    // the openings that cross it, and the wall left between them.
+    const cols = [];
+    const cutsAt = [...new Set([T0, T1, ...keep.flatMap(h => [h.t0, h.t1])])].sort((x, y) => x - y);
+    for (let i = 0; i + 1 < cutsAt.length; i += 1) {
+      const a = cutsAt[i], b = cutsAt[i + 1];
+      if (!(b - a > 1e-6)) continue;
+      const hs = keep.filter(h => h.t0 <= a + 1e-6 && h.t1 >= b - 1e-6).sort((x, y) => x.y0 - y.y0);
+      cols.push({ a, b, holes: hs });
+    }
+    const spans = c => {
+      const out = [];
+      let y = bottom;
+      c.holes.forEach(h => { if (h.y0 - y > 1e-4) out.push([y, h.y0]); y = Math.max(y, h.y1); });
+      if (top - y > 1e-4) out.push([y, top]);
+      return out;
+    };
     if (PRINT) {
       // Print: a closed box for each piece of wall; the openings stay open.
-      let t = T0;
       const box = (a, b, y0, y1) => {
         if (b - a > 1e-4 && y1 - y0 > 1e-4) {
           wallBox(at, frame.u, frame.n, [tOn('lo', a), tOn('lo', b), tOn('hi', a), tOn('hi', b)], lo, hi, y0, y1, kind, colour, out);
         }
       };
-      keep.forEach(h => {
-        box(t, h.t0, bottom, top);
-        box(h.t0, h.t1, bottom, h.y0);
-        box(h.t0, h.t1, h.y1, top);
-        t = h.t1;
-        if (counts) { if (h.type === 'window') counts.windows += 1; else counts.doors += 1; }
-      });
-      box(t, T1, bottom, top);
+      cols.forEach(c => spans(c).forEach(([y0, y1]) => box(c.a, c.b, y0, y1)));
+      keep.forEach(h => { if (counts) { if (h.type === 'window') counts.windows += 1; else counts.doors += 1; } });
       return;
     }
     if (!keep.length) {
@@ -479,17 +495,6 @@
         return;
       }
     }
-    const cols = [];
-    let t = T0;
-    keep.forEach(h => {
-      if (h.t0 > t + 1e-6) cols.push({ a: t, b: h.t0, hole: null });
-      cols.push({ a: h.t0, b: h.t1, hole: h });
-      t = h.t1;
-    });
-    if (T1 > t + 1e-6) cols.push({ a: t, b: T1, hole: null });
-    const spans = c => (c.hole
-      ? [[bottom, c.hole.y0], [c.hole.y1, top]].filter(([y0, y1]) => y1 - y0 > 1e-4)
-      : [[bottom, top]]);
     const u = frame.u, n = frame.n;
     const atEnd = v => Math.abs(v - T0) < 1e-9 || Math.abs(v - T1) < 1e-9;
     // The two long faces.

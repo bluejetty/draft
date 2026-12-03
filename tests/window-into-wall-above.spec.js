@@ -187,3 +187,35 @@ test('a head partway up the floor band: the glass goes on from the concrete to t
   ys.slice(1).forEach(([y0, y1]) => { if (y0 <= reach + 0.02) reach = Math.max(reach, y1); });
   expect(reach).toBeCloseTo(top, 2);
 });
+
+// jb, 3 Dec 2026, on TIMBER in 3D: "the band on the 2D elev shows but doesn't
+// seem to appear on the 3D ... top of window where floorband is". The main
+// floor wall had its own window straight over the basement one, and two
+// openings in the same stretch of wall were taken for a drafting slip: the
+// band's hole was dropped and the siding ran down over the window's top.
+test('a head in the floor band under a main floor window over it: the band is still cut, both windows glazed', async ({ page }) => {
+  await viewer(page);
+  const saved = drawing(6, 8.6);
+  saved.fenestrations.push({ id: 'mw', wallId: 'mn', levelId: 3, view: 'plan', type: 'window',
+    offset: 8, width: 3, sillHeight: 3, headHeight: 7 });
+  const got = await page.evaluate(saved => {
+    const built = window.DraftHouseMesh.build(saved);
+    const box = f => ({ kind: f.kind, x0: Math.min(...f.pts.map(p => p.x)), x1: Math.max(...f.pts.map(p => p.x)),
+      y0: Math.min(...f.pts.map(p => p.y)), y1: Math.max(...f.pts.map(p => p.y)),
+      z0: Math.min(...f.pts.map(p => p.z)), z1: Math.max(...f.pts.map(p => p.z)) });
+    return { faces: built.faces.map(box),
+      fdnTop: built.stack.foundation.wallTop, main: built.stack.floors.find(l => l.id === 3).floorTop };
+  }, saved);
+  const back = got.faces.filter(b => b.z1 < 1.5 && b.x0 > 6 && b.x1 < 10);
+  const glass = back.filter(b => b.kind === 'glass');
+  // The main floor window's glass, up in its own wall.
+  expect(glass.some(b => b.y0 > got.main + 2.5 && b.y1 < got.main + 7.1)).toBe(true);
+  // The basement window's glass goes on up into the band...
+  const head = Math.max(...glass.filter(b => b.y1 < got.main).map(b => b.y1));
+  expect(head).toBeGreaterThan(got.fdnTop + 0.2);
+  // ...and no wall or finish face stands across it there.
+  const y = (got.fdnTop + head) / 2;
+  const over = back.filter(b => (b.kind === 'wall' || b.kind === 'finish')
+    && b.x0 < 8 && b.x1 > 8 && b.y0 < y && b.y1 > y && b.z1 - b.z0 < 0.05);
+  expect(over).toEqual([]);
+});
