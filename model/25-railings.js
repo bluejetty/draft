@@ -618,19 +618,19 @@
   const ON_EDGE_FT = 0.75;      // a railing this close along a deck edge is on it
   const POST_REACH_FT = 1;      // a post under the rim joist (deckPostOf's foot)
   const END_GRAB_PX = 10;
-  const unitOf = (a, b) => {
+  const railUnitOf = (a, b) => {
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     return len > 1e-9 ? { x: (b.x - a.x) / len, z: (b.z - a.z) / len, len } : null;
   };
   const parallel = (u, v) => Math.abs(u.x * v.z - u.z * v.x) < 0.02;
   // THE DECK EDGE A RAILING RUNS ALONG, or null.
   const deckEdgeOf = r => {
-    const ru = unitOf(r.start, r.end);
+    const ru = railUnitOf(r.start, r.end);
     if (!ru) return null;
     for (const deck of decksOn(r.levelId)) {
       const pts = deck.points, n = pts.length;
       for (let i = 0; i < n; i += 1) {
-        const a = pts[i], b = pts[(i + 1) % n], eu = unitOf(a, b);
+        const a = pts[i], b = pts[(i + 1) % n], eu = railUnitOf(a, b);
         if (!eu || !parallel(ru, eu)) continue;
         if (distSeg(r.start, a, b) <= ON_EDGE_FT && distSeg(r.end, a, b) <= ON_EDGE_FT) return { deck, index: i };
       }
@@ -641,7 +641,7 @@
   // railings on it (`movers` and any other along it), the railings meeting
   // it (stretched), and -- for a deck edge -- its stairs and posts.
   const carryFor = ({ levelId, a, b, movers = [], deck = null }) => {
-    const u = unitOf(a, b);
+    const u = railUnitOf(a, b);
     if (!u) return null;
     const n = { x: -u.z, z: u.x };
     const along = p => (p.x - a.x) * u.x + (p.z - a.z) * u.z;
@@ -649,13 +649,13 @@
     const rails = all().filter(r => r && r.start && r.end && Number(r.levelId) === Number(levelId));
     const moving = new Set(movers);
     if (deck) rails.forEach(r => {
-      const ru = unitOf(r.start, r.end);
+      const ru = railUnitOf(r.start, r.end);
       if (ru && parallel(ru, u) && nearLine(r.start, ON_EDGE_FT) && nearLine(r.end, ON_EDGE_FT)) moving.add(r);
     });
     const ends = [...moving].flatMap(r => [r.start, r.end]);
     const stretch = [];
     rails.filter(r => !moving.has(r)).forEach(r => {
-      const ru = unitOf(r.start, r.end);
+      const ru = railUnitOf(r.start, r.end);
       if (!ru || parallel(ru, u)) return;
       const touches = p => nearLine(p, JOIN_FT) || ends.some(q => Math.hypot(q.x - p.x, q.z - p.z) <= JOIN_FT);
       const end = touches(r.end) ? 'end' : touches(r.start) ? 'start' : null;
@@ -674,7 +674,7 @@
     // the edge follows, so it still spans the deck.
     const joists = !deck ? [] : (drawing?.lines || []).filter(l => l && l.start && l.end && l.joist
       && String(l.joist.seed) === `deck:${deck.id}`).flatMap(l => {
-      const lu = unitOf(l.start, l.end);
+      const lu = railUnitOf(l.start, l.end);
       if (!lu || Math.abs(lu.x * n.x + lu.z * n.z) < 0.98) return [];
       const end = distSeg(l.end, a, b) <= distSeg(l.start, a, b) ? 'end' : 'start';
       return [{ item: l, end, before: { ...l } }];
@@ -699,7 +699,7 @@
     for (const s of carry.stretch) {
       const fixed = s.end === 'end' ? s.before.start : s.before.end;
       const moved = s.end === 'end' ? s.before.end : s.before.start;
-      const w = unitOf(fixed, moved);
+      const w = railUnitOf(fixed, moved);
       if (!w) return false;
       const wn = w.x * n.x + w.z * n.z;
       if (Math.abs(wn) < 1e-6) return false;
@@ -777,7 +777,7 @@
     if (caught && (caught.node || caught.face) && caught.pt) p = { x: caught.pt.x, z: caught.pt.z };
     else if (typeof tsquareLive === 'function' && tsquareLive()) {
       // ALONG ITS OWN RUN, by the foot with the light lit.
-      const w = unitOf(fixed, md.from);
+      const w = railUnitOf(fixed, md.from);
       if (w) {
         let t = (raw.x - fixed.x) * w.x + (raw.z - fixed.z) * w.z;
         if (typeof footOn !== 'undefined' && footOn && typeof quantiseFeet === 'function') t = quantiseFeet(t);
