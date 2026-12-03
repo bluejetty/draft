@@ -273,13 +273,21 @@
       const bundle = await Z.readBundle(file);
       return { saved: JSON.parse(await bundle.drawingFile.text()), name: bundle.drawingFile.name, zip: true };
     }
-    return { saved: JSON.parse(await file.text()), name: file.name, zip: false };
+    const saved = JSON.parse(await file.text());
+    // A locked copy (locked-copy.js): the house as built, no drawing to read.
+    const L = window.DraftLockedCopy;
+    if (L && L.isLocked(saved)) return { locked: saved, name: file.name, zip: false };
+    return { saved, name: file.name, zip: false };
   }
 
-  function loadDrawing(saved, name) {
+  // pre: a locked copy's view (locked-copy.js openView): the house already
+  // built, with `saved` only its plan turn and project name.
+  function loadDrawing(saved, name, pre) {
     const t0 = performance.now();
-    const built = window.DraftHouseMesh.build(saved);
+    const built = pre ? pre.built : window.DraftHouseMesh.build(saved);
     state.saved = saved;
+    state.printBuilt = pre ? pre.print || null : null;
+    state.lockedFile = pre ? pre.file || null : null;
     state.whole = { faces: built.faces, bounds: built.bounds, dirt: built.dirt || null };
     state.solo = null;
     state.mirror = { x: 1, z: 1 };
@@ -316,7 +324,12 @@
     if (!file) return null;
     setStatus(`Opening ${file.name}...`);
     try {
-      const { saved, name } = await readDrawing(file);
+      const { saved, name, locked } = await readDrawing(file);
+      if (locked) {
+        const view = await window.DraftLockedCopy.openView(locked);
+        return loadDrawing({ planTurn: view.planTurn, projectInfo: view.projectInfo || {} }, name,
+          { built: view.built, print: view.print, file: locked });
+      }
       return loadDrawing(saved, name);
     } catch (e) {
       setStatus(`Could not open ${file.name}: ${e && e.message ? e.message : e}`, true);
@@ -618,7 +631,10 @@
   function printPlan() {
     const P = window.DraftPrintModel, pref = printPrefs();
     const scale = P.SCALES.find(sc => sc.id === pref.scale);
-    const placed = state.saved ? P.prepare(state.saved, { ratio: scale.ratio, split: pref.split, hidden: state.hidden }) : [];
+    const pre = state.printBuilt && state.printBuilt[scale.id];
+    const placed = pre ? P.place(P.pieces(pre, state.hidden, pref.split), scale.ratio)
+      : state.printBuilt ? []
+        : state.saved ? P.prepare(state.saved, { ratio: scale.ratio, split: pref.split, hidden: state.hidden }) : [];
     return { pref, scale, placed };
   }
 
@@ -694,6 +710,67 @@
     } finally {
       printing = false;
     }
+  }
+
+  // ── SAVE .DRAFT, LOCKED (locked-copy.js; jb, 3 Dec 2026: "if they save
+  // from that location they get the LOCKED version") ─────────────────────
+  // Shown only while the drafter's code is on the NOTES pad. Writes the house
+  // as a .draft under its own name: it opens on this page as the 3D house
+  // (and PRINT MODEL), and opens for editing only where that code is on the
+  // pad. Free. A locked copy open here saves as it is.
+  async function showLockSave() {
+    const L = window.DraftLockedCopy, b = $('lock-save');
+    if (!L || !b) return null;
+    let code = null;
+    try { code = await L.padCode(); } catch (e) { code = null; }
+    b.hidden = !code;
+    b.disabled = !(state.faces && state.faces.length);
+    return code;
+  }
+
+  let locking = false;
+  async function saveLocked() {
+    if (locking || !(state.faces && state.faces.length)) return null;
+    const L = window.DraftLockedCopy, M = window.DraftHouseMesh, P = window.DraftPrintModel;
+    locking = true;
+    try {
+      const code = await showLockSave();
+      if (!code) return null;
+      setStatus('Saving the .draft...');
+      let text;
+      if (state.lockedFile) text = JSON.stringify(state.lockedFile);
+      else {
+        const built = M.build(state.saved);
+        const print = {};
+        P.SCALES.forEach(sc => { print[sc.id] = M.build(state.saved, { print: { minFt: P.minFtAt(sc.ratio) } }); });
+        text = await L.lock({ saved: state.saved, built, print, code });
+      }
+      const base = String(state.name || 'house').replace(/\.(draft|json|zip)$/i, '').replace(/[\\/:*?"<>|]+/g, '-') || 'house';
+      const file = { name: `${base}.draft`, mime: 'application/json', blob: new Blob([text], { type: 'application/json' }) };
+      if (!await writeOut(file)) { setStatus('Not saved: the save was cancelled.'); return null; }
+      setStatus(`Saved ${file.name} (locked: opens here in 3D, opens for editing only with your pad code).`);
+      document.body.dataset.lockSaved = file.name;
+      return file;
+    } catch (e) {
+      setStatus(`Could not save the .draft: ${e && e.message ? e.message : e}`, true);
+      return null;
+    } finally {
+      locking = false;
+    }
+  }
+
+  function wireLockSave() {
+    const b = $('lock-save');
+    if (!b) return;
+    b.addEventListener('click', saveLocked);
+    window.addEventListener('draft-viewer-loaded', showLockSave);
+    let wait = null;
+    document.addEventListener('input', e => {
+      if (!(e.target && e.target.closest && e.target.closest('#pad'))) return;
+      clearTimeout(wait);
+      wait = setTimeout(showLockSave, 500);
+    });
+    showLockSave();
   }
 
   function wirePrint() {
@@ -877,6 +954,7 @@
     setStatus('Open a .draft or a SAVE AS ZIP to see the house.');
     wireExport();
     wirePrint();
+    wireLockSave();
     if (EMBED) {
       document.body.dataset.embed = '1';
       // On a sheet the house stands on the paper: white, edges inked, as
@@ -925,7 +1003,7 @@
     }
   }
 
-  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, redraw, applyView, useFaces, mirror, exportFile, savePrint, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
+  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, redraw, applyView, useFaces, mirror, exportFile, savePrint, saveLocked, showLockSave, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

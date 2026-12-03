@@ -1,0 +1,159 @@
+// LOCKED COPIES (jb, 3 Dec 2026: "later on i won't want the customer to get
+// the DRAFT file ... if they save from that location they get the LOCKED
+// version"; "nobody will understand that they have the real file, they will
+// just think its a 3D file").
+//
+// A locked copy is still a .draft with the house's own name, but what is in
+// it is not a drawing anyone can edit:
+//   view   the house as ROUGH 3D shows it -- the built faces, levels, ground
+//          and bounds (viewer/house-mesh.js build()), plus the same house
+//          built for PRINT MODEL at each of its scales. gzip, base64.
+//   pack   the whole drawing, gzip, then AES-GCM with a key made from the
+//          drafter's pad code (PBKDF2). Only that code opens it again.
+// So the 3D page shows the house straight from `view`, and ROUGH-DRAFTER
+// can only turn it back into a drawing with the code on its NOTES pad.
+//
+// THE PAD CODE IS NEVER IN THIS FILE. Like 25BONES and 3DBONES it is a whole
+// line among the first five of page 1 of the NOTES pad, any case -- but here
+// the code itself is the key, so the site only keeps a CHECK of it (a slow
+// one-way hash, PAD_CHECKS below) to know which pad line is the code. A new
+// code: its check goes in PAD_CHECKS (first = the one new copies lock with
+// when more than one is on the pad); keep the old check so older copies are
+// still recognised, and keep the old code on the pad to open them.
+(function () {
+  'use strict';
+
+  const FORMAT = 'rough-3d';
+  const VERSION = 1;
+  const PAD_KEY = 'draft.notepad';
+  const CODE_LINES = 5;
+  const CHECK_SALT = 'rough-drafter pad code v1';
+  const ROUNDS = 250000;
+  const PAD_CHECKS = [
+    'f82921a2d7bc6d692c67a461bb350fe76954373237f9ebe885f81df15e0469c9', // jb, 3 Dec 2026
+  ];
+
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const subtle = () => {
+    const s = window.crypto && window.crypto.subtle;
+    if (!s) throw new Error('This browser cannot open locked files (needs a secure https page).');
+    return s;
+  };
+
+  const norm = code => String(code || '').trim().toUpperCase();
+  const hex = buf => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+
+  function toB64(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  function fromB64(text) {
+    const s = atob(String(text || ''));
+    const out = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+
+  async function pipe(bytes, Stream) {
+    const out = new Response(new Blob([bytes]).stream().pipeThrough(new Stream('gzip')));
+    return new Uint8Array(await out.arrayBuffer());
+  }
+  const gzip = bytes => pipe(bytes, CompressionStream);
+  const gunzip = bytes => pipe(bytes, DecompressionStream);
+
+  async function stretch(code, salt, bits) {
+    const base = await subtle().importKey('raw', enc.encode(norm(code)), 'PBKDF2', false, ['deriveBits', 'deriveKey']);
+    const params = { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ROUNDS };
+    if (bits) return subtle().deriveBits(params, base, 256);
+    return subtle().deriveKey(params, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
+  const checks = new Map();   // pad line -> its check, worked out once
+  async function checkOf(code) {
+    const k = norm(code);
+    if (!checks.has(k)) checks.set(k, hex(await stretch(k, enc.encode(CHECK_SALT), true)));
+    return checks.get(k);
+  }
+
+  // Specs lock with a stand-in code: its check is added for that page only.
+  const extra = [];
+  function trust(check) { if (/^[0-9a-f]{64}$/.test(check) && !extra.includes(check)) extra.push(check); }
+  const known = () => PAD_CHECKS.concat(extra);
+
+  function padLines() {
+    try {
+      return String(localStorage.getItem(PAD_KEY) || '').split('\n').slice(0, CODE_LINES)
+        .map(norm).filter(line => line.length >= 4);
+    } catch (e) { return []; }
+  }
+
+  // The pad line that is a drafter's code, or null. With more than one,
+  // the newest code (first in PAD_CHECKS) wins.
+  async function padCode() {
+    const lines = padLines();
+    if (!lines.length) return null;
+    const list = known();
+    let best = null, rank = Infinity;
+    for (const line of lines) {
+      const at = list.indexOf(await checkOf(line));
+      if (at >= 0 && at < rank) { best = line; rank = at; }
+    }
+    return best;
+  }
+
+  const isLocked = obj => !!(obj && typeof obj === 'object' && obj.format === FORMAT && obj.view && obj.pack);
+
+  // saved: the drawing; built: DraftHouseMesh.build(saved); print: { scaleId:
+  // build(saved, {print}) }; code: the pad code (padCode()).
+  async function lock({ saved, built, print, code }) {
+    if (!code) throw new Error('No code on the pad.');
+    const view = {
+      built,
+      print: print || null,
+      planTurn: saved && saved.planTurn,
+      projectInfo: (() => {
+        const p = (saved && saved.projectInfo) || {};
+        return { projectName: p.projectName, name: p.name, address: p.address };
+      })(),
+    };
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await stretch(code, salt, false);
+    const sealed = await subtle().encrypt({ name: 'AES-GCM', iv }, key, await gzip(enc.encode(JSON.stringify(saved))));
+    return JSON.stringify({
+      format: FORMAT,
+      version: VERSION,
+      view: toB64(await gzip(enc.encode(JSON.stringify(view)))),
+      pack: { salt: toB64(salt), iv: toB64(iv), data: toB64(new Uint8Array(sealed)) },
+    });
+  }
+
+  // What the 3D page shows: { built, print, planTurn, projectInfo }.
+  async function openView(obj) {
+    if (!isLocked(obj)) throw new Error('Not a 3D file.');
+    return JSON.parse(dec.decode(await gunzip(fromB64(obj.view))));
+  }
+
+  // The drawing back, with the first code that fits, or null.
+  async function unlock(obj, codes) {
+    if (!isLocked(obj)) return null;
+    const salt = fromB64(obj.pack.salt), iv = fromB64(obj.pack.iv), data = fromB64(obj.pack.data);
+    for (const code of (codes || []).map(norm).filter(Boolean)) {
+      try {
+        const key = await stretch(code, salt, false);
+        const plain = await subtle().decrypt({ name: 'AES-GCM', iv }, key, data);
+        return JSON.parse(dec.decode(await gunzip(new Uint8Array(plain))));
+      } catch (e) { /* not this code */ }
+    }
+    return null;
+  }
+
+  // With whatever is on the pad's first five lines.
+  const unlockWithPad = obj => unlock(obj, padLines());
+
+  window.DraftLockedCopy = Object.freeze({
+    FORMAT, VERSION, isLocked, lock, openView, unlock, unlockWithPad, padCode, padLines, checkOf, trust,
+  });
+})();
