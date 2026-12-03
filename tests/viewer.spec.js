@@ -1673,3 +1673,46 @@ test('every fixture on the plan stands in 3D on its own floor, and none is print
   expect(r.printedFixtures).toBe(0);
   expect(r.printedCount).toBe(0);
 });
+
+// A HOLOGRAM'S FIXTURES (jb, 3 Dec 2026: "on my north point, it isn't
+// showing the toilets and cabinets in the holograms"): a building made of
+// holograms shows each copy's cabinets, toilets and the rest, moved and
+// turned with its walls, the same pieces as in the house itself.
+test('a hologram\'s toilets and cabinets stand in 3D with it, moved and turned', async ({ page: p }) => {
+  const v = await openViewer(p, 'plain');
+  await p.setInputFiles('#file', allFixturesHouse());
+  await p.waitForFunction(() => document.body.dataset.loaded);
+  const r = await p.evaluate(() => {
+    const M = window.DraftHouseMesh;
+    const house = JSON.parse(JSON.stringify(DraftViewer.state.saved));
+    const own = M.build(JSON.parse(JSON.stringify(house)));
+    const ownFx = own.faces.filter(f => f.kind === 'fixture');
+    const host = JSON.parse(JSON.stringify(house));
+    host.walls = []; host.fenestrations = []; host.fixtures = []; host.roofs = []; host.floors = [];
+    host.holograms = [
+      { id: 'h1', name: 'SLID', x: 200, z: 0, angleDeg: 0, pivotX: 0, pivotZ: 0, source: JSON.parse(JSON.stringify(house)) },
+      { id: 'h2', name: 'TURNED', x: 0, z: 200, angleDeg: 90, pivotX: 0, pivotZ: 0, source: JSON.parse(JSON.stringify(house)) },
+    ];
+    const built = M.build(host);
+    const of = id => built.faces.filter(f => f.kind === 'fixture' && f.hologram === id);
+    const xs = list => list.flatMap(f => f.pts.map(q => q.x));
+    const ys = list => list.flatMap(f => f.pts.map(q => q.y));
+    return {
+      own: ownFx.length, ownCount: own.counts.fixtures, count: built.counts.fixtures,
+      slid: of('h1').length, turned: of('h2').length,
+      ownX: Math.min(...xs(ownFx)), slidX: Math.min(...xs(of('h1'))),
+      ownTop: Math.max(...ys(ownFx)), slidTop: Math.max(...ys(of('h1'))), turnedTop: Math.max(...ys(of('h2'))),
+    };
+  });
+  expect(v.errors).toEqual([]);
+  expect(r.own).toBeGreaterThan(100);
+  // Every piece of the house is in each copy, and counted.
+  expect(r.slid).toBe(r.own);
+  // (Turned a quarter, a few cut edges round off into a split or two.)
+  expect(Math.abs(r.turned - r.own)).toBeLessThan(r.own * 0.02);
+  expect(r.count).toBe(r.ownCount * 2);
+  // Slid 200 ft with its walls, at the same heights.
+  expect(r.slidX).toBeCloseTo(r.ownX + 200, 1);
+  expect(r.slidTop).toBeCloseTo(r.ownTop, 3);
+  expect(r.turnedTop).toBeCloseTo(r.ownTop, 3);
+});
