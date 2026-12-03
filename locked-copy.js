@@ -153,7 +153,38 @@
   // With whatever is on the pad's first five lines.
   const unlockWithPad = obj => unlock(obj, padLines());
 
+  // A file opened in ROUGH-DRAFTER or LAYOUT: the drawing if it is one, or
+  // a locked copy the pad's code opens. { drawing } or { locked } (no code
+  // fits), or null when it is not a locked copy at all.
+  async function read(text) {
+    let parsed;
+    try { parsed = JSON.parse(text); } catch (e) { return null; }
+    if (!isLocked(parsed)) return null;
+    let drawing = null;
+    try { drawing = await unlockWithPad(parsed); } catch (e) { drawing = null; }
+    return drawing ? { drawing } : { locked: parsed };
+  }
+
+  // NO CODE ON THE PAD: no prompt, no word about a lock (jb, 3 Dec 2026:
+  // "if they don't have that code in their notepad they won't even see it
+  // it will just take them to the 3D page"). The file rides over in this
+  // tab's session store and the 3D page opens it (?from=file).
+  const HAND_OFF = 'draft.viewer.handoff';
+  function handOff(text, name, viewerUrl) {
+    try { sessionStorage.setItem(HAND_OFF, JSON.stringify({ name: String(name || 'house.draft'), text: String(text) })); }
+    catch (e) { return false; }
+    location.href = viewerUrl || './viewer/index.html?from=file';
+    return true;
+  }
+  function takeHandOff() {
+    try {
+      const got = JSON.parse(sessionStorage.getItem(HAND_OFF) || 'null');
+      sessionStorage.removeItem(HAND_OFF);
+      return got && typeof got.text === 'string' ? got : null;
+    } catch (e) { return null; }
+  }
+
   window.DraftLockedCopy = Object.freeze({
-    FORMAT, VERSION, isLocked, lock, openView, unlock, unlockWithPad, padCode, padLines, checkOf, trust,
+    FORMAT, VERSION, isLocked, lock, openView, unlock, unlockWithPad, read, handOff, takeHandOff, padCode, padLines, checkOf, trust,
   });
 })();

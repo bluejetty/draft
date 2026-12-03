@@ -62,6 +62,7 @@
 <script src="./profile-manager.js"></script>
 <script src="./shared-file-store.js"></script>
 <script src="./bone-wallet.js"></script>
+<script src="./locked-copy.js"></script>
 <script src="./backup-email.js"></script>
 <script src="./drawing-format.js"></script>
 <script src="./wall-types.js"></script>
@@ -5674,10 +5675,20 @@ class Component extends PageLogic {
   async _readSourceFile(file) {
     const format = window.DraftDrawingFormat;
     let parsed;
+    let text;
     try {
-      parsed = JSON.parse(await file.text());
+      text = await file.text();
+      parsed = JSON.parse(text);
     } catch {
       return { error: `${file.name} is not a drawing this page can read.` };
+    }
+    // A LOCKED COPY (locked-copy.js) reads as its drawing with the code on
+    // the NOTES pad; without it, it is just not a drawing for a sheet.
+    const L = window.DraftLockedCopy;
+    if (L && L.isLocked(parsed)) {
+      const got = await L.read(text);
+      if (!got || !got.drawing) return { error: `${file.name} is not a drawing this page can read.` };
+      parsed = got.drawing;
     }
     const check = format.checkEnvelope(parsed);
     if (!check.ok) {

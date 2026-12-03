@@ -24,7 +24,7 @@
 // save anything in there, only i will").
 //
 // Loaded after part 17 and sharing its scope: save, serializeDrawing,
-// withUnderlayFiles, unpackUnderlayFiles, openZipBundle, adoptAndShow,
+// withUnderlayFiles, unpackUnderlayFiles, openZipBundle, openLocked, adoptAndShow,
 // guardUnsaved, setRail, drawing.
 
   (() => {
@@ -390,7 +390,8 @@
       if (!res.ok) { box.hidden = false; show('open'); said(`Could not open ${name} (${res.status}).`, true); return; }
       const blob = await res.blob();
       const file = new File([blob], res.headers.get('X-File-Name') || `${name}.draft`, { type: blob.type });
-      const opened = (await window.DraftZipBundle?.looksLikeZip(file)) ? await openZipBundle(file) : file;
+      const zipped = (await window.DraftZipBundle?.looksLikeZip(file)) ? await openZipBundle(file) : file;
+      const opened = await openLocked(zipped);
       if (opened && (await adoptAndShow(await unpackUnderlayFiles(opened)))) {
         rememberName(name);
         nameBox.value = name;
