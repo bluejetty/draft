@@ -47,3 +47,18 @@ test('a pile under the same deck still runs down off the sheet', async ({ page }
     expect(p.lowest).toBeLessThan(GRADE - 2);
   });
 });
+
+// jb, 3 Dec 2026, TIMBER S4 with DECK SKIRT on: "the elephant foot should be
+// 'behind' the deck skirt in this section". Every S4 post stands inside a
+// skirt board that is nearer (the left deck's near edge, the right deck's
+// board the line slices), so each is painted behind it; with the skirts off
+// nothing hides them.
+test('a deck skirt nearer than an elephant foot hides it on S4', async ({ page }) => {
+  const skirted = { ...TIMBER, floors: TIMBER.floors.map(f => (f.deckDropIn ? { ...f, deckSkirt: true } : f)) };
+  await open(page, 'cut:5', skirted);
+  const posts = await attr(page, 'data-section-posts');
+  expect(posts.length).toBe(5);
+  posts.forEach(p => expect(p.behindSkirt).toBe(true));
+  await open(page, 'cut:5');
+  (await attr(page, 'data-section-posts')).forEach(p => expect(p.behindSkirt).toBeUndefined());
+});
