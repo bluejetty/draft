@@ -4162,24 +4162,39 @@
     const idx = [];
     for (let i = 0; i < n; i += 1) idx.push(i);
     const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-    const inside = (p, a, b, c) => {
+    // A corner of the ring inside the ear, or ON its edge, keeps it from
+    // being cut (jb, 3 Dec 2026: "the slabs in the basement overlap at the
+    // interior corners creating webs"): an inside corner lying exactly on
+    // the ear's long side (PHASE2's basement slab, corner (-331, -58) on
+    // the line from (-331, 11) to (-331, -94)) was let through, and the ear
+    // spread a sheet of slab across the notch outside the outline. A corner
+    // sitting on one of the ear's own corners (a doubled point) does not
+    // count. `loose` is the old strict test, the fallback for a ring too
+    // bent to cut the careful way.
+    const same = (p, q) => Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9;
+    const inside = (p, a, b, c, loose) => {
+      if (same(p, a) || same(p, b) || same(p, c)) return false;
       const d1 = cross(a, b, p), d2 = cross(b, c, p), d3 = cross(c, a, p);
-      return ccw ? d1 > 1e-12 && d2 > 1e-12 && d3 > 1e-12 : d1 < -1e-12 && d2 < -1e-12 && d3 < -1e-12;
+      const e = loose ? 1e-12 : -1e-12;
+      return ccw ? d1 > e && d2 > e && d3 > e : d1 < -e && d2 < -e && d3 < -e;
     };
     const tris = [];
     let guard = n * n;
     while (idx.length > 3 && guard-- > 0) {
       let clipped = false;
-      for (let k = 0; k < idx.length; k += 1) {
-        const i0 = idx[(k + idx.length - 1) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length];
-        const a = flat[i0], b = flat[i1], c = flat[i2];
-        const turn = cross(a, b, c);
-        if (ccw ? turn <= 1e-12 : turn >= -1e-12) continue;
-        if (idx.some(j => j !== i0 && j !== i1 && j !== i2 && inside(flat[j], a, b, c))) continue;
-        tris.push([i0, i1, i2]);
-        idx.splice(k, 1);
-        clipped = true;
-        break;
+      for (const loose of [false, true]) {
+        for (let k = 0; k < idx.length; k += 1) {
+          const i0 = idx[(k + idx.length - 1) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length];
+          const a = flat[i0], b = flat[i1], c = flat[i2];
+          const turn = cross(a, b, c);
+          if (ccw ? turn <= 1e-12 : turn >= -1e-12) continue;
+          if (idx.some(j => j !== i0 && j !== i1 && j !== i2 && inside(flat[j], a, b, c, loose))) continue;
+          tris.push([i0, i1, i2]);
+          idx.splice(k, 1);
+          clipped = true;
+          break;
+        }
+        if (clipped) break;
       }
       if (!clipped) break;   // degenerate: fan the rest rather than lose it
     }
