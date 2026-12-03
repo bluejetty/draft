@@ -106,7 +106,9 @@ const SUBJECTS = DRAWINGS.map((name) => {
 // Derived from the painter's own table so the two cannot drift: a weight
 // added in cut-view.js and not here shows up as an unexplained ink.
 const WEIGHTS = Object.freeze({
-  ink: [0.12, 0.25, 0.35, 0.45, 0.5, 0.55, 0.6],
+  // 0.06: a section's rake underside seen beyond at a gable end (jb,
+  // 3 Dec 2026: "a little darker but not too darks since it s background").
+  ink: [0.06, 0.12, 0.25, 0.35, 0.45, 0.5, 0.55, 0.6],
   concrete: [0.35, 0.5],
   // 0.3: a stair's tread and stringers where a section slices across them.
   // 0.22: the sill plate / PT ladder on a section's foundation wall.
