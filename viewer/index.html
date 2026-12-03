@@ -493,6 +493,9 @@
         <button id="photo-open" type="button" title="Save what is on screen as a picture: PNG, JPG or WEBP (1 bone a picture)" disabled>TAKE PHOTO</button>
         <button id="export-open" type="button" title="Save the house as a 3D file other programs open (1 bone a file)" disabled>EXPORT</button>
         <button id="print-open" type="button" title="Make the house ready for a 3D printer: scale, thickness, lift-off pieces (5 bones a file)" disabled>PRINT MODEL</button>
+        <!-- SAVE .DRAFT (locked-copy.js, jb 3 Dec 2026): only with the drafter's
+             code on the NOTES pad; writes the house as a locked .draft. -->
+        <button id="lock-save" type="button" title="Save this house as a .draft for a customer: it opens here in 3D, and only opens for editing with your pad code" hidden>SAVE .DRAFT</button>
       </span>
       <!-- Named NOTES / CALC like the drafter's tab (jb, 3 Dec 2026: "on the
            3d NOTEPAD can we call it NOTES / CALC instead in here on the 3D page"). -->
@@ -767,6 +770,7 @@
     <script src="../fixture-geometry.js"></script>
     <script src="../zip-bundle.js"></script>
     <script src="../bone-wallet.js"></script>
+    <script src="../locked-copy.js"></script>
     <!-- 3D only from here down: never loaded by any 2D page. -->
     <script src="../vendor/three-0.128.0.min.js"></script>
     <script src="house-mesh.js"></script>
