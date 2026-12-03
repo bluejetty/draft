@@ -44,10 +44,83 @@
     };
   }
 
+  const MIN_DIST = 2, MAX_DIST = 5000;   // feet, eye to pivot
   const clampPitch = p => Math.max(-85, Math.min(89, p));
 
   function orbit(c, dYaw, dPitch) { return { ...c, yaw: (c.yaw + dYaw) % 360, pitch: clampPitch(c.pitch + dPitch) }; }
-  function zoom(c, factor) { return { ...c, dist: Math.max(2, Math.min(5000, c.dist * factor)) }; }
+  function zoom(c, factor) { return { ...c, dist: Math.max(MIN_DIST, Math.min(MAX_DIST, c.dist * factor)) }; }
+  // ZOOM ABOUT THE CURSOR (jb, 3 Dec 2026: "zoom into the location the user
+  // places the cursor, not to middle"). `ox`, `oy` are the cursor's pixels
+  // from the middle of a picture `heightPx` high, `depth` how far in front
+  // of the eye (along the view) the house is under it (rayDepth below), or
+  // nothing when the cursor is off the house. The camera slides in or out
+  // along the line through that spot, so the spot stays under the cursor
+  // and the camera never turns. The turn pivot (target) comes forward onto
+  // the spot's depth when the spot is nearer, so after zooming in on a
+  // door the drone turns round the door, not round a point behind it.
+  function zoomAt(c, factor, ox, oy, heightPx, depth) {
+    if (!(factor > 0) || factor === 1) return c;
+    const b = basis(c);
+    const focal = (Math.max(heightPx, 1) / 2) / Math.tan(rad(c.fov / 2));
+    const hit = depth > 0 ? depth : c.dist;   // the spot's depth
+    let d = Math.min(hit, c.dist);              // the pivot's depth
+    // Zooming in toward a spot beyond the pivot: once the pivot would come
+    // closer than MIN_DIST, carry it out to the spot's own depth instead.
+    if (hit > c.dist && c.dist * factor < MIN_DIST) d = hit;
+    const at = s => ({ x: b.eye.x + b.forward.x * s, y: b.eye.y + b.forward.y * s, z: b.eye.z + b.forward.z * s });
+    const target = at(d);
+    const next = Math.max(Math.min(MIN_DIST, d), Math.min(MAX_DIST, d * factor));
+    const f = next / d;
+    if (f === 1) return { ...c, target, dist: d };
+    // The spot under the cursor (screen y runs down, up runs up).
+    const sx = ox / focal * hit, sy = -oy / focal * hit, h = at(hit);
+    const P = { x: h.x + b.right.x * sx + b.up.x * sy, y: h.y + b.up.y * sy, z: h.z + b.right.z * sx + b.up.z * sy };
+    // Everything scaled about P: P stays put on screen, the view keeps its turn.
+    return { ...c, dist: next, target: { x: P.x + (target.x - P.x) * f, y: P.y + (target.y - P.y) * f, z: P.z + (target.z - P.z) * f } };
+  }
+
+  // How far in front of the eye (along the view, not along the ray) the
+  // nearest face under screen pixel (ox, oy) from the middle stands, or 0
+  // when the ray misses everything. Faces are { pts:[{x,y,z}...] }.
+  function rayDepth(c, faces, ox, oy, heightPx) {
+    const b = basis(c);
+    const focal = (Math.max(heightPx, 1) / 2) / Math.tan(rad(c.fov / 2));
+    const u = ox / focal, v = -oy / focal;
+    const dir = {
+      x: b.forward.x + b.right.x * u + b.up.x * v,
+      y: b.forward.y + b.up.y * v,
+      z: b.forward.z + b.right.z * u + b.up.z * v,
+    };
+    const e = b.eye;
+    let best = Infinity;
+    for (const f of faces || []) {
+      const pts = f.pts;
+      if (!pts || pts.length < 3) continue;
+      // Newell normal: right for any flat polygon, convex or not.
+      let nx = 0, ny = 0, nz = 0;
+      for (let i = 0; i < pts.length; i += 1) {
+        const p = pts[i], q = pts[(i + 1) % pts.length];
+        nx += (p.y - q.y) * (p.z + q.z); ny += (p.z - q.z) * (p.x + q.x); nz += (p.x - q.x) * (p.y + q.y);
+      }
+      const den = nx * dir.x + ny * dir.y + nz * dir.z;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = (nx * (pts[0].x - e.x) + ny * (pts[0].y - e.y) + nz * (pts[0].z - e.z)) / den;
+      if (!(t > 1e-3) || t >= best) continue;
+      const hx = e.x + dir.x * t, hy = e.y + dir.y * t, hz = e.z + dir.z * t;
+      // Point in polygon, flattened along the normal's biggest axis.
+      const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+      const A = ax >= ay && ax >= az ? 'y' : 'x', B = az >= ax && az >= ay ? 'y' : 'z';
+      const pa = A === 'y' ? hy : hx, pb = B === 'y' ? hy : hz;
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i, i += 1) {
+        const ai = pts[i][A], bi = pts[i][B], aj = pts[j][A], bj = pts[j][B];
+        if ((bi > pb) !== (bj > pb) && pa < (aj - ai) * (pb - bi) / (bj - bi) + ai) inside = !inside;
+      }
+      if (inside) best = t;
+    }
+    return Number.isFinite(best) ? best : 0;   // dir's forward part is 1, so t is depth
+  }
+
   // Slide the target across the screen, in screen pixels at this distance.
   function pan(c, dxPx, dyPx, heightPx) {
     const b = basis(c);
@@ -87,5 +160,5 @@
     return cam;
   }
 
-  window.DraftViewerCamera = Object.freeze({ fit, frame, eyeOf, basis, orbit, zoom, pan });
+  window.DraftViewerCamera = Object.freeze({ fit, frame, eyeOf, basis, orbit, zoom, zoomAt, rayDepth, pan });
 })();

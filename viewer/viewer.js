@@ -353,9 +353,21 @@
     stage.addEventListener('wheel', e => {
       if (!state.camera || onPanel(e)) return;
       e.preventDefault();
-      state.camera = C.zoom(state.camera, Math.exp(e.deltaY * 0.0015));
-      redraw();
+      // Wheels that count in lines or pages (Firefox) evened out to pixels.
+      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      zoomToward(e.clientX, e.clientY, Math.exp(dy * 0.0015));
     }, { passive: false });
+    // The spot under the cursor stays put as the drone flies in or out
+    // (jb, 3 Dec 2026), like the 2D editor. Off the house, the spot is at
+    // the turn pivot's depth.
+    function zoomToward(x, y, factor) {
+      const r = stage.getBoundingClientRect();
+      if (!r.height) { state.camera = C.zoom(state.camera, factor); redraw(); return; }
+      const ox = x - (r.left + r.width / 2), oy = y - (r.top + r.height / 2);
+      const depth = C.rayDepth(state.camera, state.shown, ox, oy, r.height);
+      state.camera = C.zoomAt(state.camera, factor, ox, oy, r.height, depth);
+      redraw();
+    }
     window.addEventListener('keydown', e => {
       if (!state.camera || e.target.closest('input,select,textarea')) return;
       const step = 15;   // degrees a press, like the 3D ISO arrows
@@ -379,10 +391,11 @@
     }, { passive: true });
     stage.addEventListener('touchmove', e => {
       if (e.touches.length !== 2 || !pinch || !state.camera) return;
-      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-      state.camera = C.zoom(state.camera, pinch / Math.max(d, 1));
+      const [a, b] = e.touches;
+      const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      // About the spot between the two fingers, as the wheel is about the cursor.
+      zoomToward((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, pinch / Math.max(d, 1));
       pinch = d;
-      redraw();
     }, { passive: true });
     stage.addEventListener('touchend', () => { pinch = null; });
   }
