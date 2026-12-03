@@ -2605,8 +2605,15 @@
       return;
     }
     if (d.kind === 'fixtures') {
-      fixtureSetRelease(d);
+      // A length typed mid-drag outlives the release's own strip refresh.
+      const typed = typedMidDrag ? lengthBox.value : null;
+      const pushed = fixtureSetRelease(d);
+      // A TYPED LENGTH MAY FINISH IT -- see moveTyped and fixtureSetByTyped
+      // -- even when the half inch put it back: the drag still gave the way.
+      moveTyped = d.moved ? { fixtures: d, pushed, step: undoStack[undoStack.length - 1] } : null;
+      if (typed != null) { lengthBox.disabled = false; lengthBox.value = typed; }
       setSelection([...selection]);
+      finishTypedMidDrag();
       paint();
       return;
     }

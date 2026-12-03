@@ -2201,10 +2201,15 @@
           return;
         }
         if (md.kind === 'fixtures') {
-          fixtureSetRelease(md);
+          const typed = typedMidDrag ? lengthBox.value : null;
+          const pushed = fixtureSetRelease(md);
+          // A TYPED LENGTH MAY FINISH IT, as it does a SELECT drag of a wall.
+          moveTyped = md.moved ? { drag: true, fixtures: md, pushed, step: undoStack[undoStack.length - 1] } : null;
+          if (typed != null) { lengthBox.disabled = false; lengthBox.value = typed; }
           moveDrag = null;
           if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
           setSelection([...selection]);
+          finishTypedMidDrag();
           paint();
           return;
         }
@@ -2661,7 +2666,11 @@
     const typing = e.target instanceof HTMLElement
       && (e.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName));
     if (typing) return;
-    if (e.key === '0') { noteView(true); fit(); paint(); }
+    // NOT WHILE SOMETHING IS IN HAND: a fit mid-drag sends what is held
+    // off to wherever the hand now points on the refitted sheet (jb, 2 Dec
+    // 2026: a vanity block flung up past the E2 marks).
+    const heldNow = !!((moveDrag && moveDrag.active) || moveState?.drag);
+    if (e.key === '0' && !heldNow) { noteView(true); fit(); paint(); }
     // THE VIEW KEYS (Movie, 27 Oct, ARCHICAD's): Ctrl+' fits as 0 does,
     // Ctrl+[ / Ctrl+] step back and on through the zooms, Shift+F2 / Ctrl+F2
     // (and Page Up / Page Down) go up and down a level, F3 opens the 3D
