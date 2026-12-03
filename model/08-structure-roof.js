@@ -1337,8 +1337,12 @@
   // is bound to its wall by id, and the paste re-points it at the wall's
   // copy, as it does a door or a window -- see pasteHeld. One whose wall is
   // not in the paste stays behind.
-  // A ROOM TAG IS NOT CARRIED EITHER: its id is a whole number the format
-  // insists on, and a paste re-ids with a string.
+  // A ROOM TAG COPIES NOW (jb, 2 Dec 2026: "COPY .. and then move to 2nd
+  // floor for example and PASTE the room tag in the same location with the
+  // area thing that i can adjust as i need to on the next floor and then i
+  // will change the room tag title"). It was left out because its id is a
+  // whole number the format insists on and a paste re-ids with a string;
+  // the paste now gives it the next whole number, as the TAG tool does.
   // A NOTE COPIES NOW (jb, 19 Nov: "i'm trying to COPY and PASTE the
   // annotation. when i press COPY, no PASTE button appears"): its id is a
   // whole number like a dimension's, so the paste gives it the next one up.
@@ -1354,9 +1358,8 @@
   // and paste it on that story, and the properties change if he does it").
   // Where it lands is pasteHeld's: on the ROOF plan it is the top roof, on a
   // storey it is that storey's lower roof (SITS ON the storey under it).
-  const NOT_COPIED = new Set(['roomtag']);
   // A HOLE CUT BY HAND is bound to its floor or roof by id: not carried.
-  NOT_COPIED.add('hole');
+  const NOT_COPIED = new Set(['hole']);
   // A DECK STAIR is bound to its deck's edge: not carried.
   NOT_COPIED.add('deckstair');
   // A WINDOW WELL is bound to its wall by id: not carried.
@@ -1650,7 +1653,7 @@
     // NOTHING TAKEN SAYS SO, rather than a COPY that looks pressed and a
     // PASTE that never comes.
     if (!held.length) {
-      sayOnStrip('NOTHING COPIED -- a ROOM TAG does not copy; place a new one with the TAG tool.');
+      sayOnStrip('NOTHING COPIED -- a hand-cut HOLE, a DECK STAIR or a WINDOW WELL does not copy; draw a new one.');
       return 0;
     }
     const posts = held.filter(h => h.type === 'column').length;
@@ -1697,6 +1700,50 @@
       return lone ? [lone] : [];
     });
   };
+  // A PASTED ROOM TAG (jb, 2 Dec 2026). A new tag of its own: a whole-number
+  // id past every one used (as placeRoomTag gives), on the plan the paste is
+  // made on, where the first one stood -- name, size, area shape, the tag
+  // wherever it was dragged, pointer, flooring and lettering all as copied.
+  // Its ties to the tag it came from go (companionOf, claimedNo).
+  // ITS CORNERS ON THE NEW FLOOR. A corner tied to a wall the paste brought
+  // along is tied to that wall's copy. Otherwise a wall end standing on this
+  // plan exactly where the corner -- or the wall end it was tied to -- stood
+  // takes it, as a file reopened ties a corner to a node; and a corner with
+  // nothing there is left free where it stood, for the drafter to drag to
+  // this floor's walls. Pasted on its own floor it lands on its own walls.
+  const PASTE_TAG_NODE_FT = 0.01;
+  const pastedRoomTag = (copy, raw, wallIds) => {
+    const ids = (drawing.roomTags || []).map(t => Number(t.id)).filter(Number.isInteger);
+    copy.id = Math.max(0, ...ids, (Number(drawing.nextRoomTagId) || 1) - 1) + 1;
+    drawing.nextRoomTagId = copy.id + 1;
+    copy.view = 'plan';
+    delete copy.companionOf;
+    delete copy.claimedNo;
+    if (!Array.isArray(copy.points)) return;
+    const here = walls();
+    const nodeAt = p => {
+      for (const w of here) {
+        for (const end of ['start', 'end']) {
+          const v = w[end];
+          if (v && Math.hypot(v.x - p.x, v.z - p.z) < PASTE_TAG_NODE_FT) return { wall: w, end, v };
+        }
+      }
+      return null;
+    };
+    copy.points = copy.points.map(pt => {
+      const free = { x: pt.x, z: pt.z };
+      const l = pt.link;
+      if (l && wallIds.has(String(l.wallId))) return { ...free, link: { ...l, wallId: wallIds.get(String(l.wallId)) } };
+      if (l && here.some(w => String(w.id) === String(l.wallId))) return { ...free, link: { ...l } };
+      const node = nodeAt(pt);
+      if (node) return node.v;
+      if (!l) return free;
+      const was = nodeAt({ x: pt.x - l.dx, z: pt.z - l.dz });
+      if (was) return { ...free, link: { wallId: String(was.wall.id), end: was.end, dx: l.dx, dz: l.dz } };
+      return free;
+    });
+  };
+
   const pasteHeld = ({ nudge = true, thisLevel = false } = {}) => {
     if (!drawing || !held.length) return 0;
     const owner = activeLevelId();
@@ -1897,6 +1944,7 @@
           return { ...keep };
         });
       }
+      if (type === 'roomtag') pastedRoomTag(copy, raw, wallIds);
       drawing[key] = drawing[key] || [];
       drawing[key].push(copy);
       landed.push({ type, item: copy });
