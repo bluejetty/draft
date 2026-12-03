@@ -15,8 +15,8 @@ const ROOT = require('path').resolve(__dirname, '..');
 const SPEC = 'tests/bone-goes.spec.js';
 const MUTANTS = [
   { file: 'model/04-levels-notes-bars.js', name: 'the press never asks where it goes -- the drive-thru everywhere',
-    find: "    const goes = boneGoesTo();\n    if (goes) { guardUnsaved(",
-    with: "    const goes = null;\n    if (goes) { guardUnsaved(",
+    find: "    const goes = boneGoesTo();\n    if (goes) { leaveSaving(",
+    with: "    const goes = null;\n    if (goes) { leaveSaving(",
     test: 'on E3' },
   { file: 'model/04-levels-notes-bars.js', name: 'an empty file walks to EXT FINISH too',
     find: "    if (!cut || !(drawing?.walls || []).length) return null;",

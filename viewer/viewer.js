@@ -395,15 +395,25 @@
       lo = { x: Math.min(lo.x, p.x), y: Math.min(lo.y, p.y), z: Math.min(lo.z, p.z) };
       hi = { x: Math.max(hi.x, p.x), y: Math.max(hi.y, p.y), z: Math.max(hi.z, p.z) };
     }));
-    state.camera = withLens(window.DraftViewerCamera.fit({ lo, hi }));
+    // From the same front-and-a-bit-of-the-side angle the house opens at.
+    state.camera = startCamera({ lo, hi });
     redraw();
   }
 
   // Where a house starts: the whole of it (grass and all) in the window,
-  // as it first opens. RESET (spot-memory.js) comes back here.
+  // as it first opens. RESET (spot-memory.js) comes back here. Like a real
+  // estate photo (jb, 3 Dec 2026): the front (E1, whichever way the house
+  // is turned) to the camera with a bit of the right-hand side showing,
+  // the drone a little above eye height looking slightly down.
+  const START = Object.freeze({ turn: 25, pitch: 12, fill: 0.8 });
+  function startCamera(bounds = state.bounds, aspect = stageAspect()) {
+    if (!bounds) return state.camera;
+    const base = { target: { x: 0, y: 0, z: 0 }, yaw: (frontYaw() + START.turn + 360) % 360, pitch: START.pitch, dist: 100, fov: 40 };
+    return withLens(window.DraftViewerCamera.frame(base, bounds, aspect, START.fill));
+  }
   function home(draw = true) {
     if (!state.bounds) return state.camera;
-    state.camera = withLens(window.DraftViewerCamera.fit(state.bounds));
+    state.camera = startCamera();
     if (draw) redraw();
     return state.camera;
   }
@@ -902,7 +912,7 @@
     }
   }
 
-  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, redraw, applyView, useFaces, mirror, exportFile, savePrint, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
+  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, redraw, applyView, useFaces, mirror, exportFile, savePrint, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

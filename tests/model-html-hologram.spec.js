@@ -647,3 +647,44 @@ test('a hologram in front is drawn over the one behind it, whatever the file ord
   });
   expect(edge, 'the near hologram\'s edge over the far one\'s face').toBeGreaterThan(0.8);
 });
+
+// NOTHING BEHIND THE CUT (jb, 3 Dec 2026, North Point S1: "the PHASE 1
+// hologram is showing in the section view (should be behind where the cut
+// line shows)"). A section line between two holograms, crossing neither,
+// looking at one: the one on the viewer's side was drawn whole, as an
+// elevation, over the one in view. Here the one behind is the wider, so the
+// frame says which was drawn.
+test('a section between two holograms leaves out the one behind it', async ({ page }) => {
+  const holo = (id, walls) => ({ id, name: id, x: 0, z: 0, angleDeg: 0, pivotX: 0, pivotZ: 0,
+    source: { ...BLANK, walls } });
+  const S1 = dirX => ({ id: 1, name: 'S1', startPt: { x: 30, z: -60 }, endPt: { x: 30, z: 80 },
+    dirVec: { x: dirX, z: 0 }, elev: 4, levelId: 3 });
+  const look = async dirX => {
+    await open(page, { ...BLANK, walls: [], cuts: [S1(dirX)],
+      holograms: [holo('seen', box('s', 0, 0, 20, 16)), holo('behind', box('b', 40, -40, 60, 56))] });
+    await page.goto('/MODEL.html?level=3&mode=day&view=cut%3A1');
+    await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+    await page.waitForTimeout(300);
+    // How wide the blue runs, in feet.
+    return page.evaluate(() => {
+      const f = window.__elevFrame;
+      const c = document.getElementById('plan');
+      const k = c.width / c.getBoundingClientRect().width;
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let lo = Infinity, hi = -Infinity, blue = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (!(d[i + 2] > 150 && d[i + 2] - d[i] > 50)) continue;
+        const x = ((i / 4) % c.width) / k;
+        blue += 1; lo = Math.min(lo, x); hi = Math.max(hi, x);
+      }
+      return { blue, span: blue ? (hi - lo) / f.pxPerFt : 0 };
+    });
+  };
+  // Looking west (the dirVec points at the viewer): the 16 ft box alone.
+  const west = await look(1);
+  expect(west.blue, 'the hologram in view is drawn').toBeGreaterThan(300);
+  expect(west.span, 'the 16 ft box alone, not the 96 ft one behind').toBeLessThan(30);
+  // Turned round, the wide one is in view and the small one is behind.
+  const east = await look(-1);
+  expect(east.span, 'the 96 ft box in view').toBeGreaterThan(90);
+});

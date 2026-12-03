@@ -1162,6 +1162,26 @@
     askToSave(`This drawing has unsaved edits. Save before ${what}?`, proceed);
   };
 
+  // GOING TO ANOTHER PAGE SAVES ON THE WAY, WITHOUT ASKING (jb, 3 Dec 2026:
+  // "maybe that could be reworded or just do it automatically", then picked
+  // "Save automatically"). Every other page -- CONSTRUCTION LAYOUT, EXT.
+  // FINISH and the rest -- reads the drawing from this browser's store, so a
+  // departure that did not save would open the LAST SAVED house over there.
+  // This is the plain SAVE: the browser store only, free, no file and no
+  // bone. A real file is still only SAVE AS.
+  //
+  // THE QUESTION COMES BACK ONLY WHEN THE SAVE DID NOT LAND -- another tab
+  // holds the drawing, or another window saved first. Then the drafter is
+  // asked exactly as before, lease note and TAKE OVER included, and nothing
+  // is lost by the attempt: save() leaves the edits on screen and UNSAVED.
+  // Opening ANOTHER DRAWING still asks (guardUnsaved): that replaces this
+  // one, and Discard is a real answer there.
+  const leaveSaving = async (what, proceed) => {
+    if (!dirty) { proceed(); return; }
+    if (await save()) { proceed(); return; }
+    askToSave(`This drawing has unsaved edits. Save before ${what}?`, proceed);
+  };
+
   if (fileGuard) {
     fileGuard.querySelector('[data-guard-save]').addEventListener('click', async () => {
       const proceed = guardProceed;
@@ -1320,7 +1340,7 @@
     event.preventDefault();
     const where = (link.textContent || 'another page').trim();
     const href = link.href;
-    guardUnsaved(`leaving for ${where}`, () => { window.location.href = href; });
+    leaveSaving(`leaving for ${where}`, () => { window.location.href = href; });
   }, true);
 
   // ── NEW CLEARS THE DRAWING, NOT JUST THE SCREEN ─────────────────────────

@@ -84,52 +84,44 @@ async function drawOneWall(page, f) {
 const extFinish = page => page.locator('#page-row a[data-page="ext-finish"]');
 
 test.describe('MODEL.html — leaving with unsaved work', () => {
-  test('pressing another page stops at the guard instead of walking out',
+  // ── SAVED ON THE WAY OUT (jb, 3 Dec 2026) ───────────────────────────────
+  //
+  // jb, at the CONSTRUCTION LAYOUT box: "maybe that could be reworded or just
+  // do it automatically", then "the user probably doesn't need to know whats
+  // happening in the background... we should just do it". So going to
+  // another page does the plain SAVE (this browser's store, free, no file)
+  // and goes. The box is only for a save that did not land -- below.
+  test('pressing another page saves the drawing and goes, with no box',
     async ({ page }) => {
       const f = await open(page);
+      expect(await storedWalls(page), 'the file starts with the four house walls').toBe(4);
       await drawOneWall(page, f);
 
       await extFinish(page).click();
-      await expect(guard(page)).toBeVisible();
-      // THE URL IS THE CHECK, not the dialog. A guard that shows and lets the
-      // navigation through is the same loss with a flash of text over it.
-      expect(page.url(), 'the browser did not leave').toContain('MODEL.html');
-      await expect(page.locator('[data-file-guard-text]'))
-        .toContainText('unsaved edits');
+      await page.waitForURL(/EXTFINISH\.html/, { timeout: 10000 });
+      // THE POINT OF THE WHOLE EXERCISE: the page he arrives at is looking at
+      // the house he just built, because it went into the store on the way.
+      expect(await storedWalls(page), 'the wall reached the store before the move')
+        .toBe(5);
     });
 
-  test('Cancel keeps the drafter and the drawing exactly where they were',
+  test('the box never shows on the way out when the save lands',
     async ({ page }) => {
       const f = await open(page);
       await drawOneWall(page, f);
+      // Watch for the box from before the press until the page has gone. The
+      // mark goes in sessionStorage, which survives into the next page.
+      await page.evaluate(() => {
+        const g = document.getElementById('file-guard');
+        sessionStorage.removeItem('guardShown');
+        new MutationObserver(() => { if (!g.hidden) sessionStorage.setItem('guardShown', '1'); })
+          .observe(g, { attributes: true, attributeFilter: ['hidden'] });
+      });
       await extFinish(page).click();
-      await expect(guard(page)).toBeVisible();
-
-      await page.locator('[data-guard-cancel]').click();
-      await expect(guard(page)).toBeHidden();
-      expect(page.url(), 'Cancel stays on MODEL').toContain('MODEL.html');
-      // AND THE WALL IS STILL IN HAND. A Cancel that quietly saved, or quietly
-      // dropped the edit, would satisfy the URL check above and lose the work
-      // anyway — which is the whole defect wearing a different hat.
-      expect(await beacon(page), 'the edit is still unsaved and still there').toBe('1');
-      expect(await readout(page).textContent()).toContain('walls 5/5');
+      await page.waitForURL(/EXTFINISH\.html/, { timeout: 10000 });
+      expect(await page.evaluate(() => sessionStorage.getItem('guardShown')),
+        'the unsaved-edits box came up on a save that landed').toBeNull();
     });
-
-  test('Save first writes the drawing and THEN goes', async ({ page }) => {
-    const f = await open(page);
-    expect(await storedWalls(page), 'the file starts with the four house walls').toBe(4);
-    await drawOneWall(page, f);
-
-    await extFinish(page).click();
-    await expect(guard(page)).toBeVisible();
-    await page.locator('[data-guard-save]').click();
-
-    await page.waitForURL(/EXTFINISH\.html/, { timeout: 10000 });
-    // THE POINT OF THE WHOLE EXERCISE: the page he arrives at is looking at
-    // the house he just built, because it went into the store on the way.
-    expect(await storedWalls(page), 'the wall reached the file before the move')
-      .toBe(5);
-  });
 
   // ── SAVE FIRST WHEN ANOTHER TAB HOLDS THE DRAWING ──────────────────────────
   //
@@ -167,8 +159,12 @@ test.describe('MODEL.html — leaving with unsaved work', () => {
         'and this one knows it has lost it').toHaveAttribute('data-lease-held', '0',
         { timeout: 12000 });
 
+      // THE QUIET SAVE ON THE WAY OUT IS REFUSED, so the old question comes
+      // back -- the only time it does when leaving for another page.
       await extFinish(page).click();
       await expect(guard(page)).toBeVisible();
+      expect(page.url(), 'a refused save does not leave').toContain('MODEL.html');
+      expect(await storedWalls(page), 'and wrote nothing').toBe(4);
       const note = page.locator('[data-guard-lease]');
       await expect(note,
         'the dialog itself says why SAVE FIRST cannot save').toBeVisible();
@@ -206,38 +202,6 @@ test.describe('MODEL.html — leaving with unsaved work', () => {
       await page.waitForURL(/EXTFINISH\.html/, { timeout: 12000 });
       expect(await storedWalls(page), 'and now SAVE FIRST saves').toBe(5);
     });
-
-  // AND THE NOTE IS NOT SIMPLY ALWAYS THERE. Every "it is visible" check
-  // above is satisfied by a note that was never hidden — which is the shape
-  // of bug this page has already shipped once, an inline style beating
-  // `[hidden]` on the lease banner itself.
-  test('a page that holds the drawing shows no such note', async ({ page }) => {
-    const f = await open(page);
-    await expect(page.locator('body')).toHaveAttribute('data-lease-held', '1',
-      { timeout: 10000 });
-    await drawOneWall(page, f);
-    await extFinish(page).click();
-    await expect(guard(page)).toBeVisible();
-    await expect(page.locator('[data-guard-lease]')).toBeHidden();
-    await expect(page.locator('[data-lease-banner]'),
-      'nor the corner banner it mirrors').toBeHidden();
-  });
-
-  test('Discard goes, and is honest about it', async ({ page }) => {
-    const f = await open(page);
-    await drawOneWall(page, f);
-
-    await extFinish(page).click();
-    await expect(guard(page)).toBeVisible();
-    await page.locator('[data-guard-discard]').click();
-
-    await page.waitForURL(/EXTFINISH\.html/, { timeout: 10000 });
-    // DISCARD MEANS DISCARD. The drafter was asked and said go, so the file is
-    // untouched — this check is here so that "Save first" above is measuring
-    // the save rather than measuring that anything at all writes on the way
-    // out.
-    expect(await storedWalls(page), 'Discard wrote nothing').toBe(4);
-  });
 
   test('a clean drawing walks straight through, with nothing in the way',
     async ({ page }) => {

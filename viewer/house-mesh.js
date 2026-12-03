@@ -1974,9 +1974,11 @@
     // ── FIXTURES (jb, 1 Dec 2026: "start the 3D cabinets toilet etc") ───
     // Cabinets, counters, uppers, appliances, the bath and laundry pieces,
     // the built-ins and the fireplace, as simple solids (fixtures-3d.js).
-    // Not printed: PRINT MODEL is the shell.
+    // Not printed: PRINT MODEL is the shell. A HOLOGRAM'S FIXTURES STAND TOO
+    // (jb, 3 Dec 2026: "it isn't showing the toilets and cabinets in the
+    // holograms"): its copy carries them, moved with its walls.
     counts.fixtures = 0;
-    if (!PRINT && !opts.inner && window.DraftFixtures3D) {
+    if (!PRINT && window.DraftFixtures3D) {
       const n0 = faces.length;
       try {
         window.DraftFixtures3D.build({ saved, env, levelById, out: faces, prism, holedSlab, facing, counts });
@@ -3263,6 +3265,7 @@
           out.push(f);
         });
         counts.holograms += 1;
+        counts.fixtures = (counts.fixtures || 0) + ((built.counts && built.counts.fixtures) || 0);
       } catch (e) {
         if (typeof console !== 'undefined') console.warn(`hologram ${holo.name || holo.id} could not be built`, e);
       }
@@ -4185,24 +4188,39 @@
     const idx = [];
     for (let i = 0; i < n; i += 1) idx.push(i);
     const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-    const inside = (p, a, b, c) => {
+    // A corner of the ring inside the ear, or ON its edge, keeps it from
+    // being cut (jb, 3 Dec 2026: "the slabs in the basement overlap at the
+    // interior corners creating webs"): an inside corner lying exactly on
+    // the ear's long side (PHASE2's basement slab, corner (-331, -58) on
+    // the line from (-331, 11) to (-331, -94)) was let through, and the ear
+    // spread a sheet of slab across the notch outside the outline. A corner
+    // sitting on one of the ear's own corners (a doubled point) does not
+    // count. `loose` is the old strict test, the fallback for a ring too
+    // bent to cut the careful way.
+    const same = (p, q) => Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9;
+    const inside = (p, a, b, c, loose) => {
+      if (same(p, a) || same(p, b) || same(p, c)) return false;
       const d1 = cross(a, b, p), d2 = cross(b, c, p), d3 = cross(c, a, p);
-      return ccw ? d1 > 1e-12 && d2 > 1e-12 && d3 > 1e-12 : d1 < -1e-12 && d2 < -1e-12 && d3 < -1e-12;
+      const e = loose ? 1e-12 : -1e-12;
+      return ccw ? d1 > e && d2 > e && d3 > e : d1 < -e && d2 < -e && d3 < -e;
     };
     const tris = [];
     let guard = n * n;
     while (idx.length > 3 && guard-- > 0) {
       let clipped = false;
-      for (let k = 0; k < idx.length; k += 1) {
-        const i0 = idx[(k + idx.length - 1) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length];
-        const a = flat[i0], b = flat[i1], c = flat[i2];
-        const turn = cross(a, b, c);
-        if (ccw ? turn <= 1e-12 : turn >= -1e-12) continue;
-        if (idx.some(j => j !== i0 && j !== i1 && j !== i2 && inside(flat[j], a, b, c))) continue;
-        tris.push([i0, i1, i2]);
-        idx.splice(k, 1);
-        clipped = true;
-        break;
+      for (const loose of [false, true]) {
+        for (let k = 0; k < idx.length; k += 1) {
+          const i0 = idx[(k + idx.length - 1) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length];
+          const a = flat[i0], b = flat[i1], c = flat[i2];
+          const turn = cross(a, b, c);
+          if (ccw ? turn <= 1e-12 : turn >= -1e-12) continue;
+          if (idx.some(j => j !== i0 && j !== i1 && j !== i2 && inside(flat[j], a, b, c, loose))) continue;
+          tris.push([i0, i1, i2]);
+          idx.splice(k, 1);
+          clipped = true;
+          break;
+        }
+        if (clipped) break;
       }
       if (!clipped) break;   // degenerate: fan the rest rather than lose it
     }

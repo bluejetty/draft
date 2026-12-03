@@ -38,7 +38,6 @@
         display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
         padding: 6px 12px; background: var(--bar);
       }
-      #logo-spot { display: block; width: 40px; height: 40px; flex: none; }
       header h1 { margin: 0 8px 0 0; font-size: 26px; letter-spacing: 0.06em; font-weight: 700; }
       .chips { display: flex; gap: 4px; align-items: center; }
       .chips .label { font-size: 13px; opacity: 0.75; margin-right: 2px; letter-spacing: 0.05em; }
@@ -62,7 +61,9 @@
       #lens-group { flex-wrap: wrap; max-width: 100%; }
       #lens { width: 140px; max-width: 40vw; accent-color: var(--chip-lit); }
       .lens-end { font-size: 12px; opacity: 0.75; letter-spacing: 0.05em; }
-      #lens-read { font-size: 14px; min-width: 6.5em; }
+      #lens-read { font-size: 14px; min-width: 6.5em; white-space: nowrap; }
+      #lens-deg { width: 4.8em; font: inherit; font-size: 15px; padding: 2px 4px; box-sizing: border-box; text-align: right;
+        background: #0b1f38; color: inherit; border: 1px solid rgba(255,255,255,0.35); border-radius: 4px; }
       header #lens-normal { font-size: 14px; padding: 2px 9px; }
       #status { flex: 1 1 260px; text-align: right; font-size: 15px; opacity: 0.9; min-width: 0; }
       #status.warn { color: var(--warn); opacity: 1; }
@@ -386,7 +387,6 @@
         body:not([data-embed="1"]) #tools { grid-column: 3; grid-row: 1; }
         body:not([data-embed="1"]) #stage { grid-column: 2; grid-row: 1; border-left: 1px solid #0b1f38; border-right: 1px solid #0b1f38; }
         body:not([data-embed="1"]) header h1 { display: flex; align-items: center; gap: 10px; margin: 0; }
-        body:not([data-embed="1"]) #logo-spot { order: -1; }
         body:not([data-embed="1"]) .grp, body:not([data-embed="1"]) .chips {
           display: flex; flex-wrap: wrap; gap: 5px; align-items: center;
         }
@@ -427,7 +427,8 @@
   </head>
   <body>
     <header>
-      <!-- A blank spot kept for a logo to come (jb, 27 Nov 2026). --><a id="logo-spot" href="../index.html" title="Back to Rough Drafter" aria-label="Back to Rough Drafter"></a>
+      <!-- The empty logo spot above the title is gone (jb, 3 Dec 2026: "bring ROUGH 3D
+           title up to the top ... hole still there"). -->
       <h1 id="brand">RUFF 3D</h1>
       <span class="grp" role="group" aria-label="File">
         <span class="gl">FILE</span>
@@ -448,7 +449,7 @@
         <span class="lens-end">WIDE</span>
         <input id="lens" type="range" min="-100" max="-15" step="1" value="-40" aria-label="How wide the camera lens is" />
         <span class="lens-end">TELE</span>
-        <span id="lens-read">40&deg; NORMAL</span>
+        <span id="lens-read"><input id="lens-deg" type="number" min="15" max="100" step="1" inputmode="numeric" value="40" aria-label="Lens angle in degrees" title="The lens angle in degrees: type a new one (15 to 100) and press Enter" />&deg; <span id="lens-word">NORMAL</span></span>
         <button type="button" id="lens-normal" class="lit" title="Back to the usual lens">NORMAL</button>
       </span>
       <span class="chips" role="group" aria-label="Painter">
@@ -493,9 +494,11 @@
         <button id="export-open" type="button" title="Save the house as a 3D file other programs open (1 bone a file)" disabled>EXPORT</button>
         <button id="print-open" type="button" title="Make the house ready for a 3D printer: scale, thickness, lift-off pieces (5 bones a file)" disabled>PRINT MODEL</button>
       </span>
-      <span class="grp" role="group" aria-label="Notepad">
-        <span class="gl">NOTEPAD</span>
-        <button id="pad-tab" type="button" title="The NOTEPAD: the drafter's own pad, with its calculator" aria-expanded="false">NOTEPAD</button>
+      <!-- Named NOTES / CALC like the drafter's tab (jb, 3 Dec 2026: "on the
+           3d NOTEPAD can we call it NOTES / CALC instead in here on the 3D page"). -->
+      <span class="grp" role="group" aria-label="Notes / Calc">
+        <span class="gl">NOTES / CALC</span>
+        <button id="pad-tab" type="button" title="NOTES / CALC: the drafter's own pad, with its calculator" aria-expanded="false">NOTES / CALC</button>
       </span>
     </nav>
     <main id="stage">
@@ -662,7 +665,7 @@
            on the same five pages, under the drafter's own keys, and SAVE AS
            TXT / OPEN TXT in the drafter's file format. TURTLE stays in the
            drafter, where it draws. -->
-      <aside id="pad" aria-label="Notepad" hidden>
+      <aside id="pad" aria-label="Notes / Calc" hidden>
         <div class="np-head">
           <span class="np-tabs" role="tablist">
             <button type="button" class="np-tab" data-pad-tab="notes" role="tab" aria-selected="true">NOTES</button>
