@@ -60,3 +60,17 @@ test('the partition just in front of the fridge hides it', async ({ page }) => {
   const got = await fixtures(page, FILE([PARTITION]));
   expect((got || []).find(f => f.id === 'fridge')).toBeUndefined();
 });
+
+// THE EDGE OF WHAT A WALL HIDES (jb, 3 Dec 2026, TIMBER S4: "the island top
+// counter two tiny lines poking past into the 'stair landing room'"). Things
+// are looked at every 2" across, and the edge of what showed was left on
+// that grid -- up to 2" past the end of the wall hiding the rest.
+test('what shows of a fixture starts where the wall in front of it ends, not on the 2" grid', async ({ page }) => {
+  const END = -18.83;
+  const stub = wall('stub', P(-20, -9), P(END, -9), 3, 'plan', { wallType: 'stud_2x4' });
+  const got = await fixtures(page, FILE([stub]));
+  const fridge = (got || []).find(f => f.id === 'fridge');
+  expect(fridge, 'half of it still shows').toBeTruthy();
+  expect(fridge.spans.length).toBe(1);
+  expect(Math.abs(fridge.spans[0][0] - END)).toBeLessThan(0.01);
+});

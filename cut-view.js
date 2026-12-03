@@ -4599,16 +4599,32 @@ if (!window.DraftCutView) {
   const SEEN_STEP_FT = 2 / 12;
   function seenSpans(cut, axis, dir, uLo, uHi, depth, blocked) {
     const u0 = cut.startPt.x * axis.x + cut.startPt.z * axis.z;
+    const at = u => ({ x: cut.startPt.x + axis.x * (u - u0) - dir.x * depth, z: cut.startPt.z + axis.z * (u - u0) - dir.z * depth });
+    const hidden = u => blocked(at(u), depth);
     const n = Math.max(3, Math.ceil((uHi - uLo) / SEEN_STEP_FT));
     const step = (uHi - uLo) / n;
+    const mids = Array.from({ length: n }, (_, i) => uLo + (i + 0.5) * step);
+    const shut = mids.map(hidden);
+    // WHERE A WALL'S END FALLS BETWEEN TWO LOOKS, the edge is found to a
+    // hundredth of an inch, not left on the 2" grid (jb, 3 Dec 2026, TIMBER
+    // S4: "the island top counter two tiny lines poking past into the 'stair
+    // landing room'" -- the counter ran up to 2" past the partition's end).
+    const edge = (a, b, aShut) => {
+      for (let k = 0; k < 14; k += 1) {
+        const m = (a + b) / 2;
+        if (hidden(m) === aShut) a = m; else b = m;
+      }
+      return (a + b) / 2;
+    };
     const spans = [];
+    let open = null;
     for (let i = 0; i < n; i += 1) {
-      const u = uLo + (i + 0.5) * step;
-      const pt = { x: cut.startPt.x + axis.x * (u - u0) - dir.x * depth, z: cut.startPt.z + axis.z * (u - u0) - dir.z * depth };
-      if (blocked(pt, depth)) continue;
-      const lo = uLo + i * step, hi = lo + step;
-      const last = spans[spans.length - 1];
-      if (last && Math.abs(last.hi - lo) < 1e-9) last.hi = hi; else spans.push({ lo, hi });
+      if (shut[i]) continue;
+      if (open == null) open = i === 0 ? uLo : edge(mids[i - 1], mids[i], true);
+      if (i === n - 1 || shut[i + 1]) {
+        spans.push({ lo: open, hi: i === n - 1 ? uHi : edge(mids[i], mids[i + 1], false) });
+        open = null;
+      }
     }
     return spans;
   }
