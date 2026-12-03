@@ -52,7 +52,8 @@
   const STEP_UP = 1.0;          // a stair's rise, with room to spare
   const STEP_UP_GROUND = 3.0;   // from grade, up through a door with no steps drawn
   const STEP_DOWN = 3.0;        // the most you go down in one step; more is a rail
-  const WALK_FPS = 4.5;         // feet a second
+  // jb, 3 Dec 2026: "walk about 25% faster" (was 4.5).
+  const WALK_FPS = 5.6;         // feet a second
   const RUN_FPS = 11;
   const TURN_DPS = 100;         // degrees a second on the arrow keys
   // jb, 29 Nov 2026: "can it also cause the guy to start turning in the
@@ -67,7 +68,10 @@
   // "i want to try to make it like a guy walking how he would turn": the
   // turn eases in over about half a second and eases out when you let go,
   // the way a person leans into a turn, rather than snapping round.
-  const PAD_TURN_DPS = 25;
+  // jb, 3 Dec 2026: "increase the spead of turning about 50% faster ...
+  // (i might want even faster)": 25 -> 37.5, easing kept. This one number
+  // sets how fast the pad turns you, right over.
+  const PAD_TURN_DPS = 37.5;
   const PAD_TURN_EASE = 0.35;   // seconds for the turn to come most of the way up to speed
   // jb, 30 Nov 2026: "for the joystick, he can only go FORWARD and BACKWARD,
   // if he presses to the side he will slow down and start to turn (in spot,
