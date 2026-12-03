@@ -118,6 +118,8 @@
       }
       state.lastDrawn = state.painter.render(state.camera, LOOK, size);
       state.frames += 1;
+      // The spot is remembered for next time (spot-memory.js).
+      if (!EMBED && window.DraftViewerSpots) window.DraftViewerSpots.seen(state.camera);
       if (EMBED) toParent({ type: 'draft-viewer-camera', camera: state.camera });
       document.body.dataset.frames = String(state.frames);
     });
@@ -239,10 +241,13 @@
     state.counts = built.counts;
     state.stack = built.stack;
     state.name = name || 'drawing';
-    state.camera = withLens(window.DraftViewerCamera.fit(built.bounds));
     state.bounds = built.bounds;
     state.dirt = built.dirt || null;
     state.groups = built.groups || [];
+    // Back where this house was last turned round to (spot-memory.js), or
+    // the whole house in the window.
+    const kept = !EMBED && window.DraftViewerSpots ? window.DraftViewerSpots.drone(state) : null;
+    state.camera = kept ? withLens(kept) : home(false);
     state.hidden = new Set();
     showLevelChips();
     applyView();
@@ -278,7 +283,7 @@
     // The EXPORT panel floats over the stage: presses on it are its own.
     // So is the view-button bar on a sheet (?embed=1), the NOTEPAD, its
     // tab, the bone at the foot, and the WALK thumb pad.
-    const onPanel = e => !!(e.target.closest && e.target.closest('.panel, #embed-bar, #pad, #pad-tab, #bone-foot, #walk, #walk-pad'));
+    const onPanel = e => !!(e.target.closest && e.target.closest('.panel, #embed-bar, #pad, #pad-tab, #bone-foot, #walk, #walk-reset, #walk-pad'));
     stage.addEventListener('contextmenu', e => { if (!onPanel(e)) e.preventDefault(); });
     stage.addEventListener('pointerdown', e => {
       if (!state.camera || onPanel(e)) return;
@@ -343,6 +348,15 @@
     }));
     state.camera = withLens(window.DraftViewerCamera.fit({ lo, hi }));
     redraw();
+  }
+
+  // Where a house starts: the whole of it (grass and all) in the window,
+  // as it first opens. RESET (spot-memory.js) comes back here.
+  function home(draw = true) {
+    if (!state.bounds) return state.camera;
+    state.camera = withLens(window.DraftViewerCamera.fit(state.bounds));
+    if (draw) redraw();
+    return state.camera;
   }
 
   // The camera FIT and a newly opened house get, at the LENS chosen: pulled
@@ -837,7 +851,7 @@
     }
   }
 
-  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, redraw, applyView, exportFile, savePrint, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
+  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, redraw, applyView, exportFile, savePrint, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

@@ -423,6 +423,30 @@
     return { ...at, yaw: F.yaw, door: null };
   }
 
+  // ── BACK WHERE YOU LEFT OFF (jb, 3 Dec 2026) ───────────────────────────
+  //
+  // "save the location of a user so if they leave and come back they will
+  // be in the same location": WALK puts you back where you last stood in
+  // this house, looking the same way (spot-memory.js keeps it). The spot
+  // must still be on the house: standing on a floor, a stair or the ground
+  // (or out past the grass, within reach of the house). A house redrawn
+  // since, with no floor there now, starts you out front instead.
+  const REACH_FT = 150;
+  function keptSpot() {
+    const S = window.DraftViewerSpots;
+    const s = S && S.walk(V().state);
+    if (!s) return null;
+    const b = V().state.bounds;
+    if (b && (s.x < b.lo.x - REACH_FT || s.x > b.hi.x + REACH_FT || s.z < b.lo.z - REACH_FT || s.z > b.hi.z + REACH_FT)) return null;
+    const under = floorAt(s.x, s.z, s.feet, STEP_UP_GROUND);
+    const pitch = Math.max(-80, Math.min(80, s.pitch));
+    if (under && !under.blocked && Math.abs(under.y - s.feet) <= STEP_UP_GROUND) {
+      return { x: s.x, y: under.y, z: s.z, kind: under.kind, group: under.group, yaw: s.yaw, pitch };
+    }
+    if (s.kind === 'ground') return { x: s.x, y: s.feet, z: s.z, kind: 'ground', group: 'ground', yaw: s.yaw, pitch };
+    return null;
+  }
+
   function start() {
     const v = V();
     if (!v.state.shown || !v.state.shown.length) return;
@@ -430,6 +454,15 @@
     v.closeOthers && v.closeOthers('');
     walker.orbit = v.state.camera;
     $('walk').classList.add('lit');
+    const at = keptSpot() || frontSpot();
+    walker.yaw = at.yaw;
+    standAt(at.x, at.y, at.z, at.kind, at.group);
+    if (at.pitch) { walker.pitch = at.pitch; show(); }
+  }
+
+  // RESET while walking (spot-memory.js): out front, facing the front door.
+  function startFront() {
+    if (!walker.on) return;
     const at = frontSpot();
     walker.yaw = at.yaw;
     standAt(at.x, at.y, at.z, at.kind, at.group);
@@ -590,7 +623,7 @@
 
     // The mouse: caught on the stage before the viewer's orbit drag.
     let drag = null;
-    const onUi = e => !!(e.target.closest && e.target.closest('.panel, #embed-bar, #pad, #pad-tab, #bone-foot, #walk, #walk-pad'));
+    const onUi = e => !!(e.target.closest && e.target.closest('.panel, #embed-bar, #pad, #pad-tab, #bone-foot, #walk, #walk-reset, #walk-pad'));
     stage.addEventListener('pointerdown', e => {
       if (!walker.on) return;
       if (onUi(e)) return;
@@ -665,7 +698,7 @@
 
   window.DraftViewerWalk = Object.freeze({
     EYE, RADIUS, STEP_UP, STEP_UP_GROUND,
-    start, stop, standAt, step, frontDoor, frontSpot, floorAt, wallsNear,
+    start, startFront, stop, standAt, step, keptSpot, frontDoor, frontSpot, floorAt, wallsNear,
     keys, walker, pad,
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

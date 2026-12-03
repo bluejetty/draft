@@ -321,6 +321,18 @@
       #walk .wm + .wm { border-left: 2px solid #0b1f38; }
       body:not([data-walking="1"]) #walk:not(:disabled) .wm-drone,
       body[data-walking="1"] #walk .wm-walk { background: var(--chip-lit); color: var(--chip-lit-ink); }
+      /* RESET beside WALK / DRONE (jb, 3 Dec 2026): forgets where this house
+         was left, walking and turning round, and goes back to the start.
+         spot-memory.js sets its left / top just right of WALK / DRONE (or
+         above it on a narrow picture). */
+      #walk-reset {
+        position: absolute; z-index: 6; left: 0; top: 0;
+        font-size: 13px; font-weight: 700; letter-spacing: 0.08em; white-space: nowrap;
+        padding: 6px 10px; border: 2px solid #0b1f38; border-radius: 6px;
+        box-shadow: 0 3px 10px rgba(0,0,0,0.35);
+      }
+      #walk-reset:disabled { opacity: 0.55; }
+      body[data-embed="1"] #walk-reset { display: none !important; }
       body[data-embed="1"] #pad, body[data-embed="1"] #bone-foot { display: none !important; }
       @media (max-width: 600px) {
         #bone-foot img { height: 38px; }
@@ -585,6 +597,7 @@
       </section>
       <!-- WALK / DRONE sits on the picture, beside the bone (jb, 30 Nov 2026): the lit word is the view in use, a press goes to the other. -->
       <button id="walk" type="button" aria-label="WALK / DRONE" title="WALK: walk through the house at eye height, starting out front facing the front door; W/S or the arrows walk and dragging looks round. DRONE: fly round the outside, drag to turn, wheel to zoom. Press to go back and forth (Esc goes back to DRONE)" disabled><span class="wm wm-walk">WALK</span><span class="wm wm-drone">DRONE</span></button>
+      <button id="walk-reset" type="button" aria-label="RESET" title="RESET: forget where you were in this house (walking and the drone) and go back to the start: out front facing the front door when walking, the whole house in the window otherwise" disabled>RESET</button>
       <button id="bone-foot" type="button" title="Your bones: take a photo or export the house"><img id="bone-art" src="../assets/bone-red.png" alt="BONES" /><span id="bone-count" aria-hidden="true"></span><span id="bone-say" hidden></span></button>
       <!-- THE NOTEPAD, the drafter's own (jb, 28 Nov 2026: "when it open make
            it look and act like the other one (yellow or blue) keep the text
@@ -706,6 +719,7 @@
     <script src="paint-webgl.js"></script>
     <script src="viewer.js"></script>
     <script src="walk.js"></script>
+    <script src="spot-memory.js"></script>
     <script src="lens.js"></script>
     <script src="walk-doors.js"></script>
     <script src="../calc-engine.js"></script>
