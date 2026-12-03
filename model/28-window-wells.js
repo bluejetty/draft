@@ -222,51 +222,10 @@
     c.strokeRect(t.x - 5, t.y - 5, 10, 10);
     c.restore();
   };
-  // THE FOOTING DRAIN TILE round the outside of the footing, on FOUNDATION
-  // (jb: "can we draw that pipe around the outside of the footing too"),
-  // with the footing's own outline (S-FOOTING).
-  const paintDrainTile = c => {
-    const FO = window.DraftFootingOutline;
-    const std = typeof layerStandardOf === 'function' ? layerStandardOf('S-FOOTING') : null;
-    const on = !wwOffBoard() && Number(activeLevelId()) === 1 && onActiveLevel().viewId === 'foundation'
-      && FO && FO.drainTileLines && !(std && std.visible === false);
-    const segs = on ? FO.drainTileLines({ walls: drawing?.walls || [], levelId: 1,
-      levelAssemblies: drawing?.levelAssemblies }, WWX().DEFAULTS.tileIn / 24) : [];
-    if (canvas && canvas.setAttribute) canvas.setAttribute('data-drain-tile', String(segs.length));
-    if (!segs.length) return;
-    const ink = skin['draw-wall-edge'] || skin['ink-primary'] || '#222';
-    c.save();
-    c.strokeStyle = ink;
-    c.globalAlpha = 0.8;
-    c.lineWidth = 1;
-    c.setLineDash([12, 3, 2, 3]);
-    let longest = null;
-    segs.forEach(sg => {
-      const a = toS(sg.start), b = toS(sg.end);
-      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      if (!longest || len > longest.len) longest = { a, b, len };
-    });
-    c.setLineDash([]);
-    // ONE NAME, along the longest run.
-    if (longest && longest.len > 160) {
-      const ang = Math.atan2(longest.b.y - longest.a.y, longest.b.x - longest.a.x);
-      const up = ang > Math.PI / 2 || ang < -Math.PI / 2 ? ang + Math.PI : ang;
-      c.translate((longest.a.x + longest.b.x) / 2, (longest.a.y + longest.b.y) / 2);
-      c.rotate(up);
-      c.font = '600 9px system-ui, sans-serif';
-      c.textAlign = 'center';
-      c.textBaseline = 'bottom';
-      c.globalAlpha = 1;
-      const label = `${wwInch(WWX().DEFAULTS.tileIn)} PERF. DRAIN TILE`;
-      c.lineWidth = 3;
-      c.strokeStyle = skin['surface-page'] || '#ffffff';
-      c.strokeText(label, 0, -3);
-      c.fillStyle = ink;
-      c.fillText(label, 0, -3);
-    }
-    c.restore();
-  };
+  // THE FOOTING DRAIN TILE is NOT drawn on any plan (jb, 3 Dec 2026: "don't
+  // show the drainage pipe in plan view ... good in sections and 3D, but
+  // confusing on the plan"). Sections still draw it beside each footing
+  // (cut-view.js); the window well's own drain stays on the plan.
   const wwGhostAt = at => {
     if (!at || !wwViewOk()) return null;
     const hit = wwHitAt(at);
@@ -277,7 +236,6 @@
   };
   const wwPaintAll = c => {
     if (!drawing) return;
-    paintDrainTile(c);
     const says = [];
     if (wwViewOk()) {
       wwSettleAll();

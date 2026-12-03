@@ -115,12 +115,12 @@ test('the well slides along its wall and catches a window\'s middle', async ({ p
   expect((await attr(page, 'data-window-wells'))[0].alongFt).toBeCloseTo(9, 4);
 });
 
-test('FOUNDATION shows the well and the 4" drain tile round the outside of the footing', async ({ page }) => {
+test('FOUNDATION shows the well but not the footing drain tile (sections only)', async ({ page }) => {
   await open(page, 'foundation', FIXTURE({ windowWells: [WELL] }));
   await centre(page);
   await expect.poll(() => attr(page, 'data-window-wells')).toHaveLength(1);
-  // The footing's outside outline is four runs; the tile follows it round.
-  expect(Number(await page.locator('#plan').getAttribute('data-drain-tile'))).toBe(4);
+  // jb 3 Dec: the footing drain tile is confusing on the plan; sections only.
+  expect(await page.locator('#plan').getAttribute('data-drain-tile')).toBeNull();
   await shot(page, '2-foundation-plan');
 });
 
