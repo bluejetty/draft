@@ -509,8 +509,9 @@
     // (jb, 2 Dec 2026: "how they are drawn on the foundation plan is how
     // they should look in the basement plan"). It drew the walls and left
     // their windows out, so a basement window read as two faint ticks.
+    const bands = windowUnitBands(fdnUnder.length ? [...shown, ...fdnUnder] : shown);
     openingsOn(fdnUnder.length ? [...shown, ...fdnUnder] : shown, true).forEach(({ opening, geometry }) =>
-      R.drawOpening2D(ctx, toS, opening, { geometry }, openingEnv()));
+      R.drawOpening2D(ctx, toS, opening, { geometry: unitIn(geometry, opening, bands) }, openingEnv()));
     paintStackedWindows(ctx, toS, fdnUnder.length ? [...shown, ...fdnUnder] : shown);
     paintTooBig(ctx, toS, shown);
     paintWindowSizes(ctx, toS, shown);
@@ -526,6 +527,34 @@
   //
   // Only asked when some window reaches past an ordinary wall's height, so
   // a drawing with none pays nothing.
+  // ── A BASEMENT WINDOW AS DEEP AS THE WALL OVER IT (jb, 3 Dec 2026) ───
+  // cut-view windowDepthBands: the unit stands in the main floor wall's
+  // plane, flush with it, and the rest of the concrete is the framed-out
+  // return. Only asked when a foundation wall shown has a window.
+  const windowUnitBands = shown => {
+    const CV = window.DraftCutView;
+    const ids = new Set(shown.filter(w => (w.view || 'plan') === 'foundation' || Number(w.levelId) === 1).map(w => String(w.id)));
+    if (!CV?.windowDepthBands || !ids.size
+      || !(drawing?.fenestrations || []).some(f => f.type === 'window' && ids.has(String(f.wallId)))) return null;
+    try {
+      const env = cutEnv();
+      const stack = CV.sectionLevelStack(env);
+      return stack ? CV.windowDepthBands(env, stack) : null;
+    } catch (e) { return null; }
+  };
+  const unitIn = (geometry, opening, bands) => {
+    const band = bands && opening.type === 'window' ? bands.get(String(opening.id)) : null;
+    const wall = geometry && geometry.wall;
+    if (!band || !wall) return geometry;
+    const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z, len = Math.hypot(dx, dz);
+    if (!(len > 1e-6)) return geometry;
+    const ux = dx / len, uz = dz / len, nx = -uz, nz = ux;
+    const [ga, gb] = geometry.glazing;
+    const along = p => (p.x - wall.start.x) * ux + (p.z - wall.start.z) * uz;
+    const mid = (band.lo + band.hi) / 2;
+    const at = t => ({ x: wall.start.x + ux * t + nx * mid, y: ga.y || 0, z: wall.start.z + uz * t + nz * mid });
+    return { ...geometry, unit: { glazing: [at(along(ga)), at(along(gb))], halfDepth: (band.hi - band.lo) / 2 } };
+  };
   const paintStackedWindows = (ctx, toS, shown) => {
     const CV = window.DraftCutView, G = window.DraftGeometry2D;
     if (!CV?.stackedWindowPieces || !G?.openingGeometry || !shown.length) return;

@@ -1050,6 +1050,81 @@ if (!window.DraftCutView) {
     return out;
   }
 
+  // ── A BASEMENT WINDOW IS AS DEEP AS THE WALL OVER IT (jb, 3 Dec 2026) ───
+  // "always have it sized for 2x6 ext wall if the upper floor is 2x6 ... in
+  // the basement too and frame around any extra depth needed ... have a
+  // ledge where the top is (but the window will carry through to the 2x6 up
+  // top and the glass will all line up)"; asked, "should be a flush window
+  // that is same width as main floor wall all the way down, extra in the
+  // basement framed out with a ledge", and a 2x4 wall over it gives a 2x4
+  // deep window. A window in a FOUNDATION wall with a wall standing over it
+  // on the storey above (the same tolerance as stackedWindowPieces) sits in
+  // that wall's body, flush with both its faces; the rest of the concrete's
+  // depth is the framed-out return round it, open to the basement.
+  // By window id: { lo, hi } across its own wall (feet along the wall's
+  // left-hand normal from its stored line, the measure wallFaceOffsets
+  // gives), with the wall's own faces as wallLo / wallHi, and the wall over
+  // it as `above`. Only where the wall over is thinner than the window's.
+  function windowDepthBands(env, stack) {
+    const out = new Map();
+    const fens = typeof env.fenestrations === 'function' ? env.fenestrations() || [] : [];
+    const windows = fens.filter(f => f && f.type === 'window' && f.width > 0);
+    if (!windows.length || !stack) return out;
+    const WT = window.DraftWallTypes, G = window.DraftGeometry2D;
+    const walls = (env.walls() || []).filter(w => w && w.start && w.end && !w.endCapOf);
+    const cache = {};
+    const geo = new Map();
+    const geoOf = w => {
+      if (geo.has(w)) return geo.get(w);
+      const dx = w.end.x - w.start.x, dz = w.end.z - w.start.z, len = Math.hypot(dx, dz);
+      let t = 0;
+      try { t = WT && WT.wallThicknessFt ? WT.wallThicknessFt(w) : 0; } catch (e) { t = 0; }
+      if (!(t > 0)) t = 5.5 / 12;
+      const faces = G && G.wallFaceOffsets ? G.wallFaceOffsets(w, t) : { startOff: -t / 2, endOff: t / 2 };
+      const it = len > SAME_POINT_FT ? { len, ux: dx / len, uz: dz / len, nx: -dz / len, nz: dx / len, t, faces,
+        span: stackWallSpanFt(env, stack, w, cache) } : null;
+      geo.set(w, it);
+      return it;
+    };
+    const isBasement = w => (w.view || 'plan') === 'foundation' || Number(w.levelId) === 1;
+    const byId = new Map(walls.map(w => [String(w.id), w]));
+    windows.forEach(f => {
+      const host = byId.get(String(f.wallId));
+      if (!host || !isBasement(host)) return;
+      const hi = geoOf(host);
+      if (!hi || !hi.span) return;
+      const hLo = Math.min(hi.faces.startOff, hi.faces.endOff), hHi = Math.max(hi.faces.startOff, hi.faces.endOff);
+      const hostMid = (hLo + hHi) / 2;
+      const c = { x: host.start.x + hi.ux * f.offset + hi.nx * hostMid, z: host.start.z + hi.uz * f.offset + hi.nz * hostMid };
+      let best = null;
+      walls.forEach(w => {
+        if (w === host || isBasement(w) || w.hoodOf || w.pony) return;
+        const wi = geoOf(w);
+        if (!wi || !wi.span) return;
+        if (Math.abs(wi.ux * hi.uz - wi.uz * hi.ux) > 0.02) return;
+        // The storey right over the basement: its floor at the concrete's
+        // top, give or take a floor band.
+        if (wi.span.floor < hi.span.top - SAME_POINT_FT || wi.span.floor - hi.span.top > BAND_REACH_FT) return;
+        // The window's middle falls on it, along.
+        const along = (c.x - w.start.x) * wi.ux + (c.z - w.start.z) * wi.uz;
+        if (along < -SAME_POINT_FT || along > wi.len + SAME_POINT_FT) return;
+        // Its body, across the window's wall.
+        const across = o => (w.start.x + wi.nx * o - host.start.x) * hi.nx + (w.start.z + wi.nz * o - host.start.z) * hi.nz;
+        const a = across(wi.faces.startOff), b = across(wi.faces.endOff);
+        const wLo = Math.min(a, b), wHi = Math.max(a, b);
+        const gap = Math.max(hLo - wHi, wLo - hHi, 0);
+        if (gap > Math.min(hi.t, wi.t) / 2 + SAME_POINT_FT) return;
+        const lo = Math.max(wLo, hLo), hi2 = Math.min(wHi, hHi);
+        if (!(hi2 - lo > 0.1)) return;
+        const miss = Math.abs(((wLo + wHi) / 2) - ((hLo + hHi) / 2));
+        if (!best || miss < best.miss) best = { lo, hi: hi2, miss, above: w };
+      });
+      if (!best || !(hHi - hLo - (best.hi - best.lo) > 0.05)) return;
+      out.set(String(f.id), { lo: best.lo, hi: best.hi, wallLo: hLo, wallHi: hHi, above: best.above });
+    });
+    return out;
+  }
+
   // How deep the buck shows in the top of the concrete at this plan point, in
   // FEET. Zero where the slab has caught up with the pour.
   function garageDoorOpeningFt(env, garage, pt) {
@@ -3879,6 +3954,8 @@ if (!window.DraftCutView) {
     // from the wall above -- the wall is open between its sill and head and
     // the window unit stands in it, as in a wall above. A piece that runs on
     // past this wall's top draws no head here: the wall above has it.
+    let depthBands = new Map();
+    try { depthBands = windowDepthBands(env, stack); } catch (e) { depthBands = new Map(); }
     fdnCrossings.forEach(c => {
       if (c.garage) return;
       const span = stackWallSpanFt(env, stack, c.wall, {});
@@ -3894,8 +3971,16 @@ if (!window.DraftCutView) {
       const bot = Math.max(span.floor + piece.sill, fdn.wallBottom + (Number(c.wall.baseHeight) || 0));
       const top = Math.min(span.floor + piece.head, span.top);
       if (top - bot < 0.05) return;
+      // As deep as the wall over it (windowDepthBands), on the cut.
+      const band = own ? depthBands.get(String(own.id)) : (piece.f ? depthBands.get(String(piece.f.id)) : null);
+      let depth = null;
+      if (band && band.wallHi - band.wallLo > 1e-6) {
+        const scale = c.width / (band.wallHi - band.wallLo), lowU = c.u - c.width / 2;
+        const toU = o => (c.sliceSign === -1 ? lowU + (band.wallHi - o) * scale : lowU + (o - band.wallLo) * scale);
+        depth = { u0: Math.min(toU(band.lo), toU(band.hi)), u1: Math.max(toU(band.lo), toU(band.hi)) };
+      }
       paintSectionWindow(ctx, X, Y, pxPerFt, c.u, c.width, bot, top, piece.hasSill, piece.hasHead, C, INK, ink,
-        { wallTop: span.top, wallFoot: fdn.wallBottom + (Number(c.wall.baseHeight) || 0) });
+        { wallTop: span.top, wallFoot: fdn.wallBottom + (Number(c.wall.baseHeight) || 0) }, depth);
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-drain-tile', JSON.stringify(sectionTileSays));
     // ── THE SLAB STOPS AT THE INSIDE FACE ────────────────────────────────
@@ -6740,7 +6825,7 @@ if (!window.DraftCutView) {
   // and under it, and the unit -- 2x6 frame members at head and sill (only
   // where this piece HAS them) reaching 1/2" past each face, two panes 1/2"
   // apart between. Used for the concrete and for a piece run into a wall.
-  function paintSectionWindow(ctx, X, Y, pxPerFt, u, width, bot, top, hasSill, hasHead, C, INK, ink, wall) {
+  function paintSectionWindow(ctx, X, Y, pxPerFt, u, width, bot, top, hasSill, hasHead, C, INK, ink, wall, depth) {
     const x = X(u - width / 2), wid = width * pxPerFt;
     ctx.save();
     ctx.setLineDash([]);
@@ -6752,9 +6837,32 @@ if (!window.DraftCutView) {
     if (bot > wall.wallFoot + SAME_POINT_FT) { ctx.moveTo(x, Y(bot)); ctx.lineTo(x + wid, Y(bot)); }
     ctx.stroke();
     ctx.fillStyle = C.face; ctx.lineWidth = 1;
-    const frameDeep = Math.max(6 / 12, width + 1 / 12);
+    // A BASEMENT WINDOW AS DEEP AS THE WALL OVER IT (jb, 3 Dec 2026,
+    // windowDepthBands): the unit stands in that wall's plane, flush with it,
+    // and the rest of the concrete's depth is the framed-out return, open to
+    // the basement up to the concrete's top, where the ledge is, the jamb of
+    // the return seen beyond the cut. `depth` is that plane on the cut,
+    // { u0, u1 }.
+    if (depth && depth.u1 - depth.u0 > 0.05) {
+      const ru0 = depth.u0 - (u - width / 2) > 0.01 ? u - width / 2 : depth.u1;
+      const ru1 = depth.u0 - (u - width / 2) > 0.01 ? depth.u0 : u + width / 2;
+      if (!hasHead && ru1 - ru0 > 0.01) {
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
+        ctx.beginPath(); ctx.moveTo(X(ru0), Y(top)); ctx.lineTo(X(ru1), Y(top)); ctx.stroke();
+        // And the return's jamb seen past the glass, light: the inside face
+        // of the unit up from the sill to the ledge.
+        ctx.strokeStyle = ink(0.35); ctx.lineWidth = 1;
+        const jx = depth.u0 - (u - width / 2) > 0.01 ? depth.u0 : depth.u1;
+        ctx.beginPath(); ctx.moveTo(X(jx), Y(top)); ctx.lineTo(X(jx), Y(bot)); ctx.stroke();
+        ctx.strokeStyle = INK;
+      }
+      u = (depth.u0 + depth.u1) / 2;
+      width = depth.u1 - depth.u0;
+    }
+    const frameDeep = depth ? width : Math.max(6 / 12, width + 1 / 12);
     const fx = X(u - frameDeep / 2), fw = frameDeep * pxPerFt;
     const frameThick = (2 / 12) * pxPerFt;
+    ctx.lineWidth = 1;
     if (hasHead) { ctx.fillRect(fx, Y(top), fw, frameThick); ctx.strokeRect(fx, Y(top), fw, frameThick); }
     if (hasSill) { ctx.fillRect(fx, Y(bot + 2 / 12), fw, frameThick); ctx.strokeRect(fx, Y(bot + 2 / 12), fw, frameThick); }
     const glassTop = top - (hasHead ? 2 / 12 : 0), glassBottom = bot + (hasSill ? 2 / 12 : 0);
@@ -13727,6 +13835,7 @@ if (!window.DraftCutView) {
     doorPoint,
     stackWallSpanFt,
     stackedWindowPieces,
+    windowDepthBands,
     windowSillFt,
     sameGarageBody,
     gradeFromBearing,
