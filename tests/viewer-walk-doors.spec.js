@@ -68,8 +68,9 @@ for (const painter of ['plain', 'webgl']) {
     expect(l.z1 - l.z0).toBeLessThan(0.05);
     expect(l.z0).toBeCloseTo(21.17, 1);
     expect(l.shown).toBe(true);
-    // Through it into the house: still open while you are by it.
-    const through = await walkFor(p, 1.5);
+    // Through it into the house: still open while you are by it. (1.2 s at
+    // the 5.6 ft/s walk of 3 Dec 2026 goes as far as 1.5 s did at 4.5.)
+    const through = await walkFor(p, 1.2);
     expect(through.x).toBeLessThan(8.77 - 1);
     expect((await leaf(p)).k).toBe(1);
     // On and away into the house: it shuts behind you.

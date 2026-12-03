@@ -152,11 +152,12 @@ test('the thumb pad walks forward and back only: a bit to the side turns you as 
   // jb, 30 Nov 2026: "he can only go FORWARD and BACKWARD, if he presses to
   // the side he will slow down and start to turn (in spot, not advancing)".
   // Right over: no step at all, a turn on the spot, easing in like a person
-  // leaning into a turn (about 17 degrees in the first second).
+  // leaning into a turn (about 25 degrees in the first second since jb's
+  // 3 Dec "about 50% faster"; was about 17).
   const over = await run(1, 0, 1);
   expect(Math.hypot(over.x, over.z - 8)).toBeLessThan(0.01);
-  expect(over.yaw).toBeLessThan(-10);
-  expect(over.yaw).toBeGreaterThan(-20);
+  expect(over.yaw).toBeLessThan(-20);
+  expect(over.yaw).toBeGreaterThan(-30);
   // Right over with a touch forward: as good as on the spot.
   const nearly = await run(0.97, -0.24, 1);
   expect(Math.hypot(nearly.x, nearly.z - 8)).toBeLessThan(0.2);
