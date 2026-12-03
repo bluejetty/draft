@@ -1219,7 +1219,7 @@ const MUTATIONS = [
   ['the sheet keeps its own beam rows',
     'layout-plan.js', c => c.replace('.filter(dimension => !ownBeamRow(dimension))', '')],
   ['the frame leaves the borrowed rows out',
-    'layout-plan.js', c => c.replace('const under = structureUnder(saved, levelId);\n    if (under) {', 'const under = null;\n    if (under) {')],
+    'layout-plan.js', c => c.replace('const under = dims ? structureUnder(saved, levelId) : null;\n    if (under) {', 'const under = null;\n    if (under) {')],
   ['the walls plan shows no posts',
     'layout-plan.js', c => c.replace(": planPosts ? only(of('columns')).concat(planPosts) : only(of('columns')),", ": only(of('columns')),")],
   ['a listing shows the posts',

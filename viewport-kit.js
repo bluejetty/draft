@@ -6,7 +6,8 @@
 // the answers moved here and both pages read the one copy. A scale added to
 // the list, or a layer row added to SHOW LAYERS, reaches both sheets at once.
 //
-// Pure data and two string helpers: no DOM, no drawing, nothing to load first.
+// Pure data, string helpers and rectangle sums: no DOM, no drawing,
+// nothing to load first.
 (() => {
   // ARCHITECTURAL SCALES, label and paper inches per FOOT (pif).
   const SCALES = Object.freeze([
@@ -137,5 +138,54 @@
   // handed cannot change what the other page is handed next.
   const layerGroups = () => JSON.parse(JSON.stringify(LAYER_GROUPS));
 
-  window.DraftViewportKit = Object.freeze({ SCALES, scaleLabelOf, parseScale, layerGroups });
+  // ── HANDLING A VIEWPORT'S WINDOW ─────────────────────────────────────
+  //
+  // ONE FEEL ON BOTH SHEETS (jb, 3 Dec 2026: "the viewports in the real
+  // estate area are hard to manipulate can you make them like the
+  // construction viewports"). CONSTRUCTION LAYOUT worked these out first
+  // (jb, 10 Nov: grab the outside line to MOVE the window, the inside to PAN
+  // the drawing in it, eight grips to size it); the answers live here so the
+  // REAL ESTATE PLAN cannot drift from them. A rect is { x, y, w, h } in
+  // whatever units the page measures in; reaches and bands are given in the
+  // same units.
+  //
+  // The move band along a border, in SCREEN pixels either side of the line;
+  // a finger gets a wider band than a mouse, since it cannot see a cursor.
+  const EDGE_BAND_PX = 7;
+  const EDGE_BAND_TOUCH_PX = 16;
+  const bandPx = pointerType => (pointerType === 'touch' ? EDGE_BAND_TOUCH_PX : EDGE_BAND_PX);
+  const GRIP_CURSORS = Object.freeze({ n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize',
+    nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' });
+
+  // THE EIGHT GRIPS: the corners move two sides, the edge middles one. A
+  // window that must keep its shape (a logo) has the corners only.
+  const handlesOf = (r, { cornersOnly = false } = {}) => {
+    const xs = { w: r.x, m: r.x + r.w / 2, e: r.x + r.w };
+    const ys = { n: r.y, m: r.y + r.h / 2, s: r.y + r.h };
+    const all = [
+      ['nw', xs.w, ys.n], ['n', xs.m, ys.n], ['ne', xs.e, ys.n], ['e', xs.e, ys.m],
+      ['se', xs.e, ys.s], ['s', xs.m, ys.s], ['sw', xs.w, ys.s], ['w', xs.w, ys.m],
+    ].map(([handle, x, y]) => ({ handle, x, y }));
+    return cornersOnly ? all.filter(g => g.handle.length === 2) : all;
+  };
+  // The grip under a point, within `reach` either way.
+  const handleAt = (r, pt, reach, opts) => handlesOf(r, opts)
+    .find(g => Math.abs(g.x - pt.x) <= reach && Math.abs(g.y - pt.y) <= reach) || null;
+  // ON THE BORDER: within `band` of any of the four sides.
+  const onEdge = (r, pt, band) =>
+    Math.abs(pt.x - r.x) <= band || Math.abs(pt.x - (r.x + r.w)) <= band
+    || Math.abs(pt.y - r.y) <= band || Math.abs(pt.y - (r.y + r.h)) <= band;
+  // A GRIP DRAGGED: the sides it names follow the hand, the others stay put,
+  // and no side passes the one across from it closer than `min`.
+  const resizeRect = (from, handle, dx, dy, min = 0) => {
+    let x0 = from.x, x1 = from.x + from.w, y0 = from.y, y1 = from.y + from.h;
+    if (handle.includes('w')) x0 = Math.min(x0 + dx, x1 - min);
+    if (handle.includes('e')) x1 = Math.max(x1 + dx, x0 + min);
+    if (handle.includes('n')) y0 = Math.min(y0 + dy, y1 - min);
+    if (handle.includes('s')) y1 = Math.max(y1 + dy, y0 + min);
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  };
+
+  window.DraftViewportKit = Object.freeze({ SCALES, scaleLabelOf, parseScale, layerGroups,
+    EDGE_BAND_PX, EDGE_BAND_TOUCH_PX, bandPx, GRIP_CURSORS, handlesOf, handleAt, onEdge, resizeRect });
 })();

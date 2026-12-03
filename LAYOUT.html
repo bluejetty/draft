@@ -1320,10 +1320,9 @@ const VIEWPORT_TITLE_GAP_IN = 4 / PRINT_PX_PER_IN;
 // The move band along a viewport's border, in screen pixels either side of
 // the line; inside it the drag MOVES the window, inside the body it PANS the
 // drawing (jb, 10 Nov). A finger gets a wider band than a mouse.
-const EDGE_BAND_PX = 7;
-const EDGE_BAND_TOUCH_PX = 16;
-const GRIP_CURSORS = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize',
-  nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' };
+// The numbers, the grips and the border test live in viewport-kit.js, which
+// the REAL ESTATE PLAN reads too (jb, 3 Dec 2026), so both sheets handle alike.
+const GRIP_CURSORS = window.DraftViewportKit.GRIP_CURSORS;
 
 // Architectural scales: label, paperInchesPerFoot -- shared with the REAL
 // ESTATE PLAN through viewport-kit.js, so the two sheets offer one list.
@@ -2773,12 +2772,8 @@ class Component extends PageLogic {
   // corners move two sides, the edge middles one.
   _cropHandlesIn(viewport) {
     const r = this._viewportRectIn(viewport);
-    const xs = { w: r.xIn, m: r.xIn + r.wIn / 2, e: r.xIn + r.wIn };
-    const ys = { n: r.yIn, m: r.yIn + r.hIn / 2, s: r.yIn + r.hIn };
-    return [
-      ['nw', xs.w, ys.n], ['n', xs.m, ys.n], ['ne', xs.e, ys.n], ['e', xs.e, ys.m],
-      ['se', xs.e, ys.s], ['s', xs.m, ys.s], ['sw', xs.w, ys.s], ['w', xs.w, ys.m],
-    ].map(([handle, xIn, yIn]) => ({ handle, xIn, yIn }));
+    return window.DraftViewportKit.handlesOf({ x: r.xIn, y: r.yIn, w: r.wIn, h: r.hIn })
+      .map(g => ({ handle: g.handle, xIn: g.x, yIn: g.y }));
   }
 
   // Which grip is under a sheet point, within a few screen pixels.
@@ -2802,12 +2797,10 @@ class Component extends PageLogic {
   // A schedule is a table with nothing behind it to pan, so its body moves.
   _viewportEdgeAt(viewport, ptIn, e) {
     if (isSchedule(viewport) || isView3d(viewport)) return true;
-    const px = e && e.pointerType === 'touch' ? EDGE_BAND_TOUCH_PX : EDGE_BAND_PX;
-    const band = px / (this.state.zoom || 1);
+    const kit = window.DraftViewportKit;
+    const band = kit.bandPx(e && e.pointerType) / (this.state.zoom || 1);
     const r = this._viewportRectIn(viewport);
-    const nearX = Math.abs(ptIn.xIn - r.xIn) <= band || Math.abs(ptIn.xIn - (r.xIn + r.wIn)) <= band;
-    const nearY = Math.abs(ptIn.yIn - r.yIn) <= band || Math.abs(ptIn.yIn - (r.yIn + r.hIn)) <= band;
-    return nearX || nearY;
+    return kit.onEdge({ x: r.xIn, y: r.yIn, w: r.wIn, h: r.hIn }, { x: ptIn.xIn, y: ptIn.yIn }, band);
   }
 
   // What the pointer would do if it pressed here: the resize arrow over a

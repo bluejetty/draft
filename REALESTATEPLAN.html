@@ -327,6 +327,14 @@
           <label for="paper">Paper</label>
           <select id="paper"></select>
         </div>
+        <!-- THE STARTING LAYOUT (jb, 3 Dec 2026: "i'm going to change the
+             initial positions and scales"): arrange one sheet, save it, and
+             every drawing not yet arranged opens that way. Kept in COMPANY
+             STANDARDS beside the company lines. -->
+        <button type="button" id="rp-save-start" class="rail-btn" disabled
+          title="Every drawing not yet arranged opens with this sheet's viewports, places and scales">SAVE AS STARTING LAYOUT</button>
+        <button type="button" id="rp-use-start" class="rail-btn" hidden
+          title="Put this drawing's sheet back to the saved starting layout (UNDO brings this one back)">USE STARTING LAYOUT</button>
         <button type="button" id="rp-print" class="rail-btn" disabled>PRINT</button>
         <button type="button" id="rp-pdf" class="rail-btn" disabled>SAVE PDF</button>
         <p class="empty" id="note"></p>
@@ -393,9 +401,16 @@
       //   areas   the FLOOR AREAS box
       //   logo    markId (titleblock.js marks: shipped + COMPANY STANDARDS)
       //   text    lines [{ role, text, on }]  -- the company box
-      // A plan at a named scale HUGS its drawing (jb: "hug"): its w and h are
-      // the plan's own size at that scale, worked out, not kept.
+      //   plan    look {x, z}: the model point at the window's middle (none =
+      //           the drawing's middle), moved by panning inside the window
+      // THE WINDOW AND THE DRAWING ARE TWO THINGS (jb, 3 Dec 2026: "make them
+      // like the construction viewports"): x, y, w, h are the window, always;
+      // a scale draws the plan bigger or smaller inside it and never resizes
+      // it. (Version 1 sheets made a scaled plan's box HUG the plan, which
+      // ran it off the paper with no grips to bring it back; they open with
+      // the hug size taken once as the window, kept on the paper.)
       const RECORD_KEY = 'realEstatePlan';
+      const RECORD_V = 2;
       const KINDS = ['plan', 'view3d', 'areas', 'logo', 'text'];
       const HUG_PAD_IN = 0.12;
       const LABEL_IN = 0.22;
@@ -428,6 +443,9 @@
           if (it.kind === 'plan') {
             item.levelId = it.levelId;
             item.pif = Number(it.pif) > 0 ? Number(it.pif) : null;
+            if (it.look && Number.isFinite(Number(it.look.x)) && Number.isFinite(Number(it.look.z))) {
+              item.look = { x: Number(it.look.x), z: Number(it.look.z) };
+            }
             const off = Array.isArray(it.layersOff) ? it.layersOff.map(String).filter(Boolean) : [];
             if (off.length) item.layersOff = [...new Set(off)];
           }
@@ -447,7 +465,8 @@
           return out;
         }, []);
         const paperId = PAPERS.some(p => p.id === rec.paper) ? rec.paper : PAPERS[0].id;
-        return { paper: paperId, items, nextId: Math.max(1, Math.floor(finite(rec.nextId, 1))) };
+        return { v: Math.max(1, Math.floor(finite(rec.v, 1))), paper: paperId, items,
+          nextId: Math.max(1, Math.floor(finite(rec.nextId, 1))) };
       };
 
       const load = async () => {
@@ -564,24 +583,25 @@
       const items = () => (sheet ? sheet.items : autoItems());
       const itemById = id => items().find(it => it.id === id) || null;
 
+      // WHAT A LISTING PLAN TAKES IN: what it draws, and it draws no
+      // dimensions, so none are measured (a stray hand dimension far off the
+      // house made the whole plan a smudge -- jb's TIMBER, 3 Dec 2026).
+      const boundsOf = levelId => (drawing ? LP.planBounds(drawing, levelId, { dims: false }) : null);
       // A PLAN AT A NAMED SCALE, ITS OWN SIZE: the drawing's extent at that
-      // scale, a little paper round it and its title line under it.
-      const hugSize = item => {
-        const bounds = drawing ? LP.planBounds(drawing, item.levelId) : null;
+      // scale, a little paper round it and its title line under it. What
+      // FIT WINDOW sizes the window to, never bigger than the paper.
+      const fitSize = item => {
+        const bounds = boundsOf(item.levelId);
         if (!bounds || !(item.pif > 0)) return null;
         return {
-          w: Math.max(1, bounds.maxX - bounds.minX) * item.pif + HUG_PAD_IN * 2,
-          h: Math.max(1, bounds.maxZ - bounds.minZ) * item.pif + HUG_PAD_IN * 2 + LABEL_IN,
+          w: Math.min(paper.w, Math.max(1, bounds.maxX - bounds.minX) * item.pif + HUG_PAD_IN * 2),
+          h: Math.min(paper.h, Math.max(1, bounds.maxZ - bounds.minZ) * item.pif + HUG_PAD_IN * 2 + LABEL_IN),
         };
       };
-      const boxIn = item => {
-        if (item.kind === 'plan' && item.pif > 0) {
-          const size = hugSize(item);
-          if (size) return { x: item.x, y: item.y, ...size };
-        }
-        return { x: item.x, y: item.y, w: item.w, h: item.h };
-      };
-      const resizable = item => !(item.kind === 'plan' && item.pif > 0);
+      const boxIn = item => ({ x: item.x, y: item.y, w: item.w, h: item.h });
+      // EVERY WINDOW SIZES BY ITS GRIPS; a logo by its corners only, so it
+      // keeps its shape.
+      const cornersOnly = item => item.kind === 'logo';
 
       // ── THE AREAS ─────────────────────────────────────────────────────
       //
@@ -718,30 +738,33 @@
       // it. A listing plan is not measured off, so FIT is still where a new
       // one starts; a named scale is there for the drafter who wants the two
       // floors to read the same size.
-      const drawPlanIn = (ctx, item, box, k) => {
+      // WHERE A PLAN SITS IN ITS WINDOW: pixels per foot, and the model point
+      // at the window's middle (its `look`, moved by panning; else the
+      // drawing's middle). The window never follows the scale.
+      const planView = (item, box, k) => {
         // FRAMED OVER WHAT IS DRAWN, NOT OVER THE WALLS: `planBounds` is the
         // answer layout-plan.js wrote for exactly this -- walls with their
-        // thickness, plus lines, floors, roofs, outlines and dimensions,
-        // measured rather than allowed for.
-        const bounds = LP.planBounds(drawing, item.levelId);
-        if (!bounds) return;
+        // thickness, plus lines, floors, roofs and outlines, measured rather
+        // than allowed for.
+        const bounds = boundsOf(item.levelId);
+        if (!bounds) return null;
         const spanX = Math.max(1, bounds.maxX - bounds.minX);
         const spanZ = Math.max(1, bounds.maxZ - bounds.minZ);
-        let scale, ox, oy;
-        if (item.pif > 0) {
-          scale = item.pif * k;
-          const labelPx = LABEL_IN * k;
-          ox = box.x + (box.w - spanX * scale) / 2 - bounds.minX * scale;
-          oy = box.y + (box.h - labelPx - spanZ * scale) / 2 - bounds.minZ * scale;
-        } else {
-          // NO ROOM KEPT FOR DIMENSION STRINGS: there are none on a listing
-          // (Movie, 1 Oct: "on REAL ESTATE LAYOUTS we should NOT show the
-          // dimensions at all").
-          const pad = 14;
-          scale = Math.min((box.w - pad * 2) / spanX, (box.h - pad * 2 - 14) / spanZ);
-          ox = box.x + (box.w - spanX * scale) / 2 - bounds.minX * scale;
-          oy = box.y + (box.h - 14 - spanZ * scale) / 2 - bounds.minZ * scale;
-        }
+        // NO ROOM KEPT FOR DIMENSION STRINGS: there are none on a listing
+        // (Movie, 1 Oct: "on REAL ESTATE LAYOUTS we should NOT show the
+        // dimensions at all").
+        const pad = 14;
+        const labelPx = item.pif > 0 ? LABEL_IN * k : 14;
+        const scale = item.pif > 0 ? item.pif * k
+          : Math.max(1e-3, Math.min((box.w - pad * 2) / spanX, (box.h - pad * 2 - 14) / spanZ));
+        const cx = item.look ? item.look.x : (bounds.minX + bounds.maxX) / 2;
+        const cz = item.look ? item.look.z : (bounds.minZ + bounds.maxZ) / 2;
+        return { scale, cx, cz, ox: box.x + box.w / 2 - cx * scale, oy: box.y + (box.h - labelPx) / 2 - cz * scale };
+      };
+      const drawPlanIn = (ctx, item, box, k) => {
+        const view = planView(item, box, k);
+        if (!view) return;
+        const { scale, ox, oy } = view;
         const toS = pt => ({ x: ox + pt.x * scale, y: oy + pt.z * scale });
         ctx.save();
         ctx.beginPath();
@@ -832,6 +855,58 @@
         const pkg = manager.createPackage('standards', active?.name || 'COMPANY STANDARDS', { model: { companyInfo: info } });
         manager.saveActive(pkg);
       };
+      // ── THE STARTING LAYOUT ───────────────────────────────────────────
+      // A sheet saved into COMPANY STANDARDS (`realEstateStart`) that every
+      // drawing with no arrangement of its own opens on. Plans come by level,
+      // so a level this drawing has no plan on is left off; a 3D view starts
+      // from its preset, since a turned camera belongs to one house.
+      const readStart = () => {
+        const kept = window.DraftProfileManager?.getActive('standards')?.content?.model?.realEstateStart;
+        return kept ? normaliseRecord(kept) : null;
+      };
+      const startSheet = () => {
+        const start = readStart();
+        if (!start || !drawing) return null;
+        const have = new Map(planLevels().map(level => [String(level.id), level]));
+        const keep = start.items.filter(it => it.kind !== 'plan' || have.has(String(it.levelId))).map(it => {
+          const out = { ...it };
+          if (it.kind === 'plan') { const level = have.get(String(it.levelId)); out.label = level.name || `LEVEL ${level.id}`; }
+          if (it.kind === 'view3d') out.camera = null;
+          return out;
+        });
+        return { v: RECORD_V, paper: start.paper, items: keep, nextId: start.nextId };
+      };
+      const saveStart = () => {
+        const manager = window.DraftProfileManager;
+        if (!manager || !drawing) return;
+        freeze();
+        const rec = JSON.parse(JSON.stringify(sheet));
+        rec.items.forEach(it => { if (it.kind === 'view3d') it.camera = null; });
+        rec.v = RECORD_V;
+        const active = manager.getActive('standards');
+        manager.saveActive(manager.createPackage('standards', active?.name || 'COMPANY STANDARDS',
+          { model: { realEstateStart: rec } }));
+        persist();
+        refresh();
+        say('Saved as the starting layout: drawings not yet arranged open this way.');
+      };
+      const useStart = () => {
+        const next = startSheet();
+        if (!next) return;
+        change('Sheet put back to the starting layout — UNDO brings yours back.', () => {
+          sheet = next;
+          paper = PAPERS.find(p => p.id === sheet.paper) || PAPERS[0];
+          paperSel.value = paper.id;
+          sheet.items.forEach(clampIn);
+        }, { arrange: false });
+        selectedId = null;
+        refresh();
+      };
+      const syncStartButtons = () => {
+        document.getElementById('rp-save-start').disabled = !drawing;
+        document.getElementById('rp-use-start').hidden = !drawing || !readStart();
+      };
+
       const drawCompany = (ctx, item, box) => {
         const skin = window.__rpSkin;
         const lines = (item.lines || []).filter(l => l.on && l.text.trim());
@@ -1073,7 +1148,7 @@
       const freeze = () => {
         if (sheet) return;
         const kept = autoItems().map(it => normaliseRecord({ items: [it] }).items[0]);
-        sheet = { paper: paper.id, items: kept, nextId: 1 };
+        sheet = { v: RECORD_V, paper: paper.id, items: kept, nextId: 1 };
         autoTicks = new Map();
       };
       const refresh = () => {
@@ -1082,6 +1157,7 @@
         syncResetButton();
         syncUndo();
         paintPrintButtons();
+        syncStartButtons();
         if (card.item && !itemById(card.item)) closeCard();
         else if (card.item && !card.typing) paintCard();
       };
@@ -1258,10 +1334,21 @@
         return made;
       };
       // Kept on the paper: an item can hang over the margin, never off it.
+      // NEVER BIGGER THAN THE PAPER EITHER, so its grips stay in reach (jb,
+      // 3 Dec 2026: "the boxes too big don't seem obvious how to reduce
+      // size"). A logo shrinks to fit keeping its shape.
       const clampIn = item => {
-        const b = boxIn(item);
-        item.x = Math.min(Math.max(item.x, 0), Math.max(0, paper.w - b.w));
-        item.y = Math.min(Math.max(item.y, 0), Math.max(0, paper.h - b.h));
+        if (item.w > paper.w || item.h > paper.h) {
+          if (item.kind === 'logo') {
+            const s = Math.min(paper.w / item.w, paper.h / item.h);
+            item.w *= s; item.h *= s;
+          } else {
+            item.w = Math.min(item.w, paper.w);
+            item.h = Math.min(item.h, paper.h);
+          }
+        }
+        item.x = Math.min(Math.max(item.x, 0), Math.max(0, paper.w - item.w));
+        item.y = Math.min(Math.max(item.y, 0), Math.max(0, paper.h - item.h));
       };
 
       // ── MENUS ─────────────────────────────────────────────────────────
@@ -1282,6 +1369,8 @@
           b.textContent = entry.label;
           b.dataset.menuItem = entry.id;
           if (entry.danger) b.className = 'danger';
+          if (entry.title) b.title = entry.title;
+          if (entry.off) b.disabled = true;
           b.addEventListener('click', () => { closeMenu(); entry.run(); });
           menu.appendChild(b);
         });
@@ -1298,13 +1387,28 @@
           run: () => addItem(choice, at),
         })),
       ];
+      // THE ITEM'S COMMANDS, CONSTRUCTION LAYOUT's list where it applies
+      // (SHOW LAYERS, EDIT IN MODEL SPACE, CHANGE SCALE, FIT WINDOW, COPY,
+      // PASTE, DELETE, TO FRONT, TO BACK), and this sheet's own.
       const itemMenuEntries = (item, clientX, clientY) => [
         { section: item.label },
-        ...(item.kind === 'plan' ? [{ id: 'scale-layers', label: 'SCALE & LAYERS', run: () => openCard(item.id, clientX, clientY) }] : []),
+        ...(item.kind === 'plan' ? [
+          { id: 'show-layers', label: 'SHOW LAYERS', title: 'Switch this viewport\'s layers on and off',
+            run: () => openCard(item.id, clientX, clientY) },
+          { id: 'edit-in-model', label: 'EDIT IN MODEL SPACE', title: 'Open this floor in the Model Space (or double-click it)',
+            run: () => goToModel(item) },
+          { id: 'change-scale', label: 'CHANGE SCALE', title: 'Pick or type a scale; the window stays the size it is',
+            run: () => openCard(item.id, clientX, clientY) },
+          { id: 'fit-window', label: 'FIT WINDOW', title: 'Size the window round the plan and centre it again',
+            run: () => fitWindow(item.id) },
+        ] : []),
         ...(item.kind === 'view3d' ? [{ id: 'turn', label: 'TURN 3D VIEW', run: () => turnView3d(item) },
           { id: 'reset-3d', label: 'RESET 3D VIEW', run: () => resetViews([item.id]) }] : []),
         ...(item.kind === 'text' ? [{ id: 'edit-text', label: 'EDIT TEXT', run: () => openCard(item.id, clientX, clientY) }] : []),
         ...(item.kind === 'logo' ? [{ id: 'pick-logo', label: 'PICK LOGO', run: () => openCard(item.id, clientX, clientY) }] : []),
+        { id: 'copy', label: 'COPY', title: 'Copy this viewport (Ctrl+C)', run: () => copyItem(item.id) },
+        { id: 'paste', label: 'PASTE', title: 'Paste the copied viewport (Ctrl+V)', off: !clipboard, run: () => pasteItem() },
+        { id: 'delete', label: 'DELETE', danger: true, title: 'Take this viewport off the sheet (Delete)', run: () => deleteItem(item.id) },
         { id: 'to-front', label: 'TO FRONT', run: () => change(`${item.label} to the front.`, () => {
           const it = itemById(item.id); sheet.items = [...sheet.items.filter(x => x !== it), it];
         }) },
@@ -1312,8 +1416,55 @@
           const it = itemById(item.id); sheet.items = [it, ...sheet.items.filter(x => x !== it)];
         }) },
         { id: 'hide', label: 'TAKE OFF THE SHEET (KEEP IN LIST)', run: () => change(`${item.label} off the sheet.`, () => { itemById(item.id).on = false; }) },
-        { id: 'delete', label: 'DELETE', danger: true, run: () => deleteItem(item.id) },
       ];
+      // THE PAPER'S: PASTE, the whole sheet back in view, and + ADD here.
+      const paperMenuEntries = at => [
+        { section: 'SHEET' },
+        { id: 'paste', label: 'PASTE', off: !clipboard, title: clipboard ? 'Paste the copied viewport here (Ctrl+V)' : 'Nothing copied yet',
+          run: () => pasteItem(at) },
+        { id: 'fit-sheet', label: 'FIT SHEET TO SCREEN', title: 'The whole sheet in view again', run: fitSheet },
+        ...addMenuEntries(at),
+      ];
+
+      // FIT WINDOW: a plan at a scale gets a window round its drawing (never
+      // bigger than the paper), kept centred where it was; any plan is
+      // centred on its drawing again.
+      const fitWindow = id => {
+        const item = itemById(id);
+        if (!item) return;
+        change(`${item.label} window fitted.`, () => {
+          const it = itemById(id);
+          const size = fitSize(it);
+          if (size) {
+            it.x += (it.w - size.w) / 2; it.y += (it.h - size.h) / 2;
+            it.w = size.w; it.h = size.h;
+          }
+          delete it.look;
+          clampIn(it);
+        });
+      };
+
+      // COPY AND PASTE, Ctrl+C / Ctrl+V as on CONSTRUCTION LAYOUT. The copy
+      // lands a quarter inch down and right, or where the paper was clicked.
+      let clipboard = null;
+      const copyItem = id => {
+        const item = itemById(id);
+        if (!item) return;
+        clipboard = JSON.parse(JSON.stringify(item));
+        say(`${item.label} copied — Ctrl+V or right-click PASTE.`);
+      };
+      const pasteItem = (at = null) => {
+        if (!clipboard || !drawing) return;
+        let made = null;
+        change(`${clipboard.label} pasted.`, () => {
+          made = { ...JSON.parse(JSON.stringify(clipboard)), id: `v${sheet.nextId++}`, on: true };
+          if (at) { made.x = at.x - made.w / 2; made.y = at.y - made.h / 2; } else { made.x += 0.25; made.y += 0.25; }
+          clampIn(made);
+          sheet.items.push(made);
+        });
+        selectedId = made.id;
+        refresh();
+      };
 
       const resetViews = ids => {
         if (sheet) {
@@ -1369,22 +1520,17 @@
         if (focused) cardEl.querySelector(`[data-keep="${focused}"]`)?.focus();
       };
 
-      // SCALE: FIT (the box decides, as the page always did) or a named one,
-      // the list CONSTRUCTION LAYOUT offers, or typed. A named scale makes the
-      // box hug the plan, kept centred where it was.
+      // SCALE: FIT (the window decides, as the page always did) or a named
+      // one, the list CONSTRUCTION LAYOUT offers, or typed. THE WINDOW STAYS
+      // THE SIZE IT IS (jb, 3 Dec 2026: changing the scale left both plans
+      // "stuck up there the boxes too big"): the plan draws bigger or smaller
+      // inside it, about the same middle. FIT WINDOW sizes it to the plan.
       const setScale = (id, pif) => {
         const item = itemById(id);
         if (!item) return;
-        const before = boxIn(item);
         const name = pif ? window.DraftViewportKit.scaleLabelOf(pif) : 'FIT';
-        change(`${item.label} at ${name}.`, () => {
-          const it = itemById(id);
-          if (!pif && it.pif) { it.w = before.w; it.h = before.h; }
-          it.pif = pif || null;
-          const after = boxIn(it);
-          it.x = before.x + before.w / 2 - after.w / 2;
-          it.y = before.y + before.h / 2 - after.h / 2;
-          clampIn(it);
+        change(`${item.label} at ${name} — FIT WINDOW (right-click) sizes the window to it.`, () => {
+          itemById(id).pif = pif || null;
         });
       };
       const toggleLayers = (id, layers) => {
@@ -1404,7 +1550,7 @@
         const list = el('select', 'rp-scale-list');
         list.size = 7;
         list.dataset.scaleList = '1';
-        const fit = el('option', null, 'FIT THE BOX');
+        const fit = el('option', null, 'FIT THE WINDOW');
         fit.value = '0';
         list.append(fit);
         kit.SCALES.forEach(s => {
@@ -1546,11 +1692,15 @@
       // Where the paper landed on the canvas, last paint: canvas pixels.
       let geom = null;
       const toPx = b => ({ x: geom.x + b.x * geom.k, y: geom.y + b.y * geom.k, w: b.w * geom.k, h: b.h * geom.k });
+      // THE SHEET'S OWN ZOOM AND PAN, as CONSTRUCTION LAYOUT has them: the
+      // wheel zooms about the pointer, the middle button (or Alt + drag)
+      // slides the paper. Screen only; nothing is saved.
+      const sheetView = { zoom: 1, px: 0, py: 0 };
+      const resetSheetView = () => { sheetView.zoom = 1; sheetView.px = 0; sheetView.py = 0; };
+      const dpr = () => window.devicePixelRatio || 1;
       const GRIP_PX = 5;
-      const gripsOf = px => [
-        { corner: 'nw', x: px.x, y: px.y }, { corner: 'ne', x: px.x + px.w, y: px.y },
-        { corner: 'sw', x: px.x, y: px.y + px.h }, { corner: 'se', x: px.x + px.w, y: px.y + px.h },
-      ];
+      const kit = () => window.DraftViewportKit;
+      const gripsOf = (px, item) => kit().handlesOf(px, { cornersOnly: cornersOnly(item) });
 
       const paintSheet = () => {
         const cv = document.getElementById('sheet');
@@ -1561,11 +1711,11 @@
         ctx.clearRect(0, 0, cv.width, cv.height);
 
         const pad = 20;
-        const pxPerIn = Math.min((cv.width - pad * 2) / paper.w,
-          (cv.height - pad * 2) / paper.h);
+        const base = Math.min((cv.width - pad * 2) / paper.w, (cv.height - pad * 2) / paper.h);
+        const pxPerIn = base * sheetView.zoom;
         const w = paper.w * pxPerIn, h = paper.h * pxPerIn;
-        const x = Math.round((cv.width - w) / 2), y = Math.round((cv.height - h) / 2);
-        geom = { x, y, k: pxPerIn };
+        const x = Math.round((cv.width - w) / 2 + sheetView.px), y = Math.round((cv.height - h) / 2 + sheetView.py);
+        geom = { x, y, k: pxPerIn, base };
 
         // THE PAPER IS WHITE IN EVERY SKIN. It is paper.
         ctx.fillStyle = '#ffffff';
@@ -1602,25 +1752,25 @@
         }
         showing.forEach(item => drawItem(ctx, item, toPx(boxIn(item)), pxPerIn));
 
-        // THE PICKED ONE: outlined in the accent, with its four corner grips
-        // when it can be sized (a plan at a named scale is sized by its scale).
+        // THE PICKED ONE: outlined in the accent, with its eight grips (a
+        // logo its four corners), the way CONSTRUCTION LAYOUT shows them.
         const picked = selectedId && showing.find(it => it.id === selectedId);
         if (picked) {
           const px = toPx(boxIn(picked));
+          const g = GRIP_PX * dpr();
           ctx.save();
           ctx.strokeStyle = skin['accent-mark'];
           ctx.lineWidth = 2;
           ctx.strokeRect(px.x, px.y, px.w, px.h);
-          if (resizable(picked)) {
-            ctx.fillStyle = '#ffffff';
-            gripsOf(px).forEach(g => {
-              ctx.fillRect(g.x - GRIP_PX, g.y - GRIP_PX, GRIP_PX * 2, GRIP_PX * 2);
-              ctx.strokeRect(g.x - GRIP_PX, g.y - GRIP_PX, GRIP_PX * 2, GRIP_PX * 2);
-            });
-          }
+          ctx.fillStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          gripsOf(px, picked).forEach(gr => {
+            ctx.fillRect(gr.x - g, gr.y - g, g * 2, g * 2);
+            ctx.strokeRect(gr.x - g, gr.y - g, g * 2, g * 2);
+          });
           ctx.restore();
         }
-        // SNAP GUIDES while a drag is lined up with something.
+        // SNAP GUIDES while a drag is lined up with something, on the paper only.
         if (drag && drag.guides?.length) {
           ctx.save();
           ctx.strokeStyle = skin['accent-mark'];
@@ -1637,7 +1787,14 @@
         markDrawn();
       };
 
-      // ── PICK, DRAG, SIZE ──────────────────────────────────────────────
+      // ── PICK, MOVE, PAN, SIZE ─────────────────────────────────────────
+      //
+      // CONSTRUCTION LAYOUT'S THREE ANSWERS TO A PRESS (jb, 3 Dec 2026: "can
+      // you make them like the constrction viewports"): a GRIP sizes the
+      // window and the drawing stays where it is; the BORDER moves the
+      // window; INSIDE a floor plan pans the drawing in its window. A 3D
+      // view, the areas, the logo and the company box have nothing to pan,
+      // so they move from anywhere inside.
       const canvasPt = e => {
         const cv = document.getElementById('sheet');
         const r = cv.getBoundingClientRect();
@@ -1656,8 +1813,18 @@
       };
       const gripAt = pt => {
         const item = selectedId && itemById(selectedId);
-        if (!item || !item.on || !resizable(item) || !geom) return null;
-        return gripsOf(toPx(boxIn(item))).find(g => Math.abs(pt.x - g.x) <= GRIP_PX + 3 && Math.abs(pt.y - g.y) <= GRIP_PX + 3) || null;
+        if (!item || !item.on || !geom) return null;
+        return kit().handleAt(toPx(boxIn(item)), pt, (GRIP_PX + 3) * dpr(), { cornersOnly: cornersOnly(item) });
+      };
+      // MOVE OR PAN: a plan pans unless the press is on its border band.
+      const pansAt = (item, pt, e) => item.kind === 'plan'
+        && !kit().onEdge(toPx(boxIn(item)), pt, kit().bandPx(e?.pointerType) * dpr());
+      const cursorAt = (pt, e) => {
+        const grip = gripAt(pt);
+        if (grip) return kit().GRIP_CURSORS[grip.handle];
+        const hit = itemAt(pt);
+        if (!hit) return '';
+        return pansAt(hit, pt, e) ? 'grab' : 'move';
       };
 
       // LINED UP WITH THE MARGINS AND WITH EACH OTHER: an edge or a middle
@@ -1682,11 +1849,28 @@
         }));
         return best;
       };
+      // A GRIP NEVER TAKES A SIDE PAST THE PAPER: the side stops at its edge.
+      const clampSides = r => {
+        const x0 = Math.max(0, r.x), y0 = Math.max(0, r.y);
+        const x1 = Math.min(paper.w, r.x + r.w), y1 = Math.min(paper.h, r.y + r.h);
+        return { x: x0, y: y0, w: Math.max(MIN_IN, x1 - x0), h: Math.max(MIN_IN, y1 - y0) };
+      };
 
       let drag = null;
+      let sheetPan = null;
       const sheetEl = document.getElementById('sheet');
       sheetEl.addEventListener('pointerdown', e => {
-        if (e.button !== 0 || !drawing || !geom) return;
+        if (!geom) return;
+        // THE MIDDLE BUTTON, OR ALT + DRAG, SLIDES THE PAPER (CONSTRUCTION
+        // LAYOUT's own).
+        if (e.button === 1 || (e.button === 0 && e.altKey)) {
+          e.preventDefault();
+          sheetPan = { x: e.clientX, y: e.clientY, px: sheetView.px, py: sheetView.py };
+          sheetEl.setPointerCapture?.(e.pointerId);
+          sheetEl.style.cursor = 'grabbing';
+          return;
+        }
+        if (e.button !== 0 || !drawing) return;
         closeMenu();
         const pt = canvasPt(e);
         const grip = gripAt(pt);
@@ -1697,28 +1881,47 @@
         }
         if (selectedId !== hit.id) { selectedId = hit.id; refresh(); }
         const b = boxIn(hit);
-        drag = { id: hit.id, grip: grip?.corner || null, start: pt, from: { ...b }, moved: false, guides: [],
+        const mode = grip ? 'size' : (pansAt(hit, pt, e) ? 'pan' : 'move');
+        drag = { id: hit.id, mode, grip: grip?.handle || null, start: pt, from: { ...b }, moved: false, guides: [],
           before: snapshot(), wasAuto: !sheet };
+        if (mode === 'pan') {
+          const view = planView(hit, toPx(b), geom.k);
+          if (!view) drag.mode = 'move';
+          else { drag.look = { x: view.cx, z: view.cz }; drag.pxPerFt = view.scale; sheetEl.style.cursor = 'grabbing'; }
+        }
         sheetEl.setPointerCapture?.(e.pointerId);
       });
       sheetEl.addEventListener('pointermove', e => {
+        if (sheetPan) {
+          const k = sheetEl.width / sheetEl.getBoundingClientRect().width;
+          sheetView.px = sheetPan.px + (e.clientX - sheetPan.x) * k;
+          sheetView.py = sheetPan.py + (e.clientY - sheetPan.y) * k;
+          window.DraftView3dHost?.stopEditing();
+          paintSheet();
+          return;
+        }
         const pt = canvasPt(e);
         if (!drag) {
-          const grip = gripAt(pt);
-          sheetEl.style.cursor = grip ? (grip.corner === 'nw' || grip.corner === 'se' ? 'nwse-resize' : 'nesw-resize')
-            : (itemAt(pt) ? 'move' : '');
+          sheetEl.style.cursor = cursorAt(pt, e);
           return;
         }
         if (!drag.moved && Math.hypot(pt.x - drag.start.x, pt.y - drag.start.y) < 4) return;
         if (!drag.moved) { drag.moved = true; freeze(); }
         const item = itemById(drag.id);
         if (!item) return;
-        const dx = (pt.x - drag.start.x) / geom.k, dy = (pt.y - drag.start.y) / geom.k;
+        if (drag.mode === 'pan') {
+          // THE DRAWING SLIDES UNDER THE WINDOW; the window stays put.
+          item.look = { x: drag.look.x - (pt.x - drag.start.x) / drag.pxPerFt,
+            z: drag.look.z - (pt.y - drag.start.y) / drag.pxPerFt };
+          paintSheet();
+          return;
+        }
+        let dx = (pt.x - drag.start.x) / geom.k, dy = (pt.y - drag.start.y) / geom.k;
         const reach = SNAP_PX / geom.k;
         const lines = snapLines(item.id);
         const f = drag.from;
         drag.guides = [];
-        if (!drag.grip) {
+        if (drag.mode === 'move') {
           let nx = f.x + dx, ny = f.y + dy;
           const sx = nearest([nx, nx + f.w, nx + f.w / 2], lines.xs, reach);
           const sy = nearest([ny, ny + f.h, ny + f.h / 2], lines.ys, reach);
@@ -1727,29 +1930,33 @@
           item.x = nx; item.y = ny;
           clampIn(item);
         } else {
-          // THE OPPOSITE CORNER STAYS PUT; a logo keeps its shape.
-          const west = drag.grip.includes('w'), north = drag.grip.includes('n');
-          let ex = (west ? f.x : f.x + f.w) + dx;
-          let ey = (north ? f.y : f.y + f.h) + dy;
-          const sx = nearest([ex], lines.xs, reach), sy = nearest([ey], lines.ys, reach);
-          if (sx) { ex += sx.d; drag.guides.push({ axis: 'x', at: sx.at }); }
-          if (sy) { ey += sy.d; drag.guides.push({ axis: 'y', at: sy.at }); }
-          const ax = west ? f.x + f.w : f.x, ay = north ? f.y + f.h : f.y;
-          let w = Math.max(MIN_IN, west ? ax - ex : ex - ax);
-          let h = Math.max(MIN_IN, north ? ay - ey : ey - ay);
-          if (item.kind === 'logo') {
-            const s = Math.max(w / f.w, h / f.h);
-            w = Math.max(MIN_IN, f.w * s); h = Math.max(MIN_IN, f.h * s);
-            drag.guides = [];
+          // THE SIDES THE GRIP NAMES FOLLOW THE HAND, the others stay put;
+          // the moving side snaps to the margins and the other windows.
+          const g = drag.grip;
+          const xSide = g.includes('w') ? f.x : g.includes('e') ? f.x + f.w : null;
+          const ySide = g.includes('n') ? f.y : g.includes('s') ? f.y + f.h : null;
+          if (xSide !== null && !cornersOnly(item)) {
+            const sx = nearest([xSide + dx], lines.xs, reach);
+            if (sx) { dx += sx.d; drag.guides.push({ axis: 'x', at: sx.at }); }
           }
-          item.w = w; item.h = h;
-          item.x = west ? ax - w : ax;
-          item.y = north ? ay - h : ay;
-          clampIn(item);
+          if (ySide !== null && !cornersOnly(item)) {
+            const sy = nearest([ySide + dy], lines.ys, reach);
+            if (sy) { dy += sy.d; drag.guides.push({ axis: 'y', at: sy.at }); }
+          }
+          let r = kit().resizeRect(f, g, dx, dy, MIN_IN);
+          if (cornersOnly(item)) {
+            // A LOGO KEEPS ITS SHAPE, from the corner across from the grip.
+            const s = Math.max(r.w / f.w, r.h / f.h);
+            const w = Math.max(MIN_IN, f.w * s), hh = Math.max(MIN_IN, f.h * s);
+            r = { x: g.includes('w') ? f.x + f.w - w : f.x, y: g.includes('n') ? f.y + f.h - hh : f.y, w, h: hh };
+          }
+          r = clampSides(r);
+          Object.assign(item, r);
         }
         paintSheet();
       });
       const endDrag = () => {
+        if (sheetPan) { sheetPan = null; sheetEl.style.cursor = ''; return; }
         if (!drag) return;
         const done = drag;
         drag = null;
@@ -1758,25 +1965,59 @@
           redoList.length = 0;
           persist();
           const item = itemById(done.id);
-          say(item ? `${item.label} ${done.grip ? 'sized' : 'moved'}.` : '');
+          const word = { size: 'sized', pan: 'panned', move: 'moved' }[done.mode];
+          say(item ? `${item.label} ${word}.` : '');
         }
+        if (done.mode === 'pan') sheetEl.style.cursor = 'grab';
         refresh();
       };
       sheetEl.addEventListener('pointerup', endDrag);
       sheetEl.addEventListener('pointercancel', endDrag);
+      // THE WHEEL ZOOMS THE SHEET about the pointer, as on CONSTRUCTION LAYOUT.
+      sheetEl.addEventListener('wheel', e => {
+        if (!geom) return;
+        e.preventDefault();
+        closeMenu();
+        window.DraftView3dHost?.stopEditing();
+        const pt = canvasPt(e);
+        const at = toIn(pt);
+        const zoom = Math.max(0.5, Math.min(8, sheetView.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+        const k = geom.base * zoom;
+        const cv = sheetEl;
+        sheetView.zoom = zoom;
+        sheetView.px = pt.x - at.x * k - (cv.width - paper.w * k) / 2;
+        sheetView.py = pt.y - at.y * k - (cv.height - paper.h * k) / 2;
+        paintSheet();
+      }, { passive: false });
+      const fitSheet = () => { resetSheetView(); paintSheet(); say('The whole sheet in view.'); };
 
-      // DOUBLE-CLICK: a 3D view turns; a plan opens SCALE & LAYERS; the
-      // company box opens its lines; a logo opens the logo list.
+      // EDIT IN MODEL SPACE: the plan's level in the Model Space, the sheet
+      // written first (CONSTRUCTION LAYOUT's double-click, jb 11 Nov: "go
+      // straight to model space").
+      const goToModel = async item => {
+        if (!item || item.kind !== 'plan' || item.levelId == null) return;
+        say(`Opening ${item.label} in the Model Space…`);
+        await saveQueue.catch(() => {});
+        const url = `./MODEL.html?${new URLSearchParams({ level: String(item.levelId) })}`;
+        if (typeof window.__rpGoCapture === 'function') { window.__rpGoCapture(url); return; }
+        window.location.href = url;
+      };
+
+      // DOUBLE-CLICK: a plan opens in the Model Space (as on CONSTRUCTION
+      // LAYOUT); a 3D view turns; the company box opens its lines; a logo
+      // opens the logo list.
       sheetEl.addEventListener('dblclick', e => {
         const hit = itemAt(canvasPt(e));
         if (!hit) return;
-        if (hit.kind === 'view3d') turnView3d(hit);
-        else if (hit.kind === 'plan' || hit.kind === 'text' || hit.kind === 'logo') openCard(hit.id, e.clientX, e.clientY);
+        if (hit.kind === 'plan') goToModel(hit);
+        else if (hit.kind === 'view3d') turnView3d(hit);
+        else if (hit.kind === 'text' || hit.kind === 'logo') openCard(hit.id, e.clientX, e.clientY);
       });
-      // RIGHT-CLICK: the item's commands, or + ADD at that point on the paper.
+      // RIGHT-CLICK: the item's commands, or the paper's at that point.
       sheetEl.addEventListener('contextmenu', e => {
         if (!drawing || !geom) return;
         e.preventDefault();
+        drag = null;
         const pt = canvasPt(e);
         const hit = itemAt(pt);
         if (hit) {
@@ -1784,7 +2025,7 @@
           refresh();
           openMenu(itemMenuEntries(hit, e.clientX, e.clientY), e.clientX, e.clientY);
         } else {
-          openMenu(addMenuEntries(toIn(pt)), e.clientX, e.clientY);
+          openMenu(paperMenuEntries(toIn(pt)), e.clientX, e.clientY);
         }
       });
       document.addEventListener('pointerdown', e => {
@@ -1796,6 +2037,8 @@
         const mod = e.ctrlKey || e.metaKey;
         if (mod && !typing && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
         if (mod && !typing && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+        if (mod && !typing && e.key.toLowerCase() === 'c' && selectedId) { e.preventDefault(); copyItem(selectedId); return; }
+        if (mod && !typing && e.key.toLowerCase() === 'v' && clipboard) { e.preventDefault(); pasteItem(); return; }
         if (e.key === 'Escape') { closeMenu(); closeCard(); if (selectedId) { selectedId = null; refresh(); } return; }
         if (!typing && (e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
           e.preventDefault();
@@ -1974,6 +2217,7 @@
       // keeps its shape, a plan at a scale keeps its scale).
       paperSel.addEventListener('change', () => {
         const next = PAPERS.find(p => p.id === paperSel.value) || PAPERS[0];
+        resetSheetView();
         if (!sheet) {
           change(`${next.label}.`, () => { paper = next; }, { persistIt: false, arrange: false });
           return;
@@ -1987,7 +2231,7 @@
             const b = boxIn(it);
             const cx = to.x + (b.x + b.w / 2 - from.x) * sx, cy = to.y + (b.y + b.h / 2 - from.y) * sy;
             if (it.kind === 'logo') { const s = Math.min(sx, sy); it.w *= s; it.h *= s; }
-            else if (resizable(it)) { it.w *= sx; it.h *= sy; }
+            else { it.w *= sx; it.h *= sy; }
             const nb = boxIn(it);
             it.x = cx - nb.w / 2; it.y = cy - nb.h / 2;
             clampIn(it);
@@ -2001,14 +2245,17 @@
       });
       document.getElementById('rp-undo').addEventListener('click', undo);
       document.getElementById('rp-print').addEventListener('click', () => printSheet('print'));
+      document.getElementById('rp-save-start').addEventListener('click', saveStart);
+      document.getElementById('rp-use-start').addEventListener('click', useStart);
       document.getElementById('rp-pdf').addEventListener('click', () => printSheet('pdf'));
       window.addEventListener('draft-bones-changed', () => paintPrintButtons());
       window.addEventListener('storage', e => { if (e.key === 'draft-bone-wallet') paintPrintButtons(); });
       document.getElementById('rp-redo').addEventListener('click', redo);
 
       document.getElementById('note').textContent =
-        'Drag a viewport to move it, a corner to size it. Double-click a floor plan for its scale and '
-        + 'layers, a 3D view to turn it. Right-click for more.';
+        'Drag a viewport\'s border to move it, a grip to size it; drag inside a floor plan to slide the '
+        + 'drawing. Wheel zooms the sheet, middle-drag slides it. Double-click a plan to edit it in the '
+        + 'Model Space, a 3D view to turn it. Right-click for scale, layers and more.';
 
       raw = await load();
       if (!raw) {
@@ -2030,15 +2277,27 @@
         };
         autoCameras = readCameras();
         sheet = normaliseRecord(raw[RECORD_KEY]);
+        // NOTHING ARRANGED YET: the saved starting layout, if there is one.
+        // It is not written into the drawing until something is changed.
+        if (!sheet) sheet = startSheet();
         if (sheet) {
           paper = PAPERS.find(p => p.id === sheet.paper) || PAPERS[0];
           paperSel.value = paper.id;
+          // A VERSION 1 SHEET: a scaled plan's hug size becomes its window,
+          // and every window is brought onto the paper.
+          if (sheet.v < RECORD_V) {
+            sheet.items.forEach(it => {
+              if (it.kind === 'plan' && it.pif > 0) { const size = fitSize(it); if (size) { it.w = size.w; it.h = size.h; } }
+              clampIn(it);
+            });
+            sheet.v = RECORD_V;
+          }
         }
         // The marks preloaded, so a LOGO added comes in at its own shape.
         marks().forEach(mark => pictureOf(mark.logoSrc));
         refresh();
         say(sheet
-          ? 'Your arranged sheet. Drag to move, double-click a plan for scale and layers.'
+          ? 'Your arranged sheet. Drag a border to move, inside a plan to slide it; right-click for scale and layers.'
           : (planLevels().length ? 'Tick what goes on the sheet, or drag a viewport to arrange it.'
             : 'This drawing has no plans to lay out yet.'));
       }
