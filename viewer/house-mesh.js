@@ -1969,9 +1969,11 @@
     // ── FIXTURES (jb, 1 Dec 2026: "start the 3D cabinets toilet etc") ───
     // Cabinets, counters, uppers, appliances, the bath and laundry pieces,
     // the built-ins and the fireplace, as simple solids (fixtures-3d.js).
-    // Not printed: PRINT MODEL is the shell.
+    // Not printed: PRINT MODEL is the shell. A HOLOGRAM'S FIXTURES STAND TOO
+    // (jb, 3 Dec 2026: "it isn't showing the toilets and cabinets in the
+    // holograms"): its copy carries them, moved with its walls.
     counts.fixtures = 0;
-    if (!PRINT && !opts.inner && window.DraftFixtures3D) {
+    if (!PRINT && window.DraftFixtures3D) {
       const n0 = faces.length;
       try {
         window.DraftFixtures3D.build({ saved, env, levelById, out: faces, prism, holedSlab, facing, counts });
@@ -3243,6 +3245,7 @@
           out.push(f);
         });
         counts.holograms += 1;
+        counts.fixtures = (counts.fixtures || 0) + ((built.counts && built.counts.fixtures) || 0);
       } catch (e) {
         if (typeof console !== 'undefined') console.warn(`hologram ${holo.name || holo.id} could not be built`, e);
       }
