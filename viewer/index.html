@@ -110,6 +110,22 @@
       #print-pieces li { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.12); }
       #print-pieces li.big { color: var(--warn); }
       #print-fit, #print-toll { margin: 8px 0 0; font-size: 15px; }
+      /* HOLOGRAMS (hologram-panel.js): compact tick rows. */
+      #holos.panel { width: min(360px, calc(100% - 32px)); }
+      #holos .holos-head { font-size: 13px; letter-spacing: 0.12em; opacity: 0.75; margin: 8px 0 2px;
+        border-bottom: 1px solid rgba(255,255,255,0.18); padding-bottom: 2px; }
+      #holos .note { font-size: 13px; margin: 2px 0 4px; }
+      .holos-list { list-style: none; margin: 0; padding: 0; font-size: 15px; }
+      .holos-list ul { list-style: none; margin: 0 0 2px 22px; padding: 0; }
+      .holos-list li > .row { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+      .holos-list label { flex: 1 1 auto; display: flex; align-items: center; gap: 6px; cursor: pointer; min-width: 0; }
+      .holos-list label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .holos-list .count { opacity: 0.7; font-size: 13px; }
+      .holos-list .open { width: 22px; padding: 0; background: none; color: inherit; border: none; cursor: pointer; font-size: 14px; }
+      .holos-list .open:disabled { visibility: hidden; }
+      .holos-list .solo { font-size: 13px; padding: 1px 7px; }
+      .holos-list li.off > .row label { opacity: 0.45; }
+      .holos-list .kind { font-size: 11px; opacity: 0.6; letter-spacing: 0.08em; }
       #print-fit.warn, #print-toll.warn { color: var(--warn); }
       .panel .foot button { margin-left: 6px; }
       .panel .foot { margin-top: 8px; text-align: right; }
@@ -458,6 +474,20 @@
         <input id="cut-at" type="range" min="0" max="1000" value="500" aria-label="Where the section cuts" disabled />
         <button type="button" id="cut-flip" title="Keep the other side of the cut" disabled>FLIP</button>
       </span>
+      <!-- FLIP / REVERSE (jb, 3 Dec 2026): the plan mirrored on the screen
+           only (mirror-view.js); the file is never changed. -->
+      <span class="grp" role="group" aria-label="Mirror">
+        <span class="gl">MIRROR</span>
+        <button type="button" id="mirror-flip" title="FLIP: mirror the plan left for right (on the screen only, the file is not changed)">FLIP</button>
+        <button type="button" id="mirror-reverse" title="REVERSE: mirror the plan front for back (on the screen only, the file is not changed)">REVERSE</button>
+      </span>
+      <!-- HOLOGRAMS (hologram-panel.js, jb 3 Dec 2026): only for a file
+           that has some. -->
+      <span class="grp" role="group" aria-label="Holograms" id="holos-group" hidden>
+        <span class="gl">HOLOGRAMS</span>
+        <button type="button" id="holos-open" title="Turn buildings and suite types on and off, or show one suite on its own">HOLOGRAMS</button>
+        <button type="button" id="holos-all" title="Back to the whole drawing: every hologram on" hidden>SHOW ALL</button>
+      </span>
       <span class="grp" role="group" aria-label="Save">
         <span class="gl">SAVE</span>
         <button id="photo-open" type="button" title="Save what is on screen as a picture: PNG, JPG or WEBP (1 bone a picture)" disabled>TAKE PHOTO</button>
@@ -602,6 +632,19 @@
         <p id="files-said" role="status"></p>
         <div class="foot"><button type="button" id="files-close">CLOSE</button></div>
       </section>
+      <section id="holos" class="panel" role="dialog" aria-label="Holograms" hidden>
+        <h2>HOLOGRAMS</h2>
+        <div class="holos-head">BUILDINGS</div>
+        <p class="note">Untick a building and everything in it goes too. ▸ opens it.</p>
+        <ul id="holos-tree" class="holos-list"></ul>
+        <div class="holos-head">SUITE TYPES</div>
+        <p class="note">Untick a type to hide it everywhere. SHOW ONLY shows that suite on its own.</p>
+        <ul id="holos-types" class="holos-list"></ul>
+        <div class="foot">
+          <button type="button" id="holos-reset" title="Every building and suite type back on">ALL ON</button>
+          <button type="button" id="holos-close">CLOSE</button>
+        </div>
+      </section>
       <section id="spend" class="panel" role="dialog" aria-label="Spend a bone" hidden>
         <h2 id="spend-title">BONES</h2>
         <p class="note" id="spend-note"></p>
@@ -735,7 +778,9 @@
     <script src="viewer-camera.js"></script>
     <script src="paint-canvas.js"></script>
     <script src="paint-webgl.js"></script>
+    <script src="mirror-view.js"></script>
     <script src="viewer.js"></script>
+    <script src="hologram-panel.js"></script>
     <script src="walk.js"></script>
     <script src="spot-memory.js"></script>
     <script src="lens.js"></script>
