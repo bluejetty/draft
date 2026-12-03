@@ -225,7 +225,8 @@ test('3D: a top flight of one riser builds the nosing and a riser board, no trea
       const built = DraftViewer.loadDrawing(src, 'test');
       const of = kind => built.faces.filter(f => f.kind === kind && !f.hologram);
       const top = built.stack.floors.find(l => l.id === 5).floorTop;
-      const near = f => f.pts.some(q => Math.abs(q.y - top) < 1.2);
+      // The floor's own backing and nosing, not a landing's nosing lower down.
+      const near = f => Math.max(...f.pts.map(q => q.y)) > top - 0.1;
       return { head: of('stair-head').filter(near).length, risersUp: of('riser').filter(f => f.pts.some(q => Math.abs(q.y - (top - 1 / 12)) < 1e-3)).length };
     };
     const two = JSON.parse(JSON.stringify(s));
