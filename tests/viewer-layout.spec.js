@@ -67,6 +67,13 @@ test('NOTEPAD sits under SAVE and opens the drafter\'s pad: NOTES, CALC, pages a
   const save = await p.locator('#print-open').boundingBox(), key = await p.locator('#pad-tab').boundingBox();
   expect(key.y).toBeGreaterThan(save.y);
   expect(await p.locator('#pad-tab').evaluate(b => !!b.closest('#tools'))).toBe(true);
+  // The title sits at the top of the left bar: no empty logo spot above it (jb, 3 Dec 2026).
+  expect(await p.locator('#logo-spot').count()).toBe(0);
+  const bar = await p.locator('header').boundingBox(), title = await p.locator('#brand').boundingBox();
+  expect(title.y - bar.y).toBeLessThan(20);
+  // Named NOTES / CALC, like the drafter's tab (jb, 3 Dec 2026).
+  await expect(p.locator('#pad-tab')).toHaveText('NOTES / CALC');
+  await expect(p.locator('#pad-tab').locator('xpath=preceding-sibling::span[@class="gl"]')).toHaveText('NOTES / CALC');
   await p.locator('#pad-tab').click();
   await expect(p.locator('#pad-text')).toHaveValue('from the drafter');
   // A key typed on the pad is a letter, not the page's F (fit) or W (walk).
