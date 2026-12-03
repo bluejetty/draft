@@ -42,8 +42,8 @@ const MUTANTS = [
 
   { file: 'model/14-promotion-tools.js', spec: 'tests/model-typed-length.spec.js',
     name: 'DIGITS TAKEN WITH NO RUN: 0 never fits the sheet again',
-    find: '    if (lengthBox.disabled || !typedLengthOpener.test(event.key)) return;',
-    with: '    if (!typedLengthOpener.test(event.key)) return;',
+    find: '    const mid = lengthBox.disabled && !modalUp() && dragInHand();\n    if (lengthBox.disabled && !mid) return;',
+    with: '    const mid = lengthBox.disabled && !modalUp() && dragInHand();\n    if (false) return;',
     test: 'with no run in hand the digits are the page' },
 
   { file: 'model/14-promotion-tools.js', spec: 'tests/model-typed-length.spec.js',
@@ -54,8 +54,8 @@ const MUTANTS = [
 
   { file: 'model/14-promotion-tools.js', spec: 'tests/model-typed-length.spec.js',
     name: 'THE KEY IS NOT SPENT: 0 goes into the box AND refits the sheet',
-    find: '    event.preventDefault();\n    event.stopImmediatePropagation();\n    dropLengthHint();\n    lengthBox.value = event.key;',
-    with: '    dropLengthHint();\n    lengthBox.value = event.key;',
+    find: '    event.preventDefault();\n    event.stopImmediatePropagation();\n    dropLengthHint();\n    if (mid) { typedMidDrag = true; lengthBox.disabled = false; }\n    lengthBox.value = event.key;',
+    with: '    dropLengthHint();\n    if (mid) { typedMidDrag = true; lengthBox.disabled = false; }\n    lengthBox.value = event.key;',
     test: 'while a run is live, 0 is a digit and not a fit' },
 
   { file: 'model/14-promotion-tools.js', spec: 'tests/model-typed-length.spec.js',

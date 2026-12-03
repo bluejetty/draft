@@ -160,3 +160,83 @@ test('MOVE of a picked wall and cabinets on another wall takes the cabinets too'
   await page.keyboard.press('Control+z');
   expect((await pieces(page)).map(p => [p.wallId, p.offset])).toEqual([['a', 6.5], ['a', 9.5]]);
 });
+
+// A TYPED LENGTH FINISHES A BLOCK MOVE, AND 0 IS A DIGIT (jb, 2 Dec 2026:
+// "i'm trying to select these 2 items and move them over 0.5" but it zooms
+// out full screen before i finish"). The LENGTH box stayed shut after a block
+// move, so the 0 of 0.5 reached the page's 0-TO-FIT; typed with the button
+// still down, the refit flung the block off to wherever the hand then pointed.
+const viewNow = page => page.evaluate(() => ({ cx: view.cx, cz: view.cz, scale: view.scale }));
+
+test('after a block MOVE, 0.5" typed slides both exactly half an inch the way the drag went -- and the view stays put', async ({ page }) => {
+  const { at, z } = await open(page);
+  await pickBoth(page, at, z);
+  await page.keyboard.press('m');
+  await drag(page, at(14, z + 3), at(15, z + 3));
+  const seen = await viewNow(page);
+  await page.keyboard.type('0.5"');
+  expect(await viewNow(page), 'no refit').toEqual(seen);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#strip-message')).toContainText('slid 0\'-0 1/2" along their wall together');
+  const after = await pieces(page);
+  expect(after[0].offset).toBeCloseTo(6.5 + 0.5 / 12, 6);
+  expect(after[1].offset).toBeCloseTo(9.5 + 0.5 / 12, 6);
+  expect(await viewNow(page)).toEqual(seen);
+  await page.keyboard.press('Control+z');
+  expect((await pieces(page)).map(p => p.offset), 'one UNDO').toEqual([6.5, 9.5]);
+});
+
+test('a length typed with the button still down finishes on the release, with no refit and no fling', async ({ page }) => {
+  const { at, z } = await open(page);
+  await pickBoth(page, at, z);
+  await page.keyboard.press('m');
+  const from = at(14, z + 3), to = at(13, z + 3);
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(from[0] - 4, from[1], { steps: 2 });
+  await page.mouse.move(...to, { steps: 6 });
+  const seen = await viewNow(page);
+  await page.keyboard.type('0.5"');
+  expect(await viewNow(page), 'no refit mid-drag').toEqual(seen);
+  // A strip refresh before the release (the page makes them on its own
+  // time) must not shut the box and drop the typed length.
+  await page.evaluate(() => stripRefresh());
+  await page.mouse.up();
+  const after = await pieces(page);
+  expect(after.map(p => p.wallId)).toEqual(['a', 'a']);
+  expect(after[0].offset).toBeCloseTo(6.5 - 0.5 / 12, 6);
+  expect(after[1].offset).toBeCloseTo(9.5 - 0.5 / 12, 6);
+});
+
+test('a run already a half inch off a wall at both ends has no room: it says so and nothing moves', async ({ page }) => {
+  // Two crossing walls, and the run sized to stand a half inch off each face.
+  const { at, z } = await open(page, drawing({ walls: [...drawing().walls, W('x1', [4, 0], [4, 6]), W('x2', [12, 0], [12, 6])] }));
+  await page.evaluate(() => {
+    const FG = window.DraftFixtureGeometry;
+    const wall = drawing.walls.find(w => w.id === 'a');
+    const faces = FG.crossFaces(drawing.walls, wall, FG.wallFrame(wall)).flat();
+    const left = Math.max(...faces.filter(f => f > 3 && f < 5));
+    const right = Math.min(...faces.filter(f => f > 11 && f < 13));
+    const w = (right - left - 1 / 12) / 2;
+    drawing.fixtures.forEach((f, i) => { f.width = w; f.offset = left + 0.5 / 12 + w / 2 + i * w; });
+    paint();
+  });
+  const start = (await pieces(page)).map(p => p.offset);
+  await pickBoth(page, (x, zz) => at(start[x === 6.5 ? 0 : 1], zz), z);
+  await page.keyboard.press('m');
+  await drag(page, at(8, z + 3), at(8.3, z + 3));
+  const seen = await viewNow(page);
+  await page.keyboard.type('0.5"');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#strip-message')).toContainText('no room');
+  expect((await pieces(page)).map(p => p.offset)).toEqual(start);
+  expect(await viewNow(page)).toEqual(seen);
+});
+
+test('0 still fits the sheet when nothing is in hand', async ({ page }) => {
+  const { at } = await open(page);
+  await page.evaluate(() => { view.scale *= 3; paint(); });
+  const zoomed = await viewNow(page);
+  await page.keyboard.press('0');
+  expect((await viewNow(page)).scale).toBeLessThan(zoomed.scale);
+});

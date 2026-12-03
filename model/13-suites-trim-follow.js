@@ -1523,7 +1523,10 @@
     // STRETCH from its base point: the box reads how far the cursor pulls.
     const stretchReady = !moveReady && stretchTypable();
     const dimReady = !moveReady && !stretchReady && dimTypedReady();
-    const moveTypable = moveReady || dimReady || stretchReady;
+    // A LENGTH TYPED WITH THE BUTTON STILL DOWN (typedMidDrag) keeps the box
+    // open until the release finishes it: a refresh in between shut it and
+    // emptied it, and the release then moved by the hand alone.
+    const moveTypable = moveReady || dimReady || stretchReady || typedMidDrag;
     const typable = !!(((drawsRun() && drawStart)
       || (activeTool === 'outline' && outlineCorners.length)) && cursorWorld) || moveTypable
       || !!shedRun() || loopTypable();

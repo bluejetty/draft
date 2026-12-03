@@ -2418,6 +2418,7 @@
       d.lit = caught ? caught.lit : null;
       if (caught) { dx += caught.dx; dz += caught.dz; fixtureCarryTo(d.carry, dx, dz); }
       d.moved = Math.hypot(dx, dz) > 1e-6;
+      d.dx = dx; d.dz = dz;
       return;
     }
     let dAlong = dx * frame.ux + dz * frame.uz;
@@ -2452,17 +2453,81 @@
     dAlong = Math.min(Math.max(dAlong, lo), Math.max(hi, lo));
     pieces.forEach((p, i) => { p.offset = was[i] + dAlong; });
     d.moved = Math.abs(dAlong) > 1e-9;
+    d.along = dAlong;
+  };
+  // THE BLOCK'S MOVE, MADE EXACT (jb, 2 Dec 2026: "i'm trying to select
+  // these 2 items and move them over 0.5\" but it zooms out full screen
+  // before i finish"). The box was shut after a block move, so the 0 of
+  // 0.5 reached the page's 0-TO-FIT. Now the drag gives the way, the box
+  // the distance, as it does for a wall or a door: the drag's own step is
+  // taken back by the caller and the pieces set that far from where they
+  // started -- along their wall, held inside it, no side or corner catch to
+  // pull a half inch onto a neighbour; or, a block already off its wall, the
+  // same way it went, and let go as a release would. One UNDO takes it back.
+  // Returns the words for the strip.
+  const fixtureSetByTyped = (d, feet) => {
+    const { pieces, was } = d;
+    const n = pieces.length;
+    let words, settled = [];
+    if (!d.free) {
+      const FG = window.DraftFixtureGeometry;
+      const sign = Math.sign(d.along || 0) || 1;
+      const lo = Math.max(...pieces.map((p, i) => FG.alongWidth(p) / 2 - was[i]));
+      const hi = Math.min(...pieces.map((p, i) => d.frame.len - FG.alongWidth(p) / 2 - was[i]));
+      const dAlong = Math.min(Math.max(sign * feet, lo), Math.max(hi, lo));
+      pieces.forEach((p, i) => { p.offset = was[i] + dAlong; });
+      d.along = dAlong;
+      // THE HALF INCH OFF A CROSSING WALL STILL HOLDS (settleWallGaps): a
+      // run that already fills its wall, a half inch off each end, has
+      // nowhere to go, and the strip says so rather than "slid".
+      settled = settleFixtureGaps();
+      const went = Math.abs((Number(pieces[0].offset) || 0) - was[0]);
+      if (went < 1e-6) {
+        settled.forEach(({ item, before }) => { item.offset = before.offset; });
+        d.edits.forEach(({ item, before }) => { item.offset = before.offset; });
+        return `${n} pieces have no room to go ${feetLabel(feet)} that way -- their run already stands `
+          + 'the half inch off the wall it meets. Nothing moved.';
+      }
+      words = Math.abs(went - feet) > 1e-6
+        ? `${n} pieces slid ${feetLabel(went)} along their wall -- as far as it lets them, the half inch off the wall kept. UNDO puts them back.`
+        : `${n} pieces slid ${feetLabel(feet)} along their wall together. UNDO puts them back.`;
+    } else {
+      const len = Math.hypot(d.dx || 0, d.dz || 0);
+      const dx = d.dx / len * feet, dz = d.dz / len * feet;
+      fixtureCarryTo(d.carry, dx, dz);
+      d.dx = dx; d.dz = dz;
+      const landed = fixtureCarryLand(d.carry);
+      words = !landed.free ? `${n} pieces moved ${feetLabel(feet)} together, on ${landed.onWall === 1 ? 'a wall' : 'their walls'}. UNDO puts them back.`
+        : `${n} pieces moved ${feetLabel(feet)} together${landed.onWall ? `: ${landed.onWall} on a wall, ${landed.free} standing free` : ', standing free'}. UNDO puts them back.`;
+    }
+    const edits = [...d.edits];
+    [...settled, ...settleFixtureGaps()].forEach(e => { if (!edits.some(x => x.item === e.item)) edits.push(e); });
+    undoStack.push({ kind: 'props', edits });
+    markDirty();
+    return words;
   };
   // LET GO, from MOVE or a SELECT drag: one 'props' step for every piece.
+  // True when it wrote an UNDO step.
   const fixtureSetRelease = d => {
     if (!d.moved) {
       fixtureCarryRevert(d.carry);
-      return;
+      return false;
     }
     let landed = null;
     if (d.free) landed = fixtureCarryLand(d.carry);
     const edits = [...d.edits];
-    settleFixtureGaps().forEach(e => { if (!edits.some(x => x.item === e.item)) edits.push(e); });
+    const settled = settleFixtureGaps();
+    // SETTLED BACK WHERE IT BEGAN: a run a half inch off a crossing wall
+    // that the drag took toward it (or one that fills its wall) is put
+    // back by the half inch rule, and "slid" would be a lie.
+    if (!d.free && d.pieces.every((p, i) => Math.abs((Number(p.offset) || 0) - d.was[i]) < 1e-6)) {
+      settled.forEach(({ item, before }) => { item.offset = before.offset; });
+      fixtureCarryRevert(d.carry);
+      sayOnStrip(`${d.pieces.length} pieces stay put -- the run stands the half inch off the wall it meets. `
+        + 'Type a length to slide it an exact distance.');
+      return false;
+    }
+    settled.forEach(e => { if (!edits.some(x => x.item === e.item)) edits.push(e); });
     undoStack.push({ kind: 'props', edits });
     markDirty();
     const n = d.pieces.length;
@@ -2470,6 +2535,7 @@
       : !landed.free ? `${n} pieces moved together, on ${landed.onWall === 1 ? 'a wall' : 'their walls'}. UNDO puts them back.`
         : !landed.onWall ? `${n} pieces moved together, standing free -- let them go against a wall to put them on it. UNDO puts them back.`
           : `${n} pieces moved together: ${landed.onWall} on a wall, ${landed.free} standing free. UNDO puts them back.`);
+    return true;
   };
   // THE FIXTURES A SELECTION MOVE CARRIES BESIDE ITS POINTS: those in hand
   // whose wall is not in hand too (a piece on a moving wall rides it).
