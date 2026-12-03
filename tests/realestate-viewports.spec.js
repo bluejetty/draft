@@ -2,8 +2,9 @@
 // "can we make these viewports so the user can place them and add or delete
 // more. also would like to double click the floor plans to change scale and
 // layers"; "allow the user to place and move around a logo and maybe a text
-// box ... company name and or address / phone number"; "hug"; "undo good
-// idea and redo").
+// box ... company name and or address / phone number"; "undo good idea and
+// redo"). The 28 Nov "hug" gave way on 3 Dec 2026 to CONSTRUCTION LAYOUT's
+// window: see realestate-viewport-handling.spec.js.
 //
 // Read through window.__rpSheet(), the arrangement as the page holds it, and
 // through the drawing in browser storage, which is what a saved file carries.
@@ -54,6 +55,19 @@ async function centreOf(page, id) {
   const b = boxOf(await sheetNow(page), id);
   return pagePt(page, b.x + b.w / 2, b.y + b.h / 2);
 }
+// A press on a viewport's BORDER moves it (inside a plan pans the drawing):
+// a quarter along its top edge (the middle is a grip), a hair inside.
+async function borderOf(page, id) {
+  const b = boxOf(await sheetNow(page), id);
+  const p = await pagePt(page, b.x + b.w / 4, b.y);
+  return { x: p.x, y: p.y + 2 };
+}
+// The item's right-click menu, then one of its commands.
+async function menuItem(page, id, key) {
+  const at = await centreOf(page, id);
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await page.locator(`#rp-menu [data-menu-item="${key}"]`).click();
+}
 async function dragBy(page, from, dxIn, dyIn) {
   const s = await sheetNow(page);
   const box = await page.locator('#sheet').boundingBox();
@@ -81,7 +95,7 @@ test('an old drawing opens as it always did, and nothing is written until the sh
 test('drag a viewport: it moves, the sheet becomes the drafter\'s, and it opens there again', async ({ page }) => {
   const errors = await openSheet(page);
   const before = boxOf(await sheetNow(page), 'plan-3');
-  await dragBy(page, await centreOf(page, 'plan-3'), 1, -0.5);
+  await dragBy(page, await borderOf(page, 'plan-3'), 1, -0.5);
   await saved(page);
   const after = boxOf(await sheetNow(page), 'plan-3');
   expect((await sheetNow(page)).arranged).toBe(true);
@@ -140,16 +154,21 @@ test('+ ADD puts on another plan; × and Delete take them off; UNDO and REDO ste
   expect(errors).toEqual([]);
 });
 
-test('double-click a floor plan: a scale makes the box hug the plan, and a layer goes off in that one only', async ({ page }) => {
+test('CHANGE SCALE keeps the window; FIT WINDOW sizes it round the plan; a layer goes off in that one only', async ({ page }) => {
   const errors = await openSheet(page);
-  const at = await centreOf(page, 'plan-3');
-  await page.mouse.dblclick(at.x, at.y);
+  const was = boxOf(await sheetNow(page), 'plan-3');
+  await menuItem(page, 'plan-3', 'change-scale');
   await expect(page.locator('#rp-card')).toBeVisible();
   await page.locator('[data-scale-list]').selectOption({ label: '1/8" = 1\'-0"' });
   let s = await sheetNow(page);
   const item = s.items.find(it => it.id === 'plan-3');
   expect(item.pif).toBe(1 / 8);
-  // HUG: the box is the plan's own extent at 1/8", plus its pad and title.
+  // THE WINDOW STAYS PUT (jb, 3 Dec 2026): a scale never resizes it.
+  expect(boxOf(s, 'plan-3')).toEqual(was);
+  // FIT WINDOW: the plan's own extent at 1/8", plus its pad and title.
+  await page.locator('#rp-card .rp-card-close').click();
+  await menuItem(page, 'plan-3', 'fit-window');
+  s = await sheetNow(page);
   const box = boxOf(s, 'plan-3');
   const extent = await page.evaluate(async bucket => {
     const file = await window.SharedFileStore.loadSharedFile(bucket);
@@ -160,12 +179,13 @@ test('double-click a floor plan: a scale makes the box hug the plan, and a layer
       wallTypes: WT.WALL_TYPES, legacyWallTypes: WT.LEGACY_WALL_TYPES,
       finishIds: WT.EXTERIOR_FINISHES.map(f => f.id), legacyFinishes: WT.LEGACY_FINISH_IDS,
       finishAnchors: WT.FINISH_ANCHORS, defaultWallTopFt: 8 }) };
-    const b = window.DraftLayoutPlan.planBounds(drawing, 3);
+    const b = window.DraftLayoutPlan.planBounds(drawing, 3, { dims: false });
     return { x: b.maxX - b.minX, z: b.maxZ - b.minZ };
   }, h.STORAGE_BUCKET);
   expect(box.w).toBeCloseTo(extent.x / 8 + 0.24, 3);
   expect(box.h).toBeCloseTo(extent.z / 8 + 0.24 + 0.22, 3);
   // A typed scale works the same.
+  await menuItem(page, 'plan-3', 'change-scale');
   await page.locator('[data-scale-text]').fill('3/16');
   await page.locator('[data-scale-text]').press('Enter');
   s = await sheetNow(page);
@@ -178,7 +198,7 @@ test('double-click a floor plan: a scale makes the box hug the plan, and a layer
   await expect(page.locator('#rp-card [data-layer-group="walls"]')).toHaveAttribute('data-state', 'OFF');
   await page.locator('#rp-card [data-layers-reset]').click();
   expect((await sheetNow(page)).items.find(it => it.id === 'plan-3').layersOff).toBeUndefined();
-  // FIT puts the box back to sizing by hand.
+  // FIT draws the plan to the window again.
   await page.locator('[data-scale-list]').selectOption('0');
   expect((await sheetNow(page)).items.find(it => it.id === 'plan-3').pif).toBe(null);
   expect(errors).toEqual([]);
@@ -202,8 +222,7 @@ test('the walls really go: a plan with WALLS off draws less ink than with them o
     return n;
   });
   const on = await ink();
-  const at = await centreOf(page, 'plan-3');
-  await page.mouse.dblclick(at.x, at.y);
+  await menuItem(page, 'plan-3', 'show-layers');
   await page.locator('#rp-card [data-layer-group="walls"]').click();
   const off = await ink();
   expect(off).toBeLessThan(on * 0.6);
@@ -278,7 +297,9 @@ test('right-click: the item\'s commands, or + ADD at that spot on the paper', as
   const errors = await openSheet(page);
   const at = await centreOf(page, 'plan-5');
   await page.mouse.click(at.x, at.y, { button: 'right' });
-  await expect(page.locator('#rp-menu [data-menu-item="scale-layers"]')).toBeVisible();
+  for (const key of ['show-layers', 'edit-in-model', 'change-scale', 'fit-window', 'copy', 'paste', 'delete', 'to-front', 'to-back']) {
+    await expect(page.locator(`#rp-menu [data-menu-item="${key}"]`)).toBeVisible();
+  }
   await page.locator('#rp-menu [data-menu-item="to-back"]').click();
   expect((await sheetNow(page)).items[0].id).toBe('plan-5');
   // Empty paper: the add menu, the new item centred where it was asked for.
@@ -294,7 +315,7 @@ test('right-click: the item\'s commands, or + ADD at that spot on the paper', as
 
 test('another paper keeps the arrangement, stretched to fit', async ({ page }) => {
   await openSheet(page);
-  await dragBy(page, await centreOf(page, 'plan-3'), 0.5, 0);
+  await dragBy(page, await borderOf(page, 'plan-3'), 0.5, 0);
   await page.selectOption('#paper', 'tabloid-land');
   const s = await sheetNow(page);
   expect(s.paper).toBe('tabloid-land');

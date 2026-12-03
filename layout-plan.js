@@ -162,7 +162,10 @@ if (!window.DraftLayoutPlan) {
   // for a ghost nobody draws makes the house smaller on the page for nothing,
   // and a box that leaves out a ghost that IS drawn clips it off the paper.
   // The default is on, because every construction sheet draws it.
-  function planBounds(saved, levelId, { floorBelow: withBelow = true } = {}) {
+  // `dims: false` leaves the dimensions out, for a sheet that draws none: the
+  // REAL ESTATE listing (jb, 3 Dec 2026). A stray hand dimension a hundred
+  // feet off the house shrank the listing's MAIN FL to a smudge.
+  function planBounds(saved, levelId, { floorBelow: withBelow = true, dims = true } = {}) {
     // A FULL FLOOR'S FRAME TAKES IN ITS HALF-FLOOR, drawn on the same sheet.
     const half = halfLevelUnder(levelId);
     const box = wallBounds(planWalls(saved, levelId)
@@ -188,10 +191,10 @@ if (!window.DraftLayoutPlan) {
       [-1, 1].forEach(sx => [-1, 1].forEach(sz =>
         eat({ x: x + sx * DIM_LABEL_ROOM_FT, z: z + sz * DIM_LABEL_ROOM_FT })));
     });
-    onLevel('dimensions').forEach(eatDimension);
+    if (dims) onLevel('dimensions').forEach(eatDimension);
     // AND THE BEAM ROWS BORROWED FROM THE LEVEL UNDER, which the floor
     // layout draws (structureUnder) and which stand outside the walls.
-    const under = structureUnder(saved, levelId);
+    const under = dims ? structureUnder(saved, levelId) : null;
     if (under) {
       (Array.isArray(saved?.dimensions) ? saved.dimensions : [])
         .filter(item => heldByUnder(item, under)
