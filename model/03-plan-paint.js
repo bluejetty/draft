@@ -2593,6 +2593,9 @@
         // THE DECK STAIRS (jb, 30 Nov 2026), model/26: off the deck's edge
         // down to their concrete pads.
         window.ModelDeckStairs?.paint(ctx);
+        // THE DECK SKIRTS (jb, 2 Dec 2026), model/29: nothing on the plan;
+        // the ground under each is settled for the elevations and 3D.
+        window.ModelDeckSkirt?.paint(ctx);
         // THE WINDOW WELLS (jb, 2 Dec 2026), model/28: outside the basement
         // windows on BASEMENT and FOUNDATION; the footing drain tile too.
         window.ModelWindowWells?.paint(ctx);

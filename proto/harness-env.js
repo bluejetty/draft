@@ -335,6 +335,10 @@ function buildEnv(win, saved) {
       ...(typeof floor?.deck === 'boolean' ? { deck: floor.deck } : {}),
       ...(Number.isFinite(Number(floor?.deckDropIn)) && floor?.deckDropIn != null
         ? { deckDropIn: Number(floor.deckDropIn) } : {}),
+        // DECK SKIRT (deck-skirt.js): ON, and the ground under it.
+        ...(floor?.deckSkirt === true ? { deckSkirt: true } : {}),
+        ...(Number.isFinite(Number(floor?.deckSkirtGradeIn)) && floor?.deckSkirtGradeIn != null
+          ? { deckSkirtGradeIn: Number(floor.deckSkirtGradeIn) } : {}),
     };
   }).filter(Boolean);
   // Same two lists cut-view-env hands over, for the same reason: a mirror
