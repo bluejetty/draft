@@ -609,6 +609,33 @@
     ghostKeep = item => item.body !== 'garage';
     try { return walls(); } finally { ghostViewId = null; ghostKeep = was; }
   }
+  // ── THE WALLS WHOSE DOORS AND WINDOWS THIS PLAN DRAWS, AND PICKS ─────
+  // (jb, 3 Dec 2026: "i can't select or move the windows in the BASEMENT
+  // plan ... only can do that in FOUNDATION PLAN, can you make it possible
+  // on both"). The BASEMENT plan draws the foundation walls under it and the
+  // windows in them (model/02 paintWalls, paintBasementFoundationGhost), but
+  // a press, a slide and the DIMENSION's snap asked the plan's own walls
+  // only. These are the plan's own walls and the foundation walls it shows,
+  // each once: a window in one is picked, slid and dimensioned here as on
+  // FOUNDATION, and it is the one window, whichever plan it was edited on.
+  function openingWallsHere() {
+    const out = [];
+    const seen = new Set();
+    [...walls(), ...basementFoundationWalls(), ...basementGhostWalls()].forEach(w => {
+      const id = String(w?.id ?? '');
+      if (!w || seen.has(id)) return;
+      seen.add(id);
+      out.push(w);
+    });
+    return out;
+  }
+  // The walls an opening's wall is joined with, for the bearing rule
+  // (clampOpeningToWall): its own level and view's, whichever plan is up.
+  function openingHostSiblings(host) {
+    if (!host) return walls();
+    return (drawing?.walls || []).filter(w => Number(w.levelId) === Number(host.levelId)
+      && (w.view || 'plan') === (host.view || 'plan'));
+  }
   // ── EVERY POST THIS PLAN DRAWS IS A NODE (jb, 19 Nov 2026, drawing a
   // basement wall from a telepost under the floor beam above: "can i also
   // make the column node a snappoint for the walls (also lines shapes

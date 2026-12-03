@@ -1514,7 +1514,7 @@
   // the opening if it must and refuses when the wall cannot carry it at all,
   // which is the same two answers, in the same words, as placing one.
   const openingHostWall = opening =>
-    walls().find(wall => wall.id === opening.wallId) || null;
+    openingWallsHere().find(wall => wall.id === opening.wallId) || null;
 
   // BOTH PROPERTY BOXES, after an opening's edit (jb, 28 Nov 2026: picked
   // EXT – SIDELIGHT in OBJ / PROP and no SIDELIGHT or LIGHT WIDTH came up --
@@ -6588,14 +6588,56 @@
     const t = Number(opening.offset) / len;
     return { x: wall.start.x + (wall.end.x - wall.start.x) * t, z: wall.start.z + (wall.end.z - wall.start.z) * t };
   };
+  // THE WALLS WHOSE DOORS AND WINDOWS THIS PLAN DRAWS (jb, 3 Dec 2026:
+  // "trying to SNAP the dim point to the window but no snap showing up" --
+  // a window in the foundation wall, on the BASEMENT plan). The level's own
+  // walls were the only ones asked, so a window the plan draws in a wall
+  // from another view -- the foundation walls BASEMENT shows (model/01
+  // openingWallsHere), a lit BG layer's walls -- took no dimension and lit
+  // nothing. Every wall the plan draws an opening in is asked now, each once.
+  const dimOpeningWalls = () => {
+    const out = openingWallsHere();
+    const seen = new Set(out.map(w => String(w.id)));
+    bgWalls().forEach(w => {
+      if (!w || seen.has(String(w.id))) return;
+      seen.add(String(w.id));
+      out.push(w);
+    });
+    return out;
+  };
+  const dimOpenings = () => openingsOn(dimOpeningWalls(), true)
+    .filter(({ opening }) => (drawing?.fenestrations || []).includes(opening));
+  // AND ITS JAMBS: where each side of the opening meets each face of the wall
+  // -- the four corners a drafter dimensions a window or door to. Worked out
+  // with no paint pad, so the point is on the face itself.
+  const openingJambCorners = (opening, wall) => {
+    const G = window.DraftGeometry2D;
+    if (!G?.openingGeometry || !opening || !wall?.start || !wall?.end) return [];
+    const geo = G.openingGeometry(opening, wall, { walls: openingHostSiblings(wall), thicknessFt: openingThicknessFt(), padFt: 0 });
+    return geo?.corners || [];
+  };
   const openingCentreAt = at => {
     if (!at) return null;
     const r = reachFt(NODE_REACH);
     let best = null;
-    openingsOn(walls()).forEach(({ opening }) => {
+    dimOpenings().forEach(({ opening }) => {
       const c = openingCentre(opening);
       const d = c && Math.hypot(c.x - at.x, c.z - at.z);
       if (c && d <= r && (!best || d < best.d)) best = { d, c, opening };
+    });
+    return best;
+  };
+  // The nearest jamb corner in a corner's reach, with the opening it is of.
+  const openingJambAt = at => {
+    if (!at) return null;
+    const r = reachFt(CORNER_REACH);
+    const byId = new Map((drawing?.walls || []).map(w => [String(w.id), w]));
+    let best = null;
+    dimOpenings().forEach(({ opening }) => {
+      openingJambCorners(opening, byId.get(String(opening.wallId))).forEach((c, jamb) => {
+        const d = Math.hypot(c.x - at.x, c.z - at.z);
+        if (d <= r && (!best || d < best.d)) best = { d, c: { x: c.x, z: c.z }, opening, jamb };
+      });
     });
     return best;
   };
@@ -6604,6 +6646,11 @@
     if (ref) return { x: ref.x, z: ref.z };
     const dot = openingCentreAt(at);
     if (dot) return { x: dot.c.x, z: dot.c.z, ref: { openingId: String(dot.opening.id), x: dot.c.x, z: dot.c.z } };
+    const jamb = openingJambAt(at);
+    if (jamb) {
+      return { x: jamb.c.x, z: jamb.c.z,
+        ref: { openingId: String(jamb.opening.id), jamb: jamb.jamb, x: jamb.c.x, z: jamb.c.z } };
+    }
     const snap = drawSnap(at);
     const p = snap.pt || cornerSnap(at, []) || at;
     return { x: p.x, z: p.z, ...(snap.pt || cornerSnap(at, []) ? dimLinkAt(p) : {}) };
@@ -6618,7 +6665,7 @@
   // points stand straight across the wall from the click.
   const DIM_FACE_CLEAR_PX = 3;
   const dimWallFacesAt = at => {
-    if (refPoint(at) || openingCentreAt(at) || cornerSnap(at, [])) return null;
+    if (refPoint(at) || openingCentreAt(at) || openingJambAt(at) || cornerSnap(at, [])) return null;
     const TE = window.DraftTrimExtend;
     if (!TE) return null;
     const clear = DIM_FACE_CLEAR_PX / view.scale;
@@ -6714,6 +6761,10 @@
   // WHERE A REF'S CORNER STANDS NOW, or null when the item it named is gone.
   const dimRefPoint = (ref, maps) => {
     if (!ref) return null;
+    if (ref.openingId != null && Number.isInteger(ref.jamb)) {
+      const opening = maps.fen.get(String(ref.openingId));
+      return openingJambCorners(opening, opening && maps.walls.get(String(opening.wallId)))[ref.jamb] || null;
+    }
     if (ref.openingId != null) return openingCentre(maps.fen.get(String(ref.openingId)));
     if (ref.wallId != null) return maps.walls.get(String(ref.wallId))?.[ref.end] || null;
     const key = DIM_LINK_LISTS[ref.kind];
@@ -7064,11 +7115,14 @@
     // THE DOORS' AND WINDOWS' DOTS, ORANGE while the tool is up, so the
     // drafter sees they take a dimension; the one in reach gets the donut.
     const dot = !dimPlacing ? openingCentreAt(cursorWorld) : null;
+    // A JAMB IN REACH takes the corner's donut, yellow like any corner that
+    // acts like a node.
+    const jamb = !dimPlacing && !dot ? openingJambAt(cursorWorld) : null;
     ctx.save();
     ctx.fillStyle = DONUT.orange.ink;
     ctx.shadowColor = DONUT.orange.glow;
     ctx.shadowBlur = 6;
-    openingsOn(walls()).forEach(({ opening }) => {
+    dimOpenings().forEach(({ opening }) => {
       const c = openingCentre(opening);
       if (!c) return;
       const s = toS(c);
@@ -7076,7 +7130,8 @@
     });
     ctx.restore();
     if (dot) paintDonut(dot.c, 'orange');
-    if (!dimPlacing && !dot) {
+    if (jamb) paintDonut(jamb.c, 'yellow');
+    if (!dimPlacing && !dot && !jamb) {
       const snap = drawSnap(cursorWorld);
       const lit = snap.pt || cornerSnap(cursorWorld, []);
       if (lit) {

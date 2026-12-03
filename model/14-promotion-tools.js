@@ -355,7 +355,7 @@
   const slideByTyped = (m, feet) => {
     if (!(feet >= 0)) { sayOnStrip('Type a distance.'); return; }
     const clamped = window.DraftGeometry2D.clampOpeningToWall(m.host, m.was + m.dir * feet,
-      m.opening.width, { walls: walls(), thicknessFt: openingThicknessFt() });
+      m.opening.width, { walls: openingHostSiblings(m.host), thicknessFt: openingThicknessFt() });
     if (!clamped) return;
     undoOnce();
     m.opening.offset = clamped.offset;
@@ -442,7 +442,7 @@
     const near = a => Math.abs(a - at) <= DIM_FEATURE_TOL_FT;
     const thick = openingThicknessFt();
     const found = { openings: [], walls: [], points: [] };
-    openingsOn(walls()).forEach(({ opening }) => {
+    dimOpenings().forEach(({ opening }) => {
       const c = openingCentre(opening);
       const host = (drawing?.walls || []).find(w => String(w.id) === String(opening.wallId));
       if (!c || !host) return;
@@ -561,7 +561,7 @@
       const by = (shift.x * plan.w.x + shift.z * plan.w.z);
       const want = Number(plan.opening.offset) + by;
       const clamped = G.clampOpeningToWall(plan.host, want, plan.opening.width,
-        { walls: walls(), thicknessFt: openingThicknessFt() });
+        { walls: openingHostSiblings(plan.host), thicknessFt: openingThicknessFt() });
       if (!clamped || Math.abs(clamped.offset - want) > 1e-4) {
         sayOnStrip(`The ${openingNoun(plan.opening)} can't go there -- it would run past the end of its wall. Nothing changed.`);
         return false;

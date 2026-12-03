@@ -1931,7 +1931,7 @@
     const v = which === 'start' ? host.start : host.end;
     const near = p => p && Math.hypot(p.x - v.x, p.z - v.z) < 0.02;
     const level = w => `${w.levelId}|${w.view || 'plan'}`;
-    const meet = walls().filter(w => w !== host && w.start && w.end && level(w) === level(host)
+    const meet = openingHostSiblings(host).filter(w => w !== host && w.start && w.end && level(w) === level(host)
       && (near(w.start) || near(w.end)));
     if (meet.length !== 1) return null;
     const next = meet[0];
@@ -1962,7 +1962,7 @@
   // swing flipped, so the door hangs as it did. md.magnet is taken again.
   const openingHostFor = (md, W) => {
     const fits = w => !!window.DraftGeometry2D.clampOpeningToWall(w, 0, md.opening.width,
-      { walls: walls(), thicknessFt: openingThicknessFt() });
+      { walls: openingHostSiblings(w), thicknessFt: openingThicknessFt() });
     let host = md.host;
     for (let i = 0; i < 12; i += 1) {
       const f = openingSlideFrame(host);
@@ -2009,9 +2009,10 @@
     // line, as corners: a window lines up over one across the room.
     const others = [];
     try {
-      openingsOn(walls()).forEach(({ opening: other }) => {
+      const hosts = openingWallsHere();
+      openingsOn(hosts).forEach(({ opening: other }) => {
         if (other === opening) return;
-        const wall = walls().find(w => String(w.id) === String(other.wallId));
+        const wall = hosts.find(w => String(w.id) === String(other.wallId));
         const f = wall && openingSlideFrame(wall);
         if (!f) return;
         const oh = (Number(other.width) || 0) / 2, oo = Number(other.offset) || 0;
@@ -2034,7 +2035,7 @@
     const half = (Number(opening.width) || 0) / 2;
     const ks = [-half, 0, half];
     const clamp = o => window.DraftGeometry2D.clampOpeningToWall(host, o, opening.width, {
-      walls: walls(), thicknessFt: openingThicknessFt() })?.offset;
+      walls: openingHostSiblings(host), thicknessFt: openingThicknessFt() })?.offset;
     const held = o => { const c = clamp(o); return c != null && Math.abs(c - o) < 1e-6; };
     const lo = Math.min(magnet.startOff, magnet.endOff), hi = Math.max(magnet.startOff, magnet.endOff);
     const slack = reachFt(NODE_REACH);
