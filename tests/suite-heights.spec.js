@@ -72,6 +72,29 @@ test('a wall in a house file stands at its storey\'s PROJECT height, and no note
   expect(d.walls[0].levelId).toBe(3);
 });
 
+// A TOOL HEIGHT THAT IS ONLY A STOREY HEIGHT FOLLOWS THE FLOOR (jb, 2 Dec
+// 2026: "the ceilings on some of the main floor walls still 8-1.125 looks
+// like should be 9-1.125"). TIMBERHOUSE carried wallTopHeight 8'-1 1/8"
+// (a BRUSH pickup or the old page's save) after MAIN FL went to 9'-1 1/8".
+for (const [said, setting, want] of [
+  ["8'-1 1/8\" setting on a 9'-1 1/8\" MAIN FL", (8 * 12 + 1 + 1 / 8) / 12, (9 * 12 + 1 + 1 / 8) / 12],
+  ["2ND FL's 8'-1 1/8\" picked up, drawn on 9'-1 1/8\" MAIN FL", 97.125 / 12, (9 * 12 + 1 + 1 / 8) / 12],
+  ["a typed 3'-6\" still wins", 3.5, 3.5],
+]) {
+  test(`new wall: ${said}`, async ({ page }) => {
+    await open(page, drawing({ wallTopHeight: setting,
+      levelAssemblies: { 3: { wallHeightFt: (9 * 12 + 1 + 1 / 8) / 12 }, 5: { wallHeightFt: 97.125 / 12 } } }));
+    const { at } = await h.planFrame(page);
+    await h.armFromRail(page, 'wall');
+    await page.mouse.click(...at(-4, 0));
+    await page.mouse.click(...at(4, 0));
+    await page.keyboard.press('Escape');
+    const d = await saved(page);
+    expect(d.walls[0].levelId).toBe(3);
+    expect(d.walls[0].topHeight).toBeCloseTo(want, 6);
+  });
+}
+
 // THE FIT, asked of the hologram's own cut painter: what it hands the cut
 // builder is what every elevation and section of the suite is stacked from.
 const handedToCut = (page, host) => page.evaluate(host => {
