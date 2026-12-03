@@ -68,6 +68,10 @@
     // user can place and fill out the info". A drafting key, so TOY has none;
     // no letter yet, like ANNOTATION beside it.
     { id: 'roomtag',      name: 'ROOM TAG',     group: 'draw',  kind: 'contextual', command: null },
+    // BUILDING AREA TAG (jb, 3 Dec 2026: "when you scrool over ROOM TAG -
+    // it can be BUILDING AREA TAG"). No key of its own: it pops out of the
+    // ROOM TAG key (model/14), so it is in no group, as OUTLINE below is.
+    { id: 'areatag',      name: 'BUILDING AREA TAG', group: null, kind: 'contextual', command: null },
     // CUT (Movie, 5 Oct): "add the 'CUT' command to the draftng menu and give
     // it LETTER command" -- C, which DEFAULT_KEYBINDINGS has carried for `cut`
     // since the old page. And on TOY too: "why not on TOY? could be on TOY i

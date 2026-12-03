@@ -853,13 +853,17 @@
   // fonts are the painter's own (render-2d.js drawRoomTag2D).
   // THE PAINTER'S OWN ENV, so the lines the box covers are the lines drawn:
   // the size as typed, and the AREA a shaped tag measures (Movie, 23 Oct).
+  const roomTagAreaLabel = sqFt => (metric()
+    ? `${(Math.round(sqFt * 0.09290304 * 10) / 10).toLocaleString('en-US')} m\u00b2`
+    : `${Math.round(sqFt).toLocaleString('en-US')} SQ FT`);
   const roomTagEnv = () => ({
     color: skin['draw-note'],
     fillColor: skin['surface-page'],
     areaFor: tag => tag.size || '',
-    areaLabel: sqFt => (metric()
-      ? `${(Math.round(sqFt * 0.09290304 * 10) / 10).toLocaleString('en-US')} m\u00b2`
-      : `${Math.round(sqFt).toLocaleString('en-US')} SQ FT`),
+    areaLabel: roomTagAreaLabel,
+    // A BUILDING AREA TAG's rows (jb, 3 Dec 2026), area-stamp.js.
+    stampCells: tag => (window.DraftAreaStamp
+      ? window.DraftAreaStamp.cells(tag, drawing, { metric: metric(), areaLabel: roomTagAreaLabel }) : []),
   });
   const roomTagBox = tag => {
     const R = window.DraftRender2D;

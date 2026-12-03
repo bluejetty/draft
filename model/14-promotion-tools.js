@@ -1289,6 +1289,83 @@
     }, true);
   }
 
+  // ── THE ROOM TAG KEY'S POP-UP (jb, 3 Dec 2026) ──────────────────────────
+  // "can this thin be when you scrool over ROOM TAG - it can be BUILDING
+  // AREA TAG": the FLOOR key's pop-up again, two choices. Hovering the key
+  // shows it, and so does a press on a tablet. The ROOM TAG key stays lit
+  // while BUILDING AREA TAG is up, which rides its own tool ('areatag').
+  const roomTagPop = document.getElementById('roomtag-pop');
+  const roomTagKey = () => document.querySelector('[data-tool-key="roomtag"]');
+  let roomTagPopTimer = null;
+  const markRoomTagChoice = () => {
+    const key = roomTagKey();
+    if (key && activeTool === 'areatag') { key.setAttribute('aria-pressed', 'true'); key.dataset.roomTagChoice = 'areatag'; }
+    else if (key) delete key.dataset.roomTagChoice;
+    roomTagPop?.querySelectorAll('[data-roomtag-pop-choice]').forEach(btn => {
+      btn.classList.toggle('lit', btn.dataset.roomtagPopChoice === activeTool);
+    });
+  };
+  toolListeners.push(() => markRoomTagChoice());
+  const closeRoomTagPop = () => {
+    clearTimeout(roomTagPopTimer);
+    if (roomTagPop && !roomTagPop.hidden) roomTagPop.hidden = true;
+  };
+  const openRoomTagPop = () => {
+    clearTimeout(roomTagPopTimer);
+    const key = roomTagKey();
+    if (!roomTagPop || !key || key.disabled || !drawing) return;
+    markRoomTagChoice();
+    roomTagPop.hidden = false;
+    const r = key.getBoundingClientRect();
+    const w = roomTagPop.offsetWidth, hh = roomTagPop.offsetHeight;
+    const right = r.right + 4 + w <= window.innerWidth - 4;
+    roomTagPop.style.left = `${Math.max(4, right ? r.right + 4 : r.left - w - 4)}px`;
+    roomTagPop.style.top = `${Math.max(4, Math.min(r.top + r.height / 2 - hh / 2, window.innerHeight - hh - 4))}px`;
+  };
+  const leaveRoomTagPop = () => {
+    clearTimeout(roomTagPopTimer);
+    roomTagPopTimer = setTimeout(closeRoomTagPop, 250);
+  };
+  const pickRoomTagChoice = choice => {
+    closeRoomTagPop();
+    const tool = choice === 'areatag' ? 'areatag' : 'roomtag';
+    if (typeof detailsToolRefused === 'function' && detailsToolRefused(tool)) {
+      sayOnStrip(`${toolName(tool).toUpperCase()} is not in a DETAILS LIBRARY \u2014 details are drawn with the DRAW / EDIT keys.`);
+      return;
+    }
+    if (activeTool !== tool) setTool(tool); else markRoomTagChoice();
+  };
+  if (roomTagPop) {
+    roomTagPop.querySelectorAll('[data-roomtag-pop-choice]').forEach(btn => {
+      btn.addEventListener('click', () => pickRoomTagChoice(btn.dataset.roomtagPopChoice));
+    });
+    roomTagPop.addEventListener('pointerenter', () => clearTimeout(roomTagPopTimer));
+    roomTagPop.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') leaveRoomTagPop(); });
+    const overRoomTagKey = e => e.target instanceof Element && e.target.closest('[data-tool-key="roomtag"]');
+    document.addEventListener('pointerover', e => {
+      if (e.pointerType === 'touch' || !overRoomTagKey(e)) return;
+      if (e.relatedTarget instanceof Element && overRoomTagKey({ target: e.relatedTarget })) return;
+      openRoomTagPop();
+    });
+    document.addEventListener('pointerout', e => {
+      if (e.pointerType === 'touch' || !overRoomTagKey(e)) return;
+      if (e.relatedTarget instanceof Element
+        && (overRoomTagKey({ target: e.relatedTarget }) || roomTagPop.contains(e.relatedTarget))) return;
+      leaveRoomTagPop();
+    });
+    document.addEventListener('pointerup', e => {
+      if (!overRoomTagKey(e)) return;
+      if (e.pointerType === 'touch') setTimeout(openRoomTagPop, 0); else closeRoomTagPop();
+    });
+    window.addEventListener('pointerdown', e => {
+      if (roomTagPop.hidden || roomTagPop.contains(e.target) || overRoomTagKey(e)) return;
+      closeRoomTagPop();
+    }, true);
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !roomTagPop.hidden) { closeRoomTagPop(); e.stopPropagation(); }
+    }, true);
+  }
+
   // ── THE CEILING KEY'S POP-UP: FLAT, TRAYS, VAULTS (jb, 29 Nov 2026) ────
   //
   // "we will need FLAT, and TRAY AREA (like make a shape and allow the user
