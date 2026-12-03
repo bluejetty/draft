@@ -374,6 +374,11 @@ if (!window.DraftCutView) {
   // inches, written by drawing-format's roofFasciaIn; a roof without one, or
   // a harness fixture made by hand, wears the standard board.
   const roofFasciaFt = roof => (Number(roof?.fascia) > 0 ? Number(roof.fascia) : ROOF_FASCIA_IN) / 12;
+  // THE FASCIA BOARD'S THICKNESS ON A SECTION (jb, 3 Dec 2026: "for sections
+  // can we make the fascia board a 1/6", then "sounds good 3/4" fascia"). A
+  // true 1x6 is 3/4" x 5 1/2"; the height is the roof's own `fascia` above,
+  // this is the one number for how thick the cut board is drawn.
+  const FASCIA_BOARD_THICK_IN = 0.75;
 
   // ── THE SEAM RULE ──────────────────────────────────────────────────────
   //
@@ -4271,7 +4276,8 @@ if (!window.DraftCutView) {
       crossings.filter(c => c.wall.levelId === level.id && (c.wall.view || 'plan') === 'plan')
         .forEach(c => {
           const gableTop = gableTopOf(c, level);
-          if (gableTop != null) sectionGableSays.push({ id: c.wall.id, u: Number(c.u.toFixed(3)), top: Number(gableTop.toFixed(4)), plate: Number(level.wallTop.toFixed(4)) });
+          if (gableTop != null) sectionGableSays.push({ id: c.wall.id, u: Number(c.u.toFixed(3)), top: Number(gableTop.toFixed(4)), plate: Number(level.wallTop.toFixed(4)),
+            lo: Number((c.u - c.width / 2).toFixed(4)), hi: Number((c.u + c.width / 2).toFixed(4)) });
           drawSectionWall(env, ctx, X, Y, pxPerFt, c, level, { ...(opts || {}), stackedPieces, gableTop, stackedSays }, C, fdn);
         });
     });
@@ -4311,11 +4317,29 @@ if (!window.DraftCutView) {
     // Each attic is clipped away as its own outline (the cut roof's profile
     // over its plate): cut into 3" boxes it made the open-box subtraction
     // hundreds of boxes and the section blew its frame budget.
+    // AT A GABLE END THE ATTIC STOPS AT THE GABLE WALL (jb, 3 Dec 2026,
+    // TIMBER S4: "whats this gap here" -- "bottom of fascia maybe?"). Out
+    // past the wall there is only the rake overhang, the roof's own top
+    // chord deep, and open air under it; the attic once ran out to the rake
+    // board and down to the plate, and hid the foot of the front entry
+    // roof's 18" fascia, seen beyond, for the last 6" before the wall.
+    const ROOF_UNDER_FT = ROOF_CHORD_IN / 12;
     const attics = roofChords.map(chord => {
       const prof = chord.profile.map(p => ({ u: p.u, y: p.rise }));
       if (prof.length < 2) return null;
       const base = chord.elev - 0.05;
-      return [...prof, { u: prof[prof.length - 1].u, y: base }, { u: prof[0].u, y: base }];
+      const first = prof[0], last = prof[prof.length - 1];
+      const near = (g, end) => (end < 0
+        ? g.lo > first.u - SAME_POINT_FT && g.lo < first.u + 2.5
+        : g.hi < last.u + SAME_POINT_FT && g.hi > last.u - 2.5);
+      const lg = sectionGableSays.find(g => near(g, -1)), rg = sectionGableSays.find(g => near(g, 1));
+      const tail = rg && rg.hi < last.u - SAME_POINT_FT
+        ? [{ u: last.u, y: last.y - ROOF_UNDER_FT }, { u: rg.hi, y: last.y - ROOF_UNDER_FT }, { u: rg.hi, y: base }]
+        : [{ u: last.u, y: base }];
+      const head = lg && lg.lo > first.u + SAME_POINT_FT
+        ? [{ u: lg.lo, y: base }, { u: lg.lo, y: first.y - ROOF_UNDER_FT }, { u: first.u, y: first.y - ROOF_UNDER_FT }]
+        : [{ u: first.u, y: base }];
+      return [...prof, ...tail, ...head];
     }).filter(Boolean);
     drawSectionRoofsBeyond(env, ctx, cut, axis, stack, X, Y, C, cutSolids, attics);
     // A DOOR SEEN BEYOND, under the stairs and everything nearer.
@@ -4349,6 +4373,9 @@ if (!window.DraftCutView) {
       ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
       ctx.beginPath();
       let pen = null;
+      // Each drop is the board's outer face; its inner face and foot are
+      // drawn after, a 3/4" board standing inward off the roof's edge.
+      const boards = [];
       // The board under a break is the board of the roof whose edge it is:
       // the envelope's break points are a profile's own ends, so the chord
       // that owns the point names the fascia.
@@ -4360,7 +4387,10 @@ if (!window.DraftCutView) {
           // A BREAK. Usually an eave: the fascia drops and the pen lifts. A
           // roof running in UNDER a higher eave (`noDrop`) has no fascia there
           // -- it just stops behind the other one.
-          if (pen && !s.noDrop) ctx.lineTo(X(pen.u), Y(pen.elev - fasciaAt(pen)));
+          if (pen && !s.noDrop) {
+            ctx.lineTo(X(pen.u), Y(pen.elev - fasciaAt(pen)));
+            boards.push({ u: pen.u, top: pen.elev, drop: fasciaAt(pen), side: -1 });
+          }
           pen = null;
           return;
         }
@@ -4369,12 +4399,26 @@ if (!window.DraftCutView) {
           else {
             ctx.moveTo(X(s.u), Y(s.elev - fasciaAt(s)));   // fascia drop at the edge
             ctx.lineTo(X(s.u), Y(s.elev));
+            boards.push({ u: s.u, top: s.elev, drop: fasciaAt(s), side: 1 });
           }
         } else ctx.lineTo(X(s.u), Y(s.elev));
         pen = s;
       });
-      if (pen) ctx.lineTo(X(pen.u), Y(pen.elev - fasciaAt(pen)));
+      if (pen) {
+        ctx.lineTo(X(pen.u), Y(pen.elev - fasciaAt(pen)));
+        boards.push({ u: pen.u, top: pen.elev, drop: fasciaAt(pen), side: -1 });
+      }
+      const boardFt = FASCIA_BOARD_THICK_IN / 12;
+      boards.forEach(b => {
+        const inner = b.u + b.side * boardFt;
+        ctx.moveTo(X(b.u), Y(b.top - b.drop));
+        ctx.lineTo(X(inner), Y(b.top - b.drop));
+        ctx.lineTo(X(inner), Y(b.top));
+      });
       ctx.stroke();
+      if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-fascia-boards', JSON.stringify(boards.map(b => ({
+        u: Number(b.u.toFixed(4)), inner: Number((b.u + b.side * boardFt).toFixed(4)),
+        top: Number(b.top.toFixed(4)), foot: Number((b.top - b.drop).toFixed(4)) }))));
       // The truss in section, chords only -- the settled ruling (Movie,
       // 17 Sep 2026, on the PROJECT detail: "lock that in !!"), drawn with
       // the same joints here. The plate line doubles as soffit and ceiling;
@@ -4402,6 +4446,7 @@ if (!window.DraftCutView) {
         else ctx.lineTo(X(p.u), Y(lift(p)));
       });
       ctx.strokeStyle = ink(0.6); ctx.lineWidth = 1;
+      const gableStrips = [], chordTops = [];
       ctx.beginPath();
       roofChords.forEach(chord => {
         const prof = chord.profile;
@@ -4483,9 +4528,31 @@ if (!window.DraftCutView) {
           heelFace(wallU, chord.elev);
           heelFace(wallU - chordFt, chord.elev + chordFt);
         }
+        // AT A GABLE END the wall the cut slices climbs to the roof
+        // (gableTopOf), so the bottom chord's upper line stops at the wall's
+        // inside face rather than running on through it and out across the
+        // rake (jb, 3 Dec 2026, TIMBER S4: "gable wall i made a mark for an
+        // extra horizontal line we should cut"). And the strip between the
+        // wall's outside face and the rake board -- the underside of the rake
+        // overhang, seen beyond as it runs down to the eave -- takes a light
+        // tone (jb: "the background of the gable wall lets make it a little
+        // darker but not too darks since it s background").
+        const gableAt = (end, reach) => sectionGableSays.find(g => (end < 0
+          ? g.lo > first.u - SAME_POINT_FT && g.lo < first.u + reach + 1.5
+          : g.hi < last.u + SAME_POINT_FT && g.hi > last.u - reach - 1.5));
+        const leftGable = leftEave ? null : gableAt(-1, overLo);
+        const rightGable = rightEave ? null : gableAt(1, overHi);
+        const boardIn = FASCIA_BOARD_THICK_IN / 12;
+        if (leftGable && leftGable.lo - (first.u + boardIn) > SAME_POINT_FT) {
+          gableStrips.push({ u0: first.u + boardIn, u1: leftGable.lo, bottom: chord.elev, top: underAt(first.u) });
+        }
+        if (rightGable && (last.u - boardIn) - rightGable.hi > SAME_POINT_FT) {
+          gableStrips.push({ u0: rightGable.hi, u1: last.u - boardIn, bottom: chord.elev, top: underAt(last.u) });
+        }
         // The bottom chord's upper line stops against the heels.
-        const bcLo = leftEave ? first.u + overLo + chordFt : first.u;
-        const bcHi = rightEave ? last.u - overHi - chordFt : last.u;
+        const bcLo = leftEave ? first.u + overLo + chordFt : leftGable ? Math.max(first.u, leftGable.hi) : first.u;
+        const bcHi = rightEave ? last.u - overHi - chordFt : rightGable ? Math.min(last.u, rightGable.lo) : last.u;
+        if (bcHi > bcLo) chordTops.push({ lo: Number(bcLo.toFixed(4)), hi: Number(bcHi.toFixed(4)) });
         if (bcHi > bcLo) {
           // Over a raised tray or a vault the chord's upper line rises with
           // its underside.
@@ -4520,6 +4587,14 @@ if (!window.DraftCutView) {
         }
       });
       ctx.stroke();
+      ctx.fillStyle = ink(0.06);
+      gableStrips.forEach(g => {
+        if (!(g.top - g.bottom > SAME_POINT_FT)) return;
+        ctx.fillRect(X(g.u0), Y(g.top), X(g.u1) - X(g.u0), Y(g.bottom) - Y(g.top));
+      });
+      if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-gable-strips', JSON.stringify(gableStrips.map(g => ({
+        u0: Number(g.u0.toFixed(4)), u1: Number(g.u1.toFixed(4)), bottom: Number(g.bottom.toFixed(4)), top: Number(g.top.toFixed(4)) }))));
+      if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-chord-tops', JSON.stringify(chordTops));
     }
     if (hologramPass(opts)) return;
     paintElevationMarks(env, ctx, cut, X, Y, pxPerFt, C, opts,
