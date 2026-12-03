@@ -335,18 +335,23 @@ if (!window.DraftLayoutPlan) {
       : ''),
   });
 
-  // A ROOM TAG ON PAPER: its name, the size as typed on a listing only, and
+  // A ROOM TAG ON PAPER: its name, the size as typed (every sheet), and
   // the AREA a shaped tag measures in the drawing's own units -- the same
   // figure MODEL shows under the name (model/01 roomTagEnv), not the
   // painter's SQ FT fallback on a metric drawing. Printing, so no UNDER MIN
   // nag reaches paper.
   // `inkScale` locks a SCREEN-size tag to the size it prints, so it zooms
   // with the paper like the dimensions (jb, 19 Nov).
-  const roomTagEnv = (saved, listing, inkScale) => ({
+  const roomTagEnv = (saved, inkScale) => ({
     color: '#1d1f20',
     inkScale,
     isPrinting: true,
-    areaFor: listing ? (tag => tag.size || '') : (() => ''),
+    // THE TYPED SIZE TEXT ON EVERY SHEET (jb, 2 Dec 2026: "shows on the
+    // model plan but not on construction plan"). It was a listing's alone
+    // (Movie, 1 Oct, below); jb's TOTAL and 2ND FL tags carry their figure
+    // there, so a construction sheet prints it as MODEL draws it: the name,
+    // the typed text, then the measured area when SHOW AREA is on.
+    areaFor: tag => tag.size || '',
     areaLabel: sqFt => (saved?.units === 'metric'
       ? `${(Math.round(sqFt * 0.09290304 * 10) / 10).toLocaleString('en-US')} m\u00b2`
       : `${Math.round(sqFt).toLocaleString('en-US')} SQ FT`),
@@ -1057,7 +1062,7 @@ if (!window.DraftLayoutPlan) {
       walls: [], floors: [], roofs: [], fixtures: [], stairs: [],
       beams: [], columns: [], fenestrations: [],
       roomTags,
-      roomTagEnv: roomTagEnv(saved, false, env.inkScale),
+      roomTagEnv: roomTagEnv(saved, env.inkScale),
       shapes,
       shapeEnv: shapeEnv(saved, env.inkScale),
       lines,
@@ -1859,11 +1864,11 @@ if (!window.DraftLayoutPlan) {
         // when it zooms instead of holding their screen size (Movie, 11 Oct).
         inkScale: env.inkScale,
       }),
-      // THE NAME ON A CONSTRUCTION PLAN, THE NAME AND THE SIZE ON A LISTING
-      // (Movie, 1 Oct: "the 2nd line will be only for REAL ESTATE LAYOUTS -
-      // the 1st Line (ROOM TITLE) will be needed for both"). Printing, so no
-      // UNDER MIN nag reaches paper.
-      roomTagEnv: unless(roomTagEnv(saved, listing, env.inkScale)),
+      // THE NAME AND THE TYPED SIZE on a construction plan and a listing
+      // both (jb, 2 Dec 2026), where it was once a listing's alone (Movie,
+      // 1 Oct: "the 2nd line will be only for REAL ESTATE LAYOUTS").
+      // Printing, so no UNDER MIN nag reaches paper.
+      roomTagEnv: unless(roomTagEnv(saved, env.inkScale)),
       roomTags: only(of('roomTags')),
       noteEnv: hologram ? null : unless({ color: '#1d1f20', fillColor: paperColor, inkScale: env.inkScale }),
     });
