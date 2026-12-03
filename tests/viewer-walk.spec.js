@@ -207,7 +207,8 @@ test('the thumb pad walks forward and back only: a bit to the side turns you as 
 test('the thumb pad sits bottom centre with its foot under the bone: the bone still takes its clicks, the pad still steers', async ({ page: p }) => {
   // jb, 29 Nov 2026: "move the joystick to centered with the bone button, and
   // it can slide under the button ... the user still should be able to move
-  // the joystick and won't interfere".
+  // the joystick and won't interfere". jb, 3 Dec 2026: on a wide screen the
+  // bone went to the foot of the right bar; the pad stays bottom centre.
   for (const size of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
     await p.setViewportSize(size);
     await viewer(p);
@@ -215,11 +216,19 @@ test('the thumb pad sits bottom centre with its foot under the bone: the bone st
     const pad = await p.locator('#walk-pad').boundingBox();
     const bone = await p.locator('#bone-foot').boundingBox();
     const knob = await p.locator('#walk-knob').boundingBox();
-    // Centred on each other, the bone over the pad's foot, the knob clear above it.
-    expect(Math.abs((pad.x + pad.width / 2) - (bone.x + bone.width / 2))).toBeLessThan(2);
-    expect(bone.y).toBeLessThan(pad.y + pad.height);
-    expect(bone.y).toBeGreaterThan(pad.y + pad.height / 2);
-    expect(knob.y + knob.height).toBeLessThan(bone.y);
+    const stage = await p.locator('#stage').boundingBox();
+    // The pad bottom centre of the picture either way.
+    expect(Math.abs((pad.x + pad.width / 2) - (stage.x + stage.width / 2))).toBeLessThan(2);
+    if (size.width < 820) {
+      // Centred on each other, the bone over the pad's foot, the knob clear above it.
+      expect(Math.abs((pad.x + pad.width / 2) - (bone.x + bone.width / 2))).toBeLessThan(2);
+      expect(bone.y).toBeLessThan(pad.y + pad.height);
+      expect(bone.y).toBeGreaterThan(pad.y + pad.height / 2);
+      expect(knob.y + knob.height).toBeLessThan(bone.y);
+    } else {
+      // The bone off the picture, in the right bar.
+      expect(bone.x).toBeGreaterThanOrEqual(stage.x + stage.width);
+    }
     // What is on top at the bone's middle is the bone.
     const top = await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('#bone-foot'), [bone.x + bone.width / 2, bone.y + bone.height / 2]);
     expect(top).toBe(true);
@@ -505,10 +514,16 @@ test('WALK / DRONE sits on the picture, level with the bone, halfway from the bo
     // On the picture, not in a side bar.
     expect(w.x).toBeGreaterThanOrEqual(stage.x);
     expect(w.x + w.width).toBeLessThanOrEqual(stage.x + stage.width);
-    // Level with the bone: middles within 2px.
-    expect(Math.abs((w.y + w.height / 2) - (bone.y + bone.height / 2))).toBeLessThanOrEqual(2);
-    // Right of the bone.
-    expect(w.x).toBeGreaterThan(bone.x + bone.width);
+    if (size.width >= 820) {
+      // jb, 3 Dec 2026: the bone moved to the foot of the right bar; the
+      // button keeps its spot on the picture, left of the bone.
+      expect(w.x + w.width).toBeLessThan(bone.x);
+    } else {
+      // Level with the bone: middles within 2px.
+      expect(Math.abs((w.y + w.height / 2) - (bone.y + bone.height / 2))).toBeLessThanOrEqual(2);
+      // Right of the bone.
+      expect(w.x).toBeGreaterThan(bone.x + bone.width);
+    }
     // On a wide picture, centred halfway between the bone and the right bar.
     if (size.width >= 820) {
       const want = stage.x + stage.width * 0.75;
@@ -534,5 +549,30 @@ test('WALK / DRONE sits on the picture, level with the bone, halfway from the bo
       const h = await help.boundingBox();
       expect(h.x + h.width).toBeLessThan(w.x);
     }
+  }
+});
+
+test('the bone sits by itself at the foot of the right bar, centred across it, well below NOTEPAD (jb, 3 Dec 2026)', async ({ page: p }) => {
+  // "place the BONE button in the center bottom on the right blue bar (under
+  // notes but way down at the very bottom by itself".
+  for (const size of [{ width: 1366, height: 768 }, { width: 1366, height: 680 }, { width: 1024, height: 768 }, { width: 1920, height: 1080 }]) {
+    await p.setViewportSize(size);
+    await viewer(p);
+    const bar = await p.locator('#tools').boundingBox();
+    const bone = await p.locator('#bone-foot').boundingBox();
+    const notes = await p.locator('#pad-tab').boundingBox();
+    expect(Math.abs((bone.x + bone.width / 2) - (bar.x + bar.width / 2))).toBeLessThanOrEqual(2);
+    expect(bone.y + bone.height).toBeLessThanOrEqual(bar.y + bar.height);
+    expect(bar.y + bar.height - (bone.y + bone.height)).toBeLessThan(24);
+    expect(bone.y - (notes.y + notes.height)).toBeGreaterThan(40);
+    // Still the bone under the pointer, and a press opens the bones card on the picture.
+    const top = await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('#bone-foot'), [bone.x + bone.width / 2, bone.y + bone.height / 2]);
+    expect(top).toBe(true);
+    await p.locator('#bone-foot').click();
+    await expect(p.locator('#spend')).toBeVisible();
+    const card = await p.locator('#spend').boundingBox();
+    const stage = await p.locator('#stage').boundingBox();
+    expect(card.x).toBeGreaterThanOrEqual(stage.x);
+    expect(card.x + card.width).toBeLessThanOrEqual(stage.x + stage.width);
   }
 });
