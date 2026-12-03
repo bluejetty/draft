@@ -2513,7 +2513,7 @@
   if (dxfItem) dxfItem.addEventListener('click', () => openUnderlayCard('dxf'));
   // THE CONVERTER IS ONE PAGE OVER and comes back through ?trace=handoff, so
   // the drawing is asked about first like any other way off the page.
-  const goToDxfPage = () => guardUnsaved('opening the DXF page', () => {
+  const goToDxfPage = () => leaveSaving('opening the DXF page', () => {
     location.href = new URL('DXF/', location.href).href;
   });
   if (hologramChip && hologramAsk) {
