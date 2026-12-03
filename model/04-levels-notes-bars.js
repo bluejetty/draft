@@ -2898,7 +2898,7 @@
     // does not, and this is the press he actually reaches for.
     if (!signShut()) { orderAtWindow(); return; }
     const goes = boneGoesTo();
-    if (goes) { guardUnsaved(`leaving for ${goes.label}`, () => { window.location.href = goes.href; }); return; }
+    if (goes) { leaveSaving(`leaving for ${goes.label}`, () => { window.location.href = goes.href; }); return; }
     // THE SECOND PRESS ASKS. A type is picked and the board is down, so the
     // drafter has already been through the window once.
     if (chosen()) { openBuildChoice(); return; }
