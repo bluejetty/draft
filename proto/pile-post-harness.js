@@ -58,7 +58,7 @@ const MUTATIONS = [
   ['above grade is not held to 12"', 'build-house.js',
     c => c.replace('const most = Math.min(D.capAboveMaxIn, tallIn - D.capCoverMinIn);', 'const most = tallIn - D.capCoverMinIn;')],
   ['a section draws no posts', 'cut-view.js',
-    c => c.replace('    drawSectionPosts(env, ctx, cut, axis, stack, X, Y, C, INK, ink, yBottom);\n', '')],
+    c => c.replace('    drawSectionPosts(env, ctx, cut, axis, stack, X, Y, C, INK, ink, yBottom, skirtBoxes);\n', '')],
   ['the reader drops a round post', 'drawing-format.js',
     c => c.replace("...(column?.postShape === 'round' ? { postShape: 'round' } : {}),", '')],
   ['the cap is drawn the pile\'s width', 'cut-view.js',
