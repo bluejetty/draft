@@ -564,6 +564,35 @@
   function bgWalls() {
     return bgEntries().flatMap(entry => withBg(entry, () => walls())).concat(basementGhostWalls());
   }
+  // AND THE REST OF WHAT THE BACKGROUND DRAWS (jb, 2 Dec 2026, a wall end
+  // on the main floor beside the faint floor outline of its FLOOR LAYOUT lit
+  // as BG: "can i make the background corners snap for positioning walls
+  // etc"). paintBackgrounds draws a BG layer's floors, roofs and lines as
+  // well as its walls, but only the walls' ends and face corners caught: a
+  // floor's or roof's corner and a line's ends were ink and nothing else.
+  // They are nodes now, as the BG walls' ends are -- snaps only, never
+  // picked, and the nearer of a BG node and this level's own wins as it
+  // always has (the one snap rule).
+  let bgPointCache = { key: null, list: [] };
+  function bgSnapPoints() {
+    if (!drawing || ghostLevelId != null || ghostViewId != null) return [];
+    const entries = bgEntries();
+    if (!entries.length) return [];
+    const key = `${modelEpoch}|${activeLevelId()}|${activeViewId() || ''}|${[...bgLayers].join(',')}`;
+    if (bgPointCache.key === key) return bgPointCache.list;
+    const out = [];
+    const add = p => {
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
+      if (out.some(o => Math.abs(o.x - p.x) < 1e-6 && Math.abs(o.z - p.z) < 1e-6)) return;
+      out.push({ x: p.x, y: 0, z: p.z });
+    };
+    entries.forEach(entry => withBg(entry, () => {
+      [...floors(), ...roofs()].forEach(loop => (loop.points || []).forEach(add));
+      lines().forEach(line => { add(line.start); add(line.end); });
+    }));
+    bgPointCache = { key, list: out };
+    return out;
+  }
   // AND ON THE BASEMENT PLAN, THE FOUNDATION WALLS IT GHOSTS (jb, 19 Nov
   // 2026, drawing a basement wall along the foundation's inside face: "can
   // we make the interior wall corners NODES ... for lines area etc too floor
