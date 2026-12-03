@@ -2883,6 +2883,8 @@
     const landingList = landingCount === 1 && landings.length > 1 && parts.landing ? [parts.landing] : landings;
     let y = storey.floorTop;
     let fi = 0, li = 0;
+    // Set by a flat landing for the flight that walks down off it.
+    let offFlatLanding = false;
     const block = (ring, top, kind, colour) => prism(ring, top - Math.min(riser, 0.75), top, kind, colour, out);
     // AS A STAIR IS BUILT (jb, 27 Nov 2026): 2x12 stringers notched to the
     // steps -- 11 1/4" measured square from the outer corner of a notch to
@@ -2913,6 +2915,8 @@
       const isFlight = idx === 0 || idx === seq.length - 1 || (seq.length === 5 && idx === 2);
       if (isFlight) {
         const run = flights[fi++];
+        const offLanding = offFlatLanding;
+        offFlatLanding = false;
         if (!run) return;
         const d = run.dir, side = { x: -d.z, z: d.x }, half = run.widthFt / 2;
         const count = Math.max(0, Math.round(run.treads != null ? run.treads : item.treads));
@@ -2971,7 +2975,7 @@
             if (!(hi - lo > 1e-4)) return;
             prism([at(u, -half), at(u + BOARD_FT, -half), at(u + BOARD_FT, half), at(u, half)], lo, hi, 'riser', COLOURS.riser, out);
           };
-          riserAt(0, tops[0], idx === 0 ? yTop - TREAD_FT : yTop);
+          riserAt(0, tops[0], idx === 0 || (offLanding && !PRINT) ? yTop - TREAD_FT : yTop);
           tops.forEach((t, k) => riserAt((k + 1) * step, k + 1 < count ? tops[k + 1] : yFoot, t - TREAD_FT));
         }
         // THE HEAD OF THE FLIGHT (jb, 28 Nov 2026: "the top step looks like
@@ -2987,6 +2991,16 @@
             extrudeProfile([[-back, storey.floorBottom], [0, storey.floorBottom], [0, nLow], [-back, nLow]], at3, -half, half, 'stair-head', COLOURS.stair, out);
           }
           extrudeProfile([[-back, nLow], [BOARD_FT + NOSE_FT, nLow], [BOARD_FT + NOSE_FT, nTop], [-back, nTop]], at3, -half, half, 'stair-head', COLOURS.stair, out);
+        }
+        // THE LANDING'S EDGE (jb, 3 Dec 2026: "the bottom flight -top- step
+        // that hits the landing looks like it has a backing but no
+        // nosing"): a flat landing ends as a floor does over the flight
+        // walking down off it -- a nosing board flush with the landing's top
+        // over the top riser, as the STAIR SECTION draws the landing's end
+        // (1 1/2" backing, 1/2" nosing), so its top step reads like the rest.
+        if (!PRINT && offLanding) {
+          const nTop = yTop, nLow = yTop - TREAD_FT;
+          extrudeProfile([[0, nLow], [BOARD_FT + NOSE_FT, nLow], [BOARD_FT + NOSE_FT, nTop], [0, nTop]], at3, -half, half, 'stair-head', COLOURS.stair, out);
         }
         // THE UNDERSIDE BOARD, along the stringers' bottom edge from the top
         // of the flight down to where it meets the floor or landing.
@@ -3026,6 +3040,7 @@
       // A landing of winders stands at the middle of its fall.
       const top = y - riser * Math.ceil(drops / 2);
       y -= riser * drops;
+      offFlatLanding = drops === 1;
       if (landing && landing.poly && landing.poly.length >= 3) {
         block(landing.poly.map(p => ({ x: p.x, z: p.z })), top, 'landing', COLOURS.landing);
       }
