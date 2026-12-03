@@ -588,10 +588,249 @@
     return { title: rails.length > 1 ? `${rails.length} RAILINGS` : (kind === 'handrail' ? 'HANDRAIL' : 'RAILING'), node: box };
   };
 
+  // ── RESIZING A DECK BY ITS GUARDS (jb, 3 Dec 2026) ──────────────────────
+  //
+  // "i need to change the deck size.. can we make the guarlails able to
+  // slinde paralell like the walls do so i can resize easy ?" -- and on the
+  // card, the posts and EF pads under the edge ride along. Then, testing:
+  // "the posts don't 'stick together'" and "can't pick the node and make it
+  // longer".
+  //
+  // TWO GESTURES on a picked railing (model/16 arms them):
+  //
+  //   ITS BODY, pressed and dragged: the run slides SQUARE TO ITSELF. On a
+  //   deck's edge it is the DECK EDGE that slides (model/16's own 'roomedge'
+  //   push, catches and all), and everything standing on that edge comes with
+  //   it -- every railing along it, its deck stairs, the posts and EF pads
+  //   within a foot of it. Off a deck, the run alone. Either way the railings
+  //   whose ends meet the moved line stretch along their own lines to stay
+  //   joined. The joist arrow, GUARD NEEDED and the skirt are read from the
+  //   deck, so they follow by themselves.
+  //
+  //   ITS END, pressed and dragged: that end goes where the hand takes it
+  //   (the drawing snaps; with the T-square, along the run by the foot), and
+  //   the ends of other railings on the same spot go with it, so the corner
+  //   stays one corner with one post.
+  //
+  // A deck's edge pushed with the DECK picked carries the same load.
+  // One gesture, one UNDO.
+  const JOIN_FT = 0.3;          // ends this close are one corner
+  const ON_EDGE_FT = 0.75;      // a railing this close along a deck edge is on it
+  const POST_REACH_FT = 1;      // a post under the rim joist (deckPostOf's foot)
+  const END_GRAB_PX = 10;
+  const railUnitOf = (a, b) => {
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    return len > 1e-9 ? { x: (b.x - a.x) / len, z: (b.z - a.z) / len, len } : null;
+  };
+  const parallel = (u, v) => Math.abs(u.x * v.z - u.z * v.x) < 0.02;
+  // THE DECK EDGE A RAILING RUNS ALONG, or null.
+  const deckEdgeOf = r => {
+    const ru = railUnitOf(r.start, r.end);
+    if (!ru) return null;
+    for (const deck of decksOn(r.levelId)) {
+      const pts = deck.points, n = pts.length;
+      for (let i = 0; i < n; i += 1) {
+        const a = pts[i], b = pts[(i + 1) % n], eu = railUnitOf(a, b);
+        if (!eu || !parallel(ru, eu)) continue;
+        if (distSeg(r.start, a, b) <= ON_EDGE_FT && distSeg(r.end, a, b) <= ON_EDGE_FT) return { deck, index: i };
+      }
+    }
+    return null;
+  };
+  // WHAT A LINE a -> b CARRIES when it slides along its left normal: the
+  // railings on it (`movers` and any other along it), the railings meeting
+  // it (stretched), and -- for a deck edge -- its stairs and posts.
+  const carryFor = ({ levelId, a, b, movers = [], deck = null }) => {
+    const u = railUnitOf(a, b);
+    if (!u) return null;
+    const n = { x: -u.z, z: u.x };
+    const along = p => (p.x - a.x) * u.x + (p.z - a.z) * u.z;
+    const nearLine = (p, reach) => distSeg(p, a, b) <= reach;
+    const rails = all().filter(r => r && r.start && r.end && Number(r.levelId) === Number(levelId));
+    const moving = new Set(movers);
+    if (deck) rails.forEach(r => {
+      const ru = railUnitOf(r.start, r.end);
+      if (ru && parallel(ru, u) && nearLine(r.start, ON_EDGE_FT) && nearLine(r.end, ON_EDGE_FT)) moving.add(r);
+    });
+    const ends = [...moving].flatMap(r => [r.start, r.end]);
+    const stretch = [];
+    rails.filter(r => !moving.has(r)).forEach(r => {
+      const ru = railUnitOf(r.start, r.end);
+      if (!ru || parallel(ru, u)) return;
+      const touches = p => nearLine(p, JOIN_FT) || ends.some(q => Math.hypot(q.x - p.x, q.z - p.z) <= JOIN_FT);
+      const end = touches(r.end) ? 'end' : touches(r.start) ? 'start' : null;
+      if (end) stretch.push({ item: r, end, before: { ...r } });
+    });
+    const stairs = !deck ? [] : (window.ModelDeckStairs?.all?.() || []).filter(st => st && st.start
+      && Number(st.levelId) === Number(levelId)
+      && ((st.deckId != null && String(st.deckId) === String(deck.id) && nearLine(st.start, ON_EDGE_FT))
+        || (st.deckId == null && nearLine(st.start, ON_EDGE_FT))));
+    const posts = !deck ? [] : (drawing?.columns || []).filter(c => c && c.point
+      && distSeg(c.point, a, b) <= POST_REACH_FT
+      && along(c.point) >= -POST_REACH_FT && along(c.point) <= u.len + POST_REACH_FT
+      && (typeof deckPostOf !== 'function' || deckPostOf(c, levelId)));
+    // THE JOIST ARROW picked up as a line of the drafter's own (its `joist`
+    // seed names this deck): when it runs across the edge, its end nearer
+    // the edge follows, so it still spans the deck.
+    const joists = !deck ? [] : (drawing?.lines || []).filter(l => l && l.start && l.end && l.joist
+      && String(l.joist.seed) === `deck:${deck.id}`).flatMap(l => {
+      const lu = railUnitOf(l.start, l.end);
+      if (!lu || Math.abs(lu.x * n.x + lu.z * n.z) < 0.98) return [];
+      const end = distSeg(l.end, a, b) <= distSeg(l.start, a, b) ? 'end' : 'start';
+      return [{ item: l, end, before: { ...l } }];
+    });
+    return {
+      n, u, a, b, joists,
+      movers: [...moving].map(item => ({ item, before: { ...item } })),
+      stretch,
+      stairs: stairs.map(item => ({ item, before: { ...item } })),
+      posts: posts.map(item => ({ item, before: { ...item } })),
+      d: 0,
+    };
+  };
+  // THE LOAD SET AT d FROM WHERE IT STOOD -- never from the last event. A
+  // railing that would shrink past nothing refuses the whole step (false).
+  const MIN_RAIL_FT = 0.25;
+  const carryTo = (carry, d) => {
+    if (!carry) return true;
+    const { n, a } = carry;
+    const shift = p => ({ x: p.x + n.x * d, z: p.z + n.z * d });
+    const plan = [];
+    for (const s of carry.stretch) {
+      const fixed = s.end === 'end' ? s.before.start : s.before.end;
+      const moved = s.end === 'end' ? s.before.end : s.before.start;
+      const w = railUnitOf(fixed, moved);
+      if (!w) return false;
+      const wn = w.x * n.x + w.z * n.z;
+      if (Math.abs(wn) < 1e-6) return false;
+      // fixed + w*t lies on the slid line: (fixed + w t - a - n d) . n = 0
+      const t = (d + (a.x - fixed.x) * n.x + (a.z - fixed.z) * n.z) / wn;
+      if (t < MIN_RAIL_FT) return false;
+      plan.push({ s, p: { x: fixed.x + w.x * t, z: fixed.z + w.z * t }, grew: t - w.len });
+    }
+    carry.movers.forEach(({ item, before }) => { item.start = shift(before.start); item.end = shift(before.end); });
+    plan.forEach(({ s, p, grew }) => {
+      const r = s.item;
+      r[s.end] = p;
+      // HAND POSTS keep their places on the ground: measured from the start,
+      // so a start that moved shifts them by what the run grew there.
+      if (s.end === 'start' && Array.isArray(s.before.posts)) r.posts = s.before.posts.map(t => Math.round((t + grew) * 10000) / 10000);
+    });
+    carry.stairs.forEach(({ item, before }) => { item.start = shift(before.start); });
+    carry.joists.forEach(({ item, end, before }) => { item[end] = { ...before[end], ...shift(before[end]) }; });
+    carry.posts.forEach(({ item, before }) => { item.point = { ...before.point, ...shift(before.point) }; });
+    carry.d = d;
+    return true;
+  };
+  const carryEdits = carry => (carry ? [...carry.movers, ...carry.stretch, ...carry.stairs, ...carry.posts, ...carry.joists]
+    .map(({ item, before }) => ({ item, before })) : []);
+  // WHAT RIDES ALONG is no catch for the edge it rides on.
+  const carryPoints = carry => (carry ? [
+    ...carry.movers.flatMap(({ before }) => [before.start, before.end]),
+    ...carry.stretch.map(({ end, before }) => before[end]),
+    ...carry.stairs.map(({ before }) => before.start),
+    ...carry.posts.map(({ before }) => before.point)] : []);
+  const carryBack = carry => { if (carry) carryTo(carry, 0); };
+  const carrySays = carry => {
+    if (!carry) return '';
+    const bits = [];
+    const rails = carry.movers.length + carry.stretch.length;
+    if (rails) bits.push(`${rails} railing${rails === 1 ? '' : 's'}`);
+    if (carry.stairs.length) bits.push(`${carry.stairs.length === 1 ? 'the deck stair' : `${carry.stairs.length} deck stairs`}`);
+    if (carry.posts.length) bits.push(`${carry.posts.length} post${carry.posts.length === 1 ? '' : 's'}`);
+    return bits.length ? ` (${bits.join(', ')} with it)` : '';
+  };
+  // A DECK'S EDGE PUSHED WITH THE DECK PICKED (model/16 'roomedge'): its load.
+  const deckEdgeCarry = (floor, index) => {
+    if (!floor || !Array.isArray(floor.points) || !decksOn(floor.levelId).includes(floor)) return null;
+    const pts = floor.points, a = pts[index], b = pts[(index + 1) % pts.length];
+    if (!a || !b) return null;
+    const carry = carryFor({ levelId: floor.levelId, a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, deck: floor });
+    return carry && (carry.movers.length || carry.stretch.length || carry.stairs.length || carry.posts.length || carry.joists.length) ? carry : null;
+  };
+
+  // THE ONE PICKED RAILING, or null.
+  const pickedRail = () => (selection.length === 1 && isRailing(selection[0].item) && list().includes(selection[0].item)
+    ? selection[0].item : null);
+  // ITS END under the hand: { railing, end } -- beats the post standing there.
+  const endGrab = pt => {
+    const r = pickedRail();
+    if (!r || postMode) return null;
+    const p = toS(pt);
+    const hit = ['start', 'end'].map(end => ({ end, q: toS(r[end]) }))
+      .map(h => ({ ...h, d: Math.hypot(h.q.x - p.x, h.q.y - p.y) }))
+      .filter(h => h.d <= END_GRAB_PX).sort((x, y) => x.d - y.d)[0];
+    if (!hit) return null;
+    const at = r[hit.end];
+    const mates = all().filter(o => o !== r && o.start && o.end && Number(o.levelId) === Number(r.levelId))
+      .flatMap(o => ['start', 'end'].filter(e => Math.hypot(o[e].x - at.x, o[e].z - at.z) <= JOIN_FT).map(e => ({ item: o, end: e })))
+      .filter((m, i, arr) => arr.findIndex(x => x.item === m.item) === i);
+    return { railing: r, end: hit.end, from: { x: at.x, z: at.z },
+      edits: [r, ...mates.map(m => m.item)].map(item => ({ item, before: { ...item } })), mates };
+  };
+  const endDragTo = (md, raw) => {
+    const r = md.railing;
+    const fixed = md.end === 'end' ? md.edits[0].before.start : md.edits[0].before.end;
+    let p = { x: raw.x, z: raw.z };
+    let caught = null;
+    try { caught = typeof drawSnap === 'function' ? drawSnap(raw) : null; } catch (e) { caught = null; }
+    if (caught && (caught.node || caught.face) && caught.pt) p = { x: caught.pt.x, z: caught.pt.z };
+    else if (typeof tsquareLive === 'function' && tsquareLive()) {
+      // ALONG ITS OWN RUN, by the foot with the light lit.
+      const w = railUnitOf(fixed, md.from);
+      if (w) {
+        let t = (raw.x - fixed.x) * w.x + (raw.z - fixed.z) * w.z;
+        if (typeof footOn !== 'undefined' && footOn && typeof quantiseFeet === 'function') t = quantiseFeet(t);
+        p = { x: fixed.x + w.x * t, z: fixed.z + w.z * t };
+      }
+    }
+    if (Math.hypot(p.x - fixed.x, p.z - fixed.z) < MIN_RAIL_FT) return;
+    r[md.end] = p;
+    md.mates.forEach(m => { m.item[m.end] = { x: p.x, z: p.z }; });
+    md.moved = Math.hypot(p.x - md.from.x, p.z - md.from.z) > 1e-6;
+  };
+  const endDragEnd = md => {
+    if (!md.moved) { md.edits.forEach(({ item, before }) => Object.assign(item, before)); return; }
+    undoStack.push({ kind: 'props', edits: md.edits });
+    markDirty();
+    sayOnStrip(`RAILING end moved — now ${feetInches(RL().lengthOf(md.railing) * 12)} long`
+      + `${md.mates.length ? `, ${md.mates.length === 1 ? 'the railing joined there follows' : `the ${md.mates.length} railings joined there follow`}` : ''}. UNDO puts it back.`);
+    railRefreshPanels();
+  };
+  // ITS BODY under the hand: a deck edge to push ('deck') or the run alone.
+  const slideGrab = pt => {
+    const r = pickedRail();
+    if (!r || postMode) return null;
+    if (railAt(pt) !== r) return null;
+    const on = deckEdgeOf(r);
+    if (on) {
+      const pts = on.deck.points, a = pts[on.index], b = pts[(on.index + 1) % pts.length];
+      const carry = carryFor({ levelId: r.levelId, a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, movers: [r], deck: on.deck });
+      return carry ? { deck: on.deck, index: on.index, carry } : null;
+    }
+    const carry = carryFor({ levelId: r.levelId, a: { ...r.start }, b: { ...r.end }, movers: [r] });
+    return carry ? { railing: r, carry } : null;
+  };
+  // THE RUN ALONE (no deck under it), model/16 'railslide'.
+  const slideTo = (md, raw) => {
+    const { n } = md.carry;
+    let d = (raw.x - md.grab.x) * n.x + (raw.z - md.grab.z) * n.z;
+    if (typeof footOn !== 'undefined' && footOn && typeof quantiseFeet === 'function') d = quantiseFeet(d);
+    if (carryTo(md.carry, d)) md.moved = Math.abs(d) > 1e-9;
+  };
+  const slideEnd = md => {
+    if (!md.moved) { carryBack(md.carry); return; }
+    undoStack.push({ kind: 'props', edits: carryEdits(md.carry) });
+    markDirty();
+    sayOnStrip(`RAILING slid ${feetInches(Math.abs(md.carry.d) * 12)}${carrySays(md.carry)}. UNDO puts it back.`);
+    railRefreshPanels();
+  };
+
   window.ModelRailings = Object.freeze({
     list, all, isRailing, commit, paint: paintRailings, at: railAt, panel: railPanel, deckRow, railOpenEdges,
     guardWarnings, openEdges, postsOf, postPress, postGrab, postDragTo, postDragEnd, cancelPostMode,
     postMode: () => postMode, viewOk,
+    endGrab, endDragTo, endDragEnd, slideGrab, slideTo, slideEnd, deckEdgeCarry, carryTo, carryEdits, carryPoints, carryBack, carrySays,
   });
   if (typeof paint === 'function') paint();
 })();
