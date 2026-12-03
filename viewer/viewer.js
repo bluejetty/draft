@@ -34,6 +34,14 @@
     hidden: new Set(),   // group ids switched off
     cut: { axis: 'off', at: 0.5, flip: false },
     shown: [],           // the faces the painter has now (levels and cut applied)
+    // WHAT IS ON SCREEN (hologram-panel.js, mirror-view.js, jb 3 Dec 2026):
+    // `whole` is the house as built; `solo` one suite built on its own (SHOW
+    // ONLY) in its place; either is mirrored by FLIP / REVERSE into `faces`.
+    // `holoOff` holds the holograms (face.hologram ids) switched off.
+    whole: null,
+    solo: null,
+    mirror: { x: 1, z: 1 },
+    holoOff: new Set(),
     // THE LENS (lens.js, jb 29 Nov 2026): how wide the camera sees, in
     // degrees top to bottom, one for turning the house round and one for
     // WALK. These are the lenses the viewer always had, so nothing changes
@@ -199,11 +207,16 @@
 
   function applyView() {
     const plane = cutPlane();
-    let list = state.faces.filter(f => !f.group || !state.hidden.has(f.group));
+    const off = state.holoOff;
+    let list = state.faces.filter(f => (!f.group || !state.hidden.has(f.group)) && !(f.hologram && off.has(f.hologram)));
     if (plane) list = list.map(f => clipFace(f, plane)).filter(Boolean);
     // The dirt under the grass is a solid: its cut face is brown and
-    // hatched, not the poché of a wall (house-mesh.js dirtCaps).
-    if (plane && state.dirt && !state.hidden.has('ground')) list.push(...window.DraftHouseMesh.dirtCaps(state.dirt, plane));
+    // hatched, not the poché of a wall (house-mesh.js dirtCaps). It is cut
+    // unmirrored and mirrored after (mirror-view.js).
+    if (plane && state.dirt && !state.hidden.has('ground')) {
+      const M = window.DraftMirrorView, c = mirrorCentre(), { x: sx, z: sz } = state.mirror;
+      list.push(...M.mirrorFaces(window.DraftHouseMesh.dirtCaps(state.dirt, M.unmirrorPlane(plane, c, sx, sz)), c, sx, sz));
+    }
     state.shown = list;
     LOOK.section = !!plane;
     if (state.painter) state.painter.setFaces(list);
@@ -214,6 +227,36 @@
     window.dispatchEvent(new Event('draft-viewer-shown'));
     if (!$('print').hidden) showPrintPanel();
     redraw();
+  }
+
+  // The middle of the box the house stands in: FLIP and REVERSE mirror
+  // about it, so the box itself does not move.
+  function mirrorCentre() {
+    const b = state.bounds;
+    return b ? { x: (b.lo.x + b.hi.x) / 2, z: (b.lo.z + b.hi.z) / 2 } : { x: 0, z: 0 };
+  }
+
+  // The faces to show: the whole house or the one suite, as mirrored. The
+  // painters, the cut and WALK all read `state.faces` and `state.bounds`.
+  function useFaces() {
+    const base = state.solo || state.whole;
+    if (!base) return;
+    state.bounds = base.bounds;
+    state.dirt = base.dirt || null;
+    state.faces = window.DraftMirrorView.mirrorFaces(base.faces, mirrorCentre(), state.mirror.x, state.mirror.z);
+    applyView();
+  }
+
+  function showMirrorChips() {
+    $('mirror-flip').classList.toggle('lit', state.mirror.x < 0);
+    $('mirror-reverse').classList.toggle('lit', state.mirror.z < 0);
+    document.body.dataset.mirror = `${state.mirror.x < 0 ? 'flip' : ''}${state.mirror.z < 0 ? 'reverse' : ''}`;
+  }
+
+  function mirror(axis) {
+    state.mirror[axis] = -state.mirror[axis];
+    showMirrorChips();
+    useFaces();
   }
 
   function showCutChips() {
@@ -237,6 +280,10 @@
     const t0 = performance.now();
     const built = window.DraftHouseMesh.build(saved);
     state.saved = saved;
+    state.whole = { faces: built.faces, bounds: built.bounds, dirt: built.dirt || null };
+    state.solo = null;
+    state.mirror = { x: 1, z: 1 };
+    state.holoOff = new Set();
     state.faces = built.faces;
     state.counts = built.counts;
     state.stack = built.stack;
@@ -250,7 +297,9 @@
     state.camera = kept ? withLens(kept) : home(false);
     state.hidden = new Set();
     showLevelChips();
+    showMirrorChips();
     applyView();
+    window.dispatchEvent(new Event('draft-viewer-loaded'));
     $('drop-hint').hidden = state.faces.length > 0;
     document.title = `${state.name} - ${state.brand}`;
     const c = built.counts;
@@ -530,7 +579,7 @@
   }
   // One panel at a time over the stage: EXPORT, PRINT MODEL, TAKE PHOTO,
   // PROJECTS and the bone's card all sit in the same corner.
-  const PANELS = ['export', 'print', 'photo', 'projects', 'spend', 'files'];
+  const PANELS = ['export', 'print', 'photo', 'projects', 'spend', 'files', 'holos'];
   function closeOthers(keep) {
     PANELS.filter(id => id !== keep).forEach(closePanel);
   }
@@ -755,6 +804,8 @@
     $('open').addEventListener('click', () => $('file').click());
     $('file').addEventListener('change', e => { openFile(e.target.files[0]); e.target.value = ''; });
     $('fit').addEventListener('click', fit);
+    $('mirror-flip').addEventListener('click', () => mirror('x'));
+    $('mirror-reverse').addEventListener('click', () => mirror('z'));
     $('edges').addEventListener('click', () => {
       LOOK.edges = !LOOK.edges;
       $('edges').classList.toggle('lit', LOOK.edges);
@@ -851,7 +902,7 @@
     }
   }
 
-  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, redraw, applyView, exportFile, savePrint, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
+  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, redraw, applyView, useFaces, mirror, exportFile, savePrint, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

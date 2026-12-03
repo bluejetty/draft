@@ -3269,6 +3269,32 @@
     });
   }
 
+  // ONE SUITE ON ITS OWN (jb, 3 Dec 2026: "each suite in a list so it will
+  // show just each suite without anything else"). The hologram's file built
+  // the way buildHolograms builds it in place (inside, on the host's floors
+  // at the host's heights, its DEMO parts left out), but not moved, turned or
+  // mirrored: the suite as its own file draws it, and no ground under it.
+  // `chain` is the hologram and the holograms it sits inside, itself first;
+  // each one's LEVEL MAP is carried out to the host, as drawn() does.
+  function buildAlone(host, chain) {
+    const H = window.DraftHologram;
+    const F = window.DraftDrawingFormat;
+    const holo = chain[0];
+    let source = holo.source || {};
+    chain.forEach(h => { source = H.levelsMoved({ ...h, source }); });
+    const at = { id: holo.id, name: holo.name, demo: holo.demo, mode: holo.mode, source,
+      x: 0, z: 0, angleDeg: 0, pivotX: 0, pivotZ: 0, flip: false };
+    const hostLevels = F.levels(host.levels);
+    const own = F.levels(source.levels);
+    const levels = [...hostLevels, ...own.filter(l => !hostLevels.some(h => h.id === l.id))];
+    const heights = {};
+    SHELL_HEIGHT_KEYS.forEach(key => { heights[key] = host[key]; });
+    const moved = H.placed(at, H.parts(at).existing);
+    const built = build({ ...moved, holograms: [], ...heights }, { inner: true, levels });
+    built.faces.forEach(f => { f.hologram = `alone:${holo.id}`; });
+    return { faces: built.faces, counts: built.counts, bounds: boundsOf(built.faces), dirt: null };
+  }
+
   // ── PHASE 2: WHAT HANGS OFF A ROOF'S EDGES ──────────────────────────────
   //
   // A roof record names each edge (roof.edges[i], from points[i] to
@@ -4210,5 +4236,5 @@
       f.refl = { ax, grade };
     });
   }
-  window.DraftHouseMesh = Object.freeze({ build, dirtCaps, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame, fasciaStandOutFt });
+  window.DraftHouseMesh = Object.freeze({ build, buildAlone, dirtCaps, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame, fasciaStandOutFt });
 })();
