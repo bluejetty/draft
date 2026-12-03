@@ -84,7 +84,8 @@ test('with the ridge: the chord line stops at each gable wall, the rake undersid
   expect(tops[0].lo).toBeCloseTo(gl.hi, 3);
   expect(tops[0].hi).toBeCloseTo(gr.lo, 3);
   // One strip each end, from the board's inside face to the wall's outside
-  // face, plate up to the roof's underside.
+  // face, soffit (the eave's fascia foot, here the plate) up to the roof's
+  // underside.
   const [bl, br] = [...boards].sort((a, b) => a.u - b.u);
   expect(strips.length).toBe(2);
   const [sl, sr] = [...strips].sort((a, b) => a.u0 - b.u0);

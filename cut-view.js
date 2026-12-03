@@ -4536,7 +4536,8 @@ if (!window.DraftCutView) {
         // wall's outside face and the rake board -- the underside of the rake
         // overhang, seen beyond as it runs down to the eave -- takes a light
         // tone (jb: "the background of the gable wall lets make it a little
-        // darker but not too darks since it s background").
+        // darker but not too darks since it s background"), down to the
+        // soffit, where the far eave's fascia is seen beyond it.
         const gableAt = (end, reach) => sectionGableSays.find(g => (end < 0
           ? g.lo > first.u - SAME_POINT_FT && g.lo < first.u + reach + 1.5
           : g.hi < last.u + SAME_POINT_FT && g.hi > last.u - reach - 1.5));
@@ -4544,10 +4545,10 @@ if (!window.DraftCutView) {
         const rightGable = rightEave ? null : gableAt(1, overHi);
         const boardIn = FASCIA_BOARD_THICK_IN / 12;
         if (leftGable && leftGable.lo - (first.u + boardIn) > SAME_POINT_FT) {
-          gableStrips.push({ u0: first.u + boardIn, u1: leftGable.lo, bottom: chord.elev, top: underAt(first.u) });
+          gableStrips.push({ u0: first.u + boardIn, u1: leftGable.lo, bottom: soffitElev, top: underAt(first.u) });
         }
         if (rightGable && (last.u - boardIn) - rightGable.hi > SAME_POINT_FT) {
-          gableStrips.push({ u0: rightGable.hi, u1: last.u - boardIn, bottom: chord.elev, top: underAt(last.u) });
+          gableStrips.push({ u0: rightGable.hi, u1: last.u - boardIn, bottom: soffitElev, top: underAt(last.u) });
         }
         // The bottom chord's upper line stops against the heels.
         const bcLo = leftEave ? first.u + overLo + chordFt : leftGable ? Math.max(first.u, leftGable.hi) : first.u;
