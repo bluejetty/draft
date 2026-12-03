@@ -2249,7 +2249,7 @@
       // the same slide the SELECT drag does, by the press's travel along the
       // wall, wherever on the sheet the press began.
       const lone = selection.length === 1 && selection[0].type === 'fenestration' ? selection[0].item : null;
-      const host = lone && walls().find(wall => String(wall.id) === String(lone.wallId));
+      const host = lone && openingWallsHere().find(wall => String(wall.id) === String(lone.wallId));
       if (host) {
         moveState.drag = { kind: 'opening', at, opening: lone, host, was: lone.offset, prior: openingSlideWas(lone), moved: false,
           live: liveRedimBegin() };
@@ -2368,7 +2368,7 @@
       const caught = openingSlideSeek(d, along, at);
       d.lit = caught ? caught.lit : null;
       const clamped = caught ? { offset: caught.offset } : window.DraftGeometry2D.clampOpeningToWall(wall, along, d.opening.width, {
-        walls: walls(), thicknessFt: openingThicknessFt(),
+        walls: openingHostSiblings(wall), thicknessFt: openingThicknessFt(),
       });
       if (clamped && clamped.offset !== d.opening.offset) {
         d.opening.offset = clamped.offset;

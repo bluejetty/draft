@@ -306,7 +306,7 @@
   // in the shape. Two slacks for one reason is the drift this file keeps
   // paying for -- and the one that is left is the one the drafter can see.
   const openingAt = worldPt => {
-    const hit = openingsOn(walls())
+    const hit = openingsOn(openingWallsHere())
       .find(({ geometry }) => pointInRing(geometry.corners, worldPt));
     return hit ? hit.opening : null;
   };
@@ -382,7 +382,7 @@
     if (filterAllows('column')) columns().filter(c => c.point)
       .forEach(item => out.push({ type: 'column', item, parts: [[item.point]], open: true }));
     if (filterAllows('fenestration')) {
-      openingsOn(walls()).forEach(({ opening, geometry }) =>
+      openingsOn(openingWallsHere()).forEach(({ opening, geometry }) =>
         out.push({ type: 'fenestration', item: opening, parts: [geometry.corners] }));
     }
     if (filterAllows('fixture') && window.DraftFixtureGeometry) {
@@ -1734,7 +1734,7 @@
     // per opening, which is not free, and the highlight needs both the list
     // (to answer "is it still on screen") and the quad (to draw it). Calling
     // it twice would also let the two answers disagree.
-    const openingShapes = new Map(openingsOn(walls())
+    const openingShapes = new Map(openingsOn(openingWallsHere())
       .map(({ opening, geometry }) => [opening, geometry]));
     onScreen.fenestration = [...openingShapes.keys()];
     const lone = selectedWall();

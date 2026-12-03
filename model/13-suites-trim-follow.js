@@ -4308,7 +4308,7 @@
       const wall = openingHostWall(item);
       const width = Number(brushLoad.props.width) || 0;
       const fit = wall && G.clampOpeningToWall(wall, Number(item.offset) || 0, width,
-        { walls: walls(), thicknessFt: openingThicknessFt() });
+        { walls: openingHostSiblings(wall), thicknessFt: openingThicknessFt() });
       if (!fit || Math.abs(fit.offset - (Number(item.offset) || 0)) > 1e-6) {
         brushWarn(`TOO BIG — that wall cannot carry a `
           + `${F.formatArchitecturalInches(width * 12)} opening there. Nothing changed.`, { opening: item });

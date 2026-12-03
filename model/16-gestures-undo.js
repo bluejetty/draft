@@ -1133,7 +1133,7 @@
     // than a conflict resolved.
     const slide = corner || endGrip ? null : openingBodyAt(at);
     if (slide) {
-      const host = walls().find(wall => String(wall.id) === String(slide.wallId));
+      const host = openingWallsHere().find(wall => String(wall.id) === String(slide.wallId));
       if (host) {
         moveDrag = {
           kind: 'opening', opening: slide, host,
@@ -1624,7 +1624,7 @@
           // was briefly impossible -- and would stay impossible if the drag
           // ended off-canvas.
           const clamped = caught ? { offset: caught.offset } : G.clampOpeningToWall(wall, along, md.opening.width, {
-            walls: walls(),
+            walls: openingHostSiblings(wall),
             thicknessFt: openingThicknessFt(),
           });
           if (clamped && clamped.offset !== md.opening.offset) {

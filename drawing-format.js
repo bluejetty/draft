@@ -336,7 +336,13 @@ if (!window.DraftDrawingFormat) {
       const REF_KINDS = ['line', 'outline', 'floor', 'roof', 'shape', 'beam', 'column', 'hole'];
       const ref = r => {
         if (!r || !Number.isFinite(Number(r.x)) || !Number.isFinite(Number(r.z))) return null;
-        if (String(r.openingId ?? '').trim()) return { openingId: String(r.openingId).trim(), x: Number(r.x), z: Number(r.z) };
+        // A JAMB of it (jb, 3 Dec 2026): `jamb` 0-3, the corner where one
+        // side of the opening meets one face of its wall.
+        if (String(r.openingId ?? '').trim()) {
+          const jamb = Number(r.jamb);
+          return { openingId: String(r.openingId).trim(),
+            ...(Number.isInteger(jamb) && jamb >= 0 && jamb <= 3 ? { jamb } : {}), x: Number(r.x), z: Number(r.z) };
+        }
         if (String(r.wallId || '').trim() && (r.end === 'start' || r.end === 'end')) {
           return { wallId: String(r.wallId).trim(), end: r.end, x: Number(r.x), z: Number(r.z) };
         }
