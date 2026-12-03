@@ -386,6 +386,20 @@
         body:not([data-embed="1"]) #lens-read { flex: 1 1 auto; }
         body:not([data-embed="1"]) #painter-note { flex: 0 0 100%; }
         body:not([data-embed="1"]) #status { flex: none; margin-top: auto; text-align: left; font-size: 14px; }
+        /* THE BONE IN THE RIGHT BAR (jb, 3 Dec 2026: "place the BONE button
+           in the center bottom on the right blue bar (under notes but way
+           down at the very bottom by itself"). It stays in the stage's markup
+           (a narrow screen keeps it at the picture's bottom centre) but is
+           pinned to the window here, centred across the right bar at its
+           foot. Its words ("PRESS THE BONE ...") open to the left over the
+           picture, and the bones card comes up at the picture's bottom
+           right, beside it. */
+        body:not([data-embed="1"]) #bone-foot {
+          position: fixed; left: auto; right: calc(var(--bar-w) / 2); bottom: 14px; transform: translateX(50%);
+        }
+        body:not([data-embed="1"]) #tools { padding-bottom: 76px; }
+        body:not([data-embed="1"]) #bone-say { left: auto; right: 0; transform: none; }
+        body:not([data-embed="1"]) #spend.panel { left: auto; right: 10px; bottom: 10px; transform: none; }
       }
       [hidden] { display: none !important; }
       @media (max-width: 600px) {

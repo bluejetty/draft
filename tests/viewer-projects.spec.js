@@ -226,10 +226,10 @@ test('the bone at the foot wears the count, and pressing it asks: photo, export 
   await p.evaluate(() => window.dispatchEvent(new Event('draft-bones-changed')));
   const foot = p.locator('#bone-foot');
   await expect(p.locator('#bone-count')).toHaveText('4');
-  // Bottom centre of the stage.
-  const [b, s] = await Promise.all([foot.boundingBox(), p.locator('#stage').boundingBox()]);
+  // Bottom centre of the right bar on a wide screen (jb, 3 Dec 2026).
+  const [b, s] = await Promise.all([foot.boundingBox(), p.locator('#tools').boundingBox()]);
   expect(Math.abs(b.x + b.width / 2 - (s.x + s.width / 2))).toBeLessThan(2);
-  expect(s.y + s.height - (b.y + b.height)).toBeLessThan(20);
+  expect(s.y + s.height - (b.y + b.height)).toBeLessThan(24);
   await foot.click();
   await expect(p.locator('#spend')).toBeVisible();
   await expect(p.locator('#spend-title')).toHaveText('YOU HAVE 4 BONES');
