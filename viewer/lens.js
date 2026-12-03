@@ -15,6 +15,12 @@
 // 65 walking). Both painters read camera.fov, so PLAIN and WEBGL agree, and
 // TAKE PHOTO pictures the camera as it is, lens and all. FIT pulls the
 // camera in or out so the house fills the window at any lens (viewer.js).
+//
+// The angle beside the slider is a box (jb, 3 Dec 2026: "can we have a box
+// for the text that show current LENS angles and they can change it with
+// text manually"): it shows the lens in use and takes a typed angle on Enter
+// or on leaving the box, kept to 15-100. Anything that is not a number puts
+// the current angle back; Esc does too.
 (function () {
   'use strict';
   if (window.DraftViewerLens) return;
@@ -34,7 +40,8 @@
     const m = mode(), deg = v.state.lens[m], normal = NORMAL[m];
     slider.value = String(-deg);
     const word = Math.abs(deg - normal) <= 2 ? 'NORMAL' : deg > normal ? 'WIDE' : 'TELE';
-    $('lens-read').textContent = `${deg}° ${word}`;
+    $('lens-deg').value = String(deg);
+    $('lens-word').textContent = word;
     $('lens-normal').classList.toggle('lit', deg === normal);
     slider.title = m === 'walk' ? 'The walking lens: slide left for wider, right for closer' : 'The camera lens: slide left for wider, right for closer';
   }
@@ -65,6 +72,22 @@
     slider.min = String(-MAX); slider.max = String(-MIN); slider.step = '1';
     slider.addEventListener('input', () => set(-Number(slider.value)));
     $('lens-normal').addEventListener('click', () => set(NORMAL[mode()]));
+    // The typed angle: Enter or leaving the box sets it; a blank or a word
+    // puts the lens in use back in the box.
+    const box = $('lens-deg');
+    box.min = String(MIN); box.max = String(MAX);
+    const typed = () => {
+      const d = parseFloat(box.value);
+      if (Number.isFinite(d)) set(d); else show();
+    };
+    box.addEventListener('change', typed);
+    box.addEventListener('keydown', e => {
+      // The view's own keys (W/A/S/D, arrows, F, Esc) are not for this box.
+      e.stopPropagation();
+      if (e.key === 'Enter') { typed(); box.select(); e.preventDefault(); }
+      else if (e.key === 'Escape') { show(); box.blur(); e.preventDefault(); }
+    });
+    box.addEventListener('focus', () => box.select());
     new MutationObserver(onWalking).observe(document.body, { attributes: true, attributeFilter: ['data-walking'] });
     show();
   }

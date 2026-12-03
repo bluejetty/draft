@@ -62,7 +62,9 @@
       #lens-group { flex-wrap: wrap; max-width: 100%; }
       #lens { width: 140px; max-width: 40vw; accent-color: var(--chip-lit); }
       .lens-end { font-size: 12px; opacity: 0.75; letter-spacing: 0.05em; }
-      #lens-read { font-size: 14px; min-width: 6.5em; }
+      #lens-read { font-size: 14px; min-width: 6.5em; white-space: nowrap; }
+      #lens-deg { width: 4.8em; font: inherit; font-size: 15px; padding: 2px 4px; box-sizing: border-box; text-align: right;
+        background: #0b1f38; color: inherit; border: 1px solid rgba(255,255,255,0.35); border-radius: 4px; }
       header #lens-normal { font-size: 14px; padding: 2px 9px; }
       #status { flex: 1 1 260px; text-align: right; font-size: 15px; opacity: 0.9; min-width: 0; }
       #status.warn { color: var(--warn); opacity: 1; }
@@ -418,7 +420,7 @@
         <span class="lens-end">WIDE</span>
         <input id="lens" type="range" min="-100" max="-15" step="1" value="-40" aria-label="How wide the camera lens is" />
         <span class="lens-end">TELE</span>
-        <span id="lens-read">40&deg; NORMAL</span>
+        <span id="lens-read"><input id="lens-deg" type="number" min="15" max="100" step="1" inputmode="numeric" value="40" aria-label="Lens angle in degrees" title="The lens angle in degrees: type a new one (15 to 100) and press Enter" />&deg; <span id="lens-word">NORMAL</span></span>
         <button type="button" id="lens-normal" class="lit" title="Back to the usual lens">NORMAL</button>
       </span>
       <span class="chips" role="group" aria-label="Painter">
