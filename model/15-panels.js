@@ -1755,6 +1755,27 @@
     box.append(propField('WIDTH', agreedOn(openings, o => Number(o.width) || 0),
       feet => resizeOpenings(feet), refreshOpeningProps, { inches: true }));
 
+    // HEIGHT BESIDE WIDTH (jb, 2 Dec 2026: "can we have WIDTH (already have
+    // it) and HEIGHT (where the window will change based on the header the
+    // bottom will move. (same for doors i guess too)"). Head minus sill, kept
+    // in step with the two rows below. A WINDOW keeps its head and moves its
+    // sill, the tag's own rule; a DOOR stands on its floor, so its bottom
+    // cannot move and the height moves its head instead.
+    box.append(propField('HEIGHT',
+      agreedOn(openings, o => Number(((Number(o.headHeight) || 0) - (Number(o.sillHeight) || 0)).toFixed(4))),
+      feet => {
+        if (!(feet > 0)) return 'A height has to be more than nothing.';
+        const sinks = openings.find(o => typeOf(o) === 'window' && (Number(o.headHeight) || 0) - feet < -1e-6);
+        if (sinks) {
+          return `${sizeText(feet)} tall would put the sill through the floor under the head at `
+            + `${sizeText(Number(sinks.headHeight) || 0)}.`;
+        }
+        applyToOpenings(openings, o => (typeOf(o) === 'window'
+          ? { sillHeight: Number(Math.max(0, (Number(o.headHeight) || 0) - feet).toFixed(4)) }
+          : { headHeight: Number(((Number(o.sillHeight) || 0) + feet).toFixed(4)) }));
+        return null;
+      }, refreshOpeningProps, { inches: true }));
+
     // ONLY A WINDOW HAS ONE, for the reason above. A sill row on a door
     // would edit a number the record writes as zero whatever it said.
     if (agreedOn(openings, typeOf) === 'window') {

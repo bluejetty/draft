@@ -156,6 +156,37 @@ test.describe('MODEL.html object properties', () => {
       expect(opening.layer, 'the layer follows the type').toBe('A-DOOR');
     });
 
+  // HEIGHT BESIDE WIDTH (jb, 2 Dec 2026): a window keeps its head and its
+  // bottom moves; a door stands on the floor and its head moves.
+  test('HEIGHT resizes a window down from its head, and a door up from the floor',
+    async ({ page }) => {
+      await pressWorld(page, 0, 0);
+      await expect(field(page, 'height')).toHaveValue(/4'/);
+      await field(page, 'height').fill('36"');
+      await field(page, 'height').press('Enter');
+      await expect(field(page, 'sill')).toHaveValue(/4'/);
+      await save(page);
+      let opening = (await saved(page)).fenestrations[0];
+      expect(opening.headHeight, 'the head stayed').toBeCloseTo(7, 5);
+      expect(opening.sillHeight, 'the bottom moved').toBeCloseTo(4, 5);
+
+      // Too tall for the head: refused, nothing moves.
+      await field(page, 'height').fill(`7'-6"`);
+      await field(page, 'height').press('Enter');
+      await page.waitForTimeout(200);
+      await save(page);
+      opening = (await saved(page)).fenestrations[0];
+      expect(opening.sillHeight).toBeCloseTo(4, 5);
+
+      await row(page, 'opening').locator('[data-prop-value="door"]').click();
+      await field(page, 'height').fill(`7'-0"`);
+      await field(page, 'height').press('Enter');
+      await save(page);
+      opening = (await saved(page)).fenestrations[0];
+      expect(opening.sillHeight, 'a door stays on the floor').toBe(0);
+      expect(opening.headHeight, 'its head moved').toBeCloseTo(7, 5);
+    });
+
   // AND BACK: A DOOR MADE A WINDOW GETS A WINDOW'S SILL (jb, 2 Dec 2026).
   // It used to keep the door's 0", so the tag read the whole door height
   // (W 36 X 80) and the elevation, which took 0" as "unset", drew another.
