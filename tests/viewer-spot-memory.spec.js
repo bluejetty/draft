@@ -96,7 +96,7 @@ test('WALK: leaving and coming back stands you where you were, looking the same 
   // And the DRONE was forgotten too.
   await p.keyboard.press('Escape');
   await open(p);
-  const fresh = await p.evaluate(() => { const c = DraftViewerCamera.fit(DraftViewer.state.bounds); return c.yaw; });
+  const fresh = await p.evaluate(() => DraftViewer.startCamera().yaw);
   near((await cam(p)).yaw, fresh);
 });
 
@@ -137,4 +137,20 @@ test('RESET sits right beside WALK / DRONE on the picture, level with it, and on
       expect(r.y + r.height <= w.y || r.x >= w.x + w.width).toBe(true);
     }
   }
+});
+
+test('a house opens like a real estate photo: the front (E1) with a bit of the right side, a little from above', async ({ page: p }) => {
+  // jb, 3 Dec 2026: "can the drone be positioned like this at the begining
+  // showing front an a bit on one side (typical real estate type photo)".
+  await open(p);
+  const c = await cam(p);
+  const front = await p.evaluate(() => DraftViewer.frontYaw());
+  near(c.yaw, (front + 25) % 360);
+  near(c.pitch, 12);
+  // E1 follows the house turned round the plan: the start turns with it.
+  const turned = await p.evaluate(() => {
+    DraftViewer.state.saved = { ...DraftViewer.state.saved, planTurn: 1 };
+    return DraftViewer.startCamera().yaw;
+  });
+  near(turned, (270 + 25) % 360);
 });
