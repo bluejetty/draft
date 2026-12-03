@@ -4328,13 +4328,13 @@ if (!window.DraftCutView) {
     // AND THE DECK STAIRS, cut or seen beyond (jb, 30 Nov 2026).
     drawSectionDeckStairs(env, ctx, cut, axis, stack, X, Y, C, INK, cutSolids);
     // AND THE DECK SKIRTS, cut or seen beyond (jb, 2 Dec 2026).
-    drawSectionDeckSkirts(env, ctx, cut, axis, stack, X, Y, C, INK, cutSolids);
+    const skirtBoxes = drawSectionDeckSkirts(env, ctx, cut, axis, stack, X, Y, C, INK, cutSolids);
     // AND THE BATH FIXTURES BEYOND THE CUT (Movie, 9 Oct: "redraw all").
     drawSectionFixtures(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids);
     // AND THE POSTS ON PILES, cut or seen beyond (jb, 25 Nov 2026: a
     // drive-under roof on posts, its pile caps shown "from under grade to
     // where the wood starts").
-    drawSectionPosts(env, ctx, cut, axis, stack, X, Y, C, INK, ink, yBottom);
+    drawSectionPosts(env, ctx, cut, axis, stack, X, Y, C, INK, ink, yBottom, skirtBoxes);
     // AND THE RAILINGS, cut or seen beyond (jb, 30 Nov 2026).
     drawSectionRailings(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink);
     // AND THE PONY WALLS THE LINE CUTS, as a cut wall.
@@ -5041,7 +5041,15 @@ if (!window.DraftCutView) {
   // through or looks at, with no ground-floor wall between it and the cut,
   // farthest first so a nearer post stands in front. Drawn as the
   // elevation draws them (paintPostStack).
-  function drawSectionPosts(env, ctx, cut, axis, stack, X, Y, C, INK, ink, yBottom) {
+  //
+  // A DECK SKIRT NEARER THAN THE POST HIDES IT (jb, 3 Dec 2026, TIMBER S4:
+  // "the elephant foot should be 'behind' the deck skirt in this section").
+  // The skirts are painted first; each post is then painted everywhere
+  // except where a skirt board whose middle is nearer than the post's
+  // centre stands -- cut by the line, or seen between the line and the
+  // post. Below the skirt (its 2" over grade) the foot still shows, as on
+  // the elevations; a post in front of a skirt stands over it as before.
+  function drawSectionPosts(env, ctx, cut, axis, stack, X, Y, C, INK, ink, yBottom, skirtBoxes = []) {
     const posts = pilePosts(env, stack);
     if (!posts.length) return;
     const dir = cut.dirVec || { x: -axis.z, z: axis.x };
@@ -5055,10 +5063,28 @@ if (!window.DraftCutView) {
       .filter(({ post, depth }) => depth > -Math.max(post.sizeIn, post.cap ? post.cap.sizeIn : 0) / 24)
       .filter(({ post, depth }) => depth <= 0 || !sightBlocked(post.point, depth, dir, walls))
       .sort((a, b) => b.depth - a.depth)
-      .forEach(({ post }) => {
+      .forEach(({ post, depth }) => {
         const u = post.point.x * axis.x + post.point.z * axis.z;
+        const reach = Math.max(post.sizeIn || 0, post.cap ? post.cap.sizeIn : 0, post.efoot ? (post.efoot.sizeIn || 12) * 1.5 : 0, 12) / 24;
+        const hiders = (skirtBoxes || []).filter(b => b.depth < depth - 1e-3
+          && b.hi > u - reach && b.lo < u + reach && b.top > b.bottom);
+        if (hiders.length) {
+          // Each hole reaches 1.5 px over the board, so the post's top
+          // stroke under the deck does not show along the skirt's head.
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(-1e5, -1e5); ctx.lineTo(1e5, -1e5); ctx.lineTo(1e5, 1e5); ctx.lineTo(-1e5, 1e5); ctx.closePath();
+          hiders.forEach(b => {
+            const x0 = Math.max(-1e5, Math.min(X(b.lo), X(b.hi))), x1 = Math.min(1e5, Math.max(X(b.lo), X(b.hi)));
+            const y0 = Math.max(-1e5, Math.min(Y(b.top), Y(b.bottom)) - 1.5), y1 = Math.min(1e5, Math.max(Y(b.top), Y(b.bottom)));
+            ctx.moveTo(x0, y0); ctx.lineTo(x0, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y0); ctx.closePath();
+          });
+          ctx.clip('evenodd');
+        }
         const painted = paintPostStack(ctx, X, Y, post, u, stack.foundation.grade, yBottom, C, INK, ink);
+        if (hiders.length) ctx.restore();
         drawn.push({ u: Number(u.toFixed(3)), foot: Number(post.foot.toFixed(4)), top: Number(post.top.toFixed(4)),
+          ...(hiders.length ? { behindSkirt: true } : {}),
           lowest: Number(painted.lowest.toFixed(4)), ...(post.efoot ? { efoot: true } : {}),
           ...(post.cap ? { capTop: Number(post.cap.top.toFixed(4)) } : {}) });
       });
@@ -5536,9 +5562,12 @@ if (!window.DraftCutView) {
     let builds = [];
     try { builds = deckSkirtBuilds(env, stack); } catch (e) { builds = []; }
     const says = [];
+    // What a post behind them is hidden by (drawSectionPosts): each board
+    // as it stands on the sheet, at the depth of its middle.
+    const boxes = [];
     if (!builds.length) {
       if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-deck-skirts', '[]');
-      return;
+      return boxes;
     }
     const SK = window.DraftDeckSkirt;
     const projU = pt => pt.x * axis.x + pt.z * axis.z;
@@ -5571,12 +5600,19 @@ if (!window.DraftCutView) {
         if (Math.max(...ds) < -1e-6) return;
         const bottom = Math.max(sol.y0, grade);
         if (!(sol.y1 - bottom > 1e-4)) return;
-        if (Math.min(...ds) > 1e-6) { past.push({ sol, bottom, depth: Math.min(...ds) }); return; }
+        if (Math.min(...ds) > 1e-6) {
+          past.push({ sol, bottom, depth: Math.min(...ds) });
+          const us = sol.ring.map(projU);
+          boxes.push({ lo: Math.min(...us), hi: Math.max(...us), bottom, top: sol.y1,
+            depth: (Math.min(...ds) + Math.max(...ds)) / 2 });
+          return;
+        }
         const hit = SK.sliceRing(sol.ring, cut.startPt, axis);
         if (!hit) return;
         // Along the line carried past both its ends, as the deck's own band
         // is (deckRuns, jb 2 Dec 2026: the deck "all the way").
         cutSpans.push({ lo: u0 + hit[0], hi: u0 + hit[1], bottom, top: sol.y1 });
+        boxes.push({ lo: u0 + hit[0], hi: u0 + hit[1], bottom, top: sol.y1, depth: 0 });
       });
       // Seen past the cut, far first.
       past.sort((p, q) => q.depth - p.depth).forEach(({ sol, bottom }) => {
@@ -5613,6 +5649,7 @@ if (!window.DraftCutView) {
       }
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-deck-skirts', JSON.stringify(says));
+    return boxes;
   }
 
   // ── A WINDOW WELL CUT BY THE SECTION (jb, 2 Dec 2026) ─────────────────
