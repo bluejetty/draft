@@ -68,14 +68,23 @@ test('WALK puts you out front on the ground looking at the front door, eye 5\'-6
   const inside = await p.evaluate(() => ({ ...DraftViewerWalk.walker }));
   expect(inside.x).toBeLessThan(8.8);
   expect(inside.kind).toBe('floor');
+  // Drawn where you now stand, so the spot is seen (spot-memory.js).
+  await p.evaluate(() => DraftViewer.redraw());
+  await p.waitForTimeout(100);
   await p.keyboard.press('Escape');
   await expect(p.locator('body')).toHaveAttribute('data-walking', '');
   expect(await p.evaluate(() => DraftViewer.state.camera)).toEqual(orbit);
-  // WALK again starts at the same spot, whatever you did last time.
+  // WALK again puts you back where you left off (jb, 3 Dec 2026: "if they
+  // leave and come back they will be in the same location"); RESET puts you
+  // out front again.
   await p.locator('#walk').click();
   const again = await p.evaluate(() => ({ ...DraftViewerWalk.walker }));
-  expect(again.x).toBeCloseTo(w.x, 3);
-  expect(again.z).toBeCloseTo(w.z, 3);
+  expect(again.x).toBeCloseTo(inside.x, 3);
+  expect(again.z).toBeCloseTo(inside.z, 3);
+  await p.locator('#walk-reset').click();
+  const reset = await p.evaluate(() => ({ ...DraftViewerWalk.walker }));
+  expect(reset.x).toBeCloseTo(w.x, 3);
+  expect(reset.z).toBeCloseTo(w.z, 3);
   expect(errors).toEqual([]);
 });
 
