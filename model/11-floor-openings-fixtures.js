@@ -1817,14 +1817,19 @@
     const node = snapNodeAt(raw);
     return node ? { node, along: md.local(node).along } : null;
   };
+  // BESIDE A STOVE the side lands on the stove's half-inch line instead
+  // (FG.sideGapBetween): tight against it is no catch at all. Further out
+  // than the inch, the line's half-inch node catches it (wallPieceCornerCatch).
   const sideSnap = (fixture, target, half, md = {}) => {
     md.joint = null;
     if (!snapLive()) return target;
+    const FG = window.DraftFixtureGeometry;
     let best = target, bestD = SIDE_SNAP_FT + 1e-9;
-    window.DraftFixtureGeometry.runMates(fixtures(), fixture).filter(o => o.kind !== 'island').forEach(o => {
-      const ow = window.DraftFixtureGeometry.alongWidth(o);
+    FG.runMates(fixtures(), fixture).filter(o => o.kind !== 'island').forEach(o => {
+      const ow = FG.alongWidth(o);
       const o0 = Number(o.offset) - ow / 2, o1 = Number(o.offset) + ow / 2;
-      [[o1 + half, o1], [o0 - half, o0]].forEach(([t, edge]) => {
+      const gap = FG.sideGapBetween(fixture, o);
+      [[o1 + gap + half, o1 + gap], [o0 - gap - half, o0 - gap]].forEach(([t, edge]) => {
         const d = Math.abs(t - target);
         if (d < bestD) { bestD = d; best = t; md.joint = edge; }
       });
@@ -2433,7 +2438,9 @@
           .filter(o => o.kind !== 'island' && !pieces.includes(o)).forEach(o => {
             const oh = window.DraftFixtureGeometry.alongWidth(o) / 2;
             const o0 = Number(o.offset) - oh, o1 = Number(o.offset) + oh;
-            [o1 + half, o0 - half].forEach(t => {
+            // Beside a stove, its half-inch line (sideSnap).
+            const gap = window.DraftFixtureGeometry.sideGapBetween(p, o);
+            [o1 + gap + half, o0 - gap - half].forEach(t => {
               const shift = t - was[i];
               if (Math.abs(shift - dAlong) < bestD) { bestD = Math.abs(shift - dAlong); best = shift; }
             });

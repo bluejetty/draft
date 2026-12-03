@@ -32,7 +32,7 @@ const MUTANTS = [
     test: 'within an inch' },
   { file: 'model/11-floor-openings-fixtures.js',
     name: 'the side goes to the half inch off it, not to it',
-    find: "      [[o1 + half, o1], [o0 - half, o0]].forEach(([t, edge]) => {\n",
+    find: "      [[o1 + gap + half, o1 + gap], [o0 - gap - half, o0 - gap]].forEach(([t, edge]) => {\n",
     with: "      [[o1 + half + 1 / 24, o1], [o0 - half - 1 / 24, o0]].forEach(([t, edge]) => {\n",
     test: 'within an inch' },
   { file: 'model/11-floor-openings-fixtures.js',
