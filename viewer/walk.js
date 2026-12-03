@@ -11,7 +11,7 @@
 //   W / S or the up and down arrows   walk forward and back
 //   A / D                             step sideways
 //   the left and right arrows         turn
-//   drag                              look round, up and down
+//   drag                              grab the view and pull it round
 //   Shift                             walk faster
 //   the thumb pad (bottom centre,     walk on a tablet; push it to the side and
 //     its foot under the bone)        you turn that way; drag elsewhere looks
@@ -80,7 +80,13 @@
   // right over you stand and turn on the spot. A / D still step sideways.
   const RISE_FPS = 7;           // how fast the eye climbs a step
   const FALL_FPS = 16;          // and drops
-  const LOOK_DEG_PX = 0.25;     // degrees of look per pixel dragged
+  // A DRAG GRABS THE VIEW (jb, 3 Dec 2026): "grab a spot and move it around
+  // on the screen (rather than the inverted move)". The spot under the
+  // pointer follows it, like dragging a street-view picture: drag right and
+  // the scene goes right (you turn left), drag down and it comes down (you
+  // look up). Degrees per pixel come from the lens, so the grabbed spot stays
+  // about under the pointer (exact at the middle of the screen).
+  const lookDegPx = heightPx => 2 * Math.tan(rad(walkLens() / 2)) / Math.max(heightPx, 1) * 180 / Math.PI;
   const FOV = 65;
   const LEAD = 1;               // feet from the eye to the camera's target
   // THE EYE FOLLOWS THE STAIR (jb, 29 Nov 2026): "when a guy comes towards
@@ -640,8 +646,9 @@
       e.stopPropagation();
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       drag.x = e.clientX; drag.y = e.clientY;
-      walker.yaw = (walker.yaw - dx * LOOK_DEG_PX + 360) % 360;
-      walker.pitch = Math.max(-80, Math.min(80, walker.pitch + dy * LOOK_DEG_PX));
+      const k = lookDegPx(stage.clientHeight);
+      walker.yaw = (walker.yaw + dx * k + 360) % 360;
+      walker.pitch = Math.max(-80, Math.min(80, walker.pitch - dy * k));
       blur();
       show();
     }, true);

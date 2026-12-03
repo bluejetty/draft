@@ -102,7 +102,7 @@ test('a house with no outside door: WALK puts you on the lawn in the middle of t
   expect(r.w.x).toBeCloseTo((r.b.lo.x + r.b.hi.x) / 2, 3);
 });
 
-test('the keys walk you, a drag looks round, and the plain painter draws half size while you move', async ({ page: p }) => {
+test('the keys walk you, a drag grabs the view, and the plain painter draws half size while you move', async ({ page: p }) => {
   await viewer(p);
   await p.evaluate(() => { DraftViewerWalk.start(); DraftViewerWalk.standAt(0, 0, 5, 'floor', 'L3'); DraftViewerWalk.walker.yaw = 0; });
   const full = await p.evaluate(() => document.getElementById('plain').width);
@@ -118,13 +118,28 @@ test('the keys walk you, a drag looks round, and the plain painter draws half si
   await p.waitForTimeout(300);
   await p.keyboard.up('ArrowLeft');
   expect(await p.evaluate(() => DraftViewerWalk.walker.yaw)).toBeGreaterThan(10);
-  // A drag up looks up.
+  // A drag grabs the view (jb, 3 Dec 2026): pull it down and you look up,
+  // pull it right and you turn left, the grabbed spot staying under the
+  // pointer -- so 100 px is the lens's share of the screen height.
   const box = await p.locator('#stage').boundingBox();
-  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const want = await p.evaluate(px => {
+    const l = DraftViewer.state.lens, fov = l && l.walk > 0 ? l.walk : 65;
+    return 2 * Math.tan(fov / 2 * Math.PI / 180) / document.getElementById('stage').clientHeight * 180 / Math.PI * px;
+  }, 100);
+  await p.mouse.move(cx, cy);
   await p.mouse.down();
-  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 100, { steps: 5 });
+  await p.mouse.move(cx, cy + 100, { steps: 5 });
   await p.mouse.up();
-  expect(await p.evaluate(() => DraftViewerWalk.walker.pitch)).toBeLessThan(-15);
+  const pitch = await p.evaluate(() => DraftViewerWalk.walker.pitch);
+  expect(pitch).toBeCloseTo(-want, 1);
+  const yaw0 = await p.evaluate(() => DraftViewerWalk.walker.yaw);
+  await p.mouse.move(cx, cy);
+  await p.mouse.down();
+  await p.mouse.move(cx + 100, cy, { steps: 5 });
+  await p.mouse.up();
+  const turned = (await p.evaluate(() => DraftViewerWalk.walker.yaw) - yaw0 + 360) % 360;
+  expect(turned).toBeCloseTo(want, 1);
 });
 
 test('the thumb pad walks forward and back only: a bit to the side turns you as you walk on, right over turns you on the spot; A / D only sidestep', async ({ page: p }) => {
