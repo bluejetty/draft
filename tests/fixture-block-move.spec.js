@@ -198,6 +198,9 @@ test('a length typed with the button still down finishes on the release, with no
   const seen = await viewNow(page);
   await page.keyboard.type('0.5"');
   expect(await viewNow(page), 'no refit mid-drag').toEqual(seen);
+  // A strip refresh before the release (the page makes them on its own
+  // time) must not shut the box and drop the typed length.
+  await page.evaluate(() => stripRefresh());
   await page.mouse.up();
   const after = await pieces(page);
   expect(after.map(p => p.wallId)).toEqual(['a', 'a']);
