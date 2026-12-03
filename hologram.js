@@ -1130,6 +1130,27 @@
     return Boolean(own && it && it.lo >= own.hi - FRONT_TOL_FT);
   };
 
+  // ── NOTHING BEHIND THE CUT (jb, 3 Dec 2026, North Point S1: "the PHASE 1
+  // hologram is showing in the section view (should be behind where the cut
+  // line shows)") ──────────────────────────────────────────────────────────
+  //
+  // A hologram the cut line crosses is cut, and its parts past the cut are
+  // seen, by the section painter's own rules. One it does NOT cross was
+  // handed to drawElevationView whole -- "standing outside the model looking
+  // at it" -- with no word on which side of the line it stood, so PHASE 1,
+  // every wall of it on the viewer's side of S1, was drawn as an elevation
+  // over the cut through PHASE 2. A hologram (or a suite in one) whose every
+  // wall stands on the viewer's side of the cut (the dirVec side) is behind
+  // the one looking and is left out of the view, as a wall of the house
+  // behind the cut is. E1-E4 stand outside every hologram, so they lose none.
+  const BEHIND_TOL_FT = 0.01;
+  const behindCut = (holo, cut) => {
+    if (!cut?.dirVec || !cut?.startPt) return false;
+    const span = nearSpan(placed(holo, parts(holo).existing.walls || []), cut);
+    return Boolean(span && span.lo > BEHIND_TOL_FT);
+  };
+  const seenFrom = (saved, cut) => drawn(saved).filter(holo => !behindCut(holo, cut));
+
   const paintCut = (ctx, w, h, cut, saved, frame, env = {}) => {
     // A HOLOGRAM'S OWN SUITES BEFORE ITS SHELL (Movie, 20 Oct: "the EXT
     // WALL isn't showing ... only showing up on the HOLOGRAM that has a
@@ -1143,7 +1164,7 @@
     // only those behind; a nested one goes with the hologram it came in.
     const front = new Set(shown(saved).filter(holo => standsInFront(holo, saved, cut)).map(holo => String(holo.id)));
     const top = holo => String(holo.id).split('/')[0];
-    const all = drawn(saved).filter(holo => env.front == null || front.has(top(holo)) === env.front);
+    const all = seenFrom(saved, cut).filter(holo => env.front == null || front.has(top(holo)) === env.front);
     // FAR ONES FIRST, NEAR ONES LAST (jb, 25 Nov 2026: on the PHASE master
     // plan turned so E1 looks along the row, "the FRONT Elevation ... looks
     // like it cutting through end of suite 1 near suite 2"). Each pass paints
@@ -1288,7 +1309,7 @@
     if (!cut || !CV || !CE || !F || typeof CV.cutViewExtents !== 'function') return null;
     const info = shared(saved);
     const boxes = [];
-    drawn(saved).forEach(holo => {
+    seenFrom(saved, cut).forEach(holo => {
       try {
         let built = null;
         if (isSuite(holo)) {
