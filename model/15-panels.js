@@ -4146,6 +4146,74 @@
   // will be easy for a user to visuallize where it would be located"; a beam
   // may be built into it).
   const EAVE_WALL_LABEL = 'EAVE WALL/BEAM';
+  // WHERE A ROOF'S PLATE STANDS, feet off MAIN FL 0'-0" (the elevations'
+  // datum): the reference a wall's DROP BELOW ROOF is measured down from.
+  const roofPlateElevFt = roof => {
+    try {
+      const CV = window.DraftCutView;
+      const env = CV ? cutEnv() : null;
+      const stack = env && CV.sectionLevelStack ? CV.sectionLevelStack(env) : null;
+      const v = stack && CV.roofBaseElev ? Number(CV.roofBaseElev(roof, stack, env)) : NaN;
+      return Number.isFinite(v) ? v : null;
+    } catch (error) {
+      return null;
+    }
+  };
+  // A WALL BOTTOM THAT MAKES SENSE (jb, 4 Dec 2026: typed "-12" meaning
+  // inches; the box reads feet, and -12'-0" stood the wall 12 ft under the
+  // floor). No lower than 4 ft under MAIN FL 0'-0".
+  const WALL_BOTTOM_MIN_FT = -4;
+  const wallBottomRefusal = ft => {
+    if (!Number.isFinite(ft)) return 'Type a height, like 8\'-1".';
+    if (ft < WALL_BOTTOM_MIN_FT) return 'A wall bottom goes no lower than 4\'-0" under MAIN FL 0\'-0".';
+    if (ft > 80) return 'A wall bottom goes up to 80\' off MAIN FL 0\'-0".';
+    return null;
+  };
+  // THE BOTTOM OF THE FASCIA IS 0'-0" (jb, 4 Dec 2026: "can we make it 0-0
+  // for the bottom of fascia and then if i go -12" it would drop -12" from
+  // bottom of fascia"). The box reads INCHES off the fascia's bottom (-12 =
+  // a foot below it; feet typed as -1' read the same); the wall keeps its
+  // bottom as before, feet off MAIN FL 0'-0", so a house saved with one
+  // looks the same. An eave's own fascia; a gable's, the roof's lowest eave
+  // fascia (the rake board's low end). Blank = at the plate.
+  const roofFasciaBottomFt = (roof, index) => {
+    const CV = window.DraftCutView;
+    const plate = roofPlateElevFt(roof);
+    if (plate == null || !CV) return null;
+    const fasciaIn = Number(roof.fascia) > 0 ? Number(roof.fascia) : CV.STANDARDS.ROOF_FASCIA_IN;
+    const eave = plate + CV.STANDARDS.ROOF_FASCIA_IN / 12 + (CV.roofHeelShiftFt ? CV.roofHeelShiftFt(roof) : 0);
+    const pitch = Number(roof.pitch) || 0;
+    const overs = roofOverhangs(roof);
+    const n = roof.points.length;
+    const heel = Array.isArray(roof.edgeHeelIn) && roof.edgeHeelIn.length === n ? roof.edgeHeelIn : null;
+    const at = k => eave + (heel ? (Number(heel[k]) || 0) / 12 : 0) - Math.max(0, overs[k] || 0) * pitch / 12 - fasciaIn / 12;
+    if (roofEdgeKind(roof.edges?.[index]) === 'eave') return at(index);
+    const eaves = roof.points.map((_, k) => k).filter(k => roofEdgeKind(roof.edges?.[k]) === 'eave');
+    return eaves.length ? Math.min(...eaves.map(at)) : at(index);
+  };
+  const wallFasciaBottomField = (lone, index, put, what, again) => {
+    const G2 = window.DraftGeometry2D;
+    const F = window.DraftFormatters;
+    const zero = roofFasciaBottomFt(lone, index);
+    const shownIn = () => {
+      const b = G2.roofGableBottomFt(lone, index);
+      return b == null || zero == null ? null : Math.round((b - zero) * 12 * 1000) / 1000;
+    };
+    const row = numberField('BOTTOM (FROM BOTTOM OF FASCIA 0\'-0"), IN', shownIn() ?? 0, -480, 480, 0.25, v => {
+      if (zero == null) { sayOnStrip('This roof stands on no wall of the drawing, so it has no fascia height to go from.'); return shownIn() ?? 0; }
+      if (v === null) { sayOnStrip('Type inches off the bottom of the fascia: -12 drops the wall a foot below it.'); return shownIn() ?? 0; }
+      const ft = Math.round((zero + v / 12) * 1e6) / 1e6;
+      const why = wallBottomRefusal(ft);
+      if (why) { sayOnStrip(why); return shownIn() ?? 0; }
+      editRoofs([lone], roof => { put(roof, ft); roof.follows = 'none'; return null; });
+      sayOnStrip(`${what} bottom ${v < 0 ? F.formatInchesOnly(-v) + ' below' : v > 0 ? F.formatInchesOnly(v) + ' above' : 'at'} the bottom of the fascia (${ft < 0 ? '-' : '+'}${F.formatArchitecturalInches(Math.abs(ft) * 12)} off MAIN FL 0'-0") -- it runs up to the roof.`);
+      again();
+      return v;
+    }, { fractions: true });
+    const input = row.querySelector('input');
+    if (input && shownIn() == null) { input.value = ''; input.placeholder = 'AT THE PLATE'; }
+    return row;
+  };
   const eaveWallRows = (box, lone, index, again) => {
     const G2 = window.DraftGeometry2D;
     const F = window.DraftFormatters;
@@ -4174,23 +4242,13 @@
     bust.addEventListener('click', () => { if (typeof pressBreak === 'function') pressBreak(); });
     box.append(bust);
     const bottom = G2.roofGableBottomFt(lone, index);
-    const bottomRow = propField('BOTTOM HEIGHT (FROM MAIN FL 0\'-0")', bottom, ft => {
-      if (!(ft > -40 && ft < 80)) return 'A wall bottom goes from -40\' to 80\' off MAIN FL 0\'-0".';
-      editRoofs([lone], roof => { setRoofGableWall(roof, index, { bottom: Math.round(ft * 1e6) / 1e6 }); return null; });
-      sayOnStrip(`${EAVE_WALL_LABEL} starts at ${ft < 0 ? '-' : '+'}${F.formatArchitecturalInches(Math.abs(ft) * 12)} -- it runs up to the roof.`);
-      return null;
-    }, again);
-    if (bottom == null) {
-      const inp = bottomRow.querySelector('input');
-      if (inp) inp.placeholder = 'AT THE PLATE';
-    }
-    box.append(bottomRow);
+    box.append(wallFasciaBottomField(lone, index, (roof, ft) => { setRoofGableWall(roof, index, { bottom: ft }); return null; }, EAVE_WALL_LABEL, again));
     if (bottom != null) {
       const plate = document.createElement('button');
       plate.type = 'button';
       plate.className = 'sel-chip';
       plate.dataset.gableWallAtPlate = '';
-      plate.textContent = 'BOTTOM AT THE PLATE';
+      plate.textContent = 'RESET BOTTOM';
       plate.addEventListener('click', () => {
         editRoofs([lone], roof => { setRoofGableWall(roof, index, { bottom: null }); return null; });
         sayOnStrip(`${EAVE_WALL_LABEL} starts at the plate again.`);
@@ -5773,23 +5831,13 @@
           // E1 level marks). Blank = at the plate, as every gable starts.
           const G2 = window.DraftGeometry2D;
           const bottom = G2.roofGableBottomFt(lone, index);
-          const bottomRow = propField('BOTTOM HEIGHT (FROM MAIN FL 0\'-0")', bottom, ft => {
-            if (!(ft > -40 && ft < 80)) return 'A gable wall bottom goes from -40\' to 80\' off MAIN FL 0\'-0".';
-            editRoofs([lone], roof => setGablePiece(roof, index, { bottom: Math.round(ft * 1e6) / 1e6 }));
-            sayOnStrip(`GABLE WALL starts at ${ft < 0 ? '-' : '+'}${window.DraftFormatters.formatArchitecturalInches(Math.abs(ft) * 12)} -- it runs down the face to there.`);
-            return null;
-          }, again);
-          if (bottom == null) {
-            const box2 = bottomRow.querySelector('input');
-            if (box2) box2.placeholder = 'AT THE PLATE';
-          }
-          box.append(bottomRow);
+          box.append(wallFasciaBottomField(lone, index, (roof, ft) => setGablePiece(roof, index, { bottom: ft }), 'GABLE WALL', again));
           if (bottom != null) {
             const plate = document.createElement('button');
             plate.type = 'button';
             plate.className = 'sel-chip';
             plate.dataset.gableWallAtPlate = '';
-            plate.textContent = 'BOTTOM AT THE PLATE';
+            plate.textContent = 'RESET BOTTOM';
             plate.title = 'Start this gable wall at the plate again, as gables start';
             plate.addEventListener('click', () => {
               editRoofs([lone], roof => setGablePiece(roof, index, { bottom: null }));
