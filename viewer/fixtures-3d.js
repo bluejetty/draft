@@ -178,9 +178,10 @@
       });
       // A drop-in sink in [b0, b1]: its bowls' rings, each a hole in the
       // counter with a steel bowl under it.
-      const sinkBowls = (b0, b1, bowls, deepT = D) => {
+      // `rimIn` a SINK SIZE set by hand (fixture-kinds sinkSizeIn).
+      const sinkBowls = (b0, b1, bowls, deepT = D, rimIn = null) => {
         const mid = (b0 + b1) / 2;
-        const rimW = Math.max(0.5, Math.min(bowls === 'single' ? SINK_RIM_SINGLE : SINK_RIM_DOUBLE, (b1 - b0) - 2 * SINK_END));
+        const rimW = Math.max(0.5, Math.min(rimIn ? rimIn * IN : (bowls === 'single' ? SINK_RIM_SINGLE : SINK_RIM_DOUBLE), (b1 - b0) - 2 * SINK_END));
         const lo = mid - rimW / 2 + SINK_LIP, hi = mid + rimW / 2 - SINK_LIP, w = hi - lo;
         const rimD = Math.max(0.3, Math.min(SINK_RIM_D, deepT - 2 * IN));
         const c0 = deepT / 2 - rimD / 2 + SINK_LIP, c1 = deepT / 2 + rimD / 2 - SINK_LIP;
@@ -192,6 +193,7 @@
         return spans.map(([s0, s1]) => ring(s0, s1, c0, c1));
       };
       const sinkSet = rings => rings.forEach(r => bowl(r, COUNTER_TOP - SINK_DEEP, COUNTER_TOP - 0.05 * IN, COLOURS.steel));
+      const sinkSizeOf = f => (window.DraftFixtureKinds?.sinkSizeIn ? window.DraftFixtureKinds.sinkSizeIn(f) : null);
       const bowlsOf = f => (window.DraftRender2D && window.DraftRender2D.sinkBowlsOf ? window.DraftRender2D.sinkBowlsOf(f) : 'double');
 
       if (kind === 'cabinet') {
@@ -223,7 +225,7 @@
       } else if (kind === 'sinkbase' || kind === 'sink') {
         const apron = kind === 'sink';
         baseBody([[a0, a1]]);
-        const rings = sinkBowls(a0, a1, apron ? 'single' : bowlsOf(fx));
+        const rings = sinkBowls(a0, a1, apron ? 'single' : bowlsOf(fx), D, sinkSizeOf(fx));
         if (apron) {
           box(a0 + 1 * IN, a1 - 1 * IN, D, D + PROUD, BODY_TOP - 9 * IN, BODY_TOP, COLOURS.porcelain);
           fronts(baysOf(a0, a1, 1.5), [[KICK_H, BODY_TOP - 9 * IN]]);
@@ -247,7 +249,7 @@
         held.forEach(o => {
           const g = geoOf.get(o);
           if (o.kind === 'sinkbase' || o.kind === 'sink') {
-            const rings = sinkBowls(g.alongStart, g.alongEnd, o.kind === 'sink' ? 'single' : bowlsOf(o));
+            const rings = sinkBowls(g.alongStart, g.alongEnd, o.kind === 'sink' ? 'single' : bowlsOf(o), D, sinkSizeOf(o));
             holes.push(...rings);
             sinkSet(rings);
           }
