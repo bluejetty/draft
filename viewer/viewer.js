@@ -804,7 +804,7 @@
   //   in   draft-viewer-drawing  { drawing, name, camera?, preset? }
   //   in   draft-viewer-preset   { preset }
   //   in   draft-viewer-edit     { on }       the view buttons and DONE show
-  //   in   draft-viewer-picture  { id, w, h, camera?, preset?, look? }
+  //   in   draft-viewer-picture  { id, w, h, camera?, preset?, look?, shift? }
   //   out  draft-viewer-ready, draft-viewer-loaded { camera },
   //        draft-viewer-camera { camera }, draft-viewer-done { camera },
   //        draft-viewer-picture { id, png, camera }
@@ -840,14 +840,19 @@
   const goodCamera = c => !!(c && c.target && [c.target.x, c.target.y, c.target.z, c.yaw, c.pitch, c.dist, c.fov].every(Number.isFinite));
 
   // A picture of the house for a sheet: the plain painter, off screen, at
-  // the size asked, on white paper with the edges inked.
-  function picture(w, h, camera, preset, look) {
+  // the size asked, on white paper with the edges inked. `shift` {x, y}
+  // slides the house across the picture, in parts of its width and height
+  // (jb, 3 Dec 2026: the REAL ESTATE PLAN's slid 3D view), by panning the
+  // camera for this picture only -- the camera handed back is unslid.
+  function picture(w, h, camera, preset, look, shift) {
     const W = Math.max(16, Math.min(4096, Math.round(w))), H = Math.max(16, Math.min(4096, Math.round(h)));
     const cam = goodCamera(camera) ? camera : presetCamera(preset || 'front-left', W / H);
+    const sx = Number(shift && shift.x) || 0, sy = Number(shift && shift.y) || 0;
+    const shot = sx || sy ? window.DraftViewerCamera.pan(cam, sx * W, sy * H, H) : cam;
     const canvas = document.createElement('canvas');
     const painter = window.DraftPaintCanvas.create(canvas);
     painter.setFaces(state.shown);
-    painter.render(cam, { ...LOOK, background: '#ffffff', edges: true, ambient: 0.5, ...(look || {}) }, { W, H });
+    painter.render(shot, { ...LOOK, background: '#ffffff', edges: true, ambient: 0.5, ...(look || {}) }, { W, H });
     return { png: canvas.toDataURL('image/png'), camera: cam };
   }
 
@@ -877,7 +882,7 @@
           // as it is now, which the trailing redraw reports may not have yet.
           if (was && !m.on) toParent({ type: 'draft-viewer-done', camera: state.camera });
         } else if (m.type === 'draft-viewer-picture') {
-          const out = picture(m.w, m.h, m.camera, m.preset, m.look);
+          const out = picture(m.w, m.h, m.camera, m.preset, m.look, m.shift);
           toParent({ type: 'draft-viewer-picture', id: m.id, png: out.png, camera: out.camera });
         }
       } catch (err) {
