@@ -10,6 +10,10 @@
 //          built for PRINT MODEL at each of its scales. gzip, base64.
 //   pack   the whole drawing, gzip, then AES-GCM with a key made from the
 //          drafter's pad code (PBKDF2). Only that code opens it again.
+//   customer  (only once a customer saved or emailed their picks) the
+//          finishes they picked on the 3D page: { edits: [{ fid, finish,
+//          colour }] by built face, changes: [{ piece, was, now }] in words,
+//          at, from, drafterEmail }. Plain, not sealed: it is theirs.
 // So the 3D page shows the house straight from `view`, and ROUGH-DRAFTER
 // can only turn it back into a drawing with the code on its NOTES pad.
 //
@@ -106,8 +110,9 @@
   const isLocked = obj => !!(obj && typeof obj === 'object' && obj.format === FORMAT && obj.view && obj.pack);
 
   // saved: the drawing; built: DraftHouseMesh.build(saved); print: { scaleId:
-  // build(saved, {print}) }; code: the pad code (padCode()).
-  async function lock({ saved, built, print, code }) {
+  // build(saved, {print}) }; code: the pad code (padCode()); drafter: { name,
+  // email } from SETTINGS, for EMAIL TO DRAFTER on the 3D page.
+  async function lock({ saved, built, print, code, drafter }) {
     if (!code) throw new Error('No code on the pad.');
     const view = {
       built,
@@ -117,6 +122,7 @@
         const p = (saved && saved.projectInfo) || {};
         return { projectName: p.projectName, name: p.name, address: p.address };
       })(),
+      drafter: { name: String((drafter && drafter.name) || ''), email: String((drafter && drafter.email) || '') },
     };
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -162,7 +168,19 @@
     if (!isLocked(parsed)) return null;
     let drawing = null;
     try { drawing = await unlockWithPad(parsed); } catch (e) { drawing = null; }
-    return drawing ? { drawing } : { locked: parsed };
+    return drawing ? { drawing, customer: customerOf(parsed) } : { locked: parsed };
+  }
+
+  // A customer's saved picks (see the top), cleaned: words only, so a
+  // page can list them without trusting what is in the file.
+  function customerOf(obj) {
+    const c = obj && obj.customer;
+    if (!c || typeof c !== 'object') return null;
+    const text = (v, n = 120) => (typeof v === 'string' ? v.slice(0, n) : '');
+    const changes = (Array.isArray(c.changes) ? c.changes : []).slice(0, 500)
+      .filter(x => x && typeof x === 'object')
+      .map(x => ({ piece: text(x.piece), was: text(x.was), now: text(x.now) }));
+    return { changes, at: text(c.at, 40), from: text(c.from), drafterEmail: text(c.drafterEmail) };
   }
 
   // NO CODE ON THE PAD: no prompt, no word about a lock (jb, 3 Dec 2026:
@@ -185,6 +203,6 @@
   }
 
   window.DraftLockedCopy = Object.freeze({
-    FORMAT, VERSION, isLocked, lock, openView, unlock, unlockWithPad, read, handOff, takeHandOff, padCode, padLines, checkOf, trust,
+    FORMAT, VERSION, isLocked, lock, openView, customerOf, unlock, unlockWithPad, read, handOff, takeHandOff, padCode, padLines, checkOf, trust,
   });
 })();

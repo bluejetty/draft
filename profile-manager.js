@@ -254,7 +254,7 @@ if (!window.DraftProfileManager) {
   const normaliseDrafter = value => {
     const stored = value && typeof value === 'object' ? value : {};
     const text = raw => (typeof raw === 'string' ? raw.trim().slice(0, 80) : '');
-    return { name: text(stored.name), phone: text(stored.phone) };
+    return { name: text(stored.name), phone: text(stored.phone), email: text(stored.email) };
   };
 
   // Accepts the plain number, or a legacy { node, midpoint, polar } object

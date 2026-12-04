@@ -24,7 +24,7 @@
 // save anything in there, only i will").
 //
 // Loaded after part 17 and sharing its scope: save, serializeDrawing,
-// withUnderlayFiles, unpackUnderlayFiles, openZipBundle, openLocked, adoptAndShow,
+// withUnderlayFiles, unpackUnderlayFiles, openZipBundle, openLocked, sayLockedChoices, adoptAndShow,
 // guardUnsaved, setRail, drawing.
 
   (() => {
@@ -397,6 +397,7 @@
         nameBox.value = name;
         setRail('right', true);
         document.body.dataset.openedOnline = name;
+        sayLockedChoices();
       }
     });
   };

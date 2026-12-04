@@ -182,6 +182,22 @@
       p.name = `${p.name} ${count.get(p.name)}`;
     });
     $('extfin-open').disabled = !pieces.length;
+    // A customer's own saved picks (a copy they saved or sent back): on
+    // again, over the house as drawn, so RESET still goes back to that.
+    const mine = st.lockedFile && st.lockedFile.customer;
+    if (mine && Array.isArray(mine.edits)) {
+      mine.edits.forEach(e => {
+        const f = e && Number.isInteger(e.fid) ? base[e.fid] : null;
+        if (!f || !original.has(e.fid)) return;
+        const p = pieceOf.get(e.fid);
+        if (typeof e.finish === 'string' && p && p.cat === 'wall' && materialOf(e.finish) && e.finish !== finishId(f)) {
+          f.finish = e.finish; f.tex = texFor(f);
+        }
+        if (typeof e.colour === 'string' && /^#[0-9a-f]{6}$/i.test(e.colour)) f.colour = rgbOf(e.colour);
+      });
+      v.useFaces();
+    }
+    document.body.dataset.extfinChanges = String(edits().length);
   }
 
   const faceOf = fid => V().state.whole.faces[fid];
@@ -267,6 +283,136 @@
       if (f.finish !== o.finish || c0 !== c1) out.push({ fid, finish: finishId(f), colour: c1 });
     });
     return out;
+  }
+
+  // The same, part by part and in words, for the drafter: which part, as
+  // drawn, and as picked.
+  const words = (p, finish, colour) => `${p.cat === 'wall' && finish ? `${finishLabel(finish).toLowerCase()} · ` : ''}${colour}`;
+  function changes() {
+    const moved = new Set(edits().map(e => e.fid));
+    return pieces.filter(p => p.fids.some(fid => moved.has(fid))).map(p => {
+      const fid = p.fids.find(x => moved.has(x));
+      const o = original.get(fid), f = faceOf(fid);
+      return {
+        piece: p.name,
+        was: words(p, typeof o.finish === 'string' ? o.finish : typeof f.wears === 'string' ? f.wears : null, o.colour ? hex(o.colour) : ''),
+        now: words(p, finishId(f), f.colour ? hex(f.colour) : ''),
+      };
+    });
+  }
+
+  // ── YOUR CHOICES: SAVE MY CHOICES and EMAIL TO DRAFTER ─────────────────
+  // (jb, 3 Dec 2026: "when they change stuff can you make it so they can
+  // SAVE what they changes and send me the file - less work for me"; the
+  // button reads EMAIL TO DRAFTER; "use that email or ask them to enter an
+  // email if there isn't one".) Only on a house a drafter saved for a
+  // customer (locked-copy.js): the same file under the same name, with the
+  // picks in its `customer` part. Free. The drafter opens it in
+  // ROUGH-DRAFTER with the pad code and is shown the list.
+  const lockedNow = () => V().state.lockedFile || null;
+  const drafterOf = file => {
+    const keptTo = file && file.customer && typeof file.customer.drafterEmail === 'string' ? file.customer.drafterEmail : '';
+    const d = (viewOf && viewOf.drafter) || {};
+    return { name: String(d.name || ''), email: keptTo || String(d.email || '') };
+  };
+  let viewOf = null;   // the open copy's drafter, read from its view
+  async function readDrafter() {
+    viewOf = null;
+    const file = lockedNow();
+    if (!file || !window.DraftLockedCopy) return;
+    try { const view = await window.DraftLockedCopy.openView(file); viewOf = { drafter: view.drafter || {} }; } catch (e) { viewOf = null; }
+    showMine();
+  }
+
+  function withChoices(extra = {}) {
+    const file = lockedNow();
+    const was = file.customer || {};
+    const customer = {
+      edits: edits(),
+      changes: changes(),
+      at: new Date().toISOString(),
+      from: typeof extra.from === 'string' ? extra.from : (was.from || ''),
+      drafterEmail: typeof extra.drafterEmail === 'string' ? extra.drafterEmail : (was.drafterEmail || ''),
+    };
+    const next = { ...file, customer };
+    V().state.lockedFile = next;
+    return next;
+  }
+  const fileName = () => `${String(V().state.name || 'house').replace(/\.(draft|json|zip)$/i, '').replace(/[\\/:*?"<>|]+/g, '-') || 'house'}.draft`;
+  const blobOf = obj => new Blob([JSON.stringify(obj)], { type: 'application/json' });
+
+  function say(text, warn) {
+    const el = $('extfin-said');
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('warn', !!warn);
+  }
+
+  let busy = false;
+  async function saveMine() {
+    if (busy || !lockedNow()) return null;
+    busy = true;
+    try {
+      const obj = withChoices();
+      const file = { name: fileName(), mime: 'application/json', blob: blobOf(obj) };
+      if (!await V().writeOut(file)) { say('Not saved.'); return null; }
+      say(`Saved ${file.name} with your choices.`);
+      document.body.dataset.choicesSaved = file.name;
+      return file;
+    } catch (e) {
+      say(`Could not save: ${e && e.message ? e.message : e}`, true);
+      return null;
+    } finally {
+      busy = false;
+    }
+  }
+
+  function showSend(show) {
+    const box = $('extfin-send');
+    if (!box) return;
+    box.hidden = !show;
+    $('extfin-email').classList.toggle('lit', show);
+    if (show) {
+      const d = drafterOf(lockedNow());
+      $('extfin-to').value = d.email;
+      const was = lockedNow() && lockedNow().customer;
+      if (was && was.from && !$('extfin-from').value) $('extfin-from').value = was.from;
+      say(d.email ? `Goes to ${d.name ? `${d.name}, ` : ''}${d.email}.` : 'Type the drafter\'s email.');
+      (d.email ? $('extfin-from') : $('extfin-to')).focus();
+    }
+  }
+
+  async function sendMine() {
+    if (busy || !lockedNow()) return false;
+    const B = window.DraftBackupEmail;
+    const to = $('extfin-to').value.trim(), from = $('extfin-from').value.trim();
+    if (!V().validEmail(to)) { say('Type the drafter\'s email, like name@example.com.', true); $('extfin-to').focus(); return false; }
+    if (!B) { say('Email is not available here. SAVE MY CHOICES and send the file yourself.', true); return false; }
+    busy = true;
+    $('extfin-send-go').disabled = true;
+    try {
+      // An address the customer typed stays in their copy (jb: "record the
+      // DRAFTER EMAIL"); the drafter's own is in the view already.
+      const drawn = String((viewOf && viewOf.drafter && viewOf.drafter.email) || '');
+      const obj = withChoices({ from, drafterEmail: to.toLowerCase() === drawn.toLowerCase() ? '' : to });
+      await B.sendFile({ to, name: fileName(), blob: blobOf(obj), progress: t => say(t) });
+      document.body.dataset.choicesSent = to;
+      showSend(false);
+      say(`Sent to ${to}. Thank you!`);
+      return true;
+    } catch (e) {
+      say(`Could not send: ${e && e.message ? e.message : e}. SAVE MY CHOICES keeps them on this computer.`, true);
+      return false;
+    } finally {
+      busy = false;
+      $('extfin-send-go').disabled = false;
+    }
+  }
+
+  function showMine() {
+    const box = $('extfin-mine');
+    if (!box) return;
+    box.hidden = !lockedNow();
   }
 
   // ── PICKING ─────────────────────────────────────────────────────────────
@@ -413,14 +559,32 @@
       if (!d || d.id !== e.pointerId || Date.now() - d.t > 600 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) return;
       pickAt(e.clientX, e.clientY);
     });
-    window.addEventListener('draft-viewer-loaded', () => { build(); paint(); });
+    window.addEventListener('draft-viewer-loaded', () => {
+      build();
+      say('');
+      if ($('extfin-send')) showSend(false);
+      showMine();
+      readDrafter();
+      paint();
+    });
+    if ($('extfin-mine')) {
+      $('extfin-save').addEventListener('click', saveMine);
+      $('extfin-email').addEventListener('click', () => showSend($('extfin-send').hidden));
+      $('extfin-send-back').addEventListener('click', () => { showSend(false); say(''); });
+      $('extfin-send-go').addEventListener('click', sendMine);
+      ['extfin-to', 'extfin-from'].forEach(id => $(id).addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.key === 'Enter') sendMine();
+      }));
+    }
     window.addEventListener('draft-viewer-drawn', drawHighlight);
     window.addEventListener('resize', drawHighlight);
   }
 
   wire();
   window.DraftViewerExtFinish = Object.freeze({
-    open, pickAt, select: id => select(pieces[id] || null), apply, undo: undoOne, reset: resetAll, edits,
+    open, pickAt, select: id => select(pieces[id] || null), apply, undo: undoOne, reset: resetAll, edits, changes,
+    saveMine, sendMine, drafter: () => drafterOf(lockedNow()),
     setAll: on => { all = !!on; paint(); },
     pieces: () => pieces.map(p => ({ id: p.id, cat: p.cat, name: p.name, faces: p.fids.length, finish: nowFinish(p), colour: nowColour(p) })),
     picked: () => (picked ? picked.id : null),

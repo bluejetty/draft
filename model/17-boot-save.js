@@ -1498,13 +1498,34 @@
   // the drawing inside opens like any .draft (a SAVE writes it unlocked);
   // without it this tab goes to the 3D page with the file, saying nothing.
   // Resolves the file to adopt, or null when the 3D page took it.
+  // A CUSTOMER'S CHOICES (jb, 3 Dec 2026: "they can SAVE what they changes
+  // and send me the file"): a copy that came back with finishes picked on
+  // the 3D page opens as the drawing as it was, and this list says what they
+  // picked, part by part. The drawing is not changed: the drafter makes the
+  // changes. Said once the drawing is open (sayLockedChoices).
+  let lockedChoices = null;
+  const sayLockedChoices = () => {
+    const c = lockedChoices;
+    lockedChoices = null;
+    if (!c) return;
+    const rows = c.changes.map(x => `<li><b>${escapeHtml(x.piece)}</b>: ${escapeHtml(x.was)} &rarr; ${escapeHtml(x.now)}</li>`).join('');
+    const who = c.from ? ` from ${escapeHtml(c.from)}` : '';
+    const when = c.at ? ` (${escapeHtml(c.at.slice(0, 10))})` : '';
+    say(`CUSTOMER'S CHOICES`, `<p>${escapeHtml(c.name)}${who}${when}: picked on the 3D page. The drawing is as you drew it.</p>`
+      + `<ul data-customer-choices>${rows}</ul>`);
+    document.body.dataset.customerChoices = String(c.changes.length);
+  };
+
   const openLocked = async file => {
     const L = window.DraftLockedCopy;
     if (!file || !L || typeof file.text !== 'function') return file;
     const text = await file.text();
     const got = await L.read(text);
     if (!got) return file;
-    if (got.drawing) return new File([JSON.stringify(got.drawing)], file.name, { type: 'application/json' });
+    if (got.drawing) {
+      lockedChoices = got.customer && got.customer.changes.length ? { name: file.name, ...got.customer } : null;
+      return new File([JSON.stringify(got.drawing)], file.name, { type: 'application/json' });
+    }
     if (!L.handOff(text, file.name)) say('This file opens in ROUGH 3D', '<p>Open it from the 3D page: <a href="./viewer/index.html">ROUGH 3D</a>.</p>');
     return null;
   };
@@ -1519,7 +1540,10 @@
       // previews of what was just opened are the first thing in view.
       const zipped = file && (await window.DraftZipBundle?.looksLikeZip(file)) ? await openZipBundle(file) : file;
       const opened = await openLocked(zipped);
-      if (opened && (await adoptAndShow(await unpackUnderlayFiles(opened)))) setRail('right', true);
+      if (opened && (await adoptAndShow(await unpackUnderlayFiles(opened)))) {
+        setRail('right', true);
+        sayLockedChoices();
+      }
     });
   }
 

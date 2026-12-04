@@ -146,6 +146,15 @@
       #extfin .sw { aspect-ratio: 1; min-height: 44px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.35); padding: 0; }
       #extfin .sw.on { border: 4px solid var(--chip-lit); box-shadow: 0 0 0 3px var(--bar), 0 0 0 5px var(--chip-lit); }
       #extfin .foot { display: flex; gap: 6px; }
+      /* YOUR CHOICES: a customer's SAVE / EMAIL TO DRAFTER (ext-finish.js). */
+      #extfin-mine { margin-top: 10px; }
+      #extfin-mine .row { display: flex; gap: 6px; }
+      #extfin-mine .row button { flex: 1; margin: 0; padding: 11px 4px; font-size: 15px; }
+      #extfin-send label, #drafter-ask label { display: block; font-size: 13px; letter-spacing: 0.06em; margin: 6px 0 2px; opacity: 0.85; }
+      #extfin-send input, #drafter-ask input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 8px; border-radius: 6px;
+        border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.95); color: #1d1f20; }
+      #extfin-said, #drafter-ask-said { min-height: 18px; margin: 6px 0 0; font-size: 14px; }
+      #extfin-said.warn, #drafter-ask-said.warn { color: var(--warn); }
       #extfin .foot button { flex: 1; margin: 0; padding: 10px 4px; }
       @media (max-width: 900px) and (max-aspect-ratio: 1/1) {
         #extfin.panel { top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-height: 62%; border-radius: 16px 16px 0 0; z-index: 30; }
@@ -553,10 +562,45 @@
           <div class="head">COLOUR</div>
           <div id="extfin-colours"></div>
         </div>
+        <!-- YOUR CHOICES (jb, 3 Dec 2026: "they can SAVE what they changes and
+             send me the file"; the button reads EMAIL TO DRAFTER). Only on a
+             house a drafter saved for a customer from this page. -->
+        <div id="extfin-mine" hidden>
+          <div class="head">YOUR CHOICES</div>
+          <div class="row">
+            <button type="button" id="extfin-save" title="Save this house with your choices on this computer">SAVE MY CHOICES</button>
+            <button type="button" id="extfin-email" title="Send this house with your choices to the drafter">EMAIL TO DRAFTER</button>
+          </div>
+          <div id="extfin-send" hidden>
+            <label for="extfin-to">DRAFTER'S EMAIL</label>
+            <input id="extfin-to" type="email" placeholder="drafter@example.com" autocomplete="email" maxlength="80">
+            <label for="extfin-from">YOUR NAME (so they know who it is from)</label>
+            <input id="extfin-from" type="text" maxlength="80" autocomplete="name">
+            <div class="row" style="margin-top:8px">
+              <button type="button" id="extfin-send-go" class="lit">SEND</button>
+              <button type="button" id="extfin-send-back">BACK</button>
+            </div>
+          </div>
+          <p id="extfin-said" aria-live="polite"></p>
+        </div>
         <div class="foot">
           <button type="button" id="extfin-undo" disabled>UNDO</button>
           <button type="button" id="extfin-reset" disabled>RESET TO ORIGINAL</button>
           <button type="button" id="extfin-close">CLOSE</button>
+        </div>
+      </section>
+      <!-- SAVE .DRAFT with no drafter email in SETTINGS: asked once, kept in
+           PROJECT INFO (jb, 3 Dec 2026: "ask them to enter an email if there
+           isn't one ... and record the DRAFTER EMAIL in project for the future"). -->
+      <section id="drafter-ask" class="panel" role="dialog" aria-label="Drafter email" hidden>
+        <h2>DRAFTER EMAIL</h2>
+        <p class="note">EMAIL TO DRAFTER on this house sends the customer's choices here. Kept in PROJECT INFO for next time.</p>
+        <label for="drafter-ask-email">YOUR EMAIL</label>
+        <input id="drafter-ask-email" type="email" placeholder="you@example.com" autocomplete="email" maxlength="80">
+        <p id="drafter-ask-said" aria-live="polite"></p>
+        <div class="foot">
+          <button type="button" id="drafter-ask-go" class="lit">SAVE .DRAFT</button>
+          <button type="button" id="drafter-ask-skip" title="Save without: the customer types it when they send">SKIP</button>
         </div>
       </section>
       <div id="drop-hint">Drop a .draft or a SAVE AS ZIP here, or press OPEN FILE.</div>
@@ -823,6 +867,7 @@
     <script src="../zip-bundle.js"></script>
     <script src="../bone-wallet.js"></script>
     <script src="../locked-copy.js"></script>
+    <script src="../backup-email.js"></script>
     <!-- 3D only from here down: never loaded by any 2D page. -->
     <script src="../vendor/three-0.128.0.min.js"></script>
     <script src="house-mesh.js"></script>
