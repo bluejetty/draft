@@ -446,7 +446,7 @@ const MUTATIONS = [
   ['the alcove stops at the furthest crossing wall, not the nearest',
     s => s.replace('&& dir * (otherFace - bare) < dir * (farFace - bare)', '')],
   ['walls on other levels and sheets are scanned too',
-    s => s.replace("if (other.levelId !== wall.levelId || (other.view || 'plan') !== (wall.view || 'plan')) return;", '')],
+    s => s.replace('  const onSameFloor = (wall, other) => {\n', '  const onSameFloor = (wall, other) => {\n    return true;\n')],
   ['the tub slide is not held inside the gap',
     s => s.replace('const slide = Math.min(Math.max(fixture.offset, 0), room);', 'const slide = fixture.offset;')],
   ['a tub with no faucet wall named takes the alcove path anyway',

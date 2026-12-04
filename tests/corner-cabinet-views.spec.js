@@ -82,14 +82,15 @@ test.describe('faces', () => {
 });
 
 test.describe('landing', () => {
-  async function open(page, fixture) {
+  async function open(page, fixture, { level = 3, walls = [] } = {}) {
     page.__errors = [];
     page.on('pageerror', err => page.__errors.push(String(err)));
     await page.setViewportSize({ width: 1000, height: 700 });
     await h.openModel(page, { webgl: false });
     await page.evaluate(async f => window.SharedFileStore.saveSharedFile(
-      new File([JSON.stringify(f)], 'drawing.json', { type: 'application/json' }), 'model-drawing'), FILE([fixture]));
-    await page.goto('/MODEL.html?level=3');
+      new File([JSON.stringify(f)], 'drawing.json', { type: 'application/json' }), 'model-drawing'),
+    (f => ({ ...f, walls: [...f.walls, ...walls] }))(FILE([fixture])));
+    await page.goto(`/MODEL.html?level=${level}&view=plan`);
     await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
     await page.keyboard.press('0');
     await page.waitForTimeout(250);
@@ -97,8 +98,8 @@ test.describe('landing', () => {
   }
   test.afterEach(async ({ page }) => { expect(page.__errors || [], 'no page errors').toEqual([]); });
   // A FREE CORNER, its line running +x, so its corner end (corner 1) is on its right.
-  const free = (x, z) => ({ id: 'c', wallId: null, levelId: 3, view: 'plan', kind: 'cornerbase', layer: 'A-FIXT',
-    host: { id: 'free:c', start: P(x - LEG, z), end: P(x + LEG, z), wallType: 'stud_2x4', refLine: 'center', levelId: 3, view: 'plan' },
+  const free = (x, z, levelId = 3) => ({ id: 'c', wallId: null, levelId, view: 'plan', kind: 'cornerbase', layer: 'A-FIXT',
+    host: { id: 'free:c', start: P(x - LEG, z), end: P(x + LEG, z), wallType: 'stud_2x4', refLine: 'center', levelId, view: 'plan' },
     offset: LEG, width: LEG, depth: 2, side: 1 });
   for (const [name, x0, x1, corner, offset] of [
     ['the back-left corner', 5, 3.6, -1, FACE + GAP + LEG / 2],
@@ -123,4 +124,39 @@ test.describe('landing', () => {
       expect(got.offset).toBeCloseTo(offset, 3);
     });
   }
+
+  // THE BASEMENT (jb, 4 Dec 2026: "THE CORNER CABINET keeps flipping ...
+  // on main floor it worked no problem, just problem in basement"): the
+  // room's corner there is a FOUNDATION wall, drawn on the FOUNDATION plan
+  // and only ghosted under the basement's own stud walls, so the corner
+  // never saw it and kept its leg at the wrong end.
+  for (const [how, a, b] of [['drawn toward the concrete', [6, 10], [6, 0]], ['drawn away from it', [6, 0], [6, 10]]]) test(`in the basement, let go on a stud wall (${how}) by the foundation wall, it turns its corner end to the concrete`, async ({ page }) => {
+    // A basement stud wall at x = 6, running from z = 10 up to the back
+    // foundation wall (8" concrete, its room face at z = 8").
+    const stud = { id: 'bside', levelId: 1, view: 'plan', wallType: 'stud_2x4', refLine: 'center',
+      baseHeight: 0, topHeight: 8, start: P(...a), end: P(...b) };
+    const { at } = await open(page, free(10, 5, 1), { level: 1, walls: [stud] });
+    const c = await page.evaluate(() => window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, drawing.fixtures[0]).center);
+    // Its left edge to just off the stud wall's face, its back 6" off the concrete.
+    const to = { x: 6 + 1.75 / 12 + 0.05 + LEG / 2, z: 8 / 12 + 0.5 + 1 };
+    await page.keyboard.press('s');
+    const from = at(c.x, c.z);
+    await page.mouse.click(...from);
+    await page.waitForTimeout(100);
+    await page.mouse.down();
+    await page.mouse.move(from[0] + 5, from[1] + 5, { steps: 2 });
+    await page.mouse.move(...at(to.x, to.z), { steps: 12 });
+    await page.waitForTimeout(80);
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    const got = await page.evaluate(() => {
+      const f = drawing.fixtures[0];
+      const g = window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, f);
+      return { f, end: g.cornerAlong != null ? g.frame.at(g.cornerAlong, (g.backOff + g.frontOff) / 2) : null };
+    });
+    expect(got.f.wallId).toBe('bside');
+    // Its corner end at the concrete's face, the half inch off it.
+    expect(got.end.z).toBeCloseTo(8 / 12 + GAP, 3);
+  });
 });
+
