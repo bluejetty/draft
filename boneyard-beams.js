@@ -763,13 +763,89 @@ if (!window.DraftBoneyardBeams) {
   // green". A column is SUPPORTED when every level under it, down to the
   // FOUNDATION, has a column in the same place (within 3"); a FOUNDATION
   // column stands on its footing. The page asks only under LEVEL LOCK.
-  const columnSupport = (d, levelId, levelOrder = []) => {
+  //
+  // A WALL UNDER IT HOLDS IT TOO (4 Dec 2026). TIMBERHOUSE's front columns
+  // stand on two foundation wall stubs on purpose (jb, 28 Nov: too close to
+  // the footing for a pad of their own), so a wall within WALL_BEAR_FT of
+  // the column's centre on a level below carries it, and nothing under that
+  // wall is asked for.
+  const WALL_BEAR_FT = 0.6;
+  const wallUnder = (d, levelId, p) => (d.walls || []).some(w => Number(w.levelId) === Number(levelId)
+    && w.start && w.end && (Number(levelId) === 1 ? w.view === 'foundation' : w.view !== 'foundation')
+    && segDist(p, w.start, w.end) <= WALL_BEAR_FT);
+  // The levels under a point, top down, that need a column: stops at the
+  // first wall or at FOUNDATION.
+  const missingUnder = (d, levelId, p, levelOrder) => {
     const at = levelOrder.indexOf(Number(levelId));
-    const under = at > 0 ? levelOrder.slice(0, at) : [];
-    return columnsOf(d, levelId).map(c => {
-      const missing = under.filter(id => !columnsAt(d, id, c.point).length);
-      return { id: c.id, supported: !missing.length, missing };
+    const missing = [];
+    for (let i = at - 1; i >= 0; i -= 1) {
+      const id = levelOrder[i];
+      if (columnsAt(d, id, p).length) continue;
+      if (wallUnder(d, id, p)) break;
+      missing.push(id);
+    }
+    return missing.reverse();
+  };
+  const columnSupport = (d, levelId, levelOrder = []) => columnsOf(d, levelId).map(c => {
+    const missing = missingUnder(d, levelId, c.point, levelOrder.map(Number));
+    return { id: c.id, supported: !missing.length, missing };
+  });
+
+  // ── THE PLUS: ADD WHAT IS MISSING UNDER A RED COLUMN (jb, 4 Dec 2026) ─
+  //
+  // "add a little PLUS in a circle beside diagonally to the RED COLUMNS and
+  // the user can add the needed supports below any column missing beneath".
+  // One press puts a column, the same post as the one pressed, on every
+  // level missing under it, and on FOUNDATION one with its pad footing.
+  //
+  // THE PAD IS SIZED FROM THE BEAM IT CARRIES (jb: size from spans without
+  // asking). Each level's beam through the stack hands the post half the
+  // span to the next post or wall either side; added up over the levels,
+  // up to PAD_36_MAX_FT of beam is a 36" pad, more is a 42" pad -- one
+  // floor's beam spanning 12 ft either side is the typical 36".
+  const PAD_36_MAX_FT = 12;
+  const PAD_CLEAR_FT = 4.5;     // jb keeps piles/pads about 4'-6" from a footing
+  const levelOf = id => (Number(id) === 1 ? { kind: 'foundation', levelId: 1 } : { kind: 'floor', levelId: Number(id) });
+  const beamCarried = (d, p, levelOrder) => levelOrder.reduce((sum, id) => {
+    if (!columnsAt(d, id, p).length) return sum;
+    return sum + postStrings(d, levelOf(id)).reduce((s, r) => {
+      if (Math.abs(across(r.line, p) - r.line.c) > ON_LINE_FT) return s;
+      const v = along(r.line, p);
+      const i = r.stops.findIndex(x => Math.abs(x - v) <= ON_LINE_FT);
+      if (i < 0) return s;
+      const lo = i > 0 ? v - r.stops[i - 1] : 0;
+      const hi = i < r.stops.length - 1 ? r.stops[i + 1] - v : 0;
+      return s + lo / 2 + hi / 2;
+    }, 0);
+  }, 0);
+  const padFor = carriedFt => (carriedFt > PAD_36_MAX_FT + TOL ? 'pad42' : 'pad36');
+  const supportBelow = (drawing, { columnId, levelOrder = [] }) => {
+    const order = levelOrder.map(Number);
+    const d = clone(drawing);
+    d.columns = d.columns || [];
+    const src = d.columns.find(c => Number(c.id) === Number(columnId) && c.point && !isPile(c));
+    if (!src) return { ok: false, reason: 'NO_COLUMN' };
+    const missing = missingUnder(d, src.levelId, src.point, order);
+    if (!missing.length) return { ok: false, reason: 'HELD_UP' };
+    const added = missing.map(id => {
+      const col = { ...clone(src), id: nextId(d.columns), levelId: id,
+        view: id === 1 ? 'foundation' : 'floor', auto: false };
+      delete col.footingAuto;
+      d.columns.push(col);
+      return col;
     });
+    const report = { columns: added.length, levels: missing, footing: null, carriedFt: 0, clearFt: null };
+    const base = added.find(c => Number(c.levelId) === 1);
+    if (base) {
+      report.carriedFt = beamCarried(d, src.point, order);
+      base.footing = padFor(report.carriedFt);
+      report.footing = base.footing;
+      // HOW CLOSE TO THE FOUNDATION WALL'S FOOTING, for the page to warn
+      // under PAD_CLEAR_FT (a wall stub may suit it better, as on TIMBER).
+      const fdn = (d.walls || []).filter(w => Number(w.levelId) === 1 && w.view === 'foundation' && w.start && w.end);
+      if (fdn.length) report.clearFt = Math.min(...fdn.map(w => segDist(src.point, w.start, w.end)));
+    }
+    return { ok: true, drawing: d, report };
   };
 
   window.DraftBoneyardBeams = Object.freeze({
@@ -779,7 +855,8 @@ if (!window.DraftBoneyardBeams) {
     columnNear, beamNear, landing, squareEnd,
     addBeam, moveBeam, moveColumn, addColumn, deleteBeam, deleteColumn,
     spanAt, cutSpan, endLanding, moveEnd, wallsAlong, CANTILEVER_FT,
-    isLocked, levelsAbove, clipToLoops, pasteTo, columnSupport,
+    isLocked, levelsAbove, clipToLoops, pasteTo, columnSupport, supportBelow, padFor,
+    PAD_36_MAX_FT, PAD_CLEAR_FT, WALL_BEAR_FT,
   });
 })();
 }
