@@ -857,7 +857,17 @@
     const built = M.build(state.saved);
     const print = {};
     P.SCALES.forEach(sc => { print[sc.id] = M.build(state.saved, { print: { minFt: P.minFtAt(sc.ratio) } }); });
-    return L.lock({ saved: state.saved, built, print, code, drafter: { name: drafter.name, email: drafter.email } });
+    // THE REAL ESTATE PLAN PAGES, drawn now and kept in the copy (the copy
+    // has no drawing to draw them from later). None, or a failure: the
+    // copy is made without them and the 3D page shows no plan button.
+    const R = window.DraftViewerRealEstate;
+    let sheets = [];
+    if (R) {
+      setStatus('Drawing the REAL ESTATE PLAN pages...');
+      try { sheets = await R.bake(state.saved); } catch (e) { sheets = []; }
+      setStatus('Making the customer copy...');
+    }
+    return L.lock({ saved: state.saved, built, print, code, drafter: { name: drafter.name, email: drafter.email }, sheets });
   }
 
   let locking = false;

@@ -91,7 +91,7 @@ test('SAVE .DRAFT writes a locked copy that opens here the same and only unlocks
   await download.saveAs(out);
   const text = fs.readFileSync(out, 'utf8');
   const locked = JSON.parse(text);
-  expect(Object.keys(locked).sort()).toEqual(['format', 'pack', 'version', 'view']);
+  expect(Object.keys(locked).filter(k => k !== 'sheets').sort()).toEqual(['format', 'pack', 'version', 'view']);
   // Nothing of the drawing readable in it: no wall, level or note names.
   for (const word of ['"levels"', '"walls"', '"projectInfo"', 'wallType', 'TIMBER']) expect(text).not.toContain(word);
   expect(errors).toEqual([]);

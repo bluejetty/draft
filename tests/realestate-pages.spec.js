@@ -1,0 +1,283 @@
+// THE REAL ESTATE PLAN IN PAGES, AND ON THE 3D PAGE (jb, 4 Dec 2026: "a page
+// that shows the 'REAL ESTATE PLAN' ... simplify it for just viewing and
+// printing a PDF or printing ... maybe a button on this 3D page that takes
+// them to the real estate plan - maybe a small real estate plan layout view
+// in small even might be nice, and maybe allow 3 or 4 pages"; customers pay
+// the program's prices, PRINT 2 bones and the PDF 1).
+//
+// REALESTATEPLAN.html: PAGE 1-4 (+ PAGE / DELETE PAGE), saved as page 1's
+// record with the rest under `more`; PRINT and SAVE PDF put out every page.
+// ROUGH 3D (viewer/realestate.js): the pages drawn by the program's own page
+// (?bake=1), a picture of page 1 in the left bar, the plan page with PRINT /
+// SAVE PDF / BACK TO 3D; a customer copy carries the pages (`sheets`).
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+const h = require('./helpers');
+
+const HOUSE = JSON.parse(fs.readFileSync(
+  path.join(__dirname, '..', 'proto', 'repro-timberhouse-jog-fascia.draft'), 'utf8'));
+const FIXTURE = path.join(__dirname, '..', 'proto', 'repro-jb-timber-footings.draft');
+const CODE = 'STANDIN-PAD-CODE';
+
+async function openSheet(page, saved = HOUSE) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/viewer/**', route => route.fulfill({ status: 404, body: 'not here' }));
+  await h.suppressEntryCoach(page);
+  await page.setViewportSize({ width: 1360, height: 820 });
+  await page.goto('/REALESTATEPLAN.html');
+  await page.waitForFunction(() => !!window.SharedFileStore, null, { timeout: 15000 });
+  await page.evaluate(async ({ bucket, saved }) => {
+    localStorage.removeItem('draft-realestate-3d');
+    localStorage.removeItem('draft-active-package:standards');
+    await window.SharedFileStore.saveSharedFile(
+      new File([JSON.stringify(saved)], 'drawing.json', { type: 'application/json' }), bucket);
+  }, { bucket: h.STORAGE_BUCKET, saved });
+  await page.goto('/REALESTATEPLAN.html');
+  await page.waitForFunction(() => typeof window.__rpSheet === 'function' && window.__rpSheet().geom);
+  return errors;
+}
+const sheetNow = page => page.evaluate(() => window.__rpSheet());
+const stored = page => page.evaluate(async bucket => {
+  const file = await window.SharedFileStore.loadSharedFile(bucket);
+  return JSON.parse(await file.text());
+}, h.STORAGE_BUCKET);
+const saved = page => page.waitForFunction(() => document.body.dataset.rpSaveDirty === '0');
+const bones = (page, n) => page.evaluate(n => {
+  localStorage.setItem('draft-bone-wallet', JSON.stringify({ balance: n, lastDripAt: Date.now(), createdAt: Date.now() }));
+  window.dispatchEvent(new CustomEvent('draft-bones-changed'));
+}, n);
+const balance = page => page.evaluate(() => window.DraftBoneWallet.read().balance);
+
+test('REAL ESTATE PLAN: + PAGE, page tabs, saved under more, DELETE PAGE and UNDO, every page printed', async ({ page }) => {
+  const errors = await openSheet(page);
+  await expect(page.locator('#page-tabs button')).toHaveCount(1);
+  await expect(page.locator('#rp-page-del')).toBeDisabled();
+  const first = await sheetNow(page);
+  expect(first.pages).toBe(1);
+  const firstIds = first.items.map(it => it.id);
+
+  // A NEW PAGE: empty, shown, page 1 arranged and kept.
+  await page.locator('#rp-page-add').click();
+  let s = await sheetNow(page);
+  expect([s.page, s.pages, s.items.length]).toEqual([2, 2, 0]);
+  await expect(page.locator('#page-tabs button')).toHaveCount(2);
+  await expect(page.locator('#page-tabs button[data-page="2"]')).toHaveAttribute('aria-pressed', 'true');
+
+  // Something on it: the company logo and a floor plan; ids new across pages.
+  await page.locator('#rp-add').click();
+  await page.locator('#rp-menu [data-menu-item="add-logo"]').click();
+  await page.locator('#rp-add').click();
+  await page.locator('#rp-menu [data-menu-item^="add-plan-"]').first().click();
+  s = await sheetNow(page);
+  expect(s.items.map(it => it.kind)).toEqual(['logo', 'plan']);
+  s.items.forEach(it => expect(firstIds).not.toContain(it.id));
+  await saved(page);
+  let rec = (await stored(page)).realEstatePlan;
+  expect(rec.items.map(it => it.id)).toEqual(firstIds);
+  expect(rec.more.length).toBe(1);
+  expect(rec.more[0].items.map(it => it.kind)).toEqual(['logo', 'plan']);
+
+  // Page 1 again, then the paper on page 2 only.
+  await page.locator('#page-tabs button[data-page="1"]').click();
+  expect((await sheetNow(page)).items.map(it => it.id)).toEqual(firstIds);
+  await page.locator('#page-tabs button[data-page="2"]').click();
+  await page.selectOption('#paper', 'letter-port');
+  await saved(page);
+  rec = (await stored(page)).realEstatePlan;
+  expect([rec.paper, rec.more[0].paper]).toEqual(['letter-land', 'letter-port']);
+
+  // Opened again: both pages, page 1 showing.
+  await page.reload();
+  await page.waitForFunction(() => typeof window.__rpSheet === 'function' && window.__rpSheet().geom);
+  s = await sheetNow(page);
+  expect([s.page, s.pages, s.paper]).toEqual([1, 2, 'letter-land']);
+
+  // EVERY PAGE ON PAPER: the PDF has two pages at their own sizes; PRINT two
+  // pictures, each on its own @page. Prices as before.
+  await page.evaluate(() => {
+    window.__pdf = null;
+    window.__draftPdfCapture = async ({ blob }) => {
+      const text = new TextDecoder('latin1').decode(new Uint8Array(await blob.arrayBuffer()));
+      window.__pdf = { boxes: text.match(/\/MediaBox \[[^\]]+\]/g), pages: (text.match(/\/Type \/Page /g) || []).length };
+    };
+    window.__printed = null;
+    window.__draftPrintCapture = ({ doc, done }) => {
+      window.__printed = { imgs: [...doc.images].map(i => i.getAttribute('style')), css: doc.querySelector('style').textContent };
+      done();
+    };
+  });
+  await bones(page, 10);
+  await expect(page.locator('#rp-pdf')).toHaveText('SAVE PDF · 1 BONE');
+  await page.locator('#rp-pdf').click();
+  await page.waitForFunction(() => window.__pdf);
+  const pdf = await page.evaluate(() => window.__pdf);
+  expect(pdf.pages).toBe(2);
+  expect(pdf.boxes).toEqual(['/MediaBox [0 0 792.00 612.00]', '/MediaBox [0 0 612.00 792.00]']);
+  expect(await balance(page)).toBe(9);
+  await page.locator('#rp-print').click();
+  await page.waitForFunction(() => window.__printed);
+  const printed = await page.evaluate(() => window.__printed);
+  expect(printed.imgs.length).toBe(2);
+  expect(printed.imgs[0]).toContain('page:p0');
+  expect(printed.imgs[1]).toContain('page:p1');
+  expect(printed.css).toContain('@page p1{size:8.5in 11in');
+  expect(await balance(page)).toBe(7);
+
+  // DELETE PAGE on page 2, and UNDO brings it back.
+  await page.locator('#page-tabs button[data-page="2"]').click();
+  await page.locator('#rp-page-del').click();
+  s = await sheetNow(page);
+  expect([s.page, s.pages]).toEqual([1, 1]);
+  await saved(page);
+  expect((await stored(page)).realEstatePlan.more).toBeUndefined();
+  await page.locator('#rp-undo').click();
+  s = await sheetNow(page);
+  expect([s.page, s.pages]).toEqual([2, 2]);
+  expect(s.items.map(it => it.kind)).toEqual(['logo', 'plan']);
+
+  // No more than four.
+  await page.locator('#rp-page-add').click();
+  await page.locator('#rp-page-add').click();
+  expect((await sheetNow(page)).pages).toBe(4);
+  await expect(page.locator('#rp-page-add')).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+// ── ON THE 3D PAGE ────────────────────────────────────────────────────────
+async function viewer(p, pad, size = { width: 1366, height: 768 }) {
+  const errors = [];
+  p.on('pageerror', e => errors.push(String(e)));
+  await p.setViewportSize(size);
+  await p.addInitScript(text => {
+    try { delete window.showSaveFilePicker; } catch (e) { window.showSaveFilePicker = undefined; }
+    if (text != null) localStorage.setItem('draft.notepad', text);
+  }, pad == null ? null : pad);
+  await p.goto('/viewer/index.html?painter=plain');
+  await p.waitForSelector('body[data-ready="1"]');
+  return errors;
+}
+async function openFile(p, file) {
+  await p.evaluate(() => { delete document.body.dataset.loaded; });
+  await p.setInputFiles('#file', file);
+  await p.waitForFunction(() => document.body.dataset.loaded);
+}
+
+test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 1 bone, PRINT 2 bones, BACK TO 3D', async ({ page: p }) => {
+  test.setTimeout(150000);
+  const errors = await viewer(p, null);
+  await expect(p.locator('#rplan-group')).toBeHidden();
+  await openFile(p, FIXTURE);
+  // Wide screen: the picture spot in the left bar, no PLAN word button.
+  await expect(p.locator('#rplan-thumb')).toBeVisible();
+  await expect(p.locator('#rplan-open-btn')).toBeHidden();
+  await p.locator('#rplan-thumb').click();
+  await p.waitForSelector('body[data-rplan="open"]', { timeout: 120000 });
+  // The bake frame is gone once the pages are drawn.
+  await expect(p.locator('iframe[data-rplan-bake]')).toHaveCount(0);
+  const n = Number(await p.evaluate(() => document.body.dataset.rplanPages));
+  expect(n).toBeGreaterThan(0);
+  await expect(p.locator('#rplan-img')).toHaveJSProperty('complete', true);
+  expect(await p.locator('#rplan-img').evaluate(img => img.naturalWidth)).toBeGreaterThan(1500);
+  // Now the left bar shows page 1 small.
+  await expect(p.locator('#rplan-thumb')).toHaveAttribute('data-has', '1');
+
+  // Wheel zooms; FIT puts it back.
+  const desk = await p.locator('#rplan-desk').boundingBox();
+  await p.mouse.move(desk.x + desk.width / 2, desk.y + desk.height / 2);
+  await p.mouse.wheel(0, -400);
+  await expect(p.locator('#rplan-zoom-word')).not.toHaveText('100%');
+  await p.locator('#rplan-fit').click();
+  await expect(p.locator('#rplan-zoom-word')).toHaveText('100%');
+
+  // SHORT OF BONES: nothing made, nothing spent.
+  await p.evaluate(() => {
+    window.__got = null;
+    window.__rplanPdfCapture = async ({ blob, name }) => {
+      const text = new TextDecoder('latin1').decode(new Uint8Array(await blob.arrayBuffer()));
+      window.__got = { name, pages: (text.match(/\/Type \/Page /g) || []).length };
+    };
+    window.__printed = null;
+    window.__rplanPrintCapture = ({ doc, done }) => { window.__printed = { imgs: doc.images.length }; done(); };
+  });
+  await bones(p, 0);
+  await expect(p.locator('#rplan-pdf')).toHaveText('SAVE PDF1 BONE');
+  await p.locator('#rplan-pdf').click();
+  await expect(p.locator('#rplan-said')).toContainText('needs 1 bone');
+  expect(await p.evaluate(() => window.__got)).toBeNull();
+
+  await bones(p, 10);
+  await p.locator('#rplan-pdf').click();
+  await p.waitForFunction(() => window.__got);
+  const got = await p.evaluate(() => window.__got);
+  expect(got.pages).toBe(n);
+  expect(got.name).toMatch(/real estate plan\.pdf$/);
+  expect(await balance(p)).toBe(9);
+  await expect(p.locator('#rplan-print')).toHaveText('PRINT2 BONES');
+  await p.locator('#rplan-print').click();
+  await p.waitForFunction(() => window.__printed);
+  expect(await p.evaluate(() => window.__printed.imgs)).toBe(n);
+  expect(await balance(p)).toBe(7);
+
+  // Nothing to edit: no inputs on the plan page.
+  expect(await p.locator('#rplan input, #rplan select, #rplan textarea').count()).toBe(0);
+  // BACK TO 3D (and the browser's back button does the same).
+  await p.locator('#rplan-back').click();
+  await expect(p.locator('#rplan')).toBeHidden();
+  await p.locator('#rplan-thumb').click();
+  await expect(p.locator('#rplan')).toBeVisible();
+  await p.goBack();
+  await expect(p.locator('#rplan')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('ROUGH 3D: a customer copy carries the plan pages and shows them with no drawing', async ({ page: p, browser }, info) => {
+  test.setTimeout(180000);
+  await viewer(p, CODE);
+  await openFile(p, FIXTURE);
+  await p.evaluate(async code => {
+    DraftLockedCopy.trust(await DraftLockedCopy.checkOf(code));
+    DraftProfileManager.saveActive(DraftProfileManager.createPackage('settings', null, { model: { drafter: { name: 'TEST DRAFTER', email: 'drafter@example.com' } } }));
+    await DraftViewer.showLockSave();
+  }, CODE);
+  const [download] = await Promise.all([p.waitForEvent('download', { timeout: 150000 }), p.click('#lock-save')]);
+  const out = info.outputPath('copy.draft');
+  await download.saveAs(out);
+  const locked = JSON.parse(fs.readFileSync(out, 'utf8'));
+  expect(locked.sheets.length).toBeGreaterThan(0);
+  locked.sheets.forEach(pg => {
+    expect(pg.src).toMatch(/^data:image\/(png|jpeg);base64,/);
+    expect(pg.thumb).toMatch(/^data:image\/jpeg;base64,/);
+    expect(pg.w).toBeGreaterThan(0);
+  });
+
+  // A customer, on a phone held upright: the PLAN button, the pages from the copy.
+  const ctx = await browser.newContext();
+  const q = await ctx.newPage();
+  const qErrors = await viewer(q, null, { width: 390, height: 844 });
+  await openFile(q, out);
+  await expect(q.locator('#rplan-open-btn')).toBeVisible();
+  await expect(q.locator('#rplan-thumb')).toBeHidden();
+  expect(await q.evaluate(() => document.body.dataset.rplanPages)).toBe(String(locked.sheets.length));
+  await q.locator('#rplan-open-btn').click();
+  await q.waitForSelector('body[data-rplan="open"]');
+  // Nothing drawn again: no bake frame was ever made.
+  await expect(q.locator('iframe[data-rplan-bake]')).toHaveCount(0);
+  expect(await q.locator('#rplan-img').getAttribute('src')).toBe(locked.sheets[0].src);
+  expect(await q.locator('body').innerText()).not.toMatch(/lock/i);
+  expect(qErrors).toEqual([]);
+  await ctx.close();
+});
+
+test('locked-copy sheetsOf keeps four page pictures at most and nothing else', async ({ page: p }) => {
+  await viewer(p, null);
+  const got = await p.evaluate(() => {
+    const ok = { w: 11, h: 8.5, src: 'data:image/png;base64,AAAA', thumb: 'data:image/jpeg;base64,BBBB' };
+    return DraftLockedCopy.sheetsOf({ sheets: [
+      ok, { ...ok, src: 'javascript:alert(1)' }, { ...ok, w: -1 }, { ...ok, thumb: 'http://x/y.png' }, ok, ok, ok,
+    ] });
+  });
+  expect(got.length).toBe(4);
+  expect(got[1].thumb).toBe('data:image/png;base64,AAAA');
+});

@@ -459,6 +459,86 @@
         body:not([data-embed="1"]) #bone-say { left: auto; right: 0; transform: none; }
         body:not([data-embed="1"]) #spend.panel { left: auto; right: 10px; bottom: 10px; transform: none; }
       }
+      /* THE REAL ESTATE PLAN (realestate.js, jb 4 Dec 2026): a small
+         picture of page 1 in the left bar on a wide screen, a PLAN button in
+         the rows on a phone; the plan page itself in the 3D page's own look
+         ("nice and friendly and soft"). */
+      #rplan-thumb { display: none; }
+      #rplan-open-btn .wide { display: none; }
+      #rplan-thumb {
+        flex-direction: column; align-items: stretch; gap: 5px; width: 100%; padding: 6px;
+        background: #183a63; border-radius: 8px; border: 1px solid rgba(255,255,255,0.22);
+      }
+      #rplan-thumb img {
+        display: block; width: 100%; height: auto; background: #fff; border-radius: 4px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+      }
+      #rplan-thumb:not([data-has="1"]) img { display: none; }
+      #rplan-thumb:not([data-has="1"])::before {
+        content: "REAL ESTATE PLAN"; display: flex; align-items: center; justify-content: center;
+        aspect-ratio: 11 / 8.5; background: #f4f7fb; color: #34506f; border-radius: 4px; font-size: 15px;
+      }
+      #rplan-thumb-words { font-size: 13px; letter-spacing: 0.08em; opacity: 0.85; text-align: center; }
+      #rplan {
+        position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column;
+        background: var(--stage); color: var(--bar-ink);
+      }
+      #rplan .rp-bar {
+        display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+        padding: 8px 14px; background: var(--bar); box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+      }
+      #rplan .rp-bar h2 { margin: 0; font-size: 24px; letter-spacing: 0.06em; font-weight: 700; }
+      #rplan-house { font-size: 17px; opacity: 0.85; letter-spacing: 0.04em; }
+      #rplan-count { font-size: 15px; opacity: 0.7; letter-spacing: 0.08em; }
+      #rplan .rp-bar .rp-gap { flex: 1 1 auto; }
+      #rplan .rp-bar button { font-size: 17px; padding: 6px 16px; border-radius: 8px; }
+      #rplan .rp-bar button .rp-cost { font-size: 13px; font-weight: 500; opacity: 0.85; margin-left: 6px; }
+      #rplan .rp-bar button.short .rp-cost { color: var(--warn); opacity: 1; }
+      #rplan .rp-bar button.lit .rp-cost { color: var(--chip-lit-ink); }
+      #rplan .rp-main { flex: 1; min-height: 0; display: flex; }
+      #rplan-strip {
+        flex: none; width: 150px; overflow: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 12px;
+        background: #183a63;
+      }
+      .rplan-tile {
+        display: flex; flex-direction: column; gap: 5px; padding: 6px; border-radius: 8px;
+        background: transparent; border: 2px solid transparent;
+      }
+      .rplan-tile img { display: block; width: 100%; height: auto; background: #fff; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+      .rplan-tile span { font-size: 13px; letter-spacing: 0.08em; opacity: 0.85; }
+      .rplan-tile[aria-current="page"] { border-color: var(--chip-lit); background: rgba(240,180,41,0.12); }
+      .rplan-tile[aria-current="page"] span { color: var(--chip-lit); opacity: 1; }
+      #rplan-desk { position: relative; flex: 1; min-width: 0; overflow: hidden; touch-action: none; cursor: grab; }
+      #rplan-desk:active { cursor: grabbing; }
+      #rplan-paper {
+        position: absolute; left: 50%; top: 50%; background: #fff; border-radius: 6px; overflow: hidden;
+        box-shadow: 0 8px 30px rgba(15,42,74,0.28), 0 1px 3px rgba(15,42,74,0.2);
+      }
+      #rplan-img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+      #rplan .rp-zoom {
+        position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; align-items: center;
+        background: var(--bar); padding: 4px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,0.3);
+      }
+      #rplan .rp-zoom button { font-size: 17px; padding: 3px 12px; border-radius: 7px; }
+      #rplan-zoom-word { min-width: 3.4em; text-align: center; font-size: 14px; opacity: 0.85; }
+      #rplan-said { position: absolute; left: 14px; bottom: 14px; margin: 0; font-size: 15px; color: #34506f; max-width: calc(100% - 260px); }
+      #rplan-said.warn { color: #a33a26; }
+      /* A WIDE SCREEN: the picture of page 1 in the left bar, no PLAN button. */
+      @media (min-aspect-ratio: 1/1) and (min-width: 820px) {
+        body:not([data-embed="1"]) #rplan-thumb { display: flex; }
+        body:not([data-embed="1"]) #rplan-open-btn { display: none; }
+      }
+      /* A PHONE HELD UPRIGHT: the pages along the bottom, the bar wraps. */
+      @media (max-aspect-ratio: 1/1), (max-width: 819px) {
+        #rplan .rp-main { flex-direction: column-reverse; }
+        #rplan-strip { width: auto; height: 112px; flex-direction: row; padding: 8px 10px; }
+        .rplan-tile { flex: none; height: 100%; box-sizing: border-box; }
+        .rplan-tile img { width: auto; height: calc(100% - 22px); }
+        #rplan .rp-bar { padding: 6px 10px; gap: 6px; }
+        #rplan .rp-bar h2 { font-size: 19px; }
+        #rplan .rp-bar button { font-size: 15px; padding: 5px 11px; }
+        #rplan-said { bottom: 60px; max-width: calc(100% - 28px); }
+      }
       [hidden] { display: none !important; }
       @media (max-width: 600px) {
         header h1 { font-size: 20px; }
@@ -478,6 +558,14 @@
         <input id="file" type="file" accept=".draft,.zip,.json,application/json,application/zip" hidden />
         <button id="projects-open" type="button" title="Your projects: upload a file and get its link" hidden>PROJECTS</button>
         <button id="files-open" type="button" title="Everything for this house, to download" hidden>FILES</button>
+      </span>
+      <!-- THE REAL ESTATE PLAN (realestate.js, jb 4 Dec 2026): the drafter's
+           REAL ESTATE PLAN pages, to look at, print or save as a PDF. A small
+           picture of page 1 on a wide screen; a REAL ESTATE PLAN button on a phone. -->
+      <span class="grp" role="group" aria-label="Real estate plan" id="rplan-group" hidden>
+        <span class="gl">REAL ESTATE PLAN</span>
+        <button id="rplan-thumb" type="button" title="Open the REAL ESTATE PLAN: look, print or save a PDF"><img id="rplan-thumb-img" alt="Real estate plan, page 1" /><span id="rplan-thumb-words"></span></button>
+        <button id="rplan-open-btn" type="button" title="Open the REAL ESTATE PLAN: look, print or save a PDF">REAL ESTATE PLAN</button>
       </span>
       <span class="grp" role="group" aria-label="View">
         <span class="gl">VIEW</span>
@@ -859,6 +947,32 @@
       <div id="visits" data-visit-counter-home></div>
       <div id="help">DRONE: drag to turn · right-drag or Shift-drag to slide · wheel zooms toward the cursor · arrows turn 15° · F fits · SECTION cuts the house (PLAN takes floors off)</div>
     </main>
+    <!-- THE REAL ESTATE PLAN PAGE (realestate.js): look, PRINT, SAVE PDF,
+         BACK TO 3D. Nothing on it is edited. -->
+    <section id="rplan" role="dialog" aria-label="Real estate plan" hidden>
+      <div class="rp-bar">
+        <h2>REAL ESTATE PLAN</h2>
+        <span id="rplan-house"></span>
+        <span id="rplan-count"></span>
+        <span class="rp-gap"></span>
+        <button type="button" id="rplan-print"><span class="rp-word">PRINT</span><span class="rp-cost"></span></button>
+        <button type="button" id="rplan-pdf"><span class="rp-word">SAVE PDF</span><span class="rp-cost"></span></button>
+        <button type="button" id="rplan-back" class="lit" title="Back to the house in 3D (Esc)">BACK TO 3D</button>
+      </div>
+      <div class="rp-main">
+        <nav id="rplan-strip" aria-label="Pages" hidden></nav>
+        <div id="rplan-desk">
+          <div id="rplan-paper"><img id="rplan-img" alt="" draggable="false" /></div>
+          <p id="rplan-said" role="status"></p>
+          <div class="rp-zoom" role="group" aria-label="Zoom">
+            <button type="button" id="rplan-out" aria-label="Zoom out">&minus;</button>
+            <span id="rplan-zoom-word">100%</span>
+            <button type="button" id="rplan-in" aria-label="Zoom in">+</button>
+            <button type="button" id="rplan-fit" title="The whole page">FIT</button>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- The drafter's own modules, read from the folder above. Order as LAYOUT.html loads them. -->
     <script src="../palette.js"></script>
@@ -895,6 +1009,7 @@
     <script src="../locked-copy.js"></script>
     <script src="../backup-email.js"></script>
     <!-- 3D only from here down: never loaded by any 2D page. -->
+    <script src="../pdf-writer.js"></script>
     <script src="../vendor/three-0.128.0.min.js"></script>
     <script src="house-mesh.js"></script>
     <script src="fixtures-3d.js"></script>
@@ -918,6 +1033,7 @@
     <script src="photo-bones.js"></script>
     <script src="projects.js"></script>
     <script src="files.js"></script>
+    <script src="realestate.js"></script>
     <!-- Visit counter: async, fail-silent, silent on localhost (see traffic-counter.js). -->
     <script src="../traffic-counter.js" defer></script>
   </body>
