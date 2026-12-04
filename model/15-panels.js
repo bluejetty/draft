@@ -4268,6 +4268,147 @@
       return v;
     }, { fractions: true }));
   };
+  // ── SEVERAL WALLS PICKED AT ONCE (jb, 4 Dec 2026) ─────────────────────
+  // "can we allow the user to select mulplt gables by holding the SHIFT key
+  // while selevtin". SHIFT + click on a GABLE WALL or EAVE WALL/BEAM band
+  // adds it to the pick (or takes it off); every picked band lights up and
+  // OBJ / PROP sets them all at once, one UNDO. A plain click picks one again.
+  let wallPicks = [];
+  let wallPicksFor = null;
+  const wallPicksValid = () => wallPicks.length > 0 && wallPicksFor === selection
+    && wallPicks.every(p => (p.roof.points || []).length > p.index);
+  const roofWallBandPicked = band => wallPicksValid() && wallPicks.some(p => p.roof === band.roof && p.index === band.index);
+  const wallPickShift = at => {
+    if (!(filterAllows('roof') || filterAllows('wall')) || !gableWallRoofs().length) return false;
+    const band = gableWallBandAt(at);
+    if (!band) return false;
+    let picks = wallPicksValid() ? wallPicks.slice() : [];
+    if (!picks.length && selection.length === 1 && selection[0].type === 'roof' && roofEdgeIdx != null) {
+      const held = selection[0].item;
+      if (gableWallBands([held]).some(b => b.index === roofEdgeIdx)) picks.push({ roof: held, index: roofEdgeIdx });
+    }
+    const k = picks.findIndex(p => p.roof === band.roof && p.index === band.index);
+    if (k >= 0) picks.splice(k, 1); else picks.push({ roof: band.roof, index: band.index });
+    const roofsPicked = [...new Set(picks.map(p => p.roof))];
+    setSelection(roofsPicked.map(item => ({ type: 'roof', item })));
+    wallPicks = picks;
+    wallPicksFor = selection;
+    roofEdgeIdx = picks.length ? picks[picks.length - 1].index : null;
+    roofEdgeClick = null;
+    roofWallPicked = picks.length > 0;
+    sayOnStrip(picks.length > 1 ? `${picks.length} WALLS PICKED -- OBJ / PROP sets them all together. SHIFT + click adds or takes one off.`
+      : picks.length ? 'WALL picked -- SHIFT + click another to pick more.' : 'No wall picked.');
+    showSelectionProps();
+    renderObjProp();
+    paint();
+    return true;
+  };
+  // OBJ / PROP for the picked walls: what every one of them takes.
+  const multiWallNode = again => {
+    const G2 = window.DraftGeometry2D;
+    const F = window.DraftFormatters;
+    const picks = wallPicks.slice();
+    const box = document.createElement('div');
+    const head = document.createElement('div');
+    head.className = 'props-title';
+    head.dataset.wallPicks = String(picks.length);
+    head.textContent = `${picks.length} WALLS PICKED`;
+    box.append(head);
+    const isEave = p => roofEdgeKind(p.roof.edges?.[p.index]) === 'eave';
+    const same = list => (list.every(v => v === list[0]) ? list[0] : null);
+    const roofsOf = [...new Set(picks.map(p => p.roof))];
+    // Each roof once, its picked walls changed together; one undo for all.
+    const editPicks = fn => {
+      const refusal = editRoofs(roofsOf, roof => {
+        for (const p of picks.filter(q => q.roof === roof)) {
+          const why = fn(roof, p);
+          if (why) return why;
+        }
+        roof.follows = 'none';
+        return null;
+      });
+      if (refusal) sayOnStrip(refusal);
+      return refusal;
+    };
+    const onNow = p => (isEave(p) ? !!G2.roofEaveWallOn(p.roof, p.index) : !G2.roofGableOpen(p.roof, p.index));
+    const allOn = same(picks.map(onNow));
+    box.append(propRow('WALL', [['on', 'ON'], ['off', 'OFF']], allOn == null ? null : allOn ? 'on' : 'off', id => {
+      editPicks((roof, p) => {
+        if (isEave(p)) setRoofGableWall(roof, p.index, { on: id === 'on' ? true : null });
+        else setRoofGableOpen(roof, p.index, id === 'off');
+        return null;
+      });
+      sayOnStrip(`${picks.length} WALLS ${id === 'on' ? 'ON' : 'OFF'}.`);
+      again();
+    }));
+    const backOf = p => (isEave(p) ? G2.roofEaveWallBackFt(p.roof, p.index) : roofOverhangs(p.roof)[p.index]);
+    box.append(propField('SET BACK FROM ROOF EDGE', same(picks.map(backOf)), ft => {
+      if (!(ft >= 0 && ft <= 20)) return 'Picked walls set back from 0" to 20\' in from the roof edge.';
+      const refusal = editPicks((roof, p) => {
+        if (isEave(p)) { setRoofGableWall(roof, p.index, { back: ft > 1e-9 ? Math.round(ft * 1e6) / 1e6 : null }); return null; }
+        return setGableWallAt(roof, p.index, ft);
+      });
+      if (!refusal) sayOnStrip(`${picks.length} WALLS set back ${F.formatArchitecturalInches(ft * 12)} -- the roof edges stay.`);
+      return refusal;
+    }, again));
+    // BOTTOM, inches off each wall's own fascia bottom.
+    const shownOf = p => {
+      const b = G2.roofGableBottomFt(p.roof, p.index);
+      const z = roofFasciaBottomFt(p.roof, p.index);
+      return b == null || z == null ? null : Math.round((b - z) * 12 * 1000) / 1000;
+    };
+    const shown = picks.map(shownOf);
+    const common = shown.every(v => v != null && Math.abs(v - shown[0]) < 1e-6) ? shown[0] : null;
+    const bottomRow = numberField('BOTTOM (FROM BOTTOM OF FASCIA 0\'-0"), IN', common ?? 0, -480, 480, 0.25, v => {
+      if (v === null) { sayOnStrip('Type inches off the bottom of the fascia: -12 drops the walls a foot below it.'); return common ?? 0; }
+      const refusal = editPicks((roof, p) => {
+        const z = roofFasciaBottomFt(roof, p.index);
+        if (z == null) return 'A picked roof stands on no wall of the drawing, so it has no fascia height to go from.';
+        const ft = Math.round((z + v / 12) * 1e6) / 1e6;
+        const why = wallBottomRefusal(ft);
+        if (why) return why;
+        if (isEave(p)) setRoofGableWall(roof, p.index, { bottom: ft });
+        else setGablePiece(roof, p.index, { bottom: ft });
+        return null;
+      });
+      if (!refusal) sayOnStrip(`${picks.length} WALLS: bottom ${v < 0 ? F.formatInchesOnly(-v) + ' below' : v > 0 ? F.formatInchesOnly(v) + ' above' : 'at'} the bottom of the fascia -- they run up to the roof.`);
+      again();
+      return v;
+    }, { fractions: true });
+    if (common == null) {
+      const inp = bottomRow.querySelector('input');
+      if (inp) { inp.value = ''; inp.placeholder = shown.every(v => v == null) ? 'AT THE PLATE' : 'VARIES'; }
+    }
+    box.append(bottomRow);
+    if (shown.some(v => v != null)) {
+      const reset = document.createElement('button');
+      reset.type = 'button';
+      reset.className = 'sel-chip';
+      reset.dataset.gableWallAtPlate = '';
+      reset.textContent = 'RESET BOTTOM';
+      reset.addEventListener('click', () => {
+        editPicks((roof, p) => { if (isEave(p)) setRoofGableWall(roof, p.index, { bottom: null }); else setGablePiece(roof, p.index, { bottom: null }); return null; });
+        sayOnStrip(`${picks.length} WALLS start at the plate again.`);
+        again();
+      });
+      box.append(reset);
+    }
+    const thickNow = same(picks.map(p => Math.round(G2.roofGableThickFt(p.roof, p.index) * 12 * 1000) / 1000));
+    const thickRow = numberField('THICKNESS, IN', thickNow ?? 5.5, 1, 48, 0.25, v => {
+      if (v === null || !(v >= 1 && v <= 48)) { sayOnStrip('A wall is 1" to 48" thick.'); return thickNow ?? 5.5; }
+      editPicks((roof, p) => {
+        const patch = { thick: Math.abs(v - 5.5) < 1e-9 ? null : v };
+        if (isEave(p)) setRoofGableWall(roof, p.index, patch); else setGablePiece(roof, p.index, patch);
+        return null;
+      });
+      sayOnStrip(`${picks.length} WALLS ${inchText(v)} thick.`);
+      again();
+      return v;
+    }, { fractions: true });
+    if (thickNow == null) { const inp = thickRow.querySelector('input'); if (inp) { inp.value = ''; inp.placeholder = 'VARIES'; } }
+    box.append(thickRow);
+    return box;
+  };
   // BOTTOM / THICKNESS for a piece and its returns, one edit.
   const setGablePiece = (roof, index, patch) => {
     [index, ...gablePieceReturns(roof, index)].forEach(k => setRoofGableWall(roof, k, patch));
@@ -4370,6 +4511,7 @@
       const band = gableWallBandAt(worldPt);
       if (!band) return null;
       lone = band.roof; index = band.index; line = roofWallLine(lone, index);
+      wallPicks = [];
       roofEdgeIdx = index;
       roofEdgeClick = null;
       roofWallPicked = true;
@@ -5531,6 +5673,7 @@
   const roofPropsNode = picked => {
     const box = document.createElement('div');
     const again = () => { if (selection.every(e => e.type === 'roof')) showSelectionProps(); };
+    if (wallPicksValid() && wallPicks.length >= 2) return multiWallNode(again);
     const lone = picked.length === 1 ? picked[0] : null;
     // ONE JOINED ROOF: every roof picked rides the same assembly, and it
     // holds more than one roof. Then the panel is MAIN ROOF + SPECIAL CASE.

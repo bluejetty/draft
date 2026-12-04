@@ -2068,7 +2068,8 @@
         // and haloed, on the ROOF plan and the CEILING plan alike.
         const held = ctx.canvas === canvas && selection.length === 1 && selection[0].type === 'roof'
           ? selection[0].item : null;
-        const picked = band => held && band.roof === held && roofEdgeIdx === band.index;
+        const picked = band => (held && band.roof === held && roofEdgeIdx === band.index)
+          || (ctx.canvas === canvas && typeof roofWallBandPicked === 'function' && roofWallBandPicked(band));
         const trace = quad => {
           ctx.beginPath();
           quad.forEach((pt, i) => { const q = toS(pt); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });

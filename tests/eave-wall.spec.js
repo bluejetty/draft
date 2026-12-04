@@ -193,3 +193,54 @@ test('jb\'s porch on MAIN FL: 0" is the bottom of the fascia; a side elevation s
   await page.waitForTimeout(800);
   expect(errors).toEqual([]);
 });
+
+test('SHIFT + click picks several walls; OBJ / PROP sets them all, one UNDO', async ({ page }) => {
+  // jb, 4 Dec 2026: "can we allow the user to select mulplt gables by
+  // holding the SHIFT key while selevtin".
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  const { at } = await open(page, PORCH([null, null, { on: true }, null]));
+  // The front EAVE WALL/BEAM, then the two end gables with SHIFT.
+  await page.mouse.click(...at(1.8, -6.5));
+  await page.waitForTimeout(120);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...at(0.5, -12.85));
+  await page.mouse.click(...at(0.5, -0.15));
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(150);
+  await expect(page.locator('[data-wall-picks]')).toHaveText('3 WALLS PICKED');
+  const picks = await page.evaluate(() => wallPicks.map(p => p.index).sort());
+  expect(picks).toEqual([1, 2, 3]);
+  const before = await porch(page);
+  const bottom = page.locator('[data-roof-field^="bottom (from bottom of fascia"]');
+  await expect(bottom).toHaveAttribute('placeholder', 'AT THE PLATE');
+  await bottom.fill('-12');
+  await bottom.press('Enter');
+  await page.waitForTimeout(150);
+  const zeros = await page.evaluate(() => [1, 2, 3].map(i => roofFasciaBottomFt(drawing.roofs.find(r => r.id === 'roof-64'), i)));
+  let now = await porch(page);
+  [1, 2, 3].forEach((i, k) => expect(now.edgeGableWall[i].bottom).toBeCloseTo(zeros[k] - 1, 5));
+  const thick = page.locator('[data-roof-field="thickness, in"]');
+  await thick.fill('12');
+  await thick.press('Enter');
+  await page.waitForTimeout(150);
+  now = await porch(page);
+  expect([1, 2, 3].map(i => now.edgeGableWall[i].thick)).toEqual([12, 12, 12]);
+  // Still three picked, the panel kept.
+  await expect(page.locator('[data-wall-picks]')).toHaveText('3 WALLS PICKED');
+  // SHIFT + click again takes one off.
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...at(0.5, -0.15));
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(150);
+  await expect(page.locator('[data-wall-picks]')).toHaveText('2 WALLS PICKED');
+  // One UNDO per change.
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  now = await porch(page);
+  expect([1, 2, 3].map(i => now.edgeGableWall[i].thick || null)).toEqual([null, null, null]);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  expect((await porch(page)).edgeGableWall).toEqual(before.edgeGableWall);
+  expect(errors).toEqual([]);
+});
