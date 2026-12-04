@@ -1318,6 +1318,9 @@
       treadRunIn: SG.STAIR_TREAD_RUN_IN,
       layoutFor: stair => SG.stairCurrentLayout(stair, levels),
       partsFor: (stair, layout) => SG.stairPlanParts(stair, layout),
+      // A landing that runs to the wall (jb, 4 Dec 2026).
+      wallFitFor: (stair, parts) => (typeof SG.stairPlanWallFit === 'function'
+        ? SG.stairPlanWallFit(stair, parts, levels, drawing?.walls || [], null, drawing?.fenestrations || []) : null),
       formatInchesOnly: F.formatInchesOnly,
     });
     // ITS WIDTH ON IT (Movie, 25 Oct: "add a STAIR WIDTH mark (36 / 42 / etc

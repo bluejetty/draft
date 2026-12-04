@@ -1697,6 +1697,9 @@ if (!window.DraftLayoutPlan) {
         treadRunIn: stairs.STAIR_TREAD_RUN_IN,
         layoutFor: stair => stairs.stairCurrentLayout(stair, stairLevels),
         partsFor: (stair, layout) => stairs.stairPlanParts(stair, layout),
+        // A landing that runs to the wall (jb, 4 Dec 2026), as MODEL draws it.
+        wallFitFor: (stair, parts) => (typeof stairs.stairPlanWallFit === 'function'
+          ? stairs.stairPlanWallFit(stair, parts, stairLevels, of('walls'), null, of('fenestrations')) : null),
         formatInchesOnly: fmt.formatInchesOnly,
         roleFor: stair => (stairRoles.get(stair) || 'own'),
         // THE Z BREAK where a DN flight and an UP flight stack (jb, 16 Nov

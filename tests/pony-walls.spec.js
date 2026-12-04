@@ -379,11 +379,13 @@ test('on MAIN FL a HANDRAIL follows the flight up and stands on MAIN FL; KIND is
   expect(errors).toEqual([]);
 });
 
-test('a door on a landing breaks the stair rail over it (TIMBER S3 side door)', async ({ page }) => {
+test('a door on a landing takes the level rail off it (TIMBER S3 side door)', async ({ page }) => {
   // jb, 2 Dec 2026: "the handrail for going downstairs should have a gap in
-  // the rail at the landing where the door opening is". TIMBER's side door
-  // (fenestration-659, 14" down) stands at the end of the MAIN FL stair's
-  // first landing; on S3 the level rail over that landing ran across it.
+  // the rail at the landing where the door opening is" -- and then, 4 Dec
+  // 2026 (tests/stair-landing-to-wall.spec.js): the landing with the door
+  // runs to the wall and carries no level rail at all. TIMBER's side door
+  // (fenestration-659) stands at the end of the MAIN FL stair's first
+  // landing.
   const JB = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timber-handrail-u.draft'), 'utf8'));
   const errors = await open(page, JB, '/MODEL.html?left=0&right=0&level=3&view=cut:4');
   const got = await page.evaluate(() => {
@@ -394,12 +396,8 @@ test('a door on a landing breaks the stair rail over it (TIMBER S3 side door)', 
   });
   expect(got.door).toBeTruthy();
   const mainFl = got.rails.filter(r => r.level === 3);
-  const atLanding = mainFl.filter(r => r.e > -2 && r.e < -1);
-  // Rail both sides of the doorway, none of it across.
-  expect(atLanding.length).toBe(2);
-  atLanding.forEach(r => expect(r.hi <= got.door.lo + 0.01 || r.lo >= got.door.hi - 0.01).toBe(true));
-  expect(atLanding.some(r => Math.abs(r.hi - got.door.lo) < 0.01)).toBe(true);
-  expect(atLanding.some(r => Math.abs(r.lo - got.door.hi) < 0.01)).toBe(true);
+  // Nothing level over the door's landing.
+  expect(mainFl.filter(r => r.e > -2 && r.e < -1)).toEqual([]);
   // The lower landing has no door on it and keeps its whole rail.
   expect(mainFl.filter(r => r.e < -5).length).toBe(1);
   expect(errors).toEqual([]);

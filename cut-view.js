@@ -6651,6 +6651,7 @@ if (!window.DraftCutView) {
     const RAIL_FT = 3;
     const runStep = SG.STAIR_TREAD_RUN_IN / 12;
     const railSays = [];
+    const endOnSays = [];
     stairs.forEach(stair => {
       const top = stack.floors.find(level => level.id === Number(stair.levelId));
       if (!top) return;
@@ -6723,6 +6724,24 @@ if (!window.DraftCutView) {
       const parts = SG.stairPlanParts(stair, layout);
       const { flights } = SS.stairFlights(layout, parts.split);
       const riseStep = layout.riserIn / 12;
+      // ── A LANDING THAT RUNS TO THE WALL CARRIES NO LEVEL RAIL (jb, 4 Dec
+      // 2026, TIMBER S4: "delete short horiz rail"). The plan's answer
+      // (stair-geometry stairPlanWallFit): a landing keeps a level rail only
+      // where some bar still runs over it.
+      const wallFit = typeof SG.stairPlanWallFit === 'function'
+        ? SG.stairPlanWallFit(stair, parts, null, typeof env.walls === 'function' ? env.walls() || [] : [], below ? below.id : 1,
+          typeof env.fenestrations === 'function' ? env.fenestrations() || [] : [])
+        : null;
+      const inRing = (ring, p) => {
+        let hit = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const a = ring[i], b = ring[j];
+          if ((a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x) hit = !hit;
+        }
+        return hit;
+      };
+      const landingRailKept = landing => !wallFit || wallFit.rails.some(bar => bar.some((p, i) => i > 0
+        && inRing(landing.poly, { x: (p.x + bar[i - 1].x) / 2, z: (p.z + bar[i - 1].z) / 2 })));
       const railSides = stair.rail === 'both' ? [-1, 1]
         : stair.rail === 'none' || !stair.rail ? []
           : [stair.rail === 'right' ? 1 : -1];
@@ -6781,7 +6800,12 @@ if (!window.DraftCutView) {
       // every band and wall the cut slices. The clip is that storey with the
       // sliced boxes taken out of it.
       const storeyLo = bottomFt, storeyHi = top.floorTop;
-      let open = [{ lo: -1e6, hi: 1e6, bottom: storeyLo, top: storeyHi }];
+      // A RAIL STANDS ABOVE ITS FLOOR (jb, 4 Dec 2026, TIMBER S4: "show a
+      // short vert rail for those stairs to the main fl door"): the top
+      // flight's rail, 36" over its nosings, stands over the storey's top
+      // and was clipped away with it. A rail's clip reaches 36" higher.
+      const openTo = topFt => {
+      let open = [{ lo: -1e6, hi: 1e6, bottom: storeyLo, top: topFt }];
       cutSolids.forEach(box => {
         open = open.flatMap(r => {
           if (box.hi <= r.lo || box.lo >= r.hi || box.top <= r.bottom || box.bottom >= r.top) return [r];
@@ -6794,12 +6818,17 @@ if (!window.DraftCutView) {
           return out;
         });
       });
+      return open;
+      };
+      const open = openTo(storeyHi);
+      let openRail = null;
       // ONE BOX AT A TIME: the boxes do not overlap, and a recorder that
       // keeps a clip as its bounding box (dxf-writer.js, under the DXF and
       // the DETAIL SNAPSHOT camera) cuts each pass exactly where the screen
       // does -- one clip of many boxes would be their whole span to it.
-      const beyond = paint => {
-        open.forEach(r => {
+      const beyond = (paint, rail = false) => {
+        if (rail && !openRail) openRail = openTo(storeyHi + RAIL_FT);
+        (rail ? openRail : open).forEach(r => {
           const xa = Math.max(-1e5, X(r.lo)), xb = Math.min(1e5, X(r.hi));
           const ya = Y(r.top), yb = Y(r.bottom);
           if (!(xb - xa > 0.01) || !(yb - ya > 0.01)) return;
@@ -6822,6 +6851,7 @@ if (!window.DraftCutView) {
       const flatsSeen = SS.stairUnfold ? SS.stairUnfold(layout, parts.split).flats : [];
       const markU = [projU(cut.startPt), projU(cut.endPt)];
       (parts.landings || []).forEach(landing => {
+        const railed = railSides.length && landingRailKept(landing);
         const band = landing.flatIndex == null ? null : flatsSeen[landing.flatIndex];
         if (!band || !Array.isArray(landing.poly)) return;
         if (floorRuns(cut, axis, [{ points: landing.poly }]).length) return;
@@ -6836,7 +6866,7 @@ if (!window.DraftCutView) {
           ctx.strokeStyle = ink(0.45); ctx.lineWidth = 1;
           ctx.fillRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
           ctx.strokeRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
-          if (railSides.length) {
+          if (railed) {
             ctx.beginPath();
             landingRail(lo, hi, landing.poly, band.e).forEach(([a, b]) => {
               ctx.moveTo(X(a), yOf(band.e + RAIL_FT)); ctx.lineTo(X(b), yOf(band.e + RAIL_FT));
@@ -6932,10 +6962,16 @@ if (!window.DraftCutView) {
           ctx.moveTo(xa, yOf(flight.e0)); ctx.lineTo(xa, yOf(eEnd));
           ctx.moveTo(xb, yOf(flight.e0)); ctx.lineTo(xb, yOf(eEnd));
           ctx.stroke();
+          });
           if (railSides.length) {
             // END-ON, the rail is a line down the page 36" over the nosings,
             // from the top of the flight to the bottom of it.
-            ctx.strokeStyle = ink(0.45); ctx.lineWidth = 1;
+            const eEnd = flight.e0 - flight.risers * riseStep;
+            // Drawn at a rail's own weight: a short flight's rail seen end-on
+            // is the only sign of it on the section, and a light line beside
+            // a door jamb was lost.
+            beyond(() => {
+            ctx.strokeStyle = C.line; ctx.lineWidth = 2;
             ctx.beginPath();
             railSides.forEach(side => {
               const x = X(projU(at(0, side * Math.max(0.05, half - SG.STAIR_RAIL_INSET_FT))));
@@ -6943,8 +6979,11 @@ if (!window.DraftCutView) {
               ctx.lineTo(x, yOf(eEnd + RAIL_FT));
             });
             ctx.stroke();
+            }, true);
+            railSides.forEach(side => endOnSays.push({ level: Number(stair.levelId),
+              u: Number(projU(at(0, side * Math.max(0.05, half - SG.STAIR_RAIL_INSET_FT))).toFixed(3)),
+              top: Number((flight.e0 + RAIL_FT).toFixed(4)), bottom: Number((eEnd + RAIL_FT).toFixed(4)) }));
           }
-          });
           return;
         }
         // ACROSS THE RUN: where along the flight the cut slices it.
@@ -7016,7 +7055,7 @@ if (!window.DraftCutView) {
           const x = X(span.min), wid = (span.max - span.min) * pxPerFt;
           ctx.fillRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
           ctx.strokeRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
-          if (railSides.length) {
+          if (railSides.length && landingRailKept(landing)) {
             ctx.strokeStyle = C.line; ctx.lineWidth = 2;
             ctx.beginPath();
             landingRail(span.min, span.max, landing.poly, eL).forEach(([a, b]) => {
@@ -7029,6 +7068,7 @@ if (!window.DraftCutView) {
       ctx.restore();
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-landing-rails', JSON.stringify(railSays));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-end-on-rails', JSON.stringify(endOnSays));
   }
 
   // One crossed wall on the section: the stud rectangle for its level, with
