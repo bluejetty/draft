@@ -23,6 +23,7 @@
      mount call stands. The heights come from cut-view's sectionLevelStack --
      the table every elevation stands its floors on -- so this page loads what
      that function's env asks for. -->
+<script src="./bone-wallet.js"></script>
 <script src="./shell-bars.js"></script>
 <script src="./profile-manager.js"></script>
 <script src="./shared-file-store.js"></script>
@@ -221,7 +222,7 @@
   <button type="button" class="btn" id="to-drivethru" hidden
     title="Nothing here yet: pick a house at the drive-thru, built or drawn"
     >PICK A HOUSE AT THE DRIVE-THRU</button>
-  <script>window.DraftShellBars.bottomBar({ page: 'boneyard', bone: false, verbs: true });</script>
+  <script>window.DraftShellBars.bottomBar({ page: 'boneyard', verbs: true });</script>
   <!-- BREAK AND UNDO IN THE FOOT, left of the middle, where MODEL keeps its
        verbs (Movie, 27 Oct: "move the BREAK and UNDO and other stuff that
        might appear later down to a similar location as we have it for model
@@ -238,10 +239,13 @@
       + '<button type="button" id="column-add" aria-pressed="false"'
       + ' title="Put a column on a beam line: click the line (C)">COLUMN</button>'
       + '<button type="button" id="beam-delete" disabled'
-      + ' title="Delete the picked beam line or column (Delete)">DELETE</button>'
-      // LEVEL LOCK (jb, 16 Nov): beams and columns the same all the way up.
-      + '<button type="button" id="beam-lock" aria-pressed="true"'
-      + ' title="LEVEL LOCK: a beam or column moved here moves on every level; deleted here goes from every level above (levels below stay); pasted up fills the levels between. Press for LEVEL UNLOCK: this level only">LEVEL LOCK</button>');
+      + ' title="Delete the picked beam line or column (Delete)">DELETE</button>');
+    // LEVEL LOCK (jb, 16 Nov): beams and columns the same all the way up.
+    // RIGHT OF THE BONE AND ITS ARROWS (jb, 4 Dec 2026: "might have to move
+    // LOCKED LEVEL button to right side of it"), in the bar's right-hand box.
+    document.getElementById('dt-verbs-right').insertAdjacentHTML('beforeend',
+      '<button type="button" id="beam-lock" aria-pressed="true"'
+      + ' data-short="LOCK" title="LEVEL LOCK: a beam or column moved here moves on every level; deleted here goes from every level above (levels below stay); pasted up fills the levels between. Press for LEVEL UNLOCK: this level only">LEVEL LOCK</button>');
   </script>
 
   <script>
@@ -269,6 +273,15 @@
       const DRIVE_THRU = './MODEL.html?from=boneyard';
       const toDriveThru = document.getElementById('to-drivethru');
       toDriveThru.addEventListener('click', () => location.assign(DRIVE_THRU));
+      // THE BONE IN THE FOOT (jb, 4 Dec 2026: "add the bone and the 2 arrows"),
+      // between the level arrows as on MODEL. Its count is the same wallet
+      // MODEL's press shows; pressed, it goes where MODEL's goes -- the
+      // drive-thru -- since nothing is built or bought on this page.
+      const bonePress = document.getElementById('bone');
+      if (bonePress) {
+        bonePress.addEventListener('click', () => location.assign(DRIVE_THRU));
+        window.DraftShellBars.wireBoneWallet({ costs: 'Press for the drive-thru on MODEL.' });
+      }
       const cameFromTheApp = () => {
         try {
           const from = new URL(document.referrer);
@@ -285,6 +298,8 @@
       let angle = 45;
       let tilt = BL.ISO_TILT_DEG;
       let picked = null;
+      // The level arrows' stepper, set once pick() exists (below).
+      let levelArrows = null;
       // THE LEVELS SHOWN BEHIND THE PICKED ONE, by the drafter's choice.
       //
       // Movie, 16 Oct: "in the middle LEVELS area can you add a BG button to
@@ -1185,6 +1200,7 @@
       };
 
       const paintLegend = () => {
+        if (levelArrows) levelArrows.sync();
         const legend = document.getElementById('legend');
         legend.replaceChildren(...levels.map(level => {
           const row = document.createElement('div');
@@ -1257,6 +1273,21 @@
         paint2d();
       };
       const paintAll = () => { syncLock(); paint3d(); paint2d(); };
+      // ── UP AND DOWN A LEVEL, THE ARROWS EITHER SIDE OF THE BONE ──────
+      // jb, 4 Dec 2026, as on MODEL: UP left of the bone, DOWN right of it.
+      // The rail lists FOUNDATION first and ROOF last, and the bar's stepper
+      // counts UP as the step back, so its list is the rail turned over:
+      // stop 0 is the top level. Greyed at the ends, as MODEL's are.
+      levelArrows = window.DraftShellBars.stepper({
+        count: () => levels.length,
+        at: () => {
+          const i = picked ? levels.findIndex(l => l.kind === picked.kind && l.levelId === picked.levelId) : -1;
+          return i < 0 ? -1 : levels.length - 1 - i;
+        },
+        go: i => pick(levels[levels.length - 1 - i]),
+        up: 'UP A LEVEL',
+        down: 'DOWN A LEVEL',
+      });
 
       // ── TURNING: 15 DEGREES A STEP, ONE FRAME PER STEP ──────────────
       const turn = steps => {
@@ -1714,6 +1745,9 @@
       function syncLock() {
         const on = BB.isLocked(raw);
         lockBtn.textContent = on ? 'LEVEL LOCK' : 'LEVEL UNLOCK';
+        // The short word the bar shows when the foot is too narrow for the
+        // whole one (shell-bars seatFootRight, stage 4).
+        lockBtn.dataset.short = on ? 'LOCK' : 'UNLOCK';
         lockBtn.setAttribute('aria-pressed', String(on));
         document.body.setAttribute('data-beam-lock', on ? '1' : '0');
       }
