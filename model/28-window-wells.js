@@ -151,23 +151,14 @@
     const ink = ghost ? (skin['draw-selected'] || '#d4500a') : (skin['draw-wall-edge'] || skin['ink-primary'] || '#222');
     c.save();
     c.setLineDash(ghost ? [6, 4] : []);
-    // THE ROCK FILL: light grey, stippled.
-    wwPathOf(c, parts.inside);
-    c.fillStyle = ghost ? 'rgba(212,80,10,0.06)' : 'rgba(150,150,150,0.16)';
-    c.fill();
-    if (!ghost) {
-      const F = parts.frame, lay = b.lay;
-      c.fillStyle = ink;
-      c.globalAlpha = 0.55;
-      const h = lay.W / 2 - lay.T;
-      for (let a = 0.2; a < lay.A - lay.T - 0.08; a += 0.3) {
-        for (let v = -h + 0.12; v < h - 0.08; v += 0.3) {
-          const jitter = ((Math.round(a * 13 + v * 7) % 3) + 3) % 3;
-          const p = toS(F.at(a + jitter * 0.05, v + jitter * 0.04));
-          c.beginPath(); c.arc(p.x, p.y, 0.9 + jitter * 0.3, 0, Math.PI * 2); c.fill();
-        }
-      }
-      c.globalAlpha = 1;
+    // NO ROCK FILL ON PLAN (jb 4 Dec 2026: "we don't have to show the
+    // 'gravel fill' in the window wells"): the well reads as its three walls,
+    // the drain and W.W. only. Sections and 3D still show the fill. The ghost
+    // following the cursor keeps its light tint so the placing shows.
+    if (ghost) {
+      wwPathOf(c, parts.inside);
+      c.fillStyle = 'rgba(212,80,10,0.06)';
+      c.fill();
     }
     // THE THREE WOOD WALLS, the deck's wood.
     parts.walls.forEach(ring => {
