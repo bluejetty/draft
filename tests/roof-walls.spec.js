@@ -89,7 +89,7 @@ test('a side wall: its HEIGHT is the eave\'s raised heel, 0 when not raised, ove
   const { at } = await open(page, f);
   // The main roof's front eave (z = 0, x from -1 to -41.5).
   await click(page, at, -20, 0);
-  await expect(page.locator('[data-roof-wall="eave"]')).toHaveText('SIDE WALL');
+  await expect(page.locator('[data-roof-wall="eave"]')).toHaveText('EAVE WALL/BEAM');
   const height = page.locator('[data-roof-field="side wall height, in"]');
   await expect(height).toHaveValue('0');
   await height.fill('6');

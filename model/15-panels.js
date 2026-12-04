@@ -3976,7 +3976,7 @@
     const pts = roof?.points || [];
     const n = pts.length;
     if (n < 3 || index == null || index >= n) return null;
-    const overs = roofOverhangs(roof);
+    const overs = G.roofWallOvers ? G.roofWallOvers(roof, roofOverhangs(roof)) : roofOverhangs(roof);
     const ring = overs.some(v => v > 0) ? G.offsetOutlineVariable(pts.map(pt => ({ x: pt.x, z: pt.z })), overs.map(v => -v)) : pts;
     let a = ring[index], b = ring[(index + 1) % n];
     // A bust piece beside an in-line piece set back to a different depth:
@@ -4138,6 +4138,78 @@
     list[index] = Object.keys(e).length ? e : null;
     if (list.some(Boolean)) roof.edgeGableWall = list; else delete roof.edgeGableWall;
   };
+  // ── EAVE WALL/BEAM (jb, 4 Dec 2026) ──────────────────────────────────────
+  // "i want the gable to go all 3 edges (even flat one" -- a wall under an
+  // EAVE edge, as a gable edge has: ON / OFF (off to start, so no house
+  // changes), SET BACK FROM ROOF EDGE (the roof stays), BUST, BOTTOM HEIGHT,
+  // THICKNESS. Its top is the roof. jb named it ("EAVE WALL/BEAM because it
+  // will be easy for a user to visuallize where it would be located"; a beam
+  // may be built into it).
+  const EAVE_WALL_LABEL = 'EAVE WALL/BEAM';
+  const eaveWallRows = (box, lone, index, again) => {
+    const G2 = window.DraftGeometry2D;
+    const F = window.DraftFormatters;
+    const on = !!G2.roofEaveWallOn(lone, index);
+    box.append(propRow(EAVE_WALL_LABEL, [['on', 'ON'], ['off', 'OFF']], on ? 'on' : 'off', id => {
+      if ((id === 'on') === on) return;
+      editRoofs([lone], roof => { setRoofGableWall(roof, index, { on: id === 'on' ? true : null }); roof.follows = 'none'; return null; });
+      sayOnStrip(id === 'on' ? `${EAVE_WALL_LABEL} ON -- a wall under this eave, up to the roof. Set its BOTTOM HEIGHT and SET BACK.`
+        : `${EAVE_WALL_LABEL} OFF -- no wall under this eave.`);
+      again();
+    }));
+    if (!on) return;
+    box.append(propField('SET BACK FROM ROOF EDGE', G2.roofEaveWallBackFt(lone, index), ft => {
+      if (!(ft >= 0 && ft <= 20)) return `An ${EAVE_WALL_LABEL} sets back from 0" to 20' in from the roof edge.`;
+      editRoofs([lone], roof => { setRoofGableWall(roof, index, { back: ft > 1e-9 ? Math.round(ft * 1e6) / 1e6 : null }); return null; });
+      sayOnStrip(ft > 0 ? `${EAVE_WALL_LABEL} set back ${F.formatArchitecturalInches(ft * 12)} -- the roof edge stays, the eave overhangs it.`
+        : `${EAVE_WALL_LABEL} out at the roof edge.`);
+      return null;
+    }, again));
+    const bust = document.createElement('button');
+    bust.type = 'button';
+    bust.className = 'sel-chip';
+    bust.dataset.gableWallBust = '';
+    bust.textContent = 'BUST ' + EAVE_WALL_LABEL;
+    bust.title = 'Click on the wall to break it into pieces there -- as many as you like; ENTER ends it. Then set each piece on its own.';
+    bust.addEventListener('click', () => { if (typeof pressBreak === 'function') pressBreak(); });
+    box.append(bust);
+    const bottom = G2.roofGableBottomFt(lone, index);
+    const bottomRow = propField('BOTTOM HEIGHT (FROM MAIN FL 0\'-0")', bottom, ft => {
+      if (!(ft > -40 && ft < 80)) return 'A wall bottom goes from -40\' to 80\' off MAIN FL 0\'-0".';
+      editRoofs([lone], roof => { setRoofGableWall(roof, index, { bottom: Math.round(ft * 1e6) / 1e6 }); return null; });
+      sayOnStrip(`${EAVE_WALL_LABEL} starts at ${ft < 0 ? '-' : '+'}${F.formatArchitecturalInches(Math.abs(ft) * 12)} -- it runs up to the roof.`);
+      return null;
+    }, again);
+    if (bottom == null) {
+      const inp = bottomRow.querySelector('input');
+      if (inp) inp.placeholder = 'AT THE PLATE';
+    }
+    box.append(bottomRow);
+    if (bottom != null) {
+      const plate = document.createElement('button');
+      plate.type = 'button';
+      plate.className = 'sel-chip';
+      plate.dataset.gableWallAtPlate = '';
+      plate.textContent = 'BOTTOM AT THE PLATE';
+      plate.addEventListener('click', () => {
+        editRoofs([lone], roof => { setRoofGableWall(roof, index, { bottom: null }); return null; });
+        sayOnStrip(`${EAVE_WALL_LABEL} starts at the plate again.`);
+        again();
+      });
+      box.append(plate);
+    }
+    box.append(numberField('THICKNESS, IN', G2.roofGableThickFt(lone, index) * 12, 1, 48, 0.25, v => {
+      if (v === null || !(v >= 1 && v <= 48)) {
+        sayOnStrip('A wall is 1" to 48" thick.');
+        return G2.roofGableThickFt(lone, index) * 12;
+      }
+      if (Math.abs(v - G2.roofGableThickFt(lone, index) * 12) < 1e-9) return v;
+      editRoofs([lone], roof => { setRoofGableWall(roof, index, { thick: Math.abs(v - 5.5) < 1e-9 ? null : v }); return null; });
+      sayOnStrip(`${EAVE_WALL_LABEL} ${inchText(v)} thick -- from its outside face in.`);
+      again();
+      return v;
+    }, { fractions: true }));
+  };
   // BOTTOM / THICKNESS for a piece and its returns, one edit.
   const setGablePiece = (roof, index, patch) => {
     [index, ...gablePieceReturns(roof, index)].forEach(k => setRoofGableWall(roof, k, patch));
@@ -4187,7 +4259,8 @@
     if (pts.length < 3) return [];
     const sign = ringArea(pts) > 0 ? 1 : -1;
     return pts.map((_, index) => {
-      if (roofEdgeKind(roof.edges?.[index]) !== 'gable') return null;
+      const eave = !!window.DraftGeometry2D.roofEaveWallOn(roof, index);
+      if (roofEdgeKind(roof.edges?.[index]) !== 'gable' && !eave) return null;
       const line = roofWallLine(roof, index);
       if (!line) return null;
       const { a, b } = line;
@@ -4198,7 +4271,7 @@
       // GABLE WALL OFF: still a band to pick (and switch back on), drawn
       // as an empty dashed outline -- no wall stands there.
       const open = !!window.DraftGeometry2D.roofGableOpen(roof, index);
-      return { roof, index, a, b, open, quad: [a, b, { x: b.x + ix, z: b.z + iz }, { x: a.x + ix, z: a.z + iz }] };
+      return { roof, index, a, b, open, eave, quad: [a, b, { x: b.x + ix, z: b.z + iz }, { x: a.x + ix, z: a.z + iz }] };
     }).filter(Boolean);
   });
   // A press on a gable wall band (or within grab of its line), nearest first.
@@ -4230,7 +4303,7 @@
     const G = window.DraftGeometry2D;
     let lone = selection.length === 1 && selection[0].type === 'roof' ? selection[0].item : null;
     let index = roofEdgeIdx;
-    let line = lone && index != null && roofEdgeKind(lone.edges?.[index]) === 'gable' ? roofWallLine(lone, index) : null;
+    let line = lone && index != null && (roofEdgeKind(lone.edges?.[index]) === 'gable' || G.roofEaveWallOn(lone, index)) ? roofWallLine(lone, index) : null;
     const near = line ? G.pointToSegment(worldPt, { start: line.a, end: line.b }).d <= SELECT_GRAB_PX / view.scale : false;
     if (!near) {
       // ONE PRESS PICKS IT: no roof to pick first, no edge after.
@@ -4243,16 +4316,19 @@
       roofEdgeClick = null;
       roofWallPicked = true;
       setSelection([{ type: 'roof', item: lone }]);
-      sayOnStrip('GABLE WALL picked -- drag it in or out; it catches the outside face of the wall below. OBJ / PROP has SET BACK and ON THE WALL BELOW.');
+      sayOnStrip(G.roofEaveWallOn(lone, index)
+        ? `${EAVE_WALL_LABEL} picked -- drag it in or out from the roof edge; the roof stays. OBJ / PROP has SET BACK, BOTTOM HEIGHT and THICKNESS.`
+        : 'GABLE WALL picked -- drag it in or out; it catches the outside face of the wall below. OBJ / PROP has SET BACK and ON THE WALL BELOW.');
     }
     if (!line) return null;
     const pts = lone.points.map(pt => ({ x: pt.x, z: pt.z }));
-    const overs = roofOverhangs(lone);
+    const eave = !!G.roofEaveWallOn(lone, index);
+    const overs = G.roofWallOvers ? G.roofWallOvers(lone, roofOverhangs(lone)) : roofOverhangs(lone);
     // (an edge just picked here: a ring, fresh)
     const ring = overs.some(v => v > 0) ? G.offsetOutlineVariable(pts, overs.map(v => -v)) : pts;
     return {
-      roof: lone, index, before: { ...lone }, from: overs[index] || 0,
-      piece: gablePieceBusted(lone, index),
+      roof: lone, index, before: { ...lone }, from: overs[index] || 0, eave,
+      piece: eave ? false : gablePieceBusted(lone, index),
       line, sign: ringArea(pts) > 0 ? 1 : -1,
       seek: { before: { points: ring }, index, magnet: null },
     };
@@ -4389,6 +4465,14 @@
     Object.assign(roof, md.before);
     md.indexNow = md.index;
     if (setback == null) return null;
+    // AN EAVE WALL/BEAM slides under its eave; the roof edge stays.
+    if (md.eave) {
+      if (setback < -1e-6) return `An ${EAVE_WALL_LABEL} stands at the roof edge or in under it.`;
+      if (setback > 20) return `An ${EAVE_WALL_LABEL} sets back up to 20' from the roof edge.`;
+      roof.edgeGableWall = Array.isArray(roof.edgeGableWall) ? roof.edgeGableWall.map(e => (e ? { ...e } : null)) : roof.edgeGableWall;
+      setRoofGableWall(roof, md.index, { back: setback > 1e-9 ? setback : null });
+      return null;
+    }
     // A BUST PIECE takes its own part of the roof edge with it, in or out.
     if (md.piece) {
       const got = slideGablePiece(roof, md.index, setback - md.from);
@@ -4404,6 +4488,8 @@
   };
   const gableWallSays = (ft, md = null) => {
     const F = window.DraftFormatters;
+    if (md?.eave) return ft > 1e-6 ? `${EAVE_WALL_LABEL} set back ${F.formatArchitecturalInches(ft * 12)} from the roof edge -- the eave overhangs it.`
+      : `${EAVE_WALL_LABEL} out at the roof edge.`;
     if (md?.piece) {
       const by = ft - md.from;
       return by < -1e-6 ? `GABLE WALL PIECE ${F.formatArchitecturalInches(-by * 12)} OUT -- its part of the roof edge comes with it.`
@@ -5633,9 +5719,10 @@
           const head2 = document.createElement('div');
           head2.className = 'props-title';
           head2.dataset.roofWall = kind;
-          head2.textContent = kind === 'gable' ? 'GABLE WALL' : 'SIDE WALL';
+          head2.textContent = kind === 'gable' ? 'GABLE WALL' : EAVE_WALL_LABEL;
           box.append(head2);
         }
+        if (kind === 'eave') eaveWallRows(box, lone, index, again);
         if (kind === 'gable') {
           // ON / OFF (jb, 30 Nov 2026: "yes on and off for those"): OFF
           // leaves the side open, the rake board with no wall under it.

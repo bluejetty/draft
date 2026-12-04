@@ -9985,10 +9985,13 @@ if (!window.DraftCutView) {
     const gablePieceFace = (roof, roofFaces, i, out, base, storey, bottom) => {
       const pts = roof.points || [];
       const n = pts.length;
-      const overOf = k => {
+      const overRaw = pts.map((_, k) => {
         const v = Array.isArray(roof.edgeOverhang) ? Number(roof.edgeOverhang[k]) : NaN;
         return Math.max(0, Number.isFinite(v) ? v : (Number(roof.overhang) || 0));
-      };
+      });
+      // An EAVE WALL/BEAM's line is its own set back (geometry-2d roofWallOvers).
+      const overList = geo().roofWallOvers ? geo().roofWallOvers(roof, overRaw) : overRaw;
+      const overOf = k => overList[((k % n) + n) % n];
       const ring = pts.some((_, k) => overOf(k) > 0)
         ? geo().offsetOutlineVariable(pts.map(p => ({ x: p.x, z: p.z })), pts.map((_, k) => -overOf(k)))
         : pts.map(p => ({ x: p.x, z: p.z }));
@@ -10056,7 +10059,8 @@ if (!window.DraftCutView) {
           .find(f => !f.garage && Math.abs(f.level.wallTop - base) <= 0.6);
         if (!storey) return;
         pts.forEach((a, i) => {
-          if (!gableWallOf(roof, i)) return;
+          const eaveWall = !!(geo().roofEaveWallOn && geo().roofEaveWallOn(roof, i));
+          if (!eaveWall && !gableWallOf(roof, i)) return;
           const b = pts[(i + 1) % pts.length];
           const ex = b.x - a.x, ez = b.z - a.z;
           const len = Math.hypot(ex, ez);
@@ -10071,8 +10075,10 @@ if (!window.DraftCutView) {
           // its wall line, from that height up under its rake, in front of
           // whatever wall stands behind it.
           const ownBottom = geo().roofGableBottomFt ? geo().roofGableBottomFt(roof, i) : null;
-          if (ownBottom != null) {
-            const piece = gablePieceFace(roof, roofFaces, i, { x: nx, z: nz }, base, storey, ownBottom);
+          // AN EAVE WALL/BEAM (jb, 4 Dec 2026): the same face, from its
+          // bottom (else the plate) up under the eave.
+          if (ownBottom != null || eaveWall) {
+            const piece = gablePieceFace(roof, roofFaces, i, { x: nx, z: nz }, base, storey, ownBottom != null ? ownBottom : base);
             if (piece) out.push(piece);
             return;
           }

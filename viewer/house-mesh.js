@@ -4050,13 +4050,18 @@
           soffitUnder(run);
         });
       });
-      if (kind !== 'gable') continue;
+      // AN EAVE WALL/BEAM (jb, 4 Dec 2026: "i want the gable to go all 3
+      // edges (even flat one"): an eave edge with its wall switched on stands
+      // one as a gable edge does, at its own set back from the roof edge.
+      const eaveWall = kind === 'eave' && !!(G.roofEaveWallOn && G.roofEaveWallOn(roof, i));
+      if (kind !== 'gable' && !eaveWall) continue;
       // GABLE WALL OFF (jb, 30 Nov 2026): an open side, the rake board only.
-      if (G.roofGableOpen && G.roofGableOpen(roof, i)) continue;
+      if (!eaveWall && G.roofGableOpen && G.roofGableOpen(roof, i)) continue;
       // The gable wall: on the wall line (the edge in by its overhang), from
       // the plate the roof bears on up to the underside of the roof.
-      const over = Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))
-        ? Number(roof.edgeOverhang[i]) : Number(roof.overhang) || 0;
+      const over = eaveWall ? G.roofEaveWallBackFt(roof, i)
+        : Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))
+          ? Number(roof.edgeOverhang[i]) : Number(roof.overhang) || 0;
       const wa = { x: a.x + inward.x * over, z: a.z + inward.z * over };
       const wb = { x: b.x + inward.x * over, z: b.z + inward.z * over };
       const wat = (t, y) => ({ x: wa.x + (wb.x - wa.x) * t, y, z: wa.z + (wb.z - wa.z) * t });

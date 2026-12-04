@@ -2260,6 +2260,26 @@ const roofEdgeWallLine = (points, overs, i) => {
   };
   return { a: meet(me.a, line(i - 1)), b: meet(me.b, line(i + 1)) };
 };
+// EAVE WALL/BEAM (jb, 4 Dec 2026: "i want the gable to go all 3 edges (even
+// flat one"): a wall under an EAVE edge, switched on per edge, standing
+// `back` feet in from the roof edge (0 = the roof edge), from its BOTTOM
+// HEIGHT up under the roof. Kept in the same per-edge entry as a gable
+// wall's bottom and thickness.
+const roofEaveWallOn = (roof, i) => {
+  const kind = Array.isArray(roof?.edges) ? roof.edges[i] : null;
+  if (kind === 'gable' || kind === 'sloped' || kind === 'joint') return false;
+  const e = roofGableWallOf(roof, i);
+  return !!(e && e.on === true);
+};
+const roofEaveWallBackFt = (roof, i) => {
+  const e = roofGableWallOf(roof, i);
+  const v = e ? Number(e.back) : NaN;
+  return Number.isFinite(v) && v > 0 ? v : 0;
+};
+// Each edge's WALL LINE distance in from the roof edge: a gable's overhang
+// (its wall's set back), an eave with its EAVE WALL on at that wall's set
+// back, any other eave at its overhang (the plate line). `overs` per edge.
+const roofWallOvers = (roof, overs) => (overs || []).map((v, i) => (roofEaveWallOn(roof, i) ? roofEaveWallBackFt(roof, i) : v));
 const roofGableBottomFt = (roof, i) => {
   const e = roofGableWallOf(roof, i);
   const v = e ? Number(e.bottom) : NaN;
@@ -5956,6 +5976,9 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     roofGableOpen,
     roofGableWallOf,
     roofEdgeWallLine,
+    roofEaveWallOn,
+    roofEaveWallBackFt,
+    roofWallOvers,
     roofGableBottomFt,
     roofGableThickFt,
     cutRoofSegment,
