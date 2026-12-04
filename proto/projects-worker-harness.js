@@ -142,7 +142,37 @@ function fakeBucket() {
   check('a customer cannot remove a file', r.status, 401);
   r = await call('GET', '/f/nobody');
   check('an empty folder name: 404', r.status, 404);
+  // THE CUSTOMER'S COPY (jb, 3 Dec 2026): once it is up, only the password
+  // gets the drawing.
+  const COPY = JSON.stringify({ format: 'rough-3d', version: 1, view: 'abc', pack: { salt: 'a', iv: 'b', data: 'c' } });
+  await call('PUT', '/p/smith-house', { pw: 'hunter2-long', body: DRAFT });
+  r = await call('PUT', '/p/smith-house/view', { body: COPY });
+  check('a customer cannot put up a customer copy', r.status, 401);
+  r = await call('PUT', '/p/smith-house/view', { pw: 'hunter2-long', body: DRAFT });
+  check('a plain drawing is not a customer copy', r.status, 415);
+  r = await call('PUT', '/p/nobody-here/view', { pw: 'hunter2-long', body: COPY });
+  check('no customer copy for a house that is not there', r.status, 404);
+  r = await call('GET', '/p/smith-house', {});
+  check('before a copy is up, the link still opens the drawing', Buffer.from(r.data).toString(), DRAFT);
+  r = await call('PUT', '/p/smith-house/view', { pw: 'hunter2-long', body: COPY, headers: { 'X-File-Name': 'SMITH HOUSE.draft' } });
+  check('the password puts it up', [r.status, r.data.fileName], [200, 'SMITH HOUSE.draft']);
+  r = await call('GET', '/p/smith-house', { origin: 'https://somewhere-else.example' });
+  check('anyone with the link now gets the customer copy', Buffer.from(r.data).toString(), COPY);
+  check('under the house\'s own name', r.res.headers.get('X-File-Name'), 'SMITH HOUSE.draft');
+  r = await call('GET', '/p/smith-house', { pw: 'wrong' });
+  check('a wrong password gets the customer copy too', Buffer.from(r.data).toString(), COPY);
+  r = await call('GET', '/p/smith-house', { pw: 'hunter2-long' });
+  check('the password gets the drawing', Buffer.from(r.data).toString(), DRAFT);
+  r = await call('GET', '/f/smith-house');
+  check('the folder lists the customer copy as the house', r.data.drawing.size, COPY.length);
+  r = await call('PUT', '/p/smith-house', { pw: 'hunter2-long', body: DRAFT, headers: { 'X-File-Name': 'smith-house.draft' } });
+  r = await call('GET', '/p/smith-house', {});
+  check('saving the drawing again keeps the customer copy for customers', Buffer.from(r.data).toString(), COPY);
+  r = await call('GET', '/p/smith-house/other', {});
+  check('nothing else under a house', r.status, 404);
+
   r = await call('GET', '/list', { pw: 'hunter2-long' });
+  check('the list says when the customer copy went up', r.data.projects.find(p => p.name === 'smith-house').shared.length > 0, true);
   check('the list counts each folder\'s files',
     r.data.projects.filter(p => p.name === 'smith-house').map(p => [p.fileName, p.files]), [['smith-house.draft', 2]]);
   r = await call('DELETE', '/p/smith-house', { pw: 'hunter2-long' });

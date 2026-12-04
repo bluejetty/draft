@@ -302,6 +302,9 @@
     }
     resetReplace();
     goButton.disabled = true;
+    // The pad code, checked while the drawing goes up (it takes a moment):
+    // with it, the customer copy follows (shareIn3D).
+    const padCode = window.DraftLockedCopy ? window.DraftLockedCopy.padCode().catch(() => null) : Promise.resolve(null);
     // SAVED HERE FIRST, as SAVE AS does: what goes online is what the store
     // took. A refused save (another window holds the drawing) sends nothing.
     // ANOTHER TAB HAS THE DRAWING (jb, 1 Dec 2026). Said here, in the card,
@@ -374,7 +377,35 @@
     done.append(b, ' ', copy);
     done.hidden = false;
     document.body.dataset.savedOnline = name;
+    if (await padCode) shareIn3D(name);
     return link;
+  };
+
+  // THE CUSTOMER'S COPY FOLLOWS EVERY SAVE ONLINE (jb, 4 Dec 2026). With the
+  // drafter's code on the NOTES pad, a 3D tab opens with the drawing just
+  // saved (the OPEN IN 3D hand-over), builds the customer copy and puts it
+  // up beside the drawing (viewer/projects.js shareCopy): the link then
+  // gives customers the 3D house only. This page builds no 3D itself.
+  const shareIn3D = name => {
+    const tab = window.open(`./viewer/index.html?from=drafter&share=${encodeURIComponent(name)}`, '_blank');
+    if (!tab) {
+      said(`Saved online. The customer copy did not go up: the browser blocked the 3D tab. Allow pop-ups for this site and save online again.`, true);
+      return false;
+    }
+    const send = event => {
+      if (event.source !== tab || event.origin !== location.origin
+        || !event.data || event.data.type !== 'draft-viewer-ready') return;
+      window.removeEventListener('message', send);
+      try {
+        tab.postMessage({ type: 'draft-viewer-drawing', name: `${name.toUpperCase()}.draft`,
+          drawing: serializeDrawing({ trim: false }) }, location.origin);
+      } catch { said('Saved online. The customer copy did not go up: the drawing could not be handed to the 3D tab.', true); }
+    };
+    window.addEventListener('message', send);
+    setTimeout(() => window.removeEventListener('message', send), 60000);
+    said(`Saved online at ${new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}. The customer copy is going up from the 3D tab.`);
+    document.body.dataset.sharing = name;
+    return true;
   };
 
   // ── OPEN ONLINE ──────────────────────────────────────────────────────
@@ -385,7 +416,9 @@
     guardUnsaved('opening another', async () => {
       let res;
       try {
-        res = await fetch(`${PROJECTS_API}/p/${encodeURIComponent(name)}`, { cache: 'no-cache' });
+        // With the password the drawing itself comes down; without it a
+        // house that has a customer copy online gives that (the worker).
+        res = await fetch(`${PROJECTS_API}/p/${encodeURIComponent(name)}`, { cache: 'no-cache', headers: key() ? authed() : {} });
       } catch { box.hidden = false; show('open'); said(UNREACHABLE, true); return; }
       if (!res.ok) { box.hidden = false; show('open'); said(`Could not open ${name} (${res.status}).`, true); return; }
       const blob = await res.blob();

@@ -838,30 +838,35 @@
     $('drafter-ask-skip').addEventListener('click', () => done(''));
   }
 
+  // The customer copy of the house open here, as text: the open copy as it
+  // is, or the drawing locked with the pad code. null when there is no code
+  // or the drafter-email ask was closed.
+  async function lockedText() {
+    const L = window.DraftLockedCopy, M = window.DraftHouseMesh, P = window.DraftPrintModel;
+    const code = await showLockSave();
+    if (!code) return null;
+    if (state.lockedFile) return JSON.stringify(state.lockedFile);
+    const drafter = drafterNow();
+    if (!validEmail(drafter.email)) {
+      setStatus('Your email for EMAIL TO DRAFTER?');
+      const email = await askDrafterEmail();
+      if (email == null) { setStatus('Not saved.'); return null; }
+      drafter.email = email;
+    }
+    setStatus('Making the customer copy...');
+    const built = M.build(state.saved);
+    const print = {};
+    P.SCALES.forEach(sc => { print[sc.id] = M.build(state.saved, { print: { minFt: P.minFtAt(sc.ratio) } }); });
+    return L.lock({ saved: state.saved, built, print, code, drafter: { name: drafter.name, email: drafter.email } });
+  }
+
   let locking = false;
   async function saveLocked() {
     if (locking || !(state.faces && state.faces.length)) return null;
-    const L = window.DraftLockedCopy, M = window.DraftHouseMesh, P = window.DraftPrintModel;
     locking = true;
     try {
-      const code = await showLockSave();
-      if (!code) return null;
-      let text;
-      if (state.lockedFile) text = JSON.stringify(state.lockedFile);
-      else {
-        const drafter = drafterNow();
-        if (!validEmail(drafter.email)) {
-          setStatus('Your email for EMAIL TO DRAFTER?');
-          const email = await askDrafterEmail();
-          if (email == null) { setStatus('Not saved.'); return null; }
-          drafter.email = email;
-        }
-        setStatus('Saving the .draft...');
-        const built = M.build(state.saved);
-        const print = {};
-        P.SCALES.forEach(sc => { print[sc.id] = M.build(state.saved, { print: { minFt: P.minFtAt(sc.ratio) } }); });
-        text = await L.lock({ saved: state.saved, built, print, code, drafter: { name: drafter.name, email: drafter.email } });
-      }
+      const text = await lockedText();
+      if (text == null) return null;
       const base = String(state.name || 'house').replace(/\.(draft|json|zip)$/i, '').replace(/[\\/:*?"<>|]+/g, '-') || 'house';
       const file = { name: `${base}.draft`, mime: 'application/json', blob: new Blob([text], { type: 'application/json' }) };
       if (!await writeOut(file)) { setStatus('Not saved: the save was cancelled.'); return null; }
@@ -1124,6 +1129,13 @@
       if (e.origin !== location.origin || !e.data || e.data.type !== 'draft-viewer-drawing') return;
       try {
         loadDrawing(e.data.drawing, e.data.name || 'drawing');
+        // SAVE ONLINE in ROUGH-DRAFTER sent it (?share=NAME): its customer
+        // copy goes up beside the drawing (projects.js shareCopy).
+        const share = new URLSearchParams(location.search).get('share');
+        if (share && window.DraftViewerProjects) {
+          state.project = share;
+          window.DraftViewerProjects.shareCopy(share);
+        }
       } catch (err) {
         setStatus(`Could not build the drawing: ${err && err.message ? err.message : err}`, true);
         document.body.dataset.loaded = 'error';
@@ -1138,7 +1150,7 @@
     }
   }
 
-  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, houseMiddle, redraw, applyView, useFaces, mirror, exportFile, savePrint, saveLocked, showLockSave, drafterNow, validEmail, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
+  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, houseMiddle, redraw, applyView, useFaces, mirror, exportFile, savePrint, saveLocked, lockedText, showLockSave, drafterNow, validEmail, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
