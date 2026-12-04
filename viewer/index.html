@@ -135,6 +135,8 @@
       #extfin .pick small { font-size: 14px; opacity: 0.85; }
       #extfin .seg { display: flex; border: 1px solid rgba(255,255,255,0.25); border-radius: 6px; overflow: hidden; margin-bottom: 8px; }
       #extfin .seg button { flex: 1; border: 0; border-radius: 0; padding: 11px 4px; font-size: 15px; }
+      #extfin .seg button:disabled { opacity: 0.45; }
+      #extfin-order[hidden] { display: none; }
       #extfin .seg button.on, #extfin .mat.on { background: var(--chip-lit); color: var(--chip-lit-ink); }
       #extfin .head { font-size: 12px; letter-spacing: 0.14em; opacity: 0.75; margin: 6px 0 5px; border-bottom: 1px solid rgba(255,255,255,0.18); padding-bottom: 3px; }
       #extfin-mats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
@@ -564,6 +566,10 @@
             <button type="button" id="extfin-all">ALL</button>
           </div>
           <div id="extfin-split" hidden>
+            <div class="seg" role="group" aria-label="Level parts or upright strips">
+              <button type="button" id="extfin-level" class="on" title="Tap picks the level parts: above, beside, below the windows">LEVEL</button>
+              <button type="button" id="extfin-strips" title="Tap picks the upright strips: left and right of the windows, corner columns">STRIPS</button>
+            </div>
             <div class="head" id="extfin-split-head">SPLIT</div>
             <button type="button" id="extfin-split-add" title="Cut this wall level at a height: below and above each take their own finish">SPLIT AT HEIGHT</button>
             <div id="extfin-split-on" hidden>
@@ -571,6 +577,10 @@
               <input id="extfin-split-at" type="text" inputmode="text" autocomplete="off" aria-label="Height of the split" title="Type a height (3'6 or 42&quot;), or drag the red line on the house">
               <button type="button" id="extfin-split-up" title="Up an inch" aria-label="Up an inch">+</button>
               <button type="button" id="extfin-split-del" title="Join the two parts again">REMOVE SPLIT</button>
+            </div>
+            <div id="extfin-order" class="seg" role="group" aria-label="In front or behind" hidden>
+              <button type="button" id="extfin-fwd" title="In front of the parts it crosses">BRING FORWARD</button>
+              <button type="button" id="extfin-back" title="Behind the parts it crosses">SEND BACK</button>
             </div>
           </div>
           <div class="head" id="extfin-mats-head">MATERIAL</div>

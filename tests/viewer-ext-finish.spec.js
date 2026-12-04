@@ -52,7 +52,7 @@ test('tap a wall, change THIS PIECE, ALL of its finish, UNDO and RESET', async (
   const wall = pieces.find(q => q.cat === 'wall' && q.finish === 'siding_h' && pieces.filter(o => o.finish === 'siding_h').length > 1);
   await p.evaluate(id => DraftViewerExtFinish.select(id), wall.id);
   await expect(p.locator('#extfin-name')).toHaveText(wall.name);
-  await expect(p.locator('#extfin-all')).toHaveText(`ALL SIDING (${pieces.filter(o => o.cat === 'wall' && o.finish === 'siding_h').length})`);
+  await expect(p.locator('#extfin-all')).toHaveText(`ALL SIDING (${pieces.filter(o => o.cat === 'wall' && o.layer === 'level' && o.finish === 'siding_h').length})`);
   await p.click('#extfin-mats [data-material="brick"]');
   const one = await looks(p);
   const changedOne = one.map((l, i) => (l !== before[i] ? i : -1)).filter(i => i >= 0);
@@ -72,12 +72,14 @@ test('tap a wall, change THIS PIECE, ALL of its finish, UNDO and RESET', async (
   // ALL: every wall part still in siding goes stucco.
   await p.click('#extfin-all');
   await p.click('#extfin-mats [data-material="stucco"]');
-  const after = await p.evaluate(() => DraftViewerExtFinish.pieces());
+  // (The level parts: the upright strips keep their own, unpainted.)
+  const after = (await p.evaluate(() => DraftViewerExtFinish.pieces())).filter(q => q.layer !== 'upright');
+  const was = pieces.filter(q => q.layer !== 'upright');
   expect(after.filter(q => q.finish === 'siding_h')).toEqual([]);
   expect(after.filter(q => q.cat === 'wall' && q.finish === 'stucco').length)
-    .toBe(pieces.filter(q => q.cat === 'wall' && (q.finish === 'siding_h' || q.finish === 'stucco')).length);
+    .toBe(was.filter(q => q.cat === 'wall' && (q.finish === 'siding_h' || q.finish === 'stucco')).length);
   // Nothing else moved: roofs, doors and the other finishes are as drawn.
-  expect(after.filter(q => q.cat !== 'wall')).toEqual(pieces.filter(q => q.cat !== 'wall'));
+  expect(after.filter(q => q.cat !== 'wall')).toEqual(was.filter(q => q.cat !== 'wall'));
 
   // A roof colour.
   const roof = pieces.find(q => q.cat === 'roof');

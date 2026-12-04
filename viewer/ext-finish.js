@@ -28,7 +28,14 @@
 // can be 'colored' seperately"; "go ahead with everything"). A wall plane is
 // cut LEVEL at each window's head and sill (and a door's head) into PARTS --
 // ABOVE WINDOW, BESIDE WINDOW, BELOW WINDOW -- each tapped and changed on its
-// own. SPLIT AT HEIGHT adds a level line of the customer's own across the
+// own. STRIPS (jb, same day: "a vertical' paint thing like a switch ...
+// so he can create long strips up and down too"; "2 strips of 1 ft each
+// brick to make it look like a brick column on the corner"; "allow each
+// panel to be moved forward or back behind the other 'paint' surface"):
+// the same wall cut upright at its openings' sides, the switch says which
+// a tap picks; SPLIT AT DISTANCE adds an upright line from either end; where
+// a painted row and a painted strip cross the last painted is in front,
+// BRING FORWARD / SEND BACK change it. SPLIT AT HEIGHT adds a level line of the customer's own across the
 // wall (a stone wainscot at 3'-0"): - / + by the inch, typed, or dragged on
 // the house; REMOVE SPLIT joins the two again; with ALL on, every wall of
 // that finish splits at one height. The picked part is outlined round its
@@ -84,8 +91,9 @@
   let basePieces = [];      // the pieces as built: { key, cat, name, fids, finish0, plane? }
   let planes = new Map();   // wall plane key -> { key, n, u, floor, lo, hi, auto:[y], windows:[{lo,hi}] }
   // WHAT THE CUSTOMER HAS DONE: splits and looks, nothing else.
-  let splits = [];          // { id, grp, plane, h } h ft above the plane's floor
-  let looks = new Map();    // part key -> { finish?, colour? }
+  let splits = [];          // { id, grp, plane, h } h ft above the plane's floor, or { dir: 'v', end: 'L'|'R', d } from an end
+  let looks = new Map();    // part key -> { finish?, colour?, z } (z: in front of lower)
+  let modes = new Map();    // wall plane key -> 'upright' when taps pick its strips
   let nextSplit = 1;
   // WHAT IS ON SCREEN NOW, made from the two.
   let pieces = [];          // { id, key, cat, name, fids, finish0, plane?, lo?, hi?, loId?, hiId? }
@@ -126,21 +134,23 @@
     return ['FRONT', 'RIGHT', 'BACK', 'LEFT'][Math.floor(rel / 90)];
   }
 
-  // A face cut LEVEL at y: the part below (keepBelow) or above. Each corner
-  // carries what its edge (to the next corner) is: `seam` (not inked, as
-  // house-mesh blendSeams left it) and `cut` (the height, for an edge the
-  // cut made).
-  function clipY(pts, info, y, keepBelow) {
-    const inside = p => (keepBelow ? p.y <= y + 1e-6 : p.y >= y - 1e-6);
+  // A face cut at v along an axis -- 'y' (level, at a height) or 't'
+  // (upright, at a distance along the wall: R is the wall's right) -- the
+  // part below / left (keepBelow) or above / right. Each corner carries what
+  // its edge (to the next corner) is: `seam` (not inked, as house-mesh
+  // blendSeams left it) and `cut` ({ axis, v }, for an edge the cut made).
+  function clipBy(pts, info, axis, v, keepBelow, R) {
+    const at = p => (axis === 'y' ? p.y : p.x * R.x + p.z * R.z);
+    const inside = p => (keepBelow ? at(p) <= v + 1e-6 : at(p) >= v - 1e-6);
     let out = [], oi = [];
     for (let i = 0; i < pts.length; i += 1) {
       const a = pts[i], b = pts[(i + 1) % pts.length], ia = inside(a), ib = inside(b);
       if (ia) { out.push(a); oi.push(info[i]); }
       if (ia !== ib) {
-        const t = (y - a.y) / (b.y - a.y);
-        const x = { x: a.x + (b.x - a.x) * t, y, z: a.z + (b.z - a.z) * t };
+        const t = (v - at(a)) / (at(b) - at(a));
+        const x = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
         out.push(x);
-        oi.push(ia ? { seam: false, cut: y } : info[i]);
+        oi.push(ia ? { seam: false, cut: { axis, v } } : info[i]);
       }
     }
     // A corner twice over: the later says what its edge is.
@@ -159,7 +169,7 @@
   function build() {
     const v = V(), st = v.state;
     orig = []; kept = []; basePieces = []; planes = new Map();
-    splits = []; looks = new Map(); undo = []; picked = null; all = false; nextSplit = 1;
+    splits = []; looks = new Map(); modes = new Map(); undo = []; picked = null; all = false; nextSplit = 1;
     pieces = []; pieceOf = new Map(); srcOf = []; cutsOf = new Map(); outlineCache = null;
     const base = st.whole && st.whole.faces;
     if (!base) { $('extfin-open').disabled = true; return; }
@@ -247,34 +257,52 @@
       count.set(p.name, (count.get(p.name) || 0) + 1);
       p.name = `${p.name} ${count.get(p.name)}`;
     });
-    // EACH WALL PLANE: where it runs, its floor, and the level lines its
-    // windows give (the heads and sills, from the reveals: an upright face
-    // across the wall that starts or stops inside its height).
+    // EACH WALL PLANE: where it runs (t, feet along it to the right as seen
+    // from outside), its floor, and its openings (from the reveals: an
+    // upright face across the wall that starts or stops inside its height),
+    // whose heads and sills give the level lines and whose sides the upright.
     basePieces.filter(p => p.cat === 'wall').forEach(p => {
       const N = { x: p.n.x, y: 0, z: p.n.z };
       const nl = Math.hypot(N.x, N.z) || 1;
       N.x /= nl; N.z /= nl;
-      let lo = Infinity, hi = -Infinity;
+      const R = { x: N.z, y: 0, z: -N.x };
+      const T = q => q.x * R.x + q.z * R.z;
+      let lo = Infinity, hi = -Infinity, tlo = Infinity, thi = -Infinity, dsum = 0, dn = 0;
       const jambs = [];
       p.fids.forEach(fid => {
         const f = base[fid], m = normalOf(f.pts);
         const ys = f.pts.map(q => q.y);
-        if (Math.abs(dot(m, N)) > 0.9) { lo = Math.min(lo, ...ys); hi = Math.max(hi, ...ys); return; }
-        if (Math.abs(m.y) < 0.3 && Math.abs(dot(m, N)) < 0.3) jambs.push({ lo: Math.min(...ys), hi: Math.max(...ys) });
+        if (Math.abs(dot(m, N)) > 0.9) {
+          lo = Math.min(lo, ...ys); hi = Math.max(hi, ...ys);
+          f.pts.forEach(q => { const t = T(q); tlo = Math.min(tlo, t); thi = Math.max(thi, t); dsum += dot(q, N); dn += 1; });
+          return;
+        }
+        if (Math.abs(m.y) < 0.3 && Math.abs(dot(m, N)) < 0.3) {
+          jambs.push({ lo: Math.min(...ys), hi: Math.max(...ys), t: f.pts.reduce((s, q) => s + T(q), 0) / f.pts.length });
+        }
       });
-      if (!(hi - lo > 0.1)) return;
+      if (!(hi - lo > 0.1) || !(thi - tlo > 0.1)) return;
       const auto = [];
       const addAuto = y => { if (y > lo + NEAR && y < hi - NEAR && !auto.some(a => Math.abs(a - y) < NEAR)) auto.push(y); };
-      const windows = [];
+      const groups = [];
       jambs.forEach(j => {
         const inside = j.lo > lo + NEAR || j.hi < hi - NEAR;
         if (!inside || !(j.hi - j.lo > 0.3)) return;
         addAuto(j.lo); addAuto(j.hi);
-        if (!windows.some(w => Math.abs(w.lo - j.lo) < NEAR && Math.abs(w.hi - j.hi) < NEAR)) windows.push({ lo: j.lo, hi: j.hi });
+        let g = groups.find(w => Math.abs(w.lo - j.lo) < NEAR && Math.abs(w.hi - j.hi) < NEAR);
+        if (!g) { g = { lo: j.lo, hi: j.hi, ts: [] }; groups.push(g); }
+        if (!g.ts.some(t => Math.abs(t - j.t) < 0.05)) g.ts.push(j.t);
+      });
+      // Openings of one height side by side: their sides two by two.
+      const windows = [];
+      groups.forEach(g => {
+        const ts = g.ts.sort((a, b) => a - b);
+        if (ts.length < 2) { windows.push({ lo: g.lo, hi: g.hi, t0: ts[0] - 0.01, t1: ts[0] + 0.01 }); return; }
+        for (let k = 0; k + 1 < ts.length; k += 2) windows.push({ lo: g.lo, hi: g.hi, t0: ts[k], t1: ts[k + 1] });
       });
       auto.sort((a, b) => a - b);
       const floor = floorOf.has(p.group) ? floorOf.get(p.group) : null;
-      const plane = { key: p.key, n: N, u: { x: -N.z, y: 0, z: N.x }, floor, lo, hi, auto, windows, name: p.name };
+      const plane = { key: p.key, n: N, r: R, floor, lo, hi, tlo, thi, depth: dn ? dsum / dn : 0, auto, windows, name: p.name };
       planes.set(p.key, plane);
       p.plane = plane;
     });
@@ -289,46 +317,125 @@
   }
 
   // ── THE PARTS ON SCREEN: the house as built, cut and dressed ────────────
-  const splitY = s => {
-    const pl = planes.get(s.plane);
-    return pl ? ref(pl) + s.h : NaN;
-  };
+  //
+  // A wall plane is cut both ways, into a grid: LEVEL at its level lines
+  // (openings' heads and sills, the customer's heights) and UPRIGHT at its
+  // upright lines (openings' sides, the customer's distances). It has two
+  // sets of parts over the one grid: LEVEL parts (rows: ABOVE / BESIDE /
+  // BELOW WINDOW) and UPRIGHT parts (STRIP: columns, the window's column in
+  // two, above and below it). Each part can be painted; where a painted row
+  // and a painted strip cross, the one in front shows (jb, 4 Dec 2026:
+  // "allow each panel to be moved forward or back behind the other 'paint'
+  // surface"): the last painted is in front, BRING FORWARD / SEND BACK
+  // change it.
   const ref = pl => (Number.isFinite(pl.floor) ? pl.floor : pl.lo);
-  // Each wall plane's level lines, low to high, with what each is.
-  function linesOf(pl) {
-    const out = [{ y: pl.lo, id: 'b' }];
-    pl.auto.forEach(y => out.push({ y, id: `w${Math.round(y * 96)}` }));
-    splits.filter(s => s.plane === pl.key).forEach(s => {
-      const y = splitY(s);
-      if (y > pl.lo + NEAR && y < pl.hi - NEAR) out.push({ y, id: `s${s.id}` });
-    });
-    out.push({ y: pl.hi, id: 't' });
-    out.sort((a, b) => a.y - b.y);
-    // Two lines on one spot: the customer's own wins (it can be moved off).
+  // Where a customer's line is: a height (level) or a distance along the
+  // wall from its left or right end (upright), as seen from outside.
+  const splitAt = s => {
+    const pl = planes.get(s.plane);
+    if (!pl) return NaN;
+    if (s.dir === 'v') return s.end === 'R' ? pl.thi - s.d : pl.tlo + s.d;
+    return ref(pl) + s.h;
+  };
+  const valOf = s => (s.dir === 'v' ? s.d : s.h);
+  // Lines along an axis, low to high, ends first and last; two on one spot
+  // are one (the customer's own wins: it can be moved off).
+  function tidy(out) {
+    out.sort((a, b) => a.v - b.v);
     const keep = [];
     out.forEach(l => {
       const last = keep[keep.length - 1];
-      if (last && Math.abs(l.y - last.y) < NEAR) {
-        if (l.id[0] === 's' && last.id !== 'b') keep[keep.length - 1] = l;
-        else if (l.id === 't') keep[keep.length - 1] = l;
+      if (last && Math.abs(l.v - last.v) < NEAR) {
+        if (l.end) keep[keep.length - 1] = l;
+        else if (l.id[0] === 's' && !last.end) keep[keep.length - 1] = l;
         return;
       }
       keep.push(l);
     });
     return keep;
   }
+  function linesOf(pl) {
+    const out = [{ v: pl.lo, id: 'b' }, { v: pl.hi, id: 't', end: true }];
+    pl.auto.forEach(y => out.push({ v: y, id: `w${Math.round(y * 96)}` }));
+    splits.filter(s => s.plane === pl.key && s.dir !== 'v').forEach(s => {
+      const y = splitAt(s);
+      if (y > pl.lo + NEAR && y < pl.hi - NEAR) out.push({ v: y, id: `s${s.id}` });
+    });
+    const keep = tidy(out);
+    keep[0].end = true;
+    return keep;
+  }
+  function colsOf(pl) {
+    const out = [{ v: pl.tlo, id: 'L' }, { v: pl.thi, id: 'R', end: true }];
+    pl.windows.forEach(w => [w.t0, w.t1].forEach(t => {
+      if (t > pl.tlo + NEAR && t < pl.thi - NEAR) out.push({ v: t, id: `j${Math.round(t * 96)}` });
+    }));
+    splits.filter(s => s.plane === pl.key && s.dir === 'v').forEach(s => {
+      const t = splitAt(s);
+      if (t > pl.tlo + NEAR && t < pl.thi - NEAR) out.push({ v: t, id: `s${s.id}` });
+    });
+    const keep = tidy(out);
+    keep[0].end = true;
+    return keep;
+  }
+  const indexIn = (lines, v) => {
+    for (let k = 0; k + 2 < lines.length; k += 1) if (v < lines[k + 1].v) return k;
+    return Math.max(0, lines.length - 2);
+  };
 
-  // A row's name from the openings beside it: a door stands on the floor.
+  // A door stands on the floor.
+  const isDoor = (pl, w) => w.lo < ref(pl) + 0.5;
+  // A row's name from the openings beside it.
   function rowLabel(pl, lo, hi) {
     const mid = (lo + hi) / 2;
     if (!pl.windows.length) return null;
-    const door = w => w.lo < ref(pl) + 0.5;
-    const word = pl.windows.every(door) ? 'DOOR' : 'WINDOW';
-    if (pl.windows.some(w => mid > w.lo && mid < w.hi)) return `BESIDE ${pl.windows.filter(w => mid > w.lo && mid < w.hi).every(door) ? 'DOOR' : 'WINDOW'}`;
+    const word = pl.windows.every(w => isDoor(pl, w)) ? 'DOOR' : 'WINDOW';
+    const by = pl.windows.filter(w => mid > w.lo && mid < w.hi);
+    if (by.length) return `BESIDE ${by.every(w => isDoor(pl, w)) ? 'DOOR' : 'WINDOW'}`;
     if (pl.windows.every(w => mid >= w.hi)) return `ABOVE ${word}`;
     if (pl.windows.every(w => mid <= w.lo)) return `BELOW ${word}`;
     return 'BETWEEN WINDOWS';
   }
+  // The openings in a strip (by its middle), and the heights that cut it.
+  const openingsIn = (pl, t0, t1) => pl.windows.filter(w => (t0 + t1) / 2 > w.t0 && (t0 + t1) / 2 < w.t1);
+  function subEdges(pl, t0, t1) {
+    const ys = [];
+    openingsIn(pl, t0, t1).forEach(w => [w.lo, w.hi].forEach(y => { if (!ys.some(o => Math.abs(o - y) < NEAR)) ys.push(y); }));
+    return ys.sort((a, b) => a - b);
+  }
+  const subAt = (edges, y) => edges.filter(e => y > e + 1e-6).length;
+  // A strip's name from the openings beside it, or in it (above, below).
+  function colLabel(pl, t0, t1, sub, edges) {
+    if (!pl.windows.length) return null;
+    const mid = (t0 + t1) / 2;
+    const word = ws => (ws.length && ws.every(w => isDoor(pl, w)) ? 'DOOR' : 'WINDOW');
+    const inn = openingsIn(pl, t0, t1);
+    if (inn.length) {
+      if (sub === 0) return `BELOW ${word(inn)}`;
+      if (sub === edges.length) return `ABOVE ${word(inn)}`;
+      return sub % 2 ? word(inn) : 'BETWEEN WINDOWS';
+    }
+    if (pl.windows.every(w => mid <= w.t0)) return `LEFT OF ${word(pl.windows)}`;
+    if (pl.windows.every(w => mid >= w.t1)) return `RIGHT OF ${word(pl.windows)}`;
+    return 'BETWEEN WINDOWS';
+  }
+  // Several of one name: LOWER / UPPER (LEFT / RIGHT), or numbered.
+  function numbered(labels, two, three) {
+    const group = new Map();
+    labels.forEach((l, i) => { const g = l || ''; if (!group.has(g)) group.set(g, []); group.get(g).push(i); });
+    const names = labels.slice();
+    group.forEach((idx, l) => {
+      if (idx.length === 1) return;
+      idx.forEach((i, k) => {
+        const tag = idx.length === 2 ? two[k] : idx.length === 3 ? three[k] : `${k + 1}`;
+        names[i] = l ? `${l} · ${tag}` : tag;
+      });
+    });
+    return names;
+  }
+
+  let uprightOf = new Map(); // fid -> the UPRIGHT part its cell is in
+  let cellOf = new Map();    // fid -> { pl, r, c }
 
   // prev: the parts as they were (to carry each look on to the parts made
   // from it); null when the house is new.
@@ -338,7 +445,7 @@
     const faces = orig.slice();
     srcOf = orig.map((f, i) => i);
     cutsOf = new Map();
-    const made = new Map(); // fid -> part key
+    cellOf = new Map();
     const newPieces = [];
     basePieces.forEach(bp => {
       const pl = bp.plane;
@@ -351,31 +458,32 @@
         newPieces.push(p);
         return;
       }
-      const lines = linesOf(pl);
-      pl.lines = lines;
-      const rows = [];
-      for (let k = 0; k + 1 < lines.length; k += 1) {
-        rows.push({ lo: lines[k].y, hi: lines[k + 1].y, loId: lines[k].id, hiId: lines[k + 1].id, fids: [] });
-      }
-      const rowAt = y => {
-        for (let k = 0; k < rows.length; k += 1) if (y < rows[k].hi) return rows[k];
-        return rows[rows.length - 1];
+      const rows = linesOf(pl), cols = colsOf(pl);
+      pl.rows = rows; pl.cols = cols;
+      const T = q => q.x * pl.r.x + q.z * pl.r.z;
+      const rowCut = rows.slice(1, -1).map(l => l.v), colCut = cols.slice(1, -1).map(l => l.v);
+      const cutAll = (list, axis, vals) => {
+        const out = [];
+        list.forEach(fr => {
+          let pts = fr.pts, info = fr.info, n = 0;
+          const cs = pts.map(q => (axis === 'y' ? q.y : T(q)));
+          const a0 = Math.min(...cs), a1 = Math.max(...cs);
+          vals.forEach(val => {
+            if (!(val > a0 + 1e-4 && val < a1 - 1e-4) || pts.length < 3) return;
+            const below = clipBy(pts, info, axis, val, true, pl.r), above = clipBy(pts, info, axis, val, false, pl.r);
+            if (below.pts.length >= 3 && normalOf(below.pts).area > 1e-6) { out.push(below); n += 1; }
+            pts = above.pts; info = above.info;
+          });
+          if (pts.length >= 3 && (!n || normalOf(pts).area > 1e-6)) out.push({ pts, info });
+          else if (!n) out.push(fr);
+        });
+        return out;
       };
-      const cutYs = lines.slice(1, -1).map(l => l.y);
+      const cells = [];
       bp.fids.forEach(fid => {
         const f = orig[fid], k = kept[fid];
-        let pts = k.pts, info = pts.map((q, i) => ({ seam: !!(k.seams && k.seams[i]), cut: null }));
-        const frags = [];
-        const ys = pts.map(q => q.y);
-        const fy0 = Math.min(...ys), fy1 = Math.max(...ys);
-        cutYs.forEach(y => {
-          if (!(y > fy0 + 1e-4 && y < fy1 - 1e-4) || !pts.length) return;
-          const below = clipY(pts, info, y, true), above = clipY(pts, info, y, false);
-          if (below.pts.length >= 3 && normalOf(below.pts).area > 1e-6) frags.push(below);
-          pts = above.pts; info = above.info;
-        });
-        if (pts.length >= 3 && (!frags.length || normalOf(pts).area > 1e-6)) frags.push({ pts, info });
-        if (!frags.length) frags.push({ pts: k.pts, info: k.pts.map((q, i) => ({ seam: !!(k.seams && k.seams[i]), cut: null })) });
+        const info0 = k.pts.map((q, i) => ({ seam: !!(k.seams && k.seams[i]), cut: null }));
+        const frags = cutAll(cutAll([{ pts: k.pts, info: info0 }], 'y', rowCut), 't', colCut);
         frags.forEach((fr, n) => {
           // A face left whole is the face as built; a cut one is new pieces,
           // the face as built kept as it was (the house built is not cut).
@@ -386,56 +494,100 @@
           const seams = fr.info.map(x => !!x.seam);
           if (seams.some(Boolean)) face.seams = seams; else delete face.seams;
           const cuts = [];
-          fr.info.forEach((x, i) => { if (x.cut != null) cuts.push({ i, y: x.cut }); });
+          fr.info.forEach((x, i) => { if (x.cut) cuts.push({ i, axis: x.cut.axis, v: x.cut.v }); });
           if (cuts.length) cutsOf.set(face.fid, cuts);
-          // Which row: by its middle; a level face (a head, a sill) goes
-          // with the wall it is the underside or the top of.
+          // Which cell: by its middle; a face across the wall (a head, a
+          // sill, a jamb) goes with the wall it is the edge of.
           const m = normalOf(fr.pts), c = centroid(fr.pts);
-          rowAt(c.y - m.y * 0.01).fids.push(face.fid);
+          const r = indexIn(rows, c.y - m.y * 0.01), col = indexIn(cols, T(c) - (m.x * pl.r.x + m.z * pl.r.z) * 0.01);
+          cellOf.set(face.fid, { pl, r, c: col });
+          cells.push({ fid: face.fid, r, c: col });
         });
       });
-      const live = rows.filter(r => r.fids.length);
-      const labels = live.map(r => rowLabel(pl, r.lo, r.hi));
-      // Several rows of one name: LOWER / UPPER, or numbered from the bottom.
-      const plain = ['LOWER', 'UPPER'], three = ['LOWER', 'MIDDLE', 'UPPER'];
-      const group = new Map();
-      labels.forEach((l, i) => { const g = l || ''; if (!group.has(g)) group.set(g, []); group.get(g).push(i); });
-      const names = labels.slice();
-      group.forEach((idx, l) => {
-        if (idx.length === 1) return;
-        idx.forEach((i, k) => {
-          const tag = idx.length === 2 ? plain[k] : idx.length === 3 ? three[k] : `${k + 1}`;
-          names[i] = l ? `${l} · ${tag}` : (idx.length <= 3 ? tag : `BAND ${tag}`);
-        });
+      // LEVEL parts: the rows.
+      const liveRows = [...new Set(cells.map(x => x.r))].sort((a, b) => a - b);
+      const rowNames = numbered(liveRows.map(r => rowLabel(pl, rows[r].v, rows[r + 1].v)), ['LOWER', 'UPPER'], ['LOWER', 'MIDDLE', 'UPPER']);
+      pl.rowPart = new Map();
+      liveRows.forEach((r, i) => {
+        const key = `${pl.key}#${rows[r].id}~${rows[r + 1].id}`;
+        const p = { key, cat: 'wall', layer: 'level', name: liveRows.length > 1 && rowNames[i] ? `${bp.name} · ${rowNames[i]}` : bp.name,
+          finish0: bp.finish0, fids: cells.filter(x => x.r === r).map(x => x.fid), plane: pl,
+          lo: rows[r].v, hi: rows[r + 1].v, loId: rows[r].id, hiId: rows[r + 1].id,
+          region: { y0: rows[r].v, y1: rows[r + 1].v, t0: pl.tlo, t1: pl.thi } };
+        pl.rowPart.set(r, p);
+        newPieces.push(p);
       });
-      live.forEach((r, i) => {
-        const key = `${pl.key}#${r.loId}~${r.hiId}`;
-        newPieces.push({ key, cat: 'wall', name: live.length > 1 && names[i] ? `${bp.name} · ${names[i]}` : bp.name,
-          finish0: bp.finish0, fids: r.fids, plane: pl, lo: r.lo, hi: r.hi, loId: r.loId, hiId: r.hiId });
-        r.fids.forEach(fid => made.set(fid, key));
+      // UPRIGHT parts: the strips, the one with an opening in it in two.
+      pl.edgesOf = new Map();
+      const subOfCell = (r, c) => {
+        if (!pl.edgesOf.has(c)) pl.edgesOf.set(c, subEdges(pl, cols[c].v, cols[c + 1].v));
+        return subAt(pl.edgesOf.get(c), (rows[r].v + rows[r + 1].v) / 2);
+      };
+      const strips = new Map();
+      cells.forEach(x => {
+        const sub = subOfCell(x.r, x.c);
+        const k = `${x.c}|${sub}`;
+        if (!strips.has(k)) strips.set(k, { c: x.c, sub, fids: [] });
+        strips.get(k).fids.push(x.fid);
       });
+      const list = [...strips.values()].sort((a, b) => a.c - b.c || a.sub - b.sub);
+      const labels = list.map(s => colLabel(pl, cols[s.c].v, cols[s.c + 1].v, s.sub, pl.edgesOf.get(s.c)));
+      const names = numbered(labels, ['LEFT', 'RIGHT'], ['1', '2', '3']);
+      pl.stripPart = new Map();
+      list.forEach((s, i) => {
+        const edges = pl.edgesOf.get(s.c);
+        const key = `${pl.key}|${cols[s.c].id}~${cols[s.c + 1].id}|${s.sub}`;
+        const p = { key, cat: 'wall', layer: 'upright', name: `${bp.name} · STRIP${names[i] ? ` · ${names[i]}` : list.length > 1 ? ` ${i + 1}` : ''}`,
+          finish0: bp.finish0, fids: s.fids, plane: pl, sub: s.sub, cLoId: cols[s.c].id, cHiId: cols[s.c + 1].id,
+          region: { t0: cols[s.c].v, t1: cols[s.c + 1].v, y0: s.sub ? edges[s.sub - 1] : pl.lo, y1: s.sub < edges.length ? edges[s.sub] : pl.hi } };
+        p.lo = p.region.y0; p.hi = p.region.y1;
+        pl.stripPart.set(`${s.c}|${s.sub}`, p);
+        newPieces.push(p);
+      });
+      pl.subOfCell = subOfCell;
     });
-    // Each part takes the look of the part it came from.
+    // Each part keeps its look, or takes the look of the part it came from.
     if (prev) {
       const next = new Map();
       newPieces.forEach(p => {
         if (looks.has(p.key)) { next.set(p.key, looks.get(p.key)); return; }
         if (!p.plane) return;
-        const olds = prev.filter(o => o.plane === p.plane);
-        const mid = (p.lo + p.hi) / 2;
-        const from = (p.hiId[0] === 's' && olds.find(o => o.hiId === p.hiId))
-          || (p.loId[0] === 's' && olds.find(o => o.loId === p.loId))
-          || olds.find(o => mid >= o.lo && mid < o.hi);
+        const cy = (p.region.y0 + p.region.y1) / 2, ct = (p.region.t0 + p.region.t1) / 2;
+        const from = prev.find(o => o.plane === p.plane && o.layer === p.layer
+          && cy >= o.region.y0 && cy < o.region.y1 && ct >= o.region.t0 && ct < o.region.t1);
         if (from && looks.has(from.key)) next.set(p.key, { ...looks.get(from.key) });
       });
       looks = next;
     }
+    // Names stay one of a kind.
+    const seen = new Map();
+    newPieces.forEach(p => {
+      const n = (seen.get(p.name) || 0) + 1;
+      seen.set(p.name, n);
+      if (n > 1) p.name = `${p.name} (${n})`;
+    });
     pieces = newPieces.map((p, id) => ({ ...p, id }));
     pieceOf = new Map();
-    pieces.forEach(p => p.fids.forEach(fid => pieceOf.set(fid, p)));
+    uprightOf = new Map();
+    pieces.forEach(p => p.fids.forEach(fid => (p.layer === 'upright' ? uprightOf : pieceOf).set(fid, p)));
+    planes.forEach(pl => {
+      if (!pl.rowPart) return;
+      pl.rowPart.forEach((p, r) => pl.rowPart.set(r, pieces.find(q => q.key === p.key)));
+      pl.stripPart.forEach((p, k) => pl.stripPart.set(k, pieces.find(q => q.key === p.key)));
+    });
     st.whole.faces = faces;
     outlineCache = null;
     dress();
+  }
+
+  // A part's paint, when it has some.
+  const paintOf = p => { const l = p && looks.get(p.key); return l && (l.finish || l.colour) ? l : null; };
+  // What shows on a cell of a wall: the painted part in front, of its row
+  // and its strip; null when neither is painted.
+  function cellLook(pl, r, c) {
+    const a = paintOf(pl.rowPart.get(r)), b = paintOf(pl.stripPart.get(`${c}|${pl.subOfCell(r, c)}`));
+    if (a && b) return (b.z || 0) >= (a.z || 0) ? b : a;
+    return a || b;
   }
 
   // The looks on the faces: as built, then each part's own.
@@ -443,45 +595,49 @@
     const faces = V().state.whole.faces;
     faces.forEach((f, fid) => {
       const k = kept[srcOf[fid]];
-      if (!k || !pieceOf.has(fid)) return;
+      if (!k || !(pieceOf.has(fid) || uprightOf.has(fid))) return;
       f.finish = k.finish; f.colour = k.colour ? k.colour.slice() : k.colour; f.tex = k.tex;
       if (f.finish === undefined) delete f.finish;
       if (f.tex === undefined) delete f.tex;
     });
+    const wear = (f, look, wall) => {
+      if (look.finish && wall && look.finish !== finishId(f)) { f.finish = look.finish; f.tex = texFor(f); }
+      if (look.colour) f.colour = rgbOf(look.colour);
+    };
     pieces.forEach(p => {
-      const look = looks.get(p.key);
-      if (!look) return;
-      p.fids.forEach(fid => {
-        const f = faces[fid];
-        if (look.finish && p.cat === 'wall' && look.finish !== finishId(f)) { f.finish = look.finish; f.tex = texFor(f); }
-        if (look.colour) f.colour = rgbOf(look.colour);
-      });
+      if (p.plane) return;
+      const look = paintOf(p);
+      if (look) p.fids.forEach(fid => wear(faces[fid], look, p.cat === 'wall'));
     });
-    // A cut line is inked only where the two parts look different.
-    const lookOf = fid => { const f = faces[fid]; return `${finishId(f) || ''}|${(f.colour || []).join(',')}`; };
-    const byLine = new Map();
-    pieces.forEach(p => {
-      if (!p.plane || !p.fids.length) return;
-      byLine.set(`${p.plane.key}@lo${p.loId}`, lookOf(p.fids[0]));
-      byLine.set(`${p.plane.key}@hi${p.hiId}`, lookOf(p.fids[0]));
+    cellOf.forEach(({ pl, r, c }, fid) => {
+      const look = cellLook(pl, r, c);
+      if (look) wear(faces[fid], look, true);
     });
+    // A cut line is inked only where the cells either side look different.
+    const sig = l => (l ? `${l.finish || ''}|${l.colour || ''}` : '');
     cutsOf.forEach((cuts, fid) => {
-      const p = pieceOf.get(fid);
-      if (!p || !p.plane) return;
+      const cell = cellOf.get(fid);
+      if (!cell) return;
+      const { pl, r, c } = cell;
       const f = faces[fid];
       const seams = f.pts.map((q, i) => !!(f.seams && f.seams[i]));
-      cuts.forEach(({ i, y }) => {
-        const line = (p.plane.lines || []).find(l => Math.abs(l.y - y) < 1e-6);
-        const below = line && byLine.get(`${p.plane.key}@hi${line.id}`), above = line && byLine.get(`${p.plane.key}@lo${line.id}`);
-        seams[i] = !!line && below === above;
+      cuts.forEach(({ i, axis, v }) => {
+        let r2 = r, c2 = c;
+        if (axis === 'y') r2 = Math.abs(pl.rows[r + 1].v - v) < 1e-6 ? r + 1 : r - 1;
+        else c2 = Math.abs(pl.cols[c + 1].v - v) < 1e-6 ? c + 1 : c - 1;
+        const ok = r2 >= 0 && r2 + 1 < pl.rows.length && c2 >= 0 && c2 + 1 < pl.cols.length;
+        seams[i] = ok && sig(cellLook(pl, r, c)) === sig(cellLook(pl, r2, c2));
       });
       if (seams.some(Boolean)) f.seams = seams; else delete f.seams;
     });
   }
 
   const faceOf = fid => V().state.whole.faces[fid];
-  const nowFinish = p => finishId(faceOf(p.fids[0])) || null;
-  const nowColour = p => hex(faceOf(p.fids[0]).colour || [200, 200, 200]);
+  // A part's own finish and colour: its paint, or as built.
+  const builtOf = p => kept[srcOf[p.fids[0]]];
+  const builtFinish = p => { const k = builtOf(p), f = faceOf(p.fids[0]); return typeof k.finish === 'string' ? k.finish : typeof f.wears === 'string' ? f.wears : null; };
+  const nowFinish = p => { const l = paintOf(p); return (l && l.finish) || builtFinish(p); };
+  const nowColour = p => { const l = paintOf(p); return (l && l.colour) || hex(builtOf(p).colour || [200, 200, 200]); };
   const materialOf = id => MATERIALS.find(m => m.id === id) || null;
   const finishLabel = id => {
     const m = materialOf(id);
@@ -489,12 +645,13 @@
     const f = id && WT() && WT().finishById ? WT().finishById(id) : null;
     return f && f.label ? String(f.label).toUpperCase() : 'FINISH';
   };
-  // The parts ALL reaches: walls of the same finish as it stands now, or
-  // every part of the kind.
+  const layerOf = p => p.layer || 'level';
+  // The parts ALL reaches: walls of the same finish as it stands now (rows
+  // with rows, strips with strips), or every part of the kind.
   function family(p) {
     if (p.cat !== 'wall') return pieces.filter(q => q.cat === p.cat);
     const id = nowFinish(p);
-    return pieces.filter(q => q.cat === 'wall' && nowFinish(q) === id);
+    return pieces.filter(q => q.cat === 'wall' && layerOf(q) === layerOf(p) && nowFinish(q) === id);
   }
   const targets = () => (picked ? (all ? family(picked) : [picked]) : []);
 
@@ -507,23 +664,49 @@
     return { ax: { x: -n.z / l, z: n.x / l }, ox: f.pts[0].x, oz: f.pts[0].z };
   }
 
+  const zTop = () => Math.max(0, ...[...looks.values()].map(l => l.z || 0));
+  const zLow = () => Math.min(0, ...[...looks.values()].map(l => l.z || 0));
   const snapshot = () => ({ splits: splits.map(s => ({ ...s })), looks: new Map([...looks].map(([k, o]) => [k, { ...o }])),
     picked: picked ? picked.key : null });
   function remember() { undo.push(snapshot()); }
   function reselect(key) { picked = key ? pieces.find(p => p.key === key) || null : null; }
 
+  // The last painted goes in front.
   function apply(change) {
     const list = targets();
     if (!list.length) return;
     remember();
+    const z = zTop() + 1;
     list.forEach(p => {
       const look = { ...(looks.get(p.key) || {}) };
       if (change.finish && p.cat === 'wall') look.finish = change.finish;
       if (change.colour) look.colour = change.colour;
+      look.z = z;
       looks.set(p.key, look);
     });
     dress();
     changed();
+  }
+
+  // BRING FORWARD / SEND BACK: in front of, or behind, every part it crosses.
+  function order(front) {
+    const list = targets().filter(p => p.plane && paintOf(p));
+    if (!list.length) return;
+    remember();
+    const z = front ? zTop() + 1 : zLow() - 1;
+    list.forEach(p => looks.set(p.key, { ...looks.get(p.key), z }));
+    dress();
+    changed();
+  }
+  // Is the picked part in front where it crosses a painted part?
+  function inFront(p) {
+    const me = paintOf(p);
+    if (!me || !p.plane) return null;
+    const other = pieces.filter(q => q.plane === p.plane && layerOf(q) !== layerOf(p) && paintOf(q)
+      && q.region.y0 < p.region.y1 && q.region.y1 > p.region.y0 && q.region.t0 < p.region.t1 && q.region.t1 > p.region.t0);
+    if (!other.length) return null;
+    const mine = me.z || 0;
+    return other.every(q => (layerOf(p) === 'upright' ? mine >= (paintOf(q).z || 0) : mine > (paintOf(q).z || 0)));
   }
 
   function restore(snap) {
@@ -559,103 +742,173 @@
     window.dispatchEvent(new Event('draft-viewer-finishes'));
   }
 
-  // What differs from the house as drawn, face by face (for saving later).
-  // With splits, the faces are those the splits make: choices() keeps both.
+  // What differs from the house as drawn, face by face.
   function edits() {
     const out = [];
     V().state.whole.faces.forEach((f, fid) => {
       const k = kept[srcOf[fid]];
-      if (!k || !pieceOf.has(fid)) return;
+      if (!k || !(pieceOf.has(fid) || uprightOf.has(fid))) return;
       const c0 = k.colour ? hex(k.colour) : '', c1 = f.colour ? hex(f.colour) : '';
       if (f.finish !== k.finish || c0 !== c1) out.push({ fid, finish: finishId(f), colour: c1 });
     });
     return out;
   }
-  // The customer's choices to keep: the splits, then the looks face by face
-  // on the faces those splits make.
-  const choices = () => ({ splits: splits.map(s => ({ plane: s.plane, h: s.h, grp: s.grp })), edits: edits() });
+  // The customer's choices to keep: the lines, then each part's paint (and
+  // the faces as they came out, for a copy saved before parts had keys).
+  const choices = () => ({
+    splits: splits.map(s => (s.dir === 'v' ? { id: s.id, plane: s.plane, dir: 'v', end: s.end, d: s.d, grp: s.grp }
+      : { id: s.id, plane: s.plane, h: s.h, grp: s.grp })),
+    looks: [...looks].filter(([, l]) => l.finish || l.colour).map(([key, l]) => ({ key, ...l })),
+    edits: edits(),
+  });
+  const okColour = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
   function restoreChoices(c, opts = {}) {
     if (!c || !orig.length) return;
     splits = []; looks = new Map(); nextSplit = 1;
+    const ids = new Set();
     (Array.isArray(c.splits) ? c.splits : []).forEach(s => {
-      if (!s || !planes.has(s.plane) || !Number.isFinite(s.h)) return;
-      splits.push({ id: nextSplit++, grp: Number.isFinite(s.grp) ? s.grp : nextSplit, plane: s.plane, h: s.h });
+      if (!s || !planes.has(s.plane)) return;
+      const id = Number.isInteger(s.id) && s.id > 0 && !ids.has(s.id) ? s.id : null;
+      const v = s.dir === 'v';
+      if (!Number.isFinite(v ? s.d : s.h)) return;
+      const one = v ? { id, plane: s.plane, dir: 'v', end: s.end === 'R' ? 'R' : 'L', d: s.d } : { id, plane: s.plane, h: s.h };
+      one.grp = Number.isFinite(s.grp) ? s.grp : 0;
+      splits.push(one);
+      if (id) ids.add(id);
     });
+    nextSplit = Math.max(0, ...ids) + 1;
+    splits.forEach(s => { if (!s.id) s.id = nextSplit++; if (!s.grp) s.grp = s.id; });
+    nextSplit = Math.max(nextSplit, ...splits.map(s => s.grp + 1));
     rebuild(null);
-    const faces = V().state.whole.faces;
-    (Array.isArray(c.edits) ? c.edits : []).forEach(e => {
-      const p = e && Number.isInteger(e.fid) ? pieceOf.get(e.fid) : null;
-      if (!p || looks.has(p.key)) return;
-      const look = {};
-      if (typeof e.finish === 'string' && p.cat === 'wall' && materialOf(e.finish) && e.finish !== finishId(faces[e.fid])) look.finish = e.finish;
-      if (typeof e.colour === 'string' && /^#[0-9a-f]{6}$/i.test(e.colour)) look.colour = e.colour.toLowerCase();
-      if (look.finish || look.colour) looks.set(p.key, look);
-    });
+    const keys = new Set(pieces.map(p => p.key));
+    if (Array.isArray(c.looks)) {
+      c.looks.forEach(l => {
+        if (!l || !keys.has(l.key)) return;
+        const p = pieces.find(q => q.key === l.key);
+        const look = {};
+        if (typeof l.finish === 'string' && p.cat === 'wall' && materialOf(l.finish)) look.finish = l.finish;
+        if (okColour(l.colour)) look.colour = l.colour.toLowerCase();
+        if (Number.isFinite(l.z)) look.z = l.z;
+        if (look.finish || look.colour) looks.set(l.key, look);
+      });
+    } else {
+      const faces = V().state.whole.faces;
+      (Array.isArray(c.edits) ? c.edits : []).forEach(e => {
+        const p = e && Number.isInteger(e.fid) ? pieceOf.get(e.fid) : null;
+        if (!p || looks.has(p.key)) return;
+        const look = {};
+        if (typeof e.finish === 'string' && p.cat === 'wall' && materialOf(e.finish) && e.finish !== finishId(faces[e.fid])) look.finish = e.finish;
+        if (okColour(e.colour)) look.colour = e.colour.toLowerCase();
+        if (look.finish || look.colour) looks.set(p.key, look);
+      });
+    }
     dress();
     if (opts.quiet) return;
     V().useFaces();
     paint();
   }
 
-  // ── SPLIT AT HEIGHT ─────────────────────────────────────────────────────
-  // The customer's line on the picked part: its top if that is one, else
-  // its bottom.
+  // ── SPLIT AT HEIGHT / SPLIT AT DISTANCE ─────────────────────────────────
+  // The customer's line on the picked part: a row's top or bottom, a
+  // strip's right or left side.
+  const upright = p => layerOf(p) === 'upright';
   function activeSplit() {
     if (!picked || !picked.plane) return null;
-    const id = picked.hiId[0] === 's' ? picked.hiId : picked.loId[0] === 's' ? picked.loId : null;
+    const [a, b] = upright(picked) ? [picked.cHiId, picked.cLoId] : [picked.hiId, picked.loId];
+    const id = a[0] === 's' ? a : b[0] === 's' ? b : null;
     return id ? splits.find(s => `s${s.id}` === id) || null : null;
   }
-  const inRange = (pl, y) => y > pl.lo + IN - 1e-6 && y < pl.hi - IN + 1e-6;
+  const inRange = (pl, s) => {
+    const x = splitAt(s);
+    return s.dir === 'v' ? x > pl.tlo + IN - 1e-6 && x < pl.thi - IN + 1e-6 : x > pl.lo + IN - 1e-6 && x < pl.hi - IN + 1e-6;
+  };
   const roundIn = h => Math.round(h * 12) / 12;
+  const STRIP_DEFAULT_FT = 1;
 
   function addSplit() {
     if (!picked || !picked.plane) return;
-    const pl = picked.plane, r = ref(pl);
-    let h = SPLIT_DEFAULT_FT;
-    if (!(r + h > picked.lo + IN && r + h < picked.hi - IN)) h = roundIn((picked.lo + picked.hi) / 2 - r);
-    if (!inRange(pl, r + h)) return;
+    const pl = picked.plane, rg = picked.region;
+    let s;
+    if (upright(picked)) {
+      // A strip a foot wide at the picked part's end of the wall (a corner
+      // column), else a foot in from its left side; a narrow one in two.
+      const atR = Math.abs(rg.t1 - pl.thi) < 1e-3 && Math.abs(rg.t0 - pl.tlo) > 1e-3;
+      if (rg.t1 - rg.t0 < 2 * STRIP_DEFAULT_FT + IN) s = { dir: 'v', end: 'L', d: roundIn((rg.t0 + rg.t1) / 2 - pl.tlo) };
+      else if (atR) s = { dir: 'v', end: 'R', d: STRIP_DEFAULT_FT };
+      else s = { dir: 'v', end: 'L', d: roundIn(rg.t0 - pl.tlo + STRIP_DEFAULT_FT) };
+    } else {
+      const r = ref(pl);
+      let h = SPLIT_DEFAULT_FT;
+      if (!(r + h > rg.y0 + IN && r + h < rg.y1 - IN)) h = roundIn((rg.y0 + rg.y1) / 2 - r);
+      s = { h };
+    }
+    if (!inRange(pl, { ...s, plane: pl.key })) return;
     remember();
     const prev = pieces;
     const grp = nextSplit;
     const planesHit = all ? [...new Set(family(picked).filter(p => p.plane).map(p => p.plane))] : [pl];
     let mine = null;
     planesHit.forEach(q => {
-      if (!inRange(q, ref(q) + h)) return;
-      if (splits.some(s => s.plane === q.key && Math.abs(splitY(s) - (ref(q) + h)) < NEAR)) return;
-      const s = { id: nextSplit++, grp, plane: q.key, h };
-      splits.push(s);
-      if (q === pl) mine = s;
+      const one = { ...s, plane: q.key };
+      if (!inRange(q, one)) return;
+      if (splits.some(o => o.plane === q.key && (o.dir === 'v') === (s.dir === 'v') && Math.abs(splitAt(o) - splitAt(one)) < NEAR)) return;
+      const made = { id: nextSplit++, grp, ...one };
+      splits.push(made);
+      if (q === pl) mine = made;
     });
     if (!mine) { undo.pop(); return; }
     rebuild(prev);
-    // The part below the new line is picked (a wainscot is the usual).
-    picked = pieces.find(p => p.plane === pl && p.hiId === `s${mine.id}`) || pieces.find(p => p.plane === pl && p.loId === `s${mine.id}`) || null;
+    // Picked after: the part below the new line (a wainscot is the usual), or
+    // the new strip at the wall's end (a corner column).
+    const id = `s${mine.id}`;
+    const same = p => p.plane === pl && layerOf(p) === layerOf(picked);
+    if (s.dir === 'v') {
+      const want = mine.end === 'R' ? 'cLoId' : 'cHiId';
+      picked = pieces.find(p => same(p) && p[want] === id && p.sub === picked.sub) || pieces.find(p => same(p) && p[want] === id) || null;
+    } else {
+      picked = pieces.find(p => same(p) && p.hiId === id) || pieces.find(p => same(p) && p.loId === id) || null;
+    }
     changed();
   }
 
   const moving = s => (all ? splits.filter(o => o.grp === s.grp) : [s]);
 
-  // Move the line (and with ALL on, its fellows) to h above the floor.
-  function moveSplit(h, opts = {}) {
+  // Move the line (and with ALL on, its fellows) to `val`: feet above the
+  // floor, or from the end it is measured from.
+  function moveSplit(val, opts = {}) {
     const s = activeSplit();
     if (!s) return false;
     const pl = planes.get(s.plane);
-    h = roundIn(h);
-    const r = ref(pl);
-    h = Math.max(pl.lo + IN - r, Math.min(pl.hi - IN - r, h));
-    if (Math.abs(h - s.h) < 1e-6) return false;
+    const v = s.dir === 'v';
+    const fit = (q, x) => {
+      x = roundIn(x);
+      if (v) return Math.max(IN, Math.min(q.thi - q.tlo - IN, x));
+      return Math.max(q.lo + IN - ref(q), Math.min(q.hi - IN - ref(q), x));
+    };
+    const want = fit(pl, val);
+    if (Math.abs(want - valOf(s)) < 1e-6) return false;
     if (!opts.quiet) remember();
-    const side = picked.hiId === `s${s.id}` ? 'hiId' : 'loId';
+    const sides = v ? ['cHiId', 'cLoId'] : ['hiId', 'loId'];
+    const side = picked[sides[0]] === `s${s.id}` ? sides[0] : sides[1];
+    const sub = picked.sub, layer = layerOf(picked);
     const prev = pieces;
     if (!all && splits.some(o => o !== s && o.grp === s.grp)) s.grp = nextSplit++;
     moving(s).forEach(o => {
       const q = planes.get(o.plane);
-      o.h = Math.max(q.lo + IN - ref(q), Math.min(q.hi - IN - ref(q), h));
+      if (v) o.d = fit(q, want); else o.h = fit(q, want);
     });
     rebuild(prev);
-    picked = pieces.find(p => p.plane === pl && p[side] === `s${s.id}`) || null;
+    const same = p => p.plane === pl && layerOf(p) === layer && p[side] === `s${s.id}`;
+    picked = pieces.find(p => same(p) && p.sub === sub) || pieces.find(same) || null;
     changed();
     return true;
+  }
+  // Nudge by an inch: up / down, or to the right / left as seen.
+  function nudge(step) {
+    const s = activeSplit();
+    if (!s) return;
+    if (s.dir === 'v') moveSplit(s.d + (s.end === 'R' ? -step : step) * IN);
+    else moveSplit(s.h + step * IN);
   }
 
   function removeSplit() {
@@ -663,23 +916,19 @@
     if (!s) return;
     remember();
     const gone = moving(s);
-    // The joined part takes the look of the part that was picked.
+    // The joined part takes the paint of the part that was picked.
     const keep = looks.get(picked.key);
-    const pickedSide = picked.hiId === `s${s.id}` ? 'below' : 'above';
-    gone.forEach(o => {
-      const below = pieces.find(p => p.plane && p.plane.key === o.plane && p.hiId === `s${o.id}`);
-      const above = pieces.find(p => p.plane && p.plane.key === o.plane && p.loId === `s${o.id}`);
-      if (!below || !above) return;
-      const joined = `${o.plane}#${below.loId}~${above.hiId}`;
-      const look = o === s ? keep : looks.get((pickedSide === 'below' ? below : above).key);
-      looks.delete(below.key); looks.delete(above.key);
-      if (look) looks.set(joined, { ...look }); else looks.delete(joined);
-    });
-    const plane = picked.plane;
-    const mid = (picked.lo + picked.hi) / 2;
+    const plane = picked.plane, layer = layerOf(picked);
+    const cy = (picked.region.y0 + picked.region.y1) / 2, ct = (picked.region.t0 + picked.region.t1) / 2;
+    const prev = pieces;
     splits = splits.filter(o => !gone.includes(o));
-    rebuild(null);
-    picked = pieces.find(p => p.plane === plane && mid >= p.lo && mid < p.hi) || null;
+    rebuild(prev);
+    picked = pieces.find(p => p.plane === plane && layerOf(p) === layer
+      && cy >= p.region.y0 && cy < p.region.y1 && ct >= p.region.t0 && ct < p.region.t1) || null;
+    if (picked) {
+      if (keep) looks.set(picked.key, { ...keep }); else looks.delete(picked.key);
+      dress();
+    }
     changed();
   }
 
@@ -690,27 +939,27 @@
     if (!r || !r.ok || !Number.isFinite(r.inches)) return false;
     return moveSplit(r.inches / 12);
   }
+  const fromWords = s => {
+    const pl = planes.get(s.plane);
+    if (s.dir === 'v') return `from the ${s.end === 'R' ? 'right' : 'left'} end`;
+    return pl && Number.isFinite(pl.floor) ? 'from the floor' : 'from the bottom';
+  };
 
   // The same, part by part and in words, for the drafter: which part, as
   // drawn, and as picked.
   const words = (p, finish, colour) => `${p.cat === 'wall' && finish ? `${finishLabel(finish).toLowerCase()} · ` : ''}${colour}`;
   function changes() {
-    // The customer's level lines first (the parts below are named by them).
+    // The customer's lines first (the parts are named by them).
     const lines = splits.map(sp => {
       const pl = planes.get(sp.plane);
       return { piece: pl ? pl.name : 'WALL', was: 'one piece',
-        now: `split at ${showFt(sp.h)} ${pl && Number.isFinite(pl.floor) ? 'from the floor' : 'from the bottom'}` };
+        now: `split ${sp.dir === 'v' ? 'upright at' : 'at'} ${showFt(valOf(sp))} ${fromWords(sp)}` };
     });
-    const moved = new Set(edits().map(e => e.fid));
-    return lines.concat(pieces.filter(p => p.fids.some(fid => moved.has(fid))).map(p => {
-      const fid = p.fids.find(x => moved.has(x));
-      const o = kept[srcOf[fid]], f = faceOf(fid);
-      return {
-        piece: p.name,
-        was: words(p, typeof o.finish === 'string' ? o.finish : typeof f.wears === 'string' ? f.wears : null, o.colour ? hex(o.colour) : ''),
-        now: words(p, finishId(f), f.colour ? hex(f.colour) : ''),
-      };
-    }));
+    return lines.concat(pieces.filter(p => paintOf(p)).map(p => ({
+      piece: p.name,
+      was: words(p, builtFinish(p), hex(builtOf(p).colour || [200, 200, 200])),
+      now: words(p, nowFinish(p), nowColour(p)),
+    })));
   }
 
   // ── YOUR CHOICES: SAVE MY CHOICES and EMAIL TO DRAFTER ─────────────────
@@ -829,13 +1078,30 @@
     box.hidden = !lockedNow();
   }
 
+  // LEVEL / STRIPS: which parts a tap on this wall picks. The pick moves to
+  // the part of the other kind over the same spot.
+  function setLayer(layer) {
+    if (!picked || !picked.plane) return;
+    const pls = all ? [...new Set(family(picked).filter(p => p.plane).map(p => p.plane))] : [picked.plane];
+    pls.forEach(pl => { if (layer === 'upright') modes.set(pl.key, 'upright'); else modes.delete(pl.key); });
+    if (layerOf(picked) !== layer) {
+      const fid = picked.fids[0];
+      const p = layer === 'upright' ? uprightOf.get(fid) : pieceOf.get(fid);
+      if (p) picked = p;
+    }
+    paint();
+    V().redraw();
+  }
+
   // ── PICKING ─────────────────────────────────────────────────────────────
   function pickAt(clientX, clientY) {
     const v = V(), st = v.state;
     const stage = $('stage'), r = stage.getBoundingClientRect();
     if (!st.camera || !r.height) return null;
     const hit = window.DraftViewerCamera.rayHit(st.camera, st.shown, clientX - (r.left + r.width / 2), clientY - (r.top + r.height / 2), r.height);
-    const p = hit && hit.face && hit.face.fid != null ? pieceOf.get(hit.face.fid) : null;
+    const fid = hit && hit.face && hit.face.fid != null ? hit.face.fid : null;
+    const cell = fid != null ? cellOf.get(fid) : null;
+    const p = fid == null ? null : cell && modes.get(cell.pl.key) === 'upright' ? uprightOf.get(fid) : pieceOf.get(fid);
     select(p || null);
     return p || null;
   }
@@ -912,25 +1178,13 @@
   }
 
   // The customer's line as drawn on the house: across its wall at its
-  // height, in the plane of the wall's face (mirrored as shown).
+  // height, or up it at its distance, in the plane of the wall's face.
   function splitLineOf(s) {
-    const st = V().state;
-    const fids = new Set(pieces.filter(p => p.plane && p.plane.key === s.plane).flatMap(p => p.fids));
-    const y = splitY(s);
-    let N = null, u = null, d = 0, n = 0, lo = Infinity, hi = -Infinity;
-    (st.shown || []).forEach(f => {
-      if (f.fid == null || !fids.has(f.fid) || f.pts.length < 3) return;
-      const m = normalOf(f.pts);
-      if (Math.abs(m.y) > 0.3) return;
-      const l = Math.hypot(m.x, m.z) || 1;
-      if (!N) { N = { x: m.x / l, y: 0, z: m.z / l }; u = { x: -N.z, y: 0, z: N.x }; }
-      if (Math.abs((m.x * N.x + m.z * N.z) / l) < 0.9) return;
-      f.pts.forEach(q => { const t = dot(q, u); lo = Math.min(lo, t); hi = Math.max(hi, t); d += dot(q, N); n += 1; });
-    });
-    if (!N || !(hi > lo)) return null;
-    d /= n;
-    const P = t => ({ x: u.x * t + N.x * d, y, z: u.z * t + N.z * d });
-    return [P(lo), P(hi)];
+    const pl = planes.get(s.plane);
+    if (!pl) return null;
+    const P = (t, y) => ({ x: pl.r.x * t + pl.n.x * pl.depth, y, z: pl.r.z * t + pl.n.z * pl.depth });
+    const at = splitAt(s);
+    return s.dir === 'v' ? [P(at, pl.lo), P(at, pl.hi)] : [P(pl.tlo, at), P(pl.thi, at)];
   }
 
   function toScreen(p) {
@@ -993,11 +1247,11 @@
     const p = ln && toScreen(ln[0]), q = ln && toScreen(ln[1]);
     if (p && q) {
       g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.stroke();
-      lineOnScreen = [p, q]; tag = p.x > q.x ? p : q;
+      lineOnScreen = [p, q]; tag = s.dir === 'v' ? (p.y < q.y ? p : q) : p.x > q.x ? p : q;
     }
     g.setLineDash([]);
     if (tag) {
-      const text = `${showFt(s.h)} ↕`;
+      const text = s.dir === 'v' ? `${showFt(s.d)} ↔ ${s.end === 'R' ? 'R' : 'L'}` : `${showFt(s.h)} ↕`;
       g.font = 'bold 15px system-ui, sans-serif';
       const tw = g.measureText(text).width;
       g.fillStyle = '#fff';
@@ -1028,7 +1282,7 @@
     $('extfin-hint').hidden = has;
     $('extfin-body').hidden = !has;
     $('extfin-undo').disabled = !undo.length;
-    $('extfin-reset').disabled = !edits().length && !splits.length;
+    $('extfin-reset').disabled = !looks.size && !splits.length;
     if (has) {
       const fin = nowFinish(picked);
       $('extfin-name').textContent = picked.name;
@@ -1040,20 +1294,36 @@
       many.textContent = picked.cat === 'wall' ? `ALL ${finishLabel(fin)} (${fam.length})`
         : picked.cat === 'roof' ? `WHOLE ROOF (${fam.length})` : picked.cat === 'door' ? `ALL DOORS (${fam.length})` : 'ALL';
       $('extfin-seg').hidden = fam.length < 2;
-      // SPLIT AT HEIGHT: walls only.
+      // LEVEL / STRIPS, SPLIT, IN FRONT: walls only.
       const box = $('extfin-split');
       if (box) {
-        box.hidden = !picked.plane;
+        const wall = !!picked.plane;
+        box.hidden = !wall;
+        const up = wall && upright(picked);
+        $('extfin-level').classList.toggle('on', wall && !up);
+        $('extfin-strips').classList.toggle('on', up);
         const s = activeSplit();
-        $('extfin-split-add').hidden = !!s;
+        const add = $('extfin-split-add');
+        add.hidden = !!s;
+        add.textContent = up ? 'SPLIT AT DISTANCE' : 'SPLIT AT HEIGHT';
+        add.title = up ? 'Cut this strip upright: a line a foot in, left and right each take their own finish'
+          : 'Cut this wall level at a height: below and above each take their own finish';
         $('extfin-split-on').hidden = !s;
+        $('extfin-split-down').textContent = up ? '◀' : '−';
+        $('extfin-split-up').textContent = up ? '▶' : '+';
+        $('extfin-split-down').title = up ? 'Left an inch' : 'Down an inch';
+        $('extfin-split-up').title = up ? 'Right an inch' : 'Up an inch';
         if (s) {
           const input = $('extfin-split-at');
-          if (document.activeElement !== input) input.value = showFt(s.h);
-          $('extfin-split-head').textContent = Number.isFinite(picked.plane.floor) ? 'SPLIT · HEIGHT FROM FLOOR' : 'SPLIT · HEIGHT FROM BOTTOM';
+          if (document.activeElement !== input) input.value = showFt(valOf(s));
+          $('extfin-split-head').textContent = `SPLIT · ${s.dir === 'v' ? 'DISTANCE' : 'HEIGHT'} ${fromWords(s).toUpperCase().replace('THE ', '')}`;
         } else {
           $('extfin-split-head').textContent = 'SPLIT';
         }
+        const front = inFront(picked);
+        $('extfin-order').hidden = front == null;
+        $('extfin-fwd').disabled = front === true;
+        $('extfin-back').disabled = front === false;
       }
       // Materials: walls only.
       const mats = $('extfin-mats');
@@ -1107,8 +1377,12 @@
     if ($('extfin-split')) {
       $('extfin-split-add').addEventListener('click', addSplit);
       $('extfin-split-del').addEventListener('click', removeSplit);
-      $('extfin-split-down').addEventListener('click', () => { const s = activeSplit(); if (s) moveSplit(s.h - IN); });
-      $('extfin-split-up').addEventListener('click', () => { const s = activeSplit(); if (s) moveSplit(s.h + IN); });
+      $('extfin-split-down').addEventListener('click', () => nudge(-1));
+      $('extfin-split-up').addEventListener('click', () => nudge(1));
+      $('extfin-level').addEventListener('click', () => setLayer('level'));
+      $('extfin-strips').addEventListener('click', () => setLayer('upright'));
+      $('extfin-fwd').addEventListener('click', () => order(true));
+      $('extfin-back').addEventListener('click', () => order(false));
       const input = $('extfin-split-at');
       const take = () => { if (!typedHeight(input.value)) paint(); };
       input.addEventListener('keydown', e => {
@@ -1137,20 +1411,26 @@
       e.stopImmediatePropagation();
       e.preventDefault();
       down = null;
-      // Feet up the wall for each pixel up the screen, where it was pressed.
+      // Feet along the line's way (up the wall, or to its right) for each
+      // pixel the pointer goes that way on the screen, where it was pressed.
       const pl = planes.get(s.plane);
       const ln = splitLineOf(s);
-      const mid = ln ? { x: (ln[0].x + ln[1].x) / 2, y: ln[0].y, z: (ln[0].z + ln[1].z) / 2 } : null;
-      const p0 = mid && toScreen(mid), p1 = mid && toScreen({ ...mid, y: mid.y + 1 });
-      if (!pl || !p0 || !p1 || !(Math.abs(p0.y - p1.y) > 0.5)) return;
+      const mid = ln ? { x: (ln[0].x + ln[1].x) / 2, y: (ln[0].y + ln[1].y) / 2, z: (ln[0].z + ln[1].z) / 2 } : null;
+      const v = s.dir === 'v';
+      const p0 = mid && toScreen(mid);
+      const p1 = mid && toScreen(v ? { x: mid.x + pl.r.x, y: mid.y, z: mid.z + pl.r.z } : { ...mid, y: mid.y + 1 });
+      if (!pl || !p0 || !p1) return;
+      const dir = { x: p1.x - p0.x, y: p1.y - p0.y };
+      const D2 = dir.x * dir.x + dir.y * dir.y;
+      if (!(D2 > 0.25)) return;
       remember();
-      dragging = { id: e.pointerId, y0: e.clientY, h0: s.h, perPx: 1 / (p0.y - p1.y), moved: false };
+      dragging = { id: e.pointerId, x0: e.clientX, y0: e.clientY, v0: valOf(s), dir, L2: D2, sign: v && s.end === 'R' ? -1 : 1, moved: false };
       try { stage.setPointerCapture(e.pointerId); } catch (err) { /* fine */ }
     }, true);
     window.addEventListener('pointermove', e => {
       if (!dragging || e.pointerId !== dragging.id) return;
-      const h = dragging.h0 + (dragging.y0 - e.clientY) * dragging.perPx;
-      if (moveSplit(h, { quiet: true })) dragging.moved = true;
+      const ft = ((e.clientX - dragging.x0) * dragging.dir.x + (e.clientY - dragging.y0) * dragging.dir.y) / dragging.L2;
+      if (moveSplit(dragging.v0 + dragging.sign * ft, { quiet: true })) dragging.moved = true;
     });
     const endDrag = e => {
       if (!dragging || e.pointerId !== dragging.id) return;
@@ -1197,11 +1477,13 @@
   window.DraftViewerExtFinish = Object.freeze({
     open, pickAt, select: id => select(pieces[id] || null), apply, undo: undoOne, reset: resetAll, edits, changes,
     choices, restoreChoices,
-    split: addSplit, unsplit: removeSplit, moveSplit: h => moveSplit(h), splitHeight: () => { const s = activeSplit(); return s ? s.h : null; },
+    split: addSplit, unsplit: removeSplit, moveSplit: h => moveSplit(h), splitHeight: () => { const s = activeSplit(); return s ? valOf(s) : null; },
+    splitEnd: () => { const s = activeSplit(); return s && s.dir === 'v' ? s.end : null; },
+    layer: l => setLayer(l), forward: () => order(true), back: () => order(false), inFront: () => (picked ? inFront(picked) : null),
     saveMine, sendMine, drafter: () => drafterOf(lockedNow()),
     setAll: on => { all = !!on; paint(); },
     pieces: () => pieces.map(p => ({ id: p.id, cat: p.cat, name: p.name, faces: p.fids.length, finish: nowFinish(p), colour: nowColour(p),
-      ...(p.plane ? { lo: p.lo, hi: p.hi, floor: p.plane.floor } : {}) })),
+      ...(p.plane ? { layer: layerOf(p), lo: p.region.y0, hi: p.region.y1, t0: p.region.t0, t1: p.region.t1, floor: p.plane.floor, tlo: p.plane.tlo, thi: p.plane.thi } : {}) })),
     outline: () => (outlineCache ? outlineCache.segs.map(sg => sg.map(q => ({ x: q.x, y: q.y, z: q.z }))) : []),
     // The red line where it is on the stage, in page pixels (for tests).
     splitLineOnScreen: () => {
