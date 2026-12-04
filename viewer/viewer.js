@@ -657,12 +657,13 @@
 
   function closePanel(id) {
     if (!$(id)) return;
+    if (id === 'drafter-ask' && askWaiting) { const r = askWaiting; askWaiting = null; r(null); }
     $(id).hidden = true;
     if ($(`${id}-open`)) $(`${id}-open`).classList.remove('lit');
   }
   // One panel at a time over the stage: EXPORT, PRINT MODEL, TAKE PHOTO,
   // PROJECTS and the bone's card all sit in the same corner.
-  const PANELS = ['export', 'print', 'photo', 'projects', 'spend', 'files', 'holos', 'extfin'];
+  const PANELS = ['export', 'print', 'photo', 'projects', 'spend', 'files', 'holos', 'extfin', 'drafter-ask'];
   function closeOthers(keep) {
     PANELS.filter(id => id !== keep).forEach(closePanel);
   }
@@ -780,6 +781,63 @@
     return code;
   }
 
+  // THE DRAFTER, from SETTINGS (PROJECT INFO's FROM SETTINGS boxes): the
+  // locked copy carries name and email for the customer's EMAIL TO DRAFTER.
+  function drafterNow() {
+    const PM = window.DraftProfileManager, D = window.DraftDrafter;
+    const raw = (PM && PM.getActive('settings') && PM.getActive('settings').content
+      && PM.getActive('settings').content.model && PM.getActive('settings').content.model.drafter) || {};
+    return D ? D.normaliseDrafter(raw) : { name: String(raw.name || ''), email: String(raw.email || '') };
+  }
+  function keepDrafterEmail(email) {
+    const PM = window.DraftProfileManager, D = window.DraftDrafter;
+    if (!PM || !D) return;
+    const active = PM.getActive('settings');
+    const drafter = D.normaliseDrafter({ ...drafterNow(), email });
+    PM.saveActive(PM.createPackage('settings', active && active.name, { model: { drafter } }));
+  }
+  const validEmail = t => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(t || '').trim());
+
+  // No drafter email yet: ask once. Resolves the email, '' for SKIP, or
+  // null when the panel was closed.
+  let askWaiting = null;
+  function askDrafterEmail() {
+    const panel = $('drafter-ask');
+    if (!panel) return Promise.resolve('');
+    if (askWaiting) askWaiting(null);
+    closeOthers('drafter-ask');
+    panel.hidden = false;
+    $('drafter-ask-said').textContent = '';
+    $('drafter-ask-email').value = '';
+    $('drafter-ask-email').focus();
+    return new Promise(resolve => { askWaiting = resolve; });
+  }
+  function wireDrafterAsk() {
+    const panel = $('drafter-ask');
+    if (!panel) return;
+    const done = value => {
+      const r = askWaiting;
+      askWaiting = null;
+      panel.hidden = true;
+      if (r) r(value);
+    };
+    $('drafter-ask-email').addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') $('drafter-ask-go').click();
+    });
+    $('drafter-ask-go').addEventListener('click', () => {
+      const email = $('drafter-ask-email').value.trim();
+      if (!validEmail(email)) {
+        $('drafter-ask-said').textContent = 'Type an email like you@example.com, or SKIP.';
+        $('drafter-ask-said').classList.add('warn');
+        return;
+      }
+      keepDrafterEmail(email);
+      done(email);
+    });
+    $('drafter-ask-skip').addEventListener('click', () => done(''));
+  }
+
   let locking = false;
   async function saveLocked() {
     if (locking || !(state.faces && state.faces.length)) return null;
@@ -788,14 +846,21 @@
     try {
       const code = await showLockSave();
       if (!code) return null;
-      setStatus('Saving the .draft...');
       let text;
       if (state.lockedFile) text = JSON.stringify(state.lockedFile);
       else {
+        const drafter = drafterNow();
+        if (!validEmail(drafter.email)) {
+          setStatus('Your email for EMAIL TO DRAFTER?');
+          const email = await askDrafterEmail();
+          if (email == null) { setStatus('Not saved.'); return null; }
+          drafter.email = email;
+        }
+        setStatus('Saving the .draft...');
         const built = M.build(state.saved);
         const print = {};
         P.SCALES.forEach(sc => { print[sc.id] = M.build(state.saved, { print: { minFt: P.minFtAt(sc.ratio) } }); });
-        text = await L.lock({ saved: state.saved, built, print, code });
+        text = await L.lock({ saved: state.saved, built, print, code, drafter: { name: drafter.name, email: drafter.email } });
       }
       const base = String(state.name || 'house').replace(/\.(draft|json|zip)$/i, '').replace(/[\\/:*?"<>|]+/g, '-') || 'house';
       const file = { name: `${base}.draft`, mime: 'application/json', blob: new Blob([text], { type: 'application/json' }) };
@@ -815,6 +880,7 @@
     const b = $('lock-save');
     if (!b) return;
     b.addEventListener('click', saveLocked);
+    wireDrafterAsk();
     window.addEventListener('draft-viewer-loaded', showLockSave);
     let wait = null;
     document.addEventListener('input', e => {
@@ -1072,7 +1138,7 @@
     }
   }
 
-  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, houseMiddle, redraw, applyView, useFaces, mirror, exportFile, savePrint, saveLocked, showLockSave, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
+  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, houseMiddle, redraw, applyView, useFaces, mirror, exportFile, savePrint, saveLocked, showLockSave, drafterNow, validEmail, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

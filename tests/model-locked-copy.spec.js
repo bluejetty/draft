@@ -32,6 +32,8 @@ test.beforeAll(async ({ browser }, info) => {
   FACES = Number(await p.evaluate(() => document.body.dataset.loaded));
   await p.evaluate(async code => {
     DraftLockedCopy.trust(await DraftLockedCopy.checkOf(code));
+    // A drafter email in SETTINGS, so SAVE .DRAFT does not ask for one.
+    DraftProfileManager.saveActive(DraftProfileManager.createPackage('settings', null, { model: { drafter: { name: 'TEST DRAFTER', email: 'drafter@example.com' } } }));
     await DraftViewer.showLockSave();
   }, CODE);
   const [download] = await Promise.all([p.waitForEvent('download'), p.click('#lock-save')]);
