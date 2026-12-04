@@ -18,11 +18,9 @@ const ROOT = require('path').resolve(__dirname, '..');
 const SPEC = 'tests/stairs-per-floor.spec.js';
 
 const MUTANTS = [
-  { file: 'model/03-plan-paint.js',
-    name: 'MODEL paints its own stairs only, as it always did',
-    find: '      stairs: shown.map(entry => entry.stair),',
-    with: '      stairs: stairs(),',
-    test: 'MODEL: the basement reads UP, MAIN reads DN and UP, 2ND FL reads DN and nothing of the basement stair' },
+  // RETIRED (4 Dec 2026): 'MODEL paints stairs() instead of the shown list'.
+  // With no 'below' role the shown list IS stairs() (its own plus the ones
+  // landing here, model/01-skin-view.js), so that mutant changes nothing.
   { file: 'model/03-plan-paint.js',
     name: 'MODEL tells the painter every stair is its own',
     with: "      roleFor: stair => 'own',",
