@@ -185,20 +185,24 @@ test('zoomed in close a node reaches 16 px, not two inches; zoomed out 4 px; bet
   expect(await pxAt(90)).toBeCloseTo(15, 6);
 });
 
-test('the Settings page saves the drafter name and phone', async ({ page }) => {
+test('the Settings page saves the drafter name, phone and email', async ({ page }) => {
   await page.goto('/SETTINGS.html');
 
   await page.locator('#drafter-name').fill('Jane Draft');
   await page.locator('#drafter-name').blur();
   await page.locator('#drafter-phone').fill('(555) 555-5555');
   await page.locator('#drafter-phone').blur();
+  // EMAIL TO DRAFTER on the 3D page sends a customer's choices here.
+  await page.locator('#drafter-email').fill('jane@example.com');
+  await page.locator('#drafter-email').blur();
 
   const stored = await page.evaluate(() =>
     window.DraftProfileManager.getActive('settings')?.content?.model?.drafter);
-  expect(stored).toEqual({ name: 'Jane Draft', phone: '(555) 555-5555' });
+  expect(stored).toEqual({ name: 'Jane Draft', phone: '(555) 555-5555', email: 'jane@example.com' });
 
   // Reload: the fields come back from the saved settings package.
   await page.reload();
   await expect(page.locator('#drafter-name')).toHaveValue('Jane Draft');
   await expect(page.locator('#drafter-phone')).toHaveValue('(555) 555-5555');
+  await expect(page.locator('#drafter-email')).toHaveValue('jane@example.com');
 });
