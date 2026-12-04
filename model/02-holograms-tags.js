@@ -659,7 +659,7 @@
   // WHICH PIECES ARE MARKED, AND WHERE, is render-2d.js's now
   // (drawFixtureSizeMarks2D), so the CONSTRUCTION LAYOUT sheet says the same.
   // A width-only mark (the vanities) takes one number back, the width.
-  const widthOnlyMarked = kind => !!window.DraftRender2D?.WIDTH_ONLY_MARKED_KINDS?.has(kind);
+  const widthOnlyMarked = kind => !!window.DraftRender2D?.isWidthOnlyMarked?.(kind);
   // THE OFFICE'S SIZE SWITCHES (STANDARDS, SIZE MARKS), read at paint time.
   const sizeMarkStandards = () => (window.DraftFenLabels && window.DraftProfileManager
     ? window.DraftFenLabels.normaliseFenStandards(

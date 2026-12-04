@@ -2634,6 +2634,11 @@ if (!window.DraftRender2D) {
   const SHOWER_CURB_FT = 0.15;
   const UPPER_MARK_ALPHA = 0.55;
   const MARKED_RUN_MIN_FT = 6 / 12;
+  // Whether a kind's mark says its width alone -- what MODEL's typed size
+  // reads back as one number.
+  function isWidthOnlyMarked(kind) {
+    return WIDTH_ONLY_MARKED_KINDS.has(kind);
+  }
   function drawFixtureSizeMarks2D(ctx, toS, opts = {}) {
     const list = opts.fixtures || [];
     const say = opts.say || (ft => String(Math.round(ft * 12)));
@@ -5796,7 +5801,7 @@ if (!window.DraftRender2D) {
 
   window.DraftRender2D = Object.freeze({
     drawFixtureSizeMarks2D,
-    WIDTH_ONLY_MARKED_KINDS,
+    isWidthOnlyMarked,
     drawFinishVeneer2D,
     snapCounterOffset,
     drawCounters2D,
