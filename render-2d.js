@@ -3992,10 +3992,15 @@ if (!window.DraftRender2D) {
       // Handrail bars, 3" inside the stringer on the picked side(s), running
       // continuously through a turn: level along the landing edge between the
       // flights, and 36" above the walking surface the whole way.
-      if (parts.rails && parts.rails.length) {
+      // A LANDING THAT RUNS TO THE WALL (jb, 4 Dec 2026; stair-geometry
+      // stairPlanWallFit): no rail level along it, no floor line along the
+      // wall, and the edges meeting the wall run on to its face.
+      const fit = typeof env.wallFitFor === 'function' ? env.wallFitFor(stair, parts) : null;
+      const rails = fit ? fit.rails : parts.rails;
+      if (rails && rails.length) {
         ctx.lineWidth = 2.5;
         ctx.beginPath();
-        parts.rails.forEach(rail => path(rail.map(pt), false));
+        rails.forEach(rail => path(rail.map(pt), false));
         ctx.stroke();
       }
       // Landing square, with winder division lines fanning from the inside
@@ -4004,11 +4009,12 @@ if (!window.DraftRender2D) {
       // line where they meet is on the plan -- a riser when they part.
       const landings = parts.landings && parts.landings.length ? parts.landings
         : parts.landing ? [parts.landing] : [];
-      landings.forEach(landing => {
-        const poly = landing.poly.map(pt);
+      landings.forEach((landing, k) => {
+        const outline = fit && fit.outlines ? fit.outlines[k] : null;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        path(poly, true);
+        if (outline) outline.forEach(([a, b]) => path([pt(a), pt(b)], false));
+        else path(landing.poly.map(pt), true);
         ctx.stroke();
         ctx.lineWidth = 1;
         (landing.winderLines || []).forEach(wl => {
