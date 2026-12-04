@@ -2321,7 +2321,7 @@
       rows.splice(at < 0 ? rows.length : at, 0, AS.nextRow(stamp, drawing?.levels || []));
       withRows(rows);
     }, 'Add a row above the TOTAL: the next floor up, or a row to type.')));
-    box.append(title('ARRANGE'), row(...[['column', 'COLUMN'], ['row', 'ROW'], ['grid', 'GRID 2 WIDE']].map(([id, text]) =>
+    box.append(title('ARRANGE'), row(...[['column', 'COLUMN'], ['row', 'ROW'], ['grid', 'GRID 2 WIDE'], ['l', 'L SHAPE']].map(([id, text]) =>
       chip({ areaTagArrange: id }, text, stamp.arrange === id, () => write({ ...stamp, arrange: id })))));
     box.append(roomTagJustifyNode(tag, kit, 'c'));
     const look = document.createElement('div');

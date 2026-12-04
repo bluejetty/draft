@@ -2075,9 +2075,26 @@ if (!window.DraftRender2D) {
   function stampLayout(ctx, tag, env, namePx, subPx, nameH, subH, k) {
     const cells = (env && typeof env.stampCells === 'function' ? env.stampCells(tag) : null) || [];
     if (!cells.length) cells.push({ label: 'AREAS', value: '\u2014', total: false });
-    const arrange = tag.stamp.arrange === 'row' || tag.stamp.arrange === 'grid' ? tag.stamp.arrange : 'column';
-    const cols = arrange === 'row' ? cells.length : arrange === 'grid' ? Math.min(2, cells.length) : 1;
-    const rows = Math.ceil(cells.length / cols);
+    const arrange = ['row', 'grid', 'l'].includes(tag.stamp.arrange) ? tag.stamp.arrange : 'column';
+    // EACH CELL'S COLUMN AND LINE. The L (jb, 4 Dec 2026: "1st row 1st
+    // colum : 2nd FL, 2nd row 1st colum, MAIN FL, 2nd col. TOTAL AREA"):
+    // the floors stacked as the house stacks them, top floor first, and the
+    // TOTAL beside the lowest floor. More than one total climbs the right
+    // column from the bottom.
+    let slots;
+    if (arrange === 'l') {
+      const floors = cells.map((c, i) => i).filter(i => !cells[i].total).reverse();
+      const totals = cells.map((c, i) => i).filter(i => cells[i].total);
+      const lines = Math.max(1, floors.length, totals.length);
+      slots = new Array(cells.length);
+      floors.forEach((i, n) => { slots[i] = { c: 0, r: lines - floors.length + n }; });
+      totals.forEach((i, n) => { slots[i] = { c: floors.length ? 1 : 0, r: lines - totals.length + n }; });
+    } else {
+      const per = arrange === 'row' ? cells.length : arrange === 'grid' ? Math.min(2, cells.length) : 1;
+      slots = cells.map((c, i) => ({ c: i % per, r: Math.floor(i / per) }));
+    }
+    const cols = Math.max(...slots.map(s => s.c)) + 1;
+    const rows = Math.max(...slots.map(s => s.r)) + 1;
     ctx.save();
     const widths = cells.map(cell => {
       ctx.font = tagFontCss(tag, namePx, false);
@@ -2087,7 +2104,7 @@ if (!window.DraftRender2D) {
       return w;
     });
     ctx.restore();
-    const colW = Array.from({ length: cols }, (_, c) => Math.max(0, ...widths.filter((_, i) => i % cols === c)));
+    const colW = Array.from({ length: cols }, (_, c) => Math.max(0, ...widths.filter((_, i) => slots[i].c === c)));
     const gapX = STAMP_GAP_X * k, gapY = STAMP_GAP_Y * k;
     const cellH = nameH + 1 + subH;
     const W = colW.reduce((a, b) => a + b, 0) + gapX * (cols - 1);
@@ -2095,7 +2112,7 @@ if (!window.DraftRender2D) {
     const anchor = Object.prototype.hasOwnProperty.call(STAMP_ANCHOR_X, tag.anchor) ? tag.anchor : 'c';
     const x0 = -W * STAMP_ANCHOR_X[anchor], y0 = -H * STAMP_ANCHOR_Y[anchor];
     const placed = cells.map((cell, i) => {
-      const c = i % cols, r = Math.floor(i / cols);
+      const { c, r } = slots[i];
       const left = x0 + colW.slice(0, c).reduce((a, b) => a + b, 0) + gapX * c;
       return { ...cell, cx: left + colW[c] / 2, ty: y0 + r * (cellH + gapY) };
     });

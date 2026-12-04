@@ -178,3 +178,30 @@ test('decks are left out of the floor rows and the TOTAL, typed DECK or drawn ou
   const tag = await placeAt(page, 40, 10);
   expect(await cellsOf(page, tag.id)).toEqual(['MAIN FL 600 SQ FT', '2ND FL 400 SQ FT', 'TOTAL AREA 1,000 SQ FT']);
 });
+
+// THE L (jb, 4 Dec 2026): "1st row 1st colum : 2nd FL, 2nd row 1st colum,
+// MAIN FL, 2nd col. TOTAL AREA".
+test('L SHAPE: 2ND FL over MAIN FL on the left, TOTAL AREA beside MAIN FL', async ({ page }) => {
+  await open(page);
+  const tag = await placeAt(page, 40, 10);
+  await page.locator('[data-area-tag-arrange="l"]').click();
+  const at = await page.evaluate(i => {
+    const t = drawing.roomTags.find(x => x.id === i);
+    const m = window.DraftRender2D.roomTagBox2D && (() => {
+      const R = window.DraftRender2D;
+      // The painted cells, read back by drawing into a stand-in.
+      const seen = [];
+      const fake = new Proxy(ctx, { get: (o, k) => (k === 'fillText' ? (s, x, y) => seen.push([s, Math.round(x), Math.round(y)])
+        : (typeof o[k] === 'function' ? o[k].bind(o) : o[k])), set: (o, k, v) => { o[k] = v; return true; } });
+      R.drawRoomTag2D(fake, toS, t, { pxPerFt: view.scale }, roomTagEnv());
+      return seen;
+    })();
+    return m;
+  }, tag.id);
+  const pos = name => at.find(([s]) => s === name);
+  const [, x2, y2] = pos('2ND FL'), [, xm, ym] = pos('MAIN FL'), [, xt, yt] = pos('TOTAL AREA');
+  expect(Math.abs(x2 - xm), '2ND FL and MAIN FL share the left column').toBeLessThan(2);
+  expect(y2, '2ND FL above MAIN FL').toBeLessThan(ym);
+  expect(Math.abs(yt - ym), 'TOTAL on MAIN FL\'s line').toBeLessThan(2);
+  expect(xt, 'TOTAL to the right').toBeGreaterThan(xm + 20);
+});

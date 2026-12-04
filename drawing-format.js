@@ -2249,9 +2249,9 @@ if (!window.DraftDrawingFormat) {
   // A room tag carrying `stamp` prints a stack of area rows (MAIN FL, 2ND
   // FL, TOTAL AREA ...) in one block instead of its name; area-stamp.js
   // says what each row measures. `arrange` lays the rows out (a column, a
-  // row, or a grid two wide). Where the block sits on the tag's point is
+  // row, a grid two wide, or an L: floors top down, TOTAL beside the lowest). Where the block sits on the tag's point is
   // the tag's own `anchor` (JUSTIFY), which plain room tags carry too.
-  const AREA_STAMP_ARRANGES = ['column', 'row', 'grid'];
+  const AREA_STAMP_ARRANGES = ['column', 'row', 'grid', 'l'];
   const ROOM_TAG_ANCHORS = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
   const AREA_STAMP_SOURCES = ['floor', 'pick', 'typed', 'total'];
   const AREA_STAMP_MAX_ROWS = 12;
