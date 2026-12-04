@@ -39,6 +39,21 @@ if (!window.DraftObjViews) {
       const heightIn = Math.max(1, ...polys.flatMap(flat => flat.filter((v, i) => i % 2 === 1)));
       return { widthIn: spanIn, heightIn, sil: each(built.sil), polys, traced: true };
     }
+    // A CORNER (jb, 4 Dec 2026) is an L, its leg 28" off the wall: the side
+    // away from its corner end shows the other leg's face and this one's
+    // end panel, the corner end the plain side of the leg. From the LEFT you
+    // look toward +along, where corner 1 has its corner end.
+    if (fixture?.kind === 'cornerbase' && FP?.cornerFace) {
+      const c = fixture.corner === -1 ? -1 : 1;
+      const which = view === 'front' ? 'front' : (view === 'left') === (c > 0) ? 'open' : 'closed';
+      const p = FP.cornerFace(fixture, which);
+      const span = p.w;
+      const at = view === 'front' ? (a => span / 2 + a) : view === 'right' ? (a => a) : (a => span - a);
+      const each = flats => flats.map(flat => flat.map((v, i) => (i % 2 === 0 ? at(v) : v)));
+      const polys = each(p.polys);
+      const heightIn = Math.max(1, ...polys.flatMap(flat => flat.filter((v, i) => i % 2 === 1)));
+      return { widthIn: span, heightIn, sil: each(p.sil), polys, traced: true };
+    }
     const profile = FP && (FP.profileOf ? FP.profileOf(fixture, view === 'front' ? 'front' : 'side')
       : FP.profileFor(fixture?.kind, view === 'front' ? 'front' : 'side'));
     // THE FIREPLACE'S FRONT (jb, 27 Nov 2026): its box, the frame round the

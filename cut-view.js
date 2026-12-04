@@ -5521,12 +5521,23 @@ if (!window.DraftCutView) {
     // AN ISLAND (jb, 1 Dec 2026) builds its own too: its counter at its own
     // overhangs, the cabinet, and the 2x4 PONY WALL to the counter's
     // underside (fixture-geometry.js islandFace).
-    const faceFor = (fx, view, geo) => (fx.kind === 'island' && FG.islandFace ? FG.islandFace(fx, view, geo)
-      : (FG.builtInFace && FG.builtInFace(fx, view)) || (FP.profileOf ? FP.profileOf(fx, view) : FP.profileFor(fx.kind, view)));
-    const fixtures = (env.fixtures() || []).filter(fx => fx && (fx.kind === 'island' || faceFor(fx, 'front')));
-    if (!fixtures.length) return;
     const walls = typeof env.walls === 'function' ? env.walls() || [] : [];
     const dir = cut.dirVec || { x: -axis.z, z: axis.x };
+    // A CORNER (jb, 4 Dec 2026) is an L: from the end away from its corner
+    // the other leg's face and this leg's end panel, from the corner end the
+    // plain side of its leg -- looking toward the corner end is the first.
+    const cornerFaceFor = (fx, view, geo) => {
+      if (view === 'front' || !geo || geo.cornerAlong == null) return FP.cornerFace(fx, 'front');
+      const c = geo.cornerAlong > geo.legAlong ? 1 : -1;
+      // The section looks along -dir (what it sees lies behind its line).
+      const toward = (geo.frame.ux * dir.x + geo.frame.uz * dir.z) * c < 0;
+      return FP.cornerFace(fx, toward ? 'open' : 'closed');
+    };
+    const faceFor = (fx, view, geo) => (fx.kind === 'island' && FG.islandFace ? FG.islandFace(fx, view, geo)
+      : fx.kind === 'cornerbase' && FP.cornerFace ? cornerFaceFor(fx, view, geo)
+        : (FG.builtInFace && FG.builtInFace(fx, view)) || (FP.profileOf ? FP.profileOf(fx, view) : FP.profileFor(fx.kind, view)));
+    const fixtures = (env.fixtures() || []).filter(fx => fx && (fx.kind === 'island' || faceFor(fx, 'front')));
+    if (!fixtures.length) return;
     const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
     const projU = pt => pt.x * axis.x + pt.z * axis.z;
     // FARTHEST FIRST, each one's silhouette filled with the ground before its
@@ -5563,10 +5574,14 @@ if (!window.DraftCutView) {
       // half of it hides that half.
       // An island's counter reaches past its cabinet: its ring, overhangs and all.
       const corners = (fx.kind === 'island' && FG.islandCounterRing && FG.islandCounterRing(fx, geo))
-        || [geo.alongStart, geo.alongEnd].flatMap(a => [geo.backOff, geo.frontOff].map(o => f.at(a, o)));
+        || [geo.alongStart, geo.alongEnd].flatMap(a => [geo.backOff, geo.frontOff].map(o => f.at(a, o)))
+          .concat(...(geo.decks || []));
       const us = corners.map(projU), ds = corners.map(depthOf);
       const near = Math.max(0.05, Math.min(...ds));
-      const spans = seenSpans(cut, axis, dir, Math.min(...us), Math.max(...us), near, (pt, d) => sightBlocked(pt, d, dir, levelWalls));
+      // A CORNER's leg end is an edge of its face, its side face drawn from
+      // the half inch off the wall: 3/4" past it, so the clip keeps the edge.
+      const pad = fx.kind === 'cornerbase' ? 1 / 16 : 0;
+      const spans = seenSpans(cut, axis, dir, Math.min(...us) - pad, Math.max(...us) + pad, near, (pt, d) => sightBlocked(pt, d, dir, levelWalls));
       if (!spans.length) return;
       const dirC = (geo.frontOff >= geo.backOff ? 1 : -1) * (held ? -1 : 1);
       const out = { x: f.nx * dirC, z: f.nz * dirC };
