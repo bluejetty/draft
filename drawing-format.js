@@ -1594,6 +1594,11 @@ if (!window.DraftDrawingFormat) {
             const out = {};
             if (e.bottom != null && Number.isFinite(b)) out.bottom = Math.min(80, Math.max(-40, b));
             if (Number.isFinite(t) && t > 0) out.thick = Math.min(48, Math.max(1, t));
+            // EAVE WALL/BEAM (jb, 4 Dec 2026): on an eave edge, `on` stands a
+            // wall under it, `back` feet in from the roof edge (0..20).
+            if (e.on === true) out.on = true;
+            const bk = Number(e.back);
+            if (e.back != null && Number.isFinite(bk)) out.back = Math.min(20, Math.max(0, bk));
             return Object.keys(out).length ? out : null;
           });
           return list.some(Boolean) ? { edgeGableWall: list } : {};

@@ -119,3 +119,30 @@ test('3D: no gable wall slab under a side switched OFF', async ({ page }) => {
   expect(off, 'both sides open').toBeLessThan(one);
   expect(one, 'one side open').toBeLessThan(on);
 });
+
+test('an OFF gable is dashed on the drafter\'s own plan only: a LAYOUT seat or picture leaves it out', async ({ page }) => {
+  // jb, 4 Dec 2026: "can we show them like this on model (dotted) but n the
+  // const layout window don't print the dotted gables?"
+  await open(page, withOpen(PORCH(), [false, true, false, true]));
+  await expect(page.locator('#plan')).toHaveAttribute('data-gable-walls-open', '2');
+  const dashes = await page.evaluate(() => {
+    const live = document.getElementById('plan');
+    const seen = { live: 0, other: 0 };
+    const was = CanvasRenderingContext2D.prototype.setLineDash;
+    CanvasRenderingContext2D.prototype.setLineDash = function (d) {
+      if (Array.isArray(d) && d.length === 2 && d[0] === 5 && d[1] === 4) seen[this.canvas === live ? 'live' : 'other'] += 1;
+      return was.call(this, d);
+    };
+    try {
+      paint();
+      const screen = document.createElement('canvas');
+      screen.width = 400; screen.height = 300;
+      paintPlanThumb(screen, 7, null);
+    } finally {
+      CanvasRenderingContext2D.prototype.setLineDash = was;
+    }
+    return seen;
+  });
+  expect(dashes.live).toBeGreaterThanOrEqual(2);
+  expect(dashes.other).toBe(0);
+});

@@ -755,7 +755,12 @@ if (!window.DraftRender2D) {
       // garage stub: its rear gable took (-4,20)->(20,20), on top of the
       // footprint it shares, where the uniform offset used to put it two feet
       // into the house at z=22 and poke a 2 ft stub past the house's corner.
-      if (isGable && wallRing && insets[index] > 0) {
+      // GABLE WALL OFF (jb, 4 Dec 2026: "don't print the dotted gables"):
+      // no wall stands there, so no wall line on a sheet; only the drafter's
+      // own plan shows it, dashed, to pick and switch back on.
+      const G2 = typeof window !== 'undefined' ? window.DraftGeometry2D : null;
+      const wallOff = isGable && G2 && G2.roofGableOpen ? !!G2.roofGableOpen(roof, index) : false;
+      if (isGable && !wallOff && wallRing && insets[index] > 0) {
         const wa = wallRing[index], wb = wallRing[(index + 1) % count];
         const over = Array.isArray(wallOver) && Array.isArray(wallOver[index]) ? wallOver[index] : [];
         const at = t => ({ x: wa.x + (wb.x - wa.x) * t, y: wa.y + (wb.y - wa.y) * t });
