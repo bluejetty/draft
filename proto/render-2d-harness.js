@@ -3964,6 +3964,19 @@ suite('drawWallSeg2D', 'a wall with no length is not drawn', R => {
   expect('nothing painted', ctx.tape.length, 0);
 });
 
+// THE CENTRELINE END DOTS ARE FOR EDITING (jb, 3 Dec 2026: "lets not show
+// those, just for editing not on printin"): MODEL draws one at each end, a
+// LAYOUT sheet (isPrinting) none.
+suite('drawWallSeg2D', 'centreline end dots on the board, none on a printed sheet', R => {
+  const dots = env => {
+    const ctx = recordingCtx();
+    R.drawWallSeg2D(ctx, toS, WALL, false, null, 'both', env);
+    return count(ctx, 'arc');
+  };
+  expect('MODEL: a dot at each end', dots(wallEnv), 2);
+  expect('printing: no dots', dots({ ...wallEnv, isPrinting: true }), 0);
+});
+
 suite('drawWallSeg2D', 'an unknown wall type falls back to the 2x6 stud wall', R => {
   const spanOf = wallType => {
     const ctx = recordingCtx();

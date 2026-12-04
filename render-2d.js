@@ -404,8 +404,10 @@ if (!window.DraftRender2D) {
       ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
     });
 
-    // Centreline endpoint dots
-    if (!preview) {
+    // Centreline endpoint dots -- an editing mark, not drawing content
+    // (jb, 3 Dec 2026: "lets not show those, just for editing not on
+    // printin"). A LAYOUT sheet, its print and its PDF pass isPrinting.
+    if (!preview && !env.isPrinting) {
       ctx.fillStyle = wallEdge;
       const DOT_R = 2.5;
       [seg.start, seg.end].forEach(pt => {
@@ -2055,7 +2057,64 @@ if (!window.DraftRender2D) {
   // THE METRICS, shared by the painter and the editor's pick box so the box
   // always covers what is drawn: font sizes, the line step, the block's
   // corners about the point before any turn, and the turned quad on screen.
+  // ── AN AREA STAMP'S ROWS (jb, 3 Dec 2026) ───────────────────────────
+  // A room tag carrying `stamp` draws its rows, each a name over its
+  // figure in the tag's own two letterings, laid out INSIDE the one block:
+  // a COLUMN, a ROW, or a GRID two wide. The block is pinned to the tag's
+  // point by its JUSTIFY point (one of nine), so at any scale the rows keep
+  // their spacing and the block grows away from that point. The rows' words
+  // come from the page (`env.stampCells`, area-stamp.js).
+  const STAMP_GAP_X = 16, STAMP_GAP_Y = 5;
+  const STAMP_ANCHOR_X = { tl: 0, l: 0, bl: 0, t: 0.5, c: 0.5, b: 0.5, tr: 1, r: 1, br: 1 };
+  const STAMP_ANCHOR_Y = { tl: 0, t: 0, tr: 0, l: 0.5, c: 0.5, r: 0.5, bl: 1, b: 1, br: 1 };
+  function stampLayout(ctx, tag, env, namePx, subPx, nameH, subH, k) {
+    const cells = (env && typeof env.stampCells === 'function' ? env.stampCells(tag) : null) || [];
+    if (!cells.length) cells.push({ label: 'AREAS', value: '\u2014', total: false });
+    const arrange = tag.stamp.arrange === 'row' || tag.stamp.arrange === 'grid' ? tag.stamp.arrange : 'column';
+    const cols = arrange === 'row' ? cells.length : arrange === 'grid' ? Math.min(2, cells.length) : 1;
+    const rows = Math.ceil(cells.length / cols);
+    ctx.save();
+    const widths = cells.map(cell => {
+      ctx.font = tagFontCss(tag, namePx, false);
+      let w = ctx.measureText(String(cell.label || '')).width;
+      ctx.font = tagFontCss(tag, subPx, true);
+      w = Math.max(w, ctx.measureText(String(cell.value || '')).width);
+      return w;
+    });
+    ctx.restore();
+    const colW = Array.from({ length: cols }, (_, c) => Math.max(0, ...widths.filter((_, i) => i % cols === c)));
+    const gapX = STAMP_GAP_X * k, gapY = STAMP_GAP_Y * k;
+    const cellH = nameH + 1 + subH;
+    const W = colW.reduce((a, b) => a + b, 0) + gapX * (cols - 1);
+    const H = rows * cellH + gapY * (rows - 1);
+    const anchor = Object.prototype.hasOwnProperty.call(STAMP_ANCHOR_X, tag.anchor) ? tag.anchor : 'c';
+    const x0 = -W * STAMP_ANCHOR_X[anchor], y0 = -H * STAMP_ANCHOR_Y[anchor];
+    const placed = cells.map((cell, i) => {
+      const c = i % cols, r = Math.floor(i / cols);
+      const left = x0 + colW.slice(0, c).reduce((a, b) => a + b, 0) + gapX * c;
+      return { ...cell, cx: left + colW[c] / 2, ty: y0 + r * (cellH + gapY) };
+    });
+    return { cells: placed, x0, y0, W, H, cellH, arrange };
+  }
   function roomTagMetrics(ctx, s, tag, env, pxPerFt) {
+    if (tag && tag.stamp) {
+      const world = Number(tag.heightFt) > 0 && Number(pxPerFt) > 0;
+      const ink = env && Number.isFinite(env.inkScale) && env.inkScale > 0 ? env.inkScale : 1;
+      const namePx = world ? Number(tag.heightFt) * pxPerFt * NOTE_EM_PER_CAP : TAG_NAME_PX * ink;
+      const k = namePx / TAG_NAME_PX;
+      const subPx = TAG_SUB_PX * k, nameH = TAG_NAME_H * k, subH = TAG_SUB_H * k;
+      const stamp = stampLayout(ctx, tag, env, namePx, subPx, nameH, subH, k);
+      const angle = -(Number(tag.rot) || 0);
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const pad = 3 * k;
+      const L = stamp.x0 - pad, R = stamp.x0 + stamp.W + pad, T = stamp.y0 - pad, B = stamp.y0 + stamp.H + pad;
+      const quad = [[L, T], [R, T], [R, B], [L, B]]
+        .map(([x, y]) => ({ x: s.x + x * cos - y * sin, y: s.y + x * sin + y * cos }));
+      const xs = quad.map(p => p.x), ys = quad.map(p => p.y);
+      return { label: '', lines: [], area: false, world, namePx, subPx, nameH, subH, w: stamp.W,
+        top: stamp.y0, bottom: stamp.y0 + stamp.H, x0: stamp.x0, angle, pad, quad, stamp,
+        left: Math.min(...xs), right: Math.max(...xs), topY: Math.min(...ys), bottomY: Math.max(...ys) };
+    }
     const label = String(tag.name || '') + (env.suffixFor ? env.suffixFor(tag) : '');
     const lines = roomTagLines(tag, env);
     const world = Number(tag.heightFt) > 0 && Number(pxPerFt) > 0;
@@ -2072,15 +2131,21 @@ if (!window.DraftRender2D) {
     lines.forEach(line => { w = Math.max(w, ctx.measureText(String(line)).width); });
     ctx.restore();
     const area = lines.length > 0;
-    const top = area ? -nameH : -nameH / 2;
-    const bottom = area ? 1 + subH * lines.length : nameH / 2;
+    const top0 = area ? -nameH : -nameH / 2;
+    const bottom0 = area ? 1 + subH * lines.length : nameH / 2;
+    // JUSTIFY (jb, 3 Dec 2026): the block slid so its chosen point of nine
+    // sits on the tag's point. No anchor leaves it where it always was.
+    const anchored = Object.prototype.hasOwnProperty.call(STAMP_ANCHOR_X, tag.anchor);
+    const ox = anchored ? -(-w / 2 + w * STAMP_ANCHOR_X[tag.anchor]) : 0;
+    const oy = anchored ? -(top0 + (bottom0 - top0) * STAMP_ANCHOR_Y[tag.anchor]) : 0;
+    const top = top0 + oy, bottom = bottom0 + oy, x0 = -w / 2 + ox;
     const angle = -(Number(tag.rot) || 0);
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const pad = 3 * k;
-    const quad = [[-w / 2 - pad, top - pad], [w / 2 + pad, top - pad], [w / 2 + pad, bottom + pad], [-w / 2 - pad, bottom + pad]]
+    const quad = [[x0 - pad, top - pad], [x0 + w + pad, top - pad], [x0 + w + pad, bottom + pad], [x0 - pad, bottom + pad]]
       .map(([x, y]) => ({ x: s.x + x * cos - y * sin, y: s.y + x * sin + y * cos }));
     const xs = quad.map(p => p.x), ys = quad.map(p => p.y);
-    return { label, lines, area, world, namePx, subPx, nameH, subH, w, top, bottom, angle, pad, quad,
+    return { label, lines, area, world, namePx, subPx, nameH, subH, w, top, bottom, x0, ox, oy, angle, pad, quad,
       left: Math.min(...xs), right: Math.max(...xs), topY: Math.min(...ys), bottomY: Math.max(...ys) };
   }
   // The box on screen a tag covers (a turned tag's bounding box), for a page
@@ -2136,7 +2201,7 @@ if (!window.DraftRender2D) {
     ctx.translate(s.x, s.y);
     if (m.angle) ctx.rotate(m.angle);
     if (tag.fill || tag.outline) {
-      const bx = -m.w / 2 - m.pad, by = m.top - m.pad, bw = m.w + 2 * m.pad, bh = m.bottom - m.top + 2 * m.pad;
+      const bx = m.x0 - m.pad, by = m.top - m.pad, bw = m.w + 2 * m.pad, bh = m.bottom - m.top + 2 * m.pad;
       ctx.beginPath();
       ctx.rect(bx, by, bw, bh);
       if (tag.fill && env.fillColor) {
@@ -2153,6 +2218,21 @@ if (!window.DraftRender2D) {
         ctx.stroke();
       }
     }
+    if (m.stamp) {
+      // EACH ROW: its name, and its figure under it in the smaller letter.
+      ctx.textAlign = 'center';
+      ctx.fillStyle = env.color;
+      m.stamp.cells.forEach(cell => {
+        ctx.textBaseline = 'top';
+        ctx.font = tagFontCss(tag, m.namePx, false);
+        if (m.namePx >= 2) ctx.fillText(String(cell.label || ''), cell.cx, cell.ty);
+        ctx.font = tagFontCss(tag, m.subPx, true);
+        if (m.subPx >= 2) ctx.fillText(String(cell.value || ''), cell.cx, cell.ty + m.nameH + 1);
+      });
+      ctx.restore();
+      return { tag, x: s.x, y: s.y, w: m.w, left: m.left, right: m.right, top: m.topY, bottom: m.bottomY };
+    }
+    if (m.ox || m.oy) ctx.translate(m.ox, m.oy);
     ctx.textAlign = 'center';
     ctx.fillStyle = env.color;
     ctx.font = tagFontCss(tag, m.namePx, false);

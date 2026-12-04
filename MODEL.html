@@ -1055,6 +1055,29 @@
     <span>DECK</span>
   </button>
 </div>
+<!-- THE ROOM TAG KEY'S POP-UP (jb, 3 Dec 2026: "when you scrool over ROOM
+     TAG - it can be BUILDING AREA TAG"). ROOM TAG is the tool as it always
+     was; BUILDING AREA TAG places one tag holding MAIN FL, 2ND FL and TOTAL
+     AREA (model/08 placeAreaTag, model/14 the pop-up). -->
+<div id="roomtag-pop" data-roomtag-pop role="menu" hidden aria-label="Room tag or building area tag">
+  <button type="button" data-roomtag-pop-choice="roomtag" role="menuitem"
+    title="ROOM TAG — place a room tag">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="6" width="18" height="12" rx="2"></rect><path d="M7 10.5h10M7 14h6"></path>
+    </svg>
+    <span>ROOM TAG</span>
+  </button>
+  <button type="button" data-roomtag-pop-choice="areatag" role="menuitem"
+    title="BUILDING AREA TAG — one tag holding MAIN FL, 2ND FL and TOTAL AREA, which stays together at any scale">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="4" y="2" width="16" height="20" rx="2"></rect>
+      <path d="M7 6h10M7 11h10M7 16.5h10" stroke-width="1"></path><path d="M7 14h10" stroke-width="0.8"></path>
+    </svg>
+    <span>BUILDING AREA TAG</span>
+  </button>
+</div>
 <!-- THE WALL KEY'S POP-UP (jb, 2 Dec 2026: "call it PONY WALL" -- "it
      could be a 2nd button when you scroll over WALL"). Hovering the key
      shows it beside the key, and so does a press on a tablet. WALL is the
@@ -1615,6 +1638,8 @@
 <script src="./auto-stair.js"></script>
 <!-- HOLOGRAMS: the whole-.draft plan painter LAYOUT and the neighborhood
      program draw with, so another drawing can be shown under this one. -->
+<script src="./areas.js"></script>
+<script src="./area-stamp.js"></script>
 <script src="./plan-composition.js"></script>
 <script src="./layout-plan.js"></script>
 <script src="./cut-view-env.js"></script>

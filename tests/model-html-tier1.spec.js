@@ -663,6 +663,10 @@ test.describe('MODEL.html tier 1', () => {
       // use. Both define an object and stop; nothing paints with them until a
       // drawing carries a hologram, so a file without one pays two requests
       // and no startup work.
+      // THE BUILDING AREA TAG's rows (jb, 3 Dec 2026): areas.js measures a
+      // level's floor as the REAL ESTATE box does, area-stamp.js says what
+      // each row prints.
+      './areas.js', './area-stamp.js',
       './plan-composition.js', './layout-plan.js',
       // And what is drawn from a hologram -- its existing plan less its
       // DEMO, the DEMO dashed -- shared with the LAYOUT sheets (8 Oct).

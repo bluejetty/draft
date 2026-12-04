@@ -105,6 +105,7 @@
 <script src="./window-wells.js"></script>
 <script src="./closets.js"></script>
 <script src="./fixture-geometry.js"></script>
+<script src="./area-stamp.js"></script>
 <script src="./plan-composition.js"></script>
 <script src="./line-styles.js"></script>
 <script src="./pen-table.js"></script>
@@ -1021,15 +1022,27 @@
       };
       const sameCamera = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
 
-      // Contained in the tile, above the label line, slid by the item's
-      // `slide` (paper inches; the box's own pixels per inch, so screen and
-      // paper slide it alike) and cut off at the window's edge.
-      const placePicture = (ctx, box, item, img) => {
+      // THE SLIDE AS PARTS OF THE PICTURE: the item's `slide` (paper inches)
+      // over the picture area's width and height. The viewer pans its camera
+      // by that much and draws the house slid, WHOLE, out to the window's
+      // edges (jb, 4 Dec 2026: "i moved over the 3D but the edge of the grass
+      // is still cut off" -- sliding the old picture left its edge showing).
+      const shiftOf = (item, areaW, areaH) => ({
+        x: areaW > 0 ? (item.slide?.x || 0) / areaW : 0,
+        y: areaH > 0 ? (item.slide?.y || 0) / areaH : 0,
+      });
+      const sameShift = (a, b) => Math.abs((a?.x || 0) - (b?.x || 0)) < 1e-4 && Math.abs((a?.y || 0) - (b?.y || 0)) < 1e-4;
+      // Contained in the tile, above the label line. A picture made at the
+      // item's slide is drawn where it is; while a drag is ahead of the
+      // picture (a new one is on its way), it is moved by the difference
+      // and cut off at the window's edge.
+      const placePicture = (ctx, box, item, img, madeShift) => {
         const area = { x: box.x + 2, y: box.y + 2, w: box.w - 4, h: box.h - 18 };
         const k = Math.min(area.w / img.naturalWidth, area.h / img.naturalHeight);
         const w = img.naturalWidth * k, h = img.naturalHeight * k;
         const perIn = box.w / Math.max(MIN_IN, item.w || 1);
-        const sx = (item.slide?.x || 0) * perIn, sy = (item.slide?.y || 0) * perIn;
+        const now = shiftOf(item, area.w / perIn, area.h / perIn);
+        const sx = (now.x - (madeShift?.x || 0)) * area.w, sy = (now.y - (madeShift?.y || 0)) * area.h;
         ctx.save();
         ctx.beginPath();
         ctx.rect(area.x, area.y, area.w, area.h);
@@ -1046,9 +1059,10 @@
       const drawView3d = (ctx, box, item) => {
         // ON PAPER: the sharp picture made for the print, else the screen's.
         if (printPics) {
-          const img = printPics.get(item.id) || picOf(item.id).image;
+          const sharp = printPics.get(item.id);
+          const img = sharp || picOf(item.id).image;
           if (!img || !img.naturalWidth) return;
-          placePicture(ctx, box, item, img);
+          placePicture(ctx, box, item, img, sharp ? sharp.__shift : picOf(item.id).made?.shift);
           return;
         }
         const pic = picOf(item.id);
@@ -1057,7 +1071,7 @@
         const skin = window.__rpSkin;
         const area = { x: box.x + 2, y: box.y + 2, w: box.w - 4, h: box.h - 18 };
         if (pic.image && pic.image.complete && pic.image.naturalWidth) {
-          placePicture(ctx, box, item, pic.image);
+          placePicture(ctx, box, item, pic.image, pic.made?.shift);
           ctx.fillStyle = skin['ink-quiet'];
           ctx.font = '600 10px "Barlow Condensed", system-ui, sans-serif';
           ctx.textAlign = 'right';
@@ -1079,12 +1093,20 @@
         const k = Math.min(1.5, 2400 / Math.max(b.w, b.h));
         return { w: Math.round((b.w - 4) * k), h: Math.round((b.h - 18) * k) };
       };
+      // The slide as parts of this tile's picture area, on screen.
+      const picShift = pic => {
+        const b = pic.box;
+        if (!b || !pic.item) return { x: 0, y: 0 };
+        const perIn = b.w / Math.max(MIN_IN, pic.item.w || 1);
+        return shiftOf(pic.item, (b.w - 4) / perIn, (b.h - 18) / perIn);
+      };
       const wantsPicture = pic => {
         const size = pictureSize(pic);
         if (!size || size.w < 8 || size.h < 8 || !raw || viewerMissing || window.DraftView3dHost?.editing) return false;
         const made = pic.made;
         if (!made) return true;
         if (made.preset !== pic.item.preset || !sameCamera(made.camera, pic.item.camera)) return true;
+        if (!sameShift(made.shift, picShift(pic))) return true;
         return Math.abs(made.w - size.w) > made.w * 0.1 || Math.abs(made.h - size.h) > made.h * 0.1;
       };
       const queuePicture = pic => {
@@ -1105,7 +1127,8 @@
         if (!size) return;
         pic.asking = true;
         const { camera, preset } = pic.item;
-        const out = await host.picture({ drawing: raw, camera, preset, w: size.w, h: size.h });
+        const shift = picShift(pic);
+        const out = await host.picture({ drawing: raw, camera, preset, w: size.w, h: size.h, shift });
         pic.asking = false;
         if (!out) {
           viewerMissing = host.missing;
@@ -1116,7 +1139,7 @@
         const img = new Image();
         img.onload = () => {
           pic.image = img;
-          pic.made = { w: size.w, h: size.h, camera, preset };
+          pic.made = { w: size.w, h: size.h, camera, preset, shift };
           markDrawn();
           paintSheet();
           if (pic.again) { pic.again = false; queuePicture(pic); }
@@ -2137,11 +2160,14 @@
         for (const item of items().filter(it => it.on && it.kind === 'view3d')) {
           const b = boxIn(item);
           const k = Math.min(200, 2400 / Math.max(b.w, b.h));
+          const aw = b.w - 4 / LOGICAL_PX_PER_IN, ah = b.h - 18 / LOGICAL_PX_PER_IN;
+          const shift = shiftOf(item, aw, ah);
           const got = await host.picture({ drawing: raw, camera: item.camera, preset: item.preset,
-            w: Math.round((b.w - 4 / LOGICAL_PX_PER_IN) * k), h: Math.round((b.h - 18 / LOGICAL_PX_PER_IN) * k) });
+            w: Math.round(aw * k), h: Math.round(ah * k), shift });
           if (!got) continue;
           const img = new Image();
           await new Promise(resolve => { img.onload = resolve; img.onerror = resolve; img.src = got.png; });
+          img.__shift = shift;
           if (img.naturalWidth) out.set(item.id, img);
         }
         return out;
