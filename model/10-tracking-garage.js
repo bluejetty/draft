@@ -1255,7 +1255,7 @@
     // THE MOVE TOOL'S DRAG shows what has it, the same way -- with the nodes
     // too, and the square line-up's guide.
     const mv = moveState?.drag;
-    if (mv?.moved && (mv.kind === 'selection' || mv.kind === 'roof' || mv.kind === 'node')) {
+    if (mv?.moved && (mv.kind === 'selection' || mv.kind === 'roof' || mv.kind === 'node' || mv.kind === 'edge')) {
       canvas.removeAttribute('data-snap-node');
       paintMagnets(mv.cursor, mv.magnet, mv.lit, { nodes: mv.kind === 'selection' });
       if (mv.lit?.guide) paintGuide(mv.lit.guide, tierOf(mv.lit));
