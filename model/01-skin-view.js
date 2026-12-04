@@ -2074,7 +2074,13 @@
           quad.forEach((pt, i) => { const q = toS(pt); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
           ctx.closePath();
         };
+        // AN OFF WALL IS A MODEL-ONLY MARK (jb, 4 Dec 2026: "show them like
+        // this on model (dotted) but n the const layout window don't print
+        // the dotted gables"): dashed on the live plan, left off every other
+        // canvas (LAYOUT viewports, prints, pictures).
+        const live = ctx.canvas === canvas;
         bands.forEach(band => {
+          if (band.open && !live) return;
           trace(band.quad);
           if (band.open) {
             ctx.save();
