@@ -1655,7 +1655,10 @@ if (!window.DraftLayoutPlan) {
       // colour. That one value is the whole of what this page has ever needed
       // to say about the look of an opening, and it is why render-2d's painter
       // takes colours at all.
-      openingEnv: { openingGapColor: paperColor },
+      // isPrinting: a door's or window's centre grab dot is MODEL's
+      // editing mark (jb, 4 Dec 2026: "take them off in the cont. layout
+      // (keep them in model"), as the walls' end dots are below.
+      openingEnv: { openingGapColor: paperColor, isPrinting: true },
       // THE DOOR BUCKS ON A FOUNDATION SHEET (Movie, 16 Oct; door-bucks.js):
       // the garage's doors on the walls plan, projected onto the concrete
       // under them. The slab's own wash pours through.
@@ -1865,7 +1868,8 @@ if (!window.DraftLayoutPlan) {
         : column.footing === 'efoot' && window.DraftBuildHouse
           ? window.DraftBuildHouse.footingFor('efoot') : null),
       roofEnv: {
-        isPrinting: false,
+        // The roof's round corner handles are MODEL's too (drawRoof2D).
+        isPrinting: true,
         offsetOutline: (pts, dist) => geo.offsetOutline(pts, dist),
         offsetOutlineVariable: (pts, dists) => geo.offsetOutlineVariable(pts, dists),
         roofSkeleton: geo.roofSkeleton,
