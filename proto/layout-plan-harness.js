@@ -1008,8 +1008,8 @@ const MUTATIONS = [
     'stair-geometry.js', c => c.replace('    return idx === 0 ? BASEMENT_PLAN_ID : Number(floors[idx - 1].id);',
       '    return Number(floors[idx].id);')],
   ['the composition ignores the list the sheet picked',
-    'plan-composition.js', c => c.replace('stairs: Array.isArray(env.stairsShown) ? env.stairsShown : pick(env.stairs, { strict: true })',
-      'stairs: pick(env.stairs, { strict: true })')],
+    'plan-composition.js', c => c.replace('const shownStairs = Array.isArray(env.stairsShown) ? env.stairsShown : pick(env.stairs, { strict: true });',
+      'const shownStairs = pick(env.stairs, { strict: true });')],
   // THE FOOTPRINT AND THE JOIST CALLOUTS (Movie, 16 Oct).
   ['the footprint is not ghosted',
     'layout-plan.js', c => c.replace('return [...floorBelowLoops(saved, levelId), ...footprintLoops(saved)].filter(points => {',
