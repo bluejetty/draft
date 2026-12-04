@@ -2612,18 +2612,49 @@ if (!window.DraftRender2D) {
     });
   }
 
-  // WHERE A WORD SITS JUST INSIDE A PIECE'S FRONT, upright: the middle of
-  // the line along it at `across`, moved toward the piece's middle by a few
-  // pixels and half the word's own extent that way, whichever way it faces.
+  // HOW FAR IN FROM A PIECE'S FRONT LINE a word along it stands, past half
+  // its own letters' height.
   const FRONT_MARK_IN_PX = 4;
-  function frontMarkAt(ctx, toS, geo, across, word, centre) {
-    const f = toS(geo.frame.at((geo.alongStart + geo.alongEnd) / 2, across));
-    const dx = centre.x - f.x, dy = centre.y - f.y, len = Math.hypot(dx, dy);
-    if (len < 1) return centre;
+  // A PIECE'S WORD TURNED WITH IT (jb, 4 Dec 2026: "can the REF. on the
+  // frige and the 3 SHELFS text go the direction of the ref front and the
+  // shelf length so they match the other stuff and fit nicer"): written
+  // along the piece's front at `c`, kept upright as every size mark is
+  // (labelAlongLine2D's turn: never upside down, a run up the page reads
+  // from the bottom). ctx.font, fill and textAlign/Baseline are the caller's.
+  function wordAlongPiece2D(ctx, P, a0, a1, across, text, c) {
+    const s = P(a0, across), e = P(a1, across);
+    let angle = Math.atan2(e.y - s.y, e.x - s.x);
+    while (angle >= Math.PI / 2) angle -= Math.PI;
+    while (angle < -Math.PI / 2) angle += Math.PI;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(angle);
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  }
+  // THE FRIDGE'S REF, along its front: just inside the front line, the
+  // half of its letters' height in, at the middle -- or past the width mark
+  // that stands at the front LEFT (FRONT_LEFT_MARKED_KINDS) when the middle
+  // would sit on it, or in the box's middle when the front has no room.
+  const WORD_HALF_HIGH_PX = 5;
+  function refMarkAt(ctx, P, a0, a1, cFrontIn, cBack, word, centre) {
+    const lo = P(a0, cFrontIn), hi = P(a1, cFrontIn);
+    const mid = centre;
+    const f = { x: (lo.x + hi.x) / 2, y: (lo.y + hi.y) / 2 };
+    const dx = mid.x - f.x, dy = mid.y - f.y, len = Math.hypot(dx, dy);
+    if (len < 1) return { at: mid };
     const ux = dx / len, uy = dy / len;
-    const half = Math.abs(ux) * ctx.measureText(word).width / 2 + Math.abs(uy) * 5;
-    const step = Math.min(len, FRONT_MARK_IN_PX + half);
-    return { x: f.x + ux * step, y: f.y + uy * step };
+    const step = Math.min(len, FRONT_MARK_IN_PX + WORD_HALF_HIGH_PX);
+    const runPx = Math.hypot(hi.x - lo.x, hi.y - lo.y);
+    const half = ctx.measureText(word).width / 2;
+    const markEnd = ctx.measureText(String(Math.round((a1 - a0) * 12))).width + 8 + 3;
+    const leftLow = viewerLeftIsLow(P, a0, a1, cBack, cFrontIn);
+    // Pixels from the drafter's left corner to the word's middle.
+    let fromLeft = runPx / 2;
+    if (fromLeft - half < markEnd) fromLeft = markEnd + half;
+    if (fromLeft + half > runPx - 3) return { at: mid };
+    const t = (leftLow ? fromLeft : runPx - fromLeft) / (runPx || 1);
+    return { at: { x: lo.x + (hi.x - lo.x) * t + ux * step, y: lo.y + (hi.y - lo.y) * t + uy * step } };
   }
   // THE PEDESTAL SINKS, drawn with no box (Movie, 24 Oct).
   const PEDESTAL_KINDS = Object.freeze(['pedestal', 'pedestal30']);
@@ -2901,7 +2932,8 @@ if (!window.DraftRender2D) {
       ctx.fillStyle = env.FIXTURE_COLOR;
       ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(word, c.x, c.y);
+      // ALONG THE SHELF'S LENGTH (jb, 4 Dec 2026), as its size marks run.
+      wordAlongPiece2D(ctx, P, a0, a1, cFront, word, c);
     }
     ctx.restore();
   }
@@ -3240,9 +3272,9 @@ if (!window.DraftRender2D) {
         // THE FRIDGE'S MARK AT ITS FRONT (Movie, 24 Oct: "can the fridge
         // size mark be brought to the front edge of the fridge"): just
         // inside the box's inner front line, clear of the uppers' line and
-        // their mark.
-        if (name === 'REF') c = frontMarkAt(ctx, toS, geo, cFront > cBack ? cFront - inset : cFront + inset, name, c);
-        ctx.fillText(name, c.x, c.y);
+        // their mark -- and, since 4 Dec, written along that front.
+        if (name === 'REF') c = refMarkAt(ctx, P, a0, a1, cFront > cBack ? cFront - inset : cFront + inset, cBack, name, c).at;
+        wordAlongPiece2D(ctx, P, a0, a1, cFront, name, c);
       }
     } else if (kind === 'fireplace') {
       // THE GAS FIREPLACE (jb, 27 Nov 2026), on plan as a construction set
@@ -3299,7 +3331,7 @@ if (!window.DraftRender2D) {
           ctx.fillStyle = env.FIXTURE_COLOR;
           ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText('GAS FP', c.x, c.y);
+          wordAlongPiece2D(ctx, P, a0, a1, cFront, 'GAS FP', c);
         }
       }
     } else if (kind === 'island') {
@@ -3371,7 +3403,7 @@ if (!window.DraftRender2D) {
         ctx.fillStyle = env.FIXTURE_COLOR;
         ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('PANTRY', c.x, c.y);
+        wordAlongPiece2D(ctx, P, a0, a1, cFront, 'PANTRY', c);
       }
     } else if (window.DraftFixtureGeometry?.isBuiltIn?.(fixture)) {
       drawBuiltIn2D(ctx, fixture, env, { P, rect, a0, a1, cBack, cFront, pxPerFt });
@@ -3432,7 +3464,7 @@ if (!window.DraftRender2D) {
         ctx.fillStyle = env.FIXTURE_COLOR;
         ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(door.label, t.x, t.y);
+        wordAlongPiece2D(ctx, P, a0, a1, cFront, door.label, t);
       }
     } else if (kind === 'shower' || kind === 'stall') {
       // Shower pan: inset curb, diagonals to a centered drain.
