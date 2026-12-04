@@ -1174,18 +1174,50 @@ if (!window.DraftFixtureProfiles) {
       ] },
       stretch: true, tile: 24,
     },
-    // THE CORNER (Movie, 21 Oct): 28" of plain panel under the counter --
-    // the corner behind it is dead space, no door to open on it.
-    cornerbase: {
-      front: { w: 28, sil: [[-14,0,14,0,14,35.5,-14,35.5]], polys: [
-        [-14,0,14,0],
-        [-14,0,-14,3.5],
-        [14,0,14,3.5],
-        [-14,3.5,14,3.5],
-        [-14,33.5,14,33.5],
-      ] },
-    },
   };
+
+  // THE CORNER (Movie, 21 Oct): 28" of plain panel under the counter -- the
+  // corner behind it is dead space, no door to open on it. AN L (jb, 4 Dec
+  // 2026: "the sections for the corner cabinet don't look right"): each leg
+  // 28" along its wall and 24" deep, so it shows the same face from either
+  // room side -- the other leg's 4" face beside the toe kick, then this
+  // leg's 24" end panel, notched for the kick -- and from behind the corner
+  // wall the plain 28" side of the leg. The DOOR BASE's heights: kick 3.5",
+  // box to 33.5", a 2" top to 35.5".
+  //   front -- `a` centred, the corner end at +a (fixture.corner 1).
+  //   open  -- seen from the end away from the corner, `a` out from the wall.
+  //   closed -- seen from the corner end, `a` out from the wall.
+  // Sized from the piece: LEG its width (28"), DEEP its depth (24").
+  const cornerFaces = (LEG = 28, DEEP = 24) => {
+    const KICK = 3.5, BOX = 33.5, TOP = 35.5, KICK_IN = 3;
+    const deep = Math.min(DEEP, LEG);
+    const rect = (x0, x1, y0, y1) => [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0];
+    // `a` out from the wall: this leg's end panel 0..DEEP, the other leg's
+    // face DEEP..LEG beyond it.
+    const open = [
+      [0, 0, LEG, 0],
+      [0, 0, 0, BOX],
+      [deep - KICK_IN, 0, deep - KICK_IN, KICK, LEG, KICK],
+      [LEG, 0, LEG, BOX],
+      [deep, KICK, deep, BOX],
+      rect(0, LEG, BOX, TOP),
+    ];
+    const closed = [[0, 0, LEG, 0], [0, 0, 0, BOX], [LEG, 0, LEG, BOX], rect(0, LEG, BOX, TOP)];
+    const sil = [rect(0, LEG, 0, TOP)];
+    // The front is the open face turned: the far end at -LEG/2, the corner
+    // end at +LEG/2 -- or, flipped, the corner end at -LEG/2.
+    const shift = (flats, f) => flats.map(fl => fl.map((v, i) => (i % 2 === 0 ? f(v) : v)));
+    return {
+      front: { w: LEG, sil: shift(sil, v => LEG / 2 - v), polys: shift(open, v => LEG / 2 - v) },
+      flip: { w: LEG, sil: shift(sil, v => v - LEG / 2), polys: shift(open, v => v - LEG / 2) },
+      open: { w: LEG, sil, polys: open },
+      closed: { w: LEG, sil, polys: closed },
+    };
+  };
+  {
+    const F = cornerFaces();
+    PROFILES.cornerbase = { front: F.front, side: F.open };
+  }
 
   // THE VANITY DRAWERS (jb, 1 Dec 2026: "a vanity type cabinet for the WC
   // with 4 drawers on the front and no sink"): the VANITY's own heights --
@@ -1270,6 +1302,14 @@ if (!window.DraftFixtureProfiles) {
     return kind;
   };
   const profileOf = (fixture, view) => profileFor(keyOf(fixture), view);
+  // A CORNER'S FACE: 'front' with its corner end where the piece has it
+  // (+along for corner 1), 'open' from the end away from the corner,
+  // 'closed' from the corner end.
+  const cornerFace = (fixture, view) => {
+    const w = Number(fixture?.width) * 12, d = Number(fixture?.depth) * 12;
+    const F = cornerFaces(w > 0 ? w : 28, d > 0 ? d : 24);
+    return view === 'front' ? (fixture?.corner === -1 ? F.flip : F.front) : view === 'closed' ? F.closed : F.open;
+  };
 
   // The face a section sees, or null for a kind with no elevation yet.
   const profileFor = (kind, view) => (PROFILES[kind] && PROFILES[kind][view]) || null;
@@ -1282,6 +1322,7 @@ if (!window.DraftFixtureProfiles) {
     KINDS: Object.freeze(Object.keys(PROFILES).filter(k => !k.includes(':'))),
     profileFor,
     profileOf,
+    cornerFace,
     stretches,
     tileIn,
   });

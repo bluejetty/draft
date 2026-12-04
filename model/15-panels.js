@@ -6140,9 +6140,16 @@
         const env = fixturePaintEnv();
         const geo = env.fixtureGeometry(fx);
         if (!geo || !geo.frame) return;
-        const { toS } = V.topFrame(geo, box, 0.25, fx.kind === 'island' && FG.islandReach ? FG.islandReach(fx, geo) : null);
+        // A CORNER'S OTHER LEG reaches past its front to the leg's end
+        // (jb, 4 Dec 2026): fitted whole, and drawn as the plan draws it --
+        // the L under its counter.
+        const corner = fx.kind === 'cornerbase' && geo.cornerAlong != null;
+        const reach = fx.kind === 'island' && FG.islandReach ? FG.islandReach(fx, geo)
+          : corner ? { lo: 0, hi: 0, back: 0, front: Math.max(0, Math.abs(geo.legOff - geo.frontOff)) } : null;
+        const { toS } = V.topFrame(geo, box, 0.25, reach);
         const wall = (drawing?.walls || []).find(wl => wl.id === fx.wallId);
-        R.drawFixture2D(c, toS, fx, {}, wall, { ...env, meldCounters: false });
+        R.drawFixture2D(c, toS, fx, {}, wall, { ...env, meldCounters: corner });
+        if (corner && R.drawCounters2D) R.drawCounters2D(c, toS, [fx], { ...env, meldCounters: true });
         if (env.hasUppers(fx) && R.drawUpperCabinets2D) R.drawUpperCabinets2D(c, toS, fx, wall, { ...env, meldCounters: false });
         return;
       }
