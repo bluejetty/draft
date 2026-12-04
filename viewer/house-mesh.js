@@ -4060,6 +4060,11 @@
       const wa = { x: a.x + inward.x * over, z: a.z + inward.z * over };
       const wb = { x: b.x + inward.x * over, z: b.z + inward.z * over };
       const wat = (t, y) => ({ x: wa.x + (wb.x - wa.x) * t, y, z: wa.z + (wb.z - wa.z) * t });
+      // A GABLE WALL PIECE'S OWN BOTTOM AND THICKNESS (jb, 4 Dec 2026):
+      // from MAIN FL 0'-0" (the elevations' datum, the mesh's y) where one is
+      // set, else from the plate or a lower roof as before.
+      const ownBottom = G.roofGableBottomFt ? G.roofGableBottomFt(roof, i) : null;
+      const gThick = G.roofGableThickFt ? G.roofGableThickFt(roof, i) : GABLE_THICK_FT;
       // The foot follows a lower roof running into this gable, an inch under
       // its sheathing, and the wall stops where that roof is as high as this.
       surfaceAlong(roof, list, eave, wa, wb, inward, G, null, alsoLists).forEach(whole => {
@@ -4075,7 +4080,7 @@
         // solid, where the overlap ties the gable to the roof.)
         const underBoard = !PRINT && over < FASCIA_THICK_FT + 0.01;
         const topOf = s => (underBoard ? s.y - fasciaFt : s.y - 1 / 12);
-        const st0 = whole.map(s => ({ t: s.t, top: topOf(s), foot: Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12, s.y)) }));
+        const st0 = whole.map(s => ({ t: s.t, top: topOf(s), foot: ownBottom != null ? ownBottom : Math.max(base, otherTopAt(wa, wb, s.t, 1 / 12, s.y)) }));
         // Stopped at the eaves' wall lines where their soffits close under
         // (see the corner above): no end of it out at the eave board's face.
         // Where an eave has no soffit (no overhang past its board), the
@@ -4089,7 +4094,7 @@
           const ring = tidyRing(ringOf(run), len).map(q => wat(q.t, q.y));
           const wear = gableWear
             ? gableWear(wat((run[0].t + run[run.length - 1].t) / 2, base), wa, wb, base, roof) : null;
-          if (!wear) slab(ring, inward, GABLE_THICK_FT, 'gable', COLOURS.gable, out);
+          if (!wear) slab(ring, inward, gThick, 'gable', COLOURS.gable, out);
           else {
             // Split at the top of the heel band: the rectangle is the wall
             // under it, climbed to the band's top (heelTopFor), so only the
@@ -4097,7 +4102,7 @@
             // (A gable standing out past the wall below keeps its rectangle,
             // in the band's finish: no wall below climbs into it there.)
             const [lo, hi] = splitAtY(ring, wear.cut);
-            [...(wear.away ? [[lo, wear.low]] : []), [hi, wear.high]].forEach(([poly, w]) => {
+            [...(wear.away || ownBottom != null ? [[lo, wear.low]] : []), [hi, wear.high]].forEach(([poly, w]) => {
               if (poly.length < 3) return;
               const n0 = out.length;
               // ITS FACE IN THE WALL'S SKIN (jb, 2 Dec 2026, TIMBER's entry:
@@ -4111,7 +4116,7 @@
               const skin = !PRINT && w.id && WTs && WTs.finishById && WTs.finishById(w.id).id === w.id
                 ? (Number(WTs.finishById(w.id).thicknessIn) || 0) / 12 : 0;
               const face = skin > 0 ? poly.map(q => ({ x: q.x - inward.x * skin, y: q.y, z: q.z - inward.z * skin })) : poly;
-              slab(face, inward, GABLE_THICK_FT + skin, 'gable', w.colour, out);
+              slab(face, inward, gThick + skin, 'gable', w.colour, out);
               // jb, 29 Nov 2026: "can we add the HATCH pattern for the cedar
               // shake" -- the gable wears its finish's texture (shake,
               // siding...) on its faces, not a flat colour.
