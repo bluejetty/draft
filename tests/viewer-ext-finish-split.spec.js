@@ -39,7 +39,7 @@ const height = p => p.evaluate(() => DraftViewerExtFinish.splitHeight());
 test('a wall is cut level at its window: ABOVE, BESIDE and BELOW, each on its own, nothing lost', async ({ page: p }) => {
   const errors = await viewer(p);
   const all = await parts(p);
-  const wall = all.filter(q => /^LEFT WALL · 2ND FL · SIDING/.test(q.name));
+  const wall = all.filter(q => q.layer === 'level' && /^LEFT WALL · 2ND FL · SIDING/.test(q.name));
   expect(wall.map(q => q.name)).toEqual([
     'LEFT WALL · 2ND FL · SIDING · BELOW WINDOW',
     'LEFT WALL · 2ND FL · SIDING · BESIDE WINDOW',
@@ -287,7 +287,7 @@ test('on a customer copy, SAVE MY CHOICES keeps the split; opened again it is ba
   const mine = info.outputPath('mine.draft');
   await download.saveAs(mine);
   const saved = JSON.parse(fs.readFileSync(mine, 'utf8'));
-  expect(saved.customer.splits).toEqual([{ plane: expect.any(String), h: 3, grp: expect.any(Number) }]);
+  expect(saved.customer.splits).toEqual([{ id: expect.any(Number), plane: expect.any(String), h: 3, grp: expect.any(Number) }]);
   expect(saved.customer.changes[0]).toEqual({ piece: 'LEFT WALL · 2ND FL · SIDING', was: 'one piece', now: `split at 3'-0" from the floor` });
   expect(saved.customer.changes.some(c => c.piece === 'LEFT WALL · 2ND FL · SIDING · BELOW WINDOW · LOWER' && /^stone/.test(c.now))).toBe(true);
 
@@ -298,5 +298,132 @@ test('on a customer copy, SAVE MY CHOICES keeps the split; opened again it is ba
   expect(await parts(p)).toEqual(want);
   await p.click('#extfin-reset');
   expect((await parts(p)).length).toBe(want.length - 1);
+  expect(errors).toEqual([]);
+});
+
+// STRIPS (jb, 4 Dec 2026: "a vertical' paint thing like a switch where the
+// panels switch to the vert ones ... so he can create long strips up and
+// down too"; "on the corner he could make 2 strips of 1 ft each brick to
+// make it look like a brick column on the corner"; "allow each panel to be
+// moved forward or back behind the other 'paint' surface").
+const finishArea = (p, id) => p.evaluate(fin => {
+  const area = f => {
+    let nx = 0, ny = 0, nz = 0;
+    f.pts.forEach((a, i) => { const b = f.pts[(i + 1) % f.pts.length]; nx += (a.y - b.y) * (a.z + b.z); ny += (a.z - b.z) * (a.x + b.x); nz += (a.x - b.x) * (a.y + b.y); });
+    return Math.hypot(nx, ny, nz) / 2;
+  };
+  return DraftViewer.state.whole.faces.filter(f => f.finish === fin).reduce((s, f) => s + area(f), 0);
+}, id);
+
+test('STRIPS: a foot of brick at each end of a wall, moved by the inch, in front of or behind a level band', async ({ page: p }) => {
+  const errors = await viewer(p);
+  await p.click('#extfin-open');
+  // The same wall, the other way: strips beside the window, the window's
+  // own strip above and below it.
+  const strips = (await parts(p)).filter(q => q.layer === 'upright' && /^LEFT WALL · 2ND FL · SIDING · STRIP/.test(q.name)).map(q => q.name);
+  // Three windows: a strip each side, the strips between, and each window's
+  // own strip in two, below it and above it.
+  expect(strips[0]).toBe('LEFT WALL · 2ND FL · SIDING · STRIP · LEFT OF WINDOW');
+  expect(strips[strips.length - 1]).toBe('LEFT WALL · 2ND FL · SIDING · STRIP · RIGHT OF WINDOW');
+  for (const n of ['BELOW WINDOW · 1', 'ABOVE WINDOW · 1', 'BELOW WINDOW · 3', 'BETWEEN WINDOWS · RIGHT']) {
+    expect(strips).toContain(`LEFT WALL · 2ND FL · SIDING · STRIP · ${n}`);
+  }
+  expect(strips.length).toBe(10);
+  // The switch: a tap on the wall picks a strip.
+  await pick(p, /^LEFT WALL · 2ND FL · SIDING · BELOW WINDOW$/);
+  await p.click('#extfin-strips');
+  await expect(p.locator('#extfin-strips')).toHaveClass(/on/);
+  await expect(p.locator('#extfin-name')).toContainText('STRIP');
+
+  // Left end: a foot in.
+  await pick(p, /^LEFT WALL · 2ND FL · SIDING · STRIP · LEFT OF WINDOW$/);
+  await expect(p.locator('#extfin-split-add')).toHaveText('SPLIT AT DISTANCE');
+  await p.click('#extfin-split-add');
+  expect(await height(p)).toBeCloseTo(1, 6);
+  expect(await p.evaluate(() => DraftViewerExtFinish.splitEnd())).toBe('L');
+  await expect(p.locator('#extfin-split-head')).toHaveText('SPLIT · DISTANCE FROM LEFT END');
+  let now = await parts(p);
+  const left = now[await p.evaluate(() => DraftViewerExtFinish.picked())];
+  expect(left.t0).toBeCloseTo(left.tlo, 6);
+  expect(left.t1 - left.t0).toBeCloseTo(1, 6);
+  expect(left.hi - left.lo).toBeGreaterThan(8);
+  await p.click('#extfin-mats [data-material="brick"]');
+  const oneFoot = await finishArea(p, 'brick');
+
+  // Right end: a foot in from the right, the strip at the end picked.
+  await pick(p, /^LEFT WALL · 2ND FL · SIDING · STRIP · RIGHT OF WINDOW$/);
+  await p.click('#extfin-split-add');
+  expect(await p.evaluate(() => DraftViewerExtFinish.splitEnd())).toBe('R');
+  now = await parts(p);
+  const right = now[await p.evaluate(() => DraftViewerExtFinish.picked())];
+  expect(right.t1).toBeCloseTo(right.thi, 6);
+  expect(right.t1 - right.t0).toBeCloseTo(1, 6);
+  await p.click('#extfin-mats [data-material="brick"]');
+  expect(await finishArea(p, 'brick')).toBeCloseTo(2 * oneFoot, 1);
+  // ▶ moves the line to the right: an inch narrower.
+  await p.click('#extfin-split-up');
+  expect(await height(p)).toBeCloseTo(11 / 12, 6);
+  await p.fill('#extfin-split-at', `1'4`);
+  await p.press('#extfin-split-at', 'Enter');
+  expect(await height(p)).toBeCloseTo(16 / 12, 6);
+  // Dragged sideways: by whole inches, and the house does not turn.
+  await p.evaluate(() => DraftViewer.redraw());
+  const ln = await p.evaluate(() => DraftViewerExtFinish.splitLineOnScreen());
+  expect(ln).not.toBeNull();
+  const yaw0 = await p.evaluate(() => DraftViewer.state.camera.yaw);
+  const mx = (ln[0].x + ln[1].x) / 2, my = (ln[0].y + ln[1].y) / 2;
+  await p.mouse.move(mx, my);
+  await p.mouse.down();
+  await p.mouse.move(mx + 6, my, { steps: 3 });
+  await p.mouse.move(mx - 6, my, { steps: 3 });
+  await p.mouse.up();
+  const dragged = await height(p);
+  expect(Math.abs(dragged * 12 - Math.round(dragged * 12))).toBeLessThan(1e-6);
+  expect(dragged).not.toBeCloseTo(16 / 12, 6);
+  expect(await p.evaluate(() => DraftViewer.state.camera.yaw)).toBe(yaw0);
+  await p.click('#extfin-undo');
+  expect(await height(p)).toBeCloseTo(16 / 12, 6);
+  const twoStrips = await finishArea(p, 'brick');
+
+  // A stone band below the window, painted after: it is in front, over the
+  // foot of each strip.
+  await p.click('#extfin-level');
+  await pick(p, /^LEFT WALL · 2ND FL · SIDING · BELOW WINDOW$/);
+  await p.click('#extfin-mats [data-material="ledgestone"]');
+  expect(await finishArea(p, 'brick')).toBeLessThan(twoStrips - 1);
+  expect(await p.evaluate(() => DraftViewerExtFinish.inFront())).toBe(true);
+  await expect(p.locator('#extfin-fwd')).toBeDisabled();
+  // SEND BACK: the strips run over it again.
+  await p.click('#extfin-back');
+  expect(await finishArea(p, 'brick')).toBeCloseTo(twoStrips, 1);
+  expect(await p.evaluate(() => DraftViewerExtFinish.inFront())).toBe(false);
+  // The strip's own BRING FORWARD / SEND BACK.
+  await pick(p, /^LEFT WALL · 2ND FL · SIDING · STRIP · LEFT OF WINDOW · LEFT$/);
+  await expect(p.locator('#extfin-order')).toBeVisible();
+  await p.click('#extfin-back');
+  expect(await finishArea(p, 'brick')).toBeLessThan(twoStrips - 0.1);
+  await p.click('#extfin-fwd');
+  expect(await finishArea(p, 'brick')).toBeCloseTo(twoStrips, 1);
+
+  // Kept and back again, strips, band, order and all.
+  const kept = await p.evaluate(() => JSON.parse(JSON.stringify(DraftViewerExtFinish.choices())));
+  const want = await looks(p);
+  const names = (await parts(p)).map(q => `${q.name}|${q.finish}|${q.colour}`);
+  const words = await p.evaluate(() => DraftViewerExtFinish.changes());
+  expect(words.filter(w => /^split upright at/.test(w.now)).map(w => w.now)).toEqual([`split upright at 1'-0" from the left end`, `split upright at 1'-4" from the right end`]);
+  await p.evaluate(() => { delete document.body.dataset.loaded; });
+  await p.setInputFiles('#file', FIXTURE);
+  await p.waitForFunction(() => Number(document.body.dataset.loaded) > 0);
+  await p.evaluate(c => DraftViewerExtFinish.restoreChoices(c), kept);
+  expect(await looks(p)).toEqual(want);
+  expect((await parts(p)).map(q => `${q.name}|${q.finish}|${q.colour}`)).toEqual(names);
+
+  // REMOVE SPLIT on a strip: one strip again, in the picked strip's paint.
+  await pick(p, /^LEFT WALL · 2ND FL · SIDING · STRIP · RIGHT OF WINDOW · RIGHT$/);
+  await p.click('#extfin-split-del');
+  now = await parts(p);
+  const joined = now[await p.evaluate(() => DraftViewerExtFinish.picked())];
+  expect(joined.name).toBe('LEFT WALL · 2ND FL · SIDING · STRIP · RIGHT OF WINDOW');
+  expect(joined.finish).toBe('brick');
   expect(errors).toEqual([]);
 });
