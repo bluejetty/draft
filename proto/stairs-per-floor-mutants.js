@@ -4,7 +4,9 @@
 //
 // Movie, 16 Oct: "BASEMENT shows main->basement only; MAIN shows main->2nd
 // and any main->basement; 2ND FL shows main->2nd normal weight and
-// main->basement lighter." The rule's rows are proto/layout-plan-harness.js's
+// main->basement lighter." jb, 4 Dec 2026, took the lighter one off: "the
+// basement stairs are showing on the 2nd floor but we don't need to see
+// that". The rule's rows are proto/layout-plan-harness.js's
 // (stair-geometry stairsShownOn) and the painter's proto/render-2d-harness.js's;
 // these are the pages' seams.
 //
@@ -16,16 +18,14 @@ const ROOT = require('path').resolve(__dirname, '..');
 const SPEC = 'tests/stairs-per-floor.spec.js';
 
 const MUTANTS = [
-  { file: 'model/03-plan-paint.js',
-    name: 'MODEL paints its own stairs only, as it always did',
-    find: '      stairs: shown.map(entry => entry.stair),',
-    with: '      stairs: stairs(),',
-    test: 'MODEL: the basement reads UP, MAIN reads DN and UP, 2ND FL reads DN with the lower stair lighter' },
+  // RETIRED (4 Dec 2026): 'MODEL paints stairs() instead of the shown list'.
+  // With no 'below' role the shown list IS stairs() (its own plus the ones
+  // landing here, model/01-skin-view.js), so that mutant changes nothing.
   { file: 'model/03-plan-paint.js',
     name: 'MODEL tells the painter every stair is its own',
     with: "      roleFor: stair => 'own',",
     find: "      roleFor: stair => roles.get(stair) || 'own',",
-    test: 'MODEL: the basement reads UP, MAIN reads DN and UP, 2ND FL reads DN with the lower stair lighter' },
+    test: 'MODEL: the basement reads UP, MAIN reads DN and UP, 2ND FL reads DN and nothing of the basement stair' },
   { file: 'layout-plan.js',
     name: 'the sheet hands the composer no list, so it picks its own stairs only',
     find: '        ? [...stairRoles.keys()] : null,',
@@ -37,10 +37,10 @@ const MUTANTS = [
     with: "        roleFor: stair => 'own',",
     test: 'LAYOUT: the dealt plan sheets show the same stairs the same way' },
   { file: 'stair-geometry.js',
-    name: 'a stair above this floor is shown too',
-    find: "    return top < here ? 'below' : null;",
-    with: "    return 'below';",
-    test: 'MODEL: the basement reads UP, MAIN reads DN and UP, 2ND FL reads DN with the lower stair lighter' },
+    name: 'a stair under this floor (or above it) is shown again',
+    find: "    return null;\n  };\n  const stairsShownOn",
+    with: "    return 'below';\n  };\n  const stairsShownOn",
+    test: 'MODEL: the basement reads UP, MAIN reads DN and UP, 2ND FL reads DN and nothing of the basement stair' },
 ];
 
 const run = name => {

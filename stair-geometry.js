@@ -619,6 +619,13 @@ if (!window.DraftStairGeometry) {
   // entirely below it lighter, and never one above it. UP / DN and the riser
   // tag only on the floors a stair serves.
   //
+  // NOT ANY MORE BELOW (jb, 4 Dec 2026: "the basement stairs are showing on
+  // the 2nd floor but we don't need to see that"): a floor shows only the
+  // stairs it serves -- its own going DN and the ones landing on it going
+  // UP. A stair wholly under it is not drawn at all. The half-level ghost
+  // (model/01-skin-view.js halfLevelPartner) still shows a split's other
+  // half-floor, stairs and all, which is a different rule.
+  //
   // A stair is filed on the floor it descends FROM (stairDescent above), and
   // lands on the floor under that in the ladder -- the lowest floor's lands
   // on the basement plan (level 1), which is not a floor of the ladder but
@@ -634,10 +641,7 @@ if (!window.DraftStairGeometry) {
     if (Number(stair.levelId) === Number(levelId)) return 'own';
     const landing = stairLandingLevelId(stair.levelId, floors);
     if (landing != null && landing === Number(levelId)) return 'lands';
-    const ladder = [BASEMENT_PLAN_ID, ...(floors || []).map(level => Number(level.id))];
-    const here = ladder.indexOf(Number(levelId)), top = ladder.indexOf(Number(stair.levelId));
-    if (here < 0 || top < 0) return null;
-    return top < here ? 'below' : null;
+    return null;
   };
   const stairsShownOn = (levelId, stairs, floors) => (Array.isArray(stairs) ? stairs : [])
     .map(stair => ({ stair, role: stairRoleOn(stair, levelId, floors) }))
