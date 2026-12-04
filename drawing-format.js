@@ -1583,6 +1583,21 @@ if (!window.DraftDrawingFormat) {
             ? roof.edgeOpen.map(value => value === true) : null;
           return open && open.some(Boolean) ? { edgeOpen: open } : {};
         })()),
+        // A GABLE WALL PIECE'S BOTTOM AND THICKNESS (jb, 4 Dec 2026), per
+        // edge: null or { bottom: ft from MAIN FL 0'-0" (-40..80), thick:
+        // inches (1..48) }. Kept only when it matches the ring and sets one.
+        ...((() => {
+          if (!Array.isArray(roof?.edgeGableWall) || roof.edgeGableWall.length !== points.length) return {};
+          const list = roof.edgeGableWall.map(e => {
+            if (!e || typeof e !== 'object') return null;
+            const b = Number(e.bottom), t = Number(e.thick);
+            const out = {};
+            if (e.bottom != null && Number.isFinite(b)) out.bottom = Math.min(80, Math.max(-40, b));
+            if (Number.isFinite(t) && t > 0) out.thick = Math.min(48, Math.max(1, t));
+            return Object.keys(out).length ? out : null;
+          });
+          return list.some(Boolean) ? { edgeGableWall: list } : {};
+        })()),
         // RAISE HEEL FOR THE WHOLE ROOF (jb, 28 Nov 2026), inches, + or -.
         // Kept only when it moves the roof, clamped to what the roof allows.
         ...((() => {

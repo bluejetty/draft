@@ -2213,6 +2213,30 @@ const roofGableOpen = (roof, i) => {
   const n = (roof && roof.points || []).length;
   return Array.isArray(list) && list.length === n && list[i] === true;
 };
+// A GABLE WALL PIECE'S OWN BOTTOM AND THICKNESS (jb, 4 Dec 2026: "'break'
+// the gable wall and move it around and change the 'bottom height' of the
+// gable wall"). roof.edgeGableWall, one entry per edge: null, or
+// { bottom: feet from MAIN FL 0'-0" where the wall starts, thick: inches }.
+// No bottom = the wall starts at the plate as before; no thickness = 5 1/2".
+// A list that no longer matches the ring reads as every edge plain.
+const GABLE_WALL_THICK_IN = 5.5;
+const roofGableWallOf = (roof, i) => {
+  const list = roof && roof.edgeGableWall;
+  const n = (roof && roof.points || []).length;
+  if (!Array.isArray(list) || list.length !== n) return null;
+  const e = list[i];
+  return e && typeof e === 'object' ? e : null;
+};
+const roofGableBottomFt = (roof, i) => {
+  const e = roofGableWallOf(roof, i);
+  const v = e ? Number(e.bottom) : NaN;
+  return e && e.bottom != null && Number.isFinite(v) ? v : null;
+};
+const roofGableThickFt = (roof, i) => {
+  const e = roofGableWallOf(roof, i);
+  const v = e ? Number(e.thick) : NaN;
+  return (Number.isFinite(v) && v > 0 ? v : GABLE_WALL_THICK_IN) / 12;
+};
 const roofFaces = (roof, arcs) => {
   // A SLIVER OR A SPIKE IN THE RING: the ring without it (cleanRoofRing).
   const cleaned = cleanRoofRing(roof);
@@ -5897,6 +5921,9 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     mergeVertex,
     roofFaces,
     roofGableOpen,
+    roofGableWallOf,
+    roofGableBottomFt,
+    roofGableThickFt,
     cutRoofSegment,
     roofFaceRise,
     crossGableShapes,
