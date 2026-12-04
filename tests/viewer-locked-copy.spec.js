@@ -31,6 +31,8 @@ async function viewer(p, pad) {
 async function trustStandIn(p) {
   await p.evaluate(async code => {
     DraftLockedCopy.trust(await DraftLockedCopy.checkOf(code));
+    // A drafter email in SETTINGS, so SAVE .DRAFT does not ask for one.
+    DraftProfileManager.saveActive(DraftProfileManager.createPackage('settings', null, { model: { drafter: { name: 'TEST DRAFTER', email: 'drafter@example.com' } } }));
     await DraftViewer.showLockSave();
   }, CODE);
 }

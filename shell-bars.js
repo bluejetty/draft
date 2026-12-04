@@ -1562,13 +1562,13 @@ ${trio(true)}
     //
     // opts.top       markup above the fields (PROJECT: the drop zone).
     // opts.bottom    markup under them (PROJECT: the room counts).
-    // opts.drafter   true adds DRAFT BY / PHONE, which are SETTINGS', not the
+    // opts.drafter   true adds DRAFT BY / PHONE / EMAIL, which are SETTINGS', not the
     //                project's -- marked so on the panel.
     // opts.onToggle  told on every open and shut, and on load for ?info=1.
     //
     // Returns { show(open), focus(key), tab, panel }: focus opens the tab on
     // one box, key being a projectInfo key ('name', 'address', 'client', ...)
-    // or 'drafterName' / 'drafterPhone'.
+    // or 'drafterName' / 'drafterPhone' / 'drafterEmail'.
     projectInfoTab: (opts = {}) => {
       const box = (key, label, extra = '') => `<label class="pi-label">${label}`
         + `<input class="pi-field" data-pi="${key}" ${extra} aria-label="${label}" /></label>`;
@@ -1577,6 +1577,9 @@ ${trio(true)}
         ? `<div class="pi-settings"><div class="pi-head">FROM SETTINGS &middot; EVERY PROJECT</div>`
           + box('drafterName', 'Draft by', 'data-pi-drafter="name" maxlength="80"')
           + box('drafterPhone', 'Drafter phone', 'data-pi-drafter="phone" maxlength="80"')
+          // EMAIL TO DRAFTER on the 3D page sends a customer's picks here
+          // (jb, 3 Dec 2026); a locked copy carries it from SAVE .DRAFT.
+          + box('drafterEmail', 'Drafter email', 'data-pi-drafter="email" type="email" maxlength="80"')
           + `</div>`
         : '';
       put(`<button id="projinfo-tab" type="button" data-projinfo-tab aria-expanded="false" aria-controls="projinfo"\n`

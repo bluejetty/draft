@@ -246,3 +246,57 @@ test('the choices come back: splits first, then the looks on the faces they make
   expect((await parts(p)).map(q => `${q.name}|${q.finish}|${q.colour}`)).toEqual(names);
   expect(errors).toEqual([]);
 });
+
+test('on a customer copy, SAVE MY CHOICES keeps the split; opened again it is back, and the drafter reads it', async ({ page: p, browser }, info) => {
+  test.setTimeout(180000);
+  const fs = require('fs');
+  const CODE = 'STANDIN-PAD-CODE';
+  // A locked copy, saved from the 3D page with the stand-in code.
+  const ctx0 = await browser.newContext();
+  const j = await ctx0.newPage();
+  await j.addInitScript(code => {
+    try { delete window.showSaveFilePicker; } catch (e) { window.showSaveFilePicker = undefined; }
+    localStorage.setItem('draft.notepad', code);
+  }, CODE);
+  await j.goto('/viewer/index.html?painter=plain');
+  await j.waitForSelector('body[data-ready="1"]');
+  await j.setInputFiles('#file', FIXTURE);
+  await j.waitForFunction(() => Number(document.body.dataset.loaded) > 0);
+  await j.evaluate(() => DraftProfileManager.saveActive(DraftProfileManager.createPackage('settings', null, { model: { drafter: { name: 'T', email: 'drafter@example.com' } } })));
+  await j.evaluate(async code => { DraftLockedCopy.trust(await DraftLockedCopy.checkOf(code)); await DraftViewer.showLockSave(); }, CODE);
+  const got = j.waitForEvent('download');
+  await j.click('#lock-save');
+  const locked = info.outputPath('locked.draft');
+  await (await got).saveAs(locked);
+  await ctx0.close();
+
+  // The customer splits a wall, stone below.
+  const errors = [];
+  p.on('pageerror', e => errors.push(String(e)));
+  await p.addInitScript(() => { try { delete window.showSaveFilePicker; } catch (e) { window.showSaveFilePicker = undefined; } });
+  await p.goto('/viewer/index.html?painter=plain');
+  await p.waitForSelector('body[data-ready="1"]');
+  await p.setInputFiles('#file', locked);
+  await p.waitForFunction(() => Number(document.body.dataset.loaded) > 0);
+  await p.click('#extfin-open');
+  await pick(p, /^LEFT WALL · 2ND FL · SIDING · BELOW WINDOW$/);
+  await p.click('#extfin-split-add');
+  await p.click('#extfin-mats [data-material="ledgestone"]');
+  const want = await parts(p);
+  const [download] = await Promise.all([p.waitForEvent('download'), p.click('#extfin-save')]);
+  const mine = info.outputPath('mine.draft');
+  await download.saveAs(mine);
+  const saved = JSON.parse(fs.readFileSync(mine, 'utf8'));
+  expect(saved.customer.splits).toEqual([{ plane: expect.any(String), h: 3, grp: expect.any(Number) }]);
+  expect(saved.customer.changes[0]).toEqual({ piece: 'LEFT WALL · 2ND FL · SIDING', was: 'one piece', now: `split at 3'-0" from the floor` });
+  expect(saved.customer.changes.some(c => c.piece === 'LEFT WALL · 2ND FL · SIDING · BELOW WINDOW · LOWER' && /^stone/.test(c.now))).toBe(true);
+
+  // Opened again: the line and the stone are back; RESET takes both away.
+  await p.evaluate(() => { delete document.body.dataset.loaded; });
+  await p.setInputFiles('#file', mine);
+  await p.waitForFunction(() => Number(document.body.dataset.loaded) > 0);
+  expect(await parts(p)).toEqual(want);
+  await p.click('#extfin-reset');
+  expect((await parts(p)).length).toBe(want.length - 1);
+  expect(errors).toEqual([]);
+});

@@ -923,8 +923,10 @@ function run(label) {
       JSON.stringify(roles(1)) === '{"1":"lands"}', JSON.stringify(roles(1)));
     check('MAIN shows its own stair going down and the 2ND\'s landing on it',
       JSON.stringify(roles(3)) === '{"1":"own","2":"lands"}', JSON.stringify(roles(3)));
-    check('2ND FL shows its own and the MAIN stair under it, lighter',
-      JSON.stringify(roles(5)) === '{"1":"below","2":"own"}', JSON.stringify(roles(5)));
+    // jb, 4 Dec 2026: "the basement stairs are showing on the 2nd floor but
+    // we don't need to see that" -- the MAIN stair under 2ND FL is not drawn.
+    check('2ND FL shows its own stair only, not the MAIN stair under it',
+      JSON.stringify(roles(5)) === '{"2":"own"}', JSON.stringify(roles(5)));
     const UP = /^UP$/;
     const main = draw(full.win, 3, { env: { view: 'plan' } });
     check('the MAIN FL sheet tags one stair DN and one UP',
@@ -934,8 +936,8 @@ function run(label) {
     check('the 2ND FL sheet tags its own stair DN and the one under it not at all',
       upper.ok && upper.texts.filter(t => STAIR.test(t)).length === 1 && !upper.texts.some(t => UP.test(t)),
       upper.ok ? upper.texts.filter(t => /^(DN|UP)\b/.test(t)).join(' | ') : upper.why);
-    check('and draws the stair under it lighter',
-      upper.ok && upper.strokes.some(a => Math.abs(a - 0.45) < 0.01),
+    check('and draws nothing lighter: the stair under it is not drawn',
+      upper.ok && !upper.strokes.some(a => Math.abs(a - 0.45) < 0.01),
       upper.ok ? [...new Set(upper.strokes.map(a => Math.round(a * 100) / 100))].join(',') : upper.why);
     const withBasement = { ...SAVED, walls: [...SAVED.walls,
       ...SAVED.walls.filter(w => w.levelId === 1 && w.view === 'foundation').map((w, i) => ({ ...w, id: 90000 + i, view: 'plan' }))] };
@@ -998,18 +1000,18 @@ const MUTATIONS = [
     'layout-plan.js', c => c.replace('        ? [...stairRoles.keys()] : null,', '        ? null : null,')],
   ['the stair landing here is drawn going DN',
     'render-2d.js', c => c.replace("      const up = role === 'lands';", '      const up = false;')],
-  ['the stair under this floor keeps its walk line and tag',
-    'render-2d.js', c => c.replace("      if (role === 'below') { ctx.restore(); return; }\n", '')],
-  ['the stair under this floor is drawn at full weight',
-    'render-2d.js', c => c.replace("      if (role === 'below') ctx.globalAlpha *= STAIR_BELOW_ALPHA;\n", '')],
-  ['a stair above this floor is shown too',
-    'stair-geometry.js', c => c.replace("    return top < here ? 'below' : null;", "    return 'below';")],
+  // RETIRED (4 Dec 2026): two painter mutants on the 'below' role. No sheet
+  // draws a stair under its floor any more (jb: "we don't need to see
+  // that"), so they change nothing here; proto/render-2d-harness.js still
+  // pins the painter's 'below' weight and tag directly.
+  ['a stair under this floor (or above it) is shown again',
+    'stair-geometry.js', c => c.replace("    return null;\n  };\n  const stairsShownOn", "    return 'below';\n  };\n  const stairsShownOn")],
   ['the landing floor is read as the stair\'s own',
     'stair-geometry.js', c => c.replace('    return idx === 0 ? BASEMENT_PLAN_ID : Number(floors[idx - 1].id);',
       '    return Number(floors[idx].id);')],
   ['the composition ignores the list the sheet picked',
-    'plan-composition.js', c => c.replace('stairs: Array.isArray(env.stairsShown) ? env.stairsShown : pick(env.stairs, { strict: true })',
-      'stairs: pick(env.stairs, { strict: true })')],
+    'plan-composition.js', c => c.replace('const shownStairs = Array.isArray(env.stairsShown) ? env.stairsShown : pick(env.stairs, { strict: true });',
+      'const shownStairs = pick(env.stairs, { strict: true });')],
   // THE FOOTPRINT AND THE JOIST CALLOUTS (Movie, 16 Oct).
   ['the footprint is not ghosted',
     'layout-plan.js', c => c.replace('return [...floorBelowLoops(saved, levelId), ...footprintLoops(saved)].filter(points => {',

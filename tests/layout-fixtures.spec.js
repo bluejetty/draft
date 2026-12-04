@@ -26,7 +26,7 @@ const point = (x, z) => ({ x, y: 0, z });
 const LEN = 9 + 4 / 12;
 const WID = 6 + 2 / 12;
 
-function washroomDrawing({ fixtures = true } = {}) {
+function washroomDrawing({ fixtures = true, appliances = false } = {}) {
   const wall = (id, sx, sz, ex, ez, wallType) => ({
     id,
     start: point(sx, sz),
@@ -55,6 +55,11 @@ function washroomDrawing({ fixtures = true } = {}) {
       // The alcove tub backs onto w2 with its faucet end at the wet wall, so
       // every supply in the room lands in the one 2x6.
       { id: 'f3', wallId: 'w2', levelId: 1, view: 'plan', kind: 'tub', layer: 'A-FIXT', offset: 0.5, width: 5, depth: 2.5, side: 1, endWallId: 'w1', dir: 1 },
+      // The appliances jb asked to be sized too (4 Dec 2026), on the far wall.
+      ...(appliances ? [
+        { id: 'f4', wallId: 'w4', levelId: 1, view: 'plan', kind: 'washer', layer: 'A-FIXT', offset: 0.5, width: 2.25, depth: 2.25, side: 1 },
+        { id: 'f5', wallId: 'w4', levelId: 1, view: 'plan', kind: 'fridge30', layer: 'A-FIXT', offset: 3, width: 2.5, depth: 2, side: 1 },
+      ] : []),
     ] : [],
     // ONE VIEWPORT ALREADY ON SHEET 2, SO SHEET 1 STAYS BLANK FOR THE PRESS
     // BELOW. Since 17 Oct a layout with nothing on it over a house is dealt
@@ -259,3 +264,30 @@ for (const dropped of ['f1', 'f2', 'f3']) {
     expect(whole).toBeGreaterThan(missing);
   });
 }
+
+// THE SIZE MARKS ON THE SHEET (jb, 3-4 Dec 2026: "put the numbers for the
+// vanities and cabinets and tub etc", then washer, dryer, dishwasher and
+// fridge -- not the toilet). The same marks MODEL draws, said by
+// render-2d.js's drawFixtureSizeMarks2D, and STANDARDS takes them off.
+test('the sheet says the tub\'s, vanity\'s and appliances\' sizes, not the toilet\'s', async ({ page }) => {
+  await openLayout(page, washroomDrawing({ appliances: true }));
+  await placeViewport(page, 8, 5);
+  const said = await page.evaluate(() => (window.__sheetSizeMarks || {})[1] || []);
+  const by = Object.fromEntries(said.map(m => [m.kind, m.label]));
+  expect(by.tub).toBe('30X60');
+  expect(by.vanity).toBe('30');
+  expect(by.washer).toBe('27');
+  expect(by.fridge30).toBe('30');
+  expect(by.toilet).toBeUndefined();
+});
+test('FIXTURE SIZES off in STANDARDS takes the marks off the sheet', async ({ page }) => {
+  await openLayout(page, washroomDrawing({ appliances: true }));
+  await page.evaluate(() => {
+    const PM = window.DraftProfileManager;
+    PM.saveActive(PM.createPackage('standards', 'TEST',
+      { model: { fenestrationStandards: { cabinetSizes: false, fixtureSizes: false } } }));
+  });
+  await placeViewport(page, 8, 5);
+  const said = await page.evaluate(() => (window.__sheetSizeMarks || {})[1] || null);
+  expect(said === null || said.length === 0).toBe(true);
+});

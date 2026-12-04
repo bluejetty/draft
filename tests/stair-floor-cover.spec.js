@@ -82,7 +82,7 @@ test('the painter keeps a line off the floor or in its opening, and drops it on 
   expect(cut.none).toEqual([[-5, 25]]);
 });
 
-test('2ND FL: the DN U and the stair under it are cut by the floor; MAIN FL\'s UP flight never is', async ({ page }) => {
+test('2ND FL: the DN U is cut by the floor; MAIN FL\'s UP flight never is', async ({ page }) => {
   await openLayout(page);
   const got = await page.evaluate(file => {
     const SG = window.DraftStairGeometry;
@@ -103,7 +103,8 @@ test('2ND FL: the DN U and the stair under it are cut by the floor; MAIN FL\'s U
     const bare = { ...file, surfaceOpenings: [] };
     return { second: ids(5, file), main: ids(3, file), noHole: ids(5, bare) };
   }, timber());
-  expect(got.second, 'the U going DN and the basement L wholly under 2ND FL').toEqual([11, 12]);
+  // The basement L (11) is not drawn on 2ND FL at all (jb, 4 Dec 2026).
+  expect(got.second, 'the U going DN').toEqual([12]);
   // MAIN FL has no opening in this fixture: nothing there is cut.
   expect(got.main).toEqual([]);
   // A floor with no hole over the stair leaves it whole rather than hiding it.

@@ -159,6 +159,80 @@ if (!window.DraftCutView) {
     }
     return false;
   };
+  // ── A SIZE TAG IS ALWAYS DRAWN, AND THE DRAFTER CAN MOVE IT (jb, 4 Dec 2026)
+  //
+  // "the back of the eleveation ... some windows had sizes but some which
+  // were smaller sizes were missing. maybe place them but allow the user to
+  // change the scale of the text and move the text (if it lands in bad
+  // spot)". fitTagText's "better absent than wrong" left every small window
+  // bare, and on a LAYOUT sheet -- where the tag is fixed at its print size --
+  // every small window always. So: the largest of 9, 8, 7 px that fits, as
+  // before; and when none does, 7 px anyway, on a paper backing so the frame
+  // and glass lines do not run through it.
+  //
+  // THE RECORD'S OWN `elevTag` moves and sizes it: `along` feet along the
+  // wall (start to end) and `up` feet, from the opening's middle; `size` a
+  // multiple of the 9 px tag (0.25..4, OBJ / PROP's 50%..300%). Feet, so a
+  // moved tag sits in the same place on MODEL, on a LAYOUT sheet and in print.
+  // `du` is the view's u per foot along the wall, which carries the wall's
+  // direction (and a mirrored view) into the move.
+  //
+  // `opts.tagPlates`, when the page hands one, gets each tag's box in canvas
+  // px so a press can pick it; `opts.selectedTag` (an opening id) draws the
+  // picked one in the select colour with a box round it.
+  const elevTagOf = f => {
+    const t = f && f.elevTag;
+    if (!t || typeof t !== 'object') return { along: 0, up: 0, size: null };
+    const along = Number(t.along), up = Number(t.up), size = Number(t.size);
+    return { along: Number.isFinite(along) ? along : 0, up: Number.isFinite(up) ? up : 0,
+      size: Number.isFinite(size) && size > 0 ? Math.min(4, Math.max(0.25, size)) : null };
+  };
+  const drawSizeTag = (ctx, f, label, at, opts, C) => {
+    if (!label) return;
+    const tag = elevTagOf(f);
+    const moved = Math.abs(tag.along) > 1e-6 || Math.abs(tag.up) > 1e-6;
+    let backing = moved;
+    let px = null;
+    if (tag.size) { px = 9 * tag.size; backing = true; } else if (!fitTagText(ctx, label, at.roomPx, at.tallPx)) {
+      // The old rule first (it leaves the font it chose set on ctx); a tag
+      // it cannot fit goes on at 7 px on a backing. EXCEPT ON A THUMBNAIL:
+      // a view so small a foot is under half the 7 px tag's height (the
+      // rail's seats, a sheet's little previews) would be speckled with
+      // sizes no one can read, so those stay bare unless moved by hand.
+      if (!moved && !(at.pxPerFt >= textPx(7) / 2)) return;
+      px = 7; backing = true;
+    }
+    if (px != null) ctx.font = `600 ${textPx(px)}px 'Barlow Condensed', system-ui, sans-serif`;
+    const x = at.x + (at.du || 1) * tag.along * at.pxPerFt;
+    const y = at.y - tag.up * at.pxPerFt;
+    const tw = ctx.measureText(label).width;
+    const th = parseFloat((/([\d.]+)px/.exec(ctx.font) || [])[1]) || textPx(9);
+    // The backing's margin goes with the text, so a sheet drawn in inches
+    // (LAYOUT) gets the same look as the screen's pixels.
+    const padX = th * 0.25, padY = th * 0.12;
+    const box = { x: x - tw / 2 - padX, y: y - th / 2 - padY, w: tw + 2 * padX, h: th + 2 * padY };
+    const hot = Boolean(opts && opts.selectedTag != null && f.id
+      && String(opts.selectedTag) === String(f.id));
+    ctx.save();
+    ctx.setLineDash([]);
+    if (backing || hot) {
+      ctx.fillStyle = C.ground;
+      ctx.fillRect(box.x, box.y, box.w, box.h);
+    }
+    if (hot) {
+      ctx.strokeStyle = (opts && opts.selectColor) || '#2f6fd6';
+      ctx.lineWidth = th / 9;
+      ctx.strokeRect(box.x, box.y, box.w, box.h);
+    }
+    ctx.fillStyle = hot ? ((opts && opts.selectColor) || '#2f6fd6') : C.line;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y);
+    ctx.restore();
+    if (opts && Array.isArray(opts.tagPlates) && f.id) {
+      opts.tagPlates.push({ id: String(f.id), type: f.type, ...box,
+        du: at.du || 1, pxPerFt: at.pxPerFt, along: tag.along, up: tag.up, size: tag.size });
+    }
+  };
   const { WALL_TYPES, DEFAULT_FINISH_ID, finishById, bandIsCapped,
     bandRange, bandSpan, fasciaFinishIdOf, finishAtFt } = window.DraftWallTypes;
   const { formatInchesOnly } = window.DraftFormatters;
@@ -6651,6 +6725,7 @@ if (!window.DraftCutView) {
     const RAIL_FT = 3;
     const runStep = SG.STAIR_TREAD_RUN_IN / 12;
     const railSays = [];
+    const endOnSays = [];
     stairs.forEach(stair => {
       const top = stack.floors.find(level => level.id === Number(stair.levelId));
       if (!top) return;
@@ -6723,6 +6798,24 @@ if (!window.DraftCutView) {
       const parts = SG.stairPlanParts(stair, layout);
       const { flights } = SS.stairFlights(layout, parts.split);
       const riseStep = layout.riserIn / 12;
+      // ── A LANDING THAT RUNS TO THE WALL CARRIES NO LEVEL RAIL (jb, 4 Dec
+      // 2026, TIMBER S4: "delete short horiz rail"). The plan's answer
+      // (stair-geometry stairPlanWallFit): a landing keeps a level rail only
+      // where some bar still runs over it.
+      const wallFit = typeof SG.stairPlanWallFit === 'function'
+        ? SG.stairPlanWallFit(stair, parts, null, typeof env.walls === 'function' ? env.walls() || [] : [], below ? below.id : 1,
+          typeof env.fenestrations === 'function' ? env.fenestrations() || [] : [])
+        : null;
+      const inRing = (ring, p) => {
+        let hit = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const a = ring[i], b = ring[j];
+          if ((a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x) hit = !hit;
+        }
+        return hit;
+      };
+      const landingRailKept = landing => !wallFit || wallFit.rails.some(bar => bar.some((p, i) => i > 0
+        && inRing(landing.poly, { x: (p.x + bar[i - 1].x) / 2, z: (p.z + bar[i - 1].z) / 2 })));
       const railSides = stair.rail === 'both' ? [-1, 1]
         : stair.rail === 'none' || !stair.rail ? []
           : [stair.rail === 'right' ? 1 : -1];
@@ -6781,7 +6874,12 @@ if (!window.DraftCutView) {
       // every band and wall the cut slices. The clip is that storey with the
       // sliced boxes taken out of it.
       const storeyLo = bottomFt, storeyHi = top.floorTop;
-      let open = [{ lo: -1e6, hi: 1e6, bottom: storeyLo, top: storeyHi }];
+      // A RAIL STANDS ABOVE ITS FLOOR (jb, 4 Dec 2026, TIMBER S4: "show a
+      // short vert rail for those stairs to the main fl door"): the top
+      // flight's rail, 36" over its nosings, stands over the storey's top
+      // and was clipped away with it. A rail's clip reaches 36" higher.
+      const openTo = topFt => {
+      let open = [{ lo: -1e6, hi: 1e6, bottom: storeyLo, top: topFt }];
       cutSolids.forEach(box => {
         open = open.flatMap(r => {
           if (box.hi <= r.lo || box.lo >= r.hi || box.top <= r.bottom || box.bottom >= r.top) return [r];
@@ -6794,12 +6892,17 @@ if (!window.DraftCutView) {
           return out;
         });
       });
+      return open;
+      };
+      const open = openTo(storeyHi);
+      let openRail = null;
       // ONE BOX AT A TIME: the boxes do not overlap, and a recorder that
       // keeps a clip as its bounding box (dxf-writer.js, under the DXF and
       // the DETAIL SNAPSHOT camera) cuts each pass exactly where the screen
       // does -- one clip of many boxes would be their whole span to it.
-      const beyond = paint => {
-        open.forEach(r => {
+      const beyond = (paint, rail = false) => {
+        if (rail && !openRail) openRail = openTo(storeyHi + RAIL_FT);
+        (rail ? openRail : open).forEach(r => {
           const xa = Math.max(-1e5, X(r.lo)), xb = Math.min(1e5, X(r.hi));
           const ya = Y(r.top), yb = Y(r.bottom);
           if (!(xb - xa > 0.01) || !(yb - ya > 0.01)) return;
@@ -6822,6 +6925,7 @@ if (!window.DraftCutView) {
       const flatsSeen = SS.stairUnfold ? SS.stairUnfold(layout, parts.split).flats : [];
       const markU = [projU(cut.startPt), projU(cut.endPt)];
       (parts.landings || []).forEach(landing => {
+        const railed = railSides.length && landingRailKept(landing);
         const band = landing.flatIndex == null ? null : flatsSeen[landing.flatIndex];
         if (!band || !Array.isArray(landing.poly)) return;
         if (floorRuns(cut, axis, [{ points: landing.poly }]).length) return;
@@ -6836,7 +6940,7 @@ if (!window.DraftCutView) {
           ctx.strokeStyle = ink(0.45); ctx.lineWidth = 1;
           ctx.fillRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
           ctx.strokeRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
-          if (railSides.length) {
+          if (railed) {
             ctx.beginPath();
             landingRail(lo, hi, landing.poly, band.e).forEach(([a, b]) => {
               ctx.moveTo(X(a), yOf(band.e + RAIL_FT)); ctx.lineTo(X(b), yOf(band.e + RAIL_FT));
@@ -6932,10 +7036,16 @@ if (!window.DraftCutView) {
           ctx.moveTo(xa, yOf(flight.e0)); ctx.lineTo(xa, yOf(eEnd));
           ctx.moveTo(xb, yOf(flight.e0)); ctx.lineTo(xb, yOf(eEnd));
           ctx.stroke();
+          });
           if (railSides.length) {
             // END-ON, the rail is a line down the page 36" over the nosings,
             // from the top of the flight to the bottom of it.
-            ctx.strokeStyle = ink(0.45); ctx.lineWidth = 1;
+            const eEnd = flight.e0 - flight.risers * riseStep;
+            // Drawn at a rail's own weight: a short flight's rail seen end-on
+            // is the only sign of it on the section, and a light line beside
+            // a door jamb was lost.
+            beyond(() => {
+            ctx.strokeStyle = C.line; ctx.lineWidth = 2;
             ctx.beginPath();
             railSides.forEach(side => {
               const x = X(projU(at(0, side * Math.max(0.05, half - SG.STAIR_RAIL_INSET_FT))));
@@ -6943,8 +7053,11 @@ if (!window.DraftCutView) {
               ctx.lineTo(x, yOf(eEnd + RAIL_FT));
             });
             ctx.stroke();
+            }, true);
+            railSides.forEach(side => endOnSays.push({ level: Number(stair.levelId),
+              u: Number(projU(at(0, side * Math.max(0.05, half - SG.STAIR_RAIL_INSET_FT))).toFixed(3)),
+              top: Number((flight.e0 + RAIL_FT).toFixed(4)), bottom: Number((eEnd + RAIL_FT).toFixed(4)) }));
           }
-          });
           return;
         }
         // ACROSS THE RUN: where along the flight the cut slices it.
@@ -7016,7 +7129,7 @@ if (!window.DraftCutView) {
           const x = X(span.min), wid = (span.max - span.min) * pxPerFt;
           ctx.fillRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
           ctx.strokeRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
-          if (railSides.length) {
+          if (railSides.length && landingRailKept(landing)) {
             ctx.strokeStyle = C.line; ctx.lineWidth = 2;
             ctx.beginPath();
             landingRail(span.min, span.max, landing.poly, eL).forEach(([a, b]) => {
@@ -7029,6 +7142,7 @@ if (!window.DraftCutView) {
       ctx.restore();
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-landing-rails', JSON.stringify(railSays));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-end-on-rails', JSON.stringify(endOnSays));
   }
 
   // One crossed wall on the section: the stud rectangle for its level, with
@@ -8576,8 +8690,8 @@ if (!window.DraftCutView) {
             if (tagAt && edgeL && edgeR && showFenTags && window.DraftFenLabels) {
               const label = window.DraftFenLabels.fenLabel({ type: 'window', widthFt: p.f.width,
                 heightFt: (p.whole ? p.whole.head - p.whole.sill : p.head - p.sill), units: env.units });
-              ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-              if (label && fitTagText(ctx, label, x1 - x0, tagAt.tall * pxPerFt)) ctx.fillText(label, (x0 + x1) / 2, Y(tagAt.e));
+              drawSizeTag(ctx, p.f, label, { x: (x0 + x1) / 2, y: Y(tagAt.e), roomPx: x1 - x0,
+                tallPx: tagAt.tall * pxPerFt, du: perFt, pxPerFt }, opts, C);
             }
           }
           if (bot < fdn.grade - 0.02) {
@@ -11272,10 +11386,6 @@ if (!window.DraftCutView) {
             type: 'window', widthFt: f.width,
             heightFt: piece && piece.whole ? piece.whole.head - piece.whole.sill : head - sill, units: env.units });
           if (sizeLabel) {
-            ctx.save();
-            ctx.fillStyle = INK;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
             // OFF THE SHEET IF IT WILL NOT FIT. A tag wider than the glass it
             // names, or taller than it, is not a smaller tag -- it is ink
             // across the neighbouring wall. Better absent than wrong.
@@ -11285,10 +11395,12 @@ if (!window.DraftCutView) {
             // if necessary"), so it tries 9, 8 and 7 px before giving up --
             // never below 7, where a tag stops being read and starts being
             // texture.
-            if (fitTagText(ctx, sizeLabel, ow, tagAt.tall * pxPerFt)) {
-              ctx.fillText(sizeLabel, ox + ow / 2, Y(tagAt.e));
-            }
-            ctx.restore();
+            //
+            // AND NOW NOT OFF THE SHEET AT ALL (jb, 4 Dec 2026): one that does
+            // not fit at 7 px draws at 7 px on a paper backing, and the drafter
+            // moves or sizes it from there -- see drawSizeTag.
+            drawSizeTag(ctx, f, sizeLabel, { x: ox + ow / 2, y: Y(tagAt.e), roomPx: ow,
+              tallPx: tagAt.tall * pxPerFt, du, pxPerFt }, opts, C);
           }
         }
         // THE DOOR'S: D36, D36/24 on two panels, X 96 when it is not 80"
@@ -11301,14 +11413,8 @@ if (!window.DraftCutView) {
             // line above reads as "use the default window sill").
             heightFt: head, units: env.units });
           if (doorLabel) {
-            ctx.save();
-            ctx.fillStyle = INK;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            if (fitTagText(ctx, doorLabel, ow, (top - bottom) * pxPerFt)) {
-              ctx.fillText(doorLabel, ox + ow / 2, (Y(top) + Y(bottom)) / 2);
-            }
-            ctx.restore();
+            drawSizeTag(ctx, f, doorLabel, { x: ox + ow / 2, y: (Y(top) + Y(bottom)) / 2, roomPx: ow,
+              tallPx: (top - bottom) * pxPerFt, du, pxPerFt }, opts, C);
           }
         }
         const doorStyle = f.type === 'door' && !f.garage ? elevationDoorStyle(f) : null;

@@ -1318,6 +1318,9 @@
       treadRunIn: SG.STAIR_TREAD_RUN_IN,
       layoutFor: stair => SG.stairCurrentLayout(stair, levels),
       partsFor: (stair, layout) => SG.stairPlanParts(stair, layout),
+      // A landing that runs to the wall (jb, 4 Dec 2026).
+      wallFitFor: (stair, parts) => (typeof SG.stairPlanWallFit === 'function'
+        ? SG.stairPlanWallFit(stair, parts, levels, drawing?.walls || [], null, drawing?.fenestrations || []) : null),
       formatInchesOnly: F.formatInchesOnly,
     });
     // ITS WIDTH ON IT (Movie, 25 Oct: "add a STAIR WIDTH mark (36 / 42 / etc
@@ -1326,93 +1329,22 @@
     // flight's first tread down, upright. Kept where it was drawn so a
     // double-click on it can change the width ("allow the user to change that
     // number on the plan").
-    stairWidthMarks = [];
-    const step = SG.STAIR_TREAD_RUN_IN / 12;
-    // One width figure in the tread from `from` to `to` feet down `run`
-    // from its top, its foot on the nosing at `to`. `extraIn` is how much
-    // wider this flight is drawn than the stair's own width (legWiden), so a
-    // double-click edits the stair under it.
-    const widthMark = (stair, run, from, to, region, leg = 0) => {
-      const p0 = { x: run.start.x + run.dir.x * from, z: run.start.z + run.dir.z * from };
-      const p1 = { x: run.start.x + run.dir.x * to, z: run.start.z + run.dir.z * to };
-      const a = toS(p0), b = toS(p1);
-      const dsx = b.x - a.x, dsy = b.y - a.y;
-      const len = Math.hypot(dsx, dsy);
-      if (len < 4) return;
-      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      // NOT ON THE PART A Z CUTS AWAY.
-      if (region && R.clipSegToRegion2D(mid.x - 0.5, mid.y, mid.x + 0.5, mid.y, region.poly, region.invert).length === 0) return;
-      // NOR UNDER THE FLOOR OVER IT.
-      const cw = covers.get(stair);
-      if (cw && typeof R.coverSeen2D === 'function' && !R.coverSeen2D({
-        floors: cw.floors.map(ring => ring.map(toS)), holes: cw.holes.map(ring => ring.map(toS)),
-      }, mid.x, mid.y)) return;
-      const ux = dsx / len, uy = dsy / len;
-      // UP FOR THE TEXT IS BACK UP THE FLIGHT, so its foot rests on the nosing;
-      // turned over to stay readable, it hangs from the nosing instead.
-      let angle = Math.atan2(-ux, uy);
-      let baseline = 'alphabetic';
-      if (Math.abs(angle) > Math.PI / 2 + 1e-6) { angle += angle > 0 ? -Math.PI : Math.PI; baseline = 'top'; }
-      const widthIn = Math.round((Number(run.widthFt) || Number(stair.widthFt) || 3) * 12);
-      const text = String(widthIn);
-      const px = Math.max(7, Math.min(16, len * 0.7));
-      const at = { x: b.x - ux * 1, y: b.y - uy * 1 };
-      ctx.save();
-      // Both ways the anchor is the nosing at `to`: turned over, the text's
-      // top hangs from it back into the tread (it used to hang from the far
-      // nosing, out of its tread).
-      ctx.translate(at.x, at.y);
-      ctx.rotate(angle);
-      ctx.font = `600 ${px}px 'Barlow Condensed', system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = baseline === 'top' ? 'top' : 'alphabetic';
-      ctx.fillStyle = skin['draw-stair'] || '#5d4a8a';
-      ctx.fillText(text, 0, 0);
-      const w = ctx.measureText(text).width;
-      ctx.restore();
+    stairWidthMarks = R.drawStairWidthMarks2D(ctx, toS, {
+      shown,
+      breakFor: stair => breaks.get(stair) || null,
+      coverFor: stair => covers.get(stair) || null,
+      layoutFor: stair => SG.stairCurrentLayout(stair, levels),
+      partsFor: (stair, layout) => SG.stairPlanParts(stair, layout),
+      treadRunIn: SG.STAIR_TREAD_RUN_IN,
+      stairColor: skin['draw-stair'] || '#5d4a8a',
+      paperColor: skin['surface-page'] || null,
+    }).map(mark => ({
+      ...mark,
       // How much wider this flight is drawn than its own width (legWiden
       // beside an exterior wall), and which flight it is: a double-click
       // changes that flight alone (jb, 1 Dec 2026).
-      const extraIn = widthIn - SG.stairFlightWidthFt(stair, leg) * 12;
-      stairWidthMarks.push({ stair, x: mid.x, y: mid.y, w: w + 6, h: len, angle, extraIn, leg, widthIn });
-    };
-    // A broken UP flight's top is the part not drawn, so its width mark,
-    // which sits there, goes with it; the DN flight's mark says the width.
-    shown.filter(entry => entry.role !== 'below'
-      && !(entry.role === 'lands' && breaks.has(entry.stair))).forEach(({ stair }) => {
-      const layout = SG.stairCurrentLayout(stair, levels);
-      // A top flight of one riser has no tread (UPPER 1): the figure goes
-      // on the first flight down that has one.
-      const p = SG.stairPlanParts(stair, layout);
-      const [run, leg] = [[p.runs[0], 0], [p.middle, 1], [p.runs[1], p.shape === 'U' ? 2 : 1]]
-        .find(([r]) => r && r.lenFt > 1e-6) || [];
-      if (!run) return;
-      widthMark(stair, run, 0, step, null, leg);
-    });
-    // AND ON THE WAY UP (jb, 1 Dec 2026: "can you put the stair width for UP
-    // stairs (near the UP)" ... "also on the first step on the middle flight
-    // of steps after the 90"): a stair landing here says its width in the
-    // tread above the UP word at its foot, and again on the first step up of
-    // every flight after a turn -- each flight its own drawn width -- where
-    // the Z leaves that step on the plan.
-    shown.filter(entry => entry.role === 'lands').forEach(({ stair }) => {
-      const layout = SG.stairCurrentLayout(stair, levels);
-      const parts = SG.stairPlanParts(stair, layout);
-      const runs = parts.runs || [];
-      if (!runs.length) return;
-      const brk = breaks.get(stair);
-      const region = brk && brk.region ? { poly: brk.region.map(toS), invert: brk.invert } : null;
-      const foot = runs[runs.length - 1];
-      const footTreads = Math.round(foot.lenFt / step);
-      const footLeg = parts.shape === 'U' ? 2 : parts.shape === 'L' ? 1 : 0;
-      if (footTreads >= 2) widthMark(stair, foot, foot.lenFt - 2 * step, foot.lenFt - step, region, footLeg);
-      // The flights above it, in the order they are climbed.
-      const after = [...(parts.middle ? [[parts.middle, 1]] : []), ...runs.slice(0, -1).reverse().map(r => [r, 0])];
-      after.forEach(([run, leg]) => {
-        if (!(run.lenFt >= step - 1e-6)) return;
-        widthMark(stair, run, run.lenFt - step, run.lenFt, region, leg);
-      });
-    });
+      extraIn: mark.widthIn - SG.stairFlightWidthFt(mark.stair, mark.leg) * 12,
+    }));
     if (!thumbTarget) canvas.dataset.stairWidthMarks = JSON.stringify(stairWidthMarks.map(m => [Number(m.stair.id), Math.round(m.x), Math.round(m.y), m.leg]));
   };
 
@@ -2493,6 +2425,10 @@
             // actually open instead; the drawing's own fit is not moved.
             titleAt: elevTitleAt(rails),
             selectedMark: elevSelected,
+            // The window and door size tags: their boxes come back for a
+            // press to pick, and the held one draws picked.
+            tagPlates: (elevTagPlates = []),
+            selectedTag: elevTagSelected,
             selectColor: skin['draw-selected'],
             markScreen: true,
             markPreview: (activeTool === 'line' && elevLineStart && elevCursor)

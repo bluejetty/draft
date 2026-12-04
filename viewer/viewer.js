@@ -358,7 +358,7 @@
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       drag.x = e.clientX; drag.y = e.clientY;
       state.camera = drag.pan ? C.pan(state.camera, dx, dy, stage.clientHeight)
-        : C.orbit(state.camera, -dx * 0.4, dy * 0.3);
+        : C.orbit(onHouse(state.camera, 0.35), -dx * 0.4, dy * 0.3);
       redraw();
     });
     const end = () => { drag = null; };
@@ -387,7 +387,7 @@
       const step = 15;   // degrees a press, like the 3D ISO arrows
       const moves = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
       if (moves[e.key]) {
-        state.camera = C.orbit(state.camera, moves[e.key][0], moves[e.key][1]);
+        state.camera = C.orbit(onHouse(state.camera, 1), moves[e.key][0], moves[e.key][1]);
       } else if (e.key === '+' || e.key === '=') state.camera = C.zoom(state.camera, 0.85);
       else if (e.key === '-') state.camera = C.zoom(state.camera, 1 / 0.85);
       else if (e.key === 'f' || e.key === 'F' || e.key === 'Home') fit();
@@ -412,6 +412,52 @@
       pinch = d;
     }, { passive: true });
     stage.addEventListener('touchend', () => { pinch = null; });
+  }
+
+  // THE DRONE TURNS ROUND THE MIDDLE OF THE HOUSE (jb, 4 Dec 2026: "when
+  // moving the drone around the camera location of focus could be the very
+  // middle of the house so it stays in the middle when they spin it"). A
+  // slide or a wheel zoom moves the turn pivot off the house; the next turn
+  // glides it back. The drone stays where it is and turns its nose, a
+  // share `k` of the way each mouse move (1 = all at once, for the arrow
+  // keys), so the house slides smoothly to the middle as the turn starts.
+  // Zoomed in close (the eye inside the house's own size, e.g. on a door
+  // after a wheel zoom), the turn stays round that spot, as before.
+  let middleOf = { faces: null, at: null };
+  function houseMiddle() {
+    if (middleOf.faces === state.faces) return middleOf.at;
+    let lo = { x: Infinity, y: Infinity, z: Infinity }, hi = { x: -Infinity, y: -Infinity, z: -Infinity };
+    const grow = f => f.pts.forEach(p => {
+      lo = { x: Math.min(lo.x, p.x), y: Math.min(lo.y, p.y), z: Math.min(lo.z, p.z) };
+      hi = { x: Math.max(hi.x, p.x), y: Math.max(hi.y, p.y), z: Math.max(hi.z, p.z) };
+    });
+    // The house itself: not the grass, nor the holograms beside it (a
+    // file of holograms only turns round all of them).
+    const own = state.faces.filter(f => f.group !== 'ground' && !f.hologram);
+    (own.length ? own : state.faces.filter(f => f.group !== 'ground')).forEach(grow);
+    let at = null;
+    if (Number.isFinite(lo.x)) {
+      // The middle height of the house as it stands out of the ground, not
+      // pulled down by footings buried under the grass.
+      const grade = state.dirt && Number.isFinite(state.dirt.top) ? state.dirt.top : lo.y;
+      const bottom = Math.min(Math.max(lo.y, grade), hi.y);
+      at = { x: (lo.x + hi.x) / 2, y: (bottom + hi.y) / 2, z: (lo.z + hi.z) / 2,
+        reach: Math.hypot(hi.x - lo.x, hi.y - bottom, hi.z - lo.z) / 2 };
+    }
+    middleOf = { faces: state.faces, at };
+    return at;
+  }
+  function onHouse(c, k) {
+    const m = houseMiddle();
+    if (!m || !c) return c;
+    const C = window.DraftViewerCamera;
+    const e = C.eyeOf(c);
+    if (Math.hypot(e.x - m.x, e.y - m.y, e.z - m.z) < m.reach * 1.2) return c;   // close up
+    const t = c.target;
+    const off = Math.hypot(t.x - m.x, t.y - m.y, t.z - m.z);
+    if (off < 0.01) return c;
+    const f = k >= 1 || off < 0.05 ? 1 : k;
+    return C.aimAt(c, { x: t.x + (m.x - t.x) * f, y: t.y + (m.y - t.y) * f, z: t.z + (m.z - t.z) * f });
   }
 
   function fit() {
@@ -611,12 +657,13 @@
 
   function closePanel(id) {
     if (!$(id)) return;
+    if (id === 'drafter-ask' && askWaiting) { const r = askWaiting; askWaiting = null; r(null); }
     $(id).hidden = true;
     if ($(`${id}-open`)) $(`${id}-open`).classList.remove('lit');
   }
   // One panel at a time over the stage: EXPORT, PRINT MODEL, TAKE PHOTO,
   // PROJECTS and the bone's card all sit in the same corner.
-  const PANELS = ['export', 'print', 'photo', 'projects', 'spend', 'files', 'holos', 'extfin'];
+  const PANELS = ['export', 'print', 'photo', 'projects', 'spend', 'files', 'holos', 'extfin', 'drafter-ask'];
   function closeOthers(keep) {
     PANELS.filter(id => id !== keep).forEach(closePanel);
   }
@@ -734,6 +781,63 @@
     return code;
   }
 
+  // THE DRAFTER, from SETTINGS (PROJECT INFO's FROM SETTINGS boxes): the
+  // locked copy carries name and email for the customer's EMAIL TO DRAFTER.
+  function drafterNow() {
+    const PM = window.DraftProfileManager, D = window.DraftDrafter;
+    const raw = (PM && PM.getActive('settings') && PM.getActive('settings').content
+      && PM.getActive('settings').content.model && PM.getActive('settings').content.model.drafter) || {};
+    return D ? D.normaliseDrafter(raw) : { name: String(raw.name || ''), email: String(raw.email || '') };
+  }
+  function keepDrafterEmail(email) {
+    const PM = window.DraftProfileManager, D = window.DraftDrafter;
+    if (!PM || !D) return;
+    const active = PM.getActive('settings');
+    const drafter = D.normaliseDrafter({ ...drafterNow(), email });
+    PM.saveActive(PM.createPackage('settings', active && active.name, { model: { drafter } }));
+  }
+  const validEmail = t => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(t || '').trim());
+
+  // No drafter email yet: ask once. Resolves the email, '' for SKIP, or
+  // null when the panel was closed.
+  let askWaiting = null;
+  function askDrafterEmail() {
+    const panel = $('drafter-ask');
+    if (!panel) return Promise.resolve('');
+    if (askWaiting) askWaiting(null);
+    closeOthers('drafter-ask');
+    panel.hidden = false;
+    $('drafter-ask-said').textContent = '';
+    $('drafter-ask-email').value = '';
+    $('drafter-ask-email').focus();
+    return new Promise(resolve => { askWaiting = resolve; });
+  }
+  function wireDrafterAsk() {
+    const panel = $('drafter-ask');
+    if (!panel) return;
+    const done = value => {
+      const r = askWaiting;
+      askWaiting = null;
+      panel.hidden = true;
+      if (r) r(value);
+    };
+    $('drafter-ask-email').addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') $('drafter-ask-go').click();
+    });
+    $('drafter-ask-go').addEventListener('click', () => {
+      const email = $('drafter-ask-email').value.trim();
+      if (!validEmail(email)) {
+        $('drafter-ask-said').textContent = 'Type an email like you@example.com, or SKIP.';
+        $('drafter-ask-said').classList.add('warn');
+        return;
+      }
+      keepDrafterEmail(email);
+      done(email);
+    });
+    $('drafter-ask-skip').addEventListener('click', () => done(''));
+  }
+
   let locking = false;
   async function saveLocked() {
     if (locking || !(state.faces && state.faces.length)) return null;
@@ -742,14 +846,21 @@
     try {
       const code = await showLockSave();
       if (!code) return null;
-      setStatus('Saving the .draft...');
       let text;
       if (state.lockedFile) text = JSON.stringify(state.lockedFile);
       else {
+        const drafter = drafterNow();
+        if (!validEmail(drafter.email)) {
+          setStatus('Your email for EMAIL TO DRAFTER?');
+          const email = await askDrafterEmail();
+          if (email == null) { setStatus('Not saved.'); return null; }
+          drafter.email = email;
+        }
+        setStatus('Saving the .draft...');
         const built = M.build(state.saved);
         const print = {};
         P.SCALES.forEach(sc => { print[sc.id] = M.build(state.saved, { print: { minFt: P.minFtAt(sc.ratio) } }); });
-        text = await L.lock({ saved: state.saved, built, print, code });
+        text = await L.lock({ saved: state.saved, built, print, code, drafter: { name: drafter.name, email: drafter.email } });
       }
       const base = String(state.name || 'house').replace(/\.(draft|json|zip)$/i, '').replace(/[\\/:*?"<>|]+/g, '-') || 'house';
       const file = { name: `${base}.draft`, mime: 'application/json', blob: new Blob([text], { type: 'application/json' }) };
@@ -769,6 +880,7 @@
     const b = $('lock-save');
     if (!b) return;
     b.addEventListener('click', saveLocked);
+    wireDrafterAsk();
     window.addEventListener('draft-viewer-loaded', showLockSave);
     let wait = null;
     document.addEventListener('input', e => {
@@ -804,7 +916,7 @@
   //   in   draft-viewer-drawing  { drawing, name, camera?, preset? }
   //   in   draft-viewer-preset   { preset }
   //   in   draft-viewer-edit     { on }       the view buttons and DONE show
-  //   in   draft-viewer-picture  { id, w, h, camera?, preset?, look? }
+  //   in   draft-viewer-picture  { id, w, h, camera?, preset?, look?, shift? }
   //   out  draft-viewer-ready, draft-viewer-loaded { camera },
   //        draft-viewer-camera { camera }, draft-viewer-done { camera },
   //        draft-viewer-picture { id, png, camera }
@@ -840,14 +952,19 @@
   const goodCamera = c => !!(c && c.target && [c.target.x, c.target.y, c.target.z, c.yaw, c.pitch, c.dist, c.fov].every(Number.isFinite));
 
   // A picture of the house for a sheet: the plain painter, off screen, at
-  // the size asked, on white paper with the edges inked.
-  function picture(w, h, camera, preset, look) {
+  // the size asked, on white paper with the edges inked. `shift` {x, y}
+  // slides the house across the picture, in parts of its width and height
+  // (jb, 3 Dec 2026: the REAL ESTATE PLAN's slid 3D view), by panning the
+  // camera for this picture only -- the camera handed back is unslid.
+  function picture(w, h, camera, preset, look, shift) {
     const W = Math.max(16, Math.min(4096, Math.round(w))), H = Math.max(16, Math.min(4096, Math.round(h)));
     const cam = goodCamera(camera) ? camera : presetCamera(preset || 'front-left', W / H);
+    const sx = Number(shift && shift.x) || 0, sy = Number(shift && shift.y) || 0;
+    const shot = sx || sy ? window.DraftViewerCamera.pan(cam, sx * W, sy * H, H) : cam;
     const canvas = document.createElement('canvas');
     const painter = window.DraftPaintCanvas.create(canvas);
     painter.setFaces(state.shown);
-    painter.render(cam, { ...LOOK, background: '#ffffff', edges: true, ambient: 0.5, ...(look || {}) }, { W, H });
+    painter.render(shot, { ...LOOK, background: '#ffffff', edges: true, ambient: 0.5, ...(look || {}) }, { W, H });
     return { png: canvas.toDataURL('image/png'), camera: cam };
   }
 
@@ -877,7 +994,7 @@
           // as it is now, which the trailing redraw reports may not have yet.
           if (was && !m.on) toParent({ type: 'draft-viewer-done', camera: state.camera });
         } else if (m.type === 'draft-viewer-picture') {
-          const out = picture(m.w, m.h, m.camera, m.preset, m.look);
+          const out = picture(m.w, m.h, m.camera, m.preset, m.look, m.shift);
           toParent({ type: 'draft-viewer-picture', id: m.id, png: out.png, camera: out.camera });
         }
       } catch (err) {
@@ -1021,7 +1138,7 @@
     }
   }
 
-  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, redraw, applyView, useFaces, mirror, exportFile, savePrint, saveLocked, showLockSave, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
+  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, houseMiddle, redraw, applyView, useFaces, mirror, exportFile, savePrint, saveLocked, showLockSave, drafterNow, validEmail, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

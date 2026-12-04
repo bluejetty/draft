@@ -1580,6 +1580,16 @@ if (!window.DraftLayoutPlan) {
       // no mode of its own.
       houseOutline: halfLevel || hologram ? null : forConstruction(id => (window.DraftBuildingBodies
         ? window.DraftBuildingBodies.houseOutlineOn(saved, id) : null)),
+      // THE FIXTURES' AND CABINETS' SIZE MARKS (jb, 3 Dec 2026: "put the
+      // numbers for the vanities and cabinets and tub etc"), by the office's
+      // STANDARDS switches CABINET SIZES / FIXTURE SIZES the Model Space
+      // reads. A construction sheet's, as the door and window tags are.
+      sizeMarks: halfLevel || hologram ? null : forConstruction((() => {
+        const FL = window.DraftFenLabels;
+        const std = FL && profiles ? FL.normaliseFenStandards(
+          profiles.getActive('standards')?.content?.model?.fenestrationStandards) : null;
+        return { showFixtures: !std || std.fixtureSizes !== false, showCabinets: !std || std.cabinetSizes !== false };
+      })()),
       // null for a layer the table does not carry, which layerShows reads as
       // "draws" -- an untagged dimension from before this key existed, and a
       // profile that predates a layer being added, both keep drawing.
@@ -1666,7 +1676,9 @@ if (!window.DraftLayoutPlan) {
         ? window.DraftFootingOutline.footingOutline({
           walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies,
         }) : [],
-      wallEnv: { wallTypes: WALL_TYPES, solid: listing },
+      // isPrinting: the walls' centreline end dots are MODEL's editing
+      // marks and stay off the sheet (render-2d drawWallSeg2D).
+      wallEnv: { wallTypes: WALL_TYPES, solid: listing, isPrinting: true },
       floorEnv: {
         cornerMarks: false,
         surfaceOpeningsFor,
@@ -1695,12 +1707,19 @@ if (!window.DraftLayoutPlan) {
         treadRunIn: stairs.STAIR_TREAD_RUN_IN,
         layoutFor: stair => stairs.stairCurrentLayout(stair, stairLevels),
         partsFor: (stair, layout) => stairs.stairPlanParts(stair, layout),
+        // A landing that runs to the wall (jb, 4 Dec 2026), as MODEL draws it.
+        wallFitFor: (stair, parts) => (typeof stairs.stairPlanWallFit === 'function'
+          ? stairs.stairPlanWallFit(stair, parts, stairLevels, of('walls'), null, of('fenestrations')) : null),
         formatInchesOnly: fmt.formatInchesOnly,
         roleFor: stair => (stairRoles.get(stair) || 'own'),
         // THE Z BREAK where a DN flight and an UP flight stack (jb, 16 Nov
         // 2026) -- the same answer MODEL gives.
         breakFor: stair => (stairBreaks.get(stair) || null),
         coverFor: stair => (stairCovers.get(stair) || null),
+        // EACH FLIGHT'S WIDTH in inches (jb, 4 Dec 2026), on a construction
+        // sheet only: a listing is the buyer's plan.
+        widthMarks: Boolean(forConstruction(true)),
+        paperColor,
       } : null,
       stairs: of('stairs'),
       // WHICH STAIRS THIS SHEET SHOWS, AND HOW (Movie, 16 Oct; stair-geometry

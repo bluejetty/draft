@@ -362,6 +362,38 @@ if (!window.DraftPlanComposition) {
         onLayer(ctx, 'A-FIXT');
         muted(TEXT_IDS.cabinet, () => render.drawCounters2D(ctx, toS, drawn, env.fixtureEnv));
       }
+      // THE SIZE MARKS, as the Model Space draws them (jb, 3 Dec 2026: "put
+      // the numbers for the vanities and cabinets and tub etc"). Placement is
+      // render-2d's drawFixtureSizeMarks2D, the one MODEL calls. The tub's,
+      // shower's and pedestal's marks go with BUILTINS TEXT, a cabinet's or
+      // vanity's with CABINET TEXT -- each piece's own words, as above.
+      // env.sizeMarks is the caller's: { showFixtures, showCabinets }, absent
+      // on a listing, a shell or a hologram.
+      if (env.sizeMarks && typeof render.drawFixtureSizeMarks2D === 'function') {
+        const metric = env.units === 'metric';
+        const FL = window.DraftFenLabels;
+        const marks = {
+          fixtureGeometry: fixture => env.fixtureEnv.fixtureGeometry(fixture, wallById.get(fixture.wallId) || undefined),
+          hasUppers: fixture => typeof env.fixtureEnv.hasUppers === 'function' && env.fixtureEnv.hasUppers(fixture),
+          say: ft => (metric && FL && FL.mmTo ? String(FL.mmTo(ft, 5)) : String(Math.round(ft * 12))),
+          ink: env.labelColor || '#1d1f20',
+          scale: env.inkScale || 1,
+          showFixtures: env.sizeMarks.showFixtures !== false,
+          showCabinets: env.sizeMarks.showCabinets !== false,
+          // WHAT WAS SAID, by level, for the specs (layout-fixtures.spec.js).
+          onMark: ({ what, fixture, label }) => said.push({ what, kind: fixture.kind, id: fixture.id, label }),
+        };
+        const said = [];
+        if (typeof window !== 'undefined') (window.__sheetSizeMarks = window.__sheetSizeMarks || {})[levelId] = said;
+        ctx.save();
+        ctx.font = env.labelFont || "600 9px 'Barlow Condensed', system-ui, sans-serif";
+        onLayer(ctx, 'A-DIMS-EQUIP');
+        [[TEXT_IDS.cabinet, true], [TEXT_IDS.builtin, false]].forEach(([id, cabinets]) => {
+          const pieces = drawn.filter(fixture => isCabinet(fixture) === cabinets);
+          if (pieces.length) muted(id, () => render.drawFixtureSizeMarks2D(ctx, toS, { ...marks, fixtures: pieces }));
+        });
+        ctx.restore();
+      }
     }
 
     // ELECTRIC IS ITS OWN SHEET'S WORTH OF MARKS and electric-symbols.js owns
@@ -398,8 +430,17 @@ if (!window.DraftPlanComposition) {
     // (Movie, 16 Oct), which a level filter here could not know about.
     if (env.stairEnv && !off('A-STR')) {
       onLayer(ctx, 'A-STR');
-      muted(TEXT_IDS.builtin, () => render.drawStairs2D(ctx, toS,
-        { ...env.stairEnv, stairs: Array.isArray(env.stairsShown) ? env.stairsShown : pick(env.stairs, { strict: true }) }));
+      const shownStairs = Array.isArray(env.stairsShown) ? env.stairsShown : pick(env.stairs, { strict: true });
+      muted(TEXT_IDS.builtin, () => render.drawStairs2D(ctx, toS, { ...env.stairEnv, stairs: shownStairs }));
+      // EACH FLIGHT'S WIDTH (jb, 4 Dec 2026: "show the widths on each stair
+      // (flight)"), as MODEL draws it: a construction sheet's env asks.
+      // Words, so the stair's text layer puts them away (plate and all).
+      if (env.stairEnv.widthMarks && !off(TEXT_IDS.builtin) && typeof render.drawStairWidthMarks2D === 'function') {
+        const roleFor = typeof env.stairEnv.roleFor === 'function' ? env.stairEnv.roleFor : () => 'own';
+        render.drawStairWidthMarks2D(ctx, toS, {
+          ...env.stairEnv, shown: shownStairs.map(stair => ({ stair, role: roleFor(stair) || 'own' })),
+        });
+      }
     }
     if (env.cutMarkEnv) { onLayer(ctx, 'A-SECT-MARK'); render.drawCutMarks2D(ctx, toS, env.cutMarkEnv); }
     if (env.outlineEnv && !off('OUTLINE')) { onLayer(ctx, 'OUTLINE'); render.drawOutlines2D(ctx, toS, env.outlineEnv); }

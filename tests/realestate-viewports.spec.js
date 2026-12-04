@@ -433,3 +433,62 @@ test('the printed sheet carries the company box and leaves the screen\'s dashed 
   expect(seen.words).not.toContain('DOUBLE-CLICK TO TURN');
   expect(seen.dashes).not.toContain('3,3');
 });
+
+// A SLID 3D VIEW IS DRAWN WHOLE (jb, 4 Dec 2026: "i moved over the 3D but the
+// edge of the grass is still cut off on the edge"). The viewer pans its
+// camera for the slid picture, so the house is drawn out to the window's
+// edges -- on screen and on paper -- and the item's camera stays unturned.
+test('a slid 3D view is drawn again, slid, out to the window edges, on screen and on paper', async ({ page }) => {
+  // Every picture the sheet asks the viewer for, with its size and slide.
+  await page.addInitScript(() => {
+    window.__asked = [];
+    let real;
+    Object.defineProperty(window, 'DraftView3dHost', {
+      configurable: true,
+      get: () => real,
+      set: host => {
+        real = Object.freeze({ ...host, picture: async args => {
+          const out = await host.picture(args);
+          window.__asked.push({ w: args.w, shift: args.shift || null, done: !!out });
+          return out;
+        } });
+      },
+    });
+  });
+  const errors = await openSheet(page, HOUSE, { viewer: true });
+  await page.waitForFunction(() => (document.body.dataset.view3dDrawn || '').split(' ').length === 2, null, { timeout: 30000 });
+  // The far right column of the FRONT view's picture area: how much ink.
+  const inkAtRight = () => page.evaluate(b => {
+    const cv = document.getElementById('sheet');
+    const s = window.__rpSheet();
+    const box = s.boxes.find(x => x.id === 'front');
+    const x = Math.round(s.geom.x + (box.x + box.w) * s.geom.k) - 6;
+    const y0 = Math.round(s.geom.y + box.y * s.geom.k) + 6, y1 = Math.round(s.geom.y + (box.y + box.h) * s.geom.k) - 22;
+    const px = cv.getContext('2d').getImageData(x, y0, 1, y1 - y0).data;
+    let ink = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] < 700) ink += 1;
+    return ink;
+  });
+  await dragBy(page, await centreOf(page, 'front'), -1.2, 0);
+  const slide = (await sheetNow(page)).items.find(it => it.id === 'front').slide;
+  expect(slide.x).toBeCloseTo(-1.2, 1);
+  // A new picture asked for at that slide, as parts of the picture's width.
+  await page.waitForFunction(() => window.__asked.some(a => a.done && a.shift && a.shift.x < -0.2), null, { timeout: 20000 });
+  expect((await sheetNow(page)).items.find(it => it.id === 'front').camera).toBe(null);
+  // The grass reaches the window's right edge: no blank strip where the old
+  // picture ended.
+  await expect.poll(inkAtRight, { timeout: 10000 }).toBeGreaterThan(5);
+  // ON PAPER the sharp picture is asked for at the same slide.
+  await page.evaluate(() => {
+    window.__pdf = null;
+    window.__draftPdfCapture = async () => { window.__pdf = true; };
+    window.__asked = [];
+  });
+  await bones(page, 10);
+  await page.locator('#rp-pdf').click();
+  await page.waitForFunction(() => window.__pdf);
+  const paper = await page.evaluate(() => window.__asked.filter(a => a.w > 600));
+  expect(paper.length).toBeGreaterThan(0);
+  expect(paper.some(a => a.shift && a.shift.x < -0.2)).toBe(true);
+  expect(errors).toEqual([]);
+});
