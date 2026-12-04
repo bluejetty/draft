@@ -1666,7 +1666,9 @@ if (!window.DraftLayoutPlan) {
         ? window.DraftFootingOutline.footingOutline({
           walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies,
         }) : [],
-      wallEnv: { wallTypes: WALL_TYPES, solid: listing },
+      // isPrinting: the walls' centreline end dots are MODEL's editing
+      // marks and stay off the sheet (render-2d drawWallSeg2D).
+      wallEnv: { wallTypes: WALL_TYPES, solid: listing, isPrinting: true },
       floorEnv: {
         cornerMarks: false,
         surfaceOpeningsFor,

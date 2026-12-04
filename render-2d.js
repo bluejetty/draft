@@ -404,8 +404,10 @@ if (!window.DraftRender2D) {
       ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
     });
 
-    // Centreline endpoint dots
-    if (!preview) {
+    // Centreline endpoint dots -- an editing mark, not drawing content
+    // (jb, 3 Dec 2026: "lets not show those, just for editing not on
+    // printin"). A LAYOUT sheet, its print and its PDF pass isPrinting.
+    if (!preview && !env.isPrinting) {
       ctx.fillStyle = wallEdge;
       const DOT_R = 2.5;
       [seg.start, seg.end].forEach(pt => {
