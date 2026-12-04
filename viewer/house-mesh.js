@@ -2057,7 +2057,9 @@
 
     const groups = [{ id: 'fdn', name: 'FOUNDATION' },
       ...stack.floors.slice().sort((a, b) => a.floorTop - b.floorTop).map(l => ({
-        id: `L${l.id}`, name: ((levels.find(v => v.id === l.id) || {}).name || `LEVEL ${l.id}`).toUpperCase() })),
+        id: `L${l.id}`, name: ((levels.find(v => v.id === l.id) || {}).name || `LEVEL ${l.id}`).toUpperCase(),
+        // Its floor, for EXT FINISH's SPLIT AT HEIGHT ("from the floor").
+        floor: l.floorTop })),
       { id: 'roof', name: 'ROOF' }, { id: 'ground', name: 'GROUND' }].filter(g => faces.some(f => f.group === g.id));
     // Framed on the house: the ground is 15' of margin, not part of it.
     if (!PRINT) { bridgeFinishBands(faces); blendSeams(faces); }

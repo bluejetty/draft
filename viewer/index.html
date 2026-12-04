@@ -145,6 +145,12 @@
       #extfin-colours { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 4px; }
       #extfin .sw { aspect-ratio: 1; min-height: 44px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.35); padding: 0; }
       #extfin .sw.on { border: 4px solid var(--chip-lit); box-shadow: 0 0 0 3px var(--bar), 0 0 0 5px var(--chip-lit); }
+      #extfin-split-add { width: 100%; margin: 0 0 6px; padding: 10px 4px; }
+      #extfin-split-on { display: grid; grid-template-columns: 44px 1fr 44px auto; gap: 6px; margin-bottom: 6px; }
+      #extfin-split-on[hidden] { display: none; }
+      #extfin-split-on button { margin: 0; padding: 8px 4px; font-size: 18px; min-height: 42px; }
+      #extfin-split-del { font-size: 13px !important; padding: 8px 8px !important; }
+      #extfin-split-at { min-width: 0; text-align: center; font-size: 18px; font-weight: 700; border-radius: 6px; border: 0; padding: 6px; }
       #extfin .foot { display: flex; gap: 6px; }
       /* YOUR CHOICES: a customer's SAVE / EMAIL TO DRAFTER (ext-finish.js). */
       #extfin-mine { margin-top: 10px; }
@@ -556,6 +562,16 @@
           <div id="extfin-seg" class="seg" role="group" aria-label="How much">
             <button type="button" id="extfin-one" class="on">THIS PIECE</button>
             <button type="button" id="extfin-all">ALL</button>
+          </div>
+          <div id="extfin-split" hidden>
+            <div class="head" id="extfin-split-head">SPLIT</div>
+            <button type="button" id="extfin-split-add" title="Cut this wall level at a height: below and above each take their own finish">SPLIT AT HEIGHT</button>
+            <div id="extfin-split-on" hidden>
+              <button type="button" id="extfin-split-down" title="Down an inch" aria-label="Down an inch">−</button>
+              <input id="extfin-split-at" type="text" inputmode="text" autocomplete="off" aria-label="Height of the split" title="Type a height (3'6 or 42&quot;), or drag the red line on the house">
+              <button type="button" id="extfin-split-up" title="Up an inch" aria-label="Up an inch">+</button>
+              <button type="button" id="extfin-split-del" title="Join the two parts again">REMOVE SPLIT</button>
+            </div>
           </div>
           <div class="head" id="extfin-mats-head">MATERIAL</div>
           <div id="extfin-mats"></div>
