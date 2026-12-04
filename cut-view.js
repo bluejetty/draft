@@ -9992,7 +9992,16 @@ if (!window.DraftCutView) {
       const ring = pts.some((_, k) => overOf(k) > 0)
         ? geo().offsetOutlineVariable(pts.map(p => ({ x: p.x, z: p.z })), pts.map((_, k) => -overOf(k)))
         : pts.map(p => ({ x: p.x, z: p.z }));
-      const wa = ring[i], wb = ring[(i + 1) % n];
+      let wa = ring[i], wb = ring[(i + 1) % n];
+      // Beside an in-line piece set back to another depth: stand square on
+      // its own line (geometry-2d roofEdgeWallLine), no slant to meet it.
+      const own = geo().roofEdgeWallLine && geo().roofEdgeWallLine(pts.map(p => ({ x: p.x, z: p.z })), pts.map((_, k) => overOf(k)), i);
+      const inLine = k => {
+        const d = j => { const a = pts[((j % n) + n) % n], b = pts[(((j + 1) % n) + n) % n]; const l = Math.hypot(b.x - a.x, b.z - a.z); return l > 1e-9 ? { x: (b.x - a.x) / l, z: (b.z - a.z) / l } : null; };
+        const me = d(i), o = d(k);
+        return me && o && Math.abs(me.x * o.z - me.z * o.x) < 1e-6 && me.x * o.x + me.z * o.z > 0;
+      };
+      if (own && (inLine(i - 1) || inLine(i + 1))) { wa = own.a; wb = own.b; }
       if (!wa || !wb || ![wa.x, wa.z, wb.x, wb.z].every(Number.isFinite)) return null;
       const ex = wb.x - wa.x, ez = wb.z - wa.z;
       const len = Math.hypot(ex, ez);

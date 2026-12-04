@@ -2569,6 +2569,17 @@
         const len = Math.hypot(c.x - a.x, c.z - a.z) || 1;
         const nn = { x: -(c.z - a.z) / len, z: (c.x - a.x) / len };
         let dist = dx * nn.x + dz * nn.z;
+        // IT CATCHES (jb, 4 Dec 2026: "i'd like the nodes to snap when i try
+        // to move the gable"): a node or corner within the edge's length, a
+        // parallel face, or the roof's own edges in line (the other pieces of
+        // a bust gable) -- model/15 roofEdgeSeek.
+        d.lit = null;
+        if (snapLive() && typeof roofEdgeSeek === 'function') {
+          d.seek ||= { before: { points: d.befores[0].points.map(p => ({ x: p.x, z: p.z })) }, index: d.edge, magnet: null };
+          const caught = roofEdgeSeek(d.seek, dist, at);
+          d.magnet = d.seek.magnet;
+          if (caught) { dist = caught.dist; d.lit = caught.lit; }
+        }
         // IT STOPS ON THE CORNER (Movie, 18 Oct: "if the user pulls it past
         // the corner can you cut it at the corner rather than making new roof
         // on the other side" -- "it was hard to get right on the corner point
@@ -2593,6 +2604,7 @@
         if (stop != null && ((!half && Math.abs(dist) > Math.abs(stop)) || Math.abs(dist - stop) < catchFt)) dist = stop;
         roof.points = slideEdge(roof.points, i, dist);
         if (roof.footprint) roof.footprint = slideEdge(roof.footprint, i, dist);
+        d.dist = dist;
       }
     });
     paint();
@@ -2746,16 +2758,46 @@
         return;
       }
     }
-    undoStack.push({ kind: 'props', edits: d.targets.map((item, k) => ({ item, before: d.befores[k] })) });
+    const step = { kind: 'props', edits: d.targets.map((item, k) => ({ item, before: d.befores[k] })) };
+    undoStack.push(step);
     moveState.node = null;
     markDirty();
     setSelection([...selection]);
+    // A TYPED LENGTH MAKES AN EDGE'S MOVE EXACT (jb, 4 Dec 2026: "engage
+    // the length box by pressing 'R'"): from where the edge stood, the way
+    // the drag went (roofEdgeByTyped).
+    if (d.kind === 'edge' && d.targets.length === 1 && Math.abs(d.dist || 0) > 1e-9) {
+      moveTyped = { roofEdge: { roof: d.targets[0], before: d.befores[0], edge: d.edge }, step,
+        dir: Math.sign(d.dist), dx: Math.abs(d.dist), dz: 0 };
+      stripRefresh();
+    }
+    finishTypedMidDrag();
     sayOnStrip(d.kind === 'roof' ? 'Roof moved. UNDO puts it back.'
       : d.kind === 'node' && d.alone ? 'Corner moved alone; the pieces next door keep theirs. UNDO puts it back.'
         : d.kind === 'node' || d.kind === 'nodes' ? 'Node moved; the roof keeps its pitch. UNDO puts it back.'
           : 'Edge moved; its overhang kept. UNDO puts it back.');
     paint();
   }, true);
+  // THE TYPED LENGTH for a roof edge MOVEd: the edge slid `feet` from where
+  // it stood, the way the drag went (a minus turns it round), into the
+  // drag's own undo entry.
+  const roofEdgeByTyped = (m, feet) => {
+    const { roof, before, edge } = m.roofEdge;
+    if (!Number.isFinite(feet) || Math.abs(feet) < 1e-9) { sayOnStrip('Type a length over zero.'); return; }
+    Object.keys(roof).forEach(key => { if (!(key in before)) delete roof[key]; });
+    Object.assign(roof, roofBefore(before));
+    const i = roofJogInline(roof, edge);
+    const dist = m.dir * feet;
+    roof.points = slideEdge(roof.points, i, dist);
+    if (roof.footprint) roof.footprint = slideEdge(roof.footprint, i, dist);
+    tidyRoof(roof, [i, (i + 1) % roof.points.length]);
+    m.dx = Math.abs(feet);
+    lengthBox.blur();
+    markDirty();
+    setSelection([...selection]);
+    sayOnStrip(`Edge moved ${feetLabel(Math.abs(feet))}; its overhang kept. UNDO puts it back.`);
+    paint();
+  };
   // ESC NEEDS NO LISTENER OF ITS OWN: the page's Escape puts the roof down,
   // and MOVE goes down with it (syncMoveVerb), as BREAK does.
   function paintRoofMoveNode() {

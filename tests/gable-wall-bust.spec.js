@@ -133,3 +133,37 @@ test('BOTTOM HEIGHT and THICKNESS go on the piece and its returns; the band draw
   expect(saved[4]).toEqual({ thick: 16 });
   expect(errors).toEqual([]);
 });
+
+test('a middle piece SET BACK under the roof stands square; the pieces beside it do not slant to meet it', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  const f = TIMBER();
+  const r = f.roofs.find(roof => roof.id === 'roof-64');
+  // The porch gable already bust at z = -9 and z = -4, the middle piece
+  // 1'-6" in under the roof (typed SET BACK: the roof edge stays).
+  r.points = [[-1, 0], [-1, -13], [2, -13], [2, -9], [2, -4], [2, 0]].map(([x, z]) => ({ x, z }));
+  r.edges = ['joint', 'eave', 'gable', 'gable', 'gable', 'eave'];
+  r.edgeOverhang = [0, 0, 0, 1.5, 0, 0];
+  await open(page, f);
+  const lines = await page.evaluate(() => {
+    const roof = drawing.roofs.find(x => x.id === 'roof-64');
+    const G = window.DraftGeometry2D;
+    const pts = roof.points.map(p => ({ x: p.x, z: p.z }));
+    return [2, 3, 4].map(i => G.roofEdgeWallLine(pts, roof.edgeOverhang, i))
+      .map(l => [l.a.x, l.a.z, l.b.x, l.b.z].map(v => Math.round(v * 1000) / 1000));
+  });
+  expect(lines[0]).toEqual([2, -13, 2, -9]);
+  expect(lines[1]).toEqual([0.5, -9, 0.5, -4]);
+  expect(lines[2]).toEqual([2, -4, 2, 0]);
+  // The ROOF plan bands stand on those lines.
+  const bands = await page.evaluate(() => gableWallBands()
+    .filter(b => b.roof.id === 'roof-64')
+    .map(b => [b.index, ...[b.a.x, b.a.z, b.b.x, b.b.z].map(v => Math.round(v * 1000) / 1000)]));
+  const side = bands.find(b => b[0] === 2);
+  expect(side[1]).toBe(2);
+  expect(side[3]).toBe(2);
+  const mid = bands.find(b => b[0] === 3);
+  expect(mid[1]).toBe(0.5);
+  expect(mid[3]).toBe(0.5);
+  expect(errors).toEqual([]);
+});

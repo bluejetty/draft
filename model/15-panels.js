@@ -3961,6 +3961,14 @@
     if (refusal) { roof.points = was; return refusal; }
     return null;
   };
+  // Does edge i run on in line with the edge before or after it?
+  const roofEdgeInLineNext = (pts, i) => {
+    const n = pts.length;
+    const dirOf = k => { const a = pts[((k % n) + n) % n], b = pts[(((k + 1) % n) + n) % n]; const l = Math.hypot(b.x - a.x, b.z - a.z); return l > 1e-9 ? { x: (b.x - a.x) / l, z: (b.z - a.z) / l } : null; };
+    const me = dirOf(i);
+    if (!me) return false;
+    return [i - 1, i + 1].some(k => { const o = dirOf(k); return o && Math.abs(me.x * o.z - me.z * o.x) < 1e-6 && me.x * o.x + me.z * o.z > 0; });
+  };
   // A roof edge's wall line: the edge in by its own overhang (the same ring
   // the roof plan's inner gable stroke is drawn on).
   const roofWallLine = (roof, index) => {
@@ -3970,7 +3978,13 @@
     if (n < 3 || index == null || index >= n) return null;
     const overs = roofOverhangs(roof);
     const ring = overs.some(v => v > 0) ? G.offsetOutlineVariable(pts.map(pt => ({ x: pt.x, z: pt.z })), overs.map(v => -v)) : pts;
-    const a = ring[index], b = ring[(index + 1) % n];
+    let a = ring[index], b = ring[(index + 1) % n];
+    // A bust piece beside an in-line piece set back to a different depth:
+    // each stands square on its own line (no slant back to meet the other).
+    if (G.roofEdgeWallLine && roofEdgeInLineNext(pts, index)) {
+      const own = G.roofEdgeWallLine(pts, overs, index);
+      if (own) { a = own.a; b = own.b; }
+    }
     if (!a || !b || ![a.x, a.z, b.x, b.z].every(Number.isFinite)) return null;
     return { a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, over: overs[index] };
   };
@@ -4129,6 +4143,44 @@
     [index, ...gablePieceReturns(roof, index)].forEach(k => setRoofGableWall(roof, k, patch));
     roof.follows = 'none';
     return null;
+  };
+  // ── A ROOF EDGE OR GABLE WALL SLID SQUARE CATCHES (jb, 4 Dec 2026) ─────
+  //
+  // "i'd like the nodes to snap when i try to move the gable". The slide
+  // feels what a shape's edge feels (loopEdgeSeek: a node or corner within
+  // its length, a parallel face), and ALSO the roof's own other edges in line
+  // with it -- the other pieces of a bust gable, which the magnet leaves out
+  // as the roof's own -- so a piece pulled back lands in line with them,
+  // from as near as the roof's edge stop catches.
+  // `seek` = { before: { points }, index, magnet }; `dist` across along the
+  // edge's left normal; `{ dist, lit }` or null.
+  const roofEdgeSeek = (seek, dist, hand) => {
+    let got = loopEdgeSeek(seek, dist, hand);
+    const pts = seek.before?.points || [], i = seek.index, n = pts.length;
+    const a = pts[i], b = pts[(i + 1) % n];
+    if (!a || !b) return got;
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (!(len > 1e-6)) return got;
+    const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len }, nn = { x: -u.z, z: u.x };
+    const ownAt = d => ({ a: { x: a.x + nn.x * d, z: a.z + nn.z * d }, b: { x: b.x + nn.x * d, z: b.z + nn.z * d } });
+    let gotGap = got ? Math.abs(got.dist - dist) : Infinity;
+    pts.forEach((p, k) => {
+      if (k === i) return;
+      const q = pts[(k + 1) % n];
+      const ex = q.x - p.x, ez = q.z - p.z, el = Math.hypot(ex, ez);
+      if (!(el > 1e-6) || Math.abs(u.x * ez - u.z * ex) / el > 1e-3) return;
+      const at = (p.x - a.x) * nn.x + (p.z - a.z) * nn.z;
+      const gap = at - dist;
+      if (Math.abs(at) < 1e-6) return;   // where it stood: no catch
+      // The roof's own lines catch as its edge stop does (the one snap
+      // rule's 3" on the plan, by SNAP STRENGTH), not from a face's reach.
+      if (Math.abs(gap) > ROOF_EDGE_STOP_IN / 12 * snapStrength() || Math.abs(gap) >= gotGap) return;
+      gotGap = Math.abs(gap);
+      const own = ownAt(at);
+      got = { dist: at, lit: { seg: { a: { x: p.x, z: p.z }, b: { x: q.x, z: q.z } }, own,
+        pt: { x: (own.a.x + own.b.x) / 2, y: 0, z: (own.a.z + own.b.z) / 2 } } };
+    });
+    return got;
   };
   const gableWallBands = (list = roofs()) => list.flatMap(roof => {
     const pts = roof?.points || [];
@@ -4371,7 +4423,7 @@
     // below (the outside face is the one jb lines up on), the roof's own
     // edge, a node; nothing in reach, the SET BACK goes by the foot with the
     // 1 FT light lit, else by the quarter inch.
-    const caught = snapLive() ? loopEdgeSeek(md.seek, dist, raw) : null;
+    const caught = snapLive() ? roofEdgeSeek(md.seek, dist, raw) : null;
     md.magnet = md.seek.magnet;
     let setback;
     if (caught) setback = md.from + caught.dist * md.sign;
@@ -4406,13 +4458,44 @@
       md.indexNow = k >= 0 ? k : Math.min(md.indexNow ?? md.index, md.roof.points.length - 1);
       void n;
     }
-    undoStack.push({ kind: 'props', edits: [{ item: md.roof, before: md.before }] });
+    const step = { kind: 'props', edits: [{ item: md.roof, before: md.before }] };
+    undoStack.push(step);
     markDirty();
     roofEdgeIdx = md.indexNow ?? md.index;
     roofWallPicked = md.piece ? true : md.setback > 1e-6;
-    sayOnStrip(`${gableWallSays(md.setback, md)} UNDO puts it back.`);
+    // A TYPED LENGTH MAKES IT EXACT (jb, 4 Dec 2026: "engage the length
+    // box by pressing 'R'"), as a dragged GABLE END's does: the distance from
+    // where the wall was, the way the drag went (moveByTyped, model/14).
+    moveTyped = { drag: true, before: md.before, step, gableWall: md, dir: md.setback >= md.from ? 1 : -1,
+      dx: Math.abs(md.setback - md.from), dz: 0 };
+    stripRefresh();
+    sayOnStrip(`${gableWallSays(md.setback, md)} Type a length for an exact distance; UNDO puts it back.`);
+    finishTypedMidDrag();
     showSelectionProps();
     renderObjProp();
+  };
+  // THE TYPED LENGTH for a dragged gable wall: `feet` from where it began,
+  // in or out as the drag went; a minus sign turns it round. The drag's own
+  // undo entry stands.
+  const gableWallByTyped = (m, feet) => {
+    const md = m.gableWall;
+    const want = Math.round((md.from + m.dir * feet) * 1e6) / 1e6;
+    const refusal = gableWallPut(md, want);
+    if (refusal) {
+      gableWallPut(md, md.setback);
+      sayOnStrip(refusal);
+      return;
+    }
+    if (md.piece) dropEmptyGableReturns(md.roof);
+    md.setback = want;
+    m.dx = Math.abs(want - md.from);
+    roofEdgeIdx = md.indexNow ?? md.index;
+    lengthBox.blur();
+    markDirty();
+    sayOnStrip(`${gableWallSays(want, md)} (${m.dir * feet >= 0 ? 'in' : 'out'} ${feetLabel(Math.abs(feet))}) -- UNDO puts it back.`);
+    showSelectionProps();
+    renderObjProp();
+    paint();
   };
   // The plan walls a roof wall line stands on: parallel, within 7" of the
   // line, and overlapping it, on the highest storey that has any.

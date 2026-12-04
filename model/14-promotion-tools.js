@@ -310,6 +310,9 @@
     }
     // A GABLE END'S OVERHANG (model/15, jb 30 Nov 2026): a minus is fine there.
     if (m.roofEnd) return roofEndByTyped(m, feet);
+    // A GABLE WALL DRAGGED, AND A ROOF EDGE MOVED (jb, 4 Dec 2026).
+    if (m.gableWall) return gableWallByTyped(m, feet);
+    if (m.roofEdge) return roofEdgeByTyped(m, feet);
     if (m.drag) return dragByTyped(m, feet);
     const wx = m.way ? m.way.x : m.dx, wz = m.way ? m.way.z : m.dz;
     const len = Math.hypot(wx, wz);
@@ -869,8 +872,9 @@
   // line command"); it was a second opener here until then. At any other
   // time R is whatever the profile says, exactly as before: this listener
   // lets it through.
-  const dragInHand = () => !!((moveDrag && moveDrag.active && ['wall', 'group', 'corner', 'fixtures'].includes(moveDrag.kind))
-    || (moveState?.drag && ['selection', 'opening', 'fixtures'].includes(moveState.drag.kind)));
+  const dragInHand = () => !!((moveDrag && moveDrag.active && ['wall', 'group', 'corner', 'fixtures', 'gablewall', 'roofend'].includes(moveDrag.kind))
+    || (moveState?.drag && ['selection', 'opening', 'fixtures'].includes(moveState.drag.kind))
+    || (moveState?.drag?.kind === 'edge' && moveState.drag.moved));
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
     if (!/^r$/i.test(event.key) || inAField(event.target) || modalUp()) return;

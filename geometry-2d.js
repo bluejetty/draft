@@ -2227,6 +2227,39 @@ const roofGableWallOf = (roof, i) => {
   const e = list[i];
   return e && typeof e === 'object' ? e : null;
 };
+// A ROOF EDGE'S WALL LINE: the edge moved in by its own overhang, its ends
+// where it meets the next edges' wall lines -- except where the next edge
+// runs on IN LINE with it (a bust gable's pieces, jb 4 Dec 2026): there the
+// end is the edge's own corner moved in by its own overhang, so a piece set
+// back under the roof stands square and the pieces beside it do not slant
+// back to meet it. `overs` per edge, feet. { a, b } or null.
+const roofEdgeWallLine = (points, overs, i) => {
+  const n = (points || []).length;
+  if (n < 3) return null;
+  const P = k => points[((k % n) + n) % n];
+  const area = points.reduce((sum, p, k) => sum + (p.x * P(k + 1).z - P(k + 1).x * p.z), 0);
+  const sign = area > 0 ? 1 : -1;
+  const line = k => {
+    const a = P(k), b = P(k + 1);
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (!(len > 1e-9)) return null;
+    const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+    // Into the roof: the left of a ring of positive area in x/z.
+    const inw = { x: -u.z * sign, z: u.x * sign };
+    const o = Number(overs[((k % n) + n) % n]) || 0;
+    return { a: { x: a.x + inw.x * o, z: a.z + inw.z * o }, b: { x: b.x + inw.x * o, z: b.z + inw.z * o }, u };
+  };
+  const me = line(i);
+  if (!me) return null;
+  const meet = (q, other) => {
+    if (!other) return q;
+    const cross = me.u.x * other.u.z - me.u.z * other.u.x;
+    if (Math.abs(cross) < 1e-6) return q;
+    const t = ((other.a.x - me.a.x) * other.u.z - (other.a.z - me.a.z) * other.u.x) / cross;
+    return { x: me.a.x + me.u.x * t, z: me.a.z + me.u.z * t };
+  };
+  return { a: meet(me.a, line(i - 1)), b: meet(me.b, line(i + 1)) };
+};
 const roofGableBottomFt = (roof, i) => {
   const e = roofGableWallOf(roof, i);
   const v = e ? Number(e.bottom) : NaN;
@@ -5922,6 +5955,7 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     roofFaces,
     roofGableOpen,
     roofGableWallOf,
+    roofEdgeWallLine,
     roofGableBottomFt,
     roofGableThickFt,
     cutRoofSegment,
