@@ -92,6 +92,24 @@ project's row, then **ADD FILES...** (zips, PDFs, photos, up to 25 MB each).
 **FILES** button listing them, each with **DOWNLOAD**; customers can never
 add anything.
 
+## The customer's copy (December 2026)
+
+A folder can also hold `projects/NAME/view`: the 3D page's customer copy
+of the house (the house built for 3D, with the drawing sealed by your NOTES
+pad code). Once a house has one:
+
+- the link gives customers **only the customer copy**: they see the house,
+  change finishes, print, and email their choices to you, but never get the
+  drawing;
+- your PROJECTS password (remembered in your browser) still brings the
+  drawing itself, on the 3D page and in OPEN ONLINE.
+
+A house with no customer copy yet opens its drawing for anyone, as before.
+
+**After this change, paste `worker.mjs` into the dashboard again** (Workers &
+Pages -> roughdrafter-projects -> Edit code -> select all, paste, Deploy).
+Nothing else changes: same bucket, same password.
+
 ## Notes
 
 - Anyone with a link can open that project. Names are letters, numbers and

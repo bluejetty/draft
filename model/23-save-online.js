@@ -385,7 +385,9 @@
     guardUnsaved('opening another', async () => {
       let res;
       try {
-        res = await fetch(`${PROJECTS_API}/p/${encodeURIComponent(name)}`, { cache: 'no-cache' });
+        // With the password the drawing itself comes down; without it a
+        // house that has a customer copy online gives that (the worker).
+        res = await fetch(`${PROJECTS_API}/p/${encodeURIComponent(name)}`, { cache: 'no-cache', headers: key() ? authed() : {} });
       } catch { box.hidden = false; show('open'); said(UNREACHABLE, true); return; }
       if (!res.ok) { box.hidden = false; show('open'); said(`Could not open ${name} (${res.status}).`, true); return; }
       const blob = await res.blob();

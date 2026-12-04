@@ -22,15 +22,27 @@
 // A project uploaded before folders (projects/NAME, one loose file) still
 // opens; its next save moves it into the folder.
 //
+// THE CUSTOMER'S COPY (jb, 3 Dec 2026: "later on i won't want the customer
+// to get the DRAFT file"). Beside the drawing a folder can hold
+//   projects/NAME/view           the 3D page's customer copy (locked-copy.js:
+//                                the house built, the drawing sealed with
+//                                the drafter's pad code)
+// Once a house has one, the link hands out only that: the drawing itself
+// needs the password. A house with no customer copy yet still opens its
+// drawing for anyone, as before, until one is put up.
+//
 // WHAT IT ANSWERS
-//   GET    /p/NAME        the house drawing, to anyone (a link is meant to be shared)
+//   GET    /p/NAME        the customer copy to anyone; the drawing with the
+//                        password (or to anyone while there is no copy)
 //   PUT    /p/NAME        save the drawing (password) -- saving again replaces it
+//   PUT    /p/NAME/view   put up the customer copy (password)
 //   DELETE /p/NAME        remove the whole folder (password)
 //   GET    /f/NAME        what is in the folder: the drawing and the files, to anyone
 //   GET    /f/NAME/FILE   one file from the folder, as a download, to anyone
 //   PUT    /f/NAME/FILE   add or replace a file in the folder (password)
 //   DELETE /f/NAME/FILE   remove one file (password)
-//   GET    /list          every project: name, size, when, file name, files (password)
+//   GET    /list          every project: name, size, when, file name, files,
+//                        shared (when its customer copy went up) (password)
 //   GET    /check         is this password right? (password)
 // The password is the secret UPLOAD_PASSWORD, sent as "Authorization: Bearer ...".
 //
@@ -53,6 +65,10 @@ const cleanName = raw => {
 // Where things sit in the bucket (see the folder note at the top).
 const legacyKeyOf = name => `projects/${name}`;
 const drawingKeyOf = name => `projects/${name}/drawing`;
+const viewKeyOf = name => `projects/${name}/view`;
+// A customer copy is a .draft that starts {"format":"rough-3d" (locked-copy.js
+// writes format first).
+const isCustomerCopy = bytes => new TextDecoder().decode(bytes.subarray(0, 40)).replace(/\s+/g, '').startsWith('{"format":"rough-3d"');
 const filesPrefixOf = name => `projects/${name}/files/`;
 // A file name in a folder: letters, digits, spaces, dots, dashes, brackets
 // and underscores, up to 120, no leading dot. Capitals are kept.
@@ -158,11 +174,33 @@ export default {
     if (!env || !env.PROJECTS) return json({ error: 'The PROJECTS bucket is not connected to this worker.' }, 500, headers);
 
     if (path.startsWith('/p/')) {
-      const name = cleanName(decodeURIComponent(path.slice(3)));
+      const [rawName, ...rest] = path.slice(3).split('/');
+      const name = cleanName(decodeURIComponent(rawName || ''));
       if (!name) return json({ error: 'Names are letters, numbers and dashes.' }, 400, headers);
 
+      // THE CUSTOMER'S COPY, put up from the 3D page (password).
+      if (rest.length) {
+        if (rest.join('/') !== 'view') return json({ error: 'Nothing here. Try /p/NAME.' }, 404, headers);
+        if (request.method !== 'PUT') return json({ error: 'Not allowed.' }, 405, headers);
+        if (!(await passwordOk(request, env))) return json({ error: 'Wrong password.' }, 401, headers);
+        const bytes = await readBody(request);
+        if (!bytes) return json({ error: 'Files can be up to 25 MB.' }, 413, headers);
+        if (!isCustomerCopy(bytes)) return json({ error: 'That is not a 3D customer copy.' }, 415, headers);
+        if (!(await headDrawing(env, name))) return json({ error: `No project called ${name}.` }, 404, headers);
+        const fileName = cleanFileName(request.headers.get('X-File-Name')) || `${name}.draft`;
+        const uploadedAt = new Date().toISOString();
+        await env.PROJECTS.put(viewKeyOf(name), bytes, {
+          httpMetadata: { contentType: 'application/json' },
+          customMetadata: { fileName, uploadedAt },
+        });
+        return json({ ok: true, name, size: bytes.length, fileName, uploadedAt }, 200, headers);
+      }
+
       if (request.method === 'GET') {
-        const obj = await getDrawing(env, name);
+        // The password gets the drawing; anyone else the customer copy,
+        // or the drawing while the house has none.
+        const view = (await passwordOk(request, env)) ? null : await env.PROJECTS.get(viewKeyOf(name));
+        const obj = view || await getDrawing(env, name);
         if (!obj) return json({ error: `No project called ${name}.` }, 404, headers);
         const meta = obj.customMetadata || {};
         return new Response(obj.body, {
@@ -215,7 +253,9 @@ export default {
       // THE FOLDER: the drawing and every file, open to anyone with the link.
       if (!rest.length) {
         if (request.method !== 'GET') return json({ error: 'Not allowed.' }, 405, headers);
-        const drawing = await headDrawing(env, name);
+        // What a customer downloads as the house: the customer copy if
+        // there is one.
+        const drawing = (await env.PROJECTS.head(viewKeyOf(name))) || await headDrawing(env, name);
         const files = (await listAll(env, filesPrefixOf(name))).map(o => ({
           fileName: o.key.slice(filesPrefixOf(name).length),
           size: o.size,
@@ -286,7 +326,7 @@ export default {
       if (!(await passwordOk(request, env))) return json({ error: 'Wrong password.' }, 401, headers);
       const byName = new Map();
       const row = name => {
-        if (!byName.has(name)) byName.set(name, { name, size: 0, uploadedAt: '', fileName: '', files: 0, hasDrawing: false });
+        if (!byName.has(name)) byName.set(name, { name, size: 0, uploadedAt: '', fileName: '', files: 0, shared: '', hasDrawing: false });
         return byName.get(name);
       };
       for (const o of await listAll(env, 'projects/')) {
@@ -302,6 +342,8 @@ export default {
           r.size = o.size;
           r.uploadedAt = whenOf(o);
           r.fileName = (o.customMetadata && o.customMetadata.fileName) || '';
+        } else if (tail === 'view') {
+          r.shared = whenOf(o);   // when the customer copy went up
         } else if (tail.startsWith('files/')) {
           r.files += 1;
         }

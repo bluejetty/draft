@@ -79,7 +79,9 @@
     document.body.dataset.project = 'loading';
     let res;
     try {
-      res = await fetch(`${api()}/p/${encodeURIComponent(clean)}`, { cache: 'no-cache' });
+      // The drafter's password brings the drawing itself; a customer gets
+      // the house's customer copy once one is up (workers/projects).
+      res = await fetch(`${api()}/p/${encodeURIComponent(clean)}`, { cache: 'no-cache', headers: key() ? authed() : {} });
     } catch (e) {
       v.setStatus(`Could not reach the project store to open ${clean}. Check the connection and reload.`, true);
       document.body.dataset.project = 'unreachable';
@@ -219,7 +221,7 @@
       tr.insertCell().textContent = p.name;
       const when = tr.insertCell();
       when.className = 'when';
-      when.textContent = `${whenWords(p.uploadedAt)} · ${sizeWords(p.size)}`;
+      when.textContent = `${whenWords(p.uploadedAt)} · ${sizeWords(p.size)}${p.shared ? ' · customer copy up' : ''}`;
       const acts = tr.insertCell();
       acts.className = 'acts';
       acts.append(
@@ -254,6 +256,41 @@
     if (!res.ok) { say(`The project store said no (${res.status}).`, true); return false; }
     say(`${name} is deleted; its link no longer opens anything.`);
     await refreshList();
+    return true;
+  }
+
+  // ── THE CUSTOMER'S COPY ONLINE (jb, 3 Dec 2026: customers should not get
+  // the DRAFT file). The house open here, locked with the pad code
+  // (locked-copy.js), goes up beside the drawing as projects/NAME/view: the
+  // link then gives customers only that, and the drawing needs the
+  // password (workers/projects/worker.mjs). Needs the code on the pad and
+  // the password. Resolves true once it is up.
+  async function shareCopy(name) {
+    const v = V(), clean = cleanName(name || v.state.project);
+    if (!clean) { v.setStatus('No project name to put the customer copy under.', true); return false; }
+    if (!key()) { v.setStatus('The customer copy needs the PROJECTS password: open PROJECTS and type it.', true); return false; }
+    const text = await v.lockedText();
+    if (text == null) { v.setStatus(`No customer copy put up for ${clean}: it needs your code on the NOTES pad.`, true); return false; }
+    v.setStatus(`Putting up the customer copy of ${clean}...`);
+    let res;
+    try {
+      res = await fetch(`${api()}/p/${encodeURIComponent(clean)}/view`, {
+        method: 'PUT',
+        headers: authed({ 'Content-Type': 'application/json', 'X-File-Name': String(v.state.name || `${clean}.draft`).replace(/[^\w.\- ()]+/g, '') }),
+        body: text,
+      });
+    } catch (e) {
+      v.setStatus('Could not reach the project store: the customer copy is not up.', true);
+      return false;
+    }
+    if (!res.ok) {
+      let why = `(${res.status})`;
+      try { why = (await res.json()).error || why; } catch (e) { /* not JSON */ }
+      v.setStatus(res.status === 401 ? 'Wrong PROJECTS password: the customer copy is not up.' : `Customer copy not up: ${why}`, true);
+      return false;
+    }
+    v.setStatus(`Customer copy of ${clean} is up: ${linkFor(clean)} now gives customers the 3D house only.`);
+    document.body.dataset.shared = clean;
     return true;
   }
 
@@ -364,7 +401,7 @@
     }
   }
 
-  window.DraftViewerProjects = Object.freeze({ PROJECTS_API, cleanName, nameFromFile, linkFor, openProject, upload, refreshList, openPanel, pick, authed, refused });
+  window.DraftViewerProjects = Object.freeze({ PROJECTS_API, cleanName, nameFromFile, linkFor, openProject, shareCopy, upload, refreshList, openPanel, pick, authed, refused });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
