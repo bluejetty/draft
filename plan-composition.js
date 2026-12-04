@@ -362,6 +362,34 @@ if (!window.DraftPlanComposition) {
         onLayer(ctx, 'A-FIXT');
         muted(TEXT_IDS.cabinet, () => render.drawCounters2D(ctx, toS, drawn, env.fixtureEnv));
       }
+      // THE SIZE MARKS, as the Model Space draws them (jb, 3 Dec 2026: "put
+      // the numbers for the vanities and cabinets and tub etc"). Placement is
+      // render-2d's drawFixtureSizeMarks2D, the one MODEL calls. The tub's,
+      // shower's and pedestal's marks go with BUILTINS TEXT, a cabinet's or
+      // vanity's with CABINET TEXT -- each piece's own words, as above.
+      // env.sizeMarks is the caller's: { showFixtures, showCabinets }, absent
+      // on a listing, a shell or a hologram.
+      if (env.sizeMarks && typeof render.drawFixtureSizeMarks2D === 'function') {
+        const metric = env.units === 'metric';
+        const FL = window.DraftFenLabels;
+        const marks = {
+          fixtureGeometry: fixture => env.fixtureEnv.fixtureGeometry(fixture, wallById.get(fixture.wallId) || undefined),
+          hasUppers: fixture => typeof env.fixtureEnv.hasUppers === 'function' && env.fixtureEnv.hasUppers(fixture),
+          say: ft => (metric && FL && FL.mmTo ? String(FL.mmTo(ft, 5)) : String(Math.round(ft * 12))),
+          ink: env.labelColor || '#1d1f20',
+          scale: env.inkScale || 1,
+          showFixtures: env.sizeMarks.showFixtures !== false,
+          showCabinets: env.sizeMarks.showCabinets !== false,
+        };
+        ctx.save();
+        ctx.font = env.labelFont || "600 9px 'Barlow Condensed', system-ui, sans-serif";
+        onLayer(ctx, 'A-DIMS-EQUIP');
+        [[TEXT_IDS.cabinet, true], [TEXT_IDS.builtin, false]].forEach(([id, cabinets]) => {
+          const pieces = drawn.filter(fixture => isCabinet(fixture) === cabinets);
+          if (pieces.length) muted(id, () => render.drawFixtureSizeMarks2D(ctx, toS, { ...marks, fixtures: pieces }));
+        });
+        ctx.restore();
+      }
     }
 
     // ELECTRIC IS ITS OWN SHEET'S WORTH OF MARKS and electric-symbols.js owns
