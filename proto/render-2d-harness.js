@@ -2804,17 +2804,50 @@ suite('drawFixture2D', 'the dishwasher box is dashed and thinner, the fridge sol
 // the fridge". A 6 ft deep box: y 300 (wall) to 360 (front), its inner
 // front line at 358.5, its middle y 330.
 suite('drawFixture2D', 'the fridge says REF just inside its front line; a washer keeps its letter in the middle', R => {
-  const geo = { frontOff: 6, center: { x: 2, z: 3 } };
+  // 8 ft long since 4 Dec 2026, so the front has room for REF beside the
+  // width mark at its front left (a narrow box puts REF in its middle).
+  const geo = { alongEnd: 8, frontOff: 6, center: { x: 4, z: 3 } };
+  // Since 4 Dec 2026 the word is written along the front: translated to
+  // its spot and turned, so the spot is the translate.
   const at = kind => {
     const ctx = recordingCtx();
     R.drawFixture2D(ctx, toS, { kind }, {}, null, fixtureEnv({}, geo));
-    const a = calls(ctx, 'fillText')[0];
-    return { x: Math.round(a[1] * 10) / 10, y: Math.round(a[2] * 10) / 10 };
+    const a = calls(ctx, 'translate').slice(-1)[0];
+    return { x: Math.round(a[0] * 10) / 10, y: Math.round(a[1] * 10) / 10 };
   };
   const ref = at('fridge');
-  expect('REF is across the middle of the front', ref.x, 420);
+  expect('REF is across the middle of the front', ref.x, 440);
   expect('REF sits by the front, inside the inner line', ref.y > 345 && ref.y < 358.5, true);
-  expect('a washer\'s W stays in the middle', JSON.stringify(at('washer')), JSON.stringify({ x: 420, y: 330 }));
+  expect('a washer\'s W stays in the middle', JSON.stringify(at('washer')), JSON.stringify({ x: 440, y: 330 }));
+});
+
+// jb, 4 Dec 2026: "can the REF. on the frige ... go the direction of the ref
+// front". A fridge against a side wall, its front running up and down the
+// page: REF turns a quarter to run with that front, never upside down, and
+// still stands just inside it. A level fridge's REF is not turned.
+suite('drawFixture2D', 'REF and the appliance letters run along the front, upright', R => {
+  const turnOf = (kind, frame, geo) => {
+    const ctx = recordingCtx();
+    R.drawFixture2D(ctx, toS, { kind }, {}, null, fixtureEnv({}, { frame, ...geo }));
+    const t = calls(ctx, 'translate').slice(-1)[0];
+    return { turn: calls(ctx, 'rotate').slice(-1)[0][0], at: { x: t[0], y: t[1] } };
+  };
+  const level = turnOf('fridge', { at: (a, c) => ({ x: a, z: c }) }, {});
+  expect('a level fridge: REF level', level.turn, 0);
+  // Along runs down the page, the front 6 ft out to the left.
+  const side = { at: (a, c) => ({ x: -c, z: a }) };
+  const geo = { alongEnd: 8, frontOff: 6, center: { x: -3, z: 4 } };
+  const up = turnOf('fridge', side, geo);
+  expect('a side-wall fridge: REF a quarter turn', Math.abs(Math.abs(up.turn) - Math.PI / 2) < 1e-9, true);
+  expect('read from the bottom up, never upside down', up.turn < 0, true);
+  expect('by the front, inside its inner line', up.at.x > 341.5 && up.at.x < 355, true);
+  expect('the washer turns the same way', turnOf('washer', side, geo).turn, up.turn);
+  // A front running right to left still reads left to right.
+  // Too narrow for REF beside the width mark: REF in the box's middle.
+  const narrow = turnOf('fridge', side, { frontOff: 6, center: { x: -3, z: 2 } });
+  expect('a narrow fridge: REF in its middle', `${narrow.at.x},${narrow.at.y}`, '370,320');
+  const back = turnOf('dryer', { at: (a, c) => ({ x: -a, z: -c }) }, {});
+  expect('a fridge facing up the page: D level, not upside down', back.turn, 0);
 });
 
 // ── Movie's traced bath fixtures (9 Oct) ──
@@ -5049,8 +5082,14 @@ function coverage() {
     }],
     // THE FRIDGE'S REF AT ITS FRONT (Movie, 24 Oct), back in the middle.
     ['drawFixture2D says REF in the middle of the fridge again', src => {
-      const out = src.replace("        if (name === 'REF') c = frontMarkAt(ctx, toS, geo, cFront > cBack ? cFront - inset : cFront + inset, name, c);\n", '');
+      const out = src.replace("        if (name === 'REF') c = refMarkAt(ctx, P, a0, a1, cFront > cBack ? cFront - inset : cFront + inset, cBack, name, c).at;\n", '');
       if (out === src) throw new Error('the REF placement moved');
+      return out;
+    }],
+    // THE WORD ALONG THE PIECE (jb, 4 Dec 2026), level again.
+    ['drawFixture2D writes the appliance letter level again', src => {
+      const out = src.replace('    ctx.rotate(angle);\n    ctx.fillText(text, 0, 0);', '    ctx.fillText(text, 0, 0);');
+      if (out === src) throw new Error('the turn moved');
       return out;
     }],
   ];
