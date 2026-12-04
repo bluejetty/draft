@@ -338,6 +338,10 @@
       let selected = null;
       let breaking = false;
       let undo = [];
+      // The plus marks beside red columns, as painted (screen px).
+      const PLUS_OFF = 14, PLUS_R = 7;
+      let plusMarks = [];
+      const plusUnder = (x, y) => plusMarks.find(m => Math.hypot(m.x - x, m.y - y) <= PLUS_R + 3) || null;
       let lease = null;
       let preview = null;
       let saves = 0;
@@ -1040,6 +1044,7 @@
       };
 
       const paint2d = () => {
+        plusMarks = [];
         const { ctx, w, h } = sized(c2);
         const level = shownPicked();
         document.getElementById('level-title').textContent = level ? level.name : 'LEVEL';
@@ -1631,6 +1636,29 @@
         });
         c2.setAttribute('data-column-glow', JSON.stringify(support.map(sp => ({ id: sp.id,
           glow: sp.supported ? 'green' : 'red' }))));
+        // THE PLUS BESIDE A RED COLUMN (jb, 4 Dec 2026): up and to the right
+        // of it, a press adds what is missing under it (addSupports).
+        plusMarks = [];
+        support.filter(sp => !sp.supported).forEach(sp => {
+          const c = columns.find(v => Number(v.id) === Number(sp.id));
+          if (!c) return;
+          const p = toScreen(c.point);
+          const m = { id: sp.id, x: p.x + PLUS_OFF, y: p.y - PLUS_OFF };
+          plusMarks.push(m);
+          ctx.save();
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#e0322b';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(m.x, m.y, PLUS_R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(m.x - 4, m.y); ctx.lineTo(m.x + 4, m.y);
+          ctx.moveTo(m.x, m.y - 4); ctx.lineTo(m.x, m.y + 4);
+          ctx.stroke();
+          ctx.restore();
+        });
+        c2.setAttribute('data-column-plus', JSON.stringify(plusMarks.map(m => ({ id: m.id,
+          x: Math.round(m.x), y: Math.round(m.y) }))));
         columns.forEach(c => {
           const p = toScreen(c.point);
           const on = beamPick && beamPick.type === 'column' && Number(beamPick.id) === Number(c.id);
@@ -1756,6 +1784,7 @@
         if (readOnly()) { say(leaseWords()); return; }
         const next = { ...raw };
         if (locked()) next.beamLock = false; else delete next.beamLock;
+        unlockedEdits = 0;
         await commit({ ok: true, drawing: next });
         syncLock();
         say(locked()
@@ -1769,12 +1798,33 @@
         if (report.posts) parts.push(`${report.posts} column${report.posts === 1 ? '' : 's'} with it`);
         return parts.join(' · ');
       };
+      // THE LOCK COMES BACK ON BY ITSELF (jb, 4 Dec 2026): after
+      // RELOCK_AFTER beam/column changes made while unlocked, and every time
+      // the page opens the drawing. The change that reaches the count is
+      // made unlocked; the lock is on for the one after it.
+      const RELOCK_AFTER = 3;
+      let unlockedEdits = 0;
       const commitBeam = queued(async (result, words) => {
         if (readOnly()) { say(leaseWords()); paintAll(); return; }
+        const wasUnlocked = !locked();
         await commit(result);
+        let relocked = false;
+        if (wasUnlocked && !locked()) {
+          unlockedEdits += 1;
+          if (unlockedEdits >= RELOCK_AFTER) {
+            raw = { ...raw };
+            delete raw.beamLock;
+            unlockedEdits = 0;
+            relocked = true;
+            syncLock();
+            paintAll();
+            await save();
+          }
+        }
         syncBeamButtons();
         paint2d();
-        if (words) say(words);
+        if (words || relocked) say((words || '') + (relocked
+          ? `${words ? ' · ' : ''}LEVEL LOCK is back on (${RELOCK_AFTER} changes made unlocked).` : ''));
       });
       const addBeamLine = (level, sq) => {
         const result = BB.addBeam(raw, { level, a: sq.a, b: sq.b, ...lockOpts() });
@@ -1837,6 +1887,32 @@
         endPick = null;
         commitBeam(result, `${level.name}: ${r.type === 'beam' ? 'beam line' : 'column'} pasted in the same place`
           + (r.between ? ` · and on the ${r.between} level${r.between === 1 ? '' : 's'} between, so it stands on it all the way down (LEVEL LOCK)` : ''));
+      };
+
+      // ── THE PLUS: SUPPORTS UNDER A RED COLUMN (jb, 4 Dec 2026) ──────────
+      // One press, one UNDO: a post on every level missing under it, down to
+      // the first wall or FOUNDATION, and there a pad sized from the beam it
+      // carries (boneyard-beams.js supportBelow).
+      const addSupports = columnId => {
+        if (readOnly()) { say(leaseWords()); return; }
+        const level = beamLevel();
+        const result = BB.supportBelow(raw, { columnId, levelOrder: levelOrder() });
+        if (!result.ok) {
+          say(result.reason === 'HELD_UP' ? 'that column is already held up all the way down' : beamWhy(result.reason));
+          return;
+        }
+        const r = result.report;
+        const names = r.levels.map(id => (levels.find(v => v.kind !== 'roof' && BB.levelIdOf(v) === Number(id)) || {}).name || `level ${id}`);
+        const parts = [`${r.columns} post${r.columns === 1 ? '' : 's'} added under it (${names.join(', ')})`];
+        if (r.footing) {
+          parts.push(`${r.footing === 'pad42' ? '42"' : '36"'} pad footing — it carries ${ft(r.carriedFt)} of beam`);
+          if (r.clearFt != null && r.clearFt < BB.PAD_CLEAR_FT) {
+            parts.push(`only ${ft(r.clearFt)} from the foundation wall: a wall stub may suit it better`);
+          }
+        }
+        beamPick = { type: 'column', id: columnId };
+        endPick = null;
+        commitBeam(result, `${level ? level.name : ''}: ${parts.join(' · ')}`);
       };
 
       // ── AN END OF A PICKED LINE ────────────────────────────────────────
@@ -2099,6 +2175,8 @@
         const box = c2.getBoundingClientRect();
         const x = e.clientX - box.left, y = e.clientY - box.top;
         if (e.button === 1 || e.button === 2) { startPan(e, x, y); return; }
+        const plus = plusUnder(x, y);
+        if (plus) { e.preventDefault(); addSupports(plus.id); return; }
         if (beamPointerDown(e, x, y)) return;
         const dot = !breaking ? dotUnder(x, y) : null;
         if (dot) {
@@ -2126,6 +2204,12 @@
         say(`${picked.name}: ${len} edge picked — drag it, or use the arrow keys, a foot at a time.`);
       });
       c2.addEventListener('pointermove', e => {
+        {
+          const box = c2.getBoundingClientRect();
+          const over = !pan && plusUnder(e.clientX - box.left, e.clientY - box.top);
+          c2.style.cursor = over ? 'pointer' : '';
+          c2.title = over ? 'Add the posts and pad footing missing under this column' : '';
+        }
         if (pan) {
           const box = c2.getBoundingClientRect();
           const dx = e.clientX - box.left - pan.x, dy = e.clientY - box.top - pan.y;
@@ -2242,6 +2326,9 @@
 
       // ── THE DRAWING ─────────────────────────────────────────────────
       raw = await load();
+      // OPENED, THE LOCK IS ON (jb, 4 Dec 2026), whatever it was left at.
+      const relockOnOpen = !!(raw && raw.beamLock === false);
+      if (relockOnOpen) { raw = { ...raw }; delete raw.beamLock; }
       if (raw) restack();
       if (levels.length) {
         // THE LOWEST FLOOR FIRST: it is where a house starts.
@@ -2286,6 +2373,7 @@
           });
         }
         document.body.dataset.boneyardEditable = lease ? '1' : '0';
+        if (relockOnOpen && lease) { syncLock(); await save(); }
       }
       setBreaking(false);
       if (growing) {
