@@ -233,6 +233,16 @@ if (!window.DraftFixtureGeometry) {
   // offsets across the wall from the line the drafter drew, which is why a
   // refLine of 'left' puts the drawn line ON the outside face rather than
   // through the middle. `at(along, across)` converts back to world.
+  // TWO WALLS ON ONE FLOOR: the same level and plan -- and on the BASEMENT
+  // (jb, 4 Dec 2026: "THE CORNER CABINET keeps flipping ... just problem in
+  // basement") the FOUNDATION's walls too, which the basement plan draws
+  // under its own: a cabinet on a basement stud wall meets the concrete
+  // wall at its end as it meets any wall. Only level 1 has both.
+  const onSameFloor = (wall, other) => {
+    if (!wall || !other || String(other.levelId) !== String(wall.levelId)) return false;
+    const a = wall.view || 'plan', b = other.view || 'plan';
+    return a === b || ((a === 'plan' && b === 'foundation') || (a === 'foundation' && b === 'plan'));
+  };
   const wallFrame = wall => {
     const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
     const len = Math.hypot(dx, dz);
@@ -301,7 +311,7 @@ if (!window.DraftFixtureGeometry) {
     let farFace = dir > 0 ? frame.len : 0;
     walls.forEach(other => {
       if (other === wall || other === endWall) return;
-      if (other.levelId !== wall.levelId || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      if (!onSameFloor(wall, other)) return;
       const hit = wallCross(wall, frame, other);
       if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
       const otherFaces = facesAlong(frame, other, hit.along);
@@ -618,7 +628,7 @@ if (!window.DraftFixtureGeometry) {
     const faces = [];
     (walls || []).forEach(other => {
       if (!other || other === wall || !other.start || !other.end) return;
-      if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      if (!onSameFloor(wall, other)) return;
       const hit = wallCross(wall, frame, other);
       if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
       faces.push(...facesAlong(frame, other, hit.along));
@@ -712,7 +722,7 @@ if (!window.DraftFixtureGeometry) {
     const out = [];
     (walls || []).forEach(other => {
       if (!other || other === wall || !other.start || !other.end) return;
-      if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      if (!onSameFloor(wall, other)) return;
       const hit = wallCross(wall, frame, other);
       if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
       const across = p => (p.x - wall.start.x) * frame.nx + (p.z - wall.start.z) * frame.nz;
@@ -1002,7 +1012,7 @@ if (!window.DraftFixtureGeometry) {
     let a = lo, b = hi, bestA = Infinity, bestB = Infinity;
     (walls || []).forEach(other => {
       if (!other || other === wall || !other.start || !other.end) return;
-      if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      if (!onSameFloor(wall, other)) return;
       if (!reachesSide(wall, frame, other, side)) return;
       const hit = wallCross(wall, frame, other);
       if (!meetsHost(hit, other, frame)) return;
@@ -1041,7 +1051,7 @@ if (!window.DraftFixtureGeometry) {
     const out = [];
     (walls || []).forEach(other => {
       if (!other || other === wall || !other.start || !other.end) return;
-      if (String(other.levelId) !== String(wall.levelId) || (other.view || 'plan') !== (wall.view || 'plan')) return;
+      if (!onSameFloor(wall, other)) return;
       if (!reachesSide(wall, frame, other, side)) return;
       const hit = wallCross(wall, frame, other);
       if (!meetsHost(hit, other, frame)) return;
@@ -1141,6 +1151,7 @@ if (!window.DraftFixtureGeometry) {
     islandBayFor,
     slideClamp,
     wallFrame,
+    onSameFloor,
     wallCross,
     facesAlong,
     fixtureGeometry,
