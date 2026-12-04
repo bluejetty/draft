@@ -155,6 +155,44 @@
     if (!tsquareLive()) return b;
     return Math.abs(b.u - a.u) >= Math.abs(b.e - a.e) ? { u: b.u, e: a.e } : { u: a.u, e: b.e };
   };
+  // The size tag under a point on screen (the last paint's boxes, cut-view
+  // drawSizeTag), 2 px of slack round it; the last drawn wins.
+  const elevTagAt = (cx, cy) => {
+    for (let i = elevTagPlates.length - 1; i >= 0; i -= 1) {
+      const p = elevTagPlates[i];
+      if (cx >= p.x - 2 && cx <= p.x + p.w + 2 && cy >= p.y - 2 && cy <= p.y + p.h + 2) return p;
+    }
+    return null;
+  };
+  // THE DRAG OF A HELD SIZE TAG: 3 px before it moves, so a click only
+  // picks; one 'props' undo step for the whole drag.
+  window.addEventListener('pointermove', e => {
+    const d = elevTagDrag;
+    if (!d) return;
+    const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    if (!d.moved && Math.hypot(dx, dy) < 3) return;
+    d.moved = true;
+    const tag = { ...(d.f.elevTag || {}) };
+    tag.along = d.along + dx / d.pxPerFt / d.du;
+    tag.up = d.up - dy / d.pxPerFt;
+    d.f.elevTag = tag;
+    paint();
+  });
+  const elevTagDragEnd = () => {
+    const d = elevTagDrag;
+    elevTagDrag = null;
+    if (!d || !d.moved) return;
+    const tag = { ...(d.f.elevTag || {}) };
+    if (!(Math.abs(Number(tag.along) || 0) > 1e-6)) delete tag.along;
+    if (!(Math.abs(Number(tag.up) || 0) > 1e-6)) delete tag.up;
+    if (Object.keys(tag).length) d.f.elevTag = tag; else delete d.f.elevTag;
+    undoStack.push({ kind: 'props', edits: [{ item: d.f, before: d.before }] });
+    markDirty();
+    showElevMarkProps();
+    paint();
+  };
+  window.addEventListener('pointerup', elevTagDragEnd);
+  window.addEventListener('pointercancel', elevTagDragEnd);
   // The mark under a point on screen, nearest first, within 8 px.
   const elevMarkAt = (cx, cy) => {
     const cut = activeCut();
@@ -531,6 +569,30 @@
       return true;
     }
     if (activeTool === RESTING_TOOL) {
+      // A WINDOW OR DOOR SIZE FIRST (jb, 4 Dec 2026): its box is tight round
+      // the figures, so a press in it means the size. The press picks it and
+      // a drag from there moves it -- in the view's feet, so LAYOUT and
+      // prints follow.
+      const plate = elevTagAt(cx, cy);
+      if (plate) {
+        const f = (drawing.fenestrations || []).find(x => String(x.id) === plate.id);
+        if (f) {
+          elevSelected = null;
+          const already = elevTagSelected === plate.id;
+          elevTagSelected = plate.id;
+          elevTagDrag = { f, sx: e.clientX, sy: e.clientY, along: Number(f.elevTag?.along) || 0,
+            up: Number(f.elevTag?.up) || 0, du: plate.du || 1, pxPerFt: plate.pxPerFt || elevFrame.pxPerFt,
+            before: { ...f, ...(f.elevTag ? { elevTag: { ...f.elevTag } } : {}) }, moved: false };
+          if (!already) {
+            sayOnStrip(`${f.type === 'door' ? 'Door' : 'Window'} size held \u2014 drag it to move it; `
+              + 'TEXT size in OBJ / PROP.');
+            showElevMarkProps();
+          }
+          paint();
+          return true;
+        }
+      }
+      if (elevTagSelected) { elevTagSelected = null; showElevMarkProps(); paint(); }
       const hit = elevMarkAt(cx, cy);
       if (!hit) {
         if (elevSelected) { elevSelected = null; showElevMarkProps(); paint(); }
@@ -560,6 +622,14 @@
   };
   // THE PANEL FOR A HELD SHAPE: its HATCH and LINETYPE (model/15).
   const showElevMarkProps = () => {
+    const tagF = elevTagSelected && activeCut()
+      && (drawing?.fenestrations || []).find(x => String(x.id) === String(elevTagSelected));
+    if (tagF && typeof elevTagPropsNode === 'function' && window.ModelProps) {
+      window.ModelProps.set(tagF.type === 'door' ? 'DOOR SIZE' : 'WINDOW SIZE', elevTagPropsNode(tagF));
+      selectionPanelUp = true;
+      if (typeof renderObjProp === 'function') renderObjProp();
+      return;
+    }
     const m = elevSelected && (drawing?.elevationMarks || []).find(x => x.id === elevSelected);
     if (m && m.kind === 'shape' && typeof elevShapePropsNode === 'function' && window.ModelProps) {
       window.ModelProps.set('SHAPE', elevShapePropsNode(m));

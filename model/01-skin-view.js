@@ -115,6 +115,12 @@
   let elevLineStart = null;  // { u, e } -- a line half drawn
   let elevCursor = null;     // { u, e } -- the pointer, for the line's preview
   let elevSelected = null;   // the id of the mark Select is holding
+  // A WINDOW OR DOOR SIZE TAG HELD ON THE VIEW (jb, 4 Dec 2026): the
+  // opening's id, the tags' boxes off the last paint (cut-view drawSizeTag),
+  // and the drag in hand.
+  let elevTagSelected = null;
+  let elevTagPlates = [];
+  let elevTagDrag = null;
   // SHAPE AND DIMENSION ON THE VIEW, and the snap (jb, 14 Nov 2026). The
   // corners of a shape in hand; a dimension string's points, and whether
   // they are done and the next press places the string; what the hand has

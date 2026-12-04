@@ -578,6 +578,15 @@ if (!window.DraftDrawingFormat) {
     return stored != null && stored < width - 1 / 12 ? stored : width / 2;
   };
 
+  const elevTagRecord = raw => {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    const along = Number(raw.along), up = Number(raw.up), size = Number(raw.size);
+    if (Number.isFinite(along) && Math.abs(along) > 1e-6 && Math.abs(along) < 500) out.along = along;
+    if (Number.isFinite(up) && Math.abs(up) > 1e-6 && Math.abs(up) < 500) out.up = up;
+    if (Number.isFinite(size) && size > 0 && Math.abs(size - 1) > 1e-6) out.size = Math.min(4, Math.max(0.25, size));
+    return Object.keys(out).length ? out : null;
+  };
   const fenestrations = (rawFenestrations, levelIds) => (Array.isArray(rawFenestrations) ? rawFenestrations : [])
     .map(opening => {
       const wallId = String(opening?.wallId || '').trim();
@@ -670,6 +679,11 @@ if (!window.DraftDrawingFormat) {
         // re-deal knows which are still its to replace. Old drawings have
         // no flag and validate unchanged as the drafter's.
         auto: opening?.auto === true,
+        // ITS SIZE TAG ON THE ELEVATIONS, MOVED OR SIZED BY HAND (jb, 4 Dec
+        // 2026): `along` feet along the wall and `up` feet from the opening's
+        // middle, `size` a multiple of the 9 px tag. Only a tag that was
+        // touched carries the key (cut-view.js drawSizeTag).
+        ...(elevTagRecord(opening?.elevTag) ? { elevTag: elevTagRecord(opening.elevTag) } : {}),
         // ITS OWN FRAME, MULLION AND COLOURS, when it has been made SPECIAL
         // (see OPENING_MATERIALS). Absent: it wears MAIN WINDOWS / DOORS.
         ...(opening?.look && typeof opening.look === 'object'

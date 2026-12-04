@@ -2847,6 +2847,7 @@
       if (!selection.length && selectFilter !== 'all') setSelectFilter('all');
       if (!selection.length && selectPicking) setSelectPicking(false);
       elevSelected = null;
+      if (elevTagSelected) { elevTagSelected = null; if (typeof showElevMarkProps === 'function') showElevMarkProps(); }
       setSelection([]);
       stripRefresh();
       paint();
