@@ -832,26 +832,32 @@
   #delete:hover, #model-undo:hover, #model-rotate:hover, #model-flip:hover, #model-break:hover, #model-move:hover, #model-wall-off:hover, #model-rescale:hover, #model-order:hover, #rotate-bar button:hover, #flip-bar button:hover, #rescale-bar button:hover, #order-bar button:hover, #mirror-bar button:hover, #array-bar button:hover, #line-bar button:hover { color: var(--accent); border-color: var(--accent); }
   /* A PAGE'S OWN VERBS IN THE BOX (BONEYARD's BREAK and UNDO) wear the same
      face as MODEL's. */
-  #dt-verbs > button { font-family: var(--font-ui); font-size:12px; font-weight:600;
+  #dt-verbs > button, #dt-verbs-right > button { font-family: var(--font-ui); font-size:12px; font-weight:600;
     letter-spacing:0.06em; text-transform:uppercase; cursor:pointer;
     color: var(--ink-primary);
     background-color: var(--surface-chip); background-image: var(--surface-chip-tex, none);
     border:1px solid var(--edge-panel); border-radius:6px; padding:6px 14px; }
-  #dt-verbs > button:hover, #dt-verbs > button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
-  #dt-verbs > button:disabled { opacity:.45; cursor:default; color: var(--ink-primary); border-color: var(--edge-panel); }
-  #dt-verbs > button[hidden] { display:none; }
+  #dt-verbs > button:hover, #dt-verbs > button[aria-pressed="true"],
+  #dt-verbs-right > button:hover, #dt-verbs-right > button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+  #dt-verbs > button:disabled, #dt-verbs-right > button:disabled { opacity:.45; cursor:default; color: var(--ink-primary); border-color: var(--edge-panel); }
+  #dt-verbs > button[hidden], #dt-verbs-right > button[hidden] { display:none; }
   #delete[hidden], #model-undo[hidden], #model-rotate[hidden], #model-flip[hidden], #model-break[hidden], #model-move[hidden], #model-wall-off[hidden], #model-rescale[hidden], #model-order[hidden], #rotate-bar[hidden], #flip-bar[hidden], #rescale-bar[hidden], #order-bar[hidden], #offset-bar[hidden], #mirror-bar[hidden], #turn-bar[hidden], #fillet-bar[hidden], #array-bar[hidden], #line-bar[hidden] { display:none; }
   /* CROWDED, THE VERBS DRAW IN: seatFootVerbs() puts data-tight on the row
      when the verbs at full size do not fit between the pages and the trio,
      so the row never lands on the BONE. Same words, less air. */
-  #dt-verbs[data-tight] { gap:4px; }
-  #dt-verbs[data-tight] > button { padding:6px 7px; letter-spacing:0.02em; }
-  #dt-verbs[data-tight="2"] { gap:3px; }
-  #dt-verbs[data-tight="2"] > button { padding:5px 6px; font-size:11px; }
+  #dt-verbs[data-tight], #dt-verbs-right[data-tight] { gap:4px; }
+  #dt-verbs[data-tight] > button, #dt-verbs-right[data-tight] > button { padding:6px 7px; letter-spacing:0.02em; }
+  #dt-verbs[data-tight="2"], #dt-verbs-right[data-tight="2"] { gap:3px; }
+  #dt-verbs[data-tight="2"] > button, #dt-verbs-right[data-tight="2"] > button { padding:5px 6px; font-size:11px; }
   /* A THIRD STAGE (6 Nov): ORDER joined the row, and seven verbs at the
      second stage overran the 1280 foot's gap by a verb's width. */
-  #dt-verbs[data-tight="3"] { gap:2px; }
-  #dt-verbs[data-tight="3"] > button { padding:5px 4px; font-size:10px; letter-spacing:0; }
+  #dt-verbs[data-tight="3"], #dt-verbs-right[data-tight="3"] { gap:2px; }
+  #dt-verbs[data-tight="3"] > button, #dt-verbs-right[data-tight="3"] > button { padding:5px 4px; font-size:10px; letter-spacing:0; }
+  /* THE RIGHT-HAND BOX'S LAST STAGE: the short word, where the button has one. */
+  #dt-verbs-right[data-tight="4"] { gap:2px; }
+  #dt-verbs-right[data-tight="4"] > button { padding:5px 4px; font-size:10px; letter-spacing:0; }
+  #dt-verbs-right[data-tight="4"] > button[data-short] { font-size:0; }
+  #dt-verbs-right[data-tight="4"] > button[data-short]::after { content:attr(data-short); font-size:10px; }
   #model-break[aria-pressed="true"], #model-move[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
   /* ROTATE'S OWN ROW, standing over the verbs while it is up. */
   #rotate-bar, #flip-bar, #rescale-bar, #order-bar { display:inline-flex; gap:6px; align-items:center; }
@@ -903,10 +909,10 @@
      `left` is written by the seat; the transform is what makes that number
      the group's MIDDLE rather than its left edge, which is what "center
      them both out" asks for when a second verb arrives. */
-  #dt-verbs { position:absolute; top:calc(50% + var(--browser-lane) / 2);
+  #dt-verbs, #dt-verbs-right { position:absolute; top:calc(50% + var(--browser-lane) / 2);
     transform:translate(-50%, -50%); display:flex; align-items:center; gap:8px;
     white-space:nowrap; }
-  #dt-verbs[hidden] { display:none; }
+  #dt-verbs[hidden], #dt-verbs-right[hidden] { display:none; }
   /* THE TWO ARROWS ARE ONE SIZE, which is what makes the trio symmetrical:
      a wider UP than DOWN would shift the bone off the axis by half the
      difference. Square, and the same height as the verbs beside them. */

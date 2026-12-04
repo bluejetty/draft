@@ -593,9 +593,17 @@ ${trio(false)}  </div>`;
   // page to fill (BONEYARD's BREAK and UNDO, Movie 27 Oct: "a similar
   // location as we have it for model space"). Only the box: the ids inside
   // are the page's.
-  const BOTQUIET_VERBS = `  <div class="grow"></div>
+  //
+  // WITH THE BONE BETWEEN THE ARROWS when the page asks for it (jb, 4 Dec
+  // 2026, on WIREFRAME: "can we add the bone and the 2 arrows to go up and
+  // down level on each side. might have to move LOCKED LEVEL button to right
+  // side of it"). So the box has a twin on the RIGHT of the trio,
+  // #dt-verbs-right, seated by seatFootRight() in the gap between the trio
+  // and the sheet row, for the verb that would not fit on the left.
+  const BOTQUIET_VERBS = withBone => `  <div class="grow"></div>
   <div id="dt-bar" data-drivethru-bar>
-${trio(false)}    <div id="dt-verbs" data-foot-verbs></div>
+${trio(withBone)}    <div id="dt-verbs" data-foot-verbs></div>
+    <div id="dt-verbs-right" data-foot-verbs-right></div>
   </div>`;
   // A FUNCTION, NOT A STRING: the bone inside reads the skin when the bar
   // is mounted, which is after the page's head applied it.
@@ -1057,6 +1065,43 @@ ${trio(true)}
     const x = left > right ? right : Math.min(Math.max(middle, left), right);
     box.style.left = `${x - barBox.left}px`;
   };
+  // THE RIGHT-HAND BOX (BONEYARD's LEVEL LOCK, jb 4 Dec 2026): the same
+  // rule mirrored, centred in the gap between the trio's right edge and the
+  // sheet row's left. Too narrow, it draws in like the left box; narrower
+  // still, the trio wins again and the box sits hard against it, over the
+  // start of the sheet row rather than on the bone.
+  const seatFootRight = () => {
+    const box = document.getElementById('dt-verbs-right');
+    const trio = document.getElementById('dt-trio');
+    const sheets = document.getElementById('sheet-row');
+    const bar = document.getElementById('dt-bar');
+    if (!box || !trio || !sheets || !bar) return;
+    const live = [...box.children].some(el => !el.hidden);
+    if (box.hidden !== !live) box.hidden = !live;
+    if (!live) return;
+    const barBox = bar.getBoundingClientRect();
+    const trioBox = trio.getBoundingClientRect();
+    const sheetBox = sheets.getBoundingClientRect();
+    const trioRight = trioBox.width ? trioBox.right : barBox.left;
+    const room = sheetBox.left - trioRight - 2 * FOOT_VERB_MARGIN;
+    delete box.dataset.tight;
+    let width = box.getBoundingClientRect().width;
+    // A FOURTH STAGE HERE: a button carrying data-short shows that word
+    // instead (LEVEL LOCK reads LOCK), because at an iPad's 1024 the gap
+    // right of the trio is narrower than the smallest LEVEL LOCK.
+    for (const stage of ['1', '2', '3', '4']) {
+      if (width <= room) break;
+      box.dataset.tight = stage;
+      width = box.getBoundingClientRect().width;
+    }
+    if (!width || !sheetBox.width) return;
+    const half = width / 2;
+    const left = trioRight + FOOT_VERB_MARGIN + half;
+    const right = sheetBox.left - FOOT_VERB_MARGIN - half;
+    const middle = (trioRight + sheetBox.left) / 2;
+    const x = left > right ? left : Math.min(Math.max(middle, left), right);
+    box.style.left = `${x - barBox.left}px`;
+  };
   // THE BOX CHANGES WIDTH WITHOUT THE WINDOW MOVING: MODEL unhides DELETE the
   // moment something is selected and hides it again on Escape, and each of
   // those changes where the middle of the group is. Watching `hidden` on the
@@ -1067,21 +1112,25 @@ ${trio(true)}
     const box = document.getElementById('dt-verbs');
     if (!box || box.dataset.seated) return;
     box.dataset.seated = '1';
-    seatFootVerbs();
+    const seatBoth = () => { seatFootVerbs(); seatFootRight(); };
+    seatBoth();
     if (typeof MutationObserver === 'function') {
-      new MutationObserver(() => seatFootVerbs()).observe(box,
-        { attributes: true, attributeFilter: ['hidden'], subtree: true });
+      const watchHidden = new MutationObserver(() => seatBoth());
+      [box, document.getElementById('dt-verbs-right')].forEach(el => {
+        if (el) watchHidden.observe(el, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+      });
     }
     // AND BOTH EDGES MOVE WITHOUT THE WINDOW MOVING: the trio loses an arrow
     // at the ends of a list on the pages that step one, and the page row's
     // chips are written by the skin labels, so each edge is watched rather
     // than read once at mount.
     if (typeof ResizeObserver === 'function') {
-      const watch = new ResizeObserver(() => seatFootVerbs());
-      [document.getElementById('page-row'), document.getElementById('dt-trio')]
+      const watch = new ResizeObserver(() => seatBoth());
+      [document.getElementById('page-row'), document.getElementById('dt-trio'),
+        document.getElementById('sheet-row')]
         .forEach(el => { if (el) watch.observe(el); });
     }
-    window.addEventListener('resize', seatFootVerbs);
+    window.addEventListener('resize', seatBoth);
   };
 
   // ── THE VERBS A PAGE DOES NOT HANDLE, SAID OUT LOUD ───────────────────
@@ -1276,6 +1325,10 @@ ${trio(true)}
     //             drive-thru press. ESTIMATES may want this. The TRIO still
     //             mounts -- the two arrows are the page's, not the bone's --
     //             and stays hidden until the page calls stepper().
+    // opts.verbs  true mounts the page's own empty verb boxes, #dt-verbs left
+    //             of the trio and #dt-verbs-right right of it, in place of
+    //             MODEL's verbs (BONEYARD). With it, `bone` still says whether
+    //             the bone stands between the arrows.
     // opts.tools  the page's own buttons at the head of the right-hand row,
     //             left of REAL ESTATE PLAN: 'north' (the two norths) and
     //             'rotate' (HOUSE ROTATE). Movie, 1 Oct: "to the left of that
@@ -1288,7 +1341,8 @@ ${trio(true)}
       const tools = (opts.tools || []).map(tool => BAR_TOOLS[tool] || '').join('');
       put(BOTHEAD + '\n'
         + '<div id="page-row" data-page-row>\n' + rowOf('page', opts.page) + '\n</div>\n'
-        + (opts.bone === false ? (opts.verbs ? BOTQUIET_VERBS : BOTQUIET) + '\n' : BOTMIDDLE() + '\n')
+        + (opts.verbs ? BOTQUIET_VERBS(opts.bone !== false) + '\n'
+          : opts.bone === false ? BOTQUIET + '\n' : BOTMIDDLE() + '\n')
         + '  <div id="sheet-row" data-sheet-row>\n' + tools + rowOf('sheet', opts.page) + '\n  </div>\n'
         + BOTTAIL);
       // AFTER the markup, because the slot it fills arrives with it. `put`
