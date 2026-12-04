@@ -130,6 +130,7 @@
       if (!EMBED && window.DraftViewerSpots) window.DraftViewerSpots.seen(state.camera);
       if (EMBED) toParent({ type: 'draft-viewer-camera', camera: state.camera });
       document.body.dataset.frames = String(state.frames);
+      window.dispatchEvent(new Event('draft-viewer-drawn'));
     });
   }
 
@@ -615,7 +616,7 @@
   }
   // One panel at a time over the stage: EXPORT, PRINT MODEL, TAKE PHOTO,
   // PROJECTS and the bone's card all sit in the same corner.
-  const PANELS = ['export', 'print', 'photo', 'projects', 'spend', 'files', 'holos'];
+  const PANELS = ['export', 'print', 'photo', 'projects', 'spend', 'files', 'holos', 'extfin'];
   function closeOthers(keep) {
     PANELS.filter(id => id !== keep).forEach(closePanel);
   }
