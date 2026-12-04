@@ -878,6 +878,10 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             'SAVE AS TXT',   // and its backup to a .txt (Movie, 18 Oct)
             'SAVE AS ZIP',   // the drawing and everything with it in one zip (jb, 19 Nov 2026)
             'OPEN TXT',      // and the backup read back (Movie, 10 Nov)
+            // HOUSE TEXT (jb, 4 Dec 2026): the house written onto a NOTES
+            // page, and a page built into a NEW drawing's autohouse -- the
+            // TURTLE HOUSE walk and the bone's build, so no absence row moves.
+            'HOUSE TO TEXT', 'BUILD FROM TEXT',
             // THE DRIVE-THRU'S OPEN ROW (jb, 24 Nov 2026): the top bar's OPEN,
             // and the details libraries this browser keeps. Opens; draws nothing.
             'OPEN EXISTING PLAN', 'OPEN DETAIL LIBRARY',
