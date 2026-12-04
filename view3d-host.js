@@ -108,12 +108,15 @@
     return loading;
   }
 
-  async function picture({ drawing, camera = null, preset = 'front-left', w = 800, h = 600, look = null } = {}) {
+  // `shift` {x, y}: the house slid across the picture, in parts of its
+  // width and height (right and down), the camera's aim moved to match, so
+  // the slid picture is drawn whole out to its edges.
+  async function picture({ drawing, camera = null, preset = 'front-left', w = 800, h = 600, look = null, shift = null } = {}) {
     if (!drawing || !(await boot())) return null;
     if (!(await load(drawing))) return null;
     seq += 1;
     const id = `p${seq}`;
-    const m = await ask(id, { type: 'draft-viewer-picture', id, w, h, camera, preset, look });
+    const m = await ask(id, { type: 'draft-viewer-picture', id, w, h, camera, preset, look, shift });
     return m && m.type === 'draft-viewer-picture' ? { png: m.png, camera: m.camera } : null;
   }
 
