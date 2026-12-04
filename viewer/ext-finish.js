@@ -371,8 +371,10 @@
         if (pts.length >= 3 && (!frags.length || normalOf(pts).area > 1e-6)) frags.push({ pts, info });
         if (!frags.length) frags.push({ pts: k.pts, info: k.pts.map((q, i) => ({ seam: !!(k.seams && k.seams[i]), cut: null })) });
         frags.forEach((fr, n) => {
+          // A face left whole is the face as built; a cut one is new pieces,
+          // the face as built kept as it was (the house built is not cut).
           let face;
-          if (n === 0) { face = f; } else { face = { ...f }; faces.push(face); srcOf.push(fid); }
+          if (n === 0) { face = frags.length > 1 ? { ...f } : f; faces[fid] = face; } else { face = { ...f }; faces.push(face); srcOf.push(fid); }
           face.fid = n === 0 ? fid : faces.length - 1;
           face.pts = fr.pts;
           const seams = fr.info.map(x => !!x.seam);
