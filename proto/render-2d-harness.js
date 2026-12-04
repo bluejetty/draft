@@ -2463,6 +2463,56 @@ suite('drawStairs2D', 'a break clips the treads to its side and draws the Z once
 // A THRESHOLD refusal needs its control more than a plain `=== 0` does, not
 // less: `0 < 6` is true for a deleted painter too, so the assertion is
 // satisfied by the painter doing nothing at all.
+// ── drawStairWidthMarks2D: one figure a flight (jb, 4 Dec 2026) ──
+const WSTAIR = { start: { x: 0, y: 0, z: 0 }, widthFt: 3 };
+const wRun = (x, z, dx, dz, lenFt, widthFt) => ({ start: { x, z }, dir: { x: dx, z: dz }, lenFt, treads: Math.round(lenFt * 12 / 10), widthFt });
+const U_PARTS = { shape: 'U', runs: [wRun(0, 0, 1, 0, 5, 3), wRun(5, 8, -1, 0, 5, 3.5)], middle: wRun(6, 1, 0, 1, 5, 4) };
+const widthEnv = (over = {}) => ({
+  shown: [{ stair: WSTAIR, role: 'own' }],
+  layoutFor: () => stairLayout, partsFor: () => U_PARTS, treadRunIn: 10, stairColor: '#5a4',
+  ...over,
+});
+const figures = ctx => calls(ctx, 'fillText').map(c => c[0]);
+
+suite('drawStairWidthMarks2D', 'going DN every flight says its own width once; a stair below says none', R => {
+  const ctx = recordingCtx();
+  const marks = R.drawStairWidthMarks2D(ctx, toS, widthEnv());
+  expect('top, middle and bottom flight', figures(ctx).join(','), '36,48,42');
+  expect('each mark names its flight', marks.map(m => m.leg).join(','), '0,1,2');
+  const below = recordingCtx();
+  R.drawStairWidthMarks2D(below, toS, widthEnv({ shown: [{ stair: WSTAIR, role: 'below' }] }));
+  expect('a stair under this floor carries none', count(below, 'fillText'), 0);
+});
+
+suite('drawStairWidthMarks2D', 'coming UP: beside UP at the foot, then the first step of each flight above', R => {
+  const ctx = recordingCtx();
+  const marks = R.drawStairWidthMarks2D(ctx, toS, widthEnv({ shown: [{ stair: WSTAIR, role: 'lands' }] }));
+  expect('foot, middle, top', figures(ctx).join(','), '42,48,36');
+  // The foot's figure sits in the tread above the last one (UP's).
+  const foot = U_PARTS.runs[1], step = 10 / 12;
+  const want = toS({ x: foot.start.x + foot.dir.x * (foot.lenFt - 1.5 * step), z: foot.start.z });
+  expect('foot figure one tread up from UP', Math.round(marks[0].x), Math.round(want.x));
+});
+
+suite('drawStairWidthMarks2D', 'a plate under the figures off DN\'s flight, and only on paper', R => {
+  const plain = recordingCtx();
+  R.drawStairWidthMarks2D(plain, toS, widthEnv());
+  expect('no paper colour, no plate', count(plain, 'fillRect'), 0);
+  const paper = recordingCtx();
+  R.drawStairWidthMarks2D(paper, toS, widthEnv({ paperColor: '#fff' }));
+  expect('middle and bottom flights get one, DN\'s flight not', count(paper, 'fillRect'), 2);
+});
+
+suite('drawStairWidthMarks2D', 'a figure not wholly in the floor opening is left out', R => {
+  const all = [{ x: 0, y: 0 }, { x: 800, y: 0 }, { x: 800, y: 600 }, { x: 0, y: 600 }];
+  const open = recordingCtx();
+  R.drawStairWidthMarks2D(open, toS, widthEnv({ coverFor: () => ({ floors: [], holes: [] }) }));
+  expect('no floor over it: all three', count(open, 'fillText'), 3);
+  const covered = recordingCtx();
+  R.drawStairWidthMarks2D(covered, toS, widthEnv({ coverFor: () => ({ floors: [all.map(p => ({ x: (p.x - 400) / 10, z: (p.y - 300) / 10 }))], holes: [] }) }));
+  expect('under the floor: none', count(covered, 'fillText'), 0);
+});
+
 suite('drawStairs2D', 'a run shorter than a pixel is skipped rather than drawn as a dot', R => {
   const stringersFor = lenFt => {
     const ctx = recordingCtx();
