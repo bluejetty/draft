@@ -688,6 +688,8 @@
     // preventDefault, or the press's own focus change lands after the handler
     // and takes the NAME box's focus straight back off it.
     if (activeTool === 'roomtag') { e.preventDefault(); placeRoomTag(at); return; }
+    // BUILDING AREA TAG (jb, 3 Dec 2026), model/08: one press, one stamp.
+    if (activeTool === 'areatag') { placeAreaTag(at); return; }
     // ANNOTATION on a plan (jb, 10 Nov): tap, POINTER tap-tap, or press and
     // drag; the lift decides which (planNoteLift). Before drawsRun and the
     // pan, which is where this press went until now.

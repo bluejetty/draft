@@ -214,9 +214,13 @@ if (!window.DraftLayoutPlan) {
     // corner, fell outside the frame and the window clipped it. The tag's
     // point with room for its name, and its shape.
     const TAG_ROOM_FT = 1.5;
+    // A BUILDING AREA TAG is a block of rows (jb, 3 Dec 2026), and its
+    // JUSTIFY point may be a corner: room enough round it for the rows.
+    const STAMP_ROOM_FT = 9;
     onLevel('roomTags').forEach(tag => {
+      const room = tag.stamp ? STAMP_ROOM_FT : TAG_ROOM_FT;
       if (tag.at) [-1, 1].forEach(sx => [-1, 1].forEach(sz =>
-        eat({ x: num(tag.at.x) + sx * TAG_ROOM_FT, z: num(tag.at.z) + sz * TAG_ROOM_FT })));
+        eat({ x: num(tag.at.x) + sx * room, z: num(tag.at.z) + sz * room })));
       (Array.isArray(tag.points) ? tag.points : []).forEach(eat);
     });
     // AND THE GHOST OF THE STOREY UNDERNEATH (Movie, 12 Oct: "adjust the
@@ -358,6 +362,15 @@ if (!window.DraftLayoutPlan) {
     areaLabel: sqFt => (saved?.units === 'metric'
       ? `${(Math.round(sqFt * 0.09290304 * 10) / 10).toLocaleString('en-US')} m\u00b2`
       : `${Math.round(sqFt).toLocaleString('en-US')} SQ FT`),
+    // A BUILDING AREA TAG (jb, 3 Dec 2026): the same rows MODEL draws, in
+    // one block, so a sheet at any scale keeps them apart.
+    stampCells: tag => (window.DraftAreaStamp
+      ? window.DraftAreaStamp.cells(tag, saved, {
+        metric: saved?.units === 'metric',
+        areaLabel: sqFt => (saved?.units === 'metric'
+          ? `${(Math.round(sqFt * 0.09290304 * 10) / 10).toLocaleString('en-US')} m\u00b2`
+          : `${Math.round(sqFt).toLocaleString('en-US')} SQ FT`),
+      }) : []),
   });
 
   // THE FIGURE ON A SHEET'S DIMENSION: the drawing's own switch (a sheet off
@@ -1054,7 +1067,8 @@ if (!window.DraftLayoutPlan) {
     // construction plan"): a tag with an area shape on the SITE plan is how
     // he labels a lot's parcels, and the sheet painted its note and not
     // its tag. A hologram's tags draw, as they do on a storey's pass.
-    const roomTags = of('roomTags');
+    // A BUILDING AREA TAG is its own storey's, never a ghost on another's.
+    const roomTags = of('roomTags').filter(tag => !(hologram && tag?.stamp));
     if (!lines.length && !notes.length && !dims.length && !shapes.length && !roomTags.length) return false;
     const fmt = window.DraftFormatters || {};
     composition.drawPlan(ctx, toS, {

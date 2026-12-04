@@ -202,6 +202,44 @@
     return tag && selection.length === 1 && selection[0].item === tag
       && (drawing.roomTags || []).includes(tag) && tag.name === roomTagPick.name ? tag : null;
   };
+  // ── BUILDING AREA TAG (jb, 3 Dec 2026) ──────────────────────────────
+  // "instead of 3 seperate stamps make one stamp with 3 items so when the
+  // scale changes they stay positioned properly": a room tag carrying
+  // `stamp` (area-stamp.js), its rows MAIN FL, 2ND FL and TOTAL AREA to
+  // start. No area shape: it labels the building, it measures no room.
+  // Reached from the ROOM TAG key's pop-out (model/14), and a ROOM TAG's
+  // panel turns one into the other (model/15).
+  const AREA_TAG_NAME = 'BUILDING AREAS';
+  const areaTagStamp = () => (window.DraftAreaStamp
+    ? window.DraftAreaStamp.starting(drawing.levels || [])
+    : { arrange: 'column', rows: [{ label: 'TOTAL AREA', src: 'total' }] });
+  const placeAreaTag = at => {
+    const { levelId, viewId } = onActiveLevel();
+    if (viewId != null && viewId !== 'plan') {
+      sayOnStrip('A BUILDING AREA TAG goes on the FLOOR PLAN (WALLS) view.');
+      return null;
+    }
+    drawing.roomTags = drawing.roomTags || [];
+    const ids = drawing.roomTags.map(t => Number(t.id)).filter(Number.isInteger);
+    const id = Math.max(0, ...ids, (Number(drawing.nextRoomTagId) || 1) - 1) + 1;
+    drawing.nextRoomTagId = id + 1;
+    const tag = selectPlaced('roomtag', addItem(drawing.roomTags, {
+      id, at: { x: at.x, z: at.z }, levelId, view: 'plan',
+      name: AREA_TAG_NAME, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,
+      stamp: areaTagStamp(),
+    }));
+    paint();
+    sayOnStrip('BUILDING AREA TAG placed -- its rows, ARRANGE and JUSTIFY are in OBJ / PROP.');
+    return tag;
+  };
+  // A ROOM TAG BECOMES ONE, AND BACK (jb, 3 Dec 2026: "maybe make it
+  // possible to switch a ROOM TAG to a BUILDING TAG"). A stamp measures no
+  // room, so the tag's area shape and size line go (UNDO brings them back);
+  // turned back it is a plain tag with the small square a new one starts with.
+  // The patch for writeRoomTagProps (model/15).
+  const areaTagSwitch = (tag, on) => (on
+    ? { stamp: areaTagStamp(), points: null, size: null, areaShown: null, nameShown: null, flooring: null }
+    : { stamp: null, name: tag.name === AREA_TAG_NAME ? 'ROOM' : tag.name, points: roomSquare(tag.at), areaShown: false });
   // THE STRIP SAYS IT when the tool is armed (model/09 toolListeners).
   const roomTagToolArmed = () => {
     roomTagPick.armed = false;
