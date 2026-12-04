@@ -2610,15 +2610,24 @@ if (!window.DraftRender2D) {
   //   PEDESTAL       depth X width, just off its front edge
   //   CABINETS       the width of each run under the counter, inside the front
   //   SINK CABINET   the width, in the bowl
+  //   WASHER, DRYER, DISHWASHER, FRIDGE  the width, inside the front edge,
+  //                  as a cabinet's (jb, 4 Dec 2026: "just the washer and
+  //                  dryer how about not toilet shelfs etc", then "dishwasher
+  //                  and refrigerator can have size"). Toilets and closet
+  //                  shelves say nothing.
   //   UPPERS         each run's width behind their dashed line, lighter
   //
   // opts: { fixtures, fixtureGeometry(fx), hasUppers(fx), say(ft), ink,
   //         showFixtures, showCabinets, onMark({ what, fixture, label, placed }) }
   // ctx.font is the caller's.
-  const SIZE_MARKED_KINDS = new Set(['shower', 'stall', 'tub', 'vanity', 'vanitydrawers', 'pedestal', 'pedestal30']);
+  const APPLIANCE_MARKED_KINDS = Object.freeze(['washer', 'dryer', 'dish', 'fridge', 'fridge30']);
+  // MARKED AT THE FRONT LEFT, clear of the middle: the vanity's sink, and
+  // the fridge's REF, which a centred mark sat on.
+  const FRONT_LEFT_MARKED_KINDS = Object.freeze(['vanity', 'vanitydrawers', 'fridge', 'fridge30']);
+  const SIZE_MARKED_KINDS = new Set(['shower', 'stall', 'tub', 'vanity', 'vanitydrawers', 'pedestal', 'pedestal30', ...APPLIANCE_MARKED_KINDS]);
   // jb, 27 Nov: "we don't need the depth of the vanity the width should be
   // good enough". The depth stays on OBJ / PROP.
-  const WIDTH_ONLY_MARKED_KINDS = new Set(['vanity', 'vanitydrawers']);
+  const WIDTH_ONLY_MARKED_KINDS = new Set(['vanity', 'vanitydrawers', ...APPLIANCE_MARKED_KINDS]);
   const CABINET_MARKED_KINDS = new Set(['cabinet', 'drawerbase', 'doorbase', 'cornerbase', 'tallcab']);
   const SIZE_MARK_OFF_PX = 11;
   const SIZE_MARK_IN_PX = 7;
@@ -2661,7 +2670,10 @@ if (!window.DraftRender2D) {
       return placed;
     };
     list.forEach(fx => {
-      const geo = env.fixtureGeometry(fx);
+      // AN APPLIANCE ATTACHED BY ITS SIDE (a fridge in its nook) is marked by
+      // its own axes, as it is drawn, so the width sits at ITS front.
+      const raw = env.fixtureGeometry(fx);
+      const geo = APPLIANCE_MARKED_KINDS.includes(fx.kind) ? asPiece(raw) : raw;
       if (!geo || !geo.frame) return;
       const a0 = geo.tub ? geo.tubAlongStart : geo.alongStart;
       const a1 = geo.tub ? geo.tubAlongEnd : geo.alongEnd;
@@ -2669,9 +2681,9 @@ if (!window.DraftRender2D) {
       if (showFixtures && SIZE_MARKED_KINDS.has(fx.kind)) {
         const label = WIDTH_ONLY_MARKED_KINDS.has(fx.kind)
           ? say(a1 - a0) : `${say(fx.depth)}X${say(a1 - a0)}`;
-        if (fx.kind === 'tub') {
+        if (fx.kind === 'tub' || (APPLIANCE_MARKED_KINDS.includes(fx.kind) && !FRONT_LEFT_MARKED_KINDS.includes(fx.kind))) {
           draw(lineAt(geo, a0, a1, geo.frontOff, IN_PX), label, 'fixture', fx);
-        } else if (fx.kind === 'vanity' || fx.kind === 'vanitydrawers') {
+        } else if (FRONT_LEFT_MARKED_KINDS.includes(fx.kind)) {
           // THE FRONT LEFT: a run along the front from the drafter's left
           // corner, as long as the mark and a little, with the mark on it.
           const leftLow = viewerLeftIsLow(P, a0, a1, geo.backOff, geo.frontOff);
@@ -2701,8 +2713,10 @@ if (!window.DraftRender2D) {
         const [b0, b1] = bowls.spans[bowls.mark];
         draw(lineAt(geo, b0, b1, (geo.backOff + geo.frontOff) / 2, 0), say(a1 - a0), 'sink', fx);
       }
-      // THE UPPERS OVER IT, each run its own width, lighter.
-      const spans = upperSpans2D(fx, list, env);
+      // THE UPPERS OVER IT, each run its own width, lighter -- not over an
+      // appliance that says its own width now: the same number twice, and
+      // over a fridge it sat on the REF.
+      const spans = showFixtures && APPLIANCE_MARKED_KINDS.includes(fx.kind) ? [] : upperSpans2D(fx, list, env);
       if (spans.length) {
         const front = upperFrontOff2D(geo, fx);
         ctx.save();

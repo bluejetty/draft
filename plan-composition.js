@@ -380,7 +380,11 @@ if (!window.DraftPlanComposition) {
           scale: env.inkScale || 1,
           showFixtures: env.sizeMarks.showFixtures !== false,
           showCabinets: env.sizeMarks.showCabinets !== false,
+          // WHAT WAS SAID, by level, for the specs (layout-fixtures.spec.js).
+          onMark: ({ what, fixture, label }) => said.push({ what, kind: fixture.kind, id: fixture.id, label }),
         };
+        const said = [];
+        if (typeof window !== 'undefined') (window.__sheetSizeMarks = window.__sheetSizeMarks || {})[levelId] = said;
         ctx.save();
         ctx.font = env.labelFont || "600 9px 'Barlow Condensed', system-ui, sans-serif";
         onLayer(ctx, 'A-DIMS-EQUIP');
