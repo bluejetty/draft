@@ -639,7 +639,9 @@
           .sort((a, b) => (b.elev || 0) - (a.elev || 0));
         const report = A.computeAreas({
           levels: onSheet.map(level => ({ id: level.id, name: level.name || `LEVEL ${level.id}` })),
-          floors: pts(drawing.floors).filter(f => f && Array.isArray(f.points))
+          // NO DECKS (jb, 4 Dec 2026), the BUILDING AREA TAG's rule.
+          floors: pts(drawing.floors).filter(f => f && Array.isArray(f.points)
+            && f.deck !== true && !window.DraftGeometry2D?.isDeckFloor?.(f, pts(drawing.walls)))
             .map(f => ({ id: f.id, levelId: f.levelId, points: f.points, garage: f.garage === true })),
           openings: pts(drawing.surfaceOpenings)
             .filter(o => o && o.hostType === 'floor' && Array.isArray(o.points))
