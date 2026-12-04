@@ -165,3 +165,80 @@ test('a U\'s landing LENGTH and WIDTH boxes size it', async ({ page }) => {
   expect((await live(page, BASE_ID)).uGapIn).toBe(12);
   await expect(page.locator('[data-stair-landing="landing width"]').first()).toHaveValue('84');
 });
+
+// jb, 4 Dec 2026: "increase the stairs from 176 to bigger so they will fit
+// properly. allow the landings to increase in size and move the stair flight
+// centralized between the landings". The flights may now open 240" apart
+// (was 96"), and a new width puts the middle flight back centred.
+test('a U\'s landing WIDTH goes past the old 96" gap and re-centres the middle flight', async ({ page }) => {
+  await open(page, fixture([flight(BASE_ID, MAIN_FL, U({ upperLandExtraIn: 2 })), flight(UPPER_ID, SECOND, U())]));
+  await pickAt(page, -6, -18);
+  const box = page.locator('[data-stair-landing="landing width"]').first();
+  await expect(box).toHaveAttribute('max', String(72 + 240));
+  await typeInto(page, 'landing width', 72 + 150);
+  const land = await landingOf(page, BASE_ID);
+  expect(land.ns).toBeCloseTo(222, 4);
+  const st = await live(page, BASE_ID);
+  expect(st.uGapIn).toBe(150);
+  expect(st.upperLandExtraIn == null).toBe(true);
+  const norm = await page.evaluate(st => window.DraftDrawingFormat.stairs([st], new Set([3, 5])), st);
+  expect(norm[0].uGapIn).toBe(150);
+});
+
+// jb, 4 Dec 2026: "maybe we need some dimension WIDTH OVERALL ... for L and
+// U SHAPE ... not needed for straight ... in the OBJ PROP". Outer edge to
+// outer edge of all the stair draws; typing one sizes the landing to it.
+const overallOf = (page, id) => page.evaluate(id => {
+  const SG = window.DraftStairGeometry;
+  const st = drawing.stairs.find(s => Number(s.id) === id);
+  const p = SG.stairPlanParts(st, SG.stairCurrentLayout(st, stairLevels()));
+  const pts = [];
+  [...p.runs, ...(p.middle ? [p.middle] : [])].forEach(r => {
+    const n = { x: -r.dir.z, z: r.dir.x }, hw = r.widthFt / 2;
+    const e = { x: r.start.x + r.dir.x * r.lenFt, z: r.start.z + r.dir.z * r.lenFt };
+    [r.start, e].forEach(q => pts.push({ x: q.x + n.x * hw, z: q.z + n.z * hw }, { x: q.x - n.x * hw, z: q.z - n.z * hw }));
+  });
+  p.landings.forEach(l => pts.push(...l.poly));
+  const xs = pts.map(q => q.x), zs = pts.map(q => q.z);
+  return { ew: (Math.max(...xs) - Math.min(...xs)) * 12, ns: (Math.max(...zs) - Math.min(...zs)) * 12 };
+}, id);
+
+test('an L\'s LENGTH / WIDTH OVERALL boxes read the whole stair and grow the landing to fit', async ({ page }) => {
+  await open(page, fixture([flight(BASE_ID, MAIN_FL, L()), flight(UPPER_ID, SECOND, L())]));
+  await pickAt(page, -6, -18);
+  await expect(row(page, 'overall length').locator('.props-title')).toHaveText('LENGTH OVERALL (E–W)');
+  await expect(row(page, 'overall width').locator('.props-title')).toHaveText('WIDTH OVERALL (N–S)');
+  const was = await overallOf(page, BASE_ID);
+  await expect(page.locator('[data-stair-landing="overall length"]').first()).toHaveValue(String(Math.round(was.ew * 8) / 8));
+  await typeInto(page, 'overall length', was.ew + 10);
+  let now = await overallOf(page, BASE_ID);
+  expect(now.ew).toBeCloseTo(was.ew + 10, 4);
+  expect((await live(page, BASE_ID)).landExtraU).toBe(13);
+  await typeInto(page, 'overall width', was.ns + 6);
+  now = await overallOf(page, BASE_ID);
+  expect(now.ns).toBeCloseTo(was.ns + 6, 4);
+  expect((await live(page, BASE_ID)).landExtraV).toBe(9);
+});
+
+test('a U\'s WIDTH OVERALL opens the flights apart past 176" with the middle flight centred', async ({ page }) => {
+  await open(page, fixture([flight(BASE_ID, MAIN_FL, U({ midRisers: 4, upperLandExtraIn: 0 })), flight(UPPER_ID, SECOND, U())]));
+  await pickAt(page, -6, -18);
+  await expect(row(page, 'overall width').locator('.props-title')).toHaveText('WIDTH OVERALL (N–S)');
+  const was = await overallOf(page, BASE_ID);
+  await typeInto(page, 'overall width', 200);
+  const now = await overallOf(page, BASE_ID);
+  expect(now.ns).toBeCloseTo(200, 4);
+  expect(now.ew).toBeCloseTo(was.ew, 4);
+  const st = await live(page, BASE_ID);
+  expect(st.upperLandExtraIn == null).toBe(true);
+  // The middle flight sits centred: both landings grow alike (the flights
+  // are the same width here, so the two landings come out the same size).
+  const lands = await page.evaluate(id => {
+    const SG = window.DraftStairGeometry;
+    const st = drawing.stairs.find(s => Number(s.id) === id);
+    const p = SG.stairPlanParts(st, SG.stairCurrentLayout(st, stairLevels()));
+    return p.landings.map(l => { const zs = l.poly.map(q => q.z); return (Math.max(...zs) - Math.min(...zs)) * 12; });
+  }, BASE_ID);
+  expect(lands[0]).toBeGreaterThan(36 + 40);
+  expect(lands[0]).toBeCloseTo(lands[1], 3);
+});

@@ -3524,7 +3524,11 @@
         const widIn = (F0.hi3 - F0.lo1) * 12;
         const flightsIn = widIn - split.sepFt * 12;
         box.append(inchRow(`LANDING WIDTH (${across})`, 'landing width', widIn, '"',
-          Math.ceil(flightsIn), Math.floor(flightsIn + 96), v => write({ uGapIn: Math.max(0, Math.round((v - flightsIn) * 8) / 8) })));
+          Math.ceil(flightsIn), Math.floor(flightsIn + SG.STAIR_U_GAP_MAX_IN),
+          // A new width puts the middle flight back centred between the
+          // landings (jb, 4 Dec 2026: "move the stair flight centralized
+          // between the landings"); UPPER LANDING EXTRA can still set it off.
+          v => write({ uGapIn: Math.max(0, Math.round((v - flightsIn) * 8) / 8), upperLandExtraIn: null })));
         // THE SPARE BETWEEN THE LANDINGS (jb, 1 Dec 2026: "extra should go
         // to the top and bottom landings even it out or allow the user to
         // adjust that"): what the middle flight does not take, half to each
@@ -3534,6 +3538,51 @@
           const spare = Math.round(F.spareIn * 8) / 8;
           box.append(inchRow('UPPER LANDING EXTRA', 'upper landing extra', F.upperExtraIn, `" OF ${spare}" (REST TO LOWER)`,
             0, Math.floor(spare * 8) / 8, v => write({ upperLandExtraIn: v })));
+        }
+      }
+      // THE STAIR OVERALL (jb, 4 Dec 2026: "maybe we need some dimension
+      // WIDTH OVERALL ... for L and U SHAPE ... in the OBJ PROP"): outer edge
+      // to outer edge of everything drawn -- flights, landings, middle flight
+      // -- along the top flight (LENGTH) and across it (WIDTH). Typing a size
+      // grows or shrinks the landing to it; the flights keep their treads.
+      // LENGTH is the landing's length (landExtraU); WIDTH is an L's landing
+      // toward the turn (landExtraV) or a U's space between its flights
+      // (uGapIn, the middle flight put back centred).
+      {
+        const len0 = Math.hypot(dx0, dz0) || 1;
+        const du = { x: dx0 / len0, z: dz0 / len0 }, dv = { x: -du.z, z: du.x };
+        const overallOf = st => {
+          const p = SG.stairPlanParts(st, layout);
+          const pts = [];
+          [...p.runs, ...(p.middle ? [p.middle] : [])].forEach(r => {
+            const n = { x: -r.dir.z, z: r.dir.x }, hw = r.widthFt / 2;
+            const e = { x: r.start.x + r.dir.x * r.lenFt, z: r.start.z + r.dir.z * r.lenFt };
+            [r.start, e].forEach(q => pts.push({ x: q.x + n.x * hw, z: q.z + n.z * hw }, { x: q.x - n.x * hw, z: q.z - n.z * hw }));
+          });
+          (p.landings || []).forEach(l => pts.push(...l.poly));
+          const span = d => { const v = pts.map(q => q.x * d.x + q.z * d.z); return (Math.max(...v) - Math.min(...v)) * 12; };
+          return { u: span(du), v: span(dv) };
+        };
+        const now = overallOf(stair);
+        const r8 = v => Math.round(v * 8) / 8;
+        const exU = extraNow('landExtraU');
+        box.append(inchRow(`LENGTH OVERALL (${along})`, 'overall length', now.u, '"',
+          Math.ceil(now.u - exU), Math.floor(now.u + 48 - exU),
+          v => write({ landExtraU: Math.max(0, Math.min(48, r8(exU + v - now.u))) })));
+        if (split.shape === 'L') {
+          const exV = extraNow('landExtraV');
+          box.append(inchRow(`WIDTH OVERALL (${across})`, 'overall width', now.v, '"',
+            Math.ceil(now.v - exV), Math.floor(now.v + 48 - exV),
+            v => write({ landExtraV: Math.max(0, Math.min(48, r8(exV + v - now.v))) })));
+        } else {
+          // What is not the space between the flights stays as drawn (both
+          // flights, any SHIFT).
+          // The narrowest is the middle flight's own run between them.
+          const fixedIn = now.v - split.sepFt * 12;
+          const lo = fixedIn + (split.midTreads > 0 ? split.sepFt * 12 - F.spareIn : 0);
+          box.append(inchRow(`WIDTH OVERALL (${across})`, 'overall width', now.v, '"',
+            Math.ceil(lo), Math.floor(lo + SG.STAIR_U_GAP_MAX_IN),
+            v => write({ uGapIn: Math.max(0, Math.min(SG.STAIR_U_GAP_MAX_IN, r8(v - fixedIn))), upperLandExtraIn: null })));
         }
       }
     }
