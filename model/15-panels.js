@@ -3107,6 +3107,78 @@
   // mark itself. The mark carries the same four fields (drawing-format
   // elevationMarks), cut-view paints them, and a chip is one UNDO as on the
   // plan. Its length is in the view's own feet.
+  // ── A WINDOW OR DOOR SIZE TAG ON THE VIEW (jb, 4 Dec 2026) ─────────────
+  //
+  // "allow the user to change the scale of the text and move the text (if it
+  // lands in bad spot)". One tag at a time (jb's pick on the card): TEXT
+  // [-] N% [+] in the dims' own steps, and TEXT BACK to the middle of the
+  // opening at the size it picks by itself. The record keeps `elevTag`
+  // (drawing-format.js); cut-view.js drawSizeTag reads it on every view and
+  // sheet.
+  const writeElevTag = (f, change) => {
+    const before = { ...f, ...(f.elevTag ? { elevTag: { ...f.elevTag } } : {}) };
+    const tag = { ...(f.elevTag || {}) };
+    change(tag);
+    if (!(Math.abs(Number(tag.along) || 0) > 1e-6)) delete tag.along;
+    if (!(Math.abs(Number(tag.up) || 0) > 1e-6)) delete tag.up;
+    if (!(Number(tag.size) > 0) || Math.abs(tag.size - 1) < 1e-6) delete tag.size;
+    if (Object.keys(tag).length) f.elevTag = tag; else delete f.elevTag;
+    undoStack.push({ kind: 'props', edits: [{ item: f, before }] });
+    markDirty();
+    showElevMarkProps();
+    paint();
+  };
+  const elevTagPropsNode = f => {
+    const box = document.createElement('div');
+    box.dataset.propPanel = 'elev-tag';
+    const title = document.createElement('div');
+    title.className = 'props-title';
+    title.textContent = 'TEXT';
+    box.append(title);
+    const row = document.createElement('div');
+    row.className = 'chip-row';
+    row.dataset.propRow = 'elev-tag-text';
+    const sizeNow = Number(f.elevTag?.size) > 0 ? Number(f.elevTag.size) : 1;
+    const step = by => {
+      const at = DIM_TEXT_SIZES.indexOf(sizeNow);
+      const near = at >= 0 ? at : DIM_TEXT_SIZES.reduce((best, s, i) =>
+        Math.abs(s - sizeNow) < Math.abs(DIM_TEXT_SIZES[best] - sizeNow) ? i : best, 0);
+      const i = Math.min(DIM_TEXT_SIZES.length - 1, Math.max(0, near + by));
+      // 100% IS AUTO: the 9 px tag, stepped down to 8 or 7 to fit.
+      writeElevTag(f, tag => { tag.size = DIM_TEXT_SIZES[i]; });
+    };
+    const less = document.createElement('button');
+    less.type = 'button'; less.className = 'sel-chip'; less.dataset.elevTagSize = '-1'; less.textContent = '\u2212';
+    less.title = 'Smaller text';
+    less.disabled = sizeNow <= DIM_TEXT_SIZES[0];
+    less.addEventListener('click', () => step(-1));
+    const shown = document.createElement('span');
+    shown.className = 'sel-help';
+    shown.dataset.elevTagSizeShown = '';
+    shown.textContent = f.elevTag?.size ? `${Math.round(sizeNow * 100)}%` : '100%';
+    shown.style.minWidth = '3.5em';
+    shown.style.textAlign = 'center';
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'sel-chip'; more.dataset.elevTagSize = '1'; more.textContent = '+';
+    more.title = 'Bigger text';
+    more.disabled = sizeNow >= DIM_TEXT_SIZES[DIM_TEXT_SIZES.length - 1];
+    more.addEventListener('click', () => step(1));
+    const back = document.createElement('button');
+    back.type = 'button'; back.className = 'sel-chip'; back.dataset.elevTagBack = ''; back.textContent = 'TEXT BACK';
+    back.title = 'Put the size back in the middle of the opening, at the size it picks by itself';
+    back.disabled = !f.elevTag;
+    back.addEventListener('click', () => writeElevTag(f, tag => { delete tag.along; delete tag.up; delete tag.size; }));
+    row.append(less, shown, more, back);
+    box.append(row);
+    const hint = document.createElement('div');
+    hint.className = 'sel-help';
+    hint.dataset.propRow = 'elev-tag-hint';
+    hint.textContent = f.elevTag && (f.elevTag.along || f.elevTag.up)
+      ? 'MOVED BY HAND: DRAG IT AGAIN, OR TEXT BACK. LAYOUT AND PRINTS FOLLOW.'
+      : 'DRAG THE SIZE TO MOVE IT. LAYOUT AND PRINTS FOLLOW.';
+    box.append(hint);
+    return box;
+  };
   const elevLinePropsNode = mark => linePropsNode([mark], {
     refresh: () => showElevMarkProps(),
     lengthOf: m => Math.hypot(m.b.u - m.a.u, m.b.e - m.a.e),
@@ -6170,6 +6242,14 @@
     // SHAPE panel, the one the left PROPERTIES box shows.
     const held = typeof activeCut === 'function' && activeCut() && elevSelected
       ? (drawing?.elevationMarks || []).find(m => m.id === elevSelected) : null;
+    const heldTag = typeof activeCut === 'function' && activeCut() && elevTagSelected
+      ? (drawing?.fenestrations || []).find(f => String(f.id) === String(elevTagSelected)) : null;
+    if (heldTag) {
+      objWin.dataset.objpropKind = 'elev-tag';
+      title.textContent = heldTag.type === 'door' ? 'DOOR SIZE' : 'WINDOW SIZE';
+      props.replaceChildren(elevTagPropsNode(heldTag));
+      return;
+    }
     if (held && (held.kind === 'line' || held.kind === 'shape')) {
       objWin.dataset.objpropKind = `elev-${held.kind}`;
       title.textContent = held.kind === 'line' ? 'LINE' : 'SHAPE';

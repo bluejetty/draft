@@ -159,6 +159,80 @@ if (!window.DraftCutView) {
     }
     return false;
   };
+  // ── A SIZE TAG IS ALWAYS DRAWN, AND THE DRAFTER CAN MOVE IT (jb, 4 Dec 2026)
+  //
+  // "the back of the eleveation ... some windows had sizes but some which
+  // were smaller sizes were missing. maybe place them but allow the user to
+  // change the scale of the text and move the text (if it lands in bad
+  // spot)". fitTagText's "better absent than wrong" left every small window
+  // bare, and on a LAYOUT sheet -- where the tag is fixed at its print size --
+  // every small window always. So: the largest of 9, 8, 7 px that fits, as
+  // before; and when none does, 7 px anyway, on a paper backing so the frame
+  // and glass lines do not run through it.
+  //
+  // THE RECORD'S OWN `elevTag` moves and sizes it: `along` feet along the
+  // wall (start to end) and `up` feet, from the opening's middle; `size` a
+  // multiple of the 9 px tag (0.25..4, OBJ / PROP's 50%..300%). Feet, so a
+  // moved tag sits in the same place on MODEL, on a LAYOUT sheet and in print.
+  // `du` is the view's u per foot along the wall, which carries the wall's
+  // direction (and a mirrored view) into the move.
+  //
+  // `opts.tagPlates`, when the page hands one, gets each tag's box in canvas
+  // px so a press can pick it; `opts.selectedTag` (an opening id) draws the
+  // picked one in the select colour with a box round it.
+  const elevTagOf = f => {
+    const t = f && f.elevTag;
+    if (!t || typeof t !== 'object') return { along: 0, up: 0, size: null };
+    const along = Number(t.along), up = Number(t.up), size = Number(t.size);
+    return { along: Number.isFinite(along) ? along : 0, up: Number.isFinite(up) ? up : 0,
+      size: Number.isFinite(size) && size > 0 ? Math.min(4, Math.max(0.25, size)) : null };
+  };
+  const drawSizeTag = (ctx, f, label, at, opts, C) => {
+    if (!label) return;
+    const tag = elevTagOf(f);
+    const moved = Math.abs(tag.along) > 1e-6 || Math.abs(tag.up) > 1e-6;
+    let backing = moved;
+    let px = null;
+    if (tag.size) { px = 9 * tag.size; backing = true; } else if (!fitTagText(ctx, label, at.roomPx, at.tallPx)) {
+      // The old rule first (it leaves the font it chose set on ctx); a tag
+      // it cannot fit goes on at 7 px on a backing. EXCEPT ON A THUMBNAIL:
+      // a view so small a foot is under half the 7 px tag's height (the
+      // rail's seats, a sheet's little previews) would be speckled with
+      // sizes no one can read, so those stay bare unless moved by hand.
+      if (!moved && !(at.pxPerFt >= textPx(7) / 2)) return;
+      px = 7; backing = true;
+    }
+    if (px != null) ctx.font = `600 ${textPx(px)}px 'Barlow Condensed', system-ui, sans-serif`;
+    const x = at.x + (at.du || 1) * tag.along * at.pxPerFt;
+    const y = at.y - tag.up * at.pxPerFt;
+    const tw = ctx.measureText(label).width;
+    const th = parseFloat((/([\d.]+)px/.exec(ctx.font) || [])[1]) || textPx(9);
+    // The backing's margin goes with the text, so a sheet drawn in inches
+    // (LAYOUT) gets the same look as the screen's pixels.
+    const padX = th * 0.25, padY = th * 0.12;
+    const box = { x: x - tw / 2 - padX, y: y - th / 2 - padY, w: tw + 2 * padX, h: th + 2 * padY };
+    const hot = Boolean(opts && opts.selectedTag != null && f.id
+      && String(opts.selectedTag) === String(f.id));
+    ctx.save();
+    ctx.setLineDash([]);
+    if (backing || hot) {
+      ctx.fillStyle = C.ground;
+      ctx.fillRect(box.x, box.y, box.w, box.h);
+    }
+    if (hot) {
+      ctx.strokeStyle = (opts && opts.selectColor) || '#2f6fd6';
+      ctx.lineWidth = th / 9;
+      ctx.strokeRect(box.x, box.y, box.w, box.h);
+    }
+    ctx.fillStyle = hot ? ((opts && opts.selectColor) || '#2f6fd6') : C.line;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y);
+    ctx.restore();
+    if (opts && Array.isArray(opts.tagPlates) && f.id) {
+      opts.tagPlates.push({ id: String(f.id), type: f.type, ...box,
+        du: at.du || 1, pxPerFt: at.pxPerFt, along: tag.along, up: tag.up, size: tag.size });
+    }
+  };
   const { WALL_TYPES, DEFAULT_FINISH_ID, finishById, bandIsCapped,
     bandRange, bandSpan, fasciaFinishIdOf, finishAtFt } = window.DraftWallTypes;
   const { formatInchesOnly } = window.DraftFormatters;
@@ -8616,8 +8690,8 @@ if (!window.DraftCutView) {
             if (tagAt && edgeL && edgeR && showFenTags && window.DraftFenLabels) {
               const label = window.DraftFenLabels.fenLabel({ type: 'window', widthFt: p.f.width,
                 heightFt: (p.whole ? p.whole.head - p.whole.sill : p.head - p.sill), units: env.units });
-              ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-              if (label && fitTagText(ctx, label, x1 - x0, tagAt.tall * pxPerFt)) ctx.fillText(label, (x0 + x1) / 2, Y(tagAt.e));
+              drawSizeTag(ctx, p.f, label, { x: (x0 + x1) / 2, y: Y(tagAt.e), roomPx: x1 - x0,
+                tallPx: tagAt.tall * pxPerFt, du: perFt, pxPerFt }, opts, C);
             }
           }
           if (bot < fdn.grade - 0.02) {
@@ -11312,10 +11386,6 @@ if (!window.DraftCutView) {
             type: 'window', widthFt: f.width,
             heightFt: piece && piece.whole ? piece.whole.head - piece.whole.sill : head - sill, units: env.units });
           if (sizeLabel) {
-            ctx.save();
-            ctx.fillStyle = INK;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
             // OFF THE SHEET IF IT WILL NOT FIT. A tag wider than the glass it
             // names, or taller than it, is not a smaller tag -- it is ink
             // across the neighbouring wall. Better absent than wrong.
@@ -11325,10 +11395,12 @@ if (!window.DraftCutView) {
             // if necessary"), so it tries 9, 8 and 7 px before giving up --
             // never below 7, where a tag stops being read and starts being
             // texture.
-            if (fitTagText(ctx, sizeLabel, ow, tagAt.tall * pxPerFt)) {
-              ctx.fillText(sizeLabel, ox + ow / 2, Y(tagAt.e));
-            }
-            ctx.restore();
+            //
+            // AND NOW NOT OFF THE SHEET AT ALL (jb, 4 Dec 2026): one that does
+            // not fit at 7 px draws at 7 px on a paper backing, and the drafter
+            // moves or sizes it from there -- see drawSizeTag.
+            drawSizeTag(ctx, f, sizeLabel, { x: ox + ow / 2, y: Y(tagAt.e), roomPx: ow,
+              tallPx: tagAt.tall * pxPerFt, du, pxPerFt }, opts, C);
           }
         }
         // THE DOOR'S: D36, D36/24 on two panels, X 96 when it is not 80"
@@ -11341,14 +11413,8 @@ if (!window.DraftCutView) {
             // line above reads as "use the default window sill").
             heightFt: head, units: env.units });
           if (doorLabel) {
-            ctx.save();
-            ctx.fillStyle = INK;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            if (fitTagText(ctx, doorLabel, ow, (top - bottom) * pxPerFt)) {
-              ctx.fillText(doorLabel, ox + ow / 2, (Y(top) + Y(bottom)) / 2);
-            }
-            ctx.restore();
+            drawSizeTag(ctx, f, doorLabel, { x: ox + ow / 2, y: (Y(top) + Y(bottom)) / 2, roomPx: ow,
+              tallPx: (top - bottom) * pxPerFt, du, pxPerFt }, opts, C);
           }
         }
         const doorStyle = f.type === 'door' && !f.garage ? elevationDoorStyle(f) : null;

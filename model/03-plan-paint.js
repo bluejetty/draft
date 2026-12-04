@@ -2425,6 +2425,10 @@
             // actually open instead; the drawing's own fit is not moved.
             titleAt: elevTitleAt(rails),
             selectedMark: elevSelected,
+            // The window and door size tags: their boxes come back for a
+            // press to pick, and the held one draws picked.
+            tagPlates: (elevTagPlates = []),
+            selectedTag: elevTagSelected,
             selectColor: skin['draw-selected'],
             markScreen: true,
             markPreview: (activeTool === 'line' && elevLineStart && elevCursor)
