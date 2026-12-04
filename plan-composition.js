@@ -398,8 +398,17 @@ if (!window.DraftPlanComposition) {
     // (Movie, 16 Oct), which a level filter here could not know about.
     if (env.stairEnv && !off('A-STR')) {
       onLayer(ctx, 'A-STR');
-      muted(TEXT_IDS.builtin, () => render.drawStairs2D(ctx, toS,
-        { ...env.stairEnv, stairs: Array.isArray(env.stairsShown) ? env.stairsShown : pick(env.stairs, { strict: true }) }));
+      const shownStairs = Array.isArray(env.stairsShown) ? env.stairsShown : pick(env.stairs, { strict: true });
+      muted(TEXT_IDS.builtin, () => render.drawStairs2D(ctx, toS, { ...env.stairEnv, stairs: shownStairs }));
+      // EACH FLIGHT'S WIDTH (jb, 4 Dec 2026: "show the widths on each stair
+      // (flight)"), as MODEL draws it: a construction sheet's env asks.
+      // Words, so the stair's text layer puts them away (plate and all).
+      if (env.stairEnv.widthMarks && !off(TEXT_IDS.builtin) && typeof render.drawStairWidthMarks2D === 'function') {
+        const roleFor = typeof env.stairEnv.roleFor === 'function' ? env.stairEnv.roleFor : () => 'own';
+        render.drawStairWidthMarks2D(ctx, toS, {
+          ...env.stairEnv, shown: shownStairs.map(stair => ({ stair, role: roleFor(stair) || 'own' })),
+        });
+      }
     }
     if (env.cutMarkEnv) { onLayer(ctx, 'A-SECT-MARK'); render.drawCutMarks2D(ctx, toS, env.cutMarkEnv); }
     if (env.outlineEnv && !off('OUTLINE')) { onLayer(ctx, 'OUTLINE'); render.drawOutlines2D(ctx, toS, env.outlineEnv); }
