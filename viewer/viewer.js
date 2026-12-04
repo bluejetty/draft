@@ -358,7 +358,7 @@
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       drag.x = e.clientX; drag.y = e.clientY;
       state.camera = drag.pan ? C.pan(state.camera, dx, dy, stage.clientHeight)
-        : C.orbit(state.camera, -dx * 0.4, dy * 0.3);
+        : C.orbit(onHouse(state.camera, 0.35), -dx * 0.4, dy * 0.3);
       redraw();
     });
     const end = () => { drag = null; };
@@ -387,7 +387,7 @@
       const step = 15;   // degrees a press, like the 3D ISO arrows
       const moves = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
       if (moves[e.key]) {
-        state.camera = C.orbit(state.camera, moves[e.key][0], moves[e.key][1]);
+        state.camera = C.orbit(onHouse(state.camera, 1), moves[e.key][0], moves[e.key][1]);
       } else if (e.key === '+' || e.key === '=') state.camera = C.zoom(state.camera, 0.85);
       else if (e.key === '-') state.camera = C.zoom(state.camera, 1 / 0.85);
       else if (e.key === 'f' || e.key === 'F' || e.key === 'Home') fit();
@@ -412,6 +412,52 @@
       pinch = d;
     }, { passive: true });
     stage.addEventListener('touchend', () => { pinch = null; });
+  }
+
+  // THE DRONE TURNS ROUND THE MIDDLE OF THE HOUSE (jb, 4 Dec 2026: "when
+  // moving the drone around the camera location of focus could be the very
+  // middle of the house so it stays in the middle when they spin it"). A
+  // slide or a wheel zoom moves the turn pivot off the house; the next turn
+  // glides it back. The drone stays where it is and turns its nose, a
+  // share `k` of the way each mouse move (1 = all at once, for the arrow
+  // keys), so the house slides smoothly to the middle as the turn starts.
+  // Zoomed in close (the eye inside the house's own size, e.g. on a door
+  // after a wheel zoom), the turn stays round that spot, as before.
+  let middleOf = { faces: null, at: null };
+  function houseMiddle() {
+    if (middleOf.faces === state.faces) return middleOf.at;
+    let lo = { x: Infinity, y: Infinity, z: Infinity }, hi = { x: -Infinity, y: -Infinity, z: -Infinity };
+    const grow = f => f.pts.forEach(p => {
+      lo = { x: Math.min(lo.x, p.x), y: Math.min(lo.y, p.y), z: Math.min(lo.z, p.z) };
+      hi = { x: Math.max(hi.x, p.x), y: Math.max(hi.y, p.y), z: Math.max(hi.z, p.z) };
+    });
+    // The house itself: not the grass, nor the holograms beside it (a
+    // file of holograms only turns round all of them).
+    const own = state.faces.filter(f => f.group !== 'ground' && !f.hologram);
+    (own.length ? own : state.faces.filter(f => f.group !== 'ground')).forEach(grow);
+    let at = null;
+    if (Number.isFinite(lo.x)) {
+      // The middle height of the house as it stands out of the ground, not
+      // pulled down by footings buried under the grass.
+      const grade = state.dirt && Number.isFinite(state.dirt.top) ? state.dirt.top : lo.y;
+      const bottom = Math.min(Math.max(lo.y, grade), hi.y);
+      at = { x: (lo.x + hi.x) / 2, y: (bottom + hi.y) / 2, z: (lo.z + hi.z) / 2,
+        reach: Math.hypot(hi.x - lo.x, hi.y - bottom, hi.z - lo.z) / 2 };
+    }
+    middleOf = { faces: state.faces, at };
+    return at;
+  }
+  function onHouse(c, k) {
+    const m = houseMiddle();
+    if (!m || !c) return c;
+    const C = window.DraftViewerCamera;
+    const e = C.eyeOf(c);
+    if (Math.hypot(e.x - m.x, e.y - m.y, e.z - m.z) < m.reach * 1.2) return c;   // close up
+    const t = c.target;
+    const off = Math.hypot(t.x - m.x, t.y - m.y, t.z - m.z);
+    if (off < 0.01) return c;
+    const f = k >= 1 || off < 0.05 ? 1 : k;
+    return C.aimAt(c, { x: t.x + (m.x - t.x) * f, y: t.y + (m.y - t.y) * f, z: t.z + (m.z - t.z) * f });
   }
 
   function fit() {
@@ -1021,7 +1067,7 @@
     }
   }
 
-  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, redraw, applyView, useFaces, mirror, exportFile, savePrint, saveLocked, showLockSave, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
+  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, houseMiddle, redraw, applyView, useFaces, mirror, exportFile, savePrint, saveLocked, showLockSave, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
