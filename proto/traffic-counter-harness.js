@@ -130,6 +130,7 @@ function run(scene, answer) {
   const location = {
     hostname: 'hostname' in scene ? scene.hostname : 'roughdrafter.ca',
     pathname: 'pathname' in scene ? scene.pathname : '/MODEL.html',
+    search: scene.search || '',
     protocol: scene.protocol || 'https:',
   };
 
@@ -249,6 +250,32 @@ async function runChecks() {
   await rootless.drain();
   check('a page with no path reports the root',
     rootless.images[0].src.includes(encodeURIComponent('/')));
+
+  // ── EACH PROJECT IS ITS OWN COUNT ─────────────────────────────────────
+  // jb, 4 Dec 2026: two project links both read 14 VISITS because both
+  // reported plain /viewer/. A project link counts as /viewer/NAME.
+  const projectCases = [
+    ['/viewer/', '?project=timber', '/viewer/timber'],
+    ['/viewer/', '?project=North', '/viewer/north'],
+    ['/viewer/index.html', '?project=north', '/viewer/north'],
+    ['/viewer/', '?x=1&project=smith-house#top', '/viewer/smith-house'],
+    ['/viewer/', '?project=%20Timber%20', '/viewer/timber'],
+    ['/viewer/timber', '', '/viewer/timber'],
+    ['/viewer/TIMBER/', '', '/viewer/timber'],
+    ['/viewer/', '', '/viewer/'],
+    ['/viewer/', '?project=bad%20name', '/viewer/'],
+    ['/viewer/', '?project=', '/viewer/'],
+    ['/MODEL.html', '?project=timber', '/MODEL.html'],
+    ['/viewer/viewer.js', '', '/viewer/viewer.js'],
+  ];
+  for (const [pathname, search, want] of projectCases) {
+    const proj = run({ pathname, search, home: true }, { count: 3 });
+    await proj.drain();
+    check(`${pathname}${search} reports and reads its count as ${want}`,
+      proj.images.length === 1 && proj.images[0].src.includes(`p=${encodeURIComponent(want)}&`)
+        && proj.fetches[0] === `${BASE}/counter/${want}.json`,
+      `${proj.images[0] && proj.images[0].src} / ${proj.fetches[0]}`);
+  }
 
   // ── THE COUNT ─────────────────────────────────────────────────────────
   check('the count is read for THIS page, not the whole site',
@@ -424,6 +451,15 @@ if (!MUTATE) {
 
     ['a page with no path reports an empty one', 'traffic-counter.js',
       c => c.replace("var path = location.pathname || '/';", 'var path = location.pathname;')],
+
+    ['every project link shares the one /viewer/ count again', 'traffic-counter.js',
+      c => c.replace('if (named) path = viewerAt[1] + named;', '')],
+
+    ['a project name is counted in whatever case it was typed', 'traffic-counter.js',
+      c => c.replace(".replace(/^\\s+|\\s+$/g, '').toLowerCase();", ".replace(/^\\s+|\\s+$/g, '');")],
+
+    ['a project on another page (not the viewer) renames that page', 'traffic-counter.js',
+      c => c.replace('if (viewerAt && asked) {', 'if (asked) { viewerAt = viewerAt || [0, "/viewer/"];')],
 
     ['the path is sent raw, so a space breaks the query', 'traffic-counter.js',
       c => c.replace("'/count?p=' + encodeURIComponent(path)", "'/count?p=' + path")],
