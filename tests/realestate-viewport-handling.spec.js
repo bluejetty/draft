@@ -264,3 +264,52 @@ test('SAVE AS STARTING LAYOUT: the next unarranged drawing opens that way, and U
   expect(boxOf(await sheetNow(page), 'plan-3')).not.toEqual(mine);
   expect(errors).toEqual([]);
 });
+
+// THE 3D PICTURE SLIDES IN ITS WINDOW (jb, 3 Dec 2026: "an option for moving
+// the 3D rendering maybe press CTL and then move and it won't rotate the
+// drawing it will move it side to side up/down to make it easy to position on
+// the plan"). Inside the window slides it (touch too), Ctrl+drag slides it even
+// on the border band, the border alone moves the window, and RESET 3D VIEW
+// puts it back in the middle.
+test('drag inside a 3D view (or Ctrl+drag) slides the picture; the window and camera stay', async ({ page }) => {
+  const errors = await openSheet(page);
+  const before = boxOf(await sheetNow(page), 'front');
+  const mid = await centreOf(page, 'front');
+  await page.mouse.move(mid.x, mid.y);
+  await expect.poll(() => page.evaluate(() => document.getElementById('sheet').style.cursor)).toBe('grab');
+  await drag(page, mid, 0.5, -0.25);
+  let s = await sheetNow(page);
+  expect(boxOf(s, 'front')).toEqual(before);
+  expect(itemOf(s, 'front').camera).toBe(null);
+  expect(itemOf(s, 'front').slide.x).toBeCloseTo(0.5, 1);
+  expect(itemOf(s, 'front').slide.y).toBeCloseTo(-0.25, 1);
+  await expect(page.locator('#view3d-reset')).toBeVisible();
+  await saved(page);
+  expect((await stored(page)).realEstatePlan.items.find(it => it.id === 'front').slide).toEqual(itemOf(s, 'front').slide);
+  // UNDO takes the slide back, REDO brings it again.
+  await page.keyboard.press('Control+z');
+  expect(itemOf(await sheetNow(page), 'front').slide).toBeUndefined();
+  await page.keyboard.press('Control+y');
+  expect(itemOf(await sheetNow(page), 'front').slide).toBeTruthy();
+  // CTRL + DRAG ON THE BORDER BAND slides too; without Ctrl it moves the window.
+  const edge = await pagePt(page, before.x + before.w / 4, before.y);
+  await page.keyboard.down('Control');
+  await drag(page, { x: edge.x, y: edge.y + 2 }, -0.3, 0);
+  await page.keyboard.up('Control');
+  s = await sheetNow(page);
+  expect(boxOf(s, 'front')).toEqual(before);
+  expect(itemOf(s, 'front').slide.x).toBeCloseTo(0.2, 1);
+  // NEVER SLID RIGHT OUT OF THE WINDOW.
+  await drag(page, await centreOf(page, 'front'), 20, 0);
+  s = await sheetNow(page);
+  expect(itemOf(s, 'front').slide.x).toBeCloseTo(before.w * 0.9, 3);
+  await drag(page, { x: edge.x, y: edge.y + 2 }, 0.4, 0);
+  expect(boxOf(await sheetNow(page), 'front').x).toBeGreaterThan(before.x + 0.2);
+  // RESET 3D VIEW: back in the middle.
+  await page.locator('#view3d-reset').click();
+  expect(itemOf(await sheetNow(page), 'front').slide).toBeUndefined();
+  await expect(page.locator('#view3d-reset')).toBeHidden();
+  // A FINGER DRAG reaches the page (not the browser's scroll), so it slides too.
+  expect(await page.evaluate(() => getComputedStyle(document.getElementById('sheet')).touchAction)).toBe('pinch-zoom');
+  expect(errors).toEqual([]);
+});
