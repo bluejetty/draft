@@ -3010,6 +3010,34 @@ suite('sinkBowlSpans', 'a single centred, a double marked in the left bowl, a 60
   const drop = R.sinkBowlSpans(0, 2.5, 'double', true, 0.15);
   expect('a drop-in sink fills itself to its inset', [drop.spans[0][0], drop.spans[1][1]].map(v => v.toFixed(2)).join(), '0.15,2.35');
 });
+// THE SIZE MARKS, one placement for MODEL and the CONSTRUCTION LAYOUT sheet
+// (jb, 3-4 Dec 2026): tubs depth X width, vanities and the appliances their
+// width, toilets nothing.
+const markedBy = (R, fixtures, opts = {}) => {
+  const said = [];
+  R.drawFixtureSizeMarks2D(recordingCtx(), toS, {
+    fixtures,
+    fixtureGeometry: fx => fixtureGeo(fx.kind === 'tub' ? { tub: true } : {}),
+    onMark: m => said.push(`${m.fixture.kind}:${m.label}`),
+    ...opts,
+  });
+  return said;
+};
+suite('drawFixtureSizeMarks2D', 'a tub says 30X60, a vanity and the appliances their width, a toilet nothing', R => {
+  const pieces = ['tub', 'vanity', 'washer', 'dryer', 'dish', 'fridge30', 'toilet'].map(kind => ({ kind, depth: 2.5 }));
+  const said = markedBy(R, pieces);
+  expect('the tub', said.includes('tub:30X60'), true);
+  expect('the vanity, its width only', said.includes('vanity:48'), true);
+  ['washer', 'dryer', 'dish', 'fridge30'].forEach(kind =>
+    expect(`the ${kind}, its width only`, said.includes(`${kind}:48`), true));
+  expect('the toilet says nothing', said.some(m => m.startsWith('toilet')), false);
+  expect('FIXTURE SIZES off says none of them', markedBy(R, pieces, { showFixtures: false }).length, 0);
+});
+suite('isWidthOnlyMarked', 'the vanity and the appliances say one number, a tub two', R => {
+  ['vanity', 'vanitydrawers', 'washer', 'dryer', 'dish', 'fridge', 'fridge30'].forEach(kind =>
+    expect(`${kind} is width only`, R.isWidthOnlyMarked(kind), true));
+  expect('a tub is not', R.isWidthOnlyMarked('tub'), false);
+});
 suite('sinkBowlsOf', 'a sink says its bowls, or reads them off its size', R => {
   expect('a small drop-in is one bowl', R.sinkBowlsOf({ kind: 'sink', width: 2 }), 'single');
   expect('a wide one two', R.sinkBowlsOf({ kind: 'sink', width: 2.5 }), 'double');

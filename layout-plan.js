@@ -1580,6 +1580,16 @@ if (!window.DraftLayoutPlan) {
       // no mode of its own.
       houseOutline: halfLevel || hologram ? null : forConstruction(id => (window.DraftBuildingBodies
         ? window.DraftBuildingBodies.houseOutlineOn(saved, id) : null)),
+      // THE FIXTURES' AND CABINETS' SIZE MARKS (jb, 3 Dec 2026: "put the
+      // numbers for the vanities and cabinets and tub etc"), by the office's
+      // STANDARDS switches CABINET SIZES / FIXTURE SIZES the Model Space
+      // reads. A construction sheet's, as the door and window tags are.
+      sizeMarks: halfLevel || hologram ? null : forConstruction((() => {
+        const FL = window.DraftFenLabels;
+        const std = FL && profiles ? FL.normaliseFenStandards(
+          profiles.getActive('standards')?.content?.model?.fenestrationStandards) : null;
+        return { showFixtures: !std || std.fixtureSizes !== false, showCabinets: !std || std.cabinetSizes !== false };
+      })()),
       // null for a layer the table does not carry, which layerShows reads as
       // "draws" -- an untagged dimension from before this key existed, and a
       // profile that predates a layer being added, both keep drawing.

@@ -2676,6 +2676,146 @@ if (!window.DraftRender2D) {
       mark: bowls === 'right' ? (leftIsLow ? 1 : 0) : (leftIsLow ? 0 : 1), rim };
   }
 
+  // ── THE FIXTURES' AND CABINETS' SIZE MARKS, ONE PLACEMENT FOR BOTH ─────
+  //
+  // MODEL drew these from 23 Oct (02-holograms-tags.js) and the CONSTRUCTION
+  // LAYOUT sheet drew none -- doors and windows tagged, the tub and the
+  // vanities bare (jb, 3 Dec 2026: "put the numbers for the vanities and
+  // cabinets and tub etc"). The placement moved here so the sheet and the
+  // model space cannot answer differently about where a mark goes.
+  //
+  //   SHOWER, STALL  depth X width, just inside the pan's curb
+  //   TUB            depth X width, inside it, near the open side
+  //   VANITY         its width, inside it, at the front left
+  //   PEDESTAL       depth X width, just off its front edge
+  //   CABINETS       the width of each run under the counter, inside the front
+  //   SINK CABINET   the width, in the bowl
+  //   WASHER, DRYER, DISHWASHER, FRIDGE  the width, inside the front edge,
+  //                  as a cabinet's (jb, 4 Dec 2026: "just the washer and
+  //                  dryer how about not toilet shelfs etc", then "dishwasher
+  //                  and refrigerator can have size"). Toilets and closet
+  //                  shelves say nothing.
+  //   UPPERS         each run's width behind their dashed line, lighter
+  //
+  // opts: { fixtures, fixtureGeometry(fx), hasUppers(fx), say(ft), ink,
+  //         showFixtures, showCabinets, onMark({ what, fixture, label, placed }) }
+  // ctx.font is the caller's.
+  const APPLIANCE_MARKED_KINDS = Object.freeze(['washer', 'dryer', 'dish', 'fridge', 'fridge30']);
+  // MARKED AT THE FRONT LEFT, clear of the middle: the vanity's sink, and
+  // the fridge's REF, which a centred mark sat on.
+  const FRONT_LEFT_MARKED_KINDS = Object.freeze(['vanity', 'vanitydrawers', 'fridge', 'fridge30']);
+  const SIZE_MARKED_KINDS = new Set(['shower', 'stall', 'tub', 'vanity', 'vanitydrawers', 'pedestal', 'pedestal30', ...APPLIANCE_MARKED_KINDS]);
+  // jb, 27 Nov: "we don't need the depth of the vanity the width should be
+  // good enough". The depth stays on OBJ / PROP.
+  const WIDTH_ONLY_MARKED_KINDS = new Set(['vanity', 'vanitydrawers', ...APPLIANCE_MARKED_KINDS]);
+  const CABINET_MARKED_KINDS = new Set(['cabinet', 'drawerbase', 'doorbase', 'cornerbase', 'tallcab']);
+  const SIZE_MARK_OFF_PX = 11;
+  const SIZE_MARK_IN_PX = 7;
+  const SHOWER_CURB_FT = 0.15;
+  const UPPER_MARK_ALPHA = 0.55;
+  const MARKED_RUN_MIN_FT = 6 / 12;
+  // Whether a kind's mark says its width alone -- what MODEL's typed size
+  // reads back as one number.
+  function isWidthOnlyMarked(kind) {
+    return WIDTH_ONLY_MARKED_KINDS.has(kind);
+  }
+  function drawFixtureSizeMarks2D(ctx, toS, opts = {}) {
+    const list = opts.fixtures || [];
+    const say = opts.say || (ft => String(Math.round(ft * 12)));
+    const ink = opts.ink || '#1d1f20';
+    const showFixtures = opts.showFixtures !== false;
+    const showCabinets = opts.showCabinets !== false;
+    const onMark = typeof opts.onMark === 'function' ? opts.onMark : () => {};
+    // THE SHEET'S INK SCALE: the offsets below are screen pixels for a 9px
+    // mark, and a sheet letters in paper units, so they grow with its ink.
+    const k = Number(opts.scale) > 0 ? Number(opts.scale) : 1;
+    const IN_PX = SIZE_MARK_IN_PX * k, OFF_PX = SIZE_MARK_OFF_PX * k;
+    if (!showFixtures && !showCabinets) return;
+    const env = { fixtureGeometry: opts.fixtureGeometry, hasUppers: opts.hasUppers || (() => false) };
+    const lineAt = (geo, along0, along1, across, px) => {
+      const a = toS(geo.frame.at(along0, across)), b = toS(geo.frame.at(along1, across));
+      const c = toS(geo.center);
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const nl = Math.hypot(c.x - mx, c.y - my) || 1;
+      const nx = (c.x - mx) / nl * px, ny = (c.y - my) / nl * px;
+      return [{ x: a.x + nx, y: a.y + ny }, { x: b.x + nx, y: b.y + ny }];
+    };
+    // the uppers' mark goes behind their dashed line, toward the wall
+    // (Movie, 24 Oct).
+    const lineToward = (geo, along0, along1, across, toward, px) => {
+      const a = toS(geo.frame.at(along0, across)), b = toS(geo.frame.at(along1, across));
+      const t = toS(geo.frame.at(along0, toward));
+      const nl = Math.hypot(t.x - a.x, t.y - a.y) || 1;
+      const nx = (t.x - a.x) / nl * px, ny = (t.y - a.y) / nl * px;
+      return [{ x: a.x + nx, y: a.y + ny }, { x: b.x + nx, y: b.y + ny }];
+    };
+    const draw = ([a, b], label, what, fixture) => {
+      const placed = labelAlongLine2D(ctx, a, b, label, { offset: 0, color: ink });
+      if (placed) onMark({ what, fixture, label, placed });
+      return placed;
+    };
+    list.forEach(fx => {
+      // AN APPLIANCE ATTACHED BY ITS SIDE (a fridge in its nook) is marked by
+      // its own axes, as it is drawn, so the width sits at ITS front.
+      const raw = env.fixtureGeometry(fx);
+      const geo = APPLIANCE_MARKED_KINDS.includes(fx.kind) ? asPiece(raw) : raw;
+      if (!geo || !geo.frame) return;
+      const a0 = geo.tub ? geo.tubAlongStart : geo.alongStart;
+      const a1 = geo.tub ? geo.tubAlongEnd : geo.alongEnd;
+      const P = (along, across) => toS(geo.frame.at(along, across));
+      if (showFixtures && SIZE_MARKED_KINDS.has(fx.kind)) {
+        // AN APPLIANCE'S MARK ONLY SAYS, as a cabinet's does: MODEL's press
+        // on it would open a size box over a small piece's whole footprint
+        // when zoomed out, and the press meant to pick it never arrives.
+        const what = APPLIANCE_MARKED_KINDS.includes(fx.kind) ? 'appliance' : 'fixture';
+        const label = WIDTH_ONLY_MARKED_KINDS.has(fx.kind)
+          ? say(a1 - a0) : `${say(fx.depth)}X${say(a1 - a0)}`;
+        if (fx.kind === 'tub' || (APPLIANCE_MARKED_KINDS.includes(fx.kind) && !FRONT_LEFT_MARKED_KINDS.includes(fx.kind))) {
+          draw(lineAt(geo, a0, a1, geo.frontOff, IN_PX), label, what, fx);
+        } else if (FRONT_LEFT_MARKED_KINDS.includes(fx.kind)) {
+          // THE FRONT LEFT: a run along the front from the drafter's left
+          // corner, as long as the mark and a little, with the mark on it.
+          const leftLow = viewerLeftIsLow(P, a0, a1, geo.backOff, geo.frontOff);
+          const [lo, hi] = lineAt(geo, a0, a1, geo.frontOff, IN_PX);
+          const [from, to] = leftLow ? [lo, hi] : [hi, lo];
+          const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+          const reach = Math.min(len, ctx.measureText(label).width + 8 * k);
+          const end = { x: from.x + (to.x - from.x) / len * reach, y: from.y + (to.y - from.y) / len * reach };
+          draw([from, end], label, what, fx);
+        } else if (fx.kind === 'shower' || fx.kind === 'stall') {
+          // INSIDE THE LIP (Movie, 25 Oct), just in from the pan's curb.
+          const curb = geo.frontOff - (fx.side === -1 ? -1 : 1) * SHOWER_CURB_FT;
+          draw(lineAt(geo, a0, a1, curb, IN_PX), label, what, fx);
+        } else {
+          draw(lineAt(geo, a0, a1, geo.frontOff, -OFF_PX), label, what, fx);
+        }
+      }
+      if (!showCabinets) return;
+      if (CABINET_MARKED_KINDS.has(fx.kind)) {
+        // EACH RUN UNDER THE COUNTER, a stove standing in it cut out.
+        counterSpans2D(fx, list, env).forEach(([c0, c1]) => {
+          if (c1 - c0 >= MARKED_RUN_MIN_FT) draw(lineAt(geo, c0, c1, geo.frontOff, IN_PX), say(c1 - c0), 'cabinet', fx);
+        });
+      } else if (fx.kind === 'sinkbase' || fx.kind === 'sink') {
+        const leftLow = viewerLeftIsLow(P, a0, a1, geo.backOff, geo.frontOff);
+        const bowls = sinkBowlSpans(a0, a1, sinkBowlsOf(fx), leftLow, fx.kind === 'sink' ? 0.15 : undefined);
+        const [b0, b1] = bowls.spans[bowls.mark];
+        draw(lineAt(geo, b0, b1, (geo.backOff + geo.frontOff) / 2, 0), say(a1 - a0), 'sink', fx);
+      }
+      // THE UPPERS OVER IT, each run its own width, lighter.
+      const spans = upperSpans2D(fx, list, env);
+      if (spans.length) {
+        const front = upperFrontOff2D(geo, fx);
+        ctx.save();
+        ctx.globalAlpha *= UPPER_MARK_ALPHA;
+        spans.forEach(([u0, u1]) => {
+          if (u1 - u0 >= MARKED_RUN_MIN_FT) draw(lineToward(geo, u0, u1, front, geo.backOff, IN_PX), say(u1 - u0), 'upper', fx);
+        });
+        ctx.restore();
+      }
+    });
+  }
+
   // A PIECE ATTACHED BY ITS SIDE (fixture-geometry's sideGeometry) is drawn
   // by its own axes, so its symbol faces its front and not the wall.
   const asPiece = geo => (geo && geo.piece ? { ...geo, ...geo.piece } : geo);
@@ -5861,6 +6001,8 @@ if (!window.DraftRender2D) {
   }
 
   window.DraftRender2D = Object.freeze({
+    drawFixtureSizeMarks2D,
+    isWidthOnlyMarked,
     drawFinishVeneer2D,
     snapCounterOffset,
     drawCounters2D,
