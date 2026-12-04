@@ -4106,6 +4106,119 @@ if (!window.DraftRender2D) {
   }
 
 
+  // ─── A stair's width on each flight ───────────────────────────────────────
+  // (Movie, 25 Oct: "add a STAIR WIDTH mark (36 / 42 / etc at the top of the
+  // stairs on the 2nd tread ... with the bottom of text positioned over the
+  // 1st nosing"; jb, 1 Dec 2026: on the way UP too, beside UP and on the first
+  // step of each flight after a turn; jb, 4 Dec 2026: "show the widths on each
+  // stair (flight)", on the CONSTRUCTION LAYOUT sheets as on MODEL.)
+  //
+  // The figure is the flight's own drawn width in inches, centred across the
+  // flight in one tread, its foot on that tread's nosing and upright to the
+  // flight. Going DN: the first tread down of every flight with a tread. A
+  // stair landing here (UP): the tread above UP at its foot and the first
+  // step up of each flight above it. A broken UP stair's top, past the Z, is
+  // not drawn, so it gets no figure; nor does a tread the Z or the floor over
+  // it hides. Returns what it drew, in screen space, for MODEL's double-click.
+  //
+  // env: shown [{ stair, role }], layoutFor, partsFor, treadRunIn, stairColor,
+  //      breakFor, coverFor, paperColor (the plate under the figure).
+  function drawStairWidthMarks2D(ctx, toS, env) {
+    const marks = [];
+    const shown = (env.shown || []).filter(entry => entry && entry.stair && entry.role !== 'below');
+    if (!shown.length) return marks;
+    const step = (Number(env.treadRunIn) || 10) / 12;
+    const color = env.stairColor || '#5d4a8a';
+    shown.forEach(({ stair, role }) => {
+      const layout = env.layoutFor(stair);
+      const parts = env.partsFor(stair, layout);
+      const runs = (parts && parts.runs) || [];
+      if (!runs.length) return;
+      const y = stair.start && stair.start.y ? stair.start.y : 0;
+      const pt = p => toS({ x: p.x, y, z: p.z });
+      const brk = typeof env.breakFor === 'function' ? env.breakFor(stair) : null;
+      const region = brk && brk.region ? brk.region.map(pt) : null;
+      const coverW = typeof env.coverFor === 'function' ? env.coverFor(stair) : null;
+      const cover = coverW ? {
+        floors: coverW.floors.map(ring => ring.map(pt)),
+        holes: coverW.holes.map(ring => ring.map(pt)),
+      } : null;
+      // One figure in the tread from `from` to `to` feet down `run`, its
+      // foot on the nosing at `to`.
+      const mark = (run, from, to, leg, plate = true) => {
+        const a = pt({ x: run.start.x + run.dir.x * from, z: run.start.z + run.dir.z * from });
+        const b = pt({ x: run.start.x + run.dir.x * to, z: run.start.z + run.dir.z * to });
+        const dsx = b.x - a.x, dsy = b.y - a.y;
+        const len = Math.hypot(dsx, dsy);
+        if (len < 4) return;
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        // NOT ON THE PART A Z CUTS AWAY.
+        if (region && clipSegToRegion2D(mid.x - 0.5, mid.y, mid.x + 0.5, mid.y, region, brk.invert).length === 0) return;
+        const ux = dsx / len, uy = dsy / len;
+        // UP FOR THE TEXT IS BACK UP THE FLIGHT, so its foot rests on the
+        // nosing; turned over to stay readable, it hangs from the nosing.
+        let angle = Math.atan2(-ux, uy);
+        let baseline = 'alphabetic';
+        if (Math.abs(angle) > Math.PI / 2 + 1e-6) { angle += angle > 0 ? -Math.PI : Math.PI; baseline = 'top'; }
+        const widthIn = Math.round((Number(run.widthFt) || Number(stair.widthFt) || 3) * 12);
+        const text = String(widthIn);
+        const px = Math.max(7, Math.min(16, len * 0.7));
+        const at = { x: b.x - ux, y: b.y - uy };
+        ctx.save();
+        ctx.font = `600 ${px}px 'Barlow Condensed', system-ui, sans-serif`;
+        const w = ctx.measureText(text).width;
+        ctx.restore();
+        // NOR ANY OF IT UNDER THE FLOOR OVER IT: the figure's four corners
+        // all in the opening.
+        if (cover) {
+          const cap = px * 0.74;
+          const cos = Math.cos(angle), sin = Math.sin(angle);
+          const ys = baseline === 'top' ? [0, cap] : [-cap, 0];
+          const seen = [-w / 2, w / 2].every(tx => ys.every(ty => coverSeen2D(cover,
+            at.x + tx * cos - ty * sin, at.y + tx * sin + ty * cos)));
+          if (!seen) return;
+        }
+        ctx.save();
+        ctx.translate(at.x, at.y);
+        ctx.rotate(angle);
+        ctx.font = `600 ${px}px 'Barlow Condensed', system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = baseline;
+        // THE WALK LINE STOPS FOR IT: a flight's middle is where the walk
+        // runs, so the figure sits on a plate of the paper's colour -- its
+        // own height only, leaving the nosing it rests on.
+        if (plate && env.paperColor) {
+          const cap = px * 0.74;
+          ctx.fillStyle = env.paperColor;
+          ctx.fillRect(-w / 2 - 2, baseline === 'top' ? 0.5 : -cap, w + 4, cap - 0.5);
+        }
+        ctx.fillStyle = color;
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
+        marks.push({ stair, x: mid.x, y: mid.y, w: w + 6, h: len, angle, leg, widthIn });
+      };
+      const hasTread = run => run && run.lenFt >= step - 1e-6;
+      if (role === 'lands') {
+        // THE WAY UP: beside UP at the foot, then the first step up of each
+        // flight above, in the order they are climbed.
+        const foot = runs[runs.length - 1];
+        const footLeg = parts.shape === 'U' ? 2 : parts.shape === 'L' ? 1 : 0;
+        // Beside UP the walk line is already stopped short: no plate, which
+        // would only cover the word.
+        if (Math.round(foot.lenFt / step) >= 2) mark(foot, foot.lenFt - 2 * step, foot.lenFt - step, footLeg, false);
+        const above = [...(parts.middle ? [[parts.middle, 1]] : []), ...runs.slice(0, -1).reverse().map(r => [r, 0])];
+        above.forEach(([run, leg]) => { if (hasTread(run)) mark(run, run.lenFt - step, run.lenFt, leg); });
+        return;
+      }
+      // THE WAY DOWN: the first tread of every flight, top to bottom.
+      const flights = [[runs[0], 0], ...(parts.middle ? [[parts.middle, 1]] : []),
+        ...runs.slice(1).map(r => [r, parts.shape === 'U' ? 2 : 1])];
+      // The first one shares DN's flight, where the walk line stops short.
+      flights.filter(([run]) => hasTread(run)).forEach(([run, leg], i) => mark(run, 0, step, leg, i > 0));
+    });
+    return marks;
+  }
+
   // ─── The floor slab in plan ───────────────────────────────────────────────
   // Outline, fill, corner handles, and — for a garage slab — the dashed
   // thickened-edge ring and the pour/slope note. Openings cut from the floor
@@ -5767,6 +5880,7 @@ if (!window.DraftRender2D) {
     drawGrid2D,
     drawOrigin2D,
     drawStairs2D,
+    drawStairWidthMarks2D,
     clipSegToRegion2D,
     clipSegToCover2D,
     coverSeen2D,

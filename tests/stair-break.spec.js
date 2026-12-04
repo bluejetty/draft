@@ -285,3 +285,65 @@ test('an UP stair says its width beside UP and on the first step after the turn'
   const w = await page.evaluate(() => drawing.stairs.find(st => Number(st.id) === 12).widthFt);
   expect(w).toBeCloseTo(3.6666666666666665, 6);
 });
+
+// THE WIDTH ON EVERY FLIGHT (jb, 4 Dec 2026: "can you show the widths on each
+// stair (flight)" ... "nice position how they are on the other ones in the
+// middle centered"). jb's TIMBER MAIN FL: the basement U going DN shows its
+// top flight and, past the landing, its middle flight to the Z; the 2ND FL U
+// coming UP shows its foot and its middle flight. One figure on each of the
+// four, on MODEL and on the CONSTRUCTION LAYOUT sheet alike.
+const fourFlights = () => {
+  const file = timberFixture();
+  file.stairs = [TIMBER_DN_U, TIMBER_UP_U];
+  return file;
+};
+
+test('MAIN FL: each of the four flights seen says its own width, once', async ({ page }) => {
+  await openModel(page, fourFlights());
+  const marks = JSON.parse(await page.locator('#plan').getAttribute('data-stair-width-marks') || '[]');
+  const legs = id => marks.filter(m => m[0] === id).map(m => m[3]).sort();
+  // The DN U's 0'-10" top flight, then its middle flight down from the
+  // landing; the UP U's foot (leg 2) and its middle flight.
+  expect(legs(21), 'DN: top flight and middle flight').toEqual([0, 1]);
+  expect(legs(22), 'UP: beside UP and after the turn').toEqual([1, 2]);
+  // The DN middle flight's figure sits in its first tread down, centred
+  // across it.
+  const { at } = await h.planFrame(page);
+  const box = await page.locator('#plan').boundingBox();
+  const want = await page.evaluate(() => {
+    const SG = window.DraftStairGeometry;
+    const s = drawing.stairs.find(st => Number(st.id) === 21);
+    const p = SG.stairPlanParts(s, SG.stairCurrentLayout(s, stairLevels()));
+    const step = SG.STAIR_TREAD_RUN_IN / 12;
+    return { x: p.middle.start.x + p.middle.dir.x * step / 2, z: p.middle.start.z + p.middle.dir.z * step / 2,
+      w: Math.round(p.middle.widthFt * 12) };
+  });
+  const mid = marks.find(m => m[0] === 21 && m[3] === 1);
+  const [sx, sy] = at(want.x, want.z);
+  expect(Math.abs(box.x + mid[1] - sx)).toBeLessThan(3);
+  expect(Math.abs(box.y + mid[2] - sy)).toBeLessThan(3);
+});
+
+test('the LAYOUT MAIN FL sheet prints the four flight widths; a listing does not', async ({ page }) => {
+  await page.goto('/LAYOUT.html');
+  await page.waitForFunction(() => document.body.dataset.layoutReady === '1');
+  const texts = await page.evaluate(saved => {
+    const S = 40, X0 = -41, Z0 = -11;
+    const draw = env => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1700; canvas.height = 700;
+      const ctx = canvas.getContext('2d');
+      const said = [];
+      const fill = ctx.fillText.bind(ctx);
+      ctx.fillText = (text, x, y) => { said.push(String(text)); fill(text, x, y); };
+      window.DraftLayoutPlan.drawPlan(ctx, p => ({ x: (p.x - X0) * S, y: (p.z - Z0) * S }), saved, 3, { view: 'plan', ...env });
+      return said;
+    };
+    return { sheet: draw({}), listing: draw({ listing: true }) };
+  }, fourFlights());
+  const figures = list => list.filter(t => /^\d{2}$/.test(t)).sort();
+  expect(texts.sheet).toContain('DN');
+  expect(texts.sheet).toContain('UP');
+  expect(figures(texts.sheet), 'one figure on each of the four flights').toHaveLength(4);
+  expect(figures(texts.listing), 'a buyer\'s plan carries none').toHaveLength(0);
+});

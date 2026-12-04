@@ -1703,6 +1703,10 @@ if (!window.DraftLayoutPlan) {
         // 2026) -- the same answer MODEL gives.
         breakFor: stair => (stairBreaks.get(stair) || null),
         coverFor: stair => (stairCovers.get(stair) || null),
+        // EACH FLIGHT'S WIDTH in inches (jb, 4 Dec 2026), on a construction
+        // sheet only: a listing is the buyer's plan.
+        widthMarks: Boolean(forConstruction(true)),
+        paperColor,
       } : null,
       stairs: of('stairs'),
       // WHICH STAIRS THIS SHEET SHOWS, AND HOW (Movie, 16 Oct; stair-geometry
