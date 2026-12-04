@@ -2,8 +2,9 @@
 // main->basement only; MAIN shows main->2nd and any main->basement; 2ND FL
 // shows main->2nd normal weight and main->basement lighter." Generalised: a
 // floor shows the stairs that start on it (DN) and the stairs that land on it
-// (UP) at normal weight, a stair entirely below it lighter with no tag, and
-// never one above it.
+// (UP) at normal weight, and nothing else: not one above it, and (jb, 4 Dec
+// 2026: "the basement stairs are showing on the 2nd floor but we don't need
+// to see that") not one entirely below it either.
 //
 // THE RULE IS stair-geometry's (stairsShownOn, proto/layout-plan-harness.js)
 // and the weights and tags are render-2d's (proto/render-2d-harness.js). What
@@ -104,7 +105,7 @@ async function planOf(page, levelId) {
   return lastPaint(page, 'plan');
 }
 
-test('MODEL: the basement reads UP, MAIN reads DN and UP, 2ND FL reads DN with the lower stair lighter', async ({ page }) => {
+test('MODEL: the basement reads UP, MAIN reads DN and UP, 2ND FL reads DN and nothing of the basement stair', async ({ page }) => {
   await openModel(page, fixture());
   const basement = await planOf(page, 1);
   expect(tagsOf(basement), 'the basement shows the MAIN stair landing on it, going UP').toEqual(['UP']);
@@ -113,7 +114,7 @@ test('MODEL: the basement reads UP, MAIN reads DN and UP, 2ND FL reads DN with t
   expect(tagsOf(main), 'MAIN shows its own going DN and the 2ND\'s landing UP').toEqual(['DN', 'UP']);
   const upper = await planOf(page, 5);
   expect(tagsOf(upper), '2ND FL shows its own going DN and tags the one under it not at all').toEqual(['DN']);
-  expect(lighter(upper), 'the MAIN stair under it is drawn lighter').toBe(true);
+  expect(lighter(upper), 'the MAIN stair under it is not drawn (jb, 4 Dec 2026)').toBe(false);
 });
 
 test('LAYOUT: the dealt plan sheets show the same stairs the same way', async ({ page }) => {
@@ -150,5 +151,5 @@ test('LAYOUT: the dealt plan sheets show the same stairs the same way', async ({
   expect(tagsOf(main), 'MAIN FL PLAN: DN and UP').toEqual(['DN', 'UP']);
   const upper = await sheetOf('2ND FL PLAN');
   expect(tagsOf(upper), '2ND FL PLAN: DN only').toEqual(['DN']);
-  expect(lighter(upper), 'with the MAIN stair under it lighter').toBe(true);
+  expect(lighter(upper), 'and no MAIN stair under it (jb, 4 Dec 2026)').toBe(false);
 });
