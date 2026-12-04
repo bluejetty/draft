@@ -1029,6 +1029,11 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // whose top the stair beside it sets. All arm the WALL tool, so no
             // absence row moves.
             'WALL', 'PONY WALL', 'GUARDRAIL', 'HANDRAIL',
+            // THE ROOM TAG KEY'S POP-UP (jb, 3 Dec 2026: "when you scrool
+            // over ROOM TAG - it can be BUILDING AREA TAG"): ROOM TAG, or one
+            // tag holding the building's floor areas. Both place a room tag
+            // (model/08), so no absence row moves.
+            'ROOM TAG', 'BUILDING AREA TAG',
             // THE SINK CHIP'S POP-UP (jb, 27 Nov 2026): "one SINK button but
             // when user scolls over offers the 4 buttons". Each arms the
             // FIXTURE tool with that sink, as the chips they replaced did, so

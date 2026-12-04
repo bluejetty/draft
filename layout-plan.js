@@ -214,9 +214,13 @@ if (!window.DraftLayoutPlan) {
     // corner, fell outside the frame and the window clipped it. The tag's
     // point with room for its name, and its shape.
     const TAG_ROOM_FT = 1.5;
+    // A BUILDING AREA TAG is a block of rows (jb, 3 Dec 2026), and its
+    // JUSTIFY point may be a corner: room enough round it for the rows.
+    const STAMP_ROOM_FT = 9;
     onLevel('roomTags').forEach(tag => {
+      const room = tag.stamp ? STAMP_ROOM_FT : TAG_ROOM_FT;
       if (tag.at) [-1, 1].forEach(sx => [-1, 1].forEach(sz =>
-        eat({ x: num(tag.at.x) + sx * TAG_ROOM_FT, z: num(tag.at.z) + sz * TAG_ROOM_FT })));
+        eat({ x: num(tag.at.x) + sx * room, z: num(tag.at.z) + sz * room })));
       (Array.isArray(tag.points) ? tag.points : []).forEach(eat);
     });
     // AND THE GHOST OF THE STOREY UNDERNEATH (Movie, 12 Oct: "adjust the
@@ -358,6 +362,15 @@ if (!window.DraftLayoutPlan) {
     areaLabel: sqFt => (saved?.units === 'metric'
       ? `${(Math.round(sqFt * 0.09290304 * 10) / 10).toLocaleString('en-US')} m\u00b2`
       : `${Math.round(sqFt).toLocaleString('en-US')} SQ FT`),
+    // A BUILDING AREA TAG (jb, 3 Dec 2026): the same rows MODEL draws, in
+    // one block, so a sheet at any scale keeps them apart.
+    stampCells: tag => (window.DraftAreaStamp
+      ? window.DraftAreaStamp.cells(tag, saved, {
+        metric: saved?.units === 'metric',
+        areaLabel: sqFt => (saved?.units === 'metric'
+          ? `${(Math.round(sqFt * 0.09290304 * 10) / 10).toLocaleString('en-US')} m\u00b2`
+          : `${Math.round(sqFt).toLocaleString('en-US')} SQ FT`),
+      }) : []),
   });
 
   // THE FIGURE ON A SHEET'S DIMENSION: the drawing's own switch (a sheet off
@@ -1054,7 +1067,8 @@ if (!window.DraftLayoutPlan) {
     // construction plan"): a tag with an area shape on the SITE plan is how
     // he labels a lot's parcels, and the sheet painted its note and not
     // its tag. A hologram's tags draw, as they do on a storey's pass.
-    const roomTags = of('roomTags');
+    // A BUILDING AREA TAG is its own storey's, never a ghost on another's.
+    const roomTags = of('roomTags').filter(tag => !(hologram && tag?.stamp));
     if (!lines.length && !notes.length && !dims.length && !shapes.length && !roomTags.length) return false;
     const fmt = window.DraftFormatters || {};
     composition.drawPlan(ctx, toS, {
@@ -1566,6 +1580,16 @@ if (!window.DraftLayoutPlan) {
       // no mode of its own.
       houseOutline: halfLevel || hologram ? null : forConstruction(id => (window.DraftBuildingBodies
         ? window.DraftBuildingBodies.houseOutlineOn(saved, id) : null)),
+      // THE FIXTURES' AND CABINETS' SIZE MARKS (jb, 3 Dec 2026: "put the
+      // numbers for the vanities and cabinets and tub etc"), by the office's
+      // STANDARDS switches CABINET SIZES / FIXTURE SIZES the Model Space
+      // reads. A construction sheet's, as the door and window tags are.
+      sizeMarks: halfLevel || hologram ? null : forConstruction((() => {
+        const FL = window.DraftFenLabels;
+        const std = FL && profiles ? FL.normaliseFenStandards(
+          profiles.getActive('standards')?.content?.model?.fenestrationStandards) : null;
+        return { showFixtures: !std || std.fixtureSizes !== false, showCabinets: !std || std.cabinetSizes !== false };
+      })()),
       // null for a layer the table does not carry, which layerShows reads as
       // "draws" -- an untagged dimension from before this key existed, and a
       // profile that predates a layer being added, both keep drawing.
@@ -1652,7 +1676,9 @@ if (!window.DraftLayoutPlan) {
         ? window.DraftFootingOutline.footingOutline({
           walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies,
         }) : [],
-      wallEnv: { wallTypes: WALL_TYPES, solid: listing },
+      // isPrinting: the walls' centreline end dots are MODEL's editing
+      // marks and stay off the sheet (render-2d drawWallSeg2D).
+      wallEnv: { wallTypes: WALL_TYPES, solid: listing, isPrinting: true },
       floorEnv: {
         cornerMarks: false,
         surfaceOpeningsFor,
@@ -1681,12 +1707,19 @@ if (!window.DraftLayoutPlan) {
         treadRunIn: stairs.STAIR_TREAD_RUN_IN,
         layoutFor: stair => stairs.stairCurrentLayout(stair, stairLevels),
         partsFor: (stair, layout) => stairs.stairPlanParts(stair, layout),
+        // A landing that runs to the wall (jb, 4 Dec 2026), as MODEL draws it.
+        wallFitFor: (stair, parts) => (typeof stairs.stairPlanWallFit === 'function'
+          ? stairs.stairPlanWallFit(stair, parts, stairLevels, of('walls'), null, of('fenestrations')) : null),
         formatInchesOnly: fmt.formatInchesOnly,
         roleFor: stair => (stairRoles.get(stair) || 'own'),
         // THE Z BREAK where a DN flight and an UP flight stack (jb, 16 Nov
         // 2026) -- the same answer MODEL gives.
         breakFor: stair => (stairBreaks.get(stair) || null),
         coverFor: stair => (stairCovers.get(stair) || null),
+        // EACH FLIGHT'S WIDTH in inches (jb, 4 Dec 2026), on a construction
+        // sheet only: a listing is the buyer's plan.
+        widthMarks: Boolean(forConstruction(true)),
+        paperColor,
       } : null,
       stairs: of('stairs'),
       // WHICH STAIRS THIS SHEET SHOWS, AND HOW (Movie, 16 Oct; stair-geometry

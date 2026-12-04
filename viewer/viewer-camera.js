@@ -129,6 +129,19 @@
     return bestFace ? { face: bestFace, depth: best } : null;
   }
 
+  // The drone stays where it is and turns its nose to look at `p`: the
+  // turn pivot becomes p, dist the eye's distance to it. Used to bring the
+  // middle of the house back to the middle of the picture before a turn.
+  function aimAt(c, p) {
+    const e = eyeOf(c);
+    const dx = e.x - p.x, dy = e.y - p.y, dz = e.z - p.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (!(dist > 1e-6)) return c;
+    const yaw = Math.atan2(dx, dz) * 180 / Math.PI;
+    const pitch = Math.asin(Math.max(-1, Math.min(1, dy / dist))) * 180 / Math.PI;
+    return { ...c, target: { x: p.x, y: p.y, z: p.z }, yaw: (yaw + 360) % 360, pitch: clampPitch(pitch), dist };
+  }
+
   // Slide the target across the screen, in screen pixels at this distance.
   function pan(c, dxPx, dyPx, heightPx) {
     const b = basis(c);
@@ -168,5 +181,5 @@
     return cam;
   }
 
-  window.DraftViewerCamera = Object.freeze({ fit, frame, eyeOf, basis, orbit, zoom, zoomAt, rayDepth, rayHit, pan });
+  window.DraftViewerCamera = Object.freeze({ fit, frame, eyeOf, basis, orbit, zoom, zoomAt, rayDepth, rayHit, pan, aimAt });
 })();

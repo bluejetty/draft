@@ -26,6 +26,33 @@
   if (typeof window !== 'undefined' && window.top && window.top !== window) return;
 
   var path = location.pathname || '/';
+
+  // EACH PROJECT LINK IS ITS OWN PAGE (jb, 4 Dec 2026: "lets go count per
+  // project"). A /viewer/timber link arrives as /viewer/?project=timber
+  // (404.html), and the short address only goes back in the bar after the
+  // file has loaded -- long after this runs. Read as the bare pathname,
+  // every project and the empty viewer shared one /viewer/ count. So a
+  // project visit reports, and reads its count, as /viewer/NAME, with the
+  // name cleaned the way viewer/projects.js and the Worker clean it.
+  var projectName = function (raw) {
+    var n = String(raw || '').replace(/^\s+|\s+$/g, '').toLowerCase();
+    return /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(n) ? n : null;
+  };
+  var viewerAt = /^(.*\/viewer\/)(index\.html)?$/i.exec(path);
+  var asked = /[?&]project=([^&#]*)/.exec(location.search || '');
+  if (viewerAt && asked) {
+    var raw = asked[1].replace(/\+/g, ' ');
+    try { raw = decodeURIComponent(raw); } catch (e) { /* keep it as typed */ }
+    var named = projectName(raw);
+    if (named) path = viewerAt[1] + named;
+  } else {
+    // A server that rewrites /viewer/NAME straight to the viewer (Cloudflare
+    // Pages' _redirects) leaves the name in the path: same count, any case.
+    var direct = /^(.*\/viewer\/)([^\/.]+)\/?$/i.exec(path);
+    var directName = direct && projectName(direct[2]);
+    if (directName) path = direct[1] + directName;
+  }
+
   var base = 'https://' + SITE + '.goatcounter.com';
 
   // Report the hit: a plain image request, no third-party script runs here.

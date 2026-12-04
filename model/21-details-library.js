@@ -50,7 +50,7 @@
   // and so is OUTLINE (U), the autohouse's loop. Down and still in place on
   // the keypad (refreshToolAvailability), and a letter pressed for one says
   // why (pressToolKey).
-  const DETAIL_REFUSED_TOOLS = new Set(['cut', 'roomtag', 'outline']);
+  const DETAIL_REFUSED_TOOLS = new Set(['cut', 'roomtag', 'areatag', 'outline']);
   const detailsToolRefused = id => {
     if (!isDetailsFile()) return false;
     if (DETAIL_REFUSED_TOOLS.has(id)) return true;

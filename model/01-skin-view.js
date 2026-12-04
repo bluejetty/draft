@@ -115,6 +115,12 @@
   let elevLineStart = null;  // { u, e } -- a line half drawn
   let elevCursor = null;     // { u, e } -- the pointer, for the line's preview
   let elevSelected = null;   // the id of the mark Select is holding
+  // A WINDOW OR DOOR SIZE TAG HELD ON THE VIEW (jb, 4 Dec 2026): the
+  // opening's id, the tags' boxes off the last paint (cut-view drawSizeTag),
+  // and the drag in hand.
+  let elevTagSelected = null;
+  let elevTagPlates = [];
+  let elevTagDrag = null;
   // SHAPE AND DIMENSION ON THE VIEW, and the snap (jb, 14 Nov 2026). The
   // corners of a shape in hand; a dimension string's points, and whether
   // they are done and the next press places the string; what the hand has
@@ -853,13 +859,17 @@
   // fonts are the painter's own (render-2d.js drawRoomTag2D).
   // THE PAINTER'S OWN ENV, so the lines the box covers are the lines drawn:
   // the size as typed, and the AREA a shaped tag measures (Movie, 23 Oct).
+  const roomTagAreaLabel = sqFt => (metric()
+    ? `${(Math.round(sqFt * 0.09290304 * 10) / 10).toLocaleString('en-US')} m\u00b2`
+    : `${Math.round(sqFt).toLocaleString('en-US')} SQ FT`);
   const roomTagEnv = () => ({
     color: skin['draw-note'],
     fillColor: skin['surface-page'],
     areaFor: tag => tag.size || '',
-    areaLabel: sqFt => (metric()
-      ? `${(Math.round(sqFt * 0.09290304 * 10) / 10).toLocaleString('en-US')} m\u00b2`
-      : `${Math.round(sqFt).toLocaleString('en-US')} SQ FT`),
+    areaLabel: roomTagAreaLabel,
+    // A BUILDING AREA TAG's rows (jb, 3 Dec 2026), area-stamp.js.
+    stampCells: tag => (window.DraftAreaStamp
+      ? window.DraftAreaStamp.cells(tag, drawing, { metric: metric(), areaLabel: roomTagAreaLabel }) : []),
   });
   const roomTagBox = tag => {
     const R = window.DraftRender2D;

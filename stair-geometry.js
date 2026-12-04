@@ -619,6 +619,13 @@ if (!window.DraftStairGeometry) {
   // entirely below it lighter, and never one above it. UP / DN and the riser
   // tag only on the floors a stair serves.
   //
+  // NOT ANY MORE BELOW (jb, 4 Dec 2026: "the basement stairs are showing on
+  // the 2nd floor but we don't need to see that"): a floor shows only the
+  // stairs it serves -- its own going DN and the ones landing on it going
+  // UP. A stair wholly under it is not drawn at all. The half-level ghost
+  // (model/01-skin-view.js halfLevelPartner) still shows a split's other
+  // half-floor, stairs and all, which is a different rule.
+  //
   // A stair is filed on the floor it descends FROM (stairDescent above), and
   // lands on the floor under that in the ladder -- the lowest floor's lands
   // on the basement plan (level 1), which is not a floor of the ladder but
@@ -634,10 +641,7 @@ if (!window.DraftStairGeometry) {
     if (Number(stair.levelId) === Number(levelId)) return 'own';
     const landing = stairLandingLevelId(stair.levelId, floors);
     if (landing != null && landing === Number(levelId)) return 'lands';
-    const ladder = [BASEMENT_PLAN_ID, ...(floors || []).map(level => Number(level.id))];
-    const here = ladder.indexOf(Number(levelId)), top = ladder.indexOf(Number(stair.levelId));
-    if (here < 0 || top < 0) return null;
-    return top < here ? 'below' : null;
+    return null;
   };
   const stairsShownOn = (levelId, stairs, floors) => (Array.isArray(stairs) ? stairs : [])
     .map(stair => ({ stair, role: stairRoleOn(stair, levelId, floors) }))
@@ -1005,6 +1009,236 @@ if (!window.DraftStairGeometry) {
     return out;
   };
 
+  // ── A LANDING THAT RUNS TO THE WALL (jb, 4 Dec 2026, TIMBER's entry) ──
+  //
+  // "on the entry where the door is can you cut off the rail L shape in
+  // front of and behind the door. just leave the one going down and the
+  // short one for the 2 treads up" ... "take out the purple floor line and
+  // on the top tread going down bring the purple line of the top tread so
+  // the landing looks like it goes to the edge where the door is" ... "the
+  // sheathing of that landing will overlap the sill plate on the
+  // foundation". A landing edge with a wall alongside it, a little way off,
+  // is not an edge at all: the landing's floor runs out to the wall face.
+  // So that edge draws no floor line, the edges meeting it run on to the
+  // wall, and no handrail runs level along it -- the wall is the guard, and
+  // a handrail stops at a landing. Only the flights keep their rails.
+  //
+  // ONLY A LANDING WITH A DOOR ON IT (jb's pick, 4 Dec 2026): a door in a
+  // wall alongside one of its edges. Any other landing keeps its outline and
+  // its level rail as before.
+  //
+  // WHICH WALLS: a landing high in the descent stands in the stair's own
+  // storey, among its walls; one low in it stands in the storey below,
+  // among that level's (a basement's furring and foundation walls), whose
+  // faces sit further in.
+  const STAIR_LANDING_WALL_REACH_FT = 1.25;
+  const stairLandingWallSets = (stair, levels, walls, belowLevelId) => {
+    const floors = (levels && levels.floors) || [];
+    const idx = floors.findIndex(level => Number(level.id) === Number(stair.levelId));
+    const belowId = belowLevelId != null ? belowLevelId : idx > 0 ? floors[idx - 1].id : 1;
+    const on = id => (walls || []).filter(w => w && w.start && w.end && !w.bulge && Number(w.levelId) === Number(id));
+    return { own: on(stair.levelId).filter(w => (w.view || 'plan') === 'plan'), below: on(belowId) };
+  };
+  const landingWallThicknessFt = wall => {
+    try {
+      const WT = typeof window !== 'undefined' ? window.DraftWallTypes : null;
+      const t = WT && WT.wallThicknessFt ? Number(WT.wallThicknessFt(wall)) : NaN;
+      return t > 0 ? t : 5.5 / 12;
+    } catch (e) { return 5.5 / 12; }
+  };
+  const landingWallFaces = walls => {
+    const G = typeof window !== 'undefined' ? window.DraftGeometry2D : null;
+    if (G && typeof G.wallFaceLines === 'function') return G.wallFaceLines(walls, landingWallThicknessFt);
+    return walls.flatMap(w => {
+      const dx = w.end.x - w.start.x, dz = w.end.z - w.start.z, len = Math.hypot(dx, dz);
+      if (len < 1e-6) return [];
+      const n = { x: -dz / len, z: dx / len }, h = landingWallThicknessFt(w) / 2;
+      return [-h, h].map(o => ({ wall: w, a: { x: w.start.x + n.x * o, z: w.start.z + n.z * o },
+        b: { x: w.end.x + n.x * o, z: w.end.z + n.z * o } }));
+    });
+  };
+  const pointInPoly = (poly, p) => {
+    let hit = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i], b = poly[j];
+      if ((a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x) hit = !hit;
+    }
+    return hit;
+  };
+  // Each landing's edges with a wall face alongside: `{ i, a, b, out, gapFt }`
+  // -- edge i runs a -> b, `out` its outward normal, `gapFt` how far off the
+  // wall face stands. `walls` is stairLandingWallSets' answer, `doors` the
+  // drawing's fenestrations: a landing with no door alongside gets none.
+  const stairLandingWallEdges = (stair, parts, walls, doors) => {
+    const landings = parts && parts.landings && parts.landings.length ? parts.landings
+      : parts && parts.landing ? [parts.landing] : [];
+    if (!landings.length || !walls) return [];
+    const split = parts.split || {};
+    const total = (split.t1 || 0) + (split.midTreads || 0) + (split.t2 || 0);
+    const before = [split.t1 || 0, (split.t1 || 0) + (split.midTreads || 0)];
+    const faces = { own: null, below: null };
+    // A flight comes onto the landing over some edge: that edge is the
+    // flight's, never a wall's, whatever stands past the flight.
+    const runRects = [...(parts.runs || []), ...(parts.middle ? [parts.middle] : [])].map(run => {
+      const half = (Number(run.widthFt) || 3) / 2, d = run.dir, r = { x: -d.z, z: d.x };
+      const at = (u, v) => ({ x: run.start.x + d.x * u + r.x * v, z: run.start.z + d.z * u + r.z * v });
+      return [at(0, -half), at(run.lenFt, -half), at(run.lenFt, half), at(0, half)];
+    });
+    const facesOf = which => faces[which] || (faces[which] = landingWallFaces(walls[which] || []));
+    return landings.map((landing, k) => {
+      const poly = landing && Array.isArray(landing.poly) ? landing.poly : [];
+      if (poly.length < 3 || landing.flatIndex == null) return [];
+      const which = (before[Math.min(k, 1)] * 2 <= total) ? 'own' : 'below';
+      const fs = facesOf(which);
+      const out = [];
+      poly.forEach((a, i) => {
+        const b = poly[(i + 1) % poly.length];
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (len < 0.5) return;
+        const d = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+        let n = { x: -d.z, z: d.x };
+        const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+        if (pointInPoly(poly, { x: mid.x + n.x * 0.05, z: mid.z + n.z * 0.05 })) n = { x: -n.x, z: -n.z };
+        const past = { x: mid.x + n.x * 0.1, z: mid.z + n.z * 0.1 };
+        if (runRects.some(rect => pointInPoly(rect, past))) return;
+        let gap = null;
+        const by = [];
+        fs.forEach(f => {
+          const fx = f.b.x - f.a.x, fz = f.b.z - f.a.z, fl = Math.hypot(fx, fz);
+          if (fl < 1e-6 || Math.abs((fx * d.z - fz * d.x) / fl) > 0.09) return;
+          const g = (f.a.x - a.x) * n.x + (f.a.z - a.z) * n.z;
+          if (g < -0.05 || g > STAIR_LANDING_WALL_REACH_FT) return;
+          // Alongside: the face covers most of the edge.
+          const t0 = (f.a.x - a.x) * d.x + (f.a.z - a.z) * d.z, t1 = (f.b.x - a.x) * d.x + (f.b.z - a.z) * d.z;
+          const lap = Math.min(len, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1));
+          if (lap < len * 0.5) return;
+          if (gap == null || g < gap) gap = g;
+          if (f.wall && !by.includes(f.wall)) by.push(f.wall);
+        });
+        if (gap != null) out.push({ i, a, b, out: n, gapFt: Math.max(0, gap), walls: by });
+      });
+      // A door in one of those walls, its opening along that edge.
+      const doored = out.some(e => (doors || []).some(f => {
+        if (!f || f.type !== 'door' || !(f.width > 0)) return false;
+        const wall = e.walls.find(w => w.id === f.wallId);
+        if (!wall) return false;
+        const wl = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+        if (!(wl > 1e-6)) return false;
+        const off = Number(f.offset) || 0;
+        const c = { x: wall.start.x + (wall.end.x - wall.start.x) / wl * off, z: wall.start.z + (wall.end.z - wall.start.z) / wl * off };
+        const el = Math.hypot(e.b.x - e.a.x, e.b.z - e.a.z);
+        const t = ((c.x - e.a.x) * (e.b.x - e.a.x) + (c.z - e.a.z) * (e.b.z - e.a.z)) / el;
+        return t > -f.width / 2 && t < el + f.width / 2;
+      }));
+      return doored ? out : [];
+    });
+  };
+  // The landing's outline as the plan draws it: its edges against a wall
+  // left out, and every edge meeting one run on to the wall face. A list of
+  // segments [a, b].
+  const stairLandingOutline = (poly, wallEdges) => {
+    const against = new Map((wallEdges || []).map(e => [e.i, e]));
+    const n = poly.length;
+    const segs = [];
+    poly.forEach((a, i) => {
+      if (against.has(i)) return;
+      let p = a, q = poly[(i + 1) % n];
+      const len = Math.hypot(q.x - p.x, q.z - p.z);
+      if (len < 1e-9) return;
+      const d = { x: (q.x - p.x) / len, z: (q.z - p.z) / len };
+      // The edge before ends at p, the edge after starts at q.
+      const prev = against.get((i - 1 + n) % n), next = against.get((i + 1) % n);
+      const reach = (e, sign) => {
+        const along = (d.x * e.out.x + d.z * e.out.z) * sign;
+        return along > 0.5 ? e.gapFt / along : 0;
+      };
+      if (prev) { const r = reach(prev, -1); p = { x: p.x - d.x * r, z: p.z - d.z * r }; }
+      if (next) { const r = reach(next, 1); q = { x: q.x + d.x * r, z: q.z + d.z * r }; }
+      segs.push([p, q]);
+    });
+    return segs;
+  };
+  // The rails as drawn: each bar with the pieces over a landing that run
+  // along a landing edge against a wall taken out. A list of polylines.
+  const stairRailsOffWalls = (parts, wallEdges) => {
+    const rails = (parts && parts.rails) || [];
+    const landings = parts && parts.landings && parts.landings.length ? parts.landings
+      : parts && parts.landing ? [parts.landing] : [];
+    const edges = [];
+    (wallEdges || []).forEach((list, k) => (list || []).forEach(e => edges.push({ ...e, poly: landings[k].poly })));
+    if (!edges.length) return rails.map(r => r.slice());
+    const reach = STAIR_RAIL_INSET_FT + 0.1;
+    // Does a short stretch c -> e of a bar lie over a landing, along one of
+    // its edges against a wall?
+    const along = (c, e) => {
+      const m = { x: (c.x + e.x) / 2, z: (c.z + e.z) / 2 };
+      const len = Math.hypot(e.x - c.x, e.z - c.z);
+      if (len < 1e-9) return false;
+      const d = { x: (e.x - c.x) / len, z: (e.z - c.z) / len };
+      return edges.some(w => {
+        const wl = Math.hypot(w.b.x - w.a.x, w.b.z - w.a.z);
+        const wd = { x: (w.b.x - w.a.x) / wl, z: (w.b.z - w.a.z) / wl };
+        if (Math.abs(d.x * wd.z - d.z * wd.x) > 0.09) return false;
+        const off = (w.a.x - m.x) * w.out.x + (w.a.z - m.z) * w.out.z;   // inward of the edge
+        const t = (m.x - w.a.x) * wd.x + (m.z - w.a.z) * wd.z;
+        if (off < -0.02 || off > reach || t < -reach || t > wl + reach) return false;
+        // Over the landing itself: the bar stands its inset inside the edge.
+        return pointInPoly(w.poly, m);
+      });
+    };
+    const out = [];
+    rails.forEach(rail => {
+      let cur = null;
+      for (let i = 0; i + 1 < rail.length; i += 1) {
+        const a = rail[i], b = rail[i + 1];
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (len < 1e-9) continue;
+        // Cut where the landings' edges cross the bar, then keep by stretch.
+        const ts = [0, 1];
+        landings.forEach(l => (l.poly || []).forEach((p, j) => {
+          const q = l.poly[(j + 1) % l.poly.length];
+          const ex = q.x - p.x, ez = q.z - p.z, dx = b.x - a.x, dz = b.z - a.z;
+          const den = dx * ez - dz * ex;
+          if (Math.abs(den) < 1e-12) return;
+          const t = ((p.x - a.x) * ez - (p.z - a.z) * ex) / den;
+          const u = ((p.x - a.x) * dz - (p.z - a.z) * dx) / den;
+          if (t > 1e-6 && t < 1 - 1e-6 && u >= -1e-6 && u <= 1 + 1e-6) ts.push(t);
+        }));
+        ts.sort((m, n) => m - n);
+        for (let j = 0; j + 1 < ts.length; j += 1) {
+          if (ts[j + 1] - ts[j] < 1e-9) continue;
+          const c = { x: a.x + (b.x - a.x) * ts[j], z: a.z + (b.z - a.z) * ts[j] };
+          const e = { x: a.x + (b.x - a.x) * ts[j + 1], z: a.z + (b.z - a.z) * ts[j + 1] };
+          if (along(c, e)) { if (cur && cur.length > 1) out.push(cur); cur = null; continue; }
+          if (!cur) cur = [c];
+          const last = cur[cur.length - 1];
+          if (Math.hypot(last.x - c.x, last.z - c.z) > 1e-6) cur.push(c);
+          cur.push(e);
+        }
+      }
+      if (cur && cur.length > 1) out.push(cur);
+    });
+    // Collinear points left by the cuts are dropped.
+    return out.map(line => line.filter((p, i) => {
+      if (i === 0 || i === line.length - 1) return true;
+      const a = line[i - 1], b = line[i + 1];
+      return Math.abs((p.x - a.x) * (b.z - a.z) - (p.z - a.z) * (b.x - a.x)) > 1e-9;
+    }));
+  };
+
+  // The whole answer a plan paints from: the rails as drawn and each
+  // landing's outline (null for a landing with no wall alongside).
+  const stairPlanWallFit = (stair, parts, levels, walls, belowLevelId, doors) => {
+    const edges = stairLandingWallEdges(stair, parts, stairLandingWallSets(stair, levels, walls, belowLevelId), doors);
+    const landings = parts && parts.landings && parts.landings.length ? parts.landings
+      : parts && parts.landing ? [parts.landing] : [];
+    return {
+      edges,
+      rails: stairRailsOffWalls(parts, edges),
+      outlines: landings.map((l, k) => (edges[k] && edges[k].length ? stairLandingOutline(l.poly, edges[k]) : null)),
+    };
+  };
+
   window.DraftStairGeometry = Object.freeze({
     stairBreaksOn,
     stairCoversOn,
@@ -1047,6 +1281,12 @@ if (!window.DraftStairGeometry) {
     STAIR_LANDING_DRYWALL_IN,
     STAIR_U_GAP_IN,
     STAIR_RAIL_INSET_FT,
+    STAIR_LANDING_WALL_REACH_FT,
+    stairLandingWallSets,
+    stairLandingWallEdges,
+    stairLandingOutline,
+    stairRailsOffWalls,
+    stairPlanWallFit,
     STAIR_SHAPE_OPTIONS,
     STAIR_WINDER_OPTIONS,
   });

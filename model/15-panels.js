@@ -2122,6 +2122,7 @@
   // sits on the plan, and printed exactly as typed: "if they only put in 12
   // only show 12".
   const roomTagPropsNode = tag => {
+    if (tag.stamp) return areaTagPropsNode(tag);
     const box = document.createElement('div');
     const edit = change => {
       undoStack.push(brushUndoStep([tag]));
@@ -2210,6 +2211,153 @@
       box.append(how);
     }
     box.append(roomTagLookNode(tag));
+    // A ROOM TAG BECOMES A BUILDING AREA TAG (jb, 3 Dec 2026), model/08.
+    const kit = lookKit();
+    box.append(kit.title('TAG KIND'), kit.row(
+      kit.chip({ roomTagKind: 'room' }, 'ROOM TAG', true, () => {}),
+      kit.chip({ roomTagKind: 'area' }, 'BUILDING AREA TAG', false, () => writeRoomTagProps(tag, areaTagSwitch(tag, true)),
+        'MAIN FL, 2ND FL and TOTAL AREA in one tag, kept together at any scale. The area shape goes (UNDO brings it back).')));
+    return box;
+  };
+
+  // ── THE BUILDING AREA TAG'S PANEL (jb, 3 Dec 2026) ─────────────────────
+  // "start with default MAIN FL, 2nd FLOOR and TOTAL AREA ... allow the user
+  // to select the area as usual or optionally he can manually enter, and
+  // maybe for Total add it up for the user". Each row: its NAME, where its
+  // figure comes from (a level's FLOOR, a PICKed room tag or shape, TYPED
+  // only, or the TOTAL of the rows above), and a box to type a figure over
+  // it. + ROW for a 3RD FL and on. ARRANGE ("row of 3 or 4, column of 3 (or
+  // 4) and GRID 2 column 2 row") and JUSTIFY (nine points) lay the block out.
+  const areaTagPropsNode = tag => {
+    const AS = window.DraftAreaStamp;
+    const box = document.createElement('div');
+    const kit = lookKit();
+    const { title, chip, row } = kit;
+    const stamp = (AS && AS.normalise(tag.stamp)) || { arrange: 'column', rows: [] };
+    const write = next => writeRoomTagProps(tag, { stamp: next });
+    const withRows = rows => write({ ...stamp, rows });
+    const cells = AS ? AS.cells(tag, drawing, { metric: drawing?.units === 'metric', areaLabel: roomTagEnv().areaLabel }) : [];
+    const levels = [...(drawing?.levels || [])].sort((a, b) => (Number(b.elev) || 0) - (Number(a.elev) || 0));
+    const picks = AS ? AS.pickable(drawing) : [];
+    const label = roomTagEnv().areaLabel;
+    stamp.rows.forEach((r, i) => {
+      const line = document.createElement('div');
+      line.dataset.areaTagRow = String(i);
+      line.style.cssText = 'border-top:1px solid var(--edge-panel);padding:4px 0 2px;margin-top:4px';
+      const head = document.createElement('div');
+      head.className = 'props-title';
+      head.textContent = `ROW ${i + 1}${cells[i] ? ` \u2014 ${cells[i].value}` : ''}`;
+      line.append(head);
+      line.append(kit.field({ areaTagLabel: String(i) }, r.label, 'NAME, e.g. MAIN FL', input => {
+        const rows = stamp.rows.map((x, j) => (j === i ? { ...x, label: input.value.replace(/\s+/g, ' ').trim().toUpperCase() } : x));
+        withRows(rows);
+      }));
+      // WHERE THE FIGURE COMES FROM.
+      const select = document.createElement('select');
+      select.className = 'prop-field';
+      select.dataset.areaTagSource = String(i);
+      const option = (parent, value, text) => {
+        const o = document.createElement('option');
+        o.value = value; o.textContent = text;
+        parent.append(o);
+      };
+      const group = text => { const g = document.createElement('optgroup'); g.label = text; select.append(g); return g; };
+      const floors = group('FLOOR AREA OF A LEVEL');
+      levels.forEach(level => {
+        const sq = AS ? AS.levelSqFt(drawing, Number(level.id)) : null;
+        option(floors, `floor:${level.id}`, `${level.name || `LEVEL ${level.id}`}${sq ? ` (${label(sq)})` : ' (NO FLOOR DRAWN)'}`);
+      });
+      if (picks.length) {
+        const picked = group('PICK A ROOM TAG OR SHAPE AREA');
+        picks.forEach(p => option(picked, `pick:${p.ref}`, `${p.name}${p.level ? ` \u00b7 ${p.level}` : ''} (${label(p.sqFt)})`));
+      }
+      const other = group('OTHER');
+      option(other, 'typed', 'TYPED ONLY');
+      option(other, 'total', 'TOTAL OF THE ROWS ABOVE');
+      select.value = r.src === 'floor' ? `floor:${r.levelId}` : r.src === 'pick' ? `pick:${r.ref}` : r.src;
+      if (select.selectedIndex < 0) select.value = 'typed';
+      select.addEventListener('change', () => {
+        const v = select.value;
+        const base = { label: r.label, ...(r.text ? { text: r.text } : {}) };
+        const next = v.startsWith('floor:') ? { ...base, src: 'floor', levelId: Number(v.slice(6)) }
+          : v.startsWith('pick:') ? { ...base, src: 'pick', ref: v.slice(5) }
+            : { ...base, src: v };
+        withRows(stamp.rows.map((x, j) => (j === i ? next : x)));
+      });
+      line.append(select);
+      line.append(kit.field({ areaTagText: String(i) }, r.text || '',
+        r.src === 'total' ? 'TYPE A TOTAL, or leave blank to add up' : 'TYPE AN AREA, or leave blank to measure', input => {
+          const text = input.value.replace(/\s+/g, ' ').trim();
+          withRows(stamp.rows.map((x, j) => {
+            if (j !== i) return x;
+            const { text: _old, ...rest } = x;
+            return text ? { ...rest, text } : rest;
+          }));
+        }));
+      const tools = row(
+        chip({ areaTagUp: String(i) }, '\u2191', false, () => {
+          if (i === 0) return;
+          const rows = [...stamp.rows];
+          [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]];
+          withRows(rows);
+        }, 'Move this row up.'),
+        chip({ areaTagDown: String(i) }, '\u2193', false, () => {
+          if (i === stamp.rows.length - 1) return;
+          const rows = [...stamp.rows];
+          [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]];
+          withRows(rows);
+        }, 'Move this row down.'),
+        chip({ areaTagRemove: String(i) }, 'REMOVE', false, () => {
+          if (stamp.rows.length <= 1) { sayOnStrip('A BUILDING AREA TAG keeps one row at least -- DELETE takes the tag away.'); return; }
+          withRows(stamp.rows.filter((_, j) => j !== i));
+        }, 'Take this row out of the tag.'));
+      line.append(tools);
+      box.append(line);
+    });
+    box.append(row(chip({ areaTagAdd: '' }, '+ ROW', false, () => {
+      if (!AS || stamp.rows.length >= 12) return;
+      const rows = [...stamp.rows];
+      const at = rows.findIndex(x => x.src === 'total');
+      rows.splice(at < 0 ? rows.length : at, 0, AS.nextRow(stamp, drawing?.levels || []));
+      withRows(rows);
+    }, 'Add a row above the TOTAL: the next floor up, or a row to type.')));
+    box.append(title('ARRANGE'), row(...[['column', 'COLUMN'], ['row', 'ROW'], ['grid', 'GRID 2 WIDE']].map(([id, text]) =>
+      chip({ areaTagArrange: id }, text, stamp.arrange === id, () => write({ ...stamp, arrange: id })))));
+    box.append(roomTagJustifyNode(tag, kit, 'c'));
+    const look = document.createElement('div');
+    const rows = lookRows(look, kit, key => (tag[key] ?? null), patch => writeRoomTagProps(tag, patch), true,
+      { prefix: 'roomTag', noPointer: true });
+    rows.rotate();
+    look.append(title('BOX'), row(
+      chip({ roomTagOutline: '' }, 'BORDER', tag.outline === true, () => writeRoomTagProps(tag, { outline: tag.outline === true ? null : true }),
+        'A line round the tag.'),
+      chip({ roomTagFill: '' }, 'MASK', tag.fill === true, () => writeRoomTagProps(tag, { fill: tag.fill === true ? null : true }),
+        'A paper-coloured wash behind the tag, so it reads over lines and hatch.')));
+    box.append(look);
+    box.append(title('TAG KIND'), row(
+      chip({ roomTagKind: 'room' }, 'ROOM TAG', false, () => writeRoomTagProps(tag, areaTagSwitch(tag, false)),
+        'Back to a plain ROOM TAG.'),
+      chip({ roomTagKind: 'area' }, 'BUILDING AREA TAG', true, () => {})));
+    return box;
+  };
+  // JUSTIFY (jb, 3 Dec 2026: "will it have 9 little directions for the
+  // possible anchors (one in middle)"): which point of the tag's block sits
+  // on its point, so on a sheet at another scale the block grows away from
+  // it. A room tag with none sits as it always did.
+  const roomTagJustifyNode = (tag, kit, fallback) => {
+    const box = document.createElement('div');
+    const now = tag.anchor || fallback;
+    const grid = document.createElement('div');
+    grid.className = 'chip-row';
+    grid.style.display = 'grid';
+    grid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+    NOTE_NODE_CHIPS.forEach(([id, text]) => {
+      const b = kit.chip({ roomTagAnchor: id }, text, now === id, () => writeRoomTagProps(tag, { anchor: id }),
+        'This point of the tag stays on the plan when the scale changes.');
+      b.style.textAlign = 'center';
+      grid.append(b);
+    });
+    box.append(kit.title('JUSTIFY'), grid);
     return box;
   };
   // ── THE TAG'S LOOK (jb, 11 Nov 2026) ──────────────────────────────────
@@ -2255,6 +2403,7 @@
         ['dot', 'DOT', 'A filled dot where the pointer line meets the area, as a tag always drew.']].map(([id, label, tip]) =>
         chip({ roomTagEnd: id }, label, pointerOn && end === id, () => write({ end: id === 'dot' ? null : id }), tip))));
     const rows = lookRows(box, kit, read, write, true, { prefix: 'roomTag' });
+    box.append(roomTagJustifyNode(tag, kit, null));
     rows.rotate();
     box.append(title('BOX'), row(
       chip({ roomTagOutline: '' }, 'BORDER', tag.outline === true, () => write({ outline: tag.outline === true ? null : true }),
@@ -2958,6 +3107,78 @@
   // mark itself. The mark carries the same four fields (drawing-format
   // elevationMarks), cut-view paints them, and a chip is one UNDO as on the
   // plan. Its length is in the view's own feet.
+  // ── A WINDOW OR DOOR SIZE TAG ON THE VIEW (jb, 4 Dec 2026) ─────────────
+  //
+  // "allow the user to change the scale of the text and move the text (if it
+  // lands in bad spot)". One tag at a time (jb's pick on the card): TEXT
+  // [-] N% [+] in the dims' own steps, and TEXT BACK to the middle of the
+  // opening at the size it picks by itself. The record keeps `elevTag`
+  // (drawing-format.js); cut-view.js drawSizeTag reads it on every view and
+  // sheet.
+  const writeElevTag = (f, change) => {
+    const before = { ...f, ...(f.elevTag ? { elevTag: { ...f.elevTag } } : {}) };
+    const tag = { ...(f.elevTag || {}) };
+    change(tag);
+    if (!(Math.abs(Number(tag.along) || 0) > 1e-6)) delete tag.along;
+    if (!(Math.abs(Number(tag.up) || 0) > 1e-6)) delete tag.up;
+    if (!(Number(tag.size) > 0) || Math.abs(tag.size - 1) < 1e-6) delete tag.size;
+    if (Object.keys(tag).length) f.elevTag = tag; else delete f.elevTag;
+    undoStack.push({ kind: 'props', edits: [{ item: f, before }] });
+    markDirty();
+    showElevMarkProps();
+    paint();
+  };
+  const elevTagPropsNode = f => {
+    const box = document.createElement('div');
+    box.dataset.propPanel = 'elev-tag';
+    const title = document.createElement('div');
+    title.className = 'props-title';
+    title.textContent = 'TEXT';
+    box.append(title);
+    const row = document.createElement('div');
+    row.className = 'chip-row';
+    row.dataset.propRow = 'elev-tag-text';
+    const sizeNow = Number(f.elevTag?.size) > 0 ? Number(f.elevTag.size) : 1;
+    const step = by => {
+      const at = DIM_TEXT_SIZES.indexOf(sizeNow);
+      const near = at >= 0 ? at : DIM_TEXT_SIZES.reduce((best, s, i) =>
+        Math.abs(s - sizeNow) < Math.abs(DIM_TEXT_SIZES[best] - sizeNow) ? i : best, 0);
+      const i = Math.min(DIM_TEXT_SIZES.length - 1, Math.max(0, near + by));
+      // 100% IS AUTO: the 9 px tag, stepped down to 8 or 7 to fit.
+      writeElevTag(f, tag => { tag.size = DIM_TEXT_SIZES[i]; });
+    };
+    const less = document.createElement('button');
+    less.type = 'button'; less.className = 'sel-chip'; less.dataset.elevTagSize = '-1'; less.textContent = '\u2212';
+    less.title = 'Smaller text';
+    less.disabled = sizeNow <= DIM_TEXT_SIZES[0];
+    less.addEventListener('click', () => step(-1));
+    const shown = document.createElement('span');
+    shown.className = 'sel-help';
+    shown.dataset.elevTagSizeShown = '';
+    shown.textContent = f.elevTag?.size ? `${Math.round(sizeNow * 100)}%` : '100%';
+    shown.style.minWidth = '3.5em';
+    shown.style.textAlign = 'center';
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'sel-chip'; more.dataset.elevTagSize = '1'; more.textContent = '+';
+    more.title = 'Bigger text';
+    more.disabled = sizeNow >= DIM_TEXT_SIZES[DIM_TEXT_SIZES.length - 1];
+    more.addEventListener('click', () => step(1));
+    const back = document.createElement('button');
+    back.type = 'button'; back.className = 'sel-chip'; back.dataset.elevTagBack = ''; back.textContent = 'TEXT BACK';
+    back.title = 'Put the size back in the middle of the opening, at the size it picks by itself';
+    back.disabled = !f.elevTag;
+    back.addEventListener('click', () => writeElevTag(f, tag => { delete tag.along; delete tag.up; delete tag.size; }));
+    row.append(less, shown, more, back);
+    box.append(row);
+    const hint = document.createElement('div');
+    hint.className = 'sel-help';
+    hint.dataset.propRow = 'elev-tag-hint';
+    hint.textContent = f.elevTag && (f.elevTag.along || f.elevTag.up)
+      ? 'MOVED BY HAND: DRAG IT AGAIN, OR TEXT BACK. LAYOUT AND PRINTS FOLLOW.'
+      : 'DRAG THE SIZE TO MOVE IT. LAYOUT AND PRINTS FOLLOW.';
+    box.append(hint);
+    return box;
+  };
   const elevLinePropsNode = mark => linePropsNode([mark], {
     refresh: () => showElevMarkProps(),
     lengthOf: m => Math.hypot(m.b.u - m.a.u, m.b.e - m.a.e),
@@ -5733,7 +5954,7 @@
   };
   const SELECTION_PANELS = {
     roomtag: items => (items.length === 1
-      ? { title: 'ROOM TAG', node: roomTagPropsNode(items[0]) } : null),
+      ? { title: items[0].stamp ? 'BUILDING AREA TAG' : 'ROOM TAG', node: roomTagPropsNode(items[0]) } : null),
     // A SHAPE ON SITE CAN BE MADE THE PROPERTY LINE (jb, 29 Nov 2026), model/24.
     shape: items => {
       const node = shapePropsNode(items);
@@ -6021,6 +6242,14 @@
     // SHAPE panel, the one the left PROPERTIES box shows.
     const held = typeof activeCut === 'function' && activeCut() && elevSelected
       ? (drawing?.elevationMarks || []).find(m => m.id === elevSelected) : null;
+    const heldTag = typeof activeCut === 'function' && activeCut() && elevTagSelected
+      ? (drawing?.fenestrations || []).find(f => String(f.id) === String(elevTagSelected)) : null;
+    if (heldTag) {
+      objWin.dataset.objpropKind = 'elev-tag';
+      title.textContent = heldTag.type === 'door' ? 'DOOR SIZE' : 'WINDOW SIZE';
+      props.replaceChildren(elevTagPropsNode(heldTag));
+      return;
+    }
     if (held && (held.kind === 'line' || held.kind === 'shape')) {
       objWin.dataset.objpropKind = `elev-${held.kind}`;
       title.textContent = held.kind === 'line' ? 'LINE' : 'SHAPE';
@@ -7308,7 +7537,7 @@
     const { title, chip, row, field } = kit;
     const prefix = keys.prefix;
     const data = (name, value) => ({ [prefix + name]: value });
-    if (LS) {
+    if (LS && !keys.noPointer) {
       const styleNow = read('style') === undefined && picked ? undefined : (read('style') || 'solid');
       box.append(title('POINTER LINE'), row(...LS.STYLES.map(st =>
         chip(data('Style', st.id), st.name, styleNow === st.id, () => write({ style: st.id === 'solid' ? null : st.id })))));
