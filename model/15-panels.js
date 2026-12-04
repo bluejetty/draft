@@ -3961,6 +3961,14 @@
     if (refusal) { roof.points = was; return refusal; }
     return null;
   };
+  // Does edge i run on in line with the edge before or after it?
+  const roofEdgeInLineNext = (pts, i) => {
+    const n = pts.length;
+    const dirOf = k => { const a = pts[((k % n) + n) % n], b = pts[(((k + 1) % n) + n) % n]; const l = Math.hypot(b.x - a.x, b.z - a.z); return l > 1e-9 ? { x: (b.x - a.x) / l, z: (b.z - a.z) / l } : null; };
+    const me = dirOf(i);
+    if (!me) return false;
+    return [i - 1, i + 1].some(k => { const o = dirOf(k); return o && Math.abs(me.x * o.z - me.z * o.x) < 1e-6 && me.x * o.x + me.z * o.z > 0; });
+  };
   // A roof edge's wall line: the edge in by its own overhang (the same ring
   // the roof plan's inner gable stroke is drawn on).
   const roofWallLine = (roof, index) => {
@@ -3970,7 +3978,13 @@
     if (n < 3 || index == null || index >= n) return null;
     const overs = roofOverhangs(roof);
     const ring = overs.some(v => v > 0) ? G.offsetOutlineVariable(pts.map(pt => ({ x: pt.x, z: pt.z })), overs.map(v => -v)) : pts;
-    const a = ring[index], b = ring[(index + 1) % n];
+    let a = ring[index], b = ring[(index + 1) % n];
+    // A bust piece beside an in-line piece set back to a different depth:
+    // each stands square on its own line (no slant back to meet the other).
+    if (G.roofEdgeWallLine && roofEdgeInLineNext(pts, index)) {
+      const own = G.roofEdgeWallLine(pts, overs, index);
+      if (own) { a = own.a; b = own.b; }
+    }
     if (!a || !b || ![a.x, a.z, b.x, b.z].every(Number.isFinite)) return null;
     return { a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, over: overs[index] };
   };
