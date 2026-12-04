@@ -1000,10 +1000,10 @@ const MUTATIONS = [
     'layout-plan.js', c => c.replace('        ? [...stairRoles.keys()] : null,', '        ? null : null,')],
   ['the stair landing here is drawn going DN',
     'render-2d.js', c => c.replace("      const up = role === 'lands';", '      const up = false;')],
-  ['the stair under this floor keeps its walk line and tag',
-    'render-2d.js', c => c.replace("      if (role === 'below') { ctx.restore(); return; }\n", '')],
-  ['the stair under this floor is drawn at full weight',
-    'render-2d.js', c => c.replace("      if (role === 'below') ctx.globalAlpha *= STAIR_BELOW_ALPHA;\n", '')],
+  // RETIRED (4 Dec 2026): two painter mutants on the 'below' role. No sheet
+  // draws a stair under its floor any more (jb: "we don't need to see
+  // that"), so they change nothing here; proto/render-2d-harness.js still
+  // pins the painter's 'below' weight and tag directly.
   ['a stair under this floor (or above it) is shown again',
     'stair-geometry.js', c => c.replace("    return null;\n  };\n  const stairsShownOn", "    return 'below';\n  };\n  const stairsShownOn")],
   ['the landing floor is read as the stair\'s own',
