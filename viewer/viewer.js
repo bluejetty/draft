@@ -1129,6 +1129,13 @@
       if (e.origin !== location.origin || !e.data || e.data.type !== 'draft-viewer-drawing') return;
       try {
         loadDrawing(e.data.drawing, e.data.name || 'drawing');
+        // SAVE ONLINE in ROUGH-DRAFTER sent it (?share=NAME): its customer
+        // copy goes up beside the drawing (projects.js shareCopy).
+        const share = new URLSearchParams(location.search).get('share');
+        if (share && window.DraftViewerProjects) {
+          state.project = share;
+          window.DraftViewerProjects.shareCopy(share);
+        }
       } catch (err) {
         setStatus(`Could not build the drawing: ${err && err.message ? err.message : err}`, true);
         document.body.dataset.loaded = 'error';

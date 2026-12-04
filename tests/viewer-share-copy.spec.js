@@ -144,3 +144,79 @@ test('no code on the pad, or no password: nothing goes up', async ({ page: p }) 
   const after = env.PROJECTS.items.has('projects/timber/view') ? Buffer.from(env.PROJECTS.items.get('projects/timber/view').bytes).toString() : null;
   expect(after).toBe(before);
 });
+
+// The stand-in code's check, worked out here the way locked-copy.js does,
+// and trusted on every page of the context the moment the page defines
+// DraftLockedCopy (a new 3D tab has no time for a test to step in first).
+const crypto = require('crypto');
+const CHECK = crypto.pbkdf2Sync(CODE.toUpperCase(), 'rough-drafter pad code v1', 250000, 32, 'sha256').toString('hex');
+const trustEverywhere = ctx => ctx.addInitScript(check => {
+  let held;
+  Object.defineProperty(window, 'DraftLockedCopy', {
+    configurable: true,
+    get() { return held; },
+    set(v) { held = v; try { v.trust(check); } catch (e) { /* not yet */ } },
+  });
+}, CHECK);
+
+test('SAVE ONLINE in ROUGH-DRAFTER with the code on the pad puts the customer copy up too', async ({ browser }) => {
+  test.setTimeout(180000);
+  const h = require('./helpers');
+  const ctx = await browser.newContext();
+  await trustEverywhere(ctx);
+  const page = await ctx.newPage();
+  await realWorker(page);
+  await h.openEditor(page, { drawing: JSON.parse(ORIGINAL), bucket: 'model-drawing', url: '/MODEL.html', webgl: false });
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await page.evaluate(([pw, key, code]) => {
+    localStorage.setItem(key, pw);
+    DraftProfileManager.saveActive(DraftProfileManager.createPackage('settings', null, { model: { drafter: { name: 'TEST DRAFTER', email: 'drafter@example.com' } } }));
+  }, [PASSWORD, KEY_STORE, CODE]);
+  const tab = page.locator('#notes-tab');
+  if (await tab.getAttribute('aria-expanded') !== 'true') await tab.click();
+  await page.locator('[data-pad-tab="notes"]').click();
+  await page.locator('[data-notes-text]').fill(`3DBONES\n${CODE}`);
+  await tab.click();
+  await page.locator('#file-online').click();
+  const card = page.locator('#save-online');
+  await card.locator('[data-online-name]').fill('timber-two');
+  const [shared] = await Promise.all([ctx.waitForEvent('page'), card.locator('[data-online-save-go]').click()]);
+  await page.waitForFunction(() => document.body.dataset.savedOnline === 'timber-two');
+  await shared.waitForFunction(() => document.body.dataset.shared === 'timber-two', null, { timeout: 60000 });
+  await expect(card.locator('[data-online-said]')).toContainText('customer copy is going up');
+  const copy = Buffer.from(env.PROJECTS.items.get('projects/timber-two/view').bytes).toString();
+  expect(JSON.parse(copy).format).toBe('rough-3d');
+  // A customer's link: the 3D house, no drawing.
+  const other = await browser.newContext();
+  const q = await other.newPage();
+  await viewer(q, { query: '&project=timber-two' });
+  await q.waitForFunction(() => document.body.dataset.project === 'timber-two');
+  expect(await q.evaluate(() => !!DraftViewer.state.lockedFile)).toBe(true);
+  await other.close();
+  await ctx.close();
+});
+
+test('SAVE ONLINE with no code on the pad opens no 3D tab', async ({ browser }) => {
+  const h = require('./helpers');
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await realWorker(page);
+  await h.openEditor(page, { drawing: JSON.parse(ORIGINAL), bucket: 'model-drawing', url: '/MODEL.html', webgl: false });
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await page.evaluate(([pw, key]) => localStorage.setItem(key, pw), [PASSWORD, KEY_STORE]);
+  const tab = page.locator('#notes-tab');
+  if (await tab.getAttribute('aria-expanded') !== 'true') await tab.click();
+  await page.locator('[data-pad-tab="notes"]').click();
+  await page.locator('[data-notes-text]').fill('3DBONES');
+  await tab.click();
+  let opened = 0;
+  ctx.on('page', () => { opened += 1; });
+  await page.locator('#file-online').click();
+  await page.locator('#save-online [data-online-name]').fill('timber-three');
+  await page.locator('#save-online [data-online-save-go]').click();
+  await page.waitForFunction(() => document.body.dataset.savedOnline === 'timber-three');
+  await page.waitForTimeout(1500);
+  expect(opened).toBe(0);
+  expect(env.PROJECTS.items.has('projects/timber-three/view')).toBe(false);
+  await ctx.close();
+});
