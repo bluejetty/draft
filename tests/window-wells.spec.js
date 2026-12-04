@@ -90,6 +90,19 @@ test('WINDOW WELL: one click outside the wall by a window lands it on the window
   expect(w.topFt).toBeCloseTo(stack.grade + 2 / 12, 4);
   expect(w.tileFt).toBeCloseTo(stack.footingBottom + 2 / 12, 4);
   await shot(page, '1-basement-plan');
+  // NO GRAVEL ON PLAN (jb 4 Dec 2026): the well paints its walls, the drain
+  // circle and W.W. only, no stipple dots and no grey fill.
+  const marks = await page.evaluate(() => {
+    const c = document.createElement('canvas').getContext('2d');
+    let arcs = 0, fills = 0;
+    const arc = c.arc.bind(c), fill = c.fill.bind(c);
+    c.arc = (...a) => { arcs++; return arc(...a); };
+    c.fill = (...a) => { fills++; return fill(...a); };
+    window.ModelWindowWells.paint(c);
+    return { arcs, fills };
+  });
+  expect(marks.arcs).toBe(1); // the drain only
+  expect(marks.fills).toBe(3); // the three wood walls only
   // OBJ / PROP: wider, the depth follows the window.
   await expect(page.locator('[data-window-well-panel]')).toBeVisible();
   const width = page.locator('[data-window-well-field="width"] input');
