@@ -69,6 +69,9 @@ if (!window.DraftStairGeometry) {
   const STAIR_LANDING_MIN_FT = 3;      // 36" x 36" minimum CLEAR landing
   const STAIR_LANDING_DRYWALL_IN = 0.5; // finish allowance at a walled landing edge
   const STAIR_U_GAP_IN = 4.5;          // between U runs, for the rail or wall
+  // The most a drafter may open a U's flights apart (jb, 4 Dec 2026: "increase
+  // the stairs from 176 to bigger so they will fit"): 20'-0", was 96".
+  const STAIR_U_GAP_MAX_IN = 240;
   const STAIR_RAIL_INSET_FT = 0.25;    // bar 3" inside the stringer, 36" high throughout
   // Stair shapes: STRAIGHT is the default and the preferred stair -- the turned
   // shapes trade floor space for footprint. L turns 90 degrees over one landing
@@ -248,7 +251,7 @@ if (!window.DraftStairGeometry) {
     // drafter's own (`uGapIn`, written by the U landing's WIDTH box), or the
     // middle flight's run where that is more.
     const gapIn = Number(stair.uGapIn);
-    const gapFt = (Number.isFinite(gapIn) && gapIn >= 0 && gapIn <= 96 ? gapIn : STAIR_U_GAP_IN) / 12;
+    const gapFt = (Number.isFinite(gapIn) && gapIn >= 0 && gapIn <= STAIR_U_GAP_MAX_IN ? gapIn : STAIR_U_GAP_IN) / 12;
     const widthFt = Number(stair.widthFt) || 3;
     const sepFt = shape === 'U' ? Math.max(gapFt, midTreads * runStep) : 0;
     // THE LANDING, the stair's width and a little more (jb, 24 Nov 2026: "can
@@ -1280,6 +1283,7 @@ if (!window.DraftStairGeometry) {
     STAIR_LANDING_MIN_FT,
     STAIR_LANDING_DRYWALL_IN,
     STAIR_U_GAP_IN,
+    STAIR_U_GAP_MAX_IN,
     STAIR_RAIL_INSET_FT,
     STAIR_LANDING_WALL_REACH_FT,
     stairLandingWallSets,

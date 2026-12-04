@@ -1997,7 +1997,7 @@ if (!window.DraftDrawingFormat) {
         // the space between a U's flights. Written only when set.
         ...(['landExtraU', 'landExtraV'].reduce((o, k) => (stair?.[k] != null && Number(stair[k]) >= 0
           && Number(stair[k]) <= 48 ? { ...o, [k]: Number(stair[k]) } : o), {})),
-        ...(stair?.uGapIn != null && Number(stair.uGapIn) >= 0 && Number(stair.uGapIn) <= 96
+        ...(stair?.uGapIn != null && Number(stair.uGapIn) >= 0 && Number(stair.uGapIn) <= 240
           ? { uGapIn: Number(stair.uGapIn) } : {}),
         // EACH FLIGHT ITS OWN WIDTH (jb, 1 Dec 2026): inches per leg after
         // the top (an L's second flight; a U's middle and return flights),
@@ -2008,7 +2008,7 @@ if (!window.DraftDrawingFormat) {
             const v = stair.flightWidthIn[i];
             return i > 0 && v != null && Number(v) >= 24 && Number(v) <= 120 ? Number(v) : null;
           }) } : {}),
-        ...(stair?.upperLandExtraIn != null && Number(stair.upperLandExtraIn) >= 0 && Number(stair.upperLandExtraIn) <= 96
+        ...(stair?.upperLandExtraIn != null && Number(stair.upperLandExtraIn) >= 0 && Number(stair.upperLandExtraIn) <= 240
           ? { upperLandExtraIn: Number(stair.upperLandExtraIn) } : {}),
         // CHANGE BOTH FLIGHTS (jb, 25 Nov 2026): an edit to this flight is
         // matched on the flights stacked over and under it. Written only when
