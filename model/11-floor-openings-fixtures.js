@@ -3037,10 +3037,10 @@
     const along = Number(fixture.offset) || 0;
     const face = cornerFaceNear(wall, frame, along);
     if (face != null) {
-      const corner = along < face ? 1 : -1;
-      const offset = face - corner * half;
+      const turn = face > along ? 1 : -1;
+      const offset = face - turn * half;
       if (offset - half >= -0.01 && offset + half <= frame.len + 0.01) {
-        fixture.corner = corner;
+        fixture.corner = turn;
         fixture.offset = offset;
         return;
       }
