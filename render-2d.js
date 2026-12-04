@@ -2684,10 +2684,14 @@ if (!window.DraftRender2D) {
       const a1 = geo.tub ? geo.tubAlongEnd : geo.alongEnd;
       const P = (along, across) => toS(geo.frame.at(along, across));
       if (showFixtures && SIZE_MARKED_KINDS.has(fx.kind)) {
+        // AN APPLIANCE'S MARK ONLY SAYS, as a cabinet's does: MODEL's press
+        // on it would open a size box over a small piece's whole footprint
+        // when zoomed out, and the press meant to pick it never arrives.
+        const what = APPLIANCE_MARKED_KINDS.includes(fx.kind) ? 'appliance' : 'fixture';
         const label = WIDTH_ONLY_MARKED_KINDS.has(fx.kind)
           ? say(a1 - a0) : `${say(fx.depth)}X${say(a1 - a0)}`;
         if (fx.kind === 'tub' || (APPLIANCE_MARKED_KINDS.includes(fx.kind) && !FRONT_LEFT_MARKED_KINDS.includes(fx.kind))) {
-          draw(lineAt(geo, a0, a1, geo.frontOff, IN_PX), label, 'fixture', fx);
+          draw(lineAt(geo, a0, a1, geo.frontOff, IN_PX), label, what, fx);
         } else if (FRONT_LEFT_MARKED_KINDS.includes(fx.kind)) {
           // THE FRONT LEFT: a run along the front from the drafter's left
           // corner, as long as the mark and a little, with the mark on it.
@@ -2697,13 +2701,13 @@ if (!window.DraftRender2D) {
           const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
           const reach = Math.min(len, ctx.measureText(label).width + 8 * k);
           const end = { x: from.x + (to.x - from.x) / len * reach, y: from.y + (to.y - from.y) / len * reach };
-          draw([from, end], label, 'fixture', fx);
+          draw([from, end], label, what, fx);
         } else if (fx.kind === 'shower' || fx.kind === 'stall') {
           // INSIDE THE LIP (Movie, 25 Oct), just in from the pan's curb.
           const curb = geo.frontOff - (fx.side === -1 ? -1 : 1) * SHOWER_CURB_FT;
-          draw(lineAt(geo, a0, a1, curb, IN_PX), label, 'fixture', fx);
+          draw(lineAt(geo, a0, a1, curb, IN_PX), label, what, fx);
         } else {
-          draw(lineAt(geo, a0, a1, geo.frontOff, -OFF_PX), label, 'fixture', fx);
+          draw(lineAt(geo, a0, a1, geo.frontOff, -OFF_PX), label, what, fx);
         }
       }
       if (!showCabinets) return;
@@ -2718,10 +2722,8 @@ if (!window.DraftRender2D) {
         const [b0, b1] = bowls.spans[bowls.mark];
         draw(lineAt(geo, b0, b1, (geo.backOff + geo.frontOff) / 2, 0), say(a1 - a0), 'sink', fx);
       }
-      // THE UPPERS OVER IT, each run its own width, lighter -- not over an
-      // appliance that says its own width now: the same number twice, and
-      // over a fridge it sat on the REF.
-      const spans = showFixtures && APPLIANCE_MARKED_KINDS.includes(fx.kind) ? [] : upperSpans2D(fx, list, env);
+      // THE UPPERS OVER IT, each run its own width, lighter.
+      const spans = upperSpans2D(fx, list, env);
       if (spans.length) {
         const front = upperFrontOff2D(geo, fx);
         ctx.save();
