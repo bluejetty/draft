@@ -35,7 +35,7 @@ test('the EAVE WALL/BEAM panel carries the roof\'s SOFFIT box: -6 drops it, blan
   await page.mouse.click(...at(1.8, -6.5));
   await page.waitForTimeout(150);
   const box = page.locator('[data-roof-soffit] input');
-  await expect(box).toHaveAttribute('placeholder', 'AS DRAWN');
+  await expect(box).toHaveValue('0');
   await box.fill('-6');
   await box.press('Enter');
   await page.waitForTimeout(150);
@@ -60,7 +60,7 @@ test('the EAVE WALL/BEAM panel carries the roof\'s SOFFIT box: -6 drops it, blan
   expect(errors).toEqual([]);
 });
 
-test('3D: the porch ceiling and the eave soffit hang off the bottom of the fascia by the roof\'s SOFFIT', async ({ page }) => {
+test('3D: the porch ceiling hangs off the bottom of the fascia by the INSIDE SOFFIT; the outer soffits stay', async ({ page }) => {
   await page.goto('/viewer/index.html?painter=webgl');
   await page.waitForSelector('body[data-ready="1"]');
   const file = fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timber-eave-wall-3d.draft'), 'utf8');
@@ -72,13 +72,18 @@ test('3D: the porch ceiling and the eave soffit hang off the bottom of the fasci
     const ceil = faces.filter(f => f.canopySoffit && f.pts.every(p => p.x < -39.4 && p.x > -45.6));
     // The porch's front eave board (x -45.5), its foot.
     const board = faces.filter(f => f.kind === 'fascia' && f.pts.every(p => p.x <= -45.37 && p.x >= -45.51 && p.y > 7 && p.y < 11));
-    return { ceil: ceil.length ? ceil[0].pts[0].y : null, foot: Math.min(...board.flatMap(f => f.pts.map(p => p.y))) };
+    const rake = faces.filter(f => f.kind === 'soffit' && !f.canopySoffit && f.pts.every(p => p.x < -44 && p.z < -19 && p.y < 11));
+    return { rake: rake.length ? Math.min(...rake.flatMap(f => f.pts.map(p => p.y))) : null, ceil: ceil.length ? ceil[0].pts[0].y : null, foot: Math.min(...board.flatMap(f => f.pts.map(p => p.y))) };
   }), file);
-  // As drawn: the ceiling at the plate, above the board's foot.
-  expect(got[0].ceil).toBeGreaterThan(got[0].foot + 0.3);
-  // 0: at the board's foot; -12 a foot under it; 3 three inches up.
+  // Unset is 0 (jb, 5 Dec 2026: "bottom of fascia (as starting point
+  // default)"): at the board's foot, as 0 typed; -12 a foot under it; 3 up.
+  expect(got[0].ceil).toBeCloseTo(got[1].ceil, 6);
   const tuck = got[0].foot - got[1].ceil;
   expect(Math.abs(tuck)).toBeLessThan(0.05);
   expect(got[2].ceil).toBeCloseTo(got[1].ceil - 1, 3);
   expect(got[3].ceil).toBeCloseTo(got[1].ceil + 0.25, 3);
+  // The outer soffits (under the end gables' overhang) stay at the fascia
+  // bottom: "but not the outter ones that touch the fascia bottom edge".
+  expect(got[0].rake).not.toBeNull();
+  got.forEach(g => expect(g.rake).toBeCloseTo(got[0].rake, 6));
 });
