@@ -1948,7 +1948,21 @@
       const allHeld = allLevelsHeld(e);
       boxAllHeld = false;
       if (band.active) {
-        const raw = allHeld ? boxCatch(band.from, band.to, { all: true }) : enclosedBy(band.from, band.to);
+        // THE RECTANGLE choice on the SELECT key's pop-up (jb, 5 Dec 2026)
+        // is the WINDOW mode with the plain box's own CAD rule: left to
+        // right takes what it encloses, right to left what it crosses too,
+        // and a box over a roof's nodes and nothing whole picks those nodes.
+        const rect = selectionMode === 'window';
+        const crossing = rect && boxIsCrossing(band);
+        const raw = allHeld ? boxCatch(band.from, band.to, { crossing, all: true })
+          : crossing ? boxCatch(band.from, band.to, { crossing: true })
+          : enclosedBy(band.from, band.to);
+        const nodes = rect && !raw.length && !allHeld ? roofNodesInBox(band.from, band.to) : null;
+        if (nodes) {
+          pickRoofNodes(nodes.roof, nodes.list);
+          paint();
+          return;
+        }
         // Deduped by item. withGroup is the identity today (see its note), so
         // this is a straight copy -- kept as the shape it will need if the
         // whole-assembly question above is ever answered yes.

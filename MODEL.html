@@ -1088,6 +1088,31 @@
     <span>BUILDING AREA TAG</span>
   </button>
 </div>
+<!-- THE SELECT KEY'S POP-UP (jb, 5 Dec 2026: "when i scoll over the SELECT
+     'arrow' command button it will show a menu with a couple, a rectagle
+     select ... and the default arrow one as the 1st choice or if they just
+     use the main key"). ARROW is SELECT as it always was; RECTANGLE makes
+     every drag a select box, even one begun on a wall, so nothing is moved
+     (selectionMode 'window', model/14 the pop-up). -->
+<div id="select-pop" data-select-pop role="menu" hidden aria-label="Arrow select or rectangle select">
+  <button type="button" data-select-pop-choice="arrow" role="menuitem"
+    title="ARROW — click to pick; drag on empty sheet for a box, on a picked item to move it (S)">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M6 3v15l4-4 3 7 2.4-1-3-6.8H18z"></path>
+    </svg>
+    <span>ARROW</span>
+  </button>
+  <button type="button" data-select-pop-choice="rect" role="menuitem"
+    title="RECTANGLE — every drag is a select box, even over walls: left to right takes what is fully inside, right to left what it touches too. Ctrl or Shift for every level.">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" stroke-dasharray="3 2.4"></rect>
+      <path d="M13 11v8l2-2 1.6 3.4 1.3-.6-1.6-3.3H19z" stroke-width="1.2"></path>
+    </svg>
+    <span>RECTANGLE</span>
+  </button>
+</div>
 <!-- THE WALL KEY'S POP-UP (jb, 2 Dec 2026: "call it PONY WALL" -- "it
      could be a 2nd button when you scroll over WALL"). Hovering the key
      shows it beside the key, and so does a press on a tablet. WALL is the

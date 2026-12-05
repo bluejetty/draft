@@ -1038,6 +1038,11 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // tag holding the building's floor areas. Both place a room tag
             // (model/08), so no absence row moves.
             'ROOM TAG', 'BUILDING AREA TAG',
+            // THE SELECT KEY'S POP-UP (jb, 5 Dec 2026: "a rectagle select i
+            // will need. too and the default arrow one as the 1st choice"):
+            // ARROW is SELECT as it was, RECTANGLE the existing WINDOW mode
+            // (renamed), so no absence row moves.
+            'ARROW', 'RECTANGLE',
             // THE SINK CHIP'S POP-UP (jb, 27 Nov 2026): "one SINK button but
             // when user scolls over offers the 4 buttons". Each arms the
             // FIXTURE tool with that sink, as the chips they replaced did, so

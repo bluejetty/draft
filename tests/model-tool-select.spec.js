@@ -160,7 +160,7 @@ const armed = (page, attr) => page.locator(`[${attr}][aria-pressed="true"]`)
 test('three modes and the type filters, ITEMS and nothing lit to start', async ({ page }) => {
   await open(page);
   await expect(page.locator('[data-sel-mode]')).toHaveText(
-    ['ITEMS', 'WINDOW', 'ALL LEVELS']);
+    ['ITEMS', 'RECTANGLE', 'ALL LEVELS']);
   await expect(page.locator('[data-sel-filter]')).toHaveText(
     // DIM (Movie, 6 Oct): dimensions are picked, slid a row at a time, deleted.
     // NOTE (Movie, 10 Oct): notes are picked, moved, edited and deleted too.
@@ -183,9 +183,11 @@ test('the mode help says exactly what the old page says', async ({ page }) => {
     + 'or Shift (Cmd on a Mac) while dragging to SELECT ALL LEVELS.');
 
   await page.locator('[data-sel-mode="window"]').click();
+  // RECTANGLE since 5 Dec 2026 (jb): the SELECT key pop-up's second choice.
   await expect(help).toHaveText(
-    'Drag a blue box to select fully enclosed items on the current level. '
-    + 'Hold Ctrl or Shift (Cmd on a Mac) for every level.');
+    'RECTANGLE: every drag is a box, even one begun on a wall, so nothing moves. '
+    + 'Left to right a blue box of what it encloses, right to left a green box of what it '
+    + 'crosses. Hold Ctrl or Shift (Cmd on a Mac) for every level.');
 
   await page.locator('[data-sel-mode="window-all"]').click();
   await expect(help).toHaveText(
@@ -505,10 +507,16 @@ test('a window takes what it fully encloses, not what it crosses',
     //     canvas -- which is also a real thing about the page, not just this
     //     test: see RD-DOCUMENTS for what the column costs in drawing area.
     //
-    // So the drag runs bottom-right to top-left. Same box, same rule.
-    await dragBox(page, [6, 6], [-12, -6]);
+    // So the drag ran bottom-right to top-left. Since 5 Dec 2026 (jb's
+    // RECTANGLE, the SELECT key pop-up's second choice) right to left is the
+    // crossing box, as in ITEMS, so the box now runs left to right out past
+    // the EAST wall instead, where the canvas is clear. Same rule.
+    await dragBox(page, [-6, -6], [11.5, 6]);
     expect(await selCount(page),
-      'the probe line is enclosed; the west wall is only crossed').toBe(1);
+      'the probe line is enclosed; the east wall is only crossed').toBe(1);
+    // And right to left the same box takes the wall it crosses too.
+    await dragBox(page, [11.5, 6], [-6, -6]);
+    expect(await selCount(page), 'right to left: the crossed east wall comes too').toBe(2);
   });
 
 test('one end of a wall inside the box is not enough', async ({ page }) => {
@@ -520,14 +528,15 @@ test('one end of a wall inside the box is not enough', async ({ page }) => {
   await open(page);
   await page.locator('[data-sel-mode="window"]').click();
 
-  // The stub runs (-8,-7) to (-2,-7). This box holds the first end only.
-  await dragBox(page, [-5, -5], [-10, -9]);
+  // The stub runs (-8,-7) to (-2,-7). This box holds the east end only,
+  // dragged left to right: RECTANGLE's right-to-left box crosses (5 Dec 2026).
+  await dragBox(page, [-5, -9], [0, -5]);
   expect(await selCount(page),
     'one end in, one end out: the wall stays behind').toBe(0);
 
   // And the whole stub does come, or "takes nothing" would satisfy the line
   // above just as well.
-  await dragBox(page, [0, -5], [-10, -9]);
+  await dragBox(page, [-9, -9], [0, -5]);
   expect(await selCount(page), 'both ends in: the wall comes').toBe(1);
 });
 
