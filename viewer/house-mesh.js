@@ -3389,6 +3389,7 @@
     const steps = Math.min(400, Math.floor(len));
     for (let k = 1; k < steps; k += 1) addT(k / steps);
     const NUDGE = 0.02;
+    const END_SLOP = 0.05;
     const sorted = [...ts].sort((x, y) => x - y);
     const runs = [];
     let run = [];
@@ -3396,7 +3397,18 @@
       // A hair in from each end too, so an end on a corner still reads.
       const tAt = Math.min(1 - 1e-4, Math.max(1e-4, t));
       const p = { x: a.x + dx * tAt + inward.x * NUDGE, z: a.z + dz * tAt + inward.z * NUDGE };
-      const rise = G.roofRiseAt(roof, p, list);
+      let rise = G.roofRiseAt(roof, p, list);
+      // A CORNER A HAIR OFF ITS SOLVED FACE (jb, 4 Dec 2026, TIMBER's porch:
+      // "the gables and fascias are looking funny in 3D"). A corner moved
+      // and moved back can sit a few thousandths of a foot outside the
+      // squared face the roof is solved as. The end then read as off the
+      // roof, and the board and wall began at the next foot along: a foot
+      // of fascia missing at the corner and a wall stepped short of it.
+      // Within END_SLOP of an end the surface is read that far in instead.
+      if (rise == null && (t < END_SLOP / len || t > 1 - END_SLOP / len)) {
+        const tIn = t < 0.5 ? END_SLOP / len : 1 - END_SLOP / len;
+        rise = G.roofRiseAt(roof, { x: a.x + dx * tIn + inward.x * NUDGE, z: a.z + dz * tIn + inward.z * NUDGE }, list);
+      }
       const p0 = { x: a.x + dx * tAt, z: a.z + dz * tAt };
       if (rise == null || !Number.isFinite(rise) || (keep && !keep(p0, eave + rise))) {
         if (run.length > 1) runs.push(run);
@@ -3591,6 +3603,36 @@
         const hl = Math.hypot(nn.x, nn.z) || 1;
         f.tex = { ax: { x: -nn.z / hl, z: nn.x / hl }, ox: 0, oz: 0 };
       }
+    };
+    // An edge's wall line set in from the roof edge (a gable with its wall
+    // on at its set back, an eave with its EAVE WALL/BEAM on at that wall's
+    // set back), or null where no wall stands under it.
+    const wallLineOf = k0 => {
+      const k = ((k0 % n) + n) % n;
+      const kind = edges[k] || 'eave';
+      let over = null;
+      if (kind === 'eave' && G.roofEaveWallOn && G.roofEaveWallOn(roof, k)) over = G.roofEaveWallBackFt(roof, k);
+      else if (kind === 'gable' && !(G.roofGableOpen && G.roofGableOpen(roof, k))) {
+        over = Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[k]))
+          ? Number(roof.edgeOverhang[k]) : Number(roof.overhang) || 0;
+      }
+      if (over == null) return null;
+      const a = pts[k], b = pts[(k + 1) % n];
+      const l = Math.hypot(b.x - a.x, b.z - a.z);
+      if (!(l > 1e-6)) return null;
+      const inw = { x: -(b.z - a.z) / l * sign, z: (b.x - a.x) / l * sign };
+      return { a: { x: a.x + inw.x * over, z: a.z + inw.z * over }, d: { x: (b.x - a.x) / l, z: (b.z - a.z) / l }, eaveWall: kind === 'eave' };
+    };
+    // Where wall i's line (wa to wb) meets its neighbour j's wall line, as t
+    // along wa..wb, at a corner where either is an EAVE WALL/BEAM; else null.
+    const eaveWallMeet = (i, j, wa, wb) => {
+      const me = wallLineOf(i), them = wallLineOf(j);
+      if (!me || !them || !(me.eaveWall || them.eaveWall)) return null;
+      const dx = wb.x - wa.x, dz = wb.z - wa.z;
+      const den = dx * them.d.z - dz * them.d.x;
+      if (Math.abs(den) < 1e-9) return null;
+      const t = ((them.a.x - wa.x) * them.d.z - (them.a.z - wa.z) * them.d.x) / den;
+      return t > -0.5 && t < 1.5 ? t : null;
     };
     for (let i = 0; i < n; i += 1) {
       const kind = edges[i] || 'eave';
@@ -4093,7 +4135,16 @@
         // so its end never lies in the board's face (the porch's gable showed
         // there as a little square).
         const inBoard = (k, end) => (isEave(k) && !soffitAt(k) && !PRINT && outsideAt(end) ? (FASCIA_THICK_FT + SOFFIT_TUCK_FT) / len : 0);
-        const st = clipStations(st0, boxLo ? tLo : inBoard(i - 1, 0), boxHi ? tHi : 1 - inBoard(i + 1, 1));
+        // AN EAVE WALL/BEAM MEETS ITS GABLES ON THEIR WALL LINES (jb, 4 Dec
+        // 2026, TIMBER's porch: "the gables and fascias are looking funny in
+        // 3D"). The eave wall ran on to the roof's corners through the
+        // gables' overhang and the gables ran on past it to the fascia, so
+        // each stuck out past the other's face in a step. As the elevations
+        // draw them, each now ends at the other's outside face: one square
+        // corner.
+        const meetLo = eaveWallMeet(i, i - 1, wa, wb), meetHi = eaveWallMeet(i, i + 1, wa, wb);
+        const st = clipStations(st0, meetLo != null ? meetLo : boxLo ? tLo : inBoard(i - 1, 0),
+          meetHi != null ? meetHi : boxHi ? tHi : 1 - inBoard(i + 1, 1));
         openPieces(st).forEach(run => {
           if (!run.some(s => s.top > s.foot + 0.6)) return;   // nothing to fill under a near-flat run
           const ring = tidyRing(ringOf(run), len).map(q => wat(q.t, q.y));
