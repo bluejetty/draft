@@ -3419,6 +3419,8 @@ if (!window.DraftDrawingFormat) {
         ...(Object.keys(hologram).length ? { hologram } : {}),
         ...(layersOff.length ? { layersOff } : {}),
         ...(hologramsOff.length ? { hologramsOff } : {}),
+        // THE TITLE / SCALE LINE JUSTIFIED (jb, 5 Dec 2026): absent = centred.
+        ...(viewport?.titleAlign === 'left' || viewport?.titleAlign === 'right' ? { titleAlign: viewport.titleAlign } : {}),
         ...(sourceId ? { source: sourceId } : {}) };
       if (kind === 'plan') {
         const viewportLevelId = levelId(viewport?.levelId, levelIds);

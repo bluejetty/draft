@@ -1320,6 +1320,12 @@ const PRINT_PX_PER_IN = 72;
 // box was a flat 4px and moved for the same reason.
 const VIEWPORT_TITLE_IN = 0.14;
 const VIEWPORT_TITLE_GAP_IN = 4 / PRINT_PX_PER_IN;
+// THE TITLE / SCALE LINE JUSTIFIED (jb, 5 Dec 2026: "right click on a
+// viewport and add a section for justification for the title/scale LEFT /
+// CENTER / RIGHT"). Under the window, centred when not set, as before; LEFT
+// and RIGHT line up with the window's own edges.
+const titleAlignOf = viewport => (viewport.titleAlign === 'left' || viewport.titleAlign === 'right' ? viewport.titleAlign : 'center');
+const titleXOf = (align, px) => (align === 'left' ? px.x : align === 'right' ? px.x + px.w : px.x + px.w / 2);
 // The move band along a viewport's border, in screen pixels either side of
 // the line; inside it the drag MOVES the window, inside the body it PANS the
 // drawing (jb, 10 Nov). A finger gets a wider band than a mouse.
@@ -4049,10 +4055,11 @@ class Component extends PageLogic {
       const scale = isSchedule(viewport) || isView3d(viewport) ? null : { label: scaleLabelOf(viewport.pif) };
       ctx.fillStyle = '#1d1f20';
       ctx.font = `600 ${zoom * VIEWPORT_TITLE_IN}px 'Barlow Condensed', sans-serif`;
-      ctx.textAlign = 'center';
+      const align = titleAlignOf(viewport);
+      ctx.textAlign = align;
       ctx.textBaseline = 'top';
       ctx.fillText(`${this._viewportTitle(viewport)}${scale ? `  \u00b7  ${scale.label}` : ''}`,
-        px.x + px.w / 2, px.y + px.h + zoom * VIEWPORT_TITLE_GAP_IN);
+        titleXOf(align, px), px.y + px.h + zoom * VIEWPORT_TITLE_GAP_IN);
       return;
     }
     // The frame is desk furniture, not ink: faint always, blue when selected.
@@ -4119,11 +4126,12 @@ class Component extends PageLogic {
     const scale = isSchedule(viewport) || isView3d(viewport) ? null : { label: scaleLabelOf(viewport.pif) };
     ctx.fillStyle = selected ? '#5980a6' : 'rgba(29,31,32,0.45)';
     ctx.font = `600 ${zoom * VIEWPORT_TITLE_IN}px 'Barlow Condensed', sans-serif`;
-    ctx.textAlign = 'center';
+    const align = titleAlignOf(viewport);
+    ctx.textAlign = align;
     ctx.textBaseline = 'top';
     ctx.fillText(
       `${this._viewportTitle(viewport)}${scale ? `  ·  ${scale.label}` : ''}`,
-      px.x + px.w / 2, px.y + px.h + zoom * VIEWPORT_TITLE_GAP_IN,
+      titleXOf(align, px), px.y + px.h + zoom * VIEWPORT_TITLE_GAP_IN,
     );
   }
 
@@ -4324,6 +4332,15 @@ class Component extends PageLogic {
         width: r.wIn * zoom, height: r.hIn * zoom },
     });
     if (camera) this._setView3dCamera(id, camera);
+  }
+
+  _setTitleAlign(id, align) {
+    const viewports = this.state.viewports.map(v => {
+      if (v.id !== id) return v;
+      const { titleAlign: _old, ...rest } = v;
+      return align === 'left' || align === 'right' ? { ...rest, titleAlign: align } : rest;
+    });
+    this.setState({ viewports }, () => { this._persistLayout(); this._draw(); });
   }
 
   _setView3dCamera(id, camera) {
@@ -4961,6 +4978,15 @@ class Component extends PageLogic {
       { key: 'fit-window', label: 'FIT WINDOW', on: Boolean(viewport.crop),
         title: viewport.crop ? 'Put the window back to fit its drawing' : 'The window already fits its drawing',
         run: () => this._fitSelectedWindow() },
+      ...(isLibDetail(viewport) || isAreaTag(viewport) ? [] : [
+        { rule: true },
+        { head: 'TITLE / SCALE' },
+        ...[['left', 'LEFT'], ['center', 'CENTER'], ['right', 'RIGHT']].map(([align, word]) => ({
+          key: `title-${align}`, label: `${titleAlignOf(viewport) === align ? '\u2713 ' : ''}${word}`, on: true,
+          title: `The title and scale line under this viewport at the ${word.toLowerCase()}, printed too`,
+          run: () => this._setTitleAlign(id, align),
+        })),
+      ]),
       { rule: true },
       { key: 'copy', label: 'COPY', on: true, title: 'Copy this viewport (Ctrl+C)', run: () => this._copySelectedViewport() },
       { key: 'paste', label: 'PASTE', on: Boolean(this._viewportClipboard),
@@ -4998,6 +5024,13 @@ class Component extends PageLogic {
         const rule = document.createElement('div');
         rule.className = 'lay-context-rule';
         menu.append(rule);
+        return;
+      }
+      if (item.head) {
+        const head = document.createElement('div');
+        head.className = 'lay-context-head';
+        head.textContent = item.head;
+        menu.append(head);
         return;
       }
       const button = document.createElement('button');
