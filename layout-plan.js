@@ -165,7 +165,9 @@ if (!window.DraftLayoutPlan) {
   // `dims: false` leaves the dimensions out, for a sheet that draws none: the
   // REAL ESTATE listing (jb, 3 Dec 2026). A stray hand dimension a hundred
   // feet off the house shrank the listing's MAIN FL to a smudge.
-  function planBounds(saved, levelId, { floorBelow: withBelow = true, dims = true } = {}) {
+  // `stamps: false` leaves the BUILDING AREA TAGs out, for the listing that
+  // does not draw them in its plans (jb, 5 Dec 2026).
+  function planBounds(saved, levelId, { floorBelow: withBelow = true, dims = true, stamps = true } = {}) {
     // A FULL FLOOR'S FRAME TAKES IN ITS HALF-FLOOR, drawn on the same sheet.
     const half = halfLevelUnder(levelId);
     const box = wallBounds(planWalls(saved, levelId)
@@ -218,6 +220,7 @@ if (!window.DraftLayoutPlan) {
     // JUSTIFY point may be a corner: room enough round it for the rows.
     const STAMP_ROOM_FT = 9;
     onLevel('roomTags').forEach(tag => {
+      if (tag.stamp && !stamps) return;
       const room = tag.stamp ? STAMP_ROOM_FT : TAG_ROOM_FT;
       if (tag.at) [-1, 1].forEach(sx => [-1, 1].forEach(sz =>
         eat({ x: num(tag.at.x) + sx * room, z: num(tag.at.z) + sz * room })));
@@ -1920,7 +1923,11 @@ if (!window.DraftLayoutPlan) {
       // 1 Oct: "the 2nd line will be only for REAL ESTATE LAYOUTS").
       // Printing, so no UNDER MIN nag reaches paper.
       roomTagEnv: unless(roomTagEnv(saved, env.inkScale)),
-      roomTags: only(of('roomTags')),
+      // NO BUILDING AREA TAG IN A LISTING'S PLANS (jb, 5 Dec 2026: "don't
+      // show the Building areas on the real estate plans in the viewports,
+      // we'll just use the 'special' Building area tag"): the sheet prints
+      // its own copy of the rows as an item of its own.
+      roomTags: only(of('roomTags')).filter(tag => !(listing && tag?.stamp)),
       noteEnv: hologram ? null : unless({ color: '#1d1f20', fillColor: paperColor, inkScale: env.inkScale }),
     });
     return true;

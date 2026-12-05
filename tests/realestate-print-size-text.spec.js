@@ -21,6 +21,9 @@ HOUSE.nextRoomTagId = 3;
 HOUSE.realEstatePlan = { v: 2, paper: 'letter-land', nextId: 9, items: [
   { id: 'plan-3', kind: 'plan', levelId: 3, pif: 0.125, label: 'MAIN FL', on: true, x: 0.5, y: 0.5, w: 7, h: 5, look: { x: -20, z: -10 } },
   { id: 'areas', kind: 'areas', label: 'FLOOR AREAS', on: true, x: 7.7, y: 0.5, w: 2.8, h: 2 },
+  // The BUILDING AREA TAG prints as the sheet's own item now (jb, 5 Dec
+  // 2026), not in the plan window.
+  { id: 'stamp', kind: 'areatag', label: 'BUILDING AREAS', on: true, x: 7.7, y: 3, w: 1.2, h: 1 },
 ] };
 
 async function openSheet(page) {
