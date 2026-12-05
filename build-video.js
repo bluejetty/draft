@@ -775,6 +775,9 @@
 
     let typing = null;
     let lastLine = '';
+    // WHAT DID NOT LAND: a button no longer found, a plan press over
+    // something other than the plan. Kept on last() for the tests.
+    const misses = [];
     const total = rec.events.length;
     for (let i = 0; i < total && !stopped && !left; i += 1) {
       const ev = rec.events[i];
@@ -848,13 +851,16 @@
           const x = r.left + p.x;
           const y = r.top + p.y;
           const target = doc.elementFromPoint(x, y) || host.canvas;
+          if (target !== host.canvas && ev.e === 'pd' && misses.length < 40) {
+            misses.push({ i, e: ev.e, over: target.id || target.className || target.tagName });
+          }
           cursor.style.left = `${x}px`;
           cursor.style.top = `${y}px`;
           fire(win, target, ev, x, y);
           if (ev.e === 'pd') ring(x, y);
         } else if (ev.el) {
           const el = findElement(doc, ev.el);
-          if (!el) continue;
+          if (!el) { if (misses.length < 40) misses.push({ i, e: ev.e, missing: ev.el.l || ev.el.p }); continue; }
           // A LINK TO ANOTHER PAGE is not followed: the replay stays on MODEL.
           const link = el.closest('a[href]');
           if (link && !/^(#|javascript:)/i.test(link.getAttribute('href') || '')) {
@@ -917,7 +923,7 @@
     let walls = null;
     try { final = host.counts(); walls = host.wallEnds(); } catch { final = null; }
     cleanup();
-    lastVideo = { name, size: blob.size, type: blob.type, stoppedEarly: stopped || left, final, walls, spoken: [...clips.keys()].length };
+    lastVideo = { name, size: blob.size, type: blob.type, stoppedEarly: stopped || left, final, walls, misses, spoken: [...clips.keys()].length };
     card.hidden = false;
     paintToll();
     say(`${stopped || left ? 'Stopped early. The video so far' : 'Done. The video'} is saved as "${name}" `

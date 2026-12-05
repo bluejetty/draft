@@ -124,8 +124,9 @@ test('a drive-thru garage order replays: DRAW GARAGE is kept across the BONEYARD
   await page.locator('[data-bv-go]').click();
   await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last()), { timeout: 90000 }).not.toBeNull();
   const last = await page.evaluate(() => window.DraftBuildVideo.last());
+  expect(last.misses, 'every press landed where it was made').toEqual([]);
   expect(last.stoppedEarly, 'the replay ran to the end').toBe(false);
-  expect(last.final.walls, 'the garage and the wall after it').toBe(5);
+  expect(last.final.walls, `the garage and the wall after it; missed: ${JSON.stringify(last.misses)}`).toBe(5);
   expect(last.walls).toEqual(ends);
   const said = await page.evaluate(() => window.__said);
   expect(said.some(l => /^draw garage$/i.test(l)), 'DRAW GARAGE is pressed and said').toBe(true);
