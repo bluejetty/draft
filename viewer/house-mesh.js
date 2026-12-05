@@ -1854,6 +1854,31 @@
       });
       return spans.sort((p, q) => p.t0 - q.t0);
     };
+    // A ROOF EDGE UP AGAINST A WALL (jb, 5 Dec 2026, TIMBER's entry porch:
+    // "when the roof is against the wlal can we not have the fasica boards
+    // on that side (against walls)"). True where, just outside the edge (a
+    // couple of inches out) at a quarter, half and three quarters along, a
+    // drawn wall stands whose height reaches past the board (yLo..yHi).
+    const againstWall = (a, b, inward, yLo, yHi, open = false) => {
+      if (PRINT) return false;
+      const rings = [];
+      env.walls().forEach(wall => {
+        if (!wall || !wall.start || !wall.end || (wall.view || 'plan') !== 'plan') return;
+        const storey = levelById[wall.levelId];
+        if (!storey || !(storey.floorTop < yHi) || !(storey.wallTop > yLo)) return;
+        const ring = wallFootprint(wall, wallThick(wall));
+        if (ring) rings.push(ring);
+      });
+      if (!rings.length) return false;
+      const hit = t => {
+        const p = { x: a.x + (b.x - a.x) * t - inward.x * 0.15, z: a.z + (b.z - a.z) * t - inward.z * 0.15 };
+        return rings.some(r => inRing(p, r));
+      };
+      // An open side (GABLE WALL OFF) in a notch round a wall: touching the
+      // wall anywhere along it is enough; it is a notch's side, not an eave.
+      if (open) return [0.1, 0.3, 0.5, 0.7, 0.9].some(hit);
+      return [0.25, 0.5, 0.75].every(hit);
+    };
     // Where a gable wall stands out past the wall below (cut-view.js
     // gableSoffitSpans), shared with the elevation's light line.
     // ── A ROOF STANDING MOSTLY OUT PAST THE BUILDING: ITS CEILING ─────────
@@ -1895,7 +1920,7 @@
       if (item && canopyOf(item)) return [];   // the canopy's ceiling closes it
       return CV.gableSoffitSpans ? CV.gableSoffitSpans(env, stack, roof, i) : [];
     };
-    solved.forEach(item => dressRoof(item, solved, G, faces, counts, gableWear, gableSoffits, canopyOf(item), wearsUnderEave));
+    solved.forEach(item => dressRoof(item, solved, G, faces, counts, gableWear, gableSoffits, canopyOf(item), wearsUnderEave, againstWall));
     mark(roofFrom, 'roof');
 
     // ── BEAMS AND POSTS ──────────────────────────────────────────────────
@@ -3546,7 +3571,7 @@
       return { x: P.p.x + P.d.x * u, z: P.p.z + P.d.z * u };
     });
   };
-  function dressRoof(item, solved, G, out, counts, gableWear, gableSoffits, canopy, wearsUnderEave) {
+  function dressRoof(item, solved, G, out, counts, gableWear, gableSoffits, canopy, wearsUnderEave, againstWall) {
     const { roof, list, eave, base } = item;
     const sheets = item.sheets || [];
     const pts = roof.points;
@@ -3625,7 +3650,8 @@
       const l = Math.hypot(b.x - a.x, b.z - a.z);
       if (!(l > 1e-6)) return null;
       const inw = { x: -(b.z - a.z) / l * sign, z: (b.x - a.x) / l * sign };
-      return { a: { x: a.x + inw.x * over, z: a.z + inw.z * over }, d: { x: (b.x - a.x) / l, z: (b.z - a.z) / l }, eaveWall: kind === 'eave' };
+      return { a: { x: a.x + inw.x * over, z: a.z + inw.z * over }, d: { x: (b.x - a.x) / l, z: (b.z - a.z) / l }, eaveWall: kind === 'eave',
+        inw, thick: G.roofGableThickFt ? G.roofGableThickFt(roof, k) : GABLE_THICK_FT };
     };
     // Where wall i's line (wa to wb) meets its neighbour j's wall line, as t
     // along wa..wb, at a corner where either is an EAVE WALL/BEAM; else null.
@@ -3635,7 +3661,13 @@
       const dx = wb.x - wa.x, dz = wb.z - wa.z;
       const den = dx * them.d.z - dz * them.d.x;
       if (Math.abs(den) < 1e-9) return null;
-      const t = ((them.a.x - wa.x) * them.d.z - (them.a.z - wa.z) * them.d.x) / den;
+      // (jb, 5 Dec 2026: "slightly overlapping lines at the corner"): the
+      // eave wall runs on to the gables' outside faces, and a gable stops at
+      // the eave wall's INSIDE face, so the eave wall's face runs unbroken
+      // across the corner with no gable end lying in it.
+      const sh = them.eaveWall && !me.eaveWall ? them.thick : 0;
+      const ta = { x: them.a.x + them.inw.x * sh, z: them.a.z + them.inw.z * sh };
+      const t = ((ta.x - wa.x) * them.d.z - (ta.z - wa.z) * them.d.x) / den;
       return t > -0.5 && t < 1.5 ? t : null;
     };
     for (let i = 0; i < n; i += 1) {
@@ -4014,7 +4046,11 @@
         return faces;
       };
       // The fascia board: the surface along the edge, hung down by its depth.
+      // No board (nor its soffit and drip edge) on an edge up against a wall.
+      const boardAgainstWall = !!(againstWall && againstWall(a, b, inward, eave - fasciaFt - 1, eave + 1,
+        kind === 'gable' && !!(G.roofGableOpen && G.roofGableOpen(roof, i))));
       surfaceAlong(roof, list, eave, a, b, inward, G, null, alsoLists).forEach(whole => {
+        if (boardAgainstWall) return;
         // The board shows wherever its top stands above the other roof, and
         // ends there with a plumb cut, full depth, its foot tucked behind
         // the other roof (jb, 28 Nov 2026: "should be cut VERT at the lower
