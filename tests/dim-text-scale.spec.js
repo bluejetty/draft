@@ -77,8 +77,8 @@ test('DIM SCALE beside HAND DIMS: names the sheet, overrides it on this level, i
   await open(page, drawing(sheetAt(1 / 4)));
   const pick = page.locator('[data-dim-scale]');
   await expect(pick).toBeVisible();
-  await expect(pick.locator('option').first()).toHaveText('DIM: LAYOUT 1/4"');
-  await pick.selectOption({ label: 'DIM 1/2"' });
+  await expect(pick.locator('option').first()).toHaveText('SCALE: LAYOUT 1/4"');
+  await pick.selectOption({ label: 'SCALE 1/2"' });
   expect(await figurePx(page, 20)).toBeCloseTo(0.25 * 20 * 1.4, 1);
   await page.locator('#save').click();
   await h.waitForSaved(page);

@@ -2891,6 +2891,12 @@ if (!window.DraftRender2D) {
   // enough to read it; a CLOSET SHELF says nothing (jb, 1 Dec 2026).
   const WOOD_FILL = 'rgba(214, 178, 122, 0.42)';
   const WOOD_PANEL_FILL = 'rgba(201, 150, 90, 0.85)';
+  // TEXT LOCKED TO THE SHEET (jb, 4 Dec 2026): MODEL's DIM / TEXT SCALE
+  // pick, LOCKED, letters the fixture words and the stair's UP / DN at the
+  // size they print at that scale, so they grow and shrink with the plan.
+  // `env.textInk` is that page's multiplier on the 9px print size; absent
+  // (every sheet, and MODEL with text FREE) it is 1 and nothing changes.
+  const textInkOf = env => (env && Number.isFinite(env.textInk) && env.textInk > 0 ? env.textInk : 1);
   function drawBuiltIn2D(ctx, fixture, env, { P, rect, a0, a1, cBack, cFront, pxPerFt }) {
     const parts = window.DraftFixtureGeometry.builtInParts(fixture);
     if (!parts) return;
@@ -2954,7 +2960,7 @@ if (!window.DraftRender2D) {
       const bay = bays[Math.floor((bays.length - 1) / 2)];
       const c = P((bay[0] + bay[1]) / 2, at(Math.max(off, 0.25)));
       ctx.fillStyle = env.FIXTURE_COLOR;
-      ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
+      ctx.font = `600 ${9 * textInkOf(env)}px 'Barlow Condensed', system-ui, sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       // ALONG THE SHELF'S LENGTH (jb, 4 Dec 2026), as its size marks run.
       wordAlongPiece2D(ctx, P, a0, a1, cFront, word, c);
@@ -3243,7 +3249,7 @@ if (!window.DraftRender2D) {
         const step = Math.min(len, FULL_HT_MARK_IN_PX);
         const nx = (c.x - mx) / len * step, ny = (c.y - my) / len * step;
         labelAlongLine2D(ctx, { x: f0.x + nx, y: f0.y + ny }, { x: f1.x + nx, y: f1.y + ny }, 'FULL HT.', {
-          offset: 0, color: env.markColor || env.FIXTURE_COLOR, font: "600 9px 'Barlow Condensed', system-ui, sans-serif",
+          offset: 0, color: env.markColor || env.FIXTURE_COLOR, font: `600 ${9 * textInkOf(env)}px 'Barlow Condensed', system-ui, sans-serif`,
         });
       }
     } else if (kind === 'sink') {
@@ -3290,7 +3296,7 @@ if (!window.DraftRender2D) {
       if (pxPerFt > 6) {
         let c = toS(geo.center);
         ctx.fillStyle = env.FIXTURE_COLOR;
-        ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
+        ctx.font = `600 ${9 * textInkOf(env)}px 'Barlow Condensed', system-ui, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         const name = kind === 'fridge' || kind === 'fridge30' ? 'REF' : kind === 'washer' ? 'W' : kind === 'dryer' ? 'D' : 'DW';
         // THE FRIDGE'S MARK AT ITS FRONT (Movie, 24 Oct: "can the fridge
@@ -3353,7 +3359,7 @@ if (!window.DraftRender2D) {
         if (pxPerFt > 6) {
           const c = toS(geo.frame.at(centre, at(d / 2)));
           ctx.fillStyle = env.FIXTURE_COLOR;
-          ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
+          ctx.font = `600 ${9 * textInkOf(env)}px 'Barlow Condensed', system-ui, sans-serif`;
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           wordAlongPiece2D(ctx, P, a0, a1, cFront, 'GAS FP', c);
         }
@@ -3425,7 +3431,7 @@ if (!window.DraftRender2D) {
       if (pxPerFt > 6) {
         const c = toS(geo.center);
         ctx.fillStyle = env.FIXTURE_COLOR;
-        ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
+        ctx.font = `600 ${9 * textInkOf(env)}px 'Barlow Condensed', system-ui, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         wordAlongPiece2D(ctx, P, a0, a1, cFront, 'PANTRY', c);
       }
@@ -3486,7 +3492,7 @@ if (!window.DraftRender2D) {
       if (door && pxPerFt > 6) {
         const t = P(doorC, cFront + dir * 0.45);
         ctx.fillStyle = env.FIXTURE_COLOR;
-        ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
+        ctx.font = `600 ${9 * textInkOf(env)}px 'Barlow Condensed', system-ui, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         wordAlongPiece2D(ctx, P, a0, a1, cFront, door.label, t);
       }
@@ -4111,7 +4117,7 @@ if (!window.DraftRender2D) {
     if (!std.visible || (env.isPrinting && !std.printable)) return;
     const stairs = env.stairs;
     if (!stairs.length) return;
-    const font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
+    const font = `600 ${9 * textInkOf(env)}px 'Barlow Condensed', system-ui, sans-serif`;
     const elev = env.elev || 0;
     const origin = toS({ x: 0, y: elev, z: 0 });
     const unit = toS({ x: 1, y: elev, z: 0 });

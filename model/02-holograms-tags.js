@@ -705,8 +705,12 @@
       if (!outlines.has(id)) outlines.set(id, houseOutlineOn(id));
       return outlines.get(id);
     };
+    // TEXT LOCKED (jb, 4 Dec 2026): the sheet's 8px x ink tag at the DIM /
+    // TEXT scale (layout-plan.js labelFont); FREE, the 9px of old.
+    const tagInk = textInk(ctx);
     ctx.save();
-    ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
+    ctx.font = tagInk !== 1 ? `600 ${8 * tagInk}px 'Barlow Condensed', system-ui, sans-serif`
+      : "600 9px 'Barlow Condensed', system-ui, sans-serif";
     openingsOn(shown, true).forEach(({ opening, geometry }) => {
       if (!geometry || !geometry.glazing) return;
       const isWindow = opening.type === 'window';
@@ -749,7 +753,7 @@
         windowTagHits.push({
           opening, label, cx: placed.cx, cy: placed.cy, angle: placed.angle,
           halfW: ctx.measureText(label).width / 2 + TAG_HIT_PAD,
-          halfH: TAG_HIT_HALF_H,
+          halfH: tagInk !== 1 ? Math.max(4, TAG_HIT_HALF_H * tagInk) : TAG_HIT_HALF_H,
         });
       }
     });
@@ -791,8 +795,12 @@
     const all = drawing?.walls || [];
     const metric = drawing?.units === 'metric';
     const ink = skin['ink-quiet'] || skin['draw-wall-edge'];
+    // TEXT LOCKED (jb, 4 Dec 2026): as the sheet letters them, 8px x ink
+    // with the offsets grown by the same ink (plan-composition.js).
+    const markInk = textInk(ctx);
     ctx.save();
-    ctx.font = "600 9px 'Barlow Condensed', system-ui, sans-serif";
+    ctx.font = markInk !== 1 ? `600 ${8 * markInk}px 'Barlow Condensed', system-ui, sans-serif`
+      : "600 9px 'Barlow Condensed', system-ui, sans-serif";
     // THE PLACEMENT IS render-2d.js's (drawFixtureSizeMarks2D), shared with
     // the CONSTRUCTION LAYOUT sheet. What stays here is the page's own: the
     // fixtures' marks take a press, the cabinets' only say.
@@ -802,6 +810,7 @@
       hasUppers: fx => !!window.DraftFixtureKinds?.hasUppers(fx),
       say: ft => (metric ? String(FL.mmTo(ft, 5)) : String(Math.round(ft * 12))),
       ink, showFixtures, showCabinets,
+      scale: markInk,
       onMark: ({ what, fixture, label, placed }) => {
         if (what !== 'fixture') {
           said.push({ what, id: fixture.id, label, cx: placed.cx, cy: placed.cy });
@@ -811,7 +820,8 @@
         if (live) {
           fixtureTagHits.push({
             fixture, label, cx: placed.cx, cy: placed.cy, angle: placed.angle,
-            halfW: ctx.measureText(label).width / 2 + TAG_HIT_PAD, halfH: TAG_HIT_HALF_H,
+            halfW: ctx.measureText(label).width / 2 + TAG_HIT_PAD,
+            halfH: markInk !== 1 ? Math.max(4, TAG_HIT_HALF_H * markInk) : TAG_HIT_HALF_H,
           });
         }
       },

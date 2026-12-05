@@ -167,6 +167,8 @@
     if (listed) return listed[0];
     return pif < 1 / 8 ? `1"=${Math.round(1 / pif)}'` : `${+(pif).toFixed(3)}"`;
   };
+  // 1/4" = 1'-0", or 1"=30' as it stands.
+  const scaleWords = pif => { const l = dimScaleLabel(pif); return l.includes('=') ? l : `${l} = 1'-0"`; };
   const dimLayoutPif = levelId => {
     const pifs = (drawing?.layout?.viewports || [])
       // A window from another file (v.source) shows that file's level, not this one.
@@ -186,7 +188,44 @@
   const dimScalePif = (levelId = activeLevelId()) =>
     dimOwnPif(levelId) || dimLayoutPif(levelId)
     || (Number(levelId) === SITE_LEVEL_ID ? (window.DraftLayoutPlan?.SITE_DIM_DEFAULT_PIF || 1 / 30) : DIM_TEXT_DEFAULT_PIF);
+  // ── TEXT LOCKED TO THE SHEET (jb, 4 Dec 2026) ──────────────────────
+  //
+  // "a spot where i can change the text/dims to a specific scale (for
+  // example the scale i'll be using in the plan) ... allow it to get locked
+  // to that scale, or a button to not use the scale and perform as it does
+  // now", and on finding the DIM pick: "maybe that can be for the text and
+  // other stuff too ... we can change the scale for the whole thing at once".
+  //
+  // ONE SCALE, the DIM pick's (dimScalePif: his pick, else the LAYOUT sheet,
+  // else 1/4"), and one switch beside it. LOCKED: every SCREEN-size word on
+  // the plan -- room tags and the area tag, notes, GUARD NEEDED, window and
+  // door tags, fixture words and size marks, stair UP / DN, beam and joist
+  // tags -- is drawn at the size the sheet prints it, the sheet's own
+  // arithmetic: its print zoom is 72px a paper inch (LAYOUT.html
+  // PRINT_PX_PER_IN) and its `inkScale` is zoom over that. Here a paper inch
+  // is 1/pif feet of building, so the multiplier is view.scale / pif / 72,
+  // and the dimension figures drop their 7px floor and take the sheet's
+  // 11px x ink too. FREE: 1, every word as it always was.
+  //
+  // Text given its own size in feet (TEXT SIZE 3" / 6" / 1' ...) is already
+  // building-sized and keeps it. Lines keep their screen weights.
+  //
+  // ONLY THE SHEET'S CANVAS: the rail's little level pictures paint through
+  // the same painters with their own ctx and stay as they were.
+  const TEXT_PRINT_PX_PER_IN = 72;
+  var textLocked = (() => {
+    try { return localStorage.getItem('model.textLocked') === '1'; } catch (e) { return false; }
+  })();
+  const textInk = (c = ctx) => {
+    if (!textLocked || !c || c.canvas !== canvas || !(view.scale > 0)) return 1;
+    return view.scale / dimScalePif() / TEXT_PRINT_PX_PER_IN;
+  };
+  const setTextLocked = on => {
+    textLocked = !!on;
+    try { localStorage.setItem('model.textLocked', textLocked ? '1' : '0'); } catch (e) {}
+  };
   const dimTextScale = () => {
+    if (textLocked && ctx && ctx.canvas === canvas) return textInk();
     const capFt = DIM_TEXT_PAPER_IN / dimScalePif();
     const px = capFt * view.scale * DIM_TEXT_EM_PER_CAP;
     return Math.max(DIM_TEXT_MIN_PX, px) / 11;
@@ -294,7 +333,7 @@
       throw new Error('MODEL.html: cannot paint notes, render-2d.js did not '
         + 'load. Check the script order in the page head.');
     }
-    const env = { color: skin['draw-note'], fillColor: skin['surface-page'] };
+    const env = { color: skin['draw-note'], fillColor: skin['surface-page'], inkScale: textInk() };
     // options is {} here: preview and pending are in-progress states of the
     // annotation TOOL, and this page has no tools. A committed note is the
     // only kind it can hold.
@@ -381,6 +420,9 @@
       CLOSET_SHELF_FT: CL.SHELF_FT, CLOSET_CLOTHES_FT: CL.CLOTHES_FT,
       COUNTER_OVERHANG_FT: FG.COUNTER_OVERHANG_FT,
       FIXTURE_COLOR: skin['draw-fixture'],
+      // Fixture words at their printed size when TEXT is LOCKED (jb, 4 Dec
+      // 2026); a panel's own little canvas sets it back to 1.
+      textInk: textInk(),
       // THE SIZE MARKS' INK (02-holograms-tags.js paintFixtureMarks): what a
       // word that sits with them is said in -- the FULL HT CAB's FULL HT.
       markColor: skin['ink-quiet'] || skin['draw-wall-edge'],
@@ -1327,6 +1369,8 @@
       ? SG.stairCoversOn(shown, levels, hereId, drawing?.floors || [], drawing?.surfaceOpenings || [])
       : new Map();
     R.drawStairs2D(ctx, toS, {
+      // UP / DN at its printed size when TEXT is LOCKED (jb, 4 Dec 2026).
+      textInk: textInk(),
       breakFor: stair => breaks.get(stair) || null,
       coverFor: stair => covers.get(stair) || null,
       layer: STAIR_LAYER_STANDARD,
@@ -1730,9 +1774,9 @@
       pick.className = 'sel-chip';
       pick.id = 'dim-scale';
       pick.dataset.dimScale = '';
-      pick.title = 'DIM SCALE -- how big the dimension figures are: the LAYOUT sheet\'s scale, or one you pick';
+      pick.title = 'SCALE -- the sheet scale the dimension figures (and, with TEXT LOCKED, every word on the plan) are sized for: the LAYOUT sheet\'s scale, or one you pick';
       pick.append(new Option('', ''));
-      DIM_SCALE_CHOICES.forEach(([label, pif]) => pick.append(new Option(`DIM ${label}`, String(pif))));
+      DIM_SCALE_CHOICES.forEach(([label, pif]) => pick.append(new Option(`SCALE ${label}`, String(pif))));
       pick.addEventListener('change', () => {
         if (!drawing) return;
         const id = activeLevelId();
@@ -1756,6 +1800,27 @@
         paint();
       });
       dimsShowBox.append(pick);
+      // TEXT LOCKED / FREE (jb, 4 Dec 2026): beside the scale it locks to.
+      // LOCKED letters every word on the plan at the size it prints at that
+      // scale, growing and shrinking with the house; FREE is the screen-size
+      // text of old. A way of looking, kept on this computer, not in the file.
+      const lockBtn = document.createElement('button');
+      lockBtn.type = 'button';
+      lockBtn.className = 'sel-chip';
+      lockBtn.id = 'text-lock';
+      lockBtn.dataset.textLock = '';
+      lockBtn.title = 'TEXT LOCKED -- room tags, notes, dims, door/window tags and fixture words drawn at the size they print at the SCALE beside it. '
+        + 'TEXT FREE -- they keep their screen size as you zoom';
+      lockBtn.addEventListener('click', () => {
+        setTextLocked(!textLocked);
+        const id = activeLevelId();
+        sayOnStrip(textLocked
+          ? `TEXT LOCKED to ${scaleWords(dimScalePif(id))}: every word on the plan is the size it prints at that scale. Zoom in to read it.`
+          : 'TEXT FREE: words keep their screen size as you zoom, as before.');
+        buildChrome();
+        paint();
+      });
+      dimsShowBox.append(lockBtn);
       // ROWS: the four auto rows on each side, a tick each -- off is a row a
       // DELETE took away; ticking it lays the side again with it back in.
       const rowsBtn = document.createElement('button');
@@ -1818,7 +1883,12 @@
     const groundChips = !!window.ModelGround?.refreshChips(dimsShowBox);
     const strings = dimensions().length > 0 || activeTool === 'dimension'
       || (activeLevelId() < 0 && walls().length > 0) || siteRowsHere() || foot;
-    const any = strings || groundChips;
+    // THE SCALE AND TEXT LOCKED / FREE stand on any level with something on
+    // it (jb, 4 Dec 2026): they size the words, not only the strings.
+    const textHere = !!drawing && !boneyardActive
+      && (walls().length > 0 || notes().length > 0 || roomTags().length > 0 || fixtures().length > 0);
+    const any = strings || groundChips || textHere;
+    dimsShowBox.querySelectorAll('[data-dims-show]').forEach(btn => { btn.hidden = !strings; });
     const rowsBtn = dimsShowBox.querySelector('[data-auto-rows]');
     if (rowsBtn) rowsBtn.hidden = !(levelHasAutoDims() || autoRowsOff(activeLevelId(), activeViewId() || 'plan').length);
     const regenBtn = dimsShowBox.querySelector('[data-auto-dims-regen]');
@@ -1837,12 +1907,17 @@
     dimsShowBox.querySelectorAll('[data-dims-show]').forEach(btn => {
       btn.setAttribute('aria-pressed', String(!dimsHidden[btn.dataset.dimsShow]));
     });
+    const lockBtn = dimsShowBox.querySelector('[data-text-lock]');
+    if (lockBtn) {
+      lockBtn.textContent = textLocked ? 'TEXT LOCKED' : 'TEXT FREE';
+      lockBtn.setAttribute('aria-pressed', String(textLocked));
+    }
     const pick = dimsShowBox.querySelector('[data-dim-scale]');
     if (pick) {
       const id = activeLevelId();
       const own = dimOwnPif(id);
       const sheet = dimLayoutPif(id);
-      pick.options[0].textContent = `DIM: ${sheet ? 'LAYOUT' : 'DEFAULT'} ${dimScaleLabel(sheet || DIM_TEXT_DEFAULT_PIF)}`;
+      pick.options[0].textContent = `SCALE: ${sheet ? 'LAYOUT' : 'DEFAULT'} ${dimScaleLabel(sheet || DIM_TEXT_DEFAULT_PIF)}`;
       const match = own && DIM_SCALE_CHOICES.find(([, pif]) => Math.abs(pif - own) < 1e-9);
       pick.value = match ? String(match[1]) : '';
     }
