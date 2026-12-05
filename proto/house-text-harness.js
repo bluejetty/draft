@@ -13,7 +13,7 @@ const vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const SRC = path.join(ROOT, 'house-text.js');
 const TEXT = fs.readFileSync(SRC, 'utf8');
-const DEPS = ['calc-engine.js', 'formatters.js', 'turtle-path.js', 'level-assembly.js']
+const DEPS = ['calc-engine.js', 'formatters.js', 'turtle-path.js', 'level-assembly.js', 'wall-types.js']
   .map(f => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')]);
 const load = (mutate = s => s) => {
   const window = {};
@@ -148,7 +148,7 @@ check('no FRONT line: the front is E, the E1 side, as a new drawing has it', ({ 
 check('a FRONT it cannot read', ({ H }) => [errs(H, BUNGALOW.replace('FRONT    S', 'FRONT    UP')), '5: FRONT is N, S, E or W -- the way the front of the house faces']);
 check('the turtle walks the text\'s own directions', ({ H }) => [H.turtleRows(H.parse(BUNGALOW).house).map(r => r.dir).join(' '), 'W N E S']);
 check('a corner on a straight run is not a wall of its own', ({ H }) => [H.cleanRing([{ x: 0, z: 0 }, { x: -20, z: 0 }, { x: -40, z: 0 }, { x: -40, z: -28 }, { x: 0, z: -28 }]).length, 4]);
-const ROUND = ['repro-jb-timberhouse-6in-eave.draft', 'perf-bungalow.draft', 'repro-L-house.draft', 'repro-courtyard-house.draft'];
+const ROUND = ['repro-jb-timberhouse-5dec.draft', 'repro-jb-timberhouse-6in-eave.draft', 'perf-bungalow.draft', 'repro-L-house.draft', 'repro-courtyard-house.draft'];
 ROUND.forEach(name => check(`${name}: written, read back, written again, the same text`, ({ H }) => {
   const read = H.fromDrawing(draft(name));
   if (!read.ok) return [read.why, 'a house'];
@@ -161,15 +161,127 @@ check('TIMBERHOUSE, its plan turned: FRONT E, its front door on wall 1', ({ H })
   const t = H.write(H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house);
   // Its plan is turned three quarters, E1 on the right: the front faces E,
   // the 13 ft front with its door, gables front and back.
-  const want = ['TYPE      2 STOREY', 'FRONT     E', '1   S         13\'-0"', '2   W         41\'-6"', 'GABLE ON       1 3', 'EXT  36" X 80"  WALL 1  AT 6\'-6"', '2ND FL  30" X 42"  WALL 2  AT 14\'-6"  SILL 3\'-6"'];
+  const want = ['TYPE      2 STOREY', 'FRONT     E', '1   S         13\'-0"', '2   W         41\'-6"', 'GABLE ON       1 3 5', 'EXT  36" X 80"  WALL 1  AT 6\'-6"', '2ND FL  30" X 42"  WALL 2  AT 14\'-6"  SILL 3\'-6"'];
   return [want.filter(w => !t.includes(w)).join(' | ') || 'all there', 'all there'];
 });
-check('what the text leaves out is said, not dropped quietly', ({ H }) => [H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house.notWritten.join(', '), '24 inside walls, 2 stairs, 6 fixtures, 1 room tag, 4 beams, 10 columns']);
-check('and the text itself says it, at its foot', ({ H }) => [H.write(H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house).trim().split('\n').pop(), '(NOT IN THIS TEXT YET: 24 inside walls, 2 stairs, 6 fixtures, 1 room tag, 4 beams, 10 columns)']);
+check('what the text leaves out is said, not dropped quietly', ({ H }) => [H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house.notWritten.join(', '), '4 inside walls that start off no other wall, 2 stairs, 6 fixtures, 1 room tag, 4 beams, 10 columns']);
+check('and the text itself says it, at its foot', ({ H }) => [H.write(H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house).trim().split('\n').pop(), '(NOT IN THIS TEXT YET: 4 inside walls that start off no other wall, 2 stairs, 6 fixtures, 1 room tag, 4 beams, 10 columns)']);
+// ── THE ROOF AS DRAWN (jb, 5 Dec 2026: "the overhang says 0, but the roofs
+// are actually 6inch") ────────────────────────────────────────────────────
+const timberWith = change => { const d = draft('repro-jb-timberhouse-6in-eave.draft'); change(d.drawing || d); return d; };
+const roofLines = (H, d) => H.write(H.fromDrawing(d).house).split('\n').filter(l => /^(PITCH|OVERHANG|SIDE OVERHANG|RAISE HEEL|GABLE ON|HIP ALL)/.test(l)).join(' | ');
+check('TIMBERHOUSE: the overhang is its roofs\' 6", not the PROJECT page\'s 0', ({ H }) => [roofLines(H, draft('repro-jb-timberhouse-6in-eave.draft')),
+  'PITCH          8/12 | OVERHANG       0\'-6" | SIDE OVERHANG  0\'-6" | GABLE ON       1 3 5']);
+check('one eave of its own is written after ON, by wall', ({ H }) => [roofLines(H, timberWith(dr => { dr.roofs[0].edgeOverhang = [0.5, 0.5, 1.5, 0.5]; })),
+  'PITCH          8/12 | OVERHANG       0\'-6" | SIDE OVERHANG  0\'-6" | GABLE ON       1 3 5 | OVERHANG       1\'-6"  ON 4']);
+check('the roof\'s own number is the one most of the walls carry', ({ H }) => [roofLines(H, timberWith(dr => { dr.roofs[0].edgeOverhang = [2, 0.5, 2, 0.5]; })).split(' | ')[1], 'OVERHANG       2\'-0"']);
+check('two eaves alike in length, one raised: the heel is the odd one out', ({ H }) => [roofLines(H, timberWith(dr => { dr.roofs[0].edgeHeelIn = [6, 0, 0, 0]; dr.roofs[0].edgeOverhang = [0.5, 0.5, 0.5, 0.5]; })).split(' | ').pop(), 'RAISE HEEL     6"  ON 2']);
+check('a raised heel on one wall is written after ON', ({ H }) => [roofLines(H, timberWith(dr => { dr.roofs[0].edgeHeelIn = [0, 0, 6, 0]; })).split(' | ').pop(), 'RAISE HEEL     6"  ON 4']);
+check('a pitch off the roof, not the PROJECT page', ({ H }) => [roofLines(H, timberWith(dr => { dr.roofs.forEach(r => { r.pitch = 10; }); })).split(' | ')[0], 'PITCH          10/12']);
+check('a roof piece of its own pitch is said, not dropped', ({ H }) => [H.fromDrawing(timberWith(dr => { dr.roofs[1].pitch = 12; })).house.notWritten[1], '1 roof piece with its own pitch']);
+check('OVERHANG ... ON reads walls and the number', ({ H }) => [JSON.stringify(H.parse(BUNGALOW.replace('GABLE ON 2 4', 'GABLE ON 2 4\nOVERHANG 1\'-0" ON 1 3\nRAISE HEEL 4" ON 2')).house.roof.wallOverhangFt.map(o => [o.wall, o.value]).concat(H.parse(BUNGALOW.replace('GABLE ON 2 4', 'RAISE HEEL 4" ON 2')).house.roof.wallHeelIn.map(o => [o.wall, o.value]))), '[[1,1],[3,1],[2,4]]']);
+check('OVERHANG ... ON a wall that is not there', ({ H }) => [errs(H, BUNGALOW.replace('GABLE ON 2 4', 'OVERHANG 1\'-0" ON 7')), '20: there is no wall 7 -- the outline has 4']);
+// ── INSIDE WALLS (jb, 4-5 Dec 2026: numbered clockwise where they meet the
+// outside walls, a length each; then the ones that touch no outside wall;
+// AT to the NEAR FACE) ────────────────────────────────────────────────────
+const INSIDE = BUNGALOW.replace('\nDOORS', `
+INSIDE WALLS
+A1  WALL 1  AT 16'-0"  N 12'-0"
+A2  WALL 3  AT 10'-0"  S 10'-0"  THEN E 4'-0"  2X6
+FREE WALLS
+B1  OFF A1  AT 6'-0"  W 7'-0"
+B2  OFF A2.2  AT 1'-0"  N 3'-0"
+
+DOORS`).replace('WINDOWS\n', 'WINDOWS\n30" X 48"  WALL B1  AT 3\'-0"\n').replace('AT 20\'-0"\n', 'AT 20\'-0"\nINT 30" X 80"  WALL A2.2  AT 2\'-0"\n');
+const ins = (H, text = INSIDE) => H.parse(text);
+const xz = p => `${r3(p.x)},${r3(p.z)}`;
+const at = (H, text = INSIDE, ext = 5.5 / 12) => {
+  const p = ins(H, text);
+  if (!p.ok) return p.errors.map(e => `${e.line}: ${e.why}`).join(' | ');
+  const { placed } = H.insideLines(p.house, p.walk.legs, () => ext);
+  return [...placed.values()].map(w => `${w.row.name}: ${w.pts.map(xz).join(' ')}`).join(' | ');
+};
+check('inside walls read clean, an opening on one by name', ({ H }) => [ins(H).ok ? 'ok' : ins(H).errors.map(e => `${e.line}: ${e.why}`).join(' | '), 'ok']);
+check('an A wall: the outside wall, AT, its legs, 2X4 unless it says', ({ H }) => {
+  const w = ins(H).house.inside;
+  return [w.map(r => `${r.name} ${JSON.stringify(r.from)} ${r.atFt} ${r.legs.map(l => l.dir + l.ft).join('/')} ${r.wallType}`).join(' | '),
+    'A1 {"wall":1} 16 N12 stud_2x4 | A2 {"wall":3} 10 S10/E4 stud_2x6 | B1 {"off":"A1","leg":1} 6 W7 stud_2x4 | B2 {"off":"A2","leg":2} 1 N3 stud_2x4'];
+});
+check('an opening on an inside wall: its name and its leg', ({ H }) => {
+  const h = ins(H).house;
+  return [`${h.windows[0].inside}.${h.windows[0].leg} ${h.doors[1].inside}.${h.doors[1].leg} ${h.doors[1].kind}`, 'B1.1 A2.2 int'];
+});
+// The bungalow walks W along the front from 0,0 (wall 1 is z = 0, its
+// inside face at z = -5.5"); a 2x4 is 3 1/2".
+check('A1 stands its NEAR FACE 16 ft along wall 1: middle line 16\'-1 3/4", from the inside face in', ({ H }) => [at(H).split(' | ')[0],
+  `A1: ${r3(-(16 + 1.75 / 12))},${r3(-5.5 / 12)} ${r3(-(16 + 1.75 / 12))},${r3(-5.5 / 12 - 12)}`]);
+check('a leg after THEN turns at the corner, middle line to middle line', ({ H }) => [at(H).split(' | ')[1].split(' ').pop(),
+  `${r3(-40 + 10 + 2.75 / 12 + 4)},${r3(-28 + 5.5 / 12 + 10)}`]);
+check('a B wall stands off the face of the wall it starts off, on the side it heads to', ({ H }) => [at(H).split(' | ')[2].split(' ')[1],
+  `${r3(-(16 + 1.75 / 12) - 1.75 / 12)},${r3(-5.5 / 12 - 6 - 1.75 / 12)}`]);
+check('OFF A2.2 starts along A2\'s second leg', ({ H }) => [at(H).split(' | ')[3].split(' ')[1],
+  `${r3(-40 + 10 + 2.75 / 12 + 1 + 1.75 / 12)},${r3(-28 + 5.5 / 12 + 10 - 2.75 / 12)}`]);
+check('a B wall off one named below it waits for it', ({ H }) => [at(H, INSIDE.replace('B1  OFF A1  AT 6\'-0"', 'B1  OFF B2  AT 1\'-0"')).split(' | ').map(t => t.split(':')[0]).join(' '), 'A1 A2 B2 B1']);
+check('inside wall mistakes, each by its line', ({ H }) => [errs(H, INSIDE
+  .replace('B1  OFF A1  AT 6\'-0"', 'B1  OFF A9  AT 6\'-0"')
+  .replace('B2  OFF A2.2  AT 1\'-0"', 'B2  OFF A2.3  AT 1\'-0"')
+  .replace('A2  WALL 3  AT 10\'-0"', 'A2  WALL 3  AT 45\'-0"')
+  .replace('N 12\'-0"', 'N 12\'-0" THEN Q 4')),
+  '23: each leg is a direction and a length, like W 12\'-0" -- cannot read "Q 4" | 24: A2 starts past the end of wall 3, which is 40\'-0" long | 26: there is no A9 on that floor to start B1 off | 27: A2 has no leg 3 -- it has 2']);
+check('a name used twice', ({ H }) => [errs(H, INSIDE.replace('B2  OFF', 'B1  OFF')), '27: B1 is named twice -- on line 26 too']);
+check('a ring of walls each off the next', ({ H }) => [errs(H, INSIDE.replace('B1  OFF A1  AT 6\'-0"', 'B1  OFF B2  AT 1\'-0"').replace('B2  OFF A2.2', 'B2  OFF B1')).split(' | ')[0], '26: B1 goes round in a ring of walls each off the next -- one of them must start on an outside wall']);
+check('a door on an inside wall past its end', ({ H }) => [errs(H, INSIDE.replace('WALL A2.2  AT 2\'-0"', 'WALL A2.2  AT 3\'-9"')), '31: that door runs off A2.2, which is 4\'-0" long (AT is to the middle of the door)']);
+check('a BUNGALOW has no 2ND FL inside walls', ({ H }) => [errs(H, INSIDE.replace('A1  WALL 1', '2ND FL A1  WALL 1')).split(' | ')[0], '23: a BUNGALOW has no 2ND FL']);
+check('TIMBERHOUSE\'s inside walls: clockwise from the front, a corner run with THEN, a free wall off one', ({ H }) => {
+  const t = H.write(H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house);
+  const want = ['A1   WALL 1  AT 10\'-3"  W 6\'-7 1/2"', 'A2   WALL 2  AT 7\'-1"  N 10\'-3 3/4"  2X6',
+    'A4   WALL 4  AT 5\'-6 3/4"  S 7\'-8 3/4"  THEN E 4\'-8 1/2"  THEN N 1\'-7 3/4"', 'A6   WALL 4  AT 23\'-2 1/4"  S 3\'-10 1/4"  THEN E 13\'-0"',
+    'B1   OFF A4  AT 6\'-1"  E 7\'-7 1/2"'];
+  return [want.filter(w => !t.includes(w)).join(' | ') || 'all there', 'all there'];
+});
+check('jb\'s TIMBERHOUSE of 5 Dec: a closet box off a wall\'s end and a wall carried on past the one it crosses are both written', ({ H }) => {
+  const t = H.write(H.fromDrawing(draft('repro-jb-timberhouse-5dec.draft')).house);
+  const want = ['B2   OFF A6  AT 5\'-2 1/2"  W 7\'-5 3/4"  THEN S 1\'-6"  THEN E 3\'-6 1/8"  THEN N 1\'-7 3/4"',
+    '2ND FL  B2   OFF A1.2  AT -0\'-1 3/4"  S 1\'-4 1/4"  THEN W 7\'-11 1/2"', '2ND FL  A7   WALL 4  AT 14\'-1"  N 5\'-6 1/2"',
+    'OVERHANG       2\'-0"  ON 1', 'OVERHANG       0\'-0"  ON 6'];
+  return [want.filter(w => !t.includes(w)).join(' | ') || 'all there', 'all there'];
+});
+check('written inside walls stand where they were drawn', ({ H }) => {
+  // Read TIMBERHOUSE's walls, write them, read the text back and stand
+  // them: each run's ends where the drawn middle lines are, to a 1/16".
+  const d = draft('repro-jb-timberhouse-6in-eave.draft');
+  const read = H.fromDrawing(d);
+  const p = H.parse(H.write(read.house));
+  const turn = H.turnOf(d.drawing || d);
+  const legs = H.legsOfRing(H.clockwiseFromFrontRight(H.cleanRing(H.houseOutlineOf(d.drawing || d).points.map(q => H.spin(q, 4 - turn)))).map(q => H.spin(q, turn)));
+  const { placed } = H.insideLines(p.house, legs, () => 5.5 / 12);
+  const W = (d.drawing || d).walls.filter(w => Number(w.levelId) === 3);
+  const runs = H.insideRunsOf(W.filter(w => H.legOfWall(legs, w) == null), legs, 3, () => 5.5 / 12).named;
+  const far = [];
+  runs.forEach(r => {
+    const got = placed.get(`3:${r.name}`);
+    if (!got) { far.push(`${r.name} not stood`); return; }
+    r.pts.forEach((q, i) => { if (Math.hypot(q.x - got.pts[i].x, q.z - got.pts[i].z) > 1 / 96) far.push(`${r.name} point ${i}`); });
+  });
+  return [far.join(', ') || 'all in place', 'all in place'];
+});
 check('a drawing with no house says so', ({ H }) => [H.fromDrawing({ outlines: [] }).why, 'There is no house outline on MAIN FL to write out.']);
 
 // ── MUTATIONS ────────────────────────────────────────────────────────────
 const MUTATIONS = [
+  ['an inside wall\'s AT is to its middle', s => s.replace('const tc = row.atFt + (tw / 2) / s;\n          const t = extThickFt', 'const tc = row.atFt;\n          const t = extThickFt')],
+  ['an inside wall starts on the outside face', s => s.replace('start = { x: f.from.x + f.u.x * tc + f.n.x * t, z: f.from.z + f.u.z * tc + f.n.z * t };', 'start = { x: f.from.x + f.u.x * tc, z: f.from.z + f.u.z * tc };')],
+  ['a B wall starts on the middle line of its wall', s => s.replace('start = { x: a.x + u.x * tc + n.x * side * tp / 2, z: a.z + u.z * tc + n.z * side * tp / 2 };', 'start = { x: a.x + u.x * tc, z: a.z + u.z * tc };')],
+  ['OFF A2.2 is read as A2', s => s.replace("leg: offRun[2] ? Number(offRun[2]) : 1", 'leg: 1')],
+  ['every inside wall is a 2X4', s => s.replace("wallType = /^TYPE/i.test(tm[1])", "wallType = INSIDE_TYPE || /^TYPE/i.test(tm[1])")],
+  ['THEN legs are dropped', s => s.replace('const pieces = rest.slice((onOut || offRun)[0].length).split(/\\s+THEN\\s+/i);', 'const pieces = rest.slice((onOut || offRun)[0].length).split(/\\s+THEN\\s+/i).slice(0, 1);')],
+  ['the writer reads AT to the middle', s => s.replace('x.at = dot2({ x: x.hit.face.x - f.from.x, z: x.hit.face.z - f.from.z }, f.u) - (tw / 2) / x.hit.s;', 'x.at = dot2({ x: x.hit.face.x - f.from.x, z: x.hit.face.z - f.from.z }, f.u);')],
+  ['a run\'s first wall is taken before the run reaches it', s => s.replace('if (j == null || j === i || used.has(j)) break;', 'if (j == null || j === i || used.has(j)) break; used.add(i);')],
+  ['no wall starts off the end of another', s => s.replace('if (along < -pr.t - 0.1 || along > len + pr.t + 0.1) return;', 'if (along < -0.1 || along > len + 0.1) return;')],
+  ['a wall a hair off square is written off square', s => s.replace('Math.abs(deg - near) < SNAP_DEG ?', 'false ?')],
+  ['runs are not joined at corners', s => s.replace('if (nodes[ni].segs.length === 2 && at.length === 1) return at[0];', '')],
+  ['a ring of walls passes', s => s.replace("if (cur && seen.has(cur) && cur === w) errors.push", "if (false) errors.push")],
+  ['an outside wall is taken by its ends one at a time', s => s.replace('if (a == null || b == null) return;', 'if (a == null && b == null) return;')],
   ['north is +z on the walk', s => s.replace('z: Math.round((from.z - Math.sin(rad) * row.ft) * 1e6) / 1e6,', 'z: Math.round((from.z + Math.sin(rad) * row.ft) * 1e6) / 1e6,')],
   ['a turn is from east every time', s => s.replace('      heading = deg;\n      const rad', '      const rad')],
   ['an open outline passes', s => s.replace('if (walk.gapFt > 1 / 12) {', 'if (walk.gapFt > 100) {')],
@@ -179,7 +291,7 @@ const MUTATIONS = [
   ['FOOTING swaps width and depth', s => s.replace('house.heights.footingWidthIn = size.w;\n          house.heights.footingDepthIn = size.h;', 'house.heights.footingWidthIn = size.h;\n          house.heights.footingDepthIn = size.w;')],
   ['SIDE OVERHANG is read as OVERHANG', s => s.replace("    { words: ['SIDE OVERHANG'], key: 'sideOverhangFt', unit: 'ft' },\n", '')],
   ['a wall number past the end is taken', s => s.replace("if (o.wall < 1 || o.wall > walls) { errors.push", "if (o.wall < 1) { errors.push")],
-  ['an opening off the end of its wall is taken', s => s.replace('if (o.atFt - o.widthFt / 2 < -1e-6 || o.atFt + o.widthFt / 2 > len + 1e-6) {', 'if (false) {')],
+  ['an opening off the end of its wall is taken', s => s.replace('if (o.atFt - o.widthFt / 2 < -1e-6 || o.atFt + o.widthFt / 2 > len + 1e-6) {\n        errors.push({ line: o.line, text: \'\', why: `that ${what} runs off wall', 'if (false) {\n        errors.push({ line: o.line, text: \'\', why: `that ${what} runs off wall')],
   ['overlaps pass', s => s.replace('if (Math.abs(a.atFt - b.atFt) < (a.widthFt + b.widthFt) / 2 - 1e-6) {', 'if (false) {')],
   ['a window with no sill sits on the floor', s => s.replace('let sillFt = 3;', 'let sillFt = 0;')],
   ['a door is INT unless told', s => s.replace("kind = k ? k[1].toLowerCase() : 'ext';", "kind = k ? k[1].toLowerCase() : 'int';")],
@@ -187,7 +299,13 @@ const MUTATIONS = [
   ['the writer goes anticlockwise', s => s.replace('if (areaOf(ring) < 0) ring = ring.reverse();', 'if (areaOf(ring) > 0) ring = ring.reverse();')],
   ['the writer starts at the back', s => s.replace('if (p.z > b.z + 1e-6 || (Math.abs(p.z - b.z) <= 1e-6 && p.x > b.x)) best = i;', 'if (p.z < b.z - 1e-6 || (Math.abs(p.z - b.z) <= 1e-6 && p.x > b.x)) best = i;')],
   ['the writer keeps corners on straight runs', s => s.replace('if (Math.abs(cross) < 1e-6 && dot > 0) { ring.splice(i, 1); changed = true; break; }', '')],
-  ['a gable is written for every roof edge', s => s.replace("if (roof.edges?.[i] !== 'gable') return;", '')],
+  ['a gable is written for every roof edge', s => s.replace("const kind = k === 'gable' ? 'gable' :", "const kind = k !== 'joint' ? 'gable' :")],
+  ['the overhang is read off the PROJECT page', s => s.replace('if (!edges.size) {', 'if (true) {')],
+  ['the roof\'s number is the least common', s => s.replace('if (best == null || ft > tally.get(best) + 1e-9 ||', 'if (best == null || ft < tally.get(best) - 1e-9 ||')],
+  ['a tie takes the raised heel as the roof\'s', s => s.replace("usual(eaves, 'heelIn', false)", "usual(eaves, 'heelIn', true)")],
+  ['a wall\'s own eave is not written', s => s.replace("byValue(r.wallOverhangFt, ftIn, 'OVERHANG');", '')],
+  ['OVERHANG ... ON takes any wall', s => s.replace("if (o.wall < 1 || o.wall > walls) errors.push({ line: o.line, text: '', why: `there is no wall ${o.wall} -- the outline has ${walls}` });\n    });", "});")],
+  ['a roof piece of its own pitch is dropped', s => s.replace('if (ownPitch) house.roof.ownPitchPieces = ownPitch;', '')],
   ['an opening is measured from the wall\'s end', s => s.replace('if (!best || off < best.off) best = { wall: i + 1, atFt: Math.min(len, Math.max(0, t)), off };', 'if (!best || off < best.off) best = { wall: i + 1, atFt: len - Math.min(len, Math.max(0, t)), off };')],
   ['a window\'s height is written as its head', s => s.replace('heightFt: head - sill, sillFt: sill,', 'heightFt: head, sillFt: sill,')],
   ['what is left out is not said', s => s.replace('out.push(\'\', `(NOT IN THIS TEXT YET: ${house.notWritten.join(\', \')})`);', '')],

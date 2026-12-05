@@ -157,6 +157,123 @@ test('HOUSE TO TEXT writes the house back onto an empty NOTES page, and that tex
   expect(after.heights).toEqual(before.heights);
 });
 
+test('a roof with eaves of their own: SIDE OVERHANG on the gables, a wall named after ON its own, and HOUSE TO TEXT writes them back off the roof', async ({ page }) => {
+  // jb, 5 Dec 2026: "the overhang says 0, but the roofs are actually 6inch".
+  await open(page);
+  await buildFromText(page, BUNGALOW.replace('GABLE ON 2 4', 'SIDE OVERHANG 0\'-6"\nGABLE ON 2 4\nOVERHANG 0\'-0" ON 3\nRAISE HEEL 6" ON 1'));
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: SMITH BUNGALOW built', { timeout: 10000 });
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  const roof = d.roofs.find(r => Number(r.levelId) === 7 && !r.garage);
+  // Each edge by the wall under it: the front at x = 0 (wall 1), the back
+  // at x = -28 (wall 3), the ends at z = 0 and z = 40 (walls 4 and 2).
+  const line = roof.footprint || roof.points;
+  const n = line.length;
+  const by = {};
+  line.forEach((p, i) => {
+    const q = line[(i + 1) % n];
+    const key = Math.abs(p.x - q.x) < 1e-6 ? (Math.abs(p.x) < 1 ? 'front' : 'back') : 'end';
+    by[key] = [...(by[key] || []), [roof.edges[i], roof.edgeOverhang[i], (roof.edgeHeelIn || [])[i] || 0]];
+  });
+  expect(by.front).toEqual([['eave', 1.5, 6]]);
+  expect(by.back).toEqual([['eave', 0, 0]]);
+  expect(by.end).toEqual([['gable', 0.5, 0], ['gable', 0.5, 0]]);
+  await page.locator('[data-house-text-write]').click();
+  await expect(strip(page)).toContainText('HOUSE TO TEXT: written');
+  const text = await page.locator('[data-notes-text]').inputValue();
+  for (const want of ['OVERHANG       1\'-6"', 'SIDE OVERHANG  0\'-6"', 'GABLE ON       2 4', 'OVERHANG       0\'-0"  ON 3', 'RAISE HEEL     6"  ON 1']) {
+    expect(text, want).toContain(want);
+  }
+});
+
+test('INSIDE WALLS from text: on an outside wall to the near face, round a corner with THEN, a free wall off one, a door on one, and HOUSE TO TEXT writes them back', async ({ page }) => {
+  // jb, 4-5 Dec 2026: walls that meet an outside wall first, numbered
+  // clockwise, a length each; then the ones that touch no outside wall;
+  // AT to the near face.
+  await open(page);
+  const text = BUNGALOW.replace('\nDOORS', `
+INSIDE WALLS
+A1  WALL 1  AT 16'-0"  W 12'-0"
+A2  WALL 3  AT 10'-0"  E 10'-0"  THEN S 4'-0"  2X6
+FREE WALLS
+B1  OFF A1  AT 6'-0"  N 7'-0"
+
+DOORS`).replace('AT 20\'-0"\n', 'AT 20\'-0"\nINT 30" X 80"  WALL A1  AT 3\'-0"\n');
+  await buildFromText(page, text);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: SMITH BUNGALOW built', { timeout: 10000 });
+  await expect(strip(page)).not.toContainText('No place');
+  await expect(strip(page)).not.toContainText('No wall');
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  const ext = d.walls.find(w => Number(w.levelId) === 3 && Math.abs(w.start.x) < 0.01 && Math.abs(w.end.x) < 0.01);
+  const extT = await page.evaluate(w => window.DraftWallTypes.wallThicknessFt(w), ext);
+  const inside = d.walls.filter(w => Number(w.levelId) === 3 && w.refLine === 'center')
+    .map(w => `${w.wallType} ${round(w.start.x)},${round(w.start.z)} ${round(w.end.x)},${round(w.end.z)}`).sort();
+  // Wall 1 runs S down x = 0; A1's near face 16 ft along it, its middle
+  // 1 3/4" on, 12 ft in from the inside face. A2 off wall 3 (x = -28, run N
+  // from z = 40): 10 ft along is z = 30, the 2x6 middle 2 3/4" on.
+  // B1 off A1, 6 ft along A1 from its start, N off A1's N face.
+  const a1z = round(16 + 1.75 / 12);
+  const a2z = round(30 - 2.75 / 12);
+  expect(inside).toEqual([
+    `stud_2x4 ${round(-extT)},${a1z} ${round(-extT - 12)},${a1z}`,
+    `stud_2x4 ${round(-extT - 6 - 1.75 / 12)},${round(a1z - 1.75 / 12)} ${round(-extT - 6 - 1.75 / 12)},${round(a1z - 1.75 / 12 - 7)}`,
+    `stud_2x6 ${round(-28 + extT)},${a2z} ${round(-28 + extT + 10)},${a2z}`,
+    `stud_2x6 ${round(-28 + extT + 10)},${a2z} ${round(-28 + extT + 10)},${round(a2z + 4)}`,
+  ].sort());
+  // The autohouse's own inside walls gave way to the text's.
+  const onBox = p => Math.abs(p.x) < 0.01 || Math.abs(p.x + 28) < 0.01 || Math.abs(p.z) < 0.01 || Math.abs(p.z - 40) < 0.01;
+  const notOutside = d.walls.filter(w => Number(w.levelId) === 3 && (w.view || 'plan') === 'plan'
+    && !(onBox(w.start) && onBox(w.end) && (Math.abs(w.start.x - w.end.x) < 0.01 || Math.abs(w.start.z - w.end.z) < 0.01)));
+  expect(notOutside.length).toBe(4);
+  const door = d.fenestrations.find(f => f.doorType === 'int');
+  const host = d.walls.find(w => w.id === door.wallId);
+  expect([round(host.start.z), round(door.offset), door.width]).toEqual([a1z, 3, 2.5]);
+  await page.locator('[data-house-text-write]').click();
+  await expect(strip(page)).toContainText('HOUSE TO TEXT: written');
+  const back = await page.locator('[data-notes-text]').inputValue();
+  for (const want of ['A1   WALL 1  AT 16\'-0"  W 12\'-0"', 'A2   WALL 3  AT 10\'-0"  E 10\'-0"  THEN S 4\'-0"  2X6',
+    'B1   OFF A1  AT 6\'-0"  N 7\'-0"', 'INT  30" X 80"  WALL A1  AT 3\'-0"']) {
+    expect(back, want).toContain(want);
+  }
+});
+
+test('WALL NUMBERS tags each wall on the plan as the text names it, and a mistake lights the walls its line names in red', async ({ page }) => {
+  // jb, 5 Dec 2026: "sure" -- to the wall-number tags and the red mistakes.
+  await open(page);
+  const text = BUNGALOW.replace('\nDOORS', `
+INSIDE WALLS
+A1  WALL 1  AT 16'-0"  W 12'-0"
+FREE WALLS
+B1  OFF A1  AT 6'-0"  N 7'-0"
+
+DOORS`);
+  await buildFromText(page, text);
+  await expect(strip(page)).toContainText('built', { timeout: 10000 });
+  const key = page.locator('[data-house-text-tags]');
+  await expect(key).toBeVisible();
+  await expect(key).toHaveAttribute('aria-pressed', 'false');
+  await key.click();
+  await expect(key).toHaveAttribute('aria-pressed', 'true');
+  const names = await page.evaluate(() => window.ModelHouseText.tagsNow().filter(t => t.level === 3).map(t => t.name).join(' '));
+  expect(names).toBe('1 2 3 4 A1 B1');
+  // A1's tag sits on A1: halfway along its 12 ft from the inside face.
+  const a1 = await page.evaluate(() => window.ModelHouseText.tagsNow().find(t => t.name === 'A1').at);
+  expect(round(a1.z)).toBe(round(16 + 1.75 / 12));
+  // The tags are ink on the plan: the canvas changes when they go off.
+  const shot = () => page.locator('canvas#plan, #plan canvas, canvas').first().screenshot();
+  const on = await shot();
+  await key.click();
+  await expect(key).toHaveAttribute('aria-pressed', 'false');
+  expect(Buffer.compare(on, await shot())).not.toBe(0);
+  // A MISTAKE NAMING WALL 3 AND B1 lights them red, numbers on.
+  const bad = text.replace('WALL 3  AT 12\'-0"', 'WALL 3  AT 39\'-0"').replace('B1  OFF A1  AT 6\'-0"', 'B1  OFF A1  AT 13\'-0"');
+  await page.locator('[data-notes-text]').fill(bad);
+  await page.locator('[data-house-text-build]').click();
+  await expect(errors(page)).toContainText('THE WALLS THEY NAME ARE RED ON THE PLAN');
+  await expect(key).toHaveAttribute('aria-pressed', 'true');
+  const lit = await page.evaluate(t => [...window.ModelHouseText.wallsNamedBy(t, window.DraftHouseText.parse(t).errors.map(e => e.line))].sort().join(' '), bad);
+  expect(lit).toBe('3:3 3:A1 3:B1 5:3');
+});
+
 test('a text with mistakes builds nothing and lists each mistake by its line under the pad', async ({ page }) => {
   await open(page);
   const bad = BUNGALOW.replace(' 4  E  28\'-0"', ' 4  E  27\'-0"').replace('WALL 3', 'WALL 9').replace('PITCH 6/12', 'PITCH steep');

@@ -179,10 +179,15 @@ if (!window.DraftHouseText) {
 
   // WALL n AT d [SILL s] -- shared by doors and windows.
   const placeOf = (rest, say) => {
-    const m = rest.match(/\bWALL\s+(\d+)\s+AT\s+(.+?)(?=\s+SILL\b|\s+(?:SINGLE|DOUBLE|TRIPLE|EXT|INT)\b|$)/i);
+    const m = rest.match(/\bWALL\s+(\d+|[A-Z]\d+(?:\.\d+)?)\s+AT\s+(.+?)(?=\s+SILL\b|\s+(?:SINGLE|DOUBLE|TRIPLE|EXT|INT)\b|$)/i);
     if (!m) { say('say which wall and how far along it, like WALL 1 AT 8\'-0"'); return null; }
     const at = feetOf(m[2]);
     if (at == null || at < 0) { say(`cannot read the distance "${m[2]}"`); return null; }
+    // An inside wall by its name, A2 or A2.2 for its second leg.
+    if (/^[A-Z]/i.test(m[1])) {
+      const [nm, leg] = m[1].toUpperCase().split('.');
+      return { wall: null, inside: nm, leg: leg ? Number(leg) : 1, atFt: at };
+    }
     return { wall: Number(m[1]), atFt: at };
   };
 
@@ -190,7 +195,7 @@ if (!window.DraftHouseText) {
     const errors = [];
     const house = {
       name: null, type: null, garage: 'none', front: 'E', outline: [], heights: {}, roof: {},
-      doors: null, windows: null,
+      doors: null, windows: null, inside: null,
     };
     let section = null;
     let sawHead = false;
@@ -205,8 +210,9 @@ if (!window.DraftHouseText) {
       if (!line) return;
       const up = line.toUpperCase();
       if (up === HEAD) { sawHead = true; return; }
-      if (SECTIONS.includes(up)) {
+      if (SECTIONS.includes(up) || INSIDE_SECTIONS.includes(up)) {
         section = up;
+        if (INSIDE_SECTIONS.includes(up)) house.inside = house.inside || [];
         if (up === 'DOORS') house.doors = house.doors || [];
         if (up === 'WINDOWS') house.windows = house.windows || [];
         return;
@@ -283,6 +289,21 @@ if (!window.DraftHouseText) {
           return;
         }
         const hit = keyed(line, ROOF_KEYS);
+        // ONE WALL'S OWN: "OVERHANG 6" ON 3 5", "RAISE HEEL 4" ON 2". A
+        // roof is rarely one number all round -- a porch end flush, a side
+        // eave cut short -- so the walls that differ are named after ON.
+        const onWalls = hit && hit.rest.match(/^(.+?)\s+ON\s+([\d\s,&]+)$/i);
+        if (hit && onWalls) {
+          const v = numberAt(onWalls[1], hit.entry.unit);
+          if (v == null || v < 0) { say(`cannot read "${onWalls[1]}"`); return; }
+          if (hit.entry.key !== 'heelIn' && v > 6) { say('an overhang runs from 0 to 6\'-0"'); return; }
+          if (hit.entry.key === 'heelIn' && v > 48) { say('a raised heel runs from 0 to 48"'); return; }
+          const nums = onWalls[2].split(/[\s,&]+/).filter(Boolean).map(Number);
+          const key = hit.entry.key === 'heelIn' ? 'wallHeelIn' : 'wallOverhangFt';
+          house.roof[key] = house.roof[key] || [];
+          nums.forEach(wall => house.roof[key].push({ wall, value: v, line: n }));
+          return;
+        }
         if (hit) {
           const v = numberAt(hit.rest, hit.entry.unit);
           if (v == null || v < 0) { say(`cannot read "${hit.rest}"`); return; }
@@ -290,7 +311,44 @@ if (!window.DraftHouseText) {
           house.roof[hit.entry.key] = v;
           return;
         }
-        say('not a roof line this text knows: PITCH, OVERHANG, SIDE OVERHANG, RAISE HEEL, GABLE ON, HIP ALL');
+        say('not a roof line this text knows: PITCH, OVERHANG, SIDE OVERHANG, RAISE HEEL, GABLE ON, HIP ALL, OVERHANG ... ON');
+        return;
+      }
+      if (INSIDE_SECTIONS.includes(section)) {
+        let rest = line;
+        let level = MAIN_FL;
+        const floor = rest.match(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/i);
+        if (floor) { level = /^2/.test(floor[1]) ? UPPER_FL : MAIN_FL; rest = rest.slice(floor[0].length); }
+        const nm = rest.match(/^([A-Z]\d+)\s+/i);
+        if (!nm) { say('start with the wall\'s name, like A1 or B1'); return; }
+        const name = nm[1].toUpperCase();
+        rest = rest.slice(nm[0].length);
+        let wallType = INSIDE_TYPE;
+        const tm = rest.match(/\s+(2X\d+|TYPE\s+\S+)$/i);
+        if (tm) {
+          wallType = /^TYPE/i.test(tm[1]) ? tm[1].replace(/^TYPE\s+/i, '') : `stud_${tm[1].toLowerCase()}`;
+          rest = rest.slice(0, tm.index);
+        }
+        const onOut = rest.match(/^WALL\s+(\d+)\s+AT\s+([^A-Za-z]+?)\s+(?=[NSEW])/i);
+        const offRun = rest.match(/^OFF\s+([A-Z]\d+)(?:\.(\d+))?\s+AT\s+([^A-Za-z]+?)\s+(?=[NSEW])/i);
+        if (!onOut && !offRun) { say('say where it starts: WALL 1 AT 16\'-0" (an outside wall) or OFF A1 AT 6\'-0" (a wall named above), then the way it runs'); return; }
+        const atText = onOut ? onOut[2] : offRun[3];
+        const at = feetOf(atText);
+        // A little under nothing is a wall starting round the corner of the
+        // wall it starts off.
+        if (at == null || at < -2) { say(`cannot read the distance "${atText.trim()}"`); return; }
+        const legs = [];
+        const pieces = rest.slice((onOut || offRun)[0].length).split(/\s+THEN\s+/i);
+        for (const piece of pieces) {
+          const m = piece.trim().match(/^(N\s*\d+(?:\.\d+)?\s*[EW]|S\s*\d+(?:\.\d+)?\s*[EW]|[NSEW]{1,3})\s+(.+)$/i);
+          const dir = m && T().parseDirection(m[1]);
+          if (!dir || dir.kind === 'turn') { say(`each leg is a direction and a length, like W 12'-0" -- cannot read "${piece.trim()}"`); return; }
+          const ft = feetOf(m[2]);
+          if (!(ft > 0)) { say(`cannot read the length "${m[2]}"`); return; }
+          legs.push({ dir: m[1].toUpperCase().replace(/\s+/g, ' '), ft });
+        }
+        const from = onOut ? { wall: Number(onOut[1]) } : { off: offRun[1].toUpperCase(), leg: offRun[2] ? Number(offRun[2]) : 1 };
+        house.inside.push({ name, level, wallType, from, atFt: at, legs, line: n });
         return;
       }
       if (section === 'DOORS' || section === 'WINDOWS') {
@@ -311,7 +369,8 @@ if (!window.DraftHouseText) {
         if (!at) return;
         const sill = rest.match(/\bSILL\s+(.+?)(?=\s+(?:SINGLE|DOUBLE|TRIPLE)\b|$)/i);
         const casement = (rest.match(/\b(SINGLE|DOUBLE|TRIPLE)\b/i) || [])[1];
-        const item = { level, widthFt: size.w / 12, heightFt: size.h / 12, wall: at.wall, atFt: at.atFt, line: n };
+        const item = { level, widthFt: size.w / 12, heightFt: size.h / 12, wall: at.wall, atFt: at.atFt, line: n,
+          ...(at.inside ? { inside: at.inside, leg: at.leg } : {}) };
         if (section === 'DOORS') {
           house.doors.push({ ...item, kind });
           return;
@@ -348,8 +407,54 @@ if (!window.DraftHouseText) {
         if (k < 1 || k > walls) errors.push({ line: house.roof.gableLine, text: '', why: `there is no wall ${k} -- the outline has ${walls}` });
       });
     }
+    [...(house.roof.wallOverhangFt || []), ...(house.roof.wallHeelIn || [])].forEach(o => {
+      if (o.wall < 1 || o.wall > walls) errors.push({ line: o.line, text: '', why: `there is no wall ${o.wall} -- the outline has ${walls}` });
+    });
+    // EVERY INSIDE WALL: a name of its own, off a wall that is there, and
+    // starting on it, not past its end.
+    const insideBy = new Map();
+    (house.inside || []).forEach(w => {
+      const key = `${w.level}:${w.name}`;
+      if (w.level === UPPER_FL && house.type === 'bungalow') { errors.push({ line: w.line, text: '', why: 'a BUNGALOW has no 2ND FL' }); return; }
+      if (insideBy.has(key)) { errors.push({ line: w.line, text: '', why: `${w.name} is named twice -- on line ${insideBy.get(key).line} too` }); return; }
+      insideBy.set(key, w);
+    });
+    const legLenOf = (w, k) => (k === 1 ? w.legs[0].ft : w.legs[k - 1]?.ft);
+    (house.inside || []).forEach(w => {
+      if (insideBy.get(`${w.level}:${w.name}`) !== w) return;
+      const tw = thickOf(w.wallType);
+      if (w.from.wall != null) {
+        if (w.from.wall < 1 || w.from.wall > walls) { errors.push({ line: w.line, text: '', why: `there is no wall ${w.from.wall} -- the outline has ${walls}` }); return; }
+        const len = house.outline[w.from.wall - 1].ft;
+        if (w.atFt + tw > len + 1e-6) errors.push({ line: w.line, text: '', why: `${w.name} starts past the end of wall ${w.from.wall}, which is ${ftIn(len)} long` });
+        return;
+      }
+      const parent = insideBy.get(`${w.level}:${w.from.off}`);
+      if (!parent) { errors.push({ line: w.line, text: '', why: `there is no ${w.from.off} on that floor to start ${w.name} off` }); return; }
+      if (parent === w) { errors.push({ line: w.line, text: '', why: `${w.name} cannot start off itself` }); return; }
+      const len = legLenOf(parent, w.from.leg);
+      if (len == null) { errors.push({ line: w.line, text: '', why: `${w.from.off} has no leg ${w.from.leg} -- it has ${parent.legs.length}` }); return; }
+      if (w.atFt + tw > len + thickOf(parent.wallType) + 1e-6) errors.push({ line: w.line, text: '', why: `${w.name} starts past the end of ${w.from.off}${w.from.leg > 1 ? `.${w.from.leg}` : ''}, which is ${ftIn(len)} long` });
+    });
+    // A ring of walls each off the next stands on nothing.
+    (house.inside || []).forEach(w => {
+      const seen = new Set();
+      let cur = w;
+      while (cur && cur.from.off != null && !seen.has(cur)) { seen.add(cur); cur = insideBy.get(`${cur.level}:${cur.from.off}`); }
+      if (cur && seen.has(cur) && cur === w) errors.push({ line: w.line, text: '', why: `${w.name} goes round in a ring of walls each off the next -- one of them must start on an outside wall` });
+    });
     // EVERY OPENING ON A WALL THAT IS THERE, AND INSIDE IT.
     const fits = (list, what) => (list || []).forEach(o => {
+      if (o.inside) {
+        const w = insideBy.get(`${o.level}:${o.inside}`);
+        if (!w) { errors.push({ line: o.line, text: '', why: `there is no inside wall ${o.inside} on that floor` }); return; }
+        const len = legLenOf(w, o.leg);
+        if (len == null) { errors.push({ line: o.line, text: '', why: `${o.inside} has no leg ${o.leg} -- it has ${w.legs.length}` }); return; }
+        if (o.atFt - o.widthFt / 2 < -1e-6 || o.atFt + o.widthFt / 2 > len + 1e-6) {
+          errors.push({ line: o.line, text: '', why: `that ${what} runs off ${o.inside}${o.leg > 1 ? `.${o.leg}` : ''}, which is ${ftIn(len)} long (AT is to the middle of the ${what})` });
+        }
+        return;
+      }
       if (o.wall < 1 || o.wall > walls) { errors.push({ line: o.line, text: '', why: `there is no wall ${o.wall} -- the outline has ${walls}` }); return; }
       if (o.level === UPPER_FL && house.type === 'bungalow') { errors.push({ line: o.line, text: '', why: 'a BUNGALOW has no 2ND FL' }); return; }
       const len = house.outline[o.wall - 1].ft;
@@ -362,13 +467,332 @@ if (!window.DraftHouseText) {
     // AND NO TWO ON TOP OF EACH OTHER.
     const all = [...(house.doors || []), ...(house.windows || [])];
     all.forEach((a, i) => all.slice(i + 1).forEach(b => {
-      if (a.level !== b.level || a.wall !== b.wall) return;
+      if (a.level !== b.level || a.wall !== b.wall || a.inside !== b.inside || (a.leg || 1) !== (b.leg || 1)) return;
       if (Math.abs(a.atFt - b.atFt) < (a.widthFt + b.widthFt) / 2 - 1e-6) {
         errors.push({ line: b.line, text: '', why: `this one overlaps the one on line ${a.line}` });
       }
     }));
     errors.sort((a, b) => a.line - b.line);
     return errors.length ? { ok: false, errors, house } : { ok: true, errors: [], house, walk };
+  };
+
+  // ── INSIDE WALLS (jb, 4-5 Dec 2026) ────────────────────────────────────
+  //
+  // "mark the walls like how the dims are measure so where they touch the
+  // ouside walls first and then go around in a clockwise direction and
+  // number each wall.. and then each wall will need a length for cuts and
+  // then next walls will be the int. only (not touching ext) walls and will
+  // need a different method to explain".
+  //
+  // SO TWO KINDS OF ROW. An A wall starts on an outside wall: WALL n AT d,
+  // d from that wall's start corner to the NEAR FACE of the inside wall (jb,
+  // 5 Dec: the face first reached measuring from the start corner). A B
+  // wall starts off a wall already named: OFF A3 AT d, d along A3 from its
+  // start (the outside wall's face, for an A) to B's near face; OFF A3.2 is
+  // A3's second leg. Then each leg as a compass direction and a length --
+  // the first from the face it starts at, the rest corner to corner on the
+  // wall's middle line -- with THEN between legs, as the OUTLINE walks.
+  const INSIDE_SECTIONS = ['INSIDE WALLS', 'FREE WALLS'];
+  const WT = () => window.DraftWallTypes;
+  const INSIDE_TYPE = 'stud_2x4';
+  const thickOf = wallType => {
+    const W = WT();
+    if (W && W.wallThicknessFt) return W.wallThicknessFt({ wallType });
+    return (/2x6/i.test(String(wallType)) ? 5.5 : 3.5) / 12;
+  };
+  const typeWord = id => {
+    if (!id || id === INSIDE_TYPE) return '';
+    const m = /^stud_(2x\d+)$/i.exec(String(id));
+    return m ? m[1].toUpperCase() : `TYPE ${id}`;
+  };
+  const unitOf = deg => { const r = deg * Math.PI / 180; return { x: Math.cos(r), z: -Math.sin(r) }; };
+  const degOf = (dx, dz) => (((Math.atan2(-dz, dx) * 180 / Math.PI) % 360) + 360) % 360;
+  // A wall drawn a hair off square (under SNAP_DEG) is written square: the
+  // text says W, not N 89.83 W, for a wall a sixteenth out over its length.
+  const SNAP_DEG = 0.6;
+  const dirWord = (dx, dz) => {
+    const deg = degOf(dx, dz);
+    const near = Math.round(deg / 45) * 45;
+    return T().directionText(Math.abs(deg - near) < SNAP_DEG ? near % 360 : Math.round(deg * 1000) / 1000);
+  };
+  const ringInside = (ring, p) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+    }
+    return inside;
+  };
+  // The unit along an outline wall and the unit into the house from it.
+  const legFrame = (legs, i) => {
+    const leg = legs[i];
+    const len = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
+    const u = { x: (leg.to.x - leg.from.x) / len, z: (leg.to.z - leg.from.z) / len };
+    let n = { x: -u.z, z: u.x };
+    const ring = legs.map(l => l.from);
+    const mid = { x: (leg.from.x + leg.to.x) / 2 + n.x * 0.01, z: (leg.from.z + leg.to.z) / 2 + n.z * 0.01 };
+    if (!ringInside(ring, mid)) n = { x: -n.x, z: -n.z };
+    return { from: leg.from, u, n, len };
+  };
+  const cross2 = (a, b) => a.x * b.z - a.z * b.x;
+  const dot2 = (a, b) => a.x * b.x + a.z * b.z;
+  // WHERE EACH INSIDE WALL STANDS: its middle line, start (on the face it
+  // starts from) to end, in plan feet. extThickFt(wallNo, level) is the
+  // outside wall's thickness. Walls in the order they are named; a row that
+  // cannot stand is left out and named in `missed`.
+  const insideLines = (house, legs, extThickFt) => {
+    const placed = new Map();
+    const missed = [];
+    const rows = house.inside || [];
+    let progress = true;
+    const todo = rows.slice();
+    while (todo.length && progress) {
+      progress = false;
+      for (let i = 0; i < todo.length; i += 1) {
+        const row = todo[i];
+        const tw = thickOf(row.wallType);
+        const d = unitOf(T().parseDirection(row.legs[0].dir).deg);
+        let start = null;
+        if (row.from.wall != null) {
+          const f = legFrame(legs, row.from.wall - 1);
+          const s = Math.abs(cross2(f.u, d));
+          if (s < 1e-6 || dot2(d, f.n) <= 0) { missed.push(row); todo.splice(i, 1); i -= 1; continue; }
+          const tc = row.atFt + (tw / 2) / s;
+          const t = extThickFt(row.from.wall, row.level);
+          start = { x: f.from.x + f.u.x * tc + f.n.x * t, z: f.from.z + f.u.z * tc + f.n.z * t };
+        } else {
+          const parent = placed.get(`${row.level}:${row.from.off}`);
+          if (!parent) continue;
+          const k = row.from.leg || 1;
+          if (k > parent.pts.length - 1) { missed.push(row); todo.splice(i, 1); i -= 1; continue; }
+          const a = parent.pts[k - 1], b = parent.pts[k];
+          const len = Math.hypot(b.x - a.x, b.z - a.z);
+          const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+          const n = { x: -u.z, z: u.x };
+          const s = Math.abs(cross2(u, d));
+          if (s < 1e-6) { missed.push(row); todo.splice(i, 1); i -= 1; continue; }
+          const side = dot2(d, n) > 0 ? 1 : -1;
+          const tc = row.atFt + (tw / 2) / s;
+          const tp = thickOf(parent.wallType);
+          start = { x: a.x + u.x * tc + n.x * side * tp / 2, z: a.z + u.z * tc + n.z * side * tp / 2 };
+        }
+        const pts = [start];
+        row.legs.forEach(leg => {
+          const v = unitOf(T().parseDirection(leg.dir).deg);
+          const p = pts[pts.length - 1];
+          pts.push({ x: Math.round((p.x + v.x * leg.ft) * 1e6) / 1e6, z: Math.round((p.z + v.z * leg.ft) * 1e6) / 1e6 });
+        });
+        pts[0] = { x: Math.round(start.x * 1e6) / 1e6, z: Math.round(start.z * 1e6) / 1e6 };
+        placed.set(`${row.level}:${row.name}`, { row, pts, wallType: row.wallType, level: row.level });
+        todo.splice(i, 1);
+        i -= 1;
+        progress = true;
+      }
+    }
+    todo.forEach(r => missed.push(r));
+    return { placed, missed };
+  };
+
+  // ── INSIDE WALLS, READ OFF A DRAWING ───────────────────────────────────
+  // The drawn walls joined into runs: through a corner where two walls of
+  // one type meet, and straight on through a T. Each run is then hung on
+  // what it starts from -- an outside wall first, else a run already named.
+  const insideRunsOf = (walls, legs, level, extThickFt) => {
+    const W = WT();
+    const tOf = w => (W && W.wallThicknessFt ? W.wallThicknessFt(w) : thickOf(w.wallType));
+    const shiftOf = w => (W && W.wallLineShiftFt ? W.wallLineShiftFt(w) : 0);
+    const segs = walls.map(w => {
+      const dx = w.end.x - w.start.x, dz = w.end.z - w.start.z, len = Math.hypot(dx, dz);
+      if (!(len > 1e-6)) return null;
+      const n = { x: -dz / len, z: dx / len };
+      const t = tOf(w);
+      const ref = w.refLine || 'center';
+      const off = (ref === 'left' ? t / 2 : ref === 'right' ? -t / 2 : 0) + shiftOf(w);
+      // Joined by the drawn line's ends (where the drafter's walls meet),
+      // measured on the middle line.
+      return {
+        w, t, type: w.wallType || INSIDE_TYPE,
+        a: { x: w.start.x, z: w.start.z },
+        b: { x: w.end.x, z: w.end.z },
+        ca: { x: w.start.x + n.x * off, z: w.start.z + n.z * off },
+        cb: { x: w.end.x + n.x * off, z: w.end.z + n.z * off },
+      };
+    }).filter(Boolean);
+    // Corners within a hair are one node.
+    const nodes = [];
+    const nodeOf = p => {
+      let i = nodes.findIndex(q => Math.hypot(q.x - p.x, q.z - p.z) < 0.02);
+      if (i < 0) { nodes.push({ x: p.x, z: p.z, segs: [] }); i = nodes.length - 1; }
+      return i;
+    };
+    segs.forEach((s, i) => { s.na = nodeOf(s.a); s.nb = nodeOf(s.b); nodes[s.na].segs.push(i); nodes[s.nb].segs.push(i); });
+    const other = (s, ni) => (s.na === ni ? s.nb : s.na);
+    const away = (s, ni) => {
+      const p = nodes[ni], q = nodes[other(s, ni)];
+      const l = Math.hypot(q.x - p.x, q.z - p.z);
+      return { x: (q.x - p.x) / l, z: (q.z - p.z) / l };
+    };
+    // Where a run arriving at a node along seg i goes on, if it does.
+    const onFrom = (i, ni) => {
+      const s = segs[i];
+      const at = nodes[ni].segs.filter(j => j !== i && segs[j].type === s.type);
+      if (nodes[ni].segs.length === 2 && at.length === 1) return at[0];
+      const inDir = away(s, ni);
+      const straight = at.filter(j => dot2(away(segs[j], ni), inDir) < -0.999);
+      return straight.length === 1 ? straight[0] : null;
+    };
+    const used = new Set();
+    const runs = [];
+    segs.forEach((s, i) => {
+      if (used.has(i)) return;
+      // Back to the run's start, then forward to its end.
+      let cur = i, ni = s.na;
+      for (let guard = 0; guard < segs.length; guard += 1) {
+        const j = onFrom(cur, ni);
+        if (j == null || j === i || used.has(j)) break;
+        cur = j; ni = other(segs[j], ni);
+      }
+      const first = cur, firstNode = ni;
+      const chain = [first];
+      const starts = [firstNode];
+      used.add(first);
+      let node = other(segs[first], firstNode);
+      let loop = false;
+      for (let guard = 0; guard < segs.length; guard += 1) {
+        const j = onFrom(chain[chain.length - 1], node);
+        if (j == null) break;
+        if (j === first) { loop = true; break; }
+        if (used.has(j) && !chain.includes(j)) break;
+        chain.push(j); used.add(j); starts.push(node);
+        node = other(segs[j], node);
+      }
+      // The middle lines, end to end: each corner where one meets the next.
+      const mid = chain.map((j, k) => {
+        const sg = segs[j];
+        return sg.na === starts[k] ? { p: sg.ca, q: sg.cb } : { p: sg.cb, q: sg.ca };
+      });
+      const pts = [mid[0].p];
+      for (let k = 1; k < mid.length; k += 1) {
+        const A = mid[k - 1], B = mid[k];
+        const r = { x: A.q.x - A.p.x, z: A.q.z - A.p.z }, q = { x: B.q.x - B.p.x, z: B.q.z - B.p.z };
+        const den = cross2(r, q);
+        if (Math.abs(den) < 1e-9) { pts.push(A.q); continue; }
+        const tt = cross2({ x: B.p.x - A.p.x, z: B.p.z - A.p.z }, q) / den;
+        pts.push({ x: A.p.x + r.x * tt, z: A.p.z + r.z * tt });
+      }
+      pts.push(mid[mid.length - 1].q);
+      // Corners on a straight run are not corners.
+      const clean = [pts[0]];
+      for (let k = 1; k < pts.length - 1; k += 1) {
+        const a = clean[clean.length - 1], b = pts[k], c = pts[k + 1];
+        const u = { x: b.x - a.x, z: b.z - a.z }, v = { x: c.x - b.x, z: c.z - b.z };
+        if (Math.abs(cross2(u, v)) / (Math.hypot(u.x, u.z) * Math.hypot(v.x, v.z)) < Math.sin(SNAP_DEG * Math.PI / 180) && dot2(u, v) > 0) continue;
+        clean.push(b);
+      }
+      clean.push(pts[pts.length - 1]);
+      runs.push({ segs: chain.map(k => segs[k].w), pts: clean.map(p => ({ x: p.x, z: p.z })), loop, type: s.type, t: segs[first].t });
+    });
+    // WHAT A RUN'S END STARTS FROM. d is the run's way in from that end.
+    const fromOutside = (p, d) => {
+      let best = null;
+      legs.forEach((_, i) => {
+        const f = legFrame(legs, i);
+        const s = Math.abs(cross2(f.u, d));
+        if (s < 0.05 || dot2(d, f.n) <= 0) return;
+        const t = extThickFt(i + 1, level);
+        const into = dot2({ x: p.x - f.from.x, z: p.z - f.from.z }, f.n);
+        if (into < -0.05 || into > t + 0.1) return;
+        // The middle line crossed with the inside face.
+        const back = (into - t) / dot2(d, f.n);
+        const face = { x: p.x - d.x * back, z: p.z - d.z * back };
+        const along = dot2({ x: face.x - f.from.x, z: face.z - f.from.z }, f.u);
+        if (along < -0.05 || along > f.len + 0.05) return;
+        if (!best || Math.abs(into - t) < best.gap) best = { wall: i + 1, face, s, gap: Math.abs(into - t) };
+      });
+      return best;
+    };
+    const fromRun = (p, d, named) => {
+      let best = null;
+      named.forEach(pr => pr.pts.slice(1).forEach((b, k) => {
+        const a = pr.pts[k];
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+        const n = { x: -u.z, z: u.x };
+        const s = Math.abs(cross2(u, d));
+        if (s < 0.05) return;
+        const side = dot2(d, n) > 0 ? 1 : -1;
+        const off = dot2({ x: p.x - a.x, z: p.z - a.z }, n) * side;
+        if (off > pr.t / 2 + 0.1 || off < -pr.t / 2 - 0.1) return;
+        const back = (off - pr.t / 2) / Math.abs(dot2(d, n));
+        const face = { x: p.x - d.x * back, z: p.z - d.z * back };
+        // Round the end of the wall too, as far as that wall is thick: a
+        // wall carried on past the one it crosses starts off its far face.
+        const along = dot2({ x: face.x - a.x, z: face.z - a.z }, u);
+        if (along < -pr.t - 0.1 || along > len + pr.t + 0.1) return;
+        const gap = Math.abs(off);
+        if (!best || gap < best.gap) best = { run: pr, leg: k + 1, along, face, s, gap };
+      }));
+      return best;
+    };
+    const ends = run => {
+      const p0 = run.pts[0], p1 = run.pts[1];
+      const q0 = run.pts[run.pts.length - 1], q1 = run.pts[run.pts.length - 2];
+      const l0 = Math.hypot(p1.x - p0.x, p1.z - p0.z), l1 = Math.hypot(q1.x - q0.x, q1.z - q0.z);
+      return [
+        { p: p0, d: { x: (p1.x - p0.x) / l0, z: (p1.z - p0.z) / l0 }, flip: false },
+        { p: q0, d: { x: (q1.x - q0.x) / l1, z: (q1.z - q0.z) / l1 }, flip: true },
+      ];
+    };
+    const legsOf = pts => pts.slice(1).map((b, k) => ({
+      dir: dirWord(b.x - pts[k].x, b.z - pts[k].z), ft: Math.hypot(b.x - pts[k].x, b.z - pts[k].z),
+    }));
+    const named = [];
+    const open = runs.filter(r => !r.loop && r.pts.length >= 2);
+    // A WALLS: those that start on an outside wall, clockwise.
+    const aRuns = [];
+    open.forEach(run => {
+      const hits = ends(run).map(e => ({ e, hit: fromOutside(e.p, e.d) })).filter(x => x.hit);
+      if (!hits.length) return;
+      const tw = run.t;
+      hits.forEach(x => {
+        const f = legFrame(legs, x.hit.wall - 1);
+        x.at = dot2({ x: x.hit.face.x - f.from.x, z: x.hit.face.z - f.from.z }, f.u) - (tw / 2) / x.hit.s;
+      });
+      hits.sort((a, b) => a.hit.wall - b.hit.wall || a.at - b.at);
+      const h = hits[0];
+      const pts = h.e.flip ? run.pts.slice().reverse() : run.pts.slice();
+      pts[0] = h.hit.face;
+      aRuns.push({ run, pts, from: { wall: h.hit.wall }, atFt: h.at });
+    });
+    aRuns.sort((a, b) => a.from.wall - b.from.wall || a.atFt - b.atFt);
+    aRuns.forEach(a => named.push({ ...a, t: a.run.t, kind: 'A' }));
+    // B WALLS: off a run already named, round and round until none is left
+    // that can be hung.
+    let rest = open.filter(r => !aRuns.some(a => a.run === r));
+    let more = true;
+    while (rest.length && more) {
+      more = false;
+      const found = [];
+      rest.forEach(run => {
+        const hits = ends(run).map(e => ({ e, hit: fromRun(e.p, e.d, named) })).filter(x => x.hit);
+        if (!hits.length) return;
+        hits.sort((a, b) => named.indexOf(a.hit.run) - named.indexOf(b.hit.run) || a.hit.along - b.hit.along);
+        const h = hits[0];
+        const pts = h.e.flip ? run.pts.slice().reverse() : run.pts.slice();
+        pts[0] = h.hit.face;
+        found.push({ run, pts, parent: h.hit.run, leg: h.hit.leg, atFt: h.hit.along - (run.t / 2) / h.hit.s, t: run.t, kind: 'B' });
+      });
+      if (found.length) {
+        more = true;
+        found.sort((a, b) => named.indexOf(a.parent) - named.indexOf(b.parent) || a.leg - b.leg || a.atFt - b.atFt);
+        found.forEach(f => named.push(f));
+        rest = rest.filter(r => !found.some(f => f.run === r));
+      }
+    }
+    const left = runs.filter(r => !named.some(n => n.run === r)).reduce((s, r) => s + r.segs.length, 0);
+    let na = 0, nb = 0;
+    named.forEach(n => { n.legs = legsOf(n.pts); n.wallType = n.run.type; n.name = n.kind === 'A' ? `A${na += 1}` : `B${nb += 1}`; });
+    return { named, left, unnamed: runs.filter(r => !named.some(n => n.run === r)) };
   };
 
   // ── WRITING ────────────────────────────────────────────────────────────
@@ -403,13 +827,39 @@ if (!window.DraftHouseText) {
     if (r.sideOverhangFt != null) out.push(`${pad('SIDE OVERHANG', 15)}${ftIn(r.sideOverhangFt)}`);
     if (r.heelIn != null) out.push(`${pad('RAISE HEEL', 15)}${inch(r.heelIn)}`);
     if (Array.isArray(r.gables)) out.push(r.gables.length ? `${pad('GABLE ON', 15)}${r.gables.join(' ')}` : 'HIP ALL');
+    // THE WALLS WHOSE EAVE IS NOT THE ROOF'S OWN, grouped by number.
+    const byValue = (list, fmt, word) => {
+      const groups = new Map();
+      (list || []).forEach(o => { const k = fmt(o.value); groups.set(k, [...(groups.get(k) || []), o.wall]); });
+      [...groups.entries()].map(([k, ws]) => [k, ws.sort((a, b) => a - b)]).sort((a, b) => a[1][0] - b[1][0])
+        .forEach(([k, ws]) => out.push(`${pad(word, 15)}${k}  ON ${ws.join(' ')}`));
+    };
+    if ((r.wallOverhangFt || []).length || (r.wallHeelIn || []).length) out.push('(the walls named after ON have their own)');
+    byValue(r.wallOverhangFt, ftIn, 'OVERHANG');
+    byValue(r.wallHeelIn, inch, 'RAISE HEEL');
     const floorWord = o => (o.level === UPPER_FL ? '2ND FL  ' : '');
-    const doorsOrdered = (house.doors || []).slice().sort((a, b) => a.level - b.level || a.wall - b.wall || a.atFt - b.atFt);
-    const winsOrdered = (house.windows || []).slice().sort((a, b) => a.level - b.level || a.wall - b.wall || a.atFt - b.atFt);
+    const wallRef = o => (o.inside ? `${o.inside}${o.leg > 1 ? `.${o.leg}` : ''}` : String(o.wall));
+    if (Array.isArray(house.inside)) {
+      const legText = w => w.legs.map(l => `${l.dir} ${ftIn(l.ft)}`).join('  THEN ');
+      const tail = w => (typeWord(w.wallType) ? `  ${typeWord(w.wallType)}` : '');
+      const aRows = house.inside.filter(w => w.from.wall != null);
+      const bRows = house.inside.filter(w => w.from.wall == null);
+      out.push('', 'INSIDE WALLS  (each starts on an outside wall; AT is from that wall\'s start corner to the NEAR FACE of the inside wall)');
+      out.push('(the first length is from the face it starts at, the rest corner to corner; 2X4 unless it says)');
+      aRows.forEach(w => out.push(`${floorWord(w)}${pad(w.name, 5)}WALL ${w.from.wall}  AT ${ftIn(w.atFt)}  ${legText(w)}${tail(w)}`));
+      if (bRows.length) {
+        out.push('', 'FREE WALLS  (each starts off a wall named above; OFF A3.2 is A3\'s second leg; AT is along it to the NEAR FACE)');
+        bRows.forEach(w => out.push(`${floorWord(w)}${pad(w.name, 5)}OFF ${w.from.off}${w.from.leg > 1 ? `.${w.from.leg}` : ''}  AT ${ftIn(w.atFt)}  ${legText(w)}${tail(w)}`));
+      }
+    }
+    // Outside walls first by number, then the inside walls in the order named.
+    const order = o => (o.inside ? 1000 + (house.inside || []).findIndex(w => w.level === o.level && w.name === o.inside) * 10 + (o.leg || 1) : o.wall);
+    const doorsOrdered = (house.doors || []).slice().sort((a, b) => a.level - b.level || order(a) - order(b) || a.atFt - b.atFt);
+    const winsOrdered = (house.windows || []).slice().sort((a, b) => a.level - b.level || order(a) - order(b) || a.atFt - b.atFt);
     out.push('', 'DOORS  (AT is from the wall\'s start corner to the middle of the door)');
-    doorsOrdered.forEach(d => out.push(`${floorWord(d)}${d.kind === 'int' ? 'INT' : 'EXT'}  ${inch(d.widthFt * 12)} X ${inch(d.heightFt * 12)}  WALL ${d.wall}  AT ${ftIn(d.atFt)}`));
+    doorsOrdered.forEach(d => out.push(`${floorWord(d)}${d.kind === 'int' ? 'INT' : 'EXT'}  ${inch(d.widthFt * 12)} X ${inch(d.heightFt * 12)}  WALL ${wallRef(d)}  AT ${ftIn(d.atFt)}`));
     out.push('', 'WINDOWS  (width X height, SILL is floor to bottom of window)');
-    winsOrdered.forEach(w => out.push(`${floorWord(w)}${inch(w.widthFt * 12)} X ${inch(w.heightFt * 12)}  WALL ${w.wall}  AT ${ftIn(w.atFt)}  SILL ${ftIn(w.sillFt)}${w.casement && w.casement !== 'single' ? `  ${w.casement.toUpperCase()}` : ''}`));
+    winsOrdered.forEach(w => out.push(`${floorWord(w)}${inch(w.widthFt * 12)} X ${inch(w.heightFt * 12)}  WALL ${wallRef(w)}  AT ${ftIn(w.atFt)}  SILL ${ftIn(w.sillFt)}${w.casement && w.casement !== 'single' ? `  ${w.casement.toUpperCase()}` : ''}`));
     if (Array.isArray(house.notWritten) && house.notWritten.length) {
       out.push('', `(NOT IN THIS TEXT YET: ${house.notWritten.join(', ')})`);
     }
@@ -476,6 +926,26 @@ if (!window.DraftHouseText) {
     });
     return best;
   };
+  // WHICH OUTLINE WALL A DRAWN WALL STANDS ON, if any: both its ends on
+  // that one wall's line. (Each end alone can be taken for the next wall at
+  // a corner, so the ends are not asked one at a time.)
+  const legOfWall = (legs, w) => {
+    if (!w || !w.start || !w.end) return null;
+    let best = null;
+    legs.forEach((leg, i) => {
+      const dx = leg.to.x - leg.from.x, dz = leg.to.z - leg.from.z;
+      const len = Math.hypot(dx, dz);
+      const fit = p => {
+        const t = ((p.x - leg.from.x) * dx + (p.z - leg.from.z) * dz) / len;
+        const off = Math.abs((p.x - leg.from.x) * dz - (p.z - leg.from.z) * dx) / len;
+        return t >= -ON_LINE_FT && t <= len + ON_LINE_FT && off <= ON_LINE_FT ? off : null;
+      };
+      const a = fit(w.start), b = fit(w.end);
+      if (a == null || b == null) return;
+      if (!best || a + b < best.off) best = { wall: i + 1, off: a + b };
+    });
+    return best ? best.wall : null;
+  };
   const wallRuns = wall => {
     const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
     const len = Math.hypot(dx, dz);
@@ -508,6 +978,35 @@ if (!window.DraftHouseText) {
   };
   const houseRoofsOf = drawing => (drawing?.roofs || []).filter(r => r && Number(r.levelId) === ROOF_LEVEL
     && r.garage !== true && Array.isArray(r.points) && r.points.length >= 3);
+  // EACH OUTLINE WALL'S ROOF EDGE: its kind, overhang and raised heel, off
+  // the line the eave hangs from (the roof's kept footprint, else its eave).
+  // Where two roof edges stand over one wall the longer one speaks for it.
+  const roofEdgesOverWalls = (roofs, legs) => {
+    const per = new Map();
+    roofs.forEach(roof => {
+      const n = roof.points.length;
+      const line = Array.isArray(roof.footprint) && roof.footprint.length === n ? roof.footprint : roof.points;
+      const fallback = Number(roof.overhang) || 0;
+      const own = (list, i, dflt) => {
+        const v = Array.isArray(list) && list.length === n ? Number(list[i]) : NaN;
+        return Number.isFinite(v) ? v : dflt;
+      };
+      line.forEach((p, i) => {
+        const k = roof.edges?.[i];
+        const kind = k === 'gable' ? 'gable' : (k === 'sloped' || k === 'joint' ? null : 'eave');
+        if (!kind) return;
+        const q = line[(i + 1) % n];
+        const over = roofEdgeOver(legs, p, q);
+        if (!over) return;
+        const len = Math.hypot(q.x - p.x, q.z - p.z);
+        const was = per.get(over.wall);
+        if (was && was.len >= len) return;
+        per.set(over.wall, { kind, len, overhangFt: own(roof.edgeOverhang, i, fallback), heelIn: own(roof.edgeHeelIn, i, 0) });
+      });
+    });
+    return per;
+  };
+  const legLen = leg => Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
   const legsOfRing = ring => ring.map((p, i) => ({ from: p, to: ring[(i + 1) % ring.length] }));
 
   // deps: { LA: DraftLevelAssembly } -- read at call time.
@@ -549,24 +1048,117 @@ if (!window.DraftHouseText) {
     if (fdn.footingWidthIn != null) house.heights.footingWidthIn = fdn.footingWidthIn;
     house.heights.footingDepthIn = fdn.footingDepthIn;
     // ── ROOF ────────────────────────────────────────────────────────────
+    // READ OFF THE ROOFS THEMSELVES, NOT THE PROJECT PAGE (jb, 5 Dec 2026:
+    // "the overhang says 0, but the roofs are actually 6inch"). A roof
+    // shaped on the ROOF panel keeps its own overhang per edge, its own
+    // pitch and its own raised heel; the PROJECT numbers are only what a
+    // fresh build starts from. The PROJECT numbers stand only when there
+    // is no roof to read.
     const roofNums = LA.projectRoofFor(drawing, 'house', house.type);
-    house.roof.pitch = roofNums.pitch;
-    house.roof.overhangFt = roofNums.overhangFt;
-    if (drawing?.roofSideOverhang != null && Number.isFinite(Number(drawing.roofSideOverhang))) {
-      house.roof.sideOverhangFt = Number(drawing.roofSideOverhang);
-    }
-    if (drawing?.roofHeelIn != null && Number.isFinite(Number(drawing.roofHeelIn))) house.roof.heelIn = Number(drawing.roofHeelIn);
     const roofs = houseRoofsOf(drawing);
-    if (roofs.length) {
-      const gables = new Set();
-      roofs.forEach(roof => roof.points.forEach((p, i) => {
-        if (roof.edges?.[i] !== 'gable') return;
-        const over = roofEdgeOver(legs, p, roof.points[(i + 1) % roof.points.length]);
-        if (over) gables.add(over.wall);
-      }));
-      house.roof.gables = [...gables].sort((a, b) => a - b);
+    const edges = roofEdgesOverWalls(roofs, legs);
+    if (!edges.size) {
+      house.roof.pitch = roofNums.pitch;
+      house.roof.overhangFt = roofNums.overhangFt;
+      if (drawing?.roofSideOverhang != null && Number.isFinite(Number(drawing.roofSideOverhang))) {
+        house.roof.sideOverhangFt = Number(drawing.roofSideOverhang);
+      }
+      if (drawing?.roofHeelIn != null && Number.isFinite(Number(drawing.roofHeelIn))) house.roof.heelIn = Number(drawing.roofHeelIn);
+    } else {
+      const big = roofs.slice().sort((a, b) => Math.abs(areaOf(b.points)) - Math.abs(areaOf(a.points)))[0];
+      house.roof.pitch = Number.isFinite(Number(big.pitch)) ? Number(big.pitch) : roofNums.pitch;
+      const list = [...edges.entries()].map(([wall, e]) => ({ wall, ...e, ft: legLen(legs[wall - 1]) }));
+      const eaves = list.filter(e => e.kind !== 'gable');
+      const gableWalls = list.filter(e => e.kind === 'gable');
+      house.roof.gables = gableWalls.map(e => e.wall).sort((a, b) => a - b);
+      // THE ROOF'S OWN NUMBER IS THE ONE MOST OF THE WALL CARRIES; the
+      // walls that differ are written after it, by name.
+      // On a tie the bigger overhang is the roof's (a flush end is the odd
+      // one out) and the smaller heel (a raised heel is).
+      const usual = (group, key, tieBig) => {
+        const tally = new Map();
+        group.forEach(e => { const k = Math.round(e[key] * 192) / 192; tally.set(k, (tally.get(k) || 0) + e.ft); });
+        let best = null;
+        tally.forEach((ft, k) => {
+          const tie = best != null && Math.abs(ft - tally.get(best)) <= 1e-9;
+          if (best == null || ft > tally.get(best) + 1e-9 || (tie && (tieBig ? k > best : k < best))) best = k;
+        });
+        return best;
+      };
+      const same = (a, b) => Math.abs(a - b) < 1 / 192;
+      house.roof.overhangFt = eaves.length ? usual(eaves, 'overhangFt', true) : usual(list, 'overhangFt', true);
+      house.roof.sideOverhangFt = gableWalls.length ? usual(gableWalls, 'overhangFt', true) : house.roof.overhangFt;
+      const heel = eaves.length ? usual(eaves, 'heelIn', false) : 0;
+      if (heel > 0) house.roof.heelIn = heel;
+      house.roof.wallOverhangFt = list
+        .filter(e => !same(e.overhangFt, e.kind === 'gable' ? house.roof.sideOverhangFt : house.roof.overhangFt))
+        .map(e => ({ wall: e.wall, value: e.overhangFt }));
+      house.roof.wallHeelIn = eaves.filter(e => !same(e.heelIn, heel)).map(e => ({ wall: e.wall, value: e.heelIn }));
+      // A ROOF PIECE OF ITS OWN PITCH (a jogged porch at 10/12 on an 8/12
+      // house) has no line in the text yet: said, not dropped.
+      const ownPitch = roofs.filter(r => r !== big && Number.isFinite(Number(r.pitch)) && !same(Number(r.pitch), house.roof.pitch)).length;
+      if (ownPitch) house.roof.ownPitchPieces = ownPitch;
     }
-    // ── DOORS AND WINDOWS ON THE OUTSIDE WALLS ──────────────────────────
+    // ── INSIDE WALLS ────────────────────────────────────────────────────
+    const levels = house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL];
+    // A WALL THAT HUGS THE OUTLINE is an outside wall, however its ends sit
+    // (a drawn corner can run past the outline's, a stub can stand on it):
+    // parallel to an outline wall, within a wall's thickness of it, and
+    // alongside it for at least half its own length.
+    const hugs = w => {
+      const dx = w.end.x - w.start.x, dz = w.end.z - w.start.z, wl = Math.hypot(dx, dz);
+      if (!(wl > 1e-6)) return true;
+      return legs.some(leg => {
+        const lx = leg.to.x - leg.from.x, lz = leg.to.z - leg.from.z, ll = Math.hypot(lx, lz);
+        if (Math.abs(dx * lz - dz * lx) / (wl * ll) > 1e-3) return false;
+        const mid = { x: (w.start.x + w.end.x) / 2, z: (w.start.z + w.end.z) / 2 };
+        if (Math.abs((mid.x - leg.from.x) * lz - (mid.z - leg.from.z) * lx) / ll > 0.75) return false;
+        const t1 = ((w.start.x - leg.from.x) * lx + (w.start.z - leg.from.z) * lz) / ll;
+        const t2 = ((w.end.x - leg.from.x) * lx + (w.end.z - leg.from.z) * lz) / ll;
+        return Math.min(ll, Math.max(t1, t2)) - Math.max(0, Math.min(t1, t2)) >= wl * 0.5 - 1e-6;
+      });
+    };
+    const onLegs = w => legOfWall(legs, w) != null;
+    const W = WT();
+    const extT = new Map();
+    (drawing?.walls || []).forEach(w => {
+      if ((w.view || 'plan') !== 'plan' || !onLegs(w)) return;
+      const key = `${Number(w.levelId)}:${legOfWall(legs, w)}`;
+      if (!extT.has(key)) extT.set(key, W && W.wallThicknessFt ? W.wallThicknessFt(w) : 5.5 / 12);
+    });
+    const extThickFt = (wallNo, level) => extT.get(`${level}:${wallNo}`) ?? extT.get(`${MAIN_FL}:${wallNo}`) ?? 5.5 / 12;
+    const runsBy = new Map();
+    let insideLeft = 0;
+    let alongside = 0;
+    house.inside = [];
+    levels.forEach(level => {
+      const walls = (drawing?.walls || []).filter(w => Number(w.levelId) === level && (w.view || 'plan') === 'plan'
+        && w.start && w.end && !onLegs(w) && !hugs(w));
+      const { named, left } = insideRunsOf(walls, legs, level, extThickFt);
+      insideLeft += left;
+      alongside += (drawing?.walls || []).filter(w => Number(w.levelId) === level && (w.view || 'plan') === 'plan'
+        && w.start && w.end && !onLegs(w) && hugs(w)).length;
+      named.forEach(r => house.inside.push({
+        name: r.name, level, wallType: r.wallType, atFt: r.atFt, legs: r.legs,
+        from: r.kind === 'A' ? { wall: r.from.wall } : { off: r.parent.name, leg: r.leg },
+      }));
+      runsBy.set(level, named);
+    });
+    // An opening on an inside wall: the leg it is on, and how far along.
+    const onInside = (level, p) => {
+      let best = null;
+      (runsBy.get(level) || []).forEach(r => r.pts.slice(1).forEach((b, k) => {
+        const a = r.pts[k];
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+        const off = Math.abs((p.x - a.x) * u.z - (p.z - a.z) * u.x);
+        const along = (p.x - a.x) * u.x + (p.z - a.z) * u.z;
+        if (off > r.t / 2 + 0.1 || along < -0.05 || along > len + 0.05) return;
+        if (!best || off < best.off) best = { inside: r.name, leg: k + 1, atFt: Math.min(len, Math.max(0, along)), off };
+      }));
+      return best;
+    };
+    // ── DOORS AND WINDOWS ────────────────────────────────────────────────
     const wallsById = new Map((drawing?.walls || []).map(w => [String(w.id), w]));
     let skipped = 0;
     (drawing?.fenestrations || []).forEach(f => {
@@ -578,35 +1170,51 @@ if (!window.DraftHouseText) {
       if (!wall || !wall.start || !wall.end) { skipped += 1; return; }
       const run = wallRuns(wall);
       const mid = { x: wall.start.x + run.dx * Number(f.offset), z: wall.start.z + run.dz * Number(f.offset) };
-      const at = onOutline(legs, mid);
-      if (!at) { skipped += 1; return; }
+      const out = onOutline(legs, mid);
+      const ins = out ? null : onInside(level, mid);
+      if (!out && !ins) { skipped += 1; return; }
+      const at = out ? { wall: out.wall, atFt: out.atFt } : { wall: null, atFt: ins.atFt, inside: ins.inside, leg: ins.leg };
       const width = Number(f.width);
       const head = Number(f.headHeight);
       if (f.type === 'door') {
         const fromFloor = Number(f.fromFloor) || 0;
-        house.doors.push({ level, kind: f.doorType === 'int' ? 'int' : 'ext', widthFt: width, heightFt: head - fromFloor, wall: at.wall, atFt: at.atFt });
+        house.doors.push({ level, kind: f.doorType === 'int' ? 'int' : 'ext', widthFt: width, heightFt: head - fromFloor, wall: at.wall, atFt: at.atFt,
+          ...(at.inside ? { inside: at.inside, leg: at.leg } : {}) });
       } else {
         const sill = Number(f.sillHeight) || 0;
-        house.windows.push({ level, widthFt: width, heightFt: head - sill, sillFt: sill, wall: at.wall, atFt: at.atFt, casement: f.casement || 'single' });
+        house.windows.push({ level, widthFt: width, heightFt: head - sill, sillFt: sill, wall: at.wall, atFt: at.atFt, casement: f.casement || 'single',
+          ...(at.inside ? { inside: at.inside, leg: at.leg } : {}) });
       }
     });
     // ── WHAT THIS VERSION LEAVES OUT, SAID ──────────────────────────────
     const count = (n, one, many) => (n ? `${n} ${n === 1 ? one : many}` : null);
-    const onLegs = w => w && w.start && w.end && onOutline(legs, w.start) && onOutline(legs, w.end)
-      && onOutline(legs, w.start).wall === onOutline(legs, w.end).wall;
-    const inside = (drawing?.walls || []).filter(w => (Number(w.levelId) === MAIN_FL || Number(w.levelId) === UPPER_FL)
-      && (w.view || 'plan') === 'plan' && !onLegs(w)).length;
+    const inside = insideLeft;
     house.notWritten = [
       house.garage !== 'none' ? 'the garage' : null,
-      count(inside, 'inside wall', 'inside walls'),
-      count(skipped, 'door or window not on an outside wall', 'doors and windows not on an outside wall'),
+      count(inside, 'inside wall that starts off no other wall', 'inside walls that start off no other wall'),
+      count(alongside, 'wall drawn along an outside wall but not on the outline', 'walls drawn along the outside walls but not on the outline'),
+      count(skipped, 'door or window on a wall not in the text', 'doors and windows on walls not in the text'),
+      count(house.roof.ownPitchPieces || 0, 'roof piece with its own pitch', 'roof pieces with their own pitch'),
       count((drawing?.stairs || []).length, 'stair', 'stairs'),
       count((drawing?.fixtures || []).length, 'fixture', 'fixtures'),
       count((drawing?.roomTags || []).length, 'room tag', 'room tags'),
       count((drawing?.beams || []).length, 'beam', 'beams'),
       count((drawing?.columns || []).length, 'column', 'columns'),
     ].filter(Boolean);
-    return { ok: true, house };
+    // WHERE EACH WALL'S NAME GOES ON THE PLAN (the NOTES pad's WALL NUMBERS
+    // key): an outline wall's number at its middle, just outside; an inside
+    // wall's name at the middle of its first leg.
+    const tags = [];
+    legs.forEach((leg, i) => {
+      const f = legFrame(legs, i);
+      const mid = { x: (leg.from.x + leg.to.x) / 2, z: (leg.from.z + leg.to.z) / 2 };
+      levels.forEach(level => tags.push({ level, name: String(i + 1), at: mid, out: { x: -f.n.x, z: -f.n.z }, outside: true }));
+    });
+    runsBy.forEach((named, level) => named.forEach(r => {
+      const a = r.pts[0], b = r.pts[1];
+      tags.push({ level, name: r.name, at: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, out: null, outside: false });
+    }));
+    return { ok: true, house, tags };
   };
 
   // ── WHAT THE BUILD NEEDS ───────────────────────────────────────────────
@@ -647,8 +1255,8 @@ if (!window.DraftHouseText) {
   const api = Object.freeze({
     HEAD, MAIN_FL, UPPER_FL, BUILDS, TYPES,
     parse, write, fromDrawing, projectKeep, turtleRows, walkOutline, spin, turnOf, frontOfTurn, turnOfFront, FRONTS,
-    onOutline, roofEdgeOver, legsOfRing, clockwiseFromFrontRight, cleanRing, houseOutlineOf, houseRoofsOf,
-    feetOf, inchesOf, sizeOf, turtleDist,
+    onOutline, legOfWall, roofEdgeOver, legsOfRing, clockwiseFromFrontRight, cleanRing, houseOutlineOf, houseRoofsOf,
+    feetOf, inchesOf, sizeOf, turtleDist, insideLines, insideRunsOf, thickOf, INSIDE_TYPE,
   });
   window.DraftHouseText = api;
 })();

@@ -2688,6 +2688,8 @@
         paintNotes();
         // Room tags are annotation too, and go down with the notes.
         paintRoomTags();
+        // The house text's wall names (NOTES pad, WALL NUMBERS; model/30).
+        if (window.ModelHouseText && window.ModelHouseText.paintTags) window.ModelHouseText.paintTags();
         if (notesClipped) ctx.restore();
         }
         // The datum marker goes on top of everything, as it does in the old
