@@ -3542,6 +3542,10 @@
     const edges = Array.isArray(roof.edges) ? roof.edges : [];
     const sign = planArea(pts) > 0 ? 1 : -1;
     const fasciaFt = roofFasciaFt(roof);
+    // THE SOFFIT'S HEIGHT (jb, 4 Dec 2026: "allow user to drop or lift the
+    // soffit ... leave that 0,0 at bot of fascia"): feet from the bottom of
+    // the fascia, + up, - down, or null (each soffit where it always stood).
+    const soffitLift = G.roofSoffitLiftFt ? G.roofSoffitLiftFt(roof) : null;
     // What the fascia wears (jb, 13 Nov 2026: FASCIA finish), PFM unless set.
     const WTs = window.DraftWallTypes;
     // Its colour is the roof's FASCIA COLOUR (jb, 29 Nov 2026: "solid based
@@ -3722,7 +3726,7 @@
         };
         const yAt = t => {
           const c = cutAt(Math.min(st[st.length - 1].t, Math.max(st[0].t, t)));
-          return (c ? c.top : st[0].top) - fasciaFt - SOFFIT_TUCK_FT;
+          return (c ? c.top : st[0].top) - fasciaFt + (soffitLift || 0) - SOFFIT_TUCK_FT;
         };
         if (kind !== 'gable') {
           // One piece the length of the run, its ends on the mitres.
@@ -3734,6 +3738,14 @@
           const outer = [oa, ...mids(oa, ob), ob].map(t => at(t, yAt(t), FASCIA_THICK_FT));
           const inner = [ia, ...mids(ia, ib), ib].map(t => at(t, yAt(t), overHere)).reverse();
           out.push({ pts: [...outer, ...inner], kind: 'soffit', colour: soffitColour, twoSided: true, ...(soffitFinish ? { finish: soffitFinish, tex: soffitTex } : {}) });
+          // DROPPED BELOW THE FASCIA, the board's back runs on down to it, in
+          // the fascia's colour, so no slot opens between the two.
+          if (soffitLift != null && soffitLift < -1e-3) {
+            const ts = [oa, ...mids(oa, ob), ob];
+            const foot = ts.map(t => at(t, yAt(t) + SOFFIT_TUCK_FT, FASCIA_THICK_FT));
+            const head = ts.map(t => at(t, yAt(t) + SOFFIT_TUCK_FT - soffitLift, FASCIA_THICK_FT)).reverse();
+            out.push({ pts: [...foot, ...head], kind: 'fascia', colour: fasciaColour, twoSided: true, soffitDrop: true });
+          }
           counts.soffits = (counts.soffits || 0) + 1;
           return;
         }
@@ -3742,7 +3754,7 @@
           if (!((q.t - p.t) * len > 1e-3)) continue;
           // A hair under the board's foot, so the gable's end standing on
           // the plate out in the eave's overhang stays above it.
-          const yp = p.top - fasciaFt - SOFFIT_TUCK_FT, yq = q.top - fasciaFt - SOFFIT_TUCK_FT;
+          const yp = p.top - fasciaFt + (soffitLift || 0) - SOFFIT_TUCK_FT, yq = q.top - fasciaFt + (soffitLift || 0) - SOFFIT_TUCK_FT;
           out.push({ pts: [at(p.t, yp, FASCIA_THICK_FT), at(q.t, yq, FASCIA_THICK_FT), at(q.t, yq, overHere), at(p.t, yp, overHere)],
             kind: 'soffit', colour: soffitColour, twoSided: true, ...(soffitFinish ? { finish: soffitFinish, tex: soffitTex } : {}) });
         }
@@ -4170,8 +4182,24 @@
       const el = Math.hypot(eb.x - ea.x, eb.z - ea.z) || 1;
       const ax = { x: (eb.x - ea.x) / el, z: (eb.z - ea.z) / el };
       const tex = { ax, ox: ea.x, oz: ea.z, ay: { x: -ax.z * sign, z: ax.x * sign } };
+      // Its height: at the plate, unless the roof's SOFFIT is set (feet from
+      // the foot of its lowest eave board).
+      let ceilY = base - SOFFIT_TUCK_FT;
+      if (soffitLift != null) {
+        let foot = Infinity;
+        for (let k = 0; k < n; k += 1) {
+          if ((edges[k] || 'eave') !== 'eave') continue;
+          const p = pts[k], q = pts[(k + 1) % n];
+          const l = Math.hypot(q.x - p.x, q.z - p.z);
+          if (!(l > 1e-6)) continue;
+          const inw = { x: -(q.z - p.z) / l * sign, z: (q.x - p.x) / l * sign };
+          const rise = G.roofRiseAt(roof, { x: (p.x + q.x) / 2 + inw.x * 0.02, z: (p.z + q.z) / 2 + inw.z * 0.02 }, list);
+          if (rise != null && Number.isFinite(rise)) foot = Math.min(foot, eave + rise - fasciaFt);
+        }
+        if (Number.isFinite(foot)) ceilY = foot + soffitLift - SOFFIT_TUCK_FT;
+      }
       canopy.forEach(t => {
-        out.push({ ...flatFace(t, base - SOFFIT_TUCK_FT, false, 'soffit', soffitColour), twoSided: true, canopySoffit: true,
+        out.push({ ...flatFace(t, ceilY, false, 'soffit', soffitColour), twoSided: true, canopySoffit: true,
           ...(soffitFinish ? { finish: soffitFinish, tex } : {}) });
       });
       counts.soffits = (counts.soffits || 0) + 1;

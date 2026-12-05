@@ -4214,6 +4214,41 @@
     if (input && shownIn() == null) { input.value = ''; input.placeholder = 'AT THE PLATE'; }
     return row;
   };
+  // THE SOFFIT'S HEIGHT (jb, 4 Dec 2026: "maybe we should allow user to drop
+  // or lift the soffit in the same way" -- "leave that 0,0 at bot of fascia
+  // ref location"). Per roof: every soffit under it (an eave's overhang, a
+  // porch ceiling) at this many inches off the bottom of its fascia, + up,
+  // - down. Blank puts each back where it stood (an eave's at the fascia's
+  // foot, a porch ceiling at the plate).
+  const roofSoffitField = (targets, again) => {
+    const G2 = window.DraftGeometry2D;
+    const F = window.DraftFormatters;
+    const now = () => {
+      const v = targets.map(r => G2.roofSoffitLiftFt(r));
+      return v.every(x => x === v[0]) && v[0] != null ? Math.round(v[0] * 12 * 1000) / 1000 : null;
+    };
+    const row = numberField('SOFFIT (FROM BOTTOM OF FASCIA 0\'-0"), IN', now() ?? 0, -48, 48, 0.25, v => {
+      if (v === null && !String(row.querySelector('input').value).trim()) {
+        editRoofs(targets, roof => { delete roof.soffitIn; return null; });
+        sayOnStrip('SOFFIT back where it was: under the eaves at the bottom of the fascia, a porch ceiling at the plate.');
+        again();
+        return 0;
+      }
+      if (v === null || !(v >= -48 && v <= 48)) { sayOnStrip('A soffit moves from 48" below the bottom of the fascia to 48" above it.'); return now() ?? 0; }
+      editRoofs(targets, roof => { roof.soffitIn = Math.round(v * 1000) / 1000; return null; });
+      sayOnStrip(`SOFFIT ${v < 0 ? F.formatInchesOnly(-v) + ' below' : v > 0 ? F.formatInchesOnly(v) + ' above' : 'at'} the bottom of the fascia, under the eaves and any porch ceiling.`);
+      again();
+      return v;
+    }, { fractions: true });
+    row.dataset.roofSoffit = '1';
+    const input = row.querySelector('input');
+    if (input && now() == null) {
+      const v = targets.map(r => G2.roofSoffitLiftFt(r));
+      input.value = '';
+      input.placeholder = v.some(x => x != null) ? 'VARIES' : 'AS DRAWN';
+    }
+    return row;
+  };
   const eaveWallRows = (box, lone, index, again) => {
     const G2 = window.DraftGeometry2D;
     const F = window.DraftFormatters;
@@ -4407,6 +4442,8 @@
     }, { fractions: true });
     if (thickNow == null) { const inp = thickRow.querySelector('input'); if (inp) { inp.value = ''; inp.placeholder = 'VARIES'; } }
     box.append(thickRow);
+    // The SOFFIT of every roof the picked walls belong to.
+    box.append(roofSoffitField(roofsOf, again));
     return box;
   };
   // BOTTOM / THICKNESS for a piece and its returns, one edit.
@@ -5832,6 +5869,7 @@
       row.querySelector('.chip-row').append(pick);
       box.append(row);
       box.append(selectRow('SOFFIT MATERIAL', 'soffitFinish', WTc.SOFFIT_FINISHES, WTc.soffitFinishIdOf(items[0]), WTc.DEFAULT_SOFFIT_FINISH_ID));
+      box.append(roofSoffitField(targets, again));
     }
     // SITS ON (Movie, 27 Oct: "cut the roof how it is now and drop it down to
     // match the one beside it" -- "we shouldn't drop it automatically but

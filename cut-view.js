@@ -4639,16 +4639,24 @@ if (!window.DraftCutView) {
         // 3D soffit does, and meets the heel face at the wall. Never below
         // the plate: an unraised roof keeps its plate line as soffit.
         const soffitElev = Math.max(chord.elev, eaveTop - (chord.fascia ?? ROOF_FASCIA_IN / 12));
-        const lifted = soffitElev - chord.elev > 0.01;
+        // THE ROOF'S OWN SOFFIT HEIGHT (jb, 4 Dec 2026): set, each end's
+        // soffit hangs that far off the foot of its own fascia (the board
+        // at the roof edge, the overhang's fall below the wall line), up or
+        // down, whatever the plate.
+        const liftFt = geo().roofSoffitLiftFt ? geo().roofSoffitLiftFt(chord.roof) : null;
+        const pitchOf = Number(chord.roof && chord.roof.pitch) || 0;
+        const soffitAtEnd = over => (liftFt == null ? soffitElev
+          : eaveTop - Math.max(0, over) * pitchOf / 12 - (chord.fascia ?? ROOF_FASCIA_IN / 12) + liftFt);
+        const lifted = soffitElev - chord.elev > 0.01 || liftFt != null;
         const plateLo = leftEave && lifted && overLo > 0.05 ? first.u + overLo : chord.u0;
         const plateHi = rightEave && lifted && overHi > 0.05 ? last.u - overHi : chord.u1;
         if (plateLo > chord.u0) {
-          ctx.moveTo(X(chord.u0), Y(soffitElev));
-          ctx.lineTo(X(plateLo), Y(soffitElev));
+          ctx.moveTo(X(chord.u0), Y(soffitAtEnd(overLo)));
+          ctx.lineTo(X(plateLo), Y(soffitAtEnd(overLo)));
         }
         if (plateHi < chord.u1) {
-          ctx.moveTo(X(plateHi), Y(soffitElev));
-          ctx.lineTo(X(chord.u1), Y(soffitElev));
+          ctx.moveTo(X(plateHi), Y(soffitAtEnd(overHi)));
+          ctx.lineTo(X(chord.u1), Y(soffitAtEnd(overHi)));
         }
         const ceiling = ceilingAlong(plateLo, plateHi);
         if (ceiling.length) {
@@ -14059,10 +14067,13 @@ if (!window.DraftCutView) {
               if (shown && atEave && reach > 0.05 && Math.abs(wallU - lo.u) > 0.2
                 && lo.u >= uMin - SAME_POINT_FT && lo.u <= uMax + SAME_POINT_FT) {
                 const wallUc = Math.max(uMin, Math.min(uMax, wallU));
+                // The roof's own SOFFIT height (jb, 4 Dec 2026), off the
+                // bottom of the fascia, where one is set.
+                const soffitE = lo.e - drop + ((geo().roofSoffitLiftFt && geo().roofSoffitLiftFt(roof)) || 0);
                 ctx.strokeStyle = INK; ctx.lineWidth = 1;
                 ctx.beginPath();
-                ctx.moveTo(X(lo.u), Y(lo.e - drop));
-                ctx.lineTo(X(wallUc), Y(lo.e - drop));
+                ctx.moveTo(X(lo.u), Y(soffitE));
+                ctx.lineTo(X(wallUc), Y(soffitE));
                 ctx.stroke();
                 // GABLE CORNER treatments (board #252). Everything below is
                 // metal matching the fascia — one blended family, drawn in

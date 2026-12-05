@@ -1671,6 +1671,11 @@ if (!window.DraftDrawingFormat) {
         // SOFFIT_FINISHES; absent is the vented PFM soffit.
         ...(typeof roof?.soffitFinish === 'string' && /^[a-z0-9_-]{1,40}$/i.test(roof.soffitFinish)
           ? { soffitFinish: roof.soffitFinish } : {}),
+        // ITS SOFFIT'S HEIGHT (jb, 4 Dec 2026: "drop or lift the soffit ...
+        // leave that 0,0 at bot of fascia"), inches from the bottom of the
+        // fascia, + up, - down; absent is where it always stood.
+        ...(roof?.soffitIn != null && Number.isFinite(Number(roof.soffitIn)) && Math.abs(Number(roof.soffitIn)) <= 48
+          ? { soffitIn: Number(roof.soffitIn) } : {}),
         // THE SETTINGS A PIECE KEEPS FOR ITSELF (jb, 15 Nov 2026: MAIN ROOF
         // and the SPECIAL CASE, model/15). Absent, the piece follows its
         // assembly's MAIN ROOF; the values themselves are on the record.
