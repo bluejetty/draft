@@ -281,7 +281,7 @@ const MUTATIONS = [
   ['FOOTING swaps width and depth', s => s.replace('house.heights.footingWidthIn = size.w;\n          house.heights.footingDepthIn = size.h;', 'house.heights.footingWidthIn = size.h;\n          house.heights.footingDepthIn = size.w;')],
   ['SIDE OVERHANG is read as OVERHANG', s => s.replace("    { words: ['SIDE OVERHANG'], key: 'sideOverhangFt', unit: 'ft' },\n", '')],
   ['a wall number past the end is taken', s => s.replace("if (o.wall < 1 || o.wall > walls) { errors.push", "if (o.wall < 1) { errors.push")],
-  ['an opening off the end of its wall is taken', s => s.replace('if (o.atFt - o.widthFt / 2 < -1e-6 || o.atFt + o.widthFt / 2 > len + 1e-6) {', 'if (false) {')],
+  ['an opening off the end of its wall is taken', s => s.replace('if (o.atFt - o.widthFt / 2 < -1e-6 || o.atFt + o.widthFt / 2 > len + 1e-6) {\n        errors.push({ line: o.line, text: \'\', why: `that ${what} runs off wall', 'if (false) {\n        errors.push({ line: o.line, text: \'\', why: `that ${what} runs off wall')],
   ['overlaps pass', s => s.replace('if (Math.abs(a.atFt - b.atFt) < (a.widthFt + b.widthFt) / 2 - 1e-6) {', 'if (false) {')],
   ['a window with no sill sits on the floor', s => s.replace('let sillFt = 3;', 'let sillFt = 0;')],
   ['a door is INT unless told', s => s.replace("kind = k ? k[1].toLowerCase() : 'ext';", "kind = k ? k[1].toLowerCase() : 'int';")],
