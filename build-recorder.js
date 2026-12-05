@@ -188,6 +188,7 @@
   //   in  a box's value                                el, v
   //   ch  a choice changed (select, tick)              el, v
   //   f   a file was picked                            el, n (names only)
+  //   mk  a video was made here (MAKE VIDEO)           d(rawing text), n (last part number), q, tool
   let head = null;
   let events = [];
   let flushedChunks = new Map();   // chunk index -> event count already written
@@ -379,6 +380,18 @@
     noteView(true);
     await flush().catch(() => {});
     return 'resumed';
+  };
+
+  // A VIDEO WAS MADE HERE (MAKE VIDEO's parts): the drawing as it stood and
+  // the last part number, so NEW PART ONLY starts from this point next time.
+  // The tool in hand and the page's address go with it: the next part picks
+  // up with the same tool armed, on the same level and view.
+  const mark = async (drawingText, part, tool = null) => {
+    if (!head) return false;
+    push({ e: 'mk', d: String(drawingText || ''), n: Number(part) || 0, q: location.search, ...(tool ? { tool } : {}) },
+      { force: true });
+    await flush().catch(() => {});
+    return true;
   };
 
   // EVERY SAVE MODEL MAKES, so the next load can tell it from somebody else's.
@@ -576,7 +589,7 @@
 
   window.DraftBuildRecorder = Object.freeze({
     FORMAT, VERSION,
-    attach, begin, adopt, resume, noteSaved, flush, exportText, parseRecording, stats,
+    attach, begin, adopt, resume, noteSaved, mark, flush, exportText, parseRecording, stats,
     // for the tests
     fingerprint, describe, labelOf, pathOf,
   });
