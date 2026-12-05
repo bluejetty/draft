@@ -48,9 +48,61 @@
       freehand: true,
       plainOnly: true,           // strokes are drawn on the picture: plain painter
     }),
+    // jb, 5 Dec 2026: "can we do different artist styles.. try vangough
+    // style and then monet style". Painted in brush strokes over the
+    // house's own colours (paint-brush.js).
+    vangogh: Object.freeze({
+      id: 'vangogh', label: 'VAN GOGH',
+      background: '#2c4590',
+      brush: 'vangogh',
+      ink: [22, 30, 72],         // dark blue outlines, drawn by hand
+      inkAlpha: 0.75,
+      edges: true,
+      freehand: true,
+      plainOnly: true,
+    }),
+    monet: Object.freeze({
+      id: 'monet', label: 'MONET',
+      background: '#c9d4e4',
+      brush: 'monet',
+      edges: false,              // no lines at all: soft dabs of colour
+      plainOnly: true,
+    }),
+    // jb, 5 Dec 2026: "one that looks like a solid white 3d printed thing
+    // (no outlines) ... realistic like plastic ... like its a little 3D
+    // model (textured siding or other surfaces may be good)".
+    model: Object.freeze({
+      id: 'model', label: 'WHITE MODEL',
+      background: '#d5dbe2',
+      fill: [248, 247, 243],     // white print plastic
+      glass: [150, 160, 172],     // windows read as dark recesses
+      ambient: 0.5,
+      studio: true,              // lamp over the viewer's shoulder             // lit like a model on a table
+      texture: 0.4,              // siding, shingles and joints as relief
+      shine: 0.22, sheen: 0.06,  // the plastic's highlight
+      ao: true,                  // soft shadow in the corners
+      edges: false,
+      plainOnly: true,
+    }),
+    // jb, 5 Dec 2026: "how about a 'photorealistic' model that possible?"
+    // The house's own finishes and colours, lit by the sun: cast shadows
+    // from a shadow map, warm sun and blue shade, soft shadow in the
+    // corners, glass reflecting, a sky behind. No lines.
+    real: Object.freeze({
+      id: 'real', label: 'REALISTIC',
+      background: '#c4d6e8',
+      sky: [[104, 150, 206], [214, 226, 236]],
+      shadows: true,
+      sun: [-0.62, 0.6, 0.5],    // a mid-afternoon sun, lower for longer shadows
+      sunTint: [1.06, 1.01, 0.93],
+      shadeTint: [0.9, 0.96, 1.1],
+      ao: true,
+      edges: false,
+      plainOnly: true,
+    }),
   });
 
-  const ORDER = ['colour', 'lines', 'freehand'];
+  const ORDER = ['colour', 'lines', 'freehand', 'vangogh', 'monet', 'model', 'real'];
   const of = name => STYLES[name] || STYLES.colour;
   const read = () => { try { const v = localStorage.getItem(KEY); return STYLES[v] ? v : 'colour'; } catch (e) { return 'colour'; } };
   const write = v => { try { localStorage.setItem(KEY, v); } catch (e) { /* private window */ } };

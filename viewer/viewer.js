@@ -112,7 +112,7 @@
     const RS = window.DraftRenderStyle;
     $('painter-note').textContent = using === 'webgl' ? 'WEBGL'
       : !state.webglOk ? 'PLAIN (no WebGL on this computer)'
-      : RS && RS.of(LOOK.style).plainOnly && state.painterWanted !== 'plain' ? 'PLAIN (FREEHAND draws plain)' : 'PLAIN';
+      : RS && RS.of(LOOK.style).plainOnly && state.painterWanted !== 'plain' ? `PLAIN (${RS.of(LOOK.style).label} draws plain)` : 'PLAIN';
     document.body.dataset.painter = using || '';
   }
 
@@ -130,7 +130,22 @@
         const c = $('plain'), dpr = window.devicePixelRatio || 1;
         size = { W: Math.max(1, Math.round(c.clientWidth * dpr * 0.5)), H: Math.max(1, Math.round(c.clientHeight * dpr * 0.5)) };
       }
-      state.lastDrawn = state.painter.render(state.camera, LOOK, size);
+      // THE BRUSH STYLES (VAN GOGH, MONET) take a moment to paint: while
+      // the house is being turned they draw without the brush, and paint
+      // it in once the house is still.
+      let look = LOOK;
+      const RSx = window.DraftRenderStyle;
+      if (RSx && RSx.of(LOOK.style).brush && state.painter.kind === 'plain') {
+        const now = performance.now();
+        const moving = now - (state.lastAsk || 0) < 350;
+        state.lastAsk = now;
+        if (moving) {
+          look = { ...LOOK, quick: true };
+          clearTimeout(state.settle);
+          state.settle = setTimeout(() => { state.lastAsk = 0; redraw(); }, 350);
+        }
+      }
+      state.lastDrawn = state.painter.render(state.camera, look, size);
       state.frames += 1;
       // The spot is remembered for next time (spot-memory.js).
       if (!EMBED && window.DraftViewerSpots) window.DraftViewerSpots.seen(state.camera);

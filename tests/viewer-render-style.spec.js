@@ -85,3 +85,64 @@ test('a hand-drawn line runs past its corners and stays near its true line', asy
   expect(r.most).toBeLessThan(6);
   expect(r.same).toBe(true);
 });
+
+// jb, 5 Dec 2026: "can we do different artist styles.. try vangough style
+// and then monet style", "one that looks like a solid white 3d printed
+// thing (no outlines) ... realistic like plastic", "how about a
+// 'photorealistic' model".
+const sky = p => p.evaluate(() => {
+  const c = document.getElementById('plain');
+  const d = c.getContext('2d').getImageData(0, 0, c.width, 20).data;   // the top rows: sky
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n += 1; }
+  return { r: r / n, g: g / n, b: b / n };
+});
+
+test('VAN GOGH, MONET, WHITE MODEL and REALISTIC each paint the house, plain painter', async ({ page: p }) => {
+  const errors = await open(p, 'auto');
+  for (const st of ['vangogh', 'monet', 'model', 'real']) {
+    await p.click(`[data-style="${st}"]`);
+    await p.evaluate(() => { DraftViewer.state.lastAsk = 0; DraftViewer.redraw(); });
+    await frame(p);
+    expect(await p.evaluate(() => document.body.dataset.painter)).toBe('plain');
+    const t = await tally(p), s = await sky(p);
+    if (st === 'vangogh') { expect(s.b).toBeGreaterThan(s.r + 40); }        // a blue swirling sky
+    if (st === 'monet') { expect(t.black).toBeLessThan(0.002); }            // no ink lines
+    if (st === 'model') { expect(t.colour).toBeLessThan(0.02); expect(t.black).toBeLessThan(0.001); }   // white plastic, no lines
+    if (st === 'real') { expect(s.b).toBeGreaterThan(s.r + 30); expect(t.colour).toBeGreaterThan(0.2); }   // sky, the finishes' colours
+  }
+  expect(errors).toEqual([]);
+});
+
+test('REALISTIC casts the sun\'s shadows: the same picture is darker with them than without', async ({ page: p }) => {
+  await open(p);
+  const mean = shadows => p.evaluate(sh => {
+    const V = DraftViewer, c = document.createElement('canvas');
+    const P = DraftPaintCanvas.create(c);
+    P.setFaces(V.state.shown);
+    P.render(V.state.camera, { ...V.LOOK, style: 'real', shadows: sh }, { W: 400, H: 300 });
+    const d = c.getContext('2d').getImageData(0, 0, 400, 300).data;
+    let s = 0;
+    for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+    return s / (d.length / 4);
+  }, shadows);
+  const withShadows = await mean(true), without = await mean(false);
+  expect(withShadows).toBeLessThan(without - 2);
+});
+
+test('a brush style draws without the brush while the house turns, and paints when it stops', async ({ page: p }) => {
+  await open(p);
+  await p.click('[data-style="vangogh"]');
+  const r = await p.evaluate(async () => {
+    const V = DraftViewer;
+    const wait = ms => new Promise(res => setTimeout(res, ms));
+    const grab = () => document.getElementById('plain').toDataURL();
+    V.state.lastAsk = performance.now();   // as if a turn is under way
+    V.redraw();
+    await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
+    const quick = grab();
+    await wait(700);
+    return { changed: grab() !== quick };
+  });
+  expect(r.changed).toBe(true);
+});

@@ -143,14 +143,119 @@
     });
   }
 
+  const unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return { x: v[0] / l, y: v[1] / l, z: v[2] / l }; };
+  const pack3 = (r, g, b) => ((255 << 24) | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r)) >>> 0;
+
+  // THE SUN'S SHADOWS (REALISTIC): the house drawn once as the sun sees it,
+  // keeping at every texel how far toward the sun the nearest surface
+  // stands. A pixel lower than that is in shadow. The sun stands still
+  // (the plain painter's LIGHT), so the map is made once per house and
+  // only read after, however the house is turned.
+  const SUN_N = 2048;
+  function makeSunMap(tris, S) {
+    let rx = S.z, rz = -S.x; const rl = Math.hypot(rx, rz) || 1; rx /= rl; rz /= rl;
+    const ux = S.y * rz, uy = S.z * rx - S.x * rz, uz = -S.y * rx;
+    const X = p => p.x * rx + p.z * rz, Y = p => p.x * ux + p.y * uy + p.z * uz, D = p => p.x * S.x + p.y * S.y + p.z * S.z;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const solid = tris.filter(t => !t.clear);
+    solid.forEach(t => [t.a, t.b, t.c].forEach(p => {
+      const x = X(p), y = Y(p);
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }));
+    if (!(x1 > x0) || !(y1 > y0)) return null;
+    const N = SUN_N, scale = (N - 2) / Math.max(x1 - x0, y1 - y0);
+    const map = new Float32Array(N * N).fill(-Infinity);
+    solid.forEach(t => {
+      const P = [t.a, t.b, t.c].map(p => ({ x: (X(p) - x0) * scale + 0.5, y: (Y(p) - y0) * scale + 0.5, d: D(p) }));
+      const [A, B, C] = P;
+      const area = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x);
+      if (Math.abs(area) < 1e-9) return;
+      const inv = 1 / area;
+      const xa = Math.max(0, Math.floor(Math.min(A.x, B.x, C.x))), xb = Math.min(N - 1, Math.ceil(Math.max(A.x, B.x, C.x)));
+      const ya = Math.max(0, Math.floor(Math.min(A.y, B.y, C.y))), yb = Math.min(N - 1, Math.ceil(Math.max(A.y, B.y, C.y)));
+      for (let y = ya; y <= yb; y += 1) {
+        const py = y + 0.5;
+        for (let x = xa; x <= xb; x += 1) {
+          const px = x + 0.5;
+          const w0 = ((B.x - px) * (C.y - py) - (B.y - py) * (C.x - px)) * inv;
+          const w1 = ((C.x - px) * (A.y - py) - (C.y - py) * (A.x - px)) * inv;
+          const w2 = 1 - w0 - w1;
+          // A texel's worth of slack round the edges, so thin boards
+          // (fascia, posts) still cast.
+          if (w0 < -0.02 || w1 < -0.02 || w2 < -0.02) continue;
+          const d = w0 * A.d + w1 * B.d + w2 * C.d, i = y * N + x;
+          if (d > map[i]) map[i] = d;
+        }
+      }
+    });
+    const texel = 1 / scale;
+    return {
+      // How much of the sun reaches (x, y, z), 0 to 1: four texels round
+      // it, for a softer edge. `facing` is how square the face is to the
+      // sun: the more it slants, the more slack it needs.
+      lit(x, y, z, facing) {
+        const p = { x, y, z };
+        const fx = (X(p) - x0) * scale, fy = (Y(p) - y0) * scale, d = D(p);
+        const bias = 0.06 + texel * 1.5 / Math.max(0.15, facing);
+        const ix = Math.floor(fx - 0.5), iy = Math.floor(fy - 0.5);
+        const ax = fx - 0.5 - ix, ay = fy - 0.5 - iy;
+        const at = (cx, cy) => (cx < 0 || cy < 0 || cx >= N || cy >= N || map[cy * N + cx] <= d + bias ? 1 : 0);
+        const top = at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax;
+        const bot = at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax;
+        return top * (1 - ay) + bot * ay;
+      },
+    };
+  }
+
+  // SOFT SHADOW IN THE CORNERS (WHITE MODEL): a pixel with nearer surfaces
+  // close round it, within a couple of feet, is darkened, as light finds
+  // it hard to get into an inside corner, under an eave or a step. Read
+  // off the depth buffer (1/z), at two reaches, eight ways each.
+  function occlude(depth, pix, W, H, s) {
+    // Opposite pairs: on a flat face 1/z runs straight across the screen,
+    // so the middle of a pair is their average. Where the middle lies
+    // further back than that, it is in a crease or an inside corner.
+    const reach = [Math.round(3 * s), Math.round(9 * s)];
+    const dirs = [[1, 0], [0, 1], [0.7, 0.7], [0.7, -0.7]];
+    const offs = [];
+    reach.forEach(r => dirs.forEach(([dx, dy]) => offs.push([Math.round(dx * r), Math.round(dy * r)])));
+    const dark = new Float32Array(W * H);
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const i = y * W + x, iz = depth[i];
+        if (!iz) continue;
+        const z = 1 / iz;
+        let occ = 0;
+        for (let k = 0; k < offs.length; k += 1) {
+          const ox = offs[k][0], oy = offs[k][1];
+          const xa = x + ox, ya = y + oy, xb = x - ox, yb = y - oy;
+          if (xa < 0 || ya < 0 || xa >= W || ya >= H || xb < 0 || yb < 0 || xb >= W || yb >= H) continue;
+          const ja = depth[ya * W + xa], jb = depth[yb * W + xb];
+          if (!ja || !jb) continue;
+          const d = z - 2 / (ja + jb);   // feet the middle sits behind the pair's line
+          if (d > 0.03 && d < 4) occ += Math.min(1, d / 0.6) * (1 - d / 4);
+        }
+        dark[i] = occ / offs.length;
+      }
+    }
+    for (let i = 0; i < dark.length; i += 1) {
+      if (!dark[i]) continue;
+      const k = 1 - Math.min(0.45, dark[i] * 1.3);
+      const v = pix[i];
+      pix[i] = ((255 << 24) | (Math.round(((v >>> 16) & 255) * k) << 16) | (Math.round(((v >>> 8) & 255) * k) << 8) | Math.round((v & 255) * k)) >>> 0;
+    }
+  }
+
   function create(canvas) {
     const ctx = canvas.getContext('2d');
     let tris = null;   // [{ a, b, c, edges:[ab,bc,ca], n, twoSided, colour, mid }]
     let image = null, depth = null, pix = null, owner = null;
+    let sunMap = null;   // REALISTIC's shadow map, made once per house
 
     function setFaces(faces) {
       const M = window.DraftHouseMesh;
       tris = [];
+      sunMap = null;
       const late = [];   // glass: drawn after every solid, blended over it
       faces.forEach((f, fi) => {
         const n = M.normalOf(f.pts);
@@ -215,6 +320,16 @@
       const [br, bg, bb] = hexRgb(ST && ST.background ? ST.background : look.background);
       // Little-endian RGBA packed into one 32-bit word.
       pix.fill(((255 << 24) | (bb << 16) | (bg << 8) | br) >>> 0);
+      // REALISTIC: a sky, deep blue overhead to pale at the horizon.
+      if (ST && ST.sky) {
+        const [t0, t1] = ST.sky;
+        for (let y = 0; y < H; y += 1) {
+          const f = Math.pow(y / Math.max(1, H - 1), 0.8);
+          const w = pack3(t0[0] + (t1[0] - t0[0]) * f, t0[1] + (t1[1] - t0[1]) * f, t0[2] + (t1[2] - t0[2]) * f);
+          pix.fill(w, y * W, (y + 1) * W);
+        }
+      }
+      if (ST && ST.shadows && look.shadows !== false && !sunMap && tris) sunMap = makeSunMap(tris, ST.sun ? unit(ST.sun) : LIGHT);
       depth.fill(0);   // 1/z: 0 is infinitely far, bigger is nearer
       owner.fill(0);   // which face won the pixel (its number + 1)
       if (!tris) { ctx.putImageData(image, 0, 0); return 0; }
@@ -224,6 +339,14 @@
       const focal = ((full ? full.H : H) / 2) / Math.tan(camera.fov * Math.PI / 360);
       const cx = full ? full.W / 2 - full.x : W / 2, cy = full ? full.H / 2 - full.y : H / 2;
       const eye = view.eye;
+      // WHITE MODEL is lit like a model photographed on a table: the lamp
+      // over the photographer's left shoulder, so it follows the turn.
+      const LT = ST && ST.studio ? (() => {
+        const f = view.forward, rt = view.right;
+        const v = { x: -f.x * 0.8 - rt.x * 0.5, y: -f.y * 0.8 + 0.95, z: -f.z * 0.8 - rt.z * 0.5 };
+        const l = Math.hypot(v.x, v.y, v.z) || 1;
+        return { x: v.x / l, y: v.y / l, z: v.z / l };
+      })() : ST && ST.sun ? unit(ST.sun) : LIGHT;
       const near = Math.max(0.1, camera.dist / 500);
       const proj = p => {
         const q = view.toCamera(p);
@@ -263,17 +386,60 @@
         const area = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x);
         if (Math.abs(area) < 1e-9) continue;
         const sn = facing < 0 ? -1 : 1;
-        const lam = Math.min(1, Math.max(0, sn * (n.x * LIGHT.x + n.y * LIGHT.y + n.z * LIGHT.z))
+        const lam = Math.min(1, Math.max(0, sn * (n.x * LT.x + n.y * LT.y + n.z * LT.z))
           + BOUNCE * Math.max(0, -sn * n.y));
         // Glass shows the sky it catches, so a window on the shady side
         // stays blue instead of going grey: it takes little of the shading.
-        const k = ST ? (t.clear ? 1 : 1 - ST.shade * (1 - Math.min(1, lam)))
+        // A style with its own fill (BLACK LINES, FREEHAND, WHITE MODEL)
+        // paints every face that colour; the brush styles paint the
+        // house's own colours first and brush over them after.
+        const fill = ST && ST.fill;
+        const k = fill ? (t.clear ? 1 : ST.ambient != null ? ST.ambient + (1 - ST.ambient) * lam : 1 - ST.shade * (1 - Math.min(1, lam)))
           : t.clear ? 0.85 + 0.15 * lam : look.ambient + (1 - look.ambient) * lam;
-        const base = ST ? (t.clear ? ST.glass : ST.fill) : t.colour;
+        const base = fill ? (t.clear ? ST.glass : ST.fill) : t.colour;
+        // WHITE MODEL'S SHINE (plastic): worked out at every pixel from
+        // where that pixel is, the eye and the lamp.
+        const spec = !!(ST && ST.shine && !inside && !t.clear);
+        const shineAt = spec ? (px, py, pz) => {
+          const vx = eye.x - px, vy = eye.y - py, vz = eye.z - pz;
+          const vl = Math.hypot(vx, vy, vz) || 1;
+          const hx = vx / vl + LT.x, hy = vy / vl + LT.y, hz = vz / vl + LT.z;
+          const hl = Math.hypot(hx, hy, hz) || 1;
+          const d = sn * (n.x * hx + n.y * hy + n.z * hz) / hl;
+          // A tight bright highlight and a broad soft sheen, as on a print.
+          return d > 0 ? 255 * (ST.shine * Math.pow(d, 60) + ST.sheen * Math.pow(d, 6)) : 0;
+        } : null;
+        const aw = t.a, bw = t.b, cw = t.c;
         const cut = inside ? hexRgb(look.cutColour || '#000000') : null;
-        const r = cut ? cut[0] : Math.min(255, Math.round(base[0] * k));
-        const g = cut ? cut[1] : Math.min(255, Math.round(base[1] * k));
-        const b = cut ? cut[2] : Math.min(255, Math.round(base[2] * k));
+        // REALISTIC: warm in the sun, a little blue in the shade, and the
+        // sun's part of the light taken away wherever the sun map says
+        // something stands between this pixel and the sun.
+        const tint = ST && ST.sunTint && !cut && !t.clear ? ST.sunTint : null;
+        const r = cut ? cut[0] : Math.min(255, Math.round(base[0] * k * (tint ? tint[0] : 1)));
+        const g = cut ? cut[1] : Math.min(255, Math.round(base[1] * k * (tint ? tint[1] : 1)));
+        const b = cut ? cut[2] : Math.min(255, Math.round(base[2] * k * (tint ? tint[2] : 1)));
+        const sunDot = sn * (n.x * LT.x + n.y * LT.y + n.z * LT.z);
+        const shaded = !!(ST && ST.shadows && look.shadows !== false && sunMap && !inside && !t.clear && sunDot > 0.02);
+        let rS = r, gS = g, bS = b;
+        if (shaded) {
+          const kS = look.ambient + (1 - look.ambient) * Math.min(1, BOUNCE * Math.max(0, -sn * n.y));
+          const sh = ST.shadeTint;
+          rS = Math.min(255, Math.round(base[0] * kS * sh[0]));
+          gS = Math.min(255, Math.round(base[1] * kS * sh[1]));
+          bS = Math.min(255, Math.round(base[2] * kS * sh[2]));
+        }
+        const perPixel = spec || shaded;
+        // This pixel's colour where it needs working out one by one (the
+        // shine, the sun's shadow); q is the texture's shade.
+        const colourAt = (w0, w1, w2, iz, q) => {
+          const px = (w0 * aw.x * A.iz + w1 * bw.x * B.iz + w2 * cw.x * C.iz) / iz;
+          const py = (w0 * aw.y * A.iz + w1 * bw.y * B.iz + w2 * cw.y * C.iz) / iz;
+          const pz = (w0 * aw.z * A.iz + w1 * bw.z * B.iz + w2 * cw.z * C.iz) / iz;
+          const hi = spec ? shineAt(px, py, pz) : 0;
+          const v = shaded ? sunMap.lit(px, py, pz, sunDot) : 1;
+          const R = (rS + (r - rS) * v) * q + hi, G = (gS + (g - gS) * v) * q + hi, Bl = (bS + (b - bS) * v) * q + hi;
+          return ((255 << 24) | (Math.min(255, Bl) << 16) | (Math.min(255, G) << 8) | Math.min(255, R)) >>> 0;
+        };
         const word = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
         const show = window.DraftHouseMesh.GLASS_SHOW, keep = 1 - show;
         const x0 = Math.max(0, Math.floor(Math.min(A.x, B.x, C.x)));
@@ -300,7 +466,7 @@
         }
         // GLASS REFLECTS (glass-reflection.js): where in the picture each
         // corner looks from this eye, over z, like a texture.
-        const GR = !ST && t.clear && t.refl && look.textures !== false ? window.DraftGlassReflection : null;
+        const GR = (!ST || ST.sky) && t.clear && t.refl && look.textures !== false ? window.DraftGlassReflection : null;
         if (GR) {
           // Where the pane looks into the picture from this eye (a mirror).
           const where = GR.seenFrom(t.refl, t.n, t.a, eye);
@@ -348,10 +514,14 @@
                   const gyx = (dYx - yv * dZx) / iz, gyy = (dYy - yv * dZy) / iz;
                   let q = shadeAt(tx.finish, sv, yv, Math.sqrt(gsx * gsx + gsy * gsy), null, Math.sqrt(gyx * gyx + gyy * gyy));
                   // In a line style the pattern is only its joints, in light grey.
-                  if (ST) q = q >= 1 ? 1 : 1 - (1 - q) * ST.texture;
+                  if (ST && ST.texture != null) q = q >= 1 ? 1 : 1 - (1 - q) * ST.texture;
                   depth[idx] = iz; owner[idx] = t.id;
-                  pix[idx] = ((255 << 24) | (Math.min(255, b * q) << 16) | (Math.min(255, g * q) << 8) | Math.min(255, r * q)) >>> 0;
-                } else if (!t.clear) { depth[idx] = iz; owner[idx] = t.id; pix[idx] = word; } else {
+                  pix[idx] = perPixel ? colourAt(w0, w1, w2, iz, q)
+                    : ((255 << 24) | (Math.min(255, b * q) << 16) | (Math.min(255, g * q) << 8) | Math.min(255, r * q)) >>> 0;
+                } else if (!t.clear) {
+                  depth[idx] = iz; owner[idx] = t.id;
+                  pix[idx] = perPixel ? colourAt(w0, w1, w2, iz, 1) : word;
+                } else {
                   // SEE-THROUGH: half sky-blue glass over what is behind
                   // it (GLASS_SHOW), and no depth kept, so the room beyond
                   // still shows.
@@ -378,7 +548,7 @@
           if (t.edges[0]) inkEdge(A, B, t.a, t.b, t.id);
           if (t.edges[1]) inkEdge(B, C, t.b, t.c, t.id);
           if (t.edges[2]) inkEdge(C, A, t.c, t.a, t.id);
-        } else if (look.edges && !inside) {
+        } else if (!ST && look.edges && !inside) {
           if (t.edges[0]) lines.push(A, B, t.id);
           if (t.edges[1]) lines.push(B, C, t.id);
           if (t.edges[2]) lines.push(C, A, t.id);
@@ -411,7 +581,12 @@
         return false;
       };
       if (ST) {
-        inkLines(ST, inked, { W, H, thick, depth, owner, pix, ownsNear, dpr: size ? Math.max(1, Math.min(W, H) / 700) : dpr });
+        // WHITE MODEL: the soft shadow in every corner and crease
+        // (ambient occlusion from the depth of the picture).
+        if (ST.ao) occlude(depth, pix, W, H, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
+        // VAN GOGH, MONET: brushed over (paint-brush.js), then any ink.
+        if (ST.brush && !look.quick && window.DraftPaintBrush) window.DraftPaintBrush.paint(ST.brush, pix, W, H, owner, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
+        if (ST.edges) inkLines(ST, inked, { W, H, thick, depth, owner, pix, ownsNear, dpr: size ? Math.max(1, Math.min(W, H) / 700) : dpr });
         ctx.putImageData(image, 0, 0);
         return drawn;
       }
