@@ -84,13 +84,13 @@ const MUTANTS = [
     test: 'a corner dropped on the inside corner of two walls' },
   { file: 'model/11-floor-openings-fixtures.js',
     name: 'a dropped WC\'s corners are not linked',
-    find: "      const link = roomLinkAt({ x: p.x, z: p.z });\n      return { x: p.x, z: p.z, ...(link ? { link } : {}) };\n",
+    find: "      const tie = roomLinkAt({ x: p.x, z: p.z });\n      return { x: p.x, z: p.z, ...(tie ? { link: tie } : {}) };\n",
     with: "      return { x: p.x, z: p.z };\n",
     test: 'a dropped WC brings its tag' },
   { file: 'model/11-floor-openings-fixtures.js',
     name: 'a dropped WC brings no tag',
-    find: "    const tag = inside.length >= 3 ? addItem(drawing.roomTags, {",
-    with: "    const tag = inside.length >= 300 ? addItem(drawing.roomTags, {",
+    find: "    const tag = inside.length >= 3 ? addItem(drawing.roomTags, {\n      id: tagId, at: { x: room.centre.x, z: room.centre.z }, levelId, view: 'plan',\n      name: room.name, areaShown: false, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,\n      points: inside, flooring: { type: 'tile' },\n    }) : null;\n    const gapped = settleFixtureGaps().filter(e => !made.includes(e.item));",
+    with: "    const tag = inside.length >= 300 ? addItem(drawing.roomTags, {\n      id: tagId, at: { x: room.centre.x, z: room.centre.z }, levelId, view: 'plan',\n      name: room.name, areaShown: false, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,\n      points: inside, flooring: { type: 'tile' },\n    }) : null;\n    const gapped = settleFixtureGaps().filter(e => !made.includes(e.item));",
     test: 'a dropped WC brings its tag' },
 ];
 

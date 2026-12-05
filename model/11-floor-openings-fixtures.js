@@ -1512,14 +1512,14 @@
     const tagId = Math.max(0, ...tagIds, (Number(drawing.nextRoomTagId) || 1) - 1) + 1;
     drawing.nextRoomTagId = tagId + 1;
     const inside = room.inside.map(p => {
-      const link = roomLinkAt({ x: p.x, z: p.z });
-      return { x: p.x, z: p.z, ...(link ? { link } : {}) };
+      const tie = roomLinkAt({ x: p.x, z: p.z });
+      return { x: p.x, z: p.z, ...(tie ? { link: tie } : {}) };
     });
-    const tag = addItem(drawing.roomTags, {
+    const tag = inside.length >= 3 ? addItem(drawing.roomTags, {
       id: tagId, at: { x: room.centre.x, z: room.centre.z }, levelId, view: 'plan',
       name: room.name, areaShown: false, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,
       points: inside, flooring: { type: 'tile' },
-    });
+    }) : null;
     const gapped = settleFixtureGaps().filter(e => !made.includes(e.item));
     undoStack.push({
       kind: 'built', walls: chase ? [chase] : [], outlines: [], list: null,
