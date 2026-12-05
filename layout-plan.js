@@ -1935,7 +1935,9 @@ if (!window.DraftLayoutPlan) {
       // show the Building areas on the real estate plans in the viewports,
       // we'll just use the 'special' Building area tag"): the sheet prints
       // its own copy of the rows as an item of its own.
-      roomTags: only(of('roomTags')).filter(tag => !(listing && tag?.stamp)),
+      // AND NOT ON A CONSTRUCTION SHEET THAT PRINTS ITS OWN BUILDING AREAS
+      // item (jb, 5 Dec 2026, `noStamps`): the figures once, where he put them.
+      roomTags: only(of('roomTags')).filter(tag => !((listing || env.noStamps === true) && tag?.stamp)),
       noteEnv: hologram ? null : unless({ color: '#1d1f20', fillColor: paperColor, inkScale: env.inkScale }),
     });
     return true;
