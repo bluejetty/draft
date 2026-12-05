@@ -4,7 +4,7 @@
 // Movie, 28 Oct: the kitchen's 3.5" wall "on the interior (behind the
 // cabinets etc) and the intersection at the corner of the kitchen would be
 // the 'mini' registration point"; bathrooms the same, the point at the tub
-// corner. Each mutant breaks one of those; the spec named in `test` must go
+// corner (the suites' baths since WC 1 and WC 2 went wall-less, 5 Dec 2026). Each mutant breaks one of those; the spec named in `test` must go
 // red.
 const { execSync } = require('child_process');
 const fs = require('fs');
@@ -21,17 +21,17 @@ const MUTANTS = [
     name: 'the bath\'s rim walls stay on their centrelines',
     find: '      if (!w.face) return wall;',
     with: '      return wall;',
-    test: 'WC 1 in open floor' },
+    test: 'WC BF1 in open floor' },
   { file: 'washroom-presets.js',
     name: 'the bath\'s point goes to the corner away from the vanity',
     find: '    return by && by.at[0] < W / 2 ? [0, 0] : [W, 0];',
     with: '    return by && by.at[0] < W / 2 ? [W, 0] : [0, 0];',
-    test: 'WC 1 in open floor' },
+    test: 'WC BF1 in open floor' },
   { file: 'model/11-floor-openings-fixtures.js',
     name: 'the bath carries no registration point',
     find: '      ...(registrationOn(made, room.registration) || {}),\n',
     with: '',
-    test: 'WC 1 in open floor' },
+    test: 'WC BF1 in open floor' },
   { file: 'model/11-floor-openings-fixtures.js',
     name: 'the kitchen carries no registration point',
     find: '      ...(registrationOn(ownWalls, kitchen.registration) || {}),\n',
