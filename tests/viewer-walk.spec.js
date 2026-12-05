@@ -167,12 +167,12 @@ test('the thumb pad walks forward and back only: a bit to the side turns you as 
   // jb, 30 Nov 2026: "he can only go FORWARD and BACKWARD, if he presses to
   // the side he will slow down and start to turn (in spot, not advancing)".
   // Right over: no step at all, a turn on the spot, easing in like a person
-  // leaning into a turn (about 25 degrees in the first second since jb's
-  // 3 Dec "about 50% faster"; was about 17).
+  // leaning into a turn (about 44 degrees in the first second since jb's
+  // 5 Dec "about 75% faster"; 25 after 3 Dec, 17 before).
   const over = await run(1, 0, 1);
   expect(Math.hypot(over.x, over.z - 8)).toBeLessThan(0.01);
-  expect(over.yaw).toBeLessThan(-20);
-  expect(over.yaw).toBeGreaterThan(-30);
+  expect(over.yaw).toBeLessThan(-38);
+  expect(over.yaw).toBeGreaterThan(-50);
   // Right over with a touch forward: as good as on the spot.
   const nearly = await run(0.97, -0.24, 1);
   expect(Math.hypot(nearly.x, nearly.z - 8)).toBeLessThan(0.2);
@@ -202,7 +202,7 @@ test('the thumb pad walks forward and back only: a bit to the side turns you as 
   // stepped here: the page's own frames each count at most 0.06 s (walk.js),
   // so on a slow machine a second on the clock is less than a second of
   // walking and the turn had not died away when it was read (CI, 30 Nov
-  // 2026). From right over (25 deg/s) the ease-out (PAD_TURN_EASE / 2) is
+  // 2026). From right over (65.6 deg/s) the ease-out (PAD_TURN_EASE / 2) is
   // under the 0.05 deg/s stop after about 1.2 s, so 1.5 s is allowed.
   const settledAfter = secs => p.evaluate(secs => {
     const W = DraftViewerWalk;
