@@ -12755,8 +12755,13 @@ if (!window.DraftCutView) {
       const near = exposed.filter(g => g.depth > depth + 0.05);
       if (!near.length) return;
       const us = [...new Set(near.flatMap(g => [g.lo, g.hi]))].sort((a, b) => a - b);
+      // POLYGONS, NOT rect(): the harnesses' recording context keeps a clip
+      // only from a path it saw drawn.
+      const box = (l, t, wd, ht) => {
+        ctx.moveTo(l, t); ctx.lineTo(l + wd, t); ctx.lineTo(l + wd, t + ht); ctx.lineTo(l, t + ht); ctx.closePath();
+      };
       ctx.beginPath();
-      ctx.rect(-1e5, -1e5, 2e5, 2e5);
+      box(-1e5, -1e5, 2e5, 2e5);
       for (let i = 0; i + 1 < us.length; i += 1) {
         const a = us[i], b = us[i + 1], m = (a + b) / 2;
         const over = near.filter(g => g.lo <= m && g.hi >= m);
@@ -12764,7 +12769,7 @@ if (!window.DraftCutView) {
         // The house's sill plate over its concrete is the foundation pass's too.
         const top = Math.max(...over.map(g => (g.garage ? g.topE : Math.max(g.topE, fdn.wallTop))));
         const x0 = X(a), x1 = X(b), y0 = Y(top), y1 = Y(fdn.grade);
-        ctx.rect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+        box(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
       }
       ctx.clip('evenodd');
     };
@@ -12923,7 +12928,15 @@ if (!window.DraftCutView) {
     [
       ...wallItems,
       ...roofFills.map(fill => ({ depth: fill.depth, go: () => paintRoof(fill) })),
-      ...deckPieces.map(band => ({ depth: band.depth, deck: true, go: () => paintDeckBand(band) })),
+      // A deck round the far side of the house is clipped off the nearer
+      // foundation, like the deck stairs (jb, 5 Dec 2026, TIMBER E3: two
+      // white squares in the foundation wall once the front deck sat lower).
+      ...deckPieces.map(band => ({ depth: band.depth, deck: true, go: () => {
+        ctx.save();
+        clipBehindFoundation(band.depth);
+        paintDeckBand(band);
+        ctx.restore();
+      } })),
       ...railingItems,
       ...ponyItems,
       ...deckStairItems,
@@ -14442,7 +14455,9 @@ if (!window.DraftCutView) {
     // bounds, so that occluder's edge line is left whole. Far decks first,
     // so a nearer deck still laps a farther one.
     const deckOccluders = [...allSpans, ...rimBands,
-      ...fdnGeoms.map(g => ({ lo: g.lo, hi: g.hi, depth: g.depth, top: g.topE, bottom: g.baseE }))];
+      // The sill plate over the concrete stands with it, as in the stair pass below.
+      ...fdnGeoms.map(g => ({ lo: g.lo, hi: g.hi, depth: g.depth, bottom: g.baseE,
+        top: g.garage ? g.topE : Math.max(g.topE, fdn.wallTop) }))];
     deckPieces.slice().sort((a, b) => a.depth - b.depth).forEach(band => {
       const near = deckOccluders.filter(o => o.depth > band.depth + SAME_POINT_FT
         && o.hi > band.lo + SAME_POINT_FT && o.lo < band.hi - SAME_POINT_FT
