@@ -92,16 +92,43 @@
     });
     return best;
   };
-  const placeOpenings = (house, legs) => {
+  // THE TEXT'S INSIDE WALLS, in place of the autohouse's own: drawn as the
+  // drafter's own are (model/07 commitWall), middle line, PROJECT heights.
+  // Returns where each named wall stands, for the doors hung on them.
+  const placeInside = (house, legs) => {
+    if (!Array.isArray(house.inside)) return { placed: new Map(), missed: [] };
+    const levels = house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL];
+    const outside = w => HT().legOfWall(legs, w) != null;
+    (drawing.walls || []).filter(w => levels.includes(Number(w.levelId)) && (w.view || 'plan') === 'plan'
+      && w.body !== 'garage' && !outside(w)).forEach(w => deleteWall(w));
+    const WTk = window.DraftWallTypes;
+    const extThickFt = (n, level) => {
+      const w = (drawing.walls || []).find(x => Number(x.levelId) === level && (x.view || 'plan') === 'plan'
+        && HT().legOfWall(legs, x) === n);
+      return w && WTk?.wallThicknessFt ? WTk.wallThicknessFt(w) : 5.5 / 12;
+    };
+    const { placed, missed } = HT().insideLines(house, legs, extThickFt);
+    placed.forEach(p => p.pts.slice(1).forEach((b, k) => {
+      commitWall({ x: p.pts[k].x, y: 0, z: p.pts[k].z }, { x: b.x, y: 0, z: b.z },
+        { refLine: 'center', levelId: p.level, view: 'plan', wallType: p.wallType });
+    }));
+    return { placed, missed: missed.map(r => r.line) };
+  };
+  const placeOpenings = (house, legs, inside = new Map()) => {
     if (house.doors == null && house.windows == null) return [];
     // THE AUTOHOUSE'S OWN COME OFF the outside walls the text speaks for, so
     // the text's are the only ones there.
     const onOutside = new Set((drawing.walls || []).filter(w => (Number(w.levelId) === MAIN_FL || Number(w.levelId) === UPPER_FL)
-      && w.start && w.end && HT().onOutline(legs, w.start) && HT().onOutline(legs, w.end)).map(w => String(w.id)));
+      && HT().legOfWall(legs, w) != null).map(w => String(w.id)));
     drawing.fenestrations = (drawing.fenestrations || []).filter(f => f.garage === true || !onOutside.has(String(f.wallId)));
     const missed = [];
     const put = (o, type) => {
-      const leg = legs[o.wall - 1];
+      let leg = legs[o.wall - 1];
+      if (o.inside) {
+        const w = inside.get(`${o.level}:${o.inside}`);
+        if (!w || !w.pts[o.leg]) { missed.push(o.line); return; }
+        leg = { from: w.pts[o.leg - 1], to: w.pts[o.leg] };
+      }
       const len = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
       const u = o.atFt / len;
       const p = { x: leg.from.x + (leg.to.x - leg.from.x) * u, z: leg.from.z + (leg.to.z - leg.from.z) * u };
@@ -224,13 +251,15 @@
     const legs = parsed.walk.legs.map(leg => ({ from: leg.from, to: leg.to }));
     const noGable = setGables(house, legs);
     const eaveMiss = setEaves(house, legs);
-    const missed = placeOpenings(house, legs);
+    const inside = placeInside(house, legs);
+    const missed = placeOpenings(house, legs, inside.placed);
     relayAutoDims(house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL]);
     markDirty();
     paint();
     const said = [`BUILD FROM TEXT: ${house.name || 'the house'} built.`];
     if (noGable.length) said.push(`No roof edge over wall ${noGable.join(', ')} to make a gable.`);
     if (eaveMiss.length) said.push(`Roof: ${eaveMiss[0]}`);
+    if (inside.missed.length) said.push(`No place to stand the inside wall on line ${inside.missed.join(', ')}.`);
     if (missed.length) said.push(`No wall to take the opening on line ${missed.join(', ')}.`);
     sayOnStrip(said.join(' '));
   };
