@@ -677,17 +677,34 @@
         new File([rec.head.start || '{}'], 'replay.draft', { type: 'application/json' }), 'model-drawing-replay');
     } catch { /* the frame opens blank */ }
     const firstSession = rec.events.find(e => e.e === 's');
-    const q = new URLSearchParams((firstSession && firstSession.q) || '');
-    ['replay', 'new', 'then', 'order', 'trace', 'reveal', 'asked', 'keep'].forEach(k => q.delete(k));
-    q.set('replay', '1');
-    frame.src = `./MODEL.html?${q.toString()}`;
-    await new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
-    const win = frame.contentWindow;
-    for (let i = 0; i < 200 && !(win.DraftReplayHost && win.DraftReplayHost.ready()); i += 1) await sleep(50);
-    const host = win.DraftReplayHost;
+    const frameUrl = search => {
+      const q = new URLSearchParams(search || '');
+      ['replay', 'new', 'then', 'order', 'trace', 'reveal', 'asked', 'keep', 'from'].forEach(k => q.delete(k));
+      q.set('replay', '1');
+      return `./MODEL.html?${q.toString()}`;
+    };
+    let win = null;
+    let host = null;
+    let doc = null;
+    let away = false;
+    const openFrame = async search => {
+      away = false;
+      const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+      frame.src = frameUrl(search);
+      await loaded;
+      win = frame.contentWindow;
+      for (let i = 0; i < 200 && !(win.DraftReplayHost && win.DraftReplayHost.ready()); i += 1) await sleep(50);
+      host = win.DraftReplayHost || null;
+      doc = win.document;
+      away = false;
+      return host;
+    };
+    await openFrame(firstSession && firstSession.q);
     if (!host) { film.getTracks().forEach(t => t.stop()); cleanup(); say('The replay did not open.'); return; }
     let left = false;
-    frame.addEventListener('load', () => { left = true; });
+    // ANY LOAD AFTER THIS ONE is the page leaving: the frame is brought back
+    // to MODEL on the drawing it saved, as the drafter came back himself.
+    frame.addEventListener('load', () => { away = true; });
     if (rec.head.why === 'new-board') host.board();
 
     // THE LAYER: cursor, rings, the key, the caption.
@@ -756,7 +773,6 @@
     recorder.start(1000);
     await titleCard('HOW THIS HOUSE WAS DRAWN', `ROUGH DRAFTER · ${chosen.name}`, 'Here is how this house was drawn, in Rough Drafter.');
 
-    const doc = win.document;
     let typing = null;
     let lastLine = '';
     const total = rec.events.length;
@@ -774,9 +790,21 @@
         typing = null;
       }
       await sleep(gapFor(ev));
+      if (away) {
+        let page = '';
+        try { page = frame.contentWindow.location.pathname; } catch { page = ''; }
+        const name = (page.split('/').pop() || 'another page').replace(/\.html$/i, '').toUpperCase();
+        showCaption(`Goes to ${name}`);
+        await sleep(CAPTION_MS);
+        const back = [...rec.events.slice(i)].find(e => e.e === 's');
+        if (!(await openFrame(back ? back.q : (firstSession && firstSession.q)))) { left = true; break; }
+      }
       const before = (ev.e === 'pu' || ev.e === 'c' || ev.e === 'kd' || ev.e === 'ch' || ev.e === 'in') ? host.counts() : null;
       try {
-        if (ev.e === 's') continue;
+        if (ev.e === 's') {
+          if (i > 0) host.settle(ev.q);
+          continue;
+        }
         if (ev.e === 'cp') {
           await host.adoptText(ev.d);
           showCaption('Changes made on another page');

@@ -84,6 +84,53 @@ test('MAKE VIDEO replays the presses in a frame of its own, films them with the 
   await expect(page.locator('[data-bv-say]')).toContainText(/Done\. The video is saved as ".* BUILD VIDEO\.(mp4|webm)" in your Downloads folder/);
 });
 
+// jb, 5 Dec: "the drive through is popped up for most of it and i don't
+// think the garage actually shows getting drawn". With BONE REVEAL on, DRAW
+// GARAGE saves and goes to the BONEYARD to grow the bones, and the press was
+// lost with the page, so the replay never ordered it and the board stood over
+// everything after. The press is now kept as the page goes, the replay grows
+// the bones in place, and a page that came back lands with the sign down.
+test('a drive-thru garage order replays: DRAW GARAGE is kept across the BONEYARD trip, and what is drawn after it is drawn', async ({ page }) => {
+  test.setTimeout(120000);
+  const EMPTY = { ...SQUARE, walls: [] };
+  await h.openEditor(page, { drawing: EMPTY, webgl: false, boneReveal: true });
+  await expect.poll(() => page.evaluate(() => window.DraftBuildRecorder.stats().recording), { timeout: 10000 }).toBe(true);
+  await h.openDriveThru(page);
+  const entry = page.locator('[data-build-entry="detached-thickened"]');
+  if (!(await entry.isVisible().catch(() => false))) await page.locator('[data-build-family="detachedGarage"]').click();
+  await entry.click();
+  await page.locator('#dt-banner-build').click();
+  // The bones grow on the BONEYARD, which sends the drafter back here.
+  await page.waitForURL(/BONEYARD/, { timeout: 15000 });
+  await page.waitForURL(u => /\/MODEL\.html/.test(new URL(u).pathname), { timeout: 30000 });
+  await expect.poll(() => page.evaluate(() => (typeof drawing !== 'undefined' && drawing ? drawing.walls.length : 0)),
+    { timeout: 15000 }).toBe(4);
+  await expect.poll(() => page.evaluate(() => window.DraftBuildRecorder.stats().recording), { timeout: 10000 }).toBe(true);
+  const kept = await page.evaluate(async () => JSON.parse(await window.DraftBuildRecorder.exportText()).events);
+  expect(kept.some(e => e.e === 'c' && e.el && e.el.l === 'DRAW GARAGE'), 'the press that left the page is kept').toBe(true);
+  expect(kept.some(e => e.e === 'cp'), 'so no checkpoint has to stand in for it').toBe(false);
+  // Back on the plan, a wall inside the garage.
+  await page.locator('.lv-card[data-level="3"]').first().click();
+  await h.armWall(page);
+  await page.mouse.click(...(await screenOf(page, 4, 6)));
+  await page.mouse.move(...(await screenOf(page, 8, 6)));
+  await page.mouse.click(...(await screenOf(page, 14, 6)));
+  await page.keyboard.press('Escape');
+  await expect.poll(() => wallCount(page)).toBe(5);
+  const ends = await page.evaluate(() => drawing.walls.map(w => [w.start.x, w.start.z, w.end.x, w.end.z]
+    .map(n => Math.round(Number(n) * 12) / 12)));
+  await stubs(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last()), { timeout: 90000 }).not.toBeNull();
+  const last = await page.evaluate(() => window.DraftBuildVideo.last());
+  expect(last.stoppedEarly, 'the replay ran to the end').toBe(false);
+  expect(last.final.walls, 'the garage and the wall after it').toBe(5);
+  expect(last.walls).toEqual(ends);
+  const said = await page.evaluate(() => window.__said);
+  expect(said.some(l => /^draw garage$/i.test(l)), 'DRAW GARAGE is pressed and said').toBe(true);
+});
+
 test('at no bones MAKE VIDEO is refused and nothing is filmed', async ({ page }) => {
   await drawAWall(page);
   await stubs(page);

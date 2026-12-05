@@ -2228,6 +2228,23 @@
       wallEnds: () => (drawing?.walls || []).map(w => [w.start.x, w.start.z, w.end.x, w.end.z]
         .map(n => Math.round(Number(n) * 12) / 12)),
       board: () => { try { pullUpToWindow(); } catch { /* no board on this page state */ } },
+      // THE PAGE CAME BACK (a trip to the BONEYARD, PROJECT, a reload): it
+      // lands with the sign down, on the level and view its address named.
+      settle: q => {
+        try { if (!signShut()) setSign(false); } catch { /* no sign */ }
+        const asked = new URLSearchParams(String(q || ''));
+        const ids = levelIds();
+        const wanted = Number(asked.get('level'));
+        const level = asked.get('level') !== null && ids.includes(wanted) ? wanted
+          : (ids.includes(MAIN_FLOOR_LEVEL_ID) ? MAIN_FLOOR_LEVEL_ID : ids[0]);
+        try { if (level != null && level !== activeLevelId()) goToLevel(level); } catch { /* stays */ }
+        const viewId = asked.get('view');
+        try {
+          if (viewId && viewId !== params.get('view')) goToView(viewId);
+          else if (!viewId && params.get('view')) { params.delete('view'); syncUrl(); markActiveLayer(); }
+        } catch { /* stays */ }
+        paint();
+      },
       counts: () => {
         const out = {};
         if (!drawing) return out;
