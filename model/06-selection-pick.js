@@ -560,12 +560,14 @@
     const w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
     ctx.save();
     const itemsBox = band === itemBox;
-    const crossing = itemsBox && boxIsCrossing(band);
+    // The RECTANGLE choice's box (selectionMode 'window') reads its way
+    // as the plain box does; ALL LEVELS stays the fully-enclosed red box.
+    const crossing = (itemsBox || selectionMode === 'window') && boxIsCrossing(band);
     const held = boxAllHeld;
     ctx.strokeStyle = held ? skin['draw-selected-all']
       : crossing ? skin['draw-selected-cross'] : bandInk(selectionMode);
     ctx.lineWidth = held ? 2.5 : 1;
-    ctx.setLineDash(itemsBox && !crossing ? [] : [4, 3]);
+    ctx.setLineDash((itemsBox || selectionMode === 'window') && !crossing ? [] : [4, 3]);
     if (held) {
       // THE GLOW: the same red, blurred out round the edge and a wash inside.
       ctx.shadowColor = skin['draw-selected-all'];

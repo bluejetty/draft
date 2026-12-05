@@ -1622,7 +1622,9 @@
   // have quietly dropped facts a drafter depends on.
   const MODES = [
     { id: 'click', label: 'ITEMS' },
-    { id: 'window', label: 'WINDOW' },
+    // RECTANGLE (jb, 5 Dec 2026), the SELECT key pop-up's second choice;
+    // it was WINDOW, and the chip and the pop-up now say one word.
+    { id: 'window', label: 'RECTANGLE' },
     { id: 'window-all', label: 'ALL LEVELS' },
   ];
   const MODE_HELP = {
@@ -1630,8 +1632,9 @@
       + 'blue box of what it encloses, right to left for a green box of what it '
       + 'crosses. Right-drag (two fingers) pans. Hold Ctrl or Shift (Cmd on a Mac) '
       + 'while dragging to SELECT ALL LEVELS.',
-    window: 'Drag a blue box to select fully enclosed items on the current level. '
-      + 'Hold Ctrl or Shift (Cmd on a Mac) for every level.',
+    window: 'RECTANGLE: every drag is a box, even one begun on a wall, so nothing moves. '
+      + 'Left to right a blue box of what it encloses, right to left a green box of what it '
+      + 'crosses. Hold Ctrl or Shift (Cmd on a Mac) for every level.',
     'window-all': 'Drag a red box to select fully enclosed items on every level.',
   };
   const FILTERS = [
@@ -1667,6 +1670,7 @@
     selectionMode = id;
     setTool('select');
     syncSelectionPanel();
+    markSelectChoice();
   };
 
   // NO ALL BUTTON (Movie, 4 Oct: "if nothing is selected ... just select ALL
@@ -1758,6 +1762,105 @@
 
   buildSelectionPanel();
 
+  // ── THE SELECT KEY'S POP-UP: ARROW, RECTANGLE (jb, 5 Dec 2026) ─────────
+  // "when i scoll over the SELECT 'arrow' command button it will show a menu
+  // with a couple, a rectagle select i will need. too and the default arrow
+  // one as the 1st choice or if they just use the main key". The ROOM TAG
+  // key's pop-up again. ARROW is selectionMode 'click', SELECT as it always
+  // was; RECTANGLE is 'window', where every drag is a box (model/16 takes the
+  // press before any move), read left-to-right enclosed / right-to-left
+  // crossing like the plain box. Both SELECT keys -- the keypad's and the bar
+  // over the tabs -- show it.
+  const selectPop = document.getElementById('select-pop');
+  const SELECT_KEYS = '[data-tool-key="select"], [data-bar-key="select"]';
+  let selectPopTimer = null;
+  function markSelectChoice() {
+    const rect = selectionMode === 'window';
+    document.querySelectorAll(SELECT_KEYS).forEach(key => {
+      if (rect) key.dataset.selectChoice = 'rect'; else delete key.dataset.selectChoice;
+    });
+    selectPop?.querySelectorAll('[data-select-pop-choice]').forEach(btn => {
+      btn.classList.toggle('lit', activeTool === RESTING_TOOL
+        && btn.dataset.selectPopChoice === (rect ? 'rect' : 'arrow'));
+    });
+  }
+  toolListeners.push(() => markSelectChoice());
+  const closeSelectPop = () => {
+    clearTimeout(selectPopTimer);
+    if (selectPop && !selectPop.hidden) selectPop.hidden = true;
+  };
+  const openSelectPop = key => {
+    clearTimeout(selectPopTimer);
+    if (!selectPop || !key || key.disabled || !drawing) return;
+    markSelectChoice();
+    selectPop.hidden = false;
+    const r = key.getBoundingClientRect();
+    const w = selectPop.offsetWidth, hh = selectPop.offsetHeight;
+    // THE BAR'S KEY drops it below, so the pop-up does not sit over the bar's
+    // next keys (ASSEMBLY, DIMENSION, TRIM) on the way to them.
+    if (key.dataset.barKey) {
+      selectPop.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - w - 4))}px`;
+      selectPop.style.top = `${Math.min(r.bottom + 4, window.innerHeight - hh - 4)}px`;
+      return;
+    }
+    const right = r.right + 4 + w <= window.innerWidth - 4;
+    selectPop.style.left = `${Math.max(4, right ? r.right + 4 : r.left - w - 4)}px`;
+    selectPop.style.top = `${Math.max(4, Math.min(r.top + r.height / 2 - hh / 2, window.innerHeight - hh - 4))}px`;
+  };
+  const leaveSelectPop = () => {
+    clearTimeout(selectPopTimer);
+    selectPopTimer = setTimeout(closeSelectPop, 250);
+  };
+  const pickSelectChoice = choice => {
+    closeSelectPop();
+    if (choice === 'rect') {
+      if (selectPicking) setSelectPicking(false);
+      setSelectionMode('window');
+      sayOnStrip('RECTANGLE SELECT \u2014 drag a box, even over walls: left to right takes what is inside, '
+        + 'right to left what it touches too. S for the ARROW.');
+      return;
+    }
+    selectionMode = 'click';
+    syncSelectionPanel();
+    if (activeTool !== RESTING_TOOL) setTool(RESTING_TOOL);
+    markSelectChoice();
+    sayOnStrip('SELECT \u2014 ARROW.');
+  };
+  if (selectPop) {
+    selectPop.querySelectorAll('[data-select-pop-choice]').forEach(btn => {
+      btn.addEventListener('click', () => pickSelectChoice(btn.dataset.selectPopChoice));
+    });
+    selectPop.addEventListener('pointerenter', () => clearTimeout(selectPopTimer));
+    selectPop.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') leaveSelectPop(); });
+    const overSelectKey = e => (e.target instanceof Element && e.target.closest(SELECT_KEYS)) || null;
+    document.addEventListener('pointerover', e => {
+      const key = overSelectKey(e);
+      if (e.pointerType === 'touch' || !key) return;
+      if (e.relatedTarget instanceof Element && overSelectKey({ target: e.relatedTarget }) === key
+        && !selectPop.hidden) return;
+      openSelectPop(key);
+    });
+    document.addEventListener('pointerout', e => {
+      if (e.pointerType === 'touch' || !overSelectKey(e)) return;
+      if (e.relatedTarget instanceof Element
+        && (overSelectKey({ target: e.relatedTarget }) || selectPop.contains(e.relatedTarget))) return;
+      leaveSelectPop();
+    });
+    document.addEventListener('pointerup', e => {
+      const key = overSelectKey(e);
+      if (!key) return;
+      if (e.pointerType === 'touch') setTimeout(() => openSelectPop(key), 0); else closeSelectPop();
+    });
+    window.addEventListener('pointerdown', e => {
+      if (selectPop.hidden || selectPop.contains(e.target) || overSelectKey(e)) return;
+      closeSelectPop();
+    }, true);
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !selectPop.hidden) { closeSelectPop(); e.stopPropagation(); }
+    }, true);
+  }
+  markSelectChoice();
+
   // ── SELECT PICKING A KIND, and the bar over the tabs ─────────────────────
   //
   // Movie, 19 Oct: "have the SELECT button chosen, and also choose the
@@ -1825,6 +1928,17 @@
       return;
     }
     if (id === RESTING_TOOL) {
+      // THE MAIN KEY IS THE ARROW (jb, 5 Dec 2026: "the default arrow one as
+      // the 1st choice or if they just use the main key"): S or a plain press
+      // with RECTANGLE on puts the arrow back, and with SELECT already up
+      // that is all it does.
+      if (selectionMode !== 'click') {
+        const wasUp = activeTool === RESTING_TOOL;
+        selectionMode = 'click';
+        syncSelectionPanel();
+        markSelectChoice();
+        if (wasUp) { sayOnStrip('SELECT \u2014 ARROW.'); return; }
+      }
       if (selectPicking) { setSelectPicking(false); return; }
       if (!fromBar && activeTool === RESTING_TOOL && toolBeforeSelect
         && window.DraftToolRoster?.availableOn(toolBeforeSelect)) {
