@@ -1511,13 +1511,31 @@ if (!window.DraftCutView) {
     // The split row's slab and footing where it typed them, as PROJECT reads.
     const slabIn = split?.slabThicknessIn ?? foundationAssembly.slabThicknessIn;
     const footingIn = split?.footingDepthIn ?? foundationAssembly.footingDepthIn;
+    // ── A DRAWING WITH NO HOUSE UNDER IT HAS NO BASEMENT TO SHOW ─────────
+    //
+    // jb, 4 Dec 2026, on a lone detached THICKENED EDGE garage: S2 listed
+    // -9'-0 1/4" and -9'-11 1/4", the HOUSE's slab and footing, and sized
+    // the sheet to reach them, when there is no house and no concrete below
+    // the 1'-0" edge. Every wall is the garage's, none is concrete, and the
+    // garage floor is a thickened edge: the drawing stops a little under grade.
+    const ownerCache = {};
+    const allWalls = (env.walls() || []).filter(wall => wall && wall.start && wall.end);
+    const slabOnly = allWalls.length > 0
+      && allWalls.every(wall => (wall.view || 'plan') !== 'foundation'
+        && garageOfWall(wall, env, ownerCache) !== null)
+      && (env.floors() || []).some(floor => floor.garage && floor.thickenedEdge);
+    const grade = gradeFromBearing(wallTop);
     return {
       floors: stack,
       bearing: bearer.wallTop,
       split: !!splitStack,
       foundation: {
         wallTop, wallBottom,
-        grade: gradeFromBearing(wallTop),
+        grade,
+        slabOnly,
+        // The deepest thing drawn: the house footing, or under a lone
+        // thickened edge a foot of ground below grade.
+        drawnBottom: slabOnly ? grade - 1 : wallBottom - footingIn / 12,
         slabTop: wallBottom + slabIn / 12,
         slabIn,
         footingBottom: wallBottom - footingIn / 12,
@@ -3022,9 +3040,9 @@ if (!window.DraftCutView) {
       uMin: Math.min(uA, uB),
       uMax: Math.max(uA, uB),
       yTop: Math.max(stack.bearing + 4, roofTop === null ? -Infinity : roofTop + 2),
-      yBottom: stack.foundation.footingBottom - 2,
+      yBottom: stack.foundation.drawnBottom - 2,
       yTopDrawn: bare,
-      yBottomDrawn: stack.foundation.footingBottom,
+      yBottomDrawn: stack.foundation.drawnBottom,
       // Where the dashed, buried part of an elevation begins: a sheet may
       // crop some of it to win a scale (LAYOUT, Movie 12 Oct).
       grade: stack.foundation.grade,
@@ -3607,7 +3625,7 @@ if (!window.DraftCutView) {
       : Math.max(stack.bearing + 2,
         ...roofSamples.filter(s => s.elev != null).map(s => s.elev))
         + SKY_ABOVE_ROOF_FT;
-    const yBottom = fit?.extents ? fit.extents.yBottom : stack.foundation.footingBottom - 2;
+    const yBottom = fit?.extents ? fit.extents.yBottom : stack.foundation.drawnBottom - 2;
     // A PINNED pass keeps no margins of its own: it draws in the frame it
     // was handed, and clipping to margins that frame never had cut the
     // existing house's walls off a sheet viewport.
@@ -3650,9 +3668,18 @@ if (!window.DraftCutView) {
     };
     stack.floors.forEach(level => { mark(level.floorTop); mark(level.wallTop); });
     mark(stack.foundation.grade, 'GRADE');
-    mark(stack.foundation.slabTop);
-    mark(stack.foundation.footingBottom);
+    if (stack.foundation.slabOnly) {
+      // The garage floor IS the slab: its top is the one level under the plate.
+      mark(stack.foundation.grade + GARAGE_SLAB_ABOVE_GRADE_IN / 12);
+    } else {
+      mark(stack.foundation.slabTop);
+      mark(stack.foundation.footingBottom);
+    }
     printReadings(ctx, readings, marginL, ink);
+    if (ctx.canvas && ctx.canvas.setAttribute) {
+      ctx.canvas.setAttribute('data-section-readings', JSON.stringify(readings.map(r => r.text)));
+      ctx.canvas.setAttribute('data-section-frame', JSON.stringify({ x0, y0, pxPerFt, uMin, yTop }));
+    }
 
     // Level extents: the floor-assembly band spans the outermost walls of
     // the HOUSE it crosses — never the garage's (audit C5). A garage is a
@@ -4229,6 +4256,73 @@ if (!window.DraftCutView) {
       paintGarageFloor(garage, face.lo, face.hi);
     });
 
+    // ── A THICKENED EDGE IS THE FLOOR AND THE FOUNDATION IN ONE POUR ────
+    //
+    // jb, 4 Dec 2026, on S1/S2 of a detached THICKENED EDGE garage: "looks
+    // like the FLOOR is confused with the slab". The frost-wall and grade-
+    // beam passes above each paint their slab, and nothing painted this
+    // one: a thickened edge has no foundation walls, so it has no crossing
+    // to find, and the walls stood on the slab top over nothing at all.
+    //
+    // The pour itself, off its own polygon: level top (no fall), 4" in the
+    // field, 1'-0" deep at the perimeter for a foot in, then a 45° taper back
+    // up to the field (SPEC-garage-foundations.md; PROJECT's detail draws the
+    // same outline). An end the cut clipped is cut square at the field.
+    const thickSays = [];
+    env.floors()
+      .filter(floor => (floor.view || 'plan') === 'foundation'
+        && floor.garage && floor.thickenedEdge && (floor.points || []).length >= 3)
+      .forEach(slab => {
+        const top = fdn.grade + GARAGE_SLAB_ABOVE_GRADE_IN / 12;
+        const edgeFt = GARAGE_EDGE_DEPTH_IN / 12;
+        const fieldFt = GARAGE_SLAB_THICKNESS_IN / 12;
+        const taper = edgeFt - fieldFt;
+        floorRuns(cut, axis, [slab]).forEach(run => {
+          const lo = Math.max(run.min, uMin), hi = Math.min(run.max, uMax);
+          if (hi - lo < 0.5) return;
+          const loEdge = run.min >= uMin - SAME_POINT_FT;
+          const hiEdge = run.max <= uMax + SAME_POINT_FT;
+          // Both edges and their tapers must fit; a sliver narrower than two
+          // edges is all edge.
+          const room = (hi - lo) / 2;
+          const reach = Math.min(edgeFt + taper, room);
+          const flat = Math.min(edgeFt, room);
+          const under = [];
+          if (loEdge) {
+            under.push({ u: lo, e: top - edgeFt }, { u: lo + flat, e: top - edgeFt });
+            under.push({ u: lo + reach, e: top - edgeFt + (reach - flat) });
+          } else under.push({ u: lo, e: top - fieldFt });
+          if (hiEdge) {
+            under.push({ u: hi - reach, e: top - edgeFt + (reach - flat) });
+            under.push({ u: hi - flat, e: top - edgeFt }, { u: hi, e: top - edgeFt });
+          } else under.push({ u: hi, e: top - fieldFt });
+          const pts = [{ u: lo, e: top }, { u: hi, e: top }, ...under.reverse()];
+          ctx.fillStyle = weight(C.concrete, 0.5);
+          ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          pts.forEach((q, i) => (i ? ctx.lineTo(X(q.u), Y(q.e)) : ctx.moveTo(X(q.u), Y(q.e))));
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // On gravel: the fill line under the field, as under a grade beam's
+          // slab, between the tapers.
+          const gLo = loEdge ? lo + reach : lo, gHi = hiEdge ? hi - reach : hi;
+          if (gHi - gLo > 0.5) {
+            ctx.fillStyle = ink(0.45);
+            for (let g = gLo + 0.25; g < gHi - 0.25; g += 0.75) {
+              const j = (((g * 7.3) % 1) + 1) % 1;   // a cut can run at negative u
+              ctx.beginPath();
+              ctx.arc(X(g + j * 0.3), Y(top - fieldFt - 0.12 - j * 0.3), 1.1, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          thickSays.push({ lo: Number(lo.toFixed(4)), hi: Number(hi.toFixed(4)),
+            top: Number(top.toFixed(4)), edge: Number((top - edgeFt).toFixed(4)),
+            field: Number((top - fieldFt).toFixed(4)), loEdge, hiEdge });
+        });
+      });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-thickened-edge', JSON.stringify(thickSays));
+
     // Hung grade beams carry a slab poured over the plate on graded fill:
     // the 4" garage slab, its under-slab line dashed, gravel dotted below —
     // section detail only, elevations keep just the buried outline.
@@ -4460,10 +4554,16 @@ if (!window.DraftCutView) {
         if (!isFdn && !level) return null;
         return {
           lo: c.u - c.width / 2, hi: c.u + c.width / 2,
-          bottom: isFdn ? fdn.wallBottom + (Number(c.wall.baseHeight) || 0) : level.floorTop,
+          // A garage wall goes on down past the floor line to the concrete
+          // it bears on (drawSectionWall), and hides what is beyond it there
+          // too -- or the walls seen beyond paint over its foot (jb, 4 Dec).
+          bottom: isFdn ? fdn.wallBottom + (Number(c.wall.baseHeight) || 0)
+            : (c.garage ? Math.min(level.floorTop, garageBearing(env, fdn, c.garage)) : level.floorTop),
           top: isFdn ? fdn.wallBottom + (Number(c.wall.topHeight) || 0) : level.wallTop,
         };
       }).filter(Boolean),
+      // A thickened edge's pour, cut through.
+      ...thickSays.map(t => ({ lo: t.lo, hi: t.hi, bottom: t.edge, top: t.top })),
     ];
     // THE WALLS SEEN BEYOND (jb, 2 Dec 2026), farthest of all: everything
     // else seen past the cut stands in front of them or in them.
@@ -7955,7 +8055,7 @@ if (!window.DraftCutView) {
     const lit = silhouette.filter(s => s.elev != null);
     const yTop = fit?.extents ? fit.extents.yTop
       : Math.max(stack.bearing + 2, ...lit.map(s => s.elev)) + SKY_ABOVE_ROOF_FT;
-    const yBottom = fit?.extents ? fit.extents.yBottom : fdn.footingBottom - 2;
+    const yBottom = fit?.extents ? fit.extents.yBottom : fdn.drawnBottom - 2;
     // ── THE PILES' ROOM IS BELOW THE FRAME, NOT INSIDE IT ────────────────
     //
     // Movie, 26 Sep, on a two-storey with a garage: "see how the footing
