@@ -492,3 +492,71 @@ test('a slid 3D view is drawn again, slid, out to the window edges, on screen an
   expect(paper.some(a => a.shift && a.shift.x < -0.2)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+// SHIFT + DRAG SHIFTS THE 3D PICTURE WITHOUT TURNING IT (jb, 5 Dec 2026: "is it
+// posible to shift the 3d view over without rotating the image somehow", "make
+// it so it slide shifts when i have SHIFT key held down"). A plain slide pans
+// the camera, so the house is seen a little more from the side; SHIFT held is
+// a lens shift: the new picture is the old one moved over, pixel for pixel
+// where they overlap, and still drawn out to the window's edges.
+test('Shift+drag shifts a 3D view over with its angle kept exactly', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__asked = [];
+    let real;
+    Object.defineProperty(window, 'DraftView3dHost', {
+      configurable: true,
+      get: () => real,
+      set: host => {
+        real = Object.freeze({ ...host, picture: async args => {
+          const out = await host.picture(args);
+          window.__asked.push({ w: args.w, h: args.h, shift: args.shift || null, png: out && out.png });
+          return out;
+        } });
+      },
+    });
+  });
+  const errors = await openSheet(page, HOUSE, { viewer: true });
+  await page.waitForFunction(() => (document.body.dataset.view3dDrawn || '').split(' ').length === 2, null, { timeout: 30000 });
+  await page.keyboard.down('Shift');
+  await dragBy(page, await centreOf(page, 'front'), -1, 0);
+  await page.keyboard.up('Shift');
+  const front = (await sheetNow(page)).items.find(it => it.id === 'front');
+  expect(front.lens.x).toBeCloseTo(-1, 1);
+  expect(front.slide).toBeUndefined();
+  expect(front.camera).toBe(null);
+  await page.waitForFunction(() => window.__asked.some(a => a.png && a.shift && a.shift.lx < -0.2), null, { timeout: 20000 });
+  // The shifted picture against the first FRONT picture: the same pixels,
+  // moved over by the shift.
+  const diff = await page.evaluate(async () => {
+    const shifted = window.__asked.find(a => a.png && a.shift && a.shift.lx < -0.2);
+    const first = window.__asked.find(a => a.png && a.w === shifted.w && a.h === shifted.h && !(a.shift && (a.shift.lx || a.shift.x)));
+    const load = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = src; });
+    const [A, B] = await Promise.all([load(first.png), load(shifted.png)]);
+    const px = img => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0); return x.getImageData(0, 0, c.width, c.height).data; };
+    const a = px(A), b = px(B), W = A.width, H = A.height;
+    const dx = Math.round(shifted.shift.lx * W);
+    // Parts of the overlap that differ, with the old picture moved by `by`.
+    const differ = by => {
+      let bad = 0, n = 0;
+      for (let y = 0; y < H; y += 2) {
+        for (let x = Math.max(0, -by) + 2; x < W - 2 && x + by < W - 2; x += 2) {
+          const i = (y * W + x) * 4, j = (y * W + x + by) * 4;
+          n += 1;
+          if (Math.abs(a[i] - b[j]) + Math.abs(a[i + 1] - b[j + 1]) + Math.abs(a[i + 2] - b[j + 2]) > 60) bad += 1;
+        }
+      }
+      return bad / n;
+    };
+    return { dx, bad: differ(dx), unmoved: differ(0) };
+  });
+  expect(diff.dx).toBeLessThan(-20);
+  // Moved over, it matches (bar the odd anti-aliased edge pixel); not moved,
+  // it plainly does not.
+  expect(diff.bad).toBeLessThan(0.03);
+  expect(diff.unmoved).toBeGreaterThan(diff.bad * 4);
+  // RESET puts it back.
+  await page.locator('#view3d-reset').click();
+  expect((await sheetNow(page)).items.find(it => it.id === 'front').lens).toBeUndefined();
+  expect(errors).toEqual([]);
+});

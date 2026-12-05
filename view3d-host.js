@@ -108,9 +108,10 @@
     return loading;
   }
 
-  // `shift` {x, y}: the house slid across the picture, in parts of its
-  // width and height (right and down), the camera's aim moved to match, so
-  // the slid picture is drawn whole out to its edges.
+  // `shift` {x, y, lx, ly}: the house slid across the picture, in parts of
+  // its width and height (right and down): x/y by panning the camera, lx/ly
+  // by a lens shift that keeps the angle exactly. Either way the slid
+  // picture is drawn whole out to its edges.
   async function picture({ drawing, camera = null, preset = 'front-left', w = 800, h = 600, look = null, shift = null } = {}) {
     if (!drawing || !(await boot())) return null;
     if (!(await load(drawing))) return null;
