@@ -810,7 +810,9 @@
       const sqft = n => (n === null || n === undefined
         ? 'NO FLOOR DRAWN' : `${Math.round(n).toLocaleString('en-US')} SQ FT`);
 
-      const drawAreas = (ctx, box) => {
+      // `ink` is the paper's scale (k / 96): 1 on paper, and on screen the
+      // box's lettering zooms with the sheet (jb, 5 Dec 2026).
+      const drawAreas = (ctx, box, ink = 1) => {
         const report = areaReport();
         const rows = [];
         if (report) {
@@ -824,28 +826,28 @@
           rows.push(['TOTAL HOUSE', sqft(report.houseSqFt), true]);
           report.below.forEach(level);
         }
-        const lineH = 18;
-        const left = box.x + 14, right = box.x + box.w - 14;
-        let y = box.y + 22;
+        const lineH = 18 * ink;
+        const left = box.x + 14 * ink, right = box.x + box.w - 14 * ink;
+        let y = box.y + 22 * ink;
         ctx.fillStyle = '#1d1f20';
         ctx.textBaseline = 'alphabetic';
         rows.forEach(([name, value, total]) => {
           // 600 for both, larger for the total: the page loads Barlow
           // Condensed at 600, and a 700 fell back to another face entirely.
-          ctx.font = `600 ${total ? 15 : 13}px "Barlow Condensed", system-ui, sans-serif`;
+          ctx.font = `600 ${(total ? 15 : 13) * ink}px "Barlow Condensed", system-ui, sans-serif`;
           if (total) {
             ctx.strokeStyle = '#1d1f20';
-            ctx.lineWidth = 1;
+            ctx.lineWidth = ink;
             ctx.beginPath();
-            ctx.moveTo(left, y - 13);
-            ctx.lineTo(right, y - 13);
+            ctx.moveTo(left, y - 13 * ink);
+            ctx.lineTo(right, y - 13 * ink);
             ctx.stroke();
           }
           ctx.textAlign = 'left';
           ctx.fillText(name, left, y);
           ctx.textAlign = 'right';
           ctx.fillText(value, right, y);
-          y += lineH + (total ? 6 : 0);
+          y += lineH + (total ? 6 * ink : 0);
         });
         // What the page drew, for the spec: the rows as text, nothing parsed back.
         window.__rpAreas = rows.map(([name, value]) => `${name} ${value}`);
@@ -853,6 +855,9 @@
 
 
       // ── ONE ITEM INTO ITS BOX ─────────────────────────────────────────
+      // A PAPER INCH IN THE PRINT'S OWN PX: k is this on paper, so k / this is
+      // the screen's zoom against print (1 when printing).
+      const LOGICAL_PX_PER_IN = 96;
       const drawItem = (ctx, item, box, k) => {
         const skin = window.__rpSkin;
         ctx.save();
@@ -869,14 +874,16 @@
             ctx.setLineDash([]);
           }
           ctx.fillStyle = printPics ? '#55595c' : skin['ink-quiet'];
-          ctx.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
+          // THE CAPTION AT PRINT SIZE too (jb, 5 Dec 2026).
+          const ink = k / LOGICAL_PX_PER_IN;
+          ctx.font = `600 ${11 * ink}px "Barlow Condensed", system-ui, sans-serif`;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'alphabetic';
           const scaleWord = item.kind === 'plan' && item.pif > 0
             ? `  ·  ${window.DraftViewportKit.scaleLabelOf(item.pif)}` : '';
-          ctx.fillText(`${item.label.toUpperCase()}${scaleWord}`, box.x + 4, box.y + box.h - 5);
+          ctx.fillText(`${item.label.toUpperCase()}${scaleWord}`, box.x + 4 * ink, box.y + box.h - 5 * ink);
         }
-        if (item.kind === 'areas') drawAreas(ctx, box);
+        if (item.kind === 'areas') drawAreas(ctx, box, k / LOGICAL_PX_PER_IN);
         else if (item.kind === 'view3d') drawView3d(ctx, box, item);
         else if (item.kind === 'plan') drawPlanIn(ctx, item, box, k);
         else if (item.kind === 'logo') drawLogo(ctx, item, box);
@@ -905,7 +912,7 @@
         // (Movie, 1 Oct: "on REAL ESTATE LAYOUTS we should NOT show the
         // dimensions at all").
         const pad = 14;
-        const labelPx = item.pif > 0 ? LABEL_IN * k : 14;
+        const labelPx = item.pif > 0 ? LABEL_IN * k : 14 * k / LOGICAL_PX_PER_IN;
         const scale = item.pif > 0 ? item.pif * k
           : Math.max(1e-3, Math.min((box.w - pad * 2) / spanX, (box.h - pad * 2 - 14) / spanZ));
         const cx = item.look ? item.look.x : (bounds.minX + bounds.maxX) / 2;
@@ -931,6 +938,12 @@
           paperColor: '#ffffff',
           listing: true,
           pif: item.pif || undefined,
+          // AT PRINT SIZE (jb, 5 Dec 2026: "when i zoom in and out on real
+          // estate the tags are rescaling, can you lock them at print size"):
+          // room tags, fixture words, stair UP / DN and every other screen-
+          // sized letter drawn as large as it prints, so it zooms with the
+          // paper. 1 on paper (k = 96 there).
+          inkScale: k / LOGICAL_PX_PER_IN,
           layersOff: item.layersOff?.length ? new Set(item.layersOff) : null,
         });
         ctx.restore();
@@ -2279,7 +2292,6 @@
       // both in bone-wallet.js COSTS, taken once the sheet is drawn, so a
       // sheet that fails costs nothing; short of bones, the press refuses.
       const PRINT_DPI = 300;
-      const LOGICAL_PX_PER_IN = 96;
       const prices = () => {
         const costs = window.DraftBoneWallet?.COSTS || {};
         return { print: Number(costs.printPackage) || 0, pdf: Number(costs.realEstatePdf) || 0 };
