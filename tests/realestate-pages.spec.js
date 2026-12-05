@@ -169,8 +169,14 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 1 bone, PRINT 2 b
   const errors = await viewer(p, null);
   await expect(p.locator('#rplan-group')).toBeHidden();
   await openFile(p, FIXTURE);
-  // Wide screen: the picture spot in the left bar, no PLAN word button.
+  // Wide screen: the picture spot in the right bar under NOTES / CALC
+  // (jb, 5 Dec 2026), no PLAN word button.
   await expect(p.locator('#rplan-thumb')).toBeVisible();
+  expect(await p.locator('#rplan-thumb').evaluate(b => !!b.closest('#tools'))).toBe(true);
+  const [padKey, thumb] = await Promise.all([p.locator('#pad-tab').boundingBox(), p.locator('#rplan-thumb').boundingBox()]);
+  expect(thumb.y).toBeGreaterThan(padKey.y + padKey.height - 0.5);
+  // The picture keeps its own size in the right bar: as wide as NOTES / CALC.
+  expect(thumb.width).toBeGreaterThan(padKey.width - 2);
   await expect(p.locator('#rplan-open-btn')).toBeHidden();
   await p.locator('#rplan-thumb').click();
   await p.waitForSelector('body[data-rplan="open"]', { timeout: 120000 });
@@ -180,7 +186,7 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 1 bone, PRINT 2 b
   expect(n).toBeGreaterThan(0);
   await expect(p.locator('#rplan-img')).toHaveJSProperty('complete', true);
   expect(await p.locator('#rplan-img').evaluate(img => img.naturalWidth)).toBeGreaterThan(1500);
-  // Now the left bar shows page 1 small.
+  // Now the right bar shows page 1 small.
   await expect(p.locator('#rplan-thumb')).toHaveAttribute('data-has', '1');
 
   // Wheel zooms; FIT puts it back.

@@ -408,7 +408,7 @@
          "the viewport could be square in middle and then have side bars where
          the commands are listed") -- puts the picture in the middle and the
          two rows in narrow bars either side of it: the program's own
-         commands on the left, what to show and what to save on the right. A
+         commands and SAVE on the left, what to show on the right. A
          phone held upright, or anything taller than it is wide, keeps the
          rows across the top. A sheet's 3D viewport (?embed=1) is only the
          house, whatever its shape. */
@@ -460,12 +460,14 @@
         body:not([data-embed="1"]) #spend.panel { left: auto; right: 10px; bottom: 10px; transform: none; }
       }
       /* THE REAL ESTATE PLAN (realestate.js, jb 4 Dec 2026): a small
-         picture of page 1 in the left bar on a wide screen, a PLAN button in
-         the rows on a phone; the plan page itself in the 3D page's own look
+         picture of page 1 in the right bar under NOTES / CALC on a wide
+         screen (jb, 5 Dec 2026), a PLAN button in the rows on a phone; the plan page itself in the 3D page's own look
          ("nice and friendly and soft"). */
       #rplan-thumb { display: none; }
       #rplan-open-btn .wide { display: none; }
-      #rplan-thumb {
+      /* #tools #rplan-thumb: two ids, so the right bar's own button size
+         and padding (#tools button) don't squash the picture. */
+      #rplan-thumb, #tools #rplan-thumb {
         flex-direction: column; align-items: stretch; gap: 5px; width: 100%; padding: 6px;
         background: #183a63; border-radius: 8px; border: 1px solid rgba(255,255,255,0.22);
       }
@@ -523,7 +525,7 @@
       #rplan-zoom-word { min-width: 3.4em; text-align: center; font-size: 14px; opacity: 0.85; }
       #rplan-said { position: absolute; left: 14px; bottom: 14px; margin: 0; font-size: 15px; color: #34506f; max-width: calc(100% - 260px); }
       #rplan-said.warn { color: #a33a26; }
-      /* A WIDE SCREEN: the picture of page 1 in the left bar, no PLAN button. */
+      /* A WIDE SCREEN: the picture of page 1 in the right bar, no PLAN button. */
       @media (min-aspect-ratio: 1/1) and (min-width: 820px) {
         body:not([data-embed="1"]) #rplan-thumb { display: flex; }
         body:not([data-embed="1"]) #rplan-open-btn { display: none; }
@@ -559,13 +561,17 @@
         <button id="projects-open" type="button" title="Your projects: upload a file and get its link" hidden>PROJECTS</button>
         <button id="files-open" type="button" title="Everything for this house, to download" hidden>FILES</button>
       </span>
-      <!-- THE REAL ESTATE PLAN (realestate.js, jb 4 Dec 2026): the drafter's
-           REAL ESTATE PLAN pages, to look at, print or save as a PDF. A small
-           picture of page 1 on a wide screen; a REAL ESTATE PLAN button on a phone. -->
-      <span class="grp" role="group" aria-label="Real estate plan" id="rplan-group" hidden>
-        <span class="gl">REAL ESTATE PLAN</span>
-        <button id="rplan-thumb" type="button" title="Open the REAL ESTATE PLAN: look, print or save a PDF"><img id="rplan-thumb-img" alt="Real estate plan, page 1" /><span id="rplan-thumb-words"></span></button>
-        <button id="rplan-open-btn" type="button" title="Open the REAL ESTATE PLAN: look, print or save a PDF">REAL ESTATE PLAN</button>
+      <!-- SAVE in the left bar between FILE and VIEW (jb, 5 Dec 2026: "move the
+           SAVE TAKE PHOTO EXPORT PRINT MODEL stuff that is on the right over to the
+           left side location of the layout real estate plan"). -->
+      <span class="grp" role="group" aria-label="Save">
+        <span class="gl">SAVE</span>
+        <button id="photo-open" type="button" title="Save what is on screen as a picture: PNG, JPG or WEBP (1 bone a picture)" disabled>TAKE PHOTO</button>
+        <button id="export-open" type="button" title="Save the house as a 3D file other programs open (1 bone a file)" disabled>EXPORT</button>
+        <button id="print-open" type="button" title="Make the house ready for a 3D printer: scale, thickness, lift-off pieces (5 bones a file)" disabled>PRINT MODEL</button>
+        <!-- SAVE .DRAFT (locked-copy.js, jb 3 Dec 2026): only with the drafter's
+             code on the NOTES pad; writes the house as a locked .draft. -->
+        <button id="lock-save" type="button" title="Save this house as a .draft for a customer: it opens here in 3D, and only opens for editing with your pad code" hidden>SAVE .DRAFT</button>
       </span>
       <span class="grp" role="group" aria-label="View">
         <span class="gl">VIEW</span>
@@ -622,20 +628,21 @@
         <span class="gl">EXT FINISH</span>
         <button id="extfin-open" type="button" title="Change the outside of the house: tap a part, pick a material and a colour" disabled>EXT FINISH</button>
       </span>
-      <span class="grp" role="group" aria-label="Save">
-        <span class="gl">SAVE</span>
-        <button id="photo-open" type="button" title="Save what is on screen as a picture: PNG, JPG or WEBP (1 bone a picture)" disabled>TAKE PHOTO</button>
-        <button id="export-open" type="button" title="Save the house as a 3D file other programs open (1 bone a file)" disabled>EXPORT</button>
-        <button id="print-open" type="button" title="Make the house ready for a 3D printer: scale, thickness, lift-off pieces (5 bones a file)" disabled>PRINT MODEL</button>
-        <!-- SAVE .DRAFT (locked-copy.js, jb 3 Dec 2026): only with the drafter's
-             code on the NOTES pad; writes the house as a locked .draft. -->
-        <button id="lock-save" type="button" title="Save this house as a .draft for a customer: it opens here in 3D, and only opens for editing with your pad code" hidden>SAVE .DRAFT</button>
-      </span>
       <!-- Named NOTES / CALC like the drafter's tab (jb, 3 Dec 2026: "on the
            3d NOTEPAD can we call it NOTES / CALC instead in here on the 3D page"). -->
       <span class="grp" role="group" aria-label="Notes / Calc">
         <span class="gl">NOTES / CALC</span>
         <button id="pad-tab" type="button" title="NOTES / CALC: the drafter's own pad, with its calculator" aria-expanded="false">NOTES / CALC</button>
+      </span>
+      <!-- THE REAL ESTATE PLAN (realestate.js, jb 4 Dec 2026): the drafter's
+           REAL ESTATE PLAN pages, to look at, print or save as a PDF. A small
+           picture of page 1 on a wide screen; a REAL ESTATE PLAN button on a phone.
+           Under NOTES / CALC in the right bar (jb, 5 Dec 2026: "move the layout
+           real estat plan on to the right side under the NOTE/CALC button"). -->
+      <span class="grp" role="group" aria-label="Real estate plan" id="rplan-group" hidden>
+        <span class="gl">REAL ESTATE PLAN</span>
+        <button id="rplan-thumb" type="button" title="Open the REAL ESTATE PLAN: look, print or save a PDF"><img id="rplan-thumb-img" alt="Real estate plan, page 1" /><span id="rplan-thumb-words"></span></button>
+        <button id="rplan-open-btn" type="button" title="Open the REAL ESTATE PLAN: look, print or save a PDF">REAL ESTATE PLAN</button>
       </span>
     </nav>
     <main id="stage">
