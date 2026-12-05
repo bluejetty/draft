@@ -447,6 +447,11 @@
       const OUTLINES = ['square', 'round'];
       const OUTLINE_IN = 1 / 72;      // one point
       const OUTLINE_ROUND_IN = 0.15;  // corner radius, cut down on small items
+      // THE TITLE / SCALE LINE JUSTIFIED (jb, 5 Dec 2026: "right click on a
+      // viewport and add a section for justification for the title/scale
+      // LEFT / CENTER / RIGHT"): per item, left when not set, as before.
+      const TITLE_ALIGNS = ['center', 'right'];
+      const hasTitleLine = item => item.kind !== 'logo' && item.kind !== 'text' && item.kind !== 'areatag';
 
       let sheet = null;          // the drafter's arrangement, or null = auto
       // THE PAGES (jb, 4 Dec 2026: "maybe allow 3 or 4 pages"). `book` holds
@@ -482,6 +487,7 @@
             w: Math.max(MIN_IN, finite(it.w, 2)), h: Math.max(MIN_IN, finite(it.h, 2)),
           };
           if (OUTLINES.includes(it.outline)) item.outline = it.outline;
+          if (TITLE_ALIGNS.includes(it.titleAlign)) item.titleAlign = it.titleAlign;
           if (it.kind === 'plan') {
             item.levelId = it.levelId;
             item.pif = Number(it.pif) > 0 ? Number(it.pif) : null;
@@ -886,7 +892,7 @@
         ctx.save();
         // THE LOGO AND THE COMPANY BOX WEAR NO FRAME: they are ink on the
         // sheet, not windows onto the drawing. Picked, every item is outlined.
-        if (item.kind !== 'logo' && item.kind !== 'text' && item.kind !== 'areatag') {
+        if (hasTitleLine(item)) {
           // THE DASHED FRAME IS THE SCREEN'S: on paper a listing shows the
           // drawings and their titles, not the boxes round them. An item
           // with an OUTLINE has its real frame instead.
@@ -901,11 +907,14 @@
           // THE CAPTION AT PRINT SIZE too (jb, 5 Dec 2026).
           const ink = k / LOGICAL_PX_PER_IN;
           ctx.font = `600 ${11 * ink}px "Barlow Condensed", system-ui, sans-serif`;
-          ctx.textAlign = 'left';
+          const align = item.titleAlign || 'left';
+          ctx.textAlign = align;
           ctx.textBaseline = 'alphabetic';
           const scaleWord = item.kind === 'plan' && item.pif > 0
             ? `  ·  ${window.DraftViewportKit.scaleLabelOf(item.pif)}` : '';
-          ctx.fillText(`${item.label.toUpperCase()}${scaleWord}`, box.x + 4 * ink, box.y + box.h - 5 * ink);
+          const titleX = align === 'center' ? box.x + box.w / 2
+            : align === 'right' ? box.x + box.w - 4 * ink : box.x + 4 * ink;
+          ctx.fillText(`${item.label.toUpperCase()}${scaleWord}`, titleX, box.y + box.h - 5 * ink);
         }
         if (item.kind === 'areas') drawAreas(ctx, box, k / LOGICAL_PX_PER_IN);
         else if (item.kind === 'view3d') drawView3d(ctx, box, item);
@@ -940,6 +949,15 @@
         }
         ctx.stroke();
         ctx.restore();
+      };
+      const TITLE_ALIGN_WORDS = { '': 'TITLE LEFT', center: 'TITLE CENTRED', right: 'TITLE RIGHT' };
+      const setTitleAlign = (id, align) => {
+        const item = itemById(id);
+        if (!item) return;
+        change(`${item.label}: ${TITLE_ALIGN_WORDS[align || '']}.`, () => {
+          const it = itemById(id);
+          if (align) it.titleAlign = align; else delete it.titleAlign;
+        });
       };
       const OUTLINE_WORDS = { '': 'NO OUTLINE', square: 'SQUARE OUTLINE', round: 'ROUNDED OUTLINE' };
       const setOutline = (id, kind) => {
@@ -1366,8 +1384,10 @@
           placePicture(ctx, box, item, pic.image, pic.made?.shift);
           ctx.fillStyle = skin['ink-quiet'];
           ctx.font = '600 10px "Barlow Condensed", system-ui, sans-serif';
-          ctx.textAlign = 'right';
-          ctx.fillText('DOUBLE-CLICK TO TURN', box.x + box.w - 4, box.y + box.h - 5);
+          // Out of the title's way: on the left when the title sits right.
+          const hintLeft = item.titleAlign === 'right';
+          ctx.textAlign = hintLeft ? 'left' : 'right';
+          ctx.fillText('DOUBLE-CLICK TO TURN', hintLeft ? box.x + 4 : box.x + box.w - 4, box.y + box.h - 5);
         } else {
           ctx.fillStyle = skin['ink-quiet'];
           ctx.textAlign = 'center';
@@ -1764,6 +1784,15 @@
           { id: 'reset-3d', label: 'RESET 3D VIEW', run: () => resetViews([item.id]) }] : []),
         ...(item.kind === 'text' ? [{ id: 'edit-text', label: 'EDIT TEXT', run: () => openCard(item.id, clientX, clientY) }] : []),
         ...(item.kind === 'logo' ? [{ id: 'pick-logo', label: 'PICK LOGO', run: () => openCard(item.id, clientX, clientY) }] : []),
+        ...(hasTitleLine(item) ? [
+          { section: 'TITLE / SCALE' },
+          ...[['', 'title-left', 'LEFT'], ['center', 'title-center', 'CENTER'], ['right', 'title-right', 'RIGHT']]
+            .map(([align, id, word]) => ({
+              id, label: `${(item.titleAlign || '') === align ? '\u2713 ' : ''}${word}`,
+              title: `The title and scale line at the ${word.toLowerCase()} of this item, printed too`,
+              run: () => setTitleAlign(item.id, align),
+            })),
+        ] : []),
         { section: 'OUTLINE' },
         ...[['', 'outline-none', 'NONE'], ['square', 'outline-square', 'SQUARE'], ['round', 'outline-round', 'ROUNDED']]
           .map(([kind, id, word]) => ({
@@ -2177,6 +2206,23 @@
         }
         return null;
       };
+      // A RIGHT-CLICK FINDS ITS ITEM GENEROUSLY (jb, 5 Dec 2026, couldn't
+      // find the OUTLINE choices): inside the box, on the picked item's grips,
+      // or on the outer half of a border band, just past the frame line.
+      const menuItemAt = (pt, e) => {
+        const inside = itemAt(pt);
+        if (inside) return inside;
+        const grip = gripAt(pt);
+        if (grip) return itemById(selectedId);
+        if (!geom) return null;
+        const band = kit().bandPx(e?.pointerType) * dpr();
+        const showing = items().filter(it => it.on);
+        for (let i = showing.length - 1; i >= 0; i -= 1) {
+          const b = toPx(boxIn(showing[i]));
+          if (pt.x >= b.x - band && pt.x <= b.x + b.w + band && pt.y >= b.y - band && pt.y <= b.y + b.h + band) return showing[i];
+        }
+        return null;
+      };
       const gripAt = pt => {
         const item = selectedId && itemById(selectedId);
         if (!item || !item.on || !geom) return null;
@@ -2403,7 +2449,7 @@
         e.preventDefault();
         drag = null;
         const pt = canvasPt(e);
-        const hit = itemAt(pt);
+        const hit = menuItemAt(pt, e);
         if (hit) {
           selectedId = hit.id;
           refresh();
