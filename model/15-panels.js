@@ -6405,7 +6405,7 @@
       btn.title = sinkOn ? 'Take the sink out: this becomes a plain CABINET (UNDO puts it back)'
         : 'Drop a sink into this cabinet: it becomes a SINK CABINET (UNDO takes it out)';
       btn.addEventListener('click', () => commitFixtureEdits(items.map(f => ({ item: f,
-        patch: sinkOn ? { kind: 'cabinet', bowls: null } : { kind: 'sinkbase' } }))));
+        patch: sinkOn ? { kind: 'cabinet', bowls: null, sinkSize: null } : { kind: 'sinkbase' } }))));
       row.append(btn);
       box.append(row);
     }
@@ -6418,7 +6418,7 @@
       box.append(propSelect('SINK TYPE', SINKS.map(id => [id, fixtureLabel({ kind: id })]),
         agreedOn(items, f => f.kind), id => {
           commitFixtureEdits(items.map(f => ({ item: f,
-            patch: { kind: id, ...(id === 'sink' || id === 'sinkbase' ? {} : { bowls: null }) } })));
+            patch: { kind: id, ...(id === 'sink' || id === 'sinkbase' ? {} : { bowls: null }), ...(id === 'sinkbase' ? {} : { sinkSize: null }) } })));
         }));
     }
     // A VANITY'S FRONT AND ITS SINK (jb, 1 Dec 2026: "in OBJ - PROP allow
@@ -6461,6 +6461,18 @@
       box.append(propSelect('BOWLS', [['double', 'DOUBLE'], ['single', 'SINGLE'], ['right', 'DOUBLE, BIG RIGHT 60/40'], ['left', 'DOUBLE, BIG LEFT 60/40']],
         agreedOn(items, f => R2.sinkBowlsOf(f)), id => {
           commitFixtureEdits(items.map(f => ({ item: f, patch: { bowls: id } })));
+        }));
+    }
+    // A SINK CABINET'S SINK SIZE (jb, 4 Dec 2026: "make the user able to
+    // increase sink size or auto change it if they increase size but allow
+    // them to switch to the small one in a large area"). AUTO grows with the
+    // cabinet (no key); a size holds the rim at that width.
+    const KS = window.DraftFixtureKinds;
+    if (KS?.SINK_SIZES_IN && items.every(f => f.kind === 'sinkbase')) {
+      box.append(propSelect('SINK SIZE', [['auto', 'AUTO (FOLLOWS WIDTH)'],
+        ...KS.SINK_SIZES_IN.map(n => [String(n), n === KS.SINK_SIZES_IN[0] ? `SMALL ${n}"` : `${n}"`])],
+        agreedOn(items, f => String(KS.sinkSizeIn(f) || 'auto')), id => {
+          commitFixtureEdits(items.map(f => ({ item: f, patch: { sinkSize: id === 'auto' ? null : Number(id) } })));
         }));
     }
     // UPPERS ON OR OFF over each lower piece, as wide as it (Movie, 24 Oct:
@@ -8754,6 +8766,43 @@
     P.set(base.label, box);
     fixturePanelUp = true;
   };
+  // TAB STEPS THE NEXT SINK CABINET 6" WIDER (jb, 4 Dec 2026: "i like that
+  // tab feature for dropping the room tags... for sink start at 24" and then
+  // allow the user to tab 6" wider at a time", "4' max", "24" doors"), SHIFT+
+  // TAB narrower, round from 48" back to 24" as the room tag names go round.
+  // Held like a typed WIDTH (fixtureNextSizes): the ghost on the pointer and
+  // every press after take it. A box being typed in keeps its Tab.
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || activeTool !== 'fixture' || fixtureKindId !== 'sinkbase') return;
+    if (washroomPreset || kitchenPreset) return;
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable
+      || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+    const K = window.DraftFixtureKinds;
+    const steps = K?.SINK_TAB_WIDTHS_FT;
+    if (!steps?.length) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const base = K.kindFor('sinkbase');
+    const now = Number(fixtureKind()?.widthFt) || base.widthFt;
+    let i;
+    if (event.shiftKey) {
+      i = steps.length - 1;
+      for (let j = steps.length - 1; j >= 0; j -= 1) if (steps[j] < now - 1e-6) { i = j; break; }
+      if (!(now > steps[0] + 1e-6)) i = steps.length - 1;
+    } else {
+      i = steps.findIndex(w => w > now + 1e-6);
+      if (i < 0) i = 0;
+    }
+    const width = steps[i];
+    const own = (fixtureNextSizes.sinkbase ||= {});
+    if (width === base.widthFt) delete own.widthFt; else own.widthFt = width;
+    if (!Object.keys(own).length) delete fixtureNextSizes.sinkbase;
+    refreshFixtureToolPanel();
+    paint();
+    sayOnStrip(`SINK CABINET ${Math.round(width * 12)}" -- TAB / SHIFT+TAB for 6" wider or narrower (24" to 48"), then click it onto a wall.`);
+  });
   // THE CHIPS AND A RUN'S FIRST PRESS re-sync the fixture panel; the size
   // box follows them, unless a picked thing's panel is the one on screen.
   refreshFixtureToolPanel = () => {

@@ -108,11 +108,12 @@ test('drawers pressed 3" off a sink base land flush against it', async ({ page }
   await saveNow(page);
   const [sink] = await fixturesOf(page);
   expect(sink.kind).toBe('sinkbase');
-  expect(sink.width).toBe(4);
+  // 24" since jb, 4 Dec 2026 ("lets make it narrower default").
+  expect(sink.width).toBe(2);
 
   await armKind(page, 'drawerbase');
   // The drawers' near end pressed 3" past the sink base's far end.
-  await pressWorld(page, atAlong(wall, sink.offset + 2 + 0.25 + 1));
+  await pressWorld(page, atAlong(wall, sink.offset + sink.width / 2 + 0.25 + 1));
   await saveNow(page);
   const fixtures = await fixturesOf(page);
   expect(fixtures.map(f => f.kind)).toEqual(['sinkbase', 'drawerbase']);

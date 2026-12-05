@@ -1808,7 +1808,10 @@
     syncSelectionPanel();
     syncPickGlow();
     sayOnStrip(same ? 'SELECT — no kind picked: everything responds. Press a kind, or Esc to stop.'
-      : `SELECT — picking ${pickName()} only. Box them, then DELETE. Esc, S or SELECT again to stop.`);
+      : `SELECT — picking ${pickName()} only. Box them, then DELETE. Esc, S or SELECT again to stop${
+        // TO PLACE ONE INSTEAD (jb, 4 Dec 2026: pressed SINK in this mode and
+        // "nothing dropping in"): say how to get back to the tool.
+        fixtureKind ? `, then press ${pickName()} again to place one` : ''}.`);
   }
   // EVERY KEY PRESS COMES HERE -- the column, the bar and the letters -- so
   // they cannot disagree about what a press means.

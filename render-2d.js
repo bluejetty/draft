@@ -2710,7 +2710,14 @@ if (!window.DraftRender2D) {
   // apart. `rim` is the sink's own span along the wall.
   const SINK_RIM_DOUBLE_FT = 33 / 12, SINK_RIM_SINGLE_FT = 25 / 12;
   const SINK_RIM_DEPTH_FT = 22 / 12, SINK_LIP_FT = 1.5 / 12, SINK_DIVIDER_FT = 2 / 12, SINK_END_FT = 3 / 12;
-  function sinkBowlSpans(a0, a1, bowls, leftIsLow, inset) {
+  // `rimFt` a SINK SIZE set by hand (fixture-kinds sinkSizeIn), in place of
+  // the 33" / 25" a sink cabinet's AUTO grows up to.
+  // The file keeps only the four sizes (drawing-format.js SINK_SIZES_IN).
+  function sinkRimFtOf(fixture) {
+    const n = fixture?.kind === 'sinkbase' ? Number(fixture.sinkSize) : 0;
+    return n > 0 ? n / 12 : undefined;
+  }
+  function sinkBowlSpans(a0, a1, bowls, leftIsLow, inset, rimFt) {
     if (inset != null) {
       const lo = a0 + inset, hi = a1 - inset, w = hi - lo;
       if (bowls === 'single') return { spans: [[lo, hi]], mark: 0 };
@@ -2719,7 +2726,7 @@ if (!window.DraftRender2D) {
         mark: bowls === 'right' ? (leftIsLow ? 1 : 0) : (leftIsLow ? 0 : 1) };
     }
     const mid = (a0 + a1) / 2;
-    const rimW = Math.max(0.5, Math.min(bowls === 'single' ? SINK_RIM_SINGLE_FT : SINK_RIM_DOUBLE_FT, (a1 - a0) - 2 * SINK_END_FT));
+    const rimW = Math.max(0.5, Math.min(rimFt || (bowls === 'single' ? SINK_RIM_SINGLE_FT : SINK_RIM_DOUBLE_FT), (a1 - a0) - 2 * SINK_END_FT));
     const rim = [mid - rimW / 2, mid + rimW / 2];
     const lo = rim[0] + SINK_LIP_FT, hi = rim[1] - SINK_LIP_FT, w = hi - lo;
     if (bowls === 'single') return { spans: [[lo, hi]], mark: 0, rim };
@@ -2851,7 +2858,7 @@ if (!window.DraftRender2D) {
         });
       } else if (fx.kind === 'sinkbase' || fx.kind === 'sink') {
         const leftLow = viewerLeftIsLow(P, a0, a1, geo.backOff, geo.frontOff);
-        const bowls = sinkBowlSpans(a0, a1, sinkBowlsOf(fx), leftLow, fx.kind === 'sink' ? 0.15 : undefined);
+        const bowls = sinkBowlSpans(a0, a1, sinkBowlsOf(fx), leftLow, fx.kind === 'sink' ? 0.15 : undefined, sinkRimFtOf(fx));
         const [b0, b1] = bowls.spans[bowls.mark];
         draw(lineAt(geo, b0, b1, (geo.backOff + geo.frontOff) / 2, 0), say(a1 - a0), 'sink', fx);
       }
@@ -3031,9 +3038,9 @@ if (!window.DraftRender2D) {
     };
     // A DOUBLE DROP-IN SINK centred on [b0, b1] along and [c0, c1] across:
     // the rim, the bowls inside it and a drain in each (the SINK CABINET's).
-    const dropInSink = (b0, b1, c0, c1, bowls) => {
+    const dropInSink = (b0, b1, c0, c1, bowls, rimFt) => {
       const left = viewerLeftIsLow(P, b0, b1, cBack, cFront);
-      const sink = sinkBowlSpans(b0, b1, bowls, left);
+      const sink = sinkBowlSpans(b0, b1, bowls, left, undefined, rimFt);
       const m = (c0 + c1) / 2;
       const rimD = Math.max(0.3, Math.min(SINK_RIM_DEPTH_FT, Math.abs(c1 - c0) - 2 / 12));
       const r0 = m - rimD / 2, r1 = m + rimD / 2;
@@ -3211,7 +3218,7 @@ if (!window.DraftRender2D) {
         // the cabinet, the bowls inside it (an equal double unless the piece
         // says one bowl or the bigger on the right, sinkBowlSpans), and a
         // drain in each. The cabinet's own box and counter line stay round it.
-        dropInSink(a0, a1, cMin, cMax, sinkBowlsOf(fixture));
+        dropInSink(a0, a1, cMin, cMax, sinkBowlsOf(fixture), sinkRimFtOf(fixture));
       }
     } else if (kind === 'tallcab') {
       // NO CROSS ANY MORE (jb, 2 Dec 2026): a plain box like the lower
@@ -6101,6 +6108,7 @@ if (!window.DraftRender2D) {
     viewerLeftIsLow,
     sinkBowlSpans,
     sinkBowlsOf,
+    sinkRimFtOf,
     upperFrontOff2D,
     upperSpans2D,
     counterSpans2D,

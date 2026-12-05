@@ -706,6 +706,9 @@ if (!window.DraftDrawingFormat) {
   // the island's near edge, so it stands free of the wall but still rides it.
   // The last five are Movie's kitchen pieces (KITCHENITEMS1/2.DXF, 9 Oct).
   const SINK_BOWLS = ['single', 'double', 'right', 'left'];
+  // fixture-kinds.js SINK_SIZES_IN, the same four (this file loads alone in
+  // the harnesses, so it keeps its own copy).
+  const SINK_SIZES_IN = [18, 24, 30, 33];
   const FIXTURE_KINDS = ['cabinet', 'vanity', 'vanitydrawers', 'sink', 'fridge', 'stove', 'dish', 'island', 'pantry', 'sinkbase', 'drawerbase', 'doorbase', 'cornerbase', 'tallcab', 'fridge30', 'washer', 'dryer', 'laundrysink', 'mopsink', 'fireplace', 'pantryshelf', 'closetshelf', 'sidepanel', 'rod', 'toilet', 'tub', 'shower', 'stall', 'closet', 'pedestal', 'pedestal30'];
   // `env.drops` like walls, lines, floors and dimensions: a refused record is
   // REPORTED rather than silently gone. MODEL.html re-emits what it refused
@@ -806,6 +809,9 @@ if (!window.DraftDrawingFormat) {
         // option"): 'single', 'double', or 'right' -- a double with the
         // bigger bowl, 60/40, on the right. No key is how it always drew.
         ...((kind === 'sinkbase' || kind === 'sink') && SINK_BOWLS.includes(fixture?.bowls) ? { bowls: fixture.bowls } : {}),
+        // A SINK CABINET'S SINK SIZE set by hand (jb, 4 Dec 2026): the rim's
+        // width in inches. No key is AUTO, growing with the cabinet.
+        ...(kind === 'sinkbase' && SINK_SIZES_IN.includes(Number(fixture?.sinkSize)) ? { sinkSize: Number(fixture.sinkSize) } : {}),
         // A VANITY'S SINK switched from its kind's own (jb, 1 Dec 2026): a
         // VANITY with none, a VANITY DRAWERS with one. No key is the kind's.
         ...((kind === 'vanity' || kind === 'vanitydrawers') && typeof fixture?.sink === 'boolean'

@@ -74,8 +74,11 @@ if (!window.DraftFixtureKinds) {
     // sink hole with a sink"): the old SINK BASE, its id kept so saved files
     // open, now named for what it is and drawn as a cabinet with a drop-in
     // sink. OBJ / PROP's SINK row turns a CABINET into one and back.
-    { id: 'sinkbase', label: 'SINK CABINET', group: 'KITCHEN', widthFt: 4, depthFt: 2, casework: false, run: false, uppers: true,
-      note: '48" sink cabinet, two doors and a drop-in double sink — click it onto a wall.' },
+    // 24" TO START (jb, 4 Dec 2026: "lets make it narrower default", "we
+    // can increase size easy"): TAB while placing steps it 6" wider, up to
+    // 48" -- two 24" doors (SINK_TAB_WIDTHS_FT).
+    { id: 'sinkbase', label: 'SINK CABINET', group: 'KITCHEN', widthFt: 2, depthFt: 2, casework: false, run: false, uppers: true,
+      note: '24" sink cabinet with a small drop-in double sink — click it onto a wall. TAB / SHIFT+TAB make the next one 6" wider or narrower, up to 48".' },
     { id: 'drawerbase', label: 'DRAWERS', group: 'KITCHEN', widthFt: 2, depthFt: 2, casework: false, run: false, uppers: true,
       note: '24" drawer base, four drawers — click it onto a wall.' },
     { id: 'doorbase', label: 'DOOR BASE', group: 'KITCHEN', widthFt: 2, depthFt: 2, casework: false, run: false, uppers: true,
@@ -220,6 +223,21 @@ if (!window.DraftFixtureKinds) {
   // it on hover. A sink added to this list joins the pop-up by itself, and
   // OBJ / PROP's SINK TYPE offers the same list.
   const SINK_KIND_IDS = ['sinkbase', 'sink', 'laundrysink', 'mopsink'];
+  // THE SINK CABINET'S TAB STEPS while placing (jb, 4 Dec 2026: "start at
+  // 24" and then allow the user to tab 6" wider at a time", "4' max", "24"
+  // doors"): 24, 30, 36, 42, 48 inches.
+  const SINK_TAB_WIDTHS_FT = Object.freeze([2, 2.5, 3, 3.5, 4]);
+  // ITS SINK'S SIZE (jb, 4 Dec 2026: "make the user able to increase sink
+  // size or auto change it if they increase size but allow them to switch to
+  // the small one in a large area"). No `sinkSize` key is AUTO: the drop-in
+  // grows with the cabinet, 3" in from each end up to a 33" double (25"
+  // single) -- how every sink cabinet has always drawn, so old files keep
+  // their look. A size here is the rim's width in inches, held whatever the
+  // cabinet's width, still never closer than 3" to its ends. 18" is the
+  // SMALL double a 24" cabinet takes in AUTO.
+  const SINK_SIZES_IN = Object.freeze([18, 24, 30, 33]);
+  const sinkSizeIn = fixture => (fixture?.kind === 'sinkbase' && SINK_SIZES_IN.includes(Number(fixture.sinkSize))
+    ? Number(fixture.sinkSize) : null);
   // THE BUILT-INS CHIP (jb, 29 Nov 2026), the same way: a press arms the
   // CLOSET SHELF, hover offers the four.
   const BUILT_IN_KIND_IDS = ['closetshelf', 'pantryshelf', 'sidepanel', 'rod'];
@@ -243,6 +261,9 @@ if (!window.DraftFixtureKinds) {
     FIXTURE_KINDS: Object.freeze(FIXTURE_KINDS.map(kind => Object.freeze({ ...kind }))),
     STORABLE_KIND_IDS: Object.freeze(STORABLE_KIND_IDS),
     SINK_KIND_IDS: Object.freeze(SINK_KIND_IDS),
+    SINK_TAB_WIDTHS_FT,
+    SINK_SIZES_IN,
+    sinkSizeIn,
     BUILT_IN_KIND_IDS: Object.freeze(BUILT_IN_KIND_IDS),
     VANITY_KIND_IDS: Object.freeze(VANITY_KIND_IDS),
     VANITY_POP_LABELS,
