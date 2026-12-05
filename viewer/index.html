@@ -515,13 +515,24 @@
         box-shadow: 0 8px 30px rgba(15,42,74,0.28), 0 1px 3px rgba(15,42,74,0.2);
       }
       #rplan-img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+      /* The zoom cluster sits at the desk's bottom LEFT and the bone at the
+         window's bottom right (jb, 5 Dec 2026: "put the bone button where the
+         'fit' stuff is and move that 'fit stuff ... over to the bottom left
+         corner"). */
       #rplan .rp-zoom {
-        position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; align-items: center;
+        position: absolute; left: 12px; bottom: 12px; display: flex; gap: 4px; align-items: center;
         background: var(--bar); padding: 4px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,0.3);
       }
       #rplan .rp-zoom button { font-size: 17px; padding: 3px 12px; border-radius: 7px; }
       #rplan-zoom-word { min-width: 3.4em; text-align: center; font-size: 14px; opacity: 0.85; }
-      #rplan-said { position: absolute; left: 14px; bottom: 14px; margin: 0; font-size: 15px; color: #34506f; max-width: calc(100% - 260px); }
+      #rplan-said { position: absolute; left: 14px; bottom: 62px; margin: 0; font-size: 15px; color: #34506f; max-width: calc(100% - 120px); }
+      /* THE BONE ON THE PLAN PAGE: lifted over the page (z 60) to its bottom
+         right corner, where the zoom cluster used to be. A press says what you
+         have and what PRINT / SAVE PDF cost; it opens no 3D spend card. */
+      body[data-rplan="open"]:not([data-embed="1"]) #bone-foot {
+        position: fixed; left: auto; top: auto; right: 16px; bottom: 10px; transform: none; z-index: 61;
+      }
+      body[data-rplan="open"]:not([data-embed="1"]) #bone-say { left: auto; right: 0; transform: none; }
       #rplan-said.warn { color: #a33a26; }
       /* A WIDE SCREEN: the picture of page 1 in the left bar, no PLAN button. */
       @media (min-aspect-ratio: 1/1) and (min-width: 820px) {
@@ -538,6 +549,9 @@
         #rplan .rp-bar h2 { font-size: 19px; }
         #rplan .rp-bar button { font-size: 15px; padding: 5px 11px; }
         #rplan-said { bottom: 60px; max-width: calc(100% - 28px); }
+        /* Upright phone: with two or more pages their strip runs along the
+           bottom, so the bone sits just above it, at the desk's bottom right. */
+        body[data-rplan="open"]:not([data-embed="1"]):not([data-rplan-pages="1"]) #bone-foot { bottom: 122px; right: 12px; }
       }
       [hidden] { display: none !important; }
       @media (max-width: 600px) {

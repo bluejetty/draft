@@ -191,6 +191,24 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 1 bone, PRINT 2 b
   await p.locator('#rplan-fit').click();
   await expect(p.locator('#rplan-zoom-word')).toHaveText('100%');
 
+  // jb 5 Dec 2026: the zoom cluster at the bottom LEFT of the desk, the bone
+  // over the page at its bottom right; the bone says what you have.
+  const zoom = await p.locator('#rplan .rp-zoom').boundingBox();
+  const vp = p.viewportSize();
+  expect(zoom.x - desk.x).toBeLessThan(30);
+  expect(desk.y + desk.height - (zoom.y + zoom.height)).toBeLessThan(30);
+  const bone = p.locator('#bone-foot');
+  await expect(bone).toBeVisible();
+  const bb = await bone.boundingBox();
+  expect(vp.width - (bb.x + bb.width)).toBeLessThan(40);
+  expect(vp.height - (bb.y + bb.height)).toBeLessThan(30);
+  expect(await p.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('#bone-foot'),
+    { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 })).toBe(true);
+  await bones(p, 7);
+  await bone.click();
+  await expect(p.locator('#rplan-said')).toContainText('You have 7 bones. PRINT 2 bones, SAVE PDF 1 bone.');
+  await expect(p.locator('#spend')).toBeHidden();
+
   // SHORT OF BONES: nothing made, nothing spent.
   await p.evaluate(() => {
     window.__got = null;
