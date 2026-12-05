@@ -156,6 +156,42 @@
     });
     return [...want].filter(k => !found.has(k));
   };
+  // EACH WALL'S EAVE AS THE TEXT HAS IT: the roof's OVERHANG on an eave,
+  // its SIDE OVERHANG on a gable, and a wall named after ON its own -- set
+  // the ROOF panel's way (model/15 setRoofOverhangs), from the wall line.
+  // The same for a RAISE HEEL named after ON.
+  const setEaves = (house, legs) => {
+    const r = house.roof || {};
+    const ownOver = new Map((r.wallOverhangFt || []).map(o => [o.wall, o.value]));
+    const ownHeel = new Map((r.wallHeelIn || []).map(o => [o.wall, o.value]));
+    const missed = [];
+    HT().houseRoofsOf(drawing).forEach(roof => {
+      const n = roof.points.length;
+      const line = Array.isArray(roof.footprint) && roof.footprint.length === n ? roof.footprint : roof.points;
+      const now = roofOverhangs(roof);
+      const want = now.slice();
+      const heel = [];
+      line.forEach((p, i) => {
+        const k = roofEdgeKind(roof.edges?.[i]);
+        if (k !== 'gable' && k !== 'eave') return;
+        const over = HT().roofEdgeOver(legs, p, line[(i + 1) % n]);
+        if (!over) return;
+        if (ownOver.has(over.wall)) want[i] = ownOver.get(over.wall);
+        else if (k === 'gable' && r.sideOverhangFt != null) want[i] = r.sideOverhangFt;
+        else if (k === 'eave' && r.overhangFt != null) want[i] = r.overhangFt;
+        if (ownHeel.has(over.wall)) heel.push([i, ownHeel.get(over.wall)]);
+      });
+      if (want.every((v, i) => Math.abs(v - now[i]) < 1e-6) && !heel.length) return;
+      editRoofs([roof], rf => {
+        const why = want.every((v, i) => Math.abs(v - now[i]) < 1e-6) ? null : setRoofOverhangs(rf, want);
+        if (why) { missed.push(why); return why; }
+        heel.forEach(([i, v]) => setRoofHeel(rf, i, v));
+        rf.follows = 'none';
+        return null;
+      });
+    });
+    return missed;
+  };
   const relayAutoDims = levels => levels.forEach(id => {
     if ((drawing.dimensions || []).some(d => d.auto === true && Number(d.levelId) === id)) regenerateAutoDims(id, 'plan');
   });
@@ -187,12 +223,14 @@
     if (!built) return;
     const legs = parsed.walk.legs.map(leg => ({ from: leg.from, to: leg.to }));
     const noGable = setGables(house, legs);
+    const eaveMiss = setEaves(house, legs);
     const missed = placeOpenings(house, legs);
     relayAutoDims(house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL]);
     markDirty();
     paint();
     const said = [`BUILD FROM TEXT: ${house.name || 'the house'} built.`];
     if (noGable.length) said.push(`No roof edge over wall ${noGable.join(', ')} to make a gable.`);
+    if (eaveMiss.length) said.push(`Roof: ${eaveMiss[0]}`);
     if (missed.length) said.push(`No wall to take the opening on line ${missed.join(', ')}.`);
     sayOnStrip(said.join(' '));
   };

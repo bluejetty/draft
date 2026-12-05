@@ -283,6 +283,21 @@ if (!window.DraftHouseText) {
           return;
         }
         const hit = keyed(line, ROOF_KEYS);
+        // ONE WALL'S OWN: "OVERHANG 6" ON 3 5", "RAISE HEEL 4" ON 2". A
+        // roof is rarely one number all round -- a porch end flush, a side
+        // eave cut short -- so the walls that differ are named after ON.
+        const onWalls = hit && hit.rest.match(/^(.+?)\s+ON\s+([\d\s,&]+)$/i);
+        if (hit && onWalls) {
+          const v = numberAt(onWalls[1], hit.entry.unit);
+          if (v == null || v < 0) { say(`cannot read "${onWalls[1]}"`); return; }
+          if (hit.entry.key !== 'heelIn' && v > 6) { say('an overhang runs from 0 to 6\'-0"'); return; }
+          if (hit.entry.key === 'heelIn' && v > 48) { say('a raised heel runs from 0 to 48"'); return; }
+          const nums = onWalls[2].split(/[\s,&]+/).filter(Boolean).map(Number);
+          const key = hit.entry.key === 'heelIn' ? 'wallHeelIn' : 'wallOverhangFt';
+          house.roof[key] = house.roof[key] || [];
+          nums.forEach(wall => house.roof[key].push({ wall, value: v, line: n }));
+          return;
+        }
         if (hit) {
           const v = numberAt(hit.rest, hit.entry.unit);
           if (v == null || v < 0) { say(`cannot read "${hit.rest}"`); return; }
@@ -290,7 +305,7 @@ if (!window.DraftHouseText) {
           house.roof[hit.entry.key] = v;
           return;
         }
-        say('not a roof line this text knows: PITCH, OVERHANG, SIDE OVERHANG, RAISE HEEL, GABLE ON, HIP ALL');
+        say('not a roof line this text knows: PITCH, OVERHANG, SIDE OVERHANG, RAISE HEEL, GABLE ON, HIP ALL, OVERHANG ... ON');
         return;
       }
       if (section === 'DOORS' || section === 'WINDOWS') {
@@ -348,6 +363,9 @@ if (!window.DraftHouseText) {
         if (k < 1 || k > walls) errors.push({ line: house.roof.gableLine, text: '', why: `there is no wall ${k} -- the outline has ${walls}` });
       });
     }
+    [...(house.roof.wallOverhangFt || []), ...(house.roof.wallHeelIn || [])].forEach(o => {
+      if (o.wall < 1 || o.wall > walls) errors.push({ line: o.line, text: '', why: `there is no wall ${o.wall} -- the outline has ${walls}` });
+    });
     // EVERY OPENING ON A WALL THAT IS THERE, AND INSIDE IT.
     const fits = (list, what) => (list || []).forEach(o => {
       if (o.wall < 1 || o.wall > walls) { errors.push({ line: o.line, text: '', why: `there is no wall ${o.wall} -- the outline has ${walls}` }); return; }
@@ -403,6 +421,15 @@ if (!window.DraftHouseText) {
     if (r.sideOverhangFt != null) out.push(`${pad('SIDE OVERHANG', 15)}${ftIn(r.sideOverhangFt)}`);
     if (r.heelIn != null) out.push(`${pad('RAISE HEEL', 15)}${inch(r.heelIn)}`);
     if (Array.isArray(r.gables)) out.push(r.gables.length ? `${pad('GABLE ON', 15)}${r.gables.join(' ')}` : 'HIP ALL');
+    // THE WALLS WHOSE EAVE IS NOT THE ROOF'S OWN, grouped by number.
+    const byValue = (list, fmt, word) => {
+      const groups = new Map();
+      (list || []).forEach(o => { const k = fmt(o.value); groups.set(k, [...(groups.get(k) || []), o.wall]); });
+      groups.forEach((ws, k) => out.push(`${pad(word, 15)}${k}  ON ${ws.sort((a, b) => a - b).join(' ')}`));
+    };
+    if ((r.wallOverhangFt || []).length || (r.wallHeelIn || []).length) out.push('(the walls named after ON have their own)');
+    byValue(r.wallOverhangFt, ftIn, 'OVERHANG');
+    byValue(r.wallHeelIn, inch, 'RAISE HEEL');
     const floorWord = o => (o.level === UPPER_FL ? '2ND FL  ' : '');
     const doorsOrdered = (house.doors || []).slice().sort((a, b) => a.level - b.level || a.wall - b.wall || a.atFt - b.atFt);
     const winsOrdered = (house.windows || []).slice().sort((a, b) => a.level - b.level || a.wall - b.wall || a.atFt - b.atFt);
@@ -508,6 +535,35 @@ if (!window.DraftHouseText) {
   };
   const houseRoofsOf = drawing => (drawing?.roofs || []).filter(r => r && Number(r.levelId) === ROOF_LEVEL
     && r.garage !== true && Array.isArray(r.points) && r.points.length >= 3);
+  // EACH OUTLINE WALL'S ROOF EDGE: its kind, overhang and raised heel, off
+  // the line the eave hangs from (the roof's kept footprint, else its eave).
+  // Where two roof edges stand over one wall the longer one speaks for it.
+  const roofEdgesOverWalls = (roofs, legs) => {
+    const per = new Map();
+    roofs.forEach(roof => {
+      const n = roof.points.length;
+      const line = Array.isArray(roof.footprint) && roof.footprint.length === n ? roof.footprint : roof.points;
+      const fallback = Number(roof.overhang) || 0;
+      const own = (list, i, dflt) => {
+        const v = Array.isArray(list) && list.length === n ? Number(list[i]) : NaN;
+        return Number.isFinite(v) ? v : dflt;
+      };
+      line.forEach((p, i) => {
+        const k = roof.edges?.[i];
+        const kind = k === 'gable' ? 'gable' : (k === 'sloped' || k === 'joint' ? null : 'eave');
+        if (!kind) return;
+        const q = line[(i + 1) % n];
+        const over = roofEdgeOver(legs, p, q);
+        if (!over) return;
+        const len = Math.hypot(q.x - p.x, q.z - p.z);
+        const was = per.get(over.wall);
+        if (was && was.len >= len) return;
+        per.set(over.wall, { kind, len, overhangFt: own(roof.edgeOverhang, i, fallback), heelIn: own(roof.edgeHeelIn, i, 0) });
+      });
+    });
+    return per;
+  };
+  const legLen = leg => Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
   const legsOfRing = ring => ring.map((p, i) => ({ from: p, to: ring[(i + 1) % ring.length] }));
 
   // deps: { LA: DraftLevelAssembly } -- read at call time.
@@ -549,22 +605,56 @@ if (!window.DraftHouseText) {
     if (fdn.footingWidthIn != null) house.heights.footingWidthIn = fdn.footingWidthIn;
     house.heights.footingDepthIn = fdn.footingDepthIn;
     // ── ROOF ────────────────────────────────────────────────────────────
+    // READ OFF THE ROOFS THEMSELVES, NOT THE PROJECT PAGE (jb, 5 Dec 2026:
+    // "the overhang says 0, but the roofs are actually 6inch"). A roof
+    // shaped on the ROOF panel keeps its own overhang per edge, its own
+    // pitch and its own raised heel; the PROJECT numbers are only what a
+    // fresh build starts from. The PROJECT numbers stand only when there
+    // is no roof to read.
     const roofNums = LA.projectRoofFor(drawing, 'house', house.type);
-    house.roof.pitch = roofNums.pitch;
-    house.roof.overhangFt = roofNums.overhangFt;
-    if (drawing?.roofSideOverhang != null && Number.isFinite(Number(drawing.roofSideOverhang))) {
-      house.roof.sideOverhangFt = Number(drawing.roofSideOverhang);
-    }
-    if (drawing?.roofHeelIn != null && Number.isFinite(Number(drawing.roofHeelIn))) house.roof.heelIn = Number(drawing.roofHeelIn);
     const roofs = houseRoofsOf(drawing);
-    if (roofs.length) {
-      const gables = new Set();
-      roofs.forEach(roof => roof.points.forEach((p, i) => {
-        if (roof.edges?.[i] !== 'gable') return;
-        const over = roofEdgeOver(legs, p, roof.points[(i + 1) % roof.points.length]);
-        if (over) gables.add(over.wall);
-      }));
-      house.roof.gables = [...gables].sort((a, b) => a - b);
+    const edges = roofEdgesOverWalls(roofs, legs);
+    if (!edges.size) {
+      house.roof.pitch = roofNums.pitch;
+      house.roof.overhangFt = roofNums.overhangFt;
+      if (drawing?.roofSideOverhang != null && Number.isFinite(Number(drawing.roofSideOverhang))) {
+        house.roof.sideOverhangFt = Number(drawing.roofSideOverhang);
+      }
+      if (drawing?.roofHeelIn != null && Number.isFinite(Number(drawing.roofHeelIn))) house.roof.heelIn = Number(drawing.roofHeelIn);
+    } else {
+      const big = roofs.slice().sort((a, b) => Math.abs(areaOf(b.points)) - Math.abs(areaOf(a.points)))[0];
+      house.roof.pitch = Number.isFinite(Number(big.pitch)) ? Number(big.pitch) : roofNums.pitch;
+      const list = [...edges.entries()].map(([wall, e]) => ({ wall, ...e, ft: legLen(legs[wall - 1]) }));
+      const eaves = list.filter(e => e.kind !== 'gable');
+      const gableWalls = list.filter(e => e.kind === 'gable');
+      house.roof.gables = gableWalls.map(e => e.wall).sort((a, b) => a - b);
+      // THE ROOF'S OWN NUMBER IS THE ONE MOST OF THE WALL CARRIES; the
+      // walls that differ are written after it, by name.
+      // On a tie the bigger overhang is the roof's (a flush end is the odd
+      // one out) and the smaller heel (a raised heel is).
+      const usual = (group, key, tieBig) => {
+        const tally = new Map();
+        group.forEach(e => { const k = Math.round(e[key] * 192) / 192; tally.set(k, (tally.get(k) || 0) + e.ft); });
+        let best = null;
+        tally.forEach((ft, k) => {
+          const tie = best != null && Math.abs(ft - tally.get(best)) <= 1e-9;
+          if (best == null || ft > tally.get(best) + 1e-9 || (tie && (tieBig ? k > best : k < best))) best = k;
+        });
+        return best;
+      };
+      const same = (a, b) => Math.abs(a - b) < 1 / 192;
+      house.roof.overhangFt = eaves.length ? usual(eaves, 'overhangFt', true) : usual(list, 'overhangFt', true);
+      house.roof.sideOverhangFt = gableWalls.length ? usual(gableWalls, 'overhangFt', true) : house.roof.overhangFt;
+      const heel = eaves.length ? usual(eaves, 'heelIn', false) : 0;
+      if (heel > 0) house.roof.heelIn = heel;
+      house.roof.wallOverhangFt = list
+        .filter(e => !same(e.overhangFt, e.kind === 'gable' ? house.roof.sideOverhangFt : house.roof.overhangFt))
+        .map(e => ({ wall: e.wall, value: e.overhangFt }));
+      house.roof.wallHeelIn = eaves.filter(e => !same(e.heelIn, heel)).map(e => ({ wall: e.wall, value: e.heelIn }));
+      // A ROOF PIECE OF ITS OWN PITCH (a jogged porch at 10/12 on an 8/12
+      // house) has no line in the text yet: said, not dropped.
+      const ownPitch = roofs.filter(r => r !== big && Number.isFinite(Number(r.pitch)) && !same(Number(r.pitch), house.roof.pitch)).length;
+      if (ownPitch) house.roof.ownPitchPieces = ownPitch;
     }
     // ── DOORS AND WINDOWS ON THE OUTSIDE WALLS ──────────────────────────
     const wallsById = new Map((drawing?.walls || []).map(w => [String(w.id), w]));
@@ -600,6 +690,7 @@ if (!window.DraftHouseText) {
       house.garage !== 'none' ? 'the garage' : null,
       count(inside, 'inside wall', 'inside walls'),
       count(skipped, 'door or window not on an outside wall', 'doors and windows not on an outside wall'),
+      count(house.roof.ownPitchPieces || 0, 'roof piece with its own pitch', 'roof pieces with their own pitch'),
       count((drawing?.stairs || []).length, 'stair', 'stairs'),
       count((drawing?.fixtures || []).length, 'fixture', 'fixtures'),
       count((drawing?.roomTags || []).length, 'room tag', 'room tags'),

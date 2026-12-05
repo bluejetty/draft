@@ -161,11 +161,26 @@ check('TIMBERHOUSE, its plan turned: FRONT E, its front door on wall 1', ({ H })
   const t = H.write(H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house);
   // Its plan is turned three quarters, E1 on the right: the front faces E,
   // the 13 ft front with its door, gables front and back.
-  const want = ['TYPE      2 STOREY', 'FRONT     E', '1   S         13\'-0"', '2   W         41\'-6"', 'GABLE ON       1 3', 'EXT  36" X 80"  WALL 1  AT 6\'-6"', '2ND FL  30" X 42"  WALL 2  AT 14\'-6"  SILL 3\'-6"'];
+  const want = ['TYPE      2 STOREY', 'FRONT     E', '1   S         13\'-0"', '2   W         41\'-6"', 'GABLE ON       1 3 5', 'EXT  36" X 80"  WALL 1  AT 6\'-6"', '2ND FL  30" X 42"  WALL 2  AT 14\'-6"  SILL 3\'-6"'];
   return [want.filter(w => !t.includes(w)).join(' | ') || 'all there', 'all there'];
 });
 check('what the text leaves out is said, not dropped quietly', ({ H }) => [H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house.notWritten.join(', '), '24 inside walls, 2 stairs, 6 fixtures, 1 room tag, 4 beams, 10 columns']);
 check('and the text itself says it, at its foot', ({ H }) => [H.write(H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house).trim().split('\n').pop(), '(NOT IN THIS TEXT YET: 24 inside walls, 2 stairs, 6 fixtures, 1 room tag, 4 beams, 10 columns)']);
+// ── THE ROOF AS DRAWN (jb, 5 Dec 2026: "the overhang says 0, but the roofs
+// are actually 6inch") ────────────────────────────────────────────────────
+const timberWith = change => { const d = draft('repro-jb-timberhouse-6in-eave.draft'); change(d.drawing || d); return d; };
+const roofLines = (H, d) => H.write(H.fromDrawing(d).house).split('\n').filter(l => /^(PITCH|OVERHANG|SIDE OVERHANG|RAISE HEEL|GABLE ON|HIP ALL)/.test(l)).join(' | ');
+check('TIMBERHOUSE: the overhang is its roofs\' 6", not the PROJECT page\'s 0', ({ H }) => [roofLines(H, draft('repro-jb-timberhouse-6in-eave.draft')),
+  'PITCH          8/12 | OVERHANG       0\'-6" | SIDE OVERHANG  0\'-6" | GABLE ON       1 3 5']);
+check('one eave of its own is written after ON, by wall', ({ H }) => [roofLines(H, timberWith(dr => { dr.roofs[0].edgeOverhang = [0.5, 0.5, 1.5, 0.5]; })),
+  'PITCH          8/12 | OVERHANG       0\'-6" | SIDE OVERHANG  0\'-6" | GABLE ON       1 3 5 | OVERHANG       1\'-6"  ON 4']);
+check('the roof\'s own number is the one most of the walls carry', ({ H }) => [roofLines(H, timberWith(dr => { dr.roofs[0].edgeOverhang = [2, 0.5, 2, 0.5]; })).split(' | ')[1], 'OVERHANG       2\'-0"']);
+check('two eaves alike in length, one raised: the heel is the odd one out', ({ H }) => [roofLines(H, timberWith(dr => { dr.roofs[0].edgeHeelIn = [6, 0, 0, 0]; dr.roofs[0].edgeOverhang = [0.5, 0.5, 0.5, 0.5]; })).split(' | ').pop(), 'RAISE HEEL     6"  ON 2']);
+check('a raised heel on one wall is written after ON', ({ H }) => [roofLines(H, timberWith(dr => { dr.roofs[0].edgeHeelIn = [0, 0, 6, 0]; })).split(' | ').pop(), 'RAISE HEEL     6"  ON 4']);
+check('a pitch off the roof, not the PROJECT page', ({ H }) => [roofLines(H, timberWith(dr => { dr.roofs.forEach(r => { r.pitch = 10; }); })).split(' | ')[0], 'PITCH          10/12']);
+check('a roof piece of its own pitch is said, not dropped', ({ H }) => [H.fromDrawing(timberWith(dr => { dr.roofs[1].pitch = 12; })).house.notWritten[1], '1 roof piece with its own pitch']);
+check('OVERHANG ... ON reads walls and the number', ({ H }) => [JSON.stringify(H.parse(BUNGALOW.replace('GABLE ON 2 4', 'GABLE ON 2 4\nOVERHANG 1\'-0" ON 1 3\nRAISE HEEL 4" ON 2')).house.roof.wallOverhangFt.map(o => [o.wall, o.value]).concat(H.parse(BUNGALOW.replace('GABLE ON 2 4', 'RAISE HEEL 4" ON 2')).house.roof.wallHeelIn.map(o => [o.wall, o.value]))), '[[1,1],[3,1],[2,4]]']);
+check('OVERHANG ... ON a wall that is not there', ({ H }) => [errs(H, BUNGALOW.replace('GABLE ON 2 4', 'OVERHANG 1\'-0" ON 7')), '20: there is no wall 7 -- the outline has 4']);
 check('a drawing with no house says so', ({ H }) => [H.fromDrawing({ outlines: [] }).why, 'There is no house outline on MAIN FL to write out.']);
 
 // ── MUTATIONS ────────────────────────────────────────────────────────────
@@ -187,7 +202,13 @@ const MUTATIONS = [
   ['the writer goes anticlockwise', s => s.replace('if (areaOf(ring) < 0) ring = ring.reverse();', 'if (areaOf(ring) > 0) ring = ring.reverse();')],
   ['the writer starts at the back', s => s.replace('if (p.z > b.z + 1e-6 || (Math.abs(p.z - b.z) <= 1e-6 && p.x > b.x)) best = i;', 'if (p.z < b.z - 1e-6 || (Math.abs(p.z - b.z) <= 1e-6 && p.x > b.x)) best = i;')],
   ['the writer keeps corners on straight runs', s => s.replace('if (Math.abs(cross) < 1e-6 && dot > 0) { ring.splice(i, 1); changed = true; break; }', '')],
-  ['a gable is written for every roof edge', s => s.replace("if (roof.edges?.[i] !== 'gable') return;", '')],
+  ['a gable is written for every roof edge', s => s.replace("const kind = k === 'gable' ? 'gable' :", "const kind = k !== 'joint' ? 'gable' :")],
+  ['the overhang is read off the PROJECT page', s => s.replace('if (!edges.size) {', 'if (true) {')],
+  ['the roof\'s number is the least common', s => s.replace('if (best == null || ft > tally.get(best) + 1e-9 ||', 'if (best == null || ft < tally.get(best) - 1e-9 ||')],
+  ['a tie takes the raised heel as the roof\'s', s => s.replace("usual(eaves, 'heelIn', false)", "usual(eaves, 'heelIn', true)")],
+  ['a wall\'s own eave is not written', s => s.replace("byValue(r.wallOverhangFt, ftIn, 'OVERHANG');", '')],
+  ['OVERHANG ... ON takes any wall', s => s.replace("if (o.wall < 1 || o.wall > walls) errors.push({ line: o.line, text: '', why: `there is no wall ${o.wall} -- the outline has ${walls}` });\n    });", "});")],
+  ['a roof piece of its own pitch is dropped', s => s.replace('if (ownPitch) house.roof.ownPitchPieces = ownPitch;', '')],
   ['an opening is measured from the wall\'s end', s => s.replace('if (!best || off < best.off) best = { wall: i + 1, atFt: Math.min(len, Math.max(0, t)), off };', 'if (!best || off < best.off) best = { wall: i + 1, atFt: len - Math.min(len, Math.max(0, t)), off };')],
   ['a window\'s height is written as its head', s => s.replace('heightFt: head - sill, sillFt: sill,', 'heightFt: head, sillFt: sill,')],
   ['what is left out is not said', s => s.replace('out.push(\'\', `(NOT IN THIS TEXT YET: ${house.notWritten.join(\', \')})`);', '')],

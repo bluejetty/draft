@@ -157,6 +157,34 @@ test('HOUSE TO TEXT writes the house back onto an empty NOTES page, and that tex
   expect(after.heights).toEqual(before.heights);
 });
 
+test('a roof with eaves of their own: SIDE OVERHANG on the gables, a wall named after ON its own, and HOUSE TO TEXT writes them back off the roof', async ({ page }) => {
+  // jb, 5 Dec 2026: "the overhang says 0, but the roofs are actually 6inch".
+  await open(page);
+  await buildFromText(page, BUNGALOW.replace('GABLE ON 2 4', 'SIDE OVERHANG 0\'-6"\nGABLE ON 2 4\nOVERHANG 0\'-0" ON 3\nRAISE HEEL 6" ON 1'));
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: SMITH BUNGALOW built', { timeout: 10000 });
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  const roof = d.roofs.find(r => Number(r.levelId) === 7 && !r.garage);
+  // Each edge by the wall under it: the front at x = 0 (wall 1), the back
+  // at x = -28 (wall 3), the ends at z = 0 and z = 40 (walls 4 and 2).
+  const line = roof.footprint || roof.points;
+  const n = line.length;
+  const by = {};
+  line.forEach((p, i) => {
+    const q = line[(i + 1) % n];
+    const key = Math.abs(p.x - q.x) < 1e-6 ? (Math.abs(p.x) < 1 ? 'front' : 'back') : 'end';
+    by[key] = [...(by[key] || []), [roof.edges[i], roof.edgeOverhang[i], (roof.edgeHeelIn || [])[i] || 0]];
+  });
+  expect(by.front).toEqual([['eave', 1.5, 6]]);
+  expect(by.back).toEqual([['eave', 0, 0]]);
+  expect(by.end).toEqual([['gable', 0.5, 0], ['gable', 0.5, 0]]);
+  await page.locator('[data-house-text-write]').click();
+  await expect(strip(page)).toContainText('HOUSE TO TEXT: written');
+  const text = await page.locator('[data-notes-text]').inputValue();
+  for (const want of ['OVERHANG       1\'-6"', 'SIDE OVERHANG  0\'-6"', 'GABLE ON       2 4', 'OVERHANG       0\'-0"  ON 3', 'RAISE HEEL     6"  ON 1']) {
+    expect(text, want).toContain(want);
+  }
+});
+
 test('a text with mistakes builds nothing and lists each mistake by its line under the pad', async ({ page }) => {
   await open(page);
   const bad = BUNGALOW.replace(' 4  E  28\'-0"', ' 4  E  27\'-0"').replace('WALL 3', 'WALL 9').replace('PITCH 6/12', 'PITCH steep');
