@@ -459,3 +459,32 @@ test('DECK STAIR: CLOSED riser boards hide the stringers seen head on, OPEN show
   // From the side the near stringer is painted last, over the tread ends.
   expect(got.side.lastStringer).toBeGreaterThan(got.side.lastTread);
 });
+
+test('DECK STAIR rail drawn on past its foot, over the pad: the end post stands 3\'-0" over the last nosing, not 3\'-6" over the house floor', async ({ page }) => {
+  // jb, 4 Dec 2026: the post at the stair's foot drawn "too high up for some
+  // reason" -- past the last nosing the rail lost the stair and stood 3'-6"
+  // over the house floor, well over the deck's own guard.
+  await open(page, 'floor', WITH_STAIR);
+  const lay = (await says(page))[0];
+  const B0 = 1.5 / 12;
+  await page.evaluate(({ to }) => {
+    drawing.railings = [{ id: 'railing-past', levelId: 3, view: 'floor', start: { x: 8, z: -11.75 },
+      end: { x: 8 + to, z: -11.75 }, kind: 'guard', style: 'wood' }];
+    paint();
+  }, { to: lay.runFt + B0 + 3 });
+  const rp = await page.evaluate(() => {
+    const env = cutEnv();
+    const stack = window.DraftCutView.sectionLevelStack(env);
+    const p = window.DraftCutView.railingProfiles(env, stack)[0].profile;
+    return { top: p.topRail.map(q => ({ t: q.t, ft: q.ft })), posts: p.posts.map(q => ({ t: q.t, topFt: q.topFt, bottomFt: q.bottomFt })) };
+  });
+  const tops = rp.top.map(q => q.ft);
+  const head = tops[0];
+  // Never higher anywhere down the run than at its head, and level past the foot.
+  expect(Math.max(...tops)).toBeCloseTo(head, 4);
+  const foot = rp.top.filter(q => q.t >= lay.runFt + B0 - 1e-6);
+  foot.forEach(q => expect(q.ft).toBeCloseTo(foot[0].ft, 4));
+  const end = rp.posts[rp.posts.length - 1];
+  expect(end.topFt - end.bottomFt).toBeCloseTo(3, 4);
+  expect(end.topFt).toBeLessThan(head - 1);
+});
