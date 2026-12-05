@@ -1520,10 +1520,15 @@ if (!window.DraftCutView) {
     // garage floor is a thickened edge: the drawing stops a little under grade.
     const ownerCache = {};
     const allWalls = (env.walls() || []).filter(wall => wall && wall.start && wall.end);
-    const slabOnly = allWalls.length > 0
-      && allWalls.every(wall => (wall.view || 'plan') !== 'foundation'
-        && garageOfWall(wall, env, ownerCache) !== null)
-      && (env.floors() || []).some(floor => floor.garage && floor.thickenedEdge);
+    // Asked cheapest first, and only of an env that can answer: some callers
+    // hand in a bare env with no garage outlines or floors at all.
+    const isGarageWall = wall => (typeof env.garageOutlines === 'function'
+      ? garageOfWall(wall, env, ownerCache) !== null
+      : String(wall.body || '').trim() === 'garage');
+    const slabOnly = typeof env.floors === 'function'
+      && (env.floors() || []).some(floor => floor.garage && floor.thickenedEdge)
+      && allWalls.length > 0
+      && allWalls.every(wall => (wall.view || 'plan') !== 'foundation' && isGarageWall(wall));
     const grade = gradeFromBearing(wallTop);
     return {
       floors: stack,
