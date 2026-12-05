@@ -222,11 +222,14 @@ test('AUTO DIMS and HAND DIMS on the foot lane show or hide each kind; the drawi
   expect(await painted(page)).toEqual([31]);
 });
 
-test('no strings on the level, no chips -- until the DIMENSION tool is up', async ({ page }) => {
+test('no strings on the level, no AUTO / HAND chips -- until the DIMENSION tool is up', async ({ page }) => {
   await open(page, drawing(RUN));
-  await expect(page.locator('#dims-show')).toBeHidden();
+  // The SCALE pick and TEXT LOCKED stand on any drawn level (jb, 4 Dec
+  // 2026); the strings' own chips wait for strings or the tool.
+  await expect(page.locator('[data-dims-show="auto"]')).toBeHidden();
+  await expect(page.locator('[data-dims-show="hand"]')).toBeHidden();
   await armDimension(page);
-  await expect(page.locator('#dims-show')).toBeVisible();
+  await expect(page.locator('[data-dims-show="auto"]')).toBeVisible();
 });
 
 // ON ITS NODE (Movie, 18 Oct: "i moved thenode but the dim didn't follow the

@@ -387,7 +387,10 @@
     c.fillStyle = '#d0281e';
     c.lineWidth = 2.5;
     c.setLineDash([7, 5]);
-    c.font = '700 11px system-ui, sans-serif';
+    // TEXT LOCKED (jb, 4 Dec 2026, model/03 textInk): the words at the DIM /
+    // TEXT scale with the rest of the plan's text; FREE, 11px as always.
+    const k = typeof textInk === 'function' ? textInk(c) : 1;
+    c.font = `700 ${11 * k}px system-ui, sans-serif`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     warn.forEach(({ a, b }) => {
@@ -395,11 +398,11 @@
       c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke();
       const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
       c.save();
-      c.lineWidth = 3;
+      c.lineWidth = 3 * Math.min(1, k);
       c.setLineDash([]);
       c.strokeStyle = skin['surface-page'] || '#ffffff';
-      c.strokeText('GUARD NEEDED', mx, my - 9);
-      c.fillText('GUARD NEEDED', mx, my - 9);
+      c.strokeText('GUARD NEEDED', mx, my - 9 * k);
+      c.fillText('GUARD NEEDED', mx, my - 9 * k);
       c.restore();
     });
     c.restore();

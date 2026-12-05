@@ -223,7 +223,9 @@
   // the V's arms shrink; the shaft and lettering keep SEAT_JOIST_INK.
   const SEAT_JOIST_INK = 0.4;
   const SEAT_JOIST_HEAD = 1 / 3;
-  const seatJoistInk = () => (thumbTarget ? { inkScale: SEAT_JOIST_INK, headScale: SEAT_JOIST_HEAD } : { inkScale: 1 });
+  // TEXT LOCKED (jb, 4 Dec 2026): on the sheet's canvas the callout takes the
+  // DIM / TEXT scale's ink, as a CONSTRUCTION LAYOUT sheet draws it; 1 when FREE.
+  const seatJoistInk = () => (thumbTarget ? { inkScale: SEAT_JOIST_INK, headScale: SEAT_JOIST_HEAD } : { inkScale: textInk() });
   let drawing = null;
   // The bucket revision the drawing was read at, handed back as `ifRev` on
   // save so a write that would land on top of someone else's is REFUSED
@@ -867,6 +869,9 @@
     fillColor: skin['surface-page'],
     areaFor: tag => tag.size || '',
     areaLabel: roomTagAreaLabel,
+    // TEXT LOCKED (jb, 4 Dec 2026, model/03 textInk): a SCREEN-size tag at
+    // its printed size for the DIM / TEXT scale; 1 when FREE.
+    inkScale: textInk(),
     // A BUILDING AREA TAG's rows (jb, 3 Dec 2026), area-stamp.js.
     stampCells: tag => (window.DraftAreaStamp
       ? window.DraftAreaStamp.cells(tag, drawing, { metric: metric(), areaLabel: roomTagAreaLabel }) : []),
@@ -1024,7 +1029,7 @@
   const NOTE_TIP_GRAB_PX = 8;
   // What a drag of a selection moves as one piece.
   const MOVE_TOGETHER = new Set(['line', 'note']);
-  const noteBox = note => window.DraftRender2D.noteBoxScreen2D(ctx, toS(note.anchor), toS(note.text), note, view.scale);
+  const noteBox = note => window.DraftRender2D.noteBoxScreen2D(ctx, toS(note.anchor), toS(note.text), note, view.scale, textInk());
   const noteAt = worldPt => {
     const p = toS(worldPt);
     return notes().slice().reverse().find(note => {
@@ -1938,7 +1943,14 @@
     // only thing saying what the dashed rectangle overhead is -- and a
     // structural grey there would read as one more piece of concrete.
     openingAboveColor: skin['draw-stair'],
-    labelFont: "600 9px 'Barlow Condensed', system-ui, sans-serif",
+    // TEXT LOCKED (jb, 4 Dec 2026): the sheet's own 8px x ink lettering
+    // (layout-plan.js labelFont) at the DIM / TEXT scale; FREE, the 9px of old.
+    labelFont: textInk() !== 1 ? `600 ${8 * textInk()}px 'Barlow Condensed', system-ui, sans-serif`
+      : "600 9px 'Barlow Condensed', system-ui, sans-serif",
+    textInk: textInk(),
+    // and the SPECIAL shapes' names and the ceiling marks' words, which read
+    // the sheet's `inkScale` for their lettering.
+    inkScale: textInk(),
     // THE ROOF READS THE SKIN, and that is the whole point of the pair.
     // drawRoof2D used one brown for both skins -- #7a4a21, which is 6.64 on
     // the day page and 2.23 on the night one, under the 3.0 non-text floor.

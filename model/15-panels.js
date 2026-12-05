@@ -6510,7 +6510,7 @@
       if (!fx || !V || !R || !FG) return;
       const box = { x: 0, y: 0, w, h };
       if (view === 'top') {
-        const env = fixturePaintEnv();
+        const env = { ...fixturePaintEnv(), textInk: 1 };
         const geo = env.fixtureGeometry(fx);
         if (!geo || !geo.frame) return;
         // A CORNER'S OTHER LEG reaches past its front to the leg's end

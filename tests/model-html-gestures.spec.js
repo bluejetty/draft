@@ -712,6 +712,10 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // and a second way to press it makes nothing new.
             'model-undo',
             'delete', 'save', 'take-over',
+            // TEXT LOCKED / FREE beside the SCALE pick (jb, 4 Dec 2026): how
+            // big the words are drawn, kept on this computer; it authors
+            // nothing, so no absence row moves.
+            'text-lock',
             'file-new', 'file-open', 'file-save-as',
             // SAVE ONLINE / OPEN ONLINE (jb, 28 Nov 2026), shown only while
             // 3DBONES is on the pad: the ONLINE key and its card's presses.
