@@ -59,7 +59,7 @@ for (const painter of ['plain', 'webgl']) {
     expect(l.k).toBe(0);
     expect(l.x1 - l.x0).toBeLessThan(0.05);
     // Walk up to it: open, the leaf now runs from the hinge into the house.
-    const at = await walkFor(p, 0.8);
+    const at = await walkFor(p, 0.55);
     expect(at.x).toBeLessThan(8.77 + 4.5);
     l = await leaf(p);
     expect(l.k).toBe(1);
@@ -68,13 +68,14 @@ for (const painter of ['plain', 'webgl']) {
     expect(l.z1 - l.z0).toBeLessThan(0.05);
     expect(l.z0).toBeCloseTo(21.17, 1);
     expect(l.shown).toBe(true);
-    // Through it into the house: still open while you are by it. (1.2 s at
-    // the 5.6 ft/s walk of 3 Dec 2026 goes as far as 1.5 s did at 4.5.)
-    const through = await walkFor(p, 1.2);
+    // Through it into the house: still open while you are by it. (Times
+    // scaled with the walk: 0.8 s at the 8.4 ft/s walk of 5 Dec 2026 goes as
+    // far as 1.2 s did at 5.6 and 1.5 s at 4.5.)
+    const through = await walkFor(p, 0.8);
     expect(through.x).toBeLessThan(8.77 - 1);
     expect((await leaf(p)).k).toBe(1);
     // On and away into the house: it shuts behind you.
-    const away = await walkFor(p, 2);
+    const away = await walkFor(p, 1.35);
     expect(away.x).toBeLessThan(8.77 - 6);
     l = await leaf(p);
     expect(l.k).toBe(0);
@@ -86,7 +87,7 @@ for (const painter of ['plain', 'webgl']) {
 test('WALK off shuts every door, and a garage door tips up into the garage', async ({ page: p }) => {
   const errors = await viewer(p);
   await standInGarage(p);
-  await walkFor(p, 0.8);
+  await walkFor(p, 0.55);
   expect((await leaf(p)).k).toBe(1);
   // The garage door at x = 34.77: walk up to it from inside the garage.
   const lift = await p.evaluate(() => {
