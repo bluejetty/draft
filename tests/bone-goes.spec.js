@@ -81,3 +81,32 @@ test('EXT FINISH ignores an elevation it does not know and opens on E1', async (
   await page.goto('/EXTFINISH.html?elev=E9');
   await expect(page.locator('[data-elev="E1"]')).toHaveAttribute('aria-pressed', 'true');
 });
+
+// THE TAG STANDS LEFT OF THE SHELVES TAB, NOT UNDER IT (jb, 5 Dec 2026:
+// "there is a button behind the Shelfs folder thing" -- "move it over to the
+// left ... over quite a bit"). Both are centred on the bone's axis, so a
+// centred tag hid under the tab with only its E and H showing. Checked at
+// jb's narrow, zoomed-in window and at a full-width one.
+for (const [width, height, scale] of [[1366, 768, 1], [911, 440, 1.5], [640, 420, 2]]) {
+  test(`the EXT. FINISH tag sits clear of the SHELVES tab at ${width}x${height}`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale });
+    const page = await context.newPage();
+    const withShelf = { ...drawing(HOUSE), boneyardShelves: [{ id: 1, name: 'SHELF 1' }], nextBoneyardShelfId: 2 };
+    await h.openEditor(page, { drawing: withShelf, bucket: BUCKET, url: '/MODEL.html?view=cut%3AE1', webgl: false });
+    await expect(page.locator('#readout')).not.toHaveText('', { timeout: 10000 });
+    await expect(page.locator('#bone')).toHaveAttribute('data-bone-goes', 'EXT. FINISH');
+    await expect(page.locator('#shelf-tab')).toBeVisible();
+    const { tag, tab } = await page.evaluate(() => {
+      const bone = document.getElementById('bone');
+      const b = bone.getBoundingClientRect(), css = getComputedStyle(bone, '::after');
+      const left = b.left + parseFloat(css.left), width = parseFloat(css.width)
+        + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight) + 2;
+      const top = b.top + parseFloat(css.top), hgt = parseFloat(css.height) + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom) + 2;
+      const t = document.getElementById('shelf-tab').getBoundingClientRect();
+      return { tag: { left, right: left + width, top, bottom: top + hgt }, tab: { left: t.left, right: t.right, top: t.top, bottom: t.bottom } };
+    });
+    expect(tag.right, 'the tag ends left of the SHELVES tab').toBeLessThan(tab.left - 4);
+    expect(tag.left, 'and stays on the screen').toBeGreaterThan(0);
+    await context.close();
+  });
+}

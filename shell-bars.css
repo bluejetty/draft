@@ -963,10 +963,17 @@
   #bone img { display:block; height:var(--foot-press-h, 34px); width:auto; }
   #bone:hover img { filter:brightness(1.12); }
   /* WHERE THE BONE GOES FROM AN ELEVATION OR A SECTION (MODEL's syncBoneGoes):
-     a tag over the press naming the page it walks to. */
+     a tag over the press naming the page it walks to.
+     OFF TO THE LEFT, CLEAR OF THE SHELVES TAB (jb, 5 Dec 2026: "there is a
+     button behind the Shelfs folder thing" -- "move it over to the left ...
+     over quite a bit"). Centred over the bone it sat under the SHELVES tab,
+     which is centred there too, and only its E and H showed. Its right edge
+     now stands 44px left of the bone's middle: the tab is ~60px wide (30px
+     each side) and this leaves a clear gap at any browser zoom, since both
+     are measured in the same CSS pixels. */
   #bone[data-bone-goes] { position:relative; }
-  #bone[data-bone-goes]::after { content:attr(data-bone-goes); position:absolute; left:50%; bottom:100%;
-    transform:translate(-50%, -2px); white-space:nowrap; font:600 9px/1 var(--font-mono, monospace);
+  #bone[data-bone-goes]::after { content:attr(data-bone-goes); position:absolute; right:calc(50% + 44px); bottom:100%;
+    transform:translateY(-2px); white-space:nowrap; font:600 9px/1 var(--font-mono, monospace);
     letter-spacing:0.06em; padding:2px 4px; border-radius:3px;
     background:var(--surface-chip); color:var(--accent); border:1px solid var(--accent); pointer-events:none; }
   /* THE BONE LIGHTS BEFORE THE BOARD RISES, which was the house button's job
