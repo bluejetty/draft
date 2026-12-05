@@ -82,6 +82,8 @@ test('SAVE AS ZIP writes the .draft on top and folders of holograms, underlays, 
     'logos/ACME HOMES.png',
     'logos/ACME-OFFICE.draft.standards',
     'notes/smith house NOTES.txt',
+    // THE BUILD RECORDING (jb, 5 Dec 2026), its own file in the zip.
+    'recording/smith house BUILD.rdrec',
     'smith house.draft',
     'underlays/plan.png',
   ]);

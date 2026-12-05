@@ -317,7 +317,11 @@ test.describe('MODEL.html tier 1', () => {
       // backup-email.js: SAVE BACKUP FILE TO EMAIL after SAVE AS (Movie, 30 Oct).
       './shared-file-store.js', './backup-email.js',
       // SAVE AS ZIP's writer and reader (jb, 19 Nov 2026), plain script, no library.
-      './zip-bundle.js', './wall-types.js',
+      './zip-bundle.js',
+      // THE BUILD RECORDING (jb, 5 Dec 2026): always on, every press kept for
+      // MAKE VIDEO, saved in SAVE AS ZIP. Listens; paints nothing.
+      './build-recorder.js',
+      './wall-types.js',
       // NO PATTERN MODULES HERE, AND THE REASON IS WORTH KEEPING. They were
       // added with the EXT. FINISH pane on 27 Sep under the claim that they
       // "delete a silence" -- that cut-view's paintFaceFinish and paintRoof

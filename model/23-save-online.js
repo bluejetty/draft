@@ -426,6 +426,7 @@
       const zipped = (await window.DraftZipBundle?.looksLikeZip(file)) ? await openZipBundle(file) : file;
       const opened = await openLocked(zipped);
       if (opened && (await adoptAndShow(await unpackUnderlayFiles(opened)))) {
+        recordOpened('open-online');
         rememberName(name);
         nameBox.value = name;
         setRail('right', true);
