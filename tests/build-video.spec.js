@@ -65,6 +65,8 @@ test('MAKE VIDEO replays the presses in a frame of its own, films them with the 
   await expect(page.locator('[data-build-video-card]')).toBeVisible();
   await expect(page.locator('[data-bv-source]')).toContainText('presses');
   await expect(page.locator('[data-bv-toll]')).toContainText('Costs 1 bone');
+  await expect(page.locator('[data-bv-voice-note]'), 'the wait is said before it is chosen')
+    .toContainText(/video itself runs about .* with the voice.*BUILT-IN VOICE also takes about .*WORDS ONLY starts right away/);
   await page.locator('[data-bv-go]').click();
   await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last()), { timeout: 60000 }).not.toBeNull();
   const last = await page.evaluate(() => window.DraftBuildVideo.last());
@@ -108,4 +110,39 @@ test('the words a step is said and shown in', async ({ page }) => {
   expect(out.caps).toBe('save as zip');
   expect(out.change).toEqual(['1 wall added', '2 doors added']);
   expect(out.key).toBe('CTRL+Z');
+});
+
+test('the real voice runs in a worker, and a voice that cannot load says so and spends nothing', async ({ page, context }) => {
+  test.setTimeout(60000);
+  await context.route(/huggingface\.co|hf\.co|cdn\.jsdelivr\.net/, route => route.abort());
+  await drawAWall(page);
+  await page.evaluate(() => window.DraftBuildVideo.setCapture(async () => {
+    const c = document.createElement('canvas'); c.getContext('2d').fillRect(0, 0, 9, 9); return c.captureStream(10);
+  }));
+  const before = await balance(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect(page.locator('[data-bv-say]')).toContainText('did not work on this computer', { timeout: 40000 });
+  await expect(page.locator('[data-bv-say]')).toContainText('Nothing was spent');
+  expect(await balance(page)).toBe(before);
+  await expect(page.locator('#build-video-stage-wrap')).toHaveCount(0);
+});
+
+test('CANCEL while the voice is being made stops it, and nothing is spent', async ({ page }) => {
+  await drawAWall(page);
+  await page.evaluate(() => {
+    window.DraftBuildVideo.setCapture(async () => { throw new Error('should not film'); });
+    window.DraftBuildVideo.setVoice({
+      prepare: async () => {},
+      say: () => new Promise(r => setTimeout(() => r({ audio: new Float32Array(10), sampling_rate: 24000 }), 400)),
+    });
+  });
+  const before = await balance(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect(page.locator('[data-bv-say]')).toContainText(/Making the voice… \d+ of \d+, about .* left/, { timeout: 10000 });
+  await page.locator('[data-bv-cancel]').click();
+  await expect(page.locator('[data-bv-say]')).toHaveText('Stopped. Nothing was spent.');
+  await expect(page.locator('[data-build-video-card]')).toBeVisible();
+  expect(await balance(page)).toBe(before);
 });

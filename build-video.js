@@ -167,25 +167,62 @@
 
   // ── the voice ─────────────────────────────────────────────────────────────
   // engine: { prepare(onProgress), say(text) -> { audio: Float32Array, sampling_rate } }
-  const KOKORO_URL = new URL('./vendor/kokoro-js-1.2.1/kokoro.web.js', document.baseURI).href;
-  const KOKORO_MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
-  const KOKORO_VOICE = 'am_michael';
-  let kokoro = null;
+  // IN A WORKER (build-video-voice-worker.js), not on the page: on the page
+  // each line froze everything until it was made (jb's "still on 1 of 35").
+  const WORKER_URL = new URL('./build-video-voice-worker.js', document.baseURI).href;
+  const LINE_LIMIT_MS = 180000;     // a line that takes longer than this has stuck
+  let kokoro = null;                // { worker, device }
+  let sayId = 0;
+  const waiting = new Map();
   const kokoroEngine = {
     async prepare(onProgress) {
       if (kokoro) return;
-      const { KokoroTTS } = await import(KOKORO_URL);
-      kokoro = await KokoroTTS.from_pretrained(KOKORO_MODEL, {
-        dtype: 'q8',
-        device: 'wasm',
-        progress_callback: p => {
-          if (p && p.status === 'progress' && Number.isFinite(p.progress)) onProgress && onProgress(p.progress / 100);
-        },
+      const worker = new Worker(WORKER_URL, { type: 'module' });
+      const files = new Map();
+      await new Promise((resolve, reject) => {
+        worker.onerror = e => reject(new Error(e.message || 'the voice could not start'));
+        worker.onmessage = ({ data }) => {
+          if (data.type === 'progress') {
+            files.set(data.file, data);
+            let loaded = 0;
+            let total = 0;
+            files.forEach(f => { loaded += f.loaded; total += f.total; });
+            if (onProgress) onProgress(loaded, total);
+          } else if (data.type === 'loaded') {
+            kokoro = { worker, device: data.device };
+            resolve();
+          } else if (data.type === 'error') {
+            reject(new Error(data.message));
+          }
+        };
+        worker.postMessage({ type: 'load', device: 'auto', dtype: 'q8' });
       });
+      worker.onmessage = ({ data }) => {
+        const pending = waiting.get(data.id);
+        if (!pending) return;
+        waiting.delete(data.id);
+        clearTimeout(pending.timer);
+        if (data.type === 'said') pending.resolve({ audio: data.audio, sampling_rate: data.rate });
+        else pending.reject(new Error(data.message || 'the voice failed'));
+      };
+      worker.onerror = e => {
+        waiting.forEach(p => p.reject(new Error(e.message || 'the voice stopped')));
+        waiting.clear();
+      };
     },
-    async say(text) {
-      const out = await kokoro.generate(text, { voice: KOKORO_VOICE });
-      return { audio: out.audio, sampling_rate: out.sampling_rate };
+    say(text) {
+      const id = ++sayId;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiting.delete(id);
+          // A STUCK VOICE IS THROWN AWAY, so the next try starts clean.
+          try { kokoro.worker.terminate(); } catch { /* gone */ }
+          kokoro = null;
+          reject(new Error('one line took over 3 minutes to make'));
+        }, LINE_LIMIT_MS);
+        waiting.set(id, { resolve, reject, timer });
+        kokoro.worker.postMessage({ type: 'say', id, text });
+      });
     },
   };
   let voiceEngine = kokoroEngine;
@@ -229,6 +266,7 @@
 #build-video-card button{cursor:pointer}
 #build-video-card [data-bv-say]{min-height:1.4em;color:#ffd36b}
 #build-video-card label{margin-right:12px}
+#build-video-card .bv-note{margin:6px 0 0;color:#aab;font-size:12px}
 #build-video-stage-wrap{position:fixed;inset:0;z-index:4100;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #build-video-stage{position:relative;width:${STAGE_W}px;height:${STAGE_H}px;transform-origin:center center;overflow:hidden;background:#111}
 #build-video-stage iframe{position:absolute;inset:0;width:${STAGE_W}px;height:${STAGE_H}px;border:0;pointer-events:none}
@@ -259,6 +297,9 @@
       <label><input type="radio" name="bv-voice" value="voice" checked /> BUILT-IN VOICE</label>
       <label><input type="radio" name="bv-voice" value="none" /> WORDS ONLY</label>
     </div>
+    <!-- THE WAIT, SAID BEFORE IT IS CHOSEN (jb, 5 Dec 2026: "tell them if
+         they choose audio it will take long time / vs just captions"). -->
+    <p class="bv-note" data-bv-voice-note></p>
     <p data-bv-toll style="margin-top:12px"></p>
     <p data-bv-say></p>
     <div class="bv-row">
@@ -296,7 +337,51 @@
       steps = parsed.events.filter(e => e.e === 'pd' || e.e === 'kd' || e.e === 'ch').length;
     } catch { steps = 0; }
     p.textContent = `${chosen.from}: ${steps} presses.`;
+    paintVoiceNote();
   };
+
+  // HOW LONG THE VOICE TAKES: every line is made before filming, one at a
+  // time, in this browser, so a long build is a long wait. Counted from the
+  // recording in hand; about 3 seconds a line on an ordinary computer.
+  const SECONDS_A_LINE = 3;
+  const paintVoiceNote = () => {
+    const note = $('[data-bv-voice-note]');
+    if (!note) return;
+    let lines = 0;
+    let events = [];
+    try {
+      events = chosen ? playable(window.DraftBuildRecorder.parseRecording(chosen.text).events) : [];
+      lines = linesOf(events).length;
+    } catch { lines = 0; }
+    const making = lines * (measuredSecondsALine || SECONDS_A_LINE);
+    note.textContent = `About how long: the video itself runs about ${clock(videoSeconds(events, true))} with the voice, `
+      + `${clock(videoSeconds(events, false))} with words only. `
+      + `BUILT-IN VOICE also takes about ${clock(making)} to make its ${lines} spoken lines before filming starts`
+      + `${kokoro ? '' : ', plus a 90 MB download the first time'}. `
+      + 'WORDS ONLY starts right away, with captions on screen and no sound.';
+  };
+  // THE FILM'S LENGTH, guessed from the recording: every gap as the replay
+  // will cut it, the two title cards, and a beat for each caption (a spoken
+  // line runs about 1.5 s; a caption alone holds CAPTION_MS).
+  const videoSeconds = (events, voice) => {
+    let ms = TITLE_MS * 2 + 800;
+    events.forEach(ev => {
+      ms += gapFor(ev);
+      if (pressLine(ev) || ev.e === 'cp' || ev.e === 'f') ms += voice ? 1500 : CAPTION_MS;
+    });
+    // ABOUT ONE STEP IN FOUR ADDS SOMETHING, and that is said too.
+    const presses = events.filter(ev => ev.e === 'pu' || ev.e === 'kd' || ev.e === 'ch').length;
+    ms += (presses / 4) * (voice ? 1200 : 500);
+    return Math.round(ms / 1000);
+  };
+  const clock = seconds => {
+    const s = Math.max(1, Math.round(seconds));
+    if (s < 60) return `${s} seconds`;
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return r ? `${m} min ${r} s` : `${m} min`;
+  };
+  let measuredSecondsALine = 0;
 
   const useThisBrowser = async () => {
     const R = window.DraftBuildRecorder;
@@ -340,7 +425,12 @@
     paintToll();
     await useThisBrowser();
   };
-  const closeCard = () => { if (card) card.hidden = true; };
+  let cancelled = false;
+  // CANCEL WHILE THE VOICE IS BEING MADE stops it there; the card stays up.
+  const closeCard = () => {
+    if (busy) { cancelled = true; return; }
+    if (card) card.hidden = true;
+  };
 
   const mount = () => {
     if (card) return;
@@ -462,15 +552,26 @@
     let audio = null;
     if (withVoice) {
       say('Getting the voice ready… (the first time, this downloads about 90 MB)');
+      cancelled = false;
       try {
-        await voiceEngine.prepare(p => say(`Getting the voice ready… ${Math.round(p * 100)}%`));
+        await voiceEngine.prepare((loaded, total) => say(total
+          ? `Downloading the voice… ${Math.round(loaded / 1048576)} of ${Math.round(total / 1048576)} MB`
+          : 'Getting the voice ready…'));
+        // THE TIME LEFT, from the lines already made on this computer.
+        const began = performance.now();
         for (let i = 0; i < lines.length; i += 1) {
-          say(`Making the voice… ${i + 1} of ${lines.length}`);
+          const each = i ? (performance.now() - began) / 1000 / i : 0;
+          if (each) measuredSecondsALine = each;
+          if (cancelled) throw new Error('cancelled');
+          say(`Making the voice… ${i + 1} of ${lines.length}${each ? `, about ${clock(each * (lines.length - i))} left` : ''}`
+            + '. CANCEL stops it; nothing is spent until filming starts.');
           clips.set(lines[i], await voiceEngine.say(lines[i]));
         }
       } catch (error) {
         busy = false;
-        say(`The voice could not load (${error && error.message || error}). Nothing was spent. Try WORDS ONLY, or try again when online.`);
+        if (cancelled) { say('Stopped. Nothing was spent.'); return; }
+        say(`The voice did not work on this computer (${error && error.message || error}). Nothing was spent. `
+          + 'WORDS ONLY makes the video with captions and no sound.');
         return;
       }
     }
@@ -523,7 +624,7 @@
       say('Not enough bones.');
       return;
     }
-    closeCard();
+    card.hidden = true;
     try { Object.keys(localStorage).forEach(k => { saved[k] = localStorage.getItem(k); }); } catch { /* none */ }
 
     // SOUND: the voice clips play into the film and out of the speakers.
