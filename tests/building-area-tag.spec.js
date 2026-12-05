@@ -160,3 +160,48 @@ test('the file keeps the stamp and JUSTIFY, and the sheet painter prints the sam
     { label: 'MAIN FL', src: 'floor', levelId: 3 }, { label: 'TOTAL', src: 'total', text: '1515' }, { label: '', src: 'typed' }] });
   expect(out.cells).toEqual(['MAIN FL|600 SQ FT', 'TOTAL|1,515 SQ FT', '|—']);
 });
+
+// NO DECKS (jb, 4 Dec 2026: "it doesn't count the decks right" -- "make sure
+// they don't get counted"). A floor typed DECK, and an untyped floor standing
+// out past the walls (which every page draws as a deck), add nothing to a
+// floor row, the TOTAL, or the REAL ESTATE FLOOR AREAS box.
+test('decks are left out of the floor rows and the TOTAL, typed DECK or drawn out past the walls', async ({ page }) => {
+  const saved = drawing();
+  const W = (id, a, b) => ({ id, levelId: MAIN, view: 'plan', wallType: 'stud_2x6', refLine: 'center', baseHeight: 0, topHeight: 9,
+    start: { x: a[0], y: 0, z: a[1] }, end: { x: b[0], y: 0, z: b[1] } });
+  saved.walls = [W('n', [0, 0], [30, 0]), W('e', [30, 0], [30, 20]), W('s', [30, 20], [0, 20]), W('w', [0, 20], [0, 0])];
+  const y0 = p => ({ ...p, y: 0 });
+  // A typed DECK across the back, and an untyped porch floor off the side.
+  saved.floors.push({ id: 'deck1', levelId: MAIN, view: 'plan', deck: true, points: rect(0, 20, 12, 30).map(y0) });
+  saved.floors.push({ id: 'porch', levelId: MAIN, view: 'plan', points: rect(30, 4, 38, 12).map(y0) });
+  await open(page, saved);
+  const tag = await placeAt(page, 40, 10);
+  expect(await cellsOf(page, tag.id)).toEqual(['MAIN FL 600 SQ FT', '2ND FL 400 SQ FT', 'TOTAL AREA 1,000 SQ FT']);
+});
+
+// THE L (jb, 4 Dec 2026): "1st row 1st colum : 2nd FL, 2nd row 1st colum,
+// MAIN FL, 2nd col. TOTAL AREA".
+test('L SHAPE: 2ND FL over MAIN FL on the left, TOTAL AREA beside MAIN FL', async ({ page }) => {
+  await open(page);
+  const tag = await placeAt(page, 40, 10);
+  await page.locator('[data-area-tag-arrange="l"]').click();
+  const at = await page.evaluate(i => {
+    const t = drawing.roomTags.find(x => x.id === i);
+    const m = window.DraftRender2D.roomTagBox2D && (() => {
+      const R = window.DraftRender2D;
+      // The painted cells, read back by drawing into a stand-in.
+      const seen = [];
+      const fake = new Proxy(ctx, { get: (o, k) => (k === 'fillText' ? (s, x, y) => seen.push([s, Math.round(x), Math.round(y)])
+        : (typeof o[k] === 'function' ? o[k].bind(o) : o[k])), set: (o, k, v) => { o[k] = v; return true; } });
+      R.drawRoomTag2D(fake, toS, t, { pxPerFt: view.scale }, roomTagEnv());
+      return seen;
+    })();
+    return m;
+  }, tag.id);
+  const pos = name => at.find(([s]) => s === name);
+  const [, x2, y2] = pos('2ND FL'), [, xm, ym] = pos('MAIN FL'), [, xt, yt] = pos('TOTAL AREA');
+  expect(Math.abs(x2 - xm), '2ND FL and MAIN FL share the left column').toBeLessThan(2);
+  expect(y2, '2ND FL above MAIN FL').toBeLessThan(ym);
+  expect(Math.abs(yt - ym), 'TOTAL on MAIN FL\'s line').toBeLessThan(2);
+  expect(xt, 'TOTAL to the right').toBeGreaterThan(xm + 20);
+});
