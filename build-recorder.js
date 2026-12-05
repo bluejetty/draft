@@ -81,6 +81,9 @@
   const labelOf = el => {
     if (!el || el.nodeType !== 1) return '';
     const host = el.closest(PRESSABLE) || el;
+    // A TOOL KEY says its name, not its letter and its name run together.
+    const named = host.querySelector && host.querySelector('[data-tool-name]');
+    if (named && clip(named.textContent)) return clip(named.textContent);
     const own = host.tagName === 'INPUT' || host.tagName === 'TEXTAREA' || host.tagName === 'SELECT' ? '' : host.textContent;
     return clip(own) || clip(host.getAttribute('aria-label')) || clip(host.getAttribute('title'))
       || clip(host.getAttribute('placeholder')) || clip(host.getAttribute('name')) || '';
@@ -267,7 +270,7 @@
   };
 
   const sessionEvent = () => ({
-    e: 's', at: new Date().toISOString(), b: buildId(),
+    e: 's', at: new Date().toISOString(), b: buildId(), q: location.search,
     w: Math.round(window.innerWidth), h: Math.round(window.innerHeight),
   });
 

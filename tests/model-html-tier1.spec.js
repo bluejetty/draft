@@ -321,6 +321,8 @@ test.describe('MODEL.html tier 1', () => {
       // THE BUILD RECORDING (jb, 5 Dec 2026): always on, every press kept for
       // MAKE VIDEO, saved in SAVE AS ZIP. Listens; paints nothing.
       './build-recorder.js',
+      // MAKE VIDEO (jb, 5 Dec 2026): replays that recording in a frame and films it.
+      './build-video.js',
       './wall-types.js',
       // NO PATTERN MODULES HERE, AND THE REASON IS WORTH KEEPING. They were
       // added with the EXT. FINISH pane on 27 Sep under the claim that they
