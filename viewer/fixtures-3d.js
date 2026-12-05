@@ -112,7 +112,7 @@
       const n0 = out.length;
       floorOf.current = level.floorTop;
       try { one(fx, wallGeo, level); } catch (e) { out.length = n0; return; }
-      for (let i = n0; i < out.length; i += 1) out[i].group = `L${level.id}`;
+      for (let i = n0; i < out.length; i += 1) out[i].group = level.group || `L${level.id}`;
       if (out.length > n0) counts.fixtures += 1;
     });
 

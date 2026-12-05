@@ -2023,7 +2023,15 @@
     if (!PRINT && window.DraftFixtures3D) {
       const n0 = faces.length;
       try {
-        window.DraftFixtures3D.build({ saved, env, levelById, out: faces, prism, holedSlab, facing, counts });
+        // THE BASEMENT'S FIXTURES TOO (jb, 5 Dec 2026: "in 3D the cabinets
+        // and fixtures aren't showing"). Fixtures drawn on FOUNDATION
+        // (level 1) stand on the slab, with the foundation's group, as its
+        // tile floors do; the storeys above are stack.floors only.
+        const fixtureLevels = { ...levelById };
+        if (!fixtureLevels[1] && fdn && Number.isFinite(fdn.slabTop)) {
+          fixtureLevels[1] = { id: 1, group: 'fdn', floorTop: fdn.slabTop, wallTop: fdn.wallTop };
+        }
+        window.DraftFixtures3D.build({ saved, env, levelById: fixtureLevels, out: faces, prism, holedSlab, facing, counts });
       } catch (e) { faces.length = n0; counts.fixtures = 0; }
     }
 
