@@ -433,7 +433,10 @@
     // Nothing is on the screen yet here -- boot has not adopted anything --
     // so there is nothing to lose and nothing to ask about.
     if (wantsBlank && !newForProject) {
-      if (await adoptAndShow(blankDrawingFile())) await claimAndKeepLease();
+      if (await adoptAndShow(blankDrawingFile())) {
+        recordFresh('new');
+        await claimAndKeepLease();
+      }
       return;
     }
     if (!file) {
@@ -445,7 +448,10 @@
       // A FIRST VISIT IS STILL A DRAWING TO EDIT. Without the lease SAVE
       // stays dead on a brand-new page with nothing stored, so the very first
       // house a drafter draws could not be kept.
-      if (await adoptAndShow(blankDrawingFile())) await claimAndKeepLease();
+      if (await adoptAndShow(blankDrawingFile())) {
+        recordFresh('first-open');
+        await claimAndKeepLease();
+      }
       return;
     }
 
@@ -743,7 +749,37 @@
       lease: { scope: LEASE_SCOPE, holderId: holderId(), generation: leaseGeneration },
     });
     markSaved();
+    // THE BUILD RECORDING hears every save, so the next load can tell this
+    // drawing from one another page changed (build-recorder.js).
+    try { window.DraftBuildRecorder?.noteSaved(contents); } catch { /* recording is an extra */ }
     return contents;
+  };
+
+  // ── THE BUILD RECORDING (jb, 5 Dec 2026), always on ──────────────────
+  // build-recorder.js keeps every press made on this page, for MAKE VIDEO.
+  // A different house on screen is a different recording: NEW, OPEN and the
+  // presses that start a house in a fresh file begin one here, on the
+  // drawing as SAVE would write it. A zip that carried a recording (OPEN of
+  // a SAVE AS ZIP) carries it on instead.
+  let zipRecordingInHand = null;
+  const recordFresh = why => {
+    const R = window.DraftBuildRecorder;
+    zipRecordingInHand = null;
+    if (!R || !drawing) return;
+    try {
+      R.begin(JSON.stringify(serializeDrawing({ trim: false })), why).catch(() => {});
+    } catch (error) {
+      console.warn('MODEL: the build recording could not start:', error);
+    }
+  };
+  const recordOpened = why => {
+    const R = window.DraftBuildRecorder;
+    const carried = zipRecordingInHand;
+    zipRecordingInHand = null;
+    if (!R || !drawing) return;
+    if (!carried) { recordFresh(why); return; }
+    const text = JSON.stringify(serializeDrawing({ trim: false }));
+    R.adopt(carried, text).then(ok => { if (!ok) recordFresh(why); }).catch(() => recordFresh(why));
   };
 
   // ── THE UNDERLAY PICTURES RIDE IN THE .draft (Movie, 25 Oct) ─────────
@@ -817,6 +853,9 @@
         ? window.SharedFileStore.loadNamedFile(u.id, 'underlays') : null,
       standards: window.DraftProfileManager?.getActive('standards') || null,
       notes: (() => { try { return notepadAsText(); } catch { return ''; } })(),
+      recording: await (async () => {
+        try { return (await window.DraftBuildRecorder?.exportText()) || null; } catch { return null; }
+      })(),
     });
     return Z.writeZip(entries);
   };
@@ -825,6 +864,7 @@
   const openZipBundle = async file => {
     const Z = window.DraftZipBundle;
     let bundle;
+    zipRecordingInHand = null;
     try {
       bundle = await Z.readBundle(file);
     } catch (error) {
@@ -841,6 +881,7 @@
     } catch (error) {
       console.warn('MODEL: the zip\'s logo could not be restored:', error);
     }
+    zipRecordingInHand = bundle.recording || null;
     return bundle.drawingFile;
   };
 
@@ -1360,6 +1401,7 @@
     const clear = async () => {
       if (!(await adoptAndShow(blankDrawingFile(keep || {})))) return;
       await save();
+      recordFresh('new');
       if (then) { then(); return; }
       // AND THE HOUSE PICKER COMES UP ON THE BLANK (Movie, 5 Oct): "once the
       // sheet is blank, please bring up the screen for creating a new house".
@@ -1411,6 +1453,7 @@
     async () => {
       if (!(await adoptAndShow(blankDrawingFile()))) return;
       stampBuildType();
+      recordFresh('new');
       fireOrder();
     });
 
@@ -1487,6 +1530,7 @@
       async () => {
         if (!(await adoptAndShow(blankKeepingProject(drawing)))) return;
         stampBuildType();
+        recordFresh('new');
         go();
       });
   };
@@ -1541,6 +1585,7 @@
       const zipped = file && (await window.DraftZipBundle?.looksLikeZip(file)) ? await openZipBundle(file) : file;
       const opened = await openLocked(zipped);
       if (opened && (await adoptAndShow(await unpackUnderlayFiles(opened)))) {
+        recordOpened('open');
         setRail('right', true);
         sayLockedChoices();
       }
@@ -2146,7 +2191,30 @@
     inspectTraceFile(file);
   };
 
+  // THE RECORDER LISTENS FROM HERE ON; it records only while this tab holds
+  // the drawing's edit lease, so a second tab never interleaves its presses.
+  try {
+    window.DraftBuildRecorder?.attach({
+      canvas,
+      toWorld,
+      getView: () => view,
+      canRecord: () => { try { return !!drawing && holdsLease(); } catch { return false; } },
+    });
+  } catch (error) {
+    console.warn('MODEL: the build recorder did not attach:', error);
+  }
   boot().then(() => {
+    // CARRY ON WITH THIS BROWSER'S RECORDING (or start one), measured against
+    // the drawing in the store: one MODEL did not save last is taken in as a
+    // checkpoint. A start above (NEW, a first blank) has already won.
+    if (window.DraftBuildRecorder && drawing) {
+      window.SharedFileStore.loadSharedFileAt(BUCKET)
+        .then(at => (at && at.file ? at.file.text() : null))
+        .catch(() => null)
+        .then(text => window.DraftBuildRecorder.resume(text != null ? text
+          : JSON.stringify(serializeDrawing({ trim: false }))))
+        .catch(error => console.warn('MODEL: the build recording did not resume:', error));
+    }
     // THE TYPE THE FILE CARRIES IS STILL THE ORDER (jb, 13 Nov 2026): a trip
     // to PROJECT, or a reload, no longer forgets the tile that was pressed --
     // and the house drawn before it is still the house in hand. Before the

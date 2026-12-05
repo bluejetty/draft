@@ -36,6 +36,7 @@
     if (!drawn) { begin(); return; }
     askToSave(`This plan already has a drawing. Save it, then start a new ${suiteLabel(kind)}?`, async () => {
       if (!(await adoptAndShow(blankDrawingFile(projectNumbersOf(drawing))))) return;
+      recordFresh('new');
       begin();
     });
   };

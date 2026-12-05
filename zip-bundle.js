@@ -17,6 +17,9 @@
 //   logos/<name>.draft.standards  this office's standards, logos and all
 //   notes/<name> NOTES.txt  every page of the NOTES pad with something on it
 //   details/                ready for the DETAILS library
+//   recording/<name> BUILD.rdrec  the build recording (jb, 5 Dec 2026): every
+//                           press made drawing the house, for MAKE VIDEO
+//                           (build-recorder.js); OPEN carries it on
 (function () {
   'use strict';
 
@@ -220,10 +223,10 @@
   // drawingText: the .draft exactly as SAVE AS writes it (underlays packed).
   // underlayFile(u) -> Promise<Blob|null>, standards: the active standards
   // package or null, notes: the pad as text.
-  const bundleEntries = async ({ baseName, drawingText, drawing, underlayFile, standards, notes }) => {
+  const bundleEntries = async ({ baseName, drawingText, drawing, underlayFile, standards, notes, recording }) => {
     const base = safeName(baseName, 'DRAWING');
     const entries = [{ name: `${base}.draft`, data: drawingText }];
-    const report = { holograms: 0, underlays: 0, logos: 0, notes: false };
+    const report = { holograms: 0, underlays: 0, logos: 0, notes: false, recording: false };
 
     const holoNames = uniqueIn(new Set());
     hologramFiles(drawing).forEach(file => {
@@ -260,6 +263,12 @@
       entries.push({ name: `notes/${base} NOTES.txt`, data: String(notes) });
       report.notes = true;
     }
+    // THE BUILD RECORDING, a file of its own (jb, 5 Dec 2026: "save to file
+    // that is seperate but would be in the zip file").
+    if (recording && String(recording).trim()) {
+      entries.push({ name: `recording/${base} BUILD.rdrec`, data: String(recording) });
+      report.recording = true;
+    }
     entries.push({ name: 'details/', data: '' });
     return { entries, report };
   };
@@ -277,9 +286,11 @@
     if (standardsFile) {
       try { standards = JSON.parse(decoder.decode(standardsFile.bytes)); } catch { standards = null; }
     }
+    const recordingFile = files.find(f => /\.rdrec$/i.test(f.name));
     return {
       drawingFile: new File([main.bytes], main.name.split('/').pop(), { type: 'application/json' }),
       standards,
+      recording: recordingFile ? decoder.decode(recordingFile.bytes) : null,
       names: files.map(f => f.name),
     };
   };
