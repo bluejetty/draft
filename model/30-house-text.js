@@ -28,12 +28,109 @@
   const errorBox = document.querySelector('[data-house-text-errors]');
   if (!saveBtn || !buildBtn || !errorBox) return;
 
-  const showErrors = list => {
+  const tagsBtn = document.querySelector('[data-house-text-tags]');
+
+  // ── WALL NUMBERS ON THE PLAN (jb, 5 Dec 2026: "sure") ───────────────────
+  //
+  // Each wall's name as HOUSE TO TEXT writes it -- 1, 2 ... round the
+  // outline, A1, B1 ... inside -- so a line of the text can be found on the
+  // plan. A mistake BUILD FROM TEXT lists lights the walls its line names in
+  // red, and turns the numbers on to show them.
+  let tagsOn = false;
+  let red = new Set();
+  let tagCache = { key: null, tags: [] };
+  // Own colours, not the skin's: the NIGHT skin's accent is already red.
+  const TAG_RED = '#d32f2f';
+  const TAG_BLUE = '#2b6cb0';
+  const tagKey = () => {
+    if (!drawing) return 'none';
+    let sum = 0;
+    (drawing.walls || []).forEach(w => { if (w.start && w.end) sum += w.start.x * 3 + w.start.z * 5 + w.end.x * 7 + w.end.z * 11 + Number(w.levelId); });
+    (drawing.outlines || []).forEach(o => (o.points || []).forEach(p => { sum += p.x * 13 + p.z * 17; }));
+    return `${(drawing.walls || []).length}:${(drawing.outlines || []).length}:${Number(drawing.planTurn) || 0}:${sum.toFixed(4)}`;
+  };
+  const tagsNow = () => {
+    const key = tagKey();
+    if (tagCache.key !== key) {
+      let tags = [];
+      try { const read = HT().fromDrawing(drawing); tags = read.ok ? read.tags : []; } catch (err) { tags = []; }
+      tagCache = { key, tags };
+    }
+    return tagCache.tags;
+  };
+  const paintTags = () => {
+    if (!tagsOn || !drawing) return;
+    const level = Number(activeLevelId());
+    const tags = tagsNow().filter(t => (t.outside ? (level === MAIN_FL || level === UPPER_FL || level === 1) && t.level === (level === UPPER_FL ? UPPER_FL : MAIN_FL) : t.level === level));
+    if (!tags.length) return;
+    ctx.save();
+    ctx.font = '600 11px "Barlow Condensed", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    tags.forEach(t => {
+      const s = toS(t.at);
+      const x = s.x + (t.out ? t.out.x * 16 : 0), y = s.y + (t.out ? t.out.z * 16 : 0);
+      const lit = red.has(`${t.level}:${t.name}`);
+      const w = Math.max(18, ctx.measureText(t.name).width + 8);
+      const h = lit ? 9 : 8;
+      const ww = lit ? w + 4 : w;
+      ctx.fillStyle = lit ? TAG_RED : TAG_BLUE;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x - ww / 2, y - h, ww, h * 2, 4); else ctx.rect(x - ww / 2, y - h, ww, h * 2);
+      ctx.fill();
+      if (lit) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke(); }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(t.name, x, y + 0.5);
+    });
+    ctx.restore();
+  };
+  const setTags = on => {
+    tagsOn = on;
+    if (tagsBtn) tagsBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    paint();
+  };
+  if (tagsBtn) tagsBtn.addEventListener('click', () => setTags(!tagsOn));
+  // THE WALLS A LINE OF THE TEXT NAMES: an outline row is its own wall;
+  // WALL n, WALL A2, OFF A3 and ON 2 4 name others; an inside row is its
+  // own name too. Walls on a 2ND FL line are the 2ND FL's.
+  const SECT = ['OUTLINE', 'HEIGHTS', 'ROOF', 'DOORS', 'WINDOWS', 'INSIDE WALLS', 'FREE WALLS'];
+  const wallsNamedBy = (text, lineNos) => {
+    const lit = new Set();
+    const want = new Set(lineNos);
+    let section = null, row = 0;
+    String(text || '').replace(/\r/g, '').split('\n').forEach((raw, i) => {
+      const line = raw.replace(/\([^)]*\)/g, ' ').replace(/#.*$/, '').replace(/\s+/g, ' ').trim();
+      const up = line.toUpperCase();
+      if (SECT.includes(up)) { section = up; return; }
+      if (!line) return;
+      if (section === 'OUTLINE') row += 1;
+      if (!want.has(i + 1)) return;
+      const level = /^2ND\b/.test(up) ? UPPER_FL : MAIN_FL;
+      const both = n => { lit.add(`${MAIN_FL}:${n}`); lit.add(`${UPPER_FL}:${n}`); };
+      const name = n => (/^\d+$/.test(n) ? both(n) : lit.add(`${level}:${n.split('.')[0]}`));
+      if (section === 'OUTLINE') { both(String(row)); return; }
+      if (section === 'INSIDE WALLS' || section === 'FREE WALLS') {
+        const own = up.replace(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/, '').match(/^([A-Z]\d+)\b/);
+        if (own) lit.add(`${level}:${own[1]}`);
+      }
+      (up.match(/\bWALL\s+(\d+|[A-Z]\d+(?:\.\d+)?)/g) || []).forEach(m => name(m.replace(/^WALL\s+/, '')));
+      (up.match(/\bOFF\s+([A-Z]\d+)/g) || []).forEach(m => name(m.replace(/^OFF\s+/, '')));
+      const on = up.match(/\bON\s+([\d\s,&]+)$/);
+      if (on) on[1].split(/[\s,&]+/).filter(Boolean).forEach(n => both(n));
+    });
+    return lit;
+  };
+
+  const showErrors = (list, text) => {
     errorBox.textContent = '';
-    if (!list || !list.length) { errorBox.hidden = true; return; }
+    red = new Set();
+    if (!list || !list.length) { errorBox.hidden = true; if (tagsOn) paint(); return; }
+    red = wallsNamedBy(text, list.map(e => e.line).filter(Boolean));
+    const shown = red.size && tagsNow().some(t => red.has(`${t.level}:${t.name}`));
+    if (shown && !tagsOn) setTags(true); else paint();
     const head = document.createElement('div');
     head.className = 'np-house-errors-head';
-    head.textContent = `BUILD FROM TEXT: ${list.length} MISTAKE${list.length === 1 ? '' : 'S'}, NOTHING BUILT`;
+    head.textContent = `BUILD FROM TEXT: ${list.length} MISTAKE${list.length === 1 ? '' : 'S'}, NOTHING BUILT${shown ? ' -- THE WALLS THEY NAME ARE RED ON THE PLAN' : ''}`;
     errorBox.append(head);
     list.slice(0, 12).forEach(e => {
       const row = document.createElement('div');
@@ -266,7 +363,7 @@
 
   buildBtn.addEventListener('click', () => {
     const parsed = HT().parse(notesPages[notesPage] || '');
-    showErrors(parsed.ok ? null : parsed.errors);
+    showErrors(parsed.ok ? null : parsed.errors, notesPages[notesPage] || '');
     if (!parsed.ok) {
       sayOnStrip(`BUILD FROM TEXT: ${parsed.errors.length} mistake${parsed.errors.length === 1 ? '' : 's'} in the text, nothing built. The list is under the pad.`);
       return;
@@ -282,10 +379,11 @@
     const notes = padShowing === 'notes';
     saveBtn.hidden = !notes;
     buildBtn.hidden = !notes;
+    if (tagsBtn) tagsBtn.hidden = !notes;
     if (!notes) errorBox.hidden = true;
   };
   document.querySelectorAll('[data-pad-tab]').forEach(b => b.addEventListener('click', sync));
   sync();
 
-  window.ModelHouseText = Object.freeze({ showErrors });
+  window.ModelHouseText = Object.freeze({ showErrors, paintTags, setTags, wallsNamedBy, tagsNow });
 })();

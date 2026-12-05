@@ -236,6 +236,44 @@ DOORS`).replace('AT 20\'-0"\n', 'AT 20\'-0"\nINT 30" X 80"  WALL A1  AT 3\'-0"\n
   }
 });
 
+test('WALL NUMBERS tags each wall on the plan as the text names it, and a mistake lights the walls its line names in red', async ({ page }) => {
+  // jb, 5 Dec 2026: "sure" -- to the wall-number tags and the red mistakes.
+  await open(page);
+  const text = BUNGALOW.replace('\nDOORS', `
+INSIDE WALLS
+A1  WALL 1  AT 16'-0"  W 12'-0"
+FREE WALLS
+B1  OFF A1  AT 6'-0"  N 7'-0"
+
+DOORS`);
+  await buildFromText(page, text);
+  await expect(strip(page)).toContainText('built', { timeout: 10000 });
+  const key = page.locator('[data-house-text-tags]');
+  await expect(key).toBeVisible();
+  await expect(key).toHaveAttribute('aria-pressed', 'false');
+  await key.click();
+  await expect(key).toHaveAttribute('aria-pressed', 'true');
+  const names = await page.evaluate(() => window.ModelHouseText.tagsNow().filter(t => t.level === 3).map(t => t.name).join(' '));
+  expect(names).toBe('1 2 3 4 A1 B1');
+  // A1's tag sits on A1: halfway along its 12 ft from the inside face.
+  const a1 = await page.evaluate(() => window.ModelHouseText.tagsNow().find(t => t.name === 'A1').at);
+  expect(round(a1.z)).toBe(round(16 + 1.75 / 12));
+  // The tags are ink on the plan: the canvas changes when they go off.
+  const shot = () => page.locator('canvas#plan, #plan canvas, canvas').first().screenshot();
+  const on = await shot();
+  await key.click();
+  await expect(key).toHaveAttribute('aria-pressed', 'false');
+  expect(Buffer.compare(on, await shot())).not.toBe(0);
+  // A MISTAKE NAMING WALL 3 AND B1 lights them red, numbers on.
+  const bad = text.replace('WALL 3  AT 12\'-0"', 'WALL 3  AT 39\'-0"').replace('B1  OFF A1  AT 6\'-0"', 'B1  OFF A1  AT 13\'-0"');
+  await page.locator('[data-notes-text]').fill(bad);
+  await page.locator('[data-house-text-build]').click();
+  await expect(errors(page)).toContainText('THE WALLS THEY NAME ARE RED ON THE PLAN');
+  await expect(key).toHaveAttribute('aria-pressed', 'true');
+  const lit = await page.evaluate(t => [...window.ModelHouseText.wallsNamedBy(t, window.DraftHouseText.parse(t).errors.map(e => e.line))].sort().join(' '), bad);
+  expect(lit).toBe('3:3 3:A1 3:B1 5:3');
+});
+
 test('a text with mistakes builds nothing and lists each mistake by its line under the pad', async ({ page }) => {
   await open(page);
   const bad = BUNGALOW.replace(' 4  E  28\'-0"', ' 4  E  27\'-0"').replace('WALL 3', 'WALL 9').replace('PITCH 6/12', 'PITCH steep');

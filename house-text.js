@@ -1192,7 +1192,20 @@ if (!window.DraftHouseText) {
       count((drawing?.beams || []).length, 'beam', 'beams'),
       count((drawing?.columns || []).length, 'column', 'columns'),
     ].filter(Boolean);
-    return { ok: true, house };
+    // WHERE EACH WALL'S NAME GOES ON THE PLAN (the NOTES pad's WALL NUMBERS
+    // key): an outline wall's number at its middle, just outside; an inside
+    // wall's name at the middle of its first leg.
+    const tags = [];
+    legs.forEach((leg, i) => {
+      const f = legFrame(legs, i);
+      const mid = { x: (leg.from.x + leg.to.x) / 2, z: (leg.from.z + leg.to.z) / 2 };
+      levels.forEach(level => tags.push({ level, name: String(i + 1), at: mid, out: { x: -f.n.x, z: -f.n.z }, outside: true }));
+    });
+    runsBy.forEach((named, level) => named.forEach(r => {
+      const a = r.pts[0], b = r.pts[1];
+      tags.push({ level, name: r.name, at: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, out: null, outside: false });
+    }));
+    return { ok: true, house, tags };
   };
 
   // ── WHAT THE BUILD NEEDS ───────────────────────────────────────────────
