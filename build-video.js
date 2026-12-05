@@ -1034,6 +1034,7 @@
 
     let typing = null;
     let lastLine = '';
+    let lastView = null;
     // WHAT DID NOT LAND: a button no longer found, a plan press over
     // something other than the plan. Kept on last() for the tests.
     const misses = [];
@@ -1082,7 +1083,7 @@
           await sleep(CAPTION_MS);
           continue;
         }
-        if (ev.e === 'v') { host.setView(ev); continue; }
+        if (ev.e === 'v') { lastView = ev; host.setView(ev); continue; }
         if (ev.e === 'f') {
           showCaption(`Opens ${(ev.n || []).join(', ') || 'a file'}`);
           await sleep(CAPTION_MS);
@@ -1114,13 +1115,27 @@
           }
         } else if (ev.x != null && ev.z != null && !ev.el) {
           // ON THE PLAN: the same spot of the house, in this frame's view.
+          // The view is put back first: a level change or a fit the page
+          // made on its own after the last view (slower on some computers)
+          // would carry the press somewhere else.
+          if (ev.e === 'pd' && lastView) host.setView(lastView);
           const p = host.toScreen(ev.x, ev.z);
           const r = host.canvas.getBoundingClientRect();
           const x = r.left + p.x;
           const y = r.top + p.y;
-          const target = doc.elementFromPoint(x, y) || host.canvas;
+          let target = doc.elementFromPoint(x, y) || host.canvas;
+          // SOMETHING STILL GOING AWAY over the plan (the sign sliding down,
+          // a card fading) is waited out, up to two seconds: the drafter's
+          // own press came after it had gone.
+          if (target !== host.canvas && ev.e === 'pd') {
+            for (let w = 0; w < 40 && target !== host.canvas; w += 1) {
+              await sleep(50);
+              target = doc.elementFromPoint(x, y) || host.canvas;
+            }
+          }
           if (target !== host.canvas && ev.e === 'pd' && misses.length < 40) {
-            misses.push({ i, e: ev.e, over: target.id || target.className || target.tagName });
+            const holder = target.closest && target.closest('[id]');
+            misses.push({ i, e: ev.e, over: target.id || target.className || target.tagName, in: holder ? holder.id : '' });
           }
           cursor.style.left = `${x}px`;
           cursor.style.top = `${y}px`;
