@@ -4226,7 +4226,8 @@
   // ref location"). Per roof: every soffit under it (an eave's overhang, a
   // porch ceiling) at this many inches off the bottom of its fascia, + up,
   // - down. Blank puts each back where it stood (an eave's at the fascia's
-  // foot, a porch ceiling at the plate).
+  // foot, a porch ceiling there too -- jb, 5 Dec 2026: "bottom of fascia (as
+  // starting point default)").
   const roofSoffitField = (targets, again) => {
     const G2 = window.DraftGeometry2D;
     const F = window.DraftFormatters;
@@ -4234,25 +4235,25 @@
       const v = targets.map(r => G2.roofSoffitLiftFt(r));
       return v.every(x => x === v[0]) && v[0] != null ? Math.round(v[0] * 12 * 1000) / 1000 : null;
     };
-    const row = numberField('SOFFIT (FROM BOTTOM OF FASCIA 0\'-0"), IN', now() ?? 0, -48, 48, 0.25, v => {
+    const row = numberField('INSIDE SOFFIT (FROM BOTTOM OF FASCIA 0\'-0"), IN', now() ?? 0, -48, 48, 0.25, v => {
       if (v === null && !String(row.querySelector('input').value).trim()) {
         editRoofs(targets, roof => { delete roof.soffitIn; return null; });
-        sayOnStrip('SOFFIT back where it was: under the eaves at the bottom of the fascia, a porch ceiling at the plate.');
+        sayOnStrip('INSIDE SOFFIT back to the bottom of the fascia.');
         again();
         return 0;
       }
-      if (v === null || !(v >= -48 && v <= 48)) { sayOnStrip('A soffit moves from 48" below the bottom of the fascia to 48" above it.'); return now() ?? 0; }
+      if (v === null || !(v >= -48 && v <= 48)) { sayOnStrip('The inside soffit moves from 48" below the bottom of the fascia to 48" above it.'); return now() ?? 0; }
       editRoofs(targets, roof => { roof.soffitIn = Math.round(v * 1000) / 1000; return null; });
-      sayOnStrip(`SOFFIT ${v < 0 ? F.formatInchesOnly(-v) + ' below' : v > 0 ? F.formatInchesOnly(v) + ' above' : 'at'} the bottom of the fascia, under the eaves and any porch ceiling.`);
+      sayOnStrip(`INSIDE SOFFIT ${v < 0 ? F.formatInchesOnly(-v) + ' below' : v > 0 ? F.formatInchesOnly(v) + ' above' : 'at'} the bottom of the fascia: the porch ceiling inside the walls. The soffits under the overhangs stay at the fascia bottom.`);
       again();
       return v;
     }, { fractions: true });
     row.dataset.roofSoffit = '1';
     const input = row.querySelector('input');
     if (input && now() == null) {
-      const v = targets.map(r => G2.roofSoffitLiftFt(r));
-      input.value = '';
-      input.placeholder = v.some(x => x != null) ? 'VARIES' : 'AS DRAWN';
+      const v = targets.map(r => G2.roofSoffitLiftFt(r) || 0);
+      if (v.some(x => x !== v[0])) { input.value = ''; input.placeholder = 'VARIES'; }
+      else input.value = String(Math.round(v[0] * 12 * 1000) / 1000);
     }
     return row;
   };
