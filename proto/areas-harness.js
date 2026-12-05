@@ -75,8 +75,8 @@ const MUTATIONS = [
   // THE HOST. Without it every opening in the file comes off every floor.
   ['every opening is deducted from every floor, whatever it names',
     'areas.js',
-    c => c.replace('          (openingsByHost.get(floor.id) || []).forEach(opening => {',
-      '          (openings || []).forEach(opening => {')],
+    c => c.replace('          (keep.has(Number(level.id)) ? [] : (openingsByHost.get(floor.id) || [])).forEach(opening => {',
+      '          (keep.has(Number(level.id)) ? [] : (openings || [])).forEach(opening => {')],
 
   ['a two-point opening is a shape, and gets as far as the host test',
     'areas.js',

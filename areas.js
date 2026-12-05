@@ -75,7 +75,12 @@ if (!window.DraftAreas) {
   // outlines: [{ levelId, points }] — footprint fallback for levels with no floor.
   // roomTags: [{ levelId, name, areaSqFt }] — the existing per-room records.
   // basementLevelId: the level reported as the suite line.
-  function computeAreas({ levels, floors, openings, outlines, roomTags, basementLevelId }) {
+  // keepOpeningsOn: level ids whose holes are NOT taken off -- the MAIN
+  // FLOOR on a real estate figure (jb, 5 Dec 2026: "the main floor includes
+  // the full main floor including the stair hole opening ... 2nd fl 3rd fl
+  // and up the measurement does not include the stair opening").
+  function computeAreas({ levels, floors, openings, outlines, roomTags, basementLevelId, keepOpeningsOn = null }) {
+    const keep = new Set(Array.from(keepOpeningsOn || [], Number));
     const floorsByLevel = new Map();
     floors.filter(floor => floor.points.length >= 3).forEach(floor => {
       if (!floorsByLevel.has(floor.levelId)) floorsByLevel.set(floor.levelId, []);
@@ -98,7 +103,7 @@ if (!window.DraftAreas) {
           const area = polygonArea(floor.points);
           grossSqFt += area;
           if (floor.garage) garageSqFt += area;
-          (openingsByHost.get(floor.id) || []).forEach(opening => {
+          (keep.has(Number(level.id)) ? [] : (openingsByHost.get(floor.id) || [])).forEach(opening => {
             // IS THIS HOLE ACTUALLY IN THAT FLOOR? The slab polygon is never
             // cut -- the level's figure is `gross - openings - garage`,
             // arithmetic rather than geometry -- so nothing else ever asks.
@@ -185,7 +190,21 @@ if (!window.DraftAreas) {
     };
   }
 
+  // THE MAIN FLOOR, for the real estate rule above: the lowest storey at
+  // grade or above (elevation 0 or more) with a floor drawn on it. Basements
+  // and the foundation sit below grade, so they are never it.
+  // levels: [{ id, elev }], floors: [{ levelId, points }]. Null when none.
+  function mainFloorLevelId(levels, floors) {
+    const floored = new Set((Array.isArray(floors) ? floors : [])
+      .filter(f => f && Array.isArray(f.points) && f.points.length >= 3).map(f => Number(f.levelId)));
+    const above = (Array.isArray(levels) ? levels : [])
+      .filter(l => l && floored.has(Number(l.id)) && (Number(l.elev) || 0) >= 0)
+      .sort((a, b) => (Number(a.elev) || 0) - (Number(b.elev) || 0));
+    return above.length ? Number(above[0].id) : null;
+  }
+
   window.DraftAreas = Object.freeze({
+    mainFloorLevelId,
     polygonArea,
     computeAreas,
     CONVENTION,
