@@ -27,7 +27,10 @@ for (const [w, h, what] of [[1440, 900, 'a desktop'], [1180, 820, 'an iPad on it
     expect(b.scroll).toBe(w);
     // The group names show in the bars, and every command is still there.
     await expect(p.locator('header .gl', { hasText: 'FILE' })).toBeVisible();
-    await expect(p.locator('#tools .gl', { hasText: 'SAVE' })).toBeVisible();
+    // SAVE in the left bar between FILE and VIEW (jb, 5 Dec 2026).
+    await expect(p.locator('header .gl', { hasText: 'SAVE' })).toBeVisible();
+    const order = await p.evaluate(() => [...document.querySelectorAll('header .gl, header .chips > .label')].map(e => e.textContent));
+    expect(order.slice(0, 3)).toEqual(['FILE', 'SAVE', 'VIEW']);
     for (const id of ['open', 'fit', 'edges', 'textures', 'walk', 'photo-open', 'export-open', 'print-open']) await expect(p.locator('#' + id)).toBeVisible();
   });
 }
@@ -57,15 +60,15 @@ test('a sheet\'s 3D viewport is only the house, wide or not', async ({ page: p }
 // MODEL spot put the tab for notepad and when it open make it look and act
 // like the other one (yellow or blue) keep the text allow save as text etc.
 // maybe even calculator too".
-test('NOTEPAD sits under SAVE and opens the drafter\'s pad: NOTES, CALC, pages and the TXT file', async ({ page: p }) => {
+test('NOTES / CALC sits in the right bar and opens the drafter\'s pad: NOTES, CALC, pages and the TXT file', async ({ page: p }) => {
   await p.setViewportSize({ width: 1440, height: 900 });
   await p.goto('/viewer/index.html');
   await p.waitForSelector('body[data-ready="1"]');
   await p.evaluate(() => { localStorage.setItem('draft.notepad', 'from the drafter'); localStorage.removeItem('draft.calc'); });
   await p.reload();
   await p.waitForSelector('body[data-ready="1"]');
-  const save = await p.locator('#print-open').boundingBox(), key = await p.locator('#pad-tab').boundingBox();
-  expect(key.y).toBeGreaterThan(save.y);
+  // SAVE moved to the left bar (jb, 5 Dec 2026); NOTES / CALC stays on the right.
+  expect(await p.locator('#print-open').evaluate(b => !!b.closest('header'))).toBe(true);
   expect(await p.locator('#pad-tab').evaluate(b => !!b.closest('#tools'))).toBe(true);
   // The title sits at the top of the left bar: no empty logo spot above it (jb, 3 Dec 2026).
   expect(await p.locator('#logo-spot').count()).toBe(0);
