@@ -2695,10 +2695,11 @@ if (!window.DraftRender2D) {
   const SINK_RIM_DEPTH_FT = 22 / 12, SINK_LIP_FT = 1.5 / 12, SINK_DIVIDER_FT = 2 / 12, SINK_END_FT = 3 / 12;
   // `rimFt` a SINK SIZE set by hand (fixture-kinds sinkSizeIn), in place of
   // the 33" / 25" a sink cabinet's AUTO grows up to.
-  const sinkRimFtOf = fixture => {
-    const n = window.DraftFixtureKinds?.sinkSizeIn?.(fixture);
-    return n ? n / 12 : undefined;
-  };
+  // The file keeps only the four sizes (drawing-format.js SINK_SIZES_IN).
+  function sinkRimFtOf(fixture) {
+    const n = fixture?.kind === 'sinkbase' ? Number(fixture.sinkSize) : 0;
+    return n > 0 ? n / 12 : undefined;
+  }
   function sinkBowlSpans(a0, a1, bowls, leftIsLow, inset, rimFt) {
     if (inset != null) {
       const lo = a0 + inset, hi = a1 - inset, w = hi - lo;

@@ -3077,6 +3077,15 @@ suite('sinkBowlsOf', 'a sink says its bowls, or reads them off its size', R => {
   expect('a sink base is two', R.sinkBowlsOf({ kind: 'sinkbase', width: 4 }), 'double');
   expect('what it says wins', R.sinkBowlsOf({ kind: 'sinkbase', width: 4, bowls: 'right' }), 'right');
 });
+suite('sinkRimFtOf', 'a SINK CABINET\'s set SINK SIZE, in feet; AUTO (no key) is none', R => {
+  expect('AUTO says nothing', R.sinkRimFtOf({ kind: 'sinkbase', width: 4 }), undefined);
+  expect('SMALL 18" in a 48" cabinet', R.sinkRimFtOf({ kind: 'sinkbase', width: 4, sinkSize: 18 }), 1.5);
+  expect('only a sink cabinet has one', R.sinkRimFtOf({ kind: 'sink', width: 4, sinkSize: 18 }), undefined);
+  const rim = R.sinkBowlSpans(0, 4, 'double', true, undefined, 1.5).rim;
+  expect('and the rim holds that size', Math.round((rim[1] - rim[0]) * 12), 18);
+  const auto = R.sinkBowlSpans(0, 2, 'double', true).rim;
+  expect('AUTO in a 24" cabinet is the 18" small double', Math.round((auto[1] - auto[0]) * 12), 18);
+});
 suite('upperFrontOff2D', 'the uppers\' front line is 12" off the back, toward the room', R => {
   expect('a 24" base: 12" out', R.upperFrontOff2D({ backOff: 0.25, frontOff: 2.25 }), 1.25);
   expect('the other side of its wall too', R.upperFrontOff2D({ backOff: -0.25, frontOff: -2.25 }), -1.25);
