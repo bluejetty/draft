@@ -169,8 +169,14 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 1 bone, PRINT 2 b
   const errors = await viewer(p, null);
   await expect(p.locator('#rplan-group')).toBeHidden();
   await openFile(p, FIXTURE);
-  // Wide screen: the picture spot in the left bar, no PLAN word button.
+  // Wide screen: the picture spot in the right bar under NOTES / CALC
+  // (jb, 5 Dec 2026), no PLAN word button.
   await expect(p.locator('#rplan-thumb')).toBeVisible();
+  expect(await p.locator('#rplan-thumb').evaluate(b => !!b.closest('#tools'))).toBe(true);
+  const [padKey, thumb] = await Promise.all([p.locator('#pad-tab').boundingBox(), p.locator('#rplan-thumb').boundingBox()]);
+  expect(thumb.y).toBeGreaterThan(padKey.y + padKey.height - 0.5);
+  // The picture keeps its own size in the right bar: as wide as NOTES / CALC.
+  expect(thumb.width).toBeGreaterThan(padKey.width - 2);
   await expect(p.locator('#rplan-open-btn')).toBeHidden();
   await p.locator('#rplan-thumb').click();
   await p.waitForSelector('body[data-rplan="open"]', { timeout: 120000 });
@@ -180,7 +186,7 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 1 bone, PRINT 2 b
   expect(n).toBeGreaterThan(0);
   await expect(p.locator('#rplan-img')).toHaveJSProperty('complete', true);
   expect(await p.locator('#rplan-img').evaluate(img => img.naturalWidth)).toBeGreaterThan(1500);
-  // Now the left bar shows page 1 small.
+  // Now the right bar shows page 1 small.
   await expect(p.locator('#rplan-thumb')).toHaveAttribute('data-has', '1');
 
   // Wheel zooms; FIT puts it back.
@@ -190,6 +196,24 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 1 bone, PRINT 2 b
   await expect(p.locator('#rplan-zoom-word')).not.toHaveText('100%');
   await p.locator('#rplan-fit').click();
   await expect(p.locator('#rplan-zoom-word')).toHaveText('100%');
+
+  // jb 5 Dec 2026: the zoom cluster at the bottom LEFT of the desk, the bone
+  // over the page at its bottom right; the bone says what you have.
+  const zoom = await p.locator('#rplan .rp-zoom').boundingBox();
+  const vp = p.viewportSize();
+  expect(zoom.x - desk.x).toBeLessThan(30);
+  expect(desk.y + desk.height - (zoom.y + zoom.height)).toBeLessThan(30);
+  const bone = p.locator('#bone-foot');
+  await expect(bone).toBeVisible();
+  const bb = await bone.boundingBox();
+  expect(vp.width - (bb.x + bb.width)).toBeLessThan(40);
+  expect(vp.height - (bb.y + bb.height)).toBeLessThan(30);
+  expect(await p.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('#bone-foot'),
+    { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 })).toBe(true);
+  await bones(p, 7);
+  await bone.click();
+  await expect(p.locator('#rplan-said')).toContainText('You have 7 bones. PRINT 2 bones, SAVE PDF 1 bone.');
+  await expect(p.locator('#spend')).toBeHidden();
 
   // SHORT OF BONES: nothing made, nothing spent.
   await p.evaluate(() => {

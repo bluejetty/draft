@@ -10260,7 +10260,7 @@ if (!window.DraftCutView) {
           const ownBottomNow = geo().roofGableBottomFt ? geo().roofGableBottomFt(roof, i) : null;
           if (Math.abs(nx * dir.x + nz * dir.z) < 0.3 && (eaveWall || ownBottomNow != null)) {
             const capFace = gablePieceFace(roof, roofFaces, i, { x: nx, z: nz }, base, storey, ownBottomNow != null ? ownBottomNow : base, true);
-            if (capFace) out.push(capFace);
+            if (capFace) out.push({ ...capFace, capOf: roof });
             return;
           }
           if (nx * dir.x + nz * dir.z < 0.3) return;
@@ -10273,7 +10273,7 @@ if (!window.DraftCutView) {
           // bottom (else the plate) up under the eave.
           if (ownBottom != null || eaveWall) {
             const piece = gablePieceFace(roof, roofFaces, i, { x: nx, z: nz }, base, storey, ownBottom != null ? ownBottom : base);
-            if (piece) out.push(piece);
+            if (piece) out.push({ ...piece, pieceOf: roof });
             return;
           }
           const ua = uOf(a), ub = uOf(b);
@@ -10373,7 +10373,17 @@ if (!window.DraftCutView) {
           });
         });
       });
-      return out;
+      // AN END SEEN ON THE CORNER OF A PIECE FACING THE VIEWER IS THAT
+      // PIECE'S CORNER (jb, 5 Dec 2026, TIMBER porch E1 / E4: "the corners
+      // aren't blending in the ELEVs now"). The beam's end on the side, or a
+      // gable's end on the front, stands in the face of the piece it meets
+      // at the corner, so with that piece hanging as low (or lower) it is
+      // one box: no little box of its own inside it. It stays where it
+      // hangs below the piece or stands with nothing in front to meet.
+      return out.filter(g => !g.capOf || !out.some(p => p.pieceOf === g.capOf
+        && p.loU <= g.loU + 0.05 && p.hiU >= g.hiU - 0.05
+        && Math.abs(p.face.depth - g.face.depth) < 0.1
+        && p.floor <= g.floor + 0.05));
     };
     gableInfills().forEach(g => faceGeoms.push(g));
     // THE HOUSE'S COURSING DATUM: the bottom of the sill plate on the storey

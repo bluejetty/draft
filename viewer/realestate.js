@@ -312,6 +312,17 @@
     const name = String(info.projectName || info.name || V().state.name || 'house').replace(/\.(draft|json|zip)$/i, '');
     return name.replace(/[<>&"/\\:*?|]+/g, '').trim() || 'house';
   };
+  // THE BONE pressed on this page: the wallet and this page's prices, in
+  // the line at the desk's foot (the 3D spend card is for the house).
+  function boneNote() {
+    const w = W() ? W().read() : null;
+    const have = w ? w.balance : 0;
+    const p = prices();
+    let t = `You have ${bonesWord(have).toLowerCase()}. PRINT ${bonesWord(p.print).toLowerCase()}, SAVE PDF ${bonesWord(p.pdf).toLowerCase()}.`;
+    if (w && w.nextDripMs != null) t += ` Next free bone in ${Math.max(1, Math.ceil(w.nextDripMs / 60000))} min.`;
+    say(t, have < Math.min(p.print || Infinity, p.pdf || Infinity));
+    return t;
+  }
   // Short of bones: say so, spend nothing.
   function canPay(mode) {
     const cost = prices()[mode];
@@ -438,7 +449,7 @@
   }
 
   window.DraftViewerRealEstate = Object.freeze({
-    bake, open, close, show, fit,
+    bake, open, close, show, fit, boneNote,
     pages: () => pages.slice(),
     refresh: refreshHouse,
   });
