@@ -2290,6 +2290,14 @@ const roofGableThickFt = (roof, i) => {
   const v = e ? Number(e.thick) : NaN;
   return (Number.isFinite(v) && v > 0 ? v : GABLE_WALL_THICK_IN) / 12;
 };
+// A ROOF'S SOFFIT HEIGHT (jb, 4 Dec 2026), feet from the bottom of its
+// fascia (+ lifts, - drops), or null where none is set: then each soffit
+// stands where it always did (an eave's at the fascia's foot, a porch
+// ceiling at the plate).
+const roofSoffitLiftFt = roof => {
+  const v = roof && roof.soffitIn != null ? Number(roof.soffitIn) : NaN;
+  return Number.isFinite(v) ? v / 12 : null;
+};
 const roofFaces = (roof, arcs) => {
   // A SLIVER OR A SPIKE IN THE RING: the ring without it (cleanRoofRing).
   const cleaned = cleanRoofRing(roof);
@@ -5981,6 +5989,7 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     roofWallOvers,
     roofGableBottomFt,
     roofGableThickFt,
+    roofSoffitLiftFt,
     cutRoofSegment,
     roofFaceRise,
     crossGableShapes,
