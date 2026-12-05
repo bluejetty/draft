@@ -437,6 +437,12 @@
       const HUG_PAD_IN = 0.12;
       const LABEL_IN = 0.22;
       const MIN_IN = 0.4;
+      // AN OUTLINE ROUND ANY ITEM (jb, 5 Dec 2026: "option to turn on a
+      // outline make a square and a rounded options"): none, square or
+      // rounded corners, on screen, printed and in the PDF alike.
+      const OUTLINES = ['square', 'round'];
+      const OUTLINE_IN = 1 / 72;      // one point
+      const OUTLINE_ROUND_IN = 0.15;  // corner radius, cut down on small items
 
       let sheet = null;          // the drafter's arrangement, or null = auto
       // THE PAGES (jb, 4 Dec 2026: "maybe allow 3 or 4 pages"). `book` holds
@@ -471,6 +477,7 @@
             x: finite(it.x), y: finite(it.y),
             w: Math.max(MIN_IN, finite(it.w, 2)), h: Math.max(MIN_IN, finite(it.h, 2)),
           };
+          if (OUTLINES.includes(it.outline)) item.outline = it.outline;
           if (it.kind === 'plan') {
             item.levelId = it.levelId;
             item.pif = Number(it.pif) > 0 ? Number(it.pif) : null;
@@ -860,8 +867,9 @@
         // sheet, not windows onto the drawing. Picked, every item is outlined.
         if (item.kind !== 'logo' && item.kind !== 'text') {
           // THE DASHED FRAME IS THE SCREEN'S: on paper a listing shows the
-          // drawings and their titles, not the boxes round them.
-          if (!printPics) {
+          // drawings and their titles, not the boxes round them. An item
+          // with an OUTLINE has its real frame instead.
+          if (!printPics && !item.outline) {
             ctx.strokeStyle = skin['edge-panel'];
             ctx.lineWidth = 1;
             ctx.setLineDash([3, 3]);
@@ -882,6 +890,41 @@
         else if (item.kind === 'logo') drawLogo(ctx, item, box);
         else if (item.kind === 'text') drawCompany(ctx, item, box);
         ctx.restore();
+        if (item.outline) drawOutline(ctx, item, box, k);
+      };
+      // THE OUTLINE: ink on the paper at a point wide, inside the item's box
+      // so nothing pokes past where it sits. `k` is pixels per paper inch.
+      const drawOutline = (ctx, item, box, k) => {
+        const lw = Math.max(1, OUTLINE_IN * k);
+        const x = box.x + lw / 2, y = box.y + lw / 2, w = box.w - lw, h = box.h - lw;
+        if (w <= 0 || h <= 0) return;
+        ctx.save();
+        ctx.strokeStyle = '#1f2326';
+        ctx.lineWidth = lw;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        if (item.outline === 'round') {
+          const r = Math.min(OUTLINE_ROUND_IN * k, w / 4, h / 4);
+          ctx.moveTo(x + r, y);
+          ctx.arcTo(x + w, y, x + w, y + h, r);
+          ctx.arcTo(x + w, y + h, x, y + h, r);
+          ctx.arcTo(x, y + h, x, y, r);
+          ctx.arcTo(x, y, x + w, y, r);
+          ctx.closePath();
+        } else {
+          ctx.rect(x, y, w, h);
+        }
+        ctx.stroke();
+        ctx.restore();
+      };
+      const OUTLINE_WORDS = { '': 'NO OUTLINE', square: 'SQUARE OUTLINE', round: 'ROUNDED OUTLINE' };
+      const setOutline = (id, kind) => {
+        const item = itemById(id);
+        if (!item) return;
+        change(`${item.label}: ${OUTLINE_WORDS[kind || '']}.`, () => {
+          const it = itemById(id);
+          if (kind) it.outline = kind; else delete it.outline;
+        });
       };
 
       // ONE PLAN INTO ONE BOX: at whatever scale makes it fit (FIT, the old
@@ -1514,7 +1557,13 @@
           w = 1.6;
           h = img ? w * img.naturalHeight / img.naturalWidth : 1;
         }
-        const cx = at ? at.x : inner.x + inner.w / 2, cy = at ? at.y : inner.y + inner.h / 2;
+        let cx = at ? at.x : inner.x + inner.w / 2, cy = at ? at.y : inner.y + inner.h / 2;
+        // A LOGO FROM + ADD LANDS IN THE LOWER RIGHT, inside the margin
+        // (jb, 5 Dec 2026), where a sheet's mark usually goes.
+        if (choice.kind === 'logo' && !at) {
+          cx = inner.x + inner.w - w / 2 - 0.1;
+          cy = inner.y + inner.h - h / 2 - 0.1;
+        }
         let made = null;
         change(`${choice.label} added — drag it where it goes.`, () => {
           made = {
@@ -1605,6 +1654,14 @@
           { id: 'reset-3d', label: 'RESET 3D VIEW', run: () => resetViews([item.id]) }] : []),
         ...(item.kind === 'text' ? [{ id: 'edit-text', label: 'EDIT TEXT', run: () => openCard(item.id, clientX, clientY) }] : []),
         ...(item.kind === 'logo' ? [{ id: 'pick-logo', label: 'PICK LOGO', run: () => openCard(item.id, clientX, clientY) }] : []),
+        { section: 'OUTLINE' },
+        ...[['', 'outline-none', 'NONE'], ['square', 'outline-square', 'SQUARE'], ['round', 'outline-round', 'ROUNDED']]
+          .map(([kind, id, word]) => ({
+            id, label: `${(item.outline || '') === kind ? '\u2713 ' : ''}${word}`,
+            title: kind ? `A ${word.toLowerCase()} outline round this item, printed too` : 'No outline round this item',
+            run: () => setOutline(item.id, kind),
+          })),
+        { section: 'ITEM' },
         { id: 'copy', label: 'COPY', title: 'Copy this viewport (Ctrl+C)', run: () => copyItem(item.id) },
         { id: 'paste', label: 'PASTE', title: 'Paste the copied viewport (Ctrl+V)', off: !clipboard, run: () => pasteItem() },
         { id: 'delete', label: 'DELETE', danger: true, title: 'Take this viewport off the sheet (Delete)', run: () => deleteItem(item.id) },
