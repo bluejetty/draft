@@ -1426,6 +1426,11 @@ const isLibDetail = view => !!view && view.kind === 'libdetail';
 // A 3D VIEW (jb, 27 Nov 2026): a picture of the house, sized in paper
 // inches like a schedule, so it has no scale either.
 const isView3d = view => !!view && view.kind === 'view3d';
+// THE BUILDING AREAS ITEM (jb, 5 Dec 2026): the plan's BUILDING AREA TAG,
+// printed where the drafter drags it on the sheet.
+const isAreaTag = view => !!view && view.kind === 'areatag';
+// A window that is a fixed frame of paper, not a view at a scale.
+const isFramed = view => isView3d(view) || isAreaTag(view);
 const VIEW3D_DPI = 150;      // the picture on the desk
 const VIEW3D_PRINT_DPI = 300; // and on paper
 const DETAILS_LIBRARY_BUCKET = 'details-libraries';
@@ -2442,6 +2447,7 @@ class Component extends PageLogic {
       return { wFt: size.wIn, hFt: size.hIn, padIn: 0 };
     }
     if (isView3d(view)) return { wFt: view.frameW || 6, hFt: view.frameH || 4.5, padIn: 0 };
+    if (isAreaTag(view)) return { wFt: view.frameW || 2, hFt: view.frameH || 1.4, padIn: 0 };
     // A LIBRARY DETAIL is its frame, in real feet: what is inside it prints.
     if (isLibDetail(view)) {
       const found = this._libDetail(view);
@@ -2488,6 +2494,10 @@ class Component extends PageLogic {
     }
     if (isView3d(viewport)) {
       const w = viewport.frameW || 6, h = viewport.frameH || 4.5;
+      return { xIn: viewport.xIn - w / 2, yIn: viewport.yIn - h / 2, wIn: w, hIn: h };
+    }
+    if (isAreaTag(viewport)) {
+      const w = viewport.frameW || 2, h = viewport.frameH || 1.4;
       return { xIn: viewport.xIn - w / 2, yIn: viewport.yIn - h / 2, wIn: w, hIn: h };
     }
     const foot = this._viewFootprintFt(viewport);
@@ -2799,7 +2809,7 @@ class Component extends PageLogic {
   // a finger, which cannot see a cursor and lands less exactly than a mouse.
   // A schedule is a table with nothing behind it to pan, so its body moves.
   _viewportEdgeAt(viewport, ptIn, e) {
-    if (isSchedule(viewport) || isView3d(viewport)) return true;
+    if (isSchedule(viewport) || isFramed(viewport)) return true;
     const kit = window.DraftViewportKit;
     const band = kit.bandPx(e && e.pointerType) / (this.state.zoom || 1);
     const r = this._viewportRectIn(viewport);
@@ -3870,6 +3880,10 @@ class Component extends PageLogic {
         if ('dxfLayer' in ctx) ctx.dxfLayer = 'A-PLAN';
         if (show.new) window.DraftLayoutPlan.drawPlan(ctx, toS, this._saved, viewport.levelId, {
           padFt: 0.5 / 12,
+          // THE PLAN'S BUILDING AREA TAG LEFT OUT where its sheet prints a
+          // BUILDING AREAS item (jb, 5 Dec 2026: "hide it only once one is
+          // added"), so the figures print once, where he put them.
+          noStamps: viewport.source == null && this._sheetViewports(viewport.sheet || 1).some(isAreaTag),
           // A thumbnail is the building's shape and nothing else: no
           // dimensions or text to smear at a few pixels to the inch.
           shell: opts.thumb === true,
@@ -3935,6 +3949,8 @@ class Component extends PageLogic {
         });
         ctx.restore();
       }
+    } else if (isAreaTag(viewport)) {
+      this._paintAreaTag(ctx, viewport, px, zoom, opts);
     } else if (isView3d(viewport)) {
       // THE HOUSE IN 3D: the picture the viewer drew for this window,
       // fitted inside it. Not in a DXF: it is a picture, not line work.
@@ -4025,6 +4041,8 @@ class Component extends PageLogic {
       this._paintLibBubble(ctx, viewport, px, zoom, '#1d1f20');
       return;
     }
+    // THE BUILDING AREAS ITEM WEARS NO CAPTION: its rows say what it is.
+    if (opts.print && isAreaTag(viewport)) return;
     if (opts.print) {
       // ON PAPER, only the caption: in ink, centred under the drawing.
       // A SCHEDULE HAS NO SCALE, so its caption is its name alone.
@@ -4097,6 +4115,7 @@ class Component extends PageLogic {
       this._paintLibBubble(ctx, viewport, px, zoom, selected ? '#5980a6' : '#1d1f20');
       return;
     }
+    if (isAreaTag(viewport)) return;
     const scale = isSchedule(viewport) || isView3d(viewport) ? null : { label: scaleLabelOf(viewport.pif) };
     ctx.fillStyle = selected ? '#5980a6' : 'rgba(29,31,32,0.45)';
     ctx.font = `600 ${zoom * VIEWPORT_TITLE_IN}px 'Barlow Condensed', sans-serif`;
@@ -4106,6 +4125,91 @@ class Component extends PageLogic {
       `${this._viewportTitle(viewport)}${scale ? `  ·  ${scale.label}` : ''}`,
       px.x + px.w / 2, px.y + px.h + zoom * VIEWPORT_TITLE_GAP_IN,
     );
+  }
+
+  // ── THE BUILDING AREAS ITEM (jb, 5 Dec 2026) ─────────────────────────
+  //
+  // "can we add a BUILDING AREA TAG to the construction plan too so i can
+  // place the floor area info on the page wherever i want ... like the real
+  // estate plan". The plan's own BUILDING AREA TAG -- its rows, figures,
+  // ARRANGE, font and border -- read off the drawing every paint, so a row
+  // changed in the MODEL is changed here. It never writes back. A sheet that
+  // carries one leaves the tag out of its plans (`noStamps`).
+  //
+  // WHICH TAG: the one the item names, else the one on the MAIN floor, else
+  // the first there is.
+  _stampTags() {
+    return (Array.isArray(this._saved?.roomTags) ? this._saved.roomTags : []).filter(tag => tag && tag.stamp && tag.at);
+  }
+
+  _stampTagFor(viewport) {
+    const tags = this._stampTags();
+    if (!tags.length) return null;
+    const named = viewport?.tagId != null ? tags.find(tag => String(tag.id) === String(viewport.tagId)) : null;
+    if (named) return named;
+    const main = (this._levels || []).find(level => /MAIN/.test(String(level.name || '').toUpperCase()));
+    return (main && tags.find(tag => String(tag.levelId) === String(main.id))) || tags[0];
+  }
+
+  // The tag as a sheet prints it: unturned, centred on its window, at the
+  // size it prints (never the plan's model-size letter).
+  _stampPaint(tag) {
+    const saved = this._saved;
+    const metric = saved?.units === 'metric';
+    const sheetTag = { ...tag, at: { x: 0, z: 0 }, rot: 0, heightFt: null, anchor: 'c', end: 'none' };
+    const env = ink => ({
+      color: '#1d1f20', fillColor: '#ffffff', inkScale: ink, isPrinting: true,
+      stampCells: () => (window.DraftAreaStamp ? window.DraftAreaStamp.cells(tag, saved, {
+        metric,
+        areaLabel: sqFt => (metric
+          ? `${(Math.round(sqFt * 0.09290304 * 10) / 10).toLocaleString('en-US')} m\u00b2`
+          : `${Math.round(sqFt).toLocaleString('en-US')} SQ FT`),
+      }) : []),
+    });
+    return { sheetTag, env };
+  }
+
+  // Its printed size in paper inches: the window + ADD VIEWPORT gives it.
+  _stampSizeIn(tag) {
+    const R = window.DraftRender2D;
+    if (!tag || !R?.roomTagBox2D) return null;
+    const { sheetTag, env } = this._stampPaint(tag);
+    const ctx = document.createElement('canvas').getContext('2d');
+    const b = R.roomTagBox2D(ctx, () => ({ x: 0, y: 0 }), sheetTag, env(1), 0);
+    return { w: +((b.right - b.left) / PRINT_PX_PER_IN).toFixed(2), h: +((b.bottom - b.top) / PRINT_PX_PER_IN).toFixed(2) };
+  }
+
+  // DRAWN TO FIT ITS WINDOW, the way the REAL ESTATE one is: the grips are
+  // how it is made bigger or smaller, and the window + ADD gave it prints
+  // the tag at its own lettering.
+  _paintAreaTag(ctx, viewport, px, zoom, opts = {}) {
+    const R = window.DraftRender2D;
+    const tag = this._stampTagFor(viewport);
+    if (!tag || !R?.drawRoomTag2D) {
+      if (opts.print || opts.export || opts.thumb) return;
+      ctx.save();
+      ctx.fillStyle = 'rgba(29,31,32,0.45)';
+      ctx.font = `600 ${Math.max(6, zoom * 0.1)}px 'Barlow Condensed', sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('NO BUILDING AREA TAG IN THE PLAN', px.x + px.w / 2, px.y + px.h / 2);
+      ctx.restore();
+      return;
+    }
+    const { sheetTag, env } = this._stampPaint(tag);
+    const one = R.roomTagBox2D(ctx, () => ({ x: 0, y: 0 }), sheetTag, env(1), 0);
+    const natW = Math.max(1, one.right - one.left), natH = Math.max(1, one.bottom - one.top);
+    const ink = Math.max(0.01, Math.min(px.w / natW, px.h / natH));
+    if ('dxfLayer' in ctx) ctx.dxfLayer = 'A-ANNO-TEXT';
+    ctx.save();
+    R.drawRoomTag2D(ctx, () => ({ x: px.x + px.w / 2, y: px.y + px.h / 2 }), sheetTag, {}, env(ink));
+    ctx.restore();
+    // What the page drew, for the spec.
+    if (!opts.thumb && !opts.export) {
+      (window.__layoutStamps = window.__layoutStamps || {})[viewport.id] = {
+        tagId: tag.id, ink: ink / (zoom / PRINT_PX_PER_IN),
+        cells: env(1).stampCells().map(c => `${c.label} ${c.value}`) };
+    }
   }
 
   // ── THE 3D VIEW (jb, 27 Nov 2026) ────────────────────────────────────
@@ -4235,6 +4339,7 @@ class Component extends PageLogic {
     if (this._foreign(viewport)) return this._inSource(viewport.source, () => this._viewportTitle(viewport));
     if (isSchedule(viewport)) return viewport.table === 'door' ? 'DOOR SCHEDULE' : 'WINDOW SCHEDULE';
     if (isView3d(viewport)) return '3D VIEW';
+    if (isAreaTag(viewport)) return 'BUILDING AREAS';
     if (isLibDetail(viewport)) {
       const found = this._libDetail(viewport);
       return found ? found.shelf.name || `DETAIL ${found.shelf.id}` : 'DETAIL';
@@ -4293,7 +4398,7 @@ class Component extends PageLogic {
     // its every number lives. A schedule's rows are the Model's openings,
     // so it opens the Model Space on the drawing's default level.
     if (isDetail(viewport)) return './PROJECT.html';
-    if (isSchedule(viewport)) return './MODEL.html';
+    if (isSchedule(viewport) || isAreaTag(viewport)) return './MODEL.html';
     if (viewport.kind === 'section' || viewport.kind === 'elevation') {
       const cut = this._cutForViewport(viewport);
       if (!cut) return null;
@@ -4405,7 +4510,7 @@ class Component extends PageLogic {
     const sheetViewports = this._sheetViewports(sheet);
     // A SCHEDULE HAS NO SCALE: a sheet of schedules alone reads NTS, and a
     // schedule beside a drawing does not make the sheet AS NOTED.
-    const scaled = sheetViewports.filter(viewport => !isSchedule(viewport) && !isView3d(viewport));
+    const scaled = sheetViewports.filter(viewport => !isSchedule(viewport) && !isFramed(viewport));
     const pifs = [...new Set(scaled.map(viewport => viewport.pif))];
     const scale = pifs.length === 1
       ? (scaleLabelOf(pifs[0]) || 'AS NOTED')
@@ -4441,8 +4546,9 @@ class Component extends PageLogic {
     if (!sheetViewports.length) return '';
     // A 3D VIEW names a sheet only when it is alone there: beside a plan it
     // is a picture of the house that plan is of.
-    const drawn = sheetViewports.filter(viewport => !isView3d(viewport));
-    if (!drawn.length) return '3D VIEW';
+    // NOR DOES THE BUILDING AREAS ITEM, which is figures about the plans.
+    const drawn = sheetViewports.filter(viewport => !isFramed(viewport));
+    if (!drawn.length) return sheetViewports.some(isView3d) ? '3D VIEW' : 'BUILDING AREAS';
     sheetViewports = drawn;
     const kinds = [...new Set(sheetViewports.map(viewport => viewport.kind))];
     if (kinds.length > 1) {
@@ -4850,7 +4956,7 @@ class Component extends PageLogic {
         : { key: 'lock', label: 'LOCK', on: true,
           title: 'Line this plan up with the other locked plans again, and move with them',
           run: () => this._toggleLock(id) }] : []),
-      { key: 'change-scale', label: 'CHANGE SCALE', on: !isSchedule(viewport) && !isView3d(viewport),
+      { key: 'change-scale', label: 'CHANGE SCALE', on: !isSchedule(viewport) && !isFramed(viewport),
         title: 'Pick or type a scale for this viewport', run: () => this._openChangeScale(id) },
       { key: 'fit-window', label: 'FIT WINDOW', on: Boolean(viewport.crop),
         title: viewport.crop ? 'Put the window back to fit its drawing' : 'The window already fits its drawing',
@@ -5361,7 +5467,10 @@ class Component extends PageLogic {
       ['SHELVES', shelves], ['ELEVATIONS', this._saved ? elevations : []], ['SECTIONS', sections],
       ['SCHEDULES', schedules],
       // THE HOUSE IN 3D (jb, 27 Nov 2026), turned to taste once placed.
-      ['3D VIEW', siteOnly || !this._saved ? [] : [{ kind: 'view3d', label: '3D VIEW' }]]]
+      ['3D VIEW', siteOnly || !this._saved ? [] : [{ kind: 'view3d', label: '3D VIEW' }]],
+      // THE PLAN'S BUILDING AREA TAG, placed anywhere (jb, 5 Dec 2026),
+      // when the drawing has one.
+      ['BUILDING AREAS', this._saved && this._stampTags().length ? [{ kind: 'areatag', label: 'BUILDING AREAS' }] : []]]
       .filter(([, list]) => list.length);
   }
 
@@ -5377,6 +5486,7 @@ class Component extends PageLogic {
         : view.kind === 'schedule' ? `schedule:${view.table}`
           : view.kind === 'detail' ? `detail:${view.detail}`
             : view.kind === 'view3d' ? 'view3d'
+            : view.kind === 'areatag' ? 'areatag'
             : view.kind === 'libdetail' ? `libdetail:${view.shelfId}` : `section:${view.cutId}`;
     return view.source != null ? `${view.source}|${own}` : own;
   }
@@ -5644,7 +5754,7 @@ class Component extends PageLogic {
       const levelIds = new Set([...this._levels, ...(this._shelfLevels || [])].map(level => level.id));
       const cutIds = new Set(this._cuts.map(cut => cut.id));
       const record = format.layout(raw, levelIds, cutIds);
-      return record.viewports.filter(viewport => viewport.source == null && !isView3d(viewport))
+      return record.viewports.filter(viewport => viewport.source == null && !isFramed(viewport))
         .sort((a, b) => (a.sheet - b.sheet) || (a.id - b.id))
         .map(viewport => {
           const { id, xIn: _x, yIn: _y, sheet, ...view } = viewport;
@@ -5787,7 +5897,7 @@ class Component extends PageLogic {
 
   _pickedPif(view) {
     // A SCHEDULE HAS NO SCALE; a detail walks its own ladder.
-    if (isView3d(view)) return SCHEDULE_PIF;
+    if (isFramed(view)) return SCHEDULE_PIF;
     if (isSchedule(view)) return SCHEDULE_PIF;
     if (isDetail(view)) return this._detailPif(view);
     // A LIBRARY DETAIL COMES AT THE SCALE IT WAS DRAWN AT (its card).
@@ -5825,6 +5935,11 @@ class Component extends PageLogic {
         const region = this._composeRegionIn();
         const w = Math.max(2, Math.min(6, region.w / 2));
         return { frameW: +w.toFixed(2), frameH: +(w * 0.75).toFixed(2) };
+      })() : {}),
+      // THE BUILDING AREAS ITEM comes at the size the plan's tag prints.
+      ...(isAreaTag(view) ? (() => {
+        const size = this._stampSizeIn(this._stampTagFor(view));
+        return { frameW: size ? Math.max(0.3, size.w) : 2, frameH: size ? Math.max(0.3, size.h) : 1.4 };
       })() : {}),
     };
     this.setState({
@@ -6738,7 +6853,7 @@ class Component extends PageLogic {
     let used = null;
     const overlaps = (a, b) => a && !(b[0] > a[2] || b[2] < a[0] || b[1] > a[3] || b[3] < a[1]);
     // Plans first, so they keep their own coordinates.
-    const viewports = [...this._sheetViewports(sheet)].sort((a, b) => (a.kind === 'plan' ? 0 : 1) - (b.kind === 'plan' ? 0 : 1));
+    const viewports = [...this._sheetViewports(sheet)].filter(viewport => !isAreaTag(viewport)).sort((a, b) => (a.kind === 'plan' ? 0 : 1) - (b.kind === 'plan' ? 0 : 1));
     viewports.forEach(viewport => {
       const rec = W.recorder({ width: 1e6, height: 1e6,
         layer: viewport.kind === 'plan' ? 'A-PLAN' : viewport.kind === 'section' ? 'A-SECT'
