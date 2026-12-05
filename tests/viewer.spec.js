@@ -1716,3 +1716,30 @@ test('a hologram\'s toilets and cabinets stand in 3D with it, moved and turned',
   expect(r.slidTop).toBeCloseTo(r.ownTop, 3);
   expect(r.turnedTop).toBeCloseTo(r.ownTop, 3);
 });
+
+// jb, 5 Dec 2026: "in 3D the cabinets and fixtures aren't showing". A
+// basement kitchen is drawn on FOUNDATION (level 1), which is not one of the
+// storeys: its fixtures were left out. They stand on the slab now, with the
+// foundation's group, as the basement's tile floors do.
+test('fixtures drawn on FOUNDATION stand on the basement slab in 3D', async ({ page: p }) => {
+  const v = await openViewer(p, 'plain');
+  await p.setInputFiles('#file', path.join(ROOT, 'proto', 'repro-jb-timber-eave-wall-3d.draft'));
+  await p.waitForFunction(() => document.body.dataset.loaded);
+  const r = await p.evaluate(() => {
+    const s = DraftViewer.state;
+    const slab = s.stack.foundation.slabTop;
+    const fdnFx = s.faces.filter(f => f.kind === 'fixture' && f.group === 'fdn');
+    const ys = fdnFx.flatMap(f => f.pts.map(q => q.y));
+    return {
+      onFdn: s.saved.fixtures.filter(f => f.levelId === 1).length,
+      count: s.counts.fixtures, total: s.saved.fixtures.length,
+      faces: fdnFx.length, low: Math.min(...ys) - slab, high: Math.max(...ys) - slab,
+    };
+  });
+  expect(v.errors).toEqual([]);
+  expect(r.onFdn).toBeGreaterThan(0);
+  expect(r.count).toBe(r.total);
+  expect(r.faces).toBeGreaterThan(0);
+  expect(r.low).toBeGreaterThan(-0.01);
+  expect(r.high).toBeLessThan(9);
+});
