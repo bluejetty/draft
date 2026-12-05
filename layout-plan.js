@@ -1291,6 +1291,13 @@ if (!window.DraftLayoutPlan) {
       && WTp.hasSlicesFor(WTp.wallTypeOf(wall), 'bsmt'));
     const walls = planWalls(saved, levelId, view)
       .filter(wall => env.foundationGhost !== true || (basementGhostKeeps(saved, wall.id) && !fullOnBasement(wall)));
+    // THE WALLS A FIXTURE ON THIS SHEET MAY STAND ON: its own, and on the
+    // BASEMENT plan the house's foundation walls too, as MODEL's BASEMENT
+    // plan hosts them (model/11 fixtureWallsHere = walls + basementGhostWalls).
+    const fixtureHosts = levelId === BASEMENT_LEVEL_ID && view === 'plan' && env.foundationGhost !== true
+      ? walls.concat(planWalls(saved, levelId, 'foundation').filter(wall => basementGhostKeeps(saved, wall.id)
+        && !walls.some(own => own.id === wall.id)))
+      : walls;
     const foundationUnder = levelId === BASEMENT_LEVEL_ID && view === 'plan' && env.foundationGhost !== true
       ? planWalls(saved, levelId, 'foundation').filter(fullOnBasement) : [];
     // A FLOOR LAYOUT HAS FLOORS, NOT WALLS of its own: the deck, its holes,
@@ -1748,11 +1755,15 @@ if (!window.DraftLayoutPlan) {
       // storey is not one. This also keeps the wall objects identical to the
       // ones the composition looks the host up in, so a tub and its host agree
       // about which wall they mean.
+      // AND ON THE BASEMENT PLAN, THE FOUNDATION WALLS they stand against
+      // (fixtureHosts): MODEL hosts a basement kitchen run on the concrete
+      // (model/11 fixtureWallsHere, jb 4 Dec 2026).
+      fixtureHosts,
       fixtureEnv: !shell && fixtures && closets ? {
-        fixtureGeometry: (fixture, wall) => fixtures.fixtureGeometry(walls, fixture, wall),
+        fixtureGeometry: (fixture, wall) => fixtures.fixtureGeometry(fixtureHosts, fixture, wall),
         wallCross: (a, frame, b) => fixtures.wallCross(a, frame, b),
         wallFrame: wall => fixtures.wallFrame(wall),
-        walls,
+        walls: fixtureHosts,
         closetDoorFor: outsideWidthFt => closets.doorFor(outsideWidthFt),
         CLOSET_CLOTHES_FT: closets.CLOTHES_FT,
         CLOSET_ROD_FT: closets.RAIL_FT,
