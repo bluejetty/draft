@@ -3368,7 +3368,7 @@ if (!window.DraftDrawingFormat) {
       const levelIds = refs ? refs.levelIds : hostLevelIds;
       const cutIds = refs ? refs.cutIds : hostCutIds;
       const id = Number(viewport?.id);
-      const kind = oneOf(viewport?.kind, ['plan', 'section', 'elevation', 'schedule', 'detail', 'libdetail', 'view3d'], viewport?.kind == null ? 'plan' : null);
+      const kind = oneOf(viewport?.kind, ['plan', 'section', 'elevation', 'schedule', 'detail', 'libdetail', 'view3d', 'areatag'], viewport?.kind == null ? 'plan' : null);
       const pif = positive(viewport?.pif, null);
       const xIn = num(viewport?.xIn);
       const yIn = num(viewport?.yIn);
@@ -3482,6 +3482,19 @@ if (!window.DraftDrawingFormat) {
         seen.add(id);
         return { ...base, frameW: side(viewport?.frameW, 6), frameH: side(viewport?.frameH, 4.5),
           ...(camera ? { camera } : {}) };
+      }
+      // THE BUILDING AREAS ITEM (jb, 5 Dec 2026: "add a BUILDING AREA TAG
+      // to the construction plan too so i can place the floor area info on
+      // the page wherever i want"): the plan's BUILDING AREA TAG printed in
+      // a window `frameW` x `frameH` paper inches of its own, `tagId` naming
+      // which tag (none = the MAIN FL one). This drawing's own, like 3D.
+      if (kind === 'areatag') {
+        if (sourceId) return null;
+        const side = (v, d) => Math.max(0.3, Math.min(40, positive(v, d)));
+        const tagId = viewport?.tagId == null || viewport.tagId === '' ? null : String(viewport.tagId).slice(0, 40);
+        seen.add(id);
+        return { ...base, frameW: side(viewport?.frameW, 2), frameH: side(viewport?.frameH, 1.4),
+          ...(tagId ? { tagId } : {}) };
       }
       if (kind === 'detail') {
         const detail = oneOf(viewport?.detail, LAYOUT_DETAIL_IDS, null);
