@@ -3123,9 +3123,51 @@
     const framing = CV.framingPieces
       ? CV.framingPieces(Object.assign(Object.create(env), { beams: () => beams }), stack)
       : { beams: [], posts: [] };
+    // A BEAM END IN A WALL STOPS INSIDE IT (jb, 5 Dec 2026: "the beam
+    // shouldn't stick out and show on the ext/ wall"). A beam's box runs on
+    // half its width past each drawn end so it covers the post it lands on;
+    // an end drawn to an outside wall's line (TIMBER's MAIN FL LAYOUT LVL,
+    // drawn to the framing face) then came out through the siding as a tan
+    // block. An end that lands in a wall -- on its body, or out to its
+    // finish -- now stops 1/2" short of that wall's far face, so it is
+    // buried in the wall whatever line it was drawn to.
+    const BEAM_IN_WALL_FT = 0.5 / 12;
+    const FINISH_ALLOW_FT = 2 / 12;
+    const beamWalls = (env.walls ? env.walls() || [] : [])
+      .filter(w => w && w.start && w.end)
+      .map(w => wallFrame(w, thicknessFt(w, (w.view || 'plan') === 'foundation' ? 8 : 5.5)))
+      .filter(Boolean);
+    // Feet along the beam's own line (from `from` toward `to`) its end at
+    // `to` may run: half the beam's width past it when free, less where it
+    // sits in a wall.
+    const endReach = (from, to) => {
+      const len = Math.hypot(to.x - from.x, to.z - from.z);
+      if (!(len > 1e-6)) return BEAM_WIDE_FT / 2;
+      const d = { x: (to.x - from.x) / len, z: (to.z - from.z) / len };
+      let reach = BEAM_WIDE_FT / 2;
+      beamWalls.forEach(f => {
+        const dn = d.x * f.n.x + d.z * f.n.z;
+        if (Math.abs(dn) < 0.5) return;                  // runs along it, not into it
+        const a = f.p(0, 0);
+        const rx = to.x - a.x, rz = to.z - a.z;
+        const along = rx * f.u.x + rz * f.u.z;
+        const across = rx * f.n.x + rz * f.n.z;
+        if (along < f.t0 - BEAM_WIDE_FT / 2 || along > f.t1 + BEAM_WIDE_FT / 2) return;
+        if (across < f.lo - FINISH_ALLOW_FT || across > f.hi + FINISH_ALLOW_FT) return;
+        const far = dn > 0 ? f.hi - BEAM_IN_WALL_FT : f.lo + BEAM_IN_WALL_FT;
+        reach = Math.min(reach, (far - across) / dn);
+      });
+      return reach;
+    };
     framing.beams.forEach(b => {
-      const ring = wallFootprint({ start: b.a, end: b.b, refLine: 'center' }, BEAM_WIDE_FT);
-      if (!ring) return;
+      const len = Math.hypot(b.b.x - b.a.x, b.b.z - b.a.z);
+      if (!(len > 1e-6)) return;
+      const ux = (b.b.x - b.a.x) / len, uz = (b.b.z - b.a.z) / len;
+      const t0 = -endReach(b.b, b.a), t1 = len + endReach(b.a, b.b);
+      if (!(t1 - t0 > 0.05)) return;
+      const h = BEAM_WIDE_FT / 2;
+      const at = (t, s) => ({ x: b.a.x + ux * t - uz * s, z: b.a.z + uz * t + ux * s });
+      const ring = [at(t0, -h), at(t1, -h), at(t1, h), at(t0, h)];
       const n0 = out.length;
       prism(ring, b.bottom, b.top, 'beam', COLOURS.beam, out);
       const group = b.filing === 'fdn' ? 'fdn' : `L${b.beam.levelId}`;
