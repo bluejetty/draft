@@ -496,6 +496,8 @@
 
     // With a frame drawn the bone is the shutter.
     $('bone-foot').addEventListener('click', () => {
+      // On the REAL ESTATE PLAN page the bone just says what you have.
+      if (document.body.dataset.rplan === 'open' && window.DraftViewerRealEstate) { window.DraftViewerRealEstate.boneNote(); return; }
       if (frame && !$('photo').hidden) takePhoto();
       else openSpend();
     });
