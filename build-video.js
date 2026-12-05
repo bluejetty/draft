@@ -67,10 +67,18 @@
   const BONES = 1;
   const STAGE_W = 1280;
   const STAGE_H = 720;
-  const MOVE_MAX_MS = 45;       // a sampled move, at most this long a gap
-  const PRESS_MIN_MS = 90;      // a press, at least this
-  const PRESS_MAX_MS = 650;     // and at most this: the coffee breaks go
-  const CAPTION_MS = 1100;      // a caption with no voice stays this long
+  // AS FAST AS A DRAFTER GOING FLAT OUT (jb, 5 Dec 2026: "show the fastest
+  // possible with the commands ... to show them the potential of the
+  // program"). The voice is never cut short: a move waits for its sentence.
+  const MOVE_MAX_MS = 25;       // a sampled move, at most this long a gap
+  const PRESS_MIN_MS = 60;      // a press, at least this
+  const PRESS_MAX_MS = 300;     // and at most this: the coffee breaks go
+  const RELEASE_MAX_MS = 50;    // a release, a click, a key up
+  const CAPTION_MS = 900;       // a caption with no voice stays this long
+  // PARTS OF UP TO FIVE MINUTES (jb: "lets go 5 minutes nice round number"),
+  // cut at the nearest natural break before the limit.
+  const PART_MS = 5 * 60 * 1000;
+  const BREAK_WINDOW_MS = 90 * 1000;
   const TITLE_MS = 2200;
   const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
 
@@ -116,36 +124,133 @@
     return out;
   };
 
-  // THE REPLAY STOPS WHERE MAKE VIDEO WAS PRESSED, and the SAVE AS that led
-  // there: the video is of the house, not of the video being asked for.
+  // THE VIDEO IS OF THE HOUSE, not of videos being asked for: each MAKE
+  // VIDEO press goes, with the SAVE AS that led to it, and every press made
+  // on the video card or its stage.
+  const isVideo = ev => ev.el && ((ev.el.h && /data-make-video/.test(ev.el.h)) || ev.el.l === 'MAKE VIDEO');
+  const onVideoCard = ev => ev.el && /data-bv-|build-video/.test(`${ev.el.p || ''} ${ev.el.h || ''}`);
   const playable = events => {
-    const isVideo = ev => ev.el && ((ev.el.h && /data-make-video/.test(ev.el.h)) || ev.el.l === 'MAKE VIDEO');
-    let cut = events.findIndex(isVideo);
-    if (cut < 0) return events;
-    const floor = Math.max(0, cut - 40);
-    for (let i = cut - 1; i >= floor; i -= 1) {
-      const ev = events[i];
-      if (ev.el && /file-save-as/.test(ev.el.p || '')) { cut = i; break; }
+    const drop = new Set();
+    events.forEach((ev, i) => {
+      if (onVideoCard(ev)) drop.add(i);
+      if (!isVideo(ev)) return;
+      drop.add(i);
+      for (let j = i - 1; j >= Math.max(0, i - 40); j -= 1) {
+        const before = events[j];
+        if (before.el && /file-save-as/.test(before.el.p || '')) {
+          for (let k = j; k < i; k += 1) if (events[k].e !== 's' && events[k].e !== 'cp' && events[k].e !== 'mk') drop.add(k);
+          break;
+        }
+      }
+    });
+    const kept = events.filter((_, i) => !drop.has(i));
+    let end = kept.length;
+    while (end > 0 && (kept[end - 1].e === 'pm' || kept[end - 1].e === 'v')) end -= 1;
+    return kept.slice(0, end);
+  };
+
+  // WHAT ONE MAKE VIDEO PLAYS. WHOLE BUILD: everything, from the drawing the
+  // recording began on. NEW PART ONLY: what was done since the last video
+  // (the last 'mk'), from the drawing as it stood then, numbered on.
+  const pressCount = events => events.filter(e => e.e === 'pd' || e.e === 'kd' || e.e === 'ch').length;
+  const planOf = (rec, mode) => {
+    const all = rec.events;
+    let lastMark = -1;
+    all.forEach((ev, i) => { if (ev.e === 'mk') lastMark = i; });
+    const tail = lastMark >= 0 ? tidy(playable(all.slice(lastMark + 1))) : [];
+    const hasNew = lastMark >= 0 && pressCount(tail) > 0;
+    if (mode === 'new' && hasNew) {
+      const mk = all[lastMark];
+      const session = all.slice(0, lastMark + 1).reverse().find(e => e.e === 's');
+      return { mode: 'new', hasNew, start: mk.d, firstPart: (Number(mk.n) || 0) + 1,
+        q: mk.q != null ? mk.q : (session ? session.q : ''), why: '', tool: mk.tool || null, events: tail };
     }
-    while (cut > 0 && (events[cut - 1].e === 'pm' || events[cut - 1].e === 'v')) cut -= 1;
-    return events.slice(0, cut);
+    const first = all.find(e => e.e === 's');
+    return { mode: 'whole', hasNew, start: rec.head.start, firstPart: 1, q: first ? first.q : '', why: rec.head.why,
+      events: tidy(playable(all.filter(e => e.e !== 'mk'))) };
+  };
+
+  // LESS LOOKING AROUND (jb, 5 Dec 2026: "too much zooming ... just get the
+  // main commands and placements of items etc and changing properties but
+  // minimize the zooming around looking at stuff"). The wheel, drags that
+  // only moved the view, and idle cursor wandering are left out; the view
+  // jumps straight to where it stood at the next real press. A plan press is
+  // replayed in feet, so it lands on the same spot of the house whatever the
+  // view did in between.
+  const PRESSES = new Set(['pd', 'c', 'dc', 'cm', 'kd', 'in', 'ch', 'cp', 'f', 's']);
+  const IDLE_MOVE_MS = 1200;
+  const tidy = events => {
+    const onPlan = ev => ev.x != null && ev.z != null && !ev.el;
+    const drop = new Set();
+    events.forEach((ev, i) => { if (ev.e === 'wh') drop.add(i); });
+    // A DRAG THAT ONLY PANNED: a plan press whose release came with the view
+    // moved, and nothing in the drawing to show for it (the middle button
+    // always pans).
+    for (let i = 0; i < events.length; i += 1) {
+      const ev = events[i];
+      if (ev.e !== 'pd' || !onPlan(ev)) continue;
+      let j = i + 1;
+      while (j < events.length && events[j].e !== 'pu' && (events[j].e === 'pm' || events[j].e === 'v')) j += 1;
+      if (j >= events.length || events[j].e !== 'pu') continue;
+      const moved = events.slice(i + 1, j + 2).some(x => x.e === 'v');
+      if (!moved && Number(ev.n) !== 1) continue;
+      for (let k = i; k <= j; k += 1) drop.add(k);
+      if (events[j + 1] && events[j + 1].e === 'c' && onPlan(events[j + 1])) drop.add(j + 1);
+    }
+    // IDLE MOVES: the cursor is kept for the last moment before a press only.
+    let untilPress = Infinity;
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const ev = events[i];
+      if (drop.has(i)) continue;
+      if (PRESSES.has(ev.e) || ev.e === 'pu') { untilPress = 0; continue; }
+      if (ev.e === 'pm' && !Number(ev.b) && untilPress > IDLE_MOVE_MS) drop.add(i);
+      untilPress += Number(ev.t) || 0;
+    }
+    // ONE VIEW BETWEEN PRESSES: the last one.
+    let laterView = false;
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      if (drop.has(i)) continue;
+      const ev = events[i];
+      if (PRESSES.has(ev.e)) { laterView = false; continue; }
+      if (ev.e !== 'v') continue;
+      if (laterView) drop.add(i);
+      laterView = true;
+    }
+    return events.filter((_, i) => !drop.has(i));
   };
 
   // THE SPEECH FOR A STEP. Only what explains: a button by its words, a
   // value typed in a box, and what the step added. Plan clicks and moves go
   // by with the cursor and the ring.
+  // IN FULL SENTENCES (jb, 5 Dec 2026: "allow the words to state full
+  // sentences, and pause the movements when the voice is refering to a
+  // movement so its all lined up").
+  const words = text => sayable(text).replace(/[.:]+$/, '').toLowerCase();
   const pressLine = ev => {
     if (!ev) return null;
-    if ((ev.e === 'c' || ev.e === 'dc') && ev.el && ev.el.l) return sayable(ev.el.l);
-    if (ev.e === 'ch' && ev.el && ev.el.l) return sayable(`${ev.el.l}: ${ev.v === true ? 'on' : ev.v === false ? 'off' : ev.v}`);
-    if (ev.e === 'kd' && !ev.el && (ev.k === 'Enter' || ev.k === 'Escape')) return null;
+    if ((ev.e === 'c' || ev.e === 'dc') && ev.el && ev.el.l) {
+      const name = words(ev.el.l);
+      if (!name) return null;
+      if (/data-tool/.test(ev.el.h || '')) return `Now the ${name} tool.`;
+      return `${ev.e === 'dc' ? 'Double click' : 'Press'} ${name}.`;
+    }
+    if (ev.e === 'ch' && ev.el && ev.el.l) {
+      const name = words(ev.el.l);
+      if (ev.v === true) return `Turn ${name} on.`;
+      if (ev.v === false) return `Turn ${name} off.`;
+      return `Set ${name} to ${sayable(String(ev.v))}.`;
+    }
     return null;
   };
+  const typedLine = v => `Type ${sayable(v)}.`;
+  const partLine = n => `Part ${n}.`;
+  const INTRO_LINE = 'Here is how this house was drawn, in Rough Drafter.';
+  const END_LINE = 'Made with Rough Drafter.';
 
   // EVERY LINE THE VOICE MAY SAY, known before filming: the presses' words,
   // what was typed, and the "added" phrases. Made once each.
   const linesOf = events => {
-    const lines = new Set(['Here is how this house was drawn, in Rough Drafter.', 'Made with Rough Drafter.']);
+    const lines = new Set([INTRO_LINE, END_LINE]);
     let typing = null;
     events.forEach(ev => {
       const line = pressLine(ev);
@@ -153,17 +258,31 @@
       if (ev.e === 'in' && ev.el) typing = ev;
       else if (typing && ev.e !== 'kd' && ev.e !== 'ku') {
         const v = String(typing.v || '').trim();
-        if (v && v.length <= 40) lines.add(sayable(`typed ${v}`));
+        if (v && v.length <= 40) lines.add(typedLine(v));
         typing = null;
       }
     });
     // THE COMMON CHANGES are made ahead; a rarer one is made when it comes.
-    THINGS.slice(0, 9).forEach(([, one, many]) => { lines.add(`${one} added`); lines.add(`${many} added`); });
-    ['wall', 'window', 'door'].forEach(one => lines.add(`${one} removed`));
+    THINGS.slice(0, 9).forEach(([, one]) => lines.add(changeLine([`1 ${one} added`])));
+    ['wall', 'window', 'door'].forEach(one => lines.add(changeLine([`1 ${one} removed`])));
     return [...lines];
   };
-  // "3 walls added" is said as "walls added": the number is on screen.
-  const changeLine = words => words.map(w => w.replace(/^\d+\s+/, '')).join(', ');
+  // "1 wall added", "2 doors added" -> "That adds a wall and 2 doors."
+  const aOrAn = word => (/^[aeiou]/i.test(word) ? 'an' : 'a');
+  const listed = items => (items.length < 2 ? items.join('')
+    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+  const changeLine = list => {
+    const said = { added: [], removed: [] };
+    list.forEach(w => {
+      const m = /^(\d+)\s+(.+)\s+(added|removed)$/.exec(w);
+      if (!m) return;
+      said[m[3]].push(m[1] === '1' ? `${aOrAn(m[2])} ${m[2]}` : `${m[1]} ${m[2]}`);
+    });
+    const out = [];
+    if (said.added.length) out.push(`That adds ${listed(said.added)}.`);
+    if (said.removed.length) out.push(`That removes ${listed(said.removed)}.`);
+    return out.join(' ');
+  };
 
   // ── the voice ─────────────────────────────────────────────────────────────
   // engine: { prepare(onProgress), say(text) -> { audio: Float32Array, sampling_rate } }
@@ -292,6 +411,13 @@
       <button type="button" data-bv-pick>USE A RECORDING FILE…</button>
       <input type="file" data-bv-file accept=".rdrec,.zip" hidden />
     </div>
+    <!-- NEW PART ONLY (jb, 5 Dec 2026): "if they make a video and then keep
+         changing a house they can extend the video with another section". -->
+    <div class="bv-row" data-bv-what-row hidden>
+      <span>FILM:</span>
+      <label><input type="radio" name="bv-what" value="new" checked /> NEW PART ONLY</label>
+      <label><input type="radio" name="bv-what" value="whole" /> WHOLE BUILD</label>
+    </div>
     <div class="bv-row" data-bv-voice-row>
       <span>VOICE:</span>
       <label><input type="radio" name="bv-voice" value="voice" checked /> BUILT-IN VOICE</label>
@@ -327,35 +453,48 @@
       : `MAKE VIDEO costs ${W.bonesWord(BONES)} and you have ${have}.`;
   };
 
+  // WHAT THE CARD WOULD FILM, as it stands now.
+  const chosenMode = () => ((card && card.querySelector('input[name="bv-what"]:checked')) || {}).value || 'new';
+  const chosenVoice = () => ((card && card.querySelector('input[name="bv-voice"]:checked')) || {}).value !== 'none';
+  const currentPlan = () => {
+    if (!chosen) return null;
+    try { return planOf(window.DraftBuildRecorder.parseRecording(chosen.text), chosenMode()); } catch { return null; }
+  };
   const describeSource = () => {
     const p = $('[data-bv-source]');
     if (!p) return;
-    if (!chosen) { p.textContent = 'No recording yet. Draw something first, or use a recording file.'; return; }
-    let steps = 0;
-    try {
-      const parsed = window.DraftBuildRecorder.parseRecording(chosen.text);
-      steps = parsed.events.filter(e => e.e === 'pd' || e.e === 'kd' || e.e === 'ch').length;
-    } catch { steps = 0; }
-    p.textContent = `${chosen.from}: ${steps} presses.`;
+    const plan = currentPlan();
+    const row = $('[data-bv-what-row]');
+    if (row) { row.hidden = !(plan && plan.hasNew); row.style.display = row.hidden ? 'none' : ''; }
+    if (!chosen || !plan) { p.textContent = 'No recording yet. Draw something first, or use a recording file.'; return; }
+    const parts = partsOf(plan.events, chosenVoice()).length;
+    const what = plan.mode === 'new' ? `since your last video, as part ${plan.firstPart}` : 'the whole build';
+    p.textContent = `${chosen.from}: ${pressCount(plan.events)} presses, ${what}.`
+      + (parts > 1 ? ` Made as ${parts} videos of up to 5 minutes each, to splice together.` : '');
     paintVoiceNote();
   };
 
   // HOW LONG THE VOICE TAKES: every line is made before filming, one at a
   // time, in this browser, so a long build is a long wait. Counted from the
-  // recording in hand; about 3 seconds a line on an ordinary computer.
-  const SECONDS_A_LINE = 3;
+  // recording in hand. jb's own computer (Brave on Linux, 5 Dec 2026) made
+  // 25 lines at about 25 seconds a line; until this computer has made one,
+  // that is the guess. Afterwards its own speed is used (SPEED_KEY).
+  const SECONDS_A_LINE = 25;
   const paintVoiceNote = () => {
     const note = $('[data-bv-voice-note]');
     if (!note) return;
     let lines = 0;
     let events = [];
+    let parts = 1;
     try {
-      events = chosen ? playable(window.DraftBuildRecorder.parseRecording(chosen.text).events) : [];
-      lines = linesOf(events).length;
+      const plan = currentPlan();
+      events = plan ? plan.events : [];
+      parts = partsOf(events, true).length;
+      lines = linesOf(events).length + parts;
     } catch { lines = 0; }
     const making = lines * (measuredSecondsALine || SECONDS_A_LINE);
-    note.textContent = `About how long: the video itself runs about ${clock(videoSeconds(events, true))} with the voice, `
-      + `${clock(videoSeconds(events, false))} with words only. `
+    note.textContent = `About how long: the video itself runs about ${clock(videoSeconds(events, true, parts))} with the voice, `
+      + `${clock(videoSeconds(events, false, partsOf(events, false).length))} with words only. `
       + `BUILT-IN VOICE also takes about ${clock(making)} to make its ${lines} spoken lines before filming starts`
       + `${kokoro ? '' : ', plus a 90 MB download the first time'}. `
       + 'WORDS ONLY starts right away, with captions on screen and no sound.';
@@ -363,16 +502,70 @@
   // THE FILM'S LENGTH, guessed from the recording: every gap as the replay
   // will cut it, the two title cards, and a beat for each caption (a spoken
   // line runs about 1.5 s; a caption alone holds CAPTION_MS).
-  const videoSeconds = (events, voice) => {
-    let ms = TITLE_MS * 2 + 800;
-    events.forEach(ev => {
-      ms += gapFor(ev);
-      if (pressLine(ev) || ev.e === 'cp' || ev.e === 'f') ms += voice ? 1500 : CAPTION_MS;
-    });
-    // ABOUT ONE STEP IN FOUR ADDS SOMETHING, and that is said too.
-    const presses = events.filter(ev => ev.e === 'pu' || ev.e === 'kd' || ev.e === 'ch').length;
-    ms += (presses / 4) * (voice ? 1200 : 500);
+  // A STEP'S SHARE OF THE FILM: its gap, its line, and (about one step in
+  // four adds something, said too) a share of a change line.
+  const stepMs = (ev, voice) => {
+    let ms = gapFor(ev);
+    if (pressLine(ev) || ev.e === 'cp' || ev.e === 'f') ms += voice ? 1800 : CAPTION_MS;
+    if (ev.e === 'pu' || ev.e === 'kd' || ev.e === 'ch') ms += (voice ? 1800 : CAPTION_MS) / 4;
+    return ms;
+  };
+  const videoSeconds = (events, voice, parts = 1) => {
+    let ms = TITLE_MS * (parts + 1) + 800;
+    events.forEach(ev => { ms += stepMs(ev, voice); });
     return Math.round(ms / 1000);
+  };
+
+  // WHERE THE PARTS BEGIN: an index list, the first part at 0. A part runs
+  // up to PART_MS and is cut at the best break in its last BREAK_WINDOW_MS:
+  // a page coming back, a level or a tool picked (best), any button, then a
+  // key; never inside a drag or a run of typing.
+  const breakScore = (events, i) => {
+    const ev = events[i];
+    if (ev.e === 's' || ev.e === 'cp') return 3;
+    if (ev.e === 'pd' && ev.el) {
+      return /lv-card|data-level|data-tool|tool-/.test(`${ev.el.p || ''} ${ev.el.h || ''}`) ? 3 : 2;
+    }
+    if (ev.e === 'kd' && !ev.el) return 1;
+    return 0;
+  };
+  const partsOf = (events, voice) => {
+    const starts = [0];
+    const at = [];          // the film's time at each step
+    let ms = 0;
+    let dragging = false;
+    let typing = false;
+    const ok = [];
+    events.forEach((ev, i) => {
+      at[i] = ms;
+      ok[i] = !dragging && !typing;
+      if (ev.e === 'pd' && !ev.el) dragging = true;
+      if (ev.e === 'pu') dragging = false;
+      if (ev.e === 'in') typing = true;
+      else if (typing && ev.e !== 'kd' && ev.e !== 'ku') typing = false;
+      ms += stepMs(ev, voice);
+    });
+    const limit = PART_MS - TITLE_MS * 2 - 1000;
+    let from = 0;
+    for (let i = 0; i < events.length; i += 1) {
+      if (at[i] - at[from] <= limit) continue;
+      let best = -1;
+      let bestScore = 0;
+      for (let j = i - 1; j > from && at[j] - at[from] >= limit - BREAK_WINDOW_MS; j -= 1) {
+        const score = ok[j] ? breakScore(events, j) : 0;
+        if (score > bestScore) { best = j; bestScore = score; }
+      }
+      if (best < 0) {
+        for (let j = i - 1; j > from; j -= 1) if (ok[j] && breakScore(events, j)) { best = j; break; }
+      }
+      if (best < 0) best = i;
+      // The view that goes with a press goes with it.
+      while (best - 1 > from && events[best - 1].e === 'v') best -= 1;
+      starts.push(best);
+      from = best;
+      i = best;
+    }
+    return starts;
   };
   const clock = seconds => {
     const s = Math.max(1, Math.round(seconds));
@@ -381,7 +574,16 @@
     const r = s % 60;
     return r ? `${m} min ${r} s` : `${m} min`;
   };
-  let measuredSecondsALine = 0;
+  // THIS COMPUTER'S OWN SPEED, kept from the last voice made, so the next
+  // card's guess is its own and not the 3 seconds of a fast one.
+  const SPEED_KEY = 'draft-build-video-seconds-a-line';
+  let measuredSecondsALine = (() => {
+    try { return Number(localStorage.getItem(SPEED_KEY)) || 0; } catch { return 0; }
+  })();
+  const rememberSecondsALine = each => {
+    measuredSecondsALine = each;
+    try { localStorage.setItem(SPEED_KEY, String(Math.round(each * 10) / 10)); } catch { /* kept for this visit */ }
+  };
 
   const useThisBrowser = async () => {
     const R = window.DraftBuildRecorder;
@@ -409,7 +611,7 @@
         text = await file.text();
       }
       window.DraftBuildRecorder.parseRecording(text);
-      chosen = { text, name: file.name.replace(/\.(rdrec|zip)$/i, '').replace(/\s*BUILD$/i, ''), from: file.name };
+      chosen = { text, name: file.name.replace(/\.(rdrec|zip)$/i, '').replace(/\s*BUILD$/i, ''), from: file.name, file: true };
       say('');
       describeSource();
     } catch (error) {
@@ -442,6 +644,9 @@
     card = holder.firstElementChild;
     document.body.appendChild(card);
     $('[data-bv-cancel]').addEventListener('click', closeCard);
+    card.addEventListener('change', event => {
+      if (event.target && /^bv-(what|voice)$/.test(event.target.name || '')) describeSource();
+    });
     $('[data-bv-pick]').addEventListener('click', () => $('[data-bv-file]').click());
     $('[data-bv-file]').addEventListener('change', event => {
       const file = event.target.files && event.target.files[0];
@@ -484,7 +689,7 @@
   const gapFor = ev => {
     const t = Number(ev.t) || 0;
     if (ev.e === 'pm' || ev.e === 'v') return Math.min(t, MOVE_MAX_MS);
-    if (ev.e === 'pu' || ev.e === 'c' || ev.e === 'ku' || ev.e === 'in') return Math.min(t, 80);
+    if (ev.e === 'pu' || ev.e === 'c' || ev.e === 'ku' || ev.e === 'in') return Math.min(t, RELEASE_MAX_MS);
     return Math.max(PRESS_MIN_MS, Math.min(t, PRESS_MAX_MS));
   };
 
@@ -550,12 +755,20 @@
       say(`That recording does not read: ${error.message}`);
       return;
     }
-    rec = { ...rec, events: playable(rec.events) };
+    const plan = planOf(rec, chosenMode());
+    const fromThisBrowser = !chosen.file;
+    rec = { ...rec, events: plan.events };
     busy = true;
-    const withVoice = (card.querySelector('input[name="bv-voice"]:checked') || {}).value !== 'none';
+    const withVoice = chosenVoice();
+    const starts = partsOf(rec.events, withVoice);
+    const partCount = starts.length;
+    const lastPart = plan.firstPart + partCount - 1;
+    // ONE FILE, NO PART NUMBER, when the whole build fits in one video.
+    const numbered = !(plan.mode === 'whole' && partCount === 1);
 
     // THE VOICE FIRST, BEFORE ANY BONE: a voice that cannot load costs nothing.
-    const lines = withVoice ? linesOf(rec.events) : [];
+    const lines = withVoice ? [...linesOf(rec.events).filter(l => l !== INTRO_LINE || plan.firstPart === 1),
+      ...Array.from({ length: partCount }, (_, k) => plan.firstPart + k).filter(n => n > 1).map(partLine)] : [];
     const clips = new Map();
     let audio = null;
     if (withVoice) {
@@ -565,15 +778,20 @@
         await voiceEngine.prepare((loaded, total) => say(total
           ? `Downloading the voice… ${Math.round(loaded / 1048576)} of ${Math.round(total / 1048576)} MB`
           : 'Getting the voice ready…'));
-        // THE TIME LEFT, from the lines already made on this computer.
-        const began = performance.now();
+        // THE TIME LEFT, from the lines already made on this computer. Not
+        // from the first: it carries the voice starting up, and counting it
+        // made jb's card say 14 minutes after one line (5 Dec 2026).
+        let began = 0;
         for (let i = 0; i < lines.length; i += 1) {
-          const each = i ? (performance.now() - began) / 1000 / i : 0;
-          if (each) measuredSecondsALine = each;
+          const each = i > 1 ? (performance.now() - began) / 1000 / (i - 1) : 0;
+          if (each) rememberSecondsALine(each);
           if (cancelled) throw new Error('cancelled');
-          say(`Making the voice… ${i + 1} of ${lines.length}${each ? `, about ${clock(each * (lines.length - i))} left` : ''}`
+          const left = each ? `, about ${clock(each * (lines.length - i))} left`
+            : i === 1 ? ', working out the time left' : ', starting the voice up';
+          say(`Making the voice… ${i + 1} of ${lines.length}${left}`
             + '. CANCEL stops it; nothing is spent until filming starts.');
           clips.set(lines[i], await voiceEngine.say(lines[i]));
+          if (i === 0) began = performance.now();
         }
       } catch (error) {
         busy = false;
@@ -663,20 +881,46 @@
       };
     }
     const tracks = [...film.getVideoTracks(), ...(dest ? dest.stream.getAudioTracks() : [])];
+    const stream = new MediaStream(tracks);
     const type = pickType();
-    const recorder = new MediaRecorder(new MediaStream(tracks), type ? { mimeType: type } : undefined);
-    recorderRef = recorder;
-    const chunks = [];
-    recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-    const done = new Promise(resolve => { recorder.onstop = resolve; });
+    const ext = /mp4/.test(type) ? 'mp4' : 'webm';
+    // ONE RECORDER A PART, each its own file in Downloads.
+    let recorder = null;
+    let chunks = [];
+    let done = null;
+    const files = [];
+    const startPart = () => {
+      recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      recorderRef = recorder;
+      chunks = [];
+      const mine = chunks;
+      recorder.ondataavailable = e => { if (e.data && e.data.size) mine.push(e.data); };
+      done = new Promise(resolve => { recorder.onstop = resolve; });
+      recorder.start(1000);
+    };
+    const finishPart = async n => {
+      recorder.stop();
+      await done;
+      const blob = new Blob(chunks, { type: (type || 'video/webm').split(';')[0] });
+      const name = numbered ? `${chosen.name} BUILD VIDEO PART ${n}.${ext}` : `${chosen.name} BUILD VIDEO.${ext}`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      files.push({ name, size: blob.size, type: blob.type, part: n });
+    };
     film.getVideoTracks()[0].addEventListener('ended', () => { stopped = true; });
 
     // THE FRAME, on the drawing the recording began on.
     try {
       await window.SharedFileStore.saveSharedFile(
-        new File([rec.head.start || '{}'], 'replay.draft', { type: 'application/json' }), 'model-drawing-replay');
+        new File([plan.start || '{}'], 'replay.draft', { type: 'application/json' }), 'model-drawing-replay');
     } catch { /* the frame opens blank */ }
-    const firstSession = rec.events.find(e => e.e === 's');
+    const firstSession = { q: plan.q };
     const frameUrl = search => {
       const q = new URLSearchParams(search || '');
       ['replay', 'new', 'then', 'order', 'trace', 'reveal', 'asked', 'keep', 'from'].forEach(k => q.delete(k));
@@ -705,7 +949,8 @@
     // ANY LOAD AFTER THIS ONE is the page leaving: the frame is brought back
     // to MODEL on the drawing it saved, as the drafter came back himself.
     frame.addEventListener('load', () => { away = true; });
-    if (rec.head.why === 'new-board') host.board();
+    if (plan.mode === 'whole' && plan.why === 'new-board') host.board();
+    if (plan.tool && host.armTool) host.armTool(plan.tool);
 
     // THE LAYER: cursor, rings, the key, the caption.
     const cursor = document.createElement('div');
@@ -770,24 +1015,48 @@
       else await sleep(CAPTION_MS);
     };
 
-    recorder.start(1000);
-    await titleCard('HOW THIS HOUSE WAS DRAWN', `ROUGH DRAFTER · ${chosen.name}`, 'Here is how this house was drawn, in Rough Drafter.');
+    // A PART'S OPENING: the whole build's title, or "PART 2 · MAIN FL".
+    const openPart = async k => {
+      const n = plan.firstPart + k;
+      if (!numbered) {
+        await titleCard('HOW THIS HOUSE WAS DRAWN', `ROUGH DRAFTER · ${chosen.name}`, INTRO_LINE);
+        return;
+      }
+      let where = '';
+      try { where = host.levelName(); } catch { where = ''; }
+      await titleCard(`PART ${n}${where ? ` · ${where}` : ''}`, `ROUGH DRAFTER · ${chosen.name}`,
+        n === 1 ? INTRO_LINE : partLine(n));
+    };
+    const partStarts = new Set(starts.slice(1));
+    let part = 0;
+    startPart();
+    await openPart(0);
 
     let typing = null;
     let lastLine = '';
+    let lastView = null;
     // WHAT DID NOT LAND: a button no longer found, a plan press over
     // something other than the plan. Kept on last() for the tests.
     const misses = [];
     const total = rec.events.length;
     for (let i = 0; i < total && !stopped && !left; i += 1) {
       const ev = rec.events[i];
-      if (i % 25 === 0) progress.textContent = `Step ${i + 1} of ${total}`;
+      if (partStarts.has(i)) {
+        await sleep(600);
+        await finishPart(plan.firstPart + part);
+        part += 1;
+        startPart();
+        await openPart(part);
+      }
+      if (i % 25 === 0) {
+        progress.textContent = `${numbered ? `Part ${plan.firstPart + part} of ${lastPart} · ` : ''}Step ${i + 1} of ${total}`;
+      }
       // A run of typing ends: say what was typed.
       if (typing && ev.e !== 'in' && ev.e !== 'kd' && ev.e !== 'ku') {
         const v = String(typing.v || '').trim();
         if (v && v.length <= 40) {
           showCaption(`Typed ${v}`);
-          const line = sayable(`typed ${v}`);
+          const line = typedLine(v);
           if (line !== lastLine) { lastLine = line; await speak(line); }
         }
         typing = null;
@@ -814,7 +1083,7 @@
           await sleep(CAPTION_MS);
           continue;
         }
-        if (ev.e === 'v') { host.setView(ev); continue; }
+        if (ev.e === 'v') { lastView = ev; host.setView(ev); continue; }
         if (ev.e === 'f') {
           showCaption(`Opens ${(ev.n || []).join(', ') || 'a file'}`);
           await sleep(CAPTION_MS);
@@ -846,13 +1115,27 @@
           }
         } else if (ev.x != null && ev.z != null && !ev.el) {
           // ON THE PLAN: the same spot of the house, in this frame's view.
+          // The view is put back first: a level change or a fit the page
+          // made on its own after the last view (slower on some computers)
+          // would carry the press somewhere else.
+          if (ev.e === 'pd' && lastView) host.setView(lastView);
           const p = host.toScreen(ev.x, ev.z);
           const r = host.canvas.getBoundingClientRect();
           const x = r.left + p.x;
           const y = r.top + p.y;
-          const target = doc.elementFromPoint(x, y) || host.canvas;
+          let target = doc.elementFromPoint(x, y) || host.canvas;
+          // SOMETHING STILL GOING AWAY over the plan (the sign sliding down,
+          // a card fading) is waited out, up to two seconds: the drafter's
+          // own press came after it had gone.
+          if (target !== host.canvas && ev.e === 'pd') {
+            for (let w = 0; w < 40 && target !== host.canvas; w += 1) {
+              await sleep(50);
+              target = doc.elementFromPoint(x, y) || host.canvas;
+            }
+          }
           if (target !== host.canvas && ev.e === 'pd' && misses.length < 40) {
-            misses.push({ i, e: ev.e, over: target.id || target.className || target.tagName });
+            const holder = target.closest && target.closest('[id]');
+            misses.push({ i, e: ev.e, over: target.id || target.className || target.tagName, in: holder ? holder.id : '' });
           }
           cursor.style.left = `${x}px`;
           cursor.style.top = `${y}px`;
@@ -892,9 +1175,12 @@
         if (words.length) {
           showCaption(words.join(', '));
           const line = changeLine(words);
-          // A CHANGE NOT MADE AHEAD is made now; the film waits a moment.
+          // A CHANGE NOT MADE AHEAD is made now, with the film paused, so
+          // the video has no silent wait in it.
           if (audio && !clips.has(line)) {
+            try { if (recorder.state === 'recording') recorder.pause(); } catch { /* not paused */ }
             try { clips.set(line, await voiceEngine.say(line)); } catch { /* shown, not said */ }
+            try { if (recorder.state === 'paused') recorder.resume(); } catch { /* resumed */ }
           }
           await speak(line);
           lastLine = line;
@@ -903,31 +1189,36 @@
     }
 
     await sleep(800);
-    await titleCard('MADE WITH ROUGH DRAFTER', 'roughdrafter.com', 'Made with Rough Drafter.');
-    recorder.stop();
-    await done;
+    await titleCard('MADE WITH ROUGH DRAFTER', 'roughdrafter.com', END_LINE);
+    await finishPart(plan.firstPart + part);
     film.getTracks().forEach(t => t.stop());
     if (ctx) ctx.close().catch(() => {});
-    const blob = new Blob(chunks, { type: (type || 'video/webm').split(';')[0] });
-    const ext = /mp4/.test(type) ? 'mp4' : 'webm';
-    const name = `${chosen.name} BUILD VIDEO.${ext}`;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
     let final = null;
     let walls = null;
     try { final = host.counts(); walls = host.wallEnds(); } catch { final = null; }
     cleanup();
-    lastVideo = { name, size: blob.size, type: blob.type, stoppedEarly: stopped || left, final, walls, misses, spoken: [...clips.keys()].length };
+    const early = stopped || left;
+    // THE MARK: the next NEW PART ONLY starts from here. Only on this
+    // browser's own recording, and only when the video ran to its end.
+    if (!early && fromThisBrowser && window.DraftBuildRecorder.mark) {
+      let text = null;
+      try { text = window.DraftVideoSource ? window.DraftVideoSource.drawingText() : null; } catch { text = null; }
+      let tool = null;
+      try { tool = window.DraftVideoSource ? window.DraftVideoSource.tool() : null; } catch { tool = null; }
+      if (text) await window.DraftBuildRecorder.mark(text, plan.firstPart + part, tool);
+    }
+    const last = files[files.length - 1];
+    lastVideo = { name: last.name, size: files.reduce((n, f) => n + f.size, 0), type: last.type, parts: files,
+      stoppedEarly: early, final, walls, misses, spoken: [...clips.keys()].length };
     card.hidden = false;
     paintToll();
-    say(`${stopped || left ? 'Stopped early. The video so far' : 'Done. The video'} is saved as "${name}" `
-      + 'in your Downloads folder (the browser\'s download list shows it too).');
+    if (fromThisBrowser) await useThisBrowser();
+    const names = files.map(f => `"${f.name}"`).join(', ');
+    say(files.length === 1
+      ? `${early ? 'Stopped early. The video so far' : 'Done. The video'} is saved as ${names} `
+        + 'in your Downloads folder (the browser\'s download list shows it too).'
+      : `${early ? 'Stopped early. The videos so far are' : `Done. ${files.length} videos are`} saved in your Downloads folder: `
+        + `${names}. Splice them together in any video editor.`);
   };
   let lastVideo = null;
   let abortRun = null;
@@ -941,6 +1232,6 @@
     setCapture: fn => { capture = fn || tabCapture; },
     setVoice: engine => { voiceEngine = engine || kokoroEngine; },
     last: () => lastVideo,
-    changeWords, sayable, linesOf, keyName,
+    changeWords, changeLine, pressLine, sayable, linesOf, keyName, tidy, partsOf, playable,
   });
 })();

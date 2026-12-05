@@ -2231,6 +2231,15 @@
       wallEnds: () => (drawing?.walls || []).map(w => [w.start.x, w.start.z, w.end.x, w.end.z]
         .map(n => Math.round(Number(n) * 12) / 12)),
       board: () => { try { pullUpToWindow(); } catch { /* no board on this page state */ } },
+      // A PART PICKS UP WITH THE TOOL THE DRAFTER HAD IN HAND.
+      armTool: id => { try { if (id && id !== activeTool) setTool(id); } catch { /* resting tool */ } },
+      // WHERE THE DRAFTER STANDS, for a part's title: "PART 2 · MAIN FL".
+      levelName: () => {
+        const cut = activeCut();
+        if (cut) return String(cut.name || cut.id || '').toUpperCase();
+        const level = (drawing?.levels || []).find(l => Number(l.id) === Number(activeLevelId()));
+        return String(level?.name || '').toUpperCase();
+      },
       // THE PAGE CAME BACK (a trip to the BONEYARD, PROJECT, a reload): it
       // lands with the sign down, on the level and view its address named.
       settle: q => {
@@ -2259,6 +2268,12 @@
         out.windows = fens.length - out.doors;
         return out;
       },
+    });
+  } else {
+    // THE DRAWING IN HAND, for MAKE VIDEO's mark: NEW PART ONLY starts here.
+    window.DraftVideoSource = Object.freeze({
+      drawingText: () => (drawing ? JSON.stringify(serializeDrawing({ trim: false })) : null),
+      tool: () => activeTool,
     });
   }
   boot().then(() => {
