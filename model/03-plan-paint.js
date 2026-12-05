@@ -812,6 +812,9 @@
     // go up.
     if (!boneRevealOn() || !autoElevationCuts().some(cut => String(cut.id) === 'E1')) return;
     const grow = async () => {
+      // A REPLAY (MAKE VIDEO) STAYS ON THIS PAGE: the frame is what is
+      // filmed, so the elevation grows here instead of the trip.
+      if (REPLAY) { startBoneReveal(); return; }
       if (!(await save())) { startBoneReveal(); return; }
       const back = new URLSearchParams(location.search);
       back.delete('reveal');

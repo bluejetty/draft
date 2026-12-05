@@ -13,6 +13,10 @@
 // obfuscation or anti-tamper here — it would only complicate the tuning.
 if (!window.DraftBoneWallet) {
 (() => {
+  // A BUILD VIDEO'S REPLAY (build-video.js) presses the bones the drafter
+  // pressed; MAKE VIDEO's one bone already paid for all of them, so in the
+  // replay's frame every price is covered and nothing is written.
+  const REPLAY = (() => { try { return new URLSearchParams(location.search).get('replay') === '1'; } catch { return false; } })();
   const SEED_BONES = 3;                 // new-browser grant
   const DRIP_MS = 60 * 60 * 1000;       // one bone per hour
   const DRIP_CAP = 10;                  // free wallet ceiling
@@ -128,6 +132,7 @@ if (!window.DraftBoneWallet) {
   // null at the cap, where no bone is coming. cap is the ceiling in force
   // (10, or 25 with the code on the NOTES pad).
   const read = (now = Date.now(), cap = capNow()) => {
+    if (REPLAY) return { balance: 999, lastDripAt: now, createdAt: now, cap, nextDripMs: null };
     const raw = loadRaw();
     const before = normalise(raw, now);
     const state = applyDrip(before, now, cap);
@@ -147,6 +152,7 @@ if (!window.DraftBoneWallet) {
   const spend = (n, now = Date.now(), cap = capNow()) => {
     const count = Number(n);
     if (!Number.isFinite(count) || count <= 0) return false;
+    if (REPLAY) return true;
     const state = applyDrip(normalise(loadRaw(), now), now, cap);
     if (state.balance < count) { store(state); return false; }
     store({ ...state, balance: state.balance - count });

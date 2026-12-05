@@ -44,6 +44,12 @@
   const STORE = 'kv';
   const CHUNK = 1000;
   const FLUSH_MS = 4000;
+  // THE TAIL, written at once as the page goes. An IndexedDB write started on
+  // pagehide does not always land, and a press that leaves the page (DRAW
+  // GARAGE saves and goes to the BONEYARD to grow the bones) is the one press
+  // the replay cannot do without. localStorage is written before the page
+  // goes; the next load folds it back in.
+  const TAIL_KEY = 'draft-build-recording-tail';
   const MOVE_MS = 150;        // a hover sample over the plan, at most this often
   const DRAG_MS = 60;         // while a button is held
   const MOVE_PX = 3;          // and only once the cursor has gone this far
@@ -81,6 +87,9 @@
   const labelOf = el => {
     if (!el || el.nodeType !== 1) return '';
     const host = el.closest(PRESSABLE) || el;
+    // A TOOL KEY says its name, not its letter and its name run together.
+    const named = host.querySelector && host.querySelector('[data-tool-name]');
+    if (named && clip(named.textContent)) return clip(named.textContent);
     const own = host.tagName === 'INPUT' || host.tagName === 'TEXTAREA' || host.tagName === 'SELECT' ? '' : host.textContent;
     return clip(own) || clip(host.getAttribute('aria-label')) || clip(host.getAttribute('title'))
       || clip(host.getAttribute('placeholder')) || clip(host.getAttribute('name')) || '';
@@ -244,6 +253,40 @@
 
   const clearStore = () => tx('readwrite', store => { store.clear(); });
 
+  // How many events from the start are surely in the store.
+  const flushedCount = () => {
+    let n = 0;
+    for (let i = 0; ; i += 1) {
+      const done = flushedChunks.get(i) || 0;
+      n += done;
+      if (done < CHUNK) return n;
+    }
+  };
+  const writeTail = () => {
+    if (!head) return;
+    try {
+      const from = flushedCount();
+      localStorage.setItem(TAIL_KEY, JSON.stringify({
+        id: head.id, from, lastSaved: head.lastSaved, events: events.slice(from),
+      }));
+    } catch { /* a full store: the flush below is all there is */ }
+  };
+  const dropTail = () => { try { localStorage.removeItem(TAIL_KEY); } catch { /* nothing kept */ } };
+  // The tail of THIS recording, laid over what the store held.
+  const withTail = stored => {
+    let tail = null;
+    try { tail = JSON.parse(localStorage.getItem(TAIL_KEY) || 'null'); } catch { tail = null; }
+    dropTail();
+    if (!tail || !stored || tail.id !== stored.head.id || !Array.isArray(tail.events)) return stored;
+    const from = Math.max(0, Math.min(Number(tail.from) || 0, stored.events.length));
+    if (from + tail.events.length <= stored.events.length) return stored;
+    return {
+      head: { ...stored.head, lastSaved: tail.lastSaved != null ? tail.lastSaved : stored.head.lastSaved },
+      events: stored.events.slice(0, from).concat(tail.events),
+      grew: true,
+    };
+  };
+
   const loadStored = async () => {
     const stored = await getKey('head');
     if (!stored || stored.format !== FORMAT) return null;
@@ -267,7 +310,7 @@
   };
 
   const sessionEvent = () => ({
-    e: 's', at: new Date().toISOString(), b: buildId(),
+    e: 's', at: new Date().toISOString(), b: buildId(), q: location.search,
     w: Math.round(window.innerWidth), h: Math.round(window.innerHeight),
   });
 
@@ -279,6 +322,7 @@
       format: FORMAT, version: VERSION, id: newId(), startedAt: new Date().toISOString(),
       build: buildId(), why, start: String(drawingText || ''), lastSaved: fingerprint(drawingText), chunks: 0, count: 0,
     }, []);
+    dropTail();
     headDirty = true;
     ready = true;
     push(sessionEvent(), { force: true });
@@ -296,6 +340,7 @@
     try { parsed = parseRecording(recordingText); } catch { return false; }
     generation += 1;
     take({ ...parsed.head, chunks: 0, lastSaved: fingerprint(drawingText) }, parsed.events);
+    dropTail();
     headDirty = true;
     ready = true;
     push(sessionEvent(), { force: true });
@@ -315,11 +360,15 @@
     let stored = null;
     try { stored = await loadStored(); } catch { stored = null; }
     if (mine !== generation || ready) return 'already';
+    stored = withTail(stored);
     if (!stored) { await begin(storedText || '', 'first-open'); return 'began'; }
     take(stored.head, stored.events);
-    for (let i = 0; i < (stored.head.chunks || 0); i += 1) {
-      flushedChunks.set(i, events.slice(i * CHUNK, (i + 1) * CHUNK).length);
-    }
+    // A TAIL folded in is not in the store yet: every chunk is written again.
+    if (!stored.grew) {
+      for (let i = 0; i < (stored.head.chunks || 0); i += 1) {
+        flushedChunks.set(i, events.slice(i * CHUNK, (i + 1) * CHUNK).length);
+      }
+    } else headDirty = true;
     ready = true;
     push(sessionEvent(), { force: true });
     if (storedText != null && fingerprint(storedText) !== head.lastSaved) {
@@ -505,7 +554,7 @@
     // ON THE WAY OUT, whatever is still in hand goes to the store. Best
     // effort, as the drawing's own hide-save is: an IndexedDB write on
     // pagehide does not always land, and the next flush covers the rest.
-    const out = () => { keepPendingMove(); flush().catch(() => {}); };
+    const out = () => { keepPendingMove(); writeTail(); flush().catch(() => {}); };
     window.addEventListener('pagehide', out);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') out(); });
   };

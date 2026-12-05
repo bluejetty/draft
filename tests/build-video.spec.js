@@ -1,0 +1,198 @@
+// MAKE VIDEO (jb, 5 Dec 2026): the build recording replayed in a frame on a
+// store of its own, filmed, with the voice mixed in, for 1 bone. The film and
+// the voice are stand-ins here (a headless browser cannot share a tab, and the
+// real voice downloads from the internet); the replay itself is the real one.
+const { test, expect } = require('@playwright/test');
+const h = require('./helpers');
+
+const V = (x, z) => ({ x, y: 0, z });
+const SQUARE = {
+  version: 1, levels: [{ id: 3, name: 'MAIN FL', elev: 0 }], activeLevelIdx: 0,
+  walls: [
+    ['n', V(-10, -10), V(10, -10)], ['e', V(10, -10), V(10, 10)],
+    ['s', V(10, 10), V(-10, 10)], ['w', V(-10, 10), V(-10, -10)],
+  ].map(([id, start, end]) => ({ id, start, end, levelId: 3, view: 'plan',
+    wallType: 'stud_2x6', baseHeight: 0, topHeight: 8, refLine: 'left' })),
+  lines: [], floors: [], roofs: [], fenestrations: [], dimensions: [],
+  outlines: [], shapes: [], surfaceOpenings: [], stairs: [], notes: [],
+  roomTags: [], columns: [], beams: [], boneyardOutlines: [], boneyardShelves: [],
+  groups: [], levelLocks: [], underlays: [], nextDrawingItemId: 20,
+};
+const screenOf = (page, x, z) => page.evaluate(({ x, z }) => {
+  const r = canvas.getBoundingClientRect();
+  const s = toS({ x, z });
+  return [r.left + s.x, r.top + s.y];
+}, { x, z });
+const wallCount = page => page.evaluate(() => drawing.walls.length);
+const balance = page => page.evaluate(() => window.DraftBoneWallet.read().balance);
+const stubs = page => page.evaluate(() => {
+  window.DraftBuildVideo.setCapture(async () => {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 180;
+    const g = c.getContext('2d');
+    const tick = () => { g.fillStyle = `hsl(${Date.now() % 360},60%,50%)`; g.fillRect(0, 0, 320, 180); };
+    tick(); setInterval(tick, 50);
+    return c.captureStream(15);
+  });
+  window.__said = [];
+  window.DraftBuildVideo.setVoice({
+    prepare: async () => {},
+    say: async text => { window.__said.push(text); return { audio: new Float32Array(1200).fill(0.01), sampling_rate: 24000 }; },
+  });
+});
+
+async function drawAWall(page) {
+  await h.openEditor(page, { drawing: SQUARE, webgl: false });
+  await expect.poll(() => page.evaluate(() => window.DraftBuildRecorder.stats().recording), { timeout: 10000 }).toBe(true);
+  await h.armWall(page);
+  await page.mouse.click(...(await screenOf(page, -10, 0)));
+  await page.mouse.move(...(await screenOf(page, 0, 0)));
+  await page.mouse.click(...(await screenOf(page, 10, 0)));
+  await page.keyboard.press('Escape');
+  await expect.poll(() => wallCount(page)).toBeGreaterThan(4);
+}
+
+test('MAKE VIDEO replays the presses in a frame of its own, films them with the voice, and costs 1 bone', async ({ page }) => {
+  test.setTimeout(90000);
+  await drawAWall(page);
+  const walls = await wallCount(page);
+  const ends = await page.evaluate(() => drawing.walls.map(w => [w.start.x, w.start.z, w.end.x, w.end.z]
+    .map(n => Math.round(Number(n) * 12) / 12)));
+  await page.evaluate(() => localStorage.setItem('draft.notepad', 'MY OWN NOTES'));
+  await stubs(page);
+  const before = await balance(page);
+  await page.locator('#file-save-as').click();
+  await page.locator('[data-make-video]').click();
+  await expect(page.locator('[data-build-video-card]')).toBeVisible();
+  await expect(page.locator('[data-bv-source]')).toContainText('presses');
+  await expect(page.locator('[data-bv-toll]')).toContainText('Costs 1 bone');
+  await expect(page.locator('[data-bv-voice-note]'), 'the wait is said before it is chosen')
+    .toContainText(/video itself runs about .* with the voice.*BUILT-IN VOICE also takes about .*WORDS ONLY starts right away/);
+  await page.locator('[data-bv-go]').click();
+  await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last()), { timeout: 60000 }).not.toBeNull();
+  const last = await page.evaluate(() => window.DraftBuildVideo.last());
+  expect(last.size, 'a film was made').toBeGreaterThan(0);
+  expect(last.final.walls, 'the replay drew the same wall').toBe(walls);
+  expect(last.walls, 'to the inch').toEqual(ends);
+  const said = await page.evaluate(() => window.__said);
+  expect(said).toEqual(expect.arrayContaining(['Here is how this house was drawn, in Rough Drafter.', 'wall added']));
+  expect(said.some(l => /^wall$/i.test(l)), 'the WALL key is said by name').toBe(true);
+  expect(await balance(page), 'one bone').toBe(before - 1);
+  expect(await wallCount(page), 'the drawing on screen is untouched').toBe(walls);
+  expect(await page.evaluate(() => localStorage.getItem('draft.notepad'))).toBe('MY OWN NOTES');
+  await expect(page.locator('#build-video-stage-wrap')).toHaveCount(0);
+  await expect(page.locator('[data-build-video-card]'), 'the card comes back and says where it went').toBeVisible();
+  await expect(page.locator('[data-bv-say]')).toContainText(/Done\. The video is saved as ".* BUILD VIDEO\.(mp4|webm)" in your Downloads folder/);
+});
+
+// jb, 5 Dec: "the drive through is popped up for most of it and i don't
+// think the garage actually shows getting drawn". With BONE REVEAL on, DRAW
+// GARAGE saves and goes to the BONEYARD to grow the bones, and the press was
+// lost with the page, so the replay never ordered it and the board stood over
+// everything after. The press is now kept as the page goes, the replay grows
+// the bones in place, and a page that came back lands with the sign down.
+test('a drive-thru garage order replays: DRAW GARAGE is kept across the BONEYARD trip, and what is drawn after it is drawn', async ({ page }) => {
+  test.setTimeout(120000);
+  const EMPTY = { ...SQUARE, walls: [] };
+  await h.openEditor(page, { drawing: EMPTY, webgl: false, boneReveal: true });
+  await expect.poll(() => page.evaluate(() => window.DraftBuildRecorder.stats().recording), { timeout: 10000 }).toBe(true);
+  await h.openDriveThru(page);
+  const entry = page.locator('[data-build-entry="detached-thickened"]');
+  if (!(await entry.isVisible().catch(() => false))) await page.locator('[data-build-family="detachedGarage"]').click();
+  await entry.click();
+  await page.locator('#dt-banner-build').click();
+  // The bones grow on the BONEYARD, which sends the drafter back here.
+  await page.waitForURL(/BONEYARD/, { timeout: 15000 });
+  await page.waitForURL(u => /\/MODEL\.html/.test(new URL(u).pathname), { timeout: 30000 });
+  await expect.poll(() => page.evaluate(() => (typeof drawing !== 'undefined' && drawing ? drawing.walls.length : 0)),
+    { timeout: 15000 }).toBe(4);
+  await expect.poll(() => page.evaluate(() => window.DraftBuildRecorder.stats().recording), { timeout: 10000 }).toBe(true);
+  const kept = await page.evaluate(async () => JSON.parse(await window.DraftBuildRecorder.exportText()).events);
+  expect(kept.some(e => e.e === 'c' && e.el && e.el.l === 'DRAW GARAGE'), 'the press that left the page is kept').toBe(true);
+  expect(kept.some(e => e.e === 'cp'), 'so no checkpoint has to stand in for it').toBe(false);
+  // Back on the plan, a wall inside the garage.
+  await page.locator('.lv-card[data-level="3"]').first().click();
+  await h.armWall(page);
+  await page.mouse.click(...(await screenOf(page, 4, 6)));
+  await page.mouse.move(...(await screenOf(page, 8, 6)));
+  await page.mouse.click(...(await screenOf(page, 14, 6)));
+  await page.keyboard.press('Escape');
+  await expect.poll(() => wallCount(page)).toBe(5);
+  const ends = await page.evaluate(() => drawing.walls.map(w => [w.start.x, w.start.z, w.end.x, w.end.z]
+    .map(n => Math.round(Number(n) * 12) / 12)));
+  await stubs(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last()), { timeout: 90000 }).not.toBeNull();
+  const last = await page.evaluate(() => window.DraftBuildVideo.last());
+  expect(last.misses, 'every press landed where it was made').toEqual([]);
+  expect(last.stoppedEarly, 'the replay ran to the end').toBe(false);
+  expect(last.final.walls, `the garage and the wall after it; missed: ${JSON.stringify(last.misses)}`).toBe(5);
+  expect(last.walls).toEqual(ends);
+  const said = await page.evaluate(() => window.__said);
+  expect(said.some(l => /^draw garage$/i.test(l)), 'DRAW GARAGE is pressed and said').toBe(true);
+});
+
+test('at no bones MAKE VIDEO is refused and nothing is filmed', async ({ page }) => {
+  await drawAWall(page);
+  await stubs(page);
+  await page.evaluate(() => localStorage.setItem('draft-bone-wallet',
+    JSON.stringify({ balance: 0, lastDripAt: Date.now(), createdAt: Date.now() })));
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await expect(page.locator('[data-bv-toll]')).toContainText('costs 1 bone and you have 0');
+  await page.locator('[data-bv-go]').click();
+  await expect(page.locator('[data-bv-say]')).toContainText('Not enough bones');
+  await expect(page.locator('#build-video-stage-wrap')).toHaveCount(0);
+  expect(await page.evaluate(() => window.DraftBuildVideo.last())).toBeNull();
+});
+
+test('the words a step is said and shown in', async ({ page }) => {
+  await h.openEditor(page, { drawing: SQUARE, webgl: false });
+  const out = await page.evaluate(() => {
+    const V = window.DraftBuildVideo;
+    return {
+      len: V.sayable("typed 32'-6\""),
+      caps: V.sayable('SAVE AS ZIP'),
+      change: V.changeWords({ walls: 4, doors: 0 }, { walls: 5, doors: 2 }),
+      key: V.keyName('z', 2),
+    };
+  });
+  expect(out.len).toBe('typed 32 feet 6 inches');
+  expect(out.caps).toBe('save as zip');
+  expect(out.change).toEqual(['1 wall added', '2 doors added']);
+  expect(out.key).toBe('CTRL+Z');
+});
+
+test('the real voice runs in a worker, and a voice that cannot load says so and spends nothing', async ({ page, context }) => {
+  test.setTimeout(60000);
+  await context.route(/huggingface\.co|hf\.co|cdn\.jsdelivr\.net/, route => route.abort());
+  await drawAWall(page);
+  await page.evaluate(() => window.DraftBuildVideo.setCapture(async () => {
+    const c = document.createElement('canvas'); c.getContext('2d').fillRect(0, 0, 9, 9); return c.captureStream(10);
+  }));
+  const before = await balance(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect(page.locator('[data-bv-say]')).toContainText('did not work on this computer', { timeout: 40000 });
+  await expect(page.locator('[data-bv-say]')).toContainText('Nothing was spent');
+  expect(await balance(page)).toBe(before);
+  await expect(page.locator('#build-video-stage-wrap')).toHaveCount(0);
+});
+
+test('CANCEL while the voice is being made stops it, and nothing is spent', async ({ page }) => {
+  await drawAWall(page);
+  await page.evaluate(() => {
+    window.DraftBuildVideo.setCapture(async () => { throw new Error('should not film'); });
+    window.DraftBuildVideo.setVoice({
+      prepare: async () => {},
+      say: () => new Promise(r => setTimeout(() => r({ audio: new Float32Array(10), sampling_rate: 24000 }), 400)),
+    });
+  });
+  const before = await balance(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect(page.locator('[data-bv-say]')).toContainText(/Making the voice… \d+ of \d+, about .* left/, { timeout: 10000 });
+  await page.locator('[data-bv-cancel]').click();
+  await expect(page.locator('[data-bv-say]')).toHaveText('Stopped. Nothing was spent.');
+  await expect(page.locator('[data-build-video-card]')).toBeVisible();
+  expect(await balance(page)).toBe(before);
+});

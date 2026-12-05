@@ -1,0 +1,946 @@
+// MAKE VIDEO (jb, 5 Dec 2026): "with that file once the user is done, can
+// use that file to create a video (without any gaps waiting coffee breaks
+// etc. just do all the command and movement how the user did it ... and make
+// a video showing that on the screen ... and then ... make a narration that
+// explains whats going on and overlap that for sound". "show all the button
+// presses and explain what happens". His rulings: customers make their own
+// videos (for YouTube), 1 bone a video, a free voice made in their own
+// browser, the video saved to their own computer.
+//
+// HOW. The build recording (build-recorder.js) is the presses, not pictures.
+// MAKE VIDEO opens MODEL again inside a frame on this page, on a store of its
+// own (?replay=1, model/01), loads the drawing the recording began on, and
+// presses everything again in order with the waits cut down. Over the frame:
+// a cursor that glides to each press, a ring on each click, the key or
+// button just pressed, and a caption saying what it was and what it added.
+// The browser films this tab (it asks once, "share this tab") and the voice
+// is mixed into the same file, which downloads when the replay ends.
+//
+// THE DRAWING ON SCREEN IS NEVER TOUCHED. The frame saves to its own store,
+// its bones are free (bone-wallet.js), its downloads, file pickers and new
+// windows go nowhere, and everything it leaves in this browser's
+// localStorage (the NOTES pad, the lights) is put back when it is done.
+//
+// THE VOICE. The browser's own speech plays out of the computer's speakers
+// and never reaches a tab recording, so the voice comes with the program:
+// Kokoro (Apache-2.0, vendor/kokoro-js-1.2.1), an open voice that runs in
+// the browser. Its model (about 90 MB) downloads once, from Hugging Face,
+// the first time someone makes a video; every line is made before filming
+// starts, so the film never waits on it.
+(function () {
+  'use strict';
+
+  const params = new URLSearchParams(location.search);
+  const REPLAY = params.get('replay') === '1';
+
+  // ── IN THE REPLAY FRAME: nothing leaves the frame ─────────────────────────
+  if (REPLAY) {
+    const quiet = fn => function (...args) { try { return fn.apply(this, args); } catch { return undefined; } };
+    // A replayed press has no real pointer behind it, and capturing a pointer
+    // that does not exist throws. Captured or not, the events are sent to
+    // the element the drafter pressed.
+    ['setPointerCapture', 'releasePointerCapture'].forEach(name => {
+      const real = Element.prototype[name];
+      if (typeof real === 'function') Element.prototype[name] = quiet(real);
+    });
+    // SAVE AS, ZIP and the rest write nothing to the computer.
+    const anchorClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.hasAttribute('download')) return undefined;
+      return anchorClick.call(this);
+    };
+    const inputClick = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function () {
+      if (this.type === 'file') return undefined;
+      return inputClick.call(this);
+    };
+    ['showSaveFilePicker', 'showOpenFilePicker', 'showDirectoryPicker'].forEach(name => {
+      try { delete window[name]; } catch { window[name] = undefined; }
+    });
+    window.open = () => null;
+    window.print = () => undefined;
+    document.documentElement.dataset.buildReplay = '1';
+    return;
+  }
+
+  // ── the steps a recording plays as ────────────────────────────────────────
+  const BONES = 1;
+  const STAGE_W = 1280;
+  const STAGE_H = 720;
+  const MOVE_MAX_MS = 45;       // a sampled move, at most this long a gap
+  const PRESS_MIN_MS = 90;      // a press, at least this
+  const PRESS_MAX_MS = 650;     // and at most this: the coffee breaks go
+  const CAPTION_MS = 1100;      // a caption with no voice stays this long
+  const TITLE_MS = 2200;
+  const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
+
+  // What each collection of the drawing is called, one and many.
+  const THINGS = [
+    ['walls', 'wall', 'walls'], ['windows', 'window', 'windows'], ['doors', 'door', 'doors'],
+    ['roofs', 'roof', 'roofs'], ['floors', 'floor', 'floors'], ['stairs', 'stair', 'stairs'],
+    ['dimensions', 'dimension', 'dimensions'], ['roomTags', 'room tag', 'room tags'],
+    ['fixtures', 'fixture', 'fixtures'], ['columns', 'column', 'columns'], ['beams', 'beam', 'beams'],
+    ['railings', 'railing', 'railings'], ['notes', 'note', 'notes'], ['lines', 'line', 'lines'],
+    ['shapes', 'shape', 'shapes'], ['holograms', 'hologram', 'holograms'], ['decks', 'deck', 'decks'],
+  ];
+
+  // A length as it is said: 32'-6" -> "32 feet 6 inches".
+  const spoken = text => String(text || '')
+    .replace(/(\d+)\s*'\s*-?\s*(\d+(?:\s+\d+\/\d+)?)\s*"/g, '$1 feet $2 inches')
+    .replace(/(\d+)\s*'/g, '$1 feet')
+    .replace(/(\d+(?:\s+\d+\/\d+)?)\s*"/g, '$1 inches')
+    .replace(/…/g, '');
+  // WORDS IN CAPITALS are said as words, not spelled out.
+  const sayable = text => {
+    const t = spoken(text).replace(/[_▾▸►•·]/g, ' ').replace(/\s+/g, ' ').trim();
+    return t === t.toUpperCase() ? t.toLowerCase() : t;
+  };
+
+  const keyName = (k, m = 0) => {
+    const names = { ' ': 'SPACE', Enter: 'ENTER', Escape: 'ESC', Backspace: 'BACKSPACE', Delete: 'DELETE',
+      Tab: 'TAB', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
+    const base = names[k] || (k && k.length === 1 ? k.toUpperCase() : String(k || '').toUpperCase());
+    return `${m & 2 ? 'CTRL+' : ''}${m & 4 ? 'ALT+' : ''}${m & 8 ? 'CMD+' : ''}${m & 1 && base.length > 1 ? 'SHIFT+' : ''}${base}`;
+  };
+
+  // THE CHANGE A STEP MADE, as words: "1 wall added", "2 doors removed".
+  const changeWords = (before, after) => {
+    const out = [];
+    THINGS.forEach(([key, one, many]) => {
+      const a = Number(before && before[key]) || 0;
+      const b = Number(after && after[key]) || 0;
+      if (a === b) return;
+      const n = Math.abs(b - a);
+      out.push(`${n} ${n === 1 ? one : many} ${b > a ? 'added' : 'removed'}`);
+    });
+    return out;
+  };
+
+  // THE REPLAY STOPS WHERE MAKE VIDEO WAS PRESSED, and the SAVE AS that led
+  // there: the video is of the house, not of the video being asked for.
+  const playable = events => {
+    const isVideo = ev => ev.el && ((ev.el.h && /data-make-video/.test(ev.el.h)) || ev.el.l === 'MAKE VIDEO');
+    let cut = events.findIndex(isVideo);
+    if (cut < 0) return events;
+    const floor = Math.max(0, cut - 40);
+    for (let i = cut - 1; i >= floor; i -= 1) {
+      const ev = events[i];
+      if (ev.el && /file-save-as/.test(ev.el.p || '')) { cut = i; break; }
+    }
+    while (cut > 0 && (events[cut - 1].e === 'pm' || events[cut - 1].e === 'v')) cut -= 1;
+    return events.slice(0, cut);
+  };
+
+  // THE SPEECH FOR A STEP. Only what explains: a button by its words, a
+  // value typed in a box, and what the step added. Plan clicks and moves go
+  // by with the cursor and the ring.
+  const pressLine = ev => {
+    if (!ev) return null;
+    if ((ev.e === 'c' || ev.e === 'dc') && ev.el && ev.el.l) return sayable(ev.el.l);
+    if (ev.e === 'ch' && ev.el && ev.el.l) return sayable(`${ev.el.l}: ${ev.v === true ? 'on' : ev.v === false ? 'off' : ev.v}`);
+    if (ev.e === 'kd' && !ev.el && (ev.k === 'Enter' || ev.k === 'Escape')) return null;
+    return null;
+  };
+
+  // EVERY LINE THE VOICE MAY SAY, known before filming: the presses' words,
+  // what was typed, and the "added" phrases. Made once each.
+  const linesOf = events => {
+    const lines = new Set(['Here is how this house was drawn, in Rough Drafter.', 'Made with Rough Drafter.']);
+    let typing = null;
+    events.forEach(ev => {
+      const line = pressLine(ev);
+      if (line) lines.add(line);
+      if (ev.e === 'in' && ev.el) typing = ev;
+      else if (typing && ev.e !== 'kd' && ev.e !== 'ku') {
+        const v = String(typing.v || '').trim();
+        if (v && v.length <= 40) lines.add(sayable(`typed ${v}`));
+        typing = null;
+      }
+    });
+    // THE COMMON CHANGES are made ahead; a rarer one is made when it comes.
+    THINGS.slice(0, 9).forEach(([, one, many]) => { lines.add(`${one} added`); lines.add(`${many} added`); });
+    ['wall', 'window', 'door'].forEach(one => lines.add(`${one} removed`));
+    return [...lines];
+  };
+  // "3 walls added" is said as "walls added": the number is on screen.
+  const changeLine = words => words.map(w => w.replace(/^\d+\s+/, '')).join(', ');
+
+  // ── the voice ─────────────────────────────────────────────────────────────
+  // engine: { prepare(onProgress), say(text) -> { audio: Float32Array, sampling_rate } }
+  // IN A WORKER (build-video-voice-worker.js), not on the page: on the page
+  // each line froze everything until it was made (jb's "still on 1 of 35").
+  const WORKER_URL = new URL('./build-video-voice-worker.js', document.baseURI).href;
+  const LINE_LIMIT_MS = 180000;     // a line that takes longer than this has stuck
+  let kokoro = null;                // { worker, device }
+  let sayId = 0;
+  const waiting = new Map();
+  const kokoroEngine = {
+    async prepare(onProgress) {
+      if (kokoro) return;
+      const worker = new Worker(WORKER_URL, { type: 'module' });
+      const files = new Map();
+      await new Promise((resolve, reject) => {
+        worker.onerror = e => reject(new Error(e.message || 'the voice could not start'));
+        worker.onmessage = ({ data }) => {
+          if (data.type === 'progress') {
+            files.set(data.file, data);
+            let loaded = 0;
+            let total = 0;
+            files.forEach(f => { loaded += f.loaded; total += f.total; });
+            if (onProgress) onProgress(loaded, total);
+          } else if (data.type === 'loaded') {
+            kokoro = { worker, device: data.device };
+            resolve();
+          } else if (data.type === 'error') {
+            reject(new Error(data.message));
+          }
+        };
+        worker.postMessage({ type: 'load', device: 'auto', dtype: 'q8' });
+      });
+      worker.onmessage = ({ data }) => {
+        const pending = waiting.get(data.id);
+        if (!pending) return;
+        waiting.delete(data.id);
+        clearTimeout(pending.timer);
+        if (data.type === 'said') pending.resolve({ audio: data.audio, sampling_rate: data.rate });
+        else pending.reject(new Error(data.message || 'the voice failed'));
+      };
+      worker.onerror = e => {
+        waiting.forEach(p => p.reject(new Error(e.message || 'the voice stopped')));
+        waiting.clear();
+      };
+    },
+    say(text) {
+      const id = ++sayId;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiting.delete(id);
+          // A STUCK VOICE IS THROWN AWAY, so the next try starts clean.
+          try { kokoro.worker.terminate(); } catch { /* gone */ }
+          kokoro = null;
+          reject(new Error('one line took over 3 minutes to make'));
+        }, LINE_LIMIT_MS);
+        waiting.set(id, { resolve, reject, timer });
+        kokoro.worker.postMessage({ type: 'say', id, text });
+      });
+    },
+  };
+  let voiceEngine = kokoroEngine;
+
+  // ── the film ──────────────────────────────────────────────────────────────
+  // capture(stageElement) -> MediaStream (video). The tab, cropped to the
+  // stage where the browser can crop.
+  const tabCapture = async stage => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      throw new Error('This browser cannot film a tab. Chrome or Edge on a computer can.');
+    }
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: 'browser', frameRate: 30 },
+      audio: false,
+      preferCurrentTab: true,
+      selfBrowserSurface: 'include',
+      surfaceSwitching: 'exclude',
+    });
+    const [track] = stream.getVideoTracks();
+    try {
+      if (window.CropTarget && track && track.cropTo) {
+        await track.cropTo(await CropTarget.fromElement(stage));
+      }
+    } catch { /* the whole tab, then */ }
+    return stream;
+  };
+  let capture = tabCapture;
+
+  const pickType = () => {
+    const kinds = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
+    return kinds.find(k => window.MediaRecorder && MediaRecorder.isTypeSupported(k)) || '';
+  };
+
+  // ── the card ──────────────────────────────────────────────────────────────
+  const css = `
+#build-video-card{position:fixed;inset:0;z-index:4000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55)}
+#build-video-card[hidden]{display:none}
+#build-video-card .bv-box{background:#1d2026;color:#eee;border:1px solid #556;border-radius:6px;padding:18px 20px;width:min(460px,92vw);font:13px/1.45 system-ui,sans-serif}
+#build-video-card h3{margin:0 0 8px;font-size:15px;letter-spacing:.04em}
+#build-video-card .bv-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#build-video-card button{cursor:pointer}
+#build-video-card [data-bv-say]{min-height:1.4em;color:#ffd36b}
+#build-video-card label{margin-right:12px}
+#build-video-card .bv-note{margin:6px 0 0;color:#aab;font-size:12px}
+#build-video-stage-wrap{position:fixed;inset:0;z-index:4100;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#build-video-stage{position:relative;width:${STAGE_W}px;height:${STAGE_H}px;transform-origin:center center;overflow:hidden;background:#111}
+#build-video-stage iframe{position:absolute;inset:0;width:${STAGE_W}px;height:${STAGE_H}px;border:0;pointer-events:none}
+.bv-layer{position:absolute;inset:0;pointer-events:none;font:600 18px system-ui,sans-serif}
+.bv-cursor{position:absolute;width:18px;height:18px;margin:-3px 0 0 -3px;transition:left .22s ease,top .22s ease}
+.bv-cursor::before{content:"";position:absolute;inset:0;background:#fff;clip-path:polygon(0 0,0 100%,30% 72%,52% 100%,66% 92%,45% 64%,85% 64%);filter:drop-shadow(0 0 2px #000)}
+.bv-ring{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border:3px solid #ffb300;border-radius:50%;animation:bvRing .55s ease-out forwards}
+@keyframes bvRing{from{transform:scale(.3);opacity:1}to{transform:scale(1.4);opacity:0}}
+.bv-box-hi{position:absolute;border:3px solid #ffb300;border-radius:4px;box-shadow:0 0 12px #ffb300;transition:opacity .4s}
+.bv-key{position:absolute;left:22px;bottom:84px;padding:8px 14px;background:rgba(20,20,24,.88);color:#fff;border:2px solid #ffb300;border-radius:6px;font-size:22px}
+.bv-caption{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);max-width:88%;padding:10px 18px;background:rgba(10,10,14,.86);color:#fff;border-radius:6px;font-size:22px;text-align:center}
+.bv-title{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(10,12,16,.92);color:#fff;font-size:38px;letter-spacing:.05em}
+.bv-title small{font-size:18px;margin-top:10px;color:#ffd36b}
+#build-video-controls{margin-top:10px;color:#ccc;font:13px system-ui,sans-serif;display:flex;gap:12px;align-items:center}
+`;
+  const CARD = `
+<div id="build-video-card" data-build-video-card hidden>
+  <div class="bv-box">
+    <h3>MAKE VIDEO</h3>
+    <p>Plays back how this house was drawn, every press in order with the waits cut out, and saves it as a video file on this computer, ready for YouTube.</p>
+    <p data-bv-source></p>
+    <div class="bv-row">
+      <button type="button" data-bv-pick>USE A RECORDING FILE…</button>
+      <input type="file" data-bv-file accept=".rdrec,.zip" hidden />
+    </div>
+    <div class="bv-row" data-bv-voice-row>
+      <span>VOICE:</span>
+      <label><input type="radio" name="bv-voice" value="voice" checked /> BUILT-IN VOICE</label>
+      <label><input type="radio" name="bv-voice" value="none" /> WORDS ONLY</label>
+    </div>
+    <!-- THE WAIT, SAID BEFORE IT IS CHOSEN (jb, 5 Dec 2026: "tell them if
+         they choose audio it will take long time / vs just captions"). -->
+    <p class="bv-note" data-bv-voice-note></p>
+    <p data-bv-toll style="margin-top:12px"></p>
+    <p data-bv-say></p>
+    <div class="bv-row">
+      <button type="button" data-bv-go>START</button>
+      <button type="button" data-bv-cancel>CANCEL</button>
+    </div>
+  </div>
+</div>`;
+
+  let card = null;
+  let chosen = null;              // { text, name, from }
+  let busy = false;
+
+  const $ = sel => card && card.querySelector(sel);
+  const say = text => { const p = $('[data-bv-say]'); if (p) p.textContent = text || ''; };
+
+  const wallet = () => window.DraftBoneWallet;
+  const paintToll = () => {
+    const W = wallet();
+    const toll = $('[data-bv-toll]');
+    if (!toll || !W) return;
+    const have = W.read().balance;
+    toll.textContent = have >= BONES
+      ? `Costs ${W.bonesWord(BONES)} (you have ${have}).`
+      : `MAKE VIDEO costs ${W.bonesWord(BONES)} and you have ${have}.`;
+  };
+
+  const describeSource = () => {
+    const p = $('[data-bv-source]');
+    if (!p) return;
+    if (!chosen) { p.textContent = 'No recording yet. Draw something first, or use a recording file.'; return; }
+    let steps = 0;
+    try {
+      const parsed = window.DraftBuildRecorder.parseRecording(chosen.text);
+      steps = parsed.events.filter(e => e.e === 'pd' || e.e === 'kd' || e.e === 'ch').length;
+    } catch { steps = 0; }
+    p.textContent = `${chosen.from}: ${steps} presses.`;
+    paintVoiceNote();
+  };
+
+  // HOW LONG THE VOICE TAKES: every line is made before filming, one at a
+  // time, in this browser, so a long build is a long wait. Counted from the
+  // recording in hand; about 3 seconds a line on an ordinary computer.
+  const SECONDS_A_LINE = 3;
+  const paintVoiceNote = () => {
+    const note = $('[data-bv-voice-note]');
+    if (!note) return;
+    let lines = 0;
+    let events = [];
+    try {
+      events = chosen ? playable(window.DraftBuildRecorder.parseRecording(chosen.text).events) : [];
+      lines = linesOf(events).length;
+    } catch { lines = 0; }
+    const making = lines * (measuredSecondsALine || SECONDS_A_LINE);
+    note.textContent = `About how long: the video itself runs about ${clock(videoSeconds(events, true))} with the voice, `
+      + `${clock(videoSeconds(events, false))} with words only. `
+      + `BUILT-IN VOICE also takes about ${clock(making)} to make its ${lines} spoken lines before filming starts`
+      + `${kokoro ? '' : ', plus a 90 MB download the first time'}. `
+      + 'WORDS ONLY starts right away, with captions on screen and no sound.';
+  };
+  // THE FILM'S LENGTH, guessed from the recording: every gap as the replay
+  // will cut it, the two title cards, and a beat for each caption (a spoken
+  // line runs about 1.5 s; a caption alone holds CAPTION_MS).
+  const videoSeconds = (events, voice) => {
+    let ms = TITLE_MS * 2 + 800;
+    events.forEach(ev => {
+      ms += gapFor(ev);
+      if (pressLine(ev) || ev.e === 'cp' || ev.e === 'f') ms += voice ? 1500 : CAPTION_MS;
+    });
+    // ABOUT ONE STEP IN FOUR ADDS SOMETHING, and that is said too.
+    const presses = events.filter(ev => ev.e === 'pu' || ev.e === 'kd' || ev.e === 'ch').length;
+    ms += (presses / 4) * (voice ? 1200 : 500);
+    return Math.round(ms / 1000);
+  };
+  const clock = seconds => {
+    const s = Math.max(1, Math.round(seconds));
+    if (s < 60) return `${s} seconds`;
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return r ? `${m} min ${r} s` : `${m} min`;
+  };
+  let measuredSecondsALine = 0;
+
+  const useThisBrowser = async () => {
+    const R = window.DraftBuildRecorder;
+    let text = null;
+    try { text = R ? await R.exportText() : null; } catch { text = null; }
+    chosen = text ? { text, name: currentName(), from: 'This drawing\'s recording' } : null;
+    describeSource();
+  };
+
+  const currentName = () => {
+    const box = document.getElementById('save-as-name');
+    const raw = (box && box.value) || 'HOUSE';
+    return raw.replace(/\.(draft|json|model|plan|zip)$/i, '') || 'HOUSE';
+  };
+
+  const readPicked = async file => {
+    if (!file) return;
+    try {
+      let text;
+      if (window.DraftZipBundle && await window.DraftZipBundle.looksLikeZip(file)) {
+        const bundle = await window.DraftZipBundle.readBundle(file);
+        text = bundle.recording;
+        if (!text) { say('That zip has no recording in it.'); return; }
+      } else {
+        text = await file.text();
+      }
+      window.DraftBuildRecorder.parseRecording(text);
+      chosen = { text, name: file.name.replace(/\.(rdrec|zip)$/i, '').replace(/\s*BUILD$/i, ''), from: file.name };
+      say('');
+      describeSource();
+    } catch (error) {
+      say(`That file is not a build recording (${error && error.message || error}).`);
+    }
+  };
+
+  const openCard = async () => {
+    if (busy) return;
+    mount();
+    card.hidden = false;
+    say('');
+    paintToll();
+    await useThisBrowser();
+  };
+  let cancelled = false;
+  // CANCEL WHILE THE VOICE IS BEING MADE stops it there; the card stays up.
+  const closeCard = () => {
+    if (busy) { cancelled = true; return; }
+    if (card) card.hidden = true;
+  };
+
+  const mount = () => {
+    if (card) return;
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
+    const holder = document.createElement('div');
+    holder.innerHTML = CARD.trim();
+    card = holder.firstElementChild;
+    document.body.appendChild(card);
+    $('[data-bv-cancel]').addEventListener('click', closeCard);
+    $('[data-bv-pick]').addEventListener('click', () => $('[data-bv-file]').click());
+    $('[data-bv-file]').addEventListener('change', event => {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      readPicked(file);
+    });
+    // EVERY ENDING IS SAID ON THE CARD (jb, 5 Dec 2026: "i think it finished
+    // it closed this window where will the file be?"): the stage comes down,
+    // the card comes back up, and it says what happened.
+    $('[data-bv-go]').addEventListener('click', () => start().catch(error => {
+      const wasRunning = !!abortRun;
+      if (abortRun) abortRun();
+      busy = false;
+      card.hidden = false;
+      paintToll();
+      say(`The video stopped before it was finished (${error && error.message || error}). No video was saved.`
+        + (wasRunning ? ' The bone for it was spent.' : ' Nothing was spent.'));
+    }));
+  };
+
+  // THE BUTTON, in the SAVE AS card under SAVE AS ZIP: where a drafter goes
+  // to take the house away with them.
+  const placeButton = () => {
+    const zip = document.querySelector('[data-save-as-zip]');
+    if (!zip || document.querySelector('[data-make-video]')) return;
+    const row = document.createElement('div');
+    row.className = 'promote-row';
+    row.style.marginTop = '10px';
+    row.innerHTML = '<button type="button" data-make-video title="A video of this house being drawn, every press in order, with a voice saying what each one does (1 bone)">MAKE VIDEO</button>';
+    zip.closest('.promote-row').after(row);
+    row.querySelector('[data-make-video]').addEventListener('click', () => {
+      const saveAs = document.getElementById('save-as');
+      if (saveAs) saveAs.hidden = true;
+      openCard();
+    });
+  };
+
+  // ── the replay ────────────────────────────────────────────────────────────
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const gapFor = ev => {
+    const t = Number(ev.t) || 0;
+    if (ev.e === 'pm' || ev.e === 'v') return Math.min(t, MOVE_MAX_MS);
+    if (ev.e === 'pu' || ev.e === 'c' || ev.e === 'ku' || ev.e === 'in') return Math.min(t, 80);
+    return Math.max(PRESS_MIN_MS, Math.min(t, PRESS_MAX_MS));
+  };
+
+  const findElement = (doc, d) => {
+    if (!d) return null;
+    const matches = el => !d.l || !el || (el.textContent || el.getAttribute('title') || el.getAttribute('aria-label') || '')
+      .replace(/\s+/g, ' ').trim().startsWith(d.l.replace(/…$/, '').slice(0, 12));
+    let el = null;
+    try { el = doc.querySelector(d.p); } catch { el = null; }
+    if (el && matches(el.closest('button, a, label, select, input, textarea') || el)) return el;
+    if (d.h) {
+      try {
+        const all = [...doc.querySelectorAll(d.h)];
+        const hit = all.find(c => matches(c)) || (all.length === 1 ? all[0] : null);
+        if (hit) return hit;
+      } catch { /* a hint the page no longer reads */ }
+    }
+    if (d.l) {
+      const all = [...doc.querySelectorAll('button, [role="button"], label, a')];
+      const hit = all.find(c => (c.textContent || '').replace(/\s+/g, ' ').trim() === d.l);
+      if (hit) return hit;
+    }
+    return el;
+  };
+
+  const pointIn = (el, f) => {
+    const r = el.getBoundingClientRect();
+    const fx = f ? f[0] : 0.5;
+    const fy = f ? f[1] : 0.5;
+    return { x: r.left + r.width * fx, y: r.top + r.height * fy, rect: r };
+  };
+
+  const fire = (win, target, ev, x, y) => {
+    const m = Number(ev.m) || 0;
+    const common = {
+      bubbles: true, cancelable: true, composed: true, view: win,
+      clientX: x, clientY: y, screenX: x, screenY: y,
+      shiftKey: !!(m & 1), ctrlKey: !!(m & 2), altKey: !!(m & 4), metaKey: !!(m & 8),
+      button: Number(ev.n) || 0, buttons: Number(ev.b) || 0,
+    };
+    const P = win.PointerEvent || win.MouseEvent;
+    const pointer = { ...common, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    switch (ev.e) {
+      case 'pd': target.dispatchEvent(new P('pointerdown', pointer)); break;
+      case 'pu': target.dispatchEvent(new P('pointerup', pointer)); break;
+      case 'pm': target.dispatchEvent(new P('pointermove', pointer)); break;
+      case 'c': target.dispatchEvent(new win.MouseEvent('click', common)); break;
+      case 'dc': target.dispatchEvent(new win.MouseEvent('dblclick', common)); break;
+      case 'cm': target.dispatchEvent(new win.MouseEvent('contextmenu', { ...common, button: 2 })); break;
+      case 'wh': target.dispatchEvent(new win.WheelEvent('wheel', { ...common, deltaY: Number(ev.dy) || 0, deltaX: Number(ev.dx) || 0, deltaMode: 0 })); break;
+      default: break;
+    }
+  };
+
+  // ── one MAKE VIDEO ────────────────────────────────────────────────────────
+  const start = async () => {
+    if (busy) return;
+    const W = wallet();
+    if (!chosen) { say('There is no recording to play.'); return; }
+    if (W && W.read().balance < BONES) { paintToll(); say('Not enough bones.'); return; }
+    let rec;
+    try { rec = window.DraftBuildRecorder.parseRecording(chosen.text); } catch (error) {
+      say(`That recording does not read: ${error.message}`);
+      return;
+    }
+    rec = { ...rec, events: playable(rec.events) };
+    busy = true;
+    const withVoice = (card.querySelector('input[name="bv-voice"]:checked') || {}).value !== 'none';
+
+    // THE VOICE FIRST, BEFORE ANY BONE: a voice that cannot load costs nothing.
+    const lines = withVoice ? linesOf(rec.events) : [];
+    const clips = new Map();
+    let audio = null;
+    if (withVoice) {
+      say('Getting the voice ready… (the first time, this downloads about 90 MB)');
+      cancelled = false;
+      try {
+        await voiceEngine.prepare((loaded, total) => say(total
+          ? `Downloading the voice… ${Math.round(loaded / 1048576)} of ${Math.round(total / 1048576)} MB`
+          : 'Getting the voice ready…'));
+        // THE TIME LEFT, from the lines already made on this computer.
+        const began = performance.now();
+        for (let i = 0; i < lines.length; i += 1) {
+          const each = i ? (performance.now() - began) / 1000 / i : 0;
+          if (each) measuredSecondsALine = each;
+          if (cancelled) throw new Error('cancelled');
+          say(`Making the voice… ${i + 1} of ${lines.length}${each ? `, about ${clock(each * (lines.length - i))} left` : ''}`
+            + '. CANCEL stops it; nothing is spent until filming starts.');
+          clips.set(lines[i], await voiceEngine.say(lines[i]));
+        }
+      } catch (error) {
+        busy = false;
+        if (cancelled) { say('Stopped. Nothing was spent.'); return; }
+        say(`The voice did not work on this computer (${error && error.message || error}). Nothing was spent. `
+          + 'WORDS ONLY makes the video with captions and no sound.');
+        return;
+      }
+    }
+
+    // THE STAGE, then the film. The browser asks to share this tab.
+    const wrap = document.createElement('div');
+    wrap.id = 'build-video-stage-wrap';
+    wrap.innerHTML = `<div id="build-video-stage"><iframe title="replay"></iframe><div class="bv-layer"></div></div>
+      <div id="build-video-controls"><span data-bv-progress>Starting…</span><button type="button" data-bv-stop>STOP AND SAVE</button></div>`;
+    document.body.appendChild(wrap);
+    const stage = wrap.querySelector('#build-video-stage');
+    const layer = wrap.querySelector('.bv-layer');
+    const frame = wrap.querySelector('iframe');
+    const progress = wrap.querySelector('[data-bv-progress]');
+    const fitStage = () => {
+      const s = Math.min((window.innerWidth - 20) / STAGE_W, (window.innerHeight - 60) / STAGE_H, 1);
+      stage.style.transform = `scale(${s})`;
+      stage.style.margin = `${(STAGE_H * (s - 1)) / 2}px ${(STAGE_W * (s - 1)) / 2}px`;
+    };
+    fitStage();
+    window.addEventListener('resize', fitStage);
+    let stopped = false;
+    wrap.querySelector('[data-bv-stop]').addEventListener('click', () => { stopped = true; });
+
+    const saved = {};
+    const cleanup = () => {
+      window.removeEventListener('resize', fitStage);
+      wrap.remove();
+      // WHAT THE FRAME LEFT IN THIS BROWSER goes back as it was, bones aside.
+      try {
+        const keep = W ? W.STORAGE_KEY : null;
+        Object.keys(localStorage).forEach(k => { if (k !== keep && !(k in saved)) localStorage.removeItem(k); });
+        Object.entries(saved).forEach(([k, v]) => { if (k !== keep) localStorage.setItem(k, v); });
+      } catch { /* storage unavailable */ }
+      busy = false;
+      abortRun = null;
+    };
+    let recorderRef = null;
+    let film = null;
+    const abortThis = () => {
+      try { if (recorderRef && recorderRef.state !== 'inactive') recorderRef.stop(); } catch { /* stopped */ }
+      try { if (film) film.getTracks().forEach(t => t.stop()); } catch { /* stopped */ }
+      cleanup();
+    };
+
+    try {
+      film = await capture(stage);
+    } catch (error) {
+      cleanup();
+      say(`Filming was not allowed (${error && error.message || error}). Nothing was spent.`);
+      return;
+    }
+    if (W && !W.spend(BONES)) {
+      film.getTracks().forEach(t => t.stop());
+      cleanup();
+      paintToll();
+      say('Not enough bones.');
+      return;
+    }
+    // FROM HERE THE BONE IS SPENT: a failure from now on takes the stage down.
+    abortRun = abortThis;
+    card.hidden = true;
+    try { Object.keys(localStorage).forEach(k => { saved[k] = localStorage.getItem(k); }); } catch { /* none */ }
+
+    // SOUND: the voice clips play into the film and out of the speakers.
+    let ctx = null;
+    let dest = null;
+    if (withVoice) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      dest = ctx.createMediaStreamDestination();
+      audio = async text => {
+        const clip = clips.get(text);
+        if (!clip || !clip.audio || !clip.audio.length) return;
+        const buffer = ctx.createBuffer(1, clip.audio.length, clip.sampling_rate);
+        buffer.copyToChannel(clip.audio instanceof Float32Array ? clip.audio : Float32Array.from(clip.audio), 0);
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(dest);
+        src.connect(ctx.destination);
+        await new Promise(resolve => { src.onended = resolve; src.start(); });
+      };
+    }
+    const tracks = [...film.getVideoTracks(), ...(dest ? dest.stream.getAudioTracks() : [])];
+    const type = pickType();
+    const recorder = new MediaRecorder(new MediaStream(tracks), type ? { mimeType: type } : undefined);
+    recorderRef = recorder;
+    const chunks = [];
+    recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const done = new Promise(resolve => { recorder.onstop = resolve; });
+    film.getVideoTracks()[0].addEventListener('ended', () => { stopped = true; });
+
+    // THE FRAME, on the drawing the recording began on.
+    try {
+      await window.SharedFileStore.saveSharedFile(
+        new File([rec.head.start || '{}'], 'replay.draft', { type: 'application/json' }), 'model-drawing-replay');
+    } catch { /* the frame opens blank */ }
+    const firstSession = rec.events.find(e => e.e === 's');
+    const frameUrl = search => {
+      const q = new URLSearchParams(search || '');
+      ['replay', 'new', 'then', 'order', 'trace', 'reveal', 'asked', 'keep', 'from'].forEach(k => q.delete(k));
+      q.set('replay', '1');
+      return `./MODEL.html?${q.toString()}`;
+    };
+    let win = null;
+    let host = null;
+    let doc = null;
+    let away = false;
+    const openFrame = async search => {
+      away = false;
+      const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+      frame.src = frameUrl(search);
+      await loaded;
+      win = frame.contentWindow;
+      for (let i = 0; i < 200 && !(win.DraftReplayHost && win.DraftReplayHost.ready()); i += 1) await sleep(50);
+      host = win.DraftReplayHost || null;
+      doc = win.document;
+      away = false;
+      return host;
+    };
+    await openFrame(firstSession && firstSession.q);
+    if (!host) { film.getTracks().forEach(t => t.stop()); cleanup(); say('The replay did not open.'); return; }
+    let left = false;
+    // ANY LOAD AFTER THIS ONE is the page leaving: the frame is brought back
+    // to MODEL on the drawing it saved, as the drafter came back himself.
+    frame.addEventListener('load', () => { away = true; });
+    if (rec.head.why === 'new-board') host.board();
+
+    // THE LAYER: cursor, rings, the key, the caption.
+    const cursor = document.createElement('div');
+    cursor.className = 'bv-cursor';
+    cursor.style.left = `${STAGE_W / 2}px`;
+    cursor.style.top = `${STAGE_H / 2}px`;
+    layer.appendChild(cursor);
+    const caption = document.createElement('div');
+    caption.className = 'bv-caption';
+    caption.hidden = true;
+    layer.appendChild(caption);
+    const keyBadge = document.createElement('div');
+    keyBadge.className = 'bv-key';
+    keyBadge.hidden = true;
+    layer.appendChild(keyBadge);
+    let keyTimer = null;
+    const showKey = text => {
+      keyBadge.textContent = text;
+      keyBadge.hidden = false;
+      clearTimeout(keyTimer);
+      keyTimer = setTimeout(() => { keyBadge.hidden = true; }, 1200);
+    };
+    let captionTimer = null;
+    const showCaption = (text, ms = 2400) => {
+      caption.textContent = text;
+      caption.hidden = !text;
+      clearTimeout(captionTimer);
+      captionTimer = setTimeout(() => { caption.hidden = true; }, ms);
+    };
+    const ring = (x, y) => {
+      const r = document.createElement('div');
+      r.className = 'bv-ring';
+      r.style.left = `${x}px`;
+      r.style.top = `${y}px`;
+      layer.appendChild(r);
+      setTimeout(() => r.remove(), 600);
+    };
+    const highlight = rect => {
+      const b = document.createElement('div');
+      b.className = 'bv-box-hi';
+      Object.assign(b.style, { left: `${rect.left - 3}px`, top: `${rect.top - 3}px`, width: `${rect.width + 6}px`, height: `${rect.height + 6}px` });
+      layer.appendChild(b);
+      setTimeout(() => { b.style.opacity = '0'; }, 500);
+      setTimeout(() => b.remove(), 950);
+    };
+    const titleCard = async (big, small, line) => {
+      const t = document.createElement('div');
+      t.className = 'bv-title';
+      t.innerHTML = `<div></div><small></small>`;
+      t.firstChild.textContent = big;
+      t.lastChild.textContent = small || '';
+      layer.appendChild(t);
+      const wait = sleep(TITLE_MS);
+      if (audio && line) await audio(line);
+      await wait;
+      t.remove();
+    };
+    // A LINE SAID, or a caption held long enough to read.
+    const speak = async line => {
+      if (!line) return;
+      if (audio && clips.has(line)) await audio(line);
+      else await sleep(CAPTION_MS);
+    };
+
+    recorder.start(1000);
+    await titleCard('HOW THIS HOUSE WAS DRAWN', `ROUGH DRAFTER · ${chosen.name}`, 'Here is how this house was drawn, in Rough Drafter.');
+
+    let typing = null;
+    let lastLine = '';
+    // WHAT DID NOT LAND: a button no longer found, a plan press over
+    // something other than the plan. Kept on last() for the tests.
+    const misses = [];
+    const total = rec.events.length;
+    for (let i = 0; i < total && !stopped && !left; i += 1) {
+      const ev = rec.events[i];
+      if (i % 25 === 0) progress.textContent = `Step ${i + 1} of ${total}`;
+      // A run of typing ends: say what was typed.
+      if (typing && ev.e !== 'in' && ev.e !== 'kd' && ev.e !== 'ku') {
+        const v = String(typing.v || '').trim();
+        if (v && v.length <= 40) {
+          showCaption(`Typed ${v}`);
+          const line = sayable(`typed ${v}`);
+          if (line !== lastLine) { lastLine = line; await speak(line); }
+        }
+        typing = null;
+      }
+      await sleep(gapFor(ev));
+      if (away) {
+        let page = '';
+        try { page = frame.contentWindow.location.pathname; } catch { page = ''; }
+        const name = (page.split('/').pop() || 'another page').replace(/\.html$/i, '').toUpperCase();
+        showCaption(`Goes to ${name}`);
+        await sleep(CAPTION_MS);
+        const back = [...rec.events.slice(i)].find(e => e.e === 's');
+        if (!(await openFrame(back ? back.q : (firstSession && firstSession.q)))) { left = true; break; }
+      }
+      const before = (ev.e === 'pu' || ev.e === 'c' || ev.e === 'kd' || ev.e === 'ch' || ev.e === 'in') ? host.counts() : null;
+      try {
+        if (ev.e === 's') {
+          if (i > 0) host.settle(ev.q);
+          continue;
+        }
+        if (ev.e === 'cp') {
+          await host.adoptText(ev.d);
+          showCaption('Changes made on another page');
+          await sleep(CAPTION_MS);
+          continue;
+        }
+        if (ev.e === 'v') { host.setView(ev); continue; }
+        if (ev.e === 'f') {
+          showCaption(`Opens ${(ev.n || []).join(', ') || 'a file'}`);
+          await sleep(CAPTION_MS);
+          continue;
+        }
+        if (ev.e === 'kd' || ev.e === 'ku') {
+          const target = (ev.el && findElement(doc, ev.el)) || doc.activeElement || doc.body;
+          const m = Number(ev.m) || 0;
+          target.dispatchEvent(new win.KeyboardEvent(ev.e === 'kd' ? 'keydown' : 'keyup', {
+            key: ev.k, code: ev.c, bubbles: true, cancelable: true, composed: true, repeat: !!ev.r,
+            shiftKey: !!(m & 1), ctrlKey: !!(m & 2), altKey: !!(m & 4), metaKey: !!(m & 8),
+          }));
+          if (ev.e === 'kd' && !ev.el && !MODIFIERS.has(ev.k) && !ev.r) showKey(keyName(ev.k, m));
+        } else if (ev.e === 'in' || ev.e === 'ch') {
+          const el = findElement(doc, ev.el);
+          if (el) {
+            if (ev.e === 'ch' && (el.type === 'checkbox' || el.type === 'radio')) el.checked = !!ev.v;
+            else if (el.isContentEditable) el.textContent = ev.v;
+            else el.value = ev.v;
+            el.dispatchEvent(new win.Event(ev.e === 'in' ? 'input' : 'change', { bubbles: true }));
+            const r = el.getBoundingClientRect();
+            cursor.style.left = `${r.left + r.width / 2}px`;
+            cursor.style.top = `${r.top + r.height / 2}px`;
+          }
+          if (ev.e === 'in') typing = ev;
+          if (ev.e === 'ch') {
+            const line = pressLine(ev);
+            if (line) { showCaption(`${ev.el.l}: ${ev.v === true ? 'ON' : ev.v === false ? 'OFF' : ev.v}`); await speak(line); }
+          }
+        } else if (ev.x != null && ev.z != null && !ev.el) {
+          // ON THE PLAN: the same spot of the house, in this frame's view.
+          const p = host.toScreen(ev.x, ev.z);
+          const r = host.canvas.getBoundingClientRect();
+          const x = r.left + p.x;
+          const y = r.top + p.y;
+          const target = doc.elementFromPoint(x, y) || host.canvas;
+          if (target !== host.canvas && ev.e === 'pd' && misses.length < 40) {
+            misses.push({ i, e: ev.e, over: target.id || target.className || target.tagName });
+          }
+          cursor.style.left = `${x}px`;
+          cursor.style.top = `${y}px`;
+          fire(win, target, ev, x, y);
+          if (ev.e === 'pd') ring(x, y);
+        } else if (ev.el) {
+          const el = findElement(doc, ev.el);
+          if (!el) { if (misses.length < 40) misses.push({ i, e: ev.e, missing: ev.el.l || ev.el.p }); continue; }
+          // A LINK TO ANOTHER PAGE is not followed: the replay stays on MODEL.
+          const link = el.closest('a[href]');
+          if (link && !/^(#|javascript:)/i.test(link.getAttribute('href') || '')) {
+            if (ev.e === 'c') { showCaption(`Goes to ${ev.el.l || 'another page'}`); await sleep(CAPTION_MS); }
+            continue;
+          }
+          const { x, y, rect } = pointIn(el, ev.el.f);
+          cursor.style.left = `${x}px`;
+          cursor.style.top = `${y}px`;
+          fire(win, el, ev, x, y);
+          if (ev.e === 'pd') ring(x, y);
+          if (ev.e === 'c' || ev.e === 'dc') {
+            highlight(rect);
+            const line = pressLine(ev);
+            if (line && ev.el.l) {
+              const title = (el.closest('[title]') || el).getAttribute('title');
+              showCaption(title && title !== ev.el.l ? `${ev.el.l} — ${title}` : ev.el.l);
+              if (line !== lastLine) { lastLine = line; await speak(line); }
+            }
+          }
+        }
+      } catch (error) {
+        console.warn('MAKE VIDEO: a step did not replay', ev, error);
+      }
+      // WHAT IT ADDED, on screen and said.
+      if (before) {
+        await sleep(0);
+        const words = changeWords(before, host.counts());
+        if (words.length) {
+          showCaption(words.join(', '));
+          const line = changeLine(words);
+          // A CHANGE NOT MADE AHEAD is made now; the film waits a moment.
+          if (audio && !clips.has(line)) {
+            try { clips.set(line, await voiceEngine.say(line)); } catch { /* shown, not said */ }
+          }
+          await speak(line);
+          lastLine = line;
+        }
+      }
+    }
+
+    await sleep(800);
+    await titleCard('MADE WITH ROUGH DRAFTER', 'roughdrafter.com', 'Made with Rough Drafter.');
+    recorder.stop();
+    await done;
+    film.getTracks().forEach(t => t.stop());
+    if (ctx) ctx.close().catch(() => {});
+    const blob = new Blob(chunks, { type: (type || 'video/webm').split(';')[0] });
+    const ext = /mp4/.test(type) ? 'mp4' : 'webm';
+    const name = `${chosen.name} BUILD VIDEO.${ext}`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    let final = null;
+    let walls = null;
+    try { final = host.counts(); walls = host.wallEnds(); } catch { final = null; }
+    cleanup();
+    lastVideo = { name, size: blob.size, type: blob.type, stoppedEarly: stopped || left, final, walls, misses, spoken: [...clips.keys()].length };
+    card.hidden = false;
+    paintToll();
+    say(`${stopped || left ? 'Stopped early. The video so far' : 'Done. The video'} is saved as "${name}" `
+      + 'in your Downloads folder (the browser\'s download list shows it too).');
+  };
+  let lastVideo = null;
+  let abortRun = null;
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', placeButton, { once: true });
+  else placeButton();
+
+  window.DraftBuildVideo = Object.freeze({
+    open: openCard,
+    // for the tests: a stand-in film and voice, and what the last run made
+    setCapture: fn => { capture = fn || tabCapture; },
+    setVoice: engine => { voiceEngine = engine || kokoroEngine; },
+    last: () => lastVideo,
+    changeWords, sayable, linesOf, keyName,
+  });
+})();

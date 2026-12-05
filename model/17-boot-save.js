@@ -754,7 +754,7 @@
     markSaved();
     // THE BUILD RECORDING hears every save, so the next load can tell this
     // drawing from one another page changed (build-recorder.js).
-    try { window.DraftBuildRecorder?.noteSaved(contents); } catch { /* recording is an extra */ }
+    try { if (!REPLAY) window.DraftBuildRecorder?.noteSaved(contents); } catch { /* recording is an extra */ }
     return contents;
   };
 
@@ -768,7 +768,7 @@
   const recordFresh = why => {
     const R = window.DraftBuildRecorder;
     zipRecordingInHand = null;
-    if (!R || !drawing) return;
+    if (!R || !drawing || REPLAY) return;
     try {
       R.begin(JSON.stringify(serializeDrawing({ trim: false })), why).catch(() => {});
     } catch (error) {
@@ -779,7 +779,7 @@
     const R = window.DraftBuildRecorder;
     const carried = zipRecordingInHand;
     zipRecordingInHand = null;
-    if (!R || !drawing) return;
+    if (!R || !drawing || REPLAY) return;
     if (!carried) { recordFresh(why); return; }
     const text = JSON.stringify(serializeDrawing({ trim: false }));
     R.adopt(carried, text).then(ok => { if (!ok) recordFresh(why); }).catch(() => recordFresh(why));
@@ -1404,7 +1404,8 @@
     const clear = async () => {
       if (!(await adoptAndShow(blankDrawingFile(keep || {})))) return;
       await save();
-      recordFresh('new');
+      // 'new-board': the house picker rises next, so the replay raises it too.
+      recordFresh(then ? 'new' : 'new-board');
       if (then) { then(); return; }
       // AND THE HOUSE PICKER COMES UP ON THE BLANK (Movie, 5 Oct): "once the
       // sheet is blank, please bring up the screen for creating a new house".
@@ -2196,7 +2197,7 @@
 
   // THE RECORDER LISTENS FROM HERE ON; it records only while this tab holds
   // the drawing's edit lease, so a second tab never interleaves its presses.
-  try {
+  if (!REPLAY) try {
     window.DraftBuildRecorder?.attach({
       canvas,
       toWorld,
@@ -2206,11 +2207,65 @@
   } catch (error) {
     console.warn('MODEL: the build recorder did not attach:', error);
   }
+  // ── THE REPLAY'S HANDLES (build-video.js, MAKE VIDEO) ─────────────────
+  // In the replay frame only: where a point in feet is on screen, the view a
+  // press was made in, a checkpoint drawing, the house picker, and how many
+  // of each thing the drawing holds (what a step added, for the caption).
+  if (REPLAY) {
+    window.DraftReplayHost = Object.freeze({
+      ready: () => !!drawing,
+      canvas,
+      toScreen: (x, z) => toS({ x, z }),
+      setView: v => {
+        if (!v || !Number.isFinite(v.cx) || !Number.isFinite(v.s)) return;
+        const fitW = v.w > 0 ? canvas.clientWidth / v.w : 1;
+        const fitH = v.h > 0 ? canvas.clientHeight / v.h : 1;
+        view.cx = v.cx;
+        view.cz = v.cz;
+        view.scale = v.s * Math.min(fitW, fitH);
+        paint();
+      },
+      adoptText: text => adoptAndShow(new File([String(text)], 'replay.draft', { type: 'application/json' })),
+      // THE WALLS' ENDS, rounded to the inch: how a test tells the replay drew
+      // the same house.
+      wallEnds: () => (drawing?.walls || []).map(w => [w.start.x, w.start.z, w.end.x, w.end.z]
+        .map(n => Math.round(Number(n) * 12) / 12)),
+      board: () => { try { pullUpToWindow(); } catch { /* no board on this page state */ } },
+      // THE PAGE CAME BACK (a trip to the BONEYARD, PROJECT, a reload): it
+      // lands with the sign down, on the level and view its address named.
+      settle: q => {
+        try { if (!signShut()) setSign(false); } catch { /* no sign */ }
+        const asked = new URLSearchParams(String(q || ''));
+        const ids = levelIds();
+        const wanted = Number(asked.get('level'));
+        const level = asked.get('level') !== null && ids.includes(wanted) ? wanted
+          : (ids.includes(MAIN_FLOOR_LEVEL_ID) ? MAIN_FLOOR_LEVEL_ID : ids[0]);
+        try { if (level != null && level !== activeLevelId()) goToLevel(level); } catch { /* stays */ }
+        const viewId = asked.get('view');
+        try {
+          if (viewId && viewId !== params.get('view')) goToView(viewId);
+          else if (!viewId && params.get('view')) { params.delete('view'); syncUrl(); markActiveLayer(); }
+        } catch { /* stays */ }
+        paint();
+      },
+      counts: () => {
+        const out = {};
+        if (!drawing) return out;
+        Object.keys(drawing).forEach(key => {
+          if (Array.isArray(drawing[key])) out[key] = drawing[key].length;
+        });
+        const fens = drawing.fenestrations || [];
+        out.doors = fens.filter(f => f && f.type === 'door').length;
+        out.windows = fens.length - out.doors;
+        return out;
+      },
+    });
+  }
   boot().then(() => {
     // CARRY ON WITH THIS BROWSER'S RECORDING (or start one), measured against
     // the drawing in the store: one MODEL did not save last is taken in as a
     // checkpoint. A start above (NEW, a first blank) has already won.
-    if (window.DraftBuildRecorder && drawing) {
+    if (window.DraftBuildRecorder && drawing && !REPLAY) {
       window.SharedFileStore.loadSharedFileAt(BUCKET)
         .then(at => (at && at.file ? at.file.text() : null))
         .catch(() => null)

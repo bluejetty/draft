@@ -881,6 +881,7 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             'CLEAR',   // the NOTES pad's, beside 'notes-tab' above
             'SAVE AS TXT',   // and its backup to a .txt (Movie, 18 Oct)
             'SAVE AS ZIP',   // the drawing and everything with it in one zip (jb, 19 Nov 2026)
+            'MAKE VIDEO',    // the build recording replayed as a video, 1 bone (jb, 5 Dec 2026)
             'OPEN TXT',      // and the backup read back (Movie, 10 Nov)
             // HOUSE TEXT (jb, 4 Dec 2026): the house written onto a NOTES
             // page, and a page built into a NEW drawing's autohouse -- the

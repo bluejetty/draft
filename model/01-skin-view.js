@@ -57,7 +57,11 @@
   let skin = window.DraftPalette.apply(document, theme, mode);
   'use strict';
 
-  const BUCKET = 'model-drawing';
+  // THE BUILD VIDEO'S REPLAY (build-video.js, jb 5 Dec 2026) runs this page
+  // in a frame with ?replay=1, on a store of its own, so a replay of the
+  // drafter's presses never writes over the house they are drawing.
+  const REPLAY = params.get('replay') === '1';
+  const BUCKET = REPLAY ? 'model-drawing-replay' : 'model-drawing';
   const canvas = document.getElementById('plan');
   // NOT const, and this is the one binding that decides whether a seat can
   // show a plan. Every painter on this page draws into `ctx` and projects
