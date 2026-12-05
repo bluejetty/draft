@@ -1733,6 +1733,10 @@ if (!window.DraftLayoutPlan) {
         // sheet only: a listing is the buyer's plan.
         widthMarks: Boolean(forConstruction(true)),
         paperColor,
+        // UP / DN AT THEIR PRINTED SIZE (jb, 5 Dec 2026: "the FULL HEIGHT
+        // mark and i think REF mark change with the zoom"): the sheet's
+        // `inkScale`, 1 on paper, the zoom on screen -- as MODEL's TEXT LOCK.
+        textInk: env.inkScale,
       } : null,
       stairs: of('stairs'),
       // WHICH STAIRS THIS SHEET SHOWS, AND HOW (Movie, 16 Oct; stair-geometry
@@ -1787,6 +1791,9 @@ if (!window.DraftLayoutPlan) {
         hasUppers: fixture => !listing && !!(window.DraftFixtureKinds && window.DraftFixtureKinds.hasUppers(fixture)),
         // ONE COUNTER (Movie, 21 Oct: "meld the COUNTER"), as on the plan.
         meldCounters: true,
+        // FULL HT., REF, DW, W / D, a closet's shelves, a fireplace's name
+        // at their printed size (jb, 5 Dec 2026), zooming with the paper.
+        textInk: env.inkScale,
       } : null,
       fixtures: only(of('fixtures')),
 
@@ -1806,7 +1813,8 @@ if (!window.DraftLayoutPlan) {
         isPrinting: false,
         beamColor: '#7a4a21',
         columnColor: '#1d1f20',
-        labelFont: "600 9px 'Barlow Condensed', system-ui, sans-serif",
+        // The beam's tag at its printed size too (jb, 5 Dec 2026).
+        labelFont: `600 ${9 * (env.inkScale || 1)}px 'Barlow Condensed', system-ui, sans-serif`,
         // A FLUSH beam's tag carries the joist depth of the deck it sits in
         // (build-house beamDepthLabel, 16 Nov 2026). On a FLOOR LAYOUT the
         // storey under's beams are re-filed onto this level, which is the

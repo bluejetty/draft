@@ -18,6 +18,12 @@ HOUSE.roomTags = [
     stamp: { arrange: 'column', rows: [{ label: 'MAIN FL', src: 'floor', levelId: 3 }, { label: 'TOTAL AREA', src: 'total' }] } },
 ];
 HOUSE.nextRoomTagId = 3;
+// A FRIDGE and a FULL HT cabinet on MAIN FL's front wall (jb, 5 Dec 2026:
+// "the FULL HEIGHT mark and i think REF mark change with the zoom").
+HOUSE.fixtures = [
+  { id: 'fx1', wallId: 'wall-14', levelId: 3, view: 'plan', kind: 'fridge', layer: 'A-FIXT', offset: 10, width: 3, depth: 2.5, side: 1 },
+  { id: 'fx2', wallId: 'wall-14', levelId: 3, view: 'plan', kind: 'tallcab', layer: 'A-FIXT', offset: 14, width: 2, depth: 2, side: 1 },
+];
 HOUSE.realEstatePlan = { v: 2, paper: 'letter-land', nextId: 9, items: [
   { id: 'plan-3', kind: 'plan', levelId: 3, pif: 0.125, label: 'MAIN FL', on: true, x: 0.5, y: 0.5, w: 7, h: 5, look: { x: -20, z: -10 } },
   { id: 'areas', kind: 'areas', label: 'FLOOR AREAS', on: true, x: 7.7, y: 0.5, w: 2.8, h: 2 },
@@ -73,7 +79,7 @@ test('zooming the sheet grows every word with the paper: room tags, the area tag
   const b = await lettering(page);
   const zoom = b.k / a.k;
   expect(zoom).toBeGreaterThan(1.5);
-  const words = ['KITCHEN', 'MAIN FL', 'TOTAL AREA', 'TOTAL HOUSE', 'MAIN FL  ·  1/8" = 1\'-0"'];
+  const words = ['KITCHEN', 'MAIN FL', 'TOTAL AREA', 'TOTAL HOUSE', 'MAIN FL  ·  1/8" = 1\'-0"', 'REF', 'FULL HT.', 'UP'];
   words.forEach(w => {
     expect(a.seen[w], `${w} drawn`).toBeGreaterThan(0);
     expect(b.seen[w] / a.seen[w], `${w} zooms with the sheet`).toBeCloseTo(zoom, 1);
