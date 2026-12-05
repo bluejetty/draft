@@ -715,6 +715,54 @@ if (!window.DraftCutView) {
     return fdn.grade + (DETACHED_BEAM_ABOVE_GRADE_IN + GARAGE_BEAM_PLATE_IN) / 12;
   }
 
+  // ── A THICKENED EDGE GARAGE RIDES ON ITS SLAB ──────────────────────────
+  //
+  // jb, 5 Dec 2026: the slab "will depend on the GRADE, not on the main floor
+  // level", "the grade will change alot thats how the garage should go up and
+  // down", and "yes adjust the garage for the proper wall heights". A
+  // detached thickened edge garage stands its walls on its own slab, so their
+  // plate is the wall height ABOVE THE SLAB and the roof bears on that plate:
+  // the whole garage moves with grade. Every other garage keeps its storey's
+  // plate (an attached garage lines up with the house it is bolted to, and a
+  // beam or frost wall garage can carry a storey over it).
+  //
+  // The lift is how far the slab stands under the first storey's floor; a
+  // garage-height is then measured off `floorTop + lift`, which is the slab.
+  // The top of a lone thickened edge garage's slab: what such a drawing
+  // reads as 0'-0".
+  const slabOnlyTopFt = stack => stack.foundation.grade + GARAGE_SLAB_ABOVE_GRADE_IN / 12;
+  function garageLiftFt(env, stack, garage) {
+    if (!garage || !stack || !stack.floors.length || !isDetachedGarage(garage)) return 0;
+    if (typeof env.garageFoundation !== 'function' || env.garageFoundation(garage) !== 'thickened') return 0;
+    const lift = garageBearing(env, stack.foundation, garage) - stack.floors[0].floorTop;
+    return Number.isFinite(lift) ? lift : 0;
+  }
+  // The storey a lifted garage's walls stand in: every height of it moved by
+  // the lift, so plate, floor and openings all read off the slab.
+  function garageLevel(env, stack, level, garage) {
+    const lift = garageLiftFt(env, stack, garage);
+    if (!lift || !level) return level;
+    return { ...level, floorTop: level.floorTop + lift, floorBottom: level.floorBottom + lift,
+      wallTop: level.wallTop + lift };
+  }
+  // The garage outline a garage roof covers: by its source links where it
+  // has them, else by where it stands.
+  function garageUnderRoof(roof, env) {
+    const linked = typeof env.garageOutlines === 'function' ? garageOfRoof(roof, env) : null;
+    if (linked) return linked;
+    if (linked === null || typeof env.garageOutlines !== 'function') return null;
+    const pts = roof.points || [];
+    if (pts.length < 3) return null;
+    const mid = { x: pts.reduce((a, q) => a + q.x, 0) / pts.length,
+      z: pts.reduce((a, q) => a + q.z, 0) / pts.length };
+    const ids = (env.floorLevels() || []).map(level => level.id);
+    for (const id of ids) {
+      const hit = (env.garageOutlines(id) || []).find(g => pointInPolygon(mid, g.points || []));
+      if (hit) return hit;
+    }
+    return null;
+  }
+
   // Top of a garage's CONCRETE, whatever it stands on: one sill plate below
   // where its walls bear, except a thickened edge, which has no plate because
   // it has no wall under the slab -- the slab is the foundation.
@@ -1208,6 +1256,9 @@ if (!window.DraftCutView) {
   // FEET. Zero where the slab has caught up with the pour.
   function garageDoorOpeningFt(env, garage, pt) {
     if (!garageDoorDatum(env, garage) || !pt) return 0;
+    // A thickened edge is one level pour with no buck formed in it: its doors
+    // close onto the slab top (jb, 5 Dec 2026, E1 of a lone garage).
+    if (typeof env.garageFoundation === 'function' && env.garageFoundation(garage) === 'thickened') return 0;
     return garageSlabBelowConcreteIn(garageDepthFt(env, garage, pt)) / 12;
   }
 
@@ -1934,7 +1985,10 @@ if (!window.DraftCutView) {
   function roofBaseElev(roof, stack, env) {
     const plate = Number(roof.plateHeightFt);
     if (isGarageRoof(roof, env) && Number.isFinite(plate) && stack.floors.length) {
-      return stack.floors[0].floorTop + plate;
+      // A thickened edge garage's plate is measured off its slab.
+      let lift = 0;
+      try { lift = garageLiftFt(env, stack, garageUnderRoof(roof, env)); } catch (e) { lift = 0; }
+      return stack.floors[0].floorTop + plate + lift;
     }
     // ON A SPLIT, A ROOF RAISED FROM A LEVEL BEARS ON THAT LEVEL'S CEILING. The
     // MOD BILEVEL's room over the garage sits 6'-3" over MAIN FL and carries
@@ -2924,6 +2978,7 @@ if (!window.DraftCutView) {
       // there; one roofed together with the house has no roof of its own and
       // keeps the storey's top, which is the same height by construction.
       if (garage) {
+        level = garageLevel(env, stack, level, garage);
         const plate = garageRoofBase(garage);
         if (plate != null) level = { ...level, wallTop: plate };
       }
@@ -3671,12 +3726,18 @@ if (!window.DraftCutView) {
       ctx.stroke();
       readings.push({ text: label ?? env.elevLabel(elevFt + datum), y: Y(elevFt) });
     };
-    stack.floors.forEach(level => { mark(level.floorTop); mark(level.wallTop); });
-    mark(stack.foundation.grade, 'GRADE');
     if (stack.foundation.slabOnly) {
-      // The garage floor IS the slab: its top is the one level under the plate.
-      mark(stack.foundation.grade + GARAGE_SLAB_ABOVE_GRADE_IN / 12);
+      // A GARAGE ON ITS OWN SLAB READS OFF THE SLAB (jb, 5 Dec 2026): the
+      // slab top is 0'-0", the plate its wall height over it, and grade
+      // below. No house storeys: there is no house.
+      const slab = slabOnlyTopFt(stack);
+      const said = e => env.elevLabel(e - slab + datum);
+      mark(slab, said(slab));
+      mark(slab + stack.floors[0].wallTop - stack.floors[0].floorTop, said(slab + stack.floors[0].wallTop - stack.floors[0].floorTop));
+      mark(stack.foundation.grade, 'GRADE');
     } else {
+      stack.floors.forEach(level => { mark(level.floorTop); mark(level.wallTop); });
+      mark(stack.foundation.grade, 'GRADE');
       mark(stack.foundation.slabTop);
       mark(stack.foundation.footingBottom);
     }
@@ -4533,10 +4594,12 @@ if (!window.DraftCutView) {
       }
       crossings.filter(c => c.wall.levelId === level.id && (c.wall.view || 'plan') === 'plan')
         .forEach(c => {
-          const gableTop = gableTopOf(c, level);
-          if (gableTop != null) sectionGableSays.push({ id: c.wall.id, u: Number(c.u.toFixed(3)), top: Number(gableTop.toFixed(4)), plate: Number(level.wallTop.toFixed(4)),
+          // A thickened edge garage's walls stand on its slab (garageLevel).
+          const own = garageLevel(env, stack, level, c.garage);
+          const gableTop = gableTopOf(c, own);
+          if (gableTop != null) sectionGableSays.push({ id: c.wall.id, u: Number(c.u.toFixed(3)), top: Number(gableTop.toFixed(4)), plate: Number(own.wallTop.toFixed(4)),
             lo: Number((c.u - c.width / 2).toFixed(4)), hi: Number((c.u + c.width / 2).toFixed(4)) });
-          drawSectionWall(env, ctx, X, Y, pxPerFt, c, level, { ...(opts || {}), stackedPieces, gableTop, stackedSays }, C, fdn);
+          drawSectionWall(env, ctx, X, Y, pxPerFt, c, own, { ...(opts || {}), stackedPieces, gableTop, stackedSays }, C, fdn);
         });
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-stacked-windows', JSON.stringify(stackedSays));
@@ -4564,7 +4627,7 @@ if (!window.DraftCutView) {
           // too -- or the walls seen beyond paint over its foot (jb, 4 Dec).
           bottom: isFdn ? fdn.wallBottom + (Number(c.wall.baseHeight) || 0)
             : (c.garage ? Math.min(level.floorTop, garageBearing(env, fdn, c.garage)) : level.floorTop),
-          top: isFdn ? fdn.wallBottom + (Number(c.wall.topHeight) || 0) : level.wallTop,
+          top: isFdn ? fdn.wallBottom + (Number(c.wall.topHeight) || 0) : garageLevel(env, stack, level, c.garage).wallTop,
         };
       }).filter(Boolean),
       // A thickened edge's pour, cut through.
@@ -6140,7 +6203,7 @@ if (!window.DraftCutView) {
     const items = [];
     walls.forEach(wall => {
       if (!wall || !wall.start || !wall.end || (wall.view || 'plan') !== 'plan' || crossed.has(wall)) return;
-      const level = stack.floors.find(l => Number(l.id) === Number(wall.levelId));
+      let level = stack.floors.find(l => Number(l.id) === Number(wall.levelId));
       if (!level) return;
       const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
       if (!(len > SAME_POINT_FT)) return;
@@ -6154,6 +6217,8 @@ if (!window.DraftCutView) {
       const us = corners.map(projU);
       const garage = garageOfWall(wall, env, garages);
       const bottom = garage && fdn ? garageBearing(env, fdn, garage) : level.floorTop;
+      // A thickened edge garage's plate stands off its slab (garageLevel).
+      if (garage) level = garageLevel(env, stack, level, garage);
       const own = Number(wall.topHeight);
       const storeyFt = level.wallTop - level.floorTop;
       // 8'-0" reads as the storey's own height (storey-heights-from-walls):
@@ -8160,7 +8225,7 @@ if (!window.DraftCutView) {
     header(`${cut.name} — GENERATED ELEVATION`);
 
     const datum = env.elevationDatum();
-    const mark = (elevFt, uEnd) => {
+    const mark = (elevFt, uEnd, label) => {
       if (hologramPass(opts)) return;
       ctx.strokeStyle = ink(0.25); ctx.lineWidth = 0.75;
       ctx.beginPath();
@@ -8169,7 +8234,7 @@ if (!window.DraftCutView) {
       // off the glass and the line ran on under the rails.
       ctx.lineTo(uEnd == null ? w - marginR : Math.min(X(uEnd), w - marginR), Y(elevFt));
       ctx.stroke();
-      readings.push({ text: env.elevLabel(elevFt + datum), y: Y(elevFt) });
+      readings.push({ text: label ?? env.elevLabel(elevFt + datum), y: Y(elevFt) });
     };
     // The readings wait for printReadings, which spreads any that would
     // touch (spreadReadings); the lines above stay on their levels.
@@ -8180,8 +8245,15 @@ if (!window.DraftCutView) {
     const houseHi = houseFaces.length
       ? Math.max(...houseFaces.map(face => Math.min(Math.max(face.u1, face.u2), uMax)))
       : uMax;
-    stack.floors.forEach(level => { mark(level.floorTop, houseHi); mark(level.wallTop, houseHi); });
-    mark(fdn.grade);
+    if (fdn.slabOnly) {
+      // Read off the garage's own slab (see the section's marks).
+      const slab = slabOnlyTopFt(stack);
+      const plate = slab + stack.floors[0].wallTop - stack.floors[0].floorTop;
+      [slab, plate, fdn.grade].forEach(e => mark(e, null, env.elevLabel(e - slab + datum)));
+    } else {
+      stack.floors.forEach(level => { mark(level.floorTop, houseHi); mark(level.wallTop, houseHi); });
+      mark(fdn.grade);
+    }
     printReadings(ctx, readings, marginL, ink);
     // ── A ZOOMED ELEVATION STAYS INSIDE ITS MARGINS ──────────────────────
     //
@@ -14590,6 +14662,8 @@ if (!window.DraftCutView) {
     framingPieces,
     POST_SIZE_IN,
     garageBearing,
+    garageLiftFt,
+    garageLevel,
     garageConcreteTop,
     garageSlabTop,
     garageFloorAt,
