@@ -280,29 +280,39 @@ test('SHOW TAG off keeps the flooring; NO FLOORING keeps the name; either or bot
   expect(out[1].nameShown).toBe(false);
 });
 
-test('a dropped WC brings its tag, shaped to the room\'s inside and tiled; one UNDO takes it with the room', async ({ page }) => {
+test('a dropped WC brings its tag, shaped to the corner it is pressed into and tiled; one UNDO takes it', async ({ page }) => {
   const { at } = await open(page, drawing(), 'level=3&left=1&lpane=build');
   const chip = page.locator('[data-washroom="B"]');
   await expect(chip).toBeEnabled();
   await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
-  // In the room, clear of its walls: the WC brings its own four.
-  await click(page, at, [6, 5]);
+  // WC 2 goes into a corner of the room's own walls (jb, 5 Dec 2026): near
+  // the north-east inside corner.
+  await click(page, at, [11, 1]);
   let d = await saved(page);
   const wc = tagNamed(d, 'WC 2');
   expect(wc, 'the WC has its tag').toBeTruthy();
-  expect(wc.points.length).toBeGreaterThanOrEqual(4);
-  expect(wc.points.every(p => p.link && p.link.wallId), 'every corner linked to a wall of the room').toBe(true);
+  expect(wc.points.length).toBe(4);
+  expect(wc.points.some(p => p.link && p.link.wallId), 'its inside corner tied to the room').toBe(true);
   expect(wc.flooring).toEqual({ type: 'tile' });
-  // 5'-1" x 8'-1" inside; its AREA off on the plan like every new tag (jb,
-  // 30 Nov 2026), so the figure is the shape's own.
   expect(wc.areaShown).toBe(false);
-  expect(await page.evaluate(pts => window.DraftDrawingFormat.loopAreaSqFt(pts), wc.points)).toBeCloseTo((61 / 12) * (97 / 12), 1);
+  // The bath's own size one way (tub 60 1/2" off the corner, the 12' wall
+  // being more than 3' past it) and to the 10' room's far wall the other
+  // (7'-6 1/2" with a 24" vanity, the wall within 3' of it).
+  const area = await page.evaluate(pts => window.DraftDrawingFormat.loopAreaSqFt(pts), wc.points);
+  const inner = await page.evaluate(() => {
+    const FG = window.DraftFixtureGeometry;
+    const e = drawing.walls.find(w => w.id === 'e'), n = drawing.walls.find(w => w.id === 'n');
+    return { e: FG.wallFrame(e).totalFt, n: FG.wallFrame(n).totalFt };
+  });
+  expect(area).toBeCloseTo((60.5 / 12) * (10 - inner.n), 1);
+  expect(d.walls).toHaveLength(4);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+z');
   await page.waitForTimeout(150);
   d = await saved(page);
   expect(tagNamed(d, 'WC 2')).toBeUndefined();
+  expect(d.fixtures || []).toHaveLength(0);
   expect(d.walls).toHaveLength(4);
 });
 
@@ -341,18 +351,20 @@ for (const how of ['ROTATE', 'FLIP']) {
   test(`${how} on a whole WC keeps its floor tied to its walls; a wall moved after carries the floor; UNDO`, async ({ page }) => {
     const d0 = drawing(); d0.walls = []; d0.roomTags = [];
     const { at } = await open(page, d0, 'level=3&left=1&lpane=build');
-    await page.locator('[data-washroom="B"]').click();
+    // A WC that brings its own walls (WC 1 and WC 2 go into a room's corner
+    // since jb, 5 Dec 2026).
+    await page.locator('[data-washroom="BF1"]').click();
     await click(page, at, [6, 5]);
     await page.keyboard.press('Escape');
     const read = () => page.evaluate(() => {
-      const tag = drawing.roomTags.find(t => t.name === 'WC 2');
+      const tag = drawing.roomTags.find(t => t.name === 'WC BF1');
       return { pts: tag.points.map(p => ({ x: p.x, z: p.z, link: p.link ? { ...p.link } : null })), area: roomTagArea(tag) };
     });
     const before = await read();
     expect(before.pts.every(p => p.link), 'tied before').toBe(true);
     await page.evaluate(how => {
       setSelection([...drawing.walls.map(item => ({ type: 'wall', item })),
-        { type: 'roomtag', item: drawing.roomTags.find(t => t.name === 'WC 2') }]);
+        { type: 'roomtag', item: drawing.roomTags.find(t => t.name === 'WC BF1') }]);
       if (how === 'ROTATE') rotateSelection(90); else flipSelection('x');
     }, how);
     await page.waitForTimeout(150);
@@ -361,7 +373,7 @@ for (const how of ['ROTATE', 'FLIP']) {
     expect(after.area, 'the same floor').toBeCloseTo(before.area, 3);
     // ON ITS WALLS: each tied corner stands its offset off its wall's end.
     const offWalls = await page.evaluate(() => {
-      const tag = drawing.roomTags.find(t => t.name === 'WC 2');
+      const tag = drawing.roomTags.find(t => t.name === 'WC BF1');
       return tag.points.map(p => {
         const w = drawing.walls.find(x => String(x.id) === String(p.link.wallId));
         const v = w[p.link.end];
@@ -371,7 +383,7 @@ for (const how of ['ROTATE', 'FLIP']) {
     offWalls.forEach(d => expect(d, 'on its wall').toBeLessThan(1e-6));
     // A WALL OF IT MOVED AFTER: the floor follows.
     const moved = await page.evaluate(() => {
-      const tag = drawing.roomTags.find(t => t.name === 'WC 2');
+      const tag = drawing.roomTags.find(t => t.name === 'WC BF1');
       const w = drawing.walls.find(x => String(x.id) === String(tag.points[0].link.wallId));
       const end = w[tag.points[0].link.end];
       const was = tag.points[0].x;
@@ -380,7 +392,7 @@ for (const how of ['ROTATE', 'FLIP']) {
       return tag.points[0].x - was;
     });
     expect(moved, 'the floor corner went with its wall').toBeCloseTo(1, 6);
-    await page.evaluate(() => { const tag = drawing.roomTags.find(t => t.name === 'WC 2');
+    await page.evaluate(() => { const tag = drawing.roomTags.find(t => t.name === 'WC BF1');
       const w = drawing.walls.find(x => String(x.id) === String(tag.points[0].link.wallId));
       w[tag.points[0].link.end].x -= 1; paint(); });
     await page.keyboard.press('Escape');

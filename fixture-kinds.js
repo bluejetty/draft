@@ -98,8 +98,12 @@ if (!window.DraftFixtureKinds) {
       note: 'Corner-L kitchen — click the inside corner where two walls meet: cabinets, sink, DW, fridge, and stove drop in at the proven spots; every piece stays movable.' },
     { id: 'tub',     label: 'TUB',     group: 'BATH',     widthFt: 5,      depthFt: 2.5,    casework: false, run: false,
       note: 'Alcove tub — click the back wall, then the faucet-end wall; the tub fills the alcove.' },
-    { id: 'toilet',  label: 'TOILET',  group: 'BATH',     widthFt: 5 / 3,  depthFt: 7 / 3,  casework: false, run: false,
-      note: 'Toilet — tank against the wall, click it into place.' },
+    // ITS BOX IS 36" WIDE (jb, 5 Dec 2026: "make the toilet 'box 36" by
+    // default so we always give the toilet nice space needed" -- "could go
+    // less so allow user to reduce it"). The bowl is drawn its own size in
+    // the middle of it; WIDTH in OBJ / PROP takes it narrower.
+    { id: 'toilet',  label: 'TOILET',  group: 'BATH',     widthFt: 3,      depthFt: 7 / 3,  casework: false, run: false,
+      note: 'Toilet — 36" clear box, tank against the wall, click it into place. WIDTH in OBJ / PROP takes it narrower.' },
     { id: 'shower',  label: 'SHOWER',  group: 'BATH',     widthFt: 3,      depthFt: 3,      casework: false, run: false,
       note: '36" square shower — click it onto a wall.' },
     { id: 'stall',   label: 'STALL',   group: 'BATH',     widthFt: 4,      depthFt: 8 / 3,  casework: false, run: false,

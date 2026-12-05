@@ -1112,6 +1112,57 @@ if (!window.DraftFixtureGeometry) {
     return { w: front ? widthIn : parts.depth * 12, sil: polys, polys, wood: true };
   };
 
+  // ── THE TOILET'S 36" BOX (jb, 5 Dec 2026) ───────────────────────────────
+  //
+  // "can we make the toilet 'box 36" by default so we always give the toilet
+  // nice space needed" -- "could go less so allow user to reduce it, but
+  // less isn't that nice" -- and, of the toilets already drawn, "you can
+  // grow them to 36"". The bowl is drawn its own size whatever the box
+  // (render-2d), so only the box grows: about its own middle, so the bowl
+  // stays where it was plumbed, and only as far as the nearer of what is
+  // beside it on its face -- another piece, a tub coming off the next wall,
+  // a crossing wall's face -- allows. Never narrower than it was.
+  // [{ fixture, width }], nothing mutated.
+  const TOILET_BOX_FT = 3;
+  const growToilets = (walls, fixtures, target = TOILET_BOX_FT) => {
+    const out = [];
+    (fixtures || []).forEach(t => {
+      if (!t || t.kind !== 'toilet' || attachOf(t) !== 'back' || (Number(t.standoff) || 0) > 0) return;
+      const was = Number(t.width) || 0;
+      if (!(was < target - 1e-6)) return;
+      const geo = fixtureGeometry(walls, t);
+      if (!geo?.frame) return;
+      const { frame, wall } = geo;
+      const mid = geo.along;
+      const band = [Math.min(geo.backOff, geo.frontOff), Math.max(geo.backOff, geo.frontOff)];
+      let lo = 0, hi = frame.len;
+      const block = (a0, a1) => {
+        if (a1 <= mid) lo = Math.max(lo, a1);
+        else if (a0 >= mid) hi = Math.min(hi, a0);
+        else { lo = mid; hi = mid; }
+      };
+      const local = p => ({
+        along: (p.x - wall.start.x) * frame.ux + (p.z - wall.start.z) * frame.uz,
+        across: (p.x - wall.start.x) * frame.nx + (p.z - wall.start.z) * frame.nz,
+      });
+      crossFaces(walls, wall, t.side === -1 ? -1 : 1).forEach(([f0, f1]) => block(f0, f1));
+      (fixtures || []).forEach(o => {
+        if (!o || o === t || String(o.levelId) !== String(t.levelId)) return;
+        const g = fixtureGeometry(walls, o);
+        if (!g?.corners) return;
+        const pts = g.corners.concat(...(g.decks || [])).map(local);
+        const a0 = Math.min(...pts.map(p => p.along)), a1 = Math.max(...pts.map(p => p.along));
+        const c0 = Math.min(...pts.map(p => p.across)), c1 = Math.max(...pts.map(p => p.across));
+        if (c1 <= band[0] + 1e-4 || c0 >= band[1] - 1e-4) return;
+        block(a0, a1);
+      });
+      const room = 2 * Math.min(mid - lo, hi - mid);
+      const width = Math.min(target, Math.max(was, room));
+      if (width > was + 1e-4) out.push({ fixture: t, width });
+    });
+    return out;
+  };
+
   window.DraftFixtureGeometry = Object.freeze({
     centreTab,
     CENTRE_TAB_KINDS,
@@ -1145,6 +1196,8 @@ if (!window.DraftFixtureGeometry) {
     sideGapBetween,
     backGapOf,
     settleWallGaps,
+    TOILET_BOX_FT,
+    growToilets,
     runMates,
     islandHolding,
     islandPieces,

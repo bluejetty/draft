@@ -1,13 +1,16 @@
-// THE DEFAULT WASHROOMS: WC 1 and WC 2 (once BATH A and BATH B -- Movie, 17
-// Oct: "lets call them WC1 WC2"), picked under the FIXTURE tool and
-// dropped whole (Movie, 9 Oct: "make some 'default' washrooms i can select
-// and add to the plan"). The room's geometry is washroom-presets.js's and its
-// harness proves it; what only the page can show is the GESTURE -- the chip,
-// the press, the snap to the exterior wall, the one assembly and the one undo.
+// WC 1 AND WC 2 INTO A ROOM ALREADY DRAWN (jb, 5 Dec 2026): "can we change
+// the WC1 so the outside 2x4 wall and door are not there, so i can position
+// it in an existing room with walls already" -- "will need the 2x6 behind
+// the bathtub" -- "always allow 3ft space for toilet between edge of sink and
+// tub but increase sink size to max 60" at 6" increments" -- "1st option as
+// most narrow option (24" sink)" -- "tab to increase width of bathroom 6""
+// -- WC 2 "yes please" -- "we can keep the tag". The press goes near the
+// inside corner of two walls; the pieces go on those walls.
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers');
 
 const MAIN_FL = 3;
+const IN = 1 / 12;
 
 async function houseOnLivePage(page) {
   await h.openModel(page, { webgl: false, rails: false, entryCoach: true });
@@ -18,7 +21,6 @@ async function houseOnLivePage(page) {
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
 }
 
-// The bone's house: its plan walls and their extent on the MAIN FL.
 async function house(page) {
   const drawing = await h.savedDrawing(page);
   const plan = (drawing.walls || [])
@@ -28,94 +30,134 @@ async function house(page) {
   return { drawing, plan, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
 }
 
-async function pressWorld(page, pt) {
+async function hoverWorld(page, pt) {
   const frame = await h.planFrame(page);
   const [x, y] = frame.at(pt.x, pt.z);
   await page.mouse.move(x, y);
+  return [x, y];
+}
+async function pressWorld(page, pt) {
+  const [x, y] = await hoverWorld(page, pt);
   await page.mouse.click(x, y);
 }
-
 async function saveNow(page) {
   await page.locator('[data-model-save]').click();
   await h.waitForSaved(page);
 }
-
 async function arm(page, id) {
   const chip = page.locator(`[data-washroom="${id}"]`);
   await expect(chip).toBeEnabled();
   await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
 }
+async function shot(page, name, pt) {
+  if (!process.env.SHOT) return;
+  const [sx, sy] = await hoverWorld(page, pt);
+  for (let i = 0; i < 5; i += 1) { await page.mouse.wheel(0, -200); await page.waitForTimeout(60); }
+  await page.mouse.move(sx + 1, sy + 1);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${process.env.SHOT}/${name}.png` });
+}
 
-test('WC 1 dropped by the exterior wall joins it: no tub wall of its own, the tub on the house wall', async ({ page }) => {
+test('WC 1 into a corner: no walls of its own but the 2x6, tub / 36" toilet / 24" vanity, TAB grows the vanity', async ({ page }) => {
   await houseOnLivePage(page);
   const before = await house(page);
-  const ext = before.plan.find(w => Math.abs(w.start.z - before.z0) < 0.01 && Math.abs(w.end.z - before.z0) < 0.01);
-  expect(ext, 'the bone builds a wall along its north edge').toBeTruthy();
   await arm(page, 'A');
-  // Unturned, the tub end faces -z: half the room plus a few inches off the
-  // wall, inside the 18" snap.
-  await pressWorld(page, { x: (before.x0 + before.x1) / 2, z: before.z0 + 103 / 24 + 0.8 });
-  if (process.env.SHOT) {
-    await page.keyboard.press('Escape');
-    const frame = await h.planFrame(page);
-    const [sx, sy] = frame.at((before.x0 + before.x1) / 2, before.z0 + 4.3);
-    await page.mouse.move(sx, sy);
-    for (let i = 0; i < 6; i += 1) { await page.mouse.wheel(0, -200); await page.waitForTimeout(60); }
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: `${process.env.SHOT}/bath-a.png` });
-    await arm(page, 'A'); await page.keyboard.press('Escape');
-  }
+  await expect(page.locator('#strip-message')).toContainText('24" vanity');
+  // TAB twice: 36". SHIFT+TAB once more then TAB: still 36".
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#strip-message')).toContainText('36" vanity');
+  const near = { x: before.x1 - 1, z: before.z0 + 1 };
+  await hoverWorld(page, near);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/wc1-in-hand.png` });
+  await pressWorld(page, near);
+  await expect(page.locator('#strip-message')).toContainText('WC 1 placed with a 36" vanity');
+  await page.keyboard.press('Escape');
+  await shot(page, 'wc1-placed', { x: before.x1 - 3, z: before.z0 + 4 });
   await saveNow(page);
   const after = await h.savedDrawing(page);
   const added = after.walls.filter(w => !before.drawing.walls.some(o => o.id === w.id));
-  // Left, right, far and the 6" wall at the tub's foot -- and no tub wall.
-  expect(added).toHaveLength(4);
-  expect(added.filter(w => w.wallType === 'stud_2x6')).toHaveLength(1);
-  const tub = after.fixtures.find(f => f.kind === 'tub');
-  expect(tub.wallId).toBe(ext.id);
-  expect(after.fixtures.map(f => f.kind).sort()).toEqual(['toilet', 'tub', 'vanity']);
-  const door = after.fenestrations.filter(f => f.type === 'door' && added.some(w => w.id === f.wallId));
-  expect(door).toHaveLength(1);
-  expect(Math.round(door[0].width * 12)).toBe(32);
+  expect(added).toHaveLength(1);
+  expect(added[0].wallType).toBe('stud_2x6');
+  expect(Math.hypot(added[0].end.x - added[0].start.x, added[0].end.z - added[0].start.z) * 12).toBeCloseTo(30.5, 1);
+  expect((after.fenestrations || []).filter(f => f.type === 'door' && added.some(w => w.id === f.wallId))).toHaveLength(0);
+  const byKind = Object.fromEntries(after.fixtures.map(f => [f.kind, f]));
+  expect(Object.keys(byKind).sort()).toEqual(['toilet', 'tub', 'vanity']);
+  expect(byKind.toilet.width * 12).toBeCloseTo(36, 3);
+  expect(byKind.vanity.width * 12).toBeCloseTo(36, 3);
+  expect(byKind.tub.endWallId).toBe(added[0].id);
+  // Toilet and vanity on one of the house's walls, the tub on the other.
+  expect(before.drawing.walls.some(w => w.id === byKind.toilet.wallId)).toBe(true);
+  expect(byKind.vanity.wallId).toBe(byKind.toilet.wallId);
+  expect(byKind.tub.wallId).not.toBe(byKind.toilet.wallId);
+  // 3 ft between the tub's front and the vanity: toilet and vanity meet.
+  expect(Math.abs(byKind.vanity.offset - byKind.toilet.offset) * 12).toBeCloseTo(36, 1);
+  const tag = (after.roomTags || []).find(t => t.name === 'WC 1');
+  expect(tag).toBeTruthy();
+  expect(tag.flooring.type).toBe('tile');
   const group = (after.groups || []).find(g => g.name === 'WC 1');
-  expect(group.members.map(m => m.id).sort()).toEqual(added.map(w => w.id).sort());
+  expect(group.members.map(m => m.type).sort()).toEqual(['fixture', 'fixture', 'fixture', 'wall']);
 
-  // ONE UNDO TAKES THE ROOM.
+  // ONE UNDO TAKES IT ALL.
   await page.keyboard.press('Control+z');
   await saveNow(page);
   const undone = await h.savedDrawing(page);
   expect(undone.walls).toHaveLength(before.drawing.walls.length);
   expect(undone.fixtures || []).toHaveLength(0);
-  expect((undone.groups || []).some(g => g.name === 'WC 1')).toBe(false);
+  expect((undone.roomTags || []).some(t => t.name === 'WC 1')).toBe(false);
 });
 
-test('WC 2 in the middle of the house draws its own tub wall, and F mirrors it', async ({ page }) => {
+test('WC 2 into a corner: no walls at all, the tub tap end on the toilet wall; open floor says to press by a corner', async ({ page }) => {
   await houseOnLivePage(page);
   const before = await house(page);
   await arm(page, 'B');
-  const mid = { x: (before.x0 + before.x1) / 2, z: (before.z0 + before.z1) / 2 };
-  await page.keyboard.press('KeyF');
-  await pressWorld(page, mid);
-  if (process.env.SHOT) {
-    await page.keyboard.press('Escape');
-    const frame = await h.planFrame(page);
-    const [sx, sy] = frame.at(mid.x, mid.z);
-    await page.mouse.move(sx, sy);
-    for (let i = 0; i < 6; i += 1) { await page.mouse.wheel(0, -200); await page.waitForTimeout(60); }
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: `${process.env.SHOT}/bath-b.png` });
-  }
+  await pressWorld(page, { x: (before.x0 + before.x1) / 2 + 0.3, z: (before.z0 + before.z1) / 2 + 0.3 });
+  const said = await page.locator('#strip-message').textContent();
+  await pressWorld(page, { x: before.x0 + 1, z: before.z0 + 1 });
+  await expect(page.locator('#strip-message')).toContainText('WC 2 placed with a 24" vanity');
+  await page.keyboard.press('Escape');
+  await shot(page, 'wc2-placed', { x: before.x0 + 3, z: before.z0 + 4 });
   await saveNow(page);
   const after = await h.savedDrawing(page);
-  const added = after.walls.filter(w => !before.drawing.walls.some(o => o.id === w.id));
-  expect(added).toHaveLength(4);
-  expect(added.every(w => w.wallType === 'stud_2x4')).toBe(true);
-  const tub = after.fixtures.find(f => f.kind === 'tub');
-  expect(added.some(w => w.id === tub.wallId)).toBe(true);
-  // Mirrored: the toilet and vanity stand on the room's -x side (unturned,
-  // the right wall is at +x).
-  const toiletWall = added.find(w => w.id === after.fixtures.find(f => f.kind === 'toilet').wallId);
-  expect(toiletWall.start.x).toBeLessThan(mid.x);
-  expect((after.groups || []).some(g => g.name === 'WC 2')).toBe(true);
+  expect(after.walls).toHaveLength(before.drawing.walls.length);
+  const byKind = Object.fromEntries(after.fixtures.map(f => [f.kind, f]));
+  expect(byKind.tub.endWallId).toBe(byKind.toilet.wallId);
+  expect(byKind.vanity.width * 12).toBeCloseTo(24, 3);
+  expect(said).toBeTruthy();
+});
+
+test('a toilet already drawn 20" wide grows to 36" on open where it has room, and no further than its neighbours allow', async ({ page }) => {
+  await houseOnLivePage(page);
+  const before = await house(page);
+  // The north wall: a lone toilet in its middle, and a second one with a
+  // vanity 4" off its side.
+  const north = before.plan.find(w => Math.abs(w.start.z - before.z0) < 0.01 && Math.abs(w.end.z - before.z0) < 0.01);
+  const len = Math.hypot(north.end.x - north.start.x, north.end.z - north.start.z);
+  const side = await page.evaluate(id => {
+    const w = drawing.walls.find(x => x.id === id);
+    const f = window.DraftFixtureGeometry.wallFrame(w);
+    const housePt = drawing.walls.filter(x => x.levelId === w.levelId).map(x => x.start)
+      .reduce((a, p) => ({ x: a.x + p.x, z: a.z + p.z }), { x: 0, z: 0 });
+    const n = drawing.walls.filter(x => x.levelId === w.levelId).length;
+    const c = { x: housePt.x / n, z: housePt.z / n };
+    return ((c.x - w.start.x) * f.nx + (c.z - w.start.z) * f.nz) >= (f.startOff + f.endOff) / 2 ? 1 : -1;
+  }, north.id);
+  const fx = [
+    { id: 'fixture-901', wallId: north.id, levelId: north.levelId, view: 'plan', kind: 'toilet', layer: 'A-FURN',
+      offset: len / 2 - 3, width: 5 / 3, depth: 7 / 3, side },
+    { id: 'fixture-902', wallId: north.id, levelId: north.levelId, view: 'plan', kind: 'toilet', layer: 'A-FURN',
+      offset: len / 2 + 3, width: 5 / 3, depth: 7 / 3, side },
+    { id: 'fixture-903', wallId: north.id, levelId: north.levelId, view: 'plan', kind: 'vanity', layer: 'A-FURN',
+      offset: len / 2 + 3 + 14 * IN + 1.25, width: 2.5, depth: 2, side },
+  ];
+  const seeded = { ...before.drawing, fixtures: fx };
+  await h.openEditor(page, { drawing: seeded, url: '/MODEL.html?left=1' });
+  const widths = await page.evaluate(() => Object.fromEntries(drawing.fixtures.map(f => [f.id, f.width * 12])));
+  expect(widths['fixture-901']).toBeCloseTo(36, 3);
+  // 14" from its middle to the vanity: 28" box.
+  expect(widths['fixture-902']).toBeCloseTo(28, 1);
+  expect(widths['fixture-903']).toBeCloseTo(30, 3);
 });

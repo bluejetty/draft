@@ -222,14 +222,19 @@
         btn.className = 'sel-chip assembled';
         btn.dataset.washroom = id;
         btn.textContent = preset.name;
-        btn.title = `${preset.label} — press to drop it; [ and ] turn it, F mirrors it, Esc puts it down. `
-          + 'The tub end joins an exterior wall it is dropped against.';
+        btn.title = preset.corner
+          ? `${preset.label} — press near the inside corner of a room already drawn: tub on one wall, `
+            + 'toilet (36") and vanity on the other. TAB 6" longer and a 6" wider vanity (24" to 60"), '
+            + 'SHIFT+TAB back, F swaps the walls, Esc puts it down.'
+          : `${preset.label} — press to drop it; [ and ] turn it, F mirrors it, Esc puts it down. `
+            + 'The tub end joins an exterior wall it is dropped against.';
         btn.addEventListener('click', () => {
           washroomPreset = id;
           kitchenPreset = null;
           fixtureRunStart = null;
           setTool('fixture');
           syncFixturePanel();
+          if (preset.corner) sayOnStrip(washroomSizeWords());
         });
         bathRow.append(btn);
       });
@@ -281,7 +286,9 @@
         btn.disabled = !on;
       });
       const kind = K.kindFor(fixtureKindId);
-      help.textContent = activeTool === 'fixture' && washroomPreset
+      help.textContent = activeTool === 'fixture' && washroomPreset && washroomIsCorner()
+        ? washroomSizeWords()
+        : activeTool === 'fixture' && washroomPreset
         ? `${window.DraftWashroomPresets.PRESETS[washroomPreset].label}: press to drop it — [ ] turn, F mirror, Esc to put it down.`
         : activeTool === 'fixture' && kitchenPreset
         ? `${window.DraftKitchenPresets.PRESETS[kitchenPreset].label}: press to drop it — into a corner two walls make, or with its own two walls anywhere else. [ ] turn, F swaps the legs, Esc to put it down.`

@@ -3625,7 +3625,13 @@
     if (activeTool !== 'fixture' || (!washroomPreset && !kitchenPreset)) return;
     if (event.target && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
     const turn = { BracketLeft: -90, BracketRight: 90 }[event.code];
-    if (turn && washroomPreset) washroomTurn = ((washroomTurn + turn) % 360 + 360) % 360;
+    // WC 1 / WC 2 IN A CORNER: TAB a 6" longer room and wider vanity (jb,
+    // 5 Dec 2026), SHIFT+TAB back; the corner sets which way it faces.
+    if (event.key === 'Tab' && washroomPreset && washroomIsCorner()) {
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      stepWashroomVanity(event.shiftKey ? -1 : 1);
+    } else if (turn && washroomPreset && washroomIsCorner()) return;
+    else if (turn && washroomPreset) washroomTurn = ((washroomTurn + turn) % 360 + 360) % 360;
     else if (turn && kitchenPreset) kitchenTurn = ((kitchenTurn + turn) % 360 + 360) % 360;
     else if (event.code === 'KeyF' && washroomPreset) washroomFlip = !washroomFlip;
     else if (event.code === 'KeyF') kitchenFlip = !kitchenFlip;
