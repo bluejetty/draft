@@ -132,6 +132,49 @@ test('a drive-thru garage order replays: DRAW GARAGE is kept across the BONEYARD
   expect(said.some(l => /^draw garage$/i.test(l)), 'DRAW GARAGE is pressed and said').toBe(true);
 });
 
+// jb, 5 Dec: "too much zooming ... minimize the zooming around looking at
+// stuff". The wheel and the drags that only panned are left out of the video,
+// and the wall drawn after them still lands where it was drawn.
+test('the zooming and panning are left out, and the presses after them still land', async ({ page }) => {
+  test.setTimeout(90000);
+  await h.openEditor(page, { drawing: SQUARE, webgl: false });
+  await expect.poll(() => page.evaluate(() => window.DraftBuildRecorder.stats().recording), { timeout: 10000 }).toBe(true);
+  const [cx, cy] = await screenOf(page, 0, 0);
+  await page.mouse.move(cx, cy);
+  for (let i = 0; i < 6; i += 1) { await page.mouse.wheel(0, i < 3 ? -200 : 120); await page.waitForTimeout(60); }
+  // a middle-button drag only moves the view
+  await page.mouse.move(cx + 40, cy + 40);
+  await page.mouse.down({ button: 'middle' });
+  for (let i = 1; i <= 8; i += 1) await page.mouse.move(cx + 40 + i * 12, cy + 40 + i * 6);
+  await page.mouse.up({ button: 'middle' });
+  await page.waitForTimeout(200);
+  await h.armWall(page);
+  await page.mouse.click(...(await screenOf(page, -10, 0)));
+  await page.mouse.move(...(await screenOf(page, 0, 0)));
+  await page.mouse.click(...(await screenOf(page, 10, 0)));
+  await page.keyboard.press('Escape');
+  await expect.poll(() => wallCount(page)).toBe(5);
+  const ends = await page.evaluate(() => drawing.walls.map(w => [w.start.x, w.start.z, w.end.x, w.end.z]
+    .map(n => Math.round(Number(n) * 12) / 12)));
+  const { all, kept } = await page.evaluate(async () => {
+    const events = JSON.parse(await window.DraftBuildRecorder.exportText()).events;
+    const count = list => list.reduce((o, e) => { o[e.e] = (o[e.e] || 0) + 1; return o; }, {});
+    return { all: count(events), kept: count(window.DraftBuildVideo.tidy(events)) };
+  });
+  expect(all.wh, 'the wheel was recorded').toBeGreaterThan(0);
+  expect(kept.wh || 0, 'and is not replayed').toBe(0);
+  expect(kept.v, 'fewer view changes').toBeLessThan(all.v);
+  expect(kept.pd, 'the pan drag is gone, the two wall clicks and the WALL key stay').toBeLessThan(all.pd);
+  await stubs(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last()), { timeout: 60000 }).not.toBeNull();
+  const last = await page.evaluate(() => window.DraftBuildVideo.last());
+  expect(last.misses).toEqual([]);
+  expect(last.final.walls).toBe(5);
+  expect(last.walls).toEqual(ends);
+});
+
 test('at no bones MAKE VIDEO is refused and nothing is filmed', async ({ page }) => {
   await drawAWall(page);
   await stubs(page);

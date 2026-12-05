@@ -131,6 +131,55 @@
     return events.slice(0, cut);
   };
 
+  // LESS LOOKING AROUND (jb, 5 Dec 2026: "too much zooming ... just get the
+  // main commands and placements of items etc and changing properties but
+  // minimize the zooming around looking at stuff"). The wheel, drags that
+  // only moved the view, and idle cursor wandering are left out; the view
+  // jumps straight to where it stood at the next real press. A plan press is
+  // replayed in feet, so it lands on the same spot of the house whatever the
+  // view did in between.
+  const PRESSES = new Set(['pd', 'c', 'dc', 'cm', 'kd', 'in', 'ch', 'cp', 'f', 's']);
+  const IDLE_MOVE_MS = 1200;
+  const tidy = events => {
+    const onPlan = ev => ev.x != null && ev.z != null && !ev.el;
+    const drop = new Set();
+    events.forEach((ev, i) => { if (ev.e === 'wh') drop.add(i); });
+    // A DRAG THAT ONLY PANNED: a plan press whose release came with the view
+    // moved, and nothing in the drawing to show for it (the middle button
+    // always pans).
+    for (let i = 0; i < events.length; i += 1) {
+      const ev = events[i];
+      if (ev.e !== 'pd' || !onPlan(ev)) continue;
+      let j = i + 1;
+      while (j < events.length && events[j].e !== 'pu' && (events[j].e === 'pm' || events[j].e === 'v')) j += 1;
+      if (j >= events.length || events[j].e !== 'pu') continue;
+      const moved = events.slice(i + 1, j + 2).some(x => x.e === 'v');
+      if (!moved && Number(ev.n) !== 1) continue;
+      for (let k = i; k <= j; k += 1) drop.add(k);
+      if (events[j + 1] && events[j + 1].e === 'c' && onPlan(events[j + 1])) drop.add(j + 1);
+    }
+    // IDLE MOVES: the cursor is kept for the last moment before a press only.
+    let untilPress = Infinity;
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const ev = events[i];
+      if (drop.has(i)) continue;
+      if (PRESSES.has(ev.e) || ev.e === 'pu') { untilPress = 0; continue; }
+      if (ev.e === 'pm' && !Number(ev.b) && untilPress > IDLE_MOVE_MS) drop.add(i);
+      untilPress += Number(ev.t) || 0;
+    }
+    // ONE VIEW BETWEEN PRESSES: the last one.
+    let laterView = false;
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      if (drop.has(i)) continue;
+      const ev = events[i];
+      if (PRESSES.has(ev.e)) { laterView = false; continue; }
+      if (ev.e !== 'v') continue;
+      if (laterView) drop.add(i);
+      laterView = true;
+    }
+    return events.filter((_, i) => !drop.has(i));
+  };
+
   // THE SPEECH FOR A STEP. Only what explains: a button by its words, a
   // value typed in a box, and what the step added. Plan clicks and moves go
   // by with the cursor and the ring.
@@ -352,7 +401,7 @@
     let lines = 0;
     let events = [];
     try {
-      events = chosen ? playable(window.DraftBuildRecorder.parseRecording(chosen.text).events) : [];
+      events = chosen ? tidy(playable(window.DraftBuildRecorder.parseRecording(chosen.text).events)) : [];
       lines = linesOf(events).length;
     } catch { lines = 0; }
     const making = lines * (measuredSecondsALine || SECONDS_A_LINE);
@@ -561,7 +610,7 @@
       say(`That recording does not read: ${error.message}`);
       return;
     }
-    rec = { ...rec, events: playable(rec.events) };
+    rec = { ...rec, events: tidy(playable(rec.events)) };
     busy = true;
     const withVoice = (card.querySelector('input[name="bv-voice"]:checked') || {}).value !== 'none';
 
@@ -957,6 +1006,6 @@
     setCapture: fn => { capture = fn || tabCapture; },
     setVoice: engine => { voiceEngine = engine || kokoroEngine; },
     last: () => lastVideo,
-    changeWords, sayable, linesOf, keyName,
+    changeWords, sayable, linesOf, keyName, tidy,
   });
 })();
