@@ -80,6 +80,8 @@ test('MAKE VIDEO replays the presses in a frame of its own, films them with the 
   expect(await wallCount(page), 'the drawing on screen is untouched').toBe(walls);
   expect(await page.evaluate(() => localStorage.getItem('draft.notepad'))).toBe('MY OWN NOTES');
   await expect(page.locator('#build-video-stage-wrap')).toHaveCount(0);
+  await expect(page.locator('[data-build-video-card]'), 'the card comes back and says where it went').toBeVisible();
+  await expect(page.locator('[data-bv-say]')).toContainText(/Done\. The video is saved as ".* BUILD VIDEO\.(mp4|webm)" in your Downloads folder/);
 });
 
 test('at no bones MAKE VIDEO is refused and nothing is filmed', async ({ page }) => {

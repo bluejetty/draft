@@ -448,9 +448,17 @@
       event.target.value = '';
       readPicked(file);
     });
+    // EVERY ENDING IS SAID ON THE CARD (jb, 5 Dec 2026: "i think it finished
+    // it closed this window where will the file be?"): the stage comes down,
+    // the card comes back up, and it says what happened.
     $('[data-bv-go]').addEventListener('click', () => start().catch(error => {
+      const wasRunning = !!abortRun;
+      if (abortRun) abortRun();
       busy = false;
-      say(`The video stopped: ${error && error.message || error}`);
+      card.hidden = false;
+      paintToll();
+      say(`The video stopped before it was finished (${error && error.message || error}). No video was saved.`
+        + (wasRunning ? ' The bone for it was spent.' : ' Nothing was spent.'));
     }));
   };
 
@@ -607,9 +615,16 @@
         Object.entries(saved).forEach(([k, v]) => { if (k !== keep) localStorage.setItem(k, v); });
       } catch { /* storage unavailable */ }
       busy = false;
+      abortRun = null;
+    };
+    let recorderRef = null;
+    let film = null;
+    const abortThis = () => {
+      try { if (recorderRef && recorderRef.state !== 'inactive') recorderRef.stop(); } catch { /* stopped */ }
+      try { if (film) film.getTracks().forEach(t => t.stop()); } catch { /* stopped */ }
+      cleanup();
     };
 
-    let film;
     try {
       film = await capture(stage);
     } catch (error) {
@@ -624,6 +639,8 @@
       say('Not enough bones.');
       return;
     }
+    // FROM HERE THE BONE IS SPENT: a failure from now on takes the stage down.
+    abortRun = abortThis;
     card.hidden = true;
     try { Object.keys(localStorage).forEach(k => { saved[k] = localStorage.getItem(k); }); } catch { /* none */ }
 
@@ -648,6 +665,7 @@
     const tracks = [...film.getVideoTracks(), ...(dest ? dest.stream.getAudioTracks() : [])];
     const type = pickType();
     const recorder = new MediaRecorder(new MediaStream(tracks), type ? { mimeType: type } : undefined);
+    recorderRef = recorder;
     const chunks = [];
     recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     const done = new Promise(resolve => { recorder.onstop = resolve; });
@@ -872,9 +890,13 @@
     try { final = host.counts(); walls = host.wallEnds(); } catch { final = null; }
     cleanup();
     lastVideo = { name, size: blob.size, type: blob.type, stoppedEarly: stopped || left, final, walls, spoken: [...clips.keys()].length };
-    if (typeof window.sayOnStrip === 'function') window.sayOnStrip(`${name} saved to your downloads.`);
+    card.hidden = false;
+    paintToll();
+    say(`${stopped || left ? 'Stopped early. The video so far' : 'Done. The video'} is saved as "${name}" `
+      + 'in your Downloads folder (the browser\'s download list shows it too).');
   };
   let lastVideo = null;
+  let abortRun = null;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', placeButton, { once: true });
   else placeButton();
