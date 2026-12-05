@@ -148,7 +148,7 @@ check('no FRONT line: the front is E, the E1 side, as a new drawing has it', ({ 
 check('a FRONT it cannot read', ({ H }) => [errs(H, BUNGALOW.replace('FRONT    S', 'FRONT    UP')), '5: FRONT is N, S, E or W -- the way the front of the house faces']);
 check('the turtle walks the text\'s own directions', ({ H }) => [H.turtleRows(H.parse(BUNGALOW).house).map(r => r.dir).join(' '), 'W N E S']);
 check('a corner on a straight run is not a wall of its own', ({ H }) => [H.cleanRing([{ x: 0, z: 0 }, { x: -20, z: 0 }, { x: -40, z: 0 }, { x: -40, z: -28 }, { x: 0, z: -28 }]).length, 4]);
-const ROUND = ['repro-jb-timberhouse-6in-eave.draft', 'perf-bungalow.draft', 'repro-L-house.draft', 'repro-courtyard-house.draft'];
+const ROUND = ['repro-jb-timberhouse-5dec.draft', 'repro-jb-timberhouse-6in-eave.draft', 'perf-bungalow.draft', 'repro-L-house.draft', 'repro-courtyard-house.draft'];
 ROUND.forEach(name => check(`${name}: written, read back, written again, the same text`, ({ H }) => {
   const read = H.fromDrawing(draft(name));
   if (!read.ok) return [read.why, 'a house'];
@@ -239,6 +239,13 @@ check('TIMBERHOUSE\'s inside walls: clockwise from the front, a corner run with 
     'B1   OFF A4  AT 6\'-1"  E 7\'-7 1/2"'];
   return [want.filter(w => !t.includes(w)).join(' | ') || 'all there', 'all there'];
 });
+check('jb\'s TIMBERHOUSE of 5 Dec: a closet box off a wall\'s end and a wall carried on past the one it crosses are both written', ({ H }) => {
+  const t = H.write(H.fromDrawing(draft('repro-jb-timberhouse-5dec.draft')).house);
+  const want = ['B2   OFF A6  AT 5\'-2 1/2"  W 7\'-5 3/4"  THEN S 1\'-6"  THEN E 3\'-6 1/8"  THEN N 1\'-7 3/4"',
+    '2ND FL  B2   OFF A1.2  AT -0\'-1 3/4"  S 1\'-4 1/4"  THEN W 7\'-11 1/2"', '2ND FL  A7   WALL 4  AT 14\'-1"  N 5\'-6 1/2"',
+    'OVERHANG       2\'-0"  ON 1', 'OVERHANG       0\'-0"  ON 6'];
+  return [want.filter(w => !t.includes(w)).join(' | ') || 'all there', 'all there'];
+});
 check('written inside walls stand where they were drawn', ({ H }) => {
   // Read TIMBERHOUSE's walls, write them, read the text back and stand
   // them: each run's ends where the drawn middle lines are, to a 1/16".
@@ -269,6 +276,9 @@ const MUTATIONS = [
   ['every inside wall is a 2X4', s => s.replace("wallType = /^TYPE/i.test(tm[1])", "wallType = INSIDE_TYPE || /^TYPE/i.test(tm[1])")],
   ['THEN legs are dropped', s => s.replace('const pieces = rest.slice((onOut || offRun)[0].length).split(/\\s+THEN\\s+/i);', 'const pieces = rest.slice((onOut || offRun)[0].length).split(/\\s+THEN\\s+/i).slice(0, 1);')],
   ['the writer reads AT to the middle', s => s.replace('x.at = dot2({ x: x.hit.face.x - f.from.x, z: x.hit.face.z - f.from.z }, f.u) - (tw / 2) / x.hit.s;', 'x.at = dot2({ x: x.hit.face.x - f.from.x, z: x.hit.face.z - f.from.z }, f.u);')],
+  ['a run\'s first wall is taken before the run reaches it', s => s.replace('if (j == null || j === i || used.has(j)) break;', 'if (j == null || j === i || used.has(j)) break; used.add(i);')],
+  ['no wall starts off the end of another', s => s.replace('if (along < -pr.t - 0.1 || along > len + pr.t + 0.1) return;', 'if (along < -0.1 || along > len + 0.1) return;')],
+  ['a wall a hair off square is written off square', s => s.replace('Math.abs(deg - near) < SNAP_DEG ?', 'false ?')],
   ['runs are not joined at corners', s => s.replace('if (nodes[ni].segs.length === 2 && at.length === 1) return at[0];', '')],
   ['a ring of walls passes', s => s.replace("if (cur && seen.has(cur) && cur === w) errors.push", "if (false) errors.push")],
   ['an outside wall is taken by its ends one at a time', s => s.replace('if (a == null || b == null) return;', 'if (a == null && b == null) return;')],

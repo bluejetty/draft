@@ -336,7 +336,7 @@ if (!window.DraftHouseText) {
         const at = feetOf(atText);
         // A little under nothing is a wall starting round the corner of the
         // wall it starts off.
-        if (at == null || at < -1) { say(`cannot read the distance "${atText.trim()}"`); return; }
+        if (at == null || at < -2) { say(`cannot read the distance "${atText.trim()}"`); return; }
         const legs = [];
         const pieces = rest.slice((onOut || offRun)[0].length).split(/\s+THEN\s+/i);
         for (const piece of pieces) {
@@ -434,7 +434,7 @@ if (!window.DraftHouseText) {
       if (parent === w) { errors.push({ line: w.line, text: '', why: `${w.name} cannot start off itself` }); return; }
       const len = legLenOf(parent, w.from.leg);
       if (len == null) { errors.push({ line: w.line, text: '', why: `${w.from.off} has no leg ${w.from.leg} -- it has ${parent.legs.length}` }); return; }
-      if (w.atFt + tw > len + 1e-6) errors.push({ line: w.line, text: '', why: `${w.name} starts past the end of ${w.from.off}${w.from.leg > 1 ? `.${w.from.leg}` : ''}, which is ${ftIn(len)} long` });
+      if (w.atFt + tw > len + thickOf(parent.wallType) + 1e-6) errors.push({ line: w.line, text: '', why: `${w.name} starts past the end of ${w.from.off}${w.from.leg > 1 ? `.${w.from.leg}` : ''}, which is ${ftIn(len)} long` });
     });
     // A ring of walls each off the next stands on nothing.
     (house.inside || []).forEach(w => {
@@ -507,7 +507,14 @@ if (!window.DraftHouseText) {
   };
   const unitOf = deg => { const r = deg * Math.PI / 180; return { x: Math.cos(r), z: -Math.sin(r) }; };
   const degOf = (dx, dz) => (((Math.atan2(-dz, dx) * 180 / Math.PI) % 360) + 360) % 360;
-  const dirWord = (dx, dz) => T().directionText(Math.round(degOf(dx, dz) * 1000) / 1000);
+  // A wall drawn a hair off square (under SNAP_DEG) is written square: the
+  // text says W, not N 89.83 W, for a wall a sixteenth out over its length.
+  const SNAP_DEG = 0.6;
+  const dirWord = (dx, dz) => {
+    const deg = degOf(dx, dz);
+    const near = Math.round(deg / 45) * 45;
+    return T().directionText(Math.abs(deg - near) < SNAP_DEG ? near % 360 : Math.round(deg * 1000) / 1000);
+  };
   const ringInside = (ring, p) => {
     let inside = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -638,12 +645,11 @@ if (!window.DraftHouseText) {
     const runs = [];
     segs.forEach((s, i) => {
       if (used.has(i)) return;
-      used.add(i);
       // Back to the run's start, then forward to its end.
       let cur = i, ni = s.na;
       for (let guard = 0; guard < segs.length; guard += 1) {
         const j = onFrom(cur, ni);
-        if (j == null || j === i) break;
+        if (j == null || j === i || used.has(j)) break;
         cur = j; ni = other(segs[j], ni);
       }
       const first = cur, firstNode = ni;
@@ -680,7 +686,7 @@ if (!window.DraftHouseText) {
       for (let k = 1; k < pts.length - 1; k += 1) {
         const a = clean[clean.length - 1], b = pts[k], c = pts[k + 1];
         const u = { x: b.x - a.x, z: b.z - a.z }, v = { x: c.x - b.x, z: c.z - b.z };
-        if (Math.abs(cross2(u, v)) / (Math.hypot(u.x, u.z) * Math.hypot(v.x, v.z)) < 1e-4 && dot2(u, v) > 0) continue;
+        if (Math.abs(cross2(u, v)) / (Math.hypot(u.x, u.z) * Math.hypot(v.x, v.z)) < Math.sin(SNAP_DEG * Math.PI / 180) && dot2(u, v) > 0) continue;
         clean.push(b);
       }
       clean.push(pts[pts.length - 1]);
@@ -719,8 +725,10 @@ if (!window.DraftHouseText) {
         if (off > pr.t / 2 + 0.1 || off < -pr.t / 2 - 0.1) return;
         const back = (off - pr.t / 2) / Math.abs(dot2(d, n));
         const face = { x: p.x - d.x * back, z: p.z - d.z * back };
+        // Round the end of the wall too, as far as that wall is thick: a
+        // wall carried on past the one it crosses starts off its far face.
         const along = dot2({ x: face.x - a.x, z: face.z - a.z }, u);
-        if (along < -0.1 || along > len + 0.1) return;
+        if (along < -pr.t - 0.1 || along > len + pr.t + 0.1) return;
         const gap = Math.abs(off);
         if (!best || gap < best.gap) best = { run: pr, leg: k + 1, along, face, s, gap };
       }));
@@ -784,7 +792,7 @@ if (!window.DraftHouseText) {
     const left = runs.filter(r => !named.some(n => n.run === r)).reduce((s, r) => s + r.segs.length, 0);
     let na = 0, nb = 0;
     named.forEach(n => { n.legs = legsOf(n.pts); n.wallType = n.run.type; n.name = n.kind === 'A' ? `A${na += 1}` : `B${nb += 1}`; });
-    return { named, left };
+    return { named, left, unnamed: runs.filter(r => !named.some(n => n.run === r)) };
   };
 
   // ── WRITING ────────────────────────────────────────────────────────────
@@ -823,7 +831,8 @@ if (!window.DraftHouseText) {
     const byValue = (list, fmt, word) => {
       const groups = new Map();
       (list || []).forEach(o => { const k = fmt(o.value); groups.set(k, [...(groups.get(k) || []), o.wall]); });
-      groups.forEach((ws, k) => out.push(`${pad(word, 15)}${k}  ON ${ws.sort((a, b) => a - b).join(' ')}`));
+      [...groups.entries()].map(([k, ws]) => [k, ws.sort((a, b) => a - b)]).sort((a, b) => a[1][0] - b[1][0])
+        .forEach(([k, ws]) => out.push(`${pad(word, 15)}${k}  ON ${ws.join(' ')}`));
     };
     if ((r.wallOverhangFt || []).length || (r.wallHeelIn || []).length) out.push('(the walls named after ON have their own)');
     byValue(r.wallOverhangFt, ftIn, 'OVERHANG');
