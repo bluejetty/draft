@@ -14,6 +14,10 @@
 //          finishes they picked on the 3D page: { edits: [{ fid, finish,
 //          colour }] by built face, changes: [{ piece, was, now }] in words,
 //          at, from, drafterEmail }. Plain, not sealed: it is theirs.
+//   sheets    (when the drawing had a REAL ESTATE PLAN) its pages as the
+//          drafter arranged them, drawn when the copy was made: [{ w, h
+//          (paper inches), src (PNG/JPEG data URL), thumb }]. Plain: they
+//          are what the customer is meant to see (jb, 4 Dec 2026).
 // So the 3D page shows the house straight from `view`, and ROUGH-DRAFTER
 // can only turn it back into a drawing with the code on its NOTES pad.
 //
@@ -112,7 +116,7 @@
   // saved: the drawing; built: DraftHouseMesh.build(saved); print: { scaleId:
   // build(saved, {print}) }; code: the pad code (padCode()); drafter: { name,
   // email } from SETTINGS, for EMAIL TO DRAFTER on the 3D page.
-  async function lock({ saved, built, print, code, drafter }) {
+  async function lock({ saved, built, print, code, drafter, sheets }) {
     if (!code) throw new Error('No code on the pad.');
     const view = {
       built,
@@ -128,12 +132,26 @@
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await stretch(code, salt, false);
     const sealed = await subtle().encrypt({ name: 'AES-GCM', iv }, key, await gzip(enc.encode(JSON.stringify(saved))));
-    return JSON.stringify({
+    const out = {
       format: FORMAT,
       version: VERSION,
       view: toB64(await gzip(enc.encode(JSON.stringify(view)))),
       pack: { salt: toB64(salt), iv: toB64(iv), data: toB64(new Uint8Array(sealed)) },
-    });
+    };
+    const pages = sheetsOf({ sheets });
+    if (pages.length) out.sheets = pages;
+    return JSON.stringify(out);
+  }
+
+  // The REAL ESTATE PLAN pages a copy carries, cleaned: at most four, each
+  // a picture of a page and nothing else.
+  const MAX_SHEETS = 4;
+  const goodPic = v => typeof v === 'string' && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v);
+  function sheetsOf(obj) {
+    const list = obj && Array.isArray(obj.sheets) ? obj.sheets : [];
+    return list.filter(pg => pg && goodPic(pg.src)
+      && Number(pg.w) > 0 && Number(pg.w) <= 48 && Number(pg.h) > 0 && Number(pg.h) <= 48)
+      .slice(0, MAX_SHEETS).map(pg => ({ w: Number(pg.w), h: Number(pg.h), src: pg.src, thumb: goodPic(pg.thumb) ? pg.thumb : pg.src }));
   }
 
   // What the 3D page shows: { built, print, planTurn, projectInfo }.
@@ -203,6 +221,6 @@
   }
 
   window.DraftLockedCopy = Object.freeze({
-    FORMAT, VERSION, isLocked, lock, openView, customerOf, unlock, unlockWithPad, read, handOff, takeHandOff, padCode, padLines, checkOf, trust,
+    FORMAT, VERSION, isLocked, lock, openView, customerOf, sheetsOf, unlock, unlockWithPad, read, handOff, takeHandOff, padCode, padLines, checkOf, trust,
   });
 })();

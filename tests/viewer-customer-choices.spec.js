@@ -128,7 +128,7 @@ test('a customer saves their choices; the copy opens with them on, and the draft
   await download.saveAs(mine);
   await expect(p.locator('#extfin-said')).toContainText('with your choices');
   const saved = JSON.parse(fs.readFileSync(mine, 'utf8'));
-  expect(Object.keys(saved).sort()).toEqual(['customer', 'format', 'pack', 'version', 'view']);
+  expect(Object.keys(saved).filter(k => k !== 'sheets').sort()).toEqual(['customer', 'format', 'pack', 'version', 'view']);
   // Part by part, in the order the parts are listed.
   const wallRow = { piece: wall.name, was: `siding · ${wall.colour}`, now: 'brick · #9c4a34' };
   const doorRow = { piece: 'FRONT DOOR', was: door.colour, now: '#7a3b2e' };
