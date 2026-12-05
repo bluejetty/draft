@@ -969,17 +969,25 @@
   // A picture of the house for a sheet: the plain painter, off screen, at
   // the size asked, on white paper with the edges inked. `shift` {x, y}
   // slides the house across the picture, in parts of its width and height
-  // (jb, 3 Dec 2026: the REAL ESTATE PLAN's slid 3D view), by panning the
-  // camera for this picture only -- the camera handed back is unslid.
+  // (jb, 3 Dec 2026: the REAL ESTATE PLAN's slid 3D view) for this picture
+  // only -- the camera handed back is unslid.
   function picture(w, h, camera, preset, look, shift) {
     const W = Math.max(16, Math.min(4096, Math.round(w))), H = Math.max(16, Math.min(4096, Math.round(h)));
     const cam = goodCamera(camera) ? camera : presetCamera(preset || 'front-left', W / H);
+    // shift.x/y: the camera panned (its eye moves too, so the house is seen
+    // a little more from the side). shift.lx/ly: A LENS SHIFT (jb, 5 Dec
+    // 2026, SHIFT held: "shift the 3d view over without rotating the image")
+    // -- the eye stays put and the picture is the W x H window of the same
+    // view whose middle sits off by that much, the TAKE PHOTO frame's own
+    // off-centre window in the painter.
     const sx = Number(shift && shift.x) || 0, sy = Number(shift && shift.y) || 0;
+    const lx = Number(shift && shift.lx) || 0, ly = Number(shift && shift.ly) || 0;
     const shot = sx || sy ? window.DraftViewerCamera.pan(cam, sx * W, sy * H, H) : cam;
+    const size = lx || ly ? { W, H, full: { W, H, x: -lx * W, y: -ly * H } } : { W, H };
     const canvas = document.createElement('canvas');
     const painter = window.DraftPaintCanvas.create(canvas);
     painter.setFaces(state.shown);
-    painter.render(shot, { ...LOOK, background: '#ffffff', edges: true, ambient: 0.5, ...(look || {}) }, { W, H });
+    painter.render(shot, { ...LOOK, background: '#ffffff', edges: true, ambient: 0.5, ...(look || {}) }, size);
     return { png: canvas.toDataURL('image/png'), camera: cam };
   }
 

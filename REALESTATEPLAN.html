@@ -416,7 +416,9 @@
       // AN ITEM, in paper INCHES from the paper's top-left corner:
       //   { id, kind, label, on, x, y, w, h, ... }
       //   plan    levelId, pif (null = FIT the box), layersOff
-      //   view3d  preset, camera (null = the preset), slide {x, y}: paper
+      //   view3d  preset, camera (null = the preset), lens {x, y}: the same,
+      //           slid with SHIFT held, the angle kept exactly (jb, 5 Dec
+      //           2026), slide {x, y}: paper
       //           inches the picture is slid from the window's middle (jb,
       //           3 Dec 2026: "move it side to side up/down to make it easy
       //           to position on the plan"), by dragging inside the window
@@ -494,6 +496,9 @@
             item.camera = cleanCamera(it.camera);
             if (it.slide && Number.isFinite(Number(it.slide.x)) && Number.isFinite(Number(it.slide.y))) {
               item.slide = { x: Number(it.slide.x), y: Number(it.slide.y) };
+            }
+            if (it.lens && Number.isFinite(Number(it.lens.x)) && Number.isFinite(Number(it.lens.y))) {
+              item.lens = { x: Number(it.lens.x), y: Number(it.lens.y) };
             }
           }
           if (it.kind === 'logo') item.markId = String(it.markId || 'roughdrafter');
@@ -1294,20 +1299,22 @@
         } catch { /* storage off: the views last as long as the page */ }
       };
       const syncResetButton = () => {
-        document.getElementById('view3d-reset').hidden = !items().some(it => it.kind === 'view3d' && (it.camera || it.slide));
+        document.getElementById('view3d-reset').hidden = !items().some(it => it.kind === 'view3d' && (it.camera || it.slide || it.lens));
       };
       const sameCamera = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
 
-      // THE SLIDE AS PARTS OF THE PICTURE: the item's `slide` (paper inches)
-      // over the picture area's width and height. The viewer pans its camera
-      // by that much and draws the house slid, WHOLE, out to the window's
+      // THE SLIDE AS PARTS OF THE PICTURE: the item's `slide` and `lens`
+      // (paper inches) over the picture area's width and height. The viewer
+      // pans its camera by the slide and shifts its lens by the lens slide, and draws the house slid, WHOLE, out to the window's
       // edges (jb, 4 Dec 2026: "i moved over the 3D but the edge of the grass
       // is still cut off" -- sliding the old picture left its edge showing).
       const shiftOf = (item, areaW, areaH) => ({
         x: areaW > 0 ? (item.slide?.x || 0) / areaW : 0,
         y: areaH > 0 ? (item.slide?.y || 0) / areaH : 0,
+        lx: areaW > 0 ? (item.lens?.x || 0) / areaW : 0,
+        ly: areaH > 0 ? (item.lens?.y || 0) / areaH : 0,
       });
-      const sameShift = (a, b) => Math.abs((a?.x || 0) - (b?.x || 0)) < 1e-4 && Math.abs((a?.y || 0) - (b?.y || 0)) < 1e-4;
+      const sameShift = (a, b) => ['x', 'y', 'lx', 'ly'].every(k => Math.abs((a?.[k] || 0) - (b?.[k] || 0)) < 1e-4);
       // Contained in the tile, above the label line. A picture made at the
       // item's slide is drawn where it is; while a drag is ahead of the
       // picture (a new one is on its way), it is moved by the difference
@@ -1318,7 +1325,8 @@
         const w = img.naturalWidth * k, h = img.naturalHeight * k;
         const perIn = box.w / Math.max(MIN_IN, item.w || 1);
         const now = shiftOf(item, area.w / perIn, area.h / perIn);
-        const sx = (now.x - (madeShift?.x || 0)) * area.w, sy = (now.y - (madeShift?.y || 0)) * area.h;
+        const sx = (now.x + now.lx - (madeShift?.x || 0) - (madeShift?.lx || 0)) * area.w;
+        const sy = (now.y + now.ly - (madeShift?.y || 0) - (madeShift?.ly || 0)) * area.h;
         ctx.save();
         ctx.beginPath();
         ctx.rect(area.x, area.y, area.w, area.h);
@@ -1819,7 +1827,7 @@
       const resetViews = ids => {
         if (sheet) {
           change('3D view back to its corner.', () => sheet.items.forEach(it => {
-            if (it.kind === 'view3d' && (!ids || ids.includes(it.id))) { it.camera = null; delete it.slide; }
+            if (it.kind === 'view3d' && (!ids || ids.includes(it.id))) { it.camera = null; delete it.slide; delete it.lens; }
           }));
         } else {
           Object.keys(autoCameras).forEach(slot => { if (!ids || ids.includes(slot)) delete autoCameras[slot]; });
@@ -2170,8 +2178,10 @@
       // border band; CTRL + DRAG slides a 3D view's picture from anywhere in
       // it, band too (jb, 3 Dec 2026: "maybe press CTL and then move and it
       // won't rotate the drawing it will move it side to side up/down").
+      // SHIFT + DRAG does the same but keeps the angle exactly (jb, 5 Dec
+      // 2026: "make it so it slide shifts when i have SHIFT key held down").
       const pansAt = (item, pt, e) => (item.kind === 'plan' || item.kind === 'view3d')
-        && ((item.kind === 'view3d' && (e?.ctrlKey || e?.metaKey))
+        && ((item.kind === 'view3d' && (e?.ctrlKey || e?.metaKey || e?.shiftKey))
           || !kit().onEdge(toPx(boxIn(item)), pt, kit().bandPx(e?.pointerType) * dpr()));
       const cursorAt = (pt, e) => {
         const grip = gripAt(pt);
@@ -2239,7 +2249,9 @@
         drag = { id: hit.id, mode, grip: grip?.handle || null, start: pt, from: { ...b }, moved: false, guides: [],
           before: snapshot(), wasAuto: !sheet };
         if (mode === 'pan' && hit.kind === 'view3d') {
-          drag.slide = { x: hit.slide?.x || 0, y: hit.slide?.y || 0 };
+          drag.lens = !!e.shiftKey;
+          const kept = drag.lens ? hit.lens : hit.slide;
+          drag.slide = { x: kept?.x || 0, y: kept?.y || 0 };
           sheetEl.style.cursor = 'grabbing';
         } else if (mode === 'pan') {
           const view = planView(hit, toPx(b), geom.k);
@@ -2268,7 +2280,7 @@
         if (!item) return;
         if (drag.mode === 'pan' && item.kind === 'view3d') {
           // THE PICTURE SLIDES IN THE WINDOW; the camera and window stay put.
-          item.slide = clampSlide(item, drag.slide.x + (pt.x - drag.start.x) / geom.k,
+          item[drag.lens ? 'lens' : 'slide'] = clampSlide(item, drag.slide.x + (pt.x - drag.start.x) / geom.k,
             drag.slide.y + (pt.y - drag.start.y) / geom.k);
           paintSheet();
           return;
@@ -2329,7 +2341,7 @@
           redoList.length = 0;
           persist();
           const item = itemById(done.id);
-          const word = { size: 'sized', pan: item?.kind === 'view3d' ? 'slid' : 'panned', move: 'moved' }[done.mode];
+          const word = { size: 'sized', pan: item?.kind === 'view3d' ? (done.lens ? 'shifted' : 'slid') : 'panned', move: 'moved' }[done.mode];
           say(item ? `${item.label} ${word}.` : '');
         }
         if (done.mode === 'pan') sheetEl.style.cursor = 'grab';
@@ -2635,7 +2647,7 @@
 
       document.getElementById('note').textContent =
         'Drag a viewport\'s border to move it, a grip to size it; drag inside a floor plan or a 3D view '
-        + '(or Ctrl+drag a 3D view) to slide the drawing in its window. Wheel zooms the sheet, middle-drag slides it. Double-click a plan to edit it in the '
+        + '(or Ctrl+drag a 3D view; Shift+drag keeps its angle exactly) to slide the drawing in its window. Wheel zooms the sheet, middle-drag slides it. Double-click a plan to edit it in the '
         + 'Model Space, a 3D view to turn it. Right-click for scale, layers and more.';
 
       raw = await load();
