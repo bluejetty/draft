@@ -466,11 +466,18 @@ if (!window.DraftDeckStairs) {
   // nosingLines' shape): the deck edge at the deck's top, falling one riser
   // a tread out to the last nosing, one riser over the pad.
   // It starts at the deck's edge, 1 1/2" back of the top riser.
+  // PAST THE FOOT (jb, 4 Dec 2026: the bottom post "too high up for some
+  // reason"): a rail drawn on out over the pad -- to its far edge, or a
+  // little past it -- holds the last nosing's height (`footReachFt`), so
+  // its end post stands 3'-0" over the last nosing, not 3'-6" over the
+  // house floor.
+  const FOOT_SLACK_FT = 2;
   const nosingLine = (stair, lay) => {
     if (!lay || !(lay.treads > 0)) return null;
     const slope = (lay.riserIn / 12) / lay.stepFt, B0 = BACKER_IN / 12;
     return { start: { x: stair.start.x, z: stair.start.z }, dir: { x: stair.dir.x, z: stair.dir.z },
-      lenFt: lay.runFt + B0, widthFt: widthFt(stair), headFt: lay.deckTopFt + B0 * slope, slope };
+      lenFt: lay.runFt + B0, widthFt: widthFt(stair), headFt: lay.deckTopFt + B0 * slope, slope,
+      footReachFt: padOf(stair).lengthFt + FOOT_SLACK_FT };
   };
 
   // WHERE THE STAIR MEETS ITS DECK EDGE a to b: the stretch of the edge

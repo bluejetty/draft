@@ -364,9 +364,12 @@ if (!window.DraftRailings) {
         if (best == null || line.headFt > best) best = line.headFt;
         return;
       }
-      if (u < -1e-6 || u > line.lenFt + 1e-6) return;
+      // `footReachFt` (a deck stair's): past its foot, out over the pad, the
+      // line runs on level at the last nosing's height.
+      const past = Math.max(0, Number(line.footReachFt) || 0);
+      if (u < -1e-6 || u > line.lenFt + past + 1e-6) return;
       if (Math.abs(v) > line.widthFt / 2 + reachFt) return;
-      const ft = line.headFt - u * line.slope;
+      const ft = line.headFt - Math.min(u, line.lenFt) * line.slope;
       if (best == null || ft > best) best = ft;
     });
     return best;
