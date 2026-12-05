@@ -209,6 +209,9 @@
     // Oct: "update all the stuff"): a piece or run that ran into a wall
     // stands its half inch off it (settleFixtureGaps).
     settleFixtureGaps();
+    // EVERY TOILET'S BOX TO 36" where there is room (jb, 5 Dec 2026: "you
+    // can grow them to 36"").
+    growToiletBoxes();
     // HAND DIMENSIONS TAKE HOLD OF THE CORNERS THEY STAND OFF (Movie, 9 Nov),
     // on every drawing opened -- the ones drawn before a dimension could
     // hold a line's or a lot's corner follow and delete with it from now on.

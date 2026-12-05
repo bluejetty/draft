@@ -72,7 +72,7 @@ if (!window.DraftWashroomPresets) {
     A: Object.freeze({
       // WC 1 AND WC 2 (Movie, 17 Oct: "could be called WC1 WC2 to save
       // space" -- "lets call them WC1 WC2"). Their ids stay A and B.
-      id: 'A', name: 'WC 1', label: "WC 1 5'-7\" x 8'-7\"",
+      id: 'A', name: 'WC 1', label: 'WC 1 tub, toilet, vanity + 2x6, into a corner',
       W: 67 * IN, L: 103 * IN,
       // Toilet and vanity centres along the right wall from the tub end.
       fixtures: [
@@ -84,9 +84,11 @@ if (!window.DraftWashroomPresets) {
       // standing against the right wall.
       chase: { lengthFt: 30 * IN },
       doors: [{ wall: 'far', hinge: [5 * IN, 103 * IN], strike: [37 * IN, 103 * IN], width: 32 * IN }],
+      // DROPPED INTO A CORNER, FIXTURES ONLY (jb, 5 Dec 2026): see CORNER below.
+      corner: Object.freeze({ chase: true }),
     }),
     B: Object.freeze({
-      id: 'B', name: 'WC 2', label: "WC 2 5'-1\" x 8'-1\"",
+      id: 'B', name: 'WC 2', label: 'WC 2 tub, toilet, vanity, into a corner',
       W: 61 * IN, L: 97 * IN,
       fixtures: [
         { kind: 'vanity', host: 'right', at: [61 * IN, 81.5 * IN], width: 2.5, depth: 2 }, // V30
@@ -97,6 +99,7 @@ if (!window.DraftWashroomPresets) {
       // On the long wall opposite the toilet and vanity (Movie: "the entry
       // door will be on the wall opposite the toilet and sink").
       doors: [{ wall: 'left', hinge: [0, 92 * IN], strike: [0, 60 * IN], width: 32 * IN }],
+      corner: Object.freeze({ chase: false }),
     }),
     // THE BARRIER-FREE WC, off the studio suite. The end wall (v = 0) is the
     // suite's exterior wall with the V42 in its corner, on its own 3 1/2"
@@ -505,6 +508,139 @@ if (!window.DraftWashroomPresets) {
     };
   }
 
+  // ── WC 1 AND WC 2 INTO A ROOM ALREADY DRAWN (jb, 5 Dec 2026) ─────────────
+  //
+  // "can we change the WC1 so the outside 2x4 wall and door are not there,
+  // so i can position it in an existing room with walls already" -- "will
+  // need the 2x6 behind the bathtub" (the 30" plumbing wall at the tub's
+  // tap end, which WC 1 always had) -- "always allow 3ft space for toilet
+  // between edge of sink and tub but increase sink size to max 60" at 6"
+  // increments" -- "we should have the 1st option as most narrow option
+  // (24" sink)" -- "and then tab to increase width of bathroom 6"
+  // increments" -- "when the walls width increase ... the sink will also
+  // increase same amount (or reduce in reverse)". WC 2 the same ("yes
+  // please"), without the 2x6 it never had. The room tag stays ("we can
+  // keep the tag i think"). The other way across: "maybe just allow the
+  // user to deal with it".
+  //
+  // So it is dropped like a kitchen, into the inside corner of two walls
+  // already drawn (kitchen-presets.js findCorner): the TUB along one wall,
+  // its tap end in the corner -- on WC 1 against the 2x6 standing on the
+  // other wall's face -- and along that other wall from the tub's front:
+  // the TOILET's 36" box, then the VANITY, 24" to 60". The room is as long
+  // as the tub's front + 36" + the vanity: 7'-6 1/2" with a 24" vanity.
+  //
+  //          tub wall (second leg) <- corner
+  //    +-----------------------------+--+
+  //    |  tub 30 x 60                |2x6  <- WC 1 only, as deep as the tub
+  //    +-----------------------------+--+
+  //                           toilet |  36" box
+  //                           vanity |  24" .. 60"
+  //                                  |  toilet/vanity wall (first leg)
+  //
+  // WHICH WALL IS WHICH: the first leg is the toilet/vanity wall, turned a
+  // quarter clockwise it runs as the tub wall does -- the room as drawn
+  // above, as the kitchens order theirs. F swaps them.
+  //
+  // PURE: the corner (findCorner's), the walls, and fixture-geometry's
+  // frame helpers in; the pieces, the 2x6, the room's floor and any refusal
+  // out.
+  const VANITY_MIN_IN = 24;
+  const VANITY_MAX_IN = 60;
+  const VANITY_STEP_IN = 6;
+  const TOILET_BOX_IN = 36;
+  const TUB_LEN_IN = 60;
+  const TUB_DEPTH_IN = 30;
+  const BACK_GAP_IN = 0.5;
+  const TAG_REACH_FT = 3;
+  const vanitySizes = () => {
+    const out = [];
+    for (let v = VANITY_MIN_IN; v <= VANITY_MAX_IN; v += VANITY_STEP_IN) out.push(v);
+    return out;
+  };
+  const isCorner = id => !!(PRESETS[id] && PRESETS[id].corner);
+  const fmtIn = inches => {
+    const r = Math.round(inches * 2) / 2;
+    const f = Math.floor(r / 12), i = r - f * 12;
+    const ii = Number.isInteger(i) ? `${i}` : `${Math.floor(i)} 1/2`;
+    return i ? `${f}'-${ii}"` : `${f}'-0"`;
+  };
+  // The nearest crossing wall's face past `from` along a leg, in feet from
+  // the corner, or null.
+  const nextFace = (walls, leg, FG, fromFt) => {
+    let best = null;
+    (FG.crossFaces(walls, leg.wall, leg.side) || []).forEach(pair => {
+      pair.forEach(face => {
+        const d = leg.dir * (face - leg.cornerAlong);
+        if (d > fromFt && (best == null || d < best)) best = d;
+      });
+    });
+    return best;
+  };
+  function placeInCorner(id, corner, { flip = false, vanityIn = VANITY_MIN_IN, walls = [], FG } = {}) {
+    const p = PRESETS[id];
+    if (!p || !p.corner || !corner || corner.legs?.length !== 2 || !FG) return null;
+    const v = Math.max(VANITY_MIN_IN, Math.min(VANITY_MAX_IN, Number(vanityIn) || VANITY_MIN_IN));
+    const [A, B] = corner.legs;
+    const dirOf = leg => ({ x: leg.frame.ux * leg.dir, z: leg.frame.uz * leg.dir });
+    const dA = dirOf(A), dB = dirOf(B);
+    let [first, second] = dA.x * dB.z - dA.z * dB.x < 0 ? [B, A] : [A, B];
+    if (flip) [first, second] = [second, first];
+    const chaseIn = p.corner.chase ? STUD_6 * 12 : 0;
+    const tubFrontIn = BACK_GAP_IN + TUB_DEPTH_IN;
+    const longIn = tubFrontIn + TOILET_BOX_IN + v;          // along the toilet/vanity wall
+    const acrossIn = chaseIn + TUB_LEN_IN + BACK_GAP_IN;    // along the tub wall
+    // ROOM FOR IT: each wall clear that far, to its end or the next wall.
+    const roomOn = (leg, needFt) => {
+      const face = nextFace(walls, leg, FG, 0.25);
+      const have = face == null ? leg.clearFt : Math.min(face, leg.clearFt);
+      return { face, have, short: have < needFt - 0.01 };
+    };
+    const longRoom = roomOn(first, longIn * IN);
+    const acrossRoom = roomOn(second, acrossIn * IN);
+    if (longRoom.short || acrossRoom.short) {
+      const leg = longRoom.short ? 'the toilet and vanity wall' : 'the tub wall';
+      const have = longRoom.short ? longRoom.have : acrossRoom.have;
+      return {
+        refused: `${p.name} with a ${v}" vanity needs ${fmtIn(longIn)} along the toilet and vanity wall `
+          + `and ${fmtIn(acrossIn)} along the tub wall — ${leg} has ${fmtIn(have * 12)}.`
+          + (longRoom.short && v > VANITY_MIN_IN ? ' SHIFT+TAB for a narrower vanity.' : ''),
+      };
+    }
+    const faceOf = leg => (leg.side === -1 ? leg.frame.startOff : leg.frame.endOff);
+    const onFirst = inches => first.cornerAlong + first.dir * inches * IN;
+    // THE 2x6 AT THE TAP END: on the toilet wall's face, from the tub wall's
+    // face out as far as the tub's front.
+    const chaseOff = faceOf(first) + first.side * STUD_6 / 2;
+    const chase = p.corner.chase ? {
+      key: 'chase', wallType: 'stud_2x6', refLine: 'center',
+      start: first.frame.at(onFirst(0), chaseOff), end: first.frame.at(onFirst(tubFrontIn), chaseOff),
+    } : null;
+    const fixtures = [
+      { kind: 'tub', wall: second.wall, endWall: chase ? 'chase' : first.wall, offset: 0,
+        width: TUB_LEN_IN / 12, depth: TUB_DEPTH_IN / 12, side: second.side, dir: second.dir },
+      { kind: 'toilet', wall: first.wall, offset: onFirst(tubFrontIn + TOILET_BOX_IN / 2),
+        width: TOILET_BOX_IN / 12, depth: TOILET.depth, side: first.side },
+      { kind: 'vanity', wall: first.wall, offset: onFirst(tubFrontIn + TOILET_BOX_IN + v / 2),
+        width: v / 12, depth: 2, side: first.side },
+    ];
+    // THE ROOM'S FLOOR, for its tag: from the inside corner to the next wall
+    // each way when it stands within 3 ft past the bath, or as far as the
+    // bath itself reaches -- a WC pressed into the corner of a big room tags
+    // the bath, not the room.
+    const reachTo = (room, needFt) => (room.face != null && room.face <= needFt + TAG_REACH_FT ? room.face : needFt);
+    const lenFt = reachTo(longRoom, longIn * IN);
+    const wideFt = reachTo(acrossRoom, acrossIn * IN);
+    const c0 = first.frame.at(first.cornerAlong, faceOf(first));
+    const u1 = dirOf(first), u2 = dirOf(second);
+    const at = (a, b) => ({ x: c0.x + u1.x * a + u2.x * b, z: c0.z + u1.z * a + u2.z * b });
+    const inside = [at(0, 0), at(0, wideFt), at(lenFt, wideFt), at(lenFt, 0)];
+    return {
+      id, name: p.name, vanityIn: v, longIn, acrossIn, first, second, chase, fixtures, inside,
+      centre: at(lenFt / 2, wideFt / 2),
+    };
+  }
+
   window.DraftWashroomPresets = Object.freeze({
     PRESETS,
     IDS: Object.freeze(Object.keys(PRESETS)),
@@ -512,6 +648,13 @@ if (!window.DraftWashroomPresets) {
     localLayout,
     place,
     snapToExterior,
+    isCorner,
+    placeInCorner,
+    vanitySizes,
+    VANITY_MIN_IN,
+    VANITY_MAX_IN,
+    VANITY_STEP_IN,
+    TOILET_BOX_IN,
   });
 })();
 }

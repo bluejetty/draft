@@ -114,27 +114,3 @@ test('the registration point rides the kitchen when it is nudged', async ({ page
   expect(now.x, 'and the point went with it').toBeCloseTo(first.x + dx, 4);
   expect(now.z).toBeCloseTo(first.z, 4);
 });
-
-test('WC 1 in open floor: its own walls on their inside faces, the point at the tub corner on the vanity side',
-  async ({ page }) => {
-    const { before, at } = await openFloor(page);
-    await arm(page, '[data-washroom="A"]');
-    await pressWorld(page, at);
-    await expect(page.locator('#strip-message')).toContainText('WC 1 placed');
-    await saveNow(page);
-    const d = await h.savedDrawing(page);
-    const added = d.walls.filter(w => !before.walls.some(o => o.id === w.id));
-    const faced = added.filter(w => w.wallType === 'stud_2x4');
-    expect(faced.length, 'left, right, far and its own tub wall').toBe(4);
-    expect(faced.every(w => w.refLine === 'left' || w.refLine === 'right'), 'every 2x4 on a face').toBe(true);
-    const tag = d.roomTags.find(t => t.name === 'WC 1');
-    const group = d.groups.find(g => g.name === 'WC 1');
-    const mine = (await targets(page)).find(t => t.group === group.id);
-    expect(mine, 'the bath carries a drawn registration point').toBeTruthy();
-    expect(tag.points.some(p => near(p, mine)), 'at one of its inside corners').toBe(true);
-    const tub = d.fixtures.find(f => f.kind === 'tub');
-    const vanity = d.fixtures.find(f => f.kind === 'vanity');
-    const wall = id => d.walls.find(w => w.id === id);
-    expect(onLine(mine, wall(tub.wallId)), 'at the tub end').toBe(true);
-    expect(onLine(mine, wall(vanity.wallId)), 'on the vanity\'s wall').toBe(true);
-  });

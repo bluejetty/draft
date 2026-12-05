@@ -432,6 +432,7 @@
     const FG = window.DraftFixtureGeometry;
     const room = washroomPlacement(cursorWorld);
     if (!R || !FG || !room) return;
+    if (washroomIsCorner()) { paintCornerWashroomPreview(room); return; }
     const { levelId } = onActiveLevel();
     const ghost = room.walls.map(w => ({
       id: `washroom-${w.key}`, start: { ...w.start, y: 0 }, end: { ...w.end, y: 0 },
@@ -459,6 +460,28 @@
         depth: f.depth, side: f.side,
         ...(f.kind === 'tub' ? { endWallId: hostId(f.endWall), dir: f.dir } : {}) };
       R.drawFixture2D(ctx, toS, record, { preview: true }, all.find(w => w.id === record.wallId), env);
+    });
+  };
+  // WC 1 / WC 2 IN THE CORNER UNDER THE CURSOR (jb, 5 Dec 2026): WC 1's 2x6
+  // as a wall in hand, the tub, toilet and vanity on the room's own walls,
+  // faint. Nothing when no corner is in reach or it does not fit -- the
+  // press says why.
+  const paintCornerWashroomPreview = room => {
+    const R = window.DraftRender2D;
+    if (!R || !room || room.refused) return;
+    const { levelId } = onActiveLevel();
+    const chase = room.chase ? {
+      id: 'washroom-chase', start: { ...room.chase.start, y: 0 }, end: { ...room.chase.end, y: 0 },
+      levelId, view: 'plan', wallType: room.chase.wallType, refLine: 'center',
+    } : null;
+    if (chase) R.drawWallSeg2D(ctx, toS, chase, true, null, 'both', wallEnv());
+    const all = fixtureWallsHere().concat(chase ? [chase] : []);
+    const env = presetPreviewEnv(all);
+    room.fixtures.forEach(f => {
+      const record = { kind: f.kind, wallId: f.wall.id, offset: f.offset, width: f.width,
+        depth: f.depth, side: f.side,
+        ...(f.kind === 'tub' ? { endWallId: f.endWall === 'chase' ? chase.id : f.endWall.id, dir: f.dir } : {}) };
+      R.drawFixture2D(ctx, toS, record, { preview: true }, f.wall, env);
     });
   };
   // What a preset's faint fixtures are drawn against: the walls they would
