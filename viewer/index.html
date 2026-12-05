@@ -593,6 +593,14 @@
         <button id="edges" type="button" class="lit" title="Draw the edges of every face">EDGES</button>
         <button id="textures" type="button" class="lit" title="Brick joints, siding laps, battens, shake and stone on the walls (each finish can be turned off in its THICKNESS &amp; TEXTURE section)">TEXTURES</button>
       </span>
+      <!-- RENDERING STYLE (render-style.js, jb 5 Dec 2026): how the house is
+           drawn. COLOUR is the look it always had. -->
+      <span class="grp" role="group" aria-label="Rendering style" id="style-group">
+        <span class="gl">RENDERING STYLE</span>
+        <button type="button" data-style="colour" class="lit" title="Finish colours and shading, as built">COLOUR</button>
+        <button type="button" data-style="lines" title="A clean line drawing: white faces, black lines, hidden lines left out">BLACK LINES</button>
+        <button type="button" data-style="freehand" title="Drawn by hand, like an illustrator's sketch (uses the plain painter)">FREEHAND</button>
+      </span>
       <!-- THE LENS (lens.js, jb 29 Nov 2026): how wide the camera sees. -->
       <span class="chips" role="group" aria-label="Lens" id="lens-group">
         <span class="label">LENS</span>
@@ -1039,6 +1047,7 @@
     <script src="export-writers.js"></script>
     <script src="print-model.js"></script>
     <script src="viewer-camera.js"></script>
+    <script src="render-style.js"></script>
     <script src="paint-canvas.js"></script>
     <script src="paint-webgl.js"></script>
     <script src="mirror-view.js"></script>

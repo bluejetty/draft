@@ -16,7 +16,7 @@
   // could just go BLACK ... don't worry about showing the seperate foundation
   // and wood walls"): every wall, floor and footing a SECTION opens reads as
   // poché, not as an empty grey box.
-  const LOOK = { background: '#dfe6ee', ambient: 0.42, edges: true, textures: true, section: false, cutColour: '#000000' };
+  const LOOK = { background: '#dfe6ee', ambient: 0.42, edges: true, textures: true, section: false, cutColour: '#000000', style: 'colour' };
   const PAINTER_KEY = 'draft-viewer-painter';
 
   const state = {
@@ -75,7 +75,11 @@
   // ── PAINTERS ───────────────────────────────────────────────────────────
   function choosePainter() {
     const want = state.painterWanted;
-    const useWebgl = want === 'webgl' ? state.webglOk : want === 'auto' ? state.webglOk : false;
+    // FREEHAND is drawn on the picture, stroke by stroke: the plain painter
+    // only (render-style.js), whatever PAINTER says.
+    const RS = window.DraftRenderStyle;
+    const plainOnly = !!(RS && RS.of(LOOK.style).plainOnly);
+    const useWebgl = !plainOnly && (want === 'webgl' || want === 'auto') && state.webglOk;
     const kind = useWebgl ? 'webgl' : 'plain';
     if (state.painter && state.painter.kind === kind) return;
     if (state.painter) state.painter.dispose();
@@ -105,8 +109,10 @@
       if (btn.dataset.painter === 'webgl') btn.disabled = !state.webglOk;
     });
     const using = state.painter ? state.painter.kind : null;
+    const RS = window.DraftRenderStyle;
     $('painter-note').textContent = using === 'webgl' ? 'WEBGL'
-      : state.webglOk ? 'PLAIN' : 'PLAIN (no WebGL on this computer)';
+      : !state.webglOk ? 'PLAIN (no WebGL on this computer)'
+      : RS && RS.of(LOOK.style).plainOnly && state.painterWanted !== 'plain' ? 'PLAIN (FREEHAND draws plain)' : 'PLAIN';
     document.body.dataset.painter = using || '';
   }
 
@@ -1057,6 +1063,25 @@
       $('edges').classList.toggle('lit', LOOK.edges);
       redraw();
     });
+    // RENDERING STYLE (render-style.js, jb 5 Dec 2026): remembered for the
+    // next visit; ?style= picks one for this visit.
+    const RS = window.DraftRenderStyle;
+    if (RS && $('style-group')) {
+      const q = new URLSearchParams(location.search).get('style');
+      // A sheet's picture (EMBED) keeps COLOUR unless the sheet asks.
+      LOOK.style = RS.STYLES[q] ? q : EMBED ? 'colour' : RS.read();
+      const showStyle = () => document.querySelectorAll('[data-style]').forEach(b => b.classList.toggle('lit', b.dataset.style === LOOK.style));
+      showStyle();
+      document.querySelectorAll('[data-style]').forEach(b => b.addEventListener('click', () => {
+        LOOK.style = b.dataset.style;
+        RS.write(LOOK.style);
+        showStyle();
+        choosePainter();
+        showPainterChips();
+        redraw();
+      }));
+      if (RS.of(LOOK.style).plainOnly) choosePainter();
+    }
     // THE FINISHES' TEXTURES (jb, 27 Nov 2026): on by default, off here for
     // the whole view (each finish can be turned off for good in its
     // THICKNESS & TEXTURE section on EXT. FINISH / OBJ / PROP).

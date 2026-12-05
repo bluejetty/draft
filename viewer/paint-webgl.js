@@ -105,6 +105,7 @@
 
     function setFaces(faces) {
       const M = window.DraftHouseMesh;
+      mats = null;   // new meshes wear their own materials; render() puts a line style back on
       [mesh, thin, glass, back, edges, bare].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
       textured.forEach(t => {
         scene.remove(t.mesh, t.back); t.mesh.geometry.dispose();
@@ -212,16 +213,39 @@
       scene.add(edges);
     }
 
+    // BLACK LINES (render-style.js): every face plain white, unlit, and the
+    // edges in solid black. FREEHAND never comes here (plain painter only).
+    const whiteFront = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.FrontSide,
+      polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const whiteBoth = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    let mats = null;   // the meshes' own materials, kept while a line style is on
+    function lineStyle(ST) {
+      const meshes = [mesh, thin, bare, ...textured.map(t => t.mesh)].filter(Boolean);
+      if (ST && !mats) {
+        mats = meshes.map(m => [m, m.material]);
+        meshes.forEach(m => { m.material = m === thin ? whiteBoth : whiteFront; });
+      } else if (!ST && mats) {
+        mats.forEach(([m, mat]) => { m.material = mat; });
+        mats = null;
+      }
+      if (edges) {
+        edges.material.opacity = ST ? 1 : 0.35;
+      }
+    }
+
     function render(cam, look) {
       const dpr = window.devicePixelRatio || 1;
       const w = canvas.clientWidth, h = canvas.clientHeight;
       renderer.setPixelRatio(dpr);
       renderer.setSize(w, h, false);
-      renderer.setClearColor(new THREE.Color(look.background));
+      const RS = window.DraftRenderStyle;
+      const ST = RS && look.style && look.style !== 'colour' && RS.STYLES[look.style] ? RS.STYLES[look.style] : null;
+      renderer.setClearColor(new THREE.Color(ST && ST.background ? ST.background : look.background));
       ambient.intensity = look.ambient;
       sun.intensity = 1 - look.ambient;
       bounce.intensity = BOUNCE * (1 - look.ambient);
-      if (edges) edges.visible = !!look.edges;
+      if (edges) edges.visible = !!look.edges || !!(ST && ST.edges);
       if (glass && (look.textures !== false) !== glassReflects) {
         glassReflects = look.textures !== false;
         glassLook(glass.material);
@@ -231,10 +255,12 @@
         back.visible = !!look.section;
         if (look.cutColour) backMat.color.set(look.cutColour);
       }
+      if (mats) lineStyle(null);   // the textures pick their material again below
       textured.forEach(t => {
         t.mesh.material = look.textures === false ? t.plainMat : t.texMat;
         t.back.visible = !!look.section;
       });
+      lineStyle(ST);
       const eye = window.DraftViewerCamera.eyeOf(cam);
       aimRefl(eye);
       camera.fov = cam.fov;
