@@ -421,6 +421,8 @@
       //           3 Dec 2026: "move it side to side up/down to make it easy
       //           to position on the plan"), by dragging inside the window
       //   areas   the FLOOR AREAS box
+      //   areatag the BUILDING AREAS stamp, a live copy of the plan's
+      //           BUILDING AREA TAG (tagId; none = the MAIN FL one)
       //   logo    markId (titleblock.js marks: shipped + COMPANY STANDARDS)
       //   text    lines [{ role, text, on }]  -- the company box
       //   plan    look {x, z}: the model point at the window's middle (none =
@@ -433,7 +435,7 @@
       // the hug size taken once as the window, kept on the paper.)
       const RECORD_KEY = 'realEstatePlan';
       const RECORD_V = 2;
-      const KINDS = ['plan', 'view3d', 'areas', 'logo', 'text'];
+      const KINDS = ['plan', 'view3d', 'areas', 'areatag', 'logo', 'text'];
       const HUG_PAD_IN = 0.12;
       const LABEL_IN = 0.22;
       const MIN_IN = 0.4;
@@ -488,6 +490,7 @@
             }
           }
           if (it.kind === 'logo') item.markId = String(it.markId || 'roughdrafter');
+          if (it.kind === 'areatag' && it.tagId != null && it.tagId !== '') item.tagId = String(it.tagId).slice(0, 40);
           if (it.kind === 'text') {
             item.lines = (Array.isArray(it.lines) ? it.lines : []).slice(0, 8).map(l => ({
               role: String(l?.role || 'other').slice(0, 20),
@@ -735,7 +738,7 @@
       // WHAT A LISTING PLAN TAKES IN: what it draws, and it draws no
       // dimensions, so none are measured (a stray hand dimension far off the
       // house made the whole plan a smudge -- jb's TIMBER, 3 Dec 2026).
-      const boundsOf = levelId => (drawing ? LP.planBounds(drawing, levelId, { dims: false }) : null);
+      const boundsOf = levelId => (drawing ? LP.planBounds(drawing, levelId, { dims: false, stamps: false }) : null);
       // A PLAN AT A NAMED SCALE, ITS OWN SIZE: the drawing's extent at that
       // scale, a little paper round it and its title line under it. What
       // FIT WINDOW sizes the window to, never bigger than the paper.
@@ -863,7 +866,7 @@
         ctx.save();
         // THE LOGO AND THE COMPANY BOX WEAR NO FRAME: they are ink on the
         // sheet, not windows onto the drawing. Picked, every item is outlined.
-        if (item.kind !== 'logo' && item.kind !== 'text') {
+        if (item.kind !== 'logo' && item.kind !== 'text' && item.kind !== 'areatag') {
           // THE DASHED FRAME IS THE SCREEN'S: on paper a listing shows the
           // drawings and their titles, not the boxes round them.
           if (!printPics) {
@@ -886,6 +889,7 @@
         if (item.kind === 'areas') drawAreas(ctx, box, k / LOGICAL_PX_PER_IN);
         else if (item.kind === 'view3d') drawView3d(ctx, box, item);
         else if (item.kind === 'plan') drawPlanIn(ctx, item, box, k);
+        else if (item.kind === 'areatag') drawAreaTag(ctx, item, box);
         else if (item.kind === 'logo') drawLogo(ctx, item, box);
         else if (item.kind === 'text') drawCompany(ctx, item, box);
         ctx.restore();
@@ -1108,6 +1112,77 @@
           ctx.fillText(l.text, box.x + box.w / 2, y + lh / 2);
           y += lh;
         });
+      };
+
+      // ── THE BUILDING AREAS STAMP ──────────────────────────────────────
+      //
+      // jb, 5 Dec 2026: "on the real estate plan can it place a BUILDING AREA
+      // stamp that is a copy from the MAIN FLOOR stamp (takes all the info
+      // from the one i use within the plan ... and don't show the Building
+      // areas on the real estate plans in the viewports". So the plans leave
+      // the BUILDING AREA TAG out (layout-plan: a listing skips stamps) and
+      // this item prints the same tag, rows, figures, ARRANGE, font, border
+      // and all, read live off the drawing every paint: change a row in the
+      // MODEL and the sheet follows. It never writes back.
+      //
+      // WHICH TAG: the one the item names, else the one on the MAIN floor
+      // ("i guess floor its used doesn't matter"), else the first there is.
+      const stampTags = () => (Array.isArray(drawing?.roomTags) ? drawing.roomTags : [])
+        .filter(tag => tag && tag.stamp && tag.at);
+      const stampTagFor = item => {
+        const tags = stampTags();
+        if (!tags.length) return null;
+        const named = item?.tagId != null ? tags.find(tag => String(tag.id) === String(item.tagId)) : null;
+        if (named) return named;
+        const main = levels.find(level => /MAIN/.test(String(level.name || '').toUpperCase()));
+        return (main && tags.find(tag => String(tag.levelId) === String(main.id))) || tags[0];
+      };
+      const stampAreaLabel = sqFt => (drawing?.units === 'metric'
+        ? `${(Math.round(sqFt * 0.09290304 * 10) / 10).toLocaleString('en-US')} m\u00b2`
+        : `${Math.round(sqFt).toLocaleString('en-US')} SQ FT`);
+      // The tag as the sheet prints it: at its own point, unturned, centred
+      // (the box is where it sits now), at the screen size it prints, never
+      // the plan's model-size letter.
+      const sheetStampOf = tag => ({ ...tag, at: { x: 0, z: 0 }, rot: 0, heightFt: null, anchor: 'c', end: 'none' });
+      const stampEnv = (tag, ink) => ({
+        color: '#1d1f20', fillColor: '#ffffff', inkScale: ink, isPrinting: true,
+        stampCells: () => (window.DraftAreaStamp
+          ? window.DraftAreaStamp.cells(tag, drawing, { metric: drawing?.units === 'metric', areaLabel: stampAreaLabel })
+          : []),
+      });
+      // ITS PRINTED SIZE, in paper inches: what + ADD makes the box, so a new
+      // one prints at the size the plan's tag prints.
+      const stampSizeIn = tag => {
+        const R = window.DraftRender2D;
+        if (!tag || !R?.roomTagBox2D) return null;
+        const ctx = document.createElement('canvas').getContext('2d');
+        const b = R.roomTagBox2D(ctx, () => ({ x: 0, y: 0 }), sheetStampOf(tag), stampEnv(tag, 1), 0);
+        return { w: (b.right - b.left) / LOGICAL_PX_PER_IN, h: (b.bottom - b.top) / LOGICAL_PX_PER_IN };
+      };
+      // DRAWN TO FIT ITS BOX, the way the COMPANY box is: the box's grips are
+      // how it is made bigger or smaller, and a box at the size + ADD gave it
+      // prints the tag at the plan's own lettering.
+      const drawAreaTag = (ctx, item, box) => {
+        const R = window.DraftRender2D;
+        const tag = stampTagFor(item);
+        if (!tag || !R?.drawRoomTag2D) {
+          window.__rpStamp = null;
+          if (printPics) return;
+          ctx.fillStyle = window.__rpSkin['ink-quiet'];
+          ctx.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('NO BUILDING AREA TAG IN THE PLAN', box.x + box.w / 2, box.y + box.h / 2);
+          return;
+        }
+        const sheetTag = sheetStampOf(tag);
+        const one = R.roomTagBox2D(ctx, () => ({ x: 0, y: 0 }), sheetTag, stampEnv(tag, 1), 0);
+        const natW = Math.max(1, one.right - one.left), natH = Math.max(1, one.bottom - one.top);
+        const ink = Math.max(0.05, Math.min(box.w / natW, box.h / natH));
+        const env = stampEnv(tag, ink);
+        R.drawRoomTag2D(ctx, () => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 }), sheetTag, {}, env);
+        // What the page drew, for the spec.
+        window.__rpStamp = { tagId: tag.id, ink, cells: env.stampCells().map(c => `${c.label} ${c.value}`) };
       };
 
       // ── THE 3D VIEW ───────────────────────────────────────────────────
@@ -1510,6 +1585,8 @@
         ...planLevels().map(level => ({ kind: 'plan', label: level.name || `LEVEL ${level.id}`, levelId: level.id })),
         ...VIEW_PRESETS.map(v => ({ kind: 'view3d', label: v.label, preset: v.preset })),
         { kind: 'areas', label: 'FLOOR AREAS' },
+        // THE PLAN'S BUILDING AREA TAG, copied (jb, 5 Dec 2026), when it has one.
+        ...(stampTags().length ? [{ kind: 'areatag', label: 'BUILDING AREAS' }] : []),
         { kind: 'logo', label: 'LOGO' },
         { kind: 'text', label: 'COMPANY TEXT' },
       ];
@@ -1520,6 +1597,10 @@
         let w = inner.w / 2, h = inner.h / 2;
         if (choice.kind === 'areas') { w = 3; h = 2; }
         if (choice.kind === 'text') { w = 3; h = 0.9; }
+        if (choice.kind === 'areatag') {
+          const size = stampSizeIn(stampTagFor(null));
+          w = size ? size.w : 2; h = size ? size.h : 1.4;
+        }
         let markId = null;
         if (choice.kind === 'logo') {
           markId = defaultMarkId();
