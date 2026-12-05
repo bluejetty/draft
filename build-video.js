@@ -342,8 +342,10 @@
 
   // HOW LONG THE VOICE TAKES: every line is made before filming, one at a
   // time, in this browser, so a long build is a long wait. Counted from the
-  // recording in hand; about 3 seconds a line on an ordinary computer.
-  const SECONDS_A_LINE = 3;
+  // recording in hand. jb's own computer (Brave on Linux, 5 Dec 2026) made
+  // 25 lines at about 25 seconds a line; until this computer has made one,
+  // that is the guess. Afterwards its own speed is used (SPEED_KEY).
+  const SECONDS_A_LINE = 25;
   const paintVoiceNote = () => {
     const note = $('[data-bv-voice-note]');
     if (!note) return;
@@ -381,7 +383,16 @@
     const r = s % 60;
     return r ? `${m} min ${r} s` : `${m} min`;
   };
-  let measuredSecondsALine = 0;
+  // THIS COMPUTER'S OWN SPEED, kept from the last voice made, so the next
+  // card's guess is its own and not the 3 seconds of a fast one.
+  const SPEED_KEY = 'draft-build-video-seconds-a-line';
+  let measuredSecondsALine = (() => {
+    try { return Number(localStorage.getItem(SPEED_KEY)) || 0; } catch { return 0; }
+  })();
+  const rememberSecondsALine = each => {
+    measuredSecondsALine = each;
+    try { localStorage.setItem(SPEED_KEY, String(Math.round(each * 10) / 10)); } catch { /* kept for this visit */ }
+  };
 
   const useThisBrowser = async () => {
     const R = window.DraftBuildRecorder;
@@ -565,15 +576,20 @@
         await voiceEngine.prepare((loaded, total) => say(total
           ? `Downloading the voice… ${Math.round(loaded / 1048576)} of ${Math.round(total / 1048576)} MB`
           : 'Getting the voice ready…'));
-        // THE TIME LEFT, from the lines already made on this computer.
-        const began = performance.now();
+        // THE TIME LEFT, from the lines already made on this computer. Not
+        // from the first: it carries the voice starting up, and counting it
+        // made jb's card say 14 minutes after one line (5 Dec 2026).
+        let began = 0;
         for (let i = 0; i < lines.length; i += 1) {
-          const each = i ? (performance.now() - began) / 1000 / i : 0;
-          if (each) measuredSecondsALine = each;
+          const each = i > 1 ? (performance.now() - began) / 1000 / (i - 1) : 0;
+          if (each) rememberSecondsALine(each);
           if (cancelled) throw new Error('cancelled');
-          say(`Making the voice… ${i + 1} of ${lines.length}${each ? `, about ${clock(each * (lines.length - i))} left` : ''}`
+          const left = each ? `, about ${clock(each * (lines.length - i))} left`
+            : i === 1 ? ', working out the time left' : ', starting the voice up';
+          say(`Making the voice… ${i + 1} of ${lines.length}${left}`
             + '. CANCEL stops it; nothing is spent until filming starts.');
           clips.set(lines[i], await voiceEngine.say(lines[i]));
+          if (i === 0) began = performance.now();
         }
       } catch (error) {
         busy = false;
