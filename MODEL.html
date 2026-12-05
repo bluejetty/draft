@@ -387,6 +387,16 @@
         <input type="file" id="notes-open-file" accept=".txt,text/plain" data-notes-open-file hidden>
         <button class="np-clear" type="button" data-notes-clear
           title="Clear this page of the notes">CLEAR</button></div>
+      <!-- HOUSE TEXT (jb, 4 Dec 2026): the house written out as plain text
+           on a NOTES page, and a page of that text built back into a house
+           (house-text.js, model/30-house-text.js). A text with mistakes
+           builds nothing and lists them here. -->
+      <div class="np-foot-row" data-house-text-row>
+        <button class="np-clear" type="button" data-house-text-write
+          title="Write the house on the sheet onto a NOTES page as text: outline, type, heights, roof, doors and windows">HOUSE TO TEXT</button>
+        <button class="np-clear" type="button" data-house-text-build
+          title="Build a new house from the ROUGH-DRAFTER HOUSE text on this NOTES page">BUILD FROM TEXT</button></div>
+      <div class="np-house-errors" data-house-text-errors role="alert" hidden></div>
       <div class="np-foot-row np-pages" role="tablist" aria-label="Notes pages">
         <button class="np-page" type="button" data-notes-page="1" title="Page 1">1</button>
         <button class="np-page" type="button" data-notes-page="2" title="Page 2">2</button>
@@ -1646,6 +1656,7 @@
 <script src="./hologram.js"></script>
 <script src="./calc-engine.js"></script>
 <script src="./turtle-path.js"></script>
+<script src="./house-text.js"></script>
 
 <!-- THE PAGE'S SCRIPT, in parts (stage 2 of the split): model/*.js, in
      order. They share one scope, as the one script did. -->
@@ -1678,6 +1689,7 @@
 <script src="./model/27-pony-walls.js"></script>
 <script src="./model/28-window-wells.js"></script>
 <script src="./model/29-deck-skirt.js"></script>
+<script src="./model/30-house-text.js"></script>
 <!-- THE CLOCK MOVED INTO THE BAR (27 Sep). It was mounted from here, into
      shell-bars.js's foot lane, for as long as MODEL was the only page with a
      corner to put it in -- and the comment that stood here said so: "the day a

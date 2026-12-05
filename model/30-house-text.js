@@ -1,0 +1,224 @@
+// MODEL.html's page script, part 30: HOUSE TEXT on the NOTES pad.
+//
+// jb, 4 Dec 2026: "a text file description (with the dimensions in the text)
+// that outlines how to build the house ... drop into the NOTEPAD area and get
+// the program to build the house based on the text file" -- "like a text file
+// description of the house that we could copy and recreate the house".
+//
+// Two keys at the foot of the NOTES pad:
+//   HOUSE TO TEXT    writes the open house onto a NOTES page (an empty one,
+//                    or the one showing when it is empty).
+//   BUILD FROM TEXT  reads the page showing. Every line is checked first; a
+//                    text with a mistake builds nothing and lists each one
+//                    by line under the pad. A clean text starts a NEW
+//                    drawing (NEW's own save question first), sets the
+//                    PROJECT numbers, walks the outline as a TURTLE HOUSE --
+//                    which builds the autohouse on the close, as it always
+//                    has -- then sets the gables and puts the doors and
+//                    windows where the text says.
+//
+// house-text.js holds the text's rules (pure, proto/house-text-harness.js).
+// Loaded after part 29 and sharing the page's scope: drawing, newDrawing,
+// restorePickFromFile, turtlePages, turtleDraw, editRoofs, sayOnStrip ...
+
+(() => {
+  const HT = () => window.DraftHouseText;
+  const saveBtn = document.querySelector('[data-house-text-write]');
+  const buildBtn = document.querySelector('[data-house-text-build]');
+  const errorBox = document.querySelector('[data-house-text-errors]');
+  if (!saveBtn || !buildBtn || !errorBox) return;
+
+  const showErrors = list => {
+    errorBox.textContent = '';
+    if (!list || !list.length) { errorBox.hidden = true; return; }
+    const head = document.createElement('div');
+    head.className = 'np-house-errors-head';
+    head.textContent = `BUILD FROM TEXT: ${list.length} MISTAKE${list.length === 1 ? '' : 'S'}, NOTHING BUILT`;
+    errorBox.append(head);
+    list.slice(0, 12).forEach(e => {
+      const row = document.createElement('div');
+      row.dataset.houseTextError = String(e.line || 0);
+      row.textContent = e.line ? `LINE ${e.line}: ${e.why}` : e.why;
+      errorBox.append(row);
+    });
+    if (list.length > 12) {
+      const more = document.createElement('div');
+      more.textContent = `... and ${list.length - 12} more`;
+      errorBox.append(more);
+    }
+    errorBox.hidden = false;
+  };
+
+  // ── HOUSE TO TEXT ──────────────────────────────────────────────────────
+  // ONTO THE PAGE SHOWING IF IT IS EMPTY, else the first empty page; with all
+  // five written it asks before writing over the one showing.
+  saveBtn.addEventListener('click', () => {
+    showErrors(null);
+    if (!drawing) return;
+    const read = HT().fromDrawing(drawing);
+    if (!read.ok) { sayOnStrip(`HOUSE TO TEXT: ${read.why}`); return; }
+    const text = HT().write(read.house);
+    let page = notesPages[notesPage] ? notesPages.findIndex(t => !t) : notesPage;
+    if (page < 0) {
+      if (!window.confirm(`All five NOTES pages have writing on them. Write the house over page ${notesPage + 1}?`)) return;
+      page = notesPage;
+    }
+    notesPages[page] = text.slice(0, NOTES_MAX);
+    notesTurnTo(page);
+    notesChanged();
+    syncPageKeys();
+    const left = read.house.notWritten.length ? ` Not in the text yet: ${read.house.notWritten.join(', ')}.` : '';
+    sayOnStrip(`HOUSE TO TEXT: written on NOTES page ${page + 1}.${left}`);
+  });
+
+  // ── BUILD FROM TEXT ────────────────────────────────────────────────────
+  const MAIN_FL = 3, UPPER_FL = 5;
+  const HTG = () => window.DraftGeometry2D;
+  // THE WALL ON THIS FLOOR THAT HOLDS THIS POINT OF AN OUTLINE WALL, and how
+  // far along it the point is.
+  const hostAt = (levelId, leg, p, widthFt) => {
+    const dx = leg.to.x - leg.from.x, dz = leg.to.z - leg.from.z;
+    const len = Math.hypot(dx, dz);
+    let best = null;
+    (drawing.walls || []).forEach(wall => {
+      if (Number(wall.levelId) !== levelId || (wall.view || 'plan') !== 'plan' || !wall.start || !wall.end) return;
+      const wx = wall.end.x - wall.start.x, wz = wall.end.z - wall.start.z;
+      const wl = Math.hypot(wx, wz);
+      if (!(wl > 1e-6) || Math.abs(wx * dz - wz * dx) / (wl * len) > 1e-3) return;
+      const t = ((p.x - wall.start.x) * wx + (p.z - wall.start.z) * wz) / wl;
+      const off = Math.abs((p.x - wall.start.x) * wz - (p.z - wall.start.z) * wx) / wl;
+      if (off > 0.25 || t - widthFt / 2 < -1e-6 || t + widthFt / 2 > wl + 1e-6) return;
+      if (!best || off < best.off) best = { wall, offset: t, off };
+    });
+    return best;
+  };
+  const placeOpenings = (house, legs) => {
+    if (house.doors == null && house.windows == null) return [];
+    // THE AUTOHOUSE'S OWN COME OFF the outside walls the text speaks for, so
+    // the text's are the only ones there.
+    const onOutside = new Set((drawing.walls || []).filter(w => (Number(w.levelId) === MAIN_FL || Number(w.levelId) === UPPER_FL)
+      && w.start && w.end && HT().onOutline(legs, w.start) && HT().onOutline(legs, w.end)).map(w => String(w.id)));
+    drawing.fenestrations = (drawing.fenestrations || []).filter(f => f.garage === true || !onOutside.has(String(f.wallId)));
+    const missed = [];
+    const put = (o, type) => {
+      const leg = legs[o.wall - 1];
+      const len = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
+      const u = o.atFt / len;
+      const p = { x: leg.from.x + (leg.to.x - leg.from.x) * u, z: leg.from.z + (leg.to.z - leg.from.z) * u };
+      const host = hostAt(o.level, leg, p, o.widthFt);
+      if (!host) { missed.push(o.line); return; }
+      const sill = type === 'door' ? 0 : o.sillFt;
+      drawing.fenestrations.push({
+        id: newDrawingItemId('fenestration'),
+        wallId: host.wall.id,
+        levelId: o.level,
+        view: host.wall.view || 'plan',
+        type,
+        layer: type === 'door' ? 'A-DOOR' : 'A-GLAZ',
+        offset: host.offset,
+        width: o.widthFt,
+        sillHeight: sill,
+        headHeight: sill + o.heightFt,
+        casement: type === 'window' ? (o.casement || 'single') : null,
+        garage: false,
+        ...(type === 'door' ? { doorType: o.kind === 'int' ? 'int' : 'ext', doorStyle: 'single' } : {}),
+        auto: false,
+      });
+    };
+    (house.doors || []).forEach(o => put(o, 'door'));
+    (house.windows || []).forEach(o => put(o, 'window'));
+    return missed;
+  };
+  // GABLE ON the walls the text names, a hip on every other: the ROOF panel's
+  // own EDGE row change (model/15), edge by edge over the outline walls.
+  const setGables = (house, legs) => {
+    if (!Array.isArray(house.roof.gables)) return [];
+    const want = new Set(house.roof.gables);
+    const found = new Set();
+    HT().houseRoofsOf(drawing).forEach(roof => {
+      const n = roof.points.length;
+      const now = roof.points.map((_, i) => roofEdgeKind(roof.edges?.[i]));
+      const kinds = roof.points.map((p, i) => {
+        const k = now[i];
+        if (k !== 'gable' && k !== 'eave') return k;
+        const over = HT().roofEdgeOver(legs, p, roof.points[(i + 1) % n]);
+        if (!over) return k;
+        if (want.has(over.wall)) { found.add(over.wall); return 'gable'; }
+        return 'eave';
+      });
+      if (kinds.every((k, i) => k === now[i])) return;
+      editRoofs([roof], r => {
+        r.edges = HTG() && HTG().gableJogKinds ? HTG().gableJogKinds(r.points, kinds) : kinds;
+        r.follows = 'none';
+        kinds.forEach((k, i) => { if (k === 'gable' && now[i] !== 'gable') setRoofGableOpen(r, i, false); });
+        return null;
+      });
+    });
+    return [...want].filter(k => !found.has(k));
+  };
+  const relayAutoDims = levels => levels.forEach(id => {
+    if ((drawing.dimensions || []).some(d => d.auto === true && Number(d.levelId) === id)) regenerateAutoDims(id, 'plan');
+  });
+
+  const raise = parsed => {
+    const house = parsed.house;
+    // THE TYPE ON THE FILE IS THE ORDER (model/04 restorePickFromFile), so
+    // the walk below is the whole order, as a TURTLE HOUSE walk always is.
+    // A pick left in hand by the last build is let go first, or the file's
+    // type would not be read (restorePickFromFile keeps a pick in hand).
+    chosenEntryId = null;
+    chosenSizeId = null;
+    if (!restorePickFromFile()) {
+      sayOnStrip('BUILD FROM TEXT: the type could not be picked for this house, nothing built.');
+      return;
+    }
+    // THE FRONT FACES WHERE THE TEXT SAYS: the plan's turn is the
+    // autohouse's front (model/07 builtFrontDown). Nothing is drawn yet, so
+    // the turn is only the drawing's word for it.
+    drawing.planTurn = HT().turnOfFront(house.front);
+    // ONTO A TURTLE PAGE WITH NOTHING ON IT, so a table in hand is kept.
+    const free = turtlePages.findIndex(p => !p.record && !p.rows.length);
+    if (free >= 0 && free !== turtlePage) turtleTurnTo(free);
+    turtleSetCur({ rows: HT().turtleRows(house), kind: 'house', record: null });
+    turtleKeep();
+    turtleRender();
+    turtleDraw({ x: 0, z: 0 });
+    const built = (drawing.walls || []).some(w => Number(w.levelId) === MAIN_FL);
+    if (!built) return;
+    const legs = parsed.walk.legs.map(leg => ({ from: leg.from, to: leg.to }));
+    const noGable = setGables(house, legs);
+    const missed = placeOpenings(house, legs);
+    relayAutoDims(house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL]);
+    markDirty();
+    paint();
+    const said = [`BUILD FROM TEXT: ${house.name || 'the house'} built.`];
+    if (noGable.length) said.push(`No roof edge over wall ${noGable.join(', ')} to make a gable.`);
+    if (missed.length) said.push(`No wall to take the opening on line ${missed.join(', ')}.`);
+    sayOnStrip(said.join(' '));
+  };
+
+  buildBtn.addEventListener('click', () => {
+    const parsed = HT().parse(notesPages[notesPage] || '');
+    showErrors(parsed.ok ? null : parsed.errors);
+    if (!parsed.ok) {
+      sayOnStrip(`BUILD FROM TEXT: ${parsed.errors.length} mistake${parsed.errors.length === 1 ? '' : 's'} in the text, nothing built. The list is under the pad.`);
+      return;
+    }
+    // A NEW DRAWING, NEW's own question first when there is a drawing to
+    // lose: the house on the sheet is not built over. The text just typed
+    // is no reason to ask -- the pad keeps its pages through NEW.
+    newDrawing({ keep: HT().projectKeep(parsed.house), then: () => raise(parsed), ask: drawingHasWork() });
+  });
+
+  // ON THE NOTES TAB ONLY, as CLEAR is: CALC and TURTLE have their own pages.
+  const sync = () => {
+    const notes = padShowing === 'notes';
+    saveBtn.hidden = !notes;
+    buildBtn.hidden = !notes;
+    if (!notes) errorBox.hidden = true;
+  };
+  document.querySelectorAll('[data-pad-tab]').forEach(b => b.addEventListener('click', sync));
+  sync();
+
+  window.ModelHouseText = Object.freeze({ showErrors });
+})();

@@ -1,0 +1,218 @@
+// HOUSE TEXT on the NOTES pad (jb, 4 Dec 2026: "a text file description
+// (with the dimensions in the text) that outlines how to build the house ...
+// drop into the NOTEPAD area and get the program to build the house based on
+// the text file" -- "like a text file description of the house that we could
+// copy and recreate the house"). The text's rules are proved in
+// proto/house-text-harness.js; these press the two keys on MODEL.html.
+const { test, expect } = require('@playwright/test');
+const h = require('./helpers');
+
+const BUCKET = 'model-drawing';
+const empty = (extra = {}) => ({
+  version: 1, planTurn: 0,
+  levels: [{ id: 8, name: 'SITE', elev: 0 }, { id: 7, name: 'ROOF', elev: 0 },
+    { id: 5, name: '2ND FL', elev: 9 }, { id: 3, name: 'MAIN FL', elev: 0 },
+    { id: 1, name: 'FOUNDATION', elev: -8 }],
+  activeLevelIdx: 3,
+  walls: [], lines: [], floors: [], roofs: [], fenestrations: [], dimensions: [],
+  outlines: [], shapes: [], surfaceOpenings: [], stairs: [], notes: [],
+  roomTags: [], columns: [], beams: [], boneyardOutlines: [],
+  groups: [], levelLocks: [], underlays: [],
+  ...extra,
+});
+
+async function open(page, f = empty()) {
+  await h.openModel(page, { webgl: false });
+  await page.evaluate(async ({ bucket, f }) => {
+    localStorage.removeItem('draft.turtle');
+    localStorage.removeItem('draft.notepad');
+    localStorage.removeItem('draft.notepad.pages');
+    localStorage.removeItem('draft.notepad.page');
+    await window.SharedFileStore.saveSharedFile(
+      new File([JSON.stringify(f)], 'drawing.json', { type: 'application/json' }), bucket);
+  }, { bucket: BUCKET, f });
+  await page.goto('/MODEL.html');
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+}
+async function openNotes(page) {
+  const tab = page.locator('#notes-tab');
+  if (await tab.getAttribute('aria-expanded') !== 'true') await tab.click();
+  await page.locator('[data-pad-tab="notes"]').click();
+  await expect(page.locator('[data-notes-text]')).toBeVisible();
+}
+const strip = page => page.locator('#strip-message');
+const errors = page => page.locator('[data-house-text-errors]');
+
+const BUNGALOW = `ROUGH-DRAFTER HOUSE
+NAME     SMITH BUNGALOW
+TYPE     BUNGALOW
+GARAGE   NONE
+FRONT    E
+OUTLINE  (outside face of wall, start at front right corner)
+ 1  S  40'-0"
+ 2  W  28'-0"
+ 3  N  40'-0"
+ 4  E  28'-0"
+
+HEIGHTS
+MAIN FL WALLS      9'-1 1/8"
+FOUNDATION WALLS   8'-0"
+
+ROOF
+PITCH 6/12
+OVERHANG 1'-6"
+GABLE ON 2 4
+
+DOORS
+EXT 36" X 80"   WALL 1  AT 20'-0"
+
+WINDOWS
+48" X 48"  WALL 1  AT 8'-0"   SILL 3'-6"
+36" X 48"  WALL 3  AT 12'-0"  SILL 3'-6"  DOUBLE
+`;
+
+async function buildFromText(page, text) {
+  await openNotes(page);
+  await page.locator('[data-notes-text]').fill(text);
+  await page.locator('[data-house-text-build]').click();
+}
+const round = n => Math.round(n * 1000) / 1000;
+
+test('BUILD FROM TEXT builds the house the text says: outline, heights, roof gables, the door and the windows where they are written', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, BUNGALOW);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: SMITH BUNGALOW built', { timeout: 10000 });
+  await expect(errors(page)).toBeHidden();
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  expect(d.buildType).toBe('bungalow');
+  expect(d.projectInfo?.name).toBe('SMITH BUNGALOW');
+  // THE OUTLINE IS THE WALK, north up: the 40 ft front runs S down the
+  // E1 side, x = 0, and the house is 28 deep. FRONT E is the plan's turn 3.
+  expect(d.planTurn).toBe(3);
+  const house = d.outlines.find(o => Number(o.levelId) === 3 && !o.garage && !o.site);
+  const xs = house.points.map(p => p.x), zs = house.points.map(p => p.z);
+  expect([Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]).toEqual([-28, 0, 0, 40]);
+  // THE HEIGHTS went in as the PROJECT numbers the build reads.
+  expect(round(d.levelAssemblies[3].wallHeightFt)).toBe(round(109.125 / 12));
+  const main = d.walls.filter(w => Number(w.levelId) === 3);
+  expect(main.length).toBeGreaterThanOrEqual(4);
+  expect(main.every(w => Math.abs((w.topHeight - (w.baseHeight || 0)) - 109.125 / 12) < 0.01)).toBe(true);
+  expect(d.walls.filter(w => Number(w.levelId) === 1).length, 'a foundation under it').toBeGreaterThan(0);
+  // THE ROOF: gables over the two 28 ft ends, eaves front and back.
+  const roof = d.roofs.find(r => Number(r.levelId) === 7 && !r.garage);
+  expect(roof.pitch).toBe(6);
+  const gableSides = roof.points.map((p, i) => [p, roof.points[(i + 1) % roof.points.length], roof.edges[i]])
+    .filter(([, , k]) => k === 'gable').map(([a, b]) => Math.abs(a.z - b.z) < 1e-6 ? 'end' : 'side');
+  expect(gableSides).toEqual(['end', 'end']);
+  // THE OPENINGS: the text's three and none of the autohouse's own.
+  const at = f => {
+    const w = d.walls.find(x => x.id === f.wallId);
+    const dx = w.end.x - w.start.x, dz = w.end.z - w.start.z, l = Math.hypot(dx, dz);
+    return [round(w.start.x + dx / l * f.offset), round(w.start.z + dz / l * f.offset)];
+  };
+  const doors = d.fenestrations.filter(f => f.type === 'door');
+  const windows = d.fenestrations.filter(f => f.type === 'window');
+  expect(doors.length).toBe(1);
+  expect(windows.length).toBe(2);
+  // The door 20 ft along the front from the front right corner (0, 0),
+  // on the wall the autohouse calls its front (E1's side).
+  expect(at(doors[0])).toEqual([0, 20]);
+  expect([doors[0].width, round(doors[0].headHeight), doors[0].doorType]).toEqual([3, round(80 / 12), 'ext']);
+  const front = windows.find(f => at(f)[0] === 0);
+  const back = windows.find(f => at(f)[0] === -28);
+  expect(at(front)).toEqual([0, 8]);
+  expect([front.width, front.sillHeight, front.headHeight]).toEqual([4, 3.5, 7.5]);
+  // Wall 3 runs N along the back from (-28, 40): 12 ft along.
+  expect(at(back)).toEqual([-28, 28]);
+  expect(back.casement).toBe('double');
+});
+
+test('HOUSE TO TEXT writes the house back onto an empty NOTES page, and that text reads as the same house', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, BUNGALOW);
+  await expect(strip(page)).toContainText('built', { timeout: 10000 });
+  await page.locator('[data-house-text-write]').click();
+  await expect(strip(page)).toContainText('HOUSE TO TEXT: written on NOTES page 2');
+  const text = await page.locator('[data-notes-text]').inputValue();
+  expect(text.startsWith('ROUGH-DRAFTER HOUSE')).toBe(true);
+  for (const line of ['TYPE      BUNGALOW', 'FRONT     E', 'S         40\'-0"', 'W         28\'-0"', 'MAIN FL WALLS      9\'-1 1/8"',
+    'PITCH          6/12', 'OVERHANG       1\'-6"', 'GABLE ON       2 4',
+    'EXT  36" X 80"  WALL 1  AT 20\'-0"', '48" X 48"  WALL 1  AT 8\'-0"  SILL 3\'-6"',
+    '36" X 48"  WALL 3  AT 12\'-0"  SILL 3\'-6"  DOUBLE']) {
+    expect(text, line).toContain(line);
+  }
+  // THE ROUND TRIP: the written text, built again, is the same house.
+  const before = await page.evaluate(() => DraftHouseText.fromDrawing(drawing).house);
+  await page.locator('[data-house-text-build]').click();
+  // NEW's own question first: there is a house on the sheet to lose.
+  const guard = page.locator('#file-guard');
+  await expect(guard).toContainText('NEW clears this drawing');
+  await guard.getByRole('button', { name: 'Discard' }).click();
+  await expect(strip(page)).toContainText('built', { timeout: 10000 });
+  const after = await page.evaluate(() => DraftHouseText.fromDrawing(drawing).house);
+  expect(after.outline).toEqual(before.outline);
+  expect(after.roof).toEqual(before.roof);
+  expect(after.doors).toEqual(before.doors);
+  expect(after.windows).toEqual(before.windows);
+  expect(after.heights).toEqual(before.heights);
+});
+
+test('a text with mistakes builds nothing and lists each mistake by its line under the pad', async ({ page }) => {
+  await open(page);
+  const bad = BUNGALOW.replace(' 4  E  28\'-0"', ' 4  E  27\'-0"').replace('WALL 3', 'WALL 9').replace('PITCH 6/12', 'PITCH steep');
+  await buildFromText(page, bad);
+  await expect(errors(page)).toBeVisible();
+  await expect(errors(page)).toContainText('NOTHING BUILT');
+  await expect(errors(page)).toContainText('LINE 10: the OUTLINE does not come back to its start -- it is open by 1\'-0"');
+  await expect(errors(page)).toContainText('LINE 17: PITCH is rise in 12');
+  await expect(errors(page)).toContainText('LINE 26: there is no wall 9');
+  await expect(strip(page)).toContainText('nothing built');
+  expect(await page.evaluate(() => (drawing.walls || []).length)).toBe(0);
+  // Put right, the list goes and the house goes up.
+  await buildFromText(page, BUNGALOW);
+  await expect(errors(page)).toBeHidden();
+  await expect(strip(page)).toContainText('built', { timeout: 10000 });
+});
+
+test('the two keys sit on the NOTES tab only, as CLEAR does', async ({ page }) => {
+  await open(page);
+  await openNotes(page);
+  await expect(page.locator('[data-house-text-write]')).toBeVisible();
+  await expect(page.locator('[data-house-text-build]')).toBeVisible();
+  await page.locator('[data-pad-tab="calc"]').click();
+  await expect(page.locator('[data-house-text-write]')).toBeHidden();
+  await expect(page.locator('[data-house-text-build]')).toBeHidden();
+  await page.locator('[data-pad-tab="notes"]').click();
+  await expect(page.locator('[data-house-text-build]')).toBeVisible();
+});
+
+test('a 2 STOREY from text: the 2ND FL walls at their height and its windows on the 2ND FL', async ({ page }) => {
+  await open(page);
+  const text = BUNGALOW.replace('TYPE     BUNGALOW', 'TYPE     2 STOREY').replace('SMITH BUNGALOW', 'JONES 2 STOREY')
+    .replace('MAIN FL WALLS      9\'-1 1/8"', 'MAIN FL WALLS      9\'-1 1/8"\n2ND FL WALLS       8\'-1 1/8"')
+    .replace('WINDOWS\n', 'WINDOWS\n2ND FL  36" X 48"  WALL 1  AT 30\'-0"  SILL 3\'-0"\n');
+  await buildFromText(page, text);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: JONES 2 STOREY built', { timeout: 10000 });
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  expect(d.buildType).toBe('twoStorey');
+  const upper = d.walls.filter(w => Number(w.levelId) === 5);
+  expect(upper.length).toBeGreaterThanOrEqual(4);
+  expect(round(d.levelAssemblies[5].wallHeightFt)).toBe(round(97.125 / 12));
+  const up = d.fenestrations.filter(f => Number(f.levelId) === 5);
+  expect(up.length, 'only the text\'s one window upstairs').toBe(1);
+  const w = d.walls.find(x => x.id === up[0].wallId);
+  const dx = w.end.x - w.start.x, dz = w.end.z - w.start.z, l = Math.hypot(dx, dz);
+  expect([round(w.start.x + dx / l * up[0].offset), round(w.start.z + dz / l * up[0].offset)]).toEqual([0, 30]);
+  // AND IT WRITES BACK THE SAME.
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  expect(back).toContain('2ND FL  36" X 48"  WALL 1  AT 30\'-0"  SILL 3\'-0"');
+  expect(back).toContain('2ND FL WALLS       8\'-1 1/8"');
+});
+
+test('a text with no DOORS or WINDOWS keeps the autohouse\'s own, and its front door is on wall 1, the front', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, BUNGALOW.replace(/DOORS[\s\S]*$/, ''));
+  await expect(strip(page)).toContainText('built', { timeout: 10000 });
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  expect(back).toMatch(/\nEXT  36" X 80"  WALL 1  AT /);
+});
