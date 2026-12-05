@@ -1055,7 +1055,10 @@
   // HERE. When context walls arrive, this follows them with no edit, which is
   // the reason it reads walls() rather than repeating the filter.
   const fixtures = () => {
-    const shown = new Set(walls().map(w => w.id));
+    // AND ON THE BASEMENT PLAN, the pieces standing on the FOUNDATION walls it
+    // draws under its own (jb, 4 Dec 2026: the DRAWERS let go against the
+    // concrete stood "ON NO WALL") -- a basement's cabinets run along them.
+    const shown = new Set(walls().concat(basementGhostWalls()).map(w => w.id));
     return (drawing?.fixtures || [])
       // A FIXTURE KEPT WHEN ITS WALL WENT (`host`), or an island pulled free
       // of its wall, shows on its own level's FLOOR PLAN only -- not on the

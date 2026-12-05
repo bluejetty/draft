@@ -339,7 +339,10 @@ if (!window.DraftPlanComposition) {
     // because its own view said something else, and one on a wall that is not
     // drawn appeared because its view happened to match.
     if (env.fixtureEnv) {
-      const wallById = new Map(walls.map(wall => [wall.id, wall]));
+      // `fixtureHosts`: the caller's walls a fixture may stand on, where they
+      // are more than the drawn ones (the BASEMENT plan's foundation walls,
+      // layout-plan.js). Absent, the drawn walls.
+      const wallById = new Map((Array.isArray(env.fixtureHosts) ? env.fixtureHosts : walls).map(wall => [wall.id, wall]));
       const drawn = list(env.fixtures)
         .filter(fixture => fixture.levelId === levelId
           // A FREE PIECE (no wall, `host`) is a FLOOR PLAN piece: not on the

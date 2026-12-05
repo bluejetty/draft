@@ -6169,7 +6169,7 @@
     const box = document.createElement('div');
     const hostLen = f => {
       if (f.wallId == null) return Infinity;
-      const host = walls().find(w => String(w.id) === String(f.wallId));
+      const host = fixtureWallsHere().find(w => String(w.id) === String(f.wallId));
       const frame = host && FG?.wallFrame(host);
       return frame ? frame.len : Infinity;
     };
@@ -6351,7 +6351,7 @@
         if (FG.islandSinkSlide && items.every(f => FG.islandSinkOf(f))) {
           const sinkSpot = (f, id) => {
             if (id === 'centre') return FG.islandSinkSlide(fixtures(), f, 0, 0);
-            const geo = FG.fixtureGeometry(walls(), f);
+            const geo = FG.fixtureGeometry(fixtureWallsHere(), f);
             const lowIsLeft = FG.islandReach(f, geo).leftIsLow;
             return FG.islandSinkSlide(fixtures(), f, ((id === 'left') === lowIsLeft ? -1 : 1) * 1e3, 0);
           };

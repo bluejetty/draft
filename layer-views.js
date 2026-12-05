@@ -81,7 +81,11 @@ if (!window.DraftLayerViews) {
       Object.freeze({ id:'e-power', label:'ELECTRIC', contents: Object.freeze(['E-POWER', 'A-WALL-EXT', 'A-WALL-INT', 'A-DIMS-OVR', 'A-DIMS-EXT', 'A-DIMS-FENS', 'A-DIMS-HAND', 'A-ANNO-NOTE', 'draft']) }),
       // THE BASEMENT PLAN IS DIMENSIONED TOO (Movie, 12 Oct: dimensions on
       // every plan but the electric one).
-      Object.freeze({ id:'plan', label:'BASEMENT (WALLS)', contents: Object.freeze(['A-WALL-EXT', 'A-WALL-INT', 'A-DOOR', 'A-GLAZ', 'SHAPE', 'ROOM-IDS-AREA', 'A-DIMS-OVR', 'A-DIMS-EXT', 'A-DIMS-INT', 'A-DIMS-FENS', 'A-DIMS-WIN', 'A-DIMS-DOOR', 'A-DIMS-HAND', 'A-ANNO-NOTE', 'draft']) }),
+      // A-FIXT JOINS IT (jb, 4 Dec 2026: "the kitchen cabinets sink ref.
+      // etc. aren't showing in basement", "also show WC stuff"): a basement
+      // kitchen or washroom printed as empty rooms while no list here named
+      // the fixtures' layer, as the main floor plan's did until 1 Oct.
+      Object.freeze({ id:'plan', label:'BASEMENT (WALLS)', contents: Object.freeze(['A-WALL-EXT', 'A-WALL-INT', 'A-DOOR', 'A-GLAZ', 'SHAPE', 'A-FIXT', 'ROOM-IDS-AREA', 'A-DIMS-OVR', 'A-DIMS-EXT', 'A-DIMS-INT', 'A-DIMS-FENS', 'A-DIMS-WIN', 'A-DIMS-DOOR', 'A-DIMS-HAND', 'A-ANNO-NOTE', 'draft']) }),
       Object.freeze({ id:'foundation', label:'FOUNDATION', contents: Object.freeze(['S-FDN', 'S-COL-FOOTING', 'S-FOOTING', 'S-BEAM', 'S-SLAB', 'SHAPE', 'A-DIMS-OVR', 'A-DIMS-EXT', 'A-DIMS-COLS', 'A-DIMS-HAND', 'A-ANNO-NOTE', 'draft']) }),
     ]),
   });
