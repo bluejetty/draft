@@ -2445,6 +2445,25 @@
         // A PRESS ON WHAT IS ALREADY IN HAND, let go where it was, IS THE
         // CLICK AGAIN: it takes the next thing under it (pickUnder).
         const rect = canvas.getBoundingClientRect();
+        // A DIMENSION CLICKED AGAIN TAKES ITS WHOLE LINE (jb, 5 Dec 2026:
+        // "1 click is one peice / 2 clicks whole thing / on the same peice",
+        // and "if they select a 2nd peice on the line switch to the 2nd
+        // peice (not whole line unless they click same peice twice in a
+        // row"). dimRowPick says what this click does to a dimension in hand;
+        // null leaves it to the click again below.
+        if (md.kind === 'dimrow' || md.kind === 'dimtext') {
+          const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+          const next = dimRowPick(hitAt(toWorld(sx, sy)), sx, sy);
+          if (next) {
+            moveDrag = null;
+            if (canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+            setSelection(next.pick);
+            sayOnStrip(next.says);
+            showSelectionProps();
+            paint();
+            return;
+          }
+        }
         // A HANDLE TAPPED FIRST KEEPS ITS WALL, as it always did: only a press
         // again on the same spot steps off a corner handle.
         const under = pickUnder(e.clientX - rect.left, e.clientY - rect.top);
