@@ -70,17 +70,27 @@ test('an eave edge: OBJ/PROP EAVE WALL/BEAM, OFF to start; ON stands a band on t
   const ends = await page.evaluate(() => gableWallBands().filter(b => b.roof.id === 'roof-64' && !b.eave)
     .map(b => [b.a, b.b].map(p => Math.round(p.x * 1000) / 1000)).flat());
   expect(Math.max(...ends)).toBeCloseTo(0.5, 6);
-  // BOTTOM HEIGHT and THICKNESS.
-  const bottom = page.locator('[data-prop-field^="bottom height"]');
+  // BOTTOM, inches off the bottom of the fascia ("if i go -12" it would
+  // drop -12" from bottom of fascia"), and THICKNESS.
+  const bottom = page.locator('[data-roof-field^="bottom (from bottom of fascia"]');
   await expect(bottom).toHaveAttribute('placeholder', 'AT THE PLATE');
-  await bottom.fill('7-6');
+  const fascia = await page.evaluate(() => roofFasciaBottomFt(drawing.roofs.find(r => r.id === 'roof-64'), 2));
+  await bottom.fill('-12');
   await bottom.press('Enter');
   await page.waitForTimeout(150);
   const thick = page.locator('[data-roof-field="thickness, in"]');
   await thick.fill('12');
   await thick.press('Enter');
   await page.waitForTimeout(150);
-  expect((await porch(page)).edgeGableWall[2]).toEqual({ on: true, back: 1.5, bottom: 7.5, thick: 12 });
+  const got = (await porch(page)).edgeGableWall[2];
+  expect(got.bottom).toBeCloseTo(fascia - 1, 5);
+  expect({ ...got, bottom: null }).toEqual({ on: true, back: 1.5, bottom: null, thick: 12 });
+  await expect(page.locator('[data-roof-field^="bottom (from bottom of fascia"]')).toHaveValue('-12');
+  // A foot is a foot: -1' reads the same.
+  await page.locator('[data-roof-field^="bottom (from bottom of fascia"]').fill("-1'-6");
+  await page.locator('[data-roof-field^="bottom (from bottom of fascia"]').press('Enter');
+  await page.waitForTimeout(150);
+  expect((await porch(page)).edgeGableWall[2].bottom).toBeCloseTo(fascia - 1.5, 5);
   // OFF again: no band.
   await page.locator('[data-prop-row="eave wall/beam"] [data-prop-value="off"]').click();
   await page.waitForTimeout(150);
@@ -146,4 +156,91 @@ test('3D: an EAVE WALL/BEAM stands under the eave from its bottom up to the roof
   expect(got[0]).toEqual([]);
   expect(got[1].length).toBeGreaterThan(0);
   expect(Math.min(...got[1])).toBeCloseTo(7.5, 3);
+});
+
+test('jb\'s porch on MAIN FL: 0" is the bottom of the fascia; a side elevation shows the wall end on; a bottom far under the floor is refused', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  const { at } = await open(page, PORCH());
+  await page.mouse.click(...at(0.5, -6.5));
+  await page.waitForTimeout(150);
+  await page.locator('[data-prop-row="sits on"] [data-prop-value]').filter({ hasText: 'MAIN' }).first().click();
+  await page.waitForTimeout(150);
+  const plate = await page.evaluate(() => roofPlateElevFt(drawing.roofs.find(r => r.id === 'roof-64')));
+  // Flush eave, 12" fascia: the board hangs 12" from the eave, which is the
+  // 5 1/2" heel over the plate -- its bottom 6 1/2" under the plate.
+  const fascia = await page.evaluate(() => roofFasciaBottomFt(drawing.roofs.find(r => r.id === 'roof-64'), 2));
+  expect(fascia).toBeCloseTo(plate - 6.5 / 12, 6);
+  await page.mouse.click(...at(1.98, -6.5));
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { roofEdgeIdx = 2; renderObjProp(); });
+  await page.locator('[data-prop-row="eave wall/beam"] [data-prop-value="on"]').click();
+  await page.waitForTimeout(150);
+  const bottom = page.locator('[data-roof-field^="bottom (from bottom of fascia"]');
+  // A foot typed as feet: -1' is -12".
+  await bottom.fill("-1'");
+  await bottom.press('Enter');
+  await page.waitForTimeout(150);
+  expect((await porch(page)).edgeGableWall[2].bottom).toBeCloseTo(fascia - 1, 6);
+  // -12'-0" (jb's old -12 in feet) stands it far under the floor: refused.
+  await bottom.fill("-12'");
+  await bottom.press('Enter');
+  await page.waitForTimeout(150);
+  await expect(page.locator('#strip-message')).toContainText('no lower than 4\'-0"');
+  expect((await porch(page)).edgeGableWall[2].bottom).toBeCloseTo(fascia - 1, 6);
+  // E1 looks at the porch's end (z = 0): the wall shows there, end on.
+  await page.locator('[data-seat="E1"]').click();
+  await page.waitForTimeout(800);
+  expect(errors).toEqual([]);
+});
+
+test('SHIFT + click picks several walls; OBJ / PROP sets them all, one UNDO', async ({ page }) => {
+  // jb, 4 Dec 2026: "can we allow the user to select mulplt gables by
+  // holding the SHIFT key while selevtin".
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  const { at } = await open(page, PORCH([null, null, { on: true }, null]));
+  // The front EAVE WALL/BEAM, then the two end gables with SHIFT.
+  await page.mouse.click(...at(1.8, -6.5));
+  await page.waitForTimeout(120);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...at(0.5, -12.85));
+  await page.mouse.click(...at(0.5, -0.15));
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(150);
+  await expect(page.locator('[data-wall-picks]')).toHaveText('3 WALLS PICKED');
+  const picks = await page.evaluate(() => wallPicks.map(p => p.index).sort());
+  expect(picks).toEqual([1, 2, 3]);
+  const before = await porch(page);
+  const bottom = page.locator('[data-roof-field^="bottom (from bottom of fascia"]');
+  await expect(bottom).toHaveAttribute('placeholder', 'AT THE PLATE');
+  await bottom.fill('-12');
+  await bottom.press('Enter');
+  await page.waitForTimeout(150);
+  const zeros = await page.evaluate(() => [1, 2, 3].map(i => roofFasciaBottomFt(drawing.roofs.find(r => r.id === 'roof-64'), i)));
+  let now = await porch(page);
+  [1, 2, 3].forEach((i, k) => expect(now.edgeGableWall[i].bottom).toBeCloseTo(zeros[k] - 1, 5));
+  const thick = page.locator('[data-roof-field="thickness, in"]');
+  await thick.fill('12');
+  await thick.press('Enter');
+  await page.waitForTimeout(150);
+  now = await porch(page);
+  expect([1, 2, 3].map(i => now.edgeGableWall[i].thick)).toEqual([12, 12, 12]);
+  // Still three picked, the panel kept.
+  await expect(page.locator('[data-wall-picks]')).toHaveText('3 WALLS PICKED');
+  // SHIFT + click again takes one off.
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...at(0.5, -0.15));
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(150);
+  await expect(page.locator('[data-wall-picks]')).toHaveText('2 WALLS PICKED');
+  // One UNDO per change.
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  now = await porch(page);
+  expect([1, 2, 3].map(i => now.edgeGableWall[i].thick || null)).toEqual([null, null, null]);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  expect((await porch(page)).edgeGableWall).toEqual(before.edgeGableWall);
+  expect(errors).toEqual([]);
 });

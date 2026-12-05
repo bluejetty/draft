@@ -9982,7 +9982,7 @@ if (!window.DraftCutView) {
     // its own overhang, the ring the ROOF plan band is drawn on), its finish
     // the nearest wall's, a hair in front of the wall behind it so a piece
     // flush with the wall below still paints over it.
-    const gablePieceFace = (roof, roofFaces, i, out, base, storey, bottom) => {
+    const gablePieceFace = (roof, roofFaces, i, out, base, storey, bottom, cap = false) => {
       const pts = roof.points || [];
       const n = pts.length;
       const overRaw = pts.map((_, k) => {
@@ -10006,6 +10006,17 @@ if (!window.DraftCutView) {
       };
       if (own && (inLine(i - 1) || inLine(i + 1))) { wa = own.a; wb = own.b; }
       if (!wa || !wb || ![wa.x, wa.z, wb.x, wb.z].every(Number.isFinite)) return null;
+      // SEEN END ON (jb, 4 Dec 2026: "how come on the sides we don't see"):
+      // the wall's near end, its thickness across, from its bottom up under
+      // the roof -- a porch's EAVE WALL/BEAM hanging free shows on the side.
+      if (cap) {
+        const near = (wa.x * dir.x + wa.z * dir.z) >= (wb.x * dir.x + wb.z * dir.z) ? wa : wb;
+        const t = geo().roofGableThickFt ? geo().roofGableThickFt(roof, i) : 5.5 / 12;
+        // out is the wall's own outward; the wall runs in from its line.
+        wa = { x: near.x, z: near.z };
+        wb = { x: near.x - out.x * t, z: near.z - out.z * t };
+        out = { x: dir.x, z: dir.z };
+      }
       const ex = wb.x - wa.x, ez = wb.z - wa.z;
       const len = Math.hypot(ex, ez);
       if (len < 0.25) return null;
@@ -10069,6 +10080,12 @@ if (!window.DraftCutView) {
           let nx = -ez / len, nz = ex / len;
           const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
           if (pointInPolygon({ x: mid.x + nx * 0.05, z: mid.z + nz * 0.05 }, pts)) { nx = -nx; nz = -nz; }
+          const ownBottomNow = geo().roofGableBottomFt ? geo().roofGableBottomFt(roof, i) : null;
+          if (Math.abs(nx * dir.x + nz * dir.z) < 0.3 && (eaveWall || ownBottomNow != null)) {
+            const capFace = gablePieceFace(roof, roofFaces, i, { x: nx, z: nz }, base, storey, ownBottomNow != null ? ownBottomNow : base, true);
+            if (capFace) out.push(capFace);
+            return;
+          }
           if (nx * dir.x + nz * dir.z < 0.3) return;
           // A GABLE WALL PIECE WITH ITS OWN BOTTOM (jb, 4 Dec 2026: "change
           // the 'bottom height' of the gable wall"): a face of its own, on

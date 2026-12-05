@@ -823,6 +823,9 @@
     // square to itself: in, the roof edge stays and the rake overhangs it;
     // out past the edge, the edge comes with it (setGableWallAt, model/15).
     // It catches the faces of the walls below as it goes (loopEdgeSeek).
+    // SHIFT + CLICK ON A GABLE / EAVE WALL BAND adds it to the pick (jb, 4
+    // Dec 2026: "select mulplt gables by holding the SHIFT key").
+    if (activeTool === RESTING_TOOL && e.shiftKey && typeof wallPickShift === 'function' && wallPickShift(at)) return;
     if (activeTool === RESTING_TOOL && !e.shiftKey) {
       // THE GABLE END FIRST, THEN ITS WALL (jb, 30 Nov 2026): the roof's own
       // edge line slides the overhang, the band inside it the wall.

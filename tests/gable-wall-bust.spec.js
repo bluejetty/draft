@@ -102,10 +102,12 @@ test('BOTTOM HEIGHT and THICKNESS go on the piece and its returns; the band draw
   await bustPorch(page, at);
   await page.mouse.click(...at(-20, -30));
   await drag(page, at, [1.8, -6.5], [2.8, -6.5]);
-  const bottom = page.locator('[data-prop-field^="bottom height"]');
+  // BOTTOM reads inches off the bottom of the fascia (jb, 4 Dec 2026).
+  const bottom = page.locator('[data-roof-field^="bottom (from bottom of fascia"]');
   await expect(bottom).toHaveValue('');
   await expect(bottom).toHaveAttribute('placeholder', 'AT THE PLATE');
-  await bottom.fill('9-1 1/8');
+  const fascia = await page.evaluate(() => roofFasciaBottomFt(drawing.roofs.find(r => r.id === 'roof-64'), roofEdgeIdx));
+  await bottom.fill('-12');
   await bottom.press('Enter');
   await page.waitForTimeout(150);
   const thick = page.locator('[data-roof-field="thickness, in"]');
@@ -113,7 +115,7 @@ test('BOTTOM HEIGHT and THICKNESS go on the piece and its returns; the band draw
   await thick.press('Enter');
   await page.waitForTimeout(150);
   const now = await porch(page);
-  const piece = { bottom: 9 + 1.125 / 12, thick: 16 };
+  const piece = { bottom: fascia - 1, thick: 16 };
   const got = now.edgeGableWall.map(e => (e ? { bottom: Math.round(e.bottom * 1e4) / 1e4, thick: e.thick } : null));
   const want = { bottom: Math.round(piece.bottom * 1e4) / 1e4, thick: 16 };
   expect(got).toEqual([null, null, null, want, want, want, null, null]);
