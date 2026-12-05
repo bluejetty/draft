@@ -1488,6 +1488,44 @@
       return parallel && Math.abs(at(d.start) - line) < 0.01 && Math.abs(at(d.end) - line) < 0.01;
     });
   };
+  // ONE CLICK ONE PIECE, THE SAME PIECE AGAIN THE WHOLE LINE (jb, 5 Dec
+  // 2026: "1 click is one peice / 2 clicks whole thing / on the same peice";
+  // "if they select a 2nd peice on the line switch to the 2nd peice (not
+  // whole line unless they click same peice twice in a row"). Asked when a
+  // click lands on a dimension already in hand (model/16, the release of a
+  // press that never travelled). `hit` is the top thing under the click.
+  // Returns { pick, says } or null, and null leaves the click to pickUnder:
+  // - the lone piece in hand clicked again: its whole line (dimRow), so
+  //   DELETE takes every piece of it (deleteSelection takes an AUTO row off
+  //   whole when every piece of it is picked);
+  // - a line in hand and one of its pieces clicked: just that piece -- but
+  //   the same spot again steps to what is under it, as any click again does
+  //   (and back to the piece when nothing is);
+  // - anything else in hand (a box of mixed things): left alone.
+  const dimRowPick = (hit, sx, sy) => {
+    if (hit?.type !== 'dimension' || hit.point) return null;
+    const piece = hit.item;
+    const dims = selection.filter(entry => entry.type === 'dimension' && !entry.point);
+    if (!dims.length || dims.length !== selection.length) return null;
+    if (!dims.some(entry => entry.item === piece)) return null;
+    const row = dimRow(piece);
+    if (dims.length === 1) {
+      if (row.length < 2) return null;
+      lastPick = { sx, sy, item: piece };
+      return {
+        pick: [piece, ...row.filter(d => d !== piece)].map(item => ({ type: 'dimension', item })),
+        says: `Whole dimension line picked: ${row.length} pieces. DELETE takes them all; click one piece to pick just that one.`,
+      };
+    }
+    if (!dims.every(entry => row.includes(entry.item))) return null;
+    const again = lastPick && lastPick.item === piece && Math.hypot(sx - lastPick.sx, sy - lastPick.sy) <= PICK_AGAIN_PX;
+    if (again) return null;
+    lastPick = { sx, sy, item: piece };
+    return {
+      pick: [{ type: 'dimension', item: piece }],
+      says: 'One dimension piece picked. DELETE takes just it; click it again for its whole line.',
+    };
+  };
 
   // EVERYTHING UNDER A PRESS, top first, in the pick chain's own order:
   // hitAt is its first, and a click again on the same spot steps down it
