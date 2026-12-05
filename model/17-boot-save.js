@@ -1585,8 +1585,8 @@
       const zipped = file && (await window.DraftZipBundle?.looksLikeZip(file)) ? await openZipBundle(file) : file;
       const opened = await openLocked(zipped);
       if (opened && (await adoptAndShow(await unpackUnderlayFiles(opened)))) {
-        recordOpened('open');
         setRail('right', true);
+        recordOpened('open');
         sayLockedChoices();
       }
     });
