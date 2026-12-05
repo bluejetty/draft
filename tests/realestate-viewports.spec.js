@@ -381,8 +381,8 @@ test('SAVE PDF writes one page at the paper\'s size and costs its bones; PRINT h
   // SHORT: greyed and named.
   await bones(page, costs.realEstatePdf - 1);
   await expect(page.locator('#rp-pdf')).toBeDisabled();
-  await expect(page.locator('#rp-pdf')).toHaveText('SAVE PDF · 1 BONE');
-  expect(costs.realEstatePdf).toBe(1);
+  await expect(page.locator('#rp-pdf')).toHaveText('SAVE PDF · 5 BONES');
+  expect(costs.realEstatePdf).toBe(5);
   // Enough: one Letter landscape page, the price taken.
   await bones(page, 10);
   await page.locator('#rp-pdf').click();
