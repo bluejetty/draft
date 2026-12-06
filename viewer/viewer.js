@@ -1097,6 +1097,25 @@
       }));
       if (RS.of(LOOK.style).plainOnly) choosePainter();
     }
+    // THE BACKGROUND (backdrop.js, jb 6 Dec 2026): WHITE unless chosen;
+    // remembered; ?bg= picks one for a visit. A sheet's picture (EMBED)
+    // keeps its own white paper.
+    const BD = window.DraftBackdrop;
+    if (BD && $('backdrop-group') && !EMBED) {
+      const q = new URLSearchParams(location.search).get('bg');
+      const pick = id => {
+        LOOK.backdrop = BD.of(id).id;
+        LOOK.background = BD.of(id).colour;
+        document.body.dataset.backdrop = LOOK.backdrop;
+        document.querySelectorAll('[data-backdrop]').forEach(b => b.classList.toggle('lit', b.dataset.backdrop === LOOK.backdrop));
+      };
+      pick(BD.BACKDROPS[q] ? q : BD.read());
+      document.querySelectorAll('[data-backdrop]').forEach(b => b.addEventListener('click', () => {
+        pick(b.dataset.backdrop);
+        BD.write(LOOK.backdrop);
+        redraw();
+      }));
+    }
     // THE FINISHES' TEXTURES (jb, 27 Nov 2026): on by default, off here for
     // the whole view (each finish can be turned off for good in its
     // THICKNESS & TEXTURE section on EXT. FINISH / OBJ / PROP).

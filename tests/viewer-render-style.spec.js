@@ -111,7 +111,7 @@ test('VAN GOGH, MONET, WHITE MODEL and REALISTIC each paint the house, plain pai
     if (st === 'model') { expect(t.colour).toBeLessThan(0.02); expect(t.black).toBeLessThan(0.001); }   // white plastic, no lines
     // CARTOON (jb, 6 Dec 2026): bright flat colours with black comic ink.
     if (st === 'cartoon') { expect(t.colour).toBeGreaterThan(0.1); expect(t.black).toBeGreaterThan(0.004); }
-    if (st === 'real') { expect(s.b).toBeGreaterThan(s.r + 30); expect(t.colour).toBeGreaterThan(0.2); }   // sky, the finishes' colours
+    if (st === 'real') { expect(t.colour).toBeGreaterThan(0.05); }   // the finishes' colours
   }
   expect(errors).toEqual([]);
 });
@@ -147,4 +147,29 @@ test('a brush style draws without the brush while the house turns, and paints wh
     return { changed: grab() !== quick };
   });
   expect(r.changed).toBe(true);
+});
+
+// BACKGROUND (jb, 6 Dec 2026): "green bottom and blue sky and clouds above
+// (maybe some trees) and then a black one, and then maybe a slate grey and
+// the light grey and then white", "make the white default background".
+test('BACKGROUND: WHITE by default, SCENE puts sky above and grass below, BLACK is black', async ({ page: p }) => {
+  const errors = await open(p);
+  const corners = () => p.evaluate(() => {
+    const c = document.getElementById('plain'), x = c.getContext('2d');
+    const at = (px, py) => Array.from(x.getImageData(px, py, 1, 1).data.slice(0, 3));
+    return { top: at(2, 2), bottom: at(2, c.height - 3) };
+  });
+  await expect(p.locator('[data-backdrop="white"]')).toHaveClass(/lit/);
+  expect((await corners()).top).toEqual([255, 255, 255]);
+  await p.click('[data-backdrop="scene"]');
+  await frame(p);
+  const sc = await corners();
+  expect(sc.top[2]).toBeGreaterThan(sc.top[0] + 30);       // blue sky
+  expect(sc.bottom[1]).toBeGreaterThan(sc.bottom[0] + 20);  // green grass
+  expect(sc.bottom[1]).toBeGreaterThan(sc.bottom[2] + 20);
+  await p.click('[data-backdrop="black"]');
+  await frame(p);
+  expect((await corners()).top).toEqual([0, 0, 0]);
+  expect(await p.evaluate(() => localStorage.getItem('draft-viewer-backdrop'))).toBe('black');
+  expect(errors).toEqual([]);
 });
