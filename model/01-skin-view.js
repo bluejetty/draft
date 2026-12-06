@@ -1263,6 +1263,14 @@
       try { walls().forEach(w => { if (w.start && w.end) pts.push(w.start, w.end); }); }
       finally { ghostLevelId = null; ghostViewId = null; }
     }
+    // AND ON THE ELECTRIC PLAN, THE FLOOR IT IS DRAWN ON (jb, 6 Dec 2026):
+    // paintElectricBase draws the level's walls under it, so 0 TO FIT and
+    // its card frame those walls as the FLOOR PLAN does.
+    if (ghostViewId == null && activeViewId() === 'e-power') {
+      ghostViewId = 'plan';
+      try { walls().forEach(w => { if (w.start && w.end) pts.push(w.start, w.end); }); }
+      finally { ghostViewId = null; }
+    }
     lines().forEach(l => { if (l.start && l.end) pts.push(l.start, l.end); });
     floors().forEach(f => (f.points || []).forEach(p => pts.push(p)));
     // ROOFS AND OUTLINES ONLY WHEN ASKED, and the scoping is the point.
@@ -2691,6 +2699,38 @@
     } finally {
       ghostViewId = null;
       ghostKeep = null;
+    }
+  };
+  // THE ELECTRIC PLAN DRAWS ON ITS FLOOR (jb, 6 Dec 2026: "all the walls of
+  // the house and even fixtures and cabinets should show, just not most of
+  // the text and dimensions" -- "like how it is on those examples i sent",
+  // his ELECTRIC sheets, where the floor plan is drawn full strength under
+  // the symbols). The level's FLOOR PLAN (WALLS) set -- walls with their
+  // doors and windows, room shapes, lines, fixtures, stairs -- painted under
+  // whatever the electric view draws, WITHOUT WORDS and without the
+  // dimension strings (paintDimensions reads the view's own, and the
+  // e-power view has none of the plan's). Not pickable: the pickers read
+  // walls() and friends with no ghost set, which stays the e-power set.
+  const paintElectricBase = () => {
+    if (!drawing || activeViewId() !== 'e-power') return;
+    const LV = window.DraftLayerViews;
+    if (!LV.layerViewsForLevelId(activeLevelId()).some(v => v.id === 'plan')) return;
+    ghostViewId = 'plan';
+    const fill = ctx.fillText, stroke = ctx.strokeText;
+    ctx.fillText = () => {};
+    ctx.strokeText = () => {};
+    try {
+      ctx.save();
+      paintRoomShapes();
+      paintLines();
+      paintWalls();
+      paintFixtures();
+      paintStairs();
+      ctx.restore();
+    } finally {
+      ghostViewId = null;
+      ctx.fillText = fill;
+      ctx.strokeText = stroke;
     }
   };
   // AND ON THE FLOOR LAYOUT, THE PAIR'S FLOOR AREA (Movie, 7 Oct): "we should

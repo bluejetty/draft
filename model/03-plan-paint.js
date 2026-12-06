@@ -2603,6 +2603,7 @@
         paintHalfLevelGhost();
         paintCeilingGhost();
         paintBasementFoundationGhost();
+        paintElectricBase();
         // The room shapes with the flooring they lay, under the walls so
         // their fill stops it at the face. No floor is laid on its own any
         // more (jb, 27 Nov 2026: a toilet used to tile its room with a grid
