@@ -485,6 +485,7 @@
       sag[x] = 0.05 + 0.04 * Math.sin(x / W * 9.4 + 1.3) + 0.03 * Math.sin(x / W * 23 + 0.4);
       drip[x] = dripAt(x);
     }
+    const back = new Uint8Array(W * H);   // sky and plain, where the figures may stand
     for (let y = 0; y < H; y += 1) {
       const skyT = Math.max(0, Math.min(1, y / Math.max(1, hz)));
       const sky = skyT < 0.6 ? mix([34, 58, 118], [96, 128, 170], skyT / 0.6) : mix([96, 128, 170], [240, 196, 128], (skyT - 0.6) / 0.4);
@@ -502,11 +503,184 @@
           const r = Math.min(1, m / (hh * 0.25));
           c = [c[0] * (1 + 0.08 * r) + 6, c[1] * (1 + 0.03 * r), c[2] * (1 - 0.05 * r)];
         } else if (own[i] < 0) c = rgb(src[i]);
-        else if (y < hz) c = sky;
-        else c = plainAt(y);
+        else if (y < hz) { c = sky; back[i] = 1; }
+        else { c = plainAt(y); back[i] = 1; }
         pix[i] = pack(c[0], c[1], c[2]);
       }
     }
+    daliFigures(B, back, hz);
+  }
+
+  // ── DALI'S DREAM FIGURES ──────────────────────────────────────────────
+  // jb, 6 Dec 2026: "put some salvador dali type figures in the background
+  // like clocks giraffes elephant ... make a digital clock maybe too ...
+  // give it a twist", "weird animals". Out on the plain round the house,
+  // each fixed to its own bearing from the house's front, so they wheel
+  // past as the house turns: an elephant on long stilt legs, a giraffe with
+  // drawers in its side, a snail whose shell is a clock, and a digital
+  // clock melting over a stone block, showing the time. Drawn only on the
+  // sky and plain, never over the house; each casts a long shadow away
+  // from the low sun.
+  function daliFigures(B, back, hz) {
+    const { pix, W, H, s } = B;
+    const focal = B.focal || H, cx = B.cx != null ? B.cx : W / 2, turn = B.turn || 0;
+    const put = (x, y, c, a = 1) => {
+      x |= 0; y |= 0;
+      if (x < 0 || y < 0 || x >= W || y >= H) return;
+      const i = y * W + x;
+      if (!back[i]) return;
+      if (a >= 1) { pix[i] = pack(c[0], c[1], c[2]); return; }
+      const v = rgb(pix[i]);
+      pix[i] = pack(v[0] + (c[0] - v[0]) * a, v[1] + (c[1] - v[1]) * a, v[2] + (c[2] - v[2]) * a);
+    };
+    const poly = (pts, c, a) => {
+      let y0 = Infinity, y1 = -Infinity;
+      pts.forEach(p => { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+      for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(H - 1, Math.ceil(y1)); y += 1) {
+        const xs = [];
+        for (let k = 0; k < pts.length; k += 1) {
+          const p = pts[k], q = pts[(k + 1) % pts.length];
+          if ((p[1] <= y + 0.5) !== (q[1] <= y + 0.5)) xs.push(p[0] + (y + 0.5 - p[1]) / (q[1] - p[1]) * (q[0] - p[0]));
+        }
+        xs.sort((m, n) => m - n);
+        for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.ceil(xs[k] - 0.5)); x <= Math.min(W - 1, Math.floor(xs[k + 1] - 0.5)); x += 1) put(x, y, c, a);
+      }
+    };
+    const ell = (ex, ey, rx, ry, c, a) => {
+      const pts = [];
+      for (let k = 0; k < 28; k += 1) { const t = k / 28 * Math.PI * 2; pts.push([ex + Math.cos(t) * rx, ey + Math.sin(t) * ry]); }
+      poly(pts, c, a);
+    };
+    const line = (x0, y0, x1, y1, w, c) => {
+      const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, nx = -dy / l * w / 2, ny = dx / l * w / 2;
+      poly([[x0 + nx, y0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, y0 - ny]], c);
+    };
+    const shadow = (gx, gy, len, wid) => poly([[gx - wid, gy], [gx + wid, gy], [gx + len + wid * 0.4, gy + wid * 0.35], [gx + len - wid * 0.4, gy + wid * 0.5]], [70, 40, 20], 0.35);
+
+    // Where a figure at bearing `deg` from the house front, `far` (0 at the
+    // horizon .. 1 close), stands on screen, and how many pixels a unit is.
+    const at = (deg, far, size) => {
+      let rel = ((deg - turn) % 360 + 540) % 360 - 180;
+      if (Math.abs(rel) > 75) return null;
+      const x = cx - Math.tan(rel * Math.PI / 180) * focal;
+      const y = hz + (H - hz) * far * 0.5;
+      const k = size * H / 100 * (0.5 + far * 1.5);
+      return { x, y, k };
+    };
+    const DARK = [62, 50, 46], LIT = [120, 98, 84];
+
+    // The elephant on stilts.
+    const elephant = ({ x, y, k }) => {
+      const L = 7;
+      shadow(x, y, 9 * k, 1.2 * k);
+      [[-0.8, -0.5], [-0.35, -0.2], [0.35, 0.25], [0.8, 0.55]].forEach(([a, b]) => {
+        line(x + a * k, y - (L + 0.2) * k, x + a * k * 0.7 + b * k, y - L * 0.5 * k, 0.12 * k + 1, DARK);
+        line(x + a * k * 0.7 + b * k, y - L * 0.5 * k, x + a * k * 1.2, y, 0.1 * k + 1, DARK);
+      });
+      ell(x, y - (L + 0.7) * k, 1.3 * k, 0.75 * k, DARK);
+      ell(x - 0.3 * k, y - (L + 0.95) * k, 0.9 * k, 0.35 * k, LIT, 0.5);
+      ell(x + 1.3 * k, y - (L + 0.95) * k, 0.5 * k, 0.48 * k, DARK);
+      ell(x + 1.05 * k, y - (L + 0.95) * k, 0.38 * k, 0.55 * k, LIT, 0.8);
+      line(x + 1.7 * k, y - (L + 0.9) * k, x + 2.1 * k, y - (L - 0.3) * k, 0.22 * k + 1, DARK);
+      line(x + 2.1 * k, y - (L - 0.3) * k, x + 1.9 * k, y - (L - 0.9) * k, 0.16 * k + 1, DARK);
+      // a little tower carried on its back
+      poly([[x - 0.35 * k, y - (L + 1.4) * k], [x + 0.35 * k, y - (L + 1.4) * k], [x + 0.2 * k, y - (L + 3.2) * k], [x - 0.2 * k, y - (L + 3.2) * k]], [214, 190, 150]);
+    };
+
+    // The giraffe with drawers in its side.
+    const giraffe = ({ x, y, k }) => {
+      const G = [204, 146, 72], SP = [128, 76, 40];
+      shadow(x, y, 7 * k, 1 * k);
+      [-0.8, -0.4, 0.5, 0.9].forEach(a => line(x + a * k, y - 2.6 * k, x + a * k * 1.05, y, 0.18 * k + 1, G));
+      ell(x, y - 2.9 * k, 1.25 * k, 0.55 * k, G);
+      line(x + 0.9 * k, y - 3.1 * k, x + 1.9 * k, y - 7 * k, 0.45 * k + 1, G);
+      ell(x + 2.15 * k, y - 7.1 * k, 0.5 * k, 0.24 * k, G);
+      line(x + 1.9 * k, y - 7.3 * k, x + 1.85 * k, y - 7.7 * k, 0.08 * k + 1, SP);
+      [[-0.6, -2.95], [0.1, -3.1], [0.5, -2.7], [1.2, -4.3], [1.5, -5.6]].forEach(([a, b]) => ell(x + a * k, y + b * k, 0.17 * k, 0.12 * k, SP));
+      // the drawers, half open
+      [[-0.55, -2.75], [0.2, -2.75]].forEach(([a, b]) => {
+        poly([[x + a * k, y + b * k], [x + (a + 0.55) * k, y + b * k], [x + (a + 0.65) * k, y + (b + 0.32) * k], [x + (a + 0.1) * k, y + (b + 0.32) * k]], [92, 54, 30]);
+        ell(x + (a + 0.35) * k, y + (b + 0.17) * k, 0.05 * k + 0.5, 0.05 * k + 0.5, [236, 210, 140]);
+      });
+    };
+
+    // The snail whose shell is a clock, its face sagging.
+    const snail = ({ x, y, k }) => {
+      shadow(x, y, 5 * k, 1.4 * k);
+      poly([[x - 2 * k, y], [x + 2.6 * k, y], [x + 2.4 * k, y - 0.5 * k], [x - 1.6 * k, y - 0.6 * k]], [150, 132, 104]);
+      line(x + 2.1 * k, y - 0.5 * k, x + 2.4 * k, y - 1.6 * k, 0.08 * k + 1, [120, 104, 80]);
+      line(x + 2.3 * k, y - 0.5 * k, x + 2.8 * k, y - 1.4 * k, 0.08 * k + 1, [120, 104, 80]);
+      const sx = x, sy = y - 1.7 * k, R = 1.3 * k;
+      ell(sx, sy, R * 1.05, R, [176, 140, 64]);
+      // the face, drooping into a drip on one side
+      ell(sx, sy, R * 0.85, R * 0.8, [244, 236, 214]);
+      poly([[sx + R * 0.2, sy + R * 0.6], [sx + R * 0.75, sy + R * 0.3], [sx + R * 0.7, sy + R * 1.5], [sx + R * 0.45, sy + R * 1.65]], [244, 236, 214]);
+      for (let h = 0; h < 12; h += 1) {
+        const t = h / 12 * Math.PI * 2;
+        line(sx + Math.sin(t) * R * 0.66, sy - Math.cos(t) * R * 0.62, sx + Math.sin(t) * R * 0.76, sy - Math.cos(t) * R * 0.72, 0.05 * k + 1, [40, 34, 30]);
+      }
+      line(sx, sy, sx + R * 0.1, sy - R * 0.5, 0.07 * k + 1, [40, 34, 30]);
+      line(sx, sy, sx + R * 0.45, sy + R * 0.9, 0.05 * k + 1, [40, 34, 30]);
+    };
+
+    // The digital clock melting over a stone block, showing the time.
+    const clock = ({ x, y, k }) => {
+      shadow(x, y, 6 * k, 2 * k);
+      const bw = 2.2 * k, bh = 1.5 * k, bd = 0.6 * k;
+      poly([[x - bw, y], [x + bw, y], [x + bw, y - bh], [x - bw, y - bh]], [176, 160, 130]);
+      poly([[x - bw, y - bh], [x + bw, y - bh], [x + bw - bd, y - bh - bd * 0.6], [x - bw - bd, y - bh - bd * 0.6]], [206, 192, 160]);
+      // the clock: lying on top, its front sagging down over the edge in drips
+      const top = y - bh - bd * 0.6, cl = x - 1.9 * k, cr = x + 1.2 * k;
+      poly([[cl, top + 0.1 * k], [cr, top + 0.1 * k], [cr - 0.25 * k, top - 0.35 * k], [cl - 0.25 * k, top - 0.35 * k]], [30, 30, 34]);
+      const sag = [];
+      for (let q = 0; q <= 20; q += 1) {
+        const u = q / 20, xx = cl + (cr - cl) * u;
+        const drop = (0.9 + 0.5 * Math.sin(u * 7.5) + 0.7 * Math.exp(-(((u - 0.7) / 0.08) ** 2))) * k;
+        sag.push([xx, y - bh + drop]);
+      }
+      poly([[cl, top + 0.1 * k], [cr, top + 0.1 * k], ...sag.reverse()], [30, 30, 34]);
+      // the digits (now), red, sliding down as the face sags
+      const now = new Date(), txt = String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0');
+      const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' };
+      const dw = 0.45 * k, dh = 0.8 * k, red = [236, 52, 40];
+      [...txt].forEach((ch, n) => {
+        const ox = cl + 0.25 * k + n * 0.68 * k + (n > 1 ? 0.25 * k : 0);
+        const slide = 0.25 * k * Math.sin(n * 1.7 + 0.5) + 0.15 * k * n;
+        const oy = top + 0.25 * k + slide, w = 0.07 * k + 1;
+        const S = { a: [0, 0, 1, 0], b: [1, 0, 1, 0.5], c: [1, 0.5, 1, 1], d: [0, 1, 1, 1], e: [0, 0.5, 0, 1], f: [0, 0, 0, 0.5], g: [0, 0.5, 1, 0.5] };
+        [...SEG[ch]].forEach(sg => { const v = S[sg]; line(ox + v[0] * dw, oy + v[1] * dh, ox + v[2] * dw, oy + v[3] * dh, w, red); });
+      });
+      ell(cl + 1.62 * k, top + 0.5 * k, 0.06 * k + 1, 0.06 * k + 1, red);
+      ell(cl + 1.62 * k, top + 0.8 * k, 0.06 * k + 1, 0.06 * k + 1, red);
+    };
+
+    // A fish on butterfly wings, drifting in the sky.
+    const fish = ({ x, y, k }) => {
+      const B1 = [70, 110, 150], WG = [232, 150, 60], WE = [60, 40, 30];
+      poly([[x - 0.2 * k, y], [x - 1.9 * k, y - 2.1 * k], [x - 2.4 * k, y - 0.9 * k], [x - 0.6 * k, y + 0.2 * k]], WG, 0.9);
+      poly([[x + 0.2 * k, y], [x + 1.6 * k, y - 2.3 * k], [x + 2.3 * k, y - 1.1 * k], [x + 0.6 * k, y + 0.2 * k]], WG, 0.9);
+      ell(x - 1.6 * k, y - 1.3 * k, 0.3 * k, 0.3 * k, WE, 0.8);
+      ell(x + 1.5 * k, y - 1.4 * k, 0.3 * k, 0.3 * k, WE, 0.8);
+      ell(x, y + 0.2 * k, 1.5 * k, 0.55 * k, B1);
+      ell(x - 0.2 * k, y + 0.05 * k, 1.1 * k, 0.22 * k, [150, 190, 214], 0.6);
+      poly([[x + 1.3 * k, y + 0.2 * k], [x + 2.2 * k, y - 0.4 * k], [x + 2.1 * k, y + 0.85 * k]], B1);
+      ell(x - 0.95 * k, y + 0.05 * k, 0.12 * k + 0.5, 0.12 * k + 0.5, [250, 246, 230]);
+      ell(x - 0.95 * k, y + 0.05 * k, 0.06 * k + 0.5, 0.06 * k + 0.5, [20, 20, 24]);
+    };
+
+    // Where each one stands: bearing from the house front, how near
+    // (0 horizon .. 1 close), size. The set comes round again behind the
+    // house so turning finds more of them.
+    [[elephant, 8, 0.02, 3], [giraffe, 45, 0.03, 3], [snail, 44, 0.5, 1.8], [clock, 4, 0.55, 2],
+      [elephant, 230, 0.03, 2.2], [giraffe, 160, 0.02, 2.6], [snail, 125, 0.45, 1.6], [clock, 200, 0.5, 1.9],
+      [clock, 290, 0.45, 1.9], [giraffe, 320, 0.03, 2.4]].forEach(([draw, deg, far, size]) => {
+      const p = at(deg, far, size);
+      if (p) draw(p);
+    });
+    [[19, 0.25, 4.5], [150, 0.3, 4], [265, 0.2, 4.5]].forEach(([deg, up, size]) => {
+      const p = at(deg, 0, size);
+      if (p) fish({ x: p.x, y: hz * (1 - up * 2.2), k: p.k });
+    });
   }
 
   const FILTERS = { seurat, mondrian, hokusai, hopper, lichtenstein, escher, picasso, dali };

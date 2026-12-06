@@ -732,7 +732,8 @@
             views.push(a.painter.grab());
           });
         }
-        if (ST.filter && !look.base && !(heavy && look.quick) && window.DraftPaintArtist) window.DraftPaintArtist.paint(ST.filter, { pix, W, H, owner, depth, light, info, angle, s: sc, quick: !!look.quick, scene: !!ST.scene, horizon, views });
+        if (ST.filter && !look.base && !(heavy && look.quick) && window.DraftPaintArtist) window.DraftPaintArtist.paint(ST.filter, { pix, W, H, owner, depth, light, info, angle, s: sc, quick: !!look.quick, scene: !!ST.scene, horizon, views,
+          focal, cx, turn: camera.yaw - (look.frontYaw || 0) });
         if (ST.edges) inkLines(ST, inked, { W, H, thick, depth, owner, pix, ownsNear, dpr: size ? Math.max(1, Math.min(W, H) / 700) : dpr });
         ctx.putImageData(image, 0, 0);
         return drawn;

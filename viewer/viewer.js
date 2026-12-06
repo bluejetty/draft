@@ -146,6 +146,8 @@
         }
       }
       keepAboveGround();
+      // Which way the house faces, for things set round it (DALI's figures).
+      LOOK.frontYaw = frontYaw();
       state.lastDrawn = state.painter.render(state.camera, look, size);
       state.frames += 1;
       // The spot is remembered for next time (spot-memory.js).
