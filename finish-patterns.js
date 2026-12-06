@@ -221,8 +221,11 @@ if (!window.DraftFinishPatterns) {
     // the board's two edges. Without a layout (a piece the painter cannot
     // place) a plain grid of the widest panel from the box's left edge.
     panel: (ctx, box, finish) => {
+      // The joints are a panel apart, but a sheet too small to show a
+      // course of siding (a rail thumbnail) keeps its plain fill too: the
+      // gate is four times the spacing gate, a foot at that scale.
       const panelPx = paramOf(finish, 'panelIn', 48) / 12 * box.pxPerFt;
-      if (panelPx < minPx) return;
+      if (box.pxPerFt < minPx || panelPx < minPx * 4) return;
       const batten = finish.joint === 'batten';
       const wPx = (batten ? paramOf(finish, 'battenIn', 3.5) : paramOf(finish, 'gapIn', 0.5)) / 12 * box.pxPerFt;
       const lay = typeof box.panelFor === 'function' ? box.panelFor(paramOf(finish, 'panelIn', 48) / 12) : box.panel;

@@ -108,7 +108,8 @@ function run(win) {
   // ── STUCCO IS THE QUIET GROUND ────────────────────────────────────────
   check('stucco puts nothing on the sheet at all',
     draw(by('stucco')).length === 0, `${draw(by('stucco')).length} strokes`);
-  const drawn = F.filter(f => f.id !== 'stucco').map(f => [f.id, draw(f).length]);
+  // (A SOLID panel is the same quiet ground: one flat piece, no joints.)
+  const drawn = F.filter(f => f.id !== 'stucco' && f.pattern !== 'none').map(f => [f.id, draw(f).length]);
   check('and every other finish draws something at a working scale',
     drawn.every(([, n]) => n > 0), drawn.map(([id, n]) => `${id}:${n}`).join(' '));
 

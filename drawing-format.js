@@ -1124,8 +1124,8 @@ if (!window.DraftDrawingFormat) {
       ...(gable ? { gableFinish: gable } : {}),
       ...(heel ? { heelFinish: heel } : {}),
       ...(Object.keys(sides).length ? { sideFinishes: sides } : {}),
-      ...(specials.length ? { finishSpecials: specials } : {}),
       ...(panel ? { panelLayout: panel } : {}),
+      ...(specials.length ? { finishSpecials: specials } : {}),
     };
   };
 
