@@ -110,6 +110,7 @@
 <script src="./plan-composition.js"></script>
 <script src="./line-styles.js"></script>
 <script src="./pen-table.js"></script>
+<script src="./sheet-styles.js"></script>
 <script src="./layout-plan.js"></script>
 <!-- The scale list and the SHOW LAYERS rows, CONSTRUCTION LAYOUT's own;
      the logos the title block offers. -->
@@ -347,6 +348,14 @@
           <label for="paper">Paper</label>
           <select id="paper"></select>
         </div>
+        <!-- THE STYLE (jb, 6 Dec 2026): COLOUR as it always was, B/W,
+             CONTEMPORARY FREEHAND, ANTIQUE, BLUEPRINT, BLUEPRINT INVERTED --
+             the whole sheet, every page, printed and in the PDF; the 3D
+             pictures and the logo stay as they are. -->
+        <div class="prop">
+          <label for="rp-style">Style</label>
+          <select id="rp-style"></select>
+        </div>
         <!-- THE STARTING LAYOUT (jb, 3 Dec 2026: "i'm going to change the
              initial positions and scales"): arrange one sheet, save it, and
              every drawing not yet arranged opens that way. Kept in COMPANY
@@ -438,7 +447,7 @@
       // the hug size taken once as the window, kept on the paper.)
       const RECORD_KEY = 'realEstatePlan';
       const RECORD_V = 2;
-      const KINDS = ['plan', 'view3d', 'areas', 'areatag', 'logo', 'text', 'titleblock'];
+      const KINDS = ['plan', 'view3d', 'areas', 'areatag', 'logo', 'text', 'titleblock', 'scalebar'];
       const HUG_PAD_IN = 0.12;
       const LABEL_IN = 0.22;
       const MIN_IN = 0.4;
@@ -453,7 +462,7 @@
       // LEFT / CENTER / RIGHT"): per item, left when not set, as before.
       const TITLE_ALIGNS = ['center', 'right'];
       const hasTitleLine = item => item.kind !== 'logo' && item.kind !== 'text' && item.kind !== 'areatag'
-        && item.kind !== 'titleblock';
+        && item.kind !== 'titleblock' && item.kind !== 'scalebar';
       // THE TITLE BLOCK (jb, 5 Dec 2026: "TITLE BLOCK for real estate plans:
       // only 2 for now. a square, and then one with rounded corners"): a
       // line round the page, laid on the margin from + ADD like the LOGO, an
@@ -474,6 +483,12 @@
       let book = [null];
       let pageIx = 0;
       let autoTicks = new Map(); // auto mode: the ticks changed this visit
+      // THE SHEET STYLE (sheet-styles.js), one for the whole book, kept on
+      // page 1's record as `style` (none = COLOUR).
+      const SS = window.DraftSheetStyles;
+      let sheetStyle = SS ? SS.DEFAULT : 'colour';
+      const styled = (ctx, box, k) => (SS ? SS.wrap(ctx, sheetStyle, { k, ox: box.x, oy: box.y }) : ctx);
+      const rawCtx = ctx => (SS ? SS.rawOf(ctx) : ctx);
       let selectedId = null;
 
       const finite = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -521,6 +536,7 @@
             }
           }
           if (it.kind === 'logo') item.markId = String(it.markId || 'roughdrafter');
+          if (it.kind === 'scalebar' && it.planId != null && it.planId !== '') item.planId = String(it.planId).slice(0, 40);
           if (it.kind === 'areatag' && it.tagId != null && it.tagId !== '') item.tagId = String(it.tagId).slice(0, 40);
           if (it.kind === 'text') {
             item.lines = (Array.isArray(it.lines) ? it.lines : []).slice(0, 8).map(l => ({
@@ -698,6 +714,7 @@
         if (!book[0]) return null;
         const rec = JSON.parse(JSON.stringify(book[0]));
         delete rec.more;
+        if (sheetStyle && sheetStyle !== 'colour') rec.style = sheetStyle; else delete rec.style;
         const more = book.slice(1).filter(Boolean)
           .map(pg => ({ v: RECORD_V, paper: pg.paper, items: JSON.parse(JSON.stringify(pg.items)), nextId: pg.nextId }));
         if (more.length) rec.more = more;
@@ -781,7 +798,110 @@
           h: Math.min(paper.h, Math.max(1, bounds.maxZ - bounds.minZ) * item.pif + HUG_PAD_IN * 2 + LABEL_IN),
         };
       };
-      const boxIn = item => ({ x: item.x, y: item.y, w: item.w, h: item.h });
+      const boxIn = item => {
+        // A SCALE BAR IS AS LONG AS 10 FT IS ON ITS PLAN, whatever its box says.
+        if (item.kind === 'scalebar') {
+          const perFt = barPerFt(item);
+          if (perFt) return { x: item.x, y: item.y, w: BAR_FT * perFt + BAR_PAD_IN * 2, h: item.h };
+        }
+        return { x: item.x, y: item.y, w: item.w, h: item.h };
+      };
+
+      // ── THE SCALE BAR ─────────────────────────────────────────────────
+      // jb, 6 Dec 2026: "a little 'scale' at the bottom that shows a 10 ft
+      // long 'scale that has 0-1 WHITE/BLACK 1-2 BLACK/WHITE 2-3 WHITE/BLACK
+      // 3-4 BLACK WHITE 4-5 WHITE BLACK and then 5-10 BLACK WHITE so a user
+      // can easily see how long 1ft, 2ft, 5ft, 10ft is ... and can cut it out
+      // and use like a ruler ... mark the ruler at 1ft piece, 5ft piece (in
+      // middle) and 10 ft mark at the end". Two rows, top over bottom, at the
+      // scale of a plan on its page: the one it was set to follow, else the
+      // first plan showing. When the page's plans are at different scales it
+      // names the plan it is for.
+      const BAR_FT = 10;
+      const BAR_PAD_IN = 0.12;
+      const BAR_ROW_IN = 0.06;
+      const BAR_CELLS = [[0, 1, true], [1, 2, false], [2, 3, true], [3, 4, false], [4, 5, true], [5, 10, false]]; // [from, to, top white]
+      const BAR_MARKS = [[1, "1'"], [5, "5'"], [10, "10'"]];
+      const pageListOf = item => {
+        for (let i = 0; i < book.length; i += 1) {
+          const list = pageItems(i);
+          if (list.some(it => it.id === item.id)) return list;
+        }
+        return items();
+      };
+      const plansBesideBar = item => pageListOf(item).filter(it => it.kind === 'plan' && it.on);
+      const barPlanOf = item => {
+        const plans = plansBesideBar(item);
+        return plans.find(p => p.id === item.planId) || plans[0] || null;
+      };
+      // Paper inches per foot on a plan: its named scale, or what FIT made of it.
+      const planPerFt = plan => {
+        if (!plan) return null;
+        if (plan.pif > 0) return plan.pif;
+        const k = LOGICAL_PX_PER_IN;
+        const b = { x: plan.x * k, y: plan.y * k, w: plan.w * k, h: plan.h * k };
+        const view = planView(plan, b, k);
+        return view ? view.scale / k : null;
+      };
+      const barPerFt = item => planPerFt(barPlanOf(item));
+      const drawScaleBar = (ctx, item, box, k) => {
+        const plan = barPlanOf(item);
+        const perFt = planPerFt(plan);
+        if (!perFt) {
+          if (printPics) return;
+          const hint = rawCtx(ctx);
+          hint.fillStyle = window.__rpSkin['ink-quiet'];
+          hint.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
+          hint.textAlign = 'center';
+          hint.fillText('SCALE BAR — NO FLOOR PLAN ON THIS PAGE', box.x + box.w / 2, box.y + box.h / 2);
+          return;
+        }
+        const ftPx = perFt * k;
+        const x0 = box.x + BAR_PAD_IN * k;
+        const row = BAR_ROW_IN * k;
+        const top = box.y + 0.2 * k;
+        const ink = k / LOGICAL_PX_PER_IN;
+        ctx.save();
+        ctx.setLineDash([]);
+        BAR_CELLS.forEach(([a, b, topWhite]) => {
+          const cx = x0 + a * ftPx, cw = (b - a) * ftPx;
+          ctx.fillStyle = topWhite ? '#ffffff' : '#000000';
+          ctx.fillRect(cx, top, cw, row);
+          ctx.fillStyle = topWhite ? '#000000' : '#ffffff';
+          ctx.fillRect(cx, top + row, cw, row);
+        });
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = Math.max(0.5, 0.75 * ink);
+        ctx.strokeRect(x0, top, BAR_FT * ftPx, row * 2);
+        // The marks jb named: a tick up at 1, 5 and 10 ft, the figure over it.
+        ctx.fillStyle = '#000000';
+        ctx.font = `600 ${9 * ink}px "Barlow Condensed", system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        BAR_MARKS.forEach(([ft, word]) => {
+          const mx = x0 + ft * ftPx;
+          ctx.beginPath();
+          ctx.moveTo(mx, top);
+          ctx.lineTo(mx, top - 0.04 * k);
+          ctx.stroke();
+          ctx.fillText(word, mx, top - 0.055 * k);
+        });
+        // WHICH PLAN, when the page's plans are not all at one scale.
+        const scales = plansBesideBar(item).map(planPerFt).filter(Boolean);
+        const mixed = scales.some(v => Math.abs(v - perFt) > perFt * 0.01);
+        if (mixed) {
+          ctx.font = `600 ${8 * ink}px "Barlow Condensed", system-ui, sans-serif`;
+          ctx.textAlign = 'left';
+          ctx.fillText(`FOR ${String(plan.label).toUpperCase()}`, x0, top + row * 2 + 0.13 * k);
+        }
+        ctx.restore();
+      };
+      const setBarPlan = (id, planId) => {
+        const item = itemById(id);
+        const plan = itemById(planId);
+        if (!item || !plan) return;
+        change(`SCALE BAR follows ${plan.label}.`, () => { itemById(id).planId = planId; });
+      };
       // EVERY WINDOW SIZES BY ITS GRIPS; a logo by its corners only, so it
       // keeps its shape.
       const cornersOnly = item => item.kind === 'logo';
@@ -902,9 +1022,11 @@
       // A PAPER INCH IN THE PRINT'S OWN PX: k is this on paper, so k / this is
       // the screen's zoom against print (1 when printing).
       const LOGICAL_PX_PER_IN = 96;
-      const drawItem = (ctx, item, box, k) => {
+      const drawItem = (ctx0, item, box, k) => {
         const skin = window.__rpSkin;
-        ctx.save();
+        ctx0.save();
+        // IN THE SHEET'S STYLE: everything but the screen's own frame.
+        const ctx = styled(ctx0, box, k);
         // THE LOGO AND THE COMPANY BOX WEAR NO FRAME: they are ink on the
         // sheet, not windows onto the drawing. Picked, every item is outlined.
         if (hasTitleLine(item)) {
@@ -912,13 +1034,14 @@
           // drawings and their titles, not the boxes round them. An item
           // with an OUTLINE has its real frame instead.
           if (!printPics && !item.outline) {
-            ctx.strokeStyle = skin['edge-panel'];
-            ctx.lineWidth = 1;
-            ctx.setLineDash([3, 3]);
-            ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.w, box.h);
-            ctx.setLineDash([]);
+            ctx0.strokeStyle = skin['edge-panel'];
+            ctx0.lineWidth = 1;
+            ctx0.setLineDash([3, 3]);
+            ctx0.strokeRect(box.x + 0.5, box.y + 0.5, box.w, box.h);
+            ctx0.setLineDash([]);
           }
-          ctx.fillStyle = printPics ? '#55595c' : skin['ink-quiet'];
+          // In a STYLE the caption is ink on the screen too, as it prints.
+          ctx.fillStyle = printPics || sheetStyle !== 'colour' ? '#55595c' : skin['ink-quiet'];
           // THE CAPTION AT PRINT SIZE too (jb, 5 Dec 2026).
           const ink = k / LOGICAL_PX_PER_IN;
           ctx.font = `600 ${11 * ink}px "Barlow Condensed", system-ui, sans-serif`;
@@ -937,8 +1060,13 @@
         else if (item.kind === 'areatag') drawAreaTag(ctx, item, box);
         else if (item.kind === 'logo') drawLogo(ctx, item, box);
         else if (item.kind === 'text') drawCompany(ctx, item, box);
-        ctx.restore();
-        if (item.outline) drawOutline(ctx, item, box, k);
+        else if (item.kind === 'scalebar') drawScaleBar(ctx, item, box, k);
+        ctx0.restore();
+        if (item.outline) {
+          ctx0.save();
+          drawOutline(styled(ctx0, box, k), item, box, k);
+          ctx0.restore();
+        }
       };
       // THE OUTLINE: ink on the paper at a point wide, inside the item's box
       // so nothing pokes past where it sits. `k` is pixels per paper inch.
@@ -1019,8 +1147,9 @@
         const toS = pt => ({ x: ox + pt.x * scale, y: oy + pt.z * scale });
         ctx.save();
         ctx.beginPath();
-        ctx.rect(box.x, box.y, box.w, box.h);
-        ctx.clip();
+        // A STRAIGHT CLIP whatever the style (FREEHAND bends lines, not windows).
+        rawCtx(ctx).rect(box.x, box.y, box.w, box.h);
+        rawCtx(ctx).clip();
         // THE SAME PLAN CONSTRUCTION LAYOUT DRAWS, as a listing: no
         // dimensions, no size tags, solid walls, each room tag with its size
         // line; stairs and fixtures stay (not `shell: true`, which drops
@@ -1176,9 +1305,9 @@
         ctx.textBaseline = 'middle';
         if (!lines.length) {
           if (printPics) return;
-          ctx.fillStyle = skin['ink-quiet'];
-          ctx.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
-          ctx.fillText('COMPANY — DOUBLE-CLICK TO TYPE', box.x + box.w / 2, box.y + box.h / 2);
+          rawCtx(ctx).fillStyle = skin['ink-quiet'];
+          rawCtx(ctx).font = '600 11px "Barlow Condensed", system-ui, sans-serif';
+          rawCtx(ctx).fillText('COMPANY — DOUBLE-CLICK TO TYPE', box.x + box.w / 2, box.y + box.h / 2);
           return;
         }
         // THE NAME A SIZE UP, the rest even; all of it as large as the box
@@ -1395,18 +1524,20 @@
         pic.item = item;
         const skin = window.__rpSkin;
         const area = { x: box.x + 2, y: box.y + 2, w: box.w - 4, h: box.h - 18 };
+        // The screen's hints in the screen's own colours, whatever the style.
+        const hint = rawCtx(ctx);
         if (pic.image && pic.image.complete && pic.image.naturalWidth) {
           placePicture(ctx, box, item, pic.image, pic.made?.shift);
-          ctx.fillStyle = skin['ink-quiet'];
-          ctx.font = '600 10px "Barlow Condensed", system-ui, sans-serif';
+          hint.fillStyle = skin['ink-quiet'];
+          hint.font = '600 10px "Barlow Condensed", system-ui, sans-serif';
           // Out of the title's way: on the left when the title sits right.
           const hintLeft = item.titleAlign === 'right';
-          ctx.textAlign = hintLeft ? 'left' : 'right';
-          ctx.fillText('DOUBLE-CLICK TO TURN', hintLeft ? box.x + 4 : box.x + box.w - 4, box.y + box.h - 5);
+          hint.textAlign = hintLeft ? 'left' : 'right';
+          hint.fillText('DOUBLE-CLICK TO TURN', hintLeft ? box.x + 4 : box.x + box.w - 4, box.y + box.h - 5);
         } else {
-          ctx.fillStyle = skin['ink-quiet'];
-          ctx.textAlign = 'center';
-          ctx.fillText(viewerMissing ? '3D VIEWER NOT INSTALLED' : 'DRAWING THE 3D VIEW…',
+          hint.fillStyle = skin['ink-quiet'];
+          hint.textAlign = 'center';
+          hint.fillText(viewerMissing ? '3D VIEWER NOT INSTALLED' : 'DRAWING THE 3D VIEW…',
             box.x + box.w / 2, box.y + box.h / 2);
         }
         queuePicture(pic);
@@ -1506,7 +1637,7 @@
       // the arrangement is written into the drawing, and the sheet repaints.
       // An unarranged sheet becomes the drafter's here, with the boxes it was
       // showing, so the first drag starts from what was on the screen.
-      const snapshot = () => JSON.stringify({ book, pageIx, paper: paper.id, ticks: [...autoTicks] });
+      const snapshot = () => JSON.stringify({ book, pageIx, paper: paper.id, ticks: [...autoTicks], style: sheetStyle });
       const undoList = [], redoList = [];
       const restore = text => {
         const s = JSON.parse(text);
@@ -1514,6 +1645,8 @@
         pageIx = Math.min(Math.max(0, s.pageIx || 0), book.length - 1);
         sheet = book[pageIx];
         autoTicks = new Map(s.ticks || []);
+        sheetStyle = SS ? SS.valid(s.style) : 'colour';
+        styleSel.value = sheetStyle;
         paper = PAPERS.find(p => p.id === (sheet ? sheet.paper : s.paper)) || PAPERS[0];
         paperSel.value = paper.id;
         if (selectedId && !itemById(selectedId)) selectedId = null;
@@ -1684,6 +1817,7 @@
         { kind: 'logo', label: 'LOGO' },
         { kind: 'text', label: 'COMPANY TEXT' },
         { kind: 'titleblock', label: 'TITLE BLOCK' },
+        { kind: 'scalebar', label: 'SCALE BAR' },
       ];
       // Dropped centred where it was asked for (the right-click's point, or
       // the middle of the paper), picked, ready to drag.
@@ -1694,6 +1828,7 @@
         if (choice.kind === 'text') { w = 3; h = 0.9; }
         // THE TITLE BLOCK goes on the margin, whatever was clicked.
         if (choice.kind === 'titleblock') { w = inner.w; h = inner.h; at = null; }
+        if (choice.kind === 'scalebar') { w = 2; h = 0.5; }
         if (choice.kind === 'areatag') {
           const size = stampSizeIn(stampTagFor(null));
           w = size ? size.w : 2; h = size ? size.h : 1.4;
@@ -1711,6 +1846,13 @@
         if (choice.kind === 'logo' && !at) {
           cx = inner.x + inner.w - w / 2 - 0.1;
           cy = inner.y + inner.h - h / 2 - 0.1;
+        }
+        // A SCALE BAR FROM + ADD sits at the bottom, on the left (jb, 6 Dec
+        // 2026: "a little 'scale' at the bottom").
+        if (choice.kind === 'scalebar') {
+          const perFt = planPerFt(items().find(it => it.kind === 'plan' && it.on));
+          if (perFt) w = BAR_FT * perFt + BAR_PAD_IN * 2;
+          if (!at) { cx = inner.x + w / 2 + 0.1; cy = inner.y + inner.h - h / 2 - 0.05; }
         }
         let made = null;
         change(`${choice.label} added — drag it where it goes.`, () => {
@@ -1736,6 +1878,7 @@
       // 3 Dec 2026: "the boxes too big don't seem obvious how to reduce
       // size"). A logo shrinks to fit keeping its shape.
       const clampIn = item => {
+        if (item.kind === 'scalebar') item.w = boxIn(item).w;
         if (item.w > paper.w || item.h > paper.h) {
           if (item.kind === 'logo') {
             const s = Math.min(paper.w / item.w, paper.h / item.h);
@@ -1804,6 +1947,15 @@
           { id: 'reset-3d', label: 'RESET 3D VIEW', run: () => resetViews([item.id]) }] : []),
         ...(item.kind === 'text' ? [{ id: 'edit-text', label: 'EDIT TEXT', run: () => openCard(item.id, clientX, clientY) }] : []),
         ...(item.kind === 'logo' ? [{ id: 'pick-logo', label: 'PICK LOGO', run: () => openCard(item.id, clientX, clientY) }] : []),
+        ...(item.kind === 'scalebar' && plansBesideBar(item).length > 1 ? [
+          { section: 'SCALE OF' },
+          ...plansBesideBar(item).map(plan => ({
+            id: `bar-plan-${plan.id}`,
+            label: `${barPlanOf(item)?.id === plan.id ? '\u2713 ' : ''}${String(plan.label).toUpperCase()}`,
+            title: `The scale bar at ${plan.label}'s scale`,
+            run: () => setBarPlan(item.id, plan.id),
+          })),
+        ] : []),
         ...(hasTitleLine(item) ? [
           { section: 'TITLE / SCALE' },
           ...[['', 'title-left', 'LEFT'], ['center', 'title-center', 'CENTER'], ['right', 'title-right', 'RIGHT']]
@@ -2134,9 +2286,10 @@
         const x = Math.round((cv.width - w) / 2 + sheetView.px), y = Math.round((cv.height - h) / 2 + sheetView.py);
         geom = { x, y, k: pxPerIn, base };
 
-        // THE PAPER IS WHITE IN EVERY SKIN. It is paper.
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(x, y, w, h);
+        // THE PAPER IS WHITE IN EVERY SKIN. It is paper -- in the sheet's
+        // STYLE's colour (ANTIQUE's old paper, BLUEPRINT INVERTED's blue).
+        if (SS) SS.paintPaper(ctx, sheetStyle, x, y, w, h, { k: pxPerIn });
+        else { ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, w, h); }
         ctx.strokeStyle = skin['edge-panel'];
         ctx.lineWidth = 1;
         ctx.strokeRect(x + 0.5, y + 0.5, w, h);
@@ -2573,8 +2726,8 @@
         canvas.width = Math.round(pap.w * dpi);
         canvas.height = Math.round(pap.h * dpi);
         const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (SS) SS.paintPaper(ctx, sheetStyle, 0, 0, canvas.width, canvas.height, { k: dpi });
+        else { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
         const s = dpi / LOGICAL_PX_PER_IN;
         ctx.setTransform(s, 0, 0, s, 0, 0);
         const k = LOGICAL_PX_PER_IN;
@@ -2686,6 +2839,21 @@
         paperSel.appendChild(opt);
       });
       paperSel.value = paper.id;
+      const styleSel = document.getElementById('rp-style');
+      (SS ? SS.STYLES : [{ id: 'colour', label: 'COLOUR' }]).forEach(st => {
+        const opt = document.createElement('option');
+        opt.value = st.id;
+        opt.textContent = st.label;
+        styleSel.appendChild(opt);
+      });
+      styleSel.value = sheetStyle;
+      // A STYLE IS A CHANGE LIKE ANY OTHER: UNDO takes it back, and it is
+      // written into the drawing (which arranges an unarranged sheet).
+      styleSel.addEventListener('change', () => {
+        const next = SS ? SS.valid(styleSel.value) : 'colour';
+        if (next === sheetStyle) return;
+        change(`STYLE: ${SS ? SS.of(next).label : next}.`, () => { sheetStyle = next; });
+      });
       // ANOTHER PAPER, THE SAME ARRANGEMENT: an arranged sheet is stretched
       // to the new paper, each item's place and size in proportion (a logo
       // keeps its shape, a plan at a scale keeps its scale).
@@ -2753,6 +2921,8 @@
         };
         autoCameras = readCameras();
         book = readBook(raw[RECORD_KEY]) || [null];
+        sheetStyle = SS ? SS.valid(raw[RECORD_KEY]?.style) : 'colour';
+        styleSel.value = sheetStyle;
         // NOTHING ARRANGED YET: the saved starting layout, if there is one.
         // It is not written into the drawing until something is changed.
         if (!book[0]) book = [startSheet()];
@@ -2778,7 +2948,7 @@
       }
 
       // FOR THE SPECS: the arrangement as the page holds it, nothing parsed back.
-      window.__rpSheet = () => JSON.parse(JSON.stringify({ arranged: !!sheet, paper: paper.id, items: items(),
+      window.__rpSheet = () => JSON.parse(JSON.stringify({ arranged: !!sheet, paper: paper.id, style: sheetStyle, items: items(),
         page: pageIx + 1, pages: book.length,
         boxes: items().map(it => ({ id: it.id, ...boxIn(it) })), selectedId,
         geom, undo: undoList.length, redo: redoList.length }));
