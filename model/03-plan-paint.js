@@ -2649,6 +2649,10 @@
         paintStructure();
         paintBeamsBelow();
         paintBeamsAbove();
+        // THE ELECTRIC SYMBOLS (jb, 6 Dec 2026), model/31: every device on
+        // a level's ELECTRIC card, the smoke and CO alarms on its FLOOR PLAN
+        // too -- over the geometry, under the dimensions and the selection.
+        window.ModelElectric?.paint();
         // THE SUPER NODES, over the geometry they mark (desk furniture:
         // never on a sheet, never in a PRINTSCREEN).
         paintSuperNodes();
