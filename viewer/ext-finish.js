@@ -132,6 +132,8 @@
   let undo = [];
   let picked = null;
   let all = false;
+  // DECK n RAILINGS (jb, 6 Dec 2026): every railing on the picked one's deck.
+  let byDeck = false;
   let outlineCache = null;
 
   // ── GEOMETRY ────────────────────────────────────────────────────────────
@@ -223,12 +225,15 @@
       kept[i] = { pts: f.pts, seams: f.seams, finish: f.finish, colour: f.colour ? f.colour.slice() : f.colour, tex: f.tex, off: !!f.off };
       // A railing's faces (both infills) and a deck's two surfaces.
       if (f.railingId != null && (f.kind === 'railing' || f.railGlass)) {
-        add(`railing|${f.railingId}`, () => ({ cat: 'railing', name: 'RAILING', finish0: f.railInfillNow === 'glass' ? 'glass' : 'balusters' }), f);
+        add(`railing|${f.railingId}`, () => ({ cat: 'railing', name: f.railDeckNo ? `DECK ${f.railDeckNo} · RAILING` : 'RAILING',
+          finish0: f.railInfillNow === 'glass' ? 'glass' : 'balusters',
+          ...(f.railDeckId != null ? { deckId: String(f.railDeckId), deckNo: f.railDeckNo } : {}) }), f);
         return;
       }
       if (f.deckId != null && (f.deckPart === 'top' || f.deckPart === 'side')) {
         const dc = f.deckPart === 'top' ? 'decktop' : 'deckside';
-        add(`${dc}|${f.deckId}`, () => ({ cat: dc, name: SPECIAL[dc], finish0: f.deckMat || 'wood' }), f);
+        add(`${dc}|${f.deckId}`, () => ({ cat: dc, name: f.deckNo ? `DECK ${f.deckNo} · ${dc === 'decktop' ? 'FLOOR' : 'SIDES'}` : SPECIAL[dc],
+          finish0: f.deckMat || 'wood', ...(f.deckNo ? { deckId: String(f.deckId), deckNo: f.deckNo } : {}) }), f);
         return;
       }
       const cat = CAT[f.kind];
@@ -489,7 +494,8 @@
     basePieces.forEach(bp => {
       const pl = bp.plane;
       if (!pl) {
-        const p = { key: bp.key, cat: bp.cat, name: bp.name, finish0: bp.finish0, fids: bp.fids.slice() };
+        const p = { key: bp.key, cat: bp.cat, name: bp.name, finish0: bp.finish0, fids: bp.fids.slice(),
+          ...(bp.deckId != null ? { deckId: bp.deckId, deckNo: bp.deckNo } : {}) };
         bp.fids.forEach(fid => {
           const f = orig[fid], k = kept[fid];
           f.pts = k.pts; if (k.seams) f.seams = k.seams.slice(); else delete f.seams;
@@ -710,7 +716,8 @@
     const id = nowFinish(p);
     return pieces.filter(q => q.cat === 'wall' && layerOf(q) === layerOf(p) && nowFinish(q) === id);
   }
-  const targets = () => (picked ? (all ? family(picked) : [picked]) : []);
+  const deckFamily = p => pieces.filter(q => q.cat === p.cat && q.deckId != null && q.deckId === p.deckId);
+  const targets = () => (picked ? (byDeck && picked.deckId != null ? deckFamily(picked) : all ? family(picked) : [picked]) : []);
 
   // ── CHANGING ────────────────────────────────────────────────────────────
   function texFor(f) {
@@ -1167,6 +1174,7 @@
   function select(p) {
     picked = p;
     if (p && p.cat !== 'wall' && p.cat !== 'roof') all = false;
+    byDeck = false;
     paint();
     V().redraw();
   }
@@ -1347,8 +1355,16 @@
       $('extfin-now').textContent = `Now: ${words(picked, fin, nowColour(picked))}`;
       const fam = family(picked);
       const one = $('extfin-one'), many = $('extfin-all');
-      one.classList.toggle('on', !all);
-      many.classList.toggle('on', all);
+      const deckBtn = $('extfin-deck');
+      const deckSet = picked.cat === 'railing' && picked.deckId != null ? deckFamily(picked) : [];
+      const deckOn = byDeck && deckSet.length > 0;
+      one.classList.toggle('on', !all && !deckOn);
+      many.classList.toggle('on', all && !deckOn);
+      if (deckBtn) {
+        deckBtn.hidden = !deckSet.length || deckSet.length === fam.length;
+        deckBtn.textContent = `DECK ${picked.deckNo} RAILINGS (${deckSet.length})`;
+        deckBtn.classList.toggle('on', deckOn);
+      }
       many.textContent = picked.cat === 'wall' ? `ALL ${finishLabel(fin)} (${fam.length})`
         : picked.cat === 'roof' ? `WHOLE ROOF (${fam.length})` : picked.cat === 'door' ? `ALL DOORS (${fam.length})`
           : picked.cat === 'railing' ? `ALL RAILINGS (${fam.length})` : SPECIAL[picked.cat] ? `ALL DECKS (${fam.length})` : 'ALL';
@@ -1444,8 +1460,9 @@
   function wire() {
     $('extfin-open').addEventListener('click', () => open());
     $('extfin-close').addEventListener('click', () => open(false));
-    $('extfin-one').addEventListener('click', () => { all = false; paint(); });
-    $('extfin-all').addEventListener('click', () => { all = true; paint(); });
+    $('extfin-one').addEventListener('click', () => { all = false; byDeck = false; paint(); });
+    $('extfin-all').addEventListener('click', () => { all = true; byDeck = false; paint(); });
+    if ($('extfin-deck')) $('extfin-deck').addEventListener('click', () => { all = false; byDeck = true; paint(); });
     $('extfin-undo').addEventListener('click', undoOne);
     $('extfin-reset').addEventListener('click', resetAll);
     if ($('extfin-split')) {
@@ -1555,8 +1572,10 @@
     splitEnd: () => { const s = activeSplit(); return s && s.dir === 'v' ? s.end : null; },
     layer: l => setLayer(l), forward: () => order(true), back: () => order(false), inFront: () => (picked ? inFront(picked) : null),
     saveMine, sendMine, drafter: () => drafterOf(lockedNow()),
-    setAll: on => { all = !!on; paint(); },
+    setAll: on => { all = !!on; byDeck = false; paint(); },
+    setDeck: on => { byDeck = !!on; if (on) all = false; paint(); },
     pieces: () => pieces.map(p => ({ id: p.id, cat: p.cat, name: p.name, faces: p.fids.length, finish: nowFinish(p), colour: nowColour(p),
+      ...(p.deckId != null ? { deckId: p.deckId, deckNo: p.deckNo } : {}),
       ...(p.plane ? { layer: layerOf(p), lo: p.region.y0, hi: p.region.y1, t0: p.region.t0, t1: p.region.t1, floor: p.plane.floor, tlo: p.plane.tlo, thi: p.plane.thi } : {}) })),
     outline: () => (outlineCache ? outlineCache.segs.map(sg => sg.map(q => ({ x: q.x, y: q.y, z: q.z }))) : []),
     // The red line where it is on the stage, in page pixels (for tests).
