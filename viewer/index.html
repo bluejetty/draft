@@ -577,6 +577,21 @@
       }
       body[data-rplan="open"]:not([data-embed="1"]) #bone-say { left: auto; right: 0; transform: none; }
       #rplan-said.warn { color: #a33a26; }
+      /* CHANGE SHEET (jb, 6 Dec 2026): the customer's own 3D view, logo,
+         title block and STYLE. The page drawn on a canvas; a panel of big,
+         soft choices on the right (along the bottom on a phone). */
+      #rplan-canvas { display: block; width: 100%; height: 100%; }
+      body[data-rplan-edit="1"] #rplan-desk { cursor: default; }
+      #rplan-panel {
+        flex: none; width: 250px; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+        background: #183a63; font-size: 14px;
+      }
+      #rplan-panel h3 { margin: 6px 0 0; font-size: 13px; letter-spacing: 0.1em; opacity: 0.8; font-weight: 600; }
+      #rplan-panel .rp-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+      #rplan-panel button { font-size: 14px; padding: 6px 10px; border-radius: 8px; }
+      #rplan-panel .rp-note { margin: 0; font-size: 13px; line-height: 1.35; opacity: 0.85; }
+      #rplan-panel .rp-wide { width: 100%; }
+      #rplan-edit.lit { box-shadow: 0 0 0 2px var(--chip-lit); }
       /* A WIDE SCREEN: the picture of page 1 in the right bar, no PLAN button. */
       @media (min-aspect-ratio: 1/1) and (min-width: 820px) {
         body:not([data-embed="1"]) #rplan-thumb { display: flex; }
@@ -592,6 +607,7 @@
         #rplan .rp-bar h2 { font-size: 19px; }
         #rplan .rp-bar button { font-size: 15px; padding: 5px 11px; }
         #rplan-said { bottom: 60px; max-width: calc(100% - 28px); }
+        #rplan-panel { width: auto; max-height: 42vh; order: -1; }
         /* Upright phone: with two or more pages their strip runs along the
            bottom, so the bone sits just above it, at the desk's bottom right. */
         body[data-rplan="open"]:not([data-embed="1"]):not([data-rplan-pages="1"]) #bone-foot { bottom: 122px; right: 12px; }
@@ -1061,10 +1077,15 @@
          BACK TO 3D. Nothing on it is edited. -->
     <section id="rplan" role="dialog" aria-label="Real estate plan" hidden>
       <div class="rp-bar">
+        <!-- ROUGH 3D at the top left (jb, 6 Dec 2026: "a button 'ROUGH 3D' that
+             will take them back to the 3D model page ... left of screen on top
+             (opposite the 'back to 3D' on the right"), going the same place. -->
+        <button type="button" id="rplan-rough3d" class="lit" title="Back to the house in 3D (Esc)">ROUGH 3D</button>
         <h2>REAL ESTATE PLAN</h2>
         <span id="rplan-house"></span>
         <span id="rplan-count"></span>
         <span class="rp-gap"></span>
+        <button type="button" id="rplan-edit" hidden title="Make this sheet your own: the 3D view, your logo, the title block and the style">CHANGE SHEET</button>
         <button type="button" id="rplan-print"><span class="rp-word">PRINT</span><span class="rp-cost"></span></button>
         <button type="button" id="rplan-pdf"><span class="rp-word">SAVE PDF</span><span class="rp-cost"></span></button>
         <button type="button" id="rplan-back" class="lit" title="Back to the house in 3D (Esc)">BACK TO 3D</button>
@@ -1072,7 +1093,7 @@
       <div class="rp-main">
         <nav id="rplan-strip" aria-label="Pages" hidden></nav>
         <div id="rplan-desk">
-          <div id="rplan-paper"><img id="rplan-img" alt="" draggable="false" /></div>
+          <div id="rplan-paper"><img id="rplan-img" alt="" draggable="false" /><canvas id="rplan-canvas" hidden></canvas></div>
           <p id="rplan-said" role="status"></p>
           <div class="rp-zoom" role="group" aria-label="Zoom">
             <button type="button" id="rplan-out" aria-label="Zoom out">&minus;</button>
@@ -1081,6 +1102,35 @@
             <button type="button" id="rplan-fit" title="The whole page">FIT</button>
           </div>
         </div>
+        <aside id="rplan-panel" aria-label="Change the sheet" hidden>
+          <h3>STYLE</h3>
+          <div class="rp-chips" id="rplan-styles"></div>
+          <h3>TITLE BLOCK</h3>
+          <div class="rp-chips">
+            <button type="button" data-corners="none">NONE</button>
+            <button type="button" data-corners="square">SQUARE</button>
+            <button type="button" data-corners="round">ROUNDED</button>
+          </div>
+          <h3>LOGO</h3>
+          <div class="rp-chips">
+            <button type="button" id="rplan-logo-up" title="Put your own logo on the sheet">UPLOAD MY LOGO</button>
+            <button type="button" id="rplan-logo-theirs" title="The logo the sheet came with">ORIGINAL</button>
+            <button type="button" id="rplan-logo-none">NONE</button>
+          </div>
+          <input type="file" id="rplan-logo-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+          <h3>3D VIEW</h3>
+          <p class="rp-note" id="rplan-3d-note">Tap a 3D view, then drag to turn the house. Wheel or pinch zooms, Shift-drag or right-drag slides. Drag its edge to move it, a corner to size it. Tap your logo to move or size it.</p>
+          <div class="rp-chips" id="rplan-3d-views">
+            <button type="button" data-rp-preset="front-left">FRONT LEFT</button>
+            <button type="button" data-rp-preset="front">FRONT</button>
+            <button type="button" data-rp-preset="front-right">FRONT RIGHT</button>
+            <button type="button" data-rp-preset="back">BACK</button>
+          </div>
+          <h3>YOUR SHEET</h3>
+          <button type="button" id="rplan-save-mine" class="rp-wide" hidden title="Save the house file with your sheet in it (free)">SAVE MY CHOICES</button>
+          <button type="button" id="rplan-start-over" class="rp-wide" title="Put the sheet back as it came">START OVER</button>
+          <button type="button" id="rplan-edit-done" class="rp-wide lit">DONE</button>
+        </aside>
       </div>
     </section>
 
@@ -1148,6 +1198,8 @@
     <script src="photo-bones.js"></script>
     <script src="projects.js"></script>
     <script src="files.js"></script>
+    <script src="../sheet-styles.js"></script>
+    <script src="realestate-sheet.js"></script>
     <script src="realestate.js"></script>
     <!-- Visit counter: async, fail-silent, silent on localhost (see traffic-counter.js). -->
     <script src="../traffic-counter.js" defer></script>

@@ -1142,6 +1142,8 @@
       from: typeof extra.from === 'string' ? extra.from : (was.from || ''),
       drafterEmail: typeof extra.drafterEmail === 'string' ? extra.drafterEmail : (was.drafterEmail || ''),
     };
+    // Their REAL ESTATE PLAN sheet (realestate.js CHANGE SHEET) rides along.
+    if (was.sheet) customer.sheet = was.sheet;
     const next = { ...file, customer };
     V().state.lockedFile = next;
     return next;

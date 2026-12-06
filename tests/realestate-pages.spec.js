@@ -184,8 +184,11 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 5 bones, PRINT 2 
   await expect(p.locator('iframe[data-rplan-bake]')).toHaveCount(0);
   const n = Number(await p.evaluate(() => document.body.dataset.rplanPages));
   expect(n).toBeGreaterThan(0);
-  await expect(p.locator('#rplan-img')).toHaveJSProperty('complete', true);
-  expect(await p.locator('#rplan-img').evaluate(img => img.naturalWidth)).toBeGreaterThan(1500);
+  // Pages that came in parts are drawn here, on the page's canvas
+  // (CHANGE SHEET, jb 6 Dec 2026).
+  await expect(p.locator('#rplan-canvas')).toBeVisible();
+  await p.waitForFunction(() => Number(document.body.dataset.rplanDrawn || 0) > 0);
+  expect(await p.locator('#rplan-canvas').evaluate(c => c.width)).toBeGreaterThan(500);
   // Now the right bar shows page 1 small.
   await expect(p.locator('#rplan-thumb')).toHaveAttribute('data-has', '1');
 
@@ -244,8 +247,9 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 5 bones, PRINT 2 
   expect(await p.evaluate(() => window.__printed.imgs)).toBe(n);
   expect(await balance(p)).toBe(3);
 
-  // Nothing to edit: no inputs on the plan page.
-  expect(await p.locator('#rplan input, #rplan select, #rplan textarea').count()).toBe(0);
+  // Nothing to type into until CHANGE SHEET is pressed.
+  expect(await p.locator('#rplan input:visible, #rplan select:visible, #rplan textarea:visible').count()).toBe(0);
+  await expect(p.locator('#rplan-panel')).toBeHidden();
   // BACK TO 3D (and the browser's back button does the same).
   await p.locator('#rplan-back').click();
   await expect(p.locator('#rplan')).toBeHidden();
@@ -288,7 +292,10 @@ test('ROUGH 3D: a customer copy carries the plan pages and shows them with no dr
   await q.waitForSelector('body[data-rplan="open"]');
   // Nothing drawn again: no bake frame was ever made.
   await expect(q.locator('iframe[data-rplan-bake]')).toHaveCount(0);
-  expect(await q.locator('#rplan-img').getAttribute('src')).toBe(locked.sheets[0].src);
+  // The pages came in parts: drawn here, with CHANGE SHEET offered.
+  expect(locked.sheets[0].parts.items.length).toBeGreaterThan(0);
+  await expect(q.locator('#rplan-canvas')).toBeVisible();
+  await expect(q.locator('#rplan-edit')).toBeVisible();
   expect(await q.locator('body').innerText()).not.toMatch(/lock/i);
   expect(qErrors).toEqual([]);
   await ctx.close();
