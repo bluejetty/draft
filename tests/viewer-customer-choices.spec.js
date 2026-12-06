@@ -130,7 +130,10 @@ test('a customer saves their choices; the copy opens with them on, and the draft
   const saved = JSON.parse(fs.readFileSync(mine, 'utf8'));
   expect(Object.keys(saved).filter(k => k !== 'sheets').sort()).toEqual(['customer', 'format', 'pack', 'version', 'view']);
   // Part by part, in the order the parts are listed.
-  const wallRow = { piece: wall.name, was: `siding · ${wall.colour}`, now: 'brick · #9c4a34' };
+  // A piece changed on its own moves off its old FINISH number onto a new one.
+  const wallNow = picked.find(q => q.id === wall.id);
+  expect(wallNow.no).not.toBe(wall.no);
+  const wallRow = { piece: wall.name, was: `FINISH ${wall.no} · siding · ${wall.colour}`, now: `FINISH ${wallNow.no} · brick · #9c4a34` };
   const doorRow = { piece: 'FRONT DOOR', was: door.colour, now: '#7a3b2e' };
   const rows = wall.id < door.id ? [wallRow, doorRow] : [doorRow, wallRow];
   expect(saved.customer.changes).toEqual(rows);
@@ -252,7 +255,7 @@ test('a customer-s PANEL rows, joint shift and gap shade are saved, come back on
   const saved = JSON.parse(fs.readFileSync(mine, 'utf8'));
   expect(saved.customer.looks.find(l => l.key === mineLook.key).panel).toEqual(mineLook.panel);
   const row = saved.customer.changes.find(r => r.piece === wall.name);
-  expect(row.now).toMatch(/^panel .*3 rows, shifted 0'-1" along, gap shade 70%$/i);
+  expect(row.now).toMatch(/(^|· )panel .*3 rows, shifted 0'-1" along, gap shade 70%$/i);
   expect(errors).toEqual([]);
 
   const ctx = await browser.newContext();

@@ -289,7 +289,7 @@ test('on a customer copy, SAVE MY CHOICES keeps the split; opened again it is ba
   const saved = JSON.parse(fs.readFileSync(mine, 'utf8'));
   expect(saved.customer.splits).toEqual([{ id: expect.any(Number), plane: expect.any(String), h: 3, grp: expect.any(Number) }]);
   expect(saved.customer.changes[0]).toEqual({ piece: 'LEFT WALL · 2ND FL · SIDING', was: 'one piece', now: `split at 3'-0" from the floor` });
-  expect(saved.customer.changes.some(c => c.piece === 'LEFT WALL · 2ND FL · SIDING · BELOW WINDOW · LOWER' && /^stone/.test(c.now))).toBe(true);
+  expect(saved.customer.changes.some(c => c.piece === 'LEFT WALL · 2ND FL · SIDING · BELOW WINDOW · LOWER' && /^FINISH \d+ · stone/.test(c.now))).toBe(true);
 
   // Opened again: the line and the stone are back; RESET takes both away.
   await p.evaluate(() => { delete document.body.dataset.loaded; });

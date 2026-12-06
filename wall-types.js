@@ -790,11 +790,12 @@ if (!window.DraftWallTypes) {
         // A NUMBERED BAND (finish-list.js) wears its own row's colour, which
         // may be the finish's own -- never the wall's by accident.
         return Object.freeze({ id: band.finishId, band,
-          color: band.color || (band.finishNo ? null : wall?.finishColor) || null });
+          color: band.color || (band.finishNo ? null : wall?.finishColor) || null,
+          no: band.finishNo || null });
       }
     }
     return Object.freeze({ id: wall?.finish || DEFAULT_FINISH_ID, band: null,
-      color: wall?.finishColor || null });
+      color: wall?.finishColor || null, no: wall?.finishNo || null });
   };
 
   // EVERY FINISH ON A WALL, base first and bands in the order they were laid.

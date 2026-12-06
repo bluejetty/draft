@@ -89,6 +89,16 @@ if (!window.DraftCutViewEnv) {
         ...(Array.isArray(wall?.finishSpecials) && wall.finishSpecials.length
           ? { finishSpecials: wall.finishSpecials } : {}),
         ...(wall?.sideFinishes ? { sideFinishes: wall.sideFinishes } : {}),
+        // AND THE NUMBERED FINISH each area wears, with the colours of the
+        // areas that carry their own (jb, 6 Dec 2026, finish-list.js): the 3D
+        // EXT FINISH panel's CHANGE FINISH n reads them off the faces.
+        ...(wall?.finishNo ? { finishNo: wall.finishNo } : {}),
+        ...(wall?.gableFinishNo ? { gableFinishNo: wall.gableFinishNo } : {}),
+        ...(wall?.gableColor ? { gableColor: wall.gableColor } : {}),
+        ...(wall?.heelFinishNo ? { heelFinishNo: wall.heelFinishNo } : {}),
+        ...(wall?.heelColor ? { heelColor: wall.heelColor } : {}),
+        ...(wall?.sideFinishNos ? { sideFinishNos: wall.sideFinishNos } : {}),
+        ...(wall?.sideColors ? { sideColors: wall.sideColors } : {}),
         // PANEL LAYOUT (jb, 6 Dec 2026): the wall piece's panel rows / shift.
         ...(wall?.panelLayout ? { panelLayout: wall.panelLayout } : {}),
         // WHICH FACE THE LINE IS. cut-view.js's section stands a wall's band

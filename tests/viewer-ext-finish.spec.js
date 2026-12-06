@@ -52,13 +52,16 @@ test('tap a wall, change THIS PIECE, ALL of its finish, UNDO and RESET', async (
   const wall = pieces.find(q => q.cat === 'wall' && q.finish === 'siding_h' && pieces.filter(o => o.finish === 'siding_h').length > 1);
   await p.evaluate(id => DraftViewerExtFinish.select(id), wall.id);
   await expect(p.locator('#extfin-name')).toHaveText(wall.name);
-  await expect(p.locator('#extfin-all')).toHaveText(`ALL SIDING (${pieces.filter(o => o.cat === 'wall' && o.layer === 'level' && o.finish === 'siding_h').length})`);
+  // ALL is the wall's FINISH number (jb, 6 Dec 2026): every level part on it.
+  await expect(p.locator('#extfin-all')).toHaveText(`CHANGE FINISH ${wall.no} (${pieces.filter(o => o.cat === 'wall' && o.layer === 'level' && o.no === wall.no).length})`);
   await p.click('#extfin-mats [data-material="brick"]');
   const one = await looks(p);
   const changedOne = one.map((l, i) => (l !== before[i] ? i : -1)).filter(i => i >= 0);
   expect(changedOne.length).toBe(wall.faces);
   expect(changedOne.every(i => one[i].startsWith('brick|156,74,52'))).toBe(true);
-  await expect(p.locator('#extfin-now')).toHaveText('Now: brick · #9c4a34');
+  // THIS PIECE took a number of its own.
+  await expect(p.locator('#extfin-now')).toHaveText(/^Now: FINISH \d+ · brick · #9c4a34$/);
+  await expect(p.locator('#extfin-now')).not.toHaveText(`Now: FINISH ${wall.no} · brick · #9c4a34`);
   expect(await p.evaluate(() => DraftViewerExtFinish.edits().length)).toBe(wall.faces);
   // A colour on top, then UNDO twice: back where it started.
   await p.click('#extfin-colours [data-colour="#7a3b2e"]');

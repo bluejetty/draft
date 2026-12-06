@@ -1115,7 +1115,7 @@
         const pts = (Array.isArray(sp && sp.pts) ? sp.pts : [])
           .map(q => ({ t: Number(q && q.s), y: floor + Number(q && q.h) }))
           .filter(q => Number.isFinite(q.t) && Number.isFinite(q.y));
-        return pts.length >= 3 && sp.finishId ? { id: sp.finishId, pts, color: sp.color || null } : null;
+        return pts.length >= 3 && sp.finishId ? { id: sp.finishId, pts, color: sp.color || null, no: sp.finishNo || null } : null;
       }).filter(Boolean);
     }
     const insidePts = (pts, t, y) => {
@@ -1192,23 +1192,23 @@
           .map(v => Math.round(v * 1e4) / 1e4))].sort((a, b) => a - b);
         const Y = clean(ys, bottom, top), T = clean(ts, ta, tb);
         const baseAt = (t, y) => {
-          if (heelOn && y >= lines.plate) return { id: heelId, color: wall.heelColor || null };
+          if (heelOn && y >= lines.plate) return { id: heelId, color: wall.heelColor || null, no: wall.heelFinishNo || null };
           for (let i = bands.length - 1; i >= 0; i -= 1) {
             const band = bands[i];
             const r = WT.bandRange ? WT.bandRange(band, lines) : null;
             const sp = WT.bandSpan ? WT.bandSpan(band, ta, tb) : { lo: ta, hi: tb };
             if (r && sp && y >= r.lo && y < r.hi && t >= sp.lo && t < sp.hi) {
-              return { id: band.finishId, color: band.color || (band.finishNo ? null : wall.finishColor) || null };
+              return { id: band.finishId, color: band.color || (band.finishNo ? null : wall.finishColor) || null, no: band.finishNo || null };
             }
           }
-          return { id: wall.finish || WT.DEFAULT_FINISH_ID, color: wall.finishColor || null };
+          return { id: wall.finish || WT.DEFAULT_FINISH_ID, color: wall.finishColor || null, no: wall.finishNo || null };
         };
         // The last shape laid wins, as the elevations paint them.
         const finishAt = (t, y) => {
           for (let i = specials.length - 1; i >= 0; i -= 1) {
             if (insidePts(specials[i].pts, t, y)) {
               const under = baseAt(t, y);
-              return { id: specials[i].id, color: specials[i].color || null, special: true,
+              return { id: specials[i].id, color: specials[i].color || null, no: specials[i].no, special: true,
                 thickIn: Number(WT.finishById(under.id).thicknessIn) || 0 };
             }
           }
@@ -1225,8 +1225,8 @@
             const f = finishAt((a + b) / 2, (y0 + y1) / 2);
             const last = runs[runs.length - 1];
             if (last && last.id === f.id && last.color === f.color && !!last.special === !!f.special
-              && last.thickIn === f.thickIn) last.b = b;
-            else runs.push({ a, b, id: f.id, color: f.color, special: !!f.special, thickIn: f.thickIn });
+              && last.thickIn === f.thickIn && (last.no || null) === (f.no || null)) last.b = b;
+            else runs.push({ a, b, id: f.id, color: f.color, no: f.no || null, special: !!f.special, thickIn: f.thickIn });
           }
           runs.forEach(run => {
             const th = run.special
@@ -1246,6 +1246,9 @@
             const textured = run.id !== 'pfm' && (WT.finishTextureOn ? WT.finishTextureOn(run.id) : true);
             for (let k = n0; k < faces.length; k += 1) {
               faces[k].finish = run.id;
+              // ITS FINISH NUMBER (jb, 6 Dec 2026, finish-list.js), for the
+              // 3D EXT FINISH panel's CHANGE FINISH n.
+              if (run.no) faces[k].finishNo = run.no;
               const nn = normalOf(faces[k].pts);
               if (Math.abs(nn.y) > 0.7) continue;
               const alongN = Math.abs(nn.x * frame.n.x + nn.z * frame.n.z) > 0.7;
@@ -1282,7 +1285,7 @@
       const lines = paint.lines;
       const heelId = heelFinishOf(worn);
       const heelOn = !!heelId && top > lines.plate + 0.01;
-      const finishAt = y => (heelOn && y >= lines.plate ? { id: heelId, color: worn.heelColor || null } : WT.finishAtFt(worn, y, lines));
+      const finishAt = y => (heelOn && y >= lines.plate ? { id: heelId, color: worn.heelColor || null, no: worn.heelFinishNo || null } : WT.finishAtFt(worn, y, lines));
       const ys = [bottom, top];
       if (heelOn) ys.push(lines.plate);
       (Array.isArray(worn.finishBands) ? worn.finishBands : []).forEach(band => {
@@ -1313,8 +1316,8 @@
           if (!(y1 - y0 > 1e-3)) continue;
           const f = finishAt((y0 + y1) / 2);
           const last = pieces[pieces.length - 1];
-          if (last && last.id === f.id && last.color === f.color) last.y1 = y1;
-          else pieces.push({ y0, y1, id: f.id, color: f.color });
+          if (last && last.id === f.id && last.color === f.color && (last.no || null) === (f.no || null)) last.y1 = y1;
+          else pieces.push({ y0, y1, id: f.id, color: f.color, no: f.no || null });
         }
         // Each piece a box its finish's thickness deep out from the end,
         // as wide as the wall body; the side skins run on over its sides.
@@ -1334,6 +1337,7 @@
           for (let i = n0; i < faces.length; i += 1) {
             const f = faces[i];
             f.finish = pc.id;
+            if (pc.no) f.finishNo = pc.no;
             if (body.group != null) f.group = body.group;
             if (!textured(pc.id)) continue;
             const nn = normalOf(f.pts);
@@ -1849,8 +1853,10 @@
         // so the gable keeps its rectangle as well as its triangle.
         away: best.off > 1,
         cut: base + Math.max(0, raise),
-        low: { id: lowId || atPlate.id, colour: lowId ? finishColour(lowId, wall.heelColor || null) : finishColour(atPlate.id, atPlate.color) },
-        high: { id: highId || atPlate.id, colour: highId ? finishColour(highId, wall.gableColor || null) : finishColour(atPlate.id, atPlate.color) },
+        low: { id: lowId || atPlate.id, colour: lowId ? finishColour(lowId, wall.heelColor || null) : finishColour(atPlate.id, atPlate.color),
+          no: (lowId ? wall.heelFinishNo : atPlate.no) || null },
+        high: { id: highId || atPlate.id, colour: highId ? finishColour(highId, wall.gableColor || null) : finishColour(atPlate.id, atPlate.color),
+          no: (highId ? wall.gableFinishNo : atPlate.no) || null },
       };
     };
     // ── WHAT THE WALLS UNDER AN EAVE BOARD WEAR (jb, 2 Dec 2026) ─────────
@@ -2114,7 +2120,7 @@
         const surf = tin ? { tris: tin.tris, at: (x, z) => grade + tin.heightAt(x, z) / 12 } : null;
         const low = surf ? Math.min(top, ...tin.tris.flat().map(v => grade + v.h / 12)) : top;
         dirt = { box, edge, top, bottom: low - deep, surf,
-          rings: [...houses, ...handHoles, ...wellHoles], handHoles };
+          rings: [...houses, ...handHoles, ...wellHoles], handHoles, houses, wellHoles };
         groundFaces(dirt, faces);
         dirtFaces(dirt, faces);
         mark(n0, 'ground');
@@ -2687,19 +2693,36 @@
     const { edge, top, bottom } = dirt;
     planRegion([edge], dirt.rings).forEach(t => out.push(flatFace(t, bottom, false, 'dirt', COLOURS.dirt)));
     // Out of the ground on its edge; into the hole on a hole's.
-    const sides = (ring, outward) => {
-      const ccw = planArea(ring) > 0;
-      ring.forEach((p, i) => {
-        const q = ring[(i + 1) % ring.length];
-        if (Math.hypot(q.x - p.x, q.z - p.z) < 1e-6) return;
-        // Left of p->q in plan, for a ring planArea calls positive.
-        let n = { x: -(q.z - p.z), z: q.x - p.x };
-        if (ccw !== outward) n = { x: -n.x, z: -n.z };
-        alongSurface(p, q, dirt.surf, top).forEach(([a, b]) => out.push(dirtSide(a, b, bottom, a.y, { x: -n.x, z: -n.z }, b.y)));
-      });
-    };
-    sides(edge, true);
-    (dirt.handHoles || []).forEach(h => sides(h, false));
+    dirtRing(dirt, edge, true, bottom).forEach(f => out.push(f));
+    (dirt.handHoles || []).forEach(h => dirtRing(dirt, h, false, bottom).forEach(f => out.push({ ...f, hole: true })));
+  }
+  // The upright dirt faces round one ring, from the grass down to `bottom`:
+  // out of the ground on its edge (`outward`), into the hole on a hole's.
+  function dirtRing(dirt, ring, outward, bottom) {
+    const out = [];
+    const ccw = planArea(ring) > 0;
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length];
+      if (Math.hypot(q.x - p.x, q.z - p.z) < 1e-6) return;
+      // Left of p->q in plan, for a ring planArea calls positive.
+      let n = { x: -(q.z - p.z), z: q.x - p.x };
+      if (ccw !== outward) n = { x: -n.x, z: -n.z };
+      alongSurface(p, q, dirt.surf, dirt.top).forEach(([a, b]) => out.push(dirtSide(a, b, bottom, a.y, { x: -n.x, z: -n.z }, b.y)));
+    });
+    return out;
+  }
+  // SCENE'S EDGE OF THE GROUND (jb, 6 Dec 2026): the grass ends at the
+  // property line but SCENE paints its green on to the horizon, with no
+  // dirt drawn. A see-through skirt round the ground's edge, from the grass
+  // down past the bottom of everything (`bottom`), hides what is below
+  // grade from outside, as the ground would: the painters draw it in the
+  // background (mask) and only its front (noBack). The house's own holes,
+  // its window wells and the holes cut by hand stay open, so what is down
+  // in them is seen.
+  function sceneRim(dirt, bottom) {
+    if (!dirt || !dirt.edge || dirt.edge.length < 3) return [];
+    return dirtRing(dirt, dirt.edge, true, bottom).map(f => ({ pts: f.pts, kind: 'rim', colour: f.colour,
+      mask: true, noBack: true, group: 'ground', seams: f.pts.map(() => true) }));
   }
   // An upright face of dirt from p to q, turned to face `out` (plan), the
   // hatch running along it.
@@ -4433,7 +4456,8 @@
                 && (WTt && WTt.finishTextureOn ? WTt.finishTextureOn(w.id) : true);
               for (let k = n0; k < out.length; k += 1) {
                 out[k].wears = w.id;
-                const nn = normalOf(out[k].pts);
+                if (w.no) out[k].finishNo = w.no;
+                  const nn = normalOf(out[k].pts);
                 if (Math.abs(nn.x * inward.x + nn.z * inward.z) < 0.7) continue;
                 if (wear.panel) out[k].panelFrame = wear.panel;
                 if (!textured) continue;
@@ -4609,5 +4633,5 @@
       f.refl = { ax, grade };
     });
   }
-  window.DraftHouseMesh = Object.freeze({ build, buildAlone, dirtCaps, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame, fasciaStandOutFt });
+  window.DraftHouseMesh = Object.freeze({ build, buildAlone, dirtCaps, sceneRim, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame, fasciaStandOutFt });
 })();
