@@ -203,7 +203,19 @@ if (!window.DraftAreas) {
     return above.length ? Number(above[0].id) : null;
   }
 
+  // THE LEVELS MEASURED WHOLE, holes and all: the MAIN FLOOR, and every
+  // level below grade (jb, 6 Dec 2026: "basement won't have a stair hole so
+  // full area all the way to ext edge of walls (usually same as the main
+  // floor)"). The storeys above the main floor still take theirs off.
+  function fullAreaLevelIds(levels, floors) {
+    const main = mainFloorLevelId(levels, floors);
+    const below = (Array.isArray(levels) ? levels : [])
+      .filter(l => l && (Number(l.elev) || 0) < 0).map(l => Number(l.id));
+    return [...new Set([...(main != null ? [main] : []), ...below])];
+  }
+
   window.DraftAreas = Object.freeze({
+    fullAreaLevelIds,
     mainFloorLevelId,
     polygonArea,
     computeAreas,

@@ -5166,7 +5166,7 @@ if (!window.DraftCutView) {
       // its storey's walls, one only at a corner two guards share.
       const levelWalls = walls.filter(w => w && w.start && w.end && Number(w.levelId) === Number(railing.levelId)
         && (w.view || 'plan') === 'plan');
-      const profile = RL.profile(railing, {
+      const ask = {
         surfaceFt: p => {
           const deck = decks.find(f => pointInPolygon(p, f.points) || near(p, f.points, 0.5));
           return deck ? level.floorTop - geo().deckSpec(deck).dropFt : level.floorTop;
@@ -5174,8 +5174,18 @@ if (!window.DraftCutView) {
         nosingFt: (p, dir) => RL.nosingAt(lines, p, 0.75, dir),
         endOnWall: RL.endOnWallIn ? RL.endOnWallIn(railing, levelWalls, railHalfThickFt) : undefined,
         endShared: RL.endSharedIn ? RL.endSharedIn(railing, list) : undefined,
-      });
-      return profile ? { railing, level, profile } : null;
+      };
+      const profile = RL.profile(railing, ask);
+      if (!profile) return null;
+      // THE OTHER INFILL, laid out the same way (jb, 5 Dec 2026: a customer
+      // may switch a guard between balusters and glass on the 3D page, whose
+      // copy has no drawing to lay it out again). Only its balusters or
+      // panels are read.
+      let alt = null;
+      if (profile.spec.kind === 'guard') {
+        try { alt = RL.profile({ ...railing, infill: profile.spec.infill === 'glass' ? 'balusters' : 'glass' }, ask); } catch (e) { alt = null; }
+      }
+      return { railing, level, profile, alt };
     }).filter(Boolean);
     // A SHARED CORNER'S ONE POST stands as tall as the taller rail it holds:
     // where a level guard meets the top of a stair's, the guard's 3'-6"
@@ -5231,6 +5241,32 @@ if (!window.DraftCutView) {
     ctx.lineWidth = 1;
     ctx.setLineDash([]);
     profile.balusters.forEach(b => box(uOf(b), b.sizeIn / 24, b.bottomFt, b.topFt));
+    // GLASS PANELS (jb, 5 Dec 2026): each sheet's outline, not filled -- the
+    // house behind shows through -- and the drafter's two short glint
+    // strokes across its upper corner.
+    (profile.panels || []).forEach(panel => {
+      const e = panel.edge || [];
+      if (e.length < 2) return;
+      ctx.beginPath();
+      e.forEach((p, i) => { const x = X(uOf(p)), y = Y(p.bottomFt); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+      e.slice().reverse().forEach(p => ctx.lineTo(X(uOf(p)), Y(p.topFt)));
+      ctx.closePath();
+      ctx.stroke();
+      const a = e[0], z = e[e.length - 1];
+      const wide = Math.abs(X(uOf(z)) - X(uOf(a)));
+      const high = Math.abs(Y(a.bottomFt) - Y(a.topFt));
+      if (wide < 10 || high < 10) return;
+      const sgn = X(uOf(z)) >= X(uOf(a)) ? 1 : -1;
+      const x0 = X(uOf(a)), y0 = Y(a.topFt);
+      const k = Math.min(wide, high);
+      // Two parallel strokes, rising away from the panel's first edge.
+      [0.35, 0.55].forEach(d => {
+        ctx.beginPath();
+        ctx.moveTo(x0 + sgn * k * 0.12, y0 + k * d);
+        ctx.lineTo(x0 + sgn * k * (d - 0.05), y0 + k * 0.17);
+        ctx.stroke();
+      });
+    });
     const railDeep = (s.kind === 'handrail' ? s.handrailIn : s.railTIn) / 12;
     band(profile.bottomRail, s.railTIn / 12);
     band(profile.topRail, railDeep);
@@ -5289,6 +5325,14 @@ if (!window.DraftCutView) {
           // A post or baluster the line passes through.
           [...profile.posts, ...profile.balusters].filter(p => Math.abs(p.t - t) <= p.sizeIn / 24)
             .forEach(p => cutBox(p.sizeIn / 24, p.bottomFt, p.topFt));
+          // A GLASS PANEL the line passes through: the thin sheet, cut.
+          (profile.panels || []).filter(panel => t >= panel.t0 && t <= panel.t1).forEach(panel => {
+            const e = panel.edge;
+            let lo = e[0], hi = e[e.length - 1];
+            for (let i = 0; i + 1 < e.length; i += 1) if (t >= e[i].t && t <= e[i + 1].t) { lo = e[i]; hi = e[i + 1]; break; }
+            const k = hi.t > lo.t ? (t - lo.t) / (hi.t - lo.t) : 0;
+            cutBox(Math.max(panel.thickIn, 0.75) / 24, lo.bottomFt + (hi.bottomFt - lo.bottomFt) * k, lo.topFt + (hi.topFt - lo.topFt) * k);
+          });
           says.push({ id: railing.id, cut: true, u: Number(u.toFixed(3)), top: topFt != null ? Number(topFt.toFixed(4)) : null });
           return;
         }
@@ -5733,10 +5777,38 @@ if (!window.DraftCutView) {
     ctx.strokeStyle = C.line;
     ctx.fillStyle = C.ground;
     ctx.lineWidth = 1;
+    // A WALL HIDES WITH ITS WHOLE THICKNESS, not just the line it was drawn
+    // on (jb, 5 Dec 2026, TIMBER S2: "the shelf should be in the closet (and
+    // we won't see it)"). A closet wall drawn on its inside face (refLine
+    // 'right'/'left') has its studs between that line and the cut; the
+    // pantry's end, snapped to that face, stood ON the drawn line, so the
+    // sight line from it never crossed the wall and the shelf showed through.
+    // Each wall stands in as its two faces AND ITS TWO ENDS: S4 looks down
+    // the length of the closet's side wall, and a sight line between its
+    // faces crosses neither -- 2" of the corner cabinet's end showed through
+    // it (jb, 6 Dec 2026: "a few inches of the side of a cabinet poking
+    // through"). The ends stop 1/32" short of the faces, so a fixture whose
+    // back sits on a wall's face is not hidden by that wall's own end.
+    const facesByLevel = new Map();
+    const END_INSET_FT = 1 / 384;
+    const wallFacesOn = levelId => {
+      if (!facesByLevel.has(levelId)) {
+        facesByLevel.set(levelId, walls.filter(w => w.levelId === levelId && (w.view || 'plan') === 'plan').flatMap(w => {
+          const fr = FG.wallFrame ? FG.wallFrame(w) : null;
+          if (!fr) return [w];
+          const lo = fr.startOff + END_INSET_FT, hi = fr.endOff - END_INSET_FT;
+          return [
+            ...[fr.startOff, fr.endOff].map(off => ({ id: w.id, start: fr.at(0, off), end: fr.at(fr.len, off) })),
+            ...[0, fr.len].map(a => ({ id: w.id, start: fr.at(a, lo), end: fr.at(a, hi) })),
+          ];
+        }));
+      }
+      return facesByLevel.get(levelId);
+    };
     placed.forEach(({ fx, geo, depth, held }) => {
       const level = stack.floors.find(lv => lv.id === Number(fx.levelId));
       if (!level) return;
-      const levelWalls = walls.filter(w => w.levelId === fx.levelId && (w.view || 'plan') === 'plan');
+      const levelWalls = wallFacesOn(fx.levelId);
       const f = geo.frame;
       // ACROSS ITS WIDTH, from its nearest face: a partition in front of
       // half of it hides that half.
@@ -12703,7 +12775,7 @@ if (!window.DraftCutView) {
       railingItems.push({ depth: Math.max(a.d, b.d), go: () => paintRailing(ctx, X, Y, pxPerFt, rp, p => proj(p).u, C, INK) });
       railingSays.push({ id: rp.railing.id, lo: Number(Math.min(a.u, b.u).toFixed(3)), hi: Number(Math.max(a.u, b.u).toFixed(3)),
         top: Number(Math.max(...rp.profile.topRail.map(p => p.ft)).toFixed(4)),
-        posts: rp.profile.posts.length, balusters: rp.profile.balusters.length });
+        posts: rp.profile.posts.length, balusters: rp.profile.balusters.length, panels: (rp.profile.panels || []).length });
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-railings', JSON.stringify(railingSays));
     // ── THE PONY WALLS (jb, 2 Dec 2026), each sorted at its nearer end as

@@ -1651,8 +1651,15 @@
     // cut (:7215). Padded to a minimum of two, not to an even number: the
     // rows above are balanced pairs, so appending in order is the old page's
     // "whichever column is shorter".
+    //
+    // AND ONE SPARE CHAIR ALWAYS, before DETAILS (jb, 6 Dec 2026: "can you
+    // always add another +cut window when i use one so there will always be
+    // one ready for another cut (before details)"). With S1-S4 all cut the
+    // rail had no + CUT seat left. The spare is only a seat: it is not in
+    // drawing.cuts, so it makes no section mark, no LAYOUT sheet or seat,
+    // and PRINTSCREEN's inkedSeats already skips an empty (data-seat-cut) seat.
     const stored = cuts();
-    for (let n = 0; n < Math.max(2, stored.length); n += 1) {
+    for (let n = 0; n < Math.max(2, stored.length + 1); n += 1) {
       seats.push({ kind: 'cut', name: `S${n + 1}` });
     }
     // AND THE DETAILS LIBRARY, after the sections (jb, 22 Nov 2026: "could

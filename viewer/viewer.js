@@ -36,11 +36,11 @@
     shown: [],           // the faces the painter has now (levels and cut applied)
     // WHAT IS ON SCREEN (hologram-panel.js, mirror-view.js, jb 3 Dec 2026):
     // `whole` is the house as built; `solo` one suite built on its own (SHOW
-    // ONLY) in its place; either is mirrored by FLIP / REVERSE into `faces`.
+    // ONLY) in its place; either is mirrored by REVERSE into `faces`.
     // `holoOff` holds the holograms (face.hologram ids) switched off.
     whole: null,
     solo: null,
-    mirror: { x: 1, z: 1 },
+    mirror: { z: 1 },
     holoOff: new Set(),
     // THE LENS (lens.js, jb 29 Nov 2026): how wide the camera sees, in
     // degrees top to bottom, one for turning the house round and one for
@@ -264,8 +264,8 @@
     // hatched, not the poché of a wall (house-mesh.js dirtCaps). It is cut
     // unmirrored and mirrored after (mirror-view.js).
     if (plane && buried == null && state.dirt && !state.hidden.has('ground')) {
-      const M = window.DraftMirrorView, c = mirrorCentre(), { x: sx, z: sz } = state.mirror;
-      list.push(...M.mirrorFaces(window.DraftHouseMesh.dirtCaps(state.dirt, M.unmirrorPlane(plane, c, sx, sz)), c, sx, sz));
+      const M = window.DraftMirrorView, c = mirrorCentre(), sz = state.mirror.z;
+      list.push(...M.mirrorFaces(window.DraftHouseMesh.dirtCaps(state.dirt, M.unmirrorPlane(plane, c, 1, sz)), c, 1, sz));
     }
     state.shown = list;
     LOOK.section = !!plane;
@@ -279,7 +279,7 @@
     redraw();
   }
 
-  // The middle of the box the house stands in: FLIP and REVERSE mirror
+  // The middle of the box the house stands in: REVERSE mirrors
   // about it, so the box itself does not move.
   function mirrorCentre() {
     const b = state.bounds;
@@ -293,18 +293,22 @@
     if (!base) return;
     state.bounds = base.bounds;
     state.dirt = base.dirt || null;
-    state.faces = window.DraftMirrorView.mirrorFaces(base.faces, mirrorCentre(), state.mirror.x, state.mirror.z);
+    // A face `off` is built but not shown: the infill a railing does not
+    // have now (house-mesh.js buildRailings), there for the EXT FINISH swap.
+    const shown = base.faces.some(f => f.off) ? base.faces.filter(f => !f.off) : base.faces;
+    state.faces = window.DraftMirrorView.mirrorFaces(shown, mirrorCentre(), 1, state.mirror.z);
     applyView();
   }
 
   function showMirrorChips() {
-    $('mirror-flip').classList.toggle('lit', state.mirror.x < 0);
     $('mirror-reverse').classList.toggle('lit', state.mirror.z < 0);
-    document.body.dataset.mirror = `${state.mirror.x < 0 ? 'flip' : ''}${state.mirror.z < 0 ? 'reverse' : ''}`;
+    document.body.dataset.mirror = state.mirror.z < 0 ? 'reverse' : '';
   }
 
-  function mirror(axis) {
-    state.mirror[axis] = -state.mirror[axis];
+  // REVERSE: the plan front for back on the screen. The left-for-right
+  // FLIP that sat beside it was taken off (jb, 6 Dec 2026: "isn't needed").
+  function mirror() {
+    state.mirror.z = -state.mirror.z;
     showMirrorChips();
     useFaces();
   }
@@ -340,9 +344,9 @@
     state.lockedFile = pre ? pre.file || null : null;
     state.whole = { faces: built.faces, bounds: built.bounds, dirt: built.dirt || null };
     state.solo = null;
-    state.mirror = { x: 1, z: 1 };
+    state.mirror = { z: 1 };
     state.holoOff = new Set();
-    state.faces = built.faces;
+    state.faces = built.faces.some(f => f.off) ? built.faces.filter(f => !f.off) : built.faces;
     state.counts = built.counts;
     state.stack = built.stack;
     state.name = name || 'drawing';
@@ -1099,8 +1103,7 @@
     $('open').addEventListener('click', () => $('file').click());
     $('file').addEventListener('change', e => { openFile(e.target.files[0]); e.target.value = ''; });
     $('fit').addEventListener('click', fit);
-    $('mirror-flip').addEventListener('click', () => mirror('x'));
-    $('mirror-reverse').addEventListener('click', () => mirror('z'));
+    $('mirror-reverse').addEventListener('click', () => mirror());
     $('edges').addEventListener('click', () => {
       LOOK.edges = !LOOK.edges;
       $('edges').classList.toggle('lit', LOOK.edges);

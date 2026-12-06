@@ -206,6 +206,18 @@
         const cov = Math.max(cover(Math.min(xx, size - xx), joint / 2, px), cover(Math.min(yy, size - yy), joint / 2, pxY));
         return ink(1 - 0.45 * cov, fadeFor(size, pxM));
       }
+      case 'deckboards': {
+        // DECK BOARDS (jb, 5 Dec 2026): boards `boardIn` wide, `gapIn` apart,
+        // running along s; an end joint every 8 ft, staggered board to board.
+        const board = param(finish, 'boardIn', 5.5), gap = param(finish, 'gapIn', 0.25);
+        const pitch = board + gap;
+        const row = Math.floor(y / pitch);
+        const yy = mod(y, pitch);
+        const groove = cover(yy - gap / 2, gap / 2, pxY);
+        const xs = mod(s + mod(row, 8) * 3, 8);
+        const butt = cover(Math.min(xs, 8 - xs), 0.01, px);
+        return ink(1 - 0.6 * groove - 0.35 * butt * (1 - groove), fadeFor(pitch, pxY));
+      }
       case 'stipple': {
         const g = 0.03;
         const n = hash2(wrapI(Math.floor(s / g), wrap && wrap.cols), wrapI(Math.floor(y / g), wrap && wrap.rows));
@@ -233,6 +245,7 @@
       case 'soil': { const T = 6 * Math.SQRT2 * 3.28 / 12; return { w: T, h: T, wrap: null }; }
       case 'vented': { const S = P('stripIn', 12); return { w: S * 2, h: P('holePitchIn', 1) * 12, wrap: null }; }
       case 'floortile': { const S = P('tileIn', 12); return { w: S * 4, h: S * 4, wrap: null }; }
+      case 'deckboards': { const B = P('boardIn', 5.5) + P('gapIn', 0.25); return { w: 8, h: B * 8, wrap: null }; }
       case 'stipple': return { w: 0.03 * 64, h: 0.03 * 64, wrap: { cols: 64, rows: 64 } };
       default: return null;
     }

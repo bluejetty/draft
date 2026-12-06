@@ -98,44 +98,42 @@ test('SHOW ONLY shows one suite file alone, no ground; SHOW ALL goes back', asyn
   await expect(p.locator('#holos-all')).toBeHidden();
 });
 
-test('FLIP and REVERSE mirror the house on screen only, faces still facing out', async ({ page: p }) => {
+test('REVERSE mirrors the house front for back on screen only; no plan FLIP beside it', async ({ page: p }) => {
   await p.goto('/viewer/index.html?painter=plain');
   await p.waitForSelector('body[data-ready="1"]');
   await p.setInputFiles('#file', FIXTURE);
   await p.waitForFunction(() => Number(document.body.dataset.loaded) > 0);
   await expect(p.locator('#holos-group')).toBeHidden();
+  // The MIRROR group has REVERSE alone (jb, 6 Dec 2026); SECTION keeps its FLIP.
+  await expect(p.locator('#mirror-flip')).toHaveCount(0);
+  await expect(p.locator('[aria-label="Mirror"] button')).toHaveCount(1);
+  await expect(p.locator('#cut-flip')).toHaveCount(1);
   const look = () => p.evaluate(() => {
     const s = DraftViewer.state, M = DraftHouseMesh;
     const b = s.bounds, cx = (b.lo.x + b.hi.x) / 2, cz = (b.lo.z + b.hi.z) / 2;
     const f = s.faces.find(g => g.kind === 'wall' && !g.swing);
     return { n: s.faces.length, cx, cz, pts: f.pts.map(q => [q.x, q.y, q.z]), normal: M.normalOf(f.pts),
-      i: s.faces.indexOf(f), saved: s.saved.walls[0].start.x };
+      i: s.faces.indexOf(f), saved: JSON.stringify(s.saved.walls[0]) };
   });
   const before = await look();
-  await p.click('#mirror-flip');
-  await expect(p.locator('#mirror-flip')).toHaveClass(/lit/);
-  const flipped = await p.evaluate(i => {
-    const f = DraftViewer.state.faces[i];
-    return { pts: f.pts.map(q => [q.x, q.y, q.z]), normal: DraftHouseMesh.normalOf(f.pts), saved: DraftViewer.state.saved.walls[0].start.x };
-  }, before.i);
-  // Each corner across the middle, in the other order; the normal mirrored too.
-  const want = before.pts.map(([x, y, z]) => [2 * before.cx - x, y, z]).reverse();
-  flipped.pts.forEach((q, k) => q.forEach((v, j) => expect(v).toBeCloseTo(want[k][j], 6)));
-  expect(flipped.normal.x).toBeCloseTo(-before.normal.x, 6);
-  expect(flipped.normal.z).toBeCloseTo(before.normal.z, 6);
-  expect(flipped.saved).toBe(before.saved);
-  // REVERSE as well is the house turned half round: corners in their own order.
   await p.click('#mirror-reverse');
-  const both = await p.evaluate(i => DraftViewer.state.faces[i].pts.map(q => [q.x, q.y, q.z]), before.i);
-  before.pts.forEach(([x, y, z], k) => {
-    expect(both[k][0]).toBeCloseTo(2 * before.cx - x, 6);
-    expect(both[k][2]).toBeCloseTo(2 * before.cz - z, 6);
-  });
-  // A section through the mirrored house still cuts the ground's dirt.
+  await expect(p.locator('#mirror-reverse')).toHaveClass(/lit/);
+  await expect(p.locator('body')).toHaveAttribute('data-mirror', 'reverse');
+  const reversed = await p.evaluate(i => {
+    const f = DraftViewer.state.faces[i];
+    return { pts: f.pts.map(q => [q.x, q.y, q.z]), normal: DraftHouseMesh.normalOf(f.pts), saved: JSON.stringify(DraftViewer.state.saved.walls[0]) };
+  }, before.i);
+  // Each corner across the middle front for back, in the other order; the normal mirrored too.
+  const want = before.pts.map(([x, y, z]) => [x, y, 2 * before.cz - z]).reverse();
+  reversed.pts.forEach((q, k) => q.forEach((v, j) => expect(v).toBeCloseTo(want[k][j], 6)));
+  expect(reversed.normal.x).toBeCloseTo(before.normal.x, 6);
+  expect(reversed.normal.z).toBeCloseTo(-before.normal.z, 6);
+  expect(reversed.saved).toBe(before.saved);
+  // A section through the reversed house still cuts the ground's dirt.
   await p.click('[data-cut="x"]');
   expect(await p.evaluate(() => DraftViewer.state.shown.some(f => f.kind === 'dirt' && f.cap))).toBe(true);
   await p.click('[data-cut="off"]');
-  await p.click('#mirror-flip');
   await p.click('#mirror-reverse');
+  await expect(p.locator('body')).toHaveAttribute('data-mirror', '');
   expect((await look()).pts).toEqual(before.pts);
 });

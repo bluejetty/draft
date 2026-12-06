@@ -9,6 +9,10 @@
 // framing stay where they were): the .draft is never touched, and a fresh
 // file opens unmirrored.
 //
+// The viewer now offers REVERSE only: its FLIP button was taken off (jb,
+// 6 Dec 2026: "the FLIP (plan) one beside it isn't needed"), so it always
+// passes sx = 1. The SECTION panel's own FLIP (cut side) is unrelated.
+//
 // Every face is copied, not changed, so the house as built stays to go back
 // to. A mirror turns a face's corners round the other way, so their order is
 // turned back (the painters light and cull by that order) with each edge's
