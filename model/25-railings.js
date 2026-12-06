@@ -533,6 +533,35 @@
         'A deck\'s: 1 1/2" square balusters, 2x4 rails, wood posts'),
       railChip('METAL', { railingStyle: 'metal' }, style === 'metal', () => setField(rails, 'style', 'metal'),
         'Inside the house: 1" round black balusters, flat 2" rails, 2 1/2" steel posts'))));
+    // INFILL AND COLOUR (jb, 5 Dec 2026: "a 'glass' panel (instead of
+    // bullusters)" with "the rail color changing availble too"). BALUSTERS
+    // is stored as nothing; the colour's DEFAULT is the style's own.
+    if (kind !== 'handrail') {
+      const infill = agreed(rails, r => RL().spec(r).infill);
+      box.append(railRow('INFILL', chips(
+        railChip('BALUSTERS', { railingInfill: 'balusters' }, infill === 'balusters', () => setField(rails, 'infill', null),
+          'Balusters between the rails, 4" o.c.'),
+        railChip('GLASS', { railingInfill: 'glass' }, infill === 'glass', () => setField(rails, 'infill', 'glass'),
+          'A clear glass panel between each pair of posts, the posts and both rails kept'))));
+    }
+    const DF = window.DraftDeckFinishes;
+    if (DF) {
+      const picked = agreed(rails, r => (typeof r.color === 'string' ? r.color.toLowerCase() : null));
+      const pickColour = hex => setField(rails, 'color', hex ? String(hex).toLowerCase() : null);
+      const bar = document.createElement('input');
+      bar.type = 'color';
+      bar.className = 'sel-colour';
+      bar.title = 'Any colour';
+      bar.dataset.railingColourBar = '';
+      bar.value = agreed(rails, r => RL().spec(r).color) || (style === 'metal' ? '#222224' : '#b0926c');
+      bar.addEventListener('change', () => pickColour(bar.value));
+      box.append(railRow('COLOUR', chips(
+        railChip('DEFAULT', { railingColour: '' }, picked === null, () => pickColour(null),
+          'The style\'s own: deck wood, black steel, or black aluminium on glass'),
+        ...DF.RAIL_COLOURS.map(([name, hex]) => railChip(name, { railingColour: hex }, picked === hex, () => pickColour(hex))),
+        bar)));
+      box.append(railHelp('POSTS, RAILS AND BALUSTERS. SHOWS IN 3D.'));
+    }
     box.append(inchBox('TOP RAIL, IN', rails, 'heightIn', 'height'));
     box.append(railHelp(`TOP OF THE TOP RAIL OVER THE DECK OR FLOOR (${feetInches(RL().COMMON.heightIn)} DEFAULT).`));
     box.append(inchBox('ON STAIRS, IN', rails, 'stairHeightIn', 'stairHeight'));
@@ -540,18 +569,23 @@
     if (kind !== 'handrail') {
       box.append(inchBox('BOTTOM RAIL, IN', rails, 'bottomRailIn', 'bottomRail'));
       box.append(railHelp(`TOP OF THE BOTTOM RAIL OVER THE SURFACE (${inch(RL().COMMON.bottomRailIn)} DEFAULT).`));
-      // BALUSTERS
+      // BALUSTERS (none on a GLASS railing)
+      const glassy = agreed(rails, r => RL().spec(r).infill) === 'glass';
       const bShape = agreed(rails, r => RL().spec(r).balusterShape);
       const bSize = agreed(rails, r => RL().spec(r).balusterIn);
       const sizes = RL().BALUSTER_SIZES[style || 'wood'];
-      box.append(railRow('BALUSTERS', chips(
+      if (!glassy) box.append(railRow('BALUSTERS', chips(
         railChip('SQUARE', { railingBalusterShape: 'square' }, bShape === 'square', () => setField(rails, 'balusterShape', 'square')),
         railChip('ROUND', { railingBalusterShape: 'round' }, bShape === 'round', () => setField(rails, 'balusterShape', 'round')),
         ...sizes.map(v => railChip(inch(v), { railingBalusterSize: String(v) }, bSize === v, () => setField(rails, 'balusterIn', v))))));
-      box.append(inchBox('BALUSTER, IN', rails, 'balusterIn', 'baluster'));
-      box.append(inchBox('SPACING O.C., IN', rails, 'balusterOcIn', 'balusterOc'));
-      const clear = specs.length ? Math.max(0, specs[0].balusterOcIn - specs[0].balusterIn) : 0;
-      box.append(railHelp(`${inch(clear)} CLEAR BETWEEN BALUSTERS (4" MAX). THEY ARE CENTRED BETWEEN THE POSTS.`, 'railingClear'));
+      if (!glassy) {
+        box.append(inchBox('BALUSTER, IN', rails, 'balusterIn', 'baluster'));
+        box.append(inchBox('SPACING O.C., IN', rails, 'balusterOcIn', 'balusterOc'));
+        const clear = specs.length ? Math.max(0, specs[0].balusterOcIn - specs[0].balusterIn) : 0;
+        box.append(railHelp(`${inch(clear)} CLEAR BETWEEN BALUSTERS (4" MAX). THEY ARE CENTRED BETWEEN THE POSTS.`, 'railingClear'));
+      } else {
+        box.append(railHelp(`3/8" GLASS BETWEEN THE POSTS, 1" OFF EACH POST, FROM THE BOTTOM RAIL TO THE TOP RAIL.`, 'railingGlass'));
+      }
       // POSTS
       const pShape = agreed(rails, r => RL().spec(r).postShape);
       const pSize = agreed(rails, r => RL().spec(r).postIn);

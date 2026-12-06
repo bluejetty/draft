@@ -265,7 +265,10 @@
     if (!base) return;
     state.bounds = base.bounds;
     state.dirt = base.dirt || null;
-    state.faces = window.DraftMirrorView.mirrorFaces(base.faces, mirrorCentre(), 1, state.mirror.z);
+    // A face `off` is built but not shown: the infill a railing does not
+    // have now (house-mesh.js buildRailings), there for the EXT FINISH swap.
+    const shown = base.faces.some(f => f.off) ? base.faces.filter(f => !f.off) : base.faces;
+    state.faces = window.DraftMirrorView.mirrorFaces(shown, mirrorCentre(), 1, state.mirror.z);
     applyView();
   }
 
@@ -315,7 +318,7 @@
     state.solo = null;
     state.mirror = { z: 1 };
     state.holoOff = new Set();
-    state.faces = built.faces;
+    state.faces = built.faces.some(f => f.off) ? built.faces.filter(f => !f.off) : built.faces;
     state.counts = built.counts;
     state.stack = built.stack;
     state.name = name || 'drawing';

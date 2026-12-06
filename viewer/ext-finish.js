@@ -78,6 +78,35 @@
     ledgestone: 'repeating-linear-gradient(0deg,#80858a 0 4px,#5e5a52 4px 5px,#9b9387 5px 9px,#5e5a52 9px 10px)',
   };
   const CAT = { finish: 'wall', gable: 'wall', roof: 'roof', fascia: 'fascia', soffit: 'soffit', door: 'door', frame: 'frame' };
+  // RAILINGS AND DECKS (jb, 5 Dec 2026: "allow the real estate agent,
+  // contractors to change the colors, and type"; on the card, "customer can
+  // change both / all of those in 3D rough"). One piece per railing -- its
+  // TYPE (balusters or glass; the house is built with both, the other one
+  // `off`) and its colour -- and two per deck, DECK FLOOR (walking surface)
+  // and DECK SIDES (rim, skirt, stair stringers), each a material and a
+  // colour from deck-finishes.js. A look's `finish` is the type or the
+  // material's id.
+  const DFS = () => window.DraftDeckFinishes;
+  const SPECIAL = { railing: 'RAILING', decktop: 'DECK FLOOR', deckside: 'DECK SIDES' };
+  const RAIL_TYPES = [{ id: 'balusters', label: 'BALUSTERS' }, { id: 'glass', label: 'GLASS' }];
+  const specialMats = cat => (cat === 'railing' ? RAIL_TYPES : cat === 'decktop' ? (DFS() ? DFS().TOPS : [])
+    : cat === 'deckside' ? (DFS() ? DFS().SIDES : []) : []);
+  const specialColours = (cat, id) => {
+    const D = DFS();
+    if (!D) return TRIM;
+    if (cat === 'railing') return D.RAIL_COLOURS.map(c => c[1]);
+    return (cat === 'decktop' ? D.topById(id) : D.sideById(id)).colours.map(c => c[1]);
+  };
+  const specialOk = (cat, id) => specialMats(cat).some(m => m.id === id);
+  const specialLabel = (cat, id) => { const m = specialMats(cat).find(q => q.id === id); return m ? m.label : String(id || '').toUpperCase(); };
+  const SPECIAL_TILE = {
+    balusters: 'repeating-linear-gradient(90deg,#8a6a4a 0 4px,transparent 4px 12px),#6b7a86',
+    glass: 'linear-gradient(135deg,#9cc4e4,#6f9cc4 60%,#b9d6ee)',
+    wood: 'repeating-linear-gradient(0deg,#b09674 0 9px,#6f5238 9px 10px)',
+    composite: 'repeating-linear-gradient(0deg,#8d8a84 0 9px,#4a4a48 9px 10px)',
+    vinyl: '#9a9a96',
+    painted: '#d4d7da',
+  };
   const ONE_PIECE = { fascia: 'FASCIA', soffit: 'SOFFIT', frame: 'WINDOW FRAMES' };
 
 
@@ -191,7 +220,17 @@
     const planar = [];
     base.forEach((f, i) => {
       f.fid = i;
-      kept[i] = { pts: f.pts, seams: f.seams, finish: f.finish, colour: f.colour ? f.colour.slice() : f.colour, tex: f.tex };
+      kept[i] = { pts: f.pts, seams: f.seams, finish: f.finish, colour: f.colour ? f.colour.slice() : f.colour, tex: f.tex, off: !!f.off };
+      // A railing's faces (both infills) and a deck's two surfaces.
+      if (f.railingId != null && (f.kind === 'railing' || f.railGlass)) {
+        add(`railing|${f.railingId}`, () => ({ cat: 'railing', name: 'RAILING', finish0: f.railInfillNow === 'glass' ? 'glass' : 'balusters' }), f);
+        return;
+      }
+      if (f.deckId != null && (f.deckPart === 'top' || f.deckPart === 'side')) {
+        const dc = f.deckPart === 'top' ? 'decktop' : 'deckside';
+        add(`${dc}|${f.deckId}`, () => ({ cat: dc, name: SPECIAL[dc], finish0: f.deckMat || 'wood' }), f);
+        return;
+      }
       const cat = CAT[f.kind];
       if (!cat || !f.pts || f.pts.length < 3) return;
       if (f.kind === 'door' && !f.swing) return;
@@ -599,6 +638,23 @@
       f.finish = k.finish; f.colour = k.colour ? k.colour.slice() : k.colour; f.tex = k.tex;
       if (f.finish === undefined) delete f.finish;
       if (f.tex === undefined) delete f.tex;
+      if (k.off) f.off = true; else delete f.off;
+    });
+    // A railing takes its type (the other infill goes off) and its colour on
+    // its posts and rails; a deck surface its colour, and the floor its
+    // boards where the material is laid in boards.
+    const wearSpecial = (p, look) => p.fids.forEach(fid => {
+      const f = faces[fid];
+      if (p.cat === 'railing') {
+        if (look.finish && f.railInfill) { if (f.railInfill === look.finish) delete f.off; else f.off = true; }
+        if (look.colour && f.kind === 'railing') f.colour = rgbOf(look.colour);
+        return;
+      }
+      if (look.colour) f.colour = rgbOf(look.colour);
+      if (p.cat === 'decktop' && look.finish && f.boardsTex && DFS()) {
+        if (DFS().topById(look.finish).boards) { f.finish = DFS().BOARDS_FINISH; f.tex = f.boardsTex; }
+        else { delete f.finish; delete f.tex; }
+      }
     });
     const wear = (f, look, wall) => {
       if (look.finish && wall && look.finish !== finishId(f)) { f.finish = look.finish; f.tex = texFor(f); }
@@ -607,7 +663,8 @@
     pieces.forEach(p => {
       if (p.plane) return;
       const look = paintOf(p);
-      if (look) p.fids.forEach(fid => wear(faces[fid], look, p.cat === 'wall'));
+      if (look && SPECIAL[p.cat]) wearSpecial(p, look);
+      else if (look) p.fids.forEach(fid => wear(faces[fid], look, p.cat === 'wall'));
     });
     cellOf.forEach(({ pl, r, c }, fid) => {
       const look = cellLook(pl, r, c);
@@ -635,7 +692,7 @@
   const faceOf = fid => V().state.whole.faces[fid];
   // A part's own finish and colour: its paint, or as built.
   const builtOf = p => kept[srcOf[p.fids[0]]];
-  const builtFinish = p => { const k = builtOf(p), f = faceOf(p.fids[0]); return typeof k.finish === 'string' ? k.finish : typeof f.wears === 'string' ? f.wears : null; };
+  const builtFinish = p => { if (SPECIAL[p.cat]) return p.finish0; const k = builtOf(p), f = faceOf(p.fids[0]); return typeof k.finish === 'string' ? k.finish : typeof f.wears === 'string' ? f.wears : null; };
   const nowFinish = p => { const l = paintOf(p); return (l && l.finish) || builtFinish(p); };
   const nowColour = p => { const l = paintOf(p); return (l && l.colour) || hex(builtOf(p).colour || [200, 200, 200]); };
   const materialOf = id => MATERIALS.find(m => m.id === id) || null;
@@ -679,7 +736,7 @@
     const z = zTop() + 1;
     list.forEach(p => {
       const look = { ...(looks.get(p.key) || {}) };
-      if (change.finish && p.cat === 'wall') look.finish = change.finish;
+      if (change.finish && (p.cat === 'wall' || (SPECIAL[p.cat] && specialOk(p.cat, change.finish)))) look.finish = change.finish;
       if (change.colour) look.colour = change.colour;
       look.z = z;
       looks.set(p.key, look);
@@ -749,7 +806,7 @@
       const k = kept[srcOf[fid]];
       if (!k || !(pieceOf.has(fid) || uprightOf.has(fid))) return;
       const c0 = k.colour ? hex(k.colour) : '', c1 = f.colour ? hex(f.colour) : '';
-      if (f.finish !== k.finish || c0 !== c1) out.push({ fid, finish: finishId(f), colour: c1 });
+      if (f.finish !== k.finish || c0 !== c1 || !!f.off !== !!k.off) out.push({ fid, finish: finishId(f), colour: c1, ...(f.off ? { off: true } : {}) });
     });
     return out;
   }
@@ -786,7 +843,7 @@
         if (!l || !keys.has(l.key)) return;
         const p = pieces.find(q => q.key === l.key);
         const look = {};
-        if (typeof l.finish === 'string' && p.cat === 'wall' && materialOf(l.finish)) look.finish = l.finish;
+        if (typeof l.finish === 'string' && ((p.cat === 'wall' && materialOf(l.finish)) || (SPECIAL[p.cat] && specialOk(p.cat, l.finish)))) look.finish = l.finish;
         if (okColour(l.colour)) look.colour = l.colour.toLowerCase();
         if (Number.isFinite(l.z)) look.z = l.z;
         if (look.finish || look.colour) looks.set(l.key, look);
@@ -947,7 +1004,8 @@
 
   // The same, part by part and in words, for the drafter: which part, as
   // drawn, and as picked.
-  const words = (p, finish, colour) => `${p.cat === 'wall' && finish ? `${finishLabel(finish).toLowerCase()} · ` : ''}${colour}`;
+  const words = (p, finish, colour) => `${p.cat === 'wall' && finish ? `${finishLabel(finish).toLowerCase()} · `
+    : SPECIAL[p.cat] && finish ? `${specialLabel(p.cat, finish).toLowerCase()} · ` : ''}${colour}`;
   function changes() {
     // The customer's lines first (the parts are named by them).
     const lines = splits.map(sp => {
@@ -1286,13 +1344,14 @@
     if (has) {
       const fin = nowFinish(picked);
       $('extfin-name').textContent = picked.name;
-      $('extfin-now').textContent = `Now: ${picked.cat === 'wall' ? `${finishLabel(fin).toLowerCase()} · ` : ''}${nowColour(picked)}`;
+      $('extfin-now').textContent = `Now: ${words(picked, fin, nowColour(picked))}`;
       const fam = family(picked);
       const one = $('extfin-one'), many = $('extfin-all');
       one.classList.toggle('on', !all);
       many.classList.toggle('on', all);
       many.textContent = picked.cat === 'wall' ? `ALL ${finishLabel(fin)} (${fam.length})`
-        : picked.cat === 'roof' ? `WHOLE ROOF (${fam.length})` : picked.cat === 'door' ? `ALL DOORS (${fam.length})` : 'ALL';
+        : picked.cat === 'roof' ? `WHOLE ROOF (${fam.length})` : picked.cat === 'door' ? `ALL DOORS (${fam.length})`
+          : picked.cat === 'railing' ? `ALL RAILINGS (${fam.length})` : SPECIAL[picked.cat] ? `ALL DECKS (${fam.length})` : 'ALL';
       $('extfin-seg').hidden = fam.length < 2;
       // LEVEL / STRIPS, SPLIT, IN FRONT: walls only.
       const box = $('extfin-split');
@@ -1328,8 +1387,22 @@
       // Materials: walls only.
       const mats = $('extfin-mats');
       mats.textContent = '';
-      $('extfin-mats-head').hidden = picked.cat !== 'wall';
-      mats.hidden = picked.cat !== 'wall';
+      const special = !!SPECIAL[picked.cat];
+      $('extfin-mats-head').hidden = picked.cat !== 'wall' && !special;
+      $('extfin-mats-head').textContent = picked.cat === 'railing' ? 'TYPE' : picked.cat === 'decktop' ? 'SURFACE' : 'MATERIAL';
+      mats.hidden = picked.cat !== 'wall' && !special;
+      if (special) {
+        specialMats(picked.cat).forEach(m => {
+          const b = button(m.label, `mat${m.id === fin ? ' on' : ''}`, () => {
+            if (picked.cat === 'railing') { apply({ finish: m.id }); return; }
+            const list = specialColours(picked.cat, m.id);
+            apply({ finish: m.id, colour: list.includes(nowColour(picked)) ? null : list[0] });
+          }, `${m.label}: change to ${m.label.toLowerCase()}`);
+          b.dataset.material = m.id;
+          b.style.background = SPECIAL_TILE[m.id] || '#8a8f94';
+          mats.appendChild(b);
+        });
+      }
       if (picked.cat === 'wall') {
         MATERIALS.forEach(m => {
           const b = button(m.label, `mat${m.id === fin ? ' on' : ''}`, () => {
@@ -1343,7 +1416,8 @@
       }
       const sw = $('extfin-colours');
       sw.textContent = '';
-      const list = picked.cat === 'wall' ? (materialOf(fin) || MATERIALS[0]).colours : COLOURS[picked.cat] || TRIM;
+      const list = picked.cat === 'wall' ? (materialOf(fin) || MATERIALS[0]).colours
+        : SPECIAL[picked.cat] ? specialColours(picked.cat, fin) : COLOURS[picked.cat] || TRIM;
       const now = nowColour(picked);
       list.forEach(c => {
         const b = button('', `sw${c === now ? ' on' : ''}`, () => apply({ colour: c }), c);

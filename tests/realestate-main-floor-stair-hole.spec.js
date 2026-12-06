@@ -48,6 +48,24 @@ test('MAIN FL keeps its stair hole, 2ND FL takes its off, on the FLOOR AREAS box
   expect(errors).toEqual([]);
 });
 
+test('a basement keeps any hole cut in its floor: measured whole, like the main floor', async ({ page }) => {
+  await page.goto('/REALESTATEPLAN.html');
+  await page.waitForFunction(() => !!window.DraftAreas);
+  const out = await page.evaluate(() => {
+    const A = window.DraftAreas;
+    const sq = s => [{ x: 0, z: 0 }, { x: s, z: 0 }, { x: s, z: s }, { x: 0, z: s }];
+    const levels = [{ id: 1, elev: -9, name: 'BASEMENT' }, { id: 3, elev: 0, name: 'MAIN FL' }, { id: 5, elev: 9, name: '2ND FL' }];
+    const floors = [1, 3, 5].map(levelId => ({ id: `f${levelId}`, levelId, points: sq(20) }));
+    const hole = [{ x: 2, z: 2 }, { x: 5, z: 2 }, { x: 5, z: 12 }, { x: 2, z: 12 }];
+    const whole = A.fullAreaLevelIds(levels, floors);
+    const report = A.computeAreas({ levels, floors, outlines: [], roomTags: [], basementLevelId: null,
+      openings: [1, 3, 5].map(levelId => ({ hostId: `f${levelId}`, points: hole })), keepOpeningsOn: whole });
+    return { whole: whole.sort(), nets: report.levels.map(r => r.netSqFt) };
+  });
+  expect(out.whole).toEqual([1, 3]);
+  expect(out.nets).toEqual([400, 400, 370]);
+});
+
 test('the main floor is the lowest storey at grade or above with a floor drawn', async ({ page }) => {
   await page.goto('/REALESTATEPLAN.html');
   await page.waitForFunction(() => !!window.DraftAreas);

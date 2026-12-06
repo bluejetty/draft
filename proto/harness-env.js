@@ -339,6 +339,10 @@ function buildEnv(win, saved) {
         ...(floor?.deckSkirt === true ? { deckSkirt: true } : {}),
         ...(Number.isFinite(Number(floor?.deckSkirtGradeIn)) && floor?.deckSkirtGradeIn != null
           ? { deckSkirtGradeIn: Number(floor.deckSkirtGradeIn) } : {}),
+        // DECK FINISHES (jb, 5 Dec 2026, deck-finishes.js): what the walking
+        // surface and the sides are and their colours, kept only when picked.
+        ...['deckTop', 'deckTopColor', 'deckSide', 'deckSideColor'].reduce((o, k) => (typeof floor?.[k] === 'string'
+          && /^(#[0-9a-f]{6}|composite|vinyl|painted)$/i.test(floor[k]) ? { ...o, [k]: floor[k].toLowerCase() } : o), {}),
     };
   }).filter(Boolean);
   // Same two lists cut-view-env hands over, for the same reason: a mirror

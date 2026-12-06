@@ -49,6 +49,7 @@
 <script src="./pony-walls.js"></script>
 <script src="./deck-stairs.js"></script>
 <script src="./deck-skirt.js"></script>
+<script src="./deck-finishes.js"></script>
 <script src="./window-wells.js"></script>
 <script src="./cut-view.js"></script>
 <!-- SUITES' WINDOWS IN THE SHELL'S WALLS (hologram.js hostOpenings, Movie, 18
@@ -180,6 +181,11 @@
   }
   .btn:hover:not(:disabled) { border-color: var(--accent-mark); color: var(--accent-mark); }
   .btn:disabled { cursor: default; color: var(--ink-quiet); opacity: .5; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; align-items: center; }
+  .swatches .btn { padding: 4px 6px; font-size: 10px; display: flex; gap: 4px; align-items: center; }
+  .swatches .btn[aria-pressed="true"] { border-color: var(--accent-mark); color: var(--accent-mark); }
+  .swatches .swatch-dot { width: 12px; height: 12px; border: 1px solid var(--edge-panel); display: inline-block; }
+  .swatches input[type="color"] { width: 34px; height: 24px; flex: 0 0 auto; }
   .undo-pair { display: flex; gap: 6px; margin-bottom: 10px; }
   .undo-pair .btn { flex: 1; }
   .empty { font-size: 11px; color: var(--ink-quiet); line-height: 1.45; margin: 0; }
@@ -564,6 +570,40 @@
             <select id="soffit-finish"></select>
           </div>
           <p class="empty" id="roof-weight"></p>
+        </div>
+        <!-- DECKS (jb, 5 Dec 2026: "allow the real estate agent, contractors
+             to change the colors, and type ... a 'glass' panel (instead of
+             bullusters) ... also should have ablility to change the side
+             surfaces of a ext deck and also the walking surface changeable
+             color/surface"). A deck picked from the list, or ALL DECKS: its
+             railings' infill and colour, its walking surface and its sides
+             (the rim and the skirt). GLASS shows on the elevations; the
+             colours and surfaces in 3D (deck-finishes.js). -->
+        <p class="rail-title" style="margin-top:14px">Decks</p>
+        <div id="deck-list"></div>
+        <div id="deck-props" hidden>
+          <div class="prop" style="margin-top:6px">
+            <label for="deck-infill">Railing type</label>
+            <select id="deck-infill">
+              <option value="balusters">BALUSTERS</option>
+              <option value="glass">GLASS PANELS</option>
+            </select>
+          </div>
+          <div class="prop" style="margin-top:6px">
+            <label>Railing colour</label>
+            <div class="swatches" id="deck-rail-colours"></div>
+          </div>
+          <div class="prop" style="margin-top:6px">
+            <label for="deck-top">Walking surface</label>
+            <select id="deck-top"></select>
+            <div class="swatches" id="deck-top-colours"></div>
+          </div>
+          <div class="prop" style="margin-top:6px">
+            <label for="deck-side">Deck sides</label>
+            <select id="deck-side"></select>
+            <div class="swatches" id="deck-side-colours"></div>
+          </div>
+          <p class="empty" id="deck-said"></p>
         </div>
       </div>
     </div>
@@ -990,6 +1030,121 @@
         else writeRoof({ soffitFinish: id });
       });
 
+      // ── THE DECKS AREA (jb, 5 Dec 2026) ───────────────────────────────
+      // Picked from a list as a roof is, named by order and level; ALL DECKS
+      // sets every deck at once. A deck's railings are the guards with an
+      // end on its edge (deck-finishes.js railingsOfDeck).
+      const DF = window.DraftDeckFinishes;
+      const G2 = window.DraftGeometry2D;
+      let deckPicked = null;   // a deck's id, or 'all'
+      const decksOf = () => {
+        if (!drawing || !G2 || !G2.deckFloors) return [];
+        try { return G2.deckFloors(drawing.floors || [], drawing.walls || []); } catch { return []; }
+      };
+      const pickedDecks = () => {
+        const decks = decksOf();
+        return deckPicked === 'all' ? decks : decks.filter(d => String(d.id) === String(deckPicked));
+      };
+      const railsOfDecks = decks => {
+        const all = Array.isArray(drawing?.railings) ? drawing.railings : [];
+        const set = new Set();
+        decks.forEach(d => DF.railingsOfDeck(d, all).forEach(r => set.add(r)));
+        return [...set];
+      };
+      const deckList = document.getElementById('deck-list');
+      const paintDeckList = () => {
+        if (!deckList) return;
+        const decks = decksOf();
+        if (!DF || !decks.length) {
+          deckList.innerHTML = '<p class="empty">No decks in this drawing yet.</p>';
+          deckPicked = null;
+          return;
+        }
+        if (deckPicked !== 'all' && !decks.some(d => String(d.id) === String(deckPicked))) deckPicked = null;
+        const label = (d, i) => {
+          const level = levels.find(l => l.id === Number(d.levelId));
+          return `DECK ${i + 1}${level && level.name ? ` \u00b7 ${level.name}` : ''}`;
+        };
+        deckList.innerHTML = decks.map((d, i) =>
+          `<button class="elev-btn" data-deck="${escapeHtml(d.id)}" aria-pressed="${String(d.id) === String(deckPicked)}">${escapeHtml(label(d, i))}</button>`).join('')
+          + (decks.length > 1 ? `<button class="elev-btn" data-deck="all" aria-pressed="${deckPicked === 'all'}">ALL DECKS</button>` : '');
+        deckList.querySelectorAll('[data-deck]').forEach(btn => btn.addEventListener('click', () => {
+          deckPicked = btn.dataset.deck;
+          paintDeckList();
+          paintDeckProps();
+        }));
+      };
+      const agree = (list, f) => (list.length && list.every(x => f(x) === f(list[0])) ? f(list[0]) : null);
+      const swatches = (host, list, now, write, { withDefault = false } = {}) => {
+        host.innerHTML = '';
+        const add = (word, hex) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'btn';
+          b.dataset.swatch = hex || '';
+          b.setAttribute('aria-pressed', String((hex || null) === now));
+          if (hex) { const c = document.createElement('span'); c.className = 'swatch-dot'; c.style.background = hex; b.append(c); }
+          b.append(word);
+          b.addEventListener('click', () => write(hex || null));
+          host.append(b);
+        };
+        if (withDefault) add('DEFAULT', null);
+        list.forEach(([word, hex]) => add(word, hex));
+        const bar = document.createElement('input');
+        bar.type = 'color'; bar.title = 'Any colour';
+        bar.value = now || (list[0] && list[0][1]) || '#ffffff';
+        bar.addEventListener('change', () => write(bar.value.toLowerCase()));
+        host.append(bar);
+      };
+      if (DF) {
+        document.getElementById('deck-top').innerHTML = DF.TOPS.map(t => `<option value="${t.id}">${t.label}</option>`).join('');
+        document.getElementById('deck-side').innerHTML = DF.SIDES.map(t => `<option value="${t.id}">${t.label}</option>`).join('');
+      }
+      const paintDeckProps = () => {
+        const box = document.getElementById('deck-props');
+        if (!box) return;
+        const decks = DF ? pickedDecks() : [];
+        box.hidden = !decks.length;
+        if (!decks.length) return;
+        const rails = railsOfDecks(decks);
+        const R = window.DraftRailings;
+        const infill = agree(rails, r => R.spec(r).infill);
+        const infillSel = document.getElementById('deck-infill');
+        infillSel.disabled = !rails.length;
+        infillSel.value = infill || 'balusters';
+        swatches(document.getElementById('deck-rail-colours'), DF.RAIL_COLOURS,
+          agree(rails, r => (typeof r.color === 'string' ? r.color.toLowerCase() : null)),
+          hex => writeDecks(null, rs => rs.forEach(r => { if (hex) r.color = hex; else delete r.color; })), { withDefault: true });
+        const topId = agree(decks, d => DF.topOf(d).id) || DF.topOf(decks[0]).id;
+        document.getElementById('deck-top').value = topId;
+        swatches(document.getElementById('deck-top-colours'), DF.topById(topId).colours, agree(decks, d => DF.topOf(d).colour),
+          hex => writeDecks(d => DF.topPatch(d, { colour: hex })));
+        const sideId = agree(decks, d => DF.sideOf(d).id) || DF.sideOf(decks[0]).id;
+        document.getElementById('deck-side').value = sideId;
+        swatches(document.getElementById('deck-side-colours'), DF.sideById(sideId).colours, agree(decks, d => DF.sideOf(d).colour),
+          hex => writeDecks(d => DF.sidePatch(d, { colour: hex })));
+        document.getElementById('deck-said').textContent = rails.length
+          ? `${rails.length} RAILING${rails.length === 1 ? '' : 'S'} ON ${decks.length === 1 ? 'THIS DECK' : 'THESE DECKS'}. COLOURS AND SURFACES SHOW IN 3D.`
+          : 'NO RAILINGS ON THIS DECK YET. COLOURS AND SURFACES SHOW IN 3D.';
+      };
+      // `patchFor(deck)` on each deck picked; `railsDo(rails)` on their railings.
+      const writeDecks = (patchFor, railsDo = null) => {
+        const decks = pickedDecks();
+        if (!decks.length) return;
+        if (patchFor) decks.forEach(d => Object.entries(patchFor(d)).forEach(([k, v]) => { if (v == null) delete d[k]; else d[k] = v; }));
+        if (railsDo) railsDo(railsOfDecks(decks));
+        env = null;
+        rebuild();
+        save();
+      };
+      document.getElementById('deck-infill').addEventListener('change', event => {
+        const glass = event.target.value === 'glass';
+        writeDecks(null, rs => rs.forEach(r => { if (glass) r.infill = 'glass'; else delete r.infill; }));
+      });
+      document.getElementById('deck-top').addEventListener('change', event =>
+        writeDecks(d => DF.topPatch(d, { id: event.target.value })));
+      document.getElementById('deck-side').addEventListener('change', event =>
+        writeDecks(d => DF.sidePatch(d, { id: event.target.value })));
+
       // ── THE BAND BEING ADJUSTED ────────────────────────────────
       //
       // AN INDEX AND NOT A REFERENCE, because writeWall runs the list back
@@ -1407,6 +1562,7 @@
       // on the UNDO list. A drag that edits the wall live and saves once on
       // release is one step, from where the drag began.
       const editSnap = () => JSON.stringify({ walls: drawing?.walls || [], roofs: drawing?.roofs || [],
+        floors: drawing?.floors || [], railings: drawing?.railings || [],
         finishSettings: drawing?.finishSettings || null });
       const history = { undo: [], redo: [], last: null };
       const syncUndo = () => {
@@ -1429,6 +1585,8 @@
         const was = JSON.parse(text);
         drawing.walls = was.walls;
         drawing.roofs = was.roofs;
+        if (Array.isArray(was.floors)) drawing.floors = was.floors;
+        if (Array.isArray(was.railings)) drawing.railings = was.railings;
         // NULL, NOT DELETED: save() reads null as "write it off the drawing",
         // so undoing the first thickness change clears it from the store too.
         drawing.finishSettings = was.finishSettings;
@@ -1466,7 +1624,11 @@
           // long as walls were all the page touched; the ROOF area edits the
           // roofs, and a merge that left them out would show the change on
           // screen and lose it on reload.
+          // FLOORS AND RAILINGS TOO, since 5 Dec 2026: the DECKS area sets a
+          // deck's surfaces and its railings' infill and colour.
           const merged = { ...base, walls: drawing.walls, roofs: drawing.roofs,
+            ...(Array.isArray(drawing.floors) ? { floors: drawing.floors } : {}),
+            ...(Array.isArray(drawing.railings) ? { railings: drawing.railings } : {}),
             // Each finish's thickness and texture (jb, 27 Nov 2026).
             ...(drawing.finishSettings ? { finishSettings: drawing.finishSettings } : {}) };
           if (drawing.finishSettings === null) delete merged.finishSettings;
@@ -2455,6 +2617,8 @@
         paintElevation();
         paintRoofList();
         paintRoofProps();
+        paintDeckList();
+        paintDeckProps();
       };
 
       // ── AND IT IS WIRED BEFORE THE DRAWING IS READ ───────────────

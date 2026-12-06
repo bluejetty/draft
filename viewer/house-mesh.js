@@ -1633,7 +1633,7 @@
       if (deckSet.has(floor)) {
         const spec = G.deckSpec(floor);
         const top = storey.floorTop - spec.dropFt;
-        prism(ring, top - spec.thickFt, top, 'deck', COLOURS.deck, faces);
+        deckPrism(floor, ring, top - spec.thickFt, top, faces);
         counts.decks += 1;
         counts.floors += 1;
         return;
@@ -1954,7 +1954,8 @@
       try { builds = CV.deckStairBuilds(env, stack); } catch (e) { builds = []; }
       builds.forEach(build => {
         const n0 = faces.length;
-        try { buildDeckStair(build, faces); } catch (e) { faces.length = n0; return; }
+        const deck = (env.floors ? env.floors() || [] : []).find(f => f && String(f.id) === String(build.stair.deckId)) || null;
+        try { buildDeckStair(build, faces, deck); } catch (e) { faces.length = n0; return; }
         if (faces.length > n0) { counts.deckStairs += 1; mark(n0, `L${build.stair.levelId}`); }
       });
     }
@@ -1970,7 +1971,9 @@
       builds.forEach(build => {
         const n0 = faces.length;
         try {
-          build.solids.forEach(sol => prism(sol.ring.map(p => ({ x: p.x, z: p.z })), sol.y0, sol.y1, 'stringer', COLOURS.deck, faces));
+          const side = deckSideRgb(build.deck);
+          build.solids.forEach(sol => prism(sol.ring.map(p => ({ x: p.x, z: p.z })), sol.y0, sol.y1, 'stringer', side, faces));
+          tagDeck(faces, n0, faces.length, build.deck, () => 'side');
         } catch (e) { faces.length = n0; return; }
         if (faces.length > n0) { counts.deckSkirts = (counts.deckSkirts || 0) + 1; mark(n0, `L${build.deck.levelId}`); }
       });
@@ -2898,18 +2901,87 @@
     return Number.isFinite(best) && best <= 0.5 ? best : 0;
   }
 
+  // ── WHAT A DECK WEARS (jb, 5 Dec 2026) ─────────────────────────────────
+  // "the side surfaces of a ext deck and also the walking surface changeable
+  // color/surface" (deck-finishes.js). The walking surface on the deck's top
+  // (boards shown where it is laid in boards), the sides on its rim; the
+  // underside stays the framing's wood. Untouched, a deck is the wood it was.
+  function deckTopRgb(deck) {
+    const DF = window.DraftDeckFinishes;
+    return DF && deck ? hexRgb(DF.topOf(deck).colour) : COLOURS.deck;
+  }
+  function deckSideRgb(deck) {
+    const DF = window.DraftDeckFinishes;
+    return DF && deck ? hexRgb(DF.sideOf(deck).colour) : COLOURS.deck;
+  }
+  // DECK BOARDS as a texture: the gaps between, laid along the deck's
+  // longest edge.
+  const DECK_BOARDS = (window.DraftDeckFinishes && window.DraftDeckFinishes.BOARDS_FINISH)
+    || Object.freeze({ id: 'deck_boards', name: 'DECK BOARDS', pattern: 'deckboards',
+      params: Object.freeze([{ key: 'boardIn', in: 5.5 }, { key: 'gapIn', in: 0.25 }]) });
+  function deckPrism(floor, ring, bottom, top, out) {
+    const n0 = out.length;
+    prism(ring, bottom, top, 'deck', COLOURS.deck, out);
+    const DF = window.DraftDeckFinishes;
+    if (!DF || out.length === n0) return;
+    const wear = DF.topOf(floor);
+    const topFace = out[n0];
+    topFace.colour = hexRgb(wear.colour);
+    topFace.deckTop = true;
+    {
+      let k = 0, best = -1;
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length];
+        const l = Math.hypot(q.x - p.x, q.z - p.z);
+        if (l > best) { best = l; k = i; }
+      });
+      const o = ring[k], q = ring[(k + 1) % ring.length];
+      const len = Math.hypot(q.x - o.x, q.z - o.z) || 1;
+      const ax = { x: (q.x - o.x) / len, z: (q.z - o.z) / len };
+      // The boards' run is kept on every deck top, so a membrane changed
+      // to boards on the 3D page has it.
+      topFace.boardsTex = { ax, ay: { x: -ax.z, z: ax.x }, ox: o.x, oz: o.z };
+      if (wear.boards) { topFace.finish = DECK_BOARDS; topFace.tex = topFace.boardsTex; }
+    }
+    const sideWear = DF.sideOf(floor);
+    const side = hexRgb(sideWear.colour);
+    for (let i = n0 + 2; i < out.length; i += 1) { out[i].colour = side; out[i].deckSide = true; }
+    tagDeck(out, n0, out.length, floor, i => (i === n0 ? 'top' : i === n0 + 1 ? null : 'side'));
+  }
+  // WHICH DECK, and which of its two surfaces (the 3D page's EXT FINISH
+  // picks DECK FLOOR and DECK SIDES as pieces). `partOf(i)` null: neither
+  // (the framing's underside).
+  function tagDeck(out, from, to, deck, partOf) {
+    const DF = window.DraftDeckFinishes;
+    if (!deck || !DF) return;
+    const top = DF.topOf(deck).id, side = DF.sideOf(deck).id;
+    for (let i = from; i < to; i += 1) {
+      const part = partOf(i);
+      if (!part) continue;
+      out[i].deckId = String(deck.id);
+      out[i].deckPart = part;
+      out[i].deckMat = part === 'top' ? top : side;
+    }
+  }
+
   // A DECK STAIR's solids as faces (deck-stairs.js solids): boxes stood up
   // as prisms, each stringer's (u, y) saw-tooth across its 1 1/2".
   const DECK_STAIR_KIND = { tread: 'stair', nose: 'stair', riser: 'riser', backer: 'riser', pad: 'slab', stringer: 'stringer' };
-  function buildDeckStair({ stair, solids }, out) {
+  function buildDeckStair({ stair, solids }, out, deck = null) {
     const DS = window.DraftDeckStairs;
     const F = DS.frame(stair);
     const at3 = (u, v, y) => { const p = F.at(u, v); return { x: p.x, y, z: p.z }; };
+    // The treads in the deck's walking surface, the stringers and risers in
+    // its sides (jb, 5 Dec 2026).
+    const topRgb = deckTopRgb(deck), sideRgb = deckSideRgb(deck);
     solids.forEach(sol => {
       const kind = DECK_STAIR_KIND[sol.part] || 'stair';
-      const colour = sol.part === 'pad' ? COLOURS.slab : COLOURS.deck;
+      const tread = sol.part === 'tread' || sol.part === 'nose';
+      const colour = sol.part === 'pad' ? COLOURS.slab : tread ? topRgb : sideRgb;
+      const k = out.length;
       if (sol.type === 'box') prism(sol.ring.map(p => ({ x: p.x, z: p.z })), sol.y0, sol.y1, kind, colour, out);
       else extrudeProfile(sol.prof, at3, sol.v0, sol.v1, kind, colour, out);
+      if (sol.part !== 'pad') tagDeck(out, k, out.length, deck, () => (tread ? 'top' : 'side'));
     });
   }
 
@@ -3251,13 +3323,15 @@
     let rps = [];
     try { rps = CV.railingProfiles(env, stack); } catch (e) { rps = []; }
     counts.railings = 0;
-    rps.forEach(({ railing, profile }) => {
+    rps.forEach(({ railing, profile, alt }) => {
       const s = profile.spec;
       const a = railing.start, b = railing.end;
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       if (!(len > 0.05)) return;
       const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len }, n = { x: -u.z, z: u.x };
-      const colour = s.style === 'metal' ? COLOURS.railMetal : COLOURS.railWood;
+      // ITS COLOUR (jb, 5 Dec 2026): the one picked, else the style's own
+      // (a GLASS railing's frame is black aluminium, railings.js spec).
+      const colour = s.color ? hexRgb(s.color) : (s.style === 'metal' ? COLOURS.railMetal : COLOURS.railWood);
       const at = (t, v, y) => ({ x: a.x + u.x * t + n.x * v, y, z: a.z + u.z * t + n.z * v });
       const n0 = out.length;
       // A RAIL: its line's points as the top, its depth under them.
@@ -3278,8 +3352,44 @@
         prism(ring, p.bottomFt, p.topFt, 'railing', colour, out);
       };
       profile.posts.forEach(p => upright(p, p.shape === 'round', p.sizeIn, 12));
-      if (!PRINT) profile.balusters.forEach(p => upright(p, p.shape === 'round', p.sizeIn, 6));
-      for (let i = n0; i < out.length; i += 1) out[i].groupHint = `L${railing.levelId}`;
+      // THE INFILL, tagged by what it is, so the 3D page can swap a guard
+      // between balusters and glass (both are built; the one not drawn is
+      // `off`, and the painters leave it out).
+      const tagFrom = (k, infill, off) => { for (let i = k; i < out.length; i += 1) { out[i].railInfill = infill; if (off) out[i].off = true; } };
+      const balusters = (list, off) => {
+        if (PRINT) return;
+        const k = out.length;
+        list.forEach(p => upright(p, p.shape === 'round', p.sizeIn, 6));
+        tagFrom(k, 'balusters', off);
+      };
+      balusters(profile.balusters, false);
+      // GLASS PANELS (jb, 5 Dec 2026: "just replace the bullasters with the
+      // glass panels"): one clear sheet between each pair of posts, the
+      // windows' sky-blue glass, seen from both sides. A print stands it as
+      // a thin solid in the railing's colour, which a printer can make.
+      const panels = (list, off) => {
+        const k = out.length;
+        (list || []).forEach(panel => {
+          const e = panel.edge || [];
+          if (e.length < 2) return;
+          const prof = [...e.map(p => [p.t, p.bottomFt]), ...e.slice().reverse().map(p => [p.t, p.topFt])];
+          if (PRINT) { extrudeProfile(prof, at, -panel.thickIn / 24, panel.thickIn / 24, 'railing', colour, out); return; }
+          const pts = prof.map(([t, y]) => at(t, 0, y));
+          out.push({ pts, kind: 'glass', colour: COLOURS.glass, twoSided: true, railGlass: true });
+        });
+        tagFrom(k, 'glass', off);
+      };
+      panels(profile.panels, false);
+      if (alt && !PRINT && !handrail) {
+        if (s.infill === 'glass') balusters(alt.balusters, true);
+        else panels(alt.panels, true);
+      }
+      for (let i = n0; i < out.length; i += 1) {
+        out[i].groupHint = `L${railing.levelId}`;
+        // WHICH RAILING (the 3D page's EXT FINISH picks it as one piece).
+        out[i].railingId = String(railing.id);
+        out[i].railInfillNow = s.infill;
+      }
       if (out.length > n0) counts.railings += 1;
     });
   }
