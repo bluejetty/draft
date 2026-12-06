@@ -192,6 +192,9 @@
       setKey(wall, 'panelLayout', next);
     });
 
+    // ── 4. TRIM, ROOF, DOORS, DECKS, RAILINGS ───────────────────────────
+    applyTrim(d, ch.trim, notes);
+
     L.sync(d, { ...opts, create: true });
     // What changed, wall by wall and roof by roof.
     const before = new Map((Array.isArray(drawing && drawing.walls) ? drawing.walls : []).map(w => [String(w && w.id), w]));
@@ -200,7 +203,81 @@
     const roofsBefore = new Map((Array.isArray(drawing && drawing.roofs) ? drawing.roofs : []).map(r => [String(r && r.id), r]));
     const roofs = (d.roofs || []).filter(r => r && JSON.stringify(r.crossGables || null)
       !== JSON.stringify((roofsBefore.get(String(r.id)) || {}).crossGables || null)).map(r => String(r.id));
-    return { drawing: d, walls, roofs, notes, rows };
+    // And the other records, field by field.
+    const records = [];
+    RECORD_LISTS.forEach(list => {
+      const was = new Map((Array.isArray(drawing && drawing[list]) ? drawing[list] : []).map(r => [String(r && r.id), r]));
+      (Array.isArray(d[list]) ? d[list] : []).forEach(r => {
+        if (!r || r.id == null) return;
+        const o = was.get(String(r.id)) || {};
+        const fields = {};
+        (RECORD_FIELDS[list] || []).forEach(k => {
+          if (JSON.stringify(r[k] === undefined ? null : r[k]) !== JSON.stringify(o[k] === undefined ? null : o[k])) fields[k] = r[k] === undefined ? null : clone(r[k]);
+        });
+        if (Object.keys(fields).length) records.push({ list, id: String(r.id), fields });
+      });
+    });
+    const openingLook = JSON.stringify(d.openingLook || null) !== JSON.stringify((drawing && drawing.openingLook) || null);
+    return { drawing: d, walls, roofs, records, openingLook, notes, rows };
+  }
+
+  // The fields of the other records SAVE TO DRAWING writes, list by list.
+  const RECORD_LISTS = Object.freeze(['roofs', 'floors', 'railings', 'fenestrations']);
+  const RECORD_FIELDS = Object.freeze({
+    roofs: ['fasciaColor', 'soffitColor', 'roofColor'],
+    floors: ['deckTop', 'deckTopColor', 'deckSide', 'deckSideColor'],
+    railings: ['infill', 'color'],
+    fenestrations: ['look'],
+  });
+
+  function applyTrim(d, trim, notes) {
+    if (!trim) return;
+    const roofs = Array.isArray(d.roofs) ? d.roofs : [];
+    const colour = c => (HEX.test(String(c || '')) ? String(c).toLowerCase() : null);
+    // FASCIA and SOFFIT are one piece each in 3D: every roof.
+    if (colour(trim.fascia)) roofs.forEach(r => { if (r) r.fasciaColor = colour(trim.fascia); });
+    if (colour(trim.soffit)) roofs.forEach(r => { if (r) r.soffitColor = colour(trim.soffit); });
+    (trim.roofs || []).forEach(x => {
+      const r = roofs.find(q => q && String(q.id) === String(x.roofId));
+      if (r && colour(x.colour)) r.roofColor = colour(x.colour);
+    });
+    // WINDOW FRAMES: one piece in 3D, every frame -- MAIN WINDOWS and MAIN
+    // DOORS both (a door's frame is in it too).
+    const look = () => { d.openingLook = d.openingLook && typeof d.openingLook === 'object' ? d.openingLook : {}; return d.openingLook; };
+    if (colour(trim.frames)) {
+      const L = look();
+      ['window', 'door'].forEach(k => { L[k] = { ...(L[k] || {}), frameColor: colour(trim.frames) }; });
+    }
+    if (colour(trim.allDoors)) { const L = look(); L.door = { ...(L.door || {}), slabColor: colour(trim.allDoors) }; }
+    // A DOOR ON ITS OWN: its own record (SPECIAL), from MAIN DOORS.
+    const fens = Array.isArray(d.fenestrations) ? d.fenestrations : [];
+    (trim.doors || []).forEach(x => {
+      const f = fens.find(q => q && String(q.id) === String(x.fenId));
+      if (!f || !colour(x.colour)) return;
+      const main = (d.openingLook && d.openingLook.door) || {};
+      f.look = { ...(f.look && typeof f.look === 'object' ? f.look : main), slabColor: colour(x.colour) };
+    });
+    // DECKS: the walking surface and the sides (deck-finishes.js patches).
+    const DF = window.DraftDeckFinishes;
+    const floors = Array.isArray(d.floors) ? d.floors : [];
+    (trim.decks || []).forEach(x => {
+      const deck = floors.find(q => q && String(q.id) === String(x.deckId));
+      if (!deck || !DF) return;
+      const want = {};
+      if (x.finish) want.id = x.finish;
+      if (x.colour) want.colour = x.colour;
+      const patch = x.part === 'top' ? DF.topPatch(deck, want) : DF.sidePatch(deck, want);
+      Object.keys(patch).forEach(k => setKey(deck, k, patch[k]));
+    });
+    // RAILINGS: balusters or glass, and the paint.
+    const rails = Array.isArray(d.railings) ? d.railings : [];
+    (trim.railings || []).forEach(x => {
+      const r = rails.find(q => q && String(q.id) === String(x.railingId));
+      if (!r) return;
+      if (x.infill === 'glass') r.infill = 'glass'; else if (x.infill === 'balusters') delete r.infill;
+      if (colour(x.colour)) r.color = colour(x.colour);
+    });
+    void notes;
   }
 
   // What MODEL takes back: each changed wall's finish fields (null = none),
@@ -219,8 +296,10 @@
         const r = (d.roofs || []).find(q => String(q.id) === id);
         return { id, crossGables: clone((r && r.crossGables) || null) };
       }),
+      records: clone(result.records || []),
+      ...(result.openingLook ? { openingLook: clone(d.openingLook || null) } : {}),
     };
   }
 
-  window.DraftSaveToDrawing = Object.freeze({ WALL_FIELDS, apply, patchOf });
+  window.DraftSaveToDrawing = Object.freeze({ WALL_FIELDS, RECORD_FIELDS, apply, patchOf });
 })();

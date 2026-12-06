@@ -104,6 +104,11 @@
   ]);
 
   const num = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
+  // A ROOF'S OWN COLOUR (jb, 6 Dec 2026, SAVE TO DRAWING from the 3D EXT
+  // FINISH panel): `roofColor` on the roof record, else the slate it has
+  // always been.
+  const roofRgb = roof => (roof && typeof roof.roofColor === 'string' && /^#[0-9a-f]{6}$/i.test(roof.roofColor)
+    ? hexRgb(roof.roofColor) : COLOURS.roof);
   const hexRgb = hex => {
     const v = parseInt(String(hex).slice(1), 16);
     return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
@@ -327,7 +332,7 @@
     if (!o || (h.type !== 'door' && h.type !== 'overhead')) return null;
     const U = frame.u, N = frame.n;
     const a = frame.at(h.t0, mid, h.y0), b = frame.at(h.t1, mid, h.y0);
-    const door = { ax: a.x, az: a.z, bx: b.x, bz: b.z, y0: h.y0, y1: h.y1 };
+    const door = { ax: a.x, az: a.z, bx: b.x, bz: b.z, y0: h.y0, y1: h.y1, ...(h.fenId ? { fenId: h.fenId } : {}) };
     const flipH = o.hingeFlip === true;
     return {
       opens: o,
@@ -911,6 +916,7 @@
       const piece = f.stackPiece || (f.type === 'window'
         ? (stackedPieces.get(String(wall.id)) || []).find(p => p.own && p.f === f) : null);
       return { t0: c - width / 2, t1: c + width / 2, y0, y1: Math.min(floor + head + rise, top),
+        fenId: f.id != null && !f.stackPiece ? String(f.id) : null,
         openTop: !!(piece && !piece.hasHead), openBottom: !!(piece && !piece.hasSill),
         depth: f.type === 'window' && !f.stackPiece ? depthBands.get(String(f.id)) || null : null,
         type: f.type === 'door' ? (f.garage ? 'overhead' : 'door') : 'window',
@@ -1877,8 +1883,8 @@
         const poly = face.points || [];
         if (poly.length < 3) return;
         const pts = poly.map(p => ({ x: p.x, y: eave + G.roofFaceRise(face, p, roof.pitch || 4), z: p.z }));
-        if (PRINT) sheetSlab(pts, Math.max(PRINT.minFt, PRINT_ROOF_FT), 'roof', COLOURS.roof, faces);
-        else { const f = { pts, kind: 'roof', colour: COLOURS.roof, twoSided: true }; faces.push(f); sheets.push(f); }
+        if (PRINT) sheetSlab(pts, Math.max(PRINT.minFt, PRINT_ROOF_FT), 'roof', roofRgb(roof), faces);
+        else { const f = { pts, kind: 'roof', colour: roofRgb(roof), twoSided: true, roofId: String(roof.id) }; faces.push(f); sheets.push(f); }
       });
       if (list.length) {
         counts.roofs += 1;
@@ -3950,7 +3956,9 @@
     // vented PFM soffit in the fascia's colour unless another is picked,
     // which wears its own finish colour (and texture, where it has one).
     const soffitId = WTs && WTs.soffitFinishIdOf ? WTs.soffitFinishIdOf(roof) : 'pfm';
-    const soffitColour = soffitId === 'pfm' ? fasciaColour : (FINISH_COLOURS[soffitId] || fasciaColour);
+    // A soffit colour of its own (jb, 6 Dec 2026, SAVE TO DRAWING): `soffitColor`.
+    const soffitPicked = typeof roof.soffitColor === 'string' && /^#[0-9a-f]{6}$/i.test(roof.soffitColor) ? hexRgb(roof.soffitColor) : null;
+    const soffitColour = soffitPicked || (soffitId === 'pfm' ? fasciaColour : (FINISH_COLOURS[soffitId] || fasciaColour));
     const soffitFinish = soffitId === 'pfm' ? VENTED_SOFFIT
       : (WTs.finishById && WTs.finishById(soffitId).id === soffitId ? soffitId : null);
     // A BOARD IN A WALL FINISH IS THAT FINISH (jb, 1 Dec 2026, TIMBER's
@@ -4351,13 +4359,13 @@
           const last = r + 2 === ds.length;
           for (let k = 0; k < k1; k += 1) {
             faces.push({ pts: [P(k, ds[r]), P(k + 1, ds[r]), P(k + 1, ds[r + 1]), P(k, ds[r + 1])],
-              kind: 'roof', colour: COLOURS.roof, twoSided: true, lip: true, seams: [true, k + 1 < k1, !last, k > 0] });
+              kind: 'roof', colour: roofRgb(roof), roofId: String(roof.id), twoSided: true, lip: true, seams: [true, k + 1 < k1, !last, k > 0] });
           }
         }
         // The shingles' own edge, turned down at the lip.
         for (let k = 0; k < k1; k += 1) {
           faces.push({ pts: [P(k, outFt), P(k + 1, outFt), P(k + 1, outFt, -SHINGLE_EDGE_FT), P(k, outFt, -SHINGLE_EDGE_FT)],
-            kind: 'roof', colour: COLOURS.roof, twoSided: true, lip: true, seams: [true, k + 1 < k1, false, k > 0] });
+            kind: 'roof', colour: roofRgb(roof), roofId: String(roof.id), twoSided: true, lip: true, seams: [true, k + 1 < k1, false, k > 0] });
         }
         // The drip edge: its face 1/4" off the board's, down 2" over it,
         // its top tucked 3/8" under the shingles (so its edge is never inked

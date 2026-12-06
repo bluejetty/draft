@@ -1414,10 +1414,47 @@
       facesOf(p).forEach(f => { const r = f.wallRef && !f.wallRef.end ? f.wallRef.id : f.gableRef ? f.gableRef.id : null; if (r) ids.add(r); });
       ids.forEach(wallId => panels.push({ wallId, panel: { ...l.panel } }));
     });
-    // The rest is PR 2's: trim, roof, doors, decks.
-    const others = pieces.filter(p => p.cat !== 'wall' && paintOf(p));
-    if (others.length) notes.push(`${others.map(p => p.name).slice(0, 4).join(', ')}${others.length > 4 ? ` and ${others.length - 4} more` : ''}: roof, trim, door and deck picks stay in 3D for now.`);
-    return { exterior: [...exterior], numbers, rows, parts, panels, notes, also };
+    return { exterior: [...exterior], numbers, rows, parts, panels, notes, also, trim: trimChanges(also) };
+  }
+
+  // THE REST OF THE HOUSE: fascia, soffit, roof, window frames, doors,
+  // decks and railings, each where the drawing keeps it (save-to-drawing.js).
+  function trimChanges(also) {
+    const out = { fascia: null, soffit: null, frames: null, roofs: [], doors: [], allDoors: null, decks: [], railings: [] };
+    // Only what was picked: a look's own colour (and a deck's or railing's
+    // own material or type), never one read back off the faces.
+    const pk = p => paintOf(p) || {};
+    const moved = p => !!(pk(p).colour || (SPECIAL[p.cat] && pk(p).finish && pk(p).finish !== p.finish0));
+    const colourOf = p => pk(p).colour || null;
+    const changedOf = cat => pieces.filter(p => p.cat === cat && moved(p));
+    const one = cat => { const list = changedOf(cat).filter(colourOf); return list.length ? colourOf(list[list.length - 1]) : null; };
+    out.fascia = one('fascia');
+    out.soffit = one('soffit');
+    out.frames = one('frame');
+    // A ROOF is one colour in the drawing: a plane picked alone takes its
+    // whole roof with it.
+    const roofsDone = new Map();
+    changedOf('roof').forEach(p => {
+      facesOf(p).forEach(f => { if (f.roofId != null && !roofsDone.has(f.roofId)) roofsDone.set(f.roofId, { colour: colourOf(p), name: p.name }); });
+    });
+    roofsDone.forEach((v, roofId) => {
+      out.roofs.push({ roofId, colour: v.colour });
+      const others = pieces.filter(q => q.cat === 'roof' && !moved(q) && facesOf(q).some(f => f.roofId === roofId)).map(q => q.name);
+      if (others.length) also.push(`${v.name}: a roof is one colour in the drawing, so ${others.join(', ')} took it too.`);
+    });
+    // DOORS: all of them one colour = MAIN DOORS; else each its own.
+    const doors = pieces.filter(p => p.cat === 'door');
+    const fenOf = p => { const f = facesOf(p).find(q => q.swing && (q.swing.door || q.swing).fenId); return f ? (f.swing.door || f.swing).fenId : null; };
+    const changedDoors = doors.filter(moved);
+    if (changedDoors.length && changedDoors.length === doors.length && new Set(changedDoors.map(colourOf)).size === 1) out.allDoors = colourOf(changedDoors[0]);
+    else changedDoors.forEach(p => { const id = fenOf(p); if (id) out.doors.push({ fenId: id, colour: colourOf(p) }); });
+    // DECKS and RAILINGS: their own records.
+    ['decktop', 'deckside'].forEach(cat => changedOf(cat).forEach(p => {
+      const deckId = p.key.split('|')[1];
+      out.decks.push({ deckId, part: cat === 'decktop' ? 'top' : 'side', finish: pk(p).finish || null, colour: colourOf(p) });
+    }));
+    changedOf('railing').forEach(p => out.railings.push({ railingId: p.key.split('|')[1], infill: pk(p).finish || null, colour: colourOf(p) }));
+    return out;
   }
 
   // MODEL took it? Opened by ROUGH-DRAFTER's OPEN IN 3D, the drawing goes
@@ -1448,7 +1485,7 @@
       const ch = drawingChanges();
       const res = S.apply(drawing, ch);
       const notes = (ch.also.length ? ` ${ch.also.join(' ')}` : '') + (res.notes.length ? ` Not saved: ${res.notes.join(' ')}` : '');
-      if (!res.walls.length && !res.roofs.length) { say(`Nothing to save into the drawing.${notes}`, !!notes); return null; }
+      if (!res.walls.length && !res.roofs.length && !res.records.length && !res.openingLook) { say(`Nothing to save into the drawing.${notes}`, !!notes); return null; }
       const st = V().state;
       const back = await toDrafter(S.patchOf(res));
       let next = res.drawing, where;

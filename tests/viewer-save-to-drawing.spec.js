@@ -185,3 +185,50 @@ test('opened from ROUGH-DRAFTER: the finishes go back into that tab, one UNDO ta
   expect(await brick()).toBe(0);
   expect(await p.evaluate(() => drawing.walls.filter(w => (w.finishBands || []).some(b => b.finishId === 'siding_h')).length)).toBeGreaterThan(3);
 });
+
+test('fascia, soffit, a roof, window frames, one door and a deck floor go into their own records', async ({ page: p }) => {
+  const errors = await viewer(p);
+  await p.click('#extfin-open');
+  const paint = async (re, colour, material) => {
+    await pick(p, re);
+    await p.evaluate(() => DraftViewerExtFinish.setAll(false));
+    if (material) await p.click(`#extfin-mats [data-material="${material}"]`);
+    if (colour) await p.click(`#extfin-colours [data-colour="${colour}"]`);
+  };
+  await paint(/^FASCIA$/, '#2b2d30');
+  await paint(/^SOFFIT$/, '#f4f2ec');
+  await paint(/^ROOF · LEFT 1$/, '#7a3b2e');
+  await paint(/^WINDOW FRAMES$/, '#2b2d30');
+  await paint(/^FRONT DOOR$/, '#7a3b2e');
+  await paint(/^DECK 1 · FLOOR$/, null, 'composite');
+  const was = await p.evaluate(() => JSON.parse(JSON.stringify(DraftViewer.state.saved)));
+  const before = await p.evaluate(() => DraftViewerExtFinish.pieces().filter(q => q.cat !== 'wall').map(q => [q.name, q.colour]));
+  const under = await p.evaluate(() => {
+    const q = DraftViewerExtFinish.pieces().find(x => x.name === 'ROOF · LEFT 1');
+    return [...new Set(q.fids.map(i => DraftViewer.state.whole.faces[i]).filter(f => f && f.roofId).map(f => f.roofId))].sort();
+  });
+  const file = await saveIt(p);
+  const saved = JSON.parse(require('fs').readFileSync(await file.path(), 'utf8'));
+  expect(saved.roofs.every(r => r.fasciaColor === '#2b2d30' && r.soffitColor === '#f4f2ec')).toBe(true);
+  // ROOF · LEFT 1 is one plane of the main roof and the porch roof both:
+  // each roof under it takes the colour, no other.
+  expect(saved.roofs.filter(r => r.roofColor === '#7a3b2e').map(r => String(r.id)).sort()).toEqual(under);
+  expect(saved.openingLook.window.frameColor).toBe('#2b2d30');
+  expect(saved.openingLook.door.frameColor).toBe('#2b2d30');
+  const front = saved.fenestrations.filter(f => f.look && f.look.slabColor === '#7a3b2e');
+  expect(front.length).toBe(1);
+  expect(saved.fenestrations.filter(f => f.type === 'door' && !(f.look && f.look.slabColor)).length)
+    .toBe(was.fenestrations.filter(f => f.type === 'door').length - 1);
+  const decks = saved.floors.filter(f => f.deckTop === 'composite');
+  expect(decks.length).toBe(1);
+  // Built again from the drawing: each piece the colour it was picked, the
+  // picked roof's other planes with it.
+  const after = new Map(await p.evaluate(() => DraftViewerExtFinish.pieces().filter(q => q.cat !== 'wall').map(q => [q.name, q.colour])));
+  before.forEach(([name, colour]) => {
+    if (/^ROOF/.test(name)) return;
+    expect(after.get(name), name).toBe(colour);
+  });
+  expect(after.get('ROOF · LEFT 1')).toBe('#7a3b2e');
+  await expect(p.locator('#extfin-said')).toContainText('a roof is one colour in the drawing');
+  expect(errors).toEqual([]);
+});

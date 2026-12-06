@@ -4120,7 +4120,7 @@
   function applyFinishPatch(d, patch) {
     if (!patch || typeof patch !== 'object' || !Array.isArray(patch.walls)) return null;
     const copy = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
-    const was = { list: copy(d.finishList), walls: [], roofs: [] };
+    const was = { list: copy(d.finishList), walls: [], roofs: [], records: [], look: null };
     patch.walls.forEach(entry => {
       const wall = (d.walls || []).find(w => w && String(w.id) === String(entry && entry.id));
       if (!wall || !entry.fields || typeof entry.fields !== 'object') return;
@@ -4139,7 +4139,27 @@
       if (entry.crossGables == null) delete roof.crossGables; else roof.crossGables = copy(entry.crossGables);
     });
     if (Array.isArray(patch.finishList)) d.finishList = copy(patch.finishList);
+    // The other records it writes (roofs' fascia / soffit / roof colours,
+    // decks, railings, a door's own look), field by field, and MAIN
+    // WINDOWS / MAIN DOORS.
+    const OTHER_FIELDS = { roofs: ['fasciaColor', 'soffitColor', 'roofColor'], floors: ['deckTop', 'deckTopColor', 'deckSide', 'deckSideColor'],
+      railings: ['infill', 'color'], fenestrations: ['look'] };
+    (Array.isArray(patch.records) ? patch.records : []).forEach(entry => {
+      const keys = entry && OTHER_FIELDS[entry.list];
+      const rec = keys ? (d[entry.list] || []).find(r => r && String(r.id) === String(entry.id)) : null;
+      if (!rec || !entry.fields || typeof entry.fields !== 'object') return;
+      const old = {};
+      keys.forEach(k => { if (k in entry.fields) old[k] = copy(rec[k]); });
+      was.records.push({ rec, old });
+      Object.keys(old).forEach(k => { const v = entry.fields[k]; if (v == null) delete rec[k]; else rec[k] = copy(v); });
+    });
+    if ('openingLook' in patch) {
+      was.look = { had: true, old: copy(d.openingLook) };
+      if (patch.openingLook == null) delete d.openingLook; else d.openingLook = copy(patch.openingLook);
+    }
     return () => {
+      was.records.forEach(({ rec, old }) => Object.keys(old).forEach(k => { if (old[k] === undefined) delete rec[k]; else rec[k] = old[k]; }));
+      if (was.look) { if (was.look.old === undefined) delete d.openingLook; else d.openingLook = was.look.old; }
       was.walls.forEach(({ wall, old }) => FINISH_PATCH_FIELDS.forEach(k => { if (old[k] === undefined) delete wall[k]; else wall[k] = old[k]; }));
       was.roofs.forEach(({ roof, old }) => { if (old === undefined) delete roof.crossGables; else roof.crossGables = old; });
       if (was.list === undefined) delete d.finishList; else d.finishList = was.list;
