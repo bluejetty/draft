@@ -135,7 +135,7 @@
       // it in once the house is still.
       let look = LOOK;
       const RSx = window.DraftRenderStyle;
-      if (RSx && RSx.of(LOOK.style).brush && state.painter.kind === 'plain') {
+      if (RSx && (RSx.of(LOOK.style).brush || RSx.of(LOOK.style).views) && state.painter.kind === 'plain') {
         const now = performance.now();
         const moving = now - (state.lastAsk || 0) < 350;
         state.lastAsk = now;

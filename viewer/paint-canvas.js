@@ -219,7 +219,12 @@
     // where it cast a false band of shade across the front just under the
     // gable (jb, 6 Dec 2026: "a shadow ... about 1-2 ft under the bottom of
     // the gable ... don't think there should be one there").
-    const solid = tris.filter(t => !t.clear && !t.noBack);
+    // A storey's floor lies inside the house too, but its edge runs out to
+    // the wall's outer face: with the sun low across a wall (HOPPER's raking
+    // sun) that edge cast broken dark streaks along the floor line (jb, 6
+    // Dec 2026: "hopper appears to show extra 'shadow lines' on the floor
+    // lines"). The walls round it cast the shade a floor would.
+    const solid = tris.filter(t => !t.clear && !t.noBack && !t.floor);
     solid.forEach(t => [t.a, t.b, t.c].forEach(p => {
       const x = X(p), y = Y(p);
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
@@ -318,7 +323,12 @@
     // (worked out each frame) the slant its engraved lines run at.
     let info = [], angle = null;
 
+    // PICASSO sees the house from more than one side at once: other
+    // painters of the same faces, drawn from turned cameras.
+    let lastFaces = null, alts = [];
     function setFaces(faces) {
+      lastFaces = faces;
+      alts.forEach(a => { a.stale = true; });
       const M = window.DraftHouseMesh;
       tris = [];
       sunMap = null;
@@ -351,7 +361,7 @@
         M.triangulate(f.pts).forEach(([i, j, k]) => {
           const a = f.pts[i], b = f.pts[j], c = f.pts[k];
           (clear ? late : tris).push({
-            id, a, b, c, n, twoSided: !!f.twoSided, noBack: !!f.noBack, colour: f.colour, clear, tex, refl: clear ? f.refl || null : null,
+            id, a, b, c, n, twoSided: !!f.twoSided, noBack: !!f.noBack, floor: f.kind === 'floor' || f.kind === 'tileFloor', colour: f.colour, clear, tex, refl: clear ? f.refl || null : null,
             edges: [real(i, j), real(j, k), real(k, i)],
             mid: { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3 },
           });
@@ -707,7 +717,22 @@
         const sc = size ? Math.max(1, Math.min(W, H) / 700) : dpr;
         if (ST.brush && !look.quick && window.DraftPaintBrush) window.DraftPaintBrush.paint(ST.brush, pix, W, H, owner, sc, { scene: !!ST.scene, horizon });
         // The other artists (paint-artist.js): dots, blocks, prints, engraving.
-        if (ST.filter && window.DraftPaintArtist) window.DraftPaintArtist.paint(ST.filter, { pix, W, H, owner, depth, light, info, angle, s: sc, quick: !!look.quick, scene: !!ST.scene, horizon });
+        // PICASSO: the same house from turned cameras, for his shards to
+        // borrow from (skipped while the house is being turned).
+        const heavy = !!(ST.views && ST.views.length > 1);
+        let views = null;
+        if (heavy && !look.base && !look.quick) {
+          views = [{ pix: pix.slice(), owner: owner.slice() }];
+          ST.views.slice(1).forEach((turn, k) => {
+            if (!alts[k]) alts[k] = { painter: create(document.createElement('canvas')), stale: true };
+            const a = alts[k];
+            if (a.stale) { a.painter.setFaces(lastFaces || []); a.stale = false; }
+            a.painter.render({ ...camera, yaw: camera.yaw + turn[0], pitch: Math.max(-10, Math.min(80, camera.pitch + turn[1])) },
+              { ...look, base: true }, { ...(size || {}), W, H });
+            views.push(a.painter.grab());
+          });
+        }
+        if (ST.filter && !look.base && !(heavy && look.quick) && window.DraftPaintArtist) window.DraftPaintArtist.paint(ST.filter, { pix, W, H, owner, depth, light, info, angle, s: sc, quick: !!look.quick, scene: !!ST.scene, horizon, views });
         if (ST.edges) inkLines(ST, inked, { W, H, thick, depth, owner, pix, ownsNear, dpr: size ? Math.max(1, Math.min(W, H) / 700) : dpr });
         ctx.putImageData(image, 0, 0);
         return drawn;
@@ -741,7 +766,9 @@
       return drawn;
     }
 
-    return { kind: 'plain', setFaces, render, dispose() { tris = null; image = null; depth = null; pix = null; } };
+    // This painter's last picture and who owns each pixel (PICASSO's other views).
+    const grab = () => ({ pix: pix.slice(), owner: owner.slice() });
+    return { kind: 'plain', setFaces, render, grab, dispose() { tris = null; image = null; depth = null; pix = null; alts = []; } };
   }
 
   window.DraftPaintCanvas = Object.freeze({ create });

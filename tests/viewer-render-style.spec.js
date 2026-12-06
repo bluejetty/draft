@@ -232,7 +232,7 @@ test('ARTIST opens on hover or a tap and holds the painters, each its own pictur
   await p.evaluate(() => document.getElementById('style-artist').click());
   await expect(menu).toBeHidden();
   const ids = await p.evaluate(() => [...document.querySelectorAll('#artist-menu [data-style]')].map(b => b.dataset.style));
-  expect(ids).toEqual(['vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher']);
+  expect(ids).toEqual(['vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher', 'picasso', 'dali']);
   const seen = new Map();
   for (const st of ids) {
     await pick(p, st);
@@ -299,5 +299,51 @@ test('the ARTIST painters paint the SCENE (no dirt, grass below); MONDRIAN keeps
   expect((await look()).dirt).toBeGreaterThan(0);
   await pick(p, 'colour');
   expect(await p.evaluate(() => document.querySelector('button[data-backdrop="white"]').disabled)).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+// jb, 6 Dec 2026 (TIMBER, ARTIST HOPPER): "hopper appears to show extra
+// 'shadow lines' on the floor lines", "just on the back i saw it in the
+// sunlight". A storey's floor runs out to the wall's outer face, and in a
+// low raking sun its edge cast streaks along the floor line: floors no
+// longer cast sun shadows (the walls round them do).
+test('HOPPER: the sunlit back wall has no shadow streaks along the floor lines', async ({ page: p }) => {
+  await p.goto('/viewer/index.html?painter=plain');
+  await p.waitForSelector('body[data-ready="1"]');
+  await p.setInputFiles('#file', path.join(__dirname, '..', 'proto', 'repro-jb-timberhouse-5dec.draft'));
+  await p.waitForFunction(() => document.body.dataset.loaded && Number(document.body.dataset.frames) > 0);
+  const differ = await p.evaluate(() => {
+    const V = DraftViewer;
+    const cam = { ...V.state.camera, yaw: 130, pitch: 12, dist: V.state.camera.dist * 0.45 };
+    const shot = shadows => {
+      const c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+      P.setFaces(V.state.shown);
+      P.render(cam, { ...V.LOOK, style: 'hopper', shadows }, { W: 960, H: 768 });
+      return c.getContext('2d').getImageData(0, 380, 300, 160).data;
+    };
+    const a = shot(true), b = shot(false);
+    let n = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n += 1;
+    return n / (a.length / 4);
+  });
+  expect(differ).toBeLessThan(0.01);
+});
+
+// jb, 6 Dec 2026: PICASSO ("a really messed up 'deconstructed house'") sees
+// the house from more than one side; DALI melts it.
+test('PICASSO borrows shards from turned views; DALI runs the house down past its foot', async ({ page: p }) => {
+  const errors = await open(p);
+  const r = await p.evaluate(() => {
+    const V = DraftViewer;
+    const shot = look => {
+      const c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+      P.setFaces(V.state.shown);
+      P.render(V.state.camera, { ...V.LOOK, ...look }, { W: 480, H: 360 });
+      return c.toDataURL();
+    };
+    return { pic: shot({ style: 'picasso' }), picQuick: shot({ style: 'picasso', quick: true }), dali: shot({ style: 'dali' }), hop: shot({ style: 'hopper' }) };
+  });
+  expect(r.pic).not.toBe(r.picQuick);   // painted only once the house is still
+  expect(r.dali).not.toBe(r.hop);
   expect(errors).toEqual([]);
 });

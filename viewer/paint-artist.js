@@ -323,7 +323,193 @@
     }
   }
 
-  const FILTERS = { seurat, mondrian, hokusai, hopper, lichtenstein, escher };
+  // ── PICASSO ──────────────────────────────────────────────────────────
+  // jb, 6 Dec 2026: "for artist can you do Pablo Picasso and make a really
+  // messed up 'deconstructed house'", "try to get the pablo picasso broken
+  // up weird look as best as you can". The picture is broken into shards
+  // (a Voronoi of seeded points, cut again by a few long slashes); every
+  // shard shows the house from one of three viewpoints (B.views, drawn by
+  // the painter from turned cameras), shifted, turned and scaled on its
+  // own, shaded across like a plane of a cubist face, in his browns, ochres
+  // and grey-blues, with heavy dark lines along the house's edges and many
+  // of the shards' own.
+  const P_PAL = [
+    [204, 166, 96], [150, 106, 62], [104, 74, 50], [168, 96, 60], [222, 206, 168],
+    [92, 108, 124], [138, 150, 156], [122, 124, 80], [182, 132, 112], [52, 46, 44],
+  ];
+  const P_BACK = [[186, 160, 116], [150, 138, 116], [120, 124, 128], [204, 186, 146], [160, 118, 84]];
+  function picasso(B) {
+    const { pix, W, H, owner, s } = B;
+    const views = B.views && B.views.length ? B.views : [{ pix: pix.slice(), owner: owner.slice() }];
+    const D = Math.min(W, H);
+    // The shards: seeded points (spread over the picture, closer in the
+    // middle where the house is) and four slashes right across.
+    const N = 40;
+    const seeds = [];
+    for (let k = 0; k < N; k += 1) {
+      const u = hash(k, 1, 77), v = hash(k, 2, 77);
+      const pull = k < 30 ? 0.5 : 1.1;
+      seeds.push({ x: W * (0.5 + (u - 0.5) * pull), y: H * (0.5 + (v - 0.5) * pull) });
+    }
+    const slashes = [];
+    for (let k = 0; k < 4; k += 1) {
+      const a = hash(k, 3, 78) * Math.PI, cx = W * (0.3 + 0.4 * hash(k, 4, 78)), cy = H * (0.3 + 0.4 * hash(k, 5, 78));
+      slashes.push({ nx: Math.cos(a), ny: Math.sin(a), d: Math.cos(a) * cx + Math.sin(a) * cy });
+    }
+    const regionAt = (x, y) => {
+      let best = 0, bd = Infinity;
+      for (let k = 0; k < N; k += 1) {
+        const dx = x - seeds[k].x, dy = y - seeds[k].y, d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = k; }
+      }
+      let bits = 0;
+      for (let k = 0; k < slashes.length; k += 1) if (x * slashes[k].nx + y * slashes[k].ny > slashes[k].d) bits |= 1 << k;
+      return best * 16 + bits;
+    };
+    // Each shard's own way of seeing.
+    const looks = new Map();
+    const lookOf = key => {
+      let L = looks.get(key);
+      if (L) return L;
+      const k = key >> 4, seed = seeds[k];
+      const h = i => hash(key, i, 91);
+      const ang = (h(1) - 0.5) * 0.5, sc = 0.88 + 0.3 * h(2);
+      const fa = h(3) * Math.PI * 2;
+      L = {
+        view: h(4) < 0.4 ? 0 : 1 + Math.floor(h(5) * (views.length - 1)) % Math.max(1, views.length - 1),
+        cx: seed.x, cy: seed.y,
+        ox: (h(6) - 0.5) * 0.08 * W, oy: (h(7) - 0.5) * 0.07 * H,
+        cos: Math.cos(ang) / sc, sin: Math.sin(ang) / sc,
+        dir: [Math.cos(fa), Math.sin(fa)], tone: 0.88 + 0.3 * h(8),
+        back: P_BACK[Math.floor(h(9) * P_BACK.length)],
+        flat: h(10) < 0.06,   // now and then a shard of plain colour
+      };
+      L.view = Math.min(views.length - 1, L.view);
+      looks.set(key, L);
+      return L;
+    };
+    const reg = new Int32Array(W * H);
+    const out = new Uint32Array(W * H);
+    const step = Math.max(1, Math.round(1.6 * s));
+    const ink = [34, 28, 26];
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const i = y * W + x, key = regionAt(x, y), L = lookOf(key);
+        reg[i] = key;
+        // Where in its view this shard looks: turned and scaled about its
+        // seed, and slid.
+        const dx = x - L.cx - L.ox, dy = y - L.cy - L.oy;
+        const sx = Math.round(L.cx + dx * L.cos - dy * L.sin), sy = Math.round(L.cy + dx * L.sin + dy * L.cos);
+        const V = views[L.view];
+        let c, id = 0, edge = false;
+        if (sx >= 0 && sy >= 0 && sx < W && sy < H && !L.flat) {
+          const j = sy * W + sx;
+          id = V.owner[j];
+          c = rgb(V.pix[j]);
+          const ex = Math.min(W - 1, sx + step), ey = Math.min(H - 1, sy + step);
+          edge = V.owner[sy * W + ex] !== id || V.owner[ey * W + sx] !== id;
+        }
+        if (!id) c = L.back;
+        else {
+          const l = (c[0] + c[1] + c[2]) / 3;
+          c = nearest(c.map(v => l + (v - l) * 0.8), P_PAL);
+        }
+        // Shaded across, as one plane of a cubist face.
+        const f = ((x - L.cx) * L.dir[0] + (y - L.cy) * L.dir[1]) / (D * 0.35);
+        const k = L.tone * Math.max(0.62, Math.min(1.22, 1 + f * 0.35));
+        c = [c[0] * k, c[1] * k, c[2] * k];
+        if (edge) c = ink;
+        out[i] = pack(c[0], c[1], c[2]);
+      }
+    }
+    // Heavy lines along most of the shards' own edges.
+    const w = Math.max(1, Math.round(1.8 * s));
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const i = y * W + x, a = reg[i];
+        let other = -1;
+        for (let d = 1; d <= w && other < 0; d += 1) {
+          if (x + d < W && reg[i + d] !== a) other = reg[i + d];
+          else if (y + d < H && reg[i + d * W] !== a) other = reg[i + d * W];
+        }
+        if (other < 0) continue;
+        const lo = Math.min(a, other), hi = Math.max(a, other);
+        if (hash(lo, hi, 5) < 0.7) out[i] = pack(ink[0], ink[1], ink[2]);
+      }
+    }
+    pix.set(out);
+  }
+
+  // ── DALI ─────────────────────────────────────────────────────────────
+  // jb, 6 Dec 2026: "Salvador Dali, where stuff melts can you figure
+  // something out like that?". The house sags like warm wax: every level
+  // line bows down a little more toward the bottom, and here and there it
+  // runs down in long rounded drips past its own foot; it stands on a bare
+  // ochre plain under a deep blue sky going gold at the horizon, with the
+  // long shadows of a low sun (paint-canvas.js, from the shadow map).
+  function dali(B) {
+    const { pix, W, H, owner, info, s } = B;
+    const hz = Number.isFinite(B.horizon) ? Math.max(0, Math.min(H, B.horizon)) : H * 0.45;
+    // The site's grass is the dream plain too.
+    const plainAt = y => {
+      const t = Math.max(0, Math.min(1, (y - hz) / Math.max(1, H - hz)));
+      return mix([214, 170, 108], [146, 98, 56], Math.pow(t, 0.7));
+    };
+    const src = pix.slice(), own = owner.slice();
+    for (let i = 0; i < src.length; i += 1) {
+      const id = own[i], f = id ? info[id] : null;
+      if (f && f.group === 'ground' && f.kind !== 'dirt') {
+        const c = rgb(src[i]), l = lum(c) / 140;
+        const p = plainAt((i / W) | 0);
+        src[i] = pack(p[0] * l, p[1] * l, p[2] * l);
+        own[i] = -1;   // the plain does not melt
+      }
+    }
+    // How far the house reaches up and down the picture.
+    let top = H, bot = 0;
+    for (let i = 0; i < own.length; i += 1) if (own[i] > 0) { const y = (i / W) | 0; if (y < top) top = y; if (y > bot) bot = y; }
+    const hh = Math.max(1, bot - top);
+    // The drips: a few columns where the wax runs, each its own length and
+    // width, rounded at the tip.
+    const drips = [];
+    for (let k = 0; k < 16; k += 1) {
+      drips.push({ x: W * (0.15 + 0.7 * hash(k, 1, 33)), w: W * (0.006 + 0.018 * hash(k, 2, 33)), len: 0.08 + 0.26 * hash(k, 3, 33) });
+    }
+    const dripAt = x => {
+      let m = 0;
+      for (const d of drips) { const u = (x - d.x) / d.w; m = Math.max(m, d.len * Math.exp(-u * u)); }
+      return m;
+    };
+    const sag = new Float32Array(W), drip = new Float32Array(W);
+    for (let x = 0; x < W; x += 1) {
+      sag[x] = 0.05 + 0.04 * Math.sin(x / W * 9.4 + 1.3) + 0.03 * Math.sin(x / W * 23 + 0.4);
+      drip[x] = dripAt(x);
+    }
+    for (let y = 0; y < H; y += 1) {
+      const skyT = Math.max(0, Math.min(1, y / Math.max(1, hz)));
+      const sky = skyT < 0.6 ? mix([34, 58, 118], [96, 128, 170], skyT / 0.6) : mix([96, 128, 170], [240, 196, 128], (skyT - 0.6) / 0.4);
+      for (let x = 0; x < W; x += 1) {
+        const i = y * W + x;
+        // How far down this pixel's paint has run: more toward the foot.
+        const t = Math.max(0, (y - top) / hh);
+        const m = hh * (sag[x] * Math.min(1, t) + drip[x] * t * t);
+        const sway = 0.012 * W * Math.sin(y / H * 7 + x / W * 3) * Math.min(1, t);
+        const sx = Math.round(x - sway), sy = Math.round(y - m);
+        let c = null;
+        if (sx >= 0 && sy >= 0 && sx < W && sy < H && own[sy * W + sx] > 0) {
+          c = rgb(src[sy * W + sx]);
+          // A warm, waxy sheen down the long runs.
+          const r = Math.min(1, m / (hh * 0.25));
+          c = [c[0] * (1 + 0.08 * r) + 6, c[1] * (1 + 0.03 * r), c[2] * (1 - 0.05 * r)];
+        } else if (own[i] < 0) c = rgb(src[i]);
+        else if (y < hz) c = sky;
+        else c = plainAt(y);
+        pix[i] = pack(c[0], c[1], c[2]);
+      }
+    }
+  }
+
+  const FILTERS = { seurat, mondrian, hokusai, hopper, lichtenstein, escher, picasso, dali };
   function paint(name, B) {
     const f = FILTERS[name];
     if (f) f(B);
