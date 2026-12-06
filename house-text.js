@@ -1100,7 +1100,8 @@ if (!window.DraftHouseText) {
   const garageFromRing = (points, legs) => {
     let ring = cleanRing(points.map(p => ({ x: p.x, z: p.z })));
     if (ring.length < 3) return { why: 'its outline is not a ring' };
-    if (areaOf(ring) < 0) ring = ring.reverse();
+    // Clockwise on the plan, as the house is written.
+    if (areaOf(ring) < 0) ring.reverse();
     // A house corner partway along a garage edge splits it there.
     const split = [];
     ring.forEach((a, i) => {
