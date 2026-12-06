@@ -734,11 +734,21 @@
           hd = Math.max(hd, Math.abs((x - mx) * F.x + (z - mz) * F.z));
         });
         // [picture, feet along the front (+ right), feet out the front (- behind), height]
+        // jb, 6 Dec 2026: "back off the trees ... some just a little ...
+        // over the horizon line to break up the horizon ... no bushes near
+        // the house (for now)". A few well back off the lot, then a loose
+        // ring far out whose crowns just rise over the horizon; none right
+        // out the front.
         const LOT = [
-          ['tree-oak', hw + 30, -hd - 28, 40], ['tree-maple', -hw - 24, -hd * 0.2, 34],
-          ['tree-spruce', -hw - 38, -hd - 18, 46], ['tree-spruce', -8, -hd - 48, 42],
-          ['tree-birch', hw + 20, hd + 6, 30], ['tree-maple', hw + 46, -hd * 0.1, 36],
-          ['shrub', hw + 3.5, hd * 0.55, 3.5], ['shrub', -hw - 3.5, hd * 0.55, 3.5], ['shrub', -hw - 3, -hd * 0.4, 3]];
+          ['tree-oak', hw + 110, -hd - 120, 44], ['tree-maple', -hw - 120, -hd - 70, 40],
+          ['tree-spruce', -hw - 150, -hd - 160, 52]];
+        const KINDS = ['tree-maple', 'tree-oak', 'tree-spruce', 'tree-birch', 'tree-spruce'];
+        for (let k = 0; k < 16; k += 1) {
+          const r1 = Math.abs(Math.sin(k * 12.9898 + 4.1) * 43758.5453) % 1, r2 = Math.abs(Math.sin(k * 78.233 + 1.7) * 43758.5453) % 1;
+          const ang = (35 + 290 * (k + r1 * 0.8) / 16) * Math.PI / 180;   // round the back and sides, from the front
+          const d = 330 + 130 * r2;
+          LOT.push([KINDS[k % KINDS.length], Math.sin(ang) * d, Math.cos(ang) * d, 62 + 22 * r1]);
+        }
         const items = [];
         LOT.forEach(([k, a, b, h]) => {
           const pic = pics[k];
