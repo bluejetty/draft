@@ -245,3 +245,94 @@ test('EXT. FINISH: the DECKS area sets the railing type, colour and the surfaces
   await page.locator('#ef-undo').click();
   await expect.poll(async () => (await stored()).deck.deckSide ?? null, { timeout: 5000 }).toBeNull();
 });
+
+// PART 2: THE 3D PAGE'S EXT FINISH (jb's card: "customer can change both /
+// all of those in 3D rough"). A railing is one piece: TYPE balusters / glass
+// (both built, the other off) and a colour; a deck is DECK FLOOR and DECK
+// SIDES, each a material and a colour. UNDO and RESET put it back.
+test('3D EXT FINISH: a customer switches the railing to GLASS, colours it, and changes the deck floor and sides', async ({ page: p }) => {
+  const errors = await viewer(p, RAILED);
+  const shown = () => p.evaluate(() => {
+    const faces = DraftViewer.state.faces;
+    return {
+      glass: faces.filter(f => f.railGlass).length,
+      balusters: faces.filter(f => f.railInfill === 'balusters').length,
+      rail: [...new Set(faces.filter(f => f.kind === 'railing' && !f.railInfill).map(f => f.colour.join(',')))],
+      top: faces.filter(f => f.deckTop && f.deckId === 'floor-109').map(f => ({ c: f.colour.join(','), boards: !!(f.finish && f.finish.pattern === 'deckboards') })),
+      side: [...new Set(faces.filter(f => f.deckId === 'floor-109' && f.deckPart === 'side').map(f => f.colour.join(',')))],
+    };
+  });
+  const before = await shown();
+  expect(before.glass).toBe(0);
+  expect(before.balusters).toBeGreaterThan(20);
+  const pieces = await p.evaluate(() => DraftViewerExtFinish.pieces());
+  const rail = pieces.find(q => q.cat === 'railing');
+  const floor = pieces.find(q => q.cat === 'decktop' && q.name.startsWith('DECK FLOOR'));
+  const sides = pieces.find(q => q.cat === 'deckside');
+  expect(rail).toMatchObject({ finish: 'balusters' });
+  expect(floor).toMatchObject({ finish: 'wood', colour: '#b09674' });
+  expect(sides).toMatchObject({ finish: 'wood' });
+
+  await p.click('#extfin-open');
+  await p.evaluate(id => DraftViewerExtFinish.select(id), rail.id);
+  await expect(p.locator('#extfin-mats-head')).toHaveText('TYPE');
+  await p.click('#extfin-mats [data-material="glass"]');
+  await p.click('#extfin-colours [data-colour="#2b2d30"]');
+  let now = await shown();
+  expect(now.glass).toBe(3);
+  expect(now.balusters).toBe(0);
+  expect(now.rail).toEqual(['43,45,48']);
+
+  await p.evaluate(id => DraftViewerExtFinish.select(id), floor.id);
+  await expect(p.locator('#extfin-mats-head')).toHaveText('SURFACE');
+  await p.click('#extfin-mats [data-material="vinyl"]');
+  now = await shown();
+  expect(now.top.find(t => t.c === '154,154,150')).toMatchObject({ boards: false });   // grey membrane, no boards
+  await p.click('#extfin-mats [data-material="composite"]');
+  await p.click('#extfin-colours [data-colour="#6f5238"]');
+  now = await shown();
+  expect(now.top[0]).toEqual({ c: '111,82,56', boards: true });
+
+  await p.evaluate(id => DraftViewerExtFinish.select(id), sides.id);
+  await p.click('#extfin-mats [data-material="painted"]');
+  now = await shown();
+  expect(now.side).toEqual(['244,242,236']);
+
+  // The drafter's list says it in words.
+  const changes = await p.evaluate(() => DraftViewerExtFinish.changes());
+  expect(changes.find(c => /^RAILING/.test(c.piece)).now).toMatch(/^glass · #2b2d30/);
+  expect(changes.find(c => /^DECK FLOOR/.test(c.piece))).toMatchObject({ was: 'wood · #b09674', now: 'composite · #6f5238' });
+
+  // Kept and put back by the choices (a customer's saved copy).
+  const kept = await p.evaluate(() => DraftViewerExtFinish.choices());
+  await p.evaluate(() => DraftViewerExtFinish.reset());
+  now = await shown();
+  expect(now).toEqual(before);
+  await p.evaluate(c => DraftViewerExtFinish.restoreChoices(c), kept);
+  now = await shown();
+  expect(now.glass).toBe(3);
+  expect(now.side).toEqual(['244,242,236']);
+  // UNDO steps back one change at a time.
+  await p.evaluate(() => DraftViewerExtFinish.reset());
+  await p.evaluate(() => DraftViewerExtFinish.undo());
+  expect((await shown()).glass).toBe(3);
+  expect(errors).toEqual([]);
+});
+
+test('3D: a GLASS railing is built with its balusters off, ready to swap back', async ({ page: p }) => {
+  const errors = await viewer(p, GLASSED);
+  const got = await p.evaluate(() => ({
+    whole: DraftViewer.state.whole.faces.filter(f => f.railInfill === 'balusters' && f.off).length,
+    shown: DraftViewer.state.faces.filter(f => f.railInfill === 'balusters').length,
+    glass: DraftViewer.state.faces.filter(f => f.railGlass).length,
+  }));
+  expect(got.whole).toBeGreaterThan(20);
+  expect(got.shown).toBe(0);
+  expect(got.glass).toBe(3);
+  const rail = (await p.evaluate(() => DraftViewerExtFinish.pieces())).find(q => q.cat === 'railing');
+  expect(rail.finish).toBe('glass');
+  await p.evaluate(id => { DraftViewerExtFinish.select(id); DraftViewerExtFinish.apply({ finish: 'balusters' }); }, rail.id);
+  expect(await p.evaluate(() => DraftViewer.state.faces.filter(f => f.railGlass).length)).toBe(0);
+  expect(await p.evaluate(() => DraftViewer.state.faces.filter(f => f.railInfill === 'balusters').length)).toBeGreaterThan(20);
+  expect(errors).toEqual([]);
+});

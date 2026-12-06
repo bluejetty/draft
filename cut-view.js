@@ -5166,7 +5166,7 @@ if (!window.DraftCutView) {
       // its storey's walls, one only at a corner two guards share.
       const levelWalls = walls.filter(w => w && w.start && w.end && Number(w.levelId) === Number(railing.levelId)
         && (w.view || 'plan') === 'plan');
-      const profile = RL.profile(railing, {
+      const ask = {
         surfaceFt: p => {
           const deck = decks.find(f => pointInPolygon(p, f.points) || near(p, f.points, 0.5));
           return deck ? level.floorTop - geo().deckSpec(deck).dropFt : level.floorTop;
@@ -5174,8 +5174,18 @@ if (!window.DraftCutView) {
         nosingFt: (p, dir) => RL.nosingAt(lines, p, 0.75, dir),
         endOnWall: RL.endOnWallIn ? RL.endOnWallIn(railing, levelWalls, railHalfThickFt) : undefined,
         endShared: RL.endSharedIn ? RL.endSharedIn(railing, list) : undefined,
-      });
-      return profile ? { railing, level, profile } : null;
+      };
+      const profile = RL.profile(railing, ask);
+      if (!profile) return null;
+      // THE OTHER INFILL, laid out the same way (jb, 5 Dec 2026: a customer
+      // may switch a guard between balusters and glass on the 3D page, whose
+      // copy has no drawing to lay it out again). Only its balusters or
+      // panels are read.
+      let alt = null;
+      if (profile.spec.kind === 'guard') {
+        try { alt = RL.profile({ ...railing, infill: profile.spec.infill === 'glass' ? 'balusters' : 'glass' }, ask); } catch (e) { alt = null; }
+      }
+      return { railing, level, profile, alt };
     }).filter(Boolean);
     // A SHARED CORNER'S ONE POST stands as tall as the taller rail it holds:
     // where a level guard meets the top of a stair's, the guard's 3'-6"
