@@ -39,7 +39,7 @@
       edges: true,               // edges always drawn, whatever EDGES says
     }),
     freehand: Object.freeze({
-      id: 'freehand', label: 'FREEHAND',
+      id: 'freehand', label: 'FREEHAND', bg: 'lightgrey',   // jb, 6 Dec 2026: "for the illustrated one can the default background be the light grey"
       background: '#fbf8f1',
       fill: [251, 248, 241],     // the paper
       glass: [222, 233, 240],

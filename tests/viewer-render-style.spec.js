@@ -267,6 +267,7 @@ test('each style starts on its own BACKGROUND, and keeps one picked by hand', as
   expect(await go('cartoon')).toBe('scene');
   expect(await go('real')).toBe('scene');
   expect(await go('lines')).toBe('white');
+  expect(await go('freehand')).toBe('lightgrey');
   expect(await go('model')).toBe('slate');
   await p.click('button[data-backdrop="lightgrey"]');
   expect(await go('colour')).toBe('scene');
