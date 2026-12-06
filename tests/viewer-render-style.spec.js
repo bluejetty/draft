@@ -159,15 +159,15 @@ test('BACKGROUND: WHITE by default, SCENE puts sky above and grass below, BLACK 
     const at = (px, py) => Array.from(x.getImageData(px, py, 1, 1).data.slice(0, 3));
     return { top: at(2, 2), bottom: at(2, c.height - 3) };
   });
-  await expect(p.locator('[data-backdrop="white"]')).toHaveClass(/lit/);
+  await expect(p.locator('button[data-backdrop="white"]')).toHaveClass(/lit/);
   expect((await corners()).top).toEqual([255, 255, 255]);
-  await p.click('[data-backdrop="scene"]');
+  await p.click('button[data-backdrop="scene"]');
   await frame(p);
   const sc = await corners();
   expect(sc.top[2]).toBeGreaterThan(sc.top[0] + 30);       // blue sky
   expect(sc.bottom[1]).toBeGreaterThan(sc.bottom[0] + 20);  // green grass
   expect(sc.bottom[1]).toBeGreaterThan(sc.bottom[2] + 20);
-  await p.click('[data-backdrop="black"]');
+  await p.click('button[data-backdrop="black"]');
   await frame(p);
   expect((await corners()).top).toEqual([0, 0, 0]);
   expect(await p.evaluate(() => localStorage.getItem('draft-viewer-backdrop'))).toBe('black');

@@ -1107,10 +1107,10 @@
         LOOK.backdrop = BD.of(id).id;
         LOOK.background = BD.of(id).colour;
         document.body.dataset.backdrop = LOOK.backdrop;
-        document.querySelectorAll('[data-backdrop]').forEach(b => b.classList.toggle('lit', b.dataset.backdrop === LOOK.backdrop));
+        document.querySelectorAll('button[data-backdrop]').forEach(b => b.classList.toggle('lit', b.dataset.backdrop === LOOK.backdrop));
       };
       pick(BD.BACKDROPS[q] ? q : BD.read());
-      document.querySelectorAll('[data-backdrop]').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('button[data-backdrop]').forEach(b => b.addEventListener('click', () => {
         pick(b.dataset.backdrop);
         BD.write(LOOK.backdrop);
         redraw();
