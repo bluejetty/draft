@@ -181,6 +181,8 @@ test('a standalone file offers SITE PLAN and no other level, elevation, section 
   await expect(page.locator('#levels-panel [data-add-level]'), 'no + ADD').toHaveCount(0);
   await expect(page.locator('#levels-panel [data-add-cut]'), 'no + CUT').toHaveCount(0);
   await expect(page.locator('#levels-panel [data-view-row]'), 'no elevation or section rows').toHaveCount(0);
+  // AND NO BONEYARD: the LEVELS line is all the pane holds under the card.
+  await expect(page.locator('#levels-panel [data-boneyard]'), 'no BONEYARD on a site plan').toHaveCount(0);
   expect(await panelHasText(page, /Elevations|Sections/), 'nor their headings').toBe(0);
   // THE VIEW RAIL SEATS ONE CARD, the site plan's.
   await expect(page.locator('#view-rail .seat')).toHaveCount(1);
