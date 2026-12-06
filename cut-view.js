@@ -11490,10 +11490,15 @@ if (!window.DraftCutView) {
           if (g === geom || !near(g.face.depth, face.depth)
             || !(side < 0 ? near(g.hiU, u) : near(g.loU, u))) return;
           const theirs = side < 0 ? g.tops[g.tops.length - 1].top : g.tops[0].top;
-          const lo = Math.max(foot, g.floor);
+          const next = faceLines(g);
+          // DOWN TO THE SILL, NOT THE FLOOR (jb, 6 Dec 2026, TIMBER E2: the
+          // stucco column's edge "missing at floors"). Both claddings run on
+          // down past the floor line over the floor package to their sill
+          // (paintFaceFinish), so the seam between them does too; stopped
+          // at the floor it left the strip at each floor line open.
+          const lo = Math.max(Math.min(foot, mine.sill), Math.min(g.floor, next.sill));
           const hi = Math.min(top, Math.max(g.face.level.wallTop, theirs));
           if (hi - lo <= SAME_POINT_FT) return;
-          const next = faceLines(g);
           const n = Math.max(2, Math.ceil((hi - lo) / 0.25));
           const runs = [];
           let run = null;
