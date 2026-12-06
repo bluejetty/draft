@@ -165,6 +165,9 @@
       if (key === 'auto') b.setAttribute('aria-pressed', String(autoOn(null) && !electricHidden.auto));
       if (key === 'hand') b.setAttribute('aria-pressed', String(!electricHidden.hand));
     });
+    // + ELECTRIC and WIRE (part 33) after them.
+    window.ModelElectricHand?.chipsFor(box);
+    window.ModelElectricHand?.refreshChips(box);
     return here;
   };
 
