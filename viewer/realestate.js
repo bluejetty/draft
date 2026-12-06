@@ -838,7 +838,7 @@
 
   // ── PRINT, SAVE PDF, SAVE JPG, SAVE PNG ───────────────────────────────
   // SAVE JPG / SAVE PNG (jb, 6 Dec 2026: "SAVE JPG and SAVE PNG for 1 BONE
-  // each"): the page shown, drawn as the PDF draws it (200 dpi).
+  // each"): every page, drawn as the PDF draws it (200 dpi).
   const prices = () => {
     const c = (W() && W().COSTS) || {};
     const img = Number(c.realEstateImage) || 0;
@@ -855,9 +855,9 @@
       b.querySelector('.rp-cost').textContent = cost ? bonesWord(cost) : '';
       b.disabled = busy || !pages.length;
       b.classList.toggle('short', cost > 0 && have < cost);
-      const what = (mode === 'jpg' || mode === 'png')
-        ? (pages.length > 1 ? 'the page shown' : 'the plan')
-        : (pages.length > 1 ? `all ${pages.length} pages` : 'the plan');
+      const what = pages.length > 1
+        ? `all ${pages.length} pages${mode === 'jpg' || mode === 'png' ? ' in a ZIP' : ''}`
+        : 'the plan';
       b.title = cost > 0 && have < cost
         ? `${word} costs ${cost} bone${cost === 1 ? '' : 's'} and you have ${have}.`
         : `${word} ${what}${cost ? ` (${cost} bone${cost === 1 ? '' : 's'})` : ''}`;
@@ -959,17 +959,12 @@
     }
   }
 
-  // The page shown, as a picture. White under it, so a JPG has no black.
-  async function saveImage(kind) {
-    if (busy || !pages.length || !canPay(kind)) return;
-    busy = true;
-    paintToll();
-    let c = null;
-    const mime = kind === 'jpg' ? 'image/jpeg' : 'image/png';
+  // Every page as a picture, 1 bone for the lot (jb, 6 Dec 2026: "sure" to
+  // one bone saving all pages). One page: the picture itself; more: a ZIP
+  // of them, so it is one save. White under each, so a JPG has no black.
+  async function pagePicture(i, mime) {
+    const c = await pageCanvas(i);
     try {
-      say(`Making the ${kind.toUpperCase()}...`);
-      const i = Math.max(0, Math.min(pages.length - 1, at));
-      c = await pageCanvas(i);
       const ctx = c.getContext('2d');
       ctx.save();
       ctx.globalCompositeOperation = 'destination-over';
@@ -978,19 +973,41 @@
       ctx.restore();
       const blob = await new Promise(resolve => c.toBlob(resolve, mime, 0.92));
       if (!blob) throw new Error('the picture was too big for this browser');
-      const name = `${fileBase()} real estate plan${pages.length > 1 ? ` page ${i + 1}` : ''}.${kind}`;
+      return { blob, width: c.width, height: c.height };
+    } finally {
+      c.width = c.height = 0;
+    }
+  }
+  async function saveImage(kind) {
+    if (busy || !pages.length || !canPay(kind)) return;
+    busy = true;
+    paintToll();
+    const mime = kind === 'jpg' ? 'image/jpeg' : 'image/png';
+    const KIND = kind.toUpperCase();
+    try {
+      say(`Making the ${KIND}${pages.length > 1 ? 's' : ''}...`);
+      const base = `${fileBase()} real estate plan`;
+      const pics = [];
+      for (let i = 0; i < pages.length; i += 1) pics.push(await pagePicture(i, mime));
+      let file;
+      if (pics.length === 1) {
+        file = { name: `${base}.${kind}`, mime, blob: pics[0].blob };
+      } else {
+        if (!window.DraftZipBundle) throw new Error('the ZIP writer did not load');
+        const blob = await window.DraftZipBundle.writeZip(pics.map((p, i) => ({ name: `${base} page ${i + 1}.${kind}`, data: p.blob })));
+        file = { name: `${base} ${KIND}.zip`, mime: 'application/zip', blob };
+      }
       if (typeof window.__rplanImageCapture === 'function') {
         if (!pay(kind)) return;
-        window.__rplanImageCapture({ blob, name, width: c.width, height: c.height });
+        window.__rplanImageCapture({ ...file, pics });
       } else {
-        if (!await V().writeOut({ name, mime, blob })) { say('Not saved.'); return; }
+        if (!await V().writeOut(file)) { say('Not saved.'); return; }
         if (!pay(kind)) return;
       }
-      say(`Saved ${name}.`);
+      say(`Saved ${file.name}.`);
     } catch (e) {
-      say(`Could not make the ${kind.toUpperCase()}: ${e && e.message ? e.message : e}`, true);
+      say(`Could not make the ${KIND}: ${e && e.message ? e.message : e}`, true);
     } finally {
-      if (c) c.width = c.height = 0;
       busy = false;
       paintToll();
     }
