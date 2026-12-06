@@ -749,7 +749,7 @@
         });
         if (!items.length) return;
         // Shadows first: a soft dark pool where the crown's shadow falls.
-        const sk = sun.y > 0.05 ? 1 / sun.y : 0, deep = weather === 'snow' ? 0.22 : 0.38;
+        const sk = sun.y > 0.05 ? 1 / sun.y : 0, deep = weather === 'snow' ? 0.12 : 0.38;
         const f = view.forward, rt = view.right, up = view.up, e = view.eye, hEye = e.y - gradeY;
         if (sk && hEye > 0 && weather !== 'rain') {
           const pools = items.map(t => ({ x: t.P.x - sun.x * sk * t.h * 0.55, z: t.P.z - sun.z * sk * t.h * 0.55,
