@@ -523,6 +523,49 @@
           <button class="btn" id="special-delete" style="margin-top:6px; width:100%" hidden>Delete this special</button>
           <p class="empty" id="special-note"></p>
           </div>
+          <!-- PANEL LAYOUT (jb, 6 Dec 2026): on a wall wearing a PANEL
+               finish, its rows a storey, where its joints sit (along and up,
+               an inch a tap) and the paint in a gap. Kept on the wall
+               (`panelLayout`); the elevations and the 3D both lay it out. -->
+          <div id="panel-area" hidden>
+          <p class="rail-title" style="margin-top:12px">Panel layout</p>
+          <div class="prop">
+            <label for="panel-rows">Rows a storey</label>
+            <select id="panel-rows">
+              <option value="1">1 (storey high)</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select>
+          </div>
+          <div class="prop">
+            <label for="panel-dx-up">Joints along the wall</label>
+            <div class="nudge">
+              <button type="button" data-panel="dx" data-by="-1" title="An inch toward the wall's start">&minus;</button>
+              <span class="read" id="read-panel-dx"></span>
+              <button type="button" id="panel-dx-up" data-panel="dx" data-by="1" title="An inch toward the wall's end">+</button>
+            </div>
+          </div>
+          <div class="prop">
+            <label for="panel-dy-up">Rows up / down</label>
+            <div class="nudge">
+              <button type="button" data-panel="dy" data-by="-1" title="Down an inch">&minus;</button>
+              <span class="read" id="read-panel-dy"></span>
+              <button type="button" id="panel-dy-up" data-panel="dy" data-by="1" title="Up an inch">+</button>
+            </div>
+          </div>
+          <div class="prop">
+            <label for="panel-gap-up">Paint in the gap</label>
+            <div class="nudge">
+              <button type="button" data-panel="gap" data-by="-1" title="Lighter">&minus;</button>
+              <span class="read" id="read-panel-gap"></span>
+              <button type="button" id="panel-gap-up" data-panel="gap" data-by="1" title="Darker">+</button>
+            </div>
+          </div>
+          <button class="btn" id="panel-centre" style="margin-top:6px; width:100%">Centre (even ends, rows from the floor)</button>
+          <button class="btn" id="panel-all" style="margin-top:6px; width:100%">Same on every PANEL wall</button>
+          <p class="empty">Panels at most 4 ft wide, the leftover shared by the two end panels; a joint at each ceiling line.</p>
+          </div>
           <!-- FINISH THICKNESS & TEXTURE (jb, 27 Nov 2026): one block per
                finish on the picked wall, built by finish-settings-panel.js,
                the same section MODEL's OBJ / PROP shows. -->
@@ -1404,8 +1447,59 @@
             paintProps();
           }));
         paintBandEdit(bands);
+        paintPanelArea(wall);
         paintFinishSettings(wall);
       };
+
+      // ── PANEL LAYOUT (jb, 6 Dec 2026) ─────────────────────────────
+      const wearsPanel = wall => [...WT.finishesOnWall(wall), wall.gableFinish, wall.heelFinish,
+        ...specialsOf(wall).map(sp => sp.finishId)].some(id => id && WT.isPanelFinish(id));
+      const inchSaid = ftv => {
+        const F = window.DraftFormatters;
+        const inches = Math.round(Number(ftv || 0) * 12 * 8) / 8;
+        return F && F.formatInchesOnly ? F.formatInchesOnly(inches) : `${inches}"`;
+      };
+      const paintPanelArea = wall => {
+        const box = document.getElementById('panel-area');
+        const on = !!wall && wearsPanel(wall);
+        box.hidden = !on;
+        if (!on) return;
+        const set = wall.panelLayout || {};
+        document.getElementById('panel-rows').value = String(WT.panelRowsOf(set));
+        document.getElementById('read-panel-dx').textContent = inchSaid(set.dx || 0);
+        document.getElementById('read-panel-dy').textContent = inchSaid(set.dy || 0);
+        document.getElementById('read-panel-gap').textContent = `${Math.round(WT.panelGapShadeOf(set) * 100)}%`;
+      };
+      const writePanel = patch => {
+        const wall = storedWall();
+        if (!wall) return;
+        const next = WT.normalizePanelLayout({ ...(wall.panelLayout || {}), ...patch });
+        writeWall({ panelLayout: next });
+      };
+      document.getElementById('panel-rows').addEventListener('change', event => writePanel({ rows: Number(event.target.value) }));
+      document.querySelectorAll('[data-panel]').forEach(btn => btn.addEventListener('click', () => {
+        const wall = storedWall();
+        if (!wall) return;
+        const set = wall.panelLayout || {};
+        const by = Number(btn.dataset.by);
+        const key = btn.dataset.panel;
+        if (key === 'gap') writePanel({ gap: Math.round((WT.panelGapShadeOf(set) + by * 0.1) * 100) / 100 });
+        else writePanel({ [key]: (Number(set[key]) || 0) + by / 12 });
+      }));
+      document.getElementById('panel-centre').addEventListener('click', () => writePanel({ dx: 0, dy: 0 }));
+      document.getElementById('panel-all').addEventListener('click', () => {
+        const wall = storedWall();
+        if (!wall) return;
+        const set = WT.normalizePanelLayout(wall.panelLayout);
+        let n = 0;
+        drawing.walls.forEach(w => {
+          if (w === wall || !wearsPanel(w)) return;
+          if (set) w.panelLayout = { ...set }; else delete w.panelLayout;
+          n += 1;
+        });
+        writeWall({});
+        say(`${n} other PANEL wall${n === 1 ? '' : 's'} laid out the same.`);
+      });
 
       // ── FINISH THICKNESS & TEXTURE (jb, 27 Nov 2026) ──────────────
       // Every finish the picked wall wears -- base, bands, its gable, specials -- with

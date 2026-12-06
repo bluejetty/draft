@@ -317,9 +317,17 @@ function run(win) {
     && T.finishById('siding_h_bb')?.id === 'siding_h',
     `siding_v -> ${T.finishById('siding_v')?.id ?? 'nothing'}, `
     + `siding_h_bb -> ${T.finishById('siding_h_bb')?.id ?? 'nothing'}`);
+  // PANEL (jb, 6 Dec 2026) is one pattern drawn two ways, its joint a GAP
+  // or a BATTEN, in two materials (PFM metal, wood) that an elevation tells
+  // apart by the finish note, as it does any metal from its paint. So the
+  // drawing is the pattern and its joint; a row may share it only with the
+  // same panel in the other material.
+  const drawnAs = f => `${f.pattern}|${f.joint || ''}`;
   check('and each pattern is distinct, so two rows cannot draw as one',
-    new Set(patterned.map(f => f.pattern)).size === patterned.length,
-    patterned.map(f => f.pattern).join(' '));
+    new Set(patterned.map(f => `${drawnAs(f)}|${f.panelMaterial || ''}`)).size === patterned.length
+    && patterned.every(f => patterned.every(g => f === g || drawnAs(f) !== drawnAs(g)
+      || (f.panelMaterial && g.panelMaterial && f.panelMaterial !== g.panelMaterial))),
+    patterned.map(drawnAs).join(' '));
 
   return missed;
 }

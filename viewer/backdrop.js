@@ -50,7 +50,264 @@
   // `win` ({ x, y, H }): this picture is a window of a bigger view (TAKE
   // PHOTO's frame), top left at (x, y) in a view H high, so the scene
   // falls on the same pixels as in the whole view.
-  function paintScene(pix, W, H, view, focal, cx, cy, win) {
+  // REALISTIC's photo scene (jb, 6 Dec 2026: "REAL looking Trees sky
+  // clouds etc and grass"): pictures jb had ChatGPT make, in viewer/real/.
+  // Loaded on first ask; until they come the drawn SCENE stands in, and a
+  // 'draft-backdrop-photo' event on window says to paint again.
+  const BASE = (() => {
+    const s = document.currentScript && document.currentScript.src;
+    return s ? s.replace(/[^/]*$/, '') : '';
+  })();
+  const PHOTO_FILES = { sky: 'real/sky.jpg', trees: 'real/treeline.png' };
+  // Trees and a shrub that stand round the lot (paint-canvas.js plants them).
+  const STANDING = ['tree-maple', 'tree-oak', 'tree-spruce', 'tree-birch', 'shrub'];
+  // GRASS (jb, 6 Dec 2026: "maybe in the REALISTIC model they can change
+  // the grass"): the lawns he had made, picked in the left bar.
+  const GRASSES = Object.freeze([
+    { id: '1', label: 'BRIGHT' }, { id: '2', label: 'SUMMER' }, { id: '3', label: 'BACKYARD' },
+    { id: '4', label: 'DRY' }, { id: '5', label: 'SPRING' }, { id: '6', label: 'PRAIRIE' }]);
+  const GRASS_KEY = 'draft-viewer-grass', GRASS_DEFAULT = '2';
+  const GRASS_FT = 5;   // feet one grass tile covers
+  // WEATHER (jb, 6 Dec 2026: "RAINY / FRESH SNOW", picked inside
+  // REALISTIC). Each may bring its own sky, ground, tree line and trees;
+  // a picture not sent yet is stood in for by the sunny one, changed.
+  const WEATHERS = Object.freeze([
+    { id: 'sunny', label: 'SUNNY' }, { id: 'rain', label: 'RAINY' }, { id: 'snow', label: 'FRESH SNOW' }]);
+  const WEATHER_KEY = 'draft-viewer-weather';
+  const WEATHER_FILES = {
+    rain: { sky: 'real/sky-rain.jpg' },
+    snow: { sky: 'real/sky-winter.jpg', ground: 'real/snow.jpg', trees: 'real/treeline-winter.png',
+      standing: { 'tree-maple': 'real/tree-bare.png', 'tree-oak': 'real/tree-bare.png', 'tree-birch': 'real/tree-bare.png', 'tree-spruce': 'real/tree-spruce-snow.png' } },
+  };
+  let weatherId = (() => {
+    let v = null;
+    try { v = localStorage.getItem(WEATHER_KEY); } catch (e) { /* private window */ }
+    return WEATHERS.some(w => w.id === v) ? v : 'sunny';
+  })();
+  const wx = {};   // weather id -> { sky, trees, ground (mips), standing }
+  // A picture made over from the sunny one, pixel by pixel.
+  function remade(t, fn) {
+    if (!t) return null;
+    const px = new Uint32Array(t.px.length);
+    for (let i = 0; i < px.length; i += 1) {
+      const v = t.px[i];
+      const c = fn(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, i % t.W, (i / t.W) | 0);
+      px[i] = (((v >>> 24) << 24) | (clamp(c[2]) << 16) | (clamp(c[1]) << 8) | clamp(c[0])) >>> 0;
+    }
+    return { W: t.W, H: t.H, px };
+  }
+  const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+  const STAND_IN = {
+    rain: {
+      sky: (r, g, b) => { const l = (r * 0.3 + g * 0.55 + b * 0.15); const k = 0.42 + 0.5 * Math.pow(l / 255, 2.2); return [118 * k + 18, 124 * k + 18, 136 * k + 22]; },
+    },
+    snow: {
+      sky: (r, g, b) => { const l = (r * 0.3 + g * 0.55 + b * 0.15) / 255; return [196 + 52 * l, 206 + 44 * l, 222 + 30 * l]; },
+      ground: (r, g, b, x, y) => { const l = (r + g + b) / 765; const n = hash(x, y) * 10; const k = 226 + 26 * l + n; return [k - 6, k - 2, k + 4]; },
+      trees: (r, g, b) => { const l = (r + g + b) / 3; return [l * 0.55 + 230 * 0.45, l * 0.55 + 234 * 0.45, l * 0.55 + 240 * 0.45]; },
+      standing: (r, g, b) => { const l = (r + g + b) / 3; const s = 0.25 + 0.4 * Math.min(1, l / 150); return [l * (1 - s) * 0.85 + 236 * s, l * (1 - s) * 0.88 + 240 * s, l * (1 - s) * 0.9 + 248 * s]; },
+    },
+  };
+  let photo = null, photoAsked = false;
+  const lawns = {}, lawnAsked = {};
+  function readGrass() {
+    let v = null;
+    try { v = localStorage.getItem(GRASS_KEY); } catch (e) { /* private window */ }
+    return GRASSES.some(g => g.id === v) ? v : GRASS_DEFAULT;
+  }
+  let grassId = readGrass();
+  function pixelsOf(img) {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0);
+    return { W: c.width, H: c.height, px: new Uint32Array(x.getImageData(0, 0, c.width, c.height).data.buffer) };
+  }
+  // The grass halved again and again (each level the average of four), so
+  // far lawn reads as its true colour instead of glittering.
+  function mipsOf(t) {
+    const out = [t];
+    let a = t;
+    while (a.W > 1 && a.H > 1) {
+      const W2 = a.W >> 1, H2 = a.H >> 1, px = new Uint32Array(W2 * H2);
+      for (let y = 0; y < H2; y += 1) {
+        for (let x = 0; x < W2; x += 1) {
+          let r = 0, g = 0, b = 0;
+          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+            const v = a.px[(y * 2 + dy) * a.W + x * 2 + dx];
+            r += v & 255; g += (v >>> 8) & 255; b += (v >>> 16) & 255;
+          }
+          px[y * W2 + x] = pack(r / 4, g / 4, b / 4);
+        }
+      }
+      a = { W: W2, H: H2, px };
+      out.push(a);
+    }
+    return out;
+  }
+  const announce = () => window.dispatchEvent(new Event('draft-backdrop-photo'));
+  function fetchPixels(file, done) {
+    const img = new Image();
+    img.onload = () => { let got = null; try { got = pixelsOf(img); } catch (e) { got = null; } done(got); };
+    img.onerror = () => done(null);
+    img.src = BASE + file;
+  }
+  function loadLawn(id) {
+    if (lawns[id]) return lawns[id];
+    if (!lawnAsked[id] && typeof Image !== 'undefined') {
+      lawnAsked[id] = true;
+      fetchPixels('real/grass-' + id + '.jpg', t => { if (t) { lawns[id] = mipsOf(t); announce(); } });
+    }
+    return null;
+  }
+  function loadPhoto() {
+    loadLawn(grassId);
+    if (photo) return lawns[grassId] ? photo : null;
+    if (photoAsked || typeof Image === 'undefined') return null;
+    photoAsked = true;
+    const got = { standing: {} };
+    const files = Object.entries(PHOTO_FILES).concat(STANDING.map(k => ['standing:' + k, 'real/' + k + '.png']));
+    let left = files.length;
+    files.forEach(([k, file]) => fetchPixels(file, t => {
+      if (k.startsWith('standing:')) { if (t) got.standing[k.slice(9)] = t; } else got[k] = t;
+      left -= 1;
+      if (!left && got.sky && got.trees) { photo = got; announce(); }
+    }));
+    return null;
+  }
+  // The pictures for a weather, its own where sent, stand-ins where not.
+  function loadWeather(id) {
+    if (id === 'sunny' || !photo || !lawns[grassId]) return null;
+    if (wx[id] && wx[id].ready) return wx[id];
+    if (wx[id]) return null;
+    const files = WEATHER_FILES[id] || {}, si = STAND_IN[id] || {};
+    const w = wx[id] = { ready: false, standing: {} };
+    const jobs = [];
+    ['sky', 'trees'].forEach(k => jobs.push([k, files[k], () => (si[k] ? remade(photo[k], si[k]) : photo[k])]));
+    jobs.push(['ground', files.ground, () => (si.ground ? remade(lawns[grassId][0], si.ground) : null)]);
+    STANDING.forEach(k => {
+      const f = files.standing && files.standing[k];
+      jobs.push(['standing:' + k, f, () => (si.standing ? remade(photo.standing[k], si.standing) : photo.standing[k])]);
+    });
+    let left = jobs.length;
+    const put = (k, t) => {
+      if (k === 'ground') w.ground = t ? mipsOf(t) : null;
+      else if (k.startsWith('standing:')) w.standing[k.slice(9)] = t;
+      else w[k] = t;
+      left -= 1;
+      if (!left) { w.ready = true; announce(); }
+    };
+    jobs.forEach(([k, file, make]) => {
+      if (!file) { put(k, make()); return; }
+      fetchPixels(file, t => put(k, t || make()));
+    });
+    return null;
+  }
+  // LIGHTNING (jb's bolts, for RAINY): loaded with the rain.
+  let bolts = null, boltsAsked = false;
+  function loadBolts() {
+    if (bolts || boltsAsked || typeof Image === 'undefined') return bolts;
+    boltsAsked = true;
+    const got = [];
+    let left = 5;
+    for (let k = 1; k <= 5; k += 1) {
+      fetchPixels('real/lightning-' + k + '.png', t => {
+        if (t) got.push(t);
+        left -= 1;
+        if (!left && got.length) bolts = got;
+      });
+    }
+    return null;
+  }
+  function setWeather(id) {
+    if (!WEATHERS.some(w => w.id === id)) return;
+    weatherId = id;
+    try { localStorage.setItem(WEATHER_KEY, id); } catch (e) { /* private window */ }
+    loadWeather(id);
+  }
+  // What this weather paints with: its own pictures, or sunny's.
+  function kit() {
+    const w = weatherId !== 'sunny' ? loadWeather(weatherId) : null;
+    return {
+      sky: (w && w.sky) || photo.sky, trees: (w && w.trees) || photo.trees,
+      ground: (w && w.ground) || lawns[grassId], standing: w ? { ...photo.standing, ...w.standing } : photo.standing,
+      weather: w ? weatherId : 'sunny',
+    };
+  }
+  function setGrass(id) {
+    if (!GRASSES.some(g => g.id === id)) return;
+    grassId = id;
+    try { localStorage.setItem(GRASS_KEY, id); } catch (e) { /* private window */ }
+    loadLawn(id);
+  }
+  const HAZE = [206, 220, 234];
+  // The lawn's colour at (wx, wz) in feet, `ftPx` feet to a pixel, `dist`
+  // feet off: the right halving of the grass, hazed with distance.
+  let curGround = null;
+  function grassAt(wx, wz, ftPx, dist) {
+    const mips = curGround || lawns[grassId];
+    const L = Math.max(0, Math.min(mips.length - 1, Math.log2(Math.max(1e-6, ftPx * mips[0].W / GRASS_FT)) + 0.5 | 0));
+    const m = mips[L];
+    let u = (wx / GRASS_FT) % 1, v = (wz / GRASS_FT) % 1;
+    if (u < 0) u += 1;
+    if (v < 0) v += 1;
+    const c = m.px[((v * m.H) | 0) * m.W + ((u * m.W) | 0)];
+    const h = 0.85 * (1 - Math.exp(-dist / 2600));
+    return pack((c & 255) + (HAZE[0] - (c & 255)) * h, ((c >>> 8) & 255) + (HAZE[1] - ((c >>> 8) & 255)) * h, ((c >>> 16) & 255) + (HAZE[2] - ((c >>> 16) & 255)) * h);
+  }
+
+  // The photo scene: sky picture round the compass, lawn laid flat at
+  // grade in true perspective, the tree strip along the horizon.
+  function paintPhoto(pix, W, H, view, focal, cx, cy, ox, oy, yH, az, grade) {
+    const P = photo, f = view.forward, rt = view.right, up = view.up, eye = view.eye;
+    const K = kit(), S = K.sky, T = K.trees;
+    curGround = K.ground;
+    const SKY_SPAN = 62 * Math.PI / 180;   // the sky picture's height, horizon up
+    const hEye = Math.max(0.5, eye.y - grade);
+    for (let y = 0; y < H; y += 1) {
+      const vv = (cy - (y + 0.5)) / focal;
+      const row = y * W;
+      if (y < yH) {
+        const e = Math.atan((yH - y) / focal);
+        const sy = Math.max(0, Math.min(S.H - 1, (S.H - 1) * (1 - e / SKY_SPAN))) | 0;
+        for (let x = 0; x < W; x += 1) {
+          let u = az[x] / TAU;
+          u -= Math.floor(u);
+          pix[row + x] = S.px[sy * S.W + ((u * S.W) | 0)] | 0xff000000;
+        }
+        continue;
+      }
+      for (let x = 0; x < W; x += 1) {
+        const uu = (x + 0.5 - cx) / focal;
+        const dx = f.x + rt.x * uu + up.x * vv, dy = f.y + rt.y * uu + up.y * vv, dz = f.z + rt.z * uu + up.z * vv;
+        if (dy >= -1e-4) { pix[row + x] = pack(HAZE[0], HAZE[1], HAZE[2]); continue; }
+        const t = hEye / -dy, dl = Math.hypot(dx, dy, dz), dist = t * dl;
+        // feet a pixel covers on the lawn, stretched by the slant
+        const ftPx = dist / focal / Math.max(0.08, -dy / dl);
+        pix[row + x] = grassAt(eye.x + dx * t, eye.z + dz * t, ftPx * 0.4, dist);
+      }
+    }
+    // The tree strip, four times round, its trees about as wide as tall.
+    const REP = 4, th = Math.tan((T.H / T.W) * (TAU / REP)) * focal;
+    if (yH > 0 && yH - th < H) {
+      const top = yH - th;
+      for (let y = Math.max(0, Math.floor(top)); y < Math.min(H, Math.ceil(yH) + 1); y += 1) {
+        const ty = Math.max(0, Math.min(T.H - 1, ((y + 0.5 - top) / th * T.H) | 0));
+        for (let x = 0; x < W; x += 1) {
+          let u = az[x] / TAU * REP;
+          u -= Math.floor(u);
+          const c = T.px[ty * T.W + ((u * T.W) | 0)], a = (c >>> 24) / 255;
+          if (a <= 0.02) continue;
+          const i = y * W + x, v = pix[i], k = a * 0.92;
+          // a touch of haze: far off
+          const r = (c & 255) * 0.85 + HAZE[0] * 0.15, g = ((c >>> 8) & 255) * 0.85 + HAZE[1] * 0.15, b = ((c >>> 16) & 255) * 0.85 + HAZE[2] * 0.15;
+          pix[i] = pack((v & 255) * (1 - k) + r * k, ((v >>> 8) & 255) * (1 - k) + g * k, ((v >>> 16) & 255) * (1 - k) + b * k);
+        }
+      }
+    }
+  }
+
+  function paintScene(pix, W, H, view, focal, cx, cy, win, opts) {
     const ox = win ? Math.round(win.x) : 0, oy = win ? Math.round(win.y) : 0, viewH = win ? win.H : H;
     const f = view.forward, rt = view.right;
     // The horizon: a point far off straight ahead at eye height.
@@ -70,6 +327,11 @@
     for (let x = 0; x < W; x += 1) {
       const u = (x + 0.5 - cx) / focal;
       az[x] = Math.atan2(f.x + rt.x * u, f.z + rt.z * u);
+    }
+    // REALISTIC: the photographs, once they have come.
+    if (opts && opts.photo && loadPhoto()) {
+      paintPhoto(pix, W, H, view, focal, cx, cy, ox, oy, yH, az, opts.grade || 0);
+      return yH;
     }
     // Sky and ground.
     for (let y = 0; y < H; y += 1) {
@@ -163,5 +425,11 @@
     }
   }
 
-  window.DraftBackdrop = Object.freeze({ KEY, BACKDROPS, DEFAULT, ORDER: Object.keys(BACKDROPS), of, read, write, paintScene });
+  window.DraftBackdrop = Object.freeze({ KEY, BACKDROPS, DEFAULT, ORDER: Object.keys(BACKDROPS), of, read, write, paintScene,
+    photoReady: () => !!(photo && lawns[grassId]), grassAt: (...a) => (photo && lawns[grassId] ? grassAt(...a) : 0),
+    GRASSES, grass: () => grassId, setGrass, standing: () => (photo && lawns[grassId] ? kit().standing : {}),
+    WEATHERS, weather: () => weatherId, setWeather,
+    // The weather the picture is painted in now (SUNNY until its pictures load).
+    weatherShown: () => (photo && lawns[grassId] ? kit().weather : 'sunny'),
+    bolts: () => (weatherId === 'rain' ? loadBolts() : bolts) });
 })();

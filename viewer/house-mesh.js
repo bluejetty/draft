@@ -91,6 +91,10 @@
     shake: [168, 136, 100], ledgestone: [112, 118, 124], ashlar: [128, 133, 138],
     roundstone: [118, 122, 128], fieldstone: [104, 110, 116], brick: [166, 88, 66],
     pfm: [246, 246, 243],
+    // PANEL (jb, 6 Dec 2026): PFM charcoal, wood natural cedar -- the first
+    // of each one's colours (wall-types.js PANEL_COLOURS).
+    panel_pfm: [60, 64, 70], panel_pfm_batten: [60, 64, 70], panel_pfm_solid: [60, 64, 70],
+    panel_wood: [185, 135, 90], panel_wood_batten: [185, 135, 90], panel_wood_solid: [185, 135, 90],
   });
   // What a hologram's faces are mixed toward, by its file's colour (the same
   // order as hologram.js COLOURS: blue first). A suite keeps the house's own.
@@ -1125,6 +1129,26 @@
       }
       return hit;
     };
+    // ── WHERE A PANEL FINISH'S JOINTS GO (jb, 6 Dec 2026) ───────────────
+    // Every skin face along a wall carries its piece's frame -- corner to
+    // corner (the wall's ends plus half its thickness, as the elevations lay
+    // it out), sill plate, ceiling line, top -- and the piece's own
+    // panelLayout, so whatever it wears (a PANEL the drafter chose or one a
+    // customer picks in EXT FINISH) the painter can place the joints
+    // (finish-texture.js panelOf). `tex` is the along-the-wall frame a
+    // customer's PANEL is painted in.
+    function panelFrameOf(wall, lines, head) {
+      if (!WT || !WT.panelLayout || !lines || !wall || !wall.start || !wall.end) return null;
+      const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+      if (!(len > 1e-6)) return null;
+      const half = (WT.wallThicknessFt ? WT.wallThicknessFt(wall) : 0) / 2;
+      return {
+        sa: -half, sb: len + half, sill: lines.sill, plate: lines.plate,
+        head: Number.isFinite(head) ? head : lines.plate,
+        set: WT.normalizePanelLayout ? WT.normalizePanelLayout(wall.panelLayout) : null,
+        tex: { ax: { x: (wall.end.x - wall.start.x) / len, z: (wall.end.z - wall.start.z) / len }, ox: wall.start.x, oz: wall.start.z },
+      };
+    }
     function finishSkin(wall, frame, bottom, top, paint, holes, floor, bodyFrom) {
       if (PRINT || !frame || !paint || !WT || !WT.finishById) return;
       const lines = paint.lines;
@@ -1141,6 +1165,7 @@
         const specials = specialsOf(wall, floor);
         const ta = E[side][0], tb = E[side][1];
         if (!(tb - ta > 0.05)) return;
+        const panelFrame = panelFrameOf(asBuilt, lines, top);
         // Is each end an OUTSIDE corner (this face runs past the other)?
         // A free end (wearFreeEnds) is an outside corner both ways: the
         // skin runs on round it to meet the end's own skin.
@@ -1227,10 +1252,11 @@
               // ITS FINISH NUMBER (jb, 6 Dec 2026, finish-list.js), for the
               // 3D EXT FINISH panel's CHANGE FINISH n.
               if (run.no) faces[k].finishNo = run.no;
-              if (!textured) continue;
               const nn = normalOf(faces[k].pts);
               if (Math.abs(nn.y) > 0.7) continue;
               const alongN = Math.abs(nn.x * frame.n.x + nn.z * frame.n.z) > 0.7;
+              if (alongN && panelFrame) faces[k].panelFrame = panelFrame;
+              if (!textured) continue;
               faces[k].tex = { ax: alongN ? frame.u : frame.n, ox: wall.start.x, oz: wall.start.z };
             }
           });
@@ -1879,6 +1905,8 @@
       const tex = { ax: { x: wx0 / wLen0, z: wz0 / wLen0 }, ox: wall.start.x, oz: wall.start.z };
       return {
         tex,
+        // The wall's panel joints carry on up the gable (finishSkin).
+        panel: panelFrameOf(wall, lines, plate + 60),
         // Out past the wall below, no wall climbs under the heel band here,
         // so the gable keeps its rectangle as well as its triangle.
         away: best.off > 1,
@@ -4513,9 +4541,10 @@
               for (let k = n0; k < out.length; k += 1) {
                 out[k].wears = w.id;
                 if (w.no) out[k].finishNo = w.no;
-                if (!textured) continue;
-                const nn = normalOf(out[k].pts);
+                  const nn = normalOf(out[k].pts);
                 if (Math.abs(nn.x * inward.x + nn.z * inward.z) < 0.7) continue;
+                if (wear.panel) out[k].panelFrame = wear.panel;
+                if (!textured) continue;
                 out[k].finish = w.id;
                 out[k].tex = wear.tex;
               }

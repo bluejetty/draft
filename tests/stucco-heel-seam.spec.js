@@ -124,3 +124,19 @@ test('his file, E3: no crease from the far side runs down through the main rake 
   // ... and nothing climbs on up into the rake board (top 20.22 there).
   expect(plumb.filter(([lo, hi]) => lo < 19.5 && hi > 19.85), 'a line up through the main rake').toEqual([]);
 });
+
+// AND ACROSS THE FLOORS (jb, 6 Dec 2026, his E2: "fix where the stucco edge
+// line at floors ... its missing"). Both claddings run on down over the floor
+// package to their sill, so the seam between them does too: from the main
+// floor's sill to the heel with no break at the 2nd floor's floor package.
+test('his file, E2: the stucco / siding seam runs on through the floor lines, sill to heel', () => {
+  const seams = jointInk(load(), SEAM, 'E3', 39.5).sort((p, q) => p[0] - q[0]);
+  const runs = seams.reduce((acc, [lo, hi]) => {
+    const last = acc[acc.length - 1];
+    if (last && lo <= last[1] + 0.05) last[1] = Math.max(last[1], hi); else acc.push([lo, hi]);
+    return acc;
+  }, []);
+  expect(runs.length, `one unbroken seam, got ${JSON.stringify(runs)}`).toBe(1);
+  expect(runs[0][0], 'down to the main floor sill, below 0').toBeLessThan(-0.5);
+  expect(runs[0][1], 'up to the heel').toBeGreaterThan(18.6);
+});

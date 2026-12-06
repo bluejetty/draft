@@ -213,6 +213,47 @@ if (!window.DraftFinishPatterns) {
     //
     // ALSO ROTATED ON 27 SEP, and for the same correction -- it used to lay
     // its boards flat.
+    // PANEL (jb, 6 Dec 2026): flat panels, their joints where the wall's own
+    // layout puts them (`box.panel`: { xs, ys } in screen pixels, from
+    // wall-types panelLayout -- a floor line at each ceiling, the storey in
+    // 2/3/4 rows, 4 ft panels with even ends). A GAP joint is one line, two
+    // when the recess is wide enough to show both edges; a BATTEN joint is
+    // the board's two edges. Without a layout (a piece the painter cannot
+    // place) a plain grid of the widest panel from the box's left edge.
+    panel: (ctx, box, finish) => {
+      // The joints are a panel apart, but a sheet too small to show a
+      // course of siding (a rail thumbnail) keeps its plain fill too: the
+      // gate is four times the spacing gate, a foot at that scale.
+      const panelPx = paramOf(finish, 'panelIn', 48) / 12 * box.pxPerFt;
+      if (box.pxPerFt < minPx || panelPx < minPx * 4) return;
+      const batten = finish.joint === 'batten';
+      const wPx = (batten ? paramOf(finish, 'battenIn', 3.5) : paramOf(finish, 'gapIn', 0.5)) / 12 * box.pxPerFt;
+      const lay = typeof box.panelFor === 'function' ? box.panelFor(paramOf(finish, 'panelIn', 48) / 12) : box.panel;
+      let xs = lay && Array.isArray(lay.xs) ? lay.xs : null;
+      const ys = lay && Array.isArray(lay.ys) ? lay.ys : [];
+      if (!xs) {
+        xs = [];
+        for (let x = box.x0 + panelPx; x < box.x1 - 1; x += panelPx) xs.push(x);
+      }
+      const both = wPx >= 1.5;
+      ctx.beginPath();
+      xs.forEach(x => {
+        if (x < box.x0 - wPx || x > box.x1 + wPx) return;
+        if (both) {
+          ctx.moveTo(x - wPx / 2, box.yTop); ctx.lineTo(x - wPx / 2, box.yBottom);
+          ctx.moveTo(x + wPx / 2, box.yTop); ctx.lineTo(x + wPx / 2, box.yBottom);
+        } else { ctx.moveTo(x, box.yTop); ctx.lineTo(x, box.yBottom); }
+      });
+      ys.forEach(y => {
+        if (y < box.yTop - wPx || y > box.yBottom + wPx) return;
+        if (both) {
+          lineAcross(ctx, box.x0, box.x1, y - wPx / 2);
+          lineAcross(ctx, box.x0, box.x1, y + wPx / 2);
+        } else lineAcross(ctx, box.x0, box.x1, y);
+      });
+      ctx.stroke();
+    },
+
     batten: (ctx, box, finish) => {
       const board = paramOf(finish, 'boardIn', 12) / 12 * box.pxPerFt;
       const batten = paramOf(finish, 'battenIn', 2) / 12 * box.pxPerFt;

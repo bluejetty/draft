@@ -314,6 +314,8 @@ function buildEnv(win, saved) {
       ...(wall?.gableFinish ? { gableFinish: wall.gableFinish } : {}),
       ...(wall?.heelFinish ? { heelFinish: wall.heelFinish } : {}),
       ...(wall?.sideFinishes ? { sideFinishes: wall.sideFinishes } : {}),
+      // PANEL LAYOUT (jb, 6 Dec 2026): the wall piece's panel rows / shift.
+      ...(wall?.panelLayout ? { panelLayout: wall.panelLayout } : {}),
       ...(Array.isArray(wall?.finishSpecials) && wall.finishSpecials.length
         ? { finishSpecials: wall.finishSpecials } : {}),
       // AND WHICH FACE THE LINE IS, for the same reason cut-view-env.js

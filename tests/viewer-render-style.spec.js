@@ -130,7 +130,7 @@ test('REALISTIC casts the sun\'s shadows: the same picture is darker with them t
     const V = DraftViewer, c = document.createElement('canvas');
     const P = DraftPaintCanvas.create(c);
     P.setFaces(V.state.shown);
-    P.render(V.state.camera, { ...V.LOOK, style: 'real', shadows: sh }, { W: 400, H: 300 });
+    P.render(V.state.camera, { ...V.LOOK, style: 'real', shadows: sh, backdrop: 'white', background: '#ffffff' }, { W: 400, H: 300 });
     const d = c.getContext('2d').getImageData(0, 0, 400, 300).data;
     let s = 0;
     for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
@@ -256,7 +256,7 @@ test('ARTIST opens on hover or a tap and holds the painters, each its own pictur
   await p.evaluate(() => document.getElementById('style-artist').click());
   await expect(menu).toBeHidden();
   const ids = await p.evaluate(() => [...document.querySelectorAll('#artist-menu [data-style]')].map(b => b.dataset.style));
-  expect(ids).toEqual(['vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher']);
+  expect(ids).toEqual(['vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher', 'picasso', 'dali']);
   const seen = new Map();
   for (const st of ids) {
     await pick(p, st);
@@ -291,6 +291,7 @@ test('each style starts on its own BACKGROUND, and keeps one picked by hand', as
   expect(await go('cartoon')).toBe('scene');
   expect(await go('real')).toBe('scene');
   expect(await go('lines')).toBe('white');
+  expect(await go('freehand')).toBe('lightgrey');
   expect(await go('model')).toBe('slate');
   await p.click('button[data-backdrop="lightgrey"]');
   expect(await go('colour')).toBe('scene');
@@ -323,5 +324,158 @@ test('the ARTIST painters paint the SCENE (no dirt, grass below); MONDRIAN keeps
   expect((await look()).dirt).toBeGreaterThan(0);
   await pick(p, 'colour');
   expect(await p.evaluate(() => document.querySelector('button[data-backdrop="white"]').disabled)).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+// jb, 6 Dec 2026 (TIMBER, ARTIST HOPPER): "hopper appears to show extra
+// 'shadow lines' on the floor lines", "just on the back i saw it in the
+// sunlight". A storey's floor runs out to the wall's outer face, and in a
+// low raking sun its edge cast streaks along the floor line: floors no
+// longer cast sun shadows (the walls round them do).
+test('HOPPER: the sunlit back wall has no shadow streaks along the floor lines', async ({ page: p }) => {
+  await p.goto('/viewer/index.html?painter=plain');
+  await p.waitForSelector('body[data-ready="1"]');
+  await p.setInputFiles('#file', path.join(__dirname, '..', 'proto', 'repro-jb-timberhouse-5dec.draft'));
+  await p.waitForFunction(() => document.body.dataset.loaded && Number(document.body.dataset.frames) > 0);
+  const differ = await p.evaluate(() => {
+    const V = DraftViewer;
+    const cam = { ...V.state.camera, yaw: 130, pitch: 12, dist: V.state.camera.dist * 0.45 };
+    const shot = shadows => {
+      const c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+      P.setFaces(V.state.shown);
+      P.render(cam, { ...V.LOOK, style: 'hopper', shadows }, { W: 960, H: 768 });
+      return c.getContext('2d').getImageData(0, 380, 300, 160).data;
+    };
+    const a = shot(true), b = shot(false);
+    let n = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n += 1;
+    return n / (a.length / 4);
+  });
+  expect(differ).toBeLessThan(0.01);
+});
+
+// jb, 6 Dec 2026: PICASSO ("a really messed up 'deconstructed house'") sees
+// the house from more than one side; DALI melts it.
+test('PICASSO borrows shards from turned views; DALI runs the house down past its foot', async ({ page: p }) => {
+  const errors = await open(p);
+  const r = await p.evaluate(() => {
+    const V = DraftViewer;
+    const shot = look => {
+      const c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+      P.setFaces(V.state.shown);
+      P.render(V.state.camera, { ...V.LOOK, ...look }, { W: 480, H: 360 });
+      return c.toDataURL();
+    };
+    return { pic: shot({ style: 'picasso' }), picQuick: shot({ style: 'picasso', quick: true }), dali: shot({ style: 'dali' }), hop: shot({ style: 'hopper' }) };
+  });
+  expect(r.pic).not.toBe(r.picQuick);   // painted only once the house is still
+  expect(r.dali).not.toBe(r.hop);
+  expect(errors).toEqual([]);
+});
+
+// jb, 6 Dec 2026: "for REALISTIC can we do REAL looking Trees sky clouds
+// etc and grass and also change the site rectangle from green to 'photoreal
+// grass'". The pictures live in viewer/real/; only REALISTIC uses them.
+test('REALISTIC paints the photo sky, tree line and lawn; COLOUR keeps the drawn SCENE', async ({ page: p }) => {
+  const errors = await open(p);
+  await pick(p, 'real');
+  await p.waitForFunction(() => DraftBackdrop.photoReady());
+  const r = await p.evaluate(() => {
+    const V = DraftViewer;
+    const shot = look => {
+      const c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+      P.setFaces(V.state.shown);
+      P.render(V.state.camera, { ...V.LOOK, backdrop: 'scene', ...look }, { W: 480, H: 360 });
+      return c.toDataURL();
+    };
+    return { real: shot({ style: 'real' }), plain: shot({ style: 'real', shadows: false }), colour: shot({ style: 'colour' }) };
+  });
+  expect(r.real).not.toBe(r.plain);   // the house still shades the lawn
+  const sampled = await p.evaluate(async urls => {
+    const out = {};
+    for (const [k, u] of Object.entries(urls)) {
+      const img = new Image(); img.src = u; await img.decode();
+      const c = document.createElement('canvas'); c.width = 480; c.height = 360;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 340, 480, 20).data;   // a band of lawn at the foot
+      let n = 0, s = 0, s2 = 0;
+      for (let i = 0; i < d.length; i += 4) { s += d[i + 1]; s2 += d[i + 1] * d[i + 1]; n += 1; }
+      out[k] = Math.sqrt(s2 / n - (s / n) ** 2);   // how much the green varies
+    }
+    return out;
+  }, { real: r.real, colour: r.colour });
+  // A photo lawn is grainy; the drawn one is smooth with sparse flecks.
+  expect(sampled.real).toBeGreaterThan(sampled.colour);
+  expect(errors).toEqual([]);
+});
+
+// jb, 6 Dec 2026: "maybe in the REALISTIC model they can change the grass",
+// then "RAINY / FRESH SNOW" as weathers inside REALISTIC.
+test('REALISTIC shows GRASS and WEATHER; each choice changes the picture and is remembered', async ({ page: p }) => {
+  const errors = await open(p);
+  await expect(p.locator('#grass-group')).toBeHidden();
+  await pick(p, 'real');
+  await p.waitForFunction(() => DraftBackdrop.photoReady());
+  await expect(p.locator('#grass-group button')).toHaveCount(6);
+  await expect(p.locator('#weather-group button')).toHaveText(['SUNNY', 'RAINY', 'FRESH SNOW']);
+  const shot = () => p.evaluate(() => {
+    const V = DraftViewer, c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+    P.setFaces(V.state.shown);
+    P.render(V.state.camera, { ...V.LOOK }, { W: 320, H: 240 });
+    const d = c.getContext('2d').getImageData(0, 0, 320, 240).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4;
+    return { url: c.toDataURL(), r: r / n, g: g / n, b: b / n };
+  });
+  const summer = await shot();
+  await p.click('button[data-grass="4"]');
+  await p.waitForFunction(() => DraftBackdrop.grass() === '4' && DraftBackdrop.photoReady());
+  const dry = await shot();
+  expect(dry.url).not.toBe(summer.url);
+  await p.click('button[data-weather="snow"]');
+  await p.waitForFunction(() => DraftBackdrop.weatherShown() === 'snow');
+  const snow = await shot();
+  expect(snow.r + snow.g + snow.b).toBeGreaterThan(dry.r + dry.g + dry.b + 60);   // white all over
+  await p.click('button[data-weather="rain"]');
+  await p.waitForFunction(() => DraftBackdrop.weatherShown() === 'rain');
+  const rain = await shot();
+  expect(rain.r + rain.g + rain.b).toBeLessThan(dry.r + dry.g + dry.b);   // grey and dim
+  expect(await p.evaluate(() => [localStorage.getItem('draft-viewer-grass'), localStorage.getItem('draft-viewer-weather')])).toEqual(['4', 'rain']);
+  await pick(p, 'colour');
+  await expect(p.locator('#weather-group')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+// jb, 6 Dec 2026: lightning in RAINY "not that often and use a different
+// each time ... different locations and distances", and thunder, "sound
+// toggled ON".
+test('RAINY: a lightning flash lights the picture, each strike its own bolt; SOUND starts ON and is remembered', async ({ page: p }) => {
+  const errors = await open(p);
+  await pick(p, 'real');
+  await p.click('button[data-weather="rain"]');
+  await p.waitForFunction(() => DraftBackdrop.weatherShown() === 'rain');
+  await expect(p.locator('#sound')).toBeVisible();
+  await expect(p.locator('#sound')).toHaveText('SOUND ON');
+  const r = await p.evaluate(() => {
+    const V = DraftViewer;
+    const shot = flash => {
+      const c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+      P.setFaces(V.state.shown);
+      P.render(V.state.camera, { ...V.LOOK, flash }, { W: 320, H: 240 });
+      return c.toDataURL();
+    };
+    return { dark: shot(null), a: shot({ seed: 5, near: 0.9, at: 0.2 }), b: shot({ seed: 6, near: 0.2, at: 0.8 }) };
+  });
+  expect(r.a).not.toBe(r.dark);
+  expect(r.a).not.toBe(r.b);
+  // thunder plays without an error once the page has been clicked
+  await p.mouse.click(5, 5);
+  await p.evaluate(() => { DraftViewer.state.thunder(0.8); DraftViewer.state.thunder(0.1); });
+  await p.click('#sound');
+  await expect(p.locator('#sound')).toHaveText('SOUND OFF');
+  expect(await p.evaluate(() => localStorage.getItem('draft-viewer-sound'))).toBe('off');
+  await p.click('button[data-weather="sunny"]');
+  await expect(p.locator('#sound')).toBeHidden();
   expect(errors).toEqual([]);
 });

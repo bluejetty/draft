@@ -10621,6 +10621,39 @@ if (!window.DraftCutView) {
     // and not merely of the rule that reads the record. Each band repaints the
     // face fill under itself first, so a ledgestone wainscot on a brick wall
     // shows ledgestone rather than both at once.
+    // ── PANEL JOINTS (jb, 6 Dec 2026) ───────────────────────────────
+    // Where a PANEL finish's joints fall on one wall face: along it from
+    // corner to corner (the wall's ends plus half its thickness, the same
+    // span the 3D skin lays out), up it from the sill plate to the ceiling
+    // line, as wall-types panelLayout answers for the piece's own
+    // panelLayout. In pixels. One per face, so the floor strip between two
+    // storeys (paintRimBand) lays the same joints as the wall under it.
+    const panelForMemo = new Map();
+    const panelForOf = geom => {
+      if (panelForMemo.has(geom)) return panelForMemo.get(geom);
+      const make = () => {
+        const face = geom.face, wall = face.wall;
+        const WTP = window.DraftWallTypes;
+        if (!WTP || !WTP.panelLayout || !wall || !wall.start || !wall.end) return null;
+        const lines = faceLines(geom);
+        const wl = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+        if (!(wl > SAME_POINT_FT)) return null;
+        const du = (face.u2 - face.u1) / wl;
+        const half = (WTP.wallThicknessFt ? WTP.wallThicknessFt(wall) : 0) / 2;
+        const memo = new Map();
+        return maxFt => {
+          if (!memo.has(maxFt)) {
+            const out = WTP.panelLayout({ sa: -half, sb: wl + half, sill: lines.sill, plate: lines.plate, head: lines.head },
+              wall.panelLayout, maxFt);
+            memo.set(maxFt, { xs: out.xs.map(sv => X(face.u1 + du * sv)), ys: out.ys.map(Y) });
+          }
+          return memo.get(maxFt);
+        };
+      };
+      const fn = make();
+      panelForMemo.set(geom, fn);
+      return fn;
+    };
     const paintFaceFinish = geom => {
       const { face, loU, hiU, tops } = geom;
       const wall = face.wall;
@@ -10648,9 +10681,11 @@ if (!window.DraftCutView) {
       // over a stone wainscot) still starts on its own bottom, which is where
       // a sider starts over a water table. A garage keeps its own.
       const courseFrom = face.garage ? null : Y(houseCourseFt);
+      const panelFor = panelForOf(geom);
       const boxAt = (lo, hi, x0 = Math.min(xa, xb), x1 = Math.max(xa, xb)) => ({
         x0, x1, yTop: Y(hi), yBottom: Y(lo), pxPerFt,
         ...(courseFrom != null && lo <= lines.sill + 0.05 ? { courseFrom } : {}),
+        ...(panelFor ? { panelFor } : {}),
       });
       ctx.save();
       // ── CLIPPED TO THE SILL, NOT TO THE FLOOR ────────────────────────
@@ -11455,10 +11490,15 @@ if (!window.DraftCutView) {
           if (g === geom || !near(g.face.depth, face.depth)
             || !(side < 0 ? near(g.hiU, u) : near(g.loU, u))) return;
           const theirs = side < 0 ? g.tops[g.tops.length - 1].top : g.tops[0].top;
-          const lo = Math.max(foot, g.floor);
+          const next = faceLines(g);
+          // DOWN TO THE SILL, NOT THE FLOOR (jb, 6 Dec 2026, TIMBER E2: the
+          // stucco column's edge "missing at floors"). Both claddings run on
+          // down past the floor line over the floor package to their sill
+          // (paintFaceFinish), so the seam between them does too; stopped
+          // at the floor it left the strip at each floor line open.
+          const lo = Math.max(Math.min(foot, mine.sill), Math.min(g.floor, next.sill));
           const hi = Math.min(top, Math.max(g.face.level.wallTop, theirs));
           if (hi - lo <= SAME_POINT_FT) return;
-          const next = faceLines(g);
           const n = Math.max(2, Math.ceil((hi - lo) / 0.25));
           const runs = [];
           let run = null;
@@ -12567,8 +12607,26 @@ if (!window.DraftCutView) {
         ctx.moveTo(x0, yTopPx); ctx.lineTo(x1, yTopPx); ctx.lineTo(x1, yBotPx); ctx.lineTo(x0, yBotPx);
         ctx.closePath();
         ctx.clip();
-        FP.drawFinish(ctx, { x0, x1, yTop: yTopPx, yBottom: yBotPx, pxPerFt, courseFrom: Y(houseCourseFt) },
-          finishById(oneSkin), C);
+        const fin = finishById(oneSkin);
+        const box = { x0, x1, yTop: yTopPx, yBottom: yBotPx, pxPerFt, courseFrom: Y(houseCourseFt) };
+        // A PANEL STRIP LAYS THE JOINTS OF THE WALL UNDER IT (jb, 6 Dec
+        // 2026, E2: "staggered across a thin line" at the bottom of the 2nd
+        // floor). With no layout of its own the strip ran its own 4 ft grid
+        // from the band's end, a row of dots out of step with the panels;
+        // the wall under it carries the uprights on up and its ceiling
+        // joint, which is the row joint at the floor.
+        const panelFaces = fin && fin.pattern === 'panel' ? faceGeoms.filter(g => !faceHidden(g)
+          && Math.abs(g.face.depth - depth) < 0.05
+          && Math.abs(g.face.level.wallTop - level.floorBottom) < 0.02
+          && (() => { const sp = spanOf(g.face); return sp.hi > part.lo + 0.05 && sp.lo < part.hi - 0.05; })()) : [];
+        if (panelFaces.length) {
+          panelFaces.forEach(g => {
+            const sp = spanOf(g.face);
+            const a = X(Math.max(sp.lo, part.lo)), b = X(Math.min(sp.hi, part.hi));
+            const panelFor = panelForOf(g);
+            FP.drawFinish(ctx, { ...box, x0: Math.min(a, b), x1: Math.max(a, b), ...(panelFor ? { panelFor } : {}) }, fin, C);
+          });
+        } else FP.drawFinish(ctx, box, fin, C);
         ctx.restore();
       }
     };

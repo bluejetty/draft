@@ -144,9 +144,9 @@
       #extfin-order[hidden] { display: none; }
       #extfin .seg button.on, #extfin .mat.on { background: var(--chip-lit); color: var(--chip-lit-ink); }
       #extfin .head { font-size: 12px; letter-spacing: 0.14em; opacity: 0.75; margin: 6px 0 5px; border-bottom: 1px solid rgba(255,255,255,0.18); padding-bottom: 3px; }
-      #extfin-mats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+      #extfin-mats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 6px; }
       #extfin .mat { height: 50px; border-radius: 6px; border: 2px solid rgba(255,255,255,0.2); color: #fff;
-        font-size: 12px; font-weight: 800; display: flex; align-items: flex-end; justify-content: center; padding: 0 2px 3px;
+        font-size: 11px; font-weight: 800; display: flex; align-items: flex-end; justify-content: center; padding: 0 2px 3px;
         text-shadow: 0 1px 2px #000; }
       #extfin .mat.on { outline: 3px solid var(--chip-lit); outline-offset: -1px; }
       #extfin-colours { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 4px; }
@@ -165,6 +165,10 @@
       #extfin-split-on button { margin: 0; padding: 8px 4px; font-size: 18px; min-height: 42px; }
       #extfin-split-del { font-size: 13px !important; padding: 8px 8px !important; }
       #extfin-split-at { min-width: 0; text-align: center; font-size: 18px; font-weight: 700; border-radius: 6px; border: 0; padding: 6px; }
+      #extfin-panel[hidden], #extfin-panel-layout[hidden], #extfin-panel-gaprow[hidden] { display: none; }
+      #extfin-panel-shift { display: grid; grid-template-columns: repeat(4, 44px) 1fr; gap: 6px; margin-bottom: 4px; }
+      #extfin-panel-shift button { margin: 0; padding: 8px 4px; font-size: 16px; min-height: 42px; }
+      #extfin-panel-at { display: block; font-size: 13px; opacity: 0.85; margin-bottom: 6px; }
       #extfin .foot { display: flex; gap: 6px; }
       /* YOUR CHOICES: a customer's SAVE / EMAIL TO DRAFTER (ext-finish.js). */
       #extfin-mine { margin-top: 10px; }
@@ -178,7 +182,7 @@
       #extfin .foot button { flex: 1; margin: 0; padding: 10px 4px; }
       @media (max-width: 900px) and (max-aspect-ratio: 1/1) {
         #extfin.panel { top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-height: 62%; border-radius: 16px 16px 0 0; z-index: 30; }
-        #extfin-mats { grid-template-columns: repeat(6, 1fr); }
+        #extfin-mats { grid-template-columns: repeat(7, 1fr); }
         #extfin-colours { grid-template-columns: repeat(8, 1fr); gap: 8px; }
       }
       .panel .foot button { margin-left: 6px; }
@@ -472,6 +476,12 @@
           padding-left: 6px; padding-right: 6px; text-align: left; white-space: normal; line-height: 1.15;
         }
         body:not([data-embed="1"]) #artist-wrap { position: static; display: flex; flex-direction: column; }
+        /* GRASS: under BACKGROUND, while REALISTIC stands on SCENE. */
+        #grass-group, #grass-label, #weather-group, #weather-label, #sound[hidden] { display: none; }
+        body:not([data-embed="1"]) #sound { margin-top: 5px; padding-left: 6px; padding-right: 6px; text-align: left; font-size: 13px; }
+        body:not([data-embed="1"]) #grass-group:not([hidden]), body:not([data-embed="1"]) #weather-group:not([hidden]) { display: flex; flex-direction: column; gap: 5px; }
+        body:not([data-embed="1"]) #grass-label:not([hidden]), body:not([data-embed="1"]) #weather-label:not([hidden]) { display: block; margin-top: 8px; }
+        body:not([data-embed="1"]) #grass-group > button, body:not([data-embed="1"]) #weather-group > button { padding-left: 6px; padding-right: 6px; text-align: left; font-size: 13px; }
         /* The artist's name goes on its own line under ARTIST. */
         body:not([data-embed="1"]) #artist-pick { display: block; font-size: 0.8em; opacity: 0.85; }
         body:not([data-embed="1"]) #artist-pick::before { content: none !important; }
@@ -680,6 +690,8 @@
             <button type="button" role="menuitem" data-style="hopper" title="Edward Hopper: hard low sunlight, long shadows, quiet flat colour">HOPPER</button>
             <button type="button" role="menuitem" data-style="lichtenstein" title="Pop art: flat primary colours, shade in comic dots, heavy black lines">LICHTENSTEIN</button>
             <button type="button" role="menuitem" data-style="escher" title="M. C. Escher: a black-and-white engraving, shade cut in fine lines">ESCHER</button>
+            <button type="button" role="menuitem" data-style="picasso" title="Pablo Picasso, cubist: the house broken into shards seen from several sides at once (a fun one)">PICASSO</button>
+            <button type="button" role="menuitem" data-style="dali" title="Salvador Dali, surrealist: the house melting like wax on a bare dream plain (a fun one)">DALI</button>
           </span>
         </span>
       </span>
@@ -691,6 +703,13 @@
         <button type="button" data-backdrop="slate" title="Slate grey">SLATE</button>
         <button type="button" data-backdrop="lightgrey" title="Light grey">LIGHT GREY</button>
         <button type="button" data-backdrop="white" class="lit" title="White">WHITE</button>
+        <!-- GRASS (jb, 6 Dec 2026): REALISTIC's lawn, from his photos. -->
+        <span class="gl" id="grass-label" hidden>GRASS</span>
+        <span id="grass-group" role="group" aria-label="Grass" hidden></span>
+        <!-- WEATHER (jb, 6 Dec 2026): SUNNY, RAINY, FRESH SNOW in REALISTIC. -->
+        <span class="gl" id="weather-label" hidden>WEATHER</span>
+        <span id="weather-group" role="group" aria-label="Weather" hidden></span>
+        <button type="button" id="sound" class="lit" title="Thunder in RAINY" hidden>SOUND ON</button>
       </span>
       </div>
       <!-- THE LENS (lens.js, jb 29 Nov 2026): how wide the camera sees. -->
@@ -799,6 +818,32 @@
           <div id="extfin-nos" hidden></div>
           <div class="head" id="extfin-mats-head">MATERIAL</div>
           <div id="extfin-mats"></div>
+          <!-- PANEL (jb, 6 Dec 2026): metal or wood, gap / batten / solid,
+               rows a storey, the joints shifted, the gap's paint. -->
+          <div id="extfin-panel" hidden>
+            <div id="extfin-panel-mat" class="seg" role="group" aria-label="Panel material"></div>
+            <div id="extfin-panel-joint" class="seg" role="group" aria-label="Panel joints"></div>
+            <div id="extfin-panel-layout">
+              <div class="head">ROWS A STOREY</div>
+              <div id="extfin-panel-rows" class="seg" role="group" aria-label="Rows a storey"></div>
+              <div class="head">MOVE THE JOINTS</div>
+              <div id="extfin-panel-shift">
+                <button type="button" id="extfin-panel-left" title="Joints left an inch" aria-label="Joints left an inch">◀</button>
+                <button type="button" id="extfin-panel-right" title="Joints right an inch" aria-label="Joints right an inch">▶</button>
+                <button type="button" id="extfin-panel-down" title="Rows down an inch" aria-label="Rows down an inch">▼</button>
+                <button type="button" id="extfin-panel-up" title="Rows up an inch" aria-label="Rows up an inch">▲</button>
+                <button type="button" id="extfin-panel-centre" title="Back to even ends, rows from the floor">CENTRE</button>
+              </div>
+              <small id="extfin-panel-at"></small>
+              <div id="extfin-panel-gaprow">
+                <div class="head">PAINT IN THE GAP</div>
+                <div class="seg" role="group" aria-label="Paint in the gap">
+                  <button type="button" id="extfin-panel-lighter" title="Lighter paint in the gap">LIGHTER</button>
+                  <button type="button" id="extfin-panel-darker" title="Darker paint in the gap">DARKER</button>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="head">COLOUR</div>
           <div id="extfin-colours"></div>
         </div>
