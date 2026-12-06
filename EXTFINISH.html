@@ -184,7 +184,7 @@
   .swatches { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; align-items: center; }
   .swatches .btn { padding: 4px 6px; font-size: 10px; display: flex; gap: 4px; align-items: center; }
   .swatches .btn[aria-pressed="true"] { border-color: var(--accent-mark); color: var(--accent-mark); }
-  .swatches .chip { width: 12px; height: 12px; border: 1px solid var(--edge-panel); display: inline-block; }
+  .swatches .swatch-dot { width: 12px; height: 12px; border: 1px solid var(--edge-panel); display: inline-block; }
   .swatches input[type="color"] { width: 34px; height: 24px; flex: 0 0 auto; }
   .undo-pair { display: flex; gap: 6px; margin-bottom: 10px; }
   .undo-pair .btn { flex: 1; }
@@ -1082,7 +1082,7 @@
           b.type = 'button'; b.className = 'btn';
           b.dataset.swatch = hex || '';
           b.setAttribute('aria-pressed', String((hex || null) === now));
-          if (hex) { const c = document.createElement('span'); c.className = 'chip'; c.style.background = hex; b.append(c); }
+          if (hex) { const c = document.createElement('span'); c.className = 'swatch-dot'; c.style.background = hex; b.append(c); }
           b.append(word);
           b.addEventListener('click', () => write(hex || null));
           host.append(b);
