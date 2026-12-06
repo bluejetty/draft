@@ -206,6 +206,23 @@
         const cov = Math.max(cover(Math.min(xx, size - xx), joint / 2, px), cover(Math.min(yy, size - yy), joint / 2, pxY));
         return ink(1 - 0.45 * cov, fadeFor(size, pxM));
       }
+      case 'hardwood': {
+        // HARDWOOD STRIP FLOORING (jb, 6 Dec 2026: a suite on its own wears
+        // "maple hardwood"): strips `boardIn` wide running along s, a butt
+        // joint every `pieceIn` staggered row to row, each strip a shade
+        // lighter or darker than its neighbours, as real boards are.
+        const board = param(finish, 'boardIn', 2.25), piece = param(finish, 'pieceIn', 48);
+        const row = Math.floor(y / board);
+        const r = wrapI(row, wrap && wrap.rows);
+        const yy = mod(y, board);
+        const seam = cover(Math.min(yy, board - yy), 0.02 / 12, pxY);
+        const sx = s + hash2(r, 7) * piece;
+        const k = Math.floor(sx / piece);
+        const xs = sx - k * piece;
+        const butt = cover(Math.min(xs, piece - xs), 0.02 / 12, px);
+        const tone = 1 + 0.12 * (hash2(r + 11, wrapI(k, wrap && wrap.cols)) - 0.5);
+        return ink(1 - 0.45 * seam - 0.35 * butt * (1 - seam), fadeFor(board, pxY)) * ink(tone, fadeFor(board * 2, pxM));
+      }
       case 'deckboards': {
         // DECK BOARDS (jb, 5 Dec 2026): boards `boardIn` wide, `gapIn` apart,
         // running along s; an end joint every 8 ft, staggered board to board.
@@ -245,6 +262,7 @@
       case 'soil': { const T = 6 * Math.SQRT2 * 3.28 / 12; return { w: T, h: T, wrap: null }; }
       case 'vented': { const S = P('stripIn', 12); return { w: S * 2, h: P('holePitchIn', 1) * 12, wrap: null }; }
       case 'floortile': { const S = P('tileIn', 12); return { w: S * 4, h: S * 4, wrap: null }; }
+      case 'hardwood': { const B = P('boardIn', 2.25); return { w: P('pieceIn', 48) * 2, h: B * 16, wrap: { cols: 2, rows: 16 } }; }
       case 'deckboards': { const B = P('boardIn', 5.5) + P('gapIn', 0.25); return { w: 8, h: B * 8, wrap: null }; }
       case 'stipple': return { w: 0.03 * 64, h: 0.03 * 64, wrap: { cols: 64, rows: 64 } };
       default: return null;
