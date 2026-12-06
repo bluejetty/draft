@@ -967,6 +967,12 @@ if (!window.DraftDrawingFormat) {
     if (Number.isFinite(g) && Math.abs(g - 0.6) > 1e-3) out.gap = Math.max(0.1, Math.min(0.9, Math.round(g * 100) / 100));
     return Object.keys(out).length ? out : null;
   };
+  // THE NUMBERED FINISH A PIECE WEARS (jb, 6 Dec 2026: FINISH 1, FINISH 2 ...,
+  // finish-list.js). A whole number from 1 to 99, or nothing.
+  const finishNumber = raw => {
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 1 && n <= 99 ? n : null;
+  };
   // A BAND IS DROPPED, NOT REPAIRED. Each refusal below is a band that claims
   // no wall (a top at or below its bottom) or claims wall that is not there (a
   // bottom below the wall's own). A band is the one record here a drafter
@@ -1042,7 +1048,9 @@ if (!window.DraftDrawingFormat) {
     // gesture's yes-or-no has exactly one true value, so a stray string
     // cannot silently turn a detail off.
     const noSillLedge = raw?.noSillLedge === true;
+    const bandNo = finishNumber(raw?.finishNo);
     return { finishId: id,
+      ...(bandNo ? { finishNo: bandNo } : {}),
       ...(anchor ? { anchor } : {}),
       lowFt: lo,
       ...(toTop ? { toTop: true } : { highFt: hi }),
@@ -1090,6 +1098,13 @@ if (!window.DraftDrawingFormat) {
     // triangle. Absent = the same as the wall.
     const askedHeel = legacy[wall?.heelFinish] || wall?.heelFinish;
     const heel = ids.includes(askedHeel) ? askedHeel : null;
+    // EACH AREA'S FINISH NUMBER AND COLOUR (jb, 6 Dec 2026, finish-list.js):
+    // the number of the FINISH row it wears, and that row's colour for 3D.
+    const baseNo = finishNumber(wall?.finishNo);
+    const gableNo = gable ? finishNumber(wall?.gableFinishNo) : null;
+    const gableColor = gable ? finishColour(wall?.gableColor) : null;
+    const heelNo = heel ? finishNumber(wall?.heelFinishNo) : null;
+    const heelColor = heel ? finishColour(wall?.heelColor) : null;
     // SPECIAL SHAPES (jb, 27 Nov 2026): a shape of finish drawn on the wall
     // in EXT. FINISH, riding with the wall -- each point `s` feet along it
     // from its start and `h` feet above its floor. Any finish on the wall
@@ -1102,6 +1117,13 @@ if (!window.DraftDrawingFormat) {
       const asked = legacy[raw] || raw;
       if (ids.includes(asked)) sides[side] = asked;
     });
+    const sideNos = {}, sideColors = {};
+    Object.keys(sides).forEach(side => {
+      const no = finishNumber(wall?.sideFinishNos?.[side]);
+      if (no) sideNos[side] = no;
+      const c = finishColour(wall?.sideColors?.[side]);
+      if (c) sideColors[side] = c;
+    });
     const specials = (Array.isArray(wall?.finishSpecials) ? wall.finishSpecials : []).map(sp => {
       const finishId = legacy[sp?.finishId] || sp?.finishId;
       if (!(ids.includes(finishId) || finishId === 'pfm')) return null;
@@ -1110,7 +1132,10 @@ if (!window.DraftDrawingFormat) {
         .filter(q => Number.isFinite(q.s) && Number.isFinite(q.h));
       if (pts.length < 3) return null;
       const id = String(sp?.id ?? '').trim();
-      return { ...(id ? { id } : {}), finishId, pts };
+      const spNo = finishNumber(sp?.finishNo);
+      const spColor = finishColour(sp?.color);
+      return { ...(id ? { id } : {}), finishId, pts,
+        ...(spNo ? { finishNo: spNo } : {}), ...(spColor ? { color: spColor } : {}) };
     }).filter(Boolean);
     // PANEL LAYOUT (jb, 6 Dec 2026): the wall piece's panel rows, joint
     // shift and gap shade (wall-types.js normalizePanelLayout).
@@ -1119,11 +1144,18 @@ if (!window.DraftDrawingFormat) {
     const panel = panelLayoutRecord(wall?.panelLayout);
     return {
       ...(base ? { finish: base } : {}),
+      ...(baseNo ? { finishNo: baseNo } : {}),
       ...(color ? { finishColor: color } : {}),
       ...(bands.length ? { finishBands: bands } : {}),
       ...(gable ? { gableFinish: gable } : {}),
+      ...(gableNo ? { gableFinishNo: gableNo } : {}),
+      ...(gableColor ? { gableColor } : {}),
       ...(heel ? { heelFinish: heel } : {}),
+      ...(heelNo ? { heelFinishNo: heelNo } : {}),
+      ...(heelColor ? { heelColor } : {}),
       ...(Object.keys(sides).length ? { sideFinishes: sides } : {}),
+      ...(Object.keys(sideNos).length ? { sideFinishNos: sideNos } : {}),
+      ...(Object.keys(sideColors).length ? { sideColors } : {}),
       ...(panel ? { panelLayout: panel } : {}),
       ...(specials.length ? { finishSpecials: specials } : {}),
     };
@@ -1665,7 +1697,7 @@ if (!window.DraftDrawingFormat) {
             // AND ITS GABLE WALL'S OWN FINISH (Movie, 18 Oct), set in EXT
             // FINISH; absent, it wears the wall under it.
             const finish = typeof gable?.finish === 'string' && /^[a-z0-9_-]{1,40}$/i.test(gable.finish)
-              ? { finish: gable.finish } : {};
+              ? { finish: gable.finish, ...(finishNumber(gable?.finishNo) ? { finishNo: finishNumber(gable.finishNo) } : {}) } : {};
             return at && widthFt && pitch > 0 && pitch <= 24
               ? { at: { x: at.x, z: at.z }, widthFt, pitch, ...finish } : null;
           }).filter(Boolean);

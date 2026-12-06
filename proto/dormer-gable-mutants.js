@@ -36,8 +36,8 @@ const MUTANTS = [
     with: "              ? { at: { x: at.x, z: at.z }, widthFt, pitch } : null;",
     test: "a click on the dormer's triangle picks its gable wall" },
   { file: "EXTFINISH.html", name: "the wall's own finish chosen is stored as a key", spec: 'tests/ext-finish-dormer.spec.js',
-    find: "        if (value === (dormerUnder() || WT.DEFAULT_FINISH_ID)) delete dormer.gable.finish;",
-    with: "        if (false) delete dormer.gable.finish;",
+    find: "        if (!p) { delete dormer.gable.finish; delete dormer.gable.finishNo; }",
+    with: "        if (false) { delete dormer.gable.finish; delete dormer.gable.finishNo; }",
     test: "a click on the dormer's triangle picks its gable wall" },
 ];
 
