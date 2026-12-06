@@ -132,7 +132,9 @@
       #print-fit.warn, #print-toll.warn { color: var(--warn); }
       /* EXT FINISH (ext-finish.js): big, touch-first. */
       #extfin-hl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
-      #extfin.panel { width: min(340px, calc(100% - 32px)); }
+      /* Ends above the WALK / DRONE bar at the foot of the stage, so UNDO
+         at its foot is never under it (it scrolls instead). */
+      #extfin.panel { width: min(340px, calc(100% - 32px)); max-height: calc(100% - 96px); }
       #extfin .pick { background: rgba(255,255,255,0.08); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; }
       #extfin .pick b { display: block; font-size: 20px; letter-spacing: 0.03em; }
       #extfin .pick small { font-size: 14px; opacity: 0.85; }
@@ -148,6 +150,13 @@
         text-shadow: 0 1px 2px #000; }
       #extfin .mat.on { outline: 3px solid var(--chip-lit); outline-offset: -1px; }
       #extfin-colours { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 4px; }
+      #extfin-nos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 6px; }
+      #extfin-nos[hidden], #extfin-nos-head[hidden] { display: none; }
+      #extfin .fno { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+        margin: 0; padding: 5px 2px; min-height: 44px; border-radius: 6px; font-size: 11px; line-height: 1.1; }
+      #extfin .fno small { font-size: 9px; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+      #extfin .fno-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.5); }
+      #extfin .fno.on { background: var(--chip-lit); color: var(--chip-lit-ink); }
       #extfin .sw { aspect-ratio: 1; min-height: 44px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.35); padding: 0; }
       #extfin .sw.on { border: 4px solid var(--chip-lit); box-shadow: 0 0 0 3px var(--bar), 0 0 0 5px var(--chip-lit); }
       #extfin-split-add { width: 100%; margin: 0 0 6px; padding: 10px 4px; }
@@ -768,6 +777,10 @@
               <button type="button" id="extfin-back" title="Behind the parts it crosses">SEND BACK</button>
             </div>
           </div>
+          <!-- FINISH NUMBERS (jb, 6 Dec 2026): the numbered finishes in
+               use; tap one to put this part on it. -->
+          <div class="head" id="extfin-nos-head" hidden>FINISH</div>
+          <div id="extfin-nos" hidden></div>
           <div class="head" id="extfin-mats-head">MATERIAL</div>
           <div id="extfin-mats"></div>
           <div class="head">COLOUR</div>

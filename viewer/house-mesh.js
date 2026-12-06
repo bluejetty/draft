@@ -1111,7 +1111,7 @@
         const pts = (Array.isArray(sp && sp.pts) ? sp.pts : [])
           .map(q => ({ t: Number(q && q.s), y: floor + Number(q && q.h) }))
           .filter(q => Number.isFinite(q.t) && Number.isFinite(q.y));
-        return pts.length >= 3 && sp.finishId ? { id: sp.finishId, pts, color: sp.color || null } : null;
+        return pts.length >= 3 && sp.finishId ? { id: sp.finishId, pts, color: sp.color || null, no: sp.finishNo || null } : null;
       }).filter(Boolean);
     }
     const insidePts = (pts, t, y) => {
@@ -1167,23 +1167,23 @@
           .map(v => Math.round(v * 1e4) / 1e4))].sort((a, b) => a - b);
         const Y = clean(ys, bottom, top), T = clean(ts, ta, tb);
         const baseAt = (t, y) => {
-          if (heelOn && y >= lines.plate) return { id: heelId, color: wall.heelColor || null };
+          if (heelOn && y >= lines.plate) return { id: heelId, color: wall.heelColor || null, no: wall.heelFinishNo || null };
           for (let i = bands.length - 1; i >= 0; i -= 1) {
             const band = bands[i];
             const r = WT.bandRange ? WT.bandRange(band, lines) : null;
             const sp = WT.bandSpan ? WT.bandSpan(band, ta, tb) : { lo: ta, hi: tb };
             if (r && sp && y >= r.lo && y < r.hi && t >= sp.lo && t < sp.hi) {
-              return { id: band.finishId, color: band.color || (band.finishNo ? null : wall.finishColor) || null };
+              return { id: band.finishId, color: band.color || (band.finishNo ? null : wall.finishColor) || null, no: band.finishNo || null };
             }
           }
-          return { id: wall.finish || WT.DEFAULT_FINISH_ID, color: wall.finishColor || null };
+          return { id: wall.finish || WT.DEFAULT_FINISH_ID, color: wall.finishColor || null, no: wall.finishNo || null };
         };
         // The last shape laid wins, as the elevations paint them.
         const finishAt = (t, y) => {
           for (let i = specials.length - 1; i >= 0; i -= 1) {
             if (insidePts(specials[i].pts, t, y)) {
               const under = baseAt(t, y);
-              return { id: specials[i].id, color: specials[i].color || null, special: true,
+              return { id: specials[i].id, color: specials[i].color || null, no: specials[i].no, special: true,
                 thickIn: Number(WT.finishById(under.id).thicknessIn) || 0 };
             }
           }
@@ -1200,8 +1200,8 @@
             const f = finishAt((a + b) / 2, (y0 + y1) / 2);
             const last = runs[runs.length - 1];
             if (last && last.id === f.id && last.color === f.color && !!last.special === !!f.special
-              && last.thickIn === f.thickIn) last.b = b;
-            else runs.push({ a, b, id: f.id, color: f.color, special: !!f.special, thickIn: f.thickIn });
+              && last.thickIn === f.thickIn && (last.no || null) === (f.no || null)) last.b = b;
+            else runs.push({ a, b, id: f.id, color: f.color, no: f.no || null, special: !!f.special, thickIn: f.thickIn });
           }
           runs.forEach(run => {
             const th = run.special
@@ -1221,6 +1221,9 @@
             const textured = run.id !== 'pfm' && (WT.finishTextureOn ? WT.finishTextureOn(run.id) : true);
             for (let k = n0; k < faces.length; k += 1) {
               faces[k].finish = run.id;
+              // ITS FINISH NUMBER (jb, 6 Dec 2026, finish-list.js), for the
+              // 3D EXT FINISH panel's CHANGE FINISH n.
+              if (run.no) faces[k].finishNo = run.no;
               if (!textured) continue;
               const nn = normalOf(faces[k].pts);
               if (Math.abs(nn.y) > 0.7) continue;
@@ -1256,7 +1259,7 @@
       const lines = paint.lines;
       const heelId = heelFinishOf(worn);
       const heelOn = !!heelId && top > lines.plate + 0.01;
-      const finishAt = y => (heelOn && y >= lines.plate ? { id: heelId, color: worn.heelColor || null } : WT.finishAtFt(worn, y, lines));
+      const finishAt = y => (heelOn && y >= lines.plate ? { id: heelId, color: worn.heelColor || null, no: worn.heelFinishNo || null } : WT.finishAtFt(worn, y, lines));
       const ys = [bottom, top];
       if (heelOn) ys.push(lines.plate);
       (Array.isArray(worn.finishBands) ? worn.finishBands : []).forEach(band => {
@@ -1287,8 +1290,8 @@
           if (!(y1 - y0 > 1e-3)) continue;
           const f = finishAt((y0 + y1) / 2);
           const last = pieces[pieces.length - 1];
-          if (last && last.id === f.id && last.color === f.color) last.y1 = y1;
-          else pieces.push({ y0, y1, id: f.id, color: f.color });
+          if (last && last.id === f.id && last.color === f.color && (last.no || null) === (f.no || null)) last.y1 = y1;
+          else pieces.push({ y0, y1, id: f.id, color: f.color, no: f.no || null });
         }
         // Each piece a box its finish's thickness deep out from the end,
         // as wide as the wall body; the side skins run on over its sides.
@@ -1308,6 +1311,7 @@
           for (let i = n0; i < faces.length; i += 1) {
             const f = faces[i];
             f.finish = pc.id;
+            if (pc.no) f.finishNo = pc.no;
             if (body.group != null) f.group = body.group;
             if (!textured(pc.id)) continue;
             const nn = normalOf(f.pts);
@@ -1821,8 +1825,10 @@
         // so the gable keeps its rectangle as well as its triangle.
         away: best.off > 1,
         cut: base + Math.max(0, raise),
-        low: { id: lowId || atPlate.id, colour: lowId ? finishColour(lowId, wall.heelColor || null) : finishColour(atPlate.id, atPlate.color) },
-        high: { id: highId || atPlate.id, colour: highId ? finishColour(highId, wall.gableColor || null) : finishColour(atPlate.id, atPlate.color) },
+        low: { id: lowId || atPlate.id, colour: lowId ? finishColour(lowId, wall.heelColor || null) : finishColour(atPlate.id, atPlate.color),
+          no: (lowId ? wall.heelFinishNo : atPlate.no) || null },
+        high: { id: highId || atPlate.id, colour: highId ? finishColour(highId, wall.gableColor || null) : finishColour(atPlate.id, atPlate.color),
+          no: (highId ? wall.gableFinishNo : atPlate.no) || null },
       };
     };
     // ── WHAT THE WALLS UNDER AN EAVE BOARD WEAR (jb, 2 Dec 2026) ─────────
@@ -4405,6 +4411,7 @@
                 && (WTt && WTt.finishTextureOn ? WTt.finishTextureOn(w.id) : true);
               for (let k = n0; k < out.length; k += 1) {
                 out[k].wears = w.id;
+                if (w.no) out[k].finishNo = w.no;
                 if (!textured) continue;
                 const nn = normalOf(out[k].pts);
                 if (Math.abs(nn.x * inward.x + nn.z * inward.z) < 0.7) continue;

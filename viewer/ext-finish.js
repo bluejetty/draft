@@ -41,6 +41,14 @@
 // that finish splits at one height. The picked part is outlined round its
 // own edge only. The cuts are made here, on the faces shown (the house as
 // built is not touched), so a locked copy splits the same way.
+//
+// FINISH NUMBERS (jb, 6 Dec 2026, finish-list.js): every wall part wears a
+// numbered FINISH (FINISH 1, FINISH 2 ...), from the drawing's list -- the
+// faces carry `finishNo` -- or, for a house drawn before the list, one
+// number for each finish and colour as built. ALL reads CHANGE FINISH 3
+// (21): it changes every part on that number. A part changed on its own
+// (THIS PIECE) moves onto a new number of its own; the FINISH chips put a
+// part onto a number already in use.
 (function () {
   'use strict';
 
@@ -253,15 +261,17 @@
       planar.push({ f, cat, n, c, d: n.x * c.x + n.y * c.y + n.z * c.z });
     });
     const found = [];
-    const keyOf = (q, n, d) => [q.cat, q.cat === 'wall' ? q.f.group || '' : '', q.cat === 'wall' ? finishId(q.f) || q.f.kind : '',
+    const noOf = f => (Number.isInteger(f.finishNo) && f.finishNo > 0 ? f.finishNo : null);
+    const keyOf = (q, n, d) => [q.cat, q.cat === 'wall' ? q.f.group || '' : '', q.cat === 'wall' ? (finishId(q.f) || q.f.kind) + (noOf(q.f) ? `#${noOf(q.f)}` : '') : '',
       q.cat === 'wall' && q.f.kind === 'gable' ? 'g' : '', Math.round(n.x * 20), Math.round(n.y * 20), Math.round(n.z * 20),
       Math.round(d * 4)].join('|');
     const sameFamily = (q, pl) => pl.cat === q.cat && (q.cat !== 'wall'
-      || (pl.group === (q.f.group || '') && pl.finish === (finishId(q.f) || q.f.kind) && pl.gable === (q.f.kind === 'gable')));
+      || (pl.group === (q.f.group || '') && pl.finish === (finishId(q.f) || q.f.kind) && pl.gable === (q.f.kind === 'gable')
+        && pl.no === noOf(q.f)));
     planar.filter(q => q.n.area >= 1 && (q.cat === 'roof' || Math.abs(q.n.y) < 0.3)).forEach(q => {
       const key = keyOf(q, q.n, q.d);
       if (!found.some(pl => pl.key === key)) {
-        found.push({ key, cat: q.cat, n: q.n, d: q.d, group: q.f.group || '', finish: finishId(q.f) || q.f.kind, gable: q.f.kind === 'gable' });
+        found.push({ key, cat: q.cat, n: q.n, d: q.d, group: q.f.group || '', finish: finishId(q.f) || q.f.kind, gable: q.f.kind === 'gable', no: noOf(q.f) });
       }
     });
     const nameOf = pl => {
@@ -271,7 +281,7 @@
       const level = levelName.get(pl.group);
       return `${side || ''} WALL${level ? ` · ${level}` : ''}`.trim();
     };
-    const asPlane = pl => ({ cat: pl.cat, name: nameOf(pl), finish0: pl.finish, n: pl.n, group: pl.group });
+    const asPlane = pl => ({ cat: pl.cat, name: nameOf(pl), finish0: pl.finish, n: pl.n, group: pl.group, ...(pl.no ? { no0: pl.no } : {}) });
     planar.forEach(q => {
       let best = null, gap = Infinity;
       found.forEach(pl => {
@@ -284,7 +294,7 @@
       if (best && gap < 0.75) add(best.key, () => asPlane(best), q.f);
       else if (q.n.area >= 0.05 && (q.cat === 'roof' || Math.abs(q.n.y) < 0.5)) {
         const key = keyOf(q, q.n, q.d);
-        add(key, () => asPlane({ cat: q.cat, n: q.n, gable: q.f.kind === 'gable', group: q.f.group || '', finish: finishId(q.f) || q.f.kind }), q.f);
+        add(key, () => asPlane({ cat: q.cat, n: q.n, gable: q.f.kind === 'gable', group: q.f.group || '', finish: finishId(q.f) || q.f.kind, no: noOf(q.f) }), q.f);
       }
     });
     // Two parts with one name: the wall's finish as drawn says which, then
@@ -301,6 +311,22 @@
       count.set(p.name, (count.get(p.name) || 0) + 1);
       p.name = `${p.name} ${count.get(p.name)}`;
     });
+    // A NUMBER FOR EVERY WALL PIECE: its own (the drawing's list), else the
+    // number already worn by the same finish and colour, else a new one --
+    // the most used look first, as the drafter's list numbers an old house.
+    {
+      const lookOf = p => `${p.finish0}|${kept[p.fids[0]] && kept[p.fids[0]].colour ? hex(kept[p.fids[0]].colour) : ''}`;
+      const isLib = id => !!(WT() && WT().finishById && WT().finishById(id).id === id) || !!materialOf(id);
+      const walls = basePieces.filter(p => p.cat === 'wall' && isLib(p.finish0));
+      const byLook = new Map();
+      walls.forEach(p => { if (p.no0 && !byLook.has(lookOf(p))) byLook.set(lookOf(p), p.no0); });
+      let next = Math.max(0, ...walls.map(p => p.no0 || 0)) + 1;
+      const loose = walls.filter(p => !p.no0);
+      const tally = new Map();
+      loose.forEach(p => tally.set(lookOf(p), (tally.get(lookOf(p)) || 0) + 1));
+      [...tally.keys()].sort((a, b) => tally.get(b) - tally.get(a)).forEach(k => { if (!byLook.has(k)) byLook.set(k, next++); });
+      loose.forEach(p => { p.no0 = byLook.get(lookOf(p)); });
+    }
     // EACH WALL PLANE: where it runs (t, feet along it to the right as seen
     // from outside), its floor, and its openings (from the reveals: an
     // upright face across the wall that starts or stops inside its height),
@@ -494,7 +520,7 @@
     basePieces.forEach(bp => {
       const pl = bp.plane;
       if (!pl) {
-        const p = { key: bp.key, cat: bp.cat, name: bp.name, finish0: bp.finish0, fids: bp.fids.slice(),
+        const p = { key: bp.key, cat: bp.cat, name: bp.name, finish0: bp.finish0, fids: bp.fids.slice(), ...(bp.no0 ? { no0: bp.no0 } : {}),
           ...(bp.deckId != null ? { deckId: bp.deckId, deckNo: bp.deckNo } : {}) };
         bp.fids.forEach(fid => {
           const f = orig[fid], k = kept[fid];
@@ -556,7 +582,7 @@
       liveRows.forEach((r, i) => {
         const key = `${pl.key}#${rows[r].id}~${rows[r + 1].id}`;
         const p = { key, cat: 'wall', layer: 'level', name: liveRows.length > 1 && rowNames[i] ? `${bp.name} · ${rowNames[i]}` : bp.name,
-          finish0: bp.finish0, fids: cells.filter(x => x.r === r).map(x => x.fid), plane: pl,
+          finish0: bp.finish0, ...(bp.no0 ? { no0: bp.no0 } : {}), fids: cells.filter(x => x.r === r).map(x => x.fid), plane: pl,
           lo: rows[r].v, hi: rows[r + 1].v, loId: rows[r].id, hiId: rows[r + 1].id,
           region: { y0: rows[r].v, y1: rows[r + 1].v, t0: pl.tlo, t1: pl.thi } };
         pl.rowPart.set(r, p);
@@ -583,7 +609,7 @@
         const edges = pl.edgesOf.get(s.c);
         const key = `${pl.key}|${cols[s.c].id}~${cols[s.c + 1].id}|${s.sub}`;
         const p = { key, cat: 'wall', layer: 'upright', name: `${bp.name} · STRIP${names[i] ? ` · ${names[i]}` : list.length > 1 ? ` ${i + 1}` : ''}`,
-          finish0: bp.finish0, fids: s.fids, plane: pl, sub: s.sub, cLoId: cols[s.c].id, cHiId: cols[s.c + 1].id,
+          finish0: bp.finish0, ...(bp.no0 ? { no0: bp.no0 } : {}), fids: s.fids, plane: pl, sub: s.sub, cLoId: cols[s.c].id, cHiId: cols[s.c + 1].id,
           region: { t0: cols[s.c].v, t1: cols[s.c + 1].v, y0: s.sub ? edges[s.sub - 1] : pl.lo, y1: s.sub < edges.length ? edges[s.sub] : pl.hi } };
         p.lo = p.region.y0; p.hi = p.region.y1;
         pl.stripPart.set(`${s.c}|${s.sub}`, p);
@@ -709,12 +735,24 @@
     return f && f.label ? String(f.label).toUpperCase() : 'FINISH';
   };
   const layerOf = p => p.layer || 'level';
-  // The parts ALL reaches: walls of the same finish as it stands now (rows
-  // with rows, strips with strips), or every part of the kind.
+  // A wall part's FINISH number now: the one it was moved onto, or as built.
+  const nowNo = p => { const l = p && looks.get(p.key); return (l && l.no) || (p && p.no0) || null; };
+  // The numbers worn now, each with its look (finish and colour), lowest first.
+  function numbersNow() {
+    const out = new Map();
+    pieces.filter(q => q.cat === 'wall' && nowNo(q)).sort((a, b) => (layerOf(a) === 'level' ? 0 : 1) - (layerOf(b) === 'level' ? 0 : 1))
+      .forEach(q => { const n = nowNo(q); if (!out.has(n)) out.set(n, { no: n, finish: nowFinish(q), colour: nowColour(q), count: 0 }); });
+    pieces.forEach(q => { if (q.cat === 'wall' && layerOf(q) === 'level' && out.has(nowNo(q))) out.get(nowNo(q)).count += 1; });
+    return [...out.values()].sort((a, b) => a.no - b.no);
+  }
+  const freeNo = () => Math.max(0, ...pieces.map(q => nowNo(q) || 0), ...[...looks.values()].map(l => l.no || 0)) + 1;
+  // The parts ALL reaches: walls on the same FINISH number as it stands now
+  // (rows with rows, strips with strips), or every part of the kind.
   function family(p) {
     if (p.cat !== 'wall') return pieces.filter(q => q.cat === p.cat);
-    const id = nowFinish(p);
-    return pieces.filter(q => q.cat === 'wall' && layerOf(q) === layerOf(p) && nowFinish(q) === id);
+    const no = nowNo(p);
+    if (!no) { const id = nowFinish(p); return pieces.filter(q => q.cat === 'wall' && layerOf(q) === layerOf(p) && !nowNo(q) && nowFinish(q) === id); }
+    return pieces.filter(q => q.cat === 'wall' && layerOf(q) === layerOf(p) && nowNo(q) === no);
   }
   const deckFamily = p => pieces.filter(q => q.cat === p.cat && q.deckId != null && q.deckId === p.deckId);
   const targets = () => (picked ? (byDeck && picked.deckId != null ? deckFamily(picked) : all ? family(picked) : [picked]) : []);
@@ -741,13 +779,31 @@
     if (!list.length) return;
     remember();
     const z = zTop() + 1;
+    // THIS PIECE on a wall that shares its number: it goes onto a new number
+    // of its own, so CHANGE FINISH n leaves it alone from now on.
+    const own = !all && !byDeck && list.length === 1 && list[0].cat === 'wall' && nowNo(list[0])
+      && family(list[0]).length > 1 && (change.finish || change.colour) ? freeNo() : null;
     list.forEach(p => {
       const look = { ...(looks.get(p.key) || {}) };
+      if (own) look.no = own;
       if (change.finish && (p.cat === 'wall' || (SPECIAL[p.cat] && specialOk(p.cat, change.finish)))) look.finish = change.finish;
       if (change.colour) look.colour = change.colour;
       look.z = z;
       looks.set(p.key, look);
     });
+    dress();
+    changed();
+  }
+
+  // ONTO A NUMBER IN USE (the FINISH chips): the part -- or, with ALL on,
+  // every part on its number -- takes that number and its look.
+  function useNumber(no) {
+    const row = numbersNow().find(r => r.no === no);
+    const list = targets().filter(p => p.cat === 'wall');
+    if (!row || !list.length) return;
+    remember();
+    const z = zTop() + 1;
+    list.forEach(p => looks.set(p.key, { ...(looks.get(p.key) || {}), finish: row.finish, colour: row.colour, no, z }));
     dress();
     changed();
   }
@@ -853,6 +909,7 @@
         if (typeof l.finish === 'string' && ((p.cat === 'wall' && materialOf(l.finish)) || (SPECIAL[p.cat] && specialOk(p.cat, l.finish)))) look.finish = l.finish;
         if (okColour(l.colour)) look.colour = l.colour.toLowerCase();
         if (Number.isFinite(l.z)) look.z = l.z;
+        if (p.cat === 'wall' && Number.isInteger(l.no) && l.no > 0 && l.no < 1000) look.no = l.no;
         if (look.finish || look.colour) looks.set(l.key, look);
       });
     } else {
@@ -1011,7 +1068,7 @@
 
   // The same, part by part and in words, for the drafter: which part, as
   // drawn, and as picked.
-  const words = (p, finish, colour) => `${p.cat === 'wall' && finish ? `${finishLabel(finish).toLowerCase()} · `
+  const words = (p, finish, colour, no) => `${no ? `FINISH ${no} · ` : ''}${p.cat === 'wall' && finish ? `${finishLabel(finish).toLowerCase()} · `
     : SPECIAL[p.cat] && finish ? `${specialLabel(p.cat, finish).toLowerCase()} · ` : ''}${colour}`;
   function changes() {
     // The customer's lines first (the parts are named by them).
@@ -1020,10 +1077,30 @@
       return { piece: pl ? pl.name : 'WALL', was: 'one piece',
         now: `split ${sp.dir === 'v' ? 'upright at' : 'at'} ${showFt(valOf(sp))} ${fromWords(sp)}` };
     });
-    return lines.concat(pieces.filter(p => paintOf(p)).map(p => ({
+    // A FINISH NUMBER CHANGED (CHANGE FINISH n): one line for the number,
+    // not one for each of its parts -- the drafter changes one row.
+    const built = new Map();
+    pieces.forEach(p => {
+      if (p.cat === 'wall' && p.no0 && !built.has(p.no0)) built.set(p.no0, { finish: builtFinish(p), colour: hex(builtOf(p).colour || [200, 200, 200]) });
+    });
+    const rowsChanged = new Set();
+    const rowLines = [];
+    numbersNow().forEach(r => {
+      const b = built.get(r.no);
+      if (!b || (b.finish === r.finish && b.colour === r.colour)) return;
+      rowsChanged.add(r.no);
+      rowLines.push({ piece: `FINISH ${r.no} (${r.count} part${r.count === 1 ? '' : 's'})`,
+        was: words({ cat: 'wall' }, b.finish, b.colour), now: words({ cat: 'wall' }, r.finish, r.colour) });
+    });
+    return lines.concat(rowLines, pieces.filter(p => {
+      if (!paintOf(p)) return false;
+      if (p.cat !== 'wall' || !p.no0 || nowNo(p) !== p.no0) return true;
+      // On its own number still: told by the number's line, or unchanged.
+      return !rowsChanged.has(p.no0) && !(nowFinish(p) === builtFinish(p) && nowColour(p) === hex(builtOf(p).colour || [200, 200, 200]));
+    }).map(p => ({
       piece: p.name,
-      was: words(p, builtFinish(p), hex(builtOf(p).colour || [200, 200, 200])),
-      now: words(p, nowFinish(p), nowColour(p)),
+      was: words(p, builtFinish(p), hex(builtOf(p).colour || [200, 200, 200]), p.no0),
+      now: words(p, nowFinish(p), nowColour(p), nowNo(p)),
     })));
   }
 
@@ -1056,6 +1133,9 @@
     const customer = {
       // The splits first: the edits are on the faces they make.
       splits: choices().splits,
+      // Each part's paint by its key, FINISH number and all (6 Dec 2026):
+      // opened again, a part moved onto another number is still on it.
+      looks: choices().looks,
       edits: edits(),
       changes: changes(),
       at: new Date().toISOString(),
@@ -1352,7 +1432,7 @@
     if (has) {
       const fin = nowFinish(picked);
       $('extfin-name').textContent = picked.name;
-      $('extfin-now').textContent = `Now: ${words(picked, fin, nowColour(picked))}`;
+      $('extfin-now').textContent = `Now: ${words(picked, fin, nowColour(picked), nowNo(picked))}`;
       const fam = family(picked);
       const one = $('extfin-one'), many = $('extfin-all');
       const deckBtn = $('extfin-deck');
@@ -1365,7 +1445,7 @@
         deckBtn.textContent = `DECK ${picked.deckNo} RAILINGS (${deckSet.length})`;
         deckBtn.classList.toggle('on', deckOn);
       }
-      many.textContent = picked.cat === 'wall' ? `ALL ${finishLabel(fin)} (${fam.length})`
+      many.textContent = picked.cat === 'wall' ? (nowNo(picked) ? `CHANGE FINISH ${nowNo(picked)} (${fam.length})` : `ALL ${finishLabel(fin)} (${fam.length})`)
         : picked.cat === 'roof' ? `WHOLE ROOF (${fam.length})` : picked.cat === 'door' ? `ALL DOORS (${fam.length})`
           : picked.cat === 'railing' ? `ALL RAILINGS (${fam.length})` : SPECIAL[picked.cat] ? `ALL DECKS (${fam.length})` : 'ALL';
       $('extfin-seg').hidden = fam.length < 2;
@@ -1399,6 +1479,28 @@
         $('extfin-order').hidden = front == null;
         $('extfin-fwd').disabled = front === true;
         $('extfin-back').disabled = front === false;
+      }
+      // FINISH NUMBERS: walls only. Tap one to put this part on it.
+      const nos = $('extfin-nos');
+      if (nos) {
+        nos.textContent = '';
+        const rows = picked.cat === 'wall' && nowNo(picked) ? numbersNow() : [];
+        nos.hidden = !rows.length;
+        $('extfin-nos-head').hidden = !rows.length;
+        rows.forEach(r => {
+          const b = button('', `fno${r.no === nowNo(picked) ? ' on' : ''}`, () => useNumber(r.no),
+            `FINISH ${r.no}: ${finishLabel(r.finish).toLowerCase()} ${r.colour}${all ? ' (every part on this one\'s number)' : ''}`);
+          b.dataset.finishNo = String(r.no);
+          const dot = document.createElement('span');
+          dot.className = 'fno-dot';
+          dot.style.background = r.colour;
+          const t = document.createElement('span');
+          t.textContent = `FINISH ${r.no}`;
+          const sub = document.createElement('small');
+          sub.textContent = finishLabel(r.finish);
+          b.append(dot, t, sub);
+          nos.appendChild(b);
+        });
       }
       // Materials: walls only.
       const mats = $('extfin-mats');
@@ -1574,7 +1676,9 @@
     saveMine, sendMine, drafter: () => drafterOf(lockedNow()),
     setAll: on => { all = !!on; byDeck = false; paint(); },
     setDeck: on => { byDeck = !!on; if (on) all = false; paint(); },
+    useNumber, numbers: () => numbersNow(),
     pieces: () => pieces.map(p => ({ id: p.id, cat: p.cat, name: p.name, faces: p.fids.length, finish: nowFinish(p), colour: nowColour(p),
+      ...(nowNo(p) ? { no: nowNo(p) } : {}),
       ...(p.deckId != null ? { deckId: p.deckId, deckNo: p.deckNo } : {}),
       ...(p.plane ? { layer: layerOf(p), lo: p.region.y0, hi: p.region.y1, t0: p.region.t0, t1: p.region.t1, floor: p.plane.floor, tlo: p.plane.tlo, thi: p.plane.thi } : {}) })),
     outline: () => (outlineCache ? outlineCache.segs.map(sg => sg.map(q => ({ x: q.x, y: q.y, z: q.z }))) : []),
