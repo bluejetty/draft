@@ -37,6 +37,10 @@ const MUTATIONS = [
     c => c.replace('.sort((p, q) => q.depth - p.depth);', '.sort((p, q) => p.depth - q.depth);')],
   ['a fixture hides nothing behind it', 'cut-view.js',
     c => c.replace('        } else { trace(profile.sil || []); ctx.fill(); }\n', '        }\n')],
+  ['a wall hides only along the line it was drawn on', 'cut-view.js',
+    c => c.replace('const levelWalls = wallFacesOn(fx.levelId);', "const levelWalls = walls.filter(w => w.levelId === fx.levelId && (w.view || 'plan') === 'plan');")],
+  ['a wall seen down its length hides nothing between its faces', 'cut-view.js',
+    c => c.replace('            ...[0, fr.len].map(a => ({ id: w.id, start: fr.at(a, lo), end: fr.at(a, hi) })),\n', '')],
   ['a cabinet run is one stretched door base', 'cut-view.js',
     c => c.replace('const n = tile ? Math.max(1, Math.round(runIn / tile)) : 1;', 'const n = 1;')],
 ];
@@ -179,6 +183,35 @@ check('but with no door wall the hall sees them',
   const spans = extra(KITCHEN, FACING).strokes.map(span).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   check('a 6\' run is three 24" bays 35 1/2" high, the fridge 36" x 66"', JSON.stringify(spans),
     JSON.stringify([[24, 35], [24, 35], [24, 35], [36, 66]]));
+}
+
+// ── A PANTRY IN A CLOSET ───────────────────────────────────────────────────
+// jb, 5 Dec 2026, TIMBER S2: "the shelf should be in the closet (and we
+// won't see it)". The closet's near wall is drawn on its inside face, its
+// 2x4 on the cut's side of the line, and the pantry's run ends on that line.
+{
+  const wall = (id, a, b, refLine) => ({ id, start: { x: a[0], y: 0, z: a[1] }, end: { x: b[0], y: 0, z: b[1] },
+    levelId: 3, view: 'plan', wallType: 'stud_2x4', baseHeight: 0, topHeight: 8, refLine });
+  const host = wall('host', [-14, -22], [-14, -26], 'center');
+  const pantry = fixture('pan', 'host', 'pantryshelf', 2, 4, 1, { side: -1 });
+  const CLOSET = cut({ x: -36, z: -32 }, { x: 3, z: -32 }, { x: 0, z: -1 });
+  const drawn = walls => extra({ ...SAVED, walls: SAVED.walls.filter(w => w.levelId !== 3).concat(walls), fixtures: [pantry] }, CLOSET).strokes.length > 0;
+  check('with no closet wall the pantry shows end-on', drawn([host]), true);
+  check('the closet wall drawn on its inside face hides the pantry', drawn([host, wall('closet', [-17, -26], [-14, -26], 'right')]), false);
+  // A closet side wall seen down its length, standing in front of the
+  // pantry's run (TIMBER S4, a corner cabinet's end showed through one).
+  // Its studs, x = -15.25 to -14.96, stand in front of the pantry's last 2".
+  // The strokes are clipped, not cut short: read the spans the section says it drew.
+  const across = walls => {
+    const env = H.buildEnv(win, { ...SAVED, walls: SAVED.walls.filter(w => w.levelId !== 3).concat(walls), fixtures: [pantry] });
+    const { ctx } = H.recordingCtx();
+    let said = [];
+    ctx.canvas = { setAttribute: (k, v) => { if (k === 'data-section-fixtures') said = JSON.parse(v); } };
+    CV.drawCutView(env, ctx, 2000, 1200, CLOSET, { pxPerFt: PX, extents: CV.cutViewExtents(env, CLOSET) });
+    return Math.round(said.flatMap(f => f.spans).reduce((n, [lo, hi]) => n + hi - lo, 0) * 12);
+  };
+  check('a wall seen end-on hides the 2" of the pantry behind it',
+    across([host]) - across([host, wall('side', [-15.25, -28], [-15.25, -31], 'left')]), 2);
 }
 
 console.log(`\n${ran - failed}/${ran} checks passed`);
