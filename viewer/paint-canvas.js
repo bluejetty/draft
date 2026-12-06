@@ -121,7 +121,8 @@
       const at = depth[y * W + x];
       return at <= iz || (1 / iz - 1 / at) < EDGE_SLACK_FT || ownsNear(x, y, e.id) || (e.id2 && ownsNear(x, y, e.id2));
     };
-    const thick = B.thick;
+    // TOM THOMSON's outlines are laid on thicker.
+    const thick = Math.max(1, Math.round(B.thick * (ST.inkThick || 1)));
     const RS = window.DraftRenderStyle;
     inked.forEach(e => {
       const P = e.P, Q = e.Q;
@@ -142,7 +143,7 @@
           const tx = Math.floor(P.x + dx * f), ty = Math.floor(P.y + dy * f);
           if (!seenAt(tx, ty, P.iz + (Q.iz - P.iz) * f, e)) continue;
           const along = Math.min(f * len, (1 - f) * len);
-          const half = (w / 2) * (taper > 0 ? 0.45 + 0.55 * Math.min(1, along / taper) : 1);
+          const half = (w / 2) * (ST.noTaper ? 1 : taper > 0 ? 0.45 + 0.55 * Math.min(1, along / taper) : 1);
           const cx = P.x + dx * f, cy = P.y + dy * f;
           for (let oy = -ri; oy <= ri; oy += 1) {
             for (let ox = -ri; ox <= ri; ox += 1) {
@@ -310,13 +311,19 @@
   function create(canvas) {
     const ctx = canvas.getContext('2d');
     let tris = null;   // [{ a, b, c, edges:[ab,bc,ca], n, twoSided, colour, mid }]
-    let image = null, depth = null, pix = null, owner = null;
-    let sunMap = null;   // REALISTIC's shadow map, made once per house
+    let image = null, depth = null, pix = null, owner = null, light = null;
+    let sunMap = null;   // REALISTIC's shadow map, made once per house (and sun)
+    // What the artist styles (paint-artist.js) need to know of each face,
+    // by its number: its own colour, its group, which way it faces, and
+    // (worked out each frame) the slant its engraved lines run at.
+    let info = [], angle = null;
 
     function setFaces(faces) {
       const M = window.DraftHouseMesh;
       tris = [];
       sunMap = null;
+      info = [null];
+      angle = new Float32Array(faces.length + 2);
       const late = [];   // glass: drawn after every solid, blended over it
       faces.forEach((f, fi) => {
         const n = M.normalOf(f.pts);
@@ -340,6 +347,7 @@
         const tex = f.tex && f.finish && WT && window.DraftFinishTexture
           ? { ...f.tex, finish: typeof f.finish === 'object' ? f.finish : WT.finishById(f.finish) } : null;
         const id = fi + 1;
+        info[id] = { colour: f.colour, group: f.group || '', kind: f.kind || '', glass: clear, n };
         M.triangulate(f.pts).forEach(([i, j, k]) => {
           const a = f.pts[i], b = f.pts[j], c = f.pts[k];
           (clear ? late : tris).push({
@@ -357,6 +365,7 @@
         image = ctx.createImageData(W, H);
         depth = new Float32Array(W * H);
         owner = new Int32Array(W * H);
+        light = new Uint8Array(W * H);
         pix = new Uint32Array(image.data.buffer);
       }
     }
@@ -382,13 +391,13 @@
       // goes behind every style but VAN GOGH and MONET, whose sky is part
       // of the painting. Without a choice (a sheet's picture) the style's
       // own, then the look's.
-      const own = ST && ST.brush;
+      const own = ST && (ST.brush || ST.ownSky);
       const [br, bg, bb] = hexRgb(own ? ST.background : look.backdrop ? look.background
         : ST && ST.background ? ST.background : look.background);
       // Little-endian RGBA packed into one 32-bit word.
       pix.fill(((255 << 24) | (bb << 16) | (bg << 8) | br) >>> 0);
       // REALISTIC: a sky, deep blue overhead to pale at the horizon.
-      if (ST && ST.sky && !look.backdrop) {
+      if (ST && ST.sky && (!look.backdrop || own)) {
         const [t0, t1] = ST.sky;
         for (let y = 0; y < H; y += 1) {
           const f = Math.pow(y / Math.max(1, H - 1), 0.8);
@@ -396,9 +405,17 @@
           pix.fill(w, y * W, (y + 1) * W);
         }
       }
-      if (ST && ST.shadows && look.shadows !== false && !sunMap && tris) sunMap = makeSunMap(tris, ST.sun ? unit(ST.sun) : LIGHT);
+      // One shadow map per house and sun: REALISTIC and HOPPER stand the
+      // sun in different places.
+      const sunKey = ST && ST.sun ? ST.sun.join(',') : '';
+      if (sunMap && sunMap.key !== sunKey) sunMap = null;
+      if (ST && ST.shadows && look.shadows !== false && !sunMap && tris) {
+        sunMap = makeSunMap(tris, ST.sun ? unit(ST.sun) : LIGHT);
+        if (sunMap) sunMap.key = sunKey;
+      }
       depth.fill(0);   // 1/z: 0 is infinitely far, bigger is nearer
       owner.fill(0);   // which face won the pixel (its number + 1)
+      if (ST && ST.filter) { light.fill(0); angle.fill(NaN); }
       if (!tris) { ctx.putImageData(image, 0, 0); return 0; }
 
       const view = window.DraftViewerCamera.basis(camera);
@@ -448,7 +465,10 @@
         const za = view.toCamera(whole.a).z, zb = view.toCamera(whole.b).z, zc = view.toCamera(whole.c).z;
         if (za < near && zb < near && zc < near) continue;
         const parts = za >= near && zb >= near && zc >= near ? [whole] : clipNear(whole, za, zb, zc, near * 1.001);
-        for (const t of parts) {
+        for (const t0 of parts) {
+        // A flat-colour artist (MONDRIAN, HOKUSAI ...) paints the windows as
+        // solid shapes of their own colour, not see-through.
+        const t = ST && ST.solidGlass && t0.clear ? { ...t0, clear: false, colour: ST.solidGlass } : t0;
         const A = proj(t.a), B = proj(t.b), C = proj(t.c);
         if (A.z < near * 0.999 || B.z < near * 0.999 || C.z < near * 0.999) continue;
         const area = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x);
@@ -529,6 +549,21 @@
         if (x0 > x1 || y0 > y1) continue;
         drawn += 1;
         const inv = 1 / area;
+        // The artist filters read the light on each pixel, and ESCHER the
+        // way the face runs on screen (along a wall, down a roof).
+        const lamB = Math.round(Math.min(1, kk) * 255);
+        if (ST && ST.filter && !inside && Number.isNaN(angle[t.id])) {
+          let u;
+          if (Math.abs(n.y) > 0.95) u = { x: 1, y: 0, z: 0 };
+          else if (Math.abs(n.y) < 0.3) u = { x: -n.z, y: 0, z: n.x };
+          else u = { x: n.x * n.y, y: -(n.x * n.x + n.z * n.z), z: n.z * n.y };
+          const ul = Math.hypot(u.x, u.y, u.z) || 1;
+          const m = t.mid, q0 = view.toCamera(m), q1 = view.toCamera({ x: m.x + u.x / ul, y: m.y + u.y / ul, z: m.z + u.z / ul });
+          if (q0.z > near && q1.z > near) {
+            angle[t.id] = Math.atan2(-(q1.y / q1.z - q0.y / q0.z), q1.x / q1.z - q0.x / q0.z);
+          }
+        }
+        const lit = !!(ST && ST.filter);
         // TEXTURED: feet along the wall and feet up at each corner, over z,
         // so the pattern stays put in perspective; and how many feet a pixel
         // covers (below, per pixel), so a far wall's joints fade instead of
@@ -596,10 +631,12 @@
                   // In a line style the pattern is only its joints, in light grey.
                   if (ST && ST.texture != null) q = q >= 1 ? 1 : 1 - (1 - q) * ST.texture;
                   depth[idx] = iz; owner[idx] = t.id;
+                  if (lit) light[idx] = lamB;
                   pix[idx] = perPixel ? colourAt(w0, w1, w2, iz, q)
                     : ((255 << 24) | (Math.min(255, b * q) << 16) | (Math.min(255, g * q) << 8) | Math.min(255, r * q)) >>> 0;
                 } else if (!t.clear) {
                   depth[idx] = iz; owner[idx] = t.id;
+                  if (lit) light[idx] = lamB;
                   pix[idx] = perPixel ? colourAt(w0, w1, w2, iz, 1) : word;
                 } else {
                   // SEE-THROUGH: half sky-blue glass over what is behind
@@ -665,7 +702,10 @@
         // (ambient occlusion from the depth of the picture).
         if (ST.ao) occlude(depth, pix, W, H, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
         // VAN GOGH, MONET: brushed over (paint-brush.js), then any ink.
-        if (ST.brush && !look.quick && window.DraftPaintBrush) window.DraftPaintBrush.paint(ST.brush, pix, W, H, owner, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
+        const sc = size ? Math.max(1, Math.min(W, H) / 700) : dpr;
+        if (ST.brush && !look.quick && window.DraftPaintBrush) window.DraftPaintBrush.paint(ST.brush, pix, W, H, owner, sc);
+        // The other artists (paint-artist.js): dots, blocks, prints, engraving.
+        if (ST.filter && window.DraftPaintArtist) window.DraftPaintArtist.paint(ST.filter, { pix, W, H, owner, depth, light, info, angle, s: sc, quick: !!look.quick });
         if (ST.edges) inkLines(ST, inked, { W, H, thick, depth, owner, pix, ownsNear, dpr: size ? Math.max(1, Math.min(W, H) / 700) : dpr });
         ctx.putImageData(image, 0, 0);
         return drawn;

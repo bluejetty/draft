@@ -112,6 +112,42 @@
       skyAngle(x, y) { return 0.25 * Math.sin(x * 0.05 + y * 0.03); },
       stars: false,
     },
+    // TOM THOMSON (jb, 6 Dec 2026: "maybe group of 7 ... Thom Thomson"):
+    // his oil sketches on board -- broad, flat, square-ended strokes laid
+    // straight, colours pushed strong and warm like the fall bush, the dark
+    // board showing between, a sky in bands of turquoise, cream and rose,
+    // and dark outlines round the shapes (paint-canvas.js inkLines).
+    thomson: {
+      spacing: 5.6, len: [8, 14], radius: 3.8, alpha: 1, segments: 1, keepSides: true, clip: 'face', smooth: true, flat: true,
+      under(r, g, b) { return [r * 0.28 + 44, g * 0.24 + 30, b * 0.22 + 26]; },
+      paint(r, g, b, j, lum, j2) {
+        // Strong colour: away from grey, and a few bold steps, not a smooth
+        // run; greens turn toward the gold and rust of the fall.
+        const l = (r + g + b) / 3;
+        let R = l + (r - l) * 1.9, G = l + (g - l) * 1.9, B = l + (b - l) * 1.9;
+        if (G > R && G > B) { R += (G - R) * 0.45; B -= 12; }
+        const step = v => Math.round(v / 38) * 38;
+        R = step(R) + 10; G = step(G) + 6; B = step(B);
+        R += (lum - 120) * 0.12; B -= (lum - 120) * 0.08;
+        const v = (j - 0.5) * 34, w = (j2 - 0.5) * 18;
+        return [R + v + w, G + v, B + v - w];
+      },
+      sky(x, y, W, H, j) {
+        // Bands across the sky, wavering a little.
+        const t = y / H + 0.04 * Math.sin(x / (W * 0.11));
+        const bands = [
+          [[40, 88, 140], [58, 112, 160], [34, 70, 120]],
+          [[86, 160, 172], [112, 182, 184], [70, 140, 160]],
+          [[232, 220, 184], [246, 232, 196], [222, 200, 168]],
+          [[224, 158, 128], [236, 182, 140], [200, 128, 120]],
+          [[112, 170, 184], [150, 196, 196], [96, 150, 172]],
+        ];
+        const b = bands[Math.min(bands.length - 1, Math.max(0, Math.floor(t * 1.6 * bands.length)))];
+        return b[Math.floor(j * b.length) % b.length];
+      },
+      skyAngle(x, y, W) { return 0.12 * Math.sin(x / (W * 0.09) + y * 0.01); },
+      stars: false,
+    },
   };
 
   // Paints `pix` (the picture, W x H, little-endian RGBA words) over in
@@ -209,7 +245,9 @@
             const py = by + dy;
             if (py < 0 || py >= H) continue;
             for (let dx = -ri; dx <= ri; dx += 1) {
-              if (dx * dx + dy * dy > r * r) continue;
+              // TOM THOMSON's brush is flat and square-ended: a stamp as wide
+              // as the brush across the stroke, only a little along it.
+              if (P.flat ? Math.abs(dx * ux + dy * uy) > r * 0.55 || Math.abs(dx * nx + dy * ny) > r : dx * dx + dy * dy > r * r) continue;
               const px = bx + dx;
               if (px < 0 || px >= W) continue;
               const idx = py * W + px;

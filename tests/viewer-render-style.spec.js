@@ -19,6 +19,14 @@ async function open(p, painter = 'plain') {
   return errors;
 }
 
+// Picks a style: an artist's button is under ARTIST, so point at ARTIST
+// first to open its list (jb, 6 Dec 2026).
+async function pick(p, st) {
+  const b = p.locator(`[data-style="${st}"]`);
+  if (!(await b.isVisible())) await p.hover('#style-artist');
+  await b.click();
+}
+
 const frame = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 // Counts of pixels on the plain canvas: near white, near black, coloured.
@@ -101,7 +109,7 @@ const sky = p => p.evaluate(() => {
 test('VAN GOGH, MONET, WHITE MODEL and REALISTIC each paint the house, plain painter', async ({ page: p }) => {
   const errors = await open(p, 'auto');
   for (const st of ['vangogh', 'monet', 'model', 'real', 'cartoon']) {
-    await p.click(`[data-style="${st}"]`);
+    await pick(p, st);
     await p.evaluate(() => { DraftViewer.state.lastAsk = 0; DraftViewer.redraw(); });
     await frame(p);
     expect(await p.evaluate(() => document.body.dataset.painter)).toBe('plain');
@@ -134,7 +142,7 @@ test('REALISTIC casts the sun\'s shadows: the same picture is darker with them t
 
 test('a brush style draws without the brush while the house turns, and paints when it stops', async ({ page: p }) => {
   await open(p);
-  await p.click('[data-style="vangogh"]');
+  await pick(p, 'vangogh');
   const r = await p.evaluate(async () => {
     const V = DraftViewer;
     const wait = ms => new Promise(res => setTimeout(res, ms));
@@ -203,5 +211,44 @@ test('SCENE leaves out all below grade and stops the turn a foot over the grass;
   const w = await turnUnder();
   expect(w.pitch).toBe(-60);
   expect(await p.evaluate(() => DraftViewer.state.shown.some(f => f.kind === 'dirt'))).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+// ARTIST (jb, 6 Dec 2026: "put a rendering style as 'ARTIST' and then when
+// they scroll over they can pick Van Gough, Monet... lets get some other
+// distinctive artist styles in there"): one entry, its painters under it.
+test('ARTIST opens on hover or a tap and holds the painters, each its own picture', async ({ page: p }) => {
+  const errors = await open(p, 'auto');
+  const menu = p.locator('#artist-menu');
+  await expect(menu).toBeHidden();
+  await expect(p.locator('#style-group > [data-style="vangogh"]')).toHaveCount(0);
+  // A tap (no hover, as on an iPad) opens and closes it.
+  await p.mouse.move(5, 5);
+  await p.evaluate(() => document.getElementById('style-artist').click());
+  await expect(menu).toBeVisible();
+  await p.evaluate(() => document.getElementById('style-artist').click());
+  await expect(menu).toBeHidden();
+  const ids = await p.evaluate(() => [...document.querySelectorAll('#artist-menu [data-style]')].map(b => b.dataset.style));
+  expect(ids).toEqual(['vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher']);
+  const seen = new Map();
+  for (const st of ids) {
+    await pick(p, st);
+    await p.evaluate(() => { DraftViewer.state.lastAsk = 0; DraftViewer.redraw(); });
+    await frame(p);
+    expect(await p.evaluate(() => document.body.dataset.painter)).toBe('plain');
+    await expect(p.locator('#style-artist')).toHaveClass(/lit/);
+    const label = await p.evaluate(s => DraftRenderStyle.STYLES[s].label, st);
+    await expect(p.locator('#artist-pick')).toHaveText(label);
+    const t = await tally(p);
+    if (st === 'mondrian') expect(t.black).toBeGreaterThan(0.004);           // heavy black rules
+    if (st === 'escher') expect(t.colour).toBeLessThan(0.01);                // black and white
+    if (st === 'lichtenstein') expect(t.colour).toBeGreaterThan(0.05);       // primaries and dots
+    seen.set(st, await p.evaluate(() => document.getElementById('plain').toDataURL()));
+  }
+  expect(new Set(seen.values()).size).toBe(ids.length);
+  // Back to a plain style: ARTIST goes dark again.
+  await pick(p, 'colour');
+  await expect(p.locator('#style-artist')).not.toHaveClass(/lit/);
+  await expect(p.locator('#artist-pick')).toHaveText('');
   expect(errors).toEqual([]);
 });

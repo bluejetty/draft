@@ -1113,11 +1113,33 @@
       const q = new URLSearchParams(location.search).get('style');
       // A sheet's picture (EMBED) keeps COLOUR unless the sheet asks.
       LOOK.style = RS.STYLES[q] ? q : EMBED ? 'colour' : RS.read();
-      const showStyle = () => document.querySelectorAll('[data-style]').forEach(b => b.classList.toggle('lit', b.dataset.style === LOOK.style));
+      // ARTIST (jb, 6 Dec 2026) is lit, with the artist's name on it,
+      // whenever one of its painters is the style.
+      const artistWrap = $('artist-wrap'), artistBtn = $('style-artist');
+      const showStyle = () => {
+        document.querySelectorAll('[data-style]').forEach(b => b.classList.toggle('lit', b.dataset.style === LOOK.style));
+        if (artistBtn) {
+          const st = RS.of(LOOK.style);
+          artistBtn.classList.toggle('lit', !!st.artist);
+          $('artist-pick').textContent = st.artist ? st.label : '';
+        }
+      };
       showStyle();
+      // A tap opens or closes the list (an iPad has no hover); a tap
+      // anywhere else closes it.
+      const openArtist = on => {
+        if (!artistWrap) return;
+        artistWrap.classList.toggle('open', on);
+        artistBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
+      };
+      if (artistBtn) {
+        artistBtn.addEventListener('click', e => { e.stopPropagation(); openArtist(!artistWrap.classList.contains('open')); });
+        document.addEventListener('pointerdown', e => { if (!artistWrap.contains(e.target)) openArtist(false); });
+      }
       document.querySelectorAll('[data-style]').forEach(b => b.addEventListener('click', () => {
         LOOK.style = b.dataset.style;
         RS.write(LOOK.style);
+        openArtist(false);
         showStyle();
         choosePainter();
         showPainterChips();
