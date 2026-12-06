@@ -55,7 +55,11 @@
     deck: [176, 150, 116],
     // A window well's granular rock fill (jb, 2 Dec 2026).
     gravel: [158, 156, 148],
-    ground: [139, 156, 104],
+    // The grass: the fresh green of SCENE's near ground (backdrop.js
+    // GRASS_NEAR, jb 6 Dec 2026: "make the grass that same green as you have
+    // in the background ... closer to the front, a bit darker green"), set a
+    // little brighter here since a level face is shaded to about 0.89.
+    ground: [94, 148, 70],
     // The dirt under the grass (jb, 29 Nov 2026: "about 3 feet of brown dirt
     // under the grass layer"), its sides wearing the soil hatch.
     dirt: [176, 132, 90],

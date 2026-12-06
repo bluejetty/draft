@@ -241,7 +241,7 @@
       renderer.setSize(w, h, false);
       const RS = window.DraftRenderStyle;
       const ST = RS && look.style && look.style !== 'colour' && RS.STYLES[look.style] ? RS.STYLES[look.style] : null;
-      renderer.setClearColor(new THREE.Color(ST && ST.background ? ST.background : look.background));
+      renderer.setClearColor(new THREE.Color(look.backdrop || !(ST && ST.background) ? look.background : ST.background));
       ambient.intensity = look.ambient;
       sun.intensity = 1 - look.ambient;
       bounce.intensity = BOUNCE * (1 - look.ambient);

@@ -86,6 +86,9 @@
         --ink-quiet: #34506f;
       }
       #visits:not(:empty) ~ #help { bottom: 28px; }
+      /* On a dark BACKGROUND (backdrop.js) the help line turns light. */
+      body[data-backdrop="black"] #help, body[data-backdrop="slate"] #help,
+      body[data-backdrop="black"] #visits, body[data-backdrop="slate"] #visits { color: #e6ebf1; }
       /* While walking (walk.js) the thumb pad has that corner. */
       body[data-walking="1"] #visits { display: none; }
       .panel {
@@ -404,6 +407,18 @@
          as before. */
       .grp { display: contents; }
       .grp > .gl { display: none; }
+      /* ARTIST: its painters drop down under it when pointed at, or tapped
+         open (.open) where there is no hover. */
+      #artist-wrap { position: relative; display: inline-flex; }
+      #artist-pick:not(:empty)::before { content: '\00a0\00b7\00a0'; }
+      #artist-menu {
+        display: none; position: absolute; top: 100%; left: 0; z-index: 30;
+        flex-direction: column; gap: 3px; padding: 5px; min-width: 100%;
+        background: #12304f; border: 1px solid rgba(255,255,255,0.25); border-radius: 4px;
+      }
+      #artist-menu button { white-space: nowrap; text-align: left; }
+      #artist-wrap.open #artist-menu { display: flex; }
+      @media (hover: hover) { #artist-wrap:hover #artist-menu { display: flex; } }
       /* A WIDE SCREEN -- a desktop, an iPad on its side (jb, 28 Nov 2026:
          "the viewport could be square in middle and then have side bars where
          the commands are listed") -- puts the picture in the middle and the
@@ -437,6 +452,9 @@
           border-bottom: 1px solid rgba(255,255,255,0.18); padding-bottom: 3px;
         }
         body:not([data-embed="1"]) #tools button { font-size: 15px; padding: 4px 10px; }
+        body:not([data-embed="1"]) #artist-wrap { flex: 1 1 100%; flex-direction: column; align-items: stretch; }
+        body:not([data-embed="1"]) #style-artist { align-self: flex-start; }
+        body:not([data-embed="1"]) #artist-menu { position: static; flex-direction: row; flex-wrap: wrap; margin-top: 4px; box-sizing: border-box; min-width: 0; max-width: 100%; }
         body:not([data-embed="1"]) #pad-tab { flex: 1 1 100%; }
         body:not([data-embed="1"]) #cut-at { flex: 1 1 100%; width: auto; }
         /* The LENS slider runs the bar's width, WIDE and TELE at its ends. */
@@ -600,10 +618,35 @@
         <button type="button" data-style="colour" class="lit" title="Finish colours and shading, as built">COLOUR</button>
         <button type="button" data-style="lines" title="A clean line drawing: white faces, black lines, hidden lines left out">BLACK LINES</button>
         <button type="button" data-style="freehand" title="Drawn by hand, like an illustrator's sketch (uses the plain painter)">FREEHAND</button>
-        <button type="button" data-style="vangogh" title="Painted in thick swirling brush strokes, bold colour (uses the plain painter)">VAN GOGH</button>
-        <button type="button" data-style="monet" title="Painted in soft dabs of light colour, no lines (uses the plain painter)">MONET</button>
         <button type="button" data-style="model" title="A white plastic model, like a 3D print: no outlines, siding and shingles in relief (uses the plain painter)">WHITE MODEL</button>
         <button type="button" data-style="real" title="The house's own finishes in sunlight: cast shadows, soft corner shading, a sky (uses the plain painter)">REALISTIC</button>
+        <button type="button" data-style="cartoon" title="Comic book: brighter colours in flat tones, smooth black inking (uses the plain painter)">CARTOON</button>
+        <!-- ARTIST (jb, 6 Dec 2026: "put a rendering style as 'ARTIST' and
+             then when they scroll over they can pick Van Gough, Monet..."):
+             opens on hover, or on a tap where there is no hover (iPad). -->
+        <span id="artist-wrap">
+          <button type="button" id="style-artist" aria-haspopup="true" aria-expanded="false" title="Painted in the manner of an artist: point at it to pick one (uses the plain painter)">ARTIST<span id="artist-pick"></span></button>
+          <span id="artist-menu" role="menu" aria-label="Artist">
+            <button type="button" role="menuitem" data-style="vangogh" title="Thick swirling brush strokes, bold colour">VAN GOGH</button>
+            <button type="button" role="menuitem" data-style="monet" title="Soft dabs of light colour, no lines">MONET</button>
+            <button type="button" role="menuitem" data-style="thomson" title="Tom Thomson (Group of Seven): broad flat strokes, strong fall colours, dark outlines">TOM THOMSON</button>
+            <button type="button" role="menuitem" data-style="seurat" title="Small dots of pure colour that mix in the eye">SEURAT</button>
+            <button type="button" role="menuitem" data-style="mondrian" title="Flat blocks of white, red, yellow and blue ruled in heavy black">MONDRIAN</button>
+            <button type="button" role="menuitem" data-style="hokusai" title="A Japanese woodblock print: a few flat inks, Prussian-blue lines, a shaded sky">HOKUSAI</button>
+            <button type="button" role="menuitem" data-style="hopper" title="Edward Hopper: hard low sunlight, long shadows, quiet flat colour">HOPPER</button>
+            <button type="button" role="menuitem" data-style="lichtenstein" title="Pop art: flat primary colours, shade in comic dots, heavy black lines">LICHTENSTEIN</button>
+            <button type="button" role="menuitem" data-style="escher" title="M. C. Escher: a black-and-white engraving, shade cut in fine lines">ESCHER</button>
+          </span>
+        </span>
+      </span>
+      <!-- BACKGROUND (backdrop.js, jb 6 Dec 2026): what is behind the house. -->
+      <span class="grp" role="group" aria-label="Background" id="backdrop-group">
+        <span class="gl">BACKGROUND</span>
+        <button type="button" data-backdrop="scene" title="Grass, a blue sky with clouds, trees along the horizon">SCENE</button>
+        <button type="button" data-backdrop="black" title="Black">BLACK</button>
+        <button type="button" data-backdrop="slate" title="Slate grey">SLATE</button>
+        <button type="button" data-backdrop="lightgrey" title="Light grey">LIGHT GREY</button>
+        <button type="button" data-backdrop="white" class="lit" title="White">WHITE</button>
       </span>
       <!-- THE LENS (lens.js, jb 29 Nov 2026): how wide the camera sees. -->
       <span class="chips" role="group" aria-label="Lens" id="lens-group">
@@ -1053,7 +1096,9 @@
     <script src="print-model.js"></script>
     <script src="viewer-camera.js"></script>
     <script src="render-style.js"></script>
+    <script src="backdrop.js"></script>
     <script src="paint-brush.js"></script>
+    <script src="paint-artist.js"></script>
     <script src="paint-canvas.js"></script>
     <script src="paint-webgl.js"></script>
     <script src="mirror-view.js"></script>

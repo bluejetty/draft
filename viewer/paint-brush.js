@@ -47,9 +47,12 @@
   }
 
   // ── THE TWO PAINTERS' HABITS ─────────────────────────────────────────
+  // Stroke sizes: jb, 6 Dec 2026, after a tight version: "somewhere in
+  // between about 60% to the left side" -- 60% of the way from the tight
+  // strokes back to the first, bigger ones.
   const STYLE = {
     vangogh: {
-      spacing: 3.2, len: [8, 15], radius: 1.9, alpha: 1, segments: 3, keepSides: true,
+      spacing: 2.9, len: [6.8, 13], radius: 1.7, alpha: 1, segments: 3, keepSides: true, clip: 'face', smooth: true,
       under(r, g, b) { return [r * 0.42 + 18, g * 0.42 + 26, b * 0.42 + 58]; },
       paint(r, g, b, j, lum) {
         // Bolder: away from grey, a little more contrast, and a touch
@@ -61,7 +64,7 @@
         R = m + (R - m) * c; G = m + (G - m) * c; B = m + (B - m) * c;
         const warm = (lum - 128) / 128;
         R += warm * 14; G += warm * 6; B -= warm * 14;
-        const v = (j - 0.5) * 34;
+        const v = (j - 0.5) * 30;
         return [R + v, G + v, B + v * 0.8];
       },
       sky(x, y, W, H, j) {
@@ -89,7 +92,7 @@
       stars: true,
     },
     monet: {
-      spacing: 3.4, len: [5, 10], radius: 3.1, alpha: 0.7, segments: 1, keepSides: false, skyStays: true, smooth: true,
+      spacing: 2.9, len: [4.2, 8.4], radius: 2.6, alpha: 0.72, segments: 1, keepSides: false, skyStays: true, smooth: true, clip: 'house',
       under(r, g, b) { return [r * 0.8 + 45, g * 0.8 + 45, b * 0.8 + 44]; },
       paint(r, g, b, j, lum, j2, j3) {
         // Lighter, every dab a little off in hue; violet in the shadows
@@ -97,7 +100,7 @@
         let R = r * 0.86 + 34, G = g * 0.86 + 33, B = b * 0.86 + 32;
         if (lum < 120) { const k = (120 - lum) / 120; R += 10 * k; G -= 6 * k; B += 26 * k; }
         else { const k = (lum - 120) / 135; R += 14 * k; G += 8 * k; B -= 10 * k; }
-        return [R + (j - 0.5) * 26, G + (j2 - 0.5) * 22, B + (j3 - 0.5) * 26];
+        return [R + (j - 0.5) * 23, G + (j2 - 0.5) * 20, B + (j3 - 0.5) * 23];
       },
       sky(x, y, W, H, j) {
         const t = y / H;
@@ -107,6 +110,42 @@
         return palette[Math.floor(j * palette.length) % palette.length];
       },
       skyAngle(x, y) { return 0.25 * Math.sin(x * 0.05 + y * 0.03); },
+      stars: false,
+    },
+    // TOM THOMSON (jb, 6 Dec 2026: "maybe group of 7 ... Thom Thomson"):
+    // his oil sketches on board -- broad, flat, square-ended strokes laid
+    // straight, colours pushed strong and warm like the fall bush, the dark
+    // board showing between, a sky in bands of turquoise, cream and rose,
+    // and dark outlines round the shapes (paint-canvas.js inkLines).
+    thomson: {
+      spacing: 5.6, len: [8, 14], radius: 3.8, alpha: 1, segments: 1, keepSides: true, clip: 'face', smooth: true, flat: true,
+      under(r, g, b) { return [r * 0.28 + 44, g * 0.24 + 30, b * 0.22 + 26]; },
+      paint(r, g, b, j, lum, j2) {
+        // Strong colour: away from grey, and a few bold steps, not a smooth
+        // run; greens turn toward the gold and rust of the fall.
+        const l = (r + g + b) / 3;
+        let R = l + (r - l) * 1.9, G = l + (g - l) * 1.9, B = l + (b - l) * 1.9;
+        if (G > R && G > B) { R += (G - R) * 0.45; B -= 12; }
+        const step = v => Math.round(v / 38) * 38;
+        R = step(R) + 10; G = step(G) + 6; B = step(B);
+        R += (lum - 120) * 0.12; B -= (lum - 120) * 0.08;
+        const v = (j - 0.5) * 34, w = (j2 - 0.5) * 18;
+        return [R + v + w, G + v, B + v - w];
+      },
+      sky(x, y, W, H, j) {
+        // Bands across the sky, wavering a little.
+        const t = y / H + 0.04 * Math.sin(x / (W * 0.11));
+        const bands = [
+          [[40, 88, 140], [58, 112, 160], [34, 70, 120]],
+          [[86, 160, 172], [112, 182, 184], [70, 140, 160]],
+          [[232, 220, 184], [246, 232, 196], [222, 200, 168]],
+          [[224, 158, 128], [236, 182, 140], [200, 128, 120]],
+          [[112, 170, 184], [150, 196, 196], [96, 150, 172]],
+        ];
+        const b = bands[Math.min(bands.length - 1, Math.max(0, Math.floor(t * 1.6 * bands.length)))];
+        return b[Math.floor(j * b.length) % b.length];
+      },
+      skyAngle(x, y, W) { return 0.12 * Math.sin(x / (W * 0.09) + y * 0.01); },
       stars: false,
     },
   };
@@ -159,7 +198,7 @@
         if (P.smooth) {
           // MONET takes the colour of the patch, not of one pixel, so the
           // siding's laps and other fine lines melt into the paint.
-          const d = Math.max(1, Math.round(r0 * 1.5));
+          const d = Math.max(1, Math.round(r0));
           cr = 0; cg = 0; cb = 0; let n = 0;
           for (let qy = -1; qy <= 1; qy += 1) {
             for (let qx = -1; qx <= 1; qx += 1) {
@@ -206,13 +245,23 @@
             const py = by + dy;
             if (py < 0 || py >= H) continue;
             for (let dx = -ri; dx <= ri; dx += 1) {
-              if (dx * dx + dy * dy > r * r) continue;
+              // TOM THOMSON's brush is flat and square-ended: a stamp as wide
+              // as the brush across the stroke, only a little along it.
+              if (P.flat ? Math.abs(dx * ux + dy * uy) > r * 0.55 || Math.abs(dx * nx + dy * ny) > r : dx * dx + dy * dy > r * r) continue;
               const px = bx + dx;
               if (px < 0 || px >= W) continue;
               const idx = py * W + px;
               // VAN GOGH keeps the house and the sky apart, so the house's
               // shape still reads under the paint.
               if (P.keepSides && (!!owner[idx]) !== house) continue;
+              // TIGHTER (jb, 6 Dec 2026: "tighten the monet and vangough
+              // patterns so they look a bit more realistic"): a stroke on
+              // the house stays on its own face, so every window, board and
+              // roof edge stays where it is.
+              if (P.clip === 'face' && house && owner[idx] !== id) continue;
+              // MONET's dabs may run from one face onto the next, softening
+              // the house's own edges, but never out into the sky.
+              if (P.clip === 'house' && house && !owner[idx]) continue;
               // MONET's sky dabs stay off the house; the house's spill
               // softly over its edges.
               if (P.skyStays && !house && owner[idx]) continue;
