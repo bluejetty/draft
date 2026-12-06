@@ -5231,6 +5231,32 @@ if (!window.DraftCutView) {
     ctx.lineWidth = 1;
     ctx.setLineDash([]);
     profile.balusters.forEach(b => box(uOf(b), b.sizeIn / 24, b.bottomFt, b.topFt));
+    // GLASS PANELS (jb, 5 Dec 2026): each sheet's outline, not filled -- the
+    // house behind shows through -- and the drafter's two short glint
+    // strokes across its upper corner.
+    (profile.panels || []).forEach(panel => {
+      const e = panel.edge || [];
+      if (e.length < 2) return;
+      ctx.beginPath();
+      e.forEach((p, i) => { const x = X(uOf(p)), y = Y(p.bottomFt); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+      e.slice().reverse().forEach(p => ctx.lineTo(X(uOf(p)), Y(p.topFt)));
+      ctx.closePath();
+      ctx.stroke();
+      const a = e[0], z = e[e.length - 1];
+      const wide = Math.abs(X(uOf(z)) - X(uOf(a)));
+      const high = Math.abs(Y(a.bottomFt) - Y(a.topFt));
+      if (wide < 10 || high < 10) return;
+      const sgn = X(uOf(z)) >= X(uOf(a)) ? 1 : -1;
+      const x0 = X(uOf(a)), y0 = Y(a.topFt);
+      const k = Math.min(wide, high);
+      // Two parallel strokes, rising away from the panel's first edge.
+      [0.35, 0.55].forEach(d => {
+        ctx.beginPath();
+        ctx.moveTo(x0 + sgn * k * 0.12, y0 + k * d);
+        ctx.lineTo(x0 + sgn * k * (d - 0.05), y0 + k * 0.17);
+        ctx.stroke();
+      });
+    });
     const railDeep = (s.kind === 'handrail' ? s.handrailIn : s.railTIn) / 12;
     band(profile.bottomRail, s.railTIn / 12);
     band(profile.topRail, railDeep);
@@ -5289,6 +5315,14 @@ if (!window.DraftCutView) {
           // A post or baluster the line passes through.
           [...profile.posts, ...profile.balusters].filter(p => Math.abs(p.t - t) <= p.sizeIn / 24)
             .forEach(p => cutBox(p.sizeIn / 24, p.bottomFt, p.topFt));
+          // A GLASS PANEL the line passes through: the thin sheet, cut.
+          (profile.panels || []).filter(panel => t >= panel.t0 && t <= panel.t1).forEach(panel => {
+            const e = panel.edge;
+            let lo = e[0], hi = e[e.length - 1];
+            for (let i = 0; i + 1 < e.length; i += 1) if (t >= e[i].t && t <= e[i + 1].t) { lo = e[i]; hi = e[i + 1]; break; }
+            const k = hi.t > lo.t ? (t - lo.t) / (hi.t - lo.t) : 0;
+            cutBox(Math.max(panel.thickIn, 0.75) / 24, lo.bottomFt + (hi.bottomFt - lo.bottomFt) * k, lo.topFt + (hi.topFt - lo.topFt) * k);
+          });
           says.push({ id: railing.id, cut: true, u: Number(u.toFixed(3)), top: topFt != null ? Number(topFt.toFixed(4)) : null });
           return;
         }
@@ -12703,7 +12737,7 @@ if (!window.DraftCutView) {
       railingItems.push({ depth: Math.max(a.d, b.d), go: () => paintRailing(ctx, X, Y, pxPerFt, rp, p => proj(p).u, C, INK) });
       railingSays.push({ id: rp.railing.id, lo: Number(Math.min(a.u, b.u).toFixed(3)), hi: Number(Math.max(a.u, b.u).toFixed(3)),
         top: Number(Math.max(...rp.profile.topRail.map(p => p.ft)).toFixed(4)),
-        posts: rp.profile.posts.length, balusters: rp.profile.balusters.length });
+        posts: rp.profile.posts.length, balusters: rp.profile.balusters.length, panels: (rp.profile.panels || []).length });
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-railings', JSON.stringify(railingSays));
     // ── THE PONY WALLS (jb, 2 Dec 2026), each sorted at its nearer end as

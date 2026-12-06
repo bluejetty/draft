@@ -1633,7 +1633,7 @@
       if (deckSet.has(floor)) {
         const spec = G.deckSpec(floor);
         const top = storey.floorTop - spec.dropFt;
-        prism(ring, top - spec.thickFt, top, 'deck', COLOURS.deck, faces);
+        deckPrism(floor, ring, top - spec.thickFt, top, faces);
         counts.decks += 1;
         counts.floors += 1;
         return;
@@ -1954,7 +1954,8 @@
       try { builds = CV.deckStairBuilds(env, stack); } catch (e) { builds = []; }
       builds.forEach(build => {
         const n0 = faces.length;
-        try { buildDeckStair(build, faces); } catch (e) { faces.length = n0; return; }
+        const deck = (env.floors ? env.floors() || [] : []).find(f => f && String(f.id) === String(build.stair.deckId)) || null;
+        try { buildDeckStair(build, faces, deck); } catch (e) { faces.length = n0; return; }
         if (faces.length > n0) { counts.deckStairs += 1; mark(n0, `L${build.stair.levelId}`); }
       });
     }
@@ -1970,7 +1971,8 @@
       builds.forEach(build => {
         const n0 = faces.length;
         try {
-          build.solids.forEach(sol => prism(sol.ring.map(p => ({ x: p.x, z: p.z })), sol.y0, sol.y1, 'stringer', COLOURS.deck, faces));
+          const side = deckSideRgb(build.deck);
+          build.solids.forEach(sol => prism(sol.ring.map(p => ({ x: p.x, z: p.z })), sol.y0, sol.y1, 'stringer', side, faces));
         } catch (e) { faces.length = n0; return; }
         if (faces.length > n0) { counts.deckSkirts = (counts.deckSkirts || 0) + 1; mark(n0, `L${build.deck.levelId}`); }
       });
@@ -2898,16 +2900,63 @@
     return Number.isFinite(best) && best <= 0.5 ? best : 0;
   }
 
+  // ── WHAT A DECK WEARS (jb, 5 Dec 2026) ─────────────────────────────────
+  // "the side surfaces of a ext deck and also the walking surface changeable
+  // color/surface" (deck-finishes.js). The walking surface on the deck's top
+  // (boards shown where it is laid in boards), the sides on its rim; the
+  // underside stays the framing's wood. Untouched, a deck is the wood it was.
+  function deckTopRgb(deck) {
+    const DF = window.DraftDeckFinishes;
+    return DF && deck ? hexRgb(DF.topOf(deck).colour) : COLOURS.deck;
+  }
+  function deckSideRgb(deck) {
+    const DF = window.DraftDeckFinishes;
+    return DF && deck ? hexRgb(DF.sideOf(deck).colour) : COLOURS.deck;
+  }
+  // DECK BOARDS as a texture: the gaps between, laid along the deck's
+  // longest edge.
+  const DECK_BOARDS = Object.freeze({ id: 'deck_boards', name: 'DECK BOARDS', pattern: 'deckboards',
+    params: Object.freeze([{ key: 'boardIn', in: 5.5 }, { key: 'gapIn', in: 0.25 }]) });
+  function deckPrism(floor, ring, bottom, top, out) {
+    const n0 = out.length;
+    prism(ring, bottom, top, 'deck', COLOURS.deck, out);
+    const DF = window.DraftDeckFinishes;
+    if (!DF || out.length === n0) return;
+    const wear = DF.topOf(floor);
+    const topFace = out[n0];
+    topFace.colour = hexRgb(wear.colour);
+    topFace.deckTop = true;
+    if (wear.boards) {
+      let k = 0, best = -1;
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length];
+        const l = Math.hypot(q.x - p.x, q.z - p.z);
+        if (l > best) { best = l; k = i; }
+      });
+      const o = ring[k], q = ring[(k + 1) % ring.length];
+      const len = Math.hypot(q.x - o.x, q.z - o.z) || 1;
+      const ax = { x: (q.x - o.x) / len, z: (q.z - o.z) / len };
+      topFace.finish = DECK_BOARDS;
+      topFace.tex = { ax, ay: { x: -ax.z, z: ax.x }, ox: o.x, oz: o.z };
+    }
+    const side = hexRgb(DF.sideOf(floor).colour);
+    for (let i = n0 + 2; i < out.length; i += 1) { out[i].colour = side; out[i].deckSide = true; }
+  }
+
   // A DECK STAIR's solids as faces (deck-stairs.js solids): boxes stood up
   // as prisms, each stringer's (u, y) saw-tooth across its 1 1/2".
   const DECK_STAIR_KIND = { tread: 'stair', nose: 'stair', riser: 'riser', backer: 'riser', pad: 'slab', stringer: 'stringer' };
-  function buildDeckStair({ stair, solids }, out) {
+  function buildDeckStair({ stair, solids }, out, deck = null) {
     const DS = window.DraftDeckStairs;
     const F = DS.frame(stair);
     const at3 = (u, v, y) => { const p = F.at(u, v); return { x: p.x, y, z: p.z }; };
+    // The treads in the deck's walking surface, the stringers and risers in
+    // its sides (jb, 5 Dec 2026).
+    const topRgb = deckTopRgb(deck), sideRgb = deckSideRgb(deck);
     solids.forEach(sol => {
       const kind = DECK_STAIR_KIND[sol.part] || 'stair';
-      const colour = sol.part === 'pad' ? COLOURS.slab : COLOURS.deck;
+      const colour = sol.part === 'pad' ? COLOURS.slab
+        : (sol.part === 'tread' || sol.part === 'nose') ? topRgb : sideRgb;
       if (sol.type === 'box') prism(sol.ring.map(p => ({ x: p.x, z: p.z })), sol.y0, sol.y1, kind, colour, out);
       else extrudeProfile(sol.prof, at3, sol.v0, sol.v1, kind, colour, out);
     });
@@ -3257,7 +3306,9 @@
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       if (!(len > 0.05)) return;
       const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len }, n = { x: -u.z, z: u.x };
-      const colour = s.style === 'metal' ? COLOURS.railMetal : COLOURS.railWood;
+      // ITS COLOUR (jb, 5 Dec 2026): the one picked, else the style's own
+      // (a GLASS railing's frame is black aluminium, railings.js spec).
+      const colour = s.color ? hexRgb(s.color) : (s.style === 'metal' ? COLOURS.railMetal : COLOURS.railWood);
       const at = (t, v, y) => ({ x: a.x + u.x * t + n.x * v, y, z: a.z + u.z * t + n.z * v });
       const n0 = out.length;
       // A RAIL: its line's points as the top, its depth under them.
@@ -3279,6 +3330,18 @@
       };
       profile.posts.forEach(p => upright(p, p.shape === 'round', p.sizeIn, 12));
       if (!PRINT) profile.balusters.forEach(p => upright(p, p.shape === 'round', p.sizeIn, 6));
+      // GLASS PANELS (jb, 5 Dec 2026: "just replace the bullasters with the
+      // glass panels"): one clear sheet between each pair of posts, the
+      // windows' sky-blue glass, seen from both sides. A print stands it as
+      // a thin solid in the railing's colour, which a printer can make.
+      (profile.panels || []).forEach(panel => {
+        const e = panel.edge || [];
+        if (e.length < 2) return;
+        const prof = [...e.map(p => [p.t, p.bottomFt]), ...e.slice().reverse().map(p => [p.t, p.topFt])];
+        if (PRINT) { extrudeProfile(prof, at, -panel.thickIn / 24, panel.thickIn / 24, 'railing', colour, out); return; }
+        const pts = prof.map(([t, y]) => at(t, 0, y));
+        out.push({ pts, kind: 'glass', colour: COLOURS.glass, twoSided: true, railGlass: true });
+      });
       for (let i = n0; i < out.length; i += 1) out[i].groupHint = `L${railing.levelId}`;
       if (out.length > n0) counts.railings += 1;
     });
