@@ -102,7 +102,8 @@ test('a click on the dormer\'s triangle picks its gable wall; a finish chosen is
   await page.mouse.click(...await toPage(page, f, dg.mid, dg.base + 0.8));
   await expect(page.locator('#dormer-props')).toBeVisible();
   await expect(page.locator('#wall-props')).toBeHidden();
-  await expect(page.locator('#dormer-finish')).toHaveValue('siding_h');
+  // SAME AS THE WALL UNDER IT until it is given a FINISH number of its own.
+  await expect(page.locator('#dormer-finish')).toHaveValue('');
   await page.locator('#dormer-finish').selectOption('shake');
   await expect.poll(async () => (await stored(page)).finish).toBe('shake');
   await page.reload();
@@ -111,7 +112,7 @@ test('a click on the dormer\'s triangle picks its gable wall; a finish chosen is
   expect(await page.evaluate(() => window.__extFinishDormers()[0].finish)).toBe('shake');
   // Back to the wall's own finish, and the dormer carries no key of its own.
   await page.mouse.click(...await toPage(page, f, dg.mid, dg.base + 0.8));
-  await page.locator('#dormer-finish').selectOption('siding_h');
+  await page.locator('#dormer-finish').selectOption('');
   await expect.poll(async () => 'finish' in (await stored(page))).toBe(false);
 });
 

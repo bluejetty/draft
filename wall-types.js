@@ -659,8 +659,10 @@ if (!window.DraftWallTypes) {
       const band = bands[i];
       const span = bandRange(band, lines);
       if (span && elev >= span.lo && elev < span.hi) {
+        // A NUMBERED BAND (finish-list.js) wears its own row's colour, which
+        // may be the finish's own -- never the wall's by accident.
         return Object.freeze({ id: band.finishId, band,
-          color: band.color || wall?.finishColor || null });
+          color: band.color || (band.finishNo ? null : wall?.finishColor) || null });
       }
     }
     return Object.freeze({ id: wall?.finish || DEFAULT_FINISH_ID, band: null,
@@ -697,7 +699,13 @@ if (!window.DraftWallTypes) {
     if (!id) return wall;
     const out = { ...wall, finish: id, finishBands: [], finishSpecials: [], cladSide: side };
     delete out.finishColor;
+    delete out.finishNo;
     delete out.heelFinish;
+    // ITS OWN COLOUR AND NUMBER (finish-list.js, 6 Dec 2026), when it has them.
+    const colour = wall.sideColors && wall.sideColors[side];
+    if (typeof colour === 'string' && colour) out.finishColor = colour;
+    const no = wall.sideFinishNos && wall.sideFinishNos[side];
+    if (no) out.finishNo = no;
     return out;
   };
 

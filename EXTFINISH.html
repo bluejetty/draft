@@ -35,6 +35,7 @@
 <script src="./formatters.js"></script>
 <script src="./finish-patterns.js"></script>
 <script src="./finish-settings-panel.js"></script>
+<script src="./finish-list.js"></script>
 <!-- THE ROOF'S HATCHES, beside the wall's. cut-view reaches for both off
      `window` when finishes are asked for and warns rather than throwing when
      either is missing -- which is a page that draws every roof plain with one
@@ -255,6 +256,23 @@
      them hidden. .stage[hidden] two hundred lines up is the same guard for the
      same reason. */
   .prop[hidden], .tick[hidden], .band-edit[hidden] { display: none; }
+  /* THE NUMBERED FINISHES (jb, 6 Dec 2026): FINISH 1..10, each set to a
+     library finish and its colour. Change a row, every area on it follows. */
+  .flist { display: flex; flex-direction: column; gap: 3px; }
+  .frow { display: grid; grid-template-columns: 56px 1fr 22px; align-items: center; gap: 4px; }
+  .frow .fname { font-size: 10px; letter-spacing: .06em; color: var(--ink-primary); white-space: nowrap; }
+  .frow .fname .fcount { color: var(--ink-quiet); margin-left: 2px; }
+  .frow[data-spare="true"] .fname { color: var(--ink-quiet); }
+  .frow[data-lit="true"] .fname { color: var(--accent-mark); }
+  .frow select {
+    appearance: none; background: var(--surface-chip); color: var(--ink-primary);
+    border: 1px solid var(--edge-panel); font: inherit; font-size: 11px; padding: 3px 4px; width: 100%; min-width: 0;
+  }
+  .frow input[type="color"] {
+    appearance: none; background: var(--surface-chip); border: 1px solid var(--edge-panel);
+    width: 22px; height: 22px; padding: 1px; cursor: pointer;
+  }
+  .frow input[type="color"]:disabled { opacity: .3; cursor: default; }
   #status {
     flex: none; padding: 5px 12px; font-size: 11px; letter-spacing: .05em;
     color: var(--ink-quiet); min-height: 22px;
@@ -310,6 +328,15 @@
           <button type="button" id="ef-undo" class="btn" disabled title="Undo the last change (Ctrl+Z)">UNDO</button>
           <button type="button" id="ef-redo" class="btn" disabled title="Redo (Ctrl+Y)">REDO</button>
         </div>
+        <!-- THE NUMBERED FINISHES (jb, 6 Dec 2026): "a list ... in 2 columns
+             with the FINISH NAME and then a 2nd column would be which FINISH
+             (from the library) they choose to use for that numbered 'finish
+             type'". Areas are given a number below; change the row here and
+             every area on it follows (finish-list.js). -->
+        <p class="rail-title">Finishes</p>
+        <div class="flist" id="finish-rows"></div>
+        <button type="button" class="btn" id="finish-add" title="One more FINISH number">+ ADD</button>
+        <p class="empty" id="finish-list-note">Change a row and every area on that number changes with it.</p>
         <p class="rail-title">Wall finish</p>
         <p class="empty" id="pick-note">Click a wall on the elevation.</p>
         <!-- A DORMER'S GABLE WALL (Movie, 18 Oct: "'gable wall in the
@@ -366,11 +393,8 @@
             <label for="base-finish">Whole wall</label>
             <select id="base-finish"></select>
           </div>
-          <div class="prop" style="margin-top:8px">
-            <label for="base-color">Colour</label>
-            <input type="color" id="base-color" value="#ffffff">
-            <p class="empty">Stored for the 3D window, drawn by nothing yet.</p>
-          </div>
+          <p class="empty" id="base-colour-note" style="margin-top:4px">Its colour is the
+            colour of its FINISH number, in the list above.</p>
           <p class="empty" id="fdn-note" hidden>The exposed concrete wears one
             finish, grade to the top of the pour. Bands are not drawn on it.</p>
           <div id="band-area">
@@ -764,17 +788,132 @@
         ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
       // ── THE RAILS ─────────────────────────────────────────────────────
-      const finishOptions = () => WT.EXTERIOR_FINISHES
-        .map(f => `<option value="${f.id}">${f.label}</option>`).join('');
-      document.getElementById('base-finish').innerHTML = finishOptions();
-      document.getElementById('band-finish').innerHTML = finishOptions();
-      document.getElementById('dormer-finish').innerHTML = finishOptions();
-      document.getElementById('gable-finish').innerHTML =
-        '<option value="">Same as the wall</option>' + finishOptions();
-      document.getElementById('heel-finish').innerHTML =
-        '<option value="">Same as the wall</option>' + finishOptions();
-      document.getElementById('side-finish').innerHTML =
-        '<option value="">Same as the wall</option>' + finishOptions();
+      // ── THE NUMBERED FINISHES (jb, 6 Dec 2026) ───────────────────────
+      //
+      // Every area here is given a FINISH NUMBER, not a material: the
+      // pickers list the numbers in use ("FINISH 3 · Brick") and, under NEW
+      // NUMBER, the library, where a pick takes the first spare number set
+      // to that finish -- a piece that should change on its own later.
+      // The rows themselves are changed in the list at the top of the rail.
+      const FL = window.DraftFinishList;
+      // The plan walls the elevations show from outside: a wall with no
+      // finish of its own is an area too (it wears the default), the rest of
+      // the house's walls are inside and are not (rebuild fills it).
+      let exteriorIds = new Set();
+      const flOpts = () => ({ exterior: exteriorIds });
+      const listRows = () => (drawing && Array.isArray(drawing.finishList) ? drawing.finishList : FL.normalize([]));
+      const rowByNo = no => listRows().find(r => r.no === no) || null;
+      const numberOptions = ({ same = null, extra = '' } = {}) => {
+        const set = listRows().filter(r => r.finish);
+        return (same ? `<option value="">${same}</option>` : '')
+          + set.map(r => `<option value="no:${r.no}">${escapeHtml(FL.rowText(r))}</option>`).join('')
+          + '<optgroup label="New number">'
+          + WT.EXTERIOR_FINISHES.map(f => `<option value="${f.id}">+ ${escapeHtml(f.label)}</option>`).join('')
+          + extra + '</optgroup>';
+      };
+      const fillSelect = (id, opts) => {
+        const sel = document.getElementById(id);
+        const keep = sel.value;
+        sel.innerHTML = numberOptions(opts);
+        if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+      };
+      const fillNumberSelects = () => {
+        fillSelect('base-finish');
+        fillSelect('band-finish');
+        fillSelect('dormer-finish', { same: 'Same as the wall under it' });
+        fillSelect('gable-finish', { same: 'Same as the wall' });
+        fillSelect('heel-finish', { same: 'Same as the wall' });
+        fillSelect('side-finish', { same: 'Same as the wall' });
+      };
+      // A picker's value as { finish, color, no }: `no:3` is that row; a
+      // library id takes a NEW number for it.
+      const resolvePick = value => {
+        if (!value || !drawing) return null;
+        const m = /^no:(\d+)$/.exec(value);
+        const row = m ? rowByNo(Number(m[1])) : FL.newRow(drawing, value, flOpts());
+        return row && row.finish ? { finish: row.finish, color: row.color || null, no: row.no } : null;
+      };
+      const valueOfNo = no => (no ? `no:${no}` : '');
+
+      // THE LIST ITSELF: FINISH n | the library finish | its colour. The
+      // numbers the picked area wears are lit.
+      const litNos = () => {
+        const out = new Set();
+        const add = n => { if (n) out.add(n); };
+        const wall = storedWall();
+        if (wall) {
+          add(wall.finishNo);
+          (wall.finishBands || []).forEach(b => add(b.finishNo));
+          (wall.finishSpecials || []).forEach(sp => add(sp.finishNo));
+        }
+        const g = storedGableWall(); if (g) add(g.gableFinishNo);
+        const h = storedHeelWall(); if (h) add(h.heelFinishNo);
+        const sf = storedSide(); if (sf) add(sf.wall.sideFinishNos && sf.wall.sideFinishNos[sf.side]);
+        const d = storedDormer(); if (d) add(d.gable.finishNo);
+        return out;
+      };
+      const paintFinishList = () => {
+        const box = document.getElementById('finish-rows');
+        if (!box) return;
+        const counts = drawing ? FL.counts(drawing, flOpts()) : new Map();
+        const lit = litNos();
+        box.innerHTML = listRows().map(r => {
+          const n = counts.get(r.no) || 0;
+          const opts = (r.finish ? '' : '<option value="" selected>\u2014 spare \u2014</option>')
+            + WT.EXTERIOR_FINISHES.map(f => `<option value="${f.id}"${f.id === r.finish ? ' selected' : ''}>${
+              escapeHtml(f.label)}</option>`).join('');
+          const colour = r.color || (r.finish ? FL.naturalColour(r.finish) : '#ffffff');
+          return `<div class="frow" data-no="${r.no}" data-spare="${!r.finish}" data-lit="${lit.has(r.no)}"
+            title="${n} area${n === 1 ? '' : 's'} on FINISH ${r.no}">
+            <span class="fname">FINISH ${r.no}${n ? `<span class="fcount">\u00b7${n}</span>` : ''}</span>
+            <select data-row-finish="${r.no}" aria-label="FINISH ${r.no}">${opts}</select>
+            <input type="color" data-row-colour="${r.no}" value="${colour}"${r.finish ? '' : ' disabled'}
+              aria-label="FINISH ${r.no} colour" title="FINISH ${r.no} colour${r.color ? '' : ' (the finish\u2019s own)'}"></div>`;
+        }).join('');
+      };
+      // A ROW CHANGED: every area on it was rewritten (finish-list.js
+      // setRow); the drawing is re-read through the normaliser like any edit.
+      const afterListChange = message => {
+        drawing.walls = FORMAT.walls(drawing.walls, new Set(levels.map(l => l.id)), {
+          wallTypes: WT.WALL_TYPES,
+          legacyWallTypes: WT.LEGACY_WALL_TYPES,
+          finishIds: WT.EXTERIOR_FINISHES.map(f => f.id),
+          legacyFinishes: WT.LEGACY_FINISH_IDS,
+          finishAnchors: WT.FINISH_ANCHORS,
+          defaultWallTopFt: 8,
+        });
+        drawing.roofs = FORMAT.roofs(drawing.roofs, new Set(levels.map(l => l.id)), {
+          roofingIds: RT.ROOFING_TYPES.map(r => r.id),
+          cornerStyles: PROFILES.GABLE_CORNER_STYLES,
+        });
+        FL.sync(drawing, { ...flOpts(), create: true });
+        env = null;
+        rebuild();
+        paintProps();
+        save();
+        if (message) say(message);
+      };
+      document.getElementById('finish-rows').addEventListener('change', event => {
+        const t = event.target;
+        if (!drawing || !t || !t.dataset) return;
+        if (t.dataset.rowFinish) {
+          const no = Number(t.dataset.rowFinish);
+          if (!t.value) return;
+          const n = FL.setRow(drawing, no, { finish: t.value }, flOpts());
+          afterListChange(`FINISH ${no} is ${FL.finishLabel(t.value)} now${n ? ` \u2014 ${n} area${n === 1 ? '' : 's'} changed with it` : ''}.`);
+        } else if (t.dataset.rowColour) {
+          const no = Number(t.dataset.rowColour);
+          const n = FL.setRow(drawing, no, { color: t.value }, flOpts());
+          afterListChange(`FINISH ${no}'s colour changed${n ? ` on ${n} area${n === 1 ? '' : 's'}` : ''}.`);
+        }
+      });
+      document.getElementById('finish-add').addEventListener('click', () => {
+        if (!drawing) return;
+        const row = FL.addRow(drawing, flOpts());
+        paintProps();
+        save();
+        if (row) say(`FINISH ${row.no} added \u2014 pick a finish for it.`);
+      });
 
       const elevList = document.getElementById('elev-list');
       const paintElevList = () => {
@@ -1166,6 +1305,8 @@
       const ft = value => `${Number(value).toFixed(Number.isInteger(value) ? 0 : 2)}\u2032`;
 
       const paintProps = () => {
+        fillNumberSelects();
+        paintFinishList();
         const wall = storedWall();
         const dormer = storedDormer();
         document.getElementById('wall-props').hidden = !wall;
@@ -1179,21 +1320,22 @@
         document.getElementById('pick-note').hidden = !!wall || !!dormer || !!gableWall || !!heelWall || !!sideFace;
         if (sideFace) {
           const own = WT.sideFinishOf(sideFace.wall, sideFace.side);
-          document.getElementById('side-finish').value = own || '';
+          document.getElementById('side-finish').value = own
+            ? valueOfNo(sideFace.wall.sideFinishNos && sideFace.wall.sideFinishNos[sideFace.side]) : '';
           const under = WT.finishById(sideFace.wall.finish || WT.DEFAULT_FINISH_ID).label;
           document.getElementById('side-note').textContent = own
             ? 'Its own finish, over the whole face.'
             : `Wears the wall\u2019s finish (${under} and its bands) until you pick one.`;
         }
         if (heelWall) {
-          document.getElementById('heel-finish').value = heelWall.heelFinish || '';
+          document.getElementById('heel-finish').value = heelWall.heelFinish ? valueOfNo(heelWall.heelFinishNo) : '';
           const under = WT.finishById(heelWall.finish || WT.DEFAULT_FINISH_ID).label;
           document.getElementById('heel-note').textContent = heelWall.heelFinish
             ? 'Its own finish, from the ceiling line up to the soffit.'
             : `Carries the wall up (${under} and its bands) until you pick one.`;
         }
         if (gableWall) {
-          document.getElementById('gable-finish').value = gableWall.gableFinish || '';
+          document.getElementById('gable-finish').value = gableWall.gableFinish ? valueOfNo(gableWall.gableFinishNo) : '';
           const under = WT.finishById(gableWall.finish || WT.DEFAULT_FINISH_ID).label;
           document.getElementById('gable-note').textContent = gableWall.gableFinish
             ? 'Its own finish, separate from the wall\u2019s bands.'
@@ -1201,7 +1343,7 @@
         }
         if (dormer) {
           const under = dormerUnder();
-          document.getElementById('dormer-finish').value = dormer.gable.finish || under || WT.DEFAULT_FINISH_ID;
+          document.getElementById('dormer-finish').value = dormer.gable.finish ? valueOfNo(dormer.gable.finishNo) : '';
           document.getElementById('dormer-note').textContent = dormer.gable.finish
             ? 'Its own finish.' : 'The same as the wall under it until you pick one.';
         }
@@ -1224,8 +1366,7 @@
         const onFoundation = (wall.view || 'plan') === 'foundation';
         document.getElementById('band-area').hidden = onFoundation;
         document.getElementById('fdn-note').hidden = !onFoundation;
-        document.getElementById('base-finish').value = wall.finish || WT.DEFAULT_FINISH_ID;
-        document.getElementById('base-color').value = wall.finishColor || '#ffffff';
+        document.getElementById('base-finish').value = valueOfNo(wall.finishNo);
         // THE TO BOX'S SPINNER STOPS AT THE WALL'S HEIGHT (sill to head).
         {
           const lines = pickedLines();
@@ -1239,7 +1380,8 @@
         if (bandPicked !== null && bandPicked >= bands.length) bandPicked = null;
         const list = document.getElementById('band-list');
         list.innerHTML = bands.length ? bands.map((band, i) => {
-          const label = WT.finishById(band.finishId).label;
+          const label = band.finishNo ? FL.rowText({ no: band.finishNo, finish: band.finishId })
+            : WT.finishById(band.finishId).label;
           const span = band.toTop ? `${escapeHtml(band.lowFt)}&prime;&ndash;top`
             : `${escapeHtml(band.lowFt)}&ndash;${escapeHtml(band.highFt)}&prime;`;
           return `<div class="band" data-open="${i === bandPicked}">
@@ -1456,6 +1598,8 @@
           finishAnchors: WT.FINISH_ANCHORS,
           defaultWallTopFt: 8,
         });
+        // EVERY AREA ON A NUMBER that says what it wears (finish-list.js).
+        FL.sync(drawing, { ...flOpts(), create: true });
         env = null;
         rebuild();
         paintProps();
@@ -1465,15 +1609,23 @@
       document.getElementById('gable-finish').addEventListener('change', event => {
         const wall = storedGableWall();
         if (!wall) return;
-        writeWall({ gableFinish: event.target.value || null }, wall);
+        const p = resolvePick(event.target.value);
+        writeWall({ gableFinish: p ? p.finish : null, gableFinishNo: p ? p.no : null,
+          gableColor: p ? p.color : null }, wall);
       });
       document.getElementById('side-finish').addEventListener('change', event => {
         const sideFace = storedSide();
         if (!sideFace) return;
-        const sides = { ...(sideFace.wall.sideFinishes || {}) };
-        if (event.target.value) sides[sideFace.side] = event.target.value;
-        else delete sides[sideFace.side];
-        writeWall({ sideFinishes: Object.keys(sides).length ? sides : null }, sideFace.wall);
+        const p = resolvePick(event.target.value);
+        const side = sideFace.side;
+        const put = (key, value) => {
+          const map = { ...(sideFace.wall[key] || {}) };
+          if (value == null) delete map[side]; else map[side] = value;
+          return Object.keys(map).length ? map : null;
+        };
+        writeWall({ sideFinishes: put('sideFinishes', p ? p.finish : null),
+          sideFinishNos: put('sideFinishNos', p ? p.no : null),
+          sideColors: put('sideColors', p ? p.color : null) }, sideFace.wall);
       });
       document.getElementById('side-wall').addEventListener('click', () => {
         const sideFace = storedSide();
@@ -1485,7 +1637,9 @@
       document.getElementById('heel-finish').addEventListener('change', event => {
         const wall = storedHeelWall();
         if (!wall) return;
-        writeWall({ heelFinish: event.target.value || null }, wall);
+        const p = resolvePick(event.target.value);
+        writeWall({ heelFinish: p ? p.finish : null, heelFinishNo: p ? p.no : null,
+          heelColor: p ? p.color : null }, wall);
       });
       document.getElementById('heel-wall').addEventListener('click', () => {
         const wall = storedHeelWall();
@@ -1504,23 +1658,25 @@
       document.getElementById('dormer-finish').addEventListener('change', event => {
         const dormer = storedDormer();
         if (!dormer) return;
-        const value = event.target.value;
-        if (value === (dormerUnder() || WT.DEFAULT_FINISH_ID)) delete dormer.gable.finish;
-        else dormer.gable.finish = value;
+        const p = resolvePick(event.target.value);
+        if (!p) { delete dormer.gable.finish; delete dormer.gable.finishNo; }
+        else { dormer.gable.finish = p.finish; dormer.gable.finishNo = p.no; }
         drawing.roofs = FORMAT.roofs(drawing.roofs, new Set(levels.map(l => l.id)), {
           roofingIds: RT.ROOFING_TYPES.map(r => r.id),
           cornerStyles: PROFILES.GABLE_CORNER_STYLES,
         });
+        FL.sync(drawing, { ...flOpts(), create: true });
         env = null;
         rebuild();
         paintProps();
         save();
       });
-      document.getElementById('base-finish').addEventListener('change', event =>
-        writeWall({ finish: event.target.value === WT.DEFAULT_FINISH_ID
-          ? null : event.target.value }));
-      document.getElementById('base-color').addEventListener('change', event =>
-        writeWall({ finishColor: event.target.value }));
+      document.getElementById('base-finish').addEventListener('change', event => {
+        const p = resolvePick(event.target.value);
+        if (!p) return;
+        writeWall({ finish: p.finish === WT.DEFAULT_FINISH_ID ? null : p.finish,
+          finishNo: p.no, finishColor: p.color });
+      });
       document.getElementById('band-add').addEventListener('click', () => {
         const wall = storedWall();
         if (!wall) return;
@@ -1540,8 +1696,10 @@
           return;
         }
         const toTop = Number.isFinite(room) && highFt >= room - 0.01;
+        const p = resolvePick(document.getElementById('band-finish').value);
+        if (!p) return;
         bands.push({
-          finishId: document.getElementById('band-finish').value,
+          finishId: p.finish, finishNo: p.no, ...(p.color ? { color: p.color } : {}),
           lowFt,
           ...(toTop ? { toTop: true } : { highFt }),
         });
@@ -1563,7 +1721,8 @@
       // release is one step, from where the drag began.
       const editSnap = () => JSON.stringify({ walls: drawing?.walls || [], roofs: drawing?.roofs || [],
         floors: drawing?.floors || [], railings: drawing?.railings || [],
-        finishSettings: drawing?.finishSettings || null });
+        finishSettings: drawing?.finishSettings || null,
+        finishList: drawing?.finishList || null });
       const history = { undo: [], redo: [], last: null };
       const syncUndo = () => {
         const u = document.getElementById('ef-undo'), r = document.getElementById('ef-redo');
@@ -1590,6 +1749,7 @@
         // NULL, NOT DELETED: save() reads null as "write it off the drawing",
         // so undoing the first thickness change clears it from the store too.
         drawing.finishSettings = was.finishSettings;
+        if (Array.isArray(was.finishList)) drawing.finishList = was.finishList;
         history.last = text;
         env = null;
         rebuild();
@@ -1630,7 +1790,9 @@
             ...(Array.isArray(drawing.floors) ? { floors: drawing.floors } : {}),
             ...(Array.isArray(drawing.railings) ? { railings: drawing.railings } : {}),
             // Each finish's thickness and texture (jb, 27 Nov 2026).
-            ...(drawing.finishSettings ? { finishSettings: drawing.finishSettings } : {}) };
+            ...(drawing.finishSettings ? { finishSettings: drawing.finishSettings } : {}),
+            // The numbered FINISH rows (jb, 6 Dec 2026, finish-list.js).
+            ...(Array.isArray(drawing.finishList) ? { finishList: drawing.finishList } : {}) };
           if (drawing.finishSettings === null) delete merged.finishSettings;
           const file = new File([JSON.stringify(merged)], 'drawing.json',
             { type: 'application/json' });
@@ -2215,8 +2377,24 @@
       const SNAP_PX = 8;
       const specialFinishSel = document.getElementById('special-finish');
       // (The fascia-only boards, wood and fibre cement, are not wall shapes.)
-      specialFinishSel.innerHTML = WT.FASCIA_FINISHES.filter(f => !f.painted || f.id === WT.DEFAULT_FASCIA_FINISH_ID)
-        .map(f => `<option value="${f.id}">${f.label}</option>`).join('');
+      // NUMBERED like every other area; PFM (a shape's own extra, off the
+      // wall library) stays one of a kind under NEW NUMBER.
+      const specialExtra = () => WT.FASCIA_FINISHES.filter(f => f.id === WT.DEFAULT_FASCIA_FINISH_ID
+        && !WT.EXTERIOR_FINISHES.some(e => e.id === f.id))
+        .map(f => `<option value="${f.id}">${escapeHtml(f.label)} (one of a kind)</option>`).join('');
+      const fillSpecialSelect = () => {
+        const keep = specialFinishSel.value;
+        specialFinishSel.innerHTML = numberOptions({ extra: specialExtra() });
+        if ([...specialFinishSel.options].some(o => o.value === keep)) specialFinishSel.value = keep;
+      };
+      fillSpecialSelect();
+      // The picker's value as a shape's finish fields.
+      const specialPick = value => {
+        if (!WT.EXTERIOR_FINISHES.some(f => f.id === value) && !/^no:/.test(value)) return { finishId: value };
+        const p = resolvePick(value);
+        return p ? { finishId: p.finish, finishNo: p.no, ...(p.color ? { color: p.color } : {}) } : null;
+      };
+      const specialValue = sp => (sp.finishNo ? valueOfNo(sp.finishNo) : sp.finishId);
       const specialsOf = wall => (Array.isArray(wall?.finishSpecials) ? wall.finishSpecials : []);
       const wallLenOf = wall => Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
       // THE WALL'S OWN FACE on this elevation: where its start and end land,
@@ -2349,6 +2527,7 @@
       });
       const ft2 = v => `${Number(v.toFixed(2))}'`;
       function paintSpecials() {
+        fillSpecialSelect();
         const wall = storedWall();
         const area = document.getElementById('special-area');
         if (!wall || (wall.view || 'plan') === 'foundation') { area.hidden = true; return; }
@@ -2359,7 +2538,7 @@
           const b = boxOfPts(sp.pts);
           return `<div class="band-row${sp.id === specialPicked ? ' on' : ''}" data-special="${escapeHtml(sp.id)}"
             style="cursor:pointer; ${sp.id === specialPicked ? 'outline:1px solid var(--accent-mark);' : ''}">
-            <span>SPECIAL ${escapeHtml(finishLabel(sp.finishId))} ${ft2(b.s1 - b.s0)} &times; ${ft2(b.h1 - b.h0)}</span>
+            <span>SPECIAL ${escapeHtml(sp.finishNo ? FL.rowText({ no: sp.finishNo, finish: sp.finishId }) : finishLabel(sp.finishId))} ${ft2(b.s1 - b.s0)} &times; ${ft2(b.h1 - b.h0)}</span>
             <button class="drop" data-drop-special="${escapeHtml(sp.id)}" title="Remove this special">&times;</button></div>`;
         }).join('') : '<p class="empty">No special shapes on this wall.</p>';
         const sp = pickedSpecial();
@@ -2367,7 +2546,7 @@
         document.getElementById('special-rect').textContent = specialMode === 'rect' ? 'Click to place… (Esc stops)' : '+ Special rectangle';
         document.getElementById('special-draw').textContent = specialMode === 'shape' ? 'Click the corners… (Esc stops)' : '+ Special shape';
         if (sp) {
-          specialFinishSel.value = sp.finishId;
+          specialFinishSel.value = specialValue(sp);
           const b = boxOfPts(sp.pts);
           document.getElementById('special-w').value = Number((b.s1 - b.s0).toFixed(3));
           document.getElementById('special-h').value = Number((b.h1 - b.h0).toFixed(3));
@@ -2424,7 +2603,15 @@
         const wall = storedWall();
         const sp = pickedSpecial();
         if (!wall || !sp) return;
-        writeSpecials(wall, specialsOf(wall).map(x => (x.id === sp.id ? { ...x, finishId: specialFinishSel.value } : x)));
+        const pick = specialPick(specialFinishSel.value);
+        if (!pick) return;
+        writeSpecials(wall, specialsOf(wall).map(x => {
+          if (x.id !== sp.id) return x;
+          const out = { ...x, ...pick };
+          if (!pick.finishNo) delete out.finishNo;
+          if (!pick.color) delete out.color;
+          return out;
+        }));
       });
       // W x H ON A PICKED ONE stretches it from its bottom-left corner.
       ['special-w', 'special-h'].forEach(id => document.getElementById(id).addEventListener('change', () => {
@@ -2458,7 +2645,9 @@
         const wall = storedWall();
         if (!wall) return;
         const id = newSpecialId(wall);
-        const list = specialsOf(wall).concat([{ id, finishId: specialFinishSel.value,
+        const pick = specialPick(specialFinishSel.value);
+        if (!pick) return;
+        const list = specialsOf(wall).concat([{ id, ...pick,
           pts: pts.map(q => ({ s: Number(q.s.toFixed(4)), h: Number(q.h.toFixed(4)) })) }]);
         specialMode = null;
         specialDraft = [];
@@ -2466,7 +2655,7 @@
         canvas.style.cursor = '';
         specialPicked = id;
         writeSpecials(wall, list);
-        say(`SPECIAL ${finishLabel(specialFinishSel.value)} placed.`);
+        say(`SPECIAL ${finishLabel(pick.finishId)} placed.`);
       };
       const canvasXY = canvasPoint;
       // THE OVERLAY: what is being drawn, and the picked one's mark.
@@ -2612,6 +2801,15 @@
       const rebuild = () => {
         env = window.DraftCutViewEnv.buildCutViewEnv(drawing, levels);
         cuts = standardCuts();
+        // THE WALLS SEEN FROM OUTSIDE, off all four elevations at once.
+        exteriorIds = new Set();
+        try {
+          const stack = CV.sectionLevelStack(env);
+          if (stack) cuts.forEach(cut => {
+            const { faces } = CV.elevationFaces(env, cut, stack, CV.cutAxis(cut));
+            faces.forEach(f => { if (f.wall) exteriorIds.add(String(f.wall.id)); });
+          });
+        } catch (error) { console.warn('ext-finish: could not list the outside walls', error); }
         if (!cuts.some(cut => cut.id === currentElev)) currentElev = cuts[0]?.id || 'E1';
         paintElevList();
         paintElevation();
@@ -2686,6 +2884,15 @@
         }),
       };
       rebuild();
+      // NUMBERED ON OPENING (jb, 6 Dec 2026: "yes do that as best you can"):
+      // a house drawn before the list gets one number for each finish and
+      // colour it wears, the most used first, and looks no different. Kept
+      // in memory until the first change saves it.
+      FL.sync(drawing, { ...flOpts(), create: true });
+      paintProps();
+      // Read by the specs: the rows, and each area's number and finish.
+      window.__extFinishList = () => ({ rows: listRows().map(r => ({ ...r })),
+        areas: FL.areas(drawing, flOpts()).map(a => ({ kind: a.kind, key: a.key, no: a.no, finish: a.finish, color: a.color })) });
       history.last = editSnap();
       document.getElementById('ef-undo').addEventListener('click', undoStep);
       document.getElementById('ef-redo').addEventListener('click', redoStep);
