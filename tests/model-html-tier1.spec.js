@@ -618,6 +618,8 @@ test.describe('MODEL.html tier 1', () => {
       './deck-stairs.js',
       // DECK SKIRT's runs and numbers (jb, 2 Dec 2026), deck-skirt.js.
       './deck-skirt.js',
+      // DECK FINISHES (jb, 5 Dec 2026): walking surface, sides, rail colours.
+      './deck-finishes.js',
       // WINDOW WELL's record and numbers (jb, 2 Dec 2026), window-wells.js.
       './window-wells.js',
       // A STAIR BY HAND (Movie, 25 Oct): the downward record for a press, an

@@ -26,6 +26,13 @@
 //   style  'wood'     a deck's: 1 1/2" square balusters, 2x4 rails, 4x4 posts
 //          'metal'    inside the house: 1" round black balusters, flat
 //                     2" x 3/4" rails, 2 1/2" square steel posts
+//   infill 'balusters' (the default, not stored) or 'glass' (jb, 5 Dec 2026:
+//          "a 'glass' panel (instead of bullusters)" -- "keep bottom rail top
+//          rail and posts just replace the bullasters with the glass
+//          panels"): one clear panel between each pair of posts
+//   color  '#rrggbb', the posts' and rails' (and balusters') paint; unset is
+//          the style's own (deck wood, black steel), or black aluminium on a
+//          GLASS railing. Shows in 3D; the elevations are ink.
 //
 // HEIGHTS are measured up from what the railing stands on: the deck or the
 // floor, or -- beside a stair -- the line of its nosings. The TOP RAIL's top
@@ -43,6 +50,13 @@ if (!window.DraftRailings) {
   const KINDS = Object.freeze(['guard', 'handrail']);
   const STYLES = Object.freeze(['wood', 'metal']);
   const SHAPES = Object.freeze(['square', 'round']);
+  const INFILLS = Object.freeze(['balusters', 'glass']);
+  // A GLASS railing's frame unless a colour is picked: black aluminium.
+  const GLASS_FRAME_COLOUR = '#2b2d30';
+  // THE GLASS: 3/8" tempered, set 1" off each post's face, from the top of
+  // the bottom rail to the underside of the top rail.
+  const GLASS = Object.freeze({ thickIn: 0.375, postGapIn: 1 });
+  const hexColour = v => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : null);
 
   // EVERY NUMBER IN ONE TABLE, so jb's tweaks are one edit. Inches unless
   // the name says feet.
@@ -97,6 +111,8 @@ if (!window.DraftRailings) {
     FIELDS.forEach(key => { const v = within(key, r[key]); if (v != null) out[key] = v; });
     if (SHAPES.includes(r.postShape)) out.postShape = r.postShape;
     if (SHAPES.includes(r.balusterShape)) out.balusterShape = r.balusterShape;
+    out.infill = r.infill === 'glass' ? 'glass' : 'balusters';
+    out.color = hexColour(r.color) || (out.infill === 'glass' ? GLASS_FRAME_COLOUR : null);
     // The bottom rail always sits under the top one, with room for a baluster.
     out.bottomRailIn = Math.min(out.bottomRailIn, Math.max(1, out.stairHeightIn - out.railTIn - 6));
     return out;
@@ -219,6 +235,26 @@ if (!window.DraftRailings) {
     return out;
   };
 
+  // ── THE GLASS PANELS ───────────────────────────────────────────────────
+  // One per clear span -- post face to post face, or a run's end to its
+  // first post where there is no post at the end -- each GLASS.postGapIn
+  // short of the faces. [t0, t1] along the run.
+  const panelSpans = (r, posts) => {
+    const s = spec(r);
+    const len = lengthOf(r);
+    if (s.kind !== 'guard' || s.infill !== 'glass' || !(len > 0)) return [];
+    const half = s.postIn / 24, gap = GLASS.postGapIn / 12;
+    const sorted = (posts || []).slice().sort((p, q) => p - q);
+    const spans = [];
+    let from = 0, fromPost = false;
+    sorted.forEach(t => {
+      spans.push([from + (fromPost ? gap : 0), t - half - gap]);
+      from = t + half; fromPost = true;
+    });
+    spans.push([from + (fromPost ? gap : 0), len]);
+    return spans.map(([a, z]) => [Math.max(0, a), Math.min(len, z)]).filter(([a, z]) => z - a > 2 / 12);
+  };
+
   // ── HOW HIGH, ALONG THE RUN ────────────────────────────────────────────
   // `base(t)`: what it stands on there -- the nosing line beside a stair, the
   // deck or floor elsewhere -- and whether that is a stair. The caller
@@ -262,13 +298,24 @@ if (!window.DraftRailings) {
     const posts = standingPosts(r, stations, ask.endShared).map(t => ({ t, ...pointAt(r, t), sizeIn: s.postIn, shape: s.postShape,
       bottomFt: base(t).ft, topFt: topOf(t) }));
     if (s.kind === 'handrail') {
-      return { spec: s, length: len, topRail, bottomRail: [], posts: [], balusters: [] };
+      return { spec: s, length: len, topRail, bottomRail: [], posts: [], balusters: [], panels: [] };
     }
     const bottomRail = at(traceLine(len, bottomOf));
-    const balusters = balusterStations(r, stations).map(t => ({ t, ...pointAt(r, t),
+    const glass = s.infill === 'glass';
+    const balusters = glass ? [] : balusterStations(r, stations).map(t => ({ t, ...pointAt(r, t),
       sizeIn: s.balusterIn, shape: s.balusterShape,
       bottomFt: bottomOf(t), topFt: topOf(t) - s.railTIn / 12 }));
-    return { spec: s, length: len, topRail, bottomRail, posts, balusters };
+    // A PANEL's edge as points along it (t, bottomFt, topFt): its two ends
+    // and every bend of either rail between, so a panel beside a stair
+    // slopes with the flight and one over a landing bends with it.
+    const panels = !glass ? [] : panelSpans(r, stations).map(([t0, t1]) => {
+      const ts = new Set([t0, t1]);
+      [...topRail, ...bottomRail].forEach(p => { if (p.t > t0 + 1e-6 && p.t < t1 - 1e-6) ts.add(p.t); });
+      const edge = [...ts].sort((a, b) => a - b).map(t => ({ t, ...pointAt(r, t),
+        bottomFt: bottomOf(t), topFt: topOf(t) - s.railTIn / 12 }));
+      return { t0, t1, thickIn: GLASS.thickIn, edge };
+    });
+    return { spec: s, length: len, topRail, bottomRail, posts, balusters, panels };
   };
 
   // ── A STAIR'S NOSING LINE ──────────────────────────────────────────────
@@ -396,6 +443,8 @@ if (!window.DraftRailings) {
     FIELDS.forEach(key => { const v = within(key, raw[key]); if (v != null) out[key] = v; });
     if (SHAPES.includes(raw.postShape)) out.postShape = raw.postShape;
     if (SHAPES.includes(raw.balusterShape)) out.balusterShape = raw.balusterShape;
+    if (raw.infill === 'glass') out.infill = 'glass';
+    if (hexColour(raw.color)) out.color = hexColour(raw.color);
     if (Array.isArray(raw.posts)) {
       const len = Math.hypot(end.x - start.x, end.z - start.z);
       out.posts = [...new Set(raw.posts.map(Number).filter(t => Number.isFinite(t) && t >= 0 && t <= len + 1e-6))]
@@ -405,7 +454,7 @@ if (!window.DraftRailings) {
   };
 
   window.DraftRailings = Object.freeze({
-    KINDS, STYLES, SHAPES, COMMON, STYLE_DEFAULTS, POST_SIZES, BALUSTER_SIZES, LIMITS, FIELDS, GUARD_OVER_FT,
+    KINDS, STYLES, SHAPES, INFILLS, GLASS, GLASS_FRAME_COLOUR, panelSpans, COMMON, STYLE_DEFAULTS, POST_SIZES, BALUSTER_SIZES, LIMITS, FIELDS, GUARD_OVER_FT,
     spec, within, lengthOf, pointAt, tOf, offRun,
     autoPostStations, postStations, balusterStations, profile, endSharedIn, endOnWallIn, standingPosts, CORNER_FT,
     nosingLines, nosingAt, clean,

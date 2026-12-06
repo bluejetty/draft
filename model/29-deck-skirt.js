@@ -72,5 +72,75 @@
     return box;
   };
 
-  window.ModelDeckSkirt = Object.freeze({ settle: skSettle, settleAll: skSettleAll, paint: () => skSettleAll(), row: skRow, runsOf: skRunsOf });
+  // ── OBJ / PROP: WHAT THE DECK WEARS (jb, 5 Dec 2026) ───────────────────
+  // "ablility to change the side surfaces of a ext deck and also the walking
+  // surface changeable color/surface" (deck-finishes.js): WALKING SURFACE and
+  // its colour, SIDES (the rim and the skirt) and theirs. Shows in 3D. The
+  // EXT. FINISH page offers the same, with the deck's railings beside them.
+  const DFX = () => window.DraftDeckFinishes;
+  const dfWrite = (floors, patchFor) => {
+    if (typeof undoStack !== 'undefined') undoStack.push({ kind: 'props', edits: floors.map(item => ({ item, before: { ...item } })) });
+    floors.forEach(f => Object.entries(patchFor(f)).forEach(([k, v]) => { if (v == null) delete f[k]; else f[k] = v; }));
+    if (typeof markDirty === 'function') markDirty();
+    if (typeof showSelectionProps === 'function') showSelectionProps();
+    if (typeof paint === 'function') paint();
+  };
+  const dfColourRow = (label, data, floors, list, nowOf, write) => {
+    const now = floors.map(nowOf);
+    const said = now.every(v => v === now[0]) ? now[0] : null;
+    const row = document.createElement('div');
+    row.dataset.propRow = data;
+    const name = document.createElement('div');
+    name.className = 'props-title';
+    name.textContent = label;
+    const chips = document.createElement('div');
+    chips.className = 'chip-row';
+    list.forEach(([word, hex]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sel-chip';
+      b.textContent = word;
+      b.dataset.deckColour = hex;
+      b.setAttribute('aria-pressed', String(said === hex));
+      b.addEventListener('click', () => write(hex));
+      chips.append(b);
+    });
+    const bar = document.createElement('input');
+    bar.type = 'color';
+    bar.title = `${label}: any colour`;
+    bar.dataset.deckColourBar = data;
+    bar.value = said || now[0] || '#b09674';
+    bar.addEventListener('change', () => write(bar.value.toLowerCase()));
+    chips.append(bar);
+    row.append(name, chips);
+    return row;
+  };
+  const dfRows = (floors, { propRow }) => {
+    const DF = DFX();
+    if (!DF || !floors.length) return [];
+    const out = [];
+    const tops = floors.map(f => DF.topOf(f).id);
+    const topSaid = tops.every(v => v === tops[0]) ? tops[0] : null;
+    const topRow = propRow('WALKING SURFACE', DF.TOPS.map(t => [t.id, t.label]), topSaid,
+      id => dfWrite(floors, f => DF.topPatch(f, { id })));
+    topRow.dataset.propRow = 'deck-top';
+    out.push(topRow);
+    out.push(dfColourRow('SURFACE COLOUR', 'deck-top-colour', floors, DF.topById(topSaid || tops[0]).colours,
+      f => DF.topOf(f).colour, hex => dfWrite(floors, f => DF.topPatch(f, { colour: hex }))));
+    const sides = floors.map(f => DF.sideOf(f).id);
+    const sideSaid = sides.every(v => v === sides[0]) ? sides[0] : null;
+    const sideRow = propRow('DECK SIDES', DF.SIDES.map(t => [t.id, t.label]), sideSaid,
+      id => dfWrite(floors, f => DF.sidePatch(f, { id })));
+    sideRow.dataset.propRow = 'deck-side';
+    out.push(sideRow);
+    out.push(dfColourRow('SIDES COLOUR', 'deck-side-colour', floors, DF.sideById(sideSaid || sides[0]).colours,
+      f => DF.sideOf(f).colour, hex => dfWrite(floors, f => DF.sidePatch(f, { colour: hex }))));
+    const help = document.createElement('div');
+    help.className = 'sel-help';
+    help.textContent = 'THE SIDES ARE THE DECK\'S EDGE AND ITS SKIRT. SHOWS IN 3D.';
+    out.push(help);
+    return out;
+  };
+
+  window.ModelDeckSkirt = Object.freeze({ settle: skSettle, settleAll: skSettleAll, paint: () => skSettleAll(), row: skRow, runsOf: skRunsOf, finishRows: dfRows });
 })();

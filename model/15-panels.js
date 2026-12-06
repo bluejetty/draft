@@ -2031,6 +2031,8 @@
         // deck's open edges down to 2" over grade, ON / OFF per deck.
         const skirtRow = window.ModelDeckSkirt?.row(floors, { propRow, applyToItems });
         if (skirtRow) box.append(skirtRow);
+        // WHAT IT WEARS (jb, 5 Dec 2026), model/29: walking surface and sides.
+        (window.ModelDeckSkirt?.finishRows?.(floors, { propRow }) || []).forEach(row => box.append(row));
         deckOnly = true;
       }
     }
