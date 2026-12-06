@@ -10,7 +10,8 @@
 //   BLACK, SLATE, LIGHT GREY, WHITE   one flat colour.
 //
 // The plain painter paints SCENE (paint-canvas.js); WebGL shows the sky
-// colour. VAN GOGH and MONET paint their own sky and keep it.
+// colour. The ARTIST painters paint this same scene over in their own
+// style (render-style.js `scene`); MONDRIAN keeps his flat ground.
 (function () {
   'use strict';
   if (window.DraftBackdrop) return;
@@ -46,7 +47,11 @@
   // Paints the SCENE into `pix` (W x H little-endian RGBA words). `view` is
   // viewer-camera's basis; the picture's middle is (cx, cy) and `focal`
   // its focal length in pixels.
-  function paintScene(pix, W, H, view, focal, cx, cy) {
+  // `win` ({ x, y, H }): this picture is a window of a bigger view (TAKE
+  // PHOTO's frame), top left at (x, y) in a view H high, so the scene
+  // falls on the same pixels as in the whole view.
+  function paintScene(pix, W, H, view, focal, cx, cy, win) {
+    const ox = win ? Math.round(win.x) : 0, oy = win ? Math.round(win.y) : 0, viewH = win ? win.H : H;
     const f = view.forward, rt = view.right;
     // The horizon: a point far off straight ahead at eye height.
     const fl = Math.hypot(f.x, f.z) || 1;
@@ -58,7 +63,7 @@
     // down to the ground, the eye sees the true horizon, so the house
     // never floats over it.
     const down = Math.asin(Math.max(-1, Math.min(1, -f.y))) * 180 / Math.PI;
-    const drop = 0.12 * H * Math.max(0, Math.min(1, down / 20));
+    const drop = 0.12 * viewH * Math.max(0, Math.min(1, down / 20));
     const yH = (q.z > 0 ? cy - q.y * focal / q.z : (f.y > 0 ? H * 2 : -H)) + drop;
     // Which way each column of the picture looks, round the compass.
     const az = new Float64Array(W);
@@ -80,9 +85,10 @@
     }
     // A little grass texture: seeded flecks, fixed to the compass.
     if (yH < H) {
-      for (let y = Math.max(0, Math.ceil(yH) + 2); y < H; y += 2) {
-        for (let x = 0; x < W; x += 3) {
-          const h = hash(Math.round(az[x] * 900), y);
+      for (let y = Math.max(0, Math.ceil(yH) + 2); y < H; y += 1) {
+        if ((y + oy) % 2) continue;
+        for (let x = (3 - ox % 3) % 3; x < W; x += 3) {
+          const h = hash(Math.round(az[x] * 900), y + oy);
           if (h > 0.82) {
             const i = y * W + x, v = pix[i], k = h > 0.93 ? 1.08 : 0.92;
             pix[i] = pack((v & 255) * k, ((v >>> 8) & 255) * k, ((v >>> 16) & 255) * k);
@@ -135,6 +141,9 @@
         puff(pix, W, H, px + ox, py + oy - r * 0.2, r * 1.3, r * 0.75, yH);
       }
     }
+    // Where the horizon fell: the ARTIST painters paint sky and ground
+    // their own ways (paint-brush.js, paint-artist.js).
+    return yH;
   }
 
   // One soft white ellipse, fading at its rim and a little grey underneath,

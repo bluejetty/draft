@@ -129,7 +129,9 @@ test('REVERSE mirrors the house front for back on screen only; no plan FLIP besi
   expect(reversed.normal.x).toBeCloseTo(before.normal.x, 6);
   expect(reversed.normal.z).toBeCloseTo(-before.normal.z, 6);
   expect(reversed.saved).toBe(before.saved);
-  // A section through the reversed house still cuts the ground's dirt.
+  // A section through the reversed house still cuts the ground's dirt
+  // (on a plain background: SCENE leaves out all below grade).
+  await p.click('button[data-backdrop="white"]');
   await p.click('[data-cut="x"]');
   expect(await p.evaluate(() => DraftViewer.state.shown.some(f => f.kind === 'dirt' && f.cap))).toBe(true);
   await p.click('[data-cut="off"]');

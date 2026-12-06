@@ -21,7 +21,11 @@
   const KEY = 'draft-viewer-style';
 
   const STYLES = Object.freeze({
-    colour: Object.freeze({ id: 'colour', label: 'COLOUR' }),
+    // `bg`: the BACKGROUND a style starts on (jb, 6 Dec 2026: "can we make
+    // Cartoon, Realistic, Color and Artist - Hopper to have the SCENE BG by
+    // default", "for the WHITE MODEL can the default background be
+    // 'Slate'"). A background picked by hand is kept for that style.
+    colour: Object.freeze({ id: 'colour', label: 'COLOUR', bg: 'scene' }),
     lines: Object.freeze({
       id: 'lines', label: 'BLACK LINES',
       background: '#ffffff',
@@ -52,7 +56,7 @@
     // style and then monet style". Painted in brush strokes over the
     // house's own colours (paint-brush.js).
     vangogh: Object.freeze({
-      id: 'vangogh', label: 'VAN GOGH', artist: true,
+      id: 'vangogh', label: 'VAN GOGH', artist: true, scene: true,
       background: '#2c4590',
       brush: 'vangogh',
       ink: [22, 30, 72],         // dark blue outlines, drawn by hand
@@ -62,7 +66,7 @@
       plainOnly: true,
     }),
     monet: Object.freeze({
-      id: 'monet', label: 'MONET', artist: true,
+      id: 'monet', label: 'MONET', artist: true, scene: true,
       background: '#c9d4e4',
       brush: 'monet',
       edges: false,              // no lines at all: soft dabs of colour
@@ -72,7 +76,7 @@
     // (no outlines) ... realistic like plastic ... like its a little 3D
     // model (textured siding or other surfaces may be good)".
     model: Object.freeze({
-      id: 'model', label: 'WHITE MODEL',
+      id: 'model', label: 'WHITE MODEL', bg: 'slate',
       background: '#d5dbe2',
       fill: [248, 247, 243],     // white print plastic
       glass: [150, 160, 172],     // windows read as dark recesses
@@ -88,7 +92,7 @@
     // little BRIGHTER and use a BLACK OUTLINE ... make it look like comic
     // inking a bit so it will look pretty similar but smoother".
     cartoon: Object.freeze({
-      id: 'cartoon', label: 'CARTOON',
+      id: 'cartoon', label: 'CARTOON', bg: 'scene',
       background: '#ffffff',
       cartoon: Object.freeze({ lift: 0.82, saturate: 1.35, mid: 0.86, shade: 0.72 }),
       texture: 0.35,             // siding and shingles as soft lines in the colour
@@ -106,7 +110,7 @@
     // from a shadow map, warm sun and blue shade, soft shadow in the
     // corners, glass reflecting, a sky behind. No lines.
     real: Object.freeze({
-      id: 'real', label: 'REALISTIC',
+      id: 'real', label: 'REALISTIC', bg: 'scene',
       background: '#c4d6e8',
       sky: [[104, 150, 206], [214, 226, 236]],
       shadows: true,
@@ -124,8 +128,14 @@
     // look like a good idea"). Painted by paint-brush.js (TOM THOMSON) or
     // paint-artist.js (the rest) over the plain painter's picture. Each
     // brings its own sky (ownSky): the BACKGROUND chosen is not used.
+    // `scene` (jb, 6 Dec 2026: "can you make Tom Thomson, Vangough, Monet
+    // ... get the 'scene' type look with the ground and horizon but with
+    // the artistic style for that background"): the SCENE's ground, trees,
+    // horizon and clouds are painted first and the artist paints them over
+    // in his own manner; below grade is left out, as SCENE does. MONDRIAN
+    // keeps his flat ground: a landscape is not his.
     thomson: Object.freeze({
-      id: 'thomson', label: 'TOM THOMSON', artist: true,
+      id: 'thomson', label: 'TOM THOMSON', artist: true, scene: true,
       background: '#2e5f8a',
       brush: 'thomson',
       ink: [30, 24, 26],         // dark outlines round the shapes, by hand
@@ -136,9 +146,8 @@
       plainOnly: true,
     }),
     seurat: Object.freeze({
-      id: 'seurat', label: 'SEURAT', artist: true, ownSky: true,
+      id: 'seurat', label: 'SEURAT', artist: true, ownSky: true, scene: true,
       background: '#efe6cf',
-      sky: [[150, 188, 222], [238, 226, 186]],
       filter: 'seurat',
       edges: false,
       plainOnly: true,
@@ -160,7 +169,7 @@
       plainOnly: true,
     }),
     hokusai: Object.freeze({
-      id: 'hokusai', label: 'HOKUSAI', artist: true, ownSky: true,
+      id: 'hokusai', label: 'HOKUSAI', artist: true, ownSky: true, scene: true,
       background: '#ece0c4',
       filter: 'hokusai',
       solidGlass: [56, 92, 140],
@@ -176,9 +185,8 @@
       plainOnly: true,
     }),
     hopper: Object.freeze({
-      id: 'hopper', label: 'HOPPER', artist: true, ownSky: true,
+      id: 'hopper', label: 'HOPPER', artist: true, ownSky: true, scene: true, bg: 'scene',
       background: '#9fc0da',
-      sky: [[78, 128, 186], [196, 214, 220]],
       filter: 'hopper',
       shadows: true,
       sun: [0.8, 0.3, 0.3],      // a low sun raking from the side: long, hard shadows across the lawn
@@ -190,7 +198,7 @@
       plainOnly: true,
     }),
     lichtenstein: Object.freeze({
-      id: 'lichtenstein', label: 'LICHTENSTEIN', artist: true, ownSky: true,
+      id: 'lichtenstein', label: 'LICHTENSTEIN', artist: true, ownSky: true, scene: true,
       background: '#ffffff',
       filter: 'lichtenstein',
       solidGlass: [120, 176, 236],
@@ -206,7 +214,7 @@
       plainOnly: true,
     }),
     escher: Object.freeze({
-      id: 'escher', label: 'ESCHER', artist: true, ownSky: true,
+      id: 'escher', label: 'ESCHER', artist: true, ownSky: true, scene: true,
       background: '#f7f4ea',
       filter: 'escher',
       solidGlass: [70, 74, 80],

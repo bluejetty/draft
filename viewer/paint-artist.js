@@ -172,6 +172,7 @@
   function hokusai(B) {
     const { pix, W, H, owner, s } = B;
     const top = [36, 64, 118], paper = [236, 224, 196];
+    const hz = B.scene && Number.isFinite(B.horizon) ? B.horizon : null;
     for (let y = 0; y < H; y += 1) {
       // The sky: deep blue at the top, shading into the paper (bokashi).
       const f = Math.min(1, y / (H * 0.42));
@@ -179,11 +180,17 @@
       for (let x = 0; x < W; x += 1) {
         const i = y * W + x;
         let c;
-        if (!owner[i]) c = sky;
+        if (!owner[i] && hz == null) c = sky;
         else {
           c = rgb(pix[i]);
           const l = (c[0] + c[1] + c[2]) / 3;
           c = nearest(c.map(v => l + (v - l) * 1.25), H_PAL);
+          // The SCENE in his inks: the sky still shades down from deep
+          // blue at the top of the print.
+          if (!owner[i] && y < hz) {
+            const k = Math.max(0, 1 - y / Math.max(1, hz * 0.6));
+            c = mix(c, top, k * k * 0.9);
+          }
         }
         const g = grain(x, y, s);
         pix[i] = pack(c[0] * g, c[1] * g, c[2] * g);
@@ -233,6 +240,24 @@
     for (let y = 0; y < H; y += 1) {
       for (let x = 0; x < W; x += 1) {
         const i = y * W + x, id = owner[i];
+        if (!id && B.scene) {
+          // The SCENE in pop colours: the blue of the sky in pale dots on
+          // white, clouds white, grass flat green, the trees dotted dark.
+          const sc = rgb(pix[i]);
+          let pc = popColour(sc);
+          // The far trees, a dull dark green, read as green, not blue.
+          if (pc === L_BLUE && sc[1] >= sc[2]) pc = L_GREEN;
+          if (pc === L_SKY || pc === L_BLUE && y < (B.horizon || 0)) {
+            const d = dotAt(x, y, skySp);
+            const a = Math.max(0, Math.min(1, (0.3 - d) * skySp));
+            pix[i] = pack(255 + (L_SKY[0] - 255) * a, 255 + (L_SKY[1] - 255) * a, 255 + (L_SKY[2] - 255) * a);
+          } else if (lum(sc) < 95 && pc !== L_WHITE) {
+            const d = dotAt(x, y, sp), a = Math.max(0, Math.min(1, (0.4 - d) * sp));
+            const dc = pc.map(v => v * 0.38);
+            pix[i] = pack(pc[0] + (dc[0] - pc[0]) * a, pc[1] + (dc[1] - pc[1]) * a, pc[2] + (dc[2] - pc[2]) * a);
+          } else pix[i] = pack(pc[0], pc[1], pc[2]);
+          continue;
+        }
         if (!id) {
           // The sky: pale blue dots on white.
           const d = dotAt(x, y, skySp);
@@ -273,7 +298,13 @@
       for (let x = 0; x < W; x += 1) {
         const i = y * W + x, id = owner[i];
         let k;
-        if (!id) {
+        if (!id && B.scene) {
+          // The SCENE engraved: level lines, as dark as the ground or sky.
+          let t = 1 - lum(rgb(pix[i])) / 255;
+          t = Math.max(0, Math.min(1, (t - 0.18) / 0.72));
+          k = lineInk(x, y, 0, t * sp * 0.62);
+          if (t > 0.5) k = Math.max(k, lineInk(x, y, Math.PI / 4, (t - 0.5) * sp * 1.1));
+        } else if (!id) {
           // The sky: fine level lines, closer at the top, fading out.
           const t = Math.max(0, 0.32 - y / H * 0.75);
           k = lineInk(x, y, 0, t * sp * 0.5);
