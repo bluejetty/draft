@@ -694,6 +694,7 @@ test.describe('MODEL.html tier 1', () => {
       // ELECTRIC SYMBOLS (jb, 6 Dec 2026): every mark on his legend, drawn
       // once; defines DraftElectricSymbols and stops.
       './electric-symbols.js',
+      './auto-electric.js',
       // THE PAGE'S OWN SCRIPT, in seventeen parts (Stage 2). It was one inline
       // block of 38,000 lines; it is cut at its own section headings and loads
       // in order as classic scripts sharing one scope, so nothing here is a
@@ -749,6 +750,7 @@ test.describe('MODEL.html tier 1', () => {
       './model/30-house-text.js',
       // THE ELECTRIC PLAN's symbols (jb, 6 Dec 2026).
       './model/31-electric.js',
+      './model/32-auto-electric.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT

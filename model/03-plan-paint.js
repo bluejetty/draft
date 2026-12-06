@@ -1884,13 +1884,15 @@
     const foot = siteFootprintHere();
     if (window.ModelGround) window.ModelGround.chipsFor(dimsShowBox);
     const groundChips = !!window.ModelGround?.refreshChips(dimsShowBox);
+    // AUTO / HAND ELECTRIC and their REGENERATE, on a floor's ELECTRIC card.
+    const electricChips = !!window.ModelAutoElectric?.refreshChips(dimsShowBox);
     const strings = dimensions().length > 0 || activeTool === 'dimension'
       || (activeLevelId() < 0 && walls().length > 0) || siteRowsHere() || foot;
     // THE SCALE AND TEXT LOCKED / FREE stand on any level with something on
     // it (jb, 4 Dec 2026): they size the words, not only the strings.
     const textHere = !!drawing && !boneyardActive
       && (walls().length > 0 || notes().length > 0 || roomTags().length > 0 || fixtures().length > 0);
-    const any = strings || groundChips || textHere;
+    const any = strings || groundChips || textHere || electricChips;
     dimsShowBox.querySelectorAll('[data-dims-show]').forEach(btn => { btn.hidden = !strings; });
     const rowsBtn = dimsShowBox.querySelector('[data-auto-rows]');
     if (rowsBtn) rowsBtn.hidden = !(levelHasAutoDims() || autoRowsOff(activeLevelId(), activeViewId() || 'plan').length);
