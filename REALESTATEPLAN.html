@@ -811,14 +811,16 @@
           .sort((a, b) => (b.elev || 0) - (a.elev || 0));
         const houseFloors = pts(drawing.floors).filter(f => f && Array.isArray(f.points)
           && f.deck !== true && !window.DraftGeometry2D?.isDeckFloor?.(f, pts(drawing.walls)));
-        const main = A.mainFloorLevelId ? A.mainFloorLevelId(levels, houseFloors) : null;
+        const whole = A.fullAreaLevelIds ? A.fullAreaLevelIds(levels, houseFloors) : [];
         const report = A.computeAreas({
           levels: onSheet.map(level => ({ id: level.id, name: level.name || `LEVEL ${level.id}` })),
           // THE MAIN FLOOR COUNTS ITS STAIR HOLE; the floors above take theirs
           // off (jb, 5 Dec 2026: "the main floor includes the full main floor
           // including the stair hole opening ... 2nd fl 3rd fl and up the
           // measurement does not include the stair opening anymore").
-          keepOpeningsOn: main != null ? [main] : [],
+          // A BASEMENT IS MEASURED WHOLE TOO (jb, 6 Dec 2026: "full area
+          // all the way to ext edge of walls").
+          keepOpeningsOn: whole,
           // NO DECKS (jb, 4 Dec 2026), the BUILDING AREA TAG's rule.
           floors: pts(drawing.floors).filter(f => f && Array.isArray(f.points)
             && f.deck !== true && !window.DraftGeometry2D?.isDeckFloor?.(f, pts(drawing.walls)))
