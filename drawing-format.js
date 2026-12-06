@@ -1731,6 +1731,13 @@ if (!window.DraftDrawingFormat) {
         // ITS COLOUR (jb, 29 Nov 2026), '#rrggbb'; absent is white.
         ...(typeof roof?.fasciaColor === 'string' && /^#[0-9a-f]{6}$/i.test(roof.fasciaColor)
           ? { fasciaColor: roof.fasciaColor.toLowerCase() } : {}),
+        // ITS SOFFIT'S OWN COLOUR and THE ROOF'S COLOUR (jb, 6 Dec 2026, SAVE
+        // TO DRAWING from the 3D EXT FINISH panel), '#rrggbb'; absent is the
+        // fascia's colour (PFM) and slate.
+        ...(typeof roof?.soffitColor === 'string' && /^#[0-9a-f]{6}$/i.test(roof.soffitColor)
+          ? { soffitColor: roof.soffitColor.toLowerCase() } : {}),
+        ...(typeof roof?.roofColor === 'string' && /^#[0-9a-f]{6}$/i.test(roof.roofColor)
+          ? { roofColor: roof.roofColor.toLowerCase() } : {}),
         // ITS SOFFIT'S MATERIAL (jb, 30 Nov 2026), a word off wall-types'
         // SOFFIT_FINISHES; absent is the vented PFM soffit.
         ...(typeof roof?.soffitFinish === 'string' && /^[a-z0-9_-]{1,40}$/i.test(roof.soffitFinish)

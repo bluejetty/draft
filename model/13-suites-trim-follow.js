@@ -4111,6 +4111,62 @@
   // viewer in a new tab, which says it is ready, and is answered with the
   // drawing as it stands -- unsaved edits too, since nothing is written.
   // Same site only, both ways. Viewing costs nothing; exports will.
+  // The finish fields a wall keeps (the same list as viewer/save-to-drawing.js
+  // WALL_FIELDS; this page loads nothing from viewer/). Returns the undo, or
+  // null when the patch is not one.
+  const FINISH_PATCH_FIELDS = ['finish', 'finishColor', 'finishNo', 'finishBands', 'finishSpecials',
+    'gableFinish', 'gableColor', 'gableFinishNo', 'heelFinish', 'heelColor', 'heelFinishNo',
+    'sideFinishes', 'sideColors', 'sideFinishNos', 'panelLayout'];
+  function applyFinishPatch(d, patch) {
+    if (!patch || typeof patch !== 'object' || !Array.isArray(patch.walls)) return null;
+    const copy = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+    const was = { list: copy(d.finishList), walls: [], roofs: [], records: [], look: null };
+    patch.walls.forEach(entry => {
+      const wall = (d.walls || []).find(w => w && String(w.id) === String(entry && entry.id));
+      if (!wall || !entry.fields || typeof entry.fields !== 'object') return;
+      const old = {};
+      FINISH_PATCH_FIELDS.forEach(k => { old[k] = copy(wall[k]); });
+      was.walls.push({ wall, old });
+      FINISH_PATCH_FIELDS.forEach(k => {
+        const v = entry.fields[k];
+        if (v == null) delete wall[k]; else wall[k] = copy(v);
+      });
+    });
+    (Array.isArray(patch.roofs) ? patch.roofs : []).forEach(entry => {
+      const roof = (d.roofs || []).find(r => r && String(r.id) === String(entry && entry.id));
+      if (!roof) return;
+      was.roofs.push({ roof, old: copy(roof.crossGables) });
+      if (entry.crossGables == null) delete roof.crossGables; else roof.crossGables = copy(entry.crossGables);
+    });
+    if (Array.isArray(patch.finishList)) d.finishList = copy(patch.finishList);
+    // The other records it writes (roofs' fascia / soffit / roof colours,
+    // decks, railings, a door's own look), field by field, and MAIN
+    // WINDOWS / MAIN DOORS.
+    const OTHER_FIELDS = { roofs: ['fasciaColor', 'soffitColor', 'roofColor'], floors: ['deckTop', 'deckTopColor', 'deckSide', 'deckSideColor'],
+      railings: ['infill', 'color'], fenestrations: ['look'] };
+    (Array.isArray(patch.records) ? patch.records : []).forEach(entry => {
+      const keys = entry && OTHER_FIELDS[entry.list];
+      const rec = keys ? (d[entry.list] || []).find(r => r && String(r.id) === String(entry.id)) : null;
+      if (!rec || !entry.fields || typeof entry.fields !== 'object') return;
+      const old = {};
+      keys.forEach(k => { if (k in entry.fields) old[k] = copy(rec[k]); });
+      was.records.push({ rec, old });
+      Object.keys(old).forEach(k => { const v = entry.fields[k]; if (v == null) delete rec[k]; else rec[k] = copy(v); });
+    });
+    if ('openingLook' in patch) {
+      was.look = { had: true, old: copy(d.openingLook) };
+      if (patch.openingLook == null) delete d.openingLook; else d.openingLook = copy(patch.openingLook);
+    }
+    return () => {
+      was.records.forEach(({ rec, old }) => Object.keys(old).forEach(k => { if (old[k] === undefined) delete rec[k]; else rec[k] = old[k]; }));
+      if (was.look) { if (was.look.old === undefined) delete d.openingLook; else d.openingLook = was.look.old; }
+      was.walls.forEach(({ wall, old }) => FINISH_PATCH_FIELDS.forEach(k => { if (old[k] === undefined) delete wall[k]; else wall[k] = old[k]; }));
+      was.roofs.forEach(({ roof, old }) => { if (old === undefined) delete roof.crossGables; else roof.crossGables = old; });
+      if (was.list === undefined) delete d.finishList; else d.finishList = was.list;
+      markDirty();
+    };
+  }
+
   const open3dChip = document.querySelector('[data-open-3d]');
   if (open3dChip) {
     open3dChip.addEventListener('click', () => {
@@ -4132,6 +4188,32 @@
       // Gone after a minute either way: a tab that never says ready is not
       // waited on for ever.
       setTimeout(() => window.removeEventListener('message', send), 60000);
+      // SAVE TO DRAWING (jb, 6 Dec 2026): that tab's EXT FINISH picks come
+      // back as each changed wall's finish fields, each changed roof's
+      // dormer gables and the FINISH list (viewer/save-to-drawing.js
+      // patchOf). Put in place on the records themselves, one UNDO step.
+      const hearFinishes = event => {
+        if (event.source !== tab || event.origin !== location.origin || !event.data
+          || event.data.type !== 'draft-viewer-save-finishes') return;
+        const answer = ok => {
+          try {
+            tab.postMessage({ type: 'draft-viewer-finishes-saved', id: event.data.id, ok,
+              drawing: ok ? serializeDrawing({ trim: false }) : null }, location.origin);
+          } catch (error) { /* the tab went away */ }
+        };
+        const undo = drawing ? applyFinishPatch(drawing, event.data.patch) : null;
+        if (!undo) { answer(false); return; }
+        undoStack.push({ kind: 'node', undo });
+        markDirty();
+        paint();
+        const n = (event.data.patch.walls || []).length;
+        sayOnStrip(`SAVE TO DRAWING: 3D finishes put into the drawing (${n} wall${n === 1 ? '' : 's'}). UNDO takes them back; SAVE to keep them.`);
+        answer(true);
+      };
+      window.addEventListener('message', hearFinishes);
+      const watch = setInterval(() => {
+        if (tab.closed) { clearInterval(watch); window.removeEventListener('message', hearFinishes); }
+      }, 5000);
       sayOnStrip('OPEN IN 3D: the house opens in a new tab.');
     });
   }

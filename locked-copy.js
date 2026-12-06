@@ -121,8 +121,16 @@
   // email } from SETTINGS, for EMAIL TO DRAFTER on the 3D page.
   async function lock({ saved, built, print, code, drafter, sheets }) {
     if (!code) throw new Error('No code on the pad.');
+    // A customer's copy says nothing of the drawing's walls: the faces go
+    // without the wall and area each came from (house-mesh wallRef,
+    // gableRef, area: SAVE TO DRAWING's, the drafter's own house only).
+    const bare = built && Array.isArray(built.faces) ? { ...built, faces: built.faces.map(f => {
+      if (!f || !(f.wallRef || f.gableRef || f.area)) return f;
+      const { wallRef, gableRef, area, ...rest } = f;
+      return rest;
+    }) } : built;
     const view = {
-      built,
+      built: bare,
       print: print || null,
       planTurn: saved && saved.planTurn,
       projectInfo: (() => {
