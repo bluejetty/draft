@@ -124,6 +124,43 @@ test('VAN GOGH, MONET, WHITE MODEL and REALISTIC each paint the house, plain pai
   expect(errors).toEqual([]);
 });
 
+// CLAY (jb, 6 Dec 2026: "can we make a 3D rendering style that looks like
+// this one", a matte architect's study model; jb named it CLAY): matte
+// off-white, crisp dark edges and a soft shadow on the ground. Unlike WHITE
+// MODEL it has lines; unlike BLACK LINES its faces are shaded, not white.
+test('CLAY draws a matte off-white model with dark edges and a ground shadow, plain painter', async ({ page: p }) => {
+  const errors = await open(p, 'auto');
+  await pick(p, 'clay');
+  await frame(p);
+  await expect(p.locator('[data-style="clay"]')).toHaveText('CLAY');
+  expect(await p.evaluate(() => document.body.dataset.painter)).toBe('plain');
+  expect(await p.evaluate(() => DraftViewer.LOOK.backdrop)).toBe('white');
+  const t = await tally(p);
+  expect(t.colour).toBeLessThan(0.02);      // no finish colours
+  expect(t.black).toBeGreaterThan(0.002);   // the ink on every edge
+  const mid = await p.evaluate(() => {      // shaded faces: greys, not paper white
+    const c = document.getElementById('plain');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 120 && d[i] < 225 && Math.abs(d[i] - d[i + 2]) < 20) n += 1;
+    return n / (d.length / 4);
+  });
+  expect(mid).toBeGreaterThan(0.03);
+  // Its shadow: the same picture is darker with it than without.
+  const mean = sh => p.evaluate(sh => {
+    const V = DraftViewer, c = document.createElement('canvas');
+    const P = DraftPaintCanvas.create(c);
+    P.setFaces(V.state.shown);
+    P.render(V.state.camera, { ...V.LOOK, style: 'clay', shadows: sh, backdrop: 'white', background: '#ffffff' }, { W: 400, H: 300 });
+    const d = c.getContext('2d').getImageData(0, 0, 400, 300).data;
+    let s = 0;
+    for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+    return s / (d.length / 4);
+  }, sh);
+  expect(await mean(true)).toBeLessThan((await mean(false)) - 1);
+  expect(errors).toEqual([]);
+});
+
 // SANDCASTLE (jb, 6 Dec 2026: "can we make one SANDCASTLE that looks like
 // a sandcastle on the beech - we won't have windows it will just be sand",
 // "give it a sand shore water background"): the house all sand, the

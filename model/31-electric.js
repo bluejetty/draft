@@ -58,8 +58,11 @@
     const levelId = Number(activeLevelId());
     const viewId = activeViewId() || 'plan';
     if (viewId !== 'e-power' && viewId !== 'plan') return [];
+    // AUTO ELECTRIC / HAND ELECTRIC each show or hide their own (part 32).
+    const hidden = window.ModelAutoElectric?.hidden?.() || {};
     return elDevices().filter(device => Number(device.levelId) === levelId
-      && (viewId === 'e-power' || SAFETY.has(device.kind)));
+      && (viewId === 'e-power' || SAFETY.has(device.kind))
+      && !(device.auto ? hidden.auto : hidden.hand));
   };
 
   const paintElectric = () => {

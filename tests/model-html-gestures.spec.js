@@ -996,6 +996,11 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // the ones taken off back -- strings that measure what is drawn,
             // so no absence row moves.
             'REGENERATE',
+            // AUTO ELECTRIC / HAND ELECTRIC and their REGENERATE on a floor's
+            // ELECTRIC card (jb, 6 Dec 2026: "yes go for auto electric"):
+            // devices laid from the rooms, shown or hidden by kind, like the
+            // dims chips -- no absence row moves.
+            'AUTO ELECTRIC', 'HAND ELECTRIC', 'REGENERATE',
             // §6'S THREE ANSWERS (Movie, 15 Oct), raised by DRAGGING A WALL
             // OFF ITS FOOTPRINT: "can we ask them if they would like a
             // cantilever or overhang supported by a beam ... or ... move the

@@ -1,0 +1,202 @@
+// AUTO ELECTRIC (jb, 6 Dec 2026): "there should be a button or somthing to
+// produce the 'electric plan' and maybe have a 2nd hand drawn like the dims so
+// the user can delete autoelectric stuff he doesn't like" -- "yes go for auto
+// electric". Step 2 of the AUTO ELECTRIC PLAN.
+//
+// auto-electric.js lays a floor from its rooms; model/32-auto-electric.js is
+// the AUTO ELECTRIC / HAND ELECTRIC / REGENERATE chips on the ELECTRIC card.
+const { test, expect } = require('@playwright/test');
+const h = require('./helpers');
+
+const SHOTS = process.env.ELECTRIC_SHOTS || '';
+const M = (id, a, b, type = 'stud_2x6') => ({ id, start: { x: a[0], y: 0, z: a[1] }, end: { x: b[0], y: 0, z: b[1] },
+  levelId: 3, view: 'plan', wallType: type, baseHeight: 0, topHeight: 8 });
+// A 30' x 24' house: BEDROOM (tagged) top left, an untagged bath below it
+// with a toilet and vanity, a HALL (tagged) beside the bath, and one big
+// untagged room on the right with a range, sink and fridge.
+const RING = [[0, 0], [30, 0], [30, 24], [0, 24]];
+const WALLS = [
+  ...RING.map((a, i) => M(['mn', 'me', 'ms', 'mw'][i], a, RING[(i + 1) % 4])),
+  M('p1', [14, 0], [14, 24], 'stud_2x4'),
+  M('p2', [0, 12], [14, 12], 'stud_2x4'),
+  M('p3', [8, 12], [8, 24], 'stud_2x4'),
+];
+const DOOR = (id, wallId, offset, width, extra = {}) => ({ id, wallId, levelId: 3, view: 'plan', type: 'door',
+  offset, width, sillHeight: 0, headHeight: 6.67, ...extra });
+const OPENINGS = [
+  DOOR('d-bed', 'p2', 11, 2.67, { doorType: 'int' }),
+  DOOR('d-bath', 'p3', 4, 2.5, { doorType: 'int' }),
+  DOOR('d-hall', 'p1', 18, 3, { doorType: 'int' }),
+  DOOR('d-front', 'ms', 8, 3, { doorType: 'ext' }),
+  { id: 'w-bed', wallId: 'mn', levelId: 3, view: 'plan', type: 'window', offset: 7, width: 4, sillHeight: 3, headHeight: 7 },
+];
+const FX = (id, kind, wallId, offset, width, depth) => ({ id, kind, wallId, levelId: 3, view: 'plan', offset, width, depth, side: 1 });
+const FIXTURES = [
+  FX('wc', 'toilet', 'mw', 4, 1.7, 2.4),
+  FX('van', 'vanity', 'ms', 26, 3, 1.75),
+  FX('range', 'stove', 'mn', 18, 2.5, 2.1),
+  FX('sink', 'sink', 'mn', 24, 3, 2),
+  FX('fridge', 'fridge', 'me', 3, 3, 2.5),
+];
+const TAGS = [
+  { id: 't-bed', levelId: 3, name: 'BEDROOM', at: { x: 7, y: 0, z: 6 } },
+  { id: 't-hall', levelId: 3, name: 'HALL', at: { x: 11, y: 0, z: 20 } },
+];
+const FILE = (extra = {}) => ({
+  version: 1, planTurn: 0,
+  levels: [{ id: 8, name: 'SITE', elev: 0 }, { id: 7, name: 'ROOF', elev: 9 },
+    { id: 5, name: '2ND FL', elev: 9 }, { id: 3, name: 'MAIN FL', elev: 0 },
+    { id: 1, name: 'FOUNDATION', elev: -8 }],
+  activeLevelIdx: 3, nextDrawingItemId: 60,
+  walls: WALLS, lines: [], floors: [], roofs: [], dimensions: [], fixtures: FIXTURES,
+  fenestrations: OPENINGS, outlines: [], shapes: [], surfaceOpenings: [], notes: [], stairs: [],
+  roomTags: TAGS, columns: [], beams: [], boneyardOutlines: [], levelLocks: [], underlays: [],
+  electricDevices: [],
+  ...extra,
+});
+
+async function open(page, file = FILE()) {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await h.openEditor(page, { drawing: file, url: '/MODEL.html?left=1&right=1&level=3&view=e-power&mode=day', webgl: false });
+  await page.evaluate(() => { localStorage.removeItem('model.electricHidden'); view.cx = 15; view.cz = 12; view.scale = 26; paint(); });
+}
+const devices = page => page.evaluate(() => JSON.parse(JSON.stringify(drawing.electricDevices || [])));
+const drawn = page => page.evaluate(() => JSON.parse(document.getElementById('plan').getAttribute('data-electric-devices') || '[]'));
+const inBox = (p, x0, z0, x1, z1) => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1;
+
+test('AUTO ELECTRIC lists the untagged rooms, then lays the house by jb\'s rules', async ({ page }) => {
+  await open(page);
+  const auto = page.locator('[data-electric-chip="auto"]');
+  await expect(auto).toBeVisible();
+  await expect(page.locator('[data-electric-chip="regen"]')).toBeHidden();
+  await auto.click();
+  // THE CARD: the bath and the kitchen were guessed from their fixtures.
+  const card = page.locator('#electric-ask');
+  await expect(card).toBeVisible();
+  await expect(card.locator('li')).toHaveCount(2);
+  await expect(card).toContainText('taken for BATH');
+  await expect(card).toContainText('taken for KITCHEN');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1-untagged-rooms-card.png` });
+  // TAG ROOMS FIRST lays nothing.
+  await card.locator('[data-electric-tag]').click();
+  await expect(card).toBeHidden();
+  expect(await devices(page)).toEqual([]);
+  await auto.click();
+  await card.locator('[data-electric-lay]').click();
+  await expect(card).toBeHidden();
+
+  const all = await devices(page);
+  expect(all.length).toBeGreaterThan(15);
+  expect(all.every(d => d.auto === true)).toBe(true);
+  const placed = await drawn(page);
+  const at = id => placed.find(m => m.id === id).ft;
+  const of = kind => all.filter(d => d.kind === kind);
+
+  // BEDROOM: a light mid-room on the switch inside its door, latch side; an
+  // SD on the ceiling near the door; outlets round it.
+  const bedLights = of('light').filter(d => inBox(d.at, 0, 0, 14, 12));
+  expect(bedLights).toHaveLength(1);
+  expect(bedLights[0].at.x).toBeCloseTo(7, 0);
+  expect(bedLights[0].at.z).toBeCloseTo(6, 0);
+  const bedSwitch = all.find(d => d.id === bedLights[0].switchId);
+  expect(bedSwitch.kind).toBe('switch');
+  expect(bedSwitch.wallId).toBe('p2');
+  expect(bedSwitch.side).toBe(-1); // the bedroom's face of p2
+  expect(bedSwitch.offset).toBeGreaterThan(11 + 1.3); // past the latch jamb
+  const sd = of('smoke');
+  expect(sd).toHaveLength(1);
+  expect(inBox(sd[0].at, 9, 8, 13, 12)).toBe(true);
+  expect(of('outlet').filter(d => inBox(at(d.id), 0, 0, 14, 12)).length).toBeGreaterThanOrEqual(4);
+
+  // ONE SD/CO, in the hall outside the bedroom door.
+  const co = of('co-smoke');
+  expect(co).toHaveLength(1);
+  expect(inBox(co[0].at, 8, 12, 14, 24)).toBe(true);
+
+  // BATH: a fan at the toilet, a light bar over the vanity, both on one switch.
+  const fan = of('vent-fan');
+  expect(fan).toHaveLength(1);
+  expect(inBox(fan[0].at, 0, 18, 3, 22)).toBe(true);
+  const bar = of('vanity');
+  expect(bar).toHaveLength(1);
+  expect(bar[0].wallId).toBe('ms');
+  expect(fan[0].switchId).toBeTruthy();
+  expect(bar[0].switchId).toBe(fan[0].switchId);
+
+  // KITCHEN: a light over the sink and over the range, 220V at the range,
+  // outlets either side of the sink and at the fridge.
+  const kLights = of('light').filter(d => inBox(d.at, 14, 0, 30, 24));
+  expect(kLights).toHaveLength(2);
+  // ... and, the room being kitchen and living both, recessed lights over the
+  // rest of it, none on top of those two.
+  const pots = of('pot').filter(d => inBox(d.at, 14, 0, 30, 24));
+  expect(pots.length).toBeGreaterThanOrEqual(2);
+  pots.forEach(p => kLights.forEach(l => expect(Math.hypot(p.at.x - l.at.x, p.at.z - l.at.z)).toBeGreaterThan(5)));
+  expect(new Set([...kLights, ...pots].map(d => d.switchId)).size).toBe(1);
+  expect(of('stove-outlet')).toHaveLength(1);
+  expect(of('stove-outlet')[0].wallId).toBe('mn');
+  expect(of('outlet').filter(d => d.wallId === 'me' && Math.abs(d.offset - 3) < 0.01)).toHaveLength(1);
+
+  // A LIGHT OUTSIDE THE FRONT DOOR, on the outside face, switched inside.
+  const lamp = of('wall-light');
+  expect(lamp).toHaveLength(1);
+  expect(lamp[0].wallId).toBe('ms');
+  expect(lamp[0].side).toBe(-1);
+  const lampSwitch = all.find(d => d.id === lamp[0].switchId);
+  expect(lampSwitch.wallId).toBe('ms');
+  expect(lampSwitch.side).toBe(1);
+
+  // Every switch drawn, red, with the wires.
+  expect(placed.length).toBe(all.length);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/2-auto-electric-laid.png` });
+
+  // ONE UNDO takes the whole lay off.
+  await page.evaluate(() => { const step = undoStack.pop(); step.undo(); paint(); });
+  expect(await devices(page)).toEqual([]);
+});
+
+test('REGENERATE redoes this floor\'s auto items and keeps the hand ones; the chips hide each', async ({ page }) => {
+  const TAGGED = [...TAGS, { id: 't-bath', levelId: 3, name: 'BATH', at: { x: 4, y: 0, z: 18 } },
+    { id: 't-k', levelId: 3, name: 'KITCHEN / LIVING', at: { x: 22, y: 0, z: 12 } }];
+  const HAND = { id: 'mine', levelId: 3, kind: 'tel', wallId: 'mw', offset: 8, side: 1 };
+  await open(page, FILE({ roomTags: TAGGED, electricDevices: [HAND] }));
+  // Every room tagged: no card, laid straight off.
+  await page.locator('[data-electric-chip="auto"]').click();
+  await expect(page.locator('#electric-ask')).toBeHidden();
+  const first = await devices(page);
+  const autoCount = first.filter(d => d.auto).length;
+  expect(autoCount).toBeGreaterThan(15);
+  expect(first.find(d => d.id === 'mine')).toBeTruthy();
+
+  // The drafter deletes two auto items; REGENERATE lays them again.
+  await page.evaluate(() => { drawing.electricDevices = drawing.electricDevices.filter((d, i) => !(d.auto && i < 3)); paint(); });
+  const regen = page.locator('[data-electric-chip="regen"]');
+  await expect(regen).toBeVisible();
+  await regen.click();
+  const again = await devices(page);
+  expect(again.filter(d => d.auto).length).toBe(autoCount);
+  expect(again.find(d => d.id === 'mine')).toEqual(HAND);
+
+  // AUTO ELECTRIC now hides the auto items; HAND ELECTRIC the hand one.
+  await page.locator('[data-electric-chip="auto"]').click();
+  expect((await drawn(page)).map(m => m.id)).toEqual(['mine']);
+  await page.locator('[data-electric-chip="auto"]').click();
+  await page.locator('[data-electric-chip="hand"]').click();
+  const shown = await drawn(page);
+  expect(shown.length).toBe(autoCount);
+  expect(shown.some(m => m.id === 'mine')).toBe(false);
+});
+
+test('rules: names on tags, and a floor with no closed rooms lays nothing', async ({ page }) => {
+  await open(page, FILE({ walls: [M('lone', [0, 0], [10, 0])], fixtures: [], fenestrations: [], roomTags: [] }));
+  const r = await page.evaluate(() => ({
+    names: ['MASTER BATH', 'ENS.', 'W.I.C.', 'BEDROOM 2', 'GREAT ROOM', 'MECH.', 'FOYER', 'KITCHEN', 'WC', 'DEN']
+      .map(n => DraftAutoElectric.typeOfName(n)),
+    laid: DraftAutoElectric.layLevel(drawing, 3),
+    levels: DraftAutoElectric.electricLevels(drawing),
+  }));
+  expect(r.names).toEqual(['bath', 'bath', 'closet', 'bed', 'open', 'mech', 'hall', 'kitchen', 'bath', 'open']);
+  expect(r.laid.devices).toEqual([]);
+  expect(r.levels).toEqual(expect.arrayContaining([3, 5, 1]));
+  expect(r.levels).not.toContain(8);
+});

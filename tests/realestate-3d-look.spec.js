@@ -108,6 +108,8 @@ test('BLUEPRINT INVERTED: logo on a white card, area words white; 3D view in any
   await expect(p.locator('#rplan-3d-styles button')).toHaveCount(counts.all - counts.artists);
   await expect(p.locator('#rplan-3d-artists button')).toHaveCount(counts.artists);
   await expect(p.locator('#rplan-3d-styles [data-rp-look="colour"]')).toHaveClass(/lit/);
+  // CLAY (jb, 6 Dec 2026) is among the 3D view's own styles.
+  await expect(p.locator('#rplan-3d-styles [data-rp-look="clay"]')).toHaveText('CLAY');
   // SANDCASTLE (jb, 6 Dec 2026) is among the 3D view's own styles.
   await expect(p.locator('#rplan-3d-styles [data-rp-look="sand"]')).toHaveText('SANDCASTLE');
   await expect(p.locator('#rplan-3d-bg [data-rp-bg="white"]')).toHaveClass(/lit/);

@@ -46,7 +46,7 @@
   // strip sits at 6, under all of them. The drive-thru sign is not built and
   // will be the fifth entry in this list rather than a new mechanism.
   const MODAL_IDS = ['build-choice', 'file-guard', 'save-as', 'garage-lesson', 'corner-join', 'garage-align',
-    'trace-ask', 'trace-insert', 'footprint-ask', 'stair-fit'];
+    'trace-ask', 'trace-insert', 'footprint-ask', 'stair-fit', 'electric-ask'];
   const modalUp = () => MODAL_IDS.some(id => {
     const node = document.getElementById(id);
     return !!node && !node.hidden;

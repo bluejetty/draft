@@ -1587,11 +1587,12 @@
      entirely: reusing its id because both are about a bone and both offer
      two answers is exactly the collision DEFINITIONS.md exists to stop. */
   #bone-choice, #build-choice, #garage-lesson, #corner-join, #garage-align, #underlay-ask, #trace-insert,
-  #footprint-ask, #room-corner-ask, #stair-fit { position:fixed; inset:0; z-index:7; display:flex;
+  #footprint-ask, #room-corner-ask, #stair-fit, #electric-ask { position:fixed; inset:0; z-index:7; display:flex;
     align-items:center; justify-content:center; padding:24px;
     background:rgba(0,0,0,0.35); }
   #bone-choice[hidden], #build-choice[hidden], #garage-lesson[hidden], #corner-join[hidden], #garage-align[hidden],
-  #trace-insert[hidden], #footprint-ask[hidden], #room-corner-ask[hidden], #stair-fit[hidden] { display:none; }
+  #trace-insert[hidden], #footprint-ask[hidden], #room-corner-ask[hidden], #stair-fit[hidden], #electric-ask[hidden] { display:none; }
+  #electric-ask ul { margin:6px 0 10px; padding-left:18px; max-height:40vh; overflow:auto; text-align:left; }
   /* THE UNDERLAY CARD IS UP WHILE ANY SECTION IS (jb, 13 Nov): the sections
      keep their own hidden flags, so the older presses that hide #trace-ask
      or #hologram-ask by hand still take the card down when the last one goes. */
