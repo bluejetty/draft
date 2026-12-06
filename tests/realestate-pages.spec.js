@@ -213,10 +213,17 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 5 bones, PRINT 2 
   expect(vp.height - (bb.y + bb.height)).toBeLessThan(30);
   expect(await p.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('#bone-foot'),
     { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 })).toBe(true);
+  // jb 6 Dec 2026: the bone opens a menu of what this page sells, each
+  // line press-to-buy; a second press closes it.
   await bones(p, 7);
   await bone.click();
-  await expect(p.locator('#rplan-said')).toContainText('You have 7 bones. PRINT 2 bones, SAVE PDF 5 bones.');
+  const menu = p.locator('#rplan-spend');
+  await expect(menu).toBeVisible();
   await expect(p.locator('#spend')).toBeHidden();
+  await expect(p.locator('#rplan-spend-note')).toContainText('You have 7 bones.');
+  await expect(menu.locator('[data-rplan-buy]')).toHaveText(['PRINT 2 bones', 'SAVE PDF 5 bones', 'SAVE JPG 1 bone', 'SAVE PNG 1 bone']);
+  await bone.click();
+  await expect(menu).toBeHidden();
 
   // SHORT OF BONES: nothing made, nothing spent.
   await p.evaluate(() => {
@@ -246,6 +253,45 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 5 bones, PRINT 2 
   await p.waitForFunction(() => window.__printed);
   expect(await p.evaluate(() => window.__printed.imgs)).toBe(n);
   expect(await balance(p)).toBe(3);
+
+  // SAVE JPG / SAVE PNG (jb 6 Dec 2026): the page shown, 1 bone each.
+  await p.evaluate(() => {
+    window.__pic = null;
+    window.__rplanImageCapture = async ({ blob, name, width, height }) => {
+      const head = [...new Uint8Array(await blob.slice(0, 4).arrayBuffer())];
+      window.__pic = { name, type: blob.type, width, height, head };
+    };
+  });
+  await expect(p.locator('#rplan-jpg')).toHaveText('SAVE JPG1 BONE');
+  await expect(p.locator('#rplan-png')).toHaveText('SAVE PNG1 BONE');
+  await p.locator('#rplan-jpg').click();
+  await p.waitForFunction(() => window.__pic);
+  let pic = await p.evaluate(() => window.__pic);
+  expect(pic.type).toBe('image/jpeg');
+  expect(pic.head.slice(0, 2)).toEqual([0xff, 0xd8]);
+  expect(pic.name).toMatch(/real estate plan( page 1)?\.jpg$/);
+  expect(pic.width).toBeGreaterThan(1500);
+  expect(await balance(p)).toBe(2);
+  // From the bone's menu: SAVE PNG bought with a press on its line.
+  await p.evaluate(() => { window.__pic = null; });
+  await bone.click();
+  await p.locator('[data-rplan-buy="png"]').click();
+  await expect(p.locator('#rplan-spend')).toBeHidden();
+  await p.waitForFunction(() => window.__pic);
+  pic = await p.evaluate(() => window.__pic);
+  expect(pic.type).toBe('image/png');
+  expect(pic.head).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  expect(pic.name).toMatch(/\.png$/);
+  expect(await balance(p)).toBe(1);
+  // Short: the menu line is marked, the press refused, nothing spent.
+  await bones(p, 0);
+  await p.evaluate(() => { window.__pic = null; });
+  await bone.click();
+  await expect(p.locator('[data-rplan-buy="jpg"]')).toHaveClass(/short/);
+  await p.locator('[data-rplan-buy="jpg"]').click();
+  await expect(p.locator('#rplan-said')).toContainText('SAVE JPG needs 1 bone (you have 0).');
+  expect(await p.evaluate(() => window.__pic)).toBeNull();
+  expect(await balance(p)).toBe(0);
 
   // Nothing to type into until CHANGE SHEET is pressed.
   expect(await p.locator('#rplan input:visible, #rplan select:visible, #rplan textarea:visible').count()).toBe(0);
