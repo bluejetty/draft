@@ -39,7 +39,7 @@
       edges: true,               // edges always drawn, whatever EDGES says
     }),
     freehand: Object.freeze({
-      id: 'freehand', label: 'FREEHAND',
+      id: 'freehand', label: 'FREEHAND', bg: 'lightgrey',   // jb, 6 Dec 2026: "for the illustrated one can the default background be the light grey"
       background: '#fbf8f1',
       fill: [251, 248, 241],     // the paper
       glass: [222, 233, 240],
@@ -111,6 +111,7 @@
     // corners, glass reflecting, a sky behind. No lines.
     real: Object.freeze({
       id: 'real', label: 'REALISTIC', bg: 'scene',
+      photo: true,   // SCENE from jb's photos (backdrop.js, viewer/real/)
       background: '#c4d6e8',
       sky: [[104, 150, 206], [214, 226, 236]],
       shadows: true,
@@ -224,10 +225,43 @@
       edges: true,
       plainOnly: true,
     }),
+
+    // jb, 6 Dec 2026: "for artist can you do Pablo Picasso and make a
+    // really messed up 'deconstructed house'", "like a fun one". Cubist:
+    // the picture broken into shards, each borrowing the house from one of
+    // three viewpoints (`views`: [turn in yaw, in pitch] degrees), shifted
+    // and turned, in earthy browns, ochres and grey-blues, outlined bold.
+    picasso: Object.freeze({
+      id: 'picasso', label: 'PICASSO', artist: true, ownSky: true,
+      background: '#b9a27a',
+      filter: 'picasso',
+      views: Object.freeze([[0, 0], [62, 8], [-55, 22]]),
+      solidGlass: [70, 92, 110],
+      cartoon: Object.freeze({ lift: 1, saturate: 0.8, mid: 0.8, shade: 0.58 }),
+      texture: 0.2,
+      edges: false,
+      plainOnly: true,
+    }),
+    // jb, 6 Dec 2026: "Salvador Dali, where stuff melts can you figure
+    // something out like that?". The house melting like wax on a bare
+    // plain, a low sun from the left (paint-artist.js dali).
+    dali: Object.freeze({
+      id: 'dali', label: 'DALI', artist: true, ownSky: true, scene: true,
+      background: '#c99a62',
+      filter: 'dali',
+      shadows: true,
+      sun: [-0.82, 0.3, 0.34],
+      sunTint: [1.12, 1.02, 0.84],
+      shadeTint: [0.7, 0.76, 1.02],
+      cartoon: Object.freeze({ lift: 0.96, saturate: 1.15, mid: 0.84, shade: 0.66 }),
+      texture: 0.3,
+      edges: false,
+      plainOnly: true,
+    }),
   });
 
   const ORDER = ['colour', 'lines', 'freehand', 'model', 'real', 'cartoon',
-    'vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher'];
+    'vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher', 'picasso', 'dali'];
   const ARTISTS = ORDER.filter(k => STYLES[k].artist);
   const of = name => STYLES[name] || STYLES.colour;
   const read = () => { try { const v = localStorage.getItem(KEY); return STYLES[v] ? v : 'colour'; } catch (e) { return 'colour'; } };

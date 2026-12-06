@@ -1747,3 +1747,34 @@ test('fixtures drawn on FOUNDATION stand on the basement slab in 3D', async ({ p
   expect(r.low).toBeGreaterThan(-0.01);
   expect(r.high).toBeLessThan(9);
 });
+
+// jb, 6 Dec 2026: "the zoom is a bit too far for this house ... for bigger
+// buildings it might need to zoom out more". The drone backs off at most a
+// number of house sizes, so the house stays in sight.
+test('zooming out stops a set number of house sizes away, further for a bigger house', async ({ page }) => {
+  await openViewer(page);
+  await page.setInputFiles('#file', FIXTURE);
+  await page.waitForFunction(() => !!DraftViewer.state.bounds);
+  const out = async () => {
+    await page.mouse.move(683, 400);
+    for (let i = 0; i < 60; i += 1) await page.keyboard.press('-');
+    return page.evaluate(() => {
+      const b = DraftViewer.state.bounds;
+      return { dist: DraftViewer.state.camera.dist, size: Math.hypot(b.hi.x - b.lo.x, b.hi.z - b.lo.z) };
+    });
+  };
+  const a = await out();
+  expect(a.dist).toBeLessThan(a.size * 14);
+  expect(a.dist).toBeGreaterThan(a.size * 6);
+  // a house twice the size reaches twice as far
+  const r = await page.evaluate(() => {
+    const C = DraftViewerCamera, b = DraftViewer.state.bounds;
+    const cam = { ...DraftViewer.state.camera, fov: 40 };
+    const one = C.reach(cam);
+    C.setReach({ lo: { x: b.lo.x * 2, y: b.lo.y, z: b.lo.z * 2 }, hi: { x: b.hi.x * 2, y: b.hi.y, z: b.hi.z * 2 } });
+    const two = C.reach(cam);
+    C.setReach(b);
+    return two / one;
+  });
+  expect(r).toBeGreaterThan(1.7);
+});
