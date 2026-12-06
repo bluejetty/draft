@@ -1107,6 +1107,10 @@
     const customer = {
       // The splits first: the edits are on the faces they make.
       splits: choices().splits,
+      // Each part's own look by key, the PANEL layout with it (rows, joint
+      // shift, gap shade): the edits carry finish and colour face by face
+      // only, so a contractor's panel rows came back as drawn.
+      looks: choices().looks,
       edits: edits(),
       changes: changes(),
       at: new Date().toISOString(),

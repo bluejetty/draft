@@ -226,3 +226,42 @@ test('no drafter email in the copy: the customer types it and it stays in their 
   await expect(p.locator('#extfin-to')).toHaveValue('someone@example.com');
   expect(errors).toEqual([]);
 });
+
+// jb, 6 Dec 2026: contractors pick PANEL in their copy and send it back. The
+// PANEL layout (rows, joint shift, gap shade) is a part's own look, not a
+// face's finish, so it travels in `looks` and comes back on open.
+test('a customer-s PANEL rows, joint shift and gap shade are saved, come back on open and are listed', async ({ page: p, browser }, info) => {
+  test.setTimeout(180000);
+  const locked = await lockedCopy(browser, info, { name: 'TEST DRAFTER', email: 'drafter@example.com' });
+  const errors = await viewer(p);
+  await openFile(p, locked);
+  await p.click('#extfin-open');
+  const pieces = await p.evaluate(() => DraftViewerExtFinish.pieces());
+  const wall = pieces.find(q => q.cat === 'wall' && q.finish === 'siding_h');
+  await p.evaluate(id => DraftViewerExtFinish.select(id), wall.id);
+  await p.click('#extfin-mats [data-material="panel_pfm"]');
+  await p.click('#extfin-panel-rows button[data-value="3"]');
+  await p.click('#extfin-panel-right');
+  await p.click('#extfin-panel-darker');
+  const looks = await p.evaluate(() => DraftViewerExtFinish.choices().looks);
+  const mineLook = looks.find(l => l.panel);
+  expect(mineLook.panel).toEqual({ rows: 3, dx: 1 / 12, gap: 0.7 });
+  const [download] = await Promise.all([p.waitForEvent('download'), p.click('#extfin-save')]);
+  const mine = info.outputPath('mine.draft');
+  await download.saveAs(mine);
+  const saved = JSON.parse(fs.readFileSync(mine, 'utf8'));
+  expect(saved.customer.looks.find(l => l.key === mineLook.key).panel).toEqual(mineLook.panel);
+  const row = saved.customer.changes.find(r => r.piece === wall.name);
+  expect(row.now).toMatch(/^panel .*3 rows, shifted 0'-1" along, gap shade 70%$/i);
+  expect(errors).toEqual([]);
+
+  const ctx = await browser.newContext();
+  const q = await ctx.newPage();
+  const qErrors = await viewer(q);
+  await openFile(q, mine);
+  const back = await q.evaluate(() => DraftViewerExtFinish.choices().looks);
+  expect(back.find(l => l.key === mineLook.key).panel).toEqual(mineLook.panel);
+  expect(await q.evaluate(() => DraftViewerExtFinish.changes())).toEqual(saved.customer.changes);
+  expect(qErrors).toEqual([]);
+  await ctx.close();
+});
