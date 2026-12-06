@@ -2021,6 +2021,8 @@
       // basement holds no walls of its own). Its walls only: the posts'
       // crosses would smear at this size. Nothing on any other seat.
       paintBasementFoundationGhost({ withPosts: false });
+      // AN ELECTRIC CARD SHOWS ITS FLOOR (jb, 6 Dec 2026), as the view does.
+      paintElectricBase();
       paintWalls();
       // A SEAT WITH NOTHING OF ITS OWN SHOWS ITS HOLOGRAMS (jb, 24 Nov 2026:
       // a file of suites alone had a blank rail). A seat with a house of its
