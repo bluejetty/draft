@@ -1225,11 +1225,80 @@
         gg.querySelectorAll('button').forEach(b => b.classList.toggle('lit', b.dataset.grass === BD.grass()));
         if (wg) {
           wg.hidden = !on; $('weather-label').hidden = !on;
+          if ($('sound')) $('sound').hidden = !(on && BD.weather() === 'rain');
           wg.querySelectorAll('button').forEach(b => b.classList.toggle('lit', b.dataset.weather === BD.weather()));
         }
       };
       showGrass();
       document.querySelectorAll('button[data-backdrop]').forEach(b => b.addEventListener('click', showGrass));
+      // LIGHTNING in RAINY (jb, 6 Dec 2026: "not that often and use a
+      // different each time ... more than 12 seconds"): a strike every 12
+      // to 30 seconds, a new bolt each time, flickering twice; then "maybe
+      // a couple 10 seconds apart": now and then a quick one follows.
+      let strikes = 0, quick = 0;
+      // THUNDER (jb, 6 Dec 2026: "lets do it for fun, let have sound toggled
+      // ON"): made on the spot (no sound files), later and softer the
+      // further off the strike. Browsers keep sound shut until the first
+      // click or tap, so it starts then.
+      const SOUND_KEY = 'draft-viewer-sound';
+      let soundOn = true, audio = null;
+      try { soundOn = localStorage.getItem(SOUND_KEY) !== 'off'; } catch (e) { /* private window */ }
+      const wake = () => {
+        if (audio || !(window.AudioContext || window.webkitAudioContext)) return;
+        try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audio = null; }
+      };
+      window.addEventListener('pointerdown', wake, { once: true, capture: true });
+      window.addEventListener('keydown', wake, { once: true, capture: true });
+      const thunder = near => {
+        if (!soundOn || !audio) return;
+        if (audio.state === 'suspended') audio.resume();
+        const sr = audio.sampleRate, len = 3.5 + 3 * (1 - near), N = Math.floor(sr * len);
+        const buf = audio.createBuffer(1, N, sr), d = buf.getChannelData(0);
+        // brown noise, with slow swells for the rolling rumble
+        let last = 0;
+        const swells = [0, 0.4 + Math.random() * 0.8, 1.2 + Math.random() * 1.5, 2.4 + Math.random() * 2];
+        for (let i = 0; i < N; i += 1) {
+          const t = i / sr;
+          last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+          let env = Math.exp(-t / (0.9 + 1.4 * (1 - near)));
+          swells.forEach((s0, k) => { if (k && t > s0) env += 0.5 * Math.exp(-(t - s0) / 0.7) * (1 - Math.exp(-(t - s0) / 0.08)); });
+          const attack = 1 - Math.exp(-t / (0.01 + 0.25 * (1 - near)));
+          d[i] = last * 3.5 * env * attack;
+        }
+        const src = audio.createBufferSource(), lp = audio.createBiquadFilter(), g = audio.createGain();
+        src.buffer = buf;
+        lp.type = 'lowpass'; lp.frequency.value = 140 + 700 * near * near;
+        g.gain.value = 0.25 + 0.95 * near * near;
+        src.connect(lp); lp.connect(g); g.connect(audio.destination);
+        src.start(audio.currentTime + 0.25 + 5 * (1 - near));
+      };
+      state.thunder = thunder;   // for the tests
+      const sb = $('sound');
+      const showSound = () => { if (sb) { sb.textContent = soundOn ? 'SOUND ON' : 'SOUND OFF'; sb.classList.toggle('lit', soundOn); } };
+      if (sb) sb.addEventListener('click', () => {
+        soundOn = !soundOn;
+        try { localStorage.setItem(SOUND_KEY, soundOn ? 'on' : 'off'); } catch (e) { /* private window */ }
+        wake(); showSound();
+      });
+      showSound();
+      const storm = () => {
+        setTimeout(() => {
+          const on = RSb && RSb.of(LOOK.style).photo && LOOK.backdrop === 'scene' && BD.weatherShown() === 'rain'
+            && !document.hidden && state.painter && state.painter.kind === 'plain' && !state.lowRes;
+          if (on) {
+            const seed = 1 + (Math.random() * 1e9 | 0), near = Math.random(), at = Math.random();
+            strikes += 1;
+            const set = f => { LOOK.flash = f; redraw(); };
+            set({ seed, near, at, glow: 1 });
+            setTimeout(() => set(null), 110);
+            setTimeout(() => set({ seed, near, at, glow: 0.7 }), 220);
+            setTimeout(() => set(null), 330);
+            thunder(near);
+          }
+          storm();
+        }, quick-- > 0 ? 8000 + Math.random() * 4000 : (Math.random() < 0.3 ? (quick = 1 + (Math.random() < 0.4 ? 1 : 0), 15000) : 14000 + Math.random() * 18000));
+      };
+      storm();
       document.querySelectorAll('[data-style]').forEach(b => b.addEventListener('click', () => {
         pick(readFor(LOOK.style));
         ownBack();

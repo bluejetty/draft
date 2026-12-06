@@ -834,6 +834,7 @@
               pix[i] = pack3((v & 255) * (1 - a) + 214 * a, ((v >>> 8) & 255) * (1 - a) + 220 * a, ((v >>> 16) & 255) * (1 - a) + 228 * a);
             }
           }
+          if (look.flash) lightning(look.flash, hz, sc, rnd);
           return;
         }
         if (weather !== 'snow') return;
@@ -862,6 +863,78 @@
             }
           }
         }
+      }
+      // LIGHTNING (jb, 6 Dec 2026: "not that often and use a different
+      // each time"): viewer.js asks for a flash now and then with a fresh
+      // seed; the whole picture lights up and a forked bolt drops from the
+      // clouds to the horizon, a new shape every strike.
+      function lightning(flash, hz, sc, rnd) {
+        const seed = flash.seed | 0, glow = flash.glow == null ? 1 : flash.glow;
+        let n = 0;
+        const R = () => rnd(seed * 7919 + n * 104729, (seed >>> 7) ^ (n++ * 2654435761));
+        // How near this strike is (0 far off .. 1 close): a near one is
+        // thick and lights everything; a far one is a thin line and a glow.
+        const r0 = R(), r1 = R();
+        const near = flash.near != null ? flash.near : r0, at = flash.at != null ? flash.at : r1;
+        const lift = (0.12 + 0.45 * near) * glow;
+        for (let i = 0; i < W * H; i += 1) {
+          const v = pix[i], top = (i / W | 0) < hz && !owner[i] ? 1.5 : 1;
+          const k = lift * top;
+          pix[i] = pack3(Math.min(255, (v & 255) * (1 + k) + 18 * k), Math.min(255, ((v >>> 8) & 255) * (1 + k) + 20 * k), Math.min(255, ((v >>> 16) & 255) * (1 + k) + 34 * k));
+        }
+        if (glow < 0.6 || hz <= 8) return;
+        const bottom = Math.min(H - 1, hz + 2);
+        // jb's bolts: one picked by the strike, flipped or not, standing on
+        // the horizon, taller and brighter the nearer it is.
+        const BL = window.DraftBackdrop.bolts && window.DraftBackdrop.bolts();
+        if (BL && BL.length) {
+          const pic = BL[(seed >>> 3) % BL.length], flip = (seed >>> 5) & 1;
+          const bh = Math.max(20, Math.min(bottom, bottom * (0.4 + 0.75 * near))), bw = bh * pic.W / pic.H;
+          const left = W * (0.05 + 0.9 * at) - bw / 2, top = bottom - bh, sh = pic.H / bh, bright = 0.65 + 0.35 * near;
+          for (let y = Math.max(0, Math.floor(top)); y <= bottom; y += 1) {
+            const ty = Math.min(pic.H - 1, ((y - top) * sh) | 0);
+            for (let x = Math.max(0, Math.floor(left)); x <= Math.min(W - 1, Math.ceil(left + bw)); x += 1) {
+              const i = y * W + x;
+              if (owner[i]) continue;   // only in the sky: the house and trees stand in front
+              let tx = ((x - left) * sh) | 0;
+              if (tx < 0 || tx >= pic.W) continue;
+              if (flip) tx = pic.W - 1 - tx;
+              const c = pic.px[ty * pic.W + tx], a = (c >>> 24) / 255 * bright;
+              if (a < 0.02) continue;
+              const v = pix[i];
+              pix[i] = pack3(Math.min(255, (v & 255) + (c & 255) * a), Math.min(255, ((v >>> 8) & 255) + ((c >>> 8) & 255) * a), Math.min(255, ((v >>> 16) & 255) + ((c >>> 16) & 255) * a));
+            }
+          }
+          return;
+        }
+        const segs = [];
+        const fork = (x, y, w, depth) => {
+          while (y < bottom) {
+            const step = (8 + 14 * R()) * sc;
+            const nx = x + (R() - 0.5) * step * 1.4, ny = Math.min(bottom, y + step);
+            segs.push([x, y, nx, ny, w]);
+            if (depth < 2 && R() < 0.12) fork(nx, ny, w * 0.5, depth + 1);
+            if (depth > 0 && R() < 0.08) return;
+            x = nx; y = ny;
+          }
+        };
+        fork(W * (0.05 + 0.9 * at), 0, (0.7 + 2.4 * near) * sc, 0);
+        const dab = (x, y, r, c, a) => {
+          for (let yy = Math.max(0, Math.floor(y - r)); yy <= Math.min(H - 1, Math.ceil(y + r)); yy += 1) {
+            for (let xx = Math.max(0, Math.floor(x - r)); xx <= Math.min(W - 1, Math.ceil(x + r)); xx += 1) {
+              const i = yy * W + xx;
+              if (owner[i] || yy > bottom) continue;   // only in the sky: the house stands in front
+              const d = Math.hypot(xx - x, yy - y) / r;
+              if (d >= 1) continue;
+              const al = a * (1 - d), v = pix[i];
+              pix[i] = pack3((v & 255) * (1 - al) + c[0] * al, ((v >>> 8) & 255) * (1 - al) + c[1] * al, ((v >>> 16) & 255) * (1 - al) + c[2] * al);
+            }
+          }
+        };
+        [[7, [170, 180, 255], 0.12 + 0.14 * near], [1, [255, 255, 255], 0.7 + 0.3 * near]].forEach(([grow, c, a]) => segs.forEach(([x0, y0, x1, y1, w]) => {
+          const len = Math.hypot(x1 - x0, y1 - y0);
+          for (let t = 0; t <= len; t += 1) dab(x0 + (x1 - x0) * t / len, y0 + (y1 - y0) * t / len, w * grow * 0.5 + 0.6, c, a);
+        }));
       }
       function lawn(view, focal, cx, cy) {
         const BD = window.DraftBackdrop, f = view.forward, rt = view.right, up = view.up, e = view.eye;

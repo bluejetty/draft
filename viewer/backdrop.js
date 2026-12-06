@@ -203,6 +203,22 @@
     });
     return null;
   }
+  // LIGHTNING (jb's bolts, for RAINY): loaded with the rain.
+  let bolts = null, boltsAsked = false;
+  function loadBolts() {
+    if (bolts || boltsAsked || typeof Image === 'undefined') return bolts;
+    boltsAsked = true;
+    const got = [];
+    let left = 5;
+    for (let k = 1; k <= 5; k += 1) {
+      fetchPixels('real/lightning-' + k + '.png', t => {
+        if (t) got.push(t);
+        left -= 1;
+        if (!left && got.length) bolts = got;
+      });
+    }
+    return null;
+  }
   function setWeather(id) {
     if (!WEATHERS.some(w => w.id === id)) return;
     weatherId = id;
@@ -414,5 +430,6 @@
     GRASSES, grass: () => grassId, setGrass, standing: () => (photo && lawns[grassId] ? kit().standing : {}),
     WEATHERS, weather: () => weatherId, setWeather,
     // The weather the picture is painted in now (SUNNY until its pictures load).
-    weatherShown: () => (photo && lawns[grassId] ? kit().weather : 'sunny') });
+    weatherShown: () => (photo && lawns[grassId] ? kit().weather : 'sunny'),
+    bolts: () => (weatherId === 'rain' ? loadBolts() : bolts) });
 })();

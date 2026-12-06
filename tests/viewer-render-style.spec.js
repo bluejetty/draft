@@ -422,3 +422,36 @@ test('REALISTIC shows GRASS and WEATHER; each choice changes the picture and is 
   await expect(p.locator('#weather-group')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+// jb, 6 Dec 2026: lightning in RAINY "not that often and use a different
+// each time ... different locations and distances", and thunder, "sound
+// toggled ON".
+test('RAINY: a lightning flash lights the picture, each strike its own bolt; SOUND starts ON and is remembered', async ({ page: p }) => {
+  const errors = await open(p);
+  await pick(p, 'real');
+  await p.click('button[data-weather="rain"]');
+  await p.waitForFunction(() => DraftBackdrop.weatherShown() === 'rain');
+  await expect(p.locator('#sound')).toBeVisible();
+  await expect(p.locator('#sound')).toHaveText('SOUND ON');
+  const r = await p.evaluate(() => {
+    const V = DraftViewer;
+    const shot = flash => {
+      const c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+      P.setFaces(V.state.shown);
+      P.render(V.state.camera, { ...V.LOOK, flash }, { W: 320, H: 240 });
+      return c.toDataURL();
+    };
+    return { dark: shot(null), a: shot({ seed: 5, near: 0.9, at: 0.2 }), b: shot({ seed: 6, near: 0.2, at: 0.8 }) };
+  });
+  expect(r.a).not.toBe(r.dark);
+  expect(r.a).not.toBe(r.b);
+  // thunder plays without an error once the page has been clicked
+  await p.mouse.click(5, 5);
+  await p.evaluate(() => { DraftViewer.state.thunder(0.8); DraftViewer.state.thunder(0.1); });
+  await p.click('#sound');
+  await expect(p.locator('#sound')).toHaveText('SOUND OFF');
+  expect(await p.evaluate(() => localStorage.getItem('draft-viewer-sound'))).toBe('off');
+  await p.click('button[data-weather="sunny"]');
+  await expect(p.locator('#sound')).toBeHidden();
+  expect(errors).toEqual([]);
+});
