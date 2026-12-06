@@ -69,7 +69,6 @@ test('REAL ESTATE: right-click TITLE / SCALE LEFT, CENTER, RIGHT; saved, undone,
 
   await rightClick(page, plan.id);
   await expect(page.locator('#rp-menu .rp-menu-head', { hasText: 'TITLE / SCALE' })).toBeVisible();
-  await expect(page.locator('#rp-menu .rp-menu-head', { hasText: 'OUTLINE' })).toBeVisible();
   await expect(page.locator('#rp-menu [data-menu-item="title-left"]')).toHaveText('✓ LEFT');
   await page.evaluate(() => { window.__texts.length = 0; });
   await page.locator('#rp-menu [data-menu-item="title-right"]').click();
@@ -126,7 +125,7 @@ test('REAL ESTATE: the logo has no title line, so no TITLE / SCALE section', asy
   const s = await sheetNow(page);
   const logo = s.items[s.items.length - 1];
   await rightClick(page, logo.id);
-  await expect(page.locator('#rp-menu .rp-menu-head', { hasText: 'OUTLINE' })).toBeVisible();
+  await expect(page.locator('#rp-menu [data-menu-item="pick-logo"]')).toBeVisible();
   await expect(page.locator('#rp-menu [data-menu-item="title-left"]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -139,7 +138,7 @@ test('REAL ESTATE: a right-click just outside an item\'s frame line opens that i
   // 3 screen px above the top edge, at the middle.
   const top = await pagePt(page, b.x + b.w / 2, b.y);
   await page.mouse.click(top.x, top.y - 3, { button: 'right' });
-  await expect(page.locator('#rp-menu [data-menu-item="outline-square"]')).toBeVisible();
+  await expect(page.locator('#rp-menu [data-menu-item="copy"]')).toBeVisible();
   await expect(page.locator('#rp-menu .rp-menu-head').first()).toHaveText(it.label);
   expect(errors).toEqual([]);
 });

@@ -437,7 +437,7 @@
       // the hug size taken once as the window, kept on the paper.)
       const RECORD_KEY = 'realEstatePlan';
       const RECORD_V = 2;
-      const KINDS = ['plan', 'view3d', 'areas', 'areatag', 'logo', 'text'];
+      const KINDS = ['plan', 'view3d', 'areas', 'areatag', 'logo', 'text', 'titleblock'];
       const HUG_PAD_IN = 0.12;
       const LABEL_IN = 0.22;
       const MIN_IN = 0.4;
@@ -451,7 +451,16 @@
       // viewport and add a section for justification for the title/scale
       // LEFT / CENTER / RIGHT"): per item, left when not set, as before.
       const TITLE_ALIGNS = ['center', 'right'];
-      const hasTitleLine = item => item.kind !== 'logo' && item.kind !== 'text' && item.kind !== 'areatag';
+      const hasTitleLine = item => item.kind !== 'logo' && item.kind !== 'text' && item.kind !== 'areatag'
+        && item.kind !== 'titleblock';
+      // THE TITLE BLOCK (jb, 5 Dec 2026: "TITLE BLOCK for real estate plans:
+      // only 2 for now. a square, and then one with rounded corners"): a
+      // line round the page, laid on the margin from + ADD like the LOGO, an
+      // item of its own so it can be sized, ticked off or deleted. It is the
+      // OUTLINE drawing with nothing inside it, square unless made rounded,
+      // and only its line catches the pointer -- the plans inside stay
+      // pickable through it.
+      const isTitleBlock = item => item.kind === 'titleblock';
 
       let sheet = null;          // the drafter's arrangement, or null = auto
       // THE PAGES (jb, 4 Dec 2026: "maybe allow 3 or 4 pages"). `book` holds
@@ -486,7 +495,10 @@
             x: finite(it.x), y: finite(it.y),
             w: Math.max(MIN_IN, finite(it.w, 2)), h: Math.max(MIN_IN, finite(it.h, 2)),
           };
-          if (OUTLINES.includes(it.outline)) item.outline = it.outline;
+          // ONE OUTLINE ONLY, THE TITLE BLOCK's (jb, 5 Dec 2026: "no only one
+          // outline no little boxes"): an outline saved on any other item
+          // (PR #1416) is let go.
+          if (it.kind === 'titleblock') item.outline = OUTLINES.includes(it.outline) ? it.outline : 'square';
           if (TITLE_ALIGNS.includes(it.titleAlign)) item.titleAlign = it.titleAlign;
           if (it.kind === 'plan') {
             item.levelId = it.levelId;
@@ -959,7 +971,7 @@
           if (align) it.titleAlign = align; else delete it.titleAlign;
         });
       };
-      const OUTLINE_WORDS = { '': 'NO OUTLINE', square: 'SQUARE OUTLINE', round: 'ROUNDED OUTLINE' };
+      const OUTLINE_WORDS = { '': 'NO OUTLINE', square: 'SQUARE CORNERS', round: 'ROUNDED CORNERS' };
       const setOutline = (id, kind) => {
         const item = itemById(id);
         if (!item) return;
@@ -1668,6 +1680,7 @@
         ...(stampTags().length ? [{ kind: 'areatag', label: 'BUILDING AREAS' }] : []),
         { kind: 'logo', label: 'LOGO' },
         { kind: 'text', label: 'COMPANY TEXT' },
+        { kind: 'titleblock', label: 'TITLE BLOCK' },
       ];
       // Dropped centred where it was asked for (the right-click's point, or
       // the middle of the paper), picked, ready to drag.
@@ -1676,6 +1689,8 @@
         let w = inner.w / 2, h = inner.h / 2;
         if (choice.kind === 'areas') { w = 3; h = 2; }
         if (choice.kind === 'text') { w = 3; h = 0.9; }
+        // THE TITLE BLOCK goes on the margin, whatever was clicked.
+        if (choice.kind === 'titleblock') { w = inner.w; h = inner.h; at = null; }
         if (choice.kind === 'areatag') {
           const size = stampSizeIn(stampTagFor(null));
           w = size ? size.w : 2; h = size ? size.h : 1.4;
@@ -1704,8 +1719,10 @@
           if (choice.kind === 'view3d') { made.preset = choice.preset; made.camera = null; }
           if (choice.kind === 'logo') made.markId = markId;
           if (choice.kind === 'text') made.lines = defaultLines();
+          if (choice.kind === 'titleblock') made.outline = 'square';
           clampIn(made);
-          sheet.items.push(made);
+          // Under everything, so the drawings sit on top of it.
+          if (choice.kind === 'titleblock') sheet.items.unshift(made); else sheet.items.push(made);
         });
         selectedId = made.id;
         refresh();
@@ -1793,13 +1810,15 @@
               run: () => setTitleAlign(item.id, align),
             })),
         ] : []),
-        { section: 'OUTLINE' },
-        ...[['', 'outline-none', 'NONE'], ['square', 'outline-square', 'SQUARE'], ['round', 'outline-round', 'ROUNDED']]
-          .map(([kind, id, word]) => ({
-            id, label: `${(item.outline || '') === kind ? '\u2713 ' : ''}${word}`,
-            title: kind ? `A ${word.toLowerCase()} outline round this item, printed too` : 'No outline round this item',
-            run: () => setOutline(item.id, kind),
-          })),
+        ...(isTitleBlock(item) ? [
+          { section: 'CORNERS' },
+          ...[['square', 'outline-square', 'SQUARE'], ['round', 'outline-round', 'ROUNDED']]
+            .map(([kind, id, word]) => ({
+              id, label: `${item.outline === kind ? '\u2713 ' : ''}${word}`,
+              title: `${word === 'SQUARE' ? 'Square' : 'Rounded'} corners on the title block, printed too`,
+              run: () => setOutline(item.id, kind),
+            })),
+        ] : []),
         { section: 'ITEM' },
         { id: 'copy', label: 'COPY', title: 'Copy this viewport (Ctrl+C)', run: () => copyItem(item.id) },
         { id: 'paste', label: 'PASTE', title: 'Paste the copied viewport (Ctrl+V)', off: !clipboard, run: () => pasteItem() },
@@ -2202,6 +2221,12 @@
         const showing = items().filter(it => it.on);
         for (let i = showing.length - 1; i >= 0; i -= 1) {
           const b = toPx(boxIn(showing[i]));
+          if (isTitleBlock(showing[i])) {
+            const band = kit().bandPx() * dpr();
+            const near = pt.x >= b.x - band && pt.x <= b.x + b.w + band && pt.y >= b.y - band && pt.y <= b.y + b.h + band;
+            if (near && kit().onEdge(b, pt, band)) return showing[i];
+            continue;
+          }
           if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) return showing[i];
         }
         return null;
@@ -2216,7 +2241,7 @@
         if (grip) return itemById(selectedId);
         if (!geom) return null;
         const band = kit().bandPx(e?.pointerType) * dpr();
-        const showing = items().filter(it => it.on);
+        const showing = items().filter(it => it.on && !isTitleBlock(it));
         for (let i = showing.length - 1; i >= 0; i -= 1) {
           const b = toPx(boxIn(showing[i]));
           if (pt.x >= b.x - band && pt.x <= b.x + b.w + band && pt.y >= b.y - band && pt.y <= b.y + b.h + band) return showing[i];
