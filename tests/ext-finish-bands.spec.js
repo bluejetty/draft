@@ -88,8 +88,10 @@ test('a band opens its controls, and a nudge moves one foot into the drawing',
     expect(bands[0].highFt).toBe(3);
     // AN UNTOUCHED BAND CARRIES NO KEY ABOUT ANY OF THIS -- the record's
     // standing rule, and the reason opening an old drawing is not a migration.
+    // (Its FINISH number, finishNo, is the one key it is laid with: jb's
+    // numbered finish list, 6 Dec 2026.)
     expect(Object.keys(bands[0]).sort())
-      .toEqual(['finishId', 'highFt', 'lowFt']);
+      .toEqual(['finishId', 'finishNo', 'highFt', 'lowFt']);
 
     // ONE FOOT, which is his step: "make it 1ft changes default and then later
     // when he get the 'L' 'R' commands and the lengthbox we can allow them to

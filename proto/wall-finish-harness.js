@@ -631,7 +631,7 @@ const MUTATIONS = [
       '    return Object.freeze({ id: DEFAULT_FINISH_ID, band: null,')],
   ['a band answers the wall\'s colour instead of its own, so two-tone is flat',
     s => sub(s, 'wall-types.js',
-      "          color: band.color || wall?.finishColor || null });",
+      "          color: band.color || (band.finishNo ? null : wall?.finishColor) || null });",
       '          color: wall?.finishColor || null });')],
   ['a missing colour comes back as a made-up one instead of nothing',
     s => sub(s, 'wall-types.js',

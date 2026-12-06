@@ -240,7 +240,7 @@ test('a click in the gable triangle picks THE GABLE, its own area; a band\'s top
       return JSON.parse(await file.text()).walls
         .filter(w => (w.finishBands || []).some(b => b.finishId === 'stucco_dark'))
         .map(w => w.finishBands.slice(-1)[0]);
-    }, BUCKET)).toEqual([{ finishId: 'stucco_dark', lowFt: 0, toTop: true }]);
+    }, BUCKET)).toEqual([{ finishId: 'stucco_dark', finishNo: expect.any(Number), lowFt: 0, toTop: true }]);
   });
 
 test('a gable with its own finish: shake in the triangle, the wall\'s siding stops at the plate, a seam between',
