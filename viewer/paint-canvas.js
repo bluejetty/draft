@@ -344,8 +344,11 @@
         // A FINISH'S TEXTURE (finish-texture.js): its row as the house has
         // it, and the way along the wall its pattern runs.
         const WT = window.DraftWallTypes;
-        const tex = f.tex && f.finish && WT && window.DraftFinishTexture
-          ? { ...f.tex, finish: typeof f.finish === 'object' ? f.finish : WT.finishById(f.finish) } : null;
+        // A PANEL is laid out on its own wall piece, in that piece's frame.
+        const FTx = window.DraftFinishTexture;
+        const worn = f.finish && WT && FTx ? (FTx.finishOfFace ? FTx.finishOfFace(f) : typeof f.finish === 'object' ? f.finish : WT.finishById(f.finish)) : null;
+        const panelTex = worn && worn.layout && f.panelFrame ? f.panelFrame.tex : null;
+        const tex = worn && (panelTex || f.tex) ? { ...(panelTex || f.tex), finish: worn } : null;
         const id = fi + 1;
         info[id] = { colour: f.colour, group: f.group || '', kind: f.kind || '', glass: clear, n };
         M.triangulate(f.pts).forEach(([i, j, k]) => {

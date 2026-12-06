@@ -89,6 +89,8 @@ if (!window.DraftCutViewEnv) {
         ...(Array.isArray(wall?.finishSpecials) && wall.finishSpecials.length
           ? { finishSpecials: wall.finishSpecials } : {}),
         ...(wall?.sideFinishes ? { sideFinishes: wall.sideFinishes } : {}),
+        // PANEL LAYOUT (jb, 6 Dec 2026): the wall piece's panel rows / shift.
+        ...(wall?.panelLayout ? { panelLayout: wall.panelLayout } : {}),
         // WHICH FACE THE LINE IS. cut-view.js's section stands a wall's band
         // half its thickness inside its reference line, so an exterior wall
         // keeps the outline on its exterior face and lines up with the

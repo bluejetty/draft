@@ -329,7 +329,135 @@ if (!window.DraftWallTypes) {
         { key: 'brickHighIn', label: 'Brick high', in: 2.25 },
         { key: 'jointIn', label: 'Joint', in: 0.375 },
       ]) },
+    // ── PANEL (jb, 6 Dec 2026) ─────────────────────────────────────────
+    //
+    // "an exterior that is something like 'PANEL maybe just like a flat
+    // board. this one would want to be wood or PFM metal. and able to change
+    // colors", "make it SOLID / PANEL 2 options". Flat boards, either
+    // pre-finished metal (PFM) or wood, in three looks, each its own WORD so
+    // every list, band, gable, shape and 3D pick carries it unchanged:
+    //   GAP    -- panels with an open joint between them, "just a small
+    //             recess and shadow" (his photo of a metal panel wall);
+    //   BATTEN -- the joint covered by a 1x4 (or a 1x6: Batten 5 1/2");
+    //   SOLID  -- one flat piece, no breaks (a small gable piece).
+    // The joints are laid out per wall piece by panelLayout below: one at
+    // every floor line (the ceiling of each storey), each storey cut into 2,
+    // 3 or 4 rows, panels at most 4 ft wide with the leftover split evenly
+    // between the two end panels.
+    ...[['pfm', 'PFM Metal', 0.5], ['wood', 'Wood', 0.75]].flatMap(([mat, word, th]) => [
+      { id: `panel_${mat}`, label: `Panel ${word} (Gap)`, pattern: 'panel', joint: 'gap', panelMaterial: mat,
+        axis: 'horizontal', thicknessIn: th,
+        params: Object.freeze([
+          { key: 'panelIn', label: 'Panel max', in: 48 },
+          { key: 'gapIn', label: 'Gap', in: 0.5 },
+        ]) },
+      { id: `panel_${mat}_batten`, label: `Panel ${word} (Batten)`, pattern: 'panel', joint: 'batten', panelMaterial: mat,
+        axis: 'horizontal', thicknessIn: th,
+        params: Object.freeze([
+          { key: 'panelIn', label: 'Panel max', in: 48 },
+          { key: 'battenIn', label: 'Batten', in: 3.5 },
+        ]) },
+      { id: `panel_${mat}_solid`, label: `Panel ${word} (Solid)`, pattern: 'none', joint: 'solid', panelMaterial: mat,
+        thicknessIn: th, params: Object.freeze([]) },
+    ]),
   ]);
+  // THE PANEL COLOURS (jb, 6 Dec 2026, "good"): PFM in white, black,
+  // charcoal, slate, grey, bronze, beige and dark green; wood in eight stains
+  // from natural cedar to dark walnut. The first is each one's default.
+  const PANEL_COLOURS = Object.freeze({
+    pfm: Object.freeze([['charcoal', '#3c4046'], ['white', '#f4f4f1'], ['black', '#1f2022'], ['slate', '#4a5058'],
+      ['grey', '#8d9196'], ['bronze', '#5b4a3a'], ['beige', '#d8ccb4'], ['dark green', '#2f4a3c']]),
+    wood: Object.freeze([['natural cedar', '#b9875a'], ['honey', '#c99a5e'], ['light oak', '#c8a87e'], ['teak', '#9a6a3e'],
+      ['redwood', '#8a4a32'], ['chestnut', '#6e4a30'], ['ebony grey', '#5a5450'], ['dark walnut', '#4a3426']]),
+  });
+  const PANEL_ROWS = Object.freeze([1, 2, 3, 4]);
+  const PANEL_ROWS_DEFAULT = 2;
+  const PANEL_SHIFT_MAX_FT = 4;
+  const PANEL_GAP_SHADE = 0.6;
+  // A wall piece's own panel layout (`wall.panelLayout`): ROWS per storey
+  // (2, 3 or 4; 1 is a storey-high panel) and SHIFT, feet along the wall from
+  // its start (x) and up (y). Only departures are kept.
+  const normalizePanelLayout = raw => {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    const rows = Number(raw.rows);
+    if (PANEL_ROWS.includes(rows) && rows !== PANEL_ROWS_DEFAULT) out.rows = rows;
+    ['dx', 'dy'].forEach(k => {
+      const v = Number(raw[k]);
+      if (Number.isFinite(v) && Math.abs(v) > 1e-4) out[k] = Math.max(-PANEL_SHIFT_MAX_FT, Math.min(PANEL_SHIFT_MAX_FT, Math.round(v * 9600) / 9600));
+    });
+    // GAP SHADE (jb: "maybe allow the user to darken or lighten the paint
+    // in the gap"): how dark the recess reads, 0.1 (barely) to 0.9 (near
+    // black); default PANEL_GAP_SHADE.
+    const g = Number(raw.gap);
+    if (Number.isFinite(g) && Math.abs(g - PANEL_GAP_SHADE) > 1e-3) out.gap = Math.max(0.1, Math.min(0.9, Math.round(g * 100) / 100));
+    return Object.keys(out).length ? out : null;
+  };
+  const panelGapShadeOf = set => (set && Number.isFinite(Number(set.gap)) ? Math.max(0.1, Math.min(0.9, Number(set.gap))) : PANEL_GAP_SHADE);
+  const panelRowsOf = set => (set && PANEL_ROWS.includes(Number(set.rows)) ? Number(set.rows) : PANEL_ROWS_DEFAULT);
+  // ── WHERE THE JOINTS GO ───────────────────────────────────────────────
+  //
+  // frame: { sa, sb } feet along the wall (the face's two corners, measured
+  // from the wall's start), { sill, plate, head } heights (the wall's sill
+  // plate, its ceiling line, its top); set: the wall's panelLayout; maxFt:
+  // the widest panel. Answers { xs, ys }: the upright joints (feet along the
+  // wall) and the level ones (heights), the face's own edges left out.
+  //
+  // ACROSS (jb: "keep all the middle ones 4ft end ones even out the extra so
+  // both ends might be 3ft or 2'6 from the corner"): the fewest 4 ft middle
+  // panels that leave each end panel no wider than 4 ft, the rest shared by
+  // the two ends. A shift slides the whole run; an end that grows past the
+  // widest panel gets another joint.
+  //
+  // UP (jb: "horizontal lines at ceiling of main floor and then divide by 2 3
+  // or 4 between the sill plate and that one for main floor and to the
+  // ceiling of the 2nd floor for the 2nd floor part also divided"): a joint
+  // at the ceiling line, the storey from its sill to it cut into equal rows;
+  // a gable over the plate carries on at the same row height. A shift moves
+  // the rows inside the storey; the ceiling joint stays on the floor line.
+  const panelLayout = (frame, set, maxFt = 4) => {
+    const out = { xs: [], ys: [] };
+    if (!frame) return out;
+    const W = Math.max(0.5, Number(maxFt) || 4);
+    const sa = Math.min(frame.sa, frame.sb), sb = Math.max(frame.sa, frame.sb);
+    const L = sb - sa;
+    const dx = Number(set && set.dx) || 0, dy = Number(set && set.dy) || 0;
+    const EDGE = 1 / 24;
+    if (L > W + 1e-6) {
+      const mid = Math.max(0, Math.ceil((L - 2 * W) / W - 1e-6));
+      const end = (L - W * mid) / 2;
+      const mod = (v, m) => ((v % m) + m) % m;
+      const first = sa + mod(end + dx, W);
+      for (let x = first; x < sb - EDGE; x += W) if (x > sa + EDGE) out.xs.push(x);
+    } else if (Math.abs(dx) > 1e-6) {
+      // One panel: a shift brings a joint in from the end it moves toward.
+      const x = dx > 0 ? sa + dx : sb + dx;
+      if (x > sa + EDGE && x < sb - EDGE) out.xs.push(x);
+    }
+    const sill = Number(frame.sill), plate = Number(frame.plate), head = Number(frame.head);
+    if (Number.isFinite(sill) && Number.isFinite(plate) && plate - sill > 0.5) {
+      const rows = panelRowsOf(set);
+      const pitch = (plate - sill) / rows;
+      const top = Number.isFinite(head) ? head : plate;
+      for (let k = 1; k < rows; k += 1) {
+        const y = sill + pitch * k + dy;
+        if (y > sill + EDGE && y < plate - EDGE) out.ys.push(y);
+      }
+      if (rows > 1 && Math.abs(dy) > 1e-6) {
+        // Shifted, the row that slid off one end comes back at the other.
+        const y = dy > 0 ? sill + dy : plate + dy;
+        if (y > sill + EDGE && y < plate - EDGE && !out.ys.some(v => Math.abs(v - y) < EDGE)) out.ys.push(y);
+      }
+      if (plate < top - EDGE || Math.abs(plate - top) <= EDGE) out.ys.push(plate);
+      for (let y = plate + pitch; y < top - EDGE; y += pitch) out.ys.push(y);
+      out.ys.sort((a, b) => a - b);
+    }
+    return out;
+  };
+  const isPanelFinish = id => {
+    const row = EXTERIOR_FINISHES.find(f => f.id === id);
+    return !!(row && row.panelMaterial);
+  };
   // ── ONE LIST, AND MASONRY IS A PROPERTY ON A ROW ──────────────────────
   //
   // There was briefly a second list here, splitting the "special" finishes --
@@ -959,6 +1087,16 @@ if (!window.DraftWallTypes) {
     FOUNDATION_WALL_TYPE_IDS,
     EXTERIOR_WALL_TYPE_IDS,
     EXTERIOR_FINISHES,
+    PANEL_COLOURS,
+    PANEL_ROWS,
+    PANEL_ROWS_DEFAULT,
+    PANEL_SHIFT_MAX_FT,
+    normalizePanelLayout,
+    panelRowsOf,
+    PANEL_GAP_SHADE,
+    panelGapShadeOf,
+    panelLayout,
+    isPanelFinish,
     MASONRY_FINISH_IDS,
     LEGACY_FINISH_IDS,
     DEFAULT_FINISH_ID,

@@ -10648,9 +10648,33 @@ if (!window.DraftCutView) {
       // over a stone wainscot) still starts on its own bottom, which is where
       // a sider starts over a water table. A garage keeps its own.
       const courseFrom = face.garage ? null : Y(houseCourseFt);
+      // ── PANEL JOINTS (jb, 6 Dec 2026) ───────────────────────────────
+      // Where a PANEL finish's joints fall on this wall piece: along it from
+      // corner to corner (the wall's ends plus half its thickness, the same
+      // span the 3D skin lays out), up it from the sill plate to the
+      // ceiling line, as wall-types panelLayout answers for the piece's own
+      // panelLayout. In pixels, for every box this face hands the painter.
+      const panelFor = (() => {
+        const WTP = window.DraftWallTypes;
+        if (!WTP || !WTP.panelLayout) return null;
+        const wl = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+        if (!(wl > SAME_POINT_FT)) return null;
+        const du = (face.u2 - face.u1) / wl;
+        const half = (WTP.wallThicknessFt ? WTP.wallThicknessFt(wall) : 0) / 2;
+        const memo = new Map();
+        return maxFt => {
+          if (!memo.has(maxFt)) {
+            const out = WTP.panelLayout({ sa: -half, sb: wl + half, sill: lines.sill, plate: lines.plate, head: lines.head },
+              wall.panelLayout, maxFt);
+            memo.set(maxFt, { xs: out.xs.map(sv => X(face.u1 + du * sv)), ys: out.ys.map(Y) });
+          }
+          return memo.get(maxFt);
+        };
+      })();
       const boxAt = (lo, hi, x0 = Math.min(xa, xb), x1 = Math.max(xa, xb)) => ({
         x0, x1, yTop: Y(hi), yBottom: Y(lo), pxPerFt,
         ...(courseFrom != null && lo <= lines.sill + 0.05 ? { courseFrom } : {}),
+        ...(panelFor ? { panelFor } : {}),
       });
       ctx.save();
       // ── CLIPPED TO THE SILL, NOT TO THE FLOOR ────────────────────────
