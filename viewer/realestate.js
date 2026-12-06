@@ -14,7 +14,7 @@
 // time the plan is asked for.
 //
 // WHAT A VISITOR CAN DO: look (page buttons, wheel / pinch zoom, drag),
-// PRINT (2 bones) and SAVE PDF (1 bone) -- the program's own prices (jb's
+// PRINT (2 bones) and SAVE PDF (5 bones, jb 5 Dec 2026) -- the program's own prices (jb's
 // pick, 4 Dec 2026) -- and go BACK TO 3D. Nothing on it is edited.
 (function () {
   'use strict';

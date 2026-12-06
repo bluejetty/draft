@@ -3,7 +3,7 @@
 // printing a PDF or printing ... maybe a button on this 3D page that takes
 // them to the real estate plan - maybe a small real estate plan layout view
 // in small even might be nice, and maybe allow 3 or 4 pages"; customers pay
-// the program's prices, PRINT 2 bones and the PDF 1).
+// the program's prices, PRINT 2 bones and the PDF 5 since jb, 5 Dec 2026).
 //
 // REALESTATEPLAN.html: PAGE 1-4 (+ PAGE / DELETE PAGE), saved as page 1's
 // record with the rest under `more`; PRINT and SAVE PDF put out every page.
@@ -109,13 +109,13 @@ test('REAL ESTATE PLAN: + PAGE, page tabs, saved under more, DELETE PAGE and UND
     };
   });
   await bones(page, 10);
-  await expect(page.locator('#rp-pdf')).toHaveText('SAVE PDF · 1 BONE');
+  await expect(page.locator('#rp-pdf')).toHaveText('SAVE PDF · 5 BONES');
   await page.locator('#rp-pdf').click();
   await page.waitForFunction(() => window.__pdf);
   const pdf = await page.evaluate(() => window.__pdf);
   expect(pdf.pages).toBe(2);
   expect(pdf.boxes).toEqual(['/MediaBox [0 0 792.00 612.00]', '/MediaBox [0 0 612.00 792.00]']);
-  expect(await balance(page)).toBe(9);
+  expect(await balance(page)).toBe(5);
   await page.locator('#rp-print').click();
   await page.waitForFunction(() => window.__printed);
   const printed = await page.evaluate(() => window.__printed);
@@ -123,7 +123,7 @@ test('REAL ESTATE PLAN: + PAGE, page tabs, saved under more, DELETE PAGE and UND
   expect(printed.imgs[0]).toContain('page:p0');
   expect(printed.imgs[1]).toContain('page:p1');
   expect(printed.css).toContain('@page p1{size:8.5in 11in');
-  expect(await balance(page)).toBe(7);
+  expect(await balance(page)).toBe(3);
 
   // DELETE PAGE on page 2, and UNDO brings it back.
   await page.locator('#page-tabs button[data-page="2"]').click();
@@ -164,7 +164,7 @@ async function openFile(p, file) {
   await p.waitForFunction(() => document.body.dataset.loaded);
 }
 
-test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 1 bone, PRINT 2 bones, BACK TO 3D', async ({ page: p }) => {
+test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 5 bones, PRINT 2 bones, BACK TO 3D', async ({ page: p }) => {
   test.setTimeout(150000);
   const errors = await viewer(p, null);
   await expect(p.locator('#rplan-group')).toBeHidden();
@@ -212,7 +212,7 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 1 bone, PRINT 2 b
     { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 })).toBe(true);
   await bones(p, 7);
   await bone.click();
-  await expect(p.locator('#rplan-said')).toContainText('You have 7 bones. PRINT 2 bones, SAVE PDF 1 bone.');
+  await expect(p.locator('#rplan-said')).toContainText('You have 7 bones. PRINT 2 bones, SAVE PDF 5 bones.');
   await expect(p.locator('#spend')).toBeHidden();
 
   // SHORT OF BONES: nothing made, nothing spent.
@@ -226,9 +226,9 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 1 bone, PRINT 2 b
     window.__rplanPrintCapture = ({ doc, done }) => { window.__printed = { imgs: doc.images.length }; done(); };
   });
   await bones(p, 0);
-  await expect(p.locator('#rplan-pdf')).toHaveText('SAVE PDF1 BONE');
+  await expect(p.locator('#rplan-pdf')).toHaveText('SAVE PDF5 BONES');
   await p.locator('#rplan-pdf').click();
-  await expect(p.locator('#rplan-said')).toContainText('needs 1 bone');
+  await expect(p.locator('#rplan-said')).toContainText('needs 5 bones');
   expect(await p.evaluate(() => window.__got)).toBeNull();
 
   await bones(p, 10);
@@ -237,12 +237,12 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 1 bone, PRINT 2 b
   const got = await p.evaluate(() => window.__got);
   expect(got.pages).toBe(n);
   expect(got.name).toMatch(/real estate plan\.pdf$/);
-  expect(await balance(p)).toBe(9);
+  expect(await balance(p)).toBe(5);
   await expect(p.locator('#rplan-print')).toHaveText('PRINT2 BONES');
   await p.locator('#rplan-print').click();
   await p.waitForFunction(() => window.__printed);
   expect(await p.evaluate(() => window.__printed.imgs)).toBe(n);
-  expect(await balance(p)).toBe(7);
+  expect(await balance(p)).toBe(3);
 
   // Nothing to edit: no inputs on the plan page.
   expect(await p.locator('#rplan input, #rplan select, #rplan textarea').count()).toBe(0);
