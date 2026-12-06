@@ -124,6 +124,55 @@ test('VAN GOGH, MONET, WHITE MODEL and REALISTIC each paint the house, plain pai
   expect(errors).toEqual([]);
 });
 
+// SANDCASTLE (jb, 6 Dec 2026: "can we make one SANDCASTLE that looks like
+// a sandcastle on the beech - we won't have windows it will just be sand",
+// "give it a sand shore water background"): the house all sand, the
+// windows carved in (no glass), a blue sky and sea behind.
+test('SANDCASTLE: the house all in sand, no glass, on a beach with sea and sky', async ({ page: p }) => {
+  const errors = await open(p, 'auto');
+  await pick(p, 'sand');
+  await frame(p);
+  await expect(p.locator('[data-style="sand"]')).toHaveText('SANDCASTLE');
+  expect(await p.evaluate(() => document.body.dataset.painter)).toBe('plain');
+  const s = await sky(p);
+  expect(s.b).toBeGreaterThan(s.r + 20);   // a blue sky (with clouds)
+  const t = await p.evaluate(() => {
+    const c = document.getElementById('plain');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let sand = 0, sea = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      n += 1;
+      if (r > g && g > b && r - b > 40) sand += 1;
+      if (b > r + 60 && g > r + 30) sea += 1;
+    }
+    return { sand: sand / n, sea: sea / n };
+  });
+  expect(t.sand).toBeGreaterThan(0.3);
+  expect(t.sea).toBeGreaterThan(0.02);
+  // No glass: the window faces alone, drawn over the beach, are solid
+  // sand (warm), never a see-through blue.
+  const win = await p.evaluate(() => {
+    const V = DraftViewer, shot = faces => {
+      const c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+      P.setFaces(faces);
+      P.render(V.state.camera, { ...V.LOOK, style: 'sand' }, { W: 300, H: 200 });
+      return c.getContext('2d').getImageData(0, 0, 300, 200).data;
+    };
+    const glass = V.state.shown.filter(f => f.kind === 'glass');
+    const a = shot(glass), b = shot([]);
+    let warm = 0, blue = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 2] - b[i + 2]) < 30) continue;
+      if (a[i] > a[i + 2] + 20) warm += 1; else blue += 1;
+    }
+    return { glass: glass.length, warm, blue };
+  });
+  expect(win.glass).toBeGreaterThan(0);
+  expect(win.warm).toBeGreaterThan(win.blue * 5);
+  expect(errors).toEqual([]);
+});
+
 test('REALISTIC casts the sun\'s shadows: the same picture is darker with them than without', async ({ page: p }) => {
   await open(p);
   const mean = shadows => p.evaluate(sh => {
