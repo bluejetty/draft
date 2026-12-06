@@ -225,6 +225,14 @@
     try { localStorage.setItem(WEATHER_KEY, id); } catch (e) { /* private window */ }
     loadWeather(id);
   }
+  // One picture in another weather (a REAL ESTATE sheet window's own),
+  // the viewer's weather kept as it was and not written down.
+  function withWeather(id, fn) {
+    if (!WEATHERS.some(w => w.id === id) || id === weatherId) return fn();
+    const was = weatherId;
+    weatherId = id;
+    try { loadWeather(id); return fn(); } finally { weatherId = was; }
+  }
   // What this weather paints with: its own pictures, or sunny's.
   function kit() {
     const w = weatherId !== 'sunny' ? loadWeather(weatherId) : null;
@@ -428,7 +436,7 @@
   window.DraftBackdrop = Object.freeze({ KEY, BACKDROPS, DEFAULT, ORDER: Object.keys(BACKDROPS), of, read, write, paintScene,
     photoReady: () => !!(photo && lawns[grassId]), grassAt: (...a) => (photo && lawns[grassId] ? grassAt(...a) : 0),
     GRASSES, grass: () => grassId, setGrass, standing: () => (photo && lawns[grassId] ? kit().standing : {}),
-    WEATHERS, weather: () => weatherId, setWeather,
+    WEATHERS, weather: () => weatherId, setWeather, withWeather,
     // The weather the picture is painted in now (SUNNY until its pictures load).
     weatherShown: () => (photo && lawns[grassId] ? kit().weather : 'sunny'),
     bolts: () => (weatherId === 'rain' ? loadBolts() : bolts) });
