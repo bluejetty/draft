@@ -122,3 +122,44 @@ test('a door in a partition facing the cut is drawn, and hidden by a nearer part
   const hidden = (await draw(page, FILE({ walls: [part, front], doors: [door], fixtures: [] }))).doors;
   expect(hidden).toEqual([]);
 });
+
+// A PANTRY INSIDE A CLOSET (jb, 5 Dec 2026, TIMBER S2: "the shelf should be
+// in the closet (and we won't see it)"). The closet's near wall was drawn on
+// its INSIDE face, its studs toward the cut, and the pantry's end stood on
+// that drawn line: the sight test took a wall to be only its drawn line, so
+// nothing stood between and the shelf was drawn in the open. A wall hides
+// with its whole thickness.
+test('a pantry behind a closet wall drawn on its inside face is hidden', async ({ page }) => {
+  // The pantry hangs on a wall running away from the cut (x = -14, z = -2 to
+  // -6), its run reaching the closet's near wall at z = -6.
+  const host = wall('host', P(-14, -2), P(-14, -6), 3, 'plan', 'stud_2x4');
+  const PANTRY = { id: 'pan', wallId: 'host', levelId: 3, view: 'plan', kind: 'pantryshelf', layer: 'A-FIXT',
+    offset: 2, width: 4, depth: 1, side: -1 };
+  // The closet's near wall, on z = -6, drawn on its inside face: 'right'
+  // puts its 2x4 on the cut side of the line (z -6.3 to -6).
+  const near = { ...wall('closet', P(-17, -6), P(-14, -6), 3, 'plan', 'stud_2x4'), refLine: 'right' };
+  const seen = async walls => (await draw(page, FILE({ walls, fixtures: [PANTRY] }))).fixtures.find(f => f.id === 'pan');
+  expect(await seen([host]), 'no closet wall: the pantry shows end-on').toBeTruthy();
+  expect(await seen([host, near]), 'the closet wall\'s studs stand between: hidden').toBeFalsy();
+});
+
+// AND A WALL SEEN DOWN ITS LENGTH (jb, 6 Dec 2026, TIMBER S4: "a few inches
+// of the side of a cabinet poking through where it shouldn't"). The sight
+// line from the corner cabinet's end ran between the two faces of a closet
+// wall pointing at the cut and crossed neither; the wall's ends hide too.
+test('a cabinet end behind a wall seen end-on is hidden', async ({ page }) => {
+  const host = wall('host', P(-20, -4), P(-14, -4), 3, 'plan', 'stud_2x4');
+  // A 2 ft cabinet facing the cut on a wall at z = -4, its end at x = -14 ...
+  const CAB = { id: 'cab', wallId: 'host', levelId: 3, view: 'plan', kind: 'cabinet', layer: 'A-FIXT',
+    offset: 5, width: 2, depth: 2, side: -1 };
+  const seen = async walls => (await draw(page, FILE({ walls, fixtures: [CAB] }))).fixtures.find(f => f.id === 'cab');
+  const open = await seen([host]);
+  expect(open, 'nothing in front: drawn').toBeTruthy();
+  // ... and a 2x4 between, running toward the cut, whose line is x = -14.2,
+  // its studs from x = -14.2 to -13.9: the cabinet's last 2" stand behind it.
+  const side = { ...wall('side', P(-14.2, -7), P(-14.2, -10), 3, 'plan', 'stud_2x4'), refLine: 'left' };
+  const behind = await seen([host, side]);
+  expect(behind, 'the rest of the cabinet still shows').toBeTruthy();
+  const across = f => f.spans.reduce((n, [lo, hi]) => n + hi - lo, 0);
+  expect((across(open) - across(behind)) * 12, 'the 2" behind the wall are not drawn').toBeCloseTo(2.25, 1);
+});

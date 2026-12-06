@@ -5777,10 +5777,38 @@ if (!window.DraftCutView) {
     ctx.strokeStyle = C.line;
     ctx.fillStyle = C.ground;
     ctx.lineWidth = 1;
+    // A WALL HIDES WITH ITS WHOLE THICKNESS, not just the line it was drawn
+    // on (jb, 5 Dec 2026, TIMBER S2: "the shelf should be in the closet (and
+    // we won't see it)"). A closet wall drawn on its inside face (refLine
+    // 'right'/'left') has its studs between that line and the cut; the
+    // pantry's end, snapped to that face, stood ON the drawn line, so the
+    // sight line from it never crossed the wall and the shelf showed through.
+    // Each wall stands in as its two faces AND ITS TWO ENDS: S4 looks down
+    // the length of the closet's side wall, and a sight line between its
+    // faces crosses neither -- 2" of the corner cabinet's end showed through
+    // it (jb, 6 Dec 2026: "a few inches of the side of a cabinet poking
+    // through"). The ends stop 1/32" short of the faces, so a fixture whose
+    // back sits on a wall's face is not hidden by that wall's own end.
+    const facesByLevel = new Map();
+    const END_INSET_FT = 1 / 384;
+    const wallFacesOn = levelId => {
+      if (!facesByLevel.has(levelId)) {
+        facesByLevel.set(levelId, walls.filter(w => w.levelId === levelId && (w.view || 'plan') === 'plan').flatMap(w => {
+          const fr = FG.wallFrame ? FG.wallFrame(w) : null;
+          if (!fr) return [w];
+          const lo = fr.startOff + END_INSET_FT, hi = fr.endOff - END_INSET_FT;
+          return [
+            ...[fr.startOff, fr.endOff].map(off => ({ id: w.id, start: fr.at(0, off), end: fr.at(fr.len, off) })),
+            ...[0, fr.len].map(a => ({ id: w.id, start: fr.at(a, lo), end: fr.at(a, hi) })),
+          ];
+        }));
+      }
+      return facesByLevel.get(levelId);
+    };
     placed.forEach(({ fx, geo, depth, held }) => {
       const level = stack.floors.find(lv => lv.id === Number(fx.levelId));
       if (!level) return;
-      const levelWalls = walls.filter(w => w.levelId === fx.levelId && (w.view || 'plan') === 'plan');
+      const levelWalls = wallFacesOn(fx.levelId);
       const f = geo.frame;
       // ACROSS ITS WIDTH, from its nearest face: a partition in front of
       // half of it hides that half.
