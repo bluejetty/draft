@@ -372,7 +372,9 @@
     soon = requestAnimationFrame(() => { soon = 0; const f = quick; quick = false; paint(f); });
   }
   const layoutNow = () => S().layout(pages[at], choices, at);
-  const isTop = it => it.kind === 'view3d' || it.kind === 'logo';
+  const isArea = it => it.kind === 'areatag' || it.kind === 'areas';
+  // What the customer can pick: the 3D views, the logo, the area tag.
+  const isTop = it => it.kind === 'view3d' || it.kind === 'logo' || isArea(it);
   function logoOf(src) {
     if (!src) return null;
     if (!logos.has(src)) {
@@ -385,12 +387,19 @@
   }
   // The 3D picture for a window at `k` px per inch, made again only when its
   // camera, size or sharpness changed.
-  function picFor(it, k) {
+  // REALISTIC's sky, trees and weather pictures come in after a first
+  // picture is drawn: each one in draws the views again.
+  let photoAt = 0;
+  window.addEventListener('draft-backdrop-photo', () => {
+    photoAt += 1;
+    if (!$('rplan').hidden) paintSoon();
+  });
+  function picFor(it, k, fast) {
     const cam = S().cameraOf(it);
-    const key = JSON.stringify([cam, it.w, it.h, it.slide, it.lens, Math.round(k)]);
+    const key = JSON.stringify([cam, it.w, it.h, it.slide, it.lens, Math.round(k), it.look || null, !!fast, photoAt]);
     const was = pics.get(it.id);
     if (was && was.key === key) return was.canvas;
-    const canvas = S().picture(it, k);
+    const canvas = S().picture(it, k, fast);
     if (!canvas) return was ? was.canvas : null;
     pics.set(it.id, { key, canvas });
     return canvas;
@@ -426,7 +435,7 @@
     top.forEach(it => {
       if (it.kind === 'view3d') {
         // While a turn is under way, a quicker picture; sharp when let go.
-        const c = picFor(it, fast ? Math.min(k, 60) : Math.min(k, 200));
+        const c = picFor(it, fast ? Math.min(k, 60) : Math.min(k, 200), fast);
         if (c) pmap.set(it.id, c);
       } else if (it.src) {
         const img = logoOf(it.src);
@@ -507,10 +516,90 @@
     $('rplan-logo-theirs').classList.toggle('lit', !logo);
     const pick = lay && picked && lay.items.find(it => it.id === picked);
     $('rplan-3d-views').querySelectorAll('button').forEach(b => { b.disabled = !(pick && pick.kind === 'view3d'); });
+    paintLookChips(pick && pick.kind === 'view3d' ? pick : null);
+    const areaIds = composedAt(at) ? (pages[at].parts.items || []).filter(isArea).map(x => x.id) : [];
+    const areaOff = areaIds.length > 0 && areaIds.every(id => choices.items[id] && choices.items[id].off);
+    document.querySelectorAll('#rplan-area-onoff button').forEach(b => {
+      b.disabled = !areaIds.length;
+      b.classList.toggle('lit', !!areaIds.length && (b.dataset.rpArea === 'off') === areaOff);
+    });
     const st = V() && V().state;
     $('rplan-save-mine').hidden = !(st && st.lockedFile && window.DraftViewerExtFinish && window.DraftViewerExtFinish.saveMine);
     $('rplan-start-over').disabled = S().isEmpty(choices);
   }
+  // THE PICKED 3D VIEW'S LOOK: its RENDERING style (the ARTIST painters
+  // too), its BACKGROUND, REALISTIC's WEATHER and its BORDER. The chips are
+  // made once from the viewer's own lists; a view not picked rests them.
+  function lookChips() {
+    const RS = window.DraftRenderStyle, BD = window.DraftBackdrop;
+    const make = (host, list, data, onPick) => {
+      if (!host || host.childElementCount) return;
+      list.forEach(({ id, label }) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset[data] = id;
+        b.textContent = label;
+        b.addEventListener('click', () => onPick(id, label));
+        host.appendChild(b);
+      });
+    };
+    const setLook = (patch, word) => {
+      const lay = layoutNow();
+      const it = lay.items.find(x => x.id === picked && x.kind === 'view3d');
+      if (!it) return;
+      choose(c => {
+        const was = (c.items[it.id] && c.items[it.id].look) || {};
+        const look = { ...was, ...patch };
+        Object.keys(look).forEach(k => { if (look[k] == null) delete look[k]; });
+        return { ...c, items: { ...c.items, [it.id]: { ...(c.items[it.id] || {}), look } } };
+      }, word);
+    };
+    if (RS) {
+      const plain = RS.ORDER.filter(id => !RS.STYLES[id].artist).map(id => ({ id, label: RS.STYLES[id].label }));
+      const artists = RS.ARTISTS.map(id => ({ id, label: RS.STYLES[id].label }));
+      // A new style brings its own background, as the viewer's does.
+      // WEATHER belongs to REALISTIC: another style lets it go.
+      const pickStyle = (id, label) => setLook({ style: id, bg: null, ...(RS.STYLES[id].photo ? {} : { weather: null }) }, `3D view: ${label}.`);
+      make($('rplan-3d-styles'), plain, 'rpLook', pickStyle);
+      make($('rplan-3d-artists'), artists, 'rpLook', pickStyle);
+    }
+    if (BD) {
+      make($('rplan-3d-bg'), BD.ORDER.map(id => ({ id, label: BD.of(id).label })), 'rpBg',
+        (id, label) => setLook({ bg: id }, `3D view background: ${label}.`));
+      if (BD.WEATHERS) {
+        make($('rplan-3d-weather'), BD.WEATHERS, 'rpWeather',
+          (id, label) => setLook({ weather: id, bg: 'scene' }, `3D view weather: ${label}.`));
+      }
+    }
+  }
+  function paintLookChips(it) {
+    lookChips();
+    const RS = window.DraftRenderStyle;
+    const L = it ? S().lookOf(it) : null;
+    const st = L && RS ? RS.of(L.style) : null;
+    const own = !!(st && (st.brush || st.ownSky));
+    document.querySelectorAll('#rplan-3d-styles button, #rplan-3d-artists button').forEach(b => {
+      b.disabled = !it;
+      b.classList.toggle('lit', !!L && b.dataset.rpLook === L.style);
+    });
+    document.querySelectorAll('#rplan-3d-bg button').forEach(b => {
+      b.disabled = !it || own;
+      b.classList.toggle('lit', !!L && !own && b.dataset.rpBg === L.backdrop);
+    });
+    const wx = !!(L && st && st.photo && L.backdrop === 'scene');
+    $('rplan-3d-weather').hidden = !wx;
+    $('rplan-3d-weather-label').hidden = !wx;
+    const weather = (it && it.look && it.look.weather) || 'sunny';
+    document.querySelectorAll('#rplan-3d-weather button').forEach(b => {
+      b.disabled = !it;
+      b.classList.toggle('lit', wx && b.dataset.rpWeather === weather);
+    });
+    document.querySelectorAll('#rplan-3d-outline button').forEach(b => {
+      b.disabled = !it;
+      b.classList.toggle('lit', !!it && b.dataset.rpOutline === (it.frame || 'square'));
+    });
+  }
+
   // THEIR OWN LOGO: a picture from their computer, made no bigger than it
   // needs to be and kept as a PNG.
   function takeLogo(file) {
@@ -562,6 +651,33 @@
       const cam = V().presetCamera(b.dataset.rpPreset, a.w / Math.max(0.01, a.h));
       choose(c => ({ ...c, items: { ...c.items, [it.id]: { ...(c.items[it.id] || {}), camera: cam } } }), `${b.textContent} view.`);
     }));
+    $('rplan-3d-outline').querySelectorAll('[data-rp-outline]').forEach(b => b.addEventListener('click', () => {
+      const lay = layoutNow();
+      const it = lay.items.find(x => x.id === picked && x.kind === 'view3d');
+      if (!it) return;
+      const v = b.dataset.rpOutline;
+      choose(c => {
+        const o = { ...(c.items[it.id] || {}) };
+        if (v === 'square') delete o.outline; else o.outline = v;
+        return { ...c, items: { ...c.items, [it.id]: o } };
+      }, `3D view outline: ${b.textContent}.`);
+    }));
+    // THE AREA TAG ON OR OFF (every area tag on this page).
+    $('rplan-area-onoff').querySelectorAll('[data-rp-area]').forEach(b => b.addEventListener('click', () => {
+      const ids = (pages[at].parts.items || []).filter(isArea).map(x => x.id);
+      if (!ids.length) return;
+      const off = b.dataset.rpArea === 'off';
+      if (off && ids.includes(picked)) picked = null;
+      choose(c => {
+        const items = { ...c.items };
+        ids.forEach(id => {
+          const o = { ...(items[id] || {}) };
+          if (off) o.off = true; else delete o.off;
+          items[id] = o;
+        });
+        return { ...c, items };
+      }, off ? 'Area tag off.' : 'Area tag on.');
+    }));
     $('rplan-start-over').addEventListener('click', () => {
       choose(() => ({ items: {} }), 'The sheet is back as it came.');
       picked = null;
@@ -597,7 +713,7 @@
       const it = tops[i];
       const band = BAND_PX / pt.perIn;
       if (pt.x < it.x - band / 2 || pt.x > it.x + it.w + band / 2 || pt.y < it.y - band / 2 || pt.y > it.y + it.h + band / 2) continue;
-      if (it.kind === 'logo') return { it, mode: 'move' };
+      if (it.kind === 'logo' || isArea(it)) return { it, mode: 'move' };
       const onEdge = pt.x < it.x + band || pt.x > it.x + it.w - band || pt.y < it.y + band || pt.y > it.y + it.h - band;
       return { it, mode: onEdge ? 'move' : 'turn' };
     }
@@ -641,7 +757,7 @@
       if (c.includes('w')) x0 = Math.min(x1 - 0.4, f.x + dx); else x1 = Math.max(x0 + 0.4, f.x + f.w + dx);
       if (c.includes('n')) y0 = Math.min(y1 - 0.4, f.y + dy); else y1 = Math.max(y0 + 0.4, f.y + f.h + dy);
       // A logo keeps its shape.
-      if (edit.kind === 'logo') {
+      if (edit.kind === 'logo' || isArea(edit)) {
         const s = Math.max((x1 - x0) / f.w, (y1 - y0) / f.h);
         const w = Math.max(0.4, f.w * s), h = Math.max(0.4 * f.h / f.w, f.h * s);
         if (c.includes('w')) x0 = x1 - w; else x1 = x0 + w;

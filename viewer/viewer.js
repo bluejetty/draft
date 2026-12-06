@@ -253,12 +253,15 @@
     state.camera = { ...c, pitch: Math.asin(Math.max(-1, s)) * 180 / Math.PI };
   }
 
-  function applyView() {
+  // The faces to show for a background: `grassAt` is grade when SCENE
+  // stands the house in the ground (sceneGrade()), else null. The 3D page's
+  // REAL ESTATE sheet asks for its own (a window in SCENE while the viewer
+  // is on WHITE, or the other way round).
+  function shownFor(grassAt) {
     let plane = cutPlane();
     // SCENE's PLAN cut stops at the grass: the house stands in the ground,
     // so a cut lower down would open a gap between the grass and the cut
     // walls. Down there it looks into the basement from grade.
-    const grassAt = sceneGrade();
     if (plane && grassAt != null && plane.axis === 'y' && plane.keepBelow && plane.value < grassAt + 0.02) plane = { ...plane, value: grassAt + 0.02 };
     const off = state.holoOff;
     let list = state.faces.filter(f => (!f.group || !state.hidden.has(f.group)) && !(f.hologram && off.has(f.hologram)));
@@ -272,7 +275,6 @@
     // gravel"; the basement read as grass when the floors were cut off).
     // The holes cut by hand keep their dirt sides.
     const buried = grassAt;
-    state.sceneOn = buried != null;
     let rim = [];
     if (buried != null && state.dirt && !state.hidden.has('ground')) {
       let lo = state.dirt.bottom;
@@ -282,7 +284,7 @@
     if (plane) list = list.map(f => clipFace(f, plane)).filter(Boolean);
     // EXPORT still writes the whole house as cut, below grade too: SCENE is
     // only how it is shown.
-    state.exportable = list;
+    const exportable = list;
     if (buried != null) {
       list = list.filter(f => f.kind !== 'dirt' || f.hole);
       list.push(...(plane ? rim.map(f => clipFace(f, plane)).filter(Boolean) : rim));
@@ -294,6 +296,14 @@
       const M = window.DraftMirrorView, c = mirrorCentre(), sz = state.mirror.z;
       list.push(...M.mirrorFaces(window.DraftHouseMesh.dirtCaps(state.dirt, M.unmirrorPlane(plane, c, 1, sz)), c, 1, sz));
     }
+    return { list, exportable, plane };
+  }
+
+  function applyView() {
+    const grassAt = sceneGrade();
+    state.sceneOn = grassAt != null;
+    const { list, exportable, plane } = shownFor(grassAt);
+    state.exportable = exportable;
     state.shown = list;
     LOOK.section = !!plane;
     if (state.painter) state.painter.setFaces(list);
@@ -1074,8 +1084,20 @@
     const size = lx || ly ? { W, H, full: { W, H, x: -lx * W, y: -ly * H } } : { W, H };
     const canvas = document.createElement('canvas');
     const painter = window.DraftPaintCanvas.create(canvas);
-    painter.setFaces(state.shown);
-    painter.render(shot, { ...LOOK, background: '#ffffff', edges: true, ambient: 0.5, ...(look || {}) }, size);
+    // A SHEET WINDOW'S OWN LOOK (jb, 6 Dec 2026: "when i click on the 3D
+    // view to change it lets allow all the styles to change cartoon, rainy,
+    // realistic, artists etc"): its style, background and weather, whatever
+    // the viewer itself is showing. SCENE stands the house in the ground.
+    const want = { ...LOOK, background: '#ffffff', edges: true, ambient: 0.5, flash: null, ...(look || {}) };
+    const RSp = window.DraftRenderStyle, BDp = window.DraftBackdrop;
+    const sceneWanted = want.backdrop === 'scene' || !!(RSp && RSp.of(want.style).scene);
+    const grade = state.dirt && Number.isFinite(state.dirt.top) ? state.dirt.top - 0.01 : null;
+    const faces = !look || !(look.style || look.backdrop) || (sceneWanted && grade != null) === !!state.sceneOn
+      ? state.shown : shownFor(sceneWanted ? grade : null).list;
+    painter.setFaces(faces);
+    const paintIt = () => painter.render(shot, want, size);
+    if (look && look.weather && BDp && BDp.withWeather) BDp.withWeather(look.weather, paintIt);
+    else paintIt();
     if (opts && opts.canvas) return { canvas, camera: cam };
     return { png: canvas.toDataURL('image/png'), camera: cam };
   }

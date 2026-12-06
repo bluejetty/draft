@@ -599,6 +599,7 @@
       #rplan-panel h3 { margin: 6px 0 0; font-size: 13px; letter-spacing: 0.1em; opacity: 0.8; font-weight: 600; }
       #rplan-panel .rp-chips { display: flex; flex-wrap: wrap; gap: 5px; }
       #rplan-panel button { font-size: 14px; padding: 6px 10px; border-radius: 8px; }
+      #rplan-panel h4 { margin: 2px 0 0; font-size: 11px; letter-spacing: 0.1em; opacity: 0.65; font-weight: 600; }
       #rplan-panel .rp-note { margin: 0; font-size: 13px; line-height: 1.35; opacity: 0.85; }
       #rplan-panel .rp-wide { width: 100%; }
       #rplan-edit.lit { box-shadow: 0 0 0 2px var(--chip-lit); }
@@ -1164,12 +1165,35 @@
           </div>
           <input type="file" id="rplan-logo-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
           <h3>3D VIEW</h3>
-          <p class="rp-note" id="rplan-3d-note">Tap a 3D view, then drag to turn the house. Wheel or pinch zooms, Shift-drag or right-drag slides. Drag its edge to move it, a corner to size it. Tap your logo to move or size it.</p>
+          <p class="rp-note" id="rplan-3d-note">Tap a 3D view, then drag to turn the house. Wheel or pinch zooms, Shift-drag or right-drag slides. Drag its edge to move it, a corner to size it. Tap your logo or the area tag to move or size it.</p>
           <div class="rp-chips" id="rplan-3d-views">
             <button type="button" data-rp-preset="front-left">FRONT LEFT</button>
             <button type="button" data-rp-preset="front">FRONT</button>
             <button type="button" data-rp-preset="front-right">FRONT RIGHT</button>
             <button type="button" data-rp-preset="back">BACK</button>
+          </div>
+          <!-- THE PICKED 3D VIEW'S OWN LOOK (jb, 6 Dec 2026: "allow all the
+               styles to change cartoon, rainy, realistic, artists etc"),
+               filled from render-style.js and backdrop.js. -->
+          <h4>RENDERING</h4>
+          <div class="rp-chips" id="rplan-3d-styles"></div>
+          <h4>ARTIST</h4>
+          <div class="rp-chips" id="rplan-3d-artists"></div>
+          <h4 id="rplan-3d-bg-label">BACKGROUND</h4>
+          <div class="rp-chips" id="rplan-3d-bg"></div>
+          <h4 id="rplan-3d-weather-label" hidden>WEATHER</h4>
+          <div class="rp-chips" id="rplan-3d-weather" hidden></div>
+          <h4>OUTLINE (MINI TB)</h4>
+          <div class="rp-chips" id="rplan-3d-outline">
+            <button type="button" data-rp-outline="none">NONE</button>
+            <button type="button" data-rp-outline="square">SQUARE</button>
+            <button type="button" data-rp-outline="round">ROUNDED</button>
+          </div>
+          <h3>AREA TAG</h3>
+          <p class="rp-note">Tap it to move it; a corner sizes it.</p>
+          <div class="rp-chips" id="rplan-area-onoff">
+            <button type="button" data-rp-area="on">ON</button>
+            <button type="button" data-rp-area="off">OFF</button>
           </div>
           <h3>YOUR SHEET</h3>
           <button type="button" id="rplan-save-mine" class="rp-wide" hidden title="Save the house file with your sheet in it (free)">SAVE MY CHOICES</button>

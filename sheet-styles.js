@@ -31,7 +31,9 @@
     { id: 'freehand', label: 'CONTEMPORARY FREEHAND', paper: '#ffffff', ink: '#26282b', wobble: true },
     { id: 'antique', label: 'ANTIQUE', paper: '#ebdfc4', ink: '#4a3322', aged: true },
     { id: 'blueprint', label: 'BLUEPRINT', paper: '#fbfcfe', ink: '#1f4f9e' },
-    { id: 'blueprint-inverted', label: 'BLUEPRINT INVERTED', paper: '#1e4b8c', ink: '#f1f6ff', mottled: true },
+    // jb, 6 Dec 2026: "when it goes the the BLUEPRINT INVERTED with blue
+    // background can the logo have a white square behind it".
+    { id: 'blueprint-inverted', label: 'BLUEPRINT INVERTED', paper: '#1e4b8c', ink: '#f1f6ff', mottled: true, logoCard: '#ffffff' },
   ]);
   const DEFAULT = 'colour';
   const of = id => STYLES.find(s => s.id === id) || STYLES[0];
@@ -343,6 +345,22 @@
     ctx.restore();
   };
 
+  // ── THE LOGO'S CARD ───────────────────────────────────────────────────
+  // A logo is a picture made for white paper. On a dark paper (BLUEPRINT
+  // INVERTED) it sits on a white square a little bigger than the picture.
+  // ctx raw (not a style's proxy); x, y, w, h where the picture lands.
+  const LOGO_PAD_IN = 0.06;
+  const logoCard = (ctx, id, x, y, w, h, k) => {
+    const card = of(id).logoCard;
+    if (!card || w <= 0 || h <= 0) return false;
+    const p = LOGO_PAD_IN * k;
+    ctx.save();
+    ctx.fillStyle = card;
+    ctx.fillRect(x - p, y - p, w + p * 2, h + p * 2);
+    ctx.restore();
+    return true;
+  };
+
   window.DraftSheetStyles = Object.freeze({ STYLES, DEFAULT, of, valid, wrap, rawOf, paintPaper, recolour, isInk,
-    record, replay, goodOps, outline });
+    record, replay, goodOps, outline, logoCard });
 })();
