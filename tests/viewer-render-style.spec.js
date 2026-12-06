@@ -130,7 +130,7 @@ test('REALISTIC casts the sun\'s shadows: the same picture is darker with them t
     const V = DraftViewer, c = document.createElement('canvas');
     const P = DraftPaintCanvas.create(c);
     P.setFaces(V.state.shown);
-    P.render(V.state.camera, { ...V.LOOK, style: 'real', shadows: sh }, { W: 400, H: 300 });
+    P.render(V.state.camera, { ...V.LOOK, style: 'real', shadows: sh, backdrop: 'white', background: '#ffffff' }, { W: 400, H: 300 });
     const d = c.getContext('2d').getImageData(0, 0, 400, 300).data;
     let s = 0;
     for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
