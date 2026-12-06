@@ -35,6 +35,9 @@
     floor: [196, 164, 120],
     // TILE flooring: white (jb, 30 Nov 2026), its grout grid painted on.
     tile: [246, 246, 242],
+    // MAPLE HARDWOOD, a suite's floors seen alone (jb, 6 Dec 2026): pale
+    // honey maple.
+    maple: [226, 190, 140],
     slab: [184, 184, 178],
     // Shingles dark grey / slate (jb, 29 Nov 2026).
     roof: [74, 80, 88],
@@ -1636,6 +1639,61 @@
         counts.tileFloors = (counts.tileFloors || 0) + 1;
       });
     }
+    // ── A SUITE ON ITS OWN WEARS ITS FLOORS (jb, 6 Dec 2026, SHOW ONLY on
+    // a suite: "fill the floor in the 'maple hardwood' (except wcs white
+    // tile)"). A suite file has no floor of its own (its building's slabs
+    // carry it), so seen alone it stood on nothing. Every room its walls
+    // close (geometry-2d's roomLoops, the rooms the plan's WC tiler finds)
+    // gets a floor level with the bottom of its doorways (jb: "the floor
+    // will go at level of bottom of doorways right?"), the door threshold
+    // over its storey's floor: maple strips, or white 1 ft tile
+    // in a WC -- a room with a toilet, tub, shower or stall in it, as the
+    // plan tiles it, or one whose room tag says WC / BATH / ENSUITE /
+    // POWDER. A room tag laying its own TILE keeps it on top. Only for
+    // buildAlone (opts.suiteFloors); never on a print.
+    if (opts.suiteFloors && !PRINT && G && G.roomLoops) {
+      const FG = window.DraftFixtureGeometry;
+      const allWalls = (env.walls() || []).filter(w => w && w.start && w.end && (w.view || 'plan') === 'plan');
+      const tags = env.roomTags ? env.roomTags() : [];
+      const fixtures = (env.fixtures ? env.fixtures() : []).filter(fx => fx && WET_KINDS.has(fx.kind));
+      const levelIds = [...new Set(allWalls.map(w => w.levelId))];
+      levelIds.forEach(levelId => {
+        const below = levelId === 1 ? null : levelById[levelId];
+        if (!below && levelId !== 1) return;
+        const top = (below ? below.floorTop : fdn.slabTop) + THRESHOLD_FT;
+        if (!Number.isFinite(top)) return;
+        const walls = allWalls.filter(w => w.levelId === levelId);
+        let loops = [];
+        try { loops = G.roomLoops(walls.map(w => ({ start: w.start, end: w.end }))); } catch (e) { loops = []; }
+        if (!loops.length) return;
+        const inside = (p, loop) => p && G.pointInLoop(p, loop.points);
+        const smallestRound = p => loops.filter(l => inside(p, l)).sort((a, b) => a.area - b.area)[0] || null;
+        const wet = new Set();
+        fixtures.filter(fx => Number(fx.levelId) === Number(levelId)).forEach(fx => {
+          let g = null;
+          try { g = FG && FG.fixtureGeometry(walls, fx); } catch (e) { g = null; }
+          const l = g && g.center ? smallestRound(g.center) : null;
+          if (l) wet.add(l);
+        });
+        tags.filter(t => Number(t.levelId) === Number(levelId) && WET_ROOM_NAME.test(String(t.name || ''))).forEach(t => {
+          const l = smallestRound(t.at);
+          if (l) wet.add(l);
+        });
+        const floorIds = new Set((Array.isArray(saved.floors) ? saved.floors : []).filter(f => f && f.levelId === levelId).map(f => f.id));
+        const holes = (Array.isArray(saved.surfaceOpenings) ? saved.surfaceOpenings : [])
+          .filter(o => o && o.hostType === 'floor' && floorIds.has(o.hostId) && Array.isArray(o.points) && o.points.length >= 3)
+          .map(o => o.points.map(p => ({ x: p.x, z: p.z })));
+        const n0 = faces.length;
+        loops.forEach(loop => {
+          const ring = loop.points.map(p => ({ x: p.x, z: p.z }));
+          const look = wet.has(loop) ? { kind: 'tileFloor', colour: COLOURS.tile, finish: FLOOR_TILE }
+            : { kind: 'woodFloor', colour: COLOURS.maple, finish: FLOOR_MAPLE };
+          faces.push(...roomFloorFaces(ring, holes, top, look));
+          counts.suiteFloors = (counts.suiteFloors || 0) + 1;
+        });
+        mark(n0, levelId === 1 ? 'fdn' : `L${levelId}`);
+      });
+    }
     function floorOne(floor) {
       const pts = (floor && floor.points) || [];
       if (pts.length < 3 || floor.levelId < 0) return;
@@ -2569,6 +2627,32 @@
   const TILE_LIFT_FT = 1 / 4 / 12;
   const FLOOR_TILE = Object.freeze({ id: 'floor_tile', name: 'TILE', pattern: 'floortile',
     params: Object.freeze([{ key: 'tileIn', in: 12 }, { key: 'jointIn', in: 3 / 16 }]) });
+  // A suite's floors (buildAlone): maple strips, 2 1/4" wide, along the
+  // room's square side; WCs in the tile above. Level with the doorways'
+  // bottoms (buildHouse's THRESHOLD_FT).
+  const FLOOR_MAPLE = Object.freeze({ id: 'floor_maple', name: 'MAPLE HARDWOOD', pattern: 'hardwood',
+    params: Object.freeze([{ key: 'boardIn', in: 2.25 }, { key: 'pieceIn', in: 48 }]) });
+  const WET_KINDS = new Set(['toilet', 'tub', 'shower', 'stall']);
+  const WET_ROOM_NAME = /\b(W\.?C|BATH|BATHROOM|ENSUITE|ENS|POWDER)(?![A-Z])/i;
+  function roomFloorFaces(ring, holes, top, look) {
+    const R2 = window.DraftRender2D;
+    const n = ring.length;
+    let k = 0;
+    try { if (R2 && R2.squareSideOf) k = R2.squareSideOf(ring); } catch (e) { k = 0; }
+    const o = ring[k], q = ring[(k + 1) % n];
+    const len = Math.hypot(q.x - o.x, q.z - o.z) || 1;
+    const ax = { x: (q.x - o.x) / len, z: (q.z - o.z) / len };
+    const tex = { ax, ay: { x: -ax.z, z: ax.x }, ox: o.x, oz: o.z };
+    const box = l => ({ x0: Math.min(...l.map(p => p.x)), x1: Math.max(...l.map(p => p.x)), z0: Math.min(...l.map(p => p.z)), z1: Math.max(...l.map(p => p.z)) });
+    const rb = box(ring);
+    const inRoom = holes.filter(h => { const hb = box(h); return hb.x0 < rb.x1 && hb.x1 > rb.x0 && hb.z0 < rb.z1 && hb.z1 > rb.z0; });
+    const dress = f => ({ ...f, kind: look.kind, colour: look.colour, finish: look.finish, tex, seams: undefined });
+    if (!inRoom.length) {
+      const pts = ring.map(p => ({ x: p.x, y: top, z: p.z }));
+      return [dress({ pts: planArea(pts) < 0 ? pts : pts.reverse() })];
+    }
+    return planRegion([ring], inRoom).map(t => ({ ...dress(flatFace(t, top, true, look.kind, look.colour)), seams: t.map(() => true) }));
+  }
   function tileFloorFaces(ring, holes, top) {
     const R2 = window.DraftRender2D;
     const n = ring.length;
@@ -3569,7 +3653,7 @@
     const heights = {};
     SHELL_HEIGHT_KEYS.forEach(key => { heights[key] = host[key]; });
     const moved = H.placed(at, H.parts(at).existing);
-    const built = build({ ...moved, holograms: [], ...heights }, { inner: true, levels });
+    const built = build({ ...moved, holograms: [], ...heights }, { inner: true, levels, suiteFloors: true });
     built.faces.forEach(f => { f.hologram = `alone:${holo.id}`; });
     return { faces: built.faces, counts: built.counts, bounds: boundsOf(built.faces), dirt: null };
   }

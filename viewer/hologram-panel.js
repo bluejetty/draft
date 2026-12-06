@@ -40,6 +40,7 @@
   const offPaths = new Set(); // BUILDINGS rows unticked
   const offTypes = new Set(); // SUITE TYPES rows unticked
   const opened = new Set();   // BUILDINGS rows opened with ▸
+  const SOLO_VIEW = Object.freeze({ turn: -8, pitch: 58, fill: 0.85 });
   let soloKey = null;
   let soloCamera = null;
   const soloBuilt = new Map(); // type key -> what buildAlone made (one build a type a file)
@@ -263,7 +264,10 @@
     soloKey = t.key;
     v.state.solo = built;
     v.useFaces();
-    v.fit();
+    // LOOKING DOWN INTO IT (jb, 6 Dec 2026, "can the position of the SHOW
+    // ONLY show this angle"): high over the suite's front, tipped well down
+    // so every room shows over the open-topped walls, framed on the suite.
+    v.fit(SOLO_VIEW);
     v.setStatus(`${t.label} on its own (placed ${t.nodes.length} time${t.nodes.length === 1 ? '' : 's'}). SHOW ALL goes back.`);
     paint();
   }

@@ -139,3 +139,50 @@ test('REVERSE mirrors the house front for back on screen only; no plan FLIP besi
   await expect(p.locator('body')).toHaveAttribute('data-mirror', '');
   expect((await look()).pts).toEqual(before.pts);
 });
+
+// SHOW ONLY LOOKS DOWN INTO THE SUITE ON MAPLE FLOORS (jb, 6 Dec 2026: "can
+// the position of the SHOW ONLY show this angle and fill the floor in the
+// 'maple hardwood' (except wcs white tile)"). A suite file has no floors of
+// its own; alone, each room its walls close gets maple, a WC white tile.
+test('SHOW ONLY looks down into the suite, rooms in maple, WCs in tile', async ({ page: p }) => {
+  const errors = [];
+  p.on('pageerror', e => errors.push(String(e)));
+  await p.goto('/viewer/index.html?painter=plain');
+  await p.waitForSelector('body[data-ready="1"]');
+  const saved = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timberhouse-5dec.draft'), 'utf8'));
+  await p.evaluate(s => {
+    const copy = () => JSON.parse(JSON.stringify(s));
+    const suite = { ...copy(), suiteKind: 'residential', roofs: [] };
+    const host = copy();
+    host.walls = []; host.roofs = []; host.floors = []; host.fenestrations = []; host.stairs = []; host.fixtures = []; host.roomTags = [];
+    host.holograms = [{ id: 'p1', name: 'PHASE 1', x: 0, z: 0, angleDeg: 0, pivotX: 0, pivotZ: 0, mode: 'suite',
+      source: { ...copy(), walls: [], roofs: [], floors: [], fenestrations: [], stairs: [], fixtures: [], roomTags: [],
+        holograms: [{ id: 'a', name: 'TIMBER', x: 0, z: 0, angleDeg: 0, pivotX: 0, pivotZ: 0, mode: 'suite', source: suite }] } }];
+    DraftViewer.loadDrawing(host, 'site');
+  }, saved);
+  expect(await p.evaluate(() => DraftViewer.state.shown.some(f => f.kind === 'woodFloor'))).toBe(false);
+  await p.click('#holos-open');
+  await p.locator('#holos-types li[data-type="TIMBER"] .solo').click();
+  const r = await p.evaluate(() => {
+    const shown = DraftViewer.state.shown;
+    return {
+      wood: shown.filter(f => f.kind === 'woodFloor').length,
+      woodPattern: (shown.find(f => f.kind === 'woodFloor') || {}).finish?.pattern,
+      tile: shown.filter(f => f.kind === 'tileFloor').length,
+      pitch: DraftViewer.state.camera.pitch,
+      // Level with the bottom of the doorways (jb): every door hole's foot.
+      woodY: [...new Set(shown.filter(f => f.kind === 'woodFloor').map(f => Math.round(f.pts[0].y * 1000)))],
+    };
+  });
+  expect(r.wood).toBeGreaterThan(2);
+  expect(r.woodPattern).toBe('hardwood');
+  expect(r.tile).toBeGreaterThan(0);
+  expect(r.pitch).toBeGreaterThan(50);
+  // One floor height a storey, each 1/2" (the door threshold) over it.
+  const floors = await p.evaluate(() => DraftViewer.state.solo.faces.filter(f => f.kind === 'floor' || f.kind === 'slab').map(f => Math.max(...f.pts.map(q => q.y))));
+  r.woodY.forEach(y => expect(floors.some(t => Math.abs(y / 1000 - t - 0.5 / 12) < 0.002)).toBe(true));
+  await p.click('#holos-all');
+  expect(await p.evaluate(() => DraftViewer.state.shown.some(f => f.kind === 'woodFloor'))).toBe(false);
+  expect(await p.evaluate(() => DraftViewer.state.camera.pitch)).toBeLessThan(40);
+  expect(errors).toEqual([]);
+});

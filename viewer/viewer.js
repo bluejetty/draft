@@ -541,7 +541,9 @@
     return C.aimAt(c, { x: t.x + (m.x - t.x) * f, y: t.y + (m.y - t.y) * f, z: t.z + (m.z - t.z) * f });
   }
 
-  function fit() {
+  // `view` (optional) { turn, pitch, fill }: another angle than the house's
+  // own start, as SHOW ONLY looks down into a suite.
+  function fit(view) {
     if (!state.faces.length) return;
     let lo = { x: Infinity, y: Infinity, z: Infinity }, hi = { x: -Infinity, y: -Infinity, z: -Infinity };
     // On the house: the GROUND (grass and dirt) is a margin round it, not part of it.
@@ -550,7 +552,7 @@
       hi = { x: Math.max(hi.x, p.x), y: Math.max(hi.y, p.y), z: Math.max(hi.z, p.z) };
     }));
     // From the same front-and-a-bit-of-the-side angle the house opens at.
-    state.camera = startCamera({ lo, hi });
+    state.camera = startCamera({ lo, hi }, stageAspect(), view);
     redraw();
   }
 
@@ -560,10 +562,11 @@
   // is turned) to the camera with a bit of the right-hand side showing,
   // the drone a little above eye height looking slightly down.
   const START = Object.freeze({ turn: 25, pitch: 12, fill: 0.8 });
-  function startCamera(bounds = state.bounds, aspect = stageAspect()) {
+  function startCamera(bounds = state.bounds, aspect = stageAspect(), view = START) {
     if (!bounds) return state.camera;
-    const base = { target: { x: 0, y: 0, z: 0 }, yaw: (frontYaw() + START.turn + 360) % 360, pitch: START.pitch, dist: 100, fov: 40 };
-    return withLens(window.DraftViewerCamera.frame(base, bounds, aspect, START.fill));
+    const v = { ...START, ...(view || {}) };
+    const base = { target: { x: 0, y: 0, z: 0 }, yaw: (frontYaw() + v.turn + 360) % 360, pitch: v.pitch, dist: 100, fov: 40 };
+    return withLens(window.DraftViewerCamera.frame(base, bounds, aspect, v.fill));
   }
   function home(draw = true) {
     if (!state.bounds) return state.camera;
