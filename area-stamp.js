@@ -91,12 +91,13 @@
     const A = window.DraftAreas;
     if (!A?.computeAreas || !drawing) return null;
     const floors = list(drawing.floors).filter(f => f && Array.isArray(f.points) && !isDeck(f, drawing));
-    const main = A.mainFloorLevelId ? A.mainFloorLevelId(list(drawing.levels), floors) : null;
+    const whole = A.fullAreaLevelIds ? A.fullAreaLevelIds(list(drawing.levels), floors) : [];
     const report = A.computeAreas({
       levels: [{ id: levelId, name: '' }],
       // THE MAIN FLOOR KEEPS ITS STAIR HOLE in its figure, the floors above
       // do not (jb, 5 Dec 2026, the real estate rule).
-      keepOpeningsOn: main != null ? [main] : [],
+      // and a basement keeps its whole floor too (jb, 6 Dec 2026).
+      keepOpeningsOn: whole,
       // NO DECKS (jb, 4 Dec 2026: "make sure they don't get counted"): a
       // floor the drafter typed DECK, or an untyped one standing out past
       // the walls, is not floor area (geometry-2d isDeckFloor, the rule the
