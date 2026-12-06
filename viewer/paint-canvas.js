@@ -560,7 +560,9 @@
         const shaded = !!(ST && ST.shadows && look.shadows !== false && weather !== 'rain' && sunMap && !inside && !t.clear && sunDot > 0.02);
         let rS = r, gS = g, bS = b;
         if (shaded) {
-          const kS = look.ambient + (1 - look.ambient) * Math.min(1, BOUNCE * Math.max(0, -sn * n.y));
+          // CLAY's shadow is soft: no darker than a side turned from the light.
+          const amb = ST.ambient != null ? ST.ambient : look.ambient;
+          const kS = amb + (1 - amb) * Math.min(1, BOUNCE * Math.max(0, -sn * n.y));
           const sh = ST.shadeTint;
           rS = Math.min(255, Math.round(base[0] * kS * sh[0]));
           gS = Math.min(255, Math.round(base[1] * kS * sh[1]));
@@ -579,7 +581,8 @@
           return ((255 << 24) | (Math.min(255, Bl) << 16) | (Math.min(255, G) << 8) | Math.min(255, R)) >>> 0;
         };
         const word = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
-        const show = window.DraftHouseMesh.GLASS_SHOW, keep = 1 - show;
+        // CLAY's glass is pale and nearly solid, as on a study model (glassShow).
+        const show = ST && ST.glassShow != null ? ST.glassShow : window.DraftHouseMesh.GLASS_SHOW, keep = 1 - show;
         const x0 = Math.max(0, Math.floor(Math.min(A.x, B.x, C.x)));
         const x1 = Math.min(W - 1, Math.ceil(Math.max(A.x, B.x, C.x)));
         const y0 = Math.max(0, Math.floor(Math.min(A.y, B.y, C.y)));
