@@ -384,3 +384,41 @@ test('REALISTIC paints the photo sky, tree line and lawn; COLOUR keeps the drawn
   expect(sampled.real).toBeGreaterThan(sampled.colour);
   expect(errors).toEqual([]);
 });
+
+// jb, 6 Dec 2026: "maybe in the REALISTIC model they can change the grass",
+// then "RAINY / FRESH SNOW" as weathers inside REALISTIC.
+test('REALISTIC shows GRASS and WEATHER; each choice changes the picture and is remembered', async ({ page: p }) => {
+  const errors = await open(p);
+  await expect(p.locator('#grass-group')).toBeHidden();
+  await pick(p, 'real');
+  await p.waitForFunction(() => DraftBackdrop.photoReady());
+  await expect(p.locator('#grass-group button')).toHaveCount(6);
+  await expect(p.locator('#weather-group button')).toHaveText(['SUNNY', 'RAINY', 'FRESH SNOW']);
+  const shot = () => p.evaluate(() => {
+    const V = DraftViewer, c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+    P.setFaces(V.state.shown);
+    P.render(V.state.camera, { ...V.LOOK }, { W: 320, H: 240 });
+    const d = c.getContext('2d').getImageData(0, 0, 320, 240).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4;
+    return { url: c.toDataURL(), r: r / n, g: g / n, b: b / n };
+  });
+  const summer = await shot();
+  await p.click('button[data-grass="4"]');
+  await p.waitForFunction(() => DraftBackdrop.grass() === '4' && DraftBackdrop.photoReady());
+  const dry = await shot();
+  expect(dry.url).not.toBe(summer.url);
+  await p.click('button[data-weather="snow"]');
+  await p.waitForFunction(() => DraftBackdrop.weatherShown() === 'snow');
+  const snow = await shot();
+  expect(snow.r + snow.g + snow.b).toBeGreaterThan(dry.r + dry.g + dry.b + 60);   // white all over
+  await p.click('button[data-weather="rain"]');
+  await p.waitForFunction(() => DraftBackdrop.weatherShown() === 'rain');
+  const rain = await shot();
+  expect(rain.r + rain.g + rain.b).toBeLessThan(dry.r + dry.g + dry.b);   // grey and dim
+  expect(await p.evaluate(() => [localStorage.getItem('draft-viewer-grass'), localStorage.getItem('draft-viewer-weather')])).toEqual(['4', 'rain']);
+  await pick(p, 'colour');
+  await expect(p.locator('#weather-group')).toBeHidden();
+  expect(errors).toEqual([]);
+});

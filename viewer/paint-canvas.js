@@ -323,6 +323,8 @@
     // (worked out each frame) the slant its engraved lines run at.
     let info = [], angle = null;
     let gradeY = 0;   // the site grass's height, where REALISTIC lays its lawn
+    const TREE = -1;  // owner of a pixel one of REALISTIC's trees covers
+    let houseBox = null;
 
     // PICASSO sees the house from more than one side at once: other
     // painters of the same faces, drawn from turned cameras.
@@ -337,6 +339,16 @@
       angle = new Float32Array(faces.length + 2);
       const gr = faces.filter(f => f.kind === 'ground' && f.group === 'ground');
       gradeY = gr.length ? Math.max(...gr.map(f => Math.max(...f.pts.map(p => p.y)))) : 0;
+      // The house's plan box, for REALISTIC's trees to stand clear of.
+      houseBox = null;
+      faces.forEach(f => {
+        if (f.group === 'ground') return;
+        f.pts.forEach(p => {
+          if (!houseBox) houseBox = { x0: p.x, x1: p.x, z0: p.z, z1: p.z };
+          houseBox.x0 = Math.min(houseBox.x0, p.x); houseBox.x1 = Math.max(houseBox.x1, p.x);
+          houseBox.z0 = Math.min(houseBox.z0, p.z); houseBox.z1 = Math.max(houseBox.z1, p.z);
+        });
+      });
       const late = [];   // glass: drawn after every solid, blended over it
       faces.forEach((f, fi) => {
         const n = M.normalOf(f.pts);
@@ -452,6 +464,8 @@
       // SCENE behind the house; an ARTIST's own scene, to be painted over.
       const scene = !!(window.DraftBackdrop && (ST && ST.scene || (look.backdrop === 'scene' && !own)));
       const photo = !!(scene && ST && ST.photo);
+      // REALISTIC's WEATHER (backdrop.js): RAINY has no sun to cast shadows.
+      const weather = photo && window.DraftBackdrop.weatherShown ? window.DraftBackdrop.weatherShown() : 'sunny';
       const horizon = scene ? window.DraftBackdrop.paintScene(pix, W, H, view, focal, cx, cy, full ? { x: full.x, y: full.y, H: full.H } : null,
         photo ? { photo: true, grade: gradeY } : null) : null;
       const lines = [];
@@ -536,7 +550,7 @@
         const g = cut ? cut[1] : Math.min(255, Math.round(base[1] * kk * (tint ? tint[1] : 1)));
         const b = cut ? cut[2] : Math.min(255, Math.round(base[2] * kk * (tint ? tint[2] : 1)));
         const sunDot = sn * (n.x * LT.x + n.y * LT.y + n.z * LT.z);
-        const shaded = !!(ST && ST.shadows && look.shadows !== false && sunMap && !inside && !t.clear && sunDot > 0.02);
+        const shaded = !!(ST && ST.shadows && look.shadows !== false && weather !== 'rain' && sunMap && !inside && !t.clear && sunDot > 0.02);
         let rS = r, gS = g, bS = b;
         if (shaded) {
           const kS = look.ambient + (1 - look.ambient) * Math.min(1, BOUNCE * Math.max(0, -sn * n.y));
@@ -703,6 +717,142 @@
       // a fixed fraction of an inch, whatever the distance, and an edge
       // seen at a slant along its own face is kept by the face test.
       const thick = size ? Math.max(1, Math.round(Math.min(W, H) / 500)) : Math.max(1, Math.round(dpr));
+      // REALISTIC's trees (jb's photos, backdrop.js): standing round the lot,
+      // clear of the house and off to the sides of its front, each a
+      // picture turned to the eye, hidden by what stands nearer, with a
+      // soft shadow on the lawn.
+      function plant(view, focal, cx, cy, sun, weather) {
+        const BD = window.DraftBackdrop, pics = BD.standing();
+        if (!houseBox || look.trees === false) return;
+        const fr = window.DraftViewerCamera.basis({ ...camera, yaw: look.frontYaw || 0 }).forward;
+        const fl = Math.hypot(fr.x, fr.z) || 1;
+        const F = { x: -fr.x / fl, z: -fr.z / fl }, Sd = { x: -F.z, z: F.x };   // out the front; along it
+        const mx = (houseBox.x0 + houseBox.x1) / 2, mz = (houseBox.z0 + houseBox.z1) / 2;
+        let hw = 0, hd = 0;
+        [[houseBox.x0, houseBox.z0], [houseBox.x1, houseBox.z0], [houseBox.x0, houseBox.z1], [houseBox.x1, houseBox.z1]].forEach(([x, z]) => {
+          hw = Math.max(hw, Math.abs((x - mx) * Sd.x + (z - mz) * Sd.z));
+          hd = Math.max(hd, Math.abs((x - mx) * F.x + (z - mz) * F.z));
+        });
+        // [picture, feet along the front (+ right), feet out the front (- behind), height]
+        const LOT = [
+          ['tree-oak', hw + 30, -hd - 28, 40], ['tree-maple', -hw - 24, -hd * 0.2, 34],
+          ['tree-spruce', -hw - 38, -hd - 18, 46], ['tree-spruce', -8, -hd - 48, 42],
+          ['tree-birch', hw + 20, hd + 6, 30], ['tree-maple', hw + 46, -hd * 0.1, 36],
+          ['shrub', hw + 3.5, hd * 0.55, 3.5], ['shrub', -hw - 3.5, hd * 0.55, 3.5], ['shrub', -hw - 3, -hd * 0.4, 3]];
+        const items = [];
+        LOT.forEach(([k, a, b, h]) => {
+          const pic = pics[k];
+          if (!pic) return;
+          const P = { x: mx + Sd.x * a + F.x * b, y: gradeY, z: mz + Sd.z * a + F.z * b };
+          const q = view.toCamera(P);
+          items.push({ pic, P, h, w: h * pic.W / pic.H, q });
+        });
+        if (!items.length) return;
+        // Shadows first: a soft dark pool where the crown's shadow falls.
+        const sk = sun.y > 0.05 ? 1 / sun.y : 0, deep = weather === 'snow' ? 0.22 : 0.38;
+        const f = view.forward, rt = view.right, up = view.up, e = view.eye, hEye = e.y - gradeY;
+        if (sk && hEye > 0 && weather !== 'rain') {
+          const pools = items.map(t => ({ x: t.P.x - sun.x * sk * t.h * 0.55, z: t.P.z - sun.z * sk * t.h * 0.55,
+            rx: t.w * 0.42 + sk * t.h * 0.18, rz: t.w * 0.42, ax: -sun.x, az: -sun.z }));
+          for (let y = 0; y < H; y += 1) {
+            const vv = (cy - (y + 0.5)) / focal;
+            for (let x = 0; x < W; x += 1) {
+              const i = y * W + x, o = owner[i];
+              if (o && !(info[o] && info[o].group === 'ground')) continue;
+              const uu = (x + 0.5 - cx) / focal;
+              const dy = f.y + rt.y * uu + up.y * vv;
+              if (dy >= -1e-4) continue;
+              const t = hEye / -dy;
+              const wx = e.x + (f.x + rt.x * uu + up.x * vv) * t, wz = e.z + (f.z + rt.z * uu + up.z * vv) * t;
+              let dark = 0;
+              for (const p of pools) {
+                const al = Math.hypot(p.ax, p.az) || 1, ux = p.ax / al, uz = p.az / al;
+                const dx = wx - p.x, dz = wz - p.z;
+                const a = (dx * ux + dz * uz) / p.rx, b = (-dx * uz + dz * ux) / p.rz, d = a * a + b * b;
+                if (d < 1) dark = Math.max(dark, Math.min(1, (1 - d) * 2.5));
+              }
+              if (dark) {
+                const k = 1 - deep * dark, v = pix[i];
+                pix[i] = pack3((v & 255) * k, ((v >>> 8) & 255) * k, ((v >>> 16) & 255) * k);
+              }
+            }
+          }
+        }
+        // Then the trees, far to near.
+        items.sort((m, n) => n.q.z - m.q.z).forEach(t => {
+          if (t.q.z <= near) return;
+          const iz = 1 / t.q.z, sx = cx + t.q.x * focal * iz, sy = cy - t.q.y * focal * iz;
+          const hp = t.h * focal * iz, wp = t.w * focal * iz;
+          const x0 = Math.max(0, Math.floor(sx - wp / 2)), x1 = Math.min(W - 1, Math.ceil(sx + wp / 2));
+          const y0 = Math.max(0, Math.floor(sy - hp)), y1 = Math.min(H - 1, Math.ceil(sy));
+          if (x0 > x1 || y0 > y1 || hp < 2) return;
+          const pic = t.pic, step = pic.H / hp;
+          for (let y = y0; y <= y1; y += 1) {
+            const ty = Math.min(pic.H - 1, Math.max(0, ((y + 0.5 - (sy - hp)) * step) | 0));
+            for (let x = x0; x <= x1; x += 1) {
+              const i = y * W + x;
+              if (depth[i] >= iz) continue;
+              const tx = Math.min(pic.W - 1, Math.max(0, ((x + 0.5 - (sx - wp / 2)) * step) | 0));
+              const c = pic.px[ty * pic.W + tx], a = (c >>> 24) / 255;
+              if (a < 0.08) continue;
+              const v = pix[i];
+              pix[i] = pack3((v & 255) * (1 - a) + (c & 255) * a, ((v >>> 8) & 255) * (1 - a) + ((c >>> 8) & 255) * a, ((v >>> 16) & 255) * (1 - a) + ((c >>> 16) & 255) * a);
+              if (a > 0.5) { depth[i] = iz; owner[i] = TREE; }
+            }
+          }
+        });
+      }
+      // RAINY: grey, wet and dim, with rain falling across the picture.
+      // FRESH SNOW: a gentle dusting on everything facing up (roofs, deck,
+      // sills), and flakes coming down. Seeded, so every frame is the same.
+      function weatherPass(weather, horizon, sc) {
+        const rnd = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+        const hz = horizon == null ? 0 : horizon;
+        if (weather === 'rain') {
+          for (let i = 0; i < W * H; i += 1) {
+            if (!owner[i] && (i / W | 0) < hz) continue;   // the rain sky is grey already
+            const v = pix[i], r = v & 255, g = (v >>> 8) & 255, b = (v >>> 16) & 255, l = r * 0.3 + g * 0.55 + b * 0.15;
+            pix[i] = pack3(Math.min(255, (r * 0.62 + l * 0.38) * 0.74), Math.min(255, (g * 0.62 + l * 0.38) * 0.76), Math.min(255, (b * 0.62 + l * 0.38) * 0.82 + 6));
+          }
+          const n = Math.round(W * H / 900);
+          for (let k = 0; k < n; k += 1) {
+            const x0 = rnd(k, 1) * (W + 40) - 20, y0 = rnd(k, 2) * H, len = (14 + 26 * rnd(k, 3)) * sc, a = 0.16 + 0.2 * rnd(k, 4);
+            for (let j = 0; j < len; j += 1) {
+              const x = Math.round(x0 - j * 0.2), y = Math.round(y0 + j);
+              if (x < 0 || x >= W || y < 0 || y >= H) continue;
+              const i = y * W + x, v = pix[i];
+              pix[i] = pack3((v & 255) * (1 - a) + 214 * a, ((v >>> 8) & 255) * (1 - a) + 220 * a, ((v >>> 16) & 255) * (1 - a) + 228 * a);
+            }
+          }
+          return;
+        }
+        if (weather !== 'snow') return;
+        for (let y = 0; y < H; y += 1) {
+          for (let x = 0; x < W; x += 1) {
+            const i = y * W + x, o = owner[i], f = o && info[o];
+            // a roof is two-sided and may face either way round
+            if (!f || f.glass || f.group === 'ground' || !f.n || (f.kind === 'roof' ? Math.abs(f.n.y) : f.n.y) < 0.35) continue;
+            const c = Array.isArray(f.colour) ? f.colour : [160, 160, 160];
+            const lc = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15 || 1;
+            const v = pix[i], lp = (v & 255) * 0.3 + ((v >>> 8) & 255) * 0.55 + ((v >>> 16) & 255) * 0.15;
+            const k = Math.max(0.7, Math.min(1.04, 0.15 + lp / lc));
+            const cover = rnd(x, y) > 0.96 ? 0.6 : 0.94;   // a few dark specks: a dusting, not a blanket
+            pix[i] = pack3((v & 255) * (1 - cover) + 238 * k * cover, ((v >>> 8) & 255) * (1 - cover) + 242 * k * cover, ((v >>> 16) & 255) * (1 - cover) + 250 * k * cover);
+          }
+        }
+        const n = Math.round(W * H / 1400);
+        for (let k = 0; k < n; k += 1) {
+          const x0 = rnd(k, 7) * W, y0 = rnd(k, 8) * H, r = (0.6 + 1.6 * Math.pow(rnd(k, 9), 2)) * sc, a = 0.55 + 0.4 * rnd(k, 10);
+          for (let y = Math.max(0, Math.floor(y0 - r)); y <= Math.min(H - 1, Math.ceil(y0 + r)); y += 1) {
+            for (let x = Math.max(0, Math.floor(x0 - r)); x <= Math.min(W - 1, Math.ceil(x0 + r)); x += 1) {
+              const d = Math.hypot(x - x0, y - y0) / r;
+              if (d >= 1) continue;
+              const i = y * W + x, v = pix[i], al = a * (1 - d * d);
+              pix[i] = pack3((v & 255) * (1 - al) + 252 * al, ((v >>> 8) & 255) * (1 - al) + 252 * al, ((v >>> 16) & 255) * (1 - al) + 255 * al);
+            }
+          }
+        }
+      }
       function lawn(view, focal, cx, cy) {
         const BD = window.DraftBackdrop, f = view.forward, rt = view.right, up = view.up, e = view.eye;
         let lit = 0;
@@ -741,7 +891,11 @@
         // (ambient occlusion from the depth of the picture).
         // REALISTIC: the site grass wears the lawn photo, kept in its own
         // sun and shadow (each pixel's green over the sunlit grass's).
-        if (photo && window.DraftBackdrop.photoReady()) lawn(view, focal, cx, cy);
+        if (photo && window.DraftBackdrop.photoReady()) {
+          lawn(view, focal, cx, cy);
+          plant(view, focal, cx, cy, ST.sun ? unit(ST.sun) : LIGHT, weather);
+          if (weather !== 'sunny') weatherPass(weather, horizon, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
+        }
         if (ST.ao) occlude(depth, pix, W, H, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
         // VAN GOGH, MONET: brushed over (paint-brush.js), then any ink.
         const sc = size ? Math.max(1, Math.min(W, H) / 700) : dpr;

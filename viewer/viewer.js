@@ -1197,9 +1197,43 @@
         document.querySelectorAll('button[data-backdrop]').forEach(b => { b.disabled = own; });
       };
       ownBack();
+      // GRASS (jb, 6 Dec 2026: "maybe in the REALISTIC model they can
+      // change the grass"): shown while REALISTIC stands on SCENE.
+      const gg = $('grass-group');
+      if (gg && BD.GRASSES) {
+        BD.GRASSES.forEach(g => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.dataset.grass = g.id; b.textContent = g.label; b.title = g.label + ' lawn';
+          b.addEventListener('click', () => { BD.setGrass(g.id); showGrass(); redraw(); });
+          gg.appendChild(b);
+        });
+      }
+      // WEATHER (jb, 6 Dec 2026: "RAINY / FRESH SNOW"), beside it.
+      const wg = $('weather-group');
+      if (wg && BD.WEATHERS) {
+        BD.WEATHERS.forEach(w => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.dataset.weather = w.id; b.textContent = w.label; b.title = w.label;
+          b.addEventListener('click', () => { BD.setWeather(w.id); showGrass(); redraw(); });
+          wg.appendChild(b);
+        });
+      }
+      const showGrass = () => {
+        if (!gg) return;
+        const on = !!(RSb && RSb.of(LOOK.style).photo && LOOK.backdrop === 'scene');
+        gg.hidden = !on; $('grass-label').hidden = !on;
+        gg.querySelectorAll('button').forEach(b => b.classList.toggle('lit', b.dataset.grass === BD.grass()));
+        if (wg) {
+          wg.hidden = !on; $('weather-label').hidden = !on;
+          wg.querySelectorAll('button').forEach(b => b.classList.toggle('lit', b.dataset.weather === BD.weather()));
+        }
+      };
+      showGrass();
+      document.querySelectorAll('button[data-backdrop]').forEach(b => b.addEventListener('click', showGrass));
       document.querySelectorAll('[data-style]').forEach(b => b.addEventListener('click', () => {
         pick(readFor(LOOK.style));
         ownBack();
+        showGrass();
         settle();
       }));
     }
