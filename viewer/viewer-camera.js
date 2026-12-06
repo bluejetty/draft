@@ -44,11 +44,24 @@
     };
   }
 
-  const MIN_DIST = 2, MAX_DIST = 5000;   // feet, eye to pivot
+  const MIN_DIST = 2;   // feet, eye to pivot
+  // HOW FAR OUT (jb, 6 Dec 2026: "the zoom is a bit too far for this
+  // house ... for bigger buildings it might need to zoom out more"): the
+  // furthest the drone backs off is a number of house sizes, set when a
+  // house loads (setReach), and longer for a long lens, so at the limit
+  // the house is always about a twelfth of the view across.
+  const REACH = 11;   // house sizes (plan diagonal) at a normal 40 degree lens
+  let reachFt = 5000;
+  const maxFor = c => reachFt * Math.tan(rad(20)) / Math.tan(rad(Math.max(5, Math.min(170, c.fov || 40)) / 2));
+  function setReach(bounds) {
+    if (!bounds || !bounds.lo || !bounds.hi) { reachFt = 5000; return; }
+    const size = Math.hypot(bounds.hi.x - bounds.lo.x, bounds.hi.z - bounds.lo.z, (bounds.hi.y - bounds.lo.y) * 0.5);
+    reachFt = Math.max(120, size * REACH);
+  }
   const clampPitch = p => Math.max(-85, Math.min(89, p));
 
   function orbit(c, dYaw, dPitch) { return { ...c, yaw: (c.yaw + dYaw) % 360, pitch: clampPitch(c.pitch + dPitch) }; }
-  function zoom(c, factor) { return { ...c, dist: Math.max(MIN_DIST, Math.min(MAX_DIST, c.dist * factor)) }; }
+  function zoom(c, factor) { return { ...c, dist: Math.max(MIN_DIST, Math.min(Math.max(maxFor(c), factor < 1 ? c.dist : 0), c.dist * factor)) }; }
   // ZOOM ABOUT THE CURSOR (jb, 3 Dec 2026: "zoom into the location the user
   // places the cursor, not to middle"). `ox`, `oy` are the cursor's pixels
   // from the middle of a picture `heightPx` high, `depth` how far in front
@@ -69,7 +82,7 @@
     if (hit > c.dist && c.dist * factor < MIN_DIST) d = hit;
     const at = s => ({ x: b.eye.x + b.forward.x * s, y: b.eye.y + b.forward.y * s, z: b.eye.z + b.forward.z * s });
     const target = at(d);
-    const next = Math.max(Math.min(MIN_DIST, d), Math.min(MAX_DIST, d * factor));
+    const next = Math.max(Math.min(MIN_DIST, d), Math.min(Math.max(maxFor(c), factor < 1 ? d : 0), d * factor));
     const f = next / d;
     if (f === 1) return { ...c, target, dist: d };
     // The spot under the cursor (screen y runs down, up runs up).
@@ -182,5 +195,5 @@
     return cam;
   }
 
-  window.DraftViewerCamera = Object.freeze({ fit, frame, eyeOf, basis, orbit, zoom, zoomAt, rayDepth, rayHit, pan, aimAt });
+  window.DraftViewerCamera = Object.freeze({ fit, frame, eyeOf, basis, orbit, zoom, zoomAt, setReach, reach: c => maxFor(c), rayDepth, rayHit, pan, aimAt });
 })();

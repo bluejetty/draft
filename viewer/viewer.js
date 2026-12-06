@@ -378,6 +378,7 @@
     state.stack = built.stack;
     state.name = name || 'drawing';
     state.bounds = built.bounds;
+    window.DraftViewerCamera.setReach(built.bounds);
     state.dirt = built.dirt || null;
     state.groups = built.groups || [];
     // Back where this house was last turned round to (spot-memory.js), or

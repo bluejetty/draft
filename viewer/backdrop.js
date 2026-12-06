@@ -252,7 +252,7 @@
     if (u < 0) u += 1;
     if (v < 0) v += 1;
     const c = m.px[((v * m.H) | 0) * m.W + ((u * m.W) | 0)];
-    const h = 1 - Math.exp(-dist / 900);
+    const h = 0.85 * (1 - Math.exp(-dist / 2600));
     return pack((c & 255) + (HAZE[0] - (c & 255)) * h, ((c >>> 8) & 255) + (HAZE[1] - ((c >>> 8) & 255)) * h, ((c >>> 16) & 255) + (HAZE[2] - ((c >>> 16) & 255)) * h);
   }
 
