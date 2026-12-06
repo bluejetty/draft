@@ -8,6 +8,8 @@
 //               of trees along the horizon. It turns with the camera: the
 //               clouds and trees stay where they are in the world.
 //   BLACK, SLATE, LIGHT GREY, WHITE   one flat colour.
+//   ANTIQUE PAPER  the REAL ESTATE ANTIQUE sheet's aged paper.
+//   TRANSPARENT    nothing: a see-through PNG.
 //
 // The plain painter paints SCENE (paint-canvas.js); WebGL shows the sky
 // colour. The ARTIST painters paint this same scene over in their own
@@ -23,6 +25,14 @@
     slate: Object.freeze({ id: 'slate', label: 'SLATE', colour: '#4a5058' }),
     lightgrey: Object.freeze({ id: 'lightgrey', label: 'LIGHT GREY', colour: '#d9dde2' }),
     white: Object.freeze({ id: 'white', label: 'WHITE', colour: '#ffffff' }),
+    // ANTIQUE PAPER (jb, 6 Dec 2026, with ANTIQUE DRAFT): the REAL ESTATE
+    // PLAN's ANTIQUE sheet paper (sheet-styles.js paintPaper), aged toward
+    // its edges with a few soft stains. WebGL shows its plain colour.
+    paper: Object.freeze({ id: 'paper', label: 'ANTIQUE PAPER', colour: '#ebdfc4', paper: 'antique' }),
+    // TRANSPARENT: nothing behind the house, so TAKE PHOTO saves a PNG
+    // that lays cleanly on any sheet (JPG has no see-through: it comes out
+    // white). Shown on screen over a grey check.
+    transparent: Object.freeze({ id: 'transparent', label: 'TRANSPARENT', colour: '#ffffff', clear: true }),
   });
   const DEFAULT = 'white';
   const of = id => BACKDROPS[id] || BACKDROPS[DEFAULT];

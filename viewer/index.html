@@ -87,6 +87,10 @@
       }
       #visits:not(:empty) ~ #help { bottom: 28px; }
       /* On a dark BACKGROUND (backdrop.js) the help line turns light. */
+      /* TRANSPARENT (backdrop.js): a light grey check shows where nothing is. */
+      body[data-backdrop="transparent"] #stage {
+        background: repeating-conic-gradient(#e4e6e9 0% 25%, #ffffff 0% 50%) 0 0 / 20px 20px;
+      }
       body[data-backdrop="black"] #help, body[data-backdrop="slate"] #help,
       body[data-backdrop="black"] #visits, body[data-backdrop="slate"] #visits { color: #e6ebf1; }
       /* While walking (walk.js) the thumb pad has that corner. */
@@ -675,6 +679,7 @@
         <button type="button" data-style="colour" class="lit" title="Finish colours and shading, as built">COLOUR</button>
         <button type="button" data-style="lines" title="A clean line drawing: white faces, black lines, hidden lines left out">BLACK LINES</button>
         <button type="button" data-style="freehand" title="Drawn by hand, like an illustrator's sketch (uses the plain painter)">FREEHAND</button>
+        <button type="button" data-style="antique" title="An old hand drafting: brown-black ink on aged paper, light hatching on the shady sides, no colour (uses the plain painter)">ANTIQUE DRAFT</button>
         <button type="button" data-style="model" title="A white plastic model, like a 3D print: no outlines, siding and shingles in relief (uses the plain painter)">WHITE MODEL</button>
         <button type="button" data-style="clay" title="A matte architect's study model: off-white clay, crisp dark edges, a soft shadow on the ground (uses the plain painter)">CLAY</button>
         <button type="button" data-style="real" title="The house's own finishes in sunlight: cast shadows, soft corner shading, a sky (uses the plain painter)">REALISTIC</button>
@@ -707,6 +712,8 @@
         <button type="button" data-backdrop="slate" title="Slate grey">SLATE</button>
         <button type="button" data-backdrop="lightgrey" title="Light grey">LIGHT GREY</button>
         <button type="button" data-backdrop="white" class="lit" title="White">WHITE</button>
+        <button type="button" data-backdrop="paper" title="The aged paper of the REAL ESTATE PLAN's ANTIQUE sheet">ANTIQUE PAPER</button>
+        <button type="button" data-backdrop="transparent" title="Nothing behind the house: TAKE PHOTO saves a see-through PNG to lay on any sheet">TRANSPARENT</button>
         <!-- GRASS (jb, 6 Dec 2026): REALISTIC's lawn, from his photos. -->
         <span class="gl" id="grass-label" hidden>GRASS</span>
         <span id="grass-group" role="group" aria-label="Grass" hidden></span>

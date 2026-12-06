@@ -405,7 +405,17 @@
       const { w, h, full } = sizeFor(p.scale, p.frame !== undefined ? p.frame : frame);
       showToll(`Drawing the photo, ${w} x ${h}...`);
       await new Promise(r => setTimeout(r, 30));   // let the words show first
-      const blob = await toBlob(draw(w, h, full), f);
+      let pic = draw(w, h, full);
+      // A JPG has no see-through: a TRANSPARENT photo goes on white.
+      if (f.mime === 'image/jpeg') {
+        const flat = document.createElement('canvas');
+        flat.width = pic.width; flat.height = pic.height;
+        const fx = flat.getContext('2d');
+        fx.fillStyle = '#ffffff'; fx.fillRect(0, 0, flat.width, flat.height);
+        fx.drawImage(pic, 0, 0);
+        pic = flat;
+      }
+      const blob = await toBlob(pic, f);
       const file = { name: `${baseName()} 3D.${f.ext}`, blob, mime: f.mime };
       const written = await v.writeOut(file);
       if (!written) { showToll(`Photo not saved: the save was cancelled, no bone taken. Each photo costs ${bonesWord(c)} (you have ${held()}).`); return null; }

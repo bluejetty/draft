@@ -161,6 +161,67 @@ test('CLAY draws a matte off-white model with dark edges and a ground shadow, pl
   expect(errors).toEqual([]);
 });
 
+// ANTIQUE DRAFT (jb, 6 Dec 2026: "for 3D can we do an ANTIQUE DRAFT ... the
+// background can be PNG or the same as the paper in the ANTIQUE part or
+// ability to turn on and off PNG version"): brown-black ink only, on the
+// ANTIQUE sheet's aged paper, or on nothing (TRANSPARENT) for a PNG.
+test('ANTIQUE DRAFT: brown ink only on ANTIQUE PAPER; TRANSPARENT leaves nothing but the ink', async ({ page: p }) => {
+  const errors = await open(p, 'auto');
+  await pick(p, 'antique');
+  await frame(p);
+  await expect(p.locator('[data-style="antique"]')).toHaveText('ANTIQUE DRAFT');
+  expect(await p.evaluate(() => document.body.dataset.painter)).toBe('plain');
+  expect(await p.evaluate(() => DraftViewer.LOOK.backdrop)).toBe('paper');
+  await expect(p.locator('button[data-backdrop="paper"]')).toHaveClass(/lit/);
+  // Every pixel is paper or ink: warm (red over blue), never a finish colour
+  // or a grey. The ink is the ANTIQUE sheet's dark brown.
+  const look = await p.evaluate(() => {
+    const c = document.getElementById('plain');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let cool = 0, ink = 0, n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 2] > d[i] + 4) cool += 1;
+      if (d[i] < 130 && d[i] > d[i + 2] + 15) ink += 1;
+    }
+    return { cool: cool / n, ink: ink / n };
+  });
+  expect(look.cool).toBeLessThan(0.001);
+  expect(look.ink).toBeGreaterThan(0.004);
+  // TRANSPARENT: the corners are empty, the house's ink is solid brown, and
+  // the faces between the lines let what is under them through.
+  const glass = await p.evaluate(() => {
+    const V = DraftViewer, c = document.createElement('canvas');
+    const P = DraftPaintCanvas.create(c);
+    P.setFaces(V.state.shown);
+    P.render(V.state.camera, { ...V.LOOK, style: 'antique', backdrop: 'transparent', background: '#ffffff' }, { W: 400, H: 300 });
+    const d = c.getContext('2d').getImageData(0, 0, 400, 300).data;
+    let clear = 0, solid = 0, part = 0;
+    for (let i = 3; i < d.length; i += 4) { if (d[i] === 0) clear += 1; else if (d[i] > 200) solid += 1; else part += 1; }
+    const n = d.length / 4;
+    return { corner: d[3], clear: clear / n, solid: solid / n, part: part / n };
+  });
+  expect(glass.corner).toBe(0);
+  expect(glass.clear).toBeGreaterThan(0.5);
+  expect(glass.solid).toBeGreaterThan(0.003);
+  expect(glass.part).toBeGreaterThan(0.003);   // hatching and laps, see-through between
+  // The TRANSPARENT button turns any style's background off, and is remembered.
+  await p.click('button[data-backdrop="transparent"]');
+  await frame(p);
+  expect(await p.evaluate(() => {
+    const c = document.getElementById('plain');
+    return c.getContext('2d').getImageData(1, 1, 1, 1).data[3];
+  })).toBe(0);
+  expect(await p.evaluate(() => localStorage.getItem('draft-viewer-backdrop:antique'))).toBe('transparent');
+  await pick(p, 'colour');
+  await p.click('button[data-backdrop="transparent"]');
+  await frame(p);
+  expect(await p.evaluate(() => {
+    const c = document.getElementById('plain');
+    return c.getContext('2d').getImageData(1, 1, 1, 1).data[3];
+  })).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('REALISTIC casts the sun\'s shadows: the same picture is darker with them than without', async ({ page: p }) => {
   await open(p);
   const mean = shadows => p.evaluate(sh => {

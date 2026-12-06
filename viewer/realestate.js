@@ -394,12 +394,12 @@
     photoAt += 1;
     if (!$('rplan').hidden) paintSoon();
   });
-  function picFor(it, k, fast) {
+  function picFor(it, k, fast, sheet) {
     const cam = S().cameraOf(it);
-    const key = JSON.stringify([cam, it.w, it.h, it.slide, it.lens, Math.round(k), it.look || null, !!fast, photoAt]);
+    const key = JSON.stringify([cam, it.w, it.h, it.slide, it.lens, Math.round(k), it.look || null, !!fast, photoAt, sheet || '']);
     const was = pics.get(it.id);
     if (was && was.key === key) return was.canvas;
-    const canvas = S().picture(it, k, fast);
+    const canvas = S().picture(it, k, fast, sheet);
     if (!canvas) return was ? was.canvas : null;
     pics.set(it.id, { key, canvas });
     return canvas;
@@ -435,7 +435,7 @@
     top.forEach(it => {
       if (it.kind === 'view3d') {
         // While a turn is under way, a quicker picture; sharp when let go.
-        const c = picFor(it, fast ? Math.min(k, 60) : Math.min(k, 200), fast);
+        const c = picFor(it, fast ? Math.min(k, 60) : Math.min(k, 200), fast, lay.style);
         if (c) pmap.set(it.id, c);
       } else if (it.src) {
         const img = logoOf(it.src);
@@ -575,7 +575,7 @@
   function paintLookChips(it) {
     lookChips();
     const RS = window.DraftRenderStyle;
-    const L = it ? S().lookOf(it) : null;
+    const L = it ? S().lookOf(it, false, layoutNow().style) : null;
     const st = L && RS ? RS.of(L.style) : null;
     const own = !!(st && (st.brush || st.ownSky));
     document.querySelectorAll('#rplan-3d-styles button, #rplan-3d-artists button').forEach(b => {
@@ -820,7 +820,7 @@
       const lay = S().layout(pg, choices, i);
       const pmap = new Map(), lmap = new Map();
       for (const it of lay.items) {
-        if (it.kind === 'view3d') { const p = S().picture(it, dpi); if (p) pmap.set(it.id, p); }
+        if (it.kind === 'view3d') { const p = S().picture(it, dpi, false, lay.style); if (p) pmap.set(it.id, p); }
         if (it.kind === 'logo' && it.src) { try { lmap.set(it.src, await loadImg(it.src)); } catch (e) { /* no logo */ } }
       }
       S().draw(c.getContext('2d'), pg, lay, { k: dpi, pics: pmap, logos: lmap });
