@@ -88,6 +88,32 @@
       edges: false,
       plainOnly: true,
     }),
+    // CLAY (jb, 6 Dec 2026: "can we make a 3D rendering style that looks
+    // like this one", a picture of a matte architect's study model; jb named
+    // it "CLAY"). Not WHITE MODEL's shiny plastic: dull card-and-clay off
+    // white, every edge in crisp dark ink with a firmer line round the
+    // house, a high soft light from the front left
+    // casting a gentle shadow on the ground, soft shade in the corners, and
+    // pale grey glass. To rename it, change `label` here (and the button
+    // text in viewer/index.html); the id 'clay' is what gets saved.
+    clay: Object.freeze({
+      id: 'clay', label: 'CLAY', bg: 'white',
+      background: '#ffffff',
+      fill: [236, 234, 229],     // matte off-white card
+      glass: [218, 224, 228],    // pale glass, a breath of grey-blue ...
+      glassShow: 0.85,           // ... nearly solid: the rooms behind only just show
+      ambient: 0.62,             // gentle light: the shady sides only a little darker
+      shadows: true,             // a soft shadow cast on the ground ...
+      sun: [-0.66, 0.6, -0.42],   // ... from a high light over the front left
+      shadeTint: [1, 1, 1.02],   // shadow as soft as a shady side (ambient)
+      texture: 0.22,             // siding and shingles a faint relief
+      ao: true,                  // soft shade in the corners
+      ink: [52, 52, 56],         // crisp dark grey edges
+      inkAlpha: 0.9,
+      outline: true,             // a firmer line round the house
+      edges: true,
+      plainOnly: true,
+    }),
     // jb, 6 Dec 2026: "can we make one called CARTOON and make the colors a
     // little BRIGHTER and use a BLACK OUTLINE ... make it look like comic
     // inking a bit so it will look pretty similar but smoother".
@@ -260,7 +286,7 @@
     }),
   });
 
-  const ORDER = ['colour', 'lines', 'freehand', 'model', 'real', 'cartoon',
+  const ORDER = ['colour', 'lines', 'freehand', 'model', 'clay', 'real', 'cartoon',
     'vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher', 'picasso', 'dali'];
   const ARTISTS = ORDER.filter(k => STYLES[k].artist);
   const of = name => STYLES[name] || STYLES.colour;
