@@ -397,7 +397,7 @@
       // Little-endian RGBA packed into one 32-bit word.
       pix.fill(((255 << 24) | (bb << 16) | (bg << 8) | br) >>> 0);
       // REALISTIC: a sky, deep blue overhead to pale at the horizon.
-      if (ST && ST.sky && (!look.backdrop || own)) {
+      if (ST && ST.sky && !ST.scene && (!look.backdrop || own)) {
         const [t0, t1] = ST.sky;
         for (let y = 0; y < H; y += 1) {
           const f = Math.pow(y / Math.max(1, H - 1), 0.8);
@@ -436,7 +436,9 @@
         const q = view.toCamera(p);
         return { x: cx + q.x * focal / q.z, y: cy - q.y * focal / q.z, iz: 1 / q.z, z: q.z };
       };
-      if (look.backdrop === 'scene' && !own && window.DraftBackdrop) window.DraftBackdrop.paintScene(pix, W, H, view, focal, cx, cy);
+      // SCENE behind the house; an ARTIST's own scene, to be painted over.
+      const scene = !!(window.DraftBackdrop && (ST && ST.scene || (look.backdrop === 'scene' && !own)));
+      const horizon = scene ? window.DraftBackdrop.paintScene(pix, W, H, view, focal, cx, cy, full ? { x: full.x, y: full.y, H: full.H } : null) : null;
       const lines = [];
       // In a line style an edge two faces share is drawn once (a hand never
       // draws a corner twice): the second face only adds its id, so the
@@ -703,9 +705,9 @@
         if (ST.ao) occlude(depth, pix, W, H, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
         // VAN GOGH, MONET: brushed over (paint-brush.js), then any ink.
         const sc = size ? Math.max(1, Math.min(W, H) / 700) : dpr;
-        if (ST.brush && !look.quick && window.DraftPaintBrush) window.DraftPaintBrush.paint(ST.brush, pix, W, H, owner, sc);
+        if (ST.brush && !look.quick && window.DraftPaintBrush) window.DraftPaintBrush.paint(ST.brush, pix, W, H, owner, sc, { scene: !!ST.scene, horizon });
         // The other artists (paint-artist.js): dots, blocks, prints, engraving.
-        if (ST.filter && window.DraftPaintArtist) window.DraftPaintArtist.paint(ST.filter, { pix, W, H, owner, depth, light, info, angle, s: sc, quick: !!look.quick });
+        if (ST.filter && window.DraftPaintArtist) window.DraftPaintArtist.paint(ST.filter, { pix, W, H, owner, depth, light, info, angle, s: sc, quick: !!look.quick, scene: !!ST.scene, horizon });
         if (ST.edges) inkLines(ST, inked, { W, H, thick, depth, owner, pix, ownsNear, dpr: size ? Math.max(1, Math.min(W, H) / 700) : dpr });
         ctx.putImageData(image, 0, 0);
         return drawn;

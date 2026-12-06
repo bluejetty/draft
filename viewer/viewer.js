@@ -229,8 +229,12 @@
   }
 
   // Grade, where SCENE cuts the house off at the ground; null otherwise.
+  // The ARTIST painters that paint the SCENE in their own style cut at
+  // grade too (render-style.js `scene`).
   function sceneGrade() {
-    return LOOK.backdrop === 'scene' && state.dirt && Number.isFinite(state.dirt.top) ? state.dirt.top - 0.01 : null;
+    const RSg = window.DraftRenderStyle;
+    const on = LOOK.backdrop === 'scene' || !!(RSg && RSg.of(LOOK.style).scene);
+    return on && state.dirt && Number.isFinite(state.dirt.top) ? state.dirt.top - 0.01 : null;
   }
 
   // SCENE keeps the eye above the grass (jb: "don't allow the user to
@@ -256,6 +260,7 @@
     // grass can we not show anything under the 'site' surface"): the house
     // stands in the ground, so the dirt and all below grade are left out.
     const buried = sceneGrade();
+    state.sceneOn = buried != null;
     // EXPORT still writes the whole house as cut, below grade too: SCENE is
     // only how it is shown.
     state.exportable = list;
@@ -1162,13 +1167,36 @@
         document.body.dataset.backdrop = LOOK.backdrop;
         document.querySelectorAll('button[data-backdrop]').forEach(b => b.classList.toggle('lit', b.dataset.backdrop === LOOK.backdrop));
       };
-      pick(BD.BACKDROPS[q] ? q : BD.read());
+      // EACH STYLE HAS ITS OWN BACKGROUND (jb, 6 Dec 2026): SCENE for
+      // COLOUR, REALISTIC, CARTOON and HOPPER, SLATE for WHITE MODEL, WHITE
+      // for the rest, unless one was picked by hand while in that style.
+      const RSb = window.DraftRenderStyle;
+      const styleKey = st => BD.KEY + ':' + st;
+      const readFor = st => {
+        try { const v = localStorage.getItem(styleKey(st)); if (BD.BACKDROPS[v]) return v; } catch (e) { /* private window */ }
+        const d = RSb && RSb.of(st).bg;
+        return BD.BACKDROPS[d] ? d : BD.DEFAULT;
+      };
+      // Into or out of SCENE: what is below grade comes and goes.
+      const settle = () => { if ((sceneGrade() != null) !== !!state.sceneOn) applyView(); else redraw(); };
+      pick(BD.BACKDROPS[q] ? q : readFor(LOOK.style));
       document.querySelectorAll('button[data-backdrop]').forEach(b => b.addEventListener('click', () => {
-        const was = LOOK.backdrop;
         pick(b.dataset.backdrop);
-        BD.write(LOOK.backdrop);
-        // Into or out of SCENE: what is below grade comes and goes.
-        if ((was === 'scene') !== (LOOK.backdrop === 'scene')) applyView(); else redraw();
+        try { localStorage.setItem(styleKey(LOOK.style), LOOK.backdrop); } catch (e) { /* private window */ }
+        settle();
+      }));
+      // A painter with his own sky and ground (the ARTIST styles) takes no
+      // BACKGROUND: its buttons rest while he paints.
+      const ownBack = () => {
+        const st = RSb ? RSb.of(LOOK.style) : {};
+        const own = !!(st.brush || st.ownSky);
+        document.querySelectorAll('button[data-backdrop]').forEach(b => { b.disabled = own; });
+      };
+      ownBack();
+      document.querySelectorAll('[data-style]').forEach(b => b.addEventListener('click', () => {
+        pick(readFor(LOOK.style));
+        ownBack();
+        settle();
       }));
     }
     // THE FINISHES' TEXTURES (jb, 27 Nov 2026): on by default, off here for

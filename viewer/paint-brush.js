@@ -153,15 +153,20 @@
   // Paints `pix` (the picture, W x H, little-endian RGBA words) over in
   // brush strokes of the named style. `owner` says which pixels are house
   // (non-zero) and which sky. `s` is the pixel scale (device pixel ratio).
-  function paint(name, pix, W, H, owner, s) {
+  // `o.scene`: the picture behind the house is the SCENE (backdrop.js),
+  // ground and sky, horizon at `o.horizon`; it is painted over from its own
+  // colours, as the house is, rather than replaced by the painter's sky.
+  function paint(name, pix, W, H, owner, s, o) {
     const P = STYLE[name];
     if (!P) return;
+    const scene = !!(o && o.scene);
+    const horizon = scene && Number.isFinite(o.horizon) ? o.horizon : -Infinity;
     const src = pix.slice();
     const lumAt = i => { const v = src[i]; return ((v & 255) * 0.3 + ((v >>> 8) & 255) * 0.59 + ((v >>> 16) & 255) * 0.11); };
     // The underpainting: what shows in the gaps between strokes.
     for (let i = 0; i < pix.length; i += 1) {
       const v = src[i];
-      const u = owner[i] ? P.under(v & 255, (v >>> 8) & 255, (v >>> 16) & 255)
+      const u = owner[i] || scene ? P.under(v & 255, (v >>> 8) & 255, (v >>> 16) & 255)
         : P.under(...P.sky(i % W, (i / W) | 0, W, H, 0.5));
       pix[i] = pack(u[0], u[1], u[2]);
     }
@@ -175,7 +180,9 @@
     // Which way a stroke runs at (x, y): along the edge the picture shows
     // there, else the face's own slant (or the sky's swirl).
     const angleAt = (x, y, id, jit) => {
-      if (!id) return P.skyAngle(x, y, W, H);
+      // The ground of a SCENE is laid in long, nearly level strokes, the
+      // way a field runs off to the horizon.
+      if (!id) return y > horizon ? (jit - 0.5) * 0.35 + 0.08 * Math.sin(x * 0.03) : P.skyAngle(x, y, W, H);
       const xa = Math.max(0, x - gStep), xb = Math.min(W - 1, x + gStep);
       const ya = Math.max(0, y - gStep), yb = Math.min(H - 1, y + gStep);
       const gx = lumAt(y * W + xb) - lumAt(y * W + xa);
@@ -193,7 +200,7 @@
       const at = iy * W + ix;
       const id = owner[at];
       let col;
-      if (id) {
+      if (id || scene) {
         let cr, cg, cb;
         if (P.smooth) {
           // MONET takes the colour of the patch, not of one pixel, so the
@@ -210,7 +217,17 @@
           }
           if (n) { cr /= n; cg /= n; cb /= n; } else { const v = src[at]; cr = v & 255; cg = (v >>> 8) & 255; cb = (v >>> 16) & 255; }
         } else { const v = src[at]; cr = v & 255; cg = (v >>> 8) & 255; cb = (v >>> 16) & 255; }
-        col = P.paint(cr, cg, cb, j3, cr * 0.3 + cg * 0.59 + cb * 0.11, j4, j5);
+        const l0 = cr * 0.3 + cg * 0.59 + cb * 0.11;
+        // Open blue sky in a SCENE is the painter's own sky (VAN GOGH's
+        // swirling blues, MONET's lilac haze, TOM THOMSON's bands); the
+        // clouds, trees and grass are the scene's, in his paint.
+        if (!id && iy < horizon && cb > cr + 20 && l0 < 222) {
+          col = P.sky(ix, iy, W, H, j3);
+          const v = (j4 - 0.5) * 18;
+          col = [col[0] + v, col[1] + v, col[2] + v];
+        } else col = P.paint(cr, cg, cb, j3, l0, j4, j5);
+        // A few bright stars of paint in the sky (VAN GOGH).
+        if (!id && P.stars && j5 > 0.996 && iy < Math.min(H * 0.45, horizon - 20 * s)) col = [240, 214, 96];
       } else {
         col = P.sky(ix, iy, W, H, j3);
         const v = (j4 - 0.5) * 18;

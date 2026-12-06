@@ -160,25 +160,28 @@ test('a brush style draws without the brush while the house turns, and paints wh
 // BACKGROUND (jb, 6 Dec 2026): "green bottom and blue sky and clouds above
 // (maybe some trees) and then a black one, and then maybe a slate grey and
 // the light grey and then white", "make the white default background".
-test('BACKGROUND: WHITE by default, SCENE puts sky above and grass below, BLACK is black', async ({ page: p }) => {
+test('BACKGROUND: COLOUR starts on SCENE (sky above, grass below), WHITE is white, BLACK is black', async ({ page: p }) => {
   const errors = await open(p);
   const corners = () => p.evaluate(() => {
     const c = document.getElementById('plain'), x = c.getContext('2d');
     const at = (px, py) => Array.from(x.getImageData(px, py, 1, 1).data.slice(0, 3));
     return { top: at(2, 2), bottom: at(2, c.height - 3) };
   });
-  await expect(p.locator('button[data-backdrop="white"]')).toHaveClass(/lit/);
-  expect((await corners()).top).toEqual([255, 255, 255]);
-  await p.click('button[data-backdrop="scene"]');
+  // jb, 6 Dec 2026: "can we make Cartoon, Realistic, Color and Artist -
+  // Hopper to have the SCENE BG by default".
+  await expect(p.locator('button[data-backdrop="scene"]')).toHaveClass(/lit/);
   await frame(p);
   const sc = await corners();
   expect(sc.top[2]).toBeGreaterThan(sc.top[0] + 30);       // blue sky
   expect(sc.bottom[1]).toBeGreaterThan(sc.bottom[0] + 20);  // green grass
   expect(sc.bottom[1]).toBeGreaterThan(sc.bottom[2] + 20);
+  await p.click('button[data-backdrop="white"]');
+  await frame(p);
+  expect((await corners()).top).toEqual([255, 255, 255]);
   await p.click('button[data-backdrop="black"]');
   await frame(p);
   expect((await corners()).top).toEqual([0, 0, 0]);
-  expect(await p.evaluate(() => localStorage.getItem('draft-viewer-backdrop'))).toBe('black');
+  expect(await p.evaluate(() => localStorage.getItem('draft-viewer-backdrop:colour'))).toBe('black');
   expect(errors).toEqual([]);
 });
 
@@ -250,5 +253,51 @@ test('ARTIST opens on hover or a tap and holds the painters, each its own pictur
   await pick(p, 'colour');
   await expect(p.locator('#style-artist')).not.toHaveClass(/lit/);
   await expect(p.locator('#artist-pick')).toHaveText('');
+  expect(errors).toEqual([]);
+});
+
+// jb, 6 Dec 2026: "for the WHITE MODEL can the default background be
+// 'Slate'", and SCENE for Cartoon, Realistic, Color and Hopper. A background
+// picked by hand stays with its style.
+test('each style starts on its own BACKGROUND, and keeps one picked by hand', async ({ page: p }) => {
+  const errors = await open(p);
+  const lit = () => p.evaluate(() => DraftViewer.LOOK.backdrop);
+  const go = async st => { await pick(p, st); await frame(p); return lit(); };
+  expect(await go('model')).toBe('slate');
+  expect(await go('cartoon')).toBe('scene');
+  expect(await go('real')).toBe('scene');
+  expect(await go('lines')).toBe('white');
+  expect(await go('model')).toBe('slate');
+  await p.click('button[data-backdrop="lightgrey"]');
+  expect(await go('colour')).toBe('scene');
+  expect(await go('model')).toBe('lightgrey');
+  expect(errors).toEqual([]);
+});
+
+// jb, 6 Dec 2026: "can you make Tom Thomson, Vangough, Monet ... get the
+// 'scene' type look with the ground and horizon but with the artistic style
+// for that background".
+test('the ARTIST painters paint the SCENE (no dirt, grass below); MONDRIAN keeps his flat ground', async ({ page: p }) => {
+  const errors = await open(p);
+  const look = () => p.evaluate(() => {
+    const V = DraftViewer, c = document.getElementById('plain');
+    const d = c.getContext('2d').getImageData(2, c.height - 3, 1, 1).data;
+    return { dirt: V.state.shown.filter(f => f.kind === 'dirt').length, bottom: [d[0], d[1], d[2]],
+      off: document.querySelector('button[data-backdrop="white"]').disabled };
+  });
+  for (const st of ['vangogh', 'monet', 'thomson', 'seurat', 'hokusai', 'hopper', 'lichtenstein']) {
+    await pick(p, st);
+    await p.evaluate(() => { DraftViewer.state.lastAsk = 0; DraftViewer.redraw(); });
+    await frame(p);
+    const l = await look();
+    expect(l.dirt).toBe(0);
+    expect(l.off).toBe(true);                                   // BACKGROUND rests
+    expect(l.bottom[1]).toBeGreaterThan(l.bottom[2] + 10);      // a green ground of some kind
+  }
+  await pick(p, 'mondrian');
+  await frame(p);
+  expect((await look()).dirt).toBeGreaterThan(0);
+  await pick(p, 'colour');
+  expect(await p.evaluate(() => document.querySelector('button[data-backdrop="white"]').disabled)).toBe(false);
   expect(errors).toEqual([]);
 });

@@ -55,6 +55,10 @@ async function openViewer(p, painter = 'plain') {
   const urls = [];
   p.on('pageerror', e => errors.push(String(e)));
   p.on('request', req => urls.push(req.url()));
+  // These tests look at the whole house, below grade too: a plain WHITE
+  // background, not SCENE (COLOUR's own since jb, 6 Dec 2026), which
+  // leaves out all below the grass.
+  await p.addInitScript(() => { try { if (!localStorage.getItem('draft-viewer-backdrop:colour')) localStorage.setItem('draft-viewer-backdrop:colour', 'white'); } catch (e) { /* none */ } });
   await p.goto(`/viewer/index.html?painter=${painter}`);
   await p.waitForSelector('body[data-ready="1"]');
   const origin = new URL(p.url()).origin;
