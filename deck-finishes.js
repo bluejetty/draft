@@ -47,6 +47,9 @@ if (!window.DraftDeckFinishes) {
 
   // A deck board: 5 1/2" wide, 1/4" apart.
   const BOARDS = Object.freeze({ boardIn: 5.5, gapIn: 0.25 });
+  // The 3D texture the boards wear (viewer/finish-texture.js 'deckboards').
+  const BOARDS_FINISH = Object.freeze({ id: 'deck_boards', name: 'DECK BOARDS', pattern: 'deckboards',
+    params: Object.freeze([{ key: 'boardIn', in: BOARDS.boardIn }, { key: 'gapIn', in: BOARDS.gapIn }]) });
 
   const hexColour = v => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : null);
   const topById = id => TOPS.find(t => t.id === id) || TOPS[0];
@@ -123,7 +126,7 @@ if (!window.DraftDeckFinishes) {
   };
 
   window.DraftDeckFinishes = Object.freeze({
-    DECK_WOOD, TOPS, SIDES, RAIL_COLOURS, BOARDS,
+    DECK_WOOD, TOPS, SIDES, RAIL_COLOURS, BOARDS, BOARDS_FINISH,
     hexColour, topById, sideById, topOf, sideOf, topPatch, sidePatch, clean, railingsOfDeck, onDeck,
   });
 })();
