@@ -1565,6 +1565,8 @@
     const lowestStorey = stack.floors.slice().sort((a, b) => a.floorTop - b.floorTop)[0] || null;
     let deckSet = new Set();
     try { deckSet = new Set(G.deckFloors ? G.deckFloors(env.floors(), env.walls()) : []); } catch (e) { deckSet = new Set(); }
+    // Decks numbered in the drawing's order, as the EXT. FINISH page numbers them.
+    DECK_NO = new Map([...deckSet].map((d, i) => [String(d.id), i + 1]));
     env.floors().forEach(floor => {
       const n0 = faces.length;
       floorOne(floor);
@@ -2955,6 +2957,7 @@
   // WHICH DECK, and which of its two surfaces (the 3D page's EXT FINISH
   // picks DECK FLOOR and DECK SIDES as pieces). `partOf(i)` null: neither
   // (the framing's underside).
+  let DECK_NO = new Map();
   function tagDeck(out, from, to, deck, partOf) {
     const DF = window.DraftDeckFinishes;
     if (!deck || !DF) return;
@@ -2965,6 +2968,7 @@
       out[i].deckId = String(deck.id);
       out[i].deckPart = part;
       out[i].deckMat = part === 'top' ? top : side;
+      if (DECK_NO.has(String(deck.id))) out[i].deckNo = DECK_NO.get(String(deck.id));
     }
   }
 
@@ -3327,6 +3331,17 @@
     let rps = [];
     try { rps = CV.railingProfiles(env, stack); } catch (e) { rps = []; }
     counts.railings = 0;
+    // THE DECK EACH RAILING STANDS ON (jb, 6 Dec 2026: "offer 'DECK 1' RAIL
+    // (to change all as once) or DECK 2 *back deck"): numbered as the EXT.
+    // FINISH page numbers its decks, in the drawing's order. A guard down a
+    // deck stair starts on its deck's edge, so it is that deck's.
+    const DF = window.DraftDeckFinishes, G = window.DraftGeometry2D;
+    let decks = [];
+    try { decks = DF && G && G.deckFloors ? G.deckFloors(env.floors() || [], env.walls() || []) : []; } catch (e) { decks = []; }
+    const deckOf = r => {
+      const i = decks.findIndex(d => DF.railingsOfDeck(d, [r]).length);
+      return i < 0 ? null : { id: String(decks[i].id), no: i + 1 };
+    };
     rps.forEach(({ railing, profile, alt }) => {
       const s = profile.spec;
       const a = railing.start, b = railing.end;
@@ -3388,7 +3403,9 @@
         if (s.infill === 'glass') balusters(alt.balusters, true);
         else panels(alt.panels, true);
       }
+      const onDeck = deckOf(railing);
       for (let i = n0; i < out.length; i += 1) {
+        if (onDeck) { out[i].railDeckId = onDeck.id; out[i].railDeckNo = onDeck.no; }
         out[i].groupHint = `L${railing.levelId}`;
         // WHICH RAILING (the 3D page's EXT FINISH picks it as one piece).
         out[i].railingId = String(railing.id);

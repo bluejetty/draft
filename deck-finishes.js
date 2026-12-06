@@ -24,9 +24,9 @@ if (!window.DraftDeckFinishes) {
 (() => {
   // The deck wood the house has always been drawn in (viewer COLOURS.deck).
   const DECK_WOOD = '#b09674';
-  const WOODS = Object.freeze([['NATURAL', DECK_WOOD], ['CEDAR', '#a8734a'], ['BROWN', '#7a5a3c'], ['WEATHERED', '#9a958c']]);
-  const COMPOSITES = Object.freeze([['GREY', '#8d8a84'], ['DRIFTWOOD', '#b3a38c'], ['WALNUT', '#6f5238'], ['CHARCOAL', '#4a4a48']]);
-  const VINYLS = Object.freeze([['GREY', '#9a9a96'], ['SAND', '#c9b996'], ['SLATE', '#5f6a6a'], ['WHITE', '#e4e2dc']]);
+  const WOODS = Object.freeze([['NATURAL', DECK_WOOD], ['CEDAR', '#a8734a'], ['BROWN', '#7a5a3c'], ['WEATHERED', '#9a958c'], ['WHITE', '#f4f2ec'], ['SLATE', '#4a5058'], ['BLACK', '#2b2d30']]);
+  const COMPOSITES = Object.freeze([['GREY', '#8d8a84'], ['DRIFTWOOD', '#b3a38c'], ['WALNUT', '#6f5238'], ['CHARCOAL', '#4a4a48'], ['WHITE', '#f4f2ec'], ['SLATE', '#4a5058'], ['BLACK', '#2b2d30']]);
+  const VINYLS = Object.freeze([['GREY', '#9a9a96'], ['SAND', '#c9b996'], ['SLATE', '#5f6a6a'], ['WHITE', '#e4e2dc'], ['BLACK', '#2b2d30']]);
   const PAINTS = Object.freeze([['WHITE', '#f4f2ec'], ['GREY', '#9a9ea2'], ['SLATE', '#4a5058'], ['BLACK', '#2b2d30']]);
 
   // THE WALKING SURFACE. `boards`: laid in boards (the 3D shows the gaps).
