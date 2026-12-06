@@ -1071,6 +1071,7 @@
       // THE OUTLINE: ink on the paper at a point wide, inside the item's box
       // so nothing pokes past where it sits. `k` is pixels per paper inch.
       const drawOutline = (ctx, item, box, k) => {
+        if (SS) { SS.outline(ctx, box, item.outline, k); return; }
         const lw = Math.max(1, OUTLINE_IN * k);
         const x = box.x + lw / 2, y = box.y + lw / 2, w = box.w - lw, h = box.h - lw;
         if (w <= 0 || h <= 0) return;
@@ -2966,6 +2967,72 @@
         onSkin: skin => { window.__rpSkin = skin; paintSheet(); },
       });
 
+      // THE PAGE IN PARTS, for the customer's REAL ESTATE PLAN on the 3D page
+      // (jb, 6 Dec 2026: let the customer change the 3D view, put on their
+      // own logo, pick the title block's corners and the STYLE). Each item
+      // where it sits, in paper inches; plans, areas, words and the scale bar
+      // as the strokes that drew them in COLOUR (sheet-styles.js record), so
+      // the 3D page can draw them again in any style; a 3D view as its camera
+      // (the 3D page draws the house itself); a logo as its picture; the
+      // title block as its corners.
+      const logoData = async item => {
+        const src = markOf(item.markId)?.logoSrc;
+        if (!src) return null;
+        const img = await new Promise(resolve => {
+          const im = new Image();
+          im.onload = () => resolve(im);
+          im.onerror = () => resolve(null);
+          im.src = src;
+        });
+        if (!img || !img.naturalWidth) return null;
+        const s = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * s));
+        c.height = Math.max(1, Math.round(img.naturalHeight * s));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        try { return c.toDataURL('image/png'); } catch { return null; }
+      };
+      const partsOf = async (list, pap) => {
+        if (!SS) return null;
+        const k = LOGICAL_PX_PER_IN;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(pap.w * k);
+        canvas.height = Math.round(pap.h * k);
+        const base = canvas.getContext('2d');
+        const style = sheetStyle;
+        const out = [];
+        for (const item of list.filter(it => it.on)) {
+          const b = boxIn(item);
+          const part = { id: item.id, kind: item.kind, label: item.label, x: b.x, y: b.y, w: b.w, h: b.h };
+          if (item.kind === 'titleblock') { part.outline = item.outline || 'square'; out.push(part); continue; }
+          if (item.kind === 'logo') part.src = await logoData(item);
+          if (item.kind === 'view3d') {
+            part.preset = item.preset;
+            part.camera = item.camera || null;
+            if (item.slide) part.slide = { ...item.slide };
+            if (item.lens) part.lens = { ...item.lens };
+          }
+          if (item.kind !== 'logo') {
+            // In COLOUR, with no 3D picture: the 3D page dresses and fills it.
+            sheetStyle = 'colour';
+            printPics = new Map();
+            const rec = SS.record(base);
+            base.save();
+            try {
+              drawItem(rec.ctx, { ...item, outline: undefined }, { x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k }, k);
+            } finally {
+              base.restore();
+              sheetStyle = style;
+              printPics = null;
+            }
+            part.ops = rec.ops();
+          }
+          out.push(part);
+        }
+        canvas.width = canvas.height = 0;
+        return { v: 1, style, items: out };
+      };
+
       // THE BAKE: each page with something on it, at the dpi asked (200 by
       // default), as PNG -- or JPEG where a 3D picture makes the PNG big --
       // plus a small picture for the 3D page's preview.
@@ -2989,7 +3056,7 @@
             const sctx = small.getContext('2d');
             sctx.imageSmoothingQuality = 'high';
             sctx.drawImage(canvas, 0, 0, tw, th);
-            out.push({ w: pap.w, h: pap.h, src, thumb: small.toDataURL('image/jpeg', 0.85) });
+            out.push({ w: pap.w, h: pap.h, src, thumb: small.toDataURL('image/jpeg', 0.85), parts: await partsOf(list, pap) });
             canvas.width = canvas.height = 0;
           }
           reply({ pages: out });

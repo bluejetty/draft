@@ -1029,7 +1029,9 @@
   // slides the house across the picture, in parts of its width and height
   // (jb, 3 Dec 2026: the REAL ESTATE PLAN's slid 3D view) for this picture
   // only -- the camera handed back is unslid.
-  function picture(w, h, camera, preset, look, shift) {
+  // opts.canvas: the canvas itself back instead of a PNG (the customer's
+  // REAL ESTATE PLAN draws it straight onto its sheet, realestate-sheet.js).
+  function picture(w, h, camera, preset, look, shift, opts) {
     const W = Math.max(16, Math.min(4096, Math.round(w))), H = Math.max(16, Math.min(4096, Math.round(h)));
     const cam = goodCamera(camera) ? camera : presetCamera(preset || 'front-left', W / H);
     // shift.x/y: the camera panned (its eye moves too, so the house is seen
@@ -1046,6 +1048,7 @@
     const painter = window.DraftPaintCanvas.create(canvas);
     painter.setFaces(state.shown);
     painter.render(shot, { ...LOOK, background: '#ffffff', edges: true, ambient: 0.5, ...(look || {}) }, size);
+    if (opts && opts.canvas) return { canvas, camera: cam };
     return { png: canvas.toDataURL('image/png'), camera: cam };
   }
 

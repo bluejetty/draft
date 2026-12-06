@@ -249,5 +249,100 @@
   // The real context behind a styled one (for a clip that must stay straight).
   const rawOf = ctx => (ctx && ctx[RAW]) || ctx;
 
-  window.DraftSheetStyles = Object.freeze({ STYLES, DEFAULT, of, valid, wrap, rawOf, paintPaper, recolour, isInk });
+  // ── A SHEET ITEM KEPT AS ITS STROKES ──────────────────────────────────
+  // jb, 6 Dec 2026: the customer's REAL ESTATE PLAN on the 3D page gets the
+  // STYLES and its own 3D view, logo and title block. A customer copy has
+  // no drawing to draw a plan from, so each item is kept as the list of
+  // canvas calls that drew it (`record`) and drawn again in any style
+  // (`replay`). Only the calls and settings below are kept or replayed:
+  // a file is a thing anyone can edit, and nothing else in one is run.
+  const CALLS = ['save', 'restore', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'rect', 'arc', 'arcTo', 'ellipse',
+    'quadraticCurveTo', 'bezierCurveTo', 'fill', 'stroke', 'clip', 'fillRect', 'strokeRect', 'clearRect',
+    'fillText', 'strokeText', 'setLineDash', 'translate', 'scale', 'rotate', 'transform', 'setTransform', 'resetTransform'];
+  const PROPS = ['fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'lineJoin', 'miterLimit', 'lineDashOffset', 'font',
+    'textAlign', 'textBaseline', 'globalAlpha', 'direction', 'letterSpacing'];
+  const CALL_SET = new Set(CALLS), PROP_SET = new Set(PROPS);
+  const r2 = v => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+  const plainArg = v => typeof v === 'number' ? Number.isFinite(v) : typeof v === 'string' || typeof v === 'boolean'
+    || (Array.isArray(v) && v.every(x => typeof x === 'number' && Number.isFinite(x)));
+  // record(ctx): a stand-in for `ctx` that draws on it as usual and writes
+  // down what it did. ops() is the list: [name, ...args] for a call, ['=',
+  // prop, value] for a setting. A call it cannot write down (a picture, a
+  // gradient) is drawn and left out.
+  const record = ctx => {
+    const ops = [];
+    const handler = {
+      has: (target, prop) => prop in target,
+      get: (target, prop) => {
+        const value = target[prop];
+        if (typeof value !== 'function') return value;
+        if (!CALL_SET.has(prop)) return value.bind(target);
+        return (...args) => {
+          if (args.every(plainArg)) {
+            ops.push([prop, ...args.map(a => (Array.isArray(a) ? a.map(r2) : r2(a)))]);
+          }
+          return value.apply(target, args);
+        };
+      },
+      set: (target, prop, value) => {
+        target[prop] = value;
+        if (PROP_SET.has(prop) && plainArg(value) && !Array.isArray(value)) ops.push(['=', prop, r2(value)]);
+        return true;
+      },
+    };
+    return { ctx: new Proxy(ctx, handler), ops: () => ops };
+  };
+  // Is this list something replay will draw? (A file's list, checked.)
+  const MAX_OPS = 400000;
+  const goodOps = ops => Array.isArray(ops) && ops.length <= MAX_OPS && ops.every(op => Array.isArray(op) && (
+    op[0] === '=' ? op.length === 3 && PROP_SET.has(op[1]) && plainArg(op[2]) && !Array.isArray(op[2])
+      : CALL_SET.has(op[0]) && op.length <= 10 && op.slice(1).every(plainArg)));
+  // replay(ctx, ops, id, { k, ox, oy }): drawn in style `id`, in the units
+  // they were written in (set the transform first). A rectangle that only
+  // makes a clip stays straight in every style.
+  const replay = (ctx, ops, id, { k = 96, ox = 0, oy = 0 } = {}) => {
+    if (!goodOps(ops)) return false;
+    ctx.save();
+    const draw = wrap(ctx, id, { k, ox, oy });
+    for (let i = 0; i < ops.length; i += 1) {
+      const op = ops[i];
+      if (op[0] === '=') { draw[op[1]] = op[2]; continue; }
+      const on = op[0] === 'rect' && ops[i + 1] && ops[i + 1][0] === 'clip' ? ctx : draw;
+      try { on[op[0]](...op.slice(1)); } catch (e) { /* a bad call is skipped */ }
+    }
+    ctx.restore();
+    return true;
+  };
+
+  // ── THE TITLE BLOCK'S LINE ────────────────────────────────────────────
+  // One point of ink inside the box, square or with rounded corners (jb,
+  // 5 Dec 2026), the same on the drafter's sheet and the customer's.
+  const OUTLINE_IN = 1 / 72;
+  const OUTLINE_ROUND_IN = 0.15;
+  const outline = (ctx, box, corners, k) => {
+    const lw = Math.max(1, OUTLINE_IN * k);
+    const x = box.x + lw / 2, y = box.y + lw / 2, w = box.w - lw, h = box.h - lw;
+    if (w <= 0 || h <= 0) return;
+    ctx.save();
+    ctx.strokeStyle = '#1f2326';
+    ctx.lineWidth = lw;
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    if (corners === 'round') {
+      const r = Math.min(OUTLINE_ROUND_IN * k, w / 4, h / 4);
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    } else {
+      ctx.rect(x, y, w, h);
+    }
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  window.DraftSheetStyles = Object.freeze({ STYLES, DEFAULT, of, valid, wrap, rawOf, paintPaper, recolour, isInk,
+    record, replay, goodOps, outline });
 })();

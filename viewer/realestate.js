@@ -15,7 +15,17 @@
 //
 // WHAT A VISITOR CAN DO: look (page buttons, wheel / pinch zoom, drag),
 // PRINT (2 bones) and SAVE PDF (5 bones, jb 5 Dec 2026) -- the program's own prices (jb's
-// pick, 4 Dec 2026) -- and go BACK TO 3D. Nothing on it is edited.
+// pick, 4 Dec 2026) -- and go BACK TO 3D.
+//
+// CHANGE SHEET (jb, 6 Dec 2026: "i'd like the guy to have some extra
+// options for making it for their company advertising ... change the 3D
+// view window for sure. and also change the logo and offer the square or
+// rounded TBs", and the STYLES): on pages that came in parts
+// (realestate-sheet.js) the visitor turns, zooms, slides, moves and sizes
+// the 3D views, puts on their own logo, picks the title block's corners
+// and the STYLE. Their choices are kept in this browser, and in a
+// customer copy's `customer.sheet` (SAVE MY CHOICES). The drawing is never
+// changed. Free; PRINT and SAVE PDF cost what they did.
 (function () {
   'use strict';
 
@@ -30,6 +40,11 @@
   let baking = null;     // the bake under way, if any
   let at = 0;            // the page on the screen
   let busy = false;
+  const S = () => window.DraftViewerSheet;
+  let choices = { items: {} };   // the visitor's sheet (realestate-sheet.js cleanChoices)
+  let choicesFor = null;         // the house they were read for
+  let editing = false;
+  let picked = null;             // the item picked while CHANGE SHEET is on
 
   // ── DRAWING THE PAGES ────────────────────────────────────────────────
   // The program's own REAL ESTATE PLAN page, in a frame of its own, off
@@ -76,6 +91,10 @@
   }
   function refreshHouse() {
     const st = V() && V().state;
+    // Another house: its own pictures and its own choices.
+    pics.clear();
+    base = null;
+    choicesFor = null;
     const L = window.DraftLockedCopy;
     if (st && st.lockedFile) { pages = L ? L.sheetsOf(st.lockedFile) : []; pagesFor = null; }
     else if (!st || st.saved !== pagesFor) { pages = []; pagesFor = null; }
@@ -144,6 +163,7 @@
     if (!pushed) {
       try { history.pushState({ rplan: 1 }, '', '#plan'); pushed = true; } catch (e) { pushed = false; }
     }
+    readChoices();
     show(Math.min(at, pages.length - 1));
     paintToll();
     $('rplan-back').focus();
@@ -152,6 +172,7 @@
   function close(fromHistory) {
     const page = $('rplan');
     if (page.hidden) return;
+    if (editing) setEditing(false);
     page.hidden = true;
     delete document.body.dataset.rplan;
     if (pushed && !fromHistory) { pushed = false; try { history.back(); } catch (e) { /* no history */ } }
@@ -163,8 +184,14 @@
     at = Math.max(0, Math.min(i, pages.length - 1));
     const pg = pages[at];
     const img = $('rplan-img');
-    img.src = pg.src;
+    const parts = composedAt(at);
+    img.hidden = parts;
+    $('rplan-canvas').hidden = !parts;
+    if (!parts) img.src = pg.src;
     img.alt = `Real estate plan, page ${at + 1} of ${pages.length}`;
+    $('rplan-edit').hidden = !pages.some((p, n) => composedAt(n));
+    if (!parts && editing) setEditing(false);
+    picked = null;
     $('rplan-count').textContent = pages.length > 1 ? `PAGE ${at + 1} OF ${pages.length}` : '';
     const strip = $('rplan-strip');
     strip.textContent = '';
@@ -211,6 +238,7 @@
     paper.style.height = `${b.h * view.k}px`;
     paper.style.transform = `translate(calc(-50% + ${view.x}px), calc(-50% + ${view.y}px))`;
     $('rplan-zoom-word').textContent = `${Math.round(view.k * 100)}%`;
+    if (composedAt(at)) paintSoon();
   }
   // Zoom about a point on the desk (px from its middle).
   function zoomAt(k, cx, cy) {
@@ -231,18 +259,25 @@
     };
     desk.addEventListener('wheel', e => {
       e.preventDefault();
+      if (editWheel(e)) return;
       const p = mid(e);
       zoomAt(view.k * Math.exp(-e.deltaY * 0.0015), p.x, p.y);
     }, { passive: false });
     const touches = new Map();
     let drag = null, pinch = null;
+    desk.addEventListener('contextmenu', e => { if (editing) e.preventDefault(); });
     desk.addEventListener('pointerdown', e => {
       if (e.target.closest && e.target.closest('.rp-zoom')) return;
       desk.setPointerCapture(e.pointerId);
       touches.set(e.pointerId, mid(e));
       if (touches.size === 2) {
         const [a, b] = [...touches.values()];
-        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, k: view.k };
+        // Two fingers on the picked 3D view zoom the house (CHANGE SHEET).
+        const onPick = !!edit && edit.kind === 'view3d';
+        if (edit) { edit = null; }
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, k: view.k, house: onPick };
+        drag = null;
+      } else if (editDown(e)) {
         drag = null;
       } else {
         drag = { x: e.clientX, y: e.clientY };
@@ -254,7 +289,10 @@
       if (pinch && touches.size === 2) {
         const [a, b] = [...touches.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        if (pinch.house) { editPinch(pinch.d / d); pinch.d = d; return; }
         zoomAt(pinch.k * d / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      } else if (edit) {
+        editMove(e);
       } else if (drag) {
         view.x += e.clientX - drag.x;
         view.y += e.clientY - drag.y;
@@ -264,16 +302,421 @@
     });
     const up = e => {
       touches.delete(e.pointerId);
+      if (pinch && pinch.house && touches.size < 2) choose(c => c, 'Zoomed.');
+      if (edit && !touches.size) editUp();
       if (touches.size < 2) pinch = null;
       if (!touches.size) drag = null;
     };
     desk.addEventListener('pointerup', up);
     desk.addEventListener('pointercancel', up);
     desk.addEventListener('dblclick', e => {
+      if (editing) return;
       const p = mid(e);
       if (view.k > 1) fit(); else zoomAt(2.5, p.x, p.y);
     });
     window.addEventListener('resize', () => { if (!$('rplan').hidden) place(); });
+  }
+
+  // ── CHANGE SHEET ──────────────────────────────────────────────────────
+  // A page drawn here from its parts, with the visitor's choices.
+  function composedAt(i) {
+    const pg = pages[i];
+    return !!(pg && pg.parts && S() && window.DraftSheetStyles);
+  }
+  // THE CHOICES ARE KEPT PER HOUSE: in a customer copy's own file once
+  // saved (customer.sheet), and in this browser for the next visit.
+  const CHOICE_KEY = 'draft-rplan-sheet:';
+  const houseKey = () => String((V() && V().state && V().state.name) || 'house').toLowerCase();
+  function readChoices() {
+    const key = houseKey();
+    if (choicesFor === key) return;
+    choicesFor = key;
+    const st = V() && V().state;
+    const inFile = st && st.lockedFile && st.lockedFile.customer && st.lockedFile.customer.sheet;
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(CHOICE_KEY + key) || 'null'); } catch (e) { kept = null; }
+    choices = S() ? S().cleanChoices(kept || inFile || null) : { items: {} };
+  }
+  function writeChoices() {
+    const key = houseKey();
+    const empty = S().isEmpty(choices);
+    try {
+      if (empty) localStorage.removeItem(CHOICE_KEY + key);
+      else localStorage.setItem(CHOICE_KEY + key, JSON.stringify(choices));
+    } catch (e) { say('This browser is full: your sheet is kept until the page closes.', true); }
+    // A customer copy carries them when it is saved (SAVE MY CHOICES).
+    const st = V().state;
+    if (st.lockedFile) {
+      const customer = { ...(st.lockedFile.customer || {}) };
+      if (empty) delete customer.sheet; else customer.sheet = choices;
+      st.lockedFile = { ...st.lockedFile, customer };
+    }
+    document.body.dataset.rplanChoices = empty ? '' : JSON.stringify(choices);
+  }
+  function choose(fn, word) {
+    choices = S().cleanChoices(JSON.parse(JSON.stringify(fn(JSON.parse(JSON.stringify(choices))) || choices)));
+    writeChoices();
+    paintPanel();
+    paintSoon();
+    if (word) say(word);
+  }
+
+  // ── DRAWING THE PAGE ON THE SCREEN ────────────────────────────────────
+  const pics = new Map();     // item id -> { key, canvas }
+  const logos = new Map();    // src -> Image
+  let base = null;            // { key, canvas }: paper, title block, plans
+  let soon = 0, quick = false;
+  function paintSoon(fast) {
+    quick = quick || !!fast;
+    if (soon) return;
+    soon = requestAnimationFrame(() => { soon = 0; const f = quick; quick = false; paint(f); });
+  }
+  const layoutNow = () => S().layout(pages[at], choices, at);
+  const isTop = it => it.kind === 'view3d' || it.kind === 'logo';
+  function logoOf(src) {
+    if (!src) return null;
+    if (!logos.has(src)) {
+      const img = new Image();
+      img.onload = () => paintSoon();
+      img.src = src;
+      logos.set(src, img);
+    }
+    return logos.get(src);
+  }
+  // The 3D picture for a window at `k` px per inch, made again only when its
+  // camera, size or sharpness changed.
+  function picFor(it, k) {
+    const cam = S().cameraOf(it);
+    const key = JSON.stringify([cam, it.w, it.h, it.slide, it.lens, Math.round(k)]);
+    const was = pics.get(it.id);
+    if (was && was.key === key) return was.canvas;
+    const canvas = S().picture(it, k);
+    if (!canvas) return was ? was.canvas : null;
+    pics.set(it.id, { key, canvas });
+    return canvas;
+  }
+  function paint(fast) {
+    if ($('rplan').hidden || !composedAt(at)) return;
+    const pg = pages[at];
+    const cv = $('rplan-canvas');
+    const paperEl = $('rplan-paper');
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = paperEl.clientWidth || 1;
+    const scale = Math.min(dpr, 4096 / Math.max(cssW, 1));
+    const wpx = Math.max(1, Math.round(cssW * scale));
+    const hpx = Math.max(1, Math.round(wpx * pg.h / pg.w));
+    if (cv.width !== wpx || cv.height !== hpx) { cv.width = wpx; cv.height = hpx; }
+    const k = wpx / pg.w;
+    const lay = layoutNow();
+    // The still part, kept while only the 3D views or the logo move.
+    const baseItems = lay.items.filter(it => !isTop(it));
+    const baseKey = JSON.stringify([at, wpx, lay.style, baseItems.map(it => [it.id, it.x, it.y, it.w, it.h, it.outline])]);
+    if (!base || base.key !== baseKey) {
+      const c = document.createElement('canvas');
+      c.width = wpx; c.height = hpx;
+      S().draw(c.getContext('2d'), pg, { style: lay.style, items: baseItems }, { k });
+      base = { key: baseKey, canvas: c };
+    }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(base.canvas, 0, 0);
+    const top = lay.items.filter(isTop);
+    const pmap = new Map();
+    const lmap = new Map();
+    top.forEach(it => {
+      if (it.kind === 'view3d') {
+        // While a turn is under way, a quicker picture; sharp when let go.
+        const c = picFor(it, fast ? Math.min(k, 60) : Math.min(k, 200));
+        if (c) pmap.set(it.id, c);
+      } else if (it.src) {
+        const img = logoOf(it.src);
+        if (img && img.complete && img.naturalWidth) lmap.set(it.src, img);
+      }
+    });
+    S().draw(ctx, pg, { style: lay.style, items: top }, { k, pics: pmap, logos: lmap, paper: false });
+    if (editing) paintPicks(ctx, lay, k);
+    document.body.dataset.rplanStyle = lay.style;
+    document.body.dataset.rplanDrawn = String(Number(document.body.dataset.rplanDrawn || 0) + 1);
+  }
+  // CHANGE SHEET's marks: what can be changed, dashed; the picked one
+  // outlined with its corner grips.
+  const GRIP = 7;
+  function paintPicks(ctx, lay, k) {
+    const dpr = $('rplan-canvas').width / Math.max(1, $('rplan-paper').clientWidth);
+    ctx.save();
+    lay.items.filter(isTop).forEach(it => {
+      const x = it.x * k, y = it.y * k, w = it.w * k, h = it.h * k;
+      if (picked === it.id) {
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#f0b429';
+        ctx.lineWidth = 3 * dpr;
+        ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = '#ffffff';
+        ctx.lineWidth = 2 * dpr;
+        const g = GRIP * dpr;
+        [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([gx, gy]) => {
+          ctx.fillRect(gx - g, gy - g, g * 2, g * 2);
+          ctx.strokeRect(gx - g, gy - g, g * 2, g * 2);
+        });
+      } else {
+        ctx.setLineDash([6 * dpr, 4 * dpr]);
+        ctx.strokeStyle = 'rgba(52, 80, 111, 0.7)';
+        ctx.lineWidth = 1.5 * dpr;
+        ctx.strokeRect(x, y, w, h);
+      }
+    });
+    ctx.restore();
+  }
+
+  // ── THE PANEL ─────────────────────────────────────────────────────────
+  function setEditing(on) {
+    editing = !!on && composedAt(at);
+    $('rplan-panel').hidden = !editing;
+    $('rplan-edit').classList.toggle('lit', editing);
+    $('rplan-edit').setAttribute('aria-pressed', editing ? 'true' : 'false');
+    if (editing) document.body.dataset.rplanEdit = '1'; else delete document.body.dataset.rplanEdit;
+    if (!editing) picked = null;
+    paintPanel();
+    // The desk is narrower with the panel: FIT again.
+    fit();
+    if (editing) say('Tap a 3D view or your logo to change it.');
+  }
+  function paintPanel() {
+    if (!S()) return;
+    const lay = composedAt(at) ? layoutNow() : null;
+    const SSx = window.DraftSheetStyles;
+    const host = $('rplan-styles');
+    if (SSx && !host.childElementCount) {
+      SSx.STYLES.forEach(st => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.sheetStyle = st.id;
+        b.textContent = st.label;
+        b.addEventListener('click', () => choose(c => ({ ...c, style: st.id }), `STYLE: ${st.label}.`));
+        host.appendChild(b);
+      });
+    }
+    const style = lay ? lay.style : '';
+    host.querySelectorAll('button').forEach(b => b.classList.toggle('lit', b.dataset.sheetStyle === style));
+    const tb = lay && lay.items.find(it => it.kind === 'titleblock');
+    const corners = tb ? tb.outline : 'none';
+    document.querySelectorAll('#rplan-panel [data-corners]').forEach(b => b.classList.toggle('lit', b.dataset.corners === corners));
+    const logo = choices.logo;
+    $('rplan-logo-up').classList.toggle('lit', !!logo && logo !== 'none');
+    $('rplan-logo-none').classList.toggle('lit', logo === 'none');
+    $('rplan-logo-theirs').classList.toggle('lit', !logo);
+    const pick = lay && picked && lay.items.find(it => it.id === picked);
+    $('rplan-3d-views').querySelectorAll('button').forEach(b => { b.disabled = !(pick && pick.kind === 'view3d'); });
+    const st = V() && V().state;
+    $('rplan-save-mine').hidden = !(st && st.lockedFile && window.DraftViewerExtFinish && window.DraftViewerExtFinish.saveMine);
+    $('rplan-start-over').disabled = S().isEmpty(choices);
+  }
+  // THEIR OWN LOGO: a picture from their computer, made no bigger than it
+  // needs to be and kept as a PNG.
+  function takeLogo(file) {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const f = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * f));
+      c.height = Math.max(1, Math.round(img.naturalHeight * f));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      const src = c.toDataURL('image/png');
+      // A logo box keeps the drafter's spot; the shape follows the picture.
+      choose(ch => {
+        const lay = S().layout(pages[0], ch, 0);
+        const spot = lay.items.find(it => it.kind === 'logo');
+        const out = { ...ch, logo: src };
+        if (spot) {
+          const w = spot.w, h = Math.min(spot.h * 1.5, w * c.height / c.width);
+          const ww = h * c.width / c.height;
+          out.items = { ...out.items, [spot.id]: { ...(out.items[spot.id] || {}), x: spot.x + spot.w - ww, y: spot.y + spot.h - h, w: ww, h } };
+        } else {
+          const w = 1.6, h = w * c.height / c.width;
+          out.items = { ...out.items, [S().MY_LOGO]: { w, h } };
+        }
+        return out;
+      }, 'Your logo is on the sheet. Tap it to move or size it.');
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); say('That picture could not be read.', true); };
+    img.src = url;
+  }
+  function wirePanel() {
+    $('rplan-edit').addEventListener('click', () => setEditing(!editing));
+    $('rplan-edit-done').addEventListener('click', () => setEditing(false));
+    document.querySelectorAll('#rplan-panel [data-corners]').forEach(b => b.addEventListener('click', () => {
+      choose(c => ({ ...c, corners: b.dataset.corners }), `TITLE BLOCK: ${b.textContent}.`);
+    }));
+    $('rplan-logo-up').addEventListener('click', () => $('rplan-logo-file').click());
+    $('rplan-logo-file').addEventListener('change', e => { takeLogo(e.target.files && e.target.files[0]); e.target.value = ''; });
+    $('rplan-logo-theirs').addEventListener('click', () => choose(c => { const o = { ...c }; delete o.logo; return o; }, 'The original logo.'));
+    $('rplan-logo-none').addEventListener('click', () => choose(c => ({ ...c, logo: 'none' }), 'No logo.'));
+    $('rplan-3d-views').querySelectorAll('[data-rp-preset]').forEach(b => b.addEventListener('click', () => {
+      const lay = layoutNow();
+      const it = lay.items.find(x => x.id === picked && x.kind === 'view3d');
+      if (!it) return;
+      const a = S().areaOf(it);
+      const cam = V().presetCamera(b.dataset.rpPreset, a.w / Math.max(0.01, a.h));
+      choose(c => ({ ...c, items: { ...c.items, [it.id]: { ...(c.items[it.id] || {}), camera: cam } } }), `${b.textContent} view.`);
+    }));
+    $('rplan-start-over').addEventListener('click', () => {
+      choose(() => ({ items: {} }), 'The sheet is back as it came.');
+      picked = null;
+    });
+    $('rplan-save-mine').addEventListener('click', async () => {
+      writeChoices();
+      const E = window.DraftViewerExtFinish;
+      if (!E || !E.saveMine) return;
+      const got = await E.saveMine();
+      if (got) say(`Saved ${got.name} with your sheet.`);
+    });
+  }
+
+  // ── PICK, TURN, MOVE, SIZE ────────────────────────────────────────────
+  // Where a press is on the paper, in inches.
+  function paperPt(e) {
+    const r = $('rplan-paper').getBoundingClientRect();
+    const pg = pages[at];
+    return { x: (e.clientX - r.left) / r.width * pg.w, y: (e.clientY - r.top) / r.height * pg.h, perIn: r.width / pg.w };
+  }
+  const BAND_PX = 12;
+  function hitAt(pt) {
+    const lay = layoutNow();
+    const grab = (BAND_PX + 4) / pt.perIn;
+    const sel = picked && lay.items.find(it => it.id === picked);
+    if (sel) {
+      const corners = [['nw', sel.x, sel.y], ['ne', sel.x + sel.w, sel.y], ['sw', sel.x, sel.y + sel.h], ['se', sel.x + sel.w, sel.y + sel.h]];
+      const c = corners.find(([, cx, cy]) => Math.abs(pt.x - cx) <= grab && Math.abs(pt.y - cy) <= grab);
+      if (c) return { it: sel, mode: 'size', corner: c[0] };
+    }
+    const tops = lay.items.filter(isTop);
+    for (let i = tops.length - 1; i >= 0; i -= 1) {
+      const it = tops[i];
+      const band = BAND_PX / pt.perIn;
+      if (pt.x < it.x - band / 2 || pt.x > it.x + it.w + band / 2 || pt.y < it.y - band / 2 || pt.y > it.y + it.h + band / 2) continue;
+      if (it.kind === 'logo') return { it, mode: 'move' };
+      const onEdge = pt.x < it.x + band || pt.x > it.x + it.w - band || pt.y < it.y + band || pt.y > it.y + it.h - band;
+      return { it, mode: onEdge ? 'move' : 'turn' };
+    }
+    return null;
+  }
+  let edit = null;   // the drag under way
+  function itemPatch(id, patch) {
+    choices.items[id] = { ...(choices.items[id] || {}), ...patch };
+  }
+  function editDown(e) {
+    if (!editing || !composedAt(at)) return false;
+    const pt = paperPt(e);
+    const hit = hitAt(pt);
+    if (!hit) {
+      if (picked) { picked = null; paintPanel(); paintSoon(); }
+      return false;
+    }
+    picked = hit.it.id;
+    paintPanel();
+    let mode = hit.mode;
+    if (mode === 'turn' && (e.shiftKey || e.ctrlKey || e.button === 2 || e.button === 1)) mode = 'slide';
+    edit = { id: hit.it.id, mode, corner: hit.corner, start: pt, from: { x: hit.it.x, y: hit.it.y, w: hit.it.w, h: hit.it.h },
+      kind: hit.it.kind, cam: hit.it.kind === 'view3d' ? S().cameraOf(hit.it) : null, last: { x: e.clientX, y: e.clientY }, moved: false };
+    const words = { move: 'Moving', size: 'Sizing', turn: 'Turning the house', slide: 'Sliding the house' };
+    say(`${words[mode]}...`);
+    paintSoon();
+    return true;
+  }
+  function editMove(e) {
+    if (!edit) return;
+    const pg = pages[at];
+    const pt = paperPt(e);
+    const dx = pt.x - edit.start.x, dy = pt.y - edit.start.y;
+    const f = edit.from;
+    edit.moved = true;
+    if (edit.mode === 'move') {
+      itemPatch(edit.id, { x: Math.max(-f.w * 0.5, Math.min(pg.w - f.w * 0.5, f.x + dx)), y: Math.max(-f.h * 0.5, Math.min(pg.h - f.h * 0.5, f.y + dy)) });
+    } else if (edit.mode === 'size') {
+      const c = edit.corner;
+      let x0 = f.x, y0 = f.y, x1 = f.x + f.w, y1 = f.y + f.h;
+      if (c.includes('w')) x0 = Math.min(x1 - 0.4, f.x + dx); else x1 = Math.max(x0 + 0.4, f.x + f.w + dx);
+      if (c.includes('n')) y0 = Math.min(y1 - 0.4, f.y + dy); else y1 = Math.max(y0 + 0.4, f.y + f.h + dy);
+      // A logo keeps its shape.
+      if (edit.kind === 'logo') {
+        const s = Math.max((x1 - x0) / f.w, (y1 - y0) / f.h);
+        const w = Math.max(0.4, f.w * s), h = Math.max(0.4 * f.h / f.w, f.h * s);
+        if (c.includes('w')) x0 = x1 - w; else x1 = x0 + w;
+        if (c.includes('n')) y0 = y1 - h; else y1 = y0 + h;
+      }
+      itemPatch(edit.id, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    } else {
+      const C = window.DraftViewerCamera;
+      const mx = e.clientX - edit.last.x, my = e.clientY - edit.last.y;
+      edit.last = { x: e.clientX, y: e.clientY };
+      if (!C || !edit.cam) return;
+      if (edit.mode === 'turn') edit.cam = C.orbit(edit.cam, -mx * 0.4, my * 0.3);
+      else edit.cam = C.pan(edit.cam, mx, my, Math.max(20, S().areaOf({ ...f }).h * pt.perIn));
+      itemPatch(edit.id, { camera: edit.cam });
+    }
+    paintSoon(edit.mode === 'turn' || edit.mode === 'slide' || edit.kind === 'view3d');
+  }
+  function editUp() {
+    if (!edit) return;
+    const was = edit;
+    edit = null;
+    if (was.moved) choose(c => c, { move: 'Moved.', size: 'Sized.', turn: 'Turned. DONE when it looks right.', slide: 'Slid.' }[was.mode]);
+    else paintSoon();
+  }
+  // The wheel over the picked 3D view zooms the house, not the page.
+  function editWheel(e) {
+    if (!editing || !picked) return false;
+    const hit = hitAt(paperPt(e));
+    if (!hit || hit.it.id !== picked || hit.it.kind !== 'view3d') return false;
+    const C = window.DraftViewerCamera;
+    if (!C) return false;
+    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    const cam = C.zoom(S().cameraOf(hit.it), Math.exp(dy * 0.0015));
+    itemPatch(hit.it.id, { camera: cam });
+    paintSoon(true);
+    clearTimeout(editWheel.t);
+    editWheel.t = setTimeout(() => choose(c => c, 'Zoomed.'), 300);
+    return true;
+  }
+  // Two fingers on the picked 3D view zoom the house.
+  function editPinch(ratio) {
+    const lay = layoutNow();
+    const it = picked && lay.items.find(x => x.id === picked && x.kind === 'view3d');
+    const C = window.DraftViewerCamera;
+    if (!it || !C) return false;
+    itemPatch(it.id, { camera: C.zoom(S().cameraOf(it), ratio) });
+    paintSoon(true);
+    return true;
+  }
+
+  // ── EVERY PAGE FOR PAPER ──────────────────────────────────────────────
+  // A page drawn at `dpi` with the visitor's choices (parts), or the
+  // drafter's picture as it came (pages from before parts).
+  async function pageCanvas(i, dpi = 200) {
+    const pg = pages[i];
+    const c = document.createElement('canvas');
+    if (composedAt(i)) {
+      c.width = Math.round(pg.w * dpi);
+      c.height = Math.round(pg.h * dpi);
+      const lay = S().layout(pg, choices, i);
+      const pmap = new Map(), lmap = new Map();
+      for (const it of lay.items) {
+        if (it.kind === 'view3d') { const p = S().picture(it, dpi); if (p) pmap.set(it.id, p); }
+        if (it.kind === 'logo' && it.src) { try { lmap.set(it.src, await loadImg(it.src)); } catch (e) { /* no logo */ } }
+      }
+      S().draw(c.getContext('2d'), pg, lay, { k: dpi, pics: pmap, logos: lmap });
+      return c;
+    }
+    const img = await loadImg(pg.src);
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0);
+    return c;
   }
 
   // ── PRINT AND SAVE PDF ────────────────────────────────────────────────
@@ -348,15 +791,8 @@
     const canvases = [];
     try {
       say('Making the PDF...');
-      for (const pg of pages) {
-        const img = await loadImg(pg.src);
-        const c = document.createElement('canvas');
-        c.width = img.naturalWidth; c.height = img.naturalHeight;
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, c.width, c.height);
-        ctx.drawImage(img, 0, 0);
-        canvases.push({ canvas: c, widthIn: pg.w, heightIn: pg.h });
+      for (let i = 0; i < pages.length; i += 1) {
+        canvases.push({ canvas: await pageCanvas(i), widthIn: pages[i].w, heightIn: pages[i].h });
       }
       if (!window.DraftPdfWriter) throw new Error('the PDF writer did not load');
       const blob = await window.DraftPdfWriter.write({ title: `${fileBase()} - real estate plan`, pages: canvases });
@@ -398,16 +834,25 @@
       doc.open();
       doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${fileBase().replace(/[<>&"]/g, '')} - real estate plan</title><style>${css}</style></head><body></body></html>`);
       doc.close();
+      // Each page as the visitor made it (or as it came).
+      const srcs = [];
+      for (let i = 0; i < pages.length; i += 1) {
+        if (!composedAt(i)) { srcs.push(pages[i].src); continue; }
+        const c = await pageCanvas(i);
+        const blob = await new Promise(resolve => c.toBlob(resolve, 'image/png'));
+        c.width = c.height = 0;
+        srcs.push(blob ? URL.createObjectURL(blob) : pages[i].src);
+      }
       pages.forEach((p, i) => {
         const img = doc.createElement('img');
-        img.src = p.src;
+        img.src = srcs[i];
         img.alt = `Real estate plan page ${i + 1}`;
         img.style.cssText = `page:p${sizes.indexOf(`${p.w}x${p.h}`)};width:${p.w}in;height:${p.h}in`;
         doc.body.appendChild(img);
       });
       await Promise.all([...doc.images].map(img => (img.decode ? img.decode().catch(() => {}) : null)));
       if (!pay('print')) { frame.remove(); return; }
-      const done = () => frame.remove();
+      const done = () => { frame.remove(); srcs.forEach(u => { if (u.startsWith('blob:')) URL.revokeObjectURL(u); }); };
       say('Sent to the print window.');
       if (typeof window.__rplanPrintCapture === 'function') { window.__rplanPrintCapture({ frame, doc, done }); return; }
       frame.contentWindow.addEventListener('afterprint', () => setTimeout(done, 0), { once: true });
@@ -427,18 +872,21 @@
     $('rplan-thumb').addEventListener('click', open);
     $('rplan-open-btn').addEventListener('click', open);
     $('rplan-back').addEventListener('click', () => close(false));
+    $('rplan-rough3d').addEventListener('click', () => close(false));
     $('rplan-print').addEventListener('click', print);
     $('rplan-pdf').addEventListener('click', savePdf);
     $('rplan-fit').addEventListener('click', fit);
     $('rplan-in').addEventListener('click', () => zoomAt(view.k * 1.4, 0, 0));
     $('rplan-out').addEventListener('click', () => zoomAt(view.k / 1.4, 0, 0));
     wireDesk();
+    wirePanel();
     window.addEventListener('popstate', () => { if (!$('rplan').hidden) { pushed = false; close(true); } });
     document.addEventListener('keydown', e => {
       if ($('rplan').hidden) return;
       // The 3D page's own keys (F, WASD, arrows) sleep while the plan is up.
       e.stopPropagation();
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(false); return; }
+      if (e.target && e.target.closest && e.target.closest('input,select,textarea')) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (editing) setEditing(false); else close(false); return; }
       if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); e.stopPropagation(); show(at + 1); }
       if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); e.stopPropagation(); show(at - 1); }
     }, true);
@@ -449,7 +897,7 @@
   }
 
   window.DraftViewerRealEstate = Object.freeze({
-    bake, open, close, show, fit, boneNote,
+    bake, open, close, show, fit, boneNote, edit: setEditing, choices: () => JSON.parse(JSON.stringify(choices)), pageCanvas,
     pages: () => pages.slice(),
     refresh: refreshHouse,
   });
