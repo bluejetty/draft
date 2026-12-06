@@ -173,3 +173,35 @@ test('BACKGROUND: WHITE by default, SCENE puts sky above and grass below, BLACK 
   expect(await p.evaluate(() => localStorage.getItem('draft-viewer-backdrop'))).toBe('black');
   expect(errors).toEqual([]);
 });
+
+// jb, 6 Dec 2026: "for the one with the trees and grass can we not show
+// anything under the 'site' surface, and don't allow the user to rotate
+// under for that one ? but leave the others to rotate all around".
+test('SCENE leaves out all below grade and stops the turn a foot over the grass; the others turn under', async ({ page: p }) => {
+  const errors = await open(p);
+  await p.click('button[data-backdrop="scene"]');
+  await frame(p);
+  const below = await p.evaluate(() => {
+    const V = DraftViewer, g = V.state.dirt.top;
+    return { dirt: V.state.shown.filter(f => f.kind === 'dirt').length,
+      under: V.state.shown.filter(f => f.pts.some(q => q.y < g - 0.05)).length,
+      exported: V.state.exportable.filter(f => f.kind === 'dirt').length };
+  });
+  expect(below.dirt).toBe(0);
+  expect(below.under).toBe(0);
+  expect(below.exported).toBeGreaterThan(0);   // EXPORT still writes the whole house
+  const turnUnder = () => p.evaluate(async () => {
+    const V = DraftViewer;
+    V.state.camera = { ...V.state.camera, pitch: -60 };
+    V.redraw();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return { pitch: V.state.camera.pitch, eye: DraftViewerCamera.eyeOf(V.state.camera).y, grade: V.state.dirt.top };
+  });
+  const s = await turnUnder();
+  expect(s.eye).toBeGreaterThan(s.grade + 0.9);
+  await p.click('button[data-backdrop="white"]');
+  const w = await turnUnder();
+  expect(w.pitch).toBe(-60);
+  expect(await p.evaluate(() => DraftViewer.state.shown.some(f => f.kind === 'dirt'))).toBe(true);
+  expect(errors).toEqual([]);
+});

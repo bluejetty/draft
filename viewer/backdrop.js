@@ -54,8 +54,12 @@
     const q = view.toCamera(far);
     // Dropped 12% of the picture's height below the true eye-level line
     // (jb, 6 Dec 2026: "can you drop horizon about 12% on screen"), so
-    // more sky shows behind the house.
-    const yH = (q.z > 0 ? cy - q.y * focal / q.z : (f.y > 0 ? H * 2 : -H)) + 0.12 * H;
+    // more sky shows behind the house -- when looking down on it. Brought
+    // down to the ground, the eye sees the true horizon, so the house
+    // never floats over it.
+    const down = Math.asin(Math.max(-1, Math.min(1, -f.y))) * 180 / Math.PI;
+    const drop = 0.12 * H * Math.max(0, Math.min(1, down / 20));
+    const yH = (q.z > 0 ? cy - q.y * focal / q.z : (f.y > 0 ? H * 2 : -H)) + drop;
     // Which way each column of the picture looks, round the compass.
     const az = new Float64Array(W);
     for (let x = 0; x < W; x += 1) {

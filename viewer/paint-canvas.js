@@ -213,7 +213,12 @@
     const ux = S.y * rz, uy = S.z * rx - S.x * rz, uz = -S.y * rx;
     const X = p => p.x * rx + p.z * rz, Y = p => p.x * ux + p.y * uy + p.z * uz, D = p => p.x * S.x + p.y * S.y + p.z * S.z;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    const solid = tris.filter(t => !t.clear);
+    // Glass lets the sun through; a ceiling (NO BACK) is inside the house
+    // and only ever seen from below, but runs out to the wall's outer face,
+    // where it cast a false band of shade across the front just under the
+    // gable (jb, 6 Dec 2026: "a shadow ... about 1-2 ft under the bottom of
+    // the gable ... don't think there should be one there").
+    const solid = tris.filter(t => !t.clear && !t.noBack);
     solid.forEach(t => [t.a, t.b, t.c].forEach(p => {
       const x = X(p), y = Y(p);
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
