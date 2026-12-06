@@ -520,7 +520,9 @@ test('interior walls stand on their own floor, the shell runs down over the floo
   // The basement side of the foundation wall at x = -31 (its outside face;
   // the basement face is 8" in) is gyp from the slab up; outside, concrete.
   expect(got.inGyp.length).toBeGreaterThan(0);
-  got.inGyp.forEach(f => { expect(f.x).toBeGreaterThan(-30.9); expect(f.lo).toBeCloseTo(r.slabTop, 3); });
+  // The gyp stops 1/2" over the slab, its bottom plate showing under it
+  // (jb, 6 Dec 2026: drywall off the floor, no base trim).
+  got.inGyp.forEach(f => { expect(f.x).toBeGreaterThan(-30.9); expect(f.lo).toBeCloseTo(r.slabTop + 0.5 / 12, 3); });
   expect(got.concrete.some(x => x < -30.99)).toBe(true);
   expect(got.inGyp.some(f => f.x < -30.99)).toBe(false);
 });
@@ -1777,4 +1779,54 @@ test('zooming out stops a set number of house sizes away, further for a bigger h
     return two / one;
   });
   expect(r).toBeGreaterThan(1.7);
+});
+
+// DRYWALL OFF THE FLOOR (jb, 6 Dec 2026: "leave 1/2" or 1" maybe gap to floor
+// for drywall finish ... not need trim just paint the bottom wall plate black
+// and do the flooring into that gap", then "can we do that drywall feature
+// entire house?"). The ISLAND: its toe kick a plain rectangle under the
+// cabinet, set back from its doors and tight to the pony wall; the pony wall
+// drywall from 1/2" up, its plate in the kick colour under it.
+test('drywall stops 1/2" off the floor over a plate in the kick colour; the island kick runs to its pony wall', async ({ page: p }) => {
+  await openViewer(p, 'plain');
+  const W = (id, a, b) => ({ id, start: { x: a[0], y: 0, z: a[1] }, end: { x: b[0], y: 0, z: b[1] },
+    levelId: 3, view: 'plan', wallType: 'stud_2x4', refLine: 'center', baseHeight: 0, topHeight: 8 });
+  const d = {
+    version: 1, board: 'drafting', planTurn: 0, levels: [{ id: 3, name: 'MAIN FL', elev: 0 }], activeLevelIdx: 0,
+    walls: [W('a', [0, 0], [24, 0]), W('b', [24, 0], [24, 18]), W('c', [24, 18], [0, 18]), W('d', [0, 18], [0, 0]), W('p', [18, 0], [18, 18])],
+    fixtures: [{ id: 'isl', wallId: 'a', levelId: 3, view: 'plan', kind: 'island', layer: 'A-FIXT', offset: 9, width: 6, depth: 2, side: 1,
+      standoff: 5.5, overhang: { front: 13.5 / 12, back: 1 / 12, left: 1 / 12, right: 1 / 12 }, kneeWall: true }],
+    lines: [], floors: [], roofs: [], fenestrations: [], dimensions: [], outlines: [], shapes: [], surfaceOpenings: [], notes: [], stairs: [],
+    roomTags: [], columns: [], beams: [], boneyardOutlines: [], groups: [], levelLocks: [], underlays: [],
+  };
+  await p.setInputFiles('#file', { name: 'island.draft', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(d)) });
+  await p.waitForFunction(() => Number(document.body.dataset.loaded) > 0);
+  const r = await p.evaluate(() => {
+    const s = DraftViewer.state, FG = window.DraftFixtureGeometry, K = window.DraftFixtures3D.COLOURS.kick;
+    const same = (c, k) => c && c[0] === k[0] && c[1] === k[1] && c[2] === k[2];
+    const g = FG.fixtureGeometry(s.saved.walls, s.saved.fixtures[0]);
+    const floor = s.stack.floors.find(l => l.id === 3 || l.levelId === 3) || s.stack.floors[0];
+    const y0 = floor.floorTop;
+    const ys = f => f.pts.map(q => q.y), zs = f => f.pts.map(q => q.z);
+    // The partition at x = 18: its faces in the plate colour, and the gyp above.
+    const part = s.faces.filter(f => f.kind === 'wall' && f.pts.every(q => Math.abs(q.x - 18) < 0.3));
+    const plate = part.filter(f => same(f.colour, K));
+    const gyp = part.filter(f => !same(f.colour, K));
+    // The island's kick and its plate, by depth off the counter wall.
+    const kick = s.faces.filter(f => f.kind === 'fixture' && same(f.colour, K) && f.pts.every(q => q.x > 5.9 && q.x < 12.1));
+    const low = kick.filter(f => Math.max(...ys(f)) <= y0 + 4 / 12 + 1e-6);
+    return {
+      y0, back: g.backOff, front: g.frontOff,
+      plateTop: plate.length ? Math.max(...plate.flatMap(ys)) : null, plateLow: plate.length ? Math.min(...plate.flatMap(ys)) : null,
+      gypLow: Math.min(...gyp.flatMap(ys)),
+      kickZ: [Math.min(...low.flatMap(zs)), Math.max(...low.flatMap(zs))],
+    };
+  });
+  expect(r.plateLow).toBeCloseTo(r.y0, 4);
+  expect(r.plateTop).toBeCloseTo(r.y0 + 0.5 / 12, 4);
+  expect(r.gypLow).toBeLessThanOrEqual(r.y0 + 0.5 / 12 + 1e-6);
+  // The kick set back 3" from the doors (the island's back) and running on
+  // through to the pony wall's plate, past the cabinet's far face.
+  expect(r.kickZ[0]).toBeCloseTo(r.back + 3 / 12, 3);
+  expect(r.kickZ[1]).toBeGreaterThan(r.front);
 });
