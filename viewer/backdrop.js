@@ -52,7 +52,10 @@
     const fl = Math.hypot(f.x, f.z) || 1;
     const far = { x: view.eye.x + f.x / fl * 1e5, y: view.eye.y, z: view.eye.z + f.z / fl * 1e5 };
     const q = view.toCamera(far);
-    const yH = q.z > 0 ? cy - q.y * focal / q.z : (f.y > 0 ? H * 2 : -H);
+    // Dropped 12% of the picture's height below the true eye-level line
+    // (jb, 6 Dec 2026: "can you drop horizon about 12% on screen"), so
+    // more sky shows behind the house.
+    const yH = (q.z > 0 ? cy - q.y * focal / q.z : (f.y > 0 ? H * 2 : -H)) + 0.12 * H;
     // Which way each column of the picture looks, round the compass.
     const az = new Float64Array(W);
     for (let x = 0; x < W; x += 1) {
