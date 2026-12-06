@@ -111,6 +111,7 @@
     // corners, glass reflecting, a sky behind. No lines.
     real: Object.freeze({
       id: 'real', label: 'REALISTIC', bg: 'scene',
+      photo: true,   // SCENE from jb's photos (backdrop.js, viewer/real/)
       background: '#c4d6e8',
       sky: [[104, 150, 206], [214, 226, 236]],
       shadows: true,

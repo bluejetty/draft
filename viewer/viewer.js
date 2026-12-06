@@ -687,6 +687,8 @@
     // A bone spent in a drafter tab, or dripped in, shows here too.
     window.addEventListener('storage', e => { if (e.key === 'draft-bone-wallet' && !$('export').hidden) showExportToll(); });
     window.addEventListener('draft-bones-changed', () => { if (!$('export').hidden && !exporting) showExportToll(); });
+    // REALISTIC's photos (backdrop.js) come after the first picture: paint again.
+    window.addEventListener('draft-backdrop-photo', () => redraw());
   }
 
   // ── PRINT MODEL ────────────────────────────────────────────────────────

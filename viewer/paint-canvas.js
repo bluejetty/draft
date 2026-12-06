@@ -322,6 +322,7 @@
     // by its number: its own colour, its group, which way it faces, and
     // (worked out each frame) the slant its engraved lines run at.
     let info = [], angle = null;
+    let gradeY = 0;   // the site grass's height, where REALISTIC lays its lawn
 
     // PICASSO sees the house from more than one side at once: other
     // painters of the same faces, drawn from turned cameras.
@@ -334,6 +335,8 @@
       sunMap = null;
       info = [null];
       angle = new Float32Array(faces.length + 2);
+      const gr = faces.filter(f => f.kind === 'ground' && f.group === 'ground');
+      gradeY = gr.length ? Math.max(...gr.map(f => Math.max(...f.pts.map(p => p.y)))) : 0;
       const late = [];   // glass: drawn after every solid, blended over it
       faces.forEach((f, fi) => {
         const n = M.normalOf(f.pts);
@@ -448,7 +451,9 @@
       };
       // SCENE behind the house; an ARTIST's own scene, to be painted over.
       const scene = !!(window.DraftBackdrop && (ST && ST.scene || (look.backdrop === 'scene' && !own)));
-      const horizon = scene ? window.DraftBackdrop.paintScene(pix, W, H, view, focal, cx, cy, full ? { x: full.x, y: full.y, H: full.H } : null) : null;
+      const photo = !!(scene && ST && ST.photo);
+      const horizon = scene ? window.DraftBackdrop.paintScene(pix, W, H, view, focal, cx, cy, full ? { x: full.x, y: full.y, H: full.H } : null,
+        photo ? { photo: true, grade: gradeY } : null) : null;
       const lines = [];
       // In a line style an edge two faces share is drawn once (a hand never
       // draws a corner twice): the second face only adds its id, so the
@@ -698,6 +703,28 @@
       // a fixed fraction of an inch, whatever the distance, and an edge
       // seen at a slant along its own face is kept by the face test.
       const thick = size ? Math.max(1, Math.round(Math.min(W, H) / 500)) : Math.max(1, Math.round(dpr));
+      function lawn(view, focal, cx, cy) {
+        const BD = window.DraftBackdrop, f = view.forward, rt = view.right, up = view.up, e = view.eye;
+        let lit = 0;
+        for (let i = 0; i < W * H; i += 1) {
+          const o = owner[i];
+          if (o && info[o] && info[o].kind === 'ground' && info[o].group === 'ground') lit = Math.max(lit, (pix[i] >>> 8) & 255);
+        }
+        if (!lit) return;
+        for (let y = 0; y < H; y += 1) {
+          const vv = (cy - (y + 0.5)) / focal;
+          for (let x = 0; x < W; x += 1) {
+            const i = y * W + x, o = owner[i];
+            if (!o || !info[o] || info[o].kind !== 'ground' || info[o].group !== 'ground') continue;
+            const z = 1 / depth[i], uu = (x + 0.5 - cx) / focal;
+            const dx = f.x + rt.x * uu + up.x * vv, dy = f.y + rt.y * uu + up.y * vv, dz = f.z + rt.z * uu + up.z * vv;
+            const dl = Math.hypot(dx, dy, dz), dist = z * dl;
+            const c = BD.grassAt(e.x + dx * z, e.z + dz * z, dist / focal / Math.max(0.08, Math.abs(dy) / dl) * 0.4, dist);
+            const k = Math.min(1.1, ((pix[i] >>> 8) & 255) / lit);
+            pix[i] = pack3(Math.min(255, (c & 255) * k), Math.min(255, ((c >>> 8) & 255) * k), Math.min(255, ((c >>> 16) & 255) * k));
+          }
+        }
+      }
       const ownsNear = (x, y, id) => {
         for (let dy = -1; dy <= 1; dy += 1) {
           const yy = y + dy;
@@ -712,6 +739,9 @@
       if (ST) {
         // WHITE MODEL: the soft shadow in every corner and crease
         // (ambient occlusion from the depth of the picture).
+        // REALISTIC: the site grass wears the lawn photo, kept in its own
+        // sun and shadow (each pixel's green over the sunlit grass's).
+        if (photo && window.DraftBackdrop.photoReady()) lawn(view, focal, cx, cy);
         if (ST.ao) occlude(depth, pix, W, H, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
         // VAN GOGH, MONET: brushed over (paint-brush.js), then any ink.
         const sc = size ? Math.max(1, Math.min(W, H) / 700) : dpr;

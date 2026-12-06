@@ -50,7 +50,135 @@
   // `win` ({ x, y, H }): this picture is a window of a bigger view (TAKE
   // PHOTO's frame), top left at (x, y) in a view H high, so the scene
   // falls on the same pixels as in the whole view.
-  function paintScene(pix, W, H, view, focal, cx, cy, win) {
+  // REALISTIC's photo scene (jb, 6 Dec 2026: "REAL looking Trees sky
+  // clouds etc and grass"): pictures jb had ChatGPT make, in viewer/real/.
+  // Loaded on first ask; until they come the drawn SCENE stands in, and a
+  // 'draft-backdrop-photo' event on window says to paint again.
+  const BASE = (() => {
+    const s = document.currentScript && document.currentScript.src;
+    return s ? s.replace(/[^/]*$/, '') : '';
+  })();
+  const PHOTO_FILES = { sky: 'real/sky.jpg', trees: 'real/treeline.png', grass: 'real/grass.jpg' };
+  const GRASS_FT = 5;   // feet one grass tile covers
+  let photo = null, photoAsked = false;
+  function pixelsOf(img) {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0);
+    return { W: c.width, H: c.height, px: new Uint32Array(x.getImageData(0, 0, c.width, c.height).data.buffer) };
+  }
+  // The grass halved again and again (each level the average of four), so
+  // far lawn reads as its true colour instead of glittering.
+  function mipsOf(t) {
+    const out = [t];
+    let a = t;
+    while (a.W > 1 && a.H > 1) {
+      const W2 = a.W >> 1, H2 = a.H >> 1, px = new Uint32Array(W2 * H2);
+      for (let y = 0; y < H2; y += 1) {
+        for (let x = 0; x < W2; x += 1) {
+          let r = 0, g = 0, b = 0;
+          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+            const v = a.px[(y * 2 + dy) * a.W + x * 2 + dx];
+            r += v & 255; g += (v >>> 8) & 255; b += (v >>> 16) & 255;
+          }
+          px[y * W2 + x] = pack(r / 4, g / 4, b / 4);
+        }
+      }
+      a = { W: W2, H: H2, px };
+      out.push(a);
+    }
+    return out;
+  }
+  function loadPhoto() {
+    if (photo) return photo;
+    if (photoAsked || typeof Image === 'undefined') return null;
+    photoAsked = true;
+    const got = {};
+    const keys = Object.keys(PHOTO_FILES);
+    let left = keys.length;
+    keys.forEach(k => {
+      const img = new Image();
+      img.onload = () => {
+        try { got[k] = pixelsOf(img); } catch (e) { got[k] = null; }
+        left -= 1;
+        if (!left && got.sky && got.trees && got.grass) {
+          got.mips = mipsOf(got.grass);
+          photo = got;
+          window.dispatchEvent(new Event('draft-backdrop-photo'));
+        }
+      };
+      img.onerror = () => { left -= 1; };
+      img.src = BASE + PHOTO_FILES[k];
+    });
+    return null;
+  }
+  const HAZE = [206, 220, 234];
+  // The lawn's colour at (wx, wz) in feet, `ftPx` feet to a pixel, `dist`
+  // feet off: the right halving of the grass, hazed with distance.
+  function grassAt(wx, wz, ftPx, dist) {
+    const P = photo;
+    const L = Math.max(0, Math.min(P.mips.length - 1, Math.log2(Math.max(1e-6, ftPx * P.grass.W / GRASS_FT)) + 0.5 | 0));
+    const m = P.mips[L];
+    let u = (wx / GRASS_FT) % 1, v = (wz / GRASS_FT) % 1;
+    if (u < 0) u += 1;
+    if (v < 0) v += 1;
+    const c = m.px[((v * m.H) | 0) * m.W + ((u * m.W) | 0)];
+    const h = 1 - Math.exp(-dist / 900);
+    return pack((c & 255) + (HAZE[0] - (c & 255)) * h, ((c >>> 8) & 255) + (HAZE[1] - ((c >>> 8) & 255)) * h, ((c >>> 16) & 255) + (HAZE[2] - ((c >>> 16) & 255)) * h);
+  }
+
+  // The photo scene: sky picture round the compass, lawn laid flat at
+  // grade in true perspective, the tree strip along the horizon.
+  function paintPhoto(pix, W, H, view, focal, cx, cy, ox, oy, yH, az, grade) {
+    const P = photo, f = view.forward, rt = view.right, up = view.up, eye = view.eye;
+    const S = P.sky, T = P.trees;
+    const SKY_SPAN = 62 * Math.PI / 180;   // the sky picture's height, horizon up
+    const hEye = Math.max(0.5, eye.y - grade);
+    for (let y = 0; y < H; y += 1) {
+      const vv = (cy - (y + 0.5)) / focal;
+      const row = y * W;
+      if (y < yH) {
+        const e = Math.atan((yH - y) / focal);
+        const sy = Math.max(0, Math.min(S.H - 1, (S.H - 1) * (1 - e / SKY_SPAN))) | 0;
+        for (let x = 0; x < W; x += 1) {
+          let u = az[x] / TAU;
+          u -= Math.floor(u);
+          pix[row + x] = S.px[sy * S.W + ((u * S.W) | 0)] | 0xff000000;
+        }
+        continue;
+      }
+      for (let x = 0; x < W; x += 1) {
+        const uu = (x + 0.5 - cx) / focal;
+        const dx = f.x + rt.x * uu + up.x * vv, dy = f.y + rt.y * uu + up.y * vv, dz = f.z + rt.z * uu + up.z * vv;
+        if (dy >= -1e-4) { pix[row + x] = pack(HAZE[0], HAZE[1], HAZE[2]); continue; }
+        const t = hEye / -dy, dl = Math.hypot(dx, dy, dz), dist = t * dl;
+        // feet a pixel covers on the lawn, stretched by the slant
+        const ftPx = dist / focal / Math.max(0.08, -dy / dl);
+        pix[row + x] = grassAt(eye.x + dx * t, eye.z + dz * t, ftPx * 0.4, dist);
+      }
+    }
+    // The tree strip, four times round, its trees about as wide as tall.
+    const REP = 4, th = Math.tan((T.H / T.W) * (TAU / REP)) * focal;
+    if (yH > 0 && yH - th < H) {
+      const top = yH - th;
+      for (let y = Math.max(0, Math.floor(top)); y < Math.min(H, Math.ceil(yH) + 1); y += 1) {
+        const ty = Math.max(0, Math.min(T.H - 1, ((y + 0.5 - top) / th * T.H) | 0));
+        for (let x = 0; x < W; x += 1) {
+          let u = az[x] / TAU * REP;
+          u -= Math.floor(u);
+          const c = T.px[ty * T.W + ((u * T.W) | 0)], a = (c >>> 24) / 255;
+          if (a <= 0.02) continue;
+          const i = y * W + x, v = pix[i], k = a * 0.92;
+          // a touch of haze: far off
+          const r = (c & 255) * 0.85 + HAZE[0] * 0.15, g = ((c >>> 8) & 255) * 0.85 + HAZE[1] * 0.15, b = ((c >>> 16) & 255) * 0.85 + HAZE[2] * 0.15;
+          pix[i] = pack((v & 255) * (1 - k) + r * k, ((v >>> 8) & 255) * (1 - k) + g * k, ((v >>> 16) & 255) * (1 - k) + b * k);
+        }
+      }
+    }
+  }
+
+  function paintScene(pix, W, H, view, focal, cx, cy, win, opts) {
     const ox = win ? Math.round(win.x) : 0, oy = win ? Math.round(win.y) : 0, viewH = win ? win.H : H;
     const f = view.forward, rt = view.right;
     // The horizon: a point far off straight ahead at eye height.
@@ -70,6 +198,11 @@
     for (let x = 0; x < W; x += 1) {
       const u = (x + 0.5 - cx) / focal;
       az[x] = Math.atan2(f.x + rt.x * u, f.z + rt.z * u);
+    }
+    // REALISTIC: the photographs, once they have come.
+    if (opts && opts.photo && loadPhoto()) {
+      paintPhoto(pix, W, H, view, focal, cx, cy, ox, oy, yH, az, opts.grade || 0);
+      return yH;
     }
     // Sky and ground.
     for (let y = 0; y < H; y += 1) {
@@ -163,5 +296,6 @@
     }
   }
 
-  window.DraftBackdrop = Object.freeze({ KEY, BACKDROPS, DEFAULT, ORDER: Object.keys(BACKDROPS), of, read, write, paintScene });
+  window.DraftBackdrop = Object.freeze({ KEY, BACKDROPS, DEFAULT, ORDER: Object.keys(BACKDROPS), of, read, write, paintScene,
+    photoReady: () => !!photo, grassAt: (...a) => (photo ? grassAt(...a) : 0) });
 })();

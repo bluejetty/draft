@@ -348,3 +348,39 @@ test('PICASSO borrows shards from turned views; DALI runs the house down past it
   expect(r.dali).not.toBe(r.hop);
   expect(errors).toEqual([]);
 });
+
+// jb, 6 Dec 2026: "for REALISTIC can we do REAL looking Trees sky clouds
+// etc and grass and also change the site rectangle from green to 'photoreal
+// grass'". The pictures live in viewer/real/; only REALISTIC uses them.
+test('REALISTIC paints the photo sky, tree line and lawn; COLOUR keeps the drawn SCENE', async ({ page: p }) => {
+  const errors = await open(p);
+  await pick(p, 'real');
+  await p.waitForFunction(() => DraftBackdrop.photoReady());
+  const r = await p.evaluate(() => {
+    const V = DraftViewer;
+    const shot = look => {
+      const c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+      P.setFaces(V.state.shown);
+      P.render(V.state.camera, { ...V.LOOK, backdrop: 'scene', ...look }, { W: 480, H: 360 });
+      return c.toDataURL();
+    };
+    return { real: shot({ style: 'real' }), plain: shot({ style: 'real', shadows: false }), colour: shot({ style: 'colour' }) };
+  });
+  expect(r.real).not.toBe(r.plain);   // the house still shades the lawn
+  const sampled = await p.evaluate(async urls => {
+    const out = {};
+    for (const [k, u] of Object.entries(urls)) {
+      const img = new Image(); img.src = u; await img.decode();
+      const c = document.createElement('canvas'); c.width = 480; c.height = 360;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 340, 480, 20).data;   // a band of lawn at the foot
+      let n = 0, s = 0, s2 = 0;
+      for (let i = 0; i < d.length; i += 4) { s += d[i + 1]; s2 += d[i + 1] * d[i + 1]; n += 1; }
+      out[k] = Math.sqrt(s2 / n - (s / n) ** 2);   // how much the green varies
+    }
+    return out;
+  }, { real: r.real, colour: r.colour });
+  // A photo lawn is grainy; the drawn one is smooth with sparse flecks.
+  expect(sampled.real).toBeGreaterThan(sampled.colour);
+  expect(errors).toEqual([]);
+});
