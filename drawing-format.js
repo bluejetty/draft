@@ -2215,8 +2215,15 @@ if (!window.DraftDrawingFormat) {
   // argument as the derived bank, and the same failure avoided -- a stored
   // link can be orphaned when its anchor goes, a derived one cannot exist to
   // be.
-  const DEVICE_WALL_KINDS = ['outlet', 'switch', 'vanity', 'stove-outlet', 'dryer-outlet'];
-  const DEVICE_POINT_KINDS = ['pot', 'fan', 'chandelier', 'smoke', 'co-smoke', 'floor-ac', 'ceiling-ac'];
+  // jb's legend joins them (6 Dec 2026, electric-symbols.js KINDS): the WALL
+  // MOUNTED LIGHT, the LED UNDERCABINET LIGHT and the four jacks ride a wall;
+  // the CEILING MOUNTED LIGHT, the VENT FAN and the VENT FAN / LIGHT hang on
+  // the ceiling. `pot` is his RECESSED LIGHT, `vanity` the light bar over a
+  // sink, `stove-outlet` / `dryer-outlet` his 220V.
+  const DEVICE_WALL_KINDS = ['outlet', 'switch', 'vanity', 'stove-outlet', 'dryer-outlet',
+    'wall-light', 'undercab', 'tel', 'cable', 'lan', 'jack'];
+  const DEVICE_POINT_KINDS = ['pot', 'fan', 'chandelier', 'smoke', 'co-smoke', 'floor-ac', 'ceiling-ac',
+    'light', 'vent-fan', 'fan-light'];
   // Life safety rides its own layer so a drafter switching the electric off to
   // work on something else cannot make the smokes vanish from a sheet.
   const DEVICE_SAFETY_KINDS = ['smoke', 'co-smoke'];
