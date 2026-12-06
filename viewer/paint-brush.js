@@ -49,7 +49,7 @@
   // ── THE TWO PAINTERS' HABITS ─────────────────────────────────────────
   const STYLE = {
     vangogh: {
-      spacing: 3.2, len: [8, 15], radius: 1.9, alpha: 1, segments: 3, keepSides: true,
+      spacing: 2.4, len: [5, 10], radius: 1.35, alpha: 1, segments: 3, keepSides: true, clip: 'face', smooth: true,
       under(r, g, b) { return [r * 0.42 + 18, g * 0.42 + 26, b * 0.42 + 58]; },
       paint(r, g, b, j, lum) {
         // Bolder: away from grey, a little more contrast, and a touch
@@ -61,7 +61,7 @@
         R = m + (R - m) * c; G = m + (G - m) * c; B = m + (B - m) * c;
         const warm = (lum - 128) / 128;
         R += warm * 14; G += warm * 6; B -= warm * 14;
-        const v = (j - 0.5) * 34;
+        const v = (j - 0.5) * 24;
         return [R + v, G + v, B + v * 0.8];
       },
       sky(x, y, W, H, j) {
@@ -89,7 +89,7 @@
       stars: true,
     },
     monet: {
-      spacing: 3.4, len: [5, 10], radius: 3.1, alpha: 0.7, segments: 1, keepSides: false, skyStays: true, smooth: true,
+      spacing: 2.2, len: [3, 6], radius: 1.8, alpha: 0.75, segments: 1, keepSides: false, skyStays: true, smooth: true, clip: 'face',
       under(r, g, b) { return [r * 0.8 + 45, g * 0.8 + 45, b * 0.8 + 44]; },
       paint(r, g, b, j, lum, j2, j3) {
         // Lighter, every dab a little off in hue; violet in the shadows
@@ -97,7 +97,7 @@
         let R = r * 0.86 + 34, G = g * 0.86 + 33, B = b * 0.86 + 32;
         if (lum < 120) { const k = (120 - lum) / 120; R += 10 * k; G -= 6 * k; B += 26 * k; }
         else { const k = (lum - 120) / 135; R += 14 * k; G += 8 * k; B -= 10 * k; }
-        return [R + (j - 0.5) * 26, G + (j2 - 0.5) * 22, B + (j3 - 0.5) * 26];
+        return [R + (j - 0.5) * 18, G + (j2 - 0.5) * 15, B + (j3 - 0.5) * 18];
       },
       sky(x, y, W, H, j) {
         const t = y / H;
@@ -159,7 +159,7 @@
         if (P.smooth) {
           // MONET takes the colour of the patch, not of one pixel, so the
           // siding's laps and other fine lines melt into the paint.
-          const d = Math.max(1, Math.round(r0 * 1.5));
+          const d = Math.max(1, Math.round(r0));
           cr = 0; cg = 0; cb = 0; let n = 0;
           for (let qy = -1; qy <= 1; qy += 1) {
             for (let qx = -1; qx <= 1; qx += 1) {
@@ -213,6 +213,11 @@
               // VAN GOGH keeps the house and the sky apart, so the house's
               // shape still reads under the paint.
               if (P.keepSides && (!!owner[idx]) !== house) continue;
+              // TIGHTER (jb, 6 Dec 2026: "tighten the monet and vangough
+              // patterns so they look a bit more realistic"): a stroke on
+              // the house stays on its own face, so every window, board and
+              // roof edge stays where it is.
+              if (P.clip === 'face' && house && owner[idx] !== id) continue;
               // MONET's sky dabs stay off the house; the house's spill
               // softly over its edges.
               if (P.skyStays && !house && owner[idx]) continue;

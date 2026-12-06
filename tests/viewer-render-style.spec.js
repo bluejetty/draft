@@ -100,7 +100,7 @@ const sky = p => p.evaluate(() => {
 
 test('VAN GOGH, MONET, WHITE MODEL and REALISTIC each paint the house, plain painter', async ({ page: p }) => {
   const errors = await open(p, 'auto');
-  for (const st of ['vangogh', 'monet', 'model', 'real']) {
+  for (const st of ['vangogh', 'monet', 'model', 'real', 'cartoon']) {
     await p.click(`[data-style="${st}"]`);
     await p.evaluate(() => { DraftViewer.state.lastAsk = 0; DraftViewer.redraw(); });
     await frame(p);
@@ -109,6 +109,8 @@ test('VAN GOGH, MONET, WHITE MODEL and REALISTIC each paint the house, plain pai
     if (st === 'vangogh') { expect(s.b).toBeGreaterThan(s.r + 40); }        // a blue swirling sky
     if (st === 'monet') { expect(t.black).toBeLessThan(0.002); }            // no ink lines
     if (st === 'model') { expect(t.colour).toBeLessThan(0.02); expect(t.black).toBeLessThan(0.001); }   // white plastic, no lines
+    // CARTOON (jb, 6 Dec 2026): bright flat colours with black comic ink.
+    if (st === 'cartoon') { expect(t.colour).toBeGreaterThan(0.1); expect(t.black).toBeGreaterThan(0.004); }
     if (st === 'real') { expect(s.b).toBeGreaterThan(s.r + 30); expect(t.colour).toBeGreaterThan(0.2); }   // sky, the finishes' colours
   }
   expect(errors).toEqual([]);

@@ -76,7 +76,33 @@
     };
     // THE OUTLINE (BLACK LINES): where the house meets the sky, a second
     // pixel of ink inside the edge, so the whole house reads as one shape.
-    if (ST.outline) {
+    // CARTOON'S OUTLINE: a bold, soft-edged line all round the house, the
+    // ink fading out over its last pixel, so it reads smooth, not stepped.
+    if (ST.outline === 'soft') {
+      const R = ST.outlineW * B.dpr, Ri = Math.ceil(R + 1);
+      const ring = [];
+      for (let dy = -Ri; dy <= Ri; dy += 1) for (let dx = -Ri; dx <= Ri; dx += 1) {
+        const d = Math.hypot(dx, dy);
+        if (d <= R + 1 && d > 0) ring.push([dx, dy, d]);
+      }
+      ring.sort((a, b) => a[2] - b[2]);
+      const ink = new Float32Array(W * H);
+      for (let y = 0; y < H; y += 1) {
+        for (let x = 0; x < W; x += 1) {
+          if (!owner[y * W + x]) continue;
+          // Nearest sky pixel within reach: full ink up to R, fading over
+          // the last pixel.
+          for (let k = 0; k < ring.length; k += 1) {
+            const xx = x + ring[k][0], yy = y + ring[k][1];
+            if (xx < 0 || yy < 0 || xx >= W || yy >= H || !owner[yy * W + xx]) {
+              ink[y * W + x] = Math.max(0, Math.min(1, R + 0.5 - ring[k][2]));
+              break;
+            }
+          }
+        }
+      }
+      for (let i = 0; i < ink.length; i += 1) if (ink[i] > 0) blend(i % W, (i / W) | 0, ink[i]);
+    } else if (ST.outline) {
       const t = Math.max(1, Math.round(B.dpr));
       for (let y = 0; y < H; y += 1) {
         for (let x = 0; x < W; x += 1) {
@@ -102,6 +128,36 @@
       const dx = Q.x - P.x, dy = Q.y - P.y;
       const len = Math.hypot(dx, dy);
       if (!(len >= 0.5) || len > 20000) return;
+      if (ST.smooth) {
+        // COMIC INKING: a round pen, smooth at its edge, swelling in the
+        // middle of a line and tapering at both ends, the way an inker's
+        // brush lands and lifts.
+        const w = ST.inkW * B.dpr * Math.min(1, 0.55 + len / (120 * B.dpr));
+        const taper = Math.min(len * 0.35, 10 * B.dpr);
+        const steps = Math.ceil(len * 2);
+        const rr = w / 2 + 1, ri = Math.ceil(rr);
+        const cov = new Map();   // pixel -> ink, the strongest stamp wins
+        for (let s = 0; s <= steps; s += 1) {
+          const f = steps ? s / steps : 0;
+          const tx = Math.floor(P.x + dx * f), ty = Math.floor(P.y + dy * f);
+          if (!seenAt(tx, ty, P.iz + (Q.iz - P.iz) * f, e)) continue;
+          const along = Math.min(f * len, (1 - f) * len);
+          const half = (w / 2) * (taper > 0 ? 0.45 + 0.55 * Math.min(1, along / taper) : 1);
+          const cx = P.x + dx * f, cy = P.y + dy * f;
+          for (let oy = -ri; oy <= ri; oy += 1) {
+            for (let ox = -ri; ox <= ri; ox += 1) {
+              const px = Math.floor(cx) + ox, py = Math.floor(cy) + oy;
+              const d = Math.hypot(px + 0.5 - cx, py + 0.5 - cy);
+              const a = Math.max(0, Math.min(1, half + 0.5 - d));
+              if (a <= 0) continue;
+              const key = py * W + px;
+              if ((cov.get(key) || 0) < a) cov.set(key, a);
+            }
+          }
+        }
+        cov.forEach((a, key) => blend(key % W, (key / W) | 0, a * ST.inkAlpha));
+        return;
+      }
       if (!ST.freehand) {
         const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)));
         for (let s = 0; s <= steps; s += 1) {
@@ -396,7 +452,19 @@
         const fill = ST && ST.fill;
         const k = fill ? (t.clear ? 1 : ST.ambient != null ? ST.ambient + (1 - ST.ambient) * lam : 1 - ST.shade * (1 - Math.min(1, lam)))
           : t.clear ? 0.85 + 0.15 * lam : look.ambient + (1 - look.ambient) * lam;
-        const base = fill ? (t.clear ? ST.glass : ST.fill) : t.colour;
+        let base = fill ? (t.clear ? ST.glass : ST.fill) : t.colour;
+        // CARTOON (jb, 6 Dec 2026): the house's own colours, a little
+        // brighter and bolder, in flat comic tones -- full in the light, one
+        // step darker in the shade -- rather than a smooth fall-off.
+        let kk = k;
+        if (ST && ST.cartoon && !inside) {
+          const c = t.colour, l = (c[0] + c[1] + c[2]) / 3;
+          base = c.map(v => {
+            const sat = l + (v - l) * ST.cartoon.saturate;
+            return Math.max(0, Math.min(255, 255 - (255 - sat) * ST.cartoon.lift));
+          });
+          kk = t.clear ? 1 : lam > 0.5 ? 1 : lam > 0.18 ? ST.cartoon.mid : ST.cartoon.shade;
+        }
         // WHITE MODEL'S SHINE (plastic): worked out at every pixel from
         // where that pixel is, the eye and the lamp.
         const spec = !!(ST && ST.shine && !inside && !t.clear);
@@ -415,9 +483,9 @@
         // sun's part of the light taken away wherever the sun map says
         // something stands between this pixel and the sun.
         const tint = ST && ST.sunTint && !cut && !t.clear ? ST.sunTint : null;
-        const r = cut ? cut[0] : Math.min(255, Math.round(base[0] * k * (tint ? tint[0] : 1)));
-        const g = cut ? cut[1] : Math.min(255, Math.round(base[1] * k * (tint ? tint[1] : 1)));
-        const b = cut ? cut[2] : Math.min(255, Math.round(base[2] * k * (tint ? tint[2] : 1)));
+        const r = cut ? cut[0] : Math.min(255, Math.round(base[0] * kk * (tint ? tint[0] : 1)));
+        const g = cut ? cut[1] : Math.min(255, Math.round(base[1] * kk * (tint ? tint[1] : 1)));
+        const b = cut ? cut[2] : Math.min(255, Math.round(base[2] * kk * (tint ? tint[2] : 1)));
         const sunDot = sn * (n.x * LT.x + n.y * LT.y + n.z * LT.z);
         const shaded = !!(ST && ST.shadows && look.shadows !== false && sunMap && !inside && !t.clear && sunDot > 0.02);
         let rS = r, gS = g, bS = b;

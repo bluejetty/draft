@@ -84,6 +84,23 @@
       edges: false,
       plainOnly: true,
     }),
+    // jb, 6 Dec 2026: "can we make one called CARTOON and make the colors a
+    // little BRIGHTER and use a BLACK OUTLINE ... make it look like comic
+    // inking a bit so it will look pretty similar but smoother".
+    cartoon: Object.freeze({
+      id: 'cartoon', label: 'CARTOON',
+      background: '#ffffff',
+      cartoon: Object.freeze({ lift: 0.82, saturate: 1.35, mid: 0.86, shade: 0.72 }),
+      texture: 0.35,             // siding and shingles as soft lines in the colour
+      ink: [0, 0, 0],
+      inkAlpha: 1,
+      inkW: 1.6,                 // inner lines, in pixels at 1x
+      smooth: true,              // round, soft-edged, tapered pen
+      outline: 'soft',
+      outlineW: 2.6,             // the bold line round the house
+      edges: true,
+      plainOnly: true,
+    }),
     // jb, 5 Dec 2026: "how about a 'photorealistic' model that possible?"
     // The house's own finishes and colours, lit by the sun: cast shadows
     // from a shadow map, warm sun and blue shade, soft shadow in the
@@ -102,7 +119,7 @@
     }),
   });
 
-  const ORDER = ['colour', 'lines', 'freehand', 'vangogh', 'monet', 'model', 'real'];
+  const ORDER = ['colour', 'lines', 'freehand', 'vangogh', 'monet', 'model', 'real', 'cartoon'];
   const of = name => STYLES[name] || STYLES.colour;
   const read = () => { try { const v = localStorage.getItem(KEY); return STYLES[v] ? v : 'colour'; } catch (e) { return 'colour'; } };
   const write = v => { try { localStorage.setItem(KEY, v); } catch (e) { /* private window */ } };
