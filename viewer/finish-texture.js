@@ -38,6 +38,83 @@
   };
   // How much of a pixel a line of half width `hw` covers at distance `d`
   // from its centre line, with a pixel `px` wide.
+  // ── ONE PANEL JOINT, ACROSS IT ────────────────────────────────────────
+  // How much light is left at v (feet along the wall, or up it when `level`)
+  // from the nearest joint of the layout. A GAP: dark in the recess with the
+  // shade the user picked, darkest under its top edge (a level joint) or
+  // beside its left edge (an upright one), where the panel's own edge shades
+  // it. A BATTEN: its two edges inked and the shadow it throws on the panel
+  // below it (level) or to its right (upright).
+  const panelJointFt = finish => (finish.joint === 'batten' ? param(finish, 'battenIn', 3.5) : param(finish, 'gapIn', 0.5));
+  function panelAcross(finish, L, v, px, level) {
+    const list = level ? L.ys : L.xs;
+    if (!list || !list.length) return 1;
+    const half = panelJointFt(finish) / 2;
+    const shade = Number.isFinite(L.shade) ? L.shade : 0.6;
+    const reach = half + 0.07 + px;
+    let q = 1;
+    for (let i = 0; i < list.length; i += 1) {
+      const d = v - list[i];
+      const a = Math.abs(d);
+      if (a > reach) continue;
+      let r;
+      if (finish.joint === 'batten') {
+        const edge = cover(a - half, 0.01, px);
+        const away = level ? -d : d;           // the side the shadow falls on
+        const cast = away > half && away < half + 0.06 ? 0.2 : 0;
+        r = (1 - 0.45 * edge) * (1 - cast);
+      } else {
+        const inGap = cover(a, half, px);
+        if (inGap <= 0) continue;
+        const t = Math.max(0, Math.min(1, (level ? half - d : d + half) / (2 * half || 1)));
+        r = 1 - shade * (1 - 0.35 * t) * inGap;
+      }
+      if (r < q) q = r;
+    }
+    return q;
+  }
+  // A panel with no wall layout to go by: the widest panel, from s = 0.
+  const panelGrid = (finish, s) => {
+    const W = param(finish, 'panelIn', 48);
+    const k = Math.floor(s / W);
+    return { xs: [k * W, (k + 1) * W], ys: [], shade: 0.6 };
+  };
+  // ── A PANEL FINISH ON ONE WALL PIECE (jb, 6 Dec 2026) ──────────────────
+  // The row as the house has it, plus the joints of the face's own piece
+  // (house-mesh panelFrame: its corners, sill, ceiling line, top and its
+  // panelLayout -- or `set`, a customer's own rows / shift / gap shade from
+  // EXT FINISH): { ...row, layout: { xs, ys, shade, s0, s1, y0, y1 } }.
+  // One object per piece and look, kept, so both painters and the WebGL
+  // tile cache see the same thing every frame.
+  const panelMemo = new Map();
+  function panelOf(finish, frame, set) {
+    const WT = window.DraftWallTypes;
+    if (!finish || finish.pattern !== 'panel' || !frame || !WT || !WT.panelLayout) return finish;
+    const own = set || frame.set || null;
+    const key = `${finish.id}|${JSON.stringify(finish.params)}|${frame.sa}|${frame.sb}|${frame.sill}|${frame.plate}|${frame.head}|${JSON.stringify(own)}`;
+    let hit = panelMemo.get(key);
+    if (!hit) {
+      const maxFt = param(finish, 'panelIn', 48);
+      const lay = WT.panelLayout(frame, own, maxFt);
+      hit = Object.freeze({ ...finish, layout: Object.freeze({
+        xs: lay.xs, ys: lay.ys, shade: WT.panelGapShadeOf ? WT.panelGapShadeOf(own) : 0.6,
+        s0: Math.min(frame.sa, frame.sb) - 1, s1: Math.max(frame.sa, frame.sb) + 1,
+        y0: Math.floor(Math.min(frame.sill, frame.plate) - 2), y1: Math.max(frame.head, frame.plate) + 2,
+      }) });
+      if (panelMemo.size > 2000) panelMemo.clear();
+      panelMemo.set(key, hit);
+    }
+    return hit;
+  }
+  // What a face wears, for a painter: its finish as the house has it, and a
+  // PANEL laid out on the face's own piece.
+  function finishOfFace(f) {
+    const WT = window.DraftWallTypes;
+    if (!f || !f.finish) return null;
+    const row = typeof f.finish === 'object' ? f.finish : WT && WT.finishById ? WT.finishById(f.finish) : null;
+    if (row && row.pattern === 'panel' && f.panelFrame) return panelOf(row, f.panelFrame, f.panelSet || null);
+    return row;
+  }
   const cover = (d, hw, px) => {
     const p = Math.max(px, 1e-6);
     const c = Math.min(1, Math.max(0, (hw + p / 2 - Math.abs(d)) / p));
@@ -218,6 +295,17 @@
         const butt = cover(Math.min(xs, 8 - xs), 0.01, px);
         return ink(1 - 0.6 * groove - 0.35 * butt * (1 - groove), fadeFor(pitch, pxY));
       }
+      case 'panel': {
+        // PANEL (jb, 6 Dec 2026): flat boards, their joints where the wall
+        // piece's layout puts them (panelOf). A GAP is "just a small recess
+        // and shadow" (his photo); a BATTEN a 1x4 over the joint.
+        const L = finish.layout || panelGrid(finish, s);
+        const q = Math.min(panelAcross(finish, L, s, px, false), panelAcross(finish, L, y, pxY, true));
+        // Joints are sparse (a panel apart), so they fade only when the
+        // panels themselves crowd together; a joint under a pixel wide is
+        // the share of the pixel it covers.
+        return ink(q, fadeFor(param(finish, 'panelIn', 48), pxM));
+      }
       case 'stipple': {
         const g = 0.03;
         const n = hash2(wrapI(Math.floor(s / g), wrap && wrap.cols), wrapI(Math.floor(y / g), wrap && wrap.rows));
@@ -246,6 +334,11 @@
       case 'vented': { const S = P('stripIn', 12); return { w: S * 2, h: P('holePitchIn', 1) * 12, wrap: null }; }
       case 'floortile': { const S = P('tileIn', 12); return { w: S * 4, h: S * 4, wrap: null }; }
       case 'deckboards': { const B = P('boardIn', 5.5) + P('gapIn', 0.25); return { w: 8, h: B * 8, wrap: null }; }
+      case 'panel': {
+        const L = finish.layout;
+        if (!L) { const W = P('panelIn', 48); return { w: W * 2, h: W * 2, wrap: null }; }
+        return { w: L.s1 - L.s0, h: L.y1 - L.y0, wrap: null, s0: L.s0, y0: L.y0, pxPerFt: 32 };
+      }
       case 'stipple': return { w: 0.03 * 64, h: 0.03 * 64, wrap: { cols: 64, rows: 64 } };
       default: return null;
     }
@@ -254,16 +347,38 @@
     const tile = tileOf(finish);
     if (!tile) return null;
     const c = document.createElement('canvas');
-    const W = sizePx, H = Math.max(16, Math.round(sizePx * tile.h / tile.w));
-    c.width = W; c.height = Math.min(2048, H);
+    // A tile laid in feet from (s0, y0) -- a PANEL's whole wall piece --
+    // holds what a uv of s / w, y / h lands on: the same point a repeat
+    // round from 0 would put there.
+    const s0 = tile.s0 || 0, y0 = tile.y0 || 0;
+    const W = tile.pxPerFt ? Math.max(16, Math.min(4096, Math.round(tile.w * tile.pxPerFt))) : sizePx;
+    const H = tile.pxPerFt ? Math.max(16, Math.min(4096, Math.round(tile.h * tile.pxPerFt))) : Math.max(16, Math.round(sizePx * tile.h / tile.w));
+    c.width = W; c.height = tile.pxPerFt ? H : Math.min(2048, H);
     const ctx = c.getContext('2d');
     const img = ctx.createImageData(c.width, c.height);
     const ftPerPx = tile.w / W;
+    const ftPerPxY = tile.h / c.height;
+    if (finish.pattern === 'panel' && finish.texture !== false) {
+      // One profile along, one up: a pixel is the darker of the two.
+      const L = finish.layout || panelGrid(finish, 0);
+      const col = new Float32Array(W), row = new Float32Array(c.height);
+      for (let i = 0; i < W; i += 1) col[i] = panelAcross(finish, L, s0 + mod(tile.w * (i + 0.5) / W - s0, tile.w), ftPerPx, false);
+      for (let j = 0; j < c.height; j += 1) row[j] = panelAcross(finish, L, y0 + mod(tile.h * (1 - (j + 0.5) / c.height) - y0, tile.h), ftPerPxY, true);
+      for (let j = 0; j < c.height; j += 1) {
+        for (let i = 0; i < W; i += 1) {
+          const v = Math.max(0, Math.min(255, Math.round(255 * Math.min(col[i], row[j]))));
+          const k = (j * W + i) * 4;
+          img.data[k] = v; img.data[k + 1] = v; img.data[k + 2] = v; img.data[k + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      return { canvas: c, w: tile.w, h: tile.h };
+    }
     for (let j = 0; j < c.height; j += 1) {
-      const y = tile.h * (1 - (j + 0.5) / c.height);
+      const y = y0 + mod(tile.h * (1 - (j + 0.5) / c.height) - y0, tile.h);
       for (let i = 0; i < W; i += 1) {
-        const s = tile.w * (i + 0.5) / W;
-        const v = Math.max(0, Math.min(255, Math.round(255 * shadeAt(finish, s, y, ftPerPx, tile.wrap))));
+        const s = s0 + mod(tile.w * (i + 0.5) / W - s0, tile.w);
+        const v = Math.max(0, Math.min(255, Math.round(255 * shadeAt(finish, s, y, ftPerPx, tile.wrap, ftPerPxY))));
         const k = (j * W + i) * 4;
         img.data[k] = v; img.data[k + 1] = v; img.data[k + 2] = v; img.data[k + 3] = 255;
       }
@@ -272,5 +387,5 @@
     return { canvas: c, w: tile.w, h: tile.h };
   }
 
-  window.DraftFinishTexture = Object.freeze({ shadeAt, tileOf, tileCanvas, hash2 });
+  window.DraftFinishTexture = Object.freeze({ shadeAt, tileOf, tileCanvas, hash2, panelOf, finishOfFace });
 })();

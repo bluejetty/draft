@@ -120,16 +120,20 @@
         const tris = M.triangulate(f.pts);
         const [r, g, b] = f.colour.map(v => v / 255);
         let part = null;
-        if (f.tex && f.finish && WT && FT) {
-          if (!byFinish.has(f.finish)) {
-            const finish = typeof f.finish === 'object' ? f.finish : WT.finishById(f.finish);
-            byFinish.set(f.finish, { pos: [], col: [], uv: [], finish, tile: FT.tileOf(finish) });
+        // A PANEL is its own wall piece's layout (finish-texture panelOf), so
+        // it is keyed by that, and painted in the piece's own frame.
+        const worn = f.finish && WT && FT ? (FT.finishOfFace ? FT.finishOfFace(f) : typeof f.finish === 'object' ? f.finish : WT.finishById(f.finish)) : null;
+        const ftex = worn && worn.layout && f.panelFrame ? f.panelFrame.tex : f.tex;
+        if (ftex && worn) {
+          const key = worn.layout ? worn : f.finish;
+          if (!byFinish.has(key)) {
+            byFinish.set(key, { pos: [], col: [], uv: [], finish: worn, tile: FT.tileOf(worn) });
           }
-          part = byFinish.get(f.finish);
+          part = byFinish.get(key);
           if (!part.tile) part = null;
         }
         if (part) {
-          const tx = f.tex;
+          const tx = ftex;
           tris.forEach(t => t.forEach(i => {
             const p = f.pts[i];
             const s = (p.x - tx.ox) * tx.ax.x + (p.z - tx.oz) * tx.ax.z;

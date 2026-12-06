@@ -69,7 +69,21 @@
     { id: 'stucco', label: 'STUCCO', colours: ['#f4f2ec', '#e8e2d4', '#e8dcc2', '#d4d7da', '#b8b2a6', '#9aa79a', '#807e7a', '#5a5650'] },
     { id: 'brick', label: 'BRICK', colours: ['#9c4a34', '#7a3b2e', '#b5694a', '#8a5a44', '#c9b79c', '#6b6b6b', '#4a3a34', '#d8cfc4'] },
     { id: 'ledgestone', label: 'STONE', colours: ['#70767c', '#80858a', '#9b9387', '#b8ad9b', '#5e5a52', '#8c7d6a', '#a7a29a', '#4e5256'] },
+    // PANEL (jb, 6 Dec 2026): flat boards, PFM METAL or WOOD, joints a GAP
+    // ("a small recess and shadow"), a BATTEN, or SOLID (no breaks). One
+    // tile; the switches under it pick which of the six it is. A new pick
+    // starts PFM with GAP joints.
+    { id: 'panel_pfm', label: 'PANEL', colours: ['#3c4046', '#f4f4f1', '#1f2022', '#4a5058', '#8d9196', '#5b4a3a', '#d8ccb4', '#2f4a3c'],
+      family: ['panel_pfm', 'panel_pfm_batten', 'panel_pfm_solid', 'panel_wood', 'panel_wood_batten', 'panel_wood_solid'] },
   ];
+  // The PANEL look an id is: material and joint.
+  const PANEL_IDS = Object.freeze(MATERIALS.find(m => m.id === 'panel_pfm').family);
+  const isPanel = id => PANEL_IDS.includes(id);
+  const panelParts = id => ({ mat: /_wood/.test(id) ? 'wood' : 'pfm', joint: /_batten$/.test(id) ? 'batten' : /_solid$/.test(id) ? 'solid' : 'gap' });
+  const panelId = (mat, joint) => `panel_${mat}${joint === 'gap' ? '' : `_${joint}`}`;
+  const WOOD_STAINS = ['#b9875a', '#c99a5e', '#c8a87e', '#9a6a3e', '#8a4a32', '#6e4a30', '#5a5450', '#4a3426'];
+  const coloursOfFinish = id => (isPanel(id) && panelParts(id).mat === 'wood' ? WOOD_STAINS
+    : (MATERIALS.find(m => m.id === id || (m.family && m.family.includes(id))) || MATERIALS[0]).colours);
   const TRIM = ['#f4f2ec', '#d4d7da', '#e8dcc2', '#4a5058', '#2b2d30', '#5f7487', '#7a3b2e', '#3f5a4a'];
   const COLOURS = {
     roof: ['#4a5058', '#2b2d30', '#5a4a3e', '#6b6b6b', '#7a3b2e', '#3f5a4a', '#8a8f94', '#a07850'],
@@ -84,6 +98,7 @@
     stucco: 'radial-gradient(#e9e2d4 1px,#d9d0bd 2px) 0 0/5px 5px',
     brick: 'repeating-linear-gradient(0deg,#9c4a34 0 9px,#d8cfc4 9px 11px)',
     ledgestone: 'repeating-linear-gradient(0deg,#80858a 0 4px,#5e5a52 4px 5px,#9b9387 5px 9px,#5e5a52 9px 10px)',
+    panel_pfm: 'linear-gradient(90deg,transparent 0 47%,#1a1c1f 47% 50%,transparent 50%),linear-gradient(0deg,transparent 0 48%,#1a1c1f 48% 52%,transparent 52%),#4a4f56',
   };
   const CAT = { finish: 'wall', gable: 'wall', roof: 'roof', fascia: 'fascia', soffit: 'soffit', door: 'door', frame: 'frame' };
   // RAILINGS AND DECKS (jb, 5 Dec 2026: "allow the real estate agent,
@@ -652,7 +667,7 @@
   }
 
   // A part's paint, when it has some.
-  const paintOf = p => { const l = p && looks.get(p.key); return l && (l.finish || l.colour) ? l : null; };
+  const paintOf = p => { const l = p && looks.get(p.key); return l && (l.finish || l.colour || l.panel) ? l : null; };
   // What shows on a cell of a wall: the painted part in front, of its row
   // and its strip; null when neither is painted.
   function cellLook(pl, r, c) {
@@ -671,6 +686,7 @@
       if (f.finish === undefined) delete f.finish;
       if (f.tex === undefined) delete f.tex;
       if (k.off) f.off = true; else delete f.off;
+      delete f.panelSet;
     });
     // A railing takes its type (the other infill goes off) and its colour on
     // its posts and rails; a deck surface its colour, and the floor its
@@ -691,6 +707,8 @@
     const wear = (f, look, wall) => {
       if (look.finish && wall && look.finish !== finishId(f)) { f.finish = look.finish; f.tex = texFor(f); }
       if (look.colour) f.colour = rgbOf(look.colour);
+      // The part's own panel rows / shift / gap shade, over the drafter's.
+      if (look.panel && wall && f.panelFrame) f.panelSet = { ...(f.panelFrame.set || {}), ...look.panel };
     };
     pieces.forEach(p => {
       if (p.plane) return;
@@ -727,8 +745,9 @@
   const builtFinish = p => { if (SPECIAL[p.cat]) return p.finish0; const k = builtOf(p), f = faceOf(p.fids[0]); return typeof k.finish === 'string' ? k.finish : typeof f.wears === 'string' ? f.wears : null; };
   const nowFinish = p => { const l = paintOf(p); return (l && l.finish) || builtFinish(p); };
   const nowColour = p => { const l = paintOf(p); return (l && l.colour) || hex(builtOf(p).colour || [200, 200, 200]); };
-  const materialOf = id => MATERIALS.find(m => m.id === id) || null;
+  const materialOf = id => MATERIALS.find(m => m.id === id || (m.family && m.family.includes(id))) || null;
   const finishLabel = id => {
+    if (isPanel(id)) { const q = panelParts(id); return `PANEL ${q.mat === 'wood' ? 'WOOD' : 'PFM'}${q.joint === 'gap' ? '' : ` ${q.joint.toUpperCase()}`}`; }
     const m = materialOf(id);
     if (m) return m.label;
     const f = id && WT() && WT().finishById ? WT().finishById(id) : null;
@@ -760,12 +779,26 @@
   // ── CHANGING ────────────────────────────────────────────────────────────
   function texFor(f) {
     if (f.tex) return f.tex;
+    if (f.panelFrame && f.panelFrame.tex) return f.panelFrame.tex;
     const n = normalOf(f.pts);
     const l = Math.hypot(n.x, n.z);
     if (l < 0.5) return f.tex;
     return { ax: { x: -n.z / l, z: n.x / l }, ox: f.pts[0].x, oz: f.pts[0].z };
   }
 
+  // ── PANEL ROWS, SHIFT AND GAP SHADE (jb, 6 Dec 2026) ─────────────────
+  // A part's panel layout: its own, else the drafter's for the wall piece.
+  const panelFrameOfPart = p => { const f = p && p.fids.length ? faceOf(p.fids[0]) : null; return f && f.panelFrame ? f.panelFrame : null; };
+  const panelBuiltOf = p => { const fr = panelFrameOfPart(p); return fr && fr.set ? fr.set : null; };
+  const panelSetOf = p => { const l = looks.get(p.key); return { ...(panelBuiltOf(p) || {}), ...((l && l.panel) || {}) }; };
+  // Which way along the wall piece the screen's right is (the frame runs
+  // from the wall's start, which may be either end as you look at it).
+  const panelRightSign = p => {
+    const fr = panelFrameOfPart(p), pl = p.plane;
+    if (!fr || !pl || !pl.r) return 1;
+    return fr.tex.ax.x * pl.r.x + fr.tex.ax.z * pl.r.z < 0 ? -1 : 1;
+  };
+  function panelChange(fn) { apply({ panel: fn }); }
   const zTop = () => Math.max(0, ...[...looks.values()].map(l => l.z || 0));
   const zLow = () => Math.min(0, ...[...looks.values()].map(l => l.z || 0));
   const snapshot = () => ({ splits: splits.map(s => ({ ...s })), looks: new Map([...looks].map(([k, o]) => [k, { ...o }])),
@@ -788,6 +821,12 @@
       if (own) look.no = own;
       if (change.finish && (p.cat === 'wall' || (SPECIAL[p.cat] && specialOk(p.cat, change.finish)))) look.finish = change.finish;
       if (change.colour) look.colour = change.colour;
+      if (change.panel && p.cat === 'wall') {
+        const next = { ...panelSetOf(p), ...change.panel(panelSetOf(p), p) };
+        const pn = WT() && WT().normalizePanelLayout ? WT().normalizePanelLayout(next) : next;
+        const built = panelBuiltOf(p);
+        if (JSON.stringify(pn || null) === JSON.stringify(built || null)) delete look.panel; else look.panel = pn || {};
+      }
       look.z = z;
       looks.set(p.key, look);
     });
@@ -878,7 +917,7 @@
   const choices = () => ({
     splits: splits.map(s => (s.dir === 'v' ? { id: s.id, plane: s.plane, dir: 'v', end: s.end, d: s.d, grp: s.grp }
       : { id: s.id, plane: s.plane, h: s.h, grp: s.grp })),
-    looks: [...looks].filter(([, l]) => l.finish || l.colour).map(([key, l]) => ({ key, ...l })),
+    looks: [...looks].filter(([, l]) => l.finish || l.colour || l.panel).map(([key, l]) => ({ key, ...l })),
     edits: edits(),
   });
   const okColour = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
@@ -909,8 +948,10 @@
         if (typeof l.finish === 'string' && ((p.cat === 'wall' && materialOf(l.finish)) || (SPECIAL[p.cat] && specialOk(p.cat, l.finish)))) look.finish = l.finish;
         if (okColour(l.colour)) look.colour = l.colour.toLowerCase();
         if (Number.isFinite(l.z)) look.z = l.z;
+        const pn = WT() && WT().normalizePanelLayout ? WT().normalizePanelLayout(l.panel) : null;
+        if (pn && p.cat === 'wall') look.panel = pn;
         if (p.cat === 'wall' && Number.isInteger(l.no) && l.no > 0 && l.no < 1000) look.no = l.no;
-        if (look.finish || look.colour) looks.set(l.key, look);
+        if (look.finish || look.colour || look.panel) looks.set(l.key, look);
       });
     } else {
       const faces = V().state.whole.faces;
@@ -1077,6 +1118,16 @@
       return { piece: pl ? pl.name : 'WALL', was: 'one piece',
         now: `split ${sp.dir === 'v' ? 'upright at' : 'at'} ${showFt(valOf(sp))} ${fromWords(sp)}` };
     });
+    const panelWords = p => {
+      const l = looks.get(p.key);
+      if (!l || !l.panel || !isPanel(nowFinish(p))) return '';
+      const q = panelSetOf(p), W = WT();
+      const bits = [`${W && W.panelRowsOf ? W.panelRowsOf(q) : 2} rows`];
+      if (q.dx) bits.push(`shifted ${showFt(Math.abs(q.dx))} along`);
+      if (q.dy) bits.push(`${showFt(Math.abs(q.dy))} ${q.dy > 0 ? 'up' : 'down'}`);
+      if (q.gap != null) bits.push(`gap shade ${Math.round(q.gap * 100)}%`);
+      return ` · ${bits.join(', ')}`;
+    };
     // A FINISH NUMBER CHANGED (CHANGE FINISH n): one line for the number,
     // not one for each of its parts -- the drafter changes one row.
     const built = new Map();
@@ -1096,11 +1147,13 @@
       if (!paintOf(p)) return false;
       if (p.cat !== 'wall' || !p.no0 || nowNo(p) !== p.no0) return true;
       // On its own number still: told by the number's line, or unchanged.
-      return !rowsChanged.has(p.no0) && !(nowFinish(p) === builtFinish(p) && nowColour(p) === hex(builtOf(p).colour || [200, 200, 200]));
+      // A PANEL part whose rows, joints or gap moved is told on its own line.
+      return (!rowsChanged.has(p.no0) && !(nowFinish(p) === builtFinish(p) && nowColour(p) === hex(builtOf(p).colour || [200, 200, 200])))
+        || !!panelWords(p);
     }).map(p => ({
       piece: p.name,
       was: words(p, builtFinish(p), hex(builtOf(p).colour || [200, 200, 200]), p.no0),
-      now: words(p, nowFinish(p), nowColour(p), nowNo(p)),
+      now: words(p, nowFinish(p), nowColour(p), nowNo(p)) + panelWords(p),
     })));
   }
 
@@ -1135,6 +1188,8 @@
       splits: choices().splits,
       // Each part's paint by its key, FINISH number and all (6 Dec 2026):
       // opened again, a part moved onto another number is still on it.
+      // And the PANEL layout with it (rows, joint shift, gap shade): the
+      // edits carry finish and colour face by face only.
       looks: choices().looks,
       edits: edits(),
       changes: changes(),
@@ -1423,6 +1478,46 @@
     return b;
   }
 
+  // THE PANEL BOX, under the materials when the picked wall wears PANEL:
+  // METAL / WOOD, GAP / BATTEN / SOLID, ROWS 2 3 4, SHIFT (◀ ▶ along,
+  // ▼ ▲ up, an inch a tap), and for a GAP, LIGHTER / DARKER paint in it.
+  const SHIFT_STEP_FT = 1 / 12;
+  function paintPanelBox(fin) {
+    const box = $('extfin-panel');
+    if (!box) return;
+    box.hidden = !fin;
+    if (!fin) return;
+    const q = panelParts(fin), set = panelSetOf(picked), W = WT();
+    const seg = (id, list, now, pick) => {
+      const el = $(id);
+      el.textContent = '';
+      list.forEach(([key, label, title]) => {
+        const b = button(label, key === now ? 'on' : '', () => pick(key), title);
+        b.dataset.value = String(key);
+        el.appendChild(b);
+      });
+    };
+    seg('extfin-panel-mat', [['pfm', 'PFM METAL', 'Pre-finished metal'], ['wood', 'WOOD', 'Wood boards']], q.mat, mat => {
+      if (mat === q.mat) return;
+      const list = coloursOfFinish(panelId(mat, q.joint));
+      apply({ finish: panelId(mat, q.joint), colour: list.includes(nowColour(picked)) ? null : list[0] });
+    });
+    seg('extfin-panel-joint', [['gap', 'GAP', 'Panels with a small recess between'], ['batten', 'BATTEN', 'A 1x4 over each joint'],
+      ['solid', 'SOLID', 'One flat piece, no breaks']], q.joint, joint => { if (joint !== q.joint) apply({ finish: panelId(q.mat, joint) }); });
+    const layout = q.joint !== 'solid';
+    $('extfin-panel-layout').hidden = !layout;
+    if (!layout) return;
+    const rows = W && W.panelRowsOf ? W.panelRowsOf(set) : 2;
+    seg('extfin-panel-rows', [2, 3, 4].map(n => [n, String(n), `${n} rows a storey`]), rows, n => panelChange(() => ({ rows: n })));
+    const sx = (Number(set.dx) || 0) * panelRightSign(picked), sy = Number(set.dy) || 0;
+    $('extfin-panel-at').textContent = !sx && !sy ? 'Even ends, rows from the floor'
+      : `Moved ${showFt(Math.abs(sx))} ${sx < 0 ? 'left' : 'right'} · ${showFt(Math.abs(sy))} ${sy < 0 ? 'down' : 'up'}`;
+    $('extfin-panel-gaprow').hidden = q.joint !== 'gap';
+    const shade = W && W.panelGapShadeOf ? W.panelGapShadeOf(set) : 0.6;
+    $('extfin-panel-lighter').disabled = shade <= 0.1 + 1e-6;
+    $('extfin-panel-darker').disabled = shade >= 0.9 - 1e-6;
+  }
+
   function paint() {
     const panel = $('extfin');
     if (!panel || panel.hidden) { drawHighlight(); return; }
@@ -1525,7 +1620,9 @@
       }
       if (picked.cat === 'wall') {
         MATERIALS.forEach(m => {
-          const b = button(m.label, `mat${m.id === fin ? ' on' : ''}`, () => {
+          const on = m.id === fin || (m.family && m.family.includes(fin));
+          const b = button(m.label, `mat${on ? ' on' : ''}`, () => {
+            if (on) return;
             const keep = m.colours.includes(nowColour(picked));
             apply({ finish: m.id, colour: keep ? null : m.colours[0] });
           }, `${m.label}: change to ${m.label.toLowerCase()}`);
@@ -1536,7 +1633,8 @@
       }
       const sw = $('extfin-colours');
       sw.textContent = '';
-      const list = picked.cat === 'wall' ? (materialOf(fin) || MATERIALS[0]).colours
+      paintPanelBox(picked.cat === 'wall' && isPanel(fin) ? fin : null);
+      const list = picked.cat === 'wall' ? coloursOfFinish(fin)
         : SPECIAL[picked.cat] ? specialColours(picked.cat, fin) : COLOURS[picked.cat] || TRIM;
       const now = nowColour(picked);
       list.forEach(c => {
@@ -1568,6 +1666,19 @@
     $('extfin-all').addEventListener('click', () => { all = true; byDeck = false; paint(); });
     if ($('extfin-deck')) $('extfin-deck').addEventListener('click', () => { all = false; byDeck = true; paint(); });
     $('extfin-undo').addEventListener('click', undoOne);
+    if ($('extfin-panel')) {
+      const W = () => WT();
+      const along = k => panelChange((set, p) => ({ dx: (Number(set.dx) || 0) + k * panelRightSign(p) * SHIFT_STEP_FT }));
+      const up = k => panelChange(set => ({ dy: (Number(set.dy) || 0) + k * SHIFT_STEP_FT }));
+      $('extfin-panel-left').addEventListener('click', () => along(-1));
+      $('extfin-panel-right').addEventListener('click', () => along(1));
+      $('extfin-panel-down').addEventListener('click', () => up(-1));
+      $('extfin-panel-up').addEventListener('click', () => up(1));
+      $('extfin-panel-centre').addEventListener('click', () => panelChange(() => ({ dx: 0, dy: 0 })));
+      const shadeBy = k => panelChange(set => ({ gap: Math.round(((W() && W().panelGapShadeOf ? W().panelGapShadeOf(set) : 0.6) + k) * 100) / 100 }));
+      $('extfin-panel-lighter').addEventListener('click', () => shadeBy(-0.1));
+      $('extfin-panel-darker').addEventListener('click', () => shadeBy(0.1));
+    }
     $('extfin-reset').addEventListener('click', resetAll);
     if ($('extfin-split')) {
       $('extfin-split-add').addEventListener('click', addSplit);
@@ -1679,7 +1790,7 @@
     setAll: on => { all = !!on; byDeck = false; paint(); },
     setDeck: on => { byDeck = !!on; if (on) all = false; paint(); },
     useNumber, numbers: () => numbersNow(),
-    pieces: () => pieces.map(p => ({ id: p.id, cat: p.cat, name: p.name, faces: p.fids.length, finish: nowFinish(p), colour: nowColour(p),
+    pieces: () => pieces.map(p => ({ id: p.id, cat: p.cat, name: p.name, faces: p.fids.length, fids: p.fids.slice(), finish: nowFinish(p), colour: nowColour(p),
       ...(nowNo(p) ? { no: nowNo(p) } : {}),
       ...(p.deckId != null ? { deckId: p.deckId, deckNo: p.deckNo } : {}),
       ...(p.plane ? { layer: layerOf(p), lo: p.region.y0, hi: p.region.y1, t0: p.region.t0, t1: p.region.t1, floor: p.plane.floor, tlo: p.plane.tlo, thi: p.plane.thi } : {}) })),

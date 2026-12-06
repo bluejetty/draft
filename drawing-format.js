@@ -951,6 +951,22 @@ if (!window.DraftDrawingFormat) {
   // have 3d Window yet so COLOR won't show anywhere yet"* -- and a field with
   // no renderer to disagree with is the cheapest possible place to be strict.
   const finishColour = raw => (HEX.test(String(raw ?? '')) ? String(raw).toLowerCase() : null);
+  // A WALL PIECE'S PANEL LAYOUT (jb, 6 Dec 2026): rows per storey (1-4,
+  // default 2), joint shift dx/dy in feet (within 4 ft), gap shade 0.1-0.9
+  // (default 0.6). Departures only; none at all is no key.
+  const panelLayoutRecord = raw => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const out = {};
+    const rows = Number(raw.rows);
+    if ([1, 3, 4].includes(rows)) out.rows = rows;
+    ['dx', 'dy'].forEach(k => {
+      const v = Number(raw[k]);
+      if (Number.isFinite(v) && Math.abs(v) > 1e-4) out[k] = Math.max(-4, Math.min(4, Math.round(v * 9600) / 9600));
+    });
+    const g = Number(raw.gap);
+    if (Number.isFinite(g) && Math.abs(g - 0.6) > 1e-3) out.gap = Math.max(0.1, Math.min(0.9, Math.round(g * 100) / 100));
+    return Object.keys(out).length ? out : null;
+  };
   // THE NUMBERED FINISH A PIECE WEARS (jb, 6 Dec 2026: FINISH 1, FINISH 2 ...,
   // finish-list.js). A whole number from 1 to 99, or nothing.
   const finishNumber = raw => {
@@ -1121,6 +1137,11 @@ if (!window.DraftDrawingFormat) {
       return { ...(id ? { id } : {}), finishId, pts,
         ...(spNo ? { finishNo: spNo } : {}), ...(spColor ? { color: spColor } : {}) };
     }).filter(Boolean);
+    // PANEL LAYOUT (jb, 6 Dec 2026): the wall piece's panel rows, joint
+    // shift and gap shade (wall-types.js normalizePanelLayout).
+    // Kept here rather than read off window.DraftWallTypes (see above); the
+    // same rule as wall-types.js normalizePanelLayout.
+    const panel = panelLayoutRecord(wall?.panelLayout);
     return {
       ...(base ? { finish: base } : {}),
       ...(baseNo ? { finishNo: baseNo } : {}),
@@ -1135,6 +1156,7 @@ if (!window.DraftDrawingFormat) {
       ...(Object.keys(sides).length ? { sideFinishes: sides } : {}),
       ...(Object.keys(sideNos).length ? { sideFinishNos: sideNos } : {}),
       ...(Object.keys(sideColors).length ? { sideColors } : {}),
+      ...(panel ? { panelLayout: panel } : {}),
       ...(specials.length ? { finishSpecials: specials } : {}),
     };
   };
