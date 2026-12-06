@@ -351,7 +351,7 @@
         M.triangulate(f.pts).forEach(([i, j, k]) => {
           const a = f.pts[i], b = f.pts[j], c = f.pts[k];
           (clear ? late : tris).push({
-            id, a, b, c, n, twoSided: !!f.twoSided, noBack: !!f.noBack, colour: f.colour, clear, tex, refl: clear ? f.refl || null : null,
+            id, a, b, c, n, twoSided: !!f.twoSided, noBack: !!f.noBack, mask: !!f.mask, colour: f.colour, clear, tex, refl: clear ? f.refl || null : null,
             edges: [real(i, j), real(j, k), real(k, i)],
             mid: { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3 },
           });
@@ -439,6 +439,10 @@
       // SCENE behind the house; an ARTIST's own scene, to be painted over.
       const scene = !!(window.DraftBackdrop && (ST && ST.scene || (look.backdrop === 'scene' && !own)));
       const horizon = scene ? window.DraftBackdrop.paintScene(pix, W, H, view, focal, cx, cy, full ? { x: full.x, y: full.y, H: full.H } : null) : null;
+      // A MASK face (SCENE's skirt round the ground, house-mesh.js
+      // sceneRim) hides what is behind it and shows the background: a copy
+      // of the background as painted, to put back where it stands.
+      const behind = tris.some(t => t.mask) ? pix.slice() : null;
       const lines = [];
       // In a line style an edge two faces share is drawn once (a hand never
       // draws a corner twice): the second face only adds its id, so the
@@ -625,7 +629,10 @@
             if (w0 >= EPS && w1 >= EPS && w2 >= EPS) {
               const iz = w0 * A.iz + w1 * B.iz + w2 * C.iz;
               if (iz > depth[idx]) {
-                if (!t.clear && tx) {
+                if (t.mask) {
+                  depth[idx] = iz; owner[idx] = 0;
+                  pix[idx] = behind ? behind[idx] : pix[idx];
+                } else if (!t.clear && tx) {
                   const sv = (w0 * sA + w1 * sB + w2 * sC) / iz, yv = (w0 * yA + w1 * yB + w2 * yC) / iz;
                   const gsx = (dSx - sv * dZx) / iz, gsy = (dSy - sv * dZy) / iz;
                   const gyx = (dYx - yv * dZx) / iz, gyy = (dYy - yv * dZy) / iz;

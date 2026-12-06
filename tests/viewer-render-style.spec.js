@@ -188,19 +188,43 @@ test('BACKGROUND: COLOUR starts on SCENE (sky above, grass below), WHITE is whit
 // jb, 6 Dec 2026: "for the one with the trees and grass can we not show
 // anything under the 'site' surface, and don't allow the user to rotate
 // under for that one ? but leave the others to rotate all around".
-test('SCENE leaves out all below grade and stops the turn a foot over the grass; the others turn under', async ({ page: p }) => {
+// jb, 6 Dec 2026, later: the window well "has the green in it should
+// show the hole with the gravel", and with the floors cut off the basement
+// read as grass: what is down in the house's hole is seen, and a see-through
+// skirt round the ground's edge (a mask) hides the rest below grade.
+test('SCENE hides below grade behind the grass and a see-through skirt and stops the turn a foot over the grass; the others turn under', async ({ page: p }) => {
   const errors = await open(p);
   await p.click('button[data-backdrop="scene"]');
   await frame(p);
   const below = await p.evaluate(() => {
     const V = DraftViewer, g = V.state.dirt.top;
+    const masks = V.state.shown.filter(f => f.mask);
     return { dirt: V.state.shown.filter(f => f.kind === 'dirt').length,
-      under: V.state.shown.filter(f => f.pts.some(q => q.y < g - 0.05)).length,
+      basement: V.state.shown.filter(f => !f.mask && f.kind === 'slab' && f.pts.every(q => q.y < g - 1)).length,
+      masks: masks.length, maskDeep: Math.min(...masks.flatMap(f => f.pts.map(q => q.y))),
+      lowest: Math.min(...V.state.shown.filter(f => !f.mask).flatMap(f => f.pts.map(q => q.y))),
+      maskExported: V.state.exportable.filter(f => f.mask).length,
       exported: V.state.exportable.filter(f => f.kind === 'dirt').length };
   });
   expect(below.dirt).toBe(0);
-  expect(below.under).toBe(0);
+  expect(below.basement).toBeGreaterThan(0);   // the basement floor, seen from above when cut open
+  expect(below.masks).toBeGreaterThan(3);      // the skirt all round the ground's edge
+  expect(below.maskDeep).toBeLessThan(below.lowest);   // down past the bottom of everything
+  expect(below.maskExported).toBe(0);
   expect(below.exported).toBeGreaterThan(0);   // EXPORT still writes the whole house
+  // A PLAN cut stops at the grass in SCENE, so it never opens a gap round the walls.
+  const cut = await p.evaluate(async () => {
+    document.querySelector('[data-cut="y"]').click();
+    const r = document.getElementById('cut-at'); r.value = 10; r.dispatchEvent(new Event('input'));
+    await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
+    const V = DraftViewer, g = V.state.dirt.top;
+    const out = { grass: V.state.shown.filter(f => f.kind === 'ground').length,
+      foundationToGrade: V.state.shown.some(f => f.kind === 'foundation' && f.pts.some(q => q.y > g - 0.1)) };
+    document.querySelector('[data-cut="off"]').click();
+    return out;
+  });
+  expect(cut.grass).toBeGreaterThan(0);
+  expect(cut.foundationToGrade).toBe(true);
   const turnUnder = () => p.evaluate(async () => {
     const V = DraftViewer;
     V.state.camera = { ...V.state.camera, pitch: -60 };
