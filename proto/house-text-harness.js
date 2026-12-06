@@ -118,11 +118,109 @@ check('two openings on top of each other', ({ H }) => [errs(H, BUNGALOW.replace(
 check('a gable on a wall that is not there', ({ H }) => [errs(H, BUNGALOW.replace('GABLE ON 2 4', 'GABLE ON 2 7')), '20: there is no wall 7 -- the outline has 4']);
 check('a pitch it cannot read, and one too steep', ({ H }) => [[errs(H, BUNGALOW.replace('PITCH 6/12', 'PITCH steep')), errs(H, BUNGALOW.replace('PITCH 6/12', 'PITCH 30/12'))].join(' / '), '18: PITCH is rise in 12, like PITCH 6/12 / 18: a pitch runs from 0 to 24']);
 check('a type this version cannot build yet says so', ({ H }) => [errs(H, BUNGALOW.replace('TYPE     BUNGALOW', 'TYPE BILEVEL')), '3: BILEVEL is not in the house text yet -- BUNGALOW or 2 STOREY for now']);
-check('a garage is not in the text yet', ({ H }) => [errs(H, BUNGALOW.replace('GARAGE   NONE', 'GARAGE ATTACHED')), '4: a garage is not in the house text yet -- GARAGE NONE for now']);
+check('a GARAGE it cannot read', ({ H }) => [errs(H, BUNGALOW.replace('GARAGE   NONE', 'GARAGE CARPORT')), '4: GARAGE is NONE, ATTACHED or ATTACHED ROOM OVER']);
 check('a 2ND FL opening on a bungalow', ({ H }) => [errs(H, BUNGALOW.replace('48" X 48"  WALL 1', '2ND FL 48" X 48"  WALL 1')), '26: a BUNGALOW has no 2ND FL']);
 check('no TYPE line at all', ({ H }) => [errs(H, BUNGALOW.replace('TYPE     BUNGALOW\n', '')), '0: no TYPE line -- TYPE BUNGALOW or TYPE 2 STOREY']);
 check('a text that is not a house text', ({ H }) => [errs(H, 'shopping list\neggs'), '1: this page is not a house text -- the first line must say ROUGH-DRAFTER HOUSE']);
 check('a line it does not know, in a section', ({ H }) => [errs(H, BUNGALOW.replace('SLAB', 'X').replace('HEIGHTS\n', 'HEIGHTS\nBASEMENT 9\n')), '13: not a height this text knows: MAIN FL WALLS, MAIN FL JOISTS, 2ND FL WALLS, 2ND FL JOISTS, FOUNDATION WALLS, SLAB, FOOTING']);
+
+// ── THE GARAGE (jb, 6 Dec 2026: "need garage for sure") ─────────────────
+// Off the E end of the bungalow (wall 4 runs S up the x = 0 end), 4 ft back
+// from the front, 24 x 24, ending at the front right corner.
+const GARAGED = BUNGALOW.replace('GARAGE   NONE', 'GARAGE   ATTACHED').replace('\nDOORS', `
+GARAGE OUTLINE
+ON WALL 4  AT 4'-0"
+G1  E  24'-0"
+G2  S  24'-0"
+G3  W  24'-0"
+WALL HEIGHT  9'-0"
+PITCH  4/12
+OVERHANG  1'-0"
+
+DOORS`).replace('EXT 36" X 80"   WALL 1  AT 20\'-0"', 'EXT 36" X 80"   WALL 1  AT 20\'-0"\nOVERHEAD 192" X 84"  WALL G2  AT 12\'-0"');
+const ring = r => r.map(p => `${r3(p.x)},${r3(p.z)}`).join(' ');
+check('a garage reads clean: where it starts, its walls, its roof and height', ({ H }) => {
+  const p = H.parse(GARAGED);
+  if (!p.ok) return [errs(H, GARAGED), 'clean'];
+  const g = p.house.garageOutline;
+  return [`${p.house.garage} ${g.onWall} ${g.atFt} ${g.legs.map(l => `${l.dir}${l.ft}`).join(' ')} ${g.wallFt} ${g.pitch} ${g.overhangFt}`, 'attached 4 4 E24 S24 W24 9 4 1'];
+});
+check('the garage ring runs home along the house the short way', ({ H }) => [ring(H.parse(GARAGED).garage.ring), '0,-24 24,-24 24,0 0,0']);
+check('and its turtle table walks the whole ring, the run home included', ({ H }) => [H.parse(GARAGED).garage.rows.map(r => `${r.dir} ${r.dist}`).join(' | '), 'E 24\' 0" | S 24\' 0" | W 24\' 0" | N 24\' 0"']);
+check('an OVERHEAD door goes on a garage wall by its G number', ({ H }) => {
+  const d = H.parse(GARAGED).house.doors[1];
+  return [`${d.kind} ${d.widthFt} ${r3(d.heightFt)} ${d.gWall} ${d.atFt} ${d.wall}`, 'overhead 16 7 2 12 null'];
+});
+// A GARAGE ROUND A CORNER: off wall 4, out past the back (wall 3, z = -28)
+// and back onto it 2 ft round the corner.
+const WRAPPED = GARAGED.replace(/G1  E  24'-0"\nG2  S  24'-0"\nG3  W  24'-0"/, 'G1  E  24\'-0"\nG2  N  10\'-0"\nG3  W  26\'-0"\nG4  S  6\'-0"')
+  .replace('WALL G2  AT 12\'-0"', 'WALL G1  AT 12\'-0"');
+check('a garage round a house corner comes home on the next wall, the corner in its ring', ({ H }) => {
+  const p = H.parse(WRAPPED);
+  return [p.ok ? `${ring(p.garage.ring)} | ${p.garage.rows.map(r => `${r.dir} ${r.dist}`).join(', ')}` : errs(H, WRAPPED),
+    '0,-24 24,-24 24,-34 -2,-34 -2,-28 0,-28 | E 24\' 0", N 10\' 0", W 26\' 0", S 6\' 0", E 2\' 0", S 4\' 0"'];
+});
+check('GARAGE ATTACHED with no GARAGE OUTLINE', ({ H }) => [errs(H, BUNGALOW.replace('GARAGE   NONE', 'GARAGE ATTACHED')), '4: GARAGE ATTACHED needs a GARAGE OUTLINE section saying where it stands']);
+check('a GARAGE OUTLINE under GARAGE NONE', ({ H }) => [errs(H, GARAGED.replace('GARAGE   ATTACHED', 'GARAGE   NONE')).split(' | ')[0], '22: there is a GARAGE OUTLINE but the top says GARAGE NONE -- say GARAGE ATTACHED']);
+check('a garage that does not come back to the house', ({ H }) => [errs(H, GARAGED.replace('G3  W  24\'-0"', 'G3  W  20\'-0"')), '26: the garage does not end back on a house wall -- its last leg must stop on the house\'s outside face']);
+check('a garage wall run into the house', ({ H }) => [errs(H, GARAGED.replace('G3  W  24\'-0"', 'G3  W  30\'-0"\nN 24\nE 6')), '27: garage wall G4 runs inside the house']);
+check('a garage that starts past the end of its wall', ({ H }) => [errs(H, GARAGED.replace('ON WALL 4  AT 4\'-0"', 'ON WALL 4  AT 40\'-0"')), '23: the garage starts past the end of wall 4, which is 28\'-0" long']);
+check('a garage that starts on a wall the house does not have', ({ H }) => [errs(H, GARAGED.replace('ON WALL 4', 'ON WALL 6')), '23: there is no wall 6 -- the outline has 4']);
+check('an OVERHEAD door on a house wall', ({ H }) => [errs(H, GARAGED.replace('WALL G2  AT 12\'-0"', 'WALL 3  AT 30\'-0"')), '33: an OVERHEAD door goes on a garage wall, WALL G1, G2 ...']);
+check('a garage wall the garage does not have', ({ H }) => [errs(H, GARAGED.replace('WALL G2  AT 12\'-0"', 'WALL G7  AT 12\'-0"')), '33: there is no wall G7 -- the garage has 3']);
+check('a door that runs off its garage wall', ({ H }) => [errs(H, GARAGED.replace('WALL G2  AT 12\'-0"', 'WALL G2  AT 20\'-0"')), '33: that door runs off wall G2, which is 24\'-0" long (AT is to the middle of the door)']);
+check('a room over the garage on a bungalow', ({ H }) => [errs(H, GARAGED.replace('GARAGE   ATTACHED', 'GARAGE   ATTACHED ROOM OVER')), '4: a room over the garage is for a 2 STOREY -- a BUNGALOW takes GARAGE ATTACHED']);
+check('an inside wall named G is refused: G names the garage\'s walls', ({ H }) => [errs(H, GARAGED.replace('\nDOORS', '\nINSIDE WALLS\nG1  WALL 1  AT 10\'-0"  N 8\'-0"\n\nDOORS')).split(' | ')[0], '32: G1, G2 ... are the garage\'s walls -- name an inside wall A or B']);
+check('the garage\'s PROJECT row: its pitch, overhang and wall height', ({ H }) => {
+  const k = H.projectKeep(H.parse(GARAGED).house);
+  return [`${k.garagePlan} ${JSON.stringify(k.sectionTable)}`, 'attached {"rows":{"attachedGarage":{"roofPitch":4,"roofOverhangFt":1,"mainWallHeightFt":9}}}'];
+});
+check('no garage, no garage row', ({ H }) => [`${H.projectKeep(H.parse(BUNGALOW).house).garagePlan} ${H.projectKeep(H.parse(BUNGALOW).house).sectionTable}`, 'none undefined']);
+check('written out, the garage reads back the same', ({ H }) => {
+  const a = H.parse(GARAGED).house;
+  const t = H.write(a);
+  const b = H.parse(t);
+  if (!b.ok) return [errs(H, t), 'clean'];
+  const g = x => JSON.stringify({ g: x.garage, o: { ...x.garageOutline, line: 0, onLine: 0, legs: x.garageOutline.legs.map(l => [l.dir, l.ft]) }, d: x.doors.map(({ line, ...o }) => o) });
+  return [g(b.house), g(a)];
+});
+// A DRAWING WITH A GARAGE: the house ring, the garage ring against it, the
+// garage's own walls and its overhead door.
+const garageDrawing = () => {
+  const P = pts => pts.map(([x, z]) => ({ x, y: 0, z }));
+  const wall = (id, a, b, extra = {}) => ({ id, levelId: 3, view: 'plan', start: { x: a[0], y: 0, z: a[1] }, end: { x: b[0], y: 0, z: b[1] }, wallType: 'stud_2x6', refLine: 'center', ...extra });
+  return {
+    buildType: 'bungalow', garagePlan: 'attached', planTurn: 0,
+    outlines: [
+      { id: 'h', levelId: 3, points: P([[0, 0], [-40, 0], [-40, -28], [0, -28]]) },
+      { id: 'g', levelId: 3, garage: true, points: P([[0, 0], [0, -24], [24, -24], [24, 0]]) },
+    ],
+    walls: [
+      wall('w1', [0, 0], [-40, 0]), wall('w2', [-40, 0], [-40, -28]), wall('w3', [-40, -28], [0, -28]), wall('w4', [0, -28], [0, 0]),
+      wall('g1', [0, -24], [24, -24], { body: 'garage' }), wall('g2', [24, -24], [24, 0], { body: 'garage' }), wall('g3', [24, 0], [0, 0], { body: 'garage' }),
+    ],
+    fenestrations: [{ id: 'f1', wallId: 'g2', levelId: 3, type: 'door', offset: 12, width: 16, sillHeight: 0, headHeight: 7, garage: true, doorType: 'garage', doorStyle: 'overhead' }],
+    roofs: [{ id: 'r2', levelId: 7, garage: true, pitch: 4, overhang: 1, points: P([[0, -25], [25, -25], [25, 1], [0, 1]]), edgeOverhang: [1, 1, 1, 0], edges: ['eave', 'eave', 'eave', 'eave'] }],
+  };
+};
+check('HOUSE TO TEXT reads the garage off its ring: start on the house, its walls clockwise', ({ H }) => {
+  const read = H.fromDrawing(garageDrawing());
+  if (!read.ok) return [read.why, 'a house'];
+  const t = H.write(read.house);
+  const want = ['GARAGE    ATTACHED', 'ON WALL 4  AT 4\'-0"', 'G1  E         24\'-0"', 'G2  S         24\'-0"', 'G3  W         24\'-0"', 'PITCH          4/12', 'OVERHANG       1\'-0"', 'OVERHEAD  192" X 84"  WALL G2  AT 12\'-0"'];
+  return [want.filter(w => !t.includes(w)).join(' | ') || 'all there', 'all there'];
+});
+check('the garage\'s walls are not written as inside walls, and the garage is not left out', ({ H }) => {
+  const read = H.fromDrawing(garageDrawing());
+  return [`${read.house.inside.length} ${read.house.notWritten.join(', ') || 'nothing'}`, '0 nothing'];
+});
+check('and the plan tags G1, G2, G3 on the garage\'s own walls, outside it', ({ H }) => [H.fromDrawing(garageDrawing()).tags.filter(t => /^G/.test(t.name)).map(t => `${t.name}@${r3(t.at.x)},${r3(t.at.z)}>${r3(t.out.x)},${r3(t.out.z)}`).join(' '),
+  'G1@12,-24>0,-1 G2@24,-12>1,0 G3@12,0>0,1']);
+check('a garage that does not touch the house is said, not written', ({ H }) => {
+  const d = garageDrawing();
+  d.outlines[1].points = d.outlines[1].points.map(p => ({ ...p, x: p.x + 10 }));
+  return [H.fromDrawing(d).house.notWritten[0], 'the garage (it does not stand against the house)'];
+});
 
 // ── WHAT THE BUILD IS GIVEN ──────────────────────────────────────────────
 check('the PROJECT numbers go where PROJECT writes them: the pour gets the sill on top', ({ H }) => {
@@ -312,6 +410,12 @@ const MUTATIONS = [
   ['the front is always S', s => s.replace('front: frontOfTurn(turn),', "front: 'S',")],
   ['the front right corner is found without the turn', s => s.replace('outline.points.map(p => spin(p, 4 - turn))', 'outline.points')],
   ['the turtle gets the calculator\'s minus', s => s.replace("return m ? `${m[1]}' ${m[2]}` : s;", 'return s;')],
+  ['the garage runs home the long way round the house', s => s.replace('.sort((a, b) => Math.abs(areaOf(a)) - Math.abs(areaOf(b)))[0];', '.sort((a, b) => Math.abs(areaOf(b)) - Math.abs(areaOf(a)))[0];')],
+  ['an OVERHEAD door is written EXT', s => s.replace("k === 'overhead' ? 'OVERHEAD' : 'EXT'", "'EXT'")],
+  ['the garage\'s walls are read as inside walls', s => s.replace('&& !onLegs(w) && !hugs(w) && !garageWall(w));', '&& !onLegs(w) && !hugs(w));')],
+  ['the garage\'s PROJECT row is not kept', s => s.replace("...(Object.keys(gRow).length ? { sectionTable: { rows: { attachedGarage: gRow } } } : {}),", '')],
+  ['a garage wall into the house goes unsaid', s => s.replace('if (into >= 0) return', 'if (false) return')],
+  ['the garage is read starting where it comes home', s => s.replace('const starts = shared.map((sh, i) => !sh && shared[(i + n - 1) % n])', 'const starts = shared.map((sh, i) => sh && !shared[(i + n - 1) % n])')],
 ];
 
 const runChecks = env => CHECKS.map(({ label, fn }) => {
