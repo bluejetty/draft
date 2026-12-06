@@ -2086,7 +2086,7 @@
         const surf = tin ? { tris: tin.tris, at: (x, z) => grade + tin.heightAt(x, z) / 12 } : null;
         const low = surf ? Math.min(top, ...tin.tris.flat().map(v => grade + v.h / 12)) : top;
         dirt = { box, edge, top, bottom: low - deep, surf,
-          rings: [...houses, ...handHoles, ...wellHoles], handHoles };
+          rings: [...houses, ...handHoles, ...wellHoles], handHoles, houses, wellHoles };
         groundFaces(dirt, faces);
         dirtFaces(dirt, faces);
         mark(n0, 'ground');
@@ -2659,19 +2659,36 @@
     const { edge, top, bottom } = dirt;
     planRegion([edge], dirt.rings).forEach(t => out.push(flatFace(t, bottom, false, 'dirt', COLOURS.dirt)));
     // Out of the ground on its edge; into the hole on a hole's.
-    const sides = (ring, outward) => {
-      const ccw = planArea(ring) > 0;
-      ring.forEach((p, i) => {
-        const q = ring[(i + 1) % ring.length];
-        if (Math.hypot(q.x - p.x, q.z - p.z) < 1e-6) return;
-        // Left of p->q in plan, for a ring planArea calls positive.
-        let n = { x: -(q.z - p.z), z: q.x - p.x };
-        if (ccw !== outward) n = { x: -n.x, z: -n.z };
-        alongSurface(p, q, dirt.surf, top).forEach(([a, b]) => out.push(dirtSide(a, b, bottom, a.y, { x: -n.x, z: -n.z }, b.y)));
-      });
-    };
-    sides(edge, true);
-    (dirt.handHoles || []).forEach(h => sides(h, false));
+    dirtRing(dirt, edge, true, bottom).forEach(f => out.push(f));
+    (dirt.handHoles || []).forEach(h => dirtRing(dirt, h, false, bottom).forEach(f => out.push({ ...f, hole: true })));
+  }
+  // The upright dirt faces round one ring, from the grass down to `bottom`:
+  // out of the ground on its edge (`outward`), into the hole on a hole's.
+  function dirtRing(dirt, ring, outward, bottom) {
+    const out = [];
+    const ccw = planArea(ring) > 0;
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length];
+      if (Math.hypot(q.x - p.x, q.z - p.z) < 1e-6) return;
+      // Left of p->q in plan, for a ring planArea calls positive.
+      let n = { x: -(q.z - p.z), z: q.x - p.x };
+      if (ccw !== outward) n = { x: -n.x, z: -n.z };
+      alongSurface(p, q, dirt.surf, dirt.top).forEach(([a, b]) => out.push(dirtSide(a, b, bottom, a.y, { x: -n.x, z: -n.z }, b.y)));
+    });
+    return out;
+  }
+  // SCENE'S EDGE OF THE GROUND (jb, 6 Dec 2026): the grass ends at the
+  // property line but SCENE paints its green on to the horizon, with no
+  // dirt drawn. A see-through skirt round the ground's edge, from the grass
+  // down past the bottom of everything (`bottom`), hides what is below
+  // grade from outside, as the ground would: the painters draw it in the
+  // background (mask) and only its front (noBack). The house's own holes,
+  // its window wells and the holes cut by hand stay open, so what is down
+  // in them is seen.
+  function sceneRim(dirt, bottom) {
+    if (!dirt || !dirt.edge || dirt.edge.length < 3) return [];
+    return dirtRing(dirt, dirt.edge, true, bottom).map(f => ({ pts: f.pts, kind: 'rim', colour: f.colour,
+      mask: true, noBack: true, group: 'ground', seams: f.pts.map(() => true) }));
   }
   // An upright face of dirt from p to q, turned to face `out` (plan), the
   // hatch running along it.
@@ -4580,5 +4597,5 @@
       f.refl = { ax, grade };
     });
   }
-  window.DraftHouseMesh = Object.freeze({ build, buildAlone, dirtCaps, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame, fasciaStandOutFt });
+  window.DraftHouseMesh = Object.freeze({ build, buildAlone, dirtCaps, sceneRim, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame, fasciaStandOutFt });
 })();
