@@ -59,6 +59,21 @@
     return { v: 1, style: S ? S.valid(p.style) : 'colour', items };
   }
 
+  // A 3D window's own LOOK (jb, 6 Dec 2026: "when i click on the 3D view
+  // to change it lets allow all the styles to change cartoon, rainy,
+  // realistic, artists etc"): { style, bg, weather }, each a name the
+  // viewer knows (render-style.js, backdrop.js).
+  const word = v => typeof v === 'string' && /^[a-z0-9-]{1,20}$/.test(v);
+  function cleanLook(l) {
+    if (!l || typeof l !== 'object') return null;
+    const RS = window.DraftRenderStyle, BD = window.DraftBackdrop;
+    const o = {};
+    if (word(l.style) && (!RS || RS.STYLES[l.style])) o.style = l.style;
+    if (word(l.bg) && (!BD || BD.BACKDROPS[l.bg])) o.bg = l.bg;
+    if (word(l.weather) && (!BD || !BD.WEATHERS || BD.WEATHERS.some(w => w.id === l.weather))) o.weather = l.weather;
+    return Object.keys(o).length ? o : null;
+  }
+
   // ── THE CUSTOMER'S CHOICES, CHECKED ───────────────────────────────────
   function cleanChoices(c) {
     const out = { items: {} };
@@ -77,6 +92,10 @@
         if (o.h !== undefined && o.h < MIN_IN) o.h = MIN_IN;
         const cam = cleanCamera(it.camera);
         if (cam) o.camera = cam;
+        const look = cleanLook(it.look);
+        if (look) o.look = look;
+        if (CORNERS.includes(it.outline)) o.outline = it.outline;
+        if (it.off === true) o.off = true;
         if (Object.keys(o).length) out.items[String(id).slice(0, 40)] = o;
       });
     }
@@ -91,10 +110,14 @@
     const parts = page.parts;
     const c = choices || { items: {} };
     const style = c.style || parts.style || 'colour';
-    let items = parts.items.map(it => {
+    // An item the customer turned off (the AREA TAG, jb 6 Dec 2026: "can we
+    // allow the user to move or turn off the area tag") is left out.
+    let items = parts.items.filter(it => !(c.items[it.id] && c.items[it.id].off)).map(it => {
       const o = c.items[it.id] || {};
       return { ...it, ...['x', 'y', 'w', 'h'].reduce((m, k) => (o[k] !== undefined ? { ...m, [k]: o[k] } : m), {}),
-        ...(it.kind === 'view3d' && o.camera ? { camera: o.camera, turned: true } : {}) };
+        ...(it.kind === 'view3d' && o.camera ? { camera: o.camera, turned: true } : {}),
+        ...(it.kind === 'view3d' && o.look ? { look: o.look } : {}),
+        ...(it.kind === 'view3d' ? { frame: o.outline || 'square' } : {}) };
     });
     // THE TITLE BLOCK: the drafter's, with the customer's corners, or one on
     // the margin when the customer asks and the page had none.
@@ -141,15 +164,30 @@
     const a = areaOf(it);
     return V && V.presetCamera ? V.presetCamera(it.preset || 'front-left', a.w / Math.max(0.01, a.h)) : null;
   }
+  // What the viewer paints a window with. No look: COLOUR on white paper,
+  // as the drafter's sheet came. A style picked with no background: the
+  // style's own (COLOUR stays on white). `quick`: a brush or ARTIST painter
+  // leaves out its slow last pass while the house is being turned.
+  function lookOf(it, quick) {
+    const l = it.look || {};
+    const RS = window.DraftRenderStyle, BD = window.DraftBackdrop;
+    const style = l.style && RS && RS.STYLES[l.style] ? l.style : 'colour';
+    let bg = l.bg || (style !== 'colour' && RS && RS.of(style).bg) || 'white';
+    if (BD && !BD.BACKDROPS[bg]) bg = 'white';
+    const colour = BD ? BD.of(bg).colour : '#ffffff';
+    const out = { style, section: false, backdrop: bg, background: colour || '#ffffff', quick: !!quick };
+    if (l.weather) out.weather = l.weather;
+    return out;
+  }
   // A picture for a window, `pxPerIn` sharp; null when the house is not up.
-  function picture(it, pxPerIn) {
+  function picture(it, pxPerIn, quick) {
     const V = window.DraftViewer;
     if (!V || !V.picture || !V.state || !V.state.shown || !V.state.shown.length) return null;
     const a = areaOf(it);
     const cap = 2400 / Math.max(a.w, a.h);
     const k = Math.min(pxPerIn, cap);
     const W = Math.max(16, Math.round(a.w * k)), H = Math.max(16, Math.round(a.h * k));
-    const out = V.picture(W, H, cameraOf(it), it.preset, { style: 'colour', section: false, backdrop: 'white', background: '#ffffff' }, shiftOf(it, a), { canvas: true });
+    const out = V.picture(W, H, cameraOf(it), it.preset, lookOf(it, quick), shiftOf(it, a), { canvas: true });
     return out && out.canvas ? out.canvas : null;
   }
 
@@ -177,7 +215,9 @@
         if (img && img.naturalWidth) {
           const f = Math.min(box.w / img.naturalWidth, box.h / img.naturalHeight);
           const w = img.naturalWidth * f, h = img.naturalHeight * f;
-          ctx.drawImage(img, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h);
+          const lx = box.x + (box.w - w) / 2, ly = box.y + (box.h - h) / 2;
+          if (S && S.logoCard) S.logoCard(ctx, lay.style, lx, ly, w, h, k);
+          ctx.drawImage(img, lx, ly, w, h);
         }
         return;
       }
@@ -194,6 +234,18 @@
           ctx.drawImage(pic, ax + (aw - pic.width * f) / 2, ay + (ah - pic.height * f) / 2, pic.width * f, pic.height * f);
           ctx.restore();
         }
+        // ITS MINI TB (jb, 6 Dec 2026: "maybe add a border to the 3D drawing
+        // too", "can we have the outline for the 3D window turn on or off and
+        // change from square or rounded ... mini tb"): a point of the
+        // style's ink round the picture, SQUARE unless the customer picked
+        // ROUNDED or NONE.
+        if (it.frame && it.frame !== 'none' && S) {
+          // Just outside the picture, so it shows on a white picture on
+          // any paper (BLUEPRINT INVERTED's ink is white too).
+          const a = areaOf(it), g = 2 / LOGICAL;
+          const ab = { x: (a.x - g) * k, y: (a.y - g) * k, w: (a.w + 2 * g) * k, h: (a.h + 2 * g) * k };
+          S.outline(S.wrap(ctx, lay.style, { k, ox: ab.x, oy: ab.y }), ab, it.frame, k);
+        }
       }
       // The strokes, moved with the item if the customer moved it (a 3D
       // window's title line rides with its window; it is never resized).
@@ -201,6 +253,13 @@
         const orig = page.parts.items.find(p => p.id === it.id) || it;
         ctx.save();
         ctx.translate((it.x - orig.x) * k, (it.y - orig.y + (it.kind === 'view3d' ? it.h - orig.h : 0)) * k);
+        // The AREA TAG grows and shrinks with its box (it keeps its shape).
+        if ((it.kind === 'areatag' || it.kind === 'areas') && orig.w > 0 && Math.abs(it.w - orig.w) > 1e-6) {
+          const f = it.w / orig.w;
+          ctx.translate(orig.x * k, orig.y * k);
+          ctx.scale(f, f);
+          ctx.translate(-orig.x * k, -orig.y * k);
+        }
         ctx.scale(s, s);
         S.replay(ctx, it.ops, lay.style, { k: LOGICAL, ox: orig.x * LOGICAL, oy: orig.y * LOGICAL });
         ctx.restore();
@@ -210,6 +269,6 @@
   }
 
   window.DraftViewerSheet = Object.freeze({
-    cleanParts, cleanChoices, isEmpty, layout, draw, picture, cameraOf, areaOf, MY_LOGO, CORNERS,
+    cleanParts, cleanChoices, cleanLook, lookOf, isEmpty, layout, draw, picture, cameraOf, areaOf, MY_LOGO, CORNERS,
   });
 })();

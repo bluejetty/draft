@@ -1197,7 +1197,10 @@
         if (!img) return;
         const s = Math.min(box.w / img.naturalWidth, box.h / img.naturalHeight);
         const w = img.naturalWidth * s, h = img.naturalHeight * s;
-        ctx.drawImage(img, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h);
+        const x = box.x + (box.w - w) / 2, y = box.y + (box.h - h) / 2;
+        // BLUEPRINT INVERTED: on a white square (sheet-styles.js logoCard).
+        if (SS && SS.logoCard) SS.logoCard(rawCtx(ctx), sheetStyle, x, y, w, h, box.w / Math.max(0.01, boxIn(item).w));
+        ctx.drawImage(img, x, y, w, h);
       };
       // The default mark: the one this drawing's construction sheets wear,
       // else the office's first uploaded logo, else ROUGH DRAFTER.
