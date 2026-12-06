@@ -102,7 +102,8 @@
     let best = Infinity, bestFace = null;
     for (const f of faces || []) {
       const pts = f.pts;
-      if (!pts || pts.length < 3) continue;
+      // A see-through MASK (SCENE's skirt round the ground) is never hit.
+      if (!pts || pts.length < 3 || f.mask) continue;
       // Newell normal: right for any flat polygon, convex or not.
       let nx = 0, ny = 0, nz = 0;
       for (let i = 0; i < pts.length; i += 1) {

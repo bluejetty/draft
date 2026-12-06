@@ -254,23 +254,43 @@
   }
 
   function applyView() {
-    const plane = cutPlane();
+    let plane = cutPlane();
+    // SCENE's PLAN cut stops at the grass: the house stands in the ground,
+    // so a cut lower down would open a gap between the grass and the cut
+    // walls. Down there it looks into the basement from grade.
+    const grassAt = sceneGrade();
+    if (plane && grassAt != null && plane.axis === 'y' && plane.keepBelow && plane.value < grassAt + 0.02) plane = { ...plane, value: grassAt + 0.02 };
     const off = state.holoOff;
     let list = state.faces.filter(f => (!f.group || !state.hidden.has(f.group)) && !(f.hologram && off.has(f.hologram)));
-    if (plane) list = list.map(f => clipFace(f, plane)).filter(Boolean);
     // SCENE (backdrop.js, jb 6 Dec 2026: "for the one with the trees and
     // grass can we not show anything under the 'site' surface"): the house
-    // stands in the ground, so the dirt and all below grade are left out.
-    const buried = sceneGrade();
+    // stands in the ground. The dirt is not drawn; a see-through skirt round
+    // the ground's edge hides what is below grade from outside (house-mesh.js
+    // sceneRim), and the grass hides the rest from above. What is down in
+    // the house's hole and its WINDOW WELLS is seen (jb, 6 Dec 2026: "the
+    // window well has the green in it should show the hole with the
+    // gravel"; the basement read as grass when the floors were cut off).
+    // The holes cut by hand keep their dirt sides.
+    const buried = grassAt;
     state.sceneOn = buried != null;
+    let rim = [];
+    if (buried != null && state.dirt && !state.hidden.has('ground')) {
+      let lo = state.dirt.bottom;
+      list.forEach(f => f.pts.forEach(q => { if (q.y < lo) lo = q.y; }));
+      rim = window.DraftMirrorView.mirrorFaces(window.DraftHouseMesh.sceneRim(state.dirt, lo - 1), mirrorCentre(), 1, state.mirror.z);
+    }
+    if (plane) list = list.map(f => clipFace(f, plane)).filter(Boolean);
     // EXPORT still writes the whole house as cut, below grade too: SCENE is
     // only how it is shown.
     state.exportable = list;
-    if (buried != null) list = list.filter(f => f.kind !== 'dirt').map(f => clipFace(f, { axis: 'y', value: buried, keepBelow: false })).filter(Boolean);
+    if (buried != null) {
+      list = list.filter(f => f.kind !== 'dirt' || f.hole);
+      list.push(...(plane ? rim.map(f => clipFace(f, plane)).filter(Boolean) : rim));
+    }
     // The dirt under the grass is a solid: its cut face is brown and
     // hatched, not the poché of a wall (house-mesh.js dirtCaps). It is cut
     // unmirrored and mirrored after (mirror-view.js).
-    if (plane && buried == null && state.dirt && !state.hidden.has('ground')) {
+    if (plane && (buried == null || plane.axis !== 'y') && state.dirt && !state.hidden.has('ground')) {
       const M = window.DraftMirrorView, c = mirrorCentre(), sz = state.mirror.z;
       list.push(...M.mirrorFaces(window.DraftHouseMesh.dirtCaps(state.dirt, M.unmirrorPlane(plane, c, 1, sz)), c, 1, sz));
     }
