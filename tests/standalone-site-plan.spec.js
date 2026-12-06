@@ -78,8 +78,11 @@ async function dismissLotCard(page) {
 }
 const doorState = page => page.locator('#page-row [data-page]').evaluateAll(chips => Object.fromEntries(
   chips.map(chip => [chip.dataset.page, chip.hasAttribute('data-site-locked')])));
-const levelRows = page => page.locator('#levels-panel [data-level-row]')
-  .evaluateAll(rows => rows.map(row => row.dataset.levelRow));
+// THE LEVELS OFFERED, read off the rail's plan seats now the LEVELS text list
+// is gone (jb, 6 Dec 2026): one entry per level with a card.
+const levelRows = page => page.locator('#view-rail .seat[data-seat]')
+  .evaluateAll(seats => [...new Set(seats.map(seat => seat.dataset.seat)
+    .filter(id => /^\d+:/.test(id)).map(id => id.split(':')[0]))]);
 const panelHasText = (page, re) => page.locator('#levels-panel').locator(`text=${re}`).count();
 
 test('the tile stands left of DETACHED GARAGE, half a card high, with CLASSIC DRAFTING under the tiles', async ({ page }) => {
@@ -133,7 +136,7 @@ test('CLASSIC DRAFTING drops the board, builds nothing, keeps every level, lands
   await expect(page.locator('#bone')).not.toHaveAttribute('data-ready', '');
   await h.openModelRail(page);
   expect((await levelRows(page)).length, 'every level is offered').toBeGreaterThan(1);
-  expect(await panelHasText(page, /Elevations/), 'elevations too').toBeGreaterThan(0);
+  await expect(page.locator('#view-rail .seat[data-seat="E1"]'), 'elevations too').toHaveCount(1);
   const d = await saved(page);
   expect(d.standalone, 'the mark is the file\'s').toBe('classic');
   expect(d.buildType ?? null, 'nothing was ordered').toBeNull();
@@ -178,6 +181,8 @@ test('a standalone file offers SITE PLAN and no other level, elevation, section 
   await expect(page.locator('#levels-panel [data-add-level]'), 'no + ADD').toHaveCount(0);
   await expect(page.locator('#levels-panel [data-add-cut]'), 'no + CUT').toHaveCount(0);
   await expect(page.locator('#levels-panel [data-view-row]'), 'no elevation or section rows').toHaveCount(0);
+  // AND NO BONEYARD: the LEVELS line is all the pane holds under the card.
+  await expect(page.locator('#levels-panel [data-boneyard]'), 'no BONEYARD on a site plan').toHaveCount(0);
   expect(await panelHasText(page, /Elevations|Sections/), 'nor their headings').toBe(0);
   // THE VIEW RAIL SEATS ONE CARD, the site plan's.
   await expect(page.locator('#view-rail .seat')).toHaveCount(1);
@@ -240,7 +245,7 @@ test('ordering a house off the board gives the levels back', async ({ page }) =>
   await expect(page.locator('#page-row [data-page="project"]')).not.toHaveAttribute('aria-disabled', 'true');
   await h.openModelRail(page);
   expect((await levelRows(page)).length, 'every level is listed again').toBeGreaterThan(1);
-  expect(await panelHasText(page, /Elevations/)).toBeGreaterThan(0);
+  await expect(page.locator('#view-rail .seat[data-seat="E1"]')).toHaveCount(1);
 });
 
 test('LAYOUT deals the SITE PLAN alone and + ADD VIEWPORT offers nothing else', async ({ page }) => {

@@ -171,8 +171,9 @@ test('shut is shut; one press seats the whole chart, every seat reachable',
     await page.waitForTimeout(200);
     await expect(page.locator('#right-rail')).not.toHaveAttribute('data-collapsed', '');
     // Fourteen views and the DETAILS LIBRARY seat after them (22 Nov 2026),
-    // and the CEILING PLAN under ROOF PLAN (29 Nov 2026).
-    await expect(page.locator('.seat')).toHaveCount(16);
+    // and the CEILING PLAN under ROOF PLAN (29 Nov 2026), and an ELECTRIC
+    // card for each of the three levels that have one (6 Dec 2026).
+    await expect(page.locator('.seat')).toHaveCount(19);
 
     // TWO COLUMNS AND NO MORE (Movie, 15 Sep: "only the one with 2 columns").
     // Asked as the seats' own geometry -- how many share a row -- because a
@@ -628,7 +629,7 @@ test('the file row stands on an empty origin, over a blank sheet', async ({ page
   // AND IT IS THE SAME BLANK THE NEW BUTTON GIVES. Pressing NEW on a sheet
   // that is already blank changes nothing a drafter can see, which is what
   // "one answer to what an empty drawing is" looks like from outside.
-  const levels = () => page.locator('.lv-card').count();
+  const levels = () => page.locator('#view-rail .seat').count();
   const before = await levels();
   expect(before, 'a blank sheet still has its levels').toBeGreaterThan(0);
   await page.locator('#file-new').click();
@@ -667,7 +668,7 @@ test('LEVELS / LAYERS holds the previews first and the levels under them', async
   await page.waitForTimeout(150);
   await expect(page.locator('#right-rail')).toHaveAttribute('data-collapsed', '');
   await expect(page.locator('.seat').first()).not.toBeVisible();
-  await expect(page.locator('.lv-card .lv-name').first()).not.toBeVisible();
+  await expect(page.locator('#levels-panel [data-add-level]')).not.toBeVisible();
   await levelsTab.click();
   await page.waitForTimeout(150);
   await expect(page.locator('#view-rail')).toBeVisible();

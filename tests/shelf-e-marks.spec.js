@@ -36,7 +36,7 @@ test('on the shelf no E mark is drawn; the record keeps its four, and a floor dr
   await page.waitForTimeout(300);
   await expect.poll(async () => (await drawn(page)).length, 'none drawn on the shelf').toBe(0);
   expect(ids(await record(page)), 'the record stands').toEqual(['E1', 'E2', 'E3', 'E4']);
-  await page.locator('[data-level-row="3"]').click();
+  await h.pickModelLevel(page, 3);
   await page.waitForTimeout(300);
   await expect.poll(async () => ids(await drawn(page)), 'back on the floor').toEqual(['E1', 'E2', 'E3', 'E4']);
 });

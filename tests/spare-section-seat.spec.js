@@ -21,8 +21,12 @@ const timberhouse = (names) => {
 
 test.use({ viewport: { width: 1280, height: 720 } });
 
+// THE SEATS LESS THE ELECTRIC AND STAIR CARDS, which sit between the
+// sections and DETAILS since 6 Dec 2026: the spare still comes straight after
+// the last section.
 const seatOrder = page => page.evaluate(() =>
-  [...document.querySelectorAll('#view-rail .seat')].map(s => s.dataset.seat));
+  [...document.querySelectorAll('#view-rail .seat')].map(s => s.dataset.seat)
+    .filter(id => !/:e-power$|^stair:/.test(id)));
 
 test('with every section cut, one spare + CUT seat waits before DETAILS', async ({ page }) => {
   await h.openEditor(page, { drawing: timberhouse(['S1', 'S2', 'S3', 'S4']),

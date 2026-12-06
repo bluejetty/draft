@@ -134,6 +134,8 @@ test('three pages: this view, the whole plan, and the views rail', async ({ page
         // The empty CEILING PLAN (29 Nov 2026) shows only the top floor's
         // walls and stays off the views page.
         if (seat.dataset.seat === '6:all') return false;
+        // ELECTRIC and STAIR cards are ways in, not presentation views.
+        if (/:e-power$|^stair:/.test(seat.dataset.seat || '')) return false;
         const c = seat.firstChild;
         const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
         for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return true;
@@ -211,6 +213,7 @@ test('a thirteenth view opens a fourth page, marked like the rest', async ({ pag
     const rail = document.getElementById('view-rail');
     const isInked = seat => {
       if (seat.dataset.seat === '6:all') return false;   // the empty CEILING PLAN
+      if (/:e-power$|^stair:/.test(seat.dataset.seat || '')) return false;   // ways in, not views
       const c = seat.firstChild;
       const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
       for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return true;

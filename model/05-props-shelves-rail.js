@@ -408,6 +408,53 @@
     return true;
   };
 
+  // DELETE A SECTION -- what the × beside a section's row did before the
+  // text list went (jb, 6 Dec 2026). Asked first, as it always was.
+  const deleteCut = cut => {
+    if (!cut) return false;
+    if (!window.confirm(`Delete section "${cut.name || cut.id}"?`)) return false;
+    drawing.cuts = cuts().filter(c => c.id !== cut.id);
+    // A drafter looking AT the section being deleted has to be moved off
+    // it, or the page keeps painting a cut the drawing no longer has.
+    if (params.get('view') === CUT_VIEW + cut.id) {
+      params.delete('view');
+      syncUrl();
+    }
+    markDirty();
+    buildChrome();
+    paint();
+    return true;
+  };
+
+  // WHAT THE LEVELS LINE'S DELETE WOULD DELETE: the stored section on
+  // screen, else the level stood on -- or nothing. An elevation is the
+  // house's own cut, the CEILING plan returns with its ROOF, a shelf is
+  // closed with its own ×, and a standalone SITE PLAN is its one level.
+  const deleteHereTarget = () => {
+    if (!drawing || boneyardActive) return null;
+    const asked = params.get('view');
+    if (typeof asked === 'string' && asked.startsWith(CUT_VIEW)) {
+      const cut = cuts().find(c => CUT_VIEW + c.id === asked) || null;
+      return cut ? { cut, label: cut.name || cut.id } : null;
+    }
+    if (drawing.standalone === 'site' || drawing.standalone === 'details') return null;
+    const id = Number(activeLevelId());
+    if (id === window.DraftLayerViews.CEILING_LEVEL_ID) return null;
+    const level = (drawing.levels || []).find(l => Number(l.id) === id);
+    if (!level || (drawing.levels || []).length <= 1) return null;
+    return { levelId: id, label: levelLabel(level.id, level.name) };
+  };
+  const paintDeleteHere = () => {
+    const button = levelsPanel && levelsPanel.querySelector('[data-delete-here]');
+    if (!button) return;
+    const target = deleteHereTarget();
+    button.hidden = !target;
+    button.textContent = target ? `× ${target.label}` : '';
+    button.title = target
+      ? (target.cut ? `Delete section ${target.label}` : `Delete level ${target.label} and everything drawn on it`)
+      : '';
+  };
+
   // WHICH ROW IS LIT, in one place. buildLevelsPanel draws the rows and this
   // lights them, so the rule lives once -- the level lookup having had four
   // homes (#325) is the reason that matters here rather than being tidy.
@@ -457,6 +504,7 @@
       card.toggleAttribute('data-active',
         !boneyardActive && Number(card.dataset.level) === activeId);
     });
+    paintDeleteHere();
   };
 
   const buildLevelsPanel = () => {
@@ -497,232 +545,39 @@
     add.addEventListener('click', addLevel);
     head.append(title, datum, ...(standalone ? [] : [add]));
     levelsPanel.append(head);
-
-    // ── THE SHEET SET'S ORDER HERE TOO (Movie, 13 Oct) ──────────────────────
+    // ── ONE DELETE, FOR WHAT IS ON SCREEN (jb, 6 Dec 2026) ──────────────────
     //
-    // "and for the lower down area of level/layers in text, also put it in
-    // that same order staring with SITE PLAN, than ELEVATIONS, than ROOF, 2nd
-    // fl, Main Fl, Foundation, SECTIONS". The levels were already in that
-    // order among themselves; what was out of place was the ELEVATIONS group,
-    // which sat after every level card. So the card builder is lifted out of
-    // its loop and called in two passes with the elevations between them --
-    // the panel and the rail now read the same way down, which is the whole
-    // point of asking for one order.
-    const levelCard = level => {
-      const card = document.createElement('div');
-      card.className = 'lv-card';
-      card.dataset.level = String(level.id);
-      if (Number(level.id) === activeId) card.toggleAttribute('data-active', true);
-
-      const bar = document.createElement('div');
-      bar.className = 'lv-bar';
-      bar.style.background = level.color || 'var(--rule)';
-
-      const body = document.createElement('div');
-      body.className = 'lv-body';
-
-      const name = document.createElement('button');
-      name.type = 'button';
-      name.className = 'lv-name';
-      // `data-level-row`, and it stays that way now that the chrome bar's
-      // select is gone: these rows are THE way to change level, and a name
-      // that once collided with the select is the name every spec drives.
-      name.dataset.levelRow = String(level.id);
-      // THE NUMBERED NAME, derived rather than stored -- level-assembly.js's
-      // levelLabel. The record keeps whatever it was saved with, so a file is
-      // byte-identical either side of this and every lookup by stored name
-      // goes on working; only what the drafter READS changes.
-      const label = levelLabel(level.id, level.name);
-      name.textContent = label;
-      name.title = `Switch to ${label}`;
-      name.addEventListener('click', () => goToLevel(level.id));
-      // ── A HALF FLOOR SAYS WHERE ITS PICTURE IS (Movie, 14 Oct) ──────────
-      //
-      // The preview rail above no longer seats a card for it -- its drawing
-      // is on its full floor's card, lighter -- and a level present in this
-      // list with no card up there reads as something missing rather than
-      // something folded. So the row says so, and the name is still the
-      // press that goes to the level: "i may want to allow the user to click
-      // on that 'floor level' and then go into that level to edit the floor
-      // or whatever they need to edit on that level".
-      const LP = window.DraftLayoutPlan;
-      let rides = null;
-      if (LP && LP.ridesOnFullFloor(drawing, level.id)) {
-        const full = LP.fullFloorOver(level.id);
-        const fullName = levelLabel(full,
-          (levels.find(other => Number(other.id) === full) || {}).name);
-        card.dataset.ridesOn = String(full);
-        name.title = `Switch to ${label} — drawn on ${fullName}'s preview`;
-        rides = document.createElement('div');
-        rides.className = 'lv-rides';
-        rides.textContent = `drawn on ${fullName}`;
-      }
-
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'lv-del';
-      del.dataset.deleteLevel = String(level.id);
-      del.textContent = '×';
-      del.title = `Delete ${label}`;
-      del.addEventListener('click', event => {
-        event.stopPropagation();
-        deleteLevel(level.id);
-      });
-
-      const headRow = document.createElement('div');
-      headRow.className = 'lv-card-head';
-      // THE CEILING PLAN COMES WITH THE ROOF (jb, 29 Nov 2026) and the file
-      // reader puts it back under any ROOF that lacks one, so a × here
-      // would delete a level that returns on the next open.
-      if (Number(level.id) === LV.CEILING_LEVEL_ID) headRow.append(name);
-      else headRow.append(name, del);
-      body.append(headRow);
-      if (rides) body.append(rides);
-
-      const views = LV.layerViewsForLevelId(level.id);
-      if (views.length) {
-        const stack = document.createElement('div');
-        stack.className = 'lv-layers';
-        views.forEach(view => {
-          const row = document.createElement('button');
-          row.type = 'button';
-          row.className = 'lv-layer';
-          row.dataset.layer = `${level.id}:${view.id}`;
-          row.textContent = view.label || view.id;
-          row.addEventListener('click', () => {
-            if (Number(level.id) !== activeId) goToLevel(level.id);
-            goToView(view.id);
-          });
-          stack.append(row);
-        });
-        body.append(stack);
-      }
-
-      card.append(bar, body);
-      levelsPanel.append(card);
-    };
-
-    // ── ELEVATIONS ──────────────────────────────────────────────────────────
-    // Real, and the same four the rail seats: autoElevationCuts is the one
-    // home for that derivation, so the panel and the seats cannot disagree
-    // about which elevations exist or what they are called.
-    const section = (label, extra) => {
-      const wrap = document.createElement('div');
-      wrap.className = 'lv-head';
-      wrap.style.marginTop = '8px';
-      const t = document.createElement('div');
-      t.className = 'lv-head-title';
-      t.textContent = label;
-      wrap.append(t);
-      if (extra) wrap.append(extra);
-      levelsPanel.append(wrap);
-      return wrap;
-    };
-    const rowButton = (text, title, onClick, active) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'lv-layer';
-      b.textContent = text;
-      b.title = title;
-      if (active) b.toggleAttribute('data-active', true);
-      if (onClick) b.addEventListener('click', onClick);
-      else b.disabled = true;
-      levelsPanel.append(b);
-      return b;
-    };
-
-    // SITE FIRST, THEN THE ELEVATIONS, THEN EVERYTHING ELSE. Asked by level
-    // id rather than by name or by position, the way the rail seats it: a
-    // drafter who renames SITE still gets his order, and a drawing without one
-    // simply starts at the elevations.
-    levels.filter(level => Number(level.id) === SITE_LEVEL_ID).forEach(levelCard);
-    if (standalone === 'site') return;
-
-    section('Elevations');
-    const viewNow = params.get('view');
-    autoElevationCuts().forEach(cut => {
-      rowButton(`${cut.id} · ${elevationName(cut.id)}`,
-        `${cut.id} — the ${elevationName(cut.id)} elevation; tap to bring it center`,
-        () => goToView(CUT_VIEW + cut.id),
-        viewNow === CUT_VIEW + cut.id).dataset.viewRow = CUT_VIEW + cut.id;
+    // "we can take out all these text menu items (but leave boneyard)". The
+    // text list under the picture cards carried the only × for a level and
+    // for a section, and jb said those stay ("should keep these hey"). So
+    // they move up here, to the LEVELS line beside + ADD, as ONE button that
+    // names what it will delete: the level or section the drafter is
+    // standing on. It is hidden where there is nothing it may delete -- an
+    // elevation (the house cuts those), the CEILING plan (it comes back with
+    // the ROOF), the BONEYARD, and a standalone SITE PLAN.
+    const delHere = document.createElement('button');
+    delHere.type = 'button';
+    delHere.className = 'lv-add lv-del-here';
+    delHere.dataset.deleteHere = '';
+    delHere.hidden = true;
+    delHere.addEventListener('click', event => {
+      event.stopPropagation();
+      const target = deleteHereTarget();
+      if (!target) return;
+      if (target.cut) deleteCut(target.cut);
+      else deleteLevel(target.levelId);
     });
+    head.append(delHere);
+    // A STANDALONE SITE PLAN LISTS SITE AND NOTHING ELSE: its one card is on
+    // the rail above, and it has no boneyard.
+    if (standalone === 'site') { markActiveLayer(); return; }
 
-    // AND THE REST IN THE STACK'S OWN ORDER -- ROOF, the floors top down,
-    // FOUNDATION -- which is already the order he asked for.
-    levels.filter(level => Number(level.id) !== SITE_LEVEL_ID).forEach(levelCard);
-
-    // ── SECTIONS ────────────────────────────────────────────────────────────
-    const stored = cuts();
-    // + CUT, AND NOT A KEY. The old page's hint is "Press [C] to cut a view",
-    // and `cut: 'C'` is in DEFAULT_KEYBINDINGS to this day -- but this page
-    // binds no tool letters at all, and a cut a drafter can only reach from a
-    // keyboard is no cut on the iPad at the counter. The button is the
-    // affordance; the letter can follow it whenever the keypad does.
-    //
-    // It sits in the SECTIONS head beside its own list, where + ADD sits for
-    // levels and + SHELF for the boneyard -- the place a drafter already looks
-    // to make one more of the thing under it.
-    const cutBtn = document.createElement('button');
-    cutBtn.type = 'button';
-    cutBtn.className = 'lv-add';
-    cutBtn.dataset.addCut = '';
-    cutBtn.textContent = '+ CUT';
-    cutBtn.title = 'Cut a section — press the two ends of the line, then the '
-      + 'side you want to look from';
-    cutBtn.addEventListener('click', event => { event.stopPropagation(); armCut(); });
-    section('Sections', cutBtn);
-    if (!stored.length) {
-      // THIS NAMED THE GESTURE -- "No sections yet. Press + CUT, then the two
-      // ends of the line and the side to look from" -- on the reasoning that
-      // an empty state is the one text a drafter reads when nothing else is on
-      // screen. Movie, 25 Sep, reading it in the panel: "there is a line with
-      // a lone sentence in the LEVELS / LAYERS tab" ... "just say 'NO
-      // SECTIONS'".
-      //
-      // THE GESTURE IS ALREADY ON THE BUTTON BESIDE IT. + CUT carries the
-      // whole instruction in its own title, four lines above, so the sentence
-      // was the same help written twice -- and the second copy was the one
-      // wrapping to three lines inside a panel that is already taking the
-      // drawing's width.
-      const none = document.createElement('div');
-      none.className = 'lv-empty';
-      none.dataset.noSections = '';
-      none.textContent = 'NO SECTIONS';
-      levelsPanel.append(none);
-    }
-    stored.forEach(cut => {
-      const row = document.createElement('div');
-      row.className = 'lv-card-head';
-      const b = rowButton(cut.name || cut.id,
-        `${cut.name || cut.id} — tap to bring this section center`,
-        () => goToView(CUT_VIEW + cut.id),
-        viewNow === CUT_VIEW + cut.id);
-      b.dataset.viewRow = CUT_VIEW + cut.id;
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'lv-del';
-      del.dataset.deleteCut = String(cut.id);
-      del.textContent = '×';
-      del.title = `Delete ${cut.name || cut.id}`;
-      del.addEventListener('click', event => {
-        event.stopPropagation();
-        if (!window.confirm(`Delete section "${cut.name || cut.id}"?`)) return;
-        drawing.cuts = cuts().filter(c => c.id !== cut.id);
-        // A drafter looking AT the section being deleted has to be moved off
-        // it, or the page keeps painting a cut the drawing no longer has.
-        if (params.get('view') === CUT_VIEW + cut.id) {
-          params.delete('view');
-          syncUrl();
-        }
-        markDirty();
-        buildChrome();
-        paint();
-      });
-      b.style.flex = '1';
-      levelsPanel.removeChild(b);
-      row.append(b, del);
-      levelsPanel.append(row);
-    });
+    // THE TEXT LIST IS GONE (jb, 6 Dec 2026): SITE, the elevations, ROOF,
+    // CEILING, every level with its layer rows, and SECTIONS with + CUT. The
+    // picture cards above seat all of it -- ELECTRIC and each STAIR got cards
+    // of their own the same day, and a half floor is pressed through the
+    // +1.5 / +0.5 tag on the floor card that draws it. What a row did that
+    // no card did (× a level, × a section) is the delete button above.
 
     // ── THE BONEYARD ────────────────────────────────────────────────────────
     // THIS READ "LISTED, NOT EDITED, and that is a ruling rather than an
@@ -736,13 +591,10 @@
     // Movie ruled it back on, 14 Sep: "yes boneyard should be working so i can
     // copy and paste stuff in there that won't show on the plan".
     //
-    // PINNED LAST, and that is a rule rather than an accident of order: a
-    // basement added beneath the foundation lands ABOVE this card, because
-    // the boneyard is not a storey. Built after the level loop for exactly
-    // that reason, and acceptance 7 asserts it by POSITION -- a row that
-    // sorts last in the markup but paints halfway up is still wrong.
+    // ONE BONEYARD TITLE (jb, 6 Dec 2026: "take out the first BONEYARD title
+    // leave the 2nd title"): the section head that sat over the card is gone;
+    // the card's own BONEYARD with + SHELF stays.
     const shelfList = shelves();
-    section('Boneyard');
     const bone = document.createElement('div');
     bone.className = 'lv-card';
     bone.dataset.boneyard = '';
@@ -1554,8 +1406,8 @@
     const levels = drawing?.levels || [];
     const byId = id => levels.find(level => Number(level.id) === id) || null;
     const seats = [];
-    const planSeat = (level, viewId, label, fold = null) => {
-      if (level) seats.push({ kind: 'plan', levelId: Number(level.id), viewId, label, fold });
+    const planSeat = (level, viewId, label, fold = null, foldLevelId = null) => {
+      if (level) seats.push({ kind: 'plan', levelId: Number(level.id), viewId, label, fold, foldLevelId });
     };
     // ── AND THE ORDER IS THE SHEET SET'S (Movie, 13 Oct) ────────────────────
     //
@@ -1638,14 +1490,22 @@
       // only when there is something of the half floor to see, because a
       // tag for an empty level is a question a drafter cannot answer.
       const half = LP ? LP.halfLevelUnder(level.id) : null;
+      //
+      // AND NOW WHENEVER THE HALF FLOOR EXISTS, drawn on or not, because the
+      // tag is the way ONTO it (jb, 6 Dec 2026). The LEVELS text list, whose
+      // 1.5 row was the only press that went there, is gone; a press on the
+      // +1.5 tag goes to that level, and an empty half floor has to be
+      // reachable to be drawn on at all.
       const carries = half != null && levels
         .some(other => Number(other.id) === half)
-        && (LP.planWalls(drawing, half).length > 0
-          || LP.hasFloorLayout(drawing, half));
+        // ONLY WHEN IT IS FOLDED HERE. A half floor that keeps cards of its
+        // own (no full floor drawn over it) is pressed there.
+        && LP.ridesOnFullFloor(drawing, half);
       const LA = window.DraftLevelAssembly;
       const fold = carries ? (LA.STOREY_NUMBER[half] || String(half)) : null;
-      planSeat(level, 'plan', `${seatName} PLAN (WALLS)`, fold);
-      planSeat(level, 'floor', `${seatName} LAYOUT (FLOOR)`, fold);
+      const foldId = carries ? Number(half) : null;
+      planSeat(level, 'plan', `${seatName} PLAN (WALLS)`, fold, foldId);
+      planSeat(level, 'floor', `${seatName} LAYOUT (FLOOR)`, fold, foldId);
     });
     // SECTIONS FILL ACROSS, with two chairs standing ready before anything is
     // cut (:7215). Padded to a minimum of two, not to an even number: the
@@ -1662,6 +1522,33 @@
     for (let n = 0; n < Math.max(2, stored.length + 1); n += 1) {
       seats.push({ kind: 'cut', name: `S${n + 1}` });
     }
+    // ── ELECTRIC, ONE CARD A FLOOR (jb, 6 Dec 2026) ────────────────────────
+    //
+    // The LEVELS text list carried an ELECTRIC row under every floor and the
+    // foundation, and it was the only way onto the electric plan. That list
+    // went the same day ("right we will make these in layout viewports can
+    // you add one for now"), so each level that has the view gets a card --
+    // after the sections, which is where the order written above this
+    // function always said row 6 goes. Top down, as the plans are. A half
+    // floor folded into its storey's card takes no electric card either.
+    levels.forEach(level => {
+      if (folded(level)) return;
+      if (!LV.layerViewsForLevelId(level.id).some(view => view.id === 'e-power')) return;
+      planSeat(level, 'e-power', `${levelLabel(level.id, level.name)} ELECTRIC`);
+    });
+    // ── A CARD FOR EACH STAIR (jb, 6 Dec 2026: "add one for each set of
+    // stairs please") ─────────────────────────────────────────────────────
+    // The STAIR row opened a level's STAIR view on its last stair placed;
+    // a card per stair opens that stair's section and plan. Plan stairs
+    // only -- the workspace's own rule (workspaceStair).
+    levels.forEach(level => {
+      const here = (drawing?.stairs || []).filter(st => st && Number(st.levelId) === Number(level.id)
+        && (st.view || 'plan') === 'plan');
+      if (!here.length || !LV.layerViewsForLevelId(level.id).some(view => view.id === 'stair')) return;
+      const name = levelLabel(level.id, level.name);
+      here.forEach((stair, n) => seats.push({ kind: 'stair', levelId: Number(level.id), stairId: stair.id,
+        label: here.length > 1 ? `${name} STAIR ${n + 1}` : `${name} STAIR` }));
+    });
     // AND THE DETAILS LIBRARY, after the sections (jb, 22 Nov 2026: "could
     // we make a 'viewport' window after the section cuts for the DETAIL
     // LIBRARY"). Its picture and its press are model/22's.
@@ -1752,6 +1639,31 @@
         press: () => { if (typeof pressDetailsSeat === 'function') pressDetailsSeat(); },
       };
     }
+    if (entry.kind === 'stair') {
+      const onIt = !cutForViewId(params.get('view'))
+        && Number(activeLevelId()) === entry.levelId && activeViewId() === 'stair'
+        && String(workspaceStair()?.id) === String(entry.stairId);
+      return {
+        cut: null,
+        stair: entry,
+        key: `stair:${entry.levelId}:${entry.stairId}`,
+        seatId: `stair:${entry.stairId}`,
+        label: entry.label,
+        title: `${entry.label} — tap to open this stair's section and plan`,
+        active: onIt,
+        press: () => {
+          const stair = (drawing?.stairs || []).find(st => String(st.id) === String(entry.stairId));
+          if (!stair) return;
+          if (Number(activeLevelId()) !== entry.levelId) goToLevel(entry.levelId);
+          goToView('stair');
+          // goToView lets a held stair go; this press holds this one.
+          workspaceStairId = stair.id;
+          stairPane = 'split';
+          markActiveLayer();
+          paint();
+        },
+      };
+    }
     if (entry.kind === 'cut') {
       const base = seatFor(entry.name);
       return { ...base,
@@ -1793,6 +1705,7 @@
       seatId: `${entry.levelId}:${entry.viewId || 'all'}`,
       label: entry.label,
       fold: entry.fold || null,
+      foldLevelId: entry.foldLevelId ?? null,
       title: entry.fold
         ? `${entry.label} — with the ${entry.fold} floor drawn lighter; tap to bring this plan center`
         : `${entry.label} — tap to bring this plan center`,
@@ -1878,6 +1791,21 @@
       fold.hidden = !spec.fold;
       fold.textContent = spec.fold ? `+${spec.fold}` : '';
       if (spec.fold) seat.dataset.seatFold = spec.fold; else delete seat.dataset.seatFold;
+      // THE TAG IS A PRESS ONTO THE HALF FLOOR (jb, 6 Dec 2026), lit while
+      // the drafter is on it. A span in a button, like BG, so it stops the
+      // seat's own press.
+      const half = spec.foldLevelId;
+      fold.title = spec.fold ? `Go to the ${spec.fold} floor to draw on it` : '';
+      if (half != null) fold.dataset.foldLevel = String(half); else delete fold.dataset.foldLevel;
+      fold.toggleAttribute('data-active', half != null && !boneyardActive
+        && Number(activeLevelId()) === Number(half));
+      fold.onclick = half == null ? null : event => {
+        event.stopPropagation();
+        if (Number(activeLevelId()) !== Number(half)) goToLevel(Number(half));
+        const view = spec.plan && spec.plan.viewId;
+        if (view) goToView(view);
+        paint();
+      };
       seat.classList.toggle('active', spec.active);
       seat.onclick = spec.press;
       const bg = seat.querySelector('.seat-bg');
@@ -2134,6 +2062,31 @@
       paintPlanThumb(screen, spec.plan.levelId, spec.plan.viewId);
       return;
     }
+    // A STAIR'S SEAT draws its carpenter's section, the painter OBJ / PROP's
+    // small stair views use.
+    if (spec.stair) {
+      const c = screen.getContext('2d');
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, screen.width, screen.height);
+      const stair = (drawing?.stairs || []).find(st => String(st.id) === String(spec.stair.stairId));
+      const S = window.DraftStairSection;
+      if (!stair || !S) return;
+      c.save();
+      c.setTransform(2, 0, 0, 2, 0, 0);
+      c.fillText = () => {};
+      c.strokeText = () => {};
+      try {
+        S.drawWorkspace(c, screen.width / 2, screen.height / 2, stair,
+          { ...stairWorkspaceEnv('section'), compact: true });
+      } catch (error) {
+        console.warn('Stair seat paint failed:', error);
+      } finally {
+        delete c.fillText;
+        delete c.strokeText;
+        c.restore();
+      }
+      return;
+    }
     // THE DETAILS LIBRARY'S SEAT draws its first details (model/22).
     if (spec.details) {
       if (typeof paintDetailsSeat === 'function') paintDetailsSeat(screen);
@@ -2350,6 +2303,10 @@
     // The DETAILS LIBRARY seat is not a view of this house, so it stays off
     // the presentation's views page.
     if (seat.disabled || 'seatCut' in seat.dataset || 'seatDetails' in seat.dataset) return false;
+    // NOR THE ELECTRIC AND STAIR CARDS (jb, 6 Dec 2026). They came onto the
+    // rail as a way IN when the LEVELS text list went, not as views asked
+    // for on the presentation, so the printout stays what it was.
+    if (/:e-power$|^stair:/.test(seat.dataset.seat || '')) return false;
     if (seat.dataset.seat === '6:all' && !ceilingHoldsSomething()) return false;
     const screen = seat.firstChild;
     if (!screen || !screen.width) return false;

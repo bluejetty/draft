@@ -313,11 +313,10 @@ test('NEW past the guard is the five-level blank, read in through the format',
 
     const fresh = await page.evaluate(() => {
       const text = document.getElementById('readout').textContent;
-      const cards = [...document.querySelectorAll('.lv-card[data-level]')]
-        .map(card => ({
-          id: Number(card.dataset.level),
-          label: card.querySelector('.lv-name').textContent,
-        }));
+      // The levels as the page labels them (the LEVELS text list that
+      // printed these went, jb 6 Dec 2026).
+      const cards = (drawing.levels || [])
+        .map(level => ({ id: Number(level.id), label: levelLabel(level.id, level.name) }));
       return { text, cards };
     });
     expect(fresh.text, 'a new drawing has nothing in it').toContain('walls 0/0');

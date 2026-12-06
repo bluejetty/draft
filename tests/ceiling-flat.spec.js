@@ -103,9 +103,11 @@ test('MODEL: CEILING sits between ROOF and 2ND FL, has no delete, and shows the 
   expect(ids.indexOf(6)).toBe(ids.indexOf(7) + 1);
   expect(ids.indexOf(5)).toBe(ids.indexOf(6) + 1);
   await h.openRails(p);
-  await expect(p.locator('[data-level-row="6"]')).toHaveText(/CEILING/);
-  await expect(p.locator('[data-delete-level="6"]')).toHaveCount(0);
-  await p.locator('[data-level-row="6"]').click();
+  // ITS CARD ON THE RAIL (the LEVELS text list went, jb 6 Dec 2026), and no
+  // delete for it: it comes back with the ROOF.
+  await expect(p.locator('#view-rail .seat[data-seat="6:all"]')).toContainText(/CEILING/);
+  await p.locator('#view-rail .seat[data-seat="6:all"]').click();
+  await expect(p.locator('[data-delete-here]')).toBeHidden();
   // The fit frames the 2nd floor's walls rather than the world origin.
   const fitted = await p.evaluate(() => allPoints().length);
   expect(fitted).toBeGreaterThan(0);

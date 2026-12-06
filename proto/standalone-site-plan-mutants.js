@@ -44,9 +44,12 @@ const MUTANTS = [
     with: "    return;",
     test: 'CLASSIC DRAFTING drops the board' },
   { file: 'model/05-props-shelves-rail.js',
-    name: 'a classic sheet offers every level: the panel reads the site mark alone',
-    find: "    if (standalone === 'site') return;",
-    with: "    if (standalone) return;",
+    // THE RAIL'S CARDS ARE THE LEVELS ON OFFER since the LEVELS text list
+    // went (jb, 6 Dec 2026), so the rail is where a classic sheet must not
+    // be cut down to SITE.
+    name: 'a classic sheet offers every level: the rail reads the site mark alone',
+    find: "    if (drawing?.standalone === 'site') return seats;",
+    with: "    if (drawing?.standalone) return seats;",
     test: 'CLASSIC DRAFTING drops the board' },
   { file: 'model/04-levels-notes-bars.js',
     name: 'the press writes the mark on the file',
@@ -85,8 +88,8 @@ const MUTANTS = [
     test: 'gives the levels back' },
   { file: 'model/05-props-shelves-rail.js',
     name: 'the LEVELS panel stops at SITE on a standalone file',
-    find: "    if (standalone === 'site') return;",
-    with: "    if (standalone === 'never') return;",
+    find: "    if (standalone === 'site') { markActiveLayer(); return; }",
+    with: "    if (standalone === 'never') { markActiveLayer(); return; }",
     test: 'offers SITE PLAN and no other' },
   { file: 'model/05-props-shelves-rail.js',
     name: 'the view rail seats the site plan alone',

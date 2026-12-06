@@ -42,97 +42,85 @@ async function openPanel(page, query = '') {
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
 }
 
-test('a card per level, and the layer rows are the module\'s not a copy', async ({ page }) => {
-  await openPanel(page);
+// THE TEXT LIST IS GONE (jb, 6 Dec 2026: "we can take out all these text menu
+// items (but leave boneyard) but take out the first BONEYARD title leave the
+// 2nd title"). The pane is the picture cards, a LEVELS line (+ ADD, DATUM and
+// a delete for what is on screen), then the BONEYARD card and its shelves.
+const seatLabels = page => page.locator('#view-rail .seat .seat-label').allTextContents();
+const seatIds = page => page.locator('#view-rail .seat').evaluateAll(els => els.map(e => e.dataset.seat));
 
-  // ASSERTED AGAINST drawing.levels AND THE MODULE, never against a list
-  // written out here. A hardcoded expectation would pass just as well on a
-  // panel holding its own copy of the level table -- which is how that lookup
-  // came to have four homes (#325), and what this panel must not become.
-  // SCOPED TO `[data-level]`, because the panel now holds a card that is NOT
-  // a level: the BONEYARD, which is storage outside the stack. This check's
-  // claim is "a card per LEVEL" and the selector says so now, rather than
-  // meaning it only while nothing else happened to be a .lv-card.
-  const names = await page.locator('.lv-card[data-level] .lv-name').allTextContents();
-  // THE LABEL IS DERIVED, so this asks the module what each level should read
-  // rather than the record what it is called. Movie, 19 Sep: "lets name them
-  // 0.5 MAIN FL / 1 MAIN FL / 1.5 2ND FL / 2 2ND FL". A card reads '1 MAIN FL'
-  // while the record goes on holding 'MAIN FL' -- deliberately, so no file
-  // changes and no lookup by stored name breaks.
-  const labels = await page.evaluate(levels => levels
-    .map(l => window.DraftLevelAssembly.levelLabel(l.id, l.name)), READ_LEVELS);
-  expect(names).toEqual(labels);
-  // AND THE TWO ARE ACTUALLY DIFFERENT on this fixture, so the check above is
-  // comparing a derivation against a panel rather than a record against
-  // itself. Without this it would pass just as well on a page that had never
-  // heard of levelLabel.
-  expect(labels, 'the fixture has no level whose label differs from its name')
-    .not.toEqual(HOUSE.levels.map(l => l.name));
-
-  // ROOF AND SITE HAVE NO LAYER VIEWS and must therefore show no rows. This
-  // is the same fact that gives each of them a whole rail row rather than a
-  // PLAN/LAYOUT pair, so a panel that invented rows for them would be
-  // disagreeing with the rail it edits.
-  const rows = await page.evaluate(() => {
-    const out = {};
-    document.querySelectorAll('.lv-card[data-level]').forEach(card => {
-      out[card.querySelector('.lv-name').textContent] =
-        [...card.querySelectorAll('.lv-layer')].map(r => r.textContent);
-    });
-    return out;
-  });
-  // KEYED BY THE LABEL THE CARD SHOWS, since that is what the map above was
-  // built from -- and the label is derived, so it is asked for here the same
-  // way the panel asks for it.
-  const fromModule = await page.evaluate(ids => {
-    const LV = window.DraftLayerViews;
-    const LA = window.DraftLevelAssembly;
-    const out = {};
-    ids.forEach(([id, name]) => {
-      out[LA.levelLabel(id, name)] = LV.layerViewsForLevelId(id).map(v => v.label || v.id);
-    });
-    return out;
-  }, READ_LEVELS.map(l => [l.id, l.name]));
-  expect(rows).toEqual(fromModule);
-  expect(rows.SITE, 'SITE has no layer views and must show no rows').toEqual([]);
-  expect(rows.ROOF, 'ROOF has no layer views and must show no rows').toEqual([]);
-});
-
-test('THE AGREEMENT: a layer row moves the level, the view, the readout and the panel together',
+test('the text list is gone: no level, layer, elevation or section rows, one BONEYARD title',
   async ({ page }) => {
     await openPanel(page);
+    for (const sel of ['[data-level-row]', '[data-layer]', '[data-view-row]', '[data-delete-level]',
+      '[data-delete-cut]', '[data-add-cut]', '[data-no-sections]', '.lv-card[data-level]']) {
+      await expect(page.locator(`#levels-panel ${sel}`), `${sel} is still in the pane`).toHaveCount(0);
+    }
+    // ONE BONEYARD TITLE: the card's own, with + SHELF beside it.
+    const titles = await page.locator('#levels-panel .lv-head-title').allTextContents();
+    expect(titles.filter(t => /boneyard/i.test(t)), 'the first BONEYARD title is still there')
+      .toHaveLength(1);
+    await expect(page.locator('#levels-panel [data-boneyard] [data-add-shelf]')).toHaveCount(1);
+    // AND WHAT STAYED (jb: "should keep these hey"): + ADD and DATUM.
+    await expect(page.locator('#levels-panel [data-add-level]')).toBeVisible();
+    await expect(page.locator('#levels-panel .lv-datum')).toHaveText("DATUM 0'");
+  });
 
-    // A ROW ON A LEVEL THE DRAFTER IS NOT STANDING ON. The bug this catches
-    // needed both halves -- a level change AND a view change -- because
-    // goToLevel rebuilt the panel before goToView had set the view, so the
-    // panel lit that level's DEFAULT while everything else showed the view
-    // actually asked for. Clicking a row on the active level would have
-    // passed throughout.
-    const target = await page.evaluate(() => {
-      const card = [...document.querySelectorAll('.lv-card')]
-        .find(c => !c.hasAttribute('data-active') && c.querySelector('.lv-layer'));
-      return card.querySelector('.lv-layer:last-child').dataset.layer;
-    });
-    const [levelId, viewId] = target.split(':');
-    await page.locator(`[data-layer="${target}"]`).click();
+test('the rail seats what the rows used to offer: ELECTRIC per level, a card per stair',
+  async ({ page }) => {
+    await openPanel(page);
+    const ids = await seatIds(page);
+    // EVERY LEVEL WITH AN ELECTRIC VIEW HAS ITS CARD, asked of the module.
+    const wanted = await page.evaluate(() => (drawing.levels || [])
+      .filter(l => window.DraftLayerViews.layerViewsForLevelId(l.id).some(v => v.id === 'e-power'))
+      .filter(l => !window.DraftLayoutPlan.ridesOnFullFloor(drawing, l.id))
+      .map(l => `${l.id}:e-power`));
+    expect(wanted.length, 'the fixture has no level with an electric plan').toBeGreaterThan(1);
+    for (const id of wanted) expect(ids, `${id} has no card`).toContain(id);
+    // AFTER THE SECTIONS, where the rail's order always put row 6.
+    const lastSection = Math.max(...ids.map((id, i) => (/^S\d+$/.test(id) ? i : -1)));
+    expect(ids.indexOf(wanted[0])).toBeGreaterThan(lastSection);
+    // ONE CARD PER PLAN STAIR.
+    const stairs = await page.evaluate(() => (drawing.stairs || [])
+      .filter(st => (st.view || 'plan') === 'plan').map(st => `stair:${st.id}`));
+    expect(stairs.length, 'the fixture has no stair').toBeGreaterThan(0);
+    expect(ids.filter(id => id.startsWith('stair:')).sort()).toEqual(stairs.slice().sort());
+
+    // AN ELECTRIC CARD OPENS THE ELECTRIC PLAN.
+    await page.locator(`#view-rail .seat[data-seat="${wanted[0]}"]`).click();
     await page.waitForTimeout(250);
+    expect(await h.modelLevelId(page)).toBe(wanted[0].split(':')[0]);
+    expect(await h.modelViewId(page)).toBe('e-power');
+    await expect(page.locator(`#view-rail .seat[data-seat="${wanted[0]}"]`)).toHaveClass(/active/);
 
-    // FOUR READINGS, ONE ANSWER. The two SELECTs §7 deleted were two of them;
-    // the readout is what a drafter reads instead, so it takes their place
-    // rather than the check losing half its subject.
+    // AND A STAIR CARD OPENS THAT STAIR'S SECTION AND PLAN.
+    const stairId = stairs[0].split(':')[1];
+    const stairLevel = await page.evaluate(id => String(drawing.stairs.find(st => String(st.id) === id).levelId), stairId);
+    await page.locator(`#view-rail .seat[data-seat="${stairs[0]}"]`).click();
+    await page.waitForTimeout(250);
+    expect(await h.modelLevelId(page)).toBe(stairLevel);
+    expect(await h.modelViewId(page)).toBe('stair');
+    await expect(page.locator('#plan')).toHaveAttribute('data-stair-pane', 'split');
+    await expect(page.locator(`#view-rail .seat[data-seat="${stairs[0]}"]`)).toHaveClass(/active/);
+  });
+
+test('THE AGREEMENT: a card on another level moves the level, the view, the readout and the rail together',
+  async ({ page }) => {
+    await openPanel(page);
+    // A CARD ON A LEVEL THE DRAFTER IS NOT STANDING ON, and not its default
+    // view: goToLevel rebuilt the panel before goToView set the view once, so
+    // the lit mark went to the default while the page showed the view asked.
+    const standing = await h.modelLevelId(page);
+    const target = (await seatIds(page)).find(id => /^\d+:floor$/.test(id) && !id.startsWith(`${standing}:`));
+    const [levelId, viewId] = target.split(':');
+    await page.locator(`#view-rail .seat[data-seat="${target}"]`).click();
+    await page.waitForTimeout(250);
     expect(new URL(page.url()).searchParams.get('level')).toBe(levelId);
     expect(new URL(page.url()).searchParams.get('view')).toBe(viewId);
     expect(await h.modelLevelId(page)).toBe(levelId);
     expect(await h.modelViewId(page)).toBe(viewId);
-    expect(await page.locator('.lv-layer[data-active]')
-      .evaluateAll(els => els.map(e => e.dataset.layer)),
-    'the panel lit a different row than the page is showing').toEqual([target]);
-    // And exactly one card is marked, on the level actually being shown.
-    const activeLevel = HOUSE.levels.find(l => String(l.id) === levelId);
-    const activeLabel = await page.evaluate(l =>
-      window.DraftLevelAssembly.levelLabel(l.id, l.name), activeLevel);
-    expect(await page.locator('.lv-card[data-active] .lv-name').allTextContents())
-      .toEqual([activeLabel]);
+    expect(await page.locator('#view-rail .seat.active').evaluateAll(els => els.map(e => e.dataset.seat)),
+      'the rail lit a different card than the page is showing').toEqual([target]);
   });
 
 test('every chrome hook is still exactly one control', async ({ page }) => {
@@ -157,71 +145,47 @@ test('every chrome hook is still exactly one control', async ({ page }) => {
   }
 });
 
-test('the panel is in the right-edge group, and collapsing hides the whole rail',
+
+test('the pane is in the right-edge group, and collapsing hides the whole rail',
   async ({ page }) => {
     await openPanel(page);
     await expect(page.locator('#levels-panel')).toBeVisible();
     await expect(page.locator('.lv-datum')).toBeVisible();
-
-    // COLLAPSED IS NOTHING NOW (Movie, 16 Sep: shown the long panel and the
-    // shortened one side by side, "delete the 2nd shorter version"). §7c's
-    // worry -- a shut rail loses the level switch, because §7 deleted the
-    // chrome bar's level select -- is answered by the tab instead of by a
-    // strip of chips: one press on LEVELS / LAYERS brings back the full
-    // panel, the same one press the chips cost.
     await page.locator('#right-tab').click();
     await page.waitForTimeout(200);
     await expect(page.locator('#right-rail')).toHaveAttribute('data-collapsed', '');
     await expect(page.locator('.lv-datum')).not.toBeVisible();
-    await expect(page.locator('[data-level-row]').first(),
-      'the shorter version is deleted, not shown shut').not.toBeVisible();
-
-    // Reachable, not merely present: one press opens the LONG panel -- every
-    // level's own name, its layers, the editing furniture -- and the switch
-    // works from it.
+    await expect(page.locator('#view-rail .seat').first()).not.toBeVisible();
     await page.locator('#right-tab').click();
     await page.waitForTimeout(200);
     await expect(page.locator('#right-rail')).not.toHaveAttribute('data-collapsed', '');
     await expect(page.locator('.lv-datum')).toBeVisible();
-    await expect(page.locator('.lv-layer').first()).toBeVisible();
-    const target = await page.evaluate(() => [...document.querySelectorAll('.lv-card')]
-      .find(c => !c.hasAttribute('data-active')).dataset.level);
-    await page.locator(`[data-level-row="${target}"]`).click();
+    const standing = await h.modelLevelId(page);
+    const target = (await seatIds(page)).find(id => /^\d+:plan$/.test(id) && !id.startsWith(`${standing}:`));
+    await h.pickModelLevel(page, target.split(':')[0]);
     await page.waitForTimeout(250);
-    expect(await h.modelLevelId(page)).toBe(target);
+    expect(await h.modelLevelId(page)).toBe(target.split(':')[0]);
   });
 
-test('+ ADD appends a real level, and the panel grows by one card', async ({ page }) => {
+test('+ ADD appends a real level, and the rail grows by its three cards', async ({ page }) => {
   await openPanel(page);
-  const before = await page.locator('.lv-card').count();
-
-  // The old page asks for a name and an elevation; both prompts are answered
-  // here so the test drives the same path a drafter does rather than calling
-  // an internal.
+  const before = await seatLabels(page);
   await page.evaluate(() => {
     window.prompt = q => (/Level name/.test(q) ? 'ATTIC' : '20');
   });
   await page.locator('[data-add-level]').click();
-  await page.waitForTimeout(250);
-
-  expect(await page.locator('.lv-card').count()).toBe(before + 1);
-  const names = await page.locator('.lv-card .lv-name').allTextContents();
-  expect(names, 'the new level must be named from the prompt').toContain('ATTIC');
-
-  // ABOVE THE TOP FLOOR AND BELOW ROOF — the old page's stacking rule, and the
-  // reason the seating chart puts it where it does. Appending at the end would
-  // read as correct on a count and be wrong on the rail.
-  // BY LABEL, because the cards read the derived name now -- 2ND FL's card
-  // says '2 2ND FL'. Found by prefix rather than typed, so the day the scheme
-  // changes again this moves with it instead of going quietly green on an
-  // indexOf that returns -1 for both sides and compares -1 to -1.
-  const at = word => names.findIndex(n => n.endsWith(word));
-  expect(at('2ND FL'), 'the fixture still has a 2ND FL card to stack under')
-    .toBeGreaterThanOrEqual(0);
-  expect(names.indexOf('ATTIC')).toBeLessThan(at('2ND FL'));
-  expect(names.indexOf('ATTIC')).toBeGreaterThan(at('ROOF'));
-
-  // It is an EDIT, so the page says so before anything is written.
+  await page.waitForTimeout(400);
+  const after = await seatLabels(page);
+  expect(after.length).toBe(before.length + 3);
+  expect(after).toContain('ATTIC PLAN (WALLS)');
+  expect(after).toContain('ATTIC ELECTRIC');
+  // ABOVE THE TOP FLOOR AND BELOW ROOF -- the old page's stacking rule.
+  const at = word => after.findIndex(n => n.endsWith(word));
+  expect(after.indexOf('ATTIC PLAN (WALLS)')).toBeLessThan(at('2ND FL PLAN (WALLS)'));
+  expect(after.indexOf('ATTIC PLAN (WALLS)')).toBeGreaterThan(at('ROOF PLAN'));
+  // AND NO STOREY NUMBER: a level a drafter adds himself sits at no storey
+  // anybody chose, while the storeys beside it keep theirs.
+  expect(after).toContain('1 MAIN FL PLAN (WALLS)');
   await expect(page.locator('[data-model-save]')).toHaveText(/unsaved/i);
 });
 
@@ -239,11 +203,9 @@ test('delete cascades: nothing is left pointing at the level that is gone',
     // So: take the level's id, delete it, save, and require that NO item in
     // ANY level-owned collection still carries that id. Written over the whole
     // list, so it covers a collection the moment a fixture has one.
-    const victim = await page.evaluate(() => {
-      const card = [...document.querySelectorAll('.lv-card')]
-        .find(c => c.querySelector('.lv-layer'));
-      return card.dataset.level;
-    });
+    // THE FIRST LEVEL WITH A PLAN CARD, as the rail seats them.
+    const victim = await page.evaluate(() => [...document.querySelectorAll('#view-rail .seat[data-seat]')]
+      .map(seat => seat.dataset.seat).find(id => /^\d+:plan$/.test(id)).split(':')[0]);
     const before = await h.savedDrawing(page);
     const owned = ['lines', 'walls', 'floors', 'shapes', 'roofs', 'outlines',
       'surfaceOpenings', 'dimensions', 'columns', 'beams', 'fenestrations',
@@ -259,7 +221,8 @@ test('delete cascades: nothing is left pointing at the level that is gone',
       .toBeGreaterThan(2);
 
     await page.evaluate(() => { window.confirm = () => true; });
-    await page.locator(`[data-delete-level="${victim}"]`).click();
+    await h.pickModelLevel(page, victim);
+    await page.locator('[data-delete-here]').click();
     await page.waitForTimeout(300);
     await page.locator('[data-model-save]').click();
     await expect(page.locator('[data-model-save]')).toHaveText(/saved/i, { timeout: 6000 });
@@ -272,22 +235,35 @@ test('delete cascades: nothing is left pointing at the level that is gone',
       .not.toContain(String(victim));
   });
 
+
+test('the delete names what is on screen, and is not offered where nothing may go',
+  async ({ page }) => {
+    await openPanel(page);
+    const del = page.locator('[data-delete-here]');
+    await h.pickModelLevel(page, 3);
+    await expect(del).toHaveText('× 1 MAIN FL');
+    // AN ELEVATION IS THE HOUSE'S OWN CUT.
+    await h.pickModelCut(page, 'E1');
+    await expect(del).toBeHidden();
+    // THE CEILING PLAN COMES BACK WITH ITS ROOF.
+    await h.pickModelLevel(page, 6);
+    await expect(del).toBeHidden();
+    // THE BONEYARD's shelves close with their own ×.
+    await page.locator('[data-boneyard]').click();
+    await expect(del).toBeHidden();
+  });
+
 test('deleting the level you are STANDING on moves you to a real one',
   async ({ page }) => {
-    // The path the fallback does NOT cover: `?level=` naming the level being
-    // deleted. Left alone it would point at a level that no longer exists, and
-    // the page would warn and quietly show a different one than the URL claims.
     await openPanel(page);
     const standing = await h.modelLevelId(page);
     await page.goto(page.url().replace(/([?&])level=\d+/, '$1') + `&level=${standing}`);
     await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
-
     await page.evaluate(() => { window.confirm = () => true; });
-    await page.locator(`[data-delete-level="${standing}"]`).click();
+    await page.locator('[data-delete-here]').click();
     await page.waitForTimeout(300);
-
-    const ids = await page.locator('.lv-card').evaluateAll(els => els.map(e => e.dataset.level));
-    expect(ids, 'the deleted level is still in the panel').not.toContain(standing);
+    const ids = await page.evaluate(() => drawing.levels.map(l => String(l.id)));
+    expect(ids, 'the deleted level is still in the drawing').not.toContain(standing);
     const now = new URL(page.url()).searchParams.get('level');
     if (now !== null) {
       expect(ids, 'the URL still names the level that was just deleted').toContain(now);
@@ -297,85 +273,27 @@ test('deleting the level you are STANDING on moves you to a real one',
 
 test('a cancelled confirm deletes nothing', async ({ page }) => {
   await openPanel(page);
-  const before = await page.locator('.lv-card').count();
+  const before = await seatLabels(page);
   await page.evaluate(() => { window.confirm = () => false; });
-  await page.locator('[data-delete-level]').first().click();
+  await page.locator('[data-delete-here]').click();
   await page.waitForTimeout(200);
-  expect(await page.locator('.lv-card').count()).toBe(before);
+  expect(await seatLabels(page)).toEqual(before);
   await expect(page.locator('[data-model-save]'),
     'a cancelled delete marked the drawing dirty').not.toHaveText(/unsaved/i);
 });
 
-test('ELEVATIONS are the module\'s four, and pressing one enters that view',
-  async ({ page }) => {
-    await openPanel(page);
-    // FROM autoElevationCuts, the one home for that derivation, so the panel
-    // cannot name a different set of elevations than the rail seats.
-    const fromPage = await page.evaluate(() => [...document.querySelectorAll('.lv-layer')]
-      .map(b => b.textContent).filter(t => /^E\d · /.test(t)));
-    expect(fromPage).toHaveLength(4);
-    expect(fromPage.map(t => t.split(' · ')[0])).toEqual(['E1', 'E2', 'E3', 'E4']);
-
-    await page.locator('.lv-layer', { hasText: /^E3 · / }).click();
-    await page.waitForTimeout(250);
-    expect(new URL(page.url()).searchParams.get('view')).toBe('cut:E3');
-    // The seat for the same elevation lights too: one piece of state.
-    await expect(page.locator('.seat.active')).toHaveCount(1);
-  });
-
-test('and the panel reads in the sheet set\'s order, like the rail above it',
-  async ({ page }) => {
-    // Movie, 13 Oct: "for the lower down area of level/layers in text, also
-    // put it in that same order staring with SITE PLAN, than ELEVATIONS, than
-    // ROOF, 2nd fl, Main Fl, Foundation, SECTIONS".
-    //
-    // THE LEVELS WERE ALREADY IN THAT ORDER among themselves; what was out of
-    // place was the ELEVATIONS group, which sat after every level card. So
-    // this reads the panel's own children top to bottom — which is what a
-    // drafter does — rather than checking the group exists somewhere in it.
-    await openPanel(page);
-    const order = await page.evaluate(() => [...document.querySelectorAll('#levels-panel > *')]
-      .map(el => (el.classList.contains('lv-card') && el.dataset.level
-        ? `LEVEL ${el.querySelector('.lv-name').textContent}`
-        : (el.classList.contains('lv-head') ? `HEAD ${el.querySelector('.lv-head-title').textContent}` : null)))
-      .filter(Boolean));
-    const site = order.indexOf('LEVEL SITE');
-    const elevations = order.indexOf('HEAD Elevations');
-    const roof = order.indexOf('LEVEL ROOF');
-    const sections = order.indexOf('HEAD Sections');
-    expect(site, `SITE is in the panel: ${order.join(' | ')}`).toBeGreaterThanOrEqual(0);
-    expect(elevations, 'the elevations come after SITE').toBeGreaterThan(site);
-    expect(roof, 'and ROOF after the elevations').toBeGreaterThan(elevations);
-    // AND THE FLOORS KEEP THEIR OWN ORDER BEHIND ROOF, top down to the
-    // foundation, with the sections last of the three groups.
-    const foundation = order.indexOf('LEVEL FOUNDATION');
-    expect(foundation, 'FOUNDATION is the last level card').toBeGreaterThan(roof);
-    expect(sections, 'SECTIONS after every level').toBeGreaterThan(foundation);
-  });
-
-test('SECTIONS tells the truth about a page with no cut tool', async ({ page }) => {
+test('the C key cuts nothing on its own', async ({ page }) => {
   await openPanel(page);
-
-  // THE OLD PAGE SAYS "Press [C] to cut a view". THIS PAGE HAS NO [C].
-  // Carrying that hint across would tell a drafter to press a key that does
-  // nothing — the same seam the build bar is built on. So the empty state
-  // says what is true here, and this asserts BOTH halves: the claim is not
-  // made, and the key really does nothing.
-  const empty = page.locator('[data-no-sections]');
-  await expect(empty).toBeVisible();
-  await expect(empty).not.toContainText('[C]');
-
+  // THIS PAGE BINDS NO [C]: + CUT is the empty section card.
   const before = await h.savedDrawing(page);
   await page.locator('body').press('c');
   await page.waitForTimeout(200);
   await expect(page.locator('[data-model-save]'),
-    'pressing C changed the drawing — this page claims no cut tool').not.toHaveText(/unsaved/i);
+    'pressing C changed the drawing').not.toHaveText(/unsaved/i);
   expect((await h.savedDrawing(page)).cuts || []).toEqual(before.cuts || []);
 });
 
-test('a stored section gets a row and a delete that works', async ({ page }) => {
-  // `cuts` is LAYOUT's to author, so the fixture writes one directly rather
-  // than pretending this page can cut.
+test('a stored section is deleted from the LEVELS line while standing in it', async ({ page }) => {
   await h.openModel(page, { webgl: false });
   await page.evaluate(async ({ bucket, saved }) => {
     saved.cuts = [{ id: 'S1', name: 'S1', elev: 0, levelId: null,
@@ -385,111 +303,45 @@ test('a stored section gets a row and a delete that works', async ({ page }) => 
   }, { bucket: BUCKET, saved: HOUSE });
   await page.goto('/MODEL.html?mode=night&right=1');
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await expect(h.sectionSeats(page)).toHaveCount(1);
 
-  await expect(page.locator('[data-no-sections]')).toHaveCount(0);
-  await expect(page.locator('[data-delete-cut="S1"]')).toBeVisible();
-
-  // LOOK AT IT FIRST. Deleting a section the drafter is not on exercises only
-  // half the code: the other half moves them off a cut the drawing no longer
-  // has, and without this the page goes on painting a deleted section. An
-  // earlier version of this test deleted without entering the view and passed
-  // with that branch mutated dead.
-  await page.locator('[data-delete-cut="S1"]').locator('xpath=preceding-sibling::button[1]').click()
-    .catch(async () => { await page.locator('.lv-layer', { hasText: /^S1$/ }).click(); });
+  // LOOK AT IT FIRST: deleting moves the drafter off a cut that is gone.
+  await h.pickModelCut(page, 'S1');
   await page.waitForTimeout(250);
-  expect(new URL(page.url()).searchParams.get('view'),
-    'the test did not actually enter the section view').toBe('cut:S1');
+  expect(new URL(page.url()).searchParams.get('view')).toBe('cut:S1');
+  await expect(page.locator('[data-delete-here]')).toHaveText('× S1');
 
   await page.evaluate(() => { window.confirm = () => true; });
-  await page.locator('[data-delete-cut="S1"]').click();
+  await page.locator('[data-delete-here]').click();
   await page.waitForTimeout(250);
-  await expect(page.locator('[data-no-sections]')).toBeVisible();
+  await expect(h.sectionSeats(page)).toHaveCount(0);
   await expect(page.locator('[data-model-save]')).toHaveText(/unsaved/i);
-  // AND THE DRAFTER IS NO LONGER LOOKING AT IT.
   expect(new URL(page.url()).searchParams.get('view'),
     'the page is still showing a section the drawing no longer has').not.toBe('cut:S1');
 });
 
-test('the BONEYARD is a workspace now, and the panel holds no 3D chair', async ({ page }) => {
+test('the BONEYARD is a workspace, and the pane holds no 3D chair', async ({ page }) => {
   await openPanel(page);
-
-  // THIS CHECK ENCODED A RULING THAT HAS BEEN REVERSED, and the reversal is
-  // the point rather than a loosening. It read:
-  //
-  //   expect(await page.locator('[data-add-shelf]').count(),
-  //     'a + SHELF button would create something this page cannot reach')
-  //     .toBe(0);
-  //
-  // on the grounds that "the level picker offers no negative pseudo-level, so
-  // a + SHELF would write a shelf into the file this page can never open".
-  // That was true and is no longer: activeLevelId() answers -shelfId, and a
-  // wall parked on a shelf survives the reload (c8654eb). Movie ruled the
-  // boneyard back on, 14 Sep.
-  //
-  // So the claim flips rather than relaxing: the button must EXIST, and the
-  // card must be reachable. A page that merely stopped asserting the absence
-  // would pass with dead text again.
   expect(await page.locator('[data-shelf]').count(),
-    'the fixture has one shelf and the panel must show it').toBe(1);
+    'the fixture has one shelf and the pane must show it').toBe(1);
   expect(await page.locator('[data-add-shelf]').count(),
-    'and + SHELF is a real control now').toBe(1);
-  await expect(page.locator('[data-boneyard]'),
-    'the card selects, rather than printing its shelves as dead text')
-    .toHaveCount(1);
-
-  // 3D: NOT EVEN A CHAIR ANY MORE (Movie, 16 Sep: "keep the longer version
-  // but remove 3D"). The disabled seat held a place for a view this file
-  // cannot draw; the LEVELS pane is all text now, so the place is not held.
+    'and + SHELF is a real control').toBe(1);
+  await expect(page.locator('[data-boneyard]')).toHaveCount(1);
   await expect(page.locator('[data-view3d]')).toHaveCount(0);
 });
 
 test('the cards read as storeys: 1 MAIN FL, 2 2ND FL, and no number on the rest',
   async ({ page }) => {
     // Movie, 19 Sep: "lets name them 0.5 MAIN FL / 1 MAIN FL / 1.5 2ND FL /
-    // 2 2ND FL --- this will actually make most sense" -- the number is where
-    // the level sits, the name is which floor it belongs to. And on what gets
-    // none: "(and foundation boneyard etc roof site". A number here means a
-    // floor to stand on, and those are not floors.
-    //
-    // THE CHECK ABOVE ONLY SAYS THE PANEL AND THE MODULE AGREE. Both could
-    // agree on the old names. This one says what the drafter actually reads,
-    // in Movie's own words, so the scheme cannot quietly revert to a panel
-    // that still matches its module.
+    // 2 2ND FL"; and none on "foundation boneyard etc roof site".
     await openPanel(page);
-    const cards = await page.evaluate(() => {
-      const out = {};
-      document.querySelectorAll('.lv-card[data-level]').forEach(card => {
-        out[card.dataset.level] = card.querySelector('.lv-name').textContent;
-      });
-      return out;
-    });
-
-    expect(cards[3], 'the main floor is storey 1').toBe('1 MAIN FL');
-    expect(cards[5], 'and the floor above it storey 2').toBe('2 2ND FL');
-    // UNNUMBERED, and named exactly as the record has them.
-    expect(cards[1], 'the foundation is not a storey').toBe('FOUNDATION');
-    expect(cards[7], 'nor is the roof').toBe('ROOF');
-    expect(cards[8], 'nor the site').toBe('SITE');
+    const labels = await seatLabels(page);
+    expect(labels).toContain('1 MAIN FL PLAN (WALLS)');
+    expect(labels).toContain('2 2ND FL PLAN (WALLS)');
+    expect(labels).toContain('FOUNDATION ELECTRIC');
+    expect(labels).toContain('ROOF PLAN');
+    expect(labels).toContain('SITE PLAN');
   });
-
-test('a level a drafter adds himself is not given a storey number', async ({ page }) => {
-  // _addLevel hands out ids from 9 up, outside the scheme entirely. Numbering
-  // one would seat it at a storey nobody chose -- and the numbering exists
-  // precisely because position matters.
-  await openPanel(page);
-  await page.evaluate(() => {
-    window.prompt = q => (/Level name/.test(q) ? 'ATTIC' : '20');
-  });
-  await page.locator('[data-add-level]').click();
-  await page.waitForTimeout(250);
-
-  const names = await page.locator('.lv-card .lv-name').allTextContents();
-  expect(names, 'the drafter-s own name, unnumbered').toContain('ATTIC');
-  // THE CONTROL: the numbered ones are on the same panel at the same time, so
-  // this is a difference between two kinds of level rather than a page that
-  // numbers nothing.
-  expect(names, 'while the storeys are still numbered beside it').toContain('1 MAIN FL');
-});
 
 test('the record keeps the name it was saved with, whatever the card reads',
   async ({ page }) => {

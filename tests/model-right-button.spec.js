@@ -250,7 +250,7 @@ test.describe('MODEL.html — the right mouse button', () => {
     // timing out on a control that does not exist, and forgetting the tab is
     // how it spent another three on one that was not open yet.
     await h.openModelRail(page);
-    await page.locator('[data-add-cut]').click();
+    await h.addCutSeat(page).click();
     await expect(page.locator('#strip-message')).toContainText(/cut/i);
     await leftAt(page, f, -9, 0);
 
@@ -266,11 +266,13 @@ test.describe('MODEL.html — the right mouse button', () => {
     // compared zero against zero and the mutation that lets a cut survive the
     // cancel passed clean. This line is the rail's own statement about itself
     // and goes the moment a section exists.
-    const none = page.locator('[data-no-sections]');
-    await expect(none, 'the fixture starts with no sections').toBeVisible();
+    // The LEVELS pane's NO SECTIONS line went with the text list (jb, 6 Dec
+    // 2026); the rail's section seats with a cut in them are the witness now.
+    const cut = h.sectionSeats(page);
+    await expect(cut, 'the fixture starts with no sections').toHaveCount(0);
     await leftAt(page, f, 9, 0);
     await leftAt(page, f, 9, 6);
     await page.waitForTimeout(150);
-    await expect(none, 'the abandoned cut did not finish itself').toBeVisible();
+    await expect(cut, 'the abandoned cut did not finish itself').toHaveCount(0);
   });
 });

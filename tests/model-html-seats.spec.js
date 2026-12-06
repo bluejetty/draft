@@ -165,6 +165,8 @@ test('the rail seats the chart the old page seats', async ({ page }) => {
     '1 MAIN FL PLAN (WALLS)', '1 MAIN FL LAYOUT (FLOOR)',
     'FOUNDATION', 'BASEMENT (WALLS)',
     'S1', 'S2',
+    // ELECTRIC, a card a level, after the sections (jb, 6 Dec 2026).
+    '2 2ND FL ELECTRIC', '1 MAIN FL ELECTRIC', 'FOUNDATION ELECTRIC',
     // AND THE DETAILS LIBRARY after the sections (jb, 22 Nov 2026).
     'DETAILS LIBRARY',
   ]);
@@ -241,8 +243,6 @@ test('pressing a seat brings that view center, and the picker follows it',
     // once -- the picker this used to read went with the chrome bar, and the
     // section's own row carries the lit mark instead.
     await h.openModelRail(page);
-    await expect(page.locator('[data-view-row="cut:S1"]'))
-      .toHaveAttribute('data-active', '');
     await expect(page.locator('.seat[data-seat="S1"]')).toHaveClass(/active/);
   });
 
@@ -484,10 +484,12 @@ test('ADD A LEVEL AND TWO SEATS APPEAR; DELETE IT AND THEY LEAVE', async ({ page
 
   // WITHOUT A RELOAD. The page is never navigated in this test.
   const added = await seatData(page);
-  expect(added.length, 'a new level must add exactly two seats')
-    .toBe(before.length + 2);
+  // THREE SINCE ELECTRIC GOT A CARD OF ITS OWN (jb, 6 Dec 2026).
+  expect(added.length, 'a new level must add exactly three seats')
+    .toBe(before.length + 3);
   expect(added.map(s => s.label)).toContain('ATTIC PLAN (WALLS)');
   expect(added.map(s => s.label)).toContain('ATTIC LAYOUT (FLOOR)');
+  expect(added.map(s => s.label)).toContain('ATTIC ELECTRIC');
 
   // AND THEY LAND IN THE RIGHT ROW, above the floor below them rather than at
   // the end: the chart is ordered by the building, not by insertion.
@@ -505,9 +507,11 @@ test('ADD A LEVEL AND TWO SEATS APPEAR; DELETE IT AND THEY LEAVE', async ({ page
 
   // DELETE IT AND THEY LEAVE, and nothing else moves.
   await page.evaluate(() => { window.confirm = () => true; });
-  const atticId = await page.evaluate(() => [...document.querySelectorAll('.lv-card')]
-    .find(c => c.querySelector('.lv-name').textContent === 'ATTIC').dataset.level);
-  await page.locator(`[data-delete-level="${atticId}"]`).click();
+  // Standing on it, the LEVELS line's delete names it.
+  const atticId = await page.evaluate(() => drawing.levels.find(l => l.name === 'ATTIC').id);
+  await h.pickModelLevel(page, atticId);
+  await expect(page.locator('[data-delete-here]')).toHaveText('× ATTIC');
+  await page.locator('[data-delete-here]').click();
   await settleRail(page);
 
   const after = await seatData(page);
