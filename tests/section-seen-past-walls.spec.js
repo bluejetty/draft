@@ -160,6 +160,6 @@ test('a cabinet end behind a wall seen end-on is hidden', async ({ page }) => {
   const side = { ...wall('side', P(-14.2, -7), P(-14.2, -10), 3, 'plan', 'stud_2x4'), refLine: 'left' };
   const behind = await seen([host, side]);
   expect(behind, 'the rest of the cabinet still shows').toBeTruthy();
-  const hi = Math.max(...behind.spans.flat()), openHi = Math.max(...open.spans.flat());
-  expect(openHi - hi, 'the 2" behind the wall are not drawn').toBeGreaterThan(0.1);
+  const across = f => f.spans.reduce((n, [lo, hi]) => n + hi - lo, 0);
+  expect((across(open) - across(behind)) * 12, 'the 2" behind the wall are not drawn').toBeCloseTo(2.25, 1);
 });
