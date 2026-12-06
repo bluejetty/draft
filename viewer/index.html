@@ -172,6 +172,8 @@
       #extfin .foot { display: flex; gap: 6px; }
       /* YOUR CHOICES: a customer's SAVE / EMAIL TO DRAFTER (ext-finish.js). */
       #extfin-mine { margin-top: 10px; }
+      #extfin-drawing { margin-top: 10px; }
+      #extfin-drawing button { width: 100%; margin: 0; padding: 11px 4px; font-size: 15px; }
       #extfin-mine .row { display: flex; gap: 6px; }
       #extfin-mine .row button { flex: 1; margin: 0; padding: 11px 4px; font-size: 15px; }
       #extfin-send label, #drafter-ask label { display: block; font-size: 13px; letter-spacing: 0.06em; margin: 6px 0 2px; opacity: 0.85; }
@@ -867,8 +869,14 @@
               <button type="button" id="extfin-send-back">BACK</button>
             </div>
           </div>
-          <p id="extfin-said" aria-live="polite"></p>
         </div>
+        <!-- SAVE TO DRAWING (jb, 6 Dec 2026): on the drafter's own house, the
+             picks become real finishes in the drawing (save-to-drawing.js). -->
+        <div id="extfin-drawing" hidden>
+          <button type="button" id="extfin-todrawing" class="lit" disabled
+            title="Put these finishes into the drawing itself, so the elevations, LAYOUT sheets and EXT. FINISH page follow them">SAVE TO DRAWING</button>
+        </div>
+        <p id="extfin-said" aria-live="polite"></p>
         <div class="foot">
           <button type="button" id="extfin-undo" disabled>UNDO</button>
           <button type="button" id="extfin-reset" disabled>RESET TO ORIGINAL</button>
@@ -1257,6 +1265,8 @@
     <script src="mirror-view.js"></script>
     <script src="viewer.js"></script>
     <script src="hologram-panel.js"></script>
+    <script src="../finish-list.js"></script>
+    <script src="save-to-drawing.js"></script>
     <script src="ext-finish.js"></script>
     <script src="walk.js"></script>
     <script src="spot-memory.js"></script>

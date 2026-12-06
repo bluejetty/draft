@@ -1114,11 +1114,12 @@
     const SPECIAL_STEP_FT = 0.25;
     function specialsOf(wall, floor) {
       if (wall.gableOf || !Array.isArray(wall.finishSpecials) || !Number.isFinite(floor)) return [];
-      return wall.finishSpecials.map(sp => {
+      return wall.finishSpecials.map((sp, i) => {
         const pts = (Array.isArray(sp && sp.pts) ? sp.pts : [])
           .map(q => ({ t: Number(q && q.s), y: floor + Number(q && q.h) }))
           .filter(q => Number.isFinite(q.t) && Number.isFinite(q.y));
-        return pts.length >= 3 && sp.finishId ? { id: sp.finishId, pts, color: sp.color || null, no: sp.finishNo || null } : null;
+        return pts.length >= 3 && sp.finishId ? { id: sp.finishId, pts, color: sp.color || null, no: sp.finishNo || null,
+          area: `s:${wall.id}:${sp.id ?? i}` } : null;
       }).filter(Boolean);
     }
     const insidePts = (pts, t, y) => {
@@ -1149,6 +1150,14 @@
         tex: { ax: { x: (wall.end.x - wall.start.x) / len, z: (wall.end.z - wall.start.z) / len }, ox: wall.start.x, oz: wall.start.z },
       };
     }
+    function wallRefOf(wall, side, floor, lines, top, ta, tb, end) {
+      if (!wall || !wall.start || !wall.end) return null;
+      const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+      if (!(len > 1e-6)) return null;
+      return { id: String(wall.id), side, floor, sill: lines.sill, plate: lines.plate, head: top, ta, tb,
+        ox: wall.start.x, oz: wall.start.z, ux: (wall.end.x - wall.start.x) / len, uz: (wall.end.z - wall.start.z) / len,
+        ...(end ? { end: true } : {}) };
+    }
     function finishSkin(wall, frame, bottom, top, paint, holes, floor, bodyFrom) {
       if (PRINT || !frame || !paint || !WT || !WT.finishById) return;
       const lines = paint.lines;
@@ -1160,11 +1169,19 @@
         if (!out) return;
         // A side with its own finish wears it over the whole face (lo is the
         // right of the stored line, hi the left).
-        const wall = WT.sideWall ? WT.sideWall(asBuilt, side === 'hi' ? 'left' : 'right') : asBuilt;
+        const sideName = side === 'hi' ? 'left' : 'right';
+        const wall = WT.sideWall ? WT.sideWall(asBuilt, sideName) : asBuilt;
         const bands = Array.isArray(wall.finishBands) ? wall.finishBands : [];
         const specials = specialsOf(wall, floor);
         const ta = E[side][0], tb = E[side][1];
         if (!(tb - ta > 0.05)) return;
+        // WHICH WALL AND WHICH OF ITS AREAS each skin face is (jb, 6 Dec
+        // 2026, SAVE TO DRAWING on the 3D EXT FINISH panel): the wall, the
+        // face's side, its heights and the line it runs along, and on each
+        // face the finish-list.js key of the area it wears (w: the wall, b:
+        // a band, s: a special, h: the heel band, f: a side's own finish).
+        const ref = wallRefOf(asBuilt, sideName, floor, lines, top, ta, tb);
+        const baseKey = WT.sideFinishOf && WT.sideFinishOf(asBuilt, sideName) ? `f:${asBuilt.id}:${sideName}` : `w:${asBuilt.id}`;
         const panelFrame = panelFrameOf(asBuilt, lines, top);
         // Is each end an OUTSIDE corner (this face runs past the other)?
         // A free end (wearFreeEnds) is an outside corner both ways: the
@@ -1195,16 +1212,17 @@
           .map(v => Math.round(v * 1e4) / 1e4))].sort((a, b) => a - b);
         const Y = clean(ys, bottom, top), T = clean(ts, ta, tb);
         const baseAt = (t, y) => {
-          if (heelOn && y >= lines.plate) return { id: heelId, color: wall.heelColor || null, no: wall.heelFinishNo || null };
+          if (heelOn && y >= lines.plate) return { id: heelId, color: wall.heelColor || null, no: wall.heelFinishNo || null, area: `h:${asBuilt.id}` };
           for (let i = bands.length - 1; i >= 0; i -= 1) {
             const band = bands[i];
             const r = WT.bandRange ? WT.bandRange(band, lines) : null;
             const sp = WT.bandSpan ? WT.bandSpan(band, ta, tb) : { lo: ta, hi: tb };
             if (r && sp && y >= r.lo && y < r.hi && t >= sp.lo && t < sp.hi) {
-              return { id: band.finishId, color: band.color || (band.finishNo ? null : wall.finishColor) || null, no: band.finishNo || null };
+              return { id: band.finishId, color: band.color || (band.finishNo ? null : wall.finishColor) || null, no: band.finishNo || null,
+                area: `b:${asBuilt.id}:${i}` };
             }
           }
-          return { id: wall.finish || WT.DEFAULT_FINISH_ID, color: wall.finishColor || null, no: wall.finishNo || null };
+          return { id: wall.finish || WT.DEFAULT_FINISH_ID, color: wall.finishColor || null, no: wall.finishNo || null, area: baseKey };
         };
         // The last shape laid wins, as the elevations paint them.
         const finishAt = (t, y) => {
@@ -1212,7 +1230,7 @@
             if (insidePts(specials[i].pts, t, y)) {
               const under = baseAt(t, y);
               return { id: specials[i].id, color: specials[i].color || null, no: specials[i].no, special: true,
-                thickIn: Number(WT.finishById(under.id).thicknessIn) || 0 };
+                thickIn: Number(WT.finishById(under.id).thicknessIn) || 0, area: specials[i].area };
             }
           }
           return baseAt(t, y);
@@ -1228,8 +1246,8 @@
             const f = finishAt((a + b) / 2, (y0 + y1) / 2);
             const last = runs[runs.length - 1];
             if (last && last.id === f.id && last.color === f.color && !!last.special === !!f.special
-              && last.thickIn === f.thickIn && (last.no || null) === (f.no || null)) last.b = b;
-            else runs.push({ a, b, id: f.id, color: f.color, no: f.no || null, special: !!f.special, thickIn: f.thickIn });
+              && last.thickIn === f.thickIn && (last.no || null) === (f.no || null) && last.area === f.area) last.b = b;
+            else runs.push({ a, b, id: f.id, color: f.color, no: f.no || null, special: !!f.special, thickIn: f.thickIn, area: f.area });
           }
           runs.forEach(run => {
             const th = run.special
@@ -1252,6 +1270,7 @@
               // ITS FINISH NUMBER (jb, 6 Dec 2026, finish-list.js), for the
               // 3D EXT FINISH panel's CHANGE FINISH n.
               if (run.no) faces[k].finishNo = run.no;
+              if (ref) { faces[k].wallRef = ref; faces[k].area = run.area; }
               const nn = normalOf(faces[k].pts);
               if (Math.abs(nn.y) > 0.7) continue;
               const alongN = Math.abs(nn.x * frame.n.x + nn.z * frame.n.z) > 0.7;
@@ -1288,7 +1307,15 @@
       const lines = paint.lines;
       const heelId = heelFinishOf(worn);
       const heelOn = !!heelId && top > lines.plate + 0.01;
-      const finishAt = y => (heelOn && y >= lines.plate ? { id: heelId, color: worn.heelColor || null, no: worn.heelFinishNo || null } : WT.finishAtFt(worn, y, lines));
+      const bandsOf = Array.isArray(worn.finishBands) ? worn.finishBands : [];
+      const baseKey = WT.sideFinishOf && WT.sideFinishOf(wall, pick[1]) ? `f:${wall.id}:${pick[1]}` : `w:${wall.id}`;
+      const finishAt = y => {
+        if (heelOn && y >= lines.plate) return { id: heelId, color: worn.heelColor || null, no: worn.heelFinishNo || null, area: `h:${wall.id}` };
+        const f = WT.finishAtFt(worn, y, lines);
+        const i = f.band ? bandsOf.indexOf(f.band) : -1;
+        return { id: f.id, color: f.color, no: f.no, area: i >= 0 ? `b:${wall.id}:${i}` : baseKey };
+      };
+      const ref = wallRefOf(wall, pick[1], null, lines, top, null, null, true);
       const ys = [bottom, top];
       if (heelOn) ys.push(lines.plate);
       (Array.isArray(worn.finishBands) ? worn.finishBands : []).forEach(band => {
@@ -1319,8 +1346,8 @@
           if (!(y1 - y0 > 1e-3)) continue;
           const f = finishAt((y0 + y1) / 2);
           const last = pieces[pieces.length - 1];
-          if (last && last.id === f.id && last.color === f.color && (last.no || null) === (f.no || null)) last.y1 = y1;
-          else pieces.push({ y0, y1, id: f.id, color: f.color, no: f.no || null });
+          if (last && last.id === f.id && last.color === f.color && (last.no || null) === (f.no || null) && last.area === f.area) last.y1 = y1;
+          else pieces.push({ y0, y1, id: f.id, color: f.color, no: f.no || null, area: f.area });
         }
         // Each piece a box its finish's thickness deep out from the end,
         // as wide as the wall body; the side skins run on over its sides.
@@ -1341,6 +1368,7 @@
             const f = faces[i];
             f.finish = pc.id;
             if (pc.no) f.finishNo = pc.no;
+            if (ref) { f.wallRef = ref; f.area = pc.area; }
             if (body.group != null) f.group = body.group;
             if (!textured(pc.id)) continue;
             const nn = normalOf(f.pts);
@@ -1898,6 +1926,8 @@
         return r && r.lo < plate - 0.5 && r.hi >= plate - 0.5 ? { ...band, toTop: true } : band;
       });
       const atPlate = WT.finishAtFt({ ...wall, finishBands: bands }, plate - 0.01, lines);
+      const atIdx = atPlate.band ? bands.indexOf(atPlate.band) : -1;
+      const atArea = atIdx >= 0 ? `b:${wall.id}:${atIdx}` : `w:${wall.id}`;
       const own = id => (id && WT.finishById(id).id === id ? id : null);
       const lowId = own(wall.heelFinish), highId = own(wall.gableFinish);
       // The pattern runs along the wall from the wall's own start, as its
@@ -1911,10 +1941,11 @@
         // so the gable keeps its rectangle as well as its triangle.
         away: best.off > 1,
         cut: base + Math.max(0, raise),
+        wallId: String(wall.id),
         low: { id: lowId || atPlate.id, colour: lowId ? finishColour(lowId, wall.heelColor || null) : finishColour(atPlate.id, atPlate.color),
-          no: (lowId ? wall.heelFinishNo : atPlate.no) || null },
+          no: (lowId ? wall.heelFinishNo : atPlate.no) || null, area: lowId ? `h:${wall.id}` : atArea, part: 'low' },
         high: { id: highId || atPlate.id, colour: highId ? finishColour(highId, wall.gableColor || null) : finishColour(atPlate.id, atPlate.color),
-          no: (highId ? wall.gableFinishNo : atPlate.no) || null },
+          no: (highId ? wall.gableFinishNo : atPlate.no) || null, area: highId ? `g:${wall.id}` : atArea, part: 'high' },
       };
     };
     // ── WHAT THE WALLS UNDER AN EAVE BOARD WEAR (jb, 2 Dec 2026) ─────────
@@ -4541,6 +4572,9 @@
               for (let k = n0; k < out.length; k += 1) {
                 out[k].wears = w.id;
                 if (w.no) out[k].finishNo = w.no;
+                // Its wall and area (SAVE TO DRAWING, ext-finish.js).
+                out[k].gableRef = { id: wear.wallId, part: w.part };
+                out[k].area = w.area;
                   const nn = normalOf(out[k].pts);
                 if (Math.abs(nn.x * inward.x + nn.z * inward.z) < 0.7) continue;
                 if (wear.panel) out[k].panelFrame = wear.panel;

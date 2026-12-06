@@ -1280,6 +1280,206 @@
     box.hidden = !lockedNow();
   }
 
+  // ── SAVE TO DRAWING (jb, 6 Dec 2026) ──────────────────────────────────
+  // jb: "i think i will probably use this method to change the EXT sometimes
+  // too"; on the plan, "ya lets try it". On the drafter's own house (never a
+  // customer's locked copy) the picks go into the drawing itself
+  // (save-to-drawing.js): opened from ROUGH-DRAFTER they go back to that tab
+  // as one UNDO step, opened from a file the .draft is saved again. The
+  // house is then built again from the drawing, so what shows is what was
+  // saved.
+  const drawingNow = () => {
+    const st = V().state;
+    return !st.lockedFile && st.saved && Array.isArray(st.saved.walls) ? st.saved : null;
+  };
+  const facesOf = p => p.fids.map(fid => faceOf(fid)).filter(Boolean);
+  // A wall part's own paint that differs from its number's: it has left it.
+  const offItsNumber = (p, rowNow) => {
+    const l = paintOf(p);
+    if (!l || !(l.finish || l.colour)) return false;
+    const n = nowNo(p);
+    if (n !== p.no0) return true;
+    const r = rowNow.get(n);
+    return !r || r.finish !== nowFinish(p) || r.colour !== nowColour(p);
+  };
+  // The level parts in front of a strip on its wall: where they cross it,
+  // the strip's rectangle stops.
+  function stripRects(p, h0, h1, floor) {
+    const z = (paintOf(p) || {}).z || 0;
+    let spans = [[h0, h1]];
+    pieces.filter(q => q.plane === p.plane && layerOf(q) === 'level' && paintOf(q) && (paintOf(q).z || 0) > z
+      && q.region.t0 < p.region.t1 - NEAR && q.region.t1 > p.region.t0 + NEAR).forEach(q => {
+      const a = q.region.y0 - floor, b = q.region.y1 - floor;
+      spans = spans.flatMap(([lo, hi]) => (b <= lo || a >= hi ? [[lo, hi]] : [[lo, Math.min(hi, a)], [Math.max(lo, b), hi]]))
+        .filter(([lo, hi]) => hi - lo > NEAR);
+    });
+    return spans;
+  }
+  function drawingChanges() {
+    const notes = [], also = [];
+    const exterior = new Set();
+    V().state.whole.faces.forEach(f => { if (f.wallRef) exterior.add(f.wallRef.id); if (f.gableRef) exterior.add(f.gableRef.id); });
+    const walls = pieces.filter(p => p.cat === 'wall');
+    // The areas each number wore as built.
+    const numbers = {};
+    walls.forEach(p => {
+      if (!p.no0) return;
+      const list = numbers[p.no0] || (numbers[p.no0] = []);
+      facesOf(p).forEach(f => { if (f.area && !list.includes(f.area)) list.push(f.area); });
+    });
+    // CHANGE FINISH n: a number whose look is not what it was built in.
+    const built = new Map();
+    walls.slice().sort((a, b) => (layerOf(a) === 'level' ? 0 : 1) - (layerOf(b) === 'level' ? 0 : 1)).forEach(p => {
+      if (p.no0 && !built.has(p.no0)) built.set(p.no0, { finish: builtFinish(p), colour: hex(builtOf(p).colour || [200, 200, 200]) });
+    });
+    const rowNow = new Map(numbersNow().map(r => [r.no, r]));
+    const rows = [];
+    built.forEach((b, no) => {
+      const r = rowNow.get(no);
+      if (r && (r.finish !== b.finish || r.colour !== b.colour)) rows.push({ no, finish: r.finish, colour: r.colour });
+    });
+    // PARTS OFF THEIR NUMBER: where each lands, wall by wall.
+    const parts = [];
+    walls.filter(p => offItsNumber(p, rowNow)).forEach(p => {
+      const pl = p.plane;
+      const whole = !pl || (Math.abs(p.region.y0 - pl.lo) < NEAR && Math.abs(p.region.y1 - pl.hi) < NEAR
+        && Math.abs(p.region.t0 - pl.tlo) < NEAR && Math.abs(p.region.t1 - pl.thi) < NEAR);
+      const groups = new Map();
+      facesOf(p).forEach(f => {
+        const k = f.gableRef ? `g|${f.gableRef.id}|${f.gableRef.part}` : f.wallRef && !f.wallRef.end ? `w|${f.wallRef.id}|${f.wallRef.side}` : null;
+        if (!k) return;
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(f);
+      });
+      const out = [];
+      // A whole piece moves its areas, and the drawing keeps one finish an
+      // area: where the area shows in another part too, that part takes it
+      // too, and the panel says which.
+      const alsoTook = (areas, gable) => {
+        const mine = new Set(p.fids);
+        const others = new Set();
+        V().state.whole.faces.forEach((f, fid) => {
+          if (mine.has(fid)) return;
+          const hit = gable ? f.gableRef && f.gableRef.id === gable.id && f.gableRef.part === gable.part : areas.includes(f.area);
+          if (!hit) return;
+          const q = pieceOf.get(fid);
+          if (q && q.cat === 'wall' && !offItsNumber(q, rowNow)) others.add(q.name);
+        });
+        if (others.size) also.push(`${p.name}: the drawing keeps one finish there, so ${[...others].join(', ')} took it too.`);
+      };
+      // Only a wall this part lies on: a corner's edge of the wall round it
+      // (the skin runs on past the corner) is not that wall's.
+      const along = f => { const m = normalOf(f.pts), r = f.wallRef; return !r || Math.abs(m.x * r.ux + m.z * r.uz) < 0.1; };
+      groups.forEach((fs, k) => {
+        if (k[0] === 'w' && !fs.some(along)) return;
+        const areas = [...new Set(fs.filter(f => k[0] !== 'w' || along(f)).map(f => f.area).filter(Boolean))];
+        if (k[0] === 'g') {
+          if (!whole) { notes.push(`${p.name}: a gable takes one finish, so its split stays in 3D.`); return; }
+          const gable = { id: fs[0].gableRef.id, part: fs[0].gableRef.part };
+          alsoTook(areas, gable);
+          out.push({ kind: 'gable', wallId: gable.id, part: gable.part, areas });
+          return;
+        }
+        const ref = fs[0].wallRef;
+        if (whole) { alsoTook(areas, null); out.push({ kind: 'whole', wallId: ref.id, side: ref.side, areas }); return; }
+        if (layerOf(p) === 'level' && !areas.some(a => a.startsWith('s:'))) {
+          if (areas.every(a => a.startsWith('h:'))) { notes.push(`${p.name}: a split in the heel band stays in 3D.`); return; }
+          out.push({ kind: 'band', wallId: ref.id, side: ref.side, areas,
+            lowFt: Math.max(0, p.region.y0 - ref.sill), highFt: p.region.y1 - ref.sill, toTop: p.region.y1 >= ref.head - NEAR });
+          return;
+        }
+        // A rectangle on the wall: along it from the faces this part has on
+        // it, up it from the part's own heights.
+        const N = pl.n;
+        let s0 = Infinity, s1 = -Infinity;
+        fs.forEach(f => {
+          const m = normalOf(f.pts);
+          if (Math.abs(m.x * N.x + m.z * N.z) < 0.9) return;
+          f.pts.forEach(q => { const s = (q.x - ref.ox) * ref.ux + (q.z - ref.oz) * ref.uz; s0 = Math.min(s0, s); s1 = Math.max(s1, s); });
+        });
+        if (!(s1 > s0) || !Number.isFinite(ref.floor)) return;
+        const floor = ref.floor;
+        const spans = layerOf(p) === 'upright' ? stripRects(p, p.region.y0 - floor, p.region.y1 - floor, floor)
+          : [[p.region.y0 - floor, p.region.y1 - floor]];
+        out.push({ kind: 'special', wallId: ref.id, side: ref.side, areas, rects: spans.map(([h0, h1]) => ({ s0, s1, h0, h1 })) });
+      });
+      if (out.length) parts.push({ name: p.name, no: nowNo(p), finish: nowFinish(p), colour: nowColour(p), z: (paintOf(p) || {}).z || 0, pieces: out });
+    });
+    // PANEL rows, shift and gap shade: the wall piece's own.
+    const panels = [];
+    walls.forEach(p => {
+      const l = looks.get(p.key);
+      if (!l || !l.panel) return;
+      const ids = new Set();
+      facesOf(p).forEach(f => { const r = f.wallRef && !f.wallRef.end ? f.wallRef.id : f.gableRef ? f.gableRef.id : null; if (r) ids.add(r); });
+      ids.forEach(wallId => panels.push({ wallId, panel: { ...l.panel } }));
+    });
+    // The rest is PR 2's: trim, roof, doors, decks.
+    const others = pieces.filter(p => p.cat !== 'wall' && paintOf(p));
+    if (others.length) notes.push(`${others.map(p => p.name).slice(0, 4).join(', ')}${others.length > 4 ? ` and ${others.length - 4} more` : ''}: roof, trim, door and deck picks stay in 3D for now.`);
+    return { exterior: [...exterior], numbers, rows, parts, panels, notes, also };
+  }
+
+  // MODEL took it? Opened by ROUGH-DRAFTER's OPEN IN 3D, the drawing goes
+  // back to that tab; it answers with the drawing as it stands after.
+  function toDrafter(patch) {
+    const opener = window.opener;
+    if (new URLSearchParams(location.search).get('from') !== 'drafter' || !opener || opener.closed) return Promise.resolve(null);
+    const id = `save${Date.now()}`;
+    return new Promise(done => {
+      const hear = e => {
+        if (e.origin !== location.origin || !e.data || e.data.type !== 'draft-viewer-finishes-saved' || e.data.id !== id) return;
+        window.removeEventListener('message', hear);
+        clearTimeout(wait);
+        done(e.data.ok ? { drawing: e.data.drawing || null } : null);
+      };
+      const wait = setTimeout(() => { window.removeEventListener('message', hear); done(null); }, 4000);
+      window.addEventListener('message', hear);
+      try { opener.postMessage({ type: 'draft-viewer-save-finishes', id, patch }, location.origin); } catch (e) { clearTimeout(wait); window.removeEventListener('message', hear); done(null); }
+    });
+  }
+
+  async function saveToDrawing() {
+    const drawing = drawingNow();
+    const S = window.DraftSaveToDrawing;
+    if (busy || !drawing || !S) return null;
+    busy = true;
+    try {
+      const ch = drawingChanges();
+      const res = S.apply(drawing, ch);
+      const notes = (ch.also.length ? ` ${ch.also.join(' ')}` : '') + (res.notes.length ? ` Not saved: ${res.notes.join(' ')}` : '');
+      if (!res.walls.length && !res.roofs.length) { say(`Nothing to save into the drawing.${notes}`, !!notes); return null; }
+      const st = V().state;
+      const back = await toDrafter(S.patchOf(res));
+      let next = res.drawing, where;
+      if (back) {
+        next = back.drawing || res.drawing;
+        where = 'Saved into the drawing in ROUGH-DRAFTER (UNDO there takes it back; SAVE there to keep it).';
+      } else {
+        const file = { name: fileName(), mime: 'application/json', blob: blobOf(res.drawing) };
+        if (!await V().writeOut(file)) { say('Not saved.'); return null; }
+        where = `Saved into ${file.name}.`;
+      }
+      const cam = st.camera;
+      V().loadDrawing(next, st.name);
+      if (cam) { V().state.camera = cam; V().redraw(); }
+      say(`${where}${notes}`, !!res.notes.length);
+      document.body.dataset.savedToDrawing = String(res.walls.length);
+      return res;
+    } catch (e) {
+      say(`Could not save into the drawing: ${e && e.message ? e.message : e}`, true);
+      return null;
+    } finally {
+      busy = false;
+    }
+  }
+  function showDrawingSave() {
+    const box = $('extfin-drawing');
+    if (!box) return;
+    box.hidden = !drawingNow();
+    $('extfin-todrawing').disabled = !looks.size;
+  }
+
   // LEVEL / STRIPS: which parts a tap on this wall picks. The pick moves to
   // the part of the other kind over the same spot.
   function setLayer(layer) {
@@ -1526,6 +1726,7 @@
     $('extfin-body').hidden = !has;
     $('extfin-undo').disabled = !undo.length;
     $('extfin-reset').disabled = !looks.size && !splits.length;
+    showDrawingSave();
     if (has) {
       const fin = nowFinish(picked);
       $('extfin-name').textContent = picked.name;
@@ -1762,9 +1963,11 @@
       say('');
       if ($('extfin-send')) showSend(false);
       showMine();
+      showDrawingSave();
       readDrafter();
       paint();
     });
+    if ($('extfin-todrawing')) $('extfin-todrawing').addEventListener('click', saveToDrawing);
     if ($('extfin-mine')) {
       $('extfin-save').addEventListener('click', saveMine);
       $('extfin-email').addEventListener('click', () => showSend($('extfin-send').hidden));
@@ -1787,6 +1990,7 @@
     splitEnd: () => { const s = activeSplit(); return s && s.dir === 'v' ? s.end : null; },
     layer: l => setLayer(l), forward: () => order(true), back: () => order(false), inFront: () => (picked ? inFront(picked) : null),
     saveMine, sendMine, drafter: () => drafterOf(lockedNow()),
+    saveToDrawing, drawingChanges,
     setAll: on => { all = !!on; byDeck = false; paint(); },
     setDeck: on => { byDeck = !!on; if (on) all = false; paint(); },
     useNumber, numbers: () => numbersNow(),
