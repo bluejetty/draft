@@ -152,7 +152,7 @@ test('a section survives a reload, because the URL carries it', async ({ page })
   // load that painted the cut while the panel lit a layer row would be the
   // same disagreement the select could show.
   await h.openModelRail(page);
-  await expect(page.locator('.lv-layer[data-active]')).toHaveText('S1');
+  await expect(page.locator('#view-rail .seat.active .seat-label')).toHaveText('S1');
   expect((await surface(page)).lit, 'the section paints on a cold load').toBeGreaterThan(0);
   // And it is a section: see the note in the first test — an elevation would
   // satisfy the ink check above just as well.
@@ -179,10 +179,10 @@ test('switching level leaves the section, as the old page does', async ({ page }
   // a line of leave-path code. A host that can be entered and not left is the
   // defect the spec's §4 exists to prevent.
   await h.openModelRail(page);
-  const levels = await page.locator('[data-level-row]').count();
-  test.skip(levels < 2, 'needs two levels to switch between');
-  const other = await page.locator('[data-level-row]').nth(1)
-    .getAttribute('data-level-row');
+  const ids = await page.locator('#view-rail .seat[data-seat]').evaluateAll(seats => [...new Set(
+    seats.map(seat => seat.dataset.seat).filter(id => /^\d+:/.test(id)).map(id => id.split(':')[0]))]);
+  test.skip(ids.length < 2, 'needs two levels to switch between');
+  const other = ids[1];
   await h.pickModelLevel(page, other);
   await page.waitForTimeout(300);
 

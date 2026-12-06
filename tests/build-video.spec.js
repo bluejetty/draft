@@ -113,7 +113,7 @@ test('a drive-thru garage order replays: DRAW GARAGE is kept across the BONEYARD
   expect(kept.some(e => e.e === 'c' && e.el && e.el.l === 'DRAW GARAGE'), 'the press that left the page is kept').toBe(true);
   expect(kept.some(e => e.e === 'cp'), 'so no checkpoint has to stand in for it').toBe(false);
   // Back on the plan, a wall inside the garage.
-  await page.locator('.lv-card[data-level="3"]').first().click();
+  await h.pickModelLevel(page, 3);
   await h.armWall(page);
   await page.mouse.click(...(await screenOf(page, 4, 6)));
   await page.mouse.move(...(await screenOf(page, 8, 6)));

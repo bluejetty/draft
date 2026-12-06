@@ -625,14 +625,30 @@ async function openLotCard(page) {
   await expect(page.locator('#lot-pick')).toBeVisible();
 }
 
+// THE TEXT LIST WENT (jb, 6 Dec 2026), so every press here is a picture card
+// on the rail: a level's first seat (its default view first, the seating
+// chart's own order), a half floor's +1.5 / +0.5 tag on the floor card that
+// draws it, a stair's own card for the STAIR view.
+const seatOf = (page, sel) => page.locator(`#view-rail .seat${sel}`).first();
+const foldTag = (page, levelId, viewId = null) => page.locator(
+  `#view-rail .seat${viewId ? `[data-seat$=":${viewId}"]` : ''} .seat-fold[data-fold-level="${levelId}"]`).first();
+
 async function pickModelLevel(page, id) {
   await openModelRail(page);
-  await page.locator(`[data-level-row="${id}"]`).click();
+  const seat = seatOf(page, `[data-seat^="${id}:"]`);
+  if (await seat.count()) { await seat.click(); return; }
+  await foldTag(page, id).click();
 }
 
 async function pickModelLayer(page, levelId, viewId) {
   await openModelRail(page);
-  await page.locator(`[data-layer="${levelId}:${viewId}"]`).click();
+  if (viewId === 'stair') {
+    await seatOf(page, `[data-seat-key^="stair:${levelId}:"]`).click();
+    return;
+  }
+  const seat = seatOf(page, `[data-seat="${levelId}:${viewId}"]`);
+  if (await seat.count()) { await seat.click(); return; }
+  await foldTag(page, levelId, viewId).click();
 }
 
 // WHAT THE PAGE IS LOOKING AT, read off the readout rather than the URL: the
@@ -654,15 +670,48 @@ async function modelViewId(page) {
   });
 }
 
-// A SECTION OR AN ELEVATION, which the panel lists under its own headings
-// rather than among a level's layer rows -- they belong to the drawing, not
-// to a floor. Matched on the leading id so `E1 · FRONT` answers to `E1`.
-const cutRow = (page, id) => page.locator('.lv-layer')
-  .filter({ hasText: new RegExp(`^${id}(\\s|$)`) }).first();
+// A SECTION OR AN ELEVATION: its seat on the rail, matched on the label's
+// leading id so `E1 · FRONT` answers to `E1`. Sections are seated by
+// position, so the label (the cut's name) is what is matched, not the seat
+// id; an empty + CUT seat offers nothing.
+const cutRow = (page, id) => page.locator('#view-rail .seat:not([data-seat-cut])')
+  .filter({ has: page.locator('.seat-label', { hasText: new RegExp(`^${id}(\\s|$)`) }) }).first();
 
 async function pickModelCut(page, id) {
   await openModelRail(page);
   await cutRow(page, id).click();
+}
+
+// + CUT is the first empty section seat on the rail (the LEVELS pane's
+// + CUT button went with the text list, jb 6 Dec 2026), and the sections the
+// drawing holds are the section seats with a cut in them.
+const addCutSeat = page => page.locator('#view-rail .seat[data-seat-cut]').first();
+const sectionSeats = page => page.locator('#view-rail .seat[data-seat^="S"]:not([data-seat-cut])');
+
+// THE LEVELS THE RAIL OFFERS, in its order: each level with a card of its
+// own, and each half floor through the +1.5 / +0.5 tag on the card that
+// draws it. `{ id, name }`, the name as the drafter reads it.
+async function modelLevelList(page) {
+  await openModelRail(page);
+  return page.evaluate(() => {
+    const ids = [];
+    document.querySelectorAll('#view-rail .seat[data-seat]').forEach(seat => {
+      const sid = seat.dataset.seat;
+      if (/^-?\d+:/.test(sid)) {
+        const id = Number(sid.split(':')[0]);
+        if (!ids.includes(id)) ids.push(id);
+      }
+      const half = seat.querySelector('.seat-fold[data-fold-level]');
+      if (half && !half.hidden) {
+        const id = Number(half.dataset.foldLevel);
+        if (!ids.includes(id)) ids.push(id);
+      }
+    });
+    return ids.map(id => {
+      const level = (drawing.levels || []).find(l => Number(l.id) === id) || {};
+      return { id, name: levelLabel(id, level.name) };
+    });
+  });
 }
 
 async function modelCutOffered(page, id) {
@@ -670,12 +719,21 @@ async function modelCutOffered(page, id) {
   return await cutRow(page, id).count() > 0;
 }
 
-// The layer views a level offers, in the panel's order -- the count and the
-// labels the `#view-pick` options used to give.
+// The layer views a level offers a card for, in the rail's order. A level
+// with no views of its own (ROOF, SITE: one `:all` seat) offers none, and
+// STAIR is offered once per stair the level holds.
 async function modelLayerIds(page, levelId) {
   await openModelRail(page);
-  return page.evaluate(id => [...document.querySelectorAll(`[data-layer^="${id}:"]`)]
-    .map(el => el.dataset.layer.split(':')[1]), levelId);
+  return page.evaluate(id => {
+    const out = [];
+    document.querySelectorAll('#view-rail .seat').forEach(seat => {
+      const key = seat.dataset.seatKey || '';
+      const sid = seat.dataset.seat || '';
+      if (sid.startsWith(`${id}:`) && !sid.endsWith(':all')) out.push(sid.split(':')[1]);
+      else if (key.startsWith(`stair:${id}:`) && !out.includes('stair')) out.push('stair');
+    });
+    return out;
+  }, levelId);
 }
 
 // ── MODEL.html: arming the WALL tool, now that #draw-wall is gone ─────────
@@ -841,6 +899,9 @@ async function roofPlanAtOldZoom(page) {
 }
 
 module.exports = {
+  modelLevelList,
+  addCutSeat,
+  sectionSeats,
   roofPlanAtOldZoom,
   underlayPick,
   deckCallouts,

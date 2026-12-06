@@ -39,7 +39,7 @@ test('pressing + CUT on an elevation lands on the main floor plan, armed',
     await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
     expect((await where(page)).view, 'the fixture did not open on an elevation').toBe('cut:E2');
 
-    await page.locator('[data-add-cut]').click();
+    await h.addCutSeat(page).click();
     const at = await where(page);
     // THE ELEVATION IS LEFT, which is the half that was missing: the tool used
     // to arm while the page stayed on a view the gesture cannot be made in.
@@ -68,7 +68,7 @@ test('pressed on a plan it stays put — it only rescues a view that cannot cut'
     await page.goto('/MODEL.html?right=1&left=1&level=5');
     await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
     const before = await where(page);
-    await page.locator('[data-add-cut]').click();
+    await h.addCutSeat(page).click();
     expect((await where(page)).level, 'the press moved a drafter who was already on a plan')
       .toBe(before.level);
     await expect(page.locator('[data-tool-key="cut"]')).toHaveAttribute('aria-pressed', 'true');

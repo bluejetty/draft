@@ -184,10 +184,10 @@ test.describe('MODEL.html level + view switchers', () => {
     await page.goto(`/MODEL.html?level=${FOUNDATION}`);
     await expect(readout(page)).toContainText('FOUNDATION', { timeout: 6000 });
     expect(await h.modelLevelId(page)).toBe(String(FOUNDATION));
-    // The panel lights the level the URL named, or the one control left on
+    // The rail lights the level the URL named, or the one control left on
     // the page is disagreeing with the address bar.
     await h.openModelRail(page);
-    expect(await page.locator('.lv-card[data-active]').getAttribute('data-level'))
-      .toBe(String(FOUNDATION));
+    expect(await page.locator('#view-rail .seat.active').first().getAttribute('data-seat'))
+      .toBe(`${FOUNDATION}:foundation`);
   });
 });

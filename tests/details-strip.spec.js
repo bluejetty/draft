@@ -196,7 +196,9 @@ test('the DETAILS LIBRARY seat sits after the sections and opens the library on 
   await h.openModelRail(page);
   const seats = page.locator('#view-rail .seat');
   const ids = await seats.evaluateAll(els => els.map(el => el.dataset.seat));
-  expect(ids.slice(-3), 'after the section seats').toEqual(['S1', 'S2', 'DETAILS']);
+  // ELECTRIC and STAIR cards sit between (jb, 6 Dec 2026); DETAILS is still last.
+  expect(ids.filter(id => !/:e-power$|^stair:/.test(id)).slice(-3), 'after the section seats')
+    .toEqual(['S1', 'S2', 'DETAILS']);
   const seat = page.locator('#view-rail .seat[data-seat="DETAILS"]');
   // NOTHING LINKED: + LOAD, and a press opens the DETAILS panel's LOAD list.
   await expect(seat.locator('.seat-cut')).toBeVisible();

@@ -98,9 +98,12 @@ test('the storey\'s card says which half floor it is carrying', async ({ page })
   // off level-assembly's own ladder rather than spelled out here.
   await expect(seat(page, `${MAIN}:plan`)).toHaveAttribute('data-seat-fold', '0.5');
   await expect(seat(page, `${MAIN}:plan`).locator('.seat-fold')).toHaveText('+0.5');
-  // AND ONLY WHEN THERE IS ONE. A tag over an empty level is a question a
-  // drafter cannot answer.
+  // AND ON AN EMPTY HALF FLOOR TOO (jb, 6 Dec 2026): the tag is now the way
+  // onto the level, and an empty one has to be reachable to be drawn on.
   await load(page, FLAT);
+  await expect(seat(page, `${MAIN}:plan`)).toHaveAttribute('data-seat-fold', '0.5');
+  // A STOREY WITH NO HALF FLOOR BENEATH IT WEARS NO TAG.
+  await load(page, BUNGALOW);
   await expect(seat(page, `${MAIN}:plan`)).not.toHaveAttribute('data-seat-fold', /.*/);
 });
 
@@ -130,30 +133,20 @@ test('and draws it, inside the frame rather than off the edge', async ({ page })
     .toBeGreaterThan(20);
 });
 
-test('the LEVELS list still carries it, and the name is still the way in',
-  async ({ page }) => {
-    await load(page, SPLIT);
-    // "when a user scrolls down to the text area they will see the 1.5 floor
-    // and 0.5 floors" -- the list below the rail is untouched by the fold.
-    const row = page.locator(`[data-level-row="${HALF}"]`);
-    await expect(row, 'the half floor left the levels list too').toHaveCount(1);
-    // AND IT SAYS WHERE ITS PICTURE WENT. A level in this list with no card
-    // in the rail above reads as something missing rather than folded.
-    await expect(page.locator(`.lv-card[data-level="${HALF}"]`))
-      .toHaveAttribute('data-rides-on', String(MAIN));
-    await expect(page.locator(`.lv-card[data-level="${HALF}"] .lv-rides`))
-      .toContainText('1 MAIN FL');
-
-    // "i may want to to allow the user to click on that 'floor level' and
-    // then go into that level to edit the floor".
-    await row.click();
-    await page.waitForTimeout(300);
-    expect(await page.evaluate(() => new URL(location.href).searchParams.get('level')))
-      .toBe(String(HALF));
-    await expect(page.locator(`.lv-card[data-level="${HALF}"]`))
-      .toHaveAttribute('data-active', '');
-    // AND THE RAIL SAYS WHERE HE IS. With no card of its own, an unlit rail
-    // would tell a drafter standing on the 0.5 floor that he is nowhere; the
-    // card that is DRAWING that level is MAIN FL's, so that is the one lit.
-    await expect(seat(page, `${MAIN}:plan`)).toHaveClass(/active/);
-  });
+test('the tag on its storey\'s card is the way in', async ({ page }) => {
+  await load(page, SPLIT);
+  // THE TEXT LIST IS GONE (jb, 6 Dec 2026). "i may want to to allow the
+  // user to click on that 'floor level' and then go into that level to edit
+  // the floor" (Movie, 14 Oct) -- that press is now the +0.5 tag.
+  await expect(page.locator(`[data-level-row="${HALF}"]`)).toHaveCount(0);
+  const tag = seat(page, `${MAIN}:plan`).locator(`.seat-fold[data-fold-level="${HALF}"]`);
+  await expect(tag).toHaveCount(1);
+  await tag.click();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => new URL(location.href).searchParams.get('level')))
+    .toBe(String(HALF));
+  await expect(seat(page, `${MAIN}:plan`).locator('.seat-fold')).toHaveAttribute('data-active', '');
+  // AND THE RAIL SAYS WHERE HE IS: the card that is DRAWING that level is
+  // MAIN FL's, so that is the one lit.
+  await expect(seat(page, `${MAIN}:plan`)).toHaveClass(/active/);
+});

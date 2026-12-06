@@ -43,7 +43,7 @@ async function newPageOnSavedHouse(page) {
 // The SECTIONS panel lives behind the LEVELS / LAYERS tab, which starts shut.
 async function pressCut(page) {
   await h.openModelRail(page);
-  await page.locator('[data-add-cut]').click();
+  await h.addCutSeat(page).click();
 }
 
 // Three presses: the two ends of the line, then the side to look from.
@@ -257,14 +257,14 @@ test('undo takes the cut back out, record and rail together', async ({ page }) =
   await newPageOnSavedHouse(page);
   await pressCut(page);
   await cutThrough(page, A, B, SOUTH);
-  await expect(page.locator('[data-delete-cut]'), 'a section to undo').toHaveCount(1);
+  await expect(h.sectionSeats(page), 'a section to undo').toHaveCount(1);
 
   // THE FIRST MISTAKE A THREE-PRESS TOOL INVITES is a third press in the wrong
   // place, and the way out of it is the way out of every other edit on this
   // page.
   await page.keyboard.press('Control+z');
 
-  await expect(page.locator('[data-delete-cut]'),
+  await expect(h.sectionSeats(page),
     'the row goes with the record -- undo used to splice the cut out and leave '
     + 'its row, which then pointed at nothing').toHaveCount(0);
 
@@ -275,48 +275,17 @@ test('undo takes the cut back out, record and rail together', async ({ page }) =
     + 'the drafter took back cannot').toHaveLength(0);
 });
 
-test('the empty state says NO SECTIONS, and the row appears once one is cut',
+test('no section seat is filled until one is cut, then one is',
   async ({ page }) => {
     await newPageOnSavedHouse(page);
     await h.openModelRail(page);
-
-    // The bone's own house carries no sections, so the empty line is what a
-    // drafter meets first.
-    //
-    // IT NAMED THE GESTURE UNTIL 25 SEP -- "No sections yet. Press + CUT,
-    // then the two ends of the line and the side to look from" -- and this
-    // asserted the "+ CUT" in it. Movie, reading it in the panel: "there is a
-    // line with a lone sentence in the LEVELS / LAYERS tab" ... "just say 'NO
-    // SECTIONS'". The gesture is on the button beside it: + CUT carries the
-    // whole instruction in its own title, which is why the sentence was the
-    // same help twice and the copy that went was the one wrapping to three
-    // lines of a panel the drawing is sharing.
-    //
-    // THE CLAIM IS STILL THE SAME SHAPE. What this line has always been for
-    // is that the empty state is CURRENT: it named a page with no cut tool
-    // once, long after the cut tool arrived. So it pins the words the panel
-    // is meant to say and refuses the two it has said before.
-    //
-    // AND ITS ABSENCE IS A FAILURE, NOT A REASON TO SKIP. This read
-    // `if (await empty.count())` until now, which meant the three lines that
-    // are the whole point of the test only ran when the thing they check
-    // happened to be on screen: delete the empty state outright and this went
-    // green having asserted nothing about it. The later `toHaveCount(0)` does
-    // not cover the gap either -- it passes trivially against an element that
-    // was never there. So the count is asserted first, and the words after.
-    const empty = page.locator('[data-no-sections]');
-    await expect(empty, 'the empty line is gone; this test is about its words, '
-      + 'so its absence is the failure and not a reason to skip')
-      .toHaveCount(1);
-    await expect(empty).toHaveText('NO SECTIONS');
-    await expect(empty).not.toContainText('no cut tool');
+    // THE NO SECTIONS LINE WENT WITH THE TEXT LIST (jb, 6 Dec 2026). The
+    // rail says it instead: every section seat is an empty + CUT chair.
+    await expect(h.sectionSeats(page), 'the bone\'s house carries no sections').toHaveCount(0);
+    await expect(h.addCutSeat(page)).toBeVisible();
 
     await pressCut(page);
     await cutThrough(page, A, B, SOUTH);
 
-    await expect(page.locator('[data-no-sections]'),
-      'the empty line goes once there is a section').toHaveCount(0);
-    await expect(page.locator('[data-delete-cut]'),
-      'and the section has a row of its own, with its delete')
-      .toHaveCount(1);
+    await expect(h.sectionSeats(page), 'and the section has a seat of its own').toHaveCount(1);
   });

@@ -185,11 +185,19 @@ test('ACCEPTANCE 7: the boneyard row stays pinned last in the panel',
     }));
 
     const boneBox = await card(page).boundingBox();
+    // THE LEVELS ARE CARDS ON THE RAIL NOW (the LEVELS text list went, jb
+    // 6 Dec 2026), and the rail heads the pane -- so every level's card is
+    // still above the boneyard's. A level with no layer views has no card.
+    let seen = 0;
     for (const id of [0, 1, MAIN]) {
-      const box = await page.locator(`[data-level="${id}"]`).boundingBox();
+      const seat = page.locator(`#view-rail .seat[data-seat^="${id}:"]`).first();
+      if (!(await seat.count())) continue;
+      seen += 1;
+      const box = await seat.boundingBox();
       expect(box.y, `level ${id} sits above the boneyard`)
         .toBeLessThan(boneBox.y);
     }
+    expect(seen, 'no level card was measured').toBeGreaterThan(0);
   });
 
 test('leaving the boneyard puts the level geometry back', async ({ page }) => {
@@ -201,7 +209,7 @@ test('leaving the boneyard puts the level geometry back', async ({ page }) => {
   await card(page).click();
   expect((await shown(page)).shown).toBe(1);
 
-  await page.locator(`[data-level="${MAIN}"]`).click();
+  await h.pickModelLevel(page, MAIN);
   await expect(card(page)).not.toHaveAttribute('data-active', '');
   expect((await shown(page)).shown, 'MAIN FL has its four walls again').toBe(4);
 });
@@ -263,7 +271,7 @@ test('ACCEPTANCE 4: copy it back from the shelf to a level, with a new id again'
     await clickWorld(page, 0, -4);                   // the parked wall
     await copyBtn(page).click();
 
-    await page.locator(`[data-level="${MAIN}"]`).click();
+    await h.pickModelLevel(page, MAIN);
     await pasteBtn(page).click();
 
     const file = await saveIt(page);
@@ -433,7 +441,7 @@ test("ACCEPTANCE 5: a shelf's contents stay off every level's thumbnail",
     const open_ = await seatShots();
     expect(open_.length, 'the rail has seats to leak into').toBeGreaterThan(0);
 
-    await page.locator(`[data-level="${MAIN}"]`).click();
+    await h.pickModelLevel(page, MAIN);
     await expect(card(page)).not.toHaveAttribute('data-active', '');
     const closed = await seatShots();
 

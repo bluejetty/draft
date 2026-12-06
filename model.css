@@ -1366,6 +1366,11 @@
     letter-spacing:0.06em; padding:2px 5px; }
   .lv-del { border:0; font-size:12px; line-height:1; padding:2px 6px; }
   .lv-del:hover, .lv-add:hover { color: var(--ink); }
+  /* The LEVELS line wraps rather than squeeze: the delete names what it
+     deletes, and 2ND FL or a renamed level can be long. */
+  .lv-head { flex-wrap:wrap; }
+  .lv-del-here[hidden] { display:none; }
+  .lv-card[data-boneyard] { margin-top:8px; }
   .lv-empty { font-family: var(--font-ui); font-size:9px; letter-spacing:0.04em;
     color: var(--ink-quiet); opacity:0.7; padding:3px 6px; }
   .lv-layer[disabled] { opacity:0.35; cursor:default; }
@@ -1456,13 +1461,18 @@
      floor" -- so the storey number sits in the corner of the picture.
      Over the canvas rather than in the label, which is one nowrap line
      that would ellipsis away the tag before the name. */
-  .seat-fold { position:absolute; right:2px; top:40px; pointer-events:none;
-    font-family: var(--font-ui); font-size:7px; font-weight:700;
-    letter-spacing:0.04em; padding:0 2px; border-radius:2px;
+  /* AND IT IS A PRESS ONTO THAT HALF FLOOR (jb, 6 Dec 2026), now the LEVELS
+     text list that held its row is gone: filled while the drafter is on it. */
+  .seat-fold { position:absolute; right:2px; top:38px; pointer-events:auto; cursor:pointer;
+    font-family: var(--font-ui); font-size:8px; font-weight:700;
+    letter-spacing:0.04em; padding:1px 3px; border-radius:2px;
     background: var(--surface-panel); color: var(--ink-quiet);
     border:1px solid var(--edge-panel); }
   .seat-fold[hidden] { display:none; }
   .seat.active .seat-fold { color: var(--accent); border-color: var(--accent); }
+  .seat-fold:hover { color: var(--ink); border-color: var(--ink); }
+  .seat .seat-fold[data-active] { background: var(--accent); color: var(--on-accent);
+    border-color: var(--accent); }
   /* BG: this layer drawn faded behind the plan in view (Movie, 21 Oct). Top
      right of the picture, and it takes its own clicks. */
   .seat-bg { position:absolute; right:2px; top:2px; pointer-events:auto; cursor:pointer;

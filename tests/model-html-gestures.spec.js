@@ -234,10 +234,7 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
       // what these helpers drive. The claim is unchanged -- the page must
       // follow the choice, and the choice must survive a reload.
       await h.openModelRail(page);
-      const ids = await page.locator('[data-level-row]')
-        .evaluateAll(nodes => nodes.map(n => ({
-          id: Number(n.dataset.levelRow), name: n.textContent.trim(),
-        })));
+      const ids = await h.modelLevelList(page);
       expect(ids.length, 'the panel must offer more than one level')
         .toBeGreaterThan(1);
 
@@ -320,10 +317,8 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
       // properties survive the move word for word: a level either shows rows
       // or shows none, and the lit row belongs to the level being stood on.
       await h.openModelRail(page);
-      const levels = await page.locator('[data-level-row]')
-        .evaluateAll(nodes => nodes.map(n => ({
-          value: Number(n.dataset.levelRow), label: n.textContent.trim(),
-        })));
+      const levels = (await h.modelLevelList(page))
+        .map(level => ({ value: level.id, label: level.name }));
       expect(levels.length, 'the panel must offer levels to walk')
         .toBeGreaterThan(1);
 
@@ -334,8 +329,8 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
         await h.openModelRail(page);
         const options = await h.modelLayerIds(page, level.value);
         if (options.length) {
-          const lit = await page.locator(`[data-layer^="${level.value}:"][data-active]`)
-            .evaluateAll(nodes => nodes.map(n => n.dataset.layer.split(':')[1]));
+          const lit = await page.locator(`#view-rail .seat.active[data-seat^="${level.value}:"]`)
+            .evaluateAll(nodes => nodes.map(n => n.dataset.seat.split(':')[1]));
           expect(lit.length,
             `${level.label}: a level with layer rows must show exactly one lit`)
             .toBe(1);
@@ -501,6 +496,7 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             .filter(el => el.tagName === 'BUTTON' || el.tagName === 'INPUT'
               || el.tagName === 'SELECT')
             .map(el => el.dataset.addLevel !== undefined ? 'add-level'
+              : el.dataset.deleteHere !== undefined ? 'delete-here'
               : el.dataset.deleteLevel !== undefined ? 'delete-level'
                 : el.dataset.deleteCut !== undefined ? 'delete-cut'
                   : el.dataset.layer !== undefined ? 'layer-row'
@@ -1308,8 +1304,12 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
           // EVERY KIND THE PANEL MAY HOLD, and nothing else. No file input,
           // no unlabelled button: an entry this cannot name would arrive as
           // 'BUTTON' or 'INPUT' and fail.
-          panelKinds: ['add-level', 'cut-row', 'delete-level', 'layer-row',
-            'level-row', 'add-shelf', 'shelf-row'].sort(),
+          // THE TEXT LIST WENT (jb, 6 Dec 2026): no level, layer or level
+          // delete rows; one delete for what is on screen on the LEVELS line.
+          // 'cut-row' is the fallback, which the BONEYARD's SAVE SHELF and
+          // OPEN SHELF still land in.
+          panelKinds: ['add-level', 'cut-row', 'delete-here',
+            'add-shelf', 'shelf-row'].sort(),
           // The column's kinds. SELECTION's three modes and OBJECT TYPE's five
           // filters are named rather than counted for the same reason the keys
           // are not: a control the classifier cannot name arrives as 'button'
@@ -1455,8 +1455,7 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
     // The old page reaches the boneyard through a pseudo-level with a NEGATIVE
     // id. If this page could reach it, that is where it would show.
     await h.openModelRail(page);
-    const values = await page.locator('[data-level-row]')
-      .evaluateAll(nodes => nodes.map(n => n.dataset.levelRow));
+    const values = (await h.modelLevelList(page)).map(level => String(level.id));
     expect(values.length, 'the panel must list the levels it is read for')
       .toBeGreaterThan(0);
     expect(values.filter(v => Number(v) < 0),

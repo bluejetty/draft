@@ -26,10 +26,10 @@ async function openPage(page) {
 const up = page => page.locator('#trio-up');
 const down = page => page.locator('#trio-down');
 
-// The level the page is actually on, asked of the panel rather than of the
-// URL: the panel marks the active card, and that is what the drafter sees.
+// The level the page is actually on, asked of the page rather than of the
+// URL (the LEVELS text list that lit a card for it went, jb 6 Dec 2026).
 const activeLevel = page => page.evaluate(() =>
-  document.querySelector('#levels-panel .lv-card[data-active]')?.dataset.level ?? null);
+  (drawing ? String(activeLevelId()) : null));
 
 // The order the panel shows, top row first -- THE STOREY CARDS ONLY.
 //
@@ -39,9 +39,13 @@ const activeLevel = page => page.evaluate(() =>
 // first version of this spec read every `.lv-card` and so expected the arrows
 // to walk onto the shelves, which failed at the bottom of the real levels --
 // the spec was wrong and the arrows were right.
-const panelOrder = page => page.evaluate(() =>
-  [...document.querySelectorAll('#levels-panel .lv-card:not([data-boneyard])')]
-    .map(card => card.dataset.level));
+// THE TEXT LIST THAT DREW THIS ORDER WENT (jb, 6 Dec 2026); the order it
+// drew was SITE first, then the stack's own order, which is read here.
+const panelOrder = page => page.evaluate(() => {
+  const levels = drawing.levels || [];
+  return [...levels.filter(l => Number(l.id) === 8), ...levels.filter(l => Number(l.id) !== 8)]
+    .map(l => String(l.id));
+});
 
 test('the arrows walk the levels in the order the panel shows them', async ({ page }) => {
   await openPage(page);
