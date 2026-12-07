@@ -220,7 +220,7 @@ async function withHouse(p, picker = 'save') {
   return errors;
 }
 
-test('the bone at the foot wears the count, and pressing it asks: photo, export or print', async ({ page: p }) => {
+test('the bone at the foot wears the count, and pressing it asks: photo, export, print or SAVE .draft FILE', async ({ page: p }) => {
   const errors = await withHouse(p);
   await wallet(p, 4);
   await p.evaluate(() => window.dispatchEvent(new Event('draft-bones-changed')));
@@ -233,7 +233,7 @@ test('the bone at the foot wears the count, and pressing it asks: photo, export 
   await foot.click();
   await expect(p.locator('#spend')).toBeVisible();
   await expect(p.locator('#spend-title')).toHaveText('YOU HAVE 4 BONES');
-  await expect(p.locator('[data-spend]')).toHaveText(['TAKE PHOTO 1 bone', 'EXPORT 3D MODEL 1 bone', 'PRINT MODEL 5 bones']);
+  await expect(p.locator('[data-spend]')).toHaveText(['TAKE PHOTO 1 bone', 'EXPORT 3D MODEL 1 bone', 'PRINT MODEL 5 bones', 'SAVE .draft FILE free']);
   await p.locator('[data-spend="export"]').click();
   await expect(p.locator('#spend')).toBeHidden();
   await expect(p.locator('#export')).toBeVisible();

@@ -1510,6 +1510,38 @@
       busy = false;
     }
   }
+  // SAVE .draft FILE on the bone's menu (jb, 7 Dec 2026: "leave that one and
+  // also add one to the BONE menu down there for SAVE .draft FILE"). The
+  // same save as the panel's, free like it: a customer's locked copy is
+  // SAVE MY CHOICES (still locked); the drafter's own house is SAVE TO
+  // DRAWING, and with nothing changed the drawing is saved as it is.
+  // Answers { ok, text } for the menu to show.
+  const canSaveFile = () => !!(lockedNow() || drawingNow());
+  async function saveFile() {
+    if (busy) return { ok: false, text: 'Saving already...' };
+    say('');
+    if (lockedNow()) { const f = await saveMine(); return { ok: !!f, text: $('extfin-said').textContent }; }
+    const drawing = drawingNow();
+    if (!drawing) return { ok: false, text: 'Open a house first.' };
+    const S = window.DraftSaveToDrawing;
+    const ch = S ? drawingChanges() : null;
+    const res = S ? S.apply(drawing, ch) : null;
+    if (res && (res.walls.length || res.roofs.length || res.records.length || res.openingLook)) {
+      const r = await saveToDrawing();
+      return { ok: !!r, text: $('extfin-said').textContent };
+    }
+    busy = true;
+    try {
+      const file = { name: fileName(), mime: 'application/json', blob: blobOf(drawing) };
+      if (!await V().writeOut(file)) return { ok: false, text: 'Not saved.' };
+      document.body.dataset.draftFileSaved = file.name;
+      return { ok: true, text: `Saved ${file.name}.` };
+    } catch (e) {
+      return { ok: false, text: `Could not save: ${e && e.message ? e.message : e}` };
+    } finally {
+      busy = false;
+    }
+  }
   function showDrawingSave() {
     const box = $('extfin-drawing');
     if (!box) return;
@@ -2027,7 +2059,7 @@
     splitEnd: () => { const s = activeSplit(); return s && s.dir === 'v' ? s.end : null; },
     layer: l => setLayer(l), forward: () => order(true), back: () => order(false), inFront: () => (picked ? inFront(picked) : null),
     saveMine, sendMine, drafter: () => drafterOf(lockedNow()),
-    saveToDrawing, drawingChanges,
+    saveToDrawing, drawingChanges, saveFile, canSaveFile,
     setAll: on => { all = !!on; byDeck = false; paint(); },
     setDeck: on => { byDeck = !!on; if (on) all = false; paint(); },
     useNumber, numbers: () => numbersNow(),
