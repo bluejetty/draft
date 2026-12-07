@@ -1001,6 +1001,9 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // devices laid from the rooms, shown or hidden by kind, like the
             // dims chips -- no absence row moves.
             'AUTO ELECTRIC', 'HAND ELECTRIC', 'REGENERATE',
+            // AND WIRE (step 3): a switch, then the lights it works -- a
+            // key on what is drawn, so no absence row moves.
+            'WIRE',
             // §6'S THREE ANSWERS (Movie, 15 Oct), raised by DRAGGING A WALL
             // OFF ITS FOOTPRINT: "can we ask them if they would like a
             // cantilever or overhang supported by a beam ... or ... move the
@@ -1224,7 +1227,9 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
           // the dimension figures are -- the LAYOUT sheet's scale or one he
           // picks. It sizes lettering and builds nothing, so no absence row
           // moves.
-          selects: ['dim-scale', 'file-ext'],
+          // + ELECTRIC (jb, 6 Dec 2026): the symbol to place by hand on a
+          // floor's ELECTRIC card (model/33).
+          selects: ['dim-scale', 'electric-place', 'file-ext'],
           // THE LENGTH BOX and the SAVE AS name, plus ONE file input -- the
           // drawing picker OPEN hangs on. It is named here rather than
           // counted because this row is what the INSERT UNDERLAY absence

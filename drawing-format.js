@@ -2220,7 +2220,7 @@ if (!window.DraftDrawingFormat) {
   // the CEILING MOUNTED LIGHT, the VENT FAN and the VENT FAN / LIGHT hang on
   // the ceiling. `pot` is his RECESSED LIGHT, `vanity` the light bar over a
   // sink, `stove-outlet` / `dryer-outlet` his 220V.
-  const DEVICE_WALL_KINDS = ['outlet', 'switch', 'vanity', 'stove-outlet', 'dryer-outlet',
+  const DEVICE_WALL_KINDS = ['outlet', 'switch', 'switch3', 'vanity', 'stove-outlet', 'dryer-outlet',
     'wall-light', 'undercab', 'tel', 'cable', 'lan', 'jack'];
   const DEVICE_POINT_KINDS = ['pot', 'fan', 'chandelier', 'smoke', 'co-smoke', 'floor-ac', 'ceiling-ac',
     'light', 'vent-fan', 'fan-light'];
@@ -2253,6 +2253,10 @@ if (!window.DraftDrawingFormat) {
         // that. Banks are the lights grouped on this value, never a record.
         ...(device?.switchId != null && String(device.switchId).trim()
           ? { switchId: String(device.switchId).trim() } : {}),
+        // AND THE OTHER SWITCHES THAT WORK IT (a three-way pair at a stair):
+        // a light worked from two places names both. Written only when set.
+        ...(Array.isArray(device?.switchIds) && device.switchIds.some(s => s != null && String(s).trim())
+          ? { switchIds: [...new Set(device.switchIds.map(s => String(s ?? '').trim()).filter(Boolean))].slice(0, 4) } : {}),
       };
       if (DEVICE_WALL_KINDS.includes(kind)) {
         const wallId = String(device?.wallId || '').trim();

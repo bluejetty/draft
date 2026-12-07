@@ -180,6 +180,8 @@
     if (typeof lineArcCancel === 'function') lineArcCancel();
     // ELEVATION POINTS being dropped (model/24) stop.
     if (window.ModelGround) window.ModelGround.cancelPlacing();
+    // + ELECTRIC placing or WIRE (model/33) stops.
+    window.ModelElectricHand?.cancel();
     if (window.ModelRailings) window.ModelRailings.cancelPostMode();
     draftCommandsCancel();
     drawStart = null;
@@ -542,6 +544,7 @@
     }
     if (hit.type === 'stair') return 'STAIR';
     if (hit.type === 'deckstair') return 'DECK STAIR -- press and drag along the deck (the square at its top carries it by its middle)';
+    if (hit.type === 'electric') return 'ELECTRIC -- press and drag to move it (a wall one slides along the walls); DELETE takes it off';
     if (hit.type === 'windowwell') return 'WINDOW WELL -- press and drag along the wall (it catches a window\'s middle)';
     if (hit.type === 'shape') return 'SHAPE';
     if (hit.type === 'hole') return 'OPENING';
@@ -803,6 +806,17 @@
       const held = window.ModelWindowWells.grab(at);
       if (held) {
         moveDrag = { kind: 'windowwell', ...held, grab: at, sx: e.clientX, sy: e.clientY, active: false };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    // + ELECTRIC / WIRE (model/33) take the press; a picked electric item is
+    // pressed and dragged.
+    if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelElectricHand) {
+      if (window.ModelElectricHand.placePress(at)) return;
+      const held = window.ModelElectricHand.grab(at);
+      if (held) {
+        moveDrag = { kind: 'electric', ...held, grab: at, sx: e.clientX, sy: e.clientY, active: false };
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -1329,6 +1343,7 @@
         if (md.kind === 'railslide') { window.ModelRailings.slideTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'deckstair') { window.ModelDeckStairs.dragTo(md, raw); paint(); return; }
         if (md.kind === 'windowwell') { window.ModelWindowWells.dragTo(md, raw); paint(); return; }
+        if (md.kind === 'electric') { window.ModelElectricHand.dragTo(md, raw); paint(); return; }
         if (md.kind === 'gablewall') { gableWallDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'roofend') { roofEndDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'beamend') {
@@ -2028,6 +2043,14 @@
         moveDrag = null;
         if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         if (md.active) window.ModelDeckStairs.dragEnd(md);
+        paint();
+        return;
+      }
+      // AN ELECTRIC ITEM moved (model/33), or only pressed.
+      if (md.kind === 'electric') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        if (md.active) window.ModelElectricHand.dragEnd(md);
         paint();
         return;
       }

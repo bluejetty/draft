@@ -751,6 +751,7 @@ test.describe('MODEL.html tier 1', () => {
       // THE ELECTRIC PLAN's symbols (jb, 6 Dec 2026).
       './model/31-electric.js',
       './model/32-auto-electric.js',
+      './model/33-electric-hand.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT

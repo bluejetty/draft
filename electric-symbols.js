@@ -126,6 +126,21 @@
     ctx.restore();
   };
 
+  // THREE-WAY SWITCH (a light worked from two places, as at every stair on
+  // jb's sheets): the dollar sign with a small 3 at its foot.
+  const switch3Mark = (ctx, u, turn) => {
+    switchMark(ctx, u, turn);
+    const h = 0.42 * u;
+    ctx.save();
+    ctx.translate(0, h * 0.7);
+    ctx.rotate(-turn);
+    ctx.font = `${h * 0.55}px Arial, Helvetica, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('3', h * 0.28, h * 0.28);
+    ctx.restore();
+  };
+
   // CEILING MOUNTED LIGHT: a circle with four short ticks out on the
   // diagonals. RECESSED LIGHT: a circle with a cross inside it.
   const LIGHT_R = 0.34;
@@ -224,6 +239,7 @@
     'stove-outlet': { host: 'wall', label: '220V AC POWER OUTLET', draw: outletLines(3) },
     'dryer-outlet': { host: 'wall', label: '220V AC POWER OUTLET', draw: outletLines(3), legend: false },
     switch: { host: 'wall', label: 'SWITCH', draw: switchMark },
+    switch3: { host: 'wall', label: 'THREE-WAY SWITCH', draw: switch3Mark, legend: false },
     'wall-light': { host: 'wall', label: 'WALL MOUNTED LIGHT', draw: wallLight },
     undercab: { host: 'wall', label: 'LED UNDERCABINET LIGHT', draw: undercab },
     vanity: { host: 'wall', label: 'VANITY LIGHT', draw: vanityBar, legend: false },
