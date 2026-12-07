@@ -1189,6 +1189,20 @@
           </div>
         </div>
         <aside id="rplan-panel" aria-label="Change the sheet" hidden>
+          <!-- PAGES and + ADD (jb, 7 Dec 2026: "allow a user to add pages and add
+               only the drawing set up for the REAL ESTATE plans"). Up to 4 pages;
+               only pages they added can be deleted. -->
+          <h3>PAGES</h3>
+          <div class="rp-chips">
+            <button type="button" id="rplan-page-add">+ PAGE</button>
+            <button type="button" id="rplan-page-del">DELETE PAGE</button>
+          </div>
+          <h3>+ ADD TO THIS PAGE</h3>
+          <div class="rp-chips" id="rplan-add"></div>
+          <p class="rp-note" id="rplan-add-none" hidden>This file has no drawings to add. Save the house again from the program to bring them.</p>
+          <div class="rp-chips">
+            <button type="button" id="rplan-remove" title="Take the picked drawing you added off the page (Delete)">REMOVE PICKED</button>
+          </div>
           <h3>STYLE</h3>
           <div class="rp-chips" id="rplan-styles"></div>
           <h3>TITLE BLOCK</h3>

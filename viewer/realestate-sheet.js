@@ -27,6 +27,14 @@
   const CORNERS = ['none', 'square', 'round'];
   const ALIGNS = ['left', 'center', 'right'];
   const KINDS = ['plan', 'view3d', 'areas', 'areatag', 'logo', 'text', 'titleblock', 'scalebar'];
+  // What a customer may ADD to a page (jb, 7 Dec 2026: "add only the
+  // drawing set up for the REAL ESTATE plans (not the other construction
+  // plans)"): floor plans, 3D views, the area tag and box, the logo, the
+  // company words and the scale bar. Never a title block (STYLE's corners
+  // dress each page) and nothing from the construction set.
+  const ADDABLE = ['plan', 'view3d', 'areas', 'areatag', 'logo', 'text', 'scalebar'];
+  const MAX_PAGES = 4;
+  const MAX_ADDED = 40;
   const goodPic = v => typeof v === 'string' && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v);
   const num = v => (Number.isFinite(Number(v)) ? Number(v) : null);
   const goodCamera = c => !!(c && c.target && [c.target.x, c.target.y, c.target.z, c.yaw, c.pitch, c.dist, c.fov].every(v => Number.isFinite(Number(v))));
@@ -35,10 +43,9 @@
   } : null);
 
   // ── A FILE'S PARTS, CHECKED ───────────────────────────────────────────
-  function cleanParts(p) {
-    if (!p || typeof p !== 'object' || !Array.isArray(p.items)) return null;
+  function cleanItems(list) {
     const S = SS();
-    const items = p.items.slice(0, 80).reduce((out, it) => {
+    return list.slice(0, 80).reduce((out, it) => {
       if (!it || !KINDS.includes(it.kind)) return out;
       const x = num(it.x), y = num(it.y), w = num(it.w), h = num(it.h);
       if ([x, y, w, h].some(v => v === null) || w <= 0 || h <= 0 || w > 48 || h > 48) return out;
@@ -58,7 +65,18 @@
       out.push(item);
       return out;
     }, []);
-    return { v: 1, style: S ? S.valid(p.style) : 'colour', items };
+  }
+  function cleanParts(p) {
+    if (!p || typeof p !== 'object' || !Array.isArray(p.items)) return null;
+    const S = SS();
+    const out = { v: 1, style: S ? S.valid(p.style) : 'colour', items: cleanItems(p.items) };
+    // THE SPARES (page 1 only): what the customer's + ADD may put on a
+    // page -- real-estate drawings only.
+    if (Array.isArray(p.spares)) {
+      const spares = cleanItems(p.spares).filter(it => ADDABLE.includes(it.kind));
+      if (spares.length) out.spares = spares;
+    }
+    return out;
   }
 
   // A 3D window's own LOOK (jb, 6 Dec 2026: "when i click on the 3D view
@@ -102,9 +120,74 @@
         if (Object.keys(o).length) out.items[String(id).slice(0, 40)] = o;
       });
     }
+    // THE CUSTOMER'S OWN PAGES (jb, 7 Dec 2026: "allow a user to add
+    // pages"; "ya 4 should be good" in all): [{ id: 'my-N' }], after the
+    // drafter's, on page 1's paper. Only these can be deleted.
+    const pageIds = new Set();
+    if (Array.isArray(c.pages)) {
+      out.pages = c.pages.slice(0, MAX_PAGES - 1).reduce((list, pg) => {
+        const id = pg && typeof pg.id === 'string' && /^my-\d{1,4}$/.test(pg.id) ? pg.id : null;
+        if (id && !pageIds.has(id)) { pageIds.add(id); list.push({ id }); }
+        return list;
+      }, []);
+      if (!out.pages.length) delete out.pages;
+    }
+    // WHAT THEY ADDED (jb: "let them do multiple 3D views on a page or on
+    // multiples pages too"): [{ id: 'add-N', from, page, x, y, w, h }] --
+    // `from` names a drawing the file carries (a page's item or a spare),
+    // `page` a page: the drafter's by number ('0', '1' ...) or theirs.
+    if (Array.isArray(c.added)) {
+      const seen = new Set();
+      out.added = c.added.slice(0, MAX_ADDED).reduce((list, a) => {
+        if (!a || typeof a !== 'object') return list;
+        const id = typeof a.id === 'string' && /^add-\d{1,5}$/.test(a.id) ? a.id : null;
+        const from = typeof a.from === 'string' ? a.from.slice(0, 40) : '';
+        const page = typeof a.page === 'string' && (/^\d$/.test(a.page) || pageIds.has(a.page)) ? a.page : null;
+        const x = num(a.x), y = num(a.y), w = num(a.w), h = num(a.h);
+        if (!id || seen.has(id) || !from || page === null || [x, y, w, h].some(v => v === null) || w <= 0 || h <= 0) return list;
+        seen.add(id);
+        list.push({ id, from, page, x, y, w: Math.max(MIN_IN, w), h: Math.max(MIN_IN, h) });
+        return list;
+      }, []);
+      if (!out.added.length) delete out.added;
+    }
     return out;
   }
-  const isEmpty = c => !c || (!c.style && !c.corners && !c.logo && !Object.keys(c.items || {}).length);
+  const isEmpty = c => !c || (!c.style && !c.corners && !c.logo && !Object.keys(c.items || {}).length
+    && !(c.pages && c.pages.length) && !(c.added && c.added.length));
+
+  // EVERY DRAWING A FILE CARRIES THAT A CUSTOMER MAY ADD: each page's own
+  // (plans, 3D views, area tags, logo, words, scale bars) and page 1's
+  // spares, by id.
+  function library(pages) {
+    const lib = new Map();
+    (pages || []).forEach(pg => {
+      if (!pg || !pg.parts) return;
+      (pg.parts.spares || []).forEach(it => { if (ADDABLE.includes(it.kind)) lib.set(it.id, it); });
+      (pg.parts.items || []).forEach(it => { if (ADDABLE.includes(it.kind) && !lib.has(it.id)) lib.set(it.id, it); });
+    });
+    return lib;
+  }
+  // What + ADD lists: one of each drawing, by its name -- a spare first
+  // (drawn plain, at the pages' scale), else the first page's copy.
+  function addChoices(lib) {
+    const out = [];
+    const seen = new Set();
+    const order = ['plan', 'view3d', 'areatag', 'areas', 'logo', 'text', 'scalebar'];
+    // The spares hold a plan of every floor: with them, the pages' plans
+    // (the same floors, maybe under the drafter's own names) are not offered.
+    const spared = [...lib.values()].some(it => it.kind === 'plan' && /^spare-/.test(it.id));
+    const all = [...lib.values()].filter(it => !(spared && it.kind === 'plan' && !/^spare-/.test(it.id)));
+    order.forEach(kind => {
+      all.filter(it => it.kind === kind).sort((a, b) => (/^spare-/.test(b.id) ? 1 : 0) - (/^spare-/.test(a.id) ? 1 : 0)).forEach(it => {
+        const name = kind === 'view3d' && it.preset ? `${kind}:${it.preset}:${it.label}` : `${kind}:${it.label}`;
+        if (seen.has(name)) return;
+        seen.add(name);
+        out.push({ from: it.id, kind, label: it.label || kind.toUpperCase() });
+      });
+    });
+    return out;
+  }
 
   // ── ONE PAGE, LAID OUT WITH THE CHOICES ───────────────────────────────
   // page: { w, h, parts }; ix: which page (a customer's own logo on a book
@@ -113,9 +196,19 @@
     const parts = page.parts;
     const c = choices || { items: {} };
     const style = c.style || parts.style || 'colour';
+    // What the customer added to this page, each a copy of the drawing it
+    // came from (`orig`, whose strokes it draws), where they put it.
+    const lib = page.lib || new Map();
+    const key = page.key !== undefined ? String(page.key) : String(ix);
+    const added = (c.added || []).filter(a => a.page === key).reduce((list, a) => {
+      const from = lib.get(a.from);
+      if (!from || !ADDABLE.includes(from.kind)) return list;
+      list.push({ ...from, id: a.id, x: a.x, y: a.y, w: a.w, h: a.h, orig: from, added: true });
+      return list;
+    }, []);
     // An item the customer turned off (the AREA TAG, jb 6 Dec 2026: "can we
     // allow the user to move or turn off the area tag") is left out.
-    let items = parts.items.filter(it => !(c.items[it.id] && c.items[it.id].off)).map(it => {
+    let items = parts.items.concat(added).filter(it => !(c.items[it.id] && c.items[it.id].off)).map(it => {
       const o = c.items[it.id] || {};
       return { ...it, ...['x', 'y', 'w', 'h'].reduce((m, k) => (o[k] !== undefined ? { ...m, [k]: o[k] } : m), {}),
         ...(it.kind === 'view3d' && o.camera ? { camera: o.camera, turned: true } : {}),
@@ -314,7 +407,7 @@
       // it keeps the middle of its box and is cut at the box's edge; the
       // title rides on the box's bottom edge.
       if (it.kind === 'plan' && it.ops && S) {
-        const orig = page.parts.items.find(p => p.id === it.id) || it;
+        const orig = it.orig || page.parts.items.find(p => p.id === it.id) || it;
         const { body, title } = splitTitle(titledOps(it, orig), orig.label);
         ctx.save();
         ctx.beginPath();
@@ -337,11 +430,11 @@
       // The strokes, moved with the item if the customer moved it (a 3D
       // window's title line rides with its window; it is never resized).
       if (it.ops && S) {
-        const orig = page.parts.items.find(p => p.id === it.id) || it;
+        const orig = it.orig || page.parts.items.find(p => p.id === it.id) || it;
         ctx.save();
         ctx.translate((it.x - orig.x) * k, (it.y - orig.y + (it.kind === 'view3d' ? it.h - orig.h : 0)) * k);
         // The AREA TAG grows and shrinks with its box (it keeps its shape).
-        if ((it.kind === 'areatag' || it.kind === 'areas') && orig.w > 0 && Math.abs(it.w - orig.w) > 1e-6) {
+        if ((it.kind === 'areatag' || it.kind === 'areas' || it.kind === 'text') && orig.w > 0 && Math.abs(it.w - orig.w) > 1e-6) {
           const f = it.w / orig.w;
           ctx.translate(orig.x * k, orig.y * k);
           ctx.scale(f, f);
@@ -357,6 +450,6 @@
 
   window.DraftViewerSheet = Object.freeze({
     cleanParts, cleanChoices, cleanLook, lookOf, isEmpty, layout, draw, picture, cameraOf, areaOf, MY_LOGO, CORNERS,
-    ALIGNS, titleAlignOf, hasTitle,
+    ALIGNS, titleAlignOf, hasTitle, library, addChoices, ADDABLE, MAX_PAGES,
   });
 })();
