@@ -345,3 +345,17 @@ test('a toilet beside a tub: the fan on the toilet\'s centreline, out level with
   expect(fans[0].at.z).toBeCloseTo(20, 0);
   expect(Math.abs(fans[0].at.x - 2.5)).toBeLessThan(0.35);
 });
+
+// jb, 7 Dec 2026: "the wire should attach to the $switch on the outside line,
+// (the one that doesn't touch the wall" -- "the bottom of the $ that isn't
+// touching the wall".
+test('a switch\'s wire leaves the $ at its end away from the wall', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(() => {
+    const ES = DraftElectricSymbols;
+    return { wall: ES.wireStart({ pt: { x: 2, z: 5 }, n: { x: 0, z: -1 } }), free: ES.wireStart({ pt: { x: 1, z: 1 }, n: null }) };
+  });
+  expect(r.wall.x).toBeCloseTo(2, 5);
+  expect(r.wall.z).toBeCloseTo(5 - 0.42, 5);
+  expect(r.free).toEqual({ x: 1, z: 1 });
+});

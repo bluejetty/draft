@@ -118,22 +118,20 @@
     }
   };
 
-  // SWITCH: the dollar sign standing square to its wall, its foot on the
-  // wall's face (jb, 7 Dec 2026: "the switches should also touch the wall
-  // line like that, with the $ perp to the wall"). It reads from the bottom
-  // or the right of the sheet, never upside down: on a wall where it would,
-  // it is turned end for end.
+  // SWITCH: the dollar sign standing square to its wall, its head on the
+  // wall's face and its foot out in the room, where the wire leaves it (jb,
+  // 7 Dec 2026: "the switches should also touch the wall line like that,
+  // with the $ perp to the wall", "the bottom of the $ that isn't touching
+  // the wall").
   const SWITCH_H = 0.42;
-  const dollarFrame = (ctx, u, turn) => {
+  const dollarFrame = (ctx, u) => {
     const h = SWITCH_H * u;
     ctx.translate(0, h * 0.5);
-    const upX = Math.sin(turn), upY = -Math.cos(turn);
-    if (upY > 1e-6 || (Math.abs(upY) <= 1e-6 && upX > 0)) ctx.rotate(Math.PI);
     return h;
   };
-  const switchMark = (ctx, u, turn) => {
+  const switchMark = (ctx, u) => {
     ctx.save();
-    const h = dollarFrame(ctx, u, turn);
+    const h = dollarFrame(ctx, u);
     ctx.font = `${h}px Arial, Helvetica, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -143,10 +141,10 @@
 
   // THREE-WAY SWITCH (a light worked from two places, as at every stair on
   // jb's sheets): the dollar sign with a small 3 at its foot.
-  const switch3Mark = (ctx, u, turn) => {
-    switchMark(ctx, u, turn);
+  const switch3Mark = (ctx, u) => {
+    switchMark(ctx, u);
     ctx.save();
-    const h = dollarFrame(ctx, u, turn);
+    const h = dollarFrame(ctx, u);
     ctx.font = `${h * 0.55}px Arial, Helvetica, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -337,6 +335,13 @@
 
   // THE WIRE'S ORDER: from the switch to the nearest light, then on to the
   // nearest one not yet reached. Points in, pairs out.
+  // WHERE A SWITCH'S WIRE LEAVES IT (jb, 7 Dec 2026: "the wire should
+  // attach to the $switch on the outside line, (the one that doesn't touch
+  // the wall"): the $'s end away from the wall. `at` is a placed wall mark,
+  // { pt, n } in feet with n into the room; a mark with no wall, as it is.
+  const wireStart = at => (at && at.n
+    ? { x: at.pt.x + at.n.x * SWITCH_H, z: at.pt.z + at.n.z * SWITCH_H }
+    : at && at.pt);
   const wireChain = (from, lights) => {
     const left = lights.slice();
     const pairs = [];
@@ -400,7 +405,7 @@
   const API = Object.freeze({
     RED, BLACK, drawLegend, legendSizeIn, LEGEND_W_IN,
     outletMark, wallOutlet, floorOutlet, ceilingOutlet, boxedOutlet, drawDevice,
-    KINDS, LEGEND, reachFt, drawKind, drawWire, wireChain,
+    KINDS, LEGEND, reachFt, drawKind, drawWire, wireChain, wireStart,
   });
   if (typeof window !== 'undefined') window.DraftElectricSymbols = API;
   if (typeof module !== 'undefined') module.exports = API;

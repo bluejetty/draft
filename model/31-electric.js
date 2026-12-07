@@ -91,7 +91,8 @@
           });
         });
         bySwitch.forEach((lights, switchId) => {
-          const from = placed.get(switchId).at.pt;
+          const sw = placed.get(switchId).at;
+          const from = typeof symbols.wireStart === 'function' ? symbols.wireStart(sw) : sw.pt;
           symbols.wireChain(from, lights).forEach(([a, b], i) => {
             symbols.drawWire(ctx, toS(a), toS(b), u, { bow: i % 2 ? -1 : 1 });
           });
