@@ -131,6 +131,13 @@ test('AUTO ELECTRIC lists the untagged rooms, then lays the house by jb\'s rules
   // outlets either side of the sink and at the fridge.
   const kLights = of('light').filter(d => inBox(d.at, 14, 0, 30, 24));
   expect(kLights).toHaveLength(2);
+  // ... out past the counter's front in the walking part of the kitchen, on
+  // the range's and the sink's centrelines (jb, 7 Dec 2026), and no
+  // undercabinet lights.
+  kLights.forEach(l => expect(l.at.z).toBeGreaterThan(3.4));
+  kLights.forEach(l => expect(l.at.z).toBeLessThan(4.4));
+  expect(kLights.map(l => Math.round(l.at.x)).sort()).toEqual([18, 24]);
+  expect(of('undercab')).toEqual([]);
   // ... and, the room being kitchen and living both, recessed lights over the
   // rest of it, none on top of those two.
   const pots = of('pot').filter(d => inBox(d.at, 14, 0, 30, 24));

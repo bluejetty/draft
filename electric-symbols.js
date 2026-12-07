@@ -104,9 +104,12 @@
   // 220V: the same with three lines. The lines start AT the wall's face and
   // stop there (jb, 7 Dec 2026: "the outlets should just touch the edge of
   // the wall (not peirce the wall line)").
-  const OUTLET_R = 0.18, OUTLET_CY = 1.45;
+  // Circles 140% of the first ones, the 220V's bigger again (jb, 7 Dec
+  // 2026: "make the 220V outlet a bit bigger circle and the regular circle
+  // diameters for ac maybe 140% the size").
+  const OUTLET_R = 0.25, OUTLET_220_R = 0.3, OUTLET_CY = 1.45;
   const outletLines = n => (ctx, u) => {
-    const r = OUTLET_R * u, cy = r * OUTLET_CY;
+    const r = (n === 3 ? OUTLET_220_R : OUTLET_R) * u, cy = r * OUTLET_CY;
     circle(ctx, 0, cy, r);
     const gap = r * (n === 3 ? 0.55 : 0.7);
     for (let i = 0; i < n; i += 1) {
@@ -245,15 +248,15 @@
       ctx.stroke();
     });
   };
-  const boxed = text => (ctx, u) => boxedOutlet(ctx, OUTLET_R * 2 * u, text, 'below');
+  const boxed = text => (ctx, u) => boxedOutlet(ctx, 0.36 * u, text, 'below');
 
   // ── THE KINDS ─────────────────────────────────────────────────────────────
   // Every kind the drawing format stores, with its host, its legend words
   // and its mark. `legend` false: a kind kept for files that hold it but not
   // on jb's legend.
   const KINDS = Object.freeze({
-    outlet: { host: 'wall', label: '110V AC POWER OUTLET', draw: outletLines(2) },
-    'stove-outlet': { host: 'wall', label: '220V AC POWER OUTLET', draw: outletLines(3) },
+    outlet: { host: 'wall', label: '110V AC POWER OUTLET', draw: outletLines(2), legendLift: -0.36 },
+    'stove-outlet': { host: 'wall', label: '220V AC POWER OUTLET', draw: outletLines(3), legendLift: -0.43 },
     'dryer-outlet': { host: 'wall', label: '220V AC POWER OUTLET', draw: outletLines(3), legend: false },
     switch: { host: 'wall', label: 'SWITCH', draw: switchMark },
     switch3: { host: 'wall', label: 'THREE-WAY SWITCH', draw: switch3Mark, legend: false },
@@ -285,7 +288,7 @@
     'vent-fan', 'undercab', 'pot', 'wall-light', 'vanity', 'light', 'fan-light', 'jack', 'smoke', 'co-smoke']);
 
   // HOW BIG A MARK IS, in feet from its origin: what a pick or a hover reads.
-  const REACH_FT = Object.freeze({ wall: 0.55, ceiling: 0.6, floor: 0.6 });
+  const REACH_FT = Object.freeze({ wall: 0.7, ceiling: 0.6, floor: 0.6 });
   const reachFt = kind => REACH_FT[(KINDS[kind] || {}).host] || 0.5;
 
   // THE LINE WEIGHT: MODEL's at screen scale; a print's thin to medium

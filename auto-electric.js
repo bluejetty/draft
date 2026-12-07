@@ -23,8 +23,7 @@
 //     a reach-in none; a light outside every exterior door.
 //   - OUTLETS round each room's walls, none more than 6 ft (1.8 m) from any
 //     spot on the floor line (so 12 ft apart at most), doors skipped; by the
-//     sink, at the fridge and DW, 220V at the range and dryer, undercabinet
-//     lights under the uppers; one beside each bath vanity.
+//     sink, at the fridge and DW, 220V at the range and dryer; one beside each bath vanity.
 //   - ALARMS: an SD on the ceiling near each bedroom door; one SD/CO per
 //     floor outside the bedroom doors, away from the kitchen; with no
 //     bedrooms, by the mech room door.
@@ -35,7 +34,6 @@
 (() => {
   const G = () => window.DraftGeometry2D;
   const FG = () => window.DraftFixtureGeometry;
-  const FK = () => window.DraftFixtureKinds;
 
   // ── NAMES ON THE TAGS ────────────────────────────────────────────────────
   // First match wins, so MASTER BATH is a bath and not a bedroom.
@@ -583,14 +581,29 @@
           break;
         }
         case 'kitchen': {
-          const over = [...fxOf(new Set(['island'])), ...fxOf(new Set(['sink', 'sinkbase'])), ...fxOf(new Set(['stove']))];
-          over.forEach(f => light('light', f.geo.center));
+          // OVER THE SINK AND THE RANGE, but out past the counter's front in
+          // the walking part of the kitchen (jb, 7 Dec 2026: "move the lights
+          // above the sink and stove back a bit into the 'walking' part of
+          // the kitchen"): 1'-6" off the counter's front, on the fixture's
+          // centreline. The island's stays over the island.
+          const WALK_OUT_FT = 1.5;
+          const walkSpot = f => {
+            const fr = f.geo.frame;
+            if (!f.fx.wallId || !fr) return f.geo.center;
+            const sd = f.fx.side === -1 ? -1 : 1;
+            const deep = Math.max(2, Number(f.fx.depth) || Number(f.geo.depth) || 2);
+            const foot = fr.at(f.geo.along, faceOf(fr, sd));
+            return { x: foot.x + fr.nx * sd * (deep + WALK_OUT_FT), z: foot.z + fr.nz * sd * (deep + WALK_OUT_FT) };
+          };
+          const over = [...fxOf(new Set(['island'])).map(f => f.geo.center),
+            ...fxOf(new Set(['sink', 'sinkbase', 'stove'])).map(walkSpot)];
+          over.forEach(p => light('light', p));
           if (!over.length) light('light', mid);
           // AN OPEN KITCHEN / LIVING: the rest of the room lit as an open
           // room, clear of the lights over the island, sink and range.
           if (room.area > 200) {
             gridIn(room.loop, OPEN_LIGHT_FT)
-              .filter(p => !over.some(f => dist(p, f.geo.center) < 6))
+              .filter(p => !over.some(q => dist(p, q) < 6))
               .forEach(p => light('pot', p));
           }
           room.fx.forEach(f => {
@@ -603,10 +616,8 @@
               addWall('outlet', wall, f.geo.alongStart - 1, side);
               addWall('outlet', wall, f.geo.alongEnd + 1, side);
             }
-            if (FK() && typeof FK().hasUppers === 'function' && FK().hasUppers(fx) && f.geo.width >= 1.25) {
-              const uc = addWall('undercab', wall, f.geo.along, side);
-              if (uc) lights.push(uc);
-            }
+            // No undercabinet lights laid (jb, 7 Dec 2026: "lets take off the
+            // undercabinet lights"); + ELECTRIC still places one by hand.
           });
           outletsRound(room, KITCHEN_SPACING_FT);
           break;
