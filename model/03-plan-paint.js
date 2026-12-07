@@ -2528,6 +2528,10 @@
             // actually open instead; the drawing's own fit is not moved.
             titleAt: elevTitleAt(rails),
             selectedMark: elevSelected,
+            // PHOTOS UNDER (OR OVER) THIS VIEW (jb, 7 Dec 2026), and the one
+            // in hand for MOVE drawn boxed.
+            elevationPhotos: elevationPhotos(),
+            selectedPhoto: typeof elevPhotoHeldId === 'function' ? elevPhotoHeldId() : null,
             // The window and door size tags: their boxes come back for a
             // press to pick, and the held one draws picked.
             tagPlates: (elevTagPlates = []),

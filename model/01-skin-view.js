@@ -1125,8 +1125,22 @@
   // That is the painter's own rule (drawUnderlays2D skips on
   // `underlay.levelId !== env.activeLevel.id` and tests nothing else), copied
   // rather than invented.
-  const underlays = () => (drawing?.underlays || [])
-    .filter(underlay => Number(underlay.levelId) === activeLevelId());
+  //
+  // A PHOTO UNDER AN ELEVATION (jb, 7 Dec 2026) carries `cut` -- the view's
+  // name, E1-E4 or S1.. -- and no level: it belongs to that view alone. With
+  // a view open the list is that view's photos; on a plan it never holds one.
+  const underlays = () => {
+    const cut = typeof activeCut === 'function' ? activeCut() : null;
+    return (drawing?.underlays || []).filter(underlay => (cut
+      ? underlay.cut === cut.name
+      : !underlay.cut && Number(underlay.levelId) === activeLevelId()));
+  };
+  // Every view's photos, with their pictures, for cut-view.js
+  // (opts.elevationPhotos). Only while photos are on (the UNDERLAY card's
+  // HIDE PHOTOS), as on a plan.
+  const elevationPhotos = () => (traceOn ? (drawing?.underlays || []) : [])
+    .filter(underlay => underlay.cut && underlayImages.has(underlay.id))
+    .map(underlay => ({ ...underlay, image: underlayImages.get(underlay.id) }));
 
   // Decoded tracing images, by underlay id. Empty until the async loader
   // fills it, which is why paint() must tolerate a missing image -- and the

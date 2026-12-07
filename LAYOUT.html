@@ -1008,6 +1008,13 @@
     <!-- HOLOGRAM (8 Oct): with a plan viewport selected and a hologram on
          the drawing, what of it this sheet shows -- an existing plan, a demo
          plan and a new plan off one drawing. -->
+    <!-- PHOTOS (jb, 7 Dec 2026): an elevation or section viewport whose view
+         has photos under it in MODEL shows them unless switched off here. -->
+    <div class="lay-section" data-photos-section hidden>
+      <div class="lay-section-title">Photos</div>
+      <div data-photos-list></div>
+    </div>
+
     <div class="lay-section" data-hologram-section hidden>
       <div class="lay-section-title">Hologram</div>
       <div data-hologram-list></div>
@@ -2127,6 +2134,50 @@ class Component extends PageLogic {
   _viewportHologramShow(viewport) {
     const off = viewport?.hologram || {};
     return { existing: off.existing !== false, demo: off.demo !== false, new: off.new !== false };
+  }
+
+  // ── PHOTOS BEHIND AN ELEVATION (jb, 7 Dec 2026) ─────────────────────────
+  //
+  // MODEL keeps a photo put under E1-E4 or a section in `underlays` with the
+  // view's name (`cut`) and its place in the view's feet; the picture is in
+  // this browser's shared store by its id, as a plan photo's is. The sheet
+  // draws them in the same viewport frame cut-view.js draws the view in, and
+  // a viewport can leave them out (`photosOff`, the PHOTOS chip).
+  _elevationPhotos() {
+    const list = (Array.isArray(this._saved?.underlays) ? this._saved.underlays : [])
+      .filter(u => u && u.cut && u.id != null);
+    if (!list.length) return [];
+    this._photoImages = this._photoImages || new Map();
+    list.forEach(u => {
+      if (this._photoImages.has(u.id) || !window.SharedFileStore?.loadNamedFile) return;
+      this._photoImages.set(u.id, null);
+      window.SharedFileStore.loadNamedFile(u.id, 'underlays')
+        .then(file => (file ? createImageBitmap(file) : null))
+        .then(bitmap => { if (bitmap) { this._photoImages.set(u.id, bitmap); this._draw(); } })
+        .catch(error => console.warn(`LAYOUT: photo ${u.id} could not be read:`, error));
+    });
+    return list.filter(u => this._photoImages.get(u.id))
+      .map(u => ({ ...u, image: this._photoImages.get(u.id) }));
+  }
+
+  _viewportHasPhotos(viewport) {
+    if (!viewport || (viewport.kind !== 'elevation' && viewport.kind !== 'section')) return false;
+    const cut = this._cutForViewport(viewport);
+    return Boolean(cut) && (Array.isArray(this._saved?.underlays) ? this._saved.underlays : [])
+      .some(u => u && u.cut === cut.name);
+  }
+
+  _toggleViewportPhotos() {
+    const selected = this._selectedViewport();
+    if (!selected) return;
+    this.setState({
+      viewports: this.state.viewports.map(viewport => {
+        if (viewport.id !== selected.id) return viewport;
+        const { photosOff: old, ...rest } = viewport;
+        return old ? rest : { ...rest, photosOff: true };
+      }),
+      auto: false,
+    }, () => { this._persistLayout(); this._draw(); });
   }
 
   _hasHolograms() {
@@ -4080,6 +4131,8 @@ class Component extends PageLogic {
           // (3px between lines) drops 4" siding at 1/8" = 1'-0" on screen,
           // so on paper the gate is 1/48" of sheet, never under 1.5px.
           finishMinPx: Math.max(1.5, zoom / 48),
+          // THE PHOTOS PUT UNDER THIS VIEW IN MODEL, unless switched off here.
+          elevationPhotos: viewport.photosOff || this._foreign(viewport) ? [] : this._elevationPhotos(),
           // THE EXISTING HOUSE UNDER IT (hologram PR 5), in this viewport's
           // EXISTING, DEMO and NEW.
           ...(window.DraftHologram ? window.DraftHologram.cutOptions(ctx, full.wIn * zoom, full.hIn * zoom,
@@ -6230,6 +6283,14 @@ class Component extends PageLogic {
       SCALES.map((scale, i) => ({ key: i, label: scale.label,
         on: selectedPif != null ? scale.pif === selectedPif : activeScale === i })),
       i => this._setScale(i));
+
+    const photoViewport = this._selectedViewport();
+    const showPhotos = this._viewportHasPhotos(photoViewport);
+    document.querySelector('[data-photos-section]').hidden = !showPhotos;
+    picks('[data-photos-list]',
+      showPhotos ? [{ key: 'photos', label: 'SHOW PHOTOS', on: !photoViewport.photosOff,
+        data: { 'data-layout-photos': '1' } }] : [],
+      () => this._toggleViewportPhotos());
 
     const holoViewport = this._selectedViewport();
     const showHologram = Boolean(holoViewport && this._hasHolograms());
