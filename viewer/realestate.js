@@ -375,7 +375,7 @@
   const layoutNow = () => S().layout(pages[at], choices, at);
   const isArea = it => it.kind === 'areatag' || it.kind === 'areas';
   // What the customer can pick: the 3D views, the logo, the area tag.
-  const isTop = it => it.kind === 'view3d' || it.kind === 'logo' || isArea(it);
+  const isTop = it => it.kind === 'view3d' || it.kind === 'logo' || it.kind === 'plan' || isArea(it);
   function logoOf(src) {
     if (!src) return null;
     if (!logos.has(src)) {
@@ -607,14 +607,26 @@
       b.classList.toggle('lit', titled && b.dataset.rpTitle === was);
     });
   }
-  // The page's 2D plans that carry a title line.
-  const plansAt = lay => (lay ? lay.items.filter(it => it.kind === 'plan' && S().hasTitle(it)) : []);
+  // The 2D plans the 2D PLANS chips change: the picked one, else every
+  // plan on the page.
+  const plansAt = lay => {
+    if (!lay) return [];
+    const all = lay.items.filter(it => it.kind === 'plan');
+    const pick = all.find(it => it.id === picked);
+    return pick ? [pick] : all;
+  };
   function paintPlanTitleChips(lay) {
     const plans = plansAt(lay);
-    const aligns = new Set(plans.map(it => S().titleAlignOf(it)));
+    const titled = plans.filter(it => S().hasTitle(it));
+    const aligns = new Set(titled.map(it => S().titleAlignOf(it)));
     document.querySelectorAll('#rplan-plan-title button').forEach(b => {
-      b.disabled = !plans.length;
+      b.disabled = !titled.length;
       b.classList.toggle('lit', aligns.size === 1 && aligns.has(b.dataset.rpPlanTitle));
+    });
+    const frames = new Set(plans.map(it => it.frame || 'none'));
+    document.querySelectorAll('#rplan-plan-outline button').forEach(b => {
+      b.disabled = !plans.length;
+      b.classList.toggle('lit', frames.size === 1 && frames.has(b.dataset.rpPlanOutline));
     });
   }
 
@@ -689,16 +701,22 @@
       choose(c => ({ ...c, items: { ...c.items, [it.id]: { ...(c.items[it.id] || {}), titleAlign: v } } }),
         `3D view title: ${b.textContent}.`);
     }));
-    // EVERY 2D PLAN TITLE ON THIS PAGE, LEFT / CENTER / RIGHT.
-    $('rplan-plan-title').querySelectorAll('[data-rp-plan-title]').forEach(b => b.addEventListener('click', () => {
-      const ids = plansAt(composedAt(at) ? layoutNow() : null).map(x => x.id);
-      if (!ids.length) return;
-      const v = b.dataset.rpPlanTitle;
+    // THE PICKED 2D PLAN (or every plan on the page): TITLE LEFT / CENTER /
+    // RIGHT and its BORDER.
+    const setPlans = (patch, word) => {
+      const plans = plansAt(composedAt(at) ? layoutNow() : null);
+      if (!plans.length) return;
       choose(c => {
         const items = { ...c.items };
-        ids.forEach(id => { items[id] = { ...(items[id] || {}), titleAlign: v }; });
+        plans.forEach(it => { items[it.id] = { ...(items[it.id] || {}), ...patch }; });
         return { ...c, items };
-      }, `Plan titles: ${b.textContent}.`);
+      }, `${plans.length > 1 ? 'Plans' : 'Plan'} ${word}.`);
+    };
+    $('rplan-plan-title').querySelectorAll('[data-rp-plan-title]').forEach(b => b.addEventListener('click', () => {
+      setPlans({ titleAlign: b.dataset.rpPlanTitle }, `title: ${b.textContent}`);
+    }));
+    $('rplan-plan-outline').querySelectorAll('[data-rp-plan-outline]').forEach(b => b.addEventListener('click', () => {
+      setPlans({ outline: b.dataset.rpPlanOutline }, `border: ${b.textContent}`);
     }));
     // THE AREA TAG ON OR OFF (every area tag on this page).
     $('rplan-area-onoff').querySelectorAll('[data-rp-area]').forEach(b => b.addEventListener('click', () => {
@@ -751,7 +769,7 @@
       const it = tops[i];
       const band = BAND_PX / pt.perIn;
       if (pt.x < it.x - band / 2 || pt.x > it.x + it.w + band / 2 || pt.y < it.y - band / 2 || pt.y > it.y + it.h + band / 2) continue;
-      if (it.kind === 'logo' || isArea(it)) return { it, mode: 'move' };
+      if (it.kind === 'logo' || it.kind === 'plan' || isArea(it)) return { it, mode: 'move' };
       const onEdge = pt.x < it.x + band || pt.x > it.x + it.w - band || pt.y < it.y + band || pt.y > it.y + it.h - band;
       return { it, mode: onEdge ? 'move' : 'turn' };
     }

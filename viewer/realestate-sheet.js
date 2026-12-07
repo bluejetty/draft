@@ -46,6 +46,7 @@
         label: typeof it.label === 'string' ? it.label.slice(0, 60) : '', x, y, w, h };
       if (Array.isArray(it.ops) && (!S || S.goodOps(it.ops))) item.ops = it.ops;
       if (it.kind === 'titleblock') item.outline = CORNERS.includes(it.outline) ? it.outline : 'square';
+      if (it.kind === 'plan' && CORNERS.includes(it.outline)) item.outline = it.outline;
       if (it.kind === 'logo' && goodPic(it.src)) item.src = it.src;
       if (it.kind === 'view3d') {
         item.preset = typeof it.preset === 'string' ? it.preset.slice(0, 20) : 'front-left';
@@ -120,6 +121,7 @@
         ...(it.kind === 'view3d' && o.camera ? { camera: o.camera, turned: true } : {}),
         ...(it.kind === 'view3d' && o.look ? { look: o.look } : {}),
         ...(it.kind === 'view3d' ? { frame: o.outline || 'square' } : {}),
+        ...(it.kind === 'plan' ? { frame: o.outline || it.outline || 'none' } : {}),
         ...(o.titleAlign ? { titleAlign: o.titleAlign } : {}) };
     });
     // THE TITLE BLOCK: the drafter's, with the customer's corners, or one on
@@ -238,6 +240,17 @@
     return out;
   }
   const hasTitle = it => !!it && titleIndex(it.ops, it.label) >= 0;
+  // A 2D plan's strokes in two: the drawing without its title, and the
+  // title alone with the settings written before it (font, ink, align).
+  function splitTitle(ops, label) {
+    const i = titleIndex(ops, label);
+    if (i < 0) return { body: ops, title: null };
+    const body = ops.slice();
+    body.splice(i, 1);
+    const title = ops.slice(0, i).filter(op => op[0] === '=');
+    title.push(ops[i]);
+    return { body, title };
+  }
 
   // ── DRAWING A PAGE ────────────────────────────────────────────────────
   // ctx in pixels, `k` pixels per paper inch, the page's top-left at 0, 0.
@@ -294,6 +307,32 @@
           const ab = { x: (a.x - g) * k, y: (a.y - g) * k, w: (a.w + 2 * g) * k, h: (a.h + 2 * g) * k };
           S.outline(S.wrap(ctx, lay.style, { k, ox: ab.x, oy: ab.y }), ab, it.frame, k);
         }
+      }
+      // A 2D PLAN IN ITS BOX (jb, 7 Dec 2026: "can we give the 2D floor
+      // plans a box to change size and location and add border and title
+      // justifications too"). The box sizes, the drawing stays to scale:
+      // it keeps the middle of its box and is cut at the box's edge; the
+      // title rides on the box's bottom edge.
+      if (it.kind === 'plan' && it.ops && S) {
+        const orig = page.parts.items.find(p => p.id === it.id) || it;
+        const { body, title } = splitTitle(titledOps(it, orig), orig.label);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(box.x, box.y, box.w, box.h);
+        ctx.clip();
+        ctx.save();
+        ctx.translate((it.x + it.w / 2 - orig.x - orig.w / 2) * k, (it.y + it.h / 2 - orig.y - orig.h / 2) * k);
+        ctx.scale(s, s);
+        S.replay(ctx, body, lay.style, { k: LOGICAL, ox: orig.x * LOGICAL, oy: orig.y * LOGICAL });
+        ctx.restore();
+        if (title) {
+          ctx.translate((it.x - orig.x) * k, (it.y + it.h - orig.y - orig.h) * k);
+          ctx.scale(s, s);
+          S.replay(ctx, title, lay.style, { k: LOGICAL, ox: orig.x * LOGICAL, oy: orig.y * LOGICAL });
+        }
+        ctx.restore();
+        if (it.frame && it.frame !== 'none') S.outline(S.wrap(ctx, lay.style, { k, ox: box.x, oy: box.y }), box, it.frame, k);
+        return;
       }
       // The strokes, moved with the item if the customer moved it (a 3D
       // window's title line rides with its window; it is never resized).

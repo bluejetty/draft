@@ -3008,6 +3008,8 @@
           const b = boxIn(item);
           const part = { id: item.id, kind: item.kind, label: item.label, x: b.x, y: b.y, w: b.w, h: b.h };
           if (item.kind === 'titleblock') { part.outline = item.outline || 'square'; out.push(part); continue; }
+          // A 2D plan's own border, so the 3D page starts from it.
+          if (item.kind === 'plan' && item.outline) part.outline = item.outline;
           if (item.kind === 'logo') part.src = await logoData(item);
           if (item.kind === 'view3d') {
             part.preset = item.preset;

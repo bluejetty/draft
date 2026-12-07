@@ -50,7 +50,7 @@ const settled = async p => {
 };
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name) }); };
 
-test('3D view title and 2D plan titles: LEFT / CENTER / RIGHT, kept in the choices', async ({ page: p }) => {
+test('3D view title and 2D plans: title LEFT / CENTER / RIGHT, plan box move / size / border, kept in the choices', async ({ page: p }) => {
   test.setTimeout(240000);
   const errors = await openPlan(p);
   await p.locator('#rplan-edit').click();
@@ -107,6 +107,47 @@ test('3D view title and 2D plan titles: LEFT / CENTER / RIGHT, kept in the choic
   const clean = await p.evaluate(() => window.DraftViewerSheet.cleanChoices({ items: { a: { titleAlign: 'right' }, b: { titleAlign: 'sideways' } } }));
   expect(clean.items.a.titleAlign).toBe('right');
   expect(clean.items.b).toBeUndefined();
+
+  // A 2D PLAN IN ITS OWN BOX: tap picks it, a drag moves it, a corner
+  // sizes the box (the plan stays to scale), BORDER and TITLE for it alone.
+  const pl = plans[plans.length - 1];
+  const inPlan = await at(p, pl.x + pl.w / 2, pl.y + pl.h / 2);
+  await p.mouse.move(inPlan.x, inPlan.y);
+  await p.mouse.down();
+  await p.mouse.move(inPlan.x + 20, inPlan.y - 15, { steps: 5 });
+  await p.mouse.up();
+  await settled(p);
+  let mine = (await choices(p)).items[pl.id];
+  expect(mine.x).toBeGreaterThan(pl.x);
+  expect(mine.y).toBeLessThan(pl.y);
+  const se = await at(p, mine.x + pl.w, mine.y + pl.h);
+  await p.mouse.move(se.x, se.y);
+  await p.mouse.down();
+  await p.mouse.move(se.x - 40, se.y - 30, { steps: 5 });
+  await p.mouse.up();
+  await settled(p);
+  mine = (await choices(p)).items[pl.id];
+  expect(mine.w).toBeLessThan(pl.w);
+  expect(mine.h).toBeLessThan(pl.h);
+  await p.locator('#rplan-plan-outline [data-rp-plan-outline="round"]').click();
+  await p.locator('#rplan-plan-title [data-rp-plan-title="center"]').click();
+  await settled(p);
+  await shot(p, '3-plan-moved-sized-rounded.png');
+  const c2 = await choices(p);
+  expect(c2.items[pl.id].outline).toBe('round');
+  expect(c2.items[pl.id].titleAlign).toBe('center');
+  // The other plans kept theirs.
+  plans.filter(o => o.id !== pl.id).forEach(o => {
+    expect(c2.items[o.id].titleAlign).toBe('right');
+    expect(c2.items[o.id].outline).toBeUndefined();
+  });
+  // The border is ink round the box: its right edge is dark (picked off).
+  const pgW = await p.evaluate(() => window.DraftViewerRealEstate.pages()[0].w);
+  const empty = await at(p, pgW - 0.25, 0.25);
+  await p.mouse.click(empty.x, empty.y);
+  await settled(p);
+  await shot(p, '4-plan-box-done.png');
+  expect(await inkIn(p, { x: mine.x + mine.w - 3 / 96, y: mine.y + mine.h * 0.3, w: 3 / 96, h: mine.h * 0.4 })).toBeGreaterThan(10);
 
   // START OVER puts them back.
   await p.locator('#rplan-start-over').click();
