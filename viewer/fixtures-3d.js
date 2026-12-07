@@ -57,6 +57,11 @@
   const OVERHANG = 0.5 * IN;
   const UPPER_TOP = 84 * IN, UPPER_LOW = 54 * IN, UPPER_OVER_STOVE = 66 * IN, UPPER_OVER_FRIDGE = 72 * IN;
   const PROUD = 0.75 * IN, REVEAL = 0.125 * IN;
+  // DRYWALL OFF THE FLOOR (jb, 6 Dec 2026): a wall's drywall stops this far
+  // above the finished floor, no base trim; the bottom plate shows in the
+  // gap painted the toe-kick colour and the flooring runs into it. jb is
+  // still checking the figure (1/2" to 1"): change it here.
+  const DRYWALL_FLOOR_GAP = 0.5 * IN, DRYWALL_T = 0.5 * IN;
   const FRIDGE_H = { fridge: 66 * IN, fridge30: 66 * IN };   // fixture-profiles.js stands both at 66"
   const STOVE_H = 35.6 * IN;
   const TALL_H = 82.75 * IN;
@@ -241,7 +246,15 @@
         box(a0 + REVEAL, a1 - REVEAL, D, D + PROUD, BODY_TOP - 4 * IN, BODY_TOP - REVEAL, COLOURS.black);
         counter([[a0, a1]]);
       } else if (kind === 'island') {
-        baseBody([[a0, a1]]);
+        // ITS TOE KICK a plain rectangle under the cabinet box, set back
+        // from its doors (its back, t = 0) and tight to the pony wall or
+        // the far face -- no gap between cabinet and pony wall (jb, 6 Dec
+        // 2026: "no gap between the cabinet and the pony wall for extra
+        // support").
+        // An island with no pony wall (old files) is set back both sides.
+        const wallFt = FG.islandReach ? FG.islandReach(fx, geo).wall : 0;
+        box(a0, a1, KICK_BACK, wallFt > 0 ? D : D - KICK_BACK, 0, KICK_H, COLOURS.kick);
+        box(a0, a1, 0, D, KICK_H, BODY_TOP, COLOURS.cabinet);
         // Its doors face the counter it stands off (its back), its pieces
         // cut through its top.
         const held = fixtures.filter(o => o !== fx && geoOf.has(o) && FG.islandHolding(fixtures, o) === fx);
@@ -270,7 +283,13 @@
         // ITS OWN OVERHANG EACH SIDE, and the 2x4 PONY WALL against the
         // cabinet's front, floor to counter (jb, 1 Dec 2026).
         const r = FG.islandReach ? FG.islandReach(fx, geo) : { lo: OVERHANG, hi: OVERHANG, back: OVERHANG, front: OVERHANG, wall: 0 };
-        if (r.wall > 0) box(a0, a1, D, D + r.wall, 0, BODY_TOP, COLOURS.cabinet);
+        // The pony wall: drywall from the floor gap up, the plate inside its
+        // drywall painted the kick colour in the gap (jb, 6 Dec 2026).
+        if (r.wall > 0) {
+          const g = Math.min(DRYWALL_FLOOR_GAP, BODY_TOP / 2), t = Math.min(DRYWALL_T, r.wall / 3);
+          box(a0, a1, D, D + r.wall, g, BODY_TOP, COLOURS.drywall);
+          box(a0 + t, a1 - t, D, D + r.wall - t, 0, g, COLOURS.kick);
+        }
         slabWithHoles(ring(a0 - r.lo, a1 + r.hi, -r.back, D + r.front), holes, BODY_TOP, COUNTER_TOP, COLOURS.counter);
       } else if (kind === 'stove') {
         box(a0, a1, 0, D, 0, STOVE_H - 0.5 * IN, COLOURS.steel);
