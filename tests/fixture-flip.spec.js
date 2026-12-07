@@ -131,3 +131,33 @@ test('L/R on a CORNER cabinet swaps its leg end; on two cabinets swaps them end 
   expect(s2.bowls).toBe('right');
   expect(s2.cx).toBeCloseTo(s0.cx, 3);
 });
+
+// THE BACK WALL STOPS SHORT OF THE CORNER (jb, 7 Dec 2026: "when i flip
+// this tub it moves over a bit into the wall"). The tub's back wall starts
+// past the side wall's inside face, so the tub with its tap at the partition
+// was cut off at the back wall's start, FLIP found no alcove there, and the
+// plain tub it made was held inside the back wall and set over into the
+// partition. Now the alcove runs face to face either way and FLIP leaves the
+// tub exactly where it stood, both ways round.
+test('L/R on a corner tub whose back wall stops short of the corner keeps its footprint', async ({ page }) => {
+  const walls = [
+    W('top', [0.65, 0], [8, 0]),
+    { ...W('left', [0, 9], [0, -3]), wallType: 'stud_2x6', refLine: 'left' },
+    W('right', [5 + 0.2917 + 3.5 / 24, 0], [5 + 0.2917 + 3.5 / 24, 9]),
+  ];
+  await open(page, [{ id: 't', wallId: 'top', levelId: 3, view: 'plan', kind: 'tub', offset: 0, width: 5, depth: 32 / 12,
+    side: 1, endWallId: 'left', dir: 1 }], walls);
+  await pick(page, ['t']);
+  const was = await now(page, 't');
+  expect(was.tapX).toBeLessThan(was.cx);
+  await flip(page, 'x');
+  const t = await now(page, 't');
+  expect(t.endWallId).toBe('right');
+  expect(t.tapX).toBeGreaterThan(t.cx);
+  expect(t.xs.slice().sort()).toEqual(was.xs.slice().sort());
+  expect(t.zs.slice().sort()).toEqual(was.zs.slice().sort());
+  await flip(page, 'x');
+  const t2 = await now(page, 't');
+  expect(t2.endWallId).toBe('left');
+  expect(t2.xs.slice().sort()).toEqual(was.xs.slice().sort());
+});
