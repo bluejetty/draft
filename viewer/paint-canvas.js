@@ -817,20 +817,25 @@
           hd = Math.max(hd, Math.abs((x - mx) * F.x + (z - mz) * F.z));
         });
         // [picture, feet along the front (+ right), feet out the front (- behind), height]
-        // jb, 6 Dec 2026: "back off the trees ... some just a little ...
-        // over the horizon line to break up the horizon ... no bushes near
-        // the house (for now)". A few well back off the lot, then a loose
-        // ring far out whose crowns just rise over the horizon; none right
-        // out the front.
-        const LOT = [
-          ['tree-oak', hw + 110, -hd - 120, 44], ['tree-maple', -hw - 120, -hd - 70, 40],
-          ['tree-spruce', -hw - 150, -hd - 160, 52]];
-        const KINDS = ['tree-maple', 'tree-oak', 'tree-spruce', 'tree-birch', 'tree-spruce'];
-        for (let k = 0; k < 16; k += 1) {
-          const r1 = Math.abs(Math.sin(k * 12.9898 + 4.1) * 43758.5453) % 1, r2 = Math.abs(Math.sin(k * 78.233 + 1.7) * 43758.5453) % 1;
-          const ang = (35 + 290 * (k + r1 * 0.8) / 16) * Math.PI / 180;   // round the back and sides, from the front
-          const d = 330 + 130 * r2;
-          LOT.push([KINDS[k % KINDS.length], Math.sin(ang) * d, Math.cos(ang) * d, 62 + 22 * r1]);
+        // jb, 7 Dec 2026: the trees "are still too close they bring me out
+        // of the 'emmersion'" -- "move them back so they are just a bit
+        // bigger than the background ones by maybe 30% max", "blur the
+        // details kindof like the other ones but not as blurred", "maybe
+        // more trees when they re back there". So no tree near the lot:
+        // a fuller row well past where the camera can zoom out to, each
+        // sized to stand 1.0-1.3 times as tall on screen as the tallest
+        // trees in the far strip, softened and hazed. None out the front.
+        const CAM = window.DraftViewerCamera;
+        const base = Math.min(1500, Math.max(450, CAM.reach ? CAM.reach({ fov: 40 }) : 800)) + 250;
+        const STRIP = Math.tan((92 / 2048) * Math.PI / 2) * 0.93;   // far strip's tallest trees, height / distance
+        const KINDS = ['tree-maple', 'tree-oak', 'tree-spruce', 'tree-birch', 'tree-spruce', 'tree-maple', 'tree-oak'];
+        const LOT = [];
+        const rand = n => Math.abs(Math.sin(n * 12.9898 + 4.1) * 43758.5453) % 1;
+        for (let k = 0; k < 44; k += 1) {
+          const r1 = rand(k + 0.31), r2 = rand(k * 3.7 + 1.7), r3 = rand(k * 7.1 + 9.2);
+          const ang = (40 + 280 * (k + r1 * 0.9) / 44) * Math.PI / 180;   // round the back and sides, from the front
+          const d = base + 420 * r2;
+          LOT.push([KINDS[(k + (r3 * 3 | 0)) % KINDS.length], Math.sin(ang) * d, Math.cos(ang) * d, d * STRIP * (0.95 + 0.3 * r3)]);
         }
         const items = [];
         LOT.forEach(([k, a, b, h]) => {
@@ -841,55 +846,68 @@
           items.push({ pic, P, h, w: h * pic.W / pic.H, q });
         });
         if (!items.length) return;
-        // Shadows first: a soft dark pool where the crown's shadow falls.
-        const sk = sun.y > 0.05 ? 1 / sun.y : 0, deep = weather === 'snow' ? 0.12 : 0.38;
-        const f = view.forward, rt = view.right, up = view.up, e = view.eye, hEye = e.y - gradeY;
-        if (sk && hEye > 0 && weather !== 'rain') {
-          const pools = items.map(t => ({ x: t.P.x - sun.x * sk * t.h * 0.55, z: t.P.z - sun.z * sk * t.h * 0.55,
-            rx: t.w * 0.42 + sk * t.h * 0.18, rz: t.w * 0.42, ax: -sun.x, az: -sun.z }));
-          for (let y = 0; y < H; y += 1) {
-            const vv = (cy - (y + 0.5)) / focal;
-            for (let x = 0; x < W; x += 1) {
-              const i = y * W + x, o = owner[i];
-              if (o && !(info[o] && info[o].group === 'ground')) continue;
-              const uu = (x + 0.5 - cx) / focal;
-              const dy = f.y + rt.y * uu + up.y * vv;
-              if (dy >= -1e-4) continue;
-              const t = hEye / -dy;
-              const wx = e.x + (f.x + rt.x * uu + up.x * vv) * t, wz = e.z + (f.z + rt.z * uu + up.z * vv) * t;
-              let dark = 0;
-              for (const p of pools) {
-                const al = Math.hypot(p.ax, p.az) || 1, ux = p.ax / al, uz = p.az / al;
-                const dx = wx - p.x, dz = wz - p.z;
-                const a = (dx * ux + dz * uz) / p.rx, b = (-dx * uz + dz * ux) / p.rz, d = a * a + b * b;
-                if (d < 1) dark = Math.max(dark, Math.min(1, (1 - d) * 2.5));
+        // A softer copy of each picture, halved and halved again (alpha
+        // weighted, so the leaves' edges don't go dark), for the blur.
+        const mips = pic => {
+          if (pic.mips) return pic.mips;
+          const out = [{ W: pic.W, H: pic.H, px: pic.px }];
+          for (let lv = out[0]; lv.H > 6;) {
+            const w = Math.max(1, lv.W >> 1), h = Math.max(1, lv.H >> 1), px = new Uint32Array(w * h);
+            for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+              let r = 0, g = 0, bl = 0, al = 0;
+              for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+                const c = lv.px[Math.min(lv.H - 1, y * 2 + dy) * lv.W + Math.min(lv.W - 1, x * 2 + dx)], ca = c >>> 24;
+                r += (c & 255) * ca; g += ((c >>> 8) & 255) * ca; bl += ((c >>> 16) & 255) * ca; al += ca;
               }
-              if (dark) {
-                const k = 1 - deep * dark, v = pix[i];
-                pix[i] = pack3((v & 255) * k, ((v >>> 8) & 255) * k, ((v >>> 16) & 255) * k);
-              }
+              px[y * w + x] = al ? (((al / 4) << 24) | (Math.round(bl / al) << 16) | (Math.round(g / al) << 8) | Math.round(r / al)) >>> 0 : 0;
             }
+            lv = { W: w, H: h, px };
+            out.push(lv);
           }
-        }
-        // Then the trees, far to near.
+          pic.mips = out;
+          return out;
+        };
+        // Then the trees, far to near: read from a copy about half as fine
+        // as the screen and smoothed between its pixels, hazed a little
+        // less than the far strip.
+        const HZ = [206, 220, 234];
+        // The far strip sits dropped below the true horizon when looking
+        // down (backdrop.js paintScene). Stand these along the strip's foot,
+        // a touch in front of it (a third of how far below the true horizon
+        // their own foot would be, at most 2% of the picture), so they grow out of the strip rather
+        // than float over it or sit out on the lawn.
+        const vf = view.forward, vfl = Math.hypot(vf.x, vf.z) || 1;
+        const hq = view.toCamera({ x: view.eye.x + vf.x / vfl * 1e5, y: view.eye.y, z: view.eye.z + vf.z / vfl * 1e5 });
+        const yTrue = hq.z > 0 ? cy - hq.y * focal / hq.z : null;
+        const down = Math.asin(Math.max(-1, Math.min(1, -vf.y))) * 180 / Math.PI;
+        const drop = 0.12 * H * Math.max(0, Math.min(1, down / 20));
         items.sort((m, n) => n.q.z - m.q.z).forEach(t => {
           if (t.q.z <= near) return;
-          const iz = 1 / t.q.z, sx = cx + t.q.x * focal * iz, sy = cy - t.q.y * focal * iz;
+          const iz = 1 / t.q.z, sx = cx + t.q.x * focal * iz, sy0 = cy - t.q.y * focal * iz, sy = yTrue == null ? sy0 : yTrue + drop + Math.min(0.02 * H, Math.max(0, sy0 - yTrue) / 3);
           const hp = t.h * focal * iz, wp = t.w * focal * iz;
           const x0 = Math.max(0, Math.floor(sx - wp / 2)), x1 = Math.min(W - 1, Math.ceil(sx + wp / 2));
           const y0 = Math.max(0, Math.floor(sy - hp)), y1 = Math.min(H - 1, Math.ceil(sy));
           if (x0 > x1 || y0 > y1 || hp < 2) return;
-          const pic = t.pic, step = pic.H / hp;
+          const all = mips(t.pic);
+          let pic = all[0];
+          for (const lv of all) if (lv.H >= hp * 0.45) pic = lv;
+          const sc = pic.H / hp, hz = Math.min(0.12, 0.85 * (1 - Math.exp(-t.q.z / 2600)) * 0.45);
+          const at = (tx, ty) => pic.px[Math.max(0, Math.min(pic.H - 1, ty)) * pic.W + Math.max(0, Math.min(pic.W - 1, tx))];
           for (let y = y0; y <= y1; y += 1) {
-            const ty = Math.min(pic.H - 1, Math.max(0, ((y + 0.5 - (sy - hp)) * step) | 0));
+            const fy = (y + 0.5 - (sy - hp)) * sc - 0.5, ty = Math.floor(fy), vy = fy - ty;
             for (let x = x0; x <= x1; x += 1) {
               const i = y * W + x;
               if (depth[i] >= iz) continue;
-              const tx = Math.min(pic.W - 1, Math.max(0, ((x + 0.5 - (sx - wp / 2)) * step) | 0));
-              const c = pic.px[ty * pic.W + tx], a = (c >>> 24) / 255;
-              if (a < 0.08) continue;
-              const v = pix[i];
-              pix[i] = pack3((v & 255) * (1 - a) + (c & 255) * a, ((v >>> 8) & 255) * (1 - a) + ((c >>> 8) & 255) * a, ((v >>> 16) & 255) * (1 - a) + ((c >>> 16) & 255) * a);
+              const fx = (x + 0.5 - (sx - wp / 2)) * sc - 0.5, tx = Math.floor(fx), vx = fx - tx;
+              let r = 0, g = 0, bl = 0, al = 0;
+              for (const [c, k] of [[at(tx, ty), (1 - vx) * (1 - vy)], [at(tx + 1, ty), vx * (1 - vy)], [at(tx, ty + 1), (1 - vx) * vy], [at(tx + 1, ty + 1), vx * vy]]) {
+                const ca = (c >>> 24) * k;
+                r += (c & 255) * ca; g += ((c >>> 8) & 255) * ca; bl += ((c >>> 16) & 255) * ca; al += ca;
+              }
+              if (al < 0.08 * 255) continue;
+              const a = al / 255, v = pix[i];
+              r = r / al + (HZ[0] - r / al) * hz; g = g / al + (HZ[1] - g / al) * hz; bl = bl / al + (HZ[2] - bl / al) * hz;
+              pix[i] = pack3((v & 255) * (1 - a) + r * a, ((v >>> 8) & 255) * (1 - a) + g * a, ((v >>> 16) & 255) * (1 - a) + bl * a);
               if (a > 0.5) { depth[i] = iz; owner[i] = TREE; }
             }
           }
