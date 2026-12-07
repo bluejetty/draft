@@ -460,7 +460,7 @@
         ? `; the wallet is full at ${wallet.cap}.`
         : `; next free bone in ${Math.max(1, Math.ceil(wallet.nextDripMs / 60000))} min (fills to ${wallet.cap}).`;
     }
-    foot.title = `${title} Press to take a photo or export the house.`;
+    foot.title = `${title} Press to take a photo, export the house or save the .draft.`;
     foot.dataset.bones = String(have);
     if (!$('spend').hidden) paintSpend();
   }
@@ -476,7 +476,9 @@
         : 'What would you like to do with this house?';
     const costs = W() ? W().COSTS : {};
     const price = { photo: costs.photo3d || 1, export: costs.export3d || 1, print: costs.printModel || 5 };
+    const X = window.DraftViewerExtFinish;
     document.querySelectorAll('[data-spend]').forEach(b => {
+      if (b.dataset.spend === 'draft') { b.disabled = !(loaded && X && X.canSaveFile && X.canSaveFile()); return; }
       b.disabled = !loaded;
       b.querySelector('span').textContent = bonesWord(price[b.dataset.spend]);
     });
@@ -519,9 +521,20 @@
     // The box closed any other way (another panel opened) takes the frame off.
     new MutationObserver(() => { if ($('photo').hidden) paintFrame(); }).observe($('photo'), { attributes: true, attributeFilter: ['hidden'] });
     $('spend-close').addEventListener('click', () => openSpend(false));
-    document.querySelectorAll('[data-spend]').forEach(b => b.addEventListener('click', () => {
-      openSpend(false);
+    document.querySelectorAll('[data-spend]').forEach(b => b.addEventListener('click', async () => {
       const which = b.dataset.spend;
+      // SAVE .draft FILE (free): the menu stays open and says how it went.
+      if (which === 'draft') {
+        const X = window.DraftViewerExtFinish;
+        if (!X || !X.saveFile) return;
+        b.disabled = true;
+        $('spend-note').textContent = 'Saving...';
+        const r = await X.saveFile();
+        paintSpend();
+        $('spend-note').textContent = r.text || (r.ok ? 'Saved.' : 'Not saved.');
+        return;
+      }
+      openSpend(false);
       if (which === 'photo') openPanel(true);
       else $(`${which}-open`).click();
     }));
