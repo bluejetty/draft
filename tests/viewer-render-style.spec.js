@@ -556,6 +556,52 @@ test('REALISTIC paints the photo sky, tree line and lawn; COLOUR keeps the drawn
   expect(errors).toEqual([]);
 });
 
+// jb, 7 Dec 2026: "move the back row of trees down a bit there is a blue
+// line shining through" -- the hazed lawn under the far tree strip showed
+// as a pale blue line. The strip's foot now sinks into the lawn, solid, so
+// straight above the lawn's top row is tree, not sky. And the trees round
+// the lot ("a couple clumps ... some double and singles", at three depths)
+// are seeded: the same picture every time.
+test('REALISTIC: no sky-blue line under the far tree strip; the lot\'s trees stand still', async ({ page: p }) => {
+  const errors = await open(p);
+  await pick(p, 'real');
+  await p.waitForFunction(() => DraftBackdrop.photoReady());
+  const r = await p.evaluate(() => {
+    const V = DraftViewer, W = 640, H = 400;
+    const shot = () => {
+      const c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+      P.setFaces(V.state.shown);
+      P.render({ ...V.state.camera, pitch: 10 }, { ...V.LOOK, backdrop: 'scene', style: 'real', shadows: false }, { W, H });
+      return c;
+    };
+    const a = shot(), b = shot();
+    const d = a.getContext('2d').getImageData(0, 0, W, H).data;
+    const px = (x, y) => [d[(y * W + x) * 4], d[(y * W + x) * 4 + 1], d[(y * W + x) * 4 + 2]];
+    const grass = ([r, g, bl]) => g > r + 20 && g > bl + 20;
+    let cols = 0, blue = 0;
+    for (let x = 0; x < W; x += 4) {
+      // the lawn's top: the first of six grass rows in a row, from the top
+      let y0 = -1;
+      for (let y = Math.round(H * 0.15); y < H - 6 && y0 < 0; y += 1) {
+        let ok = true;
+        for (let k = 0; k < 6 && ok; k += 1) ok = grass(px(x, y + k));
+        if (ok) y0 = y;
+      }
+      if (y0 < 8) continue;
+      // under the strip's trees (not where the strip has an open gap of sky)
+      const sky = ([r1, g1, b1]) => b1 > g1 + 4 && b1 > r1 + 20;
+      if (sky(px(x, y0 - 7))) continue;
+      cols += 1;
+      if (sky(px(x, y0 - 1)) || sky(px(x, y0 - 2))) blue += 1;
+    }
+    return { cols, blue, same: a.toDataURL() === b.toDataURL() };
+  });
+  expect(r.cols).toBeGreaterThan(60);
+  expect(r.blue / r.cols).toBeLessThan(0.05);
+  expect(r.same).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 // jb, 6 Dec 2026: "maybe in the REALISTIC model they can change the grass",
 // then "RAINY / FRESH SNOW" as weathers inside REALISTIC.
 test('REALISTIC shows GRASS and WEATHER; each choice changes the picture and is remembered', async ({ page: p }) => {

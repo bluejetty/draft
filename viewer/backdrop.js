@@ -274,6 +274,12 @@
     return pack((c & 255) + (HAZE[0] - (c & 255)) * h, ((c >>> 8) & 255) + (HAZE[1] - ((c >>> 8) & 255)) * h, ((c >>> 16) & 255) + (HAZE[2] - ((c >>> 16) & 255)) * h);
   }
 
+  // The far tree strip's height on screen, and how far its foot is sunk
+  // below the horizon line into the lawn (paint-canvas.js stands the lot's
+  // trees on the same foot).
+  const stripH = (T, focal) => Math.tan((T.H / T.W) * (TAU / 4)) * focal;
+  const stripSink = th => 1.5 + th * 0.1;
+
   // The photo scene: sky picture round the compass, lawn laid flat at
   // grade in true perspective, the tree strip along the horizon.
   function paintPhoto(pix, W, H, view, focal, cx, cy, ox, oy, yH, az, grade) {
@@ -306,17 +312,24 @@
       }
     }
     // The tree strip, four times round, its trees about as wide as tall.
-    const REP = 4, th = Math.tan((T.H / T.W) * (TAU / REP)) * focal;
-    if (yH > 0 && yH - th < H) {
-      const top = yH - th;
-      for (let y = Math.max(0, Math.floor(top)); y < Math.min(H, Math.ceil(yH) + 1); y += 1) {
+    // jb, 7 Dec 2026: "move the back row of trees down a bit there is a
+    // blue line shining through". The lawn's last rows before the horizon
+    // are hazed nearly to sky colour, and the strip's foot was a little
+    // see-through: its foot now stands sunk into the lawn (stripSink) and
+    // its lower third grows solid, so no pale line shows under it.
+    const REP = 4, th = stripH(T, focal), foot = yH + stripSink(th);
+    if (yH > 0 && foot - th < H) {
+      const top = foot - th;
+      for (let y = Math.max(0, Math.floor(top)); y < Math.min(H, Math.ceil(foot) + 1); y += 1) {
         const ty = Math.max(0, Math.min(T.H - 1, ((y + 0.5 - top) / th * T.H) | 0));
+        const solid = Math.max(0, Math.min(1, ((y + 0.5 - top) / th - 0.66) / 0.24));   // 0 up top, 1 at the foot
         for (let x = 0; x < W; x += 1) {
           let u = az[x] / TAU * REP;
           u -= Math.floor(u);
-          const c = T.px[ty * T.W + ((u * T.W) | 0)], a = (c >>> 24) / 255;
-          if (a <= 0.02) continue;
-          const i = y * W + x, v = pix[i], k = a * 0.92;
+          const c = T.px[ty * T.W + ((u * T.W) | 0)], a0 = (c >>> 24) / 255;
+          if (a0 <= 0.02) continue;
+          const a = a0 + (Math.min(1, a0 * 1.6) - a0) * solid;
+          const i = y * W + x, v = pix[i], k = a * (0.92 + 0.08 * solid);
           // a touch of haze: far off
           const r = (c & 255) * 0.85 + HAZE[0] * 0.15, g = ((c >>> 8) & 255) * 0.85 + HAZE[1] * 0.15, b = ((c >>> 16) & 255) * 0.85 + HAZE[2] * 0.15;
           pix[i] = pack((v & 255) * (1 - k) + r * k, ((v >>> 8) & 255) * (1 - k) + g * k, ((v >>> 16) & 255) * (1 - k) + b * k);
@@ -525,6 +538,8 @@
   window.DraftBackdrop = Object.freeze({ KEY, BACKDROPS, DEFAULT, ORDER: Object.keys(BACKDROPS), of, read, write, paintScene,
     photoReady: () => !!(photo && lawns[grassId]), grassAt: (...a) => (photo && lawns[grassId] ? grassAt(...a) : 0),
     GRASSES, grass: () => grassId, setGrass, standing: () => (photo && lawns[grassId] ? kit().standing : {}),
+    // Pixels the far strip's foot sits below the horizon, at this focal.
+    stripSink: focal => (photo ? stripSink(stripH(kit().trees, focal)) : 0),
     WEATHERS, weather: () => weatherId, setWeather, withWeather,
     // The weather the picture is painted in now (SUNNY until its pictures load).
     weatherShown: () => (photo && lawns[grassId] ? kit().weather : 'sunny'),
