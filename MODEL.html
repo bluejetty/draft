@@ -1460,6 +1460,12 @@
       <button type="button" data-room-corner-wall>MOVE WALL AND FLOOR</button>
       <button type="button" data-room-corner-free>DE-LINK, MOVE ONLY THE FLOOR</button>
     </div>
+    <!-- THE ALT KEY AND THE OPT-OUT (jb, 7 Dec 2026: "keep that popup but
+         tell them about the ALT key option and have a little checkbox ... to
+         NOT SHOW it next time"). Hidden for good, a plain drag moves the wall
+         and the floor; ALT held always de-links with no card. -->
+    <p class="room-corner-alt">Tip: hold ALT while you drag the corner to de-link it and move only the floor, with no popup.</p>
+    <label class="room-corner-skip"><input type="checkbox" id="room-corner-skip" data-room-corner-skip> Don't show this again (a plain drag will move the wall and floor)</label>
   </div>
 </div>
 

@@ -530,9 +530,29 @@
   // copy of the point, so the corner drags on its own; one UNDO relinks it.
   const roomCornerCard = document.getElementById('room-corner-ask');
   let roomCornerPending = null;
+  // DON'T SHOW THIS AGAIN (jb, 7 Dec 2026): the box on the card, kept in
+  // this browser. With it ticked a plain drag on the node moves the wall and
+  // the floor (model/16), and ALT held de-links, as it does with the card on.
+  const ROOM_CORNER_SKIP_KEY = 'model.roomCornerAskOff';
+  const roomCornerAskOff = () => {
+    try { return localStorage.getItem(ROOM_CORNER_SKIP_KEY) === '1'; } catch { return false; }
+  };
+  const roomCornerSkipBox = roomCornerCard?.querySelector('[data-room-corner-skip]');
+  roomCornerSkipBox?.addEventListener('change', () => {
+    try { localStorage.setItem(ROOM_CORNER_SKIP_KEY, roomCornerSkipBox.checked ? '1' : '0'); } catch { /* private window */ }
+  });
+  // DE-LINK ONE CORNER: the shape takes its own copy of the point. One undo
+  // step of its own, which links it back.
+  const delinkRoomCorner = (tag, index) => {
+    const before = { ...tag, points: tag.points.slice() };
+    tag.points = tag.points.map((p, i) => (i === index ? { x: p.x, z: p.z } : p));
+    undoStack.push({ kind: 'props', edits: [{ item: tag, before }] });
+    markDirty();
+  };
   const askRoomCorner = (tag, index) => {
     roomCornerPending = { tag, index };
     if (!roomCornerCard) { settleRoomCorner('free'); return; }
+    if (roomCornerSkipBox) roomCornerSkipBox.checked = roomCornerAskOff();
     roomCornerCard.hidden = false;
     setTimeout(() => roomCornerCard.querySelector('[data-room-corner-wall]')?.focus(), 0);
   };
@@ -549,10 +569,7 @@
       if (on.length) setSelection(on.map(wall => ({ type: 'wall', item: wall })));
       sayOnStrip('Drag the node: the wall and the floor move together.');
     } else if (choice === 'free') {
-      const before = { ...tag, points: tag.points.slice() };
-      tag.points = tag.points.map((p, i) => (i === index ? { x: p.x, z: p.z } : p));
-      undoStack.push({ kind: 'props', edits: [{ item: tag, before }] });
-      markDirty();
+      delinkRoomCorner(tag, index);
       sayOnStrip('The corner is free of the wall \u2014 drag it on its own. UNDO links it back.');
     }
     showSelectionProps();

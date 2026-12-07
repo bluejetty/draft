@@ -1269,6 +1269,9 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // kind of switch as the garage lesson's: it puts a note away and
             // authors nothing.
             'length-hint-hide',
+            // THE ROOM CORNER CARD'S "DON'T SHOW THIS AGAIN" (jb, 7 Dec 2026),
+            // the same kind of switch: a plain drag then moves wall and floor.
+            'room-corner-skip',
             // THE CALC TAB'S LINE (18 Oct): a sum typed, never a length drawn.
             'calc-line',
             // TRACE's picker and its card's three boxes: scale, width, and

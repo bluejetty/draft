@@ -197,6 +197,45 @@ test('a press on a linked corner asks: DE-LINK frees the corner from the wall; M
   await expect(page.locator('#props-slot .props-title').first()).toHaveText('WALL');
 });
 
+test('the corner card tells of ALT; ALT held de-links with no card; DON\'T SHOW THIS AGAIN makes a plain drag move the wall and floor (jb, 7 Dec 2026)', async ({ page }) => {
+  const { at } = await open(page, drawing({ corner: { x: 0, z: 0 } }));
+  await click(page, at, [6, 5]);
+  const card = page.locator('#room-corner-ask');
+  // ALT HELD: no card, only the floor's corner moves.
+  await page.keyboard.down('Alt');
+  await drag(page, at, [0, 0], [1, 1]);
+  await page.keyboard.up('Alt');
+  await expect(card).toBeHidden();
+  let d = await saved(page);
+  expect(xz(tagNamed(d, 'BEDROOM').points)[0]).toEqual([1, 1]);
+  expect(d.walls.find(w => w.id === 'n').start, 'the wall stayed').toMatchObject({ x: 0, z: 0 });
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  d = await saved(page);
+  expect(xz(tagNamed(d, 'BEDROOM').points)[0]).toEqual([0, 0]);
+  // THE CARD: the ALT tip and the box; ticked, then answered.
+  await click(page, at, [6, 5]);
+  await click(page, at, [0, 0]);
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('hold ALT');
+  await card.locator('[data-room-corner-skip]').check();
+  await card.locator('[data-room-corner-wall]').click();
+  await expect(card).toBeHidden();
+  // NEXT TIME, NO CARD: the plain drag takes the wall and the floor.
+  await page.keyboard.press('Escape');
+  await click(page, at, [6, 5]);
+  await expect(page.locator('[data-prop-text="name"]')).toHaveValue('BEDROOM');
+  await drag(page, at, [0, 0], [-1, -1]);
+  await expect(card).toBeHidden();
+  d = await saved(page);
+  expect(xz([d.walls.find(w => w.id === 'n').start])).toEqual([[-1, -1]]);
+  expect(xz([d.walls.find(w => w.id === 'w').end])).toEqual([[-1, -1]]);
+  expect(xz(tagNamed(d, 'BEDROOM').points)[0]).toEqual([-1, -1]);
+  // AND IT LASTS: the box reads ticked from this browser.
+  expect(await page.evaluate(() => localStorage.getItem('model.roomCornerAskOff'))).toBe('1');
+});
+
 test('an edge\'s midpoint pressed grows a corner; a corner dropped on its neighbour is let go', async ({ page }) => {
   const { at } = await open(page);
   await click(page, at, [6, 5]);
