@@ -153,7 +153,11 @@
 
   // CEILING MOUNTED LIGHT: a circle with four short ticks out on the
   // diagonals. RECESSED LIGHT: a circle with a cross inside it.
-  const LIGHT_R = 0.34;
+  // ONE SIZE OF LIGHT CIRCLE (jb, 7 Dec 2026: "make the main round light
+  // fixtures slightly smaller and make these 3 slightly bigger so all the
+  // circles have the same diameter"): ceiling, recessed, wall, the vanity's
+  // bulbs and the fan / light's light all draw this radius.
+  const LIGHT_R = 0.27;
   const ceilingLight = (ctx, u, rFt = LIGHT_R) => {
     const r = rFt * u;
     circle(ctx, 0, 0, r);
@@ -169,7 +173,7 @@
   };
   // WALL MOUNTED LIGHT: a bar on the wall, a short stem, the light's circle.
   const wallLight = (ctx, u) => {
-    const r = 0.27 * u, stem = 0.32 * u, bar = 0.2 * u;
+    const r = LIGHT_R * u, stem = 0.32 * u, bar = 0.2 * u;
     line(ctx, -bar, 0, bar, 0);
     line(ctx, 0, 0, 0, stem);
     circle(ctx, 0, stem + r, r);
@@ -188,7 +192,7 @@
   const fanLight = (ctx, u) => {
     const s = FAN_FT * u;
     ctx.strokeRect(-s / 2, -s / 2, s, s);
-    ceilingLight(ctx, u, 0.22);
+    ceilingLight(ctx, u, LIGHT_R);
   };
   // LED UNDERCABINET LIGHT: a small light, under the upper cabinet's face.
   const undercab = (ctx, u) => {
@@ -197,12 +201,12 @@
   // THE VANITY LIGHT, one over each basin as jb draws it (MAZ ensuite, jb 7
   // Dec 2026): a line along the wall, three bulbs out over the basin, and a
   // short line from the wall line out to each bulb.
-  const VANITY_BULB_R = 0.2, VANITY_BULB_X = 0.7, VANITY_BULB_Y = 0.85, VANITY_LINE_X = 1.0;
+  const VANITY_BULB_X = 0.75, VANITY_BULB_Y = 0.9, VANITY_LINE_X = 1.05;
   const vanityBar = (ctx, u) => {
     line(ctx, -VANITY_LINE_X * u, 0, VANITY_LINE_X * u, 0);
     [-VANITY_BULB_X, 0, VANITY_BULB_X].forEach(x => {
-      line(ctx, x * u, 0, x * u, (VANITY_BULB_Y - VANITY_BULB_R) * u);
-      ctx.save(); ctx.translate(x * u, VANITY_BULB_Y * u); ceilingLight(ctx, u, VANITY_BULB_R); ctx.restore();
+      line(ctx, x * u, 0, x * u, (VANITY_BULB_Y - LIGHT_R) * u);
+      ctx.save(); ctx.translate(x * u, VANITY_BULB_Y * u); ceilingLight(ctx, u, LIGHT_R); ctx.restore();
     });
   };
   // SD and SD/CO DET.: a plain circle, the words beside it, upright.
@@ -258,7 +262,7 @@
     // In the legend each mark sits centred on its row (`legendLift`, in its own
     // feet) and the big ones are drawn smaller (`legendScale`), so none meets
     // the next.
-    vanity: { host: 'wall', label: 'VANITY LIGHT', draw: vanityBar, legendScale: 0.7, legendLift: -0.55 },
+    vanity: { host: 'wall', label: 'VANITY LIGHT', draw: vanityBar, legendLift: -0.66 },
     tel: { host: 'wall', label: 'TEL. JACK', draw: jack({ bar: true }) },
     cable: { host: 'wall', label: 'CABLE JACK', draw: jack({}) },
     lan: { host: 'wall', label: 'LAN JACK', draw: jack({ fill: true }) },
@@ -266,8 +270,8 @@
     light: { host: 'ceiling', label: 'CEILING MOUNTED LIGHT', draw: (c, u) => ceilingLight(c, u) },
     pot: { host: 'ceiling', label: 'RECESSED LIGHT', draw: recessedLight },
     chandelier: { host: 'ceiling', label: 'CEILING MOUNTED LIGHT', draw: (c, u) => ceilingLight(c, u), legend: false },
-    'vent-fan': { host: 'ceiling', label: 'VENT FAN', draw: ventFan, legendScale: 0.75 },
-    'fan-light': { host: 'ceiling', label: 'VENT FAN / LIGHT', draw: fanLight, legendScale: 0.75 },
+    'vent-fan': { host: 'ceiling', label: 'VENT FAN', draw: ventFan },
+    'fan-light': { host: 'ceiling', label: 'VENT FAN / LIGHT', draw: fanLight },
     fan: { host: 'ceiling', label: 'CEILING FAN', draw: ceilingFan, legend: false },
     smoke: { host: 'ceiling', label: 'SMOKE DETECTOR', draw: detector('SD') },
     'co-smoke': { host: 'ceiling', label: 'SMOKE / CO DETECTOR', draw: detector('SD/CO') },
@@ -349,7 +353,7 @@
   // ELECTRICAL LEGEND. Laid out in paper inches at `zoom` px to the inch,
   // its top left at (x, y); `kinds` the marks to list (jb's LEGEND by
   // default). Returns its size in inches; `measure` only measures.
-  const LEGEND_ROW_IN = 0.24, LEGEND_HEAD_IN = 0.3, LEGEND_W_IN = 1.75, LEGEND_PAD_IN = 0.08;
+  const LEGEND_ROW_IN = 0.28, LEGEND_HEAD_IN = 0.3, LEGEND_W_IN = 1.75, LEGEND_PAD_IN = 0.08;
   const legendSizeIn = (kinds = LEGEND) => ({ wIn: LEGEND_W_IN,
     hIn: LEGEND_HEAD_IN + (kinds.length + 1) * LEGEND_ROW_IN + 2 * LEGEND_PAD_IN });
   const drawLegend = (ctx, x, y, zoom, opts = {}) => {
@@ -360,7 +364,7 @@
     const weight = Number.isFinite(opts.weight) ? opts.weight : Math.max(0.5, 0.9 * inkScale);
     const pad = LEGEND_PAD_IN * zoom, rowH = LEGEND_ROW_IN * zoom;
     const u = 0.22 * zoom;            // a foot of symbol to 0.22" of paper
-    const markX = x + pad + 0.16 * zoom, wordX = x + pad + 0.62 * zoom;
+    const markX = x + pad + 0.27 * zoom, wordX = x + pad + 0.62 * zoom;
     ctx.save();
     ctx.strokeStyle = text;
     ctx.lineWidth = Math.max(0.4, 0.8 * inkScale);

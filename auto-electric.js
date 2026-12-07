@@ -447,15 +447,14 @@
       switch (room.type) {
         // THE BATH'S SWITCHES (jb, 7 Dec 2026: "the switches i usually place
         // in WC - 2 beside the door or 3 if 2 sinks 1 for each light and one
-        // for the vent fan"): ganged at the door, one a vanity light (the
-        // ceiling light, where there is one, with the first), one the fans.
+        // for the vent fan"): ganged at the door, one a vanity light, one the
+        // fans. No ceiling light ("don't need the extra ceiling light in the
+        // WCs", jb, 7 Dec 2026).
         case 'bath': {
           const got = bathFixtures(room.fx, lights);
           const fans = got.fans.slice();
           if (!got.toilets) { const f = light('vent-fan', mid); if (f) fans.push(f); }
-          const ceiling = room.area >= 60 ? light('light', mid) : null;
           const groups = got.bars.map(b => [b]);
-          if (ceiling) (groups[0] || (groups[0] = [])).push(ceiling);
           if (fans.length) groups.push(fans);
           room.switchGroups = groups;
           break;

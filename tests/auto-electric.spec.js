@@ -268,6 +268,8 @@ test('a two-sink bath gangs three switches at its door; a bedroom door tight to 
   const sws = new Set([...bars, ...fans].map(d => d.switchId));
   expect(sws.size).toBe(3);
   [...sws].forEach(id => expect(byId(id).kind).toBe('switch'));
+  // No ceiling light in the bath, only the vanity lights and the fan (jb).
+  expect(laid.filter(d => (d.kind === 'light' || d.kind === 'pot') && inBox(d.at, 0, 12, 8, 24))).toHaveLength(0);
 
   const bedLight = laid.find(d => d.kind === 'light' && inBox(d.at, 0, 0, 14, 12));
   const bedSw = byId(bedLight.switchId);
