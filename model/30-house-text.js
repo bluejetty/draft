@@ -94,7 +94,7 @@
   // THE WALLS A LINE OF THE TEXT NAMES: an outline row is its own wall;
   // WALL n, WALL A2, OFF A3 and ON 2 4 name others; an inside row is its
   // own name too. Walls on a 2ND FL line are the 2ND FL's.
-  const SECT = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'INSIDE WALLS', 'FREE WALLS'];
+  const SECT = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'DECKS', 'INSIDE WALLS', 'FREE WALLS'];
   const wallsNamedBy = (text, lineNos) => {
     const lit = new Set();
     const want = new Set(lineNos);
@@ -115,6 +115,10 @@
       if (section === 'GARAGE OUTLINE' && gLeg) {
         lit.add(`${MAIN_FL}:G${grow}`); lit.add(`${UPPER_FL}:G${grow}`);
         return;
+      }
+      if (section === 'DECKS') {
+        const own = up.replace(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/, '').match(/^(D\d+)\b/);
+        if (own) for (let k = 1; k <= 24; k += 1) both(`${own[1]}.${k}`);
       }
       if (section === 'INSIDE WALLS' || section === 'FREE WALLS') {
         const own = up.replace(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/, '').match(/^([A-Z]\d+)\b/);
@@ -349,6 +353,65 @@
     const probe = { x: p.x + n.x * 0.75, z: p.z + n.z * 0.75 };
     return ringHas(pts, probe) ? n : { x: -n.x, z: -n.z };
   };
+  // THE DECKS: each a DECK floor on its storey, the shape of its ring; its
+  // stairs square off the edge they leave, out from the deck; then its
+  // railings -- ON OPEN EDGES the deck panel's own RAIL OPEN EDGES, after
+  // the stairs so it leaves them open.
+  const placeDecks = parsed => {
+    const missed = [];
+    (parsed.decks || []).forEach(({ deck: d, ring, legs: dLegs }) => {
+      const floor = floorRecord(ring.map(p => ({ x: p.x, z: p.z })), d.level, 'floor');
+      if (!floor) { missed.push(d.line); return; }
+      floor.deck = true;
+      if (d.dropIn != null) floor.deckDropIn = d.dropIn;
+      if (d.skirt) floor.deckSkirt = true;
+      drawing.floors = Array.isArray(drawing.floors) ? drawing.floors : [];
+      drawing.floors.push(floor);
+      const along = (k, t) => {
+        const leg = dLegs[k - 1];
+        const len = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
+        const u = { x: (leg.to.x - leg.from.x) / len, z: (leg.to.z - leg.from.z) / len };
+        let n = { x: u.z, z: -u.x };
+        const p = { x: leg.from.x + u.x * t, z: leg.from.z + u.z * t };
+        if (ringHas(ring, { x: p.x + n.x * 0.25, z: p.z + n.z * 0.25 })) n = { x: -n.x, z: -n.z };
+        return { p, u, n, len };
+      };
+      drawing.deckStairs = Array.isArray(drawing.deckStairs) ? drawing.deckStairs : [];
+      d.stairs.forEach(s => {
+        if (!dLegs[s.edge - 1]) { missed.push(s.line); return; }
+        const { p, n } = along(s.edge, s.atFt);
+        const stair = { id: newDrawingItemId('deckstair'), levelId: d.level, deckId: floor.id,
+          start: { x: p.x, z: p.z }, dir: { x: n.x, z: n.z }, widthIn: s.widthIn || 42,
+          ...(s.closed ? { risers: 'closed' } : {}) };
+        drawing.deckStairs.push(stair);
+        try { window.ModelDeckStairs?.settleGrade?.(stair); } catch (e) { /* the ground is read again on paint */ }
+        if (s.rails) window.ModelDeckStairs?.railSides?.(stair);
+      });
+      drawing.railings = Array.isArray(drawing.railings) ? drawing.railings : [];
+      const dress = (r, o) => {
+        if (o.style) r.style = o.style;
+        if (o.glass) r.infill = 'glass';
+        if (o.heightIn != null) r.heightIn = o.heightIn;
+        return r;
+      };
+      d.railings.forEach(o => {
+        if (o.open) {
+          const made = window.ModelRailings?.railOpenEdges?.(floor) || [];
+          if (!made.length) missed.push(o.line);
+          made.forEach(r => dress(r, o));
+          return;
+        }
+        o.edges.forEach(k => {
+          if (!dLegs[k - 1]) { missed.push(o.line); return; }
+          const { len } = along(k, 0);
+          const a = along(k, o.fromFt != null ? o.fromFt : 0).p, b = along(k, o.toFt != null ? Math.min(o.toFt, len) : len).p;
+          drawing.railings.push(dress({ id: newDrawingItemId('railing'), levelId: d.level, view: 'floor',
+            start: { x: a.x, z: a.z }, end: { x: b.x, z: b.z }, kind: 'guard', style: 'wood' }, o));
+        });
+      });
+    });
+    return missed;
+  };
   // GABLE ON the walls the text names, a hip on every other: the ROOF panel's
   // own EDGE row change (model/15), edge by edge over the outline walls.
   const setGables = (house, legs) => {
@@ -469,6 +532,7 @@
     const inside = placeInside(house, legs, gLegs);
     const missed = placeOpenings(house, legs, inside.placed, gLegs);
     const fixMiss = placeFixtures(house, legs, inside.placed, gLegs);
+    const deckMiss = placeDecks(parsed);
     relayAutoDims(house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL]);
     markDirty();
     paint();
@@ -478,6 +542,7 @@
     if (inside.missed.length) said.push(`No place to stand the inside wall on line ${inside.missed.join(', ')}.`);
     if (missed.length) said.push(`No wall to take the opening on line ${missed.join(', ')}.`);
     if (fixMiss.length) said.push(`No wall to take the fixture on line ${fixMiss.join(', ')}.`);
+    if (deckMiss.length) said.push(`Could not lay the deck piece on line ${[...new Set(deckMiss)].join(', ')}.`);
     sayOnStrip(said.join(' '));
   };
 
