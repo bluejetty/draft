@@ -232,14 +232,17 @@ if (!window.DraftBuildHouse) {
     return runs;
   };
 
+  // `axis` ('x' or 'z'), when given, is the way the beams run (jb, 7 Dec
+  // 2026: "the beam goes the wrong direction ... keep it same direction if
+  // possible"); left out, they run the long way, the joists the short.
   const midSpanBeams = (points, { beamAtFt = 19, maxSpanFt = 12, holes = [], bearsAt = null,
-    supportsBelow = null, supportTolFt = 0.5 } = {}) => {
+    supportsBelow = null, supportTolFt = 0.5, axis: runs = null } = {}) => {
     const xs = points.map(pt => pt.x), zs = points.map(pt => pt.z);
     const box = { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
     const w = box.maxX - box.minX, d = box.maxZ - box.minZ;
-    const shortSpan = Math.min(w, d);
+    const axis = runs === 'x' || runs === 'z' ? runs : (w >= d ? 'x' : 'z');
+    const shortSpan = axis === 'x' ? d : w;
     if (shortSpan <= beamAtFt) return { beams: [], columns: [] };
-    const axis = w >= d ? 'x' : 'z';
     const lo = axis === 'x' ? box.minZ : box.minX;
     const hi = axis === 'x' ? box.maxZ : box.maxX;
     let strips = [[lo, hi]];

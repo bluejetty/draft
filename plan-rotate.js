@@ -247,6 +247,10 @@ if (!window.DraftPlanRotate) {
     // stands on the west rather than the south. cut-marks reads this and
     // shifts each elevation one seat along; nothing else needs to know.
     out.planTurn = ((((Number(drawing.planTurn) || 0) + n) % 4) + 4) % 4;
+    // THE WAY THE FLOOR BEAMS RUN (house text BEAMS) turns with the plan.
+    if ((drawing.beamAxis === 'x' || drawing.beamAxis === 'z') && Math.abs(n) % 2 === 1) {
+      out.beamAxis = drawing.beamAxis === 'x' ? 'z' : 'x';
+    }
     return out;
   };
 
@@ -319,6 +323,9 @@ if (!window.DraftPlanRotate) {
     });
     move(drawing.drawingOrigin);
     (Array.isArray(also) ? also : []).forEach(move);
+    if ((drawing.beamAxis === 'x' || drawing.beamAxis === 'z') && q % 2 === 1) {
+      drawing.beamAxis = drawing.beamAxis === 'x' ? 'z' : 'x';
+    }
     return drawing;
   };
 

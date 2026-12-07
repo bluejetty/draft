@@ -476,6 +476,17 @@ function run(win) {
     corner.x === -1 && corner.z === 4, JSON.stringify(corner));
   check('and the corner pool it is handed turns with the walls',
     pool[0].x === -2 && pool[0].z === 7, JSON.stringify(pool[0]));
+  // THE WAY THE FLOOR BEAMS RUN (house text BEAMS) is an axis of the plan:
+  // a quarter turn swaps it, a half turn leaves it.
+  const beamed = { walls: [], beamAxis: 'z' };
+  R.turnInPlace(beamed, 1);
+  const halfway = beamed.beamAxis;
+  R.turnInPlace(beamed, 2);
+  check('a quarter turn in place swaps the beams\' way, a half turn keeps it',
+    halfway === 'x' && beamed.beamAxis === 'x', `${halfway} ${beamed.beamAxis}`);
+  check('and a turned copy carries it swapped',
+    R.rotateDrawing({ walls: [], beamAxis: 'x' }, 3).beamAxis === 'z'
+    && R.rotateDrawing({ walls: [], beamAxis: 'x' }, 2).beamAxis === 'x', 'rotateDrawing');
 
   return missed;
 }

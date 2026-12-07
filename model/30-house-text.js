@@ -561,6 +561,10 @@
     // autohouse's front (model/07 builtFrontDown). Nothing is drawn yet, so
     // the turn is only the drawing's word for it.
     drawing.planTurn = HT().turnOfFront(house.front);
+    // THE WAY THE FLOOR BEAMS RUN, when the text says (model/12 placeAutoBeam
+    // hands it to midSpanBeams); left out, the long way.
+    if (house.beams === 'x' || house.beams === 'z') drawing.beamAxis = house.beams;
+    else delete drawing.beamAxis;
     // ONTO A TURTLE PAGE WITH NOTHING ON IT, so a table in hand is kept.
     const free = turtlePages.findIndex(p => !p.record && !p.rows.length);
     if (free >= 0 && free !== turtlePage) turtleTurnTo(free);

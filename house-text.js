@@ -647,10 +647,20 @@ if (!window.DraftHouseText) {
         if (up === 'GARAGE OUTLINE') { house.garageOutline = house.garageOutline || { onWall: null, atFt: null, legs: [], line: n }; }
         return;
       }
-      const top = up.match(/^(NAME|TYPE|GARAGE|FRONT)\b\s*(.*)$/);
+      const top = up.match(/^(NAME|TYPE|GARAGE|FRONT|BEAMS)\b\s*(.*)$/);
       if (top) {
         const value = line.slice(top[1].length).trim();
         if (top[1] === 'NAME') { house.name = value || null; return; }
+        // THE WAY THE FLOOR BEAMS RUN on the plan (jb, 7 Dec 2026: "the beam
+        // goes the wrong direction.. doesn't need to be the same position but
+        // keep it same direction"): N-S or E-W; left out, the long way.
+        if (top[1] === 'BEAMS') {
+          const b = squash(value).replace(/^RUN\s+/, '').replace(/\s*-\s*|\s+TO\s+|\s+/g, '');
+          const axis = { NS: 'z', SN: 'z', EW: 'x', WE: 'x' }[b];
+          if (!axis) { say('BEAMS is N-S or E-W -- the way the floor beams run on the plan'); return; }
+          house.beams = axis;
+          return;
+        }
         if (top[1] === 'FRONT') {
           const f = squash(value).replace(/^FACES /, '');
           if (!FRONTS.includes(f)) { say('FRONT is N, S, E or W -- the way the front of the house faces'); return; }
@@ -1389,6 +1399,7 @@ if (!window.DraftHouseText) {
     out.push(`${pad('TYPE', 10)}${TYPES[house.type] || 'BUNGALOW'}`);
     out.push(`${pad('GARAGE', 10)}${GARAGES[house.garage] || 'NONE'}`);
     out.push(`${pad('FRONT', 10)}${house.front || 'E'}   (the way the front faces; N is up on the plan)`);
+    if (house.beams === 'x' || house.beams === 'z') out.push(`${pad('BEAMS', 10)}${house.beams === 'z' ? 'N-S' : 'E-W'} (the way the floor beams run on the plan)`);
     out.push('');
     out.push('OUTLINE  (outside face of the walls, clockwise from the front right corner)');
     house.outline.forEach((row, i) => out.push(`${pad(String(i + 1), 4)}${pad(row.dir, 10)}${ftIn(row.ft)}`));
@@ -1746,6 +1757,7 @@ if (!window.DraftHouseText) {
       type: drawing?.buildType || 'bungalow',
       garage: drawing?.garagePlan || 'none',
       front: frontOfTurn(turn),
+      ...(drawing?.beamAxis === 'x' || drawing?.beamAxis === 'z' ? { beams: drawing.beamAxis } : {}),
       outline: legs.map(leg => {
         const dx = leg.to.x - leg.from.x, dz = leg.to.z - leg.from.z;
         return { dir: T().directionText(Math.atan2(-dz, dx) * 180 / Math.PI), ft: Math.hypot(dx, dz) };

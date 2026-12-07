@@ -118,6 +118,9 @@ check('two openings on top of each other', ({ H }) => [errs(H, BUNGALOW.replace(
 check('a gable on a wall that is not there', ({ H }) => [errs(H, BUNGALOW.replace('GABLE ON 2 4', 'GABLE ON 2 7')), '20: there is no wall 7 -- the outline has 4']);
 check('a pitch it cannot read, and one too steep', ({ H }) => [[errs(H, BUNGALOW.replace('PITCH 6/12', 'PITCH steep')), errs(H, BUNGALOW.replace('PITCH 6/12', 'PITCH 30/12'))].join(' / '), '18: PITCH is rise in 12, like PITCH 6/12 / 18: a pitch runs from 0 to 24']);
 check('a type this version cannot build yet says so', ({ H }) => [errs(H, BUNGALOW.replace('TYPE     BUNGALOW', 'TYPE BILEVEL')), '3: BILEVEL is not in the house text yet -- BUNGALOW or 2 STOREY for now']);
+check('BEAMS N-S and E-W read as the plan axis the beams run on', ({ H }) => [['N-S', 'E-W', 'RUN N TO S', 'WE'].map(w => H.parse(BUNGALOW.replace('GARAGE   NONE', `GARAGE   NONE\nBEAMS ${w}`)).house.beams).join(' '), 'z x z x']);
+check('BEAMS it cannot read', ({ H }) => [errs(H, BUNGALOW.replace('GARAGE   NONE', 'GARAGE   NONE\nBEAMS  ACROSS')), '5: BEAMS is N-S or E-W -- the way the floor beams run on the plan']);
+check('BEAMS written back, and left out when the text left it out', ({ H }) => [`${H.write(H.parse(BUNGALOW.replace('GARAGE   NONE', 'GARAGE   NONE\nBEAMS N-S')).house).split('\n').find(l => /^BEAMS/.test(l)).replace(/\s+\(.*$/, '')} | ${H.write(H.parse(BUNGALOW).house).includes('BEAMS')}`, 'BEAMS     N-S | false']);
 check('a GARAGE it cannot read', ({ H }) => [errs(H, BUNGALOW.replace('GARAGE   NONE', 'GARAGE CARPORT')), '4: GARAGE is NONE, ATTACHED or ATTACHED ROOM OVER']);
 check('a 2ND FL opening on a bungalow', ({ H }) => [errs(H, BUNGALOW.replace('48" X 48"  WALL 1', '2ND FL 48" X 48"  WALL 1')), '26: a BUNGALOW has no 2ND FL']);
 check('no TYPE line at all', ({ H }) => [errs(H, BUNGALOW.replace('TYPE     BUNGALOW\n', '')), '0: no TYPE line -- TYPE BUNGALOW or TYPE 2 STOREY']);

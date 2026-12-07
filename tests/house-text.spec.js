@@ -599,3 +599,30 @@ test('a room over the garage from text: as deep as ROOM OVER says, its end wall 
   expect(back).toContain('ROOM OVER      14\'-0"');
   expect(back).toMatch(/2ND FL {2}A1 {3}WALL G1 {2}AT 6'-0" {2}N 10'-0"/);
 });
+
+// THE WAY THE BEAMS RUN (jb, 7 Dec 2026: "the beam goes the wrong
+// direction.. doesn't need to be the same position but keep it same
+// direction"): BEAMS N-S or E-W, on the plan's compass, whatever way the
+// front faces; left out, they run the long way.
+test('BEAMS E-W turns the floor beams across the long way, the file keeps it, and HOUSE TO TEXT writes it back', async ({ page }) => {
+  const runs = d => [...new Set((d.beams || []).filter(b => b.auto && Number(b.levelId) === 1)
+    .map(b => (Math.abs(b.end.x - b.start.x) > Math.abs(b.end.z - b.start.z) ? 'E-W' : 'N-S')))];
+  await open(page);
+  await buildFromText(page, BUNGALOW);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: SMITH BUNGALOW built', { timeout: 10000 });
+  // 40 FT N-S BY 28 E-W: left to itself the beam runs the long way, N-S.
+  expect(runs(await page.evaluate(() => JSON.parse(JSON.stringify(drawing))))).toEqual(['N-S']);
+  await open(page);
+  await buildFromText(page, BUNGALOW.replace('FRONT    E\n', 'FRONT    E\nBEAMS    E-W\n'));
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: SMITH BUNGALOW built', { timeout: 10000 });
+  await page.locator('#save').click();
+  await h.waitForSaved(page);
+  const saved = await h.savedDrawing(page);
+  expect(runs(saved)).toEqual(['E-W']);
+  expect(saved.beamAxis).toBe('x');
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  expect(back).toContain('BEAMS     E-W');
+  // AND OPENED AGAIN, the drawing still knows, so a rebuild keeps the way.
+  await open(page, saved);
+  expect(await page.evaluate(() => drawing.beamAxis)).toBe('x');
+});

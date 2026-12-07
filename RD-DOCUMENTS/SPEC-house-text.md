@@ -60,7 +60,13 @@ NAME      SMITH HOUSE
 TYPE      2 STOREY            BUNGALOW or 2 STOREY (BILEVEL later)
 GARAGE    ATTACHED            NONE, ATTACHED or ATTACHED ROOM OVER (2 STOREY only)
 FRONT     E                   the way the front faces; a new drawing's is E
+BEAMS     N-S                 the way the floor beams run on the plan (left out: the long way)
 ```
+
+BEAMS keeps the way the floor beams run, not where they land: the autohouse
+still spaces them by the joist span. It is kept on the drawing, so a rebuild
+of the beams and a turn of the plan keep it too. The garage's dropped beam
+keeps its own rule (side wall to side wall).
 
 TYPE and GARAGE together pick the BUILD board's entry, for example
 `2 STOREY + GARAGE`. A GARAGE other than NONE needs a GARAGE OUTLINE section.
