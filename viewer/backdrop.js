@@ -9,7 +9,7 @@
 //               clouds and trees stay where they are in the world.
 //   BLACK, SLATE, LIGHT GREY, WHITE   one flat colour.
 //   ANTIQUE PAPER  the REAL ESTATE ANTIQUE sheet's aged paper.
-//   TRANSPARENT    nothing: a see-through PNG.
+//   PNG            nothing: a see-through PNG (was TRANSPARENT; saved id stays 'transparent').
 //
 // The plain painter paints SCENE (paint-canvas.js); WebGL shows the sky
 // colour. The ARTIST painters paint this same scene over in their own
@@ -32,7 +32,7 @@
     // TRANSPARENT: nothing behind the house, so TAKE PHOTO saves a PNG
     // that lays cleanly on any sheet (JPG has no see-through: it comes out
     // white). Shown on screen over a grey check.
-    transparent: Object.freeze({ id: 'transparent', label: 'TRANSPARENT', colour: '#ffffff', clear: true }),
+    transparent: Object.freeze({ id: 'transparent', label: 'PNG', colour: '#ffffff', clear: true }),
   });
   const DEFAULT = 'white';
   const of = id => BACKDROPS[id] || BACKDROPS[DEFAULT];
