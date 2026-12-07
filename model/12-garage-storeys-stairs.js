@@ -5812,7 +5812,11 @@
           // room over, that edge also lies on the room and the derivation
           // would find it; with no room it runs four feet past the house's
           // corner and nothing but the design knows.
-          flush: plan.garageRoofHouseEnd,
+          // A LIST, as a premade design hands it; a traced plan names its
+          // one edge as a bare number (traced-plans flushEdge), which read as
+          // no list at all left the house end an eave hanging into the house
+          // and the wing rules gabling the far end (jb, 7 Dec 2026, MAZ).
+          flush: plan.garageRoofHouseEnd == null ? null : [].concat(plan.garageRoofHouseEnd),
           // WHATEVER THIS ROOF WAS CUT AGAINST. With a room over the garage
           // the stub abuts the ROOM and never reaches the house; without one
           // the garage roof abuts the house along the two edges its walls

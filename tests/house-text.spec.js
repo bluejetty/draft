@@ -380,6 +380,16 @@ test('a GARAGE from text: hung off the house wall where the text says, its overh
   // ITS OWN ROOF, at its own pitch.
   const roof = d.roofs.find(r => Number(r.levelId) === 7 && r.garage === true);
   expect(roof.pitch).toBe(4);
+  // AND IT DIES INTO THE HOUSE: its edge on the house wall (x = -28) a
+  // gable with no overhang, every other edge an eave (jb, 7 Dec 2026: the
+  // house end was an eave hanging into the main roof, the gable at the far end).
+  const n = roof.points.length;
+  const kinds = roof.points.map((p, i) => {
+    const q = roof.points[(i + 1) % n];
+    return [round(p.x) === -28 && round(q.x) === -28 ? 'house' : 'out', roof.edges[i], roof.edgeOverhang[i]];
+  });
+  expect(kinds.filter(k => k[0] === 'house')).toEqual([['house', 'gable', 0]]);
+  expect(kinds.filter(k => k[0] === 'out').every(k => k[1] === 'eave')).toBe(true);
   // AND IT WRITES BACK THE SAME.
   const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
   for (const line of ['GARAGE    ATTACHED', 'ON WALL 3  AT 4\'-0"', 'G1  W         24\'-0"', 'G2  N         24\'-0"', 'G3  E         24\'-0"',
@@ -446,4 +456,115 @@ test('FIXTURES from text: on the outside wall facing in, on an inside wall the s
     'VANITY         36" X 24"  WALL A1  AT 8\'-0"  FACING S  NO SINK']) {
     expect(back, line).toContain(line);
   }
+});
+
+const DECKED = BUNGALOW.replace('NAME     SMITH BUNGALOW', 'NAME     PATIO HOUSE') + `
+DECKS
+D1  ON WALL 2  AT 8'-0"  S 10'-0"  THEN W 16'-0"  THEN N 10'-0"
+D1  DROP 3"
+D1  STAIR ON D1.2  AT 8'-0"  CLOSED RISERS
+D1  RAILING ON OPEN EDGES
+D2  ON WALL 3  AT 10'-0"  W 6'-0"  THEN N 12'-0"  THEN E 6'-0"
+D2  RAILING ON D2.1  D2.3  METAL
+D2  RAILING ON D2.2  FROM 0'-0"  TO 4'-0"  METAL
+`;
+
+test('DECKS from text: a deck off a house wall, its stair square off the edge it names, railings round its open edges, and HOUSE TO TEXT writes it back', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, DECKED);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: PATIO HOUSE built', { timeout: 10000 });
+  await expect(errors(page)).toBeHidden();
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  const decks = d.floors.filter(f => f.deck === true);
+  expect(decks.length).toBe(2);
+  // Wall 2 runs W along the back of the lot side, z = 40, from x = 0: the
+  // deck stands out from x = -8 to -24, z = 40 to 50.
+  const box = f => {
+    const xs = f.points.map(p => p.x), zs = f.points.map(p => p.z);
+    return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)].map(round);
+  };
+  const d1 = decks.find(f => box(f)[3] === 50);
+  expect(box(d1)).toEqual([-24, -8, 40, 50]);
+  expect(d1.levelId).toBe(3);
+  expect(d1.deckDropIn).toBe(3);
+  // THE STAIR: the middle of D1.2, 8 ft along from x = -8, running S, out.
+  expect(d.deckStairs.length).toBe(1);
+  const st = d.deckStairs[0];
+  expect([round(st.start.x), round(st.start.z), round(st.dir.x) + 0, round(st.dir.z)]).toEqual([-16, 50, 0, 1]);
+  expect(st.risers).toBe('closed');
+  expect(st.deckId).toBe(d1.id);
+  // OPEN EDGES: D1.1, D1.3 whole, and D1.2 either side of the stair.
+  const rails = d.railings.filter(r => Number(r.levelId) === 3);
+  const wood = rails.filter(r => r.style === 'wood');
+  expect(wood.length).toBe(4);
+  const metal = rails.filter(r => r.style === 'metal');
+  expect(metal.length).toBe(3);
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  for (const line of ['D1  ON WALL 2  AT 8\'-0"  S 10\'-0"  THEN W 16\'-0"  THEN N 10\'-0"', 'D1  DROP 3"',
+    'D1  STAIR ON D1.2  AT 8\'-0"  CLOSED RISERS', 'D1  RAILING ON OPEN EDGES',
+    'D2  ON WALL 3  AT 10\'-0"  W 6\'-0"  THEN N 12\'-0"  THEN E 6\'-0"', 'D2  RAILING ON D2.1  D2.3  METAL',
+    'D2  RAILING ON D2.2  FROM 0\'-0"  TO 4\'-0"  METAL']) {
+    expect(back, line).toContain(line);
+  }
+});
+
+test('a deck mistake builds nothing: one that runs into the house, and a stair off an edge it does not have, listed by line', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, `${BUNGALOW}
+DECKS
+D1  ON WALL 2  AT 8'-0"  N 10'-0"  THEN W 16'-0"  THEN S 10'-0"
+D2  ON WALL 2  AT 8'-0"  S 10'-0"  THEN W 16'-0"  THEN N 10'-0"
+D2  STAIR ON D2.4  AT 2'-0"
+`);
+  await expect(errors(page)).toBeVisible();
+  await expect(errors(page)).toContainText('deck edge D1.1 runs inside the house');
+  await expect(errors(page)).toContainText('D2 has no edge 4');
+  expect(await page.evaluate(() => (drawing.floors || []).filter(f => f.deck === true).length)).toBe(0);
+});
+
+test('a garage that runs on past the house corner and back onto the next wall: its roof still dies into the house with one gable', async ({ page }) => {
+  await open(page);
+  // Off wall 3 (x = -28) 20 ft along, out 24 ft, up 10 ft past the
+  // house's corner (z = 0) and 8" across, then back onto wall 4 -- the
+  // shape of jb's MAZ garage (7 Dec 2026).
+  await buildFromText(page, GARAGED.replace(`ON WALL 3  AT 4'-0"
+G1  W  24'-0"
+G2  N  24'-0"
+G3  E  24'-0"`, `ON WALL 3  AT 20'-0"
+G1  W  24'-0"
+G2  N  30'-0"
+G3  E  24'-8"
+G4  S  10'-0"`).replace('OVERHEAD 192" X 84"  WALL G2  AT 12\'-0"', 'OVERHEAD 108" X 84"  WALL G2  AT 6\'-0"')
+    .replace('WALL HEIGHT  10\'-0"\n', ''));
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: BROWN GARAGE built', { timeout: 10000 });
+  const roof = await page.evaluate(() => JSON.parse(JSON.stringify(drawing.roofs.find(r => Number(r.levelId) === 7 && r.garage === true))));
+  const n = roof.points.length;
+  const gables = roof.points.map((p, i) => [p, roof.points[(i + 1) % n], roof.edges[i], roof.edgeOverhang[i]]).filter(e => e[2] === 'gable');
+  // ONE GABLE, on the house wall's line (x = -28), with no overhang: not an
+  // eave hanging over into the house, and not a gable at the far end.
+  expect(gables.length).toBe(1);
+  expect([round(gables[0][0].x), round(gables[0][1].x), gables[0][3]]).toEqual([-28, -28, 0]);
+});
+
+const STAIRED = BUNGALOW.replace('NAME     SMITH BUNGALOW', 'NAME     STAIR HOUSE') + `
+STAIRS
+MAIN FL  S1  STRAIGHT  WIDTH 3'-6"  TOP WALL 4 AT 14'-0" IN 10'-0"  DOWN S  RAIL BOTH
+`;
+
+test('STAIRS from text: the autohouse stair gives way to the text\'s, its top where it says and down the way it says, its hole cut, and HOUSE TO TEXT writes it back', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, STAIRED);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: STAIR HOUSE built', { timeout: 10000 });
+  await expect(errors(page)).toBeHidden();
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  // ONE STAIR: wall 4 runs E along the N side (z = 0) from x = -28, so 14 ft
+  // along and 10 ft in is (-14, 10), and it runs down S (+z).
+  expect(d.stairs.length).toBe(1);
+  const st = d.stairs[0];
+  expect([st.levelId, st.shape, st.widthFt, st.rail, round(st.start.x), round(st.start.z)]).toEqual([3, 'straight', 3.5, 'both', -14, 10]);
+  expect(round(st.end.x)).toBe(-14);
+  expect(st.end.z).toBeGreaterThan(st.start.z + 5);
+  expect(d.surfaceOpenings.filter(o => o.stairId === st.id).length).toBe(1);
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  expect(back).toContain('MAIN FL  S1  STRAIGHT WIDTH 3\'-6"  TOP WALL 4 AT 14\'-0" IN 10\'-0"  DOWN S  RAIL BOTH');
 });

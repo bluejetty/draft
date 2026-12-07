@@ -33,13 +33,15 @@ stay.
 | 7 | `DOORS` | EXT / INT / OVERHEAD, size, wall, distance |
 | 8 | `WINDOWS` | size, wall, distance, sill, SINGLE / DOUBLE / TRIPLE |
 | 9 | `FIXTURES` | kitchen, bath and laundry pieces, each on a named wall |
+| 10 | `DECKS` | decks off a house wall, their stairs and railings |
+| 11 | `STAIRS` | the house's stairs, each down from its floor, placed by its top |
 
 The same style holds everywhere:
 
 - One thing per line. A keyword first, then its numbers.
 - Walls are named the same way in every section: `1 2 3` for the house
   outline, `G1 G2` for the garage, `A1 B1` for inside walls (`A3.2` is A3's
-  second leg). `2ND FL` in front of a line puts it on the 2nd floor.
+  second leg), `D1.1 D1.2` for a deck's own edges. `2ND FL` in front of a line puts it on the 2nd floor.
 - Directions are the plan's compass, N up: `N S E W`, the 16 points, or
   bearings like `N 30 E`.
 - Lengths in feet are the drafter's: `40'-0"`, `40-0`, `8'-1 1/8"`, `12.2m`.
@@ -156,6 +158,81 @@ cabinet 1/2" along, from the text it was built from.
 Not written yet: a shelf's own shelf heights and rods, and a fixture on the
 basement.
 
+## DECKS
+
+A deck hangs off a house wall the way the garage does: `D1 ON WALL n AT d`,
+then its own edges as compass legs joined by `THEN`, until it is back on
+the house's outside face. Its edges are `D1.1`, `D1.2` ... in the order
+walked. The run home along the house is the house's own wall and is not
+written. `2ND FL` in front of the deck's line puts it on the 2nd floor.
+
+Every other line about a deck starts with its name:
+
+```
+DECKS
+D1  ON WALL 3  AT 4'-0"  S 10'-0"  THEN W 16'-0"  THEN N 10'-0"
+D1  DROP 3"
+D1  SKIRT
+D1  STAIR ON D1.2  AT 8'-0"  CLOSED RISERS
+D1  RAILING ON OPEN EDGES
+2ND FL  D2  ON WALL 5  AT 2'-0"  N 6'-0"  THEN E 12'-0"  THEN S 6'-0"
+D2  RAILING ON D2.1  D2.3  METAL
+D2  RAILING ON D2.2  FROM 0'-0"  TO 4'-0"  GLASS  HEIGHT 36"
+```
+
+| Line | What it sets |
+|---|---|
+| `DROP 3"` | the deck top below the floor inside (2" unless it says) |
+| `SKIRT` | the deck skirt on |
+| `STAIR ON D1.2 AT d` | a deck stair off that edge, square out from the deck; `AT` from the edge's start corner to the middle of the stair |
+| `WIDTH 48"` | the stair's width (42" unless it says) |
+| `CLOSED RISERS` | riser boards (open unless it says) |
+| `RAILS BOTH SIDES` | a wood guard down each side of the stair |
+| `RAILING ON OPEN EDGES` | a guard on every edge not against the house, left open at its stairs (the deck panel's RAIL OPEN EDGES) |
+| `RAILING ON D1.1 D1.3` | a guard the whole length of each edge named |
+| `FROM a TO b` | a guard along part of one edge, from its start corner |
+| `METAL`, `GLASS`, `HEIGHT 36"` | the railing's style, glass infill, and height (3'-6" wood unless it says) |
+
+The stair's pad and grade are the app's own: it reads the ground under the
+pad when the stair is placed.
+
+HOUSE TO TEXT writes `RAILING ON OPEN EDGES` when the railings are just
+that: one kind, covering every open edge except at the stairs. Otherwise it
+writes each edge, or `FROM .. TO ..` for part of one.
+
+Not written yet: deck posts and beams, a deck that does not touch the
+house, and a railing that is not on a deck edge (a stairwell guard).
+
+## STAIRS
+
+Each stair goes DOWN from the floor its line names, the way the app keeps
+a stair: `MAIN FL` goes down to the basement, `2ND FL` down to the main
+floor. Its TOP is the middle of the top step's edge (the nosing at the floor
+opening), placed off an outside wall: `WALL n AT d` along from the wall's
+start corner, `IN e` in from its outside face. `DOWN` is the way its first
+flight runs.
+
+```
+STAIRS
+MAIN FL  S1  U LEFT    WIDTH 3'-6"  TOP WALL 6 AT 20'-0" IN 9'-0"  DOWN S
+2ND FL   S1  STRAIGHT  TOP WALL 6 AT 16'-0" IN 1'-6"  DOWN N  RAIL BOTH
+```
+
+| Word | What it sets |
+|---|---|
+| `STRAIGHT`, `L LEFT`, `L RIGHT`, `U LEFT`, `U RIGHT` | the shape, and the way an L or U turns walking down |
+| `WIDTH 3'-6"` | the stair's width (3'-0" unless it says) |
+| `RISERS 15` | the riser count (the fewest the rise allows unless it says) |
+| `RAIL LEFT/RIGHT/BOTH/NONE` | the handrail side walking down (LEFT unless it says) |
+| `WINDERS 2` or `3` | winders in place of an L or U's landing |
+
+A text with a STAIRS section builds its stairs in place of the
+autobuilder's, and cuts each one's floor hole where the text puts it. A text
+without one keeps the autobuilder's stairs.
+
+Not written yet: a stair's own landing sizes, each flight's own width, and
+a stair from a split-level entry landing.
+
 ## Mistakes
 
 The whole text is checked before anything is built. If there is any mistake,
@@ -164,11 +241,11 @@ number. The walls a mistake names light red on the plan.
 
 ## What comes next (one section at a time, one PR each)
 
-1. GARAGE (this section).
+1. GARAGE (built).
 2. FIXTURES: kitchen cabinets, island, bath and laundry pieces (built).
-3. Decks outside, with railings and stairs.
+3. DECKS outside, with railings and stairs (built).
 4. A 2nd floor with its own outline (cantilevers, over the garage).
-5. House stairs, then room tags.
+5. STAIRS (built), then room tags.
 6. Later: the bilevels, with a TYPE-specific layout (entry, landing).
 
 HOUSE TO TEXT lists at the foot of its text what it could not write yet.

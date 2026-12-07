@@ -290,6 +290,95 @@ check('HOUSE TO TEXT writes fixtures on their walls, an inside wall\'s by the si
 });
 check('a fixture on a wall that is not there is said, not dropped', ({ H }) => [H.fromDrawing(fixtureDrawing()).house.notWritten.join(', '), '1 fixture on a wall not in the text']);
 
+// ── DECKS ────────────────────────────────────────────────────────────────
+// Wall 3 runs E along the back, z = -28, from x = -40: a deck off it.
+const DECKED = BUNGALOW + `
+DECKS
+D1  ON WALL 3  AT 10'-0"  N 12'-0"  THEN E 16'-0"  THEN S 12'-0"
+D1  DROP 3"
+D1  STAIR ON D1.2  AT 8'-0"  CLOSED RISERS
+D1  RAILING ON OPEN EDGES
+D1  SKIRT
+`;
+check('a deck reads clean and hangs off its wall: its ring and its own edges', ({ H }) => {
+  const p = H.parse(DECKED);
+  if (!p.ok) return [errs(H, DECKED), 'clean'];
+  return [`${ring(p.decks[0].ring)} / ${p.decks[0].legs.length}`, '-30,-28 -30,-40 -14,-40 -14,-28 / 3'];
+});
+check('a deck\'s lines are its own: DROP, SKIRT, the stair, OPEN EDGES', ({ H }) => {
+  const d = H.parse(DECKED).house.decks[0];
+  return [`${d.dropIn} ${d.skirt} ${d.stairs.map(s => `${s.edge}@${s.atFt}${s.closed ? 'C' : ''}`)} ${d.railings.map(r => (r.open ? 'OPEN' : r.edges))}`, '3 true 2@8C OPEN'];
+});
+check('a deck reads back the same off its own text', ({ H }) => {
+  const t = H.write(H.parse(DECKED.replace('D1  RAILING ON OPEN EDGES', 'D1  RAILING ON D1.1  D1.3  METAL\nD1  RAILING ON D1.2  FROM 0\'-0"  TO 4\'-0"  GLASS  HEIGHT 36"\nD1  STAIR ON D1.3  AT 6\'-0"  WIDTH 48"  RAILS BOTH SIDES')).house);
+  const lines = t.split('\n').filter(l => /^D1 /.test(l)).join(' | ');
+  return [lines, 'D1  ON WALL 3  AT 10\'-0"  N 12\'-0"  THEN E 16\'-0"  THEN S 12\'-0" | D1  DROP 3" | D1  SKIRT | D1  STAIR ON D1.2  AT 8\'-0"  CLOSED RISERS | D1  STAIR ON D1.3  AT 6\'-0"  WIDTH 48"  RAILS BOTH SIDES | D1  RAILING ON D1.1  D1.3  METAL | D1  RAILING ON D1.2  FROM 0\'-0"  TO 4\'-0"  GLASS  HEIGHT 36"'];
+});
+check('a deck run into the house', ({ H }) => [errs(H, DECKED.replace('N 12\'-0"  THEN E 16\'-0"  THEN S 12\'-0"', 'S 12\'-0"  THEN E 16\'-0"  THEN N 12\'-0"')), '30: deck edge D1.1 runs inside the house']);
+check('a deck that does not come back to the house', ({ H }) => [errs(H, DECKED.replace('THEN S 12\'-0"', 'THEN S 10\'-0"')), '30: the deck D1 does not end back on a house wall -- its last leg must stop on the house\'s outside face']);
+check('a stair off an edge the deck does not have, and one off the end of its edge', ({ H }) => [errs(H, DECKED.replace('STAIR ON D1.2  AT 8\'-0"', 'STAIR ON D1.4  AT 8\'-0"\nD1  STAIR ON D1.2  AT 15\'-0"')),
+  '32: D1 has no edge 4 -- it has 3 | 33: that stair runs off D1.2, which is 16\'-0" long (AT is to the middle of the stair)']);
+check('a line about a deck not placed, and an edge of another deck', ({ H }) => [errs(H, DECKED.replace('D1  SKIRT', 'D2  SKIRT\nD1  RAILING ON D2.1')),
+  '34: there is no deck D2 -- place it first, D2 ON WALL n AT d ... | 35: D2.1 is not an edge of D1']);
+check('a deck on the 2ND FL of a bungalow', ({ H }) => [errs(H, DECKED.replace('D1  ON WALL', '2ND FL  D1  ON WALL')), '30: a BUNGALOW has no 2ND FL']);
+check('FROM .. TO .. names one edge', ({ H }) => [errs(H, DECKED.replace('RAILING ON OPEN EDGES', 'RAILING ON D1.1 D1.2 FROM 0 TO 4\'-0"')), '33: FROM .. TO .. is along one edge -- name one']);
+// A DRAWING'S DECK: a floor out past the walls, its stair and railings.
+const deckDrawing = (rails) => {
+  const d = fixtureDrawing();
+  d.fixtures = [];
+  // Wall 3 here runs E along z = -28; the deck stands N of it.
+  d.floors = [{ id: 'dk', levelId: 3, view: 'floor', deck: true, deckDropIn: 2, points: [[-30, -28], [-30, -40], [-14, -40], [-14, -28]].map(([x, z]) => ({ x, y: 0, z })) }];
+  d.deckStairs = [{ id: 's1', levelId: 3, deckId: 'dk', start: { x: -22, z: -40 }, dir: { x: 0, z: -1 }, widthIn: 42 }];
+  const R = (id, a, b, extra = {}) => ({ id, levelId: 3, view: 'floor', start: { x: a[0], z: a[1] }, end: { x: b[0], z: b[1] }, kind: 'guard', style: 'wood', ...extra });
+  d.railings = rails || [R('r1', [-30, -28], [-30, -40]), R('r2', [-30, -40], [-23.75, -40]), R('r3', [-20.25, -40], [-14, -40]), R('r4', [-14, -40], [-14, -28])];
+  return d;
+};
+check('HOUSE TO TEXT writes a deck off its wall, its stair, and railings just round its open edges as OPEN EDGES', ({ H }) => {
+  const t = H.write(H.fromDrawing(deckDrawing()).house);
+  return [t.split('\n').filter(l => /^D1 /.test(l)).join(' | '), 'D1  ON WALL 3  AT 10\'-0"  N 12\'-0"  THEN E 16\'-0"  THEN S 12\'-0" | D1  STAIR ON D1.2  AT 8\'-0" | D1  RAILING ON OPEN EDGES'];
+});
+check('a railing on part of an edge is written by edge, FROM .. TO ..; one off the deck is said, not dropped', ({ H }) => {
+  const R = (id, a, b, extra = {}) => ({ id, levelId: 3, view: 'floor', start: { x: a[0], z: a[1] }, end: { x: b[0], z: b[1] }, kind: 'guard', style: 'wood', ...extra });
+  const read = H.fromDrawing(deckDrawing([R('r1', [-30, -28], [-30, -40], { style: 'metal' }), R('r4', [-14, -28], [-14, -40], { style: 'metal' }), R('r2', [-30, -40], [-26, -40]), R('far', [5, 5], [9, 5])])).house;
+  const t = H.write(read);
+  return [`${t.split('\n').filter(l => /RAILING/.test(l)).join(' | ')} / ${read.notWritten.filter(s => /railing/.test(s)).join(',')}`,
+    'D1  RAILING ON D1.1  D1.3  METAL | D1  RAILING ON D1.2  FROM 0\'-0"  TO 4\'-0" / 1 railing not on a deck edge'];
+});
+check('railings that leave an open edge bare are not OPEN EDGES', ({ H }) => {
+  const d = deckDrawing();
+  d.railings = d.railings.filter(r => r.id !== 'r3');
+  return [H.write(H.fromDrawing(d).house).split('\n').filter(l => /RAILING/.test(l)).join(' | '), 'D1  RAILING ON D1.1  D1.3 | D1  RAILING ON D1.2  FROM 0\'-0"  TO 6\'-3"'];
+});
+
+// ── STAIRS ───────────────────────────────────────────────────────────────
+const STAIRED = BUNGALOW.replace('TYPE     BUNGALOW', 'TYPE     2 STOREY') + `
+STAIRS
+MAIN FL  S1  U LEFT  WIDTH 3'-6"  TOP WALL 3 AT 14'-0" IN 10'-0"  DOWN S  WINDERS 2
+2ND FL  S1  STRAIGHT  TOP WALL 3 AT 20'-0" IN 6'-0"  DOWN W  RISERS 15  RAIL BOTH
+`;
+check('stairs read clean: shape and turn, top off a wall, the way down, and their settings', ({ H }) => {
+  const p = H.parse(STAIRED);
+  if (!p.ok) return [errs(H, STAIRED), 'clean'];
+  return [p.house.stairs.map(s => `${s.level} ${s.name} ${s.shape} ${s.turn} ${s.widthFt || '-'} ${s.wall}@${s.atFt}/${s.inFt} ${s.down} ${s.risers || '-'} ${s.rail || '-'} ${s.winders || '-'}`).join(' | '),
+    '3 S1 U left 3.5 3@14/10 S - - 2 | 5 S1 straight right - 3@20/6 W 15 both -'];
+});
+check('stairs write back as they were read', ({ H }) => {
+  const lines = H.write(H.parse(STAIRED).house).split('\n').filter(l => /^(MAIN|2ND) FL  S\d/.test(l));
+  return [lines.join(' | '), 'MAIN FL  S1  U LEFT   WIDTH 3\'-6"  TOP WALL 3 AT 14\'-0" IN 10\'-0"  DOWN S  WINDERS 2 | 2ND FL  S1  STRAIGHT TOP WALL 3 AT 20\'-0" IN 6\'-0"  DOWN W  RISERS 15  RAIL BOTH'];
+});
+check('stair mistakes, each by its line', ({ H }) => [errs(H, STAIRED.replace('U LEFT', 'U').replace('IN 6\'-0"', 'IN -6\'-0"')),
+  '30: say which way it turns walking down: L LEFT, U RIGHT ... | 31: cannot read IN "-6\'-0"" -- how far in from the wall\'s outside face']);
+check('a stair top outside the house, and one past its wall', ({ H }) => [errs(H, STAIRED.replace('AT 14\'-0" IN 10\'-0"', 'AT 14\'-0" IN 50\'-0"').replace('AT 20\'-0" IN 6\'-0"', 'AT 50\'-0" IN 6\'-0"')),
+  '30: its top is outside the house -- IN is measured from wall 3\'s outside face into the house | 31: its top is past the end of wall 3, which is 40\'-0" long']);
+check('a 2ND FL stair on a bungalow', ({ H }) => [errs(H, STAIRED.replace('TYPE     2 STOREY', 'TYPE     BUNGALOW')), '31: a BUNGALOW has no 2ND FL']);
+check('HOUSE TO TEXT reads a stair by its top off the nearest wall, inside, and the way it runs down', ({ H }) => {
+  const d = fixtureDrawing();
+  d.fixtures = [];
+  // Wall 3 runs E along z = -28 from x = -40: 10 ft along, 6 ft in (+z).
+  d.stairs = [{ id: 1, levelId: 3, view: 'plan', start: { x: -30, z: -22 }, end: { x: -30, z: -12 }, widthFt: 3, shape: 'L', turn: 'left', rail: 'left' }];
+  return [H.write(H.fromDrawing(d).house).split('\n').filter(l => /^MAIN FL  S/.test(l)).join(''), 'MAIN FL  S1  L LEFT   TOP WALL 3 AT 10\'-0" IN 6\'-0"  DOWN S'];
+});
+
 // ── WHAT THE BUILD IS GIVEN ──────────────────────────────────────────────
 check('the PROJECT numbers go where PROJECT writes them: the pour gets the sill on top', ({ H }) => {
   const k = H.projectKeep(H.parse(BUNGALOW).house);
@@ -330,8 +419,8 @@ check('TIMBERHOUSE, its plan turned: FRONT E, its front door on wall 1', ({ H })
   const want = ['TYPE      2 STOREY', 'FRONT     E', '1   S         13\'-0"', '2   W         41\'-6"', 'GABLE ON       1 3 5', 'EXT  36" X 80"  WALL 1  AT 6\'-6"', '2ND FL  30" X 42"  WALL 2  AT 14\'-6"  SILL 3\'-6"'];
   return [want.filter(w => !t.includes(w)).join(' | ') || 'all there', 'all there'];
 });
-check('what the text leaves out is said, not dropped quietly', ({ H }) => [H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house.notWritten.join(', '), '4 inside walls that start off no other wall, 2 stairs, 1 room tag, 4 beams, 10 columns']);
-check('and the text itself says it, at its foot', ({ H }) => [H.write(H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house).trim().split('\n').pop(), '(NOT IN THIS TEXT YET: 4 inside walls that start off no other wall, 2 stairs, 1 room tag, 4 beams, 10 columns)']);
+check('what the text leaves out is said, not dropped quietly', ({ H }) => [H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house.notWritten.join(', '), '4 inside walls that start off no other wall, 1 room tag, 4 beams, 10 columns']);
+check('and the text itself says it, at its foot', ({ H }) => [H.write(H.fromDrawing(draft('repro-jb-timberhouse-6in-eave.draft')).house).trim().split('\n').pop(), '(NOT IN THIS TEXT YET: 4 inside walls that start off no other wall, 1 room tag, 4 beams, 10 columns)']);
 // ── THE ROOF AS DRAWN (jb, 5 Dec 2026: "the overhang says 0, but the roofs
 // are actually 6inch") ────────────────────────────────────────────────────
 const timberWith = change => { const d = draft('repro-jb-timberhouse-6in-eave.draft'); change(d.drawing || d); return d; };
@@ -488,6 +577,18 @@ const MUTATIONS = [
   ['a fixture on an inside wall needs no side', s => s.replace("if (!f.facing) { errors.push(", "if (false) { errors.push(")],
   ['the longer kind name is not read first', s => s.replace('.sort((a, b) => b[0].length - a[0].length);', ';')],
   ['an island\'s OFF is not written', s => s.replace("if (f.offFt != null) o.push(`OFF ${ftIn(f.offFt)}`);", '')],
+  ['a deck stair\'s edge is not checked', s => s.replace("if (len == null) { errors.push({ line: s.line, text: '', why: `${d.name} has no edge", "if (false) { errors.push({ line: s.line, text: '', why: `${d.name} has no edge")],
+  ['a stair may run off the end of its edge', s => s.replace('if (s.atFt - half < -1e-6 || s.atFt + half > len + 1e-6) {', 'if (false) {')],
+  ['a deck\'s lines go to any deck', s => s.replace('return m ? { deck: m[1], edge: Number(m[2]), ok: m[1] === name } : null;', 'return m ? { deck: m[1], edge: Number(m[2]), ok: true } : null;')],
+  ['every railing set is OPEN EDGES', s => s.replace('return reach >= len - 1 / 12;', 'return true;')],
+  ['a stair gap is not left open', s => s.replace('.concat(stairSpans.get(i + 1) || []).sort((x, y) => x[0] - y[0]);', '.sort((x, y) => x[0] - y[0]);')],
+  ['a railing at a corner is read by its ends', s => s.replace('const m = onEdge({ x: (r.start.x + r.end.x) / 2, z: (r.start.z + r.end.z) / 2 });', 'const m = onEdge(r.start);')],
+  ['a deck\'s DROP is written though it is the default', s => s.replace('Math.abs(drop - DECK_DROP_IN) > 1 / 64) d.dropIn = drop;', 'true) d.dropIn = drop;')],
+  ['FROM .. TO .. on many edges', s => s.replace("if (edges.length > 1) { say('FROM .. TO .. is along one edge -- name one'); return null; }", '')],
+  ['a stair\'s IN goes out of the house', s => s.replace('return { x: f.from.x + f.u.x * st.atFt + f.n.x * st.inFt, z: f.from.z + f.u.z * st.atFt + f.n.z * st.inFt };', 'return { x: f.from.x + f.u.x * st.atFt - f.n.x * st.inFt, z: f.from.z + f.u.z * st.atFt - f.n.z * st.inFt };')],
+  ['a stair is read off the farthest wall', s => s.replace('if (!best || inFt < best.inFt) best = { wall: i + 1, atFt: at, inFt };', 'if (!best || inFt > best.inFt) best = { wall: i + 1, atFt: at, inFt };')],
+  ['L and U need no turn', s => s.replace("if (!shapeWord && /^[LU]$/.test(up.split(' ')[0]))", 'if (false)')],
+  ['a stair\'s rail is never written', s => s.replace("if (st.rail && st.rail !== 'left') o.push(`RAIL ${st.rail.toUpperCase()}`);", '')],
   ['the garage is read starting where it comes home', s => s.replace('const starts = shared.map((sh, i) => !sh && shared[(i + n - 1) % n])', 'const starts = shared.map((sh, i) => sh && !shared[(i + n - 1) % n])')],
 ];
 

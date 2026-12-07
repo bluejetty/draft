@@ -12,8 +12,8 @@
 // THE FIRST VERSION IS THE AUTOHOUSE AND ITS OPENINGS: the outline, the
 // type, the storey heights, the roof, the doors and windows on the outside
 // walls. Then inside walls (5 Dec) and the attached garage (6 Dec, its own
-// GARAGE OUTLINE off a house wall). Stairs, fixtures and decks come later,
-// one section at a time -- the order and the format are in
+// GARAGE OUTLINE off a house wall), fixtures (6 Dec) and decks (7 Dec,
+// off a house wall like the garage). Stairs come later, one section at a time -- the order and the format are in
 // RD-DOCUMENTS/SPEC-house-text.md. (jb's way for inside walls: the ones
 // that touch an outside wall first, numbered going round clockwise the way
 // the dims are measured, then the free-standing ones.) The writer says what
@@ -152,7 +152,7 @@ if (!window.DraftHouseText) {
   };
 
   // ── READING ────────────────────────────────────────────────────────────
-  const SECTIONS = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES'];
+  const SECTIONS = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'DECKS', 'STAIRS'];
   // The HEIGHTS lines: what each word sets and how its number is read.
   const HEIGHT_KEYS = Object.freeze([
     { words: ['MAIN FL WALLS', 'MAIN WALLS', 'MAIN FL WALL', 'MAIN WALL'], key: 'mainWallFt', unit: 'ft' },
@@ -301,11 +301,12 @@ if (!window.DraftHouseText) {
   // outside the house. Returns the garage's whole ring (as a TURTLE HOUSE
   // walk draws it), its own walls' legs, and where it starts; or { why }.
   const GARAGE_HOME_FT = 1 / 12;
-  const garageRing = (go, legs) => {
+  const GARAGE_WORDS = Object.freeze({ noun: 'garage', edge: i => `garage wall G${i + 1}` });
+  const garageRing = (go, legs, what = GARAGE_WORDS) => {
     if (!go.onWall || go.onWall > legs.length) return { why: `there is no wall ${go.onWall} -- the outline has ${legs.length}`, line: go.onLine };
     const host = legs[go.onWall - 1];
     const hl = Math.hypot(host.to.x - host.from.x, host.to.z - host.from.z);
-    if (go.atFt > hl + 1e-6) return { why: `the garage starts past the end of wall ${go.onWall}, which is ${ftIn(hl)} long`, line: go.onLine };
+    if (go.atFt > hl + 1e-6) return { why: `the ${what.noun} starts past the end of wall ${go.onWall}, which is ${ftIn(hl)} long`, line: go.onLine };
     const along = (leg, t) => {
       const l = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
       return { x: leg.from.x + (leg.to.x - leg.from.x) * t / l, z: leg.from.z + (leg.to.z - leg.from.z) * t / l };
@@ -332,7 +333,7 @@ if (!window.DraftHouseText) {
       if (t < -GARAGE_HOME_FT || t > l + GARAGE_HOME_FT || off > GARAGE_HOME_FT) return;
       if (!home || off < home.off) home = { i, t: Math.min(l, Math.max(0, t)), off };
     });
-    if (!home) return { why: 'the garage does not end back on a house wall -- its last leg must stop on the house\'s outside face', line: lastLine };
+    if (!home) return { why: `the ${what.noun} does not end back on a house wall -- its last leg must stop on the house's outside face`, line: lastLine };
     const sIdx = go.onWall - 1;
     // The two ways home along the house, as corners from the end to the start.
     const n = legs.length;
@@ -350,9 +351,9 @@ if (!window.DraftHouseText) {
     const snapEnd = along(legs[home.i], home.t);
     const ringOf = way => [...pts.slice(0, -1), snapEnd, ...way];
     const cands = [ringOf(fwd), ringOf(back)].map(r => cleanRing(r)).filter(r => r.length >= 3 && !crosses(r));
-    if (!cands.length) return { why: 'the garage crosses itself', line: lastLine };
+    if (!cands.length) return { why: `the ${what.noun} crosses itself`, line: lastLine };
     const ring = cands.sort((a, b) => Math.abs(areaOf(a)) - Math.abs(areaOf(b)))[0];
-    if (Math.abs(areaOf(ring)) < 1) return { why: 'the garage encloses nothing', line: lastLine };
+    if (Math.abs(areaOf(ring)) < 1) return { why: `the ${what.noun} encloses nothing`, line: lastLine };
     // NOT INTO THE HOUSE: each of its own walls stands outside it.
     const houseRing = legs.map(l => l.from);
     const into = gLegs.findIndex(l => {
@@ -362,7 +363,7 @@ if (!window.DraftHouseText) {
         return len > 0.2 && ringInside(houseRing, p) && !onOutline(legs, p);
       });
     });
-    if (into >= 0) return { why: `garage wall G${into + 1} runs inside the house`, line: go.legs[into].line };
+    if (into >= 0) return { why: `${what.edge(into)} runs inside the house`, line: go.legs[into].line };
     // THE TURTLE TABLE that walks it: from the start, round the ring.
     const at = ring.findIndex(p => Math.hypot(p.x - start.x, p.z - start.z) < 1e-6);
     const walkRing = at >= 0 ? ring.slice(at).concat(ring.slice(0, at)) : ring;
@@ -374,12 +375,251 @@ if (!window.DraftHouseText) {
     return { ring: walkRing, start: walkRing[0], legs: gLegs, rows };
   };
 
+  // ── DECKS (jb, 6 Dec 2026: "decks also outside") ────────────────────────
+  //
+  // A DECK HANGS OFF A HOUSE WALL as the garage does: D1 ON WALL n AT d,
+  // then its own edges as compass legs until it is back on the house's
+  // outside face. Those edges are D1.1, D1.2 ... in the order walked. The
+  // deck's other lines start with its name: DROP, SKIRT, a STAIR off one of
+  // its edges (AT to the stair's middle, from the edge's start corner) and
+  // its RAILINGs -- ON OPEN EDGES (every edge not against the house, left
+  // open at a stair, as the deck panel's RAIL OPEN EDGES lays them), or on
+  // named edges, or FROM .. TO .. along one.
+  const DECK_DROP_IN = 2;
+  const DECK_STAIR_IN = 42;
+  const COMPASS_LEG = /^(N\s*\d+(?:\.\d+)?\s*[EW]|S\s*\d+(?:\.\d+)?\s*[EW]|[NSEW]{1,3})\s+(.+)$/i;
+  const deckLegs = (text, say) => {
+    const legs = [];
+    for (const piece of text.split(/\s+THEN\s+/i)) {
+      const m = piece.trim().match(COMPASS_LEG);
+      const dir = m && T().parseDirection(m[1]);
+      if (!dir || dir.kind === 'turn') { say(`each edge is a compass direction and a length, like S 10'-0" -- cannot read "${piece.trim()}"`); return null; }
+      const ft = feetOf(m[2]);
+      if (!(ft > 0)) { say(`cannot read the length "${m[2]}"`); return null; }
+      legs.push({ dir: m[1].toUpperCase().replace(/\s+/g, ' '), ft });
+    }
+    return legs;
+  };
+  // A railing's settings, and a stair's, each a word or two after its place.
+  const RAIL_OPTS = [
+    [/^METAL\b/i, r => { r.style = 'metal'; }],
+    [/^WOOD\b/i, r => { r.style = 'wood'; }],
+    [/^GLASS\b/i, r => { r.glass = true; }],
+    [/^HEIGHT\s+(\S+(?:\s+\d+\/\d+"?)?)/i, (r, m) => {
+      const v = inchesOf(m[1]);
+      if (!(v >= 24 && v <= 72)) return 'a railing stands from 24" to 72", like HEIGHT 42"';
+      r.heightIn = v;
+      return null;
+    }],
+  ];
+  const STAIR_OPTS = [
+    [/^WIDTH\s+(\S+(?:\s+\d+\/\d+"?)?)/i, (s, m) => {
+      const v = inchesOf(m[1]);
+      if (!(v >= 30 && v <= 120)) return 'a deck stair is from 30" to 120" wide, like WIDTH 48"';
+      s.widthIn = v;
+      return null;
+    }],
+    [/^CLOSED\s+RISERS\b/i, s => { s.closed = true; }],
+    [/^OPEN\s+RISERS\b/i, s => { s.closed = false; }],
+    [/^RAILS?\s+BOTH\s+SIDES\b/i, s => { s.rails = true; }],
+  ];
+  const takeOpts = (text, list, into, say, what) => {
+    let opts = text.trim();
+    while (opts) {
+      const o = list.find(([re]) => re.test(opts));
+      if (!o) { say(`cannot read "${opts}" -- ${what}`); return false; }
+      const m = opts.match(o[0]);
+      const why = o[1](into, m);
+      if (why) { say(why); return false; }
+      opts = opts.slice(m[0].length).trim();
+    }
+    return true;
+  };
+  const edgeRef = (text, name) => {
+    const m = String(text).toUpperCase().match(/^(D\d+)\.(\d+)$/);
+    return m ? { deck: m[1], edge: Number(m[2]), ok: m[1] === name } : null;
+  };
+  // One line of the DECKS section: a deck, or something said about one.
+  const parseDeckLine = (line, say) => {
+    let rest = line;
+    let level = MAIN_FL, leveled = false;
+    const floor = rest.match(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/i);
+    if (floor) { level = /^2/.test(floor[1]) ? UPPER_FL : MAIN_FL; leveled = true; rest = rest.slice(floor[0].length); }
+    const nm = rest.match(/^(D\d+)\s+/i);
+    if (!nm) { say('start with the deck\'s name, like D1'); return null; }
+    const name = nm[1].toUpperCase();
+    rest = rest.slice(nm[0].length);
+    const on = rest.match(/^ON\s+WALL\s+(\d+)\s+AT\s+([^A-Za-z]+?)\s+(?=[NSEW])/i);
+    if (on) {
+      const at = feetOf(on[2]);
+      if (at == null || at < 0) { say(`cannot read the distance "${on[2].trim()}"`); return null; }
+      const legs = deckLegs(rest.slice(on[0].length), say);
+      if (!legs) return null;
+      return { deck: { name, level, onWall: Number(on[1]), atFt: at, legs, dropIn: null, skirt: false, stairs: [], railings: [] } };
+    }
+    if (/^ON\b/i.test(rest)) { say('a deck starts ON WALL n AT d, then its edges, like ON WALL 3 AT 4\'-0" S 10\'-0" THEN W 16\'-0" THEN N 10\'-0"'); return null; }
+    if (leveled) { say('2ND FL goes on the line that places the deck, ON WALL ...'); return null; }
+    const drop = rest.match(/^DROP\s+(.+)$/i);
+    if (drop) {
+      const v = inchesOf(drop[1]);
+      if (!(v >= 0 && v <= 12)) { say('a deck drops from 0" to 12" below the floor, like DROP 2"'); return null; }
+      return { say: { name, kind: 'drop', dropIn: v } };
+    }
+    if (/^SKIRT$/i.test(rest)) return { say: { name, kind: 'skirt' } };
+    const stair = rest.match(/^STAIR\s+ON\s+(\S+)\s+AT\s+(.+?)(?=\s+(?:WIDTH|CLOSED|OPEN|RAILS?)\b|$)(.*)$/i);
+    if (stair) {
+      const ref = edgeRef(stair[1], name);
+      if (!ref) { say(`a stair goes on one of the deck's edges, like STAIR ON ${name}.2 AT 6'-0"`); return null; }
+      if (!ref.ok) { say(`${stair[1].toUpperCase()} is not an edge of ${name}`); return null; }
+      const at = feetOf(stair[2]);
+      if (at == null || at < 0) { say(`cannot read the distance "${stair[2]}"`); return null; }
+      const s = { edge: ref.edge, atFt: at };
+      if (!takeOpts(stair[3], STAIR_OPTS, s, say, 'after the place come WIDTH, CLOSED RISERS, RAILS BOTH SIDES')) return null;
+      return { say: { name, kind: 'stair', stair: s } };
+    }
+    if (/^STAIR\b/i.test(rest)) { say(`a stair is STAIR ON ${name}.2 AT 6'-0" -- the edge it comes off and how far along to its middle`); return null; }
+    const rail = rest.match(/^RAILINGS?\s+ON\s+(.+)$/i);
+    if (rail) {
+      let body = rail[1];
+      const r = {};
+      const open = body.match(/^OPEN\s+EDGES\b/i);
+      if (open) {
+        r.open = true;
+        body = body.slice(open[0].length);
+      } else {
+        const edges = [];
+        let m;
+        while ((m = body.match(/^\s*(D\d+\.\d+)\b[\s,&]*/i))) {
+          const ref = edgeRef(m[1], name);
+          if (!ref.ok) { say(`${m[1].toUpperCase()} is not an edge of ${name}`); return null; }
+          edges.push(ref.edge);
+          body = body.slice(m[0].length);
+        }
+        if (!edges.length) { say(`say which edges, like RAILING ON ${name}.1 ${name}.2, or RAILING ON OPEN EDGES`); return null; }
+        r.edges = edges;
+        const span = body.match(/^\s*FROM\s+(.+?)\s+TO\s+(.+?)(?=\s+(?:METAL|WOOD|GLASS|HEIGHT)\b|$)/i);
+        if (span) {
+          if (edges.length > 1) { say('FROM .. TO .. is along one edge -- name one'); return null; }
+          const a = feetOf(span[1]), b = feetOf(span[2]);
+          if (a == null || b == null || a < 0 || !(b > a)) { say(`FROM and TO are distances along the edge, FROM the nearer -- cannot read "${span[0].trim()}"`); return null; }
+          r.fromFt = a;
+          r.toFt = b;
+          body = body.slice(span[0].length);
+        }
+      }
+      if (!takeOpts(body, RAIL_OPTS, r, say, 'after the edges come FROM .. TO .., METAL, WOOD, GLASS, HEIGHT')) return null;
+      return { say: { name, kind: 'rail', rail: r } };
+    }
+    say('a deck line is ON WALL n AT d and its edges, or DROP, SKIRT, STAIR ON .., RAILING ON ..');
+    return null;
+  };
+  // EACH DECK CHECKED AND HUNG ON THE HOUSE: its ring, its own edges.
+  const checkDecks = (house, deckSays, walk, errors) => {
+    const out = [];
+    if (!Array.isArray(house.decks)) {
+      deckSays.forEach(d => errors.push({ line: d.line, text: '', why: 'this belongs under a DECKS line' }));
+      return out;
+    }
+    const byName = new Map();
+    house.decks.forEach(d => {
+      if (byName.has(d.name)) { errors.push({ line: d.line, text: '', why: `${d.name} is named twice -- on line ${byName.get(d.name).line} too` }); return; }
+      byName.set(d.name, d);
+    });
+    deckSays.forEach(s => {
+      const d = byName.get(s.name);
+      if (!d) { errors.push({ line: s.line, text: '', why: `there is no deck ${s.name} -- place it first, ${s.name} ON WALL n AT d ...` }); return; }
+      if (s.kind === 'drop') d.dropIn = s.dropIn;
+      else if (s.kind === 'skirt') d.skirt = true;
+      else if (s.kind === 'stair') d.stairs.push({ ...s.stair, line: s.line });
+      else d.railings.push({ ...s.rail, line: s.line });
+    });
+    const walls = house.outline.length;
+    house.decks.forEach(d => {
+      if (byName.get(d.name) !== d) return;
+      if (d.level === UPPER_FL && house.type !== 'twoStorey') { errors.push({ line: d.line, text: '', why: 'a BUNGALOW has no 2ND FL' }); return; }
+      if (d.onWall < 1 || d.onWall > walls) { errors.push({ line: d.line, text: '', why: `there is no wall ${d.onWall} -- the outline has ${walls}` }); return; }
+      if (!walk || walk.gapFt > 1 / 12) return;
+      const hung = garageRing({ onWall: d.onWall, atFt: d.atFt, onLine: d.line, legs: d.legs.map(l => ({ ...l, line: d.line })) }, walk.legs,
+        { noun: `deck ${d.name}`, edge: i => `deck edge ${d.name}.${i + 1}` });
+      if (hung.why) { errors.push({ line: d.line, text: '', why: hung.why }); return; }
+      const edgeLen = k => d.legs[k - 1]?.ft;
+      d.stairs.forEach(s => {
+        const len = edgeLen(s.edge);
+        if (len == null) { errors.push({ line: s.line, text: '', why: `${d.name} has no edge ${s.edge} -- it has ${d.legs.length}` }); return; }
+        const half = (s.widthIn || DECK_STAIR_IN) / 24;
+        if (s.atFt - half < -1e-6 || s.atFt + half > len + 1e-6) {
+          errors.push({ line: s.line, text: '', why: `that stair runs off ${d.name}.${s.edge}, which is ${ftIn(len)} long (AT is to the middle of the stair)` });
+        }
+      });
+      d.railings.forEach(r => (r.edges || []).forEach(k => {
+        const len = edgeLen(k);
+        if (len == null) { errors.push({ line: r.line, text: '', why: `${d.name} has no edge ${k} -- it has ${d.legs.length}` }); return; }
+        if (r.toFt != null && r.toFt > len + 1e-6) errors.push({ line: r.line, text: '', why: `that railing runs off ${d.name}.${k}, which is ${ftIn(len)} long` });
+      }));
+      out.push({ deck: d, ring: hung.ring, legs: hung.legs });
+    });
+    return out;
+  };
+
+  // ── STAIRS (jb, 7 Dec 2026: "can you try to describe the stairs more
+  // accurately?") ──────────────────────────────────────────────────────────
+  //
+  // EACH STAIR GOES DOWN FROM THE FLOOR ITS LINE NAMES (MAIN FL to the
+  // basement, 2ND FL to the main floor), as the app keeps a stair: its TOP
+  // is the middle of the top step's edge, the nosing at the floor opening,
+  // placed off an outside wall -- WALL n AT d (along from the wall's start
+  // corner) IN e (in from its outside face) -- and DOWN is the way its first
+  // flight runs. Then its shape (STRAIGHT, L or U with the way it turns
+  // walking down), its width and the rest.
+  const STAIR_SHAPES = Object.freeze({ STRAIGHT: ['straight', null], 'L LEFT': ['L', 'left'], 'L RIGHT': ['L', 'right'], 'U LEFT': ['U', 'left'], 'U RIGHT': ['U', 'right'] });
+  const STAIR_WIDE_FT = 3;
+  const FLIGHT_OPTS = [
+    [/^WIDTH\s+(\S+(?:\s+\d+\/\d+"?)?)/i, (s, m) => {
+      const v = feetOf(m[1]);
+      if (!(v >= 2 && v <= 10)) return 'a stair is from 2\'-0" to 10\'-0" wide, like WIDTH 3\'-6"';
+      s.widthFt = v;
+      return null;
+    }],
+    [/^RISERS\s+(\d+)\b/i, (s, m) => { s.risers = Number(m[1]); return s.risers >= 2 && s.risers <= 30 ? null : 'RISERS is a count from 2 to 30'; }],
+    [/^RAIL\s+(LEFT|RIGHT|BOTH|NONE)\b/i, (s, m) => { s.rail = m[1].toLowerCase(); }],
+    [/^WINDERS\s+([23])\b/i, (s, m) => { s.winders = Number(m[1]); }],
+  ];
+  const parseStair = (line, say) => {
+    let rest = line;
+    let level = MAIN_FL;
+    const floor = rest.match(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/i);
+    if (floor) { level = /^2/.test(floor[1]) ? UPPER_FL : MAIN_FL; rest = rest.slice(floor[0].length); }
+    const nm = rest.match(/^(S\d+)\s+/i);
+    if (!nm) { say('start with the stair\'s name, like S1'); return null; }
+    rest = rest.slice(nm[0].length);
+    const up = rest.toUpperCase();
+    const shapeWord = Object.keys(STAIR_SHAPES).sort((a, b) => b.length - a.length).find(w => up === w || up.startsWith(`${w} `));
+    if (!shapeWord && /^[LU]$/.test(up.split(' ')[0])) { say('say which way it turns walking down: L LEFT, U RIGHT ...'); return null; }
+    if (!shapeWord) { say('after the name comes its shape: STRAIGHT, L LEFT, L RIGHT, U LEFT or U RIGHT (the way it turns walking down)'); return null; }
+    rest = rest.slice(shapeWord.length).trim();
+    const [shape, turn] = STAIR_SHAPES[shapeWord];
+    const top = rest.match(/\bTOP\s+WALL\s+(\d+)\s+AT\s+(.+?)\s+IN\s+(.+?)\s+DOWN\s+(N\s*\d+(?:\.\d+)?\s*[EW]|S\s*\d+(?:\.\d+)?\s*[EW]|[NSEW]{1,3})(?=\s|$)/i);
+    if (!top) { say('say where its top is and the way it goes down: TOP WALL 6 AT 14\'-0" IN 6\'-0" DOWN N'); return null; }
+    const at = feetOf(top[2]), inFt = feetOf(top[3]);
+    if (at == null || at < 0) { say(`cannot read the distance "${top[2]}"`); return null; }
+    if (!(inFt > 0)) { say(`cannot read IN "${top[3]}" -- how far in from the wall's outside face`); return null; }
+    const dir = T().parseDirection(top[4]);
+    if (!dir || dir.kind === 'turn') { say(`DOWN is a compass direction -- cannot read "${top[4]}"`); return null; }
+    const s = { name: nm[1].toUpperCase(), level, shape, turn: turn || 'right', wall: Number(top[1]), atFt: at, inFt, down: top[4].toUpperCase().replace(/\s+/g, ' ') };
+    const before = rest.slice(0, top.index).trim();
+    const after = rest.slice(top.index + top[0].length).trim();
+    if (!takeOpts(`${before} ${after}`, FLIGHT_OPTS, s, say, 'after the shape come WIDTH, TOP .. DOWN .., RISERS, RAIL, WINDERS')) return null;
+    if (s.winders && shape === 'straight') { say('WINDERS are for an L or a U'); return null; }
+    return s;
+  };
+
   const parse = text => {
     const errors = [];
     const house = {
       name: null, type: null, garage: 'none', front: 'E', outline: [], heights: {}, roof: {},
-      doors: null, windows: null, inside: null, garageOutline: null, fixtures: null,
+      doors: null, windows: null, inside: null, garageOutline: null, fixtures: null, decks: null, stairs: null,
     };
+    const deckSays = [];
     let section = null;
     let sawHead = false;
     let sawType = false;
@@ -399,6 +639,8 @@ if (!window.DraftHouseText) {
         if (up === 'DOORS') house.doors = house.doors || [];
         if (up === 'WINDOWS') house.windows = house.windows || [];
         if (up === 'FIXTURES') house.fixtures = house.fixtures || [];
+        if (up === 'DECKS') house.decks = house.decks || [];
+        if (up === 'STAIRS') house.stairs = house.stairs || [];
         if (up === 'GARAGE OUTLINE') { house.garageOutline = house.garageOutline || { onWall: null, atFt: null, legs: [], line: n }; }
         return;
       }
@@ -585,6 +827,18 @@ if (!window.DraftHouseText) {
         if (f) house.fixtures.push({ ...f, level, line: n });
         return;
       }
+      if (section === 'STAIRS') {
+        const st = parseStair(line, say);
+        if (st) house.stairs.push({ ...st, line: n });
+        return;
+      }
+      if (section === 'DECKS') {
+        const d = parseDeckLine(line, say);
+        if (!d) return;
+        if (d.deck) house.decks.push({ ...d.deck, line: n });
+        else deckSays.push({ ...d.say, line: n });
+        return;
+      }
       if (section === 'DOORS' || section === 'WINDOWS') {
         let rest = line;
         let level = MAIN_FL;
@@ -751,6 +1005,23 @@ if (!window.DraftHouseText) {
       }
       if (f.atFt > len + 1e-6) errors.push({ line: f.line, text: '', why: `its middle is past the end of wall ${name}, which is ${ftIn(len)} long (AT is to the middle of the piece)` });
     });
+    // EVERY STAIR: a name of its own on its floor, its top inside the house.
+    const stairBy = new Map();
+    (house.stairs || []).forEach(st => {
+      if (st.level === UPPER_FL && house.type !== 'twoStorey') { errors.push({ line: st.line, text: '', why: 'a BUNGALOW has no 2ND FL' }); return; }
+      const key = `${st.level}:${st.name}`;
+      if (stairBy.has(key)) { errors.push({ line: st.line, text: '', why: `${st.name} is named twice -- on line ${stairBy.get(key).line} too` }); return; }
+      stairBy.set(key, st);
+      if (st.wall < 1 || st.wall > walls) { errors.push({ line: st.line, text: '', why: `there is no wall ${st.wall} -- the outline has ${walls}` }); return; }
+      const len = house.outline[st.wall - 1].ft;
+      if (st.atFt > len + 1e-6) { errors.push({ line: st.line, text: '', why: `its top is past the end of wall ${st.wall}, which is ${ftIn(len)} long` }); return; }
+      if (walk && walk.gapFt <= 1 / 12) {
+        const p = stairTopAt(walk.legs, st);
+        if (!ringInside(walk.points, p)) errors.push({ line: st.line, text: '', why: `its top is outside the house -- IN is measured from wall ${st.wall}'s outside face into the house` });
+      }
+    });
+    // THE DECKS, each off a house wall.
+    const decks = checkDecks(house, deckSays, walk, errors);
     // AND NO TWO ON TOP OF EACH OTHER.
     const all = [...(house.doors || []), ...(house.windows || [])];
     all.forEach((a, i) => all.slice(i + 1).forEach(b => {
@@ -760,7 +1031,7 @@ if (!window.DraftHouseText) {
       }
     }));
     errors.sort((a, b) => a.line - b.line);
-    return errors.length ? { ok: false, errors, house } : { ok: true, errors: [], house, walk, garage };
+    return errors.length ? { ok: false, errors, house } : { ok: true, errors: [], house, walk, garage, decks };
   };
 
   // ── INSIDE WALLS (jb, 4-5 Dec 2026) ────────────────────────────────────
@@ -820,6 +1091,12 @@ if (!window.DraftHouseText) {
     const mid = { x: (leg.from.x + leg.to.x) / 2 + n.x * 0.01, z: (leg.from.z + leg.to.z) / 2 + n.z * 0.01 };
     if (!ringInside(ring, mid)) n = { x: -n.x, z: -n.z };
     return { from: leg.from, u, n, len };
+  };
+  // A STAIR'S TOP: WALL n AT d IN e -- along the wall from its start
+  // corner, then in from its outside face.
+  const stairTopAt = (legs, st) => {
+    const f = legFrame(legs, st.wall - 1);
+    return { x: f.from.x + f.u.x * st.atFt + f.n.x * st.inFt, z: f.from.z + f.u.z * st.atFt + f.n.z * st.inFt };
   };
   const cross2 = (a, b) => a.x * b.z - a.z * b.x;
   const dot2 = (a, b) => a.x * b.x + a.z * b.z;
@@ -1163,12 +1440,56 @@ if (!window.DraftHouseText) {
         out.push(`${floorWord(f)}${pad(FIXTURE_WORDS[f.kind], 15)}${inch(f.widthFt * 12)} X ${inch(f.depthFt * 12)}  WALL ${wallRef(f)}  AT ${ftIn(f.atFt)}${fixtureOptsText(f)}`);
       });
     }
+    if (Array.isArray(house.stairs)) {
+      out.push('', 'STAIRS  (each goes DOWN from the floor named; TOP is the middle of its top step\'s edge: WALL n AT d from the wall\'s start corner, IN e from its outside face; DOWN is the way its first flight runs)');
+      out.push(`(L and U turn LEFT or RIGHT walking down; ${ftIn(STAIR_WIDE_FT)} wide unless it says)`);
+      house.stairs.slice().sort((a, b) => a.level - b.level || (a.name > b.name ? 1 : -1)).forEach(st => {
+        const shape = Object.keys(STAIR_SHAPES).find(k => STAIR_SHAPES[k][0] === st.shape && (st.shape === 'straight' || STAIR_SHAPES[k][1] === st.turn));
+        const o = [];
+        if (st.widthFt != null && Math.abs(st.widthFt - STAIR_WIDE_FT) > 1 / 96) o.push(`WIDTH ${ftIn(st.widthFt)}`);
+        o.push(`TOP WALL ${st.wall} AT ${ftIn(st.atFt)} IN ${ftIn(st.inFt)}  DOWN ${st.down}`);
+        if (st.risers) o.push(`RISERS ${st.risers}`);
+        if (st.rail && st.rail !== 'left') o.push(`RAIL ${st.rail.toUpperCase()}`);
+        if (st.winders) o.push(`WINDERS ${st.winders}`);
+        out.push(`${st.level === UPPER_FL ? '2ND FL  ' : 'MAIN FL  '}${pad(st.name, 4)}${pad(shape, 9)}${o.join('  ')}`);
+      });
+    }
+    if (Array.isArray(house.decks) && house.decks.length) {
+      out.push('', 'DECKS  (outside edge; each starts on a house wall, AT from that wall\'s start corner, then its own edges D1.1, D1.2 ... until it is back on the house)');
+      out.push(`(a STAIR's AT is from its edge's start corner to the middle of the stair; ${inch(DECK_STAIR_IN)} wide, open risers and a DROP of ${inch(DECK_DROP_IN)} unless it says)`);
+      house.decks.forEach(d => {
+        const nm = pad(d.name, 4);
+        out.push(`${floorWord(d)}${nm}ON WALL ${d.onWall}  AT ${ftIn(d.atFt)}  ${d.legs.map(l => `${l.dir} ${ftIn(l.ft)}`).join('  THEN ')}`);
+        if (d.dropIn != null) out.push(`${nm}DROP ${inch(d.dropIn)}`);
+        if (d.skirt) out.push(`${nm}SKIRT`);
+        (d.stairs || []).forEach(st => out.push(`${nm}STAIR ON ${d.name}.${st.edge}  AT ${ftIn(st.atFt)}${deckStairText(st)}`));
+        (d.railings || []).forEach(r => {
+          const where = r.open ? 'OPEN EDGES' : `${r.edges.map(k => `${d.name}.${k}`).join('  ')}${r.fromFt != null ? `  FROM ${ftIn(r.fromFt)}  TO ${ftIn(r.toFt)}` : ''}`;
+          out.push(`${nm}RAILING ON ${where}${railText(r)}`);
+        });
+      });
+    }
     if (Array.isArray(house.notWritten) && house.notWritten.length) {
       out.push('', `(NOT IN THIS TEXT YET: ${house.notWritten.join(', ')})`);
     }
     return out.join('\n') + '\n';
   };
 
+  // A deck stair's settings and a railing's, as the reader takes them.
+  const deckStairText = st => {
+    const o = [];
+    if (st.widthIn != null && Math.abs(st.widthIn - DECK_STAIR_IN) > 1 / 32) o.push(`WIDTH ${inch(st.widthIn)}`);
+    if (st.closed === true) o.push('CLOSED RISERS');
+    if (st.rails === true) o.push('RAILS BOTH SIDES');
+    return o.length ? `  ${o.join('  ')}` : '';
+  };
+  const railText = r => {
+    const o = [];
+    if (r.style === 'metal') o.push('METAL');
+    if (r.glass === true) o.push('GLASS');
+    if (r.heightIn != null) o.push(`HEIGHT ${inch(r.heightIn)}`);
+    return o.length ? `  ${o.join('  ')}` : '';
+  };
   // A piece's settings, in the order the reader takes them.
   const fixtureOptsText = f => {
     const o = [];
@@ -1277,6 +1598,8 @@ if (!window.DraftHouseText) {
     const gLegs = [];
     for (let i = starts[0]; !shared[i]; i = (i + 1) % n) gLegs.push({ from: ring[i], to: ring[(i + 1) % n] });
     const on = onOutline(legs, gLegs[0].from);
+    // AT A CORNER, the wall it starts along: AT 0 on the next, not the end of this.
+    if (on.atFt > legLen(legs[on.wall - 1]) - 1e-3) { on.wall = on.wall % legs.length + 1; on.atFt = 0; }
     return {
       go: {
         onWall: on.wall, atFt: on.atFt,
@@ -1662,6 +1985,128 @@ if (!window.DraftHouseText) {
       if (kind === 'tub' && f.tapStart === true) rec.tapStart = true;
       house.fixtures.push(rec);
     });
+    // ── STAIRS ───────────────────────────────────────────────────────────
+    // Each by its top off the outline wall it stands nearest to, inside the
+    // house, and the way its first flight runs down.
+    house.stairs = [];
+    let stairsLeft = 0;
+    (drawing?.stairs || []).forEach(st => {
+      const level = Number(st.levelId);
+      if ((level !== MAIN_FL && level !== UPPER_FL) || (level === UPPER_FL && house.type !== 'twoStorey')
+        || !st.start || !st.end || (st.view || 'plan') !== 'plan') { stairsLeft += 1; return; }
+      let best = null;
+      legs.forEach((leg, i) => {
+        const f = legFrame(legs, i);
+        const d = { x: st.start.x - f.from.x, z: st.start.z - f.from.z };
+        const at = dot2(d, f.u), inFt = dot2(d, f.n);
+        if (at < -1e-6 || at > f.len + 1e-6 || !(inFt > 0)) return;
+        if (!best || inFt < best.inFt) best = { wall: i + 1, atFt: at, inFt };
+      });
+      if (!best) { stairsLeft += 1; return; }
+      const rec = { name: null, level, shape: st.shape || 'straight', turn: st.turn === 'left' ? 'left' : 'right', ...best,
+        down: dirWord(st.end.x - st.start.x, st.end.z - st.start.z) };
+      if (Number.isFinite(Number(st.widthFt))) rec.widthFt = Number(st.widthFt);
+      if (Number.isInteger(Number(st.riserCount)) && Number(st.riserCount) > 0) rec.risers = Number(st.riserCount);
+      if (st.rail && st.rail !== 'left') rec.rail = st.rail;
+      if (rec.shape !== 'straight' && [2, 3].includes(Number(st.winders))) rec.winders = Number(st.winders);
+      house.stairs.push(rec);
+    });
+    [MAIN_FL, UPPER_FL].forEach(level => house.stairs.filter(st => st.level === level).forEach((st, i) => { st.name = `S${i + 1}`; }));
+    const deckTags = [];
+    // ── DECKS ────────────────────────────────────────────────────────────
+    // Each deck floor on a storey, read off its ring as the garage is: the
+    // stretch along the house is the house's; the rest, its own edges. Its
+    // stairs by the edge they leave and the middle of the stair; its
+    // railings by the edges they stand on -- ON OPEN EDGES when they are
+    // just what RAIL OPEN EDGES lays.
+    const G2 = window.DraftGeometry2D;
+    let decksLeft = 0;
+    const railsUsed = new Set();
+    house.decks = [];
+    const deckLevels = house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL];
+    deckLevels.forEach(level => {
+      const own = (drawing?.floors || []).filter(f => f && Number(f.levelId) === level && (f.view || 'floor') === 'floor'
+        && f.garage !== true && Array.isArray(f.points) && f.points.length >= 3);
+      const decks = own.filter(f => f.deck === true
+        || (f.deck !== false && G2 && G2.deckFloors && G2.deckFloors([f], drawing?.walls || []).length > 0));
+      decks.forEach(floor => {
+        const read = garageFromRing(floor.points, legs);
+        if (read.why) { decksLeft += 1; return; }
+        const name = `D${house.decks.length + 1}`;
+        const dLegs = read.legs;
+        const d = { name, level, onWall: read.go.onWall, atFt: read.go.atFt, legs: read.go.legs, dropIn: null, skirt: false, stairs: [], railings: [] };
+        const drop = Number(floor.deckDropIn);
+        if (Number.isFinite(drop) && floor.deckDropIn !== null && floor.deckDropIn !== '' && Math.abs(drop - DECK_DROP_IN) > 1 / 64) d.dropIn = drop;
+        if (floor.deckSkirt === true) d.skirt = true;
+        // Where along its own edges a point lies: the edge and the distance.
+        const onEdge = p => onOutline(dLegs, p);
+        const stairSpans = new Map();
+        (drawing?.deckStairs || []).filter(st => st && st.start && st.dir && Number(st.levelId) === level
+          && (st.deckId == null || String(st.deckId) === String(floor.id))).forEach(st => {
+          const at = onEdge(st.start);
+          if (!at || at.off > 0.1) return;
+          const width = Number.isFinite(Number(st.widthIn)) ? Number(st.widthIn) : DECK_STAIR_IN;
+          const rec = { edge: at.wall, atFt: at.atFt };
+          if (Math.abs(width - DECK_STAIR_IN) > 1 / 32) rec.widthIn = width;
+          if (st.risers === 'closed') rec.closed = true;
+          // ITS SIDE GUARDS: a railing down each side, from the deck's edge.
+          const s = { x: -st.dir.z, z: st.dir.x }, half = width / 24;
+          const sides = (drawing?.railings || []).filter(r => r && r.start && r.end && Number(r.levelId) === level && !railsUsed.has(r)
+            && [-half, half].some(v => {
+              const q = { x: st.start.x + s.x * v, z: st.start.z + s.z * v };
+              const rx = r.end.x - r.start.x, rz = r.end.z - r.start.z, rl = Math.hypot(rx, rz);
+              return rl > 0.5 && Math.abs((rx * st.dir.x + rz * st.dir.z) / rl) > 0.99 && Math.hypot(r.start.x - q.x, r.start.z - q.z) < 0.5;
+            }));
+          if (sides.length === 2) { rec.rails = true; sides.forEach(r => railsUsed.add(r)); }
+          d.stairs.push(rec);
+          stairSpans.set(at.wall, [...(stairSpans.get(at.wall) || []), [at.atFt - width / 24, at.atFt + width / 24]]);
+        });
+        d.stairs.sort((a, b) => a.edge - b.edge || a.atFt - b.atFt);
+        // THE RAILINGS ON ITS EDGES: both ends on one edge.
+        const pieces = [];
+        (drawing?.railings || []).filter(r => r && r.start && r.end && Number(r.levelId) === level && !railsUsed.has(r)).forEach(r => {
+          // By its middle: an end at a corner is on two edges.
+          const m = onEdge({ x: (r.start.x + r.end.x) / 2, z: (r.start.z + r.end.z) / 2 });
+          if (!m || m.off > 0.1) return;
+          const leg = dLegs[m.wall - 1];
+          const a = onOutline([leg], r.start), b = onOutline([leg], r.end);
+          if (!a || !b || a.off > 0.1 || b.off > 0.1) return;
+          a.wall = m.wall;
+          railsUsed.add(r);
+          const opts = { ...(r.style === 'metal' ? { style: 'metal' } : {}), ...(r.infill === 'glass' ? { glass: true } : {}),
+            ...(Number.isFinite(Number(r.heightIn)) && r.heightIn != null ? { heightIn: Number(r.heightIn) } : {}) };
+          pieces.push({ edge: a.wall, from: Math.min(a.atFt, b.atFt), to: Math.max(a.atFt, b.atFt), opts, key: railText(opts) });
+        });
+        // ON OPEN EDGES: one kind of railing, every edge covered but its stairs.
+        const open = pieces.length > 0 && pieces.every(p => p.key === pieces[0].key) && dLegs.every((leg, i) => {
+          const len = legLen(leg);
+          const runs = pieces.filter(p => p.edge === i + 1).map(p => [p.from, p.to])
+            .concat(stairSpans.get(i + 1) || []).sort((x, y) => x[0] - y[0]);
+          let reach = 0;
+          runs.forEach(([x, y]) => { if (x <= reach + 1 / 12) reach = Math.max(reach, y); });
+          return reach >= len - 1 / 12;
+        });
+        if (open) {
+          d.railings.push({ open: true, ...pieces[0].opts });
+        } else {
+          // A whole edge each, edges with the same railing on one line; a
+          // part of one with its FROM and TO.
+          const whole = new Map();
+          pieces.sort((x, y) => x.edge - y.edge || x.from - y.from).forEach(p => {
+            const len = legLen(dLegs[p.edge - 1]);
+            if (p.from < 1 / 12 && p.to > len - 1 / 12) {
+              if (!whole.has(p.key)) { const r = { edges: [], ...p.opts }; whole.set(p.key, r); d.railings.push(r); }
+              whole.get(p.key).edges.push(p.edge);
+            } else {
+              d.railings.push({ edges: [p.edge], fromFt: p.from, toFt: p.to, ...p.opts });
+            }
+          });
+        }
+        house.decks.push(d);
+        deckTags.push(...dLegs.map((leg, i) => ({ level, name: `${name}.${i + 1}`, leg, ring: read.ring })));
+      });
+    });
+    const railsLeft = (drawing?.railings || []).filter(r => r && !railsUsed.has(r)).length;
     // ── WHAT THIS VERSION LEAVES OUT, SAID ──────────────────────────────
     const count = (n, one, many) => (n ? `${n} ${n === 1 ? one : many}` : null);
     const inside = insideLeft;
@@ -1671,8 +2116,10 @@ if (!window.DraftHouseText) {
       count(alongside, 'wall drawn along an outside wall but not on the outline', 'walls drawn along the outside walls but not on the outline'),
       count(skipped, 'door or window on a wall not in the text', 'doors and windows on walls not in the text'),
       count(house.roof.ownPitchPieces || 0, 'roof piece with its own pitch', 'roof pieces with their own pitch'),
-      count((drawing?.stairs || []).length, 'stair', 'stairs'),
+      count(stairsLeft, 'stair not on a floor in the text', 'stairs not on a floor in the text'),
       count(fixturesLeft, 'fixture on a wall not in the text', 'fixtures on walls not in the text'),
+      count(decksLeft, 'deck not against the house', 'decks not against the house'),
+      count(railsLeft, 'railing not on a deck edge', 'railings not on a deck edge'),
       count((drawing?.roomTags || []).length, 'room tag', 'room tags'),
       count((drawing?.beams || []).length, 'beam', 'beams'),
       count((drawing?.columns || []).length, 'column', 'columns'),
@@ -1693,6 +2140,13 @@ if (!window.DraftHouseText) {
       if (ringInside(gRing, { x: mid.x + o.x * 0.05, z: mid.z + o.z * 0.05 })) o = { x: -o.x, z: -o.z };
       tags.push({ level: MAIN_FL, name: `G${i + 1}`, at: mid, out: o, outside: false });
       if (house.garage === 'attachedRoomOver') tags.push({ level: UPPER_FL, name: `G${i + 1}`, at: mid, out: o, outside: false });
+    });
+    deckTags.forEach(({ level, name, leg, ring: dr }) => {
+      const mid = { x: (leg.from.x + leg.to.x) / 2, z: (leg.from.z + leg.to.z) / 2 };
+      const l = legLen(leg);
+      let o = { x: (leg.to.z - leg.from.z) / l, z: -(leg.to.x - leg.from.x) / l };
+      if (ringInside(dr, { x: mid.x + o.x * 0.05, z: mid.z + o.z * 0.05 })) o = { x: -o.x, z: -o.z };
+      tags.push({ level, name, at: mid, out: o, outside: false });
     });
     runsBy.forEach((named, level) => named.forEach(r => {
       const a = r.pts[0], b = r.pts[1];
