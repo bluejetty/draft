@@ -322,3 +322,19 @@ test('outlets keep to the inside walls by the outside corners, as few on the out
     await page.screenshot({ path: `${SHOTS}/5-outlets-inside-walls.png` });
   }
 });
+
+// jb, 7 Dec 2026: "if the toilet and tub are next together ... position the
+// vent so it is centered on the toilet and also the tub so it would move
+// forward on the toilet centerline until the 2-6 halfway on the tub".
+test('a toilet beside a tub: the fan on the toilet\'s centreline, out level with the middle of the tub', async ({ page }) => {
+  const fixtures = [
+    FX('wc', 'toilet', 'mw', 4, 1.7, 2.4),      // on the west wall, its centreline at z = 20
+    FX('tub', 'tub', 'ms', 27.5, 5, 2.5),       // along the south wall, x 0 to 5: its middle x = 2.5
+  ];
+  await open(page, FILE({ fixtures }));
+  const laid = await page.evaluate(() => DraftAutoElectric.layLevel(drawing, 3).devices);
+  const fans = laid.filter(d => d.kind === 'vent-fan');
+  expect(fans).toHaveLength(1);
+  expect(fans[0].at.z).toBeCloseTo(20, 0);
+  expect(Math.abs(fans[0].at.x - 2.5)).toBeLessThan(0.35);
+});

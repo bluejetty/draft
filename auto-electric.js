@@ -522,7 +522,25 @@
       const fans = [], bars = [];
       const push = (d, into) => { if (d) { lights.push(d); into.push(d); } };
       const toilets = fxList.filter(f => TOILET_FX.has(f.fx.kind));
-      toilets.forEach(f => push(addPoint('vent-fan', f.geo.center), fans));
+      // A TOILET BESIDE A TUB (jb, 7 Dec 2026: "position the vent so it is
+      // centered on the toilet and also the tub so it would move forward on
+      // the toilet centerline until the 2-6 halfway on the tub"): the fan
+      // keeps to the toilet's centreline, out from its wall to level with the
+      // middle of the tub's length.
+      const tubs = placedFx.filter(t => t.fx.kind === 'tub');
+      const fanSpot = f => {
+        const c = f.geo.center, fr = f.geo.frame;
+        if (!f.fx.wallId || !fr) return c;
+        const sd = f.fx.side === -1 ? -1 : 1;
+        const n = { x: fr.nx * sd, z: fr.nz * sd }, u = { x: fr.ux, z: fr.uz };
+        const tub = tubs.map(t => {
+          const d = { x: t.geo.center.x - c.x, z: t.geo.center.z - c.z };
+          return { t, side: Math.abs(d.x * u.x + d.z * u.z), out: d.x * n.x + d.z * n.z };
+        }).filter(k => k.side <= 5 && k.out > -1.5 && k.out < 4)
+          .sort((a, b) => a.side - b.side)[0];
+        return tub ? { x: c.x + n.x * tub.out, z: c.z + n.z * tub.out } : c;
+      };
+      toilets.forEach(f => push(addPoint('vent-fan', fanSpot(f)), fans));
       fxList.filter(f => BASIN_FX.has(f.fx.kind)).forEach(f => {
         let wall = null, along = 0, side = 1, lo = 0, hi = 0;
         if (f.fx.wallId && f.geo.wall) {
