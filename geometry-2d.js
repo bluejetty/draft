@@ -1655,6 +1655,96 @@ if (!window.DraftGeometry2D) {
       edgeOverhang: pick(roof.edgeOverhang, dropAt), edgeHeelIn: pick(roof.edgeHeelIn, dropAt) };
     return { roof: virtual, cuts };
   };
+  // ── A GABLE END FLUSH WITH THE EAVE BESIDE IT (jb, 7 Dec 2026) ─────────
+  //
+  // "drag the main front hip over the garage so that the valley will come
+  // down at or in front of the front corner of the front gable overhang".
+  // The bungalow's front gable stood out ahead of the kitchen's hip end;
+  // pulled forward to the gable's corner, the hip's eave ran on in one line
+  // with the gable end, and the wavefront, with nothing standing between
+  // the two, ran the main ridge down onto the joint and the gable lost its
+  // own ridge. The gable is the piece standing out, so it is traced that
+  // way: the eave beside it steps in a hair (FLUSH_GABLE_STEP_FT) and that
+  // step is an eave of its own. Its plane is the gable's side plane, so the
+  // gable keeps its ridge, and the valley between it and the hip comes down
+  // on the gable's corner -- where a gable that stood out further puts it.
+  // Trace only; the stored roof keeps its one straight line.
+  const FLUSH_GABLE_STEP_FT = 1 / 96;
+  const flushGableVirtual = roof => {
+    const pts = roof.points || [];
+    const n = pts.length;
+    if (n < 4) return null;
+    const kindOf = i => {
+      const k = roof.edges?.[i];
+      return k === 'gable' ? 'gable' : (k === 'joint' || k === 'sloped') ? 'other' : 'eave';
+    };
+    const area2 = pts.reduce((sum, p, i) => { const q = pts[(i + 1) % n]; return sum + p.x * q.z - q.x * p.z; }, 0);
+    if (Math.abs(area2) < 1e-9) return null;
+    const turn = area2 > 0 ? 1 : -1;
+    let steps = [];
+    pts.forEach((pt, i) => {
+      const before = (i - 1 + n) % n;
+      const kb = kindOf(before), ka = kindOf(i);
+      if (!((kb === 'eave' && ka === 'gable') || (kb === 'gable' && ka === 'eave'))) return;
+      const prev = pts[before], next = pts[(i + 1) % n];
+      const ax = pt.x - prev.x, az = pt.z - prev.z, bx = next.x - pt.x, bz = next.z - pt.z;
+      const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+      if (la < 1e-6 || lb < 1e-6) return;
+      if (Math.abs(ax * bz - az * bx) > 1e-6 * la * lb || ax * bx + az * bz <= 0) return;
+      // Inward is the left of the run on a ring with positive area.
+      const ux = bx / lb, uz = bz / lb;
+      const step = { x: pt.x - uz * turn * FLUSH_GABLE_STEP_FT, z: pt.z + ux * turn * FLUSH_GABLE_STEP_FT };
+      steps.push({ i, step, eaveFirst: kb === 'eave' });
+    });
+    // A gable with the eave running on in line at BOTH ends (one standing
+    // in the middle of a straight eave) is left as it was: stepped both
+    // sides, the wavefront folds a line of no width off its ridge.
+    const gableAt = s => (s.eaveFirst ? s.i : (s.i - 1 + n) % n);
+    const both = new Set(steps.map(gableAt).filter((g, k, all) => all.indexOf(g) !== k));
+    steps = steps.filter(s => !both.has(gableAt(s)));
+    if (!steps.length) return null;
+    const out = { points: [], edges: [], edgeOverhang: [], edgeHeelIn: [], footprint: [] };
+    const over = Array.isArray(roof.edgeOverhang) && roof.edgeOverhang.length === n ? roof.edgeOverhang : null;
+    const heel = Array.isArray(roof.edgeHeelIn) && roof.edgeHeelIn.length === n ? roof.edgeHeelIn : null;
+    const foot = Array.isArray(roof.footprint) && roof.footprint.length === n ? roof.footprint : null;
+    const push = (pt, i, fp) => {
+      out.points.push(pt);
+      out.edges.push(roof.edges?.[i]);
+      out.edgeOverhang.push(over ? over[i] : undefined);
+      out.edgeHeelIn.push(heel ? heel[i] : undefined);
+      out.footprint.push(fp);
+    };
+    pts.forEach((pt, i) => {
+      const s = steps.find(e => e.i === i);
+      const fp = foot ? foot[i] : null;
+      const moved = q => (q && s ? { x: q.x + (s.step.x - pt.x), z: q.z + (s.step.z - pt.z) } : q);
+      if (!s) { push(pt, i, fp); return; }
+      const eave = s.eaveFirst ? (i - 1 + n) % n : i;
+      if (s.eaveFirst) {
+        // the hip's eave runs to the step; the step's own eave out to the gable.
+        out.points.push(s.step);
+        out.edges.push(roof.edges?.[eave]);
+        out.edgeOverhang.push(over ? over[eave] : undefined);
+        out.edgeHeelIn.push(heel ? heel[eave] : undefined);
+        out.footprint.push(moved(fp));
+        push(pt, i, fp);
+      } else {
+        // the gable runs to its corner, the step in, then the hip's eave on.
+        out.points.push(pt);
+        out.edges.push(roof.edges?.[eave]);
+        out.edgeOverhang.push(over ? over[eave] : undefined);
+        out.edgeHeelIn.push(heel ? heel[eave] : undefined);
+        out.footprint.push(fp);
+        push(s.step, i, moved(fp));
+      }
+    });
+    const virtual = { ...roof, points: out.points, edges: out.edges };
+    if (over) virtual.edgeOverhang = out.edgeOverhang;
+    if (heel) virtual.edgeHeelIn = out.edgeHeelIn;
+    if (foot) virtual.footprint = out.footprint; else delete virtual.footprint;
+    ['edgeOpen', 'edgeGableWall', 'flushOf'].forEach(k => { delete virtual[k]; });
+    return virtual;
+  };
   const heelVirtual = roof => {
     const pts = roof.points || [];
     const n = pts.length;
@@ -1868,6 +1958,9 @@ if (!window.DraftGeometry2D) {
       again.squaredRing = squared;
       return again;
     }
+    // A GABLE END FLUSH WITH THE EAVE BESIDE IT: the gable stands out a hair.
+    const flush = flushGableVirtual(roof);
+    if (flush) return roofSkeleton(flush);
     // A STEP IN A GABLE WALL: the ring squared past it, the strip cut away.
     const stepped = stepVirtual(roof);
     if (stepped) {
@@ -2304,6 +2397,9 @@ const roofFaces = (roof, arcs) => {
   if (cleaned) return roofFaces(cleaned, roofSkeleton(cleaned));
   // Off the arcs handed in: squared already (squaredRing), or ones that ran
   // off this ring -- never a second wavefront for a ring that traced clean.
+  // A GABLE END FLUSH WITH THE EAVE BESIDE IT: traced on the stepped ring.
+  const flush = flushGableVirtual(roof);
+  if (flush) return roofFaces(flush, arcs || roofSkeleton(flush));
   const squared = arcs && arcs.squaredRing
     ? arcs.squaredRing : (arcsRunOff(arcs || [], roof) ? squareRoofRing(roof) : null);
   if (squared) return roofFaces(squared, roofSkeleton(squared, true));
