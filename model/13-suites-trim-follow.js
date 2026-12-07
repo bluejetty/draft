@@ -491,6 +491,8 @@
     const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
     const raw = elevAt(cx, cy);
     if (!raw) return false;
+    // A PHOTO IN HAND takes the press, whatever tool is up.
+    if (typeof elevPhotoPress === 'function' && elevPhotoPress(e)) return true;
     const cut = activeCut();
     if (activeTool === 'snapshot') {
       if (!elevSnapStart) {
@@ -1840,6 +1842,9 @@
   let traceCalOn = false;
 
   const traceLevelName = () => {
+    // ON AN ELEVATION OR A SECTION the photos are that view's (jb, 7 Dec 2026).
+    const cut = activeCut();
+    if (cut) return cut.name;
     const level = (drawing?.levels || []).find(l => Number(l.id) === activeLevelId());
     return level ? levelLabel(level.id, level.name) : 'this level';
   };
@@ -1925,6 +1930,8 @@
       chips.appendChild(chip);
     });
     tq('[data-trace-width-row]').hidden = traceHasScale() || scan.kind === 'dxf';
+    const widthLabel = tq('[data-trace-width-label]');
+    if (widthLabel) widthLabel.textContent = activeCut() ? `WIDTH ON ${activeCut().name}` : 'WIDTH ON PLAN';
     // A DXF IS FULL SIZE: no scale, no width, no CALIBRATE -- only which
     // unit its numbers are in, read off the file when it says.
     tq('[data-trace-calibrate]').hidden = scan.kind === 'dxf';
@@ -2117,6 +2124,11 @@
       size = window.DraftPdfScan.worldSizeFromScan({ kind: scan.kind, pageDims: scan.pageDims,
         imgWidth: scan.imgWidth, imgHeight: scan.imgHeight, selectedScale: null, typedWidthFt: parsed.inches / 12 });
     }
+    // UNDER AN ELEVATION OR A SECTION (jb, 7 Dec 2026): always the picture
+    // (a PDF page as its image), kept with the view's name and placed in its
+    // feet, in the middle of what is on screen.
+    const cut = activeCut();
+    if (cut) { await insertElevationPhoto(scan, size, cut); return; }
     const keepVector = scan.kind === 'pdf' && scan.isVector;
     const id = newDrawingItemId('underlay');
     try {
@@ -2146,6 +2158,132 @@
     addItem(drawing.underlays, underlay);
     updateReadout();
     sayOnStrip(`${underlay.name} is under ${traceLevelName()} to trace over.`);
+  };
+
+  const insertElevationPhoto = async (scan, size, cut) => {
+    const id = newDrawingItemId('underlay');
+    try {
+      await window.SharedFileStore.saveNamedFile(new File([scan.convertedBlob], id, { type: 'image/webp' }), 'underlays');
+    } catch {
+      showTraceCard('Could not keep the file in this browser\u2019s storage.');
+      return;
+    }
+    const middle = (() => {
+      const r = canvas.getBoundingClientRect();
+      return elevAt(r.width / 2, r.height / 2) || { u: 0, e: 0 };
+    })();
+    const underlay = {
+      id, cut: cut.name, kind: 'image', name: scan.file.name,
+      page: scan.kind === 'pdf' ? tracePage : 1,
+      u: middle.u, e: middle.e,
+      widthFt: size.widthFt, heightFt: size.heightFt,
+      // A BACKGROUND IS SEEN WHOLE: behind the house at full strength.
+      opacity: 1, over: false, layer: 'UNDERLAY',
+    };
+    if (!Array.isArray(drawing.underlays)) drawing.underlays = [];
+    underlayImages.set(id, scan.pageCanvas);
+    closeTraceCard();
+    if (!traceOn) setTraceOn(true);
+    addItem(drawing.underlays, underlay);
+    updateReadout();
+    elevPhotoMoving = { underlay, drag: null };
+    paint();
+    sayOnStrip(`${underlay.name} is behind ${cut.name} \u2014 drag it into place, Esc to leave it. `
+      + 'The PHOTO card sizes it, fades it and puts it in front.');
+  };
+
+  // ── A PHOTO UNDER A VIEW IN HAND (jb, 7 Dec 2026) ─────────────────────
+  //
+  // MOVE on its row (or a fresh INSERT) holds it; a drag anywhere on the
+  // view slides it in the view's feet, one UNDO for the drag. Esc, or the
+  // drag ending, lets it go.
+  let elevPhotoMoving = null;   // { underlay, drag: { sx, sy, u, e, before, pxPerFt } | null }
+  function elevPhotoHeldId() { return elevPhotoMoving ? elevPhotoMoving.underlay.id : null; }
+  const elevPhotoPress = e => {
+    if (!elevPhotoMoving || !elevFrame) return false;
+    const u = elevPhotoMoving.underlay;
+    elevPhotoMoving.drag = { sx: e.clientX, sy: e.clientY, u: u.u, e: u.e, before: { ...u },
+      pxPerFt: elevFrame.pxPerFt, moved: false };
+    return true;
+  };
+  window.addEventListener('pointermove', e => {
+    const d = elevPhotoMoving?.drag;
+    if (!d) return;
+    const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    if (!d.moved && Math.hypot(dx, dy) < 3) return;
+    d.moved = true;
+    elevPhotoMoving.underlay.u = d.u + dx / d.pxPerFt;
+    elevPhotoMoving.underlay.e = d.e - dy / d.pxPerFt;
+    paint();
+  });
+  const elevPhotoLift = () => {
+    const m = elevPhotoMoving;
+    if (!m?.drag) return;
+    const d = m.drag;
+    elevPhotoMoving = null;
+    if (d.moved) {
+      undoStack.push({ kind: 'props', edits: [{ item: m.underlay, before: d.before }] });
+      markDirty();
+      sayOnStrip(`${m.underlay.name || 'The photo'} moved \u2014 UNDO puts it back.`);
+    }
+    paint();
+  };
+  window.addEventListener('pointerup', elevPhotoLift);
+  window.addEventListener('pointercancel', elevPhotoLift);
+  window.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !elevPhotoMoving || elevPhotoMoving.drag) return;
+    elevPhotoMoving = null;
+    paint();
+  }, true);
+  // One change to a photo's record, as one UNDO step.
+  const editPhoto = (underlay, patch) => {
+    const before = { ...underlay };
+    Object.assign(underlay, patch);
+    undoStack.push({ kind: 'props', edits: [{ item: underlay, before }] });
+    markDirty();
+    paint();
+    openTraceAsk();
+  };
+  // THE ROW'S OWN CONTROLS FOR A VIEW'S PHOTO: WIDTH (typed, the height
+  // follows the picture), FADE (100, 70, 40 %), and IN FRONT / BEHIND.
+  const elevPhotoControls = underlay => {
+    const box = document.createElement('div');
+    box.className = 'trace-row trace-photo-sizes';
+    box.dataset.tracePhotoControls = underlay.id;
+    const label = document.createElement('span');
+    label.textContent = 'WIDTH';
+    const width = document.createElement('input');
+    width.type = 'text';
+    width.size = 7;
+    width.dataset.tracePhotoWidth = underlay.id;
+    width.value = F.formatArchitecturalInches(underlay.widthFt * 12);
+    width.title = 'Type the width the photo stands at on this view; the height follows';
+    width.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key !== 'Enter') return;
+      const parsed = F.parseArchitecturalLength(width.value.trim());
+      if (!parsed.ok || !(parsed.inches > 0)) { sayOnStrip(parsed.ok ? 'The width must be more than zero.' : parsed.error); return; }
+      const widthFt = parsed.inches / 12;
+      editPhoto(underlay, { widthFt, heightFt: underlay.heightFt * (widthFt / underlay.widthFt) });
+    });
+    const fade = document.createElement('button');
+    fade.type = 'button';
+    const pct = Math.round((Number(underlay.opacity) || 1) * 100);
+    fade.textContent = `FADE ${pct}%`;
+    fade.dataset.tracePhotoFade = underlay.id;
+    fade.title = 'How strong the photo shows: 100, 70 or 40 %';
+    fade.addEventListener('click', () => {
+      const next = pct > 85 ? 0.7 : pct > 55 ? 0.4 : 1;
+      editPhoto(underlay, { opacity: next });
+    });
+    const front = document.createElement('button');
+    front.type = 'button';
+    front.textContent = underlay.over ? 'IN FRONT' : 'BEHIND';
+    front.dataset.tracePhotoFront = underlay.id;
+    front.title = 'BEHIND the house (a background), or IN FRONT of it to trace over';
+    front.addEventListener('click', () => editPhoto(underlay, { over: !underlay.over }));
+    box.append(label, width, fade, front);
+    return box;
   };
 
   // A DXF'S WORDS, TO COPY OUT (Movie, 9 Oct: "can i 'copy' the text from
@@ -2396,6 +2534,12 @@
       move.dataset.traceMove = underlay.id;
       move.addEventListener('click', () => {
         traceAsk.hidden = true;
+        if (underlay.cut) {
+          elevPhotoMoving = { underlay, drag: null };
+          sayOnStrip(`Drag ${underlay.name || 'the photo'} to where it belongs \u2014 Esc to leave it.`);
+          paint();
+          return;
+        }
         traceMoving = { underlay, from: null, before: null };
         sayOnStrip(`Drag ${underlay.name || 'the image'} to where it belongs \u2014 ROTATE turns it, Esc to leave it.`);
         // Painted now, so the picture glows in hand and ROTATE is in the foot.
@@ -2426,8 +2570,11 @@
       turn.addEventListener('click', () => {
         if (turnPhoto(underlay, 1)) sayOnStrip(`${underlay.name || 'The image'} turned a quarter. UNDO turns it back.`);
       });
+      // A VIEW'S PHOTO STANDS UPRIGHT: no ROTATE, and its own sizes below.
       row.append(name, move, turn, del);
+      if (underlay.cut) turn.remove();
       list.appendChild(row);
+      if (underlay.cut) list.appendChild(elevPhotoControls(underlay));
       if (underlay.kind === 'dxf') {
         list.appendChild(traceLayerChips(underlay));
         // And its words to copy, once the file has loaded.

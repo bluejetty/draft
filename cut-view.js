@@ -3493,6 +3493,52 @@ if (!window.DraftCutView) {
     try { opts.underlay(frame); } finally { if (ctx && clip) ctx.restore(); }
     return Boolean(opts.underlayOnly);
   };
+  // ── PHOTOS BEHIND (OR IN FRONT OF) AN ELEVATION (jb, 7 Dec 2026) ────────
+  //
+  // "can i drop 'image photos' for the 'background' into a elevation
+  // layout" -- under E1-E4 or a section in MODEL, and on the LAYOUT sheets
+  // that show that view. `opts.elevationPhotos` is the list the page hands
+  // in, each `{ cut, u, e, widthFt, heightFt, opacity, over, image }`: the
+  // picture's MIDDLE in the view's own feet (`u` along, `e` up, the numbers
+  // the drafter's lines are kept in), so it stays put at any zoom and on any
+  // sheet scale. BEHIND (the default) goes down with the hologram underlay,
+  // after the ground and before a line of the house; `over` goes on after
+  // the last face, under the drafter's own lines and notes. A hologram's own
+  // pass draws none. `opts.selectedPhoto` is the one in hand: a dashed box.
+  function paintElevationPhotos(ctx, cut, frame, opts, over, clip) {
+    if (!opts || hologramPass(opts) || !Array.isArray(opts.elevationPhotos) || !frame) return;
+    const list = opts.elevationPhotos.filter(p => p && p.cut === cut.name && Boolean(p.over) === Boolean(over)
+      && p.image && Number(p.widthFt) > 0 && Number(p.heightFt) > 0);
+    if (!list.length) return;
+    const { x0, y0, pxPerFt, uMin, yTop } = frame;
+    const wasOff = ctx.snapRecordOff;
+    ctx.snapRecordOff = true;
+    ctx.save();
+    if (clip) {
+      ctx.beginPath();
+      ctx.rect(clip.x, clip.y, Math.max(0, clip.w), Math.max(0, clip.h));
+      ctx.clip();
+    }
+    list.forEach(p => {
+      const x = x0 + (Number(p.u) - p.widthFt / 2 - uMin) * pxPerFt;
+      const y = y0 + (yTop - (Number(p.e) + p.heightFt / 2)) * pxPerFt;
+      const w = p.widthFt * pxPerFt, h = p.heightFt * pxPerFt;
+      if (!(w >= 1 && h >= 1) || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      const a = Number(p.opacity);
+      ctx.globalAlpha = Number.isFinite(a) ? Math.max(0.05, Math.min(1, a)) : 1;
+      if (typeof ctx.drawImage === 'function') ctx.drawImage(p.image, x, y, w, h);
+      if (opts.selectedPhoto && p.id === opts.selectedPhoto) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = opts.selectColor || '#2f6fd6';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(x, y, w, h);
+        ctx.setLineDash([]);
+      }
+    });
+    ctx.restore();
+    ctx.snapRecordOff = wasOff;
+  }
   // AND A HOLOGRAM STANDING IN FRONT goes on OVER the building, after its
   // last face and before the grade line and the marks (Movie, 21 Oct: the
   // PHASE 1 roof "doesn't show in the E1 top layer position" -- PHASE 1 is the
@@ -3556,8 +3602,10 @@ if (!window.DraftCutView) {
       ctx.rect(marginL, marginT, Math.max(0, w - marginL - marginR), Math.max(0, h - marginT - marginB));
       ctx.snapFrameClip = true; ctx.clip();   // the viewport, named (elev-snap.js)
     }
+    paintElevationPhotos(ctx, cut, frame, opts, false);
     if (!runUnderlay(opts, frame)) {
       runOverlay(opts, frame);
+      paintElevationPhotos(ctx, cut, frame, opts, true);
       const grade = stack?.foundation && Number.isFinite(stack.foundation.grade) ? stack.foundation.grade
         : Number.isFinite(held.grade) ? held.grade : null;
       if (grade != null) {
@@ -3708,6 +3756,7 @@ if (!window.DraftCutView) {
     const X = u => x0 + (u - uMin) * pxPerFt;
     const Y = e => y0 + (yTop - e) * pxPerFt;
     // A SECTION HAS NO OVERLAY: every hologram goes under it, as it always has.
+    paintElevationPhotos(ctx, cut, { x0, y0, pxPerFt, uMin, yTop }, opts, false);
     if (runUnderlay(opts, { x0, y0, pxPerFt, uMin, yTop, section: true, external: Boolean(fit) })) return;
 
     const INK = C.line;
@@ -4935,6 +4984,7 @@ if (!window.DraftCutView) {
       if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-chord-tops', JSON.stringify(chordTops));
     }
     if (hologramPass(opts)) return;
+    paintElevationPhotos(ctx, cut, { x0, y0, pxPerFt, uMin, yTop }, opts, true);
     paintElevationMarks(env, ctx, cut, X, Y, pxPerFt, C, opts,
       { x0, y0, pxPerFt, uMin, yTop });
   }
@@ -8269,6 +8319,7 @@ if (!window.DraftCutView) {
     // The room a zoomed elevation is clipped to (pinClip below), handed to
     // the underlay too so the holograms behind stop where the house does.
     const viewRoom = pin && !fit ? { x: marginL, y: marginT, w: w - marginL - marginR, h: h - marginT - marginB } : null;
+    paintElevationPhotos(ctx, cut, { x0, y0, pxPerFt, uMin, yTop }, opts, false, viewRoom);
     if (runUnderlay(opts, { x0, y0, pxPerFt, uMin, yTop, external: Boolean(fit) }, ctx, viewRoom)) return true;
 
     const INK = C.line;
@@ -14742,6 +14793,7 @@ if (!window.DraftCutView) {
       return true;
     }
     runOverlay(opts, { x0, y0, pxPerFt, uMin, yTop, external: Boolean(fit) });
+    paintElevationPhotos(ctx, cut, { x0, y0, pxPerFt, uMin, yTop }, opts, true, viewRoom);
     ctx.strokeStyle = INK; ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(marginL - 18, Y(fdn.grade));

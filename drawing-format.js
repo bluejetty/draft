@@ -3495,6 +3495,8 @@ if (!window.DraftDrawingFormat) {
         ...(Object.keys(hologram).length ? { hologram } : {}),
         ...(layersOff.length ? { layersOff } : {}),
         ...(hologramsOff.length ? { hologramsOff } : {}),
+        // THE PHOTOS UNDER ITS VIEW LEFT OUT (jb, 7 Dec 2026); absent = shown.
+        ...(viewport?.photosOff === true ? { photosOff: true } : {}),
         // THE TITLE / SCALE LINE JUSTIFIED (jb, 5 Dec 2026): absent = centred.
         ...(viewport?.titleAlign === 'left' || viewport?.titleAlign === 'right' ? { titleAlign: viewport.titleAlign } : {}),
         ...(sourceId ? { source: sourceId } : {}) };
