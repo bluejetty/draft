@@ -25,12 +25,13 @@ stay.
 |---|---|---|
 | - | top lines | `ROUGH-DRAFTER HOUSE`, then `NAME`, `TYPE`, `GARAGE`, `FRONT` |
 | 1 | `OUTLINE` | the house walls 1, 2, 3 ... as compass legs |
+| 1a | `2ND FL OUTLINE` | the 2nd floor's own walls, when it is not the main floor's |
 | 2 | `HEIGHTS` | the PROJECT numbers: walls, joists, foundation, slab, footing |
 | 3 | `ROOF` | pitch, overhangs, raised heel, gables |
 | 4 | `GARAGE OUTLINE` | the garage's walls G1, G2 ..., its wall height and roof |
 | 5 | `INSIDE WALLS` | A walls: each starts on an outside wall |
 | 6 | `FREE WALLS` | B walls: each starts off a wall named above |
-| 7 | `DOORS` | EXT / INT / OVERHEAD, size, wall, distance |
+| 7 | `DOORS` | EXT / INT / OVERHEAD, size, wall, distance, style (FRENCH, GARDEN ...) |
 | 8 | `WINDOWS` | size, wall, distance, sill, SINGLE / DOUBLE / TRIPLE |
 | 9 | `FIXTURES` | kitchen, bath and laundry pieces, each on a named wall |
 | 10 | `DECKS` | decks off a house wall, their stairs and railings |
@@ -85,6 +86,30 @@ OUTLINE
 4   E         28'-0"
 ```
 
+## 2ND FL OUTLINE
+
+When the 2nd floor is not the main floor's shape -- out over the garage,
+cantilevered past a wall, short of a 1-storey part -- it gets its own
+outline. START hangs its first corner off a main floor wall: AT along that
+wall from its start corner, then OUT past its outside face (or IN). Then
+its own walls, clockwise, back to the start.
+
+```
+2ND FL OUTLINE
+START  WALL 1  AT 4'-0"  OUT 2'-0"
+1  S  30'-0"
+2  W  32'-0"
+3  N  30'-0"
+4  E  32'-0"
+```
+
+With a 2ND FL OUTLINE, `WALL n` on a `2ND FL` line (a window, an inside
+wall, a fixture, a stair's top) is the 2nd floor's own wall n. The roof
+goes over the 2nd floor as one, and what of the main floor and the garage
+stands past it is roofed low, each piece dying flush into the 2nd floor's
+wall. A house with a 2ND FL OUTLINE says `GARAGE ATTACHED`, not ATTACHED
+ROOM OVER: the outline says what stands over the garage.
+
 ## GARAGE OUTLINE
 
 The garage hangs off a house wall. `ON WALL n AT d` says where it leaves the
@@ -130,6 +155,17 @@ ROOM OVER      14'-0"
 An inside wall can start on a garage wall by its G name, on either floor:
 `2ND FL  A1  WALL G1  AT 6'-0"  N 10'-0"`. AT runs from G1's start to the
 inside wall's near face, as on a house wall.
+
+## Door styles
+
+A door takes the DOOR tool's style after its place: `SINGLE` (left out),
+`FRENCH` (or `DOUBLE`), `GARDEN`, `SLIDE`, `POCKET`, `BARN`, `BYPASS`,
+`SIDELIGHT`.
+
+```
+EXT  72" X 80"  WALL 4  AT 4'-6"  GARDEN
+INT  60" X 80"  WALL A2  AT 3'-0"  FRENCH
+```
 
 ## FIXTURES
 
@@ -265,7 +301,7 @@ number. The walls a mistake names light red on the plan.
 1. GARAGE (built).
 2. FIXTURES: kitchen cabinets, island, bath and laundry pieces (built).
 3. DECKS outside, with railings and stairs (built).
-4. A 2nd floor with its own outline (cantilevers, over the garage).
+4. A 2nd floor with its own outline (cantilevers, over the garage) (built).
 5. STAIRS (built), then room tags.
 6. Later: the bilevels, with a TYPE-specific layout (entry, landing).
 
