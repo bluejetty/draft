@@ -14,8 +14,9 @@
 //                    drawing (NEW's own save question first), sets the
 //                    PROJECT numbers, walks the outline as a TURTLE HOUSE --
 //                    which builds the autohouse on the close, as it always
-//                    has -- then sets the gables and puts the doors and
-//                    windows where the text says.
+//                    has -- and the GARAGE OUTLINE as a second walk, the
+//                    garage loop -- then sets the gables and puts the doors
+//                    and windows where the text says.
 //
 // house-text.js holds the text's rules (pure, proto/house-text-harness.js).
 // Loaded after part 29 and sharing the page's scope: drawing, newDrawing,
@@ -93,22 +94,28 @@
   // THE WALLS A LINE OF THE TEXT NAMES: an outline row is its own wall;
   // WALL n, WALL A2, OFF A3 and ON 2 4 name others; an inside row is its
   // own name too. Walls on a 2ND FL line are the 2ND FL's.
-  const SECT = ['OUTLINE', 'HEIGHTS', 'ROOF', 'DOORS', 'WINDOWS', 'INSIDE WALLS', 'FREE WALLS'];
+  const SECT = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'INSIDE WALLS', 'FREE WALLS'];
   const wallsNamedBy = (text, lineNos) => {
     const lit = new Set();
     const want = new Set(lineNos);
-    let section = null, row = 0;
+    let section = null, row = 0, grow = 0;
     String(text || '').replace(/\r/g, '').split('\n').forEach((raw, i) => {
       const line = raw.replace(/\([^)]*\)/g, ' ').replace(/#.*$/, '').replace(/\s+/g, ' ').trim();
       const up = line.toUpperCase();
       if (SECT.includes(up)) { section = up; return; }
       if (!line) return;
       if (section === 'OUTLINE') row += 1;
+      const gLeg = section === 'GARAGE OUTLINE' && !/^(ON|WALL|WALLS|PITCH|OVERHANG)\b/.test(up);
+      if (gLeg) grow += 1;
       if (!want.has(i + 1)) return;
       const level = /^2ND\b/.test(up) ? UPPER_FL : MAIN_FL;
       const both = n => { lit.add(`${MAIN_FL}:${n}`); lit.add(`${UPPER_FL}:${n}`); };
       const name = n => (/^\d+$/.test(n) ? both(n) : lit.add(`${level}:${n.split('.')[0]}`));
       if (section === 'OUTLINE') { both(String(row)); return; }
+      if (section === 'GARAGE OUTLINE' && gLeg) {
+        lit.add(`${MAIN_FL}:G${grow}`); lit.add(`${UPPER_FL}:G${grow}`);
+        return;
+      }
       if (section === 'INSIDE WALLS' || section === 'FREE WALLS') {
         const own = up.replace(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/, '').match(/^([A-Z]\d+)\b/);
         if (own) lit.add(`${level}:${own[1]}`);
@@ -192,12 +199,12 @@
   // THE TEXT'S INSIDE WALLS, in place of the autohouse's own: drawn as the
   // drafter's own are (model/07 commitWall), middle line, PROJECT heights.
   // Returns where each named wall stands, for the doors hung on them.
-  const placeInside = (house, legs) => {
+  const placeInside = (house, legs, gLegs = null) => {
     if (!Array.isArray(house.inside)) return { placed: new Map(), missed: [] };
     const levels = house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL];
     const outside = w => HT().legOfWall(legs, w) != null;
     (drawing.walls || []).filter(w => levels.includes(Number(w.levelId)) && (w.view || 'plan') === 'plan'
-      && w.body !== 'garage' && !outside(w)).forEach(w => deleteWall(w));
+      && w.body !== 'garage' && !outside(w) && !(gLegs && HT().legOfWall(gLegs, w) != null)).forEach(w => deleteWall(w));
     const WTk = window.DraftWallTypes;
     const extThickFt = (n, level) => {
       const w = (drawing.walls || []).find(x => Number(x.levelId) === level && (x.view || 'plan') === 'plan'
@@ -211,16 +218,22 @@
     }));
     return { placed, missed: missed.map(r => r.line) };
   };
-  const placeOpenings = (house, legs, inside = new Map()) => {
+  const placeOpenings = (house, legs, inside = new Map(), gLegs = null) => {
     if (house.doors == null && house.windows == null) return [];
     // THE AUTOHOUSE'S OWN COME OFF the outside walls the text speaks for, so
-    // the text's are the only ones there.
+    // the text's are the only ones there -- the garage's walls too, when the
+    // text has a garage: its overhead doors are in the text's DOORS.
     const onOutside = new Set((drawing.walls || []).filter(w => (Number(w.levelId) === MAIN_FL || Number(w.levelId) === UPPER_FL)
-      && HT().legOfWall(legs, w) != null).map(w => String(w.id)));
-    drawing.fenestrations = (drawing.fenestrations || []).filter(f => f.garage === true || !onOutside.has(String(f.wallId)));
+      && (HT().legOfWall(legs, w) != null || (gLegs && (w.body === 'garage' || HT().legOfWall(gLegs, w) != null))))
+      .map(w => String(w.id)));
+    drawing.fenestrations = (drawing.fenestrations || []).filter(f => (!gLegs && f.garage === true) || !onOutside.has(String(f.wallId)));
     const missed = [];
     const put = (o, type) => {
       let leg = legs[o.wall - 1];
+      if (o.gWall) {
+        leg = gLegs && gLegs[o.gWall - 1];
+        if (!leg) { missed.push(o.line); return; }
+      }
       if (o.inside) {
         const w = inside.get(`${o.level}:${o.inside}`);
         if (!w || !w.pts[o.leg]) { missed.push(o.line); return; }
@@ -232,6 +245,7 @@
       const host = hostAt(o.level, leg, p, o.widthFt);
       if (!host) { missed.push(o.line); return; }
       const sill = type === 'door' ? 0 : o.sillFt;
+      const overhead = type === 'door' && o.kind === 'overhead';
       drawing.fenestrations.push({
         id: newDrawingItemId('fenestration'),
         wallId: host.wall.id,
@@ -244,8 +258,9 @@
         sillHeight: sill,
         headHeight: sill + o.heightFt,
         casement: type === 'window' ? (o.casement || 'single') : null,
-        garage: false,
-        ...(type === 'door' ? { doorType: o.kind === 'int' ? 'int' : 'ext', doorStyle: 'single' } : {}),
+        garage: overhead,
+        ...(overhead ? { doorType: 'garage', doorStyle: 'overhead' }
+          : type === 'door' ? { doorType: o.kind === 'int' ? 'int' : 'ext', doorStyle: 'single' } : {}),
         auto: false,
       });
     };
@@ -343,13 +358,35 @@
     turtleKeep();
     turtleRender();
     turtleDraw({ x: 0, z: 0 });
+    // THE GARAGE IS THE SECOND WALK, as a garage traced after the house is
+    // (model/04 turtleMake: the type on the file hangs a garage, the house
+    // is down, so this loop is the garage), on a turtle page of its own; the
+    // autohouse goes up when it closes.
+    const g = parsed.garage;
+    if (g) {
+      const next = turtlePages.findIndex((p, i) => i !== turtlePage && !p.record && !p.rows.length);
+      if (next >= 0) turtleTurnTo(next);
+      turtleSetCur({ rows: g.rows.map(r => ({ ...r })), kind: 'house', record: null });
+      turtleKeep();
+      turtleRender();
+      turtleDraw({ x: g.start.x, z: g.start.z });
+      // GARAGE HIGHER THAN THE HOUSE (model/10 withGarageAlign) is answered
+      // by the text: a WALL HEIGHT it gives is kept, else the garage lines
+      // up with the house ceiling, the card's first answer.
+      const card = document.querySelector('[data-garage-align]');
+      if (card && !card.hidden) {
+        const keep = house.garageOutline && house.garageOutline.wallFt != null;
+        card.querySelector(keep ? '[data-garage-align-no]' : '[data-garage-align-yes]')?.click();
+      }
+    }
     const built = (drawing.walls || []).some(w => Number(w.levelId) === MAIN_FL);
     if (!built) return;
     const legs = parsed.walk.legs.map(leg => ({ from: leg.from, to: leg.to }));
+    const gLegs = g ? g.legs.map(leg => ({ from: leg.from, to: leg.to })) : null;
     const noGable = setGables(house, legs);
     const eaveMiss = setEaves(house, legs);
-    const inside = placeInside(house, legs);
-    const missed = placeOpenings(house, legs, inside.placed);
+    const inside = placeInside(house, legs, gLegs);
+    const missed = placeOpenings(house, legs, inside.placed, gLegs);
     relayAutoDims(house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL]);
     markDirty();
     paint();

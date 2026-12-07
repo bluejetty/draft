@@ -333,3 +333,66 @@ test('a text with no DOORS or WINDOWS keeps the autohouse\'s own, and its front 
   const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
   expect(back).toMatch(/\nEXT  36" X 80"  WALL 1  AT /);
 });
+
+// THE GARAGE (jb, 6 Dec 2026: "need garage for sure"): its own GARAGE
+// OUTLINE off a house wall, its walls G1, G2 ..., OVERHEAD doors on them.
+const GARAGED = BUNGALOW.replace('TYPE     BUNGALOW', 'TYPE     2 STOREY').replace('GARAGE   NONE', 'GARAGE   ATTACHED')
+  .replace('SMITH BUNGALOW', 'BROWN GARAGE').replace('GABLE ON 2 4', 'HIP ALL')
+  .replace('\nDOORS', `
+GARAGE OUTLINE
+ON WALL 3  AT 4'-0"
+G1  W  24'-0"
+G2  N  24'-0"
+G3  E  24'-0"
+WALL HEIGHT  10'-0"
+PITCH  4/12
+OVERHANG  1'-0"
+
+DOORS`)
+  .replace('EXT 36" X 80"   WALL 1  AT 20\'-0"', 'EXT 36" X 80"   WALL 1  AT 20\'-0"\nOVERHEAD 192" X 84"  WALL G2  AT 12\'-0"\nEXT 32" X 80"  WALL G1  AT 12\'-0"');
+
+test('a GARAGE from text: hung off the house wall where the text says, its overhead door on its wall, its own roof, and HOUSE TO TEXT writes it back', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, GARAGED);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: BROWN GARAGE built', { timeout: 10000 });
+  await expect(errors(page)).toBeHidden();
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  expect([d.buildType, d.garagePlan]).toEqual(['twoStorey', 'attached']);
+  // THE GARAGE STANDS OFF WALL 3 -- the back, x = -28, running N from the
+  // S end -- 4 ft along it, 24 ft out and 24 ft wide.
+  const g = d.outlines.find(o => Number(o.levelId) === 3 && o.garage === true);
+  const xs = g.points.map(p => p.x), zs = g.points.map(p => p.z);
+  expect([Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]).toEqual([-52, -28, 12, 36]);
+  expect(d.walls.filter(w => w.body === 'garage').length).toBeGreaterThanOrEqual(3);
+  // ITS DOORS ARE THE TEXT'S: the overhead door in the middle of the far
+  // wall G2 (x = -52), the man door in the middle of G1 (z = 36).
+  const at = f => {
+    const w = d.walls.find(x => x.id === f.wallId);
+    const dx = w.end.x - w.start.x, dz = w.end.z - w.start.z, l = Math.hypot(dx, dz);
+    return [round(w.start.x + dx / l * f.offset), round(w.start.z + dz / l * f.offset)];
+  };
+  const over = d.fenestrations.filter(f => f.garage === true);
+  expect(over.length).toBe(1);
+  expect([over[0].doorStyle, over[0].width, round(over[0].headHeight), ...at(over[0])]).toEqual(['overhead', 16, 7, -52, 24]);
+  const garageWalls = new Set(d.walls.filter(w => w.body === 'garage').map(w => w.id));
+  const man = d.fenestrations.filter(f => !f.garage && garageWalls.has(f.wallId));
+  expect(man.map(at)).toEqual([[-40, 36]]);
+  // ITS OWN ROOF, at its own pitch.
+  const roof = d.roofs.find(r => Number(r.levelId) === 7 && r.garage === true);
+  expect(roof.pitch).toBe(4);
+  // AND IT WRITES BACK THE SAME.
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  for (const line of ['GARAGE    ATTACHED', 'ON WALL 3  AT 4\'-0"', 'G1  W         24\'-0"', 'G2  N         24\'-0"', 'G3  E         24\'-0"',
+    'WALL HEIGHT    10\'-0"', 'PITCH          4/12', 'OVERHANG       1\'-0"',
+    'OVERHEAD  192" X 84"  WALL G2  AT 12\'-0"', 'EXT  32" X 80"  WALL G1  AT 12\'-0"']) {
+    expect(back, line).toContain(line);
+  }
+  expect(back).not.toContain('the garage');
+});
+
+test('a garage mistake builds nothing: one that never comes back to the house is listed by its line', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, GARAGED.replace('G3  E  24\'-0"', 'G3  E  20\'-0"'));
+  await expect(errors(page)).toContainText('LINE 25: the garage does not end back on a house wall');
+  expect(await page.evaluate(() => (drawing.walls || []).length)).toBe(0);
+});

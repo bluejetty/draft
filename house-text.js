@@ -11,10 +11,13 @@
 //
 // THE FIRST VERSION IS THE AUTOHOUSE AND ITS OPENINGS: the outline, the
 // type, the storey heights, the roof, the doors and windows on the outside
-// walls. Inside walls, stairs, fixtures, decks and garages come later, one
-// section at a time (jb's way for inside walls: the ones that touch an
-// outside wall first, numbered going round clockwise the way the dims are
-// measured, then the free-standing ones). The writer says what it left out.
+// walls. Then inside walls (5 Dec) and the attached garage (6 Dec, its own
+// GARAGE OUTLINE off a house wall). Stairs, fixtures and decks come later,
+// one section at a time -- the order and the format are in
+// RD-DOCUMENTS/SPEC-house-text.md. (jb's way for inside walls: the ones
+// that touch an outside wall first, numbered going round clockwise the way
+// the dims are measured, then the free-standing ones.) The writer says what
+// it left out.
 //
 // THE OUTLINE IS A TURTLE TABLE, the same directions the TURTLE tab reads
 // (turtle-path.js): N S E W and the 16 compass points, bearings N 30 E.
@@ -149,7 +152,7 @@ if (!window.DraftHouseText) {
   };
 
   // ── READING ────────────────────────────────────────────────────────────
-  const SECTIONS = ['OUTLINE', 'HEIGHTS', 'ROOF', 'DOORS', 'WINDOWS'];
+  const SECTIONS = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS'];
   // The HEIGHTS lines: what each word sets and how its number is read.
   const HEIGHT_KEYS = Object.freeze([
     { words: ['MAIN FL WALLS', 'MAIN WALLS', 'MAIN FL WALL', 'MAIN WALL'], key: 'mainWallFt', unit: 'ft' },
@@ -165,6 +168,14 @@ if (!window.DraftHouseText) {
     { words: ['SIDE OVERHANG'], key: 'sideOverhangFt', unit: 'ft' },
     { words: ['OVERHANG'], key: 'overhangFt', unit: 'ft' },
     { words: ['RAISE HEEL', 'HEEL'], key: 'heelIn', unit: 'in' },
+  ]);
+  // THE GARAGE'S OWN NUMBERS, in its GARAGE OUTLINE section: what PROJECT's
+  // ATTACHED GARAGE row holds (level-assembly.js projectRoofFor,
+  // attachedGarageWallFt).
+  const GARAGE_KEYS = Object.freeze([
+    { words: ['WALL HEIGHT', 'WALLS'], key: 'wallFt', unit: 'ft' },
+    { words: ['PITCH'], key: 'pitch', unit: 'pitch' },
+    { words: ['OVERHANG'], key: 'overhangFt', unit: 'ft' },
   ]);
   const keyed = (text, list) => {
     const up = text.toUpperCase();
@@ -183,6 +194,9 @@ if (!window.DraftHouseText) {
     if (!m) { say('say which wall and how far along it, like WALL 1 AT 8\'-0"'); return null; }
     const at = feetOf(m[2]);
     if (at == null || at < 0) { say(`cannot read the distance "${m[2]}"`); return null; }
+    // A GARAGE WALL, G1 G2 ... in the GARAGE OUTLINE's order.
+    const g = m[1].match(/^G(\d+)$/i);
+    if (g) return { wall: null, gWall: Number(g[1]), atFt: at };
     // An inside wall by its name, A2 or A2.2 for its second leg.
     if (/^[A-Z]/i.test(m[1])) {
       const [nm, leg] = m[1].toUpperCase().split('.');
@@ -191,11 +205,94 @@ if (!window.DraftHouseText) {
     return { wall: Number(m[1]), atFt: at };
   };
 
+  // ── THE GARAGE (jb, 6 Dec 2026: "need garage for sure") ─────────────────
+  //
+  // A GARAGE HANGS OFF A HOUSE WALL: it starts ON WALL n AT d (from that
+  // wall's start corner, on the outside face), walks its own walls G1, G2
+  // ... as compass legs, and ends back on the house's outside face. The run
+  // home along the house is not written -- it is the house's own wall -- and
+  // goes round the house the short way, the side that leaves the garage
+  // outside the house. Returns the garage's whole ring (as a TURTLE HOUSE
+  // walk draws it), its own walls' legs, and where it starts; or { why }.
+  const GARAGE_HOME_FT = 1 / 12;
+  const garageRing = (go, legs) => {
+    if (!go.onWall || go.onWall > legs.length) return { why: `there is no wall ${go.onWall} -- the outline has ${legs.length}`, line: go.onLine };
+    const host = legs[go.onWall - 1];
+    const hl = Math.hypot(host.to.x - host.from.x, host.to.z - host.from.z);
+    if (go.atFt > hl + 1e-6) return { why: `the garage starts past the end of wall ${go.onWall}, which is ${ftIn(hl)} long`, line: go.onLine };
+    const along = (leg, t) => {
+      const l = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
+      return { x: leg.from.x + (leg.to.x - leg.from.x) * t / l, z: leg.from.z + (leg.to.z - leg.from.z) * t / l };
+    };
+    const start = along(host, go.atFt);
+    const pts = [start];
+    const gLegs = [];
+    go.legs.forEach(row => {
+      const d = unitOf(T().parseDirection(row.dir).deg);
+      const p = pts[pts.length - 1];
+      const q = { x: Math.round((p.x + d.x * row.ft) * 1e6) / 1e6, z: Math.round((p.z + d.z * row.ft) * 1e6) / 1e6 };
+      gLegs.push({ from: p, to: q });
+      pts.push(q);
+    });
+    const end = pts[pts.length - 1];
+    const lastLine = go.legs[go.legs.length - 1].line;
+    // WHERE IT COMES HOME: the house wall the last leg ends on.
+    let home = null;
+    legs.forEach((leg, i) => {
+      const l = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
+      const u = { x: (leg.to.x - leg.from.x) / l, z: (leg.to.z - leg.from.z) / l };
+      const t = (end.x - leg.from.x) * u.x + (end.z - leg.from.z) * u.z;
+      const off = Math.abs((end.x - leg.from.x) * u.z - (end.z - leg.from.z) * u.x);
+      if (t < -GARAGE_HOME_FT || t > l + GARAGE_HOME_FT || off > GARAGE_HOME_FT) return;
+      if (!home || off < home.off) home = { i, t: Math.min(l, Math.max(0, t)), off };
+    });
+    if (!home) return { why: 'the garage does not end back on a house wall -- its last leg must stop on the house\'s outside face', line: lastLine };
+    const sIdx = go.onWall - 1;
+    // The two ways home along the house, as corners from the end to the start.
+    const n = legs.length;
+    // Forward runs the way the outline is walked, back the other way; on
+    // the start's own wall the way that meets it first goes straight there.
+    const fwd = [], back = [];
+    if (!(home.i === sIdx && go.atFt >= home.t - 1e-9)) {
+      let i = home.i;
+      do { fwd.push(legs[i].to); i = (i + 1) % n; } while (i !== sIdx);
+    }
+    if (!(home.i === sIdx && go.atFt <= home.t + 1e-9)) {
+      let i = home.i;
+      do { back.push(legs[i].from); i = (i + n - 1) % n; } while (i !== sIdx);
+    }
+    const snapEnd = along(legs[home.i], home.t);
+    const ringOf = way => [...pts.slice(0, -1), snapEnd, ...way];
+    const cands = [ringOf(fwd), ringOf(back)].map(r => cleanRing(r)).filter(r => r.length >= 3 && !crosses(r));
+    if (!cands.length) return { why: 'the garage crosses itself', line: lastLine };
+    const ring = cands.sort((a, b) => Math.abs(areaOf(a)) - Math.abs(areaOf(b)))[0];
+    if (Math.abs(areaOf(ring)) < 1) return { why: 'the garage encloses nothing', line: lastLine };
+    // NOT INTO THE HOUSE: each of its own walls stands outside it.
+    const houseRing = legs.map(l => l.from);
+    const into = gLegs.findIndex(l => {
+      const len = Math.hypot(l.to.x - l.from.x, l.to.z - l.from.z);
+      return [0.25, 0.5, 0.75].some(k => {
+        const p = { x: l.from.x + (l.to.x - l.from.x) * k, z: l.from.z + (l.to.z - l.from.z) * k };
+        return len > 0.2 && ringInside(houseRing, p) && !onOutline(legs, p);
+      });
+    });
+    if (into >= 0) return { why: `garage wall G${into + 1} runs inside the house`, line: go.legs[into].line };
+    // THE TURTLE TABLE that walks it: from the start, round the ring.
+    const at = ring.findIndex(p => Math.hypot(p.x - start.x, p.z - start.z) < 1e-6);
+    const walkRing = at >= 0 ? ring.slice(at).concat(ring.slice(0, at)) : ring;
+    const rows = walkRing.map((p, i) => {
+      const q = walkRing[(i + 1) % walkRing.length];
+      const dx = q.x - p.x, dz = q.z - p.z;
+      return { dir: dirWord(dx, dz), dist: turtleDist(Math.hypot(dx, dz)) };
+    });
+    return { ring: walkRing, start: walkRing[0], legs: gLegs, rows };
+  };
+
   const parse = text => {
     const errors = [];
     const house = {
       name: null, type: null, garage: 'none', front: 'E', outline: [], heights: {}, roof: {},
-      doors: null, windows: null, inside: null,
+      doors: null, windows: null, inside: null, garageOutline: null,
     };
     let section = null;
     let sawHead = false;
@@ -215,6 +312,7 @@ if (!window.DraftHouseText) {
         if (INSIDE_SECTIONS.includes(up)) house.inside = house.inside || [];
         if (up === 'DOORS') house.doors = house.doors || [];
         if (up === 'WINDOWS') house.windows = house.windows || [];
+        if (up === 'GARAGE OUTLINE') { house.garageOutline = house.garageOutline || { onWall: null, atFt: null, legs: [], line: n }; }
         return;
       }
       const top = up.match(/^(NAME|TYPE|GARAGE|FRONT)\b\s*(.*)$/);
@@ -237,7 +335,10 @@ if (!window.DraftHouseText) {
         }
         const g = squash(value);
         if (g === 'NONE' || g === 'NO') { house.garage = 'none'; return; }
-        say('a garage is not in the house text yet -- GARAGE NONE for now');
+        const plan = Object.keys(GARAGES).find(k => GARAGES[k] === g);
+        if (!plan) { say('GARAGE is NONE, ATTACHED or ATTACHED ROOM OVER'); return; }
+        house.garage = plan;
+        house.garageLine = n;
         return;
       }
       if (section === 'OUTLINE') {
@@ -249,6 +350,42 @@ if (!window.DraftHouseText) {
         const ft = feetOf(m[3]);
         if (!(ft > 0)) { say(`cannot read the length "${m[3]}"`); return; }
         house.outline.push({ dir: m[2].toUpperCase().replace(/\s+/g, ' '), ft, line: n });
+        return;
+      }
+      if (section === 'GARAGE OUTLINE') {
+        const go = house.garageOutline;
+        const on = up.match(/^(?:STARTS\s+)?ON\s+WALL\s+(\d+)\s+AT\s+(.+)$/);
+        if (on) {
+          const at = feetOf(line.replace(/^.*?\bAT\s+/i, ''));
+          if (at == null || at < 0) { say(`cannot read the distance "${on[2]}"`); return; }
+          go.onWall = Number(on[1]);
+          go.atFt = at;
+          go.onLine = n;
+          return;
+        }
+        const hit = keyed(line, GARAGE_KEYS);
+        if (hit) {
+          if (hit.entry.key === 'pitch') {
+            const pm = hit.rest.match(/^(\d+(?:\.\d+)?)(?:\s*\/\s*12|\s*:\s*12)?$/);
+            const v = pm ? Number(pm[1]) : NaN;
+            if (!(v >= 0 && v <= 24)) { say('PITCH is rise in 12, from 0 to 24, like PITCH 5/12'); return; }
+            go.pitch = v;
+            return;
+          }
+          const v = numberAt(hit.rest, hit.entry.unit);
+          if (v == null || v < 0) { say(`cannot read "${hit.rest}"`); return; }
+          if (hit.entry.key === 'overhangFt' && v > 6) { say('an overhang runs from 0 to 6\'-0"'); return; }
+          if (hit.entry.key === 'wallFt' && !(v >= 6 && v <= 20)) { say('a garage wall stands from 6\'-0" to 20\'-0"'); return; }
+          go[hit.entry.key] = v;
+          return;
+        }
+        // "G1 W 24'-6"" or "W 24'-6"": the name is for the reader.
+        const m = line.match(/^(?:G?\d+[.)]?\s+)?(N\s*\d+(?:\.\d+)?\s*[EW]|S\s*\d+(?:\.\d+)?\s*[EW]|[NSEW]{1,3})\s+(.+)$/i);
+        const dir = m && T().parseDirection(m[1]);
+        if (!m || !dir || dir.kind === 'turn') { say('a garage line is ON WALL n AT d, a compass direction and a length like W 24\'-0", or WALL HEIGHT, PITCH or OVERHANG'); return; }
+        const ft = feetOf(m[2]);
+        if (!(ft > 0)) { say(`cannot read the length "${m[2]}"`); return; }
+        go.legs.push({ dir: m[1].toUpperCase().replace(/\s+/g, ' '), ft, line: n });
         return;
       }
       if (section === 'HEIGHTS') {
@@ -322,6 +459,7 @@ if (!window.DraftHouseText) {
         const nm = rest.match(/^([A-Z]\d+)\s+/i);
         if (!nm) { say('start with the wall\'s name, like A1 or B1'); return; }
         const name = nm[1].toUpperCase();
+        if (/^G/.test(name)) { say('G1, G2 ... are the garage\'s walls -- name an inside wall A or B'); return; }
         rest = rest.slice(nm[0].length);
         let wallType = INSIDE_TYPE;
         const tm = rest.match(/\s+(2X\d+|TYPE\s+\S+)$/i);
@@ -358,7 +496,7 @@ if (!window.DraftHouseText) {
         if (floor) { level = /^2/.test(floor[1]) ? UPPER_FL : MAIN_FL; rest = rest.slice(floor[0].length); }
         let kind = null;
         if (section === 'DOORS') {
-          const k = rest.match(/^(EXT|INT)\s+/i);
+          const k = rest.match(/^(EXT|INT|OVERHEAD)\s+/i);
           kind = k ? k[1].toLowerCase() : 'ext';
           if (k) rest = rest.slice(k[0].length);
         }
@@ -370,7 +508,7 @@ if (!window.DraftHouseText) {
         const sill = rest.match(/\bSILL\s+(.+?)(?=\s+(?:SINGLE|DOUBLE|TRIPLE)\b|$)/i);
         const casement = (rest.match(/\b(SINGLE|DOUBLE|TRIPLE)\b/i) || [])[1];
         const item = { level, widthFt: size.w / 12, heightFt: size.h / 12, wall: at.wall, atFt: at.atFt, line: n,
-          ...(at.inside ? { inside: at.inside, leg: at.leg } : {}) };
+          ...(at.inside ? { inside: at.inside, leg: at.leg } : {}), ...(at.gWall ? { gWall: at.gWall } : {}) };
         if (section === 'DOORS') {
           house.doors.push({ ...item, kind });
           return;
@@ -410,6 +548,24 @@ if (!window.DraftHouseText) {
     [...(house.roof.wallOverhangFt || []), ...(house.roof.wallHeelIn || [])].forEach(o => {
       if (o.wall < 1 || o.wall > walls) errors.push({ line: o.line, text: '', why: `there is no wall ${o.wall} -- the outline has ${walls}` });
     });
+    // THE GARAGE: said at the top, drawn in its section, hung on the house.
+    let garage = null;
+    const go = house.garageOutline;
+    if (house.garage !== 'none' && !go) {
+      errors.push({ line: house.garageLine || 0, text: '', why: `GARAGE ${GARAGES[house.garage]} needs a GARAGE OUTLINE section saying where it stands` });
+    } else if (house.garage === 'none' && go) {
+      errors.push({ line: go.line, text: '', why: 'there is a GARAGE OUTLINE but the top says GARAGE NONE -- say GARAGE ATTACHED' });
+    } else if (go) {
+      if (house.garage === 'attachedRoomOver' && house.type !== 'twoStorey') {
+        errors.push({ line: house.garageLine || 0, text: '', why: 'a room over the garage is for a 2 STOREY -- a BUNGALOW takes GARAGE ATTACHED' });
+      }
+      if (go.onWall == null) errors.push({ line: go.line, text: '', why: 'say where the garage starts: ON WALL 1 AT 6\'-0"' });
+      else if (go.legs.length < 1) errors.push({ line: go.line, text: '', why: 'the garage needs its walls, like W 24\'-0"' });
+      else if (walk && walk.gapFt <= 1 / 12) {
+        garage = garageRing(go, walk.legs);
+        if (garage.why) { errors.push({ line: garage.line || go.line, text: '', why: garage.why }); garage = null; }
+      }
+    }
     // EVERY INSIDE WALL: a name of its own, off a wall that is there, and
     // starting on it, not past its end.
     const insideBy = new Map();
@@ -445,6 +601,17 @@ if (!window.DraftHouseText) {
     });
     // EVERY OPENING ON A WALL THAT IS THERE, AND INSIDE IT.
     const fits = (list, what) => (list || []).forEach(o => {
+      if (o.kind === 'overhead' && !o.gWall) { errors.push({ line: o.line, text: '', why: 'an OVERHEAD door goes on a garage wall, WALL G1, G2 ...' }); return; }
+      if (o.gWall) {
+        if (!go) { errors.push({ line: o.line, text: '', why: `there is no garage for WALL G${o.gWall} -- add a GARAGE OUTLINE` }); return; }
+        if (o.gWall > go.legs.length) { errors.push({ line: o.line, text: '', why: `there is no wall G${o.gWall} -- the garage has ${go.legs.length}` }); return; }
+        if (o.level === UPPER_FL && house.garage !== 'attachedRoomOver') { errors.push({ line: o.line, text: '', why: 'there is no 2ND FL over the garage -- say GARAGE ATTACHED ROOM OVER' }); return; }
+        const len = go.legs[o.gWall - 1].ft;
+        if (o.atFt - o.widthFt / 2 < -1e-6 || o.atFt + o.widthFt / 2 > len + 1e-6) {
+          errors.push({ line: o.line, text: '', why: `that ${what} runs off wall G${o.gWall}, which is ${ftIn(len)} long (AT is to the middle of the ${what})` });
+        }
+        return;
+      }
       if (o.inside) {
         const w = insideBy.get(`${o.level}:${o.inside}`);
         if (!w) { errors.push({ line: o.line, text: '', why: `there is no inside wall ${o.inside} on that floor` }); return; }
@@ -467,13 +634,13 @@ if (!window.DraftHouseText) {
     // AND NO TWO ON TOP OF EACH OTHER.
     const all = [...(house.doors || []), ...(house.windows || [])];
     all.forEach((a, i) => all.slice(i + 1).forEach(b => {
-      if (a.level !== b.level || a.wall !== b.wall || a.inside !== b.inside || (a.leg || 1) !== (b.leg || 1)) return;
+      if (a.level !== b.level || a.wall !== b.wall || a.gWall !== b.gWall || a.inside !== b.inside || (a.leg || 1) !== (b.leg || 1)) return;
       if (Math.abs(a.atFt - b.atFt) < (a.widthFt + b.widthFt) / 2 - 1e-6) {
         errors.push({ line: b.line, text: '', why: `this one overlaps the one on line ${a.line}` });
       }
     }));
     errors.sort((a, b) => a.line - b.line);
-    return errors.length ? { ok: false, errors, house } : { ok: true, errors: [], house, walk };
+    return errors.length ? { ok: false, errors, house } : { ok: true, errors: [], house, walk, garage };
   };
 
   // ── INSIDE WALLS (jb, 4-5 Dec 2026) ────────────────────────────────────
@@ -837,8 +1004,17 @@ if (!window.DraftHouseText) {
     if ((r.wallOverhangFt || []).length || (r.wallHeelIn || []).length) out.push('(the walls named after ON have their own)');
     byValue(r.wallOverhangFt, ftIn, 'OVERHANG');
     byValue(r.wallHeelIn, inch, 'RAISE HEEL');
+    const go = house.garageOutline;
+    if (go && house.garage !== 'none') {
+      out.push('', 'GARAGE OUTLINE  (outside face; starts on a house wall, AT from that wall\'s start corner, then its own walls G1, G2 ... clockwise until it is back on the house)');
+      out.push(`ON WALL ${go.onWall}  AT ${ftIn(go.atFt)}`);
+      go.legs.forEach((row, i) => out.push(`${pad(`G${i + 1}`, 4)}${pad(row.dir, 10)}${ftIn(row.ft)}`));
+      if (go.wallFt != null) out.push(`${pad('WALL HEIGHT', 15)}${ftIn(go.wallFt)}`);
+      if (go.pitch != null) out.push(`${pad('PITCH', 15)}${Math.round(go.pitch * 100) / 100}/12`);
+      if (go.overhangFt != null) out.push(`${pad('OVERHANG', 15)}${ftIn(go.overhangFt)}`);
+    }
     const floorWord = o => (o.level === UPPER_FL ? '2ND FL  ' : '');
-    const wallRef = o => (o.inside ? `${o.inside}${o.leg > 1 ? `.${o.leg}` : ''}` : String(o.wall));
+    const wallRef = o => (o.gWall ? `G${o.gWall}` : o.inside ? `${o.inside}${o.leg > 1 ? `.${o.leg}` : ''}` : String(o.wall));
     if (Array.isArray(house.inside)) {
       const legText = w => w.legs.map(l => `${l.dir} ${ftIn(l.ft)}`).join('  THEN ');
       const tail = w => (typeWord(w.wallType) ? `  ${typeWord(w.wallType)}` : '');
@@ -853,11 +1029,12 @@ if (!window.DraftHouseText) {
       }
     }
     // Outside walls first by number, then the inside walls in the order named.
-    const order = o => (o.inside ? 1000 + (house.inside || []).findIndex(w => w.level === o.level && w.name === o.inside) * 10 + (o.leg || 1) : o.wall);
+    const order = o => (o.gWall ? 500 + o.gWall : o.inside ? 1000 + (house.inside || []).findIndex(w => w.level === o.level && w.name === o.inside) * 10 + (o.leg || 1) : o.wall);
     const doorsOrdered = (house.doors || []).slice().sort((a, b) => a.level - b.level || order(a) - order(b) || a.atFt - b.atFt);
     const winsOrdered = (house.windows || []).slice().sort((a, b) => a.level - b.level || order(a) - order(b) || a.atFt - b.atFt);
-    out.push('', 'DOORS  (AT is from the wall\'s start corner to the middle of the door)');
-    doorsOrdered.forEach(d => out.push(`${floorWord(d)}${d.kind === 'int' ? 'INT' : 'EXT'}  ${inch(d.widthFt * 12)} X ${inch(d.heightFt * 12)}  WALL ${wallRef(d)}  AT ${ftIn(d.atFt)}`));
+    out.push('', `DOORS  (AT is from the wall's start corner to the middle of the door${go && house.garage !== 'none' ? '; OVERHEAD is a garage door' : ''})`);
+    const kindWord = k => (k === 'int' ? 'INT' : k === 'overhead' ? 'OVERHEAD' : 'EXT');
+    doorsOrdered.forEach(d => out.push(`${floorWord(d)}${kindWord(d.kind)}  ${inch(d.widthFt * 12)} X ${inch(d.heightFt * 12)}  WALL ${wallRef(d)}  AT ${ftIn(d.atFt)}`));
     out.push('', 'WINDOWS  (width X height, SILL is floor to bottom of window)');
     winsOrdered.forEach(w => out.push(`${floorWord(w)}${inch(w.widthFt * 12)} X ${inch(w.heightFt * 12)}  WALL ${wallRef(w)}  AT ${ftIn(w.atFt)}  SILL ${ftIn(w.sillFt)}${w.casement && w.casement !== 'single' ? `  ${w.casement.toUpperCase()}` : ''}`));
     if (Array.isArray(house.notWritten) && house.notWritten.length) {
@@ -910,6 +1087,55 @@ if (!window.DraftHouseText) {
       && o.garage !== true && o.site !== true && Array.isArray(o.points) && o.points.length >= 3);
     if (!list.length) return null;
     return list.slice().sort((a, b) => Math.abs(areaOf(b.points)) - Math.abs(areaOf(a.points)))[0];
+  };
+  const garageOutlineOf = drawing => {
+    const list = (drawing?.outlines || []).filter(o => o && Number(o.levelId) === MAIN_FL
+      && o.garage === true && o.site !== true && Array.isArray(o.points) && o.points.length >= 3);
+    if (!list.length) return null;
+    return list.slice().sort((a, b) => Math.abs(areaOf(b.points)) - Math.abs(areaOf(a.points)))[0];
+  };
+  // THE GARAGE, READ OFF ITS RING: the stretch along the house is the
+  // house's wall; the rest, clockwise, is the garage's own walls, from
+  // where it leaves the house to where it comes back.
+  const garageFromRing = (points, legs) => {
+    let ring = cleanRing(points.map(p => ({ x: p.x, z: p.z })));
+    if (ring.length < 3) return { why: 'its outline is not a ring' };
+    // Clockwise on the plan, as the house is written.
+    if (areaOf(ring) < 0) ring.reverse();
+    // A house corner partway along a garage edge splits it there.
+    const split = [];
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length];
+      split.push(a);
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+      legs.map(l => l.from)
+        .map(p => ({ p, t: (p.x - a.x) * u.x + (p.z - a.z) * u.z, off: Math.abs((p.x - a.x) * u.z - (p.z - a.z) * u.x) }))
+        .filter(c => c.off < 1e-3 && c.t > 1e-3 && c.t < len - 1e-3)
+        .sort((c, d) => c.t - d.t)
+        .forEach(c => split.push({ x: c.p.x, z: c.p.z }));
+    });
+    ring = split;
+    const n = ring.length;
+    const onHouse = p => { const o = onOutline(legs, p); return o && o.off < 0.05; };
+    const shared = ring.map((a, i) => {
+      const b = ring[(i + 1) % n];
+      return !!(onHouse(a) && onHouse(b) && onHouse({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }));
+    });
+    if (!shared.some(Boolean)) return { why: 'it does not stand against the house' };
+    const starts = shared.map((sh, i) => !sh && shared[(i + n - 1) % n]).reduce((k, v, i) => (v ? [...k, i] : k), []);
+    if (starts.length !== 1) return { why: 'it meets the house in more than one place' };
+    const gLegs = [];
+    for (let i = starts[0]; !shared[i]; i = (i + 1) % n) gLegs.push({ from: ring[i], to: ring[(i + 1) % n] });
+    const on = onOutline(legs, gLegs[0].from);
+    return {
+      go: {
+        onWall: on.wall, atFt: on.atFt,
+        legs: gLegs.map(l => ({ dir: dirWord(l.to.x - l.from.x, l.to.z - l.from.z), ft: Math.hypot(l.to.x - l.from.x, l.to.z - l.from.z) })),
+      },
+      legs: gLegs,
+      ring,
+    };
   };
   // Where on the outline a point lies: the wall it is on and how far from
   // that wall's start, or null.
@@ -1099,8 +1325,51 @@ if (!window.DraftHouseText) {
       const ownPitch = roofs.filter(r => r !== big && Number.isFinite(Number(r.pitch)) && !same(Number(r.pitch), house.roof.pitch)).length;
       if (ownPitch) house.roof.ownPitchPieces = ownPitch;
     }
+    // ── THE GARAGE ──────────────────────────────────────────────────────
+    let gLegs = null;
+    let gRing = null;
+    if (house.garage !== 'none') {
+      const g = garageOutlineOf(drawing);
+      const read = g ? garageFromRing(g.points, legs) : { why: 'no garage outline on MAIN FL' };
+      if (read.why) {
+        house.garageMissing = read.why;
+      } else {
+        house.garageOutline = read.go;
+        gLegs = read.legs;
+        gRing = read.ring;
+        const groofs = (drawing?.roofs || []).filter(r => r && Number(r.levelId) === ROOF_LEVEL && r.garage === true
+          && Array.isArray(r.points) && r.points.length >= 3);
+        const gw = LA.attachedGarageWallFt ? LA.attachedGarageWallFt(drawing) : null;
+        if (Number.isFinite(gw)) house.garageOutline.wallFt = gw;
+        if (groofs.length) {
+          const big = groofs.slice().sort((a, b) => Math.abs(areaOf(b.points)) - Math.abs(areaOf(a.points)))[0];
+          if (Number.isFinite(Number(big.pitch))) house.garageOutline.pitch = Number(big.pitch);
+          // ITS EAVE: the overhang most of its eave carries (the end
+          // against the house is flush, 0, and is not its eave).
+          const tally = new Map();
+          const n = big.points.length;
+          (Array.isArray(big.edgeOverhang) && big.edgeOverhang.length === n ? big.edgeOverhang : []).forEach((v, i) => {
+            const ov = Number(v);
+            if (!(ov > 1e-6) || big.edges?.[i] === 'joint') return;
+            const a = big.points[i], b = big.points[(i + 1) % n];
+            const k = Math.round(ov * 192) / 192;
+            tally.set(k, (tally.get(k) || 0) + Math.hypot(b.x - a.x, b.z - a.z));
+          });
+          const best = [...tally.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0];
+          const ov = best ? best[0] : Number(big.overhang);
+          if (Number.isFinite(ov)) house.garageOutline.overhangFt = ov;
+        } else {
+          const nums = LA.projectRoofFor(drawing, 'attachedGarage', house.type);
+          house.garageOutline.pitch = nums.pitch;
+          house.garageOutline.overhangFt = nums.overhangFt;
+        }
+      }
+    }
     // ── INSIDE WALLS ────────────────────────────────────────────────────
     const levels = house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL];
+    // THE GARAGE'S OWN WALLS are its, not inside walls -- nor the walls of a
+    // room over it.
+    const garageWall = w => w.body === 'garage' || (gLegs && legOfWall(gLegs, w) != null);
     // A WALL THAT HUGS THE OUTLINE is an outside wall, however its ends sit
     // (a drawn corner can run past the outline's, a stub can stand on it):
     // parallel to an outline wall, within a wall's thickness of it, and
@@ -1133,11 +1402,11 @@ if (!window.DraftHouseText) {
     house.inside = [];
     levels.forEach(level => {
       const walls = (drawing?.walls || []).filter(w => Number(w.levelId) === level && (w.view || 'plan') === 'plan'
-        && w.start && w.end && !onLegs(w) && !hugs(w));
+        && w.start && w.end && !onLegs(w) && !hugs(w) && !garageWall(w));
       const { named, left } = insideRunsOf(walls, legs, level, extThickFt);
       insideLeft += left;
       alongside += (drawing?.walls || []).filter(w => Number(w.levelId) === level && (w.view || 'plan') === 'plan'
-        && w.start && w.end && !onLegs(w) && hugs(w)).length;
+        && w.start && w.end && !onLegs(w) && hugs(w) && !garageWall(w)).length;
       named.forEach(r => house.inside.push({
         name: r.name, level, wallType: r.wallType, atFt: r.atFt, legs: r.legs,
         from: r.kind === 'A' ? { wall: r.from.wall } : { off: r.parent.name, leg: r.leg },
@@ -1165,32 +1434,35 @@ if (!window.DraftHouseText) {
       const level = Number(f.levelId);
       if (level !== MAIN_FL && level !== UPPER_FL) { skipped += 1; return; }
       if (level === UPPER_FL && house.type !== 'twoStorey') { skipped += 1; return; }
-      if (f.garage === true) { skipped += 1; return; }
       const wall = wallsById.get(String(f.wallId));
       if (!wall || !wall.start || !wall.end) { skipped += 1; return; }
       const run = wallRuns(wall);
       const mid = { x: wall.start.x + run.dx * Number(f.offset), z: wall.start.z + run.dz * Number(f.offset) };
-      const out = onOutline(legs, mid);
-      const ins = out ? null : onInside(level, mid);
-      if (!out && !ins) { skipped += 1; return; }
-      const at = out ? { wall: out.wall, atFt: out.atFt } : { wall: null, atFt: ins.atFt, inside: ins.inside, leg: ins.leg };
+      const overhead = f.garage === true || f.doorStyle === 'overhead';
+      const onG = gLegs && (garageWall(wall) || overhead) ? onOutline(gLegs, mid) : null;
+      const out = onG || overhead ? null : onOutline(legs, mid);
+      const ins = out || onG || overhead ? null : onInside(level, mid);
+      if (!out && !ins && !onG) { skipped += 1; return; }
+      const at = onG ? { wall: null, atFt: onG.atFt, gWall: onG.wall }
+        : out ? { wall: out.wall, atFt: out.atFt } : { wall: null, atFt: ins.atFt, inside: ins.inside, leg: ins.leg };
+      const placeKeys = { ...(at.inside ? { inside: at.inside, leg: at.leg } : {}), ...(at.gWall ? { gWall: at.gWall } : {}) };
       const width = Number(f.width);
       const head = Number(f.headHeight);
       if (f.type === 'door') {
         const fromFloor = Number(f.fromFloor) || 0;
-        house.doors.push({ level, kind: f.doorType === 'int' ? 'int' : 'ext', widthFt: width, heightFt: head - fromFloor, wall: at.wall, atFt: at.atFt,
-          ...(at.inside ? { inside: at.inside, leg: at.leg } : {}) });
+        house.doors.push({ level, kind: overhead ? 'overhead' : f.doorType === 'int' ? 'int' : 'ext', widthFt: width, heightFt: head - fromFloor, wall: at.wall, atFt: at.atFt,
+          ...placeKeys });
       } else {
         const sill = Number(f.sillHeight) || 0;
         house.windows.push({ level, widthFt: width, heightFt: head - sill, sillFt: sill, wall: at.wall, atFt: at.atFt, casement: f.casement || 'single',
-          ...(at.inside ? { inside: at.inside, leg: at.leg } : {}) });
+          ...placeKeys });
       }
     });
     // ── WHAT THIS VERSION LEAVES OUT, SAID ──────────────────────────────
     const count = (n, one, many) => (n ? `${n} ${n === 1 ? one : many}` : null);
     const inside = insideLeft;
     house.notWritten = [
-      house.garage !== 'none' ? 'the garage' : null,
+      house.garageMissing ? `the garage (${house.garageMissing})` : null,
       count(inside, 'inside wall that starts off no other wall', 'inside walls that start off no other wall'),
       count(alongside, 'wall drawn along an outside wall but not on the outline', 'walls drawn along the outside walls but not on the outline'),
       count(skipped, 'door or window on a wall not in the text', 'doors and windows on walls not in the text'),
@@ -1209,6 +1481,14 @@ if (!window.DraftHouseText) {
       const f = legFrame(legs, i);
       const mid = { x: (leg.from.x + leg.to.x) / 2, z: (leg.from.z + leg.to.z) / 2 };
       levels.forEach(level => tags.push({ level, name: String(i + 1), at: mid, out: { x: -f.n.x, z: -f.n.z }, outside: true }));
+    });
+    (gLegs || []).forEach((leg, i) => {
+      const mid = { x: (leg.from.x + leg.to.x) / 2, z: (leg.from.z + leg.to.z) / 2 };
+      const l = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
+      let o = { x: (leg.to.z - leg.from.z) / l, z: -(leg.to.x - leg.from.x) / l };
+      if (ringInside(gRing, { x: mid.x + o.x * 0.05, z: mid.z + o.z * 0.05 })) o = { x: -o.x, z: -o.z };
+      tags.push({ level: MAIN_FL, name: `G${i + 1}`, at: mid, out: o, outside: false });
+      if (house.garage === 'attachedRoomOver') tags.push({ level: UPPER_FL, name: `G${i + 1}`, at: mid, out: o, outside: false });
     });
     runsBy.forEach((named, level) => named.forEach(r => {
       const a = r.pts[0], b = r.pts[1];
@@ -1236,9 +1516,15 @@ if (!window.DraftHouseText) {
     put(FOUNDATION, 'slabThicknessIn', h.slabIn);
     put(FOUNDATION, 'footingWidthIn', h.footingWidthIn);
     put(FOUNDATION, 'footingDepthIn', h.footingDepthIn);
+    const go = house.garage !== 'none' ? house.garageOutline : null;
+    const gRow = {};
+    if (go?.pitch != null) gRow.roofPitch = go.pitch;
+    if (go?.overhangFt != null) gRow.roofOverhangFt = go.overhangFt;
+    if (go?.wallFt != null) gRow.mainWallHeightFt = go.wallFt;
     const keep = {
       buildType: house.type,
-      garagePlan: 'none',
+      garagePlan: house.garage || 'none',
+      ...(Object.keys(gRow).length ? { sectionTable: { rows: { attachedGarage: gRow } } } : {}),
       ...(house.name ? { projectInfo: { name: house.name } } : {}),
       ...(Object.keys(asm).length ? { levelAssemblies: asm } : {}),
     };
@@ -1256,6 +1542,7 @@ if (!window.DraftHouseText) {
     HEAD, MAIN_FL, UPPER_FL, BUILDS, TYPES,
     parse, write, fromDrawing, projectKeep, turtleRows, walkOutline, spin, turnOf, frontOfTurn, turnOfFront, FRONTS,
     onOutline, legOfWall, roofEdgeOver, legsOfRing, clockwiseFromFrontRight, cleanRing, houseOutlineOf, houseRoofsOf,
+    garageOutlineOf, garageFromRing, garageRing, GARAGES,
     feetOf, inchesOf, sizeOf, turtleDist, insideLines, insideRunsOf, thickOf, INSIDE_TYPE,
   });
   window.DraftHouseText = api;
