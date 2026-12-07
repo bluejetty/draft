@@ -1932,7 +1932,25 @@
     }
     const t0 = performance.now();
     const { spec, i } = railQueue.shift();
-    paintSeat(spec, i, railPassEnv);
+    // ONE SEAT THAT THROWS MUST NOT BLANK THE RAIL (jb, 7 Dec 2026: "the side
+    // viewports aren't showing"). Uncaught, a throw left the rest of the
+    // queue unpainted with the epoch already marked done, so nothing ran
+    // again until the next edit -- and that pass died on the same seat. SITE
+    // is seat 0, so a site seat that threw left EVERY card blank while the
+    // main view drew fine. Now the seat that threw is left clear and marked,
+    // the error goes to the console once per seat, and the pass carries on.
+    const seat = rail.children[i];
+    try {
+      paintSeat(spec, i, railPassEnv);
+      if (seat) delete seat.dataset.seatError;
+    } catch (err) {
+      const screen = seat && seat.firstChild;
+      if (screen && screen.getContext) screen.getContext('2d').clearRect(0, 0, screen.width, screen.height);
+      if (seat && seat.dataset.seatError !== String(err && err.message)) {
+        console.error(`LEVELS / LAYERS: the ${spec.key} card could not draw`, err);
+      }
+      if (seat) seat.dataset.seatError = String(err && err.message);
+    }
     railPassMs += performance.now() - t0;
     if (railQueue.length) {
       railFrame = requestAnimationFrame(stepSeats);
