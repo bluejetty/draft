@@ -472,6 +472,29 @@ if (!window.DraftCutView) {
   // which is the one case this misses. Three readers, one comparison.
   const skinOf = wall => (wall && wall.finish) || DEFAULT_FINISH_ID;
   const fasciaSkinOf = roof => fasciaFinishIdOf(roof);
+  // ONE BOARD'S OWN (jb, 7 Dec 2026, roof.edgeTrim from the 3D EXT FINISH):
+  // the roof edge the drawn edge a..b lies along, and for a rake its side of
+  // the peak (`a` climbs along the edge's direction), read through
+  // wall-types roofAtEdge. Any other edge: the roof's own.
+  const fasciaSkinAt = (roof, a, b, ea, eb) => {
+    const W = window.DraftWallTypes;
+    const pts = roof && roof.points;
+    if (!W.hasEdgeTrim || !W.hasEdgeTrim(roof) || !Array.isArray(pts)) return fasciaSkinOf(roof);
+    const n = pts.length;
+    for (let k = 0; k < n; k += 1) {
+      const p = pts[k], q = pts[(k + 1) % n];
+      const dx = q.x - p.x, dz = q.z - p.z, L2 = dx * dx + dz * dz;
+      if (!(L2 > 1e-9)) continue;
+      const tOf = v => ((v.x - p.x) * dx + (v.z - p.z) * dz) / L2;
+      const off = v => Math.abs((v.x - p.x) * dz - (v.z - p.z) * dx) / Math.sqrt(L2);
+      if (off(a) > 0.05 || off(b) > 0.05) continue;
+      const ta = tOf(a), tb = tOf(b);
+      if (Math.min(ta, tb) < -0.01 || Math.max(ta, tb) > 1.01) continue;
+      const side = (roof.edges && roof.edges[k]) === 'gable' && Math.abs(eb - ea) > 1e-3 ? ((eb - ea) * (tb - ta) > 0 ? 'a' : 'b') : null;
+      return fasciaFinishIdOf(W.roofAtEdge(roof, k, side));
+    }
+    return fasciaSkinOf(roof);
+  };
   // ── AND THE BANDS COUNT (jb, 26 Nov 2026) ──────────────────────────────
   //
   // jb clads with BANDS -- vinyl from the sill, 0 to whatever -- on walls
@@ -14067,7 +14090,7 @@ if (!window.DraftCutView) {
                 // paint plain, which is what the band has always been.
                 const bandFP = opts && opts.finishes ? window.DraftFinishPatterns : null;
                 if (bandFP && finishById) {
-                  const bandFinish = (window.DraftWallTypes.fasciaFinishById || finishById)(fasciaSkinOf(roof));
+                  const bandFinish = (window.DraftWallTypes.fasciaFinishById || finishById)(fasciaSkinAt(roof, a, b, ea, eb));
                   spans.filter(sp => sp.u1 - sp.u0 > 0.2).forEach(sp => {
                     const x0 = X(sp.u0), x1 = X(sp.u1);
                     const yT = Y(boardTop), yB = Y(boardTop - roofFasciaFt(roof));
@@ -14146,7 +14169,7 @@ if (!window.DraftCutView) {
                 // overhang the fascia stands off the wall and the heavy
                 // line is the eave's shadow, whatever either wears.
                 const edgeDepth = ((a.x + b.x) / 2) * dir.x + ((a.z + b.z) / 2) * dir.z;
-                const fasciaSkin = fasciaSkinOf(roof);
+                const fasciaSkin = fasciaSkinAt(roof, a, b, ea, eb);
                 const seamlessAt = u => faceGeoms.some(g =>
                   u > g.loU - SAME_POINT_FT && u < g.hiU + SAME_POINT_FT
                   && Math.abs(g.face.depth - edgeDepth) < FLUSH_FT
@@ -14218,7 +14241,7 @@ if (!window.DraftCutView) {
                 // would still read as a different one.
                 const rakeFP = opts && opts.finishes ? window.DraftFinishPatterns : null;
                 if (rakeFP && finishById) {
-                  const rakeFinish = (window.DraftWallTypes.fasciaFinishById || finishById)(fasciaSkinOf(roof));
+                  const rakeFinish = (window.DraftWallTypes.fasciaFinishById || finishById)(fasciaSkinAt(roof, a, b, ea, eb));
                   const xa = X(r.u0), xb = X(r.u1);
                   ctx.save();
                   ctx.beginPath();
@@ -14283,7 +14306,7 @@ if (!window.DraftCutView) {
                   // surface with it -- no line. An overhang stands the board
                   // off the wall, and the line is its shadow again.
                   const rakeDepth = ((a.x + b.x) / 2) * dir.x + ((a.z + b.z) / 2) * dir.z;
-                  const rakeSkin = fasciaSkinOf(roof);
+                  const rakeSkin = fasciaSkinAt(roof, a, b, ea, eb);
                   const seamlessAt = q => faceGeoms.some(g =>
                     q.u > g.loU - SAME_POINT_FT && q.u < g.hiU + SAME_POINT_FT
                     && Math.abs(g.face.depth - rakeDepth) < FLUSH_FT

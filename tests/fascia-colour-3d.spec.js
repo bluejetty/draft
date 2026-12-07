@@ -168,7 +168,7 @@ test('fascia material: PFM by default, painted boards white until picked; soffit
   }, TIMBER);
   expect(r.fasciaList).toEqual(['pfm', 'wood', 'fibre_cement']);
   expect(r.soffitList).toEqual(['pfm', 'stucco', 'stucco_dark', 'wood', 'fibre_cement']);
-  expect(r.pfmColours).toEqual(['white', 'black']);
+  expect(r.pfmColours).toEqual(['white', 'black', 'charcoal', 'slate', 'grey', 'bronze', 'beige', 'dark green']);
   expect(r.defaultMaterial).toBe('pfm');
   expect(r.woodFascia).toEqual(['255,255,255']);
   expect(r.darkStuccoFascia, 'a stucco dark board wears its finish colour').toEqual(['128,126,122']);

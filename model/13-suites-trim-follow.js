@@ -4142,7 +4142,7 @@
     // The other records it writes (roofs' fascia / soffit / roof colours,
     // decks, railings, a door's own look), field by field, and MAIN
     // WINDOWS / MAIN DOORS.
-    const OTHER_FIELDS = { roofs: ['fasciaColor', 'soffitColor', 'roofColor'], floors: ['deckTop', 'deckTopColor', 'deckSide', 'deckSideColor'],
+    const OTHER_FIELDS = { roofs: ['fasciaFinish', 'fasciaColor', 'soffitFinish', 'soffitColor', 'roofColor', 'edgeTrim'], floors: ['deckTop', 'deckTopColor', 'deckSide', 'deckSideColor'],
       railings: ['infill', 'color'], fenestrations: ['look'] };
     (Array.isArray(patch.records) ? patch.records : []).forEach(entry => {
       const keys = entry && OTHER_FIELDS[entry.list];

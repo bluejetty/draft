@@ -224,7 +224,7 @@
   // The fields of the other records SAVE TO DRAWING writes, list by list.
   const RECORD_LISTS = Object.freeze(['roofs', 'floors', 'railings', 'fenestrations']);
   const RECORD_FIELDS = Object.freeze({
-    roofs: ['fasciaColor', 'soffitColor', 'roofColor'],
+    roofs: ['fasciaFinish', 'fasciaColor', 'soffitFinish', 'soffitColor', 'roofColor', 'edgeTrim'],
     floors: ['deckTop', 'deckTopColor', 'deckSide', 'deckSideColor'],
     railings: ['infill', 'color'],
     fenestrations: ['look'],
@@ -234,9 +234,57 @@
     if (!trim) return;
     const roofs = Array.isArray(d.roofs) ? d.roofs : [];
     const colour = c => (HEX.test(String(c || '')) ? String(c).toLowerCase() : null);
-    // FASCIA and SOFFIT are one piece each in 3D: every roof.
-    if (colour(trim.fascia)) roofs.forEach(r => { if (r) r.fasciaColor = colour(trim.fascia); });
-    if (colour(trim.soffit)) roofs.forEach(r => { if (r) r.soffitColor = colour(trim.soffit); });
+    // FASCIA and SOFFIT, EVERY BOARD ONE LOOK (ALL): every roof's own
+    // words, and no board keeps its own any more. A bare colour is the
+    // older form (before boards were picked one by one).
+    const WTs = window.DraftWallTypes;
+    const whole = (part, x) => {
+      const look = typeof x === 'string' ? { colour: x } : x;
+      if (!look || typeof look !== 'object') return;
+      const fin = part === 'fascia' ? 'fasciaFinish' : 'soffitFinish', col = part === 'fascia' ? 'fasciaColor' : 'soffitColor';
+      roofs.forEach(r => {
+        if (!r) return;
+        if (look.finish) { if (look.finish === 'pfm') delete r[fin]; else r[fin] = look.finish; }
+        if (colour(look.colour)) r[col] = colour(look.colour);
+        if (Array.isArray(r.edgeTrim)) {
+          r.edgeTrim = r.edgeTrim.map(e => {
+            if (!e) return null;
+            const out = { ...e };
+            [out, out.a, out.b].forEach(o => { if (o && typeof o === 'object') { if (look.finish) delete o[part]; if (look.colour) delete o[col]; } });
+            ['a', 'b'].forEach(k => { if (out[k] && !Object.keys(out[k]).length) delete out[k]; });
+            return Object.keys(out).length ? out : null;
+          });
+          if (!r.edgeTrim.some(Boolean)) delete r.edgeTrim;
+        }
+      });
+    };
+    whole('fascia', trim.fascia);
+    whole('soffit', trim.soffit);
+    // A PORCH CEILING (no board of its own): the roof's soffit.
+    (trim.roofLooks || []).forEach(x => {
+      const r = roofs.find(q => q && String(q.id) === String(x.roofId));
+      if (!r || x.part !== 'soffit') return;
+      if (x.finish) { if (x.finish === 'pfm') delete r.soffitFinish; else r.soffitFinish = x.finish; }
+      if (colour(x.colour)) r.soffitColor = colour(x.colour);
+    });
+    // ONE BOARD (or a few): its roof edge's own (roof.edgeTrim), a rake on
+    // its side of the peak.
+    (trim.boards || []).forEach(x => {
+      const r = roofs.find(q => q && String(q.id) === String(x.roofId));
+      const n = r && Array.isArray(r.points) ? r.points.length : 0;
+      if (!r || !(Number.isInteger(x.edge) && x.edge >= 0 && x.edge < n)) return;
+      const list = Array.isArray(r.edgeTrim) && r.edgeTrim.length === n ? r.edgeTrim.map(e => (e ? clone(e) : null)) : r.points.map(() => null);
+      const e = list[x.edge] || {};
+      const o = x.side === 'a' || x.side === 'b' ? (e[x.side] = e[x.side] || {}) : e;
+      const fin = x.part === 'soffit' ? 'soffit' : 'fascia', col = `${fin}Color`;
+      if (x.finish) o[fin] = x.finish;
+      if (colour(x.colour)) o[col] = colour(x.colour);
+      // Both rakes of a gable one look: the edge's own.
+      if (e.a && e.b && JSON.stringify(e.a) === JSON.stringify(e.b)) { Object.assign(e, e.a); delete e.a; delete e.b; }
+      list[x.edge] = Object.keys(e).length ? e : null;
+      const kept = WTs && WTs.normalizeEdgeTrim ? WTs.normalizeEdgeTrim(list, n) : list;
+      if (kept && kept.some(Boolean)) r.edgeTrim = kept; else delete r.edgeTrim;
+    });
     (trim.roofs || []).forEach(x => {
       const r = roofs.find(q => q && String(q.id) === String(x.roofId));
       if (r && colour(x.colour)) r.roofColor = colour(x.colour);
