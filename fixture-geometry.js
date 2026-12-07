@@ -40,6 +40,10 @@ if (!window.DraftFixtureGeometry) {
   // SLACK UNDER AN INCH IS GAP, NOT DECK: an alcove a hair longer than the
   // tub and its two half inches draws no sliver of a deck strip.
   const TUB_DECK_MIN_FT = 1 / 12;
+  // HOW FAR PAST ITS BACK WALL'S END A TUB MAY STAND: to the face of a
+  // side wall that wall stops short of (an alcove), or for a plain tub, the
+  // corner it was set in (FLIP, jb 7 Dec 2026). The shelves' allowance.
+  const TUB_OVER_FT = 1;
   const TUB_MIN_LENGTH_FT = 4;       // an alcove shorter than this can't take the tub
   // NOR A ROOM'S LENGTH OF DECK (jb, 29 Nov 2026): a tub's tap end in the
   // corner of a long wall drew a deck strip from its far end clear across
@@ -307,8 +311,15 @@ if (!window.DraftFixtureGeometry) {
     const gap = wallGapOf(fixture);
     const bare = dir > 0 ? Math.max(...endFaces) : Math.min(...endFaces);
     // The alcove's far bound: the nearest crossing wall past the faucet wall,
-    // or the end of the back wall itself.
-    let farFace = dir > 0 ? frame.len : 0;
+    // or the end of the back wall itself. A CROSSING WALL'S FACE A LITTLE
+    // PAST THAT END counts too (jb, 7 Dec 2026: "when i flip this tub it
+    // moves over a bit into the wall"): a back wall drawn from the side
+    // wall's face, or from inside it, stops short of the corner, and the
+    // tub with its tap at the other end was cut off at the back wall's end
+    // -- shorter, and FLIP found no alcove there and set it off its corner.
+    // Taken either way, the alcove runs face to face.
+    const endLimit = dir > 0 ? frame.len : 0;
+    let farFace = endLimit + dir * TUB_OVER_FT;
     walls.forEach(other => {
       if (other === wall || other === endWall) return;
       if (!onSameFloor(wall, other)) return;
@@ -318,6 +329,7 @@ if (!window.DraftFixtureGeometry) {
       const otherFace = dir > 0 ? Math.min(...otherFaces) : Math.max(...otherFaces);
       if (dir * (otherFace - bare) > 0.5 && dir * (otherFace - bare) < dir * (farFace - bare)) farFace = otherFace;
     });
+    if (dir * (farFace - endLimit) > 0 && farFace === endLimit + dir * TUB_OVER_FT) farFace = endLimit;
     // The alcove found between the bare faces; the tub then keeps its half
     // inch off each -- or what the alcove can spare past the tub's own
     // length, shared: a 72" tub in a 72" alcove (BF2) stays 72".
@@ -427,7 +439,7 @@ if (!window.DraftFixtureGeometry) {
     // A SHELF OR ROD MAY RUN A LITTLE PAST ITS WALL'S END (jb, 1 Dec 2026):
     // a closet's side wall stops at the back wall's centreline or short of
     // it, and the shelf goes on to the back wall's face.
-    const over = isBuiltIn(fixture) ? BUILT_IN_OVER_FT : 0;
+    const over = isBuiltIn(fixture) ? BUILT_IN_OVER_FT : fixture.kind === 'tub' ? TUB_OVER_FT : 0;
     const along = Math.min(Math.max(fixture.offset, half + 0.01 - over), Math.max(frame.len - half - 0.01 + over, half + 0.01 - over));
     // A standoff floats the body clear of the wall face (the island's aisle),
     // and the half inch off the wall does the same (wallGapOf).
