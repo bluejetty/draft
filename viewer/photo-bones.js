@@ -469,16 +469,18 @@
     const have = held();
     const loaded = !!(V() && V().state.shown && V().state.shown.length);
     $('spend-title').textContent = `YOU HAVE ${bonesWord(have).toUpperCase()}`;
+    if ($('spend-mail') && !$('spend-mail').hidden) return;
     $('spend-note').textContent = !loaded
       ? 'Open a house first, then spend a bone on it.'
       : have < 1
         ? 'No bones left. A free bone drips in every hour.'
         : 'What would you like to do with this house?';
     const costs = W() ? W().COSTS : {};
-    const price = { photo: costs.photo3d || 1, export: costs.export3d || 1, print: costs.printModel || 5 };
+    const price = { photo: costs.photo3d || 1, export: costs.export3d || 1, print: costs.printModel || 5, email: costs.emailDrafter3d || 1 };
     const X = window.DraftViewerExtFinish;
     document.querySelectorAll('[data-spend]').forEach(b => {
       if (b.dataset.spend === 'draft') { b.disabled = !(loaded && X && X.canSaveFile && X.canSaveFile()); return; }
+      if (b.dataset.spend === 'email') { b.disabled = !(loaded && X && X.canSaveFile && X.canSaveFile() && window.DraftBackupEmail); b.querySelector('span').textContent = bonesWord(price.email); return; }
       b.disabled = !loaded;
       b.querySelector('span').textContent = bonesWord(price[b.dataset.spend]);
     });
@@ -490,7 +492,53 @@
     if (on) V().closeOthers('spend');
     panel.hidden = !on;
     $('bone-foot').setAttribute('aria-expanded', String(on));
-    if (on) paintSpend();
+    if (on) { showMail(false); paintSpend(); }
+  }
+
+  // ── EMAIL TO DRAFTER (jb, 7 Dec 2026: "1 bone") ────────────────────────
+  // The house goes by email (ext-finish.js emailFile); the bone is taken
+  // once it has gone.
+  const mailCost = () => (W() && W().COSTS.emailDrafter3d) || 1;
+  let mailing = false;
+  function showMail(show) {
+    const box = $('spend-mail');
+    if (!box) return;
+    box.hidden = !show;
+    document.querySelector('#spend .choices').style.display = show ? 'none' : '';
+    if (!show) return;
+    const X = window.DraftViewerExtFinish;
+    if (!$('spend-to').value && X && X.emailTo) $('spend-to').value = X.emailTo();
+    $('spend-note').textContent = held() < mailCost()
+      ? `EMAIL TO DRAFTER costs ${bonesWord(mailCost())} and you have ${held()}. A free bone drips in every hour.`
+      : `Sends this house as a .draft (${bonesWord(mailCost())}).`;
+    $('spend-send').disabled = held() < mailCost();
+    ($('spend-to').value ? $('spend-from') : $('spend-to')).focus();
+  }
+  async function sendMail() {
+    const X = window.DraftViewerExtFinish, v = V();
+    if (mailing || !X || !X.emailFile) return false;
+    const to = $('spend-to').value.trim(), from = $('spend-from').value.trim();
+    const note = t => { $('spend-note').textContent = t; };
+    if (!v.validEmail(to)) { note('Type the drafter\'s email, like name@example.com.'); $('spend-to').focus(); return false; }
+    const c = mailCost();
+    if (!W() || held() < c) { note(`EMAIL TO DRAFTER costs ${bonesWord(c)} and you have ${held()}. A free bone drips in every hour.`); return false; }
+    mailing = true;
+    $('spend-send').disabled = true;
+    try {
+      await X.emailFile({ to, from, progress: t => note(t) });
+      W().spend(c);
+      window.dispatchEvent(new CustomEvent('draft-bones-changed'));
+      showMail(false);
+      paintSpend();
+      note(`Sent to ${to} (${bonesWord(c)}, ${held()} left).`);
+      return true;
+    } catch (e) {
+      note(`Could not send: ${e && e.message ? e.message : e}. No bone taken.`);
+      return false;
+    } finally {
+      mailing = false;
+      if (!$('spend-mail').hidden) $('spend-send').disabled = held() < c;
+    }
   }
 
   function boot() {
@@ -521,8 +569,17 @@
     // The box closed any other way (another panel opened) takes the frame off.
     new MutationObserver(() => { if ($('photo').hidden) paintFrame(); }).observe($('photo'), { attributes: true, attributeFilter: ['hidden'] });
     $('spend-close').addEventListener('click', () => openSpend(false));
+    if ($('spend-mail')) {
+      $('spend-send').addEventListener('click', sendMail);
+      $('spend-back').addEventListener('click', () => { showMail(false); paintSpend(); });
+      ['spend-to', 'spend-from'].forEach(id => $(id).addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.key === 'Enter') sendMail();
+      }));
+    }
     document.querySelectorAll('[data-spend]').forEach(b => b.addEventListener('click', async () => {
       const which = b.dataset.spend;
+      if (which === 'email') { showMail(true); return; }
       // SAVE .draft FILE (free): the menu stays open and says how it went.
       if (which === 'draft') {
         const X = window.DraftViewerExtFinish;

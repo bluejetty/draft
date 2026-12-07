@@ -103,3 +103,102 @@ test('a locked customer copy saves with the choices in it and stays locked', asy
   expect(await bones(p)).toBe(was);
   expect(errors).toEqual([]);
 });
+
+// EMAIL TO DRAFTER on the bone's menu (jb, 7 Dec 2026: "allow me to see it
+// too with the both locked or unlocked version"; "1 bone"). The mail worker
+// is stood in for by a route: nothing leaves the test.
+const WORKER = 'https://bluejetty-mail.bluejetty.workers.dev/**';
+const setWallet = (p, n) => p.evaluate(n => {
+  localStorage.setItem('draft-bone-wallet', JSON.stringify({ balance: n, lastDripAt: Date.now(), createdAt: Date.now() }));
+  window.dispatchEvent(new Event('draft-bones-changed'));
+}, n);
+async function catchMail(p) {
+  const sent = [];
+  await p.route(WORKER, async route => {
+    sent.push(JSON.parse(route.request().postData()));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+  });
+  return sent;
+}
+const fileOf = m => JSON.parse(Buffer.from(m.dataUrl.split(',')[1], 'base64').toString('utf8'));
+
+test('EMAIL TO DRAFTER on your own house: SETTINGS email filled in, the .draft goes with the EXT FINISH changes, 1 bone', async ({ page: p }) => {
+  const errors = await viewer(p);
+  const sent = await catchMail(p);
+  await openFile(p, FIXTURE);
+  await p.evaluate(() => DraftProfileManager.saveActive(DraftProfileManager.createPackage('settings', null, { model: { drafter: { name: 'JB', email: 'jb@example.com' } } })));
+  await p.click('#extfin-open');
+  await p.evaluate(() => {
+    const q = DraftViewerExtFinish.pieces().find(x => /^RIGHT WALL · MAIN FL · SIDING$/.test(x.name));
+    DraftViewerExtFinish.select(q.id);
+  });
+  await p.click('#extfin-all');
+  await p.click('#extfin-mats [data-material="brick"]');
+  await p.click('#extfin-close');
+  // None left: the line says so and nothing is sent.
+  await setWallet(p, 0);
+  await p.click('#bone-foot');
+  await expect(p.locator('[data-spend]')).toHaveText(['TAKE PHOTO 1 bone', 'EXPORT 3D MODEL 1 bone', 'PRINT MODEL 5 bones', 'SAVE .draft FILE free', 'EMAIL TO DRAFTER 1 bone']);
+  await p.click('[data-spend="email"]');
+  await expect(p.locator('#spend-mail')).toBeVisible();
+  await expect(p.locator('#spend-to')).toHaveValue('jb@example.com');
+  await expect(p.locator('#spend-send')).toBeDisabled();
+  await expect(p.locator('#spend-note')).toContainText('you have 0');
+  await p.click('#spend-back');
+  await setWallet(p, 3);
+  await p.click('[data-spend="email"]');
+  await p.fill('#spend-to', 'not an email');
+  await p.click('#spend-send');
+  await expect(p.locator('#spend-note')).toContainText("Type the drafter's email");
+  expect(sent).toEqual([]);
+  await p.fill('#spend-to', 'jb@example.com');
+  await p.click('#spend-send');
+  await expect(p.locator('#spend-note')).toContainText('Sent to jb@example.com (1 bone, 2 left)');
+  expect(sent.length).toBe(1);
+  expect(sent[0].email).toBe('jb@example.com');
+  expect(sent[0].filename).toMatch(/\.draft$/);
+  const file = fileOf(sent[0]);
+  expect(file.walls.flatMap(w => (w.finishBands || []).map(b => b.finishId))).not.toContain('siding_h');
+  expect(await bones(p)).toBe(2);
+  // The house here is as it was: nothing was saved into it.
+  expect(await p.evaluate(() => DraftViewer.state.saved.walls.flatMap(w => (w.finishBands || []).map(b => b.finishId)))).toContain('siding_h');
+  expect(errors).toEqual([]);
+});
+
+test('EMAIL TO DRAFTER on a locked copy: the drafter\'s email from the file, the choices go with it, still locked, 1 bone', async ({ page: p, browser }, info) => {
+  test.setTimeout(180000);
+  const ctx = await browser.newContext();
+  const j = await ctx.newPage();
+  await viewer(j, { pad: CODE });
+  await openFile(j, FIXTURE);
+  await j.evaluate(() => DraftProfileManager.saveActive(DraftProfileManager.createPackage('settings', null, { model: { drafter: { name: 'TEST DRAFTER', email: 'drafter@example.com' } } })));
+  await j.evaluate(async code => { DraftLockedCopy.trust(await DraftLockedCopy.checkOf(code)); await DraftViewer.showLockSave(); }, CODE);
+  const [got] = await Promise.all([j.waitForEvent('download'), j.click('#lock-save')]);
+  const locked = info.outputPath(path.basename(FIXTURE));
+  await got.saveAs(locked);
+  await ctx.close();
+
+  const errors = await viewer(p);
+  const sent = await catchMail(p);
+  await openFile(p, locked);
+  await setWallet(p, 1);
+  const roof = (await p.evaluate(() => DraftViewerExtFinish.pieces())).find(q => q.cat === 'roof');
+  await p.click('#extfin-open');
+  await p.evaluate(id => DraftViewerExtFinish.select(id), roof.id);
+  await p.click('#extfin-colours [data-colour="#7a3b2e"]');
+  await p.click('#extfin-close');
+  await p.click('#bone-foot');
+  await p.click('[data-spend="email"]');
+  await expect(p.locator('#spend-to')).toHaveValue('drafter@example.com');
+  await p.fill('#spend-from', 'Pat Customer');
+  await p.click('#spend-send');
+  await expect(p.locator('#spend-note')).toContainText('Sent to drafter@example.com');
+  expect(sent.length).toBe(1);
+  const file = fileOf(sent[0]);
+  expect(file.walls).toBeUndefined();
+  expect(file.customer.from).toBe('Pat Customer');
+  expect(file.customer.changes).toEqual([{ piece: roof.name, was: roof.colour, now: '#7a3b2e' }]);
+  expect(await bones(p)).toBe(0);
+  expect(await p.evaluate(() => !!DraftViewer.state.lockedFile)).toBe(true);
+  expect(errors).toEqual([]);
+});

@@ -346,6 +346,11 @@
       #spend.panel { top: auto; bottom: 66px; right: auto; left: 50%; transform: translateX(-50%); width: min(340px, calc(100% - 32px)); }
       #spend .choices { display: grid; gap: 6px; }
       #spend .choices button { width: 100%; text-align: left; font-size: 17px; padding: 6px 12px; }
+      #spend-mail { margin-top: 8px; }
+      #spend-mail label { display: block; font-size: 13px; letter-spacing: 0.06em; margin: 6px 0 3px; }
+      #spend-mail input { width: 100%; box-sizing: border-box; font-size: 15px; padding: 6px 8px; }
+      #spend-mail .row { display: flex; gap: 6px; margin-top: 8px; }
+      #spend-mail .row button { flex: 1; margin: 0; }
       #spend .choices button span { float: right; font-weight: 400; font-size: 14px; opacity: 0.85; padding-top: 2px; }
       #photo-size-note { font-size: 14px; opacity: 0.85; margin-left: 6px; }
       #photo-toll { margin: 8px 0 0; font-size: 15px; }
@@ -1061,6 +1066,18 @@
           <button type="button" data-spend="export">EXPORT 3D MODEL <span>1 bone</span></button>
           <button type="button" data-spend="print">PRINT MODEL <span>5 bones</span></button>
           <button type="button" data-spend="draft" title="Save this house, with its EXT FINISH changes, as a .draft file (free)">SAVE .draft FILE <span>free</span></button>
+          <button type="button" data-spend="email" title="Send this house, with its EXT FINISH changes, to the drafter by email (1 bone)">EMAIL TO DRAFTER <span>1 bone</span></button>
+        </div>
+        <!-- EMAIL TO DRAFTER (jb, 7 Dec 2026: "1 bone"), locked copy or not. -->
+        <div id="spend-mail" hidden>
+          <label for="spend-to">DRAFTER'S EMAIL</label>
+          <input id="spend-to" type="email" placeholder="drafter@example.com" autocomplete="email" maxlength="80">
+          <label for="spend-from">YOUR NAME (so they know who it is from)</label>
+          <input id="spend-from" type="text" maxlength="80" autocomplete="name">
+          <div class="row">
+            <button type="button" id="spend-send" class="lit">SEND</button>
+            <button type="button" id="spend-back">BACK</button>
+          </div>
         </div>
         <div class="foot"><button type="button" id="spend-close">CLOSE</button></div>
       </section>

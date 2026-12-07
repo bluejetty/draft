@@ -1542,6 +1542,39 @@
       busy = false;
     }
   }
+  // EMAIL TO DRAFTER on the bone's menu (jb, 7 Dec 2026, "allow me to see
+  // it too with the both locked or unlocked version"; 1 bone, photo-bones.js
+  // takes it). A locked copy goes with the customer's choices in it, as the
+  // panel's EMAIL TO DRAFTER sends it; the drafter's own house goes as a
+  // .draft with the EXT FINISH changes saved into it (nothing changes here).
+  function emailTo() {
+    if (lockedNow()) return drafterOf(lockedNow()).email;
+    const d = V().drafterNow ? V().drafterNow() : {};
+    return String(d.email || '');
+  }
+  async function emailFile({ to, from, progress = () => {} }) {
+    const B = window.DraftBackupEmail;
+    if (!B) throw new Error('email is not available here');
+    if (busy) throw new Error('busy saving');
+    let obj;
+    if (lockedNow()) {
+      const drawn = String((viewOf && viewOf.drafter && viewOf.drafter.email) || '');
+      obj = withChoices({ from, drafterEmail: to.toLowerCase() === drawn.toLowerCase() ? '' : to });
+    } else {
+      const drawing = drawingNow();
+      if (!drawing) throw new Error('open a house first');
+      const S = window.DraftSaveToDrawing;
+      obj = S ? S.apply(drawing, drawingChanges()).drawing : drawing;
+    }
+    busy = true;
+    try {
+      await B.sendFile({ to, name: fileName(), blob: blobOf(obj), progress });
+    } finally {
+      busy = false;
+    }
+    document.body.dataset.emailedToDrafter = to;
+    return true;
+  }
   function showDrawingSave() {
     const box = $('extfin-drawing');
     if (!box) return;
@@ -2059,7 +2092,7 @@
     splitEnd: () => { const s = activeSplit(); return s && s.dir === 'v' ? s.end : null; },
     layer: l => setLayer(l), forward: () => order(true), back: () => order(false), inFront: () => (picked ? inFront(picked) : null),
     saveMine, sendMine, drafter: () => drafterOf(lockedNow()),
-    saveToDrawing, drawingChanges, saveFile, canSaveFile,
+    saveToDrawing, drawingChanges, saveFile, canSaveFile, emailFile, emailTo,
     setAll: on => { all = !!on; byDeck = false; paint(); },
     setDeck: on => { byDeck = !!on; if (on) all = false; paint(); },
     useNumber, numbers: () => numbersNow(),

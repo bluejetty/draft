@@ -82,6 +82,9 @@ if (!window.DraftBoneWallet) {
   const COSTS = Object.freeze({
     buildHouse: 1, saveToComputer: 1, saveZip: 5, emailBackup: 1, printPackage: 2, savePdf: 5, saveDxf: 15,
     export3d: 1, printModel: 5, photo3d: 1, realEstatePdf: 5, realEstateImage: 1,
+    // EMAIL TO DRAFTER on the 3D bone menu (jb, 7 Dec 2026: "1 bone"),
+    // taken once the mail has gone.
+    emailDrafter3d: 1,
   });
   const STORAGE_KEY = 'draft-bone-wallet';
 
