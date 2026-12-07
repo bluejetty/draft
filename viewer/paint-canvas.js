@@ -59,6 +59,27 @@
     return res;
   }
 
+  // INK ONLY (ANTIQUE DRAFT): the house was drawn on plain paper (ST.fill);
+  // every pixel's ink is how far it went from the paper toward the ink, and
+  // that much ink is laid over what was behind (`under`: the aged paper, a
+  // flat colour, or nothing). Over nothing the ink keeps its own colour
+  // and the pixel is only as solid as the ink is dark.
+  function inkOver(ST, pix, under) {
+    const [ir, ig, ib] = ST.ink, [pr, pg, pb] = ST.fill;
+    const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+    const Lp = lum(pr, pg, pb), span = Math.max(1, Lp - lum(ir, ig, ib));
+    for (let i = 0; i < pix.length; i += 1) {
+      const v = pix[i];
+      const a = Math.max(0, Math.min(1, (Lp - lum(v & 255, (v >>> 8) & 255, (v >>> 16) & 255)) / span));
+      const u = under[i], ua = (u >>> 24) / 255;
+      const out = a + ua * (1 - a);
+      if (out <= 0) { pix[i] = u; continue; }
+      const mixc = (ink, c) => Math.round((ink * a + c * ua * (1 - a)) / out);
+      pix[i] = ((Math.round(out * 255) << 24) | (mixc(ib, (u >>> 16) & 255) << 16)
+        | (mixc(ig, (u >>> 8) & 255) << 8) | mixc(ir, u & 255)) >>> 0;
+    }
+  }
+
   // THE INK OF A LINE STYLE (render-style.js). Each edge is tested for
   // being seen along its TRUE line (the same test as the grey edges), and
   // in FREEHAND the pencil is drawn a little off it: a wobble, a bow and a
@@ -186,7 +207,7 @@
           // Seen or not along the true line, at the nearest point on it.
           const tx = Math.floor(P.x + dx * f), ty = Math.floor(P.y + dy * f);
           if (!seenAt(tx, ty, P.iz + (Q.iz - P.iz) * f, e)) { lastX = null; continue; }
-          const off = st.at(t);
+          const off = st.at(t) * (ST.wobble != null ? ST.wobble : 1);
           const x = Math.round(P.x + dx * t + nx * off), y = Math.round(P.y + dy * t + ny * off);
           if (x === lastX && y === lastY) continue;
           lastX = x; lastY = y;
@@ -403,6 +424,24 @@
     // `size.full` ({ W, H, x, y }) draws only a window of a bigger view:
     // the view is full.W x full.H and this picture is the W x H of it whose
     // top left sits at (x, y) -- the TAKE PHOTO frame (jb, 29 Nov 2026).
+    // THE ANTIQUE SHEET'S PAPER (sheet-styles.js), painted once for a size
+    // and kept: the stains stay put as the house turns. A TAKE PHOTO
+    // frame's picture is a whole sheet of its own.
+    let paperKept = null;
+    function paper(id, W, H) {
+      const key = id + '|' + W + 'x' + H;
+      if (!paperKept || paperKept.key !== key) {
+        const SS = window.DraftSheetStyles;
+        const c = document.createElement('canvas');
+        c.width = W; c.height = H;
+        const x = c.getContext('2d', { willReadFrequently: true });
+        if (SS && SS.paintPaper) SS.paintPaper(x, id, 0, 0, W, H, { k: Math.max(W, H) / 11, seed: 3 });
+        else { x.fillStyle = '#ebdfc4'; x.fillRect(0, 0, W, H); }
+        paperKept = { key, px: new Uint32Array(x.getImageData(0, 0, W, H).data.buffer.slice(0)) };
+      }
+      pix.set(paperKept.px);
+    }
+
     function render(camera, look, size) {
       const dpr = window.devicePixelRatio || 1;
       const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -424,6 +463,17 @@
         : ST && ST.background ? ST.background : look.background);
       // Little-endian RGBA packed into one 32-bit word.
       pix.fill(((255 << 24) | (bb << 16) | (bg << 8) | br) >>> 0);
+      // ANTIQUE PAPER and TRANSPARENT (backdrop.js): the aged sheet paper,
+      // or nothing at all (white, fully see-through, so glass over it stays
+      // light).
+      const BDc = window.DraftBackdrop;
+      const bdOf = !own && look.backdrop && BDc ? BDc.of(look.backdrop) : null;
+      if (bdOf && bdOf.clear) pix.fill(0x00ffffff);
+      else if (bdOf && bdOf.paper) paper(bdOf.paper, W, H);
+      // ANTIQUE DRAFT is ink only: what is behind is kept aside, the house
+      // is drawn on plain paper, and at the end the ink is laid over it.
+      const under = ST && ST.inkOnly ? pix.slice() : null;
+      if (under) pix.fill(pack3(ST.fill[0], ST.fill[1], ST.fill[2]));
       // REALISTIC: a sky, deep blue overhead to pale at the horizon.
       if (ST && ST.sky && !ST.scene && (!look.backdrop || own)) {
         const [t0, t1] = ST.sky;
@@ -631,6 +681,22 @@
           sA = qa[0] * A.iz; sB = qb[0] * B.iz; sC = qc[0] * C.iz;
           yA = qa[1] * A.iz; yB = qb[1] * B.iz; yC = qc[1] * C.iz;
         }
+        // ANTIQUE DRAFT'S HATCHING: the sides turned from the light ruled
+        // over in fine pen lines, one way on a side turned left and the
+        // other on one turned right, crossed where it is darkest. Laid on
+        // the picture, a few pixels apart (more on a bigger photo). The
+        // ground is left clean.
+        const HT = ST && ST.hatch && !inside && !t.clear && !(info[t.id] && info[t.id].group === 'ground') && lam < ST.hatch.light ? ST.hatch : null;
+        let hatchAt = null;
+        if (HT) {
+          const hs = size ? Math.max(1, Math.min(W, H) / 700) : dpr;
+          const gap = Math.max(3, HT.gap * hs), pen = Math.max(1, 0.9 * hs);
+          const dir = sn * (n.x * view.right.x + n.y * view.right.y + n.z * view.right.z) >= 0 ? 1 : -1;
+          const dark = 1 - HT.ink * (0.65 + 0.35 * (1 - lam / HT.light));
+          const cross = lam < HT.cross;
+          const on = u => { const m = u % gap; return (m < 0 ? m + gap : m) < pen; };
+          hatchAt = (x, y) => (on(x + dir * y) || (cross && on(x - dir * y)) ? dark : 1);
+        }
         const rf = window.DraftHouseMesh.GLASS_REFLECT, rk = 1 - rf;
         // Barycentric weights from the edge functions, stepped a pixel at a time.
         const e0dx = (B.y - C.y) * inv, e0dy = (C.x - B.x) * inv;
@@ -675,6 +741,7 @@
                   let q = shadeAt(tx.finish, sv, yv, Math.sqrt(gsx * gsx + gsy * gsy), null, Math.sqrt(gyx * gyx + gyy * gyy));
                   // In a line style the pattern is only its joints, in light grey.
                   if (ST && ST.texture != null) q = q >= 1 ? 1 : 1 - (1 - q) * ST.texture;
+                  if (hatchAt) q *= hatchAt(x, y);
                   depth[idx] = iz; owner[idx] = t.id;
                   if (lit) light[idx] = lamB;
                   pix[idx] = perPixel ? colourAt(w0, w1, w2, iz, q)
@@ -682,7 +749,9 @@
                 } else if (!t.clear) {
                   depth[idx] = iz; owner[idx] = t.id;
                   if (lit) light[idx] = lamB;
-                  pix[idx] = perPixel ? colourAt(w0, w1, w2, iz, 1) : word;
+                  const hq = hatchAt ? hatchAt(x, y) : 1;
+                  pix[idx] = perPixel ? colourAt(w0, w1, w2, iz, hq) : hq === 1 ? word
+                    : ((255 << 24) | (Math.round(b * hq) << 16) | (Math.round(g * hq) << 8) | Math.round(r * hq)) >>> 0;
                 } else {
                   // SEE-THROUGH: half sky-blue glass over what is behind
                   // it (GLASS_SHOW), and no depth kept, so the room beyond
@@ -1025,6 +1094,7 @@
         if (ST.filter && !look.base && !(heavy && look.quick) && window.DraftPaintArtist) window.DraftPaintArtist.paint(ST.filter, { pix, W, H, owner, depth, light, info, angle, s: sc, quick: !!look.quick, scene: !!ST.scene, horizon, views,
           focal, cx, turn: camera.yaw - (look.frontYaw || 0) });
         if (ST.edges) inkLines(ST, inked, { W, H, thick, depth, owner, pix, ownsNear, dpr: size ? Math.max(1, Math.min(W, H) / 700) : dpr });
+        if (under) inkOver(ST, pix, under);
         ctx.putImageData(image, 0, 0);
         return drawn;
       }

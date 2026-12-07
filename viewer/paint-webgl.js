@@ -22,7 +22,7 @@
 
   function create(canvas) {
     const THREE = window.THREE;
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 20000);
     const ambient = new THREE.AmbientLight(0xffffff, 0.45);
@@ -250,7 +250,9 @@
       renderer.setSize(w, h, false);
       const RS = window.DraftRenderStyle;
       const ST = RS && look.style && look.style !== 'colour' && RS.STYLES[look.style] ? RS.STYLES[look.style] : null;
-      renderer.setClearColor(new THREE.Color(look.backdrop || !(ST && ST.background) ? look.background : ST.background));
+      // TRANSPARENT (backdrop.js): cleared to nothing, the page's check shows.
+      const clearBd = look.backdrop && window.DraftBackdrop ? window.DraftBackdrop.of(look.backdrop) : null;
+      renderer.setClearColor(new THREE.Color(look.backdrop || !(ST && ST.background) ? look.background : ST.background), clearBd && clearBd.clear ? 0 : 1);
       ambient.intensity = look.ambient;
       sun.intensity = 1 - look.ambient;
       bounce.intensity = BOUNCE * (1 - look.ambient);

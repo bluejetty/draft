@@ -218,3 +218,35 @@ test('a look from a file is checked: unknown styles, backgrounds and weathers ar
   expect(out.items.b).toBeUndefined();
   expect(out.items.c).toEqual({ look: { style: 'hokusai' } });
 });
+
+// ANTIQUE DRAFT on the ANTIQUE sheet (jb, 6 Dec 2026): the 3D view starts
+// TRANSPARENT, so the sheet's own aged paper shows round the house and under
+// its ink; on another sheet it brings its ANTIQUE PAPER.
+test('ANTIQUE DRAFT on the ANTIQUE sheet lets the sheet paper show through', async ({ page: p }) => {
+  test.setTimeout(200000);
+  const errors = await viewer(p);
+  await openPlan(p);
+  await p.locator('#rplan-edit').click();
+  await p.locator('[data-sheet-style="antique"]').click();
+  await p.waitForFunction(() => document.body.dataset.rplanStyle === 'antique');
+  const [v] = await partsOf(p, 'view3d');
+  const mid = await at(p, v.x + v.w / 2, v.y + v.h / 2);
+  await p.mouse.click(mid.x, mid.y);
+  const inside = { x: v.x + v.w * 0.05, y: v.y + v.h * 0.05, w: v.w * 0.2, h: v.h * 0.15 };
+  const white = await meanIn(p, inside);   // COLOUR's white picture
+  expect(Math.min(...white)).toBeGreaterThan(240);
+  await p.locator('#rplan-3d-styles [data-rp-look="antique"]').click();
+  await settled(p);
+  await expect(p.locator('#rplan-3d-bg [data-rp-bg="transparent"]')).toHaveClass(/lit/);
+  expect((await choices(p)).items[v.id].look).toEqual({ style: 'antique' });
+  // The sheet's paper there now: warm, no longer white.
+  const paper = await meanIn(p, inside);
+  expect(paper[0] - paper[2]).toBeGreaterThan(20);
+  expect(paper[2]).toBeLessThan(225);
+  await shot(p, '9-antique-draft-on-antique.png');
+  // On B/W paper it brings its own ANTIQUE PAPER.
+  await p.locator('[data-sheet-style="bw"]').click();
+  await settled(p);
+  await expect(p.locator('#rplan-3d-bg [data-rp-bg="paper"]')).toHaveClass(/lit/);
+  expect(errors).toEqual([]);
+});

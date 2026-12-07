@@ -168,11 +168,15 @@
   // as the drafter's sheet came. A style picked with no background: the
   // style's own (COLOUR stays on white). `quick`: a brush or ARTIST painter
   // leaves out its slow last pass while the house is being turned.
-  function lookOf(it, quick) {
+  // `sheet`: the sheet's STYLE. ANTIQUE DRAFT on the ANTIQUE sheet (jb, 6
+  // Dec 2026) starts TRANSPARENT, so the sheet's own paper shows through
+  // round the house and under its ink; elsewhere it brings ANTIQUE PAPER.
+  function lookOf(it, quick, sheet) {
     const l = it.look || {};
     const RS = window.DraftRenderStyle, BD = window.DraftBackdrop;
     const style = l.style && RS && RS.STYLES[l.style] ? l.style : 'colour';
-    let bg = l.bg || (style !== 'colour' && RS && RS.of(style).bg) || 'white';
+    const own = style === 'antique' && sheet === 'antique' ? 'transparent' : null;
+    let bg = l.bg || own || (style !== 'colour' && RS && RS.of(style).bg) || 'white';
     if (BD && !BD.BACKDROPS[bg]) bg = 'white';
     const colour = BD ? BD.of(bg).colour : '#ffffff';
     const out = { style, section: false, backdrop: bg, background: colour || '#ffffff', quick: !!quick };
@@ -180,14 +184,14 @@
     return out;
   }
   // A picture for a window, `pxPerIn` sharp; null when the house is not up.
-  function picture(it, pxPerIn, quick) {
+  function picture(it, pxPerIn, quick, sheet) {
     const V = window.DraftViewer;
     if (!V || !V.picture || !V.state || !V.state.shown || !V.state.shown.length) return null;
     const a = areaOf(it);
     const cap = 2400 / Math.max(a.w, a.h);
     const k = Math.min(pxPerIn, cap);
     const W = Math.max(16, Math.round(a.w * k)), H = Math.max(16, Math.round(a.h * k));
-    const out = V.picture(W, H, cameraOf(it), it.preset, lookOf(it, quick), shiftOf(it, a), { canvas: true });
+    const out = V.picture(W, H, cameraOf(it), it.preset, lookOf(it, quick, sheet), shiftOf(it, a), { canvas: true });
     return out && out.canvas ? out.canvas : null;
   }
 
