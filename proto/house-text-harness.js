@@ -118,6 +118,56 @@ check('two openings on top of each other', ({ H }) => [errs(H, BUNGALOW.replace(
 check('a gable on a wall that is not there', ({ H }) => [errs(H, BUNGALOW.replace('GABLE ON 2 4', 'GABLE ON 2 7')), '20: there is no wall 7 -- the outline has 4']);
 check('a pitch it cannot read, and one too steep', ({ H }) => [[errs(H, BUNGALOW.replace('PITCH 6/12', 'PITCH steep')), errs(H, BUNGALOW.replace('PITCH 6/12', 'PITCH 30/12'))].join(' / '), '18: PITCH is rise in 12, like PITCH 6/12 / 18: a pitch runs from 0 to 24']);
 check('a type this version cannot build yet says so', ({ H }) => [errs(H, BUNGALOW.replace('TYPE     BUNGALOW', 'TYPE BILEVEL')), '3: BILEVEL is not in the house text yet -- BUNGALOW or 2 STOREY for now']);
+check('BEAMS N-S and E-W read as the plan axis the beams run on', ({ H }) => [['N-S', 'E-W', 'RUN N TO S', 'WE'].map(w => H.parse(BUNGALOW.replace('GARAGE   NONE', `GARAGE   NONE\nBEAMS ${w}`)).house.beams).join(' '), 'z x z x']);
+check('BEAMS it cannot read', ({ H }) => [errs(H, BUNGALOW.replace('GARAGE   NONE', 'GARAGE   NONE\nBEAMS  ACROSS')), '5: BEAMS is N-S or E-W -- the way the floor beams run on the plan']);
+check('BEAMS written back, and left out when the text left it out', ({ H }) => [`${H.write(H.parse(BUNGALOW.replace('GARAGE   NONE', 'GARAGE   NONE\nBEAMS N-S')).house).split('\n').find(l => /^BEAMS/.test(l)).replace(/\s+\(.*$/, '')} | ${H.write(H.parse(BUNGALOW).house).includes('BEAMS')}`, 'BEAMS     N-S | false']);
+// THE 2ND FLOOR'S OWN OUTLINE (jb, 7 Dec 2026): off a main floor wall,
+// 2 ft out past it, its own walls 1, 2 ... back to the start.
+const UPPERED = BUNGALOW.replace('TYPE     BUNGALOW', 'TYPE     2 STOREY').replace('\nHEIGHTS', `
+2ND FL OUTLINE
+START  WALL 1  AT 4'-0"  OUT 2'-0"
+1  W  30'-0"
+2  N  32'-0"
+3  E  30'-0"
+4  S  32'-0"
+
+HEIGHTS`).replace('48" X 48"  WALL 1  AT 8\'-0"   SILL 3\'-6"', '48" X 48"  WALL 1  AT 8\'-0"   SILL 3\'-6"\n2ND FL 36" X 48"  WALL 2  AT 30\'-0"  SILL 3\'-0"');
+check('a 2ND FL OUTLINE reads: its start off wall 1, 2 ft out, and its ring', ({ H }) => {
+  const p = H.parse(UPPERED);
+  return [p.ok ? p.upper.points.map(q => `${r3(q.x)},${r3(q.z)}`).join(' ') : errs(H, UPPERED), '-4,2 -34,2 -34,-30 -4,-30'];
+});
+check('on 2ND FL, WALL 2 is the 2nd floor\'s wall 2 -- 32 ft long, so AT 30 fits', ({ H }) => [H.parse(UPPERED).ok, true]);
+check('and a main floor line keeps the main floor\'s wall 2 -- 28 ft', ({ H }) => [errs(H, UPPERED.replace('2ND FL 36" X 48"  WALL 2', '36" X 48"  WALL 2')), '34: that window runs off wall 2, which is 28\'-0" long (AT is to the middle of the window)']);
+check('IN goes the other way, into the house', ({ H }) => [r3(H.parse(UPPERED.replace('OUT 2\'-0"', 'IN 2\'-0"').replace(/N  32'-0"/, 'N  28\'-0"').replace(/S  32'-0"/, 'S  28\'-0"').replace('WALL 2  AT 30', 'WALL 2  AT 20')).upper.start.z), -2]);
+check('a 2ND FL OUTLINE that does not close', ({ H }) => [errs(H, UPPERED.replace('4  S  32\'-0"', '4  S  31\'-0"')), '17: the 2ND FL OUTLINE does not come back to its start -- it is open by 1\'-0"']);
+check('a 2ND FL OUTLINE on a bungalow', ({ H }) => [errs(H, UPPERED.replace('TYPE     2 STOREY', 'TYPE     BUNGALOW')).split(' | ')[0], '12: a 2ND FL OUTLINE is for a 2 STOREY']);
+check('a 2ND FL OUTLINE off a wall the house has not got', ({ H }) => [errs(H, UPPERED.replace('START  WALL 1', 'START  WALL 9')), '13: there is no wall 9 -- the outline has 4']);
+check('written back the same', ({ H }) => {
+  const a = H.parse(UPPERED).house;
+  const b = H.parse(H.write(a));
+  return [b.ok ? JSON.stringify(b.upper.points) : errs(H, H.write(a)), JSON.stringify(H.parse(UPPERED).upper.points)];
+});
+// THE MAIN FLOOR PAST THE 2ND FLOOR: square rings left when one is taken
+// from another.
+const sq = (x0, z0, x1, z1) => [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }];
+const rs = rings => (rings || []).map(r => {
+  const k = r.reduce((b, p, i) => (p.x < r[b].x - 1e-9 || (Math.abs(p.x - r[b].x) < 1e-9 && p.z < r[b].z) ? i : b), 0);
+  return r.slice(k).concat(r.slice(0, k)).map(p => `${r3(p.x)},${r3(p.z)}`).join(' ');
+}).sort().join(' | ');
+check('a box less the part under another is the part left over', ({ H }) => [rs(H.ringMinus(sq(0, 0, 40, 28), sq(0, 0, 30, 28))), '30,0 40,0 40,28 30,28']);
+check('a box less one in its middle corner is an L', ({ H }) => [rs(H.ringMinus(sq(0, 0, 40, 28), sq(10, -5, 50, 20))), '0,0 10,0 10,20 40,20 40,28 0,28']);
+check('two pieces when the cut runs right across', ({ H }) => [rs(H.ringMinus(sq(0, 0, 40, 28), sq(10, -5, 20, 40))), '0,0 10,0 10,28 0,28 | 20,0 40,0 40,28 20,28']);
+check('nothing left when the second covers the first', ({ H }) => [rs(H.ringMinus(sq(0, 0, 40, 28), sq(-2, -2, 42, 30))), '']);
+check('the pieces go round the way the first ring does', ({ H }) => [rs(H.ringMinus(sq(0, 0, 40, 28).reverse(), sq(0, 0, 30, 28))), '30,0 30,28 40,28 40,0']);
+// A DOOR'S STYLE (jb, 7 Dec 2026: a 6 ft deck door "too wide for a single
+// swing"): the door tool's styles, after the place.
+const STYLED = BUNGALOW.replace('EXT 36" X 80"   WALL 1  AT 20\'-0"', 'EXT 72" X 80"   WALL 1  AT 20\'-0"  GARDEN\nINT 60" X 80"  WALL 3  AT 25\'-0"  DOUBLE');
+check('GARDEN and DOUBLE read as the door tool\'s garden and french', ({ H }) => {
+  const p = H.parse(STYLED);
+  return [p.ok ? p.house.doors.map(d => `${d.style} ${d.atFt}`).join(' | ') : errs(H, STYLED), 'garden 20 | french 25'];
+});
+check('and are written back by the door tool\'s name', ({ H }) => [H.write(H.parse(STYLED).house).split('\n').filter(l => /^(EXT|INT) /.test(l)).map(l => l.replace(/\s+/g, ' ')).join(' | '), 'EXT 72" X 80" WALL 1 AT 20\'-0" GARDEN | INT 60" X 80" WALL 3 AT 25\'-0" FRENCH']);
+check('a plain door has no style written', ({ H }) => [H.write(H.parse(BUNGALOW).house).split('\n').find(l => /^EXT /.test(l)).replace(/\s+/g, ' '), 'EXT 36" X 80" WALL 1 AT 20\'-0"']);
 check('a GARAGE it cannot read', ({ H }) => [errs(H, BUNGALOW.replace('GARAGE   NONE', 'GARAGE CARPORT')), '4: GARAGE is NONE, ATTACHED or ATTACHED ROOM OVER']);
 check('a 2ND FL opening on a bungalow', ({ H }) => [errs(H, BUNGALOW.replace('48" X 48"  WALL 1', '2ND FL 48" X 48"  WALL 1')), '26: a BUNGALOW has no 2ND FL']);
 check('no TYPE line at all', ({ H }) => [errs(H, BUNGALOW.replace('TYPE     BUNGALOW\n', '')), '0: no TYPE line -- TYPE BUNGALOW or TYPE 2 STOREY']);
@@ -171,6 +221,34 @@ check('a garage wall the garage does not have', ({ H }) => [errs(H, GARAGED.repl
 check('a door that runs off its garage wall', ({ H }) => [errs(H, GARAGED.replace('WALL G2  AT 12\'-0"', 'WALL G2  AT 20\'-0"')), '33: that door runs off wall G2, which is 24\'-0" long (AT is to the middle of the door)']);
 check('a room over the garage on a bungalow', ({ H }) => [errs(H, GARAGED.replace('GARAGE   ATTACHED', 'GARAGE   ATTACHED ROOM OVER')), '4: a room over the garage is for a 2 STOREY -- a BUNGALOW takes GARAGE ATTACHED']);
 check('an inside wall named G is refused: G names the garage\'s walls', ({ H }) => [errs(H, GARAGED.replace('\nDOORS', '\nINSIDE WALLS\nG1  WALL 1  AT 10\'-0"  N 8\'-0"\n\nDOORS')).split(' | ')[0], '32: G1, G2 ... are the garage\'s walls -- name an inside wall A or B']);
+// AN INSIDE WALL OFF A GARAGE WALL (jb, 7 Dec: "there should be 2
+// bedrooms over the garage"): WALL G2 AT d, as an outside wall of the house.
+const G_INSIDE = GARAGED.replace('\nDOORS', '\nINSIDE WALLS\nA1  WALL G2  AT 10\'-0"  W 12\'-0"\n\nDOORS');
+check('an inside wall can start on a garage wall, G2', ({ H }) => {
+  const p = H.parse(G_INSIDE);
+  if (!p.ok) return [errs(H, G_INSIDE), 'clean'];
+  const w = p.house.inside[0];
+  return [`${w.from.gWall} ${w.from.wall} ${w.atFt} ${w.legs[0].dir} ${w.legs[0].ft}`, '2 null 10 W 12'];
+});
+check('it is written back as WALL G2', ({ H }) => [H.write(H.parse(G_INSIDE).house).split('\n').find(l => /^A1 /.test(l)).replace(/\s+/g, ' '), 'A1 WALL G2 AT 10\'-0" W 12\'-0"']);
+check('a garage wall the garage has not got, for an inside wall', ({ H }) => [errs(H, G_INSIDE.replace('WALL G2  AT 10', 'WALL G9  AT 10')), '32: there is no wall G9 -- the garage has 3']);
+check('an inside wall past the end of its garage wall', ({ H }) => [errs(H, G_INSIDE.replace('WALL G2  AT 10', 'WALL G2  AT 30')), '32: A1 starts past the end of wall G2, which is 24\'-0" long']);
+check('a 2ND FL wall on a garage wall wants a room over it', ({ H }) => [errs(H, G_INSIDE.replace('TYPE     BUNGALOW', 'TYPE     2 STOREY').replace('A1  WALL G2', '2ND FL A1  WALL G2')), '32: there is no 2ND FL over the garage -- say GARAGE ATTACHED ROOM OVER']);
+check('the wall stands off G2\'s inside face, into the garage', ({ H }) => {
+  const p = H.parse(G_INSIDE);
+  const gl = p.garage.legs.map(l => ({ from: l.from, to: l.to }));
+  const { placed } = H.insideLines(p.house, p.walk.legs, () => 0.5, gl);
+  const w = placed.get('3:A1');
+  return [w ? w.pts.map(q => `${r3(q.x)},${r3(q.z)}`).join(' ') : 'not placed', '23.5,-13.854 11.5,-13.854'];
+});
+// HOW DEEP THE ROOM OVER THE GARAGE IS, from the house wall.
+const ROOMED = GARAGED.replace('TYPE     BUNGALOW', 'TYPE     2 STOREY').replace('GARAGE   ATTACHED', 'GARAGE   ATTACHED ROOM OVER').replace('OVERHANG  1\'-0"\n', 'OVERHANG  1\'-0"\nROOM OVER  14\'-0"\n');
+check('ROOM OVER says how deep the room over the garage is', ({ H }) => {
+  const p = H.parse(ROOMED);
+  return [p.ok ? `${p.house.garage} ${p.house.garageOutline.roomFt}` : errs(H, ROOMED), 'attachedRoomOver 14'];
+});
+check('and is written back', ({ H }) => [(H.write(H.parse(ROOMED).house).split('\n').find(l => /^ROOM OVER/.test(l)) || '').replace(/\s+\(.*$/, '').replace(/\s+/g, ' '), 'ROOM OVER 14\'-0"']);
+check('ROOM OVER with no room over the garage', ({ H }) => [errs(H, ROOMED.replace('GARAGE   ATTACHED ROOM OVER', 'GARAGE   ATTACHED')).split(' | ')[0].replace(/^\d+: /, ''), 'ROOM OVER is for GARAGE ATTACHED ROOM OVER -- say so at the top']);
 check('the garage\'s PROJECT row: its pitch, overhang and wall height', ({ H }) => {
   const k = H.projectKeep(H.parse(GARAGED).house);
   return [`${k.garagePlan} ${JSON.stringify(k.sectionTable)}`, 'attached {"rows":{"attachedGarage":{"roofPitch":4,"roofOverhangFt":1,"mainWallHeightFt":9}}}'];
@@ -545,8 +623,12 @@ const MUTATIONS = [
   ['sizes read as feet', s => s.replace('const w = inchesOf(m[1]), h = inchesOf(m[2]);', 'const w = feetOf(m[1]) * 12, h = feetOf(m[2]) * 12;')],
   ['FOOTING swaps width and depth', s => s.replace('house.heights.footingWidthIn = size.w;\n          house.heights.footingDepthIn = size.h;', 'house.heights.footingWidthIn = size.h;\n          house.heights.footingDepthIn = size.w;')],
   ['SIDE OVERHANG is read as OVERHANG', s => s.replace("    { words: ['SIDE OVERHANG'], key: 'sideOverhangFt', unit: 'ft' },\n", '')],
-  ['a wall number past the end is taken', s => s.replace("if (o.wall < 1 || o.wall > walls) { errors.push", "if (o.wall < 1) { errors.push")],
+  ['a wall number past the end is taken', s => s.replace("if (o.wall < 1 || o.wall > wallsAt(o.level)) { errors.push", "if (o.wall < 1) { errors.push")],
   ['an opening off the end of its wall is taken', s => s.replace('if (o.atFt - o.widthFt / 2 < -1e-6 || o.atFt + o.widthFt / 2 > len + 1e-6) {\n        errors.push({ line: o.line, text: \'\', why: `that ${what} runs off wall', 'if (false) {\n        errors.push({ line: o.line, text: \'\', why: `that ${what} runs off wall')],
+  ['a 2ND FL line reads the main floor\'s walls', s => s.replace('const rowsAt = level => (level === UPPER_FL && uo ? uo.legs : house.outline);', 'const rowsAt = level => house.outline;')],
+  ['the 2nd floor starts in, not out', s => s.replace('f.from.z + f.u.z * uo.atFt - f.n.z * uo.outFt', 'f.from.z + f.u.z * uo.atFt + f.n.z * uo.outFt')],
+  ['a ring less another keeps the cells under it', s => s.replace('return ringInside(a, c) && !ringInside(b, c);', 'return ringInside(a, c);')],
+  ['a door\'s style is dropped', s => s.replace("...(style && style !== 'single' ? { style } : {})", '')],
   ['overlaps pass', s => s.replace('if (Math.abs(a.atFt - b.atFt) < (a.widthFt + b.widthFt) / 2 - 1e-6) {', 'if (false) {')],
   ['a window with no sill sits on the floor', s => s.replace('let sillFt = 3;', 'let sillFt = 0;')],
   ['a door is INT unless told', s => s.replace("kind = k ? k[1].toLowerCase() : 'ext';", "kind = k ? k[1].toLowerCase() : 'int';")],

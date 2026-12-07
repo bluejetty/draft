@@ -2391,6 +2391,7 @@
       const plan = window.DraftBuildHouse.midSpanBeams(points, {
         holes: stairHolesOn(points, storeyId),
         supportsBelow: supportsUnder(levelId),
+        ...(drawing.beamAxis === 'x' || drawing.beamAxis === 'z' ? { axis: drawing.beamAxis } : {}),
         ...(carriedAsm?.joistType === 'owj' ? { beamAtFt: window.DraftBuildHouse.garageBareSpanFt() } : {}),
       });
       if (plan.beams.length) {
