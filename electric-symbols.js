@@ -100,25 +100,37 @@
   const circle = (ctx, x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); };
   const line = (ctx, x0, y0, x1, y1) => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
 
-  // 110V: a circle with two lines straight through it, across the wall, the
-  // circle sitting just inside the face. 220V: the same with three lines.
-  const OUTLET_R = 0.18;
+  // 110V: a circle with two lines straight through it, square to the wall.
+  // 220V: the same with three lines. The lines start AT the wall's face and
+  // stop there (jb, 7 Dec 2026: "the outlets should just touch the edge of
+  // the wall (not peirce the wall line)").
+  const OUTLET_R = 0.18, OUTLET_CY = 1.45;
   const outletLines = n => (ctx, u) => {
-    const r = OUTLET_R * u, cy = r * 1.15;
+    const r = OUTLET_R * u, cy = r * OUTLET_CY;
     circle(ctx, 0, cy, r);
     const gap = r * (n === 3 ? 0.55 : 0.7);
     for (let i = 0; i < n; i += 1) {
       const x = (i - (n - 1) / 2) * gap;
-      line(ctx, x, cy - r * 1.55, x, cy + r * 1.55);
+      line(ctx, x, 0, x, 2 * cy);
     }
   };
 
-  // SWITCH: the dollar sign, upright to the sheet whatever the wall's turn.
+  // SWITCH: the dollar sign standing square to its wall, its foot on the
+  // wall's face (jb, 7 Dec 2026: "the switches should also touch the wall
+  // line like that, with the $ perp to the wall"). It reads from the bottom
+  // or the right of the sheet, never upside down: on a wall where it would,
+  // it is turned end for end.
+  const SWITCH_H = 0.42;
+  const dollarFrame = (ctx, u, turn) => {
+    const h = SWITCH_H * u;
+    ctx.translate(0, h * 0.5);
+    const upX = Math.sin(turn), upY = -Math.cos(turn);
+    if (upY > 1e-6 || (Math.abs(upY) <= 1e-6 && upX > 0)) ctx.rotate(Math.PI);
+    return h;
+  };
   const switchMark = (ctx, u, turn) => {
-    const h = 0.42 * u;
     ctx.save();
-    ctx.translate(0, h * 0.7);
-    ctx.rotate(-turn);
+    const h = dollarFrame(ctx, u, turn);
     ctx.font = `${h}px Arial, Helvetica, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -130,10 +142,8 @@
   // jb's sheets): the dollar sign with a small 3 at its foot.
   const switch3Mark = (ctx, u, turn) => {
     switchMark(ctx, u, turn);
-    const h = 0.42 * u;
     ctx.save();
-    ctx.translate(0, h * 0.7);
-    ctx.rotate(-turn);
+    const h = dollarFrame(ctx, u, turn);
     ctx.font = `${h * 0.55}px Arial, Helvetica, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -143,7 +153,11 @@
 
   // CEILING MOUNTED LIGHT: a circle with four short ticks out on the
   // diagonals. RECESSED LIGHT: a circle with a cross inside it.
-  const LIGHT_R = 0.34;
+  // ONE SIZE OF LIGHT CIRCLE (jb, 7 Dec 2026: "make the main round light
+  // fixtures slightly smaller and make these 3 slightly bigger so all the
+  // circles have the same diameter"): ceiling, recessed, wall, the vanity's
+  // bulbs and the fan / light's light all draw this radius.
+  const LIGHT_R = 0.27;
   const ceilingLight = (ctx, u, rFt = LIGHT_R) => {
     const r = rFt * u;
     circle(ctx, 0, 0, r);
@@ -159,7 +173,7 @@
   };
   // WALL MOUNTED LIGHT: a bar on the wall, a short stem, the light's circle.
   const wallLight = (ctx, u) => {
-    const r = 0.27 * u, stem = 0.32 * u, bar = 0.2 * u;
+    const r = LIGHT_R * u, stem = 0.32 * u, bar = 0.2 * u;
     line(ctx, -bar, 0, bar, 0);
     line(ctx, 0, 0, 0, stem);
     circle(ctx, 0, stem + r, r);
@@ -178,19 +192,22 @@
   const fanLight = (ctx, u) => {
     const s = FAN_FT * u;
     ctx.strokeRect(-s / 2, -s / 2, s, s);
-    ceilingLight(ctx, u, 0.22);
+    ceilingLight(ctx, u, LIGHT_R);
   };
   // LED UNDERCABINET LIGHT: a small light, under the upper cabinet's face.
   const undercab = (ctx, u) => {
     ctx.save(); ctx.translate(0, 0.55 * u); ceilingLight(ctx, u, 0.13); ctx.restore();
   };
-  // THE VANITY BAR: three small lights across the basin, as jb draws one
-  // over each sink.
+  // THE VANITY LIGHT, one over each basin as jb draws it (MAZ ensuite, jb 7
+  // Dec 2026): a line along the wall, three bulbs out over the basin, and a
+  // short line from the wall line out to each bulb.
+  const VANITY_BULB_X = 0.75, VANITY_BULB_Y = 0.9, VANITY_LINE_X = 1.05;
   const vanityBar = (ctx, u) => {
-    ctx.save();
-    ctx.translate(0, 0.95 * u);
-    [-0.45, 0, 0.45].forEach(x => { ctx.save(); ctx.translate(x * u, 0); ceilingLight(ctx, u, 0.16); ctx.restore(); });
-    ctx.restore();
+    line(ctx, -VANITY_LINE_X * u, 0, VANITY_LINE_X * u, 0);
+    [-VANITY_BULB_X, 0, VANITY_BULB_X].forEach(x => {
+      line(ctx, x * u, 0, x * u, (VANITY_BULB_Y - LIGHT_R) * u);
+      ctx.save(); ctx.translate(x * u, VANITY_BULB_Y * u); ceilingLight(ctx, u, LIGHT_R); ctx.restore();
+    });
   };
   // SD and SD/CO DET.: a plain circle, the words beside it, upright.
   const detector = words => (ctx, u, turn) => {
@@ -240,9 +257,12 @@
     'dryer-outlet': { host: 'wall', label: '220V AC POWER OUTLET', draw: outletLines(3), legend: false },
     switch: { host: 'wall', label: 'SWITCH', draw: switchMark },
     switch3: { host: 'wall', label: 'THREE-WAY SWITCH', draw: switch3Mark, legend: false },
-    'wall-light': { host: 'wall', label: 'WALL MOUNTED LIGHT', draw: wallLight },
-    undercab: { host: 'wall', label: 'LED UNDERCABINET LIGHT', draw: undercab },
-    vanity: { host: 'wall', label: 'VANITY LIGHT', draw: vanityBar, legend: false },
+    'wall-light': { host: 'wall', label: 'WALL MOUNTED LIGHT', draw: wallLight, legendLift: -0.43 },
+    undercab: { host: 'wall', label: 'LED UNDERCABINET LIGHT', draw: undercab, legendLift: -0.55 },
+    // In the legend each mark sits centred on its row (`legendLift`, in its own
+    // feet) and the big ones are drawn smaller (`legendScale`), so none meets
+    // the next.
+    vanity: { host: 'wall', label: 'VANITY LIGHT', draw: vanityBar, legendLift: -0.66 },
     tel: { host: 'wall', label: 'TEL. JACK', draw: jack({ bar: true }) },
     cable: { host: 'wall', label: 'CABLE JACK', draw: jack({}) },
     lan: { host: 'wall', label: 'LAN JACK', draw: jack({ fill: true }) },
@@ -262,7 +282,7 @@
   // jb's legend, in his order (the duplex sheet, page 16), then the two the
   // two-storey legend and plans add.
   const LEGEND = Object.freeze(['tel', 'cable', 'lan', 'stove-outlet', 'outlet', 'switch',
-    'vent-fan', 'undercab', 'pot', 'wall-light', 'light', 'fan-light', 'jack', 'smoke', 'co-smoke']);
+    'vent-fan', 'undercab', 'pot', 'wall-light', 'vanity', 'light', 'fan-light', 'jack', 'smoke', 'co-smoke']);
 
   // HOW BIG A MARK IS, in feet from its origin: what a pick or a hover reads.
   const REACH_FT = Object.freeze({ wall: 0.55, ceiling: 0.6, floor: 0.6 });
@@ -328,8 +348,54 @@
     return pairs;
   };
 
+  // THE LEGEND ON THE SHEET (jb, 6 Dec 2026), his sheets' own: a mark and
+  // its words a row, then the dashed SWITCH/LIGHT WIRE, under the heading
+  // ELECTRICAL LEGEND. Laid out in paper inches at `zoom` px to the inch,
+  // its top left at (x, y); `kinds` the marks to list (jb's LEGEND by
+  // default). Returns its size in inches; `measure` only measures.
+  const LEGEND_ROW_IN = 0.28, LEGEND_HEAD_IN = 0.3, LEGEND_W_IN = 1.75, LEGEND_PAD_IN = 0.08;
+  const legendSizeIn = (kinds = LEGEND) => ({ wIn: LEGEND_W_IN,
+    hIn: LEGEND_HEAD_IN + (kinds.length + 1) * LEGEND_ROW_IN + 2 * LEGEND_PAD_IN });
+  const drawLegend = (ctx, x, y, zoom, opts = {}) => {
+    const kinds = (opts.kinds || LEGEND).filter(k => KINDS[k]);
+    const size = legendSizeIn(kinds);
+    const ink = opts.ink || RED, text = opts.text || '#1d1f20';
+    const inkScale = opts.inkScale || 1;
+    const weight = Number.isFinite(opts.weight) ? opts.weight : Math.max(0.5, 0.9 * inkScale);
+    const pad = LEGEND_PAD_IN * zoom, rowH = LEGEND_ROW_IN * zoom;
+    const u = 0.22 * zoom;            // a foot of symbol to 0.22" of paper
+    const markX = x + pad + 0.27 * zoom, wordX = x + pad + 0.62 * zoom;
+    ctx.save();
+    ctx.strokeStyle = text;
+    ctx.lineWidth = Math.max(0.4, 0.8 * inkScale);
+    ctx.setLineDash([]);
+    ctx.strokeRect(x, y, size.wIn * zoom, size.hIn * zoom);
+    ctx.fillStyle = text;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.font = `700 ${8 * inkScale}px 'Barlow Condensed', Arial, sans-serif`;
+    ctx.fillText('ELECTRICAL LEGEND', x + pad, y + pad + LEGEND_HEAD_IN * zoom / 2);
+    ctx.font = `600 ${6.5 * inkScale}px 'Barlow Condensed', Arial, sans-serif`;
+    let rowY = y + pad + LEGEND_HEAD_IN * zoom + rowH / 2;
+    kinds.forEach(kind => {
+      // A wall mark stands into the room (+y), so it is lifted to sit on the row.
+      const k = KINDS[kind], ku = u * (k.legendScale || 1);
+      const lift = Number.isFinite(k.legendLift) ? k.legendLift * ku : k.host === 'wall' ? -0.2 * u : 0;
+      drawKind(ctx, kind, markX, rowY + lift, ku, 0, { ink, weight });
+      ctx.fillStyle = text;
+      ctx.fillText(KINDS[kind].label, wordX, rowY);
+      rowY += rowH;
+    });
+    drawWire(ctx, { x: markX - 0.16 * zoom, y: rowY + 0.04 * zoom }, { x: markX + 0.16 * zoom, y: rowY + 0.04 * zoom },
+      u, { ink, weight });
+    ctx.fillStyle = text;
+    ctx.fillText('SWITCH/LIGHT WIRE', wordX, rowY);
+    ctx.restore();
+    return size;
+  };
+
   const API = Object.freeze({
-    RED, BLACK,
+    RED, BLACK, drawLegend, legendSizeIn, LEGEND_W_IN,
     outletMark, wallOutlet, floorOutlet, ceilingOutlet, boxedOutlet, drawDevice,
     KINDS, LEGEND, reachFt, drawKind, drawWire, wireChain,
   });

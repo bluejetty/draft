@@ -113,7 +113,8 @@ test('AUTO ELECTRIC lists the untagged rooms, then lays the house by jb\'s rules
   expect(co).toHaveLength(1);
   expect(inBox(co[0].at, 8, 12, 14, 24)).toBe(true);
 
-  // BATH: a fan at the toilet, a light bar over the vanity, both on one switch.
+  // BATH: a fan at the toilet, a vanity light over the basin, each on its
+  // own switch, the two ganged beside the bath door (jb, 7 Dec 2026).
   const fan = of('vent-fan');
   expect(fan).toHaveLength(1);
   expect(inBox(fan[0].at, 0, 18, 3, 22)).toBe(true);
@@ -121,7 +122,10 @@ test('AUTO ELECTRIC lists the untagged rooms, then lays the house by jb\'s rules
   expect(bar).toHaveLength(1);
   expect(bar[0].wallId).toBe('ms');
   expect(fan[0].switchId).toBeTruthy();
-  expect(bar[0].switchId).toBe(fan[0].switchId);
+  expect(bar[0].switchId).toBeTruthy();
+  expect(bar[0].switchId).not.toBe(fan[0].switchId);
+  const bathSw = [bar[0].switchId, fan[0].switchId].map(id => all.find(d => d.id === id));
+  bathSw.forEach(sw => { expect(sw.wallId).toBe('p3'); expect(Math.abs(sw.offset - 4)).toBeLessThan(3); });
 
   // KITCHEN: a light over the sink and over the range, 220V at the range,
   // outlets either side of the sink and at the fridge.
@@ -199,4 +203,138 @@ test('rules: names on tags, and a floor with no closed rooms lays nothing', asyn
   expect(r.laid.devices).toEqual([]);
   expect(r.levels).toEqual(expect.arrayContaining([3, 5, 1]));
   expect(r.levels).not.toContain(8);
+});
+
+// jb, 7 Dec 2026: "above each vanity should be a wall mounted light ... 3
+// bulbs and a line against the wall and 3 lines from that wall mount line to
+// each bulb" and "also need a VENT above each toilet". The fixture says it,
+// whatever the room's tag: here the bath is tagged LIVING and holds a double
+// vanity (two basins) and a toilet.
+test('every toilet gets a vent fan and every basin a vanity light, centred, on the room switch, whatever the tag', async ({ page }) => {
+  const fixtures = [
+    FX('wc', 'toilet', 'mw', 4, 1.7, 2.4),
+    FX('van', 'vanity', 'ms', 26, 3, 1.75),
+    FX('van2', 'vanity', 'ms', 23.25, 2.5, 1.75),
+    FX('drw', 'vanitydrawers', 'mw', 9, 1, 1.75),
+  ];
+  const tags = [...TAGS, { id: 't-odd', levelId: 3, name: 'LIVING', at: { x: 4, y: 0, z: 16 } }];
+  await open(page, FILE({ fixtures, roomTags: tags }));
+  const laid = await page.evaluate(() => DraftAutoElectric.layLevel(drawing, 3).devices);
+  const inBath = d => d.at ? inBox(d.at, 0, 12, 8, 24) : d.wallId === 'ms' || d.wallId === 'mw';
+  const fans = laid.filter(d => d.kind === 'vent-fan');
+  expect(fans).toHaveLength(1);
+  expect(inBox(fans[0].at, 0, 18, 3, 22)).toBe(true);
+  const bars = laid.filter(d => d.kind === 'vanity');
+  // One a basin, none for VANITY DRAWERS; each centred on its basin.
+  const sorted = bars.slice().sort((a, b) => a.offset - b.offset);
+  expect(sorted.map(d => d.wallId)).toEqual(['ms', 'ms']);
+  expect(sorted[0].offset).toBeCloseTo(23.25, 0);
+  expect(sorted[1].offset).toBeCloseTo(26, 0);
+  expect(bars.every(d => d.side === 1)).toBe(true);
+  // An outlet beside each basin.
+  expect(laid.filter(d => d.kind === 'outlet' && d.wallId === 'ms' && d.offset > 21 && d.offset < 28.5).length)
+    .toBeGreaterThanOrEqual(1);
+  // All on the room's one switch.
+  const ids = new Set([...fans, ...bars].map(d => d.switchId));
+  expect(ids.size).toBe(1);
+  expect([...ids][0]).toBeTruthy();
+  expect(laid.filter(inBath).length).toBeGreaterThan(3);
+  if (SHOTS) {
+    await page.evaluate(() => { ModelAutoElectric.lay([3]); view.cx = 4; view.cz = 19; view.scale = 90; paint(); });
+    await page.screenshot({ path: `${SHOTS}/3-vanity-lights-vent.png` });
+  }
+});
+
+// jb, 7 Dec 2026: "3 if 2 sinks 1 for each light and one for the vent fan";
+// "for Bedroom i place one switch on the opening side of the swing"; and
+// "sometimes on the side wall if it is tight (side of closet usually or the
+// seperation wall if swing is other direction".
+test('a two-sink bath gangs three switches at its door; a bedroom door tight to a corner puts its switch round on the side wall', async ({ page }) => {
+  const fixtures = [
+    FX('wc', 'toilet', 'mw', 4, 1.7, 2.4),
+    FX('van', 'vanity', 'ms', 26, 2.5, 1.75),
+    FX('van2', 'vanity', 'ms', 23.25, 2.5, 1.75),
+  ];
+  // The bedroom door slid up against the partition p1: no room on its latch
+  // side, so the switch goes round the corner onto p1's bedroom face.
+  const fen = OPENINGS.map(o => (o.id === 'd-bed' ? { ...o, offset: 12.3, width: 2.5 } : o));
+  await open(page, FILE({ fixtures, fenestrations: fen }));
+  const laid = await page.evaluate(() => DraftAutoElectric.layLevel(drawing, 3).devices);
+  const byId = id => laid.find(d => d.id === id);
+  const bars = laid.filter(d => d.kind === 'vanity');
+  const fans = laid.filter(d => d.kind === 'vent-fan');
+  expect(bars).toHaveLength(2);
+  expect(fans).toHaveLength(1);
+  const sws = new Set([...bars, ...fans].map(d => d.switchId));
+  expect(sws.size).toBe(3);
+  [...sws].forEach(id => expect(byId(id).kind).toBe('switch'));
+  // No ceiling light in the bath, only the vanity lights and the fan (jb).
+  expect(laid.filter(d => (d.kind === 'light' || d.kind === 'pot') && inBox(d.at, 0, 12, 8, 24))).toHaveLength(0);
+
+  const bedLight = laid.find(d => d.kind === 'light' && inBox(d.at, 0, 0, 14, 12));
+  const bedSw = byId(bedLight.switchId);
+  expect(bedSw.wallId).toBe('p1');
+  expect(bedSw.offset).toBeGreaterThan(10.5);
+  expect(bedSw.offset).toBeLessThan(12);
+  // p1 runs south from (14, 0): its bedroom face is the -x side.
+  const p = await page.evaluate(sw => { const w = drawing.walls.find(x => x.id === sw.wallId); const f = DraftFixtureGeometry.wallFrame(w);
+    const q = f.at(sw.offset, sw.side === -1 ? f.startOff : f.endOff); return { x: q.x, z: q.z }; }, bedSw);
+  expect(p.x).toBeLessThan(14);
+  if (SHOTS) {
+    await page.evaluate(() => { ModelAutoElectric.lay([3]); view.cx = 8; view.cz = 13; view.scale = 52; paint(); });
+    await page.screenshot({ path: `${SHOTS}/4-bath-gang-bedroom-side-wall.png` });
+  }
+});
+
+// jb, 7 Dec 2026: "minimize the outlets on the ext wall so i will place plugs
+// on the interior wall close to the exterior walls ... if there is a longspan
+// of exterior wall sometimes we need one or maybe 2" and "don't place the
+// outlet under the window go on whichever side is better".
+test('outlets keep to the inside walls by the outside corners, as few on the outside walls as the spacing allows, none under a window', async ({ page }) => {
+  await open(page);
+  const laid = await page.evaluate(() => DraftAutoElectric.layLevel(drawing, 3).devices);
+  // THE BEDROOM, 14' x 12': outside walls mn (window at 5'-9') and mw, inside
+  // walls p1 and p2 (its door at 9'-8" to 12'-4"). Its side of p1 is +1, of p2 -1.
+  const mine = laid.filter(d => d.kind === 'outlet' && (
+    (d.wallId === 'mn' && d.offset < 14) || (d.wallId === 'mw' && d.offset > 12)
+    || (d.wallId === 'p1' && d.side === 1 && d.offset < 12) || (d.wallId === 'p2' && d.side === -1)));
+  const outside = mine.filter(d => d.wallId === 'mn' || d.wallId === 'mw');
+  const inside = mine.filter(d => d.wallId === 'p1' || d.wallId === 'p2');
+  // 26 ft of outside wall corner to corner: two is the least that covers it.
+  expect(outside.length).toBeLessThanOrEqual(2);
+  expect(inside.length).toBeGreaterThanOrEqual(2);
+  // One on p1 by the outside corner with mn ...
+  // ... though not jammed in it: a foot clear of the corner, at least.
+  expect(inside.some(d => d.wallId === 'p1' && d.offset < 3)).toBe(true);
+  expect(mine.every(d => d.offset > 0.9)).toBe(true);
+  // None under the window (with a 3" margin).
+  expect(laid.filter(d => d.kind === 'outlet' && d.wallId === 'mn' && d.offset > 4.75 && d.offset < 9.25)).toEqual([]);
+  // No spot on the room's wall more than 6 ft from one: four or more round 47 ft of wall.
+  expect(mine.length).toBeGreaterThanOrEqual(4);
+  // BACK TO BACK: where the rooms either side of an inside wall both have
+  // one near the same spot, they sit a stud apart (1 1/2").
+  const inner = laid.filter(d => d.kind === 'outlet' && ['p1', 'p2', 'p3'].includes(d.wallId));
+  const pairs = inner.filter(d => inner.some(m => m !== d && m.wallId === d.wallId && m.side !== d.side
+    && Math.abs(Math.abs(m.offset - d.offset) - 0.125) < 0.002));
+  expect(pairs.length).toBeGreaterThanOrEqual(2);
+  if (SHOTS) {
+    await page.evaluate(() => { ModelAutoElectric.lay([3]); view.cx = 13; view.cz = 9; view.scale = 34; paint(); });
+    await page.screenshot({ path: `${SHOTS}/5-outlets-inside-walls.png` });
+  }
+});
+
+// jb, 7 Dec 2026: "if the toilet and tub are next together ... position the
+// vent so it is centered on the toilet and also the tub so it would move
+// forward on the toilet centerline until the 2-6 halfway on the tub".
+test('a toilet beside a tub: the fan on the toilet\'s centreline, out level with the middle of the tub', async ({ page }) => {
+  const fixtures = [
+    FX('wc', 'toilet', 'mw', 4, 1.7, 2.4),      // on the west wall, its centreline at z = 20
+    FX('tub', 'tub', 'ms', 27.5, 5, 2.5),       // along the south wall, x 0 to 5: its middle x = 2.5
+  ];
+  await open(page, FILE({ fixtures }));
+  const laid = await page.evaluate(() => DraftAutoElectric.layLevel(drawing, 3).devices);
+  const fans = laid.filter(d => d.kind === 'vent-fan');
+  expect(fans).toHaveLength(1);
+  expect(fans[0].at.z).toBeCloseTo(20, 0);
+  expect(Math.abs(fans[0].at.x - 2.5)).toBeLessThan(0.35);
 });

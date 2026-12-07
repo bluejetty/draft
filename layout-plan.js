@@ -1262,7 +1262,12 @@ if (!window.DraftLayoutPlan) {
 
     // THE SITE LEVEL IS NOT A STOREY, and has no walls to find: its sheet is
     // the lot, the footprint and the eave line (drawSitePlan above).
-    const view = env.view || null;
+    // AN ELECTRIC SHEET (jb, 6 Dec 2026) DRAWS THE FLOOR PLAN'S WALLS,
+    // doors, windows, fixtures and stairs -- they are filed on the plan --
+    // through its own layer list, which leaves the dims and notes off, and
+    // the electric over it (drawElectric).
+    const sheetView = env.view || null;
+    const view = sheetView === 'e-power' ? 'plan' : sheetView;
     if (num(levelId) === SITE_LEVEL_ID) {
       // A HOLOGRAM'S WALLS ON THE SITE (jb, 11 Nov 2026: a shelf holding a
       // floor plan, dragged onto the SITE PLAN and dropped as a HOLOGRAM):
@@ -1624,7 +1629,7 @@ if (!window.DraftLayoutPlan) {
       // empty list, so an old or hand-edited layout naming a view that no
       // longer exists draws that level's default drawing instead of a blank
       // viewport.
-      viewLayers: view !== null && VIEWS ? VIEWS.layersFor(levelId, view) : null,
+      viewLayers: sheetView !== null && VIEWS ? VIEWS.layersFor(levelId, sheetView) : null,
       // A SAVED VIEWPORT CARRYING NO VIEW MEANS EVERY VIEW ON THE LEVEL, which
       // is this file's standing compatibility promise -- a layout composed
       // before views existed must compose byte-for-byte as it did. Saying
@@ -1940,7 +1945,72 @@ if (!window.DraftLayoutPlan) {
       roomTags: only(of('roomTags')).filter(tag => !((listing || env.noStamps === true) && tag?.stamp)),
       noteEnv: hologram ? null : unless({ color: '#1d1f20', fillColor: paperColor, inkScale: env.inkScale }),
     });
+    if (!shell && !listing && !hologram) drawElectric(ctx, toS, saved, num(levelId), sheetView, env);
     return true;
+  }
+
+  // ── THE ELECTRIC ON A SHEET (jb, 6 Dec 2026) ────────────────────────────
+  //
+  // An ELECTRIC sheet draws every device of its floor and the switch wires;
+  // the FLOOR PLAN sheet its smoke and CO alarms ("on the elec plan and the
+  // floorplans too BOTH"). electric-symbols.js draws each mark, as MODEL's
+  // ELECTRIC card does. RED, as in MODEL, on a colour print; a black thin-
+  // medium line in black and white (`env.electricMono`: "thin-med black in
+  // b/w"). A layer switched off on the viewport (SHOW LAYERS) or on STANDARDS
+  // keeps its devices off.
+  function drawElectric(ctx, toS, saved, levelId, sheetView, env = {}) {
+    const ES = window.DraftElectricSymbols, F = window.DraftDrawingFormat, FG = window.DraftFixtureGeometry;
+    if (!ES || !F || !FG || typeof ES.drawKind !== 'function') return 0;
+    const every = sheetView === 'e-power';
+    if (!every && sheetView !== 'plan') return 0;
+    const ids = new Set((Array.isArray(saved?.levels) ? saved.levels : []).map(level => num(level?.id)));
+    const off = new Set(env.layersOff instanceof Set ? [...env.layersOff] : Array.isArray(env.layersOff) ? env.layersOff : []);
+    const table = typeof layerTableNow === 'function' ? layerTableNow() : null;
+    const layerOn = id => !off.has(id) && !(table && table[id] && table[id].visible === false);
+    const devices = F.electricDevices(saved?.electricDevices, ids)
+      .filter(d => d.levelId === levelId && (every || d.kind === 'smoke' || d.kind === 'co-smoke') && layerOn(d.layer));
+    if (!devices.length) return 0;
+    const walls = new Map((Array.isArray(saved?.walls) ? saved.walls : []).filter(w => w && w.start && w.end).map(w => [w.id, w]));
+    const placeOf = device => {
+      if (device.host !== 'wall') return { pt: device.at, n: null };
+      const wall = walls.get(device.wallId);
+      const fr = wall ? FG.wallFrame(wall) : null;
+      if (!fr) return null;
+      const s = device.side === -1 ? -1 : 1;
+      const p = fr.at(Math.min(device.offset, fr.len), s === -1 ? fr.startOff : fr.endOff);
+      return { pt: { x: p.x, z: p.z }, n: { x: fr.nx * s, z: fr.nz * s } };
+    };
+    const o = toS({ x: 0, y: 0, z: 0 }), e = toS({ x: 1, y: 0, z: 0 });
+    const u = Math.hypot(e.x - o.x, e.y - o.y);
+    if (!(u > 0)) return 0;
+    const ink = env.electricMono === true ? ES.BLACK : ES.RED;
+    const weight = Math.max(0.5, 0.9 * (env.inkScale || 1));
+    const placed = new Map();
+    devices.forEach(d => { const at = placeOf(d); if (at) placed.set(d.id, { d, at }); });
+    ctx.save();
+    if (every) {
+      const bySwitch = new Map();
+      placed.forEach(({ d, at }) => [d.switchId, ...(d.switchIds || [])].forEach(sid => {
+        if (!sid || !placed.has(sid)) return;
+        if (!bySwitch.has(sid)) bySwitch.set(sid, []);
+        bySwitch.get(sid).push(at.pt);
+      }));
+      bySwitch.forEach((lights, sid) => ES.wireChain(placed.get(sid).at.pt, lights).forEach(([a, b], i) => {
+        ES.drawWire(ctx, toS(a), toS(b), u, { bow: i % 2 ? -1 : 1, ink, weight });
+      }));
+    }
+    let drawn = 0;
+    placed.forEach(({ d, at }) => {
+      const s = toS(at.pt);
+      let turn = 0;
+      if (at.n) {
+        const t = toS({ x: at.pt.x + at.n.x, z: at.pt.z + at.n.z });
+        turn = Math.atan2(-(t.x - s.x), t.y - s.y);
+      }
+      if (ES.drawKind(ctx, d.kind, s.x, s.y, u, turn, { ink, weight })) drawn += 1;
+    });
+    ctx.restore();
+    return drawn;
   }
 
   window.DraftLayoutPlan = Object.freeze({
@@ -1960,6 +2030,7 @@ if (!window.DraftLayoutPlan) {
     structureUnder,
     heldByUnder,
     drawPlan,
+    drawElectric,
     sitePlanParts,
     drawSitePlan,
     drawLevelMarks,

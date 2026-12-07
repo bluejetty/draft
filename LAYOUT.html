@@ -124,6 +124,7 @@
 <script src="./areas.js"></script>
 <script src="./area-stamp.js"></script>
 <script src="./plan-composition.js"></script>
+<script src="./electric-symbols.js"></script>
 <script src="./layout-plan.js"></script>
 <script src="./viewport-kit.js"></script>
 <!-- SAVE DXF: the sheets as AutoCAD files for an engineer. -->
@@ -351,6 +352,7 @@
   .lay-print-all button { flex:1; height:26px; border:1px solid var(--edge-panel); cursor:pointer;
     background-color: var(--surface-chip); color: var(--ink-secondary);
     font-family:'Barlow Condensed', system-ui, sans-serif; font-size:11px; font-weight:600; letter-spacing:0.06em; }
+  .lay-print-all button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink-primary); }
   #lay-print-go:disabled, #lay-print-pdf:disabled { opacity:0.45; cursor:default; }
   /* TWO PRESSES, TWO PRICES (jb, 11 Nov 2026: paper 2 bones, PDF 5): PRINT
      keeps the filled look, SAVE PDF stands beside it in the chip dress. */
@@ -926,6 +928,12 @@
       <button type="button" data-print-all>ALL</button>
       <button type="button" data-print-none>NONE</button>
     </div>
+    <!-- COLOUR OR B&W (jb, 6 Dec 2026): the electric prints red in colour,
+         a black thin-medium line in black and white. -->
+    <div class="lay-print-all" data-print-inks>
+      <button type="button" data-print-ink="colour" aria-pressed="true">COLOUR</button>
+      <button type="button" data-print-ink="bw" aria-pressed="false">B&amp;W</button>
+    </div>
     <!-- THE PRICES (jb, 11 Nov 2026: paper 2 bones, PDF 5): painted from
          the bone wallet on every paint; a press the wallet cannot cover is
          greyed and the line says so in red, like SAVE AS at 0. -->
@@ -1425,6 +1433,9 @@ const SCHEDULE_HEAD_IN = 0.26;
 const SCHEDULE_ROW_IN = 0.22;
 const SCHEDULE_PAD_IN = 0.1;
 const isSchedule = view => !!view && view.kind === 'schedule';
+// THE ELECTRICAL LEGEND beside an ELECTRIC plan (electric-symbols.js).
+const ELECTRIC_LEGEND_GAP_IN = 0.2;
+const electricLegendWIn = () => window.DraftElectricSymbols?.LEGEND_W_IN || 1.75;
 const isDetail = view => !!view && view.kind === 'detail';
 // A DETAIL FROM A DETAILS LIBRARY (jb's DETAILS plan, step 4): a framed
 // detail drawn in a details .draft, placed here at its own scale with its
@@ -2312,6 +2323,16 @@ class Component extends PageLogic {
     return this._schedulesCache;
   }
 
+  // THE LEGEND'S MARKS: jb's legend, with the THREE-WAY SWITCH after the
+  // SWITCH when the drawing has one (AUTO ELECTRIC lays them at stairs).
+  _electricLegendKinds() {
+    const ES = window.DraftElectricSymbols;
+    const list = ES ? ES.LEGEND.slice() : [];
+    const has3 = (this._saved?.electricDevices || []).some(d => d && d.kind === 'switch3');
+    if (has3 && list.includes('switch')) list.splice(list.indexOf('switch') + 1, 0, 'switch3');
+    return list;
+  }
+
   _scheduleTable(table) {
     const schedules = this._schedules();
     return schedules ? window.DraftSchedules.scheduleTable(schedules, table) : null;
@@ -2467,7 +2488,10 @@ class Component extends PageLogic {
     }
     if (view.kind === 'plan') {
       const b = this._planBounds(view.levelId);
-      const padIn = isSiteView(view) ? 2 * SITE_ROWS_ROOM_IN : 0;
+      // AN ELECTRIC PLAN carries its legend in the paper beside it (jb, 6
+      // Dec 2026), so its frame keeps a legend's width clear each side.
+      const padIn = isSiteView(view) ? 2 * SITE_ROWS_ROOM_IN
+        : view.view === 'e-power' ? 2 * (electricLegendWIn() + ELECTRIC_LEGEND_GAP_IN) : 0;
       return b ? { wFt: (b.maxX - b.minX) + pad, hFt: (b.maxZ - b.minZ) + pad, padIn } : null;
     }
     const ex = this._cutExtents(view);
@@ -3066,9 +3090,19 @@ class Component extends PageLogic {
     // layout blank drawing of floor plan for now ... when we add E-POWER
     // layer symbols we will show them"). The sheet carries the floor it is
     // wired on; the symbols join it when their painter lands.
-    if (window.DraftDrawingFormat.electricDevices(this._saved.electricDevices, levelIds).length) {
-      deal('ELECTRIC PLAN', [main[0] ? { ...main[0] } : null]);
-    }
+    // ONE ELECTRIC PLAN A FLOOR (jb, 6 Dec 2026: "make the ELECTRIC PLAN a
+    // seperetate Layout Viewport"), each its floor's ELECTRIC view, top
+    // floor first, LAST in the set ("place them last after the details").
+    const devices = window.DraftDrawingFormat.electricDevices(this._saved.electricDevices, levelIds);
+    const wired = this._levels
+      .filter(level => devices.some(d => d.levelId === level.id)
+        && window.DraftLayerViews.layerViewsForLevelId(level.id).some(v => v.id === 'e-power'))
+      .sort((a, b) => (Number(b.elev) || 0) - (Number(a.elev) || 0) || b.id - a.id);
+    wired.forEach(level => {
+      const view = sized({ kind: 'plan', levelId: level.id, view: 'e-power' });
+      const name = level.id === 1 ? 'BASEMENT' : String(level.name || '').trim().toUpperCase();
+      deal(wired.length > 1 && name ? `${name} ELECTRIC PLAN` : 'ELECTRIC PLAN', [view]);
+    });
     if (!sheetPlan.some(entry => entry.views.length)) return;
 
     const viewports = [];
@@ -3777,7 +3811,7 @@ class Component extends PageLogic {
       );
     }
 
-    this._sheetViewports(sheet).forEach(viewport => this._drawViewport(ctx, viewport, view, { thumb, print }));
+    this._sheetViewports(sheet).forEach(viewport => this._drawViewport(ctx, viewport, view, { thumb, print, mono: print && opts.mono === true }));
     // WHERE EACH WINDOW STANDS, in sheet inches, for a spec to read: the
     // rect the drafter sees, crop and all, with the rung it was dealt.
     if (!thumb && !print && this._canvas) {
@@ -3918,7 +3952,20 @@ class Component extends PageLogic {
           // on screen, in print, in the PDF and in the DXF alike. Null is
           // the whole drawing, which is every viewport saved before this.
           layersOff: this._viewportLayersOff(viewport),
+          // BLACK AND WHITE (the print package's B&W): the electric prints a
+          // black thin-medium line instead of red (jb, 6 Dec 2026).
+          electricMono: opts.mono === true,
         });
+        // THE ELECTRICAL LEGEND in the paper kept beside an ELECTRIC plan,
+        // its top right corner on the frame's.
+        if (viewport.view === 'e-power' && show.new && opts.thumb !== true && window.DraftElectricSymbols?.drawLegend) {
+          const ES = window.DraftElectricSymbols;
+          if ('dxfLayer' in ctx) ctx.dxfLayer = 'E-POWER';
+          const kinds = this._electricLegendKinds();
+          ES.drawLegend(ctx, px.x + px.w - (ES.LEGEND_W_IN + ELECTRIC_LEGEND_GAP_IN / 2) * zoom,
+            px.y + (ELECTRIC_LEGEND_GAP_IN / 2) * zoom, zoom,
+            { kinds, inkScale: zoom / PRINT_PX_PER_IN, ink: opts.mono === true ? ES.BLACK : ES.RED });
+        }
         ctx.restore();
       }
     } else if (isLibDetail(viewport)) {
@@ -4509,6 +4556,7 @@ class Component extends PageLogic {
     if (level.shelf) return `${level.name} PLAN`;
     if (viewport.view === 'foundation') return 'FOUNDATION PLAN';
     if (viewport.view === 'floor') return `${level.name} FLOOR LAYOUT`;
+    if (viewport.view === 'e-power') return `${level.id === 1 ? 'BASEMENT' : level.name} ELECTRIC PLAN`;
     const splits = (window.DraftLayerViews?.layerViewsForLevelId(level.id) || [])
       .some(view => view.id === 'foundation');
     if (splits && viewport.view === 'plan') return 'BASEMENT PLAN';
@@ -7061,6 +7109,8 @@ class Component extends PageLogic {
           + (shortPdf ? ' A free bone drips in every hour.' : '');
       tollLine.style.color = shortPdf ? 'var(--ink-warn)' : '';
     }
+    const ink = this._printInk();
+    document.querySelectorAll('[data-print-ink]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.printInk === ink)));
     const busy = this._printBusy;
     const go = document.querySelector('[data-print-go]');
     go.disabled = !picked || busy || shortPrint;
@@ -7086,8 +7136,20 @@ class Component extends PageLogic {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpi / PRINT_PX_PER_IN, 0, 0, dpi / PRINT_PX_PER_IN, 0, 0);
     this._paintSheet(ctx, { width: pw * PRINT_PX_PER_IN, height: ph * PRINT_PX_PER_IN },
-      { zoom: PRINT_PX_PER_IN, panX: 0, panY: 0 }, sheet, { print: true });
+      { zoom: PRINT_PX_PER_IN, panX: 0, panY: 0 }, sheet, { print: true, mono: this._printInk() === 'bw' });
     return { canvas, pw, ph };
+  }
+
+  // COLOUR OR BLACK AND WHITE (jb, 6 Dec 2026: "they can still print in color
+  // and print them red but think-med black in b/w"): the print package's
+  // choice, kept between visits. Only the electric changes with it today.
+  _printInk() {
+    try { return localStorage.getItem('layout.printInk') === 'bw' ? 'bw' : 'colour'; } catch (e) { return 'colour'; }
+  }
+
+  _setPrintInk(ink) {
+    try { localStorage.setItem('layout.printInk', ink === 'bw' ? 'bw' : 'colour'); } catch (e) {}
+    this._paintPrintDialog();
   }
 
   // mode 'print' is the browser's print window; 'pdf' the file this page
@@ -7384,6 +7446,8 @@ class Component extends PageLogic {
       this._paintPrintDialog();
     });
     on('[data-print-none]', 'click', () => { this._printPick = new Set(); this._paintPrintDialog(); });
+    on('[data-print-ink="colour"]', 'click', () => this._setPrintInk('colour'));
+    on('[data-print-ink="bw"]', 'click', () => this._setPrintInk('bw'));
     on('[data-print-go]', 'click', () => { this._printPackage('print'); });
     on('[data-print-pdf]', 'click', () => { this._printPackage('pdf'); });
     on('#lay-dialog-close', 'click', () => this._closeProfileDialog());

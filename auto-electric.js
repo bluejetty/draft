@@ -17,8 +17,9 @@
 //     room's lights name the switch (`switchId`) and the plan draws the wire.
 //   - LIGHTS: one ceiling light mid-room; open rooms by size, about one per
 //     7 ft (recessed), "user might need to adjust those ones"; kitchen one
-//     over the island, one over the sink, one over the stove; bath a fan at
-//     the toilet and a light bar over each vanity; a walk-in closet a light,
+//     over the island, one over the sink, one over the stove; a vent fan over
+//     every toilet and a vanity light over every basin, whatever room they
+//     stand in (jb, 7 Dec 2026); a walk-in closet a light,
 //     a reach-in none; a light outside every exterior door.
 //   - OUTLETS round each room's walls, none more than 6 ft (1.8 m) from any
 //     spot on the floor line (so 12 ft apart at most), doors skipped; by the
@@ -60,7 +61,9 @@
   const KITCHEN_FX = new Set(['stove', 'fridge', 'fridge30', 'dish', 'island']);
   const LAUNDRY_FX = new Set(['washer', 'dryer', 'laundrysink']);
   const SHELF_FX = new Set(['closetshelf', 'rod', 'pantryshelf', 'closet']);
-  const VANITY_FX = new Set(['vanity', 'vanitydrawers', 'pedestal', 'pedestal30']);
+  // A basin: what gets a vanity light (VANITY DRAWERS has none).
+  const BASIN_FX = new Set(['vanity', 'pedestal', 'pedestal30']);
+  const TOILET_FX = new Set(['toilet', 'wc']);
   // Pieces standing tall against a wall: no outlet behind them.
   const BLOCK_FX = new Set(['tub', 'shower', 'stall', 'tallcab', 'pantry', 'fireplace', 'fridge', 'fridge30', 'closet']);
 
@@ -159,7 +162,7 @@
       const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
       const probe = { x: mid.x + frame.nx * 0.6, z: mid.z + frame.nz * 0.6 };
       const side = inLoop(probe, loop) ? 1 : -1;
-      edges.push({ wall, frame, lo: Math.min(a, b), hi: Math.max(a, b), side });
+      edges.push({ wall, frame, lo: Math.min(a, b), hi: Math.max(a, b), side, a, b, dir: b >= a ? 1 : -1 });
     }
     return edges;
   };
@@ -297,7 +300,7 @@
           const outside = offFace(edge.frame, o.offset, -edge.side, 0.6);
           Object.assign(across, outside);
           const ext = o.doorType === 'ext' || overhead || (o.doorType !== 'int' && !inAnyLoop(outside));
-          doors.push({ o, edge, half, overhead, ext, latch: o.hingeFlip ? -1 : 1 });
+          doors.push({ o, edge, half, overhead, ext, latch: o.hingeFlip ? -1 : 1, roomEdges: edges });
         });
       });
       const hasWindow = edges.some(edge => openings.some(o => o.type === 'window' && o.wallId === edge.wall.id
@@ -331,24 +334,71 @@
     // SWITCHES AT A DOOR, ganged: the first a half foot past the latch jamb,
     // the next a third of a foot further on. Off the wall's end, the other
     // jamb.
-    const gangs = new Map();
+    // TIGHT TO A CORNER (jb, 7 Dec 2026: "sometimes on the side wall if it is
+    // tight (side of closet usually or the seperation wall if swing is other
+    // direction"): round the corner on the latch side, the side wall's
+    // room face, a half foot out of the corner and ganged on from there. Only
+    // with no side wall there does it go to the hinge side.
+    const gangs = new Map(), sideGangs = new Map();
+    const sideWallSpot = door => {
+      const { edge } = door;
+      const cornerAlong = door.latch > 0 ? edge.hi : edge.lo;
+      const corner = edge.frame.at(cornerAlong, faceOf(edge.frame, edge.side));
+      let best = null;
+      (door.roomEdges || []).forEach(e => {
+        if (e === edge || e.wall === edge.wall) return;
+        const face = faceOf(e.frame, e.side);
+        [[e.lo, 1], [e.hi, -1]].forEach(([end, inward]) => {
+          const p = e.frame.at(end, face);
+          const d = Math.hypot(p.x - corner.x, p.z - corner.z);
+          if (d < 1 && (!best || d < best.d)) best = { e, end, inward, d };
+        });
+      });
+      return best;
+    };
     const switchAt = door => {
       const n = gangs.get(door) || 0;
       gangs.set(door, n + 1);
       const { o, edge, half } = door;
       const step = half + SWITCH_OFF_JAMB_FT + n * GANG_FT;
-      let along = o.offset + door.latch * step;
-      if (along < edge.lo + 0.3 || along > edge.hi - 0.3) along = o.offset - door.latch * step;
-      return addWall('switch', edge.wall, along, edge.side);
+      const along = o.offset + door.latch * step;
+      if (along >= edge.lo + 0.3 && along <= edge.hi - 0.3) return addWall('switch', edge.wall, along, edge.side);
+      const side = sideWallSpot(door);
+      if (side) {
+        const k = sideGangs.get(door) || 0;
+        const at = side.end + side.inward * (SWITCH_OFF_JAMB_FT + k * GANG_FT);
+        if (at >= side.e.lo + 0.3 && at <= side.e.hi - 0.3) {
+          sideGangs.set(door, k + 1);
+          return addWall('switch', side.e.wall, at, side.e.side);
+        }
+      }
+      return addWall('switch', edge.wall, o.offset - door.latch * step, edge.side);
     };
 
-    // OUTLETS ROUND A ROOM: each wall face cut at its doors and at the tall
-    // pieces against it, then the pieces each get ceil(L / spacing), evenly.
-    const outletsRound = (room, spacing, onlyOne = false) => {
-      let laid = 0;
+    // OUTLETS ROUND A ROOM. Each wall face is cut at its doors and at the tall
+    // pieces against it; what is left, corner to corner, makes RUNS of wall a
+    // door or a tall piece ends. Along each run no spot is more than half the
+    // spacing (6 ft) from an outlet.
+    //
+    // OFF THE OUTSIDE WALLS (jb, 7 Dec 2026: "its better to minimize the
+    // outlets on the ext wall so i will place plugs on the interior wall
+    // close to the exterior walls and then if there is a longspan of exterior
+    // wall sometimes we need one or maybe 2 outlets in the ext wall, but try
+    // to min those to get better insulation"): walking each run, the next
+    // outlet goes as far on as the rule lets it, on an inside wall where one
+    // is in reach -- so it lands on the inside wall at the outside corner --
+    // and on the outside wall only where a long stretch of it leaves no
+    // inside spot in reach.
+    const isExterior = edge => {
+      const midAlong = (edge.lo + edge.hi) / 2;
+      return !inAnyLoop(offFace(edge.frame, midAlong, -edge.side, 0.6));
+    };
+    const runsOf = room => {
+      const runs = [];
+      let run = null, lastEnd = null, lastEdge = null;
       room.edges.forEach(edge => {
-        const lo = edge.lo + 0.35, hi = edge.hi - 0.35;
-        if (hi - lo < 1.5) return;
+        const lo = edge.lo, hi = edge.hi;
+        const ext = isExterior(edge);
         const blocks = [];
         openings.filter(o => o.type === 'door' && o.wallId === edge.wall.id).forEach(o => {
           const half = (Number(o.width) || 3) / 2;
@@ -357,21 +407,157 @@
         room.fx.filter(f => BLOCK_FX.has(f.fx.kind) && f.fx.wallId === edge.wall.id).forEach(f => {
           blocks.push([f.geo.alongStart - 0.2, f.geo.alongEnd + 0.2]);
         });
-        let pieces = [[lo, hi]];
+        let pieces = hi - lo > 0 ? [[lo, hi]] : [];
         blocks.forEach(([b0, b1]) => {
           pieces = pieces.flatMap(([a, b]) => (b1 <= a || b0 >= b ? [[a, b]]
             : [[a, Math.min(b, b0)], [Math.max(a, b1), b]].filter(([x, y]) => y - x > 0)));
         });
-        pieces.filter(([a, b]) => b - a >= 1.5).forEach(([a, b]) => {
-          if (onlyOne && laid) return;
-          const len = b - a;
-          const n = onlyOne ? 1 : Math.max(1, Math.ceil(len / spacing));
-          for (let i = 0; i < n; i++) {
-            if (addWall('outlet', edge.wall, a + len * (i + 0.5) / n, edge.side)) laid += 1;
-          }
+        // In the loop's own direction round the room.
+        const ordered = pieces.map(([x, y]) => (edge.dir > 0 ? [x, y] : [y, x]))
+          .sort((p, q) => edge.dir * (p[0] - q[0]));
+        const startsAtCorner = ordered.length && Math.abs(ordered[0][0] - (edge.dir > 0 ? lo : hi)) < 0.01;
+        // NOT UNDER A WINDOW (jb, 7 Dec 2026: "don't place the outlet under
+        // the window go on whichever side is better"): a window is a gap in
+        // where an outlet may go, not a break in the run, so the outlet goes
+        // to the side of it the spacing wants.
+        const windows = openings.filter(o => o.type === 'window' && o.wallId === edge.wall.id).map(o => {
+          const half = (Number(o.width) || 3) / 2 + 0.25;
+          return [o.offset - half, o.offset + half];
         });
+        // Nor jammed in a corner: a foot clear of each end of the face.
+        windows.push([lo - 1, lo + 1], [hi - 1, hi + 1]);
+        ordered.forEach(([from, to], i) => {
+          const len = Math.abs(to - from);
+          // A piece carries on the run only round a bare corner from the
+          // last edge's end.
+          const carries = run && i === 0 && startsAtCorner && lastEdge && lastEnd;
+          if (!carries) { run = { segs: [], len: 0, startCorner: i === 0 && startsAtCorner }; runs.push(run); }
+          // The piece less its windows, in run distance from the piece's start.
+          let open = [[0, len]];
+          windows.forEach(([w0, w1]) => {
+            const d0 = edge.dir * (w0 - from), d1 = edge.dir * (w1 - from);
+            const g0 = Math.min(d0, d1), g1 = Math.max(d0, d1);
+            open = open.flatMap(([x, y]) => (g1 <= x || g0 >= y ? [[x, y]]
+              : [[x, Math.min(y, g0)], [Math.max(x, g1), y]].filter(([m, n]) => n - m > 0.05)));
+          });
+          open.forEach(([x, y]) => run.segs.push({ edge, from: from + edge.dir * x, dir: edge.dir,
+            s0: run.len + x, s1: run.len + y, ext }));
+          run.len += len;
+          const endsAtCorner = i === ordered.length - 1 && Math.abs(to - (edge.dir > 0 ? hi : lo)) < 0.01;
+          lastEnd = endsAtCorner; lastEdge = edge;
+        });
+        if (!ordered.length) { run = null; lastEnd = false; }
+      });
+      // Round the last corner back to the first edge.
+      if (runs.length > 1 && lastEnd) {
+        const first = runs[0], last = runs[runs.length - 1];
+        if (first.startCorner && first !== last) {
+          first.segs.forEach(sg => last.segs.push({ ...sg, s0: sg.s0 + last.len, s1: sg.s1 + last.len }));
+          last.len += first.len;
+          runs.shift();
+        }
+      }
+      return runs;
+    };
+    const roomOutlets = new Set(); // the spacing ones: free to slide to a partner
+    const outletsRound = (room, spacing, onlyOne = false) => {
+      const reach = spacing / 2;
+      let laid = 0;
+      const at = (sg, sPos) => {
+        const d = addWall('outlet', sg.edge.wall, sg.from + sg.dir * (sPos - sg.s0), sg.edge.side);
+        if (d) roomOutlets.add(d);
+        return d;
+      };
+      runsOf(room).forEach(run => {
+        if (run.len < 1.5 || (onlyOne && laid)) return;
+        if (onlyOne) {
+          const sg = run.segs.find(x => !x.ext && x.s1 - x.s0 >= 1.5) || run.segs.find(x => x.s1 - x.s0 >= 1.5);
+          if (sg && at(sg, (sg.s0 + sg.s1) / 2)) laid += 1;
+          return;
+        }
+        // A short run gets one, in its middle (or the middle of its inside part).
+        let p = 0, guard = 0;
+        while (p < run.len - 1e-6 && guard++ < 200) {
+          const lim = Math.min(run.len, p + reach);
+          const inReach = run.segs.filter(sg => sg.s1 > p - 1e-6 && sg.s0 < lim + 1e-6);
+          const best = (ext) => {
+            let pick = null;
+            inReach.filter(sg => sg.ext === ext).forEach(sg => {
+              const pos = Math.min(sg.s1, lim);
+              if (pos >= sg.s0 && (!pick || pos > pick.pos)) pick = { sg, pos };
+            });
+            return pick;
+          };
+          // The furthest on: the run's last outlet sits in the middle of what
+          // is left when one is enough for the rest.
+          let pick = best(false) || best(true);
+          if (!pick) break;
+          if (run.len - p <= 2 * reach && p === 0) {
+            const mid = run.len / 2;
+            const inner = run.segs.filter(sg => !sg.ext);
+            const near = inner.map(sg => ({ sg, pos: Math.max(sg.s0, Math.min(sg.s1, mid)) }))
+              .filter(c => Math.abs(c.pos - mid) <= reach)
+              .sort((x, y) => Math.abs(x.pos - mid) - Math.abs(y.pos - mid))[0];
+            if (near) pick = near;
+            else {
+              const sg = run.segs.find(x => x.s0 <= mid && x.s1 >= mid) || pick.sg;
+              pick = { sg, pos: Math.max(sg.s0, Math.min(sg.s1, mid)) };
+            }
+          }
+          if (at(pick.sg, pick.pos)) laid += 1;
+          const next = pick.pos + reach;
+          p = next > p ? next : p + reach;
+        }
       });
       return laid;
+    };
+
+    // EVERY TOILET A VENT FAN OVER IT, EVERY BASIN A VANITY LIGHT ON THE WALL
+    // BEHIND IT, centred, with an outlet beside (jb, 7 Dec 2026: "above each
+    // vanity should be a wall mounted light", "a VENT above each toilet").
+    // Whatever the room is called, and in no room at all: the fixture says it.
+    // What it lays goes on `lights`, for the room's switch. Returns the fans
+    // and the vanity lights it laid, and how many toilets it found.
+    const bathFixtures = (fxList, lights) => {
+      const fans = [], bars = [];
+      const push = (d, into) => { if (d) { lights.push(d); into.push(d); } };
+      const toilets = fxList.filter(f => TOILET_FX.has(f.fx.kind));
+      // A TOILET BESIDE A TUB (jb, 7 Dec 2026: "position the vent so it is
+      // centered on the toilet and also the tub so it would move forward on
+      // the toilet centerline until the 2-6 halfway on the tub"): the fan
+      // keeps to the toilet's centreline, out from its wall to level with the
+      // middle of the tub's length.
+      const tubs = placedFx.filter(t => t.fx.kind === 'tub');
+      const fanSpot = f => {
+        const c = f.geo.center, fr = f.geo.frame;
+        if (!f.fx.wallId || !fr) return c;
+        const sd = f.fx.side === -1 ? -1 : 1;
+        const n = { x: fr.nx * sd, z: fr.nz * sd }, u = { x: fr.ux, z: fr.uz };
+        const tub = tubs.map(t => {
+          const d = { x: t.geo.center.x - c.x, z: t.geo.center.z - c.z };
+          return { t, side: Math.abs(d.x * u.x + d.z * u.z), out: d.x * n.x + d.z * n.z };
+        }).filter(k => k.side <= 5 && k.out > -1.5 && k.out < 4)
+          .sort((a, b) => a.side - b.side)[0];
+        return tub ? { x: c.x + n.x * tub.out, z: c.z + n.z * tub.out } : c;
+      };
+      toilets.forEach(f => push(addPoint('vent-fan', fanSpot(f)), fans));
+      fxList.filter(f => BASIN_FX.has(f.fx.kind)).forEach(f => {
+        let wall = null, along = 0, side = 1, lo = 0, hi = 0;
+        if (f.fx.wallId && f.geo.wall) {
+          wall = f.geo.wall; along = f.geo.along; side = f.fx.side;
+          lo = f.geo.alongStart; hi = f.geo.alongEnd;
+        } else {
+          const spot = nearestFace(walls, openings, f.geo.center, 3);
+          if (!spot) return;
+          const half = (Number(f.geo.width) || 2) / 2;
+          wall = spot.wall; along = spot.along; side = spot.side; lo = along - half; hi = along + half;
+        }
+        push(addWall('vanity', wall, along, side), bars);
+        const len = fg.wallFrame(wall)?.len || 0;
+        const by = hi + 0.5 <= len - 0.3 ? hi + 0.5 : lo - 0.5;
+        addWall('outlet', wall, by, side);
+      });
+      return { fans, bars, toilets: toilets.length };
     };
 
     const lightsBy = new Map(); // room -> its switch's lights
@@ -382,19 +568,18 @@
       const mid = middleOf(room.loop);
       const fxOf = set => room.fx.filter(f => set.has(f.fx.kind));
       switch (room.type) {
+        // THE BATH'S SWITCHES (jb, 7 Dec 2026: "the switches i usually place
+        // in WC - 2 beside the door or 3 if 2 sinks 1 for each light and one
+        // for the vent fan"): ganged at the door, one a vanity light, one the
+        // fans. No ceiling light ("don't need the extra ceiling light in the
+        // WCs", jb, 7 Dec 2026).
         case 'bath': {
-          const toilets = fxOf(new Set(['toilet']));
-          if (toilets.length) toilets.forEach(f => light('vent-fan', f.geo.center));
-          else light('vent-fan', mid);
-          fxOf(VANITY_FX).forEach(f => {
-            if (!f.fx.wallId) return;
-            const bar = addWall('vanity', f.geo.wall, f.geo.along, f.fx.side);
-            if (bar) lights.push(bar);
-            const fr = f.geo.frame;
-            const by = f.geo.alongEnd + 0.5 <= fr.len - 0.3 ? f.geo.alongEnd + 0.5 : f.geo.alongStart - 0.5;
-            addWall('outlet', f.geo.wall, by, f.fx.side);
-          });
-          if (room.area >= 60) light('light', mid);
+          const got = bathFixtures(room.fx, lights);
+          const fans = got.fans.slice();
+          if (!got.toilets) { const f = light('vent-fan', mid); if (f) fans.push(f); }
+          const groups = got.bars.map(b => [b]);
+          if (fans.length) groups.push(fans);
+          room.switchGroups = groups;
           break;
         }
         case 'kitchen': {
@@ -468,11 +653,52 @@
           light('light', mid);
           outletsRound(room, SPACING_FT);
       }
+      if (room.type !== 'bath') bathFixtures(room.fx, lights);
       if (lights.length && door) {
-        const sw = switchAt(door);
-        if (sw) lights.forEach(d => { d.switchId = sw.id; });
+        (room.switchGroups || [lights]).forEach(group => {
+          const sw = group.length ? switchAt(door) : null;
+          if (sw) group.forEach(d => { d.switchId = sw.id; });
+        });
       }
       lightsBy.set(room, lights);
+    });
+
+    // A toilet or basin the room finder put in no room (walls not closed
+    // round it) still gets its fan and its light, unswitched.
+    bathFixtures(placedFx.filter(f => !inAnyLoop(f.geo.center)), []);
+
+    // BACK TO BACK (jb, 7 Dec 2026: "place the outlets in opposite rooms on
+    // the same stud but op side of the stud ... the wires will be tidier"):
+    // a spacing outlet within 3 ft of one on the other face of the same wall
+    // slides to sit beside it, 1 1/2" over -- the stud between them. "When
+    // possible, if not that's ok": never into a door or under a window, and
+    // not where it would leave more than the spacing to the next outlet on
+    // its own face.
+    const STUD_FT = 1.5 / 12, PAIR_FT = 3;
+    const clearAt = (wallId, off) => !openings.some(o => o.wallId === wallId
+      && Math.abs(off - o.offset) < (Number(o.width) || 3) / 2 + (o.type === 'door' ? 0.3 : 0.25));
+    const paired = new Set();
+    out.filter(d => roomOutlets.has(d)).forEach(d => {
+      if (paired.has(d)) return;
+      const mate = out.filter(m => m !== d && m.wallId === d.wallId && m.side !== d.side && !paired.has(m)
+        && (m.kind === 'outlet' || m.kind === 'stove-outlet' || m.kind === 'dryer-outlet')
+        && Math.abs(m.offset - d.offset) <= PAIR_FT)
+        .sort((a, b) => Math.abs(a.offset - d.offset) - Math.abs(b.offset - d.offset))[0];
+      if (!mate) return;
+      const len = fg.wallFrame(walls.find(w => w.id === d.wallId))?.len || 0;
+      const way = d.offset >= mate.offset ? 1 : -1;
+      const tries = [mate.offset + way * STUD_FT, mate.offset - way * STUD_FT];
+      const sameFace = out.filter(m => m !== d && m.wallId === d.wallId && m.side === d.side && /outlet/.test(m.kind));
+      const keepsSpacing = t => {
+        const before = sameFace.filter(m => m.offset < d.offset).map(m => m.offset);
+        const after = sameFace.filter(m => m.offset > d.offset).map(m => m.offset);
+        const b = before.length ? Math.max(...before) : null, a = after.length ? Math.min(...after) : null;
+        return (b === null || t - b <= SPACING_FT) && (a === null || a - t <= SPACING_FT);
+      };
+      const to = tries.find(t => t > 0.3 && t < len - 0.3 && clearAt(d.wallId, t) && keepsSpacing(t));
+      if (to === undefined) return;
+      d.offset = Math.round(to * 1000) / 1000;
+      paired.add(d); paired.add(mate);
     });
 
     // A LIGHT OUTSIDE EVERY EXTERIOR DOOR, switched inside it.
