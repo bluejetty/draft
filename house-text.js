@@ -12,8 +12,8 @@
 // THE FIRST VERSION IS THE AUTOHOUSE AND ITS OPENINGS: the outline, the
 // type, the storey heights, the roof, the doors and windows on the outside
 // walls. Then inside walls (5 Dec) and the attached garage (6 Dec, its own
-// GARAGE OUTLINE off a house wall). Stairs, fixtures and decks come later,
-// one section at a time -- the order and the format are in
+// GARAGE OUTLINE off a house wall), fixtures (6 Dec) and decks (7 Dec,
+// off a house wall like the garage). Stairs come later, one section at a time -- the order and the format are in
 // RD-DOCUMENTS/SPEC-house-text.md. (jb's way for inside walls: the ones
 // that touch an outside wall first, numbered going round clockwise the way
 // the dims are measured, then the free-standing ones.) The writer says what
@@ -1505,6 +1505,8 @@ if (!window.DraftHouseText) {
     const gLegs = [];
     for (let i = starts[0]; !shared[i]; i = (i + 1) % n) gLegs.push({ from: ring[i], to: ring[(i + 1) % n] });
     const on = onOutline(legs, gLegs[0].from);
+    // AT A CORNER, the wall it starts along: AT 0 on the next, not the end of this.
+    if (on.atFt > legLen(legs[on.wall - 1]) - 1e-3) { on.wall = on.wall % legs.length + 1; on.atFt = 0; }
     return {
       go: {
         onWall: on.wall, atFt: on.atFt,
