@@ -35,7 +35,8 @@
   const BAKE_MS = 120000;
   const EMBED = new URLSearchParams(location.search).get('embed') === '1';
 
-  let pages = [];        // [{ w, h, src, thumb }] for the house open now
+  let drafted = [];      // [{ w, h, src, thumb, parts }]: the drafter's pages
+  let pages = [];        // drafted, then the visitor's own pages (rebuild)
   let pagesFor = null;   // the state.saved they were drawn from (plain .draft)
   let baking = null;     // the bake under way, if any
   let at = 0;            // the page on the screen
@@ -89,6 +90,24 @@
     const st = V() && V().state;
     return !!(st && st.saved && !st.lockedFile && Array.isArray(st.saved.walls) && st.saved.walls.length);
   }
+  // THE BOOK: the drafter's pages, then the visitor's own (jb, 7 Dec 2026:
+  // "allow a user to add pages"), each on page 1's paper with page 1's
+  // title block, so STYLE and its corners dress them alike. Up to 4 in all.
+  let lib = new Map();
+  function rebuild() {
+    lib = S() ? S().library(drafted) : new Map();
+    const out = drafted.map((p, i) => ({ ...p, key: String(i), lib }));
+    const first = drafted[0];
+    if (first && first.parts && S()) {
+      const tb = first.parts.items.find(it => it.kind === 'titleblock');
+      (choices.pages || []).slice(0, Math.max(0, S().MAX_PAGES - drafted.length)).forEach(cp => {
+        out.push({ w: first.w, h: first.h, key: cp.id, mine: true, lib, thumb: null,
+          parts: { v: 1, style: first.parts.style, items: tb ? [{ ...tb, id: `${cp.id}-tb` }] : [] } });
+      });
+    }
+    pages = out;
+    document.body.dataset.rplanPages = String(pages.length);
+  }
   function refreshHouse() {
     const st = V() && V().state;
     // Another house: its own pictures and its own choices.
@@ -96,8 +115,10 @@
     base = null;
     choicesFor = null;
     const L = window.DraftLockedCopy;
-    if (st && st.lockedFile) { pages = L ? L.sheetsOf(st.lockedFile) : []; pagesFor = null; }
-    else if (!st || st.saved !== pagesFor) { pages = []; pagesFor = null; }
+    if (st && st.lockedFile) { drafted = L ? L.sheetsOf(st.lockedFile) : []; pagesFor = null; }
+    else if (!st || st.saved !== pagesFor) { drafted = []; pagesFor = null; }
+    if (drafted.length) readChoices();
+    rebuild();
     at = Math.min(at, Math.max(0, pages.length - 1));
     paintButton();
   }
@@ -131,7 +152,7 @@
       V().setStatus('Drawing the REAL ESTATE PLAN...');
       baking = bake(saved).then(list => {
         baking = null;
-        if (V().state.saved === saved) { pages = list; pagesFor = saved; paintButton(); }
+        if (V().state.saved === saved) { drafted = list; pagesFor = saved; readChoices(); rebuild(); paintButton(); }
         V().setStatus(list.length ? 'REAL ESTATE PLAN ready.' : 'This house has no REAL ESTATE PLAN to show yet.', !list.length);
         return list;
       });
@@ -164,6 +185,7 @@
       try { history.pushState({ rplan: 1 }, '', '#plan'); pushed = true; } catch (e) { pushed = false; }
     }
     readChoices();
+    rebuild();
     show(Math.min(at, pages.length - 1));
     paintToll();
     $('rplan-back').focus();
@@ -205,18 +227,55 @@
       b.setAttribute('aria-label', `Page ${n + 1}`);
       b.setAttribute('aria-current', n === at ? 'page' : 'false');
       const t = document.createElement('img');
-      t.src = p.thumb;
+      const src = thumbSrc(n);
+      if (src) t.src = src;
       t.alt = '';
       t.style.aspectRatio = `${p.w} / ${p.h}`;
       const w = document.createElement('span');
-      w.textContent = `PAGE ${n + 1}`;
+      w.textContent = p.mine ? `PAGE ${n + 1} · MINE` : `PAGE ${n + 1}`;
+      if (p.mine) b.dataset.mine = '1';
       b.appendChild(t);
       b.appendChild(w);
       b.addEventListener('click', () => show(n));
       strip.appendChild(b);
     });
     document.body.dataset.rplanPage = String(at + 1);
+    if (editing) paintPanel();
     fit();
+  }
+
+  // A visitor's own page has no drafter's picture: a small one drawn here
+  // (quick 3D), and drawn again a moment after each change.
+  function thumbSrc(n) {
+    const p = pages[n];
+    if (!p) return '';
+    if (!p.mine) return p.thumb;
+    if (!S()) return '';
+    const c = document.createElement('canvas');
+    const k = 160 / p.w;
+    c.width = 160; c.height = Math.max(1, Math.round(p.h * k));
+    const lay = S().layout(p, choices, n);
+    const pmap = new Map(), lmap = new Map();
+    lay.items.forEach(it => {
+      if (it.kind === 'view3d') { const pic = S().picture(it, k * 2, true, lay.style); if (pic) pmap.set(it.id, pic); }
+      if (it.src) { const img = logoOf(it.src); if (img && img.complete && img.naturalWidth) lmap.set(it.src, img); }
+    });
+    try {
+      S().draw(c.getContext('2d'), p, lay, { k, pics: pmap, logos: lmap });
+      return c.toDataURL('image/jpeg', 0.8);
+    } catch (e) { return ''; } finally { pmap.forEach(pic => { pic.width = pic.height = 0; }); }
+  }
+  let stripTimer = 0;
+  function stripSoon() {
+    clearTimeout(stripTimer);
+    stripTimer = setTimeout(() => {
+      if ($('rplan').hidden) return;
+      $('rplan-strip').querySelectorAll('.rplan-tile[data-mine="1"] img').forEach(img => {
+        const n = Number(img.parentElement.dataset.page) - 1;
+        const src = thumbSrc(n);
+        if (src) img.src = src;
+      });
+    }, 500);
   }
 
   // FIT: the whole page in the window, with a little room round it.
@@ -355,8 +414,12 @@
     document.body.dataset.rplanChoices = empty ? '' : JSON.stringify(choices);
   }
   function choose(fn, word) {
+    const had = pages.length;
     choices = S().cleanChoices(JSON.parse(JSON.stringify(fn(JSON.parse(JSON.stringify(choices))) || choices)));
     writeChoices();
+    rebuild();
+    if (pages.length !== had) { paintButton(); show(Math.min(at, pages.length - 1)); }
+    else stripSoon();
     paintPanel();
     paintSoon();
     if (word) say(word);
@@ -374,8 +437,9 @@
   }
   const layoutNow = () => S().layout(pages[at], choices, at);
   const isArea = it => it.kind === 'areatag' || it.kind === 'areas';
-  // What the customer can pick: the 3D views, the logo, the area tag.
-  const isTop = it => it.kind === 'view3d' || it.kind === 'logo' || isArea(it);
+  // What the customer can pick: the 3D views, the logo, the area tag, the
+  // plans, and anything they added.
+  const isTop = it => !!it.added || it.kind === 'view3d' || it.kind === 'logo' || it.kind === 'plan' || isArea(it);
   function logoOf(src) {
     if (!src) return null;
     if (!logos.has(src)) {
@@ -420,7 +484,7 @@
     const lay = layoutNow();
     // The still part, kept while only the 3D views or the logo move.
     const baseItems = lay.items.filter(it => !isTop(it));
-    const baseKey = JSON.stringify([at, wpx, lay.style, baseItems.map(it => [it.id, it.x, it.y, it.w, it.h, it.outline])]);
+    const baseKey = JSON.stringify([at, wpx, lay.style, baseItems.map(it => [it.id, it.x, it.y, it.w, it.h, it.outline, it.titleAlign])]);
     if (!base || base.key !== baseKey) {
       const c = document.createElement('canvas');
       c.width = wpx; c.height = hpx;
@@ -518,12 +582,14 @@
     const pick = lay && picked && lay.items.find(it => it.id === picked);
     $('rplan-3d-views').querySelectorAll('button').forEach(b => { b.disabled = !(pick && pick.kind === 'view3d'); });
     paintLookChips(pick && pick.kind === 'view3d' ? pick : null);
+    paintPlanTitleChips(lay);
     const areaIds = composedAt(at) ? (pages[at].parts.items || []).filter(isArea).map(x => x.id) : [];
     const areaOff = areaIds.length > 0 && areaIds.every(id => choices.items[id] && choices.items[id].off);
     document.querySelectorAll('#rplan-area-onoff button').forEach(b => {
       b.disabled = !areaIds.length;
       b.classList.toggle('lit', !!areaIds.length && (b.dataset.rpArea === 'off') === areaOff);
     });
+    paintPagesChips(lay, pick);
     const st = V() && V().state;
     $('rplan-save-mine').hidden = !(st && st.lockedFile && window.DraftViewerExtFinish && window.DraftViewerExtFinish.saveMine);
     $('rplan-start-over').disabled = S().isEmpty(choices);
@@ -599,6 +665,134 @@
       b.disabled = !it;
       b.classList.toggle('lit', !!it && b.dataset.rpOutline === (it.frame || 'square'));
     });
+    const titled = !!it && S().hasTitle(it);
+    const was = titled ? S().titleAlignOf(it) : '';
+    document.querySelectorAll('#rplan-3d-title button').forEach(b => {
+      b.disabled = !titled;
+      b.classList.toggle('lit', titled && b.dataset.rpTitle === was);
+    });
+  }
+  // The 2D plans the 2D PLANS chips change: the picked one, else every
+  // plan on the page.
+  const plansAt = lay => {
+    if (!lay) return [];
+    const all = lay.items.filter(it => it.kind === 'plan');
+    const pick = all.find(it => it.id === picked);
+    return pick ? [pick] : all;
+  };
+  function paintPlanTitleChips(lay) {
+    const plans = plansAt(lay);
+    const titled = plans.filter(it => S().hasTitle(it));
+    const aligns = new Set(titled.map(it => S().titleAlignOf(it)));
+    document.querySelectorAll('#rplan-plan-title button').forEach(b => {
+      b.disabled = !titled.length;
+      b.classList.toggle('lit', aligns.size === 1 && aligns.has(b.dataset.rpPlanTitle));
+    });
+    const frames = new Set(plans.map(it => it.frame || 'none'));
+    document.querySelectorAll('#rplan-plan-outline button').forEach(b => {
+      b.disabled = !plans.length;
+      b.classList.toggle('lit', frames.size === 1 && frames.has(b.dataset.rpPlanOutline));
+    });
+  }
+
+  // PAGES AND + ADD (jb, 7 Dec 2026: "we should allow a user to add pages
+  // and add only the drawing set up for the REAL ESTATE plans (not the
+  // other construction plans)"; "4 should be good"; they delete only the
+  // pages they added; "let them do multiple 3D views on a page or on
+  // multiples pages too"). + ADD lists the real-estate drawings the file
+  // carries; each lands in the middle of the page, picked, ready to drag.
+  const nextNum = (list, re) => list.reduce((n, x) => { const m = re.exec(x.id); return m ? Math.max(n, Number(m[1])) : n; }, 0) + 1;
+  function paintPagesChips(lay, pick) {
+    const pg = pages[at];
+    const room = !!(pages[0] && pages[0].parts) && pages.length < S().MAX_PAGES;
+    $('rplan-page-add').disabled = !room;
+    $('rplan-page-add').title = room ? 'Add a page of your own (up to 4 pages in all)' : 'The plan has 4 pages, the most it can have.';
+    $('rplan-page-del').disabled = !(pg && pg.mine);
+    $('rplan-page-del').title = pg && pg.mine ? 'Delete this page of yours' : 'Only pages you added can be deleted.';
+    const host = $('rplan-add');
+    const offer = S().addChoices(lib);
+    const sig = offer.map(o => o.from).join('|');
+    if (host.dataset.sig !== sig) {
+      host.textContent = '';
+      host.dataset.sig = sig;
+      offer.forEach(o => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.rpAdd = o.from;
+        b.dataset.rpAddKind = o.kind;
+        b.textContent = o.label;
+        b.title = `Put ${o.label} on this page`;
+        b.addEventListener('click', () => addItem(o));
+        host.appendChild(b);
+      });
+    }
+    $('rplan-add-none').hidden = offer.length > 0;
+    host.querySelectorAll('button').forEach(b => { b.disabled = !(pg && pg.parts); });
+    $('rplan-remove').disabled = !(pick && pick.added);
+  }
+  function addPage() {
+    if (!pages[0] || !pages[0].parts || pages.length >= S().MAX_PAGES) return;
+    const id = `my-${nextNum(choices.pages || [], /^my-(\d+)$/)}`;
+    at = pages.length;
+    picked = null;
+    choose(c => ({ ...c, pages: [...(c.pages || []), { id }] }), `PAGE ${at + 1} added. + ADD puts drawings on it.`);
+  }
+  function deletePage() {
+    const pg = pages[at];
+    if (!pg || !pg.mine) return;
+    const n = at + 1;
+    const gone = new Set((choices.added || []).filter(a => a.page === pg.key).map(a => a.id));
+    at = Math.max(0, at - 1);
+    picked = null;
+    choose(c => {
+      const items = { ...c.items };
+      gone.forEach(id => { delete items[id]; });
+      return { ...c, items, pages: (c.pages || []).filter(x => x.id !== pg.key), added: (c.added || []).filter(a => !gone.has(a.id)) };
+    }, `PAGE ${n} deleted.`);
+  }
+  function addItem(o) {
+    const pg = pages[at];
+    const from = lib.get(o.from);
+    if (!pg || !pg.parts || !from) return;
+    if ((choices.added || []).length >= 40) { say('That is as many drawings as can be added.', true); return; }
+    const w = Math.min(from.w, pg.w), h = Math.min(from.h, pg.h);
+    const id = `add-${nextNum(choices.added || [], /^add-(\d+)$/)}`;
+    const spot = freeSpot(pg, w, h);
+    const item = { id, from: o.from, page: pg.key, x: spot.x, y: spot.y, w, h };
+    picked = id;
+    choose(c => ({ ...c, added: [...(c.added || []), item] }), `${o.label} added. Drag it where it goes.`);
+  }
+  // Where a new drawing goes: the spot inside the margin that covers the
+  // least of what is on the page already, top left first, so a second 3D
+  // view sits beside the first rather than on it.
+  function freeSpot(pg, w, h) {
+    const M = 0.5, step = 0.25;
+    const others = layoutNow().items.filter(it => it.kind !== 'titleblock');
+    const over = (x, y) => others.reduce((sum, it) => {
+      const ox = Math.min(x + w, it.x + it.w) - Math.max(x, it.x);
+      const oy = Math.min(y + h, it.y + it.h) - Math.max(y, it.y);
+      return ox > 0 && oy > 0 ? sum + ox * oy : sum;
+    }, 0);
+    const x1 = Math.max(M, pg.w - M - w), y1 = Math.max(M, pg.h - M - h);
+    let best = { x: Math.max(0, (pg.w - w) / 2), y: Math.max(0, (pg.h - h) / 2), cost: Infinity };
+    for (let y = Math.min(M, y1); y <= y1 + 1e-6; y += step) {
+      for (let x = Math.min(M, x1); x <= x1 + 1e-6; x += step) {
+        const cost = over(x, y);
+        if (cost < best.cost - 1e-6) best = { x, y, cost };
+      }
+    }
+    return { x: best.x, y: best.y };
+  }
+  function removePicked() {
+    const lay = layoutNow();
+    const it = picked && lay.items.find(x => x.id === picked && x.added);
+    if (!it) return;
+    picked = null;
+    choose(c => {
+      const items = { ...c.items };
+      delete items[it.id];
+      return { ...c, items, added: (c.added || []).filter(a => a.id !== it.id) };
+    }, `${it.label || 'Drawing'} taken off the page.`);
   }
 
   // THEIR OWN LOGO: a picture from their computer, made no bigger than it
@@ -663,6 +857,32 @@
         return { ...c, items: { ...c.items, [it.id]: o } };
       }, `3D view outline: ${b.textContent}.`);
     }));
+    // THE PICKED 3D VIEW'S TITLE, LEFT / CENTER / RIGHT.
+    $('rplan-3d-title').querySelectorAll('[data-rp-title]').forEach(b => b.addEventListener('click', () => {
+      const lay = layoutNow();
+      const it = lay.items.find(x => x.id === picked && x.kind === 'view3d');
+      if (!it) return;
+      const v = b.dataset.rpTitle;
+      choose(c => ({ ...c, items: { ...c.items, [it.id]: { ...(c.items[it.id] || {}), titleAlign: v } } }),
+        `3D view title: ${b.textContent}.`);
+    }));
+    // THE PICKED 2D PLAN (or every plan on the page): TITLE LEFT / CENTER /
+    // RIGHT and its BORDER.
+    const setPlans = (patch, word) => {
+      const plans = plansAt(composedAt(at) ? layoutNow() : null);
+      if (!plans.length) return;
+      choose(c => {
+        const items = { ...c.items };
+        plans.forEach(it => { items[it.id] = { ...(items[it.id] || {}), ...patch }; });
+        return { ...c, items };
+      }, `${plans.length > 1 ? 'Plans' : 'Plan'} ${word}.`);
+    };
+    $('rplan-plan-title').querySelectorAll('[data-rp-plan-title]').forEach(b => b.addEventListener('click', () => {
+      setPlans({ titleAlign: b.dataset.rpPlanTitle }, `title: ${b.textContent}`);
+    }));
+    $('rplan-plan-outline').querySelectorAll('[data-rp-plan-outline]').forEach(b => b.addEventListener('click', () => {
+      setPlans({ outline: b.dataset.rpPlanOutline }, `border: ${b.textContent}`);
+    }));
     // THE AREA TAG ON OR OFF (every area tag on this page).
     $('rplan-area-onoff').querySelectorAll('[data-rp-area]').forEach(b => b.addEventListener('click', () => {
       const ids = (pages[at].parts.items || []).filter(isArea).map(x => x.id);
@@ -679,6 +899,9 @@
         return { ...c, items };
       }, off ? 'Area tag off.' : 'Area tag on.');
     }));
+    $('rplan-page-add').addEventListener('click', addPage);
+    $('rplan-page-del').addEventListener('click', deletePage);
+    $('rplan-remove').addEventListener('click', removePicked);
     $('rplan-start-over').addEventListener('click', () => {
       choose(() => ({ items: {} }), 'The sheet is back as it came.');
       picked = null;
@@ -704,7 +927,7 @@
     const lay = layoutNow();
     const grab = (BAND_PX + 4) / pt.perIn;
     const sel = picked && lay.items.find(it => it.id === picked);
-    if (sel) {
+    if (sel && sel.kind !== 'scalebar') {
       const corners = [['nw', sel.x, sel.y], ['ne', sel.x + sel.w, sel.y], ['sw', sel.x, sel.y + sel.h], ['se', sel.x + sel.w, sel.y + sel.h]];
       const c = corners.find(([, cx, cy]) => Math.abs(pt.x - cx) <= grab && Math.abs(pt.y - cy) <= grab);
       if (c) return { it: sel, mode: 'size', corner: c[0] };
@@ -714,7 +937,7 @@
       const it = tops[i];
       const band = BAND_PX / pt.perIn;
       if (pt.x < it.x - band / 2 || pt.x > it.x + it.w + band / 2 || pt.y < it.y - band / 2 || pt.y > it.y + it.h + band / 2) continue;
-      if (it.kind === 'logo' || isArea(it)) return { it, mode: 'move' };
+      if (it.kind !== 'view3d') return { it, mode: 'move' };
       const onEdge = pt.x < it.x + band || pt.x > it.x + it.w - band || pt.y < it.y + band || pt.y > it.y + it.h - band;
       return { it, mode: onEdge ? 'move' : 'turn' };
     }
@@ -758,7 +981,7 @@
       if (c.includes('w')) x0 = Math.min(x1 - 0.4, f.x + dx); else x1 = Math.max(x0 + 0.4, f.x + f.w + dx);
       if (c.includes('n')) y0 = Math.min(y1 - 0.4, f.y + dy); else y1 = Math.max(y0 + 0.4, f.y + f.h + dy);
       // A logo keeps its shape.
-      if (edit.kind === 'logo' || isArea(edit)) {
+      if (edit.kind === 'logo' || edit.kind === 'text' || isArea(edit)) {
         const s = Math.max((x1 - x0) / f.w, (y1 - y0) / f.h);
         const w = Math.max(0.4, f.w * s), h = Math.max(0.4 * f.h / f.w, f.h * s);
         if (c.includes('w')) x0 = x1 - w; else x1 = x0 + w;
@@ -1093,6 +1316,7 @@
       e.stopPropagation();
       if (e.target && e.target.closest && e.target.closest('input,select,textarea')) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!$('rplan-spend').hidden) openSpend(false); else if (editing) setEditing(false); else close(false); return; }
+      if (editing && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); removePicked(); return; }
       if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); e.stopPropagation(); show(at + 1); }
       if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); e.stopPropagation(); show(at - 1); }
     }, true);

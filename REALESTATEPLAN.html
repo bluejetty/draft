@@ -3008,6 +3008,8 @@
           const b = boxIn(item);
           const part = { id: item.id, kind: item.kind, label: item.label, x: b.x, y: b.y, w: b.w, h: b.h };
           if (item.kind === 'titleblock') { part.outline = item.outline || 'square'; out.push(part); continue; }
+          // A 2D plan's own border, so the 3D page starts from it.
+          if (item.kind === 'plan' && item.outline) part.outline = item.outline;
           if (item.kind === 'logo') part.src = await logoData(item);
           if (item.kind === 'view3d') {
             part.preset = item.preset;
@@ -3036,6 +3038,40 @@
         return { v: 1, style, items: out };
       };
 
+      // What the 3D page may ADD: a plan of every floor (at the scale of the
+      // first plan on the pages that has one, else fit to half the paper),
+      // the three 3D views and the BUILDING AREAS tag, as parts.
+      const sparesOf = async pap => {
+        const all = book.length ? book.flatMap((_, i) => pageItems(i)) : items();
+        const scaled = all.find(it => it.kind === 'plan' && it.on && it.pif > 0);
+        const inner = innerIn(pap);
+        const half = { x: inner.x, y: inner.y, w: inner.w / 2, h: inner.h / 2 };
+        // The floor plan of a level under the house is its BASEMENT plan
+        // (the same rooms-and-walls plan as every floor, never the
+        // footings), so a level the drafter calls FOUNDATION is offered as
+        // BASEMENT: a customer reads "foundation" as a construction sheet.
+        const named = level => {
+          const name = level.name || `LEVEL ${level.id}`;
+          return (level.elev || 0) < 0 && /FOUNDATION|\bFDN\b/i.test(name) ? 'BASEMENT' : name;
+        };
+        const list = planLevels().map(level => {
+          const it = { id: `spare-plan-${level.id}`, kind: 'plan', levelId: level.id, pif: scaled ? scaled.pif : null,
+            label: named(level), on: true, ...half };
+          const f = it.pif ? fitSize(it) : null;
+          if (f) { it.w = Math.min(f.w, pap.w); it.h = Math.min(f.h, pap.h); }
+          return it;
+        });
+        VIEW_PRESETS.forEach(v => list.push({ id: `spare-3d-${v.preset}`, kind: 'view3d', label: v.label,
+          preset: v.preset, camera: null, on: true, ...half }));
+        if (stampTags().length) {
+          const size = stampSizeIn(stampTagFor(null));
+          list.push({ id: 'spare-areatag', kind: 'areatag', label: 'BUILDING AREAS', on: true,
+            x: inner.x, y: inner.y, w: size ? size.w : 2, h: size ? size.h : 1.4 });
+        }
+        const parts = await partsOf(list, pap);
+        return parts ? parts.items : [];
+      };
+
       // THE BAKE: each page with something on it, at the dpi asked (200 by
       // default), as PNG -- or JPEG where a 3D picture makes the PNG big --
       // plus a small picture for the 3D page's preview.
@@ -3061,6 +3097,14 @@
             sctx.drawImage(canvas, 0, 0, tw, th);
             out.push({ w: pap.w, h: pap.h, src, thumb: small.toDataURL('image/jpeg', 0.85), parts: await partsOf(list, pap) });
             canvas.width = canvas.height = 0;
+          }
+          // THE SPARES (jb, 7 Dec 2026: "allow a user to add pages and add
+          // only the drawing set up for the REAL ESTATE plans"): every floor
+          // plan, each 3D view and the BUILDING AREAS tag, drawn ready for
+          // the 3D page's + ADD, ride with page 1. Only real-estate drawings:
+          // never a foundation, roof, section or elevation.
+          if (out.length && out[0].parts) {
+            try { out[0].parts.spares = await sparesOf({ w: out[0].w, h: out[0].h }); } catch { /* none to offer */ }
           }
           reply({ pages: out });
         } catch (error) {

@@ -1189,6 +1189,20 @@
           </div>
         </div>
         <aside id="rplan-panel" aria-label="Change the sheet" hidden>
+          <!-- PAGES and + ADD (jb, 7 Dec 2026: "allow a user to add pages and add
+               only the drawing set up for the REAL ESTATE plans"). Up to 4 pages;
+               only pages they added can be deleted. -->
+          <h3>PAGES</h3>
+          <div class="rp-chips">
+            <button type="button" id="rplan-page-add">+ PAGE</button>
+            <button type="button" id="rplan-page-del">DELETE PAGE</button>
+          </div>
+          <h3>+ ADD TO THIS PAGE</h3>
+          <div class="rp-chips" id="rplan-add"></div>
+          <p class="rp-note" id="rplan-add-none" hidden>This file has no drawings to add. Save the house again from the program to bring them.</p>
+          <div class="rp-chips">
+            <button type="button" id="rplan-remove" title="Take the picked drawing you added off the page (Delete)">REMOVE PICKED</button>
+          </div>
           <h3>STYLE</h3>
           <div class="rp-chips" id="rplan-styles"></div>
           <h3>TITLE BLOCK</h3>
@@ -1228,6 +1242,26 @@
             <button type="button" data-rp-outline="none">NONE</button>
             <button type="button" data-rp-outline="square">SQUARE</button>
             <button type="button" data-rp-outline="round">ROUNDED</button>
+          </div>
+          <h4>TITLE</h4>
+          <div class="rp-chips" id="rplan-3d-title">
+            <button type="button" data-rp-title="left">LEFT</button>
+            <button type="button" data-rp-title="center">CENTER</button>
+            <button type="button" data-rp-title="right">RIGHT</button>
+          </div>
+          <h3>2D PLANS</h3>
+          <p class="rp-note" id="rplan-plan-note">Tap a plan to move it; a corner sizes its box (the plan stays to scale). With no plan picked, these change every plan on the page.</p>
+          <h4>BORDER</h4>
+          <div class="rp-chips" id="rplan-plan-outline">
+            <button type="button" data-rp-plan-outline="none">NONE</button>
+            <button type="button" data-rp-plan-outline="square">SQUARE</button>
+            <button type="button" data-rp-plan-outline="round">ROUNDED</button>
+          </div>
+          <h4>TITLE</h4>
+          <div class="rp-chips" id="rplan-plan-title">
+            <button type="button" data-rp-plan-title="left">LEFT</button>
+            <button type="button" data-rp-plan-title="center">CENTER</button>
+            <button type="button" data-rp-plan-title="right">RIGHT</button>
           </div>
           <h3>AREA TAG</h3>
           <p class="rp-note">Tap it to move it; a corner sizes it.</p>
