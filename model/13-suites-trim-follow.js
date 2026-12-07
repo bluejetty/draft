@@ -2571,7 +2571,8 @@
         if (turnPhoto(underlay, 1)) sayOnStrip(`${underlay.name || 'The image'} turned a quarter. UNDO turns it back.`);
       });
       // A VIEW'S PHOTO STANDS UPRIGHT: no ROTATE, and its own sizes below.
-      if (underlay.cut) row.append(name, move, del); else row.append(name, move, turn, del);
+      row.append(name, move, turn, del);
+      if (underlay.cut) turn.remove();
       list.appendChild(row);
       if (underlay.cut) list.appendChild(elevPhotoControls(underlay));
       if (underlay.kind === 'dxf') {
