@@ -67,7 +67,7 @@ const MUTANTS = [
     with: "                    && true",
     test: 'the seam rule up the rake: no foot line over a flush wall end in the fascia\'s finish' },
   { file: 'wall-types.js', name: 'a roof\'s fasciaFinish is never read: every fascia is PFM', spec: 'tests/ext-finish-fascia.spec.js',
-    find: "    ? roof.fasciaFinish : DEFAULT_FASCIA_FINISH_ID;",
+    find: "    ? fasciaSolidOf(roof.fasciaFinish) : DEFAULT_FASCIA_FINISH_ID;",
     with: "    ? DEFAULT_FASCIA_FINISH_ID : DEFAULT_FASCIA_FINISH_ID;",
     test: 'the seam rule at the eave: no foot line where a flush wall wears the fascia\'s finish' },
   { file: 'cut-view.js', name: 'the seam rule at the floor is off: the plate line is always drawn', spec: 'tests/ext-finish-fascia.spec.js',
