@@ -493,6 +493,9 @@
     const want = new Set(house.roof.gables);
     const found = new Set();
     HT().houseRoofsOf(drawing).forEach(roof => {
+      // A LOW ROOF past the 2nd floor has its kinds from its own LOW ROOF
+      // line (a shed's rakes), not from the main roof's GABLE ON.
+      if (legs.up && Number(roof.drawnOn) === UPPER_FL) return;
       const n = roof.points.length;
       const now = roof.points.map((_, i) => roofEdgeKind(roof.edges?.[i]));
       const kinds = roof.points.map((p, i) => {
@@ -606,9 +609,55 @@
     const missed = [];
     const buildType = drawing.buildType;
     const collect = () => {};
-    raiseRoofOver(ring, { buildType, collect, seamBodies: [ring], wings: false });
+    // THE 2ND FLOOR'S ROOF BEARS ON THE 2ND FLOOR: said, so the ROOF plan
+    // does not take it for the main roof and cut it away inside the main
+    // floor's outline (jb, 7 Dec 2026: "the roof has a blank spot").
+    raiseRoofOver(ring, { buildType, collect, sourceLevelId: UPPER_FL, seamBodies: [ring], wings: false });
+    const G2 = window.DraftGeometry2D;
+    const onRing = (r, p, q) => {
+      const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+      return r.some((a, i) => G2.pointToSegment(mid, { start: a, end: r[(i + 1) % r.length] }).d < 0.05);
+    };
+    const lowSpecs = (parsed.house.roof && parsed.house.roof.lowRoofs) || [];
     (HT().ringMinus(houseRing, ring) || []).forEach(piece => {
-      if (!raiseRoofOver(piece, { buildType, collect, sourceLevelId: MAIN_FL, against: ring, seamBodies: [ring, piece] })) missed.push('main floor');
+      // THE TEXT'S LOW ROOF for this piece: the one whose wall lies on it.
+      const spec = lowSpecs.find(o => {
+        const l = legs[o.wall - 1];
+        return l ? onRing(piece, l.from, l.to) : false;
+      }) || null;
+      const made = [];
+      let opts = { buildType, collect: r => made.push(r), sourceLevelId: MAIN_FL, against: ring, seamBodies: [ring, piece] };
+      // A SHED off the 2nd floor's wall: that side flush and high, the far
+      // side the eave, the two between rakes.
+      if (spec && spec.kind === 'shed') {
+        const n = piece.length;
+        const flushes = piece.map((p, i) => i).filter(i => onRing(ring, piece[i], piece[(i + 1) % n]));
+        if (flushes.length === 1) {
+          const f = flushes[0];
+          const across = (p, q) => Math.abs(q.x - p.x) > Math.abs(q.z - p.z);
+          const fx = across(piece[f], piece[(f + 1) % n]);
+          const rakes = piece.map((p, i) => i).filter(i => i !== f && across(piece[i], piece[(i + 1) % n]) !== fx);
+          opts = { ...opts, flush: flushes, rake: rakes, wings: false };
+        }
+      }
+      const own = raiseRoofOver(piece, opts);
+      if (!own) { missed.push('main floor'); return; }
+      made.push(own);
+      // DROPPED ONTO THE MAIN FLOOR: drawn on the 2nd, bearing on MAIN FL
+      // (cut-view roofBaseElev), with its own pitch. ITS WALLS TALLER THAN
+      // THE STOREY'S are a raised heel all round but the side it dies
+      // into: the elevations and 3D climb the wall finish up to it.
+      const mainFt = Number.isFinite(Number(parsed.house.heights?.mainWallFt)) ? Number(parsed.house.heights.mainWallFt)
+        : window.DraftLevelAssembly.levelAssemblyFor(drawing.levelAssemblies, MAIN_FL).wallHeightFt;
+      const heelIn = spec && spec.wallFt != null ? Math.max(0, Math.round((spec.wallFt - mainFt) * 12 * 16) / 16) : 0;
+      made.map(r => (r && r.item) || r).filter(Boolean).forEach(r => {
+        r.drawnOn = UPPER_FL;
+        if (spec && spec.pitch != null) r.pitch = spec.pitch;
+        if (heelIn > 0) {
+          r.edgeHeelIn = r.points.map((p, i) => (onRing(ring, p, r.points[(i + 1) % r.points.length])
+            || (Array.isArray(r.edgeOverhang) && Number(r.edgeOverhang[i]) === 0) ? 0 : heelIn));
+        }
+      });
     });
     if (gRing) {
       const gTop = Math.max(0, ...(drawing.walls || []).filter(w => Number(w.levelId) === MAIN_FL && w.body === 'garage').map(w => Number(w.topHeight) || 0));

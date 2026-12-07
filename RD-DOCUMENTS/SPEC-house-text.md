@@ -110,6 +110,25 @@ stands past it is roofed low, each piece dying flush into the 2nd floor's
 wall. A house with a 2ND FL OUTLINE says `GARAGE ATTACHED`, not ATTACHED
 ROOM OVER: the outline says what stands over the garage.
 
+### LOW ROOF
+
+A low piece of the main floor past the 2nd floor can be described its own
+way, in the ROOF section, named by a main floor wall standing under it:
+
+```
+LOW ROOF ON WALL 2  SHED  WALLS 11'-1 1/8"  PITCH 3/12
+```
+
+`SHED` slopes it away from the 2nd floor's wall (that side flush and
+high, the far side the eave, the two between rakes); `HIP` (the default)
+hips it with the side against the 2nd floor flush. `WALLS` is its walls'
+height when they stand taller than the storey's, built as a raised heel
+on every edge but the one against the 2nd floor, so elevations and 3D
+climb the wall finish up to it. `PITCH` is its own pitch; left out, the
+roof's. Each low piece is dropped onto the main floor (drawn on the 2nd,
+bearing on MAIN FL, red on the ROOF plan), and HOUSE TO TEXT writes one
+LOW ROOF line for each.
+
 ## GARAGE OUTLINE
 
 The garage hangs off a house wall. `ON WALL n AT d` says where it leaves the

@@ -676,3 +676,35 @@ test('a 2ND FL OUTLINE from text: the 2nd floor where it says, its window on its
     expect(back, line).toContain(line);
   }
 });
+
+// THE MAIN FLOOR PAST THE 2ND FLOOR, ITS OWN WAY (jb, 7 Dec 2026, a dining
+// room with no 2nd floor over it: "that back roof should drop", its walls
+// 2 ft taller): a SHED off the 2nd floor's wall at 3/12, a raised heel for
+// the taller walls, dropped onto the main floor -- and the 2nd floor's own
+// roof drawn whole on the ROOF plan ("the roof has a blank spot").
+test('a LOW ROOF from text: a 3/12 shed off the 2nd floor over walls 2 ft taller, the 2nd floor roof whole on the ROOF plan, and HOUSE TO TEXT writes it back', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, UPPERED.replace('HIP ALL', 'HIP ALL\nLOW ROOF ON WALL 2  SHED  WALLS 11\'-1 1/8"  PITCH 3/12'));
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: UPPER HOUSE built', { timeout: 10000 });
+  await expect(errors(page)).toBeHidden();
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  const roofs = d.roofs.filter(r => Number(r.levelId) === 7);
+  const upper = roofs.filter(r => Number(r.sourceLevelId) === 5);
+  expect(upper.length).toBe(1);
+  // THE ROOF PLAN CUTS NOTHING OUT OF THE 2ND FLOOR'S ROOF.
+  const exclude = await page.evaluate(() => window.DraftGeometry2D.roofBearing({ roofs: drawing.roofs.filter(r => Number(r.levelId) === 7),
+    walls: drawing.walls, outlines: drawing.outlines, levels: drawing.levels }).map(b => b.exclude.length));
+  expect(exclude.every(n => n === 0)).toBe(true);
+  // THE LOW ROOFS: dropped onto the main floor; the one on wall 2's end a
+  // shed (one eave, the rest gables) at 3/12, raised 2 ft but where it
+  // dies into the 2nd floor; the other end the roof's own 6/12 hip.
+  const low = roofs.filter(r => Number(r.sourceLevelId) === 3);
+  expect(low.length).toBe(2);
+  low.forEach(r => expect(r.drawnOn).toBe(5));
+  const shed = low.find(r => Number(r.pitch) === 3);
+  expect(shed.edges.filter(e => e === 'eave').length).toBe(1);
+  expect(shed.edgeHeelIn.map((v, i) => (Number(shed.edgeOverhang[i]) === 0 ? 'flush' : v)).sort()).toEqual([24, 24, 24, 'flush']);
+  expect(low.find(r => r !== shed).pitch).toBe(6);
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  expect(back).toContain('LOW ROOF ON WALL 2  SHED  WALLS 11\'-1 1/8"  PITCH 3/12');
+});

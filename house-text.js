@@ -796,6 +796,34 @@ if (!window.DraftHouseText) {
           house.roof.gableLine = n;
           return;
         }
+        // A LOW ROOF OF ITS OWN (jb, 7 Dec 2026, a dining room past the 2nd
+        // floor: "that back roof should drop", its walls 2 ft taller): the
+        // piece of the main floor no 2nd floor stands over, named by a main
+        // wall under it -- SHED off the 2nd floor wall or HIP, its own walls'
+        // height and its own pitch.
+        if (/^LOW ROOF\b/.test(up)) {
+          const m = up.match(/^LOW ROOF\s+ON\s+(?:WALL\s+)?(\d+)((?:\s+(?:SHED|HIP|WALLS\s+.+?|PITCH\s+\d+(?:\.\d+)?(?:\s*\/\s*12)?))*)\s*$/);
+          if (!m) { say('a low roof is LOW ROOF ON WALL n, then SHED or HIP, WALLS height, PITCH n/12, like LOW ROOF ON WALL 3  SHED  WALLS 11\'-1 1/8"  PITCH 3/12'); return; }
+          const low = { wall: Number(m[1]), kind: 'hip', wallFt: null, pitch: null, line: n };
+          let rest = m[2].trim();
+          while (rest) {
+            let w;
+            if ((w = rest.match(/^(SHED|HIP)\b\s*/))) { low.kind = w[1].toLowerCase(); rest = rest.slice(w[0].length); continue; }
+            if ((w = rest.match(/^PITCH\s+(\d+(?:\.\d+)?)(?:\s*\/\s*12)?\s*/))) {
+              const v = Number(w[1]);
+              if (!(v > 0 && v <= 24)) { say('a pitch runs from 0 to 24'); return; }
+              low.pitch = v; rest = rest.slice(w[0].length); continue;
+            }
+            if ((w = rest.match(/^WALLS\s+(.+?)(?=\s+(?:SHED|HIP|PITCH)\b|$)\s*/))) {
+              const v = numberAt(w[1], 'ft');
+              if (v == null || !(v >= 6 && v <= 30)) { say(`cannot read the wall height "${w[1]}"`); return; }
+              low.wallFt = v; rest = rest.slice(w[0].length); continue;
+            }
+            say(`cannot read "${rest}"`); return;
+          }
+          house.roof.lowRoofs = [...(house.roof.lowRoofs || []), low];
+          return;
+        }
         const hit = keyed(line, ROOF_KEYS);
         // ONE WALL'S OWN: "OVERHANG 6" ON 3 5", "RAISE HEEL 4" ON 2". A
         // roof is rarely one number all round -- a porch end flush, a side
@@ -973,6 +1001,10 @@ if (!window.DraftHouseText) {
         if (k < 1 || k > walls) errors.push({ line: house.roof.gableLine, text: '', why: `there is no wall ${k} -- the outline has ${walls}` });
       });
     }
+    (house.roof.lowRoofs || []).forEach(o => {
+      if (!house.upper) errors.push({ line: o.line, text: '', why: 'a LOW ROOF is the main floor past the 2nd floor -- it needs a 2ND FL OUTLINE' });
+      else if (!(o.wall >= 1 && o.wall <= walls)) errors.push({ line: o.line, text: '', why: `there is no wall ${o.wall} -- the outline has ${walls}` });
+    });
     [...(house.roof.wallOverhangFt || []), ...(house.roof.wallHeelIn || [])].forEach(o => {
       if (o.wall < 1 || o.wall > walls) errors.push({ line: o.line, text: '', why: `there is no wall ${o.wall} -- the outline has ${walls}` });
     });
@@ -1510,6 +1542,8 @@ if (!window.DraftHouseText) {
     if ((r.wallOverhangFt || []).length || (r.wallHeelIn || []).length) out.push('(the walls named after ON have their own)');
     byValue(r.wallOverhangFt, ftIn, 'OVERHANG');
     byValue(r.wallHeelIn, inch, 'RAISE HEEL');
+    (r.lowRoofs || []).forEach(o => out.push(`LOW ROOF ON WALL ${o.wall}  ${o.kind === 'shed' ? 'SHED' : 'HIP'}`
+      + `${o.wallFt != null ? `  WALLS ${ftIn(o.wallFt)}` : ''}${o.pitch != null ? `  PITCH ${Math.round(o.pitch * 100) / 100}/12` : ''}`));
     const go = house.garageOutline;
     if (go && house.garage !== 'none') {
       out.push('', 'GARAGE OUTLINE  (outside face; starts on a house wall, AT from that wall\'s start corner, then its own walls G1, G2 ... clockwise until it is back on the house)');
@@ -1948,7 +1982,11 @@ if (!window.DraftHouseText) {
     // fresh build starts from. The PROJECT numbers stand only when there
     // is no roof to read.
     const roofNums = LA.projectRoofFor(drawing, 'house', house.type);
-    const roofs = houseRoofsOf(drawing);
+    // A LOW ROOF past a 2nd floor of its own is its own LOW ROOF line, not
+    // the main roof's numbers.
+    const isLow = r => !!house.upper && Number(r.drawnOn) === UPPER_FL && Number(r.sourceLevelId) === MAIN_FL;
+    const allRoofs = houseRoofsOf(drawing);
+    const roofs = allRoofs.filter(r => !isLow(r));
     const edges = roofEdgesOverWalls(roofs, legs);
     if (!edges.size) {
       house.roof.pitch = roofNums.pitch;
@@ -1991,6 +2029,32 @@ if (!window.DraftHouseText) {
       // house) has no line in the text yet: said, not dropped.
       const ownPitch = roofs.filter(r => r !== big && Number.isFinite(Number(r.pitch)) && !same(Number(r.pitch), house.roof.pitch)).length;
       if (ownPitch) house.roof.ownPitchPieces = ownPitch;
+    }
+    // ── THE LOW ROOFS past a 2nd floor of its own: dropped onto the main
+    // floor (drawn on the 2nd, bearing on MAIN FL), named by the first main
+    // wall standing wholly under each.
+    if (house.upper) {
+      const inside = (p, ring) => {
+        let hit = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+          const a = ring[i], b = ring[j];
+          if ((a.z > p.z) !== (b.z > p.z) && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x) hit = !hit;
+        }
+        return hit;
+      };
+      const lowRoofs = [];
+      allRoofs.filter(isLow).forEach(r => {
+        const k = legs.findIndex(l => inside(l.from, r.points) && inside(l.to, r.points));
+        if (k < 0) return;
+        const eaves = (r.edges || []).filter(e => e !== 'gable' && e !== 'joint').length;
+        const pitch = Number(r.pitch);
+        // ITS WALLS' HEIGHT is the storey's and the heel it is raised by.
+        const heel = Math.max(0, ...(Array.isArray(r.edgeHeelIn) ? r.edgeHeelIn.map(v => Number(v) || 0) : [0]));
+        lowRoofs.push({ wall: k + 1, kind: eaves === 1 ? 'shed' : 'hip',
+          wallFt: heel > 0 ? house.heights.mainWallFt + heel / 12 : null,
+          pitch: Number.isFinite(pitch) && Math.abs(pitch - house.roof.pitch) > 1e-6 ? pitch : null });
+      });
+      if (lowRoofs.length) house.roof.lowRoofs = lowRoofs.sort((a, b) => a.wall - b.wall);
     }
     // ── THE GARAGE ──────────────────────────────────────────────────────
     let gLegs = null;

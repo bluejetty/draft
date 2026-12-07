@@ -147,6 +147,20 @@ check('written back the same', ({ H }) => {
   const b = H.parse(H.write(a));
   return [b.ok ? JSON.stringify(b.upper.points) : errs(H, H.write(a)), JSON.stringify(H.parse(UPPERED).upper.points)];
 });
+// A LOW ROOF OF ITS OWN (jb, 7 Dec 2026): the main floor past the 2nd
+// floor, named by a wall under it -- a shed, its walls 2 ft taller, its own pitch.
+const LOWED = UPPERED.replace('GABLE ON 2 4', 'GABLE ON 2 4\nLOW ROOF ON WALL 2  SHED  WALLS 10\'-1 1/8"  PITCH 3/12');
+check('LOW ROOF reads its wall, SHED, its walls\' height and its pitch', ({ H }) => [JSON.stringify((H.parse(LOWED).house.roof.lowRoofs || []).map(o => [o.wall, o.kind, r3(o.wallFt), o.pitch])), '[[2,"shed",10.094,3]]']);
+check('LOW ROOF with only its wall is a hip at the storey\'s height and the roof\'s pitch', ({ H }) => [JSON.stringify(H.parse(UPPERED.replace('GABLE ON 2 4', 'GABLE ON 2 4\nLOW ROOF ON WALL 4')).house.roof.lowRoofs.map(o => [o.wall, o.kind, o.wallFt, o.pitch])), '[[4,"hip",null,null]]']);
+check('LOW ROOF on a house with no 2ND FL OUTLINE', ({ H }) => [errs(H, BUNGALOW.replace('GABLE ON 2 4', 'GABLE ON 2 4\nLOW ROOF ON WALL 2')), '21: a LOW ROOF is the main floor past the 2nd floor -- it needs a 2ND FL OUTLINE']);
+check('LOW ROOF on a wall the house has not got', ({ H }) => [errs(H, LOWED.replace('LOW ROOF ON WALL 2', 'LOW ROOF ON WALL 7')), '28: there is no wall 7 -- the outline has 4']);
+check('LOW ROOF it cannot read', ({ H }) => [errs(H, LOWED.replace('SHED  WALLS', 'FLAT  WALLS')).split(', then')[0], '28: a low roof is LOW ROOF ON WALL n']);
+check('LOW ROOF written back the same', ({ H }) => {
+  const a = H.parse(LOWED).house;
+  const line = H.write(a).split('\n').find(l => /^LOW ROOF/.test(l));
+  return [`${line} | ${JSON.stringify(H.parse(H.write(a)).house.roof.lowRoofs.map(o => [o.wall, o.kind, r3(o.wallFt), o.pitch]))}`,
+    'LOW ROOF ON WALL 2  SHED  WALLS 10\'-1 1/8"  PITCH 3/12 | [[2,"shed",10.094,3]]'];
+});
 // THE MAIN FLOOR PAST THE 2ND FLOOR: square rings left when one is taken
 // from another.
 const sq = (x0, z0, x1, z1) => [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }];
@@ -672,6 +686,10 @@ const MUTATIONS = [
   ['L and U need no turn', s => s.replace("if (!shapeWord && /^[LU]$/.test(up.split(' ')[0]))", 'if (false)')],
   ['a stair\'s rail is never written', s => s.replace("if (st.rail && st.rail !== 'left') o.push(`RAIL ${st.rail.toUpperCase()}`);", '')],
   ['the garage is read starting where it comes home', s => s.replace('const starts = shared.map((sh, i) => !sh && shared[(i + n - 1) % n])', 'const starts = shared.map((sh, i) => sh && !shared[(i + n - 1) % n])')],
+  ['a LOW ROOF is always a hip', s => s.replace("low.kind = w[1].toLowerCase();", "low.kind = 'hip';")],
+  ['a LOW ROOF\'s walls\' height is dropped', s => s.replace('low.wallFt = v; rest', 'rest')],
+  ['a LOW ROOF needs no 2ND FL OUTLINE', s => s.replace("if (!house.upper) errors.push({ line: o.line, text: '', why: 'a LOW ROOF", "if (false) errors.push({ line: o.line, text: '', why: 'a LOW ROOF")],
+  ['a LOW ROOF is never written', s => s.replace("(r.lowRoofs || []).forEach(o => out.push(`LOW ROOF", "[].forEach(o => out.push(`LOW ROOF")],
 ];
 
 const runChecks = env => CHECKS.map(({ label, fn }) => {
