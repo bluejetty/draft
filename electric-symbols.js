@@ -328,8 +328,53 @@
     return pairs;
   };
 
+  // THE LEGEND ON THE SHEET (jb, 6 Dec 2026), his sheets' own: a mark and
+  // its words a row, then the dashed SWITCH/LIGHT WIRE, under the heading
+  // ELECTRICAL LEGEND. Laid out in paper inches at `zoom` px to the inch,
+  // its top left at (x, y); `kinds` the marks to list (jb's LEGEND by
+  // default). Returns its size in inches; `measure` only measures.
+  const LEGEND_ROW_IN = 0.24, LEGEND_HEAD_IN = 0.3, LEGEND_W_IN = 1.75, LEGEND_PAD_IN = 0.08;
+  const legendSizeIn = (kinds = LEGEND) => ({ wIn: LEGEND_W_IN,
+    hIn: LEGEND_HEAD_IN + (kinds.length + 1) * LEGEND_ROW_IN + 2 * LEGEND_PAD_IN });
+  const drawLegend = (ctx, x, y, zoom, opts = {}) => {
+    const kinds = (opts.kinds || LEGEND).filter(k => KINDS[k]);
+    const size = legendSizeIn(kinds);
+    const ink = opts.ink || RED, text = opts.text || '#1d1f20';
+    const inkScale = opts.inkScale || 1;
+    const weight = Number.isFinite(opts.weight) ? opts.weight : Math.max(0.5, 0.9 * inkScale);
+    const pad = LEGEND_PAD_IN * zoom, rowH = LEGEND_ROW_IN * zoom;
+    const u = 0.22 * zoom;            // a foot of symbol to 0.22" of paper
+    const markX = x + pad + 0.16 * zoom, wordX = x + pad + 0.62 * zoom;
+    ctx.save();
+    ctx.strokeStyle = text;
+    ctx.lineWidth = Math.max(0.4, 0.8 * inkScale);
+    ctx.setLineDash([]);
+    ctx.strokeRect(x, y, size.wIn * zoom, size.hIn * zoom);
+    ctx.fillStyle = text;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.font = `700 ${8 * inkScale}px 'Barlow Condensed', Arial, sans-serif`;
+    ctx.fillText('ELECTRICAL LEGEND', x + pad, y + pad + LEGEND_HEAD_IN * zoom / 2);
+    ctx.font = `600 ${6.5 * inkScale}px 'Barlow Condensed', Arial, sans-serif`;
+    let rowY = y + pad + LEGEND_HEAD_IN * zoom + rowH / 2;
+    kinds.forEach(kind => {
+      // A wall mark stands into the room (+y), so it is lifted to sit on the row.
+      const lift = KINDS[kind].host === 'wall' ? -0.2 * u : 0;
+      drawKind(ctx, kind, markX, rowY + lift, u, 0, { ink, weight });
+      ctx.fillStyle = text;
+      ctx.fillText(KINDS[kind].label, wordX, rowY);
+      rowY += rowH;
+    });
+    drawWire(ctx, { x: markX - 0.16 * zoom, y: rowY + 0.04 * zoom }, { x: markX + 0.16 * zoom, y: rowY + 0.04 * zoom },
+      u, { ink, weight });
+    ctx.fillStyle = text;
+    ctx.fillText('SWITCH/LIGHT WIRE', wordX, rowY);
+    ctx.restore();
+    return size;
+  };
+
   const API = Object.freeze({
-    RED, BLACK,
+    RED, BLACK, drawLegend, legendSizeIn, LEGEND_W_IN,
     outletMark, wallOutlet, floorOutlet, ceilingOutlet, boxedOutlet, drawDevice,
     KINDS, LEGEND, reachFt, drawKind, drawWire, wireChain,
   });

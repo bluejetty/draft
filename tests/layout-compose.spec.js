@@ -846,10 +846,10 @@ test('ELECTRIC PLAN is dealt last when devices are placed, and REMOVE SHEET take
     await waitForCompose(page);
     const dealt = await savedLayout(page);
     expect(dealt.sheets.map(sheet => sheet.title).slice(-3)).toEqual(['BASEMENT PLAN', 'SCHEDULES', 'ELECTRIC PLAN']);
-    // Until the E-POWER symbols have a painter, the sheet carries the main
-    // floor's plan, so it is never blank.
+    // ONE ELECTRIC PLAN A WIRED FLOOR (jb, 6 Dec 2026): the sheet carries the
+    // main floor's ELECTRIC view -- walls, openings, fixtures and the marks.
     const electric = dealt.viewports.filter(v => v.sheet === dealt.sheets.length);
-    expect(electric.map(v => [v.kind, v.levelId, v.view])).toEqual([['plan', 3, 'plan']]);
+    expect(electric.map(v => [v.kind, v.levelId, v.view])).toEqual([['plan', 3, 'e-power']]);
 
     // Take out sheet 10, the section: its viewport goes, the basement moves up
     // to 10, and the numbers stay unbroken.

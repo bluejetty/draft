@@ -50,8 +50,16 @@ if (!window.DraftLayerViews) {
   // was drawn on and on A-DIMS-HAND, no list named that layer, so every one on
   // a floor, basement or foundation sheet was dropped, with HAND DIMS ON in
   // SHOW LAYERS. SITE and ROOF name no views, which is why theirs printed.
+  // THE ELECTRIC PLAN (jb, 6 Dec 2026: "you saw on the electric plan how the
+  // dims and most text and stuff didn't show just the walls and fixtures etc
+  // and the electric stuff"): the walls, doors, windows, stairs and fixtures
+  // of the floor plan, the electric and its alarms -- no auto dims, no room
+  // tags. The drafter's own hand dims, notes and lines on the card still
+  // print, as they do on every view.
+  const ELECTRIC_CONTENTS = Object.freeze(['E-POWER', 'E-SAFETY', 'A-WALL-EXT', 'A-WALL-INT', 'A-DOOR', 'A-GLAZ',
+    'A-STR', 'A-FIXT', 'A-DIMS-HAND', 'A-ANNO-NOTE', 'draft']);
   const FLOOR_LEVEL_VIEWS = Object.freeze([
-    Object.freeze({ id:'e-power', label:'ELECTRIC', contents: Object.freeze(['E-POWER', 'A-WALL-EXT', 'A-WALL-INT', 'A-DIMS-OVR', 'A-DIMS-EXT', 'A-DIMS-FENS', 'A-DIMS-HAND', 'A-ANNO-NOTE', 'draft']) }),
+    Object.freeze({ id:'e-power', label:'ELECTRIC', contents: ELECTRIC_CONTENTS }),
     // A-FIXT JOINS THE WALLS PLAN (1 Oct). Every fixture -- casework too, now
     // that A-CASE folded into it -- is drawn on the floor plan, and a sheet
     // naming this view hid them all while no view listed the layer.
@@ -78,7 +86,7 @@ if (!window.DraftLayerViews) {
     5: FLOOR_LEVEL_VIEWS,
     3: FLOOR_LEVEL_VIEWS,
     1: Object.freeze([
-      Object.freeze({ id:'e-power', label:'ELECTRIC', contents: Object.freeze(['E-POWER', 'A-WALL-EXT', 'A-WALL-INT', 'A-DIMS-OVR', 'A-DIMS-EXT', 'A-DIMS-FENS', 'A-DIMS-HAND', 'A-ANNO-NOTE', 'draft']) }),
+      Object.freeze({ id:'e-power', label:'ELECTRIC', contents: ELECTRIC_CONTENTS }),
       // THE BASEMENT PLAN IS DIMENSIONED TOO (Movie, 12 Oct: dimensions on
       // every plan but the electric one).
       // A-FIXT JOINS IT (jb, 4 Dec 2026: "the kitchen cabinets sink ref.
