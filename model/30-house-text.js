@@ -94,7 +94,7 @@
   // THE WALLS A LINE OF THE TEXT NAMES: an outline row is its own wall;
   // WALL n, WALL A2, OFF A3 and ON 2 4 name others; an inside row is its
   // own name too. Walls on a 2ND FL line are the 2ND FL's.
-  const SECT = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'INSIDE WALLS', 'FREE WALLS'];
+  const SECT = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'INSIDE WALLS', 'FREE WALLS'];
   const wallsNamedBy = (text, lineNos) => {
     const lit = new Set();
     const want = new Set(lineNos);
@@ -268,6 +268,87 @@
     (house.windows || []).forEach(o => put(o, 'window'));
     return missed;
   };
+  // THE TEXT'S FIXTURES, in place of any the build put in: each on the wall
+  // that holds its middle, on the face toward the room -- an outside or
+  // garage wall's inside, an inside wall's FACING side -- as the FIXTURE
+  // tool records one (model/11 addFixture), and a new island's counter and
+  // pony wall unless the text says otherwise.
+  const placeFixtures = (house, legs, inside = new Map(), gLegs = null) => {
+    if (!Array.isArray(house.fixtures)) return [];
+    const levels = house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL];
+    drawing.fixtures = (drawing.fixtures || []).filter(f => !levels.includes(Number(f.levelId)));
+    const ring = legs.map(l => l.from);
+    const missed = [];
+    house.fixtures.forEach(o => {
+      let leg = legs[o.wall - 1];
+      let into = null;
+      if (o.gWall) leg = gLegs && gLegs[o.gWall - 1];
+      if (o.inside) {
+        const w = inside.get(`${o.level}:${o.inside}`);
+        leg = w && w.pts[o.leg] ? { from: w.pts[o.leg - 1], to: w.pts[o.leg] } : null;
+        const fc = window.DraftTurtlePath.parseDirection(o.facing || '');
+        if (fc && fc.kind !== 'turn') into = { x: Math.cos(fc.deg * Math.PI / 180), z: -Math.sin(fc.deg * Math.PI / 180) };
+      }
+      if (!leg) { missed.push(o.line); return; }
+      const len = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
+      const u = { x: (leg.to.x - leg.from.x) / len, z: (leg.to.z - leg.from.z) / len };
+      const p = { x: leg.from.x + u.x * o.atFt, z: leg.from.z + u.z * o.atFt };
+      const host = hostAt(o.level, leg, p, 0);
+      if (!host) { missed.push(o.line); return; }
+      if (!into) {
+        // Into the house off an outside wall; off a garage wall, into the
+        // garage.
+        const n = { x: -u.z, z: u.x };
+        const probe = { x: p.x + n.x * 0.75, z: p.z + n.z * 0.75 };
+        into = o.gWall ? garageInto(gLegs, p, n) : (ringHas(ring, probe) ? n : { x: -n.x, z: -n.z });
+      }
+      const w = host.wall;
+      const wl = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z);
+      const wn = { x: -(w.end.z - w.start.z) / wl, z: (w.end.x - w.start.x) / wl };
+      const side = wn.x * into.x + wn.z * into.z >= 0 ? 1 : -1;
+      const island = o.kind === 'island';
+      const def = window.DraftFixtureGeometry?.ISLAND_DEFAULT_OVERHANG;
+      drawing.fixtures.push({
+        id: newDrawingItemId('fixture'),
+        wallId: w.id,
+        levelId: o.level,
+        view: w.view || 'plan',
+        kind: o.kind,
+        layer: 'A-FIXT',
+        offset: host.offset,
+        width: o.widthFt,
+        depth: o.depthFt,
+        side,
+        ...(island && o.offFt > 0 ? { standoff: o.offFt } : {}),
+        ...(island ? { overhang: { ...(def || {}), ...(o.overhang || {}) }, ...(o.kneeWall === false ? {} : { kneeWall: true }),
+          ...(o.islandSink === 'double' ? { sink: 'double' } : {}) } : {}),
+        ...(o.kind === 'pantryshelf' ? { panelL: true, panelR: true } : {}),
+        ...(o.attach ? { attach: o.attach } : {}),
+        ...(o.uppers === false ? { uppers: false } : {}),
+        ...(o.bowls ? { bowls: o.bowls } : {}),
+        ...(o.sinkSize ? { sinkSize: o.sinkSize } : {}),
+        ...(typeof o.sink === 'boolean' ? { sink: o.sink } : {}),
+        ...(o.kind === 'cornerbase' ? { corner: o.corner === -1 ? -1 : 1 } : {}),
+        ...(o.tapStart ? { tapStart: true } : {}),
+      });
+    });
+    return missed;
+  };
+  const ringHas = (ring, p) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+    }
+    return inside;
+  };
+  // Off a garage wall, the side its own ring is on: the garage walls and the
+  // run home along the house.
+  const garageInto = (gLegs, p, n) => {
+    const pts = gLegs.map(l => l.from).concat([gLegs[gLegs.length - 1].to]);
+    const probe = { x: p.x + n.x * 0.75, z: p.z + n.z * 0.75 };
+    return ringHas(pts, probe) ? n : { x: -n.x, z: -n.z };
+  };
   // GABLE ON the walls the text names, a hip on every other: the ROOF panel's
   // own EDGE row change (model/15), edge by edge over the outline walls.
   const setGables = (house, legs) => {
@@ -387,6 +468,7 @@
     const eaveMiss = setEaves(house, legs);
     const inside = placeInside(house, legs, gLegs);
     const missed = placeOpenings(house, legs, inside.placed, gLegs);
+    const fixMiss = placeFixtures(house, legs, inside.placed, gLegs);
     relayAutoDims(house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL]);
     markDirty();
     paint();
@@ -395,6 +477,7 @@
     if (eaveMiss.length) said.push(`Roof: ${eaveMiss[0]}`);
     if (inside.missed.length) said.push(`No place to stand the inside wall on line ${inside.missed.join(', ')}.`);
     if (missed.length) said.push(`No wall to take the opening on line ${missed.join(', ')}.`);
+    if (fixMiss.length) said.push(`No wall to take the fixture on line ${fixMiss.join(', ')}.`);
     sayOnStrip(said.join(' '));
   };
 

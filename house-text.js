@@ -152,7 +152,7 @@ if (!window.DraftHouseText) {
   };
 
   // ── READING ────────────────────────────────────────────────────────────
-  const SECTIONS = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS'];
+  const SECTIONS = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES'];
   // The HEIGHTS lines: what each word sets and how its number is read.
   const HEIGHT_KEYS = Object.freeze([
     { words: ['MAIN FL WALLS', 'MAIN WALLS', 'MAIN FL WALL', 'MAIN WALL'], key: 'mainWallFt', unit: 'ft' },
@@ -203,6 +203,92 @@ if (!window.DraftHouseText) {
       return { wall: null, inside: nm, leg: leg ? Number(leg) : 1, atFt: at };
     }
     return { wall: Number(m[1]), atFt: at };
+  };
+
+  // ── FIXTURES (jb, 6 Dec 2026: "kitchen cabinets and fixtures too") ───────
+  //
+  // Every piece stands on a named wall, as a door does: its kind, its size
+  // (width along the wall X depth off it, inches), WALL n AT d to its
+  // middle. On an outside or garage wall it faces into the room; on an
+  // inside wall FACING says which side it stands on. The rest are the
+  // piece's own settings, each a word or two after it. The kinds are the
+  // catalogue's (fixture-kinds.js), by the names its FIXTURE menu shows.
+  const FIXTURE_WORDS = Object.freeze({
+    cabinet: 'CABINET', sinkbase: 'SINK CABINET', drawerbase: 'DRAWERS', doorbase: 'DOOR BASE',
+    cornerbase: 'CORNER CABINET', tallcab: 'FULL HT CAB', sink: 'SINK APRON', fridge: 'FRIDGE', fridge30: 'FRIDGE 30',
+    stove: 'STOVE', dish: 'DW', island: 'ISLAND', pantry: 'PANTRY',
+    tub: 'TUB', toilet: 'TOILET', shower: 'SHOWER', stall: 'STALL', vanity: 'VANITY', vanitydrawers: 'VANITY DRAWERS',
+    pedestal: 'PEDESTAL 24', pedestal30: 'PEDESTAL 30',
+    washer: 'WASHER', dryer: 'DRYER', laundrysink: 'SINK LAUNDRY', mopsink: 'SINK MOP',
+    closet: 'CLOSET', fireplace: 'FIREPLACE', pantryshelf: 'PANTRY SHELF', closetshelf: 'CLOSET SHELF',
+    sidepanel: 'SIDE PANEL', rod: 'ROD',
+  });
+  // Other names a drafter may type for the same piece.
+  const FIXTURE_ALSO = Object.freeze({ DISHWASHER: 'dish', 'CORNER BASE': 'cornerbase', RANGE: 'stove', BATHTUB: 'tub', WC: 'toilet', 'LAUNDRY SINK': 'laundrysink' });
+  const FIXTURE_LIST = [...Object.entries(FIXTURE_WORDS).map(([k, w]) => [w, k]), ...Object.entries(FIXTURE_ALSO)]
+    .sort((a, b) => b[0].length - a[0].length);
+  const SINK_SIZES = [18, 24, 30, 33];
+  // A NEW ISLAND'S COUNTER (fixture-geometry.js ISLAND_DEFAULT_OVERHANG, jb
+  // 1 Dec 2026): what BUILD FROM TEXT gives an island whose OVERHANG leaves
+  // a side out, so only a side that differs is written.
+  const ISLAND_OVERHANG = Object.freeze({ front: 13.5 / 12, back: 1 / 12, left: 1 / 12, right: 1 / 12 });
+  const BOWLS = ['SINGLE', 'DOUBLE', 'RIGHT', 'LEFT'];
+  // The settings after a piece's place: [pattern, what it sets, the kinds it
+  // is for (null: any)].
+  const FIXTURE_OPTS = [
+    [/^FACING\s+([NSEW]{1,3})\b/i, (f, m) => { f.facing = m[1].toUpperCase(); }, null],
+    [/^ATTACH\s+(LEFT|RIGHT)\b/i, (f, m) => { f.attach = m[1].toLowerCase(); }, null],
+    [/^OFF\s+(\S+(?:\s+\d+\/\d+"?)?)/i, (f, m) => { f.offFt = feetOf(m[1]); if (!(f.offFt >= 0)) return `cannot read OFF "${m[1]}"`; return null; }, ['island']],
+    [/^NO\s+UPPERS\b/i, f => { f.uppers = false; }, null],
+    [/^BOWLS\s+(SINGLE|DOUBLE|RIGHT|LEFT)\b/i, (f, m) => { f.bowls = m[1].toLowerCase(); }, ['sinkbase', 'sink']],
+    [/^SINK\s+(\d+)"?(?=\s|$)/i, (f, m) => { f.sinkSize = Number(m[1]); return SINK_SIZES.includes(f.sinkSize) ? null : `a SINK is ${SINK_SIZES.join('", ').replace(/, (\d+)$/, ' or $1')}"`; }, ['sinkbase']],
+    [/^NO\s+SINK\b/i, f => { f.sink = false; }, ['vanity', 'vanitydrawers']],
+    [/^WITH\s+SINK\b/i, f => { f.sink = true; }, ['vanity', 'vanitydrawers']],
+    [/^DOUBLE\s+SINK\b/i, f => { f.islandSink = 'double'; }, ['island']],
+    [/^NO\s+PONY\s+WALL\b/i, f => { f.kneeWall = false; }, ['island']],
+    [/^PONY\s+WALL\b/i, f => { f.kneeWall = true; }, ['island']],
+    [/^CORNER\s+AT\s+(START|END)\b/i, (f, m) => { f.corner = /START/i.test(m[1]) ? -1 : 1; }, ['cornerbase']],
+    [/^TAP\s+AT\s+(START|END)\b/i, (f, m) => { f.tapStart = /START/i.test(m[1]); }, ['tub']],
+    [/^OVERHANG((?:\s+(?:FRONT|BACK|LEFT|RIGHT)\s+\d+(?:\.\d+)?(?:\s+\d+\/\d+)?"?)+)/i, (f, m) => {
+      f.overhang = {};
+      const re = /(FRONT|BACK|LEFT|RIGHT)\s+(\d+(?:\.\d+)?(?:\s+\d+\/\d+)?"?)/gi;
+      let k;
+      while ((k = re.exec(m[1]))) {
+        const v = inchesOf(k[2]);
+        if (v == null || v < 0) return `cannot read the overhang "${k[2]}"`;
+        f.overhang[k[1].toLowerCase()] = v / 12;
+      }
+      return null;
+    }, ['island']],
+  ];
+  const OPT_START = /\s+(?=(?:FACING|ATTACH|OFF|NO|BOWLS|SINK|WITH|DOUBLE|PONY|CORNER|TAP|OVERHANG)\b)/i;
+  const parseFixture = (rest, say) => {
+    const up = rest.toUpperCase();
+    const hit = FIXTURE_LIST.find(([w]) => up === w || up.startsWith(`${w} `));
+    if (!hit) { say(`not a fixture this text knows -- one of ${Object.values(FIXTURE_WORDS).join(', ')}`); return null; }
+    const kind = hit[1];
+    let body = rest.slice(hit[0].length).trim();
+    const sm = body.match(/^(.+?\s*[xX×]\s*\S+(?:\s+\d+\/\d+"?)?)\s+(?=WALL\b)/i);
+    const size = sm ? sizeOf(sm[1]) : null;
+    if (!size) { say(`after the kind comes its size, width X depth, like ${hit[0]} 36" X 24"`); return null; }
+    body = body.slice(sm[0].length);
+    const cut = body.search(OPT_START);
+    const place = cut >= 0 ? body.slice(0, cut) : body;
+    let opts = cut >= 0 ? body.slice(cut).trim() : '';
+    const at = placeOf(place, say);
+    if (!at) return null;
+    const f = { kind, widthFt: size.w / 12, depthFt: size.h / 12, wall: at.wall, atFt: at.atFt,
+      ...(at.inside ? { inside: at.inside, leg: at.leg } : {}), ...(at.gWall ? { gWall: at.gWall } : {}) };
+    while (opts) {
+      const o = FIXTURE_OPTS.find(([re]) => re.test(opts));
+      if (!o) { say(`cannot read "${opts}" -- after the place come FACING, ATTACH, NO UPPERS, BOWLS, SINK, CORNER AT, TAP AT, OFF, OVERHANG, PONY WALL`); return null; }
+      const m = opts.match(o[0]);
+      if (o[2] && !o[2].includes(kind)) { say(`${m[0].trim().split(/\s+/).slice(0, 2).join(' ')} is not for a ${FIXTURE_WORDS[kind]}`); return null; }
+      const why = o[1](f, m);
+      if (why) { say(why); return null; }
+      opts = opts.slice(m[0].length).trim();
+    }
+    return f;
   };
 
   // ── THE GARAGE (jb, 6 Dec 2026: "need garage for sure") ─────────────────
@@ -292,7 +378,7 @@ if (!window.DraftHouseText) {
     const errors = [];
     const house = {
       name: null, type: null, garage: 'none', front: 'E', outline: [], heights: {}, roof: {},
-      doors: null, windows: null, inside: null, garageOutline: null,
+      doors: null, windows: null, inside: null, garageOutline: null, fixtures: null,
     };
     let section = null;
     let sawHead = false;
@@ -312,6 +398,7 @@ if (!window.DraftHouseText) {
         if (INSIDE_SECTIONS.includes(up)) house.inside = house.inside || [];
         if (up === 'DOORS') house.doors = house.doors || [];
         if (up === 'WINDOWS') house.windows = house.windows || [];
+        if (up === 'FIXTURES') house.fixtures = house.fixtures || [];
         if (up === 'GARAGE OUTLINE') { house.garageOutline = house.garageOutline || { onWall: null, atFt: null, legs: [], line: n }; }
         return;
       }
@@ -489,6 +576,15 @@ if (!window.DraftHouseText) {
         house.inside.push({ name, level, wallType, from, atFt: at, legs, line: n });
         return;
       }
+      if (section === 'FIXTURES') {
+        let rest = line;
+        let level = MAIN_FL;
+        const floor = rest.match(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/i);
+        if (floor) { level = /^2/.test(floor[1]) ? UPPER_FL : MAIN_FL; rest = rest.slice(floor[0].length); }
+        const f = parseFixture(rest, say);
+        if (f) house.fixtures.push({ ...f, level, line: n });
+        return;
+      }
       if (section === 'DOORS' || section === 'WINDOWS') {
         let rest = line;
         let level = MAIN_FL;
@@ -631,6 +727,30 @@ if (!window.DraftHouseText) {
     });
     fits(house.doors, 'door');
     fits(house.windows, 'window');
+    // EVERY FIXTURE ON A WALL THAT IS THERE, its middle on it, and on an
+    // inside wall the side it stands on said.
+    (house.fixtures || []).forEach(f => {
+      if (f.level === UPPER_FL && house.type === 'bungalow') { errors.push({ line: f.line, text: '', why: 'a BUNGALOW has no 2ND FL' }); return; }
+      let len, name;
+      if (f.gWall) {
+        if (!go || f.gWall > go.legs.length) { errors.push({ line: f.line, text: '', why: `there is no wall G${f.gWall}` }); return; }
+        len = go.legs[f.gWall - 1].ft; name = `G${f.gWall}`;
+      } else if (f.inside) {
+        const w = insideBy.get(`${f.level}:${f.inside}`);
+        if (!w) { errors.push({ line: f.line, text: '', why: `there is no inside wall ${f.inside} on that floor` }); return; }
+        len = legLenOf(w, f.leg); name = `${f.inside}${f.leg > 1 ? `.${f.leg}` : ''}`;
+        if (len == null) { errors.push({ line: f.line, text: '', why: `${f.inside} has no leg ${f.leg} -- it has ${w.legs.length}` }); return; }
+        if (!f.facing) { errors.push({ line: f.line, text: '', why: `say which side of ${name} it stands on, like FACING E` }); return; }
+        const d = unitOf(T().parseDirection(w.legs[f.leg - 1].dir).deg);
+        const fc = T().parseDirection(f.facing);
+        const u = fc && fc.kind !== 'turn' ? unitOf(fc.deg) : null;
+        if (!u || Math.abs(cross2(d, u)) < 0.5) { errors.push({ line: f.line, text: '', why: `${name} runs ${w.legs[f.leg - 1].dir} -- FACING must be across it, to one side` }); return; }
+      } else {
+        if (f.wall < 1 || f.wall > walls) { errors.push({ line: f.line, text: '', why: `there is no wall ${f.wall} -- the outline has ${walls}` }); return; }
+        len = house.outline[f.wall - 1].ft; name = String(f.wall);
+      }
+      if (f.atFt > len + 1e-6) errors.push({ line: f.line, text: '', why: `its middle is past the end of wall ${name}, which is ${ftIn(len)} long (AT is to the middle of the piece)` });
+    });
     // AND NO TWO ON TOP OF EACH OTHER.
     const all = [...(house.doors || []), ...(house.windows || [])];
     all.forEach((a, i) => all.slice(i + 1).forEach(b => {
@@ -1037,10 +1157,39 @@ if (!window.DraftHouseText) {
     doorsOrdered.forEach(d => out.push(`${floorWord(d)}${kindWord(d.kind)}  ${inch(d.widthFt * 12)} X ${inch(d.heightFt * 12)}  WALL ${wallRef(d)}  AT ${ftIn(d.atFt)}`));
     out.push('', 'WINDOWS  (width X height, SILL is floor to bottom of window)');
     winsOrdered.forEach(w => out.push(`${floorWord(w)}${inch(w.widthFt * 12)} X ${inch(w.heightFt * 12)}  WALL ${wallRef(w)}  AT ${ftIn(w.atFt)}  SILL ${ftIn(w.sillFt)}${w.casement && w.casement !== 'single' ? `  ${w.casement.toUpperCase()}` : ''}`));
+    if (Array.isArray(house.fixtures) && house.fixtures.length) {
+      out.push('', 'FIXTURES  (width X depth; AT is from the wall\'s start corner to the middle of the piece; FACING is the side of an inside wall it stands on)');
+      house.fixtures.slice().sort((a, b) => a.level - b.level || order(a) - order(b) || a.atFt - b.atFt).forEach(f => {
+        out.push(`${floorWord(f)}${pad(FIXTURE_WORDS[f.kind], 15)}${inch(f.widthFt * 12)} X ${inch(f.depthFt * 12)}  WALL ${wallRef(f)}  AT ${ftIn(f.atFt)}${fixtureOptsText(f)}`);
+      });
+    }
     if (Array.isArray(house.notWritten) && house.notWritten.length) {
       out.push('', `(NOT IN THIS TEXT YET: ${house.notWritten.join(', ')})`);
     }
     return out.join('\n') + '\n';
+  };
+
+  // A piece's settings, in the order the reader takes them.
+  const fixtureOptsText = f => {
+    const o = [];
+    if (f.facing) o.push(`FACING ${f.facing}`);
+    if (f.attach) o.push(`ATTACH ${f.attach.toUpperCase()}`);
+    if (f.offFt != null) o.push(`OFF ${ftIn(f.offFt)}`);
+    if (f.uppers === false) o.push('NO UPPERS');
+    if (f.bowls) o.push(`BOWLS ${f.bowls.toUpperCase()}`);
+    if (f.sinkSize) o.push(`SINK ${f.sinkSize}"`);
+    if (f.sink === false) o.push('NO SINK');
+    if (f.sink === true) o.push('WITH SINK');
+    if (f.islandSink === 'double') o.push('DOUBLE SINK');
+    if (f.kneeWall === false) o.push('NO PONY WALL');
+    if (f.corner === -1) o.push('CORNER AT START');
+    if (f.corner === 1) o.push('CORNER AT END');
+    if (f.tapStart === true) o.push('TAP AT START');
+    if (f.overhang) {
+      const sides = ['front', 'back', 'left', 'right'].filter(k => f.overhang[k] != null);
+      if (sides.length) o.push(`OVERHANG ${sides.map(k => `${k.toUpperCase()} ${inch(f.overhang[k] * 12)}`).join(' ')}`);
+    }
+    return o.length ? `  ${o.join('  ')}` : '';
   };
 
   // ── A DRAWING, READ AS A HOUSE ─────────────────────────────────────────
@@ -1458,6 +1607,61 @@ if (!window.DraftHouseText) {
           ...placeKeys });
       }
     });
+    // ── FIXTURES ────────────────────────────────────────────────────────
+    // Each by the middle of what it takes up along its wall -- an alcove
+    // tub's offset is its gap, so its drawn span is asked for -- and, on an
+    // inside wall, the side it stands on.
+    const FG = window.DraftFixtureGeometry;
+    let fixturesLeft = 0;
+    const allWalls = drawing?.walls || [];
+    house.fixtures = [];
+    (drawing?.fixtures || []).forEach(f => {
+      const level = Number(f.levelId);
+      const kind = FIXTURE_WORDS[f.kind] ? f.kind : null;
+      const host = f.wallId != null ? wallsById.get(String(f.wallId)) : (f.host ? { ...f.host, levelId: level } : null);
+      if (!kind || !host || !host.start || !host.end || (level !== MAIN_FL && level !== UPPER_FL)
+        || (level === UPPER_FL && house.type !== 'twoStorey')) { fixturesLeft += 1; return; }
+      const run = wallRuns(host);
+      let along = Number(f.offset);
+      let width = Number(f.width);
+      if (kind === 'tub' && f.endWallId) {
+        const geo = FG && FG.fixtureGeometry ? FG.fixtureGeometry(allWalls, f, host) : null;
+        if (!geo) { fixturesLeft += 1; return; }
+        along = (geo.alongStart + geo.alongEnd) / 2;
+        width = geo.alongEnd - geo.alongStart;
+      }
+      const mid = { x: host.start.x + run.dx * along, z: host.start.z + run.dz * along };
+      const onG = gLegs && garageWall(host) ? onOutline(gLegs, mid) : null;
+      const out = onG ? null : onOutline(legs, mid);
+      const ins = out || onG ? null : onInside(level, mid);
+      if (!out && !ins && !onG) { fixturesLeft += 1; return; }
+      const rec = { level, kind, widthFt: width, depthFt: Number(f.depth), wall: out ? out.wall : null,
+        atFt: onG ? onG.atFt : out ? out.atFt : ins.atFt,
+        ...(ins ? { inside: ins.inside, leg: ins.leg } : {}), ...(onG ? { gWall: onG.wall } : {}) };
+      if (ins) {
+        const side = f.side === -1 ? -1 : 1;
+        rec.facing = dirWord(-run.dz * side, run.dx * side);
+      }
+      if (f.attach === 'left' || f.attach === 'right') rec.attach = f.attach;
+      if (kind === 'island' && Number(f.standoff) > 0) rec.offFt = Number(f.standoff);
+      if (f.uppers === false) rec.uppers = false;
+      if ((kind === 'sinkbase' || kind === 'sink') && f.bowls) rec.bowls = f.bowls;
+      if (kind === 'sinkbase' && f.sinkSize) rec.sinkSize = Number(f.sinkSize);
+      if ((kind === 'vanity' || kind === 'vanitydrawers') && typeof f.sink === 'boolean') rec.sink = f.sink;
+      if (kind === 'island') {
+        if (f.sink === 'double') rec.islandSink = 'double';
+        if (f.kneeWall !== true) rec.kneeWall = false;
+        if (f.overhang && typeof f.overhang === 'object') {
+          const own = Object.fromEntries(['front', 'back', 'left', 'right']
+            .filter(k => Number.isFinite(Number(f.overhang[k])) && Math.abs(Number(f.overhang[k]) - ISLAND_OVERHANG[k]) > 1 / 192)
+            .map(k => [k, Number(f.overhang[k])]));
+          if (Object.keys(own).length) rec.overhang = own;
+        }
+      }
+      if (kind === 'cornerbase') rec.corner = f.corner === -1 ? -1 : 1;
+      if (kind === 'tub' && f.tapStart === true) rec.tapStart = true;
+      house.fixtures.push(rec);
+    });
     // ── WHAT THIS VERSION LEAVES OUT, SAID ──────────────────────────────
     const count = (n, one, many) => (n ? `${n} ${n === 1 ? one : many}` : null);
     const inside = insideLeft;
@@ -1468,7 +1672,7 @@ if (!window.DraftHouseText) {
       count(skipped, 'door or window on a wall not in the text', 'doors and windows on walls not in the text'),
       count(house.roof.ownPitchPieces || 0, 'roof piece with its own pitch', 'roof pieces with their own pitch'),
       count((drawing?.stairs || []).length, 'stair', 'stairs'),
-      count((drawing?.fixtures || []).length, 'fixture', 'fixtures'),
+      count(fixturesLeft, 'fixture on a wall not in the text', 'fixtures on walls not in the text'),
       count((drawing?.roomTags || []).length, 'room tag', 'room tags'),
       count((drawing?.beams || []).length, 'beam', 'beams'),
       count((drawing?.columns || []).length, 'column', 'columns'),
@@ -1542,7 +1746,7 @@ if (!window.DraftHouseText) {
     HEAD, MAIN_FL, UPPER_FL, BUILDS, TYPES,
     parse, write, fromDrawing, projectKeep, turtleRows, walkOutline, spin, turnOf, frontOfTurn, turnOfFront, FRONTS,
     onOutline, legOfWall, roofEdgeOver, legsOfRing, clockwiseFromFrontRight, cleanRing, houseOutlineOf, houseRoofsOf,
-    garageOutlineOf, garageFromRing, garageRing, GARAGES,
+    garageOutlineOf, garageFromRing, garageRing, GARAGES, FIXTURE_WORDS,
     feetOf, inchesOf, sizeOf, turtleDist, insideLines, insideRunsOf, thickOf, INSIDE_TYPE,
   });
   window.DraftHouseText = api;

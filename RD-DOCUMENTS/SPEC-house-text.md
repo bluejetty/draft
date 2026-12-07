@@ -32,6 +32,7 @@ stay.
 | 6 | `FREE WALLS` | B walls: each starts off a wall named above |
 | 7 | `DOORS` | EXT / INT / OVERHEAD, size, wall, distance |
 | 8 | `WINDOWS` | size, wall, distance, sill, SINGLE / DOUBLE / TRIPLE |
+| 9 | `FIXTURES` | kitchen, bath and laundry pieces, each on a named wall |
 
 The same style holds everywhere:
 
@@ -107,6 +108,54 @@ EXT        32" X 80"  WALL G1  AT 12'-0"
 An OVERHEAD door goes only on a garage wall. With a DOORS or WINDOWS
 section, the autohouse's own garage doors come off and the text's go on.
 
+## FIXTURES
+
+Each piece stands on a wall, the same way a door does: its kind, its size
+(width along the wall X depth off it, in inches), then `WALL n AT d` to its
+middle. On an outside or garage wall it faces into the room. On an inside
+wall, `FACING` says which side of the wall it stands on.
+
+```
+FIXTURES
+SINK CABINET    36" X 24"  WALL 3  AT 6'-0"  BOWLS DOUBLE
+DW              24" X 24"  WALL 3  AT 8'-6"
+FRIDGE          36" X 30"  WALL 3  AT 18'-0"  NO UPPERS
+ISLAND          72" X 24"  WALL 3  AT 8'-0"  OFF 3'-6"
+TOILET          36" X 28"  WALL A1  AT 4'-0"  FACING N
+2ND FL  VANITY  60" X 22"  WALL A1  AT 8'-0"  FACING S
+```
+
+The kinds are the FIXTURE menu's: CABINET, SINK CABINET, DRAWERS, DOOR BASE,
+CORNER CABINET, FULL HT CAB, SINK APRON, FRIDGE, FRIDGE 30, STOVE, DW, ISLAND,
+PANTRY, TUB, TOILET, SHOWER, STALL, VANITY, VANITY DRAWERS, PEDESTAL 24,
+PEDESTAL 30, WASHER, DRYER, SINK LAUNDRY, SINK MOP, CLOSET, FIREPLACE,
+PANTRY SHELF, CLOSET SHELF, SIDE PANEL, ROD. DISHWASHER, RANGE, BATHTUB and
+WC also read.
+
+The settings that can follow the place:
+
+| Setting | For | What it does |
+|---|---|---|
+| `FACING E` | any piece on an inside wall | the side of the wall it stands on |
+| `ATTACH LEFT` / `RIGHT` | most pieces | stands on its side against the wall |
+| `NO UPPERS` | kitchen pieces | no upper cabinets over it |
+| `BOWLS SINGLE/DOUBLE/RIGHT/LEFT` | SINK CABINET, SINK APRON | the bowls |
+| `SINK 30"` | SINK CABINET | the sink size (18, 24, 30 or 33) |
+| `NO SINK` / `WITH SINK` | VANITY, VANITY DRAWERS | the vanity's sink |
+| `CORNER AT START` / `END` | CORNER CABINET | which end stands in the corner |
+| `TAP AT START` | TUB | the tap at the near end |
+| `OFF 3'-6"` | ISLAND | from the wall's face to the island |
+| `OVERHANG FRONT 12" BACK 1" ...` | ISLAND | counter overhang per side (left out: the new-island counter) |
+| `NO PONY WALL`, `DOUBLE SINK` | ISLAND | the island's pony wall and sink |
+
+The app's own placement rules still apply after a build. A toilet's box
+grows to 36" where there is room, and a piece pressed into a corner stands
+1/2" off the other wall. So HOUSE TO TEXT may write a toilet wider, or a
+cabinet 1/2" along, from the text it was built from.
+
+Not written yet: a shelf's own shelf heights and rods, and a fixture on the
+basement.
+
 ## Mistakes
 
 The whole text is checked before anything is built. If there is any mistake,
@@ -116,7 +165,7 @@ number. The walls a mistake names light red on the plan.
 ## What comes next (one section at a time, one PR each)
 
 1. GARAGE (this section).
-2. Fixtures: kitchen cabinets, island, bathroom fixtures along named walls.
+2. FIXTURES: kitchen cabinets, island, bath and laundry pieces (built).
 3. Decks outside, with railings and stairs.
 4. A 2nd floor with its own outline (cantilevers, over the garage).
 5. House stairs, then room tags.

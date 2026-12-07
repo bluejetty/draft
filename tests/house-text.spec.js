@@ -396,3 +396,54 @@ test('a garage mistake builds nothing: one that never comes back to the house is
   await expect(errors(page)).toContainText('LINE 25: the garage does not end back on a house wall');
   expect(await page.evaluate(() => (drawing.walls || []).length)).toBe(0);
 });
+
+// FIXTURES (jb, 6 Dec 2026: "kitchen cabinets and fixtures too"): each on
+// a named wall, AT to its middle; an inside wall's by the side it FACES.
+const FITTED = BUNGALOW.replace('NAME     SMITH BUNGALOW', 'NAME     GREEN KITCHEN').replace('\nDOORS', `
+INSIDE WALLS
+A1  WALL 1  AT 16'-0"  W 12'-0"
+
+DOORS`) + `
+FIXTURES
+SINK CABINET    36" X 24"  WALL 3  AT 6'-0"  BOWLS DOUBLE
+FRIDGE          36" X 30"  WALL 3  AT 18'-0"  NO UPPERS
+ISLAND          72" X 24"  WALL 3  AT 8'-0"  OFF 3'-6"
+TOILET          36" X 28"  WALL A1  AT 4'-0"  FACING N
+VANITY          36" X 24"  WALL A1  AT 8'-0"  FACING S  NO SINK
+`;
+
+test('FIXTURES from text: on the outside wall facing in, on an inside wall the side it FACES, the island off its wall, and HOUSE TO TEXT writes them back', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, FITTED);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: GREEN KITCHEN built', { timeout: 10000 });
+  await expect(errors(page)).toBeHidden();
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  const fx = d.fixtures.filter(f => Number(f.levelId) === 3);
+  expect(fx.map(f => f.kind).sort()).toEqual(['fridge', 'island', 'sinkbase', 'toilet', 'vanity']);
+  // WHERE EACH STANDS: its middle on its wall, and the side it is on.
+  const where = f => {
+    const w = d.walls.find(x => x.id === f.wallId);
+    const dx = w.end.x - w.start.x, dz = w.end.z - w.start.z, l = Math.hypot(dx, dz);
+    const n = { x: -dz / l * f.side, z: dx / l * f.side };
+    return [round(w.start.x + dx / l * f.offset), round(w.start.z + dz / l * f.offset), Math.round(n.x) + 0, Math.round(n.z) + 0];
+  };
+  const by = k => fx.find(f => f.kind === k);
+  // Wall 3 runs N up the back, x = -28, from z = 40: 6 ft along is z = 34,
+  // and the piece faces E, into the house.
+  expect(where(by('sinkbase'))).toEqual([-28, 34, 1, 0]);
+  expect(by('sinkbase').bowls).toBe('double');
+  expect(by('fridge').uppers).toBe(false);
+  expect(where(by('island')).slice(2)).toEqual([1, 0]);
+  expect(by('island').standoff).toBe(3.5);
+  // A1 runs W off the front at z = 16: the toilet on its N face, the vanity
+  // on its S.
+  expect(where(by('toilet')).slice(2)).toEqual([0, -1]);
+  expect(where(by('vanity')).slice(2)).toEqual([0, 1]);
+  expect(by('vanity').sink).toBe(false);
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  for (const line of ['SINK CABINET   36" X 24"  WALL 3  AT 6\'-0"  BOWLS DOUBLE', 'FRIDGE         36" X 30"  WALL 3  AT 18\'-0"  NO UPPERS',
+    'ISLAND         72" X 24"  WALL 3  AT 8\'-0"  OFF 3\'-6"', 'TOILET         36" X 28"  WALL A1  AT 4\'-0"  FACING N',
+    'VANITY         36" X 24"  WALL A1  AT 8\'-0"  FACING S  NO SINK']) {
+    expect(back, line).toContain(line);
+  }
+});
