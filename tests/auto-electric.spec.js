@@ -131,6 +131,13 @@ test('AUTO ELECTRIC lists the untagged rooms, then lays the house by jb\'s rules
   // outlets either side of the sink and at the fridge.
   const kLights = of('light').filter(d => inBox(d.at, 14, 0, 30, 24));
   expect(kLights).toHaveLength(2);
+  // ... out past the counter's front in the walking part of the kitchen, on
+  // the range's and the sink's centrelines (jb, 7 Dec 2026), and no
+  // undercabinet lights.
+  kLights.forEach(l => expect(l.at.z).toBeGreaterThan(3.4));
+  kLights.forEach(l => expect(l.at.z).toBeLessThan(4.4));
+  expect(kLights.map(l => Math.round(l.at.x)).sort()).toEqual([18, 24]);
+  expect(of('undercab')).toEqual([]);
   // ... and, the room being kitchen and living both, recessed lights over the
   // rest of it, none on top of those two.
   const pots = of('pot').filter(d => inBox(d.at, 14, 0, 30, 24));
@@ -337,4 +344,18 @@ test('a toilet beside a tub: the fan on the toilet\'s centreline, out level with
   expect(fans).toHaveLength(1);
   expect(fans[0].at.z).toBeCloseTo(20, 0);
   expect(Math.abs(fans[0].at.x - 2.5)).toBeLessThan(0.35);
+});
+
+// jb, 7 Dec 2026: "the wire should attach to the $switch on the outside line,
+// (the one that doesn't touch the wall" -- "the bottom of the $ that isn't
+// touching the wall".
+test('a switch\'s wire leaves the $ at its end away from the wall', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(() => {
+    const ES = DraftElectricSymbols;
+    return { wall: ES.wireStart({ pt: { x: 2, z: 5 }, n: { x: 0, z: -1 } }), free: ES.wireStart({ pt: { x: 1, z: 1 }, n: null }) };
+  });
+  expect(r.wall.x).toBeCloseTo(2, 5);
+  expect(r.wall.z).toBeCloseTo(5 - 0.42, 5);
+  expect(r.free).toEqual({ x: 1, z: 1 });
 });

@@ -1995,7 +1995,7 @@ if (!window.DraftLayoutPlan) {
         if (!bySwitch.has(sid)) bySwitch.set(sid, []);
         bySwitch.get(sid).push(at.pt);
       }));
-      bySwitch.forEach((lights, sid) => ES.wireChain(placed.get(sid).at.pt, lights).forEach(([a, b], i) => {
+      bySwitch.forEach((lights, sid) => ES.wireChain(ES.wireStart ? ES.wireStart(placed.get(sid).at) : placed.get(sid).at.pt, lights).forEach(([a, b], i) => {
         ES.drawWire(ctx, toS(a), toS(b), u, { bow: i % 2 ? -1 : 1, ink, weight });
       }));
     }
