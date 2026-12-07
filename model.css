@@ -1797,6 +1797,12 @@
     color: var(--ink-secondary); }
   .promote-card p.save-as-toll[data-kind="error"] { color: var(--ink-warn); }
   .promote-card p.save-as-toll:empty { display:none; }
+  /* THE ROOM CORNER CARD'S ALT TIP AND OPT-OUT BOX, small under the answers. */
+  .promote-card p.room-corner-alt { margin:12px 0 6px; font-size:12px;
+    color: var(--ink-secondary); }
+  .promote-card .room-corner-skip { display:flex; gap:6px; align-items:center;
+    font-family: var(--font-ui); font-size:11px; color: var(--ink-secondary);
+    cursor:pointer; }
   /* THE LEASE NOTE UNDER THE THREE ANSWERS. Dressed as #lease is -- same
      size, same letter-spacing, same uppercase, same accent press -- because
      it is the same sentence, and a drafter who reads both should recognise
