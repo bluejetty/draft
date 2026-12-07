@@ -258,7 +258,10 @@ D2  RAILING ON D2.2  FROM 0'-0"  TO 4'-0"  GLASS  HEIGHT 36"
 
 | Line | What it sets |
 |---|---|
-| `DROP 3"` | the deck top below the floor inside (2" unless it says) |
+| `DROP 3"` | the deck top below the floor inside (2" unless it says; up to 24") |
+| `TOP VINYL GREY` | its walking surface: WOOD, COMPOSITE or VINYL, then a colour from that material's list (deck-finishes.js) |
+| `SIDES PAINTED GREY` | its rim and skirt: WOOD, COMPOSITE or PAINTED, then a colour |
+| `POST ON D1.1 AT d` | a post standing on the deck, `AT` from that edge's start corner, 3" in from the edge; it rises to the storey over it, with an AUTO footing under it (a front step's decorative post) |
 | `SKIRT` | the deck skirt on |
 | `STAIR ON D1.2 AT d` | a deck stair off that edge, square out from the deck; `AT` from the edge's start corner to the middle of the stair |
 | `WIDTH 48"` | the stair's width (42" unless it says) |
@@ -276,7 +279,10 @@ HOUSE TO TEXT writes `RAILING ON OPEN EDGES` when the railings are just
 that: one kind, covering every open edge except at the stairs. Otherwise it
 writes each edge, or `FROM .. TO ..` for part of one.
 
-Not written yet: deck posts and beams, a deck that does not touch the
+A concrete front step is a deck dropped near grade, `TOP VINYL GREY` and
+`SIDES PAINTED GREY` with a `SKIRT`, its stair the step down.
+
+Not written yet: the framing posts and beams under a deck, a deck that does not touch the
 house, and a railing that is not on a deck edge (a stairwell guard).
 
 ## STAIRS

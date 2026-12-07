@@ -414,6 +414,17 @@ check('a line about a deck not placed, and an edge of another deck', ({ H }) => 
   '34: there is no deck D2 -- place it first, D2 ON WALL n AT d ... | 35: D2.1 is not an edge of D1']);
 check('a deck on the 2ND FL of a bungalow', ({ H }) => [errs(H, DECKED.replace('D1  ON WALL', '2ND FL  D1  ON WALL')), '30: a BUNGALOW has no 2ND FL']);
 check('FROM .. TO .. names one edge', ({ H }) => [errs(H, DECKED.replace('RAILING ON OPEN EDGES', 'RAILING ON D1.1 D1.2 FROM 0 TO 4\'-0"')), '33: FROM .. TO .. is along one edge -- name one']);
+// A FRONT STEP (jb, 7 Dec 2026): a deck dropped near grade, grey like
+// concrete, with a post standing on it.
+const STEPPED = DECKED.replace('D1  DROP 3"', 'D1  DROP 24"\nD1  TOP VINYL GREY\nD1  SIDES PAINTED GREY\nD1  POST ON D1.1  AT 2\'-0"');
+check('a deck\'s TOP, SIDES and POST, and a DROP down to 24"', ({ H }) => {
+  const d = H.parse(STEPPED).house.decks[0];
+  return [`${d.dropIn} ${d.top.id}/${d.top.colour} ${d.sides.id}/${d.sides.colour} ${d.posts.map(o => `${o.edge}@${o.atFt}`)}`, '24 vinyl/GREY painted/GREY 1@2'];
+});
+check('they read back the same', ({ H }) => [H.write(H.parse(STEPPED).house).split('\n').filter(l => /^D1 {2}(DROP|TOP|SIDES|POST)/.test(l)).join(' | '),
+  'D1  DROP 24" | D1  TOP VINYL GREY | D1  SIDES PAINTED GREY | D1  POST ON D1.1  AT 2\'-0"']);
+check('a DROP past 24", a TOP it has not got, a post off its edge', ({ H }) => [errs(H, STEPPED.replace('DROP 24"', 'DROP 30"').replace('TOP VINYL', 'TOP STONE').replace('AT 2\'-0"', 'AT 13\'-0"')),
+  '31: a deck drops from 0" to 24" below the floor, like DROP 2" | 32: TOP is WOOD, COMPOSITE, VINYL, then a colour, like TOP VINYL GREY | 34: that post is off D1.1, which is 12\'-0" long']);
 // A DRAWING'S DECK: a floor out past the walls, its stair and railings.
 const deckDrawing = (rails) => {
   const d = fixtureDrawing();
@@ -689,6 +700,9 @@ const MUTATIONS = [
   ['a LOW ROOF is always a hip', s => s.replace("low.kind = w[1].toLowerCase();", "low.kind = 'hip';")],
   ['a LOW ROOF\'s walls\' height is dropped', s => s.replace('low.wallFt = v; rest', 'rest')],
   ['a LOW ROOF needs no 2ND FL OUTLINE', s => s.replace("if (!house.upper) errors.push({ line: o.line, text: '', why: 'a LOW ROOF", "if (false) errors.push({ line: o.line, text: '', why: 'a LOW ROOF")],
+  ['a deck post is never kept', s => s.replace("else if (s.kind === 'post') d.posts.push({ ...s.post, line: s.line });", '')],
+  ['a deck\'s TOP is never written', s => s.replace("if (d.top) out.push(`${nm}TOP ", "if (false) out.push(`${nm}TOP ")],
+  ['a deck still drops only 12"', s => s.replace('if (!(v >= 0 && v <= 24)) { say(\'a deck drops', 'if (!(v >= 0 && v <= 12)) { say(\'a deck drops')],
   ['a LOW ROOF is never written', s => s.replace("(r.lowRoofs || []).forEach(o => out.push(`LOW ROOF", "[].forEach(o => out.push(`LOW ROOF")],
 ];
 

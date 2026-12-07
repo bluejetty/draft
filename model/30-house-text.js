@@ -375,6 +375,18 @@
       floor.deck = true;
       if (d.dropIn != null) floor.deckDropIn = d.dropIn;
       if (d.skirt) floor.deckSkirt = true;
+      // ITS FINISHES, the deck panel's own patches (deck-finishes.js); a
+      // colour the material does not offer is its first.
+      const DF = window.DraftDeckFinishes;
+      const colourOf = (list, f) => {
+        const m = (list || []).find(t => t.id === f.id);
+        const c = m && f.colour ? m.colours.find(([nm]) => nm === f.colour) : null;
+        return c ? c[1] : null;
+      };
+      if (DF && d.top) Object.entries(DF.topPatch(floor, { id: d.top.id, colour: colourOf(DF.TOPS, d.top) }))
+        .forEach(([k, v]) => { if (v == null) delete floor[k]; else floor[k] = v; });
+      if (DF && d.sides) Object.entries(DF.sidePatch(floor, { id: d.sides.id, colour: colourOf(DF.SIDES, d.sides) }))
+        .forEach(([k, v]) => { if (v == null) delete floor[k]; else floor[k] = v; });
       drawing.floors = Array.isArray(drawing.floors) ? drawing.floors : [];
       drawing.floors.push(floor);
       const along = (k, t) => {
@@ -386,6 +398,21 @@
         if (ringHas(ring, { x: p.x + n.x * 0.25, z: p.z + n.z * 0.25 })) n = { x: -n.x, z: -n.z };
         return { p, u, n, len };
       };
+      // ITS POSTS: a post on the deck's storey, 3" in from the edge (half a
+      // 6" post), carrying up to the storey over it, and a pile under it
+      // sized from the deck's height (the FOUNDATION plan's AUTO footing).
+      drawing.columns = Array.isArray(drawing.columns) ? drawing.columns : [];
+      (d.posts || []).forEach(o => {
+        if (!dLegs[o.edge - 1]) { missed.push(o.line); return; }
+        const { p, n } = along(o.edge, o.atFt);
+        const at = { x: p.x - n.x * 0.25, y: 0, z: p.z - n.z * 0.25 };
+        drawing.columns.push({ id: newStructureId(drawing.columns), point: { ...at }, levelId: d.level, view: 'plan', footing: 'pad36' });
+        if (d.level === MAIN_FL) {
+          const pile = { id: newStructureId(drawing.columns), point: { ...at }, levelId: FOUNDATION_LEVEL_ID, view: 'foundation', footing: 'pad36', footingAuto: true };
+          drawing.columns.push(pile);
+          try { applyAutoFooting(pile); } catch (e) { /* AUTO answers again on paint */ }
+        }
+      });
       drawing.deckStairs = Array.isArray(drawing.deckStairs) ? drawing.deckStairs : [];
       d.stairs.forEach(s => {
         if (!dLegs[s.edge - 1]) { missed.push(s.line); return; }
