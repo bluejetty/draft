@@ -822,21 +822,52 @@
         // bigger than the background ones by maybe 30% max", "blur the
         // details kindof like the other ones but not as blurred", "maybe
         // more trees when they re back there". So no tree near the lot:
-        // a fuller row well past where the camera can zoom out to, each
-        // sized to stand 1.0-1.3 times as tall on screen as the tallest
-        // trees in the far strip, softened and hazed. None out the front.
+        // all stand past where the camera can zoom out to, sized against
+        // the tallest trees in the far strip, softened and hazed. None out
+        // the front.
         const CAM = window.DraftViewerCamera;
         const base = Math.min(1500, Math.max(450, CAM.reach ? CAM.reach({ fov: 40 }) : 800)) + 250;
         const STRIP = Math.tan((92 / 2048) * Math.PI / 2) * 0.93;   // far strip's tallest trees, height / distance
-        const KINDS = ['tree-maple', 'tree-oak', 'tree-spruce', 'tree-birch', 'tree-spruce', 'tree-maple', 'tree-oak'];
+        const KINDS = ['tree-maple', 'tree-oak', 'tree-spruce', 'tree-birch'];
+        // jb, 7 Dec 2026: "randomize the more forwards trees maybe have a
+        // couple clumps of a few trees and then some double and singles and
+        // put some a bit futher back and some a bit futher back from that
+        // too", and "just a few maybe up closer like about 130% the size of
+        // the bigger ones". So the trees come in groups -- clumps of 3-6,
+        // doubles, singles -- each group in its own stretch of the arc round
+        // the back and sides, at one of three depths, and four lone trees nearer, standing about 1.3 times the biggest of the
+        // rest. Seeded, so the same lot every frame and every visit.
+        let seed = 0x7ee5;
+        const rnd = () => {
+          seed = (seed + 0x6D2B79F5) | 0;
+          let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        const pickKind = () => KINDS[(rnd() * KINDS.length) | 0];
+        const BANDS = [base, base + 260, base + 560];
+        const groups = [];
+        [5, 4, 3, 6, 4, 7].forEach(n => groups.push({ n, band: 1 + ((rnd() * 2) | 0) }));      // clumps, mid and far
+        for (let k = 0; k < 7; k += 1) groups.push({ n: 2, band: (rnd() * 3) | 0 });    // doubles
+        for (let k = 0; k < 10; k += 1) groups.push({ n: 1, band: (rnd() * 3) | 0 });    // singles
+        for (let k = 0; k < 4; k += 1) groups.push({ n: 1, near: true });               // the few up closer
+        // shuffle, so the near ones and the clumps fall anywhere round the arc
+        for (let k = groups.length - 1; k > 0; k -= 1) { const j = (rnd() * (k + 1)) | 0; [groups[k], groups[j]] = [groups[j], groups[k]]; }
         const LOT = [];
-        const rand = n => Math.abs(Math.sin(n * 12.9898 + 4.1) * 43758.5453) % 1;
-        for (let k = 0; k < 44; k += 1) {
-          const r1 = rand(k + 0.31), r2 = rand(k * 3.7 + 1.7), r3 = rand(k * 7.1 + 9.2);
-          const ang = (40 + 280 * (k + r1 * 0.9) / 44) * Math.PI / 180;   // round the back and sides, from the front
-          const d = base + 420 * r2;
-          LOT.push([KINDS[(k + (r3 * 3 | 0)) % KINDS.length], Math.sin(ang) * d, Math.cos(ang) * d, d * STRIP * (0.95 + 0.3 * r3)]);
-        }
+        const ARC0 = 40, ARC = 280, slot = ARC / groups.length;
+        groups.forEach((g, gi) => {
+          const mid = ARC0 + slot * (gi + 0.2 + 0.6 * rnd());
+          const d0 = g.near ? base - 40 - 80 * rnd() : BANDS[g.band] + 60 * (rnd() - 0.5);
+          const lead = pickKind();   // a clump is mostly one kind
+          for (let m = 0; m < g.n; m += 1) {
+            const spread = g.n > 1 ? (m - (g.n - 1) / 2) * (1.3 + 1.0 * rnd()) : 0;   // degrees, side by side
+            const ang = (mid + spread) * Math.PI / 180;
+            const d = d0 + (g.n > 1 ? 70 * (rnd() - 0.5) : 0);
+            const kind = g.n > 2 && rnd() < 0.7 ? lead : pickKind();
+            const size = g.near ? 1.25 * 1.3 * (0.95 + 0.1 * rnd()) : 0.9 + 0.35 * rnd();   // x the strip's tallest
+            LOT.push([kind, Math.sin(ang) * d, Math.cos(ang) * d, d * STRIP * size]);
+          }
+        });
         const items = [];
         LOT.forEach(([k, a, b, h]) => {
           const pic = pics[k];
@@ -881,9 +912,10 @@
         const yTrue = hq.z > 0 ? cy - hq.y * focal / hq.z : null;
         const down = Math.asin(Math.max(-1, Math.min(1, -vf.y))) * 180 / Math.PI;
         const drop = 0.12 * H * Math.max(0, Math.min(1, down / 20));
+        const sink = BD.stripSink ? BD.stripSink(focal) : 0;   // the strip's foot, sunk into the lawn
         items.sort((m, n) => n.q.z - m.q.z).forEach(t => {
           if (t.q.z <= near) return;
-          const iz = 1 / t.q.z, sx = cx + t.q.x * focal * iz, sy0 = cy - t.q.y * focal * iz, sy = yTrue == null ? sy0 : yTrue + drop + Math.min(0.02 * H, Math.max(0, sy0 - yTrue) / 3);
+          const iz = 1 / t.q.z, sx = cx + t.q.x * focal * iz, sy0 = cy - t.q.y * focal * iz, sy = yTrue == null ? sy0 : yTrue + drop + sink + Math.min(0.02 * H, Math.max(0, sy0 - yTrue) / 3);
           const hp = t.h * focal * iz, wp = t.w * focal * iz;
           const x0 = Math.max(0, Math.floor(sx - wp / 2)), x1 = Math.min(W - 1, Math.ceil(sx + wp / 2));
           const y0 = Math.max(0, Math.floor(sy - hp)), y1 = Math.min(H - 1, Math.ceil(sy));
