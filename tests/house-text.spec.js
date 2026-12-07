@@ -568,3 +568,34 @@ test('STAIRS from text: the autohouse stair gives way to the text\'s, its top wh
   const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
   expect(back).toContain('MAIN FL  S1  STRAIGHT WIDTH 3\'-6"  TOP WALL 4 AT 14\'-0" IN 10\'-0"  DOWN S  RAIL BOTH');
 });
+
+// A ROOM OVER THE GARAGE (jb, 7 Dec 2026: "there should be 2 bedrooms over
+// the garage"): ROOM OVER says how deep it runs off the house wall, and a
+// 2ND FL inside wall starts on a garage wall by its G name.
+const ROOMED = GARAGED.replace('GARAGE   ATTACHED', 'GARAGE   ATTACHED ROOM OVER')
+  .replace('OVERHANG  1\'-0"\n\nDOORS', 'OVERHANG  1\'-0"\nROOM OVER  14\'-0"\n\nINSIDE WALLS\n2ND FL  A1  WALL G1  AT 6\'-0"  N 10\'-0"\n\nDOORS');
+
+test('a room over the garage from text: as deep as ROOM OVER says, its end wall kept, a 2ND FL wall off a garage wall, and HOUSE TO TEXT writes them back', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, ROOMED);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: BROWN GARAGE built', { timeout: 10000 });
+  await expect(errors(page)).toBeHidden();
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  // THE ROOM RUNS 14 FT OFF THE HOUSE WALL (x = -28), to x = -42, and its
+  // end wall across the garage stands: the text's inside walls take the
+  // autohouse's away, never the room's own.
+  const room = d.outlines.find(o => Number(o.levelId) === 5 && o.garage !== true && o.points.some(p => p.x < -29));
+  expect(Math.min(...room.points.map(p => p.x))).toBe(-42);
+  const up = d.walls.filter(w => Number(w.levelId) === 5);
+  expect(up.some(w => round(w.start.x) === -42 && round(w.end.x) === -42)).toBe(true);
+  // A1 STANDS OFF G1 (z = 36, running W from the house), its near face 6 ft
+  // along, and runs N 10 ft into the room.
+  const a1 = up.filter(w => w.refLine === 'center' && round(w.start.x) === round(w.end.x) && w.start.x < -30);
+  expect(a1.length).toBe(1);
+  expect(round(Math.abs(a1[0].start.z - a1[0].end.z))).toBe(10);
+  expect(round(a1[0].start.x)).toBe(round(-28 - 6 - 3.5 / 24));
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  expect(back).toContain('GARAGE    ATTACHED ROOM OVER');
+  expect(back).toContain('ROOM OVER      14\'-0"');
+  expect(back).toMatch(/2ND FL {2}A1 {3}WALL G1 {2}AT 6'-0" {2}N 10'-0"/);
+});

@@ -176,6 +176,9 @@ if (!window.DraftHouseText) {
     { words: ['WALL HEIGHT', 'WALLS'], key: 'wallFt', unit: 'ft' },
     { words: ['PITCH'], key: 'pitch', unit: 'pitch' },
     { words: ['OVERHANG'], key: 'overhangFt', unit: 'ft' },
+    // HOW DEEP THE ROOM OVER IT IS, from the house wall it shares (GARAGE
+    // ATTACHED ROOM OVER; the app's room over the garage, in whole feet).
+    { words: ['ROOM OVER', 'ROOM DEPTH'], key: 'roomFt', unit: 'ft' },
   ]);
   const keyed = (text, list) => {
     const up = text.toUpperCase();
@@ -796,7 +799,7 @@ if (!window.DraftHouseText) {
           wallType = /^TYPE/i.test(tm[1]) ? tm[1].replace(/^TYPE\s+/i, '') : `stud_${tm[1].toLowerCase()}`;
           rest = rest.slice(0, tm.index);
         }
-        const onOut = rest.match(/^WALL\s+(\d+)\s+AT\s+([^A-Za-z]+?)\s+(?=[NSEW])/i);
+        const onOut = rest.match(/^WALL\s+(G?\d+)\s+AT\s+([^A-Za-z]+?)\s+(?=[NSEW])/i);
         const offRun = rest.match(/^OFF\s+([A-Z]\d+)(?:\.(\d+))?\s+AT\s+([^A-Za-z]+?)\s+(?=[NSEW])/i);
         if (!onOut && !offRun) { say('say where it starts: WALL 1 AT 16\'-0" (an outside wall) or OFF A1 AT 6\'-0" (a wall named above), then the way it runs'); return; }
         const atText = onOut ? onOut[2] : offRun[3];
@@ -814,7 +817,7 @@ if (!window.DraftHouseText) {
           if (!(ft > 0)) { say(`cannot read the length "${m[2]}"`); return; }
           legs.push({ dir: m[1].toUpperCase().replace(/\s+/g, ' '), ft });
         }
-        const from = onOut ? { wall: Number(onOut[1]) } : { off: offRun[1].toUpperCase(), leg: offRun[2] ? Number(offRun[2]) : 1 };
+        const from = onOut ? (/^G/i.test(onOut[1]) ? { wall: null, gWall: Number(onOut[1].slice(1)) } : { wall: Number(onOut[1]) }) : { off: offRun[1].toUpperCase(), leg: offRun[2] ? Number(offRun[2]) : 1 };
         house.inside.push({ name, level, wallType, from, atFt: at, legs, line: n });
         return;
       }
@@ -909,6 +912,9 @@ if (!window.DraftHouseText) {
       if (house.garage === 'attachedRoomOver' && house.type !== 'twoStorey') {
         errors.push({ line: house.garageLine || 0, text: '', why: 'a room over the garage is for a 2 STOREY -- a BUNGALOW takes GARAGE ATTACHED' });
       }
+      if (go.roomFt != null && house.garage !== 'attachedRoomOver') {
+        errors.push({ line: go.line, text: '', why: 'ROOM OVER is for GARAGE ATTACHED ROOM OVER -- say so at the top' });
+      }
       if (go.onWall == null) errors.push({ line: go.line, text: '', why: 'say where the garage starts: ON WALL 1 AT 6\'-0"' });
       else if (go.legs.length < 1) errors.push({ line: go.line, text: '', why: 'the garage needs its walls, like W 24\'-0"' });
       else if (walk && walk.gapFt <= 1 / 12) {
@@ -929,6 +935,14 @@ if (!window.DraftHouseText) {
     (house.inside || []).forEach(w => {
       if (insideBy.get(`${w.level}:${w.name}`) !== w) return;
       const tw = thickOf(w.wallType);
+      if (w.from.gWall) {
+        if (!go) { errors.push({ line: w.line, text: '', why: `there is no garage for WALL G${w.from.gWall} -- add a GARAGE OUTLINE` }); return; }
+        if (w.from.gWall > go.legs.length) { errors.push({ line: w.line, text: '', why: `there is no wall G${w.from.gWall} -- the garage has ${go.legs.length}` }); return; }
+        if (w.level === UPPER_FL && house.garage !== 'attachedRoomOver') { errors.push({ line: w.line, text: '', why: 'there is no 2ND FL over the garage -- say GARAGE ATTACHED ROOM OVER' }); return; }
+        const len = go.legs[w.from.gWall - 1].ft;
+        if (w.atFt + tw > len + 1e-6) errors.push({ line: w.line, text: '', why: `${w.name} starts past the end of wall G${w.from.gWall}, which is ${ftIn(len)} long` });
+        return;
+      }
       if (w.from.wall != null) {
         if (w.from.wall < 1 || w.from.wall > walls) { errors.push({ line: w.line, text: '', why: `there is no wall ${w.from.wall} -- the outline has ${walls}` }); return; }
         const len = house.outline[w.from.wall - 1].ft;
@@ -1104,7 +1118,7 @@ if (!window.DraftHouseText) {
   // starts from) to end, in plan feet. extThickFt(wallNo, level) is the
   // outside wall's thickness. Walls in the order they are named; a row that
   // cannot stand is left out and named in `missed`.
-  const insideLines = (house, legs, extThickFt) => {
+  const insideLines = (house, legs, extThickFt, gLegs = null) => {
     const placed = new Map();
     const missed = [];
     const rows = house.inside || [];
@@ -1117,12 +1131,14 @@ if (!window.DraftHouseText) {
         const tw = thickOf(row.wallType);
         const d = unitOf(T().parseDirection(row.legs[0].dir).deg);
         let start = null;
-        if (row.from.wall != null) {
-          const f = legFrame(legs, row.from.wall - 1);
+        if (row.from.wall != null || row.from.gWall) {
+          const g = row.from.gWall;
+          if (g && !(gLegs && gLegs[g - 1])) { missed.push(row); todo.splice(i, 1); i -= 1; continue; }
+          const f = g ? legFrame(gLegs, g - 1) : legFrame(legs, row.from.wall - 1);
           const s = Math.abs(cross2(f.u, d));
           if (s < 1e-6 || dot2(d, f.n) <= 0) { missed.push(row); todo.splice(i, 1); i -= 1; continue; }
           const tc = row.atFt + (tw / 2) / s;
-          const t = extThickFt(row.from.wall, row.level);
+          const t = extThickFt(g ? `G${g}` : row.from.wall, row.level);
           start = { x: f.from.x + f.u.x * tc + f.n.x * t, z: f.from.z + f.u.z * tc + f.n.z * t };
         } else {
           const parent = placed.get(`${row.level}:${row.from.off}`);
@@ -1161,7 +1177,10 @@ if (!window.DraftHouseText) {
   // The drawn walls joined into runs: through a corner where two walls of
   // one type meet, and straight on through a T. Each run is then hung on
   // what it starts from -- an outside wall first, else a run already named.
-  const insideRunsOf = (walls, legs, level, extThickFt) => {
+  const wallOrder = w => (typeof w === 'string' ? 1000 + Number(w.slice(1)) : w);
+  // gLegs, when there is a garage: its walls G1, G2 ... are outside walls
+  // too (the room over it on 2ND FL), named after the house's own.
+  const insideRunsOf = (walls, legs, level, extThickFt, gLegs = null) => {
     const W = WT();
     const tOf = w => (W && W.wallThicknessFt ? W.wallThicknessFt(w) : thickOf(w.wallType));
     const shiftOf = w => (W && W.wallLineShiftFt ? W.wallLineShiftFt(w) : 0);
@@ -1257,13 +1276,15 @@ if (!window.DraftHouseText) {
       runs.push({ segs: chain.map(k => segs[k].w), pts: clean.map(p => ({ x: p.x, z: p.z })), loop, type: s.type, t: segs[first].t });
     });
     // WHAT A RUN'S END STARTS FROM. d is the run's way in from that end.
+    const outsides = [
+      ...legs.map((_, i) => ({ f: legFrame(legs, i), wall: i + 1, t: extThickFt(i + 1, level) })),
+      ...(gLegs || []).map((_, i) => ({ f: legFrame(gLegs, i), wall: `G${i + 1}`, t: extThickFt(`G${i + 1}`, level) })),
+    ];
     const fromOutside = (p, d) => {
       let best = null;
-      legs.forEach((_, i) => {
-        const f = legFrame(legs, i);
+      outsides.forEach(({ f, wall, t }) => {
         const s = Math.abs(cross2(f.u, d));
         if (s < 0.05 || dot2(d, f.n) <= 0) return;
-        const t = extThickFt(i + 1, level);
         const into = dot2({ x: p.x - f.from.x, z: p.z - f.from.z }, f.n);
         if (into < -0.05 || into > t + 0.1) return;
         // The middle line crossed with the inside face.
@@ -1271,7 +1292,7 @@ if (!window.DraftHouseText) {
         const face = { x: p.x - d.x * back, z: p.z - d.z * back };
         const along = dot2({ x: face.x - f.from.x, z: face.z - f.from.z }, f.u);
         if (along < -0.05 || along > f.len + 0.05) return;
-        if (!best || Math.abs(into - t) < best.gap) best = { wall: i + 1, face, s, gap: Math.abs(into - t) };
+        if (!best || Math.abs(into - t) < best.gap) best = { wall, f, face, s, gap: Math.abs(into - t) };
       });
       return best;
     };
@@ -1319,16 +1340,17 @@ if (!window.DraftHouseText) {
       if (!hits.length) return;
       const tw = run.t;
       hits.forEach(x => {
-        const f = legFrame(legs, x.hit.wall - 1);
+        const { f } = x.hit;
         x.at = dot2({ x: x.hit.face.x - f.from.x, z: x.hit.face.z - f.from.z }, f.u) - (tw / 2) / x.hit.s;
       });
-      hits.sort((a, b) => a.hit.wall - b.hit.wall || a.at - b.at);
+      hits.sort((a, b) => wallOrder(a.hit.wall) - wallOrder(b.hit.wall) || a.at - b.at);
       const h = hits[0];
       const pts = h.e.flip ? run.pts.slice().reverse() : run.pts.slice();
       pts[0] = h.hit.face;
-      aRuns.push({ run, pts, from: { wall: h.hit.wall }, atFt: h.at });
+      const g = typeof h.hit.wall === 'string';
+      aRuns.push({ run, pts, from: g ? { wall: null, gWall: Number(h.hit.wall.slice(1)) } : { wall: h.hit.wall }, atFt: h.at, key: wallOrder(h.hit.wall) });
     });
-    aRuns.sort((a, b) => a.from.wall - b.from.wall || a.atFt - b.atFt);
+    aRuns.sort((a, b) => a.key - b.key || a.atFt - b.atFt);
     aRuns.forEach(a => named.push({ ...a, t: a.run.t, kind: 'A' }));
     // B WALLS: off a run already named, round and round until none is left
     // that can be hung.
@@ -1408,6 +1430,7 @@ if (!window.DraftHouseText) {
       go.legs.forEach((row, i) => out.push(`${pad(`G${i + 1}`, 4)}${pad(row.dir, 10)}${ftIn(row.ft)}`));
       if (go.wallFt != null) out.push(`${pad('WALL HEIGHT', 15)}${ftIn(go.wallFt)}`);
       if (go.pitch != null) out.push(`${pad('PITCH', 15)}${Math.round(go.pitch * 100) / 100}/12`);
+      if (go.roomFt != null && house.garage === 'attachedRoomOver') out.push(`${pad('ROOM OVER', 15)}${ftIn(go.roomFt)}  (how deep the room over the garage is, from the house wall)`);
       if (go.overhangFt != null) out.push(`${pad('OVERHANG', 15)}${ftIn(go.overhangFt)}`);
     }
     const floorWord = o => (o.level === UPPER_FL ? '2ND FL  ' : '');
@@ -1415,11 +1438,11 @@ if (!window.DraftHouseText) {
     if (Array.isArray(house.inside)) {
       const legText = w => w.legs.map(l => `${l.dir} ${ftIn(l.ft)}`).join('  THEN ');
       const tail = w => (typeWord(w.wallType) ? `  ${typeWord(w.wallType)}` : '');
-      const aRows = house.inside.filter(w => w.from.wall != null);
-      const bRows = house.inside.filter(w => w.from.wall == null);
+      const aRows = house.inside.filter(w => w.from.wall != null || w.from.gWall);
+      const bRows = house.inside.filter(w => w.from.wall == null && !w.from.gWall);
       out.push('', 'INSIDE WALLS  (each starts on an outside wall; AT is from that wall\'s start corner to the NEAR FACE of the inside wall)');
       out.push('(the first length is from the face it starts at, the rest corner to corner; 2X4 unless it says)');
-      aRows.forEach(w => out.push(`${floorWord(w)}${pad(w.name, 5)}WALL ${w.from.wall}  AT ${ftIn(w.atFt)}  ${legText(w)}${tail(w)}`));
+      aRows.forEach(w => out.push(`${floorWord(w)}${pad(w.name, 5)}WALL ${w.from.gWall ? `G${w.from.gWall}` : w.from.wall}  AT ${ftIn(w.atFt)}  ${legText(w)}${tail(w)}`));
       if (bRows.length) {
         out.push('', 'FREE WALLS  (each starts off a wall named above; OFF A3.2 is A3\'s second leg; AT is along it to the NEAR FACE)');
         bRows.forEach(w => out.push(`${floorWord(w)}${pad(w.name, 5)}OFF ${w.from.off}${w.from.leg > 1 ? `.${w.from.leg}` : ''}  AT ${ftIn(w.atFt)}  ${legText(w)}${tail(w)}`));
@@ -1837,11 +1860,29 @@ if (!window.DraftHouseText) {
         }
       }
     }
+    // ── THE ROOM OVER THE GARAGE: its own outline on 2ND FL, beside the
+    // house's; how deep it is, square off the house wall it stands against.
+    let roomLegs = null;
+    if (house.garage === 'attachedRoomOver' && house.garageOutline) {
+      const room = (drawing?.outlines || []).find(o => o && Number(o.levelId) === UPPER_FL && o.garage !== true
+        && Array.isArray(o.points) && o.points.length >= 3 && !o.points.every(p => onOutline(legs, p)));
+      if (room) {
+        roomLegs = room.points.map((p, i) => ({ from: p, to: room.points[(i + 1) % room.points.length] }));
+        const shared = roomLegs.map(l => ({ k: legOfWall(legs, { start: l.from, end: l.to }), len: Math.hypot(l.to.x - l.from.x, l.to.z - l.from.z) }))
+          .filter(x => x.k != null).sort((a, b) => b.len - a.len)[0]?.k;
+        if (shared != null) {
+          const f = legFrame(legs, shared - 1);
+          const depth = Math.max(...room.points.map(p => -dot2({ x: p.x - f.from.x, z: p.z - f.from.z }, f.n)));
+          if (depth > 1e-3) house.garageOutline.roomFt = Math.round(depth * 192) / 192;
+        }
+      }
+    }
     // ── INSIDE WALLS ────────────────────────────────────────────────────
     const levels = house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL];
     // THE GARAGE'S OWN WALLS are its, not inside walls -- nor the walls of a
     // room over it.
-    const garageWall = w => w.body === 'garage' || (gLegs && legOfWall(gLegs, w) != null);
+    const garageWall = w => w.body === 'garage' || (gLegs && legOfWall(gLegs, w) != null)
+      || (roomLegs && Number(w.levelId) === UPPER_FL && legOfWall(roomLegs, w) != null);
     // A WALL THAT HUGS THE OUTLINE is an outside wall, however its ends sit
     // (a drawn corner can run past the outline's, a stub can stand on it):
     // parallel to an outline wall, within a wall's thickness of it, and
@@ -1867,6 +1908,13 @@ if (!window.DraftHouseText) {
       const key = `${Number(w.levelId)}:${legOfWall(legs, w)}`;
       if (!extT.has(key)) extT.set(key, W && W.wallThicknessFt ? W.wallThicknessFt(w) : 5.5 / 12);
     });
+    (drawing?.walls || []).forEach(w => {
+      if ((w.view || 'plan') !== 'plan' || !gLegs || onLegs(w)) return;
+      const k = legOfWall(gLegs, w);
+      if (k == null) return;
+      const key = `${Number(w.levelId)}:G${k}`;
+      if (!extT.has(key)) extT.set(key, W && W.wallThicknessFt ? W.wallThicknessFt(w) : 5.5 / 12);
+    });
     const extThickFt = (wallNo, level) => extT.get(`${level}:${wallNo}`) ?? extT.get(`${MAIN_FL}:${wallNo}`) ?? 5.5 / 12;
     const runsBy = new Map();
     let insideLeft = 0;
@@ -1875,13 +1923,13 @@ if (!window.DraftHouseText) {
     levels.forEach(level => {
       const walls = (drawing?.walls || []).filter(w => Number(w.levelId) === level && (w.view || 'plan') === 'plan'
         && w.start && w.end && !onLegs(w) && !hugs(w) && !garageWall(w));
-      const { named, left } = insideRunsOf(walls, legs, level, extThickFt);
+      const { named, left } = insideRunsOf(walls, legs, level, extThickFt, level === UPPER_FL ? gLegs : null);
       insideLeft += left;
       alongside += (drawing?.walls || []).filter(w => Number(w.levelId) === level && (w.view || 'plan') === 'plan'
         && w.start && w.end && !onLegs(w) && hugs(w) && !garageWall(w)).length;
       named.forEach(r => house.inside.push({
         name: r.name, level, wallType: r.wallType, atFt: r.atFt, legs: r.legs,
-        from: r.kind === 'A' ? { wall: r.from.wall } : { off: r.parent.name, leg: r.leg },
+        from: r.kind === 'A' ? r.from : { off: r.parent.name, leg: r.leg },
       }));
       runsBy.set(level, named);
     });

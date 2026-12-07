@@ -110,6 +110,21 @@ EXT        32" X 80"  WALL G1  AT 12'-0"
 An OVERHEAD door goes only on a garage wall. With a DOORS or WINDOWS
 section, the autohouse's own garage doors come off and the text's go on.
 
+### The room over the garage
+
+With `GARAGE ATTACHED ROOM OVER` (2 STOREY only), `ROOM OVER` in the
+GARAGE OUTLINE says how deep the room runs off the house wall the garage
+stands against (whole feet, as the drag on the plan does; left out, the
+autohouse's 18 ft or the whole garage when it is shallower):
+
+```
+ROOM OVER      14'-0"
+```
+
+An inside wall can start on a garage wall by its G name, on either floor:
+`2ND FL  A1  WALL G1  AT 6'-0"  N 10'-0"`. AT runs from G1's start to the
+inside wall's near face, as on a house wall.
+
 ## FIXTURES
 
 Each piece stands on a wall, the same way a door does: its kind, its size

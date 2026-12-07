@@ -171,6 +171,34 @@ check('a garage wall the garage does not have', ({ H }) => [errs(H, GARAGED.repl
 check('a door that runs off its garage wall', ({ H }) => [errs(H, GARAGED.replace('WALL G2  AT 12\'-0"', 'WALL G2  AT 20\'-0"')), '33: that door runs off wall G2, which is 24\'-0" long (AT is to the middle of the door)']);
 check('a room over the garage on a bungalow', ({ H }) => [errs(H, GARAGED.replace('GARAGE   ATTACHED', 'GARAGE   ATTACHED ROOM OVER')), '4: a room over the garage is for a 2 STOREY -- a BUNGALOW takes GARAGE ATTACHED']);
 check('an inside wall named G is refused: G names the garage\'s walls', ({ H }) => [errs(H, GARAGED.replace('\nDOORS', '\nINSIDE WALLS\nG1  WALL 1  AT 10\'-0"  N 8\'-0"\n\nDOORS')).split(' | ')[0], '32: G1, G2 ... are the garage\'s walls -- name an inside wall A or B']);
+// AN INSIDE WALL OFF A GARAGE WALL (jb, 7 Dec: "there should be 2
+// bedrooms over the garage"): WALL G2 AT d, as an outside wall of the house.
+const G_INSIDE = GARAGED.replace('\nDOORS', '\nINSIDE WALLS\nA1  WALL G2  AT 10\'-0"  W 12\'-0"\n\nDOORS');
+check('an inside wall can start on a garage wall, G2', ({ H }) => {
+  const p = H.parse(G_INSIDE);
+  if (!p.ok) return [errs(H, G_INSIDE), 'clean'];
+  const w = p.house.inside[0];
+  return [`${w.from.gWall} ${w.from.wall} ${w.atFt} ${w.legs[0].dir} ${w.legs[0].ft}`, '2 null 10 W 12'];
+});
+check('it is written back as WALL G2', ({ H }) => [H.write(H.parse(G_INSIDE).house).split('\n').find(l => /^A1 /.test(l)).replace(/\s+/g, ' '), 'A1 WALL G2 AT 10\'-0" W 12\'-0"']);
+check('a garage wall the garage has not got, for an inside wall', ({ H }) => [errs(H, G_INSIDE.replace('WALL G2  AT 10', 'WALL G9  AT 10')), '32: there is no wall G9 -- the garage has 3']);
+check('an inside wall past the end of its garage wall', ({ H }) => [errs(H, G_INSIDE.replace('WALL G2  AT 10', 'WALL G2  AT 30')), '32: A1 starts past the end of wall G2, which is 24\'-0" long']);
+check('a 2ND FL wall on a garage wall wants a room over it', ({ H }) => [errs(H, G_INSIDE.replace('TYPE     BUNGALOW', 'TYPE     2 STOREY').replace('A1  WALL G2', '2ND FL A1  WALL G2')), '32: there is no 2ND FL over the garage -- say GARAGE ATTACHED ROOM OVER']);
+check('the wall stands off G2\'s inside face, into the garage', ({ H }) => {
+  const p = H.parse(G_INSIDE);
+  const gl = p.garage.legs.map(l => ({ from: l.from, to: l.to }));
+  const { placed } = H.insideLines(p.house, p.walk.legs, () => 0.5, gl);
+  const w = placed.get('3:A1');
+  return [w ? w.pts.map(q => `${r3(q.x)},${r3(q.z)}`).join(' ') : 'not placed', '23.5,-13.854 11.5,-13.854'];
+});
+// HOW DEEP THE ROOM OVER THE GARAGE IS, from the house wall.
+const ROOMED = GARAGED.replace('TYPE     BUNGALOW', 'TYPE     2 STOREY').replace('GARAGE   ATTACHED', 'GARAGE   ATTACHED ROOM OVER').replace('OVERHANG  1\'-0"\n', 'OVERHANG  1\'-0"\nROOM OVER  14\'-0"\n');
+check('ROOM OVER says how deep the room over the garage is', ({ H }) => {
+  const p = H.parse(ROOMED);
+  return [p.ok ? `${p.house.garage} ${p.house.garageOutline.roomFt}` : errs(H, ROOMED), 'attachedRoomOver 14'];
+});
+check('and is written back', ({ H }) => [(H.write(H.parse(ROOMED).house).split('\n').find(l => /^ROOM OVER/.test(l)) || '').replace(/\s+\(.*$/, '').replace(/\s+/g, ' '), 'ROOM OVER 14\'-0"']);
+check('ROOM OVER with no room over the garage', ({ H }) => [errs(H, ROOMED.replace('GARAGE   ATTACHED ROOM OVER', 'GARAGE   ATTACHED')).split(' | ')[0].replace(/^\d+: /, ''), 'ROOM OVER is for GARAGE ATTACHED ROOM OVER -- say so at the top']);
 check('the garage\'s PROJECT row: its pitch, overhang and wall height', ({ H }) => {
   const k = H.projectKeep(H.parse(GARAGED).house);
   return [`${k.garagePlan} ${JSON.stringify(k.sectionTable)}`, 'attached {"rows":{"attachedGarage":{"roofPitch":4,"roofOverhangFt":1,"mainWallHeightFt":9}}}'];

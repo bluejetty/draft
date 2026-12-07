@@ -207,15 +207,22 @@
     if (!Array.isArray(house.inside)) return { placed: new Map(), missed: [] };
     const levels = house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL];
     const outside = w => HT().legOfWall(legs, w) != null;
+    // THE ROOM OVER THE GARAGE KEEPS ITS WALLS -- its end wall across the
+    // garage too, which is on no garage wall: every wall on an outline of
+    // its own level is an outside wall.
+    const ringLegs = level => (drawing.outlines || []).filter(o => Number(o.levelId) === level && Array.isArray(o.points))
+      .flatMap(o => o.points.map((p, i) => ({ from: p, to: o.points[(i + 1) % o.points.length] })));
+    const onRing = w => HT().legOfWall(ringLegs(Number(w.levelId)), w) != null;
     (drawing.walls || []).filter(w => levels.includes(Number(w.levelId)) && (w.view || 'plan') === 'plan'
-      && w.body !== 'garage' && !outside(w) && !(gLegs && HT().legOfWall(gLegs, w) != null)).forEach(w => deleteWall(w));
+      && w.body !== 'garage' && !outside(w) && !(gLegs && HT().legOfWall(gLegs, w) != null) && !onRing(w)).forEach(w => deleteWall(w));
     const WTk = window.DraftWallTypes;
     const extThickFt = (n, level) => {
+      const g = typeof n === 'string' ? Number(n.slice(1)) : null;
       const w = (drawing.walls || []).find(x => Number(x.levelId) === level && (x.view || 'plan') === 'plan'
-        && HT().legOfWall(legs, x) === n);
+        && (g == null ? HT().legOfWall(legs, x) === n : !!gLegs && HT().legOfWall(gLegs, x) === g));
       return w && WTk?.wallThicknessFt ? WTk.wallThicknessFt(w) : 5.5 / 12;
     };
-    const { placed, missed } = HT().insideLines(house, legs, extThickFt);
+    const { placed, missed } = HT().insideLines(house, legs, extThickFt, gLegs);
     placed.forEach(p => p.pts.slice(1).forEach((b, k) => {
       commitWall({ x: p.pts[k].x, y: 0, z: p.pts[k].z }, { x: b.x, y: 0, z: b.z },
         { refLine: 'center', levelId: p.level, view: 'plan', wallType: p.wallType });
@@ -570,6 +577,9 @@
       const next = turtlePages.findIndex((p, i) => i !== turtlePage && !p.record && !p.rows.length);
       if (next >= 0) turtleTurnTo(next);
       turtleSetCur({ rows: g.rows.map(r => ({ ...r })), kind: 'house', record: null });
+      // HOW DEEP THE ROOM OVER IT IS (model/10 roomOverFt, the end wall a
+      // drafter drags), when the text says.
+      if (house.garage === 'attachedRoomOver' && house.garageOutline?.roomFt != null) roomOverFt = house.garageOutline.roomFt;
       turtleKeep();
       turtleRender();
       turtleDraw({ x: g.start.x, z: g.start.z });
