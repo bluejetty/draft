@@ -285,3 +285,40 @@ test('a two-sink bath gangs three switches at its door; a bedroom door tight to 
     await page.screenshot({ path: `${SHOTS}/4-bath-gang-bedroom-side-wall.png` });
   }
 });
+
+// jb, 7 Dec 2026: "minimize the outlets on the ext wall so i will place plugs
+// on the interior wall close to the exterior walls ... if there is a longspan
+// of exterior wall sometimes we need one or maybe 2" and "don't place the
+// outlet under the window go on whichever side is better".
+test('outlets keep to the inside walls by the outside corners, as few on the outside walls as the spacing allows, none under a window', async ({ page }) => {
+  await open(page);
+  const laid = await page.evaluate(() => DraftAutoElectric.layLevel(drawing, 3).devices);
+  // THE BEDROOM, 14' x 12': outside walls mn (window at 5'-9') and mw, inside
+  // walls p1 and p2 (its door at 9'-8" to 12'-4"). Its side of p1 is +1, of p2 -1.
+  const mine = laid.filter(d => d.kind === 'outlet' && (
+    (d.wallId === 'mn' && d.offset < 14) || (d.wallId === 'mw' && d.offset > 12)
+    || (d.wallId === 'p1' && d.side === 1 && d.offset < 12) || (d.wallId === 'p2' && d.side === -1)));
+  const outside = mine.filter(d => d.wallId === 'mn' || d.wallId === 'mw');
+  const inside = mine.filter(d => d.wallId === 'p1' || d.wallId === 'p2');
+  // 26 ft of outside wall corner to corner: two is the least that covers it.
+  expect(outside.length).toBeLessThanOrEqual(2);
+  expect(inside.length).toBeGreaterThanOrEqual(2);
+  // One on p1 by the outside corner with mn ...
+  // ... though not jammed in it: a foot clear of the corner, at least.
+  expect(inside.some(d => d.wallId === 'p1' && d.offset < 3)).toBe(true);
+  expect(mine.every(d => d.offset > 0.9)).toBe(true);
+  // None under the window (with a 3" margin).
+  expect(laid.filter(d => d.kind === 'outlet' && d.wallId === 'mn' && d.offset > 4.75 && d.offset < 9.25)).toEqual([]);
+  // No spot on the room's wall more than 6 ft from one: four or more round 47 ft of wall.
+  expect(mine.length).toBeGreaterThanOrEqual(4);
+  // BACK TO BACK: where the rooms either side of an inside wall both have
+  // one near the same spot, they sit a stud apart (1 1/2").
+  const inner = laid.filter(d => d.kind === 'outlet' && ['p1', 'p2', 'p3'].includes(d.wallId));
+  const pairs = inner.filter(d => inner.some(m => m !== d && m.wallId === d.wallId && m.side !== d.side
+    && Math.abs(Math.abs(m.offset - d.offset) - 0.125) < 0.002));
+  expect(pairs.length).toBeGreaterThanOrEqual(2);
+  if (SHOTS) {
+    await page.evaluate(() => { ModelAutoElectric.lay([3]); view.cx = 13; view.cz = 9; view.scale = 34; paint(); });
+    await page.screenshot({ path: `${SHOTS}/5-outlets-inside-walls.png` });
+  }
+});
