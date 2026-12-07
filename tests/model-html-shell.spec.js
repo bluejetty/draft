@@ -989,6 +989,49 @@ test('no tenant of the top bar is pushed off the sheet', async ({ page }) => {
   expect(strip.overflow, 'the top bar overflows its own width').toBeLessThanOrEqual(0);
 });
 
+// jb, 6 Dec 2026, with the turtle lamp on NEW so it read "EW": "can we shift
+// the top bar so stuff doesn't overlap like that, maybe a 2nd row if we need
+// it". His sheet was a 1366 laptop at 90% browser zoom -- 1518 CSS px -- with
+// ONLINE on, which the old 1440 breakpoint centred straight over the file
+// row. So every width from a wide desktop to a phone, ONLINE showing: no
+// tenant on another, none off the sheet, and when the bar takes a second row
+// the sidebars step down under it.
+test('NOTHING ON THE TOP BAR SITS ON ANYTHING ELSE, at any width', async ({ page }) => {
+  await openShell(page);
+  await page.evaluate(() => { document.getElementById('file-online').hidden = false; });
+  for (const width of [1920, 1518, 1440, 1366, 1280, 1100, 1024, 800, 600, 390]) {
+    await page.setViewportSize({ width, height: 760 });
+    await page.waitForTimeout(250);
+    const got = await page.evaluate(() => {
+      const bar = document.getElementById('strip');
+      const strip = bar.getBoundingClientRect();
+      const live = [...bar.querySelectorAll('#settings-corner > *, #units-corner button, '
+        + '#mode-corner button, .strip-half > *, #strip-divide, #file-row > *, #printscreen')]
+        .filter(el => el.offsetParent !== null && !el.classList.contains('dormant'))
+        .map(el => ({ el, name: el.id || el.textContent.trim().slice(0, 12) || el.className,
+          r: el.getBoundingClientRect() }))
+        .filter(o => o.r.width > 0 && o.r.height > 0);
+      const clashes = [];
+      for (let i = 0; i < live.length; i += 1) {
+        for (let j = i + 1; j < live.length; j += 1) {
+          const a = live[i]; const b = live[j];
+          if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+          if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1
+            && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) clashes.push(`${a.name} on ${b.name}`);
+        }
+      }
+      const off = live.filter(o => o.r.left < 0 || o.r.right > innerWidth
+        || o.r.bottom > strip.bottom + 0.5).map(o => o.name);
+      const rail = document.getElementById('right-tab').getBoundingClientRect();
+      return { clashes, off, stripBottom: strip.bottom, railTop: rail.top, seat: bar.dataset.seat };
+    });
+    expect(got.clashes, `top bar tenants overlap at ${width}`).toEqual([]);
+    expect(got.off, `top bar tenants off the sheet or out of the bar at ${width}`).toEqual([]);
+    expect(got.railTop, `the LEVELS / LAYERS tab is under the bar at ${width} (${got.seat})`)
+      .toBeGreaterThanOrEqual(got.stripBottom);
+  }
+});
+
 test('a tap that lands on a sidebar says which one', async ({ page }) => {
   await openShell(page, '&left=1&right=1');
 

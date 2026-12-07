@@ -1133,6 +1133,129 @@ ${trio(true)}
     window.addEventListener('resize', seatBoth);
   };
 
+  // ── THE TOP BAR SEATS ITSELF BY MEASURING, AND TAKES A SECOND ROW ─────
+  //
+  // jb, 6 Dec 2026, with the turtle lamp sitting on NEW so it read "EW":
+  // "can we shift the top bar so stuff doesn't overlap like that, maybe a
+  // 2nd row if we need it".
+  //
+  // THE OLD SEAT WAS A WIDTH, AND A WIDTH IS NOT A MEASUREMENT OF THIS BAR.
+  // The instruments were centred on the sheet from 1440px up because on 16
+  // Sep 1440 was where they cleared both corners. Then ONLINE joined the file
+  // row, and a 1366 laptop at 90% browser zoom is a 1518px sheet -- over the
+  // line, centred, and the cluster's right end on NEW. So the bar now asks
+  // the question the width was standing in for, every time anything in it
+  // changes size:
+  //
+  //   1. CENTRED, when the cluster centred on the sheet clears both corners.
+  //   2. ONE ROW, in flow between the corners, when that fits.
+  //   3. TWO ROWS when it does not: the corners keep the top row and the
+  //      instruments take a row of their own under it, centred. On a phone
+  //      the corners wrap too, so nothing is ever pushed off the sheet.
+  //
+  // --strip-h FOLLOWS THE BAR, so the sidebars, notes and OBJ / PROP tab all
+  // step down under a two-row bar with nothing else told.
+  const STRIP_ROW_H = 44;
+  const STRIP_CLEAR = 10;   // the least gap left between cluster and corner
+  const seatStrip = () => {
+    const bar = document.getElementById('strip');
+    if (!bar) return;
+    const center = document.getElementById('strip-center');
+    const root = document.documentElement;
+    // MEASURED FROM THE PLAIN ONE-ROW BAR every time, so the answer depends on
+    // what is in the bar and never on which way it was seated last.
+    const hadH = root.style.getPropertyValue('--strip-h');
+    bar.classList.remove('centred', 'two-row');
+    // ONE ROW IS READ WITH THE LIVE READOUTS OUT (.strip-quiet): they fill
+    // and empty on every stroke, and a bar that took a second row mid-run
+    // would jump the sidebars under the drafter's pen. A run in hand reads
+    // the same as an idle bar here, so the seat it gets never changes while
+    // drawing.
+    bar.classList.add('strip-quiet');
+    let mode = bar.scrollWidth > bar.clientWidth + 1 ? 'two-row' : 'one-row';
+    bar.classList.remove('strip-quiet');
+    if (mode === 'one-row' && center) {
+      const kids = [...bar.children].filter(el => el.offsetParent !== null
+        && !el.classList.contains('grow'));
+      const at = kids.indexOf(center);
+      const leftEdge = Math.max(0, ...kids.slice(0, at)
+        .map(el => el.getBoundingClientRect().right));
+      const rightEdge = Math.min(bar.clientWidth, ...kids.slice(at + 1)
+        .map(el => el.getBoundingClientRect().left));
+      // MEASURED WITH A LENGTH IN THE BOX. The readouts beside LENGTH and
+      // ANGLE are empty until a run is in hand, and a centred cluster grows
+      // both ways when they fill -- which is how it reached NEW in the first
+      // place. .strip-measure gives them their filled width for the reading.
+      bar.classList.add('centred', 'strip-measure');
+      const c = center.getBoundingClientRect();
+      // THE CLUSTER'S INK, not its box: the box is deaf (pointer-events) and
+      // wider than the chips, so it is the outermost live tenants that must
+      // clear the corners.
+      const ink = [...center.querySelectorAll('.strip-half > *')]
+        .filter(el => el.offsetParent !== null)
+        .map(el => el.getBoundingClientRect()).filter(r => r.width > 0);
+      const inkL = ink.length ? Math.min(...ink.map(r => r.left)) : c.left;
+      const inkR = ink.length ? Math.max(...ink.map(r => r.right)) : c.right;
+      bar.classList.remove('centred', 'strip-measure');
+      if (inkL >= leftEdge + STRIP_CLEAR && inkR <= rightEdge - STRIP_CLEAR) mode = 'centred';
+    }
+    if (mode !== 'one-row') bar.classList.add(mode);
+    if (mode === 'two-row') {
+      root.style.setProperty('--strip-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+    } else if (root.style.getPropertyValue('--strip-h')) {
+      root.style.removeProperty('--strip-h');
+    }
+    bar.dataset.seat = mode;
+    if (hadH !== root.style.getPropertyValue('--strip-h')) {
+      // THE SHEET UNDER THE BAR CHANGED HEIGHT, which to everything seated
+      // against the bar -- the north arrow's hand, OBJ / PROP, the notes tab,
+      // the fit -- is a resize, and they all re-read the bar on one. The
+      // bar's own listener comes back here and finds nothing to change.
+      window.dispatchEvent(new Event('resize'));
+    }
+    return mode;
+  };
+  let stripQueued = false;
+  const queueSeatStrip = () => {
+    if (stripQueued) return;
+    stripQueued = true;
+    requestAnimationFrame(() => { stripQueued = false; seatStrip(); });
+  };
+  const watchStrip = () => {
+    const bar = document.getElementById('strip');
+    if (!bar || bar.dataset.watched) return;
+    bar.dataset.watched = '1';
+    seatStrip();
+    window.addEventListener('resize', queueSeatStrip);
+    document.addEventListener('DOMContentLoaded', queueSeatStrip);
+    window.addEventListener('load', queueSeatStrip);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueSeatStrip);
+    // THE CORNERS ARE WATCHED, not the bar: the bar is as wide as the sheet
+    // whatever is in it, and what moves the answer is a corner growing --
+    // ONLINE coming on, a skin's labels, the fonts arriving. THE INSTRUMENTS
+    // ARE NOT: their readouts fill and empty on every stroke, and a bar that
+    // re-seated mid-run would jump the sidebars under the drafter's pen. The
+    // centred reading already allows for a length in the box.
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(queueSeatStrip);
+      const watchAll = () => {
+        [...bar.children].filter(el => el.id !== 'strip-center')
+          .forEach(el => ro.observe(el));
+      };
+      watchAll();
+      document.addEventListener('DOMContentLoaded', watchAll);
+    }
+    // A BUTTON SHOWN OR HIDDEN, and ONLINE added to the file row after the
+    // bar mounted. Attributes and the file row's own children only: the
+    // readouts' text is childList too, and is exactly what must not re-seat.
+    if (typeof MutationObserver === 'function') {
+      const mo = new MutationObserver(queueSeatStrip);
+      mo.observe(bar, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+      const fileRow = document.getElementById('file-row');
+      if (fileRow) mo.observe(fileRow, { childList: true });
+    }
+  };
+
   // ── THE VERBS A PAGE DOES NOT HANDLE, SAID OUT LOUD ───────────────────
   //
   // THE SEAM AT THE TOP OF THIS FILE HAD ONE SIDE MISSING. "The bar owns the
@@ -1316,6 +1439,7 @@ ${trio(true)}
         + TOPTAIL);
       mountedTop = true;
       standDown();
+      watchStrip();
     },
 
     // opts.page   which chip reads "you are here". A page that passes nothing
