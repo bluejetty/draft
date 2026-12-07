@@ -693,6 +693,18 @@
           plateHeightFt: gTop > 0 ? gTop : null, against: [ring, houseRing], seamBodies: [ring, houseRing, piece] })) missed.push('garage');
       });
     }
+    // A LOW ROOF'S SIDE THAT DIES INTO THE 2ND FLOOR'S WALL has that wall
+    // over it: no gable wall of its own under it (jb, 7 Dec 2026: "the side
+    // of this roof where it hits the 2nd floor wall something funny there"
+    // -- where the 2nd floor stands out over an open porch the gable wall
+    // hung under the roof's end in the air).
+    (drawing.roofs || []).filter(r => Number(r.levelId) === ROOF_LEVEL_ID && Number(r.sourceLevelId) !== UPPER_FL).forEach(r => {
+      const n = (r.points || []).length;
+      r.points.forEach((p, i) => {
+        if (roofEdgeKind(r.edges?.[i]) !== 'gable' || !(Array.isArray(r.edgeOverhang) && Number(r.edgeOverhang[i]) === 0)) return;
+        if (onRing(ring, p, r.points[(i + 1) % n])) setRoofGableOpen(r, i, true);
+      });
+    });
     return missed;
   };
   const raise = parsed => {

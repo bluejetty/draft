@@ -705,6 +705,10 @@ test('a LOW ROOF from text: a 3/12 shed off the 2nd floor over walls 2 ft taller
   expect(shed.edges.filter(e => e === 'eave').length).toBe(1);
   expect(shed.edgeHeelIn.map((v, i) => (Number(shed.edgeOverhang[i]) === 0 ? 'flush' : v)).sort()).toEqual([24, 24, 24, 'flush']);
   expect(low.find(r => r !== shed).pitch).toBe(6);
+  // the shed's flat side dies into the 2nd floor wall: no gable wall of its own there (3D stub)
+  const flushAt = shed.edgeOverhang.map((v, i) => (Number(v) === 0 && shed.edges[i] === 'gable' ? i : -1)).filter(i => i >= 0);
+  expect(flushAt.length).toBeGreaterThan(0);
+  expect(flushAt.some(i => shed.edgeOpen && shed.edgeOpen[i] === true)).toBe(true);
   const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
   expect(back).toContain('LOW ROOF ON WALL 2  SHED  WALLS 11\'-1 1/8"  PITCH 3/12');
 });
