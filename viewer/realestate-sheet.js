@@ -12,7 +12,7 @@
 // 3D view as its camera, a logo as its picture, the title block as its
 // corners. This file lays a page out again with the customer's CHOICES:
 //   { style, corners: 'none' | 'square' | 'round', logo: 'none' | data URL,
-//     items: { id: { x, y, w, h, camera } } }
+//     items: { id: { x, y, w, h, camera, titleAlign } } }
 // (nothing set = as the drafter made it), and draws it: the paper, the
 // title block, the drawn items in the style, the 3D views drawn fresh from
 // the house on the screen, the logo. Nothing here touches the drawing.
@@ -25,6 +25,7 @@
   const MIN_IN = 0.4;
   const MY_LOGO = 'my-logo';
   const CORNERS = ['none', 'square', 'round'];
+  const ALIGNS = ['left', 'center', 'right'];
   const KINDS = ['plan', 'view3d', 'areas', 'areatag', 'logo', 'text', 'titleblock', 'scalebar'];
   const goodPic = v => typeof v === 'string' && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v);
   const num = v => (Number.isFinite(Number(v)) ? Number(v) : null);
@@ -95,6 +96,7 @@
         const look = cleanLook(it.look);
         if (look) o.look = look;
         if (CORNERS.includes(it.outline)) o.outline = it.outline;
+        if (ALIGNS.includes(it.titleAlign)) o.titleAlign = it.titleAlign;
         if (it.off === true) o.off = true;
         if (Object.keys(o).length) out.items[String(id).slice(0, 40)] = o;
       });
@@ -117,7 +119,8 @@
       return { ...it, ...['x', 'y', 'w', 'h'].reduce((m, k) => (o[k] !== undefined ? { ...m, [k]: o[k] } : m), {}),
         ...(it.kind === 'view3d' && o.camera ? { camera: o.camera, turned: true } : {}),
         ...(it.kind === 'view3d' && o.look ? { look: o.look } : {}),
-        ...(it.kind === 'view3d' ? { frame: o.outline || 'square' } : {}) };
+        ...(it.kind === 'view3d' ? { frame: o.outline || 'square' } : {}),
+        ...(o.titleAlign ? { titleAlign: o.titleAlign } : {}) };
     });
     // THE TITLE BLOCK: the drafter's, with the customer's corners, or one on
     // the margin when the customer asks and the page had none.
@@ -195,6 +198,47 @@
     return out && out.canvas ? out.canvas : null;
   }
 
+  // ── THE TITLE LINE, LEFT / CENTER / RIGHT ────────────────────────────
+  // jb, 7 Dec 2026: "can change justification of the title "FRONT 3D VIEW"
+  // left center right", "also can make this for the 2D plans titles too".
+  // The title is the item's first written words that start with its label
+  // (the drafter's caption, drawn first); its x and the textAlign set just
+  // before it go where the customer's choice says, in the drafter's own
+  // spots (4 px in from either side, or the middle). A 3D window made wider
+  // or narrower keeps its title where it was set, on the new width.
+  // Nothing changed: the strokes as they came.
+  function titleIndex(ops, label) {
+    const want = String(label || '').toUpperCase();
+    if (!want || !Array.isArray(ops)) return -1;
+    return ops.findIndex(op => op[0] === 'fillText' && typeof op[1] === 'string' && op[1].startsWith(want));
+  }
+  function alignOpBefore(ops, i) {
+    for (let j = i - 1; j >= 0; j -= 1) if (ops[j][0] === '=' && ops[j][1] === 'textAlign') return j;
+    return -1;
+  }
+  function titleAlignOf(it) {
+    if (ALIGNS.includes(it.titleAlign)) return it.titleAlign;
+    const ops = it.ops || [];
+    const a = alignOpBefore(ops, titleIndex(ops, it.label));
+    return a >= 0 && ALIGNS.includes(ops[a][2]) ? ops[a][2] : 'left';
+  }
+  function titledOps(it, orig) {
+    const ops = it.ops;
+    if (!ALIGNS.includes(it.titleAlign) && Math.abs(it.w - orig.w) < 1e-6) return ops;
+    const i = titleIndex(ops, orig.label);
+    if (i < 0) return ops;
+    const align = titleAlignOf({ ...it, label: orig.label });
+    const x0 = orig.x * LOGICAL, w = it.w * LOGICAL;
+    const x = align === 'center' ? x0 + w / 2 : align === 'right' ? x0 + w - 4 : x0 + 4;
+    const out = ops.slice();
+    out[i] = ['fillText', ops[i][1], Math.round(x * 100) / 100, ...ops[i].slice(3)];
+    const a = alignOpBefore(ops, i);
+    if (a >= 0) out[a] = ['=', 'textAlign', align];
+    else out.splice(i, 0, ['=', 'textAlign', align]);
+    return out;
+  }
+  const hasTitle = it => !!it && titleIndex(it.ops, it.label) >= 0;
+
   // ── DRAWING A PAGE ────────────────────────────────────────────────────
   // ctx in pixels, `k` pixels per paper inch, the page's top-left at 0, 0.
   // pics: Map id -> canvas (3D pictures); logos: Map src -> Image.
@@ -265,7 +309,7 @@
           ctx.translate(-orig.x * k, -orig.y * k);
         }
         ctx.scale(s, s);
-        S.replay(ctx, it.ops, lay.style, { k: LOGICAL, ox: orig.x * LOGICAL, oy: orig.y * LOGICAL });
+        S.replay(ctx, titledOps(it, orig), lay.style, { k: LOGICAL, ox: orig.x * LOGICAL, oy: orig.y * LOGICAL });
         ctx.restore();
       }
     });
@@ -274,5 +318,6 @@
 
   window.DraftViewerSheet = Object.freeze({
     cleanParts, cleanChoices, cleanLook, lookOf, isEmpty, layout, draw, picture, cameraOf, areaOf, MY_LOGO, CORNERS,
+    ALIGNS, titleAlignOf, hasTitle,
   });
 })();

@@ -420,7 +420,7 @@
     const lay = layoutNow();
     // The still part, kept while only the 3D views or the logo move.
     const baseItems = lay.items.filter(it => !isTop(it));
-    const baseKey = JSON.stringify([at, wpx, lay.style, baseItems.map(it => [it.id, it.x, it.y, it.w, it.h, it.outline])]);
+    const baseKey = JSON.stringify([at, wpx, lay.style, baseItems.map(it => [it.id, it.x, it.y, it.w, it.h, it.outline, it.titleAlign])]);
     if (!base || base.key !== baseKey) {
       const c = document.createElement('canvas');
       c.width = wpx; c.height = hpx;
@@ -518,6 +518,7 @@
     const pick = lay && picked && lay.items.find(it => it.id === picked);
     $('rplan-3d-views').querySelectorAll('button').forEach(b => { b.disabled = !(pick && pick.kind === 'view3d'); });
     paintLookChips(pick && pick.kind === 'view3d' ? pick : null);
+    paintPlanTitleChips(lay);
     const areaIds = composedAt(at) ? (pages[at].parts.items || []).filter(isArea).map(x => x.id) : [];
     const areaOff = areaIds.length > 0 && areaIds.every(id => choices.items[id] && choices.items[id].off);
     document.querySelectorAll('#rplan-area-onoff button').forEach(b => {
@@ -599,6 +600,22 @@
       b.disabled = !it;
       b.classList.toggle('lit', !!it && b.dataset.rpOutline === (it.frame || 'square'));
     });
+    const titled = !!it && S().hasTitle(it);
+    const was = titled ? S().titleAlignOf(it) : '';
+    document.querySelectorAll('#rplan-3d-title button').forEach(b => {
+      b.disabled = !titled;
+      b.classList.toggle('lit', titled && b.dataset.rpTitle === was);
+    });
+  }
+  // The page's 2D plans that carry a title line.
+  const plansAt = lay => (lay ? lay.items.filter(it => it.kind === 'plan' && S().hasTitle(it)) : []);
+  function paintPlanTitleChips(lay) {
+    const plans = plansAt(lay);
+    const aligns = new Set(plans.map(it => S().titleAlignOf(it)));
+    document.querySelectorAll('#rplan-plan-title button').forEach(b => {
+      b.disabled = !plans.length;
+      b.classList.toggle('lit', aligns.size === 1 && aligns.has(b.dataset.rpPlanTitle));
+    });
   }
 
   // THEIR OWN LOGO: a picture from their computer, made no bigger than it
@@ -662,6 +679,26 @@
         if (v === 'square') delete o.outline; else o.outline = v;
         return { ...c, items: { ...c.items, [it.id]: o } };
       }, `3D view outline: ${b.textContent}.`);
+    }));
+    // THE PICKED 3D VIEW'S TITLE, LEFT / CENTER / RIGHT.
+    $('rplan-3d-title').querySelectorAll('[data-rp-title]').forEach(b => b.addEventListener('click', () => {
+      const lay = layoutNow();
+      const it = lay.items.find(x => x.id === picked && x.kind === 'view3d');
+      if (!it) return;
+      const v = b.dataset.rpTitle;
+      choose(c => ({ ...c, items: { ...c.items, [it.id]: { ...(c.items[it.id] || {}), titleAlign: v } } }),
+        `3D view title: ${b.textContent}.`);
+    }));
+    // EVERY 2D PLAN TITLE ON THIS PAGE, LEFT / CENTER / RIGHT.
+    $('rplan-plan-title').querySelectorAll('[data-rp-plan-title]').forEach(b => b.addEventListener('click', () => {
+      const ids = plansAt(composedAt(at) ? layoutNow() : null).map(x => x.id);
+      if (!ids.length) return;
+      const v = b.dataset.rpPlanTitle;
+      choose(c => {
+        const items = { ...c.items };
+        ids.forEach(id => { items[id] = { ...(items[id] || {}), titleAlign: v }; });
+        return { ...c, items };
+      }, `Plan titles: ${b.textContent}.`);
     }));
     // THE AREA TAG ON OR OFF (every area tag on this page).
     $('rplan-area-onoff').querySelectorAll('[data-rp-area]').forEach(b => b.addEventListener('click', () => {
