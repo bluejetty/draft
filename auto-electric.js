@@ -17,8 +17,9 @@
 //     room's lights name the switch (`switchId`) and the plan draws the wire.
 //   - LIGHTS: one ceiling light mid-room; open rooms by size, about one per
 //     7 ft (recessed), "user might need to adjust those ones"; kitchen one
-//     over the island, one over the sink, one over the stove; bath a fan at
-//     the toilet and a light bar over each vanity; a walk-in closet a light,
+//     over the island, one over the sink, one over the stove; a vent fan over
+//     every toilet and a vanity light over every basin, whatever room they
+//     stand in (jb, 7 Dec 2026); a walk-in closet a light,
 //     a reach-in none; a light outside every exterior door.
 //   - OUTLETS round each room's walls, none more than 6 ft (1.8 m) from any
 //     spot on the floor line (so 12 ft apart at most), doors skipped; by the
@@ -60,7 +61,9 @@
   const KITCHEN_FX = new Set(['stove', 'fridge', 'fridge30', 'dish', 'island']);
   const LAUNDRY_FX = new Set(['washer', 'dryer', 'laundrysink']);
   const SHELF_FX = new Set(['closetshelf', 'rod', 'pantryshelf', 'closet']);
-  const VANITY_FX = new Set(['vanity', 'vanitydrawers', 'pedestal', 'pedestal30']);
+  // A basin: what gets a vanity light (VANITY DRAWERS has none).
+  const BASIN_FX = new Set(['vanity', 'pedestal', 'pedestal30']);
+  const TOILET_FX = new Set(['toilet', 'wc']);
   // Pieces standing tall against a wall: no outlet behind them.
   const BLOCK_FX = new Set(['tub', 'shower', 'stall', 'tallcab', 'pantry', 'fireplace', 'fridge', 'fridge30', 'closet']);
 
@@ -297,7 +300,7 @@
           const outside = offFace(edge.frame, o.offset, -edge.side, 0.6);
           Object.assign(across, outside);
           const ext = o.doorType === 'ext' || overhead || (o.doorType !== 'int' && !inAnyLoop(outside));
-          doors.push({ o, edge, half, overhead, ext, latch: o.hingeFlip ? -1 : 1 });
+          doors.push({ o, edge, half, overhead, ext, latch: o.hingeFlip ? -1 : 1, roomEdges: edges });
         });
       });
       const hasWindow = edges.some(edge => openings.some(o => o.type === 'window' && o.wallId === edge.wall.id
@@ -331,15 +334,45 @@
     // SWITCHES AT A DOOR, ganged: the first a half foot past the latch jamb,
     // the next a third of a foot further on. Off the wall's end, the other
     // jamb.
-    const gangs = new Map();
+    // TIGHT TO A CORNER (jb, 7 Dec 2026: "sometimes on the side wall if it is
+    // tight (side of closet usually or the seperation wall if swing is other
+    // direction"): round the corner on the latch side, the side wall's
+    // room face, a half foot out of the corner and ganged on from there. Only
+    // with no side wall there does it go to the hinge side.
+    const gangs = new Map(), sideGangs = new Map();
+    const sideWallSpot = door => {
+      const { edge } = door;
+      const cornerAlong = door.latch > 0 ? edge.hi : edge.lo;
+      const corner = edge.frame.at(cornerAlong, faceOf(edge.frame, edge.side));
+      let best = null;
+      (door.roomEdges || []).forEach(e => {
+        if (e === edge || e.wall === edge.wall) return;
+        const face = faceOf(e.frame, e.side);
+        [[e.lo, 1], [e.hi, -1]].forEach(([end, inward]) => {
+          const p = e.frame.at(end, face);
+          const d = Math.hypot(p.x - corner.x, p.z - corner.z);
+          if (d < 1 && (!best || d < best.d)) best = { e, end, inward, d };
+        });
+      });
+      return best;
+    };
     const switchAt = door => {
       const n = gangs.get(door) || 0;
       gangs.set(door, n + 1);
       const { o, edge, half } = door;
       const step = half + SWITCH_OFF_JAMB_FT + n * GANG_FT;
-      let along = o.offset + door.latch * step;
-      if (along < edge.lo + 0.3 || along > edge.hi - 0.3) along = o.offset - door.latch * step;
-      return addWall('switch', edge.wall, along, edge.side);
+      const along = o.offset + door.latch * step;
+      if (along >= edge.lo + 0.3 && along <= edge.hi - 0.3) return addWall('switch', edge.wall, along, edge.side);
+      const side = sideWallSpot(door);
+      if (side) {
+        const k = sideGangs.get(door) || 0;
+        const at = side.end + side.inward * (SWITCH_OFF_JAMB_FT + k * GANG_FT);
+        if (at >= side.e.lo + 0.3 && at <= side.e.hi - 0.3) {
+          sideGangs.set(door, k + 1);
+          return addWall('switch', side.e.wall, at, side.e.side);
+        }
+      }
+      return addWall('switch', edge.wall, o.offset - door.latch * step, edge.side);
     };
 
     // OUTLETS ROUND A ROOM: each wall face cut at its doors and at the tall
@@ -374,6 +407,36 @@
       return laid;
     };
 
+    // EVERY TOILET A VENT FAN OVER IT, EVERY BASIN A VANITY LIGHT ON THE WALL
+    // BEHIND IT, centred, with an outlet beside (jb, 7 Dec 2026: "above each
+    // vanity should be a wall mounted light", "a VENT above each toilet").
+    // Whatever the room is called, and in no room at all: the fixture says it.
+    // What it lays goes on `lights`, for the room's switch. Returns the fans
+    // and the vanity lights it laid, and how many toilets it found.
+    const bathFixtures = (fxList, lights) => {
+      const fans = [], bars = [];
+      const push = (d, into) => { if (d) { lights.push(d); into.push(d); } };
+      const toilets = fxList.filter(f => TOILET_FX.has(f.fx.kind));
+      toilets.forEach(f => push(addPoint('vent-fan', f.geo.center), fans));
+      fxList.filter(f => BASIN_FX.has(f.fx.kind)).forEach(f => {
+        let wall = null, along = 0, side = 1, lo = 0, hi = 0;
+        if (f.fx.wallId && f.geo.wall) {
+          wall = f.geo.wall; along = f.geo.along; side = f.fx.side;
+          lo = f.geo.alongStart; hi = f.geo.alongEnd;
+        } else {
+          const spot = nearestFace(walls, openings, f.geo.center, 3);
+          if (!spot) return;
+          const half = (Number(f.geo.width) || 2) / 2;
+          wall = spot.wall; along = spot.along; side = spot.side; lo = along - half; hi = along + half;
+        }
+        push(addWall('vanity', wall, along, side), bars);
+        const len = fg.wallFrame(wall)?.len || 0;
+        const by = hi + 0.5 <= len - 0.3 ? hi + 0.5 : lo - 0.5;
+        addWall('outlet', wall, by, side);
+      });
+      return { fans, bars, toilets: toilets.length };
+    };
+
     const lightsBy = new Map(); // room -> its switch's lights
     rooms.forEach(room => {
       const door = mainDoor(room);
@@ -382,19 +445,19 @@
       const mid = middleOf(room.loop);
       const fxOf = set => room.fx.filter(f => set.has(f.fx.kind));
       switch (room.type) {
+        // THE BATH'S SWITCHES (jb, 7 Dec 2026: "the switches i usually place
+        // in WC - 2 beside the door or 3 if 2 sinks 1 for each light and one
+        // for the vent fan"): ganged at the door, one a vanity light (the
+        // ceiling light, where there is one, with the first), one the fans.
         case 'bath': {
-          const toilets = fxOf(new Set(['toilet']));
-          if (toilets.length) toilets.forEach(f => light('vent-fan', f.geo.center));
-          else light('vent-fan', mid);
-          fxOf(VANITY_FX).forEach(f => {
-            if (!f.fx.wallId) return;
-            const bar = addWall('vanity', f.geo.wall, f.geo.along, f.fx.side);
-            if (bar) lights.push(bar);
-            const fr = f.geo.frame;
-            const by = f.geo.alongEnd + 0.5 <= fr.len - 0.3 ? f.geo.alongEnd + 0.5 : f.geo.alongStart - 0.5;
-            addWall('outlet', f.geo.wall, by, f.fx.side);
-          });
-          if (room.area >= 60) light('light', mid);
+          const got = bathFixtures(room.fx, lights);
+          const fans = got.fans.slice();
+          if (!got.toilets) { const f = light('vent-fan', mid); if (f) fans.push(f); }
+          const ceiling = room.area >= 60 ? light('light', mid) : null;
+          const groups = got.bars.map(b => [b]);
+          if (ceiling) (groups[0] || (groups[0] = [])).push(ceiling);
+          if (fans.length) groups.push(fans);
+          room.switchGroups = groups;
           break;
         }
         case 'kitchen': {
@@ -468,12 +531,19 @@
           light('light', mid);
           outletsRound(room, SPACING_FT);
       }
+      if (room.type !== 'bath') bathFixtures(room.fx, lights);
       if (lights.length && door) {
-        const sw = switchAt(door);
-        if (sw) lights.forEach(d => { d.switchId = sw.id; });
+        (room.switchGroups || [lights]).forEach(group => {
+          const sw = group.length ? switchAt(door) : null;
+          if (sw) group.forEach(d => { d.switchId = sw.id; });
+        });
       }
       lightsBy.set(room, lights);
     });
+
+    // A toilet or basin the room finder put in no room (walls not closed
+    // round it) still gets its fan and its light, unswitched.
+    bathFixtures(placedFx.filter(f => !inAnyLoop(f.geo.center)), []);
 
     // A LIGHT OUTSIDE EVERY EXTERIOR DOOR, switched inside it.
     rooms.forEach(room => room.doors.filter(d => d.ext).forEach(door => {
