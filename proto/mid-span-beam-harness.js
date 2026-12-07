@@ -105,8 +105,8 @@ const MUTATIONS = [
     c => c.replace("ocOrder = [16, 12] }", "ocOrder = [16] }")],
   ['the beam is laid across the short axis instead of along the long one',
     'build-house.js',
-    c => c.replace("    const axis = w >= d ? 'x' : 'z';",
-      "    const axis = w >= d ? 'z' : 'x';")],
+    c => c.replace("(w >= d ? 'x' : 'z');",
+      "(w >= d ? 'z' : 'x');")],
 
   // A stair hole is why the beam is not simply on the centre line.
   ['a hole in the floor is not cut out of the strip', 'build-house.js',
