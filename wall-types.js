@@ -520,13 +520,21 @@ if (!window.DraftWallTypes) {
     pattern: 'none', thicknessIn: 0, params: Object.freeze([]), painted: true, colours: PAINTED_COLOURS });
   const FASCIA_FINISHES = Object.freeze([PFM_FINISH, WOOD_FASCIA, FIBRE_FASCIA, ...EXTERIOR_FINISHES]);
   const DEFAULT_FASCIA_FINISH_ID = PFM_FINISH.id;
-  const fasciaFinishById = id => FASCIA_FINISHES.find(f => f.id === id)
+  // A PANEL FASCIA IS SOLID (jb, 7 Dec 2026: "if its used in the FASCIA
+  // don't put any panels .. only use solid for FASCIA"). A 5 1/2" board has
+  // no room for a panel joint, so a PANEL or BATTEN pick wears the same
+  // material's SOLID row -- on the elevations, in 3D and in the seam rule.
+  const fasciaSolidOf = id => {
+    const m = /^panel_(pfm|wood)(_batten)?$/.exec(String(id || ''));
+    return m ? `panel_${m[1]}_solid` : id;
+  };
+  const fasciaFinishById = id => FASCIA_FINISHES.find(f => f.id === fasciaSolidOf(id))
     || PFM_FINISH;
   // THE WORD A ROOF'S FASCIA WEARS, and the word a wall's base finish wears,
   // from the records -- so "same finish" is one comparison everywhere.
   const fasciaFinishIdOf = roof => (typeof roof?.fasciaFinish === 'string'
     && FASCIA_FINISHES.some(f => f.id === roof.fasciaFinish))
-    ? roof.fasciaFinish : DEFAULT_FASCIA_FINISH_ID;
+    ? fasciaSolidOf(roof.fasciaFinish) : DEFAULT_FASCIA_FINISH_ID;
   // THE FASCIA'S COLOUR (jb, 29 Nov 2026): "the fascia of the roofs should
   // be solid based on what the user selects for the 5.5" fascia
   // material/color ... Make default color white and lets allow black and
