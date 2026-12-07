@@ -189,6 +189,9 @@
     --font-mono: 'DM Mono', ui-monospace, Menlo, Consolas, monospace;
   }
   :root { --strip-h: 44px;
+    /* ONE ROW of the top bar. --strip-h is the whole bar: the same number
+       until the bar takes a second row (seatStrip in shell-bars.js). */
+    --strip-row-h: 44px;
     /* THE HOUSE STRIP, along the foot: BUNGALOW / BILEVEL / DETACHED GARAGE /
        BONE and the one DELETE. Named for the same reason --strip-h is: the
        hint, the page row and both sidebars all stop above it, and that
@@ -390,7 +393,7 @@
      the mode corner: the TRIANGLE chip landed on DAY and ate the tap.
      A flex child between the same two spacers is centred by the same
      arithmetic and cannot overlap anything. */
-  #strip-center { flex:0 0 auto; height:var(--strip-h);
+  #strip-center { flex:0 0 auto; height:var(--strip-row-h);
     display:flex; align-items:center; gap:10px; padding:0 8px; }
   /* TWO HALVES AND A LINE BETWEEN THEM (Movie, 16 Sep): the bar reads as
      LENGTH on one side and ANGLE on the other, so the rule sits between the
@@ -424,14 +427,42 @@
      a long live length widens the whole box symmetrically. That empty box
      reaching NEW was seven specs' 180-second timeout: "#strip-center
      intercepts pointer events". The box goes deaf; the tenants stay live. */
-  @media (min-width: 1440px) {
-    #strip-center { position:absolute; left:50%; transform:translateX(-50%);
-      display:grid; grid-template-columns:1fr auto 1fr; pointer-events:none; }
-    /* The halves' boxes equalise -- 1fr and 1fr -- so the quiet half is
-       wider than its chips too. Deaf boxes all the way down to the ink. */
-    #strip-center .strip-half { pointer-events:none; }
-    #strip-center .strip-half > *, #strip-divide { pointer-events:auto; }
-  }
+  /* NO LONGER A WIDTH (jb, 6 Dec 2026). 1440 stopped being true the day
+     ONLINE joined the file row: a 1366 laptop at 90% zoom is a 1518 sheet,
+     and the centred cluster put the turtle on NEW. shell-bars.js seatStrip()
+     now MEASURES whether the centred cluster clears both corners and sets
+     .centred only when it does; otherwise one row in flow, or two rows. */
+  #strip.centred #strip-center { position:absolute; left:50%; transform:translateX(-50%);
+    display:grid; grid-template-columns:1fr auto 1fr; pointer-events:none; }
+  /* The halves' boxes equalise -- 1fr and 1fr -- so the quiet half is
+     wider than its chips too. Deaf boxes all the way down to the ink. */
+  #strip.centred #strip-center .strip-half { pointer-events:none; }
+  #strip.centred #strip-center .strip-half > *, #strip.centred #strip-divide { pointer-events:auto; }
+  /* FOR THE ONE-ROW READING: the live readouts out of the sum, so a run in
+     hand never flips the bar to two rows mid-stroke. */
+  #strip.strip-quiet #strip-len, #strip.strip-quiet #strip-ang { display:none; }
+  #strip.strip-quiet #strip-protractor-angle { display:inline-block; width:1ch; overflow:hidden; }
+  /* FOR THE CENTRED READING ONLY: the readouts at their filled width, so a
+     length in the box never carries the centred cluster over a corner. */
+  #strip.strip-measure #strip-len { min-width:74px; }
+  #strip.strip-measure #strip-ang { min-width:44px; }
+  /* TWO ROWS WHEN ONE DOES NOT FIT (jb, 6 Dec 2026: "maybe a 2nd row if we
+     need it"). The corners keep the top row in their own order -- settings,
+     units, look on the left, the file row and PRINTSCREEN on the right -- and
+     the instruments take the row under it, centred. Each row is the one-row
+     bar's own height; on a phone the corners wrap as well, row after row,
+     rather than run off the sheet. --strip-h is written from the bar's
+     measured height by seatStrip(), so everything below steps down with it. */
+  #strip.two-row { flex-wrap:wrap; height:auto; min-height:var(--strip-row-h);
+    row-gap:0; padding-block:0; }
+  /* Each corner is a flex box centred in its own height, so giving it the
+     row's height makes every wrapped line one bar-row tall. */
+  #strip.two-row > div { min-height:var(--strip-row-h); }
+  #strip.two-row #file-row { flex-wrap:wrap; row-gap:6px; }
+  #strip.two-row #strip-center { order:99; flex:1 0 100%; justify-content:center;
+    flex-wrap:wrap; height:auto; min-height:var(--strip-row-h);
+    border-top:1px solid var(--edge-panel); }
+  #strip.two-row .strip-half { flex-wrap:wrap; justify-content:center; }
   /* WHEN THE BAR RUNS OUT OF SHEET, the things with nothing behind them go
      first. At 1280 the tenants want 1422px, so the file row -- NEW, OPEN,
      SAVE, SAVE AS -- was pushed off the right edge and could not be clicked
