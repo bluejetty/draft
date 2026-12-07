@@ -344,6 +344,11 @@ check('a railing on part of an edge is written by edge, FROM .. TO ..; one off t
   return [`${t.split('\n').filter(l => /RAILING/.test(l)).join(' | ')} / ${read.notWritten.filter(s => /railing/.test(s)).join(',')}`,
     'D1  RAILING ON D1.1  D1.3  METAL | D1  RAILING ON D1.2  FROM 0\'-0"  TO 4\'-0" / 1 railing not on a deck edge'];
 });
+check('railings that leave an open edge bare are not OPEN EDGES', ({ H }) => {
+  const d = deckDrawing();
+  d.railings = d.railings.filter(r => r.id !== 'r3');
+  return [H.write(H.fromDrawing(d).house).split('\n').filter(l => /RAILING/.test(l)).join(' | '), 'D1  RAILING ON D1.1  D1.3 | D1  RAILING ON D1.2  FROM 0\'-0"  TO 6\'-3"'];
+});
 
 // ── WHAT THE BUILD IS GIVEN ──────────────────────────────────────────────
 check('the PROJECT numbers go where PROJECT writes them: the pour gets the sill on top', ({ H }) => {
