@@ -676,3 +676,68 @@ test('a 2ND FL OUTLINE from text: the 2nd floor where it says, its window on its
     expect(back, line).toContain(line);
   }
 });
+
+// THE MAIN FLOOR PAST THE 2ND FLOOR, ITS OWN WAY (jb, 7 Dec 2026, a dining
+// room with no 2nd floor over it: "that back roof should drop", its walls
+// 2 ft taller): a SHED off the 2nd floor's wall at 3/12, a raised heel for
+// the taller walls, dropped onto the main floor -- and the 2nd floor's own
+// roof drawn whole on the ROOF plan ("the roof has a blank spot").
+test('a LOW ROOF from text: a 3/12 shed off the 2nd floor over walls 2 ft taller, the 2nd floor roof whole on the ROOF plan, and HOUSE TO TEXT writes it back', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, UPPERED.replace('HIP ALL', 'HIP ALL\nLOW ROOF ON WALL 2  SHED  WALLS 11\'-1 1/8"  PITCH 3/12'));
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: UPPER HOUSE built', { timeout: 10000 });
+  await expect(errors(page)).toBeHidden();
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  const roofs = d.roofs.filter(r => Number(r.levelId) === 7);
+  const upper = roofs.filter(r => Number(r.sourceLevelId) === 5);
+  expect(upper.length).toBe(1);
+  // THE ROOF PLAN CUTS NOTHING OUT OF THE 2ND FLOOR'S ROOF.
+  const exclude = await page.evaluate(() => window.DraftGeometry2D.roofBearing({ roofs: drawing.roofs.filter(r => Number(r.levelId) === 7),
+    walls: drawing.walls, outlines: drawing.outlines, levels: drawing.levels }).map(b => b.exclude.length));
+  expect(exclude.every(n => n === 0)).toBe(true);
+  // THE LOW ROOFS: dropped onto the main floor; the one on wall 2's end a
+  // shed (one eave, the rest gables) at 3/12, raised 2 ft but where it
+  // dies into the 2nd floor; the other end the roof's own 6/12 hip.
+  const low = roofs.filter(r => Number(r.sourceLevelId) === 3);
+  expect(low.length).toBe(2);
+  low.forEach(r => expect(r.drawnOn).toBe(5));
+  const shed = low.find(r => Number(r.pitch) === 3);
+  expect(shed.edges.filter(e => e === 'eave').length).toBe(1);
+  expect(shed.edgeHeelIn.map((v, i) => (Number(shed.edgeOverhang[i]) === 0 ? 'flush' : v)).sort()).toEqual([24, 24, 24, 'flush']);
+  expect(low.find(r => r !== shed).pitch).toBe(6);
+  // the shed's flat side dies into the 2nd floor wall: no gable wall of its own there (3D stub)
+  const flushAt = shed.edgeOverhang.map((v, i) => (Number(v) === 0 && shed.edges[i] === 'gable' ? i : -1)).filter(i => i >= 0);
+  expect(flushAt.length).toBeGreaterThan(0);
+  expect(flushAt.some(i => shed.edgeOpen && shed.edgeOpen[i] === true)).toBe(true);
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  expect(back).toContain('LOW ROOF ON WALL 2  SHED  WALLS 11\'-1 1/8"  PITCH 3/12');
+});
+
+// A FRONT STEP (jb, 7 Dec 2026: "the front step and column aren't
+// showing"): a deck dropped 24", grey like concrete, its stair the step down,
+// and a post standing on its corner with a pile under it.
+test('a front step from text: a deck dropped 24", TOP VINYL GREY and SIDES PAINTED GREY, a POST on its edge with a pile under it, and HOUSE TO TEXT writes it back', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, DECKED.replace('D1  DROP 3"', 'D1  DROP 24"\nD1  TOP VINYL GREY\nD1  SIDES PAINTED GREY\nD1  POST ON D1.1  AT 2\'-0"'));
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: PATIO HOUSE built', { timeout: 10000 });
+  await expect(errors(page)).toBeHidden();
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  const d1 = d.floors.find(f => f.deck === true && Math.max(...f.points.map(p => p.z)) > 49);
+  expect(d1.deckDropIn).toBe(24);
+  expect([d1.deckTop, d1.deckSide]).toEqual(['vinyl', 'painted']);
+  // GREY is the vinyl's first colour, kept as no key; the paint's is said.
+  expect(await page.evaluate(f => [DraftDeckFinishes.topOf(f).colour, DraftDeckFinishes.sideOf(f).colour], d1)).toEqual(['#9a9a96', '#9a9ea2']);
+  // THE POST: D1.1 runs S from (-8, 40); 2 ft along, 3" in onto the deck.
+  const posts = d.columns.filter(c => (c.view || 'plan') === 'plan' && Number(c.levelId) === 3);
+  expect(posts.length).toBe(1);
+  expect([round(posts[0].point.x), round(posts[0].point.z)]).toEqual([round(-8.25), 42]);
+  const piles = d.columns.filter(c => c.view === 'foundation' && Math.hypot(c.point.x - posts[0].point.x, c.point.z - posts[0].point.z) < 0.05);
+  expect(piles.length).toBe(1);
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  for (const line of ['D1  DROP 24"', 'D1  TOP VINYL GREY', 'D1  SIDES PAINTED GREY', 'D1  POST ON D1.1  AT 2\'-0"']) {
+    expect(back, line).toContain(line);
+  }
+  // THE POST AND ITS PILE ARE WRITTEN, not left among the columns.
+  const left = (back.match(/(\d+) columns?\b/) || [0, 0])[1];
+  expect(Number(left)).toBe(d.columns.length - 2);
+});

@@ -391,6 +391,9 @@ if (!window.DraftHouseText) {
   // open at a stair, as the deck panel's RAIL OPEN EDGES lays them), or on
   // named edges, or FROM .. TO .. along one.
   const DECK_DROP_IN = 2;
+  // deck-finishes.js TOPS and SIDES, by id.
+  const DECK_TOPS = ['wood', 'composite', 'vinyl'];
+  const DECK_SIDES = ['wood', 'composite', 'painted'];
   const DECK_STAIR_IN = 42;
   const COMPASS_LEG = /^(N\s*\d+(?:\.\d+)?\s*[EW]|S\s*\d+(?:\.\d+)?\s*[EW]|[NSEW]{1,3})\s+(.+)$/i;
   const deckLegs = (text, say) => {
@@ -460,17 +463,39 @@ if (!window.DraftHouseText) {
       if (at == null || at < 0) { say(`cannot read the distance "${on[2].trim()}"`); return null; }
       const legs = deckLegs(rest.slice(on[0].length), say);
       if (!legs) return null;
-      return { deck: { name, level, onWall: Number(on[1]), atFt: at, legs, dropIn: null, skirt: false, stairs: [], railings: [] } };
+      return { deck: { name, level, onWall: Number(on[1]), atFt: at, legs, dropIn: null, skirt: false, stairs: [], railings: [], posts: [] } };
     }
     if (/^ON\b/i.test(rest)) { say('a deck starts ON WALL n AT d, then its edges, like ON WALL 3 AT 4\'-0" S 10\'-0" THEN W 16\'-0" THEN N 10\'-0"'); return null; }
     if (leveled) { say('2ND FL goes on the line that places the deck, ON WALL ...'); return null; }
     const drop = rest.match(/^DROP\s+(.+)$/i);
     if (drop) {
       const v = inchesOf(drop[1]);
-      if (!(v >= 0 && v <= 12)) { say('a deck drops from 0" to 12" below the floor, like DROP 2"'); return null; }
+      if (!(v >= 0 && v <= 24)) { say('a deck drops from 0" to 24" below the floor, like DROP 2"'); return null; }
       return { say: { name, kind: 'drop', dropIn: v } };
     }
     if (/^SKIRT$/i.test(rest)) return { say: { name, kind: 'skirt' } };
+    // WHAT IT IS MADE OF (deck-finishes.js): its walking surface and its
+    // sides, each with a colour from that material's own list -- a concrete
+    // step reads as TOP VINYL GREY, SIDES PAINTED GREY.
+    const finish = rest.match(/^(TOP|SIDES?)\s+(\S+)(?:\s+(\S+))?$/i);
+    if (finish) {
+      const top = /^TOP$/i.test(finish[1]);
+      const ids = top ? DECK_TOPS : DECK_SIDES;
+      const id = finish[2].toLowerCase();
+      if (!ids.includes(id)) { say(`${top ? 'TOP' : 'SIDES'} is ${ids.map(x => x.toUpperCase()).join(', ')}, then a colour, like ${top ? 'TOP VINYL GREY' : 'SIDES PAINTED GREY'}`); return null; }
+      return { say: { name, kind: top ? 'top' : 'sides', finish: { id, colour: finish[3] ? finish[3].toUpperCase() : null } } };
+    }
+    // A POST STANDING ON IT (jb, 7 Dec 2026, a front step's decorative
+    // post): on one of its edges, AT from that edge's start corner, set in
+    // onto the deck; it stands from the floor up to the storey over it.
+    const post = rest.match(/^POST\s+ON\s+(\S+)\s+AT\s+(.+)$/i);
+    if (post) {
+      const ref = edgeRef(post[1], name);
+      if (!ref || !ref.ok) { say(`a post goes on one of the deck's edges, like POST ON ${name}.1 AT 4'-0"`); return null; }
+      const at = feetOf(post[2]);
+      if (at == null || at < 0) { say(`cannot read the distance "${post[2]}"`); return null; }
+      return { say: { name, kind: 'post', post: { edge: ref.edge, atFt: at } } };
+    }
     const stair = rest.match(/^STAIR\s+ON\s+(\S+)\s+AT\s+(.+?)(?=\s+(?:WIDTH|CLOSED|OPEN|RAILS?)\b|$)(.*)$/i);
     if (stair) {
       const ref = edgeRef(stair[1], name);
@@ -515,7 +540,7 @@ if (!window.DraftHouseText) {
       if (!takeOpts(body, RAIL_OPTS, r, say, 'after the edges come FROM .. TO .., METAL, WOOD, GLASS, HEIGHT')) return null;
       return { say: { name, kind: 'rail', rail: r } };
     }
-    say('a deck line is ON WALL n AT d and its edges, or DROP, SKIRT, STAIR ON .., RAILING ON ..');
+    say('a deck line is ON WALL n AT d and its edges, or DROP, SKIRT, TOP, SIDES, STAIR ON .., POST ON .., RAILING ON ..');
     return null;
   };
   // EACH DECK CHECKED AND HUNG ON THE HOUSE: its ring, its own edges.
@@ -535,6 +560,9 @@ if (!window.DraftHouseText) {
       if (!d) { errors.push({ line: s.line, text: '', why: `there is no deck ${s.name} -- place it first, ${s.name} ON WALL n AT d ...` }); return; }
       if (s.kind === 'drop') d.dropIn = s.dropIn;
       else if (s.kind === 'skirt') d.skirt = true;
+      else if (s.kind === 'top') d.top = s.finish;
+      else if (s.kind === 'sides') d.sides = s.finish;
+      else if (s.kind === 'post') d.posts.push({ ...s.post, line: s.line });
       else if (s.kind === 'stair') d.stairs.push({ ...s.stair, line: s.line });
       else d.railings.push({ ...s.rail, line: s.line });
     });
@@ -556,6 +584,11 @@ if (!window.DraftHouseText) {
         if (s.atFt - half < -1e-6 || s.atFt + half > len + 1e-6) {
           errors.push({ line: s.line, text: '', why: `that stair runs off ${d.name}.${s.edge}, which is ${ftIn(len)} long (AT is to the middle of the stair)` });
         }
+      });
+      (d.posts || []).forEach(o => {
+        const len = edgeLen(o.edge);
+        if (len == null) { errors.push({ line: o.line, text: '', why: `${d.name} has no edge ${o.edge} -- it has ${d.legs.length}` }); return; }
+        if (o.atFt > len + 1e-6) errors.push({ line: o.line, text: '', why: `that post is off ${d.name}.${o.edge}, which is ${ftIn(len)} long` });
       });
       d.railings.forEach(r => (r.edges || []).forEach(k => {
         const len = edgeLen(k);
@@ -796,6 +829,34 @@ if (!window.DraftHouseText) {
           house.roof.gableLine = n;
           return;
         }
+        // A LOW ROOF OF ITS OWN (jb, 7 Dec 2026, a dining room past the 2nd
+        // floor: "that back roof should drop", its walls 2 ft taller): the
+        // piece of the main floor no 2nd floor stands over, named by a main
+        // wall under it -- SHED off the 2nd floor wall or HIP, its own walls'
+        // height and its own pitch.
+        if (/^LOW ROOF\b/.test(up)) {
+          const m = up.match(/^LOW ROOF\s+ON\s+(?:WALL\s+)?(\d+)((?:\s+(?:SHED|HIP|WALLS\s+.+?|PITCH\s+\d+(?:\.\d+)?(?:\s*\/\s*12)?))*)\s*$/);
+          if (!m) { say('a low roof is LOW ROOF ON WALL n, then SHED or HIP, WALLS height, PITCH n/12, like LOW ROOF ON WALL 3  SHED  WALLS 11\'-1 1/8"  PITCH 3/12'); return; }
+          const low = { wall: Number(m[1]), kind: 'hip', wallFt: null, pitch: null, line: n };
+          let rest = m[2].trim();
+          while (rest) {
+            let w;
+            if ((w = rest.match(/^(SHED|HIP)\b\s*/))) { low.kind = w[1].toLowerCase(); rest = rest.slice(w[0].length); continue; }
+            if ((w = rest.match(/^PITCH\s+(\d+(?:\.\d+)?)(?:\s*\/\s*12)?\s*/))) {
+              const v = Number(w[1]);
+              if (!(v > 0 && v <= 24)) { say('a pitch runs from 0 to 24'); return; }
+              low.pitch = v; rest = rest.slice(w[0].length); continue;
+            }
+            if ((w = rest.match(/^WALLS\s+(.+?)(?=\s+(?:SHED|HIP|PITCH)\b|$)\s*/))) {
+              const v = numberAt(w[1], 'ft');
+              if (v == null || !(v >= 6 && v <= 30)) { say(`cannot read the wall height "${w[1]}"`); return; }
+              low.wallFt = v; rest = rest.slice(w[0].length); continue;
+            }
+            say(`cannot read "${rest}"`); return;
+          }
+          house.roof.lowRoofs = [...(house.roof.lowRoofs || []), low];
+          return;
+        }
         const hit = keyed(line, ROOF_KEYS);
         // ONE WALL'S OWN: "OVERHANG 6" ON 3 5", "RAISE HEEL 4" ON 2". A
         // roof is rarely one number all round -- a porch end flush, a side
@@ -973,6 +1034,10 @@ if (!window.DraftHouseText) {
         if (k < 1 || k > walls) errors.push({ line: house.roof.gableLine, text: '', why: `there is no wall ${k} -- the outline has ${walls}` });
       });
     }
+    (house.roof.lowRoofs || []).forEach(o => {
+      if (!house.upper) errors.push({ line: o.line, text: '', why: 'a LOW ROOF is the main floor past the 2nd floor -- it needs a 2ND FL OUTLINE' });
+      else if (!(o.wall >= 1 && o.wall <= walls)) errors.push({ line: o.line, text: '', why: `there is no wall ${o.wall} -- the outline has ${walls}` });
+    });
     [...(house.roof.wallOverhangFt || []), ...(house.roof.wallHeelIn || [])].forEach(o => {
       if (o.wall < 1 || o.wall > walls) errors.push({ line: o.line, text: '', why: `there is no wall ${o.wall} -- the outline has ${walls}` });
     });
@@ -1510,6 +1575,8 @@ if (!window.DraftHouseText) {
     if ((r.wallOverhangFt || []).length || (r.wallHeelIn || []).length) out.push('(the walls named after ON have their own)');
     byValue(r.wallOverhangFt, ftIn, 'OVERHANG');
     byValue(r.wallHeelIn, inch, 'RAISE HEEL');
+    (r.lowRoofs || []).forEach(o => out.push(`LOW ROOF ON WALL ${o.wall}  ${o.kind === 'shed' ? 'SHED' : 'HIP'}`
+      + `${o.wallFt != null ? `  WALLS ${ftIn(o.wallFt)}` : ''}${o.pitch != null ? `  PITCH ${Math.round(o.pitch * 100) / 100}/12` : ''}`));
     const go = house.garageOutline;
     if (go && house.garage !== 'none') {
       out.push('', 'GARAGE OUTLINE  (outside face; starts on a house wall, AT from that wall\'s start corner, then its own walls G1, G2 ... clockwise until it is back on the house)');
@@ -1572,6 +1639,9 @@ if (!window.DraftHouseText) {
         out.push(`${floorWord(d)}${nm}ON WALL ${d.onWall}  AT ${ftIn(d.atFt)}  ${d.legs.map(l => `${l.dir} ${ftIn(l.ft)}`).join('  THEN ')}`);
         if (d.dropIn != null) out.push(`${nm}DROP ${inch(d.dropIn)}`);
         if (d.skirt) out.push(`${nm}SKIRT`);
+        if (d.top) out.push(`${nm}TOP ${d.top.id.toUpperCase()}${d.top.colour ? ` ${d.top.colour}` : ''}`);
+        if (d.sides) out.push(`${nm}SIDES ${d.sides.id.toUpperCase()}${d.sides.colour ? ` ${d.sides.colour}` : ''}`);
+        (d.posts || []).forEach(o => out.push(`${nm}POST ON ${d.name}.${o.edge}  AT ${ftIn(o.atFt)}`));
         (d.stairs || []).forEach(st => out.push(`${nm}STAIR ON ${d.name}.${st.edge}  AT ${ftIn(st.atFt)}${deckStairText(st)}`));
         (d.railings || []).forEach(r => {
           const where = r.open ? 'OPEN EDGES' : `${r.edges.map(k => `${d.name}.${k}`).join('  ')}${r.fromFt != null ? `  FROM ${ftIn(r.fromFt)}  TO ${ftIn(r.toFt)}` : ''}`;
@@ -1948,7 +2018,11 @@ if (!window.DraftHouseText) {
     // fresh build starts from. The PROJECT numbers stand only when there
     // is no roof to read.
     const roofNums = LA.projectRoofFor(drawing, 'house', house.type);
-    const roofs = houseRoofsOf(drawing);
+    // A LOW ROOF past a 2nd floor of its own is its own LOW ROOF line, not
+    // the main roof's numbers.
+    const isLow = r => !!house.upper && Number(r.drawnOn) === UPPER_FL && Number(r.sourceLevelId) === MAIN_FL;
+    const allRoofs = houseRoofsOf(drawing);
+    const roofs = allRoofs.filter(r => !isLow(r));
     const edges = roofEdgesOverWalls(roofs, legs);
     if (!edges.size) {
       house.roof.pitch = roofNums.pitch;
@@ -1991,6 +2065,32 @@ if (!window.DraftHouseText) {
       // house) has no line in the text yet: said, not dropped.
       const ownPitch = roofs.filter(r => r !== big && Number.isFinite(Number(r.pitch)) && !same(Number(r.pitch), house.roof.pitch)).length;
       if (ownPitch) house.roof.ownPitchPieces = ownPitch;
+    }
+    // ── THE LOW ROOFS past a 2nd floor of its own: dropped onto the main
+    // floor (drawn on the 2nd, bearing on MAIN FL), named by the first main
+    // wall standing wholly under each.
+    if (house.upper) {
+      const inside = (p, ring) => {
+        let hit = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+          const a = ring[i], b = ring[j];
+          if ((a.z > p.z) !== (b.z > p.z) && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x) hit = !hit;
+        }
+        return hit;
+      };
+      const lowRoofs = [];
+      allRoofs.filter(isLow).forEach(r => {
+        const k = legs.findIndex(l => inside(l.from, r.points) && inside(l.to, r.points));
+        if (k < 0) return;
+        const eaves = (r.edges || []).filter(e => e !== 'gable' && e !== 'joint').length;
+        const pitch = Number(r.pitch);
+        // ITS WALLS' HEIGHT is the storey's and the heel it is raised by.
+        const heel = Math.max(0, ...(Array.isArray(r.edgeHeelIn) ? r.edgeHeelIn.map(v => Number(v) || 0) : [0]));
+        lowRoofs.push({ wall: k + 1, kind: eaves === 1 ? 'shed' : 'hip',
+          wallFt: heel > 0 ? house.heights.mainWallFt + heel / 12 : null,
+          pitch: Number.isFinite(pitch) && Math.abs(pitch - house.roof.pitch) > 1e-6 ? pitch : null });
+      });
+      if (lowRoofs.length) house.roof.lowRoofs = lowRoofs.sort((a, b) => a.wall - b.wall);
     }
     // ── THE GARAGE ──────────────────────────────────────────────────────
     let gLegs = null;
@@ -2244,6 +2344,15 @@ if (!window.DraftHouseText) {
     const G2 = window.DraftGeometry2D;
     let decksLeft = 0;
     const railsUsed = new Set();
+    const postsUsed = new Set();
+    const deckHas = (ring, p) => {
+      let hit = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+        const a = ring[i], b = ring[j];
+        if ((a.z > p.z) !== (b.z > p.z) && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x) hit = !hit;
+      }
+      return hit;
+    };
     house.decks = [];
     const deckLevels = house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL];
     deckLevels.forEach(level => {
@@ -2256,12 +2365,33 @@ if (!window.DraftHouseText) {
         if (read.why) { decksLeft += 1; return; }
         const name = `D${house.decks.length + 1}`;
         const dLegs = read.legs;
-        const d = { name, level, onWall: read.go.onWall, atFt: read.go.atFt, legs: read.go.legs, dropIn: null, skirt: false, stairs: [], railings: [] };
+        const d = { name, level, onWall: read.go.onWall, atFt: read.go.atFt, legs: read.go.legs, dropIn: null, skirt: false, stairs: [], railings: [], posts: [] };
         const drop = Number(floor.deckDropIn);
         if (Number.isFinite(drop) && floor.deckDropIn !== null && floor.deckDropIn !== '' && Math.abs(drop - DECK_DROP_IN) > 1 / 64) d.dropIn = drop;
         if (floor.deckSkirt === true) d.skirt = true;
+        // ITS FINISHES, by the material's own colour names.
+        const DF = window.DraftDeckFinishes;
+        const named = (list, id, hex) => {
+          const m = (list || []).find(t => t.id === id);
+          const c = m && hex ? m.colours.find(([, h]) => h === String(hex).toLowerCase()) : null;
+          return { id, colour: c ? c[0] : null };
+        };
+        if (DF && floor.deckTop && DECK_TOPS.includes(floor.deckTop)) d.top = named(DF.TOPS, floor.deckTop, DF.topOf(floor).colour);
+        if (DF && floor.deckSide && DECK_SIDES.includes(floor.deckSide)) d.sides = named(DF.SIDES, floor.deckSide, DF.sideOf(floor).colour);
         // Where along its own edges a point lies: the edge and the distance.
         const onEdge = p => onOutline(dLegs, p);
+        // ITS POSTS: a column on its storey standing on it or on its edge,
+        // and the pile under one, which goes with it.
+        (drawing?.columns || []).filter(c => c && c.point && Number(c.levelId) === level && (c.view || 'plan') === 'plan').forEach(c => {
+          const at = onEdge(c.point);
+          if (!at || at.off > 1) return;
+          if (!(at.off <= 0.05 || deckHas(floor.points, c.point))) return;
+          d.posts.push({ edge: at.wall, atFt: at.atFt });
+          postsUsed.add(c);
+          (drawing?.columns || []).filter(f => f && f.point && (f.view === 'foundation')
+            && Math.hypot(f.point.x - c.point.x, f.point.z - c.point.z) < 0.05).forEach(f => postsUsed.add(f));
+        });
+        d.posts.sort((a, b) => a.edge - b.edge || a.atFt - b.atFt);
         const stairSpans = new Map();
         (drawing?.deckStairs || []).filter(st => st && st.start && st.dir && Number(st.levelId) === level
           && (st.deckId == null || String(st.deckId) === String(floor.id))).forEach(st => {
@@ -2344,7 +2474,7 @@ if (!window.DraftHouseText) {
       count(railsLeft, 'railing not on a deck edge', 'railings not on a deck edge'),
       count((drawing?.roomTags || []).length, 'room tag', 'room tags'),
       count((drawing?.beams || []).length, 'beam', 'beams'),
-      count((drawing?.columns || []).length, 'column', 'columns'),
+      count((drawing?.columns || []).filter(c => !postsUsed.has(c)).length, 'column', 'columns'),
     ].filter(Boolean);
     // WHERE EACH WALL'S NAME GOES ON THE PLAN (the NOTES pad's WALL NUMBERS
     // key): an outline wall's number at its middle, just outside; an inside
