@@ -34,6 +34,7 @@ stay.
 | 8 | `WINDOWS` | size, wall, distance, sill, SINGLE / DOUBLE / TRIPLE |
 | 9 | `FIXTURES` | kitchen, bath and laundry pieces, each on a named wall |
 | 10 | `DECKS` | decks off a house wall, their stairs and railings |
+| 11 | `STAIRS` | the house's stairs, each down from its floor, placed by its top |
 
 The same style holds everywhere:
 
@@ -202,6 +203,36 @@ writes each edge, or `FROM .. TO ..` for part of one.
 Not written yet: deck posts and beams, a deck that does not touch the
 house, and a railing that is not on a deck edge (a stairwell guard).
 
+## STAIRS
+
+Each stair goes DOWN from the floor its line names, the way the app keeps
+a stair: `MAIN FL` goes down to the basement, `2ND FL` down to the main
+floor. Its TOP is the middle of the top step's edge (the nosing at the floor
+opening), placed off an outside wall: `WALL n AT d` along from the wall's
+start corner, `IN e` in from its outside face. `DOWN` is the way its first
+flight runs.
+
+```
+STAIRS
+MAIN FL  S1  U LEFT    WIDTH 3'-6"  TOP WALL 6 AT 20'-0" IN 9'-0"  DOWN S
+2ND FL   S1  STRAIGHT  TOP WALL 6 AT 16'-0" IN 1'-6"  DOWN N  RAIL BOTH
+```
+
+| Word | What it sets |
+|---|---|
+| `STRAIGHT`, `L LEFT`, `L RIGHT`, `U LEFT`, `U RIGHT` | the shape, and the way an L or U turns walking down |
+| `WIDTH 3'-6"` | the stair's width (3'-0" unless it says) |
+| `RISERS 15` | the riser count (the fewest the rise allows unless it says) |
+| `RAIL LEFT/RIGHT/BOTH/NONE` | the handrail side walking down (LEFT unless it says) |
+| `WINDERS 2` or `3` | winders in place of an L or U's landing |
+
+A text with a STAIRS section builds its stairs in place of the
+autobuilder's, and cuts each one's floor hole where the text puts it. A text
+without one keeps the autobuilder's stairs.
+
+Not written yet: a stair's own landing sizes, each flight's own width, and
+a stair from a split-level entry landing.
+
 ## Mistakes
 
 The whole text is checked before anything is built. If there is any mistake,
@@ -214,7 +245,7 @@ number. The walls a mistake names light red on the plan.
 2. FIXTURES: kitchen cabinets, island, bath and laundry pieces (built).
 3. DECKS outside, with railings and stairs (built).
 4. A 2nd floor with its own outline (cantilevers, over the garage).
-5. House stairs, then room tags.
+5. STAIRS (built), then room tags.
 6. Later: the bilevels, with a TYPE-specific layout (entry, landing).
 
 HOUSE TO TEXT lists at the foot of its text what it could not write yet.

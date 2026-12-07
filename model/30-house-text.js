@@ -94,7 +94,7 @@
   // THE WALLS A LINE OF THE TEXT NAMES: an outline row is its own wall;
   // WALL n, WALL A2, OFF A3 and ON 2 4 name others; an inside row is its
   // own name too. Walls on a 2ND FL line are the 2ND FL's.
-  const SECT = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'DECKS', 'INSIDE WALLS', 'FREE WALLS'];
+  const SECT = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'DECKS', 'STAIRS', 'INSIDE WALLS', 'FREE WALLS'];
   const wallsNamedBy = (text, lineNos) => {
     const lit = new Set();
     const want = new Set(lineNos);
@@ -412,6 +412,65 @@
     });
     return missed;
   };
+  // THE STAIRS AS THE TEXT HAS THEM, in place of the autohouse's: its own
+  // stairs and their floor holes go, each text stair is placed from its top
+  // down the way it says, and the holes are cut again for them (model/12
+  // buildStairOpenings, the build's own pass).
+  const placeStairs = (house, legs) => {
+    if (!Array.isArray(house.stairs)) return [];
+    const SG = window.DraftStairGeometry;
+    const gone = new Set((drawing.stairs || []).map(st => st.id));
+    drawing.stairs = [];
+    drawing.surfaceOpenings = (drawing.surfaceOpenings || []).filter(o => !gone.has(o.stairId)
+      && !(o.stairIds || []).some(id => gone.has(id)));
+    const missed = [];
+    house.stairs.forEach(st => {
+      const descent = SG.stairDescent(st.level, stairLevels());
+      if (!descent || !(descent.riseFt > 0)) { missed.push(st.line); return; }
+      const layout = SG.stairLayout(descent.riseFt, st.risers || null);
+      const leg = legs[st.wall - 1];
+      const len = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
+      const u = { x: (leg.to.x - leg.from.x) / len, z: (leg.to.z - leg.from.z) / len };
+      let n = { x: -u.z, z: u.x };
+      const mid = { x: (leg.from.x + leg.to.x) / 2, z: (leg.from.z + leg.to.z) / 2 };
+      if (!ringHas(legs.map(l => l.from), { x: mid.x + n.x * 0.05, z: mid.z + n.z * 0.05 })) n = { x: -n.x, z: -n.z };
+      const start = { x: leg.from.x + u.x * st.atFt + n.x * st.inFt, y: 0, z: leg.from.z + u.z * st.atFt + n.z * st.inFt };
+      const d = window.DraftTurtlePath.parseDirection(st.down);
+      const r = d.deg * Math.PI / 180;
+      const shape = { start, end: { x: start.x + Math.cos(r), z: start.z - Math.sin(r) }, shape: st.shape };
+      drawing.stairs.push({
+        id: newStructureId(drawing.stairs),
+        start,
+        end: stairEndPoint(shape, layout),
+        levelId: st.level,
+        view: 'plan',
+        widthFt: st.widthFt || 3,
+        riseFt: layout.riseFt,
+        risers: layout.risers,
+        treadRunIn: SG.STAIR_TREAD_RUN_IN,
+        rail: st.rail || 'left',
+        shape: st.shape,
+        turn: st.turn || 'right',
+        winders: st.shape === 'straight' ? 0 : (st.winders || 0),
+        ...(st.risers ? { riserCount: st.risers } : {}),
+      });
+    });
+    // EACH ONE'S HOLE, WHERE THE TEXT PUT IT: the build's own pass nudges a
+    // stair off a beam or a wall, and a text that says where its stair goes
+    // is not second-guessed -- the hole is cut round the stair as written.
+    const G = window.DraftGeometry2D;
+    drawing.surfaceOpenings = drawing.surfaceOpenings || [];
+    drawing.stairs.forEach(stair => {
+      const points = stairOpeningFootprint(stair);
+      if (!points || points.length < 3) return;
+      const floor = (drawing.floors || []).find(f => Number(f.levelId) === Number(stair.levelId)
+        && f.structure !== 'slab' && f.deck !== true && (f.points || []).length >= 3 && G.ringInsideRing(points, f.points));
+      if (!floor) return;
+      drawing.surfaceOpenings.push({ id: newDrawingItemId('opening'), hostType: 'floor', hostId: floor.id,
+        points: points.map(pt => ({ x: pt.x, z: pt.z })), levelId: stair.levelId, stairId: stair.id });
+    });
+    return missed;
+  };
   // GABLE ON the walls the text names, a hip on every other: the ROOF panel's
   // own EDGE row change (model/15), edge by edge over the outline walls.
   const setGables = (house, legs) => {
@@ -533,6 +592,7 @@
     const missed = placeOpenings(house, legs, inside.placed, gLegs);
     const fixMiss = placeFixtures(house, legs, inside.placed, gLegs);
     const deckMiss = placeDecks(parsed);
+    const stairMiss = placeStairs(house, legs);
     relayAutoDims(house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL]);
     markDirty();
     paint();
@@ -542,6 +602,7 @@
     if (inside.missed.length) said.push(`No place to stand the inside wall on line ${inside.missed.join(', ')}.`);
     if (missed.length) said.push(`No wall to take the opening on line ${missed.join(', ')}.`);
     if (fixMiss.length) said.push(`No wall to take the fixture on line ${fixMiss.join(', ')}.`);
+    if (stairMiss.length) said.push(`No floor below for the stair on line ${stairMiss.join(', ')}.`);
     if (deckMiss.length) said.push(`Could not lay the deck piece on line ${[...new Set(deckMiss)].join(', ')}.`);
     sayOnStrip(said.join(' '));
   };

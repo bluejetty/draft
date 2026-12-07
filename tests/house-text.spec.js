@@ -545,3 +545,26 @@ G4  S  10'-0"`).replace('OVERHEAD 192" X 84"  WALL G2  AT 12\'-0"', 'OVERHEAD 10
   expect(gables.length).toBe(1);
   expect([round(gables[0][0].x), round(gables[0][1].x), gables[0][3]]).toEqual([-28, -28, 0]);
 });
+
+const STAIRED = BUNGALOW.replace('NAME     SMITH BUNGALOW', 'NAME     STAIR HOUSE') + `
+STAIRS
+MAIN FL  S1  STRAIGHT  WIDTH 3'-6"  TOP WALL 4 AT 14'-0" IN 10'-0"  DOWN S  RAIL BOTH
+`;
+
+test('STAIRS from text: the autohouse stair gives way to the text\'s, its top where it says and down the way it says, its hole cut, and HOUSE TO TEXT writes it back', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, STAIRED);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: STAIR HOUSE built', { timeout: 10000 });
+  await expect(errors(page)).toBeHidden();
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  // ONE STAIR: wall 4 runs E along the N side (z = 0) from x = -28, so 14 ft
+  // along and 10 ft in is (-14, 10), and it runs down S (+z).
+  expect(d.stairs.length).toBe(1);
+  const st = d.stairs[0];
+  expect([st.levelId, st.shape, st.widthFt, st.rail, round(st.start.x), round(st.start.z)]).toEqual([3, 'straight', 3.5, 'both', -14, 10]);
+  expect(round(st.end.x)).toBe(-14);
+  expect(st.end.z).toBeGreaterThan(st.start.z + 5);
+  expect(d.surfaceOpenings.filter(o => o.stairId === st.id).length).toBe(1);
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  expect(back).toContain('MAIN FL  S1  STRAIGHT WIDTH 3\'-6"  TOP WALL 4 AT 14\'-0" IN 10\'-0"  DOWN S  RAIL BOTH');
+});

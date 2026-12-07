@@ -152,7 +152,7 @@ if (!window.DraftHouseText) {
   };
 
   // ── READING ────────────────────────────────────────────────────────────
-  const SECTIONS = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'DECKS'];
+  const SECTIONS = ['OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'DECKS', 'STAIRS'];
   // The HEIGHTS lines: what each word sets and how its number is read.
   const HEIGHT_KEYS = Object.freeze([
     { words: ['MAIN FL WALLS', 'MAIN WALLS', 'MAIN FL WALL', 'MAIN WALL'], key: 'mainWallFt', unit: 'ft' },
@@ -561,11 +561,63 @@ if (!window.DraftHouseText) {
     return out;
   };
 
+  // ── STAIRS (jb, 7 Dec 2026: "can you try to describe the stairs more
+  // accurately?") ──────────────────────────────────────────────────────────
+  //
+  // EACH STAIR GOES DOWN FROM THE FLOOR ITS LINE NAMES (MAIN FL to the
+  // basement, 2ND FL to the main floor), as the app keeps a stair: its TOP
+  // is the middle of the top step's edge, the nosing at the floor opening,
+  // placed off an outside wall -- WALL n AT d (along from the wall's start
+  // corner) IN e (in from its outside face) -- and DOWN is the way its first
+  // flight runs. Then its shape (STRAIGHT, L or U with the way it turns
+  // walking down), its width and the rest.
+  const STAIR_SHAPES = Object.freeze({ STRAIGHT: ['straight', null], 'L LEFT': ['L', 'left'], 'L RIGHT': ['L', 'right'], 'U LEFT': ['U', 'left'], 'U RIGHT': ['U', 'right'] });
+  const STAIR_WIDE_FT = 3;
+  const FLIGHT_OPTS = [
+    [/^WIDTH\s+(\S+(?:\s+\d+\/\d+"?)?)/i, (s, m) => {
+      const v = feetOf(m[1]);
+      if (!(v >= 2 && v <= 10)) return 'a stair is from 2\'-0" to 10\'-0" wide, like WIDTH 3\'-6"';
+      s.widthFt = v;
+      return null;
+    }],
+    [/^RISERS\s+(\d+)\b/i, (s, m) => { s.risers = Number(m[1]); return s.risers >= 2 && s.risers <= 30 ? null : 'RISERS is a count from 2 to 30'; }],
+    [/^RAIL\s+(LEFT|RIGHT|BOTH|NONE)\b/i, (s, m) => { s.rail = m[1].toLowerCase(); }],
+    [/^WINDERS\s+([23])\b/i, (s, m) => { s.winders = Number(m[1]); }],
+  ];
+  const parseStair = (line, say) => {
+    let rest = line;
+    let level = MAIN_FL;
+    const floor = rest.match(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/i);
+    if (floor) { level = /^2/.test(floor[1]) ? UPPER_FL : MAIN_FL; rest = rest.slice(floor[0].length); }
+    const nm = rest.match(/^(S\d+)\s+/i);
+    if (!nm) { say('start with the stair\'s name, like S1'); return null; }
+    rest = rest.slice(nm[0].length);
+    const up = rest.toUpperCase();
+    const shapeWord = Object.keys(STAIR_SHAPES).sort((a, b) => b.length - a.length).find(w => up === w || up.startsWith(`${w} `));
+    if (!shapeWord && /^[LU]$/.test(up.split(' ')[0])) { say('say which way it turns walking down: L LEFT, U RIGHT ...'); return null; }
+    if (!shapeWord) { say('after the name comes its shape: STRAIGHT, L LEFT, L RIGHT, U LEFT or U RIGHT (the way it turns walking down)'); return null; }
+    rest = rest.slice(shapeWord.length).trim();
+    const [shape, turn] = STAIR_SHAPES[shapeWord];
+    const top = rest.match(/\bTOP\s+WALL\s+(\d+)\s+AT\s+(.+?)\s+IN\s+(.+?)\s+DOWN\s+(N\s*\d+(?:\.\d+)?\s*[EW]|S\s*\d+(?:\.\d+)?\s*[EW]|[NSEW]{1,3})(?=\s|$)/i);
+    if (!top) { say('say where its top is and the way it goes down: TOP WALL 6 AT 14\'-0" IN 6\'-0" DOWN N'); return null; }
+    const at = feetOf(top[2]), inFt = feetOf(top[3]);
+    if (at == null || at < 0) { say(`cannot read the distance "${top[2]}"`); return null; }
+    if (!(inFt > 0)) { say(`cannot read IN "${top[3]}" -- how far in from the wall's outside face`); return null; }
+    const dir = T().parseDirection(top[4]);
+    if (!dir || dir.kind === 'turn') { say(`DOWN is a compass direction -- cannot read "${top[4]}"`); return null; }
+    const s = { name: nm[1].toUpperCase(), level, shape, turn: turn || 'right', wall: Number(top[1]), atFt: at, inFt, down: top[4].toUpperCase().replace(/\s+/g, ' ') };
+    const before = rest.slice(0, top.index).trim();
+    const after = rest.slice(top.index + top[0].length).trim();
+    if (!takeOpts(`${before} ${after}`, FLIGHT_OPTS, s, say, 'after the shape come WIDTH, TOP .. DOWN .., RISERS, RAIL, WINDERS')) return null;
+    if (s.winders && shape === 'straight') { say('WINDERS are for an L or a U'); return null; }
+    return s;
+  };
+
   const parse = text => {
     const errors = [];
     const house = {
       name: null, type: null, garage: 'none', front: 'E', outline: [], heights: {}, roof: {},
-      doors: null, windows: null, inside: null, garageOutline: null, fixtures: null, decks: null,
+      doors: null, windows: null, inside: null, garageOutline: null, fixtures: null, decks: null, stairs: null,
     };
     const deckSays = [];
     let section = null;
@@ -588,6 +640,7 @@ if (!window.DraftHouseText) {
         if (up === 'WINDOWS') house.windows = house.windows || [];
         if (up === 'FIXTURES') house.fixtures = house.fixtures || [];
         if (up === 'DECKS') house.decks = house.decks || [];
+        if (up === 'STAIRS') house.stairs = house.stairs || [];
         if (up === 'GARAGE OUTLINE') { house.garageOutline = house.garageOutline || { onWall: null, atFt: null, legs: [], line: n }; }
         return;
       }
@@ -774,6 +827,11 @@ if (!window.DraftHouseText) {
         if (f) house.fixtures.push({ ...f, level, line: n });
         return;
       }
+      if (section === 'STAIRS') {
+        const st = parseStair(line, say);
+        if (st) house.stairs.push({ ...st, line: n });
+        return;
+      }
       if (section === 'DECKS') {
         const d = parseDeckLine(line, say);
         if (!d) return;
@@ -947,6 +1005,21 @@ if (!window.DraftHouseText) {
       }
       if (f.atFt > len + 1e-6) errors.push({ line: f.line, text: '', why: `its middle is past the end of wall ${name}, which is ${ftIn(len)} long (AT is to the middle of the piece)` });
     });
+    // EVERY STAIR: a name of its own on its floor, its top inside the house.
+    const stairBy = new Map();
+    (house.stairs || []).forEach(st => {
+      if (st.level === UPPER_FL && house.type !== 'twoStorey') { errors.push({ line: st.line, text: '', why: 'a BUNGALOW has no 2ND FL' }); return; }
+      const key = `${st.level}:${st.name}`;
+      if (stairBy.has(key)) { errors.push({ line: st.line, text: '', why: `${st.name} is named twice -- on line ${stairBy.get(key).line} too` }); return; }
+      stairBy.set(key, st);
+      if (st.wall < 1 || st.wall > walls) { errors.push({ line: st.line, text: '', why: `there is no wall ${st.wall} -- the outline has ${walls}` }); return; }
+      const len = house.outline[st.wall - 1].ft;
+      if (st.atFt > len + 1e-6) { errors.push({ line: st.line, text: '', why: `its top is past the end of wall ${st.wall}, which is ${ftIn(len)} long` }); return; }
+      if (walk && walk.gapFt <= 1 / 12) {
+        const p = stairTopAt(walk.legs, st);
+        if (!ringInside(walk.points, p)) errors.push({ line: st.line, text: '', why: `its top is outside the house -- IN is measured from wall ${st.wall}'s outside face into the house` });
+      }
+    });
     // THE DECKS, each off a house wall.
     const decks = checkDecks(house, deckSays, walk, errors);
     // AND NO TWO ON TOP OF EACH OTHER.
@@ -1018,6 +1091,12 @@ if (!window.DraftHouseText) {
     const mid = { x: (leg.from.x + leg.to.x) / 2 + n.x * 0.01, z: (leg.from.z + leg.to.z) / 2 + n.z * 0.01 };
     if (!ringInside(ring, mid)) n = { x: -n.x, z: -n.z };
     return { from: leg.from, u, n, len };
+  };
+  // A STAIR'S TOP: WALL n AT d IN e -- along the wall from its start
+  // corner, then in from its outside face.
+  const stairTopAt = (legs, st) => {
+    const f = legFrame(legs, st.wall - 1);
+    return { x: f.from.x + f.u.x * st.atFt + f.n.x * st.inFt, z: f.from.z + f.u.z * st.atFt + f.n.z * st.inFt };
   };
   const cross2 = (a, b) => a.x * b.z - a.z * b.x;
   const dot2 = (a, b) => a.x * b.x + a.z * b.z;
@@ -1359,6 +1438,20 @@ if (!window.DraftHouseText) {
       out.push('', 'FIXTURES  (width X depth; AT is from the wall\'s start corner to the middle of the piece; FACING is the side of an inside wall it stands on)');
       house.fixtures.slice().sort((a, b) => a.level - b.level || order(a) - order(b) || a.atFt - b.atFt).forEach(f => {
         out.push(`${floorWord(f)}${pad(FIXTURE_WORDS[f.kind], 15)}${inch(f.widthFt * 12)} X ${inch(f.depthFt * 12)}  WALL ${wallRef(f)}  AT ${ftIn(f.atFt)}${fixtureOptsText(f)}`);
+      });
+    }
+    if (Array.isArray(house.stairs)) {
+      out.push('', 'STAIRS  (each goes DOWN from the floor named; TOP is the middle of its top step\'s edge: WALL n AT d from the wall\'s start corner, IN e from its outside face; DOWN is the way its first flight runs)');
+      out.push(`(L and U turn LEFT or RIGHT walking down; ${ftIn(STAIR_WIDE_FT)} wide unless it says)`);
+      house.stairs.slice().sort((a, b) => a.level - b.level || (a.name > b.name ? 1 : -1)).forEach(st => {
+        const shape = Object.keys(STAIR_SHAPES).find(k => STAIR_SHAPES[k][0] === st.shape && (st.shape === 'straight' || STAIR_SHAPES[k][1] === st.turn));
+        const o = [];
+        if (st.widthFt != null && Math.abs(st.widthFt - STAIR_WIDE_FT) > 1 / 96) o.push(`WIDTH ${ftIn(st.widthFt)}`);
+        o.push(`TOP WALL ${st.wall} AT ${ftIn(st.atFt)} IN ${ftIn(st.inFt)}  DOWN ${st.down}`);
+        if (st.risers) o.push(`RISERS ${st.risers}`);
+        if (st.rail && st.rail !== 'left') o.push(`RAIL ${st.rail.toUpperCase()}`);
+        if (st.winders) o.push(`WINDERS ${st.winders}`);
+        out.push(`${st.level === UPPER_FL ? '2ND FL  ' : 'MAIN FL  '}${pad(st.name, 4)}${pad(shape, 9)}${o.join('  ')}`);
       });
     }
     if (Array.isArray(house.decks) && house.decks.length) {
@@ -1892,6 +1985,33 @@ if (!window.DraftHouseText) {
       if (kind === 'tub' && f.tapStart === true) rec.tapStart = true;
       house.fixtures.push(rec);
     });
+    // ── STAIRS ───────────────────────────────────────────────────────────
+    // Each by its top off the outline wall it stands nearest to, inside the
+    // house, and the way its first flight runs down.
+    house.stairs = [];
+    let stairsLeft = 0;
+    (drawing?.stairs || []).forEach(st => {
+      const level = Number(st.levelId);
+      if ((level !== MAIN_FL && level !== UPPER_FL) || (level === UPPER_FL && house.type !== 'twoStorey')
+        || !st.start || !st.end || (st.view || 'plan') !== 'plan') { stairsLeft += 1; return; }
+      let best = null;
+      legs.forEach((leg, i) => {
+        const f = legFrame(legs, i);
+        const d = { x: st.start.x - f.from.x, z: st.start.z - f.from.z };
+        const at = dot2(d, f.u), inFt = dot2(d, f.n);
+        if (at < -1e-6 || at > f.len + 1e-6 || !(inFt > 0)) return;
+        if (!best || inFt < best.inFt) best = { wall: i + 1, atFt: at, inFt };
+      });
+      if (!best) { stairsLeft += 1; return; }
+      const rec = { name: null, level, shape: st.shape || 'straight', turn: st.turn === 'left' ? 'left' : 'right', ...best,
+        down: dirWord(st.end.x - st.start.x, st.end.z - st.start.z) };
+      if (Number.isFinite(Number(st.widthFt))) rec.widthFt = Number(st.widthFt);
+      if (Number.isInteger(Number(st.riserCount)) && Number(st.riserCount) > 0) rec.risers = Number(st.riserCount);
+      if (st.rail && st.rail !== 'left') rec.rail = st.rail;
+      if (rec.shape !== 'straight' && [2, 3].includes(Number(st.winders))) rec.winders = Number(st.winders);
+      house.stairs.push(rec);
+    });
+    [MAIN_FL, UPPER_FL].forEach(level => house.stairs.filter(st => st.level === level).forEach((st, i) => { st.name = `S${i + 1}`; }));
     const deckTags = [];
     // ── DECKS ────────────────────────────────────────────────────────────
     // Each deck floor on a storey, read off its ring as the garage is: the
@@ -1996,7 +2116,7 @@ if (!window.DraftHouseText) {
       count(alongside, 'wall drawn along an outside wall but not on the outline', 'walls drawn along the outside walls but not on the outline'),
       count(skipped, 'door or window on a wall not in the text', 'doors and windows on walls not in the text'),
       count(house.roof.ownPitchPieces || 0, 'roof piece with its own pitch', 'roof pieces with their own pitch'),
-      count((drawing?.stairs || []).length, 'stair', 'stairs'),
+      count(stairsLeft, 'stair not on a floor in the text', 'stairs not on a floor in the text'),
       count(fixturesLeft, 'fixture on a wall not in the text', 'fixtures on walls not in the text'),
       count(decksLeft, 'deck not against the house', 'decks not against the house'),
       count(railsLeft, 'railing not on a deck edge', 'railings not on a deck edge'),
