@@ -72,6 +72,9 @@
     stair: [190, 156, 112],
     landing: [182, 148, 104],
     drywall: [238, 236, 230],
+    // THE BOTTOM PLATE painted where the drywall stops short of the floor
+    // (jb, 6 Dec 2026): the cabinets' toe-kick colour (fixtures-3d.js kick).
+    plate: [70, 70, 72],
     beam: [158, 124, 86],
     post: [150, 118, 82],
     // RAILINGS (jb, 30 Nov 2026): a deck's in wood, inside the house "1" dia
@@ -521,7 +524,8 @@
     [{ off: lo, key: 'lo', dir: { x: -n.x, y: 0, z: -n.z }, tint: paint && paint.lo },
       { off: hi, key: 'hi', dir: { x: n.x, y: 0, z: n.z }, tint: paint && paint.hi }].forEach(side => {
       cols.forEach(c => spans(c).forEach(([s0, s1]) => {
-        const ys = [s0, ...cuts.filter(y => y > s0 + 1e-4 && y < s1 - 1e-4).sort((a, b) => a - b), s1];
+        const own = paint && paint.sideCuts && paint.sideCuts[side.key] ? paint.sideCuts[side.key] : [];
+        const ys = [s0, ...[...new Set([...cuts, ...own])].filter(y => y > s0 + 1e-4 && y < s1 - 1e-4).sort((a, b) => a - b), s1];
         for (let i = 0; i + 1 < ys.length; i += 1) {
           const y0 = ys[i], y1 = ys[i + 1];
           const col = side.tint ? side.tint((y0 + y1) / 2) : colour;
@@ -1028,6 +1032,28 @@
       const gyp = y => (y >= floorY ? COLOURS.drywall : COLOURS.foundation);
       const bare = () => COLOURS.foundation;
       return { lo: inLo ? gyp : bare, hi: inHi ? gyp : bare, cuts: floorY > bottom + 1e-4 ? [floorY] : [] };
+    };
+    // DRYWALL OFF THE FLOOR (jb, 6 Dec 2026: "leave 1/2" or 1" maybe gap to
+    // floor ... not need trim just paint the bottom wall plate black and do
+    // the flooring into that gap", then "can we do that drywall feature
+    // entire house?"): every drywall face stops PLATE_GAP_FT over the floor
+    // it stands on, the plate showing under it in the toe-kick colour. jb is
+    // still checking the figure (1/2" to 1"): change it here and in
+    // fixtures-3d.js DRYWALL_FLOOR_GAP (the island's pony wall).
+    const PLATE_GAP_FT = 0.5 / 12;
+    const withPlate = (paint, floorY) => {
+      if (!paint || PRINT || !Number.isFinite(floorY)) return paint;
+      const band = tint => (typeof tint === 'function' ? y => {
+        const c = tint(y);
+        return c === COLOURS.drywall && y >= floorY - 1e-6 && y < floorY + PLATE_GAP_FT ? COLOURS.plate : c;
+      } : tint);
+      // The line at the drywall's foot on the drywall side only: an outside
+      // face keeps its finish unbroken.
+      const mid = floorY + PLATE_GAP_FT / 2;
+      const dry = tint => typeof tint === 'function' && tint(mid) === COLOURS.drywall;
+      const at = [floorY, floorY + PLATE_GAP_FT];
+      return { ...paint, lo: band(paint.lo), hi: band(paint.hi),
+        sideCuts: { lo: dry(paint.lo) ? at : [], hi: dry(paint.hi) ? at : [] } };
     };
     const finishColour = (id, own) => {
       if (typeof own === 'string' && /^#[0-9a-f]{6}$/i.test(own)) return hexRgb(own);
@@ -1543,7 +1569,7 @@
         // is cut down to the slab it closes onto.
         const fFrame = joined(wall);
         wallWithOpenings(fFrame, bottom, top, holesFor(wall, bottom, top, garage),
-          'foundation', COLOURS.foundation, faces, counts, garage ? null : basementGyp(wall, fFrame, bottom, top));
+          'foundation', COLOURS.foundation, faces, counts, garage ? null : withPlate(basementGyp(wall, fFrame, bottom, top), Math.max(bottom, fdn.slabTop)));
         // The strip footing under a wall that bears on one (base at 0).
         // Bearing CONCRETE (8" concrete, ICF, the stock 8" CONC + 2X6) is
         // footed as one solid after the walls (footingSolids), from the
@@ -1578,7 +1604,7 @@
         const top = Math.min(bottom + num(wall.topHeight, 8), fdn.wallTop);
         const frame = joined(wall);
         const holes = holesFor(wall, bottom, top, null);
-        const paint = paintFor(wall, frame, bottom, top, top);
+        const paint = withPlate(paintFor(wall, frame, bottom, top, top), bottom);
         wallWithOpenings(frame, bottom, top, holes, 'wall', COLOURS.wall, faces, counts, paint);
         counts.walls += 1;
         return;
@@ -1618,7 +1644,7 @@
       if (!garage) top = heelTopFor(wall, top);
       const frame = joined(wall);
       const holes = holesFor(wall, floor, top, garage);
-      const paint = paintFor(wall, frame, bottom, top, Math.min(plateTop, storey.wallTop));
+      const paint = withPlate(paintFor(wall, frame, bottom, top, Math.min(plateTop, storey.wallTop)), storey.floorTop);
       const bodyFrom = faces.length;
       wallWithOpenings(frame, bottom, top, holes,
         garage ? 'garageWall' : 'wall', garage ? COLOURS.garageWall : COLOURS.wall, faces, counts, paint);

@@ -170,6 +170,68 @@
     return { x: p.x, z: p.z };
   };
 
+  // ── THE STAIRS' ENDS ON A FLOOR ──────────────────────────────────────────
+  // A flight is filed on the floor it goes DN from: its top is on that floor,
+  // its foot on the floor it lands on (stair-geometry stairLandingLevelId).
+  // Each end: the point, and the way down the flight there (`dir`, so the
+  // top's light goes over the flight and the foot's out past it).
+  const stairEnds = (drawing, levelId) => {
+    const SG = window.DraftStairGeometry, LV = window.DraftLayerViews;
+    if (!SG || typeof SG.stairPlanParts !== 'function') return [];
+    let floors = [];
+    try { floors = LV && typeof LV.floorLevels === 'function' ? LV.floorLevels(drawing.levels) : []; } catch (e) { floors = []; }
+    const out = [];
+    (drawing.stairs || []).forEach(stair => {
+      if (!stair || !stair.start || !stair.end) return;
+      const top = Number(stair.levelId) === Number(levelId);
+      const foot = !top && SG.stairLandingLevelId(stair.levelId, floors) === Number(levelId);
+      if (!top && !foot) return;
+      let parts = null;
+      // The page's own storey stack (model/03 stairLevels) where there is
+      // one; else the stair's own rise.
+      let stack = null;
+      try { stack = typeof stairLevels === 'function' ? stairLevels() : null; } catch (e) { stack = null; }
+      if (!stack) stack = { floors: [], riseFtFor: () => ({ riseFt: stair.riseFt }) };
+      try { parts = SG.stairPlanParts(stair, SG.stairCurrentLayout(stair, stack)); } catch (e) { parts = null; }
+      const runs = parts && parts.runs && parts.runs.length ? parts.runs : null;
+      if (!runs) return;
+      if (top) {
+        out.push({ stair, end: 'top', at: runs[0].start, dir: runs[0].dir });
+      } else {
+        const last = runs[runs.length - 1];
+        out.push({ stair, end: 'foot', dir: last.dir,
+          at: { x: last.start.x + last.dir.x * last.lenFt, z: last.start.z + last.dir.z * last.lenFt } });
+      }
+    });
+    return out;
+  };
+
+  // THE WALL FACE NEAREST A POINT, within 4 ft: the wall, how far along, and
+  // the face the point is on -- slid clear of a door that is there.
+  const nearestFace = (walls, openings, p, reachFt = 4) => {
+    let best = null;
+    walls.forEach(wall => {
+      const fr = FG().wallFrame(wall);
+      if (!fr || fr.len < 1.5) return;
+      const along = Math.max(0.5, Math.min(fr.len - 0.5,
+        (p.x - wall.start.x) * fr.ux + (p.z - wall.start.z) * fr.uz));
+      const across = (p.x - wall.start.x) * fr.nx + (p.z - wall.start.z) * fr.nz;
+      const side = across >= 0 ? 1 : -1;
+      const foot = fr.at(along, faceOf(fr, side));
+      const d = Math.hypot(p.x - foot.x, p.z - foot.z);
+      if (d <= reachFt && (!best || d < best.d)) best = { wall, fr, along, side, d };
+    });
+    if (!best) return null;
+    openings.filter(o => o.type === 'door' && o.wallId === best.wall.id).forEach(o => {
+      const half = (Number(o.width) || 3) / 2 + 0.5;
+      if (Math.abs(best.along - o.offset) < half) {
+        const up = o.offset + half, dn = o.offset - half;
+        best.along = up <= best.fr.len - 0.3 && (best.along >= o.offset || dn < 0.3) ? up : dn;
+      }
+    });
+    return best;
+  };
+
   // ── ONE LEVEL ────────────────────────────────────────────────────────────
   const layLevel = (drawing, levelId, opts = {}) => {
     const id = Number(levelId);
@@ -458,6 +520,25 @@
     }
     if (co) addPoint('co-smoke', co);
 
+    // TWO-WAY AT EVERY STAIR (jb's sheets): a three-way switch at the top and
+    // one at the foot, each by the flight, each working a light over its end
+    // -- and each light names both switches, so either one works both. Each
+    // floor lays its own half (the top on the floor the flight goes DN from,
+    // the foot on the floor it lands on), under ids made from the stair's, so
+    // a REGENERATE of one floor still meets the other floor's half.
+    stairEnds(drawing, id).forEach(({ stair, end, at, dir }) => {
+      const own = `ae-st${stair.id}-${end}`, other = `ae-st${stair.id}-${end === 'top' ? 'foot' : 'top'}`;
+      const spot = nearestFace(walls, openings, at);
+      if (!spot) return;
+      const sw = addWall('switch3', spot.wall, spot.along, spot.side, { id: `${own}-sw` });
+      if (!sw) return;
+      // The light over the end, a couple of feet along the flight (top) or
+      // past its foot -- kept to a room.
+      let lp = { x: at.x + dir.x * 2, z: at.z + dir.z * 2 };
+      if (!inAnyLoop(lp)) lp = { x: at.x - dir.x * 1, z: at.z - dir.z * 1 };
+      addPoint('light', lp, { id: `${own}-lt`, switchId: sw.id, switchIds: [`${other}-sw`] });
+    });
+
     result.rooms = rooms.map(r => ({ name: r.name, type: r.type, how: r.how, area: Math.round(r.area) }));
     return result;
   };
@@ -472,5 +553,5 @@
   const ROOM_LABEL = { bath: 'BATH', kitchen: 'KITCHEN', laundry: 'LAUNDRY', mech: 'MECH.', garage: 'GARAGE',
     closet: 'CLOSET', bed: 'BEDROOM', hall: 'HALL', open: 'OPEN ROOM', undev: 'UNDEVELOPED', room: 'ROOM' };
 
-  window.DraftAutoElectric = Object.freeze({ layLevel, electricLevels, typeOfName, ROOM_LABEL });
+  window.DraftAutoElectric = Object.freeze({ layLevel, electricLevels, typeOfName, ROOM_LABEL, levelParts, nearestFace, stairEnds });
 })();

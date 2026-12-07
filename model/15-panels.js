@@ -6677,6 +6677,8 @@
     deckstair: items => window.ModelDeckStairs?.panel(items) || null,
     // A WINDOW WELL (jb, 2 Dec 2026): its sizes, fill, pipe and ground.
     windowwell: items => window.ModelWindowWells?.panel(items) || null,
+    // AN ELECTRIC ITEM (jb, 6 Dec 2026): its symbol, side, wire (model/33).
+    electric: items => window.ModelElectricHand?.panel(items) || null,
     // A NOTE'S LOOK (jb, 10 Nov): pointer, its line and end, text size and
     // font, node, justification, turn, box.
     note: items => (items.length ? { title: 'NOTE', node: notePropsNode(items) } : null),

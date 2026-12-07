@@ -173,6 +173,7 @@
     const page = $('rplan');
     if (page.hidden) return;
     if (editing) setEditing(false);
+    $('rplan-spend').hidden = true;
     page.hidden = true;
     delete document.body.dataset.rplan;
     if (pushed && !fromHistory) { pushed = false; try { history.back(); } catch (e) { /* no history */ } }
@@ -835,25 +836,33 @@
     return c;
   }
 
-  // ── PRINT AND SAVE PDF ────────────────────────────────────────────────
+  // ── PRINT, SAVE PDF, SAVE JPG, SAVE PNG ───────────────────────────────
+  // SAVE JPG / SAVE PNG (jb, 6 Dec 2026: "SAVE JPG and SAVE PNG for 1 BONE
+  // each"): every page, drawn as the PDF draws it (200 dpi).
   const prices = () => {
     const c = (W() && W().COSTS) || {};
-    return { print: Number(c.printPackage) || 0, pdf: Number(c.realEstatePdf) || 0 };
+    const img = Number(c.realEstateImage) || 0;
+    return { print: Number(c.printPackage) || 0, pdf: Number(c.realEstatePdf) || 0, jpg: img, png: img };
   };
+  const WORDS = { print: 'PRINT', pdf: 'SAVE PDF', jpg: 'SAVE JPG', png: 'SAVE PNG' };
   const bonesWord = n => `${n} BONE${n === 1 ? '' : 'S'}`;
   function paintToll() {
     const have = W() ? W().read().balance : Infinity;
-    [['print', 'rplan-print', 'PRINT'], ['pdf', 'rplan-pdf', 'SAVE PDF']].forEach(([mode, id, word]) => {
+    Object.keys(WORDS).map(mode => [mode, `rplan-${mode}`, WORDS[mode]]).forEach(([mode, id, word]) => {
       const b = $(id);
       const cost = prices()[mode];
       b.querySelector('.rp-word').textContent = word;
       b.querySelector('.rp-cost').textContent = cost ? bonesWord(cost) : '';
       b.disabled = busy || !pages.length;
       b.classList.toggle('short', cost > 0 && have < cost);
+      const what = pages.length > 1
+        ? `all ${pages.length} pages${mode === 'jpg' || mode === 'png' ? ' in a ZIP' : ''}`
+        : 'the plan';
       b.title = cost > 0 && have < cost
-        ? `${word} costs ${cost} bones and you have ${have}.`
-        : `${word} ${pages.length > 1 ? `all ${pages.length} pages` : 'the plan'}${cost ? ` (${cost} bone${cost === 1 ? '' : 's'})` : ''}`;
+        ? `${word} costs ${cost} bone${cost === 1 ? '' : 's'} and you have ${have}.`
+        : `${word} ${what}${cost ? ` (${cost} bone${cost === 1 ? '' : 's'})` : ''}`;
     });
+    if (!$('rplan-spend').hidden) paintSpend();
   }
   function say(text, warn) {
     const el = $('rplan-said');
@@ -871,23 +880,43 @@
     const name = String(info.projectName || info.name || V().state.name || 'house').replace(/\.(draft|json|zip)$/i, '');
     return name.replace(/[<>&"/\\:*?|]+/g, '').trim() || 'house';
   };
-  // THE BONE pressed on this page: the wallet and this page's prices, in
-  // the line at the desk's foot (the 3D spend card is for the house).
-  function boneNote() {
+  // THE BONE pressed on this page (jb, 6 Dec 2026: "if they press the bone
+  // give them a menu of what they can get and how many bones"): the wallet
+  // and everything this page sells, each line press-to-buy. A second press
+  // closes it. The 3D spend card is for the house.
+  function walletLine() {
     const w = W() ? W().read() : null;
     const have = w ? w.balance : 0;
-    const p = prices();
-    let t = `You have ${bonesWord(have).toLowerCase()}. PRINT ${bonesWord(p.print).toLowerCase()}, SAVE PDF ${bonesWord(p.pdf).toLowerCase()}.`;
+    let t = `You have ${bonesWord(have).toLowerCase()}.`;
     if (w && w.nextDripMs != null) t += ` Next free bone in ${Math.max(1, Math.ceil(w.nextDripMs / 60000))} min.`;
-    say(t, have < Math.min(p.print || Infinity, p.pdf || Infinity));
     return t;
   }
+  function paintSpend() {
+    const have = W() ? W().read().balance : Infinity;
+    $('rplan-spend-note').textContent = walletLine();
+    document.querySelectorAll('[data-rplan-buy]').forEach(b => {
+      const cost = prices()[b.dataset.rplanBuy];
+      b.querySelector('span').textContent = cost ? bonesWord(cost).toLowerCase() : 'free';
+      b.classList.toggle('short', cost > 0 && have < cost);
+      b.disabled = busy || !pages.length;
+    });
+  }
+  function openSpend(on = $('rplan-spend').hidden) {
+    $('rplan-spend').hidden = !on;
+    if (on) paintSpend();
+  }
+  function boneNote() {
+    openSpend();
+    const p = prices();
+    return `${walletLine()} ${Object.keys(WORDS).map(m => `${WORDS[m]} ${bonesWord(p[m]).toLowerCase()}`).join(', ')}.`;
+  }
+  const BUY = { print: () => print(), pdf: () => savePdf(), jpg: () => saveImage('jpg'), png: () => saveImage('png') };
   // Short of bones: say so, spend nothing.
   function canPay(mode) {
     const cost = prices()[mode];
     const have = W() ? W().read().balance : Infinity;
     if (cost > 0 && have < cost) {
-      say(`${mode === 'pdf' ? 'SAVE PDF' : 'PRINT'} needs ${bonesWord(cost).toLowerCase()} (you have ${have}).`, true);
+      say(`${WORDS[mode]} needs ${bonesWord(cost).toLowerCase()} (you have ${have}).`, true);
       return false;
     }
     return true;
@@ -925,6 +954,60 @@
       say(`Could not make the PDF: ${e && e.message ? e.message : e}`, true);
     } finally {
       canvases.forEach(p => { p.canvas.width = p.canvas.height = 0; });
+      busy = false;
+      paintToll();
+    }
+  }
+
+  // Every page as a picture, 1 bone for the lot (jb, 6 Dec 2026: "sure" to
+  // one bone saving all pages). One page: the picture itself; more: a ZIP
+  // of them, so it is one save. White under each, so a JPG has no black.
+  async function pagePicture(i, mime) {
+    const c = await pageCanvas(i);
+    try {
+      const ctx = c.getContext('2d');
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.restore();
+      const blob = await new Promise(resolve => c.toBlob(resolve, mime, 0.92));
+      if (!blob) throw new Error('the picture was too big for this browser');
+      return { blob, width: c.width, height: c.height };
+    } finally {
+      c.width = c.height = 0;
+    }
+  }
+  async function saveImage(kind) {
+    if (busy || !pages.length || !canPay(kind)) return;
+    busy = true;
+    paintToll();
+    const mime = kind === 'jpg' ? 'image/jpeg' : 'image/png';
+    const KIND = kind.toUpperCase();
+    try {
+      say(`Making the ${KIND}${pages.length > 1 ? 's' : ''}...`);
+      const base = `${fileBase()} real estate plan`;
+      const pics = [];
+      for (let i = 0; i < pages.length; i += 1) pics.push(await pagePicture(i, mime));
+      let file;
+      if (pics.length === 1) {
+        file = { name: `${base}.${kind}`, mime, blob: pics[0].blob };
+      } else {
+        if (!window.DraftZipBundle) throw new Error('the ZIP writer did not load');
+        const blob = await window.DraftZipBundle.writeZip(pics.map((p, i) => ({ name: `${base} page ${i + 1}.${kind}`, data: p.blob })));
+        file = { name: `${base} ${KIND}.zip`, mime: 'application/zip', blob };
+      }
+      if (typeof window.__rplanImageCapture === 'function') {
+        if (!pay(kind)) return;
+        window.__rplanImageCapture({ ...file, pics });
+      } else {
+        if (!await V().writeOut(file)) { say('Not saved.'); return; }
+        if (!pay(kind)) return;
+      }
+      say(`Saved ${file.name}.`);
+    } catch (e) {
+      say(`Could not make the ${KIND}: ${e && e.message ? e.message : e}`, true);
+    } finally {
       busy = false;
       paintToll();
     }
@@ -991,6 +1074,13 @@
     $('rplan-rough3d').addEventListener('click', () => close(false));
     $('rplan-print').addEventListener('click', print);
     $('rplan-pdf').addEventListener('click', savePdf);
+    $('rplan-jpg').addEventListener('click', () => saveImage('jpg'));
+    $('rplan-png').addEventListener('click', () => saveImage('png'));
+    document.querySelectorAll('[data-rplan-buy]').forEach(b => b.addEventListener('click', () => {
+      openSpend(false);
+      BUY[b.dataset.rplanBuy]();
+    }));
+    $('rplan-spend-close').addEventListener('click', () => openSpend(false));
     $('rplan-fit').addEventListener('click', fit);
     $('rplan-in').addEventListener('click', () => zoomAt(view.k * 1.4, 0, 0));
     $('rplan-out').addEventListener('click', () => zoomAt(view.k / 1.4, 0, 0));
@@ -1002,7 +1092,7 @@
       // The 3D page's own keys (F, WASD, arrows) sleep while the plan is up.
       e.stopPropagation();
       if (e.target && e.target.closest && e.target.closest('input,select,textarea')) return;
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (editing) setEditing(false); else close(false); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!$('rplan-spend').hidden) openSpend(false); else if (editing) setEditing(false); else close(false); return; }
       if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); e.stopPropagation(); show(at + 1); }
       if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); e.stopPropagation(); show(at - 1); }
     }, true);

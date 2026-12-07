@@ -351,6 +351,12 @@
       paintPhoto(pix, W, H, view, focal, cx, cy, ox, oy, yH, az, opts.grade || 0);
       return yH;
     }
+    // SANDCASTLE's beach (opts.beach): its own sky, sea and sand.
+    if (opts && opts.beach) {
+      paintBeach(pix, W, H, view, focal, cx, cy, oy, yH, az, opts);
+      clouds(pix, W, H, view, focal, cx, yH, f, fl);
+      return yH;
+    }
     // Sky and ground.
     for (let y = 0; y < H; y += 1) {
       let c;
@@ -406,7 +412,14 @@
         }
       }
     }
-    // Clouds: soft white puffs, each fixed to its place in the sky.
+    clouds(pix, W, H, view, focal, cx, yH, f, fl);
+    // Where the horizon fell: the ARTIST painters paint sky and ground
+    // their own ways (paint-brush.js, paint-artist.js).
+    return yH;
+  }
+
+  // Clouds: soft white puffs, each fixed to its place in the sky.
+  function clouds(pix, W, H, view, focal, cx, yH, f, fl) {
     for (let i = 0; i < 46; i += 1) {
       const a0 = hash(i, 11) * TAU, e0 = 0.05 + 0.4 * Math.pow(hash(i, 12), 1.4);
       const size = 0.05 + 0.07 * hash(i, 13);
@@ -421,9 +434,75 @@
         puff(pix, W, H, px + ox, py + oy - r * 0.2, r * 1.3, r * 0.75, yH);
       }
     }
-    // Where the horizon fell: the ARTIST painters paint sky and ground
-    // their own ways (paint-brush.js, paint-artist.js).
-    return yH;
+  }
+
+  // THE BEACH behind SANDCASTLE (jb, 6 Dec 2026: "give it a sand shore
+  // water background", "use the colors in this one ... (don't need the
+  // chairs and shades)"): a bright blue sky, deep blue sea going turquoise
+  // toward the shore, white surf rolling in, wet sand at the water's edge
+  // and warm golden sand up to the house. The shore is a ring round the
+  // eye a little past the house, so the sea is always behind it, as in a
+  // photo of a sandcastle; its edge wanders, fixed to the world.
+  const BEACH_SKY_TOP = [38, 128, 214], BEACH_SKY_LOW = [176, 222, 244];
+  const SEA_FAR = [22, 108, 178], SEA_NEAR = [52, 186, 204], SURF = [244, 250, 250];
+  const SAND_WET = [196, 168, 126], SAND_FAR = [226, 202, 160], SAND_NEAR = [234, 196, 136];
+  function paintBeach(pix, W, H, view, focal, cx, cy, oy, yH, az, opts) {
+    const e = view.eye, hEye = Math.max(0.5, e.y - (opts.grade || 0));
+    // How far off the house stands, measured the way the ground is drawn
+    // (from the drawn horizon), so the shore always falls behind it.
+    let houseAt = 60;
+    if (opts.target) {
+      const q = view.toCamera(opts.target);
+      const ty = q.z > 0 ? cy - q.y * focal / q.z : H;
+      const dep = Math.atan(Math.max(1, ty - yH) / focal);
+      const hd = Math.hypot(opts.target.x - e.x, opts.target.z - e.z) || 1;
+      houseAt = hEye / Math.tan(dep) * (1 + 32 / Math.max(30, hd));
+    }
+    const shore = houseAt;   // just behind the house
+    for (let y = 0; y < H; y += 1) {
+      const row = y * W;
+      if (y < yH) {
+        const k = Math.atan((yH - y) / focal) / (Math.PI / 2);
+        const c = mix(BEACH_SKY_LOW, BEACH_SKY_TOP, Math.pow(Math.min(1, k * 1.8), 0.6));
+        pix.fill(pack(c[0], c[1], c[2]), row, row + W);
+        continue;
+      }
+      const dep = Math.atan(Math.max(0.05, y + 0.5 - yH) / focal);
+      const dist = hEye / Math.tan(dep);
+      const fine = dist / focal / Math.max(0.02, Math.sin(dep));   // feet a pixel covers
+      for (let x = 0; x < W; x += 1) {
+        const a = az[x];
+        const gx = e.x + Math.sin(a) * dist, gz = e.z + Math.cos(a) * dist;
+        // The water's edge wanders, and the surf runs up and back.
+        const edge = shore + (Math.sin(gx * 0.045 + gz * 0.03) * 7 + Math.sin(gx * 0.11 - gz * 0.08) * 3) * Math.min(1, shore / 80);
+        const d = dist - edge;   // feet past the water's edge
+        let c;
+        if (d < 0) {
+          // Sand: wet and darker the last few feet, golden nearer.
+          const wet = Math.max(0, 1 - (-d) / 9);
+          c = mix(mix(SAND_FAR, SAND_NEAR, Math.min(1, Math.max(0, 1 - dist / (shore * 1.2)))), SAND_WET, wet * wet);
+          const n = hash(Math.round(gx * 3), Math.round(gz * 3));
+          const g = fine < 0.6 ? 0.94 + 0.12 * n : 1;
+          c = [c[0] * g, c[1] * g, c[2] * g];
+        } else {
+          // Sea: turquoise in the shallows, deep blue out, paler far off.
+          const deep = Math.min(1, d / (40 + shore * 0.6));
+          c = mix(SEA_NEAR, SEA_FAR, Math.pow(deep, 0.7));
+          c = mix(c, BEACH_SKY_LOW, Math.min(0.5, Math.pow(dep < 0.002 ? 1 : 0.002 / dep, 0.5) * 0.6));
+          // Surf: the foam line at the edge, and rows of breaking waves.
+          // Far off, a foot is less than a pixel: the surf is sized in
+          // pixels there, so it still shows as a line of white.
+          const sc = Math.max(1, fine / 1.2), ds = d / sc;
+          const foam = ds < 5 ? 1 - ds / 5 : 0;
+          const wave = Math.max(0, Math.sin(ds * 0.55 + Math.sin(gx * 0.07 + gz * 0.05) * 2.2));
+          const rows = ds < 34 ? Math.pow(wave, 10) * (1 - ds / 34) : 0;
+          const fl = d < 60 && fine < 2 ? hash(Math.round(gx * 2), Math.round(gz * 2)) : 0;
+          const glint = fl > 0.985 ? 0.4 : 0;
+          c = mix(c, SURF, Math.min(1, foam * 0.95 + rows * 0.9 + glint));
+        }
+        pix[row + x] = pack(c[0], c[1], c[2]);
+      }
+    }
   }
 
   // One soft white ellipse, fading at its rim and a little grey underneath,

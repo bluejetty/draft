@@ -142,6 +142,28 @@
       inkOnly: true,
       plainOnly: true,
     }),
+    // SANDCASTLE (jb, 6 Dec 2026: "can we make one SANDCASTLE that looks
+    // like a sandcastle on the beech - we won't have windows it will just be
+    // sand", "give it a sand shore water background", with his photos):
+    // the whole house in packed golden sand, the windows carved in as
+    // darker hollows, warm sun and soft shade, on a beach with surf and sea
+    // behind (backdrop.js paintBeach) under a bright blue sky.
+    sand: Object.freeze({
+      id: 'sand', label: 'SANDCASTLE', scene: true, ownSky: true, beach: true,
+      background: '#7cc2ec',
+      fill: [228, 198, 146],       // damp packed sand
+      solidGlass: [168, 136, 94],  // windows carved in, in shadow
+      ambient: 0.6,
+      texture: 0.3,                // siding and shingles as ridges in the sand
+      shadows: true,
+      sun: [-0.62, 0.66, 0.42],    // a bright midday sun
+      sunTint: [1.04, 1.0, 0.94],
+      shadeTint: [0.94, 0.94, 1.0],
+      ao: true,
+      grain: 0.05,
+      edges: false,
+      plainOnly: true,
+    }),
     // jb, 6 Dec 2026: "can we make one called CARTOON and make the colors a
     // little BRIGHTER and use a BLACK OUTLINE ... make it look like comic
     // inking a bit so it will look pretty similar but smoother".
@@ -314,7 +336,7 @@
     }),
   });
 
-  const ORDER = ['colour', 'lines', 'freehand', 'antique', 'model', 'clay', 'real', 'cartoon',
+  const ORDER = ['colour', 'lines', 'freehand', 'antique', 'model', 'clay', 'real', 'cartoon', 'sand',
     'vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher', 'picasso', 'dali'];
   const ARTISTS = ORDER.filter(k => STYLES[k].artist);
   const of = name => STYLES[name] || STYLES.colour;

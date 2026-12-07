@@ -520,7 +520,7 @@
       // REALISTIC's WEATHER (backdrop.js): RAINY has no sun to cast shadows.
       const weather = photo && window.DraftBackdrop.weatherShown ? window.DraftBackdrop.weatherShown() : 'sunny';
       const horizon = scene ? window.DraftBackdrop.paintScene(pix, W, H, view, focal, cx, cy, full ? { x: full.x, y: full.y, H: full.H } : null,
-        photo ? { photo: true, grade: gradeY } : null) : null;
+        photo ? { photo: true, grade: gradeY } : ST && ST.beach ? { beach: true, grade: gradeY, target: camera.target } : null) : null;
       // A MASK face (SCENE's skirt round the ground, house-mesh.js
       // sceneRim) hides what is behind it and shows the background: a copy
       // of the background as painted, to put back where it stands.
@@ -572,7 +572,8 @@
         const fill = ST && ST.fill;
         const k = fill ? (t.clear ? 1 : ST.ambient != null ? ST.ambient + (1 - ST.ambient) * lam : 1 - ST.shade * (1 - Math.min(1, lam)))
           : t.clear ? 0.85 + 0.15 * lam : look.ambient + (1 - look.ambient) * lam;
-        let base = fill ? (t.clear ? ST.glass : ST.fill) : t.colour;
+        // SANDCASTLE's windows are carved in the sand: solid, a shade darker.
+        let base = fill ? (t.clear ? ST.glass : t0.clear && ST.solidGlass ? ST.solidGlass : ST.fill) : t.colour;
         // CARTOON (jb, 6 Dec 2026): the house's own colours, a little
         // brighter and bolder, in flat comic tones -- full in the light, one
         // step darker in the shade -- rather than a smooth fall-off.
@@ -1062,6 +1063,15 @@
           if (weather !== 'sunny') weatherPass(weather, horizon, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
         }
         if (ST.ao) occlude(depth, pix, W, H, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
+        // SANDCASTLE: packed sand, a fine grain over every face.
+        if (ST.grain) {
+          for (let i = 0; i < W * H; i += 1) {
+            if (!owner[i]) continue;
+            let h = Math.imul(i ^ 0x5bd1e995, 0x27d4eb2d); h ^= h >>> 15; h = Math.imul(h, 0x165667b1); h ^= h >>> 13;
+            const k = 1 + ST.grain * (((h >>> 0) / 4294967296) - 0.5) * 2, v = pix[i];
+            pix[i] = pack3(Math.min(255, (v & 255) * k), Math.min(255, ((v >>> 8) & 255) * k), Math.min(255, ((v >>> 16) & 255) * k));
+          }
+        }
         // VAN GOGH, MONET: brushed over (paint-brush.js), then any ink.
         const sc = size ? Math.max(1, Math.min(W, H) / 700) : dpr;
         if (ST.brush && !look.quick && window.DraftPaintBrush) window.DraftPaintBrush.paint(ST.brush, pix, W, H, owner, sc, { scene: !!ST.scene, horizon });

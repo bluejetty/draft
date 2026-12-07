@@ -400,6 +400,10 @@
       const ring = window.ModelWindowWells.footprintOf(item);
       if (ring) out.push({ type: 'windowwell', item, parts: [ring] });
     });
+    if (filterAllows('electric')) (window.ModelElectricHand?.list() || []).forEach(item => {
+      const ring = window.ModelElectricHand.footprintOf(item);
+      if (ring) out.push({ type: 'electric', item, parts: [ring] });
+    });
     if (filterAllows('stair')) {
       const levels = stairLevels();
       stairs().forEach(item => out.push({ type: 'stair', item, parts: stairRings(item, levels) }));
@@ -1611,6 +1615,12 @@
     if (filterAllows('windowwell')) {
       const well = window.ModelWindowWells?.at(worldPt);
       if (well && take({ type: 'windowwell', item: well })) return out;
+    }
+    // AN ELECTRIC ITEM on the ELECTRIC card (model/33), ahead of the wall
+    // it stands on.
+    if (filterAllows('electric')) {
+      const device = window.ModelElectricHand?.at(worldPt);
+      if (device && take({ type: 'electric', item: device })) return out;
     }
     if (filterAllows('wall')) {
       if (takeAll('wall', segsAt(walls(), worldPt))) return out;

@@ -593,6 +593,11 @@
       }
       body[data-rplan="open"]:not([data-embed="1"]) #bone-say { left: auto; right: 0; transform: none; }
       #rplan-said.warn { color: #a33a26; }
+      #rplan-spend.panel { position: fixed; top: auto; bottom: 70px; right: 16px; z-index: 62; width: min(320px, calc(100% - 32px)); }
+      #rplan-spend .choices { display: grid; gap: 6px; }
+      #rplan-spend .choices button { width: 100%; text-align: left; font-size: 17px; padding: 6px 12px; }
+      #rplan-spend .choices button span { float: right; font-weight: 400; font-size: 14px; opacity: 0.85; padding-top: 2px; }
+      #rplan-spend .choices button.short span { color: var(--warn); opacity: 1; }
       /* CHANGE SHEET (jb, 6 Dec 2026): the customer's own 3D view, logo,
          title block and STYLE. The page drawn on a canvas; a panel of big,
          soft choices on the right (along the bottom on a phone). */
@@ -628,6 +633,7 @@
         /* Upright phone: with two or more pages their strip runs along the
            bottom, so the bone sits just above it, at the desk's bottom right. */
         body[data-rplan="open"]:not([data-embed="1"]):not([data-rplan-pages="1"]) #bone-foot { bottom: 122px; right: 12px; }
+        body[data-rplan="open"]:not([data-rplan-pages="1"]) #rplan-spend.panel { bottom: 180px; right: 12px; }
       }
       [hidden] { display: none !important; }
       @media (max-width: 600px) {
@@ -684,6 +690,7 @@
         <button type="button" data-style="clay" title="A matte architect's study model: off-white clay, crisp dark edges, a soft shadow on the ground (uses the plain painter)">CLAY</button>
         <button type="button" data-style="real" title="The house's own finishes in sunlight: cast shadows, soft corner shading, a sky (uses the plain painter)">REALISTIC</button>
         <button type="button" data-style="cartoon" title="Comic book: brighter colours in flat tones, smooth black inking (uses the plain painter)">CARTOON</button>
+        <button type="button" data-style="sand" title="The house built in sand on a beach: no glass, the windows carved in, surf and sea behind (uses the plain painter)">SAND<wbr>CASTLE</button>
         <!-- ARTIST (jb, 6 Dec 2026: "put a rendering style as 'ARTIST' and
              then when they scroll over they can pick Van Gough, Monet..."):
              opens on hover, or on a tap where there is no hover (iPad). -->
@@ -1150,8 +1157,24 @@
         <button type="button" id="rplan-edit" hidden title="Make this sheet your own: the 3D view, your logo, the title block and the style">CHANGE SHEET</button>
         <button type="button" id="rplan-print"><span class="rp-word">PRINT</span><span class="rp-cost"></span></button>
         <button type="button" id="rplan-pdf"><span class="rp-word">SAVE PDF</span><span class="rp-cost"></span></button>
+        <button type="button" id="rplan-jpg"><span class="rp-word">SAVE JPG</span><span class="rp-cost"></span></button>
+        <button type="button" id="rplan-png"><span class="rp-word">SAVE PNG</span><span class="rp-cost"></span></button>
         <button type="button" id="rplan-back" class="lit" title="Back to the house in 3D (Esc)">BACK TO 3D</button>
       </div>
+        <!-- THE BONE'S MENU on this page (jb, 6 Dec 2026: "if they press the
+             bone give them a menu of what they can get and how many bones"):
+             a press on a line buys it. -->
+        <section id="rplan-spend" class="panel" role="dialog" aria-label="Spend bones on the plan" hidden>
+          <h2>BONES</h2>
+          <p class="note" id="rplan-spend-note"></p>
+          <div class="choices">
+            <button type="button" data-rplan-buy="print">PRINT <span></span></button>
+            <button type="button" data-rplan-buy="pdf">SAVE PDF <span></span></button>
+            <button type="button" data-rplan-buy="jpg">SAVE JPG <span></span></button>
+            <button type="button" data-rplan-buy="png">SAVE PNG <span></span></button>
+          </div>
+          <div class="foot"><button type="button" id="rplan-spend-close">CLOSE</button></div>
+        </section>
       <div class="rp-main">
         <nav id="rplan-strip" aria-label="Pages" hidden></nav>
         <div id="rplan-desk">

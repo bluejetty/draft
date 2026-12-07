@@ -1364,6 +1364,8 @@
     deckstair: 'deckStairs',
     // A WINDOW WELL (jb, 2 Dec 2026), model/28.
     windowwell: 'windowWells',
+    // AN ELECTRIC ITEM (jb, 6 Dec 2026), model/33.
+    electric: 'electricDevices',
   });
 
   // HELD BY COPY ONLY WHERE A PASTE CAN LAND IT. A fixture rides a wall by
@@ -1402,6 +1404,8 @@
   NOT_COPIED.add('deckstair');
   // A WINDOW WELL is bound to its wall by id: not carried.
   NOT_COPIED.add('windowwell');
+  // AN ELECTRIC ITEM rides its wall by id: not carried.
+  NOT_COPIED.add('electric');
 
   // DELETE A POINT, NOT THE LINE (Movie, 20 Oct): "rather than the dimension
   // line disappearing only that 'point' will no longer be measured and the
