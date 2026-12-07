@@ -77,9 +77,11 @@ if (!window.DraftBoneWallet) {
   // The REAL ESTATE PLAN's SAVE PDF (jb, 28 Nov 2026: "make the real estate
   // PDF 1 bone"; raised to 5, jb 5 Dec 2026: "i should make the SAVE PDF 5
   // bones. its more valuable"); its PRINT is CONSTRUCTION LAYOUT's printPackage.
+  // Its SAVE JPG / SAVE PNG (jb, 6 Dec 2026: "SAVE JPG and SAVE PNG for 1
+  // BONE each") are realEstateImage, a picture of the page shown.
   const COSTS = Object.freeze({
     buildHouse: 1, saveToComputer: 1, saveZip: 5, emailBackup: 1, printPackage: 2, savePdf: 5, saveDxf: 15,
-    export3d: 1, printModel: 5, photo3d: 1, realEstatePdf: 5,
+    export3d: 1, printModel: 5, photo3d: 1, realEstatePdf: 5, realEstateImage: 1,
   });
   const STORAGE_KEY = 'draft-bone-wallet';
 

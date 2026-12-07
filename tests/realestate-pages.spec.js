@@ -213,10 +213,17 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 5 bones, PRINT 2 
   expect(vp.height - (bb.y + bb.height)).toBeLessThan(30);
   expect(await p.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('#bone-foot'),
     { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 })).toBe(true);
+  // jb 6 Dec 2026: the bone opens a menu of what this page sells, each
+  // line press-to-buy; a second press closes it.
   await bones(p, 7);
   await bone.click();
-  await expect(p.locator('#rplan-said')).toContainText('You have 7 bones. PRINT 2 bones, SAVE PDF 5 bones.');
+  const menu = p.locator('#rplan-spend');
+  await expect(menu).toBeVisible();
   await expect(p.locator('#spend')).toBeHidden();
+  await expect(p.locator('#rplan-spend-note')).toContainText('You have 7 bones.');
+  await expect(menu.locator('[data-rplan-buy]')).toHaveText(['PRINT 2 bones', 'SAVE PDF 5 bones', 'SAVE JPG 1 bone', 'SAVE PNG 1 bone']);
+  await bone.click();
+  await expect(menu).toBeHidden();
 
   // SHORT OF BONES: nothing made, nothing spent.
   await p.evaluate(() => {
@@ -246,6 +253,53 @@ test('ROUGH 3D: a .draft opens its REAL ESTATE PLAN; look, PDF 5 bones, PRINT 2 
   await p.waitForFunction(() => window.__printed);
   expect(await p.evaluate(() => window.__printed.imgs)).toBe(n);
   expect(await balance(p)).toBe(3);
+
+  // SAVE JPG / SAVE PNG (jb 6 Dec 2026): every page for 1 bone; one page
+  // is the picture itself, more come in one ZIP.
+  await p.evaluate(() => {
+    window.__pic = null;
+    window.__rplanImageCapture = async ({ blob, name, pics }) => {
+      const head = [...new Uint8Array(await blob.slice(0, 4).arrayBuffer())];
+      const first = [...new Uint8Array(await pics[0].blob.slice(0, 4).arrayBuffer())];
+      window.__pic = { name, type: blob.type, width: pics[0].width, count: pics.length, types: pics.map(q => q.blob.type), head, first };
+    };
+  });
+  await expect(p.locator('#rplan-jpg')).toHaveText('SAVE JPG1 BONE');
+  await expect(p.locator('#rplan-png')).toHaveText('SAVE PNG1 BONE');
+  await p.locator('#rplan-jpg').click();
+  await p.waitForFunction(() => window.__pic);
+  let pic = await p.evaluate(() => window.__pic);
+  expect(pic.count).toBe(n);
+  expect(pic.types.every(t => t === 'image/jpeg')).toBe(true);
+  expect(pic.first.slice(0, 2)).toEqual([0xff, 0xd8]);
+  if (n === 1) {
+    expect(pic.name).toMatch(/real estate plan\.jpg$/);
+  } else {
+    expect(pic.name).toMatch(/real estate plan JPG\.zip$/);
+    expect(pic.head).toEqual([0x50, 0x4b, 0x03, 0x04]);
+  }
+  expect(pic.width).toBeGreaterThan(1500);
+  expect(await balance(p)).toBe(2);
+  // From the bone's menu: SAVE PNG bought with a press on its line.
+  await p.evaluate(() => { window.__pic = null; });
+  await bone.click();
+  await p.locator('[data-rplan-buy="png"]').click();
+  await expect(p.locator('#rplan-spend')).toBeHidden();
+  await p.waitForFunction(() => window.__pic);
+  pic = await p.evaluate(() => window.__pic);
+  expect(pic.count).toBe(n);
+  expect(pic.first).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  expect(pic.name).toMatch(n === 1 ? /real estate plan\.png$/ : /real estate plan PNG\.zip$/);
+  expect(await balance(p)).toBe(1);
+  // Short: the menu line is marked, the press refused, nothing spent.
+  await bones(p, 0);
+  await p.evaluate(() => { window.__pic = null; });
+  await bone.click();
+  await expect(p.locator('[data-rplan-buy="jpg"]')).toHaveClass(/short/);
+  await p.locator('[data-rplan-buy="jpg"]').click();
+  await expect(p.locator('#rplan-said')).toContainText('SAVE JPG needs 1 bone (you have 0).');
+  expect(await p.evaluate(() => window.__pic)).toBeNull();
+  expect(await balance(p)).toBe(0);
 
   // Nothing to type into until CHANGE SHEET is pressed.
   expect(await p.locator('#rplan input:visible, #rplan select:visible, #rplan textarea:visible').count()).toBe(0);
@@ -299,6 +353,47 @@ test('ROUGH 3D: a customer copy carries the plan pages and shows them with no dr
   expect(await q.locator('body').innerText()).not.toMatch(/lock/i);
   expect(qErrors).toEqual([]);
   await ctx.close();
+});
+
+test('ROUGH 3D: SAVE PNG on a two-page plan puts both pages in one ZIP for 1 bone', async ({ page }, info) => {
+  test.setTimeout(150000);
+  // Two pages made on the program's REAL ESTATE PLAN page.
+  await openSheet(page);
+  await page.locator('#rp-page-add').click();
+  await page.locator('#rp-add').click();
+  await page.locator('#rp-menu [data-menu-item^="add-plan-"]').first().click();
+  await saved(page);
+  const drawing = await stored(page);
+  expect(drawing.realEstatePlan.more.length).toBe(1);
+  const file = info.outputPath('two-pages.draft');
+  fs.writeFileSync(file, JSON.stringify(drawing));
+
+  const p = await page.context().newPage();
+  const errors = await viewer(p, null);
+  await openFile(p, file);
+  await p.locator('#rplan-thumb').click();
+  await p.waitForSelector('body[data-rplan="open"]', { timeout: 120000 });
+  expect(await p.evaluate(() => document.body.dataset.rplanPages)).toBe('2');
+  await p.evaluate(() => {
+    window.__pic = null;
+    window.__rplanImageCapture = async ({ blob, name, pics }) => {
+      const z = await window.DraftZipBundle.readZip(blob);
+      window.__pic = { name, count: pics.length, names: z.map(f => f.name), heads: z.map(f => [...f.bytes.slice(0, 4)]) };
+    };
+  });
+  await bones(p, 3);
+  await expect(p.locator('#rplan-png')).toHaveAttribute('title', /all 2 pages in a ZIP/);
+  await p.locator('#rplan-png').click();
+  await p.waitForFunction(() => window.__pic);
+  const pic = await p.evaluate(() => window.__pic);
+  expect(pic.name).toMatch(/real estate plan PNG\.zip$/);
+  expect(pic.count).toBe(2);
+  expect(pic.names).toHaveLength(2);
+  expect(pic.names[0]).toMatch(/real estate plan page 1\.png$/);
+  expect(pic.names[1]).toMatch(/real estate plan page 2\.png$/);
+  pic.heads.forEach(h => expect(h).toEqual([0x89, 0x50, 0x4e, 0x47]));
+  expect(await balance(p)).toBe(2);
+  expect(errors).toEqual([]);
 });
 
 test('locked-copy sheetsOf keeps four page pictures at most and nothing else', async ({ page: p }) => {
