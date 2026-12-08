@@ -16,12 +16,12 @@ const ROOT = require('path').resolve(__dirname, '..');
 const SPEC = 'tests/kitchen-corner.spec.js';
 const MUTANTS = [
   { file: 'render-2d.js', name: 'the uppers run over a sink and a dishwasher switched OFF',
-    find: "uppers.push(...upperRings(fx, geo, upperCutsOn(fx, list, env)));",
-    with: "uppers.push(...upperRings(fx, geo));",
+    find: "uppers.push(...upperRings(fx, one.geo, upperCutsOn(fx, list, env)));",
+    with: "uppers.push(...upperRings(fx, one.geo));",
     test: 'switched OFF' },
   { file: 'render-2d.js', name: 'the counter runs over the stove and the fridge',
-    find: "        counters.push(...counterRings(fx, geo, env.COUNTER_OVERHANG_FT, cuts));\n",
-    with: "        counters.push(...counterRings(fx, geo, env.COUNTER_OVERHANG_FT));\n",
+    find: "    return { geo, rings: counterRings(fx, geo, env.COUNTER_OVERHANG_FT, cuts) };\n",
+    with: "    return { geo, rings: counterRings(fx, geo, env.COUNTER_OVERHANG_FT) };\n",
     test: 'stops at each' },
   { file: 'fixture-geometry.js', name: 'the counter hangs an inch past the cabinets',
     find: "  const COUNTER_OVERHANG_FT = 0.5 / 12;",

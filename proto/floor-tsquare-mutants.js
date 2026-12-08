@@ -18,7 +18,7 @@ const MUTANTS = [
     with: "    if (false) {\n",
     test: 'T-square lit' },
   { file: 'model/07-walls-magnet.js', name: 'no fixture corner is a node',
-    find: "    if (activeTool !== 'floor' && activeTool !== 'shape') return [];\n",
+    find: "    if (!FIXTURE_NODE_TOOLS.has(activeTool)) return [];\n",
     with: "    return [];\n",
     test: 'vanity' },
 ];
