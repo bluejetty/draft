@@ -409,13 +409,17 @@
   };
   // RAIL OPEN EDGES: a WOOD GUARD along each open edge of the deck, one
   // UNDO for all of them.
-  const railOpenEdges = deck => {
+  // The guards themselves, not yet in the drawing (DECK WITH STAIR, model/26,
+  // puts them in with its deck under one UNDO).
+  const openEdgeGuards = deck => {
     const levelId = Number(deck.levelId);
-    const edges = openEdges(levelId, deck);
-    if (!edges.length) { sayOnStrip('Every edge of this deck has a railing or the house along it.'); return []; }
-    drawing.railings = Array.isArray(drawing.railings) ? drawing.railings : [];
-    const made = edges.map(([a, b]) => ({ id: newDrawingItemId('railing'), levelId, view: 'floor',
+    return openEdges(levelId, deck).map(([a, b]) => ({ id: newDrawingItemId('railing'), levelId, view: 'floor',
       start: { x: a.x, z: a.z }, end: { x: b.x, z: b.z }, kind: 'guard', style: 'wood' }));
+  };
+  const railOpenEdges = deck => {
+    const made = openEdgeGuards(deck);
+    if (!made.length) { sayOnStrip('Every edge of this deck has a railing or the house along it.'); return []; }
+    drawing.railings = Array.isArray(drawing.railings) ? drawing.railings : [];
     made.forEach(r => drawing.railings.push(r));
     undoStack.push({ kind: 'batch', steps: made.map(item => ({ kind: 'add-item', list: drawing.railings, item })) });
     markDirty();
@@ -880,7 +884,7 @@
   };
 
   window.ModelRailings = Object.freeze({
-    list, all, isRailing, commit, paint: paintRailings, at: railAt, panel: railPanel, deckRow, railOpenEdges,
+    list, all, isRailing, commit, paint: paintRailings, at: railAt, panel: railPanel, deckRow, railOpenEdges, openEdgeGuards,
     guardWarnings, openEdges, postsOf, postPress, postGrab, postDragTo, postDragEnd, cancelPostMode,
     postMode: () => postMode, viewOk,
     endGrab, endDragTo, endDragEnd, slideGrab, slideTo, slideEnd, deckEdgeCarry, carryTo, carryEdits, carryPoints, carryBack, carrySays,

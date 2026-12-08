@@ -2003,28 +2003,29 @@
 #underlay-pop button.lit { color: var(--accent); }
 /* THE FLOOR KEY'S POP-UP (jb, 27 Nov 2026): the house chip's pop-up look,
    three buttons beside the key. */
-#floor-pop, #ceiling-pop, #wall-pop, #roomtag-pop, #select-pop, #arc-pop { position:fixed; z-index:40; display:flex; gap:6px; padding:5px; box-sizing:border-box;
+#floor-pop, #ceiling-pop, #wall-pop, #roomtag-pop, #select-pop, #arc-pop, #deckstair-pop { position:fixed; z-index:40; display:flex; gap:6px; padding:5px; box-sizing:border-box;
     background: var(--surface-page); border:1px solid var(--edge-panel); border-radius:4px;
     box-shadow: 0 16px 44px rgba(0,0,0,0.35); }
-#floor-pop[hidden], #ceiling-pop[hidden], #wall-pop[hidden], #roomtag-pop[hidden], #select-pop[hidden], #arc-pop[hidden] { display:none; }
+#floor-pop[hidden], #ceiling-pop[hidden], #wall-pop[hidden], #roomtag-pop[hidden], #select-pop[hidden], #arc-pop[hidden], #deckstair-pop[hidden] { display:none; }
 /* FOUR CEILING CHOICES two by two (BULKHEAD made it four, 30 Nov 2026): a
    row of four reached out over the plan where the next click lands. */
 #ceiling-pop:not([hidden]) { display:grid; grid-template-columns: repeat(2, 76px); }
 /* BUILDING AREA TAG's name is long: its button is wider. */
 #roomtag-pop button[data-roomtag-pop-choice="areatag"] { width:96px; }
 #arc-pop button[data-arc-pop-choice="arc3"] { width:90px; }
+#deckstair-pop button[data-deckstair-pop-choice="deck"] { width:110px; }
 /* RECTANGLE SELECT ON (jb, 5 Dec 2026): the SELECT key wears a dashed box
    round its arrow, so the key says which select a drag will do. */
 /* ARC / 3-POINT ARC / CIRCLE ON (jb, 8 Dec 2026): the LINE or SHAPE key
    wears a dashed ring round its drawing, so the key says it is bending. */
 [data-arc-choice] [data-tool-icon] { outline:1.5px dashed currentColor; outline-offset:2px; border-radius:50%; }
 [data-select-choice="rect"] [data-tool-icon] { outline:1.5px dashed currentColor; outline-offset:2px; }
-#floor-pop button, #ceiling-pop button, #wall-pop button, #roomtag-pop button, #select-pop button, #arc-pop button { width:76px; height:56px; display:flex; flex-direction:column; align-items:center;
+#floor-pop button, #ceiling-pop button, #wall-pop button, #roomtag-pop button, #select-pop button, #arc-pop button, #deckstair-pop button { width:76px; height:56px; display:flex; flex-direction:column; align-items:center;
     justify-content:center; gap:5px; border:1px solid var(--edge-panel); border-radius:3px;
     background:none; color: var(--ink-primary); cursor:pointer; padding:0;
     font-family: var(--font-ui); font-weight:600; font-size:10px; letter-spacing:0.05em; text-transform:uppercase; }
-#floor-pop button:hover, #floor-pop button:focus-visible, #ceiling-pop button:hover, #ceiling-pop button:focus-visible, #wall-pop button:hover, #wall-pop button:focus-visible, #roomtag-pop button:hover, #roomtag-pop button:focus-visible, #select-pop button:hover, #select-pop button:focus-visible, #arc-pop button:hover, #arc-pop button:focus-visible { border-color: var(--accent); color: var(--accent); outline:none; }
-#floor-pop button.lit, #ceiling-pop button.lit, #wall-pop button.lit, #roomtag-pop button.lit, #select-pop button.lit, #arc-pop button.lit { color: var(--accent); border-color: var(--accent); }
+#floor-pop button:hover, #floor-pop button:focus-visible, #ceiling-pop button:hover, #ceiling-pop button:focus-visible, #wall-pop button:hover, #wall-pop button:focus-visible, #roomtag-pop button:hover, #roomtag-pop button:focus-visible, #select-pop button:hover, #select-pop button:focus-visible, #arc-pop button:hover, #arc-pop button:focus-visible, #deckstair-pop button:hover, #deckstair-pop button:focus-visible { border-color: var(--accent); color: var(--accent); outline:none; }
+#floor-pop button.lit, #ceiling-pop button.lit, #wall-pop button.lit, #roomtag-pop button.lit, #select-pop button.lit, #arc-pop button.lit, #deckstair-pop button.lit { color: var(--accent); border-color: var(--accent); }
 /* THE SINK CHIP'S POP-UP (jb, 27 Nov 2026): the FLOOR key's pop-up look,
    one button per sink beside the BUILD pane's SINK chip. These pop-ups are
    SOLID (2 Dec 2026): the see-through panel let the plan's floating view

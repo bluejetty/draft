@@ -1056,6 +1056,11 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // buttons with circle in it also"): the right-click menu's four
             // modes beside the key (model/19), so no absence row moves.
             'STRAIGHT', 'ARC', '3-POINT ARC', 'CIRCLE',
+            // THE DECK STAIR KEY'S POP-UP (jb, 8 Dec 2026: "can we have a
+            // scroll over for STAIR"): the key's own tool and DECK WITH STAIR,
+            // a deck + stair + rails + beam + posts in one click (model/26),
+            // so no absence row moves.
+            'DECK STAIR', 'DECK WITH STAIR',
             // THE SINK CHIP'S POP-UP (jb, 27 Nov 2026): "one SINK button but
             // when user scolls over offers the 4 buttons". Each arms the
             // FIXTURE tool with that sink, as the chips they replaced did, so
