@@ -3643,6 +3643,10 @@ if (!window.DraftDrawingFormat) {
         })(),
       } } : {}),
       auto: raw?.auto === true,
+      // DEALT OVER A SUITE STOOD ON ITS FLOOR (LAYOUT.html, shelfOnFloor):
+      // the set dealt before that was laid over nothing, and is dealt again
+      // once; this says it has been.
+      ...(raw?.suiteStood === true ? { suiteStood: true } : {}),
       viewports,
       // Only the files a window still shows: one whose last window was
       // deleted goes with the next save rather than riding in every save.
@@ -3812,9 +3816,11 @@ if (!window.DraftDrawingFormat) {
   // in. Only one shelf: the one the drafter stood on when it was saved, or
   // else the first that has walls; any other shelf stays parked. Null when
   // the drawing has walls on a floor of its own (nothing to do). The 3D
-  // page (viewer/house-mesh.js build) and REALESTATEPLAN.html read it; the
-  // file itself is never changed.
-  function shelfOnFloor(saved) {
+  // page (viewer/house-mesh.js build), REALESTATEPLAN.html and LAYOUT.html
+  // read it; the file itself is never changed.
+  // `opts.keep` (CONSTRUCTION LAYOUT): the shelf keeps its own drawing too,
+  // and the floor gets a copy, so a viewport placed on the shelf still draws.
+  function shelfOnFloor(saved, opts = {}) {
     const walls = saved && Array.isArray(saved.walls) ? saved.walls.filter(w => w && w.start && w.end) : [];
     if (!walls.length || walls.some(w => !(Number(w.levelId) < 0))) return null;
     const onShelf = new Set(walls.map(w => Number(w.levelId)));
@@ -3834,8 +3840,11 @@ if (!window.DraftDrawingFormat) {
       const items = saved[key];
       if (KEEP.has(key) || !Array.isArray(items)) return;
       if (!items.some(item => item && typeof item === 'object' && Number(item.levelId) < 0)) return;
-      out[key] = items.filter(item => !(item && typeof item === 'object' && Number(item.levelId) < 0 && Number(item.levelId) !== shelf))
-        .map(item => (item && typeof item === 'object' && Number(item.levelId) === shelf ? { ...item, levelId: target } : item));
+      const mine = item => item && typeof item === 'object' && Number(item.levelId) === shelf;
+      out[key] = opts.keep
+        ? [...items, ...items.filter(mine).map(item => ({ ...item, levelId: target }))]
+        : items.filter(item => !(item && typeof item === 'object' && Number(item.levelId) < 0 && Number(item.levelId) !== shelf))
+          .map(item => (mine(item) ? { ...item, levelId: target } : item));
     });
     return out;
   }
