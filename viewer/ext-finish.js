@@ -130,7 +130,34 @@
     vinyl: '#9a9a96',
     painted: '#d4d7da',
   };
-  const ONE_PIECE = { fascia: 'FASCIA', soffit: 'SOFFIT', frame: 'WINDOW FRAMES' };
+  const ONE_PIECE = { frame: 'WINDOW FRAMES' };
+  // FASCIA AND SOFFIT PER BOARD (jb, 7 Dec 2026: "allow it to be a
+  // different material that allows the user to change the color, make it
+  // PFM default and user should most often use that one"; "99% PFM",
+  // "barely ever" anything else, stucco now and then). Each eave board and
+  // each rake (either side of a gable's peak) is a piece of its own, and the
+  // soffit under it another; Shift (or + ADD on an iPad) picks more, BOTH
+  // RAKES takes the gable's other rake, ALL SAME every board in the same
+  // material and colour, ALL every one. PFM is the first and big tile; the
+  // others sit under MORE. house-mesh tags each face with its board
+  // (trimRef: roof, edge, rake side); SAVE TO DRAWING writes roof.edgeTrim.
+  const BOARD = Object.freeze({ fascia: 'FASCIA', soffit: 'SOFFIT' });
+  const PAINTED_IDS = Object.freeze(['pfm', 'wood', 'fibre_cement']);
+  const BOARD_MATS = Object.freeze({ fascia: ['pfm', 'wood', 'fibre_cement', 'stucco', 'stucco_dark'],
+    soffit: ['pfm', 'stucco', 'stucco_dark', 'wood', 'fibre_cement'] });
+  const BOARD_LABEL = Object.freeze({ pfm: 'PFM', wood: 'WOOD', fibre_cement: 'FIBRE CEMENT', stucco: 'STUCCO', stucco_dark: 'STUCCO DARK' });
+  const boardLabel = id => BOARD_LABEL[id] || String(id || 'PFM').toUpperCase().replace(/_/g, ' ');
+  const BOARD_TILE = Object.freeze({
+    pfm: 'linear-gradient(180deg,#fbfbf9 0 42%,#d5d8da 42% 50%,#f1f2f0 50%)',
+    wood: 'repeating-linear-gradient(0deg,#c8a87e 0 6px,#a8875f 6px 7px)',
+    fibre_cement: 'repeating-linear-gradient(90deg,#dcd8d0 0 10px,#cdc8be 10px 11px)',
+    stucco: TILE.stucco,
+    stucco_dark: 'radial-gradient(#8a857c 1px,#6e6a62 2px) 0 0/5px 5px',
+  });
+  const STUCCO_DARK_COLOURS = ['#6e6a62', '#5a5650', '#807e7a', '#8a857c', '#9a9a92', '#4a5058', '#3c4046', '#2b2d30'];
+  const boardColours = id => (PAINTED_IDS.includes(id)
+    ? (WT() && WT().fasciaColoursFor ? WT().fasciaColoursFor(id).map(c => c[1]) : TRIM)
+    : id === 'stucco_dark' ? STUCCO_DARK_COLOURS : coloursOfFinish(id));
 
 
   const IN = 1 / 12;        // an inch, in feet
@@ -157,6 +184,12 @@
   let all = false;
   // DECK n RAILINGS (jb, 6 Dec 2026): every railing on the picked one's deck.
   let byDeck = false;
+  // BOARDS (fascia, soffit): more picked with Shift / + ADD, and how far a
+  // change reaches: 'one' (the picked ones), 'rakes', 'same'.
+  let extra = [];
+  let boardMode = 'one';
+  let addMode = false;
+  let moreMats = false;
   let outlineCache = null;
 
   // ── GEOMETRY ────────────────────────────────────────────────────────────
@@ -224,6 +257,7 @@
     const v = V(), st = v.state;
     orig = []; kept = []; basePieces = []; planes = new Map();
     splits = []; looks = new Map(); modes = new Map(); undo = []; picked = null; all = false; nextSplit = 1;
+    extra = []; boardMode = 'one'; addMode = false; moreMats = false;
     pieces = []; pieceOf = new Map(); srcOf = []; cutsOf = new Map(); outlineCache = null;
     const base = st.whole && st.whole.faces;
     if (!base) { $('extfin-open').disabled = true; return; }
@@ -259,9 +293,19 @@
           finish0: f.deckMat || 'wood', ...(f.deckNo ? { deckId: String(f.deckId), deckNo: f.deckNo } : {}) }), f);
         return;
       }
+      // A FASCIA BOARD or the SOFFIT under it: one piece per board.
+      if ((f.kind === 'fascia' || f.kind === 'soffit') && f.trimRef && f.pts && f.pts.length >= 3) {
+        const r = f.trimRef;
+        const where = r.kind === 'canopy' ? 'canopy' : r.kind === 'gableSoffit' ? `g${r.edge}` : `${r.edge}${r.side || ''}`;
+        add(`${f.kind}|${r.roofId}|${where}`, () => ({ cat: f.kind, name: BOARD[f.kind],
+          finish0: (f.kind === 'fascia' ? r.fascia : r.soffit) || 'pfm',
+          board: { roofId: r.roofId, edge: r.edge, side: r.side || null, kind: r.kind, out: r.out || null, dir: r.dir || null } }), f);
+        return;
+      }
       const cat = CAT[f.kind];
       if (!cat || !f.pts || f.pts.length < 3) return;
       if (f.kind === 'door' && !f.swing) return;
+      if (BOARD[cat]) { add(cat, () => ({ cat, name: BOARD[cat], finish0: 'pfm' }), f); return; }
       if (ONE_PIECE[cat]) { add(cat, () => ({ cat, name: ONE_PIECE[cat] }), f); return; }
       if (cat === 'door') {
         const d = f.swing.door || f.swing;
@@ -311,6 +355,25 @@
         const key = keyOf(q, q.n, q.d);
         add(key, () => asPlane({ cat: q.cat, n: q.n, gable: q.f.kind === 'gable', group: q.f.group || '', finish: finishId(q.f) || q.f.kind, no: noOf(q.f) }), q.f);
       }
+    });
+    // A BOARD'S NAME: the side of the house it faces and what it is --
+    // FRONT EAVE, FRONT GABLE · LEFT RAKE, SOFFIT · BACK EAVE, PORCH CEILING
+    // (left and right as seen standing outside, facing it).
+    basePieces.filter(p => p.board).forEach(p => {
+      const b = p.board;
+      const side = b.out ? sideOf({ x: b.out.x, y: 0, z: b.out.z }) : null;
+      let what;
+      if (b.kind === 'canopy') what = 'PORCH CEILING';
+      else if (b.kind === 'gableSoffit') what = `${side || ''} GABLE WALL`.trim();
+      else if (b.kind === 'gable') {
+        let lr = '';
+        if (b.side && b.out && b.dir) {
+          const right = b.dir.x * b.out.z - b.dir.z * b.out.x > 0;
+          lr = (b.side === 'a') === right ? 'LEFT ' : 'RIGHT ';
+        }
+        what = `${side || ''} GABLE · ${lr}RAKE`.trim();
+      } else what = `${side || ''} EAVE`.trim();
+      p.name = p.cat === 'soffit' && b.kind !== 'canopy' ? `SOFFIT · ${what}` : what;
     });
     // Two parts with one name: the wall's finish as drawn says which, then
     // a number.
@@ -536,7 +599,7 @@
       const pl = bp.plane;
       if (!pl) {
         const p = { key: bp.key, cat: bp.cat, name: bp.name, finish0: bp.finish0, fids: bp.fids.slice(), ...(bp.no0 ? { no0: bp.no0 } : {}),
-          ...(bp.deckId != null ? { deckId: bp.deckId, deckNo: bp.deckNo } : {}) };
+          ...(bp.deckId != null ? { deckId: bp.deckId, deckNo: bp.deckNo } : {}), ...(bp.board ? { board: bp.board } : {}) };
         bp.fids.forEach(fid => {
           const f = orig[fid], k = kept[fid];
           f.pts = k.pts; if (k.seams) f.seams = k.seams.slice(); else delete f.seams;
@@ -710,11 +773,38 @@
       // The part's own panel rows / shift / gap shade, over the drafter's.
       if (look.panel && wall && f.panelFrame) f.panelSet = { ...(f.panelFrame.set || {}), ...look.panel };
     };
+    // A board: PFM / wood / fibre cement a plain painted board (the
+    // soffit's PFM vented), a stucco its finish and texture.
+    const wearBoard = (p, look) => p.fids.forEach(fid => {
+      const f = faces[fid], fin = look.finish;
+      if (fin && fin !== p.finish0) {
+        const HM = window.DraftHouseMesh;
+        if (p.cat === 'soffit' && fin === 'pfm' && HM && HM.VENTED_SOFFIT) { f.finish = HM.VENTED_SOFFIT; f.tex = f.stex || f.tex; }
+        else if (PAINTED_IDS.includes(fin)) { delete f.finish; delete f.tex; }
+        else { f.finish = fin; f.tex = p.cat === 'soffit' ? (f.stex || f.tex) : texFor(f); if (!f.tex) delete f.tex; }
+      }
+      if (look.colour) f.colour = rgbOf(look.colour);
+    });
     pieces.forEach(p => {
       if (p.plane) return;
       const look = paintOf(p);
       if (look && SPECIAL[p.cat]) wearSpecial(p, look);
+      else if (look && BOARD[p.cat]) wearBoard(p, look);
       else if (look) p.fids.forEach(fid => wear(faces[fid], look, p.cat === 'wall'));
+    });
+    // A PFM SOFFIT FOLLOWS ITS BOARD (as built: in the fascia's colour
+    // unless it has its own): a board recoloured takes the soffit under it
+    // along, until the soffit is given a colour of its own.
+    pieces.forEach(p => {
+      if (p.cat !== 'soffit' || !p.board || p.board.kind === 'canopy' || p.board.kind === 'gableSoffit') return;
+      const look = paintOf(p);
+      if (look && (look.colour || (look.finish && look.finish !== 'pfm'))) return;
+      if (!faceOf(p.fids[0]).soffitFollows) return;
+      const fa = pieces.find(q => q.cat === 'fascia' && q.board && q.board.roofId === p.board.roofId && q.board.edge === p.board.edge
+        && q.board.side === p.board.side);
+      const fl = fa && paintOf(fa);
+      if (!fl || !fl.colour) return;
+      p.fids.forEach(fid => { faces[fid].colour = rgbOf(fl.colour); });
     });
     cellOf.forEach(({ pl, r, c }, fid) => {
       const look = cellLook(pl, r, c);
@@ -742,9 +832,15 @@
   const faceOf = fid => V().state.whole.faces[fid];
   // A part's own finish and colour: its paint, or as built.
   const builtOf = p => kept[srcOf[p.fids[0]]];
-  const builtFinish = p => { if (SPECIAL[p.cat]) return p.finish0; const k = builtOf(p), f = faceOf(p.fids[0]); return typeof k.finish === 'string' ? k.finish : typeof f.wears === 'string' ? f.wears : null; };
+  const builtFinish = p => { if (SPECIAL[p.cat] || BOARD[p.cat]) return p.finish0; const k = builtOf(p), f = faceOf(p.fids[0]); return typeof k.finish === 'string' ? k.finish : typeof f.wears === 'string' ? f.wears : null; };
   const nowFinish = p => { const l = paintOf(p); return (l && l.finish) || builtFinish(p); };
-  const nowColour = p => { const l = paintOf(p); return (l && l.colour) || hex(builtOf(p).colour || [200, 200, 200]); };
+  const nowColour = p => {
+    const l = paintOf(p);
+    if (l && l.colour) return l.colour;
+    // A board's as dressed (a soffit following its board).
+    if (BOARD[p.cat] && faceOf(p.fids[0]) && faceOf(p.fids[0]).colour) return hex(faceOf(p.fids[0]).colour);
+    return hex(builtOf(p).colour || [200, 200, 200]);
+  };
   const materialOf = id => MATERIALS.find(m => m.id === id || (m.family && m.family.includes(id))) || null;
   const finishLabel = id => {
     if (isPanel(id)) { const q = panelParts(id); return `PANEL ${q.mat === 'wood' ? 'WOOD' : 'PFM'}${q.joint === 'gap' ? '' : ` ${q.joint.toUpperCase()}`}`; }
@@ -774,7 +870,24 @@
     return pieces.filter(q => q.cat === 'wall' && layerOf(q) === layerOf(p) && nowNo(q) === no);
   }
   const deckFamily = p => pieces.filter(q => q.cat === p.cat && q.deckId != null && q.deckId === p.deckId);
-  const targets = () => (picked ? (byDeck && picked.deckId != null ? deckFamily(picked) : all ? family(picked) : [picked]) : []);
+  // The gable's other rake (the same edge of the same roof, the far side of
+  // the peak), or null.
+  const rakeMate = p => (p && p.board && p.board.side
+    ? pieces.find(q => q !== p && q.cat === p.cat && q.board && q.board.roofId === p.board.roofId && q.board.edge === p.board.edge
+      && q.board.kind === p.board.kind && q.board.side && q.board.side !== p.board.side) || null : null);
+  // Every board of the kind in the picked one's material and colour now.
+  const sameLook = p => pieces.filter(q => q.cat === p.cat && nowFinish(q) === nowFinish(p) && nowColour(q) === nowColour(p));
+  const boardsPicked = () => (picked ? [picked, ...extra.map(k => pieces.find(q => q.key === k)).filter(q => q && q !== picked && q.cat === picked.cat)] : []);
+  function targets() {
+    if (!picked) return [];
+    if (byDeck && picked.deckId != null) return deckFamily(picked);
+    if (all) return family(picked);
+    if (!BOARD[picked.cat]) return [picked];
+    if (boardMode === 'same') return sameLook(picked);
+    const list = boardsPicked();
+    if (boardMode === 'rakes') list.slice().forEach(p => { const m = rakeMate(p); if (m && !list.includes(m)) list.push(m); });
+    return list;
+  }
 
   // ── CHANGING ────────────────────────────────────────────────────────────
   function texFor(f) {
@@ -819,7 +932,8 @@
     list.forEach(p => {
       const look = { ...(looks.get(p.key) || {}) };
       if (own) look.no = own;
-      if (change.finish && (p.cat === 'wall' || (SPECIAL[p.cat] && specialOk(p.cat, change.finish)))) look.finish = change.finish;
+      if (change.finish && (p.cat === 'wall' || (SPECIAL[p.cat] && specialOk(p.cat, change.finish))
+        || (BOARD[p.cat] && BOARD_MATS[p.cat].includes(change.finish)))) look.finish = change.finish;
       if (change.colour) look.colour = change.colour;
       if (change.panel && p.cat === 'wall') {
         const next = { ...panelSetOf(p), ...change.panel(panelSetOf(p), p) };
@@ -941,11 +1055,16 @@
     rebuild(null);
     const keys = new Set(pieces.map(p => p.key));
     if (Array.isArray(c.looks)) {
-      c.looks.forEach(l => {
+      // A copy saved when the fascia and the soffit were one piece each: its
+      // look on every board.
+      const looksIn = c.looks.flatMap(l => (l && BOARD[l.key] && !keys.has(l.key)
+        ? pieces.filter(q => q.cat === l.key).map(q => ({ ...l, key: q.key })) : [l]));
+      looksIn.forEach(l => {
         if (!l || !keys.has(l.key)) return;
         const p = pieces.find(q => q.key === l.key);
         const look = {};
-        if (typeof l.finish === 'string' && ((p.cat === 'wall' && materialOf(l.finish)) || (SPECIAL[p.cat] && specialOk(p.cat, l.finish)))) look.finish = l.finish;
+        if (typeof l.finish === 'string' && ((p.cat === 'wall' && materialOf(l.finish)) || (SPECIAL[p.cat] && specialOk(p.cat, l.finish))
+          || (BOARD[p.cat] && BOARD_MATS[p.cat].includes(l.finish)))) look.finish = l.finish;
         if (okColour(l.colour)) look.colour = l.colour.toLowerCase();
         if (Number.isFinite(l.z)) look.z = l.z;
         const pn = WT() && WT().normalizePanelLayout ? WT().normalizePanelLayout(l.panel) : null;
@@ -1110,7 +1229,8 @@
   // The same, part by part and in words, for the drafter: which part, as
   // drawn, and as picked.
   const words = (p, finish, colour, no) => `${no ? `FINISH ${no} · ` : ''}${p.cat === 'wall' && finish ? `${finishLabel(finish).toLowerCase()} · `
-    : SPECIAL[p.cat] && finish ? `${specialLabel(p.cat, finish).toLowerCase()} · ` : ''}${colour}`;
+    : SPECIAL[p.cat] && finish ? `${specialLabel(p.cat, finish).toLowerCase()} · `
+      : BOARD[p.cat] && finish ? `${boardLabel(finish).toLowerCase()} · ` : ''}${colour}`;
   function changes() {
     // The customer's lines first (the parts are named by them).
     const lines = splits.map(sp => {
@@ -1420,7 +1540,7 @@
   // THE REST OF THE HOUSE: fascia, soffit, roof, window frames, doors,
   // decks and railings, each where the drawing keeps it (save-to-drawing.js).
   function trimChanges(also) {
-    const out = { fascia: null, soffit: null, frames: null, roofs: [], doors: [], allDoors: null, decks: [], railings: [] };
+    const out = { fascia: null, soffit: null, boards: [], roofLooks: [], frames: null, roofs: [], doors: [], allDoors: null, decks: [], railings: [] };
     // Only what was picked: a look's own colour (and a deck's or railing's
     // own material or type), never one read back off the faces.
     const pk = p => paintOf(p) || {};
@@ -1428,8 +1548,22 @@
     const colourOf = p => pk(p).colour || null;
     const changedOf = cat => pieces.filter(p => p.cat === cat && moved(p));
     const one = cat => { const list = changedOf(cat).filter(colourOf); return list.length ? colourOf(list[list.length - 1]) : null; };
-    out.fascia = one('fascia');
-    out.soffit = one('soffit');
+    // FASCIA and SOFFIT: every board one new look (ALL) = the roofs' own;
+    // else each board changed on its own edge (roof.edgeTrim).
+    ['fascia', 'soffit'].forEach(cat => {
+      const list = pieces.filter(p => p.cat === cat);
+      const ch = list.filter(p => paintOf(p));
+      if (!ch.length) return;
+      const lookOf = p => ({ ...(pk(p).finish ? { finish: pk(p).finish } : {}), ...(pk(p).colour ? { colour: pk(p).colour } : {}) });
+      const sig = p => JSON.stringify(lookOf(p));
+      if (ch.length === list.length && new Set(ch.map(sig)).size === 1) { out[cat] = lookOf(ch[0]); return; }
+      ch.forEach(p => {
+        const b = p.board;
+        if (!b) return;
+        if (b.edge == null) { out.roofLooks.push({ roofId: b.roofId, part: cat, ...lookOf(p) }); return; }
+        out.boards.push({ roofId: b.roofId, edge: b.edge, side: b.side || null, part: cat, finish: lookOf(p).finish || null, colour: lookOf(p).colour || null });
+      });
+    });
     out.frames = one('frame');
     // A ROOF is one colour in the drawing: a plane picked alone takes its
     // whole roof with it.
@@ -1598,7 +1732,7 @@
   }
 
   // ── PICKING ─────────────────────────────────────────────────────────────
-  function pickAt(clientX, clientY) {
+  function pickAt(clientX, clientY, more) {
     const v = V(), st = v.state;
     const stage = $('stage'), r = stage.getBoundingClientRect();
     if (!st.camera || !r.height) return null;
@@ -1606,12 +1740,25 @@
     const fid = hit && hit.face && hit.face.fid != null ? hit.face.fid : null;
     const cell = fid != null ? cellOf.get(fid) : null;
     const p = fid == null ? null : cell && modes.get(cell.pl.key) === 'upright' ? uprightOf.get(fid) : pieceOf.get(fid);
-    select(p || null);
+    select(p || null, more);
     return p || null;
   }
 
-  function select(p) {
+  // `more` (Shift, or + ADD on): a board adds to the boards picked, or comes
+  // off them if it was one.
+  function select(p, more) {
+    if (more && p && picked && BOARD[p.cat] && p.cat === picked.cat && !all && boardMode !== 'same') {
+      if (p === picked) { const next = boardsPicked().slice(1); picked = next.shift() || picked; extra = next.map(q => q.key); }
+      else if (extra.includes(p.key)) extra = extra.filter(k => k !== p.key);
+      else extra.push(p.key);
+      paint();
+      V().redraw();
+      return;
+    }
     picked = p;
+    extra = [];
+    if (!p || !BOARD[p.cat]) { boardMode = 'one'; addMode = false; }
+    else if (boardMode === 'same') boardMode = 'one';
     if (p && p.cat !== 'wall' && p.cat !== 'roof') all = false;
     byDeck = false;
     paint();
@@ -1838,8 +1985,29 @@
       const deckBtn = $('extfin-deck');
       const deckSet = picked.cat === 'railing' && picked.deckId != null ? deckFamily(picked) : [];
       const deckOn = byDeck && deckSet.length > 0;
-      one.classList.toggle('on', !all && !deckOn);
+      const board = !!BOARD[picked.cat];
+      one.classList.toggle('on', !all && !deckOn && (!board || boardMode !== 'same'));
       many.classList.toggle('on', all && !deckOn);
+      // BOARDS: THIS ONE / THESE n, BOTH RAKES, ALL SAME, + ADD.
+      const nPicked = boardsPicked().length;
+      one.textContent = board ? (nPicked > 1 ? `THESE ${nPicked}` : 'THIS ONE') : 'THIS PIECE';
+      const rakes = $('extfin-rakes'), same = $('extfin-same'), addB = $('extfin-add');
+      if (rakes) {
+        rakes.hidden = !board || !boardsPicked().some(rakeMate);
+        rakes.classList.toggle('on', board && !all && boardMode === 'rakes');
+        one.classList.toggle('on', !all && !deckOn && (!board || boardMode === 'one'));
+      }
+      if (same) {
+        const sl = board ? sameLook(picked).length : 0;
+        same.hidden = !board || sl < 2 || sl === fam.length;
+        same.textContent = `ALL SAME (${sl})`;
+        same.title = `Every ${BOARD[picked.cat] ? BOARD[picked.cat].toLowerCase() : ''} board in ${boardLabel(nowFinish(picked)).toLowerCase()} ${nowColour(picked)}`;
+        same.classList.toggle('on', board && !all && boardMode === 'same');
+      }
+      if (addB) {
+        addB.hidden = !board;
+        addB.classList.toggle('on', board && addMode);
+      }
       if (deckBtn) {
         deckBtn.hidden = !deckSet.length || deckSet.length === fam.length;
         deckBtn.textContent = `DECK ${picked.deckNo} RAILINGS (${deckSet.length})`;
@@ -1847,7 +2015,8 @@
       }
       many.textContent = picked.cat === 'wall' ? (nowNo(picked) ? `CHANGE FINISH ${nowNo(picked)} (${fam.length})` : `ALL ${finishLabel(fin)} (${fam.length})`)
         : picked.cat === 'roof' ? `WHOLE ROOF (${fam.length})` : picked.cat === 'door' ? `ALL DOORS (${fam.length})`
-          : picked.cat === 'railing' ? `ALL RAILINGS (${fam.length})` : SPECIAL[picked.cat] ? `ALL DECKS (${fam.length})` : 'ALL';
+          : picked.cat === 'railing' ? `ALL RAILINGS (${fam.length})` : SPECIAL[picked.cat] ? `ALL DECKS (${fam.length})`
+            : picked.cat === 'fascia' ? `ALL FASCIA (${fam.length})` : picked.cat === 'soffit' ? `ALL SOFFITS (${fam.length})` : 'ALL';
       $('extfin-seg').hidden = fam.length < 2;
       // LEVEL / STRIPS, SPLIT, IN FRONT: walls only.
       const box = $('extfin-split');
@@ -1906,9 +2075,34 @@
       const mats = $('extfin-mats');
       mats.textContent = '';
       const special = !!SPECIAL[picked.cat];
-      $('extfin-mats-head').hidden = picked.cat !== 'wall' && !special;
+      const boardCat = !!BOARD[picked.cat];
+      $('extfin-mats-head').hidden = picked.cat !== 'wall' && !special && !boardCat;
       $('extfin-mats-head').textContent = picked.cat === 'railing' ? 'TYPE' : picked.cat === 'decktop' ? 'SURFACE' : 'MATERIAL';
-      mats.hidden = picked.cat !== 'wall' && !special;
+      mats.hidden = picked.cat !== 'wall' && !special && !boardCat;
+      mats.classList.toggle('boards', boardCat);
+      if (boardCat) {
+        // PFM first and big; the rest (barely ever) under MORE.
+        const others = BOARD_MATS[picked.cat].slice(1);
+        const showOthers = moreMats || others.includes(fin);
+        BOARD_MATS[picked.cat].forEach((id, k) => {
+          if (k > 0 && !showOthers) return;
+          const label = id === 'pfm' ? (picked.cat === 'soffit' ? 'PFM VENTED' : 'PFM METAL') : boardLabel(id);
+          const b = button(label, `mat${id === fin ? ' on' : ''}${k === 0 ? ' main' : ''}`, () => {
+            if (id === fin) return;
+            const list = boardColours(id);
+            apply({ finish: id, colour: list.includes(nowColour(picked)) ? null : list[0] });
+          }, id === 'pfm' ? 'Pre-finished metal: the usual' : `${label}: change to ${label.toLowerCase()}`);
+          b.dataset.material = id;
+          b.style.background = BOARD_TILE[id] || '#d4d7da';
+          mats.appendChild(b);
+        });
+        if (!showOthers || moreMats) {
+          const m = button(showOthers ? 'LESS' : 'MORE ▾', 'mat more', () => { moreMats = !showOthers; paint(); },
+            showOthers ? 'Hide the other materials' : 'Wood, fibre cement, stucco');
+          m.dataset.material = 'more';
+          mats.appendChild(m);
+        }
+      }
       if (special) {
         specialMats(picked.cat).forEach(m => {
           const b = button(m.label, `mat${m.id === fin ? ' on' : ''}`, () => {
@@ -1938,7 +2132,7 @@
       sw.textContent = '';
       paintPanelBox(picked.cat === 'wall' && isPanel(fin) ? fin : null);
       const list = picked.cat === 'wall' ? coloursOfFinish(fin)
-        : SPECIAL[picked.cat] ? specialColours(picked.cat, fin) : COLOURS[picked.cat] || TRIM;
+        : SPECIAL[picked.cat] ? specialColours(picked.cat, fin) : BOARD[picked.cat] ? boardColours(fin) : COLOURS[picked.cat] || TRIM;
       const now = nowColour(picked);
       list.forEach(c => {
         const b = button('', `sw${c === now ? ' on' : ''}`, () => apply({ colour: c }), c);
@@ -1965,8 +2159,11 @@
   function wire() {
     $('extfin-open').addEventListener('click', () => open());
     $('extfin-close').addEventListener('click', () => open(false));
-    $('extfin-one').addEventListener('click', () => { all = false; byDeck = false; paint(); });
+    $('extfin-one').addEventListener('click', () => { all = false; byDeck = false; boardMode = 'one'; paint(); });
     $('extfin-all').addEventListener('click', () => { all = true; byDeck = false; paint(); });
+    if ($('extfin-rakes')) $('extfin-rakes').addEventListener('click', () => { all = false; byDeck = false; boardMode = 'rakes'; paint(); });
+    if ($('extfin-same')) $('extfin-same').addEventListener('click', () => { all = false; byDeck = false; boardMode = 'same'; paint(); });
+    if ($('extfin-add')) $('extfin-add').addEventListener('click', () => { addMode = !addMode; paint(); });
     if ($('extfin-deck')) $('extfin-deck').addEventListener('click', () => { all = false; byDeck = true; paint(); });
     $('extfin-undo').addEventListener('click', undoOne);
     if ($('extfin-panel')) {
@@ -2057,7 +2254,7 @@
       const d = down;
       down = null;
       if (!d || d.id !== e.pointerId || Date.now() - d.t > 600 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) return;
-      pickAt(e.clientX, e.clientY);
+      pickAt(e.clientX, e.clientY, e.shiftKey || addMode);
     });
     window.addEventListener('draft-viewer-loaded', () => {
       build();
@@ -2086,7 +2283,9 @@
 
   wire();
   window.DraftViewerExtFinish = Object.freeze({
-    open, pickAt, select: id => select(pieces[id] || null), apply, undo: undoOne, reset: resetAll, edits, changes,
+    open, pickAt, select: (id, more) => select(pieces[id] || null, more), apply,
+    setBoardMode: m => { boardMode = ['one', 'rakes', 'same'].includes(m) ? m : 'one'; all = false; byDeck = false; paint(); },
+    targets: () => targets().map(p => p.id), undo: undoOne, reset: resetAll, edits, changes,
     choices, restoreChoices,
     split: addSplit, unsplit: removeSplit, moveSplit: h => moveSplit(h), splitHeight: () => { const s = activeSplit(); return s ? valOf(s) : null; },
     splitEnd: () => { const s = activeSplit(); return s && s.dir === 'v' ? s.end : null; },
@@ -2099,6 +2298,7 @@
     pieces: () => pieces.map(p => ({ id: p.id, cat: p.cat, name: p.name, faces: p.fids.length, fids: p.fids.slice(), finish: nowFinish(p), colour: nowColour(p),
       ...(nowNo(p) ? { no: nowNo(p) } : {}),
       ...(p.deckId != null ? { deckId: p.deckId, deckNo: p.deckNo } : {}),
+      ...(p.board ? { board: { ...p.board } } : {}),
       ...(p.plane ? { layer: layerOf(p), lo: p.region.y0, hi: p.region.y1, t0: p.region.t0, t1: p.region.t1, floor: p.plane.floor, tlo: p.plane.tlo, thi: p.plane.thi } : {}) })),
     outline: () => (outlineCache ? outlineCache.segs.map(sg => sg.map(q => ({ x: q.x, y: q.y, z: q.z }))) : []),
     // The red line where it is on the stage, in page pixels (for tests).

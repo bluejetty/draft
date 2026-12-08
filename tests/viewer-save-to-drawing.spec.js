@@ -189,14 +189,16 @@ test('opened from ROUGH-DRAFTER: the finishes go back into that tab, one UNDO ta
 test('fascia, soffit, a roof, window frames, one door and a deck floor go into their own records', async ({ page: p }) => {
   const errors = await viewer(p);
   await p.click('#extfin-open');
-  const paint = async (re, colour, material) => {
+  const paint = async (re, colour, material, every) => {
     await pick(p, re);
-    await p.evaluate(() => DraftViewerExtFinish.setAll(false));
+    await p.evaluate(on => DraftViewerExtFinish.setAll(on), !!every);
     if (material) await p.click(`#extfin-mats [data-material="${material}"]`);
-    if (colour) await p.click(`#extfin-colours [data-colour="${colour}"]`);
+    if (colour && every) await p.evaluate(c => DraftViewerExtFinish.apply({ colour: c }), colour);
+    else if (colour) await p.click(`#extfin-colours [data-colour="${colour}"]`);
   };
-  await paint(/^FASCIA$/, '#2b2d30');
-  await paint(/^SOFFIT$/, '#f4f2ec');
+  // ALL FASCIA / ALL SOFFITS: every roof's own.
+  await paint(/ EAVE( \d)?$/, '#2b2d30', null, true);
+  await paint(/^(SOFFIT · |PORCH CEILING)/, '#f4f2ec', null, true);
   await paint(/^ROOF · LEFT 1$/, '#7a3b2e');
   await paint(/^WINDOW FRAMES$/, '#2b2d30');
   await paint(/^FRONT DOOR$/, '#7a3b2e');

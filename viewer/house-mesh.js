@@ -3972,37 +3972,49 @@
     // jb, 30 Nov 2026: a FASCIA MATERIAL other than PFM. A painted board
     // (PFM, wood, fibre cement) is white until a colour is picked; a board
     // in a wall finish wears that finish's colour until one is picked.
-    const fasciaId = WTs && WTs.fasciaFinishIdOf ? WTs.fasciaFinishIdOf(roof) : 'pfm';
-    const fasciaPicked = WTs && WTs.fasciaColourPickedOf ? WTs.fasciaColourPickedOf(roof) : null;
-    const fasciaColour = fasciaPicked ? hexRgb(fasciaPicked)
-      : (!WTs || !WTs.fasciaPainted || WTs.fasciaPainted(fasciaId)) ? hexRgb(WTs && WTs.DEFAULT_FASCIA_COLOUR || '#ffffff')
-        : (FINISH_COLOURS[fasciaId] || COLOURS.fascia);
-    // THE SOFFIT'S MATERIAL (jb, 30 Nov 2026: "allow user to change soffit
-    // material (i need stucco for sure, get light and dark stucco)"): the
-    // vented PFM soffit in the fascia's colour unless another is picked,
-    // which wears its own finish colour (and texture, where it has one).
-    const soffitId = WTs && WTs.soffitFinishIdOf ? WTs.soffitFinishIdOf(roof) : 'pfm';
-    // A soffit colour of its own (jb, 6 Dec 2026, SAVE TO DRAWING): `soffitColor`.
-    const soffitPicked = typeof roof.soffitColor === 'string' && /^#[0-9a-f]{6}$/i.test(roof.soffitColor) ? hexRgb(roof.soffitColor) : null;
-    const soffitColour = soffitPicked || (soffitId === 'pfm' ? fasciaColour : (FINISH_COLOURS[soffitId] || fasciaColour));
-    const soffitFinish = soffitId === 'pfm' ? VENTED_SOFFIT
-      : (WTs.finishById && WTs.finishById(soffitId).id === soffitId ? soffitId : null);
-    // A BOARD IN A WALL FINISH IS THAT FINISH (jb, 1 Dec 2026, TIMBER's
-    // entry: the front gable's fascia and the two 1 FT wing walls all Stucco
-    // Dark "look different colors and there are lines not blending"). The
-    // board wears the finish's id and its texture, as a wall skin does, so
-    // it shades the same as the wall beside it and blendSeams drops the
-    // line where the two meet in one plane. A painted board (PFM, wood,
-    // fibre cement) stays a plain board in its colour.
-    const fasciaWears = fasciaWallFinishOf(roof);
-    // Its face stands out by the finish's own thickness, as the finish
-    // stands proud of a wall's body, so the board's face and the wall's
-    // skin meet in one plane -- and a hair more (FASCIA_PROUD_FT), so that
-    // where a wall's skin runs on up behind the board the board is in front
-    // of it, not fighting it in one plane. blendSeams takes the two as
-    // flush (FASCIA_SKIN_FLUSH_FT).
-    const fasciaSkinFt = fasciaStandOutFt(roof);
-    const fasciaTextured = !!fasciaWears && (WTs.finishTextureOn ? WTs.finishTextureOn(fasciaWears) : true);
+    // FASCIA AND SOFFIT PER BOARD (jb, 7 Dec 2026): each board (an edge, a
+    // rake on its side of the peak) reads the roof as wall-types roofAtEdge
+    // gives it, its own words over the roof's. `useLook` sets these for the
+    // board being made.
+    let fasciaId, fasciaPicked, fasciaColour, soffitId, soffitPicked, soffitColour, soffitFinish, fasciaWears, fasciaSkinFt, fasciaTextured;
+    let soffitFollows = false;
+    const useLook = (edge, side) => {
+      const R = WTs && WTs.roofAtEdge && edge != null ? WTs.roofAtEdge(roof, edge, side) : roof;
+      fasciaId = WTs && WTs.fasciaFinishIdOf ? WTs.fasciaFinishIdOf(R) : 'pfm';
+      fasciaPicked = WTs && WTs.fasciaColourPickedOf ? WTs.fasciaColourPickedOf(R) : null;
+      fasciaColour = fasciaPicked ? hexRgb(fasciaPicked)
+        : (!WTs || !WTs.fasciaPainted || WTs.fasciaPainted(fasciaId)) ? hexRgb(WTs && WTs.DEFAULT_FASCIA_COLOUR || '#ffffff')
+          : (FINISH_COLOURS[fasciaId] || COLOURS.fascia);
+      // THE SOFFIT'S MATERIAL (jb, 30 Nov 2026: "allow user to change soffit
+      // material (i need stucco for sure, get light and dark stucco)"): the
+      // vented PFM soffit in the fascia's colour unless another is picked,
+      // which wears its own finish colour (and texture, where it has one).
+      soffitId = WTs && WTs.soffitFinishIdOf ? WTs.soffitFinishIdOf(R) : 'pfm';
+      // A soffit colour of its own (jb, 6 Dec 2026, SAVE TO DRAWING): `soffitColor`.
+      soffitPicked = typeof R.soffitColor === 'string' && /^#[0-9a-f]{6}$/i.test(R.soffitColor) ? hexRgb(R.soffitColor) : null;
+      soffitColour = soffitPicked || (soffitId === 'pfm' ? fasciaColour : (FINISH_COLOURS[soffitId] || fasciaColour));
+      soffitFinish = soffitId === 'pfm' ? VENTED_SOFFIT
+        : (WTs.finishById && WTs.finishById(soffitId).id === soffitId ? soffitId : null);
+      // A BOARD IN A WALL FINISH IS THAT FINISH (jb, 1 Dec 2026, TIMBER's
+      // entry: the front gable's fascia and the two 1 FT wing walls all Stucco
+      // Dark "look different colors and there are lines not blending"). The
+      // board wears the finish's id and its texture, as a wall skin does, so
+      // it shades the same as the wall beside it and blendSeams drops the
+      // line where the two meet in one plane. A painted board (PFM, wood,
+      // fibre cement) stays a plain board in its colour.
+      fasciaWears = fasciaWallFinishOf(R);
+      // Its face stands out by the finish's own thickness, as the finish
+      // stands proud of a wall's body, so the board's face and the wall's
+      // skin meet in one plane -- and a hair more (FASCIA_PROUD_FT), so that
+      // where a wall's skin runs on up behind the board the board is in front
+      // of it, not fighting it in one plane. blendSeams takes the two as
+      // flush (FASCIA_SKIN_FLUSH_FT).
+      fasciaSkinFt = fasciaStandOutFt(R);
+      fasciaTextured = !!fasciaWears && (WTs.finishTextureOn ? WTs.finishTextureOn(fasciaWears) : true);
+
+      soffitFollows = !soffitPicked && soffitId === 'pfm';
+    };
+    useLook(null, null);
     const wearFasciaFinish = (list, from) => {
       if (!fasciaWears) return;
       for (let k = from; k < list.length; k += 1) {
@@ -4057,6 +4069,7 @@
     for (let i = 0; i < n; i += 1) {
       const kind = edges[i] || 'eave';
       if (kind !== 'eave' && kind !== 'gable') continue;
+      useLook(i, null);
       const a = pts[i], b = pts[(i + 1) % n];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       if (!(len > 1e-6)) continue;
@@ -4432,7 +4445,26 @@
         // the other roof (jb, 28 Nov 2026: "should be cut VERT at the lower
         // roof peak"), not sliced along the other roof's slope.
         const st = whole.map(s => ({ t: s.t, top: s.y, foot: Math.max(s.y - fasciaFt, otherTopAt(a, b, s.t, 0, s.y, kind === 'eave')) }));
-        openPieces(st).forEach(run => {
+        // A GABLE EDGE IS TWO RAKES (jb, 7 Dec 2026: pick one rake board in
+        // 3D, BOTH RAKES a chip). Its board is made in two at the peak (the
+        // highest station): `a` climbing from the edge's start, `b` falling
+        // to its end, each its own piece with its own look (edgeTrim). A
+        // rake with no peak in between (a shed's side) is all one side.
+        let tPeak = null;
+        if (kind === 'gable' && st.length > 1) {
+          let top = -Infinity;
+          st.forEach(s2 => { if (s2.top > top + 1e-6) { top = s2.top; tPeak = s2.t; } });
+        }
+        const sideOfRun = (lo, hi) => (tPeak == null ? null : hi <= tPeak + 1e-6 ? 'a' : 'b');
+        const halves = run => {
+          if (tPeak == null || !(tPeak > run[0].t + 1e-6 && tPeak < run[run.length - 1].t - 1e-6)) return [run];
+          return [run.filter(s2 => s2.t <= tPeak + 1e-9), run.filter(s2 => s2.t >= tPeak - 1e-9)];
+        };
+        openPieces(st).flatMap(halves).forEach(run => {
+          if (run.length < 2) return;
+          const side = sideOfRun(run[0].t, run[run.length - 1].t);
+          useLook(i, side);
+          const tagFrom = out.length;
           const board = boxedReturn(run.map(s => ({ t: s.t, top: s.top, foot: s.top - fasciaFt })));
           const n0 = out.length;
           // A board stood out runs on as far again at a corner of the
@@ -4514,7 +4546,23 @@
           }
           counts.fascia = (counts.fascia || 0) + 1;
           soffitUnder(run);
+          // Which board each face is, for the 3D EXT FINISH (one piece per
+          // board) and SAVE TO DRAWING (roof.edgeTrim).
+          // (`fascia` / `soffit`: the materials it was built in; `stex`: how
+          // a soffit would be textured, should it be given a textured one.)
+          const trimRef = { roofId: String(roof.id), edge: i, side, kind, fascia: fasciaId, soffit: soffitId,
+            out: { x: 0 - inward.x, z: 0 - inward.z }, dir: { x: (b.x - a.x) / len + 0, z: (b.z - a.z) / len + 0 } };
+          for (let k = tagFrom; k < out.length; k += 1) {
+            const f = out[k];
+            if (f.kind !== 'fascia' && f.kind !== 'soffit') continue;
+            f.trimRef = trimRef;
+            if (f.kind === 'soffit') {
+              f.stex = f.tex || soffitTex;
+              if (soffitFollows) f.soffitFollows = true;
+            }
+          }
         });
+        useLook(i, null);
       });
       // AN EAVE WALL/BEAM (jb, 4 Dec 2026: "i want the gable to go all 3
       // edges (even flat one"): an eave edge with its wall switched on stands
@@ -4637,6 +4685,7 @@
         const p = (s, off) => ({ x: span.wa.x + span.dir.x * s + span.inward.x * off, y, z: span.wa.z + span.dir.z * s + span.inward.z * off });
         out.push({ pts: [p(span.lo, 0), p(span.hi, 0), p(span.hi, span.off), p(span.lo, span.off)],
           kind: 'soffit', colour: soffitColour, twoSided: true, gableSoffit: true,
+          trimRef: { roofId: String(roof.id), edge: i, side: null, kind: 'gableSoffit', soffit: soffitId, out: { x: 0 - span.inward.x, z: 0 - span.inward.z } }, stex: { ...soffitTex, ay: span.inward }, ...(soffitFollows ? { soffitFollows: true } : {}),
           ...(soffitFinish ? { finish: soffitFinish, tex: { ...soffitTex, ay: span.inward } } : {}) });
         counts.soffits = (counts.soffits || 0) + 1;
       });
@@ -4645,6 +4694,7 @@
     // facing down, in the roof's soffit material, strips running out from
     // the house along the first eave.
     if (canopy && canopy.length) {
+      useLook(null, null);
       const k = Math.max(0, edges.findIndex(e => (e || 'eave') === 'eave'));
       const ea = pts[k], eb = pts[(k + 1) % n];
       const el = Math.hypot(eb.x - ea.x, eb.z - ea.z) || 1;
@@ -4674,6 +4724,7 @@
       }
       canopy.forEach(t => {
         out.push({ ...flatFace(t, ceilY, false, 'soffit', soffitColour), twoSided: true, canopySoffit: true,
+          trimRef: { roofId: String(roof.id), edge: null, side: null, kind: 'canopy', soffit: soffitId }, stex: tex,
           ...(soffitFinish ? { finish: soffitFinish, tex } : {}) });
       });
       counts.soffits = (counts.soffits || 0) + 1;
@@ -4785,5 +4836,5 @@
       f.refl = { ax, grade };
     });
   }
-  window.DraftHouseMesh = Object.freeze({ build, buildAlone, dirtCaps, sceneRim, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame, fasciaStandOutFt });
+  window.DraftHouseMesh = Object.freeze({ VENTED_SOFFIT, build, buildAlone, dirtCaps, sceneRim, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame, fasciaStandOutFt });
 })();

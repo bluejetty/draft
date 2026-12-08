@@ -1667,6 +1667,28 @@ if (!window.DraftDrawingFormat) {
           });
           return list.some(Boolean) ? { edgeGableWall: list } : {};
         })()),
+        // FASCIA AND SOFFIT PER BOARD (jb, 7 Dec 2026, 3D EXT FINISH), per
+        // edge: null or { fascia, fasciaColor, soffit, soffitColor } and, on
+        // a gable edge, the same for each rake (`a` start to peak, `b` peak
+        // to end). Words kept as words (as fasciaFinish), colours '#rrggbb'.
+        // Kept only when it matches the ring and sets one.
+        ...((() => {
+          if (!Array.isArray(roof?.edgeTrim) || roof.edgeTrim.length !== points.length) return {};
+          const look = e => {
+            if (!e || typeof e !== 'object') return null;
+            const out = {};
+            ['fascia', 'soffit'].forEach(k => { if (typeof e[k] === 'string' && /^[a-z0-9_-]{1,40}$/i.test(e[k])) out[k] = e[k]; });
+            ['fasciaColor', 'soffitColor'].forEach(k => { if (typeof e[k] === 'string' && /^#[0-9a-f]{6}$/i.test(e[k])) out[k] = e[k].toLowerCase(); });
+            return out;
+          };
+          const list = roof.edgeTrim.map(e => {
+            const out = look(e);
+            if (!out) return null;
+            ['a', 'b'].forEach(k => { const r = look(e[k]); if (r && Object.keys(r).length) out[k] = r; });
+            return Object.keys(out).length ? out : null;
+          });
+          return list.some(Boolean) ? { edgeTrim: list } : {};
+        })()),
         // RAISE HEEL FOR THE WHOLE ROOF (jb, 28 Nov 2026), inches, + or -.
         // Kept only when it moves the roof, clamped to what the roof allows.
         ...((() => {

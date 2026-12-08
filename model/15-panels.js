@@ -4094,6 +4094,10 @@
       if (roof.edgeGableWall.length === n0) roof.edgeGableWall = roof.edgeGableWall.map(e => (e ? { ...e } : null));
       else delete roof.edgeGableWall;
     }
+    if (Array.isArray(roof.edgeTrim)) {
+      if (roof.edgeTrim.length === n0) roof.edgeTrim = roof.edgeTrim.map(e => (e ? JSON.parse(JSON.stringify(e)) : null));
+      else delete roof.edgeTrim;
+    }
     const foot = roofFootprint(roof);
     if (foot && foot.length === n0) roof.footprint = foot.map(p => ({ ...p }));
     else delete roof.footprint;
@@ -4129,7 +4133,7 @@
       // Edge k has no length: point k goes (it sits on point k + 1), and
       // edge k with it -- edge k - 1 now runs to the very same spot.
       roof.points.splice(k, 1);
-      ['edges', 'edgeOverhang', 'edgeHeelIn', 'edgeOpen', 'edgeGableWall'].forEach(key => {
+      ['edges', 'edgeOverhang', 'edgeHeelIn', 'edgeOpen', 'edgeGableWall', 'edgeTrim'].forEach(key => {
         if (Array.isArray(roof[key]) && roof[key].length === n) roof[key] = roof[key].filter((_, m) => m !== k);
       });
       if (Array.isArray(roof.footprint) && roof.footprint.length === n) roof.footprint = roof.footprint.filter((_, m) => m !== k);
@@ -5880,6 +5884,22 @@
       box.append(row);
       box.append(selectRow('SOFFIT MATERIAL', 'soffitFinish', WTc.SOFFIT_FINISHES, WTc.soffitFinishIdOf(items[0]), WTc.DEFAULT_SOFFIT_FINISH_ID));
       box.append(roofSoffitField(targets, again));
+      // BOARDS OF THEIR OWN (jb, 7 Dec 2026, 3D EXT FINISH: a fascia board
+      // or a soffit picked on its own, kept on the roof's edgeTrim). Said
+      // here, with one tap to put every board back on the roof's own.
+      const ownBoards = targets.reduce((n, r) => n + (Array.isArray(r.edgeTrim)
+        ? r.edgeTrim.reduce((m, e) => m + (!e ? 0
+          : (Object.keys(e).some(k => k !== 'a' && k !== 'b') ? 1 : 0) + (e.a ? 1 : 0) + (e.b ? 1 : 0)), 0) : 0), 0);
+      if (ownBoards) {
+        const own = propRow(`OWN BOARDS (${ownBoards})`, [['clear', 'ALL LIKE THE ROOF']], null, () => {
+          const refusal = editRoofs(targets, roof => { delete roof.edgeTrim; return null; });
+          if (refusal) sayOnStrip(refusal);
+          again();
+        });
+        own.dataset.roofOwnBoards = String(ownBoards);
+        own.title = `${ownBoards} fascia / soffit board${ownBoards === 1 ? ' has its' : 's have their'} own material or colour (3D EXT FINISH)`;
+        box.append(own);
+      }
     }
     // SITS ON (Movie, 27 Oct: "cut the roof how it is now and drop it down to
     // match the one beside it" -- "we shouldn't drop it automatically but

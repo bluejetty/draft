@@ -38,7 +38,10 @@ test('tap a wall, change THIS PIECE, ALL of its finish, UNDO and RESET', async (
   await expect(p.locator('#extfin-open')).toBeEnabled();
   const pieces = await p.evaluate(() => DraftViewerExtFinish.pieces());
   const names = pieces.map(q => q.name);
-  for (const n of ['FASCIA', 'SOFFIT', 'WINDOW FRAMES', 'FRONT DOOR']) expect(names).toContain(n);
+  for (const n of ['WINDOW FRAMES', 'FRONT DOOR']) expect(names).toContain(n);
+  // A fascia board and a soffit each a piece of its own (jb, 7 Dec 2026).
+  expect(names.some(n => /^(FRONT|BACK|LEFT|RIGHT) (EAVE|GABLE · (LEFT|RIGHT) RAKE)/.test(n))).toBe(true);
+  expect(pieces.some(q => q.cat === 'soffit')).toBe(true);
   expect(names.some(n => /^FRONT WALL · MAIN FL/.test(n))).toBe(true);
   expect(names.some(n => /^ROOF · (LEFT|RIGHT)/.test(n))).toBe(true);
   expect(new Set(names).size).toBe(names.length);

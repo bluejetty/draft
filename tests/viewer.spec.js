@@ -271,7 +271,9 @@ test('a lower wing running into a gable leaves no hole: the gable comes down ont
     const out = DraftHouseMesh.fasciaStandOutFt(s.saved.roofs.find(r => r.id === 'roof-61'));
     const rake = onPlane('fascia', out).filter(f => {
       const z = f.pts.map(q => q.z);
-      return Math.max(...z) - Math.min(...z) > 5;
+      // (Each rake its own board, made in two at the peak, jb 7 Dec 2026:
+      // the short one from the wing's ridge up to the peak counts too.)
+      return Math.max(...z) - Math.min(...z) > 2;
     });
     const zs = fs => fs.flatMap(f => f.pts.map(q => q.z));
     // Lowest wall point at depth z: the foot there.
