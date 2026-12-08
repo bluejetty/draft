@@ -7700,7 +7700,7 @@
   // THE LISTS A REF CAN NAME, by kind, over the whole drawing: a dimension
   // follows its corner wherever the level switch is.
   const DIM_LINK_LISTS = { line: 'lines', outline: 'outlines', floor: 'floors', roof: 'roofs',
-    shape: 'shapes', beam: 'beams', column: 'columns', hole: 'surfaceOpenings' };
+    shape: 'shapes', beam: 'beams', column: 'columns', hole: 'surfaceOpenings', fixture: 'fixtures' };
   // THE CORNERS ON THE LEVEL a point can take hold of, each with the ref
   // that names it -- only the level's own, as the snap offers them.
   const dimLinkTargets = () => {
@@ -7725,6 +7725,13 @@
     shapes().forEach(s => loop('shape', s));
     // A FLOOR OPENING'S CORNERS (jb, 2 Dec 2026), the ones this layout picks.
     pickHolesShown().forEach(h => loop('hole', h));
+    // A CABINET'S CORNERS AND ITS COUNTER'S (jb, 8 Dec 2026), so the
+    // dimension follows the piece when it is slid along its wall.
+    if (activeTool === 'dimension') fixtureDimCorners().forEach(c => {
+      if (c.fixture && String(c.fixture.id || '') && Number.isInteger(c.end)) {
+        out.push({ v: c, ref: { kind: 'fixture', id: String(c.fixture.id), end: c.end, x: c.x, z: c.z } });
+      }
+    });
     return out;
   };
   const dimLinkAt = (p, within = DIM_LINK_FT) => {
@@ -7748,6 +7755,10 @@
     if (!key) return null;
     const item = (drawing[key] || []).find(it => String(it.id) === String(ref.id));
     if (!item) return null;
+    // A PIECE'S CORNER is worked out, not stored. A corner the piece no
+    // longer has (its counter cut by a stove set in) holds where it was:
+    // only the piece gone takes the dimension with it.
+    if (ref.kind === 'fixture') return fixtureCornerAt(item, ref.end) || { x: ref.x, z: ref.z };
     if (ref.end === 'point') return item.point || null;
     if (Number.isInteger(ref.end)) return (item.points || [])[ref.end] || null;
     return item[ref.end] || null;

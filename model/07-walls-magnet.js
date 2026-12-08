@@ -1726,14 +1726,62 @@
   // box (a toilet's is no outline to floor to), on this level, only while
   // one of those two tools is up -- a wall drawn past a tub still takes the
   // wall's own nodes and nothing of the tub's.
+  // AND THE DIMENSION TOOL (jb, 8 Dec 2026: "can you make the corners of the
+  // cabinets (and peninsula ... so i can snap a dimension to it"): every
+  // box corner, a deck's too (the peninsula's and the CORNER cabinet's),
+  // and every corner of the counter as it is drawn -- its overhang, where it
+  // turns, and where it stops against a wall (fixtureDimCorners).
+  const FIXTURE_NODE_TOOLS = new Set(['floor', 'shape', 'dimension']);
   const fixtureNodes = () => {
-    if (activeTool !== 'floor' && activeTool !== 'shape') return [];
+    if (!FIXTURE_NODE_TOOLS.has(activeTool)) return [];
+    if (activeTool === 'dimension') return fixtureDimCorners();
     const FG = window.DraftFixtureGeometry;
     if (!FG?.fixtureGeometry) return [];
     return fixtures().filter(fx => fx.kind !== 'toilet').flatMap(fx => {
       const geo = FG.fixtureGeometry(drawing.walls || [], fx);
       return (geo?.corners || []).map(c => ({ x: c.x, z: c.z }));
     });
+  };
+  // A PIECE'S BOX CORNERS, its decks' after them, in a fixed order: `end` 0
+  // up names one of these on a dimension that holds it. A counter corner is
+  // FIXTURE_COUNTER_END plus its place among the piece's counter rings.
+  const FIXTURE_COUNTER_END = 100;
+  const fixtureBoxCorners = fx => {
+    const FG = window.DraftFixtureGeometry;
+    const geo = FG?.fixtureGeometry && FG.fixtureGeometry(drawing?.walls || [], fx);
+    if (!geo?.corners) return [];
+    return geo.corners.concat(...(geo.decks || [])).filter(c => c && Number.isFinite(c.x) && Number.isFinite(c.z));
+  };
+  const fixtureCounterEnv = list => ({ ...fixturePaintEnv(), fixtures: list });
+  // THE CORNERS A DIMENSION TAKES on this plan's pieces, kept for the frame:
+  // nodeEnds is asked on every pointer move.
+  let fixtureDimCache = { frame: -1, nodes: [] };
+  var fixtureDimCorners = () => {
+    if (fixtureDimCache.frame === paintFrame) return fixtureDimCache.nodes;
+    const out = [];
+    const add = (p, fixture, end) => {
+      if (out.some(o => Math.abs(o.x - p.x) < 1e-6 && Math.abs(o.z - p.z) < 1e-6)) return;
+      out.push({ x: p.x, z: p.z, fixture, end });
+    };
+    const list = drawing ? fixtures() : [];
+    const R = window.DraftRender2D;
+    if (list.length && R?.counterCorners2D) {
+      R.counterCorners2D(list, fixtureCounterEnv(list)).forEach(c =>
+        add(c, c.fixture, c.fixture && Number.isInteger(c.index) ? FIXTURE_COUNTER_END + c.index : null));
+    }
+    list.filter(fx => fx.kind !== 'toilet').forEach(fx => fixtureBoxCorners(fx).forEach((c, i) => add(c, fx, i)));
+    fixtureDimCache = { frame: paintFrame, nodes: out };
+    return out;
+  };
+  // WHERE A PIECE'S CORNER `end` STANDS NOW; undefined when it has no such
+  // corner any more (a stove set into its run cuts the counter in two).
+  var fixtureCornerAt = (fx, end) => {
+    if (!fx || !Number.isInteger(end)) return undefined;
+    if (end < FIXTURE_COUNTER_END) return fixtureBoxCorners(fx)[end];
+    const R = window.DraftRender2D;
+    if (!R?.counterCornersOf2D) return undefined;
+    const list = (drawing?.fixtures || []).filter(o => o && String(o.levelId) === String(fx.levelId));
+    return R.counterCornersOf2D(fx, list, fixtureCounterEnv(list))[end - FIXTURE_COUNTER_END];
   };
   // THE STAIR CORNERS ROTATE AND MIRROR CATCH: each stair's outline corners
   // on this level -- a straight flight's four, an L's or a U's every corner

@@ -2612,24 +2612,88 @@ if (!window.DraftRender2D) {
     byLevel.forEach((list, levelId) => {
       const blockers = wallRings(env.walls, levelId, env.wallFrame);
       const counters = [], uppers = [];
-      const spansOn = (fx, kinds) => list.filter(o => kinds.includes(o.kind) && sameHost(o, fx)
-        && (o.side === -1 ? -1 : 1) === (fx.side === -1 ? -1 : 1))
-        .map(o => env.fixtureGeometry(o)).filter(Boolean).map(g => [g.alongStart, g.alongEnd]);
-      const FGh = typeof window !== 'undefined' ? window.DraftFixtureGeometry : null;
       list.forEach(fx => {
-        // A PIECE AN ISLAND HOLDS (a DW in it, jb 2 Dec 2026) stands under
-        // the island's counter: no top of its own reaching back to the wall
-        // the island stands off, and no uppers over the island.
-        if (FGh && FGh.islandHolding && FGh.islandHolding(list, fx)) return;
-        const wallGeo = env.fixtureGeometry(fx);
-        const geo = asPiece(wallGeo);
-        const cuts = wallGeo && wallGeo.piece ? [] : spansOn(fx, NO_COUNTER_KINDS);
-        counters.push(...counterRings(fx, geo, env.COUNTER_OVERHANG_FT, cuts));
-        if (typeof env.hasUppers === 'function' && env.hasUppers(fx)) uppers.push(...upperRings(fx, geo, upperCutsOn(fx, list, env)));
+        const one = pieceCounter(fx, list, env);
+        if (!one) return;
+        counters.push(...one.rings);
+        if (typeof env.hasUppers === 'function' && env.hasUppers(fx)) uppers.push(...upperRings(fx, one.geo, upperCutsOn(fx, list, env)));
       });
       stroke(outlineSegments(counters, blockers), false);
       stroke(outlineSegments(uppers, blockers), true);
     });
+  }
+  // ONE PIECE'S COUNTER RINGS among the pieces on its level, as
+  // drawCounters2D draws them: cut round a stove or fridge on its run. Null
+  // for a piece an island holds (a DW in it, jb 2 Dec 2026): it stands under
+  // the island's counter, with no top of its own and no uppers.
+  function pieceCounter(fx, list, env) {
+    const FGh = typeof window !== 'undefined' ? window.DraftFixtureGeometry : null;
+    if (FGh && FGh.islandHolding && FGh.islandHolding(list, fx)) return null;
+    const wallGeo = env.fixtureGeometry(fx);
+    const geo = asPiece(wallGeo);
+    const cuts = wallGeo && wallGeo.piece ? [] : list.filter(o => NO_COUNTER_KINDS.includes(o.kind) && sameHost(o, fx)
+      && (o.side === -1 ? -1 : 1) === (fx.side === -1 ? -1 : 1))
+      .map(o => env.fixtureGeometry(o)).filter(Boolean).map(g => [g.alongStart, g.alongEnd]);
+    return { geo, rings: counterRings(fx, geo, env.COUNTER_OVERHANG_FT, cuts) };
+  }
+  const sameLevelAs = (fx, list) => (list || []).filter(o => o && String(o.levelId) === String(fx.levelId));
+  // ONE PIECE'S COUNTER CORNERS, every ring's in order (four a ring): what a
+  // dimension held on a counter corner reads again after the piece moves.
+  function counterCornersOf2D(fixture, fixtures, env) {
+    if (!fixture || typeof env.fixtureGeometry !== 'function') return [];
+    const one = pieceCounter(fixture, sameLevelAs(fixture, fixtures), env);
+    return one ? one.rings.flatMap(r => r.map(p => ({ x: p.x, z: p.z }))) : [];
+  }
+  // THE CORNERS OF THE COUNTER AS DRAWN (jb, 8 Dec 2026: "can you make the
+  // corners of the cabinets (and peninsula ... so i can snap a dimension to
+  // it"): where the melded outline drawCounters2D strokes turns, or stops
+  // against a wall -- never where two pieces' tops simply run on in line.
+  // Each with the piece and the corner of its own rings it is, where it is
+  // one, so a dimension on it can follow the piece.
+  function counterCorners2D(fixtures, env) {
+    if (typeof env.fixtureGeometry !== 'function' || typeof env.wallFrame !== 'function') return [];
+    const byLevel = new Map();
+    (fixtures || []).forEach(fx => {
+      if (!fx) return;
+      const key = String(fx.levelId);
+      if (!byLevel.has(key)) byLevel.set(key, []);
+      byLevel.get(key).push(fx);
+    });
+    const out = [];
+    const EPS = 1e-4;
+    byLevel.forEach((list, levelId) => {
+      const owned = [];
+      const rings = [];
+      list.forEach(fx => {
+        const one = pieceCounter(fx, list, env);
+        if (!one) return;
+        let k = 0;
+        one.rings.forEach(ring => {
+          rings.push(ring);
+          ring.forEach(p => { owned.push({ p, fixture: fx, index: k }); k += 1; });
+        });
+      });
+      if (!rings.length) return;
+      const segs = outlineSegments(rings, wallRings(env.walls, levelId, env.wallFrame));
+      const ends = [];
+      segs.forEach(([a, b]) => {
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (len < 1e-6) return;
+        const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+        [[a, u], [b, { x: -u.x, z: -u.z }]].forEach(([p, d]) => {
+          let e = ends.find(o => Math.abs(o.x - p.x) < EPS && Math.abs(o.z - p.z) < EPS);
+          if (!e) { e = { x: p.x, z: p.z, dirs: [] }; ends.push(e); }
+          e.dirs.push(d);
+        });
+      });
+      ends.forEach(e => {
+        // Two edges going straight on through it are one edge.
+        if (e.dirs.length === 2 && Math.abs(e.dirs[0].x + e.dirs[1].x) < 1e-6 && Math.abs(e.dirs[0].z + e.dirs[1].z) < 1e-6) return;
+        const own = owned.find(o => Math.abs(o.p.x - e.x) < EPS && Math.abs(o.p.z - e.z) < EPS);
+        out.push({ x: e.x, z: e.z, fixture: own ? own.fixture : null, index: own ? own.index : null });
+      });
+    });
+    return out;
   }
 
   // HOW FAR IN FROM A PIECE'S FRONT LINE a word along it stands, past half
@@ -6090,6 +6154,8 @@ if (!window.DraftRender2D) {
     drawFinishVeneer2D,
     snapCounterOffset,
     drawCounters2D,
+    counterCorners2D,
+    counterCornersOf2D,
     drawWallSeg2D,
     drawPonyWall2D,
     drawRoof2D,
