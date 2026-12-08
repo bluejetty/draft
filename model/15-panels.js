@@ -6207,7 +6207,8 @@
   // face -- for an island, typed like every other box; one UNDO per change.
   // An island narrowed pulls its pieces back inside its ends; its aisle
   // retyped takes them with it.
-  const fixturePanelTitle = items => (items.every(f => f.kind === 'island') ? 'ISLAND'
+  const fixturePanelTitle = items => (items.every(f => window.DraftFixtureGeometry?.peninsulaOf?.(f)) ? 'PENINSULA'
+    : items.every(f => f.kind === 'island') ? 'ISLAND'
     : items.every(f => f.kind === items[0].kind) ? fixtureLabel(items[0]) : 'FIXTURE');
   const commitFixtureEdits = pairs => {
     const edits = pairs.map(({ item }) => ({ item, before: { ...item } }));
@@ -6443,8 +6444,14 @@
     box.append(field(widthWord, f => Number(f.width) || 0, feet => {
       if (!(feet > 0)) return 'A fixture needs a width greater than zero.';
       if (items.some(f => feet > hostLen(f) - 0.02)) return `${sizeText(feet)} is longer than the wall it rides.`;
-      commitFixtureEdits(items.flatMap(f => [{ item: f, patch: { width: feet } },
-        ...(f.kind === 'island' ? islandPiecePatches(f, Number(f.offset) || 0, feet) : [])]));
+      // A PENINSULA keeps its corner end where it stands (jb, 8 Dec 2026):
+      // the free end comes or goes.
+      commitFixtureEdits(items.flatMap(f => {
+        const pc = FG?.peninsulaOf ? FG.peninsulaOf(f) : 0;
+        const offset = (Number(f.offset) || 0) + (pc ? -pc * (feet - (Number(f.width) || 0)) / 2 : 0);
+        return [{ item: f, patch: { width: feet, ...(pc ? { offset } : {}) } },
+          ...(f.kind === 'island' ? islandPiecePatches(f, offset, feet) : [])];
+      }));
       return null;
     }));
     box.append(field(depthWord, f => Number(f.depth) || 0, feet => {
@@ -6640,6 +6647,43 @@
                 return { item: f, patch: { sinkShift: got && got.shift ? got.shift : null } };
               }));
             }));
+          // ITS SIZE (jb, 8 Dec 2026: "the sink i will need to change size"):
+          // the SINK CABINET's sizes, AUTO 33" or what the cabinet takes.
+          // The sink stays where it was, moved only as far as it must to
+          // keep off a DW and inside the cabinet.
+          box.append(propSelect('SINK SIZE', [['auto', 'AUTO (33")'],
+            ...FG.ISLAND_SINK_SIZES_IN.map(n => [String(n), n === FG.ISLAND_SINK_SIZES_IN[0] ? `SMALL ${n}"` : `${n}"`])],
+            agreedOn(items, f => String(FG.islandSinkSizeIn(f) || 'auto')), id => {
+              commitFixtureEdits(items.map(f => {
+                const sinkSize = id === 'auto' ? null : Number(id);
+                const sized = { ...f, sinkSize: sinkSize == null ? undefined : sinkSize };
+                const got = FG.islandSinkSlide(fixtures(), sized, FG.islandSinkShift(f), 0);
+                return { item: f, patch: { sinkSize, sinkShift: got && got.shift ? got.shift : null } };
+              }));
+            }));
+        }
+        // A PENINSULA'S CORNER END (jb, 8 Dec 2026), L or R as seen from
+        // the FRONT: flipped, the whole top mirrors about the cabinet's
+        // middle -- the corner, the end overhangs, the sink and what the
+        // peninsula holds -- so the DW stays on the outside of the sink.
+        if (items.every(f => FG.peninsulaOf(f))) {
+          const endOf = f => {
+            const geo = FG.fixtureGeometry(fixtureWallsHere(), f);
+            if (!geo) return null;
+            return (FG.peninsulaOf(f) < 0) === FG.islandReach(f, geo).leftIsLow ? 'left' : 'right';
+          };
+          box.append(propRow('CORNER END', [['left', 'L'], ['right', 'R']], agreedOn(items, endOf), id => {
+            const flip = items.filter(f => endOf(f) && endOf(f) !== id);
+            if (!flip.length) return;
+            commitFixtureEdits(flip.flatMap(f => {
+              const o = FG.islandOverhang(f);
+              const mid = Number(f.offset) || 0;
+              const shift = Number(f.sinkShift);
+              return [{ item: f, patch: { peninsula: -FG.peninsulaOf(f), overhang: { ...o, left: o.right, right: o.left },
+                sinkShift: Number.isFinite(shift) && shift ? -shift : null } },
+              ...FG.islandPieces(fixtures(), f).map(item => ({ item, patch: { offset: 2 * mid - Number(item.offset) } }))];
+            }));
+          }));
         }
       }
     }
@@ -6790,7 +6834,9 @@
         // (jb, 4 Dec 2026): fitted whole, and drawn as the plan draws it --
         // the L under its counter.
         const corner = fx.kind === 'cornerbase' && geo.cornerAlong != null;
-        const reach = fx.kind === 'island' && FG.islandReach ? FG.islandReach(fx, geo)
+        const isl = fx.kind === 'island' && FG.islandReach ? FG.islandReach(fx, geo) : null;
+        // A PENINSULA'S deck stands 4" past its back (jb, 8 Dec 2026).
+        const reach = isl ? (geo.peninsula ? { ...isl, back: Math.max(isl.back, FG.PENINSULA_DECK_FT) } : isl)
           : corner ? { lo: 0, hi: 0, back: 0, front: Math.max(0, Math.abs(geo.legOff - geo.frontOff)) } : null;
         const { toS } = V.topFrame(geo, box, 0.25, reach);
         const wall = (drawing?.walls || []).find(wl => wl.id === fx.wallId);

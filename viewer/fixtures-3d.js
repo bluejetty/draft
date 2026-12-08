@@ -271,13 +271,24 @@
         // slid over beside a DW (jb, 2 Dec 2026: sinkShift).
         if (FG.islandSinkOf && FG.islandSinkOf(fx)) {
           const shift = FG.islandSinkShift ? FG.islandSinkShift(fx) : 0;
-          const rings = sinkBowls(a0 + shift, a1 + shift, 'double');
+          const rings = sinkBowls(a0 + shift, a1 + shift, 'double', D, FG.islandSinkSizeIn ? FG.islandSinkSizeIn(fx) : null);
           holes.push(...rings);
           sinkSet(rings);
         }
         // ITS DOORS, less the bays a DW it holds stands in (heldBy draws
         // that door).
         const dishSpans = held.filter(o => o.kind === 'dish').map(o => [geoOf.get(o).alongStart, geoOf.get(o).alongEnd]);
+        // A PENINSULA'S CORNER (jb, 8 Dec 2026): dead space, no doors, its
+        // 4" deck proud of the door side, cabinet-faced like the CORNER's.
+        const pen = geo.peninsula;
+        if (pen) {
+          const c0 = Math.min(pen.cornerAlong, pen.innerAlong), c1 = Math.max(pen.cornerAlong, pen.innerAlong);
+          dishSpans.push([c0, c1]);
+          const deckT = FG.PENINSULA_DECK_FT || 4 * IN;
+          box(c0, c1, -deckT, 0, KICK_H, BODY_TOP, COLOURS.cabinet);
+          box(c0, c1, -deckT + KICK_BACK, 0, 0, KICK_H, COLOURS.kick);
+          box(c0 + REVEAL, c1 - REVEAL, -deckT - PROUD, -deckT, KICK_H + REVEAL, BODY_TOP - REVEAL, COLOURS.front);
+        }
         without(a0, a1, dishSpans).forEach(([s0, s1]) => baysOf(s0, s1)
           .forEach(([b0, b1]) => box(b0 + REVEAL, b1 - REVEAL, -PROUD, 0, KICK_H + REVEAL, BODY_TOP - REVEAL, COLOURS.front)));
         // ITS OWN OVERHANG EACH SIDE, and the 2x4 PONY WALL against the
@@ -290,7 +301,8 @@
           box(a0, a1, D, D + r.wall, g, BODY_TOP, COLOURS.drywall);
           box(a0 + t, a1 - t, D, D + r.wall - t, 0, g, COLOURS.kick);
         }
-        slabWithHoles(ring(a0 - r.lo, a1 + r.hi, -r.back, D + r.front), holes, BODY_TOP, COUNTER_TOP, COLOURS.counter);
+        const top = pen && FG.islandCounterRing ? FG.islandCounterRing(fx, geo).map(p => ({ x: p.x, z: p.z })) : null;
+        slabWithHoles(top || ring(a0 - r.lo, a1 + r.hi, -r.back, D + r.front), holes, BODY_TOP, COUNTER_TOP, COLOURS.counter);
       } else if (kind === 'stove') {
         box(a0, a1, 0, D, 0, STOVE_H - 0.5 * IN, COLOURS.steel);
         box(a0, a1, 0, D, STOVE_H - 0.5 * IN, STOVE_H, COLOURS.black);

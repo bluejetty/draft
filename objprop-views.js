@@ -91,12 +91,17 @@ if (!window.DraftObjViews) {
         polys = [rectIn(0, span, body, top), rectIn(L, L + widthIn, wall > 0 ? 0 : kick, body)];
         if (!(wall > 0)) polys.push(rectIn(L, L + widthIn, 0, kick));
       } else {
-        span = B + depthIn + wall + Fr;
+        // A PENINSULA'S 4" corner deck stands past its back, the top flush
+        // over it (jb, 8 Dec 2026; fixture-geometry peninsulaOf).
+        const deck = FG.peninsulaOf && FG.peninsulaOf(fixture) ? FG.PENINSULA_DECK_FT * 12 : 0;
+        const Bx = Math.max(B, deck);
+        span = Bx + depthIn + wall + Fr;
         // x from the back (the wall it stands off) for RIGHT, mirrored for LEFT.
         const at = view === 'right' ? (x => x) : (x => span - x);
         const r = (x0, x1, y0, y1) => { const p = at(x0), q = at(x1); return rectIn(Math.min(p, q), Math.max(p, q), y0, y1); };
-        polys = [r(0, span, body, top), r(B, B + depthIn, kick, body), r(B + kickBack, B + depthIn, 0, kick)];
-        if (wall > 0) polys.push(r(B + depthIn, B + depthIn + wall, 0, body));
+        polys = [r(0, span, body, top), r(Bx, Bx + depthIn, kick, body), r(Bx + kickBack, Bx + depthIn, 0, kick)];
+        if (deck > 0) polys.push(r(Bx - deck, Bx, kick, body), r(Bx - deck + kickBack, Bx, 0, kick));
+        if (wall > 0) polys.push(r(Bx + depthIn, Bx + depthIn + wall, 0, body));
       }
       return { widthIn: span, heightIn: top, sil: polys, polys, traced: false };
     }

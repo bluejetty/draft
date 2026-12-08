@@ -751,6 +751,13 @@ if (!window.DraftDrawingFormat) {
     }
     if (fixture?.kneeWall === true) out.kneeWall = true;
     if (fixture?.sink === 'double') out.sink = 'double';
+    // ITS SINK SLID ALONG (jb, 2 Dec 2026) and SIZED (jb, 8 Dec 2026): feet
+    // from the cabinet's middle; the rim in inches, no key AUTO.
+    const shift = Number(fixture?.sinkShift);
+    if (fixture?.sinkShift != null && fixture.sinkShift !== '' && Number.isFinite(shift) && shift !== 0) out.sinkShift = shift;
+    if (SINK_SIZES_IN.includes(Number(fixture?.sinkSize))) out.sinkSize = Number(fixture.sinkSize);
+    // A PENINSULA (jb, 8 Dec 2026): the end of its line its corner is at.
+    if (fixture?.peninsula === 1 || fixture?.peninsula === -1) out.peninsula = fixture.peninsula;
     return out;
   };
   const fixtures = (rawFixtures, levelIds, env = {}) => collectRefusals(

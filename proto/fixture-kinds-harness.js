@@ -42,7 +42,7 @@ const MUTATIONS = [
     c => c.replace("{ id: 'sink',    label: 'SINK APRON', group: 'KITCHEN', widthFt: 2.5,  depthFt: 2,      casework: false, run: false,",
       "{ id: 'sink',    label: 'SINK APRON', group: 'KITCHEN', widthFt: 2.5,  depthFt: 2,      casework: false, run: true,")],
   ['presets are counted as storable', 'fixture-kinds.js',
-    c => c.replace('    .filter(kind => kind.preset !== true).map(kind => kind.id);', '    .map(kind => kind.id);')],
+    c => c.replace('    .filter(kind => kind.preset !== true && !kind.places).map(kind => kind.id);', '    .filter(kind => !kind.places).map(kind => kind.id);')],
   ['the tub loses its width', 'fixture-kinds.js',
     c => c.replace("{ id: 'tub',     label: 'TUB',     group: 'BATH',     widthFt: 5,",
       "{ id: 'tub',     label: 'TUB',     group: 'BATH',     widthFt: 0,")],

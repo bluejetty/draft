@@ -2509,6 +2509,9 @@ if (!window.DraftRender2D) {
       // ITS OWN OVERHANG EACH SIDE, the pony wall under the front (jb, 1 Dec
       // 2026; fixture-geometry.js islandReach).
       const r = islandReachOf(fixture, geo);
+      // A PENINSULA'S top turns its corner over the deck (jb, 8 Dec 2026).
+      const FG = window.DraftFixtureGeometry;
+      if (geo.peninsula && FG && FG.islandCounterRects) return FG.islandCounterRects(fixture, geo).map(([a, b, c, d]) => geoRect(geo, a, b, c, d));
       return [geoRect(geo, geo.alongStart - r.lo, geo.alongEnd + r.hi, geo.backOff - dir * r.back, geo.frontOff + dir * r.front)];
     }
     const front = geo.frontOff + dir * o;
@@ -3034,6 +3037,16 @@ if (!window.DraftRender2D) {
     // WHAT STANDS UNDER A COUNTER, DOTTED (jb, 1 Dec 2026: "show a dotted
     // line where the lower cabinet edge [is]" -- "pony wall underneath
     // dotted lines"): `trace` lays the path, this strokes it.
+    // A PENINSULA'S 4" CORNER DECK (fixture-geometry peninsulaOf), a sub-
+    // path added to whatever `underCounter` is tracing.
+    const peninsulaDeck = () => {
+      const d = geo.peninsula;
+      if (!d) return;
+      const pts = [P(d.cornerAlong, cBack), P(d.innerAlong, cBack), P(d.innerAlong, d.deckOff), P(d.cornerAlong, d.deckOff)];
+      ctx.moveTo(pts[0].x, pts[0].y);
+      pts.slice(1).forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.closePath();
+    };
     const underCounter = trace => {
       ctx.save();
       ctx.lineWidth = 0.9;
@@ -3107,7 +3120,7 @@ if (!window.DraftRender2D) {
       } else rect(a0, a1, cBack, cFront);
       ctx.fill();
       // AN ISLAND'S CABINET IS UNDER ITS COUNTER: dotted (jb, 1 Dec 2026).
-      if (kind === 'island') underCounter(() => rect(a0, a1, cBack, cFront));
+      if (kind === 'island') underCounter(() => { rect(a0, a1, cBack, cFront); peninsulaDeck(); });
       else if (fullHt || !geo.frame) { ctx.save(); ctx.lineWidth = 0.5; ctx.globalAlpha *= 0.45; ctx.stroke(); ctx.restore(); }
       else {
         // The box light, as before, but an end against another piece under
@@ -3378,9 +3391,13 @@ if (!window.DraftRender2D) {
       // on the cabinet, when it has one.
       const r = islandReachOf(fixture, geo);
       if (!melded) {
-        rect(a0 - r.lo, a1 + r.hi, cBack - dirC * r.back, cFront + dirC * r.front);
+        // A PENINSULA'S TOP is an L round its corner deck (jb, 8 Dec 2026).
+        const ring = geo.peninsula && window.DraftFixtureGeometry?.islandCounterRing
+          ? window.DraftFixtureGeometry.islandCounterRing(fixture, geo) : null;
+        if (ring) poly(ring.map(toS));
+        else rect(a0 - r.lo, a1 + r.hi, cBack - dirC * r.back, cFront + dirC * r.front);
         ctx.fill(); ctx.stroke();
-        underCounter(() => rect(a0, a1, cBack, cFront));
+        underCounter(() => { rect(a0, a1, cBack, cFront); peninsulaDeck(); });
       }
       if (r.wall > 0) {
         // THE PONY WALL READS AS A WALL (jb, 1 Dec 2026: "should be an
@@ -3405,7 +3422,7 @@ if (!window.DraftRender2D) {
       const sinkKind = FGs && FGs.islandSinkOf ? FGs.islandSinkOf(fixture) : null;
       // SLID OVER FOR A DW (jb, 2 Dec 2026): fixture-geometry islandSinkShift.
       const sinkShift = sinkKind && FGs.islandSinkShift ? FGs.islandSinkShift(fixture) : 0;
-      if (sinkKind) dropInSink(a0 + sinkShift, a1 + sinkShift, cMin, cMax, sinkKind);
+      if (sinkKind) dropInSink(a0 + sinkShift, a1 + sinkShift, cMin, cMax, sinkKind, FGs.islandSinkRimFt ? FGs.islandSinkRimFt(fixture) : undefined);
     } else if (kind === 'pantry') {
       // Corner walk-in pantry: shelves dashed along the back, and the classic
       // 45° angled door across the open front corner — the end away from the
