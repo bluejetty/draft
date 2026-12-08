@@ -3,7 +3,7 @@
 // suite online so i can look at it in 3D by itself but it isn't showing
 // anything in the 3D rough"). The suite is drawn on a BONEYARD shelf, so
 // every wall, door, fixture and room tag carries the shelf's negative level
-// id; the viewer built nothing. viewer/house-mesh.js shelfOnFloor stands it
+// id; the viewer built nothing. drawing-format.js shelfOnFloor stands it
 // on the lowest floor. The fixture is jb's 1BD.draft (SAVE SHELF, residential
 // suite on shelf 6), less its notepad, lot and sheet settings.
 const { test, expect } = require('@playwright/test');
@@ -65,7 +65,7 @@ test('a house with walls on its floors keeps its shelves parked', async ({ page:
     const M = window.DraftHouseMesh;
     const before = M.build(s).counts.walls;
     const parked = { ...s, walls: [...s.walls, { ...s.walls[0], id: 'parked', levelId: -1 }] };
-    return { untouched: M.shelfOnFloor(parked) === null, before, after: M.build(parked).counts.walls };
+    return { untouched: window.DraftDrawingFormat.shelfOnFloor(parked) === null, before, after: M.build(parked).counts.walls };
   }, saved);
   expect(r.untouched).toBe(true);
   expect(r.after).toBe(r.before);
@@ -76,11 +76,50 @@ test('only the shelf the drafter stood on comes up, on the lowest floor', async 
   const saved = JSON.parse(fs.readFileSync(SUITE, 'utf8'));
   const r = await p.evaluate(s => {
     const other = { ...s.walls[0], id: 'other-shelf', levelId: -2 };
-    const out = window.DraftHouseMesh.shelfOnFloor({ ...s, walls: [...s.walls, other] });
+    const out = window.DraftDrawingFormat.shelfOnFloor({ ...s, walls: [...s.walls, other] });
     return { ids: [...new Set(out.walls.map(w => w.levelId))], other: out.walls.some(w => w.id === 'other-shelf'),
       fixtures: [...new Set(out.fixtures.map(f => f.levelId))] };
   }, saved);
   expect(r.ids).toEqual([3]);
   expect(r.fixtures).toEqual([3]);
   expect(r.other).toBe(false);
+});
+
+// AND ON THE REAL ESTATE PLAN (jb, 8 Dec 2026: "i'd also like to add REAL
+// ESTATE floor plans to the REAL ESTATE layout for these ... as an option to
+// place on the page"). + ADD offers the suite's floor plan, it draws its
+// walls, and the drawing in the store keeps the suite on its shelf.
+test('REAL ESTATE PLAN + ADD offers the suite drawn on a shelf as a floor plan', async ({ page }) => {
+  const h = require('./helpers');
+  const saved = JSON.parse(fs.readFileSync(SUITE, 'utf8'));
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/viewer/**', route => route.fulfill({ status: 404, body: 'not here' }));
+  await h.suppressEntryCoach(page);
+  await page.setViewportSize({ width: 1360, height: 820 });
+  await page.goto('/REALESTATEPLAN.html');
+  await page.waitForFunction(() => !!window.SharedFileStore, null, { timeout: 15000 });
+  await page.evaluate(async ({ bucket, saved }) => {
+    localStorage.removeItem('draft-realestate-3d');
+    await window.SharedFileStore.saveSharedFile(
+      new File([JSON.stringify(saved)], 'drawing.json', { type: 'application/json' }), bucket);
+  }, { bucket: h.STORAGE_BUCKET, saved });
+  await page.goto('/REALESTATEPLAN.html');
+  await page.waitForFunction(() => typeof window.__rpSheet === 'function' && window.__rpSheet().geom);
+  // Seated on its own already, like a house's floors.
+  const first = await page.evaluate(() => window.__rpSheet().items.filter(it => it.kind === 'plan').map(it => it.levelId));
+  expect(first).toEqual([3]);
+  await page.locator('#rp-add').click();
+  await expect(page.locator('#rp-menu [data-menu-item="add-plan-3"]')).toHaveText('MAIN FL PLAN');
+  await page.locator('#rp-menu [data-menu-item="add-plan-3"]').click();
+  const plans = await page.evaluate(() => window.__rpSheet().items.filter(it => it.kind === 'plan' && it.on).length);
+  expect(plans).toBeGreaterThanOrEqual(1);
+  await page.waitForFunction(() => document.body.dataset.rpSaveDirty === '0');
+  const kept = await page.evaluate(async bucket => {
+    const file = await window.SharedFileStore.loadSharedFile(bucket);
+    const d = JSON.parse(await file.text());
+    return [...new Set(d.walls.map(w => w.levelId))];
+  }, h.STORAGE_BUCKET);
+  expect(kept).toEqual([-6]);
+  expect(errors).toEqual([]);
 });
