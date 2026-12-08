@@ -61,12 +61,6 @@ if (!window.DraftFixtureKinds) {
     // ISLAND_DEFAULT_OVERHANG, put on by the BUILD press.
     { id: 'island',  label: 'ISLAND',  group: 'KITCHEN',  widthFt: 6,      depthFt: 2,      casework: false, run: false,
       note: '72" island, 24" cabinet + 2x4 pony wall under a 42" counter — click it onto a wall; it stands 42" clear of the counter and slides along the run.' },
-    // A PENINSULA (jb, 8 Dec 2026): an island with a 2'-0" corner at one end
-    // whose 4" deck the wall run's cabinets (or a stove's edge) meet. Only
-    // the BUILD chip: what it places is an ISLAND record with `peninsula`
-    // (fixture-geometry peninsulaOf).
-    { id: 'peninsula', label: 'PENINSULA', group: 'KITCHEN', widthFt: 8, depthFt: 2, casework: false, run: false, places: 'island',
-      note: '96" peninsula: the island\'s 24" cabinet, 2x4 pony wall and 42" counter with a double sink, and a 24" corner at one end — click it by a wall: it runs out from the wall, its corner deck against the end of the cabinets there.' },
     // NO LONGER OFFERED ON MODEL.html's BUILD pane (jb, 2 Dec 2026: "we can
     // remove the PANTRY which is old, i will make a better one later").
     // Pantries already drawn still open, draw, pick and save as before;
@@ -100,6 +94,12 @@ if (!window.DraftFixtureKinds) {
       note: 'FULL HEIGHT CAB, the pantry piece: 17 3/4" wide, 6\'-10 3/4" tall — click it onto a wall.' },
     { id: 'fridge30', label: 'FRIDGE 30', group: 'KITCHEN', widthFt: 2.5, depthFt: 2, casework: false, run: false, uppers: true,
       note: '30" top-freezer refrigerator, 66" tall — click it onto a wall. FRIDGE is the 36" side-by-side.' },
+    // A PENINSULA (jb, 8 Dec 2026): an island with a 2'-0" corner at one end
+    // whose 4" deck the wall run's cabinets (or a stove's edge) meet. Only
+    // the BUILD chip, last on the KITCHEN row so the row fits the rail: what it places is an ISLAND record with `peninsula`
+    // (fixture-geometry peninsulaOf).
+    { id: 'peninsula', label: 'PENINSULA', group: 'KITCHEN', widthFt: 8, depthFt: 2, casework: false, run: false, places: 'island',
+      note: '96" peninsula: the island\'s 24" cabinet, 2x4 pony wall and 42" counter with a double sink, and a 24" corner at one end — click it by a wall: it runs out from the wall, its corner deck against the end of the cabinets there.' },
     { id: 'kitchenL', label: 'L PRESET', group: 'KITCHEN', widthFt: 4,     depthFt: 2,      casework: false, run: false, preset: true,
       note: 'Corner-L kitchen — click the inside corner where two walls meet: cabinets, sink, DW, fridge, and stove drop in at the proven spots; every piece stays movable.' },
     { id: 'tub',     label: 'TUB',     group: 'BATH',     widthFt: 5,      depthFt: 2.5,    casework: false, run: false,
