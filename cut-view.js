@@ -2420,7 +2420,7 @@ if (!window.DraftCutView) {
         const storey = fdnFiled ? null : stack.floors.find(l => Number(l.id) === Number(column.levelId));
         if (!fdnFiled && (view !== 'plan' || !storey || storey.id !== lowest.id)) return null;
         const p = column.point;
-        if (concrete.some(f => over(p, f.points))) return null;
+        if (concrete.some(slab => over(p, slab.points))) return null;
         const floorTop = storey ? storey.floorTop : -Infinity;
         // What it stands on: a porch or deck of its own storey under it.
         const own = storey ? upper.filter(d => d.level.id === storey.id && over(p, d.floor.points)) : [];
@@ -2428,9 +2428,9 @@ if (!window.DraftCutView) {
         const carried = [
           ...upper.filter(d => d.level.floorTop > floorTop + 0.5 && over(p, d.floor.points))
             .map(d => ({ top: undersideOf(d), levelId: d.level.id })),
-          ...roofs.filter(r => over(p, r.points)).map(r => ({ top: roofBaseElev(r, stack, env), roof: r })),
+          ...roofs.filter(roof => over(p, roof.points)).map(roof => ({ top: roofBaseElev(roof, stack, env), roof })),
         ].filter(c => c.top > (standsOn ?? grade) + 1);
-        const held = carried.length ? carried.reduce((low, c) => (c.top < low.top ? c : low))
+        const held = carried.length ? carried.reduce((least, c) => (c.top < least.top ? c : least))
           : storey ? { top: storey.wallTop, levelId: storey.id } : null;
         if (!held) return null;
         const spec = bh.postSpec(column);
