@@ -734,6 +734,11 @@ if (!window.DraftBuildHouse) {
     standoffIn: 1,      // a standoff post base lifts the wood 1"
     plateIn: 0.5,       // a steel bearing plate, 1/2" thick
     plateOverIn: 2,     // ... 1" past the post each side
+    // A PAD POST OUT IN THE OPEN (jb, 8 Dec 2026: an exterior post at the
+    // front entry "not showing on the elevations"): a round concrete pier
+    // from its pad up to capAboveIn over grade, the pad at frost depth.
+    pierIn: 12,         // the pier (sonotube), 12" round
+    padBelowGradeIn: 48, // grade down to the pad's top, 4'-0"
   });
   // Quick picks on OBJ / PROP: [id, face, inches].
   const POST_SQUARE_PICKS = Object.freeze([['4x4', '4x4', 3.5], ['6x6', '6x6', 5.5], ['8x8', '8x8', 7.5]]);
