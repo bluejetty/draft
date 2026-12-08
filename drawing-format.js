@@ -568,7 +568,9 @@ if (!window.DraftDrawingFormat) {
     if (raw == null || raw === '' || !Number.isFinite(n)) return DOOR_OPEN_ANGLE_DEFAULT;
     return Math.min(DOOR_OPEN_ANGLE_MAX, Math.max(0, n));
   };
-  const DOOR_STYLES = Object.freeze(['single', 'french', 'pocket', 'barn', 'slide', 'bypass', 'garden', 'sidelight', 'overhead']);
+  // OPENING (jb, 8 Dec 2026): a doorway with no door in it, its head SQUARE
+  // or ROUNDED (`archHead`).
+  const DOOR_STYLES = Object.freeze(['single', 'french', 'pocket', 'barn', 'slide', 'bypass', 'garden', 'sidelight', 'opening', 'overhead']);
   // A GARDEN DOOR IS ONE UNIT, a leaf beside a fixed window, and `width` is
   // the whole unit; this is the window's share. One missing, or one that
   // leaves the leaf no room, reads as half the unit -- a 60" GARDEN is a
@@ -658,6 +660,9 @@ if (!window.DraftDrawingFormat) {
         ...(isDoor && !isGarage && (doorStyle === 'single' || doorStyle === 'sidelight')
           && DOOR_LEAF_DESIGNS.includes(opening?.doorLeaf) && opening.doorLeaf !== 'panel'
           ? { doorLeaf: opening.doorLeaf } : {}),
+        // AN OPENING'S HEAD (jb, 8 Dec 2026: "SQUARE arch, rounded arch"):
+        // only a ROUNDED one carries the key; absent is SQUARE.
+        ...(doorStyle === 'opening' && opening?.archHead === 'round' ? { archHead: 'round' } : {}),
         hingeFlip: isDoor ? opening?.hingeFlip === true : null,
         swingFlip: isDoor ? opening?.swingFlip === true : null,
         // 2D OPEN ANGLE (jb, 1 Dec 2026: "default 90 as they are" ... "down

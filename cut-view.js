@@ -60,8 +60,28 @@ if (!window.DraftCutView) {
   // The style a door is drawn in on an elevation: one of the styles below,
   // or a single for anything else -- a door drawn before styles existed has
   // always been a single.
-  const ELEVATION_DOOR_STYLES = Object.freeze(['single', 'french', 'pocket', 'barn', 'slide', 'bypass', 'garden', 'sidelight']);
+  const ELEVATION_DOOR_STYLES = Object.freeze(['single', 'french', 'pocket', 'barn', 'slide', 'bypass', 'garden', 'sidelight', 'opening']);
   const elevationDoorStyle = f => (ELEVATION_DOOR_STYLES.includes(f.doorStyle) ? f.doorStyle : 'single');
+  // AN OPENING (jb, 8 Dec 2026): a doorway with no door, so no threshold
+  // under it, and its head SQUARE or ROUNDED (geometry-2d openingArchOf).
+  const isDoorOpening = f => !!f && f.type === 'door' && f.garage !== true && f.doorStyle === 'opening';
+  const openingArch = f => {
+    const G2 = geo();
+    return isDoorOpening(f) && G2 && G2.openingArchOf ? G2.openingArchOf(f) : 'square';
+  };
+  // The outline of an opening x0..x1 (px), foot yb up to crown yt (px, y
+  // down), its head following the arch: a sub-path, closed.
+  const openingOutlinePath = (ctx, f, x0, x1, yt, yb, pxPerFt) => {
+    const G2 = geo();
+    const arch = openingArch(f);
+    const wFt = (x1 - x0) / pxPerFt, hFt = (yb - yt) / pxPerFt;
+    const head = arch === 'round' && G2 && G2.openingArchProfileFt
+      ? G2.openingArchProfileFt(wFt, hFt, 'round', 32) : [{ x: 0, y: hFt }, { x: wFt, y: hFt }];
+    ctx.moveTo(x0, yb);
+    head.forEach(p => ctx.lineTo(x0 + p.x * pxPerFt, yb - p.y * pxPerFt));
+    ctx.lineTo(x1, yb);
+    ctx.closePath();
+  };
   // TEXT AT ITS PRINTED SIZE (Movie, 16 Oct: "can you put it at the exact size
   // that it will PRINT when the layout is PRINTED so the user can adjust it if
   // they need too"). Every font below is written in PAPER PIXELS -- 9px, 10px,
@@ -7124,7 +7144,7 @@ if (!window.DraftCutView) {
       const rise = doorRiseFt(f);
       const head = f.headHeight > 0 ? f.headHeight : HEAD_FT;
       const floor = level.floorTop;
-      const bottom = floor + rise + DOOR_THRESHOLD_IN / 12;
+      const bottom = floor + rise + (isDoorOpening(f) ? 0 : DOOR_THRESHOLD_IN / 12);
       const top = Math.min(floor + head + rise, level.wallTop);
       if (!(top - bottom > SAME_POINT_FT)) return;
       // Nothing of it shows below its own floor package: under that is the
@@ -7160,6 +7180,15 @@ if (!window.DraftCutView) {
       };
       const style = elevationDoorStyle(f);
       const paint = () => {
+        if (style === 'opening') {
+          // AN OPENING (jb, 8 Dec 2026): its outline only, square or
+          // arched -- no leaf to hide what is past it.
+          ctx.strokeStyle = SEEN; ctx.lineWidth = 1;
+          ctx.beginPath();
+          openingOutlinePath(ctx, f, xl, xr, yt, yb, pxPerFt);
+          ctx.stroke();
+          return;
+        }
         ctx.fillStyle = C.face;
         ctx.fillRect(xl, yt, xr - xl, yb - yt);
         ctx.strokeStyle = SEEN; ctx.lineWidth = 1;
@@ -7974,11 +8003,14 @@ if (!window.DraftCutView) {
     // painter guessed at.
     const stands = opening.type === 'door' && crossing.garage && fdn
       ? garageFloorAt(env, fdn, crossing.garage, doorPoint(wall, opening))
-        + (opening.garage ? 0 : DOOR_THRESHOLD_IN / 12) + doorRiseFt(opening)
+        + (opening.garage || isDoorOpening(opening) ? 0 : DOOR_THRESHOLD_IN / 12) + doorRiseFt(opening)
       : bottom + (opening.type === 'door' ? doorRiseFt(opening) : 0);
     const gapBottom = opening.type === 'door' ? stands : piece && !piece.hasSill ? bottom : bottom + sillFt;
-    // FROM FLOOR moves the whole door, its head with it.
-    const gapTop = Math.min(bottom + headFt + (opening.type === 'door' ? doorRiseFt(opening) : 0), top);
+    // FROM FLOOR moves the whole door, its head with it. A ROUNDED OPENING
+    // (jb, 8 Dec 2026) is cut where the arch is at the cut, not at its crown.
+    const archDrop = isDoorOpening(opening) && openingArch(opening) === 'round' && geo() && geo().openingArchDropFt
+      ? geo().openingArchDropFt(opening.width, headFt, alongWall - opening.offset, 'round') : 0;
+    const gapTop = Math.min(bottom + headFt - archDrop + (opening.type === 'door' ? doorRiseFt(opening) : 0), top);
     // Above the head (header + plates) and, for windows, below the sill.
     if (top - gapTop > SAME_POINT_FT) {
       ctx.fillRect(x, Y(top), wid, (top - gapTop) * pxPerFt);
@@ -8055,10 +8087,13 @@ if (!window.DraftCutView) {
           ctx.fillStyle = C.face;
         }
       }
-      // A flat 1-3/4" slab door standing in the opening.
-      const slabW = Math.max(1.5, (1.75 / 12) * pxPerFt);
-      ctx.fillRect(X(u) - slabW / 2, Y(gapTop), slabW, (gapTop - gapBottom) * pxPerFt);
-      ctx.strokeRect(X(u) - slabW / 2, Y(gapTop), slabW, (gapTop - gapBottom) * pxPerFt);
+      // A flat 1-3/4" slab door standing in the opening -- none in an
+      // OPENING (jb, 8 Dec 2026), which has no door.
+      if (!isDoorOpening(opening)) {
+        const slabW = Math.max(1.5, (1.75 / 12) * pxPerFt);
+        ctx.fillRect(X(u) - slabW / 2, Y(gapTop), slabW, (gapTop - gapBottom) * pxPerFt);
+        ctx.strokeRect(X(u) - slabW / 2, Y(gapTop), slabW, (gapTop - gapBottom) * pxPerFt);
+      }
     }
     // ── AND A WINDOW RUN INTO THIS WALL BESIDE ITS OWN (jb, 2 Dec 2026,
     // TIMBER S3: "the window on the section missing top where it goes under
@@ -11952,7 +11987,7 @@ if (!window.DraftCutView) {
         const stands = buck
           ? garageConcreteTop(env, fdn, face.garage) - buck.open + rise : floor + rise;
         const reaches = f.type !== 'door' ? floor + sill
-          : stands + (f.garage ? 0 : DOOR_THRESHOLD_IN / 12);
+          : stands + (f.garage || isDoorOpening(f) ? 0 : DOOR_THRESHOLD_IN / 12);
         // ── AND IT REACHES BELOW ITS OWN WALL ONLY WHERE NOTHING IS IN
         //    FRONT OF IT ───────────────────────────────────────────────
         //
@@ -12003,7 +12038,7 @@ if (!window.DraftCutView) {
         // cladding; on a construction elevation there is no cladding for it
         // to be a hole in, and those sheets are line work nobody asked to
         // change. Say the word and it goes on both.
-        if (opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage) {
+        if (opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage && !isDoorOpening(f)) {
           const trimHalf = half + Math.abs(du) * doorTrimFt(f);
           const bx0 = X(Math.max(uc - trimHalf, uMin));
           const bx1 = X(Math.min(uc + trimHalf, uMax));
@@ -12033,6 +12068,25 @@ if (!window.DraftCutView) {
         const DFL = window.DraftDrawingFormat;
         const look = DFL && DFL.resolveOpeningLook
           ? DFL.resolveOpeningLook(env.openingLook ? env.openingLook() : undefined, f, { exterior: true }) : null;
+        // AN OPENING (jb, 8 Dec 2026) has no door and no frame: the dark of
+        // the hole, square or arched, and its outline.
+        if (isDoorOpening(f) && !piece) {
+          ctx.fillStyle = C.recess;
+          ctx.strokeStyle = INK; ctx.lineWidth = 1;
+          ctx.beginPath();
+          openingOutlinePath(ctx, f, ox, ox + ow, Y(top), Y(bottom), pxPerFt);
+          ctx.fill();
+          ctx.stroke();
+          if (f.type === 'door' && window.DraftFenLabels && showDoorTags
+            && !(uc - half < uMin - SAME_POINT_FT || uc + half > uMax + SAME_POINT_FT)) {
+            const doorLabel = window.DraftFenLabels.fenLabelForOpening(f, { heightFt: head, units: env.units });
+            if (doorLabel) {
+              drawSizeTag(ctx, f, doorLabel, { x: ox + ow / 2, y: (Y(top) + Y(bottom)) / 2, roomPx: ow,
+                tallPx: (top - bottom) * pxPerFt, du, pxPerFt }, opts, C);
+            }
+          }
+          return;
+        }
         const coloured = !!(opts && opts.finishes && look);
         ctx.fillStyle = coloured && f.type === 'door' && look.slabColour ? look.slabColour : C.recess;
         ctx.strokeStyle = INK; ctx.lineWidth = 1;

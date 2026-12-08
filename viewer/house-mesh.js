@@ -493,6 +493,21 @@
       const hs = keep.filter(h => h.t0 <= a + 1e-6 && h.t1 >= b - 1e-6).sort((x, y) => x.y0 - y.y0);
       cols.push({ a, b, holes: hs });
     }
+    // A ROUNDED OPENING (jb, 8 Dec 2026): the wall comes down from its head
+    // to the arch, in strips across it -- [t0, t1, arch at t0, arch at t1].
+    const archStrips = h => {
+      const G2 = window.DraftGeometry2D;
+      if (!h.bare || h.arch !== 'round' || !G2 || !G2.openingArchProfileFt) return [];
+      const w = h.t1 - h.t0, ht = h.y1 - h.y0;
+      if (!(w > 0.05) || !(ht > 0.05)) return [];
+      const prof = G2.openingArchProfileFt(w, ht, 'round', 24);
+      const strips = [];
+      for (let i = 0; i + 1 < prof.length; i += 1) {
+        const ya = h.y0 + prof[i].y, yb = h.y0 + prof[i + 1].y;
+        if (h.y1 - Math.min(ya, yb) > 1e-4) strips.push([h.t0 + prof[i].x, h.t0 + prof[i + 1].x, ya, yb]);
+      }
+      return strips;
+    };
     const spans = c => {
       const out = [];
       let y = bottom;
@@ -508,6 +523,8 @@
         }
       };
       cols.forEach(c => spans(c).forEach(([y0, y1]) => box(c.a, c.b, y0, y1)));
+      // A ROUNDED OPENING's arch filled in, in strips (the print's boxes).
+      keep.forEach(h => archStrips(h).forEach(([a, b, ya, yb]) => box(a, b, Math.min(ya, yb), h.y1)));
       keep.forEach(h => { if (counts) { if (h.type === 'window') counts.windows += 1; else counts.doors += 1; } });
       return;
     }
@@ -558,18 +575,34 @@
     keep.forEach(h => {
       // A basement window sits in the plane of the wall over it (h.depth).
       const mid = h.depth ? (h.depth.lo + h.depth.hi) / 2 : mid0;
-      facing([at(h.t0, lo, h.y0), at(h.t0, hi, h.y0), at(h.t0, hi, h.y1), at(h.t0, lo, h.y1)],
+      // The jambs run up to the head, or to where a ROUNDED head's arch springs.
+      const strips = archStrips(h);
+      const jy = strips.length ? strips[0][2] : h.y1;
+      facing([at(h.t0, lo, h.y0), at(h.t0, hi, h.y0), at(h.t0, hi, jy), at(h.t0, lo, jy)],
         { x: u.x, y: 0, z: u.z }, kind, colour, null, out);
-      facing([at(h.t1, lo, h.y0), at(h.t1, hi, h.y0), at(h.t1, hi, h.y1), at(h.t1, lo, h.y1)],
+      facing([at(h.t1, lo, h.y0), at(h.t1, hi, h.y0), at(h.t1, hi, jy), at(h.t1, lo, jy)],
         { x: -u.x, y: 0, z: -u.z }, kind, colour, null, out);
       if (h.y0 > bottom + 1e-6) {
         facing([at(h.t0, lo, h.y0), at(h.t1, lo, h.y0), at(h.t1, hi, h.y0), at(h.t0, hi, h.y0)],
           { x: 0, y: 1, z: 0 }, kind, colour, null, out);
       }
-      if (h.y1 < top - 1e-6) {
+      if (h.y1 < top - 1e-6 && !strips.length) {
         facing([at(h.t0, lo, h.y1), at(h.t1, lo, h.y1), at(h.t1, hi, h.y1), at(h.t0, hi, h.y1)],
           { x: 0, y: -1, z: 0 }, kind, colour, null, out);
       }
+      // THE ARCH: each strip's two faces, flush with the wall's, and its
+      // underside, the arch's soffit, looking down into the opening.
+      strips.forEach(([a, b, ya, yb]) => {
+        const tintLo = paint && paint.lo ? paint.lo((ya + h.y1) / 2) : colour;
+        const tintHi = paint && paint.hi ? paint.hi((ya + h.y1) / 2) : colour;
+        facing([at(a, lo, ya), at(b, lo, yb), at(b, lo, h.y1), at(a, lo, h.y1)],
+          { x: -n.x, y: 0, z: -n.z }, kind, tintLo, null, out);
+        facing([at(a, hi, ya), at(b, hi, yb), at(b, hi, h.y1), at(a, hi, h.y1)],
+          { x: n.x, y: 0, z: n.z }, kind, tintHi, null, out);
+        const mt = (a + b) / 2, cx = (h.t0 + h.t1) / 2;
+        const down = { x: u.x * (cx - mt), y: -Math.abs(h.t1 - h.t0), z: u.z * (cx - mt) };
+        facing([at(a, lo, ya), at(b, lo, yb), at(b, hi, yb), at(a, hi, ya)], down, kind, colour, null, out);
+      });
       // Glass in a window, a slab in a door: one sheet down the middle of
       // the wall, seen from both sides.
       const slab = h.look && h.look.slabColour ? rgbOf(h.look.slabColour) : null;
@@ -581,6 +614,8 @@
       // A finish skin (finishSkin) has the hole and its reveals, not a
       // second pane: the wall behind it already glazed the opening.
       if (frame.noFill) return;
+      // An OPENING has nothing in it: no frame, no leaf.
+      if (h.bare) return;
       const door = doorOpener(h, frame, mid, lo, hi);
       // ONE LEAF over the opening `ta`..`tb` (as the elevation measures it),
       // within `clip`, framed or a plain slab, hung on its hinge for WALK.
@@ -912,7 +947,8 @@
             if (Number.isFinite(at)) stands = at;
           } catch (e) { stands = floor; }
         }
-        y0 = stands + (f.garage ? 0 : THRESHOLD_FT) + rise;
+        // An OPENING (jb, 8 Dec 2026) has no door, so no threshold.
+        y0 = stands + (f.garage || f.doorStyle === 'opening' ? 0 : THRESHOLD_FT) + rise;
       }
       const c = num(f.offset);
       // Where the window runs on into the wall above or below, no frame
@@ -924,6 +960,10 @@
         openTop: !!(piece && !piece.hasHead), openBottom: !!(piece && !piece.hasSill),
         depth: f.type === 'window' && !f.stackPiece ? depthBands.get(String(f.id)) || null : null,
         type: f.type === 'door' ? (f.garage ? 'overhead' : 'door') : 'window',
+        // AN OPENING (jb, 8 Dec 2026): a hole with no door, frame or glass,
+        // its head SQUARE or ROUNDED (geometry-2d openingArchOf).
+        bare: f.type === 'door' && !f.garage && f.doorStyle === 'opening',
+        arch: G.openingArchOf ? G.openingArchOf(f) : 'square',
         // Its frame, mullions and colours (drawing-format resolveOpeningLook).
         // A door unpicked takes its side's colours (jb, 29 Nov 2026): SLATE
         // outside, garage overhead doors too, WHITE inside.
