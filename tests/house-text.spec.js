@@ -741,3 +741,129 @@ test('a front step from text: a deck dropped 24", TOP VINYL GREY and SIDES PAINT
   const left = (back.match(/(\d+) columns?\b/) || [0, 0])[1];
   expect(Number(left)).toBe(d.columns.length - 2);
 });
+
+// TWO GARAGES (jb, 8 Dec 2026: a side-by-side duplex, "the roof needs
+// work"): the second a GARAGE 2 OUTLINE, its walls H1, H2 ...; each garage
+// roofed on its own, dying into the house, gabled where its GABLE ON says.
+const TWO_GARAGED = `ROUGH-DRAFTER HOUSE
+NAME     TWIN GARAGES
+TYPE     BUNGALOW
+GARAGE   ATTACHED
+FRONT    S
+OUTLINE
+ 1  W  60'-0"
+ 2  N  30'-0"
+ 3  E  60'-0"
+ 4  S  30'-0"
+
+ROOF
+PITCH 6/12
+OVERHANG 2'-0"
+GABLE ON 2 4
+
+GARAGE OUTLINE
+ON WALL 1  AT 2'-0"
+G1  S  20'-0"
+G2  W  20'-0"
+G3  N  20'-0"
+PITCH  6/12
+OVERHANG  2'-0"
+GABLE ON  G2
+
+GARAGE 2 OUTLINE
+ON WALL 1  AT 38'-0"
+H1  S  20'-0"
+H2  W  20'-0"
+H3  N  20'-0"
+PITCH  6/12
+OVERHANG  2'-0"
+GABLE ON  H2
+
+DOORS
+EXT 36" X 80"   WALL 1  AT 30'-0"
+OVERHEAD 192" X 84"  WALL G2  AT 10'-0"
+OVERHEAD 192" X 84"  WALL H2  AT 10'-0"
+`;
+
+test('two garages from text: the second off its own wall, each its own roof gabled at the front and dying into the house, its door on H2, and HOUSE TO TEXT writes them back', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, TWO_GARAGED);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: TWIN GARAGES built.', { timeout: 10000 });
+  await expect(strip(page)).not.toContainText('No ');
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  const garages = d.outlines.filter(o => Number(o.levelId) === 3 && o.garage === true);
+  expect(garages.map(o => Number(o.garageNo) || 1).sort()).toEqual([1, 2]);
+  // EACH GARAGE ITS OWN ROOF: its front a gable with an overhang, its back
+  // on the house wall a gable with none, its sides eaves.
+  const groofs = d.roofs.filter(r => Number(r.levelId) === 7 && r.garage === true);
+  expect(groofs.length).toBe(2);
+  groofs.forEach(roof => {
+    const n = roof.points.length;
+    const zs = roof.points.map(p => p.z);
+    const front = Math.max(...zs);
+    const edges = roof.points.map((p, i) => ({ p, q: roof.points[(i + 1) % n], kind: roof.edges[i], over: roof.edgeOverhang[i] }));
+    const across = edges.filter(e => Math.abs(e.p.z - e.q.z) < 1e-6);
+    expect(across.find(e => Math.abs(e.p.z - front) < 1e-6).kind).toBe('gable');
+    expect(across.filter(e => e.kind === 'gable' && Number(e.over) === 0).length).toBe(1);
+    expect(edges.filter(e => Math.abs(e.p.x - e.q.x) < 1e-6).every(e => e.kind === 'eave')).toBe(true);
+  });
+  // THE HOUSE ROOF IS THE HOUSE ALONE: no union with either garage.
+  const house = d.roofs.filter(r => Number(r.levelId) === 7 && r.garage !== true);
+  expect(house.length).toBe(1);
+  expect(Math.max(...house[0].points.map(p => p.z))).toBeLessThan(5);
+  // THE SECOND GARAGE'S OVERHEAD DOOR is on its own wall H2.
+  const g2 = new Set(d.walls.filter(w => w.body === 'garage').map(w => w.id));
+  expect(d.fenestrations.filter(f => f.garage === true && g2.has(f.wallId)).length).toBe(2);
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  for (const line of ['GARAGE 2 OUTLINE', 'H1  S         20\'-0"', 'GABLE ON       G2', 'GABLE ON       H2',
+    'OVERHEAD  192" X 84"  WALL H2  AT 10\'-0"', 'OVERHEAD  192" X 84"  WALL G2  AT 10\'-0"']) {
+    expect(back, line).toContain(line);
+  }
+  const again = await page.evaluate(t => DraftHouseText.parse(t), back);
+  expect(again.ok).toBe(true);
+});
+
+// A GABLE ON PART OF A STRAIGHT SIDE (the duplex's side gable running on
+// into its back wing's eave): two walls in one line, one named.
+const WINGED = `ROUGH-DRAFTER HOUSE
+NAME     WING HOUSE
+TYPE     BUNGALOW
+GARAGE   NONE
+FRONT    S
+OUTLINE
+ 1  W  40'-0"
+ 2  N  20'-0"
+ 3  N  8'-0"
+ 4  E  12'-0"
+ 5  S  8'-0"
+ 6  E  28'-0"
+ 7  S  20'-0"
+
+ROOF
+PITCH 6/12
+OVERHANG 2'-0"
+GABLE ON 2 4 7
+
+WINDOWS
+36" X 48"  WALL 3  AT 4'-0"  SILL 3'-6"
+`;
+
+test('a gable on part of a straight side: the roof edge is cut where the two walls meet, the wing\'s side stays an eave, its window stays on wall 3, and HOUSE TO TEXT writes the two walls back', async ({ page }) => {
+  await open(page);
+  await buildFromText(page, WINGED);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: WING HOUSE built.', { timeout: 10000 });
+  await expect(strip(page)).not.toContainText('No roof edge');
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  const roof = d.roofs.find(r => Number(r.levelId) === 7);
+  const n = roof.points.length;
+  const leftX = Math.min(...roof.points.map(p => p.x));
+  const left = roof.points.map((p, i) => ({ p, q: roof.points[(i + 1) % n], kind: roof.edges[i] }))
+    .filter(e => Math.abs(e.p.x - leftX) < 1e-6 && Math.abs(e.q.x - leftX) < 1e-6)
+    .map(e => [round(Math.max(e.p.z, e.q.z) - Math.min(e.p.z, e.q.z)) > 20 ? 'main' : 'wing', e.kind]);
+  expect(left.sort()).toEqual([['main', 'gable'], ['wing', 'eave']]);
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  for (const line of ['2   N         20\'-0"', '3   N         8\'-0"', 'GABLE ON       2 4 7', '36" X 48"  WALL 3  AT 4\'-0"']) {
+    expect(back, line).toContain(line);
+  }
+  expect(back).not.toContain('drawn along an outside wall');
+});
