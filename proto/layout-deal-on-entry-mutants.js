@@ -20,8 +20,8 @@ const SPEC = 'tests/layout-deal-on-entry.spec.js';
 const MUTANTS = [
   { file: 'LAYOUT.html',
     name: 'nothing is dealt on entry: the flag is the only way in again',
-    find: '      if (this.state.auto || this._blankOverHouse()) this._composeDefaultSet();\n',
-    with: '      if (this.state.auto) this._composeDefaultSet();\n',
+    find: '      if (this.state.auto || overNothing || this._blankOverHouse()) this._composeDefaultSet();\n',
+    with: '      if (this.state.auto || overNothing) this._composeDefaultSet();\n',
     test: 'a blank layout over a built house is dealt on entry, with no press and no dialog' },
   { file: 'LAYOUT.html',
     name: 'a sheet with a hand on it is dealt over on every visit',

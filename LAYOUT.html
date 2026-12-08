@@ -1872,7 +1872,16 @@ class Component extends PageLogic {
     }
     const format = window.DraftDrawingFormat;
     if (saved && !format.checkEnvelope(saved).ok) saved = null;
-    this._saved = saved;
+    // A SUITE OR HOLOGRAM DRAWN ON A SHELF, BY ITSELF (jb, 8 Dec 2026: "can
+    // we put the floor plan into the construction plan too ... for the
+    // suite / holograms"): its walls are all on a BONEYARD shelf, so no
+    // floor had any and every sheet came up blank. The sheets read it
+    // standing on its lowest floor as well (drawing-format.js shelfOnFloor,
+    // as ROUGH 3D and the REAL ESTATE PLAN do), the shelf keeping its own
+    // copy for a viewport placed on it. `_savedRaw`, like the file in the
+    // store, keeps it only on the shelf.
+    this._savedRaw = saved;
+    this._saved = this._seenAsPlan(saved);
     this._drawingChecked = true;
     this._fillProjectInfo();
     this._drawingGen = (this._drawingGen || 0) + 1;
@@ -1915,6 +1924,7 @@ class Component extends PageLogic {
       nextViewportId: layout ? layout.nextViewportId : 1,
       activeLevelId: this._defaultLevelId(),
       auto: layout?.auto === true,
+      suiteStood: layout?.suiteStood === true,
       activeSheet: 1,
     };
     if (layout?.paperKey) patch.paperKey = layout.paperKey;
@@ -1944,7 +1954,16 @@ class Component extends PageLogic {
       // has no hand to lose, so that is the one shape dealt without a press.
       // Anything on the sheets -- a dealt set, a viewport placed by hand --
       // loads exactly as saved.
-      if (this.state.auto || this._blankOverHouse()) this._composeDefaultSet();
+      // A SET DEALT OVER A SUITE STILL ON ITS SHELF was laid over nothing
+      // (its windows sized to an empty house), so it is dealt again, once,
+      // now that the suite stands on its floor -- unless a window was put on
+      // the shelf itself, which is a hand's work. suiteStood keeps a set
+      // arranged after that from being dealt over again.
+      const stood = this._saved !== this._savedRaw;
+      const overNothing = stood && !this.state.suiteStood && this.state.viewports.length > 0
+        && !this.state.viewports.some(viewport => Number(viewport.levelId) < 0);
+      if (stood) this.state.suiteStood = true;
+      if (this.state.auto || overNothing || this._blankOverHouse()) this._composeDefaultSet();
       // A SET LAID OUT BEFORE THE LOCK, or one whose house has changed since,
       // comes in lined up: each locked plan's drawing slides inside its
       // window onto the group's spot. Saved with the next change.
@@ -2055,6 +2074,12 @@ class Component extends PageLogic {
   // "Blank" the way a drafter sees it -- no viewport on any sheet -- with a
   // house behind it: walls on some level. A drawing with no walls deals
   // nothing on entry; its sheets would all be named and empty.
+  // The drawing as the sheets paint it: a shelf-only suite stood on its floor.
+  _seenAsPlan(saved) {
+    const format = window.DraftDrawingFormat;
+    return (saved && format.shelfOnFloor && format.shelfOnFloor(saved, { keep: true })) || saved;
+  }
+
   _blankOverHouse() {
     return this.state.viewports.length === 0 && this._levelsWithWalls().length > 0;
   }
@@ -2921,6 +2946,7 @@ class Component extends PageLogic {
       northArrow: this.state.northArrow,
       ...(this.state.north ? { north: this.state.north } : {}),
       auto: this.state.auto,
+      ...(this.state.suiteStood ? { suiteStood: true } : {}),
       viewports: this.state.viewports,
       sheets: this.state.sheets,
       nextViewportId: this.state.nextViewportId,
@@ -3400,7 +3426,7 @@ class Component extends PageLogic {
     }
     // Nothing readable in the bucket: fall back to the copy this page loaded,
     // and if there is not one either there is no drawing to put a sheet on.
-    if (!base || typeof base !== 'object') base = this._saved;
+    if (!base || typeof base !== 'object') base = this._savedRaw;
     if (!base) return;
     const merged = { ...base, layout: this._layoutKey() };
     // PROJECT INFO TYPED ON THIS PAGE (the PROJECT INFO tab) goes into the
@@ -3416,7 +3442,8 @@ class Component extends PageLogic {
       if (!error?.stale || triesLeft <= 0) throw error;
       return this._writeLayoutToStore(triesLeft - 1);
     }
-    this._saved = merged;
+    this._savedRaw = merged;
+    this._saved = this._seenAsPlan(merged);
     this._projectInfoToWrite = null;
     this._fillProjectInfo();
   }
