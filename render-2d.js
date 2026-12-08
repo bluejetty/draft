@@ -5706,7 +5706,7 @@ if (!window.DraftRender2D) {
   // The door styles this painter draws; anything else is drawn as a single.
   // Not exported -- coverage() in the render harness treats every export as
   // a painter. proto/door-style-harness.js holds it to drawing-format.js's.
-  const DOOR_STYLES_DRAWN = Object.freeze(['single', 'french', 'pocket', 'barn', 'slide', 'bypass', 'garden', 'sidelight']);
+  const DOOR_STYLES_DRAWN = Object.freeze(['single', 'french', 'pocket', 'barn', 'slide', 'bypass', 'garden', 'sidelight', 'opening']);
   // A GARDEN's door leaf, out of its whole width: the stored window share
   // when it leaves the leaf room, half otherwise -- drawing-format.js's rule.
   const gardenDoorFt = (opening, total) => {
@@ -5928,7 +5928,16 @@ if (!window.DraftRender2D) {
       };
       // A jamb frame block, `along` deep into the opening from s = sAt.
       const frame = (sAt, along) => box(sAt, sAt + along, -(h + 0.5 * IN), h + 0.5 * IN);
-      if (style === 'french') {
+      if (style === 'opening') {
+        // AN OPENING (jb, 8 Dec 2026): no leaf and no swing, only the hole
+        // and its header over it -- dashed across both wall faces, as a
+        // cased opening is drafted. Square or rounded, the plan is the same.
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]);
+        line(P(0, -h), P(W, -h));
+        line(P(0, h), P(W, h));
+        ctx.setLineDash([]);
+      } else if (style === 'french') {
         // Two leaves, each hung at its own jamb, meeting in the middle.
         swing(0, W / 2, 1);
         swing(W, W / 2, -1);

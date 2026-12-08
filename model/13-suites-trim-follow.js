@@ -4454,7 +4454,7 @@
     // `offset` and `wallId` are the two that must NEVER travel -- they are
     // where it is.
     fenestration: ['type', 'layer', 'width', 'sillHeight', 'headHeight', 'garage', 'casement',
-      'doorType', 'doorStyle', 'gardenWindowWidth', 'sidelightWidth', 'sidelightSides', 'hingeFlip', 'swingFlip', 'showHeight', 'openAngle', 'fromFloor'],
+      'doorType', 'doorStyle', 'gardenWindowWidth', 'sidelightWidth', 'sidelightSides', 'hingeFlip', 'swingFlip', 'showHeight', 'openAngle', 'fromFloor', 'archHead'],
     // NOT `structure`. Whether a floor is framed or a slab is read from the
     // layer set it lives on (layer-views.js's floorHomeView), so copying it
     // would make a floor's own two answers disagree -- and `points` is its
@@ -4661,6 +4661,7 @@
         doorHingeFlip = props.hingeFlip === true;
         doorSwingFlip = props.swingFlip === true;
         gardenWindowFt = props.doorStyle === 'garden' ? (num(props.gardenWindowWidth) ?? null) : null;
+        if (props.doorStyle === 'opening') openingArchPick = props.archHead === 'round' ? 'round' : 'square';
       }
       if (openingPanelUp) showOpeningProps();
       return;

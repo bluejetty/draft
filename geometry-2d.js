@@ -4898,6 +4898,11 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     { id: 'int-barn', type: 'int', style: 'barn', label: 'INT – BARN', sizes: inches([30, 36, 42]), defaultFt: 36 / 12 },
     { id: 'int-bypass', type: 'int', style: 'bypass', label: 'INT – BYPASS', sizes: inches([48, 60, 72]), defaultFt: 48 / 12 },
     { id: 'int-french', type: 'int', style: 'french', label: 'INT – FRENCH', sizes: inches([48, 60]), defaultFt: 48 / 12 },
+    // AN OPENING WITH NO DOOR IN IT (jb, 8 Dec 2026: "i need a DOOR that is
+    // just an OPENING (no door) thats size can be adjusted", "SQUARE arch,
+    // rounded arch"). A cased opening: no leaf, no swing, no threshold; its
+    // head SQUARE or ROUNDED (`archHead`, openingArchProfileFt below).
+    { id: 'int-opening', type: 'int', style: 'opening', label: 'INT – OPENING', sizes: inches([30, 36, 48, 60, 72]), defaultFt: 36 / 12 },
     { id: 'garage-overhead', type: 'garage', style: 'overhead', label: 'GARAGE – OVERHEAD',
       sizes: Object.freeze([[8, 7], [8, 8], [9, 7], [9, 8], [16, 7], [16, 8]].map(([w, h]) => Object.freeze({ widthFt: w, heightFt: h }))),
       defaultFt: 8, defaultHeightFt: 8 },
@@ -4913,6 +4918,45 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     const same = e => e.style === style && (e.leaf || 'panel') === leaf;
     return DOOR_CATALOG.find(e => same(e) && e.type === opening.doorType)
       || DOOR_CATALOG.find(same) || DOOR_CATALOG.find(e => e.style === style) || DOOR_CATALOG[0];
+  };
+  // ── AN OPENING'S HEAD: SQUARE OR ROUNDED ───────────────────────────────
+  //
+  // jb, 8 Dec 2026: "can we offer SQUARE arch, rounded arch". Stored on an
+  // OPENING as `archHead: 'round'`; absent is SQUARE. A ROUNDED head is a
+  // half round (a 36" opening's top 18" is the arch) when that leaves the
+  // straight jambs at least two thirds of the height; a wider opening gets a
+  // flatter segment of a circle, its rise held to a third of the height, so
+  // a 6'-0" opening is not all arch. The set HEIGHT is always the crown.
+  const OPENING_ARCH_HEADS = Object.freeze(['square', 'round']);
+  const openingArchOf = opening => (opening && opening.type === 'door' && opening.garage !== true
+    && opening.doorStyle === 'opening' && opening.archHead === 'round' ? 'round' : 'square');
+  // The arch's rise (crown above the spring line), feet; 0 for a square head.
+  const openingArchRiseFt = (widthFt, heightFt, arch = 'round') => {
+    const w = Number(widthFt) || 0, h = Number(heightFt) || 0;
+    if (arch !== 'round' || !(w > 0) || !(h > 0)) return 0;
+    return Math.max(0, Math.min(w / 2, h / 3));
+  };
+  // How far the head comes down below the crown at `x` feet from the
+  // opening's centre (0 at the crown, the rise at either jamb).
+  const openingArchDropFt = (widthFt, heightFt, x, arch = 'round') => {
+    const r = openingArchRiseFt(widthFt, heightFt, arch);
+    if (!(r > 0)) return 0;
+    const half = (Number(widthFt) || 0) / 2;
+    const ax = Math.min(half, Math.abs(Number(x) || 0));
+    const R = (half * half + r * r) / (2 * r);       // the circle through both springs and the crown
+    return Math.max(0, Math.min(r, R - Math.sqrt(Math.max(0, R * R - ax * ax))));
+  };
+  // The head's outline from jamb to jamb, `steps` pieces: [{ x, y }] with x
+  // from 0 (one jamb) to widthFt, y up from the opening's foot. A square
+  // head is its two corners.
+  const openingArchProfileFt = (widthFt, heightFt, arch = 'round', steps = 24) => {
+    const w = Number(widthFt) || 0, h = Number(heightFt) || 0;
+    if (!(openingArchRiseFt(w, h, arch) > 0)) return [{ x: 0, y: h }, { x: w, y: h }];
+    const n = Math.max(2, Math.round(steps));
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const x = w * i / n;
+      return { x, y: h - openingArchDropFt(w, h, x - w / 2, arch) };
+    });
   };
   // ── A DOOR LEAF'S DESIGN, AS DATA ──────────────────────────────────────
   //
@@ -6139,6 +6183,11 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     casementSizeFt,
     CASEMENT_PANES,
     DOOR_CATALOG,
+    OPENING_ARCH_HEADS,
+    openingArchOf,
+    openingArchRiseFt,
+    openingArchDropFt,
+    openingArchProfileFt,
     doorCatalogEntry,
     gardenSplitFt,
     sidelightPanelsFt,

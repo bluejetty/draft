@@ -3407,10 +3407,10 @@ const MUTATIONS = [
     s => s.replace("        const buck = f.type === 'door' && face.garage",
       "        const buck = false && f.type === 'door' && face.garage")],
   ['an exterior door stands flush on the floor, with no threshold under it',
-    s => s.replace('          : stands + (f.garage ? 0 : DOOR_THRESHOLD_IN / 12);',
+    s => s.replace('          : stands + (f.garage || isDoorOpening(f) ? 0 : DOOR_THRESHOLD_IN / 12);',
       '          : stands;')],
   ['the overhead door is given a threshold it does not have',
-    s => s.replace('          : stands + (f.garage ? 0 : DOOR_THRESHOLD_IN / 12);',
+    s => s.replace('          : stands + (f.garage || isDoorOpening(f) ? 0 : DOOR_THRESHOLD_IN / 12);',
       '          : stands + DOOR_THRESHOLD_IN / 12;')],
   ['a wall hides the beam from below its own footing',
     s => s.replace('          && bottomOf(o) <= mine + SAME_POINT_FT && o.topE > mine + SAME_POINT_FT);',
@@ -3452,10 +3452,10 @@ const MUTATIONS = [
     s => s.replace("    const stands = opening.type === 'door' && crossing.garage && fdn",
       "    const stands = false && opening.type === 'door' && crossing.garage && fdn")],
   ['a man door in section loses its threshold',
-    s => s.replace('        + (opening.garage ? 0 : DOOR_THRESHOLD_IN / 12)',
+    s => s.replace('        + (opening.garage || isDoorOpening(opening) ? 0 : DOOR_THRESHOLD_IN / 12)',
       '        + 0')],
   ['the overhead door in section is given a threshold too',
-    s => s.replace('        + (opening.garage ? 0 : DOOR_THRESHOLD_IN / 12)',
+    s => s.replace('        + (opening.garage || isDoorOpening(opening) ? 0 : DOOR_THRESHOLD_IN / 12)',
       '        + DOOR_THRESHOLD_IN / 12')],
   // THE DATUM ITSELF, twice. An unsigned depth mirrors a point OUTSIDE the door
   // into one inside it, so the fall climbs back out through the opening; a
@@ -3583,14 +3583,14 @@ const MUTATIONS = [
             const x0 = X(r.lo), x1 = X(r.hi);`)],
   // ── AND THE BARE STRIP UNDER AN EXTERIOR DOOR ───────────────────────
   ['an exterior door is clad straight past its threshold, with no bare strip',
-    src => src.replace("        if (opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage) {",
+    src => src.replace("        if (opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage && !isDoorOpening(f)) {",
       "        if (false && opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage) {")],
   // AND THE STRIP NOW STOPS AT THE CLADDING'S FOOT (jb, 1 Dec 2026), which
   // on a garage wall is above the slab its doors stand on -- so the garage
   // gate alone no longer shows. The mutant lifts both: the strip on a garage
   // door, hung down over its slab.
   ['a GARAGE door gets the strip too, on a slab with no deck coming to it',
-    src => src.replace("        if (opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage) {",
+    src => src.replace("        if (opts && opts.finishes && f.type === 'door' && !face.garage && !f.garage && !isDoorOpening(f)) {",
       "        if (opts && opts.finishes && f.type === 'door') {")
       .replace('          const stop = Math.max(bare, clad);', '          const stop = bare;')
       .replace('            if (bare >= clad) {', '            if (true) {')],

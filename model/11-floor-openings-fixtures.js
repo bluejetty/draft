@@ -501,6 +501,8 @@
   // Nov: "i think the DOOR SIDELIGHT only have one sidelight (not 2)" -- BOTH
   // SIDES was only offered once the door was down and picked).
   let sidelightSidesPick = 'latch';
+  // An OPENING's head, picked before it is placed (jb, 8 Dec 2026).
+  let openingArchPick = 'square';
   let sidelightLightFt = null;
   let openingPanelUp = false;
   let wallPanelUp = false;
@@ -759,6 +761,7 @@
         ...(dusting.doorStyle === 'garden' ? { gardenWindowWidth: dusting.gardenWindowWidth ?? null } : {}),
         ...(dusting.doorStyle === 'sidelight' ? { sidelightWidth: dusting.sidelightWidth ?? null,
           sidelightSides: dusting.sidelightSides || 'latch' } : {}),
+        ...(dusting.doorStyle === 'opening' && dusting.archHead === 'round' ? { archHead: 'round' } : {}),
         hingeFlip: dusting.hingeFlip === true,
         swingFlip: dusting.swingFlip === true,
       };
@@ -776,6 +779,7 @@
           sidelightWidth: sidelightLightFt, sidelightSides: sidelightSidesPick });
         return { sidelightWidth: p.lightFt, sidelightSides: p.sides };
       })() : {}),
+      ...(entry.style === 'opening' && openingArchPick === 'round' ? { archHead: 'round' } : {}),
       hingeFlip: doorHingeFlip,
       swingFlip: doorSwingFlip,
     };
@@ -970,7 +974,13 @@
           return null;
         }));
       }
-      if (entry.type !== 'garage') {
+      if (entry.style === 'opening') {
+        box.append(propRow('ARCH', [['square', 'SQUARE'], ['round', 'ROUNDED']], openingArchPick, id => {
+          openingArchPick = id === 'round' ? 'round' : 'square';
+          showOpeningProps();
+        }));
+      }
+      if (entry.type !== 'garage' && entry.style !== 'opening') {
         box.append(doorHandRow(doorHingeFlip, doorSwingFlip, which => {
           if (which === 'hinge') doorHingeFlip = !doorHingeFlip;
           else doorSwingFlip = !doorSwingFlip;

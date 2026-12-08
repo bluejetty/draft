@@ -1629,6 +1629,8 @@
         const kind = opening => (next.type === 'garage'
           ? { garage: true, doorType: 'garage', doorStyle: 'overhead' }
           : { garage: false, doorType: next.type, doorStyle: next.style, doorLeaf: next.leaf || null,
+            // An OPENING keeps its head; any other door has none.
+            archHead: next.style === 'opening' && opening.archHead === 'round' ? 'round' : undefined,
             // A door that comes in its own colours (the SLATE HALF GLASS) wears
             // them; picked away to one that does not, an untouched copy goes.
             ...lookFor(opening, next),
@@ -1684,7 +1686,16 @@
           return resizeOpenings(p.doorFt + count(p.sides) * feet, () => ({ sidelightWidth: feet, sidelightSides: p.sides }));
         }, refreshOpeningProps, { inches: true }));
       }
-      if (openings.every(o => o.garage !== true)) {
+      // AN OPENING'S HEAD (jb, 8 Dec 2026: "SQUARE arch, rounded arch").
+      // ROUNDED is a half round, flatter on a wide opening (geometry-2d
+      // openingArchRiseFt); the HEIGHT is its crown either way.
+      if (openings.every(o => o.garage !== true && o.doorStyle === 'opening')) {
+        box.append(propRow('ARCH', [['square', 'SQUARE'], ['round', 'ROUNDED']],
+          agreedOn(openings, o => (o.archHead === 'round' ? 'round' : 'square')),
+          id => applyToOpenings(openings, () => ({ archHead: id === 'round' ? 'round' : undefined }))));
+      }
+      // An OPENING has no leaf to hinge or swing.
+      if (openings.every(o => o.garage !== true) && !openings.every(o => o.doorStyle === 'opening')) {
         box.append(doorHandRow(
           openings.every(o => o.hingeFlip === true),
           openings.every(o => o.swingFlip === true),
