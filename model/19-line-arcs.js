@@ -44,6 +44,7 @@
 // file is guarded with typeof, as 18's are. Same scope, same indent.
 
   // ── the state ───────────────────────────────────────────────────────────
+  var lineArcKeyMark = null;  // set by the LINE / SHAPE keys' pop-up (end of file)
   var lineArcState = {
     mode: 'straight',       // 'straight' | 'arc' | 'arc3' | 'circle'
     end: null,              // 3-POINT: the end pressed, waiting for the through point
@@ -216,6 +217,7 @@
     lineArcState.through = null;
     lineArcState.centre = null;
     lineArcState.closing = false;
+    if (typeof lineArcKeyMark === 'function') lineArcKeyMark();
     if (loopArcToolUp()) {
       const n = loopArcCorners().length;
       const hint = { straight: 'plain corners.',
@@ -749,3 +751,110 @@
     if (e.target === canvas) { e.stopPropagation(); e.preventDefault(); }
   }, true);
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && !lineMenu.hidden) { closeLineMenu(); e.stopPropagation(); } }, true);
+
+  // ── THE LINE AND SHAPE KEYS' POP-UP (jb, 8 Dec 2026: "ok can we have a
+  // 'scoll over buttons with circle in it also") ────────────────────────
+  // Hovering the LINE or SHAPE key shows STRAIGHT / ARC / 3-POINT ARC /
+  // CIRCLE beside the keypad, the WALL key's pop-up again (model/27). A
+  // choice arms that key's tool in that mode -- the right-click menu's four,
+  // one hover and one press away. A plain press on the key is the tool as it
+  // always was, in STRAIGHT. On a tablet a press on the key opens it too.
+  const ARC_POP_KEYS = '[data-tool-key="line"], [data-tool-key="shape"]';
+  const ARC_POP_ICONS = {
+    straight: '<path d="M4 19L20 5"></path><circle cx="4" cy="19" r="1.4"></circle><circle cx="20" cy="5" r="1.4"></circle>',
+    arc: '<path d="M4 19A15 15 0 0 1 19 4"></path><circle cx="4" cy="19" r="1.4"></circle><circle cx="19" cy="4" r="1.4"></circle>',
+    arc3: '<path d="M3 18A10 10 0 0 1 21 18"></path><circle cx="3" cy="18" r="1.4"></circle><circle cx="12" cy="8" r="1.4"></circle><circle cx="21" cy="18" r="1.4"></circle>',
+    circle: '<circle cx="12" cy="12" r="8.5"></circle><path d="M12 12h8.5" stroke-width="1" stroke-dasharray="1.6 1.4"></path><circle cx="12" cy="12" r="1.2"></circle>',
+  };
+  const arcPop = document.createElement('div');
+  arcPop.id = 'arc-pop';
+  arcPop.dataset.arcPop = '';
+  arcPop.setAttribute('role', 'menu');
+  arcPop.setAttribute('aria-label', 'Straight, arc, 3-point arc or circle');
+  arcPop.hidden = true;
+  LINE_ARC_MODES.forEach(m => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('role', 'menuitem');
+    btn.dataset.arcPopChoice = m.id;
+    btn.title = `${m.label} — ${m.title}`;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" '
+      + `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ARC_POP_ICONS[m.id]}</svg>`;
+    const name = document.createElement('span');
+    name.textContent = m.label;
+    btn.append(name);
+    arcPop.append(btn);
+  });
+  document.body.append(arcPop);
+  let arcPopKey = null;
+  let arcPopTimer = null;
+  const markArcChoice = () => {
+    const tool = arcPopKey?.dataset.toolKey;
+    arcPop.querySelectorAll('[data-arc-pop-choice]').forEach(btn => {
+      btn.classList.toggle('lit', !!tool && activeTool === tool && lineArcModeIs(btn.dataset.arcPopChoice));
+    });
+    // The key says when it is up bending: an ARC or CIRCLE is on.
+    document.querySelectorAll(ARC_POP_KEYS).forEach(key => {
+      if (activeTool === key.dataset.toolKey && !lineArcModeIs('straight')) key.dataset.arcChoice = lineArcState.mode;
+      else delete key.dataset.arcChoice;
+    });
+  };
+  lineArcKeyMark = () => setTimeout(markArcChoice, 0);
+  toolListeners.push(() => lineArcKeyMark());
+  const closeArcPop = () => { clearTimeout(arcPopTimer); if (!arcPop.hidden) arcPop.hidden = true; };
+  const openArcPop = key => {
+    clearTimeout(arcPopTimer);
+    if (!key || key.disabled || !drawing) return;
+    arcPopKey = key;
+    markArcChoice();
+    arcPop.hidden = false;
+    const r = key.getBoundingClientRect();
+    // RIGHT AT THE KEY'S EDGE, over the keys beside it while it is up: a
+    // pop-up out past the keypad would be reached across SHAPE, whose own
+    // hover would take it over on the way.
+    const w = arcPop.offsetWidth, hh = arcPop.offsetHeight;
+    const right = r.right + 4 + w <= window.innerWidth - 4;
+    arcPop.style.left = `${Math.max(4, right ? r.right + 4 : r.left - w - 4)}px`;
+    arcPop.style.top = `${Math.max(4, Math.min(r.top + r.height / 2 - hh / 2, window.innerHeight - hh - 4))}px`;
+  };
+  const leaveArcPop = () => { clearTimeout(arcPopTimer); arcPopTimer = setTimeout(closeArcPop, 250); };
+  // A CHOICE ARMS THE KEY'S TOOL -- never toggles it down.
+  const pickArcChoice = mode => {
+    const tool = arcPopKey?.dataset.toolKey;
+    closeArcPop();
+    if (!tool) return;
+    if (activeTool !== tool) setTool(tool);
+    if (activeTool !== tool) return;
+    setLineArcMode(mode);
+    markArcChoice();
+  };
+  arcPop.querySelectorAll('[data-arc-pop-choice]').forEach(btn => {
+    btn.addEventListener('click', () => pickArcChoice(btn.dataset.arcPopChoice));
+  });
+  arcPop.addEventListener('pointerenter', () => clearTimeout(arcPopTimer));
+  arcPop.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') leaveArcPop(); });
+  const overArcKey = e => (e.target instanceof Element && e.target.closest(ARC_POP_KEYS)) || null;
+  document.addEventListener('pointerover', e => {
+    const key = overArcKey(e);
+    if (e.pointerType === 'touch' || !key) return;
+    if (e.relatedTarget instanceof Element && overArcKey({ target: e.relatedTarget }) === key && !arcPop.hidden) return;
+    openArcPop(key);
+  });
+  document.addEventListener('pointerout', e => {
+    if (e.pointerType === 'touch' || !overArcKey(e)) return;
+    if (e.relatedTarget instanceof Element
+      && (overArcKey({ target: e.relatedTarget }) === overArcKey(e) || arcPop.contains(e.relatedTarget))) return;
+    leaveArcPop();
+  });
+  // A PRESS ON THE KEY IS THE PLAIN TOOL, as it always was; a tablet's
+  // press opens the pop-up as well, there being no hover.
+  document.addEventListener('pointerup', e => {
+    const key = overArcKey(e);
+    if (!key) return;
+    if (e.pointerType === 'touch') setTimeout(() => openArcPop(key), 0); else closeArcPop();
+  });
+  window.addEventListener('pointerdown', e => {
+    if (arcPop.hidden || arcPop.contains(e.target) || overArcKey(e)) return;
+    closeArcPop();
+  }, true);
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && !arcPop.hidden) { closeArcPop(); e.stopPropagation(); } }, true);
