@@ -917,6 +917,35 @@
     });
     return missed;
   };
+  // THE FLOOR BEAMS AS THE TEXT HAS THEM (jb, 7 Dec 2026: the beam "across
+  // the whole house" and the short ones by the stairs), in place of what the
+  // build framed the 2nd floor with. A MAIN FL beam is filed where the
+  // build's own rows over the main floor are (model/12 placeAutoBeam with
+  // the main floor: its 'floor' view, drawn ABOVE on the main floor plan
+  // with the posts under it): those rows and their posts go, and so does the
+  // 2nd floor stair's side framing (model/12 stairFrameFiling files it on
+  // the 2nd floor's own 'floor' view), the text's beams being that floor's
+  // framing. Each text beam is laid from its wall the way it runs, its posts
+  // under it.
+  const placeBeams = (house, legs) => {
+    if (!Array.isArray(house.floorBeams) || !house.floorBeams.length) return;
+    const over = item => Number(item.levelId) === MAIN_FL && item.view === 'floor';
+    const stairSide = item => Number(item.levelId) === UPPER_FL && item.view === 'floor';
+    drawing.beams = (drawing.beams || []).filter(b => !over(b) && !(stairSide(b) && b.stairId != null));
+    drawing.columns = (drawing.columns || []).filter(c => !over(c) && !stairSide(c));
+    const main = legs.map(l => ({ from: l.from, to: l.to }));
+    house.floorBeams.forEach(b => {
+      const { start, end, d } = HT().beamEnds(main, b);
+      drawing.beams.push({ id: newStructureId(drawing.beams), start: { x: start.x, y: 0, z: start.z }, end: { x: end.x, y: 0, z: end.z },
+        levelId: MAIN_FL, view: 'floor', mode: b.mode === 'dropped' ? 'dropped' : 'flush', auto: false });
+      (b.posts || []).forEach(t => {
+        const point = { x: start.x + d.x * t, y: 0, z: start.z + d.z * t };
+        // ONE POST WHERE TWO BEAMS MEET, not one each.
+        if (drawing.columns.some(c => over(c) && Math.hypot(c.point.x - point.x, c.point.z - point.z) < 0.05)) return;
+        drawing.columns.push({ id: newStructureId(drawing.columns), point, levelId: MAIN_FL, view: 'floor', footing: 'pad36', auto: false });
+      });
+    });
+  };
   const raise = parsed => {
     const house = parsed.house;
     // THE TYPE ON THE FILE IS THE ORDER (model/04 restorePickFromFile), so
@@ -983,6 +1012,7 @@
     const fixMiss = placeFixtures(house, legs, inside.placed, gLegs);
     const deckMiss = placeDecks(parsed);
     const stairMiss = placeStairs(house, legs);
+    placeBeams(house, legs);
     relayAutoDims(house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL]);
     markDirty();
     paint();

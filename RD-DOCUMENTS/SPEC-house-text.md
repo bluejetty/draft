@@ -37,6 +37,7 @@ stay.
 | 9 | `FIXTURES` | kitchen, bath and laundry pieces, each on a named wall |
 | 10 | `DECKS` | decks off a house wall, their stairs and railings |
 | 11 | `STAIRS` | the house's stairs, each down from its floor, placed by its top |
+| 12 | `FLOOR BEAMS` | the beams over the main floor that hold up the 2nd floor, with their posts |
 
 The same style holds everywhere:
 
@@ -353,6 +354,37 @@ without one keeps the autobuilder's stairs.
 Not written yet: a stair's own landing sizes, each flight's own width, and
 a stair from a split-level entry landing.
 
+## FLOOR BEAMS
+
+The beams on the main floor plan that hold up the 2nd floor, with the posts
+under them, as a plan sheet shows them (jb, 7 Dec 2026). Each beam starts
+off an outside wall the way a stair's top does: `WALL n AT d` along from the
+wall's start corner to the beam's middle line, and `IN e` in from the wall's
+outside face (left out, it is 0: the beam starts at the outside face, as a
+wall-to-wall beam does). Then comes the way it runs (`N S E W`) and its
+length. Beams are named `BM1`, `BM2` ...
+
+```
+FLOOR BEAMS
+MAIN FL  BM1  WALL 2  AT 14'-0"  S 12'-0"  DROPPED  POST AT 12'-0"
+MAIN FL  BM2  WALL 2  AT 14'-0"  IN 12'-0"  S 16'-0"  POST AT 6'-0"
+MAIN FL  BM3  WALL 6  AT 20'-0"  N 9'-0"  POST AT 9'-0"
+```
+
+| Word | What it sets |
+|---|---|
+| `FLUSH` / `DROPPED` | in the joists, or hung under them (FLUSH unless it says) |
+| `POST AT d` | a post under the beam, `d` along from its start; one line per post, and two beams meeting share one |
+
+A text with a FLOOR BEAMS section builds its beams in place of the
+autobuilder's rows over the main floor and the 2nd floor stair's side
+framing. The beams under the main floor (the basement beam) still come from
+the `BEAMS N-S` / `E-W` top line. On the plan they are drawn dash-dot as
+beams ABOVE, with their posts.
+
+Not written yet: beams under the main floor, beams that do not run square
+to the plan, and beam sizes.
+
 ## Mistakes
 
 The whole text is checked before anything is built. If there is any mistake,
@@ -365,7 +397,7 @@ number. The walls a mistake names light red on the plan.
 2. FIXTURES: kitchen cabinets, island, bath and laundry pieces (built).
 3. DECKS outside, with railings and stairs (built).
 4. A 2nd floor with its own outline (cantilevers, over the garage) (built).
-5. STAIRS (built), then room tags.
+5. STAIRS (built), FLOOR BEAMS (built), then room tags.
 6. Later: the bilevels, with a TYPE-specific layout (entry, landing).
 
 HOUSE TO TEXT lists at the foot of its text what it could not write yet.

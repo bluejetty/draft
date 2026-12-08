@@ -8134,10 +8134,29 @@ if (!window.DraftCutView) {
       //
       // which says the file's own note above -- "it is where an elevation's
       // ~28 ms goes" -- was measuring this call as much as the sampling.
+      // EVERY EAVE RAISED, THE BOARD'S FOOT GOES UP WITH THEM (jb, 7 Dec
+      // 2026, E2 of a dining shed over walls 2 ft taller: "the fascia looks
+      // extended down"). The outline drops a board's depth at a roof's end,
+      // but it dropped to the foot of the board hung at the plate -- 2 ft of
+      // fascia hanging down past a raised eave. Where every eave of the roof
+      // stands raised, the lowest of those lifts is where its board hangs.
+      // A roof with any plain eave is drawn exactly as it was.
+      const eaveLiftFloor = roof => {
+        const n = (roof.points || []).length;
+        let low = null;
+        for (let i = 0; i < n; i += 1) {
+          const kind = edgeKindOf(roof, i);
+          if (kind === 'gable' || kind === 'sloped' || kind === 'joint' || kind === 'flush') continue;
+          const lift = heelLiftAt(roof, i);
+          low = low == null ? lift : Math.min(low, lift);
+        }
+        return low || 0;
+      };
       const bearingByRoof = new Map();
       facesByRoof.forEach((roofFaces, roof) => bearingByRoof.set(roof, {
         base: roofBaseElev(roof, stack, env),
         eave: roofEaveElev(roof, stack, env),
+        lifted: eaveLiftFloor(roof),
       }));
       // THE ROOF SILHOUETTE'S RESOLUTION, and the painter's whole cost. This
       // walks the cut, and at each spot walks the viewing depth, bisecting for
@@ -8164,13 +8183,13 @@ if (!window.DraftCutView) {
           facesByRoof.forEach((faces, roof) => {
             const rise = sectionRoofHeightAt({ x: px, z: pz }, roof, faces);
             if (rise == null) return;
-            const { eave } = bearingByRoof.get(roof);
+            const { eave, lifted } = bearingByRoof.get(roof);
             const elev = eave + rise;
             // The board hangs from the eave down by this roof's own depth
             // (jb, 15 Nov 2026: a deeper fascia grows DOWN), so its foot
             // can sit under the bearing plate.
             const board = roofFasciaFt(roof);
-            if (tallest === null || elev > tallest.elev) tallest = { elev, base: eave - board, fascia: board };
+            if (tallest === null || elev > tallest.elev) tallest = { elev, base: eave + lifted - board, fascia: board };
           });
           return tallest;
         };
@@ -9640,6 +9659,14 @@ if (!window.DraftCutView) {
       const shared = Math.min(Math.max(a, b), Math.max(0, own))
         - Math.max(Math.min(a, b), Math.min(0, own));
       if (shared <= STOREY_ABOVE_EPS) return false;
+      // NOT PAST THE END OF THE WALL ABOVE (jb, 7 Dec 2026, E2 of a dining
+      // bump-out whose shed runs off the 2nd floor: "the wall looks funny at
+      // the connection"). A station within a foot of the upper wall's END,
+      // out past it under the low roof, kept its plate while the next one
+      // climbed to the roof, and the top ran a slant across the wall there.
+      // The wall above carries only what it stands over.
+      const pa = along(pt);
+      if (pa < Math.min(a, b) - STOREY_ABOVE_EPS || pa > Math.max(a, b) + STOREY_ABOVE_EPS) return false;
       return distToSegment(pt, other.wall.start, other.wall.end) <= CARRIED_REACH_FT;
     });
     // Only a wall running ALONG the gable climbs; a perpendicular wall
@@ -10149,8 +10176,11 @@ if (!window.DraftCutView) {
         // so no step was looked for and the top ran a slanted chord across
         // the gap -- a short tick showing between the big rake's foot and
         // the small gable's board. Same halving, keyed on which roof clips.
-        if (prev && (prev.clipped !== here.clipped || prev.by !== here.by)) {
-          const side = probe => probe.clipped === prev.clipped && probe.by === prev.by;
+        // AND WHERE A WALL ABOVE STOPS CARRYING IT (jb, 7 Dec 2026): out
+        // past the 2nd floor's corner the wall climbs under a low roof, and
+        // the climb starts plumb at the corner, not a sample further on.
+        if (prev && (prev.clipped !== here.clipped || prev.by !== here.by || !!prev.carried !== !!here.carried)) {
+          const side = probe => probe.clipped === prev.clipped && probe.by === prev.by && !!probe.carried === !!prev.carried;
           let a = prev.u, b = u;
           for (let k = 0; k < 14; k++) {
             const m = (a + b) / 2;
@@ -10169,7 +10199,7 @@ if (!window.DraftCutView) {
           tops.push(jump ? { u: b, top: sampleTop(b).top, jump: true } : { u: b, top: sampleTop(b).top });
         }
         tops.push({ u, top: here.top });
-        prev = { u, clipped: here.clipped, by: here.by };
+        prev = { u, clipped: here.clipped, by: here.by, carried: here.carried };
       }
       return tops;
     };
@@ -10216,7 +10246,7 @@ if (!window.DraftCutView) {
         const who = { roof: null };
         const top = Math.max(floor, roofClippedTop(at, face.depth, raw, who));
         const clipped = top < raw - SAME_POINT_FT;
-        return { top, clipped, by: clipped ? who.roof : null };
+        return { top, clipped, by: clipped ? who.roof : null, carried: carriesStoreyAbove(at, level.wallTop, wall, wallDir) };
       };
       const tops = steppedTops(loU, hiU, samples, sampleTop);
       return { face, loU, hiU, floor, worldAt, wallDir, tops: peakStations(tops, u => sampleTop(u).top) };
@@ -14531,7 +14561,11 @@ if (!window.DraftCutView) {
           // A corner stands at the lower of the two eaves meeting there: a
           // raised eave beside a plain one comes down to it on the plain
           // one's plane before the corner.
-          const cornerTop = eaveTop + Math.min(heelLiftAt(roof, i - 1), heelLiftAt(roof, i));
+          // Only the EAVES meeting there count (jb, 7 Dec 2026): a raised
+          // eave turning onto a rake has no plain eave to come down to, and
+          // its crease hung a tick at the old plate under it.
+          const eaveLifts = [i - 1, i].filter(k => !['gable', 'sloped', 'joint', 'flush'].includes(edgeKindOf(roof, k))).map(k => heelLiftAt(roof, k));
+          const cornerTop = eaveTop + (eaveLifts.length ? Math.min(...eaveLifts) : 0);
           if (u < uMin - SAME_POINT_FT || u > uMax + SAME_POINT_FT || hidden(pt, cornerTop, u, roof)) return;
           // ── AND NOT WHERE THE EAVE SIMPLY CARRIES ON ────────────────
           //
