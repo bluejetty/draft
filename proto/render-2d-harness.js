@@ -3135,6 +3135,27 @@ suite('drawCounters2D', 'touching base pieces are one counter, nothing on the wa
       .reduce((s, [a, b]) => s + Math.abs(b[0] - a[0]), 0).toFixed(3), '4.000');
 });
 
+// THE COUNTER'S CORNERS a dimension snaps to (jb, 8 Dec 2026: "can you make
+// the corners of the cabinets (and peninsula ... so i can snap a dimension
+// to it"): where the melded outline turns or meets the wall, not the joint.
+const cornerText = list => list.map(c => `${c.x.toFixed(2)},${c.z.toFixed(2)}`).sort().join(' ');
+suite('counterCorners2D', 'the melded counter\'s corners, each with its piece; none at the joint in line', R => {
+  const all = [{ ...piece('a', 2), levelId: 3 }, { ...piece('b', 4), levelId: 3 }];
+  const got = R.counterCorners2D(all, meldEnv(all));
+  expect('the two front corners and the two at the wall', cornerText(got), '1.00,0.25 1.00,2.33 5.00,0.25 5.00,2.33');
+  expect('each is a corner of a piece\'s own top', got.every(c => c.fixture && Number.isInteger(c.index)), true);
+  expect('the left ones are the left piece\'s', got.filter(c => c.x < 2).every(c => c.fixture.id === 'a'), true);
+  expect('a stove has no top to give corners', R.counterCorners2D([{ ...piece('s', 2), kind: 'stove', levelId: 3 }],
+    meldEnv([])).length, 0);
+});
+suite('counterCornersOf2D', 'one piece\'s own top, corner by corner, in ring order', R => {
+  const all = [{ ...piece('a', 2), levelId: 3 }, { ...piece('b', 4), levelId: 3 }];
+  const own = R.counterCornersOf2D(all[0], all, meldEnv(all));
+  expect('four corners, its own span', cornerText(own), '1.00,0.25 1.00,2.33 3.00,0.25 3.00,2.33');
+  expect('a stove standing over part of it cuts its top back', cornerText(R.counterCornersOf2D({ ...piece('c', 4), levelId: 3 },
+    [{ ...piece('st', 3.5), kind: 'stove', levelId: 3 }], meldEnv([]))), '4.50,0.25 4.50,2.33 5.00,0.25 5.00,2.33');
+});
+
 // PONY WALL (jb, 2 Dec 2026): "a more gray line slightly grey and maybe
 // thinner", changing colour where its top passes the floor line.
 suite('drawPonyWall2D', 'a thin grey outline, blue past the floor line', R => {
