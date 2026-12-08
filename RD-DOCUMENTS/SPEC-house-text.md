@@ -29,6 +29,7 @@ stay.
 | 2 | `HEIGHTS` | the PROJECT numbers: walls, joists, foundation, slab, footing |
 | 3 | `ROOF` | pitch, overhangs, raised heel, gables |
 | 4 | `GARAGE OUTLINE` | the garage's walls G1, G2 ..., its wall height and roof |
+| 4a | `GARAGE 2 OUTLINE` | a second garage (a duplex's), its walls H1, H2 ... |
 | 5 | `INSIDE WALLS` | A walls: each starts on an outside wall |
 | 6 | `FREE WALLS` | B walls: each starts off a wall named above |
 | 7 | `DOORS` | EXT / INT / OVERHEAD, size, wall, distance, style (FRENCH, GARDEN ...) |
@@ -160,6 +161,43 @@ EXT        32" X 80"  WALL G1  AT 12'-0"
 
 An OVERHEAD door goes only on a garage wall. With a DOORS or WINDOWS
 section, the autohouse's own garage doors come off and the text's go on.
+
+### Garage gables
+
+`GABLE ON` in a garage section gables the garage roof over the walls it
+names (G walls; H walls in the GARAGE 2 OUTLINE). The garage is then
+roofed on its own, square over its walls, its end against the house
+dying flush into the house roof; every edge not named is a hip. A roof
+edge standing over two garage walls (a stepped front) is a gable when
+either is named.
+
+```
+GABLE ON       G2 G4
+```
+
+On a 2 STOREY, whose garage already has a roof of its own, the gables are
+set on that roof as it stands.
+
+### A second garage
+
+A side-by-side duplex has a garage for each unit. `GARAGE 2 OUTLINE`
+comes after the first and reads the same way: `ON WALL n AT d`, then its
+own walls H1, H2 ... back onto the house, then PITCH, OVERHANG and
+GABLE ON (WALL HEIGHT is the first garage's). Its doors go in DOORS by
+their H wall: `OVERHEAD  108" X 96"  WALL H2  AT 6'-0"`. It needs the
+first GARAGE OUTLINE and GARAGE ATTACHED, may not overlap the first, and
+takes no ROOM OVER, inside walls or fixtures yet. With a second garage,
+each garage and the house are roofed apart (the house roof is the house
+alone, its wings in it), the garages each square, dying into the house.
+
+### A gable on part of a straight side
+
+Two outline walls may run on in one line (`2  N  20'-0"` then
+`3  N  8'-0"`). The plan joins them into one wall, but the roof edge over
+them is cut where they meet, so `GABLE ON 2` gables only wall 2's stretch
+and wall 3's stays an eave (a duplex's side gable running on into its back
+wing's eave). HOUSE TO TEXT writes the two walls back where the roof's
+edge is cut.
 
 ### The room over the garage
 

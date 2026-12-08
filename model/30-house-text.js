@@ -209,7 +209,7 @@
   const placeInside = (house, legs, gLegs = null) => {
     if (!Array.isArray(house.inside)) return { placed: new Map(), missed: [] };
     const levels = house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL];
-    const outside = w => HT().legOfWall(legsOn(legs, w.levelId), w) != null;
+    const outside = w => HT().legOfWall(legsOn(legs, w.levelId), w) != null || carriesLeg(legsOn(legs, w.levelId), w);
     // THE ROOM OVER THE GARAGE KEEPS ITS WALLS -- its end wall across the
     // garage too, which is on no garage wall: every wall on an outline of
     // its own level is an outside wall.
@@ -232,20 +232,24 @@
     }));
     return { placed, missed: missed.map(r => r.line) };
   };
-  const placeOpenings = (house, legs, inside = new Map(), gLegs = null) => {
+  // A WALL RUN ON THROUGH TWO OUTLINE WALLS IN ONE LINE (the app joins
+  // them into one wall) is still an outline wall.
+  const carriesLeg = (list, w) => HT().carriesLeg(list || [], w);
+  const placeOpenings = (house, legs, inside = new Map(), gLegs = null, hLegs = null) => {
     if (house.doors == null && house.windows == null) return [];
     // THE AUTOHOUSE'S OWN COME OFF the outside walls the text speaks for, so
     // the text's are the only ones there -- the garage's walls too, when the
     // text has a garage: its overhead doors are in the text's DOORS.
     const onOutside = new Set((drawing.walls || []).filter(w => (Number(w.levelId) === MAIN_FL || Number(w.levelId) === UPPER_FL)
-      && (HT().legOfWall(legsOn(legs, w.levelId), w) != null || (gLegs && (w.body === 'garage' || HT().legOfWall(gLegs, w) != null))))
+      && (HT().legOfWall(legsOn(legs, w.levelId), w) != null || carriesLeg(legsOn(legs, w.levelId), w) || (gLegs && (w.body === 'garage' || HT().legOfWall(gLegs, w) != null))))
       .map(w => String(w.id)));
     drawing.fenestrations = (drawing.fenestrations || []).filter(f => (!gLegs && f.garage === true) || !onOutside.has(String(f.wallId)));
     const missed = [];
     const put = (o, type) => {
       let leg = legsOn(legs, o.level)[o.wall - 1];
       if (o.gWall) {
-        leg = gLegs && gLegs[o.gWall - 1];
+        const own = o.gNo === 2 ? hLegs : gLegs;
+        leg = own && own[o.gWall - 1];
         if (!leg) { missed.push(o.line); return; }
       }
       if (o.inside) {
@@ -515,10 +519,82 @@
   // is no main floor wall's eave or gable, however near one it runs.
   const diesIntoUpper = (legs, roof, i) => !!legs.up && roofEdgeKind(roof.edges?.[i]) === 'gable'
     && Array.isArray(roof.edgeOverhang) && Number(roof.edgeOverhang[i]) === 0;
+  // A GABLE ON PART OF A STRAIGHT SIDE: two walls in one line, one named
+  // and one not (a duplex's side gable running on into the back wing's
+  // eave), are one roof edge as raised. That edge is cut where the walls
+  // meet, so each wall has an edge of its own to gable or not.
+  const splitAtStraightJoints = (want, legs) => {
+    const n = legs.length;
+    const joints = [];
+    legs.forEach((leg, i) => {
+      const prev = legs[(i + n - 1) % n];
+      const ax = prev.to.x - prev.from.x, az = prev.to.z - prev.from.z;
+      const bx = leg.to.x - leg.from.x, bz = leg.to.z - leg.from.z;
+      const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+      if (!(la > 1e-6 && lb > 1e-6)) return;
+      if (Math.abs(ax * bz - az * bx) / (la * lb) > 1e-6 || (ax * bx + az * bz) <= 0) return;
+      if (want.has(((i + n - 1) % n) + 1) === want.has(i + 1)) return;
+      joints.push({ x: leg.from.x, z: leg.from.z });
+    });
+    if (!joints.length) return;
+    HT().houseRoofsOf(drawing).forEach(roof => {
+      if (legs.up && Number(roof.drawnOn) === UPPER_FL) return;
+      const cuts = [];
+      joints.forEach(j => {
+        const m = roof.points.length;
+        const line = Array.isArray(roof.footprint) && roof.footprint.length === m ? roof.footprint : roof.points;
+        for (let i = 0; i < m; i += 1) {
+          const a = line[i], b = line[(i + 1) % m];
+          const ex = b.x - a.x, ez = b.z - a.z;
+          const len = Math.hypot(ex, ez);
+          if (!(len > 1e-6)) continue;
+          const t = ((j.x - a.x) * ex + (j.z - a.z) * ez) / (len * len);
+          const off = Math.abs((j.x - a.x) * ez - (j.z - a.z) * ex) / len;
+          if (t <= 1e-3 || t >= 1 - 1e-3 || off > 3) continue;
+          cuts.push({ j, edge: i });
+          break;
+        }
+      });
+      if (!cuts.length) return;
+      editRoofs([roof], r => {
+        cuts.forEach(({ j }) => {
+          const m = r.points.length;
+          const hasFoot = Array.isArray(r.footprint) && r.footprint.length === m;
+          const line = hasFoot ? r.footprint : r.points;
+          for (let i = 0; i < m; i += 1) {
+            const a = line[i], b = line[(i + 1) % m];
+            const ex = b.x - a.x, ez = b.z - a.z;
+            const len = Math.hypot(ex, ez);
+            if (!(len > 1e-6)) continue;
+            const t = ((j.x - a.x) * ex + (j.z - a.z) * ez) / (len * len);
+            const off = Math.abs((j.x - a.x) * ez - (j.z - a.z) * ex) / len;
+            if (t <= 1e-3 || t >= 1 - 1e-3 || off > 3) continue;
+            // The eave point across from the joint: square off the eave edge.
+            const p = r.points[i], q = r.points[(i + 1) % m];
+            const px = q.x - p.x, pz = q.z - p.z;
+            const pl2 = px * px + pz * pz;
+            const s = pl2 > 1e-12 ? ((j.x - p.x) * px + (j.z - p.z) * pz) / pl2 : t;
+            const at = { ...p, x: p.x + px * s, z: p.z + pz * s };
+            r.points.splice(i + 1, 0, at);
+            ['edges', 'edgeOverhang', 'edgeHeelIn', 'edgeOpen', 'edgeGableWall'].forEach(key => {
+              if (Array.isArray(r[key]) && r[key].length === m) {
+                const v = r[key][i];
+                r[key].splice(i + 1, 0, v && typeof v === 'object' ? { ...v } : v);
+              }
+            });
+            if (hasFoot) r.footprint.splice(i + 1, 0, { ...a, x: a.x + ex * t, z: a.z + ez * t });
+            break;
+          }
+        });
+        return null;
+      });
+    });
+  };
   const setGables = (house, legs) => {
     if (!Array.isArray(house.roof.gables)) return [];
     const want = new Set(house.roof.gables);
     const found = new Set();
+    splitAtStraightJoints(want, legs);
     HT().houseRoofsOf(drawing).forEach(roof => {
       // A LOW ROOF past the 2nd floor has its kinds from its own LOW ROOF
       // line (a shed's rakes), not from the main roof's GABLE ON.
@@ -707,6 +783,140 @@
     });
     return missed;
   };
+  // ── THE SECOND GARAGE (jb, 8 Dec 2026: the CLAY DUPLEX, a double garage
+  // for each unit) ─────────────────────────────────────────────────────
+  //
+  // The autohouse hangs one garage on the house; the text's second is
+  // raised here the way buildPremadePlan raises the first: its own walls at
+  // the first garage's height (none along the house), and its own concrete.
+  // Its doors go on with the rest of the text's (placeOpenings, WALL H1 ...).
+  const MAIN_GARAGE_TOP = () => Math.max(0, ...(drawing.walls || [])
+    .filter(w => Number(w.levelId) === MAIN_FL && w.body === 'garage').map(w => Number(w.topHeight) || 0));
+  const raiseGarage2 = (parsed, legs) => {
+    const g2 = parsed.garage2;
+    if (!g2) return [];
+    const ring = g2.ring.map(p => ({ x: p.x, z: p.z }));
+    const houseRing = legs.map(l => l.from);
+    const top = MAIN_GARAGE_TOP();
+    const body = raiseLoop(ring, MAIN_FL, { garage: true, body: 'garage', openings: [], against: houseRing,
+      ...(top > 0 ? { topHeight: top } : {}) });
+    if (!body || !body.outline) return ['second garage'];
+    // WHICH GARAGE IT IS, for HOUSE TO TEXT: the second, written as H walls.
+    body.outline.garageNo = 2;
+    raiseGarageConcrete(ring, body.outline, { against: houseRing });
+    return [];
+  };
+  // ── EACH GARAGE ITS OWN ROOF (jb, 8 Dec 2026: "the roof needs work") ───
+  //
+  // A bungalow's one garage is roofed with the house as one roof; two
+  // garages, or a garage the text gables, are each roofed on their own,
+  // dying flush into the house as the 2 STOREY's dropped garage does
+  // (traced-plans squareJoin + flushEdge), and the house roof is the house
+  // alone. GABLE ON in a garage's section gables its roof edge over the
+  // walls named; the rest are hips.
+  // A GARAGE'S ROOF IS A BOX: as wide as the garage's own walls and as deep
+  // as its front, its back on the house wall the garage meets across its
+  // width (the longest stretch of the run home that lies across, not along,
+  // the way to the house). Returned with that back edge first, the edge
+  // raised flush into the house.
+  const garageRoofBox = (ring, gLegs, houseRing) => {
+    const own = gLegs.flatMap(l => [l.from, l.to]);
+    const xs = own.map(p => p.x), zs = own.map(p => p.z);
+    const box = { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+    const mid = r => ({ x: r.reduce((a, p) => a + p.x, 0) / r.length, z: r.reduce((a, p) => a + p.z, 0) / r.length });
+    const gm = mid(ring), hm = mid(houseRing);
+    const alongX = Math.abs(hm.z - gm.z) >= Math.abs(hm.x - gm.x);
+    // The run home: the ring's edges that are none of the garage's own walls.
+    const isOwn = (a, b) => gLegs.some(l => Math.hypot(l.from.x - a.x, l.from.z - a.z) < 1e-3 && Math.hypot(l.to.x - b.x, l.to.z - b.z) < 1e-3);
+    let best = null;
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length];
+      if (isOwn(a, b)) return;
+      const across = alongX ? Math.abs(a.z - b.z) < 1e-6 : Math.abs(a.x - b.x) < 1e-6;
+      if (!across) return;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (!best || len > best.len) best = { len, at: alongX ? a.z : a.x };
+    });
+    if (alongX) {
+      const back = best ? best.at : (hm.z < gm.z ? box.z0 : box.z1);
+      const front = hm.z < gm.z ? box.z1 : box.z0;
+      const [zb, zf] = [back, front];
+      // back edge first, walked the way the ring is
+      const pts = [{ x: box.x0, z: zb }, { x: box.x1, z: zb }, { x: box.x1, z: zf }, { x: box.x0, z: zf }];
+      return orientLike(pts, ring);
+    }
+    const back = best ? best.at : (hm.x < gm.x ? box.x0 : box.x1);
+    const front = hm.x < gm.x ? box.x1 : box.x0;
+    const pts = [{ x: back, z: box.z0 }, { x: back, z: box.z1 }, { x: front, z: box.z1 }, { x: front, z: box.z0 }];
+    return orientLike(pts, ring);
+  };
+  // The same way round as `like`, keeping the first edge first.
+  const orientLike = (pts, like) => {
+    const area = r => r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]; return a + (p.x * q.z - q.x * p.z); }, 0);
+    if (Math.sign(area(pts)) === Math.sign(area(like))) return pts;
+    // reversed, with the back edge (pts[0]-pts[1]) still first: [1, 0, 3, 2]
+    return [pts[1], pts[0], pts[3], pts[2]];
+  };
+  // THE TEXT'S GABLES ON A GARAGE ROOF: the end against the house stays as
+  // raised (flush, no overhang); every other edge is the text's, a gable
+  // over a wall named, else a hip.
+  const gableGarageRoof = (roof, gl, gables) => {
+    if (!roof || !gables.length) return;
+    const n = roof.points.length;
+    const now = roof.points.map((_, i) => roofEdgeKind(roof.edges?.[i]));
+    const kinds = roof.points.map((p, i) => {
+      if (now[i] !== 'eave' && now[i] !== 'gable') return now[i];
+      if (now[i] === 'gable' && Array.isArray(roof.edgeOverhang) && Number(roof.edgeOverhang[i]) === 0) return now[i];
+      return HT().wallsUnderEdge(gl, p, roof.points[(i + 1) % n]).some(w => gables.includes(w)) ? 'gable' : 'eave';
+    });
+    if (kinds.every((kk, i) => kk === now[i])) return;
+    editRoofs([roof], r => {
+      r.edges = kinds;
+      r.follows = 'none';
+      kinds.forEach((kk, i) => { if (kk === 'gable' && now[i] !== 'gable') setRoofGableOpen(r, i, false); });
+      return null;
+    });
+  };
+  const reroofGarages = (parsed, legs) => {
+    const rings = [parsed.garage, parsed.garage2].filter(Boolean);
+    const specs = [parsed.house.garageOutline, parsed.house.garage2Outline];
+    const gablesOf = k => (specs[k] && Array.isArray(specs[k].gables) ? specs[k].gables : []);
+    if (parsed.upper || !rings.length) return [];
+    if (!parsed.garage2 && !gablesOf(0).length) return [];
+    if (!levelPresent(ROOF_LEVEL_ID) || !autoRoofOn()) return [];
+    // A GARAGE ALREADY ROOFED ON ITS OWN (a 2 STOREY's dropped garage) only
+    // takes the text's gables; it is not raised again.
+    const own = (drawing.roofs || []).filter(r => Number(r.levelId) === ROOF_LEVEL_ID && r.garage === true
+      && Array.isArray(r.points) && r.points.length >= 3);
+    if (!parsed.garage2 && own.length) {
+      const ring = rings[0].ring;
+      const mid = ring.reduce((m, p) => ({ x: m.x + p.x / ring.length, z: m.z + p.z / ring.length }), { x: 0, z: 0 });
+      const roof = own.find(r => window.DraftGeometry2D.pointInLoop(mid, r.points)) || own[0];
+      gableGarageRoof(roof, rings[0].legs, gablesOf(0));
+      return [];
+    }
+    const houseRing = legs.map(l => ({ x: l.from.x, z: l.from.z }));
+    (drawing.walls || []).filter(w => w.gableWallOf != null).forEach(w => deleteWall(w));
+    drawing.roofs = (drawing.roofs || []).filter(r => Number(r.levelId) !== ROOF_LEVEL_ID);
+    const buildType = drawing.buildType;
+    const collect = () => {};
+    const gRings = rings.map(g => g.ring.map(p => ({ x: p.x, z: p.z })));
+    const missed = [];
+    // THE HOUSE ROOF IS ONE ROOF, its wings in it: a wing narrower than the
+    // block is not split off as a roof of its own, so both ends of a
+    // duplex's block come out alike, each gabled or hipped as the text says.
+    if (!raiseRoofOver(houseRing, { buildType, collect, seamBodies: [houseRing, ...gRings], wings: false })) missed.push('house');
+    const top = MAIN_GARAGE_TOP();
+    gRings.forEach((ring, k) => {
+      const piece = garageRoofBox(ring, rings[k].legs, houseRing);
+      const made = raiseRoofOver(piece, { buildType, garage: true, collect, sourceLevelId: MAIN_FL,
+        plateHeightFt: top > 0 ? top : null, flush: [0], wings: false,
+        against: houseRing, seamBodies: [houseRing, ring] });
+      if (!made) { missed.push(k ? 'second garage' : 'garage'); return; }
+      gableGarageRoof(made.item || made, rings[k].legs, gablesOf(k));
+    });
+    return missed;
+  };
   // THE FLOOR BEAMS AS THE TEXT HAS THEM (jb, 7 Dec 2026: the beam "across
   // the whole house" and the short ones by the stairs), in place of what the
   // build framed the 2nd floor with. A MAIN FL beam is filed where the
@@ -791,12 +1001,14 @@
     if (!built) return;
     const legs = parsed.walk.legs.map(leg => ({ from: leg.from, to: leg.to }));
     const gLegs = g ? g.legs.map(leg => ({ from: leg.from, to: leg.to })) : null;
+    const hLegs = parsed.garage2 ? parsed.garage2.legs.map(leg => ({ from: leg.from, to: leg.to })) : null;
+    const g2Miss = raiseGarage2(parsed, legs);
     if (parsed.upper) legs.up = parsed.upper.legs.map(leg => ({ from: leg.from, to: leg.to }));
-    const roofMiss = reshapeUpper(parsed, legs);
+    const roofMiss = [...reshapeUpper(parsed, legs), ...reroofGarages(parsed, legs)];
     const noGable = setGables(house, legs);
     const eaveMiss = setEaves(house, legs);
     const inside = placeInside(house, legs, gLegs);
-    const missed = placeOpenings(house, legs, inside.placed, gLegs);
+    const missed = placeOpenings(house, legs, inside.placed, gLegs, hLegs);
     const fixMiss = placeFixtures(house, legs, inside.placed, gLegs);
     const deckMiss = placeDecks(parsed);
     const stairMiss = placeStairs(house, legs);
@@ -807,7 +1019,8 @@
     const said = [`BUILD FROM TEXT: ${house.name || 'the house'} built.`];
     if (noGable.length) said.push(`No roof edge over wall ${noGable.join(', ')} to make a gable.`);
     if (eaveMiss.length) said.push(`Roof: ${eaveMiss[0]}`);
-    if (roofMiss.length) said.push(`No roof could be raised over the ${roofMiss[0]} past the 2nd floor.`);
+    if (g2Miss.length) said.push('The second garage could not be raised.');
+    if (roofMiss.length) said.push(`No roof could be raised over the ${roofMiss[0]}${parsed.upper ? ' past the 2nd floor' : ''}.`);
     if (inside.missed.length) said.push(`No place to stand the inside wall on line ${inside.missed.join(', ')}.`);
     if (missed.length) said.push(`No wall to take the opening on line ${missed.join(', ')}.`);
     if (fixMiss.length) said.push(`No wall to take the fixture on line ${fixMiss.join(', ')}.`);

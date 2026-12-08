@@ -224,6 +224,34 @@ check('a garage round a house corner comes home on the next wall, the corner in 
   return [p.ok ? `${ring(p.garage.ring)} | ${p.garage.rows.map(r => `${r.dir} ${r.dist}`).join(', ')}` : errs(H, WRAPPED),
     '0,-24 24,-24 24,-34 -2,-34 -2,-28 0,-28 | E 24\' 0", N 10\' 0", W 26\' 0", S 6\' 0", E 2\' 0", S 4\' 0"'];
 });
+// TWO GARAGES (a side-by-side duplex): the second off the far side, its
+// walls H1, H2 ...; each garage's own GABLE ON.
+const TWO_GARAGES = GARAGED.replace('OVERHANG  1\'-0"\n', `OVERHANG  1'-0"
+GABLE ON  G2
+
+GARAGE 2 OUTLINE
+ON WALL 2  AT 4'-0"
+H1  W  20'-0"
+H2  N  20'-0"
+H3  E  20'-0"
+PITCH  4/12
+OVERHANG  1'-0"
+GABLE ON  H1
+`).replace('WALL G2  AT 12\'-0"', 'WALL G2  AT 12\'-0"\nOVERHEAD 108" X 84"  WALL H1  AT 10\'-0"');
+check('a second garage reads clean: its ring, and each garage its own gables', ({ H }) => {
+  const p = H.parse(TWO_GARAGES);
+  if (!p.ok) return [errs(H, TWO_GARAGES), 'clean'];
+  return [`${ring(p.garage2.ring)} | G ${p.house.garageOutline.gables} | H ${p.house.garage2Outline.gables}`,
+    '-40,-4 -60,-4 -60,-24 -40,-24 | G 2 | H 1'];
+});
+check('an OVERHEAD door goes on the second garage by its H number', ({ H }) => {
+  const d = H.parse(TWO_GARAGES).house.doors.find(o => o.gNo === 2);
+  return [d ? `${d.kind} ${d.gWall} ${d.atFt}` : 'none', 'overhead 1 10'];
+});
+check('two overhead doors at the same AT on G and H walls do not overlap', ({ H }) => [errs(H, TWO_GARAGES.replace('WALL H1  AT 10\'-0"', 'WALL H2  AT 12\'-0"')), '']);
+check('a GARAGE 2 OUTLINE with no first garage', ({ H }) => [errs(H, TWO_GARAGES.replace(/GARAGE OUTLINE\n[\s\S]*?GABLE ON  G2\n/, '').replace('OVERHEAD 192" X 84"  WALL G2  AT 12\'-0"\n', '')).split(' | ')[0], '4: GARAGE ATTACHED needs a GARAGE OUTLINE section saying where it stands']);
+check('a garage GABLE ON a wall the garage does not have', ({ H }) => [errs(H, TWO_GARAGES.replace('GABLE ON  H1', 'GABLE ON  H7')), '39: there is no wall H7 -- the garage has 3']);
+check('the first garage overlapping the second', ({ H }) => [errs(H, TWO_GARAGES.replace('ON WALL 2  AT 4\'-0"', 'ON WALL 4  AT 1\'-0"').replace('H1  W  20\'-0"\nH2  N  20\'-0"\nH3  E  20\'-0"', 'H1  E  30\'-0"\nH2  S  20\'-0"\nH3  W  30\'-0"')), '32: the second garage stands on the first one']);
 check('GARAGE ATTACHED with no GARAGE OUTLINE', ({ H }) => [errs(H, BUNGALOW.replace('GARAGE   NONE', 'GARAGE ATTACHED')), '4: GARAGE ATTACHED needs a GARAGE OUTLINE section saying where it stands']);
 check('a GARAGE OUTLINE under GARAGE NONE', ({ H }) => [errs(H, GARAGED.replace('GARAGE   ATTACHED', 'GARAGE   NONE')).split(' | ')[0], '22: there is a GARAGE OUTLINE but the top says GARAGE NONE -- say GARAGE ATTACHED']);
 check('a garage that does not come back to the house', ({ H }) => [errs(H, GARAGED.replace('G3  W  24\'-0"', 'G3  W  20\'-0"')), '26: the garage does not end back on a house wall -- its last leg must stop on the house\'s outside face']);
