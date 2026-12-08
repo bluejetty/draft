@@ -654,7 +654,7 @@
   // pressed is a GABLE end (pressed again, an eave again); ENTER, SPACE or
   // the right click finish. The wall ring is kept as the footprint.
   const HIP_SAYS = {
-    shape: 'HIP ROOF 1/2: click the outline ON the exterior wall line; close on the first corner or ENTER. The overhang is added for you.',
+    shape: 'HIP ROOF 1/2: click the outline ON the exterior wall line, or click a SHAPE or a ring of LINES to take it whole; close on the first corner or ENTER. The overhang is added for you.',
     gables: 'HIP ROOF 2/2: click any edge that is a GABLE end (click again for an eave). ENTER or right-click finishes.',
   };
   const startHipRoof = () => {
@@ -700,6 +700,132 @@
     const n = s.gables.size;
     sayOnStrip(`${n ? `${n} GABLE end${n > 1 ? 's' : ''}` : 'Every edge an eave'} -- ENTER or right-click finishes, or click another edge.`);
     paint();
+  };
+  // ── A HIP ROOF OFF A PICKED SHAPE (jb, 8 Dec 2026) ──────────────────────
+  //
+  // "can we make it so the user can pick a line shape that the user wants the
+  // roof to take dimensions of". At HIP ROOF 1/2 the first press, ON the edge
+  // of a SHAPE or of a ring of LINES meeting end to end (or inside a SHAPE),
+  // takes that loop's corners whole as the WALL line: the overhang is added
+  // as for a clicked outline and the tool goes on to 2/2. The shape or the
+  // lines stay where they are (jb: "allow the user to do what he needs to
+  // with it"). A press anywhere else starts a clicked outline as before.
+  const HIP_LOOP_JOIN_FT = 1 / 48;
+  // CORNERS ONLY: a point standing in a straight run (a line split in two)
+  // is no corner of the roof, and a doubled point is none either.
+  const hipLoopCorners = pts => {
+    let ring = pts.map(p => ({ x: Number(p.x), z: Number(p.z) }))
+      .filter(p => Number.isFinite(p.x) && Number.isFinite(p.z));
+    for (let pass = 0; pass < 2 && ring.length > 3; pass += 1) {
+      ring = ring.filter((p, i) => {
+        const a = ring[(i + ring.length - 1) % ring.length], b = ring[(i + 1) % ring.length];
+        if (Math.hypot(p.x - a.x, p.z - a.z) < HIP_LOOP_JOIN_FT) return false;
+        const ax = p.x - a.x, az = p.z - a.z, bx = b.x - p.x, bz = b.z - p.z;
+        const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+        if (!la || !lb) return false;
+        return Math.abs(ax * bz - az * bx) / (la * lb) > 1e-3 || (ax * bx + az * bz) < 0;
+      });
+    }
+    return ring.length >= 3 ? ring : null;
+  };
+  const hipLoopArea = ring => ring.reduce((sum, p, i) => {
+    const q = ring[(i + 1) % ring.length];
+    return sum + p.x * q.z - q.x * p.z;
+  }, 0) / 2;
+  // THE RING OF LINES THROUGH ONE LINE: its ends gathered into corners, the
+  // spurs pruned, then the faces on either side walked, each time turning
+  // the tightest way; the smaller closed face that is not the outside wins.
+  const hipLineLoop = picked => {
+    const list = lines().filter(l => l?.start && l?.end);
+    const nodes = [];
+    const nodeOf = p => {
+      let k = nodes.findIndex(n => Math.hypot(n.x - p.x, n.z - p.z) <= HIP_LOOP_JOIN_FT);
+      if (k < 0) { nodes.push({ x: Number(p.x), z: Number(p.z), adj: new Set() }); k = nodes.length - 1; }
+      return k;
+    };
+    const edges = [];
+    list.forEach(l => {
+      const a = nodeOf(l.start), b = nodeOf(l.end);
+      if (a === b) return;
+      edges.push({ a, b, line: l });
+      nodes[a].adj.add(b); nodes[b].adj.add(a);
+    });
+    const pickedEdge = edges.find(e => e.line === picked);
+    if (!pickedEdge) return null;
+    // SPURS OFF: a dead end belongs to no ring.
+    let pruned = true;
+    while (pruned) {
+      pruned = false;
+      nodes.forEach((n, k) => {
+        if (n.adj.size === 1) { const [m] = n.adj; nodes[m].adj.delete(k); n.adj.clear(); pruned = true; }
+      });
+    }
+    if (!nodes[pickedEdge.a].adj.has(pickedEdge.b)) return null;
+    const walk = (from, to) => {
+      const ring = [from];
+      let u = from, v = to;
+      for (let step = 0; step <= nodes.length + 1; step += 1) {
+        if (v === from) return ring;
+        ring.push(v);
+        const back = Math.atan2(nodes[u].z - nodes[v].z, nodes[u].x - nodes[v].x);
+        let best = null, bestTurn = Infinity;
+        nodes[v].adj.forEach(w => {
+          if (w === u) return;
+          let turn = Math.atan2(nodes[w].z - nodes[v].z, nodes[w].x - nodes[v].x) - back;
+          while (turn <= 0) turn += Math.PI * 2;
+          while (turn > Math.PI * 2) turn -= Math.PI * 2;
+          if (turn < bestTurn) { bestTurn = turn; best = w; }
+        });
+        if (best == null) return null;
+        u = v; v = best;
+      }
+      return null;
+    };
+    const faces = [walk(pickedEdge.a, pickedEdge.b), walk(pickedEdge.b, pickedEdge.a)]
+      .filter(Boolean).map(ids => ids.map(k => ({ x: nodes[k].x, z: nodes[k].z })))
+      .filter(r => r.length >= 3 && new Set(r.map(p => `${p.x},${p.z}`)).size === r.length);
+    if (!faces.length) return null;
+    // Turning the tightest way the same way round, the inside faces all wind
+    // one way and the outside the other: keep the inside ones.
+    const inside = faces.filter(r => hipLoopArea(r) < 0);
+    const pool = inside.length ? inside : (faces.length === 1 ? faces : []);
+    pool.sort((p, q) => Math.abs(hipLoopArea(p)) - Math.abs(hipLoopArea(q)));
+    return pool[0] || null;
+  };
+  const hipPickedLoop = at => {
+    const G = window.DraftGeometry2D;
+    const reach = SELECT_GRAB_PX / view.scale;
+    const ringOf = sh => (sh.points || []).map(p => ({ x: Number(p.x), z: Number(p.z) }));
+    const onEdge = ring => ring.some((p, i) => G.pointToSegment(at, { start: p, end: ring[(i + 1) % ring.length] }).d <= reach);
+    const shapeList = shapes().filter(sh => Array.isArray(sh?.points) && sh.points.length >= 3);
+    // ON A SHAPE'S EDGE first, then ON A LINE, then INSIDE a shape (the
+    // smallest holding the press).
+    const edgeShape = shapeList.find(sh => onEdge(ringOf(sh)));
+    if (edgeShape) return { ring: hipLoopCorners(ringOf(edgeShape)), from: 'SHAPE' };
+    let nearLine = null, nearD = reach;
+    lines().forEach(l => {
+      if (!l?.start || !l?.end) return;
+      const { d } = G.pointToSegment(at, l);
+      if (d <= nearD) { nearD = d; nearLine = l; }
+    });
+    if (nearLine) {
+      const loop = hipLineLoop(nearLine);
+      if (loop) return { ring: hipLoopCorners(loop), from: 'LINES' };
+    }
+    const holding = shapeList.map(ringOf).filter(r => G.pointInLoop?.(at, r))
+      .sort((p, q) => Math.abs(hipLoopArea(p)) - Math.abs(hipLoopArea(q)));
+    if (holding.length) return { ring: hipLoopCorners(holding[0]), from: 'SHAPE' };
+    return null;
+  };
+  const hipTakeLoop = (s, at) => {
+    const picked = hipPickedLoop(at);
+    if (!picked || !picked.ring) return false;
+    s.corners = picked.ring;
+    if (!hipOutlineDone(s)) { s.corners = []; return true; }
+    s.fromLoop = picked.from;
+    sayOnStrip(`HIP ROOF on the picked ${picked.from} as the wall line, ${picked.ring.length} corners, overhang added. `
+      + HIP_SAYS.gables.replace('HIP ROOF 2/2: c', 'C'));
+    return true;
   };
   const commitHipRoof = s => {
     const ring = s.ring;
@@ -828,6 +954,7 @@
       paint();
       return;
     }
+    if (s.kind === 'hip' && !s.corners.length && hipTakeLoop(s, at)) return;
     const raw = loopPoint(at);
     if (s.corners.length >= 3) {
       const first = s.corners[0];
