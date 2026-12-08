@@ -769,9 +769,53 @@
   let PRINT = null;
   const PRINT_ROOF_FT = 4 / 12;   // a printed roof slab: sheathing and rafters, about 4"
   function build(saved, opts = {}) {
+    // A SUITE OPENED BY ITSELF stands on its lowest floor (shelfOnFloor).
+    if (!opts.inner) {
+      const alone = shelfOnFloor(saved);
+      if (alone) { saved = alone; opts = { ...opts, suiteFloors: true }; }
+    }
     const before = PRINT;
     if (!opts.inner) PRINT = opts.print && opts.print.minFt >= 0 ? opts.print : null;
     try { return buildHouse(saved, opts); } finally { PRINT = before; }
+  }
+
+  // ── A SUITE OPENED BY ITSELF (jb, 8 Dec 2026: "i'm trying to save just a
+  // suite online so i can look at it in 3D by itself but it isn't showing
+  // anything"). A suite drawn on a BONEYARD shelf keeps every wall, door,
+  // fixture and room tag on the shelf -- a negative level id, which no floor
+  // of the house carries -- so a file whose walls are ALL on shelves (SAVE
+  // SHELF's suite file, or a drawing with nothing drawn but the shelf, sent
+  // to 3D with SAVE ONLINE or OPEN IN 3D) built nothing at all. It stands
+  // on the drawing's lowest floor instead (MAIN FL in the usual template),
+  // the rule MODEL's suiteOnFloor already follows when a suite is brought
+  // in. Only one shelf: the one the drafter stood on when it was saved, or
+  // else the first that has walls; any other shelf stays parked. Null when
+  // the drawing has walls on a floor of its own (nothing to do).
+  function shelfOnFloor(saved) {
+    const walls = saved && Array.isArray(saved.walls) ? saved.walls.filter(w => w && w.start && w.end) : [];
+    if (!walls.length || walls.some(w => !(Number(w.levelId) < 0))) return null;
+    const onShelf = new Set(walls.map(w => Number(w.levelId)));
+    const active = -Number(saved.activeBoneyardShelfId);
+    const shelf = onShelf.has(active) ? active : [...onShelf].sort((a, b) => b - a)[0];
+    const F = window.DraftDrawingFormat;
+    const levels = Array.isArray(saved.levels) ? saved.levels : [];
+    // MODEL's floorsOf: whole storeys only, not the FOUNDATION (1), half
+    // levels (2, 4), the CEILING plan (6), the ROOF (7) or the SITE (8).
+    const NOT_FLOORS = new Set([1, 2, 4, 6, 7, 8]);
+    const floors = (F && F.levels ? F.levels(levels) : levels)
+      .filter(l => l && !NOT_FLOORS.has(Number(l.id)))
+      .slice().sort((a, b) => (Number(a.elev) || 0) - (Number(b.elev) || 0));
+    const target = floors.length ? Number(floors[0].id) : 3;
+    const out = { ...saved, levels: floors.length ? levels : [...levels, { id: 3, name: 'MAIN FL', elev: 0, visible: true }] };
+    const KEEP = new Set(['levels', 'holograms', 'boneyardOutlines', 'boneyardShelves']);
+    Object.keys(saved).forEach(key => {
+      const list = saved[key];
+      if (KEEP.has(key) || !Array.isArray(list)) return;
+      if (!list.some(item => item && typeof item === 'object' && Number(item.levelId) < 0)) return;
+      out[key] = list.filter(item => !(item && typeof item === 'object' && Number(item.levelId) < 0 && Number(item.levelId) !== shelf))
+        .map(item => (item && typeof item === 'object' && Number(item.levelId) === shelf ? { ...item, levelId: target } : item));
+    });
+    return out;
   }
 
   // A closed box from a wall frame: along the line a..b, across lo..hi,
@@ -4881,5 +4925,5 @@
       f.refl = { ax, grade };
     });
   }
-  window.DraftHouseMesh = Object.freeze({ VENTED_SOFFIT, build, buildAlone, dirtCaps, sceneRim, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame, fasciaStandOutFt });
+  window.DraftHouseMesh = Object.freeze({ VENTED_SOFFIT, build, buildAlone, shelfOnFloor, dirtCaps, sceneRim, DIRT_FT, normalOf, triangulate, COLOURS, GLASS_SHOW, GLASS_REFLECT, wallFootprint, wallFrame, fasciaStandOutFt });
 })();
