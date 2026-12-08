@@ -115,7 +115,35 @@ if (!window.DraftFixtureGeometry) {
     const dir = geo.frontOff >= geo.backOff ? 1 : -1;
     const a0 = geo.alongStart - r.lo, a1 = geo.alongEnd + r.hi;
     const c0 = geo.backOff - dir * r.back, c1 = geo.frontOff + dir * r.front;
-    return [geo.frame.at(a0, c0), geo.frame.at(a1, c0), geo.frame.at(a1, c1), geo.frame.at(a0, c1)];
+    const P = (a, c) => geo.frame.at(a, c);
+    // A PENINSULA'S TOP turns the corner over its 4" deck (peninsulaOf).
+    const pen = geo.peninsula;
+    if (pen) {
+      const inner = pen.innerAlong - pen.corner * r.back;
+      const end = pen.corner > 0 ? a1 : a0;
+      return pen.corner > 0
+        ? [P(a0, c0), P(inner, c0), P(inner, pen.deckOff), P(end, pen.deckOff), P(a1, c1), P(a0, c1)]
+        : [P(end, pen.deckOff), P(inner, pen.deckOff), P(inner, c0), P(a1, c0), P(a1, c1), P(a0, c1)];
+    }
+    return [P(a0, c0), P(a1, c0), P(a1, c1), P(a0, c1)];
+  };
+  // THE TOP AS RECTANGLES in the island's own [a0, a1, c0, c1] terms: the
+  // one over the cabinet, and for a peninsula the one over its deck, so a
+  // counter that melds with the run beside it reads as one.
+  const islandCounterRects = (fixture, geo) => {
+    if (!fixture || fixture.kind !== 'island' || !geo || !geo.frame) return [];
+    const r = islandReach(fixture, geo);
+    const dir = geo.frontOff >= geo.backOff ? 1 : -1;
+    const a0 = geo.alongStart - r.lo, a1 = geo.alongEnd + r.hi;
+    const c0 = geo.backOff - dir * r.back, c1 = geo.frontOff + dir * r.front;
+    const out = [[a0, a1, c0, c1]];
+    const pen = geo.peninsula;
+    if (pen) {
+      const inner = pen.innerAlong - pen.corner * r.back;
+      const end = pen.corner > 0 ? a1 : a0;
+      out.push([Math.min(inner, end), Math.max(inner, end), pen.deckOff, c0]);
+    }
+    return out;
   };
   // AN ISLAND SEEN IN A SECTION (jb, 1 Dec 2026: "doesn't show a wall in
   // elev ... should be an actual pony wall to underside of counter"), in
@@ -152,6 +180,30 @@ if (!window.DraftFixtureGeometry) {
   // A SINK IN THE ISLAND: 'double' (a double drop-in, centred on the
   // cabinet) or none. Only the double for now (jb, 1 Dec 2026).
   const islandSinkOf = fixture => (fixture && fixture.kind === 'island' && fixture.sink === 'double' ? 'double' : null);
+  // ── A PENINSULA (jb, 8 Dec 2026) ──────────────────────────────────────
+  //
+  // "make a similar peice but call it PENINSULA and put a 'corner' on the
+  // sink side on one end so it will 'attach' to the cabinets along the
+  // wall or the edge of the stove could also be in that position" -- "it
+  // will be 4" by 24" like the corner cabinets" -- "place the sink so it is
+  // a little bit into that 2ft corner area" ("up to 12"", "perfect") --
+  // "DW will sit on outside" -- the 2x4 pony wall at the back as the
+  // island's. An ISLAND record with `peninsula`: the end of its line the
+  // corner is at, 1 the high-along end, -1 the low one (sinkShift's own
+  // terms). The last PENINSULA_CORNER_FT of the cabinet at that end is the
+  // dead corner; a PENINSULA_DECK_FT deep, 24" long deck stands proud of
+  // its door side (the CORNER cabinet's 4" face) for the wall run's last
+  // cabinet -- or a stove's edge -- to meet, and the top runs over it.
+  const PENINSULA_CORNER_FT = 2, PENINSULA_DECK_FT = 4 / 12, PENINSULA_SINK_INTO_FT = 1;
+  const peninsulaOf = fixture => (fixture && fixture.kind === 'island'
+    && (fixture.peninsula === 1 || fixture.peninsula === -1) ? fixture.peninsula : 0);
+  // THE SINK'S RIM: AUTO (no `sinkSize`) 33" or the cabinet less 3" each
+  // end; a size picked in OBJ / PROP (the SINK CABINET's 18 / 24 / 30 /
+  // 33") is held, still never closer than 3" to an end (jb, 8 Dec 2026:
+  // "the sink i will need to change size").
+  const ISLAND_SINK_SIZES_IN = Object.freeze([18, 24, 30, 33]);
+  const islandSinkSizeIn = fixture => (ISLAND_SINK_SIZES_IN.includes(Number(fixture && fixture.sinkSize))
+    ? Number(fixture.sinkSize) : null);
   // THE SINK SLIDES OVER FOR A DW (jb, 2 Dec 2026: "good idea to slide the
   // sink"): `sinkShift`, feet along the island's wall from its middle; none
   // is centred, as every island sink was before. Its rim as the plan and
@@ -160,12 +212,24 @@ if (!window.DraftFixtureGeometry) {
   // Never past the cabinet's ends, so an island made narrower after its
   // sink was slid (jb, 2 Dec 2026: slid by hand) keeps the sink inside it.
   const islandSinkRimFt = fixture => Math.max(0.5,
-    Math.min(ISLAND_SINK_RIM_FT, (Number(fixture && fixture.width) || 0) - 2 * ISLAND_SINK_END_FT));
+    Math.min((islandSinkSizeIn(fixture) || 33) / 12, (Number(fixture && fixture.width) || 0) - 2 * ISLAND_SINK_END_FT));
+  // HOW FAR THE SINK'S MIDDLE MAY GO EACH WAY from the cabinet's middle:
+  // an island's to its cabinet ends, a peninsula's no further than
+  // PENINSULA_SINK_INTO_FT into its corner.
+  const islandSinkRoom = fixture => {
+    const w = Number(fixture && fixture.width) || 0;
+    const room = Math.max(0, (w - islandSinkRimFt(fixture)) / 2);
+    const c = peninsulaOf(fixture);
+    if (!c) return [-room, room];
+    const lim = Math.max(-room, Math.min(room, room - (PENINSULA_CORNER_FT - PENINSULA_SINK_INTO_FT)));
+    return c > 0 ? [-room, lim] : [-lim, room];
+  };
   const islandSinkShift = fixture => {
     const n = Number(fixture && fixture.sinkShift);
-    if (!Number.isFinite(n)) return 0;
-    const room = Math.max(0, ((Number(fixture.width) || 0) - islandSinkRimFt(fixture)) / 2);
-    return Math.min(Math.max(n, -room), room);
+    const [lo, hi] = islandSinkRoom(fixture);
+    // A peninsula's sink with no shift saved still keeps out of the corner.
+    if (!Number.isFinite(n)) return Math.min(Math.max(0, lo), hi);
+    return Math.min(Math.max(n, lo), hi);
   };
   // ITS RIM along the island's wall, [lo, hi] in the record's own `offset`
   // terms (or about `centre`, a geometry's `along`); null with no sink.
@@ -471,6 +535,18 @@ if (!window.DraftFixtureGeometry) {
     // unless `tapStart` puts it at the near one. Only the near one is said,
     // so a tub that never flipped draws as it always did.
     if (fixture.kind === 'tub' && fixture.tapStart === true) geo.faucetAlong = geo.alongStart;
+    // A PENINSULA'S CORNER (peninsulaOf): `cornerAlong` its corner end,
+    // `innerAlong` 24" in from it, `deckOff` the deck's face out past the
+    // door side. The deck is a part of it, picked with it.
+    const pc = peninsulaOf(fixture);
+    if (pc) {
+      const cornerAlong = pc > 0 ? along + half : along - half;
+      const innerAlong = cornerAlong - pc * Math.min(PENINSULA_CORNER_FT, width);
+      const deckOff = backOff - fixture.side * PENINSULA_DECK_FT;
+      geo.peninsula = { corner: pc, cornerAlong, innerAlong, deckOff };
+      geo.decks = [[frame.at(cornerAlong, backOff), frame.at(innerAlong, backOff),
+        frame.at(innerAlong, deckOff), frame.at(cornerAlong, deckOff)]];
+    }
     // THE CORNER PIECE'S OTHER LEG: out along the crossing wall to its own
     // length off this wall, its depth deep off that one -- the box is the leg
     // on this wall, the deck the 4" of the other leg past it, so a pick takes
@@ -531,11 +607,23 @@ if (!window.DraftFixtureGeometry) {
     const mid = Number(island.offset) || 0;
     const half = width / 2;
     const bounds = [mid - island.width / 2, mid + island.width / 2];
+    // A PENINSULA'S corner is no place for a piece, and its DW goes on the
+    // OUTSIDE of the sink, away from the corner (jb, 8 Dec 2026: "DW will
+    // sit on outside").
+    const pc = peninsulaOf(island);
+    const sinkBounds = bounds.slice();
+    if (pc) {
+      const inner = pc > 0 ? bounds[1] - Math.min(PENINSULA_CORNER_FT, island.width) : bounds[0] + Math.min(PENINSULA_CORNER_FT, island.width);
+      if (pc > 0) bounds[1] = inner; else bounds[0] = inner;
+      const room = islandSinkRoom(island), rimHalf = islandSinkRimFt(island) / 2;
+      if (pc > 0) sinkBounds[1] = mid + room[1] + rimHalf; else sinkBounds[0] = mid + room[0] - rimHalf;
+    }
     const held = islandPieces(fixtures || [], island).map(spanOf);
     const sink = islandSinkSpan(island);
     const fits = (at, blocks) => at - half >= bounds[0] - 1e-6 && at + half <= bounds[1] + 1e-6
       && blocks.every(([lo, hi]) => Math.min(at + half, hi) - Math.max(at - half, lo) <= 1e-6);
-    const blocks = held.concat(sink ? [sink] : []);
+    const inside = pc && sink ? (pc > 0 ? [sink[0], bounds[1]] : [bounds[0], sink[1]]) : null;
+    const blocks = held.concat(inside ? [inside] : sink ? [sink] : []);
     const at = slideClamp(target, half, bounds, blocks);
     if (at != null) {
       const edges = [bounds[0] + half, bounds[1] - half];
@@ -546,12 +634,12 @@ if (!window.DraftFixtureGeometry) {
     }
     if (!sink) return null;
     const rim = sink[1] - sink[0];
-    const ends = target <= mid ? [-1, 1] : [1, -1];
+    const ends = pc ? [-pc] : target <= mid ? [-1, 1] : [1, -1];
     for (const end of ends) {
       const offset = end < 0 ? bounds[0] + half : bounds[1] - half;
       const sinkMid = offset - end * (half + rim / 2);
       const sinkSpan = [sinkMid - rim / 2, sinkMid + rim / 2];
-      if (sinkSpan[0] < bounds[0] - 1e-6 || sinkSpan[1] > bounds[1] + 1e-6) continue;
+      if (sinkSpan[0] < sinkBounds[0] - 1e-6 || sinkSpan[1] > sinkBounds[1] + 1e-6) continue;
       if (!fits(offset, held) || held.some(([lo, hi]) => Math.min(sinkSpan[1], hi) - Math.max(sinkSpan[0], lo) > 1e-6)) continue;
       return { offset, sinkShift: sinkMid - mid };
     }
@@ -598,6 +686,13 @@ if (!window.DraftFixtureGeometry) {
     const half = islandSinkRimFt(island) / 2;
     const end = Math.max(0, Math.min(ISLAND_SINK_END_FT, w / 2 - half));
     const bounds = [mid - w / 2 + end, mid + w / 2 - end];
+    // A PENINSULA'S SINK goes no more than a foot into its corner.
+    const pc = peninsulaOf(island);
+    if (pc) {
+      const room = islandSinkRoom(island);
+      if (pc > 0) bounds[1] = Math.min(bounds[1], mid + room[1] + half);
+      else bounds[0] = Math.max(bounds[0], mid + room[0] - half);
+    }
     const blocks = islandPieces(fixtures || [], island).map(spanOf);
     const at = slideClamp(mid + shift, half, bounds, blocks);
     if (at == null) return null;
@@ -1241,7 +1336,15 @@ if (!window.DraftFixtureGeometry) {
     islandSinkSlide,
     islandSinkRing,
     islandCounterRing,
+    islandCounterRects,
     islandFace,
+    PENINSULA_CORNER_FT,
+    PENINSULA_DECK_FT,
+    PENINSULA_SINK_INTO_FT,
+    peninsulaOf,
+    ISLAND_SINK_SIZES_IN,
+    islandSinkSizeIn,
+    islandSinkRoom,
   });
 })();
 }

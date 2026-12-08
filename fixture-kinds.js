@@ -61,6 +61,12 @@ if (!window.DraftFixtureKinds) {
     // ISLAND_DEFAULT_OVERHANG, put on by the BUILD press.
     { id: 'island',  label: 'ISLAND',  group: 'KITCHEN',  widthFt: 6,      depthFt: 2,      casework: false, run: false,
       note: '72" island, 24" cabinet + 2x4 pony wall under a 42" counter — click it onto a wall; it stands 42" clear of the counter and slides along the run.' },
+    // A PENINSULA (jb, 8 Dec 2026): an island with a 2'-0" corner at one end
+    // whose 4" deck the wall run's cabinets (or a stove's edge) meet. Only
+    // the BUILD chip: what it places is an ISLAND record with `peninsula`
+    // (fixture-geometry peninsulaOf).
+    { id: 'peninsula', label: 'PENINSULA', group: 'KITCHEN', widthFt: 8, depthFt: 2, casework: false, run: false, places: 'island',
+      note: '96" peninsula: the island\'s 24" cabinet, 2x4 pony wall and 42" counter with a double sink, and a 24" corner at one end — click it by a wall: it runs out from the wall, its corner deck against the end of the cabinets there.' },
     // NO LONGER OFFERED ON MODEL.html's BUILD pane (jb, 2 Dec 2026: "we can
     // remove the PANTRY which is old, i will make a better one later").
     // Pantries already drawn still open, draw, pick and save as before;
@@ -196,9 +202,10 @@ if (!window.DraftFixtureKinds) {
   // WHAT CAN BE STORED IS NOT WHAT CAN BE CLICKED. A preset drops several
   // ordinary fixtures and is never itself written to a drawing, so the ids
   // the format must accept are the catalogue MINUS the presets. This is the
-  // list the harness holds drawing-format.js against.
+  // list the harness holds drawing-format.js against. A chip that `places`
+  // another kind (the PENINSULA, an ISLAND record) is never written either.
   const STORABLE_KIND_IDS = FIXTURE_KINDS
-    .filter(kind => kind.preset !== true).map(kind => kind.id);
+    .filter(kind => kind.preset !== true && !kind.places).map(kind => kind.id);
 
   // Panel order, derived rather than listed: a new kind appears under its own
   // heading without a second place to edit.

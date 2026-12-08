@@ -1778,7 +1778,7 @@
   // The host wall is kept: an island is still a fixture OF a wall, its
   // aisle (standoff) now whatever the drag leaves. One 'props' step for the
   // lot on the release.
-  const fixtureLabel = fixture => String(window.DraftFixtureKinds?.kindFor(fixture.kind)?.label
+  const fixtureLabel = fixture => (window.DraftFixtureGeometry?.peninsulaOf?.(fixture) ? 'PENINSULA' : null) || String(window.DraftFixtureKinds?.kindFor(fixture.kind)?.label
     || fixture.kind || 'FIXTURE').toUpperCase();
   // A FIXTURE KEPT WHEN ITS WALL WENT moves free, its kept line with it, and
   // let go against a wall it goes onto that wall (freeFixtureLand).
@@ -2891,6 +2891,7 @@
       const island = islandUnder(at);
       if (island) return islandDishPress(kind, island, at);
     }
+    if (kind.id === 'peninsula') return peninsulaPress(kind, at);
     // A BUILT-IN's run reaches as far as the piece does (jb, 29 Nov 2026):
     // a shelf is pressed where it will be, a foot or so off the wall.
     const reachAll = !kind.run || window.DraftFixtureGeometry?.isBuiltIn?.(kind.id);
@@ -3040,6 +3041,101 @@
     if (undoStack.length - mark > 1) undoStack.push({ kind: 'batch', steps: undoStack.splice(mark) });
     sayOnStrip(`DW placed in the island${bay.sinkShift != null ? ', the sink slid over beside it' : ''}`
       + ' -- drag it to slide it along inside the island. UNDO takes it out.');
+    markDirty();
+    paint();
+    return record;
+  };
+
+  // ── A PENINSULA PRESSED BY A WALL (jb, 8 Dec 2026) ────────────────────
+  //
+  // "put a 'corner' on the sink side on one end so it will 'attach' to the
+  // cabinets along the wall or the edge of the stove could also be in that
+  // position". Pressed within PENINSULA_REACH_FT of a wall it runs straight
+  // out from that wall's face, its corner end against it, on a line of its
+  // own (a free island's): its 4" corner deck turned to the end of the
+  // cabinet run (or stove) on that wall nearest the press, within
+  // PENINSULA_RUN_REACH_FT, the deck's face flush on that end -- or, with
+  // none near, centred on the press, its deck toward the wall's end. Away
+  // from every wall it drops free, centred on the press. The record is an
+  // ISLAND's with `peninsula` (fixture-geometry peninsulaOf): no overhang
+  // at the corner end, a double sink. One UNDO takes it out.
+  const PENINSULA_REACH_FT = 3, PENINSULA_RUN_REACH_FT = 4;
+  const PENINSULA_RUN_KINDS = ['cabinet', 'sinkbase', 'drawerbase', 'doorbase', 'cornerbase', 'dish', 'stove', 'sink', 'fridge', 'fridge30', 'tallcab'];
+  const peninsulaPress = (kind, at) => {
+    const FG = window.DraftFixtureGeometry;
+    const width = Number(kind.widthFt) || 8;
+    const id = newDrawingItemId('fixture');
+    const placement = fixturePlacement(at, PENINSULA_REACH_FT);
+    const dot = (a, b) => a.x * b.x + a.z * b.z;
+    // u: out from the wall into the room; g: from the cabinet to its deck.
+    let u = { x: 0, z: 1 }, g = { x: 1, z: 0 }, base = { x: at.x, z: at.z - width / 2 }, runEnd = null;
+    let levelId = onActiveLevel().levelId;
+    let words = 'placed free -- drag it to a wall';
+    if (placement) {
+      const { wall, frame, along, side } = placement;
+      const faceOff = side === -1 ? frame.startOff : frame.endOff;
+      const p = frame.at(along, faceOff);
+      base = { x: p.x, z: p.z };
+      u = { x: frame.nx * side, z: frame.nz * side };
+      levelId = wall.levelId;
+      // THE NEAREST END of a run standing on that face of that wall.
+      let best = null;
+      fixtures().forEach(o => {
+        if (String(o.wallId) !== String(wall.id) || (o.side === -1 ? -1 : 1) !== side
+          || Number(o.standoff) > 0 || !PENINSULA_RUN_KINDS.includes(o.kind)) return;
+        const geo = FG.fixtureGeometry(drawing.walls || [], o);
+        if (!geo || geo.piece) return;
+        [[geo.alongEnd, 1], [geo.alongStart, -1]].forEach(([end, out]) => {
+          const d = (along - end) * out;
+          if (d < -0.25 || d > PENINSULA_RUN_REACH_FT) return;
+          if (!best || Math.abs(d) < Math.abs(best.d)) best = { d, end, out };
+        });
+      });
+      if (best) {
+        const e = frame.at(best.end, faceOff);
+        runEnd = { x: e.x, z: e.z };
+        // The deck faces back at the run: against the end's outward way.
+        g = { x: -frame.ux * best.out, z: -frame.uz * best.out };
+        words = 'placed against the cabinets there';
+      } else {
+        const toEnd = along <= frame.len / 2 ? -1 : 1;
+        g = { x: frame.ux * toEnd, z: frame.uz * toEnd };
+        words = 'placed out from the wall';
+      }
+    }
+    // ITS LINE runs along u, with room to spare each way for a WIDTH typed
+    // longer (a piece is held inside its line); the cabinet's corner end
+    // (its low end, peninsula -1) on the base.
+    const SPARE = 20;
+    const host = { id: `free:${id}`, start: { x: base.x - u.x * SPARE, y: 0, z: base.z - u.z * SPARE },
+      end: { x: base.x + u.x * (width + SPARE), y: 0, z: base.z + u.z * (width + SPARE) },
+      wallType: 'stud_2x4', refLine: 'center', levelId, view: 'plan' };
+    // Its door side (back) faces g: back is -side along the line's normal.
+    const n = { x: -u.z, z: u.x };
+    const side = dot(n, g) > 0 ? -1 : 1;
+    const record = { id, wallId: null, host, levelId, view: 'plan', kind: 'island', layer: FIXTURE_LAYER,
+      offset: SPARE + width / 2, width, depth: kind.depthFt, side, ...newIslandKeys('island'), sink: 'double', peninsula: -1 };
+    let geo = FG.fixtureGeometry(drawing.walls || [], record);
+    if (!geo || !geo.peninsula) return null;
+    // NO OVERHANG AT THE CORNER END: it stands against the wall.
+    const cornerIsLeft = FG.islandLeftIsLow(geo);
+    record.overhang = { ...record.overhang, [cornerIsLeft ? 'left' : 'right']: 0 };
+    // ACROSS: the deck's face on the run's end, or the cabinet centred on
+    // the press.
+    const deckFace = geo.frame.at(geo.peninsula.innerAlong, geo.peninsula.deckOff);
+    const target = runEnd || (placement ? at : null);
+    const shift = target ? dot({ x: target.x - (runEnd ? deckFace.x : geo.center.x), z: target.z - (runEnd ? deckFace.z : geo.center.z) }, g) : 0;
+    const move = { x: g.x * shift, z: g.z * shift };
+    if (!placement) {
+      const c = geo.center;
+      move.x = at.x - c.x; move.z = at.z - c.z;
+    }
+    host.start = { x: host.start.x + move.x, y: 0, z: host.start.z + move.z };
+    host.end = { x: host.end.x + move.x, y: 0, z: host.end.z + move.z };
+    if (!Array.isArray(drawing.fixtures)) drawing.fixtures = [];
+    drawing.fixtures.push(record);
+    undoStack.push({ kind: 'add-item', list: drawing.fixtures, item: record });
+    sayOnStrip(`PENINSULA ${words} -- CORNER END, the sink and its overhang are in OBJ / PROP; pick it and drag the sink to slide it.`);
     markDirty();
     paint();
     return record;
