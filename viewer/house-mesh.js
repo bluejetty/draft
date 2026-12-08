@@ -769,6 +769,12 @@
   let PRINT = null;
   const PRINT_ROOF_FT = 4 / 12;   // a printed roof slab: sheathing and rafters, about 4"
   function build(saved, opts = {}) {
+    // A SUITE OPENED BY ITSELF stands on its lowest floor (shelfOnFloor).
+    if (!opts.inner) {
+      const F = window.DraftDrawingFormat;
+      const alone = F && F.shelfOnFloor ? F.shelfOnFloor(saved) : null;
+      if (alone) { saved = alone; opts = { ...opts, suiteFloors: true }; }
+    }
     const before = PRINT;
     if (!opts.inner) PRINT = opts.print && opts.print.minFt >= 0 ? opts.print : null;
     try { return buildHouse(saved, opts); } finally { PRINT = before; }

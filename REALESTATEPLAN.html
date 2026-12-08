@@ -2911,10 +2911,18 @@
         paintSeats();
         paintSheet();
       } else {
-        levels = FORMAT.levels(raw.levels);
+        // A SUITE DRAWN ON A SHELF, BY ITSELF (jb, 8 Dec 2026: "i'd also like
+        // to add REAL ESTATE floor plans to the REAL ESTATE layout for these
+        // ... as an option to place on the page"): its walls are all on the
+        // BONEYARD shelf, so no floor had walls and + ADD offered no plan.
+        // The sheet reads it stood on its lowest floor (drawing-format.js
+        // shelfOnFloor, as the 3D page does); `raw`, and the file, keep it
+        // on the shelf.
+        const seen = (FORMAT.shelfOnFloor && FORMAT.shelfOnFloor(raw)) || raw;
+        levels = FORMAT.levels(seen.levels);
         drawing = {
-          ...raw,
-          walls: FORMAT.walls(raw.walls, new Set(levels.map(l => l.id)), {
+          ...seen,
+          walls: FORMAT.walls(seen.walls, new Set(levels.map(l => l.id)), {
             wallTypes: WT.WALL_TYPES,
             legacyWallTypes: WT.LEGACY_WALL_TYPES,
             finishIds: WT.EXTERIOR_FINISHES.map(f => f.id),
