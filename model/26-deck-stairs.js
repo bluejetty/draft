@@ -160,6 +160,7 @@
     return `${lay.risers} riser${lay.risers > 1 ? 's' : ''} of ${dsInch(lay.riserIn)}${warn}${runs}`;
   };
   const place = at => {
+    if (preset.armed && dsViewOk()) return placePreset(at);
     if (!dsViewOk()) {
       sayOnStrip('DECK STAIR goes on a storey\'s FLOOR LAYOUT, on the edge of a deck.');
       return;
@@ -337,7 +338,8 @@
           runFt: Number(lay.runFt.toFixed(4)), riseIn: Number(lay.riseIn.toFixed(4)), gradeIn: stair.gradeIn ?? null, warn: lay.warn });
       });
     }
-    if (activeTool === 'deckstair' && typeof cursorWorld !== 'undefined' && cursorWorld) {
+    if (preset.armed) paintPresetGhost(c);
+    else if (activeTool === 'deckstair' && typeof cursorWorld !== 'undefined' && cursorWorld) {
       const g = ghostAt(cursorWorld);
       const lay = g && layoutOf(g);
       if (lay) dsPaintOne(c, g, lay, 'ghost');
@@ -613,17 +615,23 @@
     .map(s => DSX().spanOn(s, a, b)).filter(Boolean);
   // RAIL BOTH SIDES: a WOOD GUARD down each side of the stair, the deck edge
   // to the last nosing, sloping over them; one UNDO for both.
-  const railSides = stair => {
+  // The two guards, not yet in the drawing (DECK WITH STAIR puts them in
+  // with its deck under one UNDO); none for a stair with no treads.
+  const sideGuards = stair => {
     const lay = layoutOf(stair);
-    if (!lay || !(lay.treads > 0)) { sayOnStrip('This deck stair has no treads to rail.'); return []; }
+    if (!lay || !(lay.treads > 0)) return [];
     const F = DSX().frame(stair), half = DSX().widthFt(stair) / 2;
-    drawing.railings = Array.isArray(drawing.railings) ? drawing.railings : [];
     const levelId = Number(stair.levelId);
-    const made = [-half, half].map(v => {
+    return [-half, half].map(v => {
       const a = F.at(-DSX().BACKER_IN / 12, v), b = F.at(lay.runFt, v);
       return { id: newDrawingItemId('railing'), levelId, view: 'floor',
         start: { x: a.x, z: a.z }, end: { x: b.x, z: b.z }, kind: 'guard', style: 'wood' };
     });
+  };
+  const railSides = stair => {
+    const made = sideGuards(stair);
+    if (!made.length) { sayOnStrip('This deck stair has no treads to rail.'); return []; }
+    drawing.railings = Array.isArray(drawing.railings) ? drawing.railings : [];
     made.forEach(r => drawing.railings.push(r));
     undoStack.push({ kind: 'batch', steps: made.map(item => ({ kind: 'add-item', list: drawing.railings, item })) });
     markDirty();
@@ -633,10 +641,301 @@
     return made;
   };
 
+  // ── DECK WITH STAIR (jb, 8 Dec 2026) ────────────────────────────────────
+  // "can we have a scroll over for STAIR, and in there have a DECK with
+  // STAIR and conc pad at bottom with the rails already drawn (if its more
+  // that 2ft height to floor level from grade) and then the user can place it
+  // easily and manipulate the location and size to what he needs" -- "how
+  // about 4ftx4ft" -- "easy to expand size" -- "deck stair i think" (the
+  // pop-up on this key) -- "put in a beam and 2 columns with elephant foot or
+  // pile if more than 6ft height from grade to deck surface".
+  //
+  // One click by an outside wall puts down, as the drafter's own pieces:
+  //   a 4'-0" x 4'-0" DECK against the wall's outside face, centred on the
+  //     click along the wall;
+  //   a DECK STAIR off its far edge (TAB / SHIFT+TAB turns it to the right
+  //     or left side before the click), with its pad;
+  //   over 2 ft deck top to grade: a WOOD GUARD on each open edge beside the
+  //     stair and RAIL BOTH SIDES down the stair;
+  //   a BEAM across the deck 1'-0" in from the far edge, a COLUMN under each
+  //     end, filed where a column pressed on the layout files (model/08
+  //     columnHome), on an ELEPHANT FOOT -- a PILE over 6 ft deck top to grade.
+  // One UNDO takes the lot. The deck comes out picked, so its edges push and
+  // pull at once; rails, posts and stair ride along (model/25 carry).
+  const PRESET = Object.freeze({ widthFt: 4, depthFt: 4, beamInFt: 1, postInFt: 0.5, pileOverFt: 6, reachPx: 90, reachFt: 6 });
+  const PRESET_SIDES = Object.freeze(['front', 'right', 'left']);
+  const preset = { armed: false, side: 0 };
+  const snap2 = v => Math.round(v * 6) / 6;  // 2" on plan, the one snap rule
+  const presetLevelWalls = levelId => dsLevelWalls(levelId).filter(w => Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z) > 0.5);
+  const presetInHouse = (levelId, p) => {
+    const G = GX();
+    if (!G?.roomLoops) return false;
+    let loops = [];
+    try { loops = G.roomLoops(dsLevelWalls(levelId)).map(l => l.points); } catch (e) { loops = []; }
+    return loops.some(pts => {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const a = pts[i], b = pts[j];
+        if ((a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+      }
+      return inside;
+    });
+  };
+  // THE PIECES THE CURSOR WOULD PUT DOWN, worked out from the nearest wall:
+  // { levelId, points (the deck), stair, beam: [a, b], posts: [p, q] } or
+  // null with no outside wall near.
+  const presetAt = at => {
+    if (!at || !dsViewOk()) return null;
+    const levelId = Number(onActiveLevel().levelId);
+    if (presetInHouse(levelId, at)) return null;
+    const reach = Math.max(PRESET.reachFt, PRESET.reachPx / dsPxPerFt());
+    let best = null;
+    presetLevelWalls(levelId).forEach(w => {
+      const d = dsDistSeg(at, w.start, w.end);
+      if (d <= reach && (!best || d < best.d)) best = { w, d };
+    });
+    if (!best) return null;
+    const w = best.w;
+    const len = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z);
+    const u = { x: (w.end.x - w.start.x) / len, z: (w.end.z - w.start.z) / len };
+    const n = { x: -u.z, z: u.x };
+    const side = (at.x - w.start.x) * n.x + (at.z - w.start.z) * n.z >= 0 ? 1 : -1;
+    let off = side * 0.25;
+    try {
+      const t = typeof openingThicknessFt === 'function' ? openingThicknessFt()(w) : 0.5;
+      const f = GX().wallFaceOffsets(w, t);
+      off = side > 0 ? f.endOff : f.startOff;
+    } catch (e) { /* the centre line's quarter foot */ }
+    const o = { x: n.x * side, z: n.z * side };  // out from the house
+    const along = snap2((at.x - w.start.x) * u.x + (at.z - w.start.z) * u.z);
+    const half = PRESET.widthFt / 2, D = PRESET.depthFt;
+    const face = s => ({ x: w.start.x + u.x * s + n.x * off, z: w.start.z + u.z * s + n.z * off });
+    const out = (p, k) => ({ x: p.x + o.x * k, z: p.z + o.z * k });
+    const b0 = face(along - half), b1 = face(along + half);
+    const f0 = out(b0, D), f1 = out(b1, D);
+    const points = [b0, b1, f1, f0];
+    // THE STAIR'S EDGE: FRONT (the far edge), or one of the sides as seen
+    // looking out from the house -- RIGHT is the u + half side when the
+    // house is behind the drafter.
+    const which = PRESET_SIDES[((preset.side % 3) + 3) % 3];
+    const mid = (p, q) => ({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 });
+    const turn = side > 0 ? -1 : 1;  // u seen from outside, standing on the deck facing out
+    let start, dir;
+    if (which === 'front') { start = mid(f0, f1); dir = o; }
+    else if ((which === 'right') === (turn > 0)) { start = mid(b1, f1); dir = u; }
+    else { start = mid(b0, f0); dir = { x: -u.x, z: -u.z }; }
+    const stair = { id: 'ghost', levelId, deckId: null, start, dir: { x: dir.x, z: dir.z }, widthIn: DSX().DEFAULTS.widthIn };
+    const beamAt = D - PRESET.beamInFt;
+    const beam = [out(b0, beamAt), out(b1, beamAt)];
+    const posts = [out(face(along - half + PRESET.postInFt), beamAt), out(face(along + half - PRESET.postInFt), beamAt)];
+    return { levelId, points, stair, which, beam, posts };
+  };
+  // DECK TOP OVER GRADE, as the railings ask it (model/25 deckHeights).
+  const presetHeightFt = stair => {
+    const h = heightsOf(stair);
+    return h ? h.deckTopFt - h.houseGradeFt : null;
+  };
+  const paintPresetGhost = c => {
+    if (!preset.armed || activeTool !== 'deckstair' || typeof cursorWorld === 'undefined' || !cursorWorld) return;
+    const g = presetAt(cursorWorld);
+    if (canvas && canvas.setAttribute) canvas.setAttribute('data-deck-preset-ghost', g ? g.which : '');
+    if (!g) return;
+    const colour = skin['draw-selected'] || '#d4500a';
+    c.save();
+    c.setLineDash([6, 4]);
+    pathOf(c, g.points);
+    c.fillStyle = 'rgba(212,80,10,0.06)';
+    c.fill();
+    c.strokeStyle = colour;
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.lineWidth = 1;
+    dsLine(c, g.beam[0], g.beam[1]);
+    c.setLineDash([]);
+    g.posts.forEach(p => { const s = toS(p); c.strokeRect(s.x - 4, s.y - 4, 8, 8); });
+    c.restore();
+    settleGrade(g.stair);
+    const lay = layoutOf(g.stair);
+    if (lay) dsPaintOne(c, g.stair, lay, 'ghost');
+  };
+  const presetSay = () => `DECK WITH STAIR: click by an outside wall -- a 4'-0" x 4'-0" deck, its stair off the ${PRESET_SIDES[((preset.side % 3) + 3) % 3].toUpperCase()} `
+    + '(TAB / SHIFT+TAB turns it), a beam and 2 posts under it; rails when it is over 2\'-0" above grade.';
+  const armPreset = () => {
+    if (activeTool !== 'deckstair') setTool('deckstair');
+    if (activeTool !== 'deckstair') return false;
+    preset.armed = true;
+    sayOnStrip(presetSay());
+    paint();
+    return true;
+  };
+  const placePreset = at => {
+    const g = presetAt(at);
+    if (!g) {
+      sayOnStrip('DECK WITH STAIR: click OUTSIDE the house, near the outside wall the deck goes against.');
+      return null;
+    }
+    const steps = [];
+    const put = (key, item) => {
+      if (!Array.isArray(drawing[key])) drawing[key] = [];
+      drawing[key].push(item);
+      steps.push({ kind: 'add-item', list: drawing[key], item });
+      return item;
+    };
+    // THE DECK: a FLOOR the drafter said is a DECK (model/11 floorRecord).
+    const deck = typeof floorRecord === 'function'
+      ? floorRecord(g.points, g.levelId, 'floor')
+      : { id: newDrawingItemId('floor'), points: g.points.map(p => ({ x: p.x, y: 0, z: p.z })), levelId: g.levelId, view: 'floor', structure: 'floor' };
+    deck.deck = true;
+    put('floors', deck);
+    // THE STAIR AND ITS PAD.
+    const stair = put('deckStairs', { id: newDrawingItemId('deckstair'), levelId: g.levelId, deckId: deck.id ?? null,
+      start: { x: g.stair.start.x, z: g.stair.start.z }, dir: { x: g.stair.dir.x, z: g.stair.dir.z }, widthIn: g.stair.widthIn });
+    if (typeof bumpModelEpoch === 'function') bumpModelEpoch();
+    settleGrade(stair);
+    const heightFt = presetHeightFt(stair);
+    // THE RAILS, over 2 ft.
+    const RLX = window.DraftRailings, MR = window.ModelRailings;
+    const guardOver = RLX?.GUARD_OVER_FT ?? 2;
+    const railed = Number.isFinite(heightFt) && heightFt > guardOver + 1e-6;
+    let rails = [];
+    if (railed) {
+      rails = [...(MR?.openEdgeGuards ? MR.openEdgeGuards(deck) : []), ...sideGuards(stair)];
+      rails.forEach(r => put('railings', r));
+    }
+    // THE BEAM where a beam under this layout files (model/08 columnHome:
+    // FOUNDATION under the lowest storey, else the walls plan under); ITS TWO
+    // POSTS always on FOUNDATION, standing on the ground out here whatever
+    // storey the deck is on, as tall as the deck over them (cut-view
+    // pilePosts).
+    const fdnId = typeof FOUNDATION_LEVEL_ID !== 'undefined' ? FOUNDATION_LEVEL_ID : 1;
+    const home = typeof columnHome === 'function' ? columnHome(g.levelId, 'floor') : { levelId: fdnId, view: 'foundation' };
+    const pile = Number.isFinite(heightFt) && heightFt > PRESET.pileOverFt + 1e-6;
+    const nextId = key => (typeof newStructureId === 'function' ? newStructureId(drawing[key] || [])
+      : 1 + Math.max(0, ...(drawing[key] || []).map(i => Number(i.id)).filter(Number.isInteger)));
+    put('beams', { id: nextId('beams'), start: { x: g.beam[0].x, y: 0, z: g.beam[0].z }, end: { x: g.beam[1].x, y: 0, z: g.beam[1].z },
+      levelId: home.levelId, view: home.view, mode: 'flush' });
+    g.posts.forEach(p => put('columns', { id: nextId('columns'), point: { x: p.x, y: 0, z: p.z },
+      levelId: fdnId, view: 'foundation', footing: pile ? 'pile10' : 'efoot' }));
+    undoStack.push({ kind: 'batch', steps });
+    markDirty();
+    preset.armed = false;
+    setTool(RESTING_TOOL);
+    setSelection([{ type: 'floor', item: deck }]);
+    if (typeof showSelectionProps === 'function') showSelectionProps();
+    const ft = v => FMTX().formatArchitecturalInches(v * 12);
+    const hSays = Number.isFinite(heightFt) ? `${ft(Math.round(heightFt * 48) / 48)} above grade` : 'height unknown';
+    sayOnStrip(`DECK WITH STAIR — 4'-0" x 4'-0" deck, ${hSays}: stair off the ${g.which.toUpperCase()}, `
+      + `${railed ? 'rails on its open edges and down the stair' : 'no rails (2\'-0" or less above grade)'}, `
+      + `a beam and 2 posts on ${pile ? 'PILES' : 'ELEPHANT FEET'}. Drag the deck's edges to size it; UNDO takes it all.`);
+    paint();
+    return { deck, stair, rails, heightFt };
+  };
+  // ARMED FROM THE POP-UP ONLY: a plain press on the key, or any other tool,
+  // is the plain DECK STAIR again.
+  toolListeners.push(next => { if (next !== 'deckstair' || preset.armed) preset.armed = false; });
+  window.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || !preset.armed || activeTool !== 'deckstair') return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const t = e.target;
+    if (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    preset.side += e.shiftKey ? -1 : 1;
+    sayOnStrip(presetSay());
+    paint();
+  }, true);
+
+  // ── THE DECK STAIR KEY'S POP-UP (jb, 8 Dec 2026: "can we have a scroll
+  // over for STAIR" -- "deck stair i think") ─────────────────────────────
+  // The LINE and SHAPE keys' pop-up again (model/19): hovering the DECK
+  // STAIR key shows DECK STAIR (the key's own tool) and DECK WITH STAIR. A
+  // plain press on the key is DECK STAIR as it always was. On a tablet a
+  // press on the key opens it too.
+  const DS_POP_KEY = '[data-tool-key="deckstair"]';
+  const DS_POP_CHOICES = [
+    { id: 'stair', label: 'DECK STAIR', title: 'a stair down off the edge of a deck you drew',
+      icon: '<path d="M2 6h6v4h4v4h4v4h3"></path><path d="M14 21h8" stroke-width="2.4"></path>' },
+    { id: 'deck', label: 'DECK WITH STAIR', title: 'a 4\'-0" x 4\'-0" deck by a wall, its stair, pad, rails, beam and posts',
+      icon: '<rect x="2" y="3" width="11" height="9"></rect><path d="M5 12v4h4v4h4"></path><path d="M11 21h8" stroke-width="2.4"></path><path d="M2 3v9M13 3v9" stroke-width="2.2"></path>' },
+  ];
+  const dsPop = document.createElement('div');
+  dsPop.id = 'deckstair-pop';
+  dsPop.dataset.deckstairPop = '';
+  dsPop.setAttribute('role', 'menu');
+  dsPop.setAttribute('aria-label', 'Deck stair or deck with stair');
+  dsPop.hidden = true;
+  DS_POP_CHOICES.forEach(m => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('role', 'menuitem');
+    btn.dataset.deckstairPopChoice = m.id;
+    btn.title = `${m.label} — ${m.title}`;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" '
+      + `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${m.icon}</svg>`;
+    const name = document.createElement('span');
+    name.textContent = m.label;
+    btn.append(name);
+    dsPop.append(btn);
+  });
+  document.body.append(dsPop);
+  let dsPopTimer = null;
+  const markDsChoice = () => dsPop.querySelectorAll('[data-deckstair-pop-choice]').forEach(btn => {
+    const on = activeTool === 'deckstair' && (btn.dataset.deckstairPopChoice === 'deck') === preset.armed;
+    btn.classList.toggle('lit', on);
+  });
+  const closeDsPop = () => { clearTimeout(dsPopTimer); if (!dsPop.hidden) dsPop.hidden = true; };
+  const openDsPop = key => {
+    clearTimeout(dsPopTimer);
+    if (!key || key.disabled || !drawing) return;
+    markDsChoice();
+    dsPop.hidden = false;
+    const r = key.getBoundingClientRect();
+    const w = dsPop.offsetWidth, hh = dsPop.offsetHeight;
+    const right = r.right + 4 + w <= window.innerWidth - 4;
+    dsPop.style.left = `${Math.max(4, right ? r.right + 4 : r.left - w - 4)}px`;
+    dsPop.style.top = `${Math.max(4, Math.min(r.top + r.height / 2 - hh / 2, window.innerHeight - hh - 4))}px`;
+  };
+  const leaveDsPop = () => { clearTimeout(dsPopTimer); dsPopTimer = setTimeout(closeDsPop, 250); };
+  const pickDsChoice = id => {
+    closeDsPop();
+    if (id === 'deck') { armPreset(); return; }
+    preset.armed = false;
+    if (activeTool !== 'deckstair') setTool('deckstair');
+    else sayOnStrip('DECK STAIR: click the edge of a deck where the stair comes down. It runs straight out, 42" wide, to a 4\'-0" x 4\'-0" concrete pad.');
+    paint();
+  };
+  dsPop.querySelectorAll('[data-deckstair-pop-choice]').forEach(btn => {
+    btn.addEventListener('click', () => pickDsChoice(btn.dataset.deckstairPopChoice));
+  });
+  dsPop.addEventListener('pointerenter', () => clearTimeout(dsPopTimer));
+  dsPop.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') leaveDsPop(); });
+  const overDsKey = t => (t instanceof Element && t.closest(DS_POP_KEY)) || null;
+  document.addEventListener('pointerover', e => {
+    const key = overDsKey(e.target);
+    if (e.pointerType === 'touch' || !key) return;
+    if (overDsKey(e.relatedTarget) === key && !dsPop.hidden) return;
+    openDsPop(key);
+  });
+  document.addEventListener('pointerout', e => {
+    if (e.pointerType === 'touch' || !overDsKey(e.target)) return;
+    if (e.relatedTarget instanceof Element && (overDsKey(e.relatedTarget) === overDsKey(e.target) || dsPop.contains(e.relatedTarget))) return;
+    leaveDsPop();
+  });
+  document.addEventListener('pointerup', e => {
+    const key = overDsKey(e.target);
+    if (!key) return;
+    if (e.pointerType === 'touch') setTimeout(() => openDsPop(key), 0); else closeDsPop();
+  });
+  window.addEventListener('pointerdown', e => {
+    if (dsPop.hidden || dsPop.contains(e.target) || overDsKey(e.target)) return;
+    closeDsPop();
+  }, true);
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && !dsPop.hidden) { closeDsPop(); e.stopPropagation(); } }, true);
+
   window.ModelDeckStairs = Object.freeze({
     all: dsAll, list: dsList, isDeckStair, place, paint: paintAll, at: deckStairAt, panel: dsPanel, grab: dsGrab, moveGrab, nudge, dragTo, dragEnd,
     layoutOf, settleGrade, decksOn: dsDecksOn, viewOk: dsViewOk, footprintOf, nosingLinesOn, gapsOn, railSides,
-    snapNodes, snapPointsOf,
+    snapNodes, snapPointsOf, armPreset, placePreset, presetAt, presetArmed: () => preset.armed,
   });
   if (typeof paint === 'function') paint();
 })();
