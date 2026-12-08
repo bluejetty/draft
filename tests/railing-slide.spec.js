@@ -140,3 +140,33 @@ test('a guard off any deck slides alone, the guard meeting its end stretching', 
   expect(rs[0]).toEqual([-22, -2, -22, -14]);
   expect(rs[1]).toEqual([-22, -2, -16, -2]);
 });
+
+// ALT HELD LETS GO (jb, 8 Dec 2026: "for the RAIL can i press and hold the
+// ALT key to 'disconnect' the rail from the next rail (so i can open this for
+// the stairs)"): the dragged end moves alone, the joined guard stays put, and
+// one UNDO puts it back.
+test('ALT held while dragging a guard\'s end lets go of the guard joined there', async ({ page }) => {
+  await open(page, DECKED);
+  await pick(page, 'railing', 'railing-b');
+  // Without ALT the strip says how to let go.
+  const [gx, gy] = await W(page, 6, Z0);
+  await page.mouse.move(gx, gy);
+  await page.mouse.down();
+  await page.mouse.move(gx + 1, gy + 8);
+  await expect(page.locator('#strip-message')).toContainText('hold ALT');
+  // ALT pressed mid-drag: the corner guard (railing-a) goes back and stays.
+  await page.keyboard.down('Alt');
+  await page.mouse.move(...await W(page, 6.1, -2.2), { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  await page.waitForTimeout(150);
+  let s = await state(page);
+  expect(s.rails['railing-b']).toEqual([6, -2, 6, -6]);
+  expect(s.rails['railing-a']).toEqual([2, r2(Z0), 6, r2(Z0)]);
+  await expect(page.locator('#strip-message')).toContainText('moved alone');
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  s = await state(page);
+  expect(s.rails['railing-b']).toEqual([6, r2(Z0), 6, -6]);
+  expect(s.rails['railing-a']).toEqual([2, r2(Z0), 6, r2(Z0)]);
+});
