@@ -148,3 +148,75 @@ test('a peninsula\'s box, deck and the counter turning over the deck all catch',
   // Where the top turns in over the deck: the inside corner too.
   expect(near(list, 6.75, p.ring[1][1])).toBeTruthy();
 });
+
+// LOCKED ON (jb, 8 Dec 2026: "when i move the cabinet the dimension didn't
+// move can we make it locked on"): dragged with SELECT the dimension goes
+// with it; a point on the side wall's face does not take hold of the
+// counter a foot away; and a dimension saved before it could hold the
+// cabinet takes hold when the file opens.
+const sinkRun = () => ({ ...drawing(), walls: [W('a', [0, 0], [16, 0]), W('b', [0, 0], [0, 10])],
+  fixtures: [F('c', 'cabinet', 3, 4), F('s', 'sinkbase', 9, 4)] });
+async function openRun(page) {
+  page.__errors = [];
+  page.on('pageerror', err => page.__errors.push(String(err)));
+  await h.openEditor(page, { drawing: sinkRun(), bucket: 'model-drawing', url: '/MODEL.html?level=3', webgl: false });
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await page.keyboard.press('0');
+  await page.waitForTimeout(250);
+}
+// From the side wall's face to the sink base's left counter corner.
+async function dimToSink(page) {
+  await armDimension(page);
+  const c = await page.evaluate(() => fixtureDimCorners().filter(q => q.fixture?.id === 's').map(q => ({ x: q.x, z: q.z })));
+  const front = Math.max(...c.map(p => p.z));
+  const left = Math.min(...c.filter(p => Math.abs(p.z - front) < 1e-6).map(p => p.x));
+  await press(page, 1.75 / 24 + 0.01, front + 0.05);
+  await press(page, left + 0.02, front + 0.03);
+  await page.keyboard.press('Enter');
+  await press(page, 4, front + 2);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  return left;
+}
+async function dragSink(page, by) {
+  const z = await page.evaluate(() => window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, drawing.fixtures.find(f => f.id === 's')).center.z);
+  await page.keyboard.press('s');
+  await press(page, 9, z);
+  const fr = await h.planFrame(page);
+  const a = fr.at(9, z);
+  await page.mouse.move(...a);
+  await page.mouse.down();
+  await page.mouse.move(a[0] + 4, a[1], { steps: 2 });
+  await page.mouse.move(...fr.at(9 + by, z), { steps: 8 });
+  await page.mouse.up();
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(250);
+}
+const xsOf = page => page.evaluate(() => drawing.dimensions.map(d => [d.start.x, d.end.x].sort((a, b) => a - b)));
+
+test('dragged with SELECT, the dimension goes with the sink base; its wall end holds no cabinet', async ({ page }) => {
+  await openRun(page);
+  const left = await dimToSink(page);
+  const [d] = await hand(page);
+  const refs = [d.startRef, d.endRef];
+  expect(refs.filter(r => r && r.kind === 'fixture').map(r => r.id), 'only the sink end holds a piece').toEqual(['s']);
+  await dragSink(page, 1);
+  const [[x0, x1]] = await xsOf(page);
+  expect(x0, "the wall end stays on the face").toBeCloseTo(1.75 / 12, 3);
+  expect(x1).toBeCloseTo(left + 1, 2);
+});
+
+test('a dimension saved before it held the cabinet takes hold when the file opens', async ({ page }) => {
+  await openRun(page);
+  const left = await dimToSink(page);
+  await page.evaluate(() => drawing.dimensions.forEach(d => { delete d.startRef; delete d.endRef; }));
+  await page.locator('#save').click();
+  await h.waitForSaved(page);
+  await page.reload();
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  const [d] = await hand(page);
+  expect([d.startRef, d.endRef].filter(Boolean).map(r => `${r.kind}:${r.id}`)).toEqual(['fixture:s']);
+  await dragSink(page, 1);
+  const [[, x1]] = await xsOf(page);
+  expect(x1).toBeCloseTo(left + 1, 2);
+});

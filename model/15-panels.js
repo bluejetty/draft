@@ -7734,10 +7734,16 @@
     });
     return out;
   };
+  // A CABINET'S CORNER IS TAKEN ONLY WHERE THE POINT IS ON IT (jb, 8 Dec
+  // 2026: "when i move the cabinet the dimension didn't move can we make it
+  // locked on"): a point on the side wall's face, a foot from the counter's
+  // end, took hold of the counter and would have been dragged by it.
+  const DIM_LINK_ON_FT = 1 / 192;
   const dimLinkAt = (p, within = DIM_LINK_FT) => {
     let best = null;
     dimLinkTargets().forEach(({ v, ref }) => {
       const d = Math.hypot(v.x - p.x, v.z - p.z);
+      if (ref.kind === 'fixture' && d > DIM_LINK_ON_FT) return;
       if (d <= within && (!best || d < best.d)) best = { d, ref };
     });
     return best ? { ref: best.ref } : {};
@@ -7873,6 +7879,12 @@
         targets.push({ v: c.point, ref: { kind: 'column', id: String(c.id), end: 'point', x: c.point.x, z: c.point.z } }));
       [['floor', 'floors'], ['roof', 'roofs'], ['outline', 'outlines'], ['shape', 'shapes']].forEach(([kind, lk]) =>
         (drawing[lk] || []).filter(it => same(it) === levelId && String(it.id || '')).forEach(it => loop(kind, it)));
+      // AND THE CABINETS' CORNERS (jb, 8 Dec 2026): a dimension drawn to a
+      // cabinet before it could hold one takes hold when the file opens.
+      if ((key.split('|')[1] || 'plan') === 'plan') {
+        fixtureCornersOnLevel(levelId).forEach(c => targets.push({ v: c,
+          ref: { kind: 'fixture', id: String(c.fixture.id), end: c.end, x: c.x, z: c.z } }));
+      }
       dims.forEach(dim => {
         [['startRef', 'start'], ['endRef', 'end']].forEach(([rk, at]) => {
           if (dim[rk] || !dim[at]) return;
