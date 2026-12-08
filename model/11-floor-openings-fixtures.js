@@ -2361,12 +2361,81 @@
   // face lands on (within 9"), its middle along that wall, the side it stands
   // on -- the WALL OFF projection. An island's pieces go with it.
   const FREE_LAND_FT = 0.75;
+  // ── A PENINSULA LET GO BY A WALL (jb, 8 Dec 2026) ─────────────────────
+  //
+  // Its corner end within PENINSULA_SEAT_FT of the room face of a wall it
+  // runs square into slides on to that face; then its deck's face within
+  // PENINSULA_SEAT_FT of the end of a cabinet run (or stove) on that face
+  // slides along to it, so the counters meet. It keeps the way it was
+  // turned. Its line, and the lines of the pieces it holds, move together.
+  // What it caught: 'wall', 'run' or null.
+  const PENINSULA_SEAT_FT = 1.5;
+  const seatPeninsula = (pen, riders = []) => {
+    const FG = window.DraftFixtureGeometry;
+    let geo = FG.fixtureGeometry(drawing.walls || [], pen);
+    if (!geo?.peninsula || !pen.host) return null;
+    const shift = (dx, dz) => [pen, ...riders].forEach(item => {
+      if (!item.host) return;
+      item.host = { ...item.host, start: { x: item.host.start.x + dx, y: 0, z: item.host.start.z + dz },
+        end: { x: item.host.end.x + dx, y: 0, z: item.host.end.z + dz } };
+    });
+    const pc = geo.peninsula.corner;
+    const out = { x: geo.frame.ux * pc, z: geo.frame.uz * pc };
+    const mid = (geo.backOff + geo.frontOff) / 2;
+    const end = geo.frame.at(geo.peninsula.cornerAlong, mid);
+    let best = null;
+    fixtureWallsHere().forEach(wall => {
+      const f = wall.start && wall.end && FG.wallFrame(wall);
+      if (!f) return;
+      // SQUARE INTO IT: the peninsula's line across the wall.
+      const dot = out.x * f.nx + out.z * f.nz;
+      if (Math.abs(dot) < 0.95) return;
+      const rx = end.x - wall.start.x, rz = end.z - wall.start.z;
+      const along = rx * f.ux + rz * f.uz, across = rx * f.nx + rz * f.nz;
+      if (along < -0.5 || along > f.len + 0.5) return;
+      // The face on the room side: the side the cabinet stands on.
+      const side = dot > 0 ? -1 : 1;
+      const face = side > 0 ? f.endOff : f.startOff;
+      const gap = (across - face) * side;
+      if (gap < -(f.endOff - f.startOff) - 0.05 || gap > PENINSULA_SEAT_FT) return;
+      if (!best || Math.abs(gap) < Math.abs(best.gap)) best = { wall, f, side, gap };
+    });
+    if (!best) return null;
+    const { wall, f, side, gap } = best;
+    shift(-f.nx * side * gap, -f.nz * side * gap);
+    geo = FG.fixtureGeometry(drawing.walls || [], pen);
+    // THE DECK'S FACE ON THE NEAREST RUN END on that face of that wall.
+    const deck = geo.frame.at(geo.peninsula.innerAlong, geo.peninsula.deckOff);
+    const deckAlong = (deck.x - wall.start.x) * f.ux + (deck.z - wall.start.z) * f.uz;
+    let run = null;
+    fixtures().forEach(o => {
+      if (String(o.wallId) !== String(wall.id) || (o.side === -1 ? -1 : 1) !== side
+        || Number(o.standoff) > 0 || !PENINSULA_RUN_KINDS.includes(o.kind)) return;
+      const g = FG.fixtureGeometry(drawing.walls || [], o);
+      if (!g || g.piece) return;
+      [g.alongStart, g.alongEnd].forEach(a => {
+        const d = a - deckAlong;
+        if (Math.abs(d) <= PENINSULA_SEAT_FT && (!run || Math.abs(d) < Math.abs(run))) run = d;
+      });
+    });
+    if (run != null) shift(f.ux * run, f.uz * run);
+    return run != null ? 'run' : 'wall';
+  };
   const freeFixtureLand = md => {
     const FG = window.DraftFixtureGeometry;
     const G = window.DraftGeometry2D;
     const geo = FG.fixtureGeometry(drawing.walls, md.fixture);
     if (!geo || !G) return null;
     md.tubLanded = null;
+    md.peninsulaSeat = null;
+    // A PENINSULA NEVER LIES DOWN ALONG A WALL (jb, 8 Dec 2026: "the
+    // peninsulat should attach at the 2ft edge to the cabinet but it is
+    // flipping sideways and attaching to the wall"): it stays free, as it
+    // was turned, and seats its corner end on the wall it is let go by.
+    if (FG.peninsulaOf && FG.peninsulaOf(md.fixture)) {
+      md.peninsulaSeat = seatPeninsula(md.fixture, md.riders.map(r => r.item));
+      return null;
+    }
     if (md.fixture.kind === 'tub' && !md.riders.length) {
       const landed = tubLand(md, geo);
       if (landed) { md.tubLanded = landed; return landed.wall; }
@@ -2727,6 +2796,9 @@
       const tubWords = { corner: 'TUB is in that corner now, its tap end against the wall. UNDO puts it back.',
         end: 'TUB has its tap end against that wall, standing free. UNDO puts it back.' };
       if (md.tubLanded) sayOnStrip(tubWords[md.tubLanded.how]);
+      else if (md.peninsulaSeat) {
+        sayOnStrip(`PENINSULA's corner end is against the wall${md.peninsulaSeat === 'run' ? ', its corner on the cabinets there' : ''}. UNDO puts it back.`);
+      }
       else if (onto && md.fixture.kind === 'cornerbase') {
         sayOnStrip(`${fixtureLabel(md.fixture)} is on that wall now, its corner end toward the nearest wall it meets. UNDO puts it back.`);
       } else sayOnStrip(onto ? `${fixtureLabel(md.fixture)} is on that wall now -- ATTACH TO: B, L or R. UNDO puts it back.`

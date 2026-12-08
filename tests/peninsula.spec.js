@@ -197,3 +197,41 @@ test('plan and 3D draw it without error; the plan top is an L round the deck', a
   expect(r.pen).toBe(true);
   expect(r.counter).toBeGreaterThan(0);
 });
+
+test('dragged and let go by the wall it keeps standing out from it, its corner end on the wall, its deck on the run end -- never lying along the wall', async ({ page }) => {
+  // jb, 8 Dec 2026: "the peninsulat should attach at the 2ft edge to the
+  // cabinet but it is flipping sideways and attaching to the wall".
+  await open(page);
+  await arm(page, 'peninsula');
+  await press(page, 9, 1);
+  await page.keyboard.press('Escape');
+  await h.armFromRail(page, 'select');
+  const was = await peninsula(page);
+  const fr = await h.planFrame(page);
+  const cx = (was.box.x0 + was.box.x1) / 2;
+  // Picked, then dragged a foot off the run (ends at x 6.5) and 7" off
+  // the wall, let go there.
+  await page.mouse.click(...fr.at(cx, 7));
+  await page.waitForTimeout(150);
+  await page.mouse.move(...fr.at(cx, 7));
+  await page.mouse.down();
+  const dx = 1, dz = 7 / 12;
+  await page.mouse.move(...fr.at(cx + dx / 2, 7 + dz / 2), { steps: 6 });
+  await page.mouse.move(...fr.at(cx + dx, 7 + dz), { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const p = await peninsula(page);
+  const onWall = await page.evaluate(id => drawing.fixtures.find(f => f.id === id).wallId, p.id);
+  expect(onWall).toBeNull();
+  // Still 8' out from the wall, 2' across: not turned onto the wall.
+  expect(p.box.z1 - p.box.z0).toBeCloseTo(8, 4);
+  expect(p.box.x1 - p.box.x0).toBeCloseTo(2, 4);
+  // Its corner end on the wall's face, its deck on the run's end.
+  expect(p.box.z0).toBeCloseTo(1.75 / 12, 4);
+  expect(p.deck.x0).toBeCloseTo(6.5, 4);
+  await expect(page.locator('#strip-message')).toContainText('corner end is against the wall');
+  // One UNDO puts it back where it was.
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  expect((await peninsula(page)).box).toEqual(was.box);
+});
