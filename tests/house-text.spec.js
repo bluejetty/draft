@@ -627,6 +627,34 @@ test('BEAMS E-W turns the floor beams across the long way, the file keeps it, an
   expect(await page.evaluate(() => drawing.beamAxis)).toBe('x');
 });
 
+// FLOOR BEAMS (jb, 7 Dec 2026: "the beam should go across the whole house
+// ... then those 2 other short beams ... and a really short one across the
+// hallway"): the beams holding up the 2nd floor where the text puts them.
+test('FLOOR BEAMS from text: the beams over the main floor where the text says, with their posts, in place of the build\'s rows, and HOUSE TO TEXT writes them back', async ({ page }) => {
+  await open(page);
+  // Wall 4 runs E along z = 0 from x = -28; wall 1 runs S down x = 0.
+  const text = BUNGALOW.replace('TYPE     BUNGALOW', 'TYPE     2 STOREY') + `
+FLOOR BEAMS
+MAIN FL  BM1  WALL 4  AT 14'-0"  S 40'-0"  DROPPED  POST AT 20'-0"
+MAIN FL  BM2  WALL 1  AT 10'-0"  IN 6'-0"  W 4'-0"  POST AT 0'-0"  POST AT 4'-0"
+`;
+  await buildFromText(page, text);
+  await expect(strip(page)).toContainText('BUILD FROM TEXT: SMITH BUNGALOW built', { timeout: 10000 });
+  const d = await page.evaluate(() => JSON.parse(JSON.stringify(drawing)));
+  const pt = p => `${round(p.x)},${round(p.z)}`;
+  const over = d.beams.filter(b => Number(b.levelId) === 3 && b.view === 'floor');
+  expect(over.map(b => `${pt(b.start)}>${pt(b.end)} ${b.mode} ${b.auto}`)).toEqual(['-14,0>-14,40 dropped false', '-6,10>-10,10 flush false']);
+  expect(d.columns.filter(c => Number(c.levelId) === 3 && c.view === 'floor').map(c => pt(c.point))).toEqual(['-14,20', '-6,10', '-10,10']);
+  // THE 2ND FLOOR'S OWN STAIR FRAMING GOES WITH THE ROWS: the text's beams
+  // are that floor's framing.
+  expect(d.beams.filter(b => Number(b.levelId) === 5 && b.view === 'floor' && b.stairId != null)).toEqual([]);
+  // DRAWN OVER THE MAIN FLOOR PLAN, as the plan sheet shows them.
+  await expect(page.locator('#plan')).toHaveAttribute('data-beams-above', '2');
+  const back = await page.evaluate(() => DraftHouseText.write(DraftHouseText.fromDrawing(drawing).house));
+  expect(back).toContain('MAIN FL  BM1  WALL 4  AT 14\'-0"  S 40\'-0"  DROPPED  POST AT 20\'-0"');
+  expect(back).toContain('MAIN FL  BM2  WALL 1  AT 10\'-0"  IN 6\'-0"  W 4\'-0"  POST AT 0\'-0"  POST AT 4\'-0"');
+});
+
 // THE 2ND FLOOR'S OWN OUTLINE (jb, 7 Dec 2026): out 2 ft past both long
 // walls, and 4 ft and 6 ft short of the two ends, which stay 1 storey.
 const UPPERED = BUNGALOW.replace('NAME     SMITH BUNGALOW', 'NAME     UPPER HOUSE').replace('TYPE     BUNGALOW', 'TYPE     2 STOREY')
