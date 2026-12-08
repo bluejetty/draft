@@ -759,7 +759,7 @@
       // longer"): the end handle beats the end post standing on it.
       const railEnd = window.ModelRailings.endGrab(at);
       if (railEnd) {
-        moveDrag = { kind: 'railend', ...railEnd, grab: at, sx: e.clientX, sy: e.clientY, active: false, moved: false };
+        moveDrag = { kind: 'railend', ...railEnd, grab: at, sx: e.clientX, sy: e.clientY, active: false, moved: false, altDown: !!e.altKey };
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -1366,7 +1366,7 @@
         const raw = toWorld(e.clientX - rect.left, e.clientY - rect.top);
         if (md.kind === 'groundpt') { window.ModelGround.pointDragTo(md, raw); paint(); return; }
         if (md.kind === 'railpost') { window.ModelRailings.postDragTo(md, raw); paint(); return; }
-        if (md.kind === 'railend') { window.ModelRailings.endDragTo(md, raw); cursorWorld = raw; paint(); return; }
+        if (md.kind === 'railend') { window.ModelRailings.endDragTo(md, raw, !!e.altKey || md.altDown); cursorWorld = raw; paint(); return; }
         if (md.kind === 'railslide') { window.ModelRailings.slideTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'deckstair') { window.ModelDeckStairs.dragTo(md, raw); paint(); return; }
         if (md.kind === 'windowwell') { window.ModelWindowWells.dragTo(md, raw); paint(); return; }

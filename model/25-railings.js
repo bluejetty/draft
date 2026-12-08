@@ -805,8 +805,21 @@
     return { railing: r, end: hit.end, from: { x: at.x, z: at.z },
       edits: [r, ...mates.map(m => m.item)].map(item => ({ item, before: { ...item } })), mates };
   };
-  const endDragTo = (md, raw) => {
+  // ALT HELD (jb, 8 Dec 2026: "press and hold the ALT key to 'disconnect'
+  // the rail from the next rail", to open a gap for stairs): the end lets
+  // go of the railings joined there and moves alone; they stay put. Once
+  // ALT is seen in a drag it holds to the end of that drag.
+  const endDragTo = (md, raw, alt = false) => {
     const r = md.railing;
+    if (alt && md.mates.length && !md.alone) {
+      md.alone = true;
+      md.edits.slice(1).forEach(({ item, before }) => Object.assign(item, before));
+      sayOnStrip(`ALT: this RAILING end lets go of the ${md.mates.length === 1 ? 'railing' : `${md.mates.length} railings`} joined there and moves alone.`);
+    } else if (!md.hinted && md.mates.length && !md.alone) {
+      md.hinted = true;
+      sayOnStrip(`The ${md.mates.length === 1 ? 'railing joined here follows' : `${md.mates.length} railings joined here follow`}`
+        + ' \u2014 hold ALT while dragging to move this end alone (opens a gap, e.g. for stairs).');
+    }
     const fixed = md.end === 'end' ? md.edits[0].before.start : md.edits[0].before.end;
     let p = { x: raw.x, z: raw.z };
     let caught = null;
@@ -823,15 +836,18 @@
     }
     if (Math.hypot(p.x - fixed.x, p.z - fixed.z) < MIN_RAIL_FT) return;
     r[md.end] = p;
-    md.mates.forEach(m => { m.item[m.end] = { x: p.x, z: p.z }; });
+    if (!md.alone) md.mates.forEach(m => { m.item[m.end] = { x: p.x, z: p.z }; });
     md.moved = Math.hypot(p.x - md.from.x, p.z - md.from.z) > 1e-6;
   };
   const endDragEnd = md => {
     if (!md.moved) { md.edits.forEach(({ item, before }) => Object.assign(item, before)); return; }
     undoStack.push({ kind: 'props', edits: md.edits });
     markDirty();
-    sayOnStrip(`RAILING end moved — now ${feetInches(RL().lengthOf(md.railing) * 12)} long`
-      + `${md.mates.length ? `, ${md.mates.length === 1 ? 'the railing joined there follows' : `the ${md.mates.length} railings joined there follow`}` : ''}. UNDO puts it back.`);
+    const n = md.mates.length;
+    sayOnStrip(`RAILING end moved${md.alone ? ' alone' : ''} — now ${feetInches(RL().lengthOf(md.railing) * 12)} long`
+      + (!n ? '' : md.alone ? `, ${n === 1 ? 'the railing that was joined there stays put' : `the ${n} railings that were joined there stay put`}`
+        : `, ${n === 1 ? 'the railing joined there follows' : `the ${n} railings joined there follow`} (hold ALT while dragging to move it alone)`)
+      + '. UNDO puts it back.');
     railRefreshPanels();
   };
   // ITS BODY under the hand: a deck edge to push ('deck') or the run alone.
