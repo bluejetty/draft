@@ -2285,6 +2285,172 @@ if (!window.DraftCutView) {
           sizeIn: spec ? spec.sizeIn : POST_SIZE_IN, shape: spec ? spec.shape : 'square',
           cap, base, efoot, carries: held.roof ? 'roof' : 'floor', levelId: held.levelId ?? null };
       })
+      .filter(Boolean)
+      .concat(openPadPosts(env, stack));
+  }
+
+  // ── WHERE AN UPPER STOREY OVERHANGS THE ONE BELOW (jb, 8 Dec 2026) ──
+  //
+  // Each upper-storey wall, cut into the stretches where the floor just
+  // inside it has nothing under it: no lower storey's own floor (decks and
+  // porches are not that) and no concrete. { a, b, e, reachFt, levelId }:
+  // the stretch's ends on the wall's line, the storey's floor underside, and
+  // the wall's thickness (how far its face may stand off that line, for the
+  // painter's sort). Elevations draw the line; a cantilever's soffit.
+  const OVERHANG_STEP_FT = 0.25;
+  const OVERHANG_IN_FT = 0.5;
+  function overhangSoffitRuns(env, stack) {
+    if (!stack || !env || !env.walls) return [];
+    const storeys = stack.floors.slice().sort((a, b) => a.floorTop - b.floorTop);
+    if (storeys.length < 2) return [];
+    const levelOf = id => stack.floors.find(l => Number(l.id) === Number(id)) || null;
+    const all = (env.floors() || []).filter(f => f.points && f.points.length >= 3);
+    const raised = all.filter(f => (f.view || 'plan') !== 'foundation');
+    let decks;
+    try { decks = new Set(geo().deckFloors(raised, env.walls())); } catch (e) { decks = new Set(); }
+    const concrete = all.filter(f => (f.view || 'plan') === 'foundation').map(f => f.points);
+    const runs = [];
+    (env.walls() || []).forEach(wall => {
+      if (!wall || !wall.start || !wall.end || (wall.view || 'plan') !== 'plan' || wall.garage) return;
+      const level = levelOf(wall.levelId);
+      if (!level || level.floorBottom < storeys[0].floorTop + 1) return;
+      const own = raised.filter(f => Number(f.levelId) === Number(level.id) && !decks.has(f) && !f.garage)
+        .map(f => f.points);
+      if (!own.length) return;
+      const under = concrete.concat(raised.filter(f => !decks.has(f)).filter(f => {
+        const l = levelOf(f.levelId);
+        return l && l.floorTop < level.floorTop - 1;
+      }).map(f => f.points));
+      const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+      const len = Math.hypot(dx, dz);
+      if (!(len > 0.5)) return;
+      const d = { x: dx / len, z: dz / len };
+      const mid = { x: (wall.start.x + wall.end.x) / 2, z: (wall.start.z + wall.end.z) / 2 };
+      let n = { x: -d.z, z: d.x };
+      const inside = q => own.some(pts => pointInPolygon(q, pts));
+      if (!inside({ x: mid.x + n.x * OVERHANG_IN_FT, z: mid.z + n.z * OVERHANG_IN_FT })) {
+        n = { x: -n.x, z: -n.z };
+        if (!inside({ x: mid.x + n.x * OVERHANG_IN_FT, z: mid.z + n.z * OVERHANG_IN_FT })) return;
+      }
+      const steps = Math.max(1, Math.ceil(len / OVERHANG_STEP_FT));
+      const openAt = t => {
+        const q = { x: wall.start.x + d.x * t + n.x * OVERHANG_IN_FT, z: wall.start.z + d.z * t + n.z * OVERHANG_IN_FT };
+        return !under.some(pts => pointInPolygon(q, pts));
+      };
+      const open = [];
+      for (let i = 0; i < steps; i += 1) open.push(openAt((i + 0.5) * len / steps));
+      // Where open turns to closed between two samples, found to 1/64".
+      const edge = i => {
+        let a = (i - 0.5) * len / steps, b = (i + 0.5) * len / steps;
+        const aOpen = openAt(a);
+        for (let k = 0; k < 12; k += 1) {
+          const m = (a + b) / 2;
+          if (openAt(m) === aOpen) a = m; else b = m;
+        }
+        return (a + b) / 2;
+      };
+      let thickFt = 0;
+      try { const WT = window.DraftWallTypes; thickFt = WT && WT.wallThicknessFt ? WT.wallThicknessFt(wall) : 0; } catch (e) { thickFt = 0; }
+      if (!(thickFt > 0)) thickFt = 6.5 / 12;
+      let from = null;
+      open.concat([false]).forEach((isOpen, i) => {
+        if (isOpen && from == null) from = i;
+        if (!isOpen && from != null) {
+          const t0 = from === 0 ? 0 : edge(from), t1 = i === steps ? len : edge(i);
+          if (t1 - t0 >= 0.5) {
+            runs.push({ a: { x: wall.start.x + d.x * t0, z: wall.start.z + d.z * t0 },
+              b: { x: wall.start.x + d.x * t1, z: wall.start.z + d.z * t1 },
+              e: level.floorBottom, reachFt: thickFt, levelId: level.id });
+          }
+          from = null;
+        }
+      });
+    });
+    return runs;
+  }
+
+  // ── A PAD POST OUT IN THE OPEN ───────────────────────────────────────
+  //
+  // jb, 8 Dec 2026, a 6x6 on a PAD 30" placed on the MAIN FL PLAN at the
+  // front entry, under the 2nd floor room that overhangs it: "i'm trying to
+  // place this exterior post, but its not showing on the elevations".
+  // Only piles and elephant feet stood up on an elevation; a pad column was
+  // taken for a basement telepost or a post inside the storey (framingPieces,
+  // sections and 3D only), so one outside the house was drawn nowhere at all,
+  // or floated a storey's height off the ground in 3D.
+  //
+  // A PAD COLUMN NOT OVER THE HOUSE'S OR THE GARAGE'S CONCRETE is a post in
+  // the open: on the FOUNDATION plan, or on the lowest storey's walls plan.
+  // It holds up the lowest floor or roof over it (above its own storey's
+  // floor) -- else stands to its storey's plate. It stands on a floor of its
+  // own storey drawn under it (a porch or a deck), else on a round concrete
+  // pier capAboveIn over grade, down to its pad at frost depth (build-house
+  // POST_DEFAULTS pierIn / padBelowGradeIn, one table for jb to tweak).
+  function openPadPosts(env, stack) {
+    if (!stack || !env || !env.columns) return [];
+    const bh = window.DraftBuildHouse;
+    const grade = stack.foundation.grade;
+    if (!bh || !bh.postSpec || !Number.isFinite(grade)) return [];
+    const D = bh.POST_DEFAULTS || {};
+    const storeys = stack.floors.slice().sort((a, b) => a.floorTop - b.floorTop);
+    const lowest = storeys[0];
+    if (!lowest) return [];
+    const near = (p, pts, tol) => pts.some((a, i) => {
+      const b = pts[(i + 1) % pts.length];
+      return geo().pointToSegment(p, { start: a, end: b }).d <= tol;
+    });
+    const over = (p, pts) => pointInPolygon(p, pts) || near(p, pts, 0.05);
+    const floors = (env.floors() || []).filter(f => f.points && f.points.length >= 3);
+    const concrete = floors.filter(f => (f.view || 'plan') === 'foundation');
+    const upper = floors
+      .filter(f => (f.view || 'plan') !== 'foundation' && !f.garage)
+      .map(f => ({ floor: f, level: stack.floors.find(l => Number(l.id) === Number(f.levelId)) }))
+      .filter(d => d.level);
+    const deckSet = new Set(env.walls ? geo().deckFloors(upper.map(d => d.floor), env.walls()) : []);
+    const topOf = d => (deckSet.has(d.floor) ? d.level.floorTop - geo().deckSpec(d.floor).dropFt : d.level.floorTop);
+    const undersideOf = d => (deckSet.has(d.floor) ? topOf(d) - geo().deckSpec(d.floor).thickFt : d.level.floorBottom);
+    const roofs = (env.roofs() || []).filter(r => r.points && r.points.length >= 3);
+    return env.columns()
+      .filter(c => c && c.point && c.auto !== true && !c.inWall)
+      .map(column => {
+        const footing = bh.footingFor ? bh.footingFor(column.footing) : null;
+        if (!footing || footing.pile || footing.efoot || footing.post) return null;
+        const view = column.view || 'plan';
+        const fdnFiled = view === 'foundation' || Number(column.levelId) === 1;
+        const storey = fdnFiled ? null : stack.floors.find(l => Number(l.id) === Number(column.levelId));
+        if (!fdnFiled && (view !== 'plan' || !storey || storey.id !== lowest.id)) return null;
+        const p = column.point;
+        if (concrete.some(slab => over(p, slab.points))) return null;
+        const floorTop = storey ? storey.floorTop : -Infinity;
+        // What it stands on: a porch or deck of its own storey under it.
+        const own = storey ? upper.filter(d => d.level.id === storey.id && over(p, d.floor.points)) : [];
+        const standsOn = own.length ? Math.max(...own.map(topOf)) : null;
+        const carried = [
+          ...upper.filter(d => d.level.floorTop > floorTop + 0.5 && over(p, d.floor.points))
+            .map(d => ({ top: undersideOf(d), levelId: d.level.id })),
+          ...roofs.filter(roof => over(p, roof.points)).map(roof => ({ top: roofBaseElev(roof, stack, env), roof })),
+        ].filter(c => c.top > (standsOn ?? grade) + 1);
+        const held = carried.length ? carried.reduce((least, c) => (c.top < least.top ? c : least))
+          : storey ? { top: storey.wallTop, levelId: storey.id } : null;
+        if (!held) return null;
+        const spec = bh.postSpec(column);
+        const base = spec && spec.base ? spec.base : null;
+        let seat, pier = null, pad = null;
+        if (standsOn != null) {
+          seat = standsOn;
+        } else {
+          seat = grade + (D.capAboveIn ?? 8) / 12;
+          const padTop = grade - (D.padBelowGradeIn ?? 48) / 12;
+          const padIn = bh.padSizeIn ? bh.padSizeIn(column) : footing.sizeIn;
+          pad = { sizeIn: padIn, top: padTop, bottom: padTop - (PAD_DEPTH_IN[column.footing] || 8) / 12 };
+          pier = { sizeIn: D.pierIn ?? 12, top: seat, bottom: padTop };
+        }
+        const foot = seat + (base ? base.liftIn / 12 : 0);
+        if (held.top <= foot + 0.2) return null;
+        return { column, point: p, foot, seat, top: held.top, sizeIn: spec.sizeIn, shape: spec.shape,
+          cap: null, base, efoot: null, pier, pad, kind: pier ? 'pier' : 'post', open: true,
+          carries: held.roof ? 'roof' : 'floor', levelId: held.levelId ?? (storey ? storey.id : null) };
+      })
       .filter(Boolean);
   }
 
@@ -2354,7 +2520,7 @@ if (!window.DraftCutView) {
     const fdn = stack.foundation;
     let piles = [];
     try { piles = pilePosts(env, stack); } catch (e) { piles = []; }
-    const posts = piles.map(pp => ({ ...pp, kind: 'pile', pad: null }));
+    const posts = piles.map(pp => ({ ...pp, kind: pp.kind || 'pile', pad: pp.pad || null }));
     const taken = new Set(piles.map(pp => pp.column));
     const concrete = (env.floors() || []).filter(f => f.points && f.points.length >= 3
       && (f.view || 'plan') === 'foundation' && !f.garage);
@@ -5639,10 +5805,11 @@ if (!window.DraftCutView) {
   //   floor and is not seen.
   //
   // A FOUNDATION post's pad is dashed under the slab: it is in the ground.
-  // Pile posts in the open stay drawSectionPosts'.
+  // Pile posts and pad posts in the open stay drawSectionPosts'.
   function drawSectionFraming(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids = []) {
     const { beams, posts: all } = framingPieces(env, stack);
-    const posts = all.filter(post => post.kind !== 'pile');
+    // A pad post in the open is pilePosts' too, drawn with the piles.
+    const posts = all.filter(post => post.kind !== 'pile' && !post.open);
     if (!beams.length && !posts.length) return;
     const dir = cut.dirVec || { x: -axis.z, z: axis.x };
     const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
@@ -8021,6 +8188,24 @@ if (!window.DraftCutView) {
       const groundTop = Math.min(grade, cap.top);
       if (groundTop > cap.bottom) dashed(u - capHalf, u + capHalf, groundTop, cap.bottom, 'bottom');
       if (cap.top > grade) box(u - capHalf, u + capHalf, Math.max(grade, cap.bottom), cap.top, C.faceShade);
+    } else if (post.pier) {
+      // A PAD POST IN THE OPEN (openPadPosts): its round pier solid above
+      // grade, dashed below it down to the pad, and the pad dashed whole.
+      const pierHalf = post.pier.sizeIn / 24;
+      const padHalf = post.pad ? post.pad.sizeIn / 24 : pierHalf;
+      if (post.pier.top > grade) box(u - pierHalf, u + pierHalf, grade, post.pier.top, C.faceShade);
+      dashed(u - pierHalf, u + pierHalf, Math.min(grade, post.pier.top), post.pier.bottom);
+      if (post.pad) {
+        dashed(u - padHalf, u + padHalf, post.pad.top, post.pad.bottom, 'bottom');
+        ctx.strokeStyle = ink(0.5); ctx.lineWidth = 1;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(X(u - padHalf), Y(post.pad.top)); ctx.lineTo(X(u + padHalf), Y(post.pad.top)); ctx.stroke();
+        ctx.setLineDash([]);
+        lowest = post.pad.bottom;
+      } else lowest = post.pier.bottom;
+    } else if (post.kind === 'post') {
+      // On a porch or a deck of its own storey: nothing of its own under it.
+      lowest = post.seat;
     } else {
       if (post.seat > grade) box(u - pileHalf, u + pileHalf, grade, post.seat, C.faceShade);
       dashed(u - pileHalf, u + pileHalf, Math.min(grade, post.seat), yBottom);
@@ -12844,6 +13029,38 @@ if (!window.DraftCutView) {
         ctx.restore();
       } }));
     }
+    // ── THE UNDERSIDE OF A STOREY THAT OVERHANGS THE ONE BELOW ───────────
+    //
+    // jb, 8 Dec 2026, the 2nd floor room cantilevered over the front entry:
+    // "the 'underside' of that overhanging 2nd floor room over the entry
+    // should have a line underneath to show there is a soffit / ceiling
+    // there". An upper storey's wall face stopped at its floor's underside
+    // with nothing drawn there, so the wall below the open porch read as the
+    // same wall carried on down.
+    //
+    // overhangSoffitRuns: the stretches of each upper wall standing out past
+    // everything under it (the lower storeys' floors and the concrete, decks
+    // and porches left out -- they are what the soffit is over). One line at
+    // that storey's floor underside, a hair in front of the wall's face.
+    const soffitsSaid = [];
+    overhangSoffitRuns(env, stack).forEach(run => {
+      const uA = run.a.x * axis.x + run.a.z * axis.z, uB = run.b.x * axis.x + run.b.z * axis.z;
+      const lo = Math.max(Math.min(uA, uB), uMin), hi = Math.min(Math.max(uA, uB), uMax);
+      if (hi - lo < 0.1) return;
+      soffitsSaid.push({ lo: Number(lo.toFixed(3)), hi: Number(hi.toFixed(3)), e: Number(run.e.toFixed(4)) });
+      const depth = Math.max(run.a.x * dir.x + run.a.z * dir.z, run.b.x * dir.x + run.b.z * dir.z) + run.reachFt + 0.005;
+      wallItems.push({ depth, overhangSoffit: true, go: () => {
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = INK; ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(X(lo), Y(run.e));
+        ctx.lineTo(X(hi), Y(run.e));
+        ctx.stroke();
+        ctx.restore();
+      } });
+    });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-overhang-soffits', JSON.stringify(soffitsSaid));
     // ── A DECK IS A FLOOR OUT PAST THE WALLS, SEEN EDGE ON (jb, 19 Nov 2026) ──
     //
     // jb: "i'm drawing in decks but they aren't showing on the elevations".
@@ -14914,6 +15131,8 @@ if (!window.DraftCutView) {
     stairNosingLinesBy,
     heldOver,
     framingPieces,
+    openPadPosts,
+    overhangSoffitRuns,
     POST_SIZE_IN,
     garageBearing,
     garageLiftFt,

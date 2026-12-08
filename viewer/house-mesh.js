@@ -3499,6 +3499,11 @@
         if (capOn) prism(square(pp.point, (pp.cap.sizeIn || 16) / 12), pp.cap.bottom, pp.cap.top, 'footing', COLOURS.footing, out);
       } else if (pp.pad && Number.isFinite(pp.pad.top) && Number.isFinite(pp.pad.bottom)) {
         prism(square(pp.point, (pp.pad.sizeIn || 36) / 12), pp.pad.bottom, pp.pad.top, 'footing', COLOURS.footing, out);
+        // A PAD POST OUT IN THE OPEN (cut-view openPadPosts): its round
+        // concrete pier from the pad up to just over grade.
+        if (pp.pier && Number.isFinite(pp.pier.top) && Number.isFinite(pp.pier.bottom)) {
+          prism(roundRing(pp.point, (pp.pier.sizeIn || 12) / 12, 12), pp.pier.bottom, pp.pier.top, 'footing', COLOURS.footing, out);
+        }
       }
       for (let i = n0; i < out.length; i += 1) out[i].groupHint = group;
       counts.posts += 1;
