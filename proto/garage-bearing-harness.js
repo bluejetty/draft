@@ -2944,6 +2944,24 @@ function run(win) {
         check('and the lean-to\'s gable end still climbs, to the rake at the house wall',
           gable.feet > 2 && !!gable.top && gable.top.u > -1.05 && gable.top.e > bPlate + 1,
           `${gable.feet.toFixed(2)} ft, highest ${gable.top ? `${ftIn(gable.top.e)} at u ${gable.top.u.toFixed(2)}` : '-'}`);
+        // AND ITS CORNER AT THE HOUSE IS ONE PLUMB LINE from the rake down
+        // past the plate. Since the climb steps plumb where a wall above
+        // starts carrying it (7 Dec 2026), a station wrongly counted as
+        // carried no longer leaves a slant one station short -- it drops to
+        // the plate a hair before the corner, which this catches.
+        const corner = [];
+        bE2.strokes.forEach(st => {
+          if (Math.abs(st.w - WALL_FACE_W) > 1e-9) return;
+          for (let k = 1; k < st.pts.length; k += 1) {
+            const a = st.pts[k - 1], b = st.pts[k];
+            if (b.move || b.close) continue;
+            if (Math.abs(a.u - b.u) > 0.01 || Math.abs(a.u + 1) > 0.06) continue;
+            corner.push({ hi: Math.max(a.e, b.e), lo: Math.min(a.e, b.e) });
+          }
+        });
+        check('and its corner at the house wall runs plumb from the rake down past the plate',
+          corner.some(c => c.hi > bPlate + 1 && c.lo < bPlate - 0.5),
+          corner.map(c => `${ftIn(c.lo)}..${ftIn(c.hi)}`).join(', ') || 'no plumb line at u -1');
       }
     }
   }
@@ -3632,8 +3650,13 @@ const MUTATIONS = [
   // THE TWO WAYS TO OVER-ASK IT, each of which drops a real gable wall to
   // its plate somewhere: a wall above that only shares a corner with this
   // one, or a wall on the same storey.
+  // Since 7 Dec 2026 a station past the END of the wall above is not
+  // carried either (the low-roof corner, proto/low-roof-elevation-harness.js),
+  // which on its own also turns away a wall sharing no stretch -- so the
+  // defect comes back only with both lines gone.
   ['a parallel wall above counts as a load with no stretch of this one under it',
-    src => src.replace(`      if (shared <= STOREY_ABOVE_EPS) return false;\n`, '')],
+    src => src.replace(`      if (shared <= STOREY_ABOVE_EPS) return false;\n`, '')
+      .replace(`      if (pa < Math.min(a, b) - STOREY_ABOVE_EPS || pa > Math.max(a, b) + STOREY_ABOVE_EPS) return false;\n`, '')],
   ['a wall on the same storey counts as the storey above',
     src => src.replace(`      if (other.level.floorBottom < plateTop - STOREY_ABOVE_EPS) return false;\n`, '')],
 ];

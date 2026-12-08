@@ -482,6 +482,53 @@ check('HOUSE TO TEXT reads a stair by its top off the nearest wall, inside, and 
   return [H.write(H.fromDrawing(d).house).split('\n').filter(l => /^MAIN FL  S/.test(l)).join(''), 'MAIN FL  S1  L LEFT   TOP WALL 3 AT 10\'-0" IN 6\'-0"  DOWN S'];
 });
 
+// ── FLOOR BEAMS (jb, 7 Dec 2026: "the beam should go across the whole
+// house ... then those 2 other short beams ... and a really short one across
+// the hallway") ───────────────────────────────────────────────────────────
+const BEAMED = STAIRED + `
+FLOOR BEAMS
+MAIN FL  BM1  WALL 3  AT 20'-0"  S 28'-0"  DROPPED  POST AT 12'-0"
+BM2  WALL 1  AT 10'-0"  IN 6'-0"  E 4'-0"  POST AT 4'-0"  POST AT 0'-0"
+`;
+check('floor beams read clean: off a wall, IN, the way and length, DROPPED, posts along it', ({ H }) => {
+  const p = H.parse(BEAMED);
+  if (!p.ok) return [errs(H, BEAMED), 'clean'];
+  return [p.house.floorBeams.map(b => `${b.level} ${b.name} ${b.wall}@${b.atFt}/${b.inFt} ${b.dir}${b.lenFt} ${b.mode} [${b.posts.join(',')}]`).join(' | '),
+    '3 BM1 3@20/0 S28 dropped [12] | 3 BM2 1@10/6 E4 flush [0,4]'];
+});
+check('a beam starts off its wall\'s outside face, IN from it, and runs its way', ({ H }) => {
+  const p = H.parse(BEAMED);
+  return [p.house.floorBeams.map(b => { const e = H.beamEnds(p.walk.legs, b); return `${r3(e.start.x)},${r3(e.start.z)}>${r3(e.end.x)},${r3(e.end.z)}`; }).join(' | '), '-20,-28>-20,0 | -10,-6>-6,-6'];
+});
+check('floor beams write back as they were read', ({ H }) => {
+  const lines = H.write(H.parse(BEAMED).house).split('\n').filter(l => /BM\d/.test(l));
+  return [lines.join(' | '), 'MAIN FL  BM1  WALL 3  AT 20\'-0"  S 28\'-0"  DROPPED  POST AT 12\'-0" | MAIN FL  BM2  WALL 1  AT 10\'-0"  IN 6\'-0"  E 4\'-0"  POST AT 0\'-0"  POST AT 4\'-0"'];
+});
+check('floor beam mistakes, each by its line', ({ H }) => [errs(H, BEAMED.replace('AT 20\'-0"  S 28', 'AT 50\'-0"  S 28').replace('IN 6\'-0"  E 4\'-0"  POST AT 4\'-0"', 'IN 40\'-0"  E 4\'-0"  POST AT 4\'-0"')),
+  '34: it starts past the end of wall 3, which is 40\'-0" long | 35: it runs outside the house -- IN is from wall 1\'s outside face into the house, then it runs E']);
+check('a post past the beam\'s end, a 2ND FL beam, and a beam on a bungalow', ({ H }) => [
+  [errs(H, BEAMED.replace('POST AT 12\'-0"', 'POST AT 30\'-0"').replace('BM2  WALL', '2ND FL  BM2  WALL')),
+    errs(H, BEAMED.replace('TYPE     2 STOREY', 'TYPE     BUNGALOW').replace(/\n2ND FL {2}S1[^\n]*/, ''))].join(' / '),
+  '34: a POST AT is along the beam from its start, 0\'-0" to 28\'-0" | 35: beams are on the MAIN FL plan for now (they hold up the 2nd floor) / 33: a MAIN FL beam holds up the 2nd floor -- a BUNGALOW has none | 34: a MAIN FL beam holds up the 2nd floor -- a BUNGALOW has none']);
+check('HOUSE TO TEXT writes the beams over the main floor a drafter put there, with their posts -- not the build\'s rows or a stair\'s framing', ({ H }) => {
+  const d = fixtureDrawing();
+  d.buildType = 'twoStorey';
+  d.fixtures = [];
+  d.beams = [
+    { id: 1, levelId: 3, view: 'floor', start: { x: -20, y: 0, z: -28 }, end: { x: -20, y: 0, z: 0 }, mode: 'dropped', auto: false },
+    { id: 2, levelId: 3, view: 'floor', start: { x: -30, y: 0, z: -28 }, end: { x: -30, y: 0, z: 0 }, mode: 'flush', auto: true },
+    { id: 3, levelId: 3, view: 'floor', start: { x: -10, y: 0, z: -6 }, end: { x: -10, y: 0, z: -12 }, mode: 'flush', auto: false, stairId: 1 },
+    { id: 4, levelId: 3, view: 'floor', start: { x: -10, y: 0, z: -6 }, end: { x: -6, y: 0, z: -6 }, mode: 'flush', auto: false },
+  ];
+  d.columns = [
+    { id: 1, levelId: 3, view: 'floor', point: { x: -20, y: 0, z: -16 }, footing: 'pad36' },
+    { id: 2, levelId: 3, view: 'floor', point: { x: -6, y: 0, z: -6 }, footing: 'pad36' },
+  ];
+  const read = H.fromDrawing(d).house;
+  return [`${H.write(read).split('\n').filter(l => /BM\d/.test(l)).join(' | ')} / ${read.notWritten.filter(w => /beam|column/.test(w)).join(', ')}`,
+    'MAIN FL  BM1  WALL 3  AT 20\'-0"  S 28\'-0"  DROPPED  POST AT 12\'-0" | MAIN FL  BM2  WALL 1  AT 10\'-0"  IN 6\'-0"  E 4\'-0"  POST AT 4\'-0" / 2 beams'];
+});
+
 // ── WHAT THE BUILD IS GIVEN ──────────────────────────────────────────────
 check('the PROJECT numbers go where PROJECT writes them: the pour gets the sill on top', ({ H }) => {
   const k = H.projectKeep(H.parse(BUNGALOW).house);
@@ -704,6 +751,12 @@ const MUTATIONS = [
   ['a deck\'s TOP is never written', s => s.replace("if (d.top) out.push(`${nm}TOP ", "if (false) out.push(`${nm}TOP ")],
   ['a deck still drops only 12"', s => s.replace('if (!(v >= 0 && v <= 24)) { say(\'a deck drops', 'if (!(v >= 0 && v <= 12)) { say(\'a deck drops')],
   ['a LOW ROOF is never written', s => s.replace("(r.lowRoofs || []).forEach(o => out.push(`LOW ROOF", "[].forEach(o => out.push(`LOW ROOF")],
+  ['a beam\'s IN goes out of the house', s => s.replace('const start = stairTopAt(legs, b);', 'const start = stairTopAt(legs, { ...b, inFt: -b.inFt });')],
+  ['a beam\'s way is never checked against the house', s => s.replace("if (!ringInside(bw.points, mid)) errors.push({ line: b.line, text: '', why: `it runs outside", "if (false) errors.push({ line: b.line, text: '', why: `it runs outside")],
+  ['a DROPPED beam reads FLUSH', s => s.replace("[/^(FLUSH|DROPPED)\\b/i, (o, x) => { o.mode = x[1].toLowerCase(); }],", "[/^(FLUSH|DROPPED)\\b/i, () => {}],")],
+  ['a beam\'s posts are never written', s => s.replace("(b.posts || []).forEach(d => o.push(`POST AT ${ftIn(d)}`));", '')],
+  ['the build\'s own beam rows are written as the text\'s', s => s.replace("beam.view !== 'floor' || beam.auto === true || beam.stairId", "beam.view !== 'floor' || beam.stairId")],
+  ['a beam\'s IN is never written', s => s.replace('if (b.inFt > 1 / 96) o.push(`IN ${ftIn(b.inFt)}`);', '')],
 ];
 
 const runChecks = env => CHECKS.map(({ label, fn }) => {

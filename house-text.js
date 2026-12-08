@@ -152,7 +152,7 @@ if (!window.DraftHouseText) {
   };
 
   // ── READING ────────────────────────────────────────────────────────────
-  const SECTIONS = ['OUTLINE', '2ND FL OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'DECKS', 'STAIRS'];
+  const SECTIONS = ['OUTLINE', '2ND FL OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'DECKS', 'STAIRS', 'FLOOR BEAMS'];
   // The HEIGHTS lines: what each word sets and how its number is read.
   const HEIGHT_KEYS = Object.freeze([
     { words: ['MAIN FL WALLS', 'MAIN WALLS', 'MAIN FL WALL', 'MAIN WALL'], key: 'mainWallFt', unit: 'ft' },
@@ -652,11 +652,56 @@ if (!window.DraftHouseText) {
     return s;
   };
 
+  // ── FLOOR BEAMS (jb, 7 Dec 2026: "the beam should go across the whole
+  // house throught the KITCH/ PANTRY wall then across the opening an across
+  // the backside of the stairs.. then those 2 other short beams") ─────────
+  //
+  // A BEAM IS DRAWN ON THE PLAN OF THE FLOOR ITS POSTS STAND ON and holds up
+  // the floor over it, as a plan sheet shows it: MAIN FL beams carry the 2nd
+  // floor. Each starts off an outline wall as a stair's top does -- WALL n
+  // AT d (along from the wall's start corner to the beam's middle line), IN
+  // e (in from the wall's outside face, 0 when left out: the beam starts
+  // on the outside face, as a wall-to-wall beam does) -- then runs a compass
+  // way and a length. FLUSH (in the joists) unless it says DROPPED; a POST AT
+  // d stands under it d along from its start.
+  const BEAM_MODES = ['FLUSH', 'DROPPED'];
+  const parseBeam = (line, say) => {
+    let rest = line;
+    let level = MAIN_FL;
+    const floor = rest.match(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/i);
+    if (floor) { level = /^2/.test(floor[1]) ? UPPER_FL : MAIN_FL; rest = rest.slice(floor[0].length); }
+    if (level !== MAIN_FL) { say('beams are on the MAIN FL plan for now (they hold up the 2nd floor)'); return null; }
+    const nm = rest.match(/^(BM\d+)\s+/i);
+    if (!nm) { say('start with the beam\'s name, like BM1'); return null; }
+    rest = rest.slice(nm[0].length);
+    const m = rest.match(/^WALL\s+(\d+)\s+AT\s+(.+?)(?:\s+IN\s+(.+?))?\s+([NSEW])\s+(.+?)(?=\s+(?:FLUSH|DROPPED|POST)\b|$)(.*)$/i);
+    if (!m) { say('a beam is WALL n AT d [IN e], then the way it runs and its length, like BM1  WALL 2 AT 12\'-0"  S 20\'-0"'); return null; }
+    const at = feetOf(m[2]);
+    if (at == null || at < 0) { say(`cannot read the distance "${m[2]}"`); return null; }
+    const inFt = m[3] != null ? feetOf(m[3]) : 0;
+    if (inFt == null || inFt < 0) { say(`cannot read IN "${m[3]}" -- how far in from the wall's outside face`); return null; }
+    const len = feetOf(m[5]);
+    if (!(len > 0)) { say(`cannot read the length "${m[5]}"`); return null; }
+    const b = { name: nm[1].toUpperCase(), level, wall: Number(m[1]), atFt: at, inFt, dir: m[4].toUpperCase(), lenFt: len, mode: 'flush', posts: [] };
+    const opts = [
+      [/^(FLUSH|DROPPED)\b/i, (o, x) => { o.mode = x[1].toLowerCase(); }],
+      [/^POST\s+AT\s+(.+?)(?=\s+(?:FLUSH|DROPPED|POST)\b|$)/i, (o, x) => {
+        const d = feetOf(x[1]);
+        if (d == null || d < -1e-6 || d > o.lenFt + 1e-6) return `a POST AT is along the beam from its start, 0'-0" to ${ftIn(o.lenFt)}`;
+        o.posts.push(Math.max(0, Math.min(o.lenFt, d)));
+        return null;
+      }],
+    ];
+    if (!takeOpts(m[6], opts, b, say, `after the length come ${BEAM_MODES.join(' or ')} and POST AT d`)) return null;
+    b.posts.sort((x, y) => x - y);
+    return b;
+  };
+
   const parse = text => {
     const errors = [];
     const house = {
       name: null, type: null, garage: 'none', front: 'E', outline: [], heights: {}, roof: {},
-      doors: null, windows: null, inside: null, garageOutline: null, fixtures: null, decks: null, stairs: null,
+      doors: null, windows: null, inside: null, garageOutline: null, fixtures: null, decks: null, stairs: null, floorBeams: null,
     };
     const deckSays = [];
     let section = null;
@@ -680,6 +725,7 @@ if (!window.DraftHouseText) {
         if (up === 'FIXTURES') house.fixtures = house.fixtures || [];
         if (up === 'DECKS') house.decks = house.decks || [];
         if (up === 'STAIRS') house.stairs = house.stairs || [];
+        if (up === 'FLOOR BEAMS') house.floorBeams = house.floorBeams || [];
         if (up === '2ND FL OUTLINE') { house.upper = house.upper || { onWall: null, atFt: null, outFt: 0, legs: [], line: n }; }
         if (up === 'GARAGE OUTLINE') { house.garageOutline = house.garageOutline || { onWall: null, atFt: null, legs: [], line: n }; }
         return;
@@ -930,6 +976,11 @@ if (!window.DraftHouseText) {
         if (f) house.fixtures.push({ ...f, level, line: n });
         return;
       }
+      if (section === 'FLOOR BEAMS') {
+        const b = parseBeam(line, say);
+        if (b) house.floorBeams.push({ ...b, line: n });
+        return;
+      }
       if (section === 'STAIRS') {
         const st = parseStair(line, say);
         if (st) house.stairs.push({ ...st, line: n });
@@ -1178,6 +1229,23 @@ if (!window.DraftHouseText) {
         if (!ringInside(sw.points, p)) errors.push({ line: st.line, text: '', why: `its top is outside the house -- IN is measured from wall ${st.wall}'s outside face into the house` });
       }
     });
+    // EVERY FLOOR BEAM: a 2nd floor over it, a name of its own, its middle
+    // inside the house.
+    const beamBy = new Map();
+    (house.floorBeams || []).forEach(b => {
+      if (house.type !== 'twoStorey') { errors.push({ line: b.line, text: '', why: 'a MAIN FL beam holds up the 2nd floor -- a BUNGALOW has none' }); return; }
+      if (beamBy.has(b.name)) { errors.push({ line: b.line, text: '', why: `${b.name} is named twice -- on line ${beamBy.get(b.name).line} too` }); return; }
+      beamBy.set(b.name, b);
+      if (b.wall < 1 || b.wall > wallsAt(b.level)) { errors.push({ line: b.line, text: '', why: `there is no wall ${b.wall} -- the outline has ${wallsAt(b.level)}` }); return; }
+      const len = rowsAt(b.level)[b.wall - 1].ft;
+      if (b.atFt > len + 1e-6) { errors.push({ line: b.line, text: '', why: `it starts past the end of wall ${b.wall}, which is ${ftIn(len)} long` }); return; }
+      const bw = walkAt(b.level);
+      if (bw && bw.gapFt <= 1 / 12) {
+        const { start, end } = beamEnds(bw.legs, b);
+        const mid = { x: (start.x + end.x) / 2, z: (start.z + end.z) / 2 };
+        if (!ringInside(bw.points, mid)) errors.push({ line: b.line, text: '', why: `it runs outside the house -- IN is from wall ${b.wall}'s outside face into the house, then it runs ${b.dir}` });
+      }
+    });
     // THE DECKS, each off a house wall.
     const decks = checkDecks(house, deckSays, walkAt, errors);
     // AND NO TWO ON TOP OF EACH OTHER.
@@ -1257,6 +1325,14 @@ if (!window.DraftHouseText) {
     return { x: f.from.x + f.u.x * st.atFt + f.n.x * st.inFt, z: f.from.z + f.u.z * st.atFt + f.n.z * st.inFt };
   };
   const cross2 = (a, b) => a.x * b.z - a.z * b.x;
+  // A FLOOR BEAM'S TWO ENDS: off its wall as a stair's top is, then its
+  // compass way and length (N is up the plan, -z).
+  const BEAM_DIRS = Object.freeze({ N: { x: 0, z: -1 }, S: { x: 0, z: 1 }, E: { x: 1, z: 0 }, W: { x: -1, z: 0 } });
+  const beamEnds = (legs, b) => {
+    const start = stairTopAt(legs, b);
+    const d = BEAM_DIRS[b.dir];
+    return { start, end: { x: start.x + d.x * b.lenFt, z: start.z + d.z * b.lenFt }, d };
+  };
   const dot2 = (a, b) => a.x * b.x + a.z * b.z;
   // WHERE EACH INSIDE WALL STANDS: its middle line, start (on the face it
   // starts from) to end, in plan feet. extThickFt(wallNo, level) is the
@@ -1629,6 +1705,18 @@ if (!window.DraftHouseText) {
         if (st.rail && st.rail !== 'left') o.push(`RAIL ${st.rail.toUpperCase()}`);
         if (st.winders) o.push(`WINDERS ${st.winders}`);
         out.push(`${st.level === UPPER_FL ? '2ND FL  ' : 'MAIN FL  '}${pad(st.name, 4)}${pad(shape, 9)}${o.join('  ')}`);
+      });
+    }
+    if (Array.isArray(house.floorBeams) && house.floorBeams.length) {
+      out.push('', 'FLOOR BEAMS  (on the plan of the floor their posts stand on, holding up the floor over it; each starts WALL n AT d from the wall\'s start corner to the beam\'s middle line, IN e from its outside face, then runs a way and a length)');
+      out.push('(FLUSH in the joists unless it says DROPPED; POST AT is along the beam from its start)');
+      house.floorBeams.slice().sort((a, b) => (Number(a.name.slice(2)) - Number(b.name.slice(2)))).forEach(b => {
+        const o = [`WALL ${b.wall}  AT ${ftIn(b.atFt)}`];
+        if (b.inFt > 1 / 96) o.push(`IN ${ftIn(b.inFt)}`);
+        o.push(`${b.dir} ${ftIn(b.lenFt)}`);
+        if (b.mode === 'dropped') o.push('DROPPED');
+        (b.posts || []).forEach(d => o.push(`POST AT ${ftIn(d)}`));
+        out.push(`MAIN FL  ${pad(b.name, 5)}${o.join('  ')}`);
       });
     }
     if (Array.isArray(house.decks) && house.decks.length) {
@@ -2458,6 +2546,47 @@ if (!window.DraftHouseText) {
         deckTags.push(...dLegs.map((leg, i) => ({ level, name: `${name}.${i + 1}`, leg, ring: read.ring })));
       });
     });
+    // ── FLOOR BEAMS ──────────────────────────────────────────────────────
+    // The beams holding up the 2nd floor (the main floor's 'floor' view, as
+    // model/12 placeAutoBeam files them) that a drafter or a text put there
+    // -- not the build's own rows, not a stair's framing -- each off
+    // the outline wall its start is nearest inside, square to the plan, with
+    // the posts standing under it.
+    const beamsUsed = new Set();
+    if (house.type === 'twoStorey') {
+      const bLegs = legsAt(MAIN_FL);
+      const near = (a, b) => Math.abs(a - b) < 1e-3;
+      (drawing?.beams || []).forEach(beam => {
+        if (Number(beam.levelId) !== MAIN_FL || beam.view !== 'floor' || beam.auto === true || beam.stairId != null || !beam.start || !beam.end) return;
+        const dx = beam.end.x - beam.start.x, dz = beam.end.z - beam.start.z;
+        const lenFt = Math.hypot(dx, dz);
+        const dir = Object.keys(BEAM_DIRS).find(k => near(BEAM_DIRS[k].x * lenFt, dx) && near(BEAM_DIRS[k].z * lenFt, dz));
+        if (!dir || !(lenFt > 0)) return;
+        let best = null;
+        bLegs.forEach((leg, i) => {
+          const f = legFrame(bLegs, i);
+          const d = { x: beam.start.x - f.from.x, z: beam.start.z - f.from.z };
+          const at = dot2(d, f.u), inFt = dot2(d, f.n);
+          if (at < -1e-6 || at > f.len + 1e-6 || inFt < -1e-6) return;
+          if (!best || inFt < best.inFt) best = { wall: i + 1, atFt: Math.max(0, at), inFt: Math.max(0, inFt) };
+        });
+        if (!best) return;
+        const u = { x: dx / lenFt, z: dz / lenFt };
+        const posts = [];
+        (drawing?.columns || []).forEach(c => {
+          if (postsUsed.has(c) || Number(c.levelId) !== MAIN_FL || c.view !== 'floor' || !c.point) return;
+          const d = { x: c.point.x - beam.start.x, z: c.point.z - beam.start.z };
+          const t = dot2(d, u), off = Math.abs(cross2(u, d));
+          if (off > 0.1 || t < -0.05 || t > lenFt + 0.05) return;
+          postsUsed.add(c);
+          posts.push(Math.max(0, Math.min(lenFt, t)));
+        });
+        beamsUsed.add(beam);
+        house.floorBeams = house.floorBeams || [];
+        house.floorBeams.push({ name: `BM${house.floorBeams.length + 1}`, level: MAIN_FL, ...best, dir, lenFt,
+          mode: beam.mode === 'dropped' ? 'dropped' : 'flush', posts: posts.sort((a, b) => a - b) });
+      });
+    }
     const railsLeft = (drawing?.railings || []).filter(r => r && !railsUsed.has(r)).length;
     // ── WHAT THIS VERSION LEAVES OUT, SAID ──────────────────────────────
     const count = (n, one, many) => (n ? `${n} ${n === 1 ? one : many}` : null);
@@ -2473,7 +2602,7 @@ if (!window.DraftHouseText) {
       count(decksLeft, 'deck not against the house', 'decks not against the house'),
       count(railsLeft, 'railing not on a deck edge', 'railings not on a deck edge'),
       count((drawing?.roomTags || []).length, 'room tag', 'room tags'),
-      count((drawing?.beams || []).length, 'beam', 'beams'),
+      count((drawing?.beams || []).filter(b => !beamsUsed.has(b)).length, 'beam', 'beams'),
       count((drawing?.columns || []).filter(c => !postsUsed.has(c)).length, 'column', 'columns'),
     ].filter(Boolean);
     // WHERE EACH WALL'S NAME GOES ON THE PLAN (the NOTES pad's WALL NUMBERS
@@ -2553,7 +2682,7 @@ if (!window.DraftHouseText) {
     parse, write, fromDrawing, projectKeep, ringMinus, turtleRows, walkOutline, spin, turnOf, frontOfTurn, turnOfFront, FRONTS,
     onOutline, legOfWall, roofEdgeOver, legsOfRing, clockwiseFromFrontRight, cleanRing, houseOutlineOf, houseRoofsOf,
     garageOutlineOf, garageFromRing, garageRing, GARAGES, FIXTURE_WORDS,
-    feetOf, inchesOf, sizeOf, turtleDist, insideLines, insideRunsOf, thickOf, INSIDE_TYPE,
+    feetOf, inchesOf, sizeOf, turtleDist, insideLines, insideRunsOf, thickOf, INSIDE_TYPE, beamEnds,
   });
   window.DraftHouseText = api;
 })();
