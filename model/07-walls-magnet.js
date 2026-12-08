@@ -1773,6 +1773,26 @@
     fixtureDimCache = { frame: paintFrame, nodes: out };
     return out;
   };
+  // EVERY PIECE'S DIMENSION CORNERS ON ONE LEVEL, whatever level is up: what
+  // a dimension saved before they could be held takes hold of on open.
+  var fixtureCornersOnLevel = levelId => {
+    const list = (drawing?.fixtures || []).filter(fx => fx && Number(fx.levelId) === Number(levelId)
+      && String(fx.id || '') && (fx.view || 'plan') === 'plan');
+    if (!list.length) return [];
+    const out = [];
+    const add = (p, fixture, end) => {
+      if (!fixture || !Number.isInteger(end)) return;
+      if (out.some(o => Math.abs(o.x - p.x) < 1e-6 && Math.abs(o.z - p.z) < 1e-6)) return;
+      out.push({ x: p.x, z: p.z, fixture, end });
+    };
+    const R = window.DraftRender2D;
+    if (R?.counterCorners2D) {
+      R.counterCorners2D(list, fixtureCounterEnv(list)).forEach(c =>
+        add(c, c.fixture, Number.isInteger(c.index) ? FIXTURE_COUNTER_END + c.index : null));
+    }
+    list.filter(fx => fx.kind !== 'toilet').forEach(fx => fixtureBoxCorners(fx).forEach((c, i) => add(c, fx, i)));
+    return out;
+  };
   // WHERE A PIECE'S CORNER `end` STANDS NOW; undefined when it has no such
   // corner any more (a stove set into its run cuts the counter in two).
   var fixtureCornerAt = (fx, end) => {
