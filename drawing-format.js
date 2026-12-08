@@ -333,7 +333,7 @@ if (!window.DraftDrawingFormat) {
       // names a line's, beam's, lot's, floor's, roof's or shape's corner, or
       // a column's point -- `end` is 'start' or 'end' for a run, 'point' for
       // a column, and the corner's index for a loop.
-      const REF_KINDS = ['line', 'outline', 'floor', 'roof', 'shape', 'beam', 'column', 'hole'];
+      const REF_KINDS = ['line', 'outline', 'floor', 'roof', 'shape', 'beam', 'column', 'hole', 'fixture'];
       const ref = r => {
         if (!r || !Number.isFinite(Number(r.x)) || !Number.isFinite(Number(r.z))) return null;
         // A JAMB of it (jb, 3 Dec 2026): `jamb` 0-3, the corner where one
