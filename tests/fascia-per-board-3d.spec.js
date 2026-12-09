@@ -105,3 +105,19 @@ test('ALL FASCIA saves the roofs\' own fascia and clears the boards\' own; TIMBE
   expect(r.roofs.every(([fin, col, own]) => fin === 'pfm' && col === '#1f2022' && !own)).toBe(true);
   expect(r.looks).toEqual(['pfm|#1f2022']);
 });
+
+// jb, 8 Dec 2026 (TIMBER, ROUGH 3D): "there is funny 'split' in the roof
+// gable". Making the rake board in two at its peak gave each half's soffit
+// the plumb return that boxes a rake's soffit down to the eave's, so a white
+// board stood from the front gable's peak down to eave height. The return
+// is only at the eave corners: none at the peak, none where the porch roof
+// cuts the rake short.
+test('a gable made in two at its peak has no soffit return standing at the peak', async ({ page: p }) => {
+  await viewer(p, path.join(__dirname, '..', 'proto', 'repro-jb-timberhouse-5dec.draft'));
+  const r = await p.evaluate(() => DraftViewer.state.faces
+    .filter(f => f.kind === 'soffit' && f.pts.length === 4
+      && Math.abs(f.pts[0].x - f.pts[1].x) < 1e-6 && Math.abs(f.pts[0].z - f.pts[1].z) < 1e-6)
+    .map(f => +(Math.max(...f.pts.map(q => q.y)) - Math.min(...f.pts.map(q => q.y))).toFixed(2)));
+  expect(r.length).toBe(4);
+  expect(r.every(h => h < 0.5)).toBe(true);
+});

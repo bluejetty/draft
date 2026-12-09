@@ -4275,8 +4275,14 @@
         // A RAKE'S SOFFIT STARTS UP ITS SLOPE from the eave's, which stays
         // level out to the board: the step between them is closed by a
         // plumb return, as a soffit is boxed at the corner.
+        // Only at an end of the edge's own soffit (tLo / tHi), where the
+        // eave meets it: not where the rake is made in two at its peak
+        // (jb, 8 Dec 2026: a white board stood from TIMBER's front gable
+        // peak down to the eave, "a funny split in the roof gable"), nor
+        // where another roof cuts the run short.
         if (kind === 'gable' && st.length) {
-          [[st[0], tLo > 1e-6 ? edgeOver(i - 1) : 0], [st[st.length - 1], tHi < 1 - 1e-6 ? edgeOver(i + 1) : 0]].forEach(([e, otherOver]) => {
+          const atLo = st[0].t <= tLo + 1e-6, atHi = st[st.length - 1].t >= tHi - 1e-6;
+          [[st[0], atLo && tLo > 1e-6 ? edgeOver(i - 1) : 0], [st[st.length - 1], atHi && tHi < 1 - 1e-6 ? edgeOver(i + 1) : 0]].forEach(([e, otherOver]) => {
             if (!(otherOver > 0)) return;
             const yHi = e.top - fasciaFt - SOFFIT_TUCK_FT;
             const yLo = eaveFootNear(e.t);
