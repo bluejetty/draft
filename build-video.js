@@ -71,6 +71,9 @@
   // possible with the commands ... to show them the potential of the
   // program"). The voice is never cut short: a move waits for its sentence.
   const MOVE_MAX_MS = 25;       // a sampled move, at most this long a gap
+  // Cards the replay frame never puts up (model/04, REPLAY): a key for one
+  // is not played.
+  const NEVER_SHOWN = new Set(['garage-lesson']);
   const PRESS_MIN_MS = 60;      // a press, at least this
   const PRESS_MAX_MS = 300;     // and at most this: the coffee breaks go
   const RELEASE_MAX_MS = 50;    // a release, a click, a key up
@@ -183,6 +186,15 @@
     const onPlan = ev => ev.x != null && ev.z != null && !ev.el;
     const drop = new Set();
     events.forEach((ev, i) => { if (ev.e === 'wh') drop.add(i); });
+    // BUILD FROM TEXT IS NEVER PLAYED (jb, 9 Dec 2026: his garage video
+    // built the CLAY DUPLEX). One that built a house started a fresh
+    // recording right after itself, so a press of it still in a recording is
+    // one that built nothing (cancelled, or the text had mistakes). The
+    // replay cannot know the pad's words as they were then; it reads the
+    // pad as it is now, and built whatever house was written there.
+    events.forEach((ev, i) => {
+      if (ev.el && ev.el.h === '[data-house-text-build]') drop.add(i);
+    });
     // A DRAG THAT ONLY PANNED: a plan press whose release came with the view
     // moved, and nothing in the drawing to show for it (the middle button
     // always pans).
@@ -197,6 +209,16 @@
       for (let k = i; k <= j; k += 1) drop.add(k);
       if (events[j + 1] && events[j + 1].e === 'c' && onPlan(events[j + 1])) drop.add(j + 1);
     }
+    // A CLICK THAT LANDED ON NO BUTTON: pressed on the plan and let go over
+    // a card that came up under the cursor (Gruff's garage lesson rises on
+    // the press that closes the house). The browser gives that click to the
+    // box holding both; played back on that box it shut the lesson and
+    // raised the drive-thru over the garage corners (jb, 9 Dec 2026).
+    let lastDown = null;
+    events.forEach((ev, i) => {
+      if (ev.e === 'pd') lastDown = ev;
+      else if (ev.e === 'c' && ev.el && lastDown && !lastDown.el && lastDown.x != null) drop.add(i);
+    });
     // IDLE MOVES: the cursor is kept for the last moment before a press only.
     let untilPress = Infinity;
     for (let i = events.length - 1; i >= 0; i -= 1) {
@@ -290,12 +312,27 @@
   // each line froze everything until it was made (jb's "still on 1 of 35").
   const WORKER_URL = new URL('./build-video-voice-worker.js', document.baseURI).href;
   const LINE_LIMIT_MS = 180000;     // a line that takes longer than this has stuck
+  // ON THE GRAPHICS CARD a line takes seconds, so one that runs past this has
+  // stuck there (jb, 9 Dec 2026, Brave on Linux: "one line took over 3
+  // minutes"). It is not the end: the voice starts again on the processor,
+  // which made his lines in about 25 s each on 5 Dec, and this browser
+  // remembers to go straight to the processor next time.
+  let cardLimitMs = 90000;
+  const DEVICE_KEY = 'draft-build-video-voice-device';
+  const cardFailedHere = () => { try { return localStorage.getItem(DEVICE_KEY) === 'wasm'; } catch { return false; } };
+  const rememberCardFailed = () => { try { localStorage.setItem(DEVICE_KEY, 'wasm'); } catch { /* this visit only */ } };
   let kokoro = null;                // { worker, device }
+  let lastProgress = null;
   let sayId = 0;
   const waiting = new Map();
+  const dropWorker = () => {
+    try { kokoro.worker.terminate(); } catch { /* gone */ }
+    kokoro = null;
+  };
   const kokoroEngine = {
-    async prepare(onProgress) {
+    async prepare(onProgress, device) {
       if (kokoro) return;
+      if (onProgress) lastProgress = onProgress;
       const worker = new Worker(WORKER_URL, { type: 'module' });
       const files = new Map();
       await new Promise((resolve, reject) => {
@@ -306,7 +343,7 @@
             let loaded = 0;
             let total = 0;
             files.forEach(f => { loaded += f.loaded; total += f.total; });
-            if (onProgress) onProgress(loaded, total);
+            if (lastProgress) lastProgress(loaded, total);
           } else if (data.type === 'loaded') {
             kokoro = { worker, device: data.device };
             resolve();
@@ -314,7 +351,7 @@
             reject(new Error(data.message));
           }
         };
-        worker.postMessage({ type: 'load', device: 'auto', dtype: 'q8' });
+        worker.postMessage({ type: 'load', device: device || (cardFailedHere() ? 'wasm' : 'auto'), dtype: 'q8' });
       });
       worker.onmessage = ({ data }) => {
         const pending = waiting.get(data.id);
@@ -329,19 +366,39 @@
         waiting.clear();
       };
     },
-    say(text) {
+    // 'the graphics card' or 'the processor', for the card's words.
+    where() {
+      if (!kokoro) return '';
+      return kokoro.device === 'webgpu' ? 'the graphics card' : 'the processor';
+    },
+    sayOnce(text) {
       const id = ++sayId;
+      const onCard = kokoro.device === 'webgpu';
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           waiting.delete(id);
           // A STUCK VOICE IS THROWN AWAY, so the next try starts clean.
-          try { kokoro.worker.terminate(); } catch { /* gone */ }
-          kokoro = null;
-          reject(new Error('one line took over 3 minutes to make'));
-        }, LINE_LIMIT_MS);
+          dropWorker();
+          const error = new Error(onCard ? 'the graphics card got stuck on one line'
+            : 'one line took over 3 minutes to make');
+          error.stuckOnCard = onCard;
+          reject(error);
+        }, onCard ? cardLimitMs : LINE_LIMIT_MS);
         waiting.set(id, { resolve, reject, timer });
         kokoro.worker.postMessage({ type: 'say', id, text });
       });
+    },
+    async say(text) {
+      try {
+        return await this.sayOnce(text);
+      } catch (error) {
+        if (!error || !error.stuckOnCard) throw error;
+        // ONCE MORE ON THE PROCESSOR, and this browser keeps to it.
+        rememberCardFailed();
+        if (this.onSwitch) this.onSwitch();
+        await this.prepare(null, 'wasm');
+        return this.sayOnce(text);
+      }
     },
   };
   let voiceEngine = kokoroEngine;
@@ -781,17 +838,27 @@
         // THE TIME LEFT, from the lines already made on this computer. Not
         // from the first: it carries the voice starting up, and counting it
         // made jb's card say 14 minutes after one line (5 Dec 2026).
+        // A SWITCH TO THE PROCESSOR part way starts the timing over: its
+        // speed is not the graphics card's.
         let began = 0;
+        let from = 0;
+        let switched = false;
+        voiceEngine.onSwitch = () => { switched = true; };
         for (let i = 0; i < lines.length; i += 1) {
-          const each = i > 1 ? (performance.now() - began) / 1000 / (i - 1) : 0;
+          const done = i - from - 1;
+          const each = done > 0 ? (performance.now() - began) / 1000 / done : 0;
           if (each) rememberSecondsALine(each);
           if (cancelled) throw new Error('cancelled');
           const left = each ? `, about ${clock(each * (lines.length - i))} left`
-            : i === 1 ? ', working out the time left' : ', starting the voice up';
-          say(`Making the voice… ${i + 1} of ${lines.length}${left}`
-            + '. CANCEL stops it; nothing is spent until filming starts.');
+            : i === from + 1 ? ', working out the time left' : ', starting the voice up';
+          const where = voiceEngine.where ? voiceEngine.where() : '';
+          say(`Making the voice${where ? ` on ${where}` : ''}… ${i + 1} of ${lines.length}${left}`
+            + (switched ? '. The graphics card got stuck, so the processor is doing it (slower)' : '')
+            + '. Keep this tab in front. CANCEL stops it; nothing is spent until filming starts.');
+          const wasSwitched = switched;
           clips.set(lines[i], await voiceEngine.say(lines[i]));
-          if (i === 0) began = performance.now();
+          if (switched && !wasSwitched) { from = i; began = performance.now(); continue; }
+          if (i === from) began = performance.now();
         }
       } catch (error) {
         busy = false;
@@ -822,7 +889,11 @@
     let stopped = false;
     wrap.querySelector('[data-bv-stop]').addEventListener('click', () => { stopped = true; });
 
+    // WHAT THIS BROWSER HELD, taken before anything can fail: taken after the
+    // film started, a refused share prompt put back nothing and so wiped every
+    // setting (NOTES pad, lights, the voice's speed) on cleanup.
     const saved = {};
+    try { Object.keys(localStorage).forEach(k => { saved[k] = localStorage.getItem(k); }); } catch { /* none */ }
     const cleanup = () => {
       window.removeEventListener('resize', fitStage);
       wrap.remove();
@@ -860,7 +931,6 @@
     // FROM HERE THE BONE IS SPENT: a failure from now on takes the stage down.
     abortRun = abortThis;
     card.hidden = true;
-    try { Object.keys(localStorage).forEach(k => { saved[k] = localStorage.getItem(k); }); } catch { /* none */ }
 
     // SOUND: the voice clips play into the film and out of the speakers.
     let ctx = null;
@@ -1038,6 +1108,7 @@
     // WHAT DID NOT LAND: a button no longer found, a plan press over
     // something other than the plan. Kept on last() for the tests.
     const misses = [];
+    let skipKeyUp = null;
     const total = rec.events.length;
     for (let i = 0; i < total && !stopped && !left; i += 1) {
       const ev = rec.events[i];
@@ -1090,6 +1161,21 @@
           continue;
         }
         if (ev.e === 'kd' || ev.e === 'ku') {
+          // THE CARD THE KEY WAS FOR is waited for, up to three seconds: with
+          // the waits cut, a card that comes up a moment after a press (Gruff's
+          // garage lesson) is not up yet, and its Enter would go to the plan.
+          if (ev.e === 'kd' && ev.mo) {
+            if (NEVER_SHOWN.has(ev.mo)) { skipKeyUp = ev.k; continue; }
+            const up = () => {
+              const card = doc.getElementById(ev.mo);
+              return !!card && !card.hidden && !card.hasAttribute('data-shut') && card.getClientRects().length > 0;
+            };
+            for (let w = 0; w < 60 && !up(); w += 1) await sleep(50);
+            // A CARD THE REPLAY NEVER SHOWS (Gruff's garage lesson): its key
+            // is not played, or Enter would go to the plan as "repeat".
+            if (!up()) { skipKeyUp = ev.k; continue; }
+          }
+          if (ev.e === 'ku' && skipKeyUp === ev.k) { skipKeyUp = null; continue; }
           const target = (ev.el && findElement(doc, ev.el)) || doc.activeElement || doc.body;
           const m = Number(ev.m) || 0;
           target.dispatchEvent(new win.KeyboardEvent(ev.e === 'kd' ? 'keydown' : 'keyup', {
@@ -1231,6 +1317,8 @@
     // for the tests: a stand-in film and voice, and what the last run made
     setCapture: fn => { capture = fn || tabCapture; },
     setVoice: engine => { voiceEngine = engine || kokoroEngine; },
+    // Tests only: how long a line may sit on the graphics card.
+    setCardLimit: ms => { cardLimitMs = ms || 90000; },
     last: () => lastVideo,
     changeWords, changeLine, pressLine, sayable, linesOf, keyName, tidy, partsOf, playable,
   });

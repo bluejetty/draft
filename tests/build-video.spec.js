@@ -311,3 +311,158 @@ test('CANCEL while the voice is being made stops it, and nothing is spent', asyn
   await expect(page.locator('[data-build-video-card]')).toBeVisible();
   expect(await balance(page)).toBe(before);
 });
+
+// jb, 9 Dec 2026 (Brave on Linux): "one line took over 3 minutes". A line stuck
+// on the graphics card starts again on the processor, and this browser keeps
+// to the processor from then on.
+test('a line stuck on the graphics card is made again on the processor, which is kept for next time', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__loads = [];
+    window.Worker = class {
+      constructor() { this.device = null; }
+      postMessage(data) {
+        if (data.type === 'load') {
+          const device = data.device === 'auto' ? 'webgpu' : data.device;
+          window.__loads.push(data.device);
+          this.device = device;
+          setTimeout(() => this.onmessage({ data: { type: 'loaded', device } }), 10);
+        } else if (data.type === 'say' && this.device === 'wasm') {
+          setTimeout(() => this.onmessage({ data: { type: 'said', id: data.id, audio: new Float32Array(1200), rate: 24000 } }), 10);
+        } // on 'webgpu' the line never comes back
+      }
+      terminate() { this.dead = true; }
+    };
+  });
+  await drawAWall(page);
+  await page.evaluate(() => {
+    localStorage.removeItem('draft-build-video-voice-device');
+    window.DraftBuildVideo.setCardLimit(300);
+    window.DraftBuildVideo.setCapture(async () => { throw new Error('stop at filming'); });
+  });
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect(page.locator('[data-bv-say]')).toContainText('Filming was not allowed', { timeout: 20000 });
+  expect(await page.evaluate(() => window.__loads)).toEqual(['auto', 'wasm']);
+  expect(await page.evaluate(() => localStorage.getItem('draft-build-video-voice-device'))).toBe('wasm');
+});
+
+
+// jb, 9 Dec 2026: "i tried to make a video with the GARAGE i drew, but it
+// create a video of the duplex we made from txt file". A BUILD FROM TEXT that
+// built a house starts a fresh recording after itself, so one still in a
+// recording built nothing live; the replay read the pad as it is NOW and
+// built the house written there. It is never played.
+const HOUSE_TEXT = `ROUGH-DRAFTER HOUSE
+NAME     SMITH BUNGALOW
+TYPE     BUNGALOW
+GARAGE   NONE
+FRONT    E
+OUTLINE  (outside face of wall, start at front right corner)
+ 1  S  40'-0"
+ 2  W  28'-0"
+ 3  N  40'-0"
+ 4  E  28'-0"
+
+HEIGHTS
+MAIN FL WALLS      9'-1 1/8"
+FOUNDATION WALLS   8'-0"
+
+ROOF
+PITCH 6/12
+OVERHANG 1'-6"
+GABLE ON 2 4
+
+DOORS
+EXT 36" X 80"   WALL 1  AT 20'-0"
+
+WINDOWS
+48" X 48"  WALL 1  AT 8'-0"   SILL 3'-6"
+36" X 48"  WALL 3  AT 12'-0"  SILL 3'-6"  DOUBLE
+`;
+test('a BUILD FROM TEXT press that built nothing is not played, even with a house on the pad now', async ({ page }) => {
+  await h.openEditor(page, { drawing: { ...SQUARE, walls: [] }, webgl: false });
+  await expect.poll(() => page.evaluate(() => window.DraftBuildRecorder.stats().recording), { timeout: 10000 }).toBe(true);
+  const tab = page.locator('#notes-tab');
+  if (await tab.getAttribute('aria-expanded') !== 'true') await tab.click();
+  await page.locator('[data-pad-tab="notes"]').click();
+  await page.evaluate(() => { document.querySelector('[data-notes-text]').value = 'NOT A HOUSE'; });
+  await page.locator('[data-house-text-build]').click();
+  await expect(page.locator('#strip-message')).toContainText('BUILD FROM TEXT');
+  expect(await wallCount(page)).toBe(0);
+  await expect.poll(async () => JSON.parse(await page.evaluate(() => window.DraftBuildRecorder.exportText()))
+    .events.some(e => e.el && e.el.h === '[data-house-text-build]'), { timeout: 10000 }).toBe(true);
+  // the pad as it is now: a whole house written on it
+  await page.evaluate(text => {
+    localStorage.setItem('draft.notepad', text);
+    document.querySelector('[data-notes-text]').value = text;
+  }, HOUSE_TEXT);
+  await stubs(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last()), { timeout: 60000 }).not.toBeNull();
+  const last = await page.evaluate(() => window.DraftBuildVideo.last());
+  expect(last.final.walls).toBe(0);
+});
+
+
+// jb, 9 Dec 2026: "the garage didn't get built". A traced 1 STOREY + GARAGE
+// replayed with an empty plan: the replay cut the two seconds the bone glows
+// before the sign rises, so the sign rose late over the garage corners, and
+// the Enter that put Gruff's garage lesson away was never recorded (the
+// lesson takes it on the window before the recorder heard it).
+const TRACE_BLANK = { version: 1, levels: [{ id: 8, name: 'SITE', elev: 0 }, { id: 7, name: 'ROOF', elev: 0 }, { id: 5, name: '2ND FL', elev: 9 }, { id: 3, name: 'MAIN FL', elev: 0 }, { id: 1, name: 'FOUNDATION', elev: -8 }], activeLevelIdx: 3, walls: [],
+  lines: [], floors: [], roofs: [], fenestrations: [], dimensions: [], outlines: [], shapes: [], surfaceOpenings: [], stairs: [], notes: [],
+  roomTags: [], columns: [], beams: [], boneyardOutlines: [], groups: [], levelLocks: [], underlays: [], levelAssemblies: { 3: { wallHeightFt: 109.125 / 12 } } };
+async function drawType(page, family, entry) {
+  await h.openDriveThru(page);
+  await page.locator(`[data-build-family="${family}"]`).click();
+  await page.locator(`[data-build-entry="${entry}"]`).click();
+  await page.locator('#dt-banner-outline').click();
+  await expect(page.locator('#drivethru')).toBeHidden();
+  await h.dropSeededCorner(page);
+}
+async function trace(page, corners) {
+  const { at } = await h.planFrame(page);
+  for (const [x, z] of [...corners, corners[0]]) { await page.mouse.move(...at(x, z), { steps: 3 }); await page.mouse.click(...at(x, z)); await page.waitForTimeout(250); }
+  await page.waitForTimeout(400);
+  if (await page.locator('#garage-lesson').isVisible()) { await page.keyboard.press('Enter'); await expect(page.locator('#garage-lesson')).toBeHidden(); }
+  await page.waitForTimeout(300);
+  if (await page.locator('#corner-join').isVisible()) { await page.keyboard.press('Enter'); await expect(page.locator('#corner-join')).toBeHidden(); }
+}
+const HOUSE = [[-10, -8], [10, -8], [10, 8], [-10, 8]];
+const GARAGE = [[-2, 8], [12, 8], [12, 24], [-2, 24]];
+test('a traced house with its garage is built in the replay, as it was drawn', async ({ page }) => {
+  test.setTimeout(120000);
+  await h.openEditor(page, { drawing: TRACE_BLANK, url: '/MODEL.html', webgl: false });
+  await expect.poll(() => page.evaluate(() => window.DraftBuildRecorder.stats().recording), { timeout: 10000 }).toBe(true);
+  await drawType(page, 'bungalow', 'bungalow-garage');
+  await trace(page, HOUSE);
+  await trace(page, GARAGE);
+  await expect.poll(() => page.evaluate(() => drawing.walls.length), { timeout: 10000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(1500);
+  const live = await page.evaluate(() => drawing.walls.length);
+  const recorded = JSON.parse(await page.evaluate(() => window.DraftBuildRecorder.exportText())).events;
+  expect(recorded.some(e => e.e === 'kd' && e.k === 'Enter' && e.mo === 'garage-lesson'), 'the Enter on the lesson is kept').toBe(true);
+  await stubs(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last()), { timeout: 90000 }).not.toBeNull();
+  const last = await page.evaluate(() => window.DraftBuildVideo.last());
+  expect(last.misses).toEqual([]);
+  expect(last.final.walls).toBe(live);
+
+  // A RECORDING MADE BEFORE THE FIX, with no Enter for the lesson: the
+  // replay never puts the lesson up, so it is built all the same.
+  const old = JSON.parse(await page.evaluate(() => window.DraftBuildRecorder.exportText()));
+  const at = old.events.findIndex(e => e.e === 'kd' && e.mo === 'garage-lesson');
+  const up = old.events.findIndex((e, i) => i > at && e.e === 'ku' && e.k === 'Enter');
+  old.events = old.events.filter((_, i) => i !== at && i !== up);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-file]').setInputFiles({ name: 'OLD BUILD.rdrec', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) });
+  await page.evaluate(() => { window.__lastBefore = window.DraftBuildVideo.last(); });
+  await page.locator('[data-bv-go]').click();
+  await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last() !== window.__lastBefore && window.DraftBuildVideo.last().name), { timeout: 90000 }).toMatch(/OLD/);
+  const again = await page.evaluate(() => window.DraftBuildVideo.last());
+  expect(again.misses).toEqual([]);
+  expect(again.final.walls).toBe(live);
+});

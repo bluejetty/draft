@@ -2816,7 +2816,11 @@
   // THE BUTTON LIGHTS BEFORE THE SIGN RISES (Movie, 15 Sep): the house
   // button glows, then the board comes up. One constant, because he said
   // he would want to change the length.
-  const SIGN_LIGHT_MS = 2000;
+  // NONE IN THE BUILD VIDEO'S REPLAY (jb, 9 Dec 2026: "the garage didn't get
+  // built"). The replay cuts the waits, so the drafter's next presses came
+  // inside the two seconds and the sign rose late, after the house was
+  // traced, right over the garage corners.
+  const SIGN_LIGHT_MS = REPLAY ? 0 : 2000;
   let lighting = 0;
   // WHICH BUTTON PULLED UP TO THE WINDOW. The board is the same either way;
   // what changes is what the bone at the end of the round means.
@@ -3199,7 +3203,10 @@
   const garageIntroOff = () => window.DraftProfileManager
     ?.getActive('settings')?.content?.model?.garageIntroOff === true;
   const openGarageLesson = () => {
-    if (!garageLesson || garageIntroOff()) return;
+    // NOT IN THE BUILD VIDEO (jb, 9 Dec 2026): recordings made before the
+    // recorder heard this card's Enter never put it away, and it sat over
+    // every garage corner. The video shows the drawing, not the lesson.
+    if (!garageLesson || garageIntroOff() || REPLAY) return;
     garageLesson.querySelector('[data-garage-lesson-off]').checked = false;
     garageLesson.hidden = false;
     // ON THE NEXT TICK: the press that closed the house is still landing,
