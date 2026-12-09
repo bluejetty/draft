@@ -311,16 +311,16 @@
     // AND ON ITS DETAILS BOARD (jb's plan, step 3): a library opened is a
     // library to find a detail in. Any other file puts the board away.
     if (typeof settleDetailsBoardOnOpen === 'function') settleDetailsBoardOnOpen();
+    // A GARAGE OPENED WITHOUT ITS GARAGE TAG gets one (jb, 9 Dec 2026,
+    // model/08 settleGarageTags): written on the next save, not marked
+    // unsaved, since opening a file is not an edit.
+    if (typeof settleGarageTags === 'function') settleGarageTags();
     // AND A SITE-PLAN-ONLY FILE OPENS ON SITE PLAN (jb, 11 Nov), whatever
     // `?level=` the house file he came from left in the URL. Here, before
     // the fit and the first paint that every door runs next, so the frame
     // is the site's and not MAIN FL's empty sheet (settleSiteOnlyUrl,
     // model/04).
     settleSiteOnlyUrl();
-    // A GARAGE OPENED WITHOUT ITS GARAGE TAG gets one (jb, 9 Dec 2026,
-    // model/08 settleGarageTags): written on the next save, not marked
-    // unsaved, since opening a file is not an edit.
-    if (typeof settleGarageTags === 'function') settleGarageTags();
     return true;
   };
 
