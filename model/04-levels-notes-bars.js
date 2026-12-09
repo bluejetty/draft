@@ -3203,7 +3203,10 @@
   const garageIntroOff = () => window.DraftProfileManager
     ?.getActive('settings')?.content?.model?.garageIntroOff === true;
   const openGarageLesson = () => {
-    if (!garageLesson || garageIntroOff()) return;
+    // NOT IN THE BUILD VIDEO (jb, 9 Dec 2026): recordings made before the
+    // recorder heard this card's Enter never put it away, and it sat over
+    // every garage corner. The video shows the drawing, not the lesson.
+    if (!garageLesson || garageIntroOff() || REPLAY) return;
     garageLesson.querySelector('[data-garage-lesson-off]').checked = false;
     garageLesson.hidden = false;
     // ON THE NEXT TICK: the press that closed the house is still landing,

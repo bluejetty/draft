@@ -450,4 +450,19 @@ test('a traced house with its garage is built in the replay, as it was drawn', a
   const last = await page.evaluate(() => window.DraftBuildVideo.last());
   expect(last.misses).toEqual([]);
   expect(last.final.walls).toBe(live);
+
+  // A RECORDING MADE BEFORE THE FIX, with no Enter for the lesson: the
+  // replay never puts the lesson up, so it is built all the same.
+  const old = JSON.parse(await page.evaluate(() => window.DraftBuildRecorder.exportText()));
+  const at = old.events.findIndex(e => e.e === 'kd' && e.mo === 'garage-lesson');
+  const up = old.events.findIndex((e, i) => i > at && e.e === 'ku' && e.k === 'Enter');
+  old.events = old.events.filter((_, i) => i !== at && i !== up);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-file]').setInputFiles({ name: 'OLD BUILD.rdrec', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) });
+  await page.evaluate(() => { window.__lastBefore = window.DraftBuildVideo.last(); });
+  await page.locator('[data-bv-go]').click();
+  await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last() !== window.__lastBefore && window.DraftBuildVideo.last().name), { timeout: 90000 }).toMatch(/OLD/);
+  const again = await page.evaluate(() => window.DraftBuildVideo.last());
+  expect(again.misses).toEqual([]);
+  expect(again.final.walls).toBe(live);
 });

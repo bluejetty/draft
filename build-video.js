@@ -71,6 +71,9 @@
   // possible with the commands ... to show them the potential of the
   // program"). The voice is never cut short: a move waits for its sentence.
   const MOVE_MAX_MS = 25;       // a sampled move, at most this long a gap
+  // Cards the replay frame never puts up (model/04, REPLAY): a key for one
+  // is not played.
+  const NEVER_SHOWN = new Set(['garage-lesson']);
   const PRESS_MIN_MS = 60;      // a press, at least this
   const PRESS_MAX_MS = 300;     // and at most this: the coffee breaks go
   const RELEASE_MAX_MS = 50;    // a release, a click, a key up
@@ -1105,6 +1108,7 @@
     // WHAT DID NOT LAND: a button no longer found, a plan press over
     // something other than the plan. Kept on last() for the tests.
     const misses = [];
+    let skipKeyUp = null;
     const total = rec.events.length;
     for (let i = 0; i < total && !stopped && !left; i += 1) {
       const ev = rec.events[i];
@@ -1161,12 +1165,17 @@
           // the waits cut, a card that comes up a moment after a press (Gruff's
           // garage lesson) is not up yet, and its Enter would go to the plan.
           if (ev.e === 'kd' && ev.mo) {
+            if (NEVER_SHOWN.has(ev.mo)) { skipKeyUp = ev.k; continue; }
             const up = () => {
               const card = doc.getElementById(ev.mo);
               return !!card && !card.hidden && !card.hasAttribute('data-shut') && card.getClientRects().length > 0;
             };
             for (let w = 0; w < 60 && !up(); w += 1) await sleep(50);
+            // A CARD THE REPLAY NEVER SHOWS (Gruff's garage lesson): its key
+            // is not played, or Enter would go to the plan as "repeat".
+            if (!up()) { skipKeyUp = ev.k; continue; }
           }
+          if (ev.e === 'ku' && skipKeyUp === ev.k) { skipKeyUp = null; continue; }
           const target = (ev.el && findElement(doc, ev.el)) || doc.activeElement || doc.body;
           const m = Number(ev.m) || 0;
           target.dispatchEvent(new win.KeyboardEvent(ev.e === 'kd' ? 'keydown' : 'keyup', {
