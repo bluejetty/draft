@@ -468,6 +468,13 @@
     bumpModelEpoch();
     fit();
     paint();
+    // THE ROOM TAG'S AREA LINE is lettered in Barlow Condensed 500, a weight
+    // nothing else on the page asks for, so the browser only fetches it when
+    // the first tag paints and that first paint falls back to another font
+    // (seen with the GARAGE tag, jb 9 Dec 2026). Load it and paint again.
+    if (document.fonts?.load && !document.fonts.check("500 10px 'Barlow Condensed'")) {
+      document.fonts.load("500 10px 'Barlow Condensed'").then(() => paint()).catch(() => {});
+    }
     // The shell comes up with the drawing, for the same reason the switchers
     // do: a tab that opens an empty panel is furniture.
     syncShell();
