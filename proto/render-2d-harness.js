@@ -3972,13 +3972,15 @@ suite('drawOutlines2D', 'a bulged edge curves; a straight one does not', R => {
   expect('about a centre below the chord', calls(ctx, 'arc')[0][1] < 300, true);
 });
 
-suite('drawOutlines2D', 'a garage outline says GARAGE on itself', R => {
+// NOT ANY MORE (jb, 9 Dec 2026): the purple word is gone, and a ROOM TAG
+// named GARAGE with its area names the garage instead (model/08).
+suite('drawOutlines2D', 'a garage outline writes no word on itself', R => {
   const plain = recordingCtx();
   R.drawOutlines2D(plain, toS, outlinesEnv());
   expect('a house does not', count(plain, 'fillText'), 0);
   const garage = recordingCtx();
   R.drawOutlines2D(garage, toS, outlinesEnv({ outlines: [{ ...OUTLINE, garage: true }] }));
-  expect('a garage does', calls(garage, 'fillText')[0][0], 'GARAGE');
+  expect('nor does a garage', count(garage, 'fillText'), 0);
 });
 
 suite('drawOutlines2D', 'handles appear only when the page asks for them', R => {

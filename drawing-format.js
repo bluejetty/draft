@@ -2500,6 +2500,9 @@ if (!window.DraftDrawingFormat) {
         // not stored.
         ...(shaped && tag?.nameShown === false ? { nameShown: false } : {}),
         ...(shaped && tagFlooring ? { flooring: { type: tagFlooring } } : {}),
+        // THE GARAGE IT WAS PLACED FOR (jb, 9 Dec 2026, model/08
+        // settleGarageTags): the outline's id, so the tag goes with it.
+        ...(String(tag?.garageOf ?? '').trim() ? { garageOf: String(tag.garageOf).trim() } : {}),
         ...look,
         areaSqFt: shaped ? (areaShown ? loopAreaSqFt(points) : 0) : (area > 0 ? area : 0),
         underMin: tag?.underMin === true,
@@ -2674,6 +2677,9 @@ if (!window.DraftDrawingFormat) {
         open: outline?.open === true,
         detached: outline?.detached === true,
         foundation: oneOf(outline?.foundation, GARAGE_FOUNDATIONS, null),
+        // ITS GARAGE TAG WAS PLACED (jb, 9 Dec 2026, model/08
+        // settleGarageTags), so one the drafter deletes stays deleted.
+        ...(outline?.garage === true && outline?.garageTag === true ? { garageTag: true } : {}),
         points,
         overriddenSrcIds: (Array.isArray(outline?.overriddenSrcIds) ? outline.overriddenSrcIds : [])
           .map(id => String(id || '').trim()).filter(Boolean),

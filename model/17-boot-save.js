@@ -317,6 +317,10 @@
     // is the site's and not MAIN FL's empty sheet (settleSiteOnlyUrl,
     // model/04).
     settleSiteOnlyUrl();
+    // A GARAGE OPENED WITHOUT ITS GARAGE TAG gets one (jb, 9 Dec 2026,
+    // model/08 settleGarageTags): written on the next save, not marked
+    // unsaved, since opening a file is not an edit.
+    if (typeof settleGarageTags === 'function') settleGarageTags();
     return true;
   };
 
@@ -536,6 +540,8 @@
     bumpModelEpoch();
     // AUTO deck-post footings follow the deck (model/08 queueAutoFootings).
     if (typeof queueAutoFootings === 'function') queueAutoFootings();
+    // AND EVERY GARAGE CARRIES ITS GARAGE TAG (model/08 queueGarageTags).
+    if (typeof queueGarageTags === 'function') queueGarageTags();
     // AND THE HISTORY TAB HEARS EVERY EDIT (Movie, 20 Oct), ahead of the
     // guard for the epoch's reason: the first edit after a save is not the
     // only one worth a version.
