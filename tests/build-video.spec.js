@@ -311,3 +311,37 @@ test('CANCEL while the voice is being made stops it, and nothing is spent', asyn
   await expect(page.locator('[data-build-video-card]')).toBeVisible();
   expect(await balance(page)).toBe(before);
 });
+
+// jb, 9 Dec 2026 (Brave on Linux): "one line took over 3 minutes". A line stuck
+// on the graphics card starts again on the processor, and this browser keeps
+// to the processor from then on.
+test('a line stuck on the graphics card is made again on the processor, which is kept for next time', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__loads = [];
+    window.Worker = class {
+      constructor() { this.device = null; }
+      postMessage(data) {
+        if (data.type === 'load') {
+          const device = data.device === 'auto' ? 'webgpu' : data.device;
+          window.__loads.push(data.device);
+          this.device = device;
+          setTimeout(() => this.onmessage({ data: { type: 'loaded', device } }), 10);
+        } else if (data.type === 'say' && this.device === 'wasm') {
+          setTimeout(() => this.onmessage({ data: { type: 'said', id: data.id, audio: new Float32Array(1200), rate: 24000 } }), 10);
+        } // on 'webgpu' the line never comes back
+      }
+      terminate() { this.dead = true; }
+    };
+  });
+  await drawAWall(page);
+  await page.evaluate(() => {
+    localStorage.removeItem('draft-build-video-voice-device');
+    window.DraftBuildVideo.setCardLimit(300);
+    window.DraftBuildVideo.setCapture(async () => { throw new Error('stop at filming'); });
+  });
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect(page.locator('[data-bv-say]')).toContainText('Filming was not allowed', { timeout: 20000 });
+  expect(await page.evaluate(() => window.__loads)).toEqual(['auto', 'wasm']);
+  expect(await page.evaluate(() => localStorage.getItem('draft-build-video-voice-device'))).toBe('wasm');
+});
