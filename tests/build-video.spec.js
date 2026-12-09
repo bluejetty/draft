@@ -345,3 +345,61 @@ test('a line stuck on the graphics card is made again on the processor, which is
   expect(await page.evaluate(() => window.__loads)).toEqual(['auto', 'wasm']);
   expect(await page.evaluate(() => localStorage.getItem('draft-build-video-voice-device'))).toBe('wasm');
 });
+
+
+// jb, 9 Dec 2026: "i tried to make a video with the GARAGE i drew, but it
+// create a video of the duplex we made from txt file". A BUILD FROM TEXT that
+// built a house starts a fresh recording after itself, so one still in a
+// recording built nothing live; the replay read the pad as it is NOW and
+// built the house written there. It is never played.
+const HOUSE_TEXT = `ROUGH-DRAFTER HOUSE
+NAME     SMITH BUNGALOW
+TYPE     BUNGALOW
+GARAGE   NONE
+FRONT    E
+OUTLINE  (outside face of wall, start at front right corner)
+ 1  S  40'-0"
+ 2  W  28'-0"
+ 3  N  40'-0"
+ 4  E  28'-0"
+
+HEIGHTS
+MAIN FL WALLS      9'-1 1/8"
+FOUNDATION WALLS   8'-0"
+
+ROOF
+PITCH 6/12
+OVERHANG 1'-6"
+GABLE ON 2 4
+
+DOORS
+EXT 36" X 80"   WALL 1  AT 20'-0"
+
+WINDOWS
+48" X 48"  WALL 1  AT 8'-0"   SILL 3'-6"
+36" X 48"  WALL 3  AT 12'-0"  SILL 3'-6"  DOUBLE
+`;
+test('a BUILD FROM TEXT press that built nothing is not played, even with a house on the pad now', async ({ page }) => {
+  await h.openEditor(page, { drawing: { ...SQUARE, walls: [] }, webgl: false });
+  await expect.poll(() => page.evaluate(() => window.DraftBuildRecorder.stats().recording), { timeout: 10000 }).toBe(true);
+  const tab = page.locator('#notes-tab');
+  if (await tab.getAttribute('aria-expanded') !== 'true') await tab.click();
+  await page.locator('[data-pad-tab="notes"]').click();
+  await page.evaluate(() => { document.querySelector('[data-notes-text]').value = 'NOT A HOUSE'; });
+  await page.locator('[data-house-text-build]').click();
+  await expect(page.locator('#strip-message')).toContainText('BUILD FROM TEXT');
+  expect(await wallCount(page)).toBe(0);
+  await expect.poll(async () => JSON.parse(await page.evaluate(() => window.DraftBuildRecorder.exportText()))
+    .events.some(e => e.el && e.el.h === '[data-house-text-build]'), { timeout: 10000 }).toBe(true);
+  // the pad as it is now: a whole house written on it
+  await page.evaluate(text => {
+    localStorage.setItem('draft.notepad', text);
+    document.querySelector('[data-notes-text]').value = text;
+  }, HOUSE_TEXT);
+  await stubs(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last()), { timeout: 60000 }).not.toBeNull();
+  const last = await page.evaluate(() => window.DraftBuildVideo.last());
+  expect(last.final.walls).toBe(0);
+});

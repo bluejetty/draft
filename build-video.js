@@ -183,6 +183,15 @@
     const onPlan = ev => ev.x != null && ev.z != null && !ev.el;
     const drop = new Set();
     events.forEach((ev, i) => { if (ev.e === 'wh') drop.add(i); });
+    // BUILD FROM TEXT IS NEVER PLAYED (jb, 9 Dec 2026: his garage video
+    // built the CLAY DUPLEX). One that built a house started a fresh
+    // recording right after itself, so a press of it still in a recording is
+    // one that built nothing (cancelled, or the text had mistakes). The
+    // replay cannot know the pad's words as they were then; it reads the
+    // pad as it is now, and built whatever house was written there.
+    events.forEach((ev, i) => {
+      if (ev.el && ev.el.h === '[data-house-text-build]') drop.add(i);
+    });
     // A DRAG THAT ONLY PANNED: a plan press whose release came with the view
     // moved, and nothing in the drawing to show for it (the middle button
     // always pans).
