@@ -87,7 +87,7 @@ test('OBJ / PROP: an overhang per side, PONY WALL on / off, a double drop-in SIN
   await left.fill('3"');
   await left.press('Enter');
   await win.locator('[data-prop-row="pony wall"] [data-prop-value="on"]').click();
-  await win.locator('[data-prop-select="sink"]').selectOption('double');
+  await win.locator('[data-prop-row="sink"] [data-prop-value="on"]').click();
   let saved = (await save(page)).fixtures.find(f => f.id === 'old');
   expect(saved.overhang).toEqual({ front: 1, back: 0.5 / 12, left: 0.25, right: 0.5 / 12 });
   expect([saved.kneeWall, saved.sink, saved.width, saved.depth]).toEqual([true, 'double', 6, 3]);
@@ -111,7 +111,7 @@ test('the plan draws the counter solid and the cabinet and pony wall dotted unde
   });
   const c = await centre('new');
   await page.mouse.click(...at(c.x, c.z));
-  await page.locator('#objprop [data-prop-select="sink"]').selectOption('double');
+  await page.locator('#objprop [data-prop-row="sink"] [data-prop-value="on"]').click();
   await page.waitForTimeout(200);
   const dashed = await page.evaluate(() => window.__dashed.length);
   expect(dashed, 'dotted cabinet + pony wall strokes').toBeGreaterThan(0);

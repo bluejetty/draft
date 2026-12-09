@@ -2356,6 +2356,8 @@
           islandSinkRelease(md);
           moveDrag = null;
           if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+          // OBJ / PROP shows where it now sits: SINK AT and the typed box.
+          showSelectionProps();
           paint();
           return;
         }
