@@ -311,6 +311,10 @@
     // AND ON ITS DETAILS BOARD (jb's plan, step 3): a library opened is a
     // library to find a detail in. Any other file puts the board away.
     if (typeof settleDetailsBoardOnOpen === 'function') settleDetailsBoardOnOpen();
+    // A GARAGE OPENED WITHOUT ITS GARAGE TAG gets one (jb, 9 Dec 2026,
+    // model/08 settleGarageTags): written on the next save, not marked
+    // unsaved, since opening a file is not an edit.
+    if (typeof settleGarageTags === 'function') settleGarageTags();
     // AND A SITE-PLAN-ONLY FILE OPENS ON SITE PLAN (jb, 11 Nov), whatever
     // `?level=` the house file he came from left in the URL. Here, before
     // the fit and the first paint that every door runs next, so the frame
@@ -464,6 +468,13 @@
     bumpModelEpoch();
     fit();
     paint();
+    // THE ROOM TAG'S AREA LINE is lettered in Barlow Condensed 500, a weight
+    // nothing else on the page asks for, so the browser only fetches it when
+    // the first tag paints and that first paint falls back to another font
+    // (seen with the GARAGE tag, jb 9 Dec 2026). Load it and paint again.
+    if (document.fonts?.load && !document.fonts.check("500 10px 'Barlow Condensed'")) {
+      document.fonts.load("500 10px 'Barlow Condensed'").then(() => paint()).catch(() => {});
+    }
     // The shell comes up with the drawing, for the same reason the switchers
     // do: a tab that opens an empty panel is furniture.
     syncShell();
@@ -536,6 +547,8 @@
     bumpModelEpoch();
     // AUTO deck-post footings follow the deck (model/08 queueAutoFootings).
     if (typeof queueAutoFootings === 'function') queueAutoFootings();
+    // AND EVERY GARAGE CARRIES ITS GARAGE TAG (model/08 queueGarageTags).
+    if (typeof queueGarageTags === 'function') queueGarageTags();
     // AND THE HISTORY TAB HEARS EVERY EDIT (Movie, 20 Oct), ahead of the
     // guard for the epoch's reason: the first edit after a save is not the
     // only one worth a version.

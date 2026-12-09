@@ -5108,17 +5108,10 @@ if (!window.DraftRender2D) {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.lineCap = 'butt';
-      if (outline.garage) {
-        const centroid = outline.points.reduce(
-          (sum, point) => ({ x: sum.x + point.x, z: sum.z + point.z }),
-          { x: 0, z: 0 },
-        );
-        const s = toS({ x: centroid.x / outline.points.length, z: centroid.z / outline.points.length });
-        ctx.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('GARAGE', s.x, s.y);
-      }
+      // NO PURPLE "GARAGE" WORD (jb, 9 Dec 2026: "take of the PURPLE garage
+      // mark - i think its old version"). It sat at the trace's corner
+      // average, outside an L garage, and never printed. The garage is named
+      // by a real ROOM TAG with its area now (model/08 settleGarageTags).
       if (showHandles) {
         outline.points.forEach(point => {
           const s = toS(point);

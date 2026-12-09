@@ -240,6 +240,131 @@
   const areaTagSwitch = (tag, on) => (on
     ? { stamp: areaTagStamp(), points: null, size: null, areaShown: null, nameShown: null, flooring: null }
     : { stamp: null, name: tag.name === AREA_TAG_NAME ? 'ROOM' : tag.name, points: roomSquare(tag.at), areaShown: false });
+  // ── EVERY GARAGE GETS A GARAGE ROOM TAG WITH ITS AREA (jb, 9 Dec 2026) ──
+  // "can we take of the PURPLE garage mark - i think its old version. can
+  // we place a new GARAGE tag showing the AREA". The purple word was drawn
+  // by the outline painter at the garage trace's corner average (render-2d
+  // drawOutlines2D), which on an L garage could land outside the garage,
+  // and it never printed. In its place: a real ROOM TAG named GARAGE, its
+  // shape the garage's loop (the outline, out to the wall faces and along
+  // the house wall, the same loop areas.js measures the garage slab by),
+  // AREA ON, so it is picked, moved, renamed and printed like any tag.
+  //
+  // ONCE PER GARAGE. The outline remembers it was tagged (`garageTag`), so
+  // a drafter who deletes the tag is not handed it back on the next edit or
+  // the next open. The tag remembers its garage (`garageOf`): a garage
+  // build taken back with UNDO takes its tag with it, and a garage that
+  // comes back gets a fresh one. An old file with a garage gets its tag on
+  // open; one already carrying a GARAGE tag inside the garage keeps that.
+  const GARAGE_TAG_NAME = 'GARAGE';
+  const garageTagsGone = new Set();
+  // The spot inside the loop farthest from its edges, so the name sits in
+  // the middle of an L garage and never outside it.
+  const ringEdgeGap = (ring, pt) => ring.reduce((best, a, i) => {
+    const b = ring[(i + 1) % ring.length];
+    const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.z - a.z) * dz) / len2)) : 0;
+    return Math.min(best, Math.hypot(pt.x - (a.x + t * dx), pt.z - (a.z + t * dz)));
+  }, Infinity);
+  const garageTagSpot = ring => {
+    const xs = ring.map(p => p.x), zs = ring.map(p => p.z);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const edgeGap = pt => ringEdgeGap(ring, pt);
+    const N = 40;
+    let best = null;
+    for (let i = 1; i < N; i += 1) {
+      for (let j = 1; j < N; j += 1) {
+        const pt = { x: x0 + ((x1 - x0) * i) / N, z: z0 + ((z1 - z0) * j) / N };
+        if (!pointInRing(ring, pt)) continue;
+        const gap = edgeGap(pt);
+        if (!best || gap > best.gap + 1e-9) best = { pt, gap };
+      }
+    }
+    if (!best) return null;
+    // To the inch, so the saved file reads cleanly.
+    return { x: Math.round(best.pt.x * 12) / 12, z: Math.round(best.pt.z * 12) / 12 };
+  };
+  const garageLoop = outline => {
+    const G = window.DraftGeometry2D;
+    const pts = (outline.points || []).some(p => Number(p.bulge))
+      && G?.flattenLoop ? G.flattenLoop(outline.points) : (outline.points || []);
+    return pts.map(p => ({ x: Number(p.x), z: Number(p.z) }))
+      .filter(p => Number.isFinite(p.x) && Number.isFinite(p.z));
+  };
+  // ONLY A GARAGE THAT IS BUILT, ON ITS OWN STOREY. A trace waiting for the
+  // bone is copied onto every level (SITE, ROOF, FOUNDATION and all), and
+  // the purple word was painted on each copy; the tag goes only where the
+  // garage stands as walls on a floor plan -- a plan wall along or inside
+  // its loop.
+  const GARAGE_TAG_SKIP_LEVELS = new Set([1, 6, 7, 8]); // FOUNDATION, CEILING, ROOF, SITE
+  const garageBuiltOn = (ring, levelId) => !GARAGE_TAG_SKIP_LEVELS.has(levelId)
+    && (drawing.walls || []).some(wall => {
+      if (!wall || Number(wall.levelId) !== levelId || (wall.view && wall.view !== 'plan')) return false;
+      const a = wall.start, b = wall.end;
+      if (!a || !b) return false;
+      const mid = { x: (Number(a.x) + Number(b.x)) / 2, z: (Number(a.z) + Number(b.z)) / 2 };
+      return pointInRing(ring, mid) || ringEdgeGap(ring, mid) < 1;
+    });
+  // Returns true when it changed the drawing.
+  const settleGarageTags = () => {
+    if (!drawing || drawing.standalone || drawing.suiteKind || drawing.shelfKind) return false;
+    drawing.roomTags = drawing.roomTags || [];
+    const outlines = (drawing.outlines || []).filter(o => o && o.garage === true && o.site !== true);
+    const ids = new Set(outlines.map(o => String(o.id)));
+    let changed = false;
+    // A TAG WHOSE GARAGE IS GONE goes with it.
+    for (let i = drawing.roomTags.length - 1; i >= 0; i -= 1) {
+      const tag = drawing.roomTags[i];
+      if (tag?.garageOf && !ids.has(String(tag.garageOf))) {
+        garageTagsGone.add(String(tag.garageOf));
+        drawing.roomTags.splice(i, 1);
+        changed = true;
+      }
+    }
+    outlines.forEach(outline => {
+      const key = String(outline.id || '');
+      if (!key) return;
+      const own = drawing.roomTags.some(t => String(t?.garageOf || '') === key);
+      if (own) { if (!outline.garageTag) { outline.garageTag = true; changed = true; } return; }
+      // TAGGED BEFORE and the tag deleted by the drafter: left alone -- unless
+      // it went because its garage did, and the garage is back.
+      if (outline.garageTag && !garageTagsGone.has(key)) return;
+      garageTagsGone.delete(key);
+      const ring = garageLoop(outline);
+      if (ring.length < 3 || !garageBuiltOn(ring, Number(outline.levelId))) return;
+      outline.garageTag = true;
+      changed = true;
+      // A GARAGE TAG THE DRAFTER ALREADY PUT IN IT is the one it keeps.
+      const levelId = Number(outline.levelId);
+      const theirs = drawing.roomTags.some(t => t && !t.stamp && Number(t.levelId) === levelId
+        && /GARAGE/.test(String(t.name || '').toUpperCase()) && t.at && pointInRing(ring, t.at));
+      if (theirs) return;
+      const at = garageTagSpot(ring);
+      if (!at) return;
+      const tagIds = drawing.roomTags.map(t => Number(t.id)).filter(Number.isInteger);
+      const id = Math.max(0, ...tagIds, (Number(drawing.nextRoomTagId) || 1) - 1) + 1;
+      drawing.nextRoomTagId = id + 1;
+      drawing.roomTags.push({
+        id, at, levelId, view: 'plan',
+        name: GARAGE_TAG_NAME, areaSqFt: Math.abs(ring.reduce((sum, p, i) => {
+          const q = ring[(i + 1) % ring.length];
+          return sum + (p.x * q.z - q.x * p.z) / 2;
+        }, 0)), underMin: false, stamped: true, layer: ROOM_TAG_LAYER,
+        points: ring, garageOf: key,
+      });
+    });
+    return changed;
+  };
+  let garageTagsQueued = false;
+  const queueGarageTags = () => {
+    if (garageTagsQueued) return;
+    garageTagsQueued = true;
+    setTimeout(() => {
+      garageTagsQueued = false;
+      if (settleGarageTags()) paint();
+    }, 0);
+  };
+
   // THE STRIP SAYS IT when the tool is armed (model/09 toolListeners).
   const roomTagToolArmed = () => {
     roomTagPick.armed = false;
