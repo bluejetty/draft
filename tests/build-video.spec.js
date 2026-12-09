@@ -403,3 +403,51 @@ test('a BUILD FROM TEXT press that built nothing is not played, even with a hous
   const last = await page.evaluate(() => window.DraftBuildVideo.last());
   expect(last.final.walls).toBe(0);
 });
+
+
+// jb, 9 Dec 2026: "the garage didn't get built". A traced 1 STOREY + GARAGE
+// replayed with an empty plan: the replay cut the two seconds the bone glows
+// before the sign rises, so the sign rose late over the garage corners, and
+// the Enter that put Gruff's garage lesson away was never recorded (the
+// lesson takes it on the window before the recorder heard it).
+const TRACE_BLANK = { version: 1, levels: [{ id: 8, name: 'SITE', elev: 0 }, { id: 7, name: 'ROOF', elev: 0 }, { id: 5, name: '2ND FL', elev: 9 }, { id: 3, name: 'MAIN FL', elev: 0 }, { id: 1, name: 'FOUNDATION', elev: -8 }], activeLevelIdx: 3, walls: [],
+  lines: [], floors: [], roofs: [], fenestrations: [], dimensions: [], outlines: [], shapes: [], surfaceOpenings: [], stairs: [], notes: [],
+  roomTags: [], columns: [], beams: [], boneyardOutlines: [], groups: [], levelLocks: [], underlays: [], levelAssemblies: { 3: { wallHeightFt: 109.125 / 12 } } };
+async function drawType(page, family, entry) {
+  await h.openDriveThru(page);
+  await page.locator(`[data-build-family="${family}"]`).click();
+  await page.locator(`[data-build-entry="${entry}"]`).click();
+  await page.locator('#dt-banner-outline').click();
+  await expect(page.locator('#drivethru')).toBeHidden();
+  await h.dropSeededCorner(page);
+}
+async function trace(page, corners) {
+  const { at } = await h.planFrame(page);
+  for (const [x, z] of [...corners, corners[0]]) { await page.mouse.move(...at(x, z), { steps: 3 }); await page.mouse.click(...at(x, z)); await page.waitForTimeout(250); }
+  await page.waitForTimeout(400);
+  if (await page.locator('#garage-lesson').isVisible()) { await page.keyboard.press('Enter'); await expect(page.locator('#garage-lesson')).toBeHidden(); }
+  await page.waitForTimeout(300);
+  if (await page.locator('#corner-join').isVisible()) { await page.keyboard.press('Enter'); await expect(page.locator('#corner-join')).toBeHidden(); }
+}
+const HOUSE = [[-10, -8], [10, -8], [10, 8], [-10, 8]];
+const GARAGE = [[-2, 8], [12, 8], [12, 24], [-2, 24]];
+test('a traced house with its garage is built in the replay, as it was drawn', async ({ page }) => {
+  test.setTimeout(120000);
+  await h.openEditor(page, { drawing: TRACE_BLANK, url: '/MODEL.html', webgl: false });
+  await expect.poll(() => page.evaluate(() => window.DraftBuildRecorder.stats().recording), { timeout: 10000 }).toBe(true);
+  await drawType(page, 'bungalow', 'bungalow-garage');
+  await trace(page, HOUSE);
+  await trace(page, GARAGE);
+  await expect.poll(() => page.evaluate(() => drawing.walls.length), { timeout: 10000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(1500);
+  const live = await page.evaluate(() => drawing.walls.length);
+  const recorded = JSON.parse(await page.evaluate(() => window.DraftBuildRecorder.exportText())).events;
+  expect(recorded.some(e => e.e === 'kd' && e.k === 'Enter' && e.mo === 'garage-lesson'), 'the Enter on the lesson is kept').toBe(true);
+  await stubs(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last()), { timeout: 90000 }).not.toBeNull();
+  const last = await page.evaluate(() => window.DraftBuildVideo.last());
+  expect(last.misses).toEqual([]);
+  expect(last.final.walls).toBe(live);
+});

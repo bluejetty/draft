@@ -184,7 +184,8 @@
   //                                                     elsewhere: el (describe), b, m, n
   //   c / dc / cm    click / double click / right click the same
   //   wh  wheel                                        dy, x, z or el
-  //   kd / ku  key down / up                           k(ey), c(ode), m, el if in a box
+  //   kd / ku  key down / up                           k(ey), c(ode), m, el if in a box,
+  //                                                     mo: the card up when a key went down
   //   in  a box's value                                el, v
   //   ch  a choice changed (select, tick)              el, v
   //   f   a file was picked                            el, n (names only)
@@ -523,8 +524,26 @@
     if (m) event.m = m;
     if (e.repeat) event.r = 1;
     if (typingBox(target)) event.el = describe(target);
+    // THE CARD THE KEY WAS MEANT FOR (jb, 9 Dec 2026): an Enter that put
+    // Gruff's garage lesson away came, in the replay, before the card was up,
+    // went to the plan as "repeat the last command" and raised the drive-thru
+    // over the garage corners. The replay waits for this card first.
+    if (kind === 'kd') {
+      const card = openCard();
+      if (card) event.mo = card;
+    }
     push(event);
     if (kind === 'ku') setTimeout(() => noteView(), 0);
+  };
+
+  const CARDS = '[role="dialog"], #build-choice, #file-guard, #save-as';
+  const openCard = () => {
+    for (const el of document.querySelectorAll(CARDS)) {
+      if (!el.id || el.hidden || el.hasAttribute('data-shut') || !el.getClientRects().length) continue;
+      if (getComputedStyle(el).visibility === 'hidden') continue;
+      return el.id;
+    }
+    return null;
   };
 
   const onInput = e => {
@@ -586,6 +605,14 @@
     startedAt: head ? head.startedAt : null,
     presses: events.filter(ev => ev.e === 'pd' || ev.e === 'kd').length,
   });
+
+  // LISTENING FROM THE FIRST LINE, before the page's own scripts (jb, 9 Dec
+  // 2026: "the garage didn't get built"). A card that takes its keys on the
+  // window and stops them there (the GARAGE LESSON's Enter, put on in model/04)
+  // hid the key from a recorder that started listening later, at attach. The
+  // replay then left the card up and every garage corner landed on it.
+  // Nothing is kept until attach and a recording are both in hand.
+  listen();
 
   window.DraftBuildRecorder = Object.freeze({
     FORMAT, VERSION,

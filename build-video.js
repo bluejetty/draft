@@ -206,6 +206,16 @@
       for (let k = i; k <= j; k += 1) drop.add(k);
       if (events[j + 1] && events[j + 1].e === 'c' && onPlan(events[j + 1])) drop.add(j + 1);
     }
+    // A CLICK THAT LANDED ON NO BUTTON: pressed on the plan and let go over
+    // a card that came up under the cursor (Gruff's garage lesson rises on
+    // the press that closes the house). The browser gives that click to the
+    // box holding both; played back on that box it shut the lesson and
+    // raised the drive-thru over the garage corners (jb, 9 Dec 2026).
+    let lastDown = null;
+    events.forEach((ev, i) => {
+      if (ev.e === 'pd') lastDown = ev;
+      else if (ev.e === 'c' && ev.el && lastDown && !lastDown.el && lastDown.x != null) drop.add(i);
+    });
     // IDLE MOVES: the cursor is kept for the last moment before a press only.
     let untilPress = Infinity;
     for (let i = events.length - 1; i >= 0; i -= 1) {
@@ -1147,6 +1157,16 @@
           continue;
         }
         if (ev.e === 'kd' || ev.e === 'ku') {
+          // THE CARD THE KEY WAS FOR is waited for, up to three seconds: with
+          // the waits cut, a card that comes up a moment after a press (Gruff's
+          // garage lesson) is not up yet, and its Enter would go to the plan.
+          if (ev.e === 'kd' && ev.mo) {
+            const up = () => {
+              const card = doc.getElementById(ev.mo);
+              return !!card && !card.hidden && !card.hasAttribute('data-shut') && card.getClientRects().length > 0;
+            };
+            for (let w = 0; w < 60 && !up(); w += 1) await sleep(50);
+          }
           const target = (ev.el && findElement(doc, ev.el)) || doc.activeElement || doc.body;
           const m = Number(ev.m) || 0;
           target.dispatchEvent(new win.KeyboardEvent(ev.e === 'kd' ? 'keydown' : 'keyup', {
