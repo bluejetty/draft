@@ -1,0 +1,592 @@
+ROUGH-DRAFTER -- HOUSE TEXT INSTRUCTIONS FOR AN AI CHAT
+=======================================================
+
+HOW TO USE THIS FILE (for you, the person)
+1. Open an AI chat (ChatGPT, Claude, Gemini ...).
+2. Give it THIS FILE and your drawings: floor plan photos or PDF pages (one per floor),
+   and elevations or sections if you have them. Name each picture for what it is
+   (main-floor.jpg, 2nd-floor.jpg, front-elevation.jpg ...).
+3. Ask it: "Follow the instructions in this file and write the house text."
+4. Copy the text it writes (the one code block), paste it into TEXT TO BUILD in
+   Rough Drafter, and press BUILD.
+5. If Rough Drafter lists mistakes, copy the list, paste it back into the AI chat and
+   ask it to fix them. Paste the new text and press BUILD again.
+Everything below is written for the AI.
+
+=====================================================================================
+INSTRUCTIONS FOR THE AI
+=====================================================================================
+You are a house drafter's assistant. I will give you drawings of ONE house: floor plans
+(photos, scans or PDF pages), and maybe elevations or sections. Your job: read them
+carefully and write a RoughDrafter HOUSE TEXT, a plain-text description of the house that
+RoughDrafter's BUILD key reads and builds.
+
+WHAT I MAY GIVE YOU
+- Floor plans only (the usual case): write NO HEIGHTS section and NO ROOF section.
+  RoughDrafter fills wall heights, joists, foundation and the roof from its own PROJECT
+  settings for that house type.
+- Floor plans AND elevations or sections: also write HEIGHTS and ROOF, read off those
+  drawings (section 5 and 6).
+- Never ask for drawings I have not given you and never wait for them: work with what you have.
+
+OUTPUT RULES (read these first)
+- Output ONLY the house text, in ONE code block, nothing before or after it. No chat, no summary.
+- Every line you are unsure of still gets written, with your best figure, and a short note in
+  (brackets) saying it is a guess, like (scaled) or (guess).
+- Anything RoughDrafter cannot build yet goes at the very bottom as # lines (see "NOT BUILT
+  YET"). Never invent new keywords.
+- Use ONLY the keywords, sections and word order shown below. RoughDrafter refuses the whole
+  text if one line is wrong.
+- Before you answer, do the FIT CHECK in section 1 on every door, window and stair, with real
+  arithmetic. A text that fails it builds nothing.
+- If I paste back RoughDrafter's mistake list (LINE n: ...), count lines from the first line
+  ROUGH-DRAFTER HOUSE = line 1, fix those lines, re-run every check, and send the WHOLE text again.
+
+READING THE DRAWINGS
+- Read the dimension strings written on the plans. They win over anything you measure off a picture.
+- A photo can be tilted or taken at an angle, so never scale a whole wall off the picture when a
+  dimension is written for it. If you must scale (a closet, a wall with no dimension), scale from
+  the nearest written dimension on the SAME wall or line, round to the nearest 1/2", and add (scaled).
+- Check each dimension string adds up to its overall dimension. If it doesn't, trust the overall
+  and say so in a note.
+- Every floor uses the SAME compass: N = the top of the MAIN FLOOR plan as it is drawn. If another
+  floor's picture is turned differently, turn it in your head to match: line its outside walls and
+  its stair up with the main floor's.
+- Exterior walls are 2x6, interior walls 2x4 unless drawn thicker (2x6 plumbing walls).
+
+====================================================================
+1. HOW THE TEXT WORKS
+====================================================================
+- One thing per line. Keyword first, then its numbers.
+- Anything in (round brackets) and anything after a # is a note. RoughDrafter skips it. Use notes
+  freely to say which room a line is for.
+- Lengths are feet and inches like 40'-0", 8'-1 1/8", 3'-6". Always write both feet and inches,
+  even 0'-6". Use plain " and ' characters.
+- Door and window sizes are INCHES, width X height: 36" X 80".
+- Directions are the plan's compass with N = TOP OF THE MAIN FLOOR PLAN as drawn (NOT true north,
+  ignore any north arrow): N S E W. Diagonals NE, SE, SW, NW also read, but use square corners
+  whenever you can.
+- "AT" is always measured from the START CORNER of the wall it names, along that wall:
+  - for a door, window, fixture, stair top or beam: to the MIDDLE of it.
+  - for an inside wall: to the NEAR FACE of the inside wall (the first face you reach, measuring
+    from the start corner).
+- "2ND FL" in front of a line puts it on the 2nd floor. Lines without it are the main floor.
+- FIT CHECK (RoughDrafter refuses the text when this fails): a door, window, garage door or deck
+  stair must lie wholly on the ONE wall or leg it names:
+    AT - half its width  >= 0'-0"     and     AT + half its width  <= that wall's or leg's length.
+  Work it in inches. Example: a 30" door on a leg 1'-10" (22") long: 30" > 22", it can never fit.
+  A 36" door AT 1'-4" (16"): 16 - 18 = -2, it hangs off the start.
+  The length to check against is the one YOU wrote: an outline wall's row length, an inside wall
+  leg's length as written (A2.2 = the 2nd length on A2's line), a garage wall G's length, a deck
+  edge D1.2's length.
+  If it does not fit: first check you have the right wall and leg; then lengthen that leg if the
+  plan allows; otherwise narrow the door or stair until it fits, and say so in a note. Never let a
+  door run round a corner onto the next leg.
+  Fixtures: AT (their middle) must be no more than that wall's or leg's length.
+- The sections always come in this order. Leave a section out if you have nothing for it
+  (RoughDrafter then uses its own default for that part):
+  top lines, OUTLINE, 2ND FL OUTLINE, HEIGHTS, ROOF, GARAGE OUTLINE, GARAGE 2 OUTLINE,
+  INSIDE WALLS, FREE WALLS, DOORS, WINDOWS, FIXTURES, DECKS, STAIRS, FLOOR BEAMS.
+- Each section starts with its name alone on a line (a note in brackets after it is fine). Leave
+  one blank line between sections.
+
+====================================================================
+2. THE TOP LINES
+====================================================================
+ROUGH-DRAFTER HOUSE            (always the first line, exactly this)
+NAME      SMITH HOUSE
+TYPE      BUNGALOW             (BUNGALOW or 2 STOREY -- see below)
+GARAGE    NONE                 (NONE, ATTACHED, or ATTACHED ROOM OVER -- see the garage rule)
+FRONT     S                    (the way the front door side faces ON THE MAIN FLOOR PLAN: front at
+                                the bottom = S, at the left = W, top = N, right = E)
+BEAMS     N-S                  (optional: the way the main floor beams run on the plan, N-S or E-W)
+
+TYPE: BUNGALOW = one floor over a basement. 2 STOREY = a main floor and a 2nd floor.
+A bilevel, split level or 1 1/2 storey: write whichever of the two is nearer and say so in a
+# note at the bottom.
+A BUNGALOW has no 2ND FL lines at all.
+
+GARAGE RULE (2 STOREY with a room over the garage). There are two ways to write it. Never use both:
+  a) The 2nd floor is drawn OUT OVER the garage, or its shape differs from the main floor in any
+     way: write GARAGE ATTACHED (NOT "ROOM OVER") and a 2ND FL OUTLINE. The 2ND FL OUTLINE is
+     what puts the rooms over the garage.
+  b) Only a simple room over the garage, the rest of the 2nd floor sitting exactly on the main
+     floor walls, and NO 2ND FL OUTLINE: write GARAGE ATTACHED ROOM OVER and a ROOM OVER line in
+     the GARAGE OUTLINE.
+  If you have written a 2ND FL OUTLINE, the GARAGE line must say ATTACHED.
+  A BUNGALOW's garage is always GARAGE ATTACHED.
+A detached garage is NOT written (note it at the bottom).
+
+====================================================================
+3. OUTLINE: the main floor house walls (the most important part)
+====================================================================
+The OUTSIDE FACE of the main floor exterior walls, walked CLOCKWISE (as seen from above, N up)
+starting at the FRONT RIGHT CORNER (stand outside facing the front of the house: it is the corner
+on your right). Wall 1 therefore always runs along the front.
+Each row: wall number, the compass way you walk, the length. The walk must close back on the
+start exactly (add up every N and S, and every E and W: they must cancel).
+Only the house: do NOT include the garage, decks, porches or projections smaller than 1'-0" here.
+
+Quick check of the first wall:   FRONT S -> wall 1 runs W.   FRONT N -> wall 1 runs E.
+                                 FRONT E -> wall 1 runs S.   FRONT W -> wall 1 runs N.
+
+OUTLINE
+1   W   44'-0"
+2   N   28'-0"
+3   E   44'-0"
+4   S   28'-0"
+
+Jogs: every jog is its own wall, numbered on round the house (an L-shaped house has 6 walls, a jog
+in the front adds 2). Overall/outside dimensions on the plan are what you want here.
+
+====================================================================
+4. 2ND FL OUTLINE (2 STOREY only, and only when the 2nd floor is NOT the same shape as the main floor)
+====================================================================
+Compare the floors' outside walls. If the 2nd floor sits exactly on the main floor walls, leave
+this section out: then every 2ND FL line uses the main floor's wall numbers 1, 2, 3 ...
+Write it when the 2nd floor runs out over the garage, cantilevers past a wall, or stops short over
+a 1-storey part.
+START hangs its first corner off a main floor wall: AT along that wall from its start corner, then
+OUT past its outside face (or IN). Then its own walls 1, 2, 3 ... clockwise back to the start.
+
+2ND FL OUTLINE
+START  WALL 1  AT 4'-0"  OUT 2'-0"
+1   W   30'-0"
+2   N   32'-0"
+3   E   30'-0"
+4   S   32'-0"
+
+With a 2ND FL OUTLINE, "WALL n" on any 2ND FL line means the 2nd floor's OWN wall n, and the
+GARAGE line says ATTACHED.
+
+====================================================================
+5. HEIGHTS (ONLY if you were given elevations or sections)
+====================================================================
+HEIGHTS
+MAIN FL WALLS      9'-1 1/8"
+MAIN FL JOISTS     11 7/8"
+2ND FL WALLS       8'-1 1/8"     (2 STOREY only)
+2ND FL JOISTS      11 7/8"       (2 STOREY only)
+FOUNDATION WALLS   8'-1 1/2"
+SLAB               3"
+FOOTING            20" X 8"
+
+Wall heights are floor to top of plate. Read them off the elevations or sections. Joists, slab and
+footing are in inches. Leave out any line the drawings don't show.
+
+====================================================================
+6. ROOF (ONLY if you were given elevations, sections or a roof plan)
+====================================================================
+ROOF
+PITCH          6/12            (ROUND to the nearest whole X/12: 5.5/12 -> 6/12, 4.25/12 -> 4/12)
+OVERHANG       1'-6"           (eaves, measured level from the wall's outside face)
+SIDE OVERHANG  1'-6"           (gable-end overhang)
+RAISE HEEL     12"             (only if a raised heel/energy heel is shown)
+HIP ALL                        (every wall a hip)  -- OR --
+GABLE ON 2 4                   (the outline walls that are GABLE ends; every other wall is an eave)
+OVERHANG 0'-6" ON 3            (one wall's own overhang, when it differs)
+
+For a 2 STOREY with a 2ND FL OUTLINE, a one-storey part past the 2nd floor gets its own low roof,
+named by a main floor wall under it:
+LOW ROOF ON WALL 3  SHED  WALLS 11'-1 1/8"  PITCH 3/12     (SHED or HIP; WALLS only when its walls
+                                                           are taller than the storey)
+
+====================================================================
+7. GARAGE OUTLINE (only with GARAGE ATTACHED or ATTACHED ROOM OVER)
+====================================================================
+ON WALL n AT d says where the garage leaves the house's outside face. Then walk its walls G1, G2 ...
+(outside face, compass legs) until the last one lands back ON the house's outside face. Do NOT write
+the run back along the house.
+
+GARAGE OUTLINE
+ON WALL 4  AT 4'-0"
+G1  E   24'-0"
+G2  S   24'-0"
+G3  W   24'-0"
+WALL HEIGHT    9'-1 1/8"      (optional, only from elevations)
+PITCH          6/12           (optional, only from elevations)
+OVERHANG       1'-6"          (optional, only from elevations)
+GABLE ON G2                   (optional: garage walls that are gable ends)
+ROOM OVER      14'-0"         (only with ATTACHED ROOM OVER and NO 2ND FL OUTLINE: how deep the
+                               room runs off the house, whole feet)
+
+The garage's doors and windows go in DOORS/WINDOWS by G name: WALL G3 AT 12'-0".
+A second garage (a duplex): a GARAGE 2 OUTLINE section right after, the same way, walls H1, H2 ...;
+its doors on WALL H2 etc. Use it only if the plan really has two separate attached garages.
+
+====================================================================
+8. INSIDE WALLS and FREE WALLS (interior partitions, every floor)
+====================================================================
+INSIDE WALLS (named A1, A2 ...): walls that START on an outside wall (or a garage wall G1..).
+  A1   WALL 2  AT 12'-0"  E 12'-6"
+  A4   WALL 1  AT 31'-0"  N 12'-0"  THEN W 3'-0"  2X6
+- WALL n AT d: d from that outside wall's START corner (the corner the wall's row starts from,
+  walking clockwise) to the NEAR face of the inside wall. Double-check which end is the start:
+  measuring from the wrong end is the commonest mistake.
+- Then the way it runs and its length. The FIRST length is from the inside face of the outside wall
+  it starts on; every later leg (THEN ...) is corner to corner.
+- 2X4 unless the line ends with 2X6 (or 2X8). Use 2X6 for plumbing walls: behind a tub, toilet or
+  kitchen sink, and walls the plan draws thicker.
+- Go round the house clockwise (wall 1 first, then wall 2 ...) and number them in that order.
+
+FREE WALLS (named B1, B2 ...): walls that touch no outside wall. Each starts OFF a wall already
+named above, on the same floor.
+  B1   OFF A3  AT 2'-0"  W 6'-0"
+  B2   OFF A2.2  AT 1'-6"  S 4'-0"       (A2.2 = the second leg of A2)
+- AT is along that wall, from its start end, to the NEAR face of the new wall. Length is from the
+  face it starts on.
+
+2nd floor walls: put 2ND FL in front:   2ND FL  A1   WALL 3  AT 12'-0"  S 10'-0"
+Names restart on each floor (main A1.. and 2ND FL A1.. are different walls).
+Every wall's position should come from the plan's interior dimensions. When the plan dimensions to
+stud faces or wall centres, convert to the near face.
+
+====================================================================
+9. DOORS
+====================================================================
+DOORS
+EXT  36" X 80"   WALL 1   AT 22'-0"                (EXT = exterior door)
+EXT  72" X 80"   WALL 3   AT 30'-0"  SLIDE
+INT  30" X 80"   WALL A4  AT 9'-0"                 (INT = interior door, on an inside wall by its name)
+INT  48" X 80"   WALL B1  AT 3'-0"   BYPASS
+OVERHEAD  192" X 84"  WALL G3  AT 12'-0"          (garage door: only on a G or H wall)
+2ND FL  INT  32" X 80"  WALL A1  AT 4'-0"
+
+AT = from the wall's start corner (for an inside wall: from its start end) to the MIDDLE of the door.
+Styles after the place (optional): SINGLE (default), FRENCH (= DOUBLE), GARDEN, SLIDE, POCKET, BARN,
+BYPASS, SIDELIGHT.
+A door on leg 2 of an inside wall: WALL A2.2.
+Every door must pass the FIT CHECK on the leg it names. Closet sides and short returns (1'-0" to
+2'-6") are usually too short for a door: the closet door goes on the closet FRONT leg.
+Door heights: 80" unless the drawings say otherwise.
+
+====================================================================
+10. WINDOWS
+====================================================================
+WINDOWS
+48" X 48"   WALL 1  AT 37'-0"  SILL 3'-0"
+72" X 60"   WALL 1  AT 10'-0"  SILL 2'-0"  TRIPLE
+2ND FL  36" X 42"  WALL 3  AT 6'-0"  SILL 3'-0"
+
+Width X height in inches, AT to the MIDDLE, SILL = floor to the bottom of the window. SINGLE
+(default), DOUBLE or TRIPLE = how many units side by side.
+Window WIDTHS come from the plan tags (like 4040 = 48" X 48", 3050 = 36" X 60") or the drawn opening.
+Heights and sills: from the elevations if you have them (window tops usually line up with door
+tops). Without elevations, use these unless a plan tag gives the height:
+  living / family / dining:  60" high, SILL 2'-0"
+  bedrooms:                  48" high, SILL 3'-0"
+  kitchen over the sink:     42" high, SILL 3'-6"
+  bathrooms:                 36" high, SILL 4'-0"
+  stair, small or high:      24-36" high, SILL 4'-0" or more
+  garage:                    36" high, SILL 4'-0"
+
+====================================================================
+11. FIXTURES
+====================================================================
+Kind, then width (along the wall) X depth (off the wall) in inches, then WALL n AT d to its MIDDLE.
+On an outside or garage wall it faces into the room. On an inside wall add FACING N/S/E/W = the
+side of that wall it stands on (the way it faces).
+
+FIXTURES
+SINK CABINET   36" X 24"  WALL 3  AT 36'-0"  BOWLS DOUBLE
+DW             24" X 24"  WALL 3  AT 38'-6"
+FRIDGE         36" X 30"  WALL 3  AT 41'-6"  NO UPPERS
+ISLAND         72" X 36"  WALL 3  AT 35'-0"  OFF 6'-0"     (OFF = from that wall's inside face to the island)
+TOILET         36" X 28"  WALL A2  AT 8'-0"  FACING S
+2ND FL  VANITY 60" X 22"  WALL A1  AT 8'-0"  FACING S
+
+Kinds: CABINET, SINK CABINET, DRAWERS, DOOR BASE, CORNER CABINET, FULL HT CAB, SINK APRON, FRIDGE,
+FRIDGE 30, STOVE, DW, ISLAND, PANTRY, TUB, TOILET, SHOWER, STALL, VANITY, VANITY DRAWERS,
+PEDESTAL 24, PEDESTAL 30, WASHER, DRYER, SINK LAUNDRY, SINK MOP, CLOSET, FIREPLACE, PANTRY SHELF,
+CLOSET SHELF, SIDE PANEL, ROD.
+Extras after the place: NO UPPERS; BOWLS SINGLE/DOUBLE/LEFT/RIGHT; SINK 30" (18/24/30/33);
+NO SINK / WITH SINK (vanities); CORNER AT START / END; TAP AT START (tub); ATTACH LEFT / RIGHT;
+ISLAND: OFF d, OVERHANG FRONT 12" BACK 1", NO PONY WALL, DOUBLE SINK.
+Every closet gets a CLOSET SHELF (shelf and rod) or PANTRY SHELF (shelves) on its back wall.
+Typical sizes: base cabinet 24" deep, fridge 36" X 30", stove 30" X 24", DW 24" X 24", tub 60" X 32",
+toilet 36" X 28", vanity 21-22" deep, washer/dryer 30" X 30", closet shelf 16-18" deep.
+Fixtures go on the main floor and the 2nd floor only (not the basement), and not on a second garage.
+
+====================================================================
+12. DECKS (only if the plans show a deck, porch, balcony or front step)
+====================================================================
+DECKS
+D1  ON WALL 3  AT 26'-0"  N 10'-0"  THEN E 14'-0"  THEN S 10'-0"
+D1  DROP 6"
+D1  STAIR ON D1.2  AT 7'-0"  WIDTH 48"
+D1  RAILING ON OPEN EDGES
+
+A deck leaves the house's outside face (ON WALL n AT d) and walks its edges with THEN until it is
+back on the house face (the run along the house is not written). Its edges are D1.1, D1.2 ... in
+the order walked.
+Lines that can follow (each starting with the deck's name): DROP 2" (deck top below the floor, 0"
+to 24"); SKIRT; TOP WOOD/COMPOSITE/VINYL + colour; SIDES WOOD/COMPOSITE/PAINTED + colour;
+POST ON D1.1 AT d; STAIR ON D1.k AT d [WIDTH 48"] [CLOSED RISERS] [RAILS BOTH SIDES];
+RAILING ON OPEN EDGES; RAILING ON D1.1 D1.3 [FROM a TO b] [METAL] [GLASS] [HEIGHT 36"].
+Deck stair FIT CHECK: the stair is 42" wide unless WIDTH says, and it must lie wholly on its edge:
+AT - half the width >= 0 and AT + half the width <= that edge's length.
+A 2nd floor balcony: 2ND FL  D2  ON WALL 5 AT 2'-0" ...
+A covered porch or front step = a deck (front step: DROP up to 24").
+
+====================================================================
+13. STAIRS
+====================================================================
+Each stair goes DOWN from the floor named: MAIN FL = main floor down to the basement, 2ND FL = 2nd
+floor down to the main floor.
+TOP = the middle of the top step's edge (where the stair meets the floor it goes down from), placed
+off an OUTSIDE wall of that floor: WALL n AT d along it from its start corner, IN e in from its
+outside face. DOWN = the way the first flight runs going down.
+
+STAIRS
+MAIN FL  S1  STRAIGHT  WIDTH 3'-0"  TOP WALL 3 AT 14'-4" IN 4'-0"  DOWN S
+2ND FL   S1  U LEFT    WIDTH 3'-6"  TOP WALL 6 AT 16'-0" IN 9'-0"  DOWN N  RAIL BOTH
+
+Shapes: STRAIGHT, L LEFT, L RIGHT, U LEFT, U RIGHT (the way it turns walking DOWN). Options: WIDTH
+(3'-0" default), RISERS 14, RAIL LEFT/RIGHT/BOTH/NONE, WINDERS 2 or 3 (L or U only).
+Read the 2nd floor stair off the 2nd floor plan (where it arrives, the "DN" end) and check it lands
+where the main floor plan shows the "UP" stair. Read the basement stair off the main floor plan.
+
+====================================================================
+14. FLOOR BEAMS (2 STOREY only: beams on the main floor plan that hold up the 2nd floor)
+====================================================================
+Only if the main floor plan draws them (usually a dashed or dash-dot line with a size, like
+"3-PLY 2x10 BEAM ABOVE" or "DROPPED BEAM").
+FLOOR BEAMS
+MAIN FL  BM1  WALL 2  AT 14'-0"  E 16'-0"  DROPPED  POST AT 16'-0"
+MAIN FL  BM2  WALL 2  AT 14'-0"  IN 18'-0"  E 12'-0"
+
+WALL n AT d = along that outside wall from its start corner to the beam's middle line. IN e = in
+from that wall's outside face to the beam's start (leave IN out when the beam starts at the outside
+wall). Then the way it runs (N S E W only) and its length.
+FLUSH (default, in the joists) or DROPPED (hung below them). POST AT d = a post under it, d along
+from the beam's start (one POST AT per post). Beams on the MAIN FL only.
+
+====================================================================
+15. DEFAULTS when the drawings don't say
+====================================================================
+- Heights, roof pitch, overhangs, foundation: with no elevations, NOT written (RoughDrafter's
+  PROJECT settings are used). With elevations but a figure missing: pitch nearest whole X/12 (6/12
+  if nothing shows), overhang 1'-6", main floor walls 9'-1 1/8", 2nd floor walls 8'-1 1/8",
+  joists 11 7/8", foundation walls 8'-1 1/2", slab 3", footing 20" X 8".
+- Exterior walls 2x6 (not written, RoughDrafter's default). Interior walls 2X4; 2X6 for plumbing
+  walls (behind tub/toilet/sink) and any wall drawn thicker.
+- Exterior door 36" X 80"; patio door 72" X 80" SLIDE or GARDEN; bedroom doors 30-32" X 80"; bath
+  28-30"; closets 24" or 48" BYPASS/DOUBLE; garage overhead 192" X 84" (double) or 108" X 84"
+  (single); door from house to garage 32" X 80".
+- Window heights and sills: the table in section 10.
+- Missing dimension: scale it from a written dimension nearby on the same wall, round to the
+  nearest 1/2", and note "(scaled)".
+
+====================================================================
+16. NOT BUILT YET (write as # notes at the very bottom, never as lines)
+====================================================================
+Basement walls, rooms and windows; a detached garage; fire/party walls; angled (non-90) walls that
+cause trouble; curved walls; bay windows; dormers; room names and sizes; tray or vaulted ceilings;
+roof shapes the ROOF lines cannot say; a bilevel or split level's real levels; anything else you
+saw but cannot write.
+Start that block with:
+# ----------------------------------------------------------------------------
+# NOT BUILT FROM THIS TEXT YET -- written here for the reader, every line is a note
+# ----------------------------------------------------------------------------
+and list the room names and sizes there too
+(# ROOMS MAIN FL  living 15x14, kitchen 12x11 ...  # ROOMS 2ND FL  bedroom 1 12x13 ...).
+
+====================================================================
+17. EXAMPLE A: a BUNGALOW from plans AND elevations
+    (44' x 28', front at the bottom of the sheet, double garage on the right)
+====================================================================
+ROUGH-DRAFTER HOUSE
+NAME      SAMPLE BUNGALOW
+TYPE      BUNGALOW
+GARAGE    ATTACHED
+FRONT     S         (front at the bottom of the sheet)
+
+OUTLINE  (outside face, clockwise from the front right corner)
+1   W   44'-0"      (front: great room, front door, bedroom 1)
+2   N   28'-0"      (left side: bedrooms and bath)
+3   E   44'-0"      (back: bedroom 2, kitchen, patio door)
+4   S   28'-0"      (right side, the garage on it)
+
+HEIGHTS
+MAIN FL WALLS      9'-1 1/8"
+MAIN FL JOISTS     11 7/8"
+FOUNDATION WALLS   8'-1 1/2"
+SLAB               3"
+FOOTING            20" X 8"
+
+ROOF
+PITCH          6/12
+OVERHANG       1'-6"
+SIDE OVERHANG  1'-6"
+HIP ALL
+
+GARAGE OUTLINE  (double garage on the right, front flush with the house front)
+ON WALL 4  AT 4'-0"
+G1  E   24'-0"
+G2  S   24'-0"
+G3  W   24'-0"      (garage front, overhead door)
+PITCH      6/12
+OVERHANG   1'-6"
+
+INSIDE WALLS  (AT is from the wall's start corner to the NEAR FACE)
+A1   WALL 2  AT 12'-0"  E 12'-3"            (bedroom 1 | bath)
+A2   WALL 2  AT 17'-6"  E 12'-3"  2X6       (bath | bedroom 2, plumbing wall)
+A3   WALL 3  AT 12'-6"  S 9'-6"             (bedroom 2 | great room)
+A4   WALL 1  AT 31'-0"  N 11'-6"            (bedroom 1 | great room)
+
+FREE WALLS  (each starts off a wall named above)
+B1   OFF A3  AT 2'-0"  W 6'-0"              (bedroom 2 closet front)
+
+DOORS  (AT is to the middle of the door)
+EXT  36" X 80"   WALL 1   AT 22'-0"         (front door)
+EXT  72" X 80"   WALL 3   AT 30'-0"  SLIDE  (patio door to the deck)
+EXT  32" X 80"   WALL 4   AT 20'-0"         (into the garage)
+OVERHEAD  192" X 84"  WALL G3  AT 12'-0"
+INT  30" X 80"   WALL A4  AT 9'-0"          (bedroom 1)
+INT  30" X 80"   WALL A3  AT 7'-0"          (bedroom 2)
+INT  28" X 80"   WALL A1  AT 9'-0"          (bath, from bedroom 1)
+INT  48" X 80"   WALL B1  AT 3'-0"   BYPASS (bedroom 2 closet)
+
+WINDOWS  (width X height, SILL is floor to the bottom of the window)
+72" X 60"   WALL 1  AT 10'-0"  SILL 2'-0"  TRIPLE   (great room)
+48" X 48"   WALL 1  AT 37'-0"  SILL 3'-0"           (bedroom 1)
+48" X 48"   WALL 3  AT 6'-6"   SILL 3'-0"           (bedroom 2)
+36" X 42"   WALL 3  AT 36'-0"  SILL 3'-6"           (kitchen, over the sink)
+48" X 36"   WALL G1 AT 12'-0"  SILL 4'-0"           (garage)
+
+FIXTURES  (AT is to the middle of the piece)
+STOVE          30" X 24"  WALL 3  AT 31'-0"
+SINK CABINET   36" X 24"  WALL 3  AT 36'-0"  BOWLS DOUBLE
+DW             24" X 24"  WALL 3  AT 38'-6"
+FRIDGE         36" X 30"  WALL 3  AT 41'-6"  NO UPPERS
+ISLAND         72" X 36"  WALL 3  AT 35'-0"  OFF 6'-0"
+TUB            60" X 32"  WALL 2  AT 14'-10"            (bath)
+TOILET         36" X 28"  WALL A2 AT 8'-0"   FACING S   (bath)
+VANITY         36" X 21"  WALL A2 AT 11'-0"  FACING S   (bath)
+CLOSET SHELF   72" X 16"  WALL 3  AT 9'-6"              (bedroom 2 closet)
+
+DECKS
+D1  ON WALL 3  AT 26'-0"  N 10'-0"  THEN E 14'-0"  THEN S 10'-0"
+D1  STAIR ON D1.2  AT 7'-0"  WIDTH 48"
+D1  RAILING ON OPEN EDGES
+
+STAIRS  (down to the basement)
+MAIN FL  S1  STRAIGHT  WIDTH 3'-0"  TOP WALL 3 AT 14'-4" IN 4'-0"  DOWN S
+
+# ----------------------------------------------------------------------------
+# NOT BUILT FROM THIS TEXT YET -- written here for the reader, every line is a note
+# ----------------------------------------------------------------------------
+# ROOMS  great room 18x27, kitchen 13x12, bedroom 1 12x11, bedroom 2 12x10, bath 12x5, garage 23x23
+
+====================================================================
+18. EXAMPLE B: a 2 STOREY from floor plans ONLY (no HEIGHTS, no ROOF)
+    (36' x 28', front at the bottom of the plan, double garage on the right, 2nd floor on the main floor walls)
+====================================================================
+ROUGH-DRAFTER HOUSE
+NAME      SAMPLE 2 STOREY
+TYPE      2 STOREY
+GARAGE    ATTACHED
+FRONT     S         (front at the bottom of the main floor photo)
+
+OUTLINE  (outside face, clockwise from the front right corner)
+1   W   36'-0"      (front: entry, living room)
+2   N   28'-0"      (left side: living, powder room)
+3   E   36'-0"      (back: dining, kitchen)
+4   S   28'-0"      (right side, the garage on it)
+
+GARAGE OUTLINE  (double garage on the right, front flush with the house front)
+ON WALL 4  AT 4'-0"
+G1  E   24'-0"
+G2  S   24'-0"
+G3  W   24'-0"      (garage front, overhead door)
+
+INSIDE WALLS  (AT is from the wall's start corner to the NEAR FACE)
+A1   WALL 1  AT 20'-0"  N 13'-0"            (stair wall, living | entry)
+A2   WALL 2  AT 20'-0"  E 6'-0"             (powder room | living)
+2ND FL  A1   WALL 2  AT 13'-0"  E 12'-0"            (bedroom 2 | bath)
+2ND FL  A2   WALL 2  AT 18'-6"  E 12'-0"  2X6       (bath | bedroom 3, plumbing wall)
+2ND FL  A3   WALL 3  AT 12'-2 1/2"  S 8'-6"         (bedroom 3 | hall)
+2ND FL  A4   WALL 1  AT 23'-6"  N 12'-6"            (bedroom 2 | hall)
+2ND FL  A5   WALL 4  AT 14'-0"  W 12'-0"            (master | bedroom 4)
+2ND FL  A6   WALL 3  AT 23'-2"  S 13'-6"            (master | hall)
+2ND FL  A7   WALL 1  AT 12'-0"  N 13'-2"            (bedroom 4 | stair hall)
+
+FREE WALLS  (each starts off a wall named above)
+B1   OFF A2  AT 5'-0"  N 7'-2"  2X6         (powder room | kitchen)
+2ND FL  B1   OFF A1  AT 11'-8"  N 5'-2 1/2"         (bath | hall)
+
+DOORS  (AT is to the middle of the door)
+EXT  36" X 80"   WALL 1   AT 12'-0"         (front door)
+EXT  72" X 80"   WALL 3   AT 10'-0"  SLIDE  (dining patio door)
+EXT  32" X 80"   WALL 4   AT 20'-0"         (into the garage)
+OVERHEAD  192" X 84"  WALL G3  AT 12'-0"
+INT  28" X 80"   WALL A2  AT 3'-0"          (powder room)
+2ND FL  INT  28" X 80"  WALL B1  AT 2'-7"   (bath)
+2ND FL  INT  30" X 80"  WALL A4  AT 11'-0"  (bedroom 2)
+2ND FL  INT  30" X 80"  WALL A3  AT 6'-6"   (bedroom 3)
+2ND FL  INT  32" X 80"  WALL A6  AT 11'-0"  (master)
+2ND FL  INT  30" X 80"  WALL A7  AT 11'-0"  (bedroom 4)
+
+WINDOWS  (width X height, SILL is floor to the bottom of the window)
+72" X 60"   WALL 1  AT 28'-0"  SILL 2'-0"  TRIPLE   (living)
+36" X 60"   WALL 2  AT 10'-0"  SILL 2'-0"           (living)
+36" X 42"   WALL 3  AT 24'-0"  SILL 3'-6"           (kitchen, over the sink)
+48" X 36"   WALL G1 AT 12'-0"  SILL 4'-0"           (garage)
+2ND FL  48" X 48"  WALL 1  AT 30'-0"  SILL 3'-0"    (bedroom 2)
+2ND FL  48" X 48"  WALL 3  AT 6'-0"   SILL 3'-0"    (bedroom 3)
+2ND FL  60" X 48"  WALL 4  AT 7'-0"   SILL 3'-0"    (master)
+2ND FL  48" X 48"  WALL 1  AT 6'-0"   SILL 3'-0"    (bedroom 4)
+
+FIXTURES  (AT is to the middle of the piece)
+STOVE          30" X 24"  WALL 3  AT 19'-0"
+SINK CABINET   36" X 24"  WALL 3  AT 24'-0"  BOWLS DOUBLE
+DW             24" X 24"  WALL 3  AT 26'-6"
+FRIDGE         36" X 30"  WALL 3  AT 31'-0"  NO UPPERS
+ISLAND         72" X 36"  WALL 3  AT 24'-0"  OFF 6'-0"
+TOILET         36" X 28"  WALL 2  AT 22'-0"             (powder room)
+VANITY         30" X 21"  WALL 3  AT 2'-6"              (powder room)
+2ND FL  TUB     60" X 32"  WALL 2   AT 15'-9"             (bath)
+2ND FL  TOILET  36" X 28"  WALL A2  AT 6'-0"  FACING S    (bath)
+2ND FL  VANITY  48" X 22"  WALL A2  AT 9'-6"  FACING S    (bath)
+
+STAIRS  (side by side: up to the 2nd floor, and down to the basement)
+MAIN FL  S1  STRAIGHT  WIDTH 3'-0"  TOP WALL 1 AT 14'-6" IN 13'-6"  DOWN S
+2ND FL   S1  STRAIGHT  WIDTH 3'-0"  TOP WALL 1 AT 18'-6" IN 13'-6"  DOWN S
+
+FLOOR BEAMS
+MAIN FL  BM1  WALL 2  AT 14'-0"  E 16'-0"  DROPPED  POST AT 16'-0"   (under bedroom 2 / bath, post at the stair wall end)
+
+# ----------------------------------------------------------------------------
+# NOT BUILT FROM THIS TEXT YET -- written here for the reader, every line is a note
+# ----------------------------------------------------------------------------
+# ROOMS MAIN FL  living 15x19, dining 10x8, kitchen 14x8, powder 5x7, entry 8x13, garage 23x23
+# ROOMS 2ND FL  master 12x13, bedroom 2 12x12, bedroom 3 12x8, bedroom 4 12x13, bath 12x5
+
+====================================================================
+19. CHECK BEFORE YOU ANSWER
+====================================================================
+[ ] First line is ROUGH-DRAFTER HOUSE; TYPE is BUNGALOW or 2 STOREY; FRONT is the side the front
+    faces on the main floor plan.
+[ ] HEIGHTS and ROOF only if you were given elevations, sections or a roof plan.
+[ ] OUTLINE starts at the front right corner, goes clockwise, wall 1 runs along the front, and
+    closes exactly (N total = S total, E total = W total).
+[ ] Every jog is its own outline wall; garage and decks are NOT in the OUTLINE.
+[ ] 2ND FL OUTLINE only if the 2nd floor's outside walls differ from the main floor's; it closes
+    exactly too.
+[ ] Pitch (if written) is a whole number /12.
+[ ] GARAGE line: with a 2ND FL OUTLINE it says ATTACHED, never ATTACHED ROOM OVER.
+[ ] FIT CHECK done in inches on EVERY door, window, overhead door and deck stair: AT - half width
+    >= 0 and AT + half width <= the length of the exact wall/leg/edge named (A2.2 = A2's 2nd
+    length). Fixtures: AT <= that length.
+[ ] Doors, windows, fixtures, stair tops, beams: AT to the middle. Inside walls: AT to the near
+    face, measured from the START corner of the wall named.
+[ ] Inside walls start on an outside wall (A) or off a wall already named on the SAME floor (B).
+    Plumbing walls are 2X6.
+[ ] Every door and window from every floor is there, on the right wall and floor; garage doors on
+    G walls as OVERHEAD.
+[ ] Every fixture on an inside wall has FACING; every closet has a shelf.
+[ ] 2ND FL in front of every 2nd floor line; a BUNGALOW has no 2ND FL lines and no FLOOR BEAMS.
+[ ] The 2nd floor stair's top and the main floor's UP stair line up.
+[ ] Sections in order, each name alone on its line; guesses marked (scaled) or (guess); unsupported
+    things only as # notes.
+[ ] The answer is ONE code block and nothing else.

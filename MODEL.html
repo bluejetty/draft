@@ -948,6 +948,41 @@
   </div>
 </div>
 
+<!-- TEXT TO BUILD (jb, 10 Dec 2026): the drive-thru's button beside
+     CLASSIC DRAFTING opens this window. "a fresh window to past text with a
+     button on the bottom BUILD" -- and "give them a button to press that
+     will give them a TEXT FILE they can use with their photographs / plans
+     and explain what they should do". BUILD runs the NOTES pad's BUILD FROM
+     TEXT builder (model/30-house-text.js), into a NEW drawing; a text with
+     mistakes builds nothing and lists them here, by line. The file is
+     house-text-ai/ROUGH-DRAFTER-HOUSE-TEXT-INSTRUCTIONS.txt, the one copy:
+     change the format, change that file (proto/house-text-harness.js reads
+     its two examples). -->
+<div id="text-build" data-text-build hidden role="dialog" aria-label="Text to build">
+  <div class="promote-card text-build-card">
+    <p class="text-build-head"><b>TEXT TO BUILD</b>
+      <button type="button" class="text-build-x" data-text-build-close title="Close">CLOSE</button></p>
+    <ol class="text-build-steps">
+      <li>Press <b>GET THE AI INSTRUCTIONS FILE</b> below. It saves a text file to your computer.</li>
+      <li>Open an AI chat (ChatGPT or similar). Give it that file and your photos or PDFs of the floor plans (elevations too, if you have them). Ask it to follow the file and write the house text.</li>
+      <li>Copy the text it writes, paste it in the box below and press <b>BUILD</b>.</li>
+      <li>If mistakes are listed, copy them back to the AI, ask it to fix them, paste the new text and press <b>BUILD</b> again.</li>
+    </ol>
+    <div class="promote-row text-build-file">
+      <button type="button" data-text-build-file
+        title="Save the instructions an AI chat needs to write a house text from your plans">GET THE AI INSTRUCTIONS FILE</button>
+    </div>
+    <textarea id="text-build-area" data-text-build-text spellcheck="false" autocomplete="off" aria-label="House text"
+      placeholder="Paste the house text here. It starts with the line ROUGH-DRAFTER HOUSE"></textarea>
+    <div class="text-build-errors" data-text-build-errors role="alert" hidden></div>
+    <p class="text-build-note">BUILD starts a NEW drawing. The text is also kept on a NOTES page.</p>
+    <div class="promote-row">
+      <button type="button" data-text-build-clear>CLEAR</button>
+      <button type="button" class="text-build-go" data-text-build-go>BUILD</button>
+    </div>
+  </div>
+</div>
+
 <!-- THE UNDERLAY CARD (jb, 13 Nov): what the UNDERLAY chip opens. One
      backdrop, and up to three sections stacked on it: PHOTO (the chip's
      own card since 7 Oct, called TRACE until 14 Oct), TRACE (a DXF / DWG,

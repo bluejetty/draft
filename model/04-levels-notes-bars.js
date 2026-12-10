@@ -1725,6 +1725,18 @@
   const entryRow = document.getElementById('build-entries');
   const classicRow = document.getElementById('dt-classic-row');
   let openFamilyId = null;
+  // ONE BUTTON, MADE ONCE: the classic row is refilled on every sync.
+  let textBuildButton = null;
+  const textBuildPress = () => {
+    if (textBuildButton) return textBuildButton;
+    textBuildButton = document.createElement('button');
+    textBuildButton.type = 'button';
+    textBuildButton.dataset.drivethruTextBuild = '';
+    textBuildButton.textContent = 'TEXT TO BUILD';
+    textBuildButton.title = 'TEXT TO BUILD -- paste a house text (written by hand or by an AI chat from your plans) and build it in a new drawing';
+    textBuildButton.onclick = () => window.ModelHouseText?.openTextBuild?.();
+    return textBuildButton;
+  };
   // THE CARDS ARE KEYED BY MENU ID, not by position in a list. Movie drew
   // five -- 1 STOREY, 2 STOREY, BILEVEL, MODIFIED BILEVEL, DETACHED GARAGE --
   // and they hang off whichever tile carries that id, family or entry. A tile
@@ -2212,6 +2224,12 @@
       };
       return button;
     }));
+    // TEXT TO BUILD, BESIDE CLASSIC DRAFTING (jb, 10 Dec 2026: "add to the
+    // right of CLASSIC DRAFTING. another button TEXT TO BUILD and then give a
+    // fresh window to past text with a button on the bottom BUILD"). Not a
+    // build-menu entry: it orders nothing off the board, it opens the paste
+    // window (model/30-house-text.js), whose BUILD starts a NEW drawing --
+    // so it is never locked the way the house tiles are on a classic file.
     // THE ENTRIES THAT LIVE UNDER THE TILES (`below`, jb 25 Nov 2026):
     // CLASSIC DRAFTING on its own dark row, the OPEN row's twin. The same
     // press and the same lock as when it stood in the stack.
@@ -2229,7 +2247,7 @@
               : () => { openFamilyId = null; pressEntry(entry.id); };
           lockTile(button, entry);
           return button;
-        }));
+        }), textBuildPress());
     }
 
     const open = openFamilyId ? BM.familyById(openFamilyId) : null;
@@ -3292,6 +3310,8 @@
   // not also a cleared selection.
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || signShut()) return;
+    // THE TEXT TO BUILD WINDOW OVER THE SIGN shuts first, on its own key.
+    if (document.querySelector('[data-text-build]:not([hidden])')) return;
     event.stopPropagation();
     leaveWindow();
   }, true);

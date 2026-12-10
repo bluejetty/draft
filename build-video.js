@@ -194,6 +194,9 @@
     // pad as it is now, and built whatever house was written there.
     events.forEach((ev, i) => {
       if (ev.el && ev.el.h === '[data-house-text-build]') drop.add(i);
+      // NOR THE DRIVE-THRU'S TEXT TO BUILD WINDOW (jb, 10 Dec 2026), the
+      // same build off a paste box: none of its presses are played.
+      if (ev.el && /data-(drivethru-)?text-build/.test(String(ev.el.h || ''))) drop.add(i);
     });
     // A DRAG THAT ONLY PANNED: a plan press whose release came with the view
     // moved, and nothing in the drawing to show for it (the middle button

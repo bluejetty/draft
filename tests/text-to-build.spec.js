@@ -1,0 +1,154 @@
+// TEXT TO BUILD (jb, 10 Dec 2026): "add to the right of CLASSIC DRAFTING.
+// another button TEXT TO BUILD and then give a fresh window to past text
+// with a button on the bottom BUILD.. and also in the area for TEXT TO BUILD
+// give them a button to press that will give them a TEXT FILE they can use
+// with their photographs / plans and explain what they should do".
+//
+// What is pinned: the button stands right of CLASSIC DRAFTING; it opens the
+// window; a text with mistakes builds nothing and lists every one there; a
+// clean text puts the board down, builds the house in a NEW drawing (the
+// pad's own BUILD FROM TEXT) and keeps the text on an empty NOTES page; and
+// the file button hands out the AI instructions file. The file's examples
+// are read clean in proto/house-text-harness.js.
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+const h = require('./helpers');
+
+const BUCKET = 'model-drawing';
+const SHOTS = process.env.DRAFT_SHOTS || '';
+const empty = () => ({
+  version: 1, planTurn: 0,
+  levels: [{ id: 8, name: 'SITE', elev: 0 }, { id: 7, name: 'ROOF', elev: 0 },
+    { id: 5, name: '2ND FL', elev: 9 }, { id: 3, name: 'MAIN FL', elev: 0 },
+    { id: 1, name: 'FOUNDATION', elev: -8 }],
+  activeLevelIdx: 3,
+  walls: [], lines: [], floors: [], roofs: [], fenestrations: [], dimensions: [],
+  outlines: [], shapes: [], surfaceOpenings: [], stairs: [], notes: [],
+  roomTags: [], columns: [], beams: [], boneyardOutlines: [],
+  groups: [], levelLocks: [], underlays: [],
+});
+
+async function open(page) {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await h.openModel(page, { webgl: false });
+  await page.evaluate(async ({ bucket, f }) => {
+    localStorage.removeItem('draft.notepad');
+    localStorage.removeItem('draft.notepad.pages');
+    localStorage.removeItem('draft.notepad.page');
+    await window.SharedFileStore.saveSharedFile(
+      new File([JSON.stringify(f)], 'drawing.json', { type: 'application/json' }), bucket);
+  }, { bucket: BUCKET, f: empty() });
+  await page.goto('/MODEL.html');
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await h.openDriveThru(page);
+}
+
+const HOUSE = `ROUGH-DRAFTER HOUSE
+NAME     TEXT TO BUILD BUNGALOW
+TYPE     BUNGALOW
+GARAGE   NONE
+FRONT    S
+
+OUTLINE
+ 1  W  40'-0"
+ 2  N  28'-0"
+ 3  E  40'-0"
+ 4  S  28'-0"
+
+DOORS
+EXT 36" X 80"   WALL 1  AT 20'-0"
+
+WINDOWS
+48" X 48"  WALL 1  AT 8'-0"   SILL 3'-0"
+`;
+
+test('TEXT TO BUILD stands right of CLASSIC DRAFTING and opens the paste window', async ({ page }) => {
+  await open(page);
+  const classic = page.locator('[data-drivethru-classic-row] [data-build-entry="classic-drafting"]');
+  const press = page.locator('[data-drivethru-classic-row] [data-drivethru-text-build]');
+  await expect(press).toBeVisible();
+  await expect(press).toHaveText('TEXT TO BUILD');
+  const a = await classic.boundingBox(), b = await press.boundingBox();
+  expect(b.x, 'on the right').toBeGreaterThan(a.x + a.width - 1);
+  expect(Math.abs(a.y - b.y), 'on the same row').toBeLessThan(2);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '1-text-to-build-button.png') });
+
+  await press.click();
+  const win = page.locator('[data-text-build]');
+  await expect(win).toBeVisible();
+  await expect(win.locator('[data-text-build-text]')).toBeFocused();
+  await expect(win.locator('[data-text-build-file]')).toBeVisible();
+  await expect(win.locator('.text-build-steps li')).toHaveCount(4);
+  // BUILD at the foot, under the box.
+  const box = await win.locator('[data-text-build-text]').boundingBox();
+  const go = await win.locator('[data-text-build-go]').boundingBox();
+  expect(go.y).toBeGreaterThan(box.y + box.height);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '2-text-to-build-window.png') });
+  // CLOSE (and Escape) put the window down and leave the board up.
+  await win.locator('[data-text-build-close]').click();
+  await expect(win).toBeHidden();
+  await expect(page.locator('#drivethru')).not.toHaveAttribute('data-shut', '');
+  await press.click();
+  await page.keyboard.press('Escape');
+  await expect(win).toBeHidden();
+  await expect(page.locator('#drivethru')).not.toHaveAttribute('data-shut', '');
+});
+
+test('a text with mistakes builds nothing and lists every one in the window', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-drivethru-text-build]').click();
+  const win = page.locator('[data-text-build]');
+  const bad = HOUSE.replace(" 2  N  28'-0\"", " 2  N  27'-0\"").replace('AT 20\'-0"', 'AT 39\'-6"');
+  await win.locator('[data-text-build-text]').fill(bad);
+  await win.locator('[data-text-build-go]').click();
+  const list = win.locator('[data-text-build-errors]');
+  await expect(list).toBeVisible();
+  await expect(list).toContainText('NOTHING BUILT');
+  await expect(list.locator('[data-text-build-error]').first()).toContainText('LINE');
+  await expect(win, 'the window stays up to fix the text').toBeVisible();
+  expect(await page.evaluate(() => drawing.walls.length)).toBe(0);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '3-text-to-build-mistakes.png') });
+  // CLEAR empties the box and the list.
+  await win.locator('[data-text-build-clear]').click();
+  await expect(win.locator('[data-text-build-text]')).toHaveValue('');
+  await expect(list).toBeHidden();
+});
+
+test('a clean text puts the board down, builds the house and keeps the text on a NOTES page', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-drivethru-text-build]').click();
+  const win = page.locator('[data-text-build]');
+  await win.locator('[data-text-build-text]').fill(HOUSE);
+  await win.locator('[data-text-build-go]').click();
+  await expect(page.locator('#strip-message')).toContainText('BUILD FROM TEXT: TEXT TO BUILD BUNGALOW built', { timeout: 10000 });
+  await expect(win).toBeHidden();
+  await expect(page.locator('#drivethru')).toHaveAttribute('data-shut', '');
+  const d = await page.evaluate(() => ({
+    type: drawing.buildType,
+    main: drawing.walls.filter(w => Number(w.levelId) === 3).length,
+    doors: drawing.fenestrations.filter(f => f.type === 'door').length,
+    windows: drawing.fenestrations.filter(f => f.type === 'window').length,
+    notes: notesPages.slice(),
+  }));
+  expect(d.type).toBe('bungalow');
+  expect(d.main).toBeGreaterThanOrEqual(4);
+  expect([d.doors, d.windows]).toEqual([1, 1]);
+  expect(d.notes.some(t => typeof t === 'string' && t.startsWith('ROUGH-DRAFTER HOUSE\nNAME     TEXT TO BUILD BUNGALOW')),
+    'the text is kept on a NOTES page').toBe(true);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, '4-text-to-build-built.png') });
+});
+
+test('the file button hands out the AI instructions file, the one in the repo', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-drivethru-text-build]').click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('[data-text-build-file]').click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('ROUGH-DRAFTER-HOUSE-TEXT-INSTRUCTIONS.txt');
+  const got = fs.readFileSync(await download.path(), 'utf8');
+  const want = fs.readFileSync(path.join(__dirname, '..', 'house-text-ai', 'ROUGH-DRAFTER-HOUSE-TEXT-INSTRUCTIONS.txt'), 'utf8');
+  expect(got).toBe(want);
+  expect(got).toContain('HOW TO USE THIS FILE');
+});

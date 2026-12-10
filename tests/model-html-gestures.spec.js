@@ -883,6 +883,11 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // page, and a page built into a NEW drawing's autohouse -- the
             // TURTLE HOUSE walk and the bone's build, so no absence row moves.
             'HOUSE TO TEXT', 'BUILD FROM TEXT', 'WALL NUMBERS',
+            // TEXT TO BUILD (jb, 10 Dec 2026): the drive-thru's press beside
+            // CLASSIC DRAFTING and its paste window -- CLOSE, the AI
+            // instructions file, CLEAR and BUILD. BUILD is BUILD FROM TEXT
+            // off a paste box, so no absence row moves.
+            'TEXT TO BUILD', 'CLOSE', 'GET THE AI INSTRUCTIONS FILE', 'CLEAR', 'BUILD',
             // THE DRIVE-THRU'S OPEN ROW (jb, 24 Nov 2026): the top bar's OPEN,
             // and the details libraries this browser keeps. Opens; draws nothing.
             'OPEN EXISTING PLAN', 'OPEN DETAIL LIBRARY',

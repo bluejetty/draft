@@ -162,7 +162,7 @@ test('a customer saves their choices; the copy opens with them on, and the draft
   await expect.poll(() => m.evaluate(() => drawing.walls.length), { timeout: 15000 }).toBe(ORIGINAL.walls.length);
   await expect(m.locator('#notice')).toHaveClass(/show/);
   await expect(m.locator('#notice')).toContainText("CUSTOMER'S CHOICES");
-  await expect(m.locator('[data-customer-choices] li')).toHaveText(rows.map(r => `${r.piece}: ${r.was} → ${r.now}`));
+  await expect(m.locator('ul[data-customer-choices] li')).toHaveText(rows.map(r => `${r.piece}: ${r.was} → ${r.now}`));
   await m.close();
 });
 
