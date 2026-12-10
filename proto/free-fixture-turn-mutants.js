@@ -13,9 +13,9 @@ const SPEC = 'tests/free-fixture-turn.spec.js';
 
 const MUTANTS = [
   { file: 'model/11-floor-openings-fixtures.js',
-    name: 'only its back or front lands it on a wall, as before',
-    find: "    const edges = [mid(c[0], c[1]), mid(c[2], c[3]), mid(c[1], c[2]), mid(c[3], c[0])];\n",
-    with: "    const edges = [mid(c[0], c[1]), mid(c[2], c[3])];\n",
+    name: 'only its back lands it on a wall: a side against one no longer does',
+    find: "    }).filter(e => e.facing === 'back' || (e.facing === 'side' && sideOk));\n",
+    with: "    }).filter(e => e.facing === 'back');\n",
     test: 'dragged with its SIDE against a wall' },
   { file: 'model/09-draw-move-stretch.js',
     name: 'ROTATE refuses a free fixture again',
@@ -32,6 +32,22 @@ const MUTANTS = [
     find: "    (drawing.fixtures || []).filter(f => wallIds.has(String(f.wallId)) || freeOnes.includes(f)).forEach(f => {\n",
     with: "    (drawing.fixtures || []).filter(f => wallIds.has(String(f.wallId))).forEach(f => {\n",
     test: 'FLIP top for bottom' },
+  // KEEPS THE WAY IT IS TURNED (jb, 9 Dec 2026).
+  { file: 'model/11-floor-openings-fixtures.js',
+    name: 'a side wall an inch nearer takes it from the wall at its back again',
+    find: "        const rank = d + (edge.facing === 'side' ? 10 : 0);\n",
+    with: "        const rank = d;\n",
+    test: 'let go in a corner with its end nearer the side wall' },
+  { file: 'model/09-draw-move-stretch.js',
+    name: 'ROTATE refuses a piece on a wall again',
+    find: "    const lift = fixtureTurnLift(entries);\n",
+    with: "    const lift = null;\n",
+    test: 'ROTATE turns a vanity on a wall' },
+  { file: 'model/09-draw-move-stretch.js',
+    name: 'the lift is not in the turn\'s UNDO: the piece stays off its wall',
+    find: "    const head = lift ? [{ kind: 'props', edits: lift.edits }] : [];\n",
+    with: "    const head = [];\n",
+    test: 'ROTATE turns a vanity on a wall' },
 ];
 
 
