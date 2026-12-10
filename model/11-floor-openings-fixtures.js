@@ -1795,7 +1795,13 @@
   const hostCopy = h => ({ ...h, start: { ...h.start }, end: { ...h.end } });
   const fixtureMoveBegin = (fixture, at) => {
     const FG = window.DraftFixtureGeometry;
-    if (fixture.wallId == null && fixture.host) {
+    // A PIECE A FREE ISLAND HOLDS (a DW in a peninsula) slides along the
+    // island's line like one on a wall, inside the island and off its sink
+    // (jb, 9 Dec 2026: it used to move its own copy of the line, so the
+    // sink no longer knew where it stood and stopped 5" short of it).
+    const heldFree = fixture.wallId == null && fixture.host && fixture.kind !== 'island'
+      && FG.islandHolding(fixtures(), fixture);
+    if (fixture.wallId == null && fixture.host && !heldFree) {
       const all = fixtures();
       const riders = fixture.kind === 'island' ? FG.islandPieces(all, fixture) : [];
       const moving = [fixture, ...riders];
@@ -1807,7 +1813,7 @@
         moved: false,
       };
     }
-    const host = fixtureWallsHere().find(wall => String(wall.id) === String(fixture.wallId));
+    const host = heldFree ? heldFree.host : fixtureWallsHere().find(wall => String(wall.id) === String(fixture.wallId));
     const frame = host && FG?.wallFrame(host);
     if (!frame) return null;
     const local = p => ({
