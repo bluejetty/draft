@@ -840,7 +840,12 @@
     // SHIFT + CLICK ON A GABLE / EAVE WALL BAND adds it to the pick (jb, 4
     // Dec 2026: "select mulplt gables by holding the SHIFT key").
     if (activeTool === RESTING_TOOL && e.shiftKey && typeof wallPickShift === 'function' && wallPickShift(at)) return;
-    if (activeTool === RESTING_TOOL && !e.shiftKey) {
+    // A ROOF NODE UNDER THE HAND IS A NODE (jb, 10 Dec 2026): a busted
+    // piece's gable of no overhang has its band right on its corners, and
+    // the band took the click meant for the node (BREAK, then the node
+    // picked for BREAK ROOF, picked the gable wall instead).
+    const onRoofNode = activeTool === RESTING_TOOL && !e.shiftKey && typeof roofNodeNear === 'function' && !!roofNodeNear(at);
+    if (activeTool === RESTING_TOOL && !e.shiftKey && !onRoofNode) {
       // THE GABLE END FIRST, THEN ITS WALL (jb, 30 Nov 2026): the roof's own
       // edge line slides the overhang, the band inside it the wall.
       const end = roofEndGrab(at);
@@ -851,7 +856,7 @@
         return;
       }
     }
-    if (activeTool === RESTING_TOOL && !e.shiftKey) {
+    if (activeTool === RESTING_TOOL && !e.shiftKey && !onRoofNode) {
       const grab = gableWallGrab(at);
       if (grab) {
         moveDrag = { kind: 'gablewall', ...grab, grab: at, sx: e.clientX, sy: e.clientY, active: false };
