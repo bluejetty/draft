@@ -1481,8 +1481,23 @@ if (!window.DraftCutView) {
     const LA = window.DraftLevelAssembly;
     if (!LA || !LA.storeyWallHeightFt || typeof env.walls !== 'function') return projectFt;
     const cache = {};
-    const walls = (env.walls() || []).filter(wall => Number(wall.levelId) === Number(levelId)
-      && !(typeof env.garageOutlines === 'function' && garageOfWall(wall, env, cache)));
+    const onLevel = (env.walls() || []).filter(wall => Number(wall.levelId) === Number(levelId));
+    const garageOf = wall => (typeof env.garageOutlines === 'function' ? garageOfWall(wall, env, cache) : null);
+    const walls = onLevel.filter(wall => !garageOf(wall));
+    // A STOREY THAT IS ONLY A DETACHED GARAGE IS AS TALL AS THE GARAGE (jb,
+    // 10 Dec 2026: the E3 level line read the house's +8'-1 1/8" over a
+    // garage typed to 11'-1 1/8"). With no house wall standing on the storey
+    // the garage's own walls -- its bay, or the room over it -- say how tall
+    // it is, so the level line, the room's floor and the stair follow them.
+    const standing = wall => (wall.view || 'plan') === 'plan' && wall.hoodOf == null
+      && !((Number(wall.baseHeight) || 0) > 0.01) && Number(wall.topHeight) >= 5;
+    if (!walls.some(wall => standing(wall) && wall.body !== 'garage')) {
+      const detached = onLevel.filter(wall => {
+        const garage = garageOf(wall);
+        return garage && isDetachedGarage(garage) && standing(wall);
+      }).map(wall => ({ ...wall, body: undefined }));
+      if (detached.length) return LA.storeyWallHeightFt(detached, levelId, projectFt, alsoProject);
+    }
     return LA.storeyWallHeightFt(walls, levelId, projectFt, alsoProject);
   }
 

@@ -695,6 +695,79 @@ if (!window.DraftLevelAssembly) {
     return moved ? next : null;
   };
 
+  // ── A DETACHED GARAGE STANDS AT ITS OWN PROJECT WALL HT ────────────────
+  //
+  // jb, 10 Dec 2026: "when i change the height in project the actual garage
+  // height doesn't change". The DETACHED GARAGE card's WALL HT (and ROOM WALL
+  // HT over it) were read by nothing in MODEL: the build stood the garage at
+  // the house's MAIN FL height, and garageWallsFollowing skips a detached
+  // garage so the attached garage's number cannot move it. These are its own
+  // numbers, with the same defaults the PROJECT card shows (project-page.js
+  // SECTION_TABLE_DEFAULTS.detachedGarage: the 104 5/8" precut, 9'-1 1/8";
+  // the room over on the 92 5/8" precut, 8'-1 1/8").
+  const DEFAULT_DETACHED_GARAGE_WALL_FT = (104.625 + 4.5) / 12;
+  const positiveCell = value => (value != null && Number.isFinite(Number(value)) && Number(value) > 0
+    ? Number(value) : null);
+  const detachedGarageWallFt = drawing =>
+    positiveCell(drawing?.sectionTable?.rows?.detachedGarage?.mainWallHeightFt)
+      ?? DEFAULT_DETACHED_GARAGE_WALL_FT;
+  const detachedRoomWallFt = drawing =>
+    positiveCell(drawing?.sectionTable?.rows?.detachedGarage?.overWallHeightFt)
+      ?? DEFAULT_WALL_TOP_FT;
+
+  // AND A GARAGE ALREADY BUILT FOLLOWS THEM. Called by PROJECT.html on every
+  // save with the stored file (`before`) and the one about to be written
+  // (`after`). A detached garage wall moves when it stands on a default: the
+  // old PROJECT number, the house's 8'-1 1/8" or the old 8'-0" it was built
+  // at before this, or the garage default -- so garages built before the fix
+  // catch up the next time PROJECT is saved. Any other height is the
+  // drafter's and stays. The roof over it rises by what its walls rose.
+  // `isDetached(wall)` is garage-roofs.js detachedWallTest. Null when nothing
+  // moved.
+  const detachedGarageFollowing = (before, after, isDetached = () => false) => {
+    const walls = Array.isArray(after?.walls) ? after.walls : [];
+    if (!walls.length) return null;
+    const ground = (after?.outlines || [])
+      .filter(o => o && o.garage === true && o.detached === true && (o.points || []).length >= 3)
+      .map(o => Number(o.levelId));
+    if (!ground.length) return null;
+    const groundId = Math.min(...ground);
+    const near = (a, b) => Math.abs(Number(a) - Number(b)) < 1 / 192;
+    const targets = {
+      ground: { was: detachedGarageWallFt(before), now: detachedGarageWallFt(after) },
+      room: { was: detachedRoomWallFt(before), now: detachedRoomWallFt(after) },
+    };
+    const onDefault = (top, which) => [targets[which].was, DEFAULT_WALL_TOP_FT, LEGACY_WALL_TOP_FT,
+      which === 'ground' ? DEFAULT_DETACHED_GARAGE_WALL_FT : null]
+      .some(h => h != null && near(top, h));
+    const rise = { ground: null, room: null };
+    let changed = false;
+    const next = walls.map(wall => {
+      if (wall?.body !== 'garage' || (wall.view || 'plan') !== 'plan') return wall;
+      if ((Number(wall.baseHeight) || 0) > 0.01 || !isDetached(wall)) return wall;
+      const which = Number(wall.levelId) === groundId ? 'ground' : 'room';
+      const top = Number(wall.topHeight);
+      const now = targets[which].now;
+      if (!Number.isFinite(top) || near(top, now) || !onDefault(top, which)) return wall;
+      if (rise[which] == null) rise[which] = now - top;
+      changed = true;
+      return { ...bandsFollowingTop(wall, top, now, 0), topHeight: now };
+    });
+    if (!changed) return null;
+    const lift = (rise.ground || 0) + (rise.room || 0);
+    let roofs = null;
+    if (Math.abs(lift) > 1e-9 && Array.isArray(after?.roofs) && after.autoRoof !== false) {
+      let moved = false;
+      const out = after.roofs.map(roof => {
+        if (roofFollows(roof) !== 'detachedGarage' || !Number.isFinite(Number(roof.plateHeightFt))) return roof;
+        moved = true;
+        return { ...roof, plateHeightFt: Number(roof.plateHeightFt) + lift };
+      });
+      if (moved) roofs = out;
+    }
+    return { walls: next, roofs };
+  };
+
   // ── THE ROOF NUMBERS THE PROJECT PAGE OWNS ──────────────────────────────
   //
   // Movie, 6 Oct: set OVERHANG to 5'-0" on the PROJECT page, pressed the
@@ -878,6 +951,10 @@ if (!window.DraftLevelAssembly) {
     drawnShellWallType,
     DEFAULT_ATTACHED_GARAGE_WALL_FT,
     attachedGarageWallFt,
+    DEFAULT_DETACHED_GARAGE_WALL_FT,
+    detachedGarageWallFt,
+    detachedRoomWallFt,
+    detachedGarageFollowing,
     houseWallTopFt,
     garageTopAboveMainFt,
     garageWallsFollowing,

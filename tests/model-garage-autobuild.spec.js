@@ -131,7 +131,15 @@ test('the walls are the project\'s walls, not defaults invented at the order',
       bucket: BUCKET,
       saved: {
         ...HOUSELESS,
-        wallBaseHeight: 1, wallTopHeight: 11, wallRefLine: 'centre',
+        wallBaseHeight: 1, wallTopHeight: 10, wallRefLine: 'centre',
+        // THE HEIGHT IS THE DETACHED GARAGE CARD'S WALL HT (jb, 10 Dec 2026:
+        // "when i change the height in project the actual garage height
+        // doesn't change"), not the WALL tool's -- so the tool says 10 and
+        // the card says 11, and the garage has to come out at 11.
+        sectionTable: { ...(HOUSELESS.sectionTable || {}), rows: {
+          ...((HOUSELESS.sectionTable || {}).rows || {}),
+          detachedGarage: { ...(((HOUSELESS.sectionTable || {}).rows || {}).detachedGarage || {}),
+            mainWallHeightFt: 11 } } },
       },
     });
     await page.goto('/MODEL.html?mode=night');

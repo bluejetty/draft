@@ -1417,6 +1417,18 @@
         const garageWalls = LA.garageWallsFollowing(merged.walls, garageWas, garageNow,
           GR.detachedWallTest(base));
         if (garageWalls) merged.walls = garageWalls;
+        // ── AND A DETACHED GARAGE FOLLOWS ITS OWN WALL HT (jb, 10 Dec 2026) ─
+        //
+        // "when i change the height in project the actual garage height
+        // doesn't change". Its walls, the room over it and its roof plate
+        // follow the DETACHED GARAGE card (level-assembly.js
+        // detachedGarageFollowing), on every save, so a garage built at the
+        // old house height catches up too.
+        const detached = LA.detachedGarageFollowing(base, merged, GR.detachedWallTest(base));
+        if (detached) {
+          merged.walls = detached.walls;
+          if (detached.roofs) merged.roofs = detached.roofs;
+        }
         if (Math.abs(garageWas - garageNow) > 1e-9
           || Math.abs(LA.houseWallTopFt(base) - LA.houseWallTopFt(merged)) > 1e-9) {
           const regrouped = GR.regroupRoofs(merged);
@@ -2778,7 +2790,12 @@
           // building that never asked for it.
           // THE SIDE EAVE IS THIS GARAGE'S OWN (Movie, 14 Oct), null until
           // typed -- the row above reads it and falls back to the overhang.
-          roof: { pitch: roofPitch, overhangFt: roofOverhang,
+          // ITS OWN PITCH WHEN ONE IS TYPED (jb, 10 Dec 2026: "i need to be
+          // able to change the ROOF PITCH in PROJECT area too for garage"),
+          // the house's until then -- the same fallback level-assembly.js
+          // projectRoofFor gives MODEL's build and the roof follow.
+          roof: { pitch: sectionTable.rows.detachedGarage?.roofPitch ?? roofPitch,
+            overhangFt: roofOverhang,
             sideOverhangFt: sectionTable.rows.detachedGarage?.roofSideOverhangFt ?? null,
             fasciaIn: ROOF_FASCIA_IN, heelIn: null },
         };
@@ -2884,6 +2901,13 @@
           unit: 'overhang', typed: true,
           put: value => (writeCell('detachedGarage', 'roofSideOverhangFt', value),
             'Detached garage side overhang saved.') },
+        // THE GARAGE'S OWN ROOF PITCH (jb, 10 Dec 2026). Shows the house
+        // pitch until typed; a typed one is this garage's, and MODEL re-pitches
+        // a built garage roof to it (roofsFollowingProject, detachedGarage row).
+        { side: 'right', key: 'roofPitch', name: 'ROOF PITCH', anchor: false,
+          get: v => v.roof.pitch, unit: 'pitch', typed: true,
+          put: value => (writeCell('detachedGarage', 'roofPitch', value),
+            'Detached garage roof pitch saved.') },
         { side: 'right', head: 'GARAGE' },
         { side: 'right', key: 'wallHeight', name: 'WALL HT',
           get: v => v.garage.wallHeightFt, field: 'mainWallHeightFt', unit: 'ftin',

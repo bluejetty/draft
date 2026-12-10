@@ -2891,9 +2891,15 @@
     const mark = undoStack.length;
     // STUDS ON THE STOREY, said explicitly rather than inherited: `plan` is
     // where a garage's framed walls live whatever set the drafter is on.
+    // AT THE DETACHED GARAGE'S OWN WALL HT (jb, 10 Dec 2026: "when i change
+    // the height in project the actual garage height doesn't change"), not
+    // the house's MAIN FL height -- PROJECT's DETACHED GARAGE card says
+    // 9'-1 1/8" until typed, and this is the garage that card describes.
+    const garageWallFt = window.DraftLevelAssembly.detachedGarageWallFt(drawing);
+    const roomWallFt = window.DraftLevelAssembly.detachedRoomWallFt(drawing);
     const walls = corners.map((corner, index) =>
       commitWall(corner, corners[(index + 1) % corners.length],
-        { levelId, view: 'plan', body: 'garage' }));
+        { levelId, view: 'plan', body: 'garage', topHeight: garageWallFt }));
     // ── AND A WAY INTO IT ────────────────────────────────────────────────
     //
     // Movie, 20 Sep: "also the detached garage doesn't have a roof or windows
@@ -3053,7 +3059,7 @@
       drawing.outlines.push(upperOutline);
       upperWalls = corners.map((corner, index) =>
         commitWall(corner, corners[(index + 1) % corners.length],
-          { levelId: upperId, view: 'plan', body: 'garage' }));
+          { levelId: upperId, view: 'plan', body: 'garage', topHeight: roomWallFt }));
       // AND ITS WINDOWS. Movie, 14 Oct, twice: "still FENSTRATIONS look like
       // not properly loading on the Detached Garage 2 storey grade beam".
       // The storey went up on 13 Oct with four walls and nothing in them, so
@@ -3100,8 +3106,8 @@
     // and the room's own wall. A roof left on the lower plate would sit on
     // the garage ceiling with the room standing through it.
     const LAsm = window.DraftLevelAssembly;
-    const roofPlateFt = assemblyFor(levelId).wallHeightFt + (wantsRoom
-      ? LAsm.levelFloorFt(assemblyFor(upperId)) + assemblyFor(upperId).wallHeightFt
+    const roofPlateFt = garageWallFt + (wantsRoom
+      ? LAsm.levelFloorFt(assemblyFor(upperId)) + roomWallFt
       : 0);
     // AND NONE WITH HAND ROOF ON (autoRoofOn, model/12): the drafter roofs it.
     const roof = levelPresent(ROOF_LEVEL_ID) && autoRoofOn()
