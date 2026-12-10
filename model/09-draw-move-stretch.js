@@ -2382,9 +2382,14 @@
         return rf.points.map((p, i) => (Math.hypot(p.x - own.x, p.z - own.z) < 1e-3 ? { roof: rf, i } : null)).filter(Boolean);
       })
       : [];
+    // ALT ON A SHARED TOP CORNER, DRAGGED DOWN THE SLOPE, PULLS THE PIECE
+    // BACK LEVEL (roofPullBackGrab); dragged any other way it is the corner
+    // moved alone, as before. The first move decides (pointermove).
+    const pull = node != null && alone && !carried && owner ? roofPullBackGrab(roof, node, whole) : null;
     riders.forEach(r => { if (!targets.includes(r.roof)) { normaliseForMove(r.roof); targets.push(r.roof); } });
     moveState.drag = { kind: carried ? 'nodes' : node != null ? 'node' : edge != null ? 'edge' : 'roof', at, node, edge, targets,
-      riders, alone: node != null && alone && !!owner, befores: targets.map(roofBefore), moved: false };
+      riders, alone: node != null && alone && !!owner, befores: targets.map(roofBefore), moved: false,
+      ...(pull ? { pull } : {}) };
     if (node != null && alone && owner) sayOnStrip('Corner let go -- this piece\'s corner moves alone; the pieces next door keep theirs. UNDO puts it back.');
     canvas.setPointerCapture(event.pointerId);
   }, true);
@@ -2398,6 +2403,21 @@
     if (!d.moved && Math.hypot(dx, dz) * view.scale < 3) return;
     d.moved = true;
     d.cursor = at;
+    if (d.kind === 'node' && d.pull) {
+      // DOWN THE SLOPE (towards the eave, more than along it) pulls back;
+      // across or up, the corner moves alone.
+      const { nI, u } = d.pull;
+      const down = -(dx * nI.x + dz * nI.z), side = Math.abs(dx * u.x + dz * u.z);
+      if (down > side) {
+        d.kind = 'pullback';
+        sayOnStrip('PULL BACK: this piece comes away from the pieces next door and its top is cut level where you let go. It catches its wall line and a deck edge.');
+      } else d.pull = null;
+    }
+    if (d.kind === 'pullback') {
+      roofPullBackTo(d, at);
+      paint();
+      return;
+    }
     if (d.kind === 'opening') {
       // ALONG THE WALL ONLY, and clamped every event -- the SELECT drag's
       // reasons, the same bearing kept under the lintel.
@@ -2758,7 +2778,8 @@
     if (d.kind !== 'roof') {
       const roof = d.targets[0], n = roof.points.length;
       const near = d.kind === 'nodes' ? moveState.node.list.slice()
-        : d.kind === 'node' ? [d.node] : [d.edgeNow ?? d.edge, ((d.edgeNow ?? d.edge) + 1) % n];
+        : d.kind === 'pullback' ? roof.points.map((_, k) => k)
+          : d.kind === 'node' ? [d.node] : [d.edgeNow ?? d.edge, ((d.edgeNow ?? d.edge) + 1) % n];
       tidyRoof(roof, near);
       // PULLED ACROSS ITSELF, IT IS TWO ROOFS (jb, 14 Nov 2026): the lobes
       // picked, their own UNDO step in place of the move's.
@@ -2788,6 +2809,7 @@
     }
     finishTypedMidDrag();
     sayOnStrip(d.kind === 'roof' ? 'Roof moved. UNDO puts it back.'
+      : d.kind === 'pullback' ? 'Piece pulled back: its top is cut level there, the pieces next door keep theirs. UNDO puts it back.'
       : d.kind === 'node' && d.alone ? 'Corner moved alone; the pieces next door keep theirs. UNDO puts it back.'
         : d.kind === 'node' || d.kind === 'nodes' ? 'Node moved; the roof keeps its pitch. UNDO puts it back.'
           : 'Edge moved; its overhang kept. UNDO puts it back.');
@@ -2908,8 +2930,145 @@
     sayOnStrip('ROOF BROKEN in two between the nodes: each piece has its own PITCH and overhangs now and MOVEs on its own. UNDO joins them.');
     paint();
   }
+
+  // ── A BUSTED PIECE'S PEAK, PULLED BACK LEVEL (jb, 10 Dec 2026) ─────────
+  //
+  // "i busted this roof and want to move the inner part of the roof so it
+  // doesn't cover the deck area" -- "i want to be able to pick the corners
+  // up at the peak so i can seperate the roof parts and manipulate them".
+  // A piece of a bust is ONE plane off its ONE eave, so a level line across
+  // it runs parallel to that eave. ALT on a corner the piece shares with its
+  // neighbours at the top (a peak, a hip or ridge end: neither of its edges
+  // the eave), or on its own top corner, DRAGGED DOWN THE SLOPE takes the
+  // piece away from them and pulls its top back: the piece is cut level
+  // where the hand is, the eave side kept, the cut a GABLE of no overhang
+  // (as BREAK ROOF's cut is). Pulled to the piece's own wall line, a deck's
+  // edge above or a wall face, it catches. Dragged across or up the slope
+  // it is the corner moved alone (jb, 14 Nov 2026), as it always was. The
+  // pieces next door keep their corners either way.
+  const PULL_CATCH_PX = 12;
+  const roofPullBackGrab = (roof, node, whole) => {
+    const pts = roof.points || [], n = pts.length;
+    if (n < 3 || node == null) return null;
+    const eaves = pts.map((_, k) => k).filter(k => roofEdgeKind(roof.edges?.[k]) === 'eave');
+    if (eaves.length !== 1) return null;
+    const ei = eaves[0];
+    if (node === ei || node === (ei + 1) % n) return null;
+    const own = pts[node];
+    const shared = whole.some(rf => rf !== roof && (rf.points || []).some(p => Math.hypot(p.x - own.x, p.z - own.z) < 1e-3));
+    const e0 = pts[ei], e1 = pts[(ei + 1) % n];
+    const len = Math.hypot(e1.x - e0.x, e1.z - e0.z);
+    if (!(len > 1e-6)) return null;
+    const u = { x: (e1.x - e0.x) / len, z: (e1.z - e0.z) / len };
+    let nI = { x: -u.z, z: u.x };
+    const ht = p => (p.x - e0.x) * nI.x + (p.z - e0.z) * nI.z;
+    if (ht(own) < 0) nI = { x: -nI.x, z: -nI.z };
+    const h0 = ht(own);
+    if (!(h0 > 0.05)) return null;
+    // SHARED WITH A PIECE NEXT DOOR, or the piece's top corner (the last
+    // piece of a hip, its neighbours already pulled back): a node added
+    // part way up by BREAK still moves on its own.
+    if (!shared && h0 < Math.max(...pts.map(ht)) - 1e-6) return null;
+    return { ei, e0, u, nI, h0, len };
+  };
+  // THE PIECE CUT LEVEL AT HEIGHT h (feet in from its eave, on the plan):
+  // what stands at or below it kept, each kept edge with its own kind and
+  // overhang, the cut a GABLE.
+  const roofCutLevel = (roof, before, pull, h) => {
+    const pts = before.points, n = pts.length;
+    const { e0, nI } = pull;
+    const ht = p => (p.x - e0.x) * nI.x + (p.z - e0.z) * nI.z;
+    const out = [];
+    for (let k = 0; k < n; k += 1) {
+      const c = pts[k], q = pts[(k + 1) % n];
+      const hc = ht(c), hq = ht(q);
+      const cin = hc <= h + 1e-9, qin = hq <= h + 1e-9;
+      if (cin) out.push({ p: c, k });
+      if (cin !== qin) {
+        const t = (h - hc) / (hq - hc);
+        const I = { ...c, x: c.x + (q.x - c.x) * t, z: c.z + (q.z - c.z) * t };
+        out.push({ p: I, k: cin ? -1 : k });
+      }
+    }
+    if (out.length < 3) return false;
+    const pick = (list, k, cut) => (k < 0 ? cut : list[k]);
+    roof.points = out.map(o => ({ ...o.p }));
+    roof.edges = out.map(o => (o.k < 0 ? 'gable' : before.edges[o.k]));
+    roof.edgeOverhang = out.map(o => (o.k < 0 ? 0 : before.edgeOverhang[o.k]));
+    if (Array.isArray(before.edgeHeelIn)) roof.edgeHeelIn = out.map(o => pick(before.edgeHeelIn, o.k, 0));
+    if (Array.isArray(before.edgeOpen)) roof.edgeOpen = out.map(o => pick(before.edgeOpen, o.k, false));
+    if (Array.isArray(before.edgeGableWall)) roof.edgeGableWall = out.map(o => (o.k < 0 || !before.edgeGableWall[o.k] ? null : { ...before.edgeGableWall[o.k] }));
+    if (Array.isArray(before.edgeTrim)) roof.edgeTrim = out.map(o => (o.k < 0 || !before.edgeTrim[o.k] ? null : JSON.parse(JSON.stringify(before.edgeTrim[o.k]))));
+    delete roof.footprint;
+    return true;
+  };
+  // WHERE THE LEVEL LINE CATCHES: the piece's own wall line (its eave in by
+  // its overhang), a DECK's edge on any level, and the faces and nodes the
+  // magnet holds (loopEdgeSeek, the line slid square to itself).
+  const roofPullSeek = (d, h, hand) => {
+    const { e0, u, nI, h0, len } = d.pull;
+    const ht = p => (p.x - e0.x) * nI.x + (p.z - e0.z) * nI.z;
+    const al = p => (p.x - e0.x) * u.x + (p.z - e0.z) * u.z;
+    const lineAt = hh => ({ a: { x: e0.x + nI.x * hh, z: e0.z + nI.z * hh },
+      b: { x: e0.x + nI.x * hh + u.x * len, z: e0.z + nI.z * hh + u.z * len } });
+    const reach = PULL_CATCH_PX / view.scale * snapStrength();
+    let best = null;
+    const offer = (hh, seg) => {
+      if (!(hh > 0.05 && hh < h0 - 1e-3)) return;
+      const gap = Math.abs(hh - h);
+      if (gap > reach || (best && gap >= best.gap)) return;
+      const own = lineAt(hh);
+      best = { gap, h: hh, lit: { seg: seg || own, own, pt: { x: (own.a.x + own.b.x) / 2, y: 0, z: (own.a.z + own.b.z) / 2 } } };
+    };
+    const over = Number(d.befores[0].edgeOverhang?.[d.pull.ei]) || 0;
+    if (over > 0) offer(over);
+    const parallel = (a, b) => {
+      const ex = b.x - a.x, ez = b.z - a.z, el = Math.hypot(ex, ez);
+      return el > 1e-6 && Math.abs(u.x * ez - u.z * ex) / el < 1e-3;
+    };
+    const within = (a, b) => Math.max(al(a), al(b)) > -1e-3 && Math.min(al(a), al(b)) < len + 1e-3;
+    (drawing?.floors || []).filter(f => f && f.deck === true && Array.isArray(f.points)).forEach(f => {
+      f.points.forEach((a, k) => {
+        const b = f.points[(k + 1) % f.points.length];
+        if (parallel(a, b) && within(a, b)) offer(ht(a), { a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z } });
+      });
+    });
+    if (typeof loopEdgeSeek === 'function') {
+      const base = lineAt(h0);
+      const nL = { x: -u.z, z: u.x };
+      const sgn = (nL.x * nI.x + nL.z * nI.z) > 0 ? 1 : -1;
+      d.seek ||= { before: { points: [base.a, base.b] }, index: 0, magnet: null };
+      const got = loopEdgeSeek(d.seek, (h - h0) * sgn, hand);
+      d.magnet = d.seek.magnet;
+      if (got && Number.isFinite(got.dist)) {
+        const hh = h0 + got.dist * sgn;
+        if (hh > 0.05 && hh < h0 - 1e-3 && (!best || Math.abs(hh - h) < best.gap)) best = { gap: Math.abs(hh - h), h: hh, lit: got.lit };
+      }
+    }
+    return best;
+  };
+  const roofPullBackTo = (d, at) => {
+    const roof = d.targets[0], before = d.befores[0];
+    const { e0, nI, h0 } = d.pull;
+    let h = (at.x - e0.x) * nI.x + (at.z - e0.z) * nI.z;
+    h = Math.max(0.1, Math.min(h0 - 0.01, h));
+    d.lit = null;
+    if (snapLive()) {
+      const caught = roofPullSeek(d, h, at);
+      if (caught) { h = caught.h; d.lit = caught.lit; }
+    }
+    if (roofCutLevel(roof, before, d.pull, h)) d.h = h;
+  };
   function roofNodeNear(world) {
     if (!filterAllows('roof')) return null;
+    // THE PIECE IN HAND FIRST (jb, 10 Dec 2026): a busted roof's pieces share
+    // their peak and hips, so a click there was taken by whichever piece
+    // came first in the list. The picked piece's own corner wins.
+    const held = selection.length === 1 && selection[0].type === 'roof' ? selection[0].item : null;
+    if (held && pickRoofs().includes(held)) {
+      const i = roofNodeAt(held, world, ROOF_NODE_CATCH_PX);
+      if (i != null) return { roof: held, i, d: Math.hypot(held.points[i].x - world.x, held.points[i].z - world.z) };
+    }
     let best = null;
     pickRoofs().forEach(roof => {
       const i = roofNodeAt(roof, world, ROOF_NODE_CATCH_PX);
