@@ -99,8 +99,8 @@ const MUTANTS = [
     test: 'a dropped WC brings its tag' },
   { file: 'model/11-floor-openings-fixtures.js',
     name: 'a dropped WC brings no tag',
-    find: "    const tag = inside.length >= 3 ? addItem(drawing.roomTags, {\n      id: tagId, at: { x: room.centre.x, z: room.centre.z }, levelId, view: 'plan',\n      name: room.name, areaShown: false, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,\n      points: inside, flooring: { type: 'tile' },\n    }) : null;\n    const gapped = settleFixtureGaps().filter(e => !made.includes(e.item));",
-    with: "    const tag = inside.length >= 300 ? addItem(drawing.roomTags, {\n      id: tagId, at: { x: room.centre.x, z: room.centre.z }, levelId, view: 'plan',\n      name: room.name, areaShown: false, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,\n      points: inside, flooring: { type: 'tile' },\n    }) : null;\n    const gapped = settleFixtureGaps().filter(e => !made.includes(e.item));",
+    find: "    const tag = inside.length >= 3 && !room.free ? addItem(drawing.roomTags, {\n      id: tagId, at: { x: room.centre.x, z: room.centre.z }, levelId, view: 'plan',\n      name: room.name, areaShown: false, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,\n      points: inside, flooring: { type: 'tile' },\n    }) : null;\n    const gapped = settleFixtureGaps().filter(e => !made.includes(e.item));",
+    with: "    const tag = inside.length >= 300 && !room.free ? addItem(drawing.roomTags, {\n      id: tagId, at: { x: room.centre.x, z: room.centre.z }, levelId, view: 'plan',\n      name: room.name, areaShown: false, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,\n      points: inside, flooring: { type: 'tile' },\n    }) : null;\n    const gapped = settleFixtureGaps().filter(e => !made.includes(e.item));",
     test: 'a dropped WC brings its tag' },
 ];
 
