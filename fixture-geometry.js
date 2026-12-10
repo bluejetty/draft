@@ -231,6 +231,16 @@ if (!window.DraftFixtureGeometry) {
     if (!Number.isFinite(n)) return Math.min(Math.max(0, lo), hi);
     return Math.min(Math.max(n, lo), hi);
   };
+  // WHERE THE SINK'S CENTRE IS MEASURED FROM (jb, 9 Dec 2026): a
+  // peninsula's corner end, an island's L end as seen from the FRONT.
+  // { base, sign, word }: a shift is base + sign * (feet from that end).
+  const islandSinkEnd = (fixture, geo) => {
+    const w = Number(fixture && fixture.width) || 0;
+    const pc = peninsulaOf(fixture);
+    if (pc) return { sign: pc > 0 ? -1 : 1, base: pc > 0 ? w / 2 : -w / 2, word: 'CORNER END' };
+    const low = geo && geo.frame ? islandLeftIsLow(geo) : true;
+    return { sign: low ? 1 : -1, base: low ? -w / 2 : w / 2, word: 'L END' };
+  };
   // ITS RIM along the island's wall, [lo, hi] in the record's own `offset`
   // terms (or about `centre`, a geometry's `along`); null with no sink.
   const islandSinkSpan = (fixture, centre) => {
@@ -1331,6 +1341,7 @@ if (!window.DraftFixtureGeometry) {
     islandReach,
     islandSinkOf,
     islandSinkShift,
+    islandSinkEnd,
     islandSinkRimFt,
     islandSinkSpan,
     islandSinkSlide,

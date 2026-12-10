@@ -2851,7 +2851,7 @@
     const o = f.at(0, 0);
     const along = p => (p.x - o.x) * f.ux + (p.z - o.z) * f.uz;
     return {
-      kind: 'islandsink', island: grab.island, along, grabAlong: along(at),
+      kind: 'islandsink', island: grab.island, geo: grab.geo, along, grabAlong: along(at),
       was: window.DraftFixtureGeometry.islandSinkShift(grab.island),
       before: { ...grab.island }, caught: null, moved: false,
     };
@@ -2866,6 +2866,11 @@
     else delete md.island.sinkShift;
     md.caught = got.caught;
     md.moved = Math.abs(got.shift - md.was) > 1e-6;
+    // THE DISTANCE AS IT GOES (jb, 9 Dec 2026: "HAVING HARD TIME
+    // REPOSITIONING the sink"), the same figure OBJ / PROP's typed box takes.
+    const end = FG.islandSinkEnd(md.island, md.geo);
+    sayOnStrip(`SINK centre ${sizeText(Math.max(0, (got.shift - end.base) * end.sign))} from the ${end.word}`
+      + ` -- type it in OBJ / PROP (SINK CENTRE FROM ${end.word}) for an exact spot.`);
   };
   const islandSinkRelease = md => {
     if (!md.moved) return;

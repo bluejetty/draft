@@ -6629,10 +6629,26 @@
           }));
         // A SINK IN IT (jb, 1 Dec 2026: "also need option to have SINK in
         // the Island. just a double drop in for now"), centred on the cabinet.
-        box.append(propSelect('SINK', [['none', 'NONE'], ['double', 'DOUBLE DROP-IN']],
-          agreedOn(items, f => (FG.islandSinkOf(f) || 'none')), id => {
-            commitFixtureEdits(items.map(f => ({ item: f, patch: { sink: id === 'double' ? 'double' : null } })));
-          }));
+        // SINK ON / OFF, SET APART FROM THE PONY WALL'S ON / OFF above it
+        // (jb, 9 Dec 2026, read the pony wall's ON as the sink's: "SINK is
+        // ON but not showing"; then "can you remove the option for NONE
+        // (they will just turn the sink off if they dont want it"): a gap
+        // and a rule over it; ON is a DOUBLE DROP-IN, SINK TYPE lists the
+        // real sinks only.
+        const sinkRow = propRow('SINK', [['on', 'ON'], ['off', 'OFF']],
+          agreedOn(items, f => (FG.islandSinkOf(f) ? 'on' : 'off')), id => {
+            commitFixtureEdits(items.map(f => ({ item: f, patch: { sink: id === 'on' ? (FG.islandSinkOf(f) || 'double') : null } })));
+          });
+        sinkRow.style.marginTop = '10px';
+        sinkRow.style.paddingTop = '8px';
+        sinkRow.style.borderTop = '1px solid currentColor';
+        box.append(sinkRow);
+        if (items.every(f => FG.islandSinkOf(f))) {
+          box.append(propSelect('SINK TYPE', [['double', 'DOUBLE DROP-IN']],
+            agreedOn(items, f => FG.islandSinkOf(f)), id => {
+              commitFixtureEdits(items.map(f => ({ item: f, patch: { sink: id } })));
+            }));
+        }
         // WHERE THE SINK SITS ALONG IT (jb, 2 Dec 2026: "to one end or the
         // other or back to center"): L and R as seen from the FRONT, as the
         // overhangs; each as far as the cabinet and any DW it holds allow.
@@ -6658,6 +6674,35 @@
                 return { item: f, patch: { sinkShift: got && got.shift ? got.shift : null } };
               }));
             }));
+          // A TYPED SPOT (jb, 9 Dec 2026: "HAVING HARD TIME REPOSITIONING the
+          // sink in the peninsula"): the sink's centre line measured from a
+          // cabinet end -- a peninsula's CORNER end, the one on the wall; an
+          // island's L end, as seen from the FRONT like the overhangs. Held
+          // inside the cabinet, off a DW, and no more than a foot into a
+          // peninsula's corner; the strip says when it was held.
+          const fromEnd = f => FG.islandSinkEnd(f, FG.fixtureGeometry(fixtureWallsHere(), f));
+          const allPen = items.every(f => FG.peninsulaOf(f));
+          const allIsl = items.every(f => !FG.peninsulaOf(f));
+          if (allPen || allIsl) {
+            box.append(field(allPen ? 'SINK CENTRE FROM CORNER END' : 'SINK CENTRE FROM L END', f => {
+              const e = fromEnd(f);
+              return Math.round((FG.islandSinkShift(f) - e.base) * e.sign * 1e6) / 1e6;
+            }, feet => {
+              if (!(feet >= 0)) return 'The sink centre is measured from the cabinet end: zero or more.';
+              let held = null;
+              const edits = items.map(f => {
+                const e = fromEnd(f);
+                const want = e.base + e.sign * feet;
+                const got = FG.islandSinkSlide(fixtures(), f, want, 0);
+                const shift = got ? got.shift : FG.islandSinkShift(f);
+                if (Math.abs(shift - want) > 1 / 96) held = (shift - e.base) * e.sign;
+                return { item: f, patch: { sinkShift: shift ? shift : null } };
+              });
+              commitFixtureEdits(edits);
+              if (held != null) return `The sink only goes as far as ${sizeText(held)} from that end: it stays inside the cabinet${allPen ? ', no more than 1\'-0" into the corner,' : ''} and off any DW.`;
+              return null;
+            }));
+          }
           // ITS SIZE (jb, 8 Dec 2026: "the sink i will need to change size"):
           // the SINK CABINET's sizes, AUTO 33" or what the cabinet takes.
           // The sink stays where it was, moved only as far as it must to
