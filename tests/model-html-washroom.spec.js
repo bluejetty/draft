@@ -12,7 +12,12 @@ const h = require('./helpers');
 const MAIN_FL = 3;
 const IN = 1 / 12;
 
+// A refused corner under the cursor once threw in the preview painter.
+test.afterEach(async ({ page }) => { expect(page.__errors || [], 'no page errors').toEqual([]); });
+
 async function houseOnLivePage(page) {
+  page.__errors = [];
+  page.on('pageerror', e => page.__errors.push(String(e)));
   await h.openModel(page, { webgl: false, rails: false, entryCoach: true });
   await expect(page.locator('[data-entry-coach]')).toBeVisible({ timeout: 4000 });
   await page.locator('[data-first-bone-press]').click();
@@ -110,23 +115,98 @@ test('WC 1 into a corner: no walls of its own but the 2x6, tub / 36" toilet / 24
   expect((undone.roomTags || []).some(t => t.name === 'WC 1')).toBe(false);
 });
 
-test('WC 2 into a corner: no walls at all, the tub tap end on the toilet wall; open floor says to press by a corner', async ({ page }) => {
+test('WC 2 into a corner: no walls at all, the tub tap end on the toilet wall; in open floor it drops free as one unit', async ({ page }) => {
   await houseOnLivePage(page);
   const before = await house(page);
   await arm(page, 'B');
+  // OPEN FLOOR (jb, 9 Dec 2026: "don't put the walls in just let me place the
+  // WC1 /WC2 as a UNIT and then o will move it to the are with walls"): the
+  // pieces free on the floor, one group, no walls, no door, no tag.
   await pressWorld(page, { x: (before.x0 + before.x1) / 2 + 0.3, z: (before.z0 + before.z1) / 2 + 0.3 });
-  const said = await page.locator('#strip-message').textContent();
+  await expect(page.locator('#strip-message')).toContainText('free on the floor');
+  await saveNow(page);
+  let after = await h.savedDrawing(page);
+  expect(after.walls).toHaveLength(before.drawing.walls.length);
+  expect((after.fenestrations || []).length).toBe((before.drawing.fenestrations || []).length);
+  expect((after.roomTags || []).some(t => t.name === 'WC 2')).toBe(false);
+  expect(after.fixtures.map(f => f.kind).sort()).toEqual(['toilet', 'tub', 'vanity']);
+  for (const f of after.fixtures) expect(f.wallId || null).toBeNull();
+  const freeGroup = (after.groups || []).find(g => g.name === 'WC 2');
+  expect(freeGroup.members.map(m => m.type).sort()).toEqual(['fixture', 'fixture', 'fixture']);
+  // Nothing refused on reopen: all three still there.
+  const freeIds = after.fixtures.map(f => f.id);
+  await page.reload();
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  expect(await page.evaluate(() => drawing.fixtures.length)).toBe(3);
+  await arm(page, 'B');
+  // IN A CORNER: the pieces only.
   await pressWorld(page, { x: before.x0 + 1, z: before.z0 + 1 });
   await expect(page.locator('#strip-message')).toContainText('WC 2 placed with a 24" vanity');
   await page.keyboard.press('Escape');
   await shot(page, 'wc2-placed', { x: before.x0 + 3, z: before.z0 + 4 });
   await saveNow(page);
-  const after = await h.savedDrawing(page);
+  after = await h.savedDrawing(page);
   expect(after.walls).toHaveLength(before.drawing.walls.length);
-  const byKind = Object.fromEntries(after.fixtures.map(f => [f.kind, f]));
+  const byKind = Object.fromEntries(after.fixtures.filter(f => !freeIds.includes(f.id)).map(f => [f.kind, f]));
   expect(byKind.tub.endWallId).toBe(byKind.toilet.wallId);
   expect(byKind.vanity.width * 12).toBeCloseTo(24, 3);
-  expect(said).toBeTruthy();
+});
+
+test('WC 1 in open floor: free as one unit, only its 2x6 comes with it; one press takes the unit and MOVE carries it whole', async ({ page }) => {
+  await houseOnLivePage(page);
+  const before = await house(page);
+  await arm(page, 'A');
+  const mid = { x: (before.x0 + before.x1) / 2 + 0.3, z: (before.z0 + before.z1) / 2 + 0.3 };
+  await hoverWorld(page, mid);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/wc1-free-in-hand.png` });
+  await pressWorld(page, mid);
+  await expect(page.locator('#strip-message')).toContainText('free on the floor');
+  await page.keyboard.press('Escape');
+  await shot(page, 'wc1-free-placed', mid);
+  await saveNow(page);
+  const after = await h.savedDrawing(page);
+  const added = after.walls.filter(w => !before.drawing.walls.some(o => o.id === w.id));
+  expect(added).toHaveLength(1);
+  expect(added[0].wallType).toBe('stud_2x6');
+  expect(after.fixtures.map(f => f.kind).sort()).toEqual(['toilet', 'tub', 'vanity']);
+  for (const f of after.fixtures) expect(f.wallId || null).toBeNull();
+  expect((after.roomTags || []).some(t => t.name === 'WC 1')).toBe(false);
+  const group = (after.groups || []).find(g => g.name === 'WC 1');
+  expect(group.members.map(m => m.type).sort()).toEqual(['fixture', 'fixture', 'fixture', 'wall']);
+
+  // ONE PRESS ON THE TOILET TAKES THE WHOLE UNIT, AND MOVE CARRIES IT WHOLE.
+  const toilet = after.fixtures.find(f => f.kind === 'toilet');
+  const tc = await page.evaluate(id => {
+    const f = drawing.fixtures.find(x => x.id === id);
+    const c = window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, f).corners;
+    return { x: c.reduce((a, p) => a + p.x, 0) / c.length, z: c.reduce((a, p) => a + p.z, 0) / c.length };
+  }, toilet.id);
+  await page.keyboard.press('s');
+  const [px, py] = await hoverWorld(page, tc);
+  await page.mouse.click(px, py);
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => selection.length)).toBe(4);
+  const centres = () => page.evaluate(() => drawing.fixtures.map(f =>
+    window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, f).center));
+  const was = await centres();
+  await page.keyboard.press('m');
+  await page.mouse.move(px, py);
+  await page.mouse.down();
+  await page.mouse.move(px + 4, py + 4, { steps: 2 });
+  await page.mouse.move(px + 48, py + 36, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  await expect(page.locator('#strip-message')).toContainText('Moved');
+  const now = await centres();
+  const chaseNow = await page.evaluate(id => drawing.walls.find(w => w.id === id).start, added[0].id);
+  const dx = now[0].x - was[0].x, dz = now[0].z - was[0].z;
+  expect(Math.hypot(dx, dz)).toBeGreaterThan(2);
+  for (let i = 1; i < now.length; i += 1) {
+    expect(now[i].x - was[i].x).toBeCloseTo(dx, 4);
+    expect(now[i].z - was[i].z).toBeCloseTo(dz, 4);
+  }
+  expect(chaseNow.x - added[0].start.x).toBeCloseTo(dx, 4);
+  expect(chaseNow.z - added[0].start.z).toBeCloseTo(dz, 4);
 });
 
 test('a toilet already drawn 20" wide grows to 36" on open where it has room, and no further than its neighbours allow', async ({ page }) => {

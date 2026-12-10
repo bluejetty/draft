@@ -3777,8 +3777,7 @@
     if (event.key === 'Tab' && washroomPreset && washroomIsCorner()) {
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       stepWashroomVanity(event.shiftKey ? -1 : 1);
-    } else if (turn && washroomPreset && washroomIsCorner()) return;
-    else if (turn && washroomPreset) washroomTurn = ((washroomTurn + turn) % 360 + 360) % 360;
+    } else if (turn && washroomPreset) washroomTurn = ((washroomTurn + turn) % 360 + 360) % 360;
     else if (turn && kitchenPreset) kitchenTurn = ((kitchenTurn + turn) % 360 + 360) % 360;
     else if (event.code === 'KeyF' && washroomPreset) washroomFlip = !washroomFlip;
     else if (event.code === 'KeyF') kitchenFlip = !kitchenFlip;

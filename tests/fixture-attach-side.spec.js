@@ -106,19 +106,29 @@ test('OBJ / PROP: ATTACH TO L / R / BACK on a piece already on its wall, kept th
   expect((await sinkNow(page)).attach).toBe('left');
 });
 
-test('pulled off its wall and let go against another, the card asks there too', async ({ page }) => {
-  const { at } = await open(page, drawing([SINK()]));
+// NO CARD AFTER A DRAG (jb, 9 Dec 2026): the way the piece is held says
+// which of its sides goes on the wall. Its right side let go against a wall
+// running up the sheet, it goes on that wall on its right side, still
+// facing down the sheet -- not turned a quarter to put its back there.
+test('pulled off its wall and let go with its side against another, it goes on side-on, turned as it was, no card', async ({ page }) => {
+  const d = drawing([SINK()]);
+  d.walls.push(W('c', [14, 0], [14, 10]));
+  const { at } = await open(page, d);
   await page.keyboard.press('s');
   const from = at(9, 1.2);
   await page.mouse.click(...from);
   await page.waitForTimeout(100);
   await page.mouse.down();
   await page.mouse.move(from[0] + 4, from[1], { steps: 2 });
-  await page.mouse.move(...at(6, 8.6), { steps: 12 });
+  await page.mouse.move(...at(9, 6), { steps: 12 });
+  await page.mouse.move(...at(14 - 1.75 / 12 - 0.1 - 1.25, 6), { steps: 12 });
   await page.mouse.up();
-  await expect(card(page)).toBeVisible();
-  await page.keyboard.press('l');
+  await page.waitForTimeout(150);
+  await expect(card(page)).toBeHidden();
+  await expect(page.locator('#strip-message')).toContainText('its right side to it');
   const s = await sinkNow(page);
-  expect(s.wallId).toBe('b');
-  expect(s.attach).toBe('left');
+  expect(s.wallId).toBe('c');
+  expect(s.attach).toBe('right');
+  expect(s.front.x).toBeCloseTo(0, 6);
+  expect(s.front.z).toBeCloseTo(1, 6);
 });

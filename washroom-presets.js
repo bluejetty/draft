@@ -72,7 +72,7 @@ if (!window.DraftWashroomPresets) {
     A: Object.freeze({
       // WC 1 AND WC 2 (Movie, 17 Oct: "could be called WC1 WC2 to save
       // space" -- "lets call them WC1 WC2"). Their ids stay A and B.
-      id: 'A', name: 'WC 1', label: 'WC 1 tub, toilet, vanity + 2x6, into a corner',
+      id: 'A', name: 'WC 1', label: "WC 1 tub, toilet, vanity + 2x6, into a corner (open floor: free as one unit)",
       W: 67 * IN, L: 103 * IN,
       // Toilet and vanity centres along the right wall from the tub end.
       fixtures: [
@@ -88,7 +88,7 @@ if (!window.DraftWashroomPresets) {
       corner: Object.freeze({ chase: true }),
     }),
     B: Object.freeze({
-      id: 'B', name: 'WC 2', label: 'WC 2 tub, toilet, vanity, into a corner',
+      id: 'B', name: 'WC 2', label: "WC 2 tub, toilet, vanity, into a corner (open floor: free as one unit)",
       W: 61 * IN, L: 97 * IN,
       fixtures: [
         { kind: 'vanity', host: 'right', at: [61 * IN, 81.5 * IN], width: 2.5, depth: 2 }, // V30

@@ -212,15 +212,20 @@
     if (!selection.length || !Number.isFinite(degrees) || Math.abs(degrees % 360) < 1e-9) return;
     const { entries, detached, points, linked } = turnSet();
     const holos = entries.filter(e => e.type === 'hologram').map(e => e.item);
+    // A PIECE ON A WALL COMES OFF IT AND TURNS (jb, 9 Dec 2026: only ROTATE
+    // turns a fixture): fixtureTurnLift puts it on a line of its own first.
+    const lift = fixtureTurnLift(entries);
+    const liftedLines = lift ? lift.items.flatMap(f => [f.host.start, f.host.end]) : [];
+    liftedLines.forEach(pt => { if (!points.includes(pt)) points.push(pt); });
     if (!points.length && !holos.length) {
       detached.forEach(d => { d.wall[d.key] = d.orig; });
-      sayOnStrip('Nothing in the selection can be turned on its own -- doors, windows and fixtures turn with their walls.');
+      sayOnStrip('Nothing in the selection can be turned on its own -- doors and windows turn with their walls.');
       return;
     }
     // ABOUT ITS MIDDLE: a free fixture's body counts, not only the line it
     // stands on, so a lone one turns in place.
     const freeOnes = entries.filter(e => e.type === 'fixture' && e.item.wallId == null && e.item.host).map(e => e.item);
-    const freeLines = new Set(freeOnes.flatMap(f => [f.host.start, f.host.end]));
+    const freeLines = new Set([...freeOnes.flatMap(f => [f.host.start, f.host.end]), ...liftedLines]);
     const freeBodies = freeOnes.flatMap(f => window.DraftFixtureGeometry?.fixtureGeometry(drawing.walls || [], f)?.corners || []);
     const spread = [...points.filter(pt => !freeLines.has(pt)), ...holos.flatMap(hologramCorners), ...freeBodies];
     const xs = spread.map(pt => pt.x), zs = spread.map(pt => pt.z);
@@ -267,11 +272,17 @@
     const reframed = entries.filter(entry => entry.type === 'stair').map(({ item }) => reframeStair(item));
     const steps = [...(holoEdits.length ? [{ kind: 'props', edits: holoEdits }] : []), ...reframed.flatMap(r => r.steps)];
     foldRedim(turn);   // the auto strings re-laid round what turned (redimAfterMove)
-    undoStack.push(steps.length ? { kind: 'batch', steps: [turn, ...steps] } : turn);
+    // THE LIFT GOES BACK LAST, after the turn is undone (a batch undoes
+    // last first), so the pieces are back on their walls as they stood.
+    const head = lift ? [{ kind: 'props', edits: lift.edits }] : [];
+    undoStack.push(steps.length || head.length ? { kind: 'batch', steps: [...head, turn, ...steps] } : turn);
     markDirty();
     paint();
+    if (lift) { showSelectionProps(); renderObjProp(); }
     const shown = Math.round(((degrees % 360) + 360) % 360 * 100) / 100;
-    sayOnStrip(`Turned ${shown}° clockwise about its middle.${stairFramingSaid(reframed)} UNDO turns it back.`);
+    sayOnStrip(`Turned ${shown}° clockwise about its middle.${stairFramingSaid(reframed)}`
+      + `${lift ? ' Off its wall, standing free -- let it go with its back (or a side) against a wall to put it there.' : ''}`
+      + ' UNDO turns it back.');
   };
 
   // ── FLIP (Movie, 20 Oct) ─────────────────────────────────────────────
