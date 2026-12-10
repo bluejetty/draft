@@ -821,6 +821,84 @@ if (!window.DraftFixtureGeometry) {
     return best;
   };
 
+  // ── A DRYER BESIDE THE WASHER (jb, 10 Dec 2026) ─────────────────────
+  //
+  // "i can't place the dryer beside the washer properly its rotating
+  // sideways. if a user places a dryer right beside a washer can the program
+  // position them same direction beside each other and lock the back to same
+  // wall". In a tight laundry closet the spot the dryer will stand is nearer
+  // the closet's side wall than the back wall the washer stands on, so the
+  // nearest-wall rule hung it on the side wall, turned a quarter, over the
+  // washer. Now a washer or dryer put down (pressed, or let go) by another
+  // one takes that one's wall, face and standoff and stands tight beside it,
+  // on the side it was put down. No room that side, the other side; no room
+  // either side but room for both between the crossing walls, the mate
+  // slides over to its half inch off the far wall to make room. Null when
+  // nothing laundry is near or there is no room at all.
+  //   piece: { kind, width } (and `self`, the record when it already exists)
+  //   pt:    where it was put down, world feet
+  // Returns { mate, wall, side, offset, standoff, mateOffset } -- mateOffset
+  // only when the mate has to slide.
+  const LAUNDRY_KINDS = new Set(['washer', 'dryer']);
+  const LAUNDRY_NEAR_FT = 1;
+  const laundryPairFor = (walls, fixtures, piece, pt) => {
+    if (!piece || !LAUNDRY_KINDS.has(piece.kind) || !pt) return null;
+    const w = Number(piece.width) || 0;
+    if (!(w > 0)) return null;
+    let best = null;
+    (fixtures || []).forEach(mate => {
+      if (!mate || mate === piece.self || !LAUNDRY_KINDS.has(mate.kind) || mate.wallId == null) return;
+      if (attachOf(mate) !== 'back') return;
+      const geo = fixtureGeometry(walls || [], mate);
+      if (!geo?.frame || !geo.center) return;
+      const f = geo.frame;
+      const rx = pt.x - geo.wall.start.x, rz = pt.z - geo.wall.start.z;
+      const a = rx * f.ux + rz * f.uz;
+      const o = rx * f.nx + rz * f.nz;
+      // IN FRONT OF THE MATE'S WALL, no deeper than a foot past its front.
+      const inFront = (o - geo.faceOff) * geo.side;
+      const frontDepth = (geo.frontOff - geo.faceOff) * geo.side;
+      if (inFront < 0 || inFront > frontDepth + LAUNDRY_NEAR_FT) return;
+      const mid = (geo.alongStart + geo.alongEnd) / 2;
+      const reach = (geo.alongEnd - geo.alongStart + w) / 2 + LAUNDRY_NEAR_FT;
+      if (Math.abs(a - mid) > reach) return;
+      const d = Math.hypot(pt.x - geo.center.x, pt.z - geo.center.z);
+      if (!best || d < best.d) best = { mate, geo, a, mid, d };
+    });
+    if (!best) return null;
+    const { mate, geo, a, mid } = best;
+    const wall = geo.wall;
+    const frame = geo.frame;
+    const side = mate.side === -1 ? -1 : 1;
+    const mw = alongWidth(mate);
+    const mo = Number(mate.offset) || 0;
+    const faces = crossFacesOn(walls || [], wall, frame);
+    // WHAT ELSE STANDS ON THAT FACE OF THAT WALL, as spans along it.
+    const blocks = (fixtures || []).filter(o => o && o !== mate && o !== piece.self && o.wallId != null
+      && String(o.wallId) === String(mate.wallId) && (o.side === -1 ? -1 : 1) === side
+      && String(o.levelId) === String(mate.levelId)).map(spanOf);
+    const clear = ([lo, hi]) => lo >= -1e-6 && hi <= frame.len + 1e-6
+      && faces.every(face => face <= lo - WALL_GAP_FT + 1e-4 || face >= hi + WALL_GAP_FT - 1e-4)
+      && blocks.every(([blo, bhi]) => Math.min(hi, bhi) - Math.max(lo, blo) <= 1e-4);
+    const pref = a >= mid ? 1 : -1;
+    const out = { mate, wall, side, standoff: Number(mate.standoff) || 0 };
+    for (const dir of [pref, -pref]) {
+      const at = mo + dir * (mw + w) / 2;
+      if (clear([at - w / 2, at + w / 2])) return { ...out, offset: at };
+    }
+    // ROOM FOR BOTH between the crossing walls round the mate: the mate goes
+    // to its half inch off the far one, the new piece beside it.
+    const below = faces.filter(face => face <= mo).sort((x, y) => y - x)[0];
+    const above = faces.filter(face => face >= mo).sort((x, y) => x - y)[0];
+    const far = pref > 0 ? below : above;
+    if (far == null) return null;
+    const mateAt = far + pref * (WALL_GAP_FT + mw / 2);
+    const at = mateAt + pref * (mw + w) / 2;
+    const pair = [Math.min(mateAt - mw / 2, at - w / 2), Math.max(mateAt + mw / 2, at + w / 2)];
+    if (!clear(pair)) return null;
+    return { ...out, offset: at, mateOffset: mateAt };
+  };
+
   // ── THE CORNER SEATS AGAINST BOTH WALLS (jb, 2 Dec 2026) ──────────────
   //
   // "the back of the CORNER cab isn't seeming to find the ext sidewall, for
@@ -1311,6 +1389,8 @@ if (!window.DraftFixtureGeometry) {
     cornerLegCatch,
     wallGapOf,
     sideGapBetween,
+    laundryPairFor,
+    LAUNDRY_KINDS,
     backGapOf,
     settleWallGaps,
     TOILET_BOX_FT,
