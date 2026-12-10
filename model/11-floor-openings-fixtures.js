@@ -2246,9 +2246,11 @@
       // over a run mate. A counter run (cabinet, vanity) is what pieces sit
       // in, so it neither blocks nor is blocked.
       const runs = item => !!K?.kindFor(item.kind)?.run;
+      // On its wall: end to end, and on to the corner's face past an end
+      // where its wall's face runs on (FG.pieceEnds).
       const bounds = md.island
         ? [Number(md.island.offset) - Number(md.island.width) / 2, Number(md.island.offset) + Number(md.island.width) / 2]
-        : [0, frame.len];
+        : fixture.wallId != null ? FG.pieceSlideEnds(fixtureWallsHere(), fixture) : [0, frame.len];
       const blocks = runs(fixture) ? []
         : FG.runMates(fixtures(), fixture).filter(o => o.kind !== 'island' && !runs(o))
           .map(o => [Number(o.offset) - FG.alongWidth(o) / 2, Number(o.offset) + FG.alongWidth(o) / 2]);
@@ -2790,6 +2792,11 @@
     return { kind: 'fixtures', at, pieces, frame: frame || null, free: !frame, carry,
       was: pieces.map(p => Number(p.offset) || 0), edits: carry.edits, moved: false };
   };
+  // Each piece's ends on the block's one wall (FG.pieceEnds), read once.
+  const fixtureBlockEnds = d => (d.ends ||= d.pieces.map(p => {
+    const FG = window.DraftFixtureGeometry;
+    return FG.hostOf(fixtureWallsHere(), p) ? FG.pieceSlideEnds(fixtureWallsHere(), p) : [0, d.frame.len];
+  }));
   const fixtureSetTo = (d, raw) => {
     const { frame, pieces, was } = d;
     let dx = raw.x - d.at.x, dz = raw.z - d.at.z;
@@ -2840,9 +2847,11 @@
         if (caught) { dAlong += caught.dx * frame.ux + caught.dz * frame.uz; d.lit = caught.lit; }
       }
     }
-    // INSIDE THE WALL, all of them.
-    const lo = Math.max(...pieces.map((p, i) => window.DraftFixtureGeometry.alongWidth(p) / 2 - was[i]));
-    const hi = Math.min(...pieces.map((p, i) => frame.len - window.DraftFixtureGeometry.alongWidth(p) / 2 - was[i]));
+    // INSIDE THE WALL, all of them -- on to a corner's face past an end
+    // where the wall's face runs on (FG.pieceEnds).
+    const ends = fixtureBlockEnds(d);
+    const lo = Math.max(...pieces.map((p, i) => ends[i][0] + window.DraftFixtureGeometry.alongWidth(p) / 2 - was[i]));
+    const hi = Math.min(...pieces.map((p, i) => ends[i][1] - window.DraftFixtureGeometry.alongWidth(p) / 2 - was[i]));
     dAlong = Math.min(Math.max(dAlong, lo), Math.max(hi, lo));
     pieces.forEach((p, i) => { p.offset = was[i] + dAlong; });
     d.moved = Math.abs(dAlong) > 1e-9;
@@ -2865,8 +2874,9 @@
     if (!d.free) {
       const FG = window.DraftFixtureGeometry;
       const sign = Math.sign(d.along || 0) || 1;
-      const lo = Math.max(...pieces.map((p, i) => FG.alongWidth(p) / 2 - was[i]));
-      const hi = Math.min(...pieces.map((p, i) => d.frame.len - FG.alongWidth(p) / 2 - was[i]));
+      const ends = fixtureBlockEnds(d);
+      const lo = Math.max(...pieces.map((p, i) => ends[i][0] + FG.alongWidth(p) / 2 - was[i]));
+      const hi = Math.min(...pieces.map((p, i) => ends[i][1] - FG.alongWidth(p) / 2 - was[i]));
       const dAlong = Math.min(Math.max(sign * feet, lo), Math.max(hi, lo));
       pieces.forEach((p, i) => { p.offset = was[i] + dAlong; });
       d.along = dAlong;
