@@ -844,7 +844,16 @@
     // piece's gable of no overhang has its band right on its corners, and
     // the band took the click meant for the node (BREAK, then the node
     // picked for BREAK ROOF, picked the gable wall instead).
-    const onRoofNode = activeTool === RESTING_TOOL && !e.shiftKey && typeof roofNodeNear === 'function' && !!roofNodeNear(at);
+    // Only a press right on the node, or nearer the node than the band's
+    // own line: the middle of a short gable's band stays the band's.
+    const onRoofNode = (() => {
+      if (activeTool !== RESTING_TOOL || e.shiftKey || typeof roofNodeNear !== 'function') return false;
+      const node = roofNodeNear(at);
+      if (!node) return false;
+      if (node.d * view.scale <= 6) return true;
+      const band = typeof gableWallBandAt === 'function' ? gableWallBandAt(at) : null;
+      return !band || node.d < band.d;
+    })();
     if (activeTool === RESTING_TOOL && !e.shiftKey && !onRoofNode) {
       // THE GABLE END FIRST, THEN ITS WALL (jb, 30 Nov 2026): the roof's own
       // edge line slides the overhang, the band inside it the wall.
