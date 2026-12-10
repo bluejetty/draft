@@ -1411,6 +1411,40 @@
       flip: washroomFlip, vanityIn: washroomVanityIn, walls: fixtureWallsHere(), FG,
     });
   };
+  // IN OPEN FLOOR, THE SAME PIECES AS ONE UNIT, NO WALLS (jb, 9 Dec 2026:
+  // "don't put the walls in just let me place the WC1 /WC2 as a UNIT and
+  // then i will move it to the area with walls and adjust the size if
+  // needed"). Laid out against two stand-in walls meeting at a corner, the
+  // cursor at the bath's middle and [ ] turning it; the pieces are then
+  // filed free on the floor (no wall) and WC 1's 2x6 as a wall of its own.
+  const washroomFreePlacement = at => {
+    const WP = window.DraftWashroomPresets;
+    const KP = window.DraftKitchenPresets;
+    const FG = window.DraftFixtureGeometry;
+    if (!WP || !KP || !FG || !washroomPreset || !at) return null;
+    const { levelId, viewId } = onActiveLevel();
+    const t = (washroomTurn * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+    const P = (x, z) => ({ x: at.x + c * x - s * z, y: 0, z: at.z + s * x + c * z });
+    // The bath's size (F swaps which way is which), with the corner at its
+    // top right and the cursor in its middle.
+    const longFt = (30.5 + 36 + washroomVanityIn) / 12;
+    const acrossFt = ((WP.PRESETS[washroomPreset].corner.chase ? 5.5 : 0) + 60.5) / 12;
+    const [wide, deep] = washroomFlip ? [longFt, acrossFt] : [acrossFt, longFt];
+    const cx = wide / 2, cz = -deep / 2;
+    const corner = P(cx, cz);
+    const L = 14;
+    const stand = (key, end, refLine) => ({
+      id: `washroom-free-${key}`, start: corner, end, levelId, view: wallHomeView(viewId),
+      wallType: 'stud_2x4', refLine,
+    });
+    const standIns = [stand('top', P(cx - L, cz), 'left'), stand('side', P(cx, cz + L), 'right')];
+    const found = KP.findCorner(standIns, P(cx - 1, cz + 1), FG);
+    if (!found) return null;
+    const room = WP.placeInCorner(washroomPreset, found, {
+      flip: washroomFlip, vanityIn: washroomVanityIn, walls: standIns, FG,
+    });
+    return room && !room.refused ? { ...room, free: true, standIns } : null;
+  };
   const washroomSizeWords = () => {
     const WP = window.DraftWashroomPresets;
     const name = WP?.PRESETS[washroomPreset]?.name || 'WC';
@@ -1418,7 +1452,7 @@
     const long = 30.5 + 36 + washroomVanityIn;
     return `${name}: ${washroomVanityIn}" vanity, ${fmt ? fmt(long) : `${long}"`} long`
       + ' — press in a corner of the room: tub on one wall, toilet and vanity on the other'
-      + ' (in open floor it brings its own walls and door). TAB 6" longer, SHIFT+TAB shorter,'
+      + ' (in open floor it drops free as one unit to move in after). TAB 6" longer, SHIFT+TAB shorter,'
       + ' F swaps the walls, [ ] turn, Esc to put it down.';
   };
   const stepWashroomVanity = step => {
@@ -1434,13 +1468,9 @@
     const WP = window.DraftWashroomPresets;
     const FG = window.DraftFixtureGeometry;
     if (!WP || !FG || !washroomPreset || !at) return null;
-    // IN A CORNER, WC 1 / WC 2 DROP THEIR PIECES ONLY; IN OPEN FLOOR THEY
-    // BRING THEIR OWN WALLS AND DOOR, as before (jb, 9 Dec 2026: "the WC1
-    // and WC2 aren't placing").
-    if (washroomIsCorner()) {
-      const inCorner = washroomCornerPlacement(at);
-      if (inCorner) return inCorner;
-    }
+    // WC 1 / WC 2: INTO A CORNER, OR FREE AS ONE UNIT IN OPEN FLOOR (jb,
+    // 9 Dec 2026: "the WC1 and WC2 aren't placing").
+    if (washroomIsCorner()) return washroomCornerPlacement(at) || washroomFreePlacement(at);
     const pose = { at: { x: at.x, z: at.z }, angleDeg: washroomTurn, flip: washroomFlip };
     const snap = WP.snapToExterior(washroomPreset, pose, washroomExteriorWalls(),
       wall => FG.wallFrame(wall));
@@ -1479,10 +1509,10 @@
   // ── WC 1 / WC 2 INTO THE CORNER: the 2x6 (WC 1), tub, toilet, vanity and
   // the room's tag, one assembly of the pieces, one UNDO.
   const dropCornerWashroom = at => {
-    const room = washroomCornerPlacement(at);
+    const room = washroomPlacement(at);
     const WP = window.DraftWashroomPresets;
     const name = WP?.PRESETS[washroomPreset]?.name || 'WC';
-    if (!room) { sayOnStrip(`${name} goes into a corner of the room's walls — press near the inside corner.`); return null; }
+    if (!room) { sayOnStrip(`${name} does not fit there.`); return null; }
     if (room.refused) { sayOnStrip(room.refused); return null; }
     const { levelId, viewId } = onActiveLevel();
     const mark = undoStack.length;
@@ -1508,12 +1538,40 @@
       drawing.fixtures.push(record);
       return record;
     });
+    // FREE ON THE FLOOR, when it was laid against stand-ins: each piece on a
+    // line of its own where its stand-in stood, the tub turned free the way
+    // a tub pulled out of its alcove is (freeTubAt).
+    if (room.free) {
+      const FG = window.DraftFixtureGeometry;
+      const lines = room.standIns.concat(chase ? [chase] : []);
+      made.forEach(record => {
+        const stand = room.standIns.find(w => w.id === record.wallId);
+        if (!stand) return;
+        if (record.kind === 'tub') {
+          const frame = FG.wallFrame(stand);
+          const geo = FG.tubGeometry(lines, record, stand, frame);
+          if (!geo) return;
+          const near = frame.at(geo.faucetAlong, geo.backOff);
+          const far = frame.at(geo.faucetAlong + geo.dir * geo.tubLen, geo.backOff);
+          const k = geo.corners;
+          freeTubAt(record, geo.center, unitOf(far, near), unitOf(midOf(k[0], k[1]), midOf(k[2], k[3])));
+          return;
+        }
+        record.wallId = null;
+        record.host = { id: `free:${record.id}`,
+          start: { x: stand.start.x, y: 0, z: stand.start.z }, end: { x: stand.end.x, y: 0, z: stand.end.z },
+          wallType: stand.wallType, refLine: stand.refLine };
+      });
+    }
     const n = nextGroupNumber();
     const group = {
       id: `group-${n}`,
       name: room.name,
-      fixed: false,
-      stretchBehavior: 'item-geometry',
+      // FREE IN OPEN FLOOR it is FIXED, so one press takes the whole unit to
+      // carry into the room (jb, 9 Dec 2026: "let me place the WC1 /WC2 as a
+      // UNIT and then o will move it"). In a corner the pieces stay loose.
+      fixed: !!room.free,
+      stretchBehavior: room.free ? 'rigid' : 'item-geometry',
       // No mini registration point: like a kitchen in a corner, it is placed
       // by the room's own corner.
       members: (chase ? [{ type: 'wall', id: chase.id }] : [])
@@ -1532,7 +1590,8 @@
       const tie = roomLinkAt({ x: p.x, z: p.z });
       return { x: p.x, z: p.z, ...(tie ? { link: tie } : {}) };
     });
-    const tag = inside.length >= 3 ? addItem(drawing.roomTags, {
+    // Free in open floor it takes no tag: the room it goes into has its own.
+    const tag = inside.length >= 3 && !room.free ? addItem(drawing.roomTags, {
       id: tagId, at: { x: room.centre.x, z: room.centre.z }, levelId, view: 'plan',
       name: room.name, areaShown: false, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,
       points: inside, flooring: { type: 'tile' },
@@ -1545,15 +1604,15 @@
         .concat(tag ? [{ list: drawing.roomTags, item: tag }] : []),
     });
     if (gapped.length) undoStack.push({ kind: 'props', edits: gapped });
-    sayOnStrip(`${room.name} placed with a ${room.vanityIn}" vanity — one assembly: ASSEMBLY BUST to break it`
-      + ' into pieces. One UNDO takes it all.');
+    sayOnStrip(`${room.name} placed with a ${room.vanityIn}" vanity${room.free ? ', free on the floor' : ''}`
+      + ' — one assembly: ASSEMBLY BUST to break it into pieces. One UNDO takes it all.');
     markDirty();
     paint();
     return { walls: chase ? [chase] : [], fixtures: made, doors: [], group, tag, levelId, viewId };
   };
 
   const dropWashroom = at => {
-    if (washroomIsCorner() && washroomCornerPlacement(at)) return dropCornerWashroom(at);
+    if (washroomIsCorner()) return dropCornerWashroom(at);
     const room = washroomPlacement(at);
     if (!room) return null;
     const { levelId, viewId } = onActiveLevel();
