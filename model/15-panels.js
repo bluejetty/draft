@@ -225,7 +225,7 @@
         btn.title = preset.corner
           ? `${preset.label} — press near the inside corner of a room already drawn: tub on one wall, `
             + 'toilet (36") and vanity on the other. TAB 6" longer and a 6" wider vanity (24" to 60"), '
-            + 'SHIFT+TAB back, F swaps the walls, Esc puts it down.'
+            + 'SHIFT+TAB back, F swaps the walls, Esc puts it down. In open floor it drops free as one unit, no walls, to move into a room after.'
           : `${preset.label} — press to drop it; [ and ] turn it, F mirrors it, Esc puts it down. `
             + 'The tub end joins an exterior wall it is dropped against.';
         btn.addEventListener('click', () => {
