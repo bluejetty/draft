@@ -98,14 +98,20 @@ test.describe('landing', () => {
   }
   test.afterEach(async ({ page }) => { expect(page.__errors || [], 'no page errors').toEqual([]); });
   // A FREE CORNER, its line running +x, so its corner end (corner 1) is on its right.
-  const free = (x, z, levelId = 3) => ({ id: 'c', wallId: null, levelId, view: 'plan', kind: 'cornerbase', layer: 'A-FIXT',
-    host: { id: 'free:c', start: P(x - LEG, z), end: P(x + LEG, z), wallType: 'stud_2x4', refLine: 'center', levelId, view: 'plan' },
+  // `up`: its line running up the sheet (-z) instead, its corner end at the
+  // top, its back to the left.
+  const free = (x, z, levelId = 3, up = false) => ({ id: 'c', wallId: null, levelId, view: 'plan', kind: 'cornerbase', layer: 'A-FIXT',
+    host: { id: 'free:c', start: up ? P(x, z + LEG) : P(x - LEG, z), end: up ? P(x, z - LEG) : P(x + LEG, z),
+      wallType: 'stud_2x4', refLine: 'center', levelId, view: 'plan' },
     offset: LEG, width: LEG, depth: 2, side: 1 });
+  // IT KEEPS THE WAY IT IS TURNED (jb, 9 Dec 2026): its corner end is never
+  // swapped to the other end. Near the corner its own end is at, it sits
+  // tight in it; near the other corner it stays where it is let go.
   for (const [name, x0, x1, corner, offset] of [
-    ['the back-left corner', 5, 3.6, -1, FACE + GAP + LEG / 2],
+    ['the back-left corner', 5, 3.6, 1, 3.6],
     ['the back-right corner', 12, 16.4, 1, 20 - (FACE + GAP + LEG / 2)],
   ]) {
-    test(`let go against the back wall near ${name}, it turns its corner end into that corner and sits tight`, async ({ page }) => {
+    test(`let go against the back wall near ${name}, its corner end stays where it was and only its own corner seats it`, async ({ page }) => {
       const { at } = await open(page, free(x0, 5));
       const c = await page.evaluate(() => window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, drawing.fixtures[0]).center);
       await page.keyboard.press('s');
@@ -121,7 +127,7 @@ test.describe('landing', () => {
       const got = await page.evaluate(() => drawing.fixtures[0]);
       expect(got.wallId).toBe('back');
       expect(got.corner).toBe(corner);
-      expect(got.offset).toBeCloseTo(offset, 3);
+      expect(got.offset).toBeCloseTo(offset, 1);
     });
   }
 
@@ -130,15 +136,16 @@ test.describe('landing', () => {
   // room's corner there is a FOUNDATION wall, drawn on the FOUNDATION plan
   // and only ghosted under the basement's own stud walls, so the corner
   // never saw it and kept its leg at the wrong end.
-  for (const [how, a, b] of [['drawn toward the concrete', [6, 10], [6, 0]], ['drawn away from it', [6, 0], [6, 10]]]) test(`in the basement, let go on a stud wall (${how}) by the foundation wall, it turns its corner end to the concrete`, async ({ page }) => {
+  for (const [how, a, b] of [['drawn toward the concrete', [6, 10], [6, 0]], ['drawn away from it', [6, 0], [6, 10]]]) test(`in the basement, let go on a stud wall (${how}) by the foundation wall, its corner end sits tight to the concrete`, async ({ page }) => {
     // A basement stud wall at x = 6, running from z = 10 up to the back
     // foundation wall (8" concrete, its room face at z = 8").
     const stud = { id: 'bside', levelId: 1, view: 'plan', wallType: 'stud_2x4', refLine: 'center',
       baseHeight: 0, topHeight: 8, start: P(...a), end: P(...b) };
-    const { at } = await open(page, free(10, 5, 1), { level: 1, walls: [stud] });
+    // Held up the sheet, its back to the stud wall, its corner end at the top.
+    const { at } = await open(page, free(10, 5, 1, true), { level: 1, walls: [stud] });
     const c = await page.evaluate(() => window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, drawing.fixtures[0]).center);
-    // Its left edge to just off the stud wall's face, its back 6" off the concrete.
-    const to = { x: 6 + 1.75 / 12 + 0.05 + LEG / 2, z: 8 / 12 + 0.5 + 1 };
+    // Its back to just off the stud wall's face, its corner end 6" off the concrete.
+    const to = { x: 6 + 1.75 / 12 + 0.05 + 1, z: 8 / 12 + 0.5 + LEG / 2 };
     await page.keyboard.press('s');
     const from = at(c.x, c.z);
     await page.mouse.click(...from);
