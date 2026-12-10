@@ -33,7 +33,7 @@ const MUTANTS = [
     with: "      ([]).forEach(({ item, before }) => {",
     test: 'UNDO puts the wall back' },
   { file: 'model/11-floor-openings-fixtures.js', name: 'a free fixture slides as if on a wall',
-    find: "    if (fixture.wallId == null && fixture.host) {\n      const all = fixtures();",
+    find: "    if (fixture.wallId == null && fixture.host && !heldFree) {\n      const all = fixtures();",
     with: "    if (false) {\n      const all = fixtures();",
     test: 'drags anywhere' },
   { file: 'model/11-floor-openings-fixtures.js', name: 'only its back lands it: brought up front first it stays free',
