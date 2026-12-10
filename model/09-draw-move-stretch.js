@@ -2382,18 +2382,14 @@
         return rf.points.map((p, i) => (Math.hypot(p.x - own.x, p.z - own.z) < 1e-3 ? { roof: rf, i } : null)).filter(Boolean);
       })
       : [];
-    // ALT ON A SHARED TOP CORNER PULLS THE PIECE BACK LEVEL (roofPullBackGrab).
+    // ALT ON A SHARED TOP CORNER, DRAGGED DOWN THE SLOPE, PULLS THE PIECE
+    // BACK LEVEL (roofPullBackGrab); dragged any other way it is the corner
+    // moved alone, as before. The first move decides (pointermove).
     const pull = node != null && alone && !carried && owner ? roofPullBackGrab(roof, node, whole) : null;
-    if (pull) {
-      moveState.drag = { kind: 'pullback', at, node, pull, targets: [roof], riders: [], alone: true,
-        befores: [roofBefore(roof)], moved: false };
-      sayOnStrip('PULL BACK: drag down the slope -- this piece comes away from the pieces next door and its top is cut level where you let go. It catches its wall line and a deck edge.');
-      canvas.setPointerCapture(event.pointerId);
-      return;
-    }
     riders.forEach(r => { if (!targets.includes(r.roof)) { normaliseForMove(r.roof); targets.push(r.roof); } });
     moveState.drag = { kind: carried ? 'nodes' : node != null ? 'node' : edge != null ? 'edge' : 'roof', at, node, edge, targets,
-      riders, alone: node != null && alone && !!owner, befores: targets.map(roofBefore), moved: false };
+      riders, alone: node != null && alone && !!owner, befores: targets.map(roofBefore), moved: false,
+      ...(pull ? { pull } : {}) };
     if (node != null && alone && owner) sayOnStrip('Corner let go -- this piece\'s corner moves alone; the pieces next door keep theirs. UNDO puts it back.');
     canvas.setPointerCapture(event.pointerId);
   }, true);
@@ -2407,6 +2403,16 @@
     if (!d.moved && Math.hypot(dx, dz) * view.scale < 3) return;
     d.moved = true;
     d.cursor = at;
+    if (d.kind === 'node' && d.pull) {
+      // DOWN THE SLOPE (towards the eave, more than along it) pulls back;
+      // across or up, the corner moves alone.
+      const { nI, u } = d.pull;
+      const down = -(dx * nI.x + dz * nI.z), side = Math.abs(dx * u.x + dz * u.z);
+      if (down > side) {
+        d.kind = 'pullback';
+        sayOnStrip('PULL BACK: this piece comes away from the pieces next door and its top is cut level where you let go. It catches its wall line and a deck edge.');
+      } else d.pull = null;
+    }
     if (d.kind === 'pullback') {
       roofPullBackTo(d, at);
       paint();
@@ -2933,11 +2939,13 @@
   // A piece of a bust is ONE plane off its ONE eave, so a level line across
   // it runs parallel to that eave. ALT on a corner the piece shares with its
   // neighbours at the top (a peak, a hip or ridge end: neither of its edges
-  // the eave) takes the piece away from them and pulls its top back DOWN
-  // THE SLOPE: the piece is cut level where the hand is, the eave side kept,
-  // the cut a GABLE of no overhang (as BREAK ROOF's cut is). Pulled to the
-  // piece's own wall line, a deck's edge above or a wall face, it catches.
-  // The pieces next door keep their corners, as an ALT corner always did.
+  // the eave), or on its own top corner, DRAGGED DOWN THE SLOPE takes the
+  // piece away from them and pulls its top back: the piece is cut level
+  // where the hand is, the eave side kept, the cut a GABLE of no overhang
+  // (as BREAK ROOF's cut is). Pulled to the piece's own wall line, a deck's
+  // edge above or a wall face, it catches. Dragged across or up the slope
+  // it is the corner moved alone (jb, 14 Nov 2026), as it always was. The
+  // pieces next door keep their corners either way.
   const PULL_CATCH_PX = 12;
   const roofPullBackGrab = (roof, node, whole) => {
     const pts = roof.points || [], n = pts.length;
