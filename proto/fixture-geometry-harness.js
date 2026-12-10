@@ -137,6 +137,24 @@ check('a parallel wall never crosses',
 check('a crossing behind the wall start reads negative, not clamped',
   G => [G.wallCross(east, G.wallFrame(east), W('w4', -3, -5, -3, 5)).along < 0, true]);
 
+// ── pieceEnds / settleWallGaps at a corner (jb, 10 Dec 2026) ──
+// A partition 'p' down from an L corner, 't' turning off east only. Side 1
+// of 'p' is the corner's outside (x < 10), side -1 its inside.
+const lp = W('p', 10, 0, 10, 16), lt = W('t', 10, 0, 24, 0);
+const HALF6 = 5.5 / 24, GAP = 0.5 / 12;
+check('outside an L, a piece may slide on to the corner\'s far face',
+  G => [round(G.pieceEnds([lp, lt], lp, 1)[0]), round(-HALF6)]);
+check('inside an L, a slide stops the half inch off the near face',
+  G => [round(G.pieceEnds([lp, lt], lp, -1, { inside: true, gap: GAP })[0]), round(HALF6 + GAP)]);
+check('the far end of a free-ended wall is its own end',
+  G => [round(G.pieceEnds([lp, lt], lp, 1)[1]), 16]);
+check('outside an L, a run at the corner is left where it is',
+  G => [G.settleWallGaps([lp, lt], [{ id: 'k', kind: 'cabinet', wallId: 'p', levelId: 'L1', offset: 2.5, width: 5, depth: 2, side: 1 }]).length, 0]);
+check('the half inch is taken off the near face of a crossing wall, not its far one',
+  G => { const out = G.settleWallGaps([lp, W('x', 0, 0, 24, 0)],
+    [{ id: 'k', kind: 'cabinet', wallId: 'p', levelId: 'L1', offset: 1.5 + HALF6 - 1 / 12, width: 3, depth: 2, side: 1 }]);
+    return [out.length && round(out[0].offset - 1.5), round(HALF6 + GAP)]; });
+
 // ── fixtureGeometry: the rectangle ──
 check('a fixture is a rectangle its own width along the wall',
   G => { const c = G.fixtureGeometry([east], sink()).corners;
@@ -412,7 +430,8 @@ const MUTATIONS = [
   ['the crossing parameter is swapped for the distance along',
     s => s.replace('s: (frame.uz * rx - frame.ux * rz) / denom,', 's: (rx * vz - rz * vx) / denom,')],
   ['the fixture is drawn at its placed offset, unclamped',
-    s => s.replace('const along = Math.min(Math.max(fixture.offset, half + 0.01 - over), Math.max(frame.len - half - 0.01 + over, half + 0.01 - over));',
+    s => s.replace(`const along = Math.min(Math.max(fixture.offset, endLo + half + mLo - over),
+      Math.max(endHi - half - mHi + over, endLo + half + mLo - over));`,
       'const along = fixture.offset;')],
   ['a fixture wider than its wall is cut down to it again',
     s => s.replace('const width = Math.max(fixture.width, isBuiltIn(fixture) ? 0.25 / 12 : 0.5);',
@@ -461,6 +480,15 @@ const MUTATIONS = [
   ['the faucet wall\'s face away from the tub starts the alcove',
     s => s.replace('const bare = dir > 0 ? Math.max(...endFaces) : Math.min(...endFaces);',
       'const bare = dir > 0 ? Math.min(...endFaces) : Math.max(...endFaces);')],
+  ['a piece is held at its wall\'s middle line outside an L again',
+    s => s.replace('if (atLo) lo = Math.min(lo, f0);', '')],
+  ['an inside corner\'s wall no longer stops a slide',
+    s => s.replace('if (atLo) lo = Math.max(lo, f1 + gap);', '')],
+  ['a wall on the other side of the pieces counts for the half inch again',
+    s => s.replace('      if (!reachesSide(wall, frame, other, side)) return;\n      const hit = wallCross(wall, frame, other);\n      if (!hit || hit.s < -0.05 || hit.s > 1.05) return;',
+      '      const hit = wallCross(wall, frame, other);\n      if (!hit || hit.s < -0.05 || hit.s > 1.05) return;')],
+  ['the half inch is taken off a crossing wall\'s far face',
+    s => s.replace('          let face = f1;', '          let face = f0;')],
   ['a fixture whose wall is gone is drawn anyway',
     s => s.replace('if (!wall) return null;', 'if (!wall) wall = { start:{x:0,y:0,z:0}, end:{x:9,y:0,z:0} };')],
 ];
