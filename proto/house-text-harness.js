@@ -701,6 +701,25 @@ check('written inside walls stand where they were drawn', ({ H }) => {
 check('a drawing with no house says so', ({ H }) => [H.fromDrawing({ outlines: [] }).why, 'There is no house outline on MAIN FL to write out.']);
 
 // ── MUTATIONS ────────────────────────────────────────────────────────────
+// THE AI INSTRUCTIONS FILE THE SITE HANDS OUT (TEXT TO BUILD, jb 10 Dec
+// 2026): both of its worked examples must read clean, or the file teaches
+// an AI a text the BUILD key refuses. When the format grows, grow the file.
+const AI_FILE = fs.readFileSync(path.join(ROOT, 'house-text-ai', 'ROUGH-DRAFTER-HOUSE-TEXT-INSTRUCTIONS.txt'), 'utf8');
+const aiExample = (from, to) => {
+  const start = AI_FILE.indexOf('ROUGH-DRAFTER HOUSE\nNAME', AI_FILE.indexOf(from));
+  return AI_FILE.slice(start, AI_FILE.indexOf(to, start));
+};
+const AI_A = aiExample('17. EXAMPLE A', '\n=====');
+const AI_B = aiExample('18. EXAMPLE B', '\n=====');
+check('the AI file\'s bungalow example (plans + elevations) reads clean', ({ H }) => {
+  const p = H.parse(AI_A);
+  return [p.ok ? `ok ${p.house.type} ${p.house.outline.length}` : errs(H, AI_A), 'ok bungalow 4'];
+});
+check('the AI file\'s 2 storey example (plans only) reads clean', ({ H }) => {
+  const p = H.parse(AI_B);
+  return [p.ok ? `ok ${p.house.type} ${p.house.roof == null || p.house.roof.pitch == null}` : errs(H, AI_B), 'ok twoStorey true'];
+});
+
 const MUTATIONS = [
   ['an inside wall\'s AT is to its middle', s => s.replace('const tc = row.atFt + (tw / 2) / s;\n          const t = extThickFt', 'const tc = row.atFt;\n          const t = extThickFt')],
   ['an inside wall starts on the outside face', s => s.replace('start = { x: f.from.x + f.u.x * tc + f.n.x * t, z: f.from.z + f.u.z * tc + f.n.z * t };', 'start = { x: f.from.x + f.u.x * tc, z: f.from.z + f.u.z * tc };')],

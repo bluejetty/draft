@@ -1029,6 +1029,13 @@
     sayOnStrip(said.join(' '));
   };
 
+  // A NEW DRAWING, NEW's own question first when there is a drawing to
+  // lose: the house on the sheet is not built over. The text just typed
+  // is no reason to ask -- the pad keeps its pages through NEW. One door
+  // for the pad's key and the drive-thru's TEXT TO BUILD window.
+  const buildParsed = (parsed, onCancel = null) => newDrawing({ keep: HT().projectKeep(parsed.house),
+    then: () => raise(parsed), ask: drawingHasWork(), onCancel });
+
   buildBtn.addEventListener('click', () => {
     const parsed = HT().parse(notesPages[notesPage] || '');
     showErrors(parsed.ok ? null : parsed.errors, notesPages[notesPage] || '');
@@ -1036,11 +1043,104 @@
       sayOnStrip(`BUILD FROM TEXT: ${parsed.errors.length} mistake${parsed.errors.length === 1 ? '' : 's'} in the text, nothing built. The list is under the pad.`);
       return;
     }
-    // A NEW DRAWING, NEW's own question first when there is a drawing to
-    // lose: the house on the sheet is not built over. The text just typed
-    // is no reason to ask -- the pad keeps its pages through NEW.
-    newDrawing({ keep: HT().projectKeep(parsed.house), then: () => raise(parsed), ask: drawingHasWork() });
+    buildParsed(parsed);
   });
+
+  // ── TEXT TO BUILD, THE DRIVE-THRU'S PASTE WINDOW ───────────────────────
+  //
+  // jb, 10 Dec 2026: "add to the right of CLASSIC DRAFTING. another button
+  // TEXT TO BUILD and then give a fresh window to past text with a button on
+  // the bottom BUILD.. and also in the area for TEXT TO BUILD give them a
+  // button to press that will give them a TEXT FILE they can use with their
+  // photographs / plans and explain what they should do". The same reader
+  // and the same build as BUILD FROM TEXT: a text with mistakes builds
+  // nothing and the list stays in this window to copy back to the AI; a
+  // clean one puts the board down and builds in a NEW drawing, with the
+  // text kept on an empty NOTES page so the pad's keys (WALL NUMBERS, BUILD
+  // FROM TEXT) work on it after.
+  const tb = document.querySelector('[data-text-build]');
+  const tbText = tb?.querySelector('[data-text-build-text]');
+  const tbErrors = tb?.querySelector('[data-text-build-errors]');
+  const AI_FILE = './house-text-ai/ROUGH-DRAFTER-HOUSE-TEXT-INSTRUCTIONS.txt';
+  const AI_FILE_NAME = 'ROUGH-DRAFTER-HOUSE-TEXT-INSTRUCTIONS.txt';
+  const tbShowErrors = list => {
+    if (!tbErrors) return;
+    tbErrors.textContent = '';
+    if (!list || !list.length) { tbErrors.hidden = true; return; }
+    const head = document.createElement('div');
+    head.className = 'text-build-errors-head';
+    head.textContent = `${list.length} MISTAKE${list.length === 1 ? '' : 'S'}, NOTHING BUILT. Copy this list back to the AI and ask it to fix them:`;
+    tbErrors.append(head);
+    // EVERY ONE, not the pad's first twelve: the whole list goes back to the
+    // AI in one copy.
+    list.forEach(e => {
+      const row = document.createElement('div');
+      row.dataset.textBuildError = String(e.line || 0);
+      row.textContent = e.line ? `LINE ${e.line}: ${e.why}` : e.why;
+      tbErrors.append(row);
+    });
+    tbErrors.hidden = false;
+  };
+  const openTextBuild = () => {
+    if (!tb) return;
+    tb.hidden = false;
+    tbText?.focus();
+  };
+  const closeTextBuild = () => { if (tb) tb.hidden = true; };
+  // ONTO AN EMPTY NOTES PAGE, never over writing: with all five written the
+  // text is not kept, and the build goes on all the same.
+  const keepOnNotes = text => {
+    const page = notesPages.findIndex(t => !t);
+    if (page < 0) return;
+    notesPages[page] = text.slice(0, NOTES_MAX);
+    notesTurnTo(page);
+    notesChanged();
+    syncPageKeys();
+  };
+  if (tb && tbText) {
+    tb.querySelector('[data-text-build-close]')?.addEventListener('click', closeTextBuild);
+    tb.querySelector('[data-text-build-clear]')?.addEventListener('click', () => {
+      tbText.value = '';
+      tbShowErrors(null);
+      tbText.focus();
+    });
+    tb.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      closeTextBuild();
+    });
+    // THE FILE COMES FRESH, not out of the browser's cache: it changes when
+    // the house text grows, and a stale copy teaches the AI old words.
+    tb.querySelector('[data-text-build-file]')?.addEventListener('click', async () => {
+      const hand = (href, revoke) => {
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = AI_FILE_NAME;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        if (revoke) window.setTimeout(() => URL.revokeObjectURL(href), 4000);
+      };
+      try {
+        const res = await fetch(AI_FILE, { cache: 'no-cache' });
+        if (!res.ok) throw new Error(String(res.status));
+        const text = await res.text();
+        hand(URL.createObjectURL(new Blob([text], { type: 'text/plain' })), true);
+      } catch (err) {
+        hand(AI_FILE, false);
+      }
+    });
+    tb.querySelector('[data-text-build-go]')?.addEventListener('click', () => {
+      const text = tbText.value || '';
+      const parsed = HT().parse(text);
+      tbShowErrors(parsed.ok ? null : parsed.errors);
+      if (!parsed.ok) { tbErrors?.scrollIntoView({ block: 'nearest' }); return; }
+      closeTextBuild();
+      if (typeof setSign === 'function') setSign(false);
+      keepOnNotes(text);
+      buildParsed(parsed, openTextBuild);
+    });
+  }
 
   // ON THE NOTES TAB ONLY, as CLEAR is: CALC and TURTLE have their own pages.
   const sync = () => {
@@ -1053,5 +1153,5 @@
   document.querySelectorAll('[data-pad-tab]').forEach(b => b.addEventListener('click', sync));
   sync();
 
-  window.ModelHouseText = Object.freeze({ showErrors, paintTags, setTags, wallsNamedBy, tagsNow });
+  window.ModelHouseText = Object.freeze({ showErrors, paintTags, setTags, wallsNamedBy, tagsNow, openTextBuild, closeTextBuild });
 })();

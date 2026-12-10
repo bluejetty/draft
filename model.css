@@ -1818,6 +1818,36 @@
     letter-spacing:inherit; text-transform:inherit; color: var(--accent);
     background:none; border:1px solid var(--accent); border-radius:4px;
     padding:3px 8px; cursor:pointer; }
+  /* TEXT TO BUILD (jb, 10 Dec 2026): the paste window over the drive-thru
+     (z 7), so one step higher. The box takes the room; BUILD at the foot. */
+  #text-build { position:fixed; inset:0; z-index:9; display:flex; align-items:center;
+    justify-content:center; padding:24px; background:rgba(0,0,0,0.35); }
+  #text-build[hidden] { display:none; }
+  #text-build .text-build-card { max-width:none; width:min(760px, 94vw); max-height:calc(100vh - 48px);
+    box-sizing:border-box; display:flex; flex-direction:column; gap:10px; overflow:auto;
+    /* SOLID, not the see-through panel: the board under it would read through. */
+    background-color: var(--surface-page, #1d1f20); box-shadow: 0 8px 30px rgba(0,0,0,0.45); }
+  #text-build .text-build-head { display:flex; align-items:center; justify-content:space-between; margin:0; font-size:15px; letter-spacing:0.06em; }
+  #text-build .text-build-x { font:inherit; font-size:11px; padding:4px 10px; cursor:pointer;
+    background:transparent; color:inherit; border:1px solid currentColor; border-radius:3px; }
+  #text-build .text-build-steps { margin:0; padding-left:22px; font-family: var(--font-ui); font-size:13px; line-height:1.45; }
+  #text-build .text-build-steps li { margin:2px 0; }
+  #text-build .text-build-file button { flex:0 1 auto; margin:0 auto; padding:7px 18px; }
+  #text-build textarea { width:100%; box-sizing:border-box; min-height:34vh; resize:vertical;
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size:12px; line-height:1.35; padding:8px;
+    border:1px solid var(--rule, #888); border-radius:3px; background:#fffef8; color:#1a1a1a; }
+  #text-build .text-build-errors { max-height:22vh; overflow:auto; font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size:12px; line-height:1.4; padding:8px; border:1px solid var(--ink-warn, #d32f2f); border-radius:3px;
+    color: var(--ink-warn, #d32f2f); background:rgba(211,47,47,0.06); white-space:pre-wrap; user-select:text; }
+  #text-build .text-build-errors[hidden] { display:none; }
+  #text-build .text-build-errors .text-build-errors-head { font-weight:700; margin-bottom:4px; }
+  #text-build .text-build-note { margin:0; font-size:11px; opacity:0.75; }
+  #text-build .text-build-go { font-weight:700; }
+  /* THE TWO PRESSES THAT MATTER wear the drive-thru's dark blue on ROUGH. */
+  html[data-theme="rough"] #text-build .text-build-go,
+  html[data-theme="rough"] #text-build [data-text-build-file] { background:#1f3f6b; color:#fff; border-color:#1f3f6b; }
+  html[data-theme="rough"] #text-build .text-build-go:hover,
+  html[data-theme="rough"] #text-build [data-text-build-file]:hover { background:#2c5a99; color:#fff; }
   .promote-row { display:flex; gap:8px; }
   .promote-row button { flex:1; padding:7px 10px; cursor:pointer;
     border-radius:3px; border:1px solid var(--edge-panel);
