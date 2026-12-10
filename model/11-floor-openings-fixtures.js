@@ -2229,7 +2229,7 @@
   // foundation walls it draws under them (jb, 4 Dec 2026: the CORNER flipped
   // in the basement, where the room's corner was a concrete wall).
   const fixtureWallsHere = () => walls().concat(basementGhostWalls());
-  const tubEndWallNear = (wall, frame, along) => {
+  const tubEndWallNear = (wall, frame, along, toward = 0) => {
     const FG = window.DraftFixtureGeometry;
     let best = null;
     fixtureWallsHere().forEach(other => {
@@ -2238,6 +2238,7 @@
       const hit = FG.wallCross(wall, frame, other);
       if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
       const d = Math.abs(hit.along - along);
+      if (toward && (hit.along - along) * toward <= 0) return;
       if (d <= CORNER_REACH_FT && (!best || d < best.d)) best = { other, d, dir: hit.along <= along ? 1 : -1 };
     });
     return best;
@@ -2291,12 +2292,15 @@
       if (!frame) return;
       const k = Math.abs(frame.ux * u.x + frame.uz * u.z);
       if (k < 0.26) {
-        const hits = ends.map((p, i) => ({ wall, frame, d: faceGap(p, wall, frame), tapEnd: i === 0 }))
-          .filter(e => e.d <= FREE_LAND_FT).sort((a, b) => a.d - b.d);
+        // ITS TAP END ONLY: a tub is never turned end for end to put the
+        // tap on a wall its head was let go by (jb, 9 Dec 2026).
+        const hits = [{ wall, frame, d: faceGap(ends[0], wall, frame), tapEnd: true }]
+          .filter(e => e.d <= FREE_LAND_FT);
         if (hits.length) Es.push(hits[0]);
       }
       if (k > 0.97) {
-        const d = Math.min(faceGap(backMid, wall, frame), faceGap(frontMid, wall, frame));
+        // ITS BACK ONLY: brought up front first, it is not turned round.
+        const d = faceGap(backMid, wall, frame);
         if (d <= FREE_LAND_FT) Bs.push({ wall, frame, d });
       }
     });
@@ -2315,7 +2319,10 @@
         if (!hit || hit.s < -0.2 || hit.s > 1.2) return false;
         dir = along >= hit.along ? 1 : -1;
       } else {
-        const near = tubEndWallNear(wall, frame, along);
+        // THE CROSSING WALL AT ITS TAP END, never one at its head.
+        const tap = ends[0];
+        const tapAlong = (tap.x - wall.start.x) * frame.ux + (tap.z - wall.start.z) * frame.uz;
+        const near = tubEndWallNear(wall, frame, along, tapAlong >= along ? 1 : -1);
         if (!near) return false;
         endWall = near.other;
         dir = near.dir;
@@ -2336,7 +2343,8 @@
     if (E && !Bs.length) {
       // FREE, ITS TAP END ON THE WALL: turned end for end if the head met it,
       // then up against the wall's face, its half inch off.
-      freeTubAt(tub, geo.center, E.tapEnd ? u : { x: -u.x, z: -u.z }, front);
+      // TOWARD ITS TAP END as it is drawn (a tub FLIPped has it at the start).
+      freeTubAt(tub, geo.center, unitOf(geo.center, ends[0]), front);
       const g = FG.fixtureGeometry([], tub);
       const tap = midOf(g.corners[1], g.corners[2]);
       const f = E.frame, n = { x: f.nx, z: f.nz };
@@ -2353,9 +2361,8 @@
   };
   // AN ALCOVE TUB PULLED OUT OF ITS ALCOVE: as any piece pulled off its wall
   // (pullFixtureFree), a free tub on a line of its own, its tap end kept.
-  const pullTubFree = md => {
+  const tubOutOfCorner = (fixture, host, frame) => {
     const FG = window.DraftFixtureGeometry;
-    const { fixture, host, frame } = md;
     const geo = FG.tubGeometry(fixtureWallsHere(), fixture, host, frame);
     if (!geo) return false;
     const c = geo.corners;
@@ -2364,6 +2371,11 @@
     fixture.width = Math.max(Number(fixture.width) || 0, 0.5);
     freeTubAt(fixture, geo.center, unitOf(far, near), unitOf(midOf(c[0], c[1]), midOf(c[2], c[3])));
     fixture.levelId = fixture.levelId ?? host.levelId;
+    return true;
+  };
+  const pullTubFree = md => {
+    const { fixture, host, frame } = md;
+    if (!tubOutOfCorner(fixture, host, frame)) return false;
     md.free = true;
     md.pulled = true;
     md.lit = null;
@@ -2377,6 +2389,17 @@
   // face lands on (within 9"), its middle along that wall, the side it stands
   // on -- the WALL OFF projection. An island's pieces go with it.
   const FREE_LAND_FT = 0.75;
+  // SQUARE ENOUGH to call a wall parallel to a piece's back or side: about
+  // 2 degrees (|cos| within this of 0 or 1).
+  const HELD_SQUARE = 0.035;
+  // THE WAY A PIECE FACES in the room: its front, a unit vector -- a piece on
+  // its back's wall faces off it to its side, one on its side faces along it.
+  const pieceFront = geo => {
+    if (!geo?.frame) return null;
+    if (geo.piece?.frame) return { x: geo.piece.frame.nx, z: geo.piece.frame.nz };
+    const s = geo.side === -1 ? -1 : 1;
+    return { x: geo.frame.nx * s, z: geo.frame.nz * s };
+  };
   // ── A PENINSULA LET GO BY A WALL (jb, 8 Dec 2026) ─────────────────────
   //
   // Its corner end within PENINSULA_SEAT_FT of the room face of a wall it
@@ -2456,50 +2479,73 @@
       const landed = tubLand(md, geo);
       if (landed) { md.tubLanded = landed; return landed.wall; }
     }
-    // ITS BACK OR ITS FRONT: brought up front first, it turns round and
-    // hangs with its back on that wall, facing the room.
-    // OR EITHER SIDE (Movie, 25 Oct: "the VANITY doesn't go with its back
-    // towards the wall, it seems to only get positioned this way"): a free
-    // piece stands with its back to the top of the sheet, so against a wall
-    // running up the sheet it is a side that meets it -- and it turns a
-    // quarter to put its back there.
-    const mid = (a, b) => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
+    // IT KEEPS THE WAY IT IS TURNED (jb, 9 Dec 2026: "the sink keeps
+    // flipping to the wrong wall. can we make it so that the sink doesn't
+    // rotate and grab walls unless the user uses the rotate command. keep
+    // the objects in the rotation they are placed until the user changes
+    // it"). It used to take whichever of its four sides was nearest a wall
+    // and turn to put its back there -- in a corner an inch decided it, and
+    // a vanity let go by the top wall turned a quarter onto the side wall.
+    // Now it is never turned. It goes onto a wall only when:
+    //   - its BACK is against it, the wall running the way the back does;
+    //   - or, with no wall at its back, a SIDE is (ATTACH L or R), the
+    //     piece standing as it is.
+    // Its front against a wall, or a wall crossing it, leaves it free.
+    // ROTATE (or ATTACH in OBJ / PROP) is how a piece is turned.
     const c = geo.corners;
-    const edges = [mid(c[0], c[1]), mid(c[2], c[3]), mid(c[1], c[2]), mid(c[3], c[0])];
-    let best = null, bestD = Infinity;
+    const F = pieceFront(geo);
+    if (!F || !c || c.length < 4) return null;
+    const ctr = geo.center;
+    const sideOk = !md.riders.length && !!FG.canAttachSide?.(md.fixture);
+    // ITS FOUR EDGES, each named by the way it faces.
+    const edges = [0, 1, 2, 3].map(i => {
+      const a = c[i], b = c[(i + 1) % 4];
+      const m = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+      const ol = Math.hypot(m.x - ctr.x, m.z - ctr.z) || 1;
+      const o = { x: (m.x - ctr.x) / ol, z: (m.z - ctr.z) / ol };
+      const k = o.x * F.x + o.z * F.z;
+      return { m, len: Math.hypot(b.x - a.x, b.z - a.z), facing: k < -0.9 ? 'back' : k > 0.9 ? 'front' : 'side' };
+    }).filter(e => e.facing === 'back' || (e.facing === 'side' && sideOk));
     // NOT A WALL TOO SHORT TO CARRY IT (jb, 29 Nov 2026: a 5' TUB let go
     // against a 2'-6" stub went on it, hung past both its ends, and the file
     // refused it on the next open -- the tub was gone). Such a wall is passed
-    // over, so the piece goes on the next wall it meets, or stays free.
-    const reach = FG.alongWidth(md.fixture);
+    // over, so the piece stays free.
+    const near = wall => {
+      const frame = wall?.start && wall.end && FG.wallFrame(wall);
+      if (!frame) return null;
+      // RUNNING THE WAY THAT EDGE DOES: square to its front for the back,
+      // with it for a side.
+      const k = Math.abs(frame.ux * F.x + frame.uz * F.z);
+      let best = null;
+      edges.forEach(edge => {
+        if (edge.facing === 'back' ? k > HELD_SQUARE : k < 1 - HELD_SQUARE) return;
+        if (frame.len + 1e-6 < edge.len) return;
+        // THE FACE, not the centre line: half the wall's thickness counts.
+        const off = G.pointToSegment(edge.m, wall).d;
+        const d = Math.max(0, off - Math.max(Math.abs(frame.startOff), Math.abs(frame.endOff)));
+        // THE BACK FIRST, whenever a wall is in reach of it: a side wall an
+        // inch nearer in a corner does not take it (jb's WC 1 vanity).
+        const rank = d + (edge.facing === 'side' ? 10 : 0);
+        if (d <= FREE_LAND_FT && (!best || rank < best.rank)) best = { wall, frame, d, rank, facing: edge.facing };
+      });
+      return best;
+    };
     // THE WALL IT CAME OFF FIRST, when its back is still against it (a
     // block moved along its wall), so a crossing wall at its end does not
     // take it.
-    const near = wall => {
-      const frame = wall?.start && wall.end && FG.wallFrame(wall);
-      if (!frame || frame.len + 1e-6 < reach) return null;
-      let d = Infinity;
-      edges.forEach(edge => {
-        const off = G.pointToSegment(edge, wall).d;
-        d = Math.min(d, Math.max(0, off - Math.max(Math.abs(frame.startOff), Math.abs(frame.endOff))));
-      });
-      return { d, frame };
-    };
-    const own = md.prefer && fixtureWallsHere().includes(md.prefer) ? near(md.prefer) : null;
-    if (own && own.d <= FREE_LAND_FT) { best = { wall: md.prefer, frame: own.frame }; bestD = own.d; }
-    else fixtureWallsHere().forEach(wall => {
-      const frame = wall.start && wall.end && FG.wallFrame(wall);
-      if (!frame || frame.len + 1e-6 < reach) return;
-      edges.forEach(edge => {
-        const { d } = G.pointToSegment(edge, wall);
-        // THE FACE, not the centre line: half the wall's thickness counts.
-        const face = Math.max(0, d - Math.max(Math.abs(frame.startOff), Math.abs(frame.endOff)));
-        if (face < bestD) { bestD = face; best = { wall, frame }; }
-      });
+    let best = md.prefer && fixtureWallsHere().includes(md.prefer) ? near(md.prefer) : null;
+    if (best && best.facing !== 'back') best = null;
+    if (!best) fixtureWallsHere().forEach(wall => {
+      const hit = near(wall);
+      if (hit && (!best || hit.rank < best.rank)) best = hit;
     });
-    if (!best || bestD > FREE_LAND_FT) return null;
+    if (!best) return null;
     const { wall, frame } = best;
-    // WHERE A CORNER'S LEG WAS, to keep it there (seatCornerOnWall).
+    // RUN THE OTHER WAY from the line it stood on, a piece's own ends swap
+    // names along the new wall: its CORNER leg, a tub's tap, an island's
+    // sink slid off centre stay where they are in the room.
+    const was = geo.frame;
+    const reversed = !!was && best.facing === 'back' && (was.ux * frame.ux + was.uz * frame.uz) < 0;
     const legWas = md.fixture.kind === 'cornerbase' && geo.cornerAlong != null
       ? geo.frame.at(geo.cornerAlong, (geo.backOff + geo.frontOff) / 2) : null;
     [md.fixture, ...md.riders.map(r => r.item)].forEach(item => {
@@ -2514,6 +2560,18 @@
       delete item.host;
       // AGAINST THE FACE: an island keeps the aisle it stood off at.
       if (item.kind !== 'island' && !md.riders.some(r => r.item === item)) delete item.standoff;
+      if (item === md.fixture && best.facing === 'side') {
+        // ITS FRONT STAYS WHERE IT LOOKED: along the wall one way or the
+        // other, so the side against the wall is its left or its right.
+        const toward = (F.x * frame.ux + F.z * frame.uz) >= 0 ? 1 : -1;
+        item.attach = toward === item.side ? 'right' : 'left';
+      } else if (item === md.fixture) delete item.attach;
+      if (reversed) {
+        if (item.kind === 'tub' && item.endWallId == null) {
+          if (item.tapStart === true) delete item.tapStart; else item.tapStart = true;
+        }
+        if (Number.isFinite(Number(item.sinkShift)) && item.sinkShift != null) item.sinkShift = -Number(item.sinkShift);
+      }
     });
     if (md.fixture.kind === 'cornerbase' && !md.riders.length) seatCornerOnWall(md.fixture, legWas);
     return wall;
@@ -2581,6 +2639,42 @@
       Object.assign(item, before);
     });
     c.lifted = false;
+  };
+  // ── ROTATE TURNS A PIECE ON A WALL (jb, 9 Dec 2026) ──────────────────
+  //
+  // "keep the objects in the rotation they are placed until the user
+  // changes it" -- so ROTATE is how a piece is turned, and it no longer
+  // refuses one on a wall. Picked pieces whose wall is not turning with
+  // them come off it first, onto lines of their own where they stood (as
+  // a pull off the wall lifts them; an alcove tub out of its corner), and
+  // turn about their middle as free pieces do. They stand free after it:
+  // let go against a wall, each goes onto it as it is now turned. An
+  // island takes its pieces; a piece inside an island alone stays put.
+  // { edits, items }: the 'props' edits that put them back on their walls
+  // (first in the turn's UNDO), and every piece now on a line of its own.
+  const fixtureTurnLift = entries => {
+    const FG = window.DraftFixtureGeometry;
+    if (!FG) return null;
+    const turning = new Set(entries.filter(e => e.type === 'wall').map(e => String(e.item.id)));
+    const all = fixtures();
+    const list = entries.filter(e => e.type === 'fixture' && e.item.wallId != null && !turning.has(String(e.item.wallId)))
+      .map(e => e.item).filter(f => !FG.islandHolding(all, f));
+    if (!list.length) return null;
+    const edits = [], items = [];
+    list.filter(f => f.kind === 'tub' && f.endWallId).forEach(f => {
+      const wall = fixtureWallsHere().find(w => String(w.id) === String(f.wallId));
+      const frame = wall && FG.wallFrame(wall);
+      const before = { ...f };
+      if (frame && tubOutOfCorner(f, wall, frame)) { edits.push({ item: f, before }); items.push(f); }
+    });
+    const rest = list.filter(f => !(f.kind === 'tub' && f.endWallId));
+    const carry = rest.length ? fixtureCarryBegin(rest) : null;
+    if (carry) {
+      fixtureCarryTo(carry, 0, 0);
+      edits.push(...carry.edits);
+      items.push(...carry.moving);
+    }
+    return items.length ? { edits, items } : null;
   };
   // LET GO: each lead piece onto the wall it came off if its back is still
   // against it, else any wall freeFixtureLand finds, else free. The words.
@@ -2828,9 +2922,15 @@
       }
       else if (onto && md.fixture.kind === 'cornerbase') {
         sayOnStrip(`${fixtureLabel(md.fixture)} is on that wall now, its corner end toward the nearest wall it meets. UNDO puts it back.`);
-      } else sayOnStrip(onto ? `${fixtureLabel(md.fixture)} is on that wall now -- ATTACH TO: B, L or R. UNDO puts it back.`
-        : `${fixtureLabel(md.fixture)} moved, on no wall -- let it go against one to put it on it. UNDO puts it back.`);
-      if (onto && !md.riders.length) offerAttach(md.fixture);
+      } else {
+        // NO ATTACH TO B / L / R ASKED (jb, 9 Dec 2026): the way it is held
+        // says which of its sides is on the wall. OBJ / PROP's ATTACH row
+        // still turns it on purpose.
+        const by = md.fixture.attach === 'left' ? 'its left side' : md.fixture.attach === 'right' ? 'its right side' : 'its back';
+        sayOnStrip(onto ? `${fixtureLabel(md.fixture)} is on that wall now, ${by} to it, turned as it was. UNDO puts it back.`
+          : `${fixtureLabel(md.fixture)} moved, on no wall, turned as it was -- let it go with its back (or a side) `
+            + 'against a wall to put it on it; ROTATE turns it. UNDO puts it back.');
+      }
     } else if (md.moved) {
       undoStack.push(withLinks({ kind: 'props', edits: md.edits }));
       markDirty();
@@ -3443,19 +3543,21 @@
     if (!frame) return;
     const half = (Number(fixture.width) || 0) / 2;
     const along = Number(fixture.offset) || 0;
+    // ITS LEG STAYS AT THE END IT WAS (jb, 9 Dec 2026: pieces keep the way
+    // they are turned): the corner end is never swapped to meet a wall at
+    // the other end; it only slides tight to a wall its own corner end meets.
+    if (legWas) {
+      const t = (legWas.x - wall.start.x) * frame.ux + (legWas.z - wall.start.z) * frame.uz;
+      fixture.corner = t >= along ? 1 : -1;
+    }
     const face = cornerFaceNear(wall, frame, along);
     if (face != null) {
       const turn = face > along ? 1 : -1;
       const offset = face - turn * half;
-      if (offset - half >= -0.01 && offset + half <= frame.len + 0.01) {
+      if ((!legWas || turn === fixture.corner) && offset - half >= -0.01 && offset + half <= frame.len + 0.01) {
         fixture.corner = turn;
         fixture.offset = offset;
-        return;
       }
-    }
-    if (legWas) {
-      const t = (legWas.x - wall.start.x) * frame.ux + (legWas.z - wall.start.z) * frame.uz;
-      fixture.corner = t >= along ? 1 : -1;
     }
   };
   const cornerPress = (kind, placement) => {

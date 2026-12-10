@@ -120,14 +120,16 @@ test('a free toilet drags anywhere, and let go by a wall it hangs on that wall',
   const xs = box.map(p => p[0]), zs = box.map(p => p[1]);
   expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(8, 1);
   expect(Math.min(...zs), 'moved 3 ft off the old wall line').toBeGreaterThan(2.5);
-  // NOW BACK UP TO THE FAR WALL: its back lands on that wall's face.
+  // NOW ON TO THE FAR WALL, ITS FRONT FIRST: it keeps the way it is
+  // turned (jb, 9 Dec 2026), so it is not turned round onto that wall --
+  // it stands free there, facing as it did.
+  const was = loo.side;
   await drag(page, at, [8, 4.4], [8, 7.3]);
   d = await saved(page);
   loo = d.fixtures.find(f => f.id === 'loo');
-  expect(loo.wallId, 'hung on the far wall').toBe('far');
-  expect(loo.host).toBeUndefined();
-  expect(loo.offset).toBeCloseTo(8, 1);
-  expect(loo.side, 'facing back into the room').toBe(-1);
+  expect(loo.wallId, 'not turned round onto the far wall').toBeNull();
+  expect(loo.host).toBeTruthy();
+  expect(loo.side, 'facing as it did').toBe(was);
 });
 
 test('a free fixture copies and pastes, and the copy is free too', async ({ page }) => {

@@ -90,15 +90,16 @@ test('they stay inside the wall, together', async ({ page }) => {
   expect(after[1].offset - after[0].offset).toBeCloseTo(3, 6);
 });
 
-test('pulled more than 3 ft off the wall, the block comes off whole and sticks to the wall it is let go against', async ({ page }) => {
+test('pulled more than 3 ft off the wall, the block comes off whole and is not turned onto the wall its fronts meet', async ({ page }) => {
   const { at, z } = await open(page);
   await pickBoth(page, at, z);
   await page.keyboard.press('m');
-  // Down the room until their fronts meet the bottom wall: they go onto it,
-  // turned round with their backs to it, side by side as they were.
+  // Down the room until their fronts meet the bottom wall: they keep the
+  // way they are turned (jb, 9 Dec 2026), so they stand free there, side
+  // by side as they were -- not turned round with their backs to it.
   await drag(page, at(8, z), at(8, z + 9.5));
   const after = await pieces(page);
-  expect(after.map(p => p.wallId), 'both on the bottom wall').toEqual(['d', 'd']);
+  expect(after.map(p => p.wallId), 'both still free').toEqual([null, null]);
   expect(Math.abs(after[1].centre.x - after[0].centre.x), 'still side by side, 3 ft apart').toBeCloseTo(3, 1);
   expect(after[0].centre.z).toBeCloseTo(after[1].centre.z, 6);
   await page.keyboard.press('Control+z');
