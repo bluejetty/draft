@@ -852,7 +852,33 @@ if (!window.DraftDrawingFormat) {
         // ROD's distance off the wall is its depth); `height` a SIDE PANEL's.
         ...builtInRecord(kind, fixture),
       };
-    }), env.drops).filter(Boolean);
+    }), env.drops).filter(Boolean).map((f, i, list) => islandLineHeal(f, list));
+
+  // A PIECE HELD BY A FREE ISLAND STANDS ON THE ISLAND'S OWN LINE (jb, 9 Dec
+  // 2026: "sink still won't push up against the DW" -- "about 5" gap"). A
+  // DW dragged inside a free peninsula used to slide its own copy of the
+  // island's line rather than its offset, so its offset no longer said where
+  // it stood on the island and the sink stopped short of it. Read back onto
+  // the island's line, the offset moved by the distance between the two
+  // lines' starts along it: it stands and draws exactly where it was.
+  const islandLineHeal = (f, list) => {
+    if (!f.host || f.kind === 'island' || !/^free:/.test(f.host.id)) return f;
+    const island = list.find(o => o.kind === 'island' && o.host && o.host.id === f.host.id
+      && String(o.levelId) === String(f.levelId));
+    if (!island) return f;
+    const a = island.host, b = f.host;
+    const len = Math.hypot(a.end.x - a.start.x, a.end.z - a.start.z);
+    if (!(len > 1e-9)) return f;
+    const ux = (a.end.x - a.start.x) / len, uz = (a.end.z - a.start.z) / len;
+    const bl = Math.hypot(b.end.x - b.start.x, b.end.z - b.start.z) || 1;
+    // The same way along, on the same line: only then is it the island's.
+    if ((b.end.x - b.start.x) / bl * ux + (b.end.z - b.start.z) / bl * uz < 0.999) return f;
+    const dx = b.start.x - a.start.x, dz = b.start.z - a.start.z;
+    if (Math.abs(dx * uz - dz * ux) > 1e-3) return f;
+    const along = dx * ux + dz * uz;
+    if (Math.abs(along) < 1e-9 && Math.abs(b.end.x - a.end.x) + Math.abs(b.end.z - a.end.z) < 1e-9) return f;
+    return { ...f, offset: f.offset + along, host: { ...a, start: { ...a.start }, end: { ...a.end } } };
+  };
 
   // Surface openings are free-form closed outlines cut from a host floor or
   // roof footprint (stairwells, skylights, chimneys). Host existence is the
