@@ -1417,8 +1417,9 @@
     const fmt = window.DraftFormatters?.formatArchitecturalInches;
     const long = 30.5 + 36 + washroomVanityIn;
     return `${name}: ${washroomVanityIn}" vanity, ${fmt ? fmt(long) : `${long}"`} long`
-      + ' — press in a corner of the room: tub on one wall, toilet and vanity on the other.'
-      + ' TAB 6" longer, SHIFT+TAB shorter, F swaps the walls, Esc to put it down.';
+      + ' — press in a corner of the room: tub on one wall, toilet and vanity on the other'
+      + ' (in open floor it brings its own walls and door). TAB 6" longer, SHIFT+TAB shorter,'
+      + ' F swaps the walls, [ ] turn, Esc to put it down.';
   };
   const stepWashroomVanity = step => {
     const WP = window.DraftWashroomPresets;
@@ -1433,7 +1434,13 @@
     const WP = window.DraftWashroomPresets;
     const FG = window.DraftFixtureGeometry;
     if (!WP || !FG || !washroomPreset || !at) return null;
-    if (washroomIsCorner()) return washroomCornerPlacement(at);
+    // IN A CORNER, WC 1 / WC 2 DROP THEIR PIECES ONLY; IN OPEN FLOOR THEY
+    // BRING THEIR OWN WALLS AND DOOR, as before (jb, 9 Dec 2026: "the WC1
+    // and WC2 aren't placing").
+    if (washroomIsCorner()) {
+      const inCorner = washroomCornerPlacement(at);
+      if (inCorner) return inCorner;
+    }
     const pose = { at: { x: at.x, z: at.z }, angleDeg: washroomTurn, flip: washroomFlip };
     const snap = WP.snapToExterior(washroomPreset, pose, washroomExteriorWalls(),
       wall => FG.wallFrame(wall));
@@ -1546,7 +1553,7 @@
   };
 
   const dropWashroom = at => {
-    if (washroomIsCorner()) return dropCornerWashroom(at);
+    if (washroomIsCorner() && washroomCornerPlacement(at)) return dropCornerWashroom(at);
     const room = washroomPlacement(at);
     if (!room) return null;
     const { levelId, viewId } = onActiveLevel();

@@ -12,7 +12,12 @@ const h = require('./helpers');
 const MAIN_FL = 3;
 const IN = 1 / 12;
 
+// A refused corner under the cursor once threw in the preview painter.
+test.afterEach(async ({ page }) => { expect(page.__errors || [], 'no page errors').toEqual([]); });
+
 async function houseOnLivePage(page) {
+  page.__errors = [];
+  page.on('pageerror', e => page.__errors.push(String(e)));
   await h.openModel(page, { webgl: false, rails: false, entryCoach: true });
   await expect(page.locator('[data-entry-coach]')).toBeVisible({ timeout: 4000 });
   await page.locator('[data-first-bone-press]').click();
@@ -110,23 +115,34 @@ test('WC 1 into a corner: no walls of its own but the 2x6, tub / 36" toilet / 24
   expect((undone.roomTags || []).some(t => t.name === 'WC 1')).toBe(false);
 });
 
-test('WC 2 into a corner: no walls at all, the tub tap end on the toilet wall; open floor says to press by a corner', async ({ page }) => {
+test('WC 2 into a corner: no walls at all, the tub tap end on the toilet wall; in open floor it brings its own walls and door', async ({ page }) => {
   await houseOnLivePage(page);
   const before = await house(page);
   await arm(page, 'B');
+  // OPEN FLOOR (jb, 9 Dec 2026: "the WC1 and WC2 aren't placing"): its own
+  // four 2x4s and its door, as WC 2 always was.
   await pressWorld(page, { x: (before.x0 + before.x1) / 2 + 0.3, z: (before.z0 + before.z1) / 2 + 0.3 });
-  const said = await page.locator('#strip-message').textContent();
+  await expect(page.locator('#strip-message')).toContainText('WC 2 placed');
+  await saveNow(page);
+  let after = await h.savedDrawing(page);
+  const own = after.walls.filter(w => !before.drawing.walls.some(o => o.id === w.id));
+  expect(own).toHaveLength(4);
+  expect((after.fenestrations || []).filter(f => f.type === 'door' && own.some(w => w.id === f.wallId))).toHaveLength(1);
+  await page.keyboard.press('Control+z');
+  await saveNow(page);
+  after = await h.savedDrawing(page);
+  expect(after.walls).toHaveLength(before.drawing.walls.length);
+  // IN A CORNER: the pieces only.
   await pressWorld(page, { x: before.x0 + 1, z: before.z0 + 1 });
   await expect(page.locator('#strip-message')).toContainText('WC 2 placed with a 24" vanity');
   await page.keyboard.press('Escape');
   await shot(page, 'wc2-placed', { x: before.x0 + 3, z: before.z0 + 4 });
   await saveNow(page);
-  const after = await h.savedDrawing(page);
+  after = await h.savedDrawing(page);
   expect(after.walls).toHaveLength(before.drawing.walls.length);
   const byKind = Object.fromEntries(after.fixtures.map(f => [f.kind, f]));
   expect(byKind.tub.endWallId).toBe(byKind.toilet.wallId);
   expect(byKind.vanity.width * 12).toBeCloseTo(24, 3);
-  expect(said).toBeTruthy();
 });
 
 test('a toilet already drawn 20" wide grows to 36" on open where it has room, and no further than its neighbours allow', async ({ page }) => {

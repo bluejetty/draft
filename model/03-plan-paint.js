@@ -474,7 +474,7 @@
     const FG = window.DraftFixtureGeometry;
     const room = washroomPlacement(cursorWorld);
     if (!R || !FG || !room) return;
-    if (washroomIsCorner()) { paintCornerWashroomPreview(room); return; }
+    if (room.first || room.refused) { paintCornerWashroomPreview(room); return; }
     const { levelId } = onActiveLevel();
     const ghost = room.walls.map(w => ({
       id: `washroom-${w.key}`, start: { ...w.start, y: 0 }, end: { ...w.end, y: 0 },
