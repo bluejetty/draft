@@ -2711,7 +2711,7 @@ const roofRiseAt = (roof, p, faces) => {
 // plane, or one the solver cannot face.
 const ROOF_PIECE_EPS = 1 / 384;
 const ROOF_PIECE_KEYS = ['levelId', 'sourceLevelId', 'sourceShapeId', 'drawnOn', 'garage',
-  'plateHeightFt', 'fascia', 'roofing', 'gableCorner', 'layer'];
+  'plateHeightFt', 'bearAtFt', 'porch', 'canopy', 'fascia', 'roofing', 'gableCorner', 'layer'];
 const roofPieces = roof => {
   if (!roof || !Array.isArray(roof.points) || roof.points.length < 3) return [];
   const { crossGables, cuts, ...bare } = roof;

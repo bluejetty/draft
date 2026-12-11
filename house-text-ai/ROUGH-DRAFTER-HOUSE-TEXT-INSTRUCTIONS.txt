@@ -193,6 +193,18 @@ named by a main floor wall under it:
 LOW ROOF ON WALL 3  SHED  WALLS 11'-1 1/8"  PITCH 3/12     (SHED or HIP; WALLS only when its walls
                                                            are taller than the storey)
 
+A roof over a deck or porch, out to its columns, is a PORCH ROOF named by the deck edge farthest
+from the house (the deck comes in section 12, DECKS; put POST ON lines where the columns stand):
+PORCH ROOF ON D1.2  SHED  PITCH 2/12  OVERHANG 1'-0"     (SHED slopes away from the house; HIP hips
+                                                         its ends; GABLE ends in a gable over the deck
+                                                         edge; FROM d TO d roofs part of the edge)
+
+A little roof over a door with nothing under it (no deck, no posts) is a CANOPY on that wall:
+CANOPY ON WALL 1  AT 20'-0"  WIDE 6'-0"  DEEP 4'-0"  HEIGHT 8'-6"  PITCH 1/12
+  (AT to its middle along the wall like a door, WIDE along the wall, DEEP out from the wall,
+   HEIGHT its low edge over that floor. Put BASEMENT or 2ND FL in front for those floors.
+   It must stay outside the house: in a recess, no wider than the recess.)
+
 ====================================================================
 7. GARAGE OUTLINE (only with GARAGE ATTACHED or ATTACHED ROOM OVER)
 ====================================================================

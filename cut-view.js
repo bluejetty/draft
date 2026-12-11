@@ -2122,6 +2122,16 @@ if (!window.DraftCutView) {
   // keeps a one-storey roof; every other roof sits on top of the full wall
   // stack.
   function roofBaseElev(roof, stack, env) {
+    // A ROOF HUNG AT A HEIGHT OF ITS OWN over the floor it is raised from
+    // (house-text.js CANOPY, jb 11 Dec 2026: the little roof over a door):
+    // `bearAtFt` over that floor's top -- the basement's slab for level 1.
+    if (typeof roof.bearAtFt === 'number' && Number.isFinite(roof.bearAtFt) && roof.sourceLevelId != null) {
+      const own = stack.floors.find(level => Number(level.id) === Number(roof.sourceLevelId));
+      if (own) return own.floorTop + roof.bearAtFt;
+      if (Number(roof.sourceLevelId) === 1 && stack.foundation && Number.isFinite(stack.foundation.slabTop)) {
+        return stack.foundation.slabTop + roof.bearAtFt;
+      }
+    }
     const plate = Number(roof.plateHeightFt);
     if (isGarageRoof(roof, env) && Number.isFinite(plate) && stack.floors.length) {
       // A thickened edge garage's plate is measured off its slab.
