@@ -320,11 +320,17 @@
     const picked = projectWallTypeFor(levelId, 'foundation');
     const stock = WTs.STOCK_WALL_TYPES?.[0]?.id;
     const fdnType = picked === 'concrete_8' && stock ? stock : picked;
+    // THE POUR PROJECT HOLDS, not commitWall's flat 8'-0" (jb, 11 Dec 2026:
+    // a house text's FOUNDATION WALLS 11'-8 1/2" built 8' walls). The stored
+    // assembly is the bearing line, so the sill comes off; PROJECT's default
+    // still lands on 8'-0" exactly.
+    const LA = window.DraftLevelAssembly;
+    const pourFt = assemblyFor(levelId).wallHeightFt - (LA?.SILL_PLATE_IN ?? 1.5) / 12;
     const fdn = raiseLoop(loop, levelId, {
       viewId: 'foundation',
       wallType: fdnType,
       withOutline: false,
-      topHeight,
+      topHeight: topHeight ?? (pourFt > 0 ? Math.round(pourFt * 1e6) / 1e6 : undefined),
     });
     // ITS SLICES RUN FROM THE LINE IN: the concrete on the outline (the
     // outside face), the lining inside. A wall whose body lies on the line's

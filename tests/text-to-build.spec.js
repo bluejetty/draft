@@ -152,3 +152,22 @@ test('the file button hands out the AI instructions file, the one in the repo', 
   expect(got).toBe(want);
   expect(got).toContain('HOW TO USE THIS FILE');
 });
+
+// FOUNDATION WALLS builds the walls that tall (jb, 11 Dec 2026: a text with
+// FOUNDATION WALLS 11'-8 1/2" still stood 8'-0" concrete, so the main floor
+// sat 2'-6" low). The house with no HEIGHTS keeps PROJECT's 8'-0" pour.
+test('FOUNDATION WALLS in the text sets the built foundation walls, no HEIGHTS keeps 8\'-0"', async ({ page }) => {
+  const fdnTops = async text => {
+    await open(page);
+    await page.locator('[data-drivethru-text-build]').click();
+    const win = page.locator('[data-text-build]');
+    await win.locator('[data-text-build-text]').fill(text);
+    await win.locator('[data-text-build-go]').click();
+    await expect(page.locator('#strip-message')).toContainText('built', { timeout: 10000 });
+    return page.evaluate(() => [...new Set(drawing.walls
+      .filter(w => Number(w.levelId) === 1).map(w => Math.round(w.topHeight * 1000) / 1000))]);
+  };
+  expect(await fdnTops(HOUSE)).toEqual([8]);
+  const tall = HOUSE.replace('\nDOORS', '\nHEIGHTS\nFOUNDATION WALLS   10\'-6"\n\nDOORS');
+  expect(await fdnTops(tall)).toEqual([10.5]);
+});
