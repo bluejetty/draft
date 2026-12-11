@@ -1787,6 +1787,25 @@ if (!window.DraftDrawingFormat) {
         // read as a plate height of ZERO bears a garage roof at the main
         // floor line instead of on its wall stack.
         plateHeightFt: num(roof?.plateHeightFt),
+        // A ROOF HUNG AT ITS OWN HEIGHT over the floor it is raised from (a
+        // house text CANOPY), and what the house text said of a PORCH ROOF or
+        // CANOPY, so HOUSE TO TEXT can write the line back.
+        ...(Number.isFinite(num(roof?.bearAtFt)) ? { bearAtFt: num(roof.bearAtFt) } : {}),
+        ...(() => {
+          const said = (o, keys) => {
+            if (!o || typeof o !== 'object') return null;
+            const out = {};
+            keys.forEach(k => {
+              const v = o[k];
+              if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+              else if (typeof v === 'string' && /^[A-Za-z0-9 ._-]{1,20}$/.test(v)) out[k] = v;
+            });
+            return Object.keys(out).length ? out : null;
+          };
+          const porch = said(roof?.porch, ['deck', 'edge', 'kind', 'pitch', 'overhangFt', 'fromFt', 'toFt']);
+          const canopy = said(roof?.canopy, ['level', 'wall', 'atFt', 'wideFt', 'deepFt', 'heightFt', 'pitch', 'kind', 'overhangFt']);
+          return { ...(porch ? { porch } : {}), ...(canopy ? { canopy } : {}) };
+        })(),
         // WHICH PROJECT ROW THE BUILD CUT IT FROM, so a changed overhang or
         // pitch on the PROJECT page reshapes it (level-assembly.js
         // roofsFollowingProject). Absent on a roof the drafter cut by hand.

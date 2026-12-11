@@ -756,7 +756,51 @@ check('HOUSE TO TEXT writes GROUND back', ({ H }) => {
   return [H.write({ ...h, ground: { atSlab: true } }).includes('GROUND\nALL WALLS  DOWN TO SLAB'), true];
 });
 
+// ── PORCH ROOFS AND CANOPIES (jb, 11 Dec 2026: "the lower roofs ... should
+// go out and rest on the columns", and "the little low slope roof missing
+// over that bottom middle door"). A PORCH ROOF covers a deck from the house
+// wall out to the deck edge named; a CANOPY hangs off a wall over a door.
+const PORCHED = DECKED.replace('\nGABLE ON 2 4', '\nGABLE ON 2 4\nPORCH ROOF ON D1.2  HIP  PITCH 2/12  OVERHANG 1\'-0"\nCANOPY ON WALL 1  AT 20\'-0"  WIDE 6\'-0"  DEEP 4\'-0"  PITCH 1/12');
+check('a porch roof and a canopy read clean', ({ H }) => [errs(H, PORCHED), '']);
+check('a porch roof: its deck edge, kind, pitch and overhang', ({ H }) => {
+  const o = H.parse(PORCHED).house.roof.porchRoofs[0];
+  return [`${o.deck}.${o.edge} ${o.kind} ${o.pitch} ${o.overhangFt}`, 'D1.2 hip 2 1'];
+});
+check('a porch roof covers the deck from its far edge back to the house wall', ({ H }) => [ring(H.parse(PORCHED).porches[0].ring), '-14,-28 -30,-28 -30,-40 -14,-40']);
+check('a porch roof stops at a house corner a sliver short of the deck end', ({ H }) => {
+  // The house wall behind jogs back 4 ft a foot short of the deck's end.
+  const house = [{ x: 0, z: 0 }, { x: -20, z: 0 }, { x: -20, z: -10 }, { x: -9, z: -10 }, { x: -9, z: -14 }, { x: 0, z: -14 }];
+  const legs = [{ from: { x: -10, z: -20 }, to: { x: 0, z: -20 } }];
+  const deck = [{ x: -10, z: -10 }, { x: -10, z: -20 }, { x: 0, z: -20 }, { x: 0, z: -14 }];
+  return [ring(H.porchRing(legs, 1, null, null, deck, house)), '0,-14 -9,-14 -9,-20 0,-20'];
+});
+check('a canopy: wall, AT to its middle, WIDE, DEEP; HEIGHT clears the door under it', ({ H }) => {
+  const p = H.parse(PORCHED);
+  const o = p.canopies[0].spec;
+  return [`${o.level} ${o.wall} ${o.atFt} ${o.wideFt} ${o.deepFt} ${o.heightFt} ${o.pitch} / ${ring(p.canopies[0].ring)}`, '3 1 20 6 4 8 1 / -17,0 -23,0 -23,4 -17,4'];
+});
+check('a canopy over an 8 ft door clears its head by 6"', ({ H }) => [H.parse(PORCHED.replace('EXT 36" X 80"', 'EXT 36" X 96"')).canopies[0].spec.heightFt, 8.5]);
+check('a BASEMENT canopy is on the FOUNDATION level', ({ H }) => [H.parse(PORCHED.replace('CANOPY ON', 'BASEMENT CANOPY ON')).house.roof.canopies[0].level, 1]);
+check('a porch roof over a deck that is not there', ({ H }) => [errs(H, PORCHED.replace('ON D1.2  HIP', 'ON D2.2  HIP')).replace(/^\d+: /, ''), 'there is no deck D2 -- place it in DECKS']);
+check('a porch roof named on the deck edge against the house', ({ H }) => [errs(H, PORCHED.replace('ON D1.2  HIP', 'ON D1.4  HIP')).replace(/^\d+: /, ''), 'D1 has no edge 4 -- it has 3']);
+check('a canopy in a recess fits between its walls; one wider runs into the house', ({ H }) => {
+  // A front recess 10 ft wide and 3 ft deep; its back wall runs W from x = -15.
+  const house = [{ x: 0, z: 0 }, { x: -15, z: 0 }, { x: -15, z: -3 }, { x: -25, z: -3 }, { x: -25, z: 0 }, { x: -40, z: 0 }, { x: -40, z: -30 }, { x: 0, z: -30 }];
+  const back = { from: { x: -15, z: -3 }, to: { x: -25, z: -3 } };
+  return [`${ring(H.canopyRing(back, 5, 10, 6, house))} / ${H.canopyRing(back, 5, 12, 6, house)}`, '-15,-3 -25,-3 -25,3 -15,3 / null'];
+});
+check('a canopy lower than the door under it', ({ H }) => [errs(H, PORCHED.replace('DEEP 4\'-0"  PITCH', 'DEEP 4\'-0"  HEIGHT 6\'-6"  PITCH')).replace(/^\d+: /, ''), 'a 6\'-8" door stands under it -- HEIGHT 6\'-6" is lower than its head']);
+check('a canopy it cannot read', ({ H }) => [errs(H, PORCHED.replace('WIDE 6\'-0"', 'BROAD 6\'-0"')).replace(/^\d+: /, '').slice(0, 40), 'a canopy is CANOPY ON WALL n AT d WIDE w']);
+check('HOUSE TO TEXT writes porch roofs and canopies back', ({ H }) => {
+  const h = H.parse(PORCHED).house;
+  const t = H.write(h).split('\n').filter(l => /PORCH ROOF|CANOPY/.test(l)).join(' | ');
+  return [t, 'PORCH ROOF ON D1.2  HIP  PITCH 2/12  OVERHANG 1\'-0" | CANOPY ON WALL 1  AT 20\'-0"  WIDE 6\'-0"  DEEP 4\'-0"  PITCH 1/12'];
+});
+
 const MUTATIONS = [
+  ['a porch roof stops at a house corner a sliver short', s => s.replace('if (t < a0 + SLIVER_FT && t > a0 + 0.05 && t < a1 - SLIVER_FT) a0 = t;', '')],
+  ['a canopy is centred AT, like a door', s => s.replace('const a = { x: mid.x - u.x * wideFt / 2, z: mid.z - u.z * wideFt / 2 };\n    const b = { x: mid.x + u.x * wideFt / 2, z: mid.z + u.z * wideFt / 2 };', 'const a = mid;\n    const b = { x: mid.x + u.x * wideFt, z: mid.z + u.z * wideFt };')],
+  ['a canopy clears the door under it by 6"', s => s.replace('Math.max(8, head + 0.5)', 'Math.max(8, head)')],
   ['an inside wall\'s AT is to its middle', s => s.replace('const tc = row.atFt + (tw / 2) / s;\n          const t = extThickFt', 'const tc = row.atFt;\n          const t = extThickFt')],
   ['an inside wall starts on the outside face', s => s.replace('start = { x: f.from.x + f.u.x * tc + f.n.x * t, z: f.from.z + f.u.z * tc + f.n.z * t };', 'start = { x: f.from.x + f.u.x * tc, z: f.from.z + f.u.z * tc };')],
   ['a B wall starts on the middle line of its wall', s => s.replace('start = { x: a.x + u.x * tc + n.x * side * tp / 2, z: a.z + u.z * tc + n.z * side * tp / 2 };', 'start = { x: a.x + u.x * tc, z: a.z + u.z * tc };')],

@@ -786,7 +786,15 @@
       return r.some((a, i) => G2.pointToSegment(mid, { start: a, end: r[(i + 1) % r.length] }).d < 0.05);
     };
     const lowSpecs = (parsed.house.roof && parsed.house.roof.lowRoofs) || [];
+    // A PORCH ROOF RUNS ON OVER IT: the main floor past the 2nd floor that
+    // a porch roof covers takes no low roof of its own.
+    const porchRings = (parsed.porches || []).map(o => o.ring);
+    const underPorch = piece => {
+      const c = piece.reduce((a, p) => ({ x: a.x + p.x / piece.length, z: a.z + p.z / piece.length }), { x: 0, z: 0 });
+      return porchRings.some(r => ringHas(r, c));
+    };
     (HT().ringMinus(houseRing, ring) || []).forEach(piece => {
+      if (underPorch(piece)) return;
       // THE TEXT'S LOW ROOF for this piece: the one whose wall lies on it.
       const spec = lowSpecs.find(o => {
         const l = legs[o.wall - 1];
@@ -843,6 +851,125 @@
       r.points.forEach((p, i) => {
         if (roofEdgeKind(r.edges?.[i]) !== 'gable' || !(Array.isArray(r.edgeOverhang) && Number(r.edgeOverhang[i]) === 0)) return;
         if (onRing(ring, p, r.points[(i + 1) % n])) setRoofGableOpen(r, i, true);
+      });
+    });
+    return missed;
+  };
+  // ── THE PORCH ROOFS (jb, 11 Dec 2026: "the lower roofs ... should go
+  // out and rest on the columns") ─────────────────────────────────────
+  //
+  // Each over the ground house-text.js porchRing worked out: the deck edge
+  // back to the wall it dies into. Its sides on that wall are flush, its
+  // deck edge the eave (or, GABLE, the gable end), and for a SHED the two
+  // ends are rakes. It bears on the main floor's walls and is drawn on the
+  // 2nd floor's plan like a LOW ROOF; its own pitch and overhang.
+  const raisePorchRoofs = parsed => {
+    const missed = [];
+    const G2 = window.DraftGeometry2D;
+    const areaOf = r => Math.abs(r.reduce((t, p, i) => { const q = r[(i + 1) % r.length]; return t + p.x * q.z - q.x * p.z; }, 0)) / 2;
+    const all = parsed.porches || [];
+    all.forEach(({ spec, ring: piece, against, deckLegs }) => {
+      const n = piece.length;
+      const leg = (deckLegs || [])[spec.edge - 1];
+      const onRing = (r, i) => {
+        const p = piece[i], q = piece[(i + 1) % n];
+        const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+        return r.some((a, j) => G2.pointToSegment(mid, { start: a, end: r[(j + 1) % r.length] }).d < 0.05);
+      };
+      const onHouse = i => onRing(against, i);
+      // TWO PORCH ROOFS SIDE BY SIDE (a deck's two edges, each roofed): the
+      // smaller dies into the bigger, its end there flush, so the two do
+      // not lap a foot of overhang over each other.
+      const bigger = all.filter(o => o.ring !== piece && areaOf(o.ring) > areaOf(piece) + 1e-6).map(o => o.ring);
+      const flush = piece.map((p, i) => i).filter(i => onHouse(i) || bigger.some(r => onRing(r, i)));
+      // THE DECK EDGE: the side lying on the deck's named edge line (the
+      // ring's own numbering, whatever ringMinus started it at).
+      const onDeckLine = i => {
+        if (!leg) return false;
+        const p = piece[i], q = piece[(i + 1) % n];
+        const ex = leg.to.x - leg.from.x, ez = leg.to.z - leg.from.z, el = Math.hypot(ex, ez) || 1;
+        const off = r => Math.abs((r.x - leg.from.x) * ez - (r.z - leg.from.z) * ex) / el;
+        return off(p) < 0.02 && off(q) < 0.02;
+      };
+      const edgeIx = Math.max(0, piece.findIndex((p, i) => onDeckLine(i)));
+      const across = i => {
+        const p = piece[i], q = piece[(i + 1) % n], a = piece[edgeIx], b = piece[(edgeIx + 1) % n];
+        return Math.abs((q.x - p.x) * (b.z - a.z) - (q.z - p.z) * (b.x - a.x)) > 1e-6;
+      };
+      const ends = piece.map((p, i) => i).filter(i => !flush.includes(i) && i !== edgeIx && across(i));
+      const rake = spec.kind === 'shed' ? ends : spec.kind === 'gable' ? [edgeIx] : [];
+      const made = [];
+      const own = raiseRoofOver(piece, { buildType: drawing.buildType, collect: r => made.push(r), sourceLevelId: MAIN_FL,
+        against, seamBodies: [piece], flush, rake, wings: false });
+      if (!own) { missed.push(spec.line); return; }
+      made.push(own);
+      made.map(r => (r && r.item) || r).filter(Boolean).forEach(r => {
+        r.drawnOn = parsed.upper || parsed.house.type === 'twoStorey' ? UPPER_FL : r.drawnOn;
+        r.porch = { deck: spec.deck, edge: spec.edge, kind: spec.kind,
+          ...(spec.pitch != null ? { pitch: spec.pitch } : {}), ...(spec.overhangFt != null ? { overhangFt: spec.overhangFt } : {}),
+          ...(spec.fromFt != null ? { fromFt: spec.fromFt, toFt: spec.toFt } : {}) };
+        if (spec.pitch != null) r.pitch = spec.pitch;
+        if (spec.overhangFt != null) {
+          const now = roofOverhangs(r);
+          const want = now.map((v, i) => (Number(v) === 0 ? 0 : spec.overhangFt));
+          if (want.some((v, i) => Math.abs(v - now[i]) > 1e-6)) {
+            const why = setRoofOverhangs(r, want);
+            if (why) missed.push(spec.line);
+          }
+        }
+        // OPEN UNDER ITS ENDS: a porch roof stands on its columns, so no
+        // gable wall fills under a rake (only the sides on the house close).
+        const pts = r.points || [];
+        const open = pts.map((p, i) => {
+          const q = pts[(i + 1) % pts.length];
+          const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+          return !against.some((a, j) => G2.pointToSegment(mid, { start: a, end: against[(j + 1) % against.length] }).d < 0.05);
+        });
+        if (open.some(Boolean)) r.edgeOpen = open;
+        r.follows = 'none';
+      });
+    });
+    return missed;
+  };
+  // ── THE CANOPIES (jb, 11 Dec 2026: "the little low slope roof missing
+  // over that bottom middle door") ─────────────────────────────────────
+  //
+  // Each over the ground house-text.js canopyRing worked out, off its wall:
+  // that side flush on the wall, the far side the eave (GABLE: the gable
+  // end), a SHED's two ends rakes, left open (nothing stands under them).
+  // It bears at its own HEIGHT over its floor (cut-view roofBaseElev
+  // bearAtFt), not on a storey's walls, and its overhang is none unless
+  // the text gives one: DEEP is the whole roof.
+  const raiseCanopies = parsed => {
+    const missed = [];
+    const G2 = window.DraftGeometry2D;
+    (parsed.canopies || []).forEach(({ spec, ring, against }) => {
+      // canopyRing lays it wall side first, then out round to the far side.
+      const flush = [0];
+      const rake = spec.kind === 'shed' ? [1, 3] : spec.kind === 'gable' ? [2] : [];
+      const made = [];
+      const own = raiseRoofOver(ring, { buildType: drawing.buildType, collect: r => made.push(r), sourceLevelId: spec.level,
+        against, seamBodies: [ring], flush, rake, wings: false });
+      if (!own) { missed.push(spec.line); return; }
+      made.push(own);
+      made.map(r => (r && r.item) || r).filter(Boolean).forEach(r => {
+        r.bearAtFt = spec.heightFt;
+        r.canopy = { level: spec.level, wall: spec.wall, atFt: spec.atFt, wideFt: spec.wideFt, deepFt: spec.deepFt, heightFt: spec.heightFt, kind: spec.kind,
+          ...(spec.pitch != null ? { pitch: spec.pitch } : {}), ...(spec.overhangFt != null ? { overhangFt: spec.overhangFt } : {}) };
+        if (spec.level === 1) r.drawnOn = MAIN_FL;
+        else if (spec.level === MAIN_FL && (parsed.upper || parsed.house.type === 'twoStorey')) r.drawnOn = UPPER_FL;
+        if (spec.pitch != null) r.pitch = spec.pitch;
+        const now = roofOverhangs(r);
+        const want = now.map(v => (Number(v) === 0 ? 0 : (spec.overhangFt != null ? spec.overhangFt : 0)));
+        if (want.some((v, i) => Math.abs(v - now[i]) > 1e-6) && setRoofOverhangs(r, want)) missed.push(spec.line);
+        const pts = r.points || [];
+        const open = pts.map((p, i) => {
+          const q = pts[(i + 1) % pts.length];
+          const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+          return !against.some((a, j) => G2.pointToSegment(mid, { start: a, end: against[(j + 1) % against.length] }).d < 0.05);
+        });
+        if (open.some(Boolean)) r.edgeOpen = open;
+        r.follows = 'none';
       });
     });
     return missed;
@@ -1076,6 +1203,8 @@
     const fixMiss = placeFixtures(house, legs, inside.placed, gLegs);
     placeBasementGarages(house, legs);
     const deckMiss = placeDecks(parsed);
+    const porchMiss = raisePorchRoofs(parsed);
+    const canopyMiss = raiseCanopies(parsed);
     const stairMiss = placeStairs(house, legs);
     placeBeams(house, legs);
     relayAutoDims(house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL]);
@@ -1090,6 +1219,8 @@
     if (missed.length) said.push(`No wall to take the opening on line ${missed.join(', ')}.`);
     if (fixMiss.length) said.push(`No wall to take the fixture on line ${fixMiss.join(', ')}.`);
     if (stairMiss.length) said.push(`No floor below for the stair on line ${stairMiss.join(', ')}.`);
+    if (porchMiss.length) said.push(`No porch roof could be raised on line ${porchMiss.join(', ')}.`);
+    if (canopyMiss.length) said.push(`No canopy could be raised on line ${canopyMiss.join(', ')}.`);
     if (deckMiss.length) said.push(`Could not lay the deck piece on line ${[...new Set(deckMiss)].join(', ')}.`);
     sayOnStrip(said.join(' '));
   };

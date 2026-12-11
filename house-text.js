@@ -931,6 +931,82 @@ if (!window.DraftHouseText) {
           house.roof.lowRoofs = [...(house.roof.lowRoofs || []), low];
           return;
         }
+        // A PORCH ROOF (jb, 11 Dec 2026: "the lower roofs ... should go out
+        // and rest on the columns"): a roof over a deck, from the house wall
+        // it dies into out past the deck edge named, carried on that edge's
+        // posts. SHED (the default) slopes away from the house, HIP hips its
+        // ends, GABLE runs its ridge out to a gable over the deck edge.
+        if (/^PORCH ROOF\b/.test(up)) {
+          const m = up.match(/^PORCH ROOF\s+ON\s+(D\d+)\.(\d+)\s*(.*)$/);
+          if (!m) { say('a porch roof is PORCH ROOF ON D1.4, then SHED, HIP or GABLE, PITCH n/12, OVERHANG o, FROM d TO d, like PORCH ROOF ON D1.4  SHED  PITCH 2/12  OVERHANG 1\'-0"'); return; }
+          const porch = { deck: m[1], edge: Number(m[2]), kind: 'shed', pitch: null, overhangFt: null, fromFt: null, toFt: null, line: n };
+          let rest = m[3].trim();
+          while (rest) {
+            let w;
+            if ((w = rest.match(/^(SHED|HIP|GABLE)\b\s*/))) { porch.kind = w[1].toLowerCase(); rest = rest.slice(w[0].length); continue; }
+            if ((w = rest.match(/^PITCH\s+(\d+(?:\.\d+)?)(?:\s*\/\s*12)?\s*/))) {
+              const v = Number(w[1]);
+              if (!(v > 0 && v <= 24)) { say('a pitch runs from 0 to 24'); return; }
+              porch.pitch = v; rest = rest.slice(w[0].length); continue;
+            }
+            if ((w = rest.match(/^OVERHANG\s+(.+?)(?=\s+(?:SHED|HIP|GABLE|PITCH|FROM)\b|$)\s*/))) {
+              const v = numberAt(w[1], 'ft');
+              if (v == null || v < 0 || v > 6) { say('an overhang runs from 0 to 6\'-0"'); return; }
+              porch.overhangFt = v; rest = rest.slice(w[0].length); continue;
+            }
+            if ((w = rest.match(/^FROM\s+(.+?)\s+TO\s+(.+?)(?=\s+(?:SHED|HIP|GABLE|PITCH|OVERHANG)\b|$)\s*/))) {
+              const a = feetOf(w[1]), b = feetOf(w[2]);
+              if (a == null || b == null || !(b > a) || a < 0) { say(`FROM d TO d is along the deck edge from its start, the second farther -- cannot read "${w[0].trim()}"`); return; }
+              porch.fromFt = a; porch.toFt = b; rest = rest.slice(w[0].length); continue;
+            }
+            say(`cannot read "${rest}"`); return;
+          }
+          house.roof.porchRoofs = [...(house.roof.porchRoofs || []), porch];
+          return;
+        }
+        // A CANOPY (jb, 11 Dec 2026: "the little low slope roof missing over
+        // that bottom middle door"): a little roof hung off a wall over a
+        // door, no deck or posts under it. On WALL n of the floor named
+        // (MAIN FL unless BASEMENT or 2ND FL leads), AT to its middle like a
+        // door, WIDE along the wall, DEEP out from the wall's outside face;
+        // HEIGHT is its low edge over that floor. SHED (the default) slopes
+        // away from the wall.
+        const canopyAt = up.match(/^(?:(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN|BASEMENT|BSMT)\s+)?CANOPY\b/);
+        if (canopyAt) {
+          const level = canopyAt[1] ? levelOfWord(canopyAt[1]) : MAIN_FL;
+          const body = up.slice(canopyAt[1] ? canopyAt[0].length - 'CANOPY'.length : 0);
+          const m = body.match(/^CANOPY\s+ON\s+WALL\s+(\d+)\s+AT\s+(.+?)\s+WIDE\s+(.+?)\s+DEEP\s+(.+?)(?=\s+(?:HEIGHT|PITCH|SHED|HIP|GABLE|OVERHANG)\b|$)\s*(.*)$/);
+          const example = 'a canopy is CANOPY ON WALL n AT d WIDE w DEEP e, then HEIGHT h, PITCH n/12, SHED, HIP or GABLE, OVERHANG o, like BASEMENT CANOPY ON WALL 3  AT 6\'-9"  WIDE 8\'-0"  DEEP 4\'-0"  HEIGHT 9\'-0"  PITCH 1/12';
+          if (!m) { say(example); return; }
+          const atFt = feetOf(m[2]), wideFt = feetOf(m[3]), deepFt = feetOf(m[4]);
+          if (atFt == null || wideFt == null || deepFt == null) { say(example); return; }
+          if (!(wideFt >= 2 && wideFt <= 60)) { say('a canopy is from 2\'-0" to 60\'-0" wide'); return; }
+          if (!(deepFt >= 1 && deepFt <= 16)) { say('a canopy is from 1\'-0" to 16\'-0" deep'); return; }
+          const canopy = { level, wall: Number(m[1]), atFt, wideFt, deepFt, heightFt: null, pitch: null, kind: 'shed', overhangFt: null, line: n };
+          let rest = m[5].trim();
+          while (rest) {
+            let w;
+            if ((w = rest.match(/^(SHED|HIP|GABLE)\b\s*/))) { canopy.kind = w[1].toLowerCase(); rest = rest.slice(w[0].length); continue; }
+            if ((w = rest.match(/^PITCH\s+(\d+(?:\.\d+)?)(?:\s*\/\s*12)?\s*/))) {
+              const v = Number(w[1]);
+              if (!(v > 0 && v <= 24)) { say('a pitch runs from 0 to 24'); return; }
+              canopy.pitch = v; rest = rest.slice(w[0].length); continue;
+            }
+            if ((w = rest.match(/^HEIGHT\s+(.+?)(?=\s+(?:SHED|HIP|GABLE|PITCH|OVERHANG)\b|$)\s*/))) {
+              const v = feetOf(w[1]);
+              if (v == null || !(v >= 6 && v <= 30)) { say(`a canopy's HEIGHT runs from 6'-0" to 30'-0" -- cannot read "${w[1]}"`); return; }
+              canopy.heightFt = v; rest = rest.slice(w[0].length); continue;
+            }
+            if ((w = rest.match(/^OVERHANG\s+(.+?)(?=\s+(?:SHED|HIP|GABLE|PITCH|HEIGHT)\b|$)\s*/))) {
+              const v = feetOf(w[1]);
+              if (v == null || v < 0 || v > 6) { say('an overhang runs from 0 to 6\'-0"'); return; }
+              canopy.overhangFt = v; rest = rest.slice(w[0].length); continue;
+            }
+            say(`cannot read "${rest}"`); return;
+          }
+          house.roof.canopies = [...(house.roof.canopies || []), canopy];
+          return;
+        }
         const hit = keyed(line, ROOF_KEYS);
         // ONE WALL'S OWN: "OVERHANG 6" ON 3 5", "RAISE HEEL 4" ON 2". A
         // roof is rarely one number all round -- a porch end flush, a side
@@ -1357,6 +1433,42 @@ if (!window.DraftHouseText) {
     });
     // THE DECKS, each off a house wall.
     const decks = checkDecks(house, deckSays, walkAt, errors);
+    // EVERY PORCH ROOF over a deck that is there, on one of its edges, and
+    // a house wall behind it to die into.
+    const porches = [];
+    (house.roof.porchRoofs || []).forEach(o => {
+      const d = (house.decks || []).find(x => x.name === o.deck);
+      if (!d) { errors.push({ line: o.line, text: '', why: `there is no deck ${o.deck} -- place it in DECKS` }); return; }
+      if (d.level !== MAIN_FL) { errors.push({ line: o.line, text: '', why: 'a porch roof is over a MAIN FL deck for now' }); return; }
+      const len = d.legs[o.edge - 1]?.ft;
+      if (len == null) { errors.push({ line: o.line, text: '', why: `${o.deck} has no edge ${o.edge} -- it has ${d.legs.length}` }); return; }
+      if (o.toFt != null && o.toFt > len + 1e-6) { errors.push({ line: o.line, text: '', why: `TO is past the end of ${o.deck}.${o.edge}, which is ${ftIn(len)} long` }); return; }
+      const hung = (decks || []).find(x => x.deck === d);
+      if (!hung) return;
+      const against = house.type === 'twoStorey' && upper ? upper.points : walk?.points;
+      const ring = against ? porchRing(hung.legs, o.edge, o.fromFt, o.toFt, hung.ring, against) : null;
+      if (!ring) { errors.push({ line: o.line, text: '', why: `no house wall behind ${o.deck}.${o.edge} for the roof to die into -- name the deck edge farthest from the house, square to it` }); return; }
+      porches.push({ spec: o, ring, deckLegs: hung.legs, against });
+    });
+    // EVERY CANOPY on a wall that is there, wholly outside the house, over
+    // the doors under it.
+    const canopies = [];
+    (house.roof.canopies || []).forEach(o => {
+      if (o.level === UPPER_FL && house.type !== 'twoStorey') { errors.push({ line: o.line, text: '', why: 'a BUNGALOW has no 2nd floor to hang it on' }); return; }
+      if (!(o.wall >= 1 && o.wall <= wallsAt(o.level))) { errors.push({ line: o.line, text: '', why: `there is no wall ${o.wall} -- the outline has ${wallsAt(o.level)}` }); return; }
+      const w = walkAt(o.level);
+      if (!w || !w.legs || !w.legs[o.wall - 1]) return;
+      const ring = canopyRing(w.legs[o.wall - 1], o.atFt, o.wideFt, o.deepFt, w.points);
+      if (!ring) { errors.push({ line: o.line, text: '', why: `it runs into the house -- WIDE ${ftIn(o.wideFt)} centred AT ${ftIn(o.atFt)} must stay off the other walls, and DEEP goes out from wall ${o.wall}` }); return; }
+      // UNDER IT: the doors on that wall whose width it covers. Its low edge
+      // clears the tallest of them by 6" unless HEIGHT says.
+      const under = (house.doors || []).filter(d => d.level === o.level && d.wall === o.wall && !d.gWall && !d.inside
+        && Math.abs(d.atFt - o.atFt) < (d.widthFt + o.wideFt) / 2);
+      const head = Math.max(0, ...under.map(d => d.heightFt || 0));
+      const heightFt = o.heightFt != null ? o.heightFt : Math.max(8, head + 0.5);
+      if (head > heightFt + 1e-6) { errors.push({ line: o.line, text: '', why: `a ${ftIn(head)} door stands under it -- HEIGHT ${ftIn(heightFt)} is lower than its head` }); return; }
+      canopies.push({ spec: { ...o, heightFt }, ring, against: w.points });
+    });
     // AND NO TWO ON TOP OF EACH OTHER.
     const all = [...(house.doors || []), ...(house.windows || [])];
     all.forEach((a, i) => all.slice(i + 1).forEach(b => {
@@ -1366,7 +1478,7 @@ if (!window.DraftHouseText) {
       }
     }));
     errors.sort((a, b) => a.line - b.line);
-    return errors.length ? { ok: false, errors, house } : { ok: true, errors: [], house, walk, garage, garage2, decks, upper };
+    return errors.length ? { ok: false, errors, house } : { ok: true, errors: [], house, walk, garage, garage2, decks, upper, porches, canopies };
   };
 
   // ── INSIDE WALLS (jb, 4-5 Dec 2026) ────────────────────────────────────
@@ -1763,6 +1875,13 @@ if (!window.DraftHouseText) {
     byValue(r.wallHeelIn, inch, 'RAISE HEEL');
     (r.lowRoofs || []).forEach(o => out.push(`LOW ROOF ON WALL ${o.wall}  ${o.kind === 'shed' ? 'SHED' : 'HIP'}`
       + `${o.wallFt != null ? `  WALLS ${ftIn(o.wallFt)}` : ''}${o.pitch != null ? `  PITCH ${Math.round(o.pitch * 100) / 100}/12` : ''}`));
+    const p12 = v => `${Math.round(v * 100) / 100}/12`;
+    (r.porchRoofs || []).forEach(o => out.push(`PORCH ROOF ON ${o.deck}.${o.edge}  ${(o.kind || 'shed').toUpperCase()}`
+      + `${o.pitch != null ? `  PITCH ${p12(o.pitch)}` : ''}${o.overhangFt != null ? `  OVERHANG ${ftIn(o.overhangFt)}` : ''}`
+      + `${o.fromFt != null && o.toFt != null ? `  FROM ${ftIn(o.fromFt)} TO ${ftIn(o.toFt)}` : ''}`));
+    (r.canopies || []).forEach(o => out.push(`${o.level === FOUNDATION ? 'BASEMENT ' : o.level === UPPER_FL ? '2ND FL ' : ''}CANOPY ON WALL ${o.wall}  AT ${ftIn(o.atFt)}  WIDE ${ftIn(o.wideFt)}  DEEP ${ftIn(o.deepFt)}`
+      + `${o.heightFt != null ? `  HEIGHT ${ftIn(o.heightFt)}` : ''}${o.pitch != null ? `  PITCH ${p12(o.pitch)}` : ''}`
+      + `${o.kind && o.kind !== 'shed' ? `  ${o.kind.toUpperCase()}` : ''}${o.overhangFt != null ? `  OVERHANG ${ftIn(o.overhangFt)}` : ''}`));
     const go = house.garageOutline;
     if (go && house.garage !== 'none') {
       out.push('', 'GARAGE OUTLINE  (outside face; starts on a house wall, AT from that wall\'s start corner, then its own walls G1, G2 ... clockwise until it is back on the house)');
@@ -1946,6 +2065,89 @@ if (!window.DraftHouseText) {
   // lines make, the cells of a not under b are kept, and their outer edges
   // walked into rings, each the way a goes round. A ring with a slanted
   // wall answers null.
+  // THE GROUND A PORCH ROOF COVERS: the deck edge named (or FROM .. TO
+  // along it), and straight back from it to the house wall it dies into --
+  // the rectangle off the edge, less the house. A deck edge running square
+  // to the plan only; null when nothing of the house stands behind it.
+  const porchRing = (deckLegs, edge, fromFt, toFt, deckRing, houseRing) => {
+    const leg = deckLegs[edge - 1];
+    if (!leg) return null;
+    const dx = leg.to.x - leg.from.x, dz = leg.to.z - leg.from.z;
+    const len = Math.hypot(dx, dz);
+    if (!(len > 1e-6) || (Math.abs(dx) > 1e-6 && Math.abs(dz) > 1e-6)) return null;
+    const u = { x: dx / len, z: dz / len };
+    let nrm = { x: -u.z, z: u.x };
+    const inside = (r, p) => {
+      let c = false;
+      for (let i = 0, j = r.length - 1; i < r.length; j = i, i += 1) {
+        const a = r[i], b = r[j];
+        if ((a.z > p.z) !== (b.z > p.z) && p.x < (b.x - a.x) * (p.z - a.z) / (b.z - a.z) + a.x) c = !c;
+      }
+      return c;
+    };
+    let a0 = fromFt != null ? fromFt : 0, a1 = toFt != null ? toFt : len;
+    const mid = { x: leg.from.x + u.x * (a0 + a1) / 2, z: leg.from.z + u.z * (a0 + a1) / 2 };
+    if (!inside(deckRing, { x: mid.x + nrm.x * 0.1, z: mid.z + nrm.z * 0.1 })) nrm = { x: -nrm.x, z: -nrm.z };
+    const reach = Math.max(0, ...houseRing.map(p => (p.x - mid.x) * nrm.x + (p.z - mid.z) * nrm.z));
+    if (!(reach > 0.5)) return null;
+    // A SLIVER PAST A HOUSE CORNER IS NOT ROOFED: a deck running a foot on
+    // past a jog in the wall behind would leave the roof a strip a foot
+    // wide, which the roof's own cleaning (a jog that small is no jog) folds
+    // into a spike. The roof stops at that corner; its overhang covers the
+    // rest of the deck.
+    const SLIVER_FT = 1.5;
+    houseRing.forEach(p => {
+      const t = (p.x - leg.from.x) * u.x + (p.z - leg.from.z) * u.z;
+      const d = (p.x - leg.from.x) * nrm.x + (p.z - leg.from.z) * nrm.z;
+      if (!(d > 0.05 && d < reach + 0.05)) return;
+      if (t > a1 - SLIVER_FT && t < a1 - 0.05 && t > a0 + SLIVER_FT) a1 = t;
+      if (t < a0 + SLIVER_FT && t > a0 + 0.05 && t < a1 - SLIVER_FT) a0 = t;
+    });
+    const r6 = v => Math.round(v * 1e6) / 1e6;
+    const p0 = { x: leg.from.x + u.x * a0, z: leg.from.z + u.z * a0 };
+    const p1 = { x: leg.from.x + u.x * a1, z: leg.from.z + u.z * a1 };
+    const rect = [p0, p1, { x: p1.x + nrm.x * reach, z: p1.z + nrm.z * reach }, { x: p0.x + nrm.x * reach, z: p0.z + nrm.z * reach }]
+      .map(p => ({ x: r6(p.x), z: r6(p.z) }));
+    const pieces = ringMinus(rect, houseRing.map(p => ({ x: p.x, z: p.z }))) || [];
+    const probe = { x: mid.x + nrm.x * 0.1, z: mid.z + nrm.z * 0.1 };
+    const piece = pieces.find(r => inside(r, probe));
+    if (!piece) return null;
+    // IT MUST REACH THE HOUSE: some side of it lies on the house's.
+    const onHouse = piece.some((p, i) => {
+      const q = piece[(i + 1) % piece.length];
+      const m = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+      return houseRing.some((h, j) => {
+        const k = houseRing[(j + 1) % houseRing.length];
+        const hx = k.x - h.x, hz = k.z - h.z, hl = Math.hypot(hx, hz);
+        if (!(hl > 1e-9)) return false;
+        const t = ((m.x - h.x) * hx + (m.z - h.z) * hz) / (hl * hl);
+        const off = Math.abs((m.x - h.x) * hz - (m.z - h.z) * hx) / hl;
+        return t > 0 && t < 1 && off < 0.02;
+      });
+    });
+    return onHouse ? piece : null;
+  };
+  // THE GROUND A CANOPY COVERS: off `leg` (a wall's outside face), WIDE
+  // centred AT along it, DEEP out from it. Null when it is not wholly
+  // outside the house ring (a canopy in a recess fits between its walls).
+  const canopyRing = (leg, atFt, wideFt, deepFt, houseRing) => {
+    const dx = leg.to.x - leg.from.x, dz = leg.to.z - leg.from.z;
+    const len = Math.hypot(dx, dz);
+    if (!(len > 1e-6) || (Math.abs(dx) > 1e-6 && Math.abs(dz) > 1e-6)) return null;
+    const u = { x: dx / len, z: dz / len };
+    const mid = { x: leg.from.x + u.x * atFt, z: leg.from.z + u.z * atFt };
+    let nrm = { x: -u.z, z: u.x };
+    if (ringInside(houseRing, { x: mid.x + nrm.x * 0.1, z: mid.z + nrm.z * 0.1 })) nrm = { x: -nrm.x, z: -nrm.z };
+    const r6 = v => Math.round(v * 1e6) / 1e6;
+    const a = { x: mid.x - u.x * wideFt / 2, z: mid.z - u.z * wideFt / 2 };
+    const b = { x: mid.x + u.x * wideFt / 2, z: mid.z + u.z * wideFt / 2 };
+    const rect = [a, b, { x: b.x + nrm.x * deepFt, z: b.z + nrm.z * deepFt }, { x: a.x + nrm.x * deepFt, z: a.z + nrm.z * deepFt }]
+      .map(p => ({ x: r6(p.x), z: r6(p.z) }));
+    const left = ringMinus(rect, houseRing.map(p => ({ x: p.x, z: p.z }))) || [];
+    const area = r => Math.abs(r.reduce((t, p, i) => { const q = r[(i + 1) % r.length]; return t + p.x * q.z - q.x * p.z; }, 0)) / 2;
+    if (left.length !== 1 || Math.abs(area(left[0]) - wideFt * deepFt) > 1e-3) return null;
+    return rect;
+  };
   const ringMinus = (a, b) => {
     const square = r => r.every((p, i) => { const q = r[(i + 1) % r.length]; return Math.abs(q.x - p.x) < 1e-6 || Math.abs(q.z - p.z) < 1e-6; });
     if (!square(a) || !square(b)) return null;
@@ -2298,9 +2500,27 @@ if (!window.DraftHouseText) {
     const roofNums = LA.projectRoofFor(drawing, 'house', house.type);
     // A LOW ROOF past a 2nd floor of its own is its own LOW ROOF line, not
     // the main roof's numbers.
-    const isLow = r => !!house.upper && Number(r.drawnOn) === UPPER_FL && Number(r.sourceLevelId) === MAIN_FL;
+    // A PORCH ROOF or CANOPY the text raised is its own line too.
+    const isText = r => !!(r && (r.porch || r.canopy));
+    const isLow = r => !isText(r) && !!house.upper && Number(r.drawnOn) === UPPER_FL && Number(r.sourceLevelId) === MAIN_FL;
     const allRoofs = houseRoofsOf(drawing);
-    const roofs = allRoofs.filter(r => !isLow(r));
+    const roofs = allRoofs.filter(r => !isLow(r) && !isText(r));
+    {
+      const seen = new Set();
+      const porchRoofs = [];
+      const canopies = [];
+      allRoofs.forEach(r => {
+        const o = r.porch || r.canopy;
+        if (!o) return;
+        const key = JSON.stringify(o);
+        if (seen.has(key)) return;
+        seen.add(key);
+        if (r.porch) porchRoofs.push({ deck: o.deck, edge: o.edge, kind: o.kind || 'shed', pitch: o.pitch ?? null, overhangFt: o.overhangFt ?? null, fromFt: o.fromFt ?? null, toFt: o.toFt ?? null });
+        else canopies.push({ level: o.level, wall: o.wall, atFt: o.atFt, wideFt: o.wideFt, deepFt: o.deepFt, heightFt: o.heightFt ?? null, kind: o.kind || 'shed', pitch: o.pitch ?? null, overhangFt: o.overhangFt ?? null });
+      });
+      if (porchRoofs.length) house.roof.porchRoofs = porchRoofs;
+      if (canopies.length) house.roof.canopies = canopies;
+    }
     const edges = roofEdgesOverWalls(roofs, legs);
     if (!edges.size) {
       house.roof.pitch = roofNums.pitch;
@@ -2945,7 +3165,7 @@ if (!window.DraftHouseText) {
 
   const api = Object.freeze({
     HEAD, MAIN_FL, UPPER_FL, BUILDS, TYPES,
-    parse, write, fromDrawing, projectKeep, ringMinus, turtleRows, walkOutline, spin, turnOf, frontOfTurn, turnOfFront, FRONTS,
+    parse, write, fromDrawing, projectKeep, ringMinus, porchRing, canopyRing, turtleRows, walkOutline, spin, turnOf, frontOfTurn, turnOfFront, FRONTS,
     onOutline, legOfWall, roofEdgeOver, legsOfRing, clockwiseFromFrontRight, cleanRing, houseOutlineOf, houseRoofsOf,
     garageOutlineOf, garageFromRing, wallsUnderEdge, carriesLeg, garageRing, GARAGES, FIXTURE_WORDS,
     feetOf, inchesOf, sizeOf, turtleDist, insideLines, insideRunsOf, thickOf, INSIDE_TYPE, beamEnds,

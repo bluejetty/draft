@@ -206,3 +206,45 @@ test('BASEMENT walls, doors, a garage bay and GROUND DOWN TO SLAB build on the f
   // 10'-0" pour + 1 1/2" plate + the main floor's own depth, less the 4" slab.
   expect(d.mainOverGrade).toBeGreaterThan(10.5);
 });
+
+// A PORCH ROOF AND A CANOPY (jb, 11 Dec 2026: "the lower roofs ... should go
+// out and rest on the columns", and "the little low slope roof missing over
+// that bottom middle door"). The porch roof covers the deck from the house
+// wall out past the deck edge named, its own pitch and overhang, its ends
+// open; the canopy hangs off the front wall over the door at its own HEIGHT.
+test('a PORCH ROOF covers its deck out past the edge, a CANOPY hangs at its own height', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-drivethru-text-build]').click();
+  const win = page.locator('[data-text-build]');
+  const text = HOUSE.replace('\nDOORS', `\nROOF\nPITCH 6/12\nOVERHANG 2'-0"\nHIP ALL\nPORCH ROOF ON D1.2  HIP  PITCH 2/12  OVERHANG 1'-0"\nCANOPY ON WALL 1  AT 20'-0"  WIDE 6'-0"  DEEP 4'-0"  HEIGHT 8'-6"  PITCH 1/12\n\nDECKS\nD1  ON WALL 3  AT 10'-0"  N 12'-0"  THEN E 16'-0"  THEN S 12'-0"\nD1  POST ON D1.2  AT 0'-6"\nD1  POST ON D1.2  AT 15'-6"\n\nDOORS`);
+  await win.locator('[data-text-build-text]').fill(text);
+  await win.locator('[data-text-build-go]').click();
+  await expect(page.locator('#strip-message')).toContainText('built', { timeout: 10000 });
+  const d = await page.evaluate(() => {
+    const env = cutEnv();
+    const stack = window.DraftCutView.sectionLevelStack(env);
+    const main = stack.floors.find(f => Number(f.id) === 3);
+    const r2 = v => Math.round(v * 100) / 100;
+    const box = r => {
+      const xs = r.points.map(p => p.x), zs = r.points.map(p => p.z);
+      return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)].map(r2).join(' ');
+    };
+    const porch = drawing.roofs.find(r => r.porch);
+    const canopy = drawing.roofs.find(r => r.canopy);
+    return {
+      porch: porch && `${porch.pitch} ${box(porch)} ${porch.edgeOpen ? porch.edgeOpen.filter(Boolean).length : 0}`,
+      porchBears: porch && r2(window.DraftCutView.roofBaseElev(porch, stack, env) - main.wallTop),
+      canopy: canopy && `${canopy.pitch} ${box(canopy)} ${canopy.bearAtFt}`,
+      canopyBears: canopy && r2(window.DraftCutView.roofBaseElev(canopy, stack, env) - main.floorTop),
+      mainRoofs: drawing.roofs.filter(r => !r.porch && !r.canopy).length,
+    };
+  });
+  // The deck runs x -30..-14 off the back wall (z -28) out to z -40; its
+  // roof hangs a foot past the far edge and both ends, flush on the house.
+  expect(d.porch).toBe('2 -31 -13 -41 -28 3');
+  expect(d.porchBears, 'a porch roof bears on the main floor walls').toBe(0);
+  // Wall 1 is the front, z = 0, running W; AT 20'-0" centres it on x = -20.
+  expect(d.canopy).toBe('1 -23 -17 0 4 8.5');
+  expect(d.canopyBears, 'the canopy stands at its HEIGHT over the main floor').toBe(8.5);
+  expect(d.mainRoofs).toBeGreaterThan(0);
+});

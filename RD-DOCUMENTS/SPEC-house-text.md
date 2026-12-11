@@ -131,6 +131,52 @@ roof's. Each low piece is dropped onto the main floor (drawn on the 2nd,
 bearing on MAIN FL, red on the ROOF plan), and HOUSE TO TEXT writes one
 LOW ROOF line for each.
 
+### PORCH ROOF
+
+A roof over a deck (jb, 11 Dec 2026: "the lower roofs ... should go out and
+rest on the columns"), in the ROOF section, named by the deck edge it runs
+out to:
+
+```
+PORCH ROOF ON D1.2  HIP  PITCH 2/12  OVERHANG 1'-0"
+PORCH ROOF ON D1.3  SHED  FROM 2'-0" TO 14'-0"
+```
+
+It covers the ground from the deck edge named back to the house wall it
+dies into (the 2nd floor's wall on a 2 STOREY, the main floor's on a
+BUNGALOW), flush there and bearing on the main floor walls. `SHED` (the
+default) slopes it away from the house, its two ends rakes; `HIP` hips its
+ends; `GABLE` runs a ridge out to a gable over the deck edge. Its ends are
+left open (GABLE WALL OFF), standing on the deck's posts: give the deck
+`POST ON` lines where the columns are. `PITCH` and `OVERHANG` are its own
+(left out, the roof's). `FROM d TO d` roofs only part of the edge, measured
+from the edge's start. A deck running a sliver (1'-6" or less) past a
+corner in the wall behind stops its roof at that corner; the overhang
+covers the rest. Two porch roofs side by side: the smaller dies flush into
+the bigger. The main floor under a porch roof takes no LOW ROOF of its own.
+HOUSE TO TEXT writes each back.
+
+### CANOPY
+
+A little roof hung off a wall over a door, no deck or posts under it (jb,
+11 Dec 2026: "the little low slope roof missing over that bottom middle
+door"):
+
+```
+CANOPY ON WALL 1  AT 20'-0"  WIDE 6'-0"  DEEP 4'-0"  HEIGHT 8'-6"  PITCH 1/12
+BASEMENT CANOPY ON WALL 3  AT 5'-0"  WIDE 10'-0"  DEEP 6'-0"
+```
+
+`WALL n` is a wall of the floor named in front (MAIN FL when none,
+`BASEMENT` or `2ND FL`). `AT` is to its middle along the wall, like a door;
+`WIDE` along the wall, `DEEP` out from the wall's outside face, and it must
+stay off the house (in a recess it fits between the recess walls).
+`HEIGHT` is its low edge over that floor; left out, 8'-0" or 6" over the
+tallest door under it. `SHED` (the default), `HIP` or `GABLE`; `PITCH`
+its own; no overhang unless `OVERHANG` says (DEEP is the whole roof). It
+bears at its HEIGHT (roof.bearAtFt, cut-view roofBaseElev), not on a
+storey's walls, and its ends are open.
+
 ## GARAGE OUTLINE
 
 The garage hangs off a house wall. `ON WALL n AT d` says where it leaves the
