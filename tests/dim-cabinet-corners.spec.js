@@ -115,12 +115,41 @@ test('a dimension put on two counter corners lands on them, holds them, and foll
   const out = await page.evaluate(() => window.DraftDrawingFormat.dimensions(JSON.parse(JSON.stringify(drawing.dimensions)),
     new Set(drawing.levels.map(l => l.id))));
   expect(JSON.stringify(out)).toContain('"kind":"fixture"');
-  // DELETE the cabinet and the dimension goes with it.
+  // DELETE the cabinet and the dimension stays where it was (jb, 11 Dec
+  // 2026: "leave it in the same spot, the user can delete if they don't
+  // want it").
   const gone = await page.evaluate(() => {
     drawing.fixtures = drawing.fixtures.filter(f => f.id !== 'c2');
     return sweepDimsOfTheGone().length;
   });
-  expect(gone).toBe(1);
+  expect(gone).toBe(0);
+  await page.mouse.move(5, 5);
+  await page.mouse.move(400, 400);
+  await page.waitForTimeout(250);
+  const [kept] = await hand(page);
+  expect(kept[right].x).toBeCloseTo(after[right].x, 6);
+});
+
+test('a cabinet DELETED leaves its dimension where it was; UNDO brings the cabinet back and the dimension holds it again', async ({ page }) => {
+  await openRun(page);
+  const left = await dimToSink(page);
+  const z = await page.evaluate(() => window.DraftFixtureGeometry.fixtureGeometry(drawing.walls, drawing.fixtures.find(f => f.id === 's')).center.z);
+  await page.keyboard.press('s');
+  await press(page, 9, z);
+  expect(await page.evaluate(() => selection.map(e => e.item.id))).toEqual(['s']);
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => drawing.fixtures.some(f => f.id === 's'))).toBe(false);
+  let [[, x1]] = await xsOf(page);
+  expect(x1, 'the dimension stays where it was').toBeCloseTo(left, 4);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => drawing.fixtures.some(f => f.id === 's'))).toBe(true);
+  expect(await page.evaluate(() => drawing.dimensions.length), 'no second copy of it').toBe(1);
+  // Slid a foot along its wall, the dimension's end goes with it again.
+  await page.evaluate(() => { drawing.fixtures.find(f => f.id === 's').offset += 1; followDimLinks(); });
+  [[, x1]] = await xsOf(page);
+  expect(x1, 'held again after the UNDO').toBeCloseTo(left + 1, 2);
 });
 
 test('a peninsula\'s box, deck and the counter turning over the deck all catch', async ({ page }) => {

@@ -8041,7 +8041,12 @@
     for (let i = list.length - 1; i >= 0; i -= 1) {
       const dim = list[i];
       if (dim.auto === true) continue;
-      const gone = [dim.startRef, dim.endRef].some(ref => ref && !dimRefPoint(ref, maps));
+      // BUT NOT FOR A CABINET (jb, 11 Dec 2026: "leave it in the same spot,
+      // the user can delete if they don't want it"): an end held on a piece
+      // that went stays where it was, frozen -- followDimLinks finds no
+      // corner and leaves it -- and an UNDO that brings the piece back
+      // takes hold of it again, since the ref still names it.
+      const gone = [dim.startRef, dim.endRef].some(ref => ref && ref.kind !== 'fixture' && !dimRefPoint(ref, maps));
       if (!gone) continue;
       removed.push({ list, index: i, item: list[i] });
       list.splice(i, 1);
