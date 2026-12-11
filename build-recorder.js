@@ -177,7 +177,7 @@
   //         lastSaved: fingerprint, chunks: n, count }
   // events: every event, oldest first. Each is { t: ms since the last one,
   //         e: kind, ... }. Kinds:
-  //   s   a MODEL session began (page load)            at, w, h, b(uild)
+  //   s   a MODEL session began (page load)            at, w, h, b(uild), li (the lights)
   //   cp  checkpoint: the drawing as it now stands     d (drawing text), why
   //   v   the plan's view changed                      cx, cz, s(cale), w, h
   //   pd / pu / pm   pointer down / up / move           on the plan: x, z (feet), b(uttons), m(ods), n (button)
@@ -189,7 +189,15 @@
   //   in  a box's value                                el, v
   //   ch  a choice changed (select, tick)              el, v
   //   f   a file was picked                            el, n (names only)
-  //   mk  a video was made here (MAKE VIDEO)           d(rawing text), n (last part number), q, tool
+  //   mk  a video was made here (MAKE VIDEO)           d(rawing text), n (last part number), q, tool, li
+  //
+  // THE LIGHTS (`li`): the T-SQUARE, the PROTRACTOR and its step, the 1'
+  // FOOT, SNAP and TRACK, as they stood. They are this browser's settings,
+  // not the drawing's, so the replay cannot know them any other way -- and a
+  // press on the T-square is a TOGGLE: played from the wrong start it turns
+  // the T-square OFF where the drafter turned it on, and every line after it
+  // comes out angled (jb, 11 Dec 2026: "the lines i drew were straight and
+  // they changes to angled lines").
   let head = null;
   let events = [];
   let flushedChunks = new Map();   // chunk index -> event count already written
@@ -311,9 +319,20 @@
     lastAt = Date.now();
   };
 
+  // THE LIGHTS AS THEY STAND: asked of the page when it is attached, else
+  // read where the page keeps them (a page load reads them from there too).
+  const SKIN_KEY = 'draft-skin';
+  const lightsNow = () => {
+    try { if (host && typeof host.lights === 'function') return host.lights(); } catch { /* read the store */ }
+    let kept = {};
+    try { kept = JSON.parse(localStorage.getItem(SKIN_KEY) || 'null') || {}; } catch { kept = {}; }
+    return { tsquare: kept.tsquare !== false, protractor: false, foot: kept.footLight !== false,
+      snap: kept.snapLight !== false, track: kept.trackLight !== false, step: kept.protractorStep === 30 ? 30 : 45 };
+  };
+
   const sessionEvent = () => ({
     e: 's', at: new Date().toISOString(), b: buildId(), q: location.search,
-    w: Math.round(window.innerWidth), h: Math.round(window.innerHeight),
+    w: Math.round(window.innerWidth), h: Math.round(window.innerHeight), li: lightsNow(),
   });
 
   // A FRESH RECORDING on this drawing text. Everything before it is thrown
@@ -389,8 +408,8 @@
   // up with the same tool armed, on the same level and view.
   const mark = async (drawingText, part, tool = null) => {
     if (!head) return false;
-    push({ e: 'mk', d: String(drawingText || ''), n: Number(part) || 0, q: location.search, ...(tool ? { tool } : {}) },
-      { force: true });
+    push({ e: 'mk', d: String(drawingText || ''), n: Number(part) || 0, q: location.search, ...(tool ? { tool } : {}),
+      li: lightsNow() }, { force: true });
     await flush().catch(() => {});
     return true;
   };
@@ -464,6 +483,11 @@
 
   const onPointer = kind => e => {
     if (!recording()) return;
+    // A CLICK THE PAGE MADE ITSELF is not a press: T on the keyboard presses
+    // the T-square chip with `.click()`, and kept, the replay played the T
+    // AND that click -- two toggles, the T-square back where it was, and the
+    // lines after it angled (jb, 11 Dec 2026). The key is the press.
+    if (e.isTrusted === false) return;
     const target = e.target;
     if (!target || target.nodeType !== 1) return;
     if (kind === 'pm') {

@@ -2216,6 +2216,10 @@
       toWorld,
       getView: () => view,
       canRecord: () => { try { return !!drawing && holdsLease(); } catch { return false; } },
+      // THE LIGHTS, kept on each session and each video mark so the replay
+      // starts with them as the drafter had them (build-recorder.js `li`).
+      lights: () => ({ tsquare: !!tsquareOn, protractor: !!protractorOn, foot: !!footOn,
+        snap: !!snapOn, track: !!trackOn, step: protractorStep === 30 ? 30 : 45 }),
     });
   } catch (error) {
     console.warn('MODEL: the build recorder did not attach:', error);
@@ -2246,6 +2250,28 @@
       board: () => { try { pullUpToWindow(); } catch { /* no board on this page state */ } },
       // A PART PICKS UP WITH THE TOOL THE DRAFTER HAD IN HAND.
       armTool: id => { try { if (id && id !== activeTool) setTool(id); } catch { /* resting tool */ } },
+      // AND WITH THE LIGHTS HE HAD ON (jb, 11 Dec 2026: "the lines i drew were
+      // straight and they changes to angled lines"). A press on the T-square
+      // or the 1' is a toggle, so the replay must start where he started: on
+      // this browser's lights as they are today, his first T press turned
+      // the T-square OFF. Kept in this frame's store too, so a page the
+      // replay leaves and comes back to reads them as his did.
+      setLights: li => {
+        if (!li || typeof li !== 'object') return;
+        try {
+          lightInstrument(li.protractor ? 'protractor' : (li.tsquare ? 'tsquare' : null));
+          footOn = li.foot !== false;
+          snapOn = li.snap !== false;
+          trackOn = li.track !== false;
+          protractorStep = li.step === 30 ? 30 : 45;
+          const keep = JSON.parse(localStorage.getItem(SKIN_KEY) || '{}');
+          localStorage.setItem(SKIN_KEY, JSON.stringify({ ...keep, tsquare: li.tsquare !== false,
+            footLight: footOn, snapLight: snapOn, trackLight: trackOn, protractorStep }));
+        } catch { /* the page's own lights stand */ }
+        try { stripRefresh(); paint(); } catch { /* painted on the next press */ }
+      },
+      lights: () => ({ tsquare: !!tsquareOn, protractor: !!protractorOn, foot: !!footOn,
+        snap: !!snapOn, track: !!trackOn, step: protractorStep === 30 ? 30 : 45 }),
       // WHERE THE DRAFTER STANDS, for a part's title: "PART 2 · MAIN FL".
       levelName: () => {
         const cut = activeCut();

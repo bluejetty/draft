@@ -543,3 +543,189 @@ test('a drag that panned the plan is still left out of the video', async ({ page
   expect(kept).not.toContain('pd');
   expect(kept).not.toContain('c');
 });
+
+// jb, 11 Dec 2026, of a garage he traced square: "the garage video kindof
+// works but the lines i drew were straight and they changes to angled
+// lines". The T-SQUARE is this browser's setting, not the drawing's, and the
+// replay frame read it from this browser as it stood when the video was
+// made. He had started with the T-square off and pressed T to turn it on;
+// by the time he made the video it was on, so the replay started on, his T
+// press turned it OFF, and every line after it came out at the angle his
+// hand happened to be at. The recording keeps the lights now (`li`), and
+// the replay starts with them.
+// HIS SITTING, as a spec: the T-square off when he began, the PROTRACTOR
+// lit for good measure (it is the one light the page does not keep in its
+// store), then the T-square turned on -- by T, or by a press on its chip --
+// and a wall drawn well off square, which the T-square holds level. Returns
+// the walls as drawn.
+async function squareWithTheTSquareTurnedOn(page, by = 'key') {
+  await h.openEditor(page, { drawing: SQUARE, webgl: false });
+  // THE T-SQUARE OFF, the way his browser had it when he began.
+  await page.evaluate(() => {
+    const keep = JSON.parse(localStorage.getItem('draft-skin') || '{}');
+    localStorage.setItem('draft-skin', JSON.stringify({ ...keep, tsquare: false }));
+  });
+  await page.reload();
+  await expect(page.locator('#readout')).toContainText(/\S/, { timeout: 10000 });
+  await expect(page.locator('[data-mode-tsquare]')).not.toHaveClass(/\blit\b/);
+  await page.locator('[data-mode-protractor]').click();
+  await expect(page.locator('[data-mode-protractor]')).toHaveClass(/\blit\b/);
+  await expect.poll(() => page.evaluate(() => window.DraftBuildRecorder.stats().recording), { timeout: 10000 }).toBe(true);
+  // A FRESH RECORDING from here, as NEW starts one.
+  await page.evaluate(() => window.DraftBuildRecorder.begin(window.DraftVideoSource.drawingText(), 'new'));
+  const startLights = await page.evaluate(async () => JSON.parse(await window.DraftBuildRecorder.exportText()).events[0].li);
+  expect(startLights && startLights.tsquare, 'the recording kept the T-square as it was: off').toBe(false);
+  expect(startLights.protractor, 'and the protractor as the PAGE had it, lit -- the store never knows that').toBe(true);
+  // ON. Then a wall from the left side to a point well off square.
+  await page.mouse.move(...(await screenOf(page, 0, 0)));
+  if (by === 'key') await page.keyboard.press('t');
+  else await page.locator('[data-mode-tsquare]').click();
+  await expect(page.locator('[data-mode-tsquare]')).toHaveClass(/\blit\b/);
+  await h.armWall(page);
+  await page.mouse.click(...(await screenOf(page, -10, 0)));
+  await page.mouse.move(...(await screenOf(page, 0, 2)));
+  await page.mouse.click(...(await screenOf(page, 10, 4)));
+  await page.keyboard.press('Escape');
+  await expect.poll(() => wallCount(page)).toBe(5);
+  const ends = await page.evaluate(() => drawing.walls.map(w => [w.start.x, w.start.z, w.end.x, w.end.z]
+    .map(n => Math.round(Number(n) * 12) / 12)));
+  expect(ends[4][1], 'drawn square: it starts on the line').toBe(ends[4][3]);
+  // AND NOW THIS BROWSER HAS THE T-SQUARE ON, which is what the replay used
+  // to start from.
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('draft-skin')).tsquare)).toBe(true);
+  return ends;
+}
+const makeTheVideo = async page => {
+  await stubs(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last()), { timeout: 60000 }).not.toBeNull();
+  return page.evaluate(() => window.DraftBuildVideo.last());
+};
+
+test('the replay starts with the T-square as he had it, so a T press turns it ON as it did for him, and the walls come out square', async ({ page }) => {
+  test.setTimeout(90000);
+  const ends = await squareWithTheTSquareTurnedOn(page);
+  // THE T WAS KEPT AS THE KEY, and not also as the click on the chip the
+  // key makes: played, the two were two toggles.
+  const kept = await page.evaluate(async () => JSON.parse(await window.DraftBuildRecorder.exportText()).events
+    .filter(e => (e.e === 'kd' && e.k === 't') || (e.e === 'c' && e.el && /strip-tsquare/.test(e.el.p))).map(e => e.e));
+  expect(kept, 'the T press, once').toEqual(['kd']);
+  const last = await makeTheVideo(page);
+  expect(last.misses).toEqual([]);
+  expect(last.final.walls).toBe(5);
+  expect(last.walls[4], `the replay's wall is square, as he drew it: ${JSON.stringify(last.walls[4])}`).toEqual(ends[4]);
+  expect(last.walls).toEqual(ends);
+  // AND HIS LIGHTS ARE PUT BACK as they were when the video began.
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('draft-skin')).tsquare)).toBe(true);
+});
+
+// HIS GARAGE ITSELF was recorded before any of this, with no lights kept.
+// The same sitting, the T-square turned on at its chip, its recording put
+// back the way the old recorder wrote it: the replay works out that he
+// began with the T-square off, and the wall comes out square. (Before, the
+// replay began with this browser's T-square -- on -- and his press on the
+// chip turned it OFF.)
+test('a recording made before the lights were kept replays square too: its start is worked out from its presses', async ({ page }) => {
+  test.setTimeout(90000);
+  const ends = await squareWithTheTSquareTurnedOn(page, 'chip');
+  const adopted = await page.evaluate(async () => {
+    const rec = JSON.parse(await window.DraftBuildRecorder.exportText());
+    const events = rec.events.map(({ li, ...rest }) => rest);
+    const ok = await window.DraftBuildRecorder.adopt(JSON.stringify({ ...rec, events }), window.DraftVideoSource.drawingText());
+    const back = JSON.parse(await window.DraftBuildRecorder.exportText()).events;
+    return { ok, presses: back.filter(e => e.e === 'c' && e.el && /strip-tsquare/.test(e.el.p)).length,
+      kept: back.slice(0, -2).filter(e => e.li).length };
+  });
+  expect(adopted.ok).toBe(true);
+  expect(adopted.presses, 'the press on the chip is in it').toBe(1);
+  expect(adopted.kept, 'and no lights before the last session').toBe(0);
+  const last = await makeTheVideo(page);
+  expect(last.misses).toEqual([]);
+  expect(last.walls[4], `the replay's wall is square, as he drew it: ${JSON.stringify(last.walls[4])}`).toEqual(ends[4]);
+  expect(last.walls).toEqual(ends);
+});
+
+// THE RECORDINGS MADE BEFORE THE LIGHTS WERE KEPT -- his garage is one. Their
+// start is worked back from where this browser's lights stand now: a light
+// pressed an odd number of times started the other way.
+test('a recording that kept no lights has its starting lights worked out from its own presses', async ({ page }) => {
+  await h.openEditor(page, { drawing: SQUARE, webgl: false });
+  const out = await page.evaluate(() => {
+    const { lightsAt, planOf } = window.DraftBuildVideo;
+    // A PRESS ON A CHIP, as a mouse makes one: down, up, click.
+    const press = el => [{ e: 'pd', t: 10, el, b: 1 }, { e: 'pu', t: 10, el }, { e: 'c', t: 10, el }];
+    const chip = id => press({ p: `#${id}`, l: id });
+    const inner = id => press({ p: `#${id} > svg:nth-of-type(1)`, h: '[data-x]' });
+    // The click a key made: no pointer behind it.
+    const made = id => ({ e: 'c', t: 10, el: { p: `#${id}`, l: id } });
+    const L = (list, at, now) => lightsAt(list.flat(), at, now);
+    const key = (k, extra = {}) => ({ e: 'kd', t: 10, k, c: `Key${k.toUpperCase()}`, m: 0, ...extra });
+    const s = { e: 's', t: 0, q: '' };
+    const ON = { tsquare: true, protractor: false, foot: true, snap: true, track: true, step: 45 };
+    return {
+      // His garage: T pressed once, the T-square on now. He started OFF.
+      oneT: L([s, key('t'), { e: 'pd', t: 10, x: 1, z: 2 }], 0, ON).tsquare,
+      // The chip pressed on its drawing, not its edge, is the same press.
+      chipInner: L([s, inner('strip-tsquare')], 0, ON).tsquare,
+      // Twice: back where it started.
+      twoT: L([s, key('t'), chip('strip-tsquare')], 0, ON).tsquare,
+      // A T typed into a box is a letter, not the T-square.
+      typedT: L([s, key('t', { el: { p: '#strip-length-box > input' } })], 0, ON).tsquare,
+      // So is CTRL+T.
+      ctrlT: L([s, key('t', { m: 2 })], 0, ON).tsquare,
+      // The PROTRACTOR puts the T-square out without a T press; the page
+      // keeps only the T-square's own press. ON now, after protractor then
+      // T: the T press found it out and turned it on, whatever it began as
+      // -- so the start is not knowable and is taken as now.
+      protractorThenT: L([s, chip('strip-protractor'), key('t')], 0, ON).tsquare,
+      // T then protractor: the page kept the T press's ON. He began OFF.
+      tThenProtractor: L([s, key('t'), chip('strip-protractor')], 0, ON).tsquare,
+      // The 1' FOOT, SNAP and the protractor's step, by how often each was pressed.
+      foot: L([s, chip('strip-scale'), chip('strip-snap'), chip('strip-snap'), chip('strip-protractor-step')],
+        0, ON),
+      // And partway in: the lights as they stood at the press asked for.
+      // FOOT pressed once and on now: it began off -- and at the mark,
+      // after the press, it is on, with the T-square.
+      footStart: L([s, key('t'), chip('strip-scale'), { e: 'mk', t: 10, d: '{}', n: 1 }], 0, ON),
+      midway: L([s, key('t'), chip('strip-scale'), { e: 'mk', t: 10, d: '{}', n: 1 }], 5, ON),
+      // A session that KEPT its lights is taken at its word, and pressed on
+      // from there.
+      keptS: L([{ ...s, li: { ...ON, tsquare: false } }], 0, ON).tsquare,
+      keptThenT: L([{ ...s, li: { ...ON, tsquare: false } }, key('t'), { e: 'mk', t: 10, d: '{}', n: 1 }], 2, ON).tsquare,
+      keptMk: L([s, key('t'), { e: 'mk', t: 10, d: '{}', n: 1, li: { ...ON, foot: false } }], 2, ON).foot,
+      // HIS OWN RECORDING, made before the click a key makes was left out:
+      // T, then the chip's click with no pointer down behind it. That is
+      // one press, not two -- and the replay plays the key and not the click.
+      keyAndItsClick: L([s, key('t'), made('strip-tsquare'), { e: 'ku', t: 10, k: 't' }], 0, ON).tsquare,
+      keyAndItsClickPlayed: [...window.DraftBuildVideo.madeByKey([s, key('t'), made('strip-tsquare'),
+        chip('strip-tsquare'), key('Enter'), made('save')].flat())],
+      // And the replay's own list leaves it out: the T, the real click, ENTER's click.
+      playedClicks: window.DraftBuildVideo.playable([s, key('t'), made('strip-tsquare'),
+        chip('strip-tsquare'), key('Enter'), made('save'), { e: 'pd', t: 10, x: 0, z: 0, b: 1 }].flat())
+        .filter(e => e.e === 'c').map(e => e.el.p),
+      // The plan a video plays carries them.
+      plan: planOf({ head: { start: '{}', why: 'new' }, events: [s, key('t'), { e: 'pd', t: 10, x: 1, z: 2, b: 1 }] }, 'whole', ON).li,
+    };
+  });
+  expect(out.oneT, 'his garage: T pressed once and on now, so it began off').toBe(false);
+  expect(out.chipInner).toBe(false);
+  expect(out.twoT).toBe(true);
+  expect(out.typedT, 'a T typed into a box is not the T-square').toBe(true);
+  expect(out.ctrlT, 'nor is CTRL+T').toBe(true);
+  expect(out.protractorThenT).toBe(true);
+  expect(out.tThenProtractor).toBe(false);
+  expect(out.foot).toEqual({ tsquare: true, protractor: false, foot: false, snap: true, track: true, step: 30 });
+  expect(out.footStart, 'at the start: both off').toEqual({ tsquare: false, protractor: false, foot: false,
+    snap: true, track: true, step: 45 });
+  expect(out.midway, 'at the mark: both on').toEqual({ tsquare: true, protractor: false, foot: true,
+    snap: true, track: true, step: 45 });
+  expect(out.keptS).toBe(false);
+  expect(out.keptThenT).toBe(true);
+  expect(out.keptMk).toBe(false);
+  expect(out.plan.tsquare, 'the whole build starts with the T-square off').toBe(false);
+  expect(out.keyAndItsClick, 'T and the click it made are one press: he began off').toBe(false);
+  expect(out.keyAndItsClickPlayed, 'only the click the T made is left out: not a real click, not an ENTER\'s').toEqual([2]);
+  expect(out.playedClicks, 'the replay plays the real click and ENTER\'s, not the one the T made')
+    .toEqual(['#strip-tsquare', '#save']);
+});
