@@ -266,6 +266,10 @@ test('the words a step is said and shown in', async ({ page }) => {
       press: V.pressLine({ e: 'c', el: { l: 'SAVE AS ZIP' } }),
       tick: V.pressLine({ e: 'ch', el: { l: 'T-SQUARE' }, v: true }),
       key: V.keyName('z', 2),
+      brush: V.captionOf('DRAFTING BRUSH — press a thing to pick …',
+        'DRAFTING BRUSH — press a thing to pick its properties up, then press another of the same kind to give them to it'),
+      seat: V.captionOf('1 MAIN FL PLAN (WALLS)', 'tap to bring this plan center'),
+      plain: V.captionOf('WALL', 'WALL'),
     };
   });
   expect(out.len).toBe('typed 32 feet 6 inches');
@@ -275,6 +279,10 @@ test('the words a step is said and shown in', async ({ page }) => {
   expect(out.press).toBe('Press save as zip.');
   expect(out.tick).toBe('Turn t-square on.');
   expect(out.key).toBe('CTRL+Z');
+  // jb, 10 Dec 2026: a key kept by its cut-short hover note read twice.
+  expect(out.brush).toBe('DRAFTING BRUSH — press a thing to pick its properties up, then press another of the same kind to give them to it');
+  expect(out.seat).toBe('1 MAIN FL PLAN (WALLS) — tap to bring this plan center');
+  expect(out.plain).toBe('WALL');
 });
 
 test('the real voice runs in a worker, and a voice that cannot load says so and spends nothing', async ({ page, context }) => {
@@ -465,4 +473,73 @@ test('a traced house with its garage is built in the replay, as it was drawn', a
   const again = await page.evaluate(() => window.DraftBuildVideo.last());
   expect(again.misses).toEqual([]);
   expect(again.final.walls).toBe(live);
+});
+
+// jb, 10 Dec 2026: "the make garage video ... it looks like the outline
+// completes but then there is no garage created". On a turned plan the press
+// that closes a traced detached garage builds it and fits the view to it
+// while the button is still down; the hand's shake before the release
+// recorded that new view inside the press, and the video left the press out
+// as a pan. The corners all played, the closing press did not, and the next
+// tool press wiped the open trace.
+test('a detached garage traced on a turned plan is built in the replay, a shaky closing press and all', async ({ page }) => {
+  test.setTimeout(120000);
+  await h.openEditor(page, { drawing: { ...TRACE_BLANK, planTurn: 1 }, url: '/MODEL.html', webgl: false });
+  await expect.poll(() => page.evaluate(() => window.DraftBuildRecorder.stats().recording), { timeout: 10000 }).toBe(true);
+  await h.openDriveThru(page);
+  await page.locator('[data-build-family="detachedGarage"]').click();
+  await page.locator('[data-build-entry="detached-thickened"]').click();
+  await page.locator('#dt-banner-outline').click();
+  await expect(page.locator('#drivethru')).toBeHidden();
+  const { at } = await h.planFrame(page);
+  // jb's L: from the corner already on the bullseye, round and home again.
+  let p = await page.evaluate(() => outlineCorners[0]);
+  for (const [dx, dz] of [[0, -20], [-10, 0], [0, -28], [-22, 0], [0, 48], [32, 0]]) {
+    p = { x: p.x + dx, z: p.z + dz };
+    const [sx, sy] = at(p.x, p.z);
+    await page.mouse.move(sx, sy, { steps: 3 });
+    await page.mouse.down();
+    await page.waitForTimeout(150);
+    await page.mouse.move(sx + 2, sy + 1);
+    await page.waitForTimeout(80);
+    await page.mouse.move(sx + 3, sy + 2);
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+  }
+  await expect.poll(() => page.evaluate(() => drawing.walls.length), { timeout: 10000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(800);
+  const live = await page.evaluate(() => drawing.walls.length);
+  const recorded = JSON.parse(await page.evaluate(() => window.DraftBuildRecorder.exportText())).events;
+  const lastDown = recorded.map(e => e.e).lastIndexOf('pd');
+  const lastUp = recorded.map(e => e.e).lastIndexOf('pu');
+  expect(recorded.slice(lastDown, lastUp).some(e => e.e === 'v'), 'the view moved inside the closing press, as it did for jb').toBe(true);
+  const kept = await page.evaluate(text => window.DraftBuildVideo.tidy(JSON.parse(text).events), JSON.stringify({ events: recorded }));
+  expect(kept.filter(e => e.e === 'pd' && e.x != null && !e.el).length, 'all six corner presses are played').toBe(6);
+  await stubs(page);
+  await page.evaluate(() => window.DraftBuildVideo.open());
+  await page.locator('[data-bv-go]').click();
+  await expect.poll(() => page.evaluate(() => window.DraftBuildVideo.last()), { timeout: 90000 }).not.toBeNull();
+  const last = await page.evaluate(() => window.DraftBuildVideo.last());
+  expect(last.misses).toEqual([]);
+  expect(last.final.walls, 'the garage is built in the video').toBe(live);
+});
+
+// A REAL PAN STILL GOES: a press dragged across the screen with the view
+// following is left out, so the fix above did not let panning back in.
+test('a drag that panned the plan is still left out of the video', async ({ page }) => {
+  await h.openEditor(page, { drawing: SQUARE, webgl: false });
+  const kept = await page.evaluate(() => {
+    const v = (cx, cz) => ({ e: 'v', cx, cz, s: 10, w: 800, h: 600, t: 0 });
+    return window.DraftBuildVideo.tidy([
+      v(0, 0),
+      { e: 'pd', x: 0, z: 0, n: 0, b: 1, t: 10 },
+      { e: 'pm', x: 0, z: 0, b: 1, t: 50 }, v(-5, 0),
+      { e: 'pm', x: 0, z: 0, b: 1, t: 50 }, v(-10, 0),
+      { e: 'pu', x: 0, z: 0, n: 0, b: 0, t: 50 },
+      { e: 'c', x: 0, z: 0, n: 0, b: 0, t: 0 },
+      { e: 'kd', k: 'w', t: 300 },
+    ]).map(e => e.e);
+  });
+  expect(kept).not.toContain('pd');
+  expect(kept).not.toContain('c');
 });
