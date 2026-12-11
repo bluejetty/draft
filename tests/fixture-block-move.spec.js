@@ -85,7 +85,9 @@ test('they stay inside the wall, together', async ({ page }) => {
   await page.keyboard.press('m');
   await drag(page, at(10, z + 3), at(-4, z + 3));
   const after = await pieces(page);
-  expect(after[0].offset, 'the left one stops at the wall\'s end').toBeLessThan(1.6);
+  // The half inch off the side wall's near face (jb, 10 Dec 2026): the
+  // slide stops there, not in the wall to be put back on the release.
+  expect(after[0].offset, 'the left one stops the half inch off the side wall').toBeCloseTo(1.5 + 1.75 / 12 + 0.5 / 12, 3);
   expect(after.map(p => p.wallId)).toEqual(['a', 'a']);
   expect(after[1].offset - after[0].offset).toBeCloseTo(3, 6);
 });

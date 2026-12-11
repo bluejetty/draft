@@ -514,7 +514,11 @@ if (!window.DraftFixtureGeometry) {
     // a closet's side wall stops at the back wall's centreline or short of
     // it, and the shelf goes on to the back wall's face.
     const over = isBuiltIn(fixture) ? BUILT_IN_OVER_FT : fixture.kind === 'tub' ? TUB_OVER_FT : 0;
-    const along = Math.min(Math.max(fixture.offset, half + 0.01 - over), Math.max(frame.len - half - 0.01 + over, half + 0.01 - over));
+    const [endLo, endHi] = !over && fixture.wallId != null ? pieceEnds(walls, wall, fixture.side) : [0, frame.len];
+    // Past a wall's end to a corner's face it goes right to it.
+    const mLo = endLo < 0 ? 0 : 0.01, mHi = endHi > frame.len ? 0 : 0.01;
+    const along = Math.min(Math.max(fixture.offset, endLo + half + mLo - over),
+      Math.max(endHi - half - mHi + over, endLo + half + mLo - over));
     // A standoff floats the body clear of the wall face (the island's aisle),
     // and the half inch off the wall does the same (wallGapOf).
     const faceOff = fixture.side === -1 ? frame.startOff : frame.endOff;
@@ -741,14 +745,25 @@ if (!window.DraftFixtureGeometry) {
   // The changes as [{ fixture, offset }], nothing mutated.
   const GAP_SNAP_FT = 3 / 12;
   const GAP_INTO_FT = 3 / 12;
-  const crossFacesOn = (walls, wall, frame) => {
+  // Only a wall that comes out on the pieces' own side stands in their way
+  // (reachesSide): the wall an L corner turns along, met from the corner's
+  // outside, is no wall to stand a half inch off (jb, 10 Dec 2026: "I WOULD
+  // LIKE TO MOVE THE 5' CABINET UP A BIT BUT IT IS sticking about 6\" in on
+  // the lower 18\" cabinet" -- each slide up let go was settled a half inch
+  // off that wall's far face, which pushed the run under it, and the
+  // cabinet beside it crept further in each time).
+  // `pairs`: each wall's two faces kept together, low then high.
+  const crossFacesOn = (walls, wall, frame, side = null, pairs = false) => {
     const faces = [];
     (walls || []).forEach(other => {
       if (!other || other === wall || !other.start || !other.end) return;
       if (!onSameFloor(wall, other)) return;
+      if (!reachesSide(wall, frame, other, side)) return;
       const hit = wallCross(wall, frame, other);
       if (!hit || hit.s < -0.05 || hit.s > 1.05) return;
-      faces.push(...facesAlong(frame, other, hit.along));
+      const two = facesAlong(frame, other, hit.along);
+      if (pairs) faces.push(two.slice().sort((p, q) => p - q));
+      else faces.push(...two);
     });
     return faces;
   };
@@ -765,7 +780,7 @@ if (!window.DraftFixtureGeometry) {
       const wall = hostOf(walls, list[0]);
       const frame = wall ? wallFrame(wall) : null;
       if (!frame) return;
-      const faces = crossFacesOn(walls, wall, frame);
+      const faces = crossFacesOn(walls, wall, frame, list[0].side === -1 ? -1 : 1, true);
       if (!faces.length) return;
       const span = f => [Number(f.offset) - alongWidth(f) / 2, Number(f.offset) + alongWidth(f) / 2];
       const sorted = list.slice().sort((a, b) => span(a)[0] - span(b)[0]);
@@ -779,12 +794,17 @@ if (!window.DraftFixtureGeometry) {
         // THE SLIDE EACH END ASKS FOR, toward or away from the face nearest
         // it; a run asked both ways by two walls has no room and stays.
         let lo = null, hi = null;
-        faces.forEach(face => {
+        // A run's low end stands off a wall's HIGH face, the one looking
+        // at it, its high end off a LOW face -- never the wall's far face,
+        // which put a cabinet's end through the wall it met (jb, 10 Dec 2026).
+        faces.forEach(([f0, f1]) => {
+          let face = f1;
           const dLo = run.lo - face;
           if (dLo > -GAP_INTO_FT && dLo < GAP_SNAP_FT && face < run.hi) {
             const ask = face + WALL_GAP_FT - run.lo;
             if (lo == null || Math.abs(ask) < Math.abs(lo)) lo = ask;
           }
+          face = f0;
           const dHi = face - run.hi;
           if (dHi > -GAP_INTO_FT && dHi < GAP_SNAP_FT && face > run.lo) {
             const ask = face - WALL_GAP_FT - run.hi;
@@ -1201,6 +1221,48 @@ if (!window.DraftFixtureGeometry) {
     const half = of ? of.totalFt / 2 : 0;
     return Math.max(side * across(other.start), side * across(other.end)) > side * face + half + 0.01;
   };
+  // ── HOW FAR ALONG ITS WALL A PIECE MAY STAND (jb, 10 Dec 2026) ───────
+  //
+  // Its wall's own line, end to end -- and past an end, on to the far face
+  // of a wall that turns the corner there AWAY from the piece's side: on the
+  // outside of an L the wall's face runs on to the corner, and so may the
+  // piece. It was held at the wall's middle line, a few inches short of the
+  // corner, with no way to slide it up clear of the piece below it. A wall
+  // that comes out on the piece's own side stands it off: `gap` (its half
+  // inch, wallGapOf) short of that wall's face when `inside` is asked for
+  // -- a slide stops there, rather than going into the wall and being put
+  // back by settleWallGaps on the release, which took the piece beside it
+  // along too. [lo, hi], feet along the wall.
+  const pieceEnds = (walls, wall, side, { inside = false, gap = 0 } = {}) => {
+    const frame = wall && wallFrame(wall);
+    if (!frame) return [0, 0];
+    let lo = 0, hi = frame.len;
+    const s = side === -1 ? -1 : 1;
+    (walls || []).forEach(other => {
+      if (!other || other === wall || !other.start || !other.end) return;
+      if (!onSameFloor(wall, other)) return;
+      const reaches = reachesSide(wall, frame, other, s);
+      if (reaches && !inside) return;
+      const hit = wallCross(wall, frame, other);
+      if (!meetsHost(hit, other, frame)) return;
+      const [f0, f1] = facesAlong(frame, other, hit.along).sort((p, q) => p - q);
+      const atLo = f0 <= 0.02 && f1 >= -0.02, atHi = f0 <= frame.len + 0.02 && f1 >= frame.len - 0.02;
+      if (reaches) {
+        if (atLo) lo = Math.max(lo, f1 + gap);
+        if (atHi) hi = Math.min(hi, f0 - gap);
+      } else {
+        if (atLo) lo = Math.min(lo, f0);
+        if (atHi) hi = Math.max(hi, f1);
+      }
+    });
+    return [lo, hi];
+  };
+  // A PIECE'S OWN [lo, hi] on its wall, a slide's bounds: inside walls and
+  // its half inch included.
+  const pieceSlideEnds = (walls, fixture) => {
+    const wall = hostOf(walls, fixture);
+    return pieceEnds(walls, wall, fixture?.side, { inside: true, gap: wallGapOf(fixture) });
+  };
   const builtInRunEnds = (walls, wall, lo, hi, reach = BUILT_IN_SNAP_FT, side = null) => {
     const frame = wall && wallFrame(wall);
     if (!frame) return [lo, hi];
@@ -1393,6 +1455,8 @@ if (!window.DraftFixtureGeometry) {
     LAUNDRY_KINDS,
     backGapOf,
     settleWallGaps,
+    pieceEnds,
+    pieceSlideEnds,
     TOILET_BOX_FT,
     growToilets,
     runMates,
