@@ -3763,6 +3763,10 @@
       // `garage: false` on every hand-placed window would be a key the old
       // page never wrote, in every file this page saves.
       ...(dusting && dusting.garage === true ? { garage: true } : {}),
+      // A SLOPED TOP rides the brush too (jb, 11 Dec 2026).
+      ...(type === 'window' && dusting && Number.isFinite(Number(dusting.rakeLow)) && dusting.rakeLow !== null
+        ? { rakeLow: Number(dusting.rakeLow), rakeLowEnd: dusting.rakeLowEnd === 'end' ? 'end' : 'start',
+          ...(dusting.rakeLock === true ? { rakeLock: true } : {}) } : {}),
       // THE DOOR'S TYPE, STYLE AND HAND, from the brush when it carries them
       // and from the DOOR list when it does not. A garage door is the
       // `garage` flag; the reader names its type and style from that.

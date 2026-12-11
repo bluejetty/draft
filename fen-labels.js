@@ -60,7 +60,7 @@ if (!window.DraftFenLabels) {
   const DOOR_HEIGHT_SLACK_FT = 0.25 / 12;
 
   const fenLabel = ({ type, widthFt, heightFt, exterior, double: isDouble, garage, units,
-    splitFt, showHeight }) => {
+    splitFt, showHeight, slopedFt }) => {
     if (!Number.isFinite(widthFt) || widthFt <= 0) return '';
     const metric = isMetric(units);
     const size = ft => (metric ? mmTo(ft, 5) : roundInches(ft));
@@ -74,6 +74,11 @@ if (!window.DraftFenLabels) {
       // of the window". Nothing is snapped to the stock ladder here -- a
       // drafter who typed 37 gets 37, and the ladder is what he picks FROM,
       // not what the sheet claims he built.
+      // A SLOPED TOP (jb, 11 Dec 2026) says the glass's height at the low
+      // jamb, then the high one: W 36 X 60/96.
+      if (Array.isArray(slopedFt) && slopedFt.length === 2 && slopedFt.every(ft => Number.isFinite(ft) && ft > 0)) {
+        return `W ${size(widthFt)} X ${size(slopedFt[0])}/${size(slopedFt[1])}`;
+      }
       return `W ${size(widthFt)} X ${size(heightFt)}`;
     }
     if (type !== 'door') return '';
@@ -136,6 +141,15 @@ if (!window.DraftFenLabels) {
   // host wall riding the house outline (the codebase's own exterior test —
   // loose walls with no closed outline read interior, which fails to the
   // plain D label, never to a wrong claim).
+  // A sloped window's glass heights, low jamb then high, off its sill
+  // (geometry-2d windowRakeOf); null for any other opening.
+  const slopedHeightsFt = opening => {
+    const G = window.DraftGeometry2D;
+    const r = G && G.windowRakeOf ? G.windowRakeOf(opening) : null;
+    if (!r || !r.sloped) return null;
+    const sill = Number(opening.sillHeight) || 0;
+    return [r.lowFt - sill, r.highFt - sill];
+  };
   const fenLabelForOpening = (opening, { exteriorWall, units, heightFt: givenHeight } = {}) => {
     if (!opening) return '';
     const widthFt = opening.width;
@@ -154,6 +168,7 @@ if (!window.DraftFenLabels) {
       units,
       splitFt: garage ? null : doorPanelsFt(opening),
       showHeight: opening.showHeight === true,
+      slopedFt: slopedHeightsFt(opening),
     });
   };
 
@@ -181,10 +196,17 @@ if (!window.DraftFenLabels) {
   // would make a window seventy-six feet wide.
   const parseWindowSize = (text, { units } = {}) => {
     const nums = String(text ?? '').match(/\d+(?:\.\d+)?/g);
-    if (!nums || nums.length !== 2) return null;
-    const width = Number(nums[0]), height = Number(nums[1]);
+    // A SLOPED window's tag (jb, 11 Dec 2026) reads back three: width, the
+    // low jamb's height and the high one's -- 36 X 60/96.
+    if (!nums || (nums.length !== 2 && nums.length !== 3)) return null;
+    const width = Number(nums[0]), height = Number(nums[nums.length - 1]);
     if (!(width > 0) || !(height > 0)) return null;
     const perFt = isMetric(units) ? MM_PER_FT : 12;
+    if (nums.length === 3) {
+      const low = Number(nums[1]);
+      if (!(low > 0) || !(low <= height)) return null;
+      return { widthFt: width / perFt, heightFt: height / perFt, lowHeightFt: low / perFt };
+    }
     return { widthFt: width / perFt, heightFt: height / perFt };
   };
 
@@ -392,7 +414,36 @@ if (!window.DraftFenLabels) {
     return { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
   };
 
+  // WHICH JAMB IS ON THE LEFT, standing outside looking at the wall (jb, 11
+  // Dec 2026, a sloped window's LEFT and RIGHT SHOULDER, named the way
+  // E1-E4 show it): 'start' (the jamb nearer the wall's start) or 'end'.
+  // Out is the outline's (exteriorNormalAt); with none, away from the middle
+  // of `walls`; with neither, the wall's start is the left.
+  const outsideLeftEnd = (wall, offsetFt, outline, walls) => {
+    if (!wall || !wall.start || !wall.end) return 'start';
+    const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+    const len = Math.hypot(dx, dz);
+    if (!(len > 1e-6)) return 'start';
+    const ux = dx / len, uz = dz / len;
+    const off = Number(offsetFt) || 0;
+    const at = { x: wall.start.x + ux * off, z: wall.start.z + uz * off };
+    let out = null;
+    try { out = outline ? exteriorNormalAt(outline, at) : null; } catch (e) { out = null; }
+    if (!out) {
+      const c = wallsCentre(walls);
+      if (c) {
+        const away = (at.x - c.x) * -uz + (at.z - c.z) * ux;
+        if (Math.abs(away) > 1e-6) out = away > 0 ? { x: -uz, z: ux } : { x: uz, z: -ux };
+      }
+    }
+    if (!out) return 'start';
+    // Facing the wall from outside is facing -out; the right hand is then
+    // (out.z, -out.x) on the plan (tests/window-sloped-top checks E1).
+    return ux * out.z + uz * -out.x > 0 ? 'start' : 'end';
+  };
+
   window.DraftFenLabels = Object.freeze({
+    outsideLeftEnd,
     fenLabel,
     wallsCentre,
     MM_PER_FT,

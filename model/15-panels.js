@@ -1527,6 +1527,21 @@
   // EXT – SIDELIGHT in OBJ / PROP and no SIDELIGHT or LIGHT WIDTH came up --
   // only the left PROPERTIES box was rebuilt, so the floating card kept the
   // rows of the door it was before).
+  // ── LEFT AND RIGHT, AS SEEN FROM OUTSIDE (jb, 11 Dec 2026) ───────────
+  //
+  // A sloped window's LEFT and RIGHT SHOULDER are named the way E1-E4 show
+  // it: standing outside, looking at the wall. Which jamb that is comes off
+  // the house outline (fen-labels exteriorNormalAt, the plan tag's own
+  // answer); a wall with no outline steps away from the level's middle. An
+  // interior wall with neither reads from the wall's start.
+  const openingLeftEnd = opening => {
+    const FL = window.DraftFenLabels;
+    const wall = openingHostWall(opening);
+    if (!wall || !FL || !FL.outsideLeftEnd) return 'start';
+    let outline = null;
+    try { outline = houseOutlineOn(opening.levelId); } catch (e) { outline = null; }
+    return FL.outsideLeftEnd(wall, opening.offset, outline, openingWallsHere());
+  };
   const refreshOpeningProps = () => {
     showSelectionProps();
     if (typeof renderObjProp === 'function') renderObjProp();
@@ -1776,8 +1791,151 @@
       }
     }
 
+    // ── A SLOPED TOP (jb, 11 Dec 2026) ──────────────────────────────────
+    //
+    // "OBJ PROP that allows the left and right 'shoulder' of window to have
+    // different heights ... choose the slope as the roof slopes (5/12 4/12
+    // 8/12 etc.) and allow the slope to LOCK and unlock so the user can
+    // adjust one side height and the other will move automatically, or the
+    // user can just pick both shoulder heights and the x/12 measurement will
+    // be displayed (might end up being a decimal point in this case)".
+    // Stored as geometry-2d windowRakeOf says: headHeight the high shoulder,
+    // rakeLow the low one, rakeLowEnd which jamb along the wall is low.
+    const allWindows = agreedOn(openings, typeOf) === 'window';
+    const rakeOf = o => G.windowRakeOf(o);
+    const allSloped = allWindows && openings.every(o => rakeOf(o));
+    // The shoulders by the side seen from outside.
+    const shouldersLR = o => {
+      const s = G.windowShouldersFt(o);
+      return openingLeftEnd(o) === 'start' ? { left: s.start, right: s.end } : { left: s.end, right: s.start };
+    };
+    const shoulderPatch = (o, left, right) => {
+      const leftEnd = openingLeftEnd(o);
+      const rightEnd = leftEnd === 'start' ? 'end' : 'start';
+      const was = rakeOf(o);
+      const lowEnd = Math.abs(left - right) < 1e-6 ? (was ? was.lowEnd : leftEnd) : left < right ? leftEnd : rightEnd;
+      return { headHeight: Number(Math.max(left, right).toFixed(4)),
+        rakeLow: Number(Math.min(left, right).toFixed(4)), rakeLowEnd: lowEnd };
+    };
+    // A shoulder must stand clear of the sill.
+    const SHOULDER_CLEAR_FT = 1 / 12;
+    const tooLow = (o, ft) => ft < (Number(o.sillHeight) || 0) + SHOULDER_CLEAR_FT - 1e-9;
+    if (allWindows) {
+      box.append(propRow('TOP', [['flat', 'FLAT'], ['sloped', 'SLOPED']],
+        agreedOn(openings, o => (rakeOf(o) ? 'sloped' : 'flat')),
+        id => applyToOpenings(openings, o => {
+          if (id === 'flat') return { rakeLow: undefined, rakeLowEnd: undefined, rakeLock: undefined };
+          if (rakeOf(o)) return {};
+          // SLOPED starts at 4/12, the head where it was as the high
+          // shoulder, rising to the RIGHT as seen from outside, LOCKED.
+          const head = Number(o.headHeight) || 0, sill = Number(o.sillHeight) || 0;
+          const low = Math.max(head - (Number(o.width) || 0) * 4 / 12, sill + Math.min(1, (head - sill) / 2));
+          const leftEnd = openingLeftEnd(o);
+          return { rakeLow: Number(low.toFixed(4)), rakeLowEnd: leftEnd, rakeLock: true };
+        })));
+    }
+    if (allSloped) {
+      const pitchNow = agreedOn(openings, o => Number(rakeOf(o).pitch.toFixed(4)));
+      const locked = openings.every(o => o.rakeLock === true);
+      // A SHOULDER: locked, the other one moves by the same rise; unlocked,
+      // it stays and the slope is what the two make.
+      const shoulderRow = side => propField(`${side.toUpperCase()} SHOULDER`,
+        agreedOn(openings, o => Number(shouldersLR(o)[side].toFixed(4))),
+        feet => {
+          const patches = new Map();
+          for (const o of openings) {
+            const now = shouldersLR(o);
+            const other = side === 'left' ? 'right' : 'left';
+            const next = { ...now, [side]: feet };
+            if (o.rakeLock === true) next[other] = feet + (now[other] - now[side]);
+            const bad = [next.left, next.right].find(ft => tooLow(o, ft));
+            if (bad != null) {
+              return `A shoulder at ${sizeText(bad)} is not above the sill at ${sizeText(Number(o.sillHeight) || 0)}.`;
+            }
+            patches.set(o, shoulderPatch(o, next.left, next.right));
+          }
+          applyToOpenings(openings, o => patches.get(o));
+          return null;
+        }, refreshOpeningProps, { inches: true });
+      box.append(shoulderRow('left'), shoulderRow('right'));
+      // THE SLOPE, x/12: typed (a decimal is fine) or picked off the roof
+      // list. The LOW shoulder stays put and the high one moves.
+      const setPitch = p => {
+        if (!(p >= 0) || !(p <= 48)) return 'SLOPE is a rise in 12, 0 to 48 -- type 5 or 5/12.';
+        applyToOpenings(openings, o => {
+          const r = rakeOf(o);
+          const rise = (Number(o.width) || 0) * p / 12;
+          return { headHeight: Number((r.lowFt + rise).toFixed(4)), rakeLow: Number(r.lowFt.toFixed(4)) };
+        });
+        return null;
+      };
+      const row = document.createElement('div');
+      row.dataset.propRow = 'slope';
+      const name = document.createElement('div');
+      name.className = 'props-title';
+      name.textContent = 'SLOPE';
+      const line = document.createElement('div');
+      line.className = 'chip-row';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'prop-field';
+      input.dataset.propField = 'slope';
+      input.setAttribute('aria-label', 'SLOPE');
+      const shownPitch = pitchNow == null ? '' : G.pitchText(pitchNow);
+      input.value = shownPitch;
+      if (pitchNow == null) input.placeholder = '—';
+      input.addEventListener('blur', () => {
+        const text = input.value.trim();
+        if (text === shownPitch || (!text && pitchNow == null)) return;
+        const m = text.match(/^(\d+(?:\.\d+)?)\s*(?:\/\s*12)?$/);
+        const refusal = m ? setPitch(Number(m[1])) : 'SLOPE is a rise in 12 -- type 5 or 5/12.';
+        if (refusal) { sayOnStrip(refusal); input.value = shownPitch; }
+      });
+      input.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
+      });
+      const pick = document.createElement('select');
+      pick.className = 'prop-field';
+      pick.dataset.propSelect = 'slope pick';
+      pick.setAttribute('aria-label', 'SLOPE PICK');
+      [['', 'PICK'], ...G.WINDOW_RAKE_PITCHES.map(p => [String(p), `${p}/12`])].forEach(([id, face]) => {
+        const option = document.createElement('option');
+        option.value = id;
+        option.textContent = face;
+        pick.append(option);
+      });
+      pick.addEventListener('change', () => {
+        if (!pick.value) return;
+        const refusal = setPitch(Number(pick.value));
+        if (refusal) sayOnStrip(refusal);
+      });
+      // LOCK: one shoulder moves the other, and a new WIDTH keeps the slope.
+      const lock = document.createElement('button');
+      lock.type = 'button';
+      lock.className = 'sel-chip';
+      lock.dataset.rakeLock = '';
+      lock.textContent = locked ? 'LOCKED' : 'LOCK';
+      lock.setAttribute('aria-pressed', String(locked));
+      lock.addEventListener('click', () => applyToOpenings(openings, () => ({ rakeLock: locked ? undefined : true })));
+      // One line: the slope, the roof's picks beside it, then LOCK.
+      line.className = '';
+      line.style.cssText = 'display:flex;gap:4px;align-items:center;';
+      input.style.cssText = 'width:72px;flex:0 0 72px;';
+      pick.style.cssText = 'flex:1 1 auto;min-width:0;width:auto;';
+      line.append(input, pick, lock);
+      row.append(name, line);
+      box.append(row);
+    }
+
+    // A LOCKED SLOPE HOLDS THROUGH A NEW WIDTH: the low shoulder stays, the
+    // high one moves. Unlocked, both shoulders stay and the slope changes.
+    const keepSlope = (o, feet) => {
+      const r = rakeOf(o);
+      if (!r || o.rakeLock !== true) return {};
+      return { headHeight: Number((r.lowFt + feet * r.pitch / 12).toFixed(4)) };
+    };
     box.append(propField('WIDTH', agreedOn(openings, o => Number(o.width) || 0),
-      feet => resizeOpenings(feet), refreshOpeningProps, { inches: true }));
+      feet => resizeOpenings(feet, o => keepSlope(o, feet)), refreshOpeningProps, { inches: true }));
 
     // HEIGHT BESIDE WIDTH (jb, 2 Dec 2026: "can we have WIDTH (already have
     // it) and HEIGHT (where the window will change based on the header the
@@ -1794,6 +1952,12 @@
           return `${sizeText(feet)} tall would put the sill through the floor under the head at `
             + `${sizeText(Number(sinks.headHeight) || 0)}.`;
         }
+        // A SLOPED window's height is its tall side; its low shoulder has to
+        // stay above the sill that moves.
+        const squeezed = openings.find(o => rakeOf(o) && rakeOf(o).lowFt < (Number(o.headHeight) || 0) - feet + SHOULDER_CLEAR_FT - 1e-9);
+        if (squeezed) {
+          return `${sizeText(feet)} tall would put the sill above the low shoulder at ${sizeText(rakeOf(squeezed).lowFt)}.`;
+        }
         applyToOpenings(openings, o => (typeOf(o) === 'window'
           ? { sillHeight: Number(Math.max(0, (Number(o.headHeight) || 0) - feet).toFixed(4)) }
           : { headHeight: Number(((Number(o.sillHeight) || 0) + feet).toFixed(4)) }));
@@ -1805,6 +1969,10 @@
     if (agreedOn(openings, typeOf) === 'window') {
       box.append(propField('SILL', agreedOn(openings, o => Number(o.sillHeight) || 0),
         feet => {
+          const pinched = openings.find(o => rakeOf(o) && feet > rakeOf(o).lowFt - SHOULDER_CLEAR_FT + 1e-9);
+          if (pinched) {
+            return `A sill at ${sizeText(feet)} is not below the low shoulder at ${sizeText(rakeOf(pinched).lowFt)}.`;
+          }
           const bad = openings.find(o => feet >= (Number(o.headHeight) || 0));
           if (bad) {
             return `A sill at ${sizeText(feet)} is not `
@@ -1816,7 +1984,8 @@
         }, refreshOpeningProps, { inches: true }));
     }
 
-    box.append(propField('HEAD', agreedOn(openings, o => Number(o.headHeight) || 0),
+    // A SLOPED window's head is its two shoulders, above.
+    if (!openings.some(o => rakeOf(o))) box.append(propField('HEAD', agreedOn(openings, o => Number(o.headHeight) || 0),
       feet => {
         const bad = openings.find(o => feet <= (Number(o.sillHeight) || 0));
         if (bad) {

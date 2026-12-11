@@ -33,7 +33,7 @@ stay.
 | 5 | `INSIDE WALLS` | A walls: each starts on an outside wall |
 | 6 | `FREE WALLS` | B walls: each starts off a wall named above |
 | 7 | `DOORS` | EXT / INT / OVERHEAD, size, wall, distance, style (FRENCH, GARDEN ...) |
-| 8 | `WINDOWS` | size, wall, distance, sill, SINGLE / DOUBLE / TRIPLE |
+| 8 | `WINDOWS` | size, wall, distance, sill, SINGLE / DOUBLE / TRIPLE, SLOPED low-height LEFT / RIGHT (seen from outside; the size's height is the tall side) |
 | 9 | `FIXTURES` | kitchen, bath and laundry pieces, each on a named wall |
 | 10 | `DECKS` | decks off a house wall, their stairs and railings |
 | 11 | `STAIRS` | the house's stairs, each down from its floor, placed by its top |

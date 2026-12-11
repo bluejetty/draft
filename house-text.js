@@ -195,7 +195,7 @@ if (!window.DraftHouseText) {
     SLIDE: 'slide', SLIDING: 'slide', POCKET: 'pocket', BARN: 'barn', BYPASS: 'bypass', SIDELIGHT: 'sidelight' });
   // WALL n AT d [SILL s] -- shared by doors and windows.
   const placeOf = (rest, say) => {
-    const m = rest.match(/\bWALL\s+(\d+|[A-Z]\d+(?:\.\d+)?)\s+AT\s+(.+?)(?=\s+SILL\b|\s+(?:SINGLE|DOUBLE|TRIPLE|EXT|INT|FRENCH|GARDEN|SLIDE|SLIDING|POCKET|BARN|BYPASS|SIDELIGHT)\b|$)/i);
+    const m = rest.match(/\bWALL\s+(\d+|[A-Z]\d+(?:\.\d+)?)\s+AT\s+(.+?)(?=\s+SILL\b|\s+SLOPED\b|\s+(?:SINGLE|DOUBLE|TRIPLE|EXT|INT|FRENCH|GARDEN|SLIDE|SLIDING|POCKET|BARN|BYPASS|SIDELIGHT)\b|$)/i);
     if (!m) { say('say which wall and how far along it, like WALL 1 AT 8\'-0"'); return null; }
     const at = feetOf(m[2]);
     if (at == null || at < 0) { say(`cannot read the distance "${m[2]}"`); return null; }
@@ -1029,7 +1029,7 @@ if (!window.DraftHouseText) {
         if (!size) { say(`start with the size, width X height, like ${section === 'DOORS' ? 'EXT 36" X 80"' : '48" X 48"'}`); return; }
         const at = placeOf(rest, say);
         if (!at) return;
-        const sill = rest.match(/\bSILL\s+(.+?)(?=\s+(?:SINGLE|DOUBLE|TRIPLE)\b|$)/i);
+        const sill = rest.match(/\bSILL\s+(.+?)(?=\s+(?:SINGLE|DOUBLE|TRIPLE|SLOPED)\b|$)/i);
         const casement = (rest.match(/\b(SINGLE|DOUBLE|TRIPLE)\b/i) || [])[1];
         const item = { level, widthFt: size.w / 12, heightFt: size.h / 12, wall: at.wall, atFt: at.atFt, line: n,
           ...(at.inside ? { inside: at.inside, leg: at.leg } : {}), ...(at.gWall ? { gWall: at.gWall } : {}), ...(at.gNo ? { gNo: at.gNo } : {}) };
@@ -1047,7 +1047,20 @@ if (!window.DraftHouseText) {
           sillFt = feetOf(sill[1]);
           if (sillFt == null || sillFt < 0) { say(`cannot read the sill "${sill[1]}"`); return; }
         }
-        house.windows.push({ ...item, sillFt, casement: casement ? casement.toLowerCase() : 'single' });
+        // A SLOPED TOP (jb, 11 Dec 2026): SLOPED 48" LEFT -- the glass at
+        // the low jamb, and which side that is, seen from outside; the size's
+        // height is the tall side.
+        let sloped = null;
+        const sl = rest.match(/\bSLOPED\s+(.+?)\s+(LEFT|RIGHT)\b/i);
+        if (/\bSLOPED\b/i.test(rest)) {
+          const lowIn = sl ? inchesOf(sl[1]) : null;
+          if (lowIn == null || !(lowIn > 0) || lowIn > size.h + 1e-6) {
+            say('write a sloped top as SLOPED 48" LEFT -- the glass height at the low side, LEFT or RIGHT seen from outside, no taller than the window');
+            return;
+          }
+          sloped = { lowFt: lowIn / 12, side: sl[2].toLowerCase() };
+        }
+        house.windows.push({ ...item, sillFt, casement: casement ? casement.toLowerCase() : 'single', ...(sloped ? { sloped } : {}) });
         return;
       }
       say(section ? 'this line is not one the text knows' : `start with ${HEAD}, then NAME, TYPE and the OUTLINE`);
@@ -1746,7 +1759,7 @@ if (!window.DraftHouseText) {
     const kindWord = k => (k === 'int' ? 'INT' : k === 'overhead' ? 'OVERHEAD' : 'EXT');
     doorsOrdered.forEach(d => out.push(`${floorWord(d)}${kindWord(d.kind)}  ${inch(d.widthFt * 12)} X ${inch(d.heightFt * 12)}  WALL ${wallRef(d)}  AT ${ftIn(d.atFt)}${d.style && d.style !== 'single' ? `  ${d.style.toUpperCase()}` : ''}`));
     out.push('', 'WINDOWS  (width X height, SILL is floor to bottom of window)');
-    winsOrdered.forEach(w => out.push(`${floorWord(w)}${inch(w.widthFt * 12)} X ${inch(w.heightFt * 12)}  WALL ${wallRef(w)}  AT ${ftIn(w.atFt)}  SILL ${ftIn(w.sillFt)}${w.casement && w.casement !== 'single' ? `  ${w.casement.toUpperCase()}` : ''}`));
+    winsOrdered.forEach(w => out.push(`${floorWord(w)}${inch(w.widthFt * 12)} X ${inch(w.heightFt * 12)}  WALL ${wallRef(w)}  AT ${ftIn(w.atFt)}  SILL ${ftIn(w.sillFt)}${w.casement && w.casement !== 'single' ? `  ${w.casement.toUpperCase()}` : ''}${w.sloped ? `  SLOPED ${inch(w.sloped.lowFt * 12)} ${w.sloped.side.toUpperCase()}` : ''}`));
     if (Array.isArray(house.fixtures) && house.fixtures.length) {
       out.push('', 'FIXTURES  (width X depth; AT is from the wall\'s start corner to the middle of the piece; FACING is the side of an inside wall it stands on)');
       house.fixtures.slice().sort((a, b) => a.level - b.level || order(a) - order(b) || a.atFt - b.atFt).forEach(f => {
@@ -2518,8 +2531,19 @@ if (!window.DraftHouseText) {
           ...placeKeys, ...(style ? { style } : {}) });
       } else {
         const sill = Number(f.sillHeight) || 0;
+        // A SLOPED TOP: the low jamb's glass, and its side seen from outside.
+        const G = window.DraftGeometry2D, FL = window.DraftFenLabels;
+        const rake = G && G.windowRakeOf ? G.windowRakeOf(f) : null;
+        let sloped = null;
+        if (rake && rake.sloped) {
+          let outline = null;
+          try { outline = window.DraftBuildingBodies ? window.DraftBuildingBodies.houseOutlineOn(drawing, level) : null; } catch (e) { outline = null; }
+          const leftEnd = FL && FL.outsideLeftEnd ? FL.outsideLeftEnd(wall, f.offset, outline,
+            (drawing.walls || []).filter(w => Number(w.levelId) === level)) : 'start';
+          sloped = { lowFt: rake.lowFt - sill, side: rake.lowEnd === leftEnd ? 'left' : 'right' };
+        }
         house.windows.push({ level, widthFt: width, heightFt: head - sill, sillFt: sill, wall: at.wall, atFt: at.atFt, casement: f.casement || 'single',
-          ...placeKeys });
+          ...placeKeys, ...(sloped ? { sloped } : {}) });
       }
     });
     // ── FIXTURES ────────────────────────────────────────────────────────
