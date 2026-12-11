@@ -177,6 +177,31 @@ its own; no overhang unless `OVERHANG` says (DEEP is the whole roof). It
 bears at its HEIGHT (roof.bearAtFt, cut-view roofBaseElev), not on a
 storey's walls, and its ends are open.
 
+## ROOF CHECK
+
+The roof described a second way (jb, 11 Dec 2026: "describe the roof in
+multiple ways so we can get it closer ... or have 2nd check"): heights read
+straight off the elevations, in a section of their own.
+
+```
+ROOF CHECK
+RIDGE    24'-6"
+PLATE    19'-9 1/4"
+2ND FL   10'-6"
+MAIN FL  11'-2 3/4"  OVER BASEMENT
+```
+
+Each is over MAIN FL 0'-0", or `OVER BASEMENT` (the basement slab) for a set
+whose elevation marks count up from the ground floor; `MAIN FL` is only
+written OVER BASEMENT. `RIDGE` is the top of the highest house roof (not a
+garage, porch roof or canopy), `PLATE` the top of the walls it bears on,
+`2ND FL` / `MAIN FL` the floors' tops. The build measures the house it
+raised and says, on the strip, each height more than 2" off and by how
+much, or that every height is within 2". A `RIDGE` with no `PITCH` in the
+ROOF section sets the pitch: the whole X/12 that brings the built ridge
+nearest, said on the strip. HOUSE TO TEXT writes the section back from the
+text it read; it does not measure a drawing into one.
+
 ## GARAGE OUTLINE
 
 The garage hangs off a house wall. `ON WALL n AT d` says where it leaves the

@@ -974,6 +974,75 @@
     });
     return missed;
   };
+  // ── THE ROOF CHECK (jb, 11 Dec 2026: "describe the roof in multiple ways
+  // so we can get it closer ... or have 2nd check") ─────────────────────
+  //
+  // The heights the text read off the elevations, measured on the house
+  // just raised: the ridge is the highest point of the highest house roof
+  // (not a garage's, porch's or canopy's), the plate the top of the walls
+  // that roof bears on, the floors the storey stack's. A RIDGE with no
+  // PITCH in the ROOF section sets the pitch first, the whole X/12 that
+  // brings the built ridge nearest (jb, 4 Dec 2026: a pitch is always a
+  // whole X/12). Each height more than 2" off is said, with how far.
+  const ROOF_CHECK_SLACK_FT = 2 / 12;
+  const roofCheck = parsed => {
+    const list = parsed.house.roofCheck || [];
+    if (!list.length) return { said: [], pitch: null };
+    const CV = window.DraftCutView;
+    const G2 = window.DraftGeometry2D;
+    const house = () => (drawing.roofs || []).filter(r => !r.porch && !r.canopy && !r.garage
+      && Number(r.levelId) === ROOF_LEVEL_ID && Array.isArray(r.points) && r.points.length >= 3);
+    const measure = () => {
+      const env = cutEnv();
+      const stack = CV.sectionLevelStack(env);
+      let best = null;
+      house().forEach(r => {
+        let rise = 0;
+        try {
+          const faces = G2.roofFaces(r, G2.roofSkeleton(r));
+          faces.forEach(f => f.points.forEach(p => { rise = Math.max(rise, G2.roofFaceRise(f, p, Number(r.pitch) || 4)); }));
+        } catch (e) { return; }
+        const eave = CV.roofEaveElev(r, stack, env);
+        if (!best || eave + rise > best.top) best = { roof: r, eave, rise, top: eave + rise, plate: CV.roofBaseElev(r, stack, env) };
+      });
+      return { stack, best };
+    };
+    let pitchSet = null;
+    const ridge = list.find(c => c.what === 'ridge');
+    let { stack, best } = measure();
+    const basementFloor = () => (stack.foundation && Number.isFinite(stack.foundation.slabTop) ? stack.foundation.slabTop : null);
+    const wantOf = c => (c.overBasement ? (basementFloor() == null ? null : basementFloor() + c.ft) : c.ft);
+    if (ridge && parsed.house.roof.pitch == null && best && best.rise > 1e-6) {
+      const want = wantOf(ridge);
+      const pitch = Number(best.roof.pitch) || 4;
+      const next = Math.min(24, Math.max(1, Math.round(pitch * (want - best.eave) / best.rise)));
+      if (want != null && next !== pitch) {
+        house().filter(r => r.follows === 'house' || Math.abs((Number(r.pitch) || 4) - pitch) < 1e-6).forEach(r => { r.pitch = next; });
+        drawing.roofPitch = next;
+        ({ stack, best } = measure());
+      }
+      pitchSet = next;
+    }
+    const at = what => {
+      if (what === 'ridge') return best ? best.top : null;
+      if (what === 'plate') return best ? best.plate : null;
+      const id = what === 'upperFloor' ? UPPER_FL : MAIN_FL;
+      const f = stack.floors.find(l => Number(l.id) === id);
+      return f ? f.floorTop : null;
+    };
+    const fmt = ft => window.DraftFormatters.formatArchitecturalInches(Math.round(ft * 12 * 4) / 4);
+    const word = { ridge: 'RIDGE', plate: 'PLATE', upperFloor: '2ND FL', mainFloor: 'MAIN FL' };
+    const said = [];
+    list.forEach(c => {
+      const built = at(c.what), want = wantOf(c);
+      if (built == null || want == null) { said.push(`${word[c.what]} could not be measured`); return; }
+      const off = built - want;
+      if (Math.abs(off) <= ROOF_CHECK_SLACK_FT + 1e-6) return;
+      const shown = c.overBasement ? built - basementFloor() : built;
+      said.push(`${word[c.what]} builds ${fmt(shown)}, the text says ${fmt(c.ft)} (${fmt(Math.abs(off))} ${off > 0 ? 'high' : 'low'})`);
+    });
+    return { said, pitch: pitchSet };
+  };
   // ── THE SECOND GARAGE (jb, 8 Dec 2026: the CLAY DUPLEX, a double garage
   // for each unit) ─────────────────────────────────────────────────────
   //
@@ -1207,6 +1276,7 @@
     const canopyMiss = raiseCanopies(parsed);
     const stairMiss = placeStairs(house, legs);
     placeBeams(house, legs);
+    const checked = roofCheck(parsed);
     relayAutoDims(house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL]);
     markDirty();
     paint();
@@ -1222,6 +1292,9 @@
     if (porchMiss.length) said.push(`No porch roof could be raised on line ${porchMiss.join(', ')}.`);
     if (canopyMiss.length) said.push(`No canopy could be raised on line ${canopyMiss.join(', ')}.`);
     if (deckMiss.length) said.push(`Could not lay the deck piece on line ${[...new Set(deckMiss)].join(', ')}.`);
+    if (checked.pitch != null) said.push(`PITCH ${checked.pitch}/12 worked out from the RIDGE.`);
+    if (checked.said.length) said.push(`ROOF CHECK: ${checked.said.join('; ')}.`);
+    else if ((house.roofCheck || []).length) said.push('ROOF CHECK: every height within 2".');
     sayOnStrip(said.join(' '));
   };
 
