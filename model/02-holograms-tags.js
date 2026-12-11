@@ -1034,6 +1034,21 @@
       sayOnStrip(`${say(size.heightFt)} tall would put the sill through the floor.`);
       return;
     }
+    // A SLOPED TOP (jb, 11 Dec 2026): the tag says W 36 X 60/96, the glass
+    // at the low jamb then the high. The high shoulder stays where it is,
+    // as a window's head does, and the sill and low shoulder follow. Two
+    // numbers keep the low shoulder where it was.
+    const rake = !isDoor && G.windowRakeOf ? G.windowRakeOf(opening) : null;
+    const rakeLow = rake && size.lowHeightFt != null ? sill + size.lowHeightFt : rake ? rake.lowFt : null;
+    if (!isDoor && size.lowHeightFt != null && !rake) {
+      sayOnStrip('Only a window with a SLOPED top takes two heights -- type it as 36 X 42.');
+      return;
+    }
+    if (rake && !(rakeLow > sill + 1 / 24)) {
+      sayOnStrip(`The low shoulder has to stand above the sill -- ${say(head - sill)} tall leaves it under.`);
+      return;
+    }
+
     // ONE TYPED SIZE, ONE UNDO, carrying the two numbers a resize moves. The
     // record is mutated in place for the reason 'move-opening' gives in the
     // applier: every other reader holds this opening by reference, and
@@ -1042,12 +1057,14 @@
     // PUSHED ONLY IF SOMETHING ACTUALLY CHANGES, the same rule the slide
     // keeps -- a drafter who retypes the size a window already is should not
     // spend a Ctrl+Z on a step that does nothing visible.
-    if (opening.width !== size.widthFt || opening.sillHeight !== sill) {
+    const lowNext = rake ? Number(rakeLow.toFixed(4)) : null;
+    if (opening.width !== size.widthFt || opening.sillHeight !== sill || (rake && lowNext !== opening.rakeLow)) {
       undoStack.push({ kind: 'size-opening', opening,
-        wasWidth: opening.width, wasSill: opening.sillHeight });
+        wasWidth: opening.width, wasSill: opening.sillHeight, ...(rake ? { wasLow: opening.rakeLow } : {}) });
     }
     opening.width = size.widthFt;
     opening.sillHeight = sill;
+    if (rake) opening.rakeLow = lowNext;
     markDirty();
     paint();
   };

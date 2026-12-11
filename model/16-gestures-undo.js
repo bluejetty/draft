@@ -3296,6 +3296,8 @@
       // and read as a half-finished undo.
       step.opening.width = step.wasWidth;
       step.opening.sillHeight = step.wasSill;
+      // A SLOPED window's low shoulder, retyped with it (jb, 11 Dec 2026).
+      if ('wasLow' in step) step.opening.rakeLow = step.wasLow;
     } else if (step.kind === 'edge-tag') {
       // The roof's own edges array is mutated in place, so undo puts the one
       // word back rather than restoring a copy of the roof -- a copy would

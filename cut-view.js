@@ -82,6 +82,84 @@ if (!window.DraftCutView) {
     ctx.lineTo(x1, yb);
     ctx.closePath();
   };
+  // ── A WINDOW WITH A SLOPED TOP, ON AN ELEVATION (jb, 11 Dec 2026) ──────
+  //
+  // The opening from sill to its two shoulders (geometry-2d windowRakeOf),
+  // filled, outlined; the frame's border and the glass inside it follow the
+  // slope; mullions stand up to the glass's head; the size tag says both
+  // heights. `at` is the elevation painter's own numbers for this window.
+  const paintSlopedWindow = (ctx, f, at) => {
+    const G2 = geo();
+    const { ox, ow, uc, du, floor, bottom, level, look, coloured, pxPerFt, Y, C } = at;
+    const INK = C.line;
+    // The head, in elevation feet, at screen x.
+    const xToU = x => {
+      // X is linear in u; two samples give its inverse.
+      const a = at.X(0), b = at.X(1);
+      return (x - a) / (b - a);
+    };
+    const headAt = x => {
+      const along = du !== 0 ? (xToU(x) - uc) / du : 0;
+      return Math.min(floor + (Number(f.headHeight) || 0) - G2.windowHeadDropFt(f, along), level.wallTop);
+    };
+    const xl = ox, xr = ox + ow;
+    const yl = Y(headAt(xl)), yr = Y(headAt(xr)), yb = Y(bottom);
+    if (!(yb - Math.min(yl, yr) > 1)) return;
+    const outline = () => {
+      ctx.beginPath();
+      ctx.moveTo(xl, yb); ctx.lineTo(xl, yl); ctx.lineTo(xr, yr); ctx.lineTo(xr, yb); ctx.closePath();
+    };
+    // The frame face inside the rough opening, and the glass inside that:
+    // the sloped edge comes down by the inset measured square to it.
+    const inset = ((look ? look.frameIn : 2) / 12) * pxPerFt;
+    const slope = ow > 0 ? (yr - yl) / ow : 0;
+    const down = inset * Math.sqrt(1 + slope * slope);
+    const gl = xl + inset, gr = xr - inset, gb = yb - inset;
+    const gTopAt = x => yl + (x - xl) * slope + down;
+    const roomy = ow > inset * 3 && gb - Math.max(gTopAt(gl), gTopAt(gr)) > inset;
+    const glass = () => {
+      ctx.beginPath();
+      ctx.moveTo(gl, gb); ctx.lineTo(gl, gTopAt(gl)); ctx.lineTo(gr, gTopAt(gr)); ctx.lineTo(gr, gb); ctx.closePath();
+    };
+    ctx.save();
+    ctx.strokeStyle = INK; ctx.lineWidth = 1;
+    ctx.fillStyle = coloured ? look.frameColour : C.recess;
+    outline(); ctx.fill();
+    if (coloured && roomy) { ctx.fillStyle = C.recess; glass(); ctx.fill(); }
+    outline(); ctx.stroke();
+    if (roomy) {
+      glass(); ctx.stroke();
+      const panes = f.casement === 'triple' ? 3 : f.casement === 'double' ? 2 : 1;
+      const bar = (2 / 12) * pxPerFt;
+      if (panes > 1 && ow > inset * 2 + bar * 1.5 * panes) {
+        for (let k = 1; k < panes; k += 1) {
+          const mx = xl + ow * k / panes;
+          const a = mx - bar / 2, b = mx + bar / 2;
+          if (coloured) {
+            ctx.fillStyle = look.mullionColour;
+            ctx.beginPath();
+            ctx.moveTo(a, gb); ctx.lineTo(a, gTopAt(a)); ctx.lineTo(b, gTopAt(b)); ctx.lineTo(b, gb); ctx.closePath();
+            ctx.fill();
+          }
+          ctx.beginPath();
+          ctx.moveTo(a, gTopAt(a)); ctx.lineTo(a, gb);
+          ctx.moveTo(b, gTopAt(b)); ctx.lineTo(b, gb);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+    // ITS SIZE: W 36 X 60/96, the glass's height at the low jamb and the
+    // high one, in the middle of the glass under the low shoulder.
+    const clipped = uc - at.half < at.uMin - SAME_POINT_FT || uc + at.half > at.uMax + SAME_POINT_FT;
+    const FL = window.DraftFenLabels;
+    if (clipped || !FL || !at.showFenTags) return;
+    const label = FL.fenLabelForOpening(f, { units: at.env.units });
+    if (!label) return;
+    const lowE = Math.min(headAt(xl), headAt(xr));
+    drawSizeTag(ctx, f, label, { x: ox + ow / 2, y: Y((lowE + bottom) / 2), roomPx: ow,
+      tallPx: (lowE - bottom) * pxPerFt, du, pxPerFt }, at.opts, C);
+  };
   // TEXT AT ITS PRINTED SIZE (Movie, 16 Oct: "can you put it at the exact size
   // that it will PRINT when the layout is PRINTED so the user can adjust it if
   // they need too"). Every font below is written in PAPER PIXELS -- 9px, 10px,
@@ -7847,8 +7925,10 @@ if (!window.DraftCutView) {
       const headFt = opening.headHeight > 0 ? opening.headHeight : 6 + 10 / 12;
       const sillFt = windowSillFt(opening);
       const rise = opening.type === 'door' ? doorRiseFt(opening) : 0;
+      const rakeDrop = opening.type === 'window' && geo() && geo().windowHeadDropFt
+        ? geo().windowHeadDropFt(opening, crossing.alongWall - opening.offset) : 0;
       gap = { lo: opening.type === 'window' ? bottom + sillFt : Math.min(sill, bottom + rise),
-        hi: Math.min(bottom + rise + headFt, top) };
+        hi: Math.min(bottom + rise + headFt - rakeDrop, top) };
     }
     const STEPS = 48;
     const runs = [];
@@ -8025,7 +8105,11 @@ if (!window.DraftCutView) {
     // (jb, 8 Dec 2026) is cut where the arch is at the cut, not at its crown.
     const archDrop = isDoorOpening(opening) && openingArch(opening) === 'round' && geo() && geo().openingArchDropFt
       ? geo().openingArchDropFt(opening.width, headFt, alongWall - opening.offset, 'round') : 0;
-    const gapTop = Math.min(bottom + headFt - archDrop + (opening.type === 'door' ? doorRiseFt(opening) : 0), top);
+    // A SLOPED-TOP WINDOW (jb, 11 Dec 2026) likewise, where its head is at
+    // the cut (geometry-2d windowHeadDropFt); a piece run on keeps its own.
+    const rakeDrop = opening.type === 'window' && (!piece || piece.own) && geo() && geo().windowHeadDropFt
+      ? geo().windowHeadDropFt(opening, alongWall - opening.offset) : 0;
+    const gapTop = Math.min(bottom + headFt - archDrop - rakeDrop + (opening.type === 'door' ? doorRiseFt(opening) : 0), top);
     // Above the head (header + plates) and, for windows, below the sill.
     if (top - gapTop > SAME_POINT_FT) {
       ctx.fillRect(x, Y(top), wid, (top - gapTop) * pxPerFt);
@@ -12100,6 +12184,16 @@ if (!window.DraftCutView) {
                 tallPx: (top - bottom) * pxPerFt, du, pxPerFt }, opts, C);
             }
           }
+          return;
+        }
+        // A WINDOW WITH A SLOPED TOP (jb, 11 Dec 2026): its head runs from
+        // one shoulder to the other (geometry-2d windowHeadDropFt), the frame
+        // and glass following it. A piece of a window run on into the next
+        // wall keeps the square drawing below.
+        const rake = f.type === 'window' && !piece && geo() && geo().windowRakeOf ? geo().windowRakeOf(f) : null;
+        if (rake && rake.sloped) {
+          paintSlopedWindow(ctx, f, { ox, ow, uc, du, uMin, uMax, half, floor, bottom, top, level, look,
+            coloured: !!(opts && opts.finishes && look), pxPerFt, X, Y, C, opts, showFenTags, env, sill });
           return;
         }
         const coloured = !!(opts && opts.finishes && look);

@@ -4958,6 +4958,60 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
       return { x, y: h - openingArchDropFt(w, h, x - w / 2, arch) };
     });
   };
+  // ── A WINDOW WITH A SLOPED TOP (jb, 11 Dec 2026) ───────────────────────
+  //
+  // "some windows that i can adjust the slope of the top of the window ...
+  // the left and right 'shoulder' of window to have different heights",
+  // the tall glass under a shed roof. Stored on a WINDOW:
+  //   headHeight  the HIGH shoulder, so every reader that asks how tall the
+  //               opening is (the hole, the header, a stacked piece) is
+  //               answered as before -- the arch's crown rule;
+  //   rakeLow     the LOW shoulder, feet off the floor (present = SLOPED;
+  //               equal to headHeight is a sloped window set level);
+  //   rakeLowEnd  which jamb is the low one, along the WALL: 'start' (the
+  //               jamb nearer the wall's start) or 'end';
+  //   rakeLock    true: OBJ / PROP holds the slope while a shoulder or the
+  //               width is changed. Only the panel reads it.
+  // The slope itself is never stored: it is the rise over the width.
+  const WINDOW_RAKE_PITCHES = Object.freeze([2, 3, 4, 5, 6, 7, 8, 9, 10, 12]);
+  const windowRakeOf = f => {
+    if (!f || f.type !== 'window') return null;
+    const raw = f.rakeLow;
+    if (raw == null || raw === '') return null;
+    const low = Number(raw), head = Number(f.headHeight);
+    if (!Number.isFinite(low) || !(head > 0)) return null;
+    const lowFt = Math.min(low, head);
+    const w = Number(f.width) || 0;
+    const riseFt = head - lowFt;
+    return {
+      lowFt, highFt: head, riseFt,
+      lowEnd: f.rakeLowEnd === 'end' ? 'end' : 'start',
+      pitch: w > 0 ? riseFt / w * 12 : 0,
+      lock: f.rakeLock === true,
+      sloped: riseFt > 1e-4,
+    };
+  };
+  // How far the head comes down below headHeight at `x` feet along the wall
+  // from the window's centre (0 at the high jamb, the rise at the low one).
+  const windowHeadDropFt = (f, x) => {
+    const r = windowRakeOf(f);
+    const w = Number(f && f.width) || 0;
+    if (!r || !r.sloped || !(w > 0)) return 0;
+    const t = Math.max(0, Math.min(1, (Number(x) || 0) / w + 0.5));
+    return r.riseFt * (r.lowEnd === 'start' ? 1 - t : t);
+  };
+  // The head at each jamb, feet off the floor: { start, end } along the wall.
+  const windowShouldersFt = f => {
+    const head = Number(f && f.headHeight) || 0;
+    const r = windowRakeOf(f);
+    if (!r) return { start: head, end: head };
+    return r.lowEnd === 'start' ? { start: r.lowFt, end: head } : { start: head, end: r.lowFt };
+  };
+  // A slope (x/12) as said: whole numbers plain, else to two places.
+  const pitchText = p => {
+    const n = Math.round((Number(p) || 0) * 100) / 100;
+    return `${Number.isInteger(n) ? n : n.toFixed(2).replace(/0$/, '')}/12`;
+  };
   // ── A DOOR LEAF'S DESIGN, AS DATA ──────────────────────────────────────
   //
   // jb, 29 Nov 2026: "i will add more doors with 'special' designs and might
@@ -6188,6 +6242,11 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     openingArchRiseFt,
     openingArchDropFt,
     openingArchProfileFt,
+    WINDOW_RAKE_PITCHES,
+    windowRakeOf,
+    windowHeadDropFt,
+    windowShouldersFt,
+    pitchText,
     doorCatalogEntry,
     gardenSplitFt,
     sidelightPanelsFt,

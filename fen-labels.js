@@ -60,7 +60,7 @@ if (!window.DraftFenLabels) {
   const DOOR_HEIGHT_SLACK_FT = 0.25 / 12;
 
   const fenLabel = ({ type, widthFt, heightFt, exterior, double: isDouble, garage, units,
-    splitFt, showHeight }) => {
+    splitFt, showHeight, slopedFt }) => {
     if (!Number.isFinite(widthFt) || widthFt <= 0) return '';
     const metric = isMetric(units);
     const size = ft => (metric ? mmTo(ft, 5) : roundInches(ft));
@@ -74,6 +74,11 @@ if (!window.DraftFenLabels) {
       // of the window". Nothing is snapped to the stock ladder here -- a
       // drafter who typed 37 gets 37, and the ladder is what he picks FROM,
       // not what the sheet claims he built.
+      // A SLOPED TOP (jb, 11 Dec 2026) says the glass's height at the low
+      // jamb, then the high one: W 36 X 60/96.
+      if (Array.isArray(slopedFt) && slopedFt.length === 2 && slopedFt.every(ft => Number.isFinite(ft) && ft > 0)) {
+        return `W ${size(widthFt)} X ${size(slopedFt[0])}/${size(slopedFt[1])}`;
+      }
       return `W ${size(widthFt)} X ${size(heightFt)}`;
     }
     if (type !== 'door') return '';
@@ -136,6 +141,15 @@ if (!window.DraftFenLabels) {
   // host wall riding the house outline (the codebase's own exterior test —
   // loose walls with no closed outline read interior, which fails to the
   // plain D label, never to a wrong claim).
+  // A sloped window's glass heights, low jamb then high, off its sill
+  // (geometry-2d windowRakeOf); null for any other opening.
+  const slopedHeightsFt = opening => {
+    const G = window.DraftGeometry2D;
+    const r = G && G.windowRakeOf ? G.windowRakeOf(opening) : null;
+    if (!r || !r.sloped) return null;
+    const sill = Number(opening.sillHeight) || 0;
+    return [r.lowFt - sill, r.highFt - sill];
+  };
   const fenLabelForOpening = (opening, { exteriorWall, units, heightFt: givenHeight } = {}) => {
     if (!opening) return '';
     const widthFt = opening.width;
@@ -154,6 +168,7 @@ if (!window.DraftFenLabels) {
       units,
       splitFt: garage ? null : doorPanelsFt(opening),
       showHeight: opening.showHeight === true,
+      slopedFt: slopedHeightsFt(opening),
     });
   };
 
@@ -181,10 +196,17 @@ if (!window.DraftFenLabels) {
   // would make a window seventy-six feet wide.
   const parseWindowSize = (text, { units } = {}) => {
     const nums = String(text ?? '').match(/\d+(?:\.\d+)?/g);
-    if (!nums || nums.length !== 2) return null;
-    const width = Number(nums[0]), height = Number(nums[1]);
+    // A SLOPED window's tag (jb, 11 Dec 2026) reads back three: width, the
+    // low jamb's height and the high one's -- 36 X 60/96.
+    if (!nums || (nums.length !== 2 && nums.length !== 3)) return null;
+    const width = Number(nums[0]), height = Number(nums[nums.length - 1]);
     if (!(width > 0) || !(height > 0)) return null;
     const perFt = isMetric(units) ? MM_PER_FT : 12;
+    if (nums.length === 3) {
+      const low = Number(nums[1]);
+      if (!(low > 0) || !(low <= height)) return null;
+      return { widthFt: width / perFt, heightFt: height / perFt, lowHeightFt: low / perFt };
+    }
     return { widthFt: width / perFt, heightFt: height / perFt };
   };
 

@@ -84,12 +84,19 @@ if (!window.DraftSchedules) {
     (fenestrations || []).filter(o => o && o.type === 'window').forEach(o => {
       const w = sizeIn(o.width, metric);
       const height = (Number(o.headHeight) || 0) - (Number(o.sillHeight) || 0);
-      const h = height > 0 ? sizeIn(height, metric) : '?';
+      // A SLOPED TOP (jb, 11 Dec 2026) is its own order: the glass at the
+      // low jamb and the high one, 36 x 60/96", its slope in REMARKS.
+      const G = window.DraftGeometry2D;
+      const rake = G && G.windowRakeOf ? G.windowRakeOf(o) : null;
+      const sloped = !!(rake && rake.sloped && height > 0);
+      const lowH = sloped ? sizeIn(rake.lowFt - (Number(o.sillHeight) || 0), metric) : null;
+      const h = height > 0 ? (sloped ? `${lowH}/${sizeIn(height, metric)}` : sizeIn(height, metric)) : '?';
       const key = `8-B:${w}x${h}`;
       if (!groups.has(key)) {
         groups.set(key, { key, type: 'window', count: 0, w, h, widthFt: o.width,
           heightFt: height > 0 ? height : null, sillFt: Number(o.sillHeight) || 0,
-          casement: o.casement || 'single', ids: [], levelIds: [] });
+          casement: o.casement || 'single', ids: [], levelIds: [],
+          ...(sloped ? { slope: G.pitchText(rake.pitch) } : {}) });
       }
       const g = groups.get(key);
       g.count += 1;
@@ -100,7 +107,7 @@ if (!window.DraftSchedules) {
       g.sillFt = Math.min(g.sillFt, Number(o.sillHeight) || 0);
     });
     return [...groups.values()]
-      .sort((a, b) => a.widthFt - b.widthFt || Number(a.h) - Number(b.h));
+      .sort((a, b) => a.widthFt - b.widthFt || Number(String(a.h).split('/').pop()) - Number(String(b.h).split('/').pop()));
   };
 
   // THE MARKS, dealt down each sorted list: W1.. for windows, D1.. for swing
@@ -150,7 +157,7 @@ if (!window.DraftSchedules) {
     casementWord: CASEMENT_WORD[g.casement] || 'SINGLE',
     sill: heightText(g.sillFt, metric),
     levels: namesOf(g.levelIds),
-    remarks: g.heightFt == null ? 'HEIGHT NOT SET' : '',
+    remarks: g.heightFt == null ? 'HEIGHT NOT SET' : g.slope ? `SLOPED TOP ${g.slope}` : '',
   });
 
   // THE TWO SCHEDULES OFF A DRAWING: `fenestrations` as drawing-format reads
