@@ -86,7 +86,8 @@ READING THE DRAWINGS
 - The sections always come in this order. Leave a section out if you have nothing for it
   (RoughDrafter then uses its own default for that part):
   top lines, OUTLINE, 2ND FL OUTLINE, HEIGHTS, GROUND, ROOF, GARAGE OUTLINE, GARAGE 2 OUTLINE,
-  BASEMENT GARAGE, INSIDE WALLS, FREE WALLS, DOORS, WINDOWS, FIXTURES, DECKS, STAIRS, FLOOR BEAMS.
+  BASEMENT GARAGE, INSIDE WALLS, FREE WALLS, DOORS, WINDOWS, FIXTURES, DECKS, STAIRS, FLOOR BEAMS,
+  ROOF CHECK.
 - Each section starts with its name alone on a line (a note in brackets after it is fine). Leave
   one blank line between sections.
 
@@ -204,6 +205,15 @@ CANOPY ON WALL 1  AT 20'-0"  WIDE 6'-0"  DEEP 4'-0"  HEIGHT 8'-6"  PITCH 1/12
   (AT to its middle along the wall like a door, WIDE along the wall, DEEP out from the wall,
    HEIGHT its low edge over that floor. Put BASEMENT or 2ND FL in front for those floors.
    It must stay outside the house: in a recess, no wider than the recess.)
+
+If the elevations give heights (ridge, top of plate, floor levels), copy them into a ROOF CHECK
+section (its own section, at the very end of the text). The program measures what it built against them and says anything more than 2" off.
+Heights are over the MAIN FL (0'-0"); add OVER BASEMENT when the marks count from the ground floor
+slab. If no pitch is given anywhere, leave PITCH out and give the RIDGE: the pitch is worked out.
+ROOF CHECK
+RIDGE    24'-6"
+PLATE    19'-9 1/4"
+MAIN FL  11'-2 3/4"  OVER BASEMENT
 
 ====================================================================
 7. GARAGE OUTLINE (only with GARAGE ATTACHED or ATTACHED ROOM OVER)

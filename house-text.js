@@ -152,7 +152,7 @@ if (!window.DraftHouseText) {
   };
 
   // ── READING ────────────────────────────────────────────────────────────
-  const SECTIONS = ['OUTLINE', '2ND FL OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'GARAGE 2 OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'DECKS', 'STAIRS', 'FLOOR BEAMS', 'GROUND', 'BASEMENT GARAGE'];
+  const SECTIONS = ['OUTLINE', '2ND FL OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'GARAGE 2 OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'DECKS', 'STAIRS', 'FLOOR BEAMS', 'GROUND', 'BASEMENT GARAGE', 'ROOF CHECK'];
   // THE FLOOR A LINE IS ON, said first: MAIN FL (the default), 2ND FL, or
   // BASEMENT (jb, 11 Dec 2026: the ground floor garages of a house standing
   // up on piers) -- the FOUNDATION level's own BASEMENT (WALLS) plan, whose
@@ -735,6 +735,7 @@ if (!window.DraftHouseText) {
         if (up === 'STAIRS') house.stairs = house.stairs || [];
         if (up === 'FLOOR BEAMS') house.floorBeams = house.floorBeams || [];
         if (up === 'BASEMENT GARAGE') house.basementGarages = house.basementGarages || [];
+        if (up === 'ROOF CHECK') house.roofCheck = house.roofCheck || [];
         if (up === '2ND FL OUTLINE') { house.upper = house.upper || { onWall: null, atFt: null, outFt: 0, legs: [], line: n }; }
         if (up === 'GARAGE OUTLINE') { house.garageOutline = house.garageOutline || { onWall: null, atFt: null, legs: [], line: n }; }
         if (up === 'GARAGE 2 OUTLINE') { house.garage2Outline = house.garage2Outline || { onWall: null, atFt: null, legs: [], line: n }; }
@@ -1089,6 +1090,27 @@ if (!window.DraftHouseText) {
         if (/^(ALL(\s+WALLS)?\s+)?(DOWN\s+TO|AT)\s+(THE\s+)?SLAB$/i.test(line)) { house.ground = { atSlab: true, line: n }; return; }
         if (/^(ALL(\s+WALLS)?\s+)?NORMAL$/i.test(line)) { house.ground = { atSlab: false, line: n }; return; }
         say('GROUND is ALL WALLS DOWN TO SLAB (the house stands up out of the ground) or ALL WALLS NORMAL -- a walkout on some walls only is not in the text yet');
+        return;
+      }
+      // THE ROOF DESCRIBED A SECOND WAY (jb, 11 Dec 2026: "describe the roof
+      // in multiple ways so we can get it closer ... or have 2nd check"):
+      // heights read straight off the elevations. The build measures the
+      // house it raised against them and says each one more than 2" off.
+      // Over MAIN FL 0'-0", or OVER BASEMENT (the basement slab) for a set
+      // whose elevations count up from the ground floor. A RIDGE with no
+      // PITCH in ROOF sets the pitch: the whole X/12 that brings the ridge
+      // nearest.
+      if (section === 'ROOF CHECK') {
+        const m = line.match(/^(RIDGE|PLATE|2ND FL|2ND FLOOR|MAIN FL|MAIN FLOOR)\s+(.+?)(\s+OVER\s+(?:THE\s+)?(?:BASEMENT|BSMT|GROUND FLOOR)(?:\s+SLAB)?)?$/i);
+        if (!m) { say('a roof check is RIDGE, PLATE, 2ND FL or MAIN FL and a height over MAIN FL 0\'-0", OVER BASEMENT to count from the basement slab, like RIDGE 24\'-6"'); return; }
+        const ft = feetOf(m[2]);
+        if (ft == null || !(ft > 0 && ft <= 80)) { say(`cannot read the height "${m[2]}"`); return; }
+        const word = m[1].toUpperCase();
+        const what = word === 'RIDGE' ? 'ridge' : word === 'PLATE' ? 'plate' : /^2/.test(word) ? 'upperFloor' : 'mainFloor';
+        const overBasement = !!m[3];
+        if (what === 'mainFloor' && !overBasement) { say('MAIN FL is 0\'-0" -- say MAIN FL h OVER BASEMENT for its height over the basement slab'); return; }
+        if (house.roofCheck.some(c => c.what === what)) { say(`${word} is checked twice`); return; }
+        house.roofCheck.push({ what, ft, overBasement, line: n });
         return;
       }
       // A GARAGE BAY IN THE BASEMENT: a box on an outside wall, AT along
@@ -1449,6 +1471,10 @@ if (!window.DraftHouseText) {
       const ring = against ? porchRing(hung.legs, o.edge, o.fromFt, o.toFt, hung.ring, against) : null;
       if (!ring) { errors.push({ line: o.line, text: '', why: `no house wall behind ${o.deck}.${o.edge} for the roof to die into -- name the deck edge farthest from the house, square to it` }); return; }
       porches.push({ spec: o, ring, deckLegs: hung.legs, against });
+    });
+    // A 2ND FL HEIGHT TO CHECK needs a 2nd floor.
+    (house.roofCheck || []).forEach(c => {
+      if (c.what === 'upperFloor' && house.type !== 'twoStorey') errors.push({ line: c.line, text: '', why: 'a BUNGALOW has no 2nd floor to check' });
     });
     // EVERY CANOPY on a wall that is there, wholly outside the house, over
     // the doors under it.
@@ -1882,6 +1908,11 @@ if (!window.DraftHouseText) {
     (r.canopies || []).forEach(o => out.push(`${o.level === FOUNDATION ? 'BASEMENT ' : o.level === UPPER_FL ? '2ND FL ' : ''}CANOPY ON WALL ${o.wall}  AT ${ftIn(o.atFt)}  WIDE ${ftIn(o.wideFt)}  DEEP ${ftIn(o.deepFt)}`
       + `${o.heightFt != null ? `  HEIGHT ${ftIn(o.heightFt)}` : ''}${o.pitch != null ? `  PITCH ${p12(o.pitch)}` : ''}`
       + `${o.kind && o.kind !== 'shed' ? `  ${o.kind.toUpperCase()}` : ''}${o.overhangFt != null ? `  OVERHANG ${ftIn(o.overhangFt)}` : ''}`));
+    if ((house.roofCheck || []).length) {
+      out.push('', 'ROOF CHECK  (heights off the elevations, over MAIN FL 0\'-0" unless OVER BASEMENT; the build says any more than 2" off)');
+      const word = { ridge: 'RIDGE', plate: 'PLATE', upperFloor: '2ND FL', mainFloor: 'MAIN FL' };
+      house.roofCheck.forEach(c => out.push(`${pad(word[c.what], 10)}${ftIn(c.ft)}${c.overBasement ? '  OVER BASEMENT' : ''}`));
+    }
     const go = house.garageOutline;
     if (go && house.garage !== 'none') {
       out.push('', 'GARAGE OUTLINE  (outside face; starts on a house wall, AT from that wall\'s start corner, then its own walls G1, G2 ... clockwise until it is back on the house)');

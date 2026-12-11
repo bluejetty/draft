@@ -797,7 +797,31 @@ check('HOUSE TO TEXT writes porch roofs and canopies back', ({ H }) => {
   return [t, 'PORCH ROOF ON D1.2  HIP  PITCH 2/12  OVERHANG 1\'-0" | CANOPY ON WALL 1  AT 20\'-0"  WIDE 6\'-0"  DEEP 4\'-0"  PITCH 1/12'];
 });
 
+// ── THE ROOF CHECK (jb, 11 Dec 2026: "describe the roof in multiple ways
+// ... or have 2nd check"): heights off the elevations, which the build
+// measures the raised house against.
+const CHECKED = BUNGALOW + `
+ROOF CHECK
+RIDGE    15'-6"
+PLATE    8'-1 1/8"
+MAIN FL  9'-4" OVER BASEMENT
+`;
+check('a roof check reads clean: what, the height, and over what', ({ H }) => {
+  const p = H.parse(CHECKED);
+  if (!p.ok) return [errs(H, CHECKED), 'clean'];
+  return [p.house.roofCheck.map(c => `${c.what} ${r3(c.ft)}${c.overBasement ? ' B' : ''}`).join(' | '), `ridge 15.5 | plate ${r3(8 + 1.125 / 12)} | mainFloor ${r3(9 + 4 / 12)} B`];
+});
+check('MAIN FL is 0\'-0" unless it is over the basement', ({ H }) => [errs(H, CHECKED.replace(' OVER BASEMENT', '')).replace(/^\d+: /, '').slice(0, 18), 'MAIN FL is 0\'-0" -']);
+check('a 2ND FL to check on a BUNGALOW', ({ H }) => [errs(H, CHECKED + '2ND FL  17\'-0"\n').replace(/^\d+: /, ''), 'a BUNGALOW has no 2nd floor to check']);
+check('a height checked twice', ({ H }) => [errs(H, CHECKED + 'RIDGE  16\'-0"\n').replace(/^\d+: /, ''), 'RIDGE is checked twice']);
+check('a roof check it cannot read', ({ H }) => [errs(H, CHECKED.replace('RIDGE    15\'-6"', 'PEAK 15\'-6"')).replace(/^\d+: /, '').slice(0, 39), 'a roof check is RIDGE, PLATE, 2ND FL or']);
+check('HOUSE TO TEXT writes the roof check back', ({ H }) => {
+  const t = H.write(H.parse(CHECKED).house).split('ROOF CHECK')[1].split('\n').slice(1, 4).join(' | ');
+  return [t, 'RIDGE     15\'-6" | PLATE     8\'-1 1/8" | MAIN FL   9\'-4"  OVER BASEMENT'];
+});
+
 const MUTATIONS = [
+  ['OVER BASEMENT is never read', s => s.replace('const overBasement = !!m[3];', 'const overBasement = false;')],
   ['a porch roof stops at a house corner a sliver short', s => s.replace('if (t < a0 + SLIVER_FT && t > a0 + 0.05 && t < a1 - SLIVER_FT) a0 = t;', '')],
   ['a canopy is centred AT, like a door', s => s.replace('const a = { x: mid.x - u.x * wideFt / 2, z: mid.z - u.z * wideFt / 2 };\n    const b = { x: mid.x + u.x * wideFt / 2, z: mid.z + u.z * wideFt / 2 };', 'const a = mid;\n    const b = { x: mid.x + u.x * wideFt, z: mid.z + u.z * wideFt };')],
   ['a canopy clears the door under it by 6"', s => s.replace('Math.max(8, head + 0.5)', 'Math.max(8, head)')],

@@ -248,3 +248,31 @@ test('a PORCH ROOF covers its deck out past the edge, a CANOPY hangs at its own 
   expect(d.canopyBears, 'the canopy stands at its HEIGHT over the main floor').toBe(8.5);
   expect(d.mainRoofs).toBeGreaterThan(0);
 });
+
+// THE ROOF CHECK (jb, 11 Dec 2026: "describe the roof in multiple ways so we
+// can get it closer ... or have 2nd check"): the build measures the house it
+// raised against the heights the text read off the elevations and says each
+// one more than 2" off. A RIDGE with no PITCH sets the pitch, a whole X/12.
+test('ROOF CHECK says a ridge more than 2" off, and a RIDGE with no PITCH sets the pitch', async ({ page }) => {
+  const build = async text => {
+    await open(page);
+    await page.locator('[data-drivethru-text-build]').click();
+    const win = page.locator('[data-text-build]');
+    await win.locator('[data-text-build-text]').fill(text);
+    await win.locator('[data-text-build-go]').click();
+    await expect(page.locator('#strip-message')).toContainText('built', { timeout: 10000 });
+    return {
+      strip: (await page.locator('#strip-message').textContent()).toUpperCase(),
+      pitch: await page.evaluate(() => [...new Set(drawing.roofs.filter(r => Number(r.levelId) === 7).map(r => Number(r.pitch)))]),
+    };
+  };
+  const roofed = (roof, check) => HOUSE.replace('\nDOORS', `\nROOF\n${roof}OVERHANG 2'-0"\nHIP ALL\n\nROOF CHECK\n${check}\n\nDOORS`);
+  // A 40 x 28 hip at 6/12 with 2'-0" eaves: 8'-0" of rise (half of 28, plus
+  // the 2'-0" eave, at 6/12) over its eave, which stands on the plate.
+  const off = await build(roofed('PITCH 6/12\n', 'RIDGE  15\'-0"'));
+  expect(off.strip).toContain('ROOF CHECK: RIDGE BUILDS 16\'-6 3/4", THE TEXT SAYS 15\'-0" (1\'-6 3/4" HIGH)');
+  const fromRidge = await build(roofed('', 'RIDGE  16\'-6"'));
+  expect(fromRidge.strip).toContain('PITCH 6/12 WORKED OUT FROM THE RIDGE');
+  expect(fromRidge.strip).toContain('ROOF CHECK: EVERY HEIGHT WITHIN 2"');
+  expect(fromRidge.pitch).toEqual([6]);
+});
