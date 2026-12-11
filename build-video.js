@@ -132,8 +132,27 @@
   // on the video card or its stage.
   const isVideo = ev => ev.el && ((ev.el.h && /data-make-video/.test(ev.el.h)) || ev.el.l === 'MAKE VIDEO');
   const onVideoCard = ev => ev.el && /data-bv-|build-video/.test(`${ev.el.p || ''} ${ev.el.h || ''}`);
+  // A CLICK A KEY MADE. T presses the T-square chip with `.click()`, and a
+  // recording made before the recorder learned to leave those out kept both:
+  // the key and, right after it, a click on the chip with no pointer down
+  // behind it. Played, that was two toggles -- the T-square back where it
+  // was, and every line after it angled (jb, 11 Dec 2026). The key is the
+  // press; the click it made is not played. ENTER and SPACE on a focused
+  // button are the other way round -- the click is the press, and a key
+  // played into the page does not press a button -- so theirs stay.
+  const ACTIVATING_KEYS = new Set(['Enter', ' ', 'Spacebar']);
+  const madeByKey = events => {
+    const made = new Set();
+    let last = null;
+    events.forEach((ev, i) => {
+      if (ev.e === 'pm' || ev.e === 'v') return;
+      if ((ev.e === 'c' || ev.e === 'dc') && ev.el && last && last.e === 'kd' && !ACTIVATING_KEYS.has(last.k)) made.add(i);
+      last = ev;
+    });
+    return made;
+  };
   const playable = events => {
-    const drop = new Set();
+    const drop = madeByKey(events);
     events.forEach((ev, i) => {
       if (onVideoCard(ev)) drop.add(i);
       if (!isVideo(ev)) return;
@@ -152,11 +171,100 @@
     return kept.slice(0, end);
   };
 
+  // ── THE LIGHTS THE REPLAY STARTS WITH ─────────────────────────────────────
+  //
+  // jb, 11 Dec 2026, of a garage traced square: "the lines i drew were
+  // straight and they changes to angled lines". The T-SQUARE, the 1' FOOT,
+  // SNAP and TRACK are this browser's settings, and the replay frame reads
+  // them from this browser as they are TODAY. A press on the T-square is a
+  // toggle, so played from the wrong start it turned the T-square OFF where
+  // he had turned it on, and every line after it came out angled.
+  //
+  // A recording made since keeps them (build-recorder.js `li`, on each
+  // session and each video mark). An older one does not, and its start is
+  // worked out from its own presses: the lights as this browser holds them
+  // now are where those presses LEFT them, so the start is whatever, pressed
+  // through the same presses, ends here. A toggle pressed an odd number of
+  // times started the other way.
+  const LIGHT_CHIPS = Object.freeze({
+    '#strip-tsquare': 'tsquare', '#strip-protractor': 'protractor', '#strip-protractor-step': 'step',
+    '#strip-angle-word': 'angle', '#strip-scale': 'foot', '#strip-snap': 'snap', '#strip-track': 'track',
+  });
+  const chipOf = ev => {
+    const p = ev && ev.el && ev.el.p;
+    if (typeof p !== 'string') return null;
+    const id = p.split(' > ')[0];
+    return LIGHT_CHIPS[id] || null;
+  };
+  // ONE PRESS ON THE LIGHTS, as the page does it (model/13, model/14): the
+  // T-square, the protractor and the angle are one instrument at a time, and
+  // only the T-square's own press is kept in the store.
+  const pressLight = (state, ev) => {
+    const s = { ...state };
+    const which = ev.e === 'c' ? chipOf(ev)
+      : (ev.e === 'kd' && !ev.el && !(Number(ev.m) || 0) && (ev.k === 't' || ev.k === 'T')) ? 'tsquare'
+        : (ev.e === 'in' && ev.el && typeof ev.el.p === 'string' && ev.el.p.startsWith('#frozen-angle')
+          && String(ev.v || '').trim()) ? 'angle-typed' : null;
+    if (ev.e === 's') { s.tsquare = s.keptTsquare; s.protractor = false; return s; }
+    if (!which) return s;
+    if (which === 'tsquare') { s.tsquare = !s.tsquare; s.protractor = false; s.keptTsquare = s.tsquare; }
+    else if (which === 'protractor') { s.protractor = !s.protractor; s.tsquare = false; }
+    else if (which === 'step') { s.step = s.step === 30 ? 45 : 30; s.protractor = true; s.tsquare = false; }
+    else if (which === 'angle' || which === 'angle-typed') { s.tsquare = false; s.protractor = false; }
+    else s[which] = !s[which];
+    return s;
+  };
+  const LIGHT_DEFAULTS = Object.freeze({ tsquare: true, protractor: false, foot: true, snap: true, track: true, step: 45 });
+  const cleanLights = li => ({
+    tsquare: li.tsquare !== false, protractor: li.protractor === true, foot: li.foot !== false,
+    snap: li.snap !== false, track: li.track !== false, step: li.step === 30 ? 30 : 45,
+  });
+  const pressThrough = (events, start, upTo) => {
+    const made = madeByKey(events);
+    let s = { ...start, keptTsquare: start.tsquare };
+    for (let i = 0; i < upTo && i < events.length; i += 1) if (!made.has(i)) s = pressLight(s, events[i]);
+    return s;
+  };
+  // THE LIGHTS AT `at` IN THE RECORDING: kept there if it is a session or a
+  // mark that kept them, else worked back from `now` (this browser's lights).
+  const lightsAt = (events, at, now) => {
+    const here = events[at];
+    if (here && here.li) return cleanLights(here.li);
+    // The nearest kept lights before it, pressed forward.
+    for (let k = Math.min(at, events.length) - 1; k >= 0; k -= 1) {
+      if (events[k] && events[k].li) {
+        return cleanLights(pressThrough(events.slice(k + 1), cleanLights(events[k].li), at - k - 1));
+      }
+    }
+    // None kept: the start that, pressed through the WHOLE recording, ends
+    // where this browser stands now. Each light on its own; the T-square is
+    // matched on what the page keeps, its own last press.
+    const end = cleanLights(now || LIGHT_DEFAULTS);
+    const start = { ...end };
+    ['foot', 'snap', 'track', 'step'].forEach(key => {
+      const made = madeByKey(events);
+      const flips = events.filter((ev, i) => ev.e === 'c' && !made.has(i) && chipOf(ev) === key).length;
+      if (flips % 2) start[key] = key === 'step' ? (end.step === 30 ? 45 : 30) : !end[key];
+    });
+    const fits = [true, false].filter(t => pressThrough(events, { ...start, tsquare: t, protractor: false },
+      events.length).keptTsquare === end.tsquare);
+    start.tsquare = fits.length === 1 ? fits[0] : end.tsquare;
+    start.protractor = false;
+    return cleanLights(pressThrough(events, start, at));
+  };
+  // This browser's lights as the page keeps them.
+  const lightsHere = () => {
+    let kept = {};
+    try { kept = JSON.parse(localStorage.getItem('draft-skin') || 'null') || {}; } catch { kept = {}; }
+    return cleanLights({ tsquare: kept.tsquare, foot: kept.footLight, snap: kept.snapLight, track: kept.trackLight,
+      step: kept.protractorStep });
+  };
+
   // WHAT ONE MAKE VIDEO PLAYS. WHOLE BUILD: everything, from the drawing the
   // recording began on. NEW PART ONLY: what was done since the last video
   // (the last 'mk'), from the drawing as it stood then, numbered on.
   const pressCount = events => events.filter(e => e.e === 'pd' || e.e === 'kd' || e.e === 'ch').length;
-  const planOf = (rec, mode) => {
+  const planOf = (rec, mode, now = lightsHere()) => {
     const all = rec.events;
     let lastMark = -1;
     all.forEach((ev, i) => { if (ev.e === 'mk') lastMark = i; });
@@ -166,11 +274,13 @@
       const mk = all[lastMark];
       const session = all.slice(0, lastMark + 1).reverse().find(e => e.e === 's');
       return { mode: 'new', hasNew, start: mk.d, firstPart: (Number(mk.n) || 0) + 1,
-        q: mk.q != null ? mk.q : (session ? session.q : ''), why: '', tool: mk.tool || null, events: tail };
+        q: mk.q != null ? mk.q : (session ? session.q : ''), why: '', tool: mk.tool || null, events: tail,
+        li: lightsAt(all, lastMark, now) };
     }
     const first = all.find(e => e.e === 's');
     return { mode: 'whole', hasNew, start: rec.head.start, firstPart: 1, q: first ? first.q : '', why: rec.head.why,
-      events: tidy(playable(all.filter(e => e.e !== 'mk'))) };
+      events: tidy(playable(all.filter(e => e.e !== 'mk'))),
+      li: lightsAt(all, first ? all.indexOf(first) : 0, now) };
   };
 
   // LESS LOOKING AROUND (jb, 5 Dec 2026: "too much zooming ... just get the
@@ -1053,8 +1163,16 @@
       away = false;
       return host;
     };
+    // THE LIGHTS HE STARTED WITH, in the store the frame reads them from
+    // (put back with the rest when the video is done) and then in the page.
+    try {
+      const keep = JSON.parse(localStorage.getItem('draft-skin') || '{}');
+      localStorage.setItem('draft-skin', JSON.stringify({ ...keep, tsquare: plan.li.tsquare,
+        footLight: plan.li.foot, snapLight: plan.li.snap, trackLight: plan.li.track, protractorStep: plan.li.step }));
+    } catch { /* the frame sets them itself below */ }
     await openFrame(firstSession && firstSession.q);
     if (!host) { film.getTracks().forEach(t => t.stop()); cleanup(); say('The replay did not open.'); return; }
+    if (host.setLights) host.setLights(plan.li);
     let left = false;
     // ANY LOAD AFTER THIS ONE is the page leaving: the frame is brought back
     // to MODEL on the drawing it saved, as the drafter came back himself.
@@ -1186,6 +1304,9 @@
       try {
         if (ev.e === 's') {
           if (i > 0) host.settle(ev.q);
+          // A PAGE LOAD READ THE LIGHTS FROM THE STORE; one that kept them
+          // says what they were.
+          if (ev.li && host.setLights) host.setLights(ev.li);
           continue;
         }
         if (ev.e === 'cp') {
@@ -1360,5 +1481,6 @@
     setCardLimit: ms => { cardLimitMs = ms || 90000; },
     last: () => lastVideo,
     changeWords, changeLine, pressLine, captionOf, sayable, linesOf, keyName, tidy, partsOf, playable,
+    lightsAt, planOf, madeByKey,
   });
 })();
