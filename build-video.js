@@ -182,6 +182,7 @@
   // view did in between.
   const PRESSES = new Set(['pd', 'c', 'dc', 'cm', 'kd', 'in', 'ch', 'cp', 'f', 's']);
   const IDLE_MOVE_MS = 1200;
+  const PAN_PX = 8;              // a press and release this far apart on screen moved the view by hand
   const tidy = events => {
     const onPlan = ev => ev.x != null && ev.z != null && !ev.el;
     const drop = new Set();
@@ -199,15 +200,38 @@
       if (ev.el && /data-(drivethru-)?text-build/.test(String(ev.el.h || ''))) drop.add(i);
     });
     // A DRAG THAT ONLY PANNED: a plan press whose release came with the view
-    // moved, and nothing in the drawing to show for it (the middle button
-    // always pans).
+    // moved, and the cursor carried across the screen to do it (the middle
+    // button always pans).
+    //
+    // THE CURSOR HAS TO HAVE GONE SOMEWHERE (jb, 10 Dec 2026: "the outline
+    // completes but then there is no garage created"). On a turned plan the
+    // press that closes a traced garage builds it and the page fits the view
+    // to it, there and then, under a button still held down; the hand's
+    // own small shake while it is down records that new view between the
+    // press and the release. Read as a pan, the press that closed the
+    // outline was left out and the garage was never built. A pan moves the
+    // cursor; a click that only shook does not, so where the pointer stood on
+    // the screen at the press and at the release decides it.
+    const viewBefore = [];
+    let seen = null;
+    events.forEach((ev, i) => { viewBefore[i] = seen; if (ev.e === 'v') seen = ev; });
+    const onScreen = (ev, v) => (v && Number.isFinite(Number(v.s)) ? {
+      x: (Number(ev.x) - Number(v.cx)) * Number(v.s) + (Number(v.w) || 0) / 2,
+      y: (Number(ev.z) - Number(v.cz)) * Number(v.s) + (Number(v.h) || 0) / 2,
+    } : null);
+    const carried = (down, i, up, j) => {
+      const a = onScreen(down, viewBefore[i]);
+      const b = onScreen(up, viewBefore[j]);
+      if (!a || !b || up.x == null || up.z == null) return true;
+      return Math.hypot(b.x - a.x, b.y - a.y) >= PAN_PX;
+    };
     for (let i = 0; i < events.length; i += 1) {
       const ev = events[i];
       if (ev.e !== 'pd' || !onPlan(ev)) continue;
       let j = i + 1;
       while (j < events.length && events[j].e !== 'pu' && (events[j].e === 'pm' || events[j].e === 'v')) j += 1;
       if (j >= events.length || events[j].e !== 'pu') continue;
-      const moved = events.slice(i + 1, j + 2).some(x => x.e === 'v');
+      const moved = events.slice(i + 1, j + 2).some(x => x.e === 'v') && carried(ev, i, events[j], j);
       if (!moved && Number(ev.n) !== 1) continue;
       for (let k = i; k <= j; k += 1) drop.add(k);
       if (events[j + 1] && events[j + 1].e === 'c' && onPlan(events[j + 1])) drop.add(j + 1);
@@ -268,6 +292,19 @@
     return null;
   };
   const typedLine = v => `Type ${sayable(v)}.`;
+  // THE CAPTION OF A PRESS: its words, and its hover note after them. A key
+  // with no words of its own (the DRAFTING BRUSH) was kept by its hover note,
+  // cut at 40 letters, so the note alone is shown, once (jb, 10 Dec 2026: it
+  // read "DRAFTING BRUSH — press a thing to pick … — DRAFTING BRUSH — press
+  // a thing to pick its properties up ...").
+  const captionOf = (label, title) => {
+    const l = String(label || '');
+    const t = String(title || '').trim();
+    if (!t || t === l) return l;
+    const cut = l.replace(/…$/, '').trim();
+    if (cut && t.startsWith(cut)) return t;
+    return `${l} — ${t}`;
+  };
   const partLine = n => `Part ${n}.`;
   const INTRO_LINE = 'Here is how this house was drawn, in Rough Drafter.';
   const END_LINE = 'Made with Rough Drafter.';
@@ -1248,8 +1285,7 @@
             highlight(rect);
             const line = pressLine(ev);
             if (line && ev.el.l) {
-              const title = (el.closest('[title]') || el).getAttribute('title');
-              showCaption(title && title !== ev.el.l ? `${ev.el.l} — ${title}` : ev.el.l);
+              showCaption(captionOf(ev.el.l, (el.closest('[title]') || el).getAttribute('title')));
               if (line !== lastLine) { lastLine = line; await speak(line); }
             }
           }
@@ -1323,6 +1359,6 @@
     // Tests only: how long a line may sit on the graphics card.
     setCardLimit: ms => { cardLimitMs = ms || 90000; },
     last: () => lastVideo,
-    changeWords, changeLine, pressLine, sayable, linesOf, keyName, tidy, partsOf, playable,
+    changeWords, changeLine, pressLine, captionOf, sayable, linesOf, keyName, tidy, partsOf, playable,
   });
 })();
