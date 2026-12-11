@@ -239,8 +239,12 @@
       + ' title="Draw a beam line on this level: two clicks (E)">BEAM</button>'
       + '<button type="button" id="column-add" aria-pressed="false"'
       + ' title="Put a column on a beam line: click the line (C)">COLUMN</button>'
+      // A CONSTRUCTION LINE (jb, 11 Dec 2026: "can we allow the 'L' command
+      // to work on the wireframe so i can draw a line as a construction line").
+      + '<button type="button" id="line-add" aria-pressed="false"'
+      + ' title="Draw a construction line on this level: click, click, ENTER to finish (L). Seen only on the WIREFRAME">LINE</button>'
       + '<button type="button" id="beam-delete" disabled'
-      + ' title="Delete the picked beam line or column (Delete)">DELETE</button>');
+      + ' title="Delete the picked beam line, column or construction line (Delete)">DELETE</button>');
     // LEVEL LOCK (jb, 16 Nov): beams and columns the same all the way up.
     // RIGHT OF THE BONE AND ITS ARROWS (jb, 4 Dec 2026: "might have to move
     // LOCKED LEVEL button to right side of it"), in the bar's right-hand box.
@@ -269,6 +273,7 @@
       const beamBtn = document.getElementById('beam-add');
       const columnBtn = document.getElementById('column-add');
       const deleteBtn = document.getElementById('beam-delete');
+      const lineBtn = document.getElementById('line-add');
       const lockBtn = document.getElementById('beam-lock');
       const say = text => { statusEl.textContent = text; };
       const DRIVE_THRU = './MODEL.html?from=boneyard';
@@ -807,7 +812,7 @@
         if (laid.at) {
           const d3 = preview ? preview.drawing : raw;
           const floorLevel = id => laid.levels.find(l => l.kind === 'floor' && Number(l.levelId) === Number(id));
-          ctx.lineWidth = 1.2;
+          ctx.lineWidth = 1.6;
           ctx.setLineDash([6, 3]);
           ((d3 && d3.surfaceOpenings) || []).forEach(o => {
             if (!o || o.hostType !== 'floor' || !(o.points || []).length) return;
@@ -820,6 +825,7 @@
             holes3d.push({ level: level.name, points: o.points.length });
           });
           ctx.setLineDash([]);
+          paintCl3d(ctx, d3);
           ctx.save();
           ctx.globalAlpha = 0.5;
           ctx.lineWidth = 1;
@@ -1148,6 +1154,32 @@
           });
         }
         c2.setAttribute('data-holograms', JSON.stringify(holo2d));
+        // ── THIS FLOOR'S OPENINGS (jb, 11 Dec 2026) ───────────────────────
+        //
+        // "can we also show lines where the floor openings are on each floor
+        // level" -- "in the wireframe". The 3D side drew them; the flat window
+        // did not, so the stair was there and the hole it goes down was not.
+        // Every hole in this floor (stair wells and hand-drawn holes alike,
+        // surfaceOpenings hosted by a floor), dashed in the floor's colour,
+        // over the stair so the hole reads.
+        const holes2d = [];
+        if (level.kind === 'floor') {
+          ctx.save();
+          ctx.strokeStyle = level.color;
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([7, 4]);
+          (((preview ? preview.drawing : raw) || {}).surfaceOpenings || []).forEach(o => {
+            if (!o || o.hostType !== 'floor' || Number(o.levelId) !== Number(level.levelId)) return;
+            if (!(o.points || []).length) return;
+            ctx.beginPath();
+            o.points.forEach((pt, i) => { const q = toScreen(pt); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); });
+            ctx.closePath(); ctx.stroke();
+            holes2d.push({ points: o.points.length });
+          });
+          ctx.restore();
+        }
+        c2.setAttribute('data-floor-openings', JSON.stringify(holes2d));
+        paintCl2d(ctx, level);
         // Every corner, so a BREAK can be seen.
         ctx.fillStyle = level.color;
         level.loops.forEach(l => l.points.forEach(pt => {
@@ -1506,7 +1538,7 @@
       const beamLevel = () => (picked && picked.kind !== 'roof' ? picked : null);
       const rnd = v => Math.round(v * 1e4) / 1e4;
       const syncBeamButtons = () => {
-        deleteBtn.disabled = !beamPick;
+        deleteBtn.disabled = !beamPick && clPick == null;
         c2.setAttribute('data-beam-pick', beamPick ? JSON.stringify(beamPick) : '');
         c2.setAttribute('data-beam-end', endPick ? JSON.stringify({ ...endPick, moving: !!endMove }) : '');
       };
@@ -1514,7 +1546,8 @@
         beamTool = tool;
         beamStart = null;
         beamHover = null;
-        if (tool) { setBreaking(false); beamPick = null; endPick = null; endMove = null; syncBeamButtons(); }
+        if (tool) { setBreaking(false); beamPick = null; endPick = null; endMove = null; clPick = null; syncBeamButtons(); }
+        if (tool && clTool) { clTool = false; clStart = null; clHover = null; clTyped = ''; lineBtn.setAttribute('aria-pressed', 'false'); c2.setAttribute('data-line-tool', ''); }
         beamBtn.setAttribute('aria-pressed', String(tool === 'beam'));
         columnBtn.setAttribute('aria-pressed', String(tool === 'column'));
         c2.setAttribute('data-beam-tool', tool || '');
@@ -1859,7 +1892,225 @@
         endMove = null;
         commitBeam(result, words);
       };
-      deleteBtn.addEventListener('click', deletePicked);
+      deleteBtn.addEventListener('click', () => (clPick != null ? clDelete() : deletePicked()));
+
+      // ── CONSTRUCTION LINES: L ON THE WIREFRAME (jb, 11 Dec 2026) ───────
+      //
+      // "can we allow the 'L' command to work on the wireframe so i can draw a
+      // line as a construction line." Drawn on the flat window, on the level
+      // showing, the way LINE draws in MODEL: click, click, and the next line
+      // carries on from the last end; ENTER / SPACE / a right click with no
+      // travel finishes; ESC stops. A length typed while a line is in hand
+      // (2'6, 18") puts the end that far toward the pointer on ENTER.
+      //
+      // jb's pick (11 Dec 2026, "WIREFRAME only, saved"): kept in the drawing
+      // under `wireframeLines` -- { id, kind, levelId, a, b } -- seen in both
+      // WIREFRAME windows (the 3D at the level's height) and never on a MODEL
+      // plan or a printed sheet. MODEL carries the key through untouched. A
+      // click on one picks it; DELETE takes it out.
+      const CL_INK = '#9fb4c8';
+      const CL_DASH = [8, 5];
+      let clTool = false;
+      let clStart = null;
+      let clHover = null;
+      let clTyped = '';
+      let clPick = null;
+      let clRightDown = null;
+      const clLines = d => (((d || raw) || {}).wireframeLines || []).filter(l => l && l.a && l.b);
+      const clOn = (level, d) => clLines(d).filter(l => l.kind === level.kind && Number(l.levelId) === Number(level.levelId));
+      const clLevel = () => shownPicked();
+      const clNextId = d => 1 + clLines(d).reduce((m, l) => Math.max(m, Number(l.id) || 0), 0);
+      // THE SNAPS, nearest first within 12 px: a corner, the middle of an
+      // edge, a beam end, a column, an opening corner, a construction line's
+      // end or middle; then onto an edge of the bone; then square to the
+      // line's own start (T-SQUARE, within 3 degrees); then the 2" mark.
+      const clSnap = (level, at) => {
+        const reach = reachFt(12);
+        const d = raw || {};
+        const pts = [];
+        level.loops.forEach(loop => loop.points.forEach((a, i) => {
+          const b = loop.points[(i + 1) % loop.points.length];
+          pts.push(a, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
+        }));
+        if (level.kind !== 'roof') {
+          const { beams, columns } = BB.shown(d, level);
+          beams.forEach(b => pts.push(b.start, b.end));
+          columns.forEach(c => pts.push(c.point));
+        }
+        (d.surfaceOpenings || []).forEach(o => {
+          if (o && o.hostType === 'floor' && Number(o.levelId) === Number(level.levelId)) (o.points || []).forEach(p => pts.push(p));
+        });
+        (level.thin || []).forEach(t => (t.points || []).forEach(p => pts.push(p)));
+        clOn(level).forEach(l => pts.push(l.a, l.b, { x: (l.a.x + l.b.x) / 2, z: (l.a.z + l.b.z) / 2 }));
+        let best = null;
+        pts.forEach(p => {
+          if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
+          const dist = Math.hypot(p.x - at.x, p.z - at.z);
+          if (dist <= reach && (!best || dist < best.dist)) best = { p: { x: p.x, z: p.z }, dist, how: 'node' };
+        });
+        if (best) return best;
+        const edge = snapToBone(level, at);
+        if (Math.hypot(edge.x - at.x, edge.z - at.z) <= reach
+          && (edge.x !== Math.round(at.x * 12) / 12 || edge.z !== Math.round(at.z * 12) / 12)) {
+          return { p: edge, how: 'edge' };
+        }
+        const two = v => Math.round(v * 6) / 6;
+        if (clStart) {
+          const dx = at.x - clStart.x, dz = at.z - clStart.z;
+          const deg = Math.abs(Math.atan2(dz, dx) * 180 / Math.PI) % 90;
+          if (Math.hypot(dx, dz) > 1e-6 && (deg < 3 || deg > 87)) {
+            return Math.abs(dx) >= Math.abs(dz)
+              ? { p: { x: clStart.x + two(dx), z: clStart.z }, how: 'square' }
+              : { p: { x: clStart.x, z: clStart.z + two(dz) }, how: 'square' };
+          }
+        }
+        return { p: { x: two(at.x), z: two(at.z) }, how: 'grid' };
+      };
+      const clSay = () => {
+        if (!clTool) return;
+        say(clStart
+          ? `LINE: click where it ends${clTyped ? ` · typed ${clTyped} — ENTER` : ' — or type a length and ENTER'}. ENTER / SPACE / right click finishes, ESC stops.`
+          : 'LINE: click where the construction line starts (it is drawn on the level showing, dashed, and only on the WIREFRAME).');
+      };
+      const setClTool = on => {
+        clTool = !!on;
+        clStart = null; clHover = null; clTyped = '';
+        if (clTool) {
+          setBreaking(false);
+          if (beamTool) setBeamTool(null);
+          beamPick = null; endPick = null; endMove = null; selected = null; clPick = null;
+          syncBeamButtons();
+        }
+        lineBtn.setAttribute('aria-pressed', String(clTool));
+        c2.setAttribute('data-line-tool', clTool ? '1' : '');
+        if (clTool) clSay(); else say('');
+        paint2d();
+      };
+      lineBtn.addEventListener('click', () => setClTool(!clTool));
+      const clAdd = queued(async (level, a, b) => {
+        if (readOnly()) { say(leaseWords()); return; }
+        if (Math.hypot(b.x - a.x, b.z - a.z) < 1 / 24) return;
+        const r4 = v => Math.round(v * 1e4) / 1e4;
+        const line = { id: clNextId(raw), kind: level.kind, levelId: Number(level.levelId),
+          a: { x: r4(a.x), z: r4(a.z) }, b: { x: r4(b.x), z: r4(b.z) } };
+        await commit({ drawing: { ...raw, wireframeLines: [...clLines(raw), line] } });
+        say(`${level.name}: construction line ${ft(Math.hypot(b.x - a.x, b.z - a.z))} — click the next end, or ENTER to finish.`);
+      });
+      const clDelete = queued(async () => {
+        if (!clPick) return;
+        if (readOnly()) { say(leaseWords()); return; }
+        const id = clPick;
+        clPick = null;
+        syncBeamButtons();
+        await commit({ drawing: { ...raw, wireframeLines: clLines(raw).filter(l => Number(l.id) !== Number(id)) } });
+        say('Construction line deleted.');
+      });
+      const clFinish = () => {
+        if (!clTool) return false;
+        if (clStart) { clStart = null; clHover = null; clTyped = ''; say('LINE finished — click to start another, or ESC.'); paint2d(); return true; }
+        setClTool(false);
+        return true;
+      };
+      // A click with LINE armed; returns true when it was the line's.
+      const clPointerDown = (x, y) => {
+        if (!clTool) return false;
+        const level = clLevel();
+        if (!level || !frame) return true;
+        if (readOnly()) { say(leaseWords()); return true; }
+        const at = clSnap(level, toWorld(x, y)).p;
+        if (!clStart) { clStart = at; clHover = at; clTyped = ''; clSay(); paint2d(); return true; }
+        const a = clStart;
+        clStart = at; clHover = at; clTyped = '';
+        clAdd(level, a, at);
+        return true;
+      };
+      const clPointerMove = (x, y) => {
+        if (!clTool) return false;
+        const level = clLevel();
+        if (!level || !frame) return true;
+        const s = clSnap(level, toWorld(x, y));
+        clHover = s.p;
+        c2.setAttribute('data-line-snap', s.how);
+        paint2d();
+        return true;
+      };
+      const clTypedEnd = () => {
+        const level = clLevel();
+        const parsed = FMT && FMT.parseArchitecturalLength ? FMT.parseArchitecturalLength(clTyped) : null;
+        if (!parsed || !parsed.ok || !(parsed.inches > 0)) { say(`cannot read "${clTyped}" — try 2'6 or 18"`); clTyped = ''; return; }
+        const dx = clHover ? clHover.x - clStart.x : 1, dz = clHover ? clHover.z - clStart.z : 0;
+        const len = Math.hypot(dx, dz) || 1;
+        const run = parsed.inches / 12;
+        const at = { x: clStart.x + (dx || (len === 1 && !dz ? 1 : 0)) / len * run, z: clStart.z + dz / len * run };
+        const a = clStart;
+        clStart = at; clHover = at; clTyped = '';
+        clAdd(level, a, at);
+      };
+      // A press on a construction line with no tool armed picks it.
+      const clUnder = (x, y) => {
+        const level = clLevel();
+        if (!level || !frame) return null;
+        let best = null;
+        clOn(level).forEach(l => {
+          const p = toScreen(l.a), q = toScreen(l.b);
+          const dx = q.x - p.x, dy = q.y - p.y, L2 = dx * dx + dy * dy;
+          const t = L2 ? Math.max(0, Math.min(1, ((x - p.x) * dx + (y - p.y) * dy) / L2)) : 0;
+          const dist = Math.hypot(p.x + t * dx - x, p.y + t * dy - y);
+          if (dist <= 5 && (!best || dist < best.dist)) best = { id: l.id, dist };
+        });
+        return best;
+      };
+      const paintCl2d = (ctx, level) => {
+        const lines = clOn(level, preview ? preview.drawing : raw);
+        ctx.save();
+        ctx.strokeStyle = CL_INK;
+        ctx.lineWidth = 1;
+        ctx.setLineDash(CL_DASH);
+        lines.forEach(l => {
+          const picked1 = clPick != null && Number(l.id) === Number(clPick);
+          ctx.strokeStyle = picked1 ? (skin['accent-mark'] || '#ffb000') : CL_INK;
+          ctx.lineWidth = picked1 ? 2 : 1;
+          const p = toScreen(l.a), q = toScreen(l.b);
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+        });
+        if (clTool && clStart && clHover) {
+          ctx.strokeStyle = skin['accent-mark'] || '#ffb000';
+          const p = toScreen(clStart), q = toScreen(clHover);
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+          const len = Math.hypot(clHover.x - clStart.x, clHover.z - clStart.z);
+          ctx.setLineDash([]);
+          ctx.fillStyle = skin['accent-mark'] || '#ffb000';
+          ctx.font = '11px "DM Mono", ui-monospace, monospace';
+          if (len > 1e-6) ctx.fillText(ft(len), (p.x + q.x) / 2 + 6, (p.y + q.y) / 2 - 6);
+        }
+        if (clTool && clHover) {
+          const q = toScreen(clHover);
+          ctx.setLineDash([]);
+          ctx.strokeStyle = skin['accent-mark'] || '#ffb000';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(q.x - 4, q.y - 4, 8, 8);
+        }
+        ctx.restore();
+        c2.setAttribute('data-construction-lines', JSON.stringify(lines.map(l => ({ id: l.id, a: l.a, b: l.b }))));
+        c2.setAttribute('data-line-pick', clPick != null ? String(clPick) : '');
+      };
+      // In the 3D, each level's at that level's height.
+      const paintCl3d = (ctx, d3) => {
+        const drawn = [];
+        ctx.save();
+        ctx.strokeStyle = CL_INK;
+        ctx.lineWidth = 1;
+        ctx.setLineDash(CL_DASH);
+        laid.levels.forEach(level => {
+          clOn(level, d3).forEach(l => {
+            const p = laid.at(l.a, level.elev), q = laid.at(l.b, level.elev);
+            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+            drawn.push({ level: level.name, id: l.id });
+          });
+        });
+        ctx.restore();
+        c3.setAttribute('data-construction-lines', JSON.stringify(drawn));
+      };
 
       // ── COPY AND PASTE ONTO ANOTHER LEVEL ──────────────────────────────
       // Ctrl+C on a picked line or column, pick another level, Ctrl+V: it
@@ -2175,9 +2426,25 @@
       c2.addEventListener('pointerdown', e => {
         const box = c2.getBoundingClientRect();
         const x = e.clientX - box.left, y = e.clientY - box.top;
-        if (e.button === 1 || e.button === 2) { startPan(e, x, y); return; }
+        if (e.button === 1 || e.button === 2) {
+          // A RIGHT CLICK WITH NO TRAVEL FINISHES A LINE (AutoCAD); a drag pans.
+          clRightDown = e.button === 2 && clTool ? { x, y } : null;
+          startPan(e, x, y);
+          return;
+        }
+        if (clPointerDown(x, y)) return;
         const plus = plusUnder(x, y);
         if (plus) { e.preventDefault(); addSupports(plus.id); return; }
+        if (!beamTool && !breaking && !endMove) {
+          const hit = clUnder(x, y);
+          if (hit) {
+            clPick = hit.id; beamPick = null; endPick = null; selected = null;
+            syncBeamButtons(); paint2d();
+            say('Construction line picked — DELETE takes it out.');
+            return;
+          }
+          if (clPick != null) { clPick = null; syncBeamButtons(); paint2d(); }
+        }
         if (beamPointerDown(e, x, y)) return;
         const dot = !breaking ? dotUnder(x, y) : null;
         if (dot) {
@@ -2220,6 +2487,10 @@
           paint2d();
           return;
         }
+        {
+          const box = c2.getBoundingClientRect();
+          if (clPointerMove(e.clientX - box.left, e.clientY - box.top)) return;
+        }
         if (beamPointerMove(e)) return;
         if (dotDrag) {
           const box = c2.getBoundingClientRect();
@@ -2247,8 +2518,14 @@
         say(result ? (result.ok ? describe(result.report) : why(result.reason)) : '');
         paintAll();
       });
-      c2.addEventListener('pointerup', async () => {
-        if (pan) { pan = null; return; }
+      c2.addEventListener('pointerup', async e => {
+        if (pan) {
+          const moved = pan.ox !== frame.ox || pan.oy !== frame.oy;
+          pan = null;
+          if (clRightDown && !moved) clFinish();
+          clRightDown = null;
+          return;
+        }
         if (beamPointerUp()) return;
         if (dotDrag) {
           const dot = dotDrag;
@@ -2270,6 +2547,20 @@
 
       window.addEventListener('keydown', e => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoLast(); return; }
+        // ── LINE (L) ──
+        if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+        if (clTool) {
+          if (e.key === 'Escape') { e.preventDefault(); if (clStart) clFinish(); else setClTool(false); return; }
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (clTyped && clStart) clTypedEnd(); else clFinish();
+            return;
+          }
+          if (clStart && e.key === 'Backspace') { e.preventDefault(); clTyped = clTyped.slice(0, -1); clSay(); return; }
+          if (clStart && /^[0-9'"\-\/.]$/.test(e.key)) { e.preventDefault(); clTyped += e.key; clSay(); return; }
+        }
+        if (e.key.toLowerCase() === 'l' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setClTool(!clTool); return; }
+        if ((e.key === 'Delete' || e.key === 'Backspace') && clPick != null) { e.preventDefault(); clDelete(); return; }
         // 0 FITS, as it does in MODEL.
         if (e.key === '0' && !e.ctrlKey && !e.metaKey && !e.altKey) {
           frame = null;
@@ -2299,6 +2590,7 @@
         if (e.key === 'Escape') {
           setBreaking(false);
           endPick = null;
+          clPick = null;
           if (beamTool) setBeamTool(null);
           beamPick = null;
           syncBeamButtons();
