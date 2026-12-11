@@ -150,10 +150,14 @@ test('a washroom draws its three pieces on the sheet', async ({ page }) => {
   expect(withFixtures).toBeGreaterThan(without);  // and the fixtures are extra ink
 });
 
-// NO FLOOR LAID BY A TOILET (jb, 27 Nov 2026). The WC used to tile itself in
-// the fixture ink made faint because a toilet, tub or shower stood in it -- a
-// grid nobody could pick, change or clear. Flooring is a room tag's or a
-// shape's now, so the same WC prints with no tile ink at all.
+// EVERY WC IN 1 FT TILE (jb, 11 Dec 2026: "can we always place the 1ft white
+// tile in all the WCs" -- "yes also in floor plans please"). The room the
+// walls close round the toilet prints the tile the FLOORING tool lays: its
+// grid and its edge, in the room-tag ink. The same walls with no toilet (and
+// no WC tag) print none. (27 Nov 2026 jb had dropped the old faint-ink WC
+// tiler; that ink still never comes back.)
+const TILE_GRID = 'rgba(29,31,32,0.5)';
+const TILE_EDGE = 'rgba(29,31,32,0.8)';
 const TILE_INK = '#1d1f2055';
 async function recordStrokes(page) {
   await page.addInitScript(() => {
@@ -167,12 +171,21 @@ async function recordStrokes(page) {
   });
 }
 
-test('a WC on the sheet lays no tile of its own', async ({ page }) => {
+test('a WC on the sheet lays the 1 ft tile, a room with no toilet none', async ({ page }) => {
   await recordStrokes(page);
+  await openLayout(page, washroomDrawing({ fixtures: false }));
+  await placeViewport(page, 8, 5);
+  const bare = await page.evaluate(() => window.__strokes);
+  expect(bare.length).toBeGreaterThan(0);
+  expect(bare.includes(TILE_GRID)).toBe(false);
+  expect(bare.includes(TILE_EDGE)).toBe(false);
+
+  await page.evaluate(() => { window.__strokes = []; });
   await openLayout(page, washroomDrawing());
   await placeViewport(page, 8, 5);
   const strokes = await page.evaluate(() => window.__strokes);
-  expect(strokes.length).toBeGreaterThan(0);
+  expect(strokes.includes(TILE_GRID)).toBe(true);
+  expect(strokes.includes(TILE_EDGE)).toBe(true);
   expect(strokes.includes(TILE_INK)).toBe(false);
 });
 

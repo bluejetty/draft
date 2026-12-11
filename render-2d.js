@@ -3765,6 +3765,64 @@ if (!window.DraftRender2D) {
     return [...picked];
   }
 
+  // ── EVERY WC IN 1 FT TILE (jb, 11 Dec 2026: "can we always place the 1ft
+  // white tile in all the WCs" -- "yes also in floor plans please") ──────
+  // The rooms to tile, as room shapes laying TILE, for drawRoomShape2D (the
+  // plan and the sheets) and the 3D viewer alike, so a joint on the plan is
+  // the joint in 3D. A WC is a room the walls close with a toilet, tub,
+  // shower or stall in it, or one whose room tag says WC / BATH / ENSUITE /
+  // POWDER. A WC tag with a shape of its own is the room's finished face and
+  // is tiled to that shape (a basement's inside walls stop at the foundation
+  // face and close no loop). A tag or shape laying flooring of its own is
+  // the drafter's choice and keeps its room. A toilet out in the open finds
+  // only the house round it: a loop over 300 sq ft is not a WC. Nothing is
+  // saved. Pure: every lookup is handed in.
+  //   walls: the level's walls (centrelines); fixtures: the level's;
+  //   fixtureGeometry(fx) -> { center }; roomLoops: geometry-2d's;
+  //   tags: the level's room tags; shapes: the level's shapes.
+  const WC_ROOM_NAME = /\b(W\.?C|BATH|BATHROOM|ENSUITE|ENS|POWDER)(?![A-Z])/i;
+  const WC_MAX_SQFT = 300;
+  function wcTileRooms({ walls, fixtures, fixtureGeometry, roomLoops, tags, shapes } = {}) {
+    const ok = p => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.z));
+    const ringOf = pts => (Array.isArray(pts) && pts.length >= 3 && pts.every(ok)
+      ? pts.map(p => ({ x: Number(p.x), z: Number(p.z) })) : null);
+    const middle = pts => ({ x: pts.reduce((a, p) => a + p.x, 0) / pts.length, z: pts.reduce((a, p) => a + p.z, 0) / pts.length });
+    const allTags = Array.isArray(tags) ? tags.filter(Boolean) : [];
+    const own = [...allTags, ...(Array.isArray(shapes) ? shapes.filter(Boolean) : [])]
+      .filter(t => t.flooring && t.flooring.type && ringOf(t.points))
+      .flatMap(t => [t.at, middle(ringOf(t.points))].filter(ok));
+    let loops = [];
+    const lined = (Array.isArray(walls) ? walls : []).filter(w => w && ok(w.start) && ok(w.end));
+    if (typeof roomLoops === 'function' && lined.length) {
+      try { loops = roomLoops(lined.map(w => ({ start: w.start, end: w.end }))) || []; } catch (e) { loops = []; }
+    }
+    const smallestRound = p => (ok(p) ? loops.filter(l => pointInLoop(p, l.points)).sort((a, b) => a.area - b.area)[0] || null : null);
+    const wet = new Set();
+    const shaped = [];
+    (Array.isArray(fixtures) ? fixtures : []).filter(fx => fx && WET_FIXTURE_KINDS.includes(fx.kind)).forEach(fx => {
+      let geo = null;
+      try { geo = typeof fixtureGeometry === 'function' ? fixtureGeometry(fx) : null; } catch (e) { geo = null; }
+      const l = geo && geo.center ? smallestRound(geo.center) : null;
+      if (l) wet.add(l);
+    });
+    allTags.filter(t => WC_ROOM_NAME.test(String(t.name || ''))).forEach(t => {
+      const ring = ringOf(t.points);
+      if (ring && !(t.flooring && t.flooring.type)) { shaped.push(ring); return; }
+      const l = smallestRound(t.at);
+      if (l) wet.add(l);
+    });
+    // A wall loop a shaped WC tag stands in is tiled by the tag's shape.
+    shaped.forEach(ring => { const l = smallestRound(middle(ring)); if (l) wet.delete(l); });
+    const rooms = [];
+    wet.forEach(loop => {
+      if (!(loop.area <= WC_MAX_SQFT)) return;
+      if (own.some(p => pointInLoop(p, loop.points))) return;
+      rooms.push({ points: loop.points.map(p => ({ x: p.x, z: p.z })), flooring: { type: 'tile' }, wcTile: true });
+    });
+    shaped.forEach(ring => rooms.push({ points: ring, flooring: { type: 'tile' }, wcTile: true }));
+    return rooms;
+  }
+
   // WHICH SIDE THE TILE IS SQUARE TO. Movie, 20 Oct: "i noticed the
   // flooring in the washroom changed to not being straight after i rotated 90
   // degrees" -- "its lik 87". The grid used to take the loop's single longest
@@ -6169,6 +6227,7 @@ if (!window.DraftRender2D) {
     drawFixture2D,
     drawWetFloors2D,
     wetRoomLoops,
+    wcTileRooms,
     drawRoomShape2D,
     roomTagLines,
     roomTagLeader,

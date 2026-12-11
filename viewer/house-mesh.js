@@ -1745,6 +1745,47 @@
         counts.tileFloors = (counts.tileFloors || 0) + 1;
       });
     }
+    // ── EVERY WC IN WHITE 1 FT TILE (jb, 11 Dec 2026: "can we always place
+    // the 1ft white tile in all the WCs") ─────────────────────────────────
+    // Which rooms are WCs is render-2d's wcTileRooms, the plan's own rule,
+    // so the plan's tiled rooms are the ones tiled here: the same white
+    // floor a room tag's TILE lays, a hair over its storey's floor. On the
+    // basement level the foundation walls close the rooms too. A suite
+    // alone tiles its WCs in its own pass (below). Not on a print.
+    const R2W = window.DraftRender2D;
+    if (!opts.suiteFloors && !PRINT && G && G.roomLoops && R2W && R2W.wcTileRooms) {
+      const FG = window.DraftFixtureGeometry;
+      const allWalls = (env.walls() || []).filter(w => w && w.start && w.end
+        && ((w.view || 'plan') === 'plan' || (w.view === 'foundation' && Number(w.levelId) === 1)));
+      const tags = env.roomTags ? env.roomTags() : [];
+      const shapes = Array.isArray(saved.shapes) ? saved.shapes : [];
+      const fixtures = env.fixtures ? env.fixtures() : [];
+      const levelIds = [...new Set([...allWalls, ...tags].map(w => w && w.levelId))];
+      levelIds.forEach(levelId => {
+        const below = levelId === 1 ? null : levelById[levelId];
+        if (!below && levelId !== 1) return;
+        const top = (below ? below.floorTop : fdn.slabTop) + TILE_LIFT_FT;
+        if (!Number.isFinite(top)) return;
+        const same = t => t && Number(t.levelId) === Number(levelId);
+        const walls = allWalls.filter(same);
+        const rooms = R2W.wcTileRooms({
+          walls, fixtures: fixtures.filter(same), roomLoops: G.roomLoops,
+          fixtureGeometry: fx => (FG ? FG.fixtureGeometry(walls, fx) : null),
+          tags: tags.filter(same), shapes: shapes.filter(same),
+        });
+        if (!rooms.length) return;
+        const floorIds = new Set((Array.isArray(saved.floors) ? saved.floors : []).filter(same).map(f => f.id));
+        const holes = (Array.isArray(saved.surfaceOpenings) ? saved.surfaceOpenings : [])
+          .filter(o => o && o.hostType === 'floor' && floorIds.has(o.hostId) && Array.isArray(o.points) && o.points.length >= 3)
+          .map(o => o.points.map(p => ({ x: p.x, z: p.z })));
+        const n0 = faces.length;
+        rooms.forEach(room => {
+          faces.push(...roomFloorFaces(room.points, holes, top, { kind: 'tileFloor', colour: COLOURS.tile, finish: FLOOR_TILE }));
+          counts.wcTileFloors = (counts.wcTileFloors || 0) + 1;
+        });
+        mark(n0, levelId === 1 ? 'fdn' : `L${levelId}`);
+      });
+    }
     // ── A SUITE ON ITS OWN WEARS ITS FLOORS (jb, 6 Dec 2026, SHOW ONLY on
     // a suite: "fill the floor in the 'maple hardwood' (except wcs white
     // tile)"). A suite file has no floor of its own (its building's slabs

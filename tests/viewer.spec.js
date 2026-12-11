@@ -1832,3 +1832,42 @@ test('drywall stops 1/2" off the floor over a plate in the kick colour; the isla
   expect(r.kickZ[0]).toBeCloseTo(r.back + 3 / 12, 3);
   expect(r.kickZ[1]).toBeGreaterThan(r.front);
 });
+
+// ── EVERY WC IN WHITE 1 FT TILE (jb, 11 Dec 2026: "can we always place the
+// 1ft white tile in all the WCs") ────────────────────────────────────────
+// TIMBER with no TILE on its room tags, then with no room tags at all: each
+// WC (a WC tag, or a toilet/tub in a room the walls close) still lays the
+// white tile floor a hair over its storey's floor. A tag laying flooring of
+// its own keeps its room: the saved file's three TILE tags, and nothing more.
+test('every WC gets the white 1 ft tile floor without being told', async ({ page: p }) => {
+  const { errors } = await openViewer(p, 'plain');
+  const file = JSON.parse(fs.readFileSync(path.join(ROOT, 'proto', 'repro-jb-timber-porch-end-out.draft'), 'utf8'));
+  const look = async (name, saved) => {
+    await p.evaluate(() => { delete document.body.dataset.loaded; });
+    await p.setInputFiles('#file', { name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
+    await p.waitForFunction(() => document.body.dataset.loaded);
+    return p.evaluate(() => {
+      const s = DraftViewer.state;
+      const tops = Object.fromEntries(s.stack.floors.map(l => [l.id, l.floorTop]));
+      const tiles = s.faces.filter(f => f.kind === 'tileFloor');
+      return {
+        own: s.counts.tileFloors || 0, wc: s.counts.wcTileFloors || 0,
+        groups: [...new Set(tiles.map(f => f.group))].sort(),
+        lifts: tiles.map(f => f.pts[0].y - tops[f.group.slice(1)]),
+        white: tiles.every(f => f.colour === tiles[0].colour && f.finish.pattern === 'floortile'),
+      };
+    });
+  };
+  const asSaved = await look('as-saved.draft', file);
+  expect(asSaved.own).toBe(3);
+  expect(asSaved.wc).toBe(0);
+  const noTile = await look('no-tile.draft', { ...file, roomTags: file.roomTags.map(({ flooring, ...t }) => t) });
+  expect(noTile.own).toBe(0);
+  expect(noTile.wc).toBe(3);
+  expect(noTile.groups).toEqual(['L3', 'L5']);
+  expect(noTile.white).toBe(true);
+  noTile.lifts.forEach(l => expect(l).toBeCloseTo(0.25 / 12, 5));
+  const noTags = await look('no-tags.draft', { ...file, roomTags: [] });
+  expect(noTags.wc).toBe(3);
+  expect(errors).toEqual([]);
+});

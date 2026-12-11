@@ -2908,6 +2908,29 @@ suite('wetRoomLoops', 'the room round a toilet is the bathroom, not the house', 
     R.wetRoomLoops([...HOUSE, ...BATH], [{ kind: 'tub', wallId: 'b2' }], at(5, 6), G2.roomLoops).length, 1);
 });
 
+// EVERY WC IN 1 FT TILE (jb, 11 Dec 2026): the rooms the plan and the 3D
+// tile, as TILE room shapes.
+suite('wcTileRooms', 'the WC round a toilet, a WC tag, its own shape, and the drafter\'s flooring wins', R => {
+  const base = { walls: [...HOUSE, ...BATH], fixtureGeometry: at(5, 6), roomLoops: G2.roomLoops };
+  const toilet = R.wcTileRooms({ ...base, fixtures: [{ kind: 'toilet', wallId: 'b2' }] });
+  expect('a toilet: one room', toilet.length, 1);
+  expect('laying TILE', toilet[0].flooring.type, 'tile');
+  expect('the 6 x 9 one, its corners', toilet[0].points.length, 4);
+  expect('a sink: none', R.wcTileRooms({ ...base, fixtures: [{ kind: 'sink', wallId: 'b2' }] }).length, 0);
+  expect('a WC tag with no fixture: one',
+    R.wcTileRooms({ ...base, tags: [{ name: 'WC 2', at: { x: 5, z: 6 } }] }).length, 1);
+  expect('a BEDROOM tag: none',
+    R.wcTileRooms({ ...base, tags: [{ name: 'BEDROOM 2', at: { x: 5, z: 6 } }] }).length, 0);
+  const own = [{ x: 2.5, z: 2.5 }, { x: 7.5, z: 2.5 }, { x: 7.5, z: 10.5 }, { x: 2.5, z: 10.5 }];
+  const shaped = R.wcTileRooms({ ...base, fixtures: [{ kind: 'toilet', wallId: 'b2' }], tags: [{ name: 'WC', at: { x: 5, z: 6 }, points: own }] });
+  expect('a shaped WC tag: its own shape, the wall loop not twice', shaped.length, 1);
+  expect('the tag\'s corner', shaped[0].points[0].x, 2.5);
+  expect('a tag laying CARPET keeps its room', R.wcTileRooms({ ...base, fixtures: [{ kind: 'toilet', wallId: 'b2' }],
+    tags: [{ name: 'WC', at: { x: 5, z: 6 }, points: own, flooring: { type: 'carpet' } }] }).length, 0);
+  expect('a toilet out in the 400 sq ft house: none',
+    R.wcTileRooms({ walls: HOUSE, roomLoops: G2.roomLoops, fixtureGeometry: at(15, 15), fixtures: [{ kind: 'toilet', wallId: 'n' }] }).length, 0);
+});
+
 suite('drawWetFloors2D', 'a foot grid, in the faint ink, clipped to the room', R => {
   const ctx = recordingCtx();
   R.drawWetFloors2D(ctx, toS, tileEnv());

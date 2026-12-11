@@ -367,6 +367,28 @@
     if (!R?.drawRoomShape2D || !roomTagsShown()) return;
     const env = { ...roomTagEnv(), isPrinting: false };
     roomTags().forEach(tag => { if (roomShapeOf(tag)) R.drawRoomShape2D(ctx, toS, tag, {}, env); });
+    // EVERY WC IN 1 FT TILE (jb, 11 Dec 2026: "can we always place the 1ft
+    // white tile in all the WCs" -- "yes also in floor plans please"), by
+    // render-2d's wcTileRooms, the 3D viewer's rule too. On the floor plan
+    // only, where the room tags are; nothing is saved, and a tag laying
+    // flooring of its own keeps its room.
+    wcTileRooms().forEach(room => R.drawRoomShape2D(ctx, toS, room, {}, env));
+  };
+  const wcTileRooms = () => {
+    const R = window.DraftRender2D, G = window.DraftGeometry2D, FG = window.DraftFixtureGeometry;
+    if (!R?.wcTileRooms || !G?.roomLoops || !FG) return [];
+    const f = onActiveLevel();
+    if (f.viewId != null && f.viewId !== 'plan') return [];
+    const all = drawing?.walls || [];
+    const byId = new Map(all.map(w => [w.id, w]));
+    const levelWalls = walls().concat(typeof basementGhostWalls === 'function' ? basementGhostWalls() : []);
+    try {
+      return R.wcTileRooms({
+        walls: levelWalls, fixtures: fixtures(), roomLoops: G.roomLoops,
+        fixtureGeometry: fx => FG.fixtureGeometry(all, fx, byId.get(fx.wallId) || undefined),
+        tags: roomTags(), shapes: (drawing?.shapes || []).filter(sh => f.byLevel(sh)),
+      });
+    } catch (e) { return []; }
   };
 
   // The fixture body is filled with the page's own ground so the wall hatch
