@@ -128,7 +128,12 @@ const check = (label, got, want) => {
   const main = floors.find(l => l.id === 3), upper = floors.find(l => l.id === 5);
   check('every tread of both stairs is drawn',
     count(p, FACE, wide) - count(bare, FACE, wide), 2 * (RISERS - 1));
-  check('and every riser', count(p, FACE, tall) - count(bare, FACE, tall), 2 * RISERS);
+  // THE TOP RISER IS THE BACKING (jb, 11 Dec 2026, as on the STAIR SECTION
+  // page): each stair's top step draws its 1 1/2" backing down the floor's
+  // depth and the 1/2" nosing over it in place of a riser up the floor's
+  // face -- 13 risers, a backing and a nosing, each standing tall.
+  check('and every riser, the top one the backing with its nosing',
+    count(p, FACE, tall) - count(bare, FACE, tall), 2 * (RISERS + 1));
   check('one cut stringer per stair',
     p.fills.filter(f => f.pts && f.ink === STRINGER).length, 2);
   check('and one rail over each, 36" up',
@@ -140,14 +145,17 @@ const check = (label, got, want) => {
   check('the lower stair lands on the basement slab', riserFeet.includes(r2(p.stack.foundation.slabTop)), true);
   check('and no riser stands outside the two storeys it climbs',
     riserFeet.every(e => e >= r2(p.stack.foundation.slabTop) && e <= r2(upper.floorTop)), true);
-  // THE STRINGER'S THROAT: its plumb cut at the top runs 7" below the first
-  // notch root, which is one riser under the floor.
+  // THE STRINGER'S THROAT: its plumb cut at the top runs 7" below the notch
+  // root line where it stands -- the backing's face, 1/2" behind the top
+  // nosing (the line through the notch roots climbs back to it).
   const upperStringer = p.fills.filter(f => f.pts && f.ink === STRINGER)
     .find(f => r2(p.eOf(Math.min(...f.pts.map(pt => pt.y)))) === r2(upper.floorTop));
   const riserFt = (upper.floorTop - main.floorTop) / RISERS;
   const plumb = upperStringer && upperStringer.pts[upperStringer.pts.length - 2];
   check('the stringer keeps a 7" throat under its notches',
-    plumb ? r2(p.eOf(plumb.y)) : 'none', r2(upper.floorTop - riserFt - 7 / 12));
+    plumb ? r2(p.eOf(plumb.y)) : 'none',
+    r2(upper.floorTop - (riserFt / (win.DraftStairGeometry.STAIR_TREAD_RUN_IN / 12))
+      * ((win.DraftStairGeometry.STAIR_RISER_FACE_IN - 0.5) / 12) - 7 / 12));
   check('the floor bands open over both stairwells',
     count(p, BAND) - count(paint(SAVED, ALONG, noHoles), BAND), 2);
 }
