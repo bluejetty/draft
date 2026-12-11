@@ -497,6 +497,17 @@
     // to the arch, in strips across it -- [t0, t1, arch at t0, arch at t1].
     const archStrips = h => {
       const G2 = window.DraftGeometry2D;
+      // A SLOPED-TOP WINDOW (jb, 11 Dec 2026): one strip, the wall down to
+      // the slope from the high head; in pieces for a print's boxes.
+      if (h.rakeTop) {
+        const [ya, yb] = h.rakeTop;
+        if (!(h.t1 - h.t0 > 0.05)) return [];
+        const n = PRINT ? 12 : 1;
+        return Array.from({ length: n }, (_, i) => {
+          const a = h.t0 + (h.t1 - h.t0) * i / n, b = h.t0 + (h.t1 - h.t0) * (i + 1) / n;
+          return [a, b, ya + (yb - ya) * i / n, ya + (yb - ya) * (i + 1) / n];
+        }).filter(([, , y0, y1]) => h.y1 - Math.min(y0, y1) > 1e-4);
+      }
       if (!h.bare || h.arch !== 'round' || !G2 || !G2.openingArchProfileFt) return [];
       const w = h.t1 - h.t0, ht = h.y1 - h.y0;
       if (!(w > 0.05) || !(ht > 0.05)) return [];
@@ -570,6 +581,56 @@
       facing([at(tl, lo, bottom), at(th, hi, bottom), at(th, hi, top), at(tl, lo, top)],
         { x: u.x * sg, y: 0, z: u.z * sg }, kind, colour, null, out);
     });
+    // ── A SLOPED-TOP WINDOW'S FRAME AND GLASS (jb, 11 Dec 2026) ──────────
+    // A shape in the wall's plane (t along it, y up), counter-clockwise,
+    // made solid between depths d0 and d1.
+    const rakePrism = (quad, d0, d1, kindOf, col) => {
+      const P = (q, d) => at(q[0], d, q[1]);
+      facing(quad.map(q => P(q, d0)), { x: -n.x, y: 0, z: -n.z }, kindOf, col, null, out);
+      facing(quad.map(q => P(q, d1)), { x: n.x, y: 0, z: n.z }, kindOf, col, null, out);
+      quad.forEach((q, i) => {
+        const r = quad[(i + 1) % quad.length];
+        const nt = r[1] - q[1], ny = -(r[0] - q[0]);
+        if (Math.hypot(nt, ny) < 1e-6) return;
+        facing([P(q, d0), P(r, d0), P(r, d1), P(q, d1)], { x: u.x * nt, y: ny, z: u.z * nt }, kindOf, col, null, out);
+      });
+    };
+    const slopedWindowFill = (h, mid, wlo, whi) => {
+      const [ya, yb] = h.rakeTop;
+      const slope = (yb - ya) / (h.t1 - h.t0);
+      const headAt = t => ya + (t - h.t0) * slope;
+      const L = h.look;
+      let g0 = h.t0, g1 = h.t1, gy0 = h.y0, drop = 0;
+      if (L) {
+        const w = h.t1 - h.t0, ht = Math.min(ya, yb) - h.y0;
+        const fw = Math.min(L.frameIn / 12, w * 0.3, ht * 0.3);
+        const dLo = h.depth ? h.depth.lo : wlo, dHi = h.depth ? h.depth.hi : whi;
+        const dMid = (dLo + dHi) / 2;
+        const half = Math.min(1.5 / 12, Math.max(0.5 / 12, (dHi - dLo) / 2 - 0.25 / 12));
+        const f0 = dMid - half, f1 = dMid + half;
+        const fc = rgbOf(L.frameColour) || COLOURS.fascia;
+        // The head member is fw deep measured square to the slope.
+        drop = fw * Math.sqrt(1 + slope * slope);
+        const ta = h.t0 + fw, tb = h.t1 - fw;
+        rakePrism([[h.t0, h.y0], [ta, h.y0], [ta, headAt(ta)], [h.t0, headAt(h.t0)]], f0, f1, 'frame', fc);
+        rakePrism([[tb, h.y0], [h.t1, h.y0], [h.t1, headAt(h.t1)], [tb, headAt(tb)]], f0, f1, 'frame', fc);
+        rakePrism([[ta, headAt(ta) - drop], [tb, headAt(tb) - drop], [tb, headAt(tb)], [ta, headAt(ta)]], f0, f1, 'frame', fc);
+        if (!h.openBottom) rakePrism([[ta, h.y0], [tb, h.y0], [tb, h.y0 + fw], [ta, h.y0 + fw]], f0, f1, 'frame', fc);
+        g0 = ta; g1 = tb; if (!h.openBottom) gy0 = h.y0 + fw;
+        const panes = h.panes || 1;
+        if (panes > 1) {
+          const mw = Math.min(2 / 12, (g1 - g0) / panes / 3);
+          const mc = rgbOf(L.mullionColour) || fc;
+          for (let k = 1; k < panes; k += 1) {
+            const c = h.t0 + (h.t1 - h.t0) * k / panes;
+            const m0 = c - mw / 2, m1 = c + mw / 2;
+            rakePrism([[m0, gy0], [m1, gy0], [m1, headAt(m1) - drop], [m0, headAt(m0) - drop]], f0, f1, 'mullion', mc);
+          }
+        }
+      }
+      out.push({ pts: [at(g0, mid, gy0), at(g1, mid, gy0), at(g1, mid, headAt(g1) - drop), at(g0, mid, headAt(g0) - drop)],
+        kind: 'glass', colour: COLOURS.glass, twoSided: true });
+    };
     // Each opening: its reveals, and what fills it.
     const mid0 = (lo + hi) / 2;
     keep.forEach(h => {
@@ -577,10 +638,12 @@
       const mid = h.depth ? (h.depth.lo + h.depth.hi) / 2 : mid0;
       // The jambs run up to the head, or to where a ROUNDED head's arch springs.
       const strips = archStrips(h);
+      // (A SLOPED top's two jambs stand to their own shoulders.)
       const jy = strips.length ? strips[0][2] : h.y1;
+      const jy1 = strips.length ? strips[strips.length - 1][3] : h.y1;
       facing([at(h.t0, lo, h.y0), at(h.t0, hi, h.y0), at(h.t0, hi, jy), at(h.t0, lo, jy)],
         { x: u.x, y: 0, z: u.z }, kind, colour, null, out);
-      facing([at(h.t1, lo, h.y0), at(h.t1, hi, h.y0), at(h.t1, hi, jy), at(h.t1, lo, jy)],
+      facing([at(h.t1, lo, h.y0), at(h.t1, hi, h.y0), at(h.t1, hi, jy1), at(h.t1, lo, jy1)],
         { x: -u.x, y: 0, z: -u.z }, kind, colour, null, out);
       if (h.y0 > bottom + 1e-6) {
         facing([at(h.t0, lo, h.y0), at(h.t1, lo, h.y0), at(h.t1, hi, h.y0), at(h.t0, hi, h.y0)],
@@ -600,7 +663,9 @@
         facing([at(a, hi, ya), at(b, hi, yb), at(b, hi, h.y1), at(a, hi, h.y1)],
           { x: n.x, y: 0, z: n.z }, kind, tintHi, null, out);
         const mt = (a + b) / 2, cx = (h.t0 + h.t1) / 2;
-        const down = { x: u.x * (cx - mt), y: -Math.abs(h.t1 - h.t0), z: u.z * (cx - mt) };
+        const sl = b - a > 1e-6 ? (yb - ya) / (b - a) : 0;
+        const down = h.rakeTop ? { x: u.x * sl, y: -1, z: u.z * sl }
+          : { x: u.x * (cx - mt), y: -Math.abs(h.t1 - h.t0), z: u.z * (cx - mt) };
         facing([at(a, lo, ya), at(b, lo, yb), at(b, hi, yb), at(a, hi, ya)], down, kind, colour, null, out);
       });
       // Glass in a window, a slab in a door: one sheet down the middle of
@@ -616,6 +681,7 @@
       if (frame.noFill) return;
       // An OPENING has nothing in it: no frame, no leaf.
       if (h.bare) return;
+      if (h.rakeTop && h.type === 'window') { slopedWindowFill(h, mid, lo, hi); return; }
       const door = doorOpener(h, frame, mid, lo, hi);
       // ONE LEAF over the opening `ta`..`tb` (as the elevation measures it),
       // within `clip`, framed or a plain slab, hung on its hinge for WALK.
@@ -970,6 +1036,16 @@
         // its head SQUARE or ROUNDED (geometry-2d openingArchOf).
         bare: f.type === 'door' && !f.garage && f.doorStyle === 'opening',
         arch: G.openingArchOf ? G.openingArchOf(f) : 'square',
+        // A SLOPED TOP (jb, 11 Dec 2026): the head at the start jamb and at
+        // the end jamb; a piece of a window run on keeps a square top.
+        rakeTop: (() => {
+          if (f.type !== 'window' || f.stackPiece || piece || !G.windowRakeOf) return null;
+          const r = G.windowRakeOf(f);
+          if (!r || !r.sloped) return null;
+          const sh = G.windowShouldersFt(f);
+          const ya = Math.min(floor + sh.start, top), yb = Math.min(floor + sh.end, top);
+          return Math.abs(ya - yb) > 1e-4 ? [ya, yb] : null;
+        })(),
         // Its frame, mullions and colours (drawing-format resolveOpeningLook).
         // A door unpicked takes its side's colours (jb, 29 Nov 2026): SLATE
         // outside, garage overhead doors too, WHITE inside.

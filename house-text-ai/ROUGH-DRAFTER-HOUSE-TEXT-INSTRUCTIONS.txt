@@ -270,6 +270,10 @@ WINDOWS
 
 Width X height in inches, AT to the MIDDLE, SILL = floor to the bottom of the window. SINGLE
 (default), DOUBLE or TRIPLE = how many units side by side.
+A window with a SLOPED TOP (tall glass under a shed roof or a rake): the height is the TALL side,
+then SLOPED with the glass height at the LOW side and which side that is, LEFT or RIGHT as seen
+from OUTSIDE looking at the wall:
+72" X 120"  WALL 1  AT 10'-0"  SILL 1'-0"  TRIPLE  SLOPED 84" LEFT
 Window WIDTHS come from the plan tags (like 4040 = 48" X 48", 3050 = 36" X 60") or the drawn opening.
 Heights and sills: from the elevations if you have them (window tops usually line up with door
 tops). Without elevations, use these unless a plan tag gives the height:

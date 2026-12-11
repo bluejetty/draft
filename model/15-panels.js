@@ -1535,28 +1535,12 @@
   // answer); a wall with no outline steps away from the level's middle. An
   // interior wall with neither reads from the wall's start.
   const openingLeftEnd = opening => {
-    const wall = openingHostWall(opening);
     const FL = window.DraftFenLabels;
-    if (!wall || !FL) return 'start';
-    const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
-    const len = Math.hypot(dx, dz);
-    if (!(len > 1e-6)) return 'start';
-    const ux = dx / len, uz = dz / len;
-    const off = Number(opening.offset) || 0;
-    const at = { x: wall.start.x + ux * off, z: wall.start.z + uz * off };
-    let out = null;
-    try { out = FL.exteriorNormalAt ? FL.exteriorNormalAt(houseOutlineOn(opening.levelId), at) : null; } catch (e) { out = null; }
-    if (!out && FL.wallsCentre) {
-      const c = FL.wallsCentre(openingWallsHere());
-      if (c) {
-        const away = (at.x - c.x) * -uz + (at.z - c.z) * ux;
-        if (Math.abs(away) > 1e-6) out = away > 0 ? { x: -uz, z: ux } : { x: uz, z: -ux };
-      }
-    }
-    if (!out) return 'start';
-    // Facing the wall from outside is facing -out; the viewer's right hand
-    // is (out.z, -out.x) on the plan (E1-E4 agree: tests/window-sloped-top).
-    return ux * out.z + uz * -out.x > 0 ? 'start' : 'end';
+    const wall = openingHostWall(opening);
+    if (!wall || !FL || !FL.outsideLeftEnd) return 'start';
+    let outline = null;
+    try { outline = houseOutlineOn(opening.levelId); } catch (e) { outline = null; }
+    return FL.outsideLeftEnd(wall, opening.offset, outline, openingWallsHere());
   };
   const refreshOpeningProps = () => {
     showSelectionProps();

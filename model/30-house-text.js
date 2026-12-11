@@ -276,6 +276,17 @@
         sillHeight: sill,
         headHeight: sill + o.heightFt,
         casement: type === 'window' ? (o.casement || 'single') : null,
+        // SLOPED 48" LEFT (jb, 11 Dec 2026): the low shoulder, on the jamb
+        // that is on that side seen from outside.
+        ...(type === 'window' && o.sloped ? (() => {
+          const FL = window.DraftFenLabels;
+          let outline = null;
+          try { outline = houseOutlineOn(o.level); } catch (e) { outline = null; }
+          const leftEnd = FL && FL.outsideLeftEnd ? FL.outsideLeftEnd(host.wall, host.offset, outline,
+            (drawing.walls || []).filter(w => Number(w.levelId) === Number(o.level))) : 'start';
+          const rightEnd = leftEnd === 'start' ? 'end' : 'start';
+          return { rakeLow: sill + Math.min(o.sloped.lowFt, o.heightFt), rakeLowEnd: o.sloped.side === 'left' ? leftEnd : rightEnd };
+        })() : {}),
         garage: overhead,
         ...(overhead ? { doorType: 'garage', doorStyle: 'overhead' }
           : type === 'door' ? { doorType: o.kind === 'int' ? 'int' : 'ext', doorStyle: o.style || 'single' } : {}),

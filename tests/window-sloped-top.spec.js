@@ -171,3 +171,95 @@ test('OBJ / PROP: SLOPED, the slope picked, LOCK moves the other shoulder, unloc
   expect(saved[0].rakeLowEnd).toBe('end');
   expect(saved[0].rakeLock).toBeUndefined();
 });
+
+test('3D: the glass and the wall over it follow the slope, low jamb to high', async ({ page }) => {
+  await page.goto('/viewer/index.html?painter=plain');
+  await page.waitForSelector('body[data-ready="1"]');
+  const got = await page.evaluate(saved => {
+    const faces = window.DraftHouseMesh.build(saved).faces;
+    // The window spans x -8 .. -12 in the front wall (z 0); low (6') at -12.
+    const glass = faces.filter(f => f.kind === 'glass'
+      && f.pts.every(p => p.x <= -8 + 1e-3 && p.x >= -12 - 1e-3 && Math.abs(p.z) < 0.6));
+    const topAt = x => Math.max(...glass.flatMap(f => f.pts.filter(p => Math.abs(p.x - x) < 0.2).map(p => p.y)));
+    return { n: glass.length, pts: glass[0] ? glass[0].pts.length : 0, low: topAt(-11.8), high: topAt(-8.2),
+      frames: faces.filter(f => f.kind === 'frame').length };
+  }, FILE([win('a', 10, { rakeLow: 6, rakeLowEnd: 'end' })]));
+  expect(got.n).toBe(1);
+  expect(got.pts).toBe(4);
+  // The glass's top under the frame: about 6' at the low jamb, 8' at the high.
+  expect(got.high - got.low).toBeGreaterThan(1.5);
+  expect(got.low).toBeLessThan(6.1);
+  expect(got.high).toBeLessThan(8.05);
+  expect(got.frames).toBeGreaterThan(0);
+});
+
+const TEXT = `ROUGH-DRAFTER HOUSE
+NAME     SHED GLASS
+TYPE     BUNGALOW
+GARAGE   NONE
+FRONT    E
+OUTLINE  (outside face of wall, start at front right corner)
+ 1  S  40'-0"
+ 2  W  28'-0"
+ 3  N  40'-0"
+ 4  E  28'-0"
+
+HEIGHTS
+MAIN FL WALLS      12'-1 1/8"
+FOUNDATION WALLS   8'-0"
+
+DOORS
+EXT 36" X 80"   WALL 1  AT 20'-0"
+
+WINDOWS
+72" X 108"  WALL 1  AT 8'-0"   SILL 1'-0"  TRIPLE  SLOPED 72" LEFT
+48" X 48"  WALL 1  AT 32'-0"  SILL 3'-0"  SLOPED 36" RIGHT
+`;
+
+test('house text: SLOPED 72" LEFT builds the low shoulder on the left seen from outside, and HOUSE TO TEXT writes it back', async ({ page }) => {
+  await h.openModel(page, { webgl: false });
+  await page.evaluate(async bucket => {
+    localStorage.removeItem('draft.notepad');
+    localStorage.removeItem('draft.notepad.pages');
+    localStorage.removeItem('draft.notepad.page');
+    await window.SharedFileStore.saveSharedFile(new File([JSON.stringify({ version: 1, planTurn: 0,
+      levels: [{ id: 8, name: 'SITE', elev: 0 }, { id: 7, name: 'ROOF', elev: 0 }, { id: 5, name: '2ND FL', elev: 9 },
+        { id: 3, name: 'MAIN FL', elev: 0 }, { id: 1, name: 'FOUNDATION', elev: -8 }], activeLevelIdx: 3,
+      walls: [], lines: [], floors: [], roofs: [], fenestrations: [], dimensions: [], outlines: [], shapes: [],
+      surfaceOpenings: [], stairs: [], notes: [], roomTags: [], columns: [], beams: [], boneyardOutlines: [],
+      groups: [], levelLocks: [], underlays: [] })], 'drawing.json', { type: 'application/json' }), bucket);
+  }, BUCKET);
+  await page.goto('/MODEL.html');
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  const tab = page.locator('#notes-tab');
+  if (await tab.getAttribute('aria-expanded') !== 'true') await tab.click();
+  await page.locator('[data-pad-tab="notes"]').click();
+  await page.locator('[data-notes-text]').fill(TEXT);
+  await page.locator('[data-house-text-build]').click();
+  await expect(page.locator('#strip-message')).toContainText('built', { timeout: 10000 });
+  const got = await page.evaluate(() => {
+    const FL = window.DraftFenLabels, G = window.DraftGeometry2D;
+    return drawing.fenestrations.filter(f => f.type === 'window').map(f => {
+      const wall = drawing.walls.find(w => String(w.id) === String(f.wallId));
+      const walls = drawing.walls.filter(w => Number(w.levelId) === Number(f.levelId));
+      const outline = window.DraftBuildingBodies.houseOutlineOn(drawing, f.levelId);
+      const left = FL.outsideLeftEnd(wall, f.offset, outline, walls);
+      return { width: f.width, sill: f.sillHeight, head: f.headHeight, low: f.rakeLow,
+        lowOnLeft: f.rakeLowEnd === left, sameByMiddle: left === FL.outsideLeftEnd(wall, f.offset, null, walls),
+        pitch: G.windowRakeOf(f) && G.windowRakeOf(f).pitch };
+    }).sort((a, b) => b.width - a.width);
+  });
+  expect(got.length).toBe(2);
+  expect(got[0].head).toBeCloseTo(10, 4);
+  expect(got[0].low).toBeCloseTo(7, 4);
+  expect(got[0].lowOnLeft).toBe(true);
+  expect(got[0].sameByMiddle, 'the outline and the house middle agree which side is out').toBe(true);
+  expect(got[0].pitch).toBeCloseTo(6, 4);
+  expect(got[1].low).toBeCloseTo(6, 4);
+  expect(got[1].lowOnLeft).toBe(false);
+  await page.locator('[data-house-text-write]').click();
+  await expect(page.locator('#strip-message')).toContainText('HOUSE TO TEXT: written');
+  const text = await page.locator('[data-notes-text]').inputValue();
+  expect(text).toContain('72" X 108"  WALL 1  AT 8\'-0"  SILL 1\'-0"  TRIPLE  SLOPED 72" LEFT');
+  expect(text).toContain('48" X 48"  WALL 1  AT 32\'-0"  SILL 3\'-0"  SLOPED 36" RIGHT');
+});
