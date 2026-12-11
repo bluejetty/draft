@@ -39,7 +39,7 @@ const MUTANTS = [
     with: '',
     extra: [{ find: "      localStorage.setItem('draft-skin', JSON.stringify({ ...keep, tsquare: plan.li.tsquare,",
       with: "      localStorage.setItem('draft-skin', JSON.stringify({ ...keep, tsquare: keep.tsquare," }],
-    test: 'the replay starts with the T-square as he had it' },
+    test: 'before the lights were kept' },
 
   { file: 'model/17-boot-save.js',
     name: 'the recording reads the lights from the store and not the page: the T-square on the chip and in the file disagree',
