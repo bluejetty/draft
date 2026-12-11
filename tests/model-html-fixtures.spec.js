@@ -191,11 +191,13 @@ test('the day page paints them in the day ground and the day ink', async ({ page
   expect(fills).not.toContain(OLD_LITERAL);
 });
 
-// NO FLOOR LAID BY A TOILET (jb, 27 Nov 2026): the room the walls close round
-// a toilet used to tile itself in the faint fixture ink, a grid nobody could
+// NO FAINT-INK TILER (jb, 27 Nov 2026): the room the walls close round a
+// toilet used to tile itself in the faint fixture ink, a grid nobody could
 // pick or clear. Three walls stood off the bone's longest wall make the room;
-// the toilet goes on one of them, and the room stays untiled.
-test('a room with a toilet in it lays no tile of its own', async ({ page }) => {
+// the toilet goes on one of them, and that ink never comes back. (Since jb,
+// 11 Dec 2026, the WC lays the FLOORING tool's 1 ft tile instead:
+// model-wc-tile.spec.js.)
+test('a room with a toilet in it lays no tile in the old faint ink', async ({ page }) => {
   await recordPaint(page);
   await houseOnOldPage(page);
   const room = (withToilet) => `${HOST}

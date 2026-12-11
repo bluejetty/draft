@@ -243,6 +243,29 @@ if (!window.DraftPlanComposition) {
       ? pick(env.roomTags, { views: false }).filter(tag => (tag.points || []).length >= 3 && shows('A-FL-FLOORING') && !off('A-FL-FLOORING'))
       : [];
     roomShapes.forEach(tag => { onLayer(ctx, 'A-FL-FLOORING'); render.drawRoomShape2D(ctx, toS, tag, {}, env.roomTagEnv); });
+    // EVERY WC IN 1 FT TILE (jb, 11 Dec 2026: "can we always place the 1ft
+    // white tile in all the WCs" -- "yes also in floor plans please"): the
+    // rooms render-2d's wcTileRooms finds, the MODEL plan's and the 3D
+    // viewer's rule, on the floor plan where the room tags are. Nothing is
+    // saved; a tag laying flooring of its own keeps its room.
+    const G2 = typeof window !== 'undefined' ? window.DraftGeometry2D : null;
+    if (env.roomTagEnv && env.fixtureEnv && render.wcTileRooms && G2 && G2.roomLoops
+      && (viewId == null || viewId === 'plan') && shows('A-FL-FLOORING') && !off('A-FL-FLOORING')) {
+      const hosts = Array.isArray(env.fixtureHosts) ? env.fixtureHosts : walls;
+      const hostById = new Map(hosts.map(wall => [wall.id, wall]));
+      let rooms = [];
+      try {
+        rooms = render.wcTileRooms({
+          walls: hosts.filter(wall => wall && Number(wall.levelId) === Number(levelId)),
+          fixtures: list(env.fixtures).filter(fixture => fixture && fixture.levelId === levelId),
+          fixtureGeometry: fixture => env.fixtureEnv.fixtureGeometry(fixture, hostById.get(fixture.wallId) || undefined),
+          roomLoops: G2.roomLoops,
+          tags: pick(env.roomTags, { views: false }),
+          shapes: pick(env.shapes),
+        });
+      } catch (e) { rooms = []; }
+      rooms.forEach(room => { onLayer(ctx, 'A-FL-FLOORING'); render.drawRoomShape2D(ctx, toS, room, {}, env.roomTagEnv); });
+    }
 
     // MELDED where a wall ends on another or two cross (geometry-2d's
     // meldPieces) -- the pieces are for the painter only; openings and

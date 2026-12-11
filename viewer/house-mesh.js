@@ -1747,87 +1747,40 @@
     }
     // ── EVERY WC IN WHITE 1 FT TILE (jb, 11 Dec 2026: "can we always place
     // the 1ft white tile in all the WCs") ─────────────────────────────────
-    // A WC is found as a suite alone finds it (below): a room the walls
-    // close with a toilet, tub, shower or stall in it, or whose room tag
-    // says WC / BATH / ENSUITE / POWDER. It lays the same white floor a
-    // room tag's TILE lays, a hair over its storey's floor. Nothing is
-    // saved: a room tag laying flooring of its own (FLOORING, or a tag's
-    // finish picked on its panel) is the drafter's choice and keeps the
-    // room as it says. A suite alone tiles its WCs in its own pass.
-    if (!opts.suiteFloors && !PRINT && G && G.roomLoops) {
+    // Which rooms are WCs is render-2d's wcTileRooms, the plan's own rule,
+    // so the plan's tiled rooms are the ones tiled here: the same white
+    // floor a room tag's TILE lays, a hair over its storey's floor. On the
+    // basement level the foundation walls close the rooms too. A suite
+    // alone tiles its WCs in its own pass (below). Not on a print.
+    const R2W = window.DraftRender2D;
+    if (!opts.suiteFloors && !PRINT && G && G.roomLoops && R2W && R2W.wcTileRooms) {
       const FG = window.DraftFixtureGeometry;
-      // On the basement level the foundation walls close the rooms too.
       const allWalls = (env.walls() || []).filter(w => w && w.start && w.end
         && ((w.view || 'plan') === 'plan' || (w.view === 'foundation' && Number(w.levelId) === 1)));
       const tags = env.roomTags ? env.roomTags() : [];
       const shapes = Array.isArray(saved.shapes) ? saved.shapes : [];
-      const fixtures = (env.fixtures ? env.fixtures() : []).filter(fx => fx && WET_KINDS.has(fx.kind));
-      const levelIds = [...new Set(allWalls.map(w => w.levelId))];
+      const fixtures = env.fixtures ? env.fixtures() : [];
+      const levelIds = [...new Set([...allWalls, ...tags].map(w => w && w.levelId))];
       levelIds.forEach(levelId => {
         const below = levelId === 1 ? null : levelById[levelId];
         if (!below && levelId !== 1) return;
         const top = (below ? below.floorTop : fdn.slabTop) + TILE_LIFT_FT;
         if (!Number.isFinite(top)) return;
-        const same = t => Number(t.levelId) === Number(levelId);
+        const same = t => t && Number(t.levelId) === Number(levelId);
         const walls = allWalls.filter(same);
-        let loops = [];
-        try { loops = G.roomLoops(walls.map(w => ({ start: w.start, end: w.end }))); } catch (e) { loops = []; }
-        if (!loops.length) return;
-        const inside = (p, loop) => p && Number.isFinite(p.x) && Number.isFinite(p.z) && G.pointInLoop(p, loop.points);
-        const smallestRound = p => loops.filter(l => inside(p, l)).sort((a, b) => a.area - b.area)[0] || null;
-        const wet = new Set();
-        fixtures.filter(same).forEach(fx => {
-          let g = null;
-          try { g = FG && FG.fixtureGeometry(walls, fx); } catch (e) { g = null; }
-          const l = g && g.center ? smallestRound(g.center) : null;
-          if (l) wet.add(l);
+        const rooms = R2W.wcTileRooms({
+          walls, fixtures: fixtures.filter(same), roomLoops: G.roomLoops,
+          fixtureGeometry: fx => (FG ? FG.fixtureGeometry(walls, fx) : null),
+          tags: tags.filter(same), shapes: shapes.filter(same),
         });
-        // A WC tag with a shape of its own (drawn, or a house text's) is the
-        // room's finished face: its own loop is tiled, whether the walls
-        // close round it or not (a basement's inside walls stop at the
-        // foundation's face, short of its centreline).
-        const shaped = [];
-        tags.filter(t => same(t) && WET_ROOM_NAME.test(String(t.name || ''))).forEach(t => {
-          const l = smallestRound(t.at);
-          const pts = Array.isArray(t.points) ? t.points : [];
-          if (pts.length >= 3 && !(t.flooring && t.flooring.type)) {
-            const ring = pts.map(p => ({ x: Number(p.x), z: Number(p.z) }));
-            if (ring.every(p => Number.isFinite(p.x) && Number.isFinite(p.z))) {
-              shaped.push(ring);
-              if (l) wet.delete(l);
-              return;
-            }
-          }
-          if (l) wet.add(l);
-        });
-        // A wall loop the shaped tag already stands in is not tiled again.
-        shaped.forEach(ring => {
-          const m = { x: ring.reduce((a, p) => a + p.x, 0) / ring.length, z: ring.reduce((a, p) => a + p.z, 0) / ring.length };
-          const l = smallestRound(m);
-          if (l) wet.delete(l);
-        });
-        if (!wet.size && !shaped.length) return;
-        // The drafter's own flooring in the room: a tag or shape laying one,
-        // by its name point or the middle of its loop.
-        const middle = pts => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, z: pts.reduce((s, p) => s + p.z, 0) / pts.length });
-        const ownAt = [...tags, ...shapes]
-          .filter(t => t && same(t) && t.flooring && t.flooring.type && Array.isArray(t.points) && t.points.length >= 3)
-          .flatMap(t => [t.at, middle(t.points)]);
-        const floorIds = new Set((Array.isArray(saved.floors) ? saved.floors : []).filter(f => f && same(f)).map(f => f.id));
+        if (!rooms.length) return;
+        const floorIds = new Set((Array.isArray(saved.floors) ? saved.floors : []).filter(same).map(f => f.id));
         const holes = (Array.isArray(saved.surfaceOpenings) ? saved.surfaceOpenings : [])
           .filter(o => o && o.hostType === 'floor' && floorIds.has(o.hostId) && Array.isArray(o.points) && o.points.length >= 3)
           .map(o => o.points.map(p => ({ x: p.x, z: p.z })));
         const n0 = faces.length;
-        wet.forEach(loop => {
-          // A toilet out in the open finds only the house round it: not a WC.
-          if (!(loop.area <= WC_MAX_SQFT)) return;
-          if (ownAt.some(p => inside(p, loop))) return;
-          const ring = loop.points.map(p => ({ x: p.x, z: p.z }));
-          faces.push(...roomFloorFaces(ring, holes, top, { kind: 'tileFloor', colour: COLOURS.tile, finish: FLOOR_TILE }));
-          counts.wcTileFloors = (counts.wcTileFloors || 0) + 1;
-        });
-        shaped.forEach(ring => {
-          faces.push(...roomFloorFaces(ring, holes, top, { kind: 'tileFloor', colour: COLOURS.tile, finish: FLOOR_TILE }));
+        rooms.forEach(room => {
+          faces.push(...roomFloorFaces(room.points, holes, top, { kind: 'tileFloor', colour: COLOURS.tile, finish: FLOOR_TILE }));
           counts.wcTileFloors = (counts.wcTileFloors || 0) + 1;
         });
         mark(n0, levelId === 1 ? 'fdn' : `L${levelId}`);
@@ -2830,7 +2783,6 @@
   const FLOOR_MAPLE = Object.freeze({ id: 'floor_maple', name: 'MAPLE HARDWOOD', pattern: 'hardwood',
     params: Object.freeze([{ key: 'boardIn', in: 2.25 }, { key: 'pieceIn', in: 48 }]) });
   const WET_KINDS = new Set(['toilet', 'tub', 'shower', 'stall']);
-  const WC_MAX_SQFT = 300;
   const WET_ROOM_NAME = /\b(W\.?C|BATH|BATHROOM|ENSUITE|ENS|POWDER)(?![A-Z])/i;
   function roomFloorFaces(ring, holes, top, look) {
     const R2 = window.DraftRender2D;
