@@ -4977,26 +4977,44 @@ if (!window.DraftCutView) {
     // WHAT THE CUT SLICES HIDES WHAT LIES BEYOND IT (jb, 22 Nov 2026): every
     // floor band and every wall the cut passes through, as boxes in section
     // feet, so a flight seen past the cut is not painted over them.
+    // The box a crossed wall hides what is beyond it with.
+    const crossingSolid = c => {
+      const isFdn = (c.wall.view || 'plan') === 'foundation';
+      const level = isFdn ? null : stack.floors.find(l => l.id === c.wall.levelId);
+      if (!isFdn && !level) return null;
+      return {
+        lo: c.u - c.width / 2, hi: c.u + c.width / 2,
+        // A garage wall goes on down past the floor line to the concrete
+        // it bears on (drawSectionWall), and hides what is beyond it there
+        // too -- or the walls seen beyond paint over its foot (jb, 4 Dec).
+        // A TALL WALL goes on down through its floor package the same way
+        // (jb, 11 Dec 2026, TIMBER S2 beside the stair: the back deck seen
+        // beyond painted over the wall's foot and left a gap "where the
+        // 'floor' would be located").
+        bottom: isFdn ? fdn.wallBottom + (Number(c.wall.baseHeight) || 0)
+          : (c.garage ? Math.min(level.floorTop, garageBearing(env, fdn, c.garage))
+            : tallWallAt(env, c.wall, c.alongWall) && Number.isFinite(level.floorBottom)
+              ? Math.min(level.floorTop, level.floorBottom) : level.floorTop),
+        top: isFdn ? fdn.wallBottom + (Number(c.wall.topHeight) || 0) : garageLevel(env, stack, level, c.garage).wallTop,
+      };
+    };
     const cutSolids = [
       ...stack.floors.flatMap(level => levelRuns(level.id)
         .map(span => ({ lo: span.min, hi: span.max, bottom: level.floorBottom, top: level.floorTop }))),
-      ...crossings.map(c => {
-        const isFdn = (c.wall.view || 'plan') === 'foundation';
-        const level = isFdn ? null : stack.floors.find(l => l.id === c.wall.levelId);
-        if (!isFdn && !level) return null;
-        return {
-          lo: c.u - c.width / 2, hi: c.u + c.width / 2,
-          // A garage wall goes on down past the floor line to the concrete
-          // it bears on (drawSectionWall), and hides what is beyond it there
-          // too -- or the walls seen beyond paint over its foot (jb, 4 Dec).
-          bottom: isFdn ? fdn.wallBottom + (Number(c.wall.baseHeight) || 0)
-            : (c.garage ? Math.min(level.floorTop, garageBearing(env, fdn, c.garage)) : level.floorTop),
-          top: isFdn ? fdn.wallBottom + (Number(c.wall.topHeight) || 0) : garageLevel(env, stack, level, c.garage).wallTop,
-        };
-      }).filter(Boolean),
+      ...crossings.map(crossingSolid).filter(Boolean),
       // A thickened edge's pour, cut through.
       ...thickSays.map(t => ({ lo: t.lo, hi: t.hi, bottom: t.edge, top: t.top })),
     ];
+    if (ctx.canvas && ctx.canvas.setAttribute) {
+      ctx.canvas.setAttribute('data-section-tall-wall-feet', JSON.stringify(crossings
+        .filter(c => (c.wall.view || 'plan') !== 'foundation' && !c.garage && tallWallAt(env, c.wall, c.alongWall))
+        .map(c => {
+          const level = stack.floors.find(l => l.id === c.wall.levelId);
+          const box = crossingSolid(c);
+          return { id: c.wall.id, u: Number(c.u.toFixed(3)), floorBottom: level ? Number(level.floorBottom.toFixed(4)) : null,
+            hides: box ? Number(box.bottom.toFixed(4)) : null };
+        })));
+    }
     // THE WALLS SEEN BEYOND (jb, 2 Dec 2026), farthest of all: everything
     // else seen past the cut stands in front of them or in them.
     drawSectionWallsBeyond(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, cutSolids, crossings, fdn);
@@ -7358,6 +7376,9 @@ if (!window.DraftCutView) {
     const runStep = SG.STAIR_TREAD_RUN_IN / 12;
     const railSays = [];
     const endOnSays = [];
+    const headSays = [];
+    const landSays = [];
+    const footSays = [];
     stairs.forEach(stair => {
       const top = stack.floors.find(level => level.id === Number(stair.levelId));
       if (!top) return;
@@ -7556,6 +7577,86 @@ if (!window.DraftCutView) {
       // so the flight runs on to the landing and the landing to the wall.
       const flatsSeen = SS.stairUnfold ? SS.stairUnfold(layout, parts.split).flats : [];
       const markU = [projU(cut.startPt), projU(cut.endPt)];
+      // EACH RUN WITH ITS FLIGHT: the top run the first, the bottom run the
+      // last, and a U's middle flight (jb, 14 Nov 2026) the one between its
+      // landings. Unfolded winders make one flight, drawn along the top run.
+      const paired = flights.length > 1
+        ? [[parts.runs[0], flights[0]],
+          ...(parts.middle && flights.length > 2 ? [[parts.middle, flights[1]]] : []),
+          [parts.runs[parts.runs.length - 1], flights[flights.length - 1]]]
+        : [[parts.runs[0], flights[0]]];
+      // ── A LANDING'S ENDS ARE THE FLIGHTS' (jb, 11 Dec 2026, TIMBER S2
+      // markup: "blue is where to put the nosings and extra lines that were
+      // missing, red delete those lines"). The plan's landing outline put
+      // the band's ends a little off the flights drawn in profile: the
+      // flight down onto it left its stringer's plumb cut standing alone
+      // beside the band, and the flight down off it had no backing. Here,
+      // as on the STAIR SECTION page (jb, 19-20 Nov), a landing starts under
+      // the last riser of the flight above -- the riser stands on it, the
+      // stringer meets its end -- and stops at the backing of the flight
+      // below, 1 1/2" backing + 1/2" nosing in front of it.
+      // The beams the cut slices (drawSectionFraming draws them, the X).
+      const headers = [];
+      try {
+        (framingPieces(env, stack).beams || []).forEach(b => {
+          const half = b.widthIn / 24, da = depthOf(b.a), db = depthOf(b.b);
+          if (Math.min(da, db) > half || Math.max(da, db) < -half) return;
+          const ua = projU(b.a), ub = projU(b.b);
+          let u0 = Math.min(ua, ub), u1 = Math.max(ua, ub);
+          if (Math.abs(da - db) > SAME_POINT_FT && (Math.abs(da) > half || Math.abs(db) > half)) {
+            const t = Math.max(0, Math.min(1, da / (da - db)));
+            const u = ua + (ub - ua) * t;
+            const len = Math.hypot(b.b.x - b.a.x, b.b.z - b.a.z) || 1;
+            const wide = Math.min(4, (2 * half) / Math.max(Math.abs(da - db) / len, 0.05));
+            u0 = u - wide / 2; u1 = u + wide / 2;
+          }
+          headers.push({ u0, u1, top: b.top, bottom: b.bottom });
+        });
+      } catch (e) { /* no framing on this page */ }
+      const riserThkFt = SS.STAIR_RISER_THICK_IN / 12;
+      const openingFt = (SS.STAIR_OPENING_NOSING_MIN_IN || 2) / 12;
+      const landingEnds = [];
+      paired.forEach(([run, flight]) => {
+        if (!flight || !run) return;
+        const c = run.dir.x * axis.x + run.dir.z * axis.z;
+        if (!(Math.abs(c) > Math.SQRT1_2)) return;
+        const station = u => projU(run.start) + (u - flight.u0) * c;
+        if (flight.ontoLanding) {
+          landingEnds.push({ e: flight.e0 - flight.risers * riseStep,
+            u: station(flight.u0 + flight.risers * runStep - SG.STAIR_RISER_FACE_IN / 12 - riserThkFt) });
+          footSays.push({ level: Number(stair.levelId), e: Number((top.floorTop + flight.e0 - flight.risers * riseStep).toFixed(4)),
+            u: Number(landingEnds[landingEnds.length - 1].u.toFixed(3)) });
+        }
+        if (flight.offLanding) landingEnds.push({ e: flight.e0, u: station(flight.u0 - openingFt) });
+      });
+      // THE BACKING RUNS BACK TO THE HEADER (jb, 11 Dec 2026, his blue line
+      // along the floor out past the cut beam to the flight below): where
+      // the opening was framed a few inches wider than the stair, the top
+      // flight's backing fills out to the floor or beam the cut slices at
+      // the opening's edge, rather than leaving a slot of air. In stair u,
+      // how much further back than the 2" the backing reaches.
+      const headerGap = (flight, c, station) => {
+        const edge = station(flight.u0 - openingFt);
+        const back = c > 0 ? -1 : 1;     // the station direction the backing grows
+        const floorBand = (lo, hi, t, b) => t > top.floorTop - 0.15 && b < top.floorTop - 0.15;
+        const ends = cutSolids.filter(box => floorBand(box.lo, box.hi, box.top, box.bottom))
+          .map(box => (back < 0 ? box.hi : box.lo));
+        headers.forEach(h => { if (h.top > top.floorTop - 0.3 && h.bottom < top.floorTop - 0.3) ends.push(back < 0 ? h.u1 : h.u0); });
+        let best = null;
+        ends.forEach(u => {
+          const gap = (edge - u) * -back;   // how far behind the backing the solid's end stands
+          if (gap > SAME_POINT_FT && gap <= 0.75 && (best == null || gap < best)) best = gap;
+        });
+        return best || 0;
+      };
+      // A band's [lo, hi] with each end a flight meets moved to that flight.
+      const landingSpan = (lo, hi, e) => {
+        let a = lo, b = hi;
+        landingEnds.filter(end => Math.abs(end.e - e) < 0.05).forEach(end => {
+          if (Math.abs(end.u - lo) <= Math.abs(end.u - hi)) { if (Math.abs(end.u - lo) < 1.5) a = end.u; } else if (Math.abs(end.u - hi) < 1.5) b = end.u;
+        });
+        return b - a > SAME_POINT_FT ? [a, b] : [lo, hi];
+      };
       (parts.landings || []).forEach(landing => {
         const railed = railSides.length && landingRailKept(landing);
         const band = landing.flatIndex == null ? null : flatsSeen[landing.flatIndex];
@@ -7563,9 +7664,10 @@ if (!window.DraftCutView) {
         if (floorRuns(cut, axis, [{ points: landing.poly }]).length) return;
         if (!landing.poly.every(p => depthOf(p) > -SAME_POINT_FT)) return;
         const us = landing.poly.map(projU);
-        const lo = Math.max(Math.min(...markU), Math.min(...us));
-        const hi = Math.min(Math.max(...markU), Math.max(...us));
+        const [lo, hi] = landingSpan(Math.max(Math.min(...markU), Math.min(...us)),
+          Math.min(Math.max(...markU), Math.max(...us)), band.e);
         if (!(hi - lo > SAME_POINT_FT)) return;
+        landSays.push({ level: Number(stair.levelId), cut: false, e: Number((top.floorTop + band.e).toFixed(4)), lo: Number(lo.toFixed(3)), hi: Number(hi.toFixed(3)) });
         beyond(() => {
           const x = X(lo), wid = (hi - lo) * pxPerFt;
           ctx.fillStyle = weight(C.assembly, 0.08);
@@ -7581,14 +7683,6 @@ if (!window.DraftCutView) {
           }
         });
       });
-      // EACH RUN WITH ITS FLIGHT: the top run the first, the bottom run the
-      // last, and a U's middle flight (jb, 14 Nov 2026) the one between its
-      // landings. Unfolded winders make one flight, drawn along the top run.
-      const paired = flights.length > 1
-        ? [[parts.runs[0], flights[0]],
-          ...(parts.middle && flights.length > 2 ? [[parts.middle, flights[1]]] : []),
-          [parts.runs[parts.runs.length - 1], flights[flights.length - 1]]]
-        : [[parts.runs[0], flights[0]]];
       paired.forEach(([run, flight]) => {
         if (!flight || !run) return;
         const half = (Number(run.widthFt) || stair.widthFt) / 2;
@@ -7632,10 +7726,25 @@ if (!window.DraftCutView) {
           // only PASSES draws the same profile in the lighter line everything
           // beyond the cut is drawn in, so a reader can tell what was sliced
           // from what was merely seen.
+          // THE TOP STEP'S BACKING AND NOSING (jb, 11 Dec 2026): as the
+          // STAIR SECTION page draws them -- the 1 1/2" backing on the
+          // opening's edge, down the floor's depth (or a landing's 8"), and
+          // the 1/2" nosing over it, in place of a riser standing up the
+          // face of the floor.
+          const floorDeepFt = Number.isFinite(top.floorBottom) && top.floorTop - top.floorBottom > 0.1
+            ? top.floorTop - top.floorBottom : 1;
+          const headOpts = flight === flights[0] ? { topBacking: { depthFt: floorDeepFt, reachFt: headerGap(flight, c, station) } }
+            : flight.offLanding ? { topBacking: { depthFt: 8 / 12 } } : {};
+          if (headOpts.topBacking) {
+            const back = flight.u0 - openingFt - (headOpts.topBacking.reachFt || 0);
+            headSays.push({ level: Number(stair.levelId), cut: !seen, e: Number((top.floorTop + flight.e0).toFixed(4)),
+              depth: Number(headOpts.topBacking.depthFt.toFixed(4)),
+              lo: Number(Math.min(station(back), station(flight.u0)).toFixed(3)), hi: Number(Math.max(station(back), station(flight.u0)).toFixed(3)) });
+          }
           const profile = () => {
           SS.drawFlight(ctx, flight, layout, u => X(station(u)), yOf,
             seen ? { line: ink(0.45), stringer: weight(C.assembly, 0.08),
-              tread: weight(C.face, 0.5), riser: weight(C.face, 0.5) } : inks);
+              tread: weight(C.face, 0.5), riser: weight(C.face, 0.5) } : inks, headOpts);
           if (railSides.length) {
             // 36" over the nosings, a step at the landing (SS.flightRailPoints).
             ctx.strokeStyle = seen ? ink(0.45) : C.line;
@@ -7755,7 +7864,10 @@ if (!window.DraftCutView) {
         const band = landing.flatIndex == null ? null : flats[landing.flatIndex];
         if (!band) return;
         const eL = band.e;
-        floorRuns(cut, axis, [{ points: landing.poly }]).forEach(span => {
+        floorRuns(cut, axis, [{ points: landing.poly }]).forEach(run => {
+          const [min, max] = landingSpan(run.min, run.max, eL);
+          const span = { min, max };
+          landSays.push({ level: Number(stair.levelId), cut: true, e: Number((top.floorTop + eL).toFixed(4)), lo: Number(min.toFixed(3)), hi: Number(max.toFixed(3)) });
           ctx.fillStyle = weight(C.assembly, 0.15);
           ctx.strokeStyle = C.line; ctx.lineWidth = 1.25;
           const x = X(span.min), wid = (span.max - span.min) * pxPerFt;
@@ -7775,6 +7887,9 @@ if (!window.DraftCutView) {
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-landing-rails', JSON.stringify(railSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-end-on-rails', JSON.stringify(endOnSays));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-stair-heads', JSON.stringify(headSays));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-landings', JSON.stringify(landSays));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-flight-feet', JSON.stringify(footSays));
   }
 
   // One crossed wall on the section: the stud rectangle for its level, with
