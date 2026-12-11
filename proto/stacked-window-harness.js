@@ -144,5 +144,31 @@ const paint = (sill, head) => {
       && Math.min(s.a.u, s.b.u) > -9.6 && Math.max(s.a.u, s.b.u) < -6.4));
 }
 
+{
+  // A GARAGE DOOR IN THE FOUNDATION WALL, the ground down at the slab (jb,
+  // 11 Dec 2026: the parking under a house standing up on its ground floor).
+  const raw = saved(0, 7);
+  raw.fenestrations = [{ id: 'gd', wallId: 'fn', levelId: 1, view: 'foundation', type: 'door', garage: true,
+    doorType: 'garage', doorStyle: 'overhead', offset: 10, width: 8, sillHeight: 0, headHeight: 7 }];
+  raw.levelAssemblies = { 1: { groundAtSlab: true } };
+  const env = buildEnv(win, raw);
+  const CV = win.DraftCutView;
+  const stack = CV.sectionLevelStack(env);
+  const cut = standardElevationCuts(env).find(c => c.dirVec.z < -0.5);
+  const res = paintElevation(win, env, cut);
+  const segs = segmentsOf(res);
+  const span = CV.stackWallSpanFt(env, stack, env.walls().find(w => w.id === 'fn'), {});
+  const g = stack.foundation.grade, floor = stack.foundation.slabTop, headE = floor + 7;
+  check('GROUND DOWN TO SLAB: grade is the top of the slab', near(g, stack.foundation.slabTop), `${g} ${stack.foundation.slabTop}`);
+  const jambs = segs.filter(s => near(s.a.u, s.b.u, 0.01) && Math.abs(s.a.e - s.b.e) > 6
+    && Math.min(s.a.e, s.b.e) < floor + 0.05 && Math.max(s.a.e, s.b.e) > headE - 0.05 && Math.abs(s.a.u) > 1 && Math.abs(s.a.u) < 19).map(s => s.a.u);
+  check('the garage door\'s two jambs run from the slab to its head, 7\'-0" up', new Set(jambs.map(u => u.toFixed(2))).size === 2, JSON.stringify(jambs));
+  const across = e => segs.filter(s => near(s.a.e, e, 0.02) && near(s.b.e, e, 0.02) && near(Math.abs(s.a.u - s.b.u), 8, 0.05));
+  check('its head is drawn', across(headE).length >= 1);
+  check('and its three panel lines', [1, 2, 3].every(k => across(floor + 7 * (4 - k) / 4).length >= 1));
+  const tags = (res.texts || []).filter(t => /8\D+7/.test(t.text));
+  check('one size tag, 8 X 7', tags.length === 1, JSON.stringify((res.texts || []).map(t => t.text)));
+}
+
 console.log(`\n${passed}/${passed + failed} checks passed`);
 process.exit(failed ? 1 : 0);

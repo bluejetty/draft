@@ -1638,7 +1638,10 @@ if (!window.DraftCutView) {
       && (env.floors() || []).some(floor => floor.garage && floor.thickenedEdge)
       && allWalls.length > 0
       && allWalls.every(wall => (wall.view || 'plan') !== 'foundation' && isGarageWall(wall));
-    const grade = gradeFromBearing(wallTop);
+    // GROUND DOWN TO SLAB (house text GROUND, jb 11 Dec 2026): the grade is
+    // the top of the basement slab, and the house stands up out of it.
+    const grade = foundationAssembly.groundAtSlab === true && !slabOnly
+      ? wallBottom + slabIn / 12 : gradeFromBearing(wallTop);
     return {
       floors: stack,
       bearing: bearer.wallTop,
@@ -9235,10 +9238,15 @@ if (!window.DraftCutView) {
       if (Math.abs(perFt) < 0.1) return;
       const here = stackedPieces.get(String(wall.id)) || [];
       const list = [
-        ...env.fenestrations().filter(f => f.wallId === wall.id && f.type === 'window').map(f => {
+        // AND ITS DOORS (jb, 11 Dec 2026: the garage doors and the lobby
+        // door of a house standing up on its ground floor): a door stands
+        // on the floor, so its sill is 0.
+        ...env.fenestrations().filter(f => f.wallId === wall.id && (f.type === 'window' || f.type === 'door')).map(f => {
           const own = here.find(p => p.own && p.f === f);
           if (own) return own;
-          const sill = windowSillFt(f), head = f.headHeight > 0 ? f.headHeight : 6 + 10 / 12;
+          const door = f.type === 'door';
+          const sill = door ? 0 : windowSillFt(f);
+          const head = f.headHeight > 0 ? f.headHeight : door ? 6 + 8 / 12 : 6 + 10 / 12;
           return { f, offset: f.offset, width: f.width, sill, head, hasSill: true, hasHead: true, own: true };
         }),
         ...here.filter(p => !p.own),
@@ -9246,7 +9254,10 @@ if (!window.DraftCutView) {
       list.forEach(p => {
         const uc = p1.u + perFt * p.offset;
         const half = Math.abs(perFt) * p.width / 2;
-        const bot = Math.max(span.floor + p.sill, g.baseE), top = Math.min(span.floor + p.head, g.topE);
+        // A DOOR STANDS ON THE SLAB, not on the footing under it: its sill
+        // and head are from the slab's top.
+        const floorE = p.f.type === 'door' && Number.isFinite(fdn.slabTop) ? Math.max(span.floor, fdn.slabTop) : span.floor;
+        const bot = Math.max(floorE + p.sill, g.baseE), top = Math.min(floorE + p.head, g.topE);
         if (top - bot < 0.02) return;
         runs.forEach(r => {
           const lo = Math.max(uc - half, r.lo), hi = Math.min(uc + half, r.hi);
@@ -9267,20 +9278,30 @@ if (!window.DraftCutView) {
             ctx.fillStyle = C.recess;
             ctx.fillRect(x0, Y(top), x1 - x0, (top - showsLo) * pxPerFt);
             ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.setLineDash([]);
-            const capTop = p.hasHead && top >= span.floor + p.head - SAME_POINT_FT;
-            const capBot = p.hasSill && bot >= fdn.grade && bot <= span.floor + p.sill + SAME_POINT_FT;
+            const capTop = p.hasHead && top >= floorE + p.head - SAME_POINT_FT;
+            const capBot = p.hasSill && bot >= fdn.grade && bot <= floorE + p.sill + SAME_POINT_FT;
             outline(top, showsLo, capTop, capBot);
             // And the glass in it, inside the frame, as on any window; the
             // size tag where the middle of the window falls in this piece.
             const inset = (frameInOf(p.f) / 12) * pxPerFt;
             const yT = Y(top) + (capTop ? inset : 0), yB = Y(showsLo) - (capBot ? inset : 0);
-            if (edgeL && edgeR && x1 - x0 > inset * 3 && yB - yT > 1) {
+            const isDoor = p.f.type === 'door';
+            if (isDoor && edgeL && edgeR && yB - yT > 1) {
+              // A DOOR: an overhead door's panels, a pair's meeting line.
+              ctx.beginPath();
+              if (p.f.garage || p.f.doorStyle === 'overhead') {
+                for (let k = 1; k < 4; k += 1) { const y = Y(top) + (Y(showsLo) - Y(top)) * k / 4; ctx.moveTo(x0, y); ctx.lineTo(x1, y); }
+              } else if (/double|french|garden/.test(String(p.f.doorStyle || ''))) {
+                ctx.moveTo((x0 + x1) / 2, Y(top)); ctx.lineTo((x0 + x1) / 2, Y(showsLo));
+              }
+              ctx.stroke();
+            } else if (edgeL && edgeR && x1 - x0 > inset * 3 && yB - yT > 1) {
               stackedGlassLines(x0 + inset, x1 - inset, yT, yB, capTop, capBot);
             }
             const tagAt = p.whole ? stackedTagSpot(p, bot, top)
               : { e: (top + showsLo) / 2, tall: top - showsLo };
             if (tagAt && edgeL && edgeR && showFenTags && window.DraftFenLabels) {
-              const label = window.DraftFenLabels.fenLabel({ type: 'window', widthFt: p.f.width,
+              const label = window.DraftFenLabels.fenLabel({ type: p.f.type === 'door' ? 'door' : 'window', garage: !!p.f.garage, exterior: p.f.type === 'door', widthFt: p.f.width,
                 heightFt: (p.whole ? p.whole.head - p.whole.sill : p.head - p.sill), units: env.units });
               drawSizeTag(ctx, p.f, label, { x: (x0 + x1) / 2, y: Y(tagAt.e), roomPx: x1 - x0,
                 tallPx: tagAt.tall * pxPerFt, du: perFt, pxPerFt }, opts, C);

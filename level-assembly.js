@@ -370,6 +370,10 @@ if (!window.DraftLevelAssembly) {
       // hand-edited file or an older save cannot strand a drawing on a
       // foundation no page knows how to draw.
       foundationKind: raw.foundationKind === 'gradebeam' ? 'gradebeam' : 'wall',
+      // THE GROUND AT THE BASEMENT SLAB (jb, 11 Dec 2026): a house up on
+      // piers over its parking, or any basement standing wholly out of the
+      // ground. Off, grade is the usual 1'-2" under the top of concrete.
+      ...(raw.groundAtSlab === true ? { groundAtSlab: true } : {}),
       // The engineer's own callout for this floor's joists, or null for the
       // one build-house works out (Movie, 19 Oct).
       joistCallout: typeof raw.joistCallout === 'string' && raw.joistCallout.trim()
