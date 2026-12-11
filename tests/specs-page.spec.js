@@ -42,6 +42,28 @@ test.describe('SPECS page', () => {
     expect(columns).toBe(3);
   });
 
+  test('16-B draws the plan\'s own red mark beside each symbol name, jacks left blank', async ({ page }) => {
+    await openSpecs(page);
+    // jb, 11 Dec 2026: a red symbol beside every name but the four jacks.
+    const marks = page.locator('.spec-row.legend canvas[data-symbol]');
+    await expect(marks).toHaveCount(10);
+    expect(await marks.evaluateAll(list => list.map(c => c.dataset.symbol))).toEqual([
+      'stove-outlet', 'outlet', 'switch', 'fan-light', 'vent-fan', 'undercab', 'pot', 'wall-light', 'light', 'wire',
+    ]);
+    for (const name of ['TEL/CABLE/LAN JACK', 'TEL JACK', 'CABLE JACK', 'LAN JACK']) {
+      const row = page.locator('.spec-row.legend', { hasText: new RegExp(`^${name.replace('/', '\\/')}$`) });
+      await expect(row.locator('canvas')).toHaveCount(0);
+    }
+    // Every mark actually paints, and in the plan's red.
+    const red = await marks.evaluateAll(list => list.map(c => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128 && d[i] > 150 && d[i + 1] < 80) n += 1;
+      return n;
+    }));
+    expect(red.every(n => n > 20)).toBe(true);
+  });
+
   test('the columns fill before they break, and no heading sits alone', async ({ page }) => {
     await openSpecs(page);
 
