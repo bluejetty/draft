@@ -85,8 +85,8 @@ READING THE DRAWINGS
   Fixtures: AT (their middle) must be no more than that wall's or leg's length.
 - The sections always come in this order. Leave a section out if you have nothing for it
   (RoughDrafter then uses its own default for that part):
-  top lines, OUTLINE, 2ND FL OUTLINE, HEIGHTS, ROOF, GARAGE OUTLINE, GARAGE 2 OUTLINE,
-  INSIDE WALLS, FREE WALLS, DOORS, WINDOWS, FIXTURES, DECKS, STAIRS, FLOOR BEAMS.
+  top lines, OUTLINE, 2ND FL OUTLINE, HEIGHTS, GROUND, ROOF, GARAGE OUTLINE, GARAGE 2 OUTLINE,
+  BASEMENT GARAGE, INSIDE WALLS, FREE WALLS, DOORS, WINDOWS, FIXTURES, DECKS, STAIRS, FLOOR BEAMS.
 - Each section starts with its name alone on a line (a note in brackets after it is fine). Leave
   one blank line between sections.
 
@@ -96,7 +96,7 @@ READING THE DRAWINGS
 ROUGH-DRAFTER HOUSE            (always the first line, exactly this)
 NAME      SMITH HOUSE
 TYPE      BUNGALOW             (BUNGALOW or 2 STOREY -- see below)
-GARAGE    NONE                 (NONE, ATTACHED, or ATTACHED ROOM OVER -- see the garage rule)
+GARAGE    NONE                 (NONE, ATTACHED, ATTACHED ROOM OVER, or BASEMENT -- see the garage rule)
 FRONT     S                    (the way the front door side faces ON THE MAIN FLOOR PLAN: front at
                                 the bottom = S, at the left = W, top = N, right = E)
 BEAMS     N-S                  (optional: the way the main floor beams run on the plan, N-S or E-W)
@@ -116,6 +116,8 @@ GARAGE RULE (2 STOREY with a room over the garage). There are two ways to write 
   If you have written a 2ND FL OUTLINE, the GARAGE line must say ATTACHED.
   A BUNGALOW's garage is always GARAGE ATTACHED.
 A detached garage is NOT written (note it at the bottom).
+GARAGE BASEMENT: the house stands up on a ground floor with its parking underneath (a beach or
+flood house on piers). See section 15A.
 
 ====================================================================
 3. OUTLINE: the main floor house walls (the most important part)
@@ -366,6 +368,28 @@ FLUSH (default, in the joists) or DROPPED (hung below them). POST AT d = a post 
 from the beam's start (one POST AT per post). Beams on the MAIN FL only.
 
 ====================================================================
+15A. A GROUND FLOOR UNDER THE HOUSE (only when the house stands up on a ground floor of parking)
+====================================================================
+The ground floor is the BASEMENT. Put BASEMENT in front of its lines, the way 2ND FL is put in
+front of 2nd floor lines: inside walls, free walls, doors, windows, fixtures. WALL n on a BASEMENT
+line is the ground floor wall under main floor wall n.
+HEIGHTS
+FOUNDATION WALLS   10'-0"        (ground floor slab to the main floor framing; check that the main
+                                  floor lands at its elevation figure)
+GROUND
+ALL WALLS  DOWN TO SLAB          (the ground is at the ground floor slab)
+
+BASEMENT GARAGE
+BG1  ON WALL 1  AT 0'-0"  WIDE 20'-0"  DEEP 24'-0"   (a parking bay: AT along wall 1 to its near
+                                                     side, WIDE along it, DEEP into the house)
+INSIDE WALLS
+BASEMENT  A1  WALL 3  AT 13'-0"  N 12'-0"  THEN E 17'-0"
+DOORS
+BASEMENT  OVERHEAD  192" X 96"  WALL 1  AT 10'-0"      (a garage door in a ground floor wall)
+BASEMENT  EXT  36" X 96"  WALL 3  AT 7'-0"
+Breakaway / slatted walls, piers and a ground floor stair or elevator: write as # notes.
+
+====================================================================
 15. DEFAULTS when the drawings don't say
 ====================================================================
 - Heights, roof pitch, overhangs, foundation: with no elevations, NOT written (RoughDrafter's
@@ -384,7 +408,8 @@ from the beam's start (one POST AT per post). Beams on the MAIN FL only.
 ====================================================================
 16. NOT BUILT YET (write as # notes at the very bottom, never as lines)
 ====================================================================
-Basement walls, rooms and windows; a detached garage; fire/party walls; angled (non-90) walls that
+Basement walls, rooms and windows of an ordinary basement; a walkout (ground sloping down one
+side); a detached garage; fire/party walls; angled (non-90) walls that
 cause trouble; curved walls; bay windows; dormers; room names and sizes; tray or vaulted ceilings;
 roof shapes the ROOF lines cannot say; a bilevel or split level's real levels; anything else you
 saw but cannot write.

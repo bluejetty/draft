@@ -152,3 +152,57 @@ test('the file button hands out the AI instructions file, the one in the repo', 
   expect(got).toBe(want);
   expect(got).toContain('HOW TO USE THIS FILE');
 });
+
+// FOUNDATION WALLS builds the walls that tall (jb, 11 Dec 2026: a text with
+// FOUNDATION WALLS 11'-8 1/2" still stood 8'-0" concrete, so the main floor
+// sat 2'-6" low). The house with no HEIGHTS keeps PROJECT's 8'-0" pour.
+test('FOUNDATION WALLS in the text sets the built foundation walls, no HEIGHTS keeps 8\'-0"', async ({ page }) => {
+  const fdnTops = async text => {
+    await open(page);
+    await page.locator('[data-drivethru-text-build]').click();
+    const win = page.locator('[data-text-build]');
+    await win.locator('[data-text-build-text]').fill(text);
+    await win.locator('[data-text-build-go]').click();
+    await expect(page.locator('#strip-message')).toContainText('built', { timeout: 10000 });
+    return page.evaluate(() => [...new Set(drawing.walls
+      .filter(w => Number(w.levelId) === 1).map(w => Math.round(w.topHeight * 1000) / 1000))]);
+  };
+  expect(await fdnTops(HOUSE)).toEqual([8]);
+  const tall = HOUSE.replace('\nDOORS', '\nHEIGHTS\nFOUNDATION WALLS   10\'-6"\n\nDOORS');
+  expect(await fdnTops(tall)).toEqual([10.5]);
+});
+
+// THE GROUND FLOOR UNDER A HOUSE ON PIERS (jb, 11 Dec 2026, a raised house
+// with its parking underneath): BASEMENT lines build on the FOUNDATION level
+// -- inside walls on BASEMENT (WALLS), doors in the foundation walls -- a
+// BASEMENT GARAGE bay is a GARAGE tag there, and GROUND DOWN TO SLAB puts
+// grade at the top of the slab, so the house stands up out of the ground.
+test('BASEMENT walls, doors, a garage bay and GROUND DOWN TO SLAB build on the foundation level', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-drivethru-text-build]').click();
+  const win = page.locator('[data-text-build]');
+  const text = HOUSE.replace('GARAGE   NONE', 'GARAGE   BASEMENT')
+    .replace('\nDOORS', `\nHEIGHTS\nFOUNDATION WALLS   10'-0"\n\nGROUND\nALL WALLS  DOWN TO SLAB\n\nBASEMENT GARAGE\nBG1  ON WALL 1  AT 0'-0"  WIDE 20'-0"  DEEP 24'-0"\n\nINSIDE WALLS\nBASEMENT A1  WALL 1  AT 20'-0"  N 24'-0"\n\nDOORS`)
+    .replace('EXT 36" X 80"   WALL 1  AT 20\'-0"', 'EXT 36" X 80"   WALL 1  AT 20\'-0"\nBASEMENT OVERHEAD 192" X 96"  WALL 1  AT 10\'-0"\nBASEMENT EXT 36" X 80"  WALL 1  AT 30\'-0"\nBASEMENT INT 32" X 80"  WALL A1  AT 12\'-0"');
+  await win.locator('[data-text-build-text]').fill(text);
+  await win.locator('[data-text-build-go]').click();
+  await expect(page.locator('#strip-message')).toContainText('built', { timeout: 10000 });
+  const d = await page.evaluate(() => {
+    const byId = new Map(drawing.walls.map(w => [String(w.id), w]));
+    const fdn = window.DraftCutView.sectionLevelStack(cutEnv()).foundation;
+    return {
+      inside: drawing.walls.filter(w => Number(w.levelId) === 1 && w.view === 'plan').map(w => Math.round(w.topHeight * 100) / 100),
+      doors: drawing.fenestrations.filter(f => Number(f.levelId) === 1)
+        .map(f => `${f.doorStyle}:${byId.get(String(f.wallId))?.view}`).sort(),
+      tags: drawing.roomTags.filter(t => Number(t.levelId) === 1).map(t => `${t.name} ${Math.round(t.areaSqFt)}`),
+      gradeAtSlab: Math.abs(fdn.grade - fdn.slabTop) < 1e-6,
+      mainOverGrade: Math.round(-fdn.grade * 100) / 100,
+    };
+  });
+  expect(d.inside, 'the BASEMENT inside wall, as tall as the pour').toEqual([10]);
+  expect(d.doors).toEqual(['overhead:foundation', 'single:foundation', 'single:plan']);
+  expect(d.tags).toEqual(['GARAGE 480']);
+  expect(d.gradeAtSlab, 'grade is the top of the slab').toBe(true);
+  // 10'-0" pour + 1 1/2" plate + the main floor's own depth, less the 4" slab.
+  expect(d.mainOverGrade).toBeGreaterThan(10.5);
+});

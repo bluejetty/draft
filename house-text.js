@@ -152,7 +152,13 @@ if (!window.DraftHouseText) {
   };
 
   // ── READING ────────────────────────────────────────────────────────────
-  const SECTIONS = ['OUTLINE', '2ND FL OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'GARAGE 2 OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'DECKS', 'STAIRS', 'FLOOR BEAMS'];
+  const SECTIONS = ['OUTLINE', '2ND FL OUTLINE', 'HEIGHTS', 'ROOF', 'GARAGE OUTLINE', 'GARAGE 2 OUTLINE', 'DOORS', 'WINDOWS', 'FIXTURES', 'DECKS', 'STAIRS', 'FLOOR BEAMS', 'GROUND', 'BASEMENT GARAGE'];
+  // THE FLOOR A LINE IS ON, said first: MAIN FL (the default), 2ND FL, or
+  // BASEMENT (jb, 11 Dec 2026: the ground floor garages of a house standing
+  // up on piers) -- the FOUNDATION level's own BASEMENT (WALLS) plan, whose
+  // outside walls are the foundation walls under the main floor's outline.
+  const FLOOR_WORD = /^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN|BASEMENT|BSMT)\s+/i;
+  const levelOfWord = w => (/^2/.test(w) ? UPPER_FL : /^B/i.test(w) ? FOUNDATION : MAIN_FL);
   // The HEIGHTS lines: what each word sets and how its number is read.
   const HEIGHT_KEYS = Object.freeze([
     { words: ['MAIN FL WALLS', 'MAIN WALLS', 'MAIN FL WALL', 'MAIN WALL'], key: 'mainWallFt', unit: 'ft' },
@@ -728,6 +734,7 @@ if (!window.DraftHouseText) {
         if (up === 'DECKS') house.decks = house.decks || [];
         if (up === 'STAIRS') house.stairs = house.stairs || [];
         if (up === 'FLOOR BEAMS') house.floorBeams = house.floorBeams || [];
+        if (up === 'BASEMENT GARAGE') house.basementGarages = house.basementGarages || [];
         if (up === '2ND FL OUTLINE') { house.upper = house.upper || { onWall: null, atFt: null, outFt: 0, legs: [], line: n }; }
         if (up === 'GARAGE OUTLINE') { house.garageOutline = house.garageOutline || { onWall: null, atFt: null, legs: [], line: n }; }
         if (up === 'GARAGE 2 OUTLINE') { house.garage2Outline = house.garage2Outline || { onWall: null, atFt: null, legs: [], line: n }; }
@@ -763,8 +770,11 @@ if (!window.DraftHouseText) {
         }
         const g = squash(value);
         if (g === 'NONE' || g === 'NO') { house.garage = 'none'; return; }
+        // GARAGE BASEMENT: no garage on the main floor; its bays are in the
+        // BASEMENT GARAGE section, under the house.
+        if (g === 'BASEMENT' || g === 'IN BASEMENT' || g === 'UNDER') { house.garage = 'none'; house.garageBasement = n; return; }
         const plan = Object.keys(GARAGES).find(k => GARAGES[k] === g);
-        if (!plan) { say('GARAGE is NONE, ATTACHED or ATTACHED ROOM OVER'); return; }
+        if (!plan) { say('GARAGE is NONE, ATTACHED, ATTACHED ROOM OVER or BASEMENT'); return; }
         house.garage = plan;
         house.garageLine = n;
         return;
@@ -950,8 +960,8 @@ if (!window.DraftHouseText) {
       if (INSIDE_SECTIONS.includes(section)) {
         let rest = line;
         let level = MAIN_FL;
-        const floor = rest.match(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/i);
-        if (floor) { level = /^2/.test(floor[1]) ? UPPER_FL : MAIN_FL; rest = rest.slice(floor[0].length); }
+        const floor = rest.match(FLOOR_WORD);
+        if (floor) { level = levelOfWord(floor[1]); rest = rest.slice(floor[0].length); }
         const nm = rest.match(/^([A-Z]\d+)\s+/i);
         if (!nm) { say('start with the wall\'s name, like A1 or B1'); return; }
         const name = nm[1].toUpperCase();
@@ -990,10 +1000,32 @@ if (!window.DraftHouseText) {
       if (section === 'FIXTURES') {
         let rest = line;
         let level = MAIN_FL;
-        const floor = rest.match(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/i);
-        if (floor) { level = /^2/.test(floor[1]) ? UPPER_FL : MAIN_FL; rest = rest.slice(floor[0].length); }
+        const floor = rest.match(FLOOR_WORD);
+        if (floor) { level = levelOfWord(floor[1]); rest = rest.slice(floor[0].length); }
         const f = parseFixture(rest, say);
         if (f) house.fixtures.push({ ...f, level, line: n });
+        return;
+      }
+      // WHERE THE GROUND MEETS THE HOUSE (jb, 11 Dec 2026). For now one
+      // answer for every wall: the ground is at the basement slab and the
+      // house stands up out of it, as a house on piers over its parking does.
+      if (section === 'GROUND') {
+        if (/^(ALL(\s+WALLS)?\s+)?(DOWN\s+TO|AT)\s+(THE\s+)?SLAB$/i.test(line)) { house.ground = { atSlab: true, line: n }; return; }
+        if (/^(ALL(\s+WALLS)?\s+)?NORMAL$/i.test(line)) { house.ground = { atSlab: false, line: n }; return; }
+        say('GROUND is ALL WALLS DOWN TO SLAB (the house stands up out of the ground) or ALL WALLS NORMAL -- a walkout on some walls only is not in the text yet');
+        return;
+      }
+      // A GARAGE BAY IN THE BASEMENT: a box on an outside wall, AT along
+      // that wall from its start corner to the bay's near side, WIDE along
+      // the wall, DEEP into the house.
+      if (section === 'BASEMENT GARAGE') {
+        const m = line.match(/^(BG\d+)\s+ON\s+WALL\s+(\d+)\s+AT\s+(.+?)\s+WIDE\s+(.+?)\s+DEEP\s+(.+)$/i);
+        if (!m) { say('a basement garage is BG1  ON WALL n AT d  WIDE w  DEEP e, like BG1 ON WALL 5 AT 0\'-0" WIDE 20\'-0" DEEP 24\'-0"'); return; }
+        const at = feetOf(m[3]), wide = feetOf(m[4]), deep = feetOf(m[5]);
+        if (at == null || at < 0) { say(`cannot read the distance "${m[3]}"`); return; }
+        if (!(wide > 0)) { say(`cannot read WIDE "${m[4]}"`); return; }
+        if (!(deep > 0)) { say(`cannot read DEEP "${m[5]}"`); return; }
+        house.basementGarages.push({ name: m[1].toUpperCase(), wall: Number(m[2]), atFt: at, wideFt: wide, deepFt: deep, line: n });
         return;
       }
       if (section === 'FLOOR BEAMS') {
@@ -1016,8 +1048,8 @@ if (!window.DraftHouseText) {
       if (section === 'DOORS' || section === 'WINDOWS') {
         let rest = line;
         let level = MAIN_FL;
-        const floor = rest.match(/^(2ND FL|2ND FLOOR|2ND|MAIN FL|MAIN FLOOR|MAIN)\s+/i);
-        if (floor) { level = /^2/.test(floor[1]) ? UPPER_FL : MAIN_FL; rest = rest.slice(floor[0].length); }
+        const floor = rest.match(FLOOR_WORD);
+        if (floor) { level = levelOfWord(floor[1]); rest = rest.slice(floor[0].length); }
         let kind = null;
         if (section === 'DOORS') {
           const k = rest.match(/^(EXT|INT|OVERHEAD)\s+/i);
@@ -1191,6 +1223,7 @@ if (!window.DraftHouseText) {
     (house.inside || []).forEach(w => {
       if (insideBy.get(`${w.level}:${w.name}`) !== w) return;
       const tw = thickOf(w.wallType);
+      if (w.from.gWall && w.level === FOUNDATION) { errors.push({ line: w.line, text: '', why: 'the BASEMENT has no garage walls G1, G2 ... -- start it on a house wall' }); return; }
       if (w.from.gWall) {
         if (!go) { errors.push({ line: w.line, text: '', why: `there is no garage for WALL G${w.from.gWall} -- add a GARAGE OUTLINE` }); return; }
         if (w.from.gWall > go.legs.length) { errors.push({ line: w.line, text: '', why: `there is no wall G${w.from.gWall} -- the garage has ${go.legs.length}` }); return; }
@@ -1221,7 +1254,8 @@ if (!window.DraftHouseText) {
     });
     // EVERY OPENING ON A WALL THAT IS THERE, AND INSIDE IT.
     const fits = (list, what) => (list || []).forEach(o => {
-      if (o.kind === 'overhead' && !o.gWall) { errors.push({ line: o.line, text: '', why: 'an OVERHEAD door goes on a garage wall, WALL G1, G2 ...' }); return; }
+      if (o.kind === 'overhead' && !o.gWall && o.level !== FOUNDATION) { errors.push({ line: o.line, text: '', why: 'an OVERHEAD door goes on a garage wall, WALL G1, G2 ... or on a BASEMENT wall' }); return; }
+      if (o.level === FOUNDATION && o.gWall) { errors.push({ line: o.line, text: '', why: 'the BASEMENT has no garage walls G1, G2 ... -- name a house wall or a BASEMENT inside wall' }); return; }
       if (o.gWall) {
         const og = garageOf(o);
         if (!og) { errors.push({ line: o.line, text: '', why: `there is no garage for WALL ${gName(o)} -- add a ${o.gNo === 2 ? 'GARAGE 2 OUTLINE' : 'GARAGE OUTLINE'}` }); return; }
@@ -1276,6 +1310,18 @@ if (!window.DraftHouseText) {
       }
       if (f.atFt > len + 1e-6) errors.push({ line: f.line, text: '', why: `its middle is past the end of wall ${name}, which is ${ftIn(len)} long (AT is to the middle of the piece)` });
     });
+    // EVERY BASEMENT GARAGE on a wall that is there, inside its length.
+    const bgBy = new Map();
+    (house.basementGarages || []).forEach(g => {
+      if (bgBy.has(g.name)) { errors.push({ line: g.line, text: '', why: `${g.name} is named twice -- on line ${bgBy.get(g.name).line} too` }); return; }
+      bgBy.set(g.name, g);
+      if (g.wall < 1 || g.wall > walls) { errors.push({ line: g.line, text: '', why: `there is no wall ${g.wall} -- the outline has ${walls}` }); return; }
+      const len = house.outline[g.wall - 1].ft;
+      if (g.atFt + g.wideFt > len + 1e-6) errors.push({ line: g.line, text: '', why: `it runs off wall ${g.wall}, which is ${ftIn(len)} long (AT is to the near side, then WIDE along the wall)` });
+    });
+    if (house.garageBasement && !(house.basementGarages || []).length) {
+      errors.push({ line: house.garageBasement, text: '', why: 'GARAGE BASEMENT needs its bays in a BASEMENT GARAGE section, like BG1 ON WALL 1 AT 0\'-0" WIDE 20\'-0" DEEP 24\'-0"' });
+    }
     // EVERY STAIR: a name of its own on its floor, its top inside the house.
     const stairBy = new Map();
     (house.stairs || []).forEach(st => {
@@ -1697,6 +1743,7 @@ if (!window.DraftHouseText) {
       out.push('', 'HEIGHTS');
       lines.forEach(([k, v]) => out.push(`${pad(k, 19)}${v}`));
     }
+    if (house.ground?.atSlab) out.push('', 'GROUND', 'ALL WALLS  DOWN TO SLAB');
     const r = house.roof || {};
     out.push('', 'ROOF');
     if (r.pitch != null) out.push(`${pad('PITCH', 15)}${Math.round(r.pitch * 100) / 100}/12`);
@@ -2240,6 +2287,7 @@ if (!window.DraftHouseText) {
     house.heights.slabIn = fdn.slabThicknessIn;
     if (fdn.footingWidthIn != null) house.heights.footingWidthIn = fdn.footingWidthIn;
     house.heights.footingDepthIn = fdn.footingDepthIn;
+    if (fdn.groundAtSlab === true) house.ground = { atSlab: true };
     // ── ROOF ────────────────────────────────────────────────────────────
     // READ OFF THE ROOFS THEMSELVES, NOT THE PROJECT PAGE (jb, 5 Dec 2026:
     // "the overhang says 0, but the roofs are actually 6inch"). A roof
@@ -2871,6 +2919,8 @@ if (!window.DraftHouseText) {
     put(FOUNDATION, 'slabThicknessIn', h.slabIn);
     put(FOUNDATION, 'footingWidthIn', h.footingWidthIn);
     put(FOUNDATION, 'footingDepthIn', h.footingDepthIn);
+    // GROUND DOWN TO SLAB: the house stands up out of the ground.
+    if (house.ground?.atSlab) put(FOUNDATION, 'groundAtSlab', true);
     const go = house.garage !== 'none' ? house.garageOutline : null;
     const gRow = {};
     if (go?.pitch != null) gRow.roofPitch = go.pitch;

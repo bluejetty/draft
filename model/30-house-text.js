@@ -180,8 +180,20 @@
   });
 
   // ── BUILD FROM TEXT ────────────────────────────────────────────────────
-  const MAIN_FL = 3, UPPER_FL = 5;
+  const MAIN_FL = 3, UPPER_FL = 5, BASEMENT = 1;
   const HTG = () => window.DraftGeometry2D;
+  // THE WALLS A FLOOR'S LINES HANG ON: its plan's own walls, and on the
+  // BASEMENT the foundation walls too -- they are its outside walls.
+  const onFloorPlan = (wall, levelId) => {
+    const v = wall.view || 'plan';
+    return v === 'plan' || (Number(levelId) === BASEMENT && v === 'foundation');
+  };
+  // THE FLOORS THE TEXT SPEAKS FOR: the main floor, the 2nd on a 2 STOREY,
+  // the BASEMENT when any of these lines is on it.
+  const textFloorsOf = (house, list) => [
+    ...(house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL]),
+    ...((list || []).some(o => o.level === BASEMENT) ? [BASEMENT] : []),
+  ];
   // THE WALL ON THIS FLOOR THAT HOLDS THIS POINT OF AN OUTLINE WALL, and how
   // far along it the point is.
   const hostAt = (levelId, leg, p, widthFt) => {
@@ -189,7 +201,7 @@
     const len = Math.hypot(dx, dz);
     let best = null;
     (drawing.walls || []).forEach(wall => {
-      if (Number(wall.levelId) !== levelId || (wall.view || 'plan') !== 'plan' || !wall.start || !wall.end) return;
+      if (Number(wall.levelId) !== levelId || !onFloorPlan(wall, levelId) || !wall.start || !wall.end) return;
       const wx = wall.end.x - wall.start.x, wz = wall.end.z - wall.start.z;
       const wl = Math.hypot(wx, wz);
       if (!(wl > 1e-6) || Math.abs(wx * dz - wz * dx) / (wl * len) > 1e-3) return;
@@ -206,9 +218,14 @@
   // ON THE 2ND FLOOR, ITS OWN OUTLINE'S WALLS when the text gives it one
   // (`legs.up`); everywhere else the main floor's.
   const legsOn = (legs, level) => (Number(level) === UPPER_FL && legs.up ? legs.up : legs);
+  const basementWallFt = () => {
+    const LA = window.DraftLevelAssembly;
+    const ft = LA.levelAssemblyFor(drawing.levelAssemblies, BASEMENT).wallHeightFt - LA.SILL_PLATE_IN / 12;
+    return Math.round(ft * 1e6) / 1e6;
+  };
   const placeInside = (house, legs, gLegs = null) => {
     if (!Array.isArray(house.inside)) return { placed: new Map(), missed: [] };
-    const levels = house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL];
+    const levels = textFloorsOf(house, house.inside);
     const outside = w => HT().legOfWall(legsOn(legs, w.levelId), w) != null || carriesLeg(legsOn(legs, w.levelId), w);
     // THE ROOM OVER THE GARAGE KEEPS ITS WALLS -- its end wall across the
     // garage too, which is on no garage wall: every wall on an outline of
@@ -221,14 +238,17 @@
     const WTk = window.DraftWallTypes;
     const extThickFt = (n, level) => {
       const g = typeof n === 'string' ? Number(n.slice(1)) : null;
-      const w = (drawing.walls || []).find(x => Number(x.levelId) === level && (x.view || 'plan') === 'plan'
+      const w = (drawing.walls || []).find(x => Number(x.levelId) === level && (x.view || 'plan') === (level === BASEMENT ? 'foundation' : 'plan')
         && (g == null ? HT().legOfWall(legsOn(legs, level), x) === n : !!gLegs && HT().legOfWall(gLegs, x) === g));
       return w && WTk?.wallThicknessFt ? WTk.wallThicknessFt(w) : 5.5 / 12;
     };
     const { placed, missed } = HT().insideLines(house, legs, extThickFt, gLegs, legs.up || null);
     placed.forEach(p => p.pts.slice(1).forEach((b, k) => {
       commitWall({ x: p.pts[k].x, y: 0, z: p.pts[k].z }, { x: b.x, y: 0, z: b.z },
-        { refLine: 'center', levelId: p.level, view: 'plan', wallType: p.wallType });
+        { refLine: 'center', levelId: p.level, view: 'plan', wallType: p.wallType,
+          // ON THE BASEMENT, as tall as the foundation's pour, not the flat
+          // 8'-0" a hand-drawn basement wall gets.
+          ...(p.level === BASEMENT ? { topHeight: basementWallFt() } : {}) });
     }));
     return { placed, missed: missed.map(r => r.line) };
   };
@@ -240,7 +260,9 @@
     // THE AUTOHOUSE'S OWN COME OFF the outside walls the text speaks for, so
     // the text's are the only ones there -- the garage's walls too, when the
     // text has a garage: its overhead doors are in the text's DOORS.
-    const onOutside = new Set((drawing.walls || []).filter(w => (Number(w.levelId) === MAIN_FL || Number(w.levelId) === UPPER_FL)
+    const basement = [...(house.doors || []), ...(house.windows || [])].some(o => o.level === BASEMENT);
+    const onOutside = new Set((drawing.walls || []).filter(w => (Number(w.levelId) === MAIN_FL || Number(w.levelId) === UPPER_FL
+      || (basement && Number(w.levelId) === BASEMENT && (w.view || 'plan') === 'foundation'))
       && (HT().legOfWall(legsOn(legs, w.levelId), w) != null || carriesLeg(legsOn(legs, w.levelId), w) || (gLegs && (w.body === 'garage' || HT().legOfWall(gLegs, w) != null))))
       .map(w => String(w.id)));
     drawing.fenestrations = (drawing.fenestrations || []).filter(f => (!gLegs && f.garage === true) || !onOutside.has(String(f.wallId)));
@@ -297,6 +319,37 @@
     (house.windows || []).forEach(o => put(o, 'window'));
     return missed;
   };
+  // THE BASEMENT GARAGE BAYS (jb, 11 Dec 2026: the ground floor parking of a
+  // house up on piers): each a GARAGE room tag on the BASEMENT (WALLS) plan,
+  // its box off the outside wall's face, AT along the wall, WIDE along it
+  // and DEEP into the house. The doors are the text's own OVERHEAD lines.
+  const placeBasementGarages = (house, legs) => {
+    (house.basementGarages || []).forEach(g => {
+      const leg = legs[g.wall - 1];
+      if (!leg) return;
+      const ring = legs.map(l => l.from);
+      const len = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
+      const u = { x: (leg.to.x - leg.from.x) / len, z: (leg.to.z - leg.from.z) / len };
+      let n = { x: -u.z, z: u.x };
+      const mid = { x: leg.from.x + u.x * (g.atFt + g.wideFt / 2), z: leg.from.z + u.z * (g.atFt + g.wideFt / 2) };
+      if (!ringHas(ring, { x: mid.x + n.x * 0.75, z: mid.z + n.z * 0.75 })) n = { x: -n.x, z: -n.z };
+      const a = { x: leg.from.x + u.x * g.atFt, z: leg.from.z + u.z * g.atFt };
+      const b = { x: a.x + u.x * g.wideFt, z: a.z + u.z * g.wideFt };
+      const r = v => Math.round(v * 1e6) / 1e6;
+      const box = [a, b, { x: b.x + n.x * g.deepFt, z: b.z + n.z * g.deepFt }, { x: a.x + n.x * g.deepFt, z: a.z + n.z * g.deepFt }]
+        .map(p => ({ x: r(p.x), z: r(p.z) }));
+      drawing.roomTags = drawing.roomTags || [];
+      const ids = drawing.roomTags.map(t => Number(t.id)).filter(Number.isInteger);
+      const id = Math.max(0, ...ids, (Number(drawing.nextRoomTagId) || 1) - 1) + 1;
+      drawing.nextRoomTagId = id + 1;
+      drawing.roomTags.push({
+        id, levelId: BASEMENT, view: 'plan', name: 'GARAGE',
+        at: { x: r((box[0].x + box[2].x) / 2), z: r((box[0].z + box[2].z) / 2) },
+        areaSqFt: g.wideFt * g.deepFt, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,
+        points: box, basementGarage: g.name,
+      });
+    });
+  };
   // THE TEXT'S FIXTURES, in place of any the build put in: each on the wall
   // that holds its middle, on the face toward the room -- an outside or
   // garage wall's inside, an inside wall's FACING side -- as the FIXTURE
@@ -304,7 +357,7 @@
   // pony wall unless the text says otherwise.
   const placeFixtures = (house, legs, inside = new Map(), gLegs = null) => {
     if (!Array.isArray(house.fixtures)) return [];
-    const levels = house.type === 'twoStorey' ? [MAIN_FL, UPPER_FL] : [MAIN_FL];
+    const levels = textFloorsOf(house, house.fixtures);
     drawing.fixtures = (drawing.fixtures || []).filter(f => !levels.includes(Number(f.levelId)));
     const missed = [];
     house.fixtures.forEach(o => {
@@ -1021,6 +1074,7 @@
     const inside = placeInside(house, legs, gLegs);
     const missed = placeOpenings(house, legs, inside.placed, gLegs, hLegs);
     const fixMiss = placeFixtures(house, legs, inside.placed, gLegs);
+    placeBasementGarages(house, legs);
     const deckMiss = placeDecks(parsed);
     const stairMiss = placeStairs(house, legs);
     placeBeams(house, legs);

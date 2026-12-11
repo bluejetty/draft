@@ -385,6 +385,52 @@ beams ABOVE, with their posts.
 Not written yet: beams under the main floor, beams that do not run square
 to the plan, and beam sizes.
 
+## The BASEMENT as a ground floor
+
+A house standing up on its ground floor, with parking underneath (jb, 11
+Dec 2026). `BASEMENT` in front of a line puts it on the FOUNDATION level's
+BASEMENT (WALLS) plan, the way `2ND FL` puts a line on the 2nd floor. It
+works on INSIDE WALLS, FREE WALLS, DOORS, WINDOWS and FIXTURES. On the
+basement, `WALL n` is the foundation wall under main floor wall `n`, and an
+inside wall's `AT` and first leg are measured from that concrete's inside
+face.
+
+```
+GARAGE    BASEMENT
+
+HEIGHTS
+FOUNDATION WALLS   10'-0"
+
+GROUND
+ALL WALLS  DOWN TO SLAB
+
+BASEMENT GARAGE
+BG1  ON WALL 1  AT 0'-0"  WIDE 20'-0"  DEEP 24'-0"
+
+INSIDE WALLS
+BASEMENT A1  WALL 1  AT 20'-0"  N 24'-0"
+
+DOORS
+BASEMENT OVERHEAD  192" X 96"  WALL 1  AT 10'-0"
+BASEMENT INT  32" X 80"  WALL A1  AT 12'-0"
+```
+
+| Line | What it does |
+|---|---|
+| `GARAGE BASEMENT` | no garage on the main floor; the bays are in BASEMENT GARAGE |
+| `GROUND` / `ALL WALLS DOWN TO SLAB` | grade is the top of the basement slab, so the elevations and sections show the house standing up out of the ground (`ALL WALLS NORMAL` is the usual grade) |
+| `BASEMENT GARAGE` / `BGn ON WALL n AT d WIDE w DEEP e` | a bay: a box off that wall's face, `AT` along the wall to its near side, `WIDE` along it, `DEEP` into the house. It is a GARAGE room tag with its area |
+| `BASEMENT OVERHEAD ...` | a garage door in a foundation wall (on the main floor an OVERHEAD door still goes only on a garage wall) |
+
+`FOUNDATION WALLS` is the height of the concrete: the built foundation walls
+take it, and so do the BASEMENT inside walls. Basement doors stand on the
+slab and are drawn on the elevations, garage doors with their panels.
+
+Not written yet: a walkout on some walls only (the ground sloping down one
+side), breakaway or slatted walls as their own type, piers instead of
+concrete walls, and HOUSE TO TEXT writing the BASEMENT lines back (it writes
+GROUND).
+
 ## Mistakes
 
 The whole text is checked before anything is built. If there is any mistake,
@@ -398,6 +444,7 @@ number. The walls a mistake names light red on the plan.
 3. DECKS outside, with railings and stairs (built).
 4. A 2nd floor with its own outline (cantilevers, over the garage) (built).
 5. STAIRS (built), FLOOR BEAMS (built), then room tags.
+6. The BASEMENT as a ground floor: walls, doors, garage bays, GROUND DOWN TO SLAB (built). Next: a walkout on some walls.
 6. Later: the bilevels, with a TYPE-specific layout (entry, landing).
 
 HOUSE TO TEXT lists at the foot of its text what it could not write yet.
