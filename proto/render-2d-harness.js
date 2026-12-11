@@ -3383,6 +3383,21 @@ suite('drawFloor2D', 'a committed slab fills, strokes and grows corner handles',
   expect('one handle per corner', count(ctx, 'fillRect'), 4);
 });
 
+suite('drawFloor2D', 'a deck takes no wash: a light diagonal hatch, or nothing (jb, 11 Dec 2026)', R => {
+  const house = recordingCtx();
+  R.drawFloor2D(house, toS, { points: RECT }, {}, floorEnv({ isDeck: () => false }));
+  expect('the house floor keeps its wash', sets(house, 'fillStyle').includes(floorColors.fill), true);
+  const deck = recordingCtx();
+  R.drawFloor2D(deck, toS, { points: RECT }, {}, floorEnv({ isDeck: () => true }));
+  expect('a deck has no wash', count(deck, 'fill'), 0);
+  expect('it is clipped to the deck and hatched', count(deck, 'clip') >= 1 && count(deck, 'lineTo') > 20, true);
+  expect('faintly', sets(deck, 'globalAlpha').some(a => a < 0.5), true);
+  const bare = recordingCtx();
+  R.drawFloor2D(bare, toS, { points: RECT }, {}, floorEnv({ isDeck: () => true, deckLook: 'none' }));
+  expect('NONE: no wash and no hatch', count(bare, 'fill') + count(bare, 'clip'), 0);
+  expect('still outlined', count(bare, 'stroke'), 1);
+});
+
 suite('drawFloor2D', 'a preview is dashed and grows no handles', R => {
   const ctx = recordingCtx();
   R.drawFloor2D(ctx, toS, { points: RECT }, { preview: true }, floorEnv());

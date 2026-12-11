@@ -1828,6 +1828,12 @@
         strokePreview: skin['draw-floor-edge'],
         selected: skin['accent'],
       },
+      // A DECK reads apart from the house floor (jb, 11 Dec 2026): a faint
+      // diagonal hatch, no wash. The LAYOUT sheets ask the same rule.
+      isDeck: floor => {
+        const G = window.DraftGeometry2D;
+        return !!(G && G.isDeckFloor && G.isDeckFloor(floor, drawing?.walls || []));
+      },
     };
   };
 
