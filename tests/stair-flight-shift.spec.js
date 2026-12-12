@@ -87,7 +87,11 @@ const parts = (page, id = STAIR_ID) => page.evaluate(sid => {
       && ring.every((q, i) => Math.hypot(q.x - well.points[i].x, q.z - well.points[i].z) < 1e-6),
   };
 }, id);
-const shiftNames = async page => [...new Set(await page.locator('[data-prop-row^="shift "] .props-title').allTextContents())];
+// The boxes stand in the FLIGHTS grid on an L or U (jb, 12 Dec 2026), each
+// cell keeping its full name as data-prop-name; a straight flight's row
+// keeps its title.
+const shiftNames = page => page.locator('[data-prop-row^="shift "]').evaluateAll(rows => [...new Set(rows.map(r =>
+  r.dataset.propName || r.querySelector('.props-title')?.textContent || ''))]);
 const shiftBox = (page, leg) => page.locator(`[data-prop-row="shift ${leg}"] input[data-stair-shift]`).first();
 async function typeShift(page, leg, inches) {
   const box = shiftBox(page, leg);

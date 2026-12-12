@@ -250,7 +250,7 @@ test('OBJ/PROP: TOP / MIDDLE / BOTTOM FLIGHT WIDTH read the plan figures and cha
     selection = [{ type: 'stair', item: drawing.stairs.find(s => Number(s.id) === id) }];
     showSelectionProps();
   }, UP_ID);
-  const names = await page.locator('[data-prop-row^="flight width "] .props-title').allTextContents();
+  const names = await page.locator('[data-prop-row^="flight width "]').evaluateAll(rows => rows.map(r => r.dataset.propName));
   expect([...new Set(names)]).toEqual(['TOP FLIGHT WIDTH', 'MIDDLE FLIGHT WIDTH', 'BOTTOM FLIGHT WIDTH']);
   const boxFor = leg => page.locator(`[data-prop-row="flight width ${leg + 1}"] input[data-stair-flight-width]`).first();
   const marks = JSON.parse(await page.locator('#plan').getAttribute('data-stair-width-marks') || '[]');

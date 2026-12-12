@@ -3390,6 +3390,390 @@
   // of the one in front of him. (Width and rail are still the tool's defaults,
   // untouched here.)
   const STAIR_TURNS = [['right', 'TURN RIGHT'], ['left', 'TURN LEFT']];
+  // ── THE LITTLE STAIR, AND WHAT EACH BOX CHANGES (jb, 12 Dec 2026) ──────
+  //
+  // "a little drawing of the stair and show something lit up (maybe a
+  // dimension line across the spot where the number will change ...) when
+  // the user enters into a text box to change a width or length". The
+  // stair is drawn from stairPlanParts -- the plan's own pieces -- the way
+  // round it lies on the plan (north up, so the boxes' N-S / E-W read true).
+  // Every dimension is drawn hidden; the box the cursor is in (or over)
+  // lights its one, gold, with the box's own number on it.
+  const STAIR_DIM_GOLD = '#f2b705';
+  const stairDisplayNode = (stair, layout) => {
+    const SG = window.DraftStairGeometry;
+    const NS = 'http://www.w3.org/2000/svg';
+    let parts = null;
+    try { parts = SG.stairPlanParts(stair, layout); } catch (_) { parts = null; }
+    if (!parts || !Array.isArray(parts.runs) || !parts.runs.length) return null;
+    const runs = parts.runs;
+    const legs = parts.shape === 'U' ? [runs[0], parts.middle, runs[1]] : runs.slice();
+    const flights = [...runs, ...(parts.middle ? [parts.middle] : [])];
+    const runCorners = r => {
+      const n = { x: -r.dir.z, z: r.dir.x }, hw = r.widthFt / 2;
+      const e = { x: r.start.x + r.dir.x * r.lenFt, z: r.start.z + r.dir.z * r.lenFt };
+      return [
+        { x: r.start.x + n.x * hw, z: r.start.z + n.z * hw }, { x: e.x + n.x * hw, z: e.z + n.z * hw },
+        { x: e.x - n.x * hw, z: e.z - n.z * hw }, { x: r.start.x - n.x * hw, z: r.start.z - n.z * hw },
+      ];
+    };
+    const landings = (parts.landings || []).filter(l => Array.isArray(l.poly) && l.poly.length >= 3);
+    const all = [...flights.flatMap(runCorners), ...landings.flatMap(l => l.poly)];
+    // The stair's own frame: u down the top flight, v across it.
+    const top = runs[0];
+    const du = { x: top.dir.x, z: top.dir.z }, dv = { x: -du.z, z: du.x };
+    const U = q => q.x * du.x + q.z * du.z, V = q => q.x * dv.x + q.z * dv.z;
+    const W = (u, v) => ({ x: du.x * u + dv.x * v, z: du.z * u + dv.z * v });
+    const range = (pts, f) => { const vals = pts.map(f); return [Math.min(...vals), Math.max(...vals)]; };
+    const [uMin, uMax] = range(all, U), [vMin, vMax] = range(all, V);
+    const M = 1.4; // feet out from the stair for an outside dimension
+
+    // Plan space to the picture: x east, z south (down), fitted with room
+    // for the outside dimensions and their figures.
+    const [xMin, xMax] = range(all, q => q.x), [zMin, zMax] = range(all, q => q.z);
+    const PAD = M + 1.1;
+    const BW = 280, BH = 160;
+    const scale = Math.min(BW / (xMax - xMin + PAD * 2), BH / (zMax - zMin + PAD * 2));
+    const ox = (BW - (xMax - xMin) * scale) / 2, oz = (BH - (zMax - zMin) * scale) / 2;
+    const P = q => [ox + (q.x - xMin) * scale, oz + (q.z - zMin) * scale];
+    const el = (tag, attrs, parent) => {
+      const e = document.createElementNS(NS, tag);
+      Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, String(v)));
+      if (parent) parent.append(e);
+      return e;
+    };
+    const svg = el('svg', { viewBox: `0 0 ${BW} ${BH}`, width: '100%', role: 'img',
+      'aria-label': 'The stair, as drawn on the plan' });
+    svg.style.cssText = `display:block;max-width:${BW}px;margin:0 auto`;
+    svg.dataset.stairDisplay = '';
+    svg.dataset.lit = '';
+    const defs = el('defs', {}, svg);
+    const glow = el('filter', { id: 'stair-dim-glow', x: '-50%', y: '-50%', width: '200%', height: '200%' }, defs);
+    el('feGaussianBlur', { stdDeviation: 1.6, result: 'b' }, glow);
+    const merge = el('feMerge', {}, glow);
+    el('feMergeNode', { in: 'b' }, merge);
+    el('feMergeNode', { in: 'SourceGraphic' }, merge);
+    const ink = '#dfe6f0';
+    const poly = (pts, attrs, parent) => el('polygon', { points: pts.map(q => P(q).join(',')).join(' '), ...attrs }, parent);
+    const line = (a, b, attrs, parent) => {
+      const [x1, y1] = P(a), [x2, y2] = P(b);
+      return el('line', { x1, y1, x2, y2, ...attrs }, parent);
+    };
+    // THE STAIR ITSELF, every piece tagged so a lit box can fill it.
+    const pieceOf = new Map();
+    const drawRun = (r, key) => {
+      const g = el('g', { 'data-piece': key }, svg);
+      poly(runCorners(r), { fill: 'none', stroke: ink, 'stroke-width': 1.3 }, g);
+      const n = { x: -r.dir.z, z: r.dir.x }, hw = r.widthFt / 2;
+      const t = Math.max(1, Number(r.treads) || 1);
+      for (let i = 1; i < t; i++) {
+        const c = { x: r.start.x + r.dir.x * r.lenFt * i / t, z: r.start.z + r.dir.z * r.lenFt * i / t };
+        line({ x: c.x + n.x * hw, z: c.z + n.z * hw }, { x: c.x - n.x * hw, z: c.z - n.z * hw },
+          { stroke: ink, 'stroke-width': 0.8 }, g);
+      }
+      pieceOf.set(key, g);
+    };
+    landings.forEach((l, i) => {
+      const g = el('g', { 'data-piece': `ldg-${i}` }, svg);
+      poly(l.poly, { fill: 'rgba(255,255,255,0.05)', stroke: ink, 'stroke-width': 1.3 }, g);
+      pieceOf.set(`ldg-${i}`, g);
+    });
+    legs.forEach((r, i) => { if (r) drawRun(r, `leg-${i}`); });
+    {
+      const [x, y] = P({ x: top.start.x + du.x * 0.9, z: top.start.z + du.z * 0.9 });
+      const t = el('text', { x, y: y + 3, fill: ink, 'font-size': 8, 'text-anchor': 'middle' }, svg);
+      t.textContent = 'DN';
+    }
+    {
+      const g = el('g', { transform: `translate(${BW - 12},14)` }, svg);
+      el('path', { d: 'M0 -8 l4 10 h-8z', fill: '#9aa3b2' }, g);
+      const t = el('text', { x: 0, y: 12, fill: '#9aa3b2', 'font-size': 7, 'text-anchor': 'middle' }, g);
+      t.textContent = 'N';
+    }
+
+    // THE DIMENSIONS, all hidden until lit.
+    const lit = el('g', { 'data-stair-dims': '', filter: 'url(#stair-dim-glow)' }, svg);
+    const figure = (x, y, text) => {
+      const t = el('text', { x, y: y + 3.5, fill: STAIR_DIM_GOLD, 'font-size': 10, 'font-weight': 700,
+        'text-anchor': 'middle', 'data-dim-figure': '' }, lit);
+      t.textContent = text;
+      // The dark back sits behind the words, sized once they are drawn.
+      const back = el('rect', { fill: '#14181f', rx: 2 });
+      lit.insertBefore(back, t);
+      try {
+        const b = t.getBBox();
+        if (b.width) { back.setAttribute('x', b.x - 3); back.setAttribute('y', b.y - 1); back.setAttribute('width', b.width + 6); back.setAttribute('height', b.height + 2); }
+      } catch (_) { /* not laid out yet: the words still read */ }
+    };
+    const gold = { stroke: STAIR_DIM_GOLD, 'stroke-width': 2, 'stroke-linecap': 'round' };
+    const dim = (a, b, text) => {
+      if (Math.hypot(b.x - a.x, b.z - a.z) < 1e-4) return;
+      line(a, b, gold, lit);
+      const [x1, y1] = P(a), [x2, y2] = P(b);
+      const L = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const nx = -(y2 - y1) / L * 5, ny = (x2 - x1) / L * 5;
+      const sx = (x2 - x1) / L * 3.5, sy = (y2 - y1) / L * 3.5;
+      [[x1, y1], [x2, y2]].forEach(([x, y]) => {
+        el('line', { x1: x - nx, y1: y - ny, x2: x + nx, y2: y + ny, ...gold }, lit);
+        el('line', { x1: x - sx - nx * 0.6, y1: y - sy - ny * 0.6, x2: x + sx + nx * 0.6, y2: y + sy + ny * 0.6, ...gold }, lit);
+      });
+      // The figure beside the line, on the side away from the stair's middle.
+      const [cx, cy] = P(W((uMin + uMax) / 2, (vMin + vMax) / 2));
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      const away = (mx - cx) * nx + (my - cy) * ny >= 0 ? 1 : -1;
+      const horiz = Math.abs(x2 - x1) >= Math.abs(y2 - y1);
+      figure(mx + (horiz ? 0 : away * Math.sign(nx || 1) * 18), my + (horiz ? away * Math.sign(ny || 1) * 9 : 0), text);
+    };
+    const arrow = (r, text) => {
+      const n = { x: -r.dir.z, z: r.dir.x }, hw = r.widthFt / 2 + 0.8;
+      const c = { x: r.start.x + r.dir.x * r.lenFt * 0.55, z: r.start.z + r.dir.z * r.lenFt * 0.55 };
+      const a = { x: c.x - n.x * hw, z: c.z - n.z * hw }, b = { x: c.x + n.x * hw, z: c.z + n.z * hw };
+      line(a, b, gold, lit);
+      const [x1, y1] = P(a), [x2, y2] = P(b);
+      const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+      [[x1, y1, 1], [x2, y2, -1]].forEach(([x, y, k]) => el('path', {
+        d: `M${x} ${y} L${x + k * ux * 7 - uy * 4} ${y + k * uy * 7 + ux * 4} L${x + k * ux * 7 + uy * 4} ${y + k * uy * 7 - ux * 4}Z`,
+        fill: STAIR_DIM_GOLD }, lit));
+      figure((x1 + x2) / 2, (y1 + y2) / 2 - 10, text);
+    };
+    const fillPiece = key => {
+      const g = pieceOf.get(key);
+      if (!g) return;
+      g.querySelectorAll('polygon').forEach(p => p.setAttribute('fill', 'rgba(242,183,5,0.22)'));
+      g.querySelectorAll('line').forEach(l => l.setAttribute('stroke', STAIR_DIM_GOLD));
+    };
+    const across = r => {
+      const n = { x: -r.dir.z, z: r.dir.x }, hw = r.widthFt / 2;
+      const c = { x: r.start.x + r.dir.x * r.lenFt * 0.5, z: r.start.z + r.dir.z * r.lenFt * 0.5 };
+      return [{ x: c.x + n.x * hw, z: c.z + n.z * hw }, { x: c.x - n.x * hw, z: c.z - n.z * hw }];
+    };
+    // The part of a landing past a flight's sides, measured one way (u or v).
+    const pastFlight = (l, r, f) => {
+      const [a, b] = range(l.poly, f);
+      const [c, d] = range(runCorners(r), f);
+      if (b - d > 1e-4) return [d, b];
+      if (c - a > 1e-4) return [a, c];
+      return [d, d];
+    };
+    const atLanding = (l, f) => { const [a, b] = range(l.poly, f); return (a + b) / 2; };
+    const say = v => `${v}"`;
+    // What each key draws; `text` is the box's own number.
+    const draw = (key, text) => {
+      const k = String(key);
+      if (k === 'w-all') legs.forEach(r => { if (r) dim(...across(r), say(Math.round(r.widthFt * 12 * 8) / 8)); });
+      else if (/^w-\d$/.test(k)) { const r = legs[Number(k.slice(2))]; if (r) dim(...across(r), say(text)); }
+      else if (/^sh-\d$/.test(k)) { const r = legs[Number(k.slice(3))]; if (r) arrow(r, say(text)); }
+      else if (k === 'risers') {
+        legs.forEach((r, i) => { if (r) fillPiece(`leg-${i}`); });
+        const [x, y] = P(W(uMin, vMax)); figure(Math.min(BW - 50, x + 40), Math.max(12, y - 8), text);
+      } else if (k === 'split') {
+        fillPiece('leg-0'); fillPiece(`leg-${legs.length - 1}`);
+        const [x, y] = P(W(uMin, (vMin + vMax) / 2)); figure(x, Math.max(12, y - 12), text);
+      } else if (k === 'between') {
+        fillPiece('leg-1');
+        const r = legs[1];
+        if (r) { const [x, y] = P(r.start); figure(x, y - 12, text); }
+      } else if (/^ldg-\d$/.test(k)) fillPiece(k);
+      else if (k === 'land-u' && landings.length) {
+        const [a, b] = range(landings.flatMap(l => l.poly), U);
+        dim(W(a, vMax + M), W(b, vMax + M), say(text));
+      } else if (k === 'land-v' && landings.length) {
+        const [a, b] = range(landings.flatMap(l => l.poly), V);
+        dim(W(uMax + M, a), W(uMax + M, b), say(text));
+      } else if (k === 'lx-u' && landings[0] && runs[1]) {
+        const [a, b] = pastFlight(landings[0], runs[1], U);
+        fillPiece('ldg-0');
+        const v = atLanding(landings[0], V);
+        dim(W(a, v), W(b, v), say(text));
+      } else if (k === 'lx-v' && landings[0]) {
+        const [a, b] = pastFlight(landings[0], runs[0], V);
+        fillPiece('ldg-0');
+        const u = atLanding(landings[0], U);
+        dim(W(u, a), W(u, b), say(text));
+      } else if (k === 'upx' && landings[0]) {
+        const [a, b] = pastFlight(landings[0], runs[0], V);
+        fillPiece('ldg-0');
+        const u = atLanding(landings[0], U);
+        dim(W(u, a), W(u, b), say(text));
+      } else if (k === 'ov-u') dim(W(uMin, vMin - M), W(uMax, vMin - M), say(text));
+      else if (k === 'ov-v') dim(W(uMax + M, vMin), W(uMax + M, vMax), say(text));
+    };
+    const reset = () => {
+      lit.replaceChildren();
+      pieceOf.forEach(g => {
+        g.querySelectorAll('polygon').forEach(p => p.setAttribute('fill', g.dataset.piece.startsWith('ldg') ? 'rgba(255,255,255,0.05)' : 'none'));
+        g.querySelectorAll('line').forEach(l => l.setAttribute('stroke', ink));
+      });
+    };
+    const wrap = document.createElement('div');
+    wrap.dataset.stairDisplayWrap = '';
+    wrap.className = 'stair-display';
+    const hint = document.createElement('div');
+    hint.className = 'stair-display-hint';
+    hint.dataset.stairDisplayHint = '';
+    const IDLE = 'POINT AT A BOX — ITS DIMENSION LIGHTS UP HERE';
+    hint.textContent = IDLE;
+    wrap.append(svg, hint);
+    return {
+      node: wrap,
+      // Light `key` with `text`, named `name` under the picture; no key = idle.
+      light: (key, text, name) => {
+        reset();
+        svg.dataset.lit = key || '';
+        if (!key) { hint.textContent = IDLE; hint.removeAttribute('data-lit'); return; }
+        draw(key, text);
+        hint.textContent = name || '';
+        hint.dataset.lit = '';
+      },
+    };
+  };
+
+  // ── THE STAIR PANEL, SORTED (jb, 12 Dec 2026) ─────────────────────────
+  //
+  // "arrange the OBJ prop so it makes more sense easier to understand what
+  // changes what". The rows are built as they always were (their own
+  // handlers, their own data-prop-row names); here they are put into
+  // sections -- the shape, its FLIGHTS, its LANDINGS, OVERALL, and how it
+  // LOOKS -- under the little stair, and each one that changes a size is
+  // told which dimension to light there. An L or U's flights stand in a
+  // grid, one line per flight, its WIDTH and SHIFT side by side.
+  const arrangeStairPanel = (box, stair, layout, split) => {
+    const shape = split ? split.shape : 'straight';
+    const kids = [...box.children];
+    const byKey = new Map();
+    kids.forEach(k => { if (k.dataset && k.dataset.propRow) byKey.set(k.dataset.propRow, k); });
+    const used = new Set();
+    const take = key => { const k = byKey.get(key); if (k && !used.has(k)) { used.add(k); return k; } return null; };
+    const nameOf = row => (row && row.querySelector(':scope > .props-title')?.textContent) || '';
+    const section = (title, rows) => {
+      const live = rows.filter(Boolean);
+      if (!live.length) return null;
+      const sec = document.createElement('div');
+      sec.className = 'stair-section';
+      sec.dataset.stairSection = title;
+      const head = document.createElement('div');
+      head.className = 'stair-section-head';
+      head.textContent = title;
+      sec.append(head, ...live);
+      return sec;
+    };
+    // Which dimension a row lights, and the number it shows.
+    const tag = (row, key, name) => {
+      if (!row) return row;
+      row.dataset.stairDim = key;
+      row.dataset.stairDimName = name || nameOf(row);
+      return row;
+    };
+    const legNames = shape === 'U' ? ['TOP', 'MIDDLE', 'BOTTOM'] : ['TOP', 'BOTTOM'];
+
+    const topRows = ['shape', 'lock', 'stack', 'turn'].map(take);
+    tag(byKey.get('risers'), 'risers');
+    tag(byKey.get('flights'), 'split', 'FLIGHTS (RISERS) — how many in the top and bottom flights');
+    tag(byKey.get('steps between'), 'between');
+
+    let flightRows;
+    if (!split) {
+      flightRows = [take('risers'), tag(take('width'), 'w-all', 'WIDTH (IN)'),
+        tag(take('shift 1'), 'sh-0'), take('match stack')];
+    } else {
+      // THE GRID: ALL, then one line per flight.
+      const grid = document.createElement('div');
+      grid.className = 'stair-flight-grid';
+      grid.dataset.stairFlightGrid = '';
+      const head = (text, cls) => { const d = document.createElement('div'); d.className = cls || 'props-title'; d.textContent = text; return d; };
+      grid.append(head(''), head('WIDTH (IN)'), head('SHIFT (IN)'));
+      // A row's box moved into a grid cell: the row element itself is the
+      // cell (its data-prop-row and handlers kept), its name now the line's.
+      const cell = (row, key, name) => {
+        if (!row) return document.createElement('div');
+        const title = row.querySelector(':scope > .props-title');
+        const full = title ? title.textContent : name;
+        if (title) title.remove();
+        row.classList.add('stair-grid-cell');
+        row.dataset.propName = full;
+        tag(row, key, name || full);
+        return row;
+      };
+      const widthAll = take('width');
+      grid.append(head('ALL', 'stair-grid-name'), cell(widthAll, 'w-all', 'WIDTH — every flight'), document.createElement('div'));
+      const legCount = shape === 'U' ? 3 : 2;
+      for (let leg = 0; leg < legCount; leg++) {
+        const w = take(`flight width ${leg + 1}`);
+        const s = take(`shift ${leg + 1}`);
+        if (!w && !s) continue;
+        const label = legNames[shape === 'U' ? leg : leg];
+        const line = head(label, 'stair-grid-name');
+        line.dataset.stairGridLeg = String(leg + 1);
+        grid.append(line, cell(w, `w-${leg}`, `${label} FLIGHT WIDTH`), cell(s, `sh-${leg}`, `SHIFT ${label} FLIGHT — + / − slides it sideways`));
+      }
+      flightRows = [take('risers'), take('flights'), take('steps between'), grid];
+    }
+
+    const landingRows = [];
+    if (split) {
+      if (shape === 'L') {
+        landingRows.push(tag(take('landing'), 'ldg-0'),
+          tag(take('landing u'), 'lx-u'), tag(take('landing v'), 'lx-v'));
+      } else {
+        landingRows.push(tag(take('upper landing'), 'ldg-0'), tag(take('lower landing'), 'ldg-1'),
+          tag(take('landing length'), 'land-u'), tag(take('landing width'), 'land-v'),
+          tag(take('upper landing extra'), 'upx'));
+      }
+    }
+    const overallRows = [tag(take('overall length'), 'ov-u'), tag(take('overall width'), 'ov-v')];
+    const lookRows = ['rail', 'riser boards', 'soffit', 'backing'].map(take);
+    const rest = kids.filter(k => !used.has(k));
+
+    const display = stairDisplayNode(stair, layout);
+    const out = document.createElement('div');
+    out.className = 'stair-props';
+    if (display) out.append(display.node);
+    out.append(...topRows.filter(Boolean));
+    [section(split ? 'FLIGHTS' : 'FLIGHT', flightRows),
+      section(shape === 'L' ? 'LANDING' : 'LANDINGS', landingRows),
+      section('OVERALL', overallRows),
+      section('LOOK', lookRows)].forEach(sec => { if (sec) out.append(sec); });
+    out.append(...rest);
+    if (!display) return out;
+
+    // LIGHT THE ONE THE CURSOR IS IN, or over. A box being typed in keeps
+    // its light while the pointer wanders; its figure follows the typing.
+    const textOf = el => {
+      const input = el.querySelector('input[type="number"]');
+      if (input) return input.value;
+      const said = el.querySelector('[data-stair-step-said], [data-stair-risers-said]');
+      return said ? said.textContent : '';
+    };
+    let focused = null;
+    const show = el => {
+      if (!el) { display.light(null); return; }
+      display.light(el.dataset.stairDim, textOf(el), el.dataset.stairDimName);
+    };
+    out.addEventListener('focusin', ev => {
+      const el = ev.target.closest && ev.target.closest('[data-stair-dim]');
+      focused = el && out.contains(el) ? el : null;
+      show(focused);
+    });
+    out.addEventListener('focusout', ev => {
+      const next = ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest('[data-stair-dim]');
+      if (!next) { focused = null; show(null); }
+    });
+    out.addEventListener('input', ev => {
+      const el = ev.target.closest && ev.target.closest('[data-stair-dim]');
+      if (el) show(el);
+    });
+    out.addEventListener('mouseover', ev => {
+      const el = ev.target.closest && ev.target.closest('[data-stair-dim]');
+      if (el && out.contains(el)) show(el);
+    });
+    out.addEventListener('mouseleave', () => show(focused));
+    out.addEventListener('mouseout', ev => {
+      const to = ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest('[data-stair-dim]');
+      if (!to || !out.contains(to)) show(focused);
+    });
+    return out;
+  };
+
   const stairPropsNode = stair => {
     const SG = window.DraftStairGeometry;
     const F = window.DraftFormatters;
@@ -3999,7 +4383,7 @@
     note.textContent = `${layout.risers}R @ ${F.formatInchesOnly(layout.riserIn)}`
       + ` · ${layout.treads} TREADS · ${stairWidthsSaid(stair, layout)}" WIDE`;
     box.append(note);
-    return box;
+    return arrangeStairPanel(box, stair, layout, split);
   };
 
   // ── PROPERTIES BELONG TO WHAT IS SELECTED ─────────────────────────────────
