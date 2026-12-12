@@ -5109,26 +5109,10 @@
     });
     return got;
   };
-  const gableWallBands = (list = roofs()) => list.flatMap(roof => {
-    const pts = roof?.points || [];
-    if (pts.length < 3) return [];
-    const sign = ringArea(pts) > 0 ? 1 : -1;
-    return pts.map((_, index) => {
-      const eave = !!window.DraftGeometry2D.roofEaveWallOn(roof, index);
-      if (roofEdgeKind(roof.edges?.[index]) !== 'gable' && !eave) return null;
-      const line = roofWallLine(roof, index);
-      if (!line) return null;
-      const { a, b } = line;
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      if (!(len > 1e-6)) return null;
-      const t = window.DraftGeometry2D.roofGableThickFt(roof, index);
-      const ix = -(b.z - a.z) / len * sign * t, iz = (b.x - a.x) / len * sign * t;
-      // GABLE WALL OFF: still a band to pick (and switch back on), drawn
-      // as an empty dashed outline -- no wall stands there.
-      const open = !!window.DraftGeometry2D.roofGableOpen(roof, index);
-      return { roof, index, a, b, open, eave, quad: [a, b, { x: b.x + ix, z: b.z + iz }, { x: a.x + ix, z: a.z + iz }] };
-    }).filter(Boolean);
-  });
+  // One set of bands for MODEL and the LAYOUT ROOF PLAN sheet alike
+  // (geometry-2d roofGableWallBands), each carrying its roof here.
+  const gableWallBands = (list = roofs()) => list.flatMap(roof =>
+    window.DraftGeometry2D.roofGableWallBands(roof).map(band => ({ roof, ...band })));
   // A press on a gable wall band (or within grab of its line), nearest first.
   // The roofs whose gable walls this plan shows: the ROOF plan's own, and
   // on the CEILING plan the ROOF level's (jb, 30 Nov 2026: "maybe the

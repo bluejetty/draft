@@ -2373,6 +2373,43 @@ const roofEaveWallBackFt = (roof, i) => {
 // (its wall's set back), an eave with its EAVE WALL on at that wall's set
 // back, any other eave at its overhang (the plate line). `overs` per edge.
 const roofWallOvers = (roof, overs) => (overs || []).map((v, i) => (roofEaveWallOn(roof, i) ? roofEaveWallBackFt(roof, i) : v));
+// THE GABLE WALL BANDS, ONE PER GABLE EDGE (and per EAVE WALL switched on):
+// the 3D's gable slab seen from above, its own thickness in from the edge's
+// wall line. MODEL's ROOF + CEILING plans paint and pick these (model/15
+// gableWallBands), and the LAYOUT ROOF PLAN sheet prints the same bands
+// (jb, 12 Dec 2026: "the 'grey gable walls' aren't showing the same way on
+// the construction layout"). [{ index, a, b, open, eave, quad }].
+const roofGableWallBands = roof => {
+  const pts = (roof && roof.points) || [];
+  const n = pts.length;
+  if (n < 3) return [];
+  const per = Array.isArray(roof.edgeOverhang) && roof.edgeOverhang.length === n;
+  const fallback = Number(roof.overhang) || 0;
+  const overs0 = pts.map((_, i) => { const v = per ? Number(roof.edgeOverhang[i]) : NaN; return Number.isFinite(v) ? v : fallback; });
+  const overs = roofWallOvers(roof, overs0);
+  const flat = pts.map(pt => ({ x: pt.x, z: pt.z }));
+  const ring = overs.some(v => v > 0) ? offsetOutlineVariable(flat, overs.map(v => -v)) : flat;
+  const P = k => pts[((k % n) + n) % n];
+  const dirOf = k => { const a = P(k), b = P(k + 1); const l = Math.hypot(b.x - a.x, b.z - a.z); return l > 1e-9 ? { x: (b.x - a.x) / l, z: (b.z - a.z) / l } : null; };
+  const inLine = i => { const me = dirOf(i); return !!me && [i - 1, i + 1].some(k => { const o = dirOf(k); return o && Math.abs(me.x * o.z - me.z * o.x) < 1e-6 && me.x * o.x + me.z * o.z > 0; }); };
+  const area = pts.reduce((sum, p, i) => sum + (p.x * P(i + 1).z - P(i + 1).x * p.z), 0);
+  const sign = area > 0 ? 1 : -1;
+  return pts.map((_, index) => {
+    const kind = Array.isArray(roof.edges) ? roof.edges[index] : null;
+    const eave = !!roofEaveWallOn(roof, index);
+    if (kind !== 'gable' && !eave) return null;
+    let a = ring && ring[index], b = ring && ring[(index + 1) % n];
+    if (inLine(index)) { const own = roofEdgeWallLine(pts, overs, index); if (own) { a = own.a; b = own.b; } }
+    if (!a || !b || ![a.x, a.z, b.x, b.z].every(Number.isFinite)) return null;
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (!(len > 1e-6)) return null;
+    const t = roofGableThickFt(roof, index);
+    const ix = -(b.z - a.z) / len * sign * t, iz = (b.x - a.x) / len * sign * t;
+    a = { x: a.x, z: a.z }; b = { x: b.x, z: b.z };
+    return { index, a, b, open: roofGableOpen(roof, index), eave,
+      quad: [a, b, { x: b.x + ix, z: b.z + iz }, { x: a.x + ix, z: a.z + iz }] };
+  }).filter(Boolean);
+};
 const roofGableBottomFt = (roof, i) => {
   const e = roofGableWallOf(roof, i);
   const v = e ? Number(e.bottom) : NaN;
@@ -6190,6 +6227,7 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     roofWallOvers,
     roofGableBottomFt,
     roofGableThickFt,
+    roofGableWallBands,
     roofSoffitLiftFt,
     cutRoofSegment,
     roofFaceRise,
