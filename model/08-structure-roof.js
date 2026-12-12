@@ -1660,8 +1660,10 @@
   NOT_COPIED.add('deckstair');
   // A WINDOW WELL is bound to its wall by id: not carried.
   NOT_COPIED.add('windowwell');
-  // AN ELECTRIC ITEM rides its wall by id: not carried.
-  NOT_COPIED.add('electric');
+  // AN ELECTRIC ITEM COPIES (jb, 12 Dec 2026: "can i make the electric
+  // symbols so i can COPY and then PASTE in a new location"); it rode its
+  // wall by id and was left out until then. Where it lands is
+  // ModelElectricHand.pasted's (model/33): 2 ft over, the drafter's own.
 
   // DELETE A POINT, NOT THE LINE (Movie, 20 Oct): "rather than the dimension
   // line disappearing only that 'point' will no longer be measured and the
@@ -1950,8 +1952,15 @@
           ...(stackedCopy.get(entry.item) < 0 ? { pickedPiece: true } : {}) } : {}) }));
     // NOTHING TAKEN SAYS SO, rather than a COPY that looks pressed and a
     // PASTE that never comes.
+    // Named for what was picked, rather than a list of things he never
+    // touched (jb, 12 Dec 2026, an outlet picked: the strip spoke of holes,
+    // deck stairs and window wells).
     if (!held.length) {
-      sayOnStrip('NOTHING COPIED -- a hand-cut HOLE, a DECK STAIR or a WINDOW WELL does not copy; draw a new one.');
+      const names = { hole: 'A hand-cut HOLE', deckstair: 'A DECK STAIR', windowwell: 'A WINDOW WELL' };
+      const picked = [...new Set(selection.map(entry => entry.type))].filter(t => names[t]).map(t => names[t]);
+      sayOnStrip(picked.length
+        ? `NOTHING COPIED -- ${picked.join(', ')} does not copy; draw a new one.`
+        : 'NOTHING COPIED -- what is picked does not copy; draw a new one.');
       return 0;
     }
     const posts = held.filter(h => h.type === 'column').length;
@@ -2078,6 +2087,12 @@
     let stackedStructure = 0;
     const pasting = thisLevel ? thisLevelOnly(held, owner, viewNow) : held;
     const ordered = [...pasting.filter(h => h.type === 'wall'), ...pasting.filter(h => h.type !== 'wall')];
+    // ELECTRIC COPIES STEP 2 FT OVER (model/33) -- unless walls come in the
+    // same paste: those land on their originals, and what is on them with
+    // them.
+    const electricStep = nudge && !pasting.some(h => h.type === 'wall');
+    const electricPairs = [];
+    let electricNowhere = 0;
     ordered.forEach(({ type, raw, stacked: inStack }) => {
       const key = type === 'wall' ? 'walls' : SELECTION_LISTS[type];
       if (!key) return;
@@ -2253,10 +2268,24 @@
         });
       }
       if (type === 'roomtag') pastedRoomTag(copy, raw, wallIds);
+      if (type === 'electric') {
+        const EH = window.ModelElectricHand;
+        if (!EH || !(Number(owner) > 0)
+          || !EH.pasted(copy, raw, { wallIds, nudge: electricStep, levelId: owner })) { electricNowhere += 1; return; }
+        electricPairs.push({ raw, copy });
+      }
       drawing[key] = drawing[key] || [];
       drawing[key].push(copy);
       landed.push({ type, item: copy });
     });
+    if (electricPairs.length) window.ModelElectricHand.pastedWires(electricPairs);
+    if (electricNowhere) {
+      sayOnStrip(`${electricNowhere === 1 ? 'One electric symbol was' : `${electricNowhere} electric symbols were`} not pasted -- no wall on this floor where it stood. Use + ELECTRIC for it.`);
+    } else if (electricPairs.length && (typeof activeViewId === 'function' ? activeViewId() : 'plan') !== 'e-power') {
+      sayOnStrip(`PASTED ${electricPairs.length} electric symbol${electricPairs.length === 1 ? '' : 's'} on this floor's ELECTRIC plan.`);
+    } else if (electricPairs.length) {
+      sayOnStrip(`PASTED ${electricPairs.length} electric symbol${electricPairs.length === 1 ? '' : 's'} 2 ft over -- drag ${electricPairs.length === 1 ? 'it' : 'one and the rest follow'} where ${electricPairs.length === 1 ? 'it goes' : 'they go'}.`);
+    }
     if (stacked) {
       sayOnStrip(`${stacked === 1 ? 'That wall is' : `${stacked} walls are`} already there \u2014 not pasted on top again. MOVE the copy you have, then PASTE.`);
     }

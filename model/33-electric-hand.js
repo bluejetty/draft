@@ -180,14 +180,19 @@
   };
 
   // ── MOVED BY A PRESS AND DRAG (picked first, with SELECT) ─────────────────
-  const ehGrab = p => {
-    if (!ehOnCard()) return null;
-    const raw = ehAt(p);
-    if (!raw || !ehPicked(raw)) return null;
-    return { item: raw, before: JSON.parse(JSON.stringify(raw)) };
+  // WHERE AN ITEM STANDS, as a point on the plan: a ceiling one's spot, a
+  // wall one just inside the face it is on (so the nearest face to that
+  // point is its own face again).
+  const ehSpotOf = raw => {
+    if (!raw) return null;
+    if (raw.wallId == null) return raw.at ? { x: Number(raw.at.x) || 0, z: Number(raw.at.z) || 0 } : null;
+    const E = window.ModelElectric;
+    const at = E && typeof E.place === 'function'
+      ? E.place({ ...raw, host: 'wall', offset: Number(raw.offset) || 0 }) : null;
+    if (!at) return null;
+    return at.n ? { x: at.pt.x + at.n.x * 0.25, z: at.pt.z + at.n.z * 0.25 } : at.pt;
   };
-  const ehDragTo = (md, p) => {
-    const raw = md.item;
+  const ehPutAt = (raw, p) => {
     if (ehHostOf(raw.kind) === 'wall') {
       const spot = ehWallSpot(p);
       if (!spot) return;
@@ -198,14 +203,97 @@
       raw.at = { x: Math.round(p.x * 192) / 192, y: 0, z: Math.round(p.z * 192) / 192 };
     }
   };
+  // SEVERAL PICKED MOVE TOGETHER (jb, 12 Dec 2026, a COPY of several pasted
+  // and dragged where they go): the one pressed goes under the pointer, the
+  // others keep their distance from it, each wall one onto the wall face
+  // nearest where it comes to.
+  const ehGrab = p => {
+    if (!ehOnCard()) return null;
+    const raw = ehAt(p);
+    if (!raw || !ehPicked(raw)) return null;
+    const others = selection.filter(en => en.type === 'electric' && en.item !== raw && ehAll().includes(en.item))
+      .map(en => ({ item: en.item, before: JSON.parse(JSON.stringify(en.item)), from: ehSpotOf(en.item) }))
+      .filter(o => o.from);
+    return { item: raw, before: JSON.parse(JSON.stringify(raw)), others, start: { x: p.x, z: p.z } };
+  };
+  const ehDragTo = (md, p) => {
+    ehPutAt(md.item, p);
+    const from = md.start || md.grab;
+    if (!from) return;
+    const dx = p.x - from.x, dz = p.z - from.z;
+    (md.others || []).forEach(o => ehPutAt(o.item, { x: o.from.x + dx, z: o.from.z + dz }));
+  };
   const ehDragEnd = md => {
-    const raw = md.item;
-    const moved = ['wallId', 'offset', 'side', 'at'].some(k => JSON.stringify(raw[k]) !== JSON.stringify(md.before[k]));
-    if (!moved) return;
-    ehMakeHand(raw);
-    undoStack.push({ kind: 'props', edits: [{ item: raw, before: md.before }] });
+    const pieces = [{ item: md.item, before: md.before }, ...(md.others || [])];
+    const edits = pieces.filter(({ item, before }) => ['wallId', 'offset', 'side', 'at']
+      .some(k => JSON.stringify(item[k]) !== JSON.stringify(before[k])))
+      .map(({ item, before }) => { ehMakeHand(item); return { item, before }; });
+    if (!edits.length) return;
+    undoStack.push({ kind: 'props', edits });
     markDirty();
     if (typeof showSelectionProps === 'function') showSelectionProps();
+  };
+
+  // ── A PASTED COPY (jb, 12 Dec 2026: "can i make the electric symbols so i
+  // can COPY and then PASTE in a new location" -- "can you drop the electric
+  // symbol a foot or 2 over from the original copied one") ─────────────────
+  //
+  // Called by pasteHeld (model/08) for each copied item, `copy` already
+  // holding the record with a fresh level. It is the drafter's (HAND, so
+  // REGENERATE leaves it), with an id of its own, on the floor the paste is
+  // made on, and 2 ft over from the one it came from:
+  //   a wall one   onto the wall face nearest where the first one stood on
+  //                this floor (its own wall, pasted on its own floor), 2 ft
+  //                along it -- back the other way where the wall runs out;
+  //                one whose wall came in the same paste rides that wall's
+  //                copy where it was, as a door does;
+  //   a ceiling one 2 ft to the right.
+  // False: nowhere to put it (no wall on this floor where the first stood).
+  // Its switch wire is sorted out after, by ehPastedWires, once every copy
+  // has its id.
+  const EH_PASTE_STEP_FT = 2;
+  const ehPasted = (copy, raw, { wallIds, nudge = true, levelId } = {}) => {
+    copy.id = ehNewId();
+    copy.levelId = Number(levelId);
+    delete copy.auto;
+    const step = nudge ? EH_PASTE_STEP_FT : 0;
+    if (raw.wallId != null) {
+      if (wallIds && wallIds.has(String(raw.wallId))) {
+        copy.wallId = wallIds.get(String(raw.wallId));
+        return true;
+      }
+      const from = ehSpotOf(raw);
+      if (!from) return false;
+      const walls = EH_AE()?.levelParts(drawing, copy.levelId).walls || [];
+      const spot = EH_AE()?.nearestFace(walls, [], from, 1.5);
+      if (!spot) return false;
+      const len = spot.fr.len;
+      let along = spot.along + step;
+      if (along > len - 0.5) along = spot.along - step;
+      along = Math.max(0.5, Math.min(len - 0.5, along));
+      copy.wallId = spot.wall.id;
+      copy.offset = Math.round(along * 192) / 192;
+      copy.side = spot.side;
+      return true;
+    }
+    if (!raw.at) return false;
+    copy.at = { ...raw.at, x: Math.round(((Number(raw.at.x) || 0) + step) * 192) / 192, z: Number(raw.at.z) || 0 };
+    return true;
+  };
+  // THE WIRES OF A PASTE: a light copied with its switch is wired to that
+  // switch's copy; a light whose switch stayed behind comes with no wire
+  // (a wire across to the first switch would cross the plan), and a switch
+  // copied alone has none to bring.
+  const ehPastedWires = pairs => {
+    const ids = new Map(pairs.map(({ raw, copy }) => [String(raw.id), String(copy.id)]));
+    pairs.forEach(({ copy }) => {
+      const sws = [copy.switchId, ...(Array.isArray(copy.switchIds) ? copy.switchIds : [])]
+        .filter(v => v != null && v !== '').map(String).map(v => ids.get(v)).filter(Boolean);
+      delete copy.switchId;
+      delete copy.switchIds;
+      if (sws.length) copy.switchId = sws[0];
+      if (sws.length > 1) copy.switchIds = sws.slice(1);
+    });
   };
 
   // ── PICKED: a ring round each, and the wires of a picked switch lit ──────
@@ -323,7 +411,7 @@
   window.ModelElectricHand = Object.freeze({
     PLACE_KINDS: EH_PLACE_KINDS, arm: ehArm, armWire: ehArmWire, cancel: ehCancel, placePress: ehPlacePress,
     at: ehAt, list: ehList, footprintOf: ehFootprintOf,
-    grab: ehGrab, dragTo: ehDragTo, dragEnd: ehDragEnd, paintPicked: ehPaintPicked, panel: ehPanel,
+    grab: ehGrab, dragTo: ehDragTo, dragEnd: ehDragEnd, pasted: ehPasted, pastedWires: ehPastedWires, paintPicked: ehPaintPicked, panel: ehPanel,
     chipsFor: ehChipsFor, refreshChips: refreshHandChips,
     placing: () => ehPlacing, wiring: () => (ehWiring ? { ...ehWiring } : null),
   });
