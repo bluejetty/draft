@@ -586,8 +586,11 @@ if (!window.DraftStairGeometry) {
       middle,
       rails: uRails,
       // The rail or wall between the flights, down the middle of the space
-      // between them, from the landing to the shorter flight's end.
-      gap: [at(run1Len, gapV), at(Math.max(0, run1Len - run2Len), gapV)],
+      // between them, from the landing to the shorter flight's end. Only
+      // when the flights stand side by side: with a middle flight they are
+      // feet apart and the mark would float alone in the middle of the
+      // stair (jb, 11 Dec 2026, the short tick on his 2ND FL U).
+      gap: mid ? null : [at(run1Len, gapV), at(Math.max(0, run1Len - run2Len), gapV)],
       gapFt,
       walk: [S1, at(run1Len + L / 2, c1), at(run1Len + L / 2, c3), run2End] };
   };

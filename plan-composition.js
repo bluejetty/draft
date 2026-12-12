@@ -275,7 +275,7 @@ if (!window.DraftPlanComposition) {
     // the drafter can pick it and change or clear it.
     // A PONY WALL (jb, 2 Dec 2026) is not a full-height wall: it joins no
     // corner and is drawn below as a low wall's thin grey outline.
-    const ponyWalls = walls.filter(wall => wall && wall.pony);
+    const ponyWalls = walls.filter(wall => wall && wall.pony)
     const standing = ponyWalls.length ? walls.filter(wall => !(wall && wall.pony)) : walls;
     const melded = env.meldPieces ? env.meldPieces(standing) : standing;
     // Walls set OFF their line join only walls of the same offset (geometry-2d offsetApart).
@@ -306,14 +306,6 @@ if (!window.DraftPlanComposition) {
     const drawnPieces = pieces.filter(wall => !off(wallLayer(wall)));
     drawnPieces.forEach(wall => { if (off('A-WALL-PATT')) return; onLayer(ctx, 'A-WALL-PATT'); render.drawWallSeg2D(ctx, toS, wall, false, joins, 'fill', env.wallEnv); });
     drawnPieces.forEach(wall => { onLayer(ctx, wallLayer(wall)); render.drawWallSeg2D(ctx, toS, wall, false, joins, 'stroke', env.wallEnv); });
-    if (render.drawPonyWall2D && env.wallEnv) ponyWalls.filter(wall => !off(wallLayer(wall))).forEach(wall => {
-      onLayer(ctx, wallLayer(wall));
-      const WT = window.DraftWallTypes;
-      let inches = 3.5;
-      try { inches = Number(WT && WT.wallTypeOf && WT.wallTypeOf(wall) && WT.wallTypeOf(wall).totalIn) || 3.5; } catch (e) { inches = 3.5; }
-      render.drawPonyWall2D(ctx, toS, wall, { thicknessFt: inches / 12, pieces: env.ponyPieces ? env.ponyPieces(wall, levelId) : null,
-        grey: env.wallEnv.colors && env.wallEnv.colors.ponyEdge || '#8c8f93' });
-    });
     // THE TRAYS AND VAULTS over the walls (jb, 29 Nov 2026), their tags
     // with the other words a plan writes on its pieces.
     if (env.shapeEnv && (env.ceilingMarks || []).length && render.drawCeilingMarks2D && !off('SHAPE')) {
@@ -446,6 +438,24 @@ if (!window.DraftPlanComposition) {
       }
     }
 
+    // PONY / GUARD / HANDRAIL WALLS go on AFTER the stairs, filled with the
+    // paper, so the wall covers the stair lines under it (jb, 11 Dec 2026:
+    // "just allow the wall to 'cover' the purple so it doesn't show behind
+    // where the wall is" -- the landing corners poking into his handrail
+    // wall's ends on the 2ND FL sheet). Lines past the wall's ends stay.
+    const paintPonyWalls = () => {
+      if (!(render.drawPonyWall2D && env.wallEnv)) return;
+      const paper = (env.stairEnv && env.stairEnv.paperColor) || env.paperColor || null;
+      ponyWalls.filter(wall => !off(wallLayer(wall))).forEach(wall => {
+        onLayer(ctx, wallLayer(wall));
+        const WT = window.DraftWallTypes;
+        let inches = 3.5;
+        try { inches = Number(WT && WT.wallTypeOf && WT.wallTypeOf(wall) && WT.wallTypeOf(wall).totalIn) || 3.5; } catch (e) { inches = 3.5; }
+        render.drawPonyWall2D(ctx, toS, wall, { thicknessFt: inches / 12, pieces: env.ponyPieces ? env.ponyPieces(wall, levelId) : null,
+          grey: env.wallEnv.colors && env.wallEnv.colors.ponyEdge || '#8c8f93', paper });
+      });
+    };
+
     // STAIRS PAINT A COLLECTION rather than one item -- render-2d resolves the
     // list off the env it is handed -- so the env arrives WITHOUT its `stairs`
     // and this puts the filtered ones in. The alternative was a caller
@@ -468,6 +478,7 @@ if (!window.DraftPlanComposition) {
         });
       }
     }
+    paintPonyWalls();
     if (env.cutMarkEnv) { onLayer(ctx, 'A-SECT-MARK'); render.drawCutMarks2D(ctx, toS, env.cutMarkEnv); }
     if (env.outlineEnv && !off('OUTLINE')) { onLayer(ctx, 'OUTLINE'); render.drawOutlines2D(ctx, toS, env.outlineEnv); }
 

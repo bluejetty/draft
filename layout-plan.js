@@ -89,6 +89,11 @@ if (!window.DraftLayoutPlan) {
           ...(made && wall.sliceFlip === true ? { sliceFlip: true } : {}),
           ...(Number(wall.offsetFt) ? { offsetFt: Number(wall.offsetFt) } : {}),
           refLine: ['left', 'right', 'center'].includes(wall.refLine) ? wall.refLine : 'left',
+          // A PONY / GUARD / HANDRAIL WALL stays one (jb, 11 Dec 2026): left
+          // off here, the sheet drew it as a full wall and the stair's purple
+          // showed through it. With it, plan-composition draws the low wall's
+          // grey outline over the stairs, filled with the paper.
+          ...(wall.pony && typeof wall.pony === 'object' ? { pony: wall.pony } : {}),
         };
       })
       .filter(Boolean);
