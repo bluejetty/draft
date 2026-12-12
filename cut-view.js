@@ -5079,7 +5079,7 @@ if (!window.DraftCutView) {
     // where the wood starts").
     drawSectionPosts(env, ctx, cut, axis, stack, X, Y, C, INK, ink, yBottom, skirtBoxes);
     // AND THE RAILINGS, cut or seen beyond (jb, 30 Nov 2026).
-    drawSectionRailings(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink);
+    drawSectionRailings(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids);
     // AND THE PONY WALLS THE LINE CUTS, as a cut wall.
     drawSectionPonyWalls(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, [], 'cut');
     // AND EVERY OTHER POST AND THE BEAMS THEY CARRY (jb, 26 Nov 2026: "we
@@ -5665,7 +5665,7 @@ if (!window.DraftCutView) {
   // BEYOND -- a run past the cut, looking the way the arrow points, drawn
   // as the elevation draws it, unless a wall of its storey stands between it
   // and the cut. Nearer the cut than the viewer, it is not seen.
-  function drawSectionRailings(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink) {
+  function drawSectionRailings(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids = []) {
     let rps = [];
     try { rps = railingProfiles(env, stack); } catch (e) { rps = []; }
     if (!rps.length) return;
@@ -5723,7 +5723,16 @@ if (!window.DraftCutView) {
         const mid = { x: (railing.start.x + railing.end.x) / 2, z: (railing.start.z + railing.end.z) / 2 };
         const own = walls.filter(w => Number(w.levelId) === Number(railing.levelId) && (w.view || 'plan') === 'plan');
         if (sightBlocked(mid, depthOf(mid), dir, own)) return;
-        paintRailing(ctx, X, Y, pxPerFt, rp, projU, C, C.line);
+        // BEHIND WHAT THE CUT SLICES (jb, 11 Dec 2026, TIMBER S2: the back
+        // deck's guard runs out in line with the outside wall, and its end
+        // post stood over the cut wall as a "short white wall"). A railing
+        // seen beyond is hidden behind every wall and floor the cut slices;
+        // only what stands out past them shows.
+        ctx.save();
+        if (clipSeen(ctx, X, Y, [{ lo: -1e6, hi: 1e6 }], openPastCut(cutSolids))) {
+          paintRailing(ctx, X, Y, pxPerFt, rp, projU, C, C.line);
+        }
+        ctx.restore();
         says.push({ id: railing.id, cut: false });
       });
     ctx.restore();
