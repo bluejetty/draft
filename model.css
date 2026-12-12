@@ -2289,3 +2289,21 @@
     letter-spacing:0.06em; border:1px solid var(--edge-panel); border-radius:4px; background: var(--surface-chip);
     color: var(--ink-primary); cursor:pointer; }
   #save-online .online-list button:hover, #save-online [data-online-done] button:hover { border-color: var(--accent); }
+
+/* ── STAIR OBJ/PROP: little stair + sections (jb, 12 Dec 2026) ── */
+.stair-display { background:#14181f; border-radius:4px; padding:4px 4px 3px; margin:2px 0 6px;
+  position:sticky; top:0; z-index:3; box-shadow:0 2px 6px rgba(0,0,0,.35); }
+/* One line, always the same height: a name that wrapped would grow the
+   picture, move the rows under the pointer, and the light would flicker. */
+.stair-display-hint { text-align:center; font-size:8.5px; letter-spacing:.3px; color:#8f9bb0; padding:2px 2px 1px;
+  height:12px; line-height:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.stair-display-hint[data-lit] { color:#f2b705; font-weight:700; }
+.stair-section { margin-top:8px; padding-top:3px; border-top:2px solid var(--accent-mark, #f0b429); }
+.stair-section-head { font-weight:700; font-size:10px; letter-spacing:.8px; color:var(--accent-mark, #f0b429); margin-bottom:2px; }
+.stair-flight-grid { display:grid; grid-template-columns:auto auto 1fr; gap:3px 6px; align-items:center; margin-top:4px; }
+.stair-flight-grid .stair-grid-name { font-size:9px; font-weight:700; }
+.stair-flight-grid .stair-grid-cell { display:flex; align-items:center; gap:3px; min-width:0; }
+.stair-flight-grid .stair-grid-cell .chip-row { flex-wrap:nowrap; gap:3px; }
+.stair-flight-grid input[type="number"] { width:52px !important; }
+[data-stair-dim] { border-radius:3px; }
+[data-stair-dim]:focus-within { outline:1px solid #f2b705; outline-offset:1px; }
