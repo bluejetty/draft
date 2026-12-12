@@ -157,6 +157,7 @@
     .spec-row .cell-a { font-weight:600; }
     .spec-row canvas { display:block; }
     .spec-blank { color:rgba(29,31,32,.35); }
+    .spec-row.legend .spec-blank { min-height:18px; }
     .spec-item[data-hit] { cursor:pointer; }
     .spec-item[data-hit]:hover { background:rgba(89,128,166,.11); }
     .spec-item[data-selected="true"] { background:rgba(89,128,166,.16); }
@@ -360,21 +361,43 @@
         return node;
       };
 
-      // Only symbols the electric painter actually knows are drawn. The rest
-      // print as an empty cell: the legend says what the mark means, and the
-      // mark arrives when the painter learns it.
-      const SYMBOL_PAINTERS = {
-        'outlet-110': (ctx, size) => symbols.wallOutlet(ctx, size),
+      // Each legend line names a symbol; the mark beside it is the electric
+      // painter's own (the one the ELECTRIC plan draws), so the spec and the
+      // plan always show the same thing. The spec's names map onto the
+      // painter's kinds here. The four jacks are left blank for now (jb, 11
+      // Dec 2026: "we don't need the first 4 can skip those"), and a name the
+      // painter does not know prints blank rather than as a stand-in.
+      const LEGEND_KINDS = {
+        'outlet-220': 'stove-outlet',
+        'outlet-110': 'outlet',
+        switch: 'switch',
+        'vent-fan-light': 'fan-light',
+        'vent-fan': 'vent-fan',
+        undercabinet: 'undercab',
+        recessed: 'pot',
+        'wall-light': 'wall-light',
+        'ceiling-light': 'light',
+        'switch-wire': 'wire',
       };
-      const legendCell = kind => {
-        const painter = SYMBOL_PAINTERS[kind];
-        if (!painter || !symbols) return el('spec-blank', '');
+      const LEGEND_SKIP = new Set(['tel-cable-lan', 'tel', 'cable', 'lan', 'jack']);
+      // The cell is 32 x 18 on the page; the canvas behind it is drawn at four
+      // times that so the marks stay crisp when the page is zoomed or printed.
+      const CELL_W = 32, CELL_H = 18, CELL_RES = 4, CELL_FT_PX = 13;
+      // A list reads one mark at a time, so the very small ones (the $ and the
+      // undercabinet light) are drawn larger than true scale and the two fan
+      // boxes a little smaller, to sit evenly down the column.
+      const CELL_SCALE = { switch: 2, undercab: 1.6, 'fan-light': 0.85, 'vent-fan': 0.85 };
+      const legendCell = name => {
+        const kind = LEGEND_SKIP.has(name) ? null
+          : LEGEND_KINDS[name] || (symbols && symbols.KINDS[name] ? name : null);
+        if (!kind || !symbols || !symbols.drawLegendMark) return el('spec-blank', '');
         const canvas = document.createElement('canvas');
-        canvas.width = 32; canvas.height = 18;
+        canvas.width = CELL_W * CELL_RES; canvas.height = CELL_H * CELL_RES;
+        canvas.style.width = `${CELL_W}px`; canvas.style.height = `${CELL_H}px`;
+        canvas.dataset.symbol = kind;
         const ctx = canvas.getContext('2d');
-        // The mark's stem runs in +y, so the legend turns it a quarter to lie
-        // along the row the way it does on a wall running left to right.
-        symbols.drawDevice(ctx, painter, 11, 9, 8, -Math.PI / 2);
+        ctx.scale(CELL_RES, CELL_RES);
+        symbols.drawLegendMark(ctx, kind, 12, CELL_H / 2, CELL_FT_PX * (CELL_SCALE[kind] || 1), { weight: 1 });
         return canvas;
       };
 

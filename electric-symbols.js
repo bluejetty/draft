@@ -361,6 +361,23 @@
   // ELECTRICAL LEGEND. Laid out in paper inches at `zoom` px to the inch,
   // its top left at (x, y); `kinds` the marks to list (jb's LEGEND by
   // default). Returns its size in inches; `measure` only measures.
+  // ONE LEGEND MARK, centred on (x, y): the same mark the plan draws, lifted
+  // so a wall mark (which stands into the room, +y) sits on its row. Used by
+  // the sheet's legend below and by the SPECIFICATIONS page's 16-B list, so
+  // the two can never show different marks. `wire` is the dashed
+  // SWITCH/LIGHT WIRE, drawn about a foot and a half long.
+  const drawLegendMark = (ctx, kind, x, y, u, opts = {}) => {
+    if (kind === 'wire') {
+      const half = 0.72 * u;
+      return drawWire(ctx, { x: x - half, y: y - 0.1 * u }, { x: x + half, y: y - 0.1 * u }, u, opts);
+    }
+    const k = KINDS[kind];
+    if (!k) return false;
+    const ku = u * (k.legendScale || 1);
+    const lift = Number.isFinite(k.legendLift) ? k.legendLift * ku : k.host === 'wall' ? -0.2 * u : 0;
+    return drawKind(ctx, kind, x, y + lift, ku, 0, opts);
+  };
+
   const LEGEND_ROW_IN = 0.28, LEGEND_HEAD_IN = 0.3, LEGEND_W_IN = 1.75, LEGEND_PAD_IN = 0.08;
   const legendSizeIn = (kinds = LEGEND) => ({ wIn: LEGEND_W_IN,
     hIn: LEGEND_HEAD_IN + (kinds.length + 1) * LEGEND_ROW_IN + 2 * LEGEND_PAD_IN });
@@ -386,10 +403,7 @@
     ctx.font = `600 ${6.5 * inkScale}px 'Barlow Condensed', Arial, sans-serif`;
     let rowY = y + pad + LEGEND_HEAD_IN * zoom + rowH / 2;
     kinds.forEach(kind => {
-      // A wall mark stands into the room (+y), so it is lifted to sit on the row.
-      const k = KINDS[kind], ku = u * (k.legendScale || 1);
-      const lift = Number.isFinite(k.legendLift) ? k.legendLift * ku : k.host === 'wall' ? -0.2 * u : 0;
-      drawKind(ctx, kind, markX, rowY + lift, ku, 0, { ink, weight });
+      drawLegendMark(ctx, kind, markX, rowY, u, { ink, weight });
       ctx.fillStyle = text;
       ctx.fillText(KINDS[kind].label, wordX, rowY);
       rowY += rowH;
@@ -405,7 +419,7 @@
   const API = Object.freeze({
     RED, BLACK, drawLegend, legendSizeIn, LEGEND_W_IN,
     outletMark, wallOutlet, floorOutlet, ceilingOutlet, boxedOutlet, drawDevice,
-    KINDS, LEGEND, reachFt, drawKind, drawWire, wireChain, wireStart,
+    KINDS, LEGEND, reachFt, drawKind, drawLegendMark, drawWire, wireChain, wireStart,
   });
   if (typeof window !== 'undefined') window.DraftElectricSymbols = API;
   if (typeof module !== 'undefined') module.exports = API;
