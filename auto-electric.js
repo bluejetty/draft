@@ -209,12 +209,21 @@
 
   // THE WALL FACE NEAREST A POINT, within 4 ft: the wall, how far along, and
   // the face the point is on -- slid clear of a door that is there.
-  const nearestFace = (walls, openings, p, reachFt = 4) => {
+  //
+  // AUTO lays nothing on a wall under 1'-6" and keeps 6" off each end. A
+  // drafter's own item may go on a short one (jb, 12 Dec 2026: "i want to
+  // move this around the corner on the left side of the fireplace" -- the
+  // side of a fireplace box is a 2x4 wall about 1'-5" long): opts.minLen
+  // lets shorter walls in, and on one too short for the 6" each end the item
+  // sits mid-wall.
+  const nearestFace = (walls, openings, p, reachFt = 4, opts = {}) => {
+    const minLen = opts.minLen != null ? opts.minLen : 1.5;
     let best = null;
     walls.forEach(wall => {
       const fr = FG().wallFrame(wall);
-      if (!fr || fr.len < 1.5) return;
-      const along = Math.max(0.5, Math.min(fr.len - 0.5,
+      if (!fr || fr.len < minLen) return;
+      const clear = Math.min(0.5, fr.len / 2);
+      const along = Math.max(clear, Math.min(fr.len - clear,
         (p.x - wall.start.x) * fr.ux + (p.z - wall.start.z) * fr.uz));
       const across = (p.x - wall.start.x) * fr.nx + (p.z - wall.start.z) * fr.nz;
       const side = across >= 0 ? 1 : -1;
