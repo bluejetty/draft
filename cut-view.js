@@ -4919,9 +4919,22 @@ if (!window.DraftCutView) {
           const tall = spec.thickFt * pxPerFt;
           ctx.fillStyle = C.ground;
           ctx.fillRect(x, Y(top), wid, tall);
-          ctx.fillStyle = weight(C.assembly, 0.15);
+          // THE PLAN'S DECK HATCH, NOT THE FLOOR'S WASH (jb, 12 Dec 2026:
+          // "can you make the deck fill on the sections match the fill from
+          // the plan"). The house floor band keeps its grey-blue wash; the
+          // deck band is paper with the plan's own faint 45 degree hatch
+          // (render-2d deckHatch2D, 1 ft apart), so a deck reads apart from
+          // a floor. A page without render-2d keeps the old wash.
+          const hatch = window.DraftRender2D && window.DraftRender2D.deckHatch2D;
+          if (hatch) {
+            ctx.beginPath();
+            ctx.rect(x, Y(top), wid, tall);
+            hatch(ctx, { minX: x, maxX: x + wid, minY: Y(top), maxY: Y(top) + tall }, pxPerFt, INK);
+          } else {
+            ctx.fillStyle = weight(C.assembly, 0.15);
+            ctx.fillRect(x, Y(top), wid, tall);
+          }
           ctx.strokeStyle = INK; ctx.lineWidth = 1;
-          ctx.fillRect(x, Y(top), wid, tall);
           ctx.strokeRect(x, Y(top), wid, tall);
           ctx.fillStyle = ink(0.55);
           ctx.font = `600 ${textPx(9)}px 'Barlow Condensed', system-ui, sans-serif`;
@@ -7389,6 +7402,7 @@ if (!window.DraftCutView) {
     const headSays = [];
     const landSays = [];
     const footSays = [];
+    const flightRailSays = [];
     stairs.forEach(stair => {
       const top = stack.floors.find(level => level.id === Number(stair.levelId));
       if (!top) return;
@@ -7633,11 +7647,12 @@ if (!window.DraftCutView) {
         const station = u => projU(run.start) + (u - flight.u0) * c;
         if (flight.ontoLanding) {
           landingEnds.push({ e: flight.e0 - flight.risers * riseStep,
-            u: station(flight.u0 + flight.risers * runStep - SG.STAIR_RISER_FACE_IN / 12 - riserThkFt) });
+            u: station(flight.u0 + flight.risers * runStep - SG.STAIR_RISER_FACE_IN / 12 - riserThkFt),
+            railU: station(flight.u0 + flight.risers * runStep) });
           footSays.push({ level: Number(stair.levelId), e: Number((top.floorTop + flight.e0 - flight.risers * riseStep).toFixed(4)),
             u: Number(landingEnds[landingEnds.length - 1].u.toFixed(3)) });
         }
-        if (flight.offLanding) landingEnds.push({ e: flight.e0, u: station(flight.u0 - openingFt) });
+        if (flight.offLanding) landingEnds.push({ e: flight.e0, u: station(flight.u0 - openingFt), railU: station(flight.u0) });
       });
       // THE BACKING RUNS BACK TO THE HEADER (jb, 11 Dec 2026, his blue line
       // along the floor out past the cut beam to the flight below): where
@@ -7667,6 +7682,43 @@ if (!window.DraftCutView) {
         });
         return b - a > SAME_POINT_FT ? [a, b] : [lo, hi];
       };
+      // ── THE RAIL RUNS ON THROUGH THE TURN (jb, 12 Dec 2026, TIMBER S3: "can
+      // you make the top rail join, and make cut that extra peice at
+      // bottom"). A landing's level rail stopped at the backing, 2" short
+      // of the sloped rail starting over the top nosing; and the flight
+      // onto a landing dropped plumb a riser at its last nosing to meet the
+      // landing's rail. Now the slope runs on at the nosings' pitch till it
+      // meets the landing's rail, 36" over the landing, and the level rail
+      // runs from that point to the next flight's top nosing: one line.
+      // ACROSS THE STAIR (jb, 12 Dec 2026, TIMBER S2: "left doesnt meet and
+      // overlapped on right, maybe shift over the horiz line"): the level
+      // rail ran on to the wall face, past the rail of the flight seen
+      // end-on, which stands in from the stair's side. It stops on that rail.
+      const endOnRailUs = [];
+      paired.forEach(([run, flight]) => {
+        if (!run || !flight) return;
+        const c = run.dir.x * axis.x + run.dir.z * axis.z;
+        if (Math.abs(c) > Math.SQRT1_2) return;
+        const half = (Number(run.widthFt) || stair.widthFt) / 2;
+        const rp = { x: -run.dir.z, z: run.dir.x };
+        railSides.forEach(side => {
+          const v = side * Math.max(0.05, half - SG.STAIR_RAIL_INSET_FT);
+          endOnRailUs.push(projU({ x: run.start.x + rp.x * v, z: run.start.z + rp.z * v }));
+        });
+      });
+      const railSpan = (lo, hi, e) => {
+        let a = lo, b = hi;
+        landingEnds.filter(end => Math.abs(end.e - e) < 0.05 && end.railU != null).forEach(end => {
+          if (Math.abs(end.u - lo) < 1e-6) a = end.railU;
+          else if (Math.abs(end.u - hi) < 1e-6) b = end.railU;
+        });
+        if (b < a) [a, b] = [b, a];
+        endOnRailUs.forEach(u => {
+          if (!(u > a + SAME_POINT_FT && u < b - SAME_POINT_FT)) return;
+          if (b - u <= 0.75) b = u; else if (u - a <= 0.75) a = u;
+        });
+        return b - a > SAME_POINT_FT ? [a, b] : [lo, hi];
+      };
       (parts.landings || []).forEach(landing => {
         const railed = railSides.length && landingRailKept(landing);
         const band = landing.flatIndex == null ? null : flatsSeen[landing.flatIndex];
@@ -7688,7 +7740,7 @@ if (!window.DraftCutView) {
           ctx.strokeRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
           if (railed) {
             ctx.beginPath();
-            landingRail(lo, hi, landing.poly, band.e).forEach(([a, b]) => {
+            landingRail(...railSpan(lo, hi, band.e), landing.poly, band.e).forEach(([a, b]) => {
               ctx.moveTo(X(a), yOf(band.e + RAIL_FT)); ctx.lineTo(X(b), yOf(band.e + RAIL_FT));
             });
             ctx.stroke();
@@ -7762,7 +7814,12 @@ if (!window.DraftCutView) {
             ctx.strokeStyle = seen ? ink(0.45) : C.line;
             ctx.lineWidth = seen ? 1 : 2;
             ctx.beginPath();
-            SS.flightRailPoints(flight, layout).forEach((p, i) => {
+            // Onto a landing the slope runs on to meet the landing's rail
+            // (railSpan above), no plumb step at the last nosing.
+            const railPts = flight.ontoLanding
+              ? [{ u: flight.u0, e: flight.e0 }, { u: flight.u0 + flight.risers * runStep, e: flight.e0 - flight.risers * riseStep }]
+              : SS.flightRailPoints(flight, layout);
+            railPts.forEach((p, i) => {
               const x = X(station(p.u)), y = yOf(p.e + RAIL_FT);
               if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
             });
@@ -7770,6 +7827,12 @@ if (!window.DraftCutView) {
           }
           };
           if (seen) beyond(profile); else profile();
+          if (railSides.length) {
+            const railPts = flight.ontoLanding
+              ? [{ u: flight.u0, e: flight.e0 }, { u: flight.u0 + flight.risers * runStep, e: flight.e0 - flight.risers * riseStep }]
+              : SS.flightRailPoints(flight, layout);
+            flightRailSays.push({ level: Number(stair.levelId), pts: railPts.map(p => ({ u: Number(station(p.u).toFixed(3)), e: Number(p.e.toFixed(4)) })) });
+          }
           return;
         }
         // ACROSS THE RUN AND BEYOND THE CUT: the flight end-on, every nosing
@@ -7891,7 +7954,7 @@ if (!window.DraftCutView) {
           if (railSides.length && landingRailKept(landing)) {
             ctx.strokeStyle = C.line; ctx.lineWidth = 2;
             ctx.beginPath();
-            landingRail(span.min, span.max, landing.poly, eL).forEach(([a, b]) => {
+            landingRail(...railSpan(span.min, span.max, eL), landing.poly, eL).forEach(([a, b]) => {
               ctx.moveTo(X(a), yOf(eL + RAIL_FT)); ctx.lineTo(X(b), yOf(eL + RAIL_FT));
             });
             ctx.stroke();
@@ -7905,6 +7968,7 @@ if (!window.DraftCutView) {
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-stair-heads', JSON.stringify(headSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-landings', JSON.stringify(landSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-flight-feet', JSON.stringify(footSays));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-flight-rails', JSON.stringify(flightRailSays));
   }
 
   // One crossed wall on the section: the stud rectangle for its level, with
