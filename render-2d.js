@@ -5940,7 +5940,7 @@ if (!window.DraftRender2D) {
         [geoInfo.corners[3], geoInfo.corners[2]]];
       ctx.save();
       ctx.strokeStyle = ink;
-      ctx.globalAlpha *= 0.45;   // grey on any skin, whatever form its ink takes
+      ctx.globalAlpha *= 0.55;   // grey on any skin, whatever form its ink takes
       ctx.lineWidth = 0.75;
       faces.forEach(([a, b]) => {
         const sa = toS(a), sb = toS(b);
