@@ -403,7 +403,7 @@ test('ARTIST opens on hover or a tap and holds the painters, each its own pictur
   await p.evaluate(() => document.getElementById('style-artist').click());
   await expect(menu).toBeHidden();
   const ids = await p.evaluate(() => [...document.querySelectorAll('#artist-menu [data-style]')].map(b => b.dataset.style));
-  expect(ids).toEqual(['vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher', 'picasso', 'dali']);
+  expect(ids).toEqual(['vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher', 'picasso', 'dali', 'gibli']);
   const seen = new Map();
   for (const st of ids) {
     await pick(p, st);
@@ -670,5 +670,33 @@ test('RAINY: a lightning flash lights the picture, each strike its own bolt; SOU
   expect(await p.evaluate(() => localStorage.getItem('draft-viewer-sound'))).toBe('off');
   await p.click('button[data-weather="sunny"]');
   await expect(p.locator('#sound')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+// GIBLI (jb, 12 Dec 2026: a "STUDIO GIBLI style" 3D look, named GIBLI, under
+// ARTIST): jb's ChatGPT paintings in viewer/gibli/ -- sky, hills strip,
+// meadow, trees, paper -- once loaded, replace the drawn stand-in; the
+// meadow is grainier than the drawn one, and the same picture every time.
+test('GIBLI paints jb\'s sky, hills and meadow, the same every frame', async ({ page: p }) => {
+  const errors = await open(p);
+  await pick(p, 'gibli');
+  await expect(p.locator('#artist-pick')).toHaveText('GIBLI');
+  await p.waitForFunction(() => DraftBackdrop.gibliReady());
+  const r = await p.evaluate(() => {
+    const V = DraftViewer;
+    const shot = look => {
+      const c = document.createElement('canvas'), P = DraftPaintCanvas.create(c);
+      P.setFaces(V.state.shown);
+      P.render(V.state.camera, { ...V.LOOK, ...look }, { W: 480, H: 360 });
+      const x = c.getContext('2d'), d = x.getImageData(0, 340, 480, 20).data;
+      let n = 0, s = 0, s2 = 0;
+      for (let i = 0; i < d.length; i += 4) { s += d[i + 1]; s2 += d[i + 1] * d[i + 1]; n += 1; }
+      return { url: c.toDataURL(), grain: Math.sqrt(s2 / n - (s / n) ** 2), top: [...x.getImageData(240, 4, 1, 1).data] };
+    };
+    return { a: shot({ style: 'gibli' }), b: shot({ style: 'gibli' }), colour: shot({ style: 'colour', backdrop: 'scene' }) };
+  });
+  expect(r.a.url).toBe(r.b.url);
+  expect(r.a.grain).toBeGreaterThan(r.colour.grain);
+  expect(r.a.top[2]).toBeGreaterThan(r.a.top[0]);   // sky up top
   expect(errors).toEqual([]);
 });

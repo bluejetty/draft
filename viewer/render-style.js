@@ -182,12 +182,14 @@
       plainOnly: true,
     }),
     // GIBLI (jb, 12 Dec 2026: a 3D look in a "STUDIO GIBLI style", jb's
-    // name for it): a soft hand-painted anime look -- the house's own
+    // name for it; "put gibli in the ARTIST section"): a soft hand-painted anime look -- the house's own
     // colours made warm and clear, lit by a summer sun with soft lilac
     // shadows, thin warm brown lines, in a painted countryside of big
-    // cumulus and rolling green hills (backdrop.js paintGibli).
+    // cumulus and rolling green hills -- jb's ChatGPT paintings in
+    // viewer/gibli/ (backdrop.js paintGibliPics), the drawn stand-in
+    // (paintGibli) until they load.
     gibli: Object.freeze({
-      id: 'gibli', label: 'GIBLI', scene: true, ownSky: true, gibli: true,
+      id: 'gibli', label: 'GIBLI', artist: true, scene: true, ownSky: true, gibli: true,
       background: '#9cc8ec',
       cartoon: Object.freeze({ lift: 0.9, saturate: 1.18, mid: 0.88, shade: 0.74 }),
       shadows: true,
@@ -197,7 +199,7 @@
       ambient: 0.62,
       ao: true,
       texture: 0.3,
-      grain: 0.035,
+      paper: 0.35,               // jb's watercolour paper, faintly over all (backdrop.js paperOver)
       ink: [78, 56, 44],
       inkAlpha: 0.72,
       inkW: 1.1,
@@ -362,8 +364,8 @@
     }),
   });
 
-  const ORDER = ['colour', 'lines', 'freehand', 'antique', 'model', 'clay', 'real', 'cartoon', 'gibli', 'sand',
-    'vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher', 'picasso', 'dali'];
+  const ORDER = ['colour', 'lines', 'freehand', 'antique', 'model', 'clay', 'real', 'cartoon', 'sand',
+    'vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher', 'picasso', 'dali', 'gibli'];
   const ARTISTS = ORDER.filter(k => STYLES[k].artist);
   const of = name => STYLES[name] || STYLES.colour;
   const read = () => { try { const v = localStorage.getItem(KEY); return STYLES[v] ? v : 'colour'; } catch (e) { return 'colour'; } };

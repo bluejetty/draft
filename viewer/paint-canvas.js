@@ -520,7 +520,7 @@
       // REALISTIC's WEATHER (backdrop.js): RAINY has no sun to cast shadows.
       const weather = photo && window.DraftBackdrop.weatherShown ? window.DraftBackdrop.weatherShown() : 'sunny';
       const horizon = scene ? window.DraftBackdrop.paintScene(pix, W, H, view, focal, cx, cy, full ? { x: full.x, y: full.y, H: full.H } : null,
-        photo ? { photo: true, grade: gradeY } : ST && ST.gibli ? { gibli: true } : ST && ST.beach ? { beach: true, grade: gradeY, target: camera.target } : null) : null;
+        photo ? { photo: true, grade: gradeY } : ST && ST.gibli ? { gibli: true, grade: gradeY } : ST && ST.beach ? { beach: true, grade: gradeY, target: camera.target } : null) : null;
       // A MASK face (SCENE's skirt round the ground, house-mesh.js
       // sceneRim) hides what is behind it and shows the background: a copy
       // of the background as painted, to put back where it stands.
@@ -804,8 +804,8 @@
       // clear of the house and off to the sides of its front, each a
       // picture turned to the eye, hidden by what stands nearer, with a
       // soft shadow on the lawn.
-      function plant(view, focal, cx, cy, sun, weather) {
-        const BD = window.DraftBackdrop, pics = BD.standing();
+      function plant(view, focal, cx, cy, sun, weather, gibli) {
+        const BD = window.DraftBackdrop, pics = gibli ? BD.gibliStanding() : BD.standing();
         if (!houseBox || look.trees === false) return;
         const fr = window.DraftViewerCamera.basis({ ...camera, yaw: look.frontYaw || 0 }).forward;
         const fl = Math.hypot(fr.x, fr.z) || 1;
@@ -828,7 +828,10 @@
         const CAM = window.DraftViewerCamera;
         const base = Math.min(1500, Math.max(450, CAM.reach ? CAM.reach({ fov: 40 }) : 800)) + 250;
         const STRIP = Math.tan((92 / 2048) * Math.PI / 2) * 0.93;   // far strip's tallest trees, height / distance
-        const KINDS = ['tree-maple', 'tree-oak', 'tree-spruce', 'tree-birch'];
+        // GIBLI plants its own painted trees: mostly big round ones, some
+        // poplars, and flowering bushes (kept low: a bush is not a tree).
+        const KINDS = gibli ? ['tree-round', 'tree-round', 'tree-poplar', 'tree-round', 'bush'] : ['tree-maple', 'tree-oak', 'tree-spruce', 'tree-birch'];
+        const LOW = gibli ? { bush: 0.3, 'tree-round': 0.75, 'tree-poplar': 0.85 } : {};
         // jb, 7 Dec 2026: "randomize the more forwards trees maybe have a
         // couple clumps of a few trees and then some double and singles and
         // put some a bit futher back and some a bit futher back from that
@@ -874,7 +877,8 @@
           if (!pic) return;
           const P = { x: mx + Sd.x * a + F.x * b, y: gradeY, z: mz + Sd.z * a + F.z * b };
           const q = view.toCamera(P);
-          items.push({ pic, P, h, w: h * pic.W / pic.H, q });
+          const hh = h * (LOW[k] || 1);
+          items.push({ pic, P, h: hh, w: hh * pic.W / pic.H, q });
         });
         if (!items.length) return;
         // A softer copy of each picture, halved and halved again (alpha
@@ -1069,7 +1073,7 @@
           for (let t = 0; t <= len; t += 1) dab(x0 + (x1 - x0) * t / len, y0 + (y1 - y0) * t / len, w * grow * 0.5 + 0.6, c, a);
         }));
       }
-      function lawn(view, focal, cx, cy) {
+      function lawn(view, focal, cx, cy, soft) {
         const BD = window.DraftBackdrop, f = view.forward, rt = view.right, up = view.up, e = view.eye;
         let lit = 0;
         for (let i = 0; i < W * H; i += 1) {
@@ -1086,7 +1090,13 @@
             const dx = f.x + rt.x * uu + up.x * vv, dy = f.y + rt.y * uu + up.y * vv, dz = f.z + rt.z * uu + up.z * vv;
             const dl = Math.hypot(dx, dy, dz), dist = z * dl;
             const c = BD.grassAt(e.x + dx * z, e.z + dz * z, dist / focal / Math.max(0.08, Math.abs(dy) / dl) * 0.4, dist);
-            const k = Math.min(1.1, ((pix[i] >>> 8) & 255) / lit);
+            let k = Math.min(1.1, ((pix[i] >>> 8) & 255) / lit);
+            // GIBLI: a soft painted shadow on the meadow, cool lilac, not near black
+            if (soft && k < 0.98) {
+              const s2 = 1 - (1 - k) * 0.55;
+              pix[i] = pack3(Math.min(255, (c & 255) * s2 + 22 * (1 - s2)), Math.min(255, ((c >>> 8) & 255) * s2 * 0.96), Math.min(255, ((c >>> 16) & 255) * s2 + 70 * (1 - s2)));
+              continue;
+            }
             pix[i] = pack3(Math.min(255, (c & 255) * k), Math.min(255, ((c >>> 8) & 255) * k), Math.min(255, ((c >>> 16) & 255) * k));
           }
         }
@@ -1111,6 +1121,13 @@
           lawn(view, focal, cx, cy);
           plant(view, focal, cx, cy, ST.sun ? unit(ST.sun) : LIGHT, weather);
           if (weather !== 'sunny') weatherPass(weather, horizon, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
+        }
+        // GIBLI: the site grass wears the painted meadow, its trees stand
+        // round the lot, like REALISTIC's (jb's ChatGPT paintings).
+        const gibliPics = !!(ST.gibli && scene && window.DraftBackdrop.gibliReady && window.DraftBackdrop.gibliReady());
+        if (gibliPics) {
+          lawn(view, focal, cx, cy, true);
+          plant(view, focal, cx, cy, ST.sun ? unit(ST.sun) : LIGHT, 'sunny', true);
         }
         if (ST.ao) occlude(depth, pix, W, H, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
         // SANDCASTLE: packed sand, a fine grain over every face.
@@ -1145,6 +1162,8 @@
           focal, cx, turn: camera.yaw - (look.frontYaw || 0) });
         if (ST.edges) inkLines(ST, inked, { W, H, thick, depth, owner, pix, ownsNear, dpr: size ? Math.max(1, Math.min(W, H) / 700) : dpr });
         if (under) inkOver(ST, pix, under);
+        // GIBLI: the whole picture on watercolour paper, faintly.
+        if (ST.paper && window.DraftBackdrop && window.DraftBackdrop.paperOver) window.DraftBackdrop.paperOver(pix, W, H, ST.paper, size ? Math.max(1, Math.min(W, H) / 700) : dpr);
         ctx.putImageData(image, 0, 0);
         return drawn;
       }

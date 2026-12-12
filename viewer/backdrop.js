@@ -261,12 +261,12 @@
   const HAZE = [206, 220, 234];
   // The lawn's colour at (wx, wz) in feet, `ftPx` feet to a pixel, `dist`
   // feet off: the right halving of the grass, hazed with distance.
-  let curGround = null;
+  let curGround = null, curFt = GRASS_FT, curHaze = HAZE;
   function grassAt(wx, wz, ftPx, dist) {
-    const mips = curGround || lawns[grassId];
-    const L = Math.max(0, Math.min(mips.length - 1, Math.log2(Math.max(1e-6, ftPx * mips[0].W / GRASS_FT)) + 0.5 | 0));
+    const mips = curGround || lawns[grassId], HAZE = curHaze;
+    const L = Math.max(0, Math.min(mips.length - 1, Math.log2(Math.max(1e-6, ftPx * mips[0].W / curFt)) + 0.5 | 0));
     const m = mips[L];
-    let u = (wx / GRASS_FT) % 1, v = (wz / GRASS_FT) % 1;
+    let u = (wx / curFt) % 1, v = (wz / curFt) % 1;
     if (u < 0) u += 1;
     if (v < 0) v += 1;
     const c = m.px[((v * m.H) | 0) * m.W + ((u * m.W) | 0)];
@@ -285,7 +285,7 @@
   function paintPhoto(pix, W, H, view, focal, cx, cy, ox, oy, yH, az, grade) {
     const P = photo, f = view.forward, rt = view.right, up = view.up, eye = view.eye;
     const K = kit(), S = K.sky, T = K.trees;
-    curGround = K.ground;
+    curGround = K.ground; curFt = GRASS_FT; curHaze = HAZE;
     const SKY_SPAN = 62 * Math.PI / 180;   // the sky picture's height, horizon up
     const hEye = Math.max(0.5, eye.y - grade);
     for (let y = 0; y < H; y += 1) {
@@ -366,7 +366,8 @@
     }
     // GIBLI (opts.gibli): a soft hand-painted countryside.
     if (opts && opts.gibli) {
-      paintGibli(pix, W, H, view, focal, cx, cy, ox, oy, yH, az, f, fl);
+      if (loadGibli()) paintGibliPics(pix, W, H, view, focal, cx, cy, yH, az, opts.grade || 0);
+      else paintGibli(pix, W, H, view, focal, cx, cy, ox, oy, yH, az, f, fl);
       return yH;
     }
     // SANDCASTLE's beach (opts.beach): its own sky, sea and sand.
@@ -436,6 +437,99 @@
     return yH;
   }
 
+
+  // GIBLI's pictures (jb had ChatGPT paint them, 12 Dec 2026, from the
+  // prompts in project files gibli-3d/): viewer/gibli/. Loaded on first
+  // ask; until they come the drawn countryside below stands in.
+  const GIBLI_FILES = { sky: 'gibli/sky.jpg', hills: 'gibli/hills.png', meadow: 'gibli/meadow.jpg', paper: 'gibli/paper.jpg' };
+  const GIBLI_STANDING = ['tree-round', 'tree-poplar', 'bush'];
+  const GIBLI_FT = 14;                      // feet one meadow tile covers: big enough that its brushwork shows
+  const GIBLI_HAZE = [124, 168, 100];       // far meadow fades to the hills' own foot green
+  let gib = null, gibAsked = false;
+  function loadGibli() {
+    if (gib) return gib;
+    if (gibAsked || typeof Image === 'undefined') return null;
+    gibAsked = true;
+    const got = { standing: {} };
+    const files = Object.entries(GIBLI_FILES).concat(GIBLI_STANDING.map(k => ['standing:' + k, 'gibli/' + k + '.png']));
+    let left = files.length;
+    files.forEach(([k, file]) => fetchPixels(file, t => {
+      if (k.startsWith('standing:')) { if (t) got.standing[k.slice(9)] = t; } else if (k === 'meadow') got.meadow = t ? mipsOf(t) : null;
+      else got[k] = t;
+      left -= 1;
+      if (!left && got.sky && got.hills && got.meadow) { gib = got; announce(); }
+    }));
+    return null;
+  }
+  // The painted countryside: the sky picture round the compass (twice
+  // round, so its clouds stand big), the meadow laid flat at grade in true
+  // perspective, the hills strip three times round along the horizon.
+  function paintGibliPics(pix, W, H, view, focal, cx, cy, yH, az, grade) {
+    const G = gib, S = G.sky, T = G.hills, f = view.forward, rt = view.right, up = view.up, eye = view.eye;
+    curGround = G.meadow; curFt = GIBLI_FT; curHaze = GIBLI_HAZE;
+    const SREP = 2, SKY_SPAN = (S.H / S.W) * (TAU / SREP);
+    const hEye = Math.max(0.5, eye.y - grade);
+    for (let y = 0; y < H; y += 1) {
+      const vv = (cy - (y + 0.5)) / focal, row = y * W;
+      if (y < yH) {
+        const e = Math.atan((yH - y) / focal);
+        const sy = Math.max(0, Math.min(S.H - 1, (S.H - 1) * (1 - e / SKY_SPAN))) | 0;
+        for (let x = 0; x < W; x += 1) {
+          let u = az[x] / TAU * SREP;
+          u -= Math.floor(u);
+          pix[row + x] = S.px[sy * S.W + ((u * S.W) | 0)] | 0xff000000;
+        }
+        continue;
+      }
+      for (let x = 0; x < W; x += 1) {
+        const uu = (x + 0.5 - cx) / focal;
+        const dx = f.x + rt.x * uu + up.x * vv, dy = f.y + rt.y * uu + up.y * vv, dz = f.z + rt.z * uu + up.z * vv;
+        if (dy >= -1e-4) { pix[row + x] = pack(GIBLI_HAZE[0], GIBLI_HAZE[1], GIBLI_HAZE[2]); continue; }
+        const t = hEye / -dy, dl = Math.hypot(dx, dy, dz), dist = t * dl;
+        const ftPx = dist / focal / Math.max(0.08, -dy / dl);
+        pix[row + x] = grassAt(eye.x + dx * t, eye.z + dz * t, ftPx * 0.4, dist);
+      }
+    }
+    // The hills: their foot a little into the meadow, so no seam shows.
+    const REP = 4, th = Math.tan((T.H / T.W) * (TAU / REP)) * focal * 0.7, foot = yH + 1.5 + th * 0.12;
+    if (yH > 0 && foot - th < H) {
+      const top = foot - th;
+      for (let y = Math.max(0, Math.floor(top)); y < Math.min(H, Math.ceil(foot) + 1); y += 1) {
+        const ty = Math.max(0, Math.min(T.H - 1, ((y + 0.5 - top) / th * T.H) | 0));
+        // the foot melts into the meadow over its last fifth
+        const fade = Math.max(0, Math.min(1, (foot - (y + 0.5)) / (th * 0.2)));
+        for (let x = 0; x < W; x += 1) {
+          let u = az[x] / TAU * REP;
+          u -= Math.floor(u);
+          const c = T.px[ty * T.W + ((u * T.W) | 0)], a = (c >>> 24) / 255 * fade;
+          if (a <= 0.02) continue;
+          const i = y * W + x, v = pix[i];
+          pix[i] = pack((v & 255) * (1 - a) + (c & 255) * a, ((v >>> 8) & 255) * (1 - a) + ((c >>> 8) & 255) * a, ((v >>> 16) & 255) * (1 - a) + ((c >>> 16) & 255) * a);
+        }
+      }
+    }
+  }
+  // Watercolour paper over the whole picture, faintly (`k` 0..1), tiled at
+  // `sc` screen pixels to one paper pixel.
+  function paperOver(pix, W, H, k, sc) {
+    const P = gib && gib.paper;
+    if (!P || !(k > 0)) return;
+    if (!P.mean) {
+      let m = 0;
+      for (let i = 0; i < P.px.length; i += 1) { const v = P.px[i]; m += (v & 255) * 0.3 + ((v >>> 8) & 255) * 0.55 + ((v >>> 16) & 255) * 0.15; }
+      P.mean = m / P.px.length;
+    }
+    const inv = 1 / Math.max(1, sc);
+    for (let y = 0; y < H; y += 1) {
+      const py = ((y * inv) | 0) % P.H;
+      for (let x = 0; x < W; x += 1) {
+        const c = P.px[py * P.W + (((x * inv) | 0) % P.W)];
+        const l = ((c & 255) * 0.3 + ((c >>> 8) & 255) * 0.55 + ((c >>> 16) & 255) * 0.15) / P.mean;
+        const g = 1 + (l - 1) * 2.2 * k, i = y * W + x, v = pix[i];
+        pix[i] = pack((v & 255) * g, ((v >>> 8) & 255) * g, ((v >>> 16) & 255) * g);
+      }
+    }
+  }
 
   // GIBLI (jb, 12 Dec 2026: a 3D look "STUDIO GIBLI style", jb's name for
   // it): a soft hand-painted anime countryside -- a deep summer blue sky
@@ -665,7 +759,8 @@
   }
 
   window.DraftBackdrop = Object.freeze({ KEY, BACKDROPS, DEFAULT, ORDER: Object.keys(BACKDROPS), of, read, write, paintScene,
-    photoReady: () => !!(photo && lawns[grassId]), grassAt: (...a) => (photo && lawns[grassId] ? grassAt(...a) : 0),
+    photoReady: () => !!(photo && lawns[grassId]), grassAt: (...a) => ((curGround || (photo && lawns[grassId])) ? grassAt(...a) : 0),
+    gibliReady: () => !!loadGibli(), gibliStanding: () => (gib ? gib.standing : {}), paperOver,
     GRASSES, grass: () => grassId, setGrass, standing: () => (photo && lawns[grassId] ? kit().standing : {}),
     // Pixels the far strip's foot sits below the horizon, at this focal.
     stripSink: focal => (photo ? stripSink(stripH(kit().trees, focal)) : 0),
