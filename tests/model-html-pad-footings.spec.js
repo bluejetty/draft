@@ -250,11 +250,15 @@ test('a floor layout shows the beam holding it up, and the foundation still owns
       .toBeGreaterThan(0);
     const beams = calls => calls.drawBeam2D || [];
 
-    // THE SHEET HE ASKED FOR.
+    // THE SHEET HE ASKED FOR, at full weight since 12 Dec 2026 (jb: "show
+    // the main floor beam on the foundation and on the main floor layout"):
+    // the beam holding a floor up is that layout's own, not faint context.
     const onLayout = await paintedOn(page, MAIN_FL, 'floor');
-    expect(beams(onLayout).filter(v => v === 'below').length,
+    expect(beams(onLayout).filter(v => v === 'own').length,
       'the main floor layout does not show the beam under it')
       .toBe(filed);
+    expect(beams(onLayout).filter(v => v === 'below').length,
+      'the main floor layout drew its beam faint').toBe(0);
 
     // AND THE FOUNDATION STILL DRAWS IT AS ITS OWN, at full weight -- it is
     // that plan's beam, and dimming it there would be the fix overshooting.
@@ -284,6 +288,12 @@ test('a floor layout shows the beam holding it up, and the foundation still owns
     expect(Object.keys(onWalls).length,
       'the walls plan painted nothing at all, so that zero proves nothing')
       .toBeGreaterThan(0);
+
+    // AND THE 2ND FLOOR'S BEAM IS THE 2ND FL LAYOUT'S, full weight (jb, 12
+    // Dec 2026: "then show the 2nd floor beam on the 2nd floor layout").
+    const onSecond = await paintedOn(page, SECOND_FL, 'floor');
+    expect(beams(onSecond).filter(v => v === 'own').length,
+      'the 2nd floor layout does not show the beam holding it up').toBe(carried);
   });
 
 test('the top storey has nothing overhead to draw', async ({ page }) => {

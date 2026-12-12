@@ -19,7 +19,9 @@ const base = (extra = {}) => ({
   walls: [], roofs: [], fenestrations: [], dimensions: [], floors: [], lines: [],
   outlines: [{ id: 'outline-r', levelId: MAIN_FL, garage: false, points: RECT.map(([x, z]) => P(x, z)) }],
   shapes: [], notes: [], roomTags: [], columns: [],
-  beams: [{ id: 1, start: P(-20, -8), end: P(20, -8), levelId: MAIN_FL, view: 'floor', mode: 'flush' }],
+  // The main floor's beam, on FOUNDATION: the beam the MAIN FL LAYOUT owns
+  // (jb, 12 Dec 2026, each floor layout shows the beam holding it up).
+  beams: [{ id: 1, start: P(-20, -8), end: P(20, -8), levelId: 1, view: 'foundation', mode: 'flush' }],
   boneyardOutlines: [], boneyardShelves: [], groups: [], levelLocks: [], underlays: [], surfaceOpenings: [],
   stairs: [
     { id: 7501, levelId: MAIN_FL, view: 'plan', layer: 'A-STR', start: { x: -2, z: -4 }, end: { x: 6, z: -4 },
@@ -28,14 +30,14 @@ const base = (extra = {}) => ({
   ...extra,
 });
 
-async function open(page, f, bg) {
+async function open(page, f, bg, level = MAIN_FL) {
   await h.openModel(page, { webgl: false });
   await page.evaluate(async ({ f, bg }) => {
     localStorage.setItem('draft-bg-layers', JSON.stringify(bg));
     await window.SharedFileStore.saveSharedFile(
       new File([JSON.stringify(f)], 'drawing.json', { type: 'application/json' }), 'model-drawing');
   }, { f, bg });
-  await page.goto(`/MODEL.html?level=${MAIN_FL}&view=floor`);
+  await page.goto(`/MODEL.html?level=${level}&view=floor`);
   await page.waitForFunction(() => typeof drawing !== 'undefined' && drawing?.beams?.length === 1, null, { timeout: 10000 });
   await page.evaluate(() => { view.cx = 0; view.cz = -6; view.scale = 30; paint(); });
   await page.waitForTimeout(150);
@@ -61,7 +63,11 @@ async function pickAndMove(page, at, x, z) {
 }
 
 test('FLOOR LAYOUT: a sliding beam lines up on the stair\'s corner, then a typed 2" pushes it past', async ({ page }) => {
-  const { at } = await open(page, base(), [`${MAIN_FL}:plan`]);
+  // jb's case: the 2nd floor's beam along the stairwell, filed on MAIN FL,
+  // moved on the 2ND FL LAYOUT that shows it (12 Dec 2026).
+  const { at } = await open(page, base({
+    beams: [{ id: 1, start: P(-20, -8), end: P(20, -8), levelId: MAIN_FL, view: 'floor', mode: 'flush' }],
+  }), [`${MAIN_FL}:plan`], 5);
   // The stair's corner nearest the beam, as the painter draws it.
   const corner = await page.evaluate(() => {
     const st = drawing.stairs[0];
