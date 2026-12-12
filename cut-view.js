@@ -7422,7 +7422,7 @@ if (!window.DraftCutView) {
     if (!stairs.length) return;
     const ink = a => weight(C.ink, a);
     const inks = {
-      line: C.line, stringer: weight(C.assembly, 0.15), tread: C.face, riser: C.face,
+      line: C.line, stringer: weight(C.assembly, 0.15), tread: C.face, riser: C.face, under: C.ground,
     };
     const projU = pt => pt.x * axis.x + pt.z * axis.z;
     // The viewer stands on the +dirVec side and looks the other way: a
@@ -7766,6 +7766,8 @@ if (!window.DraftCutView) {
         landSays.push({ level: Number(stair.levelId), cut: false, e: Number((top.floorTop + band.e).toFixed(4)), lo: Number(lo.toFixed(3)), hi: Number(hi.toFixed(3)) });
         beyond(() => {
           const x = X(lo), wid = (hi - lo) * pxPerFt;
+          ctx.fillStyle = C.ground;   // the paper first: nothing beyond shows through
+          ctx.fillRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
           ctx.fillStyle = weight(C.assembly, 0.08);
           ctx.strokeStyle = ink(0.45); ctx.lineWidth = 1;
           ctx.fillRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
@@ -7840,7 +7842,7 @@ if (!window.DraftCutView) {
           const profile = () => {
           SS.drawFlight(ctx, flight, layout, u => X(station(u)), yOf,
             seen ? { line: ink(0.45), stringer: weight(C.assembly, 0.08),
-              tread: weight(C.face, 0.5), riser: weight(C.face, 0.5) } : inks, headOpts);
+              tread: weight(C.face, 0.5), riser: weight(C.face, 0.5), under: C.ground } : inks, headOpts);
           if (railSides.length) {
             // 36" over the nosings, a step at the landing (SS.flightRailPoints).
             ctx.strokeStyle = seen ? ink(0.45) : C.line;
@@ -7978,6 +7980,9 @@ if (!window.DraftCutView) {
           ctx.fillStyle = weight(C.assembly, 0.15);
           ctx.strokeStyle = C.line; ctx.lineWidth = 1.25;
           const x = X(span.min), wid = (span.max - span.min) * pxPerFt;
+          const landFill = ctx.fillStyle;
+          ctx.fillStyle = C.ground; ctx.fillRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
+          ctx.fillStyle = landFill;
           ctx.fillRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
           ctx.strokeRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
           if (railSides.length && landingRailKept(landing)) {

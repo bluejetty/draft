@@ -164,14 +164,19 @@ test('stringers run to the landing underside; the top riser is the 1 1/2" backin
       topBoxes: top.boxes.filter(b => b.x < -0.01).map(b => ({ x: +b.x.toFixed(3), w: +b.w.toFixed(3), y: +b.y.toFixed(3), h: +b.h.toFixed(3) })),
     };
   });
-  // Onto a landing: the stringer foot reaches the landing's 8" underside.
-  expect(got.ontoLowest).toBeCloseTo(5 * got.riseIn + 8, 3);
+  // Onto a landing: the stringer runs down to the landing, and its underside
+  // line stops on the landing's end, above the landing's 8" underside (jb,
+  // 12 Dec 2026: "cut the line that overlaps the landing"), not across the
+  // landing's corner.
+  expect(got.ontoLowest).toBeGreaterThan(5 * got.riseIn);
+  expect(got.ontoLowest).toBeLessThanOrEqual(5 * got.riseIn + 8 + 1e-9);
   // Off a landing: the underside climbs back under the landing to its 8"
   // underside, well behind the first riser's face (-1").
   expect(Math.min(...got.offTopUnderLanding)).toBeLessThan(-5);
   // jb, 19 Nov (green circles): the stringer foot stands back under the last
-  // riser, at the landing's end, from its top to its underside...
-  expect(got.ontoEnd).toEqual(expect.arrayContaining([+(5 * got.riseIn).toFixed(3), +(5 * got.riseIn + 8).toFixed(3)]));
+  // riser, at the landing's end, from its top down to where the underside
+  // line meets that end -- the stringer's lowest point...
+  expect(got.ontoEnd).toEqual(expect.arrayContaining([+(5 * got.riseIn).toFixed(3), +got.ontoLowest.toFixed(3)]));
   // ...and a flight off a landing starts from the landing's own backing and
   // nosing, 8" deep, as the top flight starts from the floor's.
   expect(got.offBoxes).toEqual(expect.arrayContaining([

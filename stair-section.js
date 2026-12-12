@@ -175,6 +175,7 @@ if (!window.DraftStairSection) {
       const xa = uToX(ua), xb = uToX(ub);
       const x = Math.min(xa, xb), w = Math.abs(xb - xa);
       const y = yOf(eTop), h = yOf(eBottom) - y;
+      if (inks.under) { const f = ctx.fillStyle; ctx.fillStyle = inks.under; ctx.fillRect(x, y, w, h); ctx.fillStyle = f; }
       ctx.fillRect(x, y, w, h);
       ctx.strokeRect(x, y, w, h);
     };
@@ -204,11 +205,20 @@ if (!window.DraftStairSection) {
       // Back under the last riser, plumb down the landing's end to its
       // underside, then level out to where the underside line meets it
       // (jb, 19 Nov: the landing's end meets the stringer, no gap).
+      // The underside stops at the landing's end: where it reaches that
+      // plumb line above the landing's underside, the stringer ends there
+      // rather than running on across the landing's corner (jb, 12 Dec
+      // 2026, S4: "cut the line that overlaps the landing").
       const cutE = footE - bandFt;
       const endU = faceU(flight.risers) - riserThk;
+      const meetE = flight.e0 - drop - (endU - (flight.u0 - STAIR_RISER_FACE_IN / 12)) * slope;
       ctx.lineTo(uToX(endU), yOf(footE));
-      ctx.lineTo(uToX(endU), yOf(cutE));
-      ctx.lineTo(uToX(Math.max(endU, undersideU(cutE))), yOf(cutE));
+      if (meetE > cutE) {
+        ctx.lineTo(uToX(endU), yOf(Math.min(footE, meetE)));
+      } else {
+        ctx.lineTo(uToX(endU), yOf(cutE));
+        ctx.lineTo(uToX(Math.max(endU, undersideU(cutE))), yOf(cutE));
+      }
     } else {
       ctx.lineTo(uToX(undersideU(footE)), yOf(footE));
     }
@@ -222,6 +232,11 @@ if (!window.DraftStairSection) {
       ctx.lineTo(uToX(faceU(1)), yOf(rootE(faceU(1)) - drop));
     }
     ctx.closePath();
+    // `inks.under` (a SECTION through the house): the paper first, so a
+    // wall or pony wall seen beyond the stair does not show its lines
+    // through the stringer's light fill (jb, 12 Dec 2026, S2: "this line
+    // comes through the stair stringer").
+    if (inks.under) { ctx.fillStyle = inks.under; ctx.fill(); }
     ctx.fillStyle = inks.stringer;
     ctx.strokeStyle = inks.line;
     ctx.lineWidth = 1.25;
