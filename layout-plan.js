@@ -2026,15 +2026,12 @@ if (!window.DraftLayoutPlan) {
     devices.forEach(d => { const at = placeOf(d); if (at) placed.set(d.id, { d, at }); });
     ctx.save();
     if (every) {
-      const bySwitch = new Map();
-      placed.forEach(({ d, at }) => [d.switchId, ...(d.switchIds || [])].forEach(sid => {
-        if (!sid || !placed.has(sid)) return;
-        if (!bySwitch.has(sid)) bySwitch.set(sid, []);
-        bySwitch.get(sid).push(at.pt);
-      }));
-      bySwitch.forEach((lights, sid) => ES.wireChain(ES.wireStart ? ES.wireStart(placed.get(sid).at) : placed.get(sid).at.pt, lights).forEach(([a, b], i) => {
-        ES.drawWire(ctx, toS(a), toS(b), u, { bow: i % 2 ? -1 : 1, ink, weight });
-      }));
+      // A wire pulled into a shape of its own in MODEL (jb, 12 Dec 2026)
+      // keeps that shape on the sheet.
+      ES.wires(placed).forEach(w => {
+        const ctrl = w.bend ? toS(ES.wireCtrl(w.a, w.b, w.bend)) : null;
+        ES.drawWire(ctx, toS(w.a), toS(w.b), u, { bow: w.bow, ink, weight, ...(ctrl ? { ctrl } : {}) });
+      });
     }
     let drawn = 0;
     placed.forEach(({ d, at }) => {

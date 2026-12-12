@@ -15,6 +15,9 @@
 //               light wires it, a second click unwires it. A light already
 //               on another switch is wired to both (a three-way pair).
 //
+// A press on a dashed wire and a drag pulls the wire into a new curve, its
+// ends staying put (jb, 12 Dec 2026).
+//
 // With the SELECT arrow a click picks an item (DELETE takes it off), and a
 // press and drag moves it: a wall item slides along its wall or onto another,
 // a ceiling item goes where it is dropped. An AUTO item moved, rewired or
@@ -237,6 +240,61 @@
     if (typeof showSelectionProps === 'function') showSelectionProps();
   };
 
+  // ── A WIRE PULLED INTO SHAPE (jb, 12 Dec 2026: "i'd like to be able to
+  // grab the 'wire' and pull it over change its shape a bit") ─────────────
+  //
+  // With SELECT, a press on a dashed wire (not on a symbol) and a drag pulls
+  // the wire's curve through the pointer; its ends stay on the switch and the
+  // light. The shape is kept on the light the wire comes to (`wireBends`, by
+  // the switch's id), as parts of the wire's length, so it rides along when
+  // either end moves. One UNDO. An AUTO light stays AUTO: REGENERATE lays
+  // its wire round again. STRAIGHTEN in OBJ/PROP puts a picked light's
+  // wires back to the plain bow.
+  const EH_WIRE_REACH_PX = 8;
+  const ehWireUnder = p => {
+    const E = window.ModelElectric;
+    if (!E || typeof E.wires !== 'function' || !EH_ES()?.wireAt) return null;
+    const reach = Math.max(EH_WIRE_REACH_PX / ehPxPerFt(), 0.12);
+    let best = null;
+    E.wires().forEach(w => {
+      for (let i = 1; i < 40; i += 1) {
+        const u = i / 40;
+        const q = EH_ES().wireAt(w.a, w.c, w.b, u);
+        const dist = Math.hypot(q.x - p.x, q.z - p.z);
+        if (dist <= reach && (!best || dist < best.dist)) best = { w, u, dist };
+      }
+    });
+    return best;
+  };
+  const ehWireGrab = p => {
+    if (!ehOnCard() || ehPlacing || ehWiring || ehAt(p)) return null;
+    const hit = ehWireUnder(p);
+    if (!hit) return null;
+    const raw = ehAll().find(d => d && String(d.id) === String(hit.w.lightId));
+    if (!raw) return null;
+    // Held near an end, the curve would swing wildly: pull as if nearer the
+    // middle.
+    const u = Math.max(0.25, Math.min(0.75, hit.u));
+    return { item: raw, switchId: String(hit.w.switchId), a: hit.w.a, b: hit.w.b, u,
+      before: JSON.parse(JSON.stringify(raw)) };
+  };
+  const ehWireDragTo = (md, p) => {
+    const ES = EH_ES();
+    if (!ES) return;
+    const { a, b, u } = md, v = 1 - u, k = 2 * u * v;
+    const c = { x: (p.x - v * v * a.x - u * u * b.x) / k, z: (p.z - v * v * a.z - u * u * b.z) / k };
+    const bend = ES.wireBendOf(a, b, c);
+    if (!bend) return;
+    const r = n => Math.round(n * 1000) / 1000;
+    md.item.wireBends = { ...(md.item.wireBends || {}),
+      [md.switchId]: { t: r(Math.max(-1, Math.min(2, bend.t))), s: r(Math.max(-2, Math.min(2, bend.s))) } };
+  };
+  const ehWireDragEnd = md => {
+    if (JSON.stringify(md.item.wireBends) === JSON.stringify(md.before.wireBends)) return;
+    undoStack.push({ kind: 'props', edits: [{ item: md.item, before: md.before }] });
+    markDirty();
+  };
+
   // ── A PASTED COPY (jb, 12 Dec 2026: "can i make the electric symbols so i
   // can COPY and then PASTE in a new location" -- "can you drop the electric
   // symbol a foot or 2 over from the original copied one") ─────────────────
@@ -292,10 +350,16 @@
     pairs.forEach(({ copy }) => {
       const sws = [copy.switchId, ...(Array.isArray(copy.switchIds) ? copy.switchIds : [])]
         .filter(v => v != null && v !== '').map(String).map(v => ids.get(v)).filter(Boolean);
+      // A pulled wire's shape comes along to the copied switch's copy.
+      const bends = copy.wireBends && typeof copy.wireBends === 'object' ? copy.wireBends : null;
+      const keptBends = bends ? Object.fromEntries(Object.entries(bends)
+        .map(([sid, bend]) => [ids.get(String(sid)), bend]).filter(([sid]) => sid)) : {};
       delete copy.switchId;
       delete copy.switchIds;
+      delete copy.wireBends;
       if (sws.length) copy.switchId = sws[0];
       if (sws.length > 1) copy.switchIds = sws.slice(1);
+      if (Object.keys(keptBends).length) copy.wireBends = keptBends;
     });
   };
 
@@ -371,9 +435,20 @@
       box.append(ehChip('OTHER SIDE', { electricFlip: '' }, () => ehEdit(walls, d => { d.side = d.side === -1 ? 1 : -1; }),
         'Put it on the other face of its wall'));
     }
+    const pulled = list.filter(d => d.wireBends);
+    if (pulled.length) {
+      box.append(ehChip('STRAIGHTEN', { electricStraighten: '' }, () => {
+        const edits = pulled.map(item => ({ item, before: JSON.parse(JSON.stringify(item)) }));
+        pulled.forEach(item => { delete item.wireBends; });
+        undoStack.push({ kind: 'props', edits });
+        markDirty();
+        showSelectionProps();
+        paint();
+      }, 'Put the wire to this light back to its plain curve'));
+    }
     const wired = list.filter(d => d.switchId || d.switchIds);
     if (wired.length) {
-      box.append(ehChip('UNWIRE', { electricUnwire: '' }, () => ehEdit(wired, d => { delete d.switchId; delete d.switchIds; }),
+      box.append(ehChip('UNWIRE', { electricUnwire: '' }, () => ehEdit(wired, d => { delete d.switchId; delete d.switchIds; delete d.wireBends; }),
         'Take the switch wire off it'));
     }
     return { title: list.length > 1 ? `${list.length} ELECTRIC` : label(list[0].kind), node: box };
@@ -414,7 +489,8 @@
   window.ModelElectricHand = Object.freeze({
     PLACE_KINDS: EH_PLACE_KINDS, arm: ehArm, armWire: ehArmWire, cancel: ehCancel, placePress: ehPlacePress,
     at: ehAt, list: ehList, footprintOf: ehFootprintOf,
-    grab: ehGrab, dragTo: ehDragTo, dragEnd: ehDragEnd, pasted: ehPasted, pastedWires: ehPastedWires, paintPicked: ehPaintPicked, panel: ehPanel,
+    grab: ehGrab, dragTo: ehDragTo, dragEnd: ehDragEnd,
+    wireGrab: ehWireGrab, wireDragTo: ehWireDragTo, wireDragEnd: ehWireDragEnd, pasted: ehPasted, pastedWires: ehPastedWires, paintPicked: ehPaintPicked, panel: ehPanel,
     chipsFor: ehChipsFor, refreshChips: refreshHandChips,
     placing: () => ehPlacing, wiring: () => (ehWiring ? { ...ehWiring } : null),
   });

@@ -16,7 +16,8 @@
 //
 // THE WIRE is derived, never stored: a light names the switch that works it
 // (`switchId`), and the wire runs from that switch to its nearest light,
-// then light to light -- the way jb's sheets chain them.
+// then light to light -- the way jb's sheets chain them. Only its shape, once
+// pulled, is kept: on the light it comes to (`wireBends`, part 33).
 //
 // Loaded after part 30 and sharing the page's scope: drawing, ctx, canvas,
 // toS, activeLevelId, activeViewId, activeCut, boneyardActive, paint.
@@ -70,6 +71,7 @@
     if (!symbols || typeof symbols.drawKind !== 'function' || !ctx) return;
     const shown = elShown();
     const marks = [];
+    const wiresDrawn = [];
     if (shown.length) {
       const o = toS({ x: 0, y: 0, z: 0 }), e = toS({ x: 1, y: 0, z: 0 });
       const u = Math.hypot(e.x - o.x, e.y - o.y);
@@ -78,24 +80,17 @@
         const at = elPlace(device);
         if (at) placed.set(device.id, { device, at });
       });
-      // THE WIRES FIRST, under the marks they join.
+      // THE WIRES FIRST, under the marks they join. A light worked from two
+      // places (a three-way pair) wires to each switch of the pair drawn on
+      // this floor. A wire pulled into a shape of its own (part 33) is drawn
+      // through its pull point.
       if ((activeViewId() || 'plan') === 'e-power') {
-        const bySwitch = new Map();
-        // A light worked from two places (a three-way pair) wires to each
-        // switch of the pair drawn on this floor.
-        placed.forEach(({ device, at }) => {
-          [device.switchId, ...(device.switchIds || [])].forEach(sid => {
-            if (!sid || !placed.has(sid)) return;
-            if (!bySwitch.has(sid)) bySwitch.set(sid, []);
-            bySwitch.get(sid).push(at.pt);
-          });
-        });
-        bySwitch.forEach((lights, switchId) => {
-          const sw = placed.get(switchId).at;
-          const from = typeof symbols.wireStart === 'function' ? symbols.wireStart(sw) : sw.pt;
-          symbols.wireChain(from, lights).forEach(([a, b], i) => {
-            symbols.drawWire(ctx, toS(a), toS(b), u, { bow: i % 2 ? -1 : 1 });
-          });
+        const byDevice = new Map();
+        placed.forEach((v, id) => byDevice.set(id, { d: v.device, at: v.at }));
+        symbols.wires(byDevice).forEach(w => {
+          const ctrl = w.bend ? toS(symbols.wireCtrl(w.a, w.b, w.bend)) : null;
+          symbols.drawWire(ctx, toS(w.a), toS(w.b), u, { bow: w.bow, ...(ctrl ? { ctrl } : {}) });
+          wiresDrawn.push({ switchId: w.switchId, lightId: w.lightId, ...(w.bend ? { bend: w.bend } : {}) });
         });
       }
       placed.forEach(({ device, at }) => {
@@ -118,9 +113,21 @@
     // The picked ones ringed, and the switch WIRE is working from (part 33).
     window.ModelElectricHand?.paintPicked();
     // What the plan drew, for a spec to read (as the other parts publish).
-    if (canvas) canvas.setAttribute('data-electric-devices', JSON.stringify(marks));
+    if (canvas) {
+      canvas.setAttribute('data-electric-devices', JSON.stringify(marks));
+      canvas.setAttribute('data-electric-wires', JSON.stringify(wiresDrawn));
+    }
   };
 
-  window.ModelElectric = Object.freeze({ paint: paintElectric, devices: elDevices, place: elPlace, shown: elShown });
+  // THE WIRES ON THIS CARD, in plan feet, with each one's pull point `c`
+  // (part 33 finds the one under a press with these).
+  const elWires = () => {
+    if ((activeViewId() || 'plan') !== 'e-power' || !ES() || typeof ES().wires !== 'function') return [];
+    const placed = new Map();
+    elShown().forEach(device => { const at = elPlace(device); if (at) placed.set(device.id, { d: device, at }); });
+    return ES().wires(placed).map(w => ({ ...w, c: ES().wireCtrl(w.a, w.b, w.bend, w.bow) }));
+  };
+
+  window.ModelElectric = Object.freeze({ paint: paintElectric, devices: elDevices, place: elPlace, shown: elShown, wires: elWires });
   if (typeof paint === 'function') paint();
 })();
