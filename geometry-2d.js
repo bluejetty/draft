@@ -5418,6 +5418,13 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
         [at(clamped.offset + half, startOff - padFt), at(clamped.offset + half, endOff + padFt)],
       ],
       glazing: [at(clamped.offset - half, midOff), at(clamped.offset + half, midOff)],
+      // THE WALL'S TWO FACES ACROSS THE OPENING, without the pad: where the
+      // wall below a window sill (or under an outside door's threshold)
+      // shows on the plan (jb, 12 Dec 2026).
+      faces: [
+        [at(clamped.offset - half, startOff), at(clamped.offset + half, startOff)],
+        [at(clamped.offset - half, endOff), at(clamped.offset + half, endOff)],
+      ],
     };
   };
 

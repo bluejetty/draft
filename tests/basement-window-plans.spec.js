@@ -84,8 +84,10 @@ test('FOUNDATION draws the window as a hole in the concrete: no glass, no frame,
   expect(await darkest(page, 19.4, 19.95, 7.6)).toBeGreaterThan(220);
   expect(await darkest(page, 19.4, 19.95, 9.4)).toBeGreaterThan(220);
   // Where the lining hides, nothing at all: no panes, no frame blocks.
-  expect(await darkest(page, 18.9, 19.3, 8.5)).toBeGreaterThan(220);
-  expect(await darkest(page, 18.9, 19.3, 6.55)).toBeGreaterThan(220);
+  // (Stopped short of the concrete's inside face at 19.33: since 12 Dec the
+  // face runs on across the hole, light grey -- tests/wall-below-openings.)
+  expect(await darkest(page, 18.9, 19.25, 8.5)).toBeGreaterThan(220);
+  expect(await darkest(page, 18.9, 19.25, 6.55)).toBeGreaterThan(220);
   // And each jamb closes the cut concrete: a line across it at the jamb.
   expect(await darkest(page, 19.6, 19.6, 6.5)).toBeLessThan(120);
 });

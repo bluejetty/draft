@@ -5868,13 +5868,34 @@ if (!window.DraftRender2D) {
       return { ...a, x: a.x + (b.x - a.x) / run * across, z: a.z + (b.z - a.z) / run * across };
     };
     const glazing = [mid(geoInfo.jambs[0]), mid(geoInfo.jambs[1])];
+    // The faces of the slices this plan shows, pad left off.
+    const faceAt = d => geoInfo.jambs.map(([a, b]) => {
+      const run = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const pad = Math.max(0, (run - total) / 2);
+      return { ...a, x: a.x + (b.x - a.x) / run * (pad + d), z: a.z + (b.z - a.z) / run * (pad + d) };
+    });
     return {
       ...geoInfo,
+      faces: [faceAt(lo), faceAt(hi)],
       corners: [jambs[0][0], jambs[1][0], jambs[1][1], jambs[0][1]],
       jambs,
       glazing,
       center: { ...geoInfo.center, x: (glazing[0].x + glazing[1].x) / 2, z: (glazing[0].z + glazing[1].z) / 2 },
     };
+  };
+
+  // A window always; a door only when it is an outside one -- typed EXT,
+  // or, for a door drawn before doors had a type, hung in an outside wall
+  // (one whose drawn line is a face, refLine left / right).
+  const showsWallBelow = (opening, geoInfo) => {
+    if (!opening) return false;
+    if (opening.type === 'window') return true;
+    if (opening.type !== 'door' || opening.garage === true || opening.doorType === 'garage') return false;
+    if (opening.doorStyle === 'opening') return false;
+    if (opening.doorType === 'ext') return true;
+    if (opening.doorType === 'int') return false;
+    const ref = geoInfo && geoInfo.wall && geoInfo.wall.refLine;
+    return ref === 'left' || ref === 'right';
   };
 
   function drawOpening2D(ctx, toS, opening, options = {}, env = {}) {
@@ -5903,6 +5924,30 @@ if (!window.DraftRender2D) {
       const sa = toS(a), sb = toS(b);
       ctx.beginPath(); ctx.moveTo(sa.x, sa.y); ctx.lineTo(sb.x, sb.y); ctx.stroke();
     });
+    // ── THE WALL BELOW, SEEN ACROSS THE OPENING (jb, 12 Dec 2026) ────────
+    //
+    // "on the windows and ext doors can we show the wall lines below (the
+    // ext and int lines, can make them gray or lighterweight" -- "about
+    // 5.5" apart parallel", "more in the basement". The plan is cut above
+    // the sill, so the wall under a window is seen, not cut: its two faces
+    // run across the hole at the wall's own thickness, in a thin grey line
+    // that reads as BELOW and never fights the window. An outside door's
+    // threshold is drawn the same. An inside door is a gap to the floor and
+    // gets none; a garage door neither (the slab runs through). A cased
+    // OPENING keeps its own dashed header lines instead.
+    if (showsWallBelow(opening, geoInfo)) {
+      const faces = geoInfo.faces || [[geoInfo.corners[0], geoInfo.corners[1]],
+        [geoInfo.corners[3], geoInfo.corners[2]]];
+      ctx.save();
+      ctx.strokeStyle = ink;
+      ctx.globalAlpha *= 0.55;   // grey on any skin, whatever form its ink takes
+      ctx.lineWidth = 0.75;
+      faces.forEach(([a, b]) => {
+        const sa = toS(a), sb = toS(b);
+        ctx.beginPath(); ctx.moveTo(sa.x, sa.y); ctx.lineTo(sb.x, sb.y); ctx.stroke();
+      });
+      ctx.restore();
+    }
     // A basement window set to the depth of the wall over it (jb, 3 Dec
     // 2026): its panes and frame blocks in that wall's plane, the rest of
     // the concrete the open return round it.
