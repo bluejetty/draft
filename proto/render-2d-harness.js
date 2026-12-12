@@ -3398,6 +3398,21 @@ suite('drawFloor2D', 'a deck takes no wash: a light diagonal hatch, or nothing (
   expect('still outlined', count(bare, 'stroke'), 1);
 });
 
+suite('deckHatch2D', 'one deck hatch for the plan and the section band (jb, 12 Dec 2026)', R => {
+  const ctx = recordingCtx();
+  R.deckHatch2D(ctx, { minX: 0, maxX: 200, minY: 0, maxY: 20 }, 20, '#123456');
+  expect('clipped even-odd to the caller\'s path', calls(ctx, 'clip')[0][0], 'evenodd');
+  expect('in the colour given', sets(ctx, 'strokeStyle').includes('#123456'), true);
+  expect('faintly', sets(ctx, 'globalAlpha').some(a => a < 0.5), true);
+  expect('1 ft apart across 10 ft and a bit', count(ctx, 'lineTo') >= 10 && count(ctx, 'lineTo') <= 13, true);
+  const tight = recordingCtx();
+  R.deckHatch2D(tight, { minX: 0, maxX: 200, minY: 0, maxY: 20 }, 2, '#000');
+  expect('doubled until 5 px apart when zoomed out', count(tight, 'lineTo') <= 50, true);
+  const none = recordingCtx();
+  R.deckHatch2D(none, { minX: 0, maxX: 200, minY: 0, maxY: 20 }, 0, '#000');
+  expect('no scale, nothing drawn', none.tape.length, 0);
+});
+
 suite('drawFloor2D', 'a preview is dashed and grows no handles', R => {
   const ctx = recordingCtx();
   R.drawFloor2D(ctx, toS, { points: RECT }, { preview: true }, floorEnv());
