@@ -637,6 +637,11 @@
     border:1px solid var(--edge-panel); border-radius:4px; background: var(--surface-chip); cursor:pointer;
     color: var(--ink-primary); font: 600 11px 'Barlow Condensed', system-ui, sans-serif; letter-spacing:0.04em; }
   #lay-logo-grid button.on { border-color: var(--accent-mark); color: var(--accent-mark); }
+  /* A LOGO'S X (jb, 12 Dec 2026: "little X in upper right of each logo so i
+     can delete the ones i don't need"), the same X as a sheet thumbnail's.
+     Only on the office's own logos: the shipped marks live in the code. */
+  #lay-logo-grid button { position:relative; }
+  #lay-logo-grid .lay-logo-x { right:2px; top:2px; }
   /* EACH LOGO ON THE WHITE IT PRINTS ON, whatever the skin: a mark with a
      transparent ground read against a night panel is not the mark the
      sheet will carry. */
@@ -6718,12 +6723,53 @@ class Component extends PageLogic {
         });
       }
       button.append(name);
+      if (logoId) {
+        const x = document.createElement('span');
+        x.className = 'lay-sheet-x lay-logo-x';
+        x.setAttribute('role', 'button');
+        x.dataset.logoDelete = logoId;
+        x.title = `Delete ${mark.label}`;
+        x.setAttribute('aria-label', `Delete ${mark.label}`);
+        x.textContent = '\u00d7';
+        x.addEventListener('click', e => {
+          e.stopPropagation();
+          this._deleteLogo(logoId, mark.label);
+        });
+        button.append(x);
+      }
       button.addEventListener('click', () => {
         this._setTitleblockMark(mark.id);
         this._closeLogoPicker();
       });
       grid.append(button);
     });
+  }
+
+  // AN OFFICE LOGO DELETED from the company standard -- the same record
+  // COMPANY STANDARDS' REMOVE takes it from. It asks first, like a sheet's X
+  // with drawings on it: the picture is gone for good once it is out. A
+  // titleblock wearing it goes back to ROUGH DRAFTER; a REAL ESTATE PLAN
+  // logo box naming it falls back to the first mark, as it always has for a
+  // mark it cannot find.
+  _deleteLogo(id, label) {
+    const T = window.DraftTitleblock;
+    const manager = window.DraftProfileManager;
+    if (!T || !manager) return;
+    const logos = this._companyLogos();
+    if (!logos.some(entry => entry.id === id)) return;
+    if (!window.confirm(`Delete the logo ${label}? This cannot be undone.`)) return;
+    const next = T.normaliseCompanyLogos(logos.filter(logo => logo.id !== id));
+    const active = manager.getActive('standards');
+    const content = active?.content || {};
+    manager.saveActive(manager.createPackage('standards', active?.name || manager.defaultName(),
+      { ...content, model: { ...(content.model || {}), companyLogos: next } }));
+    this._loadTitleblockLogos();
+    if (this.state.titleblockMark === `${T.LOGO_ID_PREFIX}${id}`) this._setTitleblockMark('roughdrafter');
+    else this._draw();
+    this._paintPanel();
+    this._paintLogoGrid();
+    this._logoNote(`${label} deleted.`);
+    document.querySelector('[data-logo-picker] [data-logo-close]')?.focus();
   }
 
   // THE NAME AN OFFICE LOGO GOES BY, written to the company standard -- the
@@ -6745,7 +6791,8 @@ class Component extends PageLogic {
     this._draw();
   }
 
-  // A FILE TO A LOGO: decoded, brought down to 512px, its margin trimmed off
+  // A FILE TO A LOGO: decoded, brought down to 512px, its margin trimmed to a
+  // little air round the artwork
   // (a letterhead PNG is mostly white -- Movie, 14 Oct, "too much boarder"),
   // PNG out so transparency survives, and kept in the active company
   // standard as COMPANY nn -- the same record COMPANY STANDARDS writes, so
@@ -6762,10 +6809,23 @@ class Component extends PageLogic {
     let dataUrl;
     try {
       const c = await window.DraftLogoFile.toCanvas(file, 512);
-      const box = trimBox(c.getContext('2d'), c.width, c.height);
+      const g = c.getContext('2d');
+      const box = trimBox(g, c.width, c.height);
+      const trimmed = box.w < c.width || box.h < c.height;
+      // A LITTLE OF THE BACKGROUND KEPT ROUND IT (jb, 12 Dec 2026: "fits
+      // with a little extra around"), in the background's own colour, so the
+      // wording no longer runs to the edge of the cell. Filled rather than
+      // read back out of the file, so a mark drawn right to the file's edge
+      // gets the same air. A picture that bleeds to its edge was not trimmed
+      // and is kept just as it is.
+      const m = trimmed ? window.DraftLogoFile.marginOf(box) : 0;
       const out = document.createElement('canvas');
-      out.width = box.w; out.height = box.h;
-      out.getContext('2d').drawImage(c, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+      out.width = box.w + m * 2; out.height = box.h + m * 2;
+      const o = out.getContext('2d');
+      // The corner pixel IS the background (trimBox's own rule), stretched
+      // over the whole picture; a clear corner draws nothing.
+      if (m) o.drawImage(c, 0, 0, 1, 1, 0, 0, out.width, out.height);
+      o.drawImage(c, box.x, box.y, box.w, box.h, m, m, box.w, box.h);
       dataUrl = out.toDataURL('image/png');
     } catch (error) {
       this._logoNote(error.message || 'That logo could not be read.', true);

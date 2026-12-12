@@ -13,6 +13,11 @@ const SPEC = 'tests/layout-sheet-edit.spec.js';
 
 const MUTANTS = [
   { file: 'LAYOUT.html',
+    name: 'a deleted logo is kept',
+    find: "    const next = T.normaliseCompanyLogos(logos.filter(logo => logo.id !== id));\n",
+    with: "    const next = logos;\n",
+    test: 'a double press on the titleblock\'s logo opens the picker: pick one, or add a picture of your own' },
+  { file: 'LAYOUT.html',
     name: 'a renamed logo is not written',
     find: "    if (!logos.some(logo => logo.id === id)) return;\n",
     with: "    return;\n",
