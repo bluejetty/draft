@@ -622,6 +622,8 @@ test.describe('MODEL.html tier 1', () => {
       './deck-finishes.js',
       // WINDOW WELL's record and numbers (jb, 2 Dec 2026), window-wells.js.
       './window-wells.js',
+      // ROOF VENT's rules and even spacing (jb, 12 Dec 2026), roof-vents.js.
+      './roof-vents.js',
       // A STAIR BY HAND (Movie, 25 Oct): the downward record for a press, an
       // aim, a shape and UP or DOWN. Pure, beside the geometry it reads.
       './stair-place.js',
@@ -752,6 +754,8 @@ test.describe('MODEL.html tier 1', () => {
       './model/31-electric.js',
       './model/32-auto-electric.js',
       './model/33-electric-hand.js',
+      // ROOF VENT: along a ridge on the ROOF plan (jb, 12 Dec 2026).
+      './model/34-roof-vents.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT

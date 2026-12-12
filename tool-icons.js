@@ -63,6 +63,9 @@ if (!window.DraftToolIcons) {
     // three-sided well out from it, and the rock in the bottom.
     windowwell: '<path d="M4 3v18" stroke-width="2.6" /><path d="M4 9h3v6H4" stroke-width="1" />'
       + '<path d="M4 6h15v12H4" /><path d="M8 16h1M12 15h1M15 16h1M10 17h1" stroke-width="1.6" />',
+    // ROOF VENT (jb, 12 Dec 2026): the ridge dashed across, a square vent
+    // each side of it.
+    roofvent: '<path d="M2 12h20" stroke-dasharray="3 2" stroke-width="1.4" /><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" />',
     // SITE PLAN (jb, 9 Nov: "make it look like a site plan"): the lot line
     // dot-dashed the way the plan draws it, the house footprint inside with
     // its gable, and a north arrow in the corner.
@@ -113,6 +116,7 @@ if (!window.DraftToolIcons) {
     railing: 'draw a deck or stair railing',
     deckstair: 'put a stair down off a deck edge, with its concrete pad',
     windowwell: 'put a window well outside a basement window',
+    roofvent: 'click a ridge on the ROOF plan to lay 1 ft roof vents along both sides of it',
     siteplan: 'size the lot, draw it, or bring a site plan in',
     ceiling: 'draw trays, vaults and bulkheads on the CEILING plan',
     outline: 'trace the house outline',

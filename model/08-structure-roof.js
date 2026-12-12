@@ -1620,6 +1620,8 @@
     deckstair: 'deckStairs',
     // A WINDOW WELL (jb, 2 Dec 2026), model/28.
     windowwell: 'windowWells',
+    // A ROOF VENT (jb, 12 Dec 2026), model/34.
+    roofvent: 'roofVents',
     // AN ELECTRIC ITEM (jb, 6 Dec 2026), model/33.
     electric: 'electricDevices',
   });
@@ -1660,6 +1662,8 @@
   NOT_COPIED.add('deckstair');
   // A WINDOW WELL is bound to its wall by id: not carried.
   NOT_COPIED.add('windowwell');
+  // A ROOF VENT is laid by its ridge: not carried.
+  NOT_COPIED.add('roofvent');
   // AN ELECTRIC ITEM COPIES (jb, 12 Dec 2026: "can i make the electric
   // symbols so i can COPY and then PASTE in a new location"); it rode its
   // wall by id and was left out until then. Where it lands is

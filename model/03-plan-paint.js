@@ -2666,6 +2666,8 @@
         // THE WINDOW WELLS (jb, 2 Dec 2026), model/28: outside the basement
         // windows on BASEMENT and FOUNDATION; the footing drain tile too.
         window.ModelWindowWells?.paint(ctx);
+        // THE ROOF VENTS (jb, 12 Dec 2026), model/34: on the ROOF plan.
+        window.ModelRoofVents?.paint(ctx);
         // ── BEAMS AND COLUMNS ON TOP (jb, 28 Nov 2026: "can you bring the
         // BEAM and columns to the top layer") ─────────────────────────────
         // A beam running along a stairwell was buried under the stair's

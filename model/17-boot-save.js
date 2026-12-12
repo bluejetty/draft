@@ -194,6 +194,9 @@
       // WINDOW WELLS (jb, 2 Dec 2026), the same way (model/28).
       ...(parsed.windowWells !== undefined && F.windowWells
         ? { windowWells: F.windowWells(parsed.windowWells, levelIds) } : {}),
+      // ROOF VENTS (jb, 12 Dec 2026), the same way (model/34).
+      ...(parsed.roofVents !== undefined && F.roofVents
+        ? { roofVents: F.roofVents(parsed.roofVents, levelIds) } : {}),
     };
     if (WT.adoptFinishSettings) WT.adoptFinishSettings(drawing);
     adoptNotes();

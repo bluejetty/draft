@@ -400,6 +400,9 @@
       const ring = window.ModelWindowWells.footprintOf(item);
       if (ring) out.push({ type: 'windowwell', item, parts: [ring] });
     });
+    if (filterAllows('roofvent')) (window.ModelRoofVents?.list() || []).forEach(item => {
+      out.push({ type: 'roofvent', item, parts: [window.ModelRoofVents.footprintOf(item)] });
+    });
     if (filterAllows('electric')) (window.ModelElectricHand?.list() || []).forEach(item => {
       const ring = window.ModelElectricHand.footprintOf(item);
       if (ring) out.push({ type: 'electric', item, parts: [ring] });
@@ -1615,6 +1618,11 @@
     if (filterAllows('windowwell')) {
       const well = window.ModelWindowWells?.at(worldPt);
       if (well && take({ type: 'windowwell', item: well })) return out;
+    }
+    // A ROOF VENT (jb, 12 Dec 2026), model/34: ahead of the roof it sits on.
+    if (filterAllows('roofvent')) {
+      const vent = window.ModelRoofVents?.at(worldPt);
+      if (vent && take({ type: 'roofvent', item: vent })) return out;
     }
     // AN ELECTRIC ITEM on the ELECTRIC card (model/33), ahead of the wall
     // it stands on.
