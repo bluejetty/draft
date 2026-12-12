@@ -239,3 +239,43 @@ test('3D: a top flight of one riser builds the nosing and a riser board, no trea
   expect(r.one.head).toBe(r.two.head);
   expect(r.one.risersUp, 'a riser board up under the nosing').toBeGreaterThan(0);
 });
+
+// OBJ/PROP HAS A BOX PER FLIGHT TOO (jb, 12 Dec 2026: "can you add a
+// selection in OBJ prop for those too so i have multiple ways to change
+// it"). Each box reads what its plan figure reads and changes that flight
+// alone, as the double-click does.
+test('OBJ/PROP: TOP / MIDDLE / BOTTOM FLIGHT WIDTH read the plan figures and change one flight each', async ({ page }) => {
+  await openModel(page, fileWith(), 5);
+  await page.evaluate(id => {
+    selection = [{ type: 'stair', item: drawing.stairs.find(s => Number(s.id) === id) }];
+    showSelectionProps();
+  }, UP_ID);
+  const names = await page.locator('[data-prop-row^="flight width "] .props-title').allTextContents();
+  expect([...new Set(names)]).toEqual(['TOP FLIGHT WIDTH', 'MIDDLE FLIGHT WIDTH', 'BOTTOM FLIGHT WIDTH']);
+  const boxFor = leg => page.locator(`[data-prop-row="flight width ${leg + 1}"] input[data-stair-flight-width]`).first();
+  const marks = JSON.parse(await page.locator('#plan').getAttribute('data-stair-width-marks') || '[]');
+  const was = await parts(page);
+  const drawnW = [was.runs[0].w, was.middle.w, was.runs[1].w];
+  for (const leg of [0, 1, 2]) {
+    expect(Number(await boxFor(leg).inputValue()), `flight ${leg} box`).toBeCloseTo(drawnW[leg], 1);
+  }
+  expect(marks.some(m => m[0] === UP_ID)).toBe(true);
+  // Middle wider by 4: the top and bottom stay put.
+  await boxFor(1).fill(String(Math.round(drawnW[1]) + 4));
+  await boxFor(1).press('Enter');
+  await page.waitForTimeout(150);
+  let now = await parts(page);
+  expect(now.middle.w).toBeCloseTo(Math.round(drawnW[1]) + 4, 2);
+  expect(now.runs).toEqual(was.runs);
+  // Top narrower by 3 (it reads its drawn width, legWiden counted): the
+  // middle and bottom flights stay where they are.
+  const mid = now.middle;
+  await boxFor(0).fill(String(Math.round(drawnW[0]) - 3));
+  await boxFor(0).press('Enter');
+  await page.waitForTimeout(150);
+  now = await parts(page);
+  expect(now.runs[0].w).toBeCloseTo(Math.round(drawnW[0]) - 3, 2);
+  expect(now.runs[1]).toEqual(was.runs[1]);
+  expect(now.middle).toEqual(mid);
+  expect(Number(await boxFor(0).inputValue())).toBeCloseTo(Math.round(drawnW[0]) - 3, 1);
+});

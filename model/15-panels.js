@@ -3842,6 +3842,47 @@
     wInput.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') wInput.blur(); });
     wInput.addEventListener('change', () => { setStairWidth(stair, wInput.value); redraw(); });
     width.append(wName, wInput);
+    // EACH FLIGHT'S OWN WIDTH (jb, 12 Dec 2026: "i need to change the middle
+    // (39) stairs to increase the width but don't see an option to change
+    // it" ... "need one for the top too"). An L or U gets one box per flight
+    // under WIDTH (IN), reading what the plan's figure on that flight says
+    // (a flight drawn wider beside an exterior wall counts), and changing
+    // that flight alone -- the same as a double-click on the figure
+    // (setStairFlightWidth); WIDTH (IN) still sets them all.
+    const flightWidthRows = [];
+    if (split) {
+      const parts = SG.stairPlanParts(stair, layout);
+      const runs = parts?.runs || [];
+      const drawn = split.shape === 'U' ? [runs[0], parts?.middle, runs[1]] : [runs[0], runs[1]];
+      const flights = split.shape === 'L' ? [[0, 'TOP FLIGHT WIDTH'], [1, 'BOTTOM FLIGHT WIDTH']]
+        : [[0, 'TOP FLIGHT WIDTH'], ...(parts?.middle ? [[1, 'MIDDLE FLIGHT WIDTH']] : []), [2, 'BOTTOM FLIGHT WIDTH']];
+      flights.forEach(([leg, label]) => {
+        const ownIn = SG.stairFlightWidthFt(stair, leg) * 12;
+        const run = drawn[leg];
+        const seenIn = run && Number(run.widthFt) > 0 ? Number(run.widthFt) * 12 : ownIn;
+        const extra = seenIn - ownIn;
+        const row = document.createElement('div');
+        row.dataset.propRow = `flight width ${leg + 1}`;
+        const name = document.createElement('div');
+        name.className = 'props-title';
+        name.textContent = label;
+        const inch = document.createElement('input');
+        inch.type = 'number';
+        inch.dataset.stairFlightWidth = String(leg + 1);
+        inch.min = String(stairMinWidthIn() + Math.max(0, extra));
+        inch.step = '1';
+        inch.value = String(Math.round(seenIn * 8) / 8);
+        inch.title = 'This flight alone, in inches, as its figure on the plan reads. The other flights stay where they are.';
+        inch.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') inch.blur(); });
+        inch.addEventListener('change', () => {
+          const v = Number(inch.value);
+          if (Number.isFinite(v) && Math.abs(v - seenIn) > 1e-6) setStairFlightWidth(stair, leg, v - extra);
+          redraw();
+        });
+        row.append(name, inch);
+        flightWidthRows.push(row);
+      });
+    }
     const risers = document.createElement('div');
     risers.dataset.propRow = 'risers';
     const rName = document.createElement('div');
@@ -3863,7 +3904,7 @@
     count.textContent = `${layout.risers} @ ${F.formatInchesOnly(layout.riserIn)} \u00b7 RUN ${F.formatArchitecturalInches(layout.runFt * 12)}`;
     rRow.append(step('\u2212', -1, 'less'), count, step('+', 1, 'more'));
     risers.append(rName, rRow);
-    box.append(width, risers, propRow('RAIL', [['left', 'LEFT'], ['right', 'RIGHT'], ['both', 'BOTH'], ['none', 'NONE']],
+    box.append(width, ...flightWidthRows, risers, propRow('RAIL', [['left', 'LEFT'], ['right', 'RIGHT'], ['both', 'BOTH'], ['none', 'NONE']],
       stair.rail || 'left', id => {
         stairEditMatched(stair, () => editStair(stair, st => { st.rail = id; return null; }));
         redraw();
