@@ -2338,6 +2338,16 @@ if (!window.DraftDrawingFormat) {
   // rather than one kind with a surface flag.
   const DEVICE_HOSTS = { 'floor-ac': 'floor', 'ceiling-ac': 'ceiling' };
 
+  const wireBends = raw => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out = {};
+    Object.entries(raw).slice(0, 8).forEach(([sid, bend]) => {
+      const t = num(bend?.t), s = num(bend?.s);
+      const key = String(sid || '').trim();
+      if (key && t !== null && s !== null && Math.abs(t) <= 4 && Math.abs(s) <= 4) out[key] = { t, s };
+    });
+    return Object.keys(out).length ? { wireBends: out } : {};
+  };
   const electricDevices = (rawDevices, levelIds) => (Array.isArray(rawDevices) ? rawDevices : [])
     .map(device => {
       const deviceLevelId = levelId(device?.levelId, levelIds);
@@ -2362,6 +2372,10 @@ if (!window.DraftDrawingFormat) {
         // a light worked from two places names both. Written only when set.
         ...(Array.isArray(device?.switchIds) && device.switchIds.some(s => s != null && String(s).trim())
           ? { switchIds: [...new Set(device.switchIds.map(s => String(s ?? '').trim()).filter(Boolean))].slice(0, 4) } : {}),
+        // A WIRE PULLED INTO SHAPE (jb, 12 Dec 2026): the bend { t, s } of the
+        // wire that comes to this light from each switch, by the switch's id
+        // (electric-symbols.js wireCtrl). Written only when set.
+        ...wireBends(device?.wireBends),
       };
       if (DEVICE_WALL_KINDS.includes(kind)) {
         const wallId = String(device?.wallId || '').trim();

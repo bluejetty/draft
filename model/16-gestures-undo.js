@@ -832,6 +832,13 @@
         canvas.setPointerCapture(e.pointerId);
         return;
       }
+      // A DASHED WIRE pressed: pulled into a new curve (jb, 12 Dec 2026).
+      const wire = window.ModelElectricHand.wireGrab?.(at);
+      if (wire) {
+        moveDrag = { kind: 'electricwire', ...wire, grab: at, sx: e.clientX, sy: e.clientY, active: false };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
     }
     if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelGround) {
       if (window.ModelGround.placePress(at)) return;
@@ -1398,6 +1405,7 @@
         if (md.kind === 'windowwell') { window.ModelWindowWells.dragTo(md, raw); paint(); return; }
         if (md.kind === 'roofvent') { window.ModelRoofVents.dragTo(md, raw); paint(); return; }
         if (md.kind === 'electric') { window.ModelElectricHand.dragTo(md, raw); paint(); return; }
+        if (md.kind === 'electricwire') { window.ModelElectricHand.wireDragTo(md, raw); paint(); return; }
         if (md.kind === 'gablewall') { gableWallDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'roofend') { roofEndDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'beamend') {
@@ -2105,6 +2113,14 @@
         moveDrag = null;
         if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         if (md.active) window.ModelElectricHand.dragEnd(md);
+        paint();
+        return;
+      }
+      // AN ELECTRIC WIRE pulled into a new curve (model/33), or only pressed.
+      if (md.kind === 'electricwire') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        if (md.active) window.ModelElectricHand.wireDragEnd(md);
         paint();
         return;
       }

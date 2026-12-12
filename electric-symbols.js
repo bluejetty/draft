@@ -315,11 +315,18 @@
   // SWITCH/LIGHT WIRE: the dashed curve from a switch to the first light it
   // works, then light to light (jb's sheets chain them; they never fan out
   // from the switch). It bows to one side; `bow` +1 / -1 picks which.
+  //
+  // A WIRE PULLED INTO A SHAPE OF ITS OWN (jb, 12 Dec 2026: "i'd like to be
+  // able to grab the 'wire' and pull it over change its shape a bit"):
+  // `opts.ctrl` is the curve's pull point on the screen, from wireCtrl.
+  const WIRE_BOW = 0.28;
   const drawWire = (ctx, a, b, u, opts = {}) => {
     const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
     if (!(len > 1)) return false;
-    const k = 0.28 * (opts.bow === -1 ? -1 : 1);
-    const cx = (a.x + b.x) / 2 - dy * k, cy = (a.y + b.y) / 2 + dx * k;
+    const k = WIRE_BOW * (opts.bow === -1 ? -1 : 1);
+    const pulled = opts.ctrl && Number.isFinite(opts.ctrl.x) && Number.isFinite(opts.ctrl.y);
+    const cx = pulled ? opts.ctrl.x : (a.x + b.x) / 2 - dy * k;
+    const cy = pulled ? opts.ctrl.y : (a.y + b.y) / 2 + dx * k;
     ctx.save();
     ctx.strokeStyle = opts.ink || RED;
     ctx.lineWidth = weightPx(u, opts.weight) * 0.8;
@@ -354,6 +361,52 @@
       at = next;
     }
     return pairs;
+  };
+
+  // THE PULL POINT OF A WIRE, in plan feet, a to b ({x, z} each). A wire
+  // never pulled bows the way drawWire bows it (`bow` +1 / -1); a pulled one
+  // keeps `bend` = { t, s }: t along a->b and s across it, both as parts of
+  // its length, so it keeps its shape when the switch or the light moves.
+  const wireCtrl = (a, b, bend, bow) => {
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const t = bend && Number.isFinite(bend.t) ? bend.t : 0.5;
+    const s = bend && Number.isFinite(bend.s) ? bend.s : WIRE_BOW * (bow === -1 ? -1 : 1);
+    return { x: a.x + dx * t - dz * s, z: a.z + dz * t + dx * s };
+  };
+  // ...and back: the bend that puts the pull point at c.
+  const wireBendOf = (a, b, c) => {
+    const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+    if (!(l2 > 1e-9)) return null;
+    const rx = c.x - a.x, rz = c.z - a.z;
+    return { t: (rx * dx + rz * dz) / l2, s: (rz * dx - rx * dz) / l2 };
+  };
+  // A POINT ON THE CURVE at u in 0..1 (the quadratic the wire is drawn as).
+  const wireAt = (a, c, b, u) => {
+    const v = 1 - u;
+    return { x: v * v * a.x + 2 * u * v * c.x + u * u * b.x, z: v * v * a.z + 2 * u * v * c.z + u * u * b.z };
+  };
+  // EVERY WIRE OF A FLOOR: `placed` maps a device id to { d, at } (the
+  // device and its place, as model/31 and the LAYOUT sheet find them). Out:
+  // { switchId, lightId, a, b, bow, bend } a wire -- b always a light, its
+  // own `wireBends[switchId]` the bend of the wire that comes to it.
+  const wires = placed => {
+    const bySwitch = new Map();
+    placed.forEach(({ d, at }) => {
+      [d.switchId, ...(d.switchIds || [])].forEach(sid => {
+        if (!sid || !placed.has(sid)) return;
+        if (!bySwitch.has(sid)) bySwitch.set(sid, []);
+        bySwitch.get(sid).push({ x: at.pt.x, z: at.pt.z, id: d.id, bends: d.wireBends });
+      });
+    });
+    const out = [];
+    bySwitch.forEach((lights, sid) => {
+      wireChain(wireStart(placed.get(sid).at), lights).forEach(([a, b], i) => {
+        const bend = b.bends && b.bends[sid];
+        out.push({ switchId: sid, lightId: b.id, a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z },
+          bow: i % 2 ? -1 : 1, ...(bend ? { bend: { t: bend.t, s: bend.s } } : {}) });
+      });
+    });
+    return out;
   };
 
   // THE LEGEND ON THE SHEET (jb, 6 Dec 2026), his sheets' own: a mark and
@@ -420,6 +473,7 @@
     RED, BLACK, drawLegend, legendSizeIn, LEGEND_W_IN,
     outletMark, wallOutlet, floorOutlet, ceilingOutlet, boxedOutlet, drawDevice,
     KINDS, LEGEND, reachFt, drawKind, drawLegendMark, drawWire, wireChain, wireStart,
+    wireCtrl, wireBendOf, wireAt, wires,
   });
   if (typeof window !== 'undefined') window.DraftElectricSymbols = API;
   if (typeof module !== 'undefined') module.exports = API;
