@@ -133,6 +133,7 @@
   let elevDimPts = [];
   let elevDimPlacing = false;
   let elevSnapLit = null;    // { kind, at: { u, e } }
+  let elevSnapNodes = [];    // painter-made nodes no ink makes (heel tops)
   let elevInk = null;        // { segs: px pieces, frame, feet: cache }
   let elevNotePress = null;  // { at, x, y } -- a note press not yet lifted
   // DETAIL SNAPSHOT's box in hand (jb, 20 Nov 2026): its first corner, and

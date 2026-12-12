@@ -882,6 +882,16 @@
         return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
       };
 
+      // THE TRIM LEAVES A LITTLE AIR (jb, 12 Dec 2026: "fits with a little
+      // extra around"): the artwork's box grown by logo-file.js's margin, so
+      // the wording does not run to the edge of the mark's cell. A picture
+      // that bleeds to its edge is still left whole.
+      const trimmedRect = canvas => {
+        const box = contentBounds(canvas);
+        if (box.w >= canvas.width && box.h >= canvas.height) return { ...box };
+        return window.DraftLogoFile.withMargin(box, canvas.width, canvas.height);
+      };
+
       // ── THE NEXT COMPANY NUMBER ────────────────────────────────────────
       // Movie, 14 Oct: "change its name to COMPANY 01 (not LOGO) (and allow
       // others to have 02 03 04 etc", then "allow them to remane COMPANY 01
@@ -1085,7 +1095,7 @@
       cropCanvas.addEventListener('pointercancel', endDrag);
 
       document.querySelector('[data-crop-trim]').addEventListener('click', () => {
-        crop.rect = { ...contentBounds(crop.canvas) };
+        crop.rect = trimmedRect(crop.canvas);
         paintCrop();
       });
       document.querySelector('[data-crop-all]').addEventListener('click', () => {
@@ -1101,7 +1111,7 @@
       // has to find; WHOLE IMAGE is one press away for a mark that wants its
       // own margin.
       const openCrop = (canvas, label, onUse) => {
-        crop = { canvas, label, onUse, rect: { ...contentBounds(canvas) } };
+        crop = { canvas, label, onUse, rect: trimmedRect(canvas) };
         cropBack.hidden = false;
         paintCrop();
       };

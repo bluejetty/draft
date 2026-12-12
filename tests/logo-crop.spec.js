@@ -51,14 +51,16 @@ test('the crop opens on the artwork, not on the file — the border is already o
     await expect(page.locator('[data-crop-back]')).toBeVisible();
     // TRIMMED ALREADY, with no press: cropping is what he asked for, so it is
     // the state the dialog opens in rather than a button he has to find.
+    // A LITTLE AIR KEPT ROUND IT (jb, 12 Dec 2026: "fits with a little extra
+    // around"): 8% of the 40 side, 3 px, on every side.
     expect(await cropRect(page), 'the crop opened on the whole file, border and all')
-      .toEqual({ w: 40, h: 20 });
+      .toEqual({ w: 46, h: 26 });
 
     // AND THE WHOLE FILE IS ONE PRESS AWAY, for a mark that wants its margin.
     await page.locator('[data-crop-all]').click();
     expect(await cropRect(page)).toEqual({ w: 200, h: 120 });
     await page.locator('[data-crop-trim]').click();
-    expect(await cropRect(page)).toEqual({ w: 40, h: 20 });
+    expect(await cropRect(page)).toEqual({ w: 46, h: 26 });
   });
 
 test('a picture that bleeds to its edge is left whole', async ({ page }) => {
@@ -180,7 +182,7 @@ test('a logo already in the list can be cropped again', async ({ page }) => {
   await expect(page.locator('[data-crop-back]')).toBeVisible();
   // IT OPENS ON THE ARTWORK AGAIN -- the stored picture still has the border,
   // so there is still something to trim.
-  expect(await cropRect(page)).toEqual({ w: 40, h: 20 });
+  expect(await cropRect(page)).toEqual({ w: 46, h: 26 });
   await page.locator('[data-crop-use]').click();
 
   const after = await page.evaluate(() =>

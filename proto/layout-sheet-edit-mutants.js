@@ -59,7 +59,7 @@ const MUTANTS = [
     test: 'logo opens the picker' },
   { file: 'LAYOUT.html',
     name: 'an uploaded logo keeps its margin',
-    find: "      const box = trimBox(c.getContext('2d'), c.width, c.height);",
+    find: "      const box = trimBox(g, c.width, c.height);",
     with: "      const box = { x: 0, y: 0, w: c.width, h: c.height };",
     test: 'logo opens the picker' },
   { file: 'logo-file.js',

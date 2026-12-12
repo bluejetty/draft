@@ -282,7 +282,8 @@
   const elevCatch = (raw, square) => {
     if (!raw || !window.DraftElevSnap) return null;
     const own = elevMarkPieces();
-    return window.DraftElevSnap.catchAt(elevInkFeet().concat(own.segs), own.nodes, raw,
+    const nodes = elevInk && elevInk.nodes ? own.nodes.concat(elevInk.nodes) : own.nodes;
+    return window.DraftElevSnap.catchAt(elevInkFeet().concat(own.segs), nodes, raw,
       { node: elevReachFt('node'), corner: elevReachFt('corner'), line: square ? -1 : elevReachFt('line') });
   };
   // THE POINT A PRESS TAKES: what the hand has caught, else the square.

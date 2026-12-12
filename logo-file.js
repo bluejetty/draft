@@ -88,5 +88,23 @@
 
   const toCanvas = (file, maxPx = 512) => (isPdf(file) ? fromPdf(file, maxPx) : fromImage(file, maxPx));
 
-  window.DraftLogoFile = Object.freeze({ ACCEPT, TYPES, EXTENSIONS, isPdf, toCanvas });
+  // A LITTLE AIR ROUND A TRIMMED LOGO (jb, 12 Dec 2026: "fits with a little
+  // extra around"). Trimming to the artwork's own box left the wording
+  // touching the picture's edge, so the mark looked cut off in its cell and
+  // no margin drawn in the file made any difference -- it was trimmed off
+  // again. The trim keeps this much of the background on every side: a share
+  // of the artwork's longer side, so a wide wordmark and a square mark get
+  // the same look.
+  const MARGIN = 0.08;
+  const marginOf = box => Math.max(1, Math.round(Math.max(box.w, box.h) * MARGIN));
+  // The trimmed box grown by that margin, kept inside the picture (for a crop
+  // box, which can only take what the file has).
+  const withMargin = (box, w, h) => {
+    const m = marginOf(box);
+    const x0 = Math.max(0, box.x - m), y0 = Math.max(0, box.y - m);
+    const x1 = Math.min(w, box.x + box.w + m), y1 = Math.min(h, box.y + box.h + m);
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  };
+
+  window.DraftLogoFile = Object.freeze({ ACCEPT, TYPES, EXTENSIONS, isPdf, toCanvas, MARGIN, marginOf, withMargin });
 })();

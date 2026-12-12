@@ -1313,6 +1313,8 @@ if (!window.DraftCutView) {
   // left-hand normal from its stored line, the measure wallFaceOffsets
   // gives), with the wall's own faces as wallLo / wallHi, and the wall over
   // it as `above`. Only where the wall over is thinner than the window's.
+  // The plate a basement window sits on, on the concrete (jb, 12 Dec 2026).
+  const WINDOW_SILL_PLATE_THICK_IN = 1.5;
   function windowDepthBands(env, stack) {
     const out = new Map();
     const fens = typeof env.fenestrations === 'function' ? env.fenestrations() || [] : [];
@@ -4129,6 +4131,7 @@ if (!window.DraftCutView) {
     const sectionDeckSays = [];
     // Each window piece cut in a wall beside the wall's own opening (drawSectionWall).
     const stackedSays = [];
+    const tallJointSays = [];
     const levelRuns = levelId => {
       const polys = env.floors().filter(floor => floor.levelId === levelId
         && !floor.garage && (floor.view || 'plan') !== 'foundation'
@@ -4491,8 +4494,10 @@ if (!window.DraftCutView) {
     // from the wall above -- the wall is open between its sill and head and
     // the window unit stands in it, as in a wall above. A piece that runs on
     // past this wall's top draws no head here: the wall above has it.
+    const sectionWindowPlates = [];
     let depthBands = new Map();
     try { depthBands = windowDepthBands(env, stack); } catch (e) { depthBands = new Map(); }
+    const sectionPlatesBeyond = [];
     fdnCrossings.forEach(c => {
       if (c.garage) return;
       const span = stackWallSpanFt(env, stack, c.wall, {});
@@ -4518,7 +4523,68 @@ if (!window.DraftCutView) {
       }
       paintSectionWindow(ctx, X, Y, pxPerFt, c.u, c.width, bot, top, piece.hasSill, piece.hasHead, C, INK, ink,
         { wallTop: span.top, wallFoot: fdn.wallBottom + (Number(c.wall.baseHeight) || 0) }, depth);
+      // ── A SILL PLATE UNDER THE WINDOW (jb, 12 Dec 2026) ─────────────────
+      //
+      // "where windows are installed can we show the top of the foundation
+      // wall under the window as a 1.5\" sill plate? ... very top of conc
+      // under the window"; then "can we show the sill plate all the way
+      // across the 8\" (even though it should only be 5.5\" we don't need
+      // to see it like that". The window stays where it is: the top 1 1/2"
+      // of the concrete under it is drawn as a wood plate the concrete's
+      // whole width.
+      const wallFoot = fdn.wallBottom + (Number(c.wall.baseHeight) || 0);
+      const winPlateFt = WINDOW_SILL_PLATE_THICK_IN / 12;
+      if (piece.hasSill && bot - winPlateFt > wallFoot + SAME_POINT_FT) {
+        const conc = sectionConcreteSpan(c);
+        const pBot = bot - winPlateFt;
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.fillStyle = C.ground;
+        ctx.fillRect(X(conc.lo), Y(bot), (conc.hi - conc.lo) * pxPerFt, winPlateFt * pxPerFt);
+        ctx.fillStyle = weight(C.assembly, 0.22);
+        ctx.fillRect(X(conc.lo), Y(bot), (conc.hi - conc.lo) * pxPerFt, winPlateFt * pxPerFt);
+        ctx.strokeStyle = INK; ctx.lineWidth = 1;
+        ctx.strokeRect(X(conc.lo), Y(bot), (conc.hi - conc.lo) * pxPerFt, winPlateFt * pxPerFt);
+        ctx.restore();
+        sectionWindowPlates.push({ wall: String(c.wall.id), lo: Number(conc.lo.toFixed(4)), hi: Number(conc.hi.toFixed(4)),
+          bottom: Number(pBot.toFixed(4)), top: Number(bot.toFixed(4)),
+          concLo: Number(conc.lo.toFixed(4)), concHi: Number(conc.hi.toFixed(4)) });
+      }
+      // ── THE PLATE OVER THE RETURN IS SEEN BEYOND (jb, 12 Dec 2026) ────
+      //
+      // jb, on S3 at the side door: "the 'sill plate' is showing dark, but
+      // should be in the background (white with outline like the line
+      // below)". An opening that runs on up into the wall above stops here
+      // at the concrete's top (the ledge), and the 1 1/2" between that and
+      // where the floor bears -- the sill plate, and the lining beside it --
+      // was left as the crossing painted it: cut fill. The cut is through
+      // the opening, so that strip is the plate beside the opening, past
+      // the cut: white, outlined like the frame piece at the foot.
+      const plateTop = fdn.wallTop;
+      const plateFt = plateTop - top;
+      if (!piece.hasHead && top >= span.top - SAME_POINT_FT && plateFt > SAME_POINT_FT && plateFt < 0.5) {
+        const lowU = c.u - c.width / 2, highU = c.u + c.width / 2;
+        let u0 = lowU, u1 = highU;
+        if (depth && depth.u1 - depth.u0 > 0.05) {
+          // Only over the return: the unit's own plane runs on up open.
+          u0 = depth.u0 - lowU > 0.01 ? lowU : depth.u1;
+          u1 = depth.u0 - lowU > 0.01 ? depth.u0 : highU;
+        }
+        if (u1 - u0 > 0.01) {
+          ctx.save();
+          ctx.setLineDash([]);
+          ctx.fillStyle = C.face; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+          ctx.fillRect(X(u0), Y(plateTop), (u1 - u0) * pxPerFt, plateFt * pxPerFt);
+          ctx.strokeRect(X(u0), Y(plateTop), (u1 - u0) * pxPerFt, plateFt * pxPerFt);
+          ctx.restore();
+          sectionPlatesBeyond.push({ wall: String(c.wall.id), u0: Number(u0.toFixed(4)), u1: Number(u1.toFixed(4)),
+            lo: Number(top.toFixed(4)), hi: Number(plateTop.toFixed(4)),
+            px: [X(u0), Y(plateTop), (u1 - u0) * pxPerFt, plateFt * pxPerFt].map(n => Number(n.toFixed(1))) });
+        }
+      }
     });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-window-sill-plates', JSON.stringify(sectionWindowPlates));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-plates-beyond', JSON.stringify(sectionPlatesBeyond));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-drain-tile', JSON.stringify(sectionTileSays));
     // ── THE SLAB STOPS AT THE INSIDE FACE ────────────────────────────────
     //
@@ -4919,9 +4985,22 @@ if (!window.DraftCutView) {
           const tall = spec.thickFt * pxPerFt;
           ctx.fillStyle = C.ground;
           ctx.fillRect(x, Y(top), wid, tall);
-          ctx.fillStyle = weight(C.assembly, 0.15);
+          // THE PLAN'S DECK HATCH, NOT THE FLOOR'S WASH (jb, 12 Dec 2026:
+          // "can you make the deck fill on the sections match the fill from
+          // the plan"). The house floor band keeps its grey-blue wash; the
+          // deck band is paper with the plan's own faint 45 degree hatch
+          // (render-2d deckHatch2D, 1 ft apart), so a deck reads apart from
+          // a floor. A page without render-2d keeps the old wash.
+          const hatch = window.DraftRender2D && window.DraftRender2D.deckHatch2D;
+          if (hatch) {
+            ctx.beginPath();
+            ctx.rect(x, Y(top), wid, tall);
+            hatch(ctx, { minX: x, maxX: x + wid, minY: Y(top), maxY: Y(top) + tall }, pxPerFt, INK);
+          } else {
+            ctx.fillStyle = weight(C.assembly, 0.15);
+            ctx.fillRect(x, Y(top), wid, tall);
+          }
           ctx.strokeStyle = INK; ctx.lineWidth = 1;
-          ctx.fillRect(x, Y(top), wid, tall);
           ctx.strokeRect(x, Y(top), wid, tall);
           ctx.fillStyle = ink(0.55);
           ctx.font = `600 ${textPx(9)}px 'Barlow Condensed', system-ui, sans-serif`;
@@ -4964,10 +5043,30 @@ if (!window.DraftCutView) {
           const gableTop = gableTopOf(c, own);
           if (gableTop != null) sectionGableSays.push({ id: c.wall.id, u: Number(c.u.toFixed(3)), top: Number(gableTop.toFixed(4)), plate: Number(own.wallTop.toFixed(4)),
             lo: Number((c.u - c.width / 2).toFixed(4)), hi: Number((c.u + c.width / 2).toFixed(4)) });
-          drawSectionWall(env, ctx, X, Y, pxPerFt, c, own, { ...(opts || {}), stackedPieces, gableTop, stackedSays }, C, fdn);
+          // A TALL WALL STANDING ON THE WALL BELOW (jb, 12 Dec 2026, TIMBER
+          // S3: "take out the dark line at 2nd floor where the 'tall wall'
+          // goes through the floor"): where its foot, down through the floor
+          // package, lands on the top of a cut wall of the storey below in
+          // the same line, the two read as one wall -- no joint across it.
+          const tallFoot = !c.garage && Number.isFinite(own.floorBottom) && tallWallAt(env, c.wall, c.alongWall)
+            ? Math.min(own.floorTop, own.floorBottom) : null;
+          const jointBelow = tallFoot == null ? null : crossings
+            .filter(d => d !== c && d.wall.levelId !== c.wall.levelId && (d.wall.view || 'plan') === 'plan' && !d.garage)
+            .map(d => {
+              const below = stack.floors.find(l => l.id === d.wall.levelId);
+              if (!below || Math.abs(below.wallTop - tallFoot) > SAME_POINT_FT) return null;
+              const lo = Math.max(c.u - c.width / 2, d.u - d.width / 2), hi = Math.min(c.u + c.width / 2, d.u + d.width / 2);
+              return hi - lo > SAME_POINT_FT ? { lo, hi, foot: tallFoot, id: d.wall.id } : null;
+            })
+            .filter(Boolean)
+            .sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo))[0] || null;
+          if (jointBelow) tallJointSays.push({ id: c.wall.id, below: jointBelow.id, e: Number(tallFoot.toFixed(4)),
+            lo: Number(jointBelow.lo.toFixed(4)), hi: Number(jointBelow.hi.toFixed(4)) });
+          drawSectionWall(env, ctx, X, Y, pxPerFt, c, own, { ...(opts || {}), stackedPieces, gableTop, stackedSays, jointBelow }, C, fdn);
         });
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-stacked-windows', JSON.stringify(stackedSays));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-tall-wall-joints', JSON.stringify(tallJointSays));
 
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-decks', JSON.stringify(sectionDeckSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-gable-walls', JSON.stringify(sectionGableSays));
@@ -5166,7 +5265,7 @@ if (!window.DraftCutView) {
         else ctx.lineTo(X(p.u), Y(lift(p)));
       });
       ctx.strokeStyle = ink(0.6); ctx.lineWidth = 1;
-      const gableStrips = [], chordTops = [];
+      const gableStrips = [], chordTops = [], heelNodes = [];
       ctx.beginPath();
       roofChords.forEach(chord => {
         const prof = chord.profile;
@@ -5235,15 +5334,41 @@ if (!window.DraftCutView) {
           ctx.moveTo(px, Y(footY));
           ctx.lineTo(px, Y(underAt(u)));
         };
+        // THE HEEL'S TOP IS A NODE (jb, 12 Dec 2026: "i drew a line in for
+        // where the heel should be measured from the top of the wall to the
+        // underside of roof sheating. can we place a 'node' at the location
+        // where the lines intersect"). The wall's outside face carried up
+        // plumb meets the roof's surface line -- the top of the top chord,
+        // which is the underside of the sheathing -- and nothing is drawn
+        // through that point (the heel face stops at the chord's underside),
+        // so the snap had no corner to catch there. Handed out as a snap
+        // node (`opts.snapNodes`, in the view's feet), not drawn.
+        const slopeHyp = u => {
+          for (let i = 1; i < prof.length; i++) {
+            if (u <= prof[i].u + SAME_POINT_FT) {
+              const a = prof[i - 1], b = prof[i];
+              return Math.hypot(1, b.u - a.u > SAME_POINT_FT ? (b.rise - a.rise) / (b.u - a.u) : 0);
+            }
+          }
+          return 1;
+        };
+        const surfaceAt = u => underAt(u) + chordFt * slopeHyp(u);
+        const heelNode = u => {
+          const e = surfaceAt(u);
+          if (!Number.isFinite(e)) return;
+          heelNodes.push({ u: Number(u.toFixed(4)), e: Number(e.toFixed(4)), plate: Number(chord.elev.toFixed(4)) });
+        };
         const gaps = [];
         if (leftEave) {
           const wallU = first.u + overLo;
+          heelNode(wallU);
           gaps.push([wallU, wallU + chordFt]);
           heelFace(wallU, chord.elev);
           heelFace(wallU + chordFt, chord.elev + chordFt);
         }
         if (rightEave) {
           const wallU = last.u - overHi;
+          heelNode(wallU);
           gaps.push([wallU - chordFt, wallU]);
           heelFace(wallU, chord.elev);
           heelFace(wallU - chordFt, chord.elev + chordFt);
@@ -5316,6 +5441,8 @@ if (!window.DraftCutView) {
       if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-gable-strips', JSON.stringify(gableStrips.map(g => ({
         u0: Number(g.u0.toFixed(4)), u1: Number(g.u1.toFixed(4)), bottom: Number(g.bottom.toFixed(4)), top: Number(g.top.toFixed(4)) }))));
       if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-chord-tops', JSON.stringify(chordTops));
+      if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-heel-nodes', JSON.stringify(heelNodes));
+      if (opts && Array.isArray(opts.snapNodes)) heelNodes.forEach(n => opts.snapNodes.push({ u: n.u, e: n.e }));
     }
     if (hologramPass(opts)) return;
     paintElevationPhotos(ctx, cut, { x0, y0, pxPerFt, uMin, yTop }, opts, true);
@@ -7375,7 +7502,7 @@ if (!window.DraftCutView) {
     if (!stairs.length) return;
     const ink = a => weight(C.ink, a);
     const inks = {
-      line: C.line, stringer: weight(C.assembly, 0.15), tread: C.face, riser: C.face,
+      line: C.line, stringer: weight(C.assembly, 0.15), tread: C.face, riser: C.face, under: C.ground,
     };
     const projU = pt => pt.x * axis.x + pt.z * axis.z;
     // The viewer stands on the +dirVec side and looks the other way: a
@@ -7389,6 +7516,7 @@ if (!window.DraftCutView) {
     const headSays = [];
     const landSays = [];
     const footSays = [];
+    const flightRailSays = [];
     stairs.forEach(stair => {
       const top = stack.floors.find(level => level.id === Number(stair.levelId));
       if (!top) return;
@@ -7633,11 +7761,12 @@ if (!window.DraftCutView) {
         const station = u => projU(run.start) + (u - flight.u0) * c;
         if (flight.ontoLanding) {
           landingEnds.push({ e: flight.e0 - flight.risers * riseStep,
-            u: station(flight.u0 + flight.risers * runStep - SG.STAIR_RISER_FACE_IN / 12 - riserThkFt) });
+            u: station(flight.u0 + flight.risers * runStep - SG.STAIR_RISER_FACE_IN / 12 - riserThkFt),
+            railU: station(flight.u0 + flight.risers * runStep) });
           footSays.push({ level: Number(stair.levelId), e: Number((top.floorTop + flight.e0 - flight.risers * riseStep).toFixed(4)),
             u: Number(landingEnds[landingEnds.length - 1].u.toFixed(3)) });
         }
-        if (flight.offLanding) landingEnds.push({ e: flight.e0, u: station(flight.u0 - openingFt) });
+        if (flight.offLanding) landingEnds.push({ e: flight.e0, u: station(flight.u0 - openingFt), railU: station(flight.u0) });
       });
       // THE BACKING RUNS BACK TO THE HEADER (jb, 11 Dec 2026, his blue line
       // along the floor out past the cut beam to the flight below): where
@@ -7667,6 +7796,43 @@ if (!window.DraftCutView) {
         });
         return b - a > SAME_POINT_FT ? [a, b] : [lo, hi];
       };
+      // ── THE RAIL RUNS ON THROUGH THE TURN (jb, 12 Dec 2026, TIMBER S3: "can
+      // you make the top rail join, and make cut that extra peice at
+      // bottom"). A landing's level rail stopped at the backing, 2" short
+      // of the sloped rail starting over the top nosing; and the flight
+      // onto a landing dropped plumb a riser at its last nosing to meet the
+      // landing's rail. Now the slope runs on at the nosings' pitch till it
+      // meets the landing's rail, 36" over the landing, and the level rail
+      // runs from that point to the next flight's top nosing: one line.
+      // ACROSS THE STAIR (jb, 12 Dec 2026, TIMBER S2: "left doesnt meet and
+      // overlapped on right, maybe shift over the horiz line"): the level
+      // rail ran on to the wall face, past the rail of the flight seen
+      // end-on, which stands in from the stair's side. It stops on that rail.
+      const endOnRailUs = [];
+      paired.forEach(([run, flight]) => {
+        if (!run || !flight) return;
+        const c = run.dir.x * axis.x + run.dir.z * axis.z;
+        if (Math.abs(c) > Math.SQRT1_2) return;
+        const half = (Number(run.widthFt) || stair.widthFt) / 2;
+        const rp = { x: -run.dir.z, z: run.dir.x };
+        railSides.forEach(side => {
+          const v = side * Math.max(0.05, half - SG.STAIR_RAIL_INSET_FT);
+          endOnRailUs.push(projU({ x: run.start.x + rp.x * v, z: run.start.z + rp.z * v }));
+        });
+      });
+      const railSpan = (lo, hi, e) => {
+        let a = lo, b = hi;
+        landingEnds.filter(end => Math.abs(end.e - e) < 0.05 && end.railU != null).forEach(end => {
+          if (Math.abs(end.u - lo) < 1e-6) a = end.railU;
+          else if (Math.abs(end.u - hi) < 1e-6) b = end.railU;
+        });
+        if (b < a) [a, b] = [b, a];
+        endOnRailUs.forEach(u => {
+          if (!(u > a + SAME_POINT_FT && u < b - SAME_POINT_FT)) return;
+          if (b - u <= 0.75) b = u; else if (u - a <= 0.75) a = u;
+        });
+        return b - a > SAME_POINT_FT ? [a, b] : [lo, hi];
+      };
       (parts.landings || []).forEach(landing => {
         const railed = railSides.length && landingRailKept(landing);
         const band = landing.flatIndex == null ? null : flatsSeen[landing.flatIndex];
@@ -7680,13 +7846,15 @@ if (!window.DraftCutView) {
         landSays.push({ level: Number(stair.levelId), cut: false, e: Number((top.floorTop + band.e).toFixed(4)), lo: Number(lo.toFixed(3)), hi: Number(hi.toFixed(3)) });
         beyond(() => {
           const x = X(lo), wid = (hi - lo) * pxPerFt;
+          ctx.fillStyle = C.ground;   // the paper first: nothing beyond shows through
+          ctx.fillRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
           ctx.fillStyle = weight(C.assembly, 0.08);
           ctx.strokeStyle = ink(0.45); ctx.lineWidth = 1;
           ctx.fillRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
           ctx.strokeRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
           if (railed) {
             ctx.beginPath();
-            landingRail(lo, hi, landing.poly, band.e).forEach(([a, b]) => {
+            landingRail(...railSpan(lo, hi, band.e), landing.poly, band.e).forEach(([a, b]) => {
               ctx.moveTo(X(a), yOf(band.e + RAIL_FT)); ctx.lineTo(X(b), yOf(band.e + RAIL_FT));
             });
             ctx.stroke();
@@ -7754,13 +7922,18 @@ if (!window.DraftCutView) {
           const profile = () => {
           SS.drawFlight(ctx, flight, layout, u => X(station(u)), yOf,
             seen ? { line: ink(0.45), stringer: weight(C.assembly, 0.08),
-              tread: weight(C.face, 0.5), riser: weight(C.face, 0.5) } : inks, headOpts);
+              tread: weight(C.face, 0.5), riser: weight(C.face, 0.5), under: C.ground } : inks, headOpts);
           if (railSides.length) {
             // 36" over the nosings, a step at the landing (SS.flightRailPoints).
             ctx.strokeStyle = seen ? ink(0.45) : C.line;
             ctx.lineWidth = seen ? 1 : 2;
             ctx.beginPath();
-            SS.flightRailPoints(flight, layout).forEach((p, i) => {
+            // Onto a landing the slope runs on to meet the landing's rail
+            // (railSpan above), no plumb step at the last nosing.
+            const railPts = flight.ontoLanding
+              ? [{ u: flight.u0, e: flight.e0 }, { u: flight.u0 + flight.risers * runStep, e: flight.e0 - flight.risers * riseStep }]
+              : SS.flightRailPoints(flight, layout);
+            railPts.forEach((p, i) => {
               const x = X(station(p.u)), y = yOf(p.e + RAIL_FT);
               if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
             });
@@ -7768,6 +7941,12 @@ if (!window.DraftCutView) {
           }
           };
           if (seen) beyond(profile); else profile();
+          if (railSides.length) {
+            const railPts = flight.ontoLanding
+              ? [{ u: flight.u0, e: flight.e0 }, { u: flight.u0 + flight.risers * runStep, e: flight.e0 - flight.risers * riseStep }]
+              : SS.flightRailPoints(flight, layout);
+            flightRailSays.push({ level: Number(stair.levelId), pts: railPts.map(p => ({ u: Number(station(p.u).toFixed(3)), e: Number(p.e.toFixed(4)) })) });
+          }
           return;
         }
         // ACROSS THE RUN AND BEYOND THE CUT: the flight end-on, every nosing
@@ -7881,12 +8060,15 @@ if (!window.DraftCutView) {
           ctx.fillStyle = weight(C.assembly, 0.15);
           ctx.strokeStyle = C.line; ctx.lineWidth = 1.25;
           const x = X(span.min), wid = (span.max - span.min) * pxPerFt;
+          const landFill = ctx.fillStyle;
+          ctx.fillStyle = C.ground; ctx.fillRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
+          ctx.fillStyle = landFill;
           ctx.fillRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
           ctx.strokeRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
           if (railSides.length && landingRailKept(landing)) {
             ctx.strokeStyle = C.line; ctx.lineWidth = 2;
             ctx.beginPath();
-            landingRail(span.min, span.max, landing.poly, eL).forEach(([a, b]) => {
+            landingRail(...railSpan(span.min, span.max, eL), landing.poly, eL).forEach(([a, b]) => {
               ctx.moveTo(X(a), yOf(eL + RAIL_FT)); ctx.lineTo(X(b), yOf(eL + RAIL_FT));
             });
             ctx.stroke();
@@ -7900,6 +8082,7 @@ if (!window.DraftCutView) {
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-stair-heads', JSON.stringify(headSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-landings', JSON.stringify(landSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-flight-feet', JSON.stringify(footSays));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-flight-rails', JSON.stringify(flightRailSays));
   }
 
   // One crossed wall on the section: the stud rectangle for its level, with
@@ -8134,7 +8317,9 @@ if (!window.DraftCutView) {
         ctx.beginPath(); ctx.moveTo(X(ru0), Y(top)); ctx.lineTo(X(ru1), Y(top)); ctx.stroke();
         // And the return's jamb seen past the glass, light: the inside face
         // of the unit up from the sill to the ledge.
-        ctx.strokeStyle = ink(0.35); ctx.lineWidth = 1;
+        // A touch darker than it was (0.35), jb 12 Dec 2026: "can we darken
+        // the 'background line' just a bit more". Still well under the cut.
+        ctx.strokeStyle = ink(0.5); ctx.lineWidth = 1;
         const jx = depth.u0 - (u - width / 2) > 0.01 ? depth.u0 : depth.u1;
         ctx.beginPath(); ctx.moveTo(X(jx), Y(top)); ctx.lineTo(X(jx), Y(bot)); ctx.stroke();
         ctx.strokeStyle = INK;
@@ -8206,12 +8391,39 @@ if (!window.DraftCutView) {
     // (A sill of 0 is "at the floor" here, not "unset": kept a hair above.)
     const opening = ownOpening || (piece ? { ...piece.f, sillHeight: Math.max(piece.sill, 1e-4), headHeight: piece.head } : null);
     sectionFinishLayer(ctx, X, Y, pxPerFt, crossing, level, bottom, top, opening, fdn, C);
+    // ONE WALL THROUGH THE FLOOR (jb, 12 Dec 2026): a tall wall's foot that
+    // lands on the cut wall below (jointBelow, worked out by the caller) is
+    // not a joint. The wall below was painted first; its top edge and this
+    // wall's bottom edge are painted out across the width the two share,
+    // and the wall's fill (and any slices) laid back over that strip.
+    const healJoint = () => {
+      const j = opts && opts.jointBelow;
+      if (!j || !tall || Math.abs(j.foot - foot) > SAME_POINT_FT) return;
+      const yj = Y(j.foot), x0 = X(j.lo), x1 = X(j.hi);
+      if (!(x1 - x0 > 2)) return;
+      const band = 2;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, yj - band, x1 - x0, band * 2); ctx.clip();
+      ctx.fillStyle = C.ground; ctx.fillRect(x0, yj - band, x1 - x0, band * 2);
+      ctx.fillStyle = ink(0.12); ctx.fillRect(x0, yj - band, x1 - x0, band * 2);
+      sectionSlices(ctx, X, Y, pxPerFt, crossing, j.foot + band * 2 / pxPerFt, j.foot - band * 2 / pxPerFt, C);
+      ctx.restore();
+      // The faces run on straight through where the joint was.
+      ctx.save();
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(x0, yj - band - 1); ctx.lineTo(x0, yj + band + 1);
+      ctx.moveTo(x1, yj - band - 1); ctx.lineTo(x1, yj + band + 1);
+      ctx.stroke();
+      ctx.restore();
+    };
     ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
     ctx.fillStyle = ink(0.12);
     if (!opening) {
       ctx.fillRect(x, Y(top), wid, (top - foot) * pxPerFt);
       sectionSlices(ctx, X, Y, pxPerFt, crossing, top, foot, C);
       ctx.strokeRect(x, Y(top), wid, (top - foot) * pxPerFt);
+      healJoint();
       return;
     }
     const headFt = piece && !piece.own ? piece.head : opening.headHeight > 0 ? opening.headHeight : HEAD_FT;
@@ -8258,6 +8470,7 @@ if (!window.DraftCutView) {
       ctx.fillRect(x, Y(gapBottom), wid, (gapBottom - foot) * pxPerFt);
       sectionSlices(ctx, X, Y, pxPerFt, crossing, gapBottom, foot, C);
       ctx.strokeRect(x, Y(gapBottom), wid, (gapBottom - foot) * pxPerFt);
+      healJoint();
     }
     ctx.fillStyle = C.face; ctx.lineWidth = 1;
     if (opening.type === 'window') {
