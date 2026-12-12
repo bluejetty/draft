@@ -64,7 +64,20 @@ if (!window.DraftAutoDims) {
   // each side". A wall stranded in the middle of the house has no exterior
   // face to be measured from, and putting it on all four strings would give
   // four figures for one wall and clutter every side of the sheet.
-  const PARTITION_REACH_FT = 4;
+  //
+  // jb, 12 Dec 2026, replacing the 4 ft above: "take like a 2ft cut from
+  // where the edge of the nearest wall / roof is on each side and don't
+  // measure stuff on the other side" -- for every kind of auto dim, "but
+  // exspecially the int. ones and the roof one". See SIDE_BAND_FT below.
+  const PARTITION_REACH_FT = 2;
+  // THE 2 FT CUT (jb, 12 Dec 2026, two marked-up roof plans: the band along
+  // the bottom follows the porch roof's edge and steps down to the main
+  // roof's; the band on the right hugs the right-hand eave and wall line).
+  // A side's rows measure only what lies within this far inward of THAT
+  // side's nearest edge AT THAT SPOT along it -- so a porch on the far end
+  // of the house no longer lends its wall line to the near side's rows,
+  // while an L's set-back wing is still measured from its own face.
+  const SIDE_BAND_FT = 2;
 
   // How far off the columns their strings sit. Movie, 29 Sep: "about 1ft from
   // the cols".
@@ -223,6 +236,47 @@ if (!window.DraftAutoDims) {
     // to show from this side. Which side each edge faces, and the coordinates
     // its corners lend to that side's string: N/S edges contribute x, W/E z.
     const step = { N: { x: 0, z: -1 }, S: { x: 0, z: 1 }, W: { x: -1, z: 0 }, E: { x: 1, z: 0 } };
+    // ── THE 2 FT CUT ON EACH SIDE (SIDE_BAND_FT) ───────────────────────────
+    //
+    // `sideEdgeAt` is where the outline is first met coming in from a side,
+    // on the line square to that side at `v` along it: the outermost
+    // crossing of the loops there, or null where the line misses them.
+    const sideEdgeAt = (loops, side, v) => {
+      const along = side === 'N' || side === 'S' ? 'x' : 'z';
+      const across = along === 'x' ? 'z' : 'x';
+      const hits = [];
+      loops.forEach(pts => pts.forEach((a, i) => {
+        const b = pts[(i + 1) % pts.length];
+        const lo = Math.min(a[along], b[along]), hi = Math.max(a[along], b[along]);
+        if (v < lo || v > hi) return;
+        if (hi - lo < 1e-9) { hits.push(a[across], b[across]); return; }
+        hits.push(a[across] + (b[across] - a[across]) * (v - a[along]) / (b[along] - a[along]));
+      }));
+      if (!hits.length) return null;
+      return side === 'N' || side === 'W' ? Math.min(...hits) : Math.max(...hits);
+    };
+    // How far inward of that side's nearest edge a thing at `depth` (its
+    // ACROSS coordinate) stands at `v`. Read a hair either side of `v` and
+    // the nearer kept, so the corner at a jog counts for the face it ends.
+    // Infinity only where neither side meets the loops; a thing past the
+    // ends of the outline is not the far side of anything.
+    const SIDE_EPS = 0.02;
+    const bandDepth = (loops, side, v, depth) => {
+      const inward = side === 'N' || side === 'W' ? 1 : -1;
+      let best = null;
+      [v - SIDE_EPS, v + SIDE_EPS].forEach(at => {
+        const edge = sideEdgeAt(loops, side, at);
+        if (edge === null) return;
+        const d = (depth - edge) * inward;
+        if (best === null || d < best) best = d;
+      });
+      return best;
+    };
+    const inSideBand = (loops, side, v, depth, band = SIDE_BAND_FT) => {
+      if (!loops || !loops.length) return true;
+      const d = bandDepth(loops, side, v, depth);
+      return d === null || d <= band + 1e-6;
+    };
     const seenFacing = loops => {
       const facing = { N: [], S: [], W: [], E: [] };
       const runs = { N: [], S: [], W: [], E: [] };
@@ -276,12 +330,19 @@ if (!window.DraftAutoDims) {
             cur.hi = Math.max(cur.hi, r.hi);
             return;
           }
-          if (cur) facing[side].push(cur.lo, cur.hi);
+          if (cur) pushRun(side, cur);
           cur = { ...r };
         });
-        if (cur) facing[side].push(cur.lo, cur.hi);
+        if (cur) pushRun(side, cur);
       });
       return facing;
+      // Each end of a seen stretch lends its coordinate only when the
+      // stretch lies inside this side's 2 ft cut there (SIDE_BAND_FT).
+      function pushRun(side, run) {
+        [run.lo, run.hi].forEach(v => {
+          if (inSideBand(loops, side, v, run.across)) facing[side].push(v);
+        });
+      }
     };
     // ── ONE STACK PER BUILDING ON THE PLANS TOO ─────────────────────────────
     //
@@ -457,8 +518,9 @@ if (!window.DraftAutoDims) {
         if (score < bestScore) { bestScore = score; bestIndex = index; }
       });
       const box = sized[bestIndex].bbox;
-      if (horizontal) openingsFor[bestIndex][mid.z - box.minZ <= box.maxZ - mid.z ? 'N' : 'S'].push(center.x);
-      else openingsFor[bestIndex][mid.x - box.minX <= box.maxX - mid.x ? 'W' : 'E'].push(center.z);
+      // Its depth is the host wall's line across the side, for the 2 ft cut.
+      if (horizontal) openingsFor[bestIndex][mid.z - box.minZ <= box.maxZ - mid.z ? 'N' : 'S'].push({ v: center.x, depth: mid.z });
+      else openingsFor[bestIndex][mid.x - box.minX <= box.maxX - mid.x ? 'W' : 'E'].push({ v: center.z, depth: mid.x });
     });
     // Strings never land on a building: each side's stack steps out from the
     // furthest footprint edge in its way, so a house side with an attached
@@ -475,7 +537,7 @@ if (!window.DraftAutoDims) {
     // falling back to the stored line. A centreline dressed up as a face is
     // a dimension that lands half a wall from the wall it names, and prints
     // as confidently as a right one.
-    const interiorFaces = (group, along, across, sideFace) => {
+    const interiorFaces = (group, along, across, sideFace, side) => {
       if (!thicknessFt || !faceOffsets) return [];
       const box = group.bbox;
       const coords = [];
@@ -493,9 +555,15 @@ if (!window.DraftAutoDims) {
         // it. A wall parallel to the string is the one being measured FROM.
         if (Math.abs(u[across]) < 0.9) return;
         // And it has to REACH this side: the nearer of its two ends decides.
-        const reach = Math.min(
-          Math.abs(wall.start[across] - sideFace),
-          Math.abs(wall.end[across] - sideFace));
+        // Measured from this side's nearest edge AT the wall (the 2 ft cut,
+        // SIDE_BAND_FT), not the far corner of the box, so an L's set-back
+        // wing is read from its own face. No outline: the box face.
+        const reachOf = end => {
+          if (!group.loops || !group.loops.length) return Math.abs(end[across] - sideFace);
+          const d = bandDepth(group.loops, side, wall.start[along], end[across]);
+          return d === null ? Math.abs(end[across] - sideFace) : Math.max(0, d);
+        };
+        const reach = Math.min(reachOf(wall.start), reachOf(wall.end));
         if (reach > PARTITION_REACH_FT) return;
         const normal = { x: -u.z, z: u.x };
         const offsets = faceOffsets(wall, thicknessFt(wall));
@@ -549,7 +617,9 @@ if (!window.DraftAutoDims) {
           ? [wall.start, wall.end] : [wall.end, wall.start];
         if ((far[across] - near[across]) * outward[side] < 0.25) return;
         if (!onOrIn(near) || onOrIn(far)) return;
-        coords.push((wall.start[along] + wall.end[along]) / 2);
+        const at = (wall.start[along] + wall.end[along]) / 2;
+        if (!inSideBand(group.loops, side, at, near[across])) return;
+        coords.push(at);
       });
       return coords;
     };
@@ -642,7 +712,8 @@ if (!window.DraftAutoDims) {
               strings.push({ coords: uniqSorted([lo, ...beamCoords, hi]), layer: DIM_LAYERS.COLUMNS });
             }
           }
-          const centres = uniqSorted(openingsFor[groupIndex][side])
+          const centres = uniqSorted(openingsFor[groupIndex][side]
+            .filter(o => inSideBand(group.loops, side, o.v, o.depth)).map(o => o.v))
             .filter(value => value > lo + 0.01 && value < hi - 0.01);
           if (centres.length) {
             // AND THE EXTERIOR CORNERS, so each opening is located from the
@@ -677,7 +748,7 @@ if (!window.DraftAutoDims) {
           // PERPENDICULAR, because only those have a position ALONG the
           // string. The wall this string is measuring across runs parallel to
           // it and lends no coordinate -- it is the thing being measured FROM.
-          const faceCoords = interiorFaces(group, along, across, sideFace);
+          const faceCoords = interiorFaces(group, along, across, sideFace, side);
           if (faceCoords.length >= 2) {
             strings.push({ coords: faceCoords, layer: DIM_LAYERS.INTERIOR });
           }

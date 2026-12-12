@@ -498,16 +498,35 @@ function run() {
   // Right: the two cases above stand at reach 0 and reach 50, which prove
   // the rule exists and say nothing about WHERE it cuts. A rule that fired
   // at 40 ft, or at one inch, passes both of them. These two are a tenth of
-  // a foot either side of the line, so only a cut at 4 ft passes both.
+  // a foot either side of the line, so only a cut at 2 ft passes both.
+  // (jb, 12 Dec 2026: the 4 ft became "like a 2ft cut" from each side.)
   const atReach = z0 => ({ start: { x: 8, z: z0 }, end: { x: 8, z: 20 } });
-  const inAt = northRun(strings(win, { extraWalls: [atReach(3.9)] }));
-  const outAt = northRun(strings(win, { extraWalls: [atReach(4.1)] }));
-  ok('a partition reaching 3.9 ft from the side is on the string',
+  const inAt = northRun(strings(win, { extraWalls: [atReach(1.9)] }));
+  const outAt = northRun(strings(win, { extraWalls: [atReach(2.1)] }));
+  ok('a partition reaching 1.9 ft from the side is on the string',
     inAt.some(v => Math.abs(v - 7.75) < 0.02) && inAt.some(v => Math.abs(v - 8.25) < 0.02),
     inAt.map(v => v.toFixed(2)).join(' '));
-  ok('and one reaching 4.1 ft from it is not',
+  ok('and one reaching 2.1 ft from it is not',
     !outAt.some(v => Math.abs(v - 8) < 0.5),
     outAt.map(v => v.toFixed(2)).join(' '));
+  // THE CUT IS TAKEN FROM THE SIDE'S OWN EDGE AT THE WALL, not the far
+  // corner of the box (jb, 12 Dec 2026). On the L (south-east corner cut
+  // away at z 40), a partition dropping from the set-back south face at
+  // x 28 is on the S row though it stands 26 ft short of z 66; one ending
+  // 3 ft shy of that face is not.
+  const southRun = segs => uniqOf(segs.filter(s => s.layer === 'A-DIMS-INT'
+    && Math.abs(s.start.z - s.end.z) < 1e-6 && s.start.z > 40)
+    .flatMap(s => [s.start.x, s.end.x]));
+  const onSetBack = southRun(strings(win, { points: L_HOUSE,
+    extraWalls: [{ start: { x: 28, z: 30 }, end: { x: 28, z: 40 } }] }));
+  const shyOfIt = southRun(strings(win, { points: L_HOUSE,
+    extraWalls: [{ start: { x: 28, z: 30 }, end: { x: 28, z: 37 } }] }));
+  ok('a partition meeting an L\'s set-back face is on that side\'s INT row',
+    onSetBack.some(v => Math.abs(v - 27.75) < 0.02) && onSetBack.some(v => Math.abs(v - 28.25) < 0.02),
+    onSetBack.map(v => v.toFixed(2)).join(' '));
+  ok('and one stopping 3 ft shy of it is not',
+    !shyOfIt.some(v => Math.abs(v - 28) < 0.5),
+    shyOfIt.map(v => v.toFixed(2)).join(' '));
 
   // WITHOUT THE THICKNESS TABLE THERE IS NO STRING, rather than a centreline
   // pretending to be a face.
@@ -990,12 +1009,16 @@ const MUTATIONS = [
   // THE TOLERANCE ITSELF. Devin's point in mutation form: if the 4 ft can
   // move to 40 and no check goes red, the two boundary cases above are
   // decoration. This is what makes them load-bearing.
-  ['the partition reach widens from 4 ft to 40',
+  ['the partition reach widens from 2 ft to 40',
     'auto-dims.js', c => c.replace(
-      'const PARTITION_REACH_FT = 4;', 'const PARTITION_REACH_FT = 40;')],
+      'const PARTITION_REACH_FT = 2;', 'const PARTITION_REACH_FT = 40;')],
   ['the partition reach narrows to an inch',
     'auto-dims.js', c => c.replace(
-      'const PARTITION_REACH_FT = 4;', 'const PARTITION_REACH_FT = 0.08;')],
+      'const PARTITION_REACH_FT = 2;', 'const PARTITION_REACH_FT = 0.08;')],
+  ['the partition reach is read from the box face, not the side\'s own edge',
+    'auto-dims.js', c => c.replace(
+      'if (!group.loops || !group.loops.length) return Math.abs(end[across] - sideFace);',
+      'return Math.abs(end[across] - sideFace);')],
   ['the interior string measures centrelines instead of faces',
     'auto-dims.js', c => c.replace(
       'const offsets = faceOffsets(wall, thicknessFt(wall));',
