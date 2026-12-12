@@ -4131,6 +4131,7 @@ if (!window.DraftCutView) {
     const sectionDeckSays = [];
     // Each window piece cut in a wall beside the wall's own opening (drawSectionWall).
     const stackedSays = [];
+    const tallJointSays = [];
     const levelRuns = levelId => {
       const polys = env.floors().filter(floor => floor.levelId === levelId
         && !floor.garage && (floor.view || 'plan') !== 'foundation'
@@ -5042,10 +5043,30 @@ if (!window.DraftCutView) {
           const gableTop = gableTopOf(c, own);
           if (gableTop != null) sectionGableSays.push({ id: c.wall.id, u: Number(c.u.toFixed(3)), top: Number(gableTop.toFixed(4)), plate: Number(own.wallTop.toFixed(4)),
             lo: Number((c.u - c.width / 2).toFixed(4)), hi: Number((c.u + c.width / 2).toFixed(4)) });
-          drawSectionWall(env, ctx, X, Y, pxPerFt, c, own, { ...(opts || {}), stackedPieces, gableTop, stackedSays }, C, fdn);
+          // A TALL WALL STANDING ON THE WALL BELOW (jb, 12 Dec 2026, TIMBER
+          // S3: "take out the dark line at 2nd floor where the 'tall wall'
+          // goes through the floor"): where its foot, down through the floor
+          // package, lands on the top of a cut wall of the storey below in
+          // the same line, the two read as one wall -- no joint across it.
+          const tallFoot = !c.garage && Number.isFinite(own.floorBottom) && tallWallAt(env, c.wall, c.alongWall)
+            ? Math.min(own.floorTop, own.floorBottom) : null;
+          const jointBelow = tallFoot == null ? null : crossings
+            .filter(d => d !== c && d.wall.levelId !== c.wall.levelId && (d.wall.view || 'plan') === 'plan' && !d.garage)
+            .map(d => {
+              const below = stack.floors.find(l => l.id === d.wall.levelId);
+              if (!below || Math.abs(below.wallTop - tallFoot) > SAME_POINT_FT) return null;
+              const lo = Math.max(c.u - c.width / 2, d.u - d.width / 2), hi = Math.min(c.u + c.width / 2, d.u + d.width / 2);
+              return hi - lo > SAME_POINT_FT ? { lo, hi, foot: tallFoot, id: d.wall.id } : null;
+            })
+            .filter(Boolean)
+            .sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo))[0] || null;
+          if (jointBelow) tallJointSays.push({ id: c.wall.id, below: jointBelow.id, e: Number(tallFoot.toFixed(4)),
+            lo: Number(jointBelow.lo.toFixed(4)), hi: Number(jointBelow.hi.toFixed(4)) });
+          drawSectionWall(env, ctx, X, Y, pxPerFt, c, own, { ...(opts || {}), stackedPieces, gableTop, stackedSays, jointBelow }, C, fdn);
         });
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-stacked-windows', JSON.stringify(stackedSays));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-tall-wall-joints', JSON.stringify(tallJointSays));
 
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-decks', JSON.stringify(sectionDeckSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-gable-walls', JSON.stringify(sectionGableSays));
@@ -8342,12 +8363,39 @@ if (!window.DraftCutView) {
     // (A sill of 0 is "at the floor" here, not "unset": kept a hair above.)
     const opening = ownOpening || (piece ? { ...piece.f, sillHeight: Math.max(piece.sill, 1e-4), headHeight: piece.head } : null);
     sectionFinishLayer(ctx, X, Y, pxPerFt, crossing, level, bottom, top, opening, fdn, C);
+    // ONE WALL THROUGH THE FLOOR (jb, 12 Dec 2026): a tall wall's foot that
+    // lands on the cut wall below (jointBelow, worked out by the caller) is
+    // not a joint. The wall below was painted first; its top edge and this
+    // wall's bottom edge are painted out across the width the two share,
+    // and the wall's fill (and any slices) laid back over that strip.
+    const healJoint = () => {
+      const j = opts && opts.jointBelow;
+      if (!j || !tall || Math.abs(j.foot - foot) > SAME_POINT_FT) return;
+      const yj = Y(j.foot), x0 = X(j.lo), x1 = X(j.hi);
+      if (!(x1 - x0 > 2)) return;
+      const band = 2;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, yj - band, x1 - x0, band * 2); ctx.clip();
+      ctx.fillStyle = C.ground; ctx.fillRect(x0, yj - band, x1 - x0, band * 2);
+      ctx.fillStyle = ink(0.12); ctx.fillRect(x0, yj - band, x1 - x0, band * 2);
+      sectionSlices(ctx, X, Y, pxPerFt, crossing, j.foot + band * 2 / pxPerFt, j.foot - band * 2 / pxPerFt, C);
+      ctx.restore();
+      // The faces run on straight through where the joint was.
+      ctx.save();
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(x0, yj - band - 1); ctx.lineTo(x0, yj + band + 1);
+      ctx.moveTo(x1, yj - band - 1); ctx.lineTo(x1, yj + band + 1);
+      ctx.stroke();
+      ctx.restore();
+    };
     ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
     ctx.fillStyle = ink(0.12);
     if (!opening) {
       ctx.fillRect(x, Y(top), wid, (top - foot) * pxPerFt);
       sectionSlices(ctx, X, Y, pxPerFt, crossing, top, foot, C);
       ctx.strokeRect(x, Y(top), wid, (top - foot) * pxPerFt);
+      healJoint();
       return;
     }
     const headFt = piece && !piece.own ? piece.head : opening.headHeight > 0 ? opening.headHeight : HEAD_FT;
@@ -8394,6 +8442,7 @@ if (!window.DraftCutView) {
       ctx.fillRect(x, Y(gapBottom), wid, (gapBottom - foot) * pxPerFt);
       sectionSlices(ctx, X, Y, pxPerFt, crossing, gapBottom, foot, C);
       ctx.strokeRect(x, Y(gapBottom), wid, (gapBottom - foot) * pxPerFt);
+      healJoint();
     }
     ctx.fillStyle = C.face; ctx.lineWidth = 1;
     if (opening.type === 'window') {
