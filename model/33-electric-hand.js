@@ -76,10 +76,13 @@
   const ehList = () => (ehOnCard() ? ehShownRaw().map(x => x.raw) : []);
   const ehPicked = raw => selection.some(en => en.type === 'electric' && en.item === raw);
 
-  // WHERE A WALL ITEM GOES FOR A POINT: the nearest wall face of this floor.
+  // WHERE A WALL ITEM GOES FOR A POINT: the nearest wall face of this floor,
+  // short walls too (a fireplace box's side, a 2x4 return): anything 6" or
+  // longer. AUTO keeps to walls 1'-6" and up.
+  const EH_MIN_WALL_FT = 0.5;
   const ehWallSpot = p => {
     const reach = Math.max(1.5, 24 / ehPxPerFt());
-    return EH_AE()?.nearestFace(ehLevelWallsNow(), [], p, reach) || null;
+    return EH_AE()?.nearestFace(ehLevelWallsNow(), [], p, reach, { minLen: EH_MIN_WALL_FT }) || null;
   };
   const ehNewId = () => {
     const taken = new Set(ehAll().map(d => String(d && d.id)));
