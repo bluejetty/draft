@@ -137,6 +137,9 @@ if (!window.DraftAutoDims) {
 
   function computeAutoDimStrings({
     walls, outlines, roofs, openings, offsetOutline,
+    // Per-edge offset for a roof's wall line; optional, the one-figure
+    // offset stands in without it.
+    offsetOutlineVariable,
     firstOffset, jogMergeFt, stringSpacingFt,
     // BOTH OR NEITHER, and the interior string is skipped without them. A
     // wall's FACES are where it is measured to, and a face is the stored line
@@ -338,13 +341,43 @@ if (!window.DraftAutoDims) {
     // building roof)" -- "all rows will be front to back and also side to
     // side". Roofs that touch are one building (house, attached garage, the
     // room over it); a detached garage's roof stands apart and keeps its own.
+    // EACH EDGE BY ITS OWN OVERHANG (jb, 12 Dec 2026: "3rd in (closest) show
+    // the overhangs, and wall to wall dims"). A roof keeps one overhang per
+    // edge -- the gable ends' SIDE OVERHANG, 0 where a piece dies into the
+    // house, whatever PROPERTIES set -- and the wall line under it is the
+    // eave pulled in by THAT edge's figure. Pulled in by the one `overhang`
+    // on every edge, a 6" gable end read 1'-0" and the wall-to-wall piece
+    // was out by the difference. The kept footprint wins while it still
+    // hangs the eave where the eave is; an older roof with no per-edge list
+    // keeps the one figure.
+    const roofWallLoop = (roof, pts) => {
+      const n = pts.length;
+      const fallback = Number(roof.overhang) || 0;
+      const per = Array.isArray(roof.edgeOverhang) && roof.edgeOverhang.length === n;
+      if (!per || typeof offsetOutlineVariable !== 'function') return offsetOutline(pts, -fallback);
+      const overs = roof.edgeOverhang.map(value => {
+        const v = Number(value);
+        return Number.isFinite(v) ? v : fallback;
+      });
+      const kept = Array.isArray(roof.footprint) && roof.footprint.length === n
+        ? roof.footprint.map(pt => ({ x: Number(pt.x), z: Number(pt.z) })) : null;
+      if (kept) {
+        const hung = offsetOutlineVariable(kept, overs);
+        if (Array.isArray(hung) && hung.length === n
+          && hung.every((pt, i) => Math.hypot(pt.x - pts[i].x, pt.z - pts[i].z) < 0.01)) return kept;
+      }
+      const loop = offsetOutlineVariable(pts, overs.map(v => -v));
+      const ok = Array.isArray(loop) && loop.length === n
+        && loop.every(pt => Number.isFinite(pt.x) && Number.isFinite(pt.z));
+      return ok ? loop.map(pt => ({ x: pt.x, z: pt.z })) : offsetOutline(pts, -fallback);
+    };
     if (roofs.length) {
       groups.length = 0;
       const items = roofs.map(roof => {
         const pts = roof.points.map(pt => ({ x: pt.x, z: pt.z }));
         // The bearing line the trusses land on sits one overhang inside the
         // roof edge — the exterior wall face the footprint was grown from.
-        return { roof, pts, box: boxOf(pts), wallLoop: offsetOutline(pts, -roof.overhang) };
+        return { roof, pts, box: boxOf(pts), wallLoop: roofWallLoop(roof, pts) };
       });
       // Each roof stands as its own seed: roofs that touch are one building,
       // and that is the only thing joining them.

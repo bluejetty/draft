@@ -1558,6 +1558,7 @@
     const segments = AD.computeAutoDimStrings({
       walls, outlines: strung, roofs, openings,
       offsetOutline: (pts, dist) => G.offsetOutline(pts, dist),
+      offsetOutlineVariable: (pts, dists) => G.offsetOutlineVariable(pts, dists),
       firstOffset: autoDimFirstOffsetFt() * paper,
       jogMergeFt: AD.JOG_MERGE_FT,
       stringSpacingFt: AD.STRING_SPACING_FT * paper,
