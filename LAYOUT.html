@@ -6776,10 +6776,9 @@ class Component extends PageLogic {
       const out = document.createElement('canvas');
       out.width = box.w + m * 2; out.height = box.h + m * 2;
       const o = out.getContext('2d');
-      if (m) {
-        const [r, gr, b, a] = g.getImageData(0, 0, 1, 1).data;
-        if (a > 8) { o.fillStyle = `rgba(${r},${gr},${b},${a / 255})`; o.fillRect(0, 0, out.width, out.height); }
-      }
+      // The corner pixel IS the background (trimBox's own rule), stretched
+      // over the whole picture; a clear corner draws nothing.
+      if (m) o.drawImage(c, 0, 0, 1, 1, 0, 0, out.width, out.height);
       o.drawImage(c, box.x, box.y, box.w, box.h, m, m, box.w, box.h);
       dataUrl = out.toDataURL('image/png');
     } catch (error) {
