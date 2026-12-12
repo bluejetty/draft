@@ -175,6 +175,7 @@ if (!window.DraftStairSection) {
       const xa = uToX(ua), xb = uToX(ub);
       const x = Math.min(xa, xb), w = Math.abs(xb - xa);
       const y = yOf(eTop), h = yOf(eBottom) - y;
+      if (inks.under) { const f = ctx.fillStyle; ctx.fillStyle = inks.under; ctx.fillRect(x, y, w, h); ctx.fillStyle = f; }
       ctx.fillRect(x, y, w, h);
       ctx.strokeRect(x, y, w, h);
     };
@@ -231,6 +232,11 @@ if (!window.DraftStairSection) {
       ctx.lineTo(uToX(faceU(1)), yOf(rootE(faceU(1)) - drop));
     }
     ctx.closePath();
+    // `inks.under` (a SECTION through the house): the paper first, so a
+    // wall or pony wall seen beyond the stair does not show its lines
+    // through the stringer's light fill (jb, 12 Dec 2026, S2: "this line
+    // comes through the stair stringer").
+    if (inks.under) { ctx.fillStyle = inks.under; ctx.fill(); }
     ctx.fillStyle = inks.stringer;
     ctx.strokeStyle = inks.line;
     ctx.lineWidth = 1.25;

@@ -40,3 +40,24 @@ test('a flight onto a landing draws no stringer past the landing end', async ({ 
   expect(low).toBeLessThan(out.footE);
   expect(low).toBeGreaterThan(out.footE - 8 / 12);
 });
+
+// A WALL SEEN BEYOND DOES NOT SHOW THROUGH THE STRINGER (jb, 12 Dec 2026,
+// S2: "this line comes through the stair stringer"). On a section the
+// stringer's light fill let the end of a wall or pony wall behind the stair
+// show through it; `inks.under` lays the paper down first.
+test('with inks.under the stringer is filled with the paper before its own tint', async ({ page }) => {
+  await h.openEditor(page, { url: '/MODEL.html?left=0&right=0', webgl: false });
+  const fills = await page.evaluate(() => {
+    const SS = window.DraftStairSection;
+    const seq = [];
+    let style = null;
+    const ctx = new Proxy({}, {
+      get: (t, k) => (k === 'fill' ? () => seq.push(style) : k === 'fillStyle' ? style : () => {}),
+      set: (t, k, v) => { if (k === 'fillStyle') style = v; return true; },
+    });
+    SS.drawFlight(ctx, { u0: 0, e0: 0, risers: 6, ontoLanding: true }, { riserIn: 7.5 }, u => u, e => e,
+      { line: '#000', stringer: 'rgba(0,0,0,0.1)', tread: '#eee', riser: '#ddd', under: '#fafafa' });
+    return seq;
+  });
+  expect(fills.slice(0, 2)).toEqual(['#fafafa', 'rgba(0,0,0,0.1)']);
+});
