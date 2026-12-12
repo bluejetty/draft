@@ -1313,6 +1313,8 @@ if (!window.DraftCutView) {
   // left-hand normal from its stored line, the measure wallFaceOffsets
   // gives), with the wall's own faces as wallLo / wallHi, and the wall over
   // it as `above`. Only where the wall over is thinner than the window's.
+  // The plate a basement window sits on, on the concrete (jb, 12 Dec 2026).
+  const WINDOW_SILL_PLATE_WIDE_IN = 5.5, WINDOW_SILL_PLATE_THICK_IN = 1.5;
   function windowDepthBands(env, stack) {
     const out = new Map();
     const fens = typeof env.fenestrations === 'function' ? env.fenestrations() || [] : [];
@@ -4491,6 +4493,7 @@ if (!window.DraftCutView) {
     // from the wall above -- the wall is open between its sill and head and
     // the window unit stands in it, as in a wall above. A piece that runs on
     // past this wall's top draws no head here: the wall above has it.
+    const sectionWindowPlates = [];
     let depthBands = new Map();
     try { depthBands = windowDepthBands(env, stack); } catch (e) { depthBands = new Map(); }
     fdnCrossings.forEach(c => {
@@ -4518,7 +4521,61 @@ if (!window.DraftCutView) {
       }
       paintSectionWindow(ctx, X, Y, pxPerFt, c.u, c.width, bot, top, piece.hasSill, piece.hasHead, C, INK, ink,
         { wallTop: span.top, wallFoot: fdn.wallBottom + (Number(c.wall.baseHeight) || 0) }, depth);
+      // ── A SILL PLATE UNDER THE WINDOW (jb, 12 Dec 2026) ─────────────────
+      //
+      // "where windows are installed can we show the top of the foundation
+      // wall under the window as a 1.5\" sill plate? ... very top of conc
+      // under the window ... 5.5\" x 1.5\"". The window stays where it is:
+      // the concrete under it stops 1 1/2" lower and a 2x6 plate (5 1/2" x
+      // 1 1/2") lies on it, flush with the outside face of the window unit
+      // (the wall over it's plane, windowDepthBands, flush outside) -- or of
+      // the concrete where the window takes the concrete's whole depth.
+      const wallFoot = fdn.wallBottom + (Number(c.wall.baseHeight) || 0);
+      const plateFt = WINDOW_SILL_PLATE_THICK_IN / 12, plateWide = WINDOW_SILL_PLATE_WIDE_IN / 12;
+      if (piece.hasSill && bot - plateFt > wallFoot + SAME_POINT_FT) {
+        const conc = sectionConcreteSpan(c);
+        const out = sectionOutsideSign(c);
+        // The window unit's outside face on the cut, else the concrete's.
+        const unitLo = depth ? depth.u0 : conc.lo, unitHi = depth ? depth.u1 : conc.hi;
+        let pLo, pHi;
+        if (out > 0) { pHi = unitHi; pLo = pHi - plateWide; }
+        else if (out < 0) { pLo = unitLo; pHi = pLo + plateWide; }
+        else { const m = (unitLo + unitHi) / 2; pLo = m - plateWide / 2; pHi = m + plateWide / 2; }
+        pLo = Math.max(pLo, conc.lo); pHi = Math.min(pHi, conc.hi);
+        const pBot = bot - plateFt;
+        ctx.save();
+        ctx.setLineDash([]);
+        // The top 1 1/2" of concrete under the window comes out...
+        // (Where the unit stands only in the wall over's plane, the opening's
+        // foot line goes too beside the plate: nothing is there to have one.)
+        ctx.fillStyle = C.ground;
+        const lift = depth ? 1.5 : 0;
+        ctx.fillRect(X(conc.lo), Y(bot) - lift, (conc.hi - conc.lo) * pxPerFt, plateFt * pxPerFt + lift);
+        if (depth) {
+          ctx.strokeStyle = INK; ctx.lineWidth = 1;
+          ctx.strokeRect(X(depth.u0), Y(bot + 2 / 12), (depth.u1 - depth.u0) * pxPerFt, (2 / 12) * pxPerFt);
+        }
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(X(conc.lo), Y(pBot)); ctx.lineTo(X(conc.hi), Y(pBot));
+        // ...its cut faces carried up to the window's sill...
+        ctx.moveTo(X(conc.lo), Y(pBot)); ctx.lineTo(X(conc.lo), Y(bot));
+        ctx.moveTo(X(conc.hi), Y(pBot)); ctx.lineTo(X(conc.hi), Y(bot));
+        ctx.stroke();
+        // ...and the plate, wood, as the sill plate on the wall's top.
+        if (pHi - pLo > SAME_POINT_FT) {
+          ctx.fillStyle = weight(C.assembly, 0.22);
+          ctx.lineWidth = 1;
+          ctx.fillRect(X(pLo), Y(bot), (pHi - pLo) * pxPerFt, plateFt * pxPerFt);
+          ctx.strokeRect(X(pLo), Y(bot), (pHi - pLo) * pxPerFt, plateFt * pxPerFt);
+          sectionWindowPlates.push({ wall: String(c.wall.id), lo: Number(pLo.toFixed(4)), hi: Number(pHi.toFixed(4)),
+            bottom: Number(pBot.toFixed(4)), top: Number(bot.toFixed(4)),
+            concLo: Number(conc.lo.toFixed(4)), concHi: Number(conc.hi.toFixed(4)), out });
+        }
+        ctx.restore();
+      }
     });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-window-sill-plates', JSON.stringify(sectionWindowPlates));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-drain-tile', JSON.stringify(sectionTileSays));
     // ── THE SLAB STOPS AT THE INSIDE FACE ────────────────────────────────
     //
