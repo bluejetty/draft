@@ -426,6 +426,10 @@ if (!window.DraftLayoutPlan) {
   const ROOF_PLATE_INK = '#1d1f20';
 
   const LOWER_ROOF_PRINT = '#9a9a9a';
+  // The ROOF level's sheet, and the grey of MODEL's gable wall band
+  // (model/01 paintGableWallBands).
+  const ROOF_SHEET_LEVEL_ID = 7;
+  const GABLE_WALL_FILL = 'rgba(120,126,134,0.55)';
   // ── THE COMPANY'S LAYER TABLE, read once per paint ──────────────────────
   // STANDARDS.html writes visible / printable / weight / linetype into the
   // active standards profile; this is the one place a sheet reads them back.
@@ -520,6 +524,31 @@ if (!window.DraftLayoutPlan) {
         walls: of('walls'), outlines: of('outlines'), floors: of('floors'), levels: of('levels'),
       }), { thicknessFt, color: env.wallTopInk || ROOF_PLATE_INK },
       { wallFaceOffsets: geo.wallFaceOffsets });
+    }
+    // THE GREY GABLE WALLS, AS MODEL SHOWS THEM (jb, 12 Dec 2026: "the
+    // 'grey gable walls' aren't showing the same way on the construction
+    // layout can we show those grey ones"). The same bands MODEL's ROOF plan
+    // paints (geometry-2d roofGableWallBands): the 3D's gable slab seen from
+    // above, filled grey and outlined. A wall switched OFF stays a
+    // MODEL-only dotted mark (jb, 4 Dec 2026) and is left off the sheet.
+    if (geo.roofGableWallBands && Number(levelId) === ROOF_SHEET_LEVEL_ID
+      && env.siteFootprint !== true && env.shell !== true && env.listing !== true) {
+      const bands = roofs.flatMap(roof => geo.roofGableWallBands(roof)).filter(band => !band.open);
+      if (bands.length) {
+        if ('dxfLayer' in ctx) ctx.dxfLayer = 'A-ROOF';
+        ctx.save();
+        ctx.fillStyle = GABLE_WALL_FILL;
+        ctx.strokeStyle = env.wallTopInk || ROOF_PLATE_INK;
+        ctx.lineWidth = 1.25 * (env.inkScale || 1);
+        bands.forEach(band => {
+          ctx.beginPath();
+          band.quad.forEach((pt, i) => { const q = toS(pt); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
     }
     // AND ITS DIMENSIONS (Movie, 11 Oct: "can we add the dimensions to the
     // roof plan"). The roof level's strings -- overhang and wall faces, roof
