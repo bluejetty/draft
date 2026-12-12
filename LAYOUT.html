@@ -6756,7 +6756,7 @@ class Component extends PageLogic {
     const manager = window.DraftProfileManager;
     if (!T || !manager) return;
     const logos = this._companyLogos();
-    if (!logos.some(logo => logo.id === id)) return;
+    if (!logos.some(entry => entry.id === id)) return;
     if (!window.confirm(`Delete the logo ${label}? This cannot be undone.`)) return;
     const next = T.normaliseCompanyLogos(logos.filter(logo => logo.id !== id));
     const active = manager.getActive('standards');
