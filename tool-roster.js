@@ -120,6 +120,11 @@
     // a basement window, rock fill and a drain to the footing tile
     // (model/28-window-wells.js, window-wells.js). No letter yet.
     { id: 'windowwell',   name: 'WINDOW WELL',  group: 'build', kind: 'contextual', command: null },
+    // ROOF VENT (jb, 12 Dec 2026: "a BUILD feature that will be used on the
+    // roofs only"): click a ridge on the ROOF plan and 1'-0" vents go each
+    // side of it, evenly 5'-0" to 10'-0" apart (model/34-roof-vents.js,
+    // roof-vents.js). No letter yet.
+    { id: 'roofvent',     name: 'ROOF VENT',    group: 'build', kind: 'contextual', command: null },
     // OUTLINE HAS A KEY AND NO BUTTON, which is not an oversight in this list
     // -- it is what the old page is. MODEL.dc.html's own column is these
     // seventeen and no more (:24035), while `outline` is a live activeTool

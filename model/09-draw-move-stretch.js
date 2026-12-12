@@ -90,6 +90,8 @@
     if (type === 'deckstair') return [];
     // A WINDOW WELL rides its foundation wall (model/28) the same way.
     if (type === 'windowwell') return [];
+    // A ROOF VENT is its centre (model/34): MOVE, the arrows and ROTATE carry it.
+    if (type === 'roofvent') return item.point ? [item.point] : [];
     // An electric item rides its wall or ceiling spot (model/33).
     if (type === 'electric') return [];
     if (type === 'roomtag') return [item.at, ...(roomShapeOf(item) || [])].filter(Boolean);

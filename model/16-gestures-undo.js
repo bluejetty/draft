@@ -546,6 +546,7 @@
     if (hit.type === 'deckstair') return 'DECK STAIR -- press and drag along the deck (the square at its top carries it by its middle)';
     if (hit.type === 'electric') return 'ELECTRIC -- press and drag to move it (a wall one slides along the walls); DELETE takes it off';
     if (hit.type === 'windowwell') return 'WINDOW WELL -- press and drag along the wall (it catches a window\'s middle)';
+    if (hit.type === 'roofvent') return 'ROOF VENT -- press and drag to move it; DELETE takes it off';
     if (hit.type === 'shape') return 'SHAPE';
     if (hit.type === 'hole') return 'OPENING';
     if (hit.type === 'ground') return 'GROUND';
@@ -704,6 +705,8 @@
     if (activeTool === 'deckstair') { window.ModelDeckStairs?.place(at); return; }
     // WINDOW WELL (jb, 2 Dec 2026), model/28: one click by a foundation wall.
     if (activeTool === 'windowwell') { window.ModelWindowWells?.place(at); return; }
+    // ROOF VENT (jb, 12 Dec 2026), model/34: one click on a ridge.
+    if (activeTool === 'roofvent') { window.ModelRoofVents?.place(at); return; }
     if (activeTool === 'cut') { cutPress(at); return; }
     if (activeTool === 'stretch') { stretchPress(at); return; }
     // THE CLASSIC EDITS (18-draft-commands.js): OFFSET, MIRROR, ROTATE
@@ -806,6 +809,15 @@
       const held = window.ModelWindowWells.grab(at);
       if (held) {
         moveDrag = { kind: 'windowwell', ...held, grab: at, sx: e.clientX, sy: e.clientY, active: false };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    // A PICKED ROOF VENT (jb, 12 Dec 2026), model/34: dragged anywhere.
+    if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelRoofVents) {
+      const held = window.ModelRoofVents.grab(at);
+      if (held) {
+        moveDrag = { kind: 'roofvent', ...held, grab: at, sx: e.clientX, sy: e.clientY, active: false };
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -1384,6 +1396,7 @@
         if (md.kind === 'railslide') { window.ModelRailings.slideTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'deckstair') { window.ModelDeckStairs.dragTo(md, raw); paint(); return; }
         if (md.kind === 'windowwell') { window.ModelWindowWells.dragTo(md, raw); paint(); return; }
+        if (md.kind === 'roofvent') { window.ModelRoofVents.dragTo(md, raw); paint(); return; }
         if (md.kind === 'electric') { window.ModelElectricHand.dragTo(md, raw); paint(); return; }
         if (md.kind === 'gablewall') { gableWallDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'roofend') { roofEndDragTo(md, raw); cursorWorld = raw; paint(); return; }
@@ -2092,6 +2105,14 @@
         moveDrag = null;
         if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         if (md.active) window.ModelElectricHand.dragEnd(md);
+        paint();
+        return;
+      }
+      // A ROOF VENT moved (model/34), or only pressed.
+      if (md.kind === 'roofvent') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        if (md.active) window.ModelRoofVents.dragEnd(md);
         paint();
         return;
       }

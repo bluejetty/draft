@@ -2101,6 +2101,14 @@ if (!window.DraftDrawingFormat) {
     return WW.cleanList(raw, { levelIds });
   };
 
+  // ROOF VENTS (jb, 12 Dec 2026): 1'-0" squares laid along a ridge on the
+  // ROOF plan. roof-vents.js owns what one is (DraftRoofVents.clean).
+  const roofVents = (raw, levelIds) => {
+    const RV = typeof window !== 'undefined' ? window.DraftRoofVents : null;
+    if (!RV) return (Array.isArray(raw) ? raw : []).filter(r => r && typeof r === 'object');
+    return RV.cleanList(raw, { levelIds });
+  };
+
   const stairs = (rawStairs, levelIds) => {
     const seen = new Set();
     return (Array.isArray(rawStairs) ? rawStairs : []).map(stair => {
@@ -3938,6 +3946,7 @@ if (!window.DraftDrawingFormat) {
     stairs,
     deckStairs,
     windowWells,
+    roofVents,
     notes,
     roomTags,
     areaStamp,

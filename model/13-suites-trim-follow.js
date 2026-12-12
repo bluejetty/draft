@@ -1478,6 +1478,8 @@
     || activeTool === 'deckstair'
     // A WINDOW WELL's ghost by the wall under the hand (model/28).
     || activeTool === 'windowwell'
+    // A ROOF VENT lights the ridge under the hand (model/34).
+    || activeTool === 'roofvent'
     // A POINTER's leader, from the thing tapped to wherever the text will go.
     || planNoteInHand()
     // OFFSET, MIRROR, ROTATE, FILLET from their first press (model/18): the
