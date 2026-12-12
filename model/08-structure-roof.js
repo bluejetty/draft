@@ -422,14 +422,18 @@
     if (Math.hypot(end.x - beamStart.x, end.z - beamStart.z) < 0.001) {
       beamStart = end; paint(); return null;
     }
-    const { levelId, viewId } = onActiveLevel();
+    // A BEAM DRAWN ON A FLOOR LAYOUT HOLDS THAT FLOOR UP (jb, 12 Dec 2026),
+    // as a column placed there does: filed on the level that frames it
+    // (columnHome), so it shows on this layout, in bold, where it was drawn.
+    const { levelId: activeId, viewId } = onActiveLevel();
+    const { levelId, view } = columnHome(activeId, viewId);
     drawing.beams = drawing.beams || [];
     const beam = addItem(drawing.beams, {
       id: newStructureId(drawing.beams),
       start: beamStart,
       end,
       levelId,
-      view: wallHomeView(viewId),
+      view,
       // Named for the same reason footing is: the record this page writes and
       // the record the reader rebuilds should be the same object, not one
       // filled in behind the page's back.
@@ -2121,6 +2125,16 @@
       // so it showed nowhere. Its level and view are the plan's now, and its
       // height is that floor's, read from the level as a drawn one's is.
       // Pasted back on its own level it keeps the view it had, as before.
+      // On a FLOOR LAYOUT the plan showing is the floor it holds up (jb, 12
+      // Dec 2026): filed on the level that frames it, as the tools do.
+      else if ((type === 'beam' || type === 'column') && viewNow === 'floor') {
+        const home = columnHome(owner, 'floor');
+        if (Number(raw.levelId) !== home.levelId || !heldUnderLayout(raw,
+          { levelId: home.levelId, view: home.levelId === FOUNDATION_LEVEL_ID ? 'foundation' : 'floor' })) {
+          copy.levelId = home.levelId;
+          copy.view = home.view;
+        } else copy.levelId = raw.levelId;
+      }
       else if ((type === 'beam' || type === 'column') && pasteWallView
         && Number(raw.levelId) !== Number(owner)) copy.view = pasteWallView;
       // A WHOLE-NUMBER ID, as the BEAM and COLUMN tools give (newStructureId

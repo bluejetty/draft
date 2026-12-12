@@ -166,7 +166,7 @@ test('a FLOOR layout dimensions the floor only, not out to the garage', async ({
   await autoDimsOn(page, 3, 'plan');
   await autoDimsOn(page, 3, 'floor');
   await saveNow(page);
-  const saved = await savedFile(page);
+  let saved = await savedFile(page);
   const reach = segs => Math.max(...segs.flatMap(s => [s.start.x, s.end.x]));
   const plan = level(on(saved.dimensions, 3, 'plan', 'A-DIMS-OVR'));
   const floor = level(on(saved.dimensions, 3, 'floor', 'A-DIMS-OVR'));
@@ -175,7 +175,12 @@ test('a FLOOR layout dimensions the floor only, not out to the garage', async ({
   expect(reach(plan), 'the walls plan still strings the whole building').toBeCloseTo(44, 1);
   expect(reach(floor), 'the floor layout stops at the floor').toBeCloseTo(24, 1);
   // AND THE BEAM'S STRING: from the exterior wall to each column and on to
-  // the far wall, on the side of the beam the stairwell is not.
+  // the far wall, on the side of the beam the stairwell is not. The main
+  // floor's beam holds up the 2ND FL, so it is the 2ND FL layout's (jb, 12
+  // Dec 2026), and its string is filed with the beam, as the sheet borrows it.
+  await autoDimsOn(page, 5, 'floor');
+  await saveNow(page);
+  saved = await savedFile(page);
   const along = level(on(saved.dimensions, 3, 'floor', 'A-DIMS-COLS')).filter(s => Math.abs(s.start.z - 21) < 0.01);
   expect(xsOf(along), 'wall, post, post, wall').toEqual([0, 10, 16, 24]);
 });
@@ -184,7 +189,7 @@ test('the FLUSH BEAM note goes on the side opposite the string, once per beam li
   await openModel(page, fixture());
   await armDimension(page);
   await spyTags(page);
-  await autoDimsOn(page, 3, 'floor');
+  await autoDimsOn(page, 5, 'floor');
   const box = await page.locator('#plan').boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, -1);

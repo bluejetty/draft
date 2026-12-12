@@ -817,9 +817,18 @@
   // can only fire on a dimension the normaliser already rejected, which means
   // it would only ever run on geometry that is not in the array. Writing the
   // filter to match the guarantee is what makes the guarantee readable.
-  const dimensions = () => (drawing?.dimensions || [])
-    .filter(d => { const f = onActiveLevel(); return f.byLevel(d)
-      && (f.viewId == null || d.view === f.viewId); });
+  // THE BEAM ROWS GO WITH THEIR BEAMS (jb, 12 Dec 2026): a floor layout
+  // shows the column strings (A-DIMS-COLS) filed with the structure under
+  // it, and not its own level's, which measure the next floor up's beam --
+  // the LAYOUT sheets' rule (layout-plan borrowed / ownBeamRow).
+  const BEAM_ROW_LAYER = 'A-DIMS-COLS';
+  const dimensions = () => {
+    const f = onActiveLevel();
+    const home = floorLayoutHome(f);
+    return (drawing?.dimensions || []).filter(d => (home && d.layer === BEAM_ROW_LAYER
+      ? heldUnderLayout(d, home)
+      : f.byLevel(d) && (f.viewId == null || d.view === f.viewId)));
+  };
   // AUTO DIMS / HAND DIMS ON THE SHEET (Movie, 18 Oct): each kind can be put
   // out of sight and back with a chip beside the north arrow. A string is
   // AUTO when AUTO DIMS laid it and HAND otherwise. It is how the screen
@@ -1232,10 +1241,47 @@
   // BEAMS AND COLUMNS take the level AND view rule: a foundation beam has no
   // business on the main floor's plan, and the old page files them by view the
   // same way.
-  const beams = () => (drawing?.beams || [])
-    .filter(b => onActiveLevel().byLevel(b) && onActiveLevel().onPlan(b));
-  const columns = () => (drawing?.columns || [])
-    .filter(c => onActiveLevel().byLevel(c) && onActiveLevel().onPlan(c));
+  // ── A FLOOR LAYOUT'S BEAMS ARE THE ONES HOLDING THAT FLOOR UP (jb, 12 Dec
+  // 2026: "can we show the main floor beam on the foundation and on the main
+  // floor layout, and then show the 2nd floor beam on the 2nd floor
+  // layout"). A beam is filed on the level it STANDS on -- the main floor's
+  // on FOUNDATION, the 2nd floor's on MAIN FL (its floor view from AUTO
+  // BEAM, its walls plan from the BEAM tool or PASTE). Until now this layout
+  // drew its own level's floor-view beams in bold, which are the NEXT floor
+  // up's, and the ones under it faint as context. The LAYOUT sheets already
+  // drew only the ones under, at normal weight (layout-plan structureUnder /
+  // heldByUnder); this is the same rule, and they are this layout's own now:
+  // drawn full weight and picked, moved, flipped and deleted from here.
+  //
+  // NULL WHEN THE RULE DOES NOT APPLY -- not a floor layout, or a level with
+  // nothing framing it -- and the plain level-and-view rule answers.
+  // Hoisted, because dimensions() above reads it and paint() can run early.
+  function floorLayoutHome(f) {
+    if (!f || f.viewId !== 'floor') return null;
+    let from = null;
+    try { from = typeof framesFrom === 'function' ? framesFrom(f.levelId) : null; } catch { return null; }
+    if (from == null || Number(from) === Number(f.levelId)) return null;
+    return { levelId: Number(from), view: Number(from) === 1 ? 'foundation' : 'floor' };
+  }
+  function heldUnderLayout(item, home) {
+    return Number(item.levelId) === home.levelId
+      && (item.view === home.view || (item.view || 'plan') === 'plan');
+  }
+  const beams = () => {
+    const f = onActiveLevel();
+    const home = floorLayoutHome(f);
+    return (drawing?.beams || []).filter(b => (home ? heldUnderLayout(b, home) : f.byLevel(b) && f.onPlan(b)));
+  };
+  // The posts with them, and NOT the piles: a pile is concrete in the ground
+  // under a garage slab, which is not what this floor stands on -- unless it
+  // is under a deck of this floor (deckPostOf).
+  const columns = () => {
+    const f = onActiveLevel();
+    const home = floorLayoutHome(f);
+    return (drawing?.columns || []).filter(c => (home
+      ? heldUnderLayout(c, home) && (!String(c.footing || '').startsWith('pile') || deckPostOf(c, f.levelId))
+      : f.byLevel(c) && f.onPlan(c)));
+  };
   // Outlines take the same LEVEL-ONLY rule as roofs -- rule four above. They
   // are the room and garage footprints, level-wide, so no view filter.
   // ON THE BONEYARD THE MASTERS ARE THE SHELF'S CONTENTS. A master lives in
@@ -2337,9 +2383,9 @@
   // a layer on. The WALLS plan of the same level is about what stands on this
   // floor, not what is under it.
   //
-  // CONTEXT, NOT CONTENT: it is not in `beams()`, so nothing here can be
-  // picked, selected, moved or counted on this sheet -- the same rule the
-  // openings above follow, and for the same reason.
+  // CONTENT SINCE 12 DEC 2026 (jb): it was faint context, not in `beams()`;
+  // it is this layout's own now, full weight and picked like any beam, and
+  // the level's own floor-view beams went up to the floor they carry.
   // THE JOIST CALLOUT IN EVERY BAY OF THIS FLOOR'S DECK (Movie, 16 Oct):
   // the bays between the beams that hold it up (paintBeamsBelow's, the
   // storey under's), the arrow standing clear of the stairwell, the short
@@ -2423,42 +2469,21 @@
     R.drawOverheadLines2D(ctx, toS, segments, { ink: skin['draw-wall-edge'] || skin['draw-line'] });
   };
 
+  // THE STRUCTURE UNDER THIS FLOOR is the floor layout's own since 12 Dec
+  // 2026 (beams() / columns() above, drawn by paintStructure at full weight).
+  // What is left here: the counts, and the joist callouts in the bays
+  // between those beams.
   const paintBeamsBelow = () => {
-    const R = window.DraftRender2D;
-    const B = window.DraftBuildHouse;
     canvas.setAttribute('data-beams-below', '0');
     canvas.setAttribute('data-posts-below', '0');
     if (activeViewId() !== 'floor') return;
-    const from = framesFrom(activeLevelId());
-    const framed = from != null && Number(from) !== Number(activeLevelId());
-    const view = Number(from) === FOUNDATION_LEVEL_ID ? 'foundation' : 'floor';
-    const env = paintEnv();
-    // EITHER VIEW OF THE LEVEL UNDER (jb, 26 Nov 2026): AUTO BEAM files on
-    // its floor view, the BEAM / COLUMN tools and PASTE on its walls plan
-    // ('plan'); both stand on that floor and hold this one up (layout-plan
-    // heldByUnder, the sheet's same rule).
-    const mine = item => framed && Number(item.levelId) === Number(from)
-      && (item.view === view || (item.view || 'plan') === 'plan');
-    const belowBeams = (drawing?.beams || []).filter(mine);
+    const home = floorLayoutHome(onActiveLevel());
+    const belowBeams = home ? beams() : [];
     canvas.setAttribute('data-beams-below', String(belowBeams.length));
-    const tags = R.beamTagSides(belowBeams, (drawing?.dimensions || []).filter(mine));
-    belowBeams.forEach(beam => R.drawBeam2D(ctx, toS, beam, { below: true, tag: tags.get(beam.id),
-      spanTags: true, depthLabel: B ? flushDepthLabel(beam) : null }, env));
-    paintBeamSpanTags(belowBeams, (drawing?.columns || []).filter(mine), tags, { below: true }, env);
+    const env = paintEnv();
     paintJoistCallouts(belowBeams, env);
-    if (!framed) return;
-    // The posts with it, and NOT the piles: a pile is concrete in the ground
-    // under a garage slab, which is not what this floor stands on.
-    const belowPosts = (drawing?.columns || []).filter(column => mine(column)
-      && (!String(column.footing || '').startsWith('pile') || deckPostOf(column, activeLevelId())));
-    canvas.setAttribute('data-posts-below', String(belowPosts.length));
-    belowPosts.forEach(column => R.drawColumn2D(ctx, toS, column, {
-        below: true, footing: B ? B.footingFor(column.footing) : null,
-        // `below` FIRST, and not for style: pad-footing-mutants anchors on
-        // the footing line as the structure pass writes it, and that string
-        // sits inside this one when the keys are the other way round. Two
-        // matches and the mutation lands on whichever comes first.
-      }, env));
+    if (!home) return;
+    canvas.setAttribute('data-posts-below', String(columns().length));
   };
 
   // ── WHAT IS OPEN IN THE FLOOR ABOVE ────────────────────────────────────────

@@ -1537,6 +1537,12 @@
     // outline leaves the perimeter stack here and the strings stop at the
     // house. Every other view keeps the building whole.
     const strung = view === 'floor' ? outlines.filter(outline => !outline.garage) : outlines;
+    // A FLOOR LAYOUT'S STRUCTURE IS THE LEVEL UNDER'S (jb, 12 Dec 2026,
+    // model/01 floorLayoutHome): its beam lines and column strings measure
+    // those beams and posts, and the column strings are filed with them, as
+    // the LAYOUT sheets borrow them.
+    const under = view === 'floor' ? floorLayoutHome({ levelId, viewId: 'floor' }) : null;
+    const underOf = list => (list || []).filter(item => heldUnderLayout(item, under));
     const segments = AD.computeAutoDimStrings({
       walls, outlines: strung, roofs, openings,
       offsetOutline: (pts, dist) => G.offsetOutline(pts, dist),
@@ -1558,7 +1564,8 @@
       // Oct: "put it on the EXT of the plan"). The same beams the column
       // stack below reads, and none on any other sheet.
       beams: view === 'floor' || view === 'foundation'
-        ? (drawing.beams || []).filter(beam => Number(beam.levelId) === levelId && beam.view === view)
+        ? (under ? underOf(drawing.beams)
+          : (drawing.beams || []).filter(beam => Number(beam.levelId) === levelId && beam.view === view))
         : [],
     });
     // ── AND THE COLUMN STACK, ON THE TWO SHEETS THAT FRAME ───────────────
@@ -1575,8 +1582,9 @@
     const onThisSheet = list => (list || []).filter(item =>
       Number(item.levelId) === levelId && item.view === view);
     const columnSegments = framing ? AD.computeColumnDimStrings({
-      beams: onThisSheet(drawing.beams),
-      columns: onThisSheet(drawing.columns),
+      beams: under ? underOf(drawing.beams) : onThisSheet(drawing.beams),
+      columns: under ? underOf(drawing.columns).filter(c => !String(c.footing || '').startsWith('pile'))
+        : onThisSheet(drawing.columns),
       outlines,
       walls,
       // The stair hole, so a string does not run across it. Same filter the
@@ -1604,9 +1612,13 @@
     // which is why commitWall's note says this page never invents that key.
     const made = [];
     const removed = [];
+    const COLS = 'A-DIMS-COLS';
     drawing.dimensions = (drawing.dimensions || []).filter(dimension => {
-      const mine = dimension.auto === true && Number(dimension.levelId) === levelId
-        && dimension.view === view;
+      // Under a floor layout its own column strings belong to the floor
+      // above's sheet now and stay; the ones filed under it are its own.
+      const mine = dimension.auto === true && (under && dimension.layer === COLS
+        ? Number(dimension.levelId) === under.levelId && dimension.view === under.view
+        : Number(dimension.levelId) === levelId && dimension.view === view);
       if (mine) removed.push(dimension);
       return !mine;
     });
@@ -1677,8 +1689,8 @@
         id: newDimensionId(),
         start: { x: segment.start.x, y: 0, z: segment.start.z },
         end: { x: segment.end.x, y: 0, z: segment.end.z },
-        levelId,
-        view,
+        levelId: under && segment.layer === COLS ? under.levelId : levelId,
+        view: under && segment.layer === COLS ? under.view : view,
         layer: segment.layer,
         auto: true,
       };
