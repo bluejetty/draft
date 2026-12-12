@@ -5166,7 +5166,7 @@ if (!window.DraftCutView) {
         else ctx.lineTo(X(p.u), Y(lift(p)));
       });
       ctx.strokeStyle = ink(0.6); ctx.lineWidth = 1;
-      const gableStrips = [], chordTops = [];
+      const gableStrips = [], chordTops = [], heelNodes = [];
       ctx.beginPath();
       roofChords.forEach(chord => {
         const prof = chord.profile;
@@ -5235,15 +5235,41 @@ if (!window.DraftCutView) {
           ctx.moveTo(px, Y(footY));
           ctx.lineTo(px, Y(underAt(u)));
         };
+        // THE HEEL'S TOP IS A NODE (jb, 12 Dec 2026: "i drew a line in for
+        // where the heel should be measured from the top of the wall to the
+        // underside of roof sheating. can we place a 'node' at the location
+        // where the lines intersect"). The wall's outside face carried up
+        // plumb meets the roof's surface line -- the top of the top chord,
+        // which is the underside of the sheathing -- and nothing is drawn
+        // through that point (the heel face stops at the chord's underside),
+        // so the snap had no corner to catch there. Handed out as a snap
+        // node (`opts.snapNodes`, in the view's feet), not drawn.
+        const slopeHyp = u => {
+          for (let i = 1; i < prof.length; i++) {
+            if (u <= prof[i].u + SAME_POINT_FT) {
+              const a = prof[i - 1], b = prof[i];
+              return Math.hypot(1, b.u - a.u > SAME_POINT_FT ? (b.rise - a.rise) / (b.u - a.u) : 0);
+            }
+          }
+          return 1;
+        };
+        const surfaceAt = u => underAt(u) + chordFt * slopeHyp(u);
+        const heelNode = u => {
+          const e = surfaceAt(u);
+          if (!Number.isFinite(e)) return;
+          heelNodes.push({ u: Number(u.toFixed(4)), e: Number(e.toFixed(4)), plate: Number(chord.elev.toFixed(4)) });
+        };
         const gaps = [];
         if (leftEave) {
           const wallU = first.u + overLo;
+          heelNode(wallU);
           gaps.push([wallU, wallU + chordFt]);
           heelFace(wallU, chord.elev);
           heelFace(wallU + chordFt, chord.elev + chordFt);
         }
         if (rightEave) {
           const wallU = last.u - overHi;
+          heelNode(wallU);
           gaps.push([wallU - chordFt, wallU]);
           heelFace(wallU, chord.elev);
           heelFace(wallU - chordFt, chord.elev + chordFt);
@@ -5316,6 +5342,8 @@ if (!window.DraftCutView) {
       if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-gable-strips', JSON.stringify(gableStrips.map(g => ({
         u0: Number(g.u0.toFixed(4)), u1: Number(g.u1.toFixed(4)), bottom: Number(g.bottom.toFixed(4)), top: Number(g.top.toFixed(4)) }))));
       if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-chord-tops', JSON.stringify(chordTops));
+      if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-heel-nodes', JSON.stringify(heelNodes));
+      if (opts && Array.isArray(opts.snapNodes)) heelNodes.forEach(n => opts.snapNodes.push({ u: n.u, e: n.e }));
     }
     if (hologramPass(opts)) return;
     paintElevationPhotos(ctx, cut, { x0, y0, pxPerFt, uMin, yTop }, opts, true);
