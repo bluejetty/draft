@@ -170,12 +170,14 @@ MAIN FL WALLS      9'-1 1/8"
 MAIN FL JOISTS     11 7/8"
 2ND FL WALLS       8'-1 1/8"     (2 STOREY only)
 2ND FL JOISTS      11 7/8"       (2 STOREY only)
-FOUNDATION WALLS   8'-1 1/2"
+FOUNDATION WALLS   8'-0"
 SLAB               3"
 FOOTING            20" X 8"
 
 Wall heights are floor to top of plate. Read them off the elevations or sections. Joists, slab and
 footing are in inches. Leave out any line the drawings don't show.
+FOUNDATION WALLS is the CONCRETE only (8'-0" is the usual pour). RoughDrafter puts the 1 1/2" sill
+plate on top itself, so do NOT write 8'-1 1/2" for an 8'-0" foundation.
 
 ====================================================================
 6. ROOF (ONLY if you were given elevations, sections or a roof plan)
@@ -417,7 +419,7 @@ Breakaway / slatted walls, piers and a ground floor stair or elevator: write as 
 - Heights, roof pitch, overhangs, foundation: with no elevations, NOT written (RoughDrafter's
   PROJECT settings are used). With elevations but a figure missing: pitch nearest whole X/12 (6/12
   if nothing shows), overhang 1'-6", main floor walls 9'-1 1/8", 2nd floor walls 8'-1 1/8",
-  joists 11 7/8", foundation walls 8'-1 1/2", slab 3", footing 20" X 8".
+  joists 11 7/8", foundation walls 8'-0" (the concrete), slab 3", footing 20" X 8".
 - Exterior walls 2x6 (not written, RoughDrafter's default). Interior walls 2X4; 2X6 for plumbing
   walls (behind tub/toilet/sink) and any wall drawn thicker.
 - Exterior door 36" X 80"; patio door 72" X 80" SLIDE or GARDEN; bedroom doors 30-32" X 80"; bath
@@ -461,7 +463,7 @@ OUTLINE  (outside face, clockwise from the front right corner)
 HEIGHTS
 MAIN FL WALLS      9'-1 1/8"
 MAIN FL JOISTS     11 7/8"
-FOUNDATION WALLS   8'-1 1/2"
+FOUNDATION WALLS   8'-0"
 SLAB               3"
 FOOTING            20" X 8"
 
