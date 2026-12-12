@@ -90,6 +90,18 @@ check('a storey written for the first time still moves the walls that were on th
   L => { const out = L.wallsFollowingHeights(HOUSE(), AT({}), AT({ [MAIN]: { wallHeightFt: 9 } }));
     return [out && topOf(out, 'on-default'), 9]; });
 
+// THE FOUNDATION ROW IS THE BEARING LINE, ITS WALLS THE POUR (jb, 12 Dec
+// 2026: "seems like it has 2 sill plates"). FDN HEIGHT 8'-0" -> 9'-0" is the
+// row 8'-1 1/2" -> 9'-1 1/2"; the 8'-0" concrete goes to 9'-0", not 9'-1 1/2",
+// and a wall a reload left at the old 8'-1 1/2" comes down with it.
+const FDN = 1;
+const FDN_WALLS = () => [{ ...wall('pour', FDN, 8), view: 'foundation' }, { ...wall('doubled', FDN, 8.125), view: 'foundation' },
+  { ...wall('short', FDN, 4), view: 'foundation' }];
+check('a foundation wall at the pour follows FDN HEIGHT as the pour, without the plate',
+  L => { const out = L.wallsFollowingHeights(FDN_WALLS(),
+    AT({ [FDN]: { wallHeightFt: 8.125 } }), AT({ [FDN]: { wallHeightFt: 9.125 } }));
+  return [`${topOf(out, 'pour')}|${topOf(out, 'doubled')}|${topOf(out, 'short')}`, '9|9|4']; });
+
 // ── AND WHAT IT MUST NOT DO ──
 //
 // NULL IS A REAL ANSWER, not an empty result. PROJECT.html writes six keys
@@ -221,8 +233,8 @@ const MUTATIONS = [
   // Compare against the NEW height, so nothing is ever recognised as having
   // been on the old one and no wall follows.
   ['a wall is matched against the height it is moving TO',
-    s => s.replace('const onDefault = Math.abs(top - step.was) < 1e-9',
-      'const onDefault = Math.abs(top - step.now) < 1e-9')],
+    s => s.replace('const onDefault = Math.abs(top - was) < 1e-9',
+      'const onDefault = Math.abs(top - now) < 1e-9')],
   // Move every wall on the storey, which eats the one the drafter adjusted.
   ['every wall on the storey is dragged along, the drafter-s included',
     s => s.replace('      if (!onDefault) return wall;\n',
@@ -239,12 +251,16 @@ const MUTATIONS = [
       'const ids = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]);')],
   // Move the base instead of the top.
   ['the bottom of the wall follows instead of the top',
-    s => s.replace('lowest)), topHeight: step.now };',
-      'lowest)), baseHeight: step.now };')],
+    s => s.replace('lowest)), topHeight: now };',
+      'lowest)), baseHeight: now };')],
   // Mutate the caller's array in place.
   ['the walls handed in are edited where they lie',
-    s => s.replace(/      return \{ \.\.\.bandsFollowingTop\(.*topHeight: step\.now \};/,
-      '      wall.topHeight = step.now; return wall;')],
+    s => s.replace(/      return \{ \.\.\.bandsFollowingTop\(.*topHeight: now \};/,
+      '      wall.topHeight = now; return wall;')],
+  // The foundation's walls take the row's bearing line, plate and all
+  // (jb, 12 Dec 2026: "seems like it has 2 sill plates").
+  ['a foundation wall is given the bearing line instead of the pour',
+    s => s.replace("return levelRole(Number(levelId)) === 'foundation' ? h - SILL_PLATE_IN / 12 : h;", 'return h;')],
   // Compare ids without making them both strings, so a numeric levelId on a
   // wall never finds its storey.
   ['a numeric level id is looked up as a number',

@@ -112,9 +112,29 @@ check('an interior wall rises with the storey and keeps its own framing',
 check('a wall cut short stays short',
   W => [says(run(W, bungalow()), 'pony'), 'stud_2x6@4']);
 
-check('the foundation borrows the storey-s outline for its shell and takes its own type and height',
+// THE FOUNDATION WALL IS THE POUR (jb, 12 Dec 2026: "on the section the
+// wall is 8'1.5\" (seems like it has 2 sill plates"). The row's 8'-1 1/2" is
+// the bearing line; the walls stand at the 8'-0" concrete and the section
+// lays the plate on top. Reloading used to copy the bearing line onto them.
+check('the foundation borrows the storey-s outline for its shell and takes its own type and the pour under the plate',
   W => { const out = run(W, bungalow());
-    return [['f1', 'f2', 'f3', 'f4'].map(id => says(out, id)).join(' '), 'icf@8.125 icf@8.125 icf@8.125 icf@8.125']; });
+    return [['f1', 'f2', 'f3', 'f4'].map(id => says(out, id)).join(' '), 'icf@8 icf@8 icf@8 icf@8']; });
+
+check('foundation walls a reload left at the bearing line come back down to the pour',
+  W => { const d = bungalow(); d.walls = d.walls.map(w => (w.levelId === FDN ? { ...w, topHeight: 8.125 } : w));
+    return [['f1', 'f2', 'f3', 'f4'].map(id => says(run(W, d), id)).join(' '), 'icf@8 icf@8 icf@8 icf@8']; });
+
+// ANY POUR, NOT ONLY 8'-0" (jb, 12 Dec 2026: "this will also fix for 9ft
+// and other heights of foundation walls too right?").
+[[9, 9.125], [10.5, 10.625], [7, 7.125]].forEach(([pour, bearing]) =>
+  check(`FDN HEIGHT ${pour}' reloads the concrete to ${pour}', one plate under the bearing`,
+    W => { const d = bungalow(); d.levelAssemblies[FDN].wallHeightFt = bearing;
+      return [says(run(W, d), 'f1'), `icf@${pour}`]; }));
+
+check('a split pours its own wall off its own row: its foundation is left alone',
+  W => { const d = bungalow(); d.buildType = 'bilevel';
+    d.walls = d.walls.map(w => (w.levelId === FDN ? { ...w, topHeight: 5.125 } : w));
+    return [says(run(W, d), 'f1'), 'icf@5.125']; });
 
 check('a BONEYARD shelf is a parts bin, not the house',
   W => [says(run(W, bungalow()), 'shelf'), 'stud_2x6@8']);
@@ -128,7 +148,7 @@ check('a ROOF-tool roof is the drafter-s and is not touched',
     return [out.roofs.find(x => x.id === 'loose') === d.roofs[1], true]; });
 
 check('it counts what it changed',
-  W => { const out = run(W, bungalow()); return [`${out.moved}|${out.retyped}|${out.reshaped}`, '9|8|1']; });
+  W => { const out = run(W, bungalow()); return [`${out.moved}|${out.retyped}|${out.reshaped}`, '5|8|1']; });
 
 check('the drawing handed in is not edited where it lies',
   W => { const d = bungalow(); const before = JSON.stringify(d); run(W, d); return [JSON.stringify(d), before]; });
@@ -149,11 +169,11 @@ check('the storey-s own type beats the shared one',
 
 check('a foundation type that is not a foundation wall changes nothing',
   W => { const d = bungalow(); d.levelAssemblies[FDN].wallType = 'stud_2x4';
-    return [says(run(W, d), 'f1'), 'concrete_8@8.125']; });
+    return [says(run(W, d), 'f1'), 'concrete_8@8']; });
 
 check('a house already at its numbers answers null',
   W => { const d = bungalow(); d.roofs = []; d.walls = d.walls.filter(w => w.id !== 'shelf');
-    d.levelAssemblies = { [MAIN]: { wallHeightFt: 8, wallType: 'stud_2x6' }, [FDN]: { wallHeightFt: 8, wallType: 'concrete_8' } };
+    d.levelAssemblies = { [MAIN]: { wallHeightFt: 8, wallType: 'stud_2x6' }, [FDN]: { wallHeightFt: 8.125, wallType: 'concrete_8' } };
     return [run(W, d), null]; });
 
 check('no walls, or no drawing, is null and not a throw',
@@ -178,7 +198,7 @@ const RECORDER = `window.DraftGarageRoofs = Object.freeze({
 check('a moved top regroups the roofs; a reload that moved none does not',
   (W, mutate) => { const S = load(mutate, { 'garage-roofs.js': RECORDER });
     run(S, bungalow()); const afterMove = S.__regroups || 0;
-    const d = bungalow(); d.levelAssemblies[MAIN].wallHeightFt = 8; d.levelAssemblies[FDN].wallHeightFt = 8;
+    const d = bungalow(); d.levelAssemblies[MAIN].wallHeightFt = 8; d.levelAssemblies[FDN].wallHeightFt = 8.125;
     run(S, d);
     return [`${afterMove}|${(S.__regroups || 0) - afterMove}`, '1|0']; });
 

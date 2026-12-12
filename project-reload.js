@@ -118,7 +118,16 @@ if (!window.DraftProjectReload) {
         if (viewOf(wall) === 'foundation' || isDetached(wall)) return null;
         return garageTop;
       }
-      return L.levelAssemblyFor(table, wall.levelId).wallHeightFt;
+      // A FOUNDATION WALL TAKES THE POUR, not the row's bearing line: the
+      // section lays the 1 1/2" plate on top of it (jb, 12 Dec 2026: "seems
+      // like it has 2 sill plates"). A split pours its own wall off its own
+      // row, which this table does not hold, so its foundation is left alone.
+      const h = L.levelAssemblyFor(table, wall.levelId).wallHeightFt;
+      if (L.levelRole?.(Number(wall.levelId)) === 'foundation' || Number(wall.levelId) === 1) {
+        if (L.isSplitType?.(drawing.buildType)) return null;
+        return L.storeyWallTopFt ? L.storeyWallTopFt(1, h) : h - (L.SILL_PLATE_IN ?? 1.5) / 12;
+      }
+      return h;
     };
     const typeFor = wall => {
       // A grade beam under the garage is a beam, not a foundation wall; a

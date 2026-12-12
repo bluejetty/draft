@@ -492,6 +492,25 @@ if (!window.DraftLevelAssembly) {
     return changed ? { ...wall, finishBands: next } : wall;
   };
 
+  // ── A FOUNDATION WALL STANDS AT THE POUR, NOT AT THE BEARING LINE ──────
+  //
+  // jb, 12 Dec 2026, on S2: "on the project page the 8'0\" foundation is
+  // correct but on the section the wall is 8'1.5\" (seems like it has 2 sill
+  // plates should only have 1 sill plate". The FOUNDATION row's wallHeightFt
+  // is the bearing line, pour + plate (FOUNDATION_WALL_TOP_FT above), but a
+  // foundation WALL's topHeight is the concrete only -- the builder writes it
+  // at the pour and the section lays the plate on top of it. Copying the
+  // bearing line onto the walls (the BONE's reload, a FDN HEIGHT change)
+  // poured the plate in concrete and then added the plate again.
+  //
+  // So this is the one conversion: a storey's height as a wall top on that
+  // storey. Every storey but the foundation reads it straight.
+  const storeyWallTopFt = (levelId, wallHeightFt) => {
+    const h = Number(wallHeightFt);
+    if (!Number.isFinite(h)) return h;
+    return levelRole(Number(levelId)) === 'foundation' ? h - SILL_PLATE_IN / 12 : h;
+  };
+
   const wallsFollowingHeights = (walls, before, after) => {
     if (!Array.isArray(walls) || !walls.length) return null;
     const topFor = (table, levelId) =>
@@ -538,11 +557,19 @@ if (!window.DraftLevelAssembly) {
       // already reads them as PROJECT. Any other height (a pony wall, a half
       // wall, a typed 10' foyer) is the drafter's and stays.
       const top = Number(wall.topHeight);
-      const onDefault = Math.abs(top - step.was) < 1e-9
+      // ON THE FOUNDATION the wall's number is the pour, the row's the
+      // bearing (storeyWallTopFt). A wall a reload left AT the old bearing
+      // line -- the doubled plate jb found on 12 Dec 2026 -- is on the
+      // default too, and comes down to the new pour with the rest.
+      const fdn = levelRole(Number(wall?.levelId)) === 'foundation';
+      const was = storeyWallTopFt(wall?.levelId, step.was);
+      const now = storeyWallTopFt(wall?.levelId, step.now);
+      const onDefault = Math.abs(top - was) < 1e-9
+        || (fdn && Math.abs(top - step.was) < 1e-9)
         || Math.abs(top - LEGACY_WALL_TOP_FT) < 1 / 192;
       if (!onDefault) return wall;
       changed = true;
-      return { ...bandsFollowingTop(wall, top, step.now, sillDropFt(before, wall.levelId, lowest)), topHeight: step.now };
+      return { ...bandsFollowingTop(wall, top, now, sillDropFt(before, wall.levelId, lowest)), topHeight: now };
     });
     return changed ? next : null;
   };
@@ -987,6 +1014,7 @@ if (!window.DraftLevelAssembly) {
     levelFloorFt,
     levelAssemblyFor,
     wallsFollowingHeights,
+    storeyWallTopFt,
     bandsFollowingTop,
     sillDropFt,
     lowestStoreyId,
