@@ -493,7 +493,10 @@ BASEMENT INT  32" X 80"  WALL A1  AT 12'-0"
 | `BASEMENT GARAGE` / `BGn ON WALL n AT d WIDE w DEEP e` | a bay: a box off that wall's face, `AT` along the wall to its near side, `WIDE` along it, `DEEP` into the house. It is a GARAGE room tag with its area |
 | `BASEMENT OVERHEAD ...` | a garage door in a foundation wall (on the main floor an OVERHEAD door still goes only on a garage wall) |
 
-`FOUNDATION WALLS` is the height of the concrete: the built foundation walls
+`FOUNDATION WALLS` is the height of the concrete, the pour only (jb, 11 Dec
+2026: "the foundation should be 8ft concrete and then 1.5\" sill plate on
+top"): 8'-0" for the usual pour, never 8'-1 1/2"; the build adds the
+1 1/2" sill plate on top. The built foundation walls
 take it, and so do the BASEMENT inside walls. Basement doors stand on the
 slab and are drawn on the elevations, garage doors with their panels.
 
