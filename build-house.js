@@ -831,6 +831,43 @@ if (!window.DraftBuildHouse) {
     return [...groups.values()];
   };
 
+  // ── WHAT THE PAD GROUP SAYS ON THE FOUNDATION PLAN ─────────────────────
+  //
+  // jb, 12 Dec 2026: "why does it say COMBINED 36 x 36 pad? think it should
+  // just say TYP 36 X 36 PAD". Two posts standing on the SAME spot (a post
+  // stacked over another, or a second one dropped on top) joined into a
+  // "combined" pour that was no bigger than one pad. COMBINED now means a
+  // pour that is really bigger than any one pad in it; a group one pad
+  // covers reads as that pad. Sizes are written the same way as the table's
+  // labels (36×36, no inch marks), so the two never disagree on a sheet.
+  const PAD_COVER_TOL_FT = 0.5 / 12;
+  const padSizeText = inches => {
+    const sixteenths = Math.round(Number(inches) * 16);
+    const whole = Math.floor(sixteenths / 16), rest = sixteenths % 16;
+    if (!rest) return String(whole);
+    const g = (x, y) => (y ? g(y, x % y) : x);
+    const k = g(rest, 16);
+    return `${whole} ${rest / k}/${16 / k}`;
+  };
+  const padLabelFor = column => {
+    const footing = footingFor(column?.footing);
+    const size = padSizeIn(column);
+    return Math.abs(size - footing.sizeIn) < 0.01
+      ? footing.label : `${padSizeText(size)}×${padSizeText(size)} PAD`;
+  };
+  const padGroupLabel = group => {
+    const columns = group?.columns || [];
+    if (!columns.length) return '';
+    const w = group.maxX - group.minX, d = group.maxZ - group.minZ;
+    // The biggest pad in the group; if it alone spans the pour, say its name.
+    const biggest = columns.reduce((a, b) => (padSizeIn(b) > padSizeIn(a) ? b : a));
+    const side = padSizeIn(biggest) / 12;
+    if (columns.length === 1 || (w <= side + PAD_COVER_TOL_FT && d <= side + PAD_COVER_TOL_FT)) {
+      return padLabelFor(biggest);
+    }
+    return `COMBINED ${padSizeText(w * 12)}×${padSizeText(d * 12)} PAD`;
+  };
+
   // ── OPEN WEB JOISTS OVER A GARAGE ────────────────────────────────────────
   //
   // Movie, 12 Oct: "we don't want columns in the garage. what i prefer to do
@@ -1581,6 +1618,7 @@ if (!window.DraftBuildHouse) {
     postSpec,
     defaultCapIn,
     padGroups,
+    padGroupLabel,
   });
 })();
 }
