@@ -194,6 +194,65 @@
   };
   window.addEventListener('pointerup', elevTagDragEnd);
   window.addEventListener('pointercancel', elevTagDragEnd);
+  // ── SLIDING A DIMENSION ROW ON THE VIEW (jb, 12 Dec 2026) ────────────
+  //
+  // "can we allow to MOVE the dims on the elevations/sections". The plan's
+  // rule (model/16 'dimrow'): a held dimension drags its whole row -- every
+  // piece of the string standing on the same line -- square to the line, in
+  // 3" steps, so the string stays straight and the extension lines still run
+  // to the points it measures. Never along itself: what it measures stays.
+  // 3 px before it moves, so a click only picks; one 'props' undo step.
+  const elevDimNormal = m => {
+    const du = m.lb.u - m.la.u, de = m.lb.e - m.la.e;
+    const len = Math.hypot(du, de) || 1;
+    return { u: -de / len, e: du / len };
+  };
+  const elevDimRow = grabbed => {
+    const n = elevDimNormal(grabbed);
+    const at = p => p.u * n.u + p.e * n.e;
+    const line = at(grabbed.la);
+    return (drawing.elevationMarks || []).filter(m => m.kind === 'dim' && m.cut === grabbed.cut
+      && m.la && m.lb && (m === grabbed || (() => {
+        const k = elevDimNormal(m);
+        return Math.abs(k.u * n.e - k.e * n.u) < 1e-6
+          && Math.abs(at(m.la) - line) < 0.01 && Math.abs(at(m.lb) - line) < 0.01;
+      })()));
+  };
+  const elevDimDragStart = (m, e) => {
+    const rect = canvas.getBoundingClientRect();
+    const grab = elevAt(e.clientX - rect.left, e.clientY - rect.top);
+    if (!grab) return;
+    elevDimDrag = { grab, normal: elevDimNormal(m), sx: e.clientX, sy: e.clientY, moved: false, by: 0,
+      row: elevDimRow(m).map(item => ({ item, before: { ...item }, la: { ...item.la }, lb: { ...item.lb } })) };
+  };
+  window.addEventListener('pointermove', e => {
+    const d = elevDimDrag;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) return;
+    const rect = canvas.getBoundingClientRect();
+    const raw = elevAt(e.clientX - rect.left, e.clientY - rect.top);
+    if (!raw) return;
+    d.moved = true;
+    const n = d.normal;
+    const by = Math.round(((raw.u - d.grab.u) * n.u + (raw.e - d.grab.e) * n.e) * 4) / 4;
+    const clean = v => Math.round(v * 1e6) / 1e6;
+    const off = p => ({ u: clean(p.u + n.u * by), e: clean(p.e + n.e * by) });
+    d.row.forEach(({ item, la, lb }) => { item.la = off(la); item.lb = off(lb); });
+    d.by = by;
+    paint();
+  });
+  const elevDimDragEnd = () => {
+    const d = elevDimDrag;
+    elevDimDrag = null;
+    if (!d || !d.moved || !d.by) return;
+    undoStack.push({ kind: 'props', edits: d.row.map(({ item, before }) => ({ item, before })) });
+    markDirty();
+    sayOnStrip(d.row.length > 1 ? `Dimension row moved (${d.row.length} pieces) \u2014 UNDO puts it back.`
+      : 'Dimension moved \u2014 UNDO puts it back.');
+    paint();
+  };
+  window.addEventListener('pointerup', elevDimDragEnd);
+  window.addEventListener('pointercancel', elevDimDragEnd);
   // The mark under a point on screen, nearest first, within 8 px.
   const elevMarkAt = (cx, cy) => {
     const cut = activeCut();
@@ -603,8 +662,9 @@
         return false;
       }
       elevSelected = hit.id;
-      sayOnStrip({ line: 'Line', note: 'Note', shape: 'Shape', dim: 'Dimension' }[hit.kind]
-        + ' held — Delete removes it.');
+      if (hit.kind === 'dim') elevDimDragStart(hit, e);
+      sayOnStrip(hit.kind === 'dim' ? 'Dimension held — drag it to slide its row in or out; Delete removes it.'
+        : { line: 'Line', note: 'Note', shape: 'Shape' }[hit.kind] + ' held — Delete removes it.');
       showElevMarkProps();
       paint();
       return true;
