@@ -258,15 +258,30 @@ test('a double press on the titleblock\'s logo opens the picker: pick one, or ad
   await expect(page.locator('[data-logo-pick].on')).toContainText('COMPANY 01');
   const mark = (await savedAfter(page, seq)).titleblockMark;
   expect(mark).toMatch(/^logo:/);
-  // Kept in the company standard, its margin trimmed off.
+  // Kept in the company standard, its margin trimmed to a little air.
   const kept = await page.evaluate(() => window.DraftProfileManager.getActive('standards').content.model.companyLogos);
   expect(kept.map(l => l.label)).toEqual(['COMPANY 01']);
   const size = await page.evaluate(src => new Promise(res => { const i = new Image(); i.onload = () => res([i.width, i.height]); i.src = src; }), kept[0].dataUrl);
   // 600 wide came down to 512, so the 200 x 100 block is 171 x 85 or so --
-  // and nothing of the white round it.
-  expect(size[0]).toBeLessThan(200);
-  expect(size[0]).toBeGreaterThan(160);
-  expect(Math.abs(size[0] / size[1] - 2)).toBeLessThan(0.06);
+  // with 8% of that 171 kept round it on every side, not the wide white
+  // (jb, 12 Dec 2026: "fits with a little extra around").
+  const air = (size[0] - size[0] / 1.16) / 2;
+  expect(size[0]).toBeLessThan(215);
+  expect(size[0]).toBeGreaterThan(185);
+  expect(Math.abs((size[0] - 2 * air) / (size[1] - 2 * air) - 2)).toBeLessThan(0.08);
+  // THE AIR IS THE BACKGROUND, and the block itself is still all there.
+  const px = await page.evaluate(src => new Promise(res => {
+    const i = new Image();
+    i.onload = () => {
+      const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
+      const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+      const at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data);
+      res({ corner: at(2, 2), middle: at(i.width >> 1, i.height >> 1) });
+    };
+    i.src = src;
+  }), kept[0].dataUrl);
+  expect(px.corner).toEqual([255, 255, 255, 255]);
+  expect(px.middle).toEqual([0x1e, 0x50, 0xa0, 255]);
   // ITS NAME IS PRESSED TO RENAME IT (Movie, 26 Oct: "can we click on the
   // 'Company 01' logo to change the name"), and the press does not pick it.
   // A shipped mark's name is not offered.
@@ -312,7 +327,9 @@ for (const [name, mimeType, bytes, ratio] of [
     await expect(page.locator('[data-logo-note]')).toContainText('COMPANY 01 added', { timeout: 15000 });
     const kept = await page.evaluate(() => window.DraftProfileManager.getActive('standards').content.model.companyLogos);
     const size = await page.evaluate(src => new Promise(res => { const i = new Image(); i.onload = () => res([i.width, i.height]); i.src = src; }), kept[0].dataUrl);
-    expect(Math.abs(size[0] / size[1] - ratio), `the block alone, ${size}`).toBeLessThan(0.08);
+    // The block with a little air round it: 8% of its longer side each way.
+    const air = (size[0] - size[0] / 1.16) / 2;
+    expect(Math.abs((size[0] - 2 * air) / (size[1] - 2 * air) - ratio), `the block alone, ${size}`).toBeLessThan(0.1);
   });
 }
 

@@ -6745,7 +6745,8 @@ class Component extends PageLogic {
     this._draw();
   }
 
-  // A FILE TO A LOGO: decoded, brought down to 512px, its margin trimmed off
+  // A FILE TO A LOGO: decoded, brought down to 512px, its margin trimmed to a
+  // little air round the artwork
   // (a letterhead PNG is mostly white -- Movie, 14 Oct, "too much boarder"),
   // PNG out so transparency survives, and kept in the active company
   // standard as COMPANY nn -- the same record COMPANY STANDARDS writes, so
@@ -6762,10 +6763,24 @@ class Component extends PageLogic {
     let dataUrl;
     try {
       const c = await window.DraftLogoFile.toCanvas(file, 512);
-      const box = trimBox(c.getContext('2d'), c.width, c.height);
+      const g = c.getContext('2d');
+      const box = trimBox(g, c.width, c.height);
+      const trimmed = box.w < c.width || box.h < c.height;
+      // A LITTLE OF THE BACKGROUND KEPT ROUND IT (jb, 12 Dec 2026: "fits
+      // with a little extra around"), in the background's own colour, so the
+      // wording no longer runs to the edge of the cell. Filled rather than
+      // read back out of the file, so a mark drawn right to the file's edge
+      // gets the same air. A picture that bleeds to its edge was not trimmed
+      // and is kept just as it is.
+      const m = trimmed ? window.DraftLogoFile.marginOf(box) : 0;
       const out = document.createElement('canvas');
-      out.width = box.w; out.height = box.h;
-      out.getContext('2d').drawImage(c, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+      out.width = box.w + m * 2; out.height = box.h + m * 2;
+      const o = out.getContext('2d');
+      if (m) {
+        const [r, gr, b, a] = g.getImageData(0, 0, 1, 1).data;
+        if (a > 8) { o.fillStyle = `rgba(${r},${gr},${b},${a / 255})`; o.fillRect(0, 0, out.width, out.height); }
+      }
+      o.drawImage(c, box.x, box.y, box.w, box.h, m, m, box.w, box.h);
       dataUrl = out.toDataURL('image/png');
     } catch (error) {
       this._logoNote(error.message || 'That logo could not be read.', true);
