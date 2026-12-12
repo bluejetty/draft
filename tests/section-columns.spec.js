@@ -120,3 +120,36 @@ test('a wall between the cut and a post hides it', async ({ page }) => {
   const { said } = await framing(page, doc, cut);
   expect(said.posts).toEqual([]);
 });
+
+// THE 2ND FLOOR'S BEAM IS IN THE 2ND FLOOR (jb, 12 Dec 2026: "looks like the
+// 2nd floor beam is in the main floor on section"). AUTO BEAM files it on
+// MAIN FL's floor view with its posts (model-html-auto-beam); the plans read
+// that as holding up the floor above, and so do the sections and 3D now.
+test('a beam filed on the main floor view sits in the 2nd floor, its posts on the main floor', async ({ page }) => {
+  await ready(page);
+  const doc = house('dropped');
+  doc.levels = [{ id: 5, name: '2ND FL', elev: 9 }, ...doc.levels];
+  doc.walls.push(...box(300, 5, 'plan'));
+  doc.floors.push({ id: 'f5', levelId: 5, view: 'floor', points: outline });
+  doc.beams = [{ id: 7, start: point(0, 10), end: point(30, 10), levelId: 3, view: 'floor', mode: 'flush' }];
+  doc.columns = [{ id: 7, point: point(10, 10), levelId: 3, view: 'floor', footing: 'pad36' }];
+  const cut = { id: 1, name: 'S1', levelId: 3,
+    startPt: { x: 10, z: -5 }, endPt: { x: 10, z: 25 }, dirVec: { x: -1, z: 0 } };
+  const out = await page.evaluate(({ d, c }) => {
+    const F = window.DraftDrawingFormat;
+    const CV = window.DraftCutView;
+    const env = window.DraftCutViewEnv.buildCutViewEnv(d, F.levels(d.levels));
+    const stack = CV.sectionLevelStack(env);
+    const { beams, posts } = CV.framingPieces(env, stack);
+    const at = id => stack.floors.find(l => l.id === id);
+    return { beams: beams.map(b => ({ top: b.top, bottom: b.bottom, levelId: b.levelId })),
+      posts: posts.map(p => ({ foot: p.foot, top: p.top })), main: at(3), second: at(5) };
+  }, { d: doc, c: cut });
+  expect(out.beams).toHaveLength(1);
+  expect(out.beams[0].levelId, 'carries the 2nd floor').toBe(5);
+  expect(out.beams[0].top, 'in the 2nd floor band').toBeLessThan(out.second.floorTop);
+  expect(out.beams[0].bottom).toBeGreaterThan(out.main.floorTop);
+  expect(out.posts).toHaveLength(1);
+  expect(out.posts[0].foot, 'its post stands on the main floor').toBeCloseTo(out.main.floorTop, 3);
+  expect(out.posts[0].top, 'up to the beam').toBeCloseTo(out.beams[0].bottom, 3);
+});

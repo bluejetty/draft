@@ -614,7 +614,7 @@ test('beams carry the floor over them, and a basement column stands up under one
   // The added one, and the AUTO BEAM's own teleposts (cut-view.js
   // framingPieces, shared with the sections since 26 Nov 2026), 6 of them.
   expect(r.counts.posts).toBe(7);
-  const got = await p.evaluate(() => {
+  const got = await p.evaluate(mainTop => {
     const s = DraftViewer.state;
     // (The roof sheets and boards themselves: not the roofing's lip out
     // over the fascia or the drip edge, roof-fascia-cover.spec.js.)
@@ -624,10 +624,17 @@ test('beams carry the floor over them, and a basement column stands up under one
     const mid = f => ({ x: f.pts.reduce((a, q) => a + q.x, 0) / f.pts.length, z: f.pts.reduce((a, q) => a + q.z, 0) / f.pts.length });
     const at = window.__post900;
     const own = posts.filter(f => Math.hypot(mid(f).x - at.x, mid(f).z - at.z) < 0.3).flatMap(f => f.pts.map(q => q.y));
-    return { beamTop: Math.max(...ys('beam')), postLow: Math.min(...own), postTop: Math.max(...own), beamLow: Math.min(...ys('beam')) };
-  });
+    const beams = ys('beam');
+    // The foundation's beams, under the main floor; MAIN FL's floor-view
+    // beams carry the 2nd floor (jb, 12 Dec 2026) and stand a storey up.
+    const main = beams.filter(y => y < mainTop + 0.01);
+    return { beamTop: Math.max(...main), postLow: Math.min(...own), postTop: Math.max(...own),
+      beamLow: Math.min(...beams), highest: Math.max(...beams) };
+  }, r.levels[3]);
   // FLUSH: up under the main floor's sheathing.
   expect(got.beamTop).toBeCloseTo(r.levels[3] - 0.75 / 12, 3);
+  // AND THE 2ND FLOOR'S, up under the 2nd floor's sheathing.
+  expect(got.highest).toBeCloseTo(r.levels[5] - 0.75 / 12, 3);
   // The post from the slab up to the beam's underside.
   expect(got.postLow).toBeCloseTo(r.slabTop, 3);
   expect(got.postTop).toBeCloseTo(got.beamLow, 3);

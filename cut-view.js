@@ -2587,9 +2587,11 @@ if (!window.DraftCutView) {
   // 3D viewer (viewer/house-mesh.js) -- so the two cannot disagree.
   //
   // A BEAM carries a floor. FOUNDATION's (or one filed on level 1) carries
-  // the lowest storey; one on a FLOOR LAYOUT ('floor') sits in that level's
-  // own floor; one on a storey's walls plan ('plan') carries the storey
-  // above it. FLUSH sits in the joist depth under the sheathing; DROPPED
+  // the lowest storey; one on a storey's FLOOR view ('floor', where AUTO BEAM
+  // files the beam it frames) or its walls plan ('plan') carries the storey
+  // above it -- the plans' rule (placeAutoBeam, layout-plan structureUnder).
+  // jb, 12 Dec 2026 ("looks like the 2nd floor beam is in the main floor on
+  // section"): 'floor' sat in the level's OWN floor, a storey low. FLUSH sits in the joist depth under the sheathing; DROPPED
   // hangs its full depth under the joists. No beam size is stored, so it is
   // a joist deep and 3-ply (4 1/2") wide.
   //
@@ -2625,7 +2627,6 @@ if (!window.DraftCutView) {
     const filing = item => (isFdn(item) ? 'fdn' : `${item.view || 'plan'}:${Number(item.levelId)}`);
     const carriedBy = item => {
       if (isFdn(item)) return storeys[0] || null;
-      if ((item.view || 'plan') === 'floor') return byId(item.levelId);
       return above(item.levelId);
     };
     const beams = (typeof env.beams === 'function' ? env.beams() || [] : [])
