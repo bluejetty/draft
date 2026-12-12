@@ -1496,6 +1496,18 @@
   // roof plan at 1" = 80' strings its rows 3/8" apart on that sheet as a
   // floor at 1/4" does on its own. At 1/4" nothing moves.
   const autoDimPaperFactor = levelId => AUTO_DIM_BASE_PIF / dimScalePif(levelId);
+  // ONE PRESS OVER SEVERAL VIEWS, ONE UNDO (12 Dec 2026): a floor layout
+  // files its column strings with the structure under it, so a later view
+  // in the same press (FOUNDATION after MAIN FL's layout) can sweep strings
+  // this press just laid. Those are neither placed nor swept: the undo must
+  // not put back what never stood before the press.
+  const gatherAutoDims = (placed, swept, result) => {
+    result.removed.forEach(dim => {
+      const at = placed.indexOf(dim);
+      if (at >= 0) placed.splice(at, 1); else swept.push(dim);
+    });
+    placed.push(...result.placed);
+  };
   const placeAutoDims = (levelId, view, opts = {}) => {
     if (!drawing) return -1;
     const G = window.DraftGeometry2D;
@@ -6169,8 +6181,7 @@
       // -1 IS A REAL ANSWER: the level holds nothing big enough to string.
       // It is not an error and it is not a count of zero.
       if (result === -1) return;
-      dimensioned.push(...result.placed);
-      sweptDims.push(...result.removed);
+      gatherAutoDims(dimensioned, sweptDims, result);
     });
     if (dimensioned.length) {
       extra.push(...dimensioned.map(item => ({ list: drawing.dimensions, item })));

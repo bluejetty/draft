@@ -1815,7 +1815,8 @@
         const views = [...new Set((drawing.dimensions || [])
           .filter(dim => dim.auto === true && Number(dim.levelId) === Number(id)).map(dim => dim.view || 'plan'))];
         const laid = views.map(view => placeAutoDims(id, view)).filter(r => r !== -1);
-        const placed = laid.flatMap(r => r.placed), removed = laid.flatMap(r => r.removed);
+        const placed = [], removed = [];
+        laid.forEach(r => gatherAutoDims(placed, removed, r));
         undoStack.push({ kind: 'node', undo: () => {
           if (before) drawing.dimScales = before; else delete drawing.dimScales;
           drawing.dimensions = (drawing.dimensions || []).filter(dim => !placed.includes(dim));

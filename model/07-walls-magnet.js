@@ -3191,8 +3191,7 @@
         const result = placeAutoDims(id, view);
         // -1 IS A REAL ANSWER: nothing on that view is big enough to string.
         if (result === -1) return;
-        dimmed.push(...result.placed);
-        dimSwept.push(...result.removed);
+        gatherAutoDims(dimmed, dimSwept, result);
       });
     // `outlines` PLURAL, because a premade bungalow raises two bodies on one
     // press and one press is one undo. The garage passes its single loop as a
