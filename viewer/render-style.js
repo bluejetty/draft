@@ -181,6 +181,34 @@
       edges: true,
       plainOnly: true,
     }),
+    // GIBLI (jb, 12 Dec 2026: a 3D look in a "STUDIO GIBLI style", jb's
+    // name for it; "put gibli in the ARTIST section"): a soft hand-painted anime look -- the house's own
+    // colours made warm and clear, lit by a summer sun with soft lilac
+    // shadows, thin warm brown lines, in a painted countryside of big
+    // cumulus and rolling green hills -- jb's ChatGPT paintings in
+    // viewer/gibli/ (backdrop.js paintGibliPics), the drawn stand-in
+    // (paintGibli) until they load.
+    gibli: Object.freeze({
+      id: 'gibli', label: 'GIBLI', artist: true, scene: true, ownSky: true, gibli: true,
+      background: '#9cc8ec',
+      cartoon: Object.freeze({ lift: 0.9, saturate: 1.18, mid: 0.88, shade: 0.74 }),
+      shadows: true,
+      sun: [-0.6, 0.62, 0.5],
+      sunTint: [1.06, 1.02, 0.92],
+      shadeTint: [0.9, 0.88, 1.08],
+      ambient: 0.62,
+      ao: true,
+      texture: 0.3,
+      paper: 0.35,               // jb's watercolour paper, faintly over all (backdrop.js paperOver)
+      ink: [78, 56, 44],
+      inkAlpha: 0.72,
+      inkW: 1.1,
+      smooth: true,
+      outline: 'soft',
+      outlineW: 1.6,
+      edges: true,
+      plainOnly: true,
+    }),
     // jb, 5 Dec 2026: "how about a 'photorealistic' model that possible?"
     // The house's own finishes and colours, lit by the sun: cast shadows
     // from a shadow map, warm sun and blue shade, soft shadow in the
@@ -337,7 +365,7 @@
   });
 
   const ORDER = ['colour', 'lines', 'freehand', 'antique', 'model', 'clay', 'real', 'cartoon', 'sand',
-    'vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher', 'picasso', 'dali'];
+    'vangogh', 'monet', 'thomson', 'seurat', 'mondrian', 'hokusai', 'hopper', 'lichtenstein', 'escher', 'picasso', 'dali', 'gibli'];
   const ARTISTS = ORDER.filter(k => STYLES[k].artist);
   const of = name => STYLES[name] || STYLES.colour;
   const read = () => { try { const v = localStorage.getItem(KEY); return STYLES[v] ? v : 'colour'; } catch (e) { return 'colour'; } };
