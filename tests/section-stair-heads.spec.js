@@ -52,12 +52,16 @@ test('S2: each flight off a landing or floor gets backing + nosing; the basement
   const landingHead = heads.find(x => x.level === 5 && x.cut);
   expect(landingHead.depth).toBeCloseTo(8 / 12, 3);
   expect(landingHead.hi - landingHead.lo).toBeCloseTo(2 / 12, 2);
-  // The basement flight's head at the main floor, out to the beam the cut slices.
+  // The basement flight's head at the main floor, out to the floor the cut
+  // slices. The LVL the cut slices is MAIN FL's floor-view beam, which holds
+  // up the 2ND FL (jb, 12 Dec 2026: "looks like the 2nd floor beam is in the
+  // main floor on section"), so it is up in that floor, not in this one.
   const beam = read.framing.beams.find(b => b.cut);
   const fdnHead = heads.find(x => x.level === 3 && Math.abs(x.e) < 0.01);
   expect(fdnHead.depth).toBeGreaterThan(1);
-  expect(fdnHead.lo).toBeCloseTo(beam.u1, 2);
   expect(fdnHead.hi - fdnHead.lo).toBeGreaterThan(2 / 12);
+  expect(beam.bottom, 'the LVL sits in the 2nd floor, over the main floor head')
+    .toBeGreaterThan(fdnHead.e + 4);
 });
 
 test('S2: a landing starts under the last riser above and stops at the backing below', async ({ page }) => {
