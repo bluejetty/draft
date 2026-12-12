@@ -637,6 +637,11 @@
     border:1px solid var(--edge-panel); border-radius:4px; background: var(--surface-chip); cursor:pointer;
     color: var(--ink-primary); font: 600 11px 'Barlow Condensed', system-ui, sans-serif; letter-spacing:0.04em; }
   #lay-logo-grid button.on { border-color: var(--accent-mark); color: var(--accent-mark); }
+  /* A LOGO'S X (jb, 12 Dec 2026: "little X in upper right of each logo so i
+     can delete the ones i don't need"), the same X as a sheet thumbnail's.
+     Only on the office's own logos: the shipped marks live in the code. */
+  #lay-logo-grid button { position:relative; }
+  #lay-logo-grid .lay-logo-x { right:2px; top:2px; }
   /* EACH LOGO ON THE WHITE IT PRINTS ON, whatever the skin: a mark with a
      transparent ground read against a night panel is not the mark the
      sheet will carry. */
@@ -6718,12 +6723,53 @@ class Component extends PageLogic {
         });
       }
       button.append(name);
+      if (logoId) {
+        const x = document.createElement('span');
+        x.className = 'lay-sheet-x lay-logo-x';
+        x.setAttribute('role', 'button');
+        x.dataset.logoDelete = logoId;
+        x.title = `Delete ${mark.label}`;
+        x.setAttribute('aria-label', `Delete ${mark.label}`);
+        x.textContent = '\u00d7';
+        x.addEventListener('click', e => {
+          e.stopPropagation();
+          this._deleteLogo(logoId, mark.label);
+        });
+        button.append(x);
+      }
       button.addEventListener('click', () => {
         this._setTitleblockMark(mark.id);
         this._closeLogoPicker();
       });
       grid.append(button);
     });
+  }
+
+  // AN OFFICE LOGO DELETED from the company standard -- the same record
+  // COMPANY STANDARDS' REMOVE takes it from. It asks first, like a sheet's X
+  // with drawings on it: the picture is gone for good once it is out. A
+  // titleblock wearing it goes back to ROUGH DRAFTER; a REAL ESTATE PLAN
+  // logo box naming it falls back to the first mark, as it always has for a
+  // mark it cannot find.
+  _deleteLogo(id, label) {
+    const T = window.DraftTitleblock;
+    const manager = window.DraftProfileManager;
+    if (!T || !manager) return;
+    const logos = this._companyLogos();
+    if (!logos.some(logo => logo.id === id)) return;
+    if (!window.confirm(`Delete the logo ${label}? This cannot be undone.`)) return;
+    const next = T.normaliseCompanyLogos(logos.filter(logo => logo.id !== id));
+    const active = manager.getActive('standards');
+    const content = active?.content || {};
+    manager.saveActive(manager.createPackage('standards', active?.name || manager.defaultName(),
+      { ...content, model: { ...(content.model || {}), companyLogos: next } }));
+    this._loadTitleblockLogos();
+    if (this.state.titleblockMark === `${T.LOGO_ID_PREFIX}${id}`) this._setTitleblockMark('roughdrafter');
+    else this._draw();
+    this._paintPanel();
+    this._paintLogoGrid();
+    this._logoNote(`${label} deleted.`);
+    document.querySelector('[data-logo-picker] [data-logo-close]')?.focus();
   }
 
   // THE NAME AN OFFICE LOGO GOES BY, written to the company standard -- the

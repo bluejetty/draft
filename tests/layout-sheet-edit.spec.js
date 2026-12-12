@@ -300,6 +300,25 @@ test('a double press on the titleblock\'s logo opens the picker: pick one, or ad
   await page.locator('[data-logo-rename-input]').fill('NOPE');
   await page.locator('[data-logo-rename-input]').press('Escape');
   await expect(page.locator('[data-logo-rename]')).toHaveText('ACME HOMES');
+  // ITS X DELETES IT (jb, 12 Dec 2026: "little X in upper right of each logo
+  // so i can delete the ones i don't need"), after asking; the shipped marks
+  // carry none. Saying no keeps it; yes takes it out of the company standard
+  // and the titleblock that wore it goes back to ROUGH DRAFTER.
+  await expect(page.locator('[data-logo-delete]')).toHaveCount(1);
+  page.once('dialog', d => d.dismiss());
+  await page.locator('[data-logo-delete]').click();
+  await expect(page.locator('[data-logo-rename]')).toHaveText('ACME HOMES');
+  await expect(page.locator('[data-logo-picker]')).toBeVisible();
+  seq = await saveSeq(page);
+  page.once('dialog', d => d.accept());
+  await page.locator('[data-logo-delete]').click();
+  await expect(page.locator('[data-logo-delete]')).toHaveCount(0);
+  await expect(page.locator('[data-logo-note]')).toContainText('ACME HOMES deleted');
+  await expect(page.locator('[data-logo-picker]')).toBeVisible();
+  expect(await page.evaluate(() => window.DraftProfileManager.getActive('standards').content.model.companyLogos || []))
+    .toEqual([]);
+  expect((await savedAfter(page, seq)).titleblockMark).toBe('roughdrafter');
+  await expect(page.locator('[data-logo-pick].on')).toContainText('ROUGH DRAFTER');
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-logo-picker]')).toBeHidden();
 });
