@@ -4919,9 +4919,22 @@ if (!window.DraftCutView) {
           const tall = spec.thickFt * pxPerFt;
           ctx.fillStyle = C.ground;
           ctx.fillRect(x, Y(top), wid, tall);
-          ctx.fillStyle = weight(C.assembly, 0.15);
+          // THE PLAN'S DECK HATCH, NOT THE FLOOR'S WASH (jb, 12 Dec 2026:
+          // "can you make the deck fill on the sections match the fill from
+          // the plan"). The house floor band keeps its grey-blue wash; the
+          // deck band is paper with the plan's own faint 45 degree hatch
+          // (render-2d deckHatch2D, 1 ft apart), so a deck reads apart from
+          // a floor. A page without render-2d keeps the old wash.
+          const hatch = window.DraftRender2D && window.DraftRender2D.deckHatch2D;
+          if (hatch) {
+            ctx.beginPath();
+            ctx.rect(x, Y(top), wid, tall);
+            hatch(ctx, { minX: x, maxX: x + wid, minY: Y(top), maxY: Y(top) + tall }, pxPerFt, INK);
+          } else {
+            ctx.fillStyle = weight(C.assembly, 0.15);
+            ctx.fillRect(x, Y(top), wid, tall);
+          }
           ctx.strokeStyle = INK; ctx.lineWidth = 1;
-          ctx.fillRect(x, Y(top), wid, tall);
           ctx.strokeRect(x, Y(top), wid, tall);
           ctx.fillStyle = ink(0.55);
           ctx.font = `600 ${textPx(9)}px 'Barlow Condensed', system-ui, sans-serif`;
