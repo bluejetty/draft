@@ -4493,6 +4493,7 @@ if (!window.DraftCutView) {
     // past this wall's top draws no head here: the wall above has it.
     let depthBands = new Map();
     try { depthBands = windowDepthBands(env, stack); } catch (e) { depthBands = new Map(); }
+    const sectionPlatesBeyond = [];
     fdnCrossings.forEach(c => {
       if (c.garage) return;
       const span = stackWallSpanFt(env, stack, c.wall, {});
@@ -4518,7 +4519,40 @@ if (!window.DraftCutView) {
       }
       paintSectionWindow(ctx, X, Y, pxPerFt, c.u, c.width, bot, top, piece.hasSill, piece.hasHead, C, INK, ink,
         { wallTop: span.top, wallFoot: fdn.wallBottom + (Number(c.wall.baseHeight) || 0) }, depth);
+      // ── THE PLATE OVER THE RETURN IS SEEN BEYOND (jb, 12 Dec 2026) ────
+      //
+      // jb, on S3 at the side door: "the 'sill plate' is showing dark, but
+      // should be in the background (white with outline like the line
+      // below)". An opening that runs on up into the wall above stops here
+      // at the concrete's top (the ledge), and the 1 1/2" between that and
+      // where the floor bears -- the sill plate, and the lining beside it --
+      // was left as the crossing painted it: cut fill. The cut is through
+      // the opening, so that strip is the plate beside the opening, past
+      // the cut: white, outlined like the frame piece at the foot.
+      const plateTop = fdn.wallTop;
+      const plateFt = plateTop - top;
+      if (!piece.hasHead && top >= span.top - SAME_POINT_FT && plateFt > SAME_POINT_FT && plateFt < 0.5) {
+        const lowU = c.u - c.width / 2, highU = c.u + c.width / 2;
+        let u0 = lowU, u1 = highU;
+        if (depth && depth.u1 - depth.u0 > 0.05) {
+          // Only over the return: the unit's own plane runs on up open.
+          u0 = depth.u0 - lowU > 0.01 ? lowU : depth.u1;
+          u1 = depth.u0 - lowU > 0.01 ? depth.u0 : highU;
+        }
+        if (u1 - u0 > 0.01) {
+          ctx.save();
+          ctx.setLineDash([]);
+          ctx.fillStyle = C.face; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+          ctx.fillRect(X(u0), Y(plateTop), (u1 - u0) * pxPerFt, plateFt * pxPerFt);
+          ctx.strokeRect(X(u0), Y(plateTop), (u1 - u0) * pxPerFt, plateFt * pxPerFt);
+          ctx.restore();
+          sectionPlatesBeyond.push({ wall: String(c.wall.id), u0: Number(u0.toFixed(4)), u1: Number(u1.toFixed(4)),
+            lo: Number(top.toFixed(4)), hi: Number(plateTop.toFixed(4)),
+            px: [X(u0), Y(plateTop), (u1 - u0) * pxPerFt, plateFt * pxPerFt].map(n => Number(n.toFixed(1))) });
+        }
+      }
     });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-plates-beyond', JSON.stringify(sectionPlatesBeyond));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-drain-tile', JSON.stringify(sectionTileSays));
     // ── THE SLAB STOPS AT THE INSIDE FACE ────────────────────────────────
     //
@@ -8134,7 +8168,9 @@ if (!window.DraftCutView) {
         ctx.beginPath(); ctx.moveTo(X(ru0), Y(top)); ctx.lineTo(X(ru1), Y(top)); ctx.stroke();
         // And the return's jamb seen past the glass, light: the inside face
         // of the unit up from the sill to the ledge.
-        ctx.strokeStyle = ink(0.35); ctx.lineWidth = 1;
+        // A touch darker than it was (0.35), jb 12 Dec 2026: "can we darken
+        // the 'background line' just a bit more". Still well under the cut.
+        ctx.strokeStyle = ink(0.5); ctx.lineWidth = 1;
         const jx = depth.u0 - (u - width / 2) > 0.01 ? depth.u0 : depth.u1;
         ctx.beginPath(); ctx.moveTo(X(jx), Y(top)); ctx.lineTo(X(jx), Y(bot)); ctx.stroke();
         ctx.strokeStyle = INK;
