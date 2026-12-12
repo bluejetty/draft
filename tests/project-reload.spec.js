@@ -93,7 +93,7 @@ test('the BONE on a standing house reloads it to the PROJECT numbers', async ({ 
   // keeps its framing; the foundation pours the chosen ICF at its own top.
   ['w1', 'w2', 'w3', 'w4'].forEach(id => expect(says(id)).toBe('icf@9'));
   expect(says('mid')).toBe('stud_2x6@9');
-  ['f1', 'f2', 'f3', 'f4'].forEach(id => expect(says(id)).toBe('icf@8.125'));
+  ['f1', 'f2', 'f3', 'f4'].forEach(id => expect(says(id)).toBe('icf@8'));
   expect(d.roofs.find(r => r.id === 'r1').pitch).toBe(6);
   // The type of house is what it was.
   expect(d.buildType).toBe('bungalow');
@@ -127,9 +127,9 @@ test('CANCEL reloads nothing, and a house already at its numbers says so and sta
   let d = await stored(page);
   expect(d.walls.find(w => w.id === 'w1').topHeight).toBe(8);
 
-  // At the office numbers already: 8'-1 1/8" on MAIN FL, 8'-1 1/2" under
+  // At the office numbers already: 8'-1 1/8" on MAIN FL, 8'-0" of concrete under
   // it, the roof at the 4/12 the page holds.
-  await openProject(page, drawn({ top: 8 + 1.125 / 12, fdnTop: 8.125, roofPitch: 4 }));
+  await openProject(page, drawn({ top: 8 + 1.125 / 12, fdnTop: 8, roofPitch: 4 }));
   await page.locator('#bone').click();
   await page.locator('[data-reload-ask="go"]').click();
   await expect(page.locator('#status')).toContainText(/nothing to reload/i);
