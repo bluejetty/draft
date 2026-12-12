@@ -27,7 +27,7 @@
   const rvViewOk = () => !rvOffBoard() && activeLevelId() === ROOF_LEVEL_ID;
   const rvList = () => (rvViewOk() ? rvAll().filter(v => Number(v.levelId) === ROOF_LEVEL_ID) : []);
 
-  const pxPerFt = () => {
+  const rvPxPerFt = () => {
     const a = toS({ x: 0, y: 0, z: 0 }), b = toS({ x: 1, y: 0, z: 0 });
     return Math.hypot(b.x - a.x, b.y - a.y) || 1;
   };
@@ -55,7 +55,7 @@
     return [...seen.values()];
   };
   const ridgeAt = at => {
-    const reach = RV_REACH_PX / pxPerFt();
+    const reach = RV_REACH_PX / rvPxPerFt();
     let best = null, bestD = Infinity;
     rvRidges().forEach(r => {
       const d = RVX().distToRidge(r, at);
@@ -84,7 +84,7 @@
       }));
     });
   };
-  const inRing = (pts, p) => {
+  const rvInRing = (pts, p) => {
     let inside = false;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
       const a = pts[i], b = pts[j];
@@ -97,11 +97,11 @@
   const rvLayout = ridge => {
     const shown = roofs().filter(r => (r.points || []).length >= 3);
     return RVX().layout(ridge, { faces: wallFaces(), outline: ridge.roof.points })
-      .filter(v => shown.some(r => inRing(r.points, v.point)));
+      .filter(v => shown.some(r => rvInRing(r.points, v.point)));
   };
 
   // ── PLACING ─────────────────────────────────────────────────────────────
-  const ftIn = v => (window.DraftFormatters?.formatArchitecturalInches
+  const rvFtIn = v => (window.DraftFormatters?.formatArchitecturalInches
     ? window.DraftFormatters.formatArchitecturalInches(Math.round(v * 12 * 16) / 16) : `${v.toFixed(2)}'`);
   const rvPlace = at => {
     if (!rvViewOk()) { sayOnStrip('ROOF VENT goes on the ROOF plan, along a ridge.'); return; }
@@ -123,7 +123,7 @@
     const perSide = laid.filter(v => v.side === 1).length;
     const xs = laid.filter(v => v.side === 1).map(v => v.point);
     const gap = xs.length > 1 ? Math.hypot(xs[1].x - xs[0].x, xs[1].z - xs[0].z) : 0;
-    sayOnStrip(`ROOF VENT: ${perSide} a side${gap ? ` @ ${ftIn(gap)}` : ''}${removed.length ? ' (laid fresh, UNDO puts the old ones back)' : ''}. Pick one to drag it or DELETE it.`);
+    sayOnStrip(`ROOF VENT: ${perSide} a side${gap ? ` @ ${rvFtIn(gap)}` : ''}${removed.length ? ' (laid fresh, UNDO puts the old ones back)' : ''}. Pick one to drag it or DELETE it.`);
     paint();
   };
   toolListeners.push(next => {
@@ -142,7 +142,7 @@
     pts.map(p => toS({ x: p.x, y: 0, z: p.z })).forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
     c.closePath();
   };
-  const picked = v => selection.some(en => en.item === v);
+  const rvPicked = v => selection.some(en => en.item === v);
   const rvPaintAll = c => {
     if (!drawing) return;
     const says = [];
@@ -157,7 +157,7 @@
         c.strokeStyle = ink;
         c.lineWidth = 1.25;
         c.stroke();
-        if (picked(v)) {
+        if (rvPicked(v)) {
           c.strokeStyle = typeof selectInk === 'function' ? selectInk() : (skin['draw-selected'] || '#d4500a');
           c.globalAlpha = 0.55;
           c.lineWidth = 5;
@@ -193,7 +193,7 @@
   const rvFootprintOf = v => RVX().corners(v);
   // A little more than the square itself, so a 1'-0" vent is easy to catch.
   const ventAt = p => {
-    const pad = 4 / pxPerFt();
+    const pad = 4 / rvPxPerFt();
     return rvList().slice().reverse().find(v => {
       const a = -(Number(v.rot) || 0), dx = p.x - v.point.x, dz = p.z - v.point.z;
       const lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a);
@@ -202,9 +202,9 @@
   };
 
   // ── DRAGGED ─────────────────────────────────────────────────────────────
-  const grab = p => {
+  const rvGrab = p => {
     const vent = ventAt(p);
-    if (!vent || !picked(vent)) return null;
+    if (!vent || !rvPicked(vent)) return null;
     return { vent, before: JSON.parse(JSON.stringify(vent)), off: { x: p.x - vent.point.x, z: p.z - vent.point.z } };
   };
   const rvDragTo = (md, p) => {
@@ -236,7 +236,7 @@
 
   window.ModelRoofVents = Object.freeze({
     all: rvAll, list: rvList, isVent, place: rvPlace, paint: rvPaintAll, at: ventAt, panel: rvPanel,
-    grab, dragTo: rvDragTo, dragEnd: rvDragEnd, footprintOf: rvFootprintOf, ridges: rvRidges, ridgeAt,
+    grab: rvGrab, dragTo: rvDragTo, dragEnd: rvDragEnd, footprintOf: rvFootprintOf, ridges: rvRidges, ridgeAt,
     layout: rvLayout, viewOk: rvViewOk,
   });
   if (typeof paint === 'function') paint();
