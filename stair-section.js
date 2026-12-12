@@ -247,7 +247,9 @@ if (!window.DraftStairSection) {
       // The backing, from the opening edge to its face, the floor's depth;
       // the 1/2" nosing over it, a tread's thickness.
       ctx.fillStyle = inks.tread;
-      box(-STAIR_OPENING_NOSING_MIN_IN / 12 + flight.u0, backFaceU, flight.e0, flight.e0 - backing.depthFt);
+      // `reachFt` carries it further back, out to a header framed wider
+      // than the stair (a SECTION through the house; jb, 11 Dec 2026).
+      box(-STAIR_OPENING_NOSING_MIN_IN / 12 - (backing.reachFt || 0) + flight.u0, backFaceU, flight.e0, flight.e0 - backing.depthFt);
       box(backFaceU, flight.u0, flight.e0, flight.e0 - treadThk);
     }
   };
