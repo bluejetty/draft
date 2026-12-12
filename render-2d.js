@@ -4571,6 +4571,39 @@ if (!window.DraftRender2D) {
     return marks;
   }
 
+  // THE DECK HATCH: thin 45 degree lines one foot apart on the drawing
+  // (doubled until they sit at least 5 px apart, so a zoomed-out plan does not
+  // go grey), in the floor's edge ink at low strength, clipped to the deck
+  // with its holes. Called with the deck's outline as the current path; it
+  // leaves that path in place for the edge stroke that follows.
+  function drawDeckHatch2D(ctx, toS, screenPoints, env) {
+    const o = toS({ x: 0, y: 0, z: 0 }), e = toS({ x: 1, y: 0, z: 0 });
+    const pxPerFt = Math.hypot(e.x - o.x, e.y - o.y);
+    if (!(pxPerFt > 0)) return;
+    let gap = pxPerFt;
+    while (gap < 5) gap *= 2;
+    const xs = screenPoints.map(p => p.x), ys = screenPoints.map(p => p.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    ctx.save();
+    ctx.clip('evenodd');
+    ctx.strokeStyle = env.colors.stroke;
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = Math.max(0.5, Math.min(1, pxPerFt / 40));
+    ctx.setLineDash([]);
+    const hatch = new (typeof Path2D !== 'undefined' ? Path2D : Object)();
+    const usePath = typeof hatch.moveTo === 'function';
+    if (!usePath) ctx.beginPath();
+    const target = usePath ? hatch : ctx;
+    // Lines x - y = c, stepped along c from the box's low corner to its high.
+    const start = Math.floor((minX - maxY) / gap) * gap;
+    for (let c = start; c <= maxX - minY + gap; c += gap) {
+      target.moveTo(c + minY, minY);
+      target.lineTo(c + maxY, maxY);
+    }
+    if (usePath) ctx.stroke(hatch); else ctx.stroke();
+    ctx.restore();
+  }
+
   // ─── The floor slab in plan ───────────────────────────────────────────────
   // Outline, fill, corner handles, and — for a garage slab — the dashed
   // thickened-edge ring and the pour/slope note. Openings cut from the floor
@@ -4623,6 +4656,14 @@ if (!window.DraftRender2D) {
       return;
     }
 
+    // A DECK IS NOT THE HOUSE'S FLOOR (jb, 11 Dec 2026: "for the DECK
+    // floors can we not show the inner shading or maybe just show some diag
+    // hatch but really light so we can distinguish easy between the floor
+    // and decks"). The house floor keeps its wash; a deck gets no wash, only
+    // a faint 45 degree hatch (env.deckLook 'hatch', the default) or nothing
+    // at all ('none'). Whether a floor is a deck is the caller's to say
+    // (env.isDeck, geometry-2d's deckFloors rule), since only it has the walls.
+    const deck = !preview && points.length >= 3 && typeof env.isDeck === 'function' && env.isDeck(floor);
     if (points.length >= 3) {
       ctx.closePath();
       holes.forEach(hole => {
@@ -4630,8 +4671,12 @@ if (!window.DraftRender2D) {
         hole.slice(1).forEach(point => ctx.lineTo(point.x, point.y));
         ctx.closePath();
       });
-      ctx.fillStyle = preview ? env.colors.fillPreview : env.colors.fill;
-      ctx.fill('evenodd');
+      if (!deck) {
+        ctx.fillStyle = preview ? env.colors.fillPreview : env.colors.fill;
+        ctx.fill('evenodd');
+      } else if (env.deckLook !== 'none') {
+        drawDeckHatch2D(ctx, toS, screenPoints, env);
+      }
     }
     ctx.strokeStyle = selected ? env.colors.selected : (preview ? env.colors.strokePreview : env.colors.stroke);
     ctx.lineWidth = selected ? 3 : 1.5;

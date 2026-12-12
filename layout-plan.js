@@ -1708,6 +1708,9 @@ if (!window.DraftLayoutPlan) {
         garageEdgeDepthIn: STANDARDS.GARAGE_EDGE_DEPTH_IN,
         garageEdgeTaperRunIn: STANDARDS.GARAGE_EDGE_DEPTH_IN - STANDARDS.GARAGE_SLAB_THICKNESS_IN,
         colors: FLOOR_COLORS,
+        // A DECK reads apart from the house floor (jb, 11 Dec 2026): a
+        // faint diagonal hatch, no wash. Same rule as MODEL's FLOOR LAYOUT.
+        isDeck: floor => !!(geo.isDeckFloor && geo.isDeckFloor(floor, of('walls'))),
       },
       // STAIRS. The painter is render-2d.js's drawStairs2D and the arithmetic
       // is stair-geometry.js's -- MODEL.dc.html's own two helpers for this are
