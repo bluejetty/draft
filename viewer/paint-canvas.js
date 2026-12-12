@@ -520,7 +520,7 @@
       // REALISTIC's WEATHER (backdrop.js): RAINY has no sun to cast shadows.
       const weather = photo && window.DraftBackdrop.weatherShown ? window.DraftBackdrop.weatherShown() : 'sunny';
       const horizon = scene ? window.DraftBackdrop.paintScene(pix, W, H, view, focal, cx, cy, full ? { x: full.x, y: full.y, H: full.H } : null,
-        photo ? { photo: true, grade: gradeY } : ST && ST.beach ? { beach: true, grade: gradeY, target: camera.target } : null) : null;
+        photo ? { photo: true, grade: gradeY } : ST && ST.gibli ? { gibli: true } : ST && ST.beach ? { beach: true, grade: gradeY, target: camera.target } : null) : null;
       // A MASK face (SCENE's skirt round the ground, house-mesh.js
       // sceneRim) hides what is behind it and shows the background: a copy
       // of the background as painted, to put back where it stands.
