@@ -1313,6 +1313,8 @@ if (!window.DraftCutView) {
   // left-hand normal from its stored line, the measure wallFaceOffsets
   // gives), with the wall's own faces as wallLo / wallHi, and the wall over
   // it as `above`. Only where the wall over is thinner than the window's.
+  // The plate a basement window sits on, on the concrete (jb, 12 Dec 2026).
+  const WINDOW_SILL_PLATE_THICK_IN = 1.5;
   function windowDepthBands(env, stack) {
     const out = new Map();
     const fens = typeof env.fenestrations === 'function' ? env.fenestrations() || [] : [];
@@ -4491,6 +4493,7 @@ if (!window.DraftCutView) {
     // from the wall above -- the wall is open between its sill and head and
     // the window unit stands in it, as in a wall above. A piece that runs on
     // past this wall's top draws no head here: the wall above has it.
+    const sectionWindowPlates = [];
     let depthBands = new Map();
     try { depthBands = windowDepthBands(env, stack); } catch (e) { depthBands = new Map(); }
     const sectionPlatesBeyond = [];
@@ -4519,6 +4522,33 @@ if (!window.DraftCutView) {
       }
       paintSectionWindow(ctx, X, Y, pxPerFt, c.u, c.width, bot, top, piece.hasSill, piece.hasHead, C, INK, ink,
         { wallTop: span.top, wallFoot: fdn.wallBottom + (Number(c.wall.baseHeight) || 0) }, depth);
+      // ── A SILL PLATE UNDER THE WINDOW (jb, 12 Dec 2026) ─────────────────
+      //
+      // "where windows are installed can we show the top of the foundation
+      // wall under the window as a 1.5\" sill plate? ... very top of conc
+      // under the window"; then "can we show the sill plate all the way
+      // across the 8\" (even though it should only be 5.5\" we don't need
+      // to see it like that". The window stays where it is: the top 1 1/2"
+      // of the concrete under it is drawn as a wood plate the concrete's
+      // whole width.
+      const wallFoot = fdn.wallBottom + (Number(c.wall.baseHeight) || 0);
+      const winPlateFt = WINDOW_SILL_PLATE_THICK_IN / 12;
+      if (piece.hasSill && bot - winPlateFt > wallFoot + SAME_POINT_FT) {
+        const conc = sectionConcreteSpan(c);
+        const pBot = bot - winPlateFt;
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.fillStyle = C.ground;
+        ctx.fillRect(X(conc.lo), Y(bot), (conc.hi - conc.lo) * pxPerFt, winPlateFt * pxPerFt);
+        ctx.fillStyle = weight(C.assembly, 0.22);
+        ctx.fillRect(X(conc.lo), Y(bot), (conc.hi - conc.lo) * pxPerFt, winPlateFt * pxPerFt);
+        ctx.strokeStyle = INK; ctx.lineWidth = 1;
+        ctx.strokeRect(X(conc.lo), Y(bot), (conc.hi - conc.lo) * pxPerFt, winPlateFt * pxPerFt);
+        ctx.restore();
+        sectionWindowPlates.push({ wall: String(c.wall.id), lo: Number(conc.lo.toFixed(4)), hi: Number(conc.hi.toFixed(4)),
+          bottom: Number(pBot.toFixed(4)), top: Number(bot.toFixed(4)),
+          concLo: Number(conc.lo.toFixed(4)), concHi: Number(conc.hi.toFixed(4)) });
+      }
       // ── THE PLATE OVER THE RETURN IS SEEN BEYOND (jb, 12 Dec 2026) ────
       //
       // jb, on S3 at the side door: "the 'sill plate' is showing dark, but
@@ -4552,6 +4582,7 @@ if (!window.DraftCutView) {
         }
       }
     });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-window-sill-plates', JSON.stringify(sectionWindowPlates));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-plates-beyond', JSON.stringify(sectionPlatesBeyond));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-drain-tile', JSON.stringify(sectionTileSays));
     // ── THE SLAB STOPS AT THE INSIDE FACE ────────────────────────────────
