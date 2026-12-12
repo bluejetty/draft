@@ -4579,14 +4579,24 @@ if (!window.DraftRender2D) {
   function drawDeckHatch2D(ctx, toS, screenPoints, env) {
     const o = toS({ x: 0, y: 0, z: 0 }), e = toS({ x: 1, y: 0, z: 0 });
     const pxPerFt = Math.hypot(e.x - o.x, e.y - o.y);
+    const xs = screenPoints.map(p => p.x), ys = screenPoints.map(p => p.y);
+    deckHatch2D(ctx, { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) },
+      pxPerFt, env.colors.stroke);
+  }
+
+  // THE DECK HATCH ITSELF, one rule for the plan and the section (jb, 12 Dec
+  // 2026: "can you make the deck fill on the sections match the fill from the
+  // plan"). Clipped to the path the caller has just laid (even-odd, so holes
+  // stay bare), over the screen box given: 45 degree lines 1 ft apart,
+  // doubled until at least 5 px, in the stroke colour at 35%.
+  function deckHatch2D(ctx, box, pxPerFt, color) {
     if (!(pxPerFt > 0)) return;
     let gap = pxPerFt;
     while (gap < 5) gap *= 2;
-    const xs = screenPoints.map(p => p.x), ys = screenPoints.map(p => p.y);
-    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const { minX, maxX, minY, maxY } = box;
     ctx.save();
     ctx.clip('evenodd');
-    ctx.strokeStyle = env.colors.stroke;
+    ctx.strokeStyle = color;
     ctx.globalAlpha = 0.35;
     ctx.lineWidth = Math.max(0.5, Math.min(1, pxPerFt / 40));
     ctx.setLineDash([]);
@@ -6334,6 +6344,7 @@ if (!window.DraftRender2D) {
     clipSegToCover2D,
     coverSeen2D,
     drawFloor2D,
+    deckHatch2D,
     drawBoneyardMark2D,
     drawDimension2D,
     dimensionDividePoints2D,

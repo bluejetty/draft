@@ -114,6 +114,44 @@ test('a cut that stops part way out over a deck still draws the whole deck band 
   await expect.poll(() => attr(page, 'data-section-decks')).toEqual([]);
 });
 
+test('the cut deck band wears the plan\'s deck hatch, not the house floor\'s wash (jb, 12 Dec 2026)', async ({ page }) => {
+  // jb: "can you make the deck fill on the sections match the fill from the
+  // plan". The house's band keeps its wash; the deck's is paper with faint
+  // 45 degree lines (render-2d deckHatch2D, the plan's own rule).
+  await open(page, 'cut:S1', { ...FIXTURE, cuts: [S1] });
+  await expect.poll(() => attr(page, 'data-section-decks')).not.toBeNull();
+  const [deck] = await attr(page, 'data-section-decks');
+  const look = await page.evaluate(({ deck }) => {
+    const c = document.getElementById('plan');
+    const f = JSON.parse(c.getAttribute('data-section-frame'));
+    const X = u => f.x0 + (u - f.uMin) * f.pxPerFt;
+    const Y = e => f.y0 + (f.yTop - e) * f.pxPerFt;
+    const ctx = c.getContext('2d');
+    const dpr = c.width / c.clientWidth || 1;
+    const px = (u, e) => Array.from(ctx.getImageData(Math.round(X(u) * dpr), Math.round(Y(e) * dpr), 1, 1).data);
+    // The house's own floor band, well in from the walls: its wash.
+    const wash = px(-15, -0.4);
+    // Along the deck band, a quarter down from its top, clear of its words,
+    // one sample per screen pixel.
+    const e = deck.top - (deck.top - deck.bottom) / 4;
+    const row = [];
+    for (let x = X(deck.lo + 3); x < X(deck.hi - 0.2); x += 1) row.push(px(f.uMin + (x - f.x0) / f.pxPerFt, e));
+    // Paper: open air two feet over the deck.
+    const paper = px((deck.lo + deck.hi) / 2, deck.top + 2);
+    const near = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 8;
+    return {
+      washed: row.filter(p => near(p, wash)).length,
+      bare: row.filter(p => near(p, paper)).length,
+      inked: row.filter(p => !near(p, paper)).length,
+      n: row.length,
+    };
+  }, { deck });
+  expect(look.n).toBeGreaterThan(10);
+  expect(look.washed, 'no floor wash in the deck band').toBe(0);
+  expect(look.inked, 'hatch lines cross the deck band').toBeGreaterThan(0);
+  expect(look.bare / look.n, 'the hatch is lines over paper, not a fill').toBeGreaterThan(0.2);
+});
+
 test('the DECK DROP box moves a deck\'s top, and FLOOR on the type chips makes it a plain floor again', async ({ page }) => {
   const file = { ...FIXTURE, floors: FIXTURE.floors.map(f => (f.id === 'deck-e' ? { ...f, deckDropIn: 3 } : f)) };
   await open(page, 'cut:E1', file);
