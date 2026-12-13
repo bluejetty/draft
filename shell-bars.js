@@ -1334,7 +1334,9 @@ ${trio(true)}
     'ext-finish': Object.freeze(['file-new']),
     boneyard: Object.freeze([]),
     construction: Object.freeze(['file-new', 'file-open', 'save', 'file-save-as', 'file-ext']),
-    specs: Object.freeze([]),
+    // SPECS wires its file row through file-row.js (jb, 13 Dec 2026), and
+    // PRINTSCREEN prints the spec sheets. Units stay grey: the spec is text.
+    specs: Object.freeze(['file-new', 'file-open', 'save', 'file-save-as', 'file-ext', 'printscreen']),
     'real-estate': Object.freeze([]),
   });
 

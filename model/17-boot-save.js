@@ -360,14 +360,18 @@
     // CURRENT or DISCARD, then opens a blank file "but stay in layout area").
     // LAYOUT asks its own question, so `asked=1` means it is not asked again.
     const thenPage = new URLSearchParams(location.search).get('then');
-    const newForProject = wantsBlank && (thenPage === 'project' || thenPage === 'layout');
+    // AND FROM SPECS (jb, 13 Dec 2026: "make the SAVE AS (and other buttons
+    // up there) work on the SPECIFICATIONS page too"), asked there likewise.
+    const newForProject = wantsBlank
+      && (thenPage === 'project' || thenPage === 'layout' || thenPage === 'specs');
     const alreadyAsked = newForProject
       && new URLSearchParams(location.search).get('asked') === '1';
     // KEEP THE NUMBERS, when PROJECT's NEW was answered KEEP (option C).
     const keepProjectNumbers = newForProject
       && new URLSearchParams(location.search).get('keep') === '1';
     const backToProject = () => {
-      window.location.href = thenPage === 'layout' ? './LAYOUT.html' : './PROJECT.html';
+      window.location.href = thenPage === 'layout' ? './LAYOUT.html'
+        : thenPage === 'specs' ? './SPECS.html' : './PROJECT.html';
     };
     if (wantsBlank) {
       const spent = new URL(location.href);
