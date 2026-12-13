@@ -8065,7 +8065,7 @@ if (!window.DraftCutView) {
           };
           if (seen) beyond(profile); else profile();
           plateAt(X(station(flight.u0)), X(station(flight.u0 + flight.risers * runStep)),
-            yOf(flight.e0 + (railSides.length ? RAIL_FT : 0)), yOf(flight.e0 - flight.risers * riseStep) + (10 / 12) * pxPerFt);
+            yOf(flight.e0 + (railSides.length ? RAIL_FT : 0)), yOf(flight.e0 - flight.risers * SS.flightRiseFt(flight, layout)) + (10 / 12) * pxPerFt);
           if (railSides.length) {
             const railPts = flight.ontoLanding
               ? [{ u: flight.u0, e: flight.e0 }, { u: flight.u0 + flight.risers * runStep, e: flight.e0 - flight.risers * SS.flightRiseFt(flight, layout) }]
@@ -8079,7 +8079,7 @@ if (!window.DraftCutView) {
         // The sliced case below is the same picture with one tread cut
         // through it; this one has no cut tread because nothing was cut.
         if (seen) {
-          plateAt(X(seen.min), X(seen.max), yOf(flight.e0 + RAIL_FT), yOf(flight.e0 - flight.risers * riseStep));
+          plateAt(X(seen.min), X(seen.max), yOf(flight.e0 + RAIL_FT), yOf(flight.e0 - flight.risers * SS.flightRiseFt(flight, layout)));
           beyond(() => {
           const xa = X(seen.min), xb = X(seen.max);
           const eEnd = flight.e0 - flight.risers * SS.flightRiseFt(flight, layout);
@@ -8126,7 +8126,7 @@ if (!window.DraftCutView) {
         const strW = 1.5 / 12;
         const nosingE = u => flight.e0 - u * (SS.flightRiseFt(flight, layout) / runStep);
         const xa = X(span.min), xb = X(span.max);
-        plateAt(xa, xb, yOf(flight.e0 + RAIL_FT), yOf(flight.e0 - flight.risers * riseStep));
+        plateAt(xa, xb, yOf(flight.e0 + RAIL_FT), yOf(flight.e0 - flight.risers * SS.flightRiseFt(flight, layout)));
         // Beyond: every other tread on the far side, a light nosing line
         // across the width, with the stringers' outline down (or up) to it.
         const far = (depthOf(at(lenFt, 0)) > depthOf(at(0, 0))) ? 1 : -1;
