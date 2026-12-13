@@ -131,6 +131,9 @@
   // the last paint (cut-view paintElevDim).
   let elevDimPlates = [];
   let elevDimTextDrag = null;
+  // THE POINT WHERE TWO DIMENSIONS OF A ROW MEET, held to be taken out
+  // (jb, 13 Dec 2026): { ids: [id, id], at: { u, e } }.
+  let elevDimNode = null;
   // SHAPE AND DIMENSION ON THE VIEW, and the snap (jb, 14 Nov 2026). The
   // corners of a shape in hand; a dimension string's points, and whether
   // they are done and the next press places the string; what the hand has

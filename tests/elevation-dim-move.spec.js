@@ -145,3 +145,39 @@ test('TEXT BACK in OBJ / PROP puts a moved number on its line', async ({ page })
   const d3 = (await marksOf(page)).find(m => m.id === 'd3');
   expect(d3.textAt).toBeUndefined();
 });
+
+// jb, 13 Dec 2026: "remove that node between then so the dim will be 8-1.5"
+// total". A press right on the tick where two pieces of a row meet holds that
+// point; DELETE joins the two into one dimension; one UNDO splits them again.
+test('DELETE on the point between two dims joins them into one; UNDO splits them again', async ({ page }) => {
+  await openE2(page);
+  const at = await onPage(page, { u: 12, e: 4 });
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('#strip-message')).toContainText(/Dimension point held/i);
+  await page.keyboard.press('Delete');
+  await expect(page.locator('#strip-message')).toContainText(/two dimensions are one/i);
+  await page.locator('#save').click();
+  await h.waitForSaved(page);
+  let dims = (await marksOf(page)).filter(m => m.kind === 'dim');
+  expect(dims.length).toBe(2);
+  const joined = dims.find(m => m.id !== 'd3');
+  const lo = [joined.la, joined.lb].sort((p, q) => p.e - q.e);
+  expect(lo[0]).toEqual({ u: 12, e: 0 });
+  expect(lo[1]).toEqual({ u: 12, e: 8 });
+  const measured = [joined.a, joined.b].sort((p, q) => p.e - q.e);
+  expect(measured[0]).toEqual({ u: 10, e: 0 });
+  expect(measured[1]).toEqual({ u: 10, e: 8 });
+  // The other string's ends are not a meeting point.
+  await page.keyboard.press('Control+z');
+  await page.locator('#save').click();
+  await h.waitForSaved(page);
+  dims = (await marksOf(page)).filter(m => m.kind === 'dim');
+  expect(dims.map(m => m.id).sort()).toEqual(['d1', 'd2', 'd3']);
+});
+
+test('a press on the end of a lone dim holds no point', async ({ page }) => {
+  await openE2(page);
+  const at = await onPage(page, { u: 30, e: 8 });
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('#strip-message')).not.toContainText(/Dimension point held/i);
+});
