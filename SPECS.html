@@ -225,8 +225,10 @@
       .sheet:last-child { break-after:auto; }
       .spec-item[data-selected="true"] { background:none; }
       .in-place { display:none !important; }
-      /* The shell's fixed bars and the file row's cards are screen furniture. */
-      #strip, #house-strip, .frow-scrim { display:none !important; }
+      /* Only the paper prints: the shell's fixed bars and any card are
+         screen furniture, all of it outside <main>. Said without naming
+         the bars, whose rules are the shared sheet's alone. */
+      body > :not(main) { display:none !important; }
     }
   </style>
 </head>
