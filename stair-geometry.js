@@ -205,6 +205,16 @@ if (!window.DraftStairGeometry) {
     const own = Number(Array.isArray(stair?.flightWidthIn) ? stair.flightWidthIn[i] : NaN);
     return Number.isFinite(own) && own >= 24 && own <= 120 ? own / 12 : w;
   };
+  const stairLandDropFt = stair => {
+    const own = stair && stair.landDropIn;
+    if (!own || typeof own !== 'object') return null;
+    const out = {};
+    ['upper', 'lower'].forEach(k => {
+      const v = Number(own[k]);
+      if (own[k] != null && Number.isFinite(v) && v > 0) out[k] = v / 12;
+    });
+    return Object.keys(out).length ? out : null;
+  };
   const stairShapeSplit = (stair, layout) => {
     const shape = STAIR_SHAPE_OPTIONS.some(option => option.id === stair.shape) ? stair.shape : 'straight';
     if (shape === 'straight' || layout.treads < 3) return null;
@@ -264,9 +274,15 @@ if (!window.DraftStairGeometry) {
     // flight may have a width of its own (stairFlightWidthFt).
     const landFt = (shape === 'U' ? stairFlightWidthFt(stair, 1) : widthFt) + stairLandExtraIn(stair.landExtraU) / 12;
     const landSideFt = stairLandExtraIn(stair.landExtraV) / 12;
+    // A LANDING SET TO ITS OWN HEIGHT (jb, 13 Dec 2026: "need in the stair
+    // ob prop to change the landing heights up and down slightly"): inches
+    // below the top floor, per landing (`landDropIn` { upper, lower }); the
+    // risers share out around it (stairFlightRisers).
+    const landDropFt = stairLandDropFt(stair);
     return { shape, winders: w1, lowerWinders: w2, midRisers: shape === 'U' ? midRisers : 0, midTreads, merged,
       landTreads, t1, t2, landFt, landSideFt, turn: stair.turn === 'left' ? 'left' : 'right',
-      sepFt, gapFt, offFt: shape === 'U' ? widthFt + sepFt : 0 };
+      sepFt, gapFt, offFt: shape === 'U' ? widthFt + sepFt : 0,
+      ...(landDropFt ? { landDropFt } : {}) };
   };
 
   // ── A LEG WIDER ON ONE SIDE (jb, 23 Nov 2026) ─────────────────────────
@@ -421,15 +437,65 @@ if (!window.DraftStairGeometry) {
   const stairSequence = split => {
     if (!split) return null;
     const seq = [{ treads: split.t1 }];
-    const landing = n => seq.push(n ? { treads: n } : { flatFt: split.landFt });
-    if (split.shape === 'L' || split.merged) landing(split.winders);
+    // A flat says which landing it is (`which`), for a height of its own.
+    const landing = (n, which) => seq.push(n ? { treads: n } : { flatFt: split.landFt, which });
+    if (split.shape === 'L' || split.merged) landing(split.winders, 'upper');
     else {
-      landing(split.winders);
+      landing(split.winders, 'upper');
       if (split.midTreads) seq.push({ treads: split.midTreads });
-      landing(split.lowerWinders);
+      landing(split.lowerWinders, 'lower');
     }
     seq.push({ treads: split.t2 });
     return seq;
+  };
+
+  // THE RISERS, FLIGHT BY FLIGHT (jb, 13 Dec 2026). A flight here is what
+  // runs from one flat landing (or the top floor) to the next flat landing
+  // (or the floor below): its treads, winders among them, and the riser down
+  // off its end. Every riser is the stair's even one until a landing is set
+  // to a height of its own (split.landDropFt): then that landing holds, and
+  // the risers between each two fixed heights (top floor, set landings, the
+  // floor below) share their rise evenly -- "one flight might have different
+  // heights, try to keep 2 flights the same if you can, but top one will
+  // need to be different". A landing set where its risers would come out
+  // under the minimum is not held. Returns { riserIn: [per flight], risers:
+  // [per flight], fixed: [the landing name a flight ends on, if held] }.
+  const stairFlightRisers = (split, layout) => {
+    const seq = stairSequence(split);
+    const even = layout.riserIn;
+    if (!seq || !seq.some(item => item.flatFt)) return { riserIn: [even], risers: [layout.risers], fixed: [null] };
+    const counts = [], ends = [];
+    let open = 0;
+    seq.forEach(item => {
+      if (item.flatFt == null) { open += item.treads || 0; return; }
+      counts.push(open + 1); ends.push(item.which || null);
+      open = 0;
+    });
+    counts.push(open + 1); ends.push(null);
+    const totalFt = layout.riseFt;
+    const want = split.landDropFt || {};
+    const minFt = stairStandards().minRiserIn / 12;
+    const after = i => counts.slice(i + 1).reduce((a, b) => a + b, 0);
+    const anchors = [{ at: 0, drop: 0 }];
+    const fixed = counts.map(() => null);
+    counts.forEach((n, i) => {
+      const d = ends[i] ? want[ends[i]] : null;
+      if (!(d > 0)) return;
+      const prev = anchors[anchors.length - 1];
+      const between = counts.slice(prev.at, i + 1).reduce((a, b) => a + b, 0);
+      if (d - prev.drop < between * minFt - 1e-9 || totalFt - d < after(i) * minFt - 1e-9) return;
+      anchors.push({ at: i + 1, drop: d });
+      fixed[i] = ends[i];
+    });
+    anchors.push({ at: counts.length, drop: totalFt });
+    const riserIn = counts.map(() => even);
+    for (let a = 0; a + 1 < anchors.length; a++) {
+      const lo = anchors[a], hi = anchors[a + 1];
+      const n = counts.slice(lo.at, hi.at).reduce((x, y) => x + y, 0);
+      if (!n) continue;
+      for (let i = lo.at; i < hi.at; i++) riserIn[i] = (hi.drop - lo.drop) * 12 / n;
+    }
+    return { riserIn, risers: counts, fixed };
   };
 
   // Fan lines across a landing square from the inside corner of its turn:
@@ -1258,6 +1324,8 @@ if (!window.DraftStairGeometry) {
     stairLandFt,
     stairDescent,
     stairCurrentLayout,
+    stairFlightRisers,
+    stairLandDropFt,
     stairRiserRange,
     stairShapeSplit,
     stairSequence,

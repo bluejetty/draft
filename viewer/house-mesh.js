@@ -3368,7 +3368,12 @@
     const layout = SG.stairCurrentLayout(stair, { floors: [], riseFtFor: () => ({ riseFt }) });
     const parts = SG.stairPlanParts(stair, layout);
     if (!parts || !parts.runs || !parts.runs.length) return false;
-    const riser = layout.riseFt / layout.risers;
+    // Each flight's own riser (stairFlightRisers): even, unless a landing is
+    // set to a height of its own (jb, 13 Dec 2026). `riser` is the one the
+    // flight in hand climbs; a flat landing moves on to the next.
+    const perFlight = parts.split && SG.stairFlightRisers ? SG.stairFlightRisers(parts.split, layout).riserIn.map(v => v / 12) : null;
+    let flightNo = 0;
+    let riser = perFlight ? perFlight[0] : layout.riseFt / layout.risers;
     const step = SG.stairStandards().treadRunIn / 12;
     // In descending order: flights and landings as stairSequence lays them.
     const seq = parts.split ? SG.stairSequence(parts.split) : [{ treads: layout.treads }];
@@ -3538,6 +3543,10 @@
       offFlatLanding = drops === 1;
       if (landing && landing.poly && landing.poly.length >= 3) {
         block(landing.poly.map(p => ({ x: p.x, z: p.z })), top, 'landing', COLOURS.landing);
+      }
+      if (item.flatFt != null && perFlight) {
+        flightNo += 1;
+        if (Number.isFinite(perFlight[flightNo])) riser = perFlight[flightNo];
       }
     });
     return group;

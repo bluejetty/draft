@@ -5654,7 +5654,8 @@ if (!window.DraftCutView) {
           const below = belowOf(top);
           const bottomFt = below ? below.floorTop : stack.foundation.slabTop;
           if (!Number.isFinite(bottomFt)) return;
-          const layout = SG.stairLayout(top.floorTop - bottomFt);
+          // The drafter's own riser count, as the plan lays it.
+          const layout = SG.stairCurrentLayout(stair, { floors: [], riseFtFor: () => ({ riseFt: top.floorTop - bottomFt }) });
           if (!(layout.riseFt > 0.5)) return;
           const lines = RL.nosingLines(SG.stairPlanParts(stair, layout), {
             topFt: top.floorTop, bottomFt, riserFt: layout.riserIn / 12, treadFt: SG.STAIR_TREAD_RUN_IN / 12,
@@ -7543,6 +7544,7 @@ if (!window.DraftCutView) {
     const endOnSays = [];
     const headSays = [];
     const landSays = [];
+    const sheathAll = [];
     const footSays = [];
     const flightRailSays = [];
     stairs.forEach(stair => {
@@ -7602,8 +7604,10 @@ if (!window.DraftCutView) {
       // polygon answers at that station, so the two cannot disagree. Laid out
       // twice: once from the level number to find where the foot falls, then
       // from the rise measured there.
+      // The drafter's own riser count, as the plan lays it.
+      const layoutFor = riseFt => SG.stairCurrentLayout(stair, { floors: [], riseFtFor: () => ({ riseFt }) });
       const footOf = rise => {
-        const runs = SG.stairPlanParts(stair, SG.stairLayout(rise)).runs;
+        const runs = SG.stairPlanParts(stair, layoutFor(rise)).runs;
         const last = runs[runs.length - 1];
         if (!last) return stairMid;
         return { x: last.start.x + last.dir.x * last.lenFt, z: last.start.z + last.dir.z * last.lenFt };
@@ -7612,11 +7616,10 @@ if (!window.DraftCutView) {
         ? garageFloorAt(env, stack.foundation, garageUnder,
           footOf(top.floorTop - garageSlabTop(env, stack.foundation, garageUnder)))
         : (below ? below.floorTop : stack.foundation.slabTop);
-      const layout = SG.stairLayout(top.floorTop - bottomFt);
+      const layout = layoutFor(top.floorTop - bottomFt);
       if (!(layout.riseFt > 0.5)) return;
       const parts = SG.stairPlanParts(stair, layout);
       const { flights } = SS.stairFlights(layout, parts.split);
-      const riseStep = layout.riserIn / 12;
       // ── A LANDING THAT RUNS TO THE WALL CARRIES NO LEVEL RAIL (jb, 4 Dec
       // 2026, TIMBER S4: "delete short horiz rail"). The plan's answer
       // (stair-geometry stairPlanWallFit): a landing keeps a level rail only
@@ -7741,6 +7744,58 @@ if (!window.DraftCutView) {
       // landing was drawn only where the cut crossed it. A landing the cut
       // only sees is drawn too, in the lighter line of everything beyond,
       // so the flight runs on to the landing and the landing to the wall.
+      // ── A LANDING'S SHEATHING (jb, 12 Dec 2026: "can we draw the
+      // sheating (3/4")"): the 8" band is 2x8 joists (7 1/4") under 3/4"
+      // sheathing, and the sheathing's underside is a line across it, in
+      // the band's own ink and weight.
+      // THE SHEATHING OUT TO THE OUTSIDE EDGE (jb, 13 Dec 2026: "when the
+      // sheathing of a landing lines up the the top of the foundation can we
+      // extend it to the outside edge"): a landing set so its 2x8s sit
+      // flush with the sill plate has its 3/4" sheathing's underside on a
+      // floor's underside -- the top of the sill plate. The sheathing then
+      // runs on over the plate and the foundation wall cut beside the
+      // landing's end, to the wall's outside face, as the floor's own
+      // sheathing would. Returns [from, to] in section u, or null.
+      const SHEATH_FT = SS.STAIR_LANDING_SHEATHING_IN / 12;
+      const sheathingOut = (lo, hi, e) => {
+        const under = top.floorTop + e - SHEATH_FT;
+        const level = stack.floors.find(l => Number.isFinite(l.floorBottom) && Math.abs(l.floorBottom - under) < 1 / 96);
+        if (!level) return null;
+        // The foundation wall under the plate: its top a sill plate (or
+        // nothing) under the floor's underside, touching the landing's end.
+        const near = 0.5;
+        const walls = cutSolids.filter(c => c && Number.isFinite(c.top)
+          && (Math.abs(c.top - (under - 1.5 / 12)) < 1 / 96 || Math.abs(c.top - under) < 1 / 96)
+          && c.bottom < under - 0.5 && c.hi > lo - near && c.lo < hi + near);
+        if (!walls.length) return null;
+        // Whichever end of the landing the wall is at: from the wall's inside
+        // face (or the landing's end, if that is further in) to its outside.
+        const off = w => Math.min(Math.abs(w.lo - hi), Math.abs(w.hi - lo), Math.abs(w.lo - lo), Math.abs(w.hi - hi));
+        const c = walls.reduce((a, b) => (a && off(a) <= off(b) ? a : b), null);
+        const past = (c.lo + c.hi) / 2 >= (lo + hi) / 2;
+        const from = past ? Math.min(hi, c.lo) : c.lo;
+        const to = past ? c.hi : Math.max(lo, c.hi);
+        return to - from > SAME_POINT_FT ? [from, to] : null;
+      };
+      const drawSheathingOut = (lo, hi, e, cutThrough) => {
+        const run = sheathingOut(lo, hi, e);
+        if (!run) return;
+        sheathAll.push({ level: Number(stair.levelId), cut: cutThrough, e: Number((top.floorTop + e).toFixed(4)),
+          lo: Number(run[0].toFixed(3)), hi: Number(run[1].toFixed(3)) });
+        const x = X(run[0]), wid = (run[1] - run[0]) * pxPerFt, y = yOf(e), h = SHEATH_FT * pxPerFt;
+        ctx.save();
+        ctx.fillStyle = C.ground; ctx.fillRect(x, y, wid, h);
+        ctx.fillStyle = weight(C.assembly, 0.15); ctx.fillRect(x, y, wid, h);
+        ctx.strokeStyle = C.line; ctx.lineWidth = 1.25;
+        ctx.strokeRect(x, y, wid, h);
+        ctx.restore();
+      };
+      const landingSheathing = (x, wid, e) => {
+        ctx.beginPath();
+        ctx.moveTo(x, yOf(e - SS.STAIR_LANDING_SHEATHING_IN / 12));
+        ctx.lineTo(x + wid, yOf(e - SS.STAIR_LANDING_SHEATHING_IN / 12));
+        ctx.stroke();
+      };
       const flatsSeen = SS.stairUnfold ? SS.stairUnfold(layout, parts.split).flats : [];
       const markU = [projU(cut.startPt), projU(cut.endPt)];
       // EACH RUN WITH ITS FLIGHT: the top run the first, the bottom run the
@@ -7788,10 +7843,10 @@ if (!window.DraftCutView) {
         if (!(Math.abs(c) > Math.SQRT1_2)) return;
         const station = u => projU(run.start) + (u - flight.u0) * c;
         if (flight.ontoLanding) {
-          landingEnds.push({ e: flight.e0 - flight.risers * riseStep,
+          landingEnds.push({ e: flight.e0 - flight.risers * SS.flightRiseFt(flight, layout),
             u: station(flight.u0 + flight.risers * runStep - SG.STAIR_RISER_FACE_IN / 12 - riserThkFt),
             railU: station(flight.u0 + flight.risers * runStep) });
-          footSays.push({ level: Number(stair.levelId), e: Number((top.floorTop + flight.e0 - flight.risers * riseStep).toFixed(4)),
+          footSays.push({ level: Number(stair.levelId), e: Number((top.floorTop + flight.e0 - flight.risers * SS.flightRiseFt(flight, layout)).toFixed(4)),
             u: Number(landingEnds[landingEnds.length - 1].u.toFixed(3)) });
         }
         if (flight.offLanding) landingEnds.push({ e: flight.e0, u: station(flight.u0 - openingFt), railU: station(flight.u0) });
@@ -7880,6 +7935,7 @@ if (!window.DraftCutView) {
           ctx.strokeStyle = ink(0.45); ctx.lineWidth = 1;
           ctx.fillRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
           ctx.strokeRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
+          landingSheathing(x, wid, band.e);
           if (railed) {
             ctx.beginPath();
             landingRail(...railSpan(lo, hi, band.e), landing.poly, band.e).forEach(([a, b]) => {
@@ -7888,6 +7944,8 @@ if (!window.DraftCutView) {
             ctx.stroke();
           }
         });
+        // Over the plate and the wall that is cut: drawn as cut, not seen.
+        drawSheathingOut(lo, hi, band.e, false);
       });
       paired.forEach(([run, flight]) => {
         if (!flight || !run) return;
@@ -7959,7 +8017,7 @@ if (!window.DraftCutView) {
             // Onto a landing the slope runs on to meet the landing's rail
             // (railSpan above), no plumb step at the last nosing.
             const railPts = flight.ontoLanding
-              ? [{ u: flight.u0, e: flight.e0 }, { u: flight.u0 + flight.risers * runStep, e: flight.e0 - flight.risers * riseStep }]
+              ? [{ u: flight.u0, e: flight.e0 }, { u: flight.u0 + flight.risers * runStep, e: flight.e0 - flight.risers * SS.flightRiseFt(flight, layout) }]
               : SS.flightRailPoints(flight, layout);
             railPts.forEach((p, i) => {
               const x = X(station(p.u)), y = yOf(p.e + RAIL_FT);
@@ -7971,7 +8029,7 @@ if (!window.DraftCutView) {
           if (seen) beyond(profile); else profile();
           if (railSides.length) {
             const railPts = flight.ontoLanding
-              ? [{ u: flight.u0, e: flight.e0 }, { u: flight.u0 + flight.risers * runStep, e: flight.e0 - flight.risers * riseStep }]
+              ? [{ u: flight.u0, e: flight.e0 }, { u: flight.u0 + flight.risers * runStep, e: flight.e0 - flight.risers * SS.flightRiseFt(flight, layout) }]
               : SS.flightRailPoints(flight, layout);
             flightRailSays.push({ level: Number(stair.levelId), pts: railPts.map(p => ({ u: Number(station(p.u).toFixed(3)), e: Number(p.e.toFixed(4)) })) });
           }
@@ -7984,11 +8042,11 @@ if (!window.DraftCutView) {
         if (seen) {
           beyond(() => {
           const xa = X(seen.min), xb = X(seen.max);
-          const eEnd = flight.e0 - flight.risers * riseStep;
+          const eEnd = flight.e0 - flight.risers * SS.flightRiseFt(flight, layout);
           ctx.strokeStyle = ink(0.45); ctx.lineWidth = 0.75;
           ctx.beginPath();
           for (let j = 0; j <= flight.risers; j += 1) {
-            const y = yOf(flight.e0 - j * riseStep);
+            const y = yOf(flight.e0 - j * SS.flightRiseFt(flight, layout));
             ctx.moveTo(xa, y); ctx.lineTo(xb, y);
           }
           ctx.moveTo(xa, yOf(flight.e0)); ctx.lineTo(xa, yOf(eEnd));
@@ -7998,7 +8056,7 @@ if (!window.DraftCutView) {
           if (railSides.length) {
             // END-ON, the rail is a line down the page 36" over the nosings,
             // from the top of the flight to the bottom of it.
-            const eEnd = flight.e0 - flight.risers * riseStep;
+            const eEnd = flight.e0 - flight.risers * SS.flightRiseFt(flight, layout);
             // Drawn at a rail's own weight: a short flight's rail seen end-on
             // is the only sign of it on the section, and a light line beside
             // a door jamb was lost.
@@ -8023,10 +8081,10 @@ if (!window.DraftCutView) {
         const mid = ptAtU((span.min + span.max) / 2);
         const s = (mid.x - run.start.x) * d.x + (mid.z - run.start.z) * d.z;
         const k = Math.max(1, Math.min(flight.risers - 1, Math.ceil(s / runStep - 1e-6)));
-        const eTread = flight.e0 - k * riseStep;
+        const eTread = flight.e0 - k * SS.flightRiseFt(flight, layout);
         const treadThk = SS.STAIR_TREAD_THICK_IN / 12;
         const strW = 1.5 / 12;
-        const nosingE = u => flight.e0 - u * (riseStep / runStep);
+        const nosingE = u => flight.e0 - u * (SS.flightRiseFt(flight, layout) / runStep);
         const xa = X(span.min), xb = X(span.max);
         // Beyond: every other tread on the far side, a light nosing line
         // across the width, with the stringers' outline down (or up) to it.
@@ -8037,11 +8095,11 @@ if (!window.DraftCutView) {
         ctx.strokeStyle = ink(0.45); ctx.lineWidth = 0.75;
         ctx.beginPath();
         farSteps.forEach(j => {
-          const y = yOf(flight.e0 - j * riseStep);
+          const y = yOf(flight.e0 - j * SS.flightRiseFt(flight, layout));
           ctx.moveTo(xa, y); ctx.lineTo(xb, y);
         });
         if (farSteps.length) {
-          const eEnd = far > 0 ? flight.e0 - flight.risers * riseStep : flight.e0;
+          const eEnd = far > 0 ? flight.e0 - flight.risers * SS.flightRiseFt(flight, layout) : flight.e0;
           ctx.moveTo(xa, yOf(eTread)); ctx.lineTo(xa, yOf(eEnd));
           ctx.moveTo(xb, yOf(eTread)); ctx.lineTo(xb, yOf(eEnd));
         }
@@ -8093,6 +8151,8 @@ if (!window.DraftCutView) {
           ctx.fillStyle = landFill;
           ctx.fillRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
           ctx.strokeRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
+          landingSheathing(x, wid, eL);
+          drawSheathingOut(span.min, span.max, eL, true);
           if (railSides.length && landingRailKept(landing)) {
             ctx.strokeStyle = C.line; ctx.lineWidth = 2;
             ctx.beginPath();
@@ -8109,6 +8169,7 @@ if (!window.DraftCutView) {
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-end-on-rails', JSON.stringify(endOnSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-stair-heads', JSON.stringify(headSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-landings', JSON.stringify(landSays));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-landing-sheathing', JSON.stringify(sheathAll));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-flight-feet', JSON.stringify(footSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-flight-rails', JSON.stringify(flightRailSays));
   }

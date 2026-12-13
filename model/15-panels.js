@@ -3739,10 +3739,11 @@
     const landingRows = [];
     if (split) {
       if (shape === 'L') {
-        landingRows.push(tag(take('landing'), 'ldg-0'),
+        landingRows.push(tag(take('landing'), 'ldg-0'), take('upper landing height'), take('flight risers'),
           tag(take('landing u'), 'lx-u'), tag(take('landing v'), 'lx-v'));
       } else {
-        landingRows.push(tag(take('upper landing'), 'ldg-0'), tag(take('lower landing'), 'ldg-1'),
+        landingRows.push(tag(take('upper landing'), 'ldg-0'), take('upper landing height'),
+          tag(take('lower landing'), 'ldg-1'), take('lower landing height'), take('flight risers'),
           tag(take('landing length'), 'land-u'), tag(take('landing width'), 'land-v'),
           tag(take('upper landing extra'), 'upx'));
       }
@@ -3909,6 +3910,57 @@
       paint();
     };
 
+    // A LANDING SET TO ITS OWN HEIGHT, or back to even (null). Tried first:
+    // a share over the most takes one riser more, in the stretch that needs
+    // it (up to two); a height that leaves a share under the least, or one
+    // still over the most, is refused and said.
+    const setLandingDrop = (which, dropIn) => {
+      const own = { ...(stair.landDropIn || {}) };
+      if (dropIn == null) delete own[which]; else own[which] = Math.round(dropIn * 64) / 64;
+      const patch = { landDropIn: Object.keys(own).length ? own : null };
+      const maxIn = SG.stairStandards().maxRiserIn;
+      const name = which === 'lower' ? 'LOWER LANDING' : 'LANDING';
+      let added = 0;
+      for (let tries = 0; tries < 3; tries++) {
+        const trial = { ...stair, ...patch };
+        const lay = SG.stairCurrentLayout(trial, stairLevels());
+        const sp = SG.stairShapeSplit(trial, lay);
+        const per = sp ? SG.stairFlightRisers(sp, lay) : null;
+        if (!per) break;
+        if (dropIn != null && !per.fixed.includes(which)) {
+          sayOnStrip(`STAIR -- ${name} ${F.formatArchitecturalInches(dropIn)} down leaves a flight's risers under the ${F.formatInchesOnly(SG.stairStandards().minRiserIn)} least. Not set.`);
+          if (typeof renderObjProp === 'function') renderObjProp();
+          return;
+        }
+        let worst = -1;
+        per.riserIn.forEach((r, i) => { if (r > maxIn + 1e-6 && (worst < 0 || r > per.riserIn[worst])) worst = i; });
+        if (worst < 0) break;
+        const range = SG.stairRiserRange(lay.riseFt);
+        if (!range || lay.risers + 1 > range.most || added >= 2) {
+          sayOnStrip(`STAIR -- ${name} ${F.formatArchitecturalInches(dropIn)} down makes risers of ${F.formatInchesOnly(per.riserIn[worst])}, over the ${F.formatInchesOnly(maxIn)} most. Not set.`);
+          if (typeof renderObjProp === 'function') renderObjProp();
+          return;
+        }
+        // ONE RISER MORE where it is needed: the top flight takes it there;
+        // a U's middle flight between two set landings; else the bottom one.
+        patch.riserCount = lay.risers + 1;
+        const last = per.riserIn.length - 1;
+        if (worst === 0) patch.splitTreads = sp.t1 + 1;
+        else if (worst < last && sp.shape === 'U' && !sp.merged && per.fixed[worst]) {
+          patch.midRisers = sp.midRisers + 1; patch.splitTreads = sp.t1;
+        } else patch.splitTreads = sp.t1;
+        added += 1;
+      }
+      write(patch);
+      const lay = SG.stairCurrentLayout(stair, stairLevels());
+      const sp = SG.stairShapeSplit(stair, lay);
+      const per = sp ? SG.stairFlightRisers(sp, lay) : null;
+      const told = per ? per.riserIn.map((r, i) => `${per.risers[i]} @ ${F.formatInchesOnly(r)}`).join(', ') : '';
+      sayOnStrip(`STAIR ${name} ${dropIn == null ? 'back to even risers' : `${F.formatArchitecturalInches(dropIn)} down from the floor`}`
+        + (added ? ` -- ${added} riser${added === 1 ? '' : 's'} added` : '')
+        + (told ? ` · risers ${told}` : '') + '. UNDO puts it back.');
+    };
+
     const shapeRow = propRow('SHAPE',
       SG.STAIR_SHAPE_OPTIONS.map(option => [option.id, option.label]),
       stair.shape || 'straight',
@@ -4055,10 +4107,93 @@
       const landingChips = (label, field, value) => box.append(propRow(label,
         SG.STAIR_WINDER_OPTIONS.map(count => [count, count === 0 ? 'FLAT' : `${count} WINDERS`]),
         value, count => write({ [field]: count })));
+      // ── A LANDING'S HEIGHT, UP OR DOWN A LITTLE (jb, 13 Dec 2026) ─────────
+      //
+      // "need in the stair ob prop to change the landing heights up and down
+      // slightly" -- for a landing whose 2x8s must sit flush with the sill
+      // plate. The height is how far the landing's top stands below the top
+      // floor (`landDropIn`, by landing); set, it holds, and the risers above
+      // and below it share their rise evenly (stairFlightRisers): "one flight
+      // might have different heights, try to keep 2 flights the same if you
+      // can, but top one will need to be different". A share over the 7 7/8"
+      // most takes one riser more ("an extra stair if the change is
+      // significant"), put in the flights that need it.
+      const SSx = window.DraftStairSection;
+      const unfoldNow = SSx && SSx.stairUnfold ? SSx.stairUnfold(layout, split) : null;
+      const flatsNow = unfoldNow ? unfoldNow.flats : [];
+      const landingHeightRow = (which, label) => {
+        const flat = flatsNow.find(f => (f.which || 'upper') === which);
+        if (!flat) return;
+        const dropNow = Math.round(-flat.e * 12 * 64) / 64;
+        const row = document.createElement('div');
+        row.dataset.propRow = `${which} landing height`;
+        const name = document.createElement('div');
+        name.className = 'props-title';
+        name.textContent = `${label} HEIGHT (DOWN FROM FLOOR)`;
+        const chips = document.createElement('div');
+        chips.className = 'chip-row';
+        const btn = (face, by, key, tip) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'sel-chip';
+          b.textContent = face;
+          b.title = tip;
+          b.dataset.stairLandingHeight = `${which}-${key}`;
+          b.addEventListener('click', () => setLandingDrop(which, by == null ? null : dropNow + by));
+          return b;
+        };
+        const inch = document.createElement('input');
+        inch.type = 'number';
+        inch.dataset.stairLandingDrop = which;
+        inch.step = '0.125';
+        inch.min = '1';
+        inch.value = String(dropNow);
+        inch.style.width = '64px';
+        inch.title = 'Inches from the top floor down to the top of this landing.';
+        inch.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') inch.blur(); });
+        inch.addEventListener('change', () => {
+          const v = Math.round(Number(inch.value) * 64) / 64;
+          if (!(v > 0)) { if (typeof renderObjProp === 'function') renderObjProp(); return; }
+          if (Math.abs(v - dropNow) > 1e-6) setLandingDrop(which, v);
+        });
+        const unit = document.createElement('span');
+        unit.textContent = flat.held ? '" SET' : '" EVEN';
+        unit.dataset.stairLandingHeld = flat.held ? 'yes' : 'no';
+        chips.append(btn('\u25b2', -0.125, 'up', 'Up 1/8"'), inch, unit, btn('\u25bc', 0.125, 'down', 'Down 1/8"'));
+        if (flat.held) chips.append(btn('EVEN', null, 'even', 'Back to even risers'));
+        row.append(name, chips);
+        box.append(row);
+      };
+      // Each flight's risers, as they stand: red over the most.
+      const flightRisersRow = () => {
+        if (!flatsNow.length || !unfoldNow) return;
+        const fl = unfoldNow.flights;
+        const names = fl.length === 3 ? ['TOP', 'MIDDLE', 'BOTTOM'] : ['TOP', 'BOTTOM'];
+        const row = document.createElement('div');
+        row.dataset.propRow = 'flight risers';
+        const name = document.createElement('div');
+        name.className = 'props-title';
+        name.textContent = 'RISERS BY FLIGHT';
+        const said = document.createElement('div');
+        said.className = 'chip-row';
+        said.dataset.stairFlightRisers = fl.map(f => f.riserIn.toFixed(4)).join(',');
+        const maxIn = SG.stairStandards().maxRiserIn;
+        fl.forEach((f, i) => {
+          const t = document.createElement('span');
+          t.textContent = `${names[i] || ''} ${f.risers} @ ${window.DraftFormatters.formatInchesOnly(f.riserIn)}${i < fl.length - 1 ? ' \u00b7 ' : ''}`;
+          if (f.riserIn > maxIn + 1e-6) { t.style.color = '#c0392b'; t.title = `Over the ${window.DraftFormatters.formatInchesOnly(maxIn)} most`; }
+          said.append(t);
+        });
+        row.append(name, said);
+        box.append(row);
+      };
       if (split.shape === 'L') {
         landingChips('LANDING', 'winders', split.winders);
+        landingHeightRow('upper', 'LANDING');
+        flightRisersRow();
       } else {
         landingChips('UPPER LANDING', 'winders', split.winders);
+        landingHeightRow('upper', split.merged ? 'LANDING' : 'UPPER LANDING');
         // THE STEPS BETWEEN: one more comes off the upper flight; one fewer
         // goes back to it. The most is what leaves each flight a tread.
         const mid = split.midRisers;
@@ -4066,6 +4201,8 @@
           mid > 0 ? () => write({ midRisers: mid - 1, splitTreads: split.t1 + 1 }) : null,
           avail > 2 ? () => write({ midRisers: mid + 1, splitTreads: Math.max(0, split.t1 - 1) }) : null));
         landingChips('LOWER LANDING', 'lowerWinders', split.lowerWinders);
+        if (!split.merged) landingHeightRow('lower', 'LOWER LANDING');
+        flightRisersRow();
       }
 
       // THE LANDING'S SIZE (jb, 24 Nov 2026). An L: "the landing 3\" wider
