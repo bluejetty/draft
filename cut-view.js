@@ -3988,7 +3988,9 @@ if (!window.DraftCutView) {
     const header = (label) => {
       if (fit || hologramPass(opts)) return;   // the sheet captions its viewports itself
       ctx.fillStyle = ink(0.55);
-      ctx.font = `600 ${textPx(10)}px 'Barlow Condensed', system-ui, sans-serif`;
+      // THE SCREEN'S TITLE (MODEL hands titleAt) stays screen-size when the
+      // view's words are at their printed size (TEXT LOCKED, jb 13 Dec 2026).
+      ctx.font = `600 ${opts && opts.titleAt ? 10 : textPx(10)}px 'Barlow Condensed', system-ui, sans-serif`;
       ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       // WHERE THE CALLER SAYS THE OPEN CORNER IS (MODEL.html hands its top
       // bar and left rail over as opts.titleAt), else 10,8 from the corner.
@@ -4008,7 +4010,7 @@ if (!window.DraftCutView) {
       if (drawHologramsAlone(env, ctx, w, h, cut, stack, opts)) return;
       header(cut.name);
       ctx.fillStyle = ink(0.55);
-      ctx.font = `600 ${textPx(13)}px 'Barlow Condensed', system-ui, sans-serif`;
+      ctx.font = `600 ${opts && opts.titleAt ? 13 : textPx(13)}px 'Barlow Condensed', system-ui, sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('The cut line crosses no walls — draw it through the plan.', w / 2, h / 2);
       return;

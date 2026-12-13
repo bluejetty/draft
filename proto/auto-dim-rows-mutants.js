@@ -75,13 +75,13 @@ const MUTANTS = [
     test: 'DIM SCALE lays the rows out again at the new paper; UNDO puts them back' },
   { file: 'model/03-plan-paint.js',
     name: 'a DIM SCALE pick leaves the rows where they were',
-    find: "        const laid = views.map(view => placeAutoDims(id, view)).filter(r => r !== -1);\n",
-    with: "        const laid = [];\n",
+    find: "      const laid = views.map(view => placeAutoDims(id, view)).filter(r => r !== -1);\n",
+    with: "      const laid = [];\n",
     test: 'DIM SCALE lays the rows out again at the new paper; UNDO puts them back' },
   { file: 'model/03-plan-paint.js',
     name: 'UNDO of a pick keeps the new rows',
-    find: "          drawing.dimensions = (drawing.dimensions || []).filter(dim => !placed.includes(dim));\n          removed.forEach(dim => { if (!drawing.dimensions.includes(dim)) drawing.dimensions.push(dim); });\n        } });\n        markDirty();\n        paint();\n",
-    with: "        } });\n        markDirty();\n        paint();\n",
+    find: "        drawing.dimensions = (drawing.dimensions || []).filter(dim => !placed.includes(dim));\n        removed.forEach(dim => { if (!drawing.dimensions.includes(dim)) drawing.dimensions.push(dim); });\n      } });\n      markDirty();\n      paint();\n",
+    with: "      } });\n      markDirty();\n      paint();\n",
     test: 'DIM SCALE lays the rows out again at the new paper; UNDO puts them back' },
   // A POINT OFF AN AUTO ROW (Movie, 28 Oct: "there is an extra point ... i
   // couldn't select the point where the 2 dims meet").

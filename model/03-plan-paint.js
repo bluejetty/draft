@@ -169,10 +169,21 @@
   };
   // 1/4" = 1'-0", or 1"=30' as it stands.
   const scaleWords = pif => { const l = dimScaleLabel(pif); return l.includes('=') ? l : `${l} = 1'-0"`; };
+  // AN ELEVATION OR SECTION HAS ITS OWN SCALE TOO (jb, 13 Dec 2026: "can we
+  // do that same scale thing with the construtcion plans for the sections
+  // and elevations too"). Its key is `cut:<id>` (E1..E4, or the section's
+  // id), beside the levels' ids in `dimScales` / `dimScaleSheets`, and its
+  // sheet is the LAYOUT viewport of that elevation or section.
+  const CUT_SCALE_PREFIX = 'cut:';
+  const cutScaleKey = cut => (cut ? `${CUT_SCALE_PREFIX}${cut.id != null ? cut.id : cut.name}` : null);
+  const isCutScaleKey = key => typeof key === 'string' && key.startsWith(CUT_SCALE_PREFIX);
   const dimLayoutPif = levelId => {
+    const cutId = isCutScaleKey(levelId) ? levelId.slice(CUT_SCALE_PREFIX.length) : null;
     const pifs = (drawing?.layout?.viewports || [])
       // A window from another file (v.source) shows that file's level, not this one.
-      .filter(v => v && v.kind === 'plan' && v.source == null && Number(v.levelId) === Number(levelId) && v.pif > 0)
+      .filter(v => v && v.source == null && v.pif > 0 && (cutId != null
+        ? (v.kind === 'elevation' && String(v.elevId) === cutId) || (v.kind === 'section' && String(v.cutId) === cutId)
+        : v.kind === 'plan' && Number(v.levelId) === Number(levelId)))
       .map(v => v.pif);
     return pifs.length ? Math.max(...pifs) : null;
   };
@@ -187,7 +198,12 @@
   // displayed on paper"): DIM SCALE, else the site sheet's viewport.
   const dimScalePif = (levelId = activeLevelId()) =>
     dimOwnPif(levelId) || dimLayoutPif(levelId)
-    || (Number(levelId) === SITE_LEVEL_ID ? (window.DraftLayoutPlan?.SITE_DIM_DEFAULT_PIF || 1 / 30) : DIM_TEXT_DEFAULT_PIF);
+    || (!isCutScaleKey(levelId) && Number(levelId) === SITE_LEVEL_ID ? (window.DraftLayoutPlan?.SITE_DIM_DEFAULT_PIF || 1 / 30) : DIM_TEXT_DEFAULT_PIF);
+  // The key the SCALE pick works on: the elevation or section on screen, else the level.
+  const scaleKeyHere = () => {
+    const cut = typeof activeCut === 'function' ? activeCut() : null;
+    return cut ? cutScaleKey(cut) : activeLevelId();
+  };
   // ── A NEW SHEET SCALE WINS OVER AN OLD PICK (jb, 13 Dec 2026) ──────────
   //
   // "WHEN THE USER CHANGES THE SCALE ON THE COnstruction layouts can the
@@ -215,8 +231,16 @@
   const settleDimScalesOnOpen = () => {
     if (!drawing) return [];
     const followed = [];
-    (drawing.levels || []).forEach(level => {
-      const id = Number(level.id);
+    const keys = (drawing.levels || []).map(level => ({ id: Number(level.id), name: level.name }))
+      // THE VIEWS WITH A SHEET OR A NOTE: read off the file itself, since the
+      // E1-E4 cuts are cached by the model epoch, which moves after a load.
+      .concat([...new Set((drawing.layout?.viewports || [])
+        .filter(v => v && v.source == null && (v.kind === 'elevation' || v.kind === 'section'))
+        .map(v => `${CUT_SCALE_PREFIX}${v.kind === 'elevation' ? v.elevId : v.cutId}`)
+        .concat(Object.keys(drawing.dimScaleSheets || {}).filter(isCutScaleKey)))]
+        .map(key => ({ id: key, name: key.slice(CUT_SCALE_PREFIX.length), cut: true })));
+    keys.forEach(level => {
+      const id = level.id;
       const sheet = dimLayoutPif(id);
       const seen = drawing.dimScaleSheets?.[id];
       // NEVER SEEN: nothing to compare, and nothing written -- a file opened
@@ -235,15 +259,15 @@
         drawing.dimScales = next;
       }
       noteDimSheet(id);
-      if (Math.abs(dimScalePif(id) - before) > DIM_SHEET_EPS && typeof placeAutoDims === 'function') {
+      if (!level.cut && Math.abs(dimScalePif(id) - before) > DIM_SHEET_EPS && typeof placeAutoDims === 'function') {
         const views = [...new Set((drawing.dimensions || [])
           .filter(dim => dim.auto === true && Number(dim.levelId) === id).map(dim => dim.view || 'plan'))];
         views.forEach(view => { try { placeAutoDims(id, view); } catch (e) { console.warn('draft: auto dims re-lay', e); } });
       }
-      followed.push({ id, name: level.name, sheet, own });
+      followed.push({ id, name: level.name, sheet, own, cut: level.cut });
     });
     if (followed.length && typeof sayOnStrip === 'function') {
-      sayOnStrip(`LAYOUT SCALE CHANGED: ${followed.map(f => `${levelLabel(f.id, f.name)} now ${scaleWords(f.sheet)}`).join(', ')}. `
+      sayOnStrip(`LAYOUT SCALE CHANGED: ${followed.map(f => `${f.cut ? f.name : levelLabel(f.id, f.name)} now ${scaleWords(f.sheet)}`).join(', ')}. `
         + 'Text and AUTO DIMS follow the sheet. Pick another SCALE to set your own.');
     }
     return followed;
@@ -273,12 +297,23 @@
   // ONLY THE SHEET'S CANVAS: the rail's little level pictures paint through
   // the same painters with their own ctx and stay as they were.
   const TEXT_PRINT_PX_PER_IN = 72;
+  let cutInkRepaint = false;
   var textLocked = (() => {
     try { return localStorage.getItem('model.textLocked') === '1'; } catch (e) { return false; }
   })();
   const textInk = (c = ctx) => {
     if (!textLocked || !c || c.canvas !== canvas || !(view.scale > 0)) return 1;
     return view.scale / dimScalePif() / TEXT_PRINT_PX_PER_IN;
+  };
+  // AND ON AN ELEVATION OR SECTION (jb, 13 Dec 2026): the sheet's own
+  // arithmetic again, inkScale = zoom / 72 with a paper inch 1/pif feet, so
+  // the view's px a foot over pif over 72. The frame is the hand-set one or
+  // the last fit; a paint that finds the fit moved paints once more.
+  const cutTextInk = cut => {
+    if (!textLocked || !cut) return null;
+    const px = elevPinned(cut) && elevPin ? elevPin.pxPerFt : elevFitPx;
+    if (!(px > 0)) return null;
+    return { px, ink: px / dimScalePif(cutScaleKey(cut)) / TEXT_PRINT_PX_PER_IN };
   };
   const setTextLocked = on => {
     textLocked = !!on;
@@ -1786,6 +1821,107 @@
   // THE TWO CHIPS STAND LEFT OF THE ARROW, on its line, and only where there
   // is something for them to do: a level with strings on it, or the
   // DIMENSION tool up.
+  // Built for the plan's dims chips and again for an elevation or section's
+  // own pair (jb, 13 Dec 2026); each works on the view on screen (scaleKeyHere).
+  const makeScalePick = ids => {
+    // DIM SCALE (Movie, 25 Oct: "a secondary method to change the scale
+    // (not linked to the layout view)"). The first choice follows the
+    // level's LAYOUT sheet and says which scale that is; any other is his,
+    // kept on this level in the file.
+    const pick = document.createElement('select');
+    pick.className = 'sel-chip';
+    pick.id = ids.id;
+    pick.dataset[ids.data] = '';
+    pick.title = 'SCALE -- the sheet scale the dimension figures (and, with TEXT LOCKED, every word on the plan) are sized for: the LAYOUT sheet\'s scale, or one you pick';
+    pick.append(new Option('', ''));
+    DIM_SCALE_CHOICES.forEach(([label, pif]) => pick.append(new Option(`SCALE ${label}`, String(pif))));
+    pick.addEventListener('change', () => {
+      if (!drawing) return;
+      const id = scaleKeyHere();
+      const before = drawing.dimScales;
+      const beforeSheets = drawing.dimScaleSheets;
+      const next = { ...(drawing.dimScales || {}) };
+      if (pick.value) next[id] = Number(pick.value); else delete next[id];
+      drawing.dimScales = next;
+      // The sheet as it stands when he picks: his pick holds until it changes.
+      noteDimSheet(id);
+      // AND THE AUTO ROWS STEP TO THE NEW PAPER (Movie, 26 Oct: "the lines
+      // don't move to new spacings for the altered scale"): every view of
+      // this level that has them is laid again, in one UNDO with the pick.
+      const views = [...new Set((drawing.dimensions || [])
+        .filter(dim => dim.auto === true && Number(dim.levelId) === Number(id)).map(dim => dim.view || 'plan'))];
+      const laid = views.map(view => placeAutoDims(id, view)).filter(r => r !== -1);
+      const placed = [], removed = [];
+      laid.forEach(r => gatherAutoDims(placed, removed, r));
+      undoStack.push({ kind: 'node', undo: () => {
+        if (before) drawing.dimScales = before; else delete drawing.dimScales;
+        if (beforeSheets) drawing.dimScaleSheets = beforeSheets; else delete drawing.dimScaleSheets;
+        drawing.dimensions = (drawing.dimensions || []).filter(dim => !placed.includes(dim));
+        removed.forEach(dim => { if (!drawing.dimensions.includes(dim)) drawing.dimensions.push(dim); });
+      } });
+      markDirty();
+      paint();
+    });
+    return pick;
+  };
+  const makeTextLock = ids => {
+    // TEXT LOCKED / FREE (jb, 4 Dec 2026): beside the scale it locks to.
+    // LOCKED letters every word on the plan at the size it prints at that
+    // scale, growing and shrinking with the house; FREE is the screen-size
+    // text of old. A way of looking, kept on this computer, not in the file.
+    const lockBtn = document.createElement('button');
+    lockBtn.type = 'button';
+    lockBtn.className = 'sel-chip';
+    lockBtn.id = ids.id;
+    lockBtn.dataset[ids.data] = '';
+    lockBtn.title = 'TEXT LOCKED -- room tags, notes, dims, door/window tags and fixture words drawn at the size they print at the SCALE beside it. '
+      + 'TEXT FREE -- they keep their screen size as you zoom';
+    lockBtn.addEventListener('click', () => {
+      setTextLocked(!textLocked);
+      const id = scaleKeyHere();
+      sayOnStrip(textLocked
+        ? `TEXT LOCKED to ${scaleWords(dimScalePif(id))}: every word on the plan is the size it prints at that scale. Zoom in to read it.`
+        : 'TEXT FREE: words keep their screen size as you zoom, as before.');
+      buildChrome();
+      paint();
+    });
+    return lockBtn;
+  };
+  // Their words and value, for the view on screen.
+  const syncScaleChips = box => {
+    const lockBtn = box.querySelector('[data-text-lock], [data-cut-text-lock]');
+    if (lockBtn) {
+      lockBtn.textContent = textLocked ? 'TEXT LOCKED' : 'TEXT FREE';
+      lockBtn.setAttribute('aria-pressed', String(textLocked));
+    }
+    const pick = box.querySelector('[data-dim-scale], [data-cut-scale]');
+    if (pick) {
+      const id = scaleKeyHere();
+      const own = dimOwnPif(id);
+      const sheet = dimLayoutPif(id);
+      pick.options[0].textContent = `SCALE: ${sheet ? 'LAYOUT' : 'DEFAULT'} ${dimScaleLabel(sheet || DIM_TEXT_DEFAULT_PIF)}`;
+      const match = own && DIM_SCALE_CHOICES.find(([, pif]) => Math.abs(pif - own) < 1e-9);
+      pick.value = match ? String(match[1]) : '';
+    }
+  };
+  // AN ELEVATION OR SECTION'S OWN SCALE + TEXT LOCKED pair, on the foot lane
+  // where the plan's dims chips stand (that dock is put away on a cut view).
+  var cutScaleBox = null;
+  const seatCutScale = () => {
+    const on = !!drawing && !!activeCut() && !driveThruUp();
+    if (!on) { if (cutScaleBox) cutScaleBox.hidden = true; return; }
+    if (!cutScaleBox) {
+      cutScaleBox = document.createElement('div');
+      cutScaleBox.id = 'cut-scale';
+      cutScaleBox.append(makeScalePick({ id: 'cut-dim-scale', data: 'cutScale' }), makeTextLock({ id: 'cut-text-lock', data: 'cutTextLock' }));
+      document.body.append(cutScaleBox);
+    }
+    cutScaleBox.hidden = false;
+    syncScaleChips(cutScaleBox);
+    const clock = document.getElementById('clock');
+    const clockBox = clock && clock.offsetWidth ? clock.getBoundingClientRect() : null;
+    cutScaleBox.style.right = `${clockBox ? window.innerWidth - clockBox.left + 12 : 12}px`;
+  };
   var dimsShowBox = null;
   function seatDimsShow(dock) {
     if (!dimsShowBox) {
@@ -1851,66 +1987,8 @@
         paint();
       });
       dimsShowBox.append(regenBtn);
-      // DIM SCALE (Movie, 25 Oct: "a secondary method to change the scale
-      // (not linked to the layout view)"). The first choice follows the
-      // level's LAYOUT sheet and says which scale that is; any other is his,
-      // kept on this level in the file.
-      const pick = document.createElement('select');
-      pick.className = 'sel-chip';
-      pick.id = 'dim-scale';
-      pick.dataset.dimScale = '';
-      pick.title = 'SCALE -- the sheet scale the dimension figures (and, with TEXT LOCKED, every word on the plan) are sized for: the LAYOUT sheet\'s scale, or one you pick';
-      pick.append(new Option('', ''));
-      DIM_SCALE_CHOICES.forEach(([label, pif]) => pick.append(new Option(`SCALE ${label}`, String(pif))));
-      pick.addEventListener('change', () => {
-        if (!drawing) return;
-        const id = activeLevelId();
-        const before = drawing.dimScales;
-        const beforeSheets = drawing.dimScaleSheets;
-        const next = { ...(drawing.dimScales || {}) };
-        if (pick.value) next[id] = Number(pick.value); else delete next[id];
-        drawing.dimScales = next;
-        // The sheet as it stands when he picks: his pick holds until it changes.
-        noteDimSheet(id);
-        // AND THE AUTO ROWS STEP TO THE NEW PAPER (Movie, 26 Oct: "the lines
-        // don't move to new spacings for the altered scale"): every view of
-        // this level that has them is laid again, in one UNDO with the pick.
-        const views = [...new Set((drawing.dimensions || [])
-          .filter(dim => dim.auto === true && Number(dim.levelId) === Number(id)).map(dim => dim.view || 'plan'))];
-        const laid = views.map(view => placeAutoDims(id, view)).filter(r => r !== -1);
-        const placed = [], removed = [];
-        laid.forEach(r => gatherAutoDims(placed, removed, r));
-        undoStack.push({ kind: 'node', undo: () => {
-          if (before) drawing.dimScales = before; else delete drawing.dimScales;
-          if (beforeSheets) drawing.dimScaleSheets = beforeSheets; else delete drawing.dimScaleSheets;
-          drawing.dimensions = (drawing.dimensions || []).filter(dim => !placed.includes(dim));
-          removed.forEach(dim => { if (!drawing.dimensions.includes(dim)) drawing.dimensions.push(dim); });
-        } });
-        markDirty();
-        paint();
-      });
-      dimsShowBox.append(pick);
-      // TEXT LOCKED / FREE (jb, 4 Dec 2026): beside the scale it locks to.
-      // LOCKED letters every word on the plan at the size it prints at that
-      // scale, growing and shrinking with the house; FREE is the screen-size
-      // text of old. A way of looking, kept on this computer, not in the file.
-      const lockBtn = document.createElement('button');
-      lockBtn.type = 'button';
-      lockBtn.className = 'sel-chip';
-      lockBtn.id = 'text-lock';
-      lockBtn.dataset.textLock = '';
-      lockBtn.title = 'TEXT LOCKED -- room tags, notes, dims, door/window tags and fixture words drawn at the size they print at the SCALE beside it. '
-        + 'TEXT FREE -- they keep their screen size as you zoom';
-      lockBtn.addEventListener('click', () => {
-        setTextLocked(!textLocked);
-        const id = activeLevelId();
-        sayOnStrip(textLocked
-          ? `TEXT LOCKED to ${scaleWords(dimScalePif(id))}: every word on the plan is the size it prints at that scale. Zoom in to read it.`
-          : 'TEXT FREE: words keep their screen size as you zoom, as before.');
-        buildChrome();
-        paint();
-      });
-      dimsShowBox.append(lockBtn);
+      // DIM SCALE and TEXT LOCKED / FREE (makeScalePick / makeTextLock).
+      dimsShowBox.append(makeScalePick({ id: 'dim-scale', data: 'dimScale' }), makeTextLock({ id: 'text-lock', data: 'textLock' }));
       // ROWS: the four auto rows on each side, a tick each -- off is a row a
       // DELETE took away; ticking it lays the side again with it back in.
       const rowsBtn = document.createElement('button');
@@ -1999,20 +2077,7 @@
     dimsShowBox.querySelectorAll('[data-dims-show]').forEach(btn => {
       btn.setAttribute('aria-pressed', String(!dimsHidden[btn.dataset.dimsShow]));
     });
-    const lockBtn = dimsShowBox.querySelector('[data-text-lock]');
-    if (lockBtn) {
-      lockBtn.textContent = textLocked ? 'TEXT LOCKED' : 'TEXT FREE';
-      lockBtn.setAttribute('aria-pressed', String(textLocked));
-    }
-    const pick = dimsShowBox.querySelector('[data-dim-scale]');
-    if (pick) {
-      const id = activeLevelId();
-      const own = dimOwnPif(id);
-      const sheet = dimLayoutPif(id);
-      pick.options[0].textContent = `SCALE: ${sheet ? 'LAYOUT' : 'DEFAULT'} ${dimScaleLabel(sheet || DIM_TEXT_DEFAULT_PIF)}`;
-      const match = own && DIM_SCALE_CHOICES.find(([, pif]) => Math.abs(pif - own) < 1e-9);
-      pick.value = match ? String(match[1]) : '';
-    }
+    syncScaleChips(dimsShowBox);
     // ON THE FOOT LANE, LEFT OF THE CLOCK (11 Nov): the lane is the bottom
     // of the foot bar, the clock its right tenant, so the chips end 12px
     // short of the clock's left edge -- or of the corner when there is none.
@@ -2539,6 +2604,8 @@
     // elevation or a section shows neither a click over nothing nor a turn
     // button beside an arrow that is not there.
     if (northDock) northDock.hidden = true;
+    // An elevation or section's SCALE + TEXT LOCKED pair, up on a cut view only.
+    seatCutScale();
     if (typeof syncBoneGoes === 'function') syncBoneGoes();
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2576,11 +2643,14 @@
         // WHAT THE PAINTER DRAWS IS RECORDED for the snap (elev-snap.js):
         // the view keeps no records of its own to catch.
         const inkRec = window.DraftElevSnap ? window.DraftElevSnap.recorder(ctx, cssW, cssH) : null;
+        const cutInk = cutTextInk(cut);
         window.DraftCutView.drawCutView(cutEnv(), inkRec ? inkRec.ctx : ctx, cssW, cssH, cut,
           // AND A TENTH OF THE DRAWING OF AIR ROUND IT (Movie, 23 Oct: "make
           // sure it zooms out to show the entire building in addition to
           // the ELEVATION marks on the side ... about 10% extra cushion").
           { margins: rails, cushion: 0.1, colors: window.DraftCutView.inksFromSkin(skin),
+            // TEXT LOCKED: the view's words at their printed size for its SCALE.
+            ...(cutInk ? { inkScale: cutInk.ink } : {}),
             // THE EXT. FINISH HATCHES (jb, 26 Nov 2026: "can you show the
             // ext finish that is applied in the model area too ?" ... "but
             // don't allow editing of it in the model area yet"). The same
@@ -2638,6 +2708,12 @@
               : (activeTool === 'annotation' && elevPointerTip && elevCursor)
                 ? { kind: 'note', at: elevCursor, tip: elevPointerTip, text: '', end: noteEnd }
                 : typeof elevPreview === 'function' ? elevPreview() : null });
+        // THE FIT CAME OUT DIFFERENT (first look, another view, a resize):
+        // the words were sized for the old one, so once more at the new.
+        if (textLocked && elevFrame && elevFrame.pxPerFt > 0
+          && (!cutInk || Math.abs(elevFrame.pxPerFt / cutInk.px - 1) > 0.005)) {
+          if (!cutInkRepaint) { cutInkRepaint = true; requestAnimationFrame(() => { paint(); cutInkRepaint = false; }); }
+        }
         elevInk = inkRec && elevFrame ? { segs: inkRec.segments(), nodes: elevSnapNodes.slice(), frame: { ...elevFrame }, feet: null } : null;
         // THE CATCH, the plan's orange ring (a crossing yellow, a point on a
         // line neon), over everything the view drew.
