@@ -8981,7 +8981,7 @@
   //   rot       radians counter-clockwise about the text point
   //   outline / fill / caps   BORDER, MASK and CAPS
   const NOTE_DEFAULT_KEY = 'noteStyle';
-  const NOTE_LOOK_KEYS = ['end', 'weight', 'style', 'heightFt', 'font', 'node', 'align', 'rot', 'outline', 'fill', 'caps'];
+  const NOTE_LOOK_KEYS = ['end', 'weight', 'style', 'heightFt', 'font', 'node', 'tie', 'align', 'rot', 'outline', 'fill', 'caps'];
   let noteDefaults = (() => {
     const raw = stored[NOTE_DEFAULT_KEY] || {};
     const out = { caps: true };
@@ -9220,6 +9220,27 @@
       grid.append(b);
     });
     box.append(title('NODE'), row(chip({ noteNode: 'auto' }, 'AUTO (NEAR SIDE)', nodeNow === 'auto', () => write({ node: null }))), grid);
+    // POINTER JOINS (jb, 13 Dec 2026): where the leader meets the block,
+    // apart from the NODE that places the block. AT NODE is every note
+    // before today; the block never moves when this changes.
+    if (!notes || notes.some(n => n.end !== 'none')) {
+      const tieNow = read('tie') === undefined && notes ? undefined : (read('tie') || 'node');
+      const tieGrid = document.createElement('div');
+      tieGrid.className = 'chip-row';
+      tieGrid.style.display = 'grid';
+      tieGrid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+      NOTE_NODE_CHIPS.forEach(([id, label]) => {
+        const b = chip({ noteTie: id }, label, tieNow === id, () => write({ tie: id }),
+          'The pointer joins the text block here. The text stays where it is.');
+        b.style.textAlign = 'center';
+        tieGrid.append(b);
+      });
+      box.append(title('POINTER JOINS'), row(
+        chip({ noteTie: 'node' }, 'AT NODE', tieNow === 'node', () => write({ tie: null }),
+          'The pointer starts at the NODE point, as before.'),
+        chip({ noteTie: 'auto' }, 'AUTO (NEAR SIDE)', tieNow === 'auto', () => write({ tie: 'auto' }),
+          'The pointer starts at the middle of the side of the block that faces the tip.')), tieGrid);
+    }
     // JUSTIFY: the lines inside the block.
     const alignNow = read('align') === undefined && notes ? undefined : (read('align') || 'left');
     box.append(title('JUSTIFY'), row(...[['left', 'LEFT'], ['center', 'CENTER'], ['right', 'RIGHT']].map(([id, label]) =>

@@ -1062,8 +1062,9 @@
       const b = noteBox(note);
       if (p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom) return true;
       if (note.end === 'none') return false;
-      // The leader runs from the text point (the block's node) to the anchor.
-      const a = toS(note.anchor), t = toS(note.text);
+      // The leader runs from the text point (the block's node), or the
+      // point its POINTER JOINS names, to the anchor.
+      const a = toS(note.anchor), t = b.leaderFrom || toS(note.text);
       // pointToSegment reads x/z; screen y stands in for z.
       return window.DraftGeometry2D.pointToSegment({ x: p.x, z: p.y },
         { start: { x: a.x, z: a.y }, end: { x: t.x, z: t.y } }).d <= NOTE_LEADER_GRAB_PX;

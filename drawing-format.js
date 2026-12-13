@@ -2270,6 +2270,9 @@ if (!window.DraftDrawingFormat) {
       const look = {
         ...(['hand', 'plain', 'serif', 'mono'].includes(note?.font) ? { font: note.font } : {}),
         ...(['auto', 'tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'].includes(note?.node) ? { node: note.node } : {}),
+        // POINTER JOINS (jb, 13 Dec 2026): where the leader meets the block,
+        // apart from the NODE that places it. Absent = at the node, as before.
+        ...(['auto', 'tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'].includes(note?.tie) ? { tie: note.tie } : {}),
         ...(['left', 'center', 'right'].includes(note?.align) ? { align: note.align } : {}),
         ...(Number.isFinite(rot) && rot !== 0 ? { rot } : {}),
         ...(typeof note?.caps === 'boolean' ? { caps: note.caps } : {}),
