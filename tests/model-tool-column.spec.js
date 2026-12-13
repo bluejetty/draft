@@ -84,8 +84,8 @@ const ROSTER = [
   ['build', 'deckstair', 'DECK STAIR', ''],
   // WINDOW WELL (jb, 2 Dec 2026: "i will need to place 'WINDOW WELLS'").
   ['build', 'windowwell', 'WINDOW WELL', ''],
-  // ROOF VENT (jb, 12 Dec 2026: "a BUILD feature that will be used on the roofs only").
-  ['build', 'roofvent', 'ROOF VENT', ''],
+  // ROOF VENT (jb, 12 Dec 2026) has no key since 13 Dec 2026: it pops out of
+  // the ROOF key (tests/roof-pop.spec.js).
 ];
 
 // `?left=1` opens the tool rail. The shell keeps that in the URL on purpose —
@@ -158,7 +158,7 @@ test('nineteen keys carry a letter and the rest are deliberately bare',
     // letters were ever loosened to ''.
     expect(got.filter(k => k.key !== '')).toHaveLength(19);
     expect(got.filter(k => k.key === '').map(k => k.id))
-      .toEqual(['annotation', 'roomtag', 'array', 'snapshot', 'dormer', 'column', 'beam', 'stair', 'fixture', 'railing', 'deckstair', 'windowwell', 'roofvent']);
+      .toEqual(['annotation', 'roomtag', 'array', 'snapshot', 'dormer', 'column', 'beam', 'stair', 'fixture', 'railing', 'deckstair', 'windowwell']);
   });
 
 test('a SETTINGS remap moves the letter on the key face', async ({ page }) => {

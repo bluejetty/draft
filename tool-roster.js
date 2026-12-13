@@ -123,8 +123,12 @@
     // ROOF VENT (jb, 12 Dec 2026: "a BUILD feature that will be used on the
     // roofs only"): click a ridge on the ROOF plan and 1'-0" vents go each
     // side of it, evenly 5'-0" to 10'-0" apart (model/34-roof-vents.js,
-    // roof-vents.js). No letter yet.
-    { id: 'roofvent',     name: 'ROOF VENT',    group: 'build', kind: 'contextual', command: null },
+    // roof-vents.js). No letter yet. No key of its own since 13 Dec 2026
+    // (jb: "can we put the roof vent button as a subbutton of the roof
+    // button, make 2 subbuttons 1 for roof and 1 for the vents (will
+    // probably add more later"): it pops out of the ROOF key (model/34,
+    // ROOF_POP_CHOICES), so it is in no group, as BUILDING AREA TAG is.
+    { id: 'roofvent',     name: 'ROOF VENT',    group: null,    kind: 'contextual', command: null },
     // OUTLINE HAS A KEY AND NO BUTTON, which is not an oversight in this list
     // -- it is what the old page is. MODEL.dc.html's own column is these
     // seventeen and no more (:24035), while `outline` is a live activeTool
