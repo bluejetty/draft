@@ -328,9 +328,70 @@ if (!window.DraftWindowWells) {
     return best;
   };
 
+  // ── ON A PLAN: ONE PAINTER FOR MODEL AND THE SHEETS ───────────────────
+  //
+  // A build from cut-view.js windowWellBuilds, drawn as the BASEMENT and
+  // FOUNDATION plans show it: its three wood walls, the drain dashed under
+  // the fill and W.W. (no rock fill on plan, jb 4 Dec 2026). MODEL
+  // (model/28) and the LAYOUT / REAL ESTATE sheets (plan-composition.js) both
+  // call this, so a well on a sheet cannot drift from the one in MODEL (jb,
+  // 13 Dec 2026: the CONSTRUCTION LAYOUT foundation sheet had none).
+  //
+  // `opts`: mode 'full' | 'ghost' (the one following the cursor), ink,
+  // ghostInk, paper (the halo behind W.W.), pxPerFt (the drawing's scale,
+  // for the pipe's radius and whether the name fits), label (true: always
+  // write W.W., as a sheet does at any zoom).
+  const paintPlan2D = (c, toS, b, opts = {}) => {
+    const parts = b && b.plan;
+    if (!c || !parts) return;
+    const ghost = opts.mode === 'ghost';
+    const ink = ghost ? (opts.ghostInk || '#d4500a') : (opts.ink || '#222');
+    const pxPerFt = Number(opts.pxPerFt) || 0;
+    const path = pts => {
+      c.beginPath();
+      pts.map(toS).forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+      c.closePath();
+    };
+    c.save();
+    c.setLineDash(ghost ? [6, 4] : []);
+    if (ghost) {
+      path(parts.inside);
+      c.fillStyle = 'rgba(212,80,10,0.06)';
+      c.fill();
+    }
+    parts.walls.forEach(ring => {
+      path(ring);
+      c.fillStyle = ghost ? 'rgba(212,80,10,0.12)' : 'rgba(176,150,116,0.75)';
+      c.fill();
+      c.strokeStyle = ink;
+      c.lineWidth = 1;
+      c.stroke();
+    });
+    if (!ghost && b.lay && Number.isFinite(b.lay.tileFt)) {
+      const p = toS(parts.pipe.c), r = parts.pipe.r * pxPerFt;
+      c.setLineDash([3, 2]);
+      c.strokeStyle = ink;
+      c.lineWidth = 0.9;
+      c.beginPath(); c.arc(p.x, p.y, Math.max(2, r), 0, Math.PI * 2); c.stroke();
+      c.setLineDash([]);
+    }
+    if (!ghost && (opts.label === true || (pxPerFt > 14 && opts.label !== false))) {
+      const F = parts.frame, m = toS(F.at((b.lay.A - b.lay.T) * 0.62, 0));
+      c.font = opts.font || '700 9px system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.lineWidth = 3;
+      c.strokeStyle = opts.paper || '#ffffff';
+      c.strokeText('W.W.', m.x, m.y);
+      c.fillStyle = ink;
+      c.fillText('W.W.', m.x, m.y);
+    }
+    c.restore();
+  };
+
   window.DraftWindowWells = Object.freeze({
     DEFAULTS, LIMITS, KEYS, clean, cleanList, valueOf, wallFrame, insideSide, frame, servedWindow,
-    layout, planParts, solids, corners, sliceRing, seen, onWall,
+    layout, planParts, solids, corners, sliceRing, seen, onWall, paintPlan2D,
   });
 })();
 }

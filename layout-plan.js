@@ -785,6 +785,24 @@ if (!window.DraftLayoutPlan) {
   // carry it; alone (no full floor drawn yet) it still prints by itself.
   // The basement plan's faded foundation: the house's walls, not the garage's.
   const BASEMENT_LEVEL_ID = 1;
+  // A FILE'S WINDOW WELLS, laid out once per saved object: the cut env is
+  // the same one the sheet's sections and elevations read.
+  const wellBuildsCache = new WeakMap();
+  const windowWellBuildsFor = saved => {
+    if (!saved || !Array.isArray(saved.windowWells) || !saved.windowWells.length) return [];
+    if (wellBuildsCache.has(saved)) return wellBuildsCache.get(saved);
+    let builds = [];
+    try {
+      const CV = window.DraftCutView, CE = window.DraftCutViewEnv, fmt = window.DraftDrawingFormat;
+      if (CV && CV.windowWellBuilds && CE && window.DraftWindowWells) {
+        const levels = fmt && fmt.levels ? fmt.levels(saved.levels) : (Array.isArray(saved.levels) ? saved.levels : []);
+        const env = CE.buildCutViewEnv(saved, levels);
+        builds = env ? CV.windowWellBuilds(env, CV.sectionLevelStack(env)) : [];
+      }
+    } catch (e) { builds = []; }
+    wellBuildsCache.set(saved, builds);
+    return builds;
+  };
   const BASEMENT_FOUNDATION_ALPHA = HALF_LEVEL_SHEET_ALPHA;
   function basementGhostKeeps(saved, wallId) {
     const wall = (Array.isArray(saved?.walls) ? saved.walls : []).find(item => item?.id === wallId);
@@ -1724,6 +1742,13 @@ if (!window.DraftLayoutPlan) {
           thicknessFt, faceOffsets: geo.wallFaceOffsets,
         }) : [],
       buckEnv: { paperColor, slabFill: 'rgba(89,128,166,0.16)', wallInk: '#1d1f20', belowAlpha: 0.4 },
+      // THE WINDOW WELLS (jb, 13 Dec 2026: the CONSTRUCTION LAYOUT
+      // foundation sheet showed no window openings and no W.W.). Built the
+      // way MODEL builds them (cut-view.js windowWellBuilds off the file's
+      // own cut env) on level 1's BASEMENT and FOUNDATION sheets, painted
+      // by window-wells.js paintPlan2D, MODEL's own painter.
+      windowWells: Number(levelId) === BASEMENT_LEVEL_ID && (view === 'foundation' || view === 'plan')
+        && !shell && !hologram && !foundationGhost ? windowWellBuildsFor(saved) : [],
       footingOutline: view === 'foundation' && !shell && window.DraftFootingOutline
         ? window.DraftFootingOutline.footingOutline({
           walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies,
