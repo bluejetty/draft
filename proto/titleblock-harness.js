@@ -815,12 +815,12 @@ const MUTATIONS = [
     c => c.replace('    if (info.drafterPhone) {\n      const phonePx', '    if (true) {\n      const phonePx')],
 
   ['nothing shrinks to fit any more', 'titleblock.js',
-    c => c.replace('  while (size > 6 && ctx.measureText(text).width > maxPx) {',
-      '  while (false) {')],
+    c => c.replace('    while (size > 6 && ctx.measureText(text).width > room) {',
+      '    while (false) {')],
 
   ['the shrink has no floor, so a long name prints as a smear', 'titleblock.js',
-    c => c.replace('  while (size > 6 && ctx.measureText(text).width > maxPx) {',
-      '  while (size > 0 && ctx.measureText(text).width > maxPx) {')],
+    c => c.replace('    while (size > 6 && ctx.measureText(text).width > room) {',
+      '    while (size > 0 && ctx.measureText(text).width > room) {')],
 
   ['the fitted size is measured but not used', 'titleblock.js',
     c => c.replace('        ctx.font = `400 ${size}px ${plain}`;', '        ctx.font = `400 ${w * 0.14}px ${plain}`;')],

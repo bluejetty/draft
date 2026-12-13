@@ -3857,7 +3857,7 @@ class Component extends PageLogic {
       const desk = !print;
       if (desk) { this._titleHitIn = null; this._logoHitIn = null; this._projectHitIn = null; this._fieldHitsIn = []; }
       const inches = r => ({ xIn: (r.x - panX) / zoom, yIn: (r.y - panY) / zoom, wIn: r.w / zoom, hIn: r.h / zoom });
-      const info = { ...this._titleblockInfo(sheet),
+      const info = { ...this._titleblockInfo(sheet), inkScale: zoom / PRINT_PX_PER_IN,
         ...(desk ? { onPageTitle: r => { this._titleHitIn = inches(r); },
           onProjectName: r => { this._projectHitIn = inches(r); },
           onField: (key, r) => { this._fieldHitsIn.push({ key, ...inches(r) }); },
