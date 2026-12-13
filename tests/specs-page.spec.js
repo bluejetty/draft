@@ -28,6 +28,32 @@ const editSection = async (page, id, text) => {
 };
 
 test.describe('SPECS page', () => {
+  // jb, 13 Dec 2026: "i can't edit the specs". Under 1500px wide the editor
+  // had dropped below all four sheets, so a pick on a laptop (or a zoomed-in
+  // browser) lit the section and showed nothing to type in.
+  for (const size of [{ width: 1093, height: 544 }, { width: 1366, height: 680 }, { width: 1700, height: 900 }]) {
+    test(`a section picked on the paper can be typed into without scrolling (${size.width}px)`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await openSpecs(page);
+      await page.mouse.wheel(0, 450);
+      await page.locator('[data-hit="2-B"]').first().dblclick();
+      const body = page.locator('[data-section-body]');
+      await expect(body).toBeFocused();
+      await expect(page.locator('[data-save-body]')).toBeInViewport({ ratio: 1 });
+      // The editor sits clear of the paper: nothing of a sheet lies over it.
+      const [ed, sheet] = await Promise.all([
+        page.locator('.editor-card').boundingBox(),
+        page.locator('.sheet').first().boundingBox(),
+      ]);
+      expect(ed.x + ed.width <= sheet.x || ed.x >= sheet.x + sheet.width).toBe(true);
+      await page.keyboard.press('Control+End');
+      await page.keyboard.type('\nSUMP PIT LID BOLTED');
+      await page.locator('[data-save-body]').click();
+      await expect(page.locator('#status')).toContainText('saved with the drawing');
+      await expect(page.locator('.sheet').first()).toContainText('SUMP PIT LID BOLTED');
+    });
+  }
+
   test('the office master prints as flowed pages of numbered sections', async ({ page }) => {
     await openSpecs(page);
 
