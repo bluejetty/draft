@@ -49,6 +49,10 @@ if (!window.DraftStairSection) {
   // Nov 2026) with any middle flight between them. `segs` are the tread
   // stretches, `flats` the landings ({ u0, u1, e }), `flights` what each
   // riser run is: a stretch of treads and the riser down off its end.
+  // A flight's own riser in feet: its `riserIn` (stairUnfold), else the
+  // stair's even one.
+  const flightRiseFt = (flight, layout) =>
+    (flight && Number.isFinite(flight.riserIn) ? flight.riserIn : layout.riserIn) / 12;
   const stairUnfold = (layout, split) => {
     const riseStep = layout.riserIn / 12;
     const runStep = treadRunIn() / 12;
@@ -56,8 +60,13 @@ if (!window.DraftStairSection) {
     const hasFlat = !!(seq && seq.some(item => item.flatFt));
     if (!hasFlat) {
       return { segs: [{ u0: 0, treads: layout.treads }], flats: [],
-        flights: [{ u0: 0, e0: 0, risers: layout.risers }], runFt: layout.runFt };
+        flights: [{ u0: 0, e0: 0, risers: layout.risers, riserIn: layout.riserIn }], runFt: layout.runFt };
     }
+    // Each flight's own riser (stairFlightRisers): even, unless a landing is
+    // set to a height of its own (jb, 13 Dec 2026).
+    const per = SG().stairFlightRisers ? SG().stairFlightRisers(split, layout) : null;
+    let fi = 0;
+    const riserOf = i => (per && Number.isFinite(per.riserIn[i]) ? per.riserIn[i] : layout.riserIn);
     const segs = [], flats = [], flights = [];
     let u = 0, e = 0, open = { u0: 0, e0: 0, treads: 0 };
     seq.forEach(item => {
@@ -71,14 +80,17 @@ if (!window.DraftStairSection) {
         return;
       }
       // A flat ends the flight in hand: its treads and the riser down onto it.
-      flights.push({ u0: open.u0, e0: open.e0, risers: open.treads + 1, ontoLanding: true,
+      const rIn = riserOf(fi);
+      flights.push({ u0: open.u0, e0: open.e0, risers: open.treads + 1, ontoLanding: true, riserIn: rIn,
         ...(open.offLanding ? { offLanding: true } : {}) });
-      e -= (open.treads + 1) * riseStep;
-      flats.push({ u0: u, u1: u + item.flatFt, e });
+      e -= (open.treads + 1) * rIn / 12;
+      flats.push({ u0: u, u1: u + item.flatFt, e, ...(item.which ? { which: item.which } : {}),
+        ...(per && per.fixed[fi] ? { held: true } : {}) });
+      fi += 1;
       u += item.flatFt;
       open = { u0: u, e0: e, treads: 0, offLanding: true };
     });
-    flights.push({ u0: open.u0, e0: open.e0, risers: open.treads + 1,
+    flights.push({ u0: open.u0, e0: open.e0, risers: open.treads + 1, riserIn: riserOf(fi),
       ...(open.offLanding ? { offLanding: true } : {}) });
     return { segs, flats, flights, runFt: u };
   };
@@ -165,7 +177,7 @@ if (!window.DraftStairSection) {
   // underside on until it meets the landing's underside, and a flight OFF a
   // landing runs its underside back up under the landing to meet it there.
   const drawFlight = (ctx, flight, layout, uToX, yOf, inks, opts = {}) => {
-    const riseStep = layout.riserIn / 12;
+    const riseStep = flightRiseFt(flight, layout);
     const runStep = treadRunIn() / 12;
     const treadThk = STAIR_TREAD_THICK_IN / 12;
     const boardW = STAIR_TREAD_BOARD_IN / 12;
@@ -274,7 +286,7 @@ if (!window.DraftStairSection) {
   // The line through the notch roots (each tread's top at its riser face)
   // at stair u: the stringer's throat is measured plumb down from it.
   const notchRootE = (flight, layout, u) => flight.e0
-    - (layout.riserIn / treadRunIn()) * (u - flight.u0 + STAIR_RISER_FACE_IN / 12);
+    - (flightRiseFt(flight, layout) * 12 / treadRunIn()) * (u - flight.u0 + STAIR_RISER_FACE_IN / 12);
 
   // The flights a stair descends in, in unfolded stair u: one for a straight
   // stair (or winders, which unfold straight), two around the flat landing
@@ -299,7 +311,7 @@ if (!window.DraftStairSection) {
   // and runs level to the last riser's face. Points { u, e } in stair u and
   // elevation under the top floor; add the 36" to draw.
   const flightRailPoints = (flight, layout) => {
-    const run = treadRunIn() / 12, rise = layout.riserIn / 12;
+    const run = treadRunIn() / 12, rise = flightRiseFt(flight, layout);
     const last = Math.max(0, flight.risers - 1);
     const pts = [{ u: flight.u0, e: flight.e0 }];
     if (last > 0) pts.push({ u: flight.u0 + last * run, e: flight.e0 - last * rise });
@@ -313,7 +325,7 @@ if (!window.DraftStairSection) {
   };
   const flightRailEnd = (flight, layout) => ({
     u: flight.u0 + flight.risers * treadRunIn() / 12 - STAIR_RISER_FACE_IN / 12,
-    e: flight.e0 - flight.risers * layout.riserIn / 12,
+    e: flight.e0 - flight.risers * flightRiseFt(flight, layout),
   });
 
   const drawSectionPane = (ctx, rect, stair, layout, descent, dev, uToX, pxPerFt, yOf, env) => {
@@ -630,6 +642,7 @@ if (!window.DraftStairSection) {
     devRun,
     stairFlights,
     stairUnfold,
+    flightRiseFt,
     notchRootE,
     flightRailEnd,
     flightRailPoints,

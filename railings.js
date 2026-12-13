@@ -339,10 +339,13 @@ if (!window.DraftRailings) {
     if (!parts || !Array.isArray(parts.runs) || !(riserFt > 0) || !(treadFt > 0)) return [];
     const slope = riserFt / treadFt;
     const runs = [...parts.runs];
-    const line = (run, headFt) => {
+    // A flight's own pitch where its risers are its own (a landing set to
+    // its own height, jb 13 Dec 2026: stairFlightRisers).
+    const line = (run, headFt, flight = null) => {
       const len = Number(run && run.lenFt) || 0;
       if (!(len > 0) || !run.dir || !Number.isFinite(headFt)) return null;
-      return { start: run.start, dir: run.dir, lenFt: len, widthFt: Number(run.widthFt) || 3, headFt, slope };
+      const own = flight && Number.isFinite(flight.riserIn) ? flight.riserIn / 12 / treadFt : slope;
+      return { start: run.start, dir: run.dir, lenFt: len, widthFt: Number(run.widthFt) || 3, headFt, slope: own };
     };
     const SS = typeof window !== 'undefined' ? window.DraftStairSection : null;
     let unfold = null;
@@ -352,9 +355,9 @@ if (!window.DraftRailings) {
     if (flights && flights.length > 1) {
       // THE SECTION'S PAIRING: top run the first flight, bottom run the
       // last, a U's middle flight the one between its landings.
-      out.push(line(runs[0], topFt + flights[0].e0));
-      if (parts.middle && flights.length > 2) out.push(line(parts.middle, topFt + flights[1].e0));
-      if (runs.length > 1) out.push(line(runs[runs.length - 1], topFt + flights[flights.length - 1].e0));
+      out.push(line(runs[0], topFt + flights[0].e0, flights[0]));
+      if (parts.middle && flights.length > 2) out.push(line(parts.middle, topFt + flights[1].e0, flights[1]));
+      if (runs.length > 1) out.push(line(runs[runs.length - 1], topFt + flights[flights.length - 1].e0, flights[flights.length - 1]));
     } else {
       // One flight (straight, or turned on winders): the first run off the
       // top floor; a run after winders worked back from its foot.
