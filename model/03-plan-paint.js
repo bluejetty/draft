@@ -188,6 +188,67 @@
   const dimScalePif = (levelId = activeLevelId()) =>
     dimOwnPif(levelId) || dimLayoutPif(levelId)
     || (Number(levelId) === SITE_LEVEL_ID ? (window.DraftLayoutPlan?.SITE_DIM_DEFAULT_PIF || 1 / 30) : DIM_TEXT_DEFAULT_PIF);
+  // ── A NEW SHEET SCALE WINS OVER AN OLD PICK (jb, 13 Dec 2026) ──────────
+  //
+  // "WHEN THE USER CHANGES THE SCALE ON THE COnstruction layouts can the
+  // model change to match the construction plans (and still allow user to
+  // change it if he wishes)" -- "so the drawings will look very similar with
+  // the same text and dim sizes and positions".
+  //
+  // The level remembers the LAYOUT scale it last saw (`dimScaleSheets`, at
+  // the top of the drawing like `dimScales`). When MODEL opens the drawing,
+  // or takes in LAYOUT's write from another tab, and the sheet now reads a
+  // different scale, his own SCALE pick on that level lets go, the level
+  // follows the sheet, and its AUTO DIMS rows are laid again at the new
+  // paper spacing. A pick made AFTER that holds until the sheet changes
+  // again. A level seen for the first time (a file saved before this) only
+  // has its sheet noted: an old pick is kept until the sheet next changes.
+  // Not marked unsaved (opening a file is not an edit, as settleGarageTags):
+  // it is written with the next save.
+  const DIM_SHEET_EPS = 1e-9;
+  const noteDimSheet = levelId => {
+    const sheet = dimLayoutPif(levelId) || 0;
+    const seen = drawing.dimScaleSheets?.[levelId];
+    if (seen !== undefined && Math.abs(Number(seen) - sheet) < DIM_SHEET_EPS) return;
+    drawing.dimScaleSheets = { ...(drawing.dimScaleSheets || {}), [levelId]: sheet };
+  };
+  const settleDimScalesOnOpen = () => {
+    if (!drawing) return [];
+    const followed = [];
+    (drawing.levels || []).forEach(level => {
+      const id = Number(level.id);
+      const sheet = dimLayoutPif(id);
+      const seen = drawing.dimScaleSheets?.[id];
+      if (seen === undefined) {
+        // First look: note the sheet only (key-for-key when there is none).
+        if (sheet) noteDimSheet(id);
+        return;
+      }
+      if (!sheet || Math.abs(Number(seen) - sheet) < DIM_SHEET_EPS) {
+        if (!sheet && Number(seen) !== 0) noteDimSheet(id);
+        return;
+      }
+      const before = dimScalePif(id);
+      const own = dimOwnPif(id);
+      if (own) {
+        const next = { ...(drawing.dimScales || {}) };
+        delete next[id];
+        drawing.dimScales = next;
+      }
+      noteDimSheet(id);
+      if (Math.abs(dimScalePif(id) - before) > DIM_SHEET_EPS && typeof placeAutoDims === 'function') {
+        const views = [...new Set((drawing.dimensions || [])
+          .filter(dim => dim.auto === true && Number(dim.levelId) === id).map(dim => dim.view || 'plan'))];
+        views.forEach(view => { try { placeAutoDims(id, view); } catch (e) { console.warn('draft: auto dims re-lay', e); } });
+      }
+      followed.push({ id, name: level.name, sheet, own });
+    });
+    if (followed.length && typeof sayOnStrip === 'function') {
+      sayOnStrip(`LAYOUT SCALE CHANGED: ${followed.map(f => `${levelLabel(f.id, f.name)} now ${scaleWords(f.sheet)}`).join(', ')}. `
+        + 'Text and AUTO DIMS follow the sheet. Pick another SCALE to set your own.');
+    }
+    return followed;
+  };
   // ── TEXT LOCKED TO THE SHEET (jb, 4 Dec 2026) ──────────────────────
   //
   // "a spot where i can change the text/dims to a specific scale (for
@@ -1806,9 +1867,12 @@
         if (!drawing) return;
         const id = activeLevelId();
         const before = drawing.dimScales;
+        const beforeSheets = drawing.dimScaleSheets;
         const next = { ...(drawing.dimScales || {}) };
         if (pick.value) next[id] = Number(pick.value); else delete next[id];
         drawing.dimScales = next;
+        // The sheet as it stands when he picks: his pick holds until it changes.
+        noteDimSheet(id);
         // AND THE AUTO ROWS STEP TO THE NEW PAPER (Movie, 26 Oct: "the lines
         // don't move to new spacings for the altered scale"): every view of
         // this level that has them is laid again, in one UNDO with the pick.
@@ -1819,6 +1883,7 @@
         laid.forEach(r => gatherAutoDims(placed, removed, r));
         undoStack.push({ kind: 'node', undo: () => {
           if (before) drawing.dimScales = before; else delete drawing.dimScales;
+          if (beforeSheets) drawing.dimScaleSheets = beforeSheets; else delete drawing.dimScaleSheets;
           drawing.dimensions = (drawing.dimensions || []).filter(dim => !placed.includes(dim));
           removed.forEach(dim => { if (!drawing.dimensions.includes(dim)) drawing.dimensions.push(dim); });
         } });
