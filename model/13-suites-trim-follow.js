@@ -305,6 +305,65 @@
   };
   window.addEventListener('pointerup', elevDimTextDragEnd);
   window.addEventListener('pointercancel', elevDimTextDragEnd);
+  // ── TAKING OUT THE POINT BETWEEN TWO DIMENSIONS (jb, 13 Dec 2026) ─────
+  //
+  // "remove that node between then so the dim will be 8-1.5" total". As on
+  // a plan: a press right on the tick where two pieces of one row meet holds
+  // that point; DELETE takes it out and the two pieces become one, measuring
+  // from the far end of one to the far end of the other. One UNDO.
+  const ELEV_DIM_NODE_PX = 6;
+  const elevDimNodeAt = (cx, cy) => {
+    const cut = activeCut();
+    if (!cut || !elevFrame) return null;
+    const dims = (drawing.elevationMarks || []).filter(m => m.kind === 'dim' && m.cut === cut.name && m.la && m.lb);
+    const same = (p, q) => Math.hypot(p.u - q.u, p.e - q.e) < 0.01;
+    let best = null, bestD = ELEV_DIM_NODE_PX;
+    dims.forEach((m, i) => {
+      const row = elevDimRow(m);
+      dims.slice(i + 1).filter(o => row.includes(o)).forEach(o => {
+        [m.la, m.lb].forEach(p => {
+          if (!same(p, o.la) && !same(p, o.lb)) return;
+          const s = elevPx(p);
+          const d = Math.hypot(s.x - cx, s.y - cy);
+          if (d < bestD) { bestD = d; best = { ids: [m.id, o.id], at: { u: p.u, e: p.e } }; }
+        });
+      });
+    });
+    return best;
+  };
+  const paintElevDimNode = () => {
+    if (!elevDimNode || !elevFrame || !activeCut()) return;
+    const p = elevPx(elevDimNode.at);
+    ctx.save();
+    ctx.strokeStyle = skin['draw-selected'] || '#2f6fd6';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  };
+  const joinElevDims = () => {
+    const node = elevDimNode;
+    elevDimNode = null;
+    const list = elevMarks();
+    const pair = node && node.ids.map(id => list.find(m => m.id === id));
+    if (!pair || !pair[0] || !pair[1]) { paint(); return false; }
+    const same = (p, q) => Math.hypot(p.u - q.u, p.e - q.e) < 0.01;
+    // Each piece's FAR end: its line end away from the point, and the point
+    // that end measures (la goes with a, lb with b).
+    const far = m => (same(m.la, node.at) ? { l: m.lb, p: m.b } : { l: m.la, p: m.a });
+    const one = far(pair[0]), two = far(pair[1]);
+    const joined = { id: newMarkId(), cut: pair[0].cut, kind: 'dim',
+      a: { ...one.p }, b: { ...two.p }, la: { ...one.l }, lb: { ...two.l } };
+    const removed = pair.map(item => ({ item, index: list.indexOf(item) }));
+    removed.slice().sort((p, q) => q.index - p.index).forEach(({ index }) => list.splice(index, 1));
+    list.splice(Math.min(...removed.map(r => r.index)), 0, joined);
+    undoStack.push({ kind: 'replace-items', list, added: [joined], removed });
+    elevSelected = joined.id;
+    markDirty();
+    sayOnStrip('Point taken out \u2014 the two dimensions are one now. UNDO puts the point back.');
+    showElevMarkProps();
+    paint();
+    return true;
+  };
   // The mark under a point on screen, nearest first, within 8 px.
   const elevMarkAt = (cx, cy) => {
     const cut = activeCut();
@@ -708,6 +767,19 @@
         }
       }
       if (elevTagSelected) { elevTagSelected = null; showElevMarkProps(); paint(); }
+      // THE POINT WHERE TWO DIMENSIONS MEET, right on its tick (jb, 13 Dec
+      // 2026): held for DELETE to take out.
+      const node = elevDimNodeAt(cx, cy);
+      const hadNode = elevDimNode;
+      elevDimNode = node;
+      if (hadNode && !node) paint();
+      if (node) {
+        elevSelected = null;
+        sayOnStrip('Dimension point held \u2014 DELETE takes it out and joins the two dimensions into one.');
+        showElevMarkProps();
+        paint();
+        return true;
+      }
       // A DIMENSION'S NUMBER NEXT: pressed, it holds that dimension and a
       // drag carries the number alone (jb, 12 Dec 2026).
       const figure = elevDimFigureAt(cx, cy);
@@ -873,6 +945,7 @@
     elevShapePts = [];
     elevDimPts = [];
     elevDimPlacing = false;
+    elevDimNode = null;
     elevSnapLit = null;
     if (drawing && activeCut()) {
       if (next === 'line') sayOnStrip('LINE on the elevation — press where it starts.');
