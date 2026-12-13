@@ -418,19 +418,36 @@ if (!window.DraftTitleblock) {
   // project, drafter, date + scale, sheet number.
   const CELLS = [0.2, 0.34, 0.2, 0.14, 0.12];
 
-  const fit = (ctx, text, maxPx, basePx, family, weight = 600) => {
-    let size = basePx;
+  // PRINT-SIZE LETTERING (jb, 13 Dec 2026: "the TB text changes size, can
+  // you lock it at print size"). Every size in the strip is already a share
+  // of the strip, which grows with the zoom -- except the 6 px floor and
+  // the 1 px shrink step, which were screen pixels. Zoomed out, the floor
+  // held the record-row labels at 6 px while their cells went to 2 px, so
+  // PROJECT NO. ... CHECKED BY spilled out over the drawing. `ink` is the
+  // desk's zoom / print px-per-inch (info.inkScale; 1 on paper), so the
+  // floor and the step are print points: the desk shows the lettering at
+  // exactly the size it prints, and print itself is untouched.
+  // The shrinking is done AT PRINT SIZE (measured in print points, then
+  // multiplied back up): letter widths are not exactly proportional across
+  // screen sizes, so fitting on the screen could stop one step off the
+  // paper's choice. Fitted here, the desk picks the very size the paper does.
+  const fit = (ctx, text, maxPx, basePx, family, weight = 600, ink = 1) => {
+    const room = maxPx / ink;
+    let size = basePx / ink;
     ctx.font = `${weight} ${size}px ${family}`;
-    while (size > 6 && ctx.measureText(text).width > maxPx) {
+    while (size > 6 && ctx.measureText(text).width > room) {
       size -= 1;
       ctx.font = `${weight} ${size}px ${family}`;
     }
-    return size;
+    if (ink !== 1) ctx.font = `${weight} ${size * ink}px ${family}`;
+    return size * ink;
   };
+
+  const inkOf = info => (Number.isFinite(info?.inkScale) && info.inkScale > 0 ? info.inkScale : 1);
 
   // The north arrow: a circle with the needle flying up the sheet and its
   // letter beside it. SITE PLAN sheets only — info.northArrow gates it.
-  const drawNorthArrow = (ctx, cx, cy, r) => {
+  const drawNorthArrow = (ctx, cx, cy, r, ink = 1) => {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -448,7 +465,7 @@ if (!window.DraftTitleblock) {
     ctx.lineTo(cx + r * 0.22, cy - tail * 0.3);
     ctx.closePath();
     ctx.fill();
-    ctx.font = `600 ${Math.max(6, r * 0.55)}px 'Barlow Condensed', sans-serif`;
+    ctx.font = `600 ${Math.max(6 * ink, r * 0.55)}px 'Barlow Condensed', sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText('N', cx + r * 0.3, cy + r * 0.4);
@@ -461,6 +478,7 @@ if (!window.DraftTitleblock) {
   // draws its left rail and the section dividers.
   const drawRight = (ctx, box, style, info, logo) => {
     const { x, y, w, h } = box;
+    const ink = inkOf(info);
     const condensed = "'Barlow Condensed', sans-serif";
     const plain = "'Barlow', sans-serif";
     const pad = w * 0.1;
@@ -501,9 +519,9 @@ if (!window.DraftTitleblock) {
     if (info.northArrow) {
       const cx = x + w / 2, cy = y + (arrowB - y) / 2, r = Math.min(w, arrowB - y) * 0.34;
       if (info.north && window.DraftNorth) {
-        window.DraftNorth.drawPair(ctx, cx, cy, r, info.north, { cnColor: INK, tnColor: '#8c9196' });
+        window.DraftNorth.drawPair(ctx, cx, cy, r, info.north, { cnColor: INK, tnColor: '#8c9196', ink });
       } else {
-        drawNorthArrow(ctx, cx, cy, r);
+        drawNorthArrow(ctx, cx, cy, r, ink);
       }
     }
     if (style.arrowDivider !== false) divider(arrowB);
@@ -514,7 +532,7 @@ if (!window.DraftTitleblock) {
     const rot = (text, tx, sectionTop, sectionBottom, basePx, weight, family, color) => {
       if (!text) return;
       const maxPx = (sectionBottom - sectionTop) - pad * 2;
-      const size = fit(ctx, text, maxPx, basePx, family, weight);
+      const size = fit(ctx, text, maxPx, basePx, family, weight, ink);
       ctx.save();
       ctx.translate(tx, sectionBottom - pad);
       ctx.rotate(-Math.PI / 2);
@@ -583,12 +601,12 @@ if (!window.DraftTitleblock) {
         ctx.stroke();
       }
       ctx.fillStyle = FAINT;
-      ctx.font = `600 ${Math.max(6, w * 0.13)}px ${condensed}`;
+      ctx.font = `600 ${Math.max(6 * ink, w * 0.13)}px ${condensed}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillText(labelText, x + pad, top + rowH * 0.1);
       if (value) {
-        const size = fit(ctx, value, w - pad * 2, w * 0.14, plain, 400);
+        const size = fit(ctx, value, w - pad * 2, w * 0.14, plain, 400, ink);
         ctx.fillStyle = INK;
         ctx.font = `400 ${size}px ${plain}`;
         ctx.textAlign = 'left';
@@ -626,7 +644,7 @@ if (!window.DraftTitleblock) {
       markY += logoH + markH * 0.06;
     }
     if (!style.logoOnly) {
-      const companyPx = fit(ctx, style.company, w - pad * 2, markH * 0.18, condensed);
+      const companyPx = fit(ctx, style.company, w - pad * 2, markH * 0.18, condensed, 600, ink);
       ctx.fillStyle = INK;
       ctx.font = `600 ${companyPx}px ${condensed}`;
       ctx.textAlign = 'center';
@@ -635,7 +653,7 @@ if (!window.DraftTitleblock) {
       markY += companyPx * 1.35;
     }
     if (info.drafterPhone) {
-      const phonePx = fit(ctx, info.drafterPhone, w - pad * 2, w * 0.13, plain, 400);
+      const phonePx = fit(ctx, info.drafterPhone, w - pad * 2, w * 0.13, plain, 400, ink);
       ctx.fillStyle = FAINT;
       ctx.font = `400 ${phonePx}px ${plain}`;
       ctx.textAlign = 'center';
@@ -646,7 +664,7 @@ if (!window.DraftTitleblock) {
 
     // The sheet number carries the bottom cell.
     ctx.fillStyle = FAINT;
-    ctx.font = `600 ${Math.max(6, w * 0.13)}px ${condensed}`;
+    ctx.font = `600 ${Math.max(6 * ink, w * 0.13)}px ${condensed}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText('SHEET', x + pad, markB + pad * 0.5);
@@ -662,9 +680,10 @@ if (!window.DraftTitleblock) {
   // The original bottom band — kept as each company's BAND alternate.
   const drawBottom = (ctx, box, style, info, logo) => {
     const { x, y, w, h } = box;
+    const ink = inkOf(info);
     const condensed = "'Barlow Condensed', sans-serif";
     const plain = "'Barlow', sans-serif";
-    const labelPx = Math.max(6, h * 0.09);
+    const labelPx = Math.max(6 * ink, h * 0.09);
     const pad = h * 0.08;
 
     ctx.save();
@@ -698,7 +717,7 @@ if (!window.DraftTitleblock) {
       const maxW = cell.w - pad * 2;
       let ty = y + pad + labelPx * 1.5;
       rows.filter(Boolean).forEach(row => {
-        const size = fit(ctx, row, maxW, basePx, plain);
+        const size = fit(ctx, row, maxW, basePx, plain, 600, ink);
         ctx.fillStyle = INK;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
@@ -718,7 +737,7 @@ if (!window.DraftTitleblock) {
       ctx.drawImage(logo, idCell.x + pad, y + (h - logoH) / 2, drawW, logoH);
       textX = idCell.x + pad + drawW + pad;
     }
-    const companyPx = fit(ctx, style.company, idCell.x + idCell.w - pad - textX, h * 0.18, condensed);
+    const companyPx = fit(ctx, style.company, idCell.x + idCell.w - pad - textX, h * 0.18, condensed, 600, ink);
     ctx.fillStyle = INK;
     ctx.font = `600 ${companyPx}px ${condensed}`;
     ctx.textAlign = 'left';

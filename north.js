@@ -35,7 +35,7 @@ if (!window.DraftNorth) {
 
   // ONE NEEDLE: a line from the centre out to an arrowhead, turned clockwise
   // from straight up by `deg`, with its letter just past the tip.
-  const needle = (ctx, cx, cy, r, deg, color, letter, width, letterAt = 1.3) => {
+  const needle = (ctx, cx, cy, r, deg, color, letter, width, letterAt = 1.3, ink = 1) => {
     const a = deg * Math.PI / 180;
     const ux = Math.sin(a), uy = -Math.cos(a);
     const px = -uy, py = ux;
@@ -55,7 +55,7 @@ if (!window.DraftNorth) {
     ctx.lineTo(base.x - px * r * 0.2, base.y - py * r * 0.2);
     ctx.closePath();
     ctx.fill();
-    ctx.font = `600 ${Math.max(9, r * 0.5)}px 'Barlow Condensed', sans-serif`;
+    ctx.font = `600 ${Math.max(9 * ink, r * 0.5)}px 'Barlow Condensed', sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(letter, cx + ux * r * letterAt, cy + uy * r * letterAt);
@@ -70,7 +70,7 @@ if (!window.DraftNorth) {
   // part like it is being iluminated in that color but alow a 'glow ' around
   // it" / "around the white lettering which is tinted with the color".
   const drawPair = (ctx, cx, cy, r, north, { cnColor = '#1d1f20', tnColor = '#8c9196',
-    glow = null, glowWidth = 0 } = {}) => {
+    glow = null, glowWidth = 0, ink = 1 } = {}) => {
     if (glow) {
       ctx.save();
       ctx.shadowColor = glow;
@@ -86,8 +86,8 @@ if (!window.DraftNorth) {
     ctx.restore();
     // THE LETTERS AT TWO RADII, so two needles a few degrees apart do not
     // stack their labels: TN just past its own tip, CN further out.
-    if (n.tn !== 0) needle(ctx, cx, cy, r * 0.85, tnDeg(n), tnColor, 'TN', 1, 1.28);
-    needle(ctx, cx, cy, r, cnDeg(n), cnColor, n.tn !== 0 ? 'CN' : 'N', 1.5, 1.55);
+    if (n.tn !== 0) needle(ctx, cx, cy, r * 0.85, tnDeg(n), tnColor, 'TN', 1, 1.28, ink);
+    needle(ctx, cx, cy, r, cnDeg(n), cnColor, n.tn !== 0 ? 'CN' : 'N', 1.5, 1.55, ink);
     if (glow) ctx.restore();
   };
 
