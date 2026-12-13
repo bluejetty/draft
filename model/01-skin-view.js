@@ -125,6 +125,8 @@
   let elevTagSelected = null;
   let elevTagPlates = [];
   let elevTagDrag = null;
+  // A DIMENSION ROW SLID IN OR OUT ON THE VIEW (jb, 12 Dec 2026).
+  let elevDimDrag = null;
   // SHAPE AND DIMENSION ON THE VIEW, and the snap (jb, 14 Nov 2026). The
   // corners of a shape in hand; a dimension string's points, and whether
   // they are done and the next press places the string; what the hand has
