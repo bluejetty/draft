@@ -28,6 +28,43 @@ const editSection = async (page, id, text) => {
 };
 
 test.describe('SPECS page', () => {
+  // jb, 13 Dec 2026: "can we also edit right in the document?"
+  test('double-click a section on the paper and type there; it saves like SAVE TEXT', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 680 });
+    await openSpecs(page);
+    await page.locator('[data-hit="2-B"]').nth(2).dblclick();
+    const box = page.locator('.sheet [data-in-place="2-B"]');
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue(/PERIMETER FOOTING DRAINAGE TILE/);
+    await page.keyboard.type('\nSUMP PIT LID BOLTED DOWN');
+    // The side editor follows every key.
+    await expect(page.locator('[data-section-body]')).toHaveValue(/SUMP PIT LID BOLTED DOWN$/);
+    // Click away saves, the page reflows with the new line.
+    await page.locator('h1').click();
+    await expect(box).toHaveCount(0);
+    await expect(page.locator('#status')).toContainText('saved with the drawing');
+    await expect(page.locator('.sheet').first()).toContainText('SUMP PIT LID BOLTED DOWN');
+    await expect(page.locator('[data-toc-row="2-B"] .dot.edited')).toHaveCount(1);
+    // Saved with the drawing: still there after a reload.
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-specs-ready', '1');
+    await expect(page.locator('.sheet').first()).toContainText('SUMP PIT LID BOLTED DOWN');
+
+    // Esc puts it back as it was.
+    await page.locator('[data-hit="2-B"]').nth(2).dblclick();
+    await page.keyboard.type(' NOT KEPT');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.sheet [data-in-place]')).toHaveCount(0);
+    await expect(page.locator('.sheet').first()).not.toContainText('NOT KEPT');
+    await expect(page.locator('[data-section-body]')).not.toHaveValue(/NOT KEPT/);
+
+    // Ctrl+Enter saves without leaving the paper.
+    await page.locator('[data-hit="2-B"]').nth(2).dblclick();
+    await page.keyboard.type(' 600MM SQ');
+    await page.keyboard.press('Control+Enter');
+    await expect(page.locator('.sheet').first()).toContainText('BOLTED DOWN 600MM SQ');
+  });
+
   // jb, 13 Dec 2026: "i can't edit the specs". Under 1500px wide the editor
   // had dropped below all four sheets, so a pick on a laptop (or a zoomed-in
   // browser) lit the section and showed nothing to type in.
@@ -36,9 +73,9 @@ test.describe('SPECS page', () => {
       await page.setViewportSize(size);
       await openSpecs(page);
       await page.mouse.wheel(0, 450);
-      await page.locator('[data-hit="2-B"]').first().dblclick();
+      await page.locator('[data-hit="2-B"]').first().click();
       const body = page.locator('[data-section-body]');
-      await expect(body).toBeFocused();
+      await expect(body).toBeVisible();
       await expect(page.locator('[data-save-body]')).toBeInViewport({ ratio: 1 });
       // The editor sits clear of the paper: nothing of a sheet lies over it.
       const [ed, sheet] = await Promise.all([
@@ -46,6 +83,7 @@ test.describe('SPECS page', () => {
         page.locator('.sheet').first().boundingBox(),
       ]);
       expect(ed.x + ed.width <= sheet.x || ed.x >= sheet.x + sheet.width).toBe(true);
+      await body.click();
       await page.keyboard.press('Control+End');
       await page.keyboard.type('\nSUMP PIT LID BOLTED');
       await page.locator('[data-save-body]').click();

@@ -124,6 +124,13 @@
     .flag { margin-top:10px; padding:8px 10px; font-size:11px; line-height:1.45; border-left:3px solid var(--ink-warn); background:color-mix(in srgb, var(--ink-warn) 8%, transparent); color:var(--ink-secondary); }
     .flag.master { border-left-color:var(--accent-mark); background:color-mix(in srgb, var(--accent-mark) 8%, transparent); }
     .empty { color:var(--ink-quiet); font-size:12px; line-height:1.5; }
+    .hint { margin-top:8px; color:var(--ink-quiet); font-size:11px; line-height:1.4; }
+    /* Typing on the paper: the sheet's own type, on white, ringed in the
+       pick colour so it reads as the section being worked on. */
+    .in-place { position:absolute; z-index:5; box-sizing:border-box; margin:0; padding:2px 3px; resize:none; overflow:auto;
+      border:1.5px solid rgb(89,128,166); border-radius:2px; background:#fff; color:#1d1f20; outline:none;
+      box-shadow:0 2px 10px rgba(29,31,32,.18);
+      font-family:'Barlow Condensed',system-ui,sans-serif; font-size:9.5px; line-height:1.32; letter-spacing:.01em; white-space:pre-wrap; }
 
     /* ── The paper ─────────────────────────────────────────────────────── */
     /* 11 x 8.5 landscape at 96 dpi, the size the office spec pages are. */
@@ -211,6 +218,7 @@
       .sheet { width:11in; height:8.5in; border:0; box-shadow:none; transform:none !important; break-after:page; }
       .sheet:last-child { break-after:auto; }
       .spec-item[data-selected="true"] { background:none; }
+      .in-place { display:none !important; }
     }
   </style>
 </head>
@@ -550,14 +558,14 @@
       };
 
       sheetsEl.addEventListener('click', event => {
+        if (event.target.closest('.in-place')) return;
         const hit = event.target.closest('[data-hit]');
         if (!hit) return;
         select(hit.dataset.hit);
-        // A double-click on the paper goes straight to typing. Read off the
-        // click's own count, not a dblclick listener: the first click repaints
-        // the sheets, so the second lands on a new element and the browser
-        // never pairs them into a dblclick.
-        if (event.detail >= 2) editorEl.querySelector('[data-section-body]')?.focus({ preventScroll: true });
+        // A double-click on the paper types right there on the sheet. Read off
+        // the click's own count rather than a dblclick listener, so a repaint
+        // between the two clicks cannot lose it.
+        if (event.detail === 2) openInPlace(hit.dataset.hit);
       });
 
       // ── Contents ─────────────────────────────────────────────────────────
@@ -617,6 +625,9 @@
         body.value = section.body || '';
         body.disabled = readOnly;
         editorEl.appendChild(body);
+        const buttonsSlot = el('btn-slot');
+        editorEl.appendChild(buttonsSlot);
+        if (!readOnly) editorEl.appendChild(el('hint', 'Or double-click the section on the page and type there.'));
 
         if (section.verify) {
           editorEl.appendChild(el('flag',
@@ -636,20 +647,7 @@
           buttons.appendChild(node);
           return node;
         };
-        button('Save text', 'saveBody', () => {
-          if (section.added) {
-            setOverride(section.id, { added: true, div: section.div, title: title.value, kind: section.kind, body: body.value });
-          } else if (body.value === master.sections().find(entry => entry.id === section.id).body) {
-            // Typed back to the master word for word: carry nothing.
-            const over = overrideFor(section.id);
-            if (over?.off) setOverride(section.id, { body: undefined, off: true });
-            else dropOverride(section.id);
-          } else {
-            setOverride(section.id, { body: body.value });
-          }
-          save('Section saved with the drawing.');
-          refresh();
-        });
+        button('Save text', 'saveBody', () => saveBody(section, body.value, title.value));
         if (!section.added) {
           button(section.off ? 'Use this section' : 'Not on this job', 'toggleOff', () => {
             setOverride(section.id, { off: !section.off });
@@ -669,10 +667,106 @@
             refresh();
           });
         }
-        editorEl.appendChild(buttons);
+        buttonsSlot.replaceWith(buttons);
       };
 
-      const select = id => { selectedId = id; refresh(); };
+      // ONE WAY TO SAVE A SECTION'S TEXT, for SAVE TEXT on the side and for
+      // typing on the paper: this job's difference from the master, nothing
+      // more. Typed back to the master word for word, it carries nothing.
+      const saveBody = (section, text, titleText) => {
+        if (section.added) {
+          setOverride(section.id, { added: true, div: section.div, title: titleText ?? section.title, kind: section.kind, body: text });
+        } else if (text === master.sections().find(entry => entry.id === section.id).body) {
+          const over = overrideFor(section.id);
+          if (over?.off) setOverride(section.id, { body: undefined, off: true });
+          else dropOverride(section.id);
+        } else {
+          setOverride(section.id, { body: text });
+        }
+        save('Section saved with the drawing.');
+        refresh();
+      };
+
+      // ── TYPING ON THE PAPER ──────────────────────────────────────────────
+      // jb, 13 Dec 2026: "can we also edit right in the document?" A
+      // double-click on a section opens its text in place, on the sheet, in
+      // the sheet's own type: a box laid over the section's lines that grows
+      // as it is typed into. The side editor's TEXT follows every key. Click
+      // away (or Ctrl+Enter) saves exactly as SAVE TEXT does; Esc puts it back.
+      //
+      // ONE BOX, NOT EDITABLE LINES. The sheets are a flow: every line is its
+      // own measured item, and a section can break across columns and pages.
+      // Making the lines themselves editable would reflow the page under the
+      // cursor on every Enter. The box holds still while you type and the
+      // page reflows once, on save.
+      let inPlace = null;
+      const closeInPlace = keep => {
+        if (!inPlace) return;
+        const { box, section, original } = inPlace;
+        inPlace = null;
+        box.remove();
+        if (keep && box.value !== original) saveBody(section, box.value);
+        else {
+          const side = editorEl.querySelector('[data-section-body]');
+          if (side) side.value = original;
+        }
+      };
+      const openInPlace = id => {
+        if (readOnly) return;
+        const section = resolved().find(entry => entry.id === id);
+        if (!section || section.off) return;
+        const parts = [...sheetsEl.querySelectorAll(`[data-hit="${CSS.escape(id)}"]`)];
+        if (!parts.length) return;
+        // The heading is the first part; the text starts under it. A section
+        // with no text yet opens a box right under its heading.
+        const head = parts[0];
+        const body = parts.slice(1);
+        const first = body[0] || head;
+        const col = first.closest('.sheet-col');
+        const sheet = first.closest('.sheet');
+        const inCol = (body.length ? body : [head]).filter(node => node.closest('.sheet-col') === col);
+        const last = inCol[inCol.length - 1];
+        const top = body.length ? first.offsetTop : head.offsetTop + head.offsetHeight;
+        const spanned = body.length ? last.offsetTop + last.offsetHeight - top : 0;
+        const box = document.createElement('textarea');
+        box.className = 'in-place';
+        box.dataset.inPlace = id;
+        box.spellcheck = false;
+        box.value = section.body || '';
+        box.style.left = `${col.offsetLeft - 4}px`;
+        box.style.top = `${top - 3}px`;
+        box.style.width = `${col.offsetWidth + 8}px`;
+        box.style.maxHeight = `${816 - top - 30}px`;
+        sheet.appendChild(box);
+        const grow = () => {
+          box.style.height = 'auto';
+          box.style.height = `${Math.max(spanned + 6, box.scrollHeight + 2)}px`;
+        };
+        grow();
+        inPlace = { box, section, original: box.value };
+        box.addEventListener('input', () => {
+          grow();
+          const side = editorEl.querySelector('[data-section-body]');
+          if (side) side.value = box.value;
+        });
+        box.addEventListener('keydown', event => {
+          event.stopPropagation();
+          if (event.key === 'Escape') { event.preventDefault(); closeInPlace(false); }
+          else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); closeInPlace(true); }
+        });
+        box.addEventListener('blur', () => { if (inPlace?.box === box) closeInPlace(true); });
+        box.focus({ preventScroll: true });
+        box.setSelectionRange(box.value.length, box.value.length);
+      };
+
+      // Picking the section already picked repaints nothing: the second click
+      // of a double-click must land on the same sheet it started on.
+      const select = id => {
+        if (id === selectedId && sheetsEl.querySelector(`[data-hit="${CSS.escape(id)}"]`)) return;
+        closeInPlace(true);
+        selectedId = id;
+        refresh();
+      };
       const refresh = () => { renderToc(); renderEditor(); repaint(); trio.sync(); };
 
       // ── THE TWO ARROWS, DOWN THE CONTENTS ────────────────────────────────
