@@ -48,6 +48,12 @@
   </script>
   <script src="./shared-file-store.js"></script>
   <script src="./drawing-format.js"></script>
+  <!-- THE FILE ROW (jb, 13 Dec 2026): SAVE AS costs what it costs on MODEL,
+       so the wallet comes too; the backup-email offer follows a SAVE AS here
+       as it does there. -->
+  <script src="./bone-wallet.js"></script>
+  <script src="./backup-email.js"></script>
+  <script src="./file-row.js"></script>
   <script src="./spec-master.js"></script>
   <script src="./spec-pages.js"></script>
   <script src="./electric-symbols.js"></script>
@@ -219,6 +225,8 @@
       .sheet:last-child { break-after:auto; }
       .spec-item[data-selected="true"] { background:none; }
       .in-place { display:none !important; }
+      /* The shell's fixed bars and the file row's cards are screen furniture. */
+      #strip, #house-strip, .frow-scrim { display:none !important; }
     }
   </style>
 </head>
@@ -830,6 +838,37 @@
       document.querySelector('[data-zoom-in]').addEventListener('click', () => setZoom(zoom + 0.1));
       document.querySelector('[data-zoom-out]').addEventListener('click', () => setZoom(zoom - 0.1));
       document.querySelector('[data-print]').addEventListener('click', () => window.print());
+
+      // ── THE TOP BAR'S FILE ROW (jb, 13 Dec 2026: "can you make the SAVE AS
+      // (and other buttons up there) work on the SPECIFICATIONS page too") ──
+      // The spec edits live in the drawing (`specs`), so the drawing's own
+      // file carries them: SAVE AS downloads it, OPEN brings one back and
+      // this page re-reads its specs. FLUSH FIRST: text typed on the paper
+      // or in the side box and not yet saved is saved before any of these
+      // reads the store, so a SAVE AS never leaves the last edit behind.
+      const flush = async () => {
+        if (inPlace) closeInPlace(true);
+        const section = resolved().find(entry => entry.id === selectedId);
+        const side = editorEl.querySelector('[data-section-body]');
+        const sideTitle = editorEl.querySelector('[data-section-title]');
+        if (section && side && !readOnly
+          && (side.value !== (section.body || '') || (section.added && sideTitle && sideTitle.value !== section.title))) {
+          saveBody(section, side.value, sideTitle ? sideTitle.value : undefined);
+        }
+        await saveQueue;
+      };
+      if (!readOnly) {
+        window.DraftFileRow.wire({
+          page: 'specs',
+          what: 'The drawing with this job\u2019s specifications, as MODEL\u2019s SAVE AS writes it.',
+          settle: flush,
+          status: showStatus,
+          // PRINTSCREEN HERE PRINTS THE SPEC SHEETS, the same as PRINT over
+          // the paper: on this page the pages to hand someone ARE the sheets.
+          printscreen: () => { flush().finally(() => window.print()); },
+          printscreenTitle: 'PRINTSCREEN — print the specification sheets (same as PRINT over the paper)',
+        });
+      }
 
       // MEASURE AFTER THE TYPE ARRIVES, or the page breaks in the wrong places.
       //
