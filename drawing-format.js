@@ -2445,7 +2445,13 @@ if (!window.DraftDrawingFormat) {
         const a = pt(m.a), b = pt(m.b), la = pt(m.la), lb = pt(m.lb);
         if (!a || !b || !la || !lb || Math.hypot(lb.u - la.u, lb.e - la.e) < 0.01) return null;
         seen.add(id);
-        return { id, cut, kind: 'dim', a, b, la, lb };
+        // THE FIGURE MOVED BY HAND (jb, 12 Dec 2026): feet along / square
+        // to the line from its middle; kept only when set.
+        const ta = m.textAt;
+        const along = Number(ta?.along), off = Number(ta?.off);
+        const textAt = Number.isFinite(along) && Number.isFinite(off) && (along || off)
+          ? { textAt: { along, off } } : {};
+        return { id, cut, kind: 'dim', a, b, la, lb, ...textAt };
       }
       return null;
     }).filter(Boolean);

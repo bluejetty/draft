@@ -3368,6 +3368,33 @@
     box.append(hint);
     return box;
   };
+  // A DIMENSION HELD ON AN ELEVATION OR SECTION (jb, 12 Dec 2026): its
+  // number drags on the view; TEXT BACK puts it in the middle of its line.
+  const elevDimPropsNode = mark => {
+    const box = document.createElement('div');
+    box.dataset.propRow = 'elev-dim';
+    const row = document.createElement('div');
+    row.className = 'sel-row';
+    const back = document.createElement('button');
+    back.type = 'button'; back.className = 'sel-chip'; back.dataset.elevDimBack = ''; back.textContent = 'TEXT BACK';
+    back.title = 'Put the number back in the middle of its line';
+    back.disabled = !mark.textAt;
+    back.addEventListener('click', () => {
+      if (!mark.textAt) return;
+      undoStack.push({ kind: 'props', edits: [{ item: mark, before: { ...mark, textAt: { ...mark.textAt } } }] });
+      delete mark.textAt;
+      markDirty();
+      showElevMarkProps();
+      paint();
+    });
+    row.append(back);
+    box.append(row);
+    const hint = document.createElement('div');
+    hint.className = 'sel-help';
+    hint.textContent = 'DRAG THE NUMBER TO MOVE IT; DRAG THE LINE TO SLIDE THE ROW. DELETE REMOVES IT. LAYOUT AND PRINTS FOLLOW.';
+    box.append(hint);
+    return box;
+  };
   const elevLinePropsNode = mark => linePropsNode([mark], {
     refresh: () => showElevMarkProps(),
     lengthOf: m => Math.hypot(m.b.u - m.a.u, m.b.e - m.a.e),

@@ -253,6 +253,58 @@
   };
   window.addEventListener('pointerup', elevDimDragEnd);
   window.addEventListener('pointercancel', elevDimDragEnd);
+  // ── CARRYING A DIMENSION'S FIGURE ON THE VIEW (jb, 12 Dec 2026) ───────
+  //
+  // "i meant able to move the NUMBER for the dimension (the 1 1/2" sill
+  // dimension gets covered by the other dimension i want to move it over".
+  // A press on a figure holds that one dimension and drags its number alone;
+  // its line and what it measures stay. `textAt` is feet along the line (la
+  // to lb) and square to it from the line's middle, so LAYOUT and prints put
+  // it in the same spot. 3 px before it moves; one 'props' undo step.
+  const elevDimFigureAt = (cx, cy) => {
+    for (let i = elevDimPlates.length - 1; i >= 0; i -= 1) {
+      const p = elevDimPlates[i];
+      if (cx >= p.x - 2 && cx <= p.x + p.w + 2 && cy >= p.y - 2 && cy <= p.y + p.h + 2) return p;
+    }
+    return null;
+  };
+  const elevDimTextDragStart = (m, e) => {
+    const rect = canvas.getBoundingClientRect();
+    const grab = elevAt(e.clientX - rect.left, e.clientY - rect.top);
+    if (!grab) return;
+    elevDimTextDrag = { m, grab, sx: e.clientX, sy: e.clientY, moved: false,
+      along: Number(m.textAt?.along) || 0, off: Number(m.textAt?.off) || 0,
+      before: { ...m, ...(m.textAt ? { textAt: { ...m.textAt } } : {}) } };
+  };
+  window.addEventListener('pointermove', e => {
+    const d = elevDimTextDrag;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) return;
+    const rect = canvas.getBoundingClientRect();
+    const raw = elevAt(e.clientX - rect.left, e.clientY - rect.top);
+    if (!raw) return;
+    d.moved = true;
+    const m = d.m;
+    const fl = Math.hypot(m.lb.u - m.la.u, m.lb.e - m.la.e) || 1;
+    const du = (m.lb.u - m.la.u) / fl, de = (m.lb.e - m.la.e) / fl;
+    const vu = raw.u - d.grab.u, ve = raw.e - d.grab.e;
+    const clean = v => Math.round(v * 1e4) / 1e4;
+    m.textAt = { along: clean(d.along + vu * du + ve * de), off: clean(d.off - vu * de + ve * du) };
+    paint();
+  });
+  const elevDimTextDragEnd = () => {
+    const d = elevDimTextDrag;
+    elevDimTextDrag = null;
+    if (!d || !d.moved) return;
+    if (!(Math.abs(d.m.textAt?.along || 0) > 1e-6 || Math.abs(d.m.textAt?.off || 0) > 1e-6)) delete d.m.textAt;
+    undoStack.push({ kind: 'props', edits: [{ item: d.m, before: d.before }] });
+    markDirty();
+    sayOnStrip('Dimension number moved \u2014 TEXT BACK in OBJ / PROP puts it on its line again; UNDO puts it back.');
+    showElevMarkProps();
+    paint();
+  };
+  window.addEventListener('pointerup', elevDimTextDragEnd);
+  window.addEventListener('pointercancel', elevDimTextDragEnd);
   // The mark under a point on screen, nearest first, within 8 px.
   const elevMarkAt = (cx, cy) => {
     const cut = activeCut();
@@ -656,6 +708,18 @@
         }
       }
       if (elevTagSelected) { elevTagSelected = null; showElevMarkProps(); paint(); }
+      // A DIMENSION'S NUMBER NEXT: pressed, it holds that dimension and a
+      // drag carries the number alone (jb, 12 Dec 2026).
+      const figure = elevDimFigureAt(cx, cy);
+      const figMark = figure && (drawing.elevationMarks || []).find(x => String(x.id) === figure.id);
+      if (figMark && figMark.kind === 'dim') {
+        elevSelected = figMark.id;
+        elevDimTextDragStart(figMark, e);
+        sayOnStrip('Dimension number held \u2014 drag it to move the number; drag the line to slide the row; Delete removes it.');
+        showElevMarkProps();
+        paint();
+        return true;
+      }
       const hit = elevMarkAt(cx, cy);
       if (!hit) {
         if (elevSelected) { elevSelected = null; showElevMarkProps(); paint(); }
@@ -697,6 +761,13 @@
     const m = elevSelected && (drawing?.elevationMarks || []).find(x => x.id === elevSelected);
     if (m && m.kind === 'shape' && typeof elevShapePropsNode === 'function' && window.ModelProps) {
       window.ModelProps.set('SHAPE', elevShapePropsNode(m));
+      selectionPanelUp = true;
+      if (typeof renderObjProp === 'function') renderObjProp();
+      return;
+    }
+    // A HELD DIMENSION: TEXT BACK puts a moved number on its line again.
+    if (m && m.kind === 'dim' && typeof elevDimPropsNode === 'function' && window.ModelProps) {
+      window.ModelProps.set('DIMENSION', elevDimPropsNode(m));
       selectionPanelUp = true;
       if (typeof renderObjProp === 'function') renderObjProp();
       return;
