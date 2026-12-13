@@ -82,9 +82,12 @@
   };
   // What this plan shows: each pony wall standing on it (its own level),
   // and each one from another level passing up through its floor.
+  // WALLS PLAN ONLY (jb, 13 Dec 2026: "can you remove the stair' wall/rail
+  // from the floor layout"): the FLOOR LAYOUT shows joists, beams and the
+  // stair opening, not the handrail wall beside the flight.
   const shownHere = () => {
     const f = onActiveLevel();
-    if (!drawing || !(f.viewId === 'plan' || f.viewId === 'floor')) return [];
+    if (!drawing || f.viewId !== 'plan') return [];
     const levelId = Number(f.levelId);
     const own = new Set(walls().filter(isPony));
     const { list, stack } = profiles();
