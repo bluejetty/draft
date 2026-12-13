@@ -1575,6 +1575,9 @@
     placed.push(...result.placed);
   };
   const placeAutoDims = (levelId, view, opts = {}) => {
+    // THE SHEET THESE ROWS ARE SPACED FOR, so a later LAYOUT scale change
+    // lays them again (model/03 settleDimScalesOnOpen).
+    if (drawing && typeof noteDimSheet === 'function') noteDimSheet(levelId);
     if (!drawing) return -1;
     const G = window.DraftGeometry2D;
     const paper = autoDimPaperFactor(levelId);
