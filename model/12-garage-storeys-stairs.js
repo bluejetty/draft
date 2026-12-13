@@ -1727,15 +1727,15 @@
     // SIZE with it: a fresh piece takes them from the piece it replaces --
     // the same ends first, else (a wall moved and the string with it) the
     // nearest piece of the same layer, direction and length within 3 ft.
-    const withText = removed.filter(d => d.textAt || d.textSize);
+    const withText = removed.filter(d => d.textAt || d.textSize || d.text);
     const claimed = new Set();
-    const keepText = dimension => {
+    const keepText = (dimension, wordsOnly = false) => {
       if (!withText.length) return;
       const len = d => Math.hypot(d.end.x - d.start.x, d.end.z - d.start.z);
       const dir = d => { const l = len(d) || 1; return { x: (d.end.x - d.start.x) / l, z: (d.end.z - d.start.z) / l }; };
       const mid = d => ({ x: (d.start.x + d.end.x) / 2, z: (d.start.z + d.end.z) / 2 });
       const near = (p, q, tol) => Math.abs(p.x - q.x) < tol && Math.abs(p.z - q.z) < tol;
-      const free = withText.filter(d => !claimed.has(d) && d.layer === dimension.layer);
+      const free = withText.filter(d => !claimed.has(d) && d.layer === dimension.layer && (!wordsOnly || d.text));
       let from = free.find(d => near(d.start, dimension.start, 0.01) && near(d.end, dimension.end, 0.01));
       if (!from) {
         const u = dir(dimension), m = mid(dimension);
@@ -1746,6 +1746,8 @@
       }
       if (!from) return;
       claimed.add(from);
+      if (from.text) dimension.text = from.text;
+      if (wordsOnly) return;
       if (from.textAt) dimension.textAt = { ...from.textAt };
       if (from.textSize) dimension.textSize = from.textSize;
     };
@@ -1774,11 +1776,13 @@
         layer: segment.layer,
         auto: true,
       };
-      // REGENERATE lays every piece fresh: no moved rows, no hand-put text.
+      // REGENERATE lays every piece fresh: no moved rows, no hand-put text
+      // spots or sizes. WORDS typed on a piece (jb, 13 Dec 2026: HEEL) are
+      // what it says, not where, so they ride on to the same piece.
       if (!opts.fresh) {
         keepMove(dimension);
         keepText(dimension);
-      }
+      } else keepText(dimension, true);
       drawing.dimensions.push(dimension);
       made.push(dimension);
     });

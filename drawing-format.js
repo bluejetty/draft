@@ -361,6 +361,8 @@ if (!window.DraftDrawingFormat) {
         ? { along: Number(ta.along), off: Number(ta.off) } : null;
       const ts = Number(dimension?.textSize);
       const textSize = Number.isFinite(ts) && ts >= 0.25 && ts <= 4 && ts !== 1 ? ts : null;
+      // ITS WORDS (jb, 13 Dec 2026): `<>` the measured figure. Kept when set.
+      const words = typeof dimension?.text === 'string' ? dimension.text.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
       return {
         id, start, end, levelId: dimensionLevelId, view,
         ...(layer ? { layer } : {}),
@@ -372,6 +374,7 @@ if (!window.DraftDrawingFormat) {
         ...(endRef ? { endRef } : {}),
         ...(textAt ? { textAt } : {}),
         ...(textSize ? { textSize } : {}),
+        ...(words ? { text: words } : {}),
       };
     }), env.drops).filter(Boolean);
   };
@@ -2463,7 +2466,8 @@ if (!window.DraftDrawingFormat) {
         const along = Number(ta?.along), off = Number(ta?.off);
         const textAt = Number.isFinite(along) && Number.isFinite(off) && (along || off)
           ? { textAt: { along, off } } : {};
-        return { id, cut, kind: 'dim', a, b, la, lb, ...textAt };
+        const words = typeof m.text === 'string' ? m.text.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+        return { id, cut, kind: 'dim', a, b, la, lb, ...textAt, ...(words ? { text: words } : {}) };
       }
       return null;
     }).filter(Boolean);

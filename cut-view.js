@@ -3756,8 +3756,10 @@ if (!window.DraftCutView) {
     arrow(db, ang);
     const feet = Math.hypot(m.lb.u - m.la.u, m.lb.e - m.la.e);
     const F = typeof window !== 'undefined' ? window.DraftFormatters : null;
-    const label = env && env.units === 'metric' && F && F.formatMetres
+    const figure = env && env.units === 'metric' && F && F.formatMetres
       ? F.formatMetres(feet) : (env && env.ftIn ? env.ftIn(feet) : feet.toFixed(2));
+    // WORDS ON IT (jb, 13 Dec 2026): `text`, `<>` the measured figure.
+    const label = typeof m.text === 'string' && m.text.trim() ? m.text.split('<>').join(figure) : figure;
     const midX = (da.x + db.x) / 2, midY = (da.y + db.y) / 2;
     let tx = midX, ty = midY;
     const at = m.textAt;
@@ -3788,7 +3790,7 @@ if (!window.DraftCutView) {
     if (opts && Array.isArray(opts.dimPlates) && m.id) {
       const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
       const w = (tw + 4) * c + (th + 2) * s, h = (tw + 4) * s + (th + 2) * c;
-      opts.dimPlates.push({ id: String(m.id), x: tx - w / 2, y: ty - h / 2, w, h });
+      opts.dimPlates.push({ id: String(m.id), figure, x: tx - w / 2, y: ty - h / 2, w, h });
     }
     ctx.fillStyle = C.ground;
     ctx.fillRect(-tw / 2 - 2, -th / 2 - 1, tw + 4, th + 2);
