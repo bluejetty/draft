@@ -5479,9 +5479,28 @@ if (!window.DraftRender2D) {
       .map(([x, y]) => ({ x: text.x + x * cos - y * sin, y: text.y + x * sin + y * cos }));
     const xs = quad.map(p => p.x), ys = quad.map(p => p.y);
     const left = Math.min(...xs), top = Math.min(...ys);
+    // WHERE THE POINTER JOINS THE BLOCK (jb, 13 Dec 2026: "the justification
+    // for the text placement also located the pointer end near the text. can
+    // we have a seperate justification for where the pointer is attached").
+    // A note with no `tie` keeps the leader on its text point, as before; a
+    // tie names a point of the block (or AUTO, the middle of the side that
+    // faces the tip), and the block itself stays where its NODE put it.
+    let leaderFrom = { x: text.x, y: text.y };
+    if (!dxf && NOTE_NODES.includes(note.tie)) {
+      let tie = note.tie;
+      if (tie === 'auto') {
+        // The tip in the block's own (unturned) frame.
+        const vx = anchor.x - text.x, vy = anchor.y - text.y;
+        const ax = vx * cos + vy * sin, ay = -vx * sin + vy * cos;
+        tie = ax < x0 ? 'l' : ax > x0 + width ? 'r' : ay < y0 ? 't' : 'b';
+      }
+      const lx = /l$/.test(tie) ? x0 : /r$/.test(tie) ? x0 + width : x0 + width / 2;
+      const ly = /^t/.test(tie) ? y0 : /^b/.test(tie) ? y0 + height : y0 + height / 2;
+      leaderFrom = { x: text.x + lx * cos - ly * sin, y: text.y + lx * sin + ly * cos };
+    }
     return { ...(world ? { world: true } : {}), dxf, left, top, right: Math.max(...xs), bottom: Math.max(...ys),
       width: Math.max(...xs) - left, height: Math.max(...ys) - top,
-      boxW: width, boxH: height, lines, fontPx, lineH, padX, padY, align, x0, y0, angle, quad };
+      boxW: width, boxH: height, lines, fontPx, lineH, padX, padY, align, x0, y0, angle, quad, leaderFrom };
   }
   // THE LEADER'S INK: a note may carry a LINE's weight and style (line-
   // styles.js); one without draws the hairline it always did.
@@ -5506,17 +5525,19 @@ if (!window.DraftRender2D) {
     const ink = noteLeaderInk(note, env);
     ctx.lineWidth = ink.lineWidth;
     const head = box.world ? Math.max(6, box.fontPx * 0.75) : 9 * k;
-    // THE LEADER, from the text point (the node) to the anchor.
+    // THE LEADER, from the text point (the node) -- or the point of the
+    // block its POINTER JOINS names -- to the anchor.
+    const from = box.leaderFrom;
     if (note.end !== 'none') {
       ctx.setLineDash(preview ? [5, 4] : ink.dash);
       ctx.beginPath();
-      ctx.moveTo(text.x, text.y);
+      ctx.moveTo(from.x, from.y);
       ctx.lineTo(anchor.x, anchor.y);
       ctx.stroke();
       ctx.setLineDash([]);
     }
     if (note.end === 'arrow') {
-      const angle = Math.atan2(anchor.y - text.y, anchor.x - text.x);
+      const angle = Math.atan2(anchor.y - from.y, anchor.x - from.x);
       ctx.beginPath();
       ctx.moveTo(anchor.x, anchor.y);
       ctx.lineTo(anchor.x - head * Math.cos(angle - 0.3), anchor.y - head * Math.sin(angle - 0.3));
