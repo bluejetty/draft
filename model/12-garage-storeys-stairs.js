@@ -1366,17 +1366,83 @@
     if (list.length) next[key] = list; else delete next[key];
     if (Object.keys(next).length) drawing.autoDimPointsOff = next; else delete drawing.autoDimPointsOff;
   };
+  // A POINT OFF A STRING THAT IS NOT ON A SIDE (jb, 13 Dec 2026: "i thought
+  // i can do it in the dims on normal plan but it doesn't work"). The
+  // perimeter stack drops its points by SIDE in auto-dims.js; the strings
+  // laid inside the house -- the COLUMNS strings along and across a beam,
+  // and the stair opening's -- never read that list, so a DELETE on their
+  // points laid them again unchanged. Those are kept by their LINE instead:
+  // `{ layer, axis, line, at }`, the axis the string runs along, where its
+  // line first stood across that axis (before any move of the row), and the
+  // point's place along it. Here the two pieces meeting at `at` on that line
+  // are laid as one.
+  const joinOffLinePoints = (segs, offs) => {
+    const lineOffs = (offs || []).filter(p => p && (p.axis === 'x' || p.axis === 'z')
+      && Number.isFinite(Number(p.line)) && Number.isFinite(Number(p.at)));
+    if (!lineOffs.length) return segs;
+    let out = segs.slice();
+    lineOffs.forEach(off => {
+      const run = off.axis, across = run === 'x' ? 'z' : 'x';
+      const on = s => s && s.start && s.end && s.layer === off.layer
+        && Math.abs(s.start[across] - Number(off.line)) < 0.01 && Math.abs(s.end[across] - Number(off.line)) < 0.01;
+      const lo = s => Math.min(s.start[run], s.end[run]), hi = s => Math.max(s.start[run], s.end[run]);
+      const at = Number(off.at);
+      const left = out.find(s => on(s) && Math.abs(hi(s) - at) < 0.01 && lo(s) < at - 0.01);
+      const right = out.find(s => on(s) && s !== left && Math.abs(lo(s) - at) < 0.01 && hi(s) > at + 0.01);
+      if (!left || !right) return;
+      const end = (s, v) => (Math.abs(s.start[run] - v) < 0.01 ? s.start : s.end);
+      const joined = { ...left, start: { ...end(left, lo(left)) }, end: { ...end(right, hi(right)) } };
+      out = out.filter(s => s !== left && s !== right);
+      out.push(joined);
+    });
+    return out;
+  };
   // A POINT OF AN AUTO ROW TAKEN OFF: the level laid again without it, its
   // two pieces now one. ONE UNDO puts it back.
   const deleteAutoDimPoint = (dim, point) => {
     const side = autoDimSide(dim);
     const at = dim[point];
-    if (!side || !at) return false;
-    const along = side === 'N' || side === 'S' ? at.x : at.z;
+    if (!at) return false;
     const levelId = Number(dim.levelId), view = dim.view || 'plan';
     const before = autoPointsOff(levelId, view);
-    setAutoPointsOff(levelId, view, [...before, { side, layer: dim.layer, at: along }]);
-    const result = placeAutoDims(levelId, view);
+    // THE STRING'S LINE, where it was first laid: a moved row keeps `moved`.
+    const runsX = Math.abs(dim.start.z - dim.end.z) < 1e-6;
+    const runsZ = Math.abs(dim.start.x - dim.end.x) < 1e-6;
+    if (!runsX && !runsZ) return false;
+    const axis = runsX ? 'x' : 'z', across = runsX ? 'z' : 'x';
+    const line = dim.moved && dim.moved.axis === across && Number.isFinite(dim.moved.from)
+      ? dim.moved.from : dim.start[across];
+    const byLine = { layer: dim.layer, axis, line: Math.round(line * 1e6) / 1e6, at: at[axis] };
+    // STILL A MEETING POINT THERE after a fresh lay: two pieces of this
+    // layer on this drawn line, both ending at it.
+    const drawnAt = dim.start[across];
+    const stillThere = () => (drawing.dimensions || []).filter(d => d.auto === true && d.layer === dim.layer
+      && Number(d.levelId) === levelId && (d.view || 'plan') === view
+      && Math.abs(d.start[across] - drawnAt) < 0.01 && Math.abs(d.end[across] - drawnAt) < 0.01
+      && [d.start, d.end].some(q => Math.abs(q[axis] - at[axis]) < 0.01)).length >= 2;
+    // A PERIMETER STRING BY ITS SIDE, as always; when that leaves the point
+    // standing (a string laid inside the house), by its line instead.
+    let result = -1;
+    if (side) {
+      setAutoPointsOff(levelId, view, [...before, { side, layer: dim.layer, at: at[axis] }]);
+      result = placeAutoDims(levelId, view);
+      if (result !== -1 && stillThere()) {
+        drawing.dimensions = (drawing.dimensions || []).filter(d => !result.placed.includes(d));
+        result.removed.forEach(d => { if (!drawing.dimensions.includes(d)) drawing.dimensions.push(d); });
+        result = -1;
+      } else if (result !== -1) {
+        const placed = result.placed, removed = result.removed;
+        undoStack.push({ kind: 'node', undo: () => {
+          setAutoPointsOff(levelId, view, before);
+          drawing.dimensions = (drawing.dimensions || []).filter(d => !placed.includes(d));
+          removed.forEach(d => { if (!drawing.dimensions.includes(d)) drawing.dimensions.push(d); });
+        } });
+        markDirty();
+        return true;
+      }
+    }
+    setAutoPointsOff(levelId, view, [...before, byLine]);
+    result = placeAutoDims(levelId, view);
     const placed = result === -1 ? [] : result.placed;
     const removed = result === -1 ? [] : result.removed;
     undoStack.push({ kind: 'node', undo: () => {
@@ -1617,7 +1683,8 @@
     // it no longer does is throw away a column stack on a level whose
     // perimeter could not be strung.
     if (!segments && !columnSegments.length) return -1;
-    const allSegments = [...(segments || []), ...columnSegments];
+    const allSegments = joinOffLinePoints([...(segments || []), ...columnSegments],
+      autoPointsOff(levelId, view));
     if (!Array.isArray(drawing.dimensions)) drawing.dimensions = [];
     // RE-RUNNING REPLACES THIS LEVEL AND VIEW'S OWN AUTO STRINGS and nothing
     // else. `auto: true` is what separates a generated string from one a

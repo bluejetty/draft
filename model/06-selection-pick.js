@@ -1455,7 +1455,9 @@
       // AN AUTO ROW'S POINTS TOO (Movie, 28 Oct: "i couldn't select the point
       // where the 2 dims meet") -- its inner ones: taken off, the row is laid
       // again without them and remembers (autoDimPointsOff).
-      if (d.auto && !isAutoRow(d)) return;
+      // AND THE COLUMNS STRINGS' (jb, 13 Dec 2026): their points join too,
+      // kept by their line (deleteAutoDimPoint).
+      if (d.auto && !isAutoRow(d) && d.layer !== 'A-DIMS-COLS') return;
       const line = dimDrawnLine(d);
       if (!line) return;
       [['start', line[0]], ['end', line[1]]].forEach(([point, q]) => {
