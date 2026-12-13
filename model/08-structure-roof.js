@@ -1662,8 +1662,10 @@
   NOT_COPIED.add('deckstair');
   // A WINDOW WELL is bound to its wall by id: not carried.
   NOT_COPIED.add('windowwell');
-  // A ROOF VENT is laid by its ridge: not carried.
-  NOT_COPIED.add('roofvent');
+  // A ROOF VENT COPIES (jb, 13 Dec 2026: "can i copy a 'roof vent and
+  // paste (like how the elec stuff is pasted)"); it was left out as laid by
+  // its ridge. Where it lands is ModelRoofVents.pasted's (model/34): on the
+  // ROOF plan, 2 ft over, the drafter's own.
   // AN ELECTRIC ITEM COPIES (jb, 12 Dec 2026: "can i make the electric
   // symbols so i can COPY and then PASTE in a new location"); it rode its
   // wall by id and was left out until then. Where it lands is
@@ -2097,6 +2099,8 @@
     const electricStep = nudge && !pasting.some(h => h.type === 'wall');
     const electricPairs = [];
     let electricNowhere = 0;
+    let roofVentNowhere = 0;
+    let roofVentsPasted = 0;
     ordered.forEach(({ type, raw, stacked: inStack }) => {
       const key = type === 'wall' ? 'walls' : SELECTION_LISTS[type];
       if (!key) return;
@@ -2278,10 +2282,20 @@
           || !EH.pasted(copy, raw, { wallIds, nudge: electricStep, levelId: owner })) { electricNowhere += 1; return; }
         electricPairs.push({ raw, copy });
       }
+      if (type === 'roofvent') {
+        const RVM = window.ModelRoofVents;
+        if (!RVM || !RVM.pasted(copy, raw, { nudge, levelId: owner })) { roofVentNowhere += 1; return; }
+        roofVentsPasted += 1;
+      }
       drawing[key] = drawing[key] || [];
       drawing[key].push(copy);
       landed.push({ type, item: copy });
     });
+    if (roofVentNowhere) {
+      sayOnStrip(`${roofVentNowhere === 1 ? 'The roof vent was' : `${roofVentNowhere} roof vents were`} not pasted -- a ROOF VENT pastes on the ROOF plan. Go to it, then PASTE.`);
+    } else if (roofVentsPasted && nudge) {
+      sayOnStrip(`PASTED ${roofVentsPasted} roof vent${roofVentsPasted === 1 ? '' : 's'} 2 ft over -- drag ${roofVentsPasted === 1 ? 'it' : 'one and the rest follow'} where ${roofVentsPasted === 1 ? 'it goes' : 'they go'}.`);
+    }
     if (electricPairs.length) window.ModelElectricHand.pastedWires(electricPairs);
     if (electricNowhere) {
       sayOnStrip(`${electricNowhere === 1 ? 'One electric symbol was' : `${electricNowhere} electric symbols were`} not pasted -- no wall on this floor where it stood. Use + ELECTRIC for it.`);

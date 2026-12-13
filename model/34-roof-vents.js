@@ -202,23 +202,55 @@
   };
 
   // ── DRAGGED ─────────────────────────────────────────────────────────────
+  // SEVERAL PICKED MOVE TOGETHER (jb, 13 Dec 2026, a COPY of several pasted
+  // and dragged where they go, as the electric symbols do): the one pressed
+  // goes under the pointer, the others keep their distance from it.
+  const rvRound = v => Math.round(v * 192) / 192;
   const rvGrab = p => {
     const vent = ventAt(p);
     if (!vent || !rvPicked(vent)) return null;
-    return { vent, before: JSON.parse(JSON.stringify(vent)), off: { x: p.x - vent.point.x, z: p.z - vent.point.z } };
+    const others = selection.filter(en => en.type === 'roofvent' && en.item !== vent && isVent(en.item) && en.item.point)
+      .map(en => ({ item: en.item, before: JSON.parse(JSON.stringify(en.item)), from: { ...en.item.point } }));
+    return { vent, before: JSON.parse(JSON.stringify(vent)), from: { ...vent.point },
+      off: { x: p.x - vent.point.x, z: p.z - vent.point.z }, others };
   };
   const rvDragTo = (md, p) => {
     const live = typeof snapLive === 'function' && snapLive();
     const node = live && typeof snapNodeAt === 'function' ? snapNodeAt(p) : null;
     const at = node ? { x: node.x, z: node.z } : { x: p.x - md.off.x, z: p.z - md.off.z };
     md.lit = node ? { pt: { x: node.x, y: 0, z: node.z }, node: true } : null;
-    md.vent.point = { x: Math.round(at.x * 192) / 192, z: Math.round(at.z * 192) / 192 };
+    md.vent.point = { x: rvRound(at.x), z: rvRound(at.z) };
+    const from = md.from || md.before.point;
+    const dx = md.vent.point.x - from.x, dz = md.vent.point.z - from.z;
+    (md.others || []).forEach(o => { o.item.point = { x: rvRound(o.from.x + dx), z: rvRound(o.from.z + dz) }; });
   };
   const rvDragEnd = md => {
-    if (JSON.stringify(md.vent) === JSON.stringify(md.before)) return;
-    undoStack.push({ kind: 'props', edits: [{ item: md.vent, before: md.before }] });
+    const edits = [{ item: md.vent, before: md.before }, ...(md.others || [])]
+      .filter(({ item, before }) => JSON.stringify(item) !== JSON.stringify(before))
+      .map(({ item, before }) => ({ item, before }));
+    if (!edits.length) return;
+    undoStack.push({ kind: 'props', edits });
     markDirty();
-    sayOnStrip('ROOF VENT moved.');
+    sayOnStrip(edits.length > 1 ? `${edits.length} ROOF VENTS moved.` : 'ROOF VENT moved.');
+  };
+
+  // ── COPY AND PASTE (jb, 13 Dec 2026: "also can i copy a 'roof vent and
+  // paste (like how the elec stuff is pasted) so i can place them wherever
+  // else i need them") ─────────────────────────────────────────────────────
+  // pasteHeld (model/08) hands each copy here. It lands on the ROOF plan
+  // only, 2'-0" over from the one copied, along its own row, so it is not
+  // laid on the original; from there it is dragged where it goes. It is the
+  // drafter's own: no ridge key, so ROOF VENT clicked again on that ridge
+  // lays the ridge's set fresh without taking the pasted one off.
+  const RV_PASTE_STEP_FT = 2;
+  const rvPasted = (copy, raw, { nudge = true, levelId } = {}) => {
+    if (Number(levelId) !== ROOF_LEVEL_ID || !raw || !raw.point) return false;
+    copy.levelId = ROOF_LEVEL_ID;
+    delete copy.ridge;
+    const a = Number(raw.rot) || 0;
+    const by = nudge ? RV_PASTE_STEP_FT : 0;
+    copy.point = { x: rvRound(raw.point.x + Math.cos(a) * by), z: rvRound(raw.point.z + Math.sin(a) * by) };
+    return true;
   };
 
   // ── THE PANEL ───────────────────────────────────────────────────────────
@@ -237,7 +269,117 @@
   window.ModelRoofVents = Object.freeze({
     all: rvAll, list: rvList, isVent, place: rvPlace, paint: rvPaintAll, at: ventAt, panel: rvPanel,
     grab: rvGrab, dragTo: rvDragTo, dragEnd: rvDragEnd, footprintOf: rvFootprintOf, ridges: rvRidges, ridgeAt,
-    layout: rvLayout, viewOk: rvViewOk,
+    layout: rvLayout, viewOk: rvViewOk, pasted: rvPasted,
   });
+
+  // ── THE ROOF KEY'S POP-UP (jb, 13 Dec 2026: "can we put the roof vent
+  // button as a subbutton of the roof button, make 2 subbuttons 1 for roof
+  // and 1 for the vents (will probably add more later") ─────────────────────
+  // ROOF VENT lost its own key on the BUILD pane: hovering the ROOF key shows
+  // ROOF and ROOF VENT beside it, the ROOM TAG key's pop-up again (model/14).
+  // A plain press on the key, or O, is ROOF as it always was; on a tablet a
+  // press opens the pop-up as well. The ROOF key stays lit while any of its
+  // choices is up.
+  //
+  // MORE GO IN THIS LIST: one line, a tool id from tool-roster.js (put it in
+  // no group there, so it has no key of its own) and the pop-up builds its
+  // button from tool-icons.js's face and sentence for that id.
+  const ROOF_POP_CHOICES = Object.freeze([
+    Object.freeze({ tool: 'roof', label: 'ROOF' }),
+    Object.freeze({ tool: 'roofvent', label: 'ROOF VENT' }),
+  ]);
+  const ROOF_POP_KEY = '[data-tool-key="roof"]';
+  const roofPop = document.createElement('div');
+  roofPop.id = 'roof-pop';
+  roofPop.dataset.roofPop = '';
+  roofPop.setAttribute('role', 'menu');
+  roofPop.setAttribute('aria-label', ROOF_POP_CHOICES.map(c => c.label.toLowerCase()).join(' or '));
+  roofPop.hidden = true;
+  const roofPopTitle = c => {
+    const icons = window.DraftToolIcons, roster = window.DraftToolRoster;
+    let key = '';
+    try { key = roster ? roster.keyFor(c.tool, roster.bindings()) : ''; } catch (e) { key = ''; }
+    return icons ? icons.title(c.label, key, c.tool) : c.label;
+  };
+  ROOF_POP_CHOICES.forEach(c => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('role', 'menuitem');
+    btn.dataset.roofPopChoice = c.tool;
+    btn.title = roofPopTitle(c);
+    btn.innerHTML = window.DraftToolIcons ? window.DraftToolIcons.svg(c.tool) : '';
+    const name = document.createElement('span');
+    name.textContent = c.label;
+    btn.append(name);
+    roofPop.append(btn);
+  });
+  document.body.append(roofPop);
+  const roofKey = () => document.querySelector(ROOF_POP_KEY);
+  const roofPopTools = new Set(ROOF_POP_CHOICES.map(c => c.tool));
+  let roofPopTimer = null;
+  const markRoofChoice = () => {
+    const key = roofKey();
+    if (key && activeTool !== 'roof' && roofPopTools.has(activeTool)) {
+      key.setAttribute('aria-pressed', 'true');
+      key.dataset.roofChoice = activeTool;
+    } else if (key) delete key.dataset.roofChoice;
+    roofPop.querySelectorAll('[data-roof-pop-choice]').forEach(btn => {
+      btn.classList.toggle('lit', btn.dataset.roofPopChoice === activeTool);
+    });
+  };
+  toolListeners.push(() => setTimeout(markRoofChoice, 0));
+  const closeRoofPop = () => { clearTimeout(roofPopTimer); if (!roofPop.hidden) roofPop.hidden = true; };
+  const openRoofPop = () => {
+    clearTimeout(roofPopTimer);
+    const key = roofKey();
+    if (!key || key.disabled || !drawing) return;
+    markRoofChoice();
+    roofPop.hidden = false;
+    const r = key.getBoundingClientRect();
+    const w = roofPop.offsetWidth, hh = roofPop.offsetHeight;
+    const right = r.right + 4 + w <= window.innerWidth - 4;
+    roofPop.style.left = `${Math.max(4, right ? r.right + 4 : r.left - w - 4)}px`;
+    roofPop.style.top = `${Math.max(4, Math.min(r.top + r.height / 2 - hh / 2, window.innerHeight - hh - 4))}px`;
+  };
+  const leaveRoofPop = () => { clearTimeout(roofPopTimer); roofPopTimer = setTimeout(closeRoofPop, 250); };
+  // A CHOICE ARMS ITS TOOL -- never toggles it down.
+  const pickRoofChoice = tool => {
+    closeRoofPop();
+    if (!roofPopTools.has(tool)) return;
+    if (typeof detailsToolRefused === 'function' && detailsToolRefused(tool)) {
+      sayOnStrip(`${toolName(tool).toUpperCase()} is not in a DETAILS LIBRARY \u2014 details are drawn with the DRAW / EDIT keys.`);
+      return;
+    }
+    if (activeTool !== tool) setTool(tool); else markRoofChoice();
+  };
+  roofPop.querySelectorAll('[data-roof-pop-choice]').forEach(btn => {
+    btn.addEventListener('click', () => pickRoofChoice(btn.dataset.roofPopChoice));
+  });
+  roofPop.addEventListener('pointerenter', () => clearTimeout(roofPopTimer));
+  roofPop.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') leaveRoofPop(); });
+  const overRoofKey = e => (e.target instanceof Element && e.target.closest(ROOF_POP_KEY)) || null;
+  document.addEventListener('pointerover', e => {
+    if (e.pointerType === 'touch' || !overRoofKey(e)) return;
+    if (e.relatedTarget instanceof Element && overRoofKey({ target: e.relatedTarget }) && !roofPop.hidden) return;
+    openRoofPop();
+  });
+  document.addEventListener('pointerout', e => {
+    if (e.pointerType === 'touch' || !overRoofKey(e)) return;
+    if (e.relatedTarget instanceof Element
+      && (overRoofKey({ target: e.relatedTarget }) || roofPop.contains(e.relatedTarget))) return;
+    leaveRoofPop();
+  });
+  // A PRESS ON THE KEY IS THE PLAIN ROOF, as it always was; a tablet's
+  // press opens the pop-up as well, there being no hover.
+  document.addEventListener('pointerup', e => {
+    if (!overRoofKey(e)) return;
+    if (e.pointerType === 'touch') setTimeout(openRoofPop, 0); else closeRoofPop();
+  });
+  window.addEventListener('pointerdown', e => {
+    if (roofPop.hidden || roofPop.contains(e.target) || overRoofKey(e)) return;
+    closeRoofPop();
+  }, true);
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && !roofPop.hidden) { closeRoofPop(); e.stopPropagation(); } }, true);
+  window.ModelRoofPop = Object.freeze({ choices: ROOF_POP_CHOICES, open: openRoofPop, close: closeRoofPop });
   if (typeof paint === 'function') paint();
 })();
