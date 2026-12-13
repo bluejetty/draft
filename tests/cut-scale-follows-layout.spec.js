@@ -55,7 +55,7 @@ test('TEXT LOCKED on E1: words at the printed size for the elevation sheet\'s sc
   await h.waitForSaved(page);
   const saved = await h.savedDrawing(page);
   expect(saved.dimScales).toEqual({ 'cut:E1': 0.25 });
-  expect(saved.dimScaleSheets).toEqual({ 3: 0.25, 'cut:E1': 0.125 });
+  expect(saved.dimScaleSheets).toEqual({ 'cut:E1': 0.125 });
   // FREE: the painter is handed no ink and keeps its screen-size words.
   await page.locator('[data-cut-text-lock]').click();
   r = await inkNow(page);
