@@ -318,6 +318,9 @@
     // model/08 settleGarageTags): written on the next save, not marked
     // unsaved, since opening a file is not an edit.
     if (typeof settleGarageTags === 'function') settleGarageTags();
+    // AND A LEVEL WHOSE LAYOUT SCALE CHANGED FOLLOWS THE SHEET (jb, 13 Dec
+    // 2026; model/03 settleDimScalesOnOpen), the same unsaved-free way.
+    if (typeof settleDimScalesOnOpen === 'function') settleDimScalesOnOpen();
     // AND A SITE-PLAN-ONLY FILE OPENS ON SITE PLAN (jb, 11 Nov), whatever
     // `?level=` the house file he came from left in the URL. Here, before
     // the fit and the first paint that every door runs next, so the frame

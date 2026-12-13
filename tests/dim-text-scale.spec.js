@@ -93,3 +93,47 @@ test('DIM SCALE beside HAND DIMS: names the sheet, overrides it on this level, i
   await h.waitForSaved(page);
   expect((await h.savedDrawing(page)).dimScales).toEqual({});
 });
+
+// jb, 13 Dec 2026: "WHEN THE USER CHANGES THE SCALE ON THE COnstruction
+// layouts can the model change to match ... (and still allow user to change
+// it if he wishes)". The level remembers the sheet scale it last saw; a new
+// one lets go of his pick, a pick made after holds until the sheet changes.
+test('a changed LAYOUT scale lets go of the SCALE pick; a pick after it holds; an old file keeps its pick', async ({ page }) => {
+  // Picked 1/8" while the sheet read 1/8"; the sheet now reads 1/4".
+  await open(page, drawing({ ...sheetAt(1 / 4), dimScales: { 3: 1 / 8 }, dimScaleSheets: { 3: 1 / 8 } }));
+  const pick = page.locator('[data-dim-scale]');
+  await expect(pick).toHaveValue('');
+  await expect(pick.locator('option').first()).toHaveText('SCALE: LAYOUT 1/4"');
+  expect(await figurePx(page, 20)).toBeCloseTo(0.5 * 20 * 1.4, 1);
+  // His own pick still works, and is kept with the sheet it was made against.
+  await pick.selectOption({ label: 'SCALE 1/2"' });
+  expect(await figurePx(page, 20)).toBeCloseTo(0.25 * 20 * 1.4, 1);
+  await page.locator('#save').click();
+  await h.waitForSaved(page);
+  const saved = await h.savedDrawing(page);
+  expect(saved.dimScales).toEqual({ 3: 0.5 });
+  expect(saved.dimScaleSheets).toEqual({ 3: 0.25 });
+  await page.reload();
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await expect(page.locator('[data-dim-scale]')).toHaveValue('0.5');
+  // A file saved before this: no sheet noted, so the pick stays.
+  await open(page, drawing({ ...sheetAt(1 / 4), dimScales: { 3: 1 / 8 } }));
+  await expect(page.locator('[data-dim-scale]')).toHaveValue('0.125');
+});
+
+test('a changed LAYOUT scale lays the AUTO DIMS rows again at the new paper spacing', async ({ page }) => {
+  // How far the furthest auto string stands off the walls (0..30 x 0..20).
+  const autoOut = () => page.evaluate(() => drawing.dimensions.filter(x => x.auto === true)
+    .map(x => Math.max(-x.start.z, x.start.z - 20, -x.start.x, x.start.x - 30, 0)).reduce((a, b) => Math.max(a, b), 0));
+  // Rows laid with his 1/8" pick, made while the sheet read 1/8".
+  await open(page, drawing({ ...sheetAt(1 / 8), dimScales: { 3: 1 / 8 }, dimScaleSheets: { 3: 1 / 8 } }));
+  await page.evaluate(() => { placeAutoDims(3, 'plan'); });
+  const at8 = await autoOut();
+  expect(at8).toBeGreaterThan(0);
+  const dims = await page.evaluate(() => JSON.parse(JSON.stringify(drawing.dimensions)));
+  // The sheet goes to 1/4": the pick lets go and the rows step in.
+  await open(page, drawing({ ...sheetAt(1 / 4), dimensions: dims, dimScales: { 3: 1 / 8 }, dimScaleSheets: { 3: 1 / 8 } }));
+  const at4 = await autoOut();
+  expect(at4).toBeGreaterThan(0);
+  expect(at4).toBeLessThan(at8 * 0.75);
+});
