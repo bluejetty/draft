@@ -145,53 +145,15 @@
     pts.map(toS).forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
     c.closePath();
   };
-  // `mode`: 'full', or 'ghost' for the one following the cursor.
-  const wwPaintOne = (c, b, mode) => {
-    const parts = b.plan, ghost = mode === 'ghost';
-    const ink = ghost ? (skin['draw-selected'] || '#d4500a') : (skin['draw-wall-edge'] || skin['ink-primary'] || '#222');
-    c.save();
-    c.setLineDash(ghost ? [6, 4] : []);
-    // NO ROCK FILL ON PLAN (jb 4 Dec 2026: "we don't have to show the
-    // 'gravel fill' in the window wells"): the well reads as its three walls,
-    // the drain and W.W. only. Sections and 3D still show the fill. The ghost
-    // following the cursor keeps its light tint so the placing shows.
-    if (ghost) {
-      wwPathOf(c, parts.inside);
-      c.fillStyle = 'rgba(212,80,10,0.06)';
-      c.fill();
-    }
-    // THE THREE WOOD WALLS, the deck's wood.
-    parts.walls.forEach(ring => {
-      wwPathOf(c, ring);
-      c.fillStyle = ghost ? 'rgba(212,80,10,0.12)' : 'rgba(176,150,116,0.75)';
-      c.fill();
-      c.strokeStyle = ink;
-      c.lineWidth = 1;
-      c.stroke();
-    });
-    // THE DRAIN under the fill, hidden: dashed.
-    if (!ghost && Number.isFinite(b.lay.tileFt)) {
-      const p = toS(parts.pipe.c), r = parts.pipe.r * pxPerFt();
-      c.setLineDash([3, 2]);
-      c.strokeStyle = ink;
-      c.lineWidth = 0.9;
-      c.beginPath(); c.arc(p.x, p.y, Math.max(2, r), 0, Math.PI * 2); c.stroke();
-      c.setLineDash([]);
-    }
-    // ITS NAME, if it fits.
-    if (!ghost && pxPerFt() > 14) {
-      const F = parts.frame, m = toS(F.at((b.lay.A - b.lay.T) * 0.62, 0));
-      c.font = '700 9px system-ui, sans-serif';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.lineWidth = 3;
-      c.strokeStyle = skin['surface-page'] || '#ffffff';
-      c.strokeText('W.W.', m.x, m.y);
-      c.fillStyle = ink;
-      c.fillText('W.W.', m.x, m.y);
-    }
-    c.restore();
-  };
+  // `mode`: 'full', or 'ghost' for the one following the cursor. The
+  // painter is window-wells.js's, shared with the LAYOUT sheets.
+  const wwPaintOne = (c, b, mode) => WWX().paintPlan2D(c, toS, b, {
+    mode,
+    ink: skin['draw-wall-edge'] || skin['ink-primary'] || '#222',
+    ghostInk: skin['draw-selected'] || '#d4500a',
+    paper: skin['surface-page'] || '#ffffff',
+    pxPerFt: pxPerFt(),
+  });
   const picked = w => selection.some(en => en.item === w);
   const wwPaintPicked = (c, b) => {
     c.save();
