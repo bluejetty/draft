@@ -2156,6 +2156,18 @@ if (!window.DraftDrawingFormat) {
         auto: stair?.auto === true,
         ...(Number.isInteger(splitTreads) && splitTreads >= 0 ? { splitTreads } : {}),
         ...(Number.isInteger(riserCount) && riserCount > 0 ? { riserCount } : {}),
+        // A LANDING AT ITS OWN HEIGHT (jb, 13 Dec 2026): inches below the
+        // top floor, { upper, lower }. Written only when one is set.
+        ...(() => {
+          const own = stair?.landDropIn;
+          if (!own || typeof own !== 'object') return {};
+          const out = {};
+          ['upper', 'lower'].forEach(k => {
+            const v = Number(own[k]);
+            if (own[k] != null && Number.isFinite(v) && v > 0 && v < 600) out[k] = Math.round(v * 64) / 64;
+          });
+          return Object.keys(out).length ? { landDropIn: out } : {};
+        })(),
         // THE UNDERSIDE (jb, 28 Nov 2026): closed with a 1/2" board on the
         // slope, wood ("DEFAULT WOOD for backing") or GYP painted white, or
         // 'open', the stringers showing. Written only when not wood.
@@ -2445,7 +2457,13 @@ if (!window.DraftDrawingFormat) {
         const a = pt(m.a), b = pt(m.b), la = pt(m.la), lb = pt(m.lb);
         if (!a || !b || !la || !lb || Math.hypot(lb.u - la.u, lb.e - la.e) < 0.01) return null;
         seen.add(id);
-        return { id, cut, kind: 'dim', a, b, la, lb };
+        // THE FIGURE MOVED BY HAND (jb, 12 Dec 2026): feet along / square
+        // to the line from its middle; kept only when set.
+        const ta = m.textAt;
+        const along = Number(ta?.along), off = Number(ta?.off);
+        const textAt = Number.isFinite(along) && Number.isFinite(off) && (along || off)
+          ? { textAt: { along, off } } : {};
+        return { id, cut, kind: 'dim', a, b, la, lb, ...textAt };
       }
       return null;
     }).filter(Boolean);

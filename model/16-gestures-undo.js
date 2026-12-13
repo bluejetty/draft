@@ -3004,6 +3004,7 @@
       return;
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (activeCut() && elevDimNode) { e.preventDefault(); joinElevDims(); return; }
       if (activeCut() && elevSelected) { e.preventDefault(); deleteElevMark(); return; }
       if (!selection.length) return;
       e.preventDefault();

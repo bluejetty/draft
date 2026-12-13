@@ -2558,6 +2558,7 @@
             // The window and door size tags: their boxes come back for a
             // press to pick, and the held one draws picked.
             tagPlates: (elevTagPlates = []),
+            dimPlates: (elevDimPlates = []),
             // POINTS THE INK DOES NOT MAKE, handed out as snap nodes: the
             // top of each roof heel on a section (jb, 12 Dec 2026).
             snapNodes: (elevSnapNodes = []),
@@ -2577,6 +2578,7 @@
         // THE CATCH, the plan's orange ring (a crossing yellow, a point on a
         // line neon), over everything the view drew.
         if (typeof paintElevSnap === 'function') paintElevSnap();
+        if (typeof paintElevDimNode === 'function') paintElevDimNode();
 
         // THE MASK CLIMBS BOTTOM TO TOP, dotted underground first, footing to
         // ridge -- the order a house is actually built in, which is why the
