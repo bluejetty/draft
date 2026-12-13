@@ -349,9 +349,9 @@ if (!window.DraftPlanComposition) {
       const o = toS({ x: 0, z: 0 }), e = toS({ x: 1, z: 0 });
       const pxPerFt = Math.hypot(e.x - o.x, e.y - o.y);
       env.windowWells.forEach(build => {
-        const layer = build.wall ? wallLayer(build.wall) : 'A-WALL-EXT';
-        if (off(layer)) return;
-        onLayer(ctx, layer);
+        const wellLayer = build.wall ? wallLayer(build.wall) : 'A-WALL-EXT';
+        if (off(wellLayer)) return;
+        onLayer(ctx, wellLayer);
         window.DraftWindowWells.paintPlan2D(ctx, toS, build, {
           ink: '#1d1f20', paper: env.paperColor || '#ffffff', pxPerFt, label: true,
           font: "700 9px 'Barlow Condensed', system-ui, sans-serif",
