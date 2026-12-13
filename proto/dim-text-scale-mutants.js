@@ -45,8 +45,8 @@ const MUTANTS = [
     test: 'DIM SCALE beside HAND DIMS' },
   { file: 'model/03-plan-paint.js',
     name: 'LAYOUT again keeps the old pick in the file',
-    find: "        if (pick.value) next[id] = Number(pick.value); else delete next[id];",
-    with: "        if (pick.value) next[id] = Number(pick.value);",
+    find: "      if (pick.value) next[id] = Number(pick.value); else delete next[id];",
+    with: "      if (pick.value) next[id] = Number(pick.value);",
     test: 'DIM SCALE beside HAND DIMS' },
 ];
 
