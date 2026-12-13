@@ -430,6 +430,7 @@ if (!window.DraftLayoutPlan) {
   // (model/01 paintGableWallBands).
   const ROOF_SHEET_LEVEL_ID = 7;
   const GABLE_WALL_FILL = 'rgba(120,126,134,0.55)';
+  const ROOF_VENT_FILL = '#ffffff';
   // ── THE COMPANY'S LAYER TABLE, read once per paint ──────────────────────
   // STANDARDS.html writes visible / printable / weight / linetype into the
   // active standards profile; this is the one place a sheet reads them back.
@@ -686,6 +687,36 @@ if (!window.DraftLayoutPlan) {
           ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
         });
         ctx.stroke();
+        ctx.restore();
+      }
+    }
+    // THE ROOF VENTS, AS MODEL SHOWS THEM (jb, 13 Dec 2026: "the 1ft vents
+    // aren't showing on the construction plan"). The same plain 1'-0" square
+    // MODEL's ROOF plan paints (roof-vents.js corners: no inner square, no
+    // dimensions, jb 12 Dec), filled paper white so the roof lines under it
+    // stop at its edge, in the plates' ink. Prints and PDFs draw this sheet
+    // through the same call, so they carry them too.
+    const ventKit = typeof window !== 'undefined' ? window.DraftRoofVents : null;
+    if (ventKit && ventKit.corners && Number(levelId) === ROOF_SHEET_LEVEL_ID
+      && env.siteFootprint !== true && env.shell !== true && env.listing !== true) {
+      const vents = of('roofVents').filter(vent => Number(vent?.levelId) === ROOF_SHEET_LEVEL_ID
+        && vent.point && Number.isFinite(Number(vent.point.x)) && Number.isFinite(Number(vent.point.z)));
+      if (vents.length) {
+        if ('dxfLayer' in ctx) ctx.dxfLayer = 'A-ROOF';
+        ctx.save();
+        ctx.fillStyle = ROOF_VENT_FILL;
+        ctx.strokeStyle = env.wallTopInk || ROOF_PLATE_INK;
+        ctx.lineWidth = 1.25 * (env.inkScale || 1);
+        vents.forEach(vent => {
+          ctx.beginPath();
+          ventKit.corners(vent).forEach((pt, i) => {
+            const q = toS({ x: pt.x, y: 0, z: pt.z });
+            if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
+          });
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        });
         ctx.restore();
       }
     }
