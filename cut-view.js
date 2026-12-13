@@ -5195,7 +5195,11 @@ if (!window.DraftCutView) {
     // flight in front of one is drawn over it; the ones the line cuts hide
     // a flight beyond them.
     cutSolids.push(...drawSectionPonyWalls(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids, 'beyond'));
-    drawSectionStairs(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, ptAtU, cutSolids);
+    const stairPlates = drawSectionStairs(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, ptAtU, cutSolids);
+    // A STAIR PICKED ON THE VIEW (jb, 13 Dec 2026): its boxes go back to the
+    // page for a press to find, and the held one is tinted over.
+    if (opts && Array.isArray(opts.stairPlates)) opts.stairPlates.push(...stairPlates);
+    paintStairPicked(ctx, stairPlates, opts && opts.selectedStair != null ? String(opts.selectedStair) : null, opts && opts.selectColor);
     // AND THE DECK STAIRS, cut or seen beyond (jb, 30 Nov 2026).
     drawSectionDeckStairs(env, ctx, cut, axis, stack, X, Y, C, INK, cutSolids);
     // AND THE DECK SKIRTS, cut or seen beyond (jb, 2 Dec 2026).
@@ -7523,12 +7527,38 @@ if (!window.DraftCutView) {
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-doors-beyond', JSON.stringify(says));
   }
 
+  // The held stair's pieces on a section, washed and outlined in the page's
+  // select colour, and a data attribute for the specs.
+  function paintStairPicked(ctx, plates, id, color) {
+    const mine = plates.filter(p => p.id === id);
+    if (ctx.canvas && ctx.canvas.setAttribute) {
+      ctx.canvas.setAttribute('data-section-stair-plates', JSON.stringify(plates.map(p => ({
+        id: p.id, x: Math.round(p.x), y: Math.round(p.y), w: Math.round(p.w), h: Math.round(p.h) }))));
+      ctx.canvas.setAttribute('data-section-stair-picked', String(mine.length));
+    }
+    if (!mine.length) return;
+    ctx.save();
+    ctx.strokeStyle = color || '#2f7bff';
+    ctx.fillStyle = color || '#2f7bff';
+    ctx.lineWidth = 1.5;
+    mine.forEach(p => {
+      ctx.globalAlpha = 0.14; ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.globalAlpha = 0.9; ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1);
+    });
+    ctx.restore();
+  }
+
   function drawSectionStairs(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, ptAtU, cutSolids = []) {
     const SS = window.DraftStairSection, SG = window.DraftStairGeometry;
-    if (!SS || !SG || typeof env.stairs !== 'function') return;
+    if (!SS || !SG || typeof env.stairs !== 'function') return [];
     const stairs = (env.stairs() || []).filter(st => st && st.start && st.end
       && (st.view || 'plan') === 'plan' && st.widthFt > 0);
-    if (!stairs.length) return;
+    // THE BOXES A PRESS CAN PICK (jb, 13 Dec 2026: "can we select the stairs
+    // in the elevation/sections and then press the OBJ PROP and change
+    // stuff"): one per flight or landing drawn, canvas px, the stair's id on
+    // each. Handed back to drawCutView, which gives them to the page.
+    const plates = [];
+    if (!stairs.length) return plates;
     const ink = a => weight(C.ink, a);
     const inks = {
       line: C.line, stringer: weight(C.assembly, 0.15), tread: C.face, riser: C.face, under: C.ground,
@@ -7550,6 +7580,12 @@ if (!window.DraftCutView) {
     stairs.forEach(stair => {
       const top = stack.floors.find(level => level.id === Number(stair.levelId));
       if (!top) return;
+      const plateAt = (xa, xb, ya, yb) => {
+        if (stair.id == null || ![xa, xb, ya, yb].every(Number.isFinite)) return;
+        const x = Math.max(-1e5, Math.min(xa, xb)), y = Math.min(ya, yb);
+        const w = Math.min(1e5, Math.max(xa, xb)) - x, h = Math.max(ya, yb) - y;
+        if (w > 0.5 && h > 0.5) plates.push({ id: String(stair.id), x, y, w, h });
+      };
       const below = stack.floors
         .filter(level => level.floorTop < top.floorTop - 0.5)
         .reduce((hi, level) => (!hi || level.floorTop > hi.floorTop ? level : hi), null);
@@ -7927,6 +7963,7 @@ if (!window.DraftCutView) {
           Math.min(Math.max(...markU), Math.max(...us)), band.e);
         if (!(hi - lo > SAME_POINT_FT)) return;
         landSays.push({ level: Number(stair.levelId), cut: false, e: Number((top.floorTop + band.e).toFixed(4)), lo: Number(lo.toFixed(3)), hi: Number(hi.toFixed(3)) });
+        plateAt(X(lo), X(hi), yOf(band.e + (railed ? RAIL_FT : 0)), yOf(band.e) + (8 / 12) * pxPerFt);
         beyond(() => {
           const x = X(lo), wid = (hi - lo) * pxPerFt;
           ctx.fillStyle = C.ground;   // the paper first: nothing beyond shows through
@@ -8027,6 +8064,8 @@ if (!window.DraftCutView) {
           }
           };
           if (seen) beyond(profile); else profile();
+          plateAt(X(station(flight.u0)), X(station(flight.u0 + flight.risers * runStep)),
+            yOf(flight.e0 + (railSides.length ? RAIL_FT : 0)), yOf(flight.e0 - flight.risers * riseStep) + (10 / 12) * pxPerFt);
           if (railSides.length) {
             const railPts = flight.ontoLanding
               ? [{ u: flight.u0, e: flight.e0 }, { u: flight.u0 + flight.risers * runStep, e: flight.e0 - flight.risers * SS.flightRiseFt(flight, layout) }]
@@ -8040,6 +8079,7 @@ if (!window.DraftCutView) {
         // The sliced case below is the same picture with one tread cut
         // through it; this one has no cut tread because nothing was cut.
         if (seen) {
+          plateAt(X(seen.min), X(seen.max), yOf(flight.e0 + RAIL_FT), yOf(flight.e0 - flight.risers * riseStep));
           beyond(() => {
           const xa = X(seen.min), xb = X(seen.max);
           const eEnd = flight.e0 - flight.risers * SS.flightRiseFt(flight, layout);
@@ -8086,6 +8126,7 @@ if (!window.DraftCutView) {
         const strW = 1.5 / 12;
         const nosingE = u => flight.e0 - u * (SS.flightRiseFt(flight, layout) / runStep);
         const xa = X(span.min), xb = X(span.max);
+        plateAt(xa, xb, yOf(flight.e0 + RAIL_FT), yOf(flight.e0 - flight.risers * riseStep));
         // Beyond: every other tread on the far side, a light nosing line
         // across the width, with the stringers' outline down (or up) to it.
         const far = (depthOf(at(lenFt, 0)) > depthOf(at(0, 0))) ? 1 : -1;
@@ -8143,6 +8184,7 @@ if (!window.DraftCutView) {
           const [min, max] = landingSpan(run.min, run.max, eL);
           const span = { min, max };
           landSays.push({ level: Number(stair.levelId), cut: true, e: Number((top.floorTop + eL).toFixed(4)), lo: Number(min.toFixed(3)), hi: Number(max.toFixed(3)) });
+          plateAt(X(min), X(max), yOf(eL + (railSides.length ? RAIL_FT : 0)), yOf(eL) + (8 / 12) * pxPerFt);
           ctx.fillStyle = weight(C.assembly, 0.15);
           ctx.strokeStyle = C.line; ctx.lineWidth = 1.25;
           const x = X(span.min), wid = (span.max - span.min) * pxPerFt;
@@ -8172,6 +8214,7 @@ if (!window.DraftCutView) {
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-landing-sheathing', JSON.stringify(sheathAll));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-flight-feet', JSON.stringify(footSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-flight-rails', JSON.stringify(flightRailSays));
+    return plates;
   }
 
   // One crossed wall on the section: the stud rectangle for its level, with

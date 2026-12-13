@@ -124,6 +124,9 @@
   // and the drag in hand.
   let elevTagSelected = null;
   let elevTagPlates = [];
+  // THE STAIRS' BOXES ON A SECTION (jb, 13 Dec 2026), from the last paint
+  // (cut-view drawSectionStairs), for SELECT to pick a stair there.
+  let elevStairPlates = [];
   let elevTagDrag = null;
   // A DIMENSION ROW SLID IN OR OUT ON THE VIEW (jb, 12 Dec 2026).
   let elevDimDrag = null;

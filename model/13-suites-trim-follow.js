@@ -165,6 +165,18 @@
     }
     return null;
   };
+  // The stair under a point on a section: the boxes the last paint handed
+  // back (one per flight or landing), 2 px of slack; the last drawn wins.
+  const elevStairAt = (cx, cy) => {
+    for (let i = elevStairPlates.length - 1; i >= 0; i -= 1) {
+      const p = elevStairPlates[i];
+      if (cx >= p.x - 2 && cx <= p.x + p.w + 2 && cy >= p.y - 2 && cy <= p.y + p.h + 2) {
+        const stair = (drawing?.stairs || []).find(st => String(st.id) === p.id);
+        if (stair) return stair;
+      }
+    }
+    return null;
+  };
   // THE DRAG OF A HELD SIZE TAG: 3 px before it moves, so a click only
   // picks; one 'props' undo step for the whole drag.
   window.addEventListener('pointermove', e => {
@@ -752,6 +764,7 @@
         const f = (drawing.fenestrations || []).find(x => String(x.id) === plate.id);
         if (f) {
           elevSelected = null;
+          if (selection.length) setSelection([]);
           const already = elevTagSelected === plate.id;
           elevTagSelected = plate.id;
           elevTagDrag = { f, sx: e.clientX, sy: e.clientY, along: Number(f.elevTag?.along) || 0,
@@ -793,10 +806,28 @@
         return true;
       }
       const hit = elevMarkAt(cx, cy);
+      // A STAIR ON A SECTION (jb, 13 Dec 2026: "can we select the stairs in
+      // the elevation/sections and then press the OBJ PROP and change
+      // stuff"). A hand mark drawn over it still wins; under that, a press
+      // on a flight or landing holds that stair just as a click on the plan
+      // does, so OBJ / PROP and the PROPERTIES box show its own panel and
+      // every change there redraws the section.
+      const stairHit = !hit ? elevStairAt(cx, cy) : null;
+      if (stairHit) {
+        if (elevSelected) elevSelected = null;
+        if (!(selection.length === 1 && selection[0].item === stairHit)) {
+          setSelection([{ type: 'stair', item: stairHit }]);
+          sayOnStrip('Stair held \u2014 change it in OBJ / PROP; the section redraws as you go.');
+        }
+        paint();
+        return true;
+      }
+      if (selection.length && !hit) { setSelection([]); paint(); }
       if (!hit) {
         if (elevSelected) { elevSelected = null; showElevMarkProps(); paint(); }
         return false;
       }
+      if (selection.length) setSelection([]);
       elevSelected = hit.id;
       if (hit.kind === 'dim') elevDimDragStart(hit, e);
       sayOnStrip(hit.kind === 'dim' ? 'Dimension held — drag it to slide its row in or out; Delete removes it.'

@@ -2563,6 +2563,10 @@
             // top of each roof heel on a section (jb, 12 Dec 2026).
             snapNodes: (elevSnapNodes = []),
             selectedTag: elevTagSelected,
+            // THE STAIRS ON A SECTION: their boxes come back for SELECT, and
+            // the stair in hand (OBJ / PROP's) draws tinted.
+            stairPlates: (elevStairPlates = []),
+            selectedStair: selection.length === 1 && selection[0].type === 'stair' ? selection[0].item.id : null,
             selectColor: skin['draw-selected'],
             markScreen: true,
             markPreview: (activeTool === 'line' && elevLineStart && elevCursor)
