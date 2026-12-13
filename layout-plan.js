@@ -634,10 +634,10 @@ if (!window.DraftLayoutPlan) {
     // THE DEFAULT IS STILL PAPER. A caller that says nothing gets what every
     // construction sheet has always drawn; only a caller painting on its own
     // ground has to say so.
-    const plateWalls = render.drawWallTops2D && geo.roofPlanWalls ? geo.roofPlanWalls({
+    const plateWalls = geo.roofPlanWalls ? geo.roofPlanWalls({
       walls: of('walls'), outlines: of('outlines'), floors: of('floors'), levels: of('levels'),
     }) : [];
-    if (plateWalls.length) {
+    if (render.drawWallTops2D && geo.roofPlanWalls) {
       render.drawWallTops2D(ctx, toS, plateWalls, { thicknessFt, color: env.wallTopInk || ROOF_PLATE_INK },
         { wallFaceOffsets: geo.wallFaceOffsets });
     }
