@@ -280,6 +280,34 @@
     }
     return null;
   };
+  // WORDS ON A VIEW DIMENSION (jb, 13 Dec 2026: "double click the dims and
+  // change what is say or add to it (i want to add HEEL after this
+  // dimension)"). A double-click on a dim's number or line opens the same
+  // box as the plan's (dimWordsBox, model/16); the view has nothing to
+  // drive, so a typed figure with no words is fixed words too.
+  canvas.addEventListener('dblclick', e => {
+    if (!drawing || !activeCut() || activeTool !== RESTING_TOOL) return;
+    const rect = canvas.getBoundingClientRect();
+    const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
+    const plate = elevDimFigureAt(cx, cy);
+    const m = plate ? (drawing.elevationMarks || []).find(x => String(x.id) === plate.id) : elevMarkAt(cx, cy);
+    if (!m || m.kind !== 'dim') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    elevDimTextDrag = null;
+    elevDimDrag = null;
+    elevSelected = m.id;
+    showElevMarkProps();
+    paint();
+    const shownPlate = plate || elevDimPlates.find(p => p.id === String(m.id));
+    const figure = typeof shownPlate?.figure === 'string' ? shownPlate.figure
+      : feetLabel(Math.hypot(m.lb.u - m.la.u, m.lb.e - m.la.e));
+    dimWordsBox({ clientX: e.clientX, clientY: e.clientY, figure, template: m.text, onDone: (value, template) => {
+      if (!(drawing.elevationMarks || []).includes(m)) return;
+      setDimWords(m, template, figure);
+      showElevMarkProps();
+    } });
+  });
   const elevDimTextDragStart = (m, e) => {
     const rect = canvas.getBoundingClientRect();
     const grab = elevAt(e.clientX - rect.left, e.clientY - rect.top);

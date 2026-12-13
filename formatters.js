@@ -263,6 +263,29 @@ if (!window.DraftFormatters) {
     const text = formatLength(feet, mode);
     return mode === 'imperial' ? inchesOnlyUnderAFoot(text) : text;
   }
+  // WORDS ON A DIMENSION (jb, 13 Dec 2026: "double click the dims and
+  // change what is say or add to it (i want to add HEEL after this
+  // dimension)"). A dimension may carry `text`; `<>` in it stands for the
+  // measured figure -- the AutoCAD habit -- so `<> HEEL` reads 1'-0" HEEL and
+  // still follows the length. Text with no `<>` is fixed and says only that.
+  // No text, or blank, is the measured figure.
+  function dimensionText(figure, template) {
+    const t = typeof template === 'string' ? template : '';
+    return t.trim() ? t.split('<>').join(String(figure)) : String(figure);
+  }
+  // What a typed box means, given the figure it opened with: '' (back to the
+  // measured figure), or the template to keep. Where the figure is still in
+  // what was typed it becomes `<>`, so words before or after it ride along.
+  function dimensionTemplate(typed, figure) {
+    const s = String(typed ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!s || s === '<>') return '';
+    if (s.includes('<>')) return s;
+    const f = String(figure ?? '');
+    const at = f ? s.indexOf(f) : -1;
+    if (at < 0) return s;
+    const t = s.slice(0, at) + '<>' + s.slice(at + f.length);
+    return t === '<>' ? '' : t;
+  }
   // A DIMENSION UNDER A FOOT READS IN INCHES ALONE (jb, 30 Nov 2026: "for
   // the dims of 3 1/2" and 5 1/2" can you take off the (0'-) part"). On the
   // dimension's figure only: every other length box keeps its feet. A piece
@@ -314,6 +337,8 @@ if (!window.DraftFormatters) {
     formatMetres,
     formatLength,
     formatDimension,
+    dimensionText,
+    dimensionTemplate,
     DIMENSION_UNITS,
     parseArchitecturalLength,
     parseAssemblyInches,

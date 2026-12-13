@@ -434,16 +434,29 @@
   // PROP's SET TO -- and Esc or a click away leaves it. A double-click, not a
   // click: one click picks the dimension, and a second on the same spot
   // steps down to what is under it, so the dimension is taken back first.
-  const editDimensionAt = (dim, clientX, clientY) => {
+  // WORDS ON A DIMENSION, IN THE SAME BOX (jb, 13 Dec 2026: "double click
+  // the dims and change what is say or add to it (i want to add HEEL after
+  // this dimension)"). The box opens with what the dimension says now and
+  // the caret at its end. ENTER:
+  //   - the figure still in it with words around it -> `text` '<> HEEL':
+  //     the words stay on and the figure still follows the length;
+  //   - blank (or just <>) -> back to the plain measured figure;
+  //   - a plain length on a plan dimension -> driveDimension, as before;
+  //   - anything else -> fixed words in place of the figure.
+  // One 'props' UNDO step. `dimWordsBox` is shared with the elevations and
+  // sections (model/13), whose hand dims take words the same way.
+  const dimWordsBox = ({ clientX, clientY, figure, template, onDone }) => {
     document.getElementById('dim-figure-edit')?.remove();
+    const F = window.DraftFormatters;
+    const shown = F.dimensionText(figure, template);
     const box = document.createElement('input');
     box.type = 'text';
     box.id = 'dim-figure-edit';
     box.dataset.dimFigureEdit = '';
-    const was = Math.hypot(dim.end.x - dim.start.x, dim.end.z - dim.start.z);
-    box.value = feetLabel(was);
-    box.title = 'Type the new figure and press ENTER (Esc leaves it)';
-    box.style.cssText = `position:fixed;left:${clientX - 55}px;top:${clientY - 14}px;width:110px;z-index:60;`
+    box.value = shown;
+    box.title = 'Add words before or after the figure (1\'-0" HEEL), type a new figure, or clear it for the measured figure. ENTER keeps it, Esc leaves it.';
+    const w = Math.max(150, Math.min(360, shown.length * 9 + 60));
+    box.style.cssText = `position:fixed;left:${clientX - w / 2}px;top:${clientY - 14}px;width:${w}px;z-index:60;`
       + 'font:inherit;text-align:center;padding:3px 4px;';
     let done = false;
     const settle = keep => {
@@ -451,11 +464,7 @@
       done = true;
       const value = box.value;
       box.remove();
-      if (keep && value.trim() && value.trim() !== feetLabel(was)) {
-        const parsed = readLength(value);
-        if (!parsed.ok) sayOnStrip(parsed.error);
-        else if ((drawing.dimensions || []).includes(dim)) driveDimension(parsed.inches / 12, dim);
-      }
+      if (keep && value.trim() !== shown.trim()) onDone(value, F.dimensionTemplate(value, figure));
       showSelectionProps();
       renderObjProp();
       stripRefresh();
@@ -469,13 +478,46 @@
     box.addEventListener('blur', () => settle(false));
     document.body.appendChild(box);
     box.focus();
-    box.select();
+    box.setSelectionRange(box.value.length, box.value.length);
+    return box;
+  };
+  // Put words on a record (plan dimension or view dim mark), one UNDO step.
+  const setDimWords = (item, template, figure) => {
+    const had = typeof item.text === 'string' && item.text.trim() ? item.text : '';
+    if (had === template) return;
+    undoStack.push({ kind: 'props', edits: [{ item, before: { ...item } }] });
+    if (template) item.text = template; else delete item.text;
+    markDirty();
+    sayOnStrip(template ? `Dimension reads ${window.DraftFormatters.dimensionText(figure, template)}`
+      + (template.includes('<>') ? ' (the figure still follows the length).' : ' (fixed words).')
+      + ' Double-click and clear it for the measured figure.'
+      : 'Dimension back to its measured figure.');
+  };
+  // The figure as the plan painted it (units and all), else as it would be.
+  const planDimFigure = dim => {
+    const plate = dimTextPlates.find(p => p.dimension === dim && typeof p.figure === 'string');
+    if (plate) return plate.figure;
+    const was = Math.hypot(dim.end.x - dim.start.x, dim.end.z - dim.start.z);
+    return window.DraftFormatters.formatDimension(was, drawing?.units, dim.units);
+  };
+  const editDimensionAt = (dim, clientX, clientY) => {
+    const figure = planDimFigure(dim);
+    dimWordsBox({ clientX, clientY, figure, template: dim.text, onDone: (value, template) => {
+      if (!(drawing.dimensions || []).includes(dim)) return;
+      // A PLAIN LENGTH still slides the window (dim-set-to, 27 Nov 2026).
+      if (template && !template.includes('<>')) {
+        const parsed = readLength(value);
+        if (parsed.ok) { driveDimension(parsed.inches / 12, dim); return; }
+      }
+      setDimWords(dim, template, figure);
+    } });
   };
   canvas.addEventListener('dblclick', e => {
     if (!drawing || activeTool !== RESTING_TOOL || activeCut() || stairWorkspaceOn()) return;
     if (!filterAllows('dimension')) return;
     const rect = canvas.getBoundingClientRect();
-    const dim = dimensionAt(toWorld(e.clientX - rect.left, e.clientY - rect.top));
+    const world = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const dim = dimTextAt(world)?.dimension || dimensionAt(world);
     if (!dim) return;
     e.preventDefault();
     e.stopImmediatePropagation();

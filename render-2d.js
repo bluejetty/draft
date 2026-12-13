@@ -4843,7 +4843,10 @@ if (!window.DraftRender2D) {
     // THE RECORD GOES WITH THE FIGURE (jb, 10 Nov): a dimension may read in
     // its own units, and the label function is the page's -- it gets the
     // record to read `units` off. Envs that take one argument are unchanged.
-    const label = env.label(value, dimension);
+    // WORDS ON IT (jb, 13 Dec 2026): `text`, `<>` the measured figure.
+    const figure = env.label(value, dimension);
+    const words = typeof dimension.text === 'string' && dimension.text.trim() ? dimension.text : '';
+    const label = words ? words.split('<>').join(figure) : figure;
     const color = options.preview ? env.colors.preview : options.selected ? env.colors.selected : env.colors.stroke;
     const arrow = (point, angle) => {
       const size = 5 * k;
@@ -5086,7 +5089,7 @@ if (!window.DraftRender2D) {
     // hands a fresh array per paint): its middle, its slant and half its
     // plate along and across the text.
     if (env && Array.isArray(env.textPlates)) {
-      env.textPlates.push({ dimension, cx: centre.x, cy: centre.y, angle: angleT,
+      env.textPlates.push({ dimension, figure, cx: centre.x, cy: centre.y, angle: angleT,
         hw: plateW / 2, hh: plateH / 2, lineMid: midS });
     }
     // A LEADER BACK TO ITS LINE when the figure no longer sits on it: from
