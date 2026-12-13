@@ -127,6 +127,10 @@
   let elevTagDrag = null;
   // A DIMENSION ROW SLID IN OR OUT ON THE VIEW (jb, 12 Dec 2026).
   let elevDimDrag = null;
+  // ITS FIGURE DRAGGED ALONE (jb, 12 Dec 2026), and the figures' boxes off
+  // the last paint (cut-view paintElevDim).
+  let elevDimPlates = [];
+  let elevDimTextDrag = null;
   // SHAPE AND DIMENSION ON THE VIEW, and the snap (jb, 14 Nov 2026). The
   // corners of a shape in hand; a dimension string's points, and whether
   // they are done and the next press places the string; what the hand has

@@ -2558,6 +2558,7 @@
             // The window and door size tags: their boxes come back for a
             // press to pick, and the held one draws picked.
             tagPlates: (elevTagPlates = []),
+            dimPlates: (elevDimPlates = []),
             // POINTS THE INK DOES NOT MAKE, handed out as snap nodes: the
             // top of each roof heel on a section (jb, 12 Dec 2026).
             snapNodes: (elevSnapNodes = []),

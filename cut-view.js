@@ -3634,7 +3634,7 @@ if (!window.DraftCutView) {
         return;
       }
       if (m.kind === 'dim' && m.a && m.b && m.la && m.lb) {
-        paintElevDim(env, ctx, m, X, Y, notePx, C);
+        paintElevDim(env, ctx, m, X, Y, notePx, C, opts);
         return;
       }
       if (m.kind !== 'note' || !m.at) return;
@@ -3718,7 +3718,13 @@ if (!window.DraftCutView) {
   // A DIMENSION OVER THE VIEW, the plan's look: extension lines standing a
   // small gap off what they measure and running a touch past the line, an
   // arrowhead at each end, the figure on a knocked-out plate along the line.
-  function paintElevDim(env, ctx, m, X, Y, notePx, C) {
+  // `m.textAt` {along, off}: where the figure was dragged to (jb, 12 Dec
+  // 2026: "able to move the NUMBER for the dimension"), in the view's feet
+  // from the middle of its line -- along it (la to lb) and square to it -- so
+  // it stays put at any scale and prints where it was left on LAYOUT. Off the
+  // line, a thin leader runs from the line's middle to the figure.
+  // `opts.dimPlates`, when the page hands one, gets each figure's box.
+  function paintElevDim(env, ctx, m, X, Y, notePx, C, opts) {
     const fa = { x: X(m.a.u), y: Y(m.a.e) }, fb = { x: X(m.b.u), y: Y(m.b.e) };
     const da = { x: X(m.la.u), y: Y(m.la.e) }, db = { x: X(m.lb.u), y: Y(m.lb.e) };
     const len = Math.hypot(db.x - da.x, db.y - da.y);
@@ -3752,8 +3758,25 @@ if (!window.DraftCutView) {
     const F = typeof window !== 'undefined' ? window.DraftFormatters : null;
     const label = env && env.units === 'metric' && F && F.formatMetres
       ? F.formatMetres(feet) : (env && env.ftIn ? env.ftIn(feet) : feet.toFixed(2));
+    const midX = (da.x + db.x) / 2, midY = (da.y + db.y) / 2;
+    let tx = midX, ty = midY;
+    const at = m.textAt;
+    if (at && (Number(at.along) || Number(at.off))) {
+      const fl = Math.hypot(m.lb.u - m.la.u, m.lb.e - m.la.e) || 1;
+      const du = (m.lb.u - m.la.u) / fl, de = (m.lb.e - m.la.e) / fl;
+      const mu = (m.la.u + m.lb.u) / 2, me = (m.la.e + m.lb.e) / 2;
+      const along = Number(at.along) || 0, off = Number(at.off) || 0;
+      tx = X(mu + du * along - de * off);
+      ty = Y(me + de * along + du * off);
+      if (Math.hypot(tx - midX, ty - midY) > 4) {
+        ctx.save();
+        ctx.lineWidth = Math.min(ctx.lineWidth, 0.75);
+        ctx.beginPath(); ctx.moveTo(midX, midY); ctx.lineTo(tx, ty); ctx.stroke();
+        ctx.restore();
+      }
+    }
     ctx.save();
-    ctx.translate((da.x + db.x) / 2, (da.y + db.y) / 2);
+    ctx.translate(tx, ty);
     // Read from the bottom or the right of the sheet, never upside down.
     let turn = ang;
     if (turn > Math.PI / 2) turn -= Math.PI;
@@ -3762,6 +3785,11 @@ if (!window.DraftCutView) {
     ctx.font = `600 ${textPx(Math.max(9, notePx * 0.85))}px 'Barlow Condensed', system-ui, sans-serif`;
     const tw = ctx.measureText(label).width;
     const th = textPx(Math.max(9, notePx * 0.85));
+    if (opts && Array.isArray(opts.dimPlates) && m.id) {
+      const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
+      const w = (tw + 4) * c + (th + 2) * s, h = (tw + 4) * s + (th + 2) * c;
+      opts.dimPlates.push({ id: String(m.id), x: tx - w / 2, y: ty - h / 2, w, h });
+    }
     ctx.fillStyle = C.ground;
     ctx.fillRect(-tw / 2 - 2, -th / 2 - 1, tw + 4, th + 2);
     ctx.fillStyle = ctx.strokeStyle;
