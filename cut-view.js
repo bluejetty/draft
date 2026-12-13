@@ -7713,6 +7713,16 @@ if (!window.DraftCutView) {
       // landing was drawn only where the cut crossed it. A landing the cut
       // only sees is drawn too, in the lighter line of everything beyond,
       // so the flight runs on to the landing and the landing to the wall.
+      // ── A LANDING'S SHEATHING (jb, 12 Dec 2026: "can we draw the
+      // sheating (3/4")"): the 8" band is 2x8 joists (7 1/4") under 3/4"
+      // sheathing, and the sheathing's underside is a line across it, in
+      // the band's own ink and weight.
+      const landingSheathing = (x, wid, e) => {
+        ctx.beginPath();
+        ctx.moveTo(x, yOf(e - SS.STAIR_LANDING_SHEATHING_IN / 12));
+        ctx.lineTo(x + wid, yOf(e - SS.STAIR_LANDING_SHEATHING_IN / 12));
+        ctx.stroke();
+      };
       const flatsSeen = SS.stairUnfold ? SS.stairUnfold(layout, parts.split).flats : [];
       const markU = [projU(cut.startPt), projU(cut.endPt)];
       // EACH RUN WITH ITS FLIGHT: the top run the first, the bottom run the
@@ -7852,6 +7862,7 @@ if (!window.DraftCutView) {
           ctx.strokeStyle = ink(0.45); ctx.lineWidth = 1;
           ctx.fillRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
           ctx.strokeRect(x, yOf(band.e), wid, (8 / 12) * pxPerFt);
+          landingSheathing(x, wid, band.e);
           if (railed) {
             ctx.beginPath();
             landingRail(...railSpan(lo, hi, band.e), landing.poly, band.e).forEach(([a, b]) => {
@@ -8065,6 +8076,7 @@ if (!window.DraftCutView) {
           ctx.fillStyle = landFill;
           ctx.fillRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
           ctx.strokeRect(x, yOf(eL), wid, (8 / 12) * pxPerFt);
+          landingSheathing(x, wid, eL);
           if (railSides.length && landingRailKept(landing)) {
             ctx.strokeStyle = C.line; ctx.lineWidth = 2;
             ctx.beginPath();

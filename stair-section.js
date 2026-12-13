@@ -37,7 +37,9 @@ if (!window.DraftStairSection) {
   const STAIR_TOP_NOSING_IN = 0.5;
   const STAIR_TOP_BACKING_IN = STAIR_OPENING_NOSING_MIN_IN - STAIR_TOP_NOSING_IN;
   // A flat landing's structural band, as the panes draw it.
+  // jb, 12 Dec 2026: 2x8 joists (7 1/4") under 3/4" sheathing, drawn as two.
   const STAIR_LANDING_BAND_IN = 8;
+  const STAIR_LANDING_SHEATHING_IN = 0.75;
 
   // Turned shapes draw UNFOLDED along the walk line: a flat landing adds its
   // depth to the developed run; winders unfold to the straight length.
@@ -365,6 +367,11 @@ if (!window.DraftStairSection) {
       ctx.lineWidth = 1.25;
       ctx.fillRect(x, yOf(band.e), w, (8 / 12) * pxPerFt);
       ctx.strokeRect(x, yOf(band.e), w, (8 / 12) * pxPerFt);
+      // The sheathing's underside, 3/4" down.
+      ctx.beginPath();
+      ctx.moveTo(x, yOf(band.e - STAIR_LANDING_SHEATHING_IN / 12));
+      ctx.lineTo(x + w, yOf(band.e - STAIR_LANDING_SHEATHING_IN / 12));
+      ctx.stroke();
       ctx.fillStyle = 'rgba(29,31,32,0.7)';
       ctx.font = noteFont;
       ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
@@ -618,6 +625,8 @@ if (!window.DraftStairSection) {
     STAIR_RISER_THICK_IN,
     STAIR_STRINGER_DROP_IN,
     STAIR_OPENING_NOSING_MIN_IN,
+    STAIR_LANDING_BAND_IN,
+    STAIR_LANDING_SHEATHING_IN,
     devRun,
     stairFlights,
     stairUnfold,
