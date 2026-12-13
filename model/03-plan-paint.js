@@ -201,8 +201,8 @@
   // different scale, his own SCALE pick on that level lets go, the level
   // follows the sheet, and its AUTO DIMS rows are laid again at the new
   // paper spacing. A pick made AFTER that holds until the sheet changes
-  // again. A level seen for the first time (a file saved before this) only
-  // has its sheet noted: an old pick is kept until the sheet next changes.
+  // again. A level whose sheet was never noted (a file saved before this,
+  // or one never picked or auto-dimensioned since) keeps what it has.
   // Not marked unsaved (opening a file is not an edit, as settleGarageTags):
   // it is written with the next save.
   const DIM_SHEET_EPS = 1e-9;
@@ -219,11 +219,10 @@
       const id = Number(level.id);
       const sheet = dimLayoutPif(id);
       const seen = drawing.dimScaleSheets?.[id];
-      if (seen === undefined) {
-        // First look: note the sheet only (key-for-key when there is none).
-        if (sheet) noteDimSheet(id);
-        return;
-      }
+      // NEVER SEEN: nothing to compare, and nothing written -- a file opened
+      // and saved untouched comes back key for key. The sheet is noted when
+      // he picks a SCALE or the level's AUTO DIMS are laid (placeAutoDims).
+      if (seen === undefined) return;
       if (!sheet || Math.abs(Number(seen) - sheet) < DIM_SHEET_EPS) {
         if (!sheet && Number(seen) !== 0) noteDimSheet(id);
         return;
