@@ -2278,7 +2278,6 @@
     const R = window.DraftRender2D;
     const env = paintEnv();
     const B = window.DraftBuildHouse;
-    const F = window.DraftFormatters;
     // ── THE PADS GO DOWN FIRST, UNDER EVERYTHING THEY CARRY ─────────────────
     //
     // Movie, 25 Sep: "we have beam and columns, but no footing, we will need
@@ -2298,13 +2297,11 @@
     // the posts and beams on it are drawn last of the geometry.
     if (activeViewId() === 'foundation' && B) {
       B.padGroups(columns()).forEach(group => R.drawPadGroup2D(ctx, toS, group, {
-        // ONE PAD KEEPS ITS TYPE, several pour as a measured rectangle -- dc's
-        // wording, because "TYP 36x36" is a schedule reference and a combined
-        // pour has no row to refer to.
-        label: group.columns.length === 1
-          ? B.footingFor(group.columns[0].footing).label
-          : `COMBINED ${F.formatInchesOnly((group.maxX - group.minX) * 12)}`
-            + `×${F.formatInchesOnly((group.maxZ - group.minZ) * 12)} PAD`,
+        // ONE PAD KEEPS ITS TYPE, several pour as a measured rectangle --
+        // dc's wording, because "TYP 36x36" is a schedule reference and a
+        // combined pour has no row to refer to. Posts stacked on one spot
+        // are still ONE pad (build-house padGroupLabel, jb 12 Dec 2026).
+        label: B.padGroupLabel(group),
       }, env));
     }
   };

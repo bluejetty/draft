@@ -96,7 +96,7 @@ if (MUTATE) {
   process.exit(all ? 0 : 1);
 }
 
-const { COLUMN_FOOTINGS, footingFor, padSizeIn, padGroups, pileMark } =
+const { COLUMN_FOOTINGS, footingFor, padSizeIn, padGroups, padGroupLabel, pileMark } =
   require('./harness-env.js').loadDraftModules().DraftBuildHouse;
 
 let failed = 0, ran = 0;
@@ -160,6 +160,23 @@ const pad = (x, z, footing = 'pad36', extra = {}) => ({ point: { x, z }, footing
     padGroups([pad(0, 0), pad(3.5, 0)]).length, 1);
   check('a hair further apart do not',
     padGroups([pad(0, 0), pad(3.51, 0)]).length, 2);
+}
+
+// ── WHAT A POUR SAYS ON THE PLAN (jb, 12 Dec 2026) ─────────────────────────
+// "why does it say COMBINED 36 x 36 pad? think it should just say TYP 36 X 36
+// PAD". Two posts on one spot are one ordinary pad.
+{
+  check('one pad says its type', padGroupLabel(padGroups([pad(0, 0)])[0]), 'TYP 36×36 PAD');
+  check('two posts on the same spot are still TYP',
+    padGroupLabel(padGroups([pad(0, 0), pad(0, 0)])[0]), 'TYP 36×36 PAD');
+  check('a hair off the same spot too',
+    padGroupLabel(padGroups([pad(0, 0), pad(0.02, 0)])[0]), 'TYP 36×36 PAD');
+  check('a 36 inside a 42 reads as the 42',
+    padGroupLabel(padGroups([pad(0, 0), pad(0, 0, 'pad42')])[0]), 'MED 42×42 PAD');
+  check('a real joined pour is COMBINED, sizes written like the table',
+    padGroupLabel(padGroups([pad(0, 0), pad(3.2, 0)])[0]), 'COMBINED 74 3/8×36 PAD');
+  check('a typed pad size names its size',
+    padGroupLabel(padGroups([pad(0, 0, 'pad36', { padIn: 48 })])[0]), '48×48 PAD');
 }
 
 // ── UNION-FIND, NOT A PAIRWISE SWEEP ───────────────────────────────────────
