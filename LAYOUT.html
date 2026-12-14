@@ -2645,8 +2645,9 @@ class Component extends PageLogic {
   // perfectly. if the user need to move it they all move and stay lined up
   // perfectly on each page (or ... unlock a page to move it as needed (if
   // they press lock again go back to the position of the other LOCKED items
-  // or if none, lock the next item based on its position". Not the site,
-  // roof or electric plans, and not elevations or sections.
+  // or if none, lock the next item based on its position". Not the site
+  // or electric plans, and not elevations or sections; the roof plan only
+  // at a floor plan's scale (below).
   //
   // LINED UP = REGISTERED: one point of the house sits on the same paper
   // point on every locked sheet, so the sheets flip over one another. A plan
@@ -2659,10 +2660,36 @@ class Component extends PageLogic {
   // ONE PER SHEET: two plans on one sheet registered would draw on top of
   // each other, so only a sheet's first lockable plan joins; the rest are
   // free. ONE SCALE: a plan at another scale than the group's is free too.
-  _lockable(viewport, sheets = this.state.sheets) {
+  //
+  // THE ROOF PLAN JOINS AT THE FLOOR PLANS' SCALE (jb, 14 Dec 2026): "when
+  // roof plan is same scale as the other 'floor plans' can we have the
+  // layout lock available to move the roof plan same as the floor plans".
+  // A roof plan is lockable while some floor plan on the set is drawn at its
+  // scale; at any other scale it wears no padlock and is free, as before.
+  _lockable(viewport, sheets = this.state.sheets, viewports = this.state.viewports) {
+    if (!this._floorLockable(viewport, sheets)) {
+      if (!this._roofPlanShape(viewport, sheets)) return false;
+      return (viewports || []).some(v => v.id !== viewport.id && this._floorLockable(v, sheets)
+        && Math.abs(v.pif - viewport.pif) <= 1e-9);
+    }
+    return true;
+  }
+
+  // The plans that lock at any scale: floors, basement, foundation.
+  _floorLockable(viewport, sheets = this.state.sheets) {
+    if (!this._lockablePlanShape(viewport, sheets)) return false;
+    const levelId = Number(viewport.levelId);
+    return levelId !== SITE_LEVEL_ID && levelId !== ROOF_LEVEL_ID;
+  }
+
+  _roofPlanShape(viewport, sheets = this.state.sheets) {
+    return this._lockablePlanShape(viewport, sheets) && Number(viewport.levelId) === ROOF_LEVEL_ID;
+  }
+
+  _lockablePlanShape(viewport, sheets) {
     if (!viewport || viewport.kind !== 'plan' || viewport.source != null) return false;
     const levelId = Number(viewport.levelId);
-    if (!(levelId > 0) || levelId === SITE_LEVEL_ID || levelId === ROOF_LEVEL_ID) return false;
+    if (!(levelId > 0)) return false;
     const title = String(sheets?.[(viewport.sheet || 1) - 1]?.title || '');
     if (/ELECTRIC/i.test(title)) return false;
     return Boolean(this._planBounds(levelId));
@@ -2681,7 +2708,7 @@ class Component extends PageLogic {
     const candidates = viewports
       .map((viewport, at) => ({ viewport, at }))
       .filter(({ viewport }) => viewport.id !== exceptId && viewport.unlocked !== true
-        && this._lockable(viewport, sheets))
+        && this._lockable(viewport, sheets, viewports))
       .sort((a, b) => ((a.viewport.sheet || 1) - (b.viewport.sheet || 1)) || (a.at - b.at));
     if (!candidates.length) return null;
     const ref = candidates[0].viewport;

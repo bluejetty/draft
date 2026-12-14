@@ -4,8 +4,9 @@
 // all lined up perfectly. if the user need to move it they all move and stay
 // lined up perfectly on each page (or ... unlock a page to move it as needed
 // (if they press lock again go back to the position of the other LOCKED
-// items or if none, lock the next item based on its position". Not the site,
-// roof or electric plans, not elevations or sections.
+// items or if none, lock the next item based on its position". Not the site
+// or electric plans, not elevations or sections. The roof plan only at a
+// floor plan's scale (jb, 14 Dec 2026).
 //
 // LINED UP = the same point of the house on the same paper point on every
 // locked sheet: `_lockOrigin` (where the model's origin lands) is equal.
@@ -260,7 +261,73 @@ test('a dealt set comes lined up; the site and roof plans are not locked', async
   const locked = plans.filter(p => s[p.id].locked).map(p => p.id);
   expect(locked.length, 'main plan, 2nd plan, foundation at least').toBeGreaterThanOrEqual(3);
   expectLinedUp(s, locked);
-  plans.filter(p => p.levelId === 7 || p.levelId === 8).forEach(p => expect(s[p.id].lockable).toBe(false));
+  plans.filter(p => p.levelId === 8).forEach(p => expect(s[p.id].lockable).toBe(false));
+  // A ROOF PLAN joins only at a floor plan's scale (jb, 14 Dec 2026).
+  const vps = await page.evaluate(() => globalThis.eval('page').state.viewports);
+  plans.filter(p => p.levelId === 7).forEach(p => {
+    const roof = vps.find(v => v.id === p.id);
+    const floorAtScale = vps.some(v => v.kind === 'plan' && ![7, 8].includes(v.levelId) && s[v.id].lockable
+      && Math.abs(v.pif - roof.pif) < 1e-9);
+    expect(s[p.id].lockable).toBe(floorAtScale);
+  });
+});
+
+// THE ROOF PLAN AT THE FLOOR PLANS' SCALE (jb, 14 Dec 2026): "when roof plan
+// is same scale as the other 'floor plans' can we have the layout lock
+// available to move the roof plan same as the floor plans".
+const ROOF = { id: 1, levelId: 7, pitch: 4, overhang: 2,
+  points: [point(-2, -2), point(26, -2), point(26, 18), point(-2, 18)], edges: ['eave', 'gable', 'eave', 'gable'] };
+const withRoof = (pif, extra = {}) => ({
+  ...HAND,
+  nextViewportId: 6,
+  sheets: [...HAND.sheets, { title: 'ROOF PLAN' }],
+  viewports: [...HAND.viewports,
+    { id: 5, kind: 'plan', levelId: 7, view: 'plan', pif, xIn: 9.5, yIn: 6.5, sheet: 5, ...extra }],
+});
+const roofHouse = layout => ({ ...houseDrawing(layout), roofs: [ROOF] });
+
+test('a roof plan at the floor plans\' scale wears the padlock, lines up and moves with them', async ({ page }) => {
+  await openLayout(page, roofHouse(withRoof(0.25)));
+  const before = await lockState(page);
+  expect(before[5].lockable).toBe(true);
+  expect(before[5].locked).toBe(true);
+  expectLinedUp(before, [1, 2, 3, 5]);
+
+  // Moving the main floor plan's window carries the roof plan along.
+  const w = before[1].window;
+  const edge = { xIn: w.xIn + w.wIn / 4, yIn: w.yIn + w.hIn - 0.03 };
+  await dragSheet(page, edge, { xIn: edge.xIn + 1, yIn: edge.yIn + 0.5 });
+  const moved = await lockState(page);
+  expectLinedUp(moved, [1, 2, 3, 5]);
+  expect(moved[5].window.xIn - before[5].window.xIn).toBeCloseTo(1, 1);
+  expect(moved[5].window.yIn - before[5].window.yIn).toBeCloseTo(0.5, 1);
+
+  // Its own padlock lets it go and takes it back, like a floor plan's.
+  await showSheet(page, 5);
+  await padlock(page, 5);
+  expect((await lockState(page))[5].locked).toBe(false);
+  expect((await savedViewports(page))[5].unlocked).toBe(true);
+  await padlock(page, 5);
+  const back = await lockState(page);
+  expect(back[5].locked).toBe(true);
+  expectLinedUp(back, [1, 2, 3, 5]);
+});
+
+test('a roof plan at another scale has no padlock and stays where it is laid', async ({ page }) => {
+  await openLayout(page, roofHouse(withRoof(0.125)));
+  const before = await lockState(page);
+  expect(before[5].lockable).toBe(false);
+  expect(before[5].window.xIn + before[5].window.wIn / 2).toBeCloseTo(9.5, 4);
+  const shown = await page.evaluate(() => {
+    const app = globalThis.eval('page');
+    return app._lockIconShown(app.state.viewports.find(v => v.id === 5));
+  });
+  expect(shown).toBe(false);
+  const w = before[1].window;
+  const edge = { xIn: w.xIn + w.wIn / 4, yIn: w.yIn + w.hIn - 0.03 };
+  await dragSheet(page, edge, { xIn: edge.xIn + 1, yIn: edge.yIn });
+  const moved = await lockState(page);
+  expect(moved[5].window.xIn).toBeCloseTo(before[5].window.xIn, 4);
 });
 
 test('a dealt sheet let go, panned and moved, locks back onto the others\' window and spot', async ({ page }) => {
