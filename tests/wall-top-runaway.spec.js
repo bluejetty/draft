@@ -77,3 +77,49 @@ test('real corners still meld: an L, a tee and a slight kink', async ({ page }) 
   expect(s.minZ).toBeGreaterThan(-1);
   expect(s.maxZ).toBeLessThan(25);
 });
+
+// AND THE WALLS PLAN ITSELF (jb, 14 Dec 2026: the same two lines "on the roof
+// plan and some floor plans"). The plan painter (render-2d drawWallSeg2D)
+// melds a wall ending on another's middle as a tee, and its faces ran on to
+// the host's face line wherever that crossed -- for a stem a hair off its
+// host, far off the screen on both sides.
+test('the walls plan draws no runaway face for a stem a hair off its host', async ({ page }) => {
+  test.setTimeout(120000);
+  const fs = require('fs');
+  const path = require('path');
+  await h.openModel(page, { webgl: false });
+  const d = JSON.parse(fs.readFileSync(
+    path.join(__dirname, '..', 'proto', 'repro-movie-detached-2storey.draft'), 'utf8'));
+  const host = d.walls.filter(w => w.levelId === 3 && (w.view || 'plan') === 'plan'
+    && Math.abs(w.start.z - w.end.z) < 0.01)
+    .sort((a, b) => Math.abs(b.end.x - b.start.x) - Math.abs(a.end.x - a.start.x))[0];
+  const mid = { x: (host.start.x + host.end.x) / 2, z: host.start.z + 0.001 };
+  const dir = Math.sign(host.end.x - host.start.x);
+  const run = Math.abs(host.end.x - host.start.x) / 2 - 0.5;
+  d.walls.push({ ...host, id: 'wall-hair-off', start: mid,
+    end: { x: mid.x + dir * run, z: mid.z + run * 0.0015 } });
+  await page.evaluate(async ({ saved }) => {
+    await window.SharedFileStore.saveSharedFile(
+      new File([JSON.stringify(saved)], 'drawing.json', { type: 'application/json' }), 'model-drawing');
+  }, { saved: d });
+  await page.goto('/MODEL.html?mode=day&level=3&view=plan');
+  await expect(page.locator('#readout')).toContainText(/scale|walls/, { timeout: 10000 });
+  await page.waitForTimeout(500);
+  const long = await page.evaluate(() => {
+    const el = document.getElementById('plan');
+    const found = [];
+    const P = CanvasRenderingContext2D.prototype;
+    const oL = P.lineTo, oM = P.moveTo;
+    let last = null;
+    P.moveTo = function (x, y) { last = { x, y }; return oM.call(this, x, y); };
+    P.lineTo = function (x, y) {
+      if (this.canvas === el && last && Math.hypot(x - last.x, y - last.y) > el.width * 0.9
+        && /drawWallSeg2D/.test(new Error().stack)) found.push({ a: last, b: { x, y } });
+      last = { x, y };
+      return oL.call(this, x, y);
+    };
+    try { paint(); } finally { P.lineTo = oL; P.moveTo = oM; }
+    return found;
+  });
+  expect(long).toEqual([]);
+});

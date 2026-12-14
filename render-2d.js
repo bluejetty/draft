@@ -147,7 +147,14 @@ if (!window.DraftRender2D) {
         const hostAcross = stemSide >= 0 ? hostMetric.shownLast : hostMetric.shownFirst;
         const hostOrigin = pointOnWall(host.seg, host.at, hostAcross);
         const ix = hostOrigin && lineIntersection(currentOrigin, dxOut, dzOut, hostOrigin, hdx, hdz);
-        return ix ? { point: ix, resolved: true } : { point: fallback, resolved: false };
+        // A STEM A HAIR OFF ITS HOST (jb, 14 Dec 2026: two dark lines right
+        // across every plan that nothing picks): a wall ending on another at
+        // a fraction of a degree met the host's face hundreds of feet away,
+        // and its faces were drawn all the way there. Held to the miter's
+        // own limit: past it the stem keeps its square end.
+        const teeLimit = Math.max(totalFt, hostMetric.total) * 8;
+        return ix && Math.hypot(ix.x - pt.x, ix.z - pt.z) <= teeLimit
+          ? { point: ix, resolved: true } : { point: fallback, resolved: false };
       }
       if (join.type === 'continuation' || join.type === 'multi') {
         // Continuous hosts and cross intersections do not have an exposed
