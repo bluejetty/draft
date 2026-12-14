@@ -387,19 +387,27 @@
   // sits in the conc wall. make them 4" "in" the conc and 8" wide on the
   // plan." beam-pockets.js finds them, render-2d paints them like a buck;
   // the FOUNDATION sheet asks the same module. `data-beam-pockets` counts.
-  const paintBeamPockets = () => {
+  // A pocket shows by default only at a DROPPED beam's end; the beam's own
+  // pocketStart / pocketEnd says otherwise (jb, 14 Dec 2026), set by a click
+  // on the end (toggleBeamPocketAt, model/08). `all` lists the ends that
+  // could take one, on or off, for that click.
+  const beamPocketsHere = (all = false) => {
     const BP = window.DraftBeamPockets;
-    const R = window.DraftRender2D;
     const G = window.DraftGeometry2D;
-    const pocketView = activeViewId() === 'foundation';
-    const pockets = pocketView && BP && R.drawBeamPockets2D ? BP.beamPockets({
-      walls: drawing?.walls || [],
-      beams: drawing?.beams || [],
+    if (activeViewId() !== 'foundation' || !BP || !drawing) return [];
+    return BP.beamPockets({
+      walls: drawing.walls || [],
+      beams: drawing.beams || [],
       levelId: activeLevelId(),
-      buildType: drawing?.buildType ?? null,
+      buildType: drawing.buildType ?? null,
       thicknessFt: openingThicknessFt(),
       faceOffsets: G.wallFaceOffsets,
-    }) : [];
+      all,
+    });
+  };
+  const paintBeamPockets = () => {
+    const R = window.DraftRender2D;
+    const pockets = R.drawBeamPockets2D ? beamPocketsHere() : [];
     canvas.setAttribute('data-beam-pockets', String(pockets.length));
     if (!pockets.length) return;
     R.drawBeamPockets2D(ctx, toS, pockets, {
