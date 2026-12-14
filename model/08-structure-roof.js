@@ -2555,6 +2555,62 @@
     return line;
   };
 
+  // ── A BEAM POCKET ON OR OFF (jb, 14 Dec 2026) ─────────────────────────
+  //
+  // "when the beam is FLUSH i don't need the beam pocket .. can i be to
+  // click on the end of the beam over a foundation wall and turn on or off a
+  // beam pocket. (you can draw it in for dropped beams)", and "sometimes
+  // dropped beams won't need it if the foundation is for bilevel too, so we
+  // should make it on/off able so the user can decide". On the FOUNDATION
+  // view a Select press on a beam's end where it meets the concrete (the
+  // pocket's 8" x 4" notch, or within POCKET_HIT_PX of it or of the end)
+  // turns that end's pocket the other way: the beam's pocketStart /
+  // pocketEnd, saved with it. One UNDO. A picked beam's end square is for
+  // dragging the end (beamEndAt, model/09), so a picked row is left to it.
+  const POCKET_HIT_PX = 10;
+  const beamPocketAt = (sx, sy) => {
+    if (!drawing || !filterAllows('beam')) return null;
+    const picked = new Set(selection.filter(entry => entry.type === 'beam').map(entry => entry.item));
+    let best = null;
+    beamPocketsHere(true).forEach(pocket => {
+      const beam = (drawing.beams || []).find(b => b.id === pocket.beamId);
+      if (!beam || picked.has(beam)) return;
+      const c = pocket.corners.map(pt => toS({ x: pt.x, y: 0, z: pt.z }));
+      // Inside the notch, or near one of its edges, or near the beam's end.
+      let inside = false;
+      for (let i = 0, j = c.length - 1; i < c.length; j = i, i += 1) {
+        if ((c[i].y > sy) !== (c[j].y > sy)
+          && sx < (c[j].x - c[i].x) * (sy - c[i].y) / (c[j].y - c[i].y) + c[i].x) inside = !inside;
+      }
+      const segD = (a, b) => {
+        const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+        const t = l2 ? Math.max(0, Math.min(1, ((sx - a.x) * dx + (sy - a.y) * dy) / l2)) : 0;
+        return Math.hypot(a.x + dx * t - sx, a.y + dy * t - sy);
+      };
+      const endS = toS(beam[pocket.end]);
+      const d = inside ? 0 : Math.min(Math.hypot(endS.x - sx, endS.y - sy),
+        ...c.map((p, i) => segD(p, c[(i + 1) % c.length])));
+      if (d <= POCKET_HIT_PX && (!best || d < best.d)) best = { pocket, beam, d };
+    });
+    return best;
+  };
+  const toggleBeamPocketAt = (sx, sy) => {
+    const BP = window.DraftBeamPockets;
+    const hit = BP && beamPocketAt(sx, sy);
+    if (!hit) return false;
+    const { pocket, beam } = hit;
+    const key = BP.END_KEY[pocket.end];
+    const before = JSON.parse(JSON.stringify(beam));
+    // ON is the default, so ON is no word at all; OFF is saved on the beam.
+    const nowOn = !pocket.on;
+    if (nowOn) delete beam[key]; else beam[key] = false;
+    undoStack.push({ kind: 'props', edits: [{ item: beam, before }] });
+    markDirty();
+    sayOnStrip(`BEAM POCKET ${nowOn ? 'ON' : 'OFF'} at that end. Click the end again to turn it ${nowOn ? 'OFF' : 'ON'}, or UNDO.`);
+    paint();
+    return true;
+  };
+
   // ── FLUSH OR DROPPED, ONE SPAN AT A TIME (jb, 19 Nov 2026) ─────────────
   //
   // "put flush or dropped on each section between columns and allow user to
@@ -2597,8 +2653,10 @@
     let nextId = newStructureId(list);
     const extra = [];
     const piece = (a, b) => ({ ...JSON.parse(JSON.stringify(beam)), id: nextId++, start: at(a), end: at(b) });
-    if (from > CUT_TOL) extra.push(piece(0, from));
-    if (to < len - CUT_TOL) extra.push(piece(to, len));
+    // A POCKET SAID ON OR OFF (pocketStart / pocketEnd) stays with the end
+    // it was said for: a cut end is a new end and takes the default.
+    if (from > CUT_TOL) { const p = piece(0, from); delete p.pocketEnd; extra.push(p); delete beam.pocketStart; }
+    if (to < len - CUT_TOL) { const p = piece(to, len); delete p.pocketStart; extra.push(p); delete beam.pocketEnd; }
     // THE RECORD ITSELF BECOMES THE SPAN, so the selection and every painter
     // holding it still hold the piece that was pressed.
     beam.start = at(from);
@@ -2623,9 +2681,15 @@
       touch(keep.b);
       const fwd = s(keep.b.end) >= s(keep.b.start);
       const lo = prev.lo, hi = cur.hi;
+      // The joined piece's two outer ends keep what was said for them.
+      const loSay = (s(prev.b.start) <= s(prev.b.end) ? prev.b.pocketStart : prev.b.pocketEnd);
+      const hiSay = (s(cur.b.start) <= s(cur.b.end) ? cur.b.pocketEnd : cur.b.pocketStart);
       const p = t => ({ x: o.x + ux * t, y: keep.b.start.y || 0, z: o.z + uz * t });
       keep.b.start = p(fwd ? lo : hi);
       keep.b.end = p(fwd ? hi : lo);
+      [['pocketStart', fwd ? loSay : hiSay], ['pocketEnd', fwd ? hiSay : loSay]].forEach(([key, say]) => {
+        if (say === true || say === false) keep.b[key] = say; else delete keep.b[key];
+      });
       const idx = list.indexOf(gone.b);
       if (idx >= 0) list.splice(idx, 1);
       keep.lo = lo; keep.hi = hi;
