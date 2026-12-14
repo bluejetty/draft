@@ -2327,7 +2327,7 @@
     const moveTypable = moveReady || dimReady || stretchReady || typedMidDrag;
     const typable = !!(((drawsRun() && drawStart)
       || (activeTool === 'outline' && outlineCorners.length)) && cursorWorld) || moveTypable
-      || !!shedRun() || loopTypable();
+      || !!shedRun() || loopTypable() || (typeof dimTypable === 'function' && dimTypable());
     if (lengthBox.disabled === typable) {
       lengthBox.disabled = !typable;
       if (!typable) lengthBox.value = '';
