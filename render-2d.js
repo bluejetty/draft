@@ -766,7 +766,10 @@ if (!window.DraftRender2D) {
       // no wall stands there, so no wall line on a sheet; only the drafter's
       // own plan shows it, dashed, to pick and switch back on.
       const G2 = typeof window !== 'undefined' ? window.DraftGeometry2D : null;
-      const wallOff = isGable && G2 && G2.roofGableOpen ? !!G2.roofGableOpen(roof, index) : false;
+      // ON PLAN OFF (jb, 14 Dec 2026): no wall line either, though the wall
+      // stands on the elevations (geometry-2d roofWallOnPlan).
+      const wallOff = isGable && G2 && (G2.roofWallOnPlan ? !G2.roofWallOnPlan(roof, index)
+        : G2.roofGableOpen ? !!G2.roofGableOpen(roof, index) : false);
       if (isGable && !wallOff && wallRing && insets[index] > 0) {
         const wa = wallRing[index], wb = wallRing[(index + 1) % count];
         const over = Array.isArray(wallOver) && Array.isArray(wallOver[index]) ? wallOver[index] : [];

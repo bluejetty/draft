@@ -659,7 +659,10 @@ if (!window.DraftLayoutPlan) {
     // piece, so where two meet the corner reads as one wall.
     if (geo.roofGableWallBands && Number(levelId) === ROOF_SHEET_LEVEL_ID
       && env.siteFootprint !== true && env.shell !== true && env.listing !== true) {
-      const quads = roofs.flatMap(roof => geo.roofGableWallBands(roof)).filter(band => !band.open)
+      // ON PLAN OFF (jb, 14 Dec 2026) leaves a band off the sheet too, the
+      // wall still standing on the elevations; a wall OFF set ON PLAN prints.
+      const quads = roofs.flatMap(roof => geo.roofGableWallBands(roof))
+        .filter(band => (band.onPlan === undefined ? !band.open : band.onPlan))
         .map(band => band.quad);
       greyStubQuads(saved, plateWalls, thicknessFt).forEach(q => quads.push(q));
       if (quads.length) {

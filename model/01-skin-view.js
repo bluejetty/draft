@@ -2203,11 +2203,16 @@
         // this on model (dotted) but n the const layout window don't print
         // the dotted gables"): dashed on the live plan, left off every other
         // canvas (LAYOUT viewports, prints, pictures).
+        // ON PLAN OFF (jb, 14 Dec 2026: "show the some gables on the
+        // elevation but not on the floor plan") reads the same way: a
+        // dashed mark here to pick it by, nothing on paper. A wall OFF but
+        // set ON PLAN draws solid. geometry-2d roofWallOnPlan.
         const live = ctx.canvas === canvas;
+        const hidden = band => (band.onPlan === undefined ? band.open : !band.onPlan);
         bands.forEach(band => {
-          if (band.open && !live) return;
+          if (hidden(band) && !live) return;
           trace(band.quad);
-          if (band.open) {
+          if (hidden(band)) {
             ctx.save();
             ctx.setLineDash([5, 4]);
             ctx.stroke();
@@ -2218,6 +2223,7 @@
           ctx.stroke();
         });
         if (ctx.canvas === canvas) canvas.dataset.gableWallsOpen = String(bands.filter(b => b.open).length);
+        if (ctx.canvas === canvas) canvas.dataset.gableWallsOffPlan = String(bands.filter(hidden).length);
         const lit = skin['draw-selected'] || '#2f8cff';
         bands.filter(picked).forEach(band => {
           trace(band.quad);
