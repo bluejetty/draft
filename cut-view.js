@@ -11644,10 +11644,22 @@ if (!window.DraftCutView) {
           // rake, flush with the board and in its finish, and the seam rule
           // took the board's underside line away the whole way up.
           const footDrop = roofFasciaFt(roof);
+          // ONLY A WALL NEAR THE GABLE'S OWN WALL LINE COVERS IT -- in front
+          // of it, or behind it by no more than half the roof's own depth,
+          // so never the far end's gable (jb, 14 Dec 2026, TIMBER E1: "turned the gable on and this
+          // happened"). The test read no depth, so the house's far gable
+          // wall, standing taller 41 ft behind, "covered" the main front
+          // gable: it was never drawn, and the back wall's shake gable
+          // showed through above the bay roof.
+          const ovI = Array.isArray(roof.edgeOverhang) ? Number(roof.edgeOverhang[i]) : NaN;
+          const wallDepth = depth - (Number.isFinite(ovI) ? ovI : overhang);
+          const depths = pts.map(p => p.x * dir.x + p.z * dir.z);
+          const reach = Math.max(GABLE_SOFFIT_REACH_FT, (Math.max(...depths) - Math.min(...depths)) / 2);
+          const nearEnough = g => !(Number.isFinite(g.face?.depth) && g.face.depth < wallDepth - reach);
           const coveredBy = u => {
             const h = rakeAt(u);
             return faceGeoms.find(g => u >= g.loU - SAME_POINT_FT && u <= g.hiU + SAME_POINT_FT
-              && topOfAt(g, u) >= h - footDrop - GABLE_INFILL_EPS) || null;
+              && nearEnough(g) && topOfAt(g, u) >= h - footDrop - GABLE_INFILL_EPS) || null;
           };
           const samples = Math.min(256, Math.max(2, Math.ceil((hi - lo) / 0.5)));
           const station = s => lo + (hi - lo) * s / samples;
@@ -11685,12 +11697,31 @@ if (!window.DraftCutView) {
             }, { liftAll: true });
             tops.splice(0, tops.length, ...peakStations(tops, topAt));
             if (!tops.some(t => t.top > base + 0.05)) return;
-            const donorFace = r.before || r.after;
+            // WHAT DRESSES IT (jb, 14 Dec 2026, TIMBER E1): a wall in the
+            // gable's own plane that the run starts or ends against (the
+            // gable runs on from it); else the wall standing under its wall
+            // line; else, as before, whichever wall the run meets -- which
+            // had the main front gable in a 1 ft stucco stub's finish.
+            const uMid = (u0 + u1) / 2;
+            const under = faceGeoms.filter(g => !g.face.garage && !g.face.gableInfill
+              && g.loU <= uMid + SAME_POINT_FT && g.hiU >= uMid - SAME_POINT_FT
+              && Number.isFinite(g.face.depth) && Math.abs(g.face.depth - wallDepth) <= 1.5
+              && Math.abs((g.face.level?.wallTop ?? NaN) - base) <= 0.6)
+              .sort((p, q) => Math.abs(p.face.depth - wallDepth) - Math.abs(q.face.depth - wallDepth))[0] || null;
+            const samePlane = [r.before, r.after].find(g => g && Number.isFinite(g.face.depth)
+              && Math.abs(g.face.depth - wallDepth) < 0.05) || null;
+            const donorFace = samePlane || under || r.before || r.after;
             const donor = donorFace ? donorFace.face.wall
               : (faceGeoms.filter(g => !g.face.garage).sort((p, q) =>
                 Math.min(Math.abs(p.loU - u0), Math.abs(p.hiU - u1))
                 - Math.min(Math.abs(q.loU - u0), Math.abs(q.hiU - u1)))[0] || {}).face?.wall;
             if (!donor) return;
+            // Lapped half an inch into the wall it runs on from, so the two
+            // fills close with no seam stroke (see sideSeamTop's twin).
+            if (samePlane) {
+              const LAP = 1 / 24;
+              if (samePlane === r.before) { u0 -= LAP; tops[0] = { ...tops[0], u: u0 }; } else { u1 += LAP; tops[tops.length - 1] = { ...tops[tops.length - 1], u: u1 }; }
+            }
             const start = at(u0), end = at(u1);
             // THE DONOR'S BANDS COME WITH IT (jb, 26 Nov 2026): the gable is
             // that wall carried up, so vinyl laid as a band on the wall runs
@@ -11701,7 +11732,9 @@ if (!window.DraftCutView) {
               start: { x: start.x, y: 0, z: start.z }, end: { x: end.x, y: 0, z: end.z },
               hoodOf: null, gableInfill: true };
             const level = donorFace ? donorFace.face.level : storey.level;
-            const face = { wall, u1: u0, u2: u1, depth, level, garage: null, gableInfill: true };
+            // ON ITS OWN WALL LINE, not out at the roof's edge: a gable set
+            // back stands behind the rake board, whose foot then still reads.
+            const face = { wall, u1: u0, u2: u1, depth: Math.min(depth, wallDepth), level, garage: null, gableInfill: true };
             out.push({ face, loU: u0, hiU: u1, floor: base, worldAt: at,
               wallDir: { x: ex / len, z: ez / len }, tops });
           });
@@ -12578,10 +12611,19 @@ if (!window.DraftCutView) {
       // that wiped a white pixel up through the shingles of the gable behind.
       // With no face of this plane at a side, the stroke there stops where
       // that end's ink stops (cornerTopAt).
-      const sideSeamTop = (u, side, top) => (faceGeoms.some(g => g !== geom
-        && Math.abs(g.face.depth - face.depth) < 0.05
-        && Math.abs((side < 0 ? g.hiU : g.loU) - u) < 0.05)
-        ? top : Math.min(top, Math.max(floor, cornerTopAt(u, top))));
+      // A gable carried on from this very wall (or the wall it carries on
+      // from) is the same cladding running on, not a seam: no stroke there
+      // either, or it wipes a white hairline up through the shared finish
+      // (jb, 14 Dec 2026, the main front gable over TIMBER's bay, drawn now
+      // rather than hidden behind the back wall).
+      const twin = g => (g.face.wall && (g.face.wall.gableOf === wall.id || (wall.gableOf && wall.gableOf === g.face.wall.id)));
+      const sideSeamTop = (u, side, top) => {
+        const beside = faceGeoms.filter(g => g !== geom
+          && Math.abs(g.face.depth - face.depth) < 0.05
+          && Math.abs((side < 0 ? g.hiU : g.loU) - u) < 0.05);
+        return beside.length && !beside.some(twin)
+          ? top : Math.min(top, Math.max(floor, cornerTopAt(u, top)));
+      };
       const haloL = sideSeamTop(loU, -1, tops[0].top);
       const haloR = sideSeamTop(hiU, 1, tops[tops.length - 1].top);
       ctx.save();
