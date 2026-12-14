@@ -113,12 +113,12 @@ test('with a dimension string showing, the frame is the string\'s and a tenth is
   await page.waitForTimeout(200);
   const { at, scale } = await h.planFrame(page);
   const [, wallTop] = at(0, 0), [, bottom] = at(40, 30);
-  // THE LINE STANDS 19px OFF THE WALL and its figure past that: the frame's
-  // top edge is 32px above the wall.
-  const frameTop = wallTop - 32;
+  // THE LINE IS ON ITS RECORD, the wall here, as on the sheet (jb, 14 Dec
+  // 2026), and its figure about 13px past: the frame's top edge.
+  const frameTop = wallTop - 13;
   const bar = await page.locator('#strip').boundingBox();
   expect(frameTop, 'the string is on the sheet').toBeGreaterThan(bar.y + bar.height);
-  expect(await airAbove(page, frameTop, bottom - frameTop), 'a tenth clear above the string').toBeCloseTo(0.1, 1);
+  expect(await airAbove(page, frameTop, bottom - frameTop), 'a tenth clear above the string').toBeCloseTo(0.1, 2);
   // Tighter than the building alone would be framed.
   await page.evaluate(() => { try { localStorage.setItem('model.dimsHidden', JSON.stringify({ auto: false, hand: true })); } catch (e) {} });
   await page.reload();

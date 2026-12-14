@@ -76,6 +76,9 @@ test('the joist arrowheads in a LAYOUT (FLOOR) seat are drawn small', async ({ p
   // 11 px on the sheet; in the seat 11 x 0.4 x 1/3, about 1.5 px (jb, 28
   // Nov 2026: "1/3 that size", the V's arms only).
   expect(Math.max(...heads[seatKey])).toBeCloseTo(11 * 0.4 / 3, 1);
-  // The main view's heads are as they were.
-  expect(Math.max(...(heads.plan || [0]))).toBeCloseTo(11, 1);
+  // The main view's heads are the sheet's 11 px at the sheet's ink (jb, 14
+  // Dec 2026: MODEL text always locked to the SCALE), so MODEL and the sheet
+  // look alike at any zoom.
+  const ink = await page.evaluate(() => textInk());
+  expect(Math.max(...(heads.plan || [0]))).toBeCloseTo(11 * ink, 1);
 });

@@ -3729,7 +3729,9 @@ if (!window.DraftCutView) {
     const da = { x: X(m.la.u), y: Y(m.la.e) }, db = { x: X(m.lb.u), y: Y(m.lb.e) };
     const len = Math.hypot(db.x - da.x, db.y - da.y);
     if (len < 1) return;
-    const gap = 3, past = 3;
+    // IN PAPER UNITS like the figure (jb, 14 Dec 2026: dims fixed at their
+    // print position and size at any zoom).
+    const gap = 3 * TEXT_SCALE, past = 3 * TEXT_SCALE;
     const ext = (f, d) => {
       const l = Math.hypot(d.x - f.x, d.y - f.y);
       if (l <= gap) return;
@@ -3744,7 +3746,7 @@ if (!window.DraftCutView) {
     ctx.beginPath(); ctx.moveTo(da.x, da.y); ctx.lineTo(db.x, db.y); ctx.stroke();
     const ang = Math.atan2(db.y - da.y, db.x - da.x);
     const arrow = (p, a) => {
-      const size = 5;
+      const size = 5 * TEXT_SCALE;
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
       ctx.lineTo(p.x + size * Math.cos(a + 2.65), p.y + size * Math.sin(a + 2.65));

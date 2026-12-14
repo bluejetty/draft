@@ -58,13 +58,13 @@ const frontRow = file => {
   return [...rows.values()].sort((a, b) => b.length - a.length || b[0].start.z - a[0].start.z)[0];
 };
 
-// Where the painter draws a dimension's line: 19px off its two points.
+// Where the painter draws a dimension's line: on its two points, as the
+// sheet does (jb, 14 Dec 2026), a quarter along, clear of its figure.
 async function onLine(page, d) {
   const { at } = await h.planFrame(page);
   const [ax, ay] = at(d.start.x, d.start.z), [bx, by] = at(d.end.x, d.end.z);
   const len = Math.hypot(bx - ax, by - ay);
-  const nx = -(by - ay) / len, ny = (bx - ax) / len;
-  return [(ax + bx) / 2 + nx * 19, (ay + by) / 2 + ny * 19];
+  return [ax + (bx - ax) * 0.25, ay + (by - ay) * 0.25];
 }
 
 test('a dimension is picked off its line and its whole row slides out, square to it', async ({ page }) => {

@@ -53,7 +53,11 @@ test('a window too small for its size still says it, on a backing', async ({ pag
   await openE3(page, withSmallWindow());
   const said = await page.evaluate(() => window.__tags.filter(t => t.canvas === 'plan'));
   expect(said.length, 'the 15 X 12 window drew no size on E3').toBeGreaterThan(0);
-  expect(said[said.length - 1].font).toContain('7px');
+  // 7 px at the sheet's ink (jb, 14 Dec 2026: MODEL text always locked to
+  // the SCALE), so it reads the size the printed sheet gives it.
+  const ink = await page.evaluate(() => cutTextInk(activeCut()).ink);
+  const px = parseFloat(/([\d.]+)px/.exec(said[said.length - 1].font)[1]);
+  expect(px).toBeCloseTo(7 * ink, 1);
   // The bigger windows keep the size that fits them, as before.
   const big = await page.evaluate(() => elevTagPlates.find(p => p.id === 'fenestration-36'));
   expect(big && big.h).toBeGreaterThan(9);

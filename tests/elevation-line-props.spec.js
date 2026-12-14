@@ -24,6 +24,8 @@ async function openE2(page) {
 }
 
 // The thickest run of ink across a short vertical probe through the line.
+// The bar is 210: lines are drawn at the sheet's ink (jb, 14 Dec 2026: MODEL
+// always locked to the SCALE), so a thin one is a grey hairline at this fit.
 const inkRows = (page, x, y) => page.evaluate(({ x, y }) => {
   const c = document.getElementById('plan');
   const r = c.getBoundingClientRect();
@@ -31,7 +33,7 @@ const inkRows = (page, x, y) => page.evaluate(({ x, y }) => {
   const px = Math.round((x - r.left) * sx), py = Math.round((y - r.top) * sy);
   const { data } = c.getContext('2d').getImageData(px, py - 10, 1, 21);
   let rows = 0;
-  for (let i = 0; i < data.length; i += 4) if (data[i] < 150 || data[i + 2] < 150) rows += 1;
+  for (let i = 0; i < data.length; i += 4) if (data[i] < 210 || data[i + 2] < 210) rows += 1;
   return rows;
 }, { x, y });
 
@@ -43,6 +45,14 @@ test('a line picked on E2 shows LINE in OBJ / PROP; WEIGHT, STYLE and ARROWS wri
   await page.mouse.click(450, 480);
   await page.mouse.click(700, 480);
   await page.keyboard.press('Escape');
+  // How bold it is unpicked, before any chip, probed along a stretch: lines
+  // and their dashes are drawn at the sheet's ink, so one x can land in a gap.
+  const boldest = async () => {
+    let most = 0;
+    for (let x = 460; x <= 540; x += 2) most = Math.max(most, await inkRows(page, x, 480));
+    return most;
+  };
+  const thin = await boldest();
 
   const win = page.locator('#objprop');
   if (!(await win.isVisible())) await page.locator('#objprop-tab').click();
@@ -59,7 +69,6 @@ test('a line picked on E2 shows LINE in OBJ / PROP; WEIGHT, STYLE and ARROWS wri
   // The left PROPERTIES box shows the same panel.
   await expect(page.locator('#props-slot [data-line-weight="5"]')).toBeVisible();
 
-  const thin = await inkRows(page, 560, 480);
   await win.locator('[data-line-weight="5"]').click();
   await win.locator('[data-line-style="dashed"]').click();
   await win.locator('[data-line-arrows="end"]').click();
@@ -71,7 +80,9 @@ test('a line picked on E2 shows LINE in OBJ / PROP; WEIGHT, STYLE and ARROWS wri
   await page.keyboard.press('Escape');
   await page.mouse.click(300, 700);
   await expect(win.locator('[data-objprop-title]')).toHaveText('PICK ANYTHING TO SEE ITS PROPERTIES');
-  await expect.poll(() => inkRows(page, 470, 480)).toBeGreaterThan(thin);
+  // Probed along a stretch, the most rows anywhere: the dashes are drawn at
+  // the sheet's ink too, so one x can land in a gap.
+  await expect.poll(boldest).toBeGreaterThan(thin);
 
   await page.locator('#save').click();
   await h.waitForSaved(page);
