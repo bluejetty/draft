@@ -1275,10 +1275,19 @@ if (!window.DraftDrawingFormat) {
   const joistField = raw => {
     if (!raw || typeof raw !== 'object') return {};
     const text = v => String(v ?? '').replace(/[\r\n]+/g, ' ').slice(0, 200);
+    // A callout picked up before 14 Dec 2026 kept the floor's words with the
+    // TJI series in them ("TJI 230 14""). jb: "should only say TJI 14"". The
+    // floor's own words lose the series, and so do the callout's words when
+    // they were still the floor's; words the drafter typed are left alone.
+    const oldTji = /^TJI \d{2,3} (?=\d)/;
+    const dropSeries = v => v.replace(oldTji, 'TJI ');
+    const rawDefault = text(raw.defaultText);
+    const rawText = text(raw.text);
+    const defaultText = dropSeries(rawDefault);
     return { joist: {
       seed: String(raw.seed ?? '').slice(0, 80),
-      text: text(raw.text),
-      defaultText: text(raw.defaultText),
+      text: rawText === rawDefault ? defaultText : rawText,
+      defaultText,
       side: raw.side === 'below' ? 'below' : 'above',
       ...(raw.warn ? { warn: text(raw.warn) } : {}),
     } };

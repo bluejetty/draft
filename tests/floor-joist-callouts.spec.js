@@ -143,8 +143,9 @@ test('the deck is called out once per floor area, on MODEL and on the 2ND FLOOR 
   // ONE PER FLOOR AREA since 25 Nov 2026 (jb: "should only need 1 per
   // floor area"), across the longer bay, with the short form off the
   // storey's schedule (a 2ND FL deck's stock TJI), its series read off
-  // TJ-4500 for the longer bay since 16 Nov 2026 (build-house tjiBays).
-  expect(labels, 'one label for the floor area').toEqual(['TJI 560 11-7/8"']);
+  // TJ-4500 for the longer bay since 16 Nov 2026 (build-house tjiBays) --
+  // but the series is not written (jb, 14 Dec 2026: "should only say TJI 14"").
+  expect(labels, 'one label for the floor area').toEqual(['TJI 11-7/8"']);
   expect(plan.some(e => e.op === 'text' && /TO BE CONFIRMED|O\.C\.|SPAN$/.test(e.text)),
     'the three-line note is gone').toBe(false);
 
@@ -156,7 +157,7 @@ test('the deck is called out once per floor area, on MODEL and on the 2ND FLOOR 
   await page.waitForTimeout(400);
   const onSheet = await lastPaint(page, 'lay-canvas');
   expect(onSheet.filter(e => e.op === 'text' && JOIST.test(e.text)).map(e => e.text),
-    'the sheet labels the floor area once too').toEqual(['TJI 560 11-7/8"']);
+    'the sheet labels the floor area once too').toEqual(['TJI 11-7/8"']);
 });
 
 test('every plan page carries the faded footprint, and the building\'s plan sheets share one scale', async ({ page }) => {

@@ -1445,9 +1445,12 @@ if (!window.DraftBuildHouse) {
     const size = JS.sizeFor({ joistType: assembly.joistType, depthIn: Number(assembly.joistDepthIn), spanFt: longest });
     if (!size) return callout;
     // The short form Movie kept (16 Oct: the three-line note struck, the
-    // depth and nothing else) with the series in it now that it is known;
-    // the spacing is said only when it is not the stock 16".
-    const label = `TJI ${size.series} ${inchesLabel(size.depthIn)}${size.ocIn === 16 ? '' : ` @ ${size.ocIn}" O.C.`}`;
+    // depth and nothing else). The series the span picked (110, 230, 560)
+    // stays OFF the drawing -- jb, 14 Dec 2026: "why does it say TJI 230 14"
+    // and TJI 110 14" -- should only say TJI 14"". It still rides on the
+    // callout as `size` for anything that wants it; the spacing is said only
+    // when it is not the stock 16".
+    const label = `TJI ${inchesLabel(size.depthIn)}${size.ocIn === 16 ? '' : ` @ ${size.ocIn}" O.C.`}`;
     return { ...callout, label, size,
       bays: callout.bays.map(bay => (bay.spanFt > size.reachFt + 1e-6 ? { ...bay, warn: ENGINEERING_MARK } : bay)) };
   };
