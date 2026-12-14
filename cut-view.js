@@ -2609,6 +2609,7 @@ if (!window.DraftCutView) {
   const BEAM_WIDE_IN = 4.5;
   const FRAMING_SHEATHING_FT = 0.75 / 12;
   const BEAM_ON_POST_FT = 0.4;
+  const DROPPED_BEAM_DEEP_FT = 1;
   // A pad's depth by its footing (build-house COLUMN_FOOTINGS notes: 36x36x8,
   // 42x42x10); a typed custom pad keeps 8".
   const PAD_DEPTH_IN = Object.freeze({ pad36: 8, pad42: 10 });
@@ -2636,7 +2637,11 @@ if (!window.DraftCutView) {
       .map(beam => {
         const storey = carriedBy(beam);
         if (!storey) return null;
-        const deep = Math.max(0.5, storey.floorTop - storey.floorBottom - FRAMING_SHEATHING_FT);
+        // A DROPPED beam is 1'-0" deep, hung under the joists (jb, 14 Dec
+        // 2026: "make the beam 1ft deep for dropped"); a FLUSH one fills the
+        // joist depth it sits in.
+        const deep = beam.mode === 'dropped' ? DROPPED_BEAM_DEEP_FT
+          : Math.max(0.5, storey.floorTop - storey.floorBottom - FRAMING_SHEATHING_FT);
         const top = beam.mode === 'dropped' ? storey.floorBottom : storey.floorTop - FRAMING_SHEATHING_FT;
         return { beam, a: beam.start, b: beam.end, top, bottom: top - deep,
           mode: beam.mode === 'dropped' ? 'dropped' : 'flush', widthIn: BEAM_WIDE_IN,
