@@ -34,12 +34,6 @@ const drawing = (extra = {}) => ({
 });
 
 async function open(page, f) {
-  // A fresh computer, once: a reload in the test keeps what was pressed.
-  await page.addInitScript(() => {
-    try {
-      if (!sessionStorage.getItem('tl-fresh')) { localStorage.removeItem('model.textLocked'); sessionStorage.setItem('tl-fresh', '1'); }
-    } catch (e) {}
-  });
   await h.openEditor(page, { drawing: f, bucket: BUCKET, url: '/MODEL.html?left=1&lpane=drafting', webgl: false });
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
 }
@@ -62,26 +56,25 @@ async function fontsAt(page, scale) {
   }, scale);
 }
 
-test('TEXT FREE by default: notes and room tags keep their screen size at any zoom', async ({ page }) => {
+// jb, 14 Dec 2026: "can we just leave it text locked (according to scale)
+// and then i don't need the text free" -- "once locked we can take out that
+// button". Words are always at their printed size; no chip; a FREE kept on
+// a computer from before is read past.
+test('always LOCKED: no TEXT FREE chip, and an old FREE on this computer is read past', async ({ page }) => {
+  await page.addInitScript(() => { try { localStorage.setItem('model.textLocked', '0'); } catch (e) {} });
   await open(page, drawing());
-  const lock = page.locator('[data-text-lock]');
-  await expect(lock).toBeVisible();
-  await expect(lock).toHaveText('TEXT FREE');
-  await expect(lock).toHaveAttribute('aria-pressed', 'false');
-  const near = await fontsAt(page, 40), far = await fontsAt(page, 4);
-  expect(near.NOTEWORD).toBeCloseTo(12, 1);
-  expect(far.NOTEWORD).toBeCloseTo(12, 1);
-  expect(near.KITCHEN).toBeCloseTo(13, 1);
-  expect(far.KITCHEN).toBeCloseTo(13, 1);
+  await expect(page.locator('[data-dim-scale]')).toBeVisible();
+  await expect(page.locator('[data-text-lock]')).toHaveCount(0);
+  const ink = s => s / 0.25 / 72;
+  const a = await fontsAt(page, 36);
+  expect(a.NOTEWORD).toBeCloseTo(12 * ink(36), 1);
 });
 
-test('TEXT LOCKED: words at their printed size for the SCALE, growing with the zoom; the pick changes them all; FREE puts them back', async ({ page }) => {
+test('words at their printed size for the SCALE, growing with the zoom; the pick changes them all', async ({ page }) => {
   await open(page, drawing());
-  // The SCALE pick shows on a level with no dimensions, beside the switch.
+  // The SCALE pick shows on a level with no dimensions.
   await expect(page.locator('[data-dim-scale]')).toBeVisible();
   await expect(page.locator('[data-dims-show="auto"]')).toBeHidden();
-  await page.locator('[data-text-lock]').click();
-  await expect(page.locator('[data-text-lock]')).toHaveText('TEXT LOCKED');
   // 1/4" = 1' (no sheet): ink = scale / (1/4) / 72.
   const ink = s => s / 0.25 / 72;
   const a = await fontsAt(page, 36), b = await fontsAt(page, 9);
@@ -93,19 +86,10 @@ test('TEXT LOCKED: words at their printed size for the SCALE, growing with the z
   const c = await fontsAt(page, 36);
   expect(c.NOTEWORD).toBeCloseTo(12 * 36 / 0.125 / 72, 1);
   expect(c.KITCHEN).toBeCloseTo(13 * 36 / 0.125 / 72, 1);
-  // Kept on this computer across a reload.
-  await page.reload();
-  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
-  await expect(page.locator('[data-text-lock]')).toHaveText('TEXT LOCKED');
-  await page.locator('[data-text-lock]').click();
-  await expect(page.locator('[data-text-lock]')).toHaveText('TEXT FREE');
-  const d = await fontsAt(page, 9);
-  expect(d.NOTEWORD).toBeCloseTo(12, 1);
 });
 
-test('TEXT LOCKED: the dimension figure is the sheet\'s 11px x ink with no 7px floor', async ({ page }) => {
+test('the dimension figure is the sheet\'s 11px x ink with no 7px floor', async ({ page }) => {
   await open(page, drawing({ dimensions: [DIM(31, [0, -3], [30, -3])] }));
-  await page.locator('[data-text-lock]').click();
   const far = await fontsAt(page, 3);
   const fig = Object.keys(far).find(t => /^30'/.test(t));
   expect(fig).toBeTruthy();

@@ -28,11 +28,8 @@ const MUTANTS = [
     find: "    return pifs.length ? Math.max(...pifs) : null;",
     with: "    return pifs.length ? pifs[0] : null;",
     test: 'most detailed LAYOUT scale' },
-  { file: 'model/03-plan-paint.js',
-    name: 'no floor: zoomed out the figure shrinks to a smear',
-    find: "    return Math.max(DIM_TEXT_MIN_PX, px) / 11;",
-    with: "    return px / 11;",
-    test: 'most detailed LAYOUT scale' },
+  // (The 7px floor mutant went with TEXT FREE, jb 14 Dec 2026: the sheet's
+  // canvas is always locked, so the floor now serves the rail's pictures only.)
   { file: 'model/03-plan-paint.js',
     name: 'the sheet is ignored: always 1/4"',
     find: "    dimOwnPif(levelId) || dimLayoutPif(levelId)\n    || (",
