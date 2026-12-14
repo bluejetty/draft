@@ -54,6 +54,33 @@ test('a wall ending on another a hair off parallel draws no runaway plate line',
   expect(segs.length).toBe(10);
 });
 
+// JB'S OWN FILE (TIMBER, 14 Dec 2026): the 2 ft back stub on 2ND FL that
+// carries the porch column (wall-80, 1 ft thick) has one end 3/64" off the
+// back wall line, so it lies 0.11 degrees off the back wall (wall-27) it
+// meets. Its two faces ran on across the whole plan: the two lines 1 ft apart.
+test('jb\'s TIMBER back stub draws its faces at the stub, not across the plan', async ({ page }) => {
+  await h.openModel(page, { webgl: false });
+  const segs = await page.evaluate(() => {
+    const out = [];
+    const ctx = {
+      save() {}, restore() {}, setLineDash() {}, beginPath() {}, stroke() {},
+      moveTo(x, y) { this.p = { x, y }; },
+      lineTo(x, y) { out.push([this.p, { x, y }]); },
+    };
+    const walls = [
+      { id: 'wall-27', levelId: 5, start: { x: -39.5, z: -19.5 }, end: { x: 2, z: -19.5 } },
+      { id: 'wall-80', levelId: 5, start: { x: -39.50000728090149, z: -19.49618401389196 }, end: { x: -41.5, z: -19.5 } },
+    ];
+    window.DraftRender2D.drawWallTops2D(ctx, p => ({ x: p.x, y: p.z }), walls,
+      { thicknessFt: w => (w.id === 'wall-80' ? 1 : 0.5) },
+      { wallFaceOffsets: window.DraftGeometry2D.wallFaceOffsets });
+    return out;
+  });
+  const s = span(segs);
+  expect(s.minX).toBeGreaterThan(-43);
+  expect(s.maxX).toBeLessThan(3);
+});
+
 test('real corners still meld: an L, a tee and a slight kink', async ({ page }) => {
   await h.openModel(page, { webgl: false });
   const k = 20 * Math.tan(0.5 * Math.PI / 180);
