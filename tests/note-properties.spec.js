@@ -139,7 +139,7 @@ test('CAPS off shows the words as typed; EDIT TEXT retypes them', async ({ page 
   await expect(box).toHaveValue('Plan heading');
   await page.keyboard.press('Control+a');
   await page.keyboard.type('Plan of Lot 12');
-  await page.keyboard.press('Enter');
+  await page.locator('[data-note-close]').click();
   const n = await noteById(page, 1);
   expect(n.body, 'kept as typed with CAPS off').toBe('Plan of Lot 12');
 });
@@ -161,7 +161,7 @@ test('the last picks are the ANNOTATION tool\'s defaults, and the next note is b
   await page.mouse.click(...f.at(-20, 20));
   await expect(page.locator('[data-elev-note]')).toBeVisible();
   await page.keyboard.type('Bench mark');
-  await page.keyboard.press('Enter');
+  await page.locator('[data-note-close]').click();
   const n = (await saved(page)).notes.find(note => note.body === 'Bench mark');
   expect(n.heightFt).toBeCloseTo(1, 6);
   expect(n.font).toBe('serif');

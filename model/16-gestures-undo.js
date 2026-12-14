@@ -328,8 +328,9 @@
   canvas.addEventListener('pointercancel', endRoomDrag);
   // ── EDITING A NOTE'S WORDS ─────────────────────────────────────────────
   // A double-click on a note opens its words in a box laid over the note
-  // itself (Movie, 10 Oct). Enter keeps, Shift+Enter starts a new line,
-  // Escape puts it back; clicking away keeps. One edit, one undo. A note
+  // itself (Movie, 10 Oct). ENTER starts a new line (jb, 14 Dec 2026); the
+  // CLOSE chip under the box, a click away or Ctrl+Enter keeps, Escape puts
+  // it back (noteCloseChip). One edit, one undo. A note
   // emptied out keeps its old words: the format has no note without any.
   const editNoteText = note => {
     const rect = canvas.getBoundingClientRect();
@@ -343,9 +344,11 @@
       font: "600 14px 'Barlow Condensed', system-ui, sans-serif", padding: '2px 6px',
       textTransform: note.caps === false ? 'none' : 'uppercase', resize: 'none' });
     let settled = false;
+    let dropChip = null;
     const settle = keep => {
       if (settled) return;
       settled = true;
+      dropChip?.();
       // A note with a CAPS switch (the NOTE panel) stores the words as
       // typed and the painter capitalises; one from before the switch is
       // capitalised here, as it always was.
@@ -360,12 +363,13 @@
     };
     box.addEventListener('keydown', ev => {
       ev.stopPropagation();
-      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); settle(true); }
+      if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); settle(true); }
       if (ev.key === 'Escape') { ev.preventDefault(); settle(false); }
     });
     box.addEventListener('input', () => { box.rows = Math.max(1, box.value.split('\n').length); });
     box.addEventListener('blur', () => settle(true));
     document.body.appendChild(box);
+    dropChip = noteCloseChip(box, () => settle(true));
     box.focus();
     box.select();
   };

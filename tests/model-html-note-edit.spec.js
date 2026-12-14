@@ -134,7 +134,7 @@ test('dragging a note by its tip points it somewhere else', async ({ page }) => 
   expect(n.text, 'the words stay').toEqual({ x: 5, z: 4 });
 });
 
-test('a double-click edits the words; Enter keeps, UNDO puts the old words back', async ({ page }) => {
+test('a double-click edits the words; Enter is a new line, CLOSE keeps, UNDO puts the old words back', async ({ page }) => {
   await open(page, NOTED());
   const { px, py } = await onWords(page);
   await page.mouse.dblclick(px, py);
@@ -142,10 +142,12 @@ test('a double-click edits the words; Enter keeps, UNDO puts the old words back'
   await expect(box).toBeFocused();
   await expect(box).toHaveValue('CHECK HEADER');
   await page.keyboard.type('verify beam size');
-  await page.keyboard.press('Shift+Enter');
-  await page.keyboard.type('at stair');
   await page.keyboard.press('Enter');
+  await expect(box, 'ENTER is a new line, not the end').toBeFocused();
+  await page.keyboard.type('at stair');
+  await page.locator('[data-note-close]').click();
   await expect(box).toHaveCount(0);
+  await expect(page.locator('[data-note-close]')).toHaveCount(0);
   let [n] = (await save(page)).notes;
   expect(n.body).toBe('VERIFY BEAM SIZE\nAT STAIR');
   await page.locator('[data-model-undo]').click();
@@ -161,7 +163,7 @@ test('Escape leaves the words as they were, and so does emptying them', async ({
   await page.keyboard.press('Escape');
   await page.mouse.dblclick(px, py);
   await page.keyboard.press('Delete');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Enter');
   const [n] = (await save(page)).notes;
   expect(n.body).toBe('CHECK HEADER');
 });

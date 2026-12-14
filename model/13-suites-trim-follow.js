@@ -942,9 +942,45 @@
       paint();
     });
   };
+  // A CLOSE CHIP UNDER A NOTE'S TEXT BOX (jb, 14 Dec 2026: "i want to make
+  // a NEW LINE by pressing enter but it closes the text box" -- "maybe a
+  // little CLOSE box bottom right" -- "under the text box"). In a box that
+  // takes several lines ENTER is a new line, like any text box; the words
+  // are kept by CLOSE, by a click anywhere away from the box, or by
+  // Ctrl+Enter, and Escape drops the change. The chip sits under the box's
+  // bottom-right corner and follows it as the box grows. A press on it
+  // keeps the focus in the box (no blur), so the click alone closes.
+  // Returns the chip's remover, for the box's own settle to call.
+  const noteCloseChip = (box, close) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.textContent = 'CLOSE';
+    chip.dataset.noteClose = '';
+    chip.title = 'Keep the words and close the box (or click away; Esc drops the change)';
+    Object.assign(chip.style, { position: 'fixed', zIndex: 51, padding: '2px 10px',
+      font: "600 12px 'Barlow Condensed', system-ui, sans-serif", letterSpacing: '0.06em',
+      color: '#fff', background: '#1f3b5c', border: '1px solid #9fb6d0', borderRadius: '3px',
+      cursor: 'pointer' });
+    const place = () => {
+      if (!chip.isConnected) return;
+      const r = box.getBoundingClientRect();
+      chip.style.left = `${Math.max(0, r.right - chip.offsetWidth)}px`;
+      chip.style.top = `${r.bottom + 3}px`;
+    };
+    chip.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); });
+    chip.addEventListener('mousedown', ev => { ev.preventDefault(); ev.stopPropagation(); });
+    chip.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); close(); });
+    document.body.appendChild(chip);
+    place();
+    box.addEventListener('input', place);
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
+    watch?.observe(box);
+    return () => { watch?.disconnect(); chip.remove(); };
+  };
   // A small box where the note goes; Enter keeps it, Escape drops it.
-  // With `lines`, SHIFT+ENTER starts a new line (a plan heading runs to two
-  // or three) and ENTER alone still places it.
+  // With `lines` (a plan note), ENTER starts a new line and the words are
+  // placed by the CLOSE chip under the box, a click away or Ctrl+Enter
+  // (noteCloseChip); Shift+Enter is a new line too, as it was.
   // `initial` is the words already there (EDIT TEXT on a placed note);
   // `caps` false keeps the case as typed (the NOTE panel's CAPS chip off).
   const askNoteText = (clientX, clientY, done, { lines = false, initial = '', caps = true } = {}) => {
@@ -953,26 +989,37 @@
     else { box.rows = 2; box.style.resize = 'both'; }
     box.dataset.elevNote = '';
     if (initial) box.value = initial;
-    box.placeholder = lines ? 'NOTE — Enter to place, Shift+Enter for a new line' : 'NOTE — Enter to place';
+    box.placeholder = lines ? 'NOTE — Enter for a new line, CLOSE or click away to place' : 'NOTE — Enter to place';
     Object.assign(box.style, { position: 'fixed', left: `${clientX}px`, top: `${clientY - 14}px`,
       zIndex: 50, font: "600 14px 'Barlow Condensed', system-ui, sans-serif",
       padding: '2px 6px', minWidth: lines ? '260px' : '180px' });
     let settled = false;
+    let dropChip = null;
     const settle = keep => {
       if (settled) return;
       settled = true;
       const typed = keep ? box.value.split('\n').map(line => line.trim()).join('\n').trim() : '';
       const text = caps ? typed.toUpperCase() : typed;
+      dropChip?.();
       box.remove();
       done(text);
     };
     box.addEventListener('keydown', ev => {
       ev.stopPropagation();
-      if (ev.key === 'Enter' && !(lines && ev.shiftKey)) { ev.preventDefault(); settle(true); }
+      // A one-line box (an elevation note) places on ENTER; a several-line
+      // box takes ENTER as a new line and places on Ctrl/Cmd+ENTER.
+      if (ev.key === 'Enter' && (!lines || ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); settle(true); }
       if (ev.key === 'Escape') { ev.preventDefault(); settle(false); }
     });
     box.addEventListener('blur', () => settle(true));
     document.body.appendChild(box);
+    if (lines) {
+      // The box grows a row with each new line, so every line stays in view.
+      const grow = () => { box.rows = Math.min(14, Math.max(2, box.value.split('\n').length)); };
+      grow();
+      box.addEventListener('input', grow);
+      dropChip = noteCloseChip(box, () => settle(true));
+    }
     // AT ONCE, not on the next tick: the drafter starts typing the moment the
     // box shows, and a key that lands before it has focus goes to the page --
     // where S, C, K and the rest are tool letters.
