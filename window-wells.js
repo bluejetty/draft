@@ -340,7 +340,7 @@ if (!window.DraftWindowWells) {
   // `opts`: mode 'full' | 'ghost' (the one following the cursor), ink,
   // ghostInk, paper (the halo behind W.W.), pxPerFt (the drawing's scale,
   // for the pipe's radius and whether the name fits), label (true: always
-  // write W.W., as a sheet does at any zoom).
+  // write W.W.; false: never, as the LAYOUT sheets).
   const paintPlan2D = (c, toS, b, opts = {}) => {
     const parts = b && b.plan;
     if (!c || !parts) return;

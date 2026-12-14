@@ -303,6 +303,16 @@ if (!window.DraftPlanComposition) {
     // switch the pattern off and keep the wall.
     // A WALL SWITCHED OFF goes with its hatch; the openings and fixtures it
     // hosts still ask their own layers.
+    // THE PAD FOOTINGS (jb, 14 Dec 2026), worked out by the caller
+    // (layout-plan padGroups, build-house.js's grouping and name). Down
+    // before the walls, as MODEL paints them: concrete in the ground, under
+    // what stands on it.
+    if (Array.isArray(env.padGroups) && env.padGroups.length && env.structureEnv
+      && typeof render.drawPadGroup2D === 'function' && shows('S-COL-FOOTING') && !off('S-COL-FOOTING')) {
+      onLayer(ctx, 'S-COL-FOOTING');
+      muted(TEXT_IDS.builtin, () => env.padGroups.forEach(group => render.drawPadGroup2D(ctx, toS, group,
+        { label: group.label || '' }, env.structureEnv)));
+    }
     const drawnPieces = pieces.filter(wall => !off(wallLayer(wall)));
     drawnPieces.forEach(wall => { if (off('A-WALL-PATT')) return; onLayer(ctx, 'A-WALL-PATT'); render.drawWallSeg2D(ctx, toS, wall, false, joins, 'fill', env.wallEnv); });
     drawnPieces.forEach(wall => { onLayer(ctx, wallLayer(wall)); render.drawWallSeg2D(ctx, toS, wall, false, joins, 'stroke', env.wallEnv); });
@@ -344,7 +354,8 @@ if (!window.DraftPlanComposition) {
       fdnUnder.length ? [...walls, ...fdnUnder] : walls, shows, off);
     // THE WINDOW WELLS outside them (jb, 13 Dec 2026), worked out by the
     // caller (layout-plan windowWells) and painted by MODEL's own painter
-    // (window-wells.js paintPlan2D); off with the wall they stand against.
+    // (window-wells.js paintPlan2D), without MODEL's W.W.; off with the wall
+    // they stand against.
     if (Array.isArray(env.windowWells) && env.windowWells.length && window.DraftWindowWells?.paintPlan2D) {
       const o = toS({ x: 0, z: 0 }), e = toS({ x: 1, z: 0 });
       const pxPerFt = Math.hypot(e.x - o.x, e.y - o.y);
@@ -353,7 +364,9 @@ if (!window.DraftPlanComposition) {
         if (off(wellLayer)) return;
         onLayer(ctx, wellLayer);
         window.DraftWindowWells.paintPlan2D(ctx, toS, build, {
-          ink: '#1d1f20', paper: env.paperColor || '#ffffff', pxPerFt, label: true,
+          ink: '#1d1f20', paper: env.paperColor || '#ffffff', pxPerFt,
+          // No W.W. on a sheet (jb, 14 Dec 2026: "not needed").
+          label: false,
           font: "700 9px 'Barlow Condensed', system-ui, sans-serif",
         });
       });
