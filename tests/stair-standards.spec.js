@@ -201,4 +201,10 @@ test('every STANDARDS stair box is held inside NBC 9.8 and says its limit; the r
   await setStd(page, 'handrailIn', "3'-2\"");
   await setStd(page, 'guardHighIn', "3'-6\"");
   expect(await pkg(page)).toMatchObject({ maxRiserIn: 7.875, minRiserIn: 5, minWidthIn: 34, handrailIn: 38, guardHighIn: 42.125 });
+  // HEADROOM UNDER THE CODE IS ALLOWED (jb: "the user will have to address
+  // it if it isn't enough"): kept as typed, and warned.
+  await expect(page.locator('[data-stair-code="headroomIn"]')).toContainText('less is allowed');
+  await setStd(page, 'headroomIn', "6'-2\"");
+  await expect(page.locator('#status')).toContainText("UNDER THE CODE'S 6'-4 7/8\"");
+  expect(await pkg(page)).toMatchObject({ headroomIn: 74 });
 });

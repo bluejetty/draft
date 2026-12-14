@@ -805,7 +805,7 @@
         if (key === 'minRiserIn') return `CODE: ${sayInches(key, lo)} (125 mm) LEAST \u00b7 keep 6\u2033 where a stair allows \u00b7 ${ref}`;
         if (key === 'treadRunIn') return `CODE: 255 to 355 mm (10 1/16\u2033 to ${sayInches(key, hi)}) \u00b7 ${ref}`;
         if (key === 'minWidthIn') return `CODE: ${sayInches(key, lo)} (860 mm) LEAST \u00b7 ${ref}`;
-        if (key === 'headroomIn') return `CODE: ${sayInches(key, lo)} (1 950 mm) LEAST \u00b7 ${ref}`;
+        if (key === 'headroomIn') return `CODE: ${sayInches(key, SG.STAIR_CODE_WARN_LEAST.headroomIn)} (1 950 mm) LEAST \u00b7 aim 6'-10\u2033 \u00b7 less is allowed, the drafter must address it \u00b7 ${ref}`;
         if (key === 'handrailIn') return `CODE: ${sayInches(key, lo)} to ${sayInches(key, hi)} (865 to 1 070 mm) \u00b7 ${ref}`;
         if (key === 'guardIn') return `CODE: ${sayInches(key, lo)} (900 mm) LEAST \u00b7 ${ref}`;
         if (key === 'guardHighIn') return `CODE: ${sayInches(key, lo)} (1 070 mm) LEAST \u00b7 ${ref}`;
@@ -851,7 +851,10 @@
           fillStairStandards();
           // PAST THE CODE'S LIMIT: taken back to it, and said.
           const held = Math.abs(stairStandards[key] - inches) > 1e-6;
-          saveActive(`${stairNames[key]} is ${sayInches(key, stairStandards[key])}${held ? ` -- held at the code's limit (NBC 9.8 ${SG.STAIR_CODE_REF[key]})` : ''}.`);
+          // UNDER THE CODE BUT ALLOWED (headroom): kept, and warned.
+          const warnLeast = SG.STAIR_CODE_WARN_LEAST[key];
+          const under = !held && warnLeast && stairStandards[key] < warnLeast - 1e-6;
+          saveActive(`${stairNames[key]} is ${sayInches(key, stairStandards[key])}${held ? ` -- held at the code's limit (NBC 9.8 ${SG.STAIR_CODE_REF[key]})` : ''}${under ? ` -- UNDER THE CODE'S ${sayInches(key, warnLeast)} (NBC 9.8 ${SG.STAIR_CODE_REF[key]}): allowed, the drafter must address it` : ''}.`);
         });
       });
 

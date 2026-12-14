@@ -39,7 +39,8 @@ check(n.minWidthIn === 34, 'a 10" stair comes up to the code\'s 34" (NBC 9.8.2.1
 const c = SG.normaliseStairStandards({ minRiserIn: 3, treadRunIn: 20, headroomIn: 72, handrailIn: 48, guardIn: 30, guardHighIn: 40, maxFlightIn: 200 });
 check(c.minRiserIn === 4.9375, 'MIN RISER may go under 6" but not under the code\'s 4 15/16" (125 mm)');
 check(c.treadRunIn === 13.9375, 'a 20" run comes down to the code\'s 13 15/16" (355 mm)');
-check(c.headroomIn === 76.875, 'headroom comes up to the code\'s 6\'-4 7/8" (1 950 mm)');
+check(c.headroomIn === 72, 'headroom under the code\'s 6\'-4 7/8" is allowed (jb: the user addresses it)');
+check(SG.normaliseStairStandards({ headroomIn: 60 }).headroomIn === 72 && SG.STAIR_CODE_WARN_LEAST.headroomIn === 76.875, 'headroom keeps the old 6\'-0" floor; the code\'s 1 950 mm is a warning');
 check(c.handrailIn === 42 && c.guardIn === 35.4375 && c.guardHighIn === 42.125, 'handrail 34 1/16"-42", guard 35 7/16" and 42 1/8"');
 check(c.maxFlightIn === 145.625, 'one flight no taller than 12\'-1 5/8" (3.7 m)');
 const r = SG.normaliseStairStandards(null);

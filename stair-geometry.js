@@ -63,9 +63,14 @@ if (!window.DraftStairGeometry) {
   });
   const STAIR_STANDARD_SPANS = Object.freeze({
     maxRiserIn: [4.9375, 7.875], minRiserIn: [4.9375, 7.875], treadRunIn: [10, 13.9375],
-    minWidthIn: [34, 72], headroomIn: [76.875, 120],
+    minWidthIn: [34, 72], headroomIn: [72, 120],
     handrailIn: [34.0625, 42], guardIn: [35.4375, 48], guardHighIn: [42.125, 54], maxFlightIn: [60, 145.625],
   });
+  // HEADROOM IS ALLOWED UNDER THE CODE (jb, 14 Dec 2026: 6'-10" is the aim,
+  // "no just allow it ... the user will have to address it if it isn't
+  // enough"): its box keeps the old 6'-0" floor and the page only warns
+  // under the code's 1 950 mm.
+  const STAIR_CODE_WARN_LEAST = Object.freeze({ headroomIn: 76.875 });
   const STAIR_CODE_REF = Object.freeze({
     maxRiserIn: '9.8.4.1.', minRiserIn: '9.8.4.1.', treadRunIn: '9.8.4.2.', minWidthIn: '9.8.2.1.', headroomIn: '9.8.2.2.',
     handrailIn: '9.8.7.4.', guardIn: '9.8.8.3.', guardHighIn: '9.8.8.3.', maxFlightIn: '9.8.3.3.',
@@ -1375,6 +1380,7 @@ if (!window.DraftStairGeometry) {
     get STAIR_TREAD_RUN_IN() { return stairStandards().treadRunIn; },
     get STAIR_MIN_WIDTH_IN() { return stairStandards().minWidthIn; },
     get STAIR_HEADROOM_IN() { return stairStandards().headroomIn; },
+    STAIR_CODE_WARN_LEAST,
     get STAIR_HANDRAIL_IN() { return stairStandards().handrailIn; },
     get STAIR_GUARD_IN() { return stairStandards().guardIn; },
     get STAIR_GUARD_HIGH_IN() { return stairStandards().guardHighIn; },
