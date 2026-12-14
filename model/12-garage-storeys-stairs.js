@@ -1476,9 +1476,37 @@
   };
   // THE PIECES PICKED TAKEN OFF, nothing else: the level laid again without
   // them, the rows where they stood. ONE UNDO puts them back.
+  //
+  // EACH KEPT BY THE STACK IT STOOD IN (jb, 14 Dec 2026, TIMBER's ROOF plan:
+  // the lone 4'-0" on the roof-edges CORNERS string, and the first string's
+  // own 4'-0" over the same two ends went with it). `own` is the face of the
+  // footprint whose stack the piece is in and `nth` which string of its
+  // layer there (a roof stack lays two CORNERS strings), read off the
+  // strings as they lay now: the one on the piece's line (where it was first
+  // put, if its row was slid) with the same two ends.
+  const autoPieceOwn = (dim, segs) => {
+    const along = autoPieceAlong(dim);
+    if (!along) return null;
+    const horizontal = along.side === 'N' || along.side === 'S';
+    const across = horizontal ? 'z' : 'x', run = horizontal ? 'x' : 'z';
+    const m = dim.moved;
+    const line = dim.start[across] - (m && m.axis === across && Number.isFinite(Number(m.by)) ? Number(m.by) : 0);
+    const seg = (segs || []).find(s => s && Number.isFinite(s.own) && s.layer === dim.layer
+      && Math.abs(s.start[across] - line) < 0.01
+      && Math.abs(Math.min(s.start[run], s.end[run]) - along.a) < 0.01
+      && Math.abs(Math.max(s.start[run], s.end[run]) - along.b) < 0.01);
+    return seg ? { own: seg.own, ...(Number.isInteger(seg.nth) ? { nth: seg.nth } : {}) } : null;
+  };
   const deleteAutoDimPieces = (levelId, view, dims) => {
     const before = autoPiecesOff(levelId, view);
-    const add = dims.map(autoPieceAlong).filter(Boolean);
+    const laid = placeAutoDims(levelId, view, { segmentsOnly: true });
+    const segs = Array.isArray(laid) ? laid : [];
+    const add = dims.map(dim => {
+      const piece = autoPieceAlong(dim);
+      if (!piece) return null;
+      const stack = autoPieceOwn(dim, segs);
+      return stack ? { ...piece, ...stack } : piece;
+    }).filter(Boolean);
     if (!add.length) return 0;
     setAutoPiecesOff(levelId, view, [...before, ...add]);
     const result = placeAutoDims(levelId, view);
@@ -1574,10 +1602,12 @@
     });
     placed.push(...result.placed);
   };
+  // `opts.segmentsOnly`: the strings as they would lay, and nothing in the
+  // drawing changed (deleteAutoDimPieces asks which stack a piece is in).
   const placeAutoDims = (levelId, view, opts = {}) => {
     // THE SHEET THESE ROWS ARE SPACED FOR, so a later LAYOUT scale change
     // lays them again (model/03 settleDimScalesOnOpen).
-    if (drawing && typeof noteDimSheet === 'function') noteDimSheet(levelId);
+    if (drawing && !opts.segmentsOnly && typeof noteDimSheet === 'function') noteDimSheet(levelId);
     if (!drawing) return -1;
     const G = window.DraftGeometry2D;
     const paper = autoDimPaperFactor(levelId);
@@ -1688,6 +1718,7 @@
     if (!segments && !columnSegments.length) return -1;
     const allSegments = joinOffLinePoints([...(segments || []), ...columnSegments],
       autoPointsOff(levelId, view));
+    if (opts.segmentsOnly) return allSegments;
     if (!Array.isArray(drawing.dimensions)) drawing.dimensions = [];
     // RE-RUNNING REPLACES THIS LEVEL AND VIEW'S OWN AUTO STRINGS and nothing
     // else. `auto: true` is what separates a generated string from one a

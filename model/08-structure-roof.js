@@ -2394,7 +2394,8 @@
     // beneath it"). A row whose every piece is picked -- a box round it, or
     // a lone piece that is the whole row -- still comes off whole and the
     // rows outside step in; a row with only some of its pieces picked loses
-    // just those, and stands where it stood.
+    // just those, and stands where it stood. "The whole row" is every string
+    // of that layer on that side, whichever line each is on (see below).
     if (rowPicks.length) {
       const byLevel = new Map();
       const rowLine = d => {
@@ -2413,10 +2414,22 @@
       let rowsTaken = 0, piecesTaken = 0;
       byLevel.forEach(({ levelId, view, lines }) => {
         const rows = new Set(), pieces = [];
-        lines.forEach((picked, line) => {
+        // A ROW OFF IS EVERY STRING OF THAT LAYER ON THAT SIDE (rowsOff is
+        // kept by side and layer), so it comes off only when every one of
+        // them is picked. A lone piece on its own line -- the 4'-0" of a roof
+        // stack's second CORNERS string (jb, 14 Dec 2026: "when i delete this
+        // dimension a few others also get deleted too") -- is one piece off,
+        // and the first string stays.
+        const rowOf = d => `${autoDimSide(d)}:${d.layer}`;
+        const byRow = new Map();
+        lines.forEach(picked => picked.forEach(d => {
+          if (!byRow.has(rowOf(d))) byRow.set(rowOf(d), []);
+          byRow.get(rowOf(d)).push(d);
+        }));
+        byRow.forEach((picked, row) => {
           const whole = (drawing.dimensions || []).filter(d => isAutoRow(d)
-            && Number(d.levelId) === levelId && (d.view || 'plan') === view && autoDimSide(d) && rowLine(d) === line);
-          if (whole.every(d => picked.includes(d))) rows.add(`${autoDimSide(picked[0])}:${picked[0].layer}`);
+            && Number(d.levelId) === levelId && (d.view || 'plan') === view && autoDimSide(d) && rowOf(d) === row);
+          if (whole.every(d => picked.includes(d))) rows.add(row);
           else pieces.push(...picked);
         });
         if (rows.size) { changeAutoRows(levelId, view, off => [...off, ...rows]); rowsTaken += rows.size; }
