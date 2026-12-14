@@ -594,6 +594,16 @@
   function bgWalls() {
     return bgEntries().flatMap(entry => withBg(entry, () => walls())).concat(basementGhostWalls());
   }
+  // THE DIMENSIONS BEHIND (jb, 14 Dec 2026, the 2ND FL lit as BG behind the
+  // MAIN FL walls plan: "can you show the DIMENSIONS in background layer so
+  // i can line up the dimensions floor to floor"). The strings each BG layer
+  // shows on its own plan -- AUTO DIMS / HAND DIMS chips obeyed -- for the
+  // painter (faded, paintBgDimensions) and for a row slid on this plan to
+  // catch (bgDimRowCatch, model/16). Never picked, never on a sheet.
+  function bgDimensions() {
+    if (!drawing || ghostLevelId != null || ghostViewId != null) return [];
+    return bgEntries().flatMap(entry => withBg(entry, () => shownDimensions()));
+  }
   // AND THE REST OF WHAT THE BACKGROUND DRAWS (jb, 2 Dec 2026, a wall end
   // on the main floor beside the faint floor outline of its FLOOR LAYOUT lit
   // as BG: "can i make the background corners snap for positioning walls
@@ -2685,6 +2695,9 @@
       ctx.save();
       ctx.globalAlpha = BG_ALPHA;
       paintFloors(); paintRoofs(); paintLines(); paintWalls(); paintStairs();
+      // ITS DIMENSIONS TOO (jb, 14 Dec 2026), to line this floor's rows up
+      // against: ink only, at the same fade (paintBgDimensions, model/03).
+      paintBgDimensions();
       ctx.restore();
     }));
   };
