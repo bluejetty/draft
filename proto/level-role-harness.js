@@ -263,7 +263,7 @@ check('the stair to OVER GARAGE gains a riser when the role is read', ({ LA, SG 
 });
 check('and a whole tread of run with it', ({ LA, SG }) => {
   const aware = layoutTo(LA, SG, 4, true), less = layoutTo(LA, SG, 4, false);
-  return [Math.round((aware.runFt - less.runFt) * 12), SG.STAIR_TREAD_RUN_IN];
+  return [Math.round((aware.runFt - less.runFt) * 12 * 16) / 16, SG.STAIR_TREAD_RUN_IN];
 });
 // The rise composed from the module, not quoted. A check against 117.125 would
 // pass with the joist depth hardcoded at the call site, which is the mistake

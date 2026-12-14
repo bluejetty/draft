@@ -93,7 +93,8 @@ check('and it names both riser counts',
 check('and both run lengths, which is what the drafter has to fit',
   N => {
     const n = N.stairRefitNotice(stairOn2nd(PLACED_RISE), deeper, STAIR_FNS) || {};
-    return [`${Math.round(n.placedRunFt * 12)}->${Math.round(n.nowRunFt * 12)}`, '130->150'];
+    // 13 and 15 treads at the 10 1/2" run (jb, 14 Dec 2026).
+    return [`${Math.round(n.placedRunFt * 12)}->${Math.round(n.nowRunFt * 12)}`, '137->158'];
   });
 // THE HALF THAT MATTERS MOST: it must say nothing was moved. A notice a
 // drafter reads as "handled" is worse than no notice, because they stop
