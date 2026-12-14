@@ -3619,7 +3619,7 @@ if (!window.DraftCutView) {
     // paper: a note on a section drawn at 3 px to the foot would be unreadable
     // at 9. Renamed off `textPx` when that name became the paper-scale helper
     // above -- the two are different questions and were one word apart.
-    const notePx = Math.max(9, Math.min(16, pxPerFt * 0.55));
+    const notePx = viewNotePx(pxPerFt);
     ctx.save();
     all.forEach(m => {
       const hot = selected && m.id && m.id === selected;
@@ -3785,6 +3785,14 @@ if (!window.DraftCutView) {
   // it stays put at any scale and prints where it was left on LAYOUT. Off the
   // line, a thin leader runs from the line's middle to the figure.
   // `opts.dimPlates`, when the page hands one, gets each figure's box.
+  // A VIEW DIMENSION'S FIGURE SIZE, in canvas px, from the view's note size
+  // (paintElevationMarks' `notePx`). One rule for the drafter's own dims and
+  // the automatic HEADROOM figure over a stair (jb, 14 Dec 2026: "the text on
+  // the auto generated headroom measure is different scale than the regular
+  // dimenesion, can we match them at the smaller size").
+  const viewNotePx = pxPerFt => Math.max(9, Math.min(16, pxPerFt * 0.55));
+  const viewDimTextPx = notePx => textPx(Math.max(9, notePx * 0.85));
+
   function paintElevDim(env, ctx, m, X, Y, notePx, C, opts) {
     const fa = { x: X(m.a.u), y: Y(m.a.e) }, fb = { x: X(m.b.u), y: Y(m.b.e) };
     const da = { x: X(m.la.u), y: Y(m.la.e) }, db = { x: X(m.lb.u), y: Y(m.lb.e) };
@@ -3857,7 +3865,7 @@ if (!window.DraftCutView) {
     // ITS TEXT SIZE (jb, 14 Dec 2026: "allow to change scale of text"):
     // `textSize` from OBJ / PROP, 100% when unset.
     const sizeK = Number(m.textSize) >= 0.25 && Number(m.textSize) <= 4 ? Number(m.textSize) : 1;
-    const th = textPx(Math.max(9, notePx * 0.85)) * sizeK;
+    const th = viewDimTextPx(notePx) * sizeK;
     ctx.font = `600 ${th}px 'Barlow Condensed', system-ui, sans-serif`;
     const tw = ctx.measureText(label).width;
     if (opts && Array.isArray(opts.dimPlates) && m.id) {
@@ -5301,7 +5309,7 @@ if (!window.DraftCutView) {
     drawSectionFraming(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids, { pass: 'front', said: framingSaid });
     // THE HEADROOM OVER EACH FLIGHT THE CUT SLICES (jb, 14 Dec 2026).
     paintStairHeadroom(env, ctx, sectionStairHeadroom(env, stack, cut, axis, cutSolids, stairPlates.headroom, framingSaid.pieces),
-      X, Y, C, opts);
+      X, Y, C, opts, pxPerFt);
 
     // Roof profile over everything: the sampled top chord plus fascia drops.
     const lit = roofSamples.filter(s => s.elev != null);
@@ -7816,7 +7824,7 @@ if (!window.DraftCutView) {
 
   // The headroom dimensions above, drawn: a plumb line from the nosing line
   // to the corner, ticks at both ends, the figure + HEADROOM up its side.
-  function paintStairHeadroom(env, ctx, marks, X, Y, C, opts) {
+  function paintStairHeadroom(env, ctx, marks, X, Y, C, opts, pxPerFt) {
     const said = marks.map(m => ({ key: m.key, stair: m.stair, u: Number(m.u.toFixed(3)),
       nose: Number(m.nose.toFixed(4)), top: Number(m.top.toFixed(4)), h: Number(m.h.toFixed(4)),
       band: m.band, what: m.what }));
@@ -7829,7 +7837,9 @@ if (!window.DraftCutView) {
     const label = ft => (metric ? `${Math.round(ft * 304.8)} mm`
       : typeof env.ftIn === 'function' ? env.ftIn(ft)
         : `${Math.floor(ft)}'-${Math.round((ft - Math.floor(ft)) * 12)}"`);
-    const px = textPx(11);
+    // THE SAME SIZE AS THE VIEW'S OTHER DIMENSIONS (jb, 14 Dec 2026), not
+    // the 11 px it was: one rule, viewDimTextPx, on MODEL, LAYOUT and print.
+    const px = viewDimTextPx(viewNotePx(Number(pxPerFt) > 0 ? pxPerFt : 0));
     ctx.save();
     marks.forEach(m => {
       const x = X(m.u), yA = Y(m.nose), yB = Y(m.top);
