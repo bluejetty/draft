@@ -977,8 +977,46 @@
   // faces (neon); and where any two runs cross with no node there is a
   // corner that acts like one (yellow). One list each, read by the draw,
   // the drag and the paint alike.
-  const loopsHere = () => [...floors(), ...roofs(), ...outlines(), ...shapes(), ...deckEdgesShown(), ...holesShownHere()]
+  const loopsHere = () => [...floors(), ...roofs(), ...outlines(), ...shapes(), ...deckEdgesShown(), ...holesShownHere(),
+    ...ceilingLoopsShown()]
     .filter(item => Array.isArray(item?.points) && item.points.length >= 3);
+  // AND A TRAY'S OR A VAULT'S EDGES WHERE A PLAN DRAWS THEM (jb, 14 Dec
+  // 2026: "i can't dimension the tray ceiling very easy the dim isn't
+  // landing on the edge of the tray ceiling"). On the CEILING plan the
+  // shape is the plan's own and catches already, but a DROP EDGES tray's
+  // dashed band round it (geometry-2d ceilingMarksFor) was ink only: its
+  // corners and edges catch now, for every tool. On the top floor's plan
+  // and the ROOF plan the dotted outlines and bands catch the DIMENSION
+  // tool alone -- a wall drawn under a tray is not pulled to it. Caught,
+  // never picked: the tray is still edited on the CEILING plan. Each loop
+  // names its shape (`ceilingOf`) and the corner number its first corner
+  // takes (`ceilingEnd`: 0 the outline, CEILING_BAND_END the band), so a
+  // dimension put on one follows the tray (model/15 dimLinkTargets).
+  const CEILING_BAND_END = 100;
+  let ceilingLoopCache = { key: null, list: [] };
+  var ceilingLoopsShown = () => {
+    const G = window.DraftGeometry2D;
+    if (!drawing || !G?.ceilingMarksFor) return [];
+    const levelId = Number(activeLevelId());
+    const onCeiling = levelId === CEILING_PLAN_LEVEL_ID;
+    if (!onCeiling && activeTool !== 'dimension') return [];
+    const key = `${modelEpoch}|${levelId}|${activeViewId() || ''}|${activeTool === 'dimension'}`;
+    if (ceilingLoopCache.key === key) return ceilingLoopCache.list;
+    const byId = new Map((drawing.shapes || []).map(sh => [String(sh?.id ?? ''), sh]));
+    const list = [];
+    G.ceilingMarksFor(drawing, levelId, activeViewId() || 'plan').forEach(m => {
+      const shape = byId.get(String(m.id ?? ''));
+      // A ring flattened from an arc has more corners than the shape: its
+      // corners catch, but name none.
+      const plain = !!shape && Array.isArray(shape.points) && shape.points.length === m.ring.length;
+      const loop = (points, end) => list.push({ points: points.map(q => ({ x: q.x, y: 0, z: q.z })),
+        ceilingOf: plain ? String(m.id) : null, ceilingEnd: end });
+      if (!onCeiling) loop(m.ring, 0);
+      if (Array.isArray(m.band) && m.band.length >= 3) loop(m.band, CEILING_BAND_END);
+    });
+    ceilingLoopCache = { key, list };
+    return list;
+  };
   // AND THE FLOOR OPENINGS THIS LAYOUT PICKS (jb, 2 Dec 2026: "can you check
   // to make sure the snaps nodes on the hole i can use for dimensionsing"):
   // a hole drawn by hand and a stair's well (model/11 pickHolesShown) are
@@ -1017,7 +1055,7 @@
   let magnetSegCache = { key: null, list: [] };
   const magnetSegs = () => {
     if (!drawing) return [];
-    const key = `${modelEpoch}|${activeLevelId()}|${activeViewId() || ''}`;
+    const key = `${modelEpoch}|${activeLevelId()}|${activeViewId() || ''}|${activeTool === 'dimension'}`;
     if (magnetSegCache.key === key) return magnetSegCache.list;
     magnetSegCache = { key, list: [...wallFaceSegs(), ...bodySegs([...lines(), ...loopEdges(), ...siteRoofEdges()])] };
     return magnetSegCache.list;
@@ -2267,7 +2305,30 @@
     };
     const nodes = nodeEnds({ faces: false }), corners = actLikeNodes();
     return cornerUnderHand(at, nodes, corners)?.v || nearest(nodes)
-      || strongerPoint(at, nodes, corners)?.v || null;
+      || strongerPoint(at, nodes, corners)?.v || ceilingCornerAt(at) || null;
+  };
+  // A TRAY'S CORNERS ARE STRONG NODES (jb, 14 Dec 2026: "make the corners
+  // of the tray ceiling strong snap nodes please" -- his dimension on the
+  // ROOF plan stopped just off a tray corner, on the roof's face). Wherever
+  // a plan draws a tray, a vault or a bulkhead (ceilingLoopsShown, and the
+  // shapes themselves on the CEILING plan), its corners and a band's catch
+  // from the one rule's full 16 px, whatever the zoom -- after every other
+  // node, so a wall's corner nearer the hand still wins, and before any
+  // face or line. Ctrl held, nothing catches.
+  const ceilingCornerAt = at => {
+    if (snapHeldOff || !drawing || !(view.scale > 0)) return null;
+    const loops = ceilingLoopsShown().map(c => c.points);
+    if (Number(activeLevelId()) === CEILING_PLAN_LEVEL_ID) {
+      shapes().forEach(sh => { if (sh?.ceiling && Array.isArray(sh.points)) loops.push(sh.points); });
+    }
+    const r = SNAP_CEILING_PX / view.scale;
+    let best = null;
+    loops.forEach(pts => pts.forEach(v => {
+      if (!v || !Number.isFinite(v.x) || !Number.isFinite(v.z)) return;
+      const d = Math.hypot(v.x - at.x, v.z - at.z);
+      if (d <= r && (!best || d < best.d)) best = { d, v };
+    }));
+    return best ? best.v : null;
   };
   let lastSnapKey = '';
   let moveHoverAt = null;   // where the MOVE hover last painted
