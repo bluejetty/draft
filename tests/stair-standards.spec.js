@@ -179,3 +179,32 @@ test('the model lays a stair out by the office\'s numbers: MAX RISER sets the ri
   await page.locator('#objprop [data-stair-width]').press('Enter');
   await expect(page.locator('#strip-message')).toContainText('40" at the least');
 });
+
+// THE CODE (jb, 14 Dec 2026: "put that information into the company
+// standards for stairs so that we will comply with it"): NBC 2020 Section
+// 9.8 for private stairs. Each row says its limit and article; a number past
+// the limit is held at it and said; HANDRAIL, GUARD, GUARD HIGH and MAX
+// FLIGHT HEIGHT are kept with the rest.
+test('every STANDARDS stair box is held inside NBC 9.8 and says its limit; the rail boxes are kept', async ({ page }) => {
+  watch(page);
+  await h.openModel(page, { webgl: false });
+  await standards(page);
+  await expect(page.locator('[data-stair-code="maxRiserIn"]')).toContainText('7 7/8" (200 mm) MOST');
+  await expect(page.locator('[data-stair-code="minRiserIn"]')).toContainText('4 15/16" (125 mm) LEAST');
+  await expect(page.locator('[data-stair-code="headroomIn"]')).toContainText('9.8.2.2.');
+  const rails = await Promise.all(['handrailIn', 'guardIn', 'guardHighIn', 'maxFlightIn'].map(key => box(page, key).inputValue()));
+  expect(rails).toEqual(["3'-0\"", "3'-0\"", "3'-6 1/8\"", "12'-1 5/8\""]);
+  await setStd(page, 'maxRiserIn', '8');
+  await expect(page.locator('#status')).toContainText('MAX RISER is 7 7/8" -- held at the code\'s limit (NBC 9.8 9.8.4.1.)');
+  await setStd(page, 'minRiserIn', '5');
+  await setStd(page, 'minWidthIn', '30');
+  await setStd(page, 'handrailIn', "3'-2\"");
+  await setStd(page, 'guardHighIn', "3'-6\"");
+  expect(await pkg(page)).toMatchObject({ maxRiserIn: 7.875, minRiserIn: 5, minWidthIn: 34, handrailIn: 38, guardHighIn: 42.125 });
+  // HEADROOM UNDER THE CODE IS ALLOWED (jb: "the user will have to address
+  // it if it isn't enough"): kept as typed, and warned.
+  await expect(page.locator('[data-stair-code="headroomIn"]')).toContainText('less is allowed');
+  await setStd(page, 'headroomIn', "6'-2\"");
+  await expect(page.locator('#status')).toContainText("UNDER THE CODE'S 6'-4 7/8\"");
+  expect(await pkg(page)).toMatchObject({ headroomIn: 74 });
+});

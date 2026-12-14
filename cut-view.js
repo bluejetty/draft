@@ -5238,6 +5238,11 @@ if (!window.DraftCutView) {
     // flight in front of one is drawn over it; the ones the line cuts hide
     // a flight beyond them.
     cutSolids.push(...drawSectionPonyWalls(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids, 'beyond'));
+    // A BEAM OR POST SEEN BEYOND A STAIR, before the stair (jb, 14 Dec 2026,
+    // TIMBER S4: "the beam and column look like they are in front of the
+    // stairs, it should be behind"): the flight's paper fill hides it.
+    const framingSaid = { posts: [], beams: [] };
+    drawSectionFraming(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids, { pass: 'behindStairs', said: framingSaid });
     const stairPlates = drawSectionStairs(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, ptAtU, cutSolids);
     // A STAIR PICKED ON THE VIEW (jb, 13 Dec 2026): its boxes go back to the
     // page for a press to find, and the held one is tinted over.
@@ -5259,7 +5264,7 @@ if (!window.DraftCutView) {
     drawSectionPonyWalls(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, [], 'cut');
     // AND EVERY OTHER POST AND THE BEAMS THEY CARRY (jb, 26 Nov 2026: "we
     // should show the columns on the sections").
-    drawSectionFraming(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids);
+    drawSectionFraming(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids, { pass: 'front', said: framingSaid });
 
     // Roof profile over everything: the sampled top chord plus fascia drops.
     const lit = roofSamples.filter(s => s.elev != null);
@@ -6163,14 +6168,61 @@ if (!window.DraftCutView) {
   //
   // A FOUNDATION post's pad is dashed under the slab: it is in the ground.
   // Pile posts and pad posts in the open stay drawSectionPosts'.
-  function drawSectionFraming(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids = []) {
-    const { beams, posts: all } = framingPieces(env, stack);
+  // WHERE EACH STAIR STANDS, as the section sees it: one entry per flight or
+  // landing on plan, its stretch across the sheet, its nearest point to the
+  // cut, and the heights the stair spans (its lower floor to a rail over its
+  // top). A beam or post beyond the cut that is farther back than one of
+  // these, in its stretch and heights, stands behind that stair.
+  function sectionStairShadows(env, stack, depthOf, projU) {
+    const SG = window.DraftStairGeometry;
+    if (!SG || !stack || typeof env.stairs !== 'function') return [];
+    const out = [];
+    (env.stairs() || []).filter(st => st && st.start && st.end && (st.view || 'plan') === 'plan' && st.widthFt > 0)
+      .forEach(stair => {
+        const top = stack.floors.find(l => Number(l.id) === Number(stair.levelId));
+        if (!top) return;
+        const below = stack.floors.filter(l => l.floorTop < top.floorTop - 0.5)
+          .reduce((hi, l) => (!hi || l.floorTop > hi.floorTop ? l : hi), null);
+        const bottomFt = below ? below.floorTop : stack.foundation.slabTop;
+        if (!Number.isFinite(bottomFt)) return;
+        let rings = [];
+        try {
+          const layout = SG.stairCurrentLayout(stair, { floors: [], riseFtFor: () => ({ riseFt: top.floorTop - bottomFt }) });
+          if (!(layout.riseFt > 0.5)) return;
+          rings = SG.stairFootprintRings(SG.stairPlanParts(stair, layout), stair);
+        } catch (e) { return; }
+        rings.forEach(ring => {
+          const us = ring.map(projU);
+          out.push({ u0: Math.min(...us), u1: Math.max(...us), near: Math.min(...ring.map(depthOf)),
+            eLo: bottomFt - 1, eHi: top.floorTop + 3 });
+        });
+      });
+    return out;
+  }
+
+  // Drawn in two passes around the stairs (opts.pass): 'behindStairs' paints
+  // only what is seen beyond the cut AND behind a stair, before the stair
+  // goes down over it; 'front' paints the rest after. No pass: all of it.
+  function drawSectionFraming(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids = [], opts = {}) {
+    const pass = opts.pass || null;
+    // Both passes stand up the same pieces: once, kept on the shared report.
+    const share = opts.said || {};
+    if (!share.pieces) Object.defineProperty(share, 'pieces', { value: framingPieces(env, stack), enumerable: false });
+    const { beams, posts: all } = share.pieces;
     // A pad post in the open is pilePosts' too, drawn with the piles.
     const posts = all.filter(post => post.kind !== 'pile' && !post.open);
     if (!beams.length && !posts.length) return;
     const dir = cut.dirVec || { x: -axis.z, z: axis.x };
     const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
     const projU = pt => pt.x * axis.x + pt.z * axis.z;
+    if (!share.shadows) Object.defineProperty(share, 'shadows', { value: pass ? sectionStairShadows(env, stack, depthOf, projU) : [], enumerable: false });
+    const shadows = share.shadows;
+    // No stair: nothing stands behind one.
+    if (pass === 'behindStairs' && !shadows.length) return;
+    const behindStair = (u0, u1, depth, e0, e1) => shadows.some(s => s.u1 > u0 && s.u0 < u1
+      && s.near < depth - SAME_POINT_FT && s.eHi > e0 && s.eLo < e1);
+    // Painted in this pass? A piece behind a stair goes in the first.
+    const ours = behind => !pass || (pass === 'behindStairs') === behind;
     const walls = typeof env.walls === 'function' ? env.walls() || [] : [];
     const wallsOn = levelId => walls.filter(w => (levelId == null
       ? ((w.view || 'plan') === 'foundation' || Number(w.levelId) === 1)
@@ -6206,7 +6258,7 @@ if (!window.DraftCutView) {
       ctx.beginPath(); ctx.rect(X(u0), Y(e1), X(u1) - X(u0), Y(e0) - Y(e1));
     };
     const SEEN = ink(0.55);
-    const said = { posts: [], beams: [] };
+    const said = opts.said || { posts: [], beams: [] };
     ctx.save();
     ctx.setLineDash([]);
 
@@ -6219,6 +6271,7 @@ if (!window.DraftCutView) {
       if (Math.max(da, db) < -half) return;              // behind the viewer
       const ua = projU(b.a), ub = projU(b.b);
       if (Math.abs(da) <= half && Math.abs(db) <= half) {
+        if (pass === 'behindStairs') return;
         cutBeams.push({ b, u0: Math.min(ua, ub), u1: Math.max(ua, ub), x: false });
         return;
       }
@@ -6231,6 +6284,7 @@ if (!window.DraftCutView) {
         const len = Math.hypot(b.b.x - b.a.x, b.b.z - b.a.z) || 1;
         const cos = Math.abs(da - db) / len;
         const wide = Math.min(4, (2 * half) / Math.max(cos, 0.05));
+        if (pass === 'behindStairs') return;
         cutBeams.push({ b, u0: u - wide / 2, u1: u + wide / 2, x: true });
         return;
       }
@@ -6246,23 +6300,34 @@ if (!window.DraftCutView) {
       let run = null;
       const flush = () => {
         if (!run) return;
-        const { u0, u1 } = run;
+        const { u0, u1, behind } = run;
         run = null;
-        if (u1 - u0 < 0.05) return;
+        if (u1 - u0 < 0.05 || !ours(behind)) return;
         beyond(u0, u1, b.bottom, b.top, () => {
           rect(u0, u1, b.bottom, b.top);
           ctx.fillStyle = C.face; ctx.fill();
           ctx.strokeStyle = SEEN; ctx.lineWidth = 1; ctx.stroke();
         });
         said.beams.push({ u0: Number(u0.toFixed(3)), u1: Number(u1.toFixed(3)),
-          top: Number(b.top.toFixed(4)), bottom: Number(b.bottom.toFixed(4)), cut: false, mode: b.mode });
+          top: Number(b.top.toFixed(4)), bottom: Number(b.bottom.toFixed(4)), cut: false, mode: b.mode,
+          ...(behind ? { behindStair: true } : {}) });
       };
       for (let i = 0; i <= n; i += 1) {
         const s = i / n;
         const p = { x: b.a.x + (b.b.x - b.a.x) * s, z: b.a.z + (b.b.z - b.a.z) * s };
         const u = projU(p);
         if (sightBlocked(p, depthOf(p), dir, blockers)) { flush(); continue; }
-        run = run ? { u0: Math.min(run.u0, u), u1: Math.max(run.u1, u) } : { u0: u, u1: u };
+        // A run breaks where a stair starts or stops standing in front of it.
+        // The two runs meet halfway between the samples either side.
+        const behind = behindStair(u - SAME_POINT_FT, u + SAME_POINT_FT, depthOf(p), b.bottom, b.top);
+        let from = u;
+        if (run && run.behind !== behind) {
+          from = (run.last + u) / 2;
+          run.u0 = Math.min(run.u0, from); run.u1 = Math.max(run.u1, from);
+          flush();
+        }
+        run = run ? { ...run, u0: Math.min(run.u0, u), u1: Math.max(run.u1, u), last: u }
+          : { u0: Math.min(from, u), u1: Math.max(from, u), behind, last: u };
       }
       flush();
     });
@@ -6276,6 +6341,8 @@ if (!window.DraftCutView) {
         const half = post.sizeIn / 24;
         const isCut = depth <= half;
         if (!isCut && sightBlocked(post.point, depth, dir, wallsOn(post.levelId))) return;
+        const hid = !isCut && behindStair(u - half, u + half, depth, post.seat, post.top);
+        if (!ours(hid)) return;
         // The pad, under the slab: dashed, it is in the ground.
         if (post.pad) {
           const ph = post.pad.sizeIn / 24;
@@ -6298,11 +6365,12 @@ if (!window.DraftCutView) {
         if (isCut) paint();
         else beyond(u - half, u + half, post.seat, post.top, paint);
         said.posts.push({ kind: post.kind, u: Number(u.toFixed(3)), foot: Number(post.foot.toFixed(4)),
-          top: Number(post.top.toFixed(4)), cut: isCut,
+          top: Number(post.top.toFixed(4)), cut: isCut, ...(hid ? { behindStair: true } : {}),
           ...(post.pad ? { padBottom: Number(post.pad.bottom.toFixed(4)) } : {}) });
       });
 
     // THE CUT BEAMS LAST: what the line slices is in front of everything.
+    // (None in the 'behindStairs' pass.)
     cutBeams.forEach(({ b, u0, u1, x }) => {
       rect(u0, u1, b.bottom, b.top);
       ctx.fillStyle = C.face; ctx.fill();

@@ -39,16 +39,50 @@ if (!window.DraftStairGeometry) {
   const STAIR_STANDARD_DEFAULTS = Object.freeze({
     maxRiserIn: 7.875, minRiserIn: 6, treadRunIn: 10.5, minWidthIn: 36, headroomIn: 82,
   });
+  // ── AND THE CODE'S (jb, 14 Dec 2026: "put that information into the
+  // company standards for stairs so that we will comply with it") ─────────
+  //
+  // NBC 2020 Section 9.8, PRIVATE stairs (one dwelling, a house with a
+  // secondary suite, their garage). Every office number is held inside the
+  // code's span, so no STANDARDS package can lay a stair out of code:
+  //   rise 125-200 mm (9.8.4.1.), run 255-355 mm (9.8.4.2.), width 860 mm
+  //   (9.8.2.1.), headroom 1 950 mm (9.8.2.2.), handrail 865-1 070 mm
+  //   (9.8.7.4.), guard 900 mm in a house or outside up to 1.8 m above grade,
+  //   1 070 mm otherwise (9.8.8.3.), one flight no taller than 3.7 m
+  //   (9.8.3.3.).
+  // Millimetres turned to the 1/16" INSIDE the code: 125 mm is 4.92", held
+  // at 4 15/16"; 1 070 mm is 42.13", held at 42 1/8". MIN RISER stays 6" by
+  // default (jb, same day: "try to keep the stairs at 6" if possible but
+  // allow less if needed"): a drafter may take it down to the code's 4 15/16".
+  //
+  // TREAD RUN's least is 10", a 1/16" under the code's 255 mm, until the
+  // office default moves off 10" (the 10 1/2" run, its own change): a
+  // package saved at 10" would otherwise move every stair drawn with it.
+  const STAIR_RAIL_DEFAULTS = Object.freeze({
+    handrailIn: 36, guardIn: 36, guardHighIn: 42.125, maxFlightIn: 145.625,
+  });
   const STAIR_STANDARD_SPANS = Object.freeze({
-    maxRiserIn: [4, 12], minRiserIn: [3, 12], treadRunIn: [7, 16], minWidthIn: [24, 72], headroomIn: [72, 120],
+    maxRiserIn: [4.9375, 7.875], minRiserIn: [4.9375, 7.875], treadRunIn: [10, 13.9375],
+    minWidthIn: [34, 72], headroomIn: [72, 120],
+    handrailIn: [34.0625, 42], guardIn: [35.4375, 48], guardHighIn: [42.125, 54], maxFlightIn: [60, 145.625],
+  });
+  // HEADROOM IS ALLOWED UNDER THE CODE (jb, 14 Dec 2026: 6'-10" is the aim,
+  // "no just allow it ... the user will have to address it if it isn't
+  // enough"): its box keeps the old 6'-0" floor and the page only warns
+  // under the code's 1 950 mm.
+  const STAIR_CODE_WARN_LEAST = Object.freeze({ headroomIn: 76.875 });
+  const STAIR_CODE_REF = Object.freeze({
+    maxRiserIn: '9.8.4.1.', minRiserIn: '9.8.4.1.', treadRunIn: '9.8.4.2.', minWidthIn: '9.8.2.1.', headroomIn: '9.8.2.2.',
+    handrailIn: '9.8.7.4.', guardIn: '9.8.8.3.', guardHighIn: '9.8.8.3.', maxFlightIn: '9.8.3.3.',
   });
   const normaliseStairStandards = raw => {
     const src = raw && typeof raw === 'object' ? raw : {};
     const out = {};
-    Object.keys(STAIR_STANDARD_DEFAULTS).forEach(key => {
+    const defaults = { ...STAIR_STANDARD_DEFAULTS, ...STAIR_RAIL_DEFAULTS };
+    Object.keys(defaults).forEach(key => {
       const v = Number(src[key]);
       const [lo, hi] = STAIR_STANDARD_SPANS[key];
-      out[key] = Number.isFinite(v) && v > 0 ? Math.min(hi, Math.max(lo, v)) : STAIR_STANDARD_DEFAULTS[key];
+      out[key] = Number.isFinite(v) && v > 0 ? Math.min(hi, Math.max(lo, v)) : defaults[key];
     });
     if (out.minRiserIn > out.maxRiserIn) out.minRiserIn = out.maxRiserIn;
     return Object.freeze(out);
@@ -1346,7 +1380,15 @@ if (!window.DraftStairGeometry) {
     get STAIR_TREAD_RUN_IN() { return stairStandards().treadRunIn; },
     get STAIR_MIN_WIDTH_IN() { return stairStandards().minWidthIn; },
     get STAIR_HEADROOM_IN() { return stairStandards().headroomIn; },
+    STAIR_CODE_WARN_LEAST,
+    get STAIR_HANDRAIL_IN() { return stairStandards().handrailIn; },
+    get STAIR_GUARD_IN() { return stairStandards().guardIn; },
+    get STAIR_GUARD_HIGH_IN() { return stairStandards().guardHighIn; },
+    get STAIR_MAX_FLIGHT_IN() { return stairStandards().maxFlightIn; },
     STAIR_STANDARD_DEFAULTS,
+    STAIR_RAIL_DEFAULTS,
+    STAIR_STANDARD_SPANS,
+    STAIR_CODE_REF,
     normaliseStairStandards,
     stairStandards,
     useStairStandards,

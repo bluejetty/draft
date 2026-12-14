@@ -388,7 +388,7 @@
          stair. -->
     <section class="group" style="margin-top:14px;" aria-label="Stairs" data-stair-standards>
       <div class="group-title">Stairs</div>
-      <p class="intro" style="margin:6px 0 8px;">The office&#8217;s stair numbers. A stair takes the fewest risers that keep each under MAX RISER; OBJ / PROP&#8217;s RISERS &minus; / + keeps each between MIN and MAX; every tread runs TREAD RUN; WIDTH is refused under MIN WIDTH. Type inches (7 7/8) or feet and inches (6&#8242;10&#8243;). A change reaches a page the next time it opens.</p>
+      <p class="intro" style="margin:6px 0 8px;">The office&#8217;s stair numbers. A stair takes the fewest risers that keep each under MAX RISER; OBJ / PROP&#8217;s RISERS &minus; / + keeps each between MIN and MAX; every tread runs TREAD RUN; WIDTH is refused under MIN WIDTH. Every box is held inside the National Building Code 2020, Section 9.8, for private stairs (a house, a house with a secondary suite, their garage): a number past the code&#8217;s limit is taken back to it, and each row says its limit and article. Type inches (7 7/8) or feet and inches (6&#8242;10&#8243;). A change reaches a page the next time it opens.</p>
       <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
         <span class="default-name">MAX RISER</span>
         <span class="layer-use">The tallest riser a stair is laid out with &mdash; 7 7/8&#8243; (200 mm) by default.</span>
@@ -422,6 +422,34 @@
         <span class="layer-use">Clear height over the nosings &mdash; 6&#8242;-10&#8243; by default. Kept with the office&#8217;s numbers; nothing checks it yet.</span>
         <span class="layer-print" style="justify-content:flex-start;">
           <input class="layer-name-input" id="stair-std-headroomIn" data-stair-std="headroomIn" aria-label="MIN HEADROOM" style="width:90px;" />
+        </span>
+      </div>
+      <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
+        <span class="default-name">HANDRAIL</span>
+        <span class="layer-use">Top of the handrail over the nosing line &mdash; 3&#8242;-0&#8243; by default.</span>
+        <span class="layer-print" style="justify-content:flex-start;">
+          <input class="layer-name-input" id="stair-std-handrailIn" data-stair-std="handrailIn" aria-label="HANDRAIL" style="width:90px;" />
+        </span>
+      </div>
+      <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
+        <span class="default-name">GUARD</span>
+        <span class="layer-use">A guard inside the house, or outside where the floor is no more than 6&#8242; above grade &mdash; 3&#8242;-0&#8243; by default.</span>
+        <span class="layer-print" style="justify-content:flex-start;">
+          <input class="layer-name-input" id="stair-std-guardIn" data-stair-std="guardIn" aria-label="GUARD" style="width:90px;" />
+        </span>
+      </div>
+      <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
+        <span class="default-name">GUARD, HIGH</span>
+        <span class="layer-use">A guard outside more than 6&#8242; above grade &mdash; 3&#8242;-6 1/8&#8243; (1 070 mm) by default.</span>
+        <span class="layer-print" style="justify-content:flex-start;">
+          <input class="layer-name-input" id="stair-std-guardHighIn" data-stair-std="guardHighIn" aria-label="GUARD, HIGH" style="width:90px;" />
+        </span>
+      </div>
+      <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
+        <span class="default-name">MAX FLIGHT HEIGHT</span>
+        <span class="layer-use">The tallest one flight may climb before it needs a landing &mdash; 12&#8242;-1 5/8&#8243; (3.7 m) by default.</span>
+        <span class="layer-print" style="justify-content:flex-start;">
+          <input class="layer-name-input" id="stair-std-maxFlightIn" data-stair-std="maxFlightIn" aria-label="MAX FLIGHT HEIGHT" style="width:90px;" />
         </span>
       </div>
     </section>
@@ -762,9 +790,37 @@
       // ── STAIRS ──────────────────────────────────────────────────────────
       const stairInputs = [...document.querySelectorAll('[data-stair-std]')];
       const stairNames = { maxRiserIn: 'MAX RISER', minRiserIn: 'MIN RISER', treadRunIn: 'TREAD RUN',
-        minWidthIn: 'MIN WIDTH', headroomIn: 'MIN HEADROOM' };
+        minWidthIn: 'MIN WIDTH', headroomIn: 'MIN HEADROOM', handrailIn: 'HANDRAIL', guardIn: 'GUARD',
+        guardHighIn: 'GUARD, HIGH', maxFlightIn: 'MAX FLIGHT HEIGHT' };
       const FMT = window.DraftFormatters;
-      const sayInches = (key, inches) => (key === 'headroomIn' ? FMT.formatArchitecturalInches(inches) : FMT.formatInchesOnly(inches));
+      const FEET_KEYS = new Set(['headroomIn', 'handrailIn', 'guardIn', 'guardHighIn', 'maxFlightIn']);
+      const sayInches = (key, inches) => (FEET_KEYS.has(key) ? FMT.formatArchitecturalInches(inches) : FMT.formatInchesOnly(inches));
+      // THE CODE'S LIMIT beside each box (jb, 14 Dec 2026: "put that
+      // information into the company standards for stairs so that we will
+      // comply with it"): stair-geometry.js holds every number inside it.
+      const stairCodeSay = key => {
+        const [lo, hi] = SG.STAIR_STANDARD_SPANS[key];
+        const ref = `NBC 9.8 ${SG.STAIR_CODE_REF[key]}`;
+        if (key === 'maxRiserIn') return `CODE: ${sayInches(key, hi)} (200 mm) MOST \u00b7 ${ref}`;
+        if (key === 'minRiserIn') return `CODE: ${sayInches(key, lo)} (125 mm) LEAST \u00b7 keep 6\u2033 where a stair allows \u00b7 ${ref}`;
+        if (key === 'treadRunIn') return `CODE: 255 to 355 mm (10 1/16\u2033 to ${sayInches(key, hi)}) \u00b7 ${ref}`;
+        if (key === 'minWidthIn') return `CODE: ${sayInches(key, lo)} (860 mm) LEAST \u00b7 ${ref}`;
+        if (key === 'headroomIn') return `CODE: ${sayInches(key, SG.STAIR_CODE_WARN_LEAST.headroomIn)} (1 950 mm) LEAST \u00b7 aim 6'-10\u2033 \u00b7 less is allowed, the drafter must address it \u00b7 ${ref}`;
+        if (key === 'handrailIn') return `CODE: ${sayInches(key, lo)} to ${sayInches(key, hi)} (865 to 1 070 mm) \u00b7 ${ref}`;
+        if (key === 'guardIn') return `CODE: ${sayInches(key, lo)} (900 mm) LEAST \u00b7 ${ref}`;
+        if (key === 'guardHighIn') return `CODE: ${sayInches(key, lo)} (1 070 mm) LEAST \u00b7 ${ref}`;
+        if (key === 'maxFlightIn') return `CODE: ${sayInches(key, hi)} (3.7 m) MOST \u00b7 ${ref}`;
+        return ref;
+      };
+      document.querySelectorAll('[data-stair-std]').forEach(input => {
+        const use = input.closest('.layer-row')?.querySelector('.layer-use');
+        if (!use) return;
+        const code = document.createElement('div');
+        code.dataset.stairCode = input.dataset.stairStd;
+        code.style.cssText = 'margin-top:3px;font-weight:600;opacity:0.85;';
+        code.textContent = stairCodeSay(input.dataset.stairStd);
+        use.append(code);
+      });
       // INCHES UNLESS SAID OTHERWISE: "7 7/8" is a riser, not seven feet;
       // a foot or inch mark goes through the drafting parser.
       const readInches = text => {
@@ -802,7 +858,12 @@
           }
           stairStandards = SG.normaliseStairStandards({ ...stairStandards, [key]: inches });
           fillStairStandards();
-          saveActive(`${stairNames[key]} is ${sayInches(key, stairStandards[key])}.`);
+          // PAST THE CODE'S LIMIT: taken back to it, and said.
+          const held = Math.abs(stairStandards[key] - inches) > 1e-6;
+          // UNDER THE CODE BUT ALLOWED (headroom): kept, and warned.
+          const warnLeast = SG.STAIR_CODE_WARN_LEAST[key];
+          const under = !held && warnLeast && stairStandards[key] < warnLeast - 1e-6;
+          saveActive(`${stairNames[key]} is ${sayInches(key, stairStandards[key])}${held ? ` -- held at the code's limit (NBC 9.8 ${SG.STAIR_CODE_REF[key]})` : ''}${under ? ` -- UNDER THE CODE'S ${sayInches(key, warnLeast)} (NBC 9.8 ${SG.STAIR_CODE_REF[key]}): allowed, the drafter must address it` : ''}.`);
         });
       });
 
