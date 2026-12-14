@@ -33,7 +33,8 @@ test('TIMBERHOUSE main floor: a 3 1/2" figure sits just off its own string, not 
     paint();
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     CanvasRenderingContext2D.prototype.fillText = real;
-    return { seen, t: dimensionEnv().textScale };
+    // Paper units on the sheet's canvas now (inkScale, jb 14 Dec 2026).
+    return { seen, t: dimensionEnv().inkScale || dimensionEnv().textScale };
   });
   const across = rows.seen.filter(s => !s.vertical);
   // The string along the back wall: 5'-1 1/4", 5'-4", 11'-8 1/2" sit ON their

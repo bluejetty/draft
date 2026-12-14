@@ -26,8 +26,7 @@ const sheetAt = pif => ({ layout: { viewports: [
   { id: 2, kind: 'elevation', elevId: 'E1', pif, sheet: 2, xIn: 2, yIn: 2 },
 ], nextViewportId: 3 } });
 
-async function openE1(page, f, locked = true) {
-  await page.addInitScript(on => { localStorage.setItem('model.textLocked', on ? '1' : '0'); }, locked);
+async function openE1(page, f) {
   await h.openEditor(page, { drawing: f, url: '/MODEL.html?left=1&lpane=drafting&level=3&view=cut%3AE1', webgl: false });
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
 }
@@ -41,7 +40,7 @@ async function inkNow(page) {
   });
 }
 
-test('TEXT LOCKED on E1: words at the printed size for the elevation sheet\'s scale; the pick changes it; FREE leaves them', async ({ page }) => {
+test('E1: words at the printed size for the elevation sheet\'s scale; the pick changes it', async ({ page }) => {
   await openE1(page, drawing(sheetAt(1 / 8)));
   const pick = page.locator('[data-cut-scale]');
   await expect(pick).toBeVisible();
@@ -56,10 +55,8 @@ test('TEXT LOCKED on E1: words at the printed size for the elevation sheet\'s sc
   const saved = await h.savedDrawing(page);
   expect(saved.dimScales).toEqual({ 'cut:E1': 0.25 });
   expect(saved.dimScaleSheets).toEqual({ 'cut:E1': 0.125 });
-  // FREE: the painter is handed no ink and keeps its screen-size words.
-  await page.locator('[data-cut-text-lock]').click();
-  r = await inkNow(page);
-  expect(r.ink).toBeUndefined();
+  // Always locked (jb, 14 Dec 2026): no TEXT FREE chip on the view.
+  await expect(page.locator('[data-cut-text-lock]')).toHaveCount(0);
 });
 
 test('a changed elevation sheet scale lets go of the E1 pick', async ({ page }) => {

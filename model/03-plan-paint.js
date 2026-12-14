@@ -281,7 +281,7 @@
   // other stuff too ... we can change the scale for the whole thing at once".
   //
   // ONE SCALE, the DIM pick's (dimScalePif: his pick, else the LAYOUT sheet,
-  // else 1/4"), and one switch beside it. LOCKED: every SCREEN-size word on
+  // else 1/4"). Every SCREEN-size word on
   // the plan -- room tags and the area tag, notes, GUARD NEEDED, window and
   // door tags, fixture words and size marks, stair UP / DN, beam and joist
   // tags -- is drawn at the size the sheet prints it, the sheet's own
@@ -289,7 +289,7 @@
   // PRINT_PX_PER_IN) and its `inkScale` is zoom over that. Here a paper inch
   // is 1/pif feet of building, so the multiplier is view.scale / pif / 72,
   // and the dimension figures drop their 7px floor and take the sheet's
-  // 11px x ink too. FREE: 1, every word as it always was.
+  // 11px x ink too.
   //
   // Text given its own size in feet (TEXT SIZE 3" / 6" / 1' ...) is already
   // building-sized and keeps it. Lines keep their screen weights.
@@ -298,9 +298,11 @@
   // the same painters with their own ctx and stay as they were.
   const TEXT_PRINT_PX_PER_IN = 72;
   let cutInkRepaint = false;
-  var textLocked = (() => {
-    try { return localStorage.getItem('model.textLocked') === '1'; } catch (e) { return false; }
-  })();
+  // ALWAYS LOCKED (jb, 14 Dec 2026: "can we just leave it text locked
+  // (according to scale) and then i don't need the text free" -- "once
+  // locked we can take out that button"). The TEXT LOCKED / FREE chip is
+  // gone and an old FREE kept on a computer is read past.
+  const textLocked = true;
   const textInk = (c = ctx) => {
     if (!textLocked || !c || c.canvas !== canvas || !(view.scale > 0)) return 1;
     return view.scale / dimScalePif() / TEXT_PRINT_PX_PER_IN;
@@ -315,10 +317,6 @@
     if (!(px > 0)) return null;
     return { px, ink: px / dimScalePif(cutScaleKey(cut)) / TEXT_PRINT_PX_PER_IN };
   };
-  const setTextLocked = on => {
-    textLocked = !!on;
-    try { localStorage.setItem('model.textLocked', textLocked ? '1' : '0'); } catch (e) {}
-  };
   const dimTextScale = () => {
     if (textLocked && ctx && ctx.canvas === canvas) return textInk();
     const capFt = DIM_TEXT_PAPER_IN / dimScalePif();
@@ -326,8 +324,18 @@
     return Math.max(DIM_TEXT_MIN_PX, px) / 11;
   };
 
+  // AT ITS PRINT POSITION ON THE SHEET'S CANVAS (jb, 14 Dec 2026: "when i
+  // zoom in and out the dims move, i need them fixed to the print position
+  // so i can manipulate them and make them look nice"). The screen used to
+  // stand each line a fixed 19px off its record, so at every zoom it sat a
+  // different distance from the walls. Now it is drawn as the CONSTRUCTION
+  // LAYOUT draws it (layout-plan.js): the line ON its record (`atLine`), and
+  // every tick, gap, arrowhead, figure and figure step in paper units
+  // (`inkScale`, the sheet's zoom over 72), so it holds its place and size
+  // against the house at any zoom. The rail's little pictures keep the old way.
+  const dimsAtPrint = () => !!ctx && ctx.canvas === canvas && view.scale > 0;
   const dimensionEnv = () => ({
-    textScale: dimTextScale(),
+    ...(dimsAtPrint() ? { atLine: true, inkScale: textInk() } : { textScale: dimTextScale() }),
     // Figures placed so far this paint (render-2d: an overflowing figure
     // steps out a row only past one of these). Fresh per paint.
     placedPlates: [],
@@ -1864,36 +1872,8 @@
     });
     return pick;
   };
-  const makeTextLock = ids => {
-    // TEXT LOCKED / FREE (jb, 4 Dec 2026): beside the scale it locks to.
-    // LOCKED letters every word on the plan at the size it prints at that
-    // scale, growing and shrinking with the house; FREE is the screen-size
-    // text of old. A way of looking, kept on this computer, not in the file.
-    const lockBtn = document.createElement('button');
-    lockBtn.type = 'button';
-    lockBtn.className = 'sel-chip';
-    lockBtn.id = ids.id;
-    lockBtn.dataset[ids.data] = '';
-    lockBtn.title = 'TEXT LOCKED -- room tags, notes, dims, door/window tags and fixture words drawn at the size they print at the SCALE beside it. '
-      + 'TEXT FREE -- they keep their screen size as you zoom';
-    lockBtn.addEventListener('click', () => {
-      setTextLocked(!textLocked);
-      const id = scaleKeyHere();
-      sayOnStrip(textLocked
-        ? `TEXT LOCKED to ${scaleWords(dimScalePif(id))}: every word on the plan is the size it prints at that scale. Zoom in to read it.`
-        : 'TEXT FREE: words keep their screen size as you zoom, as before.');
-      buildChrome();
-      paint();
-    });
-    return lockBtn;
-  };
   // Their words and value, for the view on screen.
   const syncScaleChips = box => {
-    const lockBtn = box.querySelector('[data-text-lock], [data-cut-text-lock]');
-    if (lockBtn) {
-      lockBtn.textContent = textLocked ? 'TEXT LOCKED' : 'TEXT FREE';
-      lockBtn.setAttribute('aria-pressed', String(textLocked));
-    }
     const pick = box.querySelector('[data-dim-scale], [data-cut-scale]');
     if (pick) {
       const id = scaleKeyHere();
@@ -1913,7 +1893,7 @@
     if (!cutScaleBox) {
       cutScaleBox = document.createElement('div');
       cutScaleBox.id = 'cut-scale';
-      cutScaleBox.append(makeScalePick({ id: 'cut-dim-scale', data: 'cutScale' }), makeTextLock({ id: 'cut-text-lock', data: 'cutTextLock' }));
+      cutScaleBox.append(makeScalePick({ id: 'cut-dim-scale', data: 'cutScale' }));
       document.body.append(cutScaleBox);
     }
     cutScaleBox.hidden = false;
@@ -1987,8 +1967,8 @@
         paint();
       });
       dimsShowBox.append(regenBtn);
-      // DIM SCALE and TEXT LOCKED / FREE (makeScalePick / makeTextLock).
-      dimsShowBox.append(makeScalePick({ id: 'dim-scale', data: 'dimScale' }), makeTextLock({ id: 'text-lock', data: 'textLock' }));
+      // DIM SCALE (makeScalePick); the words always follow it.
+      dimsShowBox.append(makeScalePick({ id: 'dim-scale', data: 'dimScale' }));
       // ROWS: the four auto rows on each side, a tick each -- off is a row a
       // DELETE took away; ticking it lays the side again with it back in.
       const rowsBtn = document.createElement('button');
@@ -2053,7 +2033,7 @@
     const electricChips = !!window.ModelAutoElectric?.refreshChips(dimsShowBox);
     const strings = dimensions().length > 0 || activeTool === 'dimension'
       || (activeLevelId() < 0 && walls().length > 0) || siteRowsHere() || foot;
-    // THE SCALE AND TEXT LOCKED / FREE stand on any level with something on
+    // THE SCALE stands on any level with something on
     // it (jb, 4 Dec 2026): they size the words, not only the strings.
     const textHere = !!drawing && !boneyardActive
       && (walls().length > 0 || notes().length > 0 || roomTags().length > 0 || fixtures().length > 0);

@@ -38,6 +38,9 @@ async function open(page, f) {
   await h.openEditor(page, { drawing: f, bucket: BUCKET, url: '/MODEL.html?left=1&lpane=drafting', webgl: false });
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
 }
+// The sheet's 11px figure x ink (always TEXT LOCKED, jb 14 Dec 2026):
+// ink = px a foot / pif / 72.
+const fig = (scale, pif) => 11 * scale / pif / 72;
 // The figure's font, in px, as one paint at `scale` px a foot draws it.
 async function figurePx(page, scale) {
   return page.evaluate(s => {
@@ -57,20 +60,21 @@ async function figurePx(page, scale) {
   }, scale);
 }
 
-test('1/8" printed at the level\'s most detailed LAYOUT scale: grows with the zoom, follows the sheet, never under 7px', async ({ page }) => {
+test('1/8" printed at the level\'s most detailed LAYOUT scale: grows with the zoom, follows the sheet', async ({ page }) => {
   await open(page, drawing(sheetAt(1 / 4)));
-  // 1/8" at 1/4" = 1' is 6" of building: half a foot, 1.4 em to the cap.
-  expect(await figurePx(page, 20)).toBeCloseTo(0.5 * 20 * 1.4, 1);
-  expect(await figurePx(page, 40)).toBeCloseTo(0.5 * 40 * 1.4, 1);
-  // Zoomed right out it stops at 7px.
-  expect(await figurePx(page, 2)).toBeCloseTo(7, 1);
+  // 1/8" printed at 1/4" = 1': the sheet's 11px figure x ink.
+  expect(await figurePx(page, 20)).toBeCloseTo(fig(20, 1 / 4), 1);
+  expect(await figurePx(page, 40)).toBeCloseTo(fig(40, 1 / 4), 1);
+  // Zoomed right out it shrinks with the house (always locked, jb 14 Dec
+  // 2026: the 7px floor was TEXT FREE's).
+  expect(await figurePx(page, 2)).toBeCloseTo(fig(2, 1 / 4), 1);
 });
 
 test('a 1/8" sheet doubles the figure; no sheet reads 1/4"', async ({ page }) => {
   await open(page, drawing(sheetAt(1 / 8)));
-  expect(await figurePx(page, 20)).toBeCloseTo(1 * 20 * 1.4, 1);
+  expect(await figurePx(page, 20)).toBeCloseTo(fig(20, 1 / 8), 1);
   await open(page, drawing());
-  expect(await figurePx(page, 20)).toBeCloseTo(0.5 * 20 * 1.4, 1);
+  expect(await figurePx(page, 20)).toBeCloseTo(fig(20, 1 / 4), 1);
 });
 
 test('DIM SCALE beside HAND DIMS: names the sheet, overrides it on this level, is kept in the file, and LAYOUT again lets go', async ({ page }) => {
@@ -79,16 +83,16 @@ test('DIM SCALE beside HAND DIMS: names the sheet, overrides it on this level, i
   await expect(pick).toBeVisible();
   await expect(pick.locator('option').first()).toHaveText('SCALE: LAYOUT 1/4"');
   await pick.selectOption({ label: 'SCALE 1/2"' });
-  expect(await figurePx(page, 20)).toBeCloseTo(0.25 * 20 * 1.4, 1);
+  expect(await figurePx(page, 20)).toBeCloseTo(fig(20, 1 / 2), 1);
   await page.locator('#save').click();
   await h.waitForSaved(page);
   expect((await h.savedDrawing(page)).dimScales).toEqual({ 3: 0.5 });
   await page.reload();
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
   await expect(page.locator('[data-dim-scale]')).toHaveValue('0.5');
-  expect(await figurePx(page, 20)).toBeCloseTo(0.25 * 20 * 1.4, 1);
+  expect(await figurePx(page, 20)).toBeCloseTo(fig(20, 1 / 2), 1);
   await page.locator('[data-dim-scale]').selectOption({ index: 0 });
-  expect(await figurePx(page, 20)).toBeCloseTo(0.5 * 20 * 1.4, 1);
+  expect(await figurePx(page, 20)).toBeCloseTo(fig(20, 1 / 4), 1);
   await page.locator('#save').click();
   await h.waitForSaved(page);
   expect((await h.savedDrawing(page)).dimScales).toEqual({});
@@ -104,10 +108,10 @@ test('a changed LAYOUT scale lets go of the SCALE pick; a pick after it holds; a
   const pick = page.locator('[data-dim-scale]');
   await expect(pick).toHaveValue('');
   await expect(pick.locator('option').first()).toHaveText('SCALE: LAYOUT 1/4"');
-  expect(await figurePx(page, 20)).toBeCloseTo(0.5 * 20 * 1.4, 1);
+  expect(await figurePx(page, 20)).toBeCloseTo(fig(20, 1 / 4), 1);
   // His own pick still works, and is kept with the sheet it was made against.
   await pick.selectOption({ label: 'SCALE 1/2"' });
-  expect(await figurePx(page, 20)).toBeCloseTo(0.25 * 20 * 1.4, 1);
+  expect(await figurePx(page, 20)).toBeCloseTo(fig(20, 1 / 2), 1);
   await page.locator('#save').click();
   await h.waitForSaved(page);
   const saved = await h.savedDrawing(page);

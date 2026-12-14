@@ -29,7 +29,10 @@ async function openE2(page) {
   // here to reach them. TOY puts nothing away since 15 Oct.
 }
 
-// Ink darker than the paper under one screen point, in a 5px box.
+// Ink darker than the paper under one screen point, in a 5px box. The bar is
+// 200, not 120: the LINE tool's 2 weight is drawn at the sheet's ink (jb,
+// 14 Dec 2026: MODEL text and lines always locked to the SCALE), so at this
+// fit it is a thin grey hairline, still well under the near-white paper.
 const inkNear = (page, x, y) => page.evaluate(({ x, y }) => {
   const c = document.getElementById('plan');
   const r = c.getBoundingClientRect();
@@ -37,7 +40,7 @@ const inkNear = (page, x, y) => page.evaluate(({ x, y }) => {
   const { data } = c.getContext('2d').getImageData(
     Math.round((x - r.left) * sx) - 2, Math.round((y - r.top) * sy) - 2, 5, 5);
   let dark = 0;
-  for (let i = 0; i < data.length; i += 4) if (data[i] < 120) dark += 1;
+  for (let i = 0; i < data.length; i += 4) if (data[i] < 200) dark += 1;
   return dark;
 }, { x, y });
 

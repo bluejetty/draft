@@ -1695,9 +1695,9 @@
   // the "little extra space" of the shelf fit he liked, and with dimensions
   // 1/1.2, tighter, since the figures already stand off the house.
   const ZOOM_FILL_PAD = { plain: 0.20, dims: 0.10 };
-  // THE FIGURE OVER THE LINE: the line is DIM_LINE_PX off the record (19) and
-  // the figure sits about 13px past it.
-  const DIM_FILL_PX = 32;
+  // THE FIGURE OVER THE LINE: the line is on its record now, as on the sheet
+  // (jb, 14 Dec 2026), and a stepped-out figure sits about 13px past it.
+  const DIM_FILL_PX = 13;
   const zoomFillPoints = () => {
     const pts = [];
     const push = p => { if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) pts.push(p); };

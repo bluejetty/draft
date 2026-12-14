@@ -218,10 +218,16 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
       // only take a wall, so a floor that WAS selected read as unselectable
       // through this measurement. The shell's one generic DELETE removes
       // whatever is selected, so the click a floor always answered finally
-      // shows. A dimension still answers nothing.
+      // shows.
+      //
+      // THE DIMENSION ANSWERS NOW TOO (jb, 14 Dec 2026: dims fixed to the
+      // print position). Its line used to be drawn 19 screen px off its
+      // record, so a click on the record (the canvas centre here) found
+      // nothing; MODEL now draws the line on the record like the sheet does,
+      // so the click lands on the drawn line and picks it.
       expect(answers,
         'the parity row must say which entities answer a click, not "select"')
-        .toEqual({ wall: true, floor: true, dimension: false });
+        .toEqual({ wall: true, floor: true, dimension: true });
     });
 
   test('SWITCH LEVEL and SWITCH LAYER VIEW — driven through the levels panel',
@@ -708,10 +714,6 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // and a second way to press it makes nothing new.
             'model-undo',
             'delete', 'save', 'take-over',
-            // TEXT LOCKED / FREE beside the SCALE pick (jb, 4 Dec 2026): how
-            // big the words are drawn, kept on this computer; it authors
-            // nothing, so no absence row moves.
-            'text-lock',
             'file-new', 'file-open', 'file-save-as',
             // SAVE ONLINE / OPEN ONLINE (jb, 28 Nov 2026), shown only while
             // 3DBONES is on the pad: the ONLINE key and its card's presses.
