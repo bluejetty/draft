@@ -5981,9 +5981,14 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     const onTop = id === ceilingFloorLevelId(saved) && (viewId == null || viewId === 'plan');
     if (!onCeiling && !onRoof && !onTop) return [];
     const list = ceilingShapes(saved);
+    // A TRAY'S WORDS ONLY ON THE ROOF AND CEILING PLANS (jb, 14 Dec 2026:
+    // "on tray ceilings only show the words on the roof and ceiling plan, on
+    // the floor plans only show the dotted line (no text)"): on a floor plan
+    // the tag sat on the room tag. Vaults and bulkheads keep theirs.
+    const bare = c => !onCeiling && !onRoof && c.spec.kind === 'tray';
     return list.map(c => ({
       id: c.id, ring: c.ring, band: c.band || null, kind: c.spec.kind,
-      dotted: !onCeiling, lines: ceilingTagLines(c), at: ceilingTagAt(c, list),
+      dotted: !onCeiling, lines: bare(c) ? [] : ceilingTagLines(c), at: ceilingTagAt(c, list),
     }));
   };
   // WHERE A TAG SITS: the middle of the shape -- but a bulkhead's middle
