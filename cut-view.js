@@ -11634,10 +11634,22 @@ if (!window.DraftCutView) {
           // rake, flush with the board and in its finish, and the seam rule
           // took the board's underside line away the whole way up.
           const footDrop = roofFasciaFt(roof);
+          // ONLY A WALL NEAR THE GABLE'S OWN WALL LINE COVERS IT -- in front
+          // of it, or behind it by no more than half the roof's own depth,
+          // so never the far end's gable (jb, 14 Dec 2026, TIMBER E1: "turned the gable on and this
+          // happened"). The test read no depth, so the house's far gable
+          // wall, standing taller 41 ft behind, "covered" the main front
+          // gable: it was never drawn, and the back wall's shake gable
+          // showed through above the bay roof.
+          const ovI = Array.isArray(roof.edgeOverhang) ? Number(roof.edgeOverhang[i]) : NaN;
+          const wallDepth = depth - (Number.isFinite(ovI) ? ovI : overhang);
+          const depths = pts.map(p => p.x * dir.x + p.z * dir.z);
+          const reach = Math.max(GABLE_SOFFIT_REACH_FT, (Math.max(...depths) - Math.min(...depths)) / 2);
+          const nearEnough = g => !(Number.isFinite(g.face?.depth) && g.face.depth < wallDepth - reach);
           const coveredBy = u => {
             const h = rakeAt(u);
             return faceGeoms.find(g => u >= g.loU - SAME_POINT_FT && u <= g.hiU + SAME_POINT_FT
-              && topOfAt(g, u) >= h - footDrop - GABLE_INFILL_EPS) || null;
+              && nearEnough(g) && topOfAt(g, u) >= h - footDrop - GABLE_INFILL_EPS) || null;
           };
           const samples = Math.min(256, Math.max(2, Math.ceil((hi - lo) / 0.5)));
           const station = s => lo + (hi - lo) * s / samples;
@@ -11675,7 +11687,20 @@ if (!window.DraftCutView) {
             }, { liftAll: true });
             tops.splice(0, tops.length, ...peakStations(tops, topAt));
             if (!tops.some(t => t.top > base + 0.05)) return;
-            const donorFace = r.before || r.after;
+            // WHAT DRESSES IT (jb, 14 Dec 2026, TIMBER E1): a wall in the
+            // gable's own plane that the run starts or ends against (the
+            // gable runs on from it); else the wall standing under its wall
+            // line; else, as before, whichever wall the run meets -- which
+            // had the main front gable in a 1 ft stucco stub's finish.
+            const uMid = (u0 + u1) / 2;
+            const under = faceGeoms.filter(g => !g.face.garage && !g.face.gableInfill
+              && g.loU <= uMid + SAME_POINT_FT && g.hiU >= uMid - SAME_POINT_FT
+              && Number.isFinite(g.face.depth) && Math.abs(g.face.depth - wallDepth) <= 1.5
+              && Math.abs((g.face.level?.wallTop ?? NaN) - base) <= 0.6)
+              .sort((p, q) => Math.abs(p.face.depth - wallDepth) - Math.abs(q.face.depth - wallDepth))[0] || null;
+            const samePlane = [r.before, r.after].find(g => g && Number.isFinite(g.face.depth)
+              && Math.abs(g.face.depth - wallDepth) < 0.05) || null;
+            const donorFace = samePlane || under || r.before || r.after;
             const donor = donorFace ? donorFace.face.wall
               : (faceGeoms.filter(g => !g.face.garage).sort((p, q) =>
                 Math.min(Math.abs(p.loU - u0), Math.abs(p.hiU - u1))
@@ -11691,7 +11716,9 @@ if (!window.DraftCutView) {
               start: { x: start.x, y: 0, z: start.z }, end: { x: end.x, y: 0, z: end.z },
               hoodOf: null, gableInfill: true };
             const level = donorFace ? donorFace.face.level : storey.level;
-            const face = { wall, u1: u0, u2: u1, depth, level, garage: null, gableInfill: true };
+            // ON ITS OWN WALL LINE, not out at the roof's edge: a gable set
+            // back stands behind the rake board, whose foot then still reads.
+            const face = { wall, u1: u0, u2: u1, depth: Math.min(depth, wallDepth), level, garage: null, gableInfill: true };
             out.push({ face, loU: u0, hiU: u1, floor: base, worldAt: at,
               wallDir: { x: ex / len, z: ez / len }, tops });
           });
