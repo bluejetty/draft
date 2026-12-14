@@ -6,7 +6,7 @@
 // FLUSH / DROPPED tags, beam ends and dims, and those were asked before the
 // picked hole's grips: 46 of these 120 presses flipped a span or took
 // nothing. The picked loop's grips are asked first now (model/16
-// loopHandlePress), a corner reaches 13 px (model/01 ROOM_CORNER_REACH_PX),
+// loopHandlePress), a corner reaches 11 px (model/01 ROOM_CORNER_REACH_PX),
 // and the hover shows the move cursor and says CORNER.
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
@@ -55,7 +55,7 @@ test('the corner under the hand says CORNER, and a drag moves it', async ({ page
   const f = await h.planFrame(page);
   const p = HOLE.points[6];
   const [x, y] = f.at(p.x, p.z);
-  await page.mouse.move(x + 8, y + 8);
+  await page.mouse.move(x + 7, y + 7);
   await expect(page.locator('#hover-name')).toContainText('CORNER');
   await page.mouse.down();
   await page.mouse.move(x + 20, y + 30, { steps: 5 });

@@ -939,7 +939,7 @@
   const ROOM_TAG_SQUARE_FT = 3;
   const ROOM_HANDLE_PX = 7;
   // How far off a picked loop's corner square a press still takes it (was 9).
-  const ROOM_CORNER_REACH_PX = 13;
+  const ROOM_CORNER_REACH_PX = 11;
   const ROOM_EDGE_PICK_PX = 5;
   const roomShapeOf = tag => (Array.isArray(tag?.points) && tag.points.length >= 3 ? tag.points : null);
   // A corner is LINKED when a wall stands on the same point object (the
@@ -1011,7 +1011,7 @@
     pts.forEach((q, i) => { const d = dist(q); if (d <= best) { best = d; corner = i; } });
     if (corner >= 0) return { kind: 'corner', index: corner };
     // AN ARC'S MIDPOINT HANDLE SITS ON THE ARC (jb, 11 Nov), not its chord.
-    const mid = pts.findIndex((q, i) => near(loopEdgeMid(pts, i), ROOM_HANDLE_PX + 2));
+    const mid = pts.findIndex((q, i) => near(loopEdgeMid(pts, i), ROOM_HANDLE_PX));
     return mid >= 0 ? { kind: 'mid', index: mid } : null;
   };
   // THE MIDDLE OF A LOOP'S EDGE, along the arc when the edge is one.
