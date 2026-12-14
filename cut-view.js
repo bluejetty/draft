@@ -6166,14 +6166,20 @@ if (!window.DraftCutView) {
   // goes down over it; 'front' paints the rest after. No pass: all of it.
   function drawSectionFraming(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids = [], opts = {}) {
     const pass = opts.pass || null;
-    const { beams, posts: all } = framingPieces(env, stack);
+    // Both passes stand up the same pieces: once, kept on the shared report.
+    const share = opts.said || {};
+    if (!share.pieces) Object.defineProperty(share, 'pieces', { value: framingPieces(env, stack), enumerable: false });
+    const { beams, posts: all } = share.pieces;
     // A pad post in the open is pilePosts' too, drawn with the piles.
     const posts = all.filter(post => post.kind !== 'pile' && !post.open);
     if (!beams.length && !posts.length) return;
     const dir = cut.dirVec || { x: -axis.z, z: axis.x };
     const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
     const projU = pt => pt.x * axis.x + pt.z * axis.z;
-    const shadows = pass ? sectionStairShadows(env, stack, depthOf, projU) : [];
+    if (!share.shadows) Object.defineProperty(share, 'shadows', { value: pass ? sectionStairShadows(env, stack, depthOf, projU) : [], enumerable: false });
+    const shadows = share.shadows;
+    // No stair: nothing stands behind one.
+    if (pass === 'behindStairs' && !shadows.length) return;
     const behindStair = (u0, u1, depth, e0, e1) => shadows.some(s => s.u1 > u0 && s.u0 < u1
       && s.near < depth - SAME_POINT_FT && s.eHi > e0 && s.eLo < e1);
     // Painted in this pass? A piece behind a stair goes in the first.
