@@ -1937,6 +1937,15 @@ if (!window.DraftLayoutPlan) {
       // by window-wells.js paintPlan2D, MODEL's own painter.
       windowWells: Number(levelId) === BASEMENT_LEVEL_ID && (view === 'foundation' || view === 'plan')
         && !shell && !hologram && !foundationGhost ? windowWellBuildsFor(saved) : [],
+      // THE PAD FOOTINGS UNDER THE POSTS (jb, 14 Dec 2026: "on construction
+      // layout can you show the PAD footings"), grouped and named by
+      // build-house.js as MODEL's FOUNDATION plan does (model/01
+      // paintColumnPads): dashed, TYP 36x36 PAD.
+      padGroups: view === 'foundation' && !shell && !hologram && !foundationGhost && window.DraftBuildHouse?.padGroups
+        ? window.DraftBuildHouse.padGroups(of('columns').filter(column => Number(column?.levelId) === Number(levelId)
+          && (column.view || 'plan') === 'foundation'))
+          .map(group => ({ ...group, label: window.DraftBuildHouse.padGroupLabel ? window.DraftBuildHouse.padGroupLabel(group) : '' }))
+        : [],
       footingOutline: view === 'foundation' && !shell && window.DraftFootingOutline
         ? window.DraftFootingOutline.footingOutline({
           walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies,
