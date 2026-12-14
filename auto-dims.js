@@ -187,10 +187,23 @@ if (!window.DraftAutoDims) {
     const offRows = new Set(Array.isArray(rowsOff) ? rowsOff : []);
     const offPoints = Array.isArray(pointsOff) ? pointsOff : [];
     const offPieces = Array.isArray(piecesOff) ? piecesOff : [];
-    const pieceIsOff = (side, layer, a, b) => {
+    // `own`, WHEN THE RECORD HAS ONE, is the face of the footprint whose
+    // stack the piece stood in (jb, 14 Dec 2026: "when i delete this
+    // dimension a few others also get deleted too"). Two footprints on one
+    // side can each lay a string of a layer, and a piece with the same two
+    // ends in each would both go on a record that names only side, layer and
+    // ends. A record without it (older files) still matches as it always did.
+    // `nth` likewise: which string of that layer in the stack, counted out
+    // from the building -- a roof stack lays two CORNERS strings, the wall
+    // faces and then every roof edge, and a step between roofs can read the
+    // same 4'-0" on both.
+    const pieceIsOff = (side, layer, a, b, own, nth) => {
       const lo = Math.min(a, b), hi = Math.max(a, b);
+      const given = v => v != null && Number.isFinite(Number(v));
       return offPieces.some(p => p && p.side === side && p.layer === layer
-        && Math.abs(Number(p.a) - lo) < 0.01 && Math.abs(Number(p.b) - hi) < 0.01);
+        && Math.abs(Number(p.a) - lo) < 0.01 && Math.abs(Number(p.b) - hi) < 0.01
+        && (!given(p.own) || Math.abs(Number(p.own) - own) < 0.01)
+        && (!given(p.nth) || Number(p.nth) === nth));
     };
     const withoutPoints = (side, string) => {
       const gone = offPoints.filter(p => p && p.side === side && p.layer === string.layer);
@@ -834,9 +847,10 @@ if (!window.DraftAutoDims) {
         // Quantised once, here — every partial and the overall on this side
         // are differences of the same rounded coordinates, so they add up.
         const coords = printableCoords(string.coords);
+        const nth = entry.strings.slice(0, stringIndex).filter(o => o.layer === string.layer).length;
         for (let i = 0; i < coords.length - 1; i++) {
           const a = coords[i], b = coords[i + 1];
-          if (pieceIsOff(entry.side, string.layer, a, b)) continue;
+          if (pieceIsOff(entry.side, string.layer, a, b, entry.own, nth)) continue;
           // The rendered dim line offsets to the right of the start→end
           // direction (south for west→east runs, west for north→south), so
           // N and E strings run reversed to keep the ink on the outward side.
@@ -847,6 +861,11 @@ if (!window.DraftAutoDims) {
           segments.push({
             start, end,
             layer: string.layer,
+            // The face of the footprint this stack belongs to, and which
+            // string of this layer in it: a piece taken off is kept by them,
+            // so the same piece on another string stays (see pieceIsOff).
+            own: entry.own,
+            nth,
             srcStartId: nearestSrcId(start),
             srcEndId: nearestSrcId(end),
           });
