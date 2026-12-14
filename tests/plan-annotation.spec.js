@@ -7,7 +7,8 @@
 // the press fell through to the pan. Now: a TAP opens the text box where
 // the tap was; POINTER on, the first tap is the thing, the second the text;
 // PRESS AND DRAG is a leader too. The box takes several lines with
-// Shift+Enter, Enter places it, and the note is the plan's own kind
+// Enter (jb, 14 Dec 2026); the CLOSE chip under it, a click away or
+// Ctrl+Enter places it, and the note is the plan's own kind
 // (drawing.notes), so it is back after a reload and on the LAYOUT sheet.
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers');
@@ -45,7 +46,7 @@ const saved = async page => {
 };
 const viewOf = page => page.locator('#plan').getAttribute('data-view');
 
-test('a tap opens the text box, Shift+Enter adds a line, Enter places a note on SITE', async ({ page }) => {
+test('a tap opens the text box, Enter adds a line, CLOSE under the box places a note on SITE', async ({ page }) => {
   await openSite(page);
   await h.armFromRail(page, 'annotation');
   const before = await viewOf(page);
@@ -55,10 +56,17 @@ test('a tap opens the text box, Shift+Enter adds a line, Enter places a note on 
   const box = page.locator('[data-elev-note]');
   await expect(box, 'the text box opens where the tap was').toBeVisible();
   await page.keyboard.type('Plan of proposed subdivision');
-  await page.keyboard.press('Shift+Enter');
-  await page.keyboard.type('into bare land units 20-33');
   await page.keyboard.press('Enter');
+  await expect(box, 'ENTER is a new line').toBeVisible();
+  await page.keyboard.type('into bare land units 20-33');
+  // The CLOSE chip sits under the box, at its right-hand end.
+  const close = page.locator('[data-note-close]');
+  const bb = await box.boundingBox(), cb = await close.boundingBox();
+  expect(cb.y).toBeGreaterThanOrEqual(bb.y + bb.height - 1);
+  expect(Math.abs((cb.x + cb.width) - (bb.x + bb.width))).toBeLessThan(2);
+  await close.click();
   await expect(box).toHaveCount(0);
+  await expect(close).toHaveCount(0);
   expect(await viewOf(page), 'the sheet did not pan').toBe(before);
 
   const notes = (await saved(page)).notes;
@@ -92,7 +100,7 @@ test('POINTER: tap the lot corner, tap where the text goes, and the leader ends 
   await page.mouse.click(tx, ty);
   await expect(page.locator('[data-elev-note]')).toBeVisible();
   await page.keyboard.type('Iron pin found');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Enter');
 
   const [note] = (await saved(page)).notes;
   expect(note.body).toBe('Iron pin found');
@@ -115,7 +123,7 @@ test('press on the thing and drag to the text is a leader; Escape in the box dro
   await page.mouse.up();
   await expect(page.locator('[data-elev-note]')).toBeVisible();
   await page.keyboard.type('West lot line');
-  await page.keyboard.press('Enter');
+  await page.locator('[data-note-close]').click();
 
   // And a box let go with Escape leaves nothing behind.
   await page.mouse.click(...f.at(0, 0));
