@@ -630,6 +630,17 @@
     }
     if (stretchTypable()) { stretchByTyped(); return; }
     if (moveTypedReady()) { moveByTyped(); return; }
+    // A DIMENSION STRING'S NEXT POINT, TYPED (model/15 dimTypedPress). An
+    // empty box is the ENTER that ends the string, as below.
+    if (dimTypable() && String(lengthBox.value).trim() !== '') {
+      const parsed = readLength(lengthBox.value);
+      if (!parsed.ok) { sayOnStrip(parsed.error); return; }
+      dimTypedPress(parsed.inches / 12);
+      lengthBox.value = '';
+      lengthBox.blur();
+      stripRefresh();
+      return;
+    }
     if (dimTypedReady()) {
       const parsed = readLength(lengthBox.value);
       if (!parsed.ok) { sayOnStrip(parsed.error); return; }
