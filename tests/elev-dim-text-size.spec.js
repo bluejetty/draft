@@ -41,6 +41,18 @@ async function marksOf(page) {
   await h.waitForSaved(page);
   return (await h.savedDrawing(page)).elevationMarks;
 }
+// The px size of the font each string was painted with.
+const fontPx = page => page.evaluate(() => {
+  const out = {};
+  const was = CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText = function (t, ...rest) {
+    const m = /([\d.]+)px/.exec(String(this.font));
+    out[String(t)] = m ? Number(m[1]) : null;
+    return was.call(this, t, ...rest);
+  };
+  try { paint(); } finally { CanvasRenderingContext2D.prototype.fillText = was; }
+  return out;
+});
 const paintedTexts = page => page.evaluate(() => {
   const seen = [];
   const was = CanvasRenderingContext2D.prototype.fillText;
@@ -55,12 +67,14 @@ test('view dim: TEXT + makes the number bigger, saves textSize, UNDO puts it bac
   expect(before).toBeTruthy();
   await page.mouse.click(before.x, before.y);
   await expect(page.locator('[data-elev-dim-size-shown]').first()).toHaveText('100%');
+  const sizeBefore = (await fontPx(page))['1\'-0"'];
   await page.locator('[data-elev-dim-size="1"]').first().click();
   await page.locator('[data-elev-dim-size="1"]').first().click();
   await expect(page.locator('[data-elev-dim-size-shown]').first()).toHaveText('150%');
   const after = await plateOf(page, 'd3');
-  // A VERT dim's number reads up the sheet: its plate is taller now.
-  expect(Math.max(after.w, after.h)).toBeGreaterThan(Math.max(before.w, before.h) * 1.3);
+  // Painted half as big again, and its pick plate grew with it.
+  expect((await fontPx(page))['1\'-0"'] / sizeBefore).toBeCloseTo(1.5, 2);
+  expect(Math.max(after.w, after.h)).toBeGreaterThan(Math.max(before.w, before.h));
   let d3 = (await marksOf(page)).find(m => m.id === 'd3');
   expect(d3.textSize).toBe(1.5);
   // Saved and opened again, it is still 150%.
@@ -106,10 +120,10 @@ test('view dim: type HEADROOM after the figure in OBJ / PROP; it reads 1\'-0" HE
 
 test('the painter draws the view dim at its own TEXT size (twice as big at 200%)', async ({ page }) => {
   await openE2(page, [{ ...MARKS[0], textSize: 2, text: '<> HEEL' }]);
-  const big = await plateOf(page, 'd3');
-  await page.evaluate(() => { delete drawing.elevationMarks.find(m => m.id === 'd3').textSize; paint(); });
-  const plain = await plateOf(page, 'd3');
-  expect(Math.max(big.w, big.h) / Math.max(plain.w, plain.h)).toBeGreaterThan(1.7);
+  const big = (await fontPx(page))['1\'-0" HEEL'];
+  await page.evaluate(() => { delete drawing.elevationMarks.find(m => m.id === 'd3').textSize; });
+  const plain = (await fontPx(page))['1\'-0" HEEL'];
+  expect(big / plain).toBeCloseTo(2, 2);
 });
 
 test('plan dim: one picked has the WORDS box too; HEEL typed there sticks', async ({ page }) => {
