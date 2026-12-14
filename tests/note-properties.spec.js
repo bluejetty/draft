@@ -75,7 +75,7 @@ test('a picked note shows the NOTE panel on both property boxes, and each chip w
   await panel(page).locator('[data-note-align="center"]').click();
   await panel(page).locator('[data-note-rot="90"]').click();
   await panel(page).locator('[data-note-outline]').click();
-  await panel(page).locator('[data-note-fill]').click();
+  await panel(page).locator('[data-note-fill="opaque"]').click();
   const n = await noteById(page, 2);
   expect(n.style).toBe('dashed');
   expect(n.weight).toBe(5);

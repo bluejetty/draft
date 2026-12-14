@@ -9,8 +9,8 @@
 // ... "6'-10" HEADROOM".
 //
 // jb's TIMBER, S2: the basement stair's bottom flight runs in under the
-// FOUNDATION's dropped beam, 1'-0" deep, at the opening (6'-8 3/4", yellow); the main
-// stair's bottom flight under the 2nd floor's flush beam (7'-7 7/8", green).
+// FOUNDATION's dropped beam, 1'-0" deep, at the opening (6'-8 7/16", yellow, with 10 1/2" treads); the main
+// stair's bottom flight under the 2nd floor's flush beam (7'-7 5/8", green).
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
@@ -46,14 +46,14 @@ test('S2: each flight the cut slices along its run gets a headroom figure, colou
   // Plumb from the nosing line to the dropped beam's bottom corner.
   expect(basement.what).toBe('beam');
   expect(basement.top).toBeCloseTo(-2.2292, 3);   // the dropped beam 1'-0" deep (#1587)
-  expect(basement.h * 12).toBeCloseTo(80.74, 1);
+  expect(basement.h * 12).toBeCloseTo(80.46, 1);   // 10 1/2" treads since #1585 (was 80.74 at 10")
   expect(basement.band).toBe('yellow');
   expect(main.what).toBe('beam');
-  expect(main.h * 12).toBeCloseTo(91.9, 1);
+  expect(main.h * 12).toBeCloseTo(91.61, 1);   // was 91.9 at 10" treads
   expect(main.band).toBe('green');
   // The figure reads with HEADROOM after it, in the band's colour.
   expect(await page.evaluate(() => window.__hrTexts)).toEqual(expect.arrayContaining([
-    { t: '6\'-8 3/4" HEADROOM', fill: '#a88400' }, { t: '7\'-7 7/8" HEADROOM', fill: '#1d9a3e' }]));
+    { t: '6\'-8 7/16" HEADROOM', fill: '#a88400' }, { t: '7\'-7 5/8" HEADROOM', fill: '#1d9a3e' }]));
 });
 
 test('bands: green at the STANDARDS headroom, yellow down to the code 1950 mm, red under', async ({ page }) => {

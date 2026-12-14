@@ -2149,7 +2149,7 @@ if (!window.DraftDrawingFormat) {
         widthFt: positive(stair?.widthFt, 3),
         riseFt,
         risers: Number.isInteger(risers) && risers > 0 ? risers : 1,
-        treadRunIn: positive(stair?.treadRunIn, 10),
+        treadRunIn: positive(stair?.treadRunIn, 10.5),
         rail: oneOf(stair?.rail, ['left', 'right', 'both', 'none'], 'left'),
         shape,
         turn: oneOf(stair?.turn, ['left', 'right'], 'right'),
@@ -2300,6 +2300,7 @@ if (!window.DraftDrawingFormat) {
         ...(typeof note?.caps === 'boolean' ? { caps: note.caps } : {}),
         ...lineStyleFields({ weight: note?.weight, style: note?.style }),
         ...noteFmtField(note?.fmt, body.length),
+        ...stairInfoField(note?.stairInfo),
       };
       return {
         id,
@@ -2435,6 +2436,30 @@ if (!window.DraftDrawingFormat) {
   // is placed in that view's own feet -- `u` along it, `e` the elevation --
   // which is what cut-view.js paints it by. A line is two points; a note is a
   // point and its text, and a leader arrow's tip when it has one.
+  const NOTE_NODE_IDS = ['auto', 'tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
+  // A STAIR ANNOTATION's choices (MODEL model/35): which lines it carries.
+  const stairInfoField = raw => (raw && typeof raw === 'object'
+    ? { stairInfo: { deck: raw.deck === true, handrail: raw.handrail !== false, guard: raw.guard !== false } } : {});
+  const noteBoxFields = m => {
+    const body = String(m.body).replace(/\r/g, '').slice(0, 4000);
+    const rot = Number(m.rot);
+    const h = Number(m.heightFt);
+    return {
+      body,
+      ...(h > 0 ? { heightFt: Math.min(50, h) } : {}),
+      ...(['hand', 'plain', 'serif', 'mono'].includes(m.font) ? { font: m.font } : {}),
+      ...(NOTE_NODE_IDS.includes(m.node) ? { node: m.node } : {}),
+      ...(NOTE_NODE_IDS.includes(m.tie) ? { tie: m.tie } : {}),
+      ...(['left', 'center', 'right'].includes(m.align) ? { align: m.align } : {}),
+      ...(Number.isFinite(rot) && rot !== 0 ? { rot } : {}),
+      ...(typeof m.caps === 'boolean' ? { caps: m.caps } : {}),
+      ...(m.outline === true ? { outline: true } : {}),
+      ...(m.fill === true ? { fill: true } : {}),
+      ...lineStyleFields({ weight: m.weight, style: m.style }),
+      ...noteFmtField(m.fmt, body.length),
+      ...stairInfoField(m.stairInfo),
+    };
+  };
   const elevationMarks = raw => {
     const pt = p => {
       const u = Number(p?.u), e = Number(p?.e);
@@ -2462,8 +2487,15 @@ if (!window.DraftDrawingFormat) {
         const tip = pt(m.tip);
         // WHAT THE POINTER ENDS IN: 'line' is a plain straight end; anything
         // else -- and a note drawn before the choice existed -- is the arrow.
-        const end = tip && m.end === 'line' ? { end: 'line' } : {};
-        return { id, cut, kind: 'note', at, text, ...(tip ? { tip } : {}), ...end };
+        const end = tip && m.end === 'line' ? { end: 'line' }
+          : tip && m.end === 'dot' && typeof m.body === 'string' ? { end: 'dot' } : {};
+        // THE PLAN NOTE'S BOX ON A VIEW (jb, 14 Dec 2026, for the STAIR
+        // ANNOTATION on the sections): several lines (`body`), and the plan
+        // note's look -- size, font, node, justify, turn, BORDER, INSIDE,
+        // CAPS, the leader's line, Ctrl+B / I / U. A note without `body` is
+        // one from before, and keeps its one plain line.
+        const box = typeof m.body === 'string' && m.body.trim() ? noteBoxFields(m) : {};
+        return { id, cut, kind: 'note', at, text, ...(tip ? { tip } : {}), ...end, ...box };
       }
       // A SHAPE AND A DIMENSION drawn over the view (jb, 14 Nov 2026: "allow
       // the AREA / SHAPE and dimension commands to work on those pages too so

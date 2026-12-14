@@ -89,7 +89,7 @@ test('DECK STAIR: a click on the deck edge puts a 42" straight flight square off
   expect(said.risers).toBe(Math.ceil(said.riseIn / 7.5));
   expect(said.treads).toBe(said.risers - 1);
   // The run is the interior stair's 10" tread.
-  expect(said.runFt).toBeCloseTo(said.treads * 10 / 12, 4);
+  expect(said.runFt).toBeCloseTo(said.treads * 10.5 / 12, 4);
   await shot(page, '2-placed-floor-layout');
   // UNDO takes it away.
   await page.evaluate(() => { undoOnce(); paint(); });

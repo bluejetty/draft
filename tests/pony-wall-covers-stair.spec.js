@@ -11,6 +11,9 @@ const JB = () => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'proto', 
 const S = 80, X0 = -40, Z0 = -8;
 
 async function sheet(page, saved) {
+  // jb's file as drawn at a 10" tread run (before 14 Dec 2026): the probe
+  // is on the middle flight's bottom riser line where it stood then.
+  await require('./helpers').pinStairStandards(page, { treadRunIn: 10 });
   await page.goto('/LAYOUT.html');
   await page.waitForFunction(() => document.body.dataset.layoutReady === '1');
   return page.evaluate(({ saved, S, X0, Z0 }) => {

@@ -227,6 +227,21 @@ async function seedDrawing(page, drawing, bucket = STORAGE_BUCKET) {
 // It waits for the readout's words, which MODEL.html writes once the drawing
 // is read (the readout itself can be hidden, so visibility is no signal); a
 // spec that needs more (a level, a pane) waits for that itself.
+// THE OFFICE'S STAIR STANDARDS, seeded before the page opens (the active
+// STANDARDS package, profile-manager.js). For a spec whose fixture is a
+// file drawn when every tread ran 10" (before 14 Dec 2026's 10 1/2"), so
+// its measured numbers still hold: pinStairStandards(page, { treadRunIn: 10 }).
+async function pinStairStandards(page, stairStandards) {
+  await page.addInitScript(std => {
+    try {
+      localStorage.setItem('draft-active-package:standards', JSON.stringify({
+        format: 'draft-profile-package', version: 1, kind: 'standards', name: 'spec',
+        createdAt: '2026-12-14T00:00:00.000Z', content: { model: { stairStandards: std } },
+      }));
+    } catch (_) { /* no storage */ }
+  }, stairStandards);
+}
+
 async function openEditor(page, { drawing = null, url = '/MODEL.html', bucket = STORAGE_BUCKET, ...opts } = {}) {
   await prepareTestPage(page, opts);
   if (drawing) await seedDrawing(page, drawing, bucket);
@@ -910,6 +925,7 @@ module.exports = {
   STORAGE_BUCKET,
   openModel,
   openEditor,
+  pinStairStandards,
   prepareTestPage,
   seedDrawing,
   openRails,

@@ -79,7 +79,9 @@ test('the entry landing runs out to the wall: no floor line along it, the top tr
   expect(outline.length).toBe(upper.length - against.length);
   // ... and the edge with the door's wall at its end runs on past the old
   // corner by the gap to the wall face.
-  const far = against.find(e => e.gap > 0.3);
+  // (3" since 14 Dec 2026: the basement stair took a 15th riser when the
+  // sill plate was counted in its drop, and the U moved a tread over.)
+  const far = against.find(e => e.gap > 0.2);
   expect(far, 'the outside wall stands a little off the landing').toBeTruthy();
   const longer = outline.filter(([a, b]) => {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);

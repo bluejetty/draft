@@ -1857,13 +1857,15 @@ suite('drawNoteScreen2D', 'end "arrow" adds a filled head at the anchor', R => {
   expect('and is built at the anchor', JSON.stringify(calls(arrow, 'moveTo').pop()), '[100,100]');
 });
 
-suite('drawNoteScreen2D', 'a filled note uses the fill colour at its own opacity', R => {
+// OPAQUE WHITE (jb, 14 Dec 2026): a filled note is solid paper, whatever
+// the old MASK's fillOpacity says, so it covers the lines behind it.
+suite('drawNoteScreen2D', 'a filled note is solid in the fill colour (OPAQUE WHITE)', R => {
   const ctx = recordingCtx();
   R.drawNoteScreen2D(ctx, { x: 100, y: 100 }, { x: 200, y: 60 },
     { ...NOTE, fill: true, fillOpacity: 0.25 }, {}, noteEnv);
   expect('the box is filled', count(ctx, 'fill'), 1);
   expect('in the fill colour', sets(ctx, 'fillStyle').includes('#ffe'), true);
-  expect('at the note opacity', sets(ctx, 'globalAlpha').includes(0.25), true);
+  expect('solid, not the old opacity', sets(ctx, 'globalAlpha').includes(0.25), false);
 });
 
 suite('drawNoteScreen2D', 'a preview is drawn faint and dashed', R => {

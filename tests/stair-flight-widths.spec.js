@@ -51,6 +51,8 @@ const STACK = [
 ];
 
 async function openModel(page, file, levelId = 3) {
+  // jb's TIMBER stairs as drawn at a 10" tread run (before 14 Dec 2026).
+  await h.pinStairStandards(page, { treadRunIn: 10 });
   await h.openEditor(page, { drawing: file, bucket: BUCKET, url: `/MODEL.html?left=1&right=1&level=${levelId}`, webgl: false });
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
   await h.pickModelLayer(page, levelId, 'plan');

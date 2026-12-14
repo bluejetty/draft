@@ -29,10 +29,10 @@ const house = () => ({
   boneyardOutlines: [], boneyardShelves: [], groups: [], levelLocks: [], underlays: [],
 });
 
-// Defaults: 11 7/8" joists + 3/4" sheathing, 6'-10" headroom, 10" treads.
+// Defaults: 11 7/8" joists + 3/4" sheathing, 6'-10" headroom, 10 1/2" treads.
 const FLOOR_IN = 11.875 + 0.75;
 const HEADROOM_IN = 82;
-const TREAD_IN = 10;
+const TREAD_IN = 10.5;
 const NOSING_IN = 2;       // the header sits this far behind the top nosing
 const HALF_FINISH_IN = 0.5;
 

@@ -359,6 +359,9 @@
       note.body = body;
       if (fmt.length) note.fmt = fmt;
       else delete note.fmt;
+      // A STAIR ANNOTATION retyped is the drafter's own note from now on
+      // (model/35): its words stop following the stairs. UNDO brings it back.
+      delete note.stairInfo;
       markDirty();
       paint();
     };

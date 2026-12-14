@@ -181,7 +181,7 @@ test('RISERS +: one more riser, each lower, the flight a tread longer, kept on s
   const after = await stairOf(page);
   expect(after.riserCount).toBe(before.risers + 1);
   expect(after.risers).toBe(before.risers + 1);
-  expect(runOf(after) - runOf(before), 'a 10" tread longer').toBeCloseTo(10 / 12, 3);
+  expect(runOf(after) - runOf(before), 'a 10 1/2" tread longer').toBeCloseTo(10.5 / 12, 3);
   const hole = d => d.surfaceOpenings.find(o => o.stairId === after.id);
   await expect(win(page).locator('[data-stair-risers-said]')).toContainText(`${before.risers + 1} @`);
   await page.keyboard.press('Control+z');

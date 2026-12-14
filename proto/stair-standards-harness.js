@@ -25,15 +25,15 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
 // THE DEFAULTS, with no package at all.
 let SG = load(null);
 const d = SG.stairStandards();
-check(d.maxRiserIn === 7.875 && d.minRiserIn === 6 && d.treadRunIn === 10 && d.minWidthIn === 36 && d.headroomIn === 82,
-  'no package: 7 7/8", 6", 10", 36", 6\'-10"');
-check(SG.STAIR_MAX_RISER_IN === 7.875 && SG.STAIR_TREAD_RUN_IN === 10 && SG.STAIR_MIN_WIDTH_IN === 36, 'the exported numbers are the defaults');
+check(d.maxRiserIn === 7.875 && d.minRiserIn === 6 && d.treadRunIn === 10.5 && d.minWidthIn === 36 && d.headroomIn === 82,
+  'no package: 7 7/8", 6", 10 1/2", 36", 6\'-10"');
+check(SG.STAIR_MAX_RISER_IN === 7.875 && SG.STAIR_TREAD_RUN_IN === 10.5 && SG.STAIR_MIN_WIDTH_IN === 36, 'the exported numbers are the defaults');
 check(SG.stairLayout(9.5).risers === 15, 'a 9\'-6" rise: 15 risers under 7 7/8"');
 // CLAMPED, AND THE LEAST NEVER ABOVE THE MOST.
 const n = SG.normaliseStairStandards({ maxRiserIn: 30, minRiserIn: 20, treadRunIn: 'x', minWidthIn: 10, headroomIn: -1 });
 check(n.maxRiserIn === 7.875, 'a 30" riser comes down to the code\'s 7 7/8" (NBC 9.8.4.1., 200 mm)');
 check(n.minRiserIn === 7.875, 'the least comes down to the most');
-check(n.treadRunIn === 10 && n.headroomIn === 82, 'nonsense keeps the default');
+check(n.treadRunIn === 10.5 && n.headroomIn === 82, 'nonsense keeps the default');
 check(n.minWidthIn === 34, 'a 10" stair comes up to the code\'s 34" (NBC 9.8.2.1., 860 mm)');
 // THE CODE'S SPANS (jb, 14 Dec 2026: "so that we will comply with it").
 const c = SG.normaliseStairStandards({ minRiserIn: 3, treadRunIn: 20, headroomIn: 72, handrailIn: 48, guardIn: 30, guardHighIn: 40, maxFlightIn: 200 });
@@ -55,7 +55,7 @@ const range = SG.stairRiserRange(9.5);
 check(range.most === Math.floor(114 / 6.5), 'the most risers by its 6 1/2" least');
 // HANDED ITS OWN: useStairStandards wins over the package.
 SG.useStairStandards({ maxRiserIn: 7.5 });
-check(SG.STAIR_MAX_RISER_IN === 7.5 && SG.STAIR_TREAD_RUN_IN === 10, 'useStairStandards replaces the whole set');
+check(SG.STAIR_MAX_RISER_IN === 7.5 && SG.STAIR_TREAD_RUN_IN === 10.5, 'useStairStandards replaces the whole set');
 
 console.log(`stair standards: ${passed} checks, ${failed} failed`);
 process.exit(failed ? 1 : 0);

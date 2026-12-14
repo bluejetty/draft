@@ -756,6 +756,8 @@ test.describe('MODEL.html tier 1', () => {
       './model/33-electric-hand.js',
       // ROOF VENT: along a ridge on the ROOF plan (jb, 12 Dec 2026).
       './model/34-roof-vents.js',
+      // STAIR ANNOTATION: the STAIR key's second choice (jb, 14 Dec 2026).
+      './model/35-stair-annotation.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT

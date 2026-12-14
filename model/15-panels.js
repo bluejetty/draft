@@ -7558,7 +7558,7 @@
     electric: items => window.ModelElectricHand?.panel(items) || null,
     // A NOTE'S LOOK (jb, 10 Nov): pointer, its line and end, text size and
     // font, node, justification, turn, box.
-    note: items => (items.length ? { title: 'NOTE', node: notePropsNode(items) } : null),
+    note: items => (items.length ? { title: items.every(n => n.stairInfo) ? 'STAIR ANNOTATION' : 'NOTE', node: notePropsNode(items) } : null),
   };
 
   let selectionPanelUp = false;
@@ -7809,6 +7809,12 @@
       objWin.dataset.objpropKind = 'elev-tag';
       title.textContent = heldTag.type === 'door' ? 'DOOR SIZE' : 'WINDOW SIZE';
       props.replaceChildren(elevTagPropsNode(heldTag));
+      return;
+    }
+    if (held && held.kind === 'note' && typeof elevNotePropsNode === 'function') {
+      objWin.dataset.objpropKind = 'elev-note';
+      title.textContent = held.stairInfo ? 'STAIR ANNOTATION' : 'NOTE';
+      props.replaceChildren(elevNotePropsNode(held));
       return;
     }
     if (held && (held.kind === 'line' || held.kind === 'shape')) {
@@ -9197,15 +9203,20 @@
   // THE BUILDER. `read(key)` is the value every picked note agrees on
   // (undefined when they differ); `write(patch)` lands it. `notes` is the
   // picked list, or null for the tool's defaults panel.
-  const noteLookNode = (read, write, notes) => {
+  // `ops`, for a note that is not a plan note (one on an elevation or a
+  // section, model/13): its own EDIT TEXT, POINTER on / off and END.
+  const noteLookNode = (read, write, notes, ops = null) => {
     const box = document.createElement('div');
     const kit = lookKit();
     const { title, chip, row, field } = kit;
     const one = notes && notes.length === 1 ? notes[0] : null;
+    // A STAIR ANNOTATION's own rows first (model/35).
+    const stairRows = notes && window.ModelStairInfo ? window.ModelStairInfo.panelRows(notes, write) : null;
+    if (stairRows) box.append(stairRows);
     // EDIT TEXT: the same box the tool opened, with the words already in it.
     if (one) {
       // The same box a double-click on the note opens (model/16).
-      const edit = chip({ noteRetype: '' }, 'EDIT TEXT', false, () => editNoteText(one),
+      const edit = chip({ noteRetype: '' }, 'EDIT TEXT', false, () => (ops?.editText || editNoteText)(one),
         'Retype the note. Enter keeps it, Shift+Enter for a new line, Esc leaves it as it was.');
       box.append(title('TEXT'), row(edit));
     }
@@ -9217,6 +9228,7 @@
       chip({ notePointer: 'off' }, 'NO POINTER', pointerOn === false, () => {
         if (notes) {
           if (pointerOn === false) return;
+          if (ops?.pointerOff) { ops.pointerOff(notes); return; }
           notes.forEach(n => { if (n.end !== 'none') notePointerWas.set(n, n.end); });
           writeNoteProps(notes, { end: 'none' });
           return;
@@ -9224,7 +9236,7 @@
         notePointer = false; elevPointerTip = null; planPointerTip = null; showNoteProps(); paint();
       }),
       chip({ notePointer: 'on' }, 'POINTER', pointerOn === true, () => {
-        if (notes) { if (pointerOn !== true) notePointerOn(notes, noteEnd === 'none' ? 'arrow' : noteEnd); return; }
+        if (notes) { if (pointerOn !== true) (ops?.pointerOn || notePointerOn)(notes, noteEnd === 'none' ? 'arrow' : noteEnd); return; }
         notePointer = true; showNoteProps();
         sayOnStrip('POINTER — tap the thing to point at, then where the text goes.');
       })));
@@ -9235,7 +9247,7 @@
         ['arrow', 'ARROW', 'An arrowhead where the pointer line meets the thing.'],
         ['dot', 'DOT', 'A filled dot where the pointer line meets the thing.']].map(([id, label, tip]) =>
         chip({ noteEnd: id }, label, endNow === id, () => {
-          if (notes) { writeNoteProps(notes, { end: id }); noteEnd = id; keepNoteDefaults(); return; }
+          if (notes) { (ops?.setEnd || (id2 => writeNoteProps(notes, { end: id2 })))(id); noteEnd = id; keepNoteDefaults(); return; }
           noteEnd = id; showNoteProps();
         }, tip))));
     const rows = lookRows(box, kit, read, write, Boolean(notes), { prefix: 'note' });
@@ -9285,10 +9297,16 @@
     box.append(title('BOX'), row(
       chip({ noteOutline: '' }, 'BORDER', outlineNow === true, () => write({ outline: outlineNow === true ? false : true }),
         'A line round the text block.'),
-      chip({ noteFill: '' }, 'MASK', fillNow === true, () => write({ fill: fillNow === true ? false : true }),
-        'A paper-coloured wash behind the text, so it reads over lines and hatch.'),
       chip({ noteCaps: '' }, 'CAPS', capsNow === true, () => write({ caps: capsNow === true ? false : true }),
         'Letter the note in capitals.')));
+    // INSIDE THE BOX (jb, 14 Dec 2026): TRANSPARENT, the default, or OPAQUE
+    // WHITE -- solid paper that covers the lines behind the block. Was the
+    // MASK chip (an 85% wash); a note with MASK on reads OPAQUE WHITE.
+    box.append(title('INSIDE THE BOX'), row(
+      chip({ noteFill: 'transparent' }, 'TRANSPARENT', fillNow === false, () => write({ fill: false }),
+        'Nothing behind the text: the drawing shows through the box.'),
+      chip({ noteFill: 'opaque' }, 'OPAQUE WHITE', fillNow === true, () => write({ fill: true, fillOpacity: 1 }),
+        'Solid white inside the box, covering the lines behind it.')));
     return box;
   };
   const notePropsNode = notes => {

@@ -158,7 +158,7 @@ test('stringers run to the landing underside; the top riser is the 1 1/2" backin
     return {
       riseIn,
       ontoLowest: Math.max(...onto.pts.map(p => p[1])),
-      ontoEnd: onto.pts.filter(p => Math.abs(p[0] - (5 * 10 - 11 - 0.75)) < 0.01).map(p => +p[1].toFixed(3)),
+      ontoEnd: onto.pts.filter(p => Math.abs(p[0] - (5 * SG.STAIR_TREAD_RUN_IN - 11 - 0.75)) < 0.01).map(p => +p[1].toFixed(3)),
       offBoxes: offB.boxes.filter(b => b.x < -0.01).map(b => ({ x: +b.x.toFixed(3), w: +b.w.toFixed(3), y: +b.y.toFixed(3), h: +b.h.toFixed(3) })),
       offTopUnderLanding: off.pts.filter(p => Math.abs(p[1] - 8) < 0.01).map(p => p[0]),
       topBoxes: top.boxes.filter(b => b.x < -0.01).map(b => ({ x: +b.x.toFixed(3), w: +b.w.toFixed(3), y: +b.y.toFixed(3), h: +b.h.toFixed(3) })),

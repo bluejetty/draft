@@ -1072,6 +1072,11 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // button as a subbutton of the roof button"): ROOF, and ROOF VENT,
             // which lost its own key (model/34), so no absence row moves.
             'ROOF', 'ROOF VENT',
+            // THE STAIR KEY'S POP-UP (jb, 14 Dec 2026: "in the STAIR button
+            // for SUBBUTTONS can you add a STAIR ANNOTATION"): STAIR, and
+            // STAIR ANNOTATION, which arms ANNOTATION with the stairs' words
+            // (model/35), so no absence row moves.
+            'STAIR', 'STAIR ANNOTATION',
             // THE SINK CHIP'S POP-UP (jb, 27 Nov 2026): "one SINK button but
             // when user scolls over offers the 4 buttons". Each arms the
             // FIXTURE tool with that sink, as the chips they replaced did, so

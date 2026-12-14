@@ -252,6 +252,9 @@ test('the stock MOD BILEVEL is exactly where it was, with its ends hipped', asyn
   // more of them than there was: with the split entry under the house's roof
   // now, the front strip runs flush along the landing's whole wall, so the
   // strip is a shed rising to that wall with a hip at its free end.
+  // Numbers read with the 10" tread run of the time (the run went to 10 1/2"
+  // on 14 Dec 2026, which moves the landing's wall 4 1/2" in).
+  await h.pinStairStandards(page, { treadRunIn: 10 });
   await open(page);
   await h.openDriveThru(page);
   await page.locator('[data-build-family="bilevel"]').click();

@@ -50,6 +50,8 @@ const drawn = page => page.evaluate(() => {
 });
 
 test("jb's file: the bottom flight is 44\" like the basement leg under it, the short top flight 36\"; the locked landing's edges stay", async ({ page }) => {
+  // jb's file as drawn at a 10" tread run (before 14 Dec 2026).
+  await h.pinStairStandards(page, { treadRunIn: 10 });
   await open(page);
   const d = await drawn(page);
   expect(d.legWiden).toEqual([null, { in: 8, side: 'left' }, { in: 8, side: 'left' }]);

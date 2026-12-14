@@ -104,6 +104,7 @@ async function buildHisHouse(page) {
 
 test('his house: the main block hips at the back and gables at the stub; the stub is its own roof under the rake', async ({ page }) => {
   test.setTimeout(180000);
+  await h.pinStairStandards(page, { treadRunIn: 10 }); // numbers read with the 10" run of the time (10 1/2" since 14 Dec 2026)
   const d = await buildHisHouse(page);
   const roofs = d.roofs || [];
   expect(roofs.length, '"2 separate roofs": house, stub, room, garage stub').toBe(4);
