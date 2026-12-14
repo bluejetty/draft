@@ -384,6 +384,10 @@ test.describe('rung 4a — the release waits for the write', () => {
       await S.saveSharedFile(
         new File([JSON.stringify(drawing)], 'drawing.json', { type: 'application/json' }), bucket);
     }, BUCKET);
+    // CLOSED BEFORE THE HIDE, not after: still booting, that MODEL page
+    // claims the lease the moment ours lets it go, and on a slow CI runner
+    // that landed inside SETTLE, so the lease read back held -- by it.
+    await other.close();
     await page.waitForTimeout(400);
     await instrument(page);
 
@@ -393,7 +397,6 @@ test.describe('rung 4a — the release waits for the write', () => {
     const log = await order(page);
     expect(log, 'the write must really have been refused').toContain('write:failed');
     expect(await leaseNow(page), 'and the lease must be gone all the same').toBeNull();
-    await other.close();
   });
 
   // ── 3 ────────────────────────────────────────────────────────────────────
