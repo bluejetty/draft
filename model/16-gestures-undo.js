@@ -795,6 +795,10 @@
     // span (flipBeamSpanAt, model/08) ahead of the pick, the box and the pan.
     if (activeTool === RESTING_TOOL && !e.shiftKey
       && flipBeamSpanAt(e.clientX - rect.left, e.clientY - rect.top)) return;
+    // A BEAM'S END ON THE CONCRETE turns its pocket on or off (jb, 14 Dec
+    // 2026; toggleBeamPocketAt, model/08), FOUNDATION view only.
+    if (activeTool === RESTING_TOOL && !e.shiftKey
+      && toggleBeamPocketAt(e.clientX - rect.left, e.clientY - rect.top)) return;
     // A JOIST CALLOUT DRAWN FROM THE FLOOR IS PICKED UP FIRST (jb, 25 Nov
     // 2026): filed as a line of the drafter's own (adoptJoistCalloutAt,
     // model/08), and the press carries on to pick and drag it.
