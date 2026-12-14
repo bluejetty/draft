@@ -3638,6 +3638,19 @@ if (!window.DraftCutView) {
         return;
       }
       if (m.kind !== 'note' || !m.at) return;
+      // A BOXED NOTE (jb, 14 Dec 2026, the STAIR ANNOTATION on a section):
+      // the plan note's own painter, handed this view's feet, so its lines,
+      // size, BORDER, OPAQUE WHITE inside, CAPS and pointer are the plan's.
+      if (typeof m.body === 'string' && m.body) {
+        paintElevBoxNote(ctx, m, X, Y, pxPerFt, hot ? ctx.strokeStyle : ink, C, isLive);
+        // Its block and pointer go back for a page's press (opts.notePlates).
+        if (!isLive && m.id && opts && Array.isArray(opts.notePlates)) {
+          const b = elevNoteBox(ctx, m, X, Y, pxPerFt, TEXT_SCALE);
+          if (b) opts.notePlates.push({ id: m.id, quad: b.quad, from: b.leaderFrom,
+            tip: m.tip ? { x: X(m.tip.u), y: Y(m.tip.e) } : null });
+        }
+        return;
+      }
       const tx = X(m.at.u), ty = Y(m.at.e);
       const text = String(m.text || '');
       ctx.font = `600 ${textPx(notePx)}px 'Barlow Condensed', system-ui, sans-serif`;
@@ -3667,6 +3680,30 @@ if (!window.DraftCutView) {
     });
     ctx.restore();
     ctx.snapRecordOff = wasOff;
+  }
+
+  // A boxed note on a view, as the plan draws one (render-2d
+  // drawNoteScreen2D): text point `at`, the pointer's tip `tip`. The inside
+  // is the paper -- white on a sheet, the night ground on a NIGHT screen.
+  const elevBoxNote = m => ({ ...m, end: m.tip ? (m.end || 'arrow') : 'none' });
+  function paintElevBoxNote(ctx, m, X, Y, pxPerFt, color, C, preview) {
+    const R = typeof window !== 'undefined' ? window.DraftRender2D : null;
+    if (!R || typeof R.drawNoteScreen2D !== 'function') return;
+    const text = { x: X(m.at.u), y: Y(m.at.e) };
+    const anchor = m.tip ? { x: X(m.tip.u), y: Y(m.tip.e) } : text;
+    ctx.save();
+    ctx.setLineDash([]);
+    R.drawNoteScreen2D(ctx, anchor, text, elevBoxNote(m), { pxPerFt, preview: preview === true },
+      { color, fillColor: (C && C.ground) || '#ffffff', inkScale: TEXT_SCALE });
+    ctx.restore();
+  }
+  // Its box on screen (for a page's hit test): render-2d noteBoxScreen2D.
+  function elevNoteBox(ctx, m, X, Y, pxPerFt, inkScale) {
+    const R = typeof window !== 'undefined' ? window.DraftRender2D : null;
+    if (!R || !m || !m.at || typeof m.body !== 'string') return null;
+    const text = { x: X(m.at.u), y: Y(m.at.e) };
+    const anchor = m.tip ? { x: X(m.tip.u), y: Y(m.tip.e) } : text;
+    return R.noteBoxScreen2D(ctx, anchor, text, elevBoxNote(m), pxPerFt, inkScale);
   }
 
   // A SHAPE OVER THE VIEW: the plan's own shape painter, handed the view's
@@ -15826,6 +15863,7 @@ if (!window.DraftCutView) {
     bodyDrift,
     sectionRoofHeightAt,
     drawCutView,
+    elevNoteBox,
     drawSectionWall,
     drawElevationView,
     // The ink table and the two ways to get one: paper by default, or the

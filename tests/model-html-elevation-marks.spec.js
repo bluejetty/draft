@@ -57,7 +57,7 @@ test('a line, a note and a note with an arrow, drawn on E2, saved and back after
   await page.mouse.click(480, 250);
   await expect(page.locator('[data-elev-note]')).toBeVisible();
   await page.keyboard.type('Vinyl siding');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Enter');
   await expect(page.locator('[data-elev-note]')).toHaveCount(0);
 
   // Press on the thing, drag to where the words go.
@@ -67,7 +67,7 @@ test('a line, a note and a note with an arrow, drawn on E2, saved and back after
   await page.mouse.move(820, 220, { steps: 5 });
   await page.mouse.up();
   await page.keyboard.type('Stick framed wall');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Enter');
 
   await page.locator('#save').click();
   await h.waitForSaved(page);
@@ -107,7 +107,7 @@ test('POINTER: tap the thing, tap where the text goes, and the leader ends strai
   await page.mouse.click(820, 220);              // the words
   await expect(page.locator('[data-elev-note]')).toBeVisible();
   await page.keyboard.type('Fascia');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Enter');
 
   // AND THE DRAG STILL WORKS, with the same straight end.
   await page.locator('[data-note-pointer="off"]').click();
@@ -117,7 +117,7 @@ test('POINTER: tap the thing, tap where the text goes, and the leader ends strai
   await page.mouse.move(420, 220, { steps: 5 });
   await page.mouse.up();
   await page.keyboard.type('Soffit');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Enter');
 
   await page.locator('#save').click();
   await h.waitForSaved(page);

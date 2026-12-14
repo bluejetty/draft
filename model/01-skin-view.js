@@ -119,6 +119,7 @@
   let elevLineStart = null;  // { u, e } -- a line half drawn
   let elevCursor = null;     // { u, e } -- the pointer, for the line's preview
   let elevSelected = null;   // the id of the mark Select is holding
+  let elevNotePlates = [];   // boxed notes' blocks on screen, last paint (cut-view notePlates)
   // A WINDOW OR DOOR SIZE TAG HELD ON THE VIEW (jb, 4 Dec 2026): the
   // opening's id, the tags' boxes off the last paint (cut-view drawSizeTag),
   // and the drag in hand.

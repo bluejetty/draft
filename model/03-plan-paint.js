@@ -2596,6 +2596,8 @@
     // Hand dimensions onto the corners they were put on, before anything draws.
     if (typeof followDimLinks === 'function') followDimLinks();
     if (typeof followRoomLinks === 'function') followRoomLinks();
+    // STAIR ANNOTATIONS say the stairs as they stand now (model/35).
+    if (window.ModelStairInfo) window.ModelStairInfo.refresh();
     // A STAIR WHOSE BOTTOM IS LOCKED keeps its foot where it was when a floor
     // height changed under it (holdStairFeet, model/12).
     if (typeof holdStairFeet === 'function') holdStairFeet();
@@ -2693,6 +2695,8 @@
             // press to pick, and the held one draws picked.
             tagPlates: (elevTagPlates = []),
             dimPlates: (elevDimPlates = []),
+            // A boxed note's block and pointer, for SELECT (model/13).
+            notePlates: (elevNotePlates = []),
             // POINTS THE INK DOES NOT MAKE, handed out as snap nodes: the
             // top of each roof heel on a section (jb, 12 Dec 2026).
             snapNodes: (elevSnapNodes = []),

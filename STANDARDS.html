@@ -405,7 +405,7 @@
       </div>
       <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
         <span class="default-name">TREAD RUN</span>
-        <span class="layer-use">The run of every tread, nosing to nosing &mdash; 10&#8243; by default.</span>
+        <span class="layer-use">The run of every tread, nosing to nosing &mdash; 10&#189;&#8243; by default. <b data-stair-tread-say></b></span>
         <span class="layer-print" style="justify-content:flex-start;">
           <input class="layer-name-input" id="stair-std-treadRunIn" data-stair-std="treadRunIn" aria-label="TREAD RUN" style="width:90px;" />
         </span>
@@ -778,8 +778,17 @@
         if (m[4]) return Number(m[4]) / Number(m[5]);
         return Number(m[1]) + (m[2] ? Number(m[2]) / Number(m[3]) : 0);
       };
+      // THE TREAD AND ITS NOSING, READ OFF THE RUN (jb, 14 Dec 2026: "11"
+      // treads run 10.5" (1/2" nosings)"): the tread board is fixed at the
+      // nosing-to-riser-face depth every page draws (STAIR_RISER_FACE_IN),
+      // so the nosing is what the tread has past the run.
+      const treadSay = document.querySelector('[data-stair-tread-say]');
       const fillStairStandards = () => {
         stairInputs.forEach(input => { input.value = sayInches(input.dataset.stairStd, stairStandards[input.dataset.stairStd]); });
+        if (treadSay) {
+          const tread = SG.STAIR_RISER_FACE_IN, nosing = tread - stairStandards.treadRunIn;
+          treadSay.textContent = `TREAD ${FMT.formatInchesOnly(tread)} \u00b7 ${nosing > 1e-6 ? `NOSING ${FMT.formatInchesOnly(nosing)}` : 'NO NOSING'}`;
+        }
       };
       fillStairStandards();
       stairInputs.forEach(input => {

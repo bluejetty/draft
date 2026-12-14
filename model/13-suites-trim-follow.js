@@ -435,6 +435,19 @@
           }
           if (inside) insideShape = m;
         }
+      } else if (m.kind === 'note' && elevNotePlates.some(p => p.id === m.id)) {
+        // A BOXED NOTE: its block as the painter drew it, and its pointer.
+        const p = elevNotePlates.find(q => q.id === m.id);
+        let inside = false;
+        for (let i = 0, j = p.quad.length - 1; i < p.quad.length; j = i, i += 1) {
+          const a = p.quad[i], b = p.quad[j];
+          if ((a.y > cy) !== (b.y > cy) && cx < (b.x - a.x) * (cy - a.y) / (b.y - a.y) + a.x) inside = !inside;
+        }
+        if (inside) d = 0;
+        if (p.tip) {
+          d = Math.min(d, window.DraftGeometry2D.pointToSegment({ x: cx, z: cy },
+            { start: { x: p.from.x, z: p.from.y }, end: { x: p.tip.x, z: p.tip.y } }).d);
+        }
       } else {
         const t = elevPx(m.at);
         const w = Math.max(30, String(m.text || '').length * 7);
@@ -858,8 +871,10 @@
       if (selection.length) setSelection([]);
       elevSelected = hit.id;
       if (hit.kind === 'dim') elevDimDragStart(hit, e);
+      if (hit.kind === 'note') elevNoteDragStart(hit, e);
       sayOnStrip(hit.kind === 'dim' ? 'Dimension held — drag it to slide its row in or out; Delete removes it.'
-        : { line: 'Line', note: 'Note', shape: 'Shape' }[hit.kind] + ' held — Delete removes it.');
+        : hit.kind === 'note' ? 'Note held — drag it (or its pointer\'s tip) to move it, double-click to retype; OBJ / PROP for its box; Delete removes it.'
+          : { line: 'Line', shape: 'Shape' }[hit.kind] + ' held — Delete removes it.');
       showElevMarkProps();
       paint();
       return true;
@@ -903,6 +918,13 @@
       if (typeof renderObjProp === 'function') renderObjProp();
       return;
     }
+    // A HELD NOTE GETS THE PLAN NOTE'S PANEL (jb, 14 Dec 2026).
+    if (m && m.kind === 'note' && window.ModelProps) {
+      window.ModelProps.set('NOTE', elevNotePropsNode(m));
+      selectionPanelUp = true;
+      if (typeof renderObjProp === 'function') renderObjProp();
+      return;
+    }
     // A HELD LINE GETS THE PLAN LINE'S PANEL (jb, 19 Nov): WEIGHT, STYLE,
     // ARROWS, COLOUR, here and in OBJ / PROP.
     if (m && m.kind === 'line' && typeof elevLinePropsNode === 'function' && window.ModelProps) {
@@ -934,14 +956,185 @@
     elevPointerTip = null;
     const at = pointed ? press.at : (moved ? lift : press.at);
     const tip = pointed || (moved ? press.at : null);
-    askNoteText(e.clientX, e.clientY, text => {
+    // BORN BOXED (jb, 14 Dec 2026): a note on a view is the plan note now --
+    // several lines, Ctrl+B / I / U, and the NOTE panel's last-picked look
+    // (size, BORDER, INSIDE ...). `text` keeps its first line for an old reader.
+    const place = (body, fmt = [], extra = {}) => {
+      const look = typeof noteStyleDefaults === 'function' ? noteStyleDefaults() : { caps: true };
+      const first = String(body.split('\n').find(line => line.trim()) || body).trim().slice(0, 200);
+      const mark = { id: newMarkId(), cut: activeCut().name, kind: 'note', at,
+        text: look.caps === false ? first : first.toUpperCase(),
+        body, ...(tip ? { tip, end: noteEnd === 'none' ? 'arrow' : noteEnd } : {}),
+        ...look, ...(fmt.length ? { fmt } : {}), ...extra };
+      addElevMark(mark);
+      // A STAIR ANNOTATION is held at once, for its BORDER / INSIDE; a plain
+      // note leaves the ANNOTATION panel up for the next one, as before.
+      if (extra.stairInfo) { elevSelected = mark.id; showElevMarkProps(); }
+      return mark;
+    };
+    // STAIR ANNOTATION (model/35): the words are the stairs', no box opens.
+    const stairInfo = window.ModelStairInfo?.take();
+    if (stairInfo) {
+      // A tall block: tapped, it hangs from its top left corner.
+      place(stairInfo.body, stairInfo.fmt, { stairInfo: stairInfo.stairInfo, ...(tip ? {} : { node: 'tl' }) });
+      sayOnStrip('STAIR ANNOTATION placed — it follows the stairs. OBJ / PROP sets its border, inside and lines.');
       paint();
-      if (!text) return;
-      addElevMark({ id: newMarkId(), cut: activeCut().name, kind: 'note', at, text,
-        ...(tip ? { tip, end: noteEnd } : {}) });
+      return;
+    }
+    askNoteText(e.clientX, e.clientY, (body, fmt) => {
       paint();
-    });
+      if (!body || !body.trim()) return;
+      place(body, fmt || []);
+      paint();
+    }, { lines: true, caps: false });
   };
+  // ── A NOTE ON A VIEW, HELD (jb, 14 Dec 2026) ───────────────────────────
+  // The plan note's OBJ / PROP (noteLookNode, model/15) on a view's note, a
+  // drag to move it (its block, or its pointer's tip), and EDIT TEXT / a
+  // double-click to retype it. A one-line note from before becomes a boxed
+  // one the first time a property is set on it.
+  const elevNoteBoxed = m => typeof m?.body === 'string' && m.body !== '';
+  const elevNoteBefore = m => JSON.parse(JSON.stringify(m));
+  const elevNoteToBox = m => { if (!elevNoteBoxed(m)) { m.body = String(m.text || ''); if (typeof m.caps !== 'boolean') m.caps = true; } };
+  const ELEV_NOTE_LOOK = ['weight', 'style', 'heightFt', 'font', 'node', 'tie', 'align', 'rot', 'outline', 'fill', 'caps'];
+  const writeElevNoteProps = (list, patch) => {
+    const edits = list.map(m => ({ item: m, before: elevNoteBefore(m) }));
+    list.forEach(m => {
+      elevNoteToBox(m);
+      Object.entries(patch).forEach(([key, value]) => {
+        if (key === 'fillOpacity') return;
+        if (value == null || (key === 'fill' && value === false) || (key === 'outline' && value === false)) delete m[key];
+        else m[key] = value;
+      });
+    });
+    undoStack.push({ kind: 'props', edits });
+    const look = {};
+    Object.keys(patch).forEach(key => { if (ELEV_NOTE_LOOK.includes(key)) look[key] = patch[key]; });
+    if (Object.keys(look).length && typeof setNoteDefaults === 'function') setNoteDefaults(look);
+    markDirty();
+    showElevMarkProps();
+    paint();
+  };
+  const elevNoteText = m => {
+    const plate = elevNotePlates.find(p => p.id === m.id);
+    const rect = canvas.getBoundingClientRect();
+    let left, top, width = 180;
+    if (plate) {
+      const xs = plate.quad.map(q => q.x), ys = plate.quad.map(q => q.y);
+      left = Math.min(...xs); top = Math.min(...ys); width = Math.max(180, Math.max(...xs) - left);
+    } else { const t = elevPx(m.at); left = t.x; top = t.y - 10; }
+    const box = noteRichBox({ body: elevNoteBoxed(m) ? m.body : String(m.text || ''), fmt: m.fmt,
+      caps: m.caps !== false });
+    box.dataset.noteEdit = '';
+    box.dataset.elevNoteEdit = '';
+    Object.assign(box.style, { position: 'fixed', left: `${rect.left + left}px`, top: `${rect.top + top}px`,
+      minWidth: `${width}px`, zIndex: 50 });
+    let settled = false;
+    let dropChip = null;
+    const settle = keep => {
+      if (settled) return;
+      settled = true;
+      dropChip?.();
+      const { text: typed, fmt: marks } = noteRichValue(box);
+      const body = typeof m.caps === 'boolean' || elevNoteBoxed(m) ? typed : typed.toUpperCase();
+      const fmt = noteFmtFor(marks, typed, body);
+      box.remove();
+      const sameFmt = JSON.stringify(fmt) === JSON.stringify(Array.isArray(m.fmt) ? m.fmt : []);
+      if (!keep || !body.trim() || (elevNoteBoxed(m) && body === m.body && sameFmt)) return;
+      undoStack.push({ kind: 'props', edits: [{ item: m, before: elevNoteBefore(m) }] });
+      elevNoteToBox(m);
+      m.body = body;
+      const first = String(body.split('\n').find(line => line.trim()) || body).trim().slice(0, 200);
+      m.text = m.caps === false ? first : first.toUpperCase();
+      if (fmt.length) m.fmt = fmt; else delete m.fmt;
+      // Retyped, a STAIR ANNOTATION is the drafter's own note (model/35).
+      delete m.stairInfo;
+      markDirty();
+      showElevMarkProps();
+      paint();
+    };
+    box.addEventListener('keydown', ev => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); settle(true); return; }
+      if (ev.key === 'Escape') { ev.preventDefault(); settle(false); return; }
+      noteRichKey(ev);
+    });
+    box.addEventListener('blur', () => settle(true));
+    document.body.appendChild(box);
+    dropChip = noteCloseChip(box, () => settle(true));
+    box.focus();
+    selectAllIn(box);
+  };
+  const elevNoteOps = m => ({
+    editText: () => elevNoteText(m),
+    pointerOff: list => writeElevNoteProps(list, { tip: null, end: null }),
+    pointerOn: (list, end) => {
+      const edits = list.map(n => ({ item: n, before: elevNoteBefore(n) }));
+      const off = 40 / Math.max(1, elevFrame?.pxPerFt || 10);
+      list.forEach(n => { elevNoteToBox(n); n.tip = { u: n.at.u - off, e: n.at.e - off }; n.end = end; });
+      undoStack.push({ kind: 'props', edits });
+      markDirty(); showElevMarkProps(); paint();
+    },
+    setEnd: id => writeElevNoteProps([m], m.tip ? { end: id } : {}),
+  });
+  const elevNotePropsNode = m => {
+    const read = key => {
+      if (key === 'end') return m.tip ? (m.end || 'arrow') : 'none';
+      if (key === 'caps') return m.caps !== false;
+      if (key === 'outline' || key === 'fill') return m[key] === true;
+      return m[key] ?? null;
+    };
+    return noteLookNode(read, patch => writeElevNoteProps([m], patch), [m], elevNoteOps(m));
+  };
+  // A press on a held note's block or pointer, and its drag.
+  let elevNoteDrag = null;
+  const elevNoteDragStart = (m, e) => {
+    const rect = canvas.getBoundingClientRect();
+    const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
+    const grab = elevAt(cx, cy);
+    if (!grab) return;
+    const tip = m.tip ? elevPx(m.tip) : null;
+    const part = tip && Math.hypot(tip.x - cx, tip.y - cy) <= 8 ? 'tip' : 'text';
+    elevNoteDrag = { m, part, grab, at: { ...m.at }, tip: m.tip ? { ...m.tip } : null, before: elevNoteBefore(m),
+      sx: e.clientX, sy: e.clientY, moved: false };
+  };
+  window.addEventListener('pointermove', e => {
+    const d = elevNoteDrag;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) return;
+    const rect = canvas.getBoundingClientRect();
+    const raw = elevAt(e.clientX - rect.left, e.clientY - rect.top);
+    if (!raw) return;
+    d.moved = true;
+    const du = raw.u - d.grab.u, de = raw.e - d.grab.e;
+    const clean = v => Math.round(v * 1e6) / 1e6;
+    if (d.part === 'tip') { const p = elevPoint(raw, null); d.m.tip = { u: clean(p.u), e: clean(p.e) }; }
+    else d.m.at = { u: clean(d.at.u + du), e: clean(d.at.e + de) };
+    paint();
+  });
+  const elevNoteDragEnd = () => {
+    const d = elevNoteDrag;
+    elevNoteDrag = null;
+    if (!d || !d.moved) return;
+    undoStack.push({ kind: 'props', edits: [{ item: d.m, before: d.before }] });
+    markDirty();
+    sayOnStrip(d.part === 'tip' ? 'Pointer moved \u2014 UNDO puts it back.' : 'Note moved \u2014 UNDO puts it back.');
+    paint();
+  };
+  window.addEventListener('pointerup', elevNoteDragEnd);
+  window.addEventListener('pointercancel', elevNoteDragEnd);
+  canvas.addEventListener('dblclick', e => {
+    if (!drawing || !activeCut() || activeTool !== RESTING_TOOL) return;
+    const rect = canvas.getBoundingClientRect();
+    const m = elevMarkAt(e.clientX - rect.left, e.clientY - rect.top);
+    if (!m || m.kind !== 'note') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    elevNoteDrag = null;
+    elevSelected = m.id;
+    showElevMarkProps();
+    elevNoteText(m);
+  });
   // A CLOSE CHIP UNDER A NOTE'S TEXT BOX (jb, 14 Dec 2026: "i want to make
   // a NEW LINE by pressing enter but it closes the text box" -- "maybe a
   // little CLOSE box bottom right" -- "under the text box"). In a box that
@@ -1262,7 +1455,7 @@
     e.preventDefault();
     planNotePress = { at: { x: at.x, z: at.z }, x: e.clientX, y: e.clientY };
   };
-  const addPlanNote = (anchor, text, body, end, fmt = []) => {
+  const addPlanNote = (anchor, text, body, end, fmt = [], extra = {}) => {
     const { levelId } = onActiveLevel();
     drawing.notes = drawing.notes || [];
     const id = drawing.notes.reduce((top, n) => Math.max(top, Number(n.id) || 0), 0) + 1;
@@ -1273,6 +1466,7 @@
       fill: false, fillOpacity: 0.85, outline: false, bullnose: 0, layer: 'A-ANNO-NOTE',
       ...(typeof noteStyleDefaults === 'function' ? noteStyleDefaults() : {}),
       ...(fmt.length ? { fmt } : {}),
+      ...extra,
     }));
   };
   const planNoteLift = e => {
@@ -1294,6 +1488,15 @@
     const leader = !!pointed || moved;
     // A leader of no length is a note with none: the format drops the other.
     const end = leader && Math.hypot(text.x - anchor.x, text.z - anchor.z) >= 0.01 ? noteEnd : 'none';
+    // STAIR ANNOTATION (model/35): the words are the stairs', no box opens.
+    const stairInfo = window.ModelStairInfo?.take();
+    if (stairInfo) {
+      addPlanNote(end === 'none' ? text : anchor, text, stairInfo.body, end, stairInfo.fmt,
+        { stairInfo: stairInfo.stairInfo, ...(end === 'none' ? { node: 'tl' } : {}) });
+      sayOnStrip('STAIR ANNOTATION placed — it follows the stairs. OBJ / PROP sets its border, inside and lines.');
+      paint();
+      return;
+    }
     askNoteText(e.clientX, e.clientY, (body, fmt) => {
       paint();
       if (!body) return;

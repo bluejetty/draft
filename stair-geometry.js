@@ -37,7 +37,7 @@ if (!window.DraftStairGeometry) {
   // Each is clamped to a span a real stair keeps to, and the least riser
   // never above the most.
   const STAIR_STANDARD_DEFAULTS = Object.freeze({
-    maxRiserIn: 7.875, minRiserIn: 6, treadRunIn: 10, minWidthIn: 36, headroomIn: 82,
+    maxRiserIn: 7.875, minRiserIn: 6, treadRunIn: 10.5, minWidthIn: 36, headroomIn: 82,
   });
   const STAIR_STANDARD_SPANS = Object.freeze({
     maxRiserIn: [4, 12], minRiserIn: [3, 12], treadRunIn: [7, 16], minWidthIn: [24, 72], headroomIn: [72, 120],

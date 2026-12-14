@@ -5636,7 +5636,11 @@ if (!window.DraftRender2D) {
       else ctx.rect(x0, y0, boxW, boxH);
       if (note.fill) {
         ctx.save();
-        ctx.globalAlpha = alpha * Math.min(1, Math.max(0, note.fillOpacity ?? 0.85));
+        // OPAQUE WHITE (jb, 14 Dec 2026: "makes within the box OPAUQE WHITE
+        // or TRANSPARENT ... so the user can block out background lines").
+        // Solid paper: the old 85% MASK let the lines behind show through,
+        // and every MASK note reads as OPAQUE WHITE now.
+        ctx.globalAlpha = alpha;
         ctx.fillStyle = env.fillColor;
         ctx.fill();
         ctx.restore();

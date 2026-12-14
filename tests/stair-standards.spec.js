@@ -127,22 +127,22 @@ test('STANDARDS has a STAIRS section with the office defaults; inches or feet-an
   await standards(page);
   const said = async () => Promise.all(['maxRiserIn', 'minRiserIn', 'treadRunIn', 'minWidthIn', 'headroomIn']
     .map(key => box(page, key).inputValue()));
-  expect(await said()).toEqual(['7 7/8"', '6"', '10"', '36"', "6'-10\""]);
+  expect(await said()).toEqual(['7 7/8"', '6"', '10 1/2"', '36"', "6'-10\""]);
   await setStd(page, 'maxRiserIn', '7 1/2');
   await expect(page.locator('#status')).toContainText('MAX RISER is 7 1/2"');
   await setStd(page, 'headroomIn', "7'");
-  expect(await pkg(page)).toMatchObject({ maxRiserIn: 7.5, headroomIn: 84, minRiserIn: 6, treadRunIn: 10, minWidthIn: 36 });
+  expect(await pkg(page)).toMatchObject({ maxRiserIn: 7.5, headroomIn: 84, minRiserIn: 6, treadRunIn: 10.5, minWidthIn: 36 });
   await setStd(page, 'treadRunIn', 'ten');
   await expect(page.locator('#status')).toContainText('TREAD RUN: type inches');
-  expect((await pkg(page)).treadRunIn, 'unchanged').toBe(10);
+  expect((await pkg(page)).treadRunIn, 'unchanged').toBe(10.5);
   // A LEAST ABOVE THE MOST comes down to it.
   await setStd(page, 'minRiserIn', '9');
   expect((await pkg(page)).minRiserIn).toBe(7.5);
   page.once('dialog', d => d.accept());
   await page.locator('#reset').click();
   await page.waitForTimeout(150);
-  expect(await said()).toEqual(['7 7/8"', '6"', '10"', '36"', "6'-10\""]);
-  expect(await pkg(page)).toMatchObject({ maxRiserIn: 7.875, minRiserIn: 6, treadRunIn: 10, minWidthIn: 36, headroomIn: 82 });
+  expect(await said()).toEqual(['7 7/8"', '6"', '10 1/2"', '36"', "6'-10\""]);
+  expect(await pkg(page)).toMatchObject({ maxRiserIn: 7.875, minRiserIn: 6, treadRunIn: 10.5, minWidthIn: 36, headroomIn: 82 });
 });
 
 test('the model lays a stair out by the office\'s numbers: MAX RISER sets the risers, TREAD RUN the run, MIN WIDTH the least WIDTH', async ({ page }) => {
