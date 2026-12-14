@@ -141,6 +141,10 @@ if (!window.DraftDrawingFormat) {
         dirVec: { x: dirX / dirLength, z: dirZ / dirLength },
         elev,
         levelId: levelId(cut?.levelId, levelIds),
+        // THE HEADROOM DIMENSIONS THE DRAFTER DELETED on this section
+        // (jb, 14 Dec 2026), as `stairId:flight` keys.
+        ...(Array.isArray(cut?.headroomOff) && cut.headroomOff.length
+          ? { headroomOff: [...new Set(cut.headroomOff.map(String))].slice(0, 500) } : {}),
       };
     }).filter(Boolean);
   };

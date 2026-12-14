@@ -127,6 +127,10 @@
   // THE STAIRS' BOXES ON A SECTION (jb, 13 Dec 2026), from the last paint
   // (cut-view drawSectionStairs), for SELECT to pick a stair there.
   let elevStairPlates = [];
+  // THE HEADROOM DIMENSIONS OVER THE STAIRS ON A SECTION (jb, 14 Dec 2026):
+  // their boxes off the last paint, and the one held for DELETE.
+  let elevHeadroomPlates = [];
+  let elevHeadroomHeld = null;
   let elevTagDrag = null;
   // A DIMENSION ROW SLID IN OR OUT ON THE VIEW (jb, 12 Dec 2026).
   let elevDimDrag = null;
