@@ -9,7 +9,8 @@
 //     40/15, no directly applied ceiling, simple or continuous span);
 //   - the ▾ beside JOIST DEPTH writes the depth AND the joist type, and the
 //     box still takes a typed number;
-//   - a TJI deck's callout names the series its longest bay needs;
+//   - a TJI deck's callout is sized by its longest bay but reads only TJI and
+//     the depth (jb, 14 Dec 2026: "should only say TJI 14\"");
 //   - a FLUSH beam's note carries the depth of the joists it sits among.
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers');
@@ -70,15 +71,16 @@ test('a 2x12 is 1 1/2 x 11 1/4 and a 2x8 is on the list', () => {
   expect(types.find(t => t.id === 'conv_2x8').depthIn).toBe(7.25);
 });
 
-test('a TJI deck is called out with the series its longest bay needs', inWin(() => {
+test('a TJI deck is sized off its longest bay and called out TJI and depth only', inWin(() => {
   const B = W.DraftBuildHouse;
   const callout = { axis: 'x', label: 'TJI 14"', bays: [{ spanFt: 15 }, { spanFt: 19.5 }] };
   const sized = B.overSpanBays(callout, { joistType: 'tji', joistDepthIn: 14 });
-  expect(sized.label).toBe('TJI 230 14"');
+  expect(sized.label).toBe('TJI 14"');
+  expect(sized.size.series, 'the series is still known, just not written').toBe('230');
   expect(sized.bays.some(bay => bay.warn), 'both bays reach').toBe(false);
   // Past every 16" row the spacing is said; past the table the long bay is marked.
   expect(B.overSpanBays({ ...callout, bays: [{ spanFt: 23 }] }, { joistType: 'tji', joistDepthIn: 14 }).label)
-    .toBe('TJI 560 14" @ 12" O.C.');
+    .toBe('TJI 14" @ 12" O.C.');
   const over = B.overSpanBays({ ...callout, bays: [{ spanFt: 10 }, { spanFt: 26 }] }, { joistType: 'tji', joistDepthIn: 14 });
   expect(over.bays.map(bay => Boolean(bay.warn))).toEqual([false, true]);
   // An engineer's typed callout wins, untouched.
@@ -143,4 +145,21 @@ test.describe('PROJECT — the JOIST DEPTH picks', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-joist-pick-menu]')).toHaveCount(0);
   });
+});
+
+// A CALLOUT PICKED UP BEFORE 14 DEC 2026 kept the floor's words with the TJI
+// series in them. On open the floor's words lose the series, and so do the
+// callout's words while they are still the floor's; typed words stay.
+test('an old picked-up callout drops the series on open, typed words stay', () => {
+  const F = load('../drawing-format.js').DraftDrawingFormat;
+  const row = (text, defaultText) => ({ id: 'l', levelId: 3, view: 'floor', start: { x: 0, y: 0, z: 0 },
+    end: { x: 0, y: 0, z: 9 }, joist: { seed: 'body:1', text, defaultText, side: 'above' } });
+  const read = (text, defaultText) => F.lines([row(text, defaultText)], new Set([3])).joist
+    ?? F.lines([row(text, defaultText)], new Set([3]))[0].joist;
+  expect(read('TJI 230 14"', 'TJI 230 14"')).toMatchObject({ text: 'TJI 14"', defaultText: 'TJI 14"' });
+  expect(read('TJI 560 14" @ 12" O.C.', 'TJI 560 14" @ 12" O.C.').text).toBe('TJI 14" @ 12" O.C.');
+  expect(read('TJI 110 11-7/8"', 'TJI 110 11-7/8"').text).toBe('TJI 11-7/8"');
+  // What the drafter typed is the drafter's.
+  expect(read('TJI 560 14" BY ENG.', 'TJI 230 14"')).toMatchObject({ text: 'TJI 560 14" BY ENG.', defaultText: 'TJI 14"' });
+  expect(read('2x10 DECK JOISTS', '2x10 DECK JOISTS').text).toBe('2x10 DECK JOISTS');
 });
