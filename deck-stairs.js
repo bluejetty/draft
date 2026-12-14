@@ -47,6 +47,11 @@ if (!window.DraftDeckStairs) {
     widthIn: 42,
     minRiserIn: 6,
     maxRiserIn: 7.5,
+    // THE CODE'S LEAST (NBC 2020 9.8.4.1., 125 mm): 6" is kept where a count
+    // of risers allows it, and a rise no count keeps at 6" or more may go
+    // down to this before it is said to be short (jb, 14 Dec 2026: "try to
+    // keep the stairs at 6" if possible but allow less if needed").
+    codeMinRiserIn: 4.9375,
     padWidthFt: 4,
     padLengthFt: 4,
     padThickIn: 4,
@@ -163,7 +168,7 @@ if (!window.DraftDeckStairs) {
     // keeps between 6" and 7 1/2" (13" to 15" and 6" to 7 1/2" are the only
     // gaps): the 7 1/2" maximum wins and the riser is said to be short.
     if (riseIn < DEFAULTS.minRiserIn - 1e-6) warn = 'low';
-    else if (riserIn < DEFAULTS.minRiserIn - 1e-6) warn = 'short';
+    else if (riserIn < DEFAULTS.codeMinRiserIn - 1e-6) warn = 'short';
     else if (riserIn > DEFAULTS.maxRiserIn + 1e-6) warn = 'high';
     return { deckTopFt, padTopFt, gradeFt: padTopFt - DEFAULTS.padAboveGradeIn / 12, riseFt, riseIn, risers, riserIn,
       treads, stepFt, runFt, noseFt: NOSE_IN / 12, range, warn };

@@ -156,7 +156,7 @@
     const dsInch = v => FMTX().formatInchesOnly(Math.round(v * 16) / 16);
     if (lay.warn === 'low') return `The deck is only ${dsInch(lay.riseIn)} above the pad: no step needed.`;
     const runs = lay.treads ? `, ${lay.treads} tread${lay.treads > 1 ? 's' : ''} of ${dsInch(DSX().treadRunIn())}` : '';
-    const warn = lay.warn === 'short' ? ` (under ${dsInch(DSX().DEFAULTS.minRiserIn)} -- no count of risers fits this rise between ${dsInch(DSX().DEFAULTS.minRiserIn)} and ${dsInch(DSX().DEFAULTS.maxRiserIn)})` : '';
+    const warn = lay.warn === 'short' ? ` (under the code's ${dsInch(DSX().DEFAULTS.codeMinRiserIn)} -- no count of risers fits this rise between ${dsInch(DSX().DEFAULTS.codeMinRiserIn)} and ${dsInch(DSX().DEFAULTS.maxRiserIn)})` : '';
     return `${lay.risers} riser${lay.risers > 1 ? 's' : ''} of ${dsInch(lay.riserIn)}${warn}${runs}`;
   };
   const place = at => {
@@ -586,7 +586,7 @@
       box.append(dsHelp(`DECK TOP ${dsFeetInches(lay.riseIn)} ABOVE THE PAD (PAD 1" ABOVE GRADE). `
         + `${lay.treads} TREAD${lay.treads === 1 ? '' : 'S'} OF ${dsInch(DSX().treadRunIn())} + 1" NOSING, `
         + `RUN ${dsFeetInches(lay.runFt * 12)}. PAD ${dsFeetInches(pad.widthFt * 12)} x ${dsFeetInches(pad.lengthFt * 12)}.`, 'deckStairSays'));
-      if (lay.warn === 'short') box.append(dsHelp(`NO COUNT OF RISERS KEEPS THIS RISE BETWEEN ${dsInch(D.minRiserIn)} AND ${dsInch(D.maxRiserIn)}: `
+      if (lay.warn === 'short') box.append(dsHelp(`NO COUNT OF RISERS KEEPS THIS RISE BETWEEN ${dsInch(D.codeMinRiserIn)} AND ${dsInch(D.maxRiserIn)}: `
         + `EACH IS ${dsInch(lay.riserIn)}. RAISE OR LOWER THE PAD (GROUND AT PAD) TO FIX IT.`, 'deckStairWarn'));
       if (lay.warn === 'low') box.append(dsHelp(`THE DECK IS ONLY ${dsInch(lay.riseIn)} ABOVE THE PAD: NO STEP.`, 'deckStairWarn'));
     }
