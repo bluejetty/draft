@@ -141,7 +141,7 @@
     /* ── The paper ─────────────────────────────────────────────────────── */
     /* 11 x 8.5 landscape at 96 dpi, the size the office spec pages are. */
     .sheets { display:flex; flex-direction:column; align-items:center; gap:14px; }
-    .sheet { position:relative; width:1056px; height:816px; background:#fff;
+    .sheet, .sheet-measure { position:relative; width:1056px; height:816px; background:#fff;
       /* AND ITS OWN INK. The background was always #fff and stayed literal
          because the sheet is PAPER -- but the TEXT on it was inherited from
          the body, and the body's colour is a role now. On a night skin that
@@ -175,7 +175,16 @@
     .spec-item[data-hit]:hover { background:rgba(89,128,166,.11); }
     .spec-item[data-selected="true"] { background:rgba(89,128,166,.16); }
     /* Off-sheet measuring pen: same width as a column, out of sight. */
-    #measure { position:absolute; left:-4000px; top:0; width:326px; visibility:hidden; }
+    /* THE MEASURING BOX IS A REAL SHEET COLUMN, off screen. It used to be a
+       bare 326px div while the printed column is 315px (1056 less the
+       padding, border and two gutters, three ways): lines measured in the
+       wider box wrapped less, came out short, and the flow packed more into
+       a column than it holds -- the last lines were clipped under the
+       column's overflow:hidden. Measuring inside a sheet-sized box > .sheet-cols
+       > .sheet-col (.sheet-measure shares .sheet's size rule, and is not a
+       .sheet so nothing counts it as a page) takes whatever width the paper really gives. */
+    #measure.sheet-measure { position:absolute; left:-4000px; top:0; visibility:hidden; pointer-events:none; }
+    #measure .sheet-cols { height:auto; }
 
     #status { margin-top:14px; min-height:16px; color:var(--ink-good); font-size:12px; }
     .zoom-row { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
@@ -216,6 +225,7 @@
     /* Printing: the sheets alone, at their true size, one per page. */
     @page { size:11in 8.5in; margin:0; }
     @media print {
+      #measure { display:none !important; }
       body { background:#fff; }
       .topbar, h1, .intro, .notice, #status, .zoom-row, .toc-card, .editor-card { display:none !important; }
       main { width:auto; margin:0; }
@@ -265,13 +275,14 @@
           <button class="btn" data-zoom-in title="Bigger">+</button>
           <span class="count" data-page-count style="color:rgba(29,31,32,.5); font-size:11px;"></span>
           <span class="spacer"></span>
+          <button class="btn" data-reflow title="Re-flow — lay the text out again so every column fills before it breaks">Re-flow</button>
           <button class="btn" data-print>Print</button>
         </div>
         <div class="sheets" data-sheets></div>
       </section>
     </div>
     <div id="status" role="status"></div>
-    <div id="measure" aria-hidden="true"></div>
+    <div id="measure" class="sheet-measure" aria-hidden="true"><div class="sheet-cols"><div class="sheet-col" data-measure-col></div></div></div>
   </main>
   <!-- page:'specs' marks SPECIFICATIONS as where you are, off the one PAGES
        table. It mounts above the page's own script for the reason PROJECT's
@@ -509,7 +520,7 @@
 
       // ── Flow and paint ───────────────────────────────────────────────────
       const sheetsEl = document.querySelector('[data-sheets]');
-      const measureEl = document.querySelector('#measure');
+      const measureEl = document.querySelector('[data-measure-col]');
       const COLUMN_HEIGHT = 695; // .sheet-cols height, in px at 96 dpi
       let selectedId = null;
       // The sheet is 1056 px wide at true size, which is wider than the middle
@@ -523,9 +534,16 @@
         // is the one the browser gives it.
         measureEl.textContent = '';
         items.forEach(item => measureEl.appendChild(item.node));
+        // Margins count: a division rule carries 2px under its line, and a
+        // height read off the box alone leaves that out of every rule.
+        const outer = node => {
+          const style = getComputedStyle(node);
+          return node.getBoundingClientRect().height
+            + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+        };
         const measured = items.map(item => ({
           key: item.key,
-          h: item.node.getBoundingClientRect().height,
+          h: outer(item.node),
           keepWithNext: item.keepWithNext,
         }));
         const pages = pager.flow(measured, COLUMN_HEIGHT, 3);
@@ -840,6 +858,15 @@
       document.querySelector('[data-zoom-in]').addEventListener('click', () => setZoom(zoom + 0.1));
       document.querySelector('[data-zoom-out]').addEventListener('click', () => setZoom(zoom - 0.1));
       document.querySelector('[data-print]').addEventListener('click', () => window.print());
+      // RE-FLOW, jb 14 Dec 2026: "can we have a button to re-organize the
+      // text so the gaps fill in". The sheets re-flow on every save already;
+      // this is the same lay-out on demand, measured fresh, and it saves an
+      // open box on the paper first so the typing is in the flow.
+      document.querySelector('[data-reflow]').addEventListener('click', () => {
+        if (inPlace) closeInPlace(true);
+        repaint();
+        showStatus('Pages re-flowed.');
+      });
 
       // ── THE TOP BAR'S FILE ROW (jb, 13 Dec 2026: "can you make the SAVE AS
       // (and other buttons up there) work on the SPECIFICATIONS page too") ──
@@ -888,7 +915,29 @@
       // One await settles it. Guarded because `document.fonts` is optional in
       // the standard, and a page that will not paint at all is a worse
       // failure than one that paginates loosely.
+      //
+      // AND ASK FOR THE FACES THE PAPER USES. fonts.ready only waits on fonts
+      // already being fetched, and the sheet's 400-weight Barlow Condensed is
+      // not fetched until something on screen uses it -- the sheets, which
+      // are not painted yet. So ready came back at once, the first flow was
+      // measured in the fallback type, and every column broke early: 100 to
+      // 240px of white at the foot of each one (jb, 14 Dec 2026: "when i
+      // edit the spacing gaps get large"). Loading the faces by name makes
+      // the wait real.
+      try {
+        await Promise.all([
+          '400 9.5px "Barlow Condensed"', '600 9.5px "Barlow Condensed"',
+          '700 10.5px "Barlow Condensed"', '700 11px "Barlow Condensed"',
+        ].map(face => document.fonts.load(face)));
+      } catch {}
       try { await document.fonts.ready; } catch {}
+      // A face that lands later still (a slow line, a cold cache) changes
+      // every height, so the sheets re-flow when it does -- unless a box is
+      // open on the paper, which a repaint would wipe out from under the
+      // typing; that save re-flows anyway.
+      try {
+        document.fonts.addEventListener('loadingdone', () => { if (!inPlace) repaint(); });
+      } catch {}
       // START AT A SIZE THAT FITS. The sheets are drawn 1056px wide and
       // shrunk with a transform, so the column never narrows them itself: on
       // a laptop, or a zoomed-in browser, 0.8 ran the paper out of its column
