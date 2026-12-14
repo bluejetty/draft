@@ -354,7 +354,7 @@ if (!window.DraftPlanComposition) {
       fdnUnder.length ? [...walls, ...fdnUnder] : walls, shows, off);
     // THE WINDOW WELLS outside them (jb, 13 Dec 2026), worked out by the
     // caller (layout-plan windowWells) and painted by MODEL's own painter
-    // (window-wells.js paintPlan2D), without MODEL's W.W.; off with the wall
+    // (window-wells.js paintPlan2D), no W.W. on either; off with the wall
     // they stand against.
     if (Array.isArray(env.windowWells) && env.windowWells.length && window.DraftWindowWells?.paintPlan2D) {
       const o = toS({ x: 0, z: 0 }), e = toS({ x: 1, z: 0 });
@@ -364,10 +364,7 @@ if (!window.DraftPlanComposition) {
         if (off(wellLayer)) return;
         onLayer(ctx, wellLayer);
         window.DraftWindowWells.paintPlan2D(ctx, toS, build, {
-          ink: '#1d1f20', paper: env.paperColor || '#ffffff', pxPerFt,
-          // No W.W. on a sheet (jb, 14 Dec 2026: "not needed").
-          label: false,
-          font: "700 9px 'Barlow Condensed', system-ui, sans-serif",
+          ink: '#1d1f20', pxPerFt,
         });
       });
     }

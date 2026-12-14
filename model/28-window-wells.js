@@ -151,7 +151,6 @@
     mode,
     ink: skin['draw-wall-edge'] || skin['ink-primary'] || '#222',
     ghostInk: skin['draw-selected'] || '#d4500a',
-    paper: skin['surface-page'] || '#ffffff',
     pxPerFt: pxPerFt(),
   });
   const picked = w => selection.some(en => en.item === w);

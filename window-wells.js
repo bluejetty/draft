@@ -332,15 +332,14 @@ if (!window.DraftWindowWells) {
   //
   // A build from cut-view.js windowWellBuilds, drawn as the BASEMENT and
   // FOUNDATION plans show it: its three wood walls, the drain dashed under
-  // the fill and W.W. (no rock fill on plan, jb 4 Dec 2026). MODEL
+  // the fill (no rock fill on plan, jb 4 Dec 2026) and no W.W. (jb, 14 Dec
+  // 2026: "might as well delete the WW from model too, not needed"). MODEL
   // (model/28) and the LAYOUT / REAL ESTATE sheets (plan-composition.js) both
   // call this, so a well on a sheet cannot drift from the one in MODEL (jb,
   // 13 Dec 2026: the CONSTRUCTION LAYOUT foundation sheet had none).
   //
   // `opts`: mode 'full' | 'ghost' (the one following the cursor), ink,
-  // ghostInk, paper (the halo behind W.W.), pxPerFt (the drawing's scale,
-  // for the pipe's radius and whether the name fits), label (true: always
-  // write W.W.; false: never, as the LAYOUT sheets).
+  // ghostInk, pxPerFt (the drawing's scale, for the pipe's radius).
   const paintPlan2D = (c, toS, b, opts = {}) => {
     const parts = b && b.plan;
     if (!c || !parts) return;
@@ -374,17 +373,6 @@ if (!window.DraftWindowWells) {
       c.lineWidth = 0.9;
       c.beginPath(); c.arc(p.x, p.y, Math.max(2, r), 0, Math.PI * 2); c.stroke();
       c.setLineDash([]);
-    }
-    if (!ghost && (opts.label === true || (pxPerFt > 14 && opts.label !== false))) {
-      const F = parts.frame, m = toS(F.at((b.lay.A - b.lay.T) * 0.62, 0));
-      c.font = opts.font || '700 9px system-ui, sans-serif';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.lineWidth = 3;
-      c.strokeStyle = opts.paper || '#ffffff';
-      c.strokeText('W.W.', m.x, m.y);
-      c.fillStyle = ink;
-      c.fillText('W.W.', m.x, m.y);
     }
     c.restore();
   };
