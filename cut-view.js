@@ -11423,7 +11423,23 @@ if (!window.DraftCutView) {
       // would turn the face inside out rather than hide it.
       const sampleTop = u => {
         const at = worldAt(u);
-        const raw = gableTopAt(at, level.wallTop, wallDir, wall);
+        // A WALL SEEN END ON IS ONE WALL'S END, under one soffit, so its
+        // whole top climbs as far as either end does -- as its corner ink
+        // already did (cornerTopAt). jb, 14 Dec 2026, TIMBER E1: the 1 ft
+        // stucco column left of the bay stood a hair past heelTopAt's reach,
+        // so only its outer corner climbed and the rest stopped at the
+        // plate, a leaning stub under the rake: "make it symetrical like the
+        // other side".
+        // Only the heel's lift is shared (read both ways, as cornerTopAt's
+        // liftAt does); a rake's climb stays each station's own, or the
+        // right column's top, which follows the rake down, would stand up
+        // square above it.
+        const capLift = p => Math.max(heelTopAt(p, level.wallTop, wallDir, wall),
+          heelTopAt(p, level.wallTop, { x: -wallDir.z, z: wallDir.x }, null));
+        const own = gableTopAt(at, level.wallTop, wallDir, wall);
+        const raw = wall.endCapOf != null && !carriesStoreyAbove(at, level.wallTop, wall, wallDir)
+          ? Math.max(own, capLift(worldAt(loU)), capLift(worldAt(hiU)))
+          : own;
         const who = { roof: null };
         const top = Math.max(floor, roofClippedTop(at, face.depth, raw, who));
         const clipped = top < raw - SAME_POINT_FT;
