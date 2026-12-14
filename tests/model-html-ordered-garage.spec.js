@@ -642,6 +642,8 @@ test('past the bare span it frames the floor itself, and the bones still grow',
 
 test('and a way up into the room, landing on the garage slab',
   async ({ page }) => {
+    await h.pinStairStandards(page, { treadRunIn: 10 }); // numbers read with the 10" run of the time (10 1/2" since 14 Dec 2026)
+    await open(page); // again, so the page reads the pinned standards
     // Movie, 13 Oct: a storey over the garage "will need a set of stairs
     // too" — and then, on where it lands: "they will land about 6" lower
     // than the sill plate , depending on the concrete slab, is there a

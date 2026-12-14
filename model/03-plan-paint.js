@@ -1408,6 +1408,24 @@
     return { riseFt, landing: 'the garage slab' };
   };
 
+  // THE BASEMENT STAIR DROPS TO THE SLAB THE SECTION DRAWS (jb, 14 Dec
+  // 2026, S2: risers measured 7 15/16", over the 7 7/8" most, with no riser
+  // added). The old sum -- floor + foundation wall - slab -- left out the
+  // 1 1/2" sill plate the section stands the floor on, so the plan, OBJ/PROP
+  // and the riser check sized the stair 1 1/2" short of the drop the section
+  // then stretched it over. Asked of the section's own stack: the lowest
+  // floor's top down to the slab top.
+  const basementSlabDescent = id => {
+    const stack = window.DraftCutView?.sectionLevelStack?.(cutEnv());
+    if (!stack || stack.split || !stack.foundation || stack.foundation.slabOnly) return null;
+    const slabTop = stack.foundation.slabTop;
+    const own = stack.floors.find(level => Number(level.id) === Number(id));
+    if (!own || !Number.isFinite(slabTop)) return null;
+    if (stack.floors.some(level => level.floorTop < own.floorTop - 1e-6)) return null;
+    const riseFt = own.floorTop - slabTop;
+    return riseFt > 0 ? { riseFt, landing: 'the basement slab' } : null;
+  };
+
   // WHERE EACH STAIR'S WIDTH MARK WAS LAST DRAWN, in screen pixels.
   let stairWidthMarks = [];
   const stairLevels = () => {
@@ -1429,7 +1447,7 @@
         // THE GARAGE SLAB IS ASKED FIRST, and it answers for one level only.
         const slab = garageSlabDescent(id);
         if (slab) return slab;
-        if (!LA.isSplitType || !LA.isSplitType(drawing?.buildType)) return null;
+        if (!LA.isSplitType || !LA.isSplitType(drawing?.buildType)) return basementSlabDescent(id);
         const stack = window.DraftCutView?.sectionLevelStack(cutEnv());
         if (!stack || !stack.split) return null;
         const own = stack.floors.find(level => Number(level.id) === Number(id));

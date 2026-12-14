@@ -231,6 +231,7 @@ test('one Ctrl+Z takes the whole bilevel back, ENTRY level and all', async ({ pa
 // over the down flight onto a landing over the entry, with its own roof.
 test('MODIFIED BILEVEL: the room over the garage, its landing, the third flight and its roof',
   async ({ page }) => {
+    await h.pinStairStandards(page, { treadRunIn: 10 }); // numbers read with the 10" run of the time (10 1/2" since 14 Dec 2026)
     const d = await buildBilevel(page, 'modifiedBilevel');
     expect(d.buildType).toBe('modifiedBilevel');
     expect(d.levels.map(l => Number(l.id)), 'OVER GARAGE above MAIN, ENTRY below it')

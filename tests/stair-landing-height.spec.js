@@ -29,27 +29,27 @@ const nudged = () => {
   return d;
 };
 
-const risersOf = page => page.evaluate(() => {
+const risersOf = (page, level = 3) => page.evaluate(level => {
   const SG = window.DraftStairGeometry;
-  const st = drawing.stairs.find(s => Number(s.levelId) === 3);
+  const st = drawing.stairs.find(s => Number(s.levelId) === level);
   const lay = SG.stairCurrentLayout(st, stairLevels());
   const per = SG.stairFlightRisers(SG.stairShapeSplit(st, lay), lay);
   return { risers: per.risers, riserIn: per.riserIn.map(v => Math.round(v * 1000) / 1000), fixed: per.fixed,
     stair: { landDropIn: st.landDropIn || null, riserCount: st.riserCount ?? null } };
-});
+}, level);
 
-async function openPlan(page, drawing = JB()) {
+async function openPlan(page, drawing = JB(), level = 3) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await h.openEditor(page, { drawing, url: '/MODEL.html?left=1&right=1&level=3', webgl: false });
+  await h.openEditor(page, { drawing, url: `/MODEL.html?left=1&right=1&level=${level}`, webgl: false });
   await page.waitForTimeout(300);
-  await page.evaluate(() => {
-    const st = drawing.stairs.find(s => Number(s.levelId) === 3);
+  await page.evaluate(level => {
+    const st = drawing.stairs.find(s => Number(s.levelId) === level);
     setSelection([{ type: 'stair', item: st }]);
     showSelectionProps();
     if (typeof renderObjProp === 'function') renderObjProp();
-  });
+  }, level);
   return errors;
 }
 
@@ -67,42 +67,49 @@ test('pure: a landing set 14" down holds; the risers below share the rest evenly
     const lowPer = SG.stairFlightRisers(SG.stairShapeSplit(low, lay), lay);
     return { even: even.riserIn, per: per.riserIn, fixed: per.fixed, lowFixed: lowPer.fixed, riseIn: lay.riseFt * 12 };
   });
-  r.even.forEach(v => expect(v).toBeCloseTo(r.riseIn / 14, 6));
+  // The basement stair drops 9'-2 3/4" to the slab, sill plate counted
+  // (14 Dec 2026): 15 risers.
+  expect(r.riseIn).toBeCloseTo(110.75, 3);
+  r.even.forEach(v => expect(v).toBeCloseTo(r.riseIn / 15, 6));
   expect(r.per[0]).toBeCloseTo(7, 6);
-  expect(r.per[1]).toBeCloseTo((r.riseIn - 14) / 12, 6);
+  expect(r.per[1]).toBeCloseTo((r.riseIn - 14) / 13, 6);
   expect(r.per[2]).toBeCloseTo(r.per[1], 6);
   expect(r.fixed).toEqual(['upper', null, null]);
   expect(r.lowFixed).toEqual([null, null, null]);
 });
 
-test('OBJ/PROP: typing the landing 14" down adds a riser where it is over 7 7/8"; EVEN puts it back', async ({ page }) => {
-  const errors = await openPlan(page);
+test('OBJ/PROP: typing the 2ND FL landing 13 1/2" down adds a riser where it is over 7 7/8"; EVEN puts it back', async ({ page }) => {
+  // The 2ND FL stair (10'-3 7/8", 16 risers at 7 3/4"): its basement
+  // neighbour has 15 risers since the sill plate counts (14 Dec 2026), and
+  // no landing it can hold pushes those over the most.
+  const errors = await openPlan(page, JB(), 5);
   const box = page.locator('[data-stair-landing-drop="upper"]').first();
-  expect(Number(await box.inputValue())).toBeCloseTo(109.25 / 14 * 2, 1);
-  await box.fill('14');
+  expect(Number(await box.inputValue())).toBeCloseTo(123.875 / 16 * 2, 1);
+  await box.fill('13.5');
   await box.press('Enter');
   await page.waitForTimeout(200);
-  const r = await risersOf(page);
-  expect(r.stair).toEqual({ landDropIn: { upper: 14 }, riserCount: 15 });
-  expect(r.risers).toEqual([2, 10, 3]);
-  expect(r.riserIn[0]).toBeCloseTo(7, 3);
-  expect(r.riserIn[1]).toBeCloseTo(95.25 / 13, 3);
-  expect(r.riserIn[2]).toBeCloseTo(95.25 / 13, 3);
-  await expect(page.locator('[data-prop-row="flight risers"]').first()).toContainText('TOP 2 @ 7"');
+  const r = await risersOf(page, 5);
+  expect(r.stair).toEqual({ landDropIn: { upper: 13.5 }, riserCount: 17 });
+  expect(r.risers[0]).toBe(2);
+  expect(r.risers.reduce((a, b) => a + b, 0)).toBe(17);
+  expect(r.riserIn[0]).toBeCloseTo(6.75, 3);
+  expect(r.riserIn[1]).toBeCloseTo(110.375 / 15, 3);
+  expect(r.riserIn[2]).toBeCloseTo(110.375 / 15, 3);
+  await expect(page.locator('[data-prop-row="flight risers"]').first()).toContainText('TOP 2 @ 6 3/4"');
   await expect(page.locator('[data-stair-landing-held="yes"]').first()).toBeVisible();
-  // Up 1/8": 13 7/8".
+  // Up 1/8": 13 3/8".
   await page.locator('[data-stair-landing-height="upper-up"]').first().click();
   await page.waitForTimeout(150);
-  expect((await risersOf(page)).stair.landDropIn).toEqual({ upper: 13.875 });
+  expect((await risersOf(page, 5)).stair.landDropIn).toEqual({ upper: 13.375 });
   // EVEN: back to even risers (the riser added stays, RISERS - takes it off).
   await page.locator('[data-stair-landing-height="upper-even"]').first().click();
   await page.waitForTimeout(150);
-  const back = await risersOf(page);
+  const back = await risersOf(page, 5);
   expect(back.stair.landDropIn).toBeNull();
   expect(back.fixed).toEqual([null, null, null]);
   // UNDO walks it back to the stair as jb drew it.
   for (let i = 0; i < 3; i += 1) await page.locator('#model-undo').click();
-  const orig = await risersOf(page);
+  const orig = await risersOf(page, 5);
   expect(orig.stair).toEqual({ landDropIn: null, riserCount: null });
   expect(errors).toEqual([]);
 });
