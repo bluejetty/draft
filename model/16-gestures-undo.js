@@ -501,6 +501,29 @@
       + ' Double-click and clear it for the measured figure.'
       : 'Dimension back to its measured figure.');
   };
+  // A SLID ROW CATCHES A BG ROW'S LINE (jb, 14 Dec 2026: the 2ND FL lit as
+  // BG behind the MAIN FL, "so i can line up the dimensions floor to
+  // floor"). Every BG string parallel to the row is a line it can land on;
+  // the nearest within the one snap rule's node reach (2" on the plan, 4 px
+  // floor, 16 px cap) wins, and Ctrl held turns it off as it does every
+  // catch. Returns the travel that puts the row on that line, or null.
+  const bgDimRowCatch = (md, travel) => {
+    if (typeof bgDimensions !== 'function' || !snapLive() || !md.row.length) return null;
+    const reach = reachFt('node');
+    if (!(reach > 0)) return null;
+    const n = md.normal;
+    const at = p => p.x * n.x + p.z * n.z;
+    const from = at(md.row[0].start);
+    let best = null, bestD = reach;
+    bgDimensions().forEach(d => {
+      const m = dimNormal(d);
+      if (Math.abs(m.x * n.z - m.z * n.x) > 1e-6) return;
+      const to = at(d.start) - from;
+      const off = Math.abs(to - travel);
+      if (off <= bestD) { bestD = off; best = to; }
+    });
+    return best == null ? null : Math.round(best * 1e6) / 1e6;
+  };
   // The figure as the plan painted it (units and all), else as it would be.
   const planDimFigure = dim => {
     const plate = dimTextPlates.find(p => p.dimension === dim && typeof p.figure === 'string');
@@ -1502,7 +1525,12 @@
           // farther and never along itself. New points each event, as the
           // tag's are, so the undo step keeps the ones it started with.
           const n = md.normal;
-          const by = Math.round(((raw.x - md.grab.x) * n.x + (raw.z - md.grab.z) * n.z) * 4) / 4;
+          const travel = (raw.x - md.grab.x) * n.x + (raw.z - md.grab.z) * n.z;
+          // ONTO A BG ROW'S LINE when one is in reach (jb, 14 Dec 2026: "line
+          // up the dimensions floor to floor"), else the 3" step.
+          const caught = bgDimRowCatch(md, travel);
+          const by = caught != null ? caught : Math.round(travel * 4) / 4;
+          md.caughtBg = caught != null;
           md.row.forEach(({ item, start, end }) => {
             item.start = { ...start, x: start.x + n.x * by, z: start.z + n.z * by };
             item.end = { ...end, x: end.x + n.x * by, z: end.z + n.z * by };
@@ -2280,6 +2308,7 @@
             });
             undoStack.push({ kind: 'props', edits: md.row.map(({ item, before }) => ({ item, before })) });
             markDirty();
+            if (md.caughtBg) sayOnStrip('Dimension row lined up with the background floor\'s row. UNDO puts it back.');
           }
           moveDrag = null;
           if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);

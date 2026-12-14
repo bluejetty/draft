@@ -420,6 +420,19 @@
       });
   };
 
+  // A BG LAYER'S DIMENSIONS (jb, 14 Dec 2026: "can you show the DIMENSIONS
+  // in background layer so i can line up the dimensions floor to floor").
+  // Run inside withBg by paintBackgrounds, so shownDimensions() is that
+  // layer's, at its fade. INK ONLY: a fresh env, so its figures never reach
+  // dimTextPlates (the pick by text) and nothing here can be picked, lit or
+  // edited; LAYOUT sheets never draw BG at all.
+  const paintBgDimensions = () => {
+    const R = window.DraftRender2D;
+    if (!R || !window.DraftFormatters || !drawing) return;
+    const env = dimensionEnv();
+    shownDimensions().forEach(dimension => R.drawDimension2D(ctx, toS, dimension, {}, env));
+  };
+
   // LEADER NOTES. Two env keys, and until #302 there was no colour to put in
   // them: NOTE_COLOR is '#1d1f20' and the night skin's surface-page is
   // '#1d1f20' -- the identical hex, contrast 1.00, a note painted in exactly
