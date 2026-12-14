@@ -136,7 +136,7 @@ test('CAPS off shows the words as typed; EDIT TEXT retypes them', async ({ page 
   await panel(page).locator('[data-note-retype]').click();
   const box = page.locator('[data-note-edit]');
   await expect(box).toBeFocused();
-  await expect(box).toHaveValue('Plan heading');
+  await expect(box).toHaveText('Plan heading');
   await page.keyboard.press('Control+a');
   await page.keyboard.type('Plan of Lot 12');
   await page.locator('[data-note-close]').click();

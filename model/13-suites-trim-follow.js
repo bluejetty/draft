@@ -977,53 +977,221 @@
     watch?.observe(box);
     return () => { watch?.disconnect(); chip.remove(); };
   };
+  // ── A NOTE'S WORDS WITH BOLD, ITALIC AND UNDERLINE ─────────────────────
+  // jb, 14 Dec 2026: "i'd like to underline titles in the text boxes
+  // annotations can we allow CTL-U to work, might as well get CTL-B for bold
+  // and CTL I for italic too" -- shown in the box as typed (his pick). The
+  // plan's note box is an editable block rather than a textarea, so it can
+  // show them: select words, Ctrl+B / Ctrl+I / Ctrl+U turns each on or off
+  // (and the browser's own Ctrl+B / I / U -- bookmarks, view source -- never
+  // fire while it is open). ENTER is a new line; a paste comes in as plain
+  // words. What it holds reads back as the body plus `fmt`, a list of
+  // [start, end, flags] (b / i / u) over it, which the painter draws
+  // (render-2d noteRuns) and the format keeps.
+  const ensureNoteRichStyle = () => {
+    if (document.getElementById('note-rich-style')) return;
+    const style = document.createElement('style');
+    style.id = 'note-rich-style';
+    style.textContent = '[data-note-rich] b, [data-note-rich] strong { font-weight: 800; }'
+      + ' [data-note-rich]:empty::before { content: attr(data-placeholder); opacity: 0.55; }';
+    document.head.appendChild(style);
+  };
+  const noteRichBox = ({ body = '', fmt = null, caps = false, placeholder = '' } = {}) => {
+    ensureNoteRichStyle();
+    const box = document.createElement('div');
+    box.contentEditable = 'true';
+    box.spellcheck = false;
+    box.dataset.noteRich = '';
+    box.setAttribute('role', 'textbox');
+    box.setAttribute('aria-multiline', 'true');
+    if (placeholder) box.dataset.placeholder = placeholder;
+    // 500, not the page's 600: the browser counts 600 as bold already, and
+    // Ctrl+B would take bold OFF rather than put it on.
+    Object.assign(box.style, { font: "500 14px 'Barlow Condensed', system-ui, sans-serif", padding: '2px 6px',
+      whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxWidth: '60vw', maxHeight: '50vh', overflow: 'auto',
+      minHeight: '2.6em', lineHeight: '1.25', background: 'Field', color: 'FieldText',
+      border: '1px solid #8a8a8a', borderRadius: '2px', outline: 'none', boxSizing: 'border-box',
+      textTransform: caps ? 'uppercase' : 'none', cursor: 'text' });
+    // The words as they stand, with their marks.
+    const R = window.DraftRender2D;
+    const lines = R?.noteRuns ? R.noteRuns({ body, fmt })
+      : String(body).split('\n').map(text => [{ text, b: false, i: false, u: false }]);
+    if (String(body)) {
+      lines.forEach((runs, n) => {
+        if (n) box.appendChild(document.createElement('br'));
+        runs.forEach(run => {
+          let node = document.createTextNode(run.text);
+          [['u', run.u], ['i', run.i], ['b', run.b]].forEach(([tag, on]) => {
+            if (!on) return;
+            const el = document.createElement(tag);
+            el.appendChild(node);
+            node = el;
+          });
+          box.appendChild(node);
+        });
+      });
+    }
+    box.addEventListener('paste', ev => {
+      ev.preventDefault();
+      const text = ev.clipboardData?.getData('text/plain') || '';
+      if (text) document.execCommand('insertText', false, text.replace(/\r\n?/g, '\n'));
+    });
+    box.addEventListener('drop', ev => ev.preventDefault());
+    return box;
+  };
+  // The box's own keys: ENTER a new line, Ctrl+B / I / U the marks. True
+  // when the key was the box's.
+  const noteRichKey = ev => {
+    const mod = (ev.ctrlKey || ev.metaKey) && !ev.altKey;
+    const key = String(ev.key || '').toLowerCase();
+    if (mod && ['b', 'i', 'u'].includes(key)) {
+      ev.preventDefault();
+      try { document.execCommand('styleWithCSS', false, false); } catch { /* not every browser */ }
+      document.execCommand({ b: 'bold', i: 'italic', u: 'underline' }[key]);
+      return true;
+    }
+    if (ev.key === 'Enter' && !mod) {
+      ev.preventDefault();
+      document.execCommand('insertLineBreak');
+      return true;
+    }
+    return false;
+  };
+  // What the box holds: each character with its marks, read off the tags
+  // and inline styles the browser wrote (the innermost says last).
+  const noteRichChars = box => {
+    const chars = [];
+    const walk = (node, flags) => {
+      if (node.nodeType === 3) {
+        for (const c of node.nodeValue) chars.push([c === ' ' ? ' ' : c, flags]);
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const tag = node.tagName;
+      if (tag === 'BR') { chars.push(['\n', '']); return; }
+      let b = flags.includes('b'), i = flags.includes('i'), u = flags.includes('u');
+      if (node !== box) {
+        // A browser that writes lines as blocks: each block starts a line.
+        if (/^(DIV|P|LI)$/.test(tag) && chars.length && chars[chars.length - 1][0] !== '\n') chars.push(['\n', '']);
+        if (tag === 'B' || tag === 'STRONG') b = true;
+        if (tag === 'I' || tag === 'EM') i = true;
+        if (tag === 'U') u = true;
+        const css = node.style;
+        if (css?.fontWeight) b = css.fontWeight === 'bold' || css.fontWeight === 'bolder' || Number(css.fontWeight) >= 700;
+        if (css?.fontStyle) i = css.fontStyle === 'italic' || css.fontStyle === 'oblique';
+        const line = css?.textDecorationLine || css?.textDecoration;
+        if (line) u = /underline/.test(line);
+      }
+      const next = `${b ? 'b' : ''}${i ? 'i' : ''}${u ? 'u' : ''}`;
+      node.childNodes.forEach(child => walk(child, next));
+    };
+    walk(box, '');
+    return chars;
+  };
+  // The words and their marks, trimmed as a note always was: each line's
+  // end (and its start too with `trimStart`), blank lines at either end,
+  // and the first line's start. The marks follow the trim.
+  const noteRichValue = (box, { trimStart = false } = {}) => {
+    const lines = [[]];
+    noteRichChars(box).forEach(ch => (ch[0] === '\n' ? lines.push([]) : lines[lines.length - 1].push(ch)));
+    const blank = ch => /\s/.test(ch[0]);
+    const cut = lines.map(line => {
+      let a = 0, z = line.length;
+      if (trimStart) while (a < z && blank(line[a])) a += 1;
+      while (z > a && blank(line[z - 1])) z -= 1;
+      return line.slice(a, z);
+    });
+    while (cut.length && !cut[0].length) cut.shift();
+    while (cut.length && !cut[cut.length - 1].length) cut.pop();
+    if (cut.length) {
+      let a = 0;
+      while (a < cut[0].length && blank(cut[0][a])) a += 1;
+      cut[0] = cut[0].slice(a);
+    }
+    const flat = [];
+    cut.forEach((line, n) => { if (n) flat.push(['\n', '']); flat.push(...line); });
+    const text = flat.map(ch => ch[0]).join('');
+    const fmt = [];
+    let from = 0, on = '';
+    for (let k = 0; k <= flat.length; k += 1) {
+      const f = k < flat.length && flat[k][0] !== '\n' ? flat[k][1] : '';
+      if (f !== on) {
+        if (on) fmt.push([from, k, on]);
+        from = k;
+        on = f;
+      }
+    }
+    return { text, fmt };
+  };
+  // Marks that still fit words whose case was changed (a capital that
+  // changes a word's length drops them rather than shift them).
+  const noteFmtFor = (fmt, before, after) => (fmt.length && before.length === after.length ? fmt : []);
+  const selectAllIn = box => {
+    const range = document.createRange();
+    range.selectNodeContents(box);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  };
+  const caretToEnd = box => {
+    const range = document.createRange();
+    range.selectNodeContents(box);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  };
   // A small box where the note goes; Enter keeps it, Escape drops it.
   // With `lines` (a plan note), ENTER starts a new line and the words are
   // placed by the CLOSE chip under the box, a click away or Ctrl+Enter
   // (noteCloseChip); Shift+Enter is a new line too, as it was.
   // `initial` is the words already there (EDIT TEXT on a placed note);
   // `caps` false keeps the case as typed (the NOTE panel's CAPS chip off).
+  // With `lines` (a plan note) it is the rich box (noteRichBox): BOLD /
+  // ITALIC / UNDERLINE on Ctrl+B / I / U, and `done` gets the marks too.
   const askNoteText = (clientX, clientY, done, { lines = false, initial = '', caps = true } = {}) => {
-    const box = document.createElement(lines ? 'textarea' : 'input');
-    if (!lines) box.type = 'text';
-    else { box.rows = 2; box.style.resize = 'both'; }
+    const box = lines
+      ? noteRichBox({ body: initial, caps: false,
+        placeholder: 'NOTE — Enter for a new line, Ctrl+B / I / U, CLOSE or click away to place' })
+      : document.createElement('input');
+    if (!lines) {
+      box.type = 'text';
+      if (initial) box.value = initial;
+      box.placeholder = 'NOTE — Enter to place';
+      Object.assign(box.style, { font: "600 14px 'Barlow Condensed', system-ui, sans-serif", padding: '2px 6px' });
+    }
     box.dataset.elevNote = '';
-    if (initial) box.value = initial;
-    box.placeholder = lines ? 'NOTE — Enter for a new line, CLOSE or click away to place' : 'NOTE — Enter to place';
     Object.assign(box.style, { position: 'fixed', left: `${clientX}px`, top: `${clientY - 14}px`,
-      zIndex: 50, font: "600 14px 'Barlow Condensed', system-ui, sans-serif",
-      padding: '2px 6px', minWidth: lines ? '260px' : '180px' });
+      zIndex: 50, minWidth: lines ? '260px' : '180px' });
     let settled = false;
     let dropChip = null;
     const settle = keep => {
       if (settled) return;
       settled = true;
-      const typed = keep ? box.value.split('\n').map(line => line.trim()).join('\n').trim() : '';
+      let typed = '', fmt = [];
+      if (keep && lines) ({ text: typed, fmt } = noteRichValue(box, { trimStart: true }));
+      else if (keep) typed = box.value.split('\n').map(line => line.trim()).join('\n').trim();
       const text = caps ? typed.toUpperCase() : typed;
       dropChip?.();
       box.remove();
-      done(text);
+      done(text, noteFmtFor(fmt, typed, text));
     };
     box.addEventListener('keydown', ev => {
       ev.stopPropagation();
       // A one-line box (an elevation note) places on ENTER; a several-line
       // box takes ENTER as a new line and places on Ctrl/Cmd+ENTER.
-      if (ev.key === 'Enter' && (!lines || ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); settle(true); }
-      if (ev.key === 'Escape') { ev.preventDefault(); settle(false); }
+      if (ev.key === 'Enter' && (!lines || ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); settle(true); return; }
+      if (ev.key === 'Escape') { ev.preventDefault(); settle(false); return; }
+      if (lines) noteRichKey(ev);
     });
     box.addEventListener('blur', () => settle(true));
     document.body.appendChild(box);
-    if (lines) {
-      // The box grows a row with each new line, so every line stays in view.
-      const grow = () => { box.rows = Math.min(14, Math.max(2, box.value.split('\n').length)); };
-      grow();
-      box.addEventListener('input', grow);
-      dropChip = noteCloseChip(box, () => settle(true));
-    }
+    if (lines) dropChip = noteCloseChip(box, () => settle(true));
     // AT ONCE, not on the next tick: the drafter starts typing the moment the
     // box shows, and a key that lands before it has focus goes to the page --
     // where S, C, K and the rest are tool letters.
     box.focus();
+    if (lines) caretToEnd(box);
   };
   const deleteElevMark = () => {
     const list = elevMarks();
@@ -1094,7 +1262,7 @@
     e.preventDefault();
     planNotePress = { at: { x: at.x, z: at.z }, x: e.clientX, y: e.clientY };
   };
-  const addPlanNote = (anchor, text, body, end) => {
+  const addPlanNote = (anchor, text, body, end, fmt = []) => {
     const { levelId } = onActiveLevel();
     drawing.notes = drawing.notes || [];
     const id = drawing.notes.reduce((top, n) => Math.max(top, Number(n.id) || 0), 0) + 1;
@@ -1104,6 +1272,7 @@
       levelId, view: activeViewId() || 'plan', body, end,
       fill: false, fillOpacity: 0.85, outline: false, bullnose: 0, layer: 'A-ANNO-NOTE',
       ...(typeof noteStyleDefaults === 'function' ? noteStyleDefaults() : {}),
+      ...(fmt.length ? { fmt } : {}),
     }));
   };
   const planNoteLift = e => {
@@ -1125,10 +1294,10 @@
     const leader = !!pointed || moved;
     // A leader of no length is a note with none: the format drops the other.
     const end = leader && Math.hypot(text.x - anchor.x, text.z - anchor.z) >= 0.01 ? noteEnd : 'none';
-    askNoteText(e.clientX, e.clientY, body => {
+    askNoteText(e.clientX, e.clientY, (body, fmt) => {
       paint();
       if (!body) return;
-      addPlanNote(end === 'none' ? text : anchor, text, body, end);
+      addPlanNote(end === 'none' ? text : anchor, text, body, end, fmt);
       sayOnStrip('NOTE placed — tap for another, or press S for SELECT.');
       // Stored as typed: CAPS is the note's own switch (its `caps`), and the
       // painter letters it in capitals while that is on.

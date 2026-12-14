@@ -5431,6 +5431,54 @@ if (!window.DraftRender2D) {
     const body = String(note?.body || '');
     return (note?.caps === true ? body.toUpperCase() : body).split('\n');
   };
+  // BOLD, ITALIC AND UNDERLINE ON PART OF A NOTE (jb, 14 Dec 2026: "i'd like
+  // to underline titles in the text boxes annotations can we allow CTL-U to
+  // work, might as well get CTL-B for bold and CTL I for italic too").
+  // `fmt` is a list of [start, end, flags] over the body as stored, flags a
+  // string of b / i / u. A note with none draws exactly as it always did.
+  // noteRuns gives each line as its runs: { text, b, i, u }.
+  const noteHasFmt = note => Array.isArray(note?.fmt) && note.fmt.length > 0;
+  function noteRuns(note) {
+    const body = String(note?.body || '');
+    const shown = note?.caps === true ? body.toUpperCase() : body;
+    // Capitals that change a word's length (rare) lose the marks, not the words.
+    const marks = noteHasFmt(note) && shown.length === body.length ? note.fmt : [];
+    const flags = new Array(shown.length).fill('');
+    marks.forEach(mark => {
+      if (!Array.isArray(mark)) return;
+      const [s, e, f] = mark;
+      const s0 = Math.max(0, Math.floor(Number(s) || 0)), e0 = Math.min(shown.length, Math.floor(Number(e) || 0));
+      const want = String(f || '');
+      for (let i = s0; i < e0; i += 1) {
+        flags[i] = ['b', 'i', 'u'].filter(k => flags[i].includes(k) || want.includes(k)).join('');
+      }
+    });
+    const lines = [];
+    let line = [], run = null;
+    for (let i = 0; i <= shown.length; i += 1) {
+      if (i === shown.length || shown[i] === '\n') {
+        if (run) line.push(run);
+        lines.push(line);
+        line = []; run = null;
+        continue;
+      }
+      if (!run || run.flags !== flags[i]) {
+        if (run) line.push(run);
+        run = { text: '', flags: flags[i], b: flags[i].includes('b'), i: flags[i].includes('i'), u: flags[i].includes('u') };
+      }
+      run.text += shown[i];
+    }
+    return lines;
+  }
+  const noteRunFontCss = (note, px, run) => {
+    const f = noteFontOf(note?.font);
+    const weight = run && run.b ? Math.max(700, f.weight + 200) : f.weight;
+    return `${run && run.i ? 'italic ' : ''}${weight} ${px}px ${f.family}`;
+  };
+  const noteRunsWidth = (ctx, note, px, runs) => runs.reduce((sum, run) => {
+    ctx.font = noteRunFontCss(note, px, run);
+    return sum + ctx.measureText(run.text).width;
+  }, 0);
   // Where the block's top-left sits from the text point, by node.
   const noteNodeOffset = (node, width, height, anchor, text) => {
     const col = { l: 0, c: -width / 2, r: -width };
@@ -5459,9 +5507,11 @@ if (!window.DraftRender2D) {
     const padX = dxf ? 0 : world ? fontPx * 0.4 : NOTE_PAD_X * k;
     const padY = dxf ? 0 : world ? fontPx * 0.25 : 4 * k;
     const lines = noteLines(note);
+    const runs = noteHasFmt(note) ? noteRuns(note) : null;
     ctx.save();
     ctx.font = noteFontCss(note, fontPx);
-    const widths = lines.map(line => ctx.measureText(line).width);
+    const widths = runs ? runs.map(line => noteRunsWidth(ctx, note, fontPx, line))
+      : lines.map(line => ctx.measureText(line).width);
     ctx.restore();
     const width = Math.max(world ? 0 : 24 * k, ...widths) + padX * 2;
     const height = lines.length * lineH + padY * 2;
@@ -5503,7 +5553,8 @@ if (!window.DraftRender2D) {
     }
     return { ...(world ? { world: true } : {}), dxf, left, top, right: Math.max(...xs), bottom: Math.max(...ys),
       width: Math.max(...xs) - left, height: Math.max(...ys) - top,
-      boxW: width, boxH: height, lines, fontPx, lineH, padX, padY, align, x0, y0, angle, quad, leaderFrom };
+      boxW: width, boxH: height, lines, ...(runs ? { runs, widths } : {}),
+      fontPx, lineH, padX, padY, align, x0, y0, angle, quad, leaderFrom };
   }
   // THE LEADER'S INK: a note may carry a LINE's weight and style (line-
   // styles.js); one without draws the hairline it always did.
@@ -5579,7 +5630,31 @@ if (!window.DraftRender2D) {
       ctx.font = noteFontCss(note, box.fontPx);
       ctx.textAlign = box.align;
       const x = box.align === 'left' ? x0 + padX : box.align === 'right' ? x0 + boxW - padX : x0 + boxW / 2;
-      if (box.dxf) {
+      if (box.runs) {
+        // Run by run, each in its own face, set from the line's own start.
+        ctx.textAlign = 'left';
+        ctx.textBaseline = box.dxf ? 'top' : 'middle';
+        ctx.lineWidth = Math.max(0.75 * k, box.fontPx * 0.07);
+        box.runs.forEach((runs, i) => {
+          const w = box.widths[i] || 0;
+          let rx = box.align === 'left' ? x : box.align === 'right' ? x - w : x - w / 2;
+          const ry = box.dxf ? y0 + i * lineH : y0 + padY + lineH * i + lineH / 2;
+          // The underline sits just under the letters' foot.
+          const uy = box.dxf ? ry + box.fontPx * 0.86 : ry + box.fontPx * 0.4;
+          runs.forEach(run => {
+            ctx.font = noteRunFontCss(note, box.fontPx, run);
+            const rw = ctx.measureText(run.text).width;
+            ctx.fillText(run.text, rx, ry);
+            if (run.u && run.text.trim()) {
+              ctx.beginPath();
+              ctx.moveTo(rx, uy);
+              ctx.lineTo(rx + rw, uy);
+              ctx.stroke();
+            }
+            rx += rw;
+          });
+        });
+      } else if (box.dxf) {
         ctx.textBaseline = 'top';
         lines.forEach((line, i) => ctx.fillText(line, x, y0 + i * lineH));
       } else {
@@ -6389,7 +6464,7 @@ if (!window.DraftRender2D) {
     counterSpans2D,
     drawNoteScreen2D,
     noteBoxScreen2D,
-    noteFonts, noteNodes, noteEnds, noteFontOf,
+    noteFonts, noteNodes, noteEnds, noteFontOf, noteRuns,
     drawStairNotes2D,
     drawCutMarks2D,
     drawCutPreview2D,
