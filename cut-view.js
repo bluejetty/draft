@@ -678,6 +678,25 @@ if (!window.DraftCutView) {
   // A truss chord in section: 3 1/2" measured ACROSS the member, so the
   // vertical drop under a sloped top chord grows with the pitch.
   const ROOF_CHORD_IN = 3.5;
+  // The bottom chord's UPPER line over a raised tray (the lid's top and the
+  // sides' outer faces): the ceiling profile [{ u, off }] with each plumb
+  // step -- two points at one u -- moved `width` away from the raised side,
+  // never past the run beside it or the chord's ends lo..hi. Only the raised
+  // part counts (a dropped band hangs under the chord and keeps the plate).
+  const framedSides = (prof, width, lo, hi) => {
+    if (prof.length < 2) return prof;
+    const out = prof.map(p => ({ ...p }));
+    const up = p => Math.max(0, p.off);
+    for (let i = 1; i < out.length; i++) {
+      const a = prof[i - 1], b = prof[i];
+      if (Math.abs(b.u - a.u) > 1e-6 || Math.abs(up(b) - up(a)) < 1e-6) continue;
+      const dir = up(b) > up(a) ? -1 : 1;
+      const prev = i >= 2 ? out[i - 2].u : lo, next = i + 1 < prof.length ? prof[i + 1].u : hi;
+      const u = dir < 0 ? Math.max(a.u - width, prev, lo) : Math.min(a.u + width, next, hi);
+      out[i - 1].u = u; out[i].u = u;
+    }
+    return out;
+  };
 
   // ── HOW FAR AN ATTACHED GARAGE SITS BELOW THE HOUSE SILL ────────────────
   //
@@ -5363,7 +5382,7 @@ if (!window.DraftCutView) {
         else ctx.lineTo(X(p.u), Y(lift(p)));
       });
       ctx.strokeStyle = ink(0.6); ctx.lineWidth = 1;
-      const gableStrips = [], chordTops = [], heelNodes = [];
+      const gableStrips = [], chordTops = [], heelNodes = [], traySides = [];
       ctx.beginPath();
       roofChords.forEach(chord => {
         const prof = chord.profile;
@@ -5500,7 +5519,20 @@ if (!window.DraftCutView) {
         if (bcHi > bcLo) {
           // Over a raised tray or a vault the chord's upper line rises with
           // its underside.
-          const upper = ceilingAlong(bcLo, bcHi);
+          // A RAISED TRAY'S SIDES READ AS FRAMING (jb, 14 Dec 2026: "on the
+          // edges the 2x4 or 2x6 width gap on the sides should match the top
+          // gap ... so it will look like framing (kindof for illustrative
+          // purposes)"). The upper line's plumb step stands out from the
+          // ceiling's own step by the chord width, away from the tray, so the
+          // lid's band turns down each side the same width and runs into the
+          // chord band at the plate -- one band wrapping the tray.
+          const raw = ceilingAlong(bcLo, bcHi);
+          const upper = framedSides(raw, chordFt, bcLo, bcHi);
+          for (let i = 1; i < raw.length; i++) {
+            const lift = Math.max(0, raw[i].off) - Math.max(0, raw[i - 1].off);
+            if (Math.abs(raw[i].u - raw[i - 1].u) > 1e-6 || Math.abs(lift) < 1e-6) continue;
+            traySides.push({ inner: Number(raw[i].u.toFixed(4)), outer: Number(upper[i].u.toFixed(4)), rise: Number(lift.toFixed(4)) });
+          }
           if (upper.length) pathAlong(upper, p => chord.elev + chordFt + Math.max(0, p.off));
           else {
             ctx.moveTo(X(bcLo), Y(chord.elev + chordFt));
@@ -5540,6 +5572,7 @@ if (!window.DraftCutView) {
         u0: Number(g.u0.toFixed(4)), u1: Number(g.u1.toFixed(4)), bottom: Number(g.bottom.toFixed(4)), top: Number(g.top.toFixed(4)) }))));
       if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-chord-tops', JSON.stringify(chordTops));
       if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-heel-nodes', JSON.stringify(heelNodes));
+      if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-tray-sides', JSON.stringify(traySides));
       if (opts && Array.isArray(opts.snapNodes)) heelNodes.forEach(n => opts.snapNodes.push({ u: n.u, e: n.e }));
     }
     if (hologramPass(opts)) return;
@@ -6315,10 +6348,18 @@ if (!window.DraftCutView) {
       const blockers = wallsOn(under ? under.id : null);
       const len = Math.hypot(b.b.x - b.a.x, b.b.z - b.a.z);
       const n = Math.max(1, Math.ceil(len / 0.25));
+      // The beam's own width across the sheet: a beam running straight away
+      // from the cut is seen END ON, its 4 1/2" face on top of the post
+      // holding it (jb, 14 Dec 2026, TIMBER S2: "show the background dropped
+      // beam that this lowered column supports"). Its centre line alone
+      // projects to a point there and was never drawn.
+      const wideU = len > SAME_POINT_FT
+        ? half * Math.abs((-(b.b.z - b.a.z) * axis.x + (b.b.x - b.a.x) * axis.z) / len) : half;
       let run = null;
       const flush = () => {
         if (!run) return;
-        const { u0, u1, behind } = run;
+        const { behind } = run;
+        const u0 = run.u0 - wideU, u1 = run.u1 + wideU;
         run = null;
         if (u1 - u0 < 0.05 || !ours(behind)) return;
         beyond(u0, u1, b.bottom, b.top, () => {

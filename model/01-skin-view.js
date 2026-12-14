@@ -938,6 +938,8 @@
   // corner; a corner dropped on its neighbour is let go.
   const ROOM_TAG_SQUARE_FT = 3;
   const ROOM_HANDLE_PX = 7;
+  // How far off a picked loop's corner square a press still takes it (was 9).
+  const ROOM_CORNER_REACH_PX = 11;
   const ROOM_EDGE_PICK_PX = 5;
   const roomShapeOf = tag => (Array.isArray(tag?.points) && tag.points.length >= 3 ? tag.points : null);
   // A corner is LINKED when a wall stands on the same point object (the
@@ -1000,7 +1002,13 @@
     if (!pts) return null;
     const p = toS(worldPt);
     const near = (q, r) => { const s2 = toS(q); return Math.hypot(s2.x - p.x, s2.y - p.y) <= r; };
-    const corner = pts.findIndex(q => near(q, ROOM_HANDLE_PX + 2));
+    // THE NEAREST GRIP WITHIN REACH (jb, 14 Dec 2026: stair hole nodes hard
+    // to catch). A corner reaches ROOM_CORNER_REACH_PX, well past its 7 px
+    // square, and the nearest corner wins, not the first in the ring -- so
+    // two close corners of a small hole each catch on their own side.
+    const dist = q => { const s2 = toS(q); return Math.hypot(s2.x - p.x, s2.y - p.y); };
+    let corner = -1, best = ROOM_CORNER_REACH_PX;
+    pts.forEach((q, i) => { const d = dist(q); if (d <= best) { best = d; corner = i; } });
     if (corner >= 0) return { kind: 'corner', index: corner };
     // AN ARC'S MIDPOINT HANDLE SITS ON THE ARC (jb, 11 Nov), not its chord.
     const mid = pts.findIndex((q, i) => near(loopEdgeMid(pts, i), ROOM_HANDLE_PX));
@@ -2195,11 +2203,16 @@
         // this on model (dotted) but n the const layout window don't print
         // the dotted gables"): dashed on the live plan, left off every other
         // canvas (LAYOUT viewports, prints, pictures).
+        // ON PLAN OFF (jb, 14 Dec 2026: "show the some gables on the
+        // elevation but not on the floor plan") reads the same way: a
+        // dashed mark here to pick it by, nothing on paper. A wall OFF but
+        // set ON PLAN draws solid. geometry-2d roofWallOnPlan.
         const live = ctx.canvas === canvas;
+        const hidden = band => (band.onPlan === undefined ? band.open : !band.onPlan);
         bands.forEach(band => {
-          if (band.open && !live) return;
+          if (hidden(band) && !live) return;
           trace(band.quad);
-          if (band.open) {
+          if (hidden(band)) {
             ctx.save();
             ctx.setLineDash([5, 4]);
             ctx.stroke();
@@ -2210,6 +2223,7 @@
           ctx.stroke();
         });
         if (ctx.canvas === canvas) canvas.dataset.gableWallsOpen = String(bands.filter(b => b.open).length);
+        if (ctx.canvas === canvas) canvas.dataset.gableWallsOffPlan = String(bands.filter(hidden).length);
         const lit = skin['draw-selected'] || '#2f8cff';
         bands.filter(picked).forEach(band => {
           trace(band.quad);

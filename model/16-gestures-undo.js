@@ -630,8 +630,13 @@
     const gableOver = !endOver && activeTool === RESTING_TOOL && typeof gableWallBandAt === 'function'
       && gableWallRoofs().length ? gableWallBandAt(overAt) : null;
     canvas.classList.toggle('over-gable-wall', Boolean(gableOver || endOver));
+    // A PICKED LOOP'S GRIP SAYS IT IS THE ONE A PRESS TAKES (jb, 14 Dec
+    // 2026), not the line or beam lying under it (loopGripUnder, model/10).
+    const grip = !endOver && !gableOver && loopGripUnder(overAt) ? roomHandleAt(selection[0].item, overAt) : null;
     const says = endOver ? 'GABLE END -- drag out or in to change the overhang'
-      : gableOver ? 'GABLE WALL -- press and drag in or out' : hitSays(hitAt(overAt));
+      : gableOver ? 'GABLE WALL -- press and drag in or out'
+      : grip ? (grip.kind === 'corner' ? 'CORNER -- press and drag to move it' : 'NEW CORNER -- press and drag to add one')
+      : hitSays(hitAt(overAt));
     if (!says) { hideHoverName(); return; }
     hoverName.textContent = says;
     // BESIDE THE CURSOR, not under it, and flipped near the right edge so the
@@ -791,6 +796,86 @@
       drawPress(at);
       return;
     }
+    // ── A PICKED LOOP'S GRIPS WIN THE PRESS (jb, 14 Dec 2026: "i have a real
+    // hard time (sometime works sometime doesnt) to click on the interior
+    // stair hole nodes"). The corner and midpoint grips of the ONE picked
+    // room / shape / floor / hole / ground used to be asked late, after a
+    // beam's FLUSH / DROPPED tag, a beam end, a joist callout, a railing, a
+    // dimension and the rest had each had first go -- and a stair well sits
+    // right under the beam and its dims, so the press flipped a span or
+    // took something else about half the time. A grip only shows on what is
+    // already picked, so the drafter has said which thing he means: it is
+    // asked first now, ahead of all of those (pickedLoopKind / loopHandlePress).
+    const pickedLoopKind = () => (selection.length === 1 && ['roomtag', 'shape', 'floor'].includes(selection[0].type)
+      && filterAllows(selection[0].type) && roomShapeOf(selection[0].item) ? selection[0].type
+      // AND A HOLE CUT BY HAND (model/11 commitHole), the floor's handles.
+      : selection.length === 1 && selection[0].type === 'hole' && roomShapeOf(selection[0].item) ? 'hole'
+      // AND THE GROUND WITH ITS OWN SHAPE (jb, 29 Nov 2026), model/24.
+      : selection.length === 1 && selection[0].type === 'ground' && roomShapeOf(selection[0].item) ? 'ground' : null);
+    const loopHandlePress = () => {
+      const loopKind = pickedLoopKind();
+      const shapedTag = loopKind ? selection[0].item : null;
+      const handle = shapedTag ? roomHandleAt(shapedTag, at) : null;
+      if (!handle) return false;
+      const onNode = loopKind === 'roomtag' && handle.kind === 'corner'
+        ? wallsOnCorner(shapedTag.points[handle.index]) : [];
+      if (onNode.length) {
+        // ALT HELD DE-LINKS AND DRAGS AT ONCE (jb, 7 Dec 2026: "IF I PRESS
+        // And hold the ALT it will delink right?"), no card: the corner
+        // drag below carries the floor's own copy of the point.
+        if (e.altKey) {
+          delinkRoomCorner(shapedTag, handle.index);
+          sayOnStrip('ALT: the corner is free of the wall \u2014 only the floor moves. UNDO links it back.');
+        } else if (roomCornerAskOff()) {
+          // THE CARD TURNED OFF: the plain drag is MOVE WALL AND FLOOR, the
+          // wall's own corner drag on the node the floor's corner hangs on.
+          const pt = shapedTag.points[handle.index];
+          const wall = onNode[0];
+          const node = wall.start === pt || wall.end === pt ? pt : wall[pt.link?.end] || null;
+          if (node) {
+            setSelection([{ type: 'wall', item: wall }]);
+            const before = [{ vtx: node, x: node.x, z: node.z, offX: node.offX, offZ: node.offZ }];
+            moveDrag = { kind: 'corner', body: null, grab: { x: node.x, y: 0, z: node.z }, before,
+              follow: anchorFollowers(before, null).concat(assemblyRiders(node, before[0])),
+              sx: e.clientX, sy: e.clientY, active: false };
+            canvas.setPointerCapture(e.pointerId);
+            showSelectionProps();
+            paint();
+            return true;
+          }
+        } else {
+          askRoomCorner(shapedTag, handle.index);
+          return true;
+        }
+      }
+      const pts = shapedTag.points;
+      const before = { ...shapedTag, points: pts.slice() };
+      let points = pts.slice();
+      let index = handle.index;
+      if (handle.kind === 'mid') {
+        const q = pts[index], r = pts[(index + 1) % pts.length];
+        if (q.bulge) {
+          // AN ARC CUT AT ITS MIDDLE (jb, 11 Nov): two arcs of the same
+          // circle, the corner grown on the arc, the corner before it
+          // keeping its bend over the first half only.
+          const cut = window.DraftGeometry2D.splitSegAtMid({ start: q, end: r, bulge: q.bulge });
+          points[index] = { ...q, bulge: cut.bulge };
+          points.splice(index + 1, 0, { x: cut.mid.x, z: cut.mid.z, bulge: cut.bulge });
+        } else {
+          points.splice(index + 1, 0, { x: (q.x + r.x) / 2, z: (q.z + r.z) / 2 });
+        }
+        index += 1;
+        shapedTag.points = points;
+      }
+      moveDrag = {
+        kind: 'roomcorner', loopKind, tag: shapedTag, before, points, index,
+        grab: at, sx: e.clientX, sy: e.clientY, active: false, moved: false,
+      };
+      canvas.setPointerCapture(e.pointerId);
+      paint();
+      return true;
+    };
+    if (activeTool === RESTING_TOOL && !e.shiftKey && loopHandlePress()) return;
     // A FLUSH / DROPPED TAG TAKES THE PRESS (jb, 19 Nov 2026): it flips its
     // span (flipBeamSpanAt, model/08) ahead of the pick, the box and the pan.
     if (activeTool === RESTING_TOOL && !e.shiftKey
@@ -1084,73 +1169,9 @@
     // wall's ends drag): the same handles, the same drag. Their corners are
     // plain points, never a wall's node or a link -- the format keeps a
     // floor's and a shape's corners as numbers.
-    const loopKind = selection.length === 1 && ['roomtag', 'shape', 'floor'].includes(selection[0].type)
-      && filterAllows(selection[0].type) && roomShapeOf(selection[0].item) ? selection[0].type
-      // AND A HOLE CUT BY HAND (model/11 commitHole), the floor's handles.
-      : selection.length === 1 && selection[0].type === 'hole' && roomShapeOf(selection[0].item) ? 'hole'
-      // AND THE GROUND WITH ITS OWN SHAPE (jb, 29 Nov 2026), model/24.
-      : selection.length === 1 && selection[0].type === 'ground' && roomShapeOf(selection[0].item) ? 'ground' : null;
+    const loopKind = pickedLoopKind();
     const shapedTag = loopKind ? selection[0].item : null;
-    const handle = shapedTag ? roomHandleAt(shapedTag, at) : null;
-    if (handle) {
-      const onNode = loopKind === 'roomtag' && handle.kind === 'corner'
-        ? wallsOnCorner(shapedTag.points[handle.index]) : [];
-      if (onNode.length) {
-        // ALT HELD DE-LINKS AND DRAGS AT ONCE (jb, 7 Dec 2026: "IF I PRESS
-        // And hold the ALT it will delink right?"), no card: the corner
-        // drag below carries the floor's own copy of the point.
-        if (e.altKey) {
-          delinkRoomCorner(shapedTag, handle.index);
-          sayOnStrip('ALT: the corner is free of the wall \u2014 only the floor moves. UNDO links it back.');
-        } else if (roomCornerAskOff()) {
-          // THE CARD TURNED OFF: the plain drag is MOVE WALL AND FLOOR, the
-          // wall's own corner drag on the node the floor's corner hangs on.
-          const pt = shapedTag.points[handle.index];
-          const wall = onNode[0];
-          const node = wall.start === pt || wall.end === pt ? pt : wall[pt.link?.end] || null;
-          if (node) {
-            setSelection([{ type: 'wall', item: wall }]);
-            const before = [{ vtx: node, x: node.x, z: node.z, offX: node.offX, offZ: node.offZ }];
-            moveDrag = { kind: 'corner', body: null, grab: { x: node.x, y: 0, z: node.z }, before,
-              follow: anchorFollowers(before, null).concat(assemblyRiders(node, before[0])),
-              sx: e.clientX, sy: e.clientY, active: false };
-            canvas.setPointerCapture(e.pointerId);
-            showSelectionProps();
-            paint();
-            return;
-          }
-        } else {
-          askRoomCorner(shapedTag, handle.index);
-          return;
-        }
-      }
-      const pts = shapedTag.points;
-      const before = { ...shapedTag, points: pts.slice() };
-      let points = pts.slice();
-      let index = handle.index;
-      if (handle.kind === 'mid') {
-        const q = pts[index], r = pts[(index + 1) % pts.length];
-        if (q.bulge) {
-          // AN ARC CUT AT ITS MIDDLE (jb, 11 Nov): two arcs of the same
-          // circle, the corner grown on the arc, the corner before it
-          // keeping its bend over the first half only.
-          const cut = window.DraftGeometry2D.splitSegAtMid({ start: q, end: r, bulge: q.bulge });
-          points[index] = { ...q, bulge: cut.bulge };
-          points.splice(index + 1, 0, { x: cut.mid.x, z: cut.mid.z, bulge: cut.bulge });
-        } else {
-          points.splice(index + 1, 0, { x: (q.x + r.x) / 2, z: (q.z + r.z) / 2 });
-        }
-        index += 1;
-        shapedTag.points = points;
-      }
-      moveDrag = {
-        kind: 'roomcorner', loopKind, tag: shapedTag, before, points, index,
-        grab: at, sx: e.clientX, sy: e.clientY, active: false, moved: false,
-      };
-      canvas.setPointerCapture(e.pointerId);
-      paint();
-      return;
-    }
+    if (loopHandlePress()) return;
     // ── A SHAPE'S OR FLOOR'S EDGE PUSHED OR PULLED (jb, 10 Nov 2026) ────
     // "grab the left side or right side and either move it in a foot or
     // out a foot, and allow for creation of a new wall that joins them and
@@ -2007,7 +2028,7 @@
       pointerScreen = { x: e.clientX, y: e.clientY, type: e.pointerType };
       stripRefresh();
       const corner = cornerAt(at);
-      canvas.classList.toggle('over-corner', !!corner);
+      canvas.classList.toggle('over-corner', !!corner || loopGripUnder(at));
       canvas.classList.toggle('over-wall', !corner && !!segmentBodyAt(at));
       // REPAINT ONLY WHEN THE ANSWER CHANGES, and identity is what decides:
       // cornerAt hands back the POOLED VERTEX OBJECT, so `!==` is "a different

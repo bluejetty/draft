@@ -5166,6 +5166,24 @@
     }
     return row;
   };
+  // ON PLAN (jb, 14 Dec 2026: "i need a method to show the some gables on
+  // the elevation but not on the floor plan" -- "some i'd like to not show
+  // on both" -- "and some to show on both"). Apart from the wall's own
+  // ON / OFF (built: elevations, sections, 3D), whether its band is drawn on
+  // the ROOF and CEILING plans and printed on the ROOF PLAN sheet. Kept on
+  // the edge's edgeGableWall record as `plan`; geometry-2d roofWallOnPlan.
+  const wallOnPlanRow = (lone, index, again) => {
+    const shown = !!window.DraftGeometry2D.roofWallOnPlan(lone, index);
+    const row = propRow('ON PLAN', [['on', 'ON'], ['off', 'OFF']], shown ? 'on' : 'off', id => {
+      if ((id === 'on') === shown) return;
+      editRoofs([lone], roof => { setRoofGableWall(roof, index, { plan: id === 'on' }); return null; });
+      sayOnStrip(id === 'on' ? 'ON PLAN -- this wall is drawn on the ROOF and CEILING plans and the ROOF PLAN sheet.'
+        : 'OFF PLAN -- left off the ROOF and CEILING plans and the ROOF PLAN sheet (dashed here to pick it); elevations keep it.');
+      again();
+    });
+    row.title = 'Draw this wall on the ROOF and CEILING plans and the ROOF PLAN sheet';
+    return row;
+  };
   const eaveWallRows = (box, lone, index, again) => {
     const G2 = window.DraftGeometry2D;
     const F = window.DraftFormatters;
@@ -5178,6 +5196,7 @@
       again();
     }));
     if (!on) return;
+    box.append(wallOnPlanRow(lone, index, again));
     box.append(propField('SET BACK FROM ROOF EDGE', G2.roofEaveWallBackFt(lone, index), ft => {
       if (!(ft >= 0 && ft <= 20)) return `An ${EAVE_WALL_LABEL} sets back from 0" to 20' in from the roof edge.`;
       editRoofs([lone], roof => { setRoofGableWall(roof, index, { back: ft > 1e-9 ? Math.round(ft * 1e6) / 1e6 : null }); return null; });
@@ -5291,6 +5310,17 @@
         return null;
       });
       sayOnStrip(`${picks.length} WALLS ${id === 'on' ? 'ON' : 'OFF'}.`);
+      again();
+    }));
+    {
+      const name = box.lastChild && box.lastChild.querySelector('.props-title');
+      if (name) name.textContent = 'ON ELEVATION';
+    }
+    // ON PLAN for every picked wall at once (jb, 14 Dec 2026).
+    const allPlan = same(picks.map(p => !!G2.roofWallOnPlan(p.roof, p.index)));
+    box.append(propRow('ON PLAN', [['on', 'ON'], ['off', 'OFF']], allPlan == null ? null : allPlan ? 'on' : 'off', id => {
+      editPicks((roof, p) => { setRoofGableWall(roof, p.index, { plan: id === 'on' }); return null; });
+      sayOnStrip(`${picks.length} WALLS ${id === 'on' ? 'ON' : 'OFF'} PLAN.`);
       again();
     }));
     const backOf = p => (isEave(p) ? G2.roofEaveWallBackFt(p.roof, p.index) : roofOverhangs(p.roof)[p.index]);
@@ -6883,13 +6913,20 @@
           // ON / OFF (jb, 30 Nov 2026: "yes on and off for those"): OFF
           // leaves the side open, the rake board with no wall under it.
           const isOpen = !!window.DraftGeometry2D.roofGableOpen(lone, index);
-          box.append(propRow('GABLE WALL', [['on', 'ON'], ['off', 'OFF']], isOpen ? 'off' : 'on', id => {
+          const built = propRow('GABLE WALL', [['on', 'ON'], ['off', 'OFF']], isOpen ? 'off' : 'on', id => {
             if ((id === 'off') === isOpen) return;
             editRoofs([lone], roof => { setRoofGableOpen(roof, index, id === 'off'); return null; });
-            sayOnStrip(id === 'off' ? 'GABLE WALL OFF -- this side is open, the rake board only.'
-              : 'GABLE WALL ON -- a wall fills under this side again.');
+            sayOnStrip(id === 'off' ? 'GABLE WALL OFF ELEVATION -- this side is open, the rake board only (elevations, sections, 3D).'
+              : 'GABLE WALL ON ELEVATION -- a wall fills under this side again (elevations, sections, 3D).');
             again();
-          }));
+          });
+          // Shown as ON ELEVATION beside ON PLAN (jb, 14 Dec 2026); the row
+          // keeps its old name underneath.
+          const builtName = built.querySelector('.props-title');
+          if (builtName) builtName.textContent = 'ON ELEVATION';
+          built.title = 'Build this gable wall: elevations, sections and 3D';
+          box.append(built);
+          box.append(wallOnPlanRow(lone, index, again));
           box.append(propField('SET BACK FROM ROOF EDGE', roofOverhangs(lone)[index], ft => {
             const refusal = editRoofs([lone], roof => setGableWallAt(roof, index, ft));
             if (!refusal) sayOnStrip(ft > 0 ? `GABLE WALL set back ${window.DraftFormatters.formatArchitecturalInches(ft * 12)} -- the roof edge stays, the rake overhangs it.`
@@ -8472,6 +8509,7 @@
     note.className = 'props-title';
     note.dataset.dimensionNote = '';
     note.textContent = 'AUTO DIMS STRINGS THE ACTIVE LEVEL. BY HAND: CLICK POINTS, '
+      + 'OR AIM AND PRESS R + A LENGTH FOR THE NEXT ONE; '
       + 'ENTER OR DOUBLE-CLICK ENDS THE STRING, THEN CLICK WHERE IT GOES.';
 
     // HORIZ / VERT / DIAG (Movie, 17 Oct: "D command ... VERT or HORIZ ...
@@ -8699,6 +8737,10 @@
         : { kind, id: String(item.id), end, x: v.x, z: v.z } });
     });
     walls().forEach(w => run('wall', w));
+    // ON THE CEILING PLAN, THE TOP FLOOR'S WALLS shown faded under it
+    // (model/07 ceilingGhostWalls): a tray dimensioned off a wall moves
+    // with the wall too.
+    if (!walls().length) ceilingGhostWalls().forEach(w => run('wall', w));
     lines().forEach(l => { if (String(l.id || '')) run('line', l); });
     beams().forEach(b => run('beam', b));
     columns().forEach(c => { if (c.point) out.push({ v: c.point, ref: { kind: 'column', id: String(c.id), end: 'point', x: c.point.x, z: c.point.z } }); });
@@ -8713,6 +8755,15 @@
     shapes().forEach(s => loop('shape', s));
     // A FLOOR OPENING'S CORNERS (jb, 2 Dec 2026), the ones this layout picks.
     pickHolesShown().forEach(h => loop('hole', h));
+    // A TRAY'S OR A VAULT'S CORNERS where this plan draws them, and a
+    // DROP EDGES band's (jb, 14 Dec 2026; model/07 ceilingLoopsShown): the
+    // tray's own shape on the CEILING plan, its band's corners numbered on
+    // from CEILING_BAND_END.
+    ceilingLoopsShown().forEach(c => {
+      if (!c.ceilingOf) return;
+      c.points.forEach((p, i) => out.push({ v: p,
+        ref: { kind: 'shape', id: c.ceilingOf, end: c.ceilingEnd + i, x: p.x, z: p.z } }));
+    });
     // A CABINET'S CORNERS AND ITS COUNTER'S (jb, 8 Dec 2026), so the
     // dimension follows the piece when it is slid along its wall.
     if (activeTool === 'dimension') fixtureDimCorners().forEach(c => {
@@ -8754,6 +8805,13 @@
     // only the piece gone takes the dimension with it.
     if (ref.kind === 'fixture') return fixtureCornerAt(item, ref.end) || { x: ref.x, z: ref.z };
     if (ref.end === 'point') return item.point || null;
+    // A TRAY'S BAND CORNER is worked out from the tray: a band no longer
+    // there (the tray RAISED instead) holds the end where it was.
+    if (ref.kind === 'shape' && Number.isInteger(ref.end) && ref.end >= CEILING_BAND_END) {
+      const mark = (window.DraftGeometry2D?.ceilingMarksFor?.(drawing, CEILING_PLAN_LEVEL_ID) || [])
+        .find(m => String(m.id) === String(item.id));
+      return mark?.band?.[ref.end - CEILING_BAND_END] || { x: ref.x, z: ref.z };
+    }
     if (Number.isInteger(ref.end)) return (item.points || [])[ref.end] || null;
     return item[ref.end] || null;
   };
@@ -9042,6 +9100,56 @@
       : `DIMENSION — ${dimPoints.length} points: the next, or SPACE, ENTER or the right button to end the string`);
     paint();
   };
+  // ── THE NEXT POINT BY A TYPED LENGTH (jb, 14 Dec 2026) ────────────────
+  //
+  // "allow dims to be made in a second way by clicking on first location and
+  // moving in the direction you want ... then press R or L and enter a length
+  // i want the dim to extend and mark". R (or a digit) opens the LENGTH box
+  // while a string is in hand, as it does for a wall run (L is the LINE key
+  // since 11 Nov); ENTER puts the next point that far from the last one, the
+  // way the hand points, and marks it. The string goes on as ever: more
+  // points pressed or typed, then SPACE, ENTER or the right button ends it
+  // and a click places the line.
+  //
+  // THE DIM READS WHAT WAS TYPED. HORIZ and VERT measure across and up, so
+  // the typed point goes square along the axis the hand is nearer; on the
+  // first leg of a string the mode follows the hand (HORIZ lit, aimed up the
+  // sheet: VERT). DIAG goes along the hand, the T-SQUARE or the locked
+  // ANGLE. Lined up on a node (Alt), the length is measured from the node.
+  // A DECLARATION: the strip asks before this block has run.
+  function dimTypable() {
+    return activeTool === 'dimension' && dimPoints.length > 0 && !dimPlacing && !!cursorWorld;
+  }
+  const dimTypedPress = feet => {
+    if (!dimTypable()) return false;
+    dimLinesStale();
+    if (!(feet > 0)) { sayOnStrip('DIMENSION — type a length over zero.'); return true; }
+    const last = dimPoints[dimPoints.length - 1];
+    const fromRef = refTyped(feet);
+    let next = null;
+    if (fromRef) {
+      next = { x: fromRef.x, z: fromRef.z };
+      dropRefLock();
+    } else if (dimMode === 'd') {
+      const aim = lockedPoint(last, cursorWorld) || squareTo(last, cursorWorld);
+      const dx = aim.x - last.x, dz = aim.z - last.z, len = Math.hypot(dx, dz);
+      if (len < 1e-6) { sayOnStrip('DIMENSION — point the way the length goes first, then type it.'); return true; }
+      next = { x: last.x + dx / len * feet, z: last.z + dz / len * feet };
+    } else {
+      const dx = cursorWorld.x - last.x, dz = cursorWorld.z - last.z;
+      const nearer = Math.abs(dx) >= Math.abs(dz) ? 'h' : 'v';
+      if (nearer !== dimMode && dimPoints.length === 1) { dimMode = nearer; syncDimModes(); }
+      const along = dimMode === 'h' ? dx : dz;
+      if (Math.abs(along) < 1e-6) { sayOnStrip('DIMENSION — point the way the length goes first, then type it.'); return true; }
+      const sign = Math.sign(along);
+      next = dimMode === 'h' ? { x: last.x + sign * feet, z: last.z } : { x: last.x, z: last.z + sign * feet };
+    }
+    dimPoints.push({ x: next.x, z: next.z, typed: true });
+    sayOnStrip(`DIMENSION — ${feetLabel(feet)} typed and marked, ${dimPoints.length} points: `
+      + 'the next (click, or R and a length), or SPACE, ENTER or the right button to end the string');
+    paint();
+    return true;
+  };
   // ONCE ENDS (Movie, 23 Oct): SPACE, ENTER or the right button. While the
   // points go down it ends them and the line placement begins; while the
   // lines are placed it finishes the string, with nothing taken back -- the
@@ -9141,6 +9249,17 @@
     dimPoints.forEach(p => {
       const s = toS(p);
       ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, Math.PI * 2); ctx.fill();
+    });
+    // A TYPED POINT IS MARKED: a cross over its dot, where nothing on the
+    // sheet stood to click on.
+    ctx.strokeStyle = skin['accent'] || '#e8a33d';
+    ctx.lineWidth = 2;
+    dimPoints.filter(p => p.typed).forEach(p => {
+      const s = toS(p);
+      ctx.beginPath();
+      ctx.moveTo(s.x - 6, s.y - 6); ctx.lineTo(s.x + 6, s.y + 6);
+      ctx.moveTo(s.x + 6, s.y - 6); ctx.lineTo(s.x - 6, s.y + 6);
+      ctx.stroke();
     });
     ctx.restore();
   };

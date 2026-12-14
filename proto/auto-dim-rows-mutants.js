@@ -104,7 +104,7 @@ const MUTANTS = [
   // delete the 3'-0 but it deleted the whole string").
   { file: 'auto-dims.js',
     name: 'a piece taken off is laid anyway',
-    find: "          if (pieceIsOff(entry.side, string.layer, a, b)) continue;\n",
+    find: "          if (pieceIsOff(entry.side, string.layer, a, b, entry.own, nth)) continue;\n",
     with: "",
     test: 'DELETE on one piece of a row takes just that piece' },
   { file: 'model/12-garage-storeys-stairs.js',

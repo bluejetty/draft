@@ -1739,6 +1739,10 @@ if (!window.DraftDrawingFormat) {
             if (e.on === true) out.on = true;
             const bk = Number(e.back);
             if (e.back != null && Number.isFinite(bk)) out.back = Math.min(20, Math.max(0, bk));
+            // ON PLAN (jb, 14 Dec 2026): true / false drawn on the ROOF and
+            // CEILING plans or not, apart from the wall being built. Absent =
+            // the plan follows the wall.
+            if (typeof e.plan === 'boolean') out.plan = e.plan;
             return Object.keys(out).length ? out : null;
           });
           return list.some(Boolean) ? { edgeGableWall: list } : {};

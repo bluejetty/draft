@@ -94,7 +94,13 @@ if (!window.DraftLayerViews) {
       // kitchen or washroom printed as empty rooms while no list here named
       // the fixtures' layer, as the main floor plan's did until 1 Oct.
       Object.freeze({ id:'plan', label:'BASEMENT (WALLS)', contents: Object.freeze(['A-WALL-EXT', 'A-WALL-INT', 'A-DOOR', 'A-GLAZ', 'SHAPE', 'A-FIXT', 'ROOM-IDS-AREA', 'A-DIMS-OVR', 'A-DIMS-EXT', 'A-DIMS-INT', 'A-DIMS-FENS', 'A-DIMS-WIN', 'A-DIMS-DOOR', 'A-DIMS-HAND', 'A-ANNO-NOTE', 'draft']) }),
-      Object.freeze({ id:'foundation', label:'FOUNDATION', contents: Object.freeze(['S-FDN', 'A-GLAZ', 'S-COL-FOOTING', 'S-FOOTING', 'S-BEAM', 'S-SLAB', 'SHAPE', 'A-DIMS-OVR', 'A-DIMS-EXT', 'A-DIMS-COLS', 'A-DIMS-HAND', 'A-ANNO-NOTE', 'draft']) }),
+      // A-DIMS-FENS AND A-DIMS-INT JOIN THE FOUNDATION (jb, 14 Dec 2026:
+      // "the back dimensions aren't showing on the construction plan").
+      // auto-dims.js lays a FENS row (foundation windows, from the corners)
+      // and an INT row (wall faces) on the foundation like any plan, and
+      // MODEL draws them; this list never named either layer, so the sheet
+      // dropped those rows and a side with nothing else on it went bare.
+      Object.freeze({ id:'foundation', label:'FOUNDATION', contents: Object.freeze(['S-FDN', 'A-GLAZ', 'S-COL-FOOTING', 'S-FOOTING', 'S-BEAM', 'S-SLAB', 'SHAPE', 'A-DIMS-OVR', 'A-DIMS-EXT', 'A-DIMS-INT', 'A-DIMS-FENS', 'A-DIMS-COLS', 'A-DIMS-HAND', 'A-ANNO-NOTE', 'draft']) }),
     ]),
   });
   // SITE and ROOF are whole-level drafting contexts; every other positive

@@ -2364,6 +2364,19 @@ const roofEaveWallOn = (roof, i) => {
   const e = roofGableWallOf(roof, i);
   return !!(e && e.on === true);
 };
+// ON PLAN, SEPARATE FROM ON ELEVATION (jb, 14 Dec 2026: "i need a method
+// to show the some gables on the elevation but not on the floor plan" --
+// "some i'd like to not show on both" -- "and some to show on both"). The
+// wall's own switch (roofGableOpen / roofEaveWallOn) says whether it is
+// BUILT: elevations, sections and 3D. `plan` on its edgeGableWall record
+// says whether its band is drawn on the ROOF / CEILING plans and the ROOF
+// PLAN sheet. No `plan` = the plan follows the wall, as every file before.
+const roofWallOnPlan = (roof, i) => {
+  const e = roofGableWallOf(roof, i);
+  if (e && typeof e.plan === 'boolean') return e.plan;
+  const kind = Array.isArray(roof?.edges) ? roof.edges[i] : null;
+  return kind === 'gable' ? !roofGableOpen(roof, i) : !!roofEaveWallOn(roof, i);
+};
 const roofEaveWallBackFt = (roof, i) => {
   const e = roofGableWallOf(roof, i);
   const v = e ? Number(e.back) : NaN;
@@ -2407,6 +2420,7 @@ const roofGableWallBands = roof => {
     const ix = -(b.z - a.z) / len * sign * t, iz = (b.x - a.x) / len * sign * t;
     a = { x: a.x, z: a.z }; b = { x: b.x, z: b.z };
     return { index, a, b, open: roofGableOpen(roof, index), eave,
+      onPlan: roofWallOnPlan(roof, index),
       quad: [a, b, { x: b.x + ix, z: b.z + iz }, { x: a.x + ix, z: a.z + iz }] };
   }).filter(Boolean);
 };
@@ -5981,9 +5995,14 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     const onTop = id === ceilingFloorLevelId(saved) && (viewId == null || viewId === 'plan');
     if (!onCeiling && !onRoof && !onTop) return [];
     const list = ceilingShapes(saved);
+    // A TRAY'S WORDS ONLY ON THE ROOF AND CEILING PLANS (jb, 14 Dec 2026:
+    // "on tray ceilings only show the words on the roof and ceiling plan, on
+    // the floor plans only show the dotted line (no text)"): on a floor plan
+    // the tag sat on the room tag. Vaults and bulkheads keep theirs.
+    const bare = c => !onCeiling && !onRoof && c.spec.kind === 'tray';
     return list.map(c => ({
       id: c.id, ring: c.ring, band: c.band || null, kind: c.spec.kind,
-      dotted: !onCeiling, lines: ceilingTagLines(c), at: ceilingTagAt(c, list),
+      dotted: !onCeiling, lines: bare(c) ? [] : ceilingTagLines(c), at: ceilingTagAt(c, list),
     }));
   };
   // WHERE A TAG SITS: the middle of the shape -- but a bulkhead's middle
@@ -6223,6 +6242,7 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     roofGableWallOf,
     roofEdgeWallLine,
     roofEaveWallOn,
+    roofWallOnPlan,
     roofEaveWallBackFt,
     roofWallOvers,
     roofGableBottomFt,

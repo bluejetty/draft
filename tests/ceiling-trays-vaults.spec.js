@@ -72,6 +72,8 @@ test('the ceiling steps along a cut: up into a raised tray, down for a dropped b
       prof,
       marks5: G.ceilingMarksFor(drawing, 5, 'plan').map(m => [m.id, m.dotted, m.lines.join(' / ')]),
       marks7: G.ceilingMarksFor(drawing, 7).map(m => m.dotted),
+      lines7: G.ceilingMarksFor(drawing, 7).map(m => m.lines.join(' / ')),
+      lines6: G.ceilingMarksFor(drawing, 6).map(m => m.lines.join(' / ')),
       marks6: G.ceilingMarksFor(drawing, 6).map(m => m.dotted),
       marks3: G.ceilingMarksFor(drawing, 3, 'plan').length,
       marks5floor: G.ceilingMarksFor(drawing, 5, 'floor').length,
@@ -96,11 +98,16 @@ test('the ceiling steps along a cut: up into a raised tray, down for a dropped b
   expect(r.prof.some(([u, off]) => Math.abs(u - 10) < 1e-3 && off === -1)).toBe(true);
   // The dotted outlines: on the 2ND FL plan and the ROOF plan, solid on the
   // CEILING plan, nowhere else.
+  // A tray's words only on the ROOF and CEILING plans (jb, 14 Dec 2026):
+  // the floor plan draws its dotted line bare.
   expect(r.marks5).toEqual([
-    ['tray', true, 'TRAY CEILING / RAISED 1\'-0"'],
+    ['tray', true, ''],
     ['vault', true, 'VAULTED CEILING / 2/12 SCISSOR'],
-    ['drop', true, 'TRAY CEILING / 2\'-0" BAND DROPPED 1\'-0"'],
+    ['drop', true, ''],
   ]);
+  const said = ['TRAY CEILING / RAISED 1\'-0"', 'VAULTED CEILING / 2/12 SCISSOR', 'TRAY CEILING / 2\'-0" BAND DROPPED 1\'-0"'];
+  expect(r.lines7).toEqual(said);
+  expect(r.lines6).toEqual(said);
   expect(r.marks7).toEqual([true, true, true]);
   expect(r.marks6).toEqual([false, false, false]);
   expect(r.marks3).toBe(0);

@@ -58,7 +58,7 @@ const MUTANTS = [
     with: "      lotTouched = true;\n      paintLotPick();\n    });\n    // DRAW IT MYSELF",
     test: "a double-click on the SITE PLAN seat in LEVELS / LAYERS opens nothing (jb, 10 Nov); the key does, and NOT NOW leaves the lot as it was" },
   { file: "model/07-walls-magnet.js", name: "a face corner beats the wall's own node",
-    find: "    return cornerUnderHand(at, nodes, corners)?.v || nearest(nodes)\n      || strongerPoint(at, nodes, corners)?.v || null;\n",
+    find: "    return cornerUnderHand(at, nodes, corners)?.v || nearest(nodes)\n      || strongerPoint(at, nodes, corners)?.v || ceilingCornerAt(at) || null;\n",
     with: "    return nearest(nodeEnds());\n",
     test: "SNAP: a press near a wall end lands exactly on it, and the orange donut marks it first" },
 ];

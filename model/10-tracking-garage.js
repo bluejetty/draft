@@ -675,6 +675,14 @@
     const hd = roomHandleAt(item, cursorWorld);
     return hd && hd.kind === 'corner' ? hd.index : -1;
   };
+  // A GRIP OF THE ONE PICKED LOOP UNDER THE HAND (jb, 14 Dec 2026): the
+  // canvas shows the move cursor there, so the drafter sees it will catch.
+  const loopGripUnder = at => {
+    if (activeTool !== RESTING_TOOL || selection.length !== 1 || !at) return false;
+    const one = selection[0];
+    if (!['roomtag', 'shape', 'floor', 'hole', 'ground'].includes(one.type) || !roomShapeOf(one.item)) return false;
+    return !!roomHandleAt(one.item, at);
+  };
   // Filled in the skin's accent, a size up, with a ring round it.
   const paintLitCorner = (p, h) => {
     if (!p) return;
