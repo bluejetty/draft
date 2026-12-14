@@ -11706,6 +11706,12 @@ if (!window.DraftCutView) {
                 Math.min(Math.abs(p.loU - u0), Math.abs(p.hiU - u1))
                 - Math.min(Math.abs(q.loU - u0), Math.abs(q.hiU - u1)))[0] || {}).face?.wall;
             if (!donor) return;
+            // Lapped half an inch into the wall it runs on from, so the two
+            // fills close with no seam stroke (see sideSeamTop's twin).
+            if (samePlane) {
+              const LAP = 1 / 24;
+              if (samePlane === r.before) { u0 -= LAP; tops[0] = { ...tops[0], u: u0 }; } else { u1 += LAP; tops[tops.length - 1] = { ...tops[tops.length - 1], u: u1 }; }
+            }
             const start = at(u0), end = at(u1);
             // THE DONOR'S BANDS COME WITH IT (jb, 26 Nov 2026): the gable is
             // that wall carried up, so vinyl laid as a band on the wall runs
@@ -12595,10 +12601,19 @@ if (!window.DraftCutView) {
       // that wiped a white pixel up through the shingles of the gable behind.
       // With no face of this plane at a side, the stroke there stops where
       // that end's ink stops (cornerTopAt).
-      const sideSeamTop = (u, side, top) => (faceGeoms.some(g => g !== geom
-        && Math.abs(g.face.depth - face.depth) < 0.05
-        && Math.abs((side < 0 ? g.hiU : g.loU) - u) < 0.05)
-        ? top : Math.min(top, Math.max(floor, cornerTopAt(u, top))));
+      // A gable carried on from this very wall (or the wall it carries on
+      // from) is the same cladding running on, not a seam: no stroke there
+      // either, or it wipes a white hairline up through the shared finish
+      // (jb, 14 Dec 2026, the main front gable over TIMBER's bay, drawn now
+      // rather than hidden behind the back wall).
+      const twin = g => (g.face.wall && (g.face.wall.gableOf === wall.id || (wall.gableOf && wall.gableOf === g.face.wall.id)));
+      const sideSeamTop = (u, side, top) => {
+        const beside = faceGeoms.filter(g => g !== geom
+          && Math.abs(g.face.depth - face.depth) < 0.05
+          && Math.abs((side < 0 ? g.hiU : g.loU) - u) < 0.05);
+        return beside.length && !beside.some(twin)
+          ? top : Math.min(top, Math.max(floor, cornerTopAt(u, top)));
+      };
       const haloL = sideSeamTop(loU, -1, tops[0].top);
       const haloR = sideSeamTop(hiU, 1, tops[tops.length - 1].top);
       ctx.save();
