@@ -1072,12 +1072,21 @@ suite('drawBeamSpanTags2D', 'each span says FLUSH or DROPPED, opposite the name'
   R.drawBeamSpanTags2D(printing, toS, spans, {}, structEnv({ isPrinting: true }));
   expect('a printing pass writes none', count(printing, 'fillText'), 0);
 });
-suite('beamSpanRuns', 'touching spans of one mode on one line share one tag', R => {
+suite('beamSpanRuns', 'touching spans of one mode on one line share one tag, never across a column', R => {
   const ctx = recordingCtx();
-  const hits = R.drawBeamSpanTags2D(ctx, toS, R.beamSpans([SPAN], [{ point: { x: 4, z: 0 } }, { point: { x: 7, z: 0 } }]), {}, structEnv());
+  const pieces = [{ ...SPAN, end: { x: 4, z: 0 } }, { ...SPAN, id: 2, start: { x: 4, z: 0 }, end: { x: 7, z: 0 } }, { ...SPAN, id: 3, start: { x: 7, z: 0 } }];
+  const hits = R.drawBeamSpanTags2D(ctx, toS, R.beamSpans(pieces, []), {}, structEnv());
   expect('one tag for the beam', calls(ctx, 'fillText').map(c => c[0]).join(','), 'FLUSH');
-  expect('its hit carries all three spans', hits.length === 1 && hits[0].span.spans.length, 3);
+  expect('its hit carries all three pieces', hits.length === 1 && hits[0].span.spans.length, 3);
   expect('and runs the whole beam', `${hits[0].span.start.x}-${hits[0].span.end.x}`, '0-10');
+  // jb, 14 Dec 2026: "marked btween columns (2 seperate beams)".
+  const cols = recordingCtx();
+  const posted = R.drawBeamSpanTags2D(cols, toS, R.beamSpans([SPAN], [{ point: { x: 4, z: 0 } }, { point: { x: 7, z: 0 } }]), {}, structEnv());
+  expect('a tag per span between columns', calls(cols, 'fillText').map(c => c[0]).join(','), 'FLUSH,FLUSH,FLUSH');
+  expect('each its own span', posted.map(h => `${h.span.start.x}-${h.span.end.x}`).join(','), '0-4,4-7,7-10');
+  const joint = recordingCtx();
+  R.drawBeamSpanTags2D(joint, toS, R.beamSpans(pieces.slice(0, 2), [{ point: { x: 4, z: 0 } }]), {}, structEnv());
+  expect('a column at a joint ends the run there', count(joint, 'fillText'), 2);
 });
 suite('spanTagAt', 'a click on a tag finds its span, a click beside it nothing', R => {
   const ctx = recordingCtx();
@@ -4955,6 +4964,8 @@ function coverage() {
     ['drawBeam2D draws a beam below at full weight',
       src => src.replace('    if (below) ctx.globalAlpha = 0.45;\n    if (above)',
         '    if (above)')],
+    ['beamSpanRuns runs on past a column again',
+      src => src.replace('        const column = run && (', '        const column = false && (')],
     ['drawBeamSpanTags2D tags every span again',
       src => src.replace('    const list = beamSpanRuns(spans);\n', '    const list = Array.isArray(spans) ? spans : [];\n')],
     ['drawBeam2D says BELOW again under a floor layout',

@@ -103,6 +103,7 @@ test('looking along the beam line: posts seen, a flush beam hidden in the floor,
   expect(dropped.beams.length).toBe(1);
   expect(dropped.beams[0].cut).toBe(false);
   expect(dropped.beams[0].top, 'hung under the joists').toBeCloseTo(main.floorBottom, 3);
+  expect(dropped.beams[0].bottom, `1'-0" deep (jb, 14 Dec 2026)`).toBeCloseTo(main.floorBottom - 1, 3);
   // Seen from the inside face of one wall to the other.
   expect(dropped.beams[0].u0).toBeLessThan(-29);
   expect(dropped.beams[0].u1).toBeGreaterThan(-1);
