@@ -7,14 +7,25 @@
 // WHICH ENDS: a beam filed on the FOUNDATION level (its 'foundation' view,
 // the beams that carry the main floor) whose end lands on -- or within a
 // foot of -- a concrete foundation wall it runs into, more or less square.
-// A bilevel or modified bilevel takes none (LevelAssembly.isSplitType): its
-// beam bears on the short concrete wall under a framed one, not in a pocket.
+// (Until 14 Dec 2026 a bilevel took none; now it takes them like any house
+// and the drafter turns off the ones it doesn't need, below.)
 //
 // WHAT: a notch from the wall's INSIDE face (the face the beam comes from)
 // POCKET_DEPTH_FT into the concrete, POCKET_WIDTH_FT along the wall, centred
 // on the beam's line. On the stock 8" CONC + 2X6 BSMT only the concrete band
 // counts (the FOUNDATION plan shows only it), the way footing-outline.js
 // reads it.
+//
+// ON OR OFF (jb, 14 Dec 2026): "when the beam is FLUSH i don't need the
+// beam pocket .. can i be to click on the end of the beam over a foundation
+// wall and turn on or off a beam pocket. (you can draw it in for dropped
+// beams)", then "maybe always put it in the foundation wall and allow the
+// user to turn it off or on as he needs to" and "don't try to guess which we
+// will just put it in and then allow the user to turn it off if not needed".
+// So every end that meets the concrete gets its pocket, FLUSH or DROPPED,
+// bungalow or bilevel, unless the beam's own pocketStart / pocketEnd (saved
+// with it) is false. `all: true` lists the ends turned off too, with `on`,
+// so a click can find them; the painters get only the ones on.
 //
 // PURE. Walls and beams in, pockets out; the painter is render-2d.js
 // drawBeamPockets2D, and MODEL.html and layout-plan.js both ask this.
@@ -49,9 +60,16 @@ if (!window.DraftBeamPockets) {
   // walls, beams: the drawing's (any level; the function picks).
   // levelId: the foundation level drawn. buildType: the drawing's.
   // thicknessFt(wall), faceOffsets(wall, totalFt): the page's wall arithmetic.
-  const beamPockets = ({ walls, beams, levelId = 1, buildType = null, thicknessFt, faceOffsets } = {}) => {
-    const LA = window.DraftLevelAssembly;
-    if (LA?.isSplitType && LA.isSplitType(buildType)) return [];
+  const END_KEY = { start: 'pocketStart', end: 'pocketEnd' };
+  // Whether one end of a beam takes its pocket: his say, else ON. jb: "don't
+  // try to guess which we will just put it in and then allow the user to
+  // turn it off if not needed" -- flush or dropped, bilevel or not.
+  const pocketOn = (beam, which) => {
+    const own = beam?.[END_KEY[which]];
+    return own === false ? false : true;
+  };
+
+  const beamPockets = ({ walls, beams, levelId = 1, buildType = null, thicknessFt, faceOffsets, all = false } = {}) => {
     if (typeof thicknessFt !== 'function' || typeof faceOffsets !== 'function') return [];
     const concrete = (Array.isArray(walls) ? walls : []).filter(wall => wall?.start && wall?.end
       && Number(wall.levelId) === Number(levelId) && (wall.view || 'plan') === 'foundation'
@@ -89,6 +107,8 @@ if (!window.DraftBeamPockets) {
           if (!best || gap < best.gap) best = { f, t, face, into, gap };
         });
         if (!best) return;
+        const on = pocketOn(beam, which);
+        if (!on && !all) return;
         const { f, t, face, into } = best;
         const back = face + into * POCKET_DEPTH_FT;
         const at = (along, off) => ({
@@ -101,6 +121,7 @@ if (!window.DraftBeamPockets) {
           beamId: beam.id,
           wallId: f.wall.id,
           end: which,
+          on,
           // The middle of the pocket's open face, on the wall's inside face.
           mouth: at(t, face),
           // [face lo, back lo, back hi, face hi]
@@ -111,6 +132,6 @@ if (!window.DraftBeamPockets) {
     return out;
   };
 
-  window.DraftBeamPockets = Object.freeze({ beamPockets, POCKET_DEPTH_FT, POCKET_WIDTH_FT, isConcreteWall });
+  window.DraftBeamPockets = Object.freeze({ beamPockets, pocketOn, END_KEY, POCKET_DEPTH_FT, POCKET_WIDTH_FT, isConcreteWall });
 })();
 }

@@ -2052,6 +2052,11 @@ if (!window.DraftDrawingFormat) {
         // only when it says something.
         ...(typeof beam?.mark === 'string' && beam.mark.trim()
           ? { mark: beam.mark.trim().slice(0, 80) } : {}),
+        // A BEAM POCKET TURNED OFF at an end (jb, 14 Dec 2026; beam-pockets.js):
+        // every end in the concrete gets one unless he clicked it off. ON is
+        // the default, so only OFF is kept.
+        ...(beam?.pocketStart === false ? { pocketStart: false } : {}),
+        ...(beam?.pocketEnd === false ? { pocketEnd: false } : {}),
         layer: 'S-BEAM',
       };
     }, (a, b) => sameFiling(a, b) && ((samePoint(a.start, b.start) && samePoint(a.end, b.end))
