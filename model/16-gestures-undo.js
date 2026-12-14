@@ -328,46 +328,51 @@
   canvas.addEventListener('pointercancel', endRoomDrag);
   // ── EDITING A NOTE'S WORDS ─────────────────────────────────────────────
   // A double-click on a note opens its words in a box laid over the note
-  // itself (Movie, 10 Oct). Enter keeps, Shift+Enter starts a new line,
-  // Escape puts it back; clicking away keeps. One edit, one undo. A note
+  // itself (Movie, 10 Oct). ENTER starts a new line (jb, 14 Dec 2026); the
+  // CLOSE chip under the box, a click away or Ctrl+Enter keeps, Escape puts
+  // it back (noteCloseChip). One edit, one undo. A note
   // emptied out keeps its old words: the format has no note without any.
   const editNoteText = note => {
     const rect = canvas.getBoundingClientRect();
     const b = noteBox(note);
-    const box = document.createElement('textarea');
+    // The rich box (noteRichBox): Ctrl+B / I / U mark the picked words.
+    const box = noteRichBox({ body: note.body, fmt: note.fmt, caps: note.caps !== false });
     box.dataset.noteEdit = '';
-    box.value = note.body;
-    box.rows = Math.max(1, String(note.body).split('\n').length);
     Object.assign(box.style, { position: 'fixed', left: `${rect.left + b.left}px`,
-      top: `${rect.top + b.top}px`, minWidth: `${Math.max(180, b.width)}px`, zIndex: 50,
-      font: "600 14px 'Barlow Condensed', system-ui, sans-serif", padding: '2px 6px',
-      textTransform: note.caps === false ? 'none' : 'uppercase', resize: 'none' });
+      top: `${rect.top + b.top}px`, minWidth: `${Math.max(180, b.width)}px`, zIndex: 50 });
     let settled = false;
+    let dropChip = null;
     const settle = keep => {
       if (settled) return;
       settled = true;
+      dropChip?.();
       // A note with a CAPS switch (the NOTE panel) stores the words as
       // typed and the painter capitalises; one from before the switch is
       // capitalised here, as it always was.
-      const typed = box.value.split('\n').map(line => line.trimEnd()).join('\n').trim();
+      const { text: typed, fmt: marks } = noteRichValue(box);
       const body = typeof note.caps === 'boolean' ? typed : typed.toUpperCase();
+      const fmt = noteFmtFor(marks, typed, body);
       box.remove();
-      if (!keep || !body || body === note.body) return;
+      const sameFmt = JSON.stringify(fmt) === JSON.stringify(Array.isArray(note.fmt) ? note.fmt : []);
+      if (!keep || !body || (body === note.body && sameFmt)) return;
       undoStack.push(brushUndoStep([note]));
       note.body = body;
+      if (fmt.length) note.fmt = fmt;
+      else delete note.fmt;
       markDirty();
       paint();
     };
     box.addEventListener('keydown', ev => {
       ev.stopPropagation();
-      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); settle(true); }
-      if (ev.key === 'Escape') { ev.preventDefault(); settle(false); }
+      if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); settle(true); return; }
+      if (ev.key === 'Escape') { ev.preventDefault(); settle(false); return; }
+      noteRichKey(ev);
     });
-    box.addEventListener('input', () => { box.rows = Math.max(1, box.value.split('\n').length); });
     box.addEventListener('blur', () => settle(true));
     document.body.appendChild(box);
+    dropChip = noteCloseChip(box, () => settle(true));
     box.focus();
-    box.select();
+    selectAllIn(box);
   };
   // A STAIR'S WIDTH, CHANGED ON THE PLAN (Movie, 25 Oct: "allow the user to
   // change that number on the plan to change the width too"): a double-click
