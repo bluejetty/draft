@@ -8586,6 +8586,10 @@
         : { kind, id: String(item.id), end, x: v.x, z: v.z } });
     });
     walls().forEach(w => run('wall', w));
+    // ON THE CEILING PLAN, THE TOP FLOOR'S WALLS shown faded under it
+    // (model/07 ceilingGhostWalls): a tray dimensioned off a wall moves
+    // with the wall too.
+    if (!walls().length) ceilingGhostWalls().forEach(w => run('wall', w));
     lines().forEach(l => { if (String(l.id || '')) run('line', l); });
     beams().forEach(b => run('beam', b));
     columns().forEach(c => { if (c.point) out.push({ v: c.point, ref: { kind: 'column', id: String(c.id), end: 'point', x: c.point.x, z: c.point.z } }); });
@@ -8600,6 +8604,15 @@
     shapes().forEach(s => loop('shape', s));
     // A FLOOR OPENING'S CORNERS (jb, 2 Dec 2026), the ones this layout picks.
     pickHolesShown().forEach(h => loop('hole', h));
+    // A TRAY'S OR A VAULT'S CORNERS where this plan draws them, and a
+    // DROP EDGES band's (jb, 14 Dec 2026; model/07 ceilingLoopsShown): the
+    // tray's own shape on the CEILING plan, its band's corners numbered on
+    // from CEILING_BAND_END.
+    ceilingLoopsShown().forEach(c => {
+      if (!c.ceilingOf) return;
+      c.points.forEach((p, i) => out.push({ v: p,
+        ref: { kind: 'shape', id: c.ceilingOf, end: c.ceilingEnd + i, x: p.x, z: p.z } }));
+    });
     // A CABINET'S CORNERS AND ITS COUNTER'S (jb, 8 Dec 2026), so the
     // dimension follows the piece when it is slid along its wall.
     if (activeTool === 'dimension') fixtureDimCorners().forEach(c => {
@@ -8641,6 +8654,13 @@
     // only the piece gone takes the dimension with it.
     if (ref.kind === 'fixture') return fixtureCornerAt(item, ref.end) || { x: ref.x, z: ref.z };
     if (ref.end === 'point') return item.point || null;
+    // A TRAY'S BAND CORNER is worked out from the tray: a band no longer
+    // there (the tray RAISED instead) holds the end where it was.
+    if (ref.kind === 'shape' && Number.isInteger(ref.end) && ref.end >= CEILING_BAND_END) {
+      const mark = (window.DraftGeometry2D?.ceilingMarksFor?.(drawing, CEILING_PLAN_LEVEL_ID) || [])
+        .find(m => String(m.id) === String(item.id));
+      return mark?.band?.[ref.end - CEILING_BAND_END] || { x: ref.x, z: ref.z };
+    }
     if (Number.isInteger(ref.end)) return (item.points || [])[ref.end] || null;
     return item[ref.end] || null;
   };
