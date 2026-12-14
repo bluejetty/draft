@@ -200,7 +200,9 @@ if (!window.DraftAutoDims) {
     const pieceIsOff = (side, layer, a, b, own, nth) => {
       const lo = Math.min(a, b), hi = Math.max(a, b);
       const given = v => v != null && Number.isFinite(Number(v));
-      return offPieces.some(p => p && p.side === side && p.layer === layer
+      // A record with a `kind` is a piece of a stair opening or column string
+      // (computeColumnDimStrings), never one of this stack's.
+      return offPieces.some(p => p && !p.kind && p.side === side && p.layer === layer
         && Math.abs(Number(p.a) - lo) < 0.01 && Math.abs(Number(p.b) - hi) < 0.01
         && (!given(p.own) || Math.abs(Number(p.own) - own) < 0.01)
         && (!given(p.nth) || Number(p.nth) === nth));
@@ -1002,6 +1004,11 @@ if (!window.DraftAutoDims) {
           start: runAxis === 'x' ? { x: a, z: fixedValue } : { x: fixedValue, z: a },
           end: runAxis === 'x' ? { x: b, z: fixedValue } : { x: fixedValue, z: b },
           layer,
+          // WHICH STRING THIS IS, so a piece of it taken off (jb, 14 Dec 2026:
+          // "i can't delete this dimension") is kept off by the page's
+          // placeAutoDims: 'opening' for a stair opening's string, 'cols'
+          // for a beam's posts.
+          kind: layer === DIM_LAYERS.COLUMNS ? 'cols' : 'opening',
           srcStartId: null,
           srcEndId: null,
         });

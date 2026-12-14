@@ -1438,6 +1438,10 @@
     undoStack.push({ kind: 'remove-item', list, index, item });
     markDirty();
     showElevMarkProps();
+    // SAID, so the strip no longer reads "DELETE REMOVES IT" over a mark
+    // that is already gone (jb, 14 Dec 2026: dims "can be deleted properly").
+    const what = { dim: 'Dimension', line: 'Line', note: 'Note', shape: 'Shape' }[item?.kind] || 'It';
+    sayOnStrip(`${what} deleted \u2014 UNDO puts it back.`);
     paint();
   };
   toolListeners.push(next => {
