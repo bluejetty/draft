@@ -140,7 +140,7 @@ test('a double-click edits the words; Enter is a new line, CLOSE keeps, UNDO put
   await page.mouse.dblclick(px, py);
   const box = page.locator('[data-note-edit]');
   await expect(box).toBeFocused();
-  await expect(box).toHaveValue('CHECK HEADER');
+  await expect(box).toHaveText('CHECK HEADER');
   await page.keyboard.type('verify beam size');
   await page.keyboard.press('Enter');
   await expect(box, 'ENTER is a new line, not the end').toBeFocused();

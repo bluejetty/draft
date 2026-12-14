@@ -2251,6 +2251,21 @@ if (!window.DraftDrawingFormat) {
   // BULLNOSE radius — so later styles extend without a format bump. Notes in
   // the STAIR workspace ('stair' view) store pane-local coordinates: x is
   // feet of run and z is feet of drop (section) or feet across (plan).
+  // BOLD / ITALIC / UNDERLINE ON PART OF A NOTE (jb, 14 Dec 2026): `fmt` is
+  // [start, end, flags] over the body, flags made of b, i, u. Kept only
+  // when it fits the body; written only when there is any, so a plain note
+  // saves exactly as it did.
+  const noteFmtField = (raw, length) => {
+    if (!Array.isArray(raw)) return {};
+    const fmt = raw.map(mark => {
+      if (!Array.isArray(mark)) return null;
+      const s = Number(mark[0]), e = Number(mark[1]);
+      const flags = ['b', 'i', 'u'].filter(k => String(mark[2] || '').includes(k)).join('');
+      if (!Number.isInteger(s) || !Number.isInteger(e) || s < 0 || e > length || e <= s || !flags) return null;
+      return [s, e, flags];
+    }).filter(Boolean).sort((a, b) => a[0] - b[0]).slice(0, 2000);
+    return fmt.length ? { fmt } : {};
+  };
   const notes = (rawNotes, levelIds) => {
     const seen = new Set();
     return (Array.isArray(rawNotes) ? rawNotes : []).map(note => {
@@ -2280,6 +2295,7 @@ if (!window.DraftDrawingFormat) {
         ...(Number.isFinite(rot) && rot !== 0 ? { rot } : {}),
         ...(typeof note?.caps === 'boolean' ? { caps: note.caps } : {}),
         ...lineStyleFields({ weight: note?.weight, style: note?.style }),
+        ...noteFmtField(note?.fmt, body.length),
       };
       return {
         id,
