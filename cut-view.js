@@ -7797,7 +7797,11 @@ if (!window.DraftCutView) {
       // doorway, takes the door's width out of the rail.
       const landingRail = (lo, hi, poly, eL) => {
         const spans = landingRailSpans(lo, hi, poly, eL);
-        spans.forEach(([a, b]) => railSays.push({ level: Number(stair.levelId), lo: Number(a.toFixed(3)), hi: Number(b.toFixed(3)), e: Number(eL.toFixed(4)) }));
+        // Said once: a landing seen beyond is painted once per pass of beyond().
+        spans.forEach(([a, b]) => {
+          const say = { level: Number(stair.levelId), lo: Number(a.toFixed(3)), hi: Number(b.toFixed(3)), e: Number(eL.toFixed(4)) };
+          if (!railSays.some(o => o.level === say.level && o.lo === say.lo && o.hi === say.hi && o.e === say.e)) railSays.push(say);
+        });
         return spans;
       };
       const landingRailSpans = (lo, hi, poly, eL) => {
