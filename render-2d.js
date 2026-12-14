@@ -147,7 +147,14 @@ if (!window.DraftRender2D) {
         const hostAcross = stemSide >= 0 ? hostMetric.shownLast : hostMetric.shownFirst;
         const hostOrigin = pointOnWall(host.seg, host.at, hostAcross);
         const ix = hostOrigin && lineIntersection(currentOrigin, dxOut, dzOut, hostOrigin, hdx, hdz);
-        return ix ? { point: ix, resolved: true } : { point: fallback, resolved: false };
+        // A STEM A HAIR OFF ITS HOST (jb, 14 Dec 2026: two dark lines right
+        // across every plan that nothing picks): a wall ending on another at
+        // a fraction of a degree met the host's face hundreds of feet away,
+        // and its faces were drawn all the way there. Held to the miter's
+        // own limit: past it the stem keeps its square end.
+        const teeLimit = Math.max(totalFt, hostMetric.total) * 8;
+        return ix && Math.hypot(ix.x - pt.x, ix.z - pt.z) <= teeLimit
+          ? { point: ix, resolved: true } : { point: fallback, resolved: false };
       }
       if (join.type === 'continuation' || join.type === 'multi') {
         // Continuous hosts and cross intersections do not have an exposed
@@ -881,6 +888,17 @@ if (!window.DraftRender2D) {
       return { x: p.x + d.x * t, z: p.z + d.z * t };
     };
     const parallel = (p, q) => Math.abs(p.d.x * q.d.z - p.d.z * q.d.x) <= 1e-3;
+    // A JOIN STAYS AT THE JOINT (jb, 14 Dec 2026: "these 2 dark lines
+    // appeared on the site plan and i can't delete it"). Two walls a hair off
+    // parallel -- one drawn over or into another at a fraction of a degree --
+    // are not "parallel" above, so their faces were run on to where they
+    // cross, which can be hundreds of feet away: two long dark lines right
+    // across the plan, belonging to no wall that can be picked. A face only
+    // runs on as far as a real corner could carry it, a few wall thicknesses
+    // from the joint; past that it ends square at its own end.
+    const reach = line => Math.max(2, 4 * line.faces.reduce((m, f) => Math.max(m, Math.hypot(f.v.x, f.v.z)), 0));
+    const nearJoint = (hit, at, a, b) => hit
+      && Math.hypot(hit.x - at.x, hit.z - at.z) <= Math.max(reach(a), reach(b));
     const onSeg = (p, l) => {
       const ax = l.wall.start.x, az = l.wall.start.z;
       const len = Math.hypot(l.wall.end.x - ax, l.wall.end.z - az);
@@ -893,9 +911,10 @@ if (!window.DraftRender2D) {
     const butt = (line, endKey, host, away) => {
       const face = host.faces.slice().sort((f, g) =>
         (g.v.x * away.x + g.v.z * away.z) - (f.v.x * away.x + f.v.z * away.z))[0];
+      const at = line.wall[endKey];
       line.faces.forEach(f => {
         const hit = meet(f.a, line.d, face.a, host.d);
-        if (hit) f[endKey === 'start' ? 'a' : 'b'] = hit;
+        if (nearJoint(hit, at, line, host)) f[endKey === 'start' ? 'a' : 'b'] = hit;
       });
     };
     lines.forEach(line => {
@@ -930,7 +949,7 @@ if (!window.DraftRender2D) {
         mineSorted.forEach((face, i) => {
           const twin = theirSorted[i];
           const hit = meet(face.a, line.d, twin.a, other.d);
-          if (hit) face[endKey === 'start' ? 'a' : 'b'] = hit;
+          if (nearJoint(hit, at, line, other)) face[endKey === 'start' ? 'a' : 'b'] = hit;
         });
       });
     });
