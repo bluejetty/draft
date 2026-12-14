@@ -2702,6 +2702,8 @@
             // THE STAIRS ON A SECTION: their boxes come back for SELECT, and
             // the stair in hand (OBJ / PROP's) draws tinted.
             stairPlates: (elevStairPlates = []),
+            headroomPlates: (elevHeadroomPlates = []),
+            heldHeadroom: elevHeadroomHeld,
             selectedStair: selection.length === 1 && selection[0].type === 'stair' ? selection[0].item.id : null,
             selectColor: skin['draw-selected'],
             markScreen: true,

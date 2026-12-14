@@ -5270,6 +5270,9 @@ if (!window.DraftCutView) {
     // AND EVERY OTHER POST AND THE BEAMS THEY CARRY (jb, 26 Nov 2026: "we
     // should show the columns on the sections").
     drawSectionFraming(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, INK, ink, cutSolids, { pass: 'front', said: framingSaid });
+    // THE HEADROOM OVER EACH FLIGHT THE CUT SLICES (jb, 14 Dec 2026).
+    paintStairHeadroom(env, ctx, sectionStairHeadroom(env, stack, cut, axis, cutSolids, stairPlates.headroom, framingSaid.pieces),
+      X, Y, C, opts);
 
     // Roof profile over everything: the sampled top chord plus fascia drops.
     const lit = roofSamples.filter(s => s.elev != null);
@@ -7664,6 +7667,150 @@ if (!window.DraftCutView) {
     ctx.restore();
   }
 
+  // ── THE HEADROOM OVER A STAIR (jb, 14 Dec 2026) ──────────────────────
+  //
+  // "if you notice a headroom under 6'10 place a YELLOW line (the headroom
+  // should measure from the stair nosing dia line, to the corner of the
+  // ceiling or beam that is closest" ... "and if its less than 6'4.75 put in
+  // a red line (show the dims on those lines too)" ... "don't refuse any
+  // stairs for headroom problems just point it out with showing the GREEN
+  // (for over 6'10) yellow for 6'4.75 - 6'10 and red for under" ... "allow
+  // the user to delete that dimension (on the construction plan don't show
+  // the color just draw it black and white" ... "6'-10" HEADROOM".
+  //
+  // A WARNING, NEVER A LOCK: nothing here changes the stair. Every flight
+  // the cut slices along its run is measured PLUMB from its nosing line up
+  // to the lowest thing over it -- the cut floor or ceiling band at the
+  // opening, a beam crossing over the flight on plan, a landing or another
+  // flight cut above it -- at that thing's corner over the highest nosing,
+  // which is where the clearance is least. One plumb dimension per flight,
+  // its figure + HEADROOM. On MODEL's screen it is coloured: GREEN at the
+  // STANDARDS headroom (6'-10") or more, YELLOW down to the code's 1950 mm
+  // (NBC 9.8.2.2, a hair over 6'-4 3/4"), RED under that. On LAYOUT and
+  // prints it is drawn in the drawing's own ink. A drafter can DELETE one;
+  // the cut keeps its key in `headroomOff`.
+  const HEADROOM_CODE_MIN_FT = 1950 / 304.8;
+  const HEADROOM_SEEN_FT = 2;      // closer than this is beside the flight, not over it
+  const HEADROOM_INKS = { green: '#1d9a3e', yellow: '#e0b000', red: '#d8262b' };
+  // Which band a clearance (feet) falls in, against the office's target.
+  const headroomBand = (hFt, targetFt) => (hFt >= targetFt - 1 / 192 ? 'green'
+    : hFt >= HEADROOM_CODE_MIN_FT - 1e-6 ? 'yellow' : 'red');
+  function sectionStairHeadroom(env, stack, cut, axis, cutSolids, info, pieces) {
+    const runs = info && Array.isArray(info.runs) ? info.runs : [];
+    if (!runs.length) return [];
+    const SG = window.DraftStairGeometry;
+    const targetFt = (SG && Number(SG.STAIR_HEADROOM_IN) > 0 ? Number(SG.STAIR_HEADROOM_IN) : 82) / 12;
+    const projU = pt => pt.x * axis.x + pt.z * axis.z;
+    let beams = null;
+    try { beams = (pieces || framingPieces(env, stack)).beams || []; } catch (e) { beams = []; }
+    const off = new Set(Array.isArray(cut && cut.headroomOff) ? cut.headroomOff.map(String) : []);
+    const out = [];
+    runs.forEach(r => {
+      if (off.has(r.key)) return;
+      const lo = Math.min(r.uA, r.uB), hi = Math.max(r.uA, r.uB);
+      if (!(hi - lo > SAME_POINT_FT)) return;
+      const nose = U => r.eA + (U - r.uA) * (r.eB - r.eA) / (r.uB - r.uA);
+      let best = null;
+      // An obstacle over [a, b] (section u) whose underside is bottom(U).
+      const consider = (a, b, bottom, what) => {
+        const p = Math.max(lo, a), q = Math.min(hi, b);
+        if (!(q - p > 1 / 24)) return;
+        [p, q].forEach(U => {
+          const n = nose(U), t = bottom(U), h = t - n;
+          if (!(h > HEADROOM_SEEN_FT) || h > 30) return;
+          if (!best || h < best.h - 1e-6) best = { u: U, nose: n, top: t, h, what };
+        });
+      };
+      cutSolids.forEach(box => {
+        if (!box || ![box.lo, box.hi, box.bottom, box.top].every(Number.isFinite)) return;
+        consider(box.lo, box.hi, () => box.bottom, 'cut');
+      });
+      // A beam over the flight on plan: its centre line clipped to the
+      // flight's footprint, widened by half the beam.
+      beams.forEach(b => {
+        const half = (b.widthIn || 3.5) / 24;
+        const toRun = p => ({ s: (p.x - r.start.x) * r.dir.x + (p.z - r.start.z) * r.dir.z,
+          v: -(p.x - r.start.x) * r.dir.z + (p.z - r.start.z) * r.dir.x });
+        const A = toRun(b.a), B = toRun(b.b);
+        let t0 = 0, t1 = 1;
+        const clip = (p, q) => {   // keep p + t q >= 0
+          if (Math.abs(q) < 1e-12) return p >= 0;
+          const t = -p / q;
+          if (q > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+          return t0 <= t1;
+        };
+        const ds = B.s - A.s, dv = B.v - A.v, reach = r.half + half;
+        if (!(clip(A.s + half, ds) && clip(Math.max(r.lenFt, hi - lo) + half - A.s, -ds)
+          && clip(A.v + reach, dv) && clip(reach - A.v, -dv))) return;
+        const s0 = A.s + ds * t0, s1 = A.s + ds * t1;
+        const us = [s0 - half, s0 + half, s1 - half, s1 + half].map(sv => r.uS + sv * r.c);
+        consider(Math.min(...us), Math.max(...us), () => b.bottom, 'beam');
+      });
+      // A landing or another flight cut over this one.
+      (info.landings || []).forEach(l => {
+        if (!l || !l.cut) return;
+        consider(l.lo, l.hi, () => l.e - 8 / 12, 'landing');
+      });
+      runs.forEach(o => {
+        if (o === r) return;
+        consider(Math.min(o.uA, o.uB), Math.max(o.uA, o.uB), U => o.under(U), 'stair');
+      });
+      if (!best) return;
+      const band = headroomBand(best.h, targetFt);
+      out.push({ key: r.key, stair: r.stair, level: r.level, u: best.u, nose: best.nose, top: best.top,
+        h: best.h, band, what: best.what });
+    });
+    return out;
+  }
+
+  // The headroom dimensions above, drawn: a plumb line from the nosing line
+  // to the corner, ticks at both ends, the figure + HEADROOM up its side.
+  function paintStairHeadroom(env, ctx, marks, X, Y, C, opts) {
+    const said = marks.map(m => ({ key: m.key, stair: m.stair, u: Number(m.u.toFixed(3)),
+      nose: Number(m.nose.toFixed(4)), top: Number(m.top.toFixed(4)), h: Number(m.h.toFixed(4)),
+      band: m.band, what: m.what }));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-headroom', JSON.stringify(said));
+    if (!marks.length) return;
+    const screen = Boolean(opts && opts.markScreen);
+    const held = opts && opts.heldHeadroom != null ? String(opts.heldHeadroom) : null;
+    const plates = opts && Array.isArray(opts.headroomPlates) ? opts.headroomPlates : null;
+    const metric = env && env.units === 'metric';
+    const label = ft => (metric ? `${Math.round(ft * 304.8)} mm`
+      : typeof env.ftIn === 'function' ? env.ftIn(ft)
+        : `${Math.floor(ft)}'-${Math.round((ft - Math.floor(ft)) * 12)}"`);
+    const px = textPx(11);
+    ctx.save();
+    marks.forEach(m => {
+      const x = X(m.u), yA = Y(m.nose), yB = Y(m.top);
+      const isHeld = held === m.key;
+      const ink = isHeld ? (opts.selectColor || '#2f7bff') : screen ? HEADROOM_INKS[m.band] : C.line;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = screen ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(x, yA); ctx.lineTo(x, yB);
+      const tk = 4 * TEXT_SCALE;
+      [yA, yB].forEach(y => { ctx.moveTo(x - tk, y + tk); ctx.lineTo(x + tk, y - tk); });
+      ctx.stroke();
+      const text = `${label(m.h)} HEADROOM`;
+      ctx.font = `600 ${px}px 'Barlow Condensed', system-ui, sans-serif`;
+      const w = ctx.measureText(text).width;
+      const cy = (yA + yB) / 2, tx = x - 3 * TEXT_SCALE;
+      ctx.save();
+      ctx.translate(tx, cy);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = C.ground;
+      ctx.fillRect(-w / 2 - 2, -px - 1, w + 4, px + 2);
+      ctx.fillStyle = ink === HEADROOM_INKS.yellow ? '#a88400' : ink;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(text, 0, 0);
+      ctx.restore();
+      if (plates) plates.push({ key: m.key, x: tx - px - 2, y: Math.min(yB, cy - w / 2) - 2,
+        w: px + 2 + 3 * TEXT_SCALE + tk + 4, h: Math.max(Math.abs(yA - yB), w) + 4 });
+    });
+    ctx.restore();
+  }
+
   function drawSectionStairs(env, ctx, cut, axis, stack, X, Y, pxPerFt, C, ptAtU, cutSolids = []) {
     const SS = window.DraftStairSection, SG = window.DraftStairGeometry;
     if (!SS || !SG || typeof env.stairs !== 'function') return [];
@@ -7693,6 +7840,10 @@ if (!window.DraftCutView) {
     const sheathAll = [];
     const footSays = [];
     const flightRailSays = [];
+    // The flights the cut slices along their run, and the landings it cuts:
+    // what the headroom check measures from and to (jb, 14 Dec 2026).
+    const headroomRuns = [];
+    plates.headroom = { runs: headroomRuns, landings: landSays };
     stairs.forEach(stair => {
       const top = stack.floors.find(level => level.id === Number(stair.levelId));
       if (!top) return;
@@ -8184,6 +8335,22 @@ if (!window.DraftCutView) {
           }
           };
           if (seen) beyond(profile); else profile();
+          // THE HEADROOM OVER THIS FLIGHT (jb, 14 Dec 2026): a flight the cut
+          // slices along its run is measured, after everything is drawn, from
+          // its nosing line up to the lowest thing over it (sectionStairHeadroom).
+          if (!seen) {
+            const rise = SS.flightRiseFt(flight, layout);
+            const uEnd = flight.u0 + flight.risers * runStep;
+            headroomRuns.push({
+              key: `${stair.id}:${flights.indexOf(flight)}`,
+              stair: String(stair.id), level: Number(stair.levelId),
+              uA: station(flight.u0), eA: top.floorTop + flight.e0,
+              uB: station(uEnd), eB: top.floorTop + flight.e0 - flight.risers * rise,
+              under: U => top.floorTop + SS.notchRootE(flight, layout, flight.u0 + (U - uS) / c)
+                - SS.STAIR_STRINGER_DROP_IN / 12,
+              start: run.start, dir: d, half, lenFt, uS, c,
+            });
+          }
           plateAt(X(station(flight.u0)), X(station(flight.u0 + flight.risers * runStep)),
             yOf(flight.e0 + (railSides.length ? RAIL_FT : 0)), yOf(flight.e0 - flight.risers * SS.flightRiseFt(flight, layout)) + (10 / 12) * pxPerFt);
           if (railSides.length) {
@@ -15913,6 +16080,8 @@ if (!window.DraftCutView) {
     railingProfiles,
     ponyWallProfiles,
     stairNosingLinesBy,
+    headroomBand,
+    HEADROOM_CODE_MIN_FT,
     heldOver,
     framingPieces,
     openPadPosts,
