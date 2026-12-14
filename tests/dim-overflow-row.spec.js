@@ -45,7 +45,8 @@ test('zoomed right in, a short piece\'s figure stands on its own row, clear of i
     paint();
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     CanvasRenderingContext2D.prototype.fillText = real;
-    return { seen, t: dimensionEnv().textScale };
+    // Paper units on the sheet's canvas now (inkScale, jb 14 Dec 2026).
+    return { seen, t: dimensionEnv().inkScale || dimensionEnv().textScale };
   });
   const long = rows.seen.find(s => s.text.startsWith('1\'-11'));
   const short = rows.seen.find(s => s.text.includes('15/16'));

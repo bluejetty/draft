@@ -34,13 +34,12 @@ async function open(page, f) {
   await page.keyboard.press('s');
   await page.locator('#objprop-tab').click();
 }
-// PICK THE DIMENSION: its line stands 19px off its record, to the LEFT of
-// start -> end (render-2d drawDimension2D); start -> end runs +x here, so
-// the line is 19px down the screen from the string.
+// PICK THE DIMENSION: its line is drawn on its record, as on the sheet
+// (jb, 14 Dec 2026; it stood 19px off before).
 async function pickDim(page) {
   const { at } = await h.planFrame(page);
   const [x, y] = at(5, -3);
-  await page.mouse.click(x, y + 19);
+  await page.mouse.click(x, y);
   await page.waitForTimeout(150);
   expect(await page.evaluate(() => selection.map(s => s.type))).toEqual(['dimension']);
 }

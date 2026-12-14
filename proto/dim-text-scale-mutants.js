@@ -20,7 +20,7 @@ const MUTANTS = [
     test: 'most detailed LAYOUT scale' },
   { file: 'model/03-plan-paint.js',
     name: 'MODEL hands the painter no text scale',
-    find: "    textScale: dimTextScale(),\n",
+    find: "    ...(dimsAtPrint() ? { atLine: true, inkScale: textInk() } : { textScale: dimTextScale() }),\n",
     with: "",
     test: 'most detailed LAYOUT scale' },
   { file: 'model/03-plan-paint.js',

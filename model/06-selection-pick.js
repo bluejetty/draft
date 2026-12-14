@@ -1395,10 +1395,10 @@
 
   // Returns { type, item } or null, in the old page's precedence.
   // ── DIMENSIONS: WHERE THEY ARE DRAWN, AND THEIR ROWS ───────────────────
-  // The painter stands the dimension line 19px off its two points
-  // (render-2d.js drawDimension2D), so the pick asks of the drawn line, in
-  // screen pixels, not of the points.
-  const DIM_LINE_PX = 19;
+  // The painter draws the dimension line ON its two points now, as the
+  // sheet does (jb, 14 Dec 2026, model/03 dimsAtPrint); it stood 19px off
+  // them before. The pick asks of the drawn line, in screen pixels.
+  const DIM_LINE_PX = 0;
   const dimDrawnLine = d => {
     const a = toS(d.start), b = toS(d.end);
     const len = Math.hypot(b.x - a.x, b.y - a.y);

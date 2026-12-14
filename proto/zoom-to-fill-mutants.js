@@ -53,7 +53,7 @@ const MUTANTS = [
     test: 'with a dimension string showing' },
   { file: 'model/01-skin-view.js',
     name: 'the string\'s stand-off is not framed',
-    find: "  const DIM_FILL_PX = 32;\n",
+    find: "  const DIM_FILL_PX = 13;\n",
     with: "  const DIM_FILL_PX = 0;\n",
     test: 'with a dimension string showing' },
   { file: 'model/01-skin-view.js',

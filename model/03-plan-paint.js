@@ -324,8 +324,18 @@
     return Math.max(DIM_TEXT_MIN_PX, px) / 11;
   };
 
+  // AT ITS PRINT POSITION ON THE SHEET'S CANVAS (jb, 14 Dec 2026: "when i
+  // zoom in and out the dims move, i need them fixed to the print position
+  // so i can manipulate them and make them look nice"). The screen used to
+  // stand each line a fixed 19px off its record, so at every zoom it sat a
+  // different distance from the walls. Now it is drawn as the CONSTRUCTION
+  // LAYOUT draws it (layout-plan.js): the line ON its record (`atLine`), and
+  // every tick, gap, arrowhead, figure and figure step in paper units
+  // (`inkScale`, the sheet's zoom over 72), so it holds its place and size
+  // against the house at any zoom. The rail's little pictures keep the old way.
+  const dimsAtPrint = () => !!ctx && ctx.canvas === canvas && view.scale > 0;
   const dimensionEnv = () => ({
-    textScale: dimTextScale(),
+    ...(dimsAtPrint() ? { atLine: true, inkScale: textInk() } : { textScale: dimTextScale() }),
     // Figures placed so far this paint (render-2d: an overflowing figure
     // steps out a row only past one of these). Fresh per paint.
     placedPlates: [],
