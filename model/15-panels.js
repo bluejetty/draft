@@ -5081,6 +5081,24 @@
     }
     return row;
   };
+  // ON PLAN (jb, 14 Dec 2026: "i need a method to show the some gables on
+  // the elevation but not on the floor plan" -- "some i'd like to not show
+  // on both" -- "and some to show on both"). Apart from the wall's own
+  // ON / OFF (built: elevations, sections, 3D), whether its band is drawn on
+  // the ROOF and CEILING plans and printed on the ROOF PLAN sheet. Kept on
+  // the edge's edgeGableWall record as `plan`; geometry-2d roofWallOnPlan.
+  const wallOnPlanRow = (lone, index, again) => {
+    const shown = !!window.DraftGeometry2D.roofWallOnPlan(lone, index);
+    const row = propRow('ON PLAN', [['on', 'ON'], ['off', 'OFF']], shown ? 'on' : 'off', id => {
+      if ((id === 'on') === shown) return;
+      editRoofs([lone], roof => { setRoofGableWall(roof, index, { plan: id === 'on' }); return null; });
+      sayOnStrip(id === 'on' ? 'ON PLAN -- this wall is drawn on the ROOF and CEILING plans and the ROOF PLAN sheet.'
+        : 'OFF PLAN -- left off the ROOF and CEILING plans and the ROOF PLAN sheet (dashed here to pick it); elevations keep it.');
+      again();
+    });
+    row.title = 'Draw this wall on the ROOF and CEILING plans and the ROOF PLAN sheet';
+    return row;
+  };
   const eaveWallRows = (box, lone, index, again) => {
     const G2 = window.DraftGeometry2D;
     const F = window.DraftFormatters;
@@ -5093,6 +5111,7 @@
       again();
     }));
     if (!on) return;
+    box.append(wallOnPlanRow(lone, index, again));
     box.append(propField('SET BACK FROM ROOF EDGE', G2.roofEaveWallBackFt(lone, index), ft => {
       if (!(ft >= 0 && ft <= 20)) return `An ${EAVE_WALL_LABEL} sets back from 0" to 20' in from the roof edge.`;
       editRoofs([lone], roof => { setRoofGableWall(roof, index, { back: ft > 1e-9 ? Math.round(ft * 1e6) / 1e6 : null }); return null; });
@@ -5206,6 +5225,17 @@
         return null;
       });
       sayOnStrip(`${picks.length} WALLS ${id === 'on' ? 'ON' : 'OFF'}.`);
+      again();
+    }));
+    {
+      const name = box.lastChild && box.lastChild.querySelector('.props-title');
+      if (name) name.textContent = 'ON ELEVATION';
+    }
+    // ON PLAN for every picked wall at once (jb, 14 Dec 2026).
+    const allPlan = same(picks.map(p => !!G2.roofWallOnPlan(p.roof, p.index)));
+    box.append(propRow('ON PLAN', [['on', 'ON'], ['off', 'OFF']], allPlan == null ? null : allPlan ? 'on' : 'off', id => {
+      editPicks((roof, p) => { setRoofGableWall(roof, p.index, { plan: id === 'on' }); return null; });
+      sayOnStrip(`${picks.length} WALLS ${id === 'on' ? 'ON' : 'OFF'} PLAN.`);
       again();
     }));
     const backOf = p => (isEave(p) ? G2.roofEaveWallBackFt(p.roof, p.index) : roofOverhangs(p.roof)[p.index]);
@@ -6798,13 +6828,20 @@
           // ON / OFF (jb, 30 Nov 2026: "yes on and off for those"): OFF
           // leaves the side open, the rake board with no wall under it.
           const isOpen = !!window.DraftGeometry2D.roofGableOpen(lone, index);
-          box.append(propRow('GABLE WALL', [['on', 'ON'], ['off', 'OFF']], isOpen ? 'off' : 'on', id => {
+          const built = propRow('GABLE WALL', [['on', 'ON'], ['off', 'OFF']], isOpen ? 'off' : 'on', id => {
             if ((id === 'off') === isOpen) return;
             editRoofs([lone], roof => { setRoofGableOpen(roof, index, id === 'off'); return null; });
-            sayOnStrip(id === 'off' ? 'GABLE WALL OFF -- this side is open, the rake board only.'
-              : 'GABLE WALL ON -- a wall fills under this side again.');
+            sayOnStrip(id === 'off' ? 'GABLE WALL OFF ELEVATION -- this side is open, the rake board only (elevations, sections, 3D).'
+              : 'GABLE WALL ON ELEVATION -- a wall fills under this side again (elevations, sections, 3D).');
             again();
-          }));
+          });
+          // Shown as ON ELEVATION beside ON PLAN (jb, 14 Dec 2026); the row
+          // keeps its old name underneath.
+          const builtName = built.querySelector('.props-title');
+          if (builtName) builtName.textContent = 'ON ELEVATION';
+          built.title = 'Build this gable wall: elevations, sections and 3D';
+          box.append(built);
+          box.append(wallOnPlanRow(lone, index, again));
           box.append(propField('SET BACK FROM ROOF EDGE', roofOverhangs(lone)[index], ft => {
             const refusal = editRoofs([lone], roof => setGableWallAt(roof, index, ft));
             if (!refusal) sayOnStrip(ft > 0 ? `GABLE WALL set back ${window.DraftFormatters.formatArchitecturalInches(ft * 12)} -- the roof edge stays, the rake overhangs it.`
