@@ -2325,9 +2325,11 @@
     // open until the release finishes it: a refresh in between shut it and
     // emptied it, and the release then moved by the hand alone.
     const moveTypable = moveReady || dimReady || stretchReady || typedMidDrag;
-    const typable = !!(((drawsRun() && drawStart)
+    let typable = !!(((drawsRun() && drawStart)
       || (activeTool === 'outline' && outlineCorners.length)) && cursorWorld) || moveTypable
-      || !!shedRun() || loopTypable() || (typeof dimTypable === 'function' && dimTypable());
+      || !!shedRun() || loopTypable();
+    // AND A DIMENSION STRING IN HAND takes the next point's length (model/15).
+    if (!typable && typeof dimTypable === 'function' && dimTypable()) typable = true;
     if (lengthBox.disabled === typable) {
       lengthBox.disabled = !typable;
       if (!typable) lengthBox.value = '';
