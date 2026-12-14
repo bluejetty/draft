@@ -177,6 +177,65 @@ test.describe('SPECS page', () => {
     }
   });
 
+  // jb, 14 Dec 2026: "on specs, when i edit the spacing gaps get large".
+  // The first flow measured its lines in the fallback type (the paper's
+  // Barlow Condensed 400 was not fetched until the sheets painted) and in a
+  // box 11px wider than a real column, so columns broke 100-240px early on
+  // load and could clip their last lines after a re-flow. The rule pinned
+  // here is the exact one, not a percentage: every column but the last
+  // stops only because its successor's first block could not have fitted,
+  // and no column runs past its foot.
+  const columnFill = page => page.evaluate(() => {
+    const cols = Array.from(document.querySelectorAll('.sheet .sheet-col'))
+      .filter(col => col.querySelector('.spec-item'));
+    const zoom = document.querySelector('.sheet').getBoundingClientRect().width / 1056;
+    const extent = col => {
+      const kids = Array.from(col.children);
+      if (!kids.length) return 0;
+      const top = col.getBoundingClientRect().top;
+      return (kids[kids.length - 1].getBoundingClientRect().bottom - top) / zoom;
+    };
+    const firstBlock = col => {
+      // The flow moves a heading with the headings after it and two lines.
+      const kids = Array.from(col.children);
+      let k = 0;
+      while (kids[k] && /spec-(head|div)/.test(kids[k].className)) k += 1;
+      const end = Math.min(kids.length, k + 2);
+      const top = kids[0].getBoundingClientRect().top;
+      return (kids[end - 1].getBoundingClientRect().bottom - top) / zoom;
+    };
+    return cols.map((col, i) => ({
+      used: extent(col),
+      height: col.clientHeight,
+      next: cols[i + 1] ? firstBlock(cols[i + 1]) : null,
+    }));
+  });
+  const expectFilled = fill => {
+    fill.forEach(({ used, height, next }) => {
+      expect(used).toBeLessThanOrEqual(height + 0.5);
+      // +8: the first item of a column drops its 6-7px heading pad there.
+      if (next != null) expect(used + next).toBeGreaterThan(height - 8);
+    });
+  };
+
+  test('columns fill to the foot on load and after edits; RE-FLOW lays them out again', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await openSpecs(page);
+    expectFilled(await columnFill(page));
+
+    const extra = '\nA LONG ADDED NOTE THAT WRAPS OVER SEVERAL LINES IN THE COLUMN BECAUSE IT HAS MANY WORDS IN IT AND TAKES ROOM\n\n- ONE MORE LINE';
+    for (const id of ['2-C', '3-A', '3-C']) {
+      await page.locator(`[data-toc-row="${id}"]`).click();
+      const body = await page.locator('[data-section-body]').inputValue();
+      await editSection(page, id, body + extra);
+    }
+    expectFilled(await columnFill(page));
+
+    await page.locator('[data-reflow]').click();
+    await expect(page.locator('#status')).toContainText('re-flowed');
+    expectFilled(await columnFill(page));
+  });
+
   test('only the differences from the master save with the drawing', async ({ page }) => {
     await openSpecs(page);
 
