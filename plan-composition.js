@@ -539,6 +539,15 @@ if (!window.DraftPlanComposition) {
         render.drawOverheadLines2D(ctx, toS, segs, env.overheadEnv || {});
       });
     }
+    // THE STAIR OPENING IN THE FLOOR ABOVE, short-dashed (jb, 14 Dec 2026),
+    // worked out by the caller (layout-plan openingsAbove) and painted with
+    // MODEL's own painter on the stair layer, before the structure so the
+    // beam reads over it as it does in MODEL.
+    if (Array.isArray(env.openingsAbove) && env.openingsAbove.length && !off('A-STR')
+      && typeof render.drawOpeningAbove2D === 'function') {
+      onLayer(ctx, 'A-STR');
+      env.openingsAbove.forEach(points => render.drawOpeningAbove2D(ctx, toS, points, {}, env.openingAboveEnv || {}));
+    }
     if (env.structureEnv) muted(TEXT_IDS.builtin, () => {
       // THE TAG OPPOSITE THE BEAM'S STRING, one per line (render-2d
       // beamTagSides), read off the dimensions this same pass draws.

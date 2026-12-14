@@ -1020,6 +1020,24 @@ if (!window.DraftLayoutPlan) {
   // structure the way it did: a drawing with no levels list, or a level that
   // carries no floor.
   const COLUMN_DIM_LAYER = 'A-DIMS-COLS'; // auto-dims.js DIM_LAYERS.COLUMNS
+  // THE FLOOR HOLES OVER THE FOUNDATION: the floor the foundation carries
+  // is the lowest storey, named by its head (level-assembly storeyHeadOf),
+  // as MODEL's floorCarriedBy names it. Each hole is its ring of points.
+  function openingsOverFoundation(saved) {
+    const VIEWS = window.DraftLayerViews;
+    const LA = window.DraftLevelAssembly;
+    if (!VIEWS || typeof VIEWS.floorLevels !== 'function') return [];
+    const floors = VIEWS.floorLevels(Array.isArray(saved?.levels) ? saved.levels : []);
+    if (!floors.length) return [];
+    const key = id => (LA && typeof LA.storeyKeyOf === 'function' ? LA.storeyKeyOf(id) : `level ${Number(id)}`);
+    const storey = floors.filter(level => key(level.id) === key(floors[0].id)).map(level => level.id);
+    const head = LA && typeof LA.storeyHeadOf === 'function' ? LA.storeyHeadOf(storey, storey[0]) : storey[0];
+    return (Array.isArray(saved?.surfaceOpenings) ? saved.surfaceOpenings : [])
+      .filter(opening => Number(opening?.levelId) === Number(head) && opening.hostType === 'floor'
+        && Array.isArray(opening.points) && opening.points.length >= 3)
+      .map(opening => opening.points);
+  }
+
   function structureUnder(saved, levelId) {
     const VIEWS = window.DraftLayerViews;
     if (!VIEWS || typeof VIEWS.floorLevels !== 'function') return null;
@@ -2092,6 +2110,16 @@ if (!window.DraftLayoutPlan) {
         })()
         : [],
       overheadEnv: { ink: GHOST_BELOW_INK },
+      // THE STAIR OPENING IN THE MAIN FLOOR, on the FOUNDATION sheet (jb,
+      // 14 Dec 2026: "on foundation plan can you show a dotted line where
+      // the main floor stair opening will be"). MODEL has drawn it there
+      // since 25 Sep (model/01 paintOpeningsAbove); the sheet now asks the
+      // same question: the floor the foundation carries is the lowest
+      // storey's head (MODEL floorCarriedBy), and its floor holes are drawn
+      // short-dashed by MODEL's own painter (render-2d drawOpeningAbove2D).
+      openingsAbove: view === 'foundation' && Number(levelId) === BASEMENT_LEVEL_ID
+        && !shell && !hologram && !foundationGhost ? openingsOverFoundation(saved) : [],
+      openingAboveEnv: { openingAboveColor: STAIR_COLOR },
       beamsAbove: view === 'plan' && !halfLevel && !listing && !shell && !hologram
         ? of('beams').filter(beam => beam?.levelId === levelId
           && beam.view === (levelId === BASEMENT_LEVEL_ID ? 'foundation' : 'floor'))
