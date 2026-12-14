@@ -1,0 +1,97 @@
+// THE HEADROOM OVER A STAIR ON A SECTION (jb, 14 Dec 2026): "if you notice a
+// headroom under 6'10 place a YELLOW line (the headroom should measure from
+// the stair nosing dia line, to the corner of the ceiling or beam that is
+// closest" ... "if its less than 6'4.75 put in a red line (show the dims on
+// those lines too)" ... "don't refuse any stairs for headroom problems just
+// point it out with showing the GREEN (for over 6'10) yellow for 6'4.75 -
+// 6'10 and red for under" ... "allow the user to delete that dimension (on
+// the construction plan don't show the color just draw it black and white"
+// ... "6'-10" HEADROOM".
+//
+// jb's TIMBER, S2: the basement stair's bottom flight runs in under the
+// FOUNDATION's dropped beam at the opening (6'-6 3/4", yellow); the main
+// stair's bottom flight under the 2nd floor's flush beam (7'-7 7/8", green).
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+const h = require('./helpers');
+
+const JB = () => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'proto', 'repro-jb-timber-stair-headroom.draft'), 'utf8'));
+
+async function s2(page, drawing = JB()) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => {
+    window.__hrTexts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...a) {
+      if (/HEADROOM/.test(String(t))) window.__hrTexts.push({ t: String(t), fill: String(this.fillStyle) });
+      return f.call(this, t, ...a);
+    };
+  });
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await h.openEditor(page, { drawing, url: '/MODEL.html?left=0&right=0&level=5&view=cut:2', webgl: false });
+  return errors;
+}
+const marks = page => page.evaluate(() => JSON.parse(document.querySelector('#plan').getAttribute('data-section-headroom') || '[]'));
+
+test('S2: each flight the cut slices along its run gets a headroom figure, coloured by band', async ({ page }) => {
+  const errors = await s2(page);
+  expect(errors).toEqual([]);
+  const got = await marks(page);
+  const basement = got.find(m => m.key === '1:2');
+  const main = got.find(m => m.key === '2:2');
+  expect(basement).toBeTruthy();
+  expect(main).toBeTruthy();
+  // Plumb from the nosing line to the dropped beam's bottom corner.
+  expect(basement.what).toBe('beam');
+  expect(basement.top).toBeCloseTo(-2.3958, 3);
+  expect(basement.h * 12).toBeCloseTo(78.74, 1);
+  expect(basement.band).toBe('yellow');
+  expect(main.what).toBe('beam');
+  expect(main.h * 12).toBeCloseTo(91.9, 1);
+  expect(main.band).toBe('green');
+  // The figure reads with HEADROOM after it, in the band's colour.
+  expect(await page.evaluate(() => window.__hrTexts)).toEqual(expect.arrayContaining([
+    { t: '6\'-6 3/4" HEADROOM', fill: '#a88400' }, { t: '7\'-7 7/8" HEADROOM', fill: '#1d9a3e' }]));
+});
+
+test('bands: green at the STANDARDS headroom, yellow down to the code 1950 mm, red under', async ({ page }) => {
+  await s2(page);
+  const got = await page.evaluate(() => {
+    const { headroomBand, HEADROOM_CODE_MIN_FT } = window.DraftCutView;
+    const t = 82 / 12;
+    return { min: HEADROOM_CODE_MIN_FT * 12, at: headroomBand(t, t), justUnder: headroomBand(81.75 / 12, t),
+      code: headroomBand(76.78 / 12, t), flat: headroomBand(76.75 / 12, t), low: headroomBand(66 / 12, t) };
+  });
+  expect(got.min).toBeCloseTo(76.772, 3);
+  expect(got).toMatchObject({ at: 'green', justUnder: 'yellow', code: 'yellow', flat: 'red', low: 'red' });
+});
+
+test('the green line follows the STANDARDS headroom', async ({ page }) => {
+  await s2(page);
+  // An office aiming at 8'-0" sees the main stair's 7'-7 7/8" in yellow.
+  await page.evaluate(() => { window.DraftStairGeometry.useStairStandards({ headroomIn: 96 }); paint(); });
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').band).toBe('yellow');
+});
+
+test('a held headroom figure goes with DELETE, UNDO brings it back, and the file keeps it off', async ({ page }) => {
+  await s2(page);
+  const plate = await page.evaluate(() => elevHeadroomPlates.find(p => p.key === '1:2'));
+  expect(plate).toBeTruthy();
+  const box = await page.locator('#plan').boundingBox();
+  await page.mouse.click(box.x + plate.x + plate.w / 2, box.y + plate.y + plate.h / 2);
+  await expect.poll(() => page.evaluate(() => elevHeadroomHeld)).toBe('1:2');
+  await page.keyboard.press('Delete');
+  await expect.poll(async () => (await marks(page)).map(m => m.key)).toEqual(['2:2']);
+  expect(await page.evaluate(() => drawing.cuts.find(c => c.id === 2).headroomOff)).toEqual(['1:2']);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await marks(page)).map(m => m.key).sort()).toEqual(['1:2', '2:2']);
+});
+
+test('the file reader keeps a section\'s deleted headroom keys', async ({ page }) => {
+  const d = JB();
+  d.cuts.find(c => c.id === 2).headroomOff = ['2:2'];
+  await s2(page, d);
+  expect((await marks(page)).map(m => m.key)).toEqual(['1:2']);
+});

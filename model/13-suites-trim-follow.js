@@ -783,6 +783,21 @@
       return true;
     }
     if (activeTool === RESTING_TOOL) {
+      // A STAIR'S HEADROOM DIMENSION (jb, 14 Dec 2026: "allow the user to
+      // delete that dimension"): a press on it holds it, DELETE takes it off
+      // this section, UNDO brings it back.
+      const room = elevHeadroomAt(cx, cy);
+      if (room) {
+        elevSelected = null;
+        if (elevTagSelected) elevTagSelected = null;
+        if (selection.length) setSelection([]);
+        elevHeadroomHeld = room.key;
+        sayOnStrip('Headroom dimension held \u2014 DELETE takes it off this section; UNDO brings it back.');
+        showElevMarkProps();
+        paint();
+        return true;
+      }
+      if (elevHeadroomHeld) { elevHeadroomHeld = null; paint(); }
       // A WINDOW OR DOOR SIZE FIRST (jb, 4 Dec 2026): its box is tight round
       // the figures, so a press in it means the size. The press picks it and
       // a drag from there moves it -- in the view's feet, so LAYOUT and
@@ -1192,6 +1207,31 @@
     // where S, C, K and the rest are tool letters.
     box.focus();
     if (lines) caretToEnd(box);
+  };
+  // The headroom dimension under a point (the last paint's boxes, cut-view
+  // paintStairHeadroom), 2 px of slack; the last drawn wins.
+  const elevHeadroomAt = (cx, cy) => {
+    for (let i = elevHeadroomPlates.length - 1; i >= 0; i -= 1) {
+      const p = elevHeadroomPlates[i];
+      if (cx >= p.x - 2 && cx <= p.x + p.w + 2 && cy >= p.y - 2 && cy <= p.y + p.h + 2) return p;
+    }
+    return null;
+  };
+  // DELETE on a held headroom dimension: the section keeps its key in
+  // `headroomOff` and draws it no more. One undo step.
+  const deleteElevHeadroom = () => {
+    const cut = activeCut();
+    const key = elevHeadroomHeld;
+    elevHeadroomHeld = null;
+    if (!cut || key == null) return;
+    if (!Array.isArray(cut.headroomOff)) cut.headroomOff = [];
+    if (!cut.headroomOff.includes(key)) {
+      cut.headroomOff.push(key);
+      undoStack.push({ kind: 'add-item', list: cut.headroomOff, item: key });
+      markDirty();
+      sayOnStrip('Headroom dimension taken off this section \u2014 UNDO brings it back.');
+    }
+    paint();
   };
   const deleteElevMark = () => {
     const list = elevMarks();
