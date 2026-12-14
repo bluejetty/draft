@@ -1854,6 +1854,7 @@ class Component extends PageLogic {
       this._onMouseUp();
     });
     window.addEventListener('keydown',          this._kdn = (e) => this._onKeyDown(e));
+    window.addEventListener('pagehide',         this._phd = () => this._rememberSheet());
   }
 
   // ─── The drawing behind the sheet ────────────────────────────────────────────
@@ -1978,6 +1979,7 @@ class Component extends PageLogic {
         this.state.viewports = this._alignLocked();
       }
       this._fitPaper();
+      if (!this._sheetRestored) { this._sheetRestored = true; this._restoreRememberedSheet(); }
       this._draw();
       // The sheet as it arrived is the state the first change undoes TO.
       // Without this the first change has nothing behind it and cannot be
@@ -3667,6 +3669,7 @@ class Component extends PageLogic {
     window.removeEventListener('pointermove', this._wmmv);
     window.removeEventListener('pointerup', this._mup);
     window.removeEventListener('keydown', this._kdn);
+    window.removeEventListener('pagehide', this._phd);
     window.removeEventListener('pointerdown', this._ctx_close, true);
   }
 
@@ -6225,7 +6228,68 @@ class Component extends PageLogic {
   }
 
   _setActiveSheet(sheet) {
-    this.setState({ activeSheet: sheet, selectedViewportId: null }, () => this._draw());
+    this.setState({ activeSheet: sheet, selectedViewportId: null }, () => { this._draw(); this._rememberSheet(); });
+  }
+
+  // BACK ON THE SHEET IT WAS ON (jb, 14 Dec 2026: "when i go from Model back
+  // to Construction layout can you keep it on the page it was on previously
+  // and not go back to the page 1 (site plan) every time"). The sheet, its
+  // zoom and its pan are kept in this browser when the page is left, and read
+  // back when the page is next entered. The sheet's title rides along as the
+  // check that it is still the same drawing's sheet: a sheet that has gone,
+  // or another drawing whose sheet there has another name, opens on sheet 1
+  // as before. Kept beside the drawing, never in it: flipping pages is not a
+  // change to the drawing and marks nothing unsaved.
+  static get SHEET_MEMORY_KEY() { return 'layout.lastSheet'; }
+
+  _rememberSheet() {
+    if (document.body.dataset.layoutReady !== '1') return;
+    const sheet = this.state.activeSheet;
+    const canvas = this._canvas;
+    try {
+      localStorage.setItem(Component.SHEET_MEMORY_KEY, JSON.stringify({
+        sheet,
+        title: this._sheetTitle(sheet),
+        named: String(this.state.sheets[sheet - 1]?.title || ''),
+        paperKey: this.state.paperKey,
+        orientation: this.state.orientation,
+        zoom: this.state.zoom, panX: this.state.panX, panY: this.state.panY,
+        w: canvas?.width || 0, h: canvas?.height || 0,
+      }));
+    } catch (e) {}
+  }
+
+  // Run once, as the drawing first stands on the page, after the paper fit.
+  _restoreRememberedSheet() {
+    let mem = null;
+    try { mem = JSON.parse(localStorage.getItem(Component.SHEET_MEMORY_KEY) || 'null'); } catch (e) { mem = null; }
+    if (!mem || typeof mem !== 'object') return;
+    const count = this._sheetCount();
+    let sheet = Number(mem.sheet);
+    const title = String(mem.title || '');
+    const same = n => Number.isInteger(n) && n >= 1 && n <= count && this._sheetTitle(n) === title;
+    if (!same(sheet)) {
+      // A SHEET ADDED OR TAKEN AWAY IN FRONT OF IT moved it along: the one
+      // sheet given that name, if there is exactly one. Only a name the
+      // sheet was given -- an untitled sheet's name is read off whatever is
+      // on it, and two such sheets can say the same thing.
+      const named = String(mem.named || '');
+      const hits = [];
+      for (let n = 1; n <= count; n++) if (named && this.state.sheets[n - 1]?.title === named) hits.push(n);
+      if (hits.length !== 1) return;
+      sheet = hits[0];
+    }
+    this.state.activeSheet = sheet;
+    // THE ZOOM AND PAN TOO, when the paper and the window are the size they
+    // were; otherwise the sheet comes in fitted, as it always did.
+    const canvas = this._canvas;
+    if (canvas && mem.w === canvas.width && mem.h === canvas.height
+      && mem.paperKey === this.state.paperKey && mem.orientation === this.state.orientation
+      && [mem.zoom, mem.panX, mem.panY].every(Number.isFinite) && mem.zoom > 0) {
+      this.state.zoom = mem.zoom;
+      this.state.panX = mem.panX;
+      this.state.panY = mem.panY;
+    }
   }
 
   // The arrow flies on site plans by convention, but any sheet may raise or
