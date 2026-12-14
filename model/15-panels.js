@@ -3404,43 +3404,128 @@
     box.append(hint);
     return box;
   };
+  // WORDS TYPED RIGHT IN OBJ / PROP (jb, 14 Dec 2026: "in OBJ PROP for the
+  // dimensions ... change the text or add to it (so i can make a HEADROOM
+  // dimension on my own and HEEL dimensions too)"). The same box as the
+  // double-click on the figure: it shows what the dim reads now; type words
+  // before or after the figure (6'-10" HEADROOM), or new words outright;
+  // blank is the measured figure again. ENTER (or leaving the box) keeps it,
+  // Esc puts it back. `apply(value, template)` writes it, one UNDO step.
+  const dimWordsField = ({ figure, template, apply, key }) => {
+    const F = window.DraftFormatters;
+    const shown = F.dimensionText(figure, template);
+    const row = document.createElement('div');
+    row.className = 'chip-row';
+    row.dataset.propRow = `${key}-words-field`;
+    const box = document.createElement('input');
+    box.type = 'text';
+    box.dataset.dimWordsField = key;
+    box.value = shown;
+    box.placeholder = figure;
+    box.title = 'What the dimension reads. Add words before or after the figure (6\'-10" HEADROOM, 1\'-0" HEEL), or type new words. Clear it for the measured figure. ENTER keeps it, Esc puts it back.';
+    box.style.cssText = 'flex:1 1 auto;min-width:0;width:100%;font:inherit;padding:3px 4px;';
+    let settled = false;
+    const keep = () => {
+      if (settled) return;
+      settled = true;
+      if (box.value.trim() === shown.trim()) return;
+      apply(box.value, F.dimensionTemplate(box.value, figure));
+    };
+    box.addEventListener('keydown', ev => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { ev.preventDefault(); keep(); box.blur(); }
+      if (ev.key === 'Escape') { ev.preventDefault(); box.value = shown; settled = true; box.blur(); }
+    });
+    box.addEventListener('blur', keep);
+    row.append(box);
+    return row;
+  };
   // A DIMENSION HELD ON AN ELEVATION OR SECTION (jb, 12 Dec 2026): its
   // number drags on the view; TEXT BACK puts it in the middle of its line.
+  // jb, 14 Dec 2026: its TEXT size [-] N% [+] as the plan's, and its WORDS
+  // typed here as well as by double-clicking the number.
+  const writeElevDim = (mark, change) => {
+    undoStack.push({ kind: 'props', edits: [{ item: mark, before: { ...mark, ...(mark.textAt ? { textAt: { ...mark.textAt } } : {}) } }] });
+    change(mark);
+    markDirty();
+    showElevMarkProps();
+    paint();
+  };
   const elevDimPropsNode = mark => {
     const box = document.createElement('div');
     box.dataset.propRow = 'elev-dim';
+    const tTitle = document.createElement('div');
+    tTitle.className = 'props-title';
+    tTitle.textContent = 'TEXT';
+    box.append(tTitle);
     const row = document.createElement('div');
-    row.className = 'sel-row';
+    row.className = 'chip-row';
+    row.dataset.propRow = 'elev-dim-text';
+    const sizeNow = Number(mark.textSize) > 0 ? Number(mark.textSize) : 1;
+    const sizeStep = by => {
+      const at = DIM_TEXT_SIZES.indexOf(sizeNow);
+      const near = at >= 0 ? at : DIM_TEXT_SIZES.reduce((best, s, i) =>
+        Math.abs(s - sizeNow) < Math.abs(DIM_TEXT_SIZES[best] - sizeNow) ? i : best, 0);
+      const i = Math.min(DIM_TEXT_SIZES.length - 1, Math.max(0, near + by));
+      writeElevDim(mark, m => { if (DIM_TEXT_SIZES[i] === 1) delete m.textSize; else m.textSize = DIM_TEXT_SIZES[i]; });
+    };
+    const less = document.createElement('button');
+    less.type = 'button'; less.className = 'sel-chip'; less.dataset.elevDimSize = '-1'; less.textContent = '−';
+    less.title = 'Smaller text';
+    less.disabled = sizeNow <= DIM_TEXT_SIZES[0];
+    less.addEventListener('click', () => sizeStep(-1));
+    const shownSize = document.createElement('span');
+    shownSize.className = 'sel-help';
+    shownSize.dataset.elevDimSizeShown = '';
+    shownSize.textContent = `${Math.round(sizeNow * 100)}%`;
+    shownSize.style.minWidth = '3.5em';
+    shownSize.style.textAlign = 'center';
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'sel-chip'; more.dataset.elevDimSize = '1'; more.textContent = '+';
+    more.title = 'Bigger text';
+    more.disabled = sizeNow >= DIM_TEXT_SIZES[DIM_TEXT_SIZES.length - 1];
+    more.addEventListener('click', () => sizeStep(1));
     const back = document.createElement('button');
     back.type = 'button'; back.className = 'sel-chip'; back.dataset.elevDimBack = ''; back.textContent = 'TEXT BACK';
     back.title = 'Put the number back in the middle of its line';
     back.disabled = !mark.textAt;
-    back.addEventListener('click', () => {
-      if (!mark.textAt) return;
-      undoStack.push({ kind: 'props', edits: [{ item: mark, before: { ...mark, textAt: { ...mark.textAt } } }] });
-      delete mark.textAt;
-      markDirty();
+    back.addEventListener('click', () => { if (mark.textAt) writeElevDim(mark, m => { delete m.textAt; }); });
+    // FLIP: the number turned end for end, to read the same way as the
+    // dimension beside it (jb, 14 Dec 2026).
+    const flip = document.createElement('button');
+    flip.type = 'button'; flip.className = 'sel-chip'; flip.dataset.elevDimFlip = ''; flip.textContent = 'FLIP TEXT';
+    flip.title = 'Turn the number end for end, to read the same way as the dimension beside it';
+    flip.setAttribute('aria-pressed', String(!!mark.textFlip));
+    flip.addEventListener('click', () => writeElevDim(mark, m => { if (m.textFlip) delete m.textFlip; else m.textFlip = true; }));
+    row.append(less, shownSize, more, back, flip);
+    box.append(row);
+    // ITS WORDS (jb, 13 Dec 2026 double-click; 14 Dec typed right here).
+    const wTitle = document.createElement('div');
+    wTitle.className = 'props-title';
+    wTitle.textContent = 'WORDS';
+    box.append(wTitle);
+    const plate = (typeof elevDimPlates !== 'undefined' ? elevDimPlates : []).find(p => p.id === String(mark.id));
+    const figure = typeof plate?.figure === 'string' ? plate.figure
+      : feetLabel(Math.hypot(mark.lb.u - mark.la.u, mark.lb.e - mark.la.e));
+    box.append(dimWordsField({ figure, template: mark.text, key: 'elev-dim', apply: (value, template) => {
+      if (!(drawing.elevationMarks || []).includes(mark)) return;
+      setDimWords(mark, template, figure);
       showElevMarkProps();
       paint();
-    });
-    // ITS WORDS (jb, 13 Dec 2026): double-click the number to type them.
+    } }));
+    const wRow = document.createElement('div');
+    wRow.className = 'chip-row';
     const plain = document.createElement('button');
     plain.type = 'button'; plain.className = 'sel-chip'; plain.dataset.elevDimWordsOff = ''; plain.textContent = 'MEASURED FIGURE';
     plain.title = 'Take the typed words off: the dimension reads its measured figure';
     plain.disabled = !(typeof mark.text === 'string' && mark.text.trim());
-    plain.addEventListener('click', () => {
-      if (!('text' in mark)) return;
-      undoStack.push({ kind: 'props', edits: [{ item: mark, before: { ...mark } }] });
-      delete mark.text;
-      markDirty();
-      showElevMarkProps();
-      paint();
-    });
-    row.append(back, plain);
-    box.append(row);
+    plain.addEventListener('click', () => { if ('text' in mark) writeElevDim(mark, m => { delete m.text; }); });
+    wRow.append(plain);
+    box.append(wRow);
     const hint = document.createElement('div');
     hint.className = 'sel-help';
-    hint.textContent = 'DRAG THE NUMBER TO MOVE IT; DRAG THE LINE TO SLIDE THE ROW; DOUBLE-CLICK THE NUMBER TO ADD WORDS (1\'-0" HEEL). DELETE REMOVES IT. LAYOUT AND PRINTS FOLLOW.';
+    hint.dataset.propRow = 'elev-dim-hint';
+    hint.textContent = 'TYPE WORDS AFTER THE FIGURE (6\'-10" HEADROOM, 1\'-0" HEEL) AND PRESS ENTER, OR DOUBLE-CLICK THE NUMBER. DRAG THE NUMBER TO MOVE IT; DRAG THE LINE TO SLIDE THE ROW. DELETE REMOVES IT. LAYOUT AND PRINTS FOLLOW.';
     box.append(hint);
     return box;
   };
@@ -7853,6 +7938,14 @@
       props.replaceChildren(elevNotePropsNode(held));
       return;
     }
+    // A HELD VIEW DIMENSION (jb, 14 Dec 2026: its number held, OBJ / PROP
+    // still said PICK ANYTHING): its TEXT size, flip, and WORDS here too.
+    if (held && held.kind === 'dim') {
+      objWin.dataset.objpropKind = 'elev-dim';
+      title.textContent = 'DIMENSION';
+      props.replaceChildren(elevDimPropsNode(held));
+      return;
+    }
     if (held && (held.kind === 'line' || held.kind === 'shape')) {
       objWin.dataset.objpropKind = `elev-${held.kind}`;
       title.textContent = held.kind === 'line' ? 'LINE' : 'SHAPE';
@@ -8104,6 +8197,27 @@
     // ITS WORDS (jb, 13 Dec 2026): typed by double-clicking the figure;
     // MEASURED FIGURE takes them off again.
     const anyWords = dims.some(d => typeof d.text === 'string' && d.text.trim());
+    // ONE DIMENSION PICKED: its words typed right here too (jb, 14 Dec 2026),
+    // the same as the double-click box -- a plain length still drives it.
+    if (dims.length === 1) {
+      const dim = dims[0];
+      const wTitle = document.createElement('div');
+      wTitle.className = 'props-title';
+      wTitle.textContent = 'WORDS';
+      box.append(wTitle);
+      const figure = planDimFigure(dim);
+      box.append(dimWordsField({ figure, template: dim.text, key: 'dim', apply: (value, template) => {
+        if (!(drawing.dimensions || []).includes(dim)) return;
+        if (template && !template.includes('<>')) {
+          const parsed = readLength(value);
+          if (parsed.ok) { driveDimension(parsed.inches / 12, dim); return; }
+        }
+        setDimWords(dim, template, figure);
+        showSelectionProps();
+        renderObjProp();
+        paint();
+      } }));
+    }
     const wRow = document.createElement('div');
     wRow.className = 'chip-row';
     wRow.dataset.propRow = 'dim-words';
@@ -8118,7 +8232,7 @@
     wHint.className = 'sel-help';
     wHint.dataset.propRow = 'dim-words-hint';
     wHint.textContent = anyWords ? 'WORDS TYPED ON IT: DOUBLE-CLICK THE FIGURE TO CHANGE THEM'
-      : 'DOUBLE-CLICK THE FIGURE TO ADD WORDS (1\'-0" HEEL)';
+      : 'TYPE WORDS AFTER THE FIGURE ABOVE, OR DOUBLE-CLICK THE FIGURE (1\'-0" HEEL)';
     box.append(wHint);
     return { title: dims.length > 1 ? 'DIMENSIONS' : 'DIMENSION', node: box };
   };

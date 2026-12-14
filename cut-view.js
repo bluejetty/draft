@@ -3827,10 +3827,20 @@ if (!window.DraftCutView) {
     let turn = ang;
     if (turn > Math.PI / 2) turn -= Math.PI;
     if (turn <= -Math.PI / 2) turn += Math.PI;
+    // A STRAIGHT-UP DIM READS FROM THE RIGHT, bottom to top, whichever end
+    // it was drawn from (jb, 14 Dec 2026: one drawn top-down read the other
+    // way from the HEADROOM figure above it).
+    if (Math.abs(Math.cos(turn)) < 1e-6) turn = -Math.PI / 2;
+    // FLIP from OBJ / PROP turns it end for end (jb, 14 Dec 2026: "flip
+    // the direction of the text (so i can match the upper dimension)").
+    if (m.textFlip) turn += Math.PI;
     ctx.rotate(turn);
-    ctx.font = `600 ${textPx(Math.max(9, notePx * 0.85))}px 'Barlow Condensed', system-ui, sans-serif`;
+    // ITS TEXT SIZE (jb, 14 Dec 2026: "allow to change scale of text"):
+    // `textSize` from OBJ / PROP, 100% when unset.
+    const sizeK = Number(m.textSize) >= 0.25 && Number(m.textSize) <= 4 ? Number(m.textSize) : 1;
+    const th = textPx(Math.max(9, notePx * 0.85)) * sizeK;
+    ctx.font = `600 ${th}px 'Barlow Condensed', system-ui, sans-serif`;
     const tw = ctx.measureText(label).width;
-    const th = textPx(Math.max(9, notePx * 0.85));
     if (opts && Array.isArray(opts.dimPlates) && m.id) {
       const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
       const w = (tw + 4) * c + (th + 2) * s, h = (tw + 4) * s + (th + 2) * c;

@@ -392,7 +392,10 @@
     const far = m => (same(m.la, node.at) ? { l: m.lb, p: m.b } : { l: m.la, p: m.a });
     const one = far(pair[0]), two = far(pair[1]);
     const joined = { id: newMarkId(), cut: pair[0].cut, kind: 'dim',
-      a: { ...one.p }, b: { ...two.p }, la: { ...one.l }, lb: { ...two.l } };
+      a: { ...one.p }, b: { ...two.p }, la: { ...one.l }, lb: { ...two.l },
+      // Both at one TEXT size: the joined one keeps it.
+      ...(pair[0].textSize && pair[0].textSize === pair[1].textSize ? { textSize: pair[0].textSize } : {}),
+      ...(pair[0].textFlip && pair[1].textFlip ? { textFlip: true } : {}) };
     const removed = pair.map(item => ({ item, index: list.indexOf(item) }));
     removed.slice().sort((p, q) => q.index - p.index).forEach(({ index }) => list.splice(index, 1));
     list.splice(Math.min(...removed.map(r => r.index)), 0, joined);

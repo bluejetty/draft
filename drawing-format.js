@@ -2540,7 +2540,13 @@ if (!window.DraftDrawingFormat) {
         const textAt = Number.isFinite(along) && Number.isFinite(off) && (along || off)
           ? { textAt: { along, off } } : {};
         const words = typeof m.text === 'string' ? m.text.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-        return { id, cut, kind: 'dim', a, b, la, lb, ...textAt, ...(words ? { text: words } : {}) };
+        // ITS TEXT SIZE (jb, 14 Dec 2026), as the plan's: 0.25..4, kept
+        // only when not 100%.
+        const ts = Number(m.textSize);
+        const textSize = Number.isFinite(ts) && ts >= 0.25 && ts <= 4 && Math.abs(ts - 1) > 1e-6
+          ? { textSize: ts } : {};
+        return { id, cut, kind: 'dim', a, b, la, lb, ...textAt, ...textSize,
+          ...(m.textFlip === true ? { textFlip: true } : {}), ...(words ? { text: words } : {}) };
       }
       return null;
     }).filter(Boolean);
