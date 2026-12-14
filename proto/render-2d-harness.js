@@ -1873,6 +1873,16 @@ suite('noteFonts', 'four faces, HAND first, each with a family and a weight', R 
   expect('and a weight', R.noteFonts().every(f => Number.isFinite(f.weight)), true);
   expect('the ids the format keeps', R.noteFonts().map(f => f.id).join(','), 'hand,plain,serif,mono');
 });
+suite('noteRuns', 'a note\'s lines as runs of bold / italic / underline (jb, 14 Dec 2026, Ctrl+B / I / U)', R => {
+  const runs = R.noteRuns({ body: 'AB\nCD', fmt: [[1, 4, 'bu']] });
+  const shape = lines => lines.map(l => l.map(r => `${r.text}:${r.flags}`).join('|')).join('/');
+  expect('a mark splits a line into runs and stops at the newline', shape(runs), 'A:|B:bu/C:bu|D:');
+  expect('flags read as booleans', runs[0][1].b && runs[0][1].u && !runs[0][1].i, true);
+  expect('no marks: one plain run a line', shape(R.noteRuns({ body: 'X\nY' })), 'X:/Y:');
+  expect('CAPS letters the runs', shape(R.noteRuns({ body: 'ab', caps: true, fmt: [[0, 1, 'i']] })), 'A:i|B:');
+  expect('overlapping marks add up', shape(R.noteRuns({ body: 'abc', fmt: [[0, 2, 'b'], [1, 3, 'u']] })), 'a:b|b:bu|c:u');
+  expect('a mark past the end is cut to the words', shape(R.noteRuns({ body: 'ab', fmt: [[1, 99, 'i']] })), 'a:|b:i');
+});
 suite('noteFontOf', 'a known id finds its face; an unknown one is HAND', R => {
   expect('mono', R.noteFontOf('mono').id, 'mono');
   expect('unknown falls back to HAND', R.noteFontOf('comic').id, 'hand');
