@@ -39,7 +39,7 @@ const MUTANTS = [
     test: 'a press on a linked corner asks' },
   { file: 'model/16-gestures-undo.js',
     name: 'a linked corner drags without asking',
-    find: "          askRoomCorner(shapedTag, handle.index);\n          return;\n",
+    find: "          askRoomCorner(shapedTag, handle.index);\n          return true;\n",
     with: "",
     test: 'a press on a linked corner asks' },
   { file: 'model/16-gestures-undo.js',
