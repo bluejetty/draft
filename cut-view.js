@@ -6338,10 +6338,18 @@ if (!window.DraftCutView) {
       const blockers = wallsOn(under ? under.id : null);
       const len = Math.hypot(b.b.x - b.a.x, b.b.z - b.a.z);
       const n = Math.max(1, Math.ceil(len / 0.25));
+      // The beam's own width across the sheet: a beam running straight away
+      // from the cut is seen END ON, its 4 1/2" face on top of the post
+      // holding it (jb, 14 Dec 2026, TIMBER S2: "show the background dropped
+      // beam that this lowered column supports"). Its centre line alone
+      // projects to a point there and was never drawn.
+      const wideU = len > SAME_POINT_FT
+        ? half * Math.abs((-(b.b.z - b.a.z) * axis.x + (b.b.x - b.a.x) * axis.z) / len) : half;
       let run = null;
       const flush = () => {
         if (!run) return;
-        const { u0, u1, behind } = run;
+        const { behind } = run;
+        const u0 = run.u0 - wideU, u1 = run.u1 + wideU;
         run = null;
         if (u1 - u0 < 0.05 || !ours(behind)) return;
         beyond(u0, u1, b.bottom, b.top, () => {
