@@ -89,7 +89,9 @@ test('OBJ/PROP: typing the 2ND FL landing 13 1/2" down adds a riser where it is 
   await box.press('Enter');
   await page.waitForTimeout(200);
   const r = await risersOf(page, 5);
-  expect(r.stair).toEqual({ landDropIn: { upper: 13.5 }, riserCount: 17 });
+  // The riser is the layout's own (stairCurrentLayout adds it under a set
+  // landing, 14 Dec 2026), so nothing is written to riserCount.
+  expect(r.stair).toEqual({ landDropIn: { upper: 13.5 }, riserCount: null });
   expect(r.risers[0]).toBe(2);
   expect(r.risers.reduce((a, b) => a + b, 0)).toBe(17);
   expect(r.riserIn[0]).toBeCloseTo(6.75, 3);

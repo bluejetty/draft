@@ -188,7 +188,26 @@ if (!window.DraftStairGeometry) {
     const range = stairRiserRange(riseFt);
     const count = Number.isInteger(stair.riserCount) && range
       && stair.riserCount >= range.fewest && stair.riserCount <= range.most ? stair.riserCount : null;
-    return stairLayout(riseFt, count);
+    const layout = stairLayout(riseFt, count);
+    // A SET LANDING NEVER LEAVES A FLIGHT OVER THE MOST (jb, 14 Dec 2026, his
+    // TIMBER basement stair: landing 14" down, the 12 risers under it at
+    // 7 15/16": "please add a step to the bottom 2 flights"). OBJ/PROP adds
+    // the riser when the landing is typed; a floor height changed after, or
+    // a file saved before, gets it here: one riser more (two at most) into
+    // the stretch below, as long as the even share stays inside the limits.
+    if (!stair.landDropIn || !range) return layout;
+    const maxIn = stairStandards().maxRiserIn + 1e-6;
+    const over = lay => {
+      const split = stairShapeSplit(stair, lay);
+      const per = split ? stairFlightRisers(split, lay) : null;
+      return !!per && per.riserIn.some(r => r > maxIn);
+    };
+    let best = layout;
+    for (let more = 1; more <= 2 && over(best); more++) {
+      if (layout.risers + more > range.most) break;
+      best = stairLayout(riseFt, layout.risers + more);
+    }
+    return best;
   };
   // HOW MANY RISERS A RISE MAY TAKE: the fewest that keep each under the
   // maximum, the most that keep each over the minimum. Null with no rise.
