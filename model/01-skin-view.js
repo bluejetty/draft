@@ -1973,8 +1973,12 @@
     // owns the curve, through geometry-2d's control point, the same maths
     // the hit test reads.
     const R = window.DraftRender2D, G = window.DraftGeometry2D, LS = window.DraftLineStyles;
+    const baseAlpha = ctx.globalAlpha;
     lines().forEach(line => {
       if (!line.start || !line.end) return;
+      // A CONSTRUCTION LINE (jb, 14 Dec 2026) draws lighter, so the drafter
+      // can tell which lines the CONSTRUCTION LAYOUT leaves off.
+      ctx.globalAlpha = baseAlpha * (line.constructionLine === true ? 0.4 : 1);
       // ITS OWN WEIGHT, COLOUR AND STYLE (Movie, 19 Oct), off line-styles.js;
       // a line with none set is FINE, solid, in the skin's line ink -- what
       // every line drew before today.
