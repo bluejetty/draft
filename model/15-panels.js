@@ -3025,8 +3025,9 @@
       });
     });
     undoStack.push({ kind: 'props', edits });
-    // Arrow ends belong to the lines picked, never the next line drawn.
-    const { arrows: _arrows, ...lasting } = patch;
+    // Arrow ends belong to the lines picked, never the next line drawn; so
+    // does CONSTRUCTION LINE, so a new line always shows on the sheets.
+    const { arrows: _arrows, constructionLine: _construction, ...lasting } = patch;
     lineDefaults = { ...lineDefaults, ...lasting };
     keepLineDefaults();
     markDirty();
@@ -3244,6 +3245,41 @@
         hint.dataset.lineArrowsHint = '';
         hint.textContent = 'START = THE END YOU CLICKED FIRST. END = THE END YOU CLICKED LAST.';
         box.append(hint);
+      }
+      // LINE OR CONSTRUCTION LINE (jb, 14 Dec 2026: "SHOW ON CONST. LAYOUT /
+      // DON'T SHOW ON CONST. LAYOUT ... or how about call it CONSTRUCTION
+      // LINE (don't show) and then just LINE (show)"). A CONSTRUCTION LINE
+      // draws in MODEL, lighter, and is left off every CONSTRUCTION LAYOUT
+      // sheet, print and PDF (LAYOUT.html _seenAsPlan). Plan lines only: a
+      // line held on an elevation keeps its panel as it was.
+      if (!opts.lengthOf) {
+        const kindNow = (() => {
+          const first = lines[0].constructionLine === true;
+          return lines.every(l => (l.constructionLine === true) === first) ? (first ? 'construction' : 'line') : undefined;
+        })();
+        box.append(title('ON CONSTRUCTION LAYOUT'));
+        const kinds = document.createElement('div');
+        kinds.className = 'chip-row';
+        kinds.dataset.propRow = 'line-construction';
+        [
+          { id: 'line', name: 'LINE', tip: 'Shows on the CONSTRUCTION LAYOUT sheets, prints and PDFs' },
+          { id: 'construction', name: 'CONSTRUCTION LINE', tip: 'Drawn here in MODEL only (lighter): left off the CONSTRUCTION LAYOUT sheets, prints and PDFs' },
+        ].forEach(k => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'sel-chip';
+          chip.dataset.lineConstruction = k.id;
+          chip.title = k.tip;
+          chip.setAttribute('aria-pressed', String(kindNow === k.id));
+          chip.classList.toggle('lit', kindNow === k.id);
+          chip.textContent = k.name;
+          chip.addEventListener('click', () => {
+            writeLineStyle(lines, { constructionLine: k.id === 'construction' ? true : null });
+            refresh();
+          });
+          kinds.append(chip);
+        });
+        box.append(kinds);
       }
       // COLOUR: the full spectrum, and SKIN to hand the line back to the
       // page's own ink.

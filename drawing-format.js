@@ -1293,6 +1293,9 @@ if (!window.DraftDrawingFormat) {
       if (color) out.color = color;
       // ARROW ENDS (jb, 16 Nov): written only when there are some.
       if (LS.arrowsId && LS.arrowsId(line?.arrows) !== 'none') out.arrows = LS.arrowsId(line.arrows);
+      // A CONSTRUCTION LINE (jb, 14 Dec 2026): drawn in MODEL, left off the
+      // CONSTRUCTION LAYOUT sheets. Written only on one.
+      if (line?.constructionLine === true) out.constructionLine = true;
       return out;
     }
     // WITHOUT THE TABLE (a harness that loads this file alone): the raw
@@ -1301,6 +1304,7 @@ if (!window.DraftDrawingFormat) {
     if (['solid', 'dashed', 'dotdash', 'dotted'].includes(line?.style)) out.style = line.style;
     if (/^#[0-9a-f]{6}$/i.test(String(line?.color ?? ''))) out.color = String(line.color).toLowerCase();
     if (['start', 'end', 'both'].includes(line?.arrows)) out.arrows = line.arrows;
+    if (line?.constructionLine === true) out.constructionLine = true;
     return out;
   };
 

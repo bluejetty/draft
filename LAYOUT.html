@@ -1969,7 +1969,7 @@ class Component extends PageLogic {
       // now that the suite stands on its floor -- unless a window was put on
       // the shelf itself, which is a hand's work. suiteStood keeps a set
       // arranged after that from being dealt over again.
-      const stood = this._saved !== this._savedRaw;
+      const stood = this._stoodOnFloor === true;
       const overNothing = stood && !this.state.suiteStood && this.state.viewports.length > 0
         && !this.state.viewports.some(viewport => Number(viewport.levelId) < 0);
       if (stood) this.state.suiteStood = true;
@@ -2088,7 +2088,17 @@ class Component extends PageLogic {
   // The drawing as the sheets paint it: a shelf-only suite stood on its floor.
   _seenAsPlan(saved) {
     const format = window.DraftDrawingFormat;
-    return (saved && format.shelfOnFloor && format.shelfOnFloor(saved, { keep: true })) || saved;
+    const stood = (saved && format.shelfOnFloor && format.shelfOnFloor(saved, { keep: true })) || null;
+    // Whether a shelf-only suite was stood on its floor (read on open).
+    this._stoodOnFloor = !!stood && stood !== saved;
+    const seen = stood || saved;
+    // A CONSTRUCTION LINE (jb, 14 Dec 2026) is MODEL's alone: every sheet,
+    // print and PDF here paints this copy, so it leaves them off. The file
+    // in the store (`_savedRaw`) keeps them.
+    if (seen && Array.isArray(seen.lines) && seen.lines.some(line => line?.constructionLine === true)) {
+      return { ...seen, lines: seen.lines.filter(line => line?.constructionLine !== true) };
+    }
+    return seen;
   }
 
   _blankOverHouse() {
