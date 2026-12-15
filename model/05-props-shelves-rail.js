@@ -409,11 +409,40 @@
   };
 
   // DELETE A SECTION -- what the × beside a section's row did before the
-  // text list went (jb, 6 Dec 2026). Asked first, as it always was.
-  const deleteCut = cut => {
-    if (!cut) return false;
-    if (!window.confirm(`Delete section "${cut.name || cut.id}"?`)) return false;
-    drawing.cuts = cuts().filter(c => c.id !== cut.id);
+  // text list went (jb, 6 Dec 2026), and now the little X on its seat and
+  // DELETE on its picked cut line too (jb, 15 Dec 2026: "in the layouts can
+  // you put little X top right just in the section ones"; "can we make it
+  // so a person can grab it and delete it too").
+  //
+  // WHAT GOES WITH IT: the section's own drawing-over (dims, notes, lines,
+  // shapes, photos -- every elevation mark filed under its name) and the
+  // LAYOUT viewports of this file that show it. They go because they belong
+  // to nothing once the cut is gone, and because the NAME is free again: the
+  // next + CUT takes the first free S number (armCut), and marks left behind
+  // under "S2" would turn up on the new S2. ONE UNDO puts the lot back, in
+  // place. The names of the others do not change: delete S2 of S1-S3 and S3
+  // stays S3; the next cut made is the new S2.
+  //
+  // Returns the undo step (already pushed), or null.
+  const removeSection = cut => {
+    if (!drawing || !cut) return null;
+    const removed = [];
+    const take = (list, keep) => {
+      if (!Array.isArray(list)) return;
+      for (let i = list.length - 1; i >= 0; i -= 1) {
+        if (!keep(list[i])) removed.push({ list, index: i, item: list.splice(i, 1)[0] });
+      }
+    };
+    take(drawing.cuts, c => c !== cut);
+    if (!removed.length) return null;
+    take(drawing.elevationMarks, m => !(m && m.cut === cut.name));
+    take(drawing.underlays, u => !(u && u.cut === cut.name));
+    take(drawing.layout?.viewports, v => !(v && v.kind === 'section' && v.source == null
+      && Number(v.cutId) === Number(cut.id)));
+    // 'remove-items' puts them back last first, so they go in the order
+    // they came out -- each index right again when it is used.
+    const step = { kind: 'remove-items', removed };
+    undoStack.push(step);
     // A drafter looking AT the section being deleted has to be moved off
     // it, or the page keeps painting a cut the drawing no longer has.
     if (params.get('view') === CUT_VIEW + cut.id) {
@@ -421,6 +450,26 @@
       syncUrl();
     }
     markDirty();
+    return step;
+  };
+  // WHAT A SECTION CARRIES, said in the ask: a cut with his notes and dims
+  // on it is worth a second look before it goes.
+  const sectionCarries = cut => {
+    const marks = (drawing?.elevationMarks || []).filter(m => m && m.cut === cut.name).length;
+    const sheets = (drawing?.layout?.viewports || []).filter(v => v && v.kind === 'section'
+      && v.source == null && Number(v.cutId) === Number(cut.id)).length;
+    const said = [];
+    if (marks) said.push(`${marks} thing${marks === 1 ? '' : 's'} drawn on it`);
+    if (sheets) said.push(`${sheets} LAYOUT viewport${sheets === 1 ? '' : 's'}`);
+    return said;
+  };
+  const deleteCut = cut => {
+    if (!cut) return false;
+    const name = cut.name || cut.id;
+    const carries = sectionCarries(cut);
+    if (!window.confirm(`Delete section "${name}"?${carries.length ? ` Its ${carries.join(' and its ')} go with it.` : ''} UNDO brings it back.`)) return false;
+    if (!removeSection(cut)) return false;
+    sayOnStrip(`Section ${name} deleted. UNDO brings it back.`);
     buildChrome();
     paint();
     return true;
@@ -1768,6 +1817,14 @@
         bg.textContent = 'BG';
         bg.hidden = true;
         seat.append(bg);
+        // THE LITTLE X, on a section seat with a section in it (jb, 15 Dec
+        // 2026). A span in a button, like BG, so it stops the seat's press.
+        const x = document.createElement('span');
+        x.className = 'seat-x';
+        x.dataset.seatX = '';
+        x.textContent = '\u00d7';
+        x.hidden = true;
+        seat.append(x);
         const label = document.createElement('div');
         label.className = 'seat-label';
         seat.append(label);
@@ -1808,6 +1865,15 @@
       };
       seat.classList.toggle('active', spec.active);
       seat.onclick = spec.press;
+      const del = seat.querySelector('.seat-x');
+      const section = spec.cut && !spec.cut.auto && /^S/.test(String(spec.seatId)) ? spec.cut : null;
+      del.hidden = !section;
+      del.title = section ? `Delete section ${section.name || section.id} (UNDO brings it back)` : '';
+      del.onclick = section ? event => {
+        event.stopPropagation();
+        event.preventDefault();
+        deleteCut(section);
+      } : null;
       const bg = seat.querySelector('.seat-bg');
       bg.hidden = !spec.plan;
       if (spec.plan) {

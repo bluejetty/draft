@@ -1482,6 +1482,16 @@
     border:1px solid var(--edge-panel); }
   .seat-bg[hidden] { display:none; }
   .seat-bg[data-lit] { color: var(--surface-page); background: var(--accent); border-color: var(--accent); }
+  /* THE LITTLE X ON A SECTION SEAT (jb, 15 Dec 2026): deletes that section,
+     asked first, UNDO brings it back. Top right, where a plan seat wears BG;
+     sections only, never a plan, elevation or the spare + CUT seat. */
+  .seat-x { position:absolute; right:2px; top:2px; pointer-events:auto; cursor:pointer;
+    font-family: var(--font-ui); font-size:9px; font-weight:700; line-height:11px;
+    width:13px; height:13px; text-align:center; border-radius:2px;
+    background: var(--surface-panel); color: var(--ink-quiet);
+    border:1px solid var(--edge-panel); }
+  .seat-x[hidden] { display:none; }
+  .seat-x:hover { color: var(--surface-page); background: var(--draw-cut, #b04060); border-color: var(--draw-cut, #b04060); }
   .seat[disabled] { cursor:default; }
   .seat[disabled]:hover { border-color: var(--edge-panel); }
   .seat canvas { display:block; width:82px; height:54px; }
