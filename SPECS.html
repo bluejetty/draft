@@ -223,7 +223,11 @@
     }
 
     /* Printing: the sheets alone, at their true size, one per page. */
-    @page { size:11in 8.5in; margin:0; }
+    /* NAMED AND TURNED, not bare inches (jb, 15 Dec 2026: a system PDF
+       printer put the sheets sideways on portrait pages): "letter
+       landscape" is the form a browser hands to a printer as its paper AND
+       its orientation. */
+    @page { size:letter landscape; margin:0; }
     @media print {
       #measure { display:none !important; }
       body { background:#fff; }
