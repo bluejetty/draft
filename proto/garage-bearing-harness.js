@@ -3525,9 +3525,11 @@ const MUTATIONS = [
   // mutation.
   ['the cladding is clipped to the face polygon again, so it stops at the floor',
     src => src.replace(`      ctx.beginPath();
-      ctx.moveTo(xa, Y(lines.sill));
+      ctx.moveTo(xaF, Y(lines.sill));
+      if (xaF !== xa && tops.length) ctx.lineTo(xaF, Y(tops[0].top));
       tops.forEach(s => ctx.lineTo(X(s.u), Y(s.top)));
-      ctx.lineTo(xb, Y(lines.sill));
+      if (xbF !== xb && tops.length) ctx.lineTo(xbF, Y(tops[tops.length - 1].top));
+      ctx.lineTo(xbF, Y(lines.sill));
       ctx.closePath();
       ctx.clip();`, '      ctx.clip();')],
   // AND THE SECOND IS THE ORDER. The bands move to the end of the same
