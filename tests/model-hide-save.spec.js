@@ -101,7 +101,17 @@ async function moveCorner(page, dx, dy) {
 
 // The two hides, each on its own. Neither helper fires the other's event: a
 // case that fired both would prove neither listener.
+// A PAGE THAT GETS pagehide IS NO LONGER ON SCREEN, so it says hidden first --
+// without a visibilitychange, which is its own path (hideByVisibility). Left
+// 'visible', the page's lease heartbeat (every LEASE_HEARTBEAT_MS) kept beating
+// after the synthetic pagehide and could re-claim the lease the hide had just
+// released: on a slow CI runner it landed inside SETTLE and the lease read back
+// held by this page (rung 4a #2, 14-15 Dec 2026). A real unloading page has no
+// heartbeat left to beat.
 const hideByPagehide = page => page.evaluate(() => {
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true, get: () => 'hidden',
+  });
   window.dispatchEvent(new Event('pagehide'));
 });
 const hideByVisibility = page => page.evaluate(() => {
