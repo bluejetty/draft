@@ -92,6 +92,19 @@ test.describe('SPECS page', () => {
     });
   }
 
+  // jb, 15 Dec 2026: "page 2 has huge gap" -- only when printed. A sheet
+  // shrunk on screen carries a negative bottom margin; print kept it, so the
+  // sheets rode up over each other and the print ran a page long.
+  test('printed, each sheet is one whole page, the next starting where it ends', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 680 });
+    await openSpecs(page);
+    await page.emulateMedia({ media: 'print' });
+    const tops = await page.evaluate(() => [...document.querySelectorAll('.sheet')]
+      .map(sheet => { const r = sheet.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }));
+    expect(tops.length).toBeGreaterThan(1);
+    tops.forEach(([top, height], i) => expect([top, height], `sheet ${i + 1}`).toEqual([i * 816, 816]));
+  });
+
   test('the office master prints as flowed pages of numbered sections', async ({ page }) => {
     await openSpecs(page);
 

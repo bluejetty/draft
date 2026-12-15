@@ -231,7 +231,14 @@
       main { width:auto; margin:0; }
       .columns { display:block; }
       .sheets { gap:0; }
-      .sheet { width:11in; height:8.5in; border:0; box-shadow:none; transform:none !important; break-after:page; }
+      /* MARGIN TOO, NOT ONLY THE TRANSFORM (jb, 15 Dec 2026: "page 2 has
+         huge gap" -- only when printed). A zoomed-out sheet on screen carries
+         a NEGATIVE bottom margin to close the room its shrink leaves; print
+         put the sheet back to full size but kept that margin, so each next
+         sheet rode up over the one before and the print ran a page long,
+         page 2 near blank. And no padding above the first one. */
+      body, main, .columns, .pages-col, .sheets { margin:0 !important; padding:0 !important; }
+      .sheet { width:11in; height:8.5in; margin:0 !important; border:0; box-shadow:none; transform:none !important; break-after:page; break-inside:avoid; overflow:hidden; }
       .sheet:last-child { break-after:auto; }
       .spec-item[data-selected="true"] { background:none; }
       .in-place { display:none !important; }
