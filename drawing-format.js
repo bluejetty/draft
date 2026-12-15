@@ -379,6 +379,9 @@ if (!window.DraftDrawingFormat) {
         ...(textAt ? { textAt } : {}),
         ...(textSize ? { textSize } : {}),
         ...(words ? { text: words } : {}),
+        // A FLOOR LAYOUT'S OWN BEAM ROW (jb, 15 Dec 2026): the string it lays
+        // for the beam holding it up, filed on its own sheet.
+        ...(dimension?.framesUnder === true ? { framesUnder: true } : {}),
       };
     }), env.drops).filter(Boolean);
   };

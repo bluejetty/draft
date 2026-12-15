@@ -177,11 +177,13 @@ test('a FLOOR layout dimensions the floor only, not out to the garage', async ({
   // AND THE BEAM'S STRING: from the exterior wall to each column and on to
   // the far wall, on the side of the beam the stairwell is not. The main
   // floor's beam holds up the 2ND FL, so it is the 2ND FL layout's (jb, 12
-  // Dec 2026), and its string is filed with the beam, as the sheet borrows it.
+  // Dec 2026), and its string is filed on that layout's own sheet, marked
+  // framesUnder (jb, 15 Dec 2026: each sheet its own string).
   await autoDimsOn(page, 5, 'floor');
   await saveNow(page);
   saved = await savedFile(page);
-  const along = level(on(saved.dimensions, 3, 'floor', 'A-DIMS-COLS')).filter(s => Math.abs(s.start.z - 21) < 0.01);
+  const along = level(on(saved.dimensions, 5, 'floor', 'A-DIMS-COLS')).filter(s => Math.abs(s.start.z - 21) < 0.01);
+  expect(on(saved.dimensions, 5, 'floor', 'A-DIMS-COLS').every(d => d.framesUnder === true)).toBe(true);
   expect(xsOf(along), 'wall, post, post, wall').toEqual([0, 10, 16, 24]);
 });
 

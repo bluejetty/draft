@@ -1893,8 +1893,13 @@ if (!window.DraftLayoutPlan) {
       // their tags on the CEILING PLAN (jb, 29 Nov 2026).
       ceilingMarks: geo.ceilingMarksFor ? geo.ceilingMarksFor(saved, levelId, view ?? 'plan') : [],
       lines: only(of('lines')),
+      // ITS OWN BEAM ROW once MODEL has laid one (`framesUnder`, jb 15 Dec
+      // 2026: each sheet its own string); a file laid before then still
+      // borrows the one filed under.
       dimensions: under
-        ? of('dimensions').filter(dimension => !ownBeamRow(dimension)).concat(borrowed('dimensions', beamRow))
+        ? (of('dimensions').some(dimension => ownBeamRow(dimension) && dimension.framesUnder === true)
+          ? of('dimensions').filter(dimension => !ownBeamRow(dimension) || dimension.framesUnder === true)
+          : of('dimensions').filter(dimension => !ownBeamRow(dimension)).concat(borrowed('dimensions', beamRow)))
         : only(of('dimensions')),
       notes: only(of('notes')),
 

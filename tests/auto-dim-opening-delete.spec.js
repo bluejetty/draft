@@ -73,8 +73,9 @@ test('MAIN FL FLOOR LAYOUT: a COLS piece deleted stays off a re-lay; REGENERATE 
   await open(page);
   const cols = () => page.evaluate(() => shownDimensions().filter(d => d.auto && d.layer === 'A-DIMS-COLS')
     .map(d => `${d.start.x.toFixed(2)},${d.start.z.toFixed(2)}>${d.end.x.toFixed(2)},${d.end.z.toFixed(2)}`).sort());
-  // Laid fresh first: the fixture's stored strings are from an older lay.
-  await page.evaluate(() => { placeAutoDims(3, 'floor'); paint(); });
+  // Laid fresh first: the fixture's stored strings are from an older lay,
+  // some slid, and REGENERATE at the end lays them fresh.
+  await page.evaluate(() => { regenerateAutoDims(3, 'floor'); paint(); });
   await expect.poll(async () => (await cols(page)).length).toBeGreaterThan(1);
   const before = await cols();
   const gone = await page.evaluate(() => {
