@@ -2380,6 +2380,24 @@
   const deleteSelection = () => {
     if (!drawing || !selection.length) return 0;
     const pressMark = undoStack.length;
+    // A PICKED SECTION LINE (jb, 15 Dec 2026): the section goes, with what
+    // is drawn on it and its LAYOUT viewports (removeSection, model/05).
+    // No question here: DELETE on a picked thing never asks, and UNDO
+    // brings it back.
+    const cutPicks = selection.filter(entry => entry.type === 'cut');
+    if (cutPicks.length) {
+      const names = [];
+      cutPicks.forEach(({ item }) => { if (removeSection(item)) names.push(item.name || item.id); });
+      setSelection(selection.filter(entry => entry.type !== 'cut'));
+      if (names.length) {
+        sayOnStrip(`Section${names.length > 1 ? 's' : ''} ${names.join(', ')} deleted. UNDO brings ${names.length > 1 ? 'them' : 'it'} back.`);
+        buildChrome();
+      }
+      if (!selection.length) {
+        if (undoStack.length - pressMark > 1) undoStack.push({ kind: 'batch', steps: undoStack.splice(pressMark) });
+        return names.length;
+      }
+    }
     // AN AUTO STRING TAKES ITS ROW OFF THAT SIDE (Movie, 26 Oct: "when the
     // line is deleted i'd like the other lines to re-adjust") -- see
     // changeAutoRows. Every row a picked piece belongs to goes in one press,

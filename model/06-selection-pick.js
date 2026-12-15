@@ -1421,6 +1421,41 @@
     });
     return best;
   };
+  // A SECTION'S CUT LINE ON THE PLAN (jb, 15 Dec 2026: "cant seem to grab
+  // it" / "can we make it so a person can grab it and delete it too"). The
+  // line as it is drawn -- run clear across the plan to the dim gap
+  // (cutLineSpan, the painter's own) -- or either of its bubbles. Hand cuts
+  // only: E1-E4 are the house's own and come back when it builds.
+  const CUT_BUBBLE_R_PX = 8;
+  const cutMarkAt = worldPt => {
+    const CM = window.DraftCutMarks;
+    if (!CM || typeof cuts !== 'function') return null;
+    const s = toS(worldPt);
+    const all = drawing?.walls || [];
+    // HALF THE USUAL GRAB on the line itself: it runs right through the
+    // house, and a wider band would take presses meant for the walls it
+    // crosses. The bubbles are the easy grab.
+    let best = null, bestD = SELECT_GRAB_PX / 2;
+    cuts().forEach(cut => {
+      if (!cut || cut.auto || !cut.startPt || !cut.endPt) return;
+      const span = CM.cutLineSpan(all, { x: cut.startPt.x, y: 0, z: cut.startPt.z },
+        { x: cut.endPt.x, y: 0, z: cut.endPt.z }, cutMarkGapFt());
+      const p = toS(span.start), q = toS(span.end);
+      const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy);
+      if (len < 2) return;
+      const t = Math.max(0, Math.min(1, ((s.x - p.x) * dx + (s.y - p.y) * dy) / (len * len)));
+      let d = Math.hypot(s.x - (p.x + t * dx), s.y - (p.y + t * dy));
+      // THE BUBBLES stand just past each end (drawCutMarks2D): a press
+      // anywhere inside one counts as on the line.
+      const ux = dx / len, uy = dy / len, off = CUT_BUBBLE_R_PX + 2;
+      [[p, -1], [q, 1]].forEach(([at, side]) => {
+        const b = Math.hypot(s.x - (at.x + ux * side * off), s.y - (at.y + uy * side * off));
+        if (b <= CUT_BUBBLE_R_PX + 2) d = Math.min(d, 0);
+      });
+      if (d < bestD) { bestD = d; best = cut; }
+    });
+    return best;
+  };
   // THE ROW A DIMENSION STANDS IN: every dimension on this level and view
   // whose line is the same straight line (Movie, 6 Oct: the whole row slides
   // in or out together, staying straight and lined up).
@@ -1589,6 +1624,13 @@
     if (filterAllows('fixture')) {
       const fixture = fixtureAt(worldPt);
       if ((fixture && fixtureKindAllowed(fixture)) && take({ type: 'fixture', item: fixture })) return out;
+    }
+    // A SECTION CUT LINE, ahead of the dims it crosses near the house (jb's
+    // press on S1 took a dim). Thin, so it only wins right on the line or a
+    // bubble; a click again on the same spot steps to what is under it.
+    if (filterAllows('cut')) {
+      const cutHit = cutMarkAt(worldPt);
+      if (cutHit && take({ type: 'cut', item: cutHit })) return out;
     }
     // A DIMENSION IS ANNOTATION, painted over the plan, and its line stands
     // off what it measures -- so it is asked before the walls it sits beside.
@@ -1804,6 +1846,16 @@
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     selection.forEach(({ type, item }) => {
+      // A PICKED SECTION LINE is lit along its drawn length.
+      if (type === 'cut') {
+        const CM = window.DraftCutMarks;
+        if (!CM || !cuts().includes(item)) return;
+        const span = CM.cutLineSpan(drawing?.walls || [], { x: item.startPt.x, y: 0, z: item.startPt.z },
+          { x: item.endPt.x, y: 0, z: item.endPt.z }, cutMarkGapFt());
+        const p = toS(span.start), q = toS(span.end);
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+        return;
+      }
       // Only if it is still on screen's level: a selection kept across a level
       // change would paint a highlight over nothing.
       if (!(onScreen[type] || []).includes(item)) return;
