@@ -131,6 +131,11 @@
 <!-- SAVE DXF: the sheets as AutoCAD files for an engineer. -->
 <script src="./dxf-writer.js"></script>
 <script src="./pdf-writer.js"></script>
+<!-- THE SPECS AT THE BACK OF THE SET (jb, 15 Dec 2026): the SPECS page's own
+     sheets, built by the same builder, added after the last drawing sheet. -->
+<script src="./spec-master.js"></script>
+<script src="./spec-pages.js"></script>
+<script src="./spec-sheets.js"></script>
 <!-- A 3D VIEW viewport: a frame on viewer/, no 3D code on this page. -->
 <script src="./view3d-host.js"></script>
 <!-- HOLOGRAMS (8 Oct): another .draft under this one, its DEMO dashed --
@@ -350,6 +355,10 @@
   .lay-print-row input { accent-color: var(--accent); }
   .lay-print-row .lay-print-num { width:1.6em; color: var(--ink-quiet); }
   .lay-print-all { display:flex; gap:6px; margin-top:8px; }
+  /* + SPECIFICATIONS: a row in the list's dress, under it, for the pages that
+     follow the last drawing sheet. */
+  .lay-print-specs { margin-top:8px; border:1px solid var(--edge-panel); }
+  .lay-print-specs .lay-print-note { margin-left:auto; color: var(--ink-quiet); font-size:11px; }
   .lay-print-all button { flex:1; height:26px; border:1px solid var(--edge-panel); cursor:pointer;
     background-color: var(--surface-chip); color: var(--ink-secondary);
     font-family:'Barlow Condensed', system-ui, sans-serif; font-size:11px; font-weight:600; letter-spacing:0.06em; }
@@ -930,6 +939,12 @@
       <button type="button" id="lay-print-close" aria-label="Close">&times;</button>
     </div>
     <div id="lay-print-list" data-print-list></div>
+    <label class="lay-print-row lay-print-specs">
+      <input type="checkbox" data-print-specs />
+      <span class="lay-print-num">+</span>
+      <span>SPECIFICATIONS</span>
+      <span class="lay-print-note" data-print-specs-note></span>
+    </label>
     <div class="lay-print-all">
       <button type="button" data-print-all>ALL</button>
       <button type="button" data-print-none>NONE</button>
@@ -7360,7 +7375,36 @@ class Component extends PageLogic {
     this._printMessage = '';
     this._printBusy = false;
     document.querySelector('#lay-print-scrim').hidden = false;
+    this._printSpecsInfo = null;
     this._paintPrintDialog();
+    // How many spec pages, and on what paper -- laid out off screen, the
+    // way the package will lay them out.
+    this._specsDrawing().then(drawing => window.DraftSpecSheets?.countPages(drawing))
+      .then(info => { if (info) { this._printSpecsInfo = info; this._paintPrintDialog(); } })
+      .catch(() => {});
+  }
+
+  // THE SPECS AT THE BACK OF THE SET (jb, 15 Dec 2026: "make it so i can add
+  // the specs at the end of the construcion layouts as they are shown in
+  // specs area, and allow the 8x5x11 or 11x17"). A tick on the print card,
+  // kept between visits; the paper is the one picked on SPECS.
+  _printSpecsOn() {
+    try { return localStorage.getItem('layout.printSpecs') === '1'; } catch (e) { return false; }
+  }
+
+  _setPrintSpecs(on) {
+    try { localStorage.setItem('layout.printSpecs', on ? '1' : '0'); } catch (e) {}
+    this._paintPrintDialog();
+  }
+
+  // The specs are part of the drawing (SPECS writes its `specs` key into
+  // the same store this page reads), so read it fresh: an edit made on SPECS
+  // a minute ago prints.
+  async _specsDrawing() {
+    try {
+      const file = await window.SharedFileStore?.loadSharedFile(MODEL_STORAGE_BUCKET);
+      return file ? JSON.parse(await file.text()) : {};
+    } catch (e) { return {}; }
   }
 
   _closePrintDialog() {
@@ -7397,7 +7441,21 @@ class Component extends PageLogic {
       row.append(box, num, title);
       list.appendChild(row);
     }
+    const specsOn = this._printSpecsOn() && !!window.DraftSpecSheets;
+    const specsBox = document.querySelector('[data-print-specs]');
+    if (specsBox) {
+      specsBox.checked = specsOn;
+      specsBox.disabled = !!this._printBusy || !window.DraftSpecSheets;
+    }
+    const specsNote = document.querySelector('[data-print-specs-note]');
+    if (specsNote) {
+      const info = this._printSpecsInfo;
+      specsNote.textContent = info
+        ? `${info.count} PAGE${info.count === 1 ? '' : 'S'} \u00b7 ${info.paper.label} (SET ON SPECS)`
+        : '';
+    }
     const picked = this._printPick.size;
+    const pages = picked + (specsOn ? 1 : 0);
     // EACH PRESS COSTS BONES (jb, 11 Nov 2026: paper 2, PDF 5), named here
     // and refused at fewer -- the same rule as SAVE AS. The wallet is
     // re-read on every paint so a bone that dripped in while the card was
@@ -7419,11 +7477,11 @@ class Component extends PageLogic {
     document.querySelectorAll('[data-print-ink]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.printInk === ink)));
     const busy = this._printBusy;
     const go = document.querySelector('[data-print-go]');
-    go.disabled = !picked || busy || shortPrint;
+    go.disabled = !pages || busy || shortPrint;
     go.textContent = busy === 'print' ? 'PREPARING\u2026'
-      : `PRINT ${picked} SHEET${picked === 1 ? '' : 'S'}`;
+      : `PRINT ${picked} SHEET${picked === 1 ? '' : 'S'}${specsOn ? ' + SPECS' : ''}`;
     const pdf = document.querySelector('[data-print-pdf]');
-    pdf.disabled = !picked || busy || shortPdf;
+    pdf.disabled = !pages || busy || shortPdf;
     pdf.textContent = busy === 'pdf' ? 'WRITING\u2026' : 'SAVE PDF';
     const message = document.querySelector('[data-print-message]');
     message.hidden = !this._printMessage;
@@ -7467,7 +7525,8 @@ class Component extends PageLogic {
 
   async _printPackage(mode = 'print') {
     const sheets = [...this._printPick].sort((a, b) => a - b);
-    if (!sheets.length || this._printBusy) return;
+    const withSpecs = this._printSpecsOn() && !!window.DraftSpecSheets;
+    if ((!sheets.length && !withSpecs) || this._printBusy) return;
     // REFUSED AT FEWER BONES THAN THE PRICE -- the card already says so and
     // greys the press; this is the same answer for a press that got through
     // (Enter on a focused button, a stale paint).
@@ -7475,12 +7534,24 @@ class Component extends PageLogic {
     const toll = this._printToll(mode);
     if (W && toll && W.read().balance < toll) { this._paintPrintDialog(); return; }
     this._printBusy = mode;
+    // Every page of the package, in order: { canvas | url, pw, ph, specs }.
+    // The drawing sheets share the layout's paper; the spec pages after
+    // them may be another (8.5 x 11 behind 11 x 17 sheets).
     const urls = [];
     const canvases = [];
-    let size = null;
+    const pages = [];
     const release = () => {
       urls.forEach(url => URL.revokeObjectURL(url));
       canvases.forEach(canvas => { canvas.width = canvas.height = 0; });
+    };
+    const take = async (canvas, pw, ph, specs) => {
+      if (mode === 'pdf') { canvases.push(canvas); pages.push({ canvas, pw, ph, specs }); return; }
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('the sheet could not be drawn');
+      const url = URL.createObjectURL(blob);
+      urls.push(url);
+      pages.push({ url, pw, ph, specs });
+      canvas.width = canvas.height = 0;
     };
     try {
       // THE 3D VIEWS, drawn sharp for paper before the sheets are.
@@ -7495,13 +7566,18 @@ class Component extends PageLogic {
         // Let the dialog say so before the drawing holds the page.
         await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
         const { canvas, pw, ph } = this._printSheetCanvas(sheets[i]);
-        size = { pw, ph };
-        if (mode === 'pdf') { canvases.push(canvas); continue; }
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-        if (!blob) throw new Error('the sheet could not be drawn');
-        urls.push(URL.createObjectURL(blob));
-        canvas.width = canvas.height = 0;
+        await take(canvas, pw, ph, false);
       }
+      // THE SPECS, last: the SPECS page's own sheets, laid out off screen
+      // and painted at the same 300 dpi, on the paper picked on SPECS.
+      if (withSpecs) {
+        this._printMessage = 'Drawing the specifications\u2026';
+        this._paintPrintDialog();
+        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+        const specPages = await window.DraftSpecSheets.renderForPrint({ drawing: await this._specsDrawing(), dpi: 300 });
+        for (const page of specPages) await take(page.canvas, page.widthIn, page.heightIn, true);
+      }
+      if (!pages.length) throw new Error('nothing to print');
     } catch (error) {
       release();
       this._printBusy = false;
@@ -7510,7 +7586,7 @@ class Component extends PageLogic {
       document.querySelector('[data-print-message]').classList.add('lay-bad');
       return;
     }
-    if (mode === 'pdf') { await this._savePdf(canvases, size, sheets, release); return; }
+    if (mode === 'pdf') { await this._savePdf(pages, sheets, release); return; }
     // THE TOLL IS TAKEN HERE, once every sheet is drawn and nothing can
     // fail on this page any more: a sheet that would not draw costs nothing
     // (the catch above), and a wallet another tab emptied while the sheets
@@ -7528,7 +7604,7 @@ class Component extends PageLogic {
     this._printBusy = false;
     this._printMessage = '';
     document.querySelector('#lay-print-scrim').hidden = true;
-    await this._sendToPrinter(urls, size, sheets);
+    await this._sendToPrinter(pages, sheets);
   }
 
   // SAVE PDF: the sheets written into a PDF by this page (pdf-writer.js)
@@ -7536,12 +7612,14 @@ class Component extends PageLogic {
   // written and handed to the browser -- a sheet or a PDF that will not
   // write costs nothing -- and the BACKUP FILE email is offered after, as
   // it is after a SAVE AS, with the PDF in hand rather than a picker.
-  async _savePdf(canvases, { pw, ph }, sheets, release) {
+  async _savePdf(pages, sheets, release) {
+    const withSpecs = pages.some(page => page.specs);
+    const named = `${sheets.length ? `sheets ${sheets.join('-')}` : ''}${withSpecs ? `${sheets.length ? ' + ' : ''}specs` : ''}`;
     const W = window.DraftBoneWallet;
     const toll = this._printToll('pdf');
     const name = (this._saved?.name || this._fileName || 'drawing').toString()
       .replace(/\.(draft|json|model|plan)$/i, '').replace(/[<>&"\/\\:*?|]/g, '') || 'drawing';
-    const fileName = `${name} sheets ${sheets.join('-')}.pdf`;
+    const fileName = `${name} ${named}.pdf`;
     let blob;
     try {
       this._printMessage = 'Writing the PDF\u2026';
@@ -7549,8 +7627,8 @@ class Component extends PageLogic {
       await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
       if (!window.DraftPdfWriter) throw new Error('the PDF writer did not load');
       blob = await window.DraftPdfWriter.write({
-        title: `${name} \u2014 sheets ${sheets.join(', ')}`,
-        pages: canvases.map(canvas => ({ canvas, widthIn: pw, heightIn: ph })),
+        title: `${name} \u2014 ${named.replace(/-/g, ', ')}`,
+        pages: pages.map(page => ({ canvas: page.canvas, widthIn: page.pw, heightIn: page.ph })),
       });
     } catch (error) {
       release();
@@ -7573,7 +7651,7 @@ class Component extends PageLogic {
     document.querySelector('#lay-print-scrim').hidden = true;
     // A CHECK CAN TAKE THE FILE INSTEAD OF THE DOWNLOADS FOLDER.
     if (typeof window.__draftPdfCapture === 'function') {
-      window.__draftPdfCapture({ blob, name: fileName, sheets });
+      window.__draftPdfCapture({ blob, name: fileName, sheets, specs: pages.filter(page => page.specs).length });
     } else {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -7585,13 +7663,19 @@ class Component extends PageLogic {
       setTimeout(() => URL.revokeObjectURL(url), 0);
     }
     const status = document.querySelector('[data-layout-status]');
-    if (status) status.textContent = `SAVED ${sheets.length} SHEET${sheets.length === 1 ? '' : 'S'} AS PDF`;
+    if (status) status.textContent = `SAVED ${sheets.length} SHEET${sheets.length === 1 ? '' : 'S'}${withSpecs ? ' + SPECS' : ''} AS PDF`;
     window.DraftBackupEmail?.offer({ name: fileName, blob });
   }
 
   // THE BROWSER'S PRINT WINDOW, over a page of nothing but the sheets: one
   // to a page at the paper's own size, no margins -- the sheet has its own.
-  async _sendToPrinter(urls, { pw, ph }, sheets) {
+  async _sendToPrinter(pages, sheets) {
+    const urls = pages.map(page => page.url);
+    // The package's own paper is its first page's; a page on another paper
+    // (the specs on 8.5 x 11 behind 11 x 17 sheets) gets a named @page of
+    // its own, so one print window holds both sizes.
+    const { pw, ph } = pages[0];
+    const other = pages.find(page => page.pw !== pw || page.ph !== ph);
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true');
     frame.dataset.printFrame = '';
@@ -7603,8 +7687,11 @@ class Component extends PageLogic {
     doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${name} \u2014 sheets ${sheets.join(', ')}</title>`
       + `<style>@page{size:${pw}in ${ph}in;margin:0}html,body{margin:0;padding:0;background:white}`
       + `img{display:block;width:${pw}in;height:${ph}in;break-after:page;page-break-after:always}`
+      + (other ? `@page other{size:${other.pw}in ${other.ph}in;margin:0}`
+        + `img.other{page:other;width:${other.pw}in;height:${other.ph}in}` : '')
       + 'img:last-child{break-after:auto;page-break-after:auto}</style></head><body>'
-      + `${urls.map((url, i) => `<img src="${url}" alt="Sheet ${sheets[i]}">`).join('')}</body></html>`);
+      + `${pages.map((page, i) => `<img src="${page.url}"${page.pw !== pw || page.ph !== ph ? ' class="other"' : ''}`
+        + `${page.specs ? ' data-specs-page=""' : ''} alt="${page.specs ? 'Specifications' : `Sheet ${sheets[i]}`}">`).join('')}</body></html>`);
     doc.close();
     await Promise.all([...doc.images].map(img => (img.decode ? img.decode().catch(() => {}) : null)));
     const done = () => {
@@ -7752,6 +7839,7 @@ class Component extends PageLogic {
       this._paintPrintDialog();
     });
     on('[data-print-none]', 'click', () => { this._printPick = new Set(); this._paintPrintDialog(); });
+    on('[data-print-specs]', 'change', event => this._setPrintSpecs(event.target.checked));
     on('[data-print-ink="colour"]', 'click', () => this._setPrintInk('colour'));
     on('[data-print-ink="bw"]', 'click', () => this._setPrintInk('bw'));
     on('[data-print-go]', 'click', () => { this._printPackage('print'); });

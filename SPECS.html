@@ -56,6 +56,7 @@
   <script src="./file-row.js"></script>
   <script src="./spec-master.js"></script>
   <script src="./spec-pages.js"></script>
+  <script src="./spec-sheets.js"></script>
   <script src="./electric-symbols.js"></script>
   <!-- Self-hosted (see vendor/fonts.css): no third-party request on the
        critical path of the page. -->
@@ -125,6 +126,9 @@
     textarea.field { min-height:230px; resize:vertical; line-height:1.45; font-family:ui-monospace,'SFMono-Regular',Menlo,monospace; font-size:11px; }
     .btn { height:26px; padding:0 10px; border:1px solid var(--edge-panel); background:var(--surface-chip); color:var(--ink-primary); font-family:'Barlow Condensed',system-ui,sans-serif; font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; cursor:pointer; }
     .btn:hover { border-color:var(--accent-mark); color:var(--accent-mark); }
+    .paper-pick { display:inline-flex; }
+    .paper-pick .btn + .btn { border-left:0; }
+    .paper-pick .btn[aria-pressed="true"] { background:var(--accent-mark); border-color:var(--accent-mark); color:var(--surface-chip); }
     .btn[disabled] { opacity:.4; cursor:default; }
     .btn-row { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
     .flag { margin-top:10px; padding:8px 10px; font-size:11px; line-height:1.45; border-left:3px solid var(--ink-warn); background:color-mix(in srgb, var(--ink-warn) 8%, transparent); color:var(--ink-secondary); }
@@ -139,38 +143,12 @@
       font-family:'Barlow Condensed',system-ui,sans-serif; font-size:9.5px; line-height:1.32; letter-spacing:.01em; white-space:pre-wrap; }
 
     /* ── The paper ─────────────────────────────────────────────────────── */
-    /* 11 x 8.5 landscape at 96 dpi, the size the office spec pages are. */
+    /* The paper's look (size, head, columns, foot, spec type) lives in
+       spec-sheets.js, shared with CONSTRUCTION LAYOUT's print package so the
+       pages at the back of the set are these pages. 11 x 8.5 landscape at
+       96 dpi, the size the office spec pages are. What is here is SPECS's
+       own: picking, the measuring box's place, typing on the paper. */
     .sheets { display:flex; flex-direction:column; align-items:center; gap:14px; }
-    .sheet, .sheet-measure { position:relative; width:1056px; height:816px; background:#fff;
-      /* AND ITS OWN INK. The background was always #fff and stayed literal
-         because the sheet is PAPER -- but the TEXT on it was inherited from
-         the body, and the body's colour is a role now. On a night skin that
-         made it near-white ink on white paper: the whole spec set invisible,
-         and a probe that only read BACKGROUNDS said everything was fine.
-         A screenshot caught it. Paper is dark ink on white, on all four
-         skins, because it is a drawing of a printed page. */
-      color:#1d1f20; border:1px solid rgba(29,31,32,.2); box-shadow:0 1px 3px rgba(0,0,0,.08); padding:36px 36px 30px; transform-origin:top center; }
-    .sheet-head { display:flex; align-items:baseline; gap:10px; border-bottom:1.5px solid #1d1f20; padding-bottom:5px; margin-bottom:9px; }
-    .sheet-head .title { font-family:'Barlow Condensed',system-ui,sans-serif; font-size:16px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; }
-    .sheet-head .job { margin-left:auto; font-family:'Barlow Condensed',system-ui,sans-serif; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:rgba(29,31,32,.6); }
-    .sheet-cols { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; height:695px; }
-    .sheet-col { overflow:hidden; }
-    .sheet-foot { position:absolute; left:36px; right:36px; bottom:11px; display:flex; font-family:'Barlow Condensed',system-ui,sans-serif; font-size:9px; letter-spacing:.06em; text-transform:uppercase; color:rgba(29,31,32,.5); }
-    .sheet-foot .no { margin-left:auto; }
-
-    /* Spec type. Small, tight, upper — the way a spec column is set. */
-    .spec-item { font-family:'Barlow Condensed',system-ui,sans-serif; font-size:9.5px; line-height:1.32; letter-spacing:.01em; }
-    .spec-head { font-size:10.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding-top:6px; }
-    .spec-head:first-child { padding-top:0; }
-    .spec-div { font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; border-bottom:1px solid #1d1f20; padding:7px 0 2px; margin-bottom:2px; }
-    .spec-div:first-child { padding-top:0; }
-    .spec-line { white-space:pre-wrap; }
-    .spec-row { display:grid; grid-template-columns:78px minmax(0,1fr); gap:5px; }
-    .spec-row.legend { grid-template-columns:34px minmax(0,1fr); align-items:center; }
-    .spec-row .cell-a { font-weight:600; }
-    .spec-row canvas { display:block; }
-    .spec-blank { color:rgba(29,31,32,.35); }
-    .spec-row.legend .spec-blank { min-height:18px; }
     .spec-item[data-hit] { cursor:pointer; }
     .spec-item[data-hit]:hover { background:rgba(89,128,166,.11); }
     .spec-item[data-selected="true"] { background:rgba(89,128,166,.16); }
@@ -223,7 +201,16 @@
     }
 
     /* Printing: the sheets alone, at their true size, one per page. */
-    @page { size:11in 8.5in; margin:0; }
+    /* THE PRINTED PAPER IS THE JOB'S: 8.5 x 11, or 11 x 17 with the letter
+       page blown up to fill its height, centred (jb, 15 Dec 2026). The
+       @page size is written by the script into style[data-spec-page] as
+       the paper is picked; this is the letter default it starts from.
+       NAMED AND TURNED, not bare inches (jb, 15 Dec 2026: a system PDF
+       printer put the sheets sideways on portrait pages): "letter
+       landscape" is the form a browser hands to a printer as its paper AND
+       its orientation, where 11in 8.5in left some printers on their own
+       portrait default. */
+    @page { size:letter landscape; margin:0; }
     @media print {
       #measure { display:none !important; }
       body { background:#fff; }
@@ -231,8 +218,18 @@
       main { width:auto; margin:0; }
       .columns { display:block; }
       .sheets { gap:0; }
-      .sheet { width:11in; height:8.5in; border:0; box-shadow:none; transform:none !important; break-after:page; }
-      .sheet:last-child { break-after:auto; }
+      /* MARGIN TOO, NOT ONLY THE TRANSFORM (jb, 15 Dec 2026: "page 2 has
+         huge gap" -- only when printed). A zoomed-out sheet on screen carries
+         a NEGATIVE bottom margin to close the room its shrink leaves; print
+         put the sheet back to full size but kept that margin, so each next
+         sheet rode up over the one before and the print ran a page long,
+         page 2 near blank. And no padding above the first one. */
+      body, main, .columns, .pages-col, .sheets { margin:0 !important; padding:0 !important; }
+      .spec-sheets .sheet { width:11in; height:8.5in; margin:0 !important; border:0; box-shadow:none; transform:none !important; break-after:page; break-inside:avoid; overflow:hidden; }
+      .spec-sheets .sheet:last-child { break-after:auto; }
+      /* 11 x 17: the same sheet x 11/8.5, so it fills the 11" height; the
+         14.24" it comes to sits centred on the 17". */
+      body[data-specs-paper="ledger"] .spec-sheets .sheet { transform:scale(1.2941) !important; transform-origin:top center; }
       .spec-item[data-selected="true"] { background:none; }
       .in-place { display:none !important; }
       /* Only the paper prints: the shell's fixed bars and any card are
@@ -275,14 +272,18 @@
           <button class="btn" data-zoom-in title="Bigger">+</button>
           <span class="count" data-page-count style="color:rgba(29,31,32,.5); font-size:11px;"></span>
           <span class="spacer"></span>
+          <span class="paper-pick" role="group" aria-label="Paper size">
+            <button class="btn" data-spec-paper="letter" aria-pressed="true" title="Print on 8.5 x 11 (letter, landscape)">8.5 &times; 11</button>
+            <button class="btn" data-spec-paper="ledger" aria-pressed="false" title="Print on 11 x 17 like the drawing sheets: the same page, enlarged">11 &times; 17</button>
+          </span>
           <button class="btn" data-reflow title="Re-flow — lay the text out again so every column fills before it breaks">Re-flow</button>
           <button class="btn" data-print>Print</button>
         </div>
-        <div class="sheets" data-sheets></div>
+        <div class="sheets spec-sheets" data-sheets></div>
       </section>
     </div>
     <div id="status" role="status"></div>
-    <div id="measure" class="sheet-measure" aria-hidden="true"><div class="sheet-cols"><div class="sheet-col" data-measure-col></div></div></div>
+    <div id="measure" class="spec-sheets sheet-measure" aria-hidden="true"><div class="sheet-cols"><div class="sheet-col" data-measure-col></div></div></div>
   </main>
   <!-- page:'specs' marks SPECIFICATIONS as where you are, off the one PAGES
        table. It mounts above the page's own script for the reason PROJECT's
@@ -300,8 +301,7 @@
     (async () => {
       const format = window.DraftDrawingFormat;
       const master = window.DraftSpecMaster;
-      const pager = window.DraftSpecPages;
-      const symbols = window.DraftElectricSymbols;
+      const sheetsKit = window.DraftSpecSheets;
       const BUCKET = 'model-drawing';
 
       // ── The drawing ──────────────────────────────────────────────────────
@@ -326,35 +326,7 @@
       // a master id, so a master section improved next year improves this job
       // too unless this job said otherwise.
       const overrideFor = id => specs.sections.find(section => section.id === id) || null;
-      const resolved = () => {
-        const out = master.sections().map(section => {
-          const over = overrideFor(section.id);
-          return {
-            ...section,
-            off: !!over?.off,
-            body: over && typeof over.body === 'string' ? over.body : section.body,
-            edited: !!(over && typeof over.body === 'string'),
-            added: false,
-          };
-        });
-        specs.sections.filter(section => section.added).forEach(section => {
-          out.push({
-            id: section.id,
-            div: section.div,
-            divTitle: master.divisionTitle(section.div) || `DIVISION ${section.div}`,
-            title: section.title,
-            kind: section.kind,
-            body: section.body,
-            verify: false,
-            note: null,
-            off: false,
-            edited: false,
-            added: true,
-          });
-        });
-        // Division order, then the drafter's own numbering inside it.
-        return out.sort((a, b) => a.div - b.div || a.id.localeCompare(b.id, 'en', { numeric: true }));
-      };
+      const resolved = () => sheetsKit.resolved(specs);
 
       const statusEl = document.querySelector('#status');
       let statusTimer = null;
@@ -405,10 +377,10 @@
       const setOverride = (id, changes) => {
         const rest = specs.sections.filter(section => section.id !== id);
         const current = overrideFor(id) || { id };
-        specs = format.specs({ sections: [...rest, { ...current, ...changes }] });
+        specs = format.specs({ ...specs, sections: [...rest, { ...current, ...changes }] });
       };
       const dropOverride = id => {
-        specs = format.specs({ sections: specs.sections.filter(section => section.id !== id) });
+        specs = format.specs({ ...specs, sections: specs.sections.filter(section => section.id !== id) });
       };
 
       // ── Painting a section into column-width elements ────────────────────
@@ -421,169 +393,53 @@
         return node;
       };
 
-      // Each legend line names a symbol; the mark beside it is the electric
-      // painter's own (the one the ELECTRIC plan draws), so the spec and the
-      // plan always show the same thing. The spec's names map onto the
-      // painter's kinds here. The four jacks are left blank for now (jb, 11
-      // Dec 2026: "we don't need the first 4 can skip those"), and a name the
-      // painter does not know prints blank rather than as a stand-in.
-      const LEGEND_KINDS = {
-        'outlet-220': 'stove-outlet',
-        'outlet-110': 'outlet',
-        switch: 'switch',
-        'vent-fan-light': 'fan-light',
-        'vent-fan': 'vent-fan',
-        undercabinet: 'undercab',
-        recessed: 'pot',
-        'wall-light': 'wall-light',
-        'ceiling-light': 'light',
-        'switch-wire': 'wire',
-      };
-      const LEGEND_SKIP = new Set(['tel-cable-lan', 'tel', 'cable', 'lan', 'jack']);
-      // The cell is 32 x 18 on the page; the canvas behind it is drawn at four
-      // times that so the marks stay crisp when the page is zoomed or printed.
-      const CELL_W = 32, CELL_H = 18, CELL_RES = 4, CELL_FT_PX = 13;
-      // A list reads one mark at a time, so the very small ones (the $ and the
-      // undercabinet light) are drawn larger than true scale and the two fan
-      // boxes a little smaller, to sit evenly down the column.
-      const CELL_SCALE = { switch: 2, undercab: 1.6, 'fan-light': 0.85, 'vent-fan': 0.85 };
-      const legendCell = name => {
-        const kind = LEGEND_SKIP.has(name) ? null
-          : LEGEND_KINDS[name] || (symbols && symbols.KINDS[name] ? name : null);
-        if (!kind || !symbols || !symbols.drawLegendMark) return el('spec-blank', '');
-        const canvas = document.createElement('canvas');
-        canvas.width = CELL_W * CELL_RES; canvas.height = CELL_H * CELL_RES;
-        canvas.style.width = `${CELL_W}px`; canvas.style.height = `${CELL_H}px`;
-        canvas.dataset.symbol = kind;
-        const ctx = canvas.getContext('2d');
-        ctx.scale(CELL_RES, CELL_RES);
-        symbols.drawLegendMark(ctx, kind, 12, CELL_H / 2, CELL_FT_PX * (CELL_SCALE[kind] || 1), { weight: 1 });
-        return canvas;
-      };
-
-      const itemsFor = section => {
-        const items = [];
-        items.push({ key: `${section.id}::head`, node: (() => {
-          const node = el('spec-item spec-head', `${section.id}  ${section.title}`);
-          return node;
-        })(), keepWithNext: true, id: section.id });
-        const lines = section.kind === 'notes'
-          ? String(section.body || '').split('\n')
-          : null;
-        if (lines) {
-          lines.forEach((line, index) => {
-            items.push({
-              key: `${section.id}::${index}`,
-              node: el('spec-item spec-line', line || ' '),
-              keepWithNext: false,
-              id: section.id,
-            });
-          });
-        } else {
-          master.rows(section.body).forEach((cells, index) => {
-            const row = el(`spec-item spec-row${section.kind === 'legend' ? ' legend' : ''}`);
-            if (section.kind === 'legend') {
-              row.appendChild(legendCell(cells[0]));
-              row.appendChild(el('cell-b', cells[1] || cells[0]));
-            } else if (cells.length > 1) {
-              row.appendChild(el('cell-a', cells[0]));
-              row.appendChild(el('cell-b', cells.slice(1).join(' ')));
-            } else {
-              const only = el('cell-b', cells[0]);
-              only.style.gridColumn = '1 / -1';
-              row.appendChild(only);
-            }
-            items.push({ key: `${section.id}::${index}`, node: row, keepWithNext: false, id: section.id });
-          });
-        }
-        return items;
-      };
-
-      // The whole document as flowable items, division rules included.
-      const buildItems = () => {
-        const items = [];
-        let lastDiv = null;
-        resolved().filter(section => !section.off).forEach(section => {
-          if (section.div !== lastDiv) {
-            lastDiv = section.div;
-            items.push({
-              key: `div::${section.div}`,
-              node: el('spec-item spec-div', `${section.div}. ${section.divTitle}`),
-              keepWithNext: true,
-              id: null,
-            });
-          }
-          itemsFor(section).forEach(item => items.push(item));
-        });
-        return items;
-      };
-
       // ── Flow and paint ───────────────────────────────────────────────────
+      // The sheets are built by spec-sheets.js, the same builder CONSTRUCTION
+      // LAYOUT's print package uses for the specs at the back of the set.
       const sheetsEl = document.querySelector('[data-sheets]');
       const measureEl = document.querySelector('[data-measure-col]');
-      const COLUMN_HEIGHT = 695; // .sheet-cols height, in px at 96 dpi
       let selectedId = null;
       // The sheet is 1056 px wide at true size, which is wider than the middle
       // column on a laptop — so it opens a little reduced and zooms up.
       let zoom = 0.8;
 
       const repaint = () => {
-        const items = buildItems();
-        // Measure at column width by putting the real nodes in a hidden box
-        // the same width — the type is what it is, so the only honest height
-        // is the one the browser gives it.
-        measureEl.textContent = '';
-        items.forEach(item => measureEl.appendChild(item.node));
-        // Margins count: a division rule carries 2px under its line, and a
-        // height read off the box alone leaves that out of every rule.
-        const outer = node => {
-          const style = getComputedStyle(node);
-          return node.getBoundingClientRect().height
-            + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
-        };
-        const measured = items.map(item => ({
-          key: item.key,
-          h: outer(item.node),
-          keepWithNext: item.keepWithNext,
-        }));
-        const pages = pager.flow(measured, COLUMN_HEIGHT, 3);
-        const byKey = new Map(items.map(item => [item.key, item]));
-
-        sheetsEl.textContent = '';
-        pages.forEach((page, pageIndex) => {
-          const sheet = el('sheet');
-          sheet.dataset.sheet = String(pageIndex + 1);
-          sheet.style.transform = `scale(${zoom})`;
-          if (zoom !== 1) sheet.style.marginBottom = `${(zoom - 1) * 816}px`;
-          const head = el('sheet-head');
-          head.appendChild(el('title', pageIndex === 0 ? 'Specifications' : 'Specifications (cont.)'));
-          head.appendChild(el('job', jobLine));
-          sheet.appendChild(head);
-          const cols = el('sheet-cols');
-          page.forEach(column => {
-            const col = el('sheet-col');
-            column.forEach(key => {
-              const item = byKey.get(key);
-              if (!item) return;
-              if (item.id) {
-                item.node.dataset.hit = item.id;
-                item.node.dataset.selected = String(item.id === selectedId);
-              }
-              col.appendChild(item.node);
-            });
-            cols.appendChild(col);
-          });
-          sheet.appendChild(cols);
-          const foot = el('sheet-foot');
-          foot.appendChild(el('who', 'Office master specification'));
-          foot.appendChild(el('no', `Page ${pageIndex + 1} of ${pages.length}`));
-          sheet.appendChild(foot);
-          sheetsEl.appendChild(sheet);
+        const pages = sheetsKit.layout({
+          host: sheetsEl, measureCol: measureEl, specs, jobLine, zoom,
+          mark: (item, node) => {
+            if (!item.id) return;
+            node.dataset.hit = item.id;
+            node.dataset.selected = String(item.id === selectedId);
+          },
         });
         document.querySelector('[data-page-count]').textContent =
-          `${pages.length} page${pages.length === 1 ? '' : 's'}`;
-        measureEl.textContent = '';
+          `${pages} page${pages === 1 ? '' : 's'}`;
+        paintPaper();
       };
+
+      // THE PAPER (jb, 15 Dec 2026: "allow the 8x5x11 or 11x17"). Saved with
+      // the job's specs; it decides the printed size here and on the
+      // CONSTRUCTION LAYOUT print package. 11 x 17 is this same page blown up.
+      const pageRule = document.createElement('style');
+      pageRule.dataset.specPage = '';
+      document.head.appendChild(pageRule);
+      const paintPaper = () => {
+        const paper = sheetsKit.paperOf(specs);
+        document.body.dataset.specsPaper = paper.key;
+        pageRule.textContent = `@page { size:${paper.key} landscape; margin:0; }`;
+        document.querySelectorAll('[data-spec-paper]').forEach(button =>
+          button.setAttribute('aria-pressed', String(button.dataset.specPaper === paper.key)));
+      };
+      document.querySelectorAll('[data-spec-paper]').forEach(button => {
+        button.disabled = readOnly;
+        button.addEventListener('click', () => {
+          const key = button.dataset.specPaper;
+          if (sheetsKit.paperOf(specs).key === key) return;
+          specs = format.specs({ ...specs, paper: key });
+          paintPaper();
+          save(`Specs print on ${sheetsKit.PAPERS[key].label}.`);
+        });
+      });
 
       sheetsEl.addEventListener('click', event => {
         if (event.target.closest('.in-place')) return;
