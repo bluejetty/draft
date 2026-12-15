@@ -813,7 +813,7 @@
         paint();
         return true;
       }
-      if (elevHeadroomHeld) { elevHeadroomHeld = null; paint(); }
+      if (elevHeadroomHeld) { elevHeadroomHeld = null; showElevMarkProps(); paint(); }
       // A WINDOW OR DOOR SIZE FIRST (jb, 4 Dec 2026): its box is tight round
       // the figures, so a press in it means the size. The press picks it and
       // a drag from there moves it -- in the view's feet, so LAYOUT and
@@ -918,6 +918,13 @@
       && (drawing?.fenestrations || []).find(x => String(x.id) === String(elevTagSelected));
     if (tagF && typeof elevTagPropsNode === 'function' && window.ModelProps) {
       window.ModelProps.set(tagF.type === 'door' ? 'DOOR SIZE' : 'WINDOW SIZE', elevTagPropsNode(tagF));
+      selectionPanelUp = true;
+      if (typeof renderObjProp === 'function') renderObjProp();
+      return;
+    }
+    // A HELD HEADROOM DIMENSION: what it reads, and DELETE (model/15).
+    if (elevHeadroomHeld != null && activeCut() && typeof elevHeadroomPropsNode === 'function' && window.ModelProps) {
+      window.ModelProps.set('HEADROOM DIMENSION', elevHeadroomPropsNode(String(elevHeadroomHeld)));
       selectionPanelUp = true;
       if (typeof renderObjProp === 'function') renderObjProp();
       return;
@@ -1427,6 +1434,7 @@
       markDirty();
       sayOnStrip('Headroom dimension taken off this section \u2014 UNDO brings it back.');
     }
+    showElevMarkProps();
     paint();
   };
   const deleteElevMark = () => {

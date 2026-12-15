@@ -3451,6 +3451,37 @@
     showElevMarkProps();
     paint();
   };
+  // A HELD AUTOMATIC HEADROOM DIMENSION (jb, 14 Dec 2026: held, OBJ / PROP
+  // still said PICK ANYTHING). It has no record of its own -- the section
+  // draws it from the stair and what is over it -- so it has nothing to set:
+  // the panel says what it reads and gives DELETE. Its size is the view's
+  // dimension size (cut-view viewDimTextPx).
+  const elevHeadroomPropsNode = key => {
+    const box = document.createElement('div');
+    box.dataset.propRow = 'elev-headroom';
+    let said = [];
+    try { said = JSON.parse((typeof canvas !== 'undefined' && canvas.getAttribute('data-section-headroom')) || '[]'); } catch (_) { said = []; }
+    const m = said.find(x => x && x.key === key);
+    const reads = document.createElement('div');
+    reads.className = 'sel-help';
+    reads.dataset.elevHeadroomReads = '';
+    const band = m ? { green: 'MEETS THE STANDARDS HEADROOM', yellow: 'UNDER THE STANDARDS HEADROOM', red: 'UNDER 1950 MM (6\'-4 3/4")' }[m.band] : '';
+    reads.textContent = m ? `${feetLabel(m.h)} HEADROOM${band ? ` \u2014 ${band}` : ''}` : 'HEADROOM';
+    box.append(reads);
+    const row = document.createElement('div');
+    row.className = 'chip-row';
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'sel-chip'; del.dataset.elevHeadroomDelete = ''; del.textContent = 'DELETE';
+    del.title = 'Take this headroom dimension off this section (UNDO brings it back)';
+    del.addEventListener('click', () => { if (typeof deleteElevHeadroom === 'function') deleteElevHeadroom(); });
+    row.append(del);
+    box.append(row);
+    const hint = document.createElement('div');
+    hint.className = 'sel-help';
+    hint.textContent = 'DRAWN BY THE SECTION FROM THE STAIR NOSING TO THE NEAREST CEILING OR BEAM CORNER. DELETE TAKES IT OFF THIS SECTION; UNDO BRINGS IT BACK.';
+    box.append(hint);
+    return box;
+  };
   const elevDimPropsNode = mark => {
     const box = document.createElement('div');
     box.dataset.propRow = 'elev-dim';
@@ -7967,6 +7998,12 @@
       objWin.dataset.objpropKind = 'elev-tag';
       title.textContent = heldTag.type === 'door' ? 'DOOR SIZE' : 'WINDOW SIZE';
       props.replaceChildren(elevTagPropsNode(heldTag));
+      return;
+    }
+    if (typeof activeCut === 'function' && activeCut() && elevHeadroomHeld != null) {
+      objWin.dataset.objpropKind = 'elev-headroom';
+      title.textContent = 'HEADROOM DIMENSION';
+      props.replaceChildren(elevHeadroomPropsNode(String(elevHeadroomHeld)));
       return;
     }
     if (held && held.kind === 'note' && typeof elevNotePropsNode === 'function') {

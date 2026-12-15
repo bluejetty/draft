@@ -95,3 +95,49 @@ test('the file reader keeps a section\'s deleted headroom keys', async ({ page }
   await s2(page, d);
   expect((await marks(page)).map(m => m.key)).toEqual(['1:2']);
 });
+
+// THE HEADROOM FIGURE IS THE SAME SIZE AS THE VIEW'S OTHER DIMENSIONS (jb,
+// 14 Dec 2026: "the text on the auto generated headroom measure is different
+// scale than the regular dimenesion, can we match them at the smaller size").
+test('the HEADROOM figure is set in the same size as a dimension on the section', async ({ page }) => {
+  const drawing = JB();
+  drawing.elevationMarks = (drawing.elevationMarks || []).concat([{ id: 'mark-hr-size', cut: 'S2', kind: 'dim',
+    a: { u: 0, e: 0 }, b: { u: 0, e: 8 }, la: { u: -3, e: 0 }, lb: { u: -3, e: 8 } }]);
+  await page.addInitScript(() => {
+    window.__fonts = [];
+    const f = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t, ...a) {
+      if (this.canvas && this.canvas.id === 'plan') window.__fonts.push({ t: String(t), font: String(this.font) });
+      return f.call(this, t, ...a);
+    };
+  });
+  const errors = await s2(page, drawing);
+  expect(errors).toEqual([]);
+  const size = font => parseFloat((/([\d.]+)px/.exec(font) || [])[1]);
+  const fonts = await page.evaluate(() => window.__fonts);
+  const hr = fonts.filter(x => /HEADROOM/.test(x.t)).map(x => size(x.font));
+  const dim = fonts.filter(x => x.t === '8\'-0"').map(x => size(x.font));
+  expect(hr.length).toBeGreaterThan(0);
+  expect(dim.length).toBeGreaterThan(0);
+  const last = a => a[a.length - 1];
+  expect(last(hr)).toBeCloseTo(last(dim), 3);
+});
+
+// HELD, IT FILLS THE OBJ / PROP WINDOW (jb's screen, 14 Dec 2026: the strip
+// said HEADROOM DIMENSION HELD and OBJ / PROP still said PICK ANYTHING).
+test('a held headroom figure fills OBJ / PROP: what it reads, and DELETE', async ({ page }) => {
+  await s2(page);
+  await page.locator('#objprop-tab').click();
+  const plate = await page.evaluate(() => elevHeadroomPlates.find(p => p.key === '2:2'));
+  const box = await page.locator('#plan').boundingBox();
+  await page.mouse.click(box.x + plate.x + plate.w / 2, box.y + plate.y + plate.h / 2);
+  const win = page.locator('[data-objprop-kind="elev-headroom"]');
+  await expect(win).toHaveCount(1);
+  await expect(win.locator('[data-objprop-title]')).toHaveText('HEADROOM DIMENSION');
+  await expect(win.locator('[data-elev-headroom-reads]')).toContainText('7\'-7 5/8" HEADROOM');
+  await win.locator('[data-elev-headroom-delete]').click();
+  await expect.poll(async () => (await marks(page)).map(m => m.key)).toEqual(['1:2']);
+  await expect(page.locator('[data-objprop-kind="elev-headroom"]')).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await marks(page)).map(m => m.key).sort()).toEqual(['1:2', '2:2']);
+});
