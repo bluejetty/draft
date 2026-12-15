@@ -3947,7 +3947,9 @@ if (!window.DraftDrawingFormat) {
       seen.add(sectionId);
       return entry;
     }).filter(Boolean);
-    return { sections };
+    // THE PRINTED PAPER (jb, 15 Dec 2026): 'ledger' (11 x 17, the letter page
+    // blown up) is carried; letter is the default and carries nothing.
+    return raw?.paper === 'ledger' ? { sections, paper: 'ledger' } : { sections };
   };
 
   // Backgrounds are at most two other levels, never the active one.
