@@ -1762,8 +1762,12 @@ function run(win) {
           return painted.modelFills.some(o => {
             if (o.seq <= f.seq) return false;
             const q = boxOf(o);
+            // Across the whole opening: the door's own size tag sits on a
+            // little paper backing at its middle (jb, 15 Dec 2026), and that
+            // patch is not a wall in front of it.
             return u > q.lo + 1e-6 && u < q.hi - 1e-6
-              && e > q.bot + 1e-6 && e < q.top - 1e-6;
+              && e > q.bot + 1e-6 && e < q.top - 1e-6
+              && q.hi - q.lo > b.hi - b.lo - 0.05;
           });
         };
         want.forEach(door => {
