@@ -1491,11 +1491,15 @@
     const across = horizontal ? 'z' : 'x', run = horizontal ? 'x' : 'z';
     const m = dim.moved;
     const line = dim.start[across] - (m && m.axis === across && Number.isFinite(Number(m.by)) ? Number(m.by) : 0);
-    const seg = (segs || []).find(s => s && Number.isFinite(s.own) && s.layer === dim.layer
+    const seg = (segs || []).find(s => s && (Number.isFinite(s.own) || s.kind) && s.layer === dim.layer
       && Math.abs(s.start[across] - line) < 0.01
       && Math.abs(Math.min(s.start[run], s.end[run]) - along.a) < 0.01
       && Math.abs(Math.max(s.start[run], s.end[run]) - along.b) < 0.01);
-    return seg ? { own: seg.own, ...(Number.isInteger(seg.nth) ? { nth: seg.nth } : {}) } : null;
+    if (!seg) return null;
+    // A STAIR OPENING'S OR A BEAM'S POSTS' PIECE is kept by its kind
+    // (placeAutoDims), and the perimeter stack never reads it.
+    if (seg.kind) return { kind: seg.kind, axis: run, line: Math.round(line * 1000) / 1000 };
+    return { own: seg.own, ...(Number.isInteger(seg.nth) ? { nth: seg.nth } : {}) };
   };
   const deleteAutoDimPieces = (levelId, view, dims) => {
     const before = autoPiecesOff(levelId, view);
@@ -1715,8 +1719,35 @@
     // must still mean "keep the dims you have" rather than "clear them". What
     // it no longer does is throw away a column stack on a level whose
     // perimeter could not be strung.
-    if (!segments && !columnSegments.length) return -1;
-    const allSegments = joinOffLinePoints([...(segments || []), ...columnSegments],
+    // A STAIR OPENING'S STRING AND A BEAM'S POSTS ARE TAKEN OFF TOO (jb, 14
+    // Dec 2026, TIMBER MAIN FL FLOOR LAYOUT: "i can't delete this
+    // dimension"). The opening string sent outside the plan sits on the
+    // INT WALLS layer, so DELETE filed its pieces -- or the whole S row --
+    // off, but only the perimeter stack read those records, and the opening
+    // string came straight back each time, with the rows outside stepping in
+    // under it. Now a row off takes the opening strings of that side and
+    // layer with it, and a piece off (recorded with its `kind`) stays off.
+    const rowsOffNow = new Set(autoRowsOff(levelId, view));
+    const extrasOff = autoPiecesOff(levelId, view).filter(p => p && p.kind);
+    const extraSide = seg => autoDimSide({ levelId, view, start: seg.start, end: seg.end });
+    // Matched by kind, layer, run and ends -- and a beam's string by its
+    // line too, which stands where its beam does; an opening's string moves
+    // out as the perimeter rows come and go, so its line is not asked.
+    const keptColumnSegments = columnSegments.filter(seg => {
+      if (!seg || !seg.kind) return true;
+      if (seg.kind === 'opening') {
+        const side = extraSide(seg);
+        if (side && rowsOffNow.has(`${side}:${seg.layer}`)) return false;
+      }
+      const run = Math.abs(seg.start.z - seg.end.z) < 1e-6 ? 'x' : 'z';
+      const across = run === 'x' ? 'z' : 'x';
+      const lo = Math.min(seg.start[run], seg.end[run]), hi = Math.max(seg.start[run], seg.end[run]);
+      return !extrasOff.some(p => p.kind === seg.kind && p.layer === seg.layer && p.axis === run
+        && Math.abs(Number(p.a) - lo) < 0.01 && Math.abs(Number(p.b) - hi) < 0.01
+        && (seg.kind !== 'cols' || !Number.isFinite(Number(p.line)) || Math.abs(Number(p.line) - seg.start[across]) < 0.01));
+    });
+    if (!segments && !keptColumnSegments.length) return -1;
+    const allSegments = joinOffLinePoints([...(segments || []), ...keptColumnSegments],
       autoPointsOff(levelId, view));
     if (opts.segmentsOnly) return allSegments;
     if (!Array.isArray(drawing.dimensions)) drawing.dimensions = [];

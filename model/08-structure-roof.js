@@ -2396,6 +2396,24 @@
     // rows outside step in; a row with only some of its pieces picked loses
     // just those, and stands where it stood. "The whole row" is every string
     // of that layer on that side, whichever line each is on (see below).
+    // A BEAM'S POSTS STRING (A-DIMS-COLS) IS LAID AGAIN BY ITS SHEET, so a
+    // piece of it plainly taken out of the list came straight back at the
+    // next lay (jb, 14 Dec 2026: "make sure they ... can be deleted
+    // properly"). Each picked piece is filed off the sheet the drafter is
+    // on -- the one that lays it, a floor layout's being filed with the
+    // structure under it -- and stays off; ONE UNDO puts it back.
+    const colPicks = selection.filter(entry => entry.type === 'dimension' && !entry.point
+      && entry.item?.auto === true && entry.item.layer === 'A-DIMS-COLS'
+      && typeof deleteAutoDimPieces === 'function');
+    if (colPicks.length) {
+      const lv = Number(activeLevelId()), vw = activeViewId() || 'plan';
+      const taken = deleteAutoDimPieces(lv, vw, colPicks.map(entry => entry.item));
+      if (taken) {
+        setSelection(selection.filter(entry => !colPicks.includes(entry)));
+        sayOnStrip(`${taken === 1 ? 'That piece is' : `${taken} pieces are`} off. REGENERATE by AUTO DIMS puts ${taken === 1 ? 'it' : 'them'} back; UNDO too.`);
+        if (!selection.length) return taken;
+      }
+    }
     if (rowPicks.length) {
       const byLevel = new Map();
       const rowLine = d => {
