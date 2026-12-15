@@ -850,12 +850,18 @@
   // it, and not its own level's, which measure the next floor up's beam --
   // the LAYOUT sheets' rule (layout-plan borrowed / ownBeamRow).
   const BEAM_ROW_LAYER = 'A-DIMS-COLS';
+  // SINCE 15 DEC 2026 (jb: "Each sheet its own string") the layout files
+  // those strings on its OWN sheet, marked `framesUnder`; a file laid before
+  // then still has them under, and shows those until the layout lays again.
   const dimensions = () => {
     const f = onActiveLevel();
     const home = floorLayoutHome(f);
-    return (drawing?.dimensions || []).filter(d => (home && d.layer === BEAM_ROW_LAYER
-      ? heldUnderLayout(d, home)
-      : f.byLevel(d) && (f.viewId == null || d.view === f.viewId)));
+    const all = drawing?.dimensions || [];
+    const onSheet = d => f.byLevel(d) && (f.viewId == null || d.view === f.viewId);
+    if (!home) return all.filter(onSheet);
+    const ownRow = all.some(d => d.layer === BEAM_ROW_LAYER && d.framesUnder === true && onSheet(d));
+    return all.filter(d => (d.layer !== BEAM_ROW_LAYER ? onSheet(d)
+      : ownRow ? d.framesUnder === true && onSheet(d) : heldUnderLayout(d, home)));
   };
   // AUTO DIMS / HAND DIMS ON THE SHEET (Movie, 18 Oct): each kind can be put
   // out of sight and back with a chip beside the north arrow. A string is

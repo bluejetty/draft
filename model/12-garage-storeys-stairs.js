@@ -1759,11 +1759,14 @@
     const removed = [];
     const COLS = 'A-DIMS-COLS';
     drawing.dimensions = (drawing.dimensions || []).filter(dimension => {
-      // Under a floor layout its own column strings belong to the floor
-      // above's sheet now and stay; the ones filed under it are its own.
-      const mine = dimension.auto === true && (under && dimension.layer === COLS
-        ? Number(dimension.levelId) === under.levelId && dimension.view === under.view
-        : Number(dimension.levelId) === levelId && dimension.view === view);
+      // EACH SHEET ITS OWN BEAM ROW (jb, 15 Dec 2026, "Each sheet its own
+      // string"): a floor layout's column strings for the beam under it were
+      // filed with that structure, on the FOUNDATION (or floor) sheet under,
+      // so the two sheets laid one set of records in two places and whichever
+      // laid last wiped the other's. A floor layout now files them on its
+      // own sheet, marked `framesUnder`, and only ever replaces its own.
+      const mine = dimension.auto === true
+        && Number(dimension.levelId) === levelId && dimension.view === view;
       if (mine) removed.push(dimension);
       return !mine;
     });
@@ -1836,10 +1839,11 @@
         id: newDimensionId(),
         start: { x: segment.start.x, y: 0, z: segment.start.z },
         end: { x: segment.end.x, y: 0, z: segment.end.z },
-        levelId: under && segment.layer === COLS ? under.levelId : levelId,
-        view: under && segment.layer === COLS ? under.view : view,
+        levelId,
+        view,
         layer: segment.layer,
         auto: true,
+        ...(under && segment.layer === COLS ? { framesUnder: true } : {}),
       };
       // REGENERATE lays every piece fresh: no moved rows, no hand-put text
       // spots or sizes. WORDS typed on a piece (jb, 13 Dec 2026: HEEL) are
