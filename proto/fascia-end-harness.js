@@ -929,6 +929,17 @@ if (!fs.existsSync(MOVIE)) {
           // THE FOOT, A HAIR UP. Exactly on it is the endpoint, which sits on
           // whatever boundary cut it; a hair up is inside the line.
           const foot = { u: a.u, e: lo + 0.05 };
+          // NOT A WALL CORNER: the step of an edge-on roof band, where one
+          // stretch of it stands nearer than the next (cut-view.js, jb's
+          // 15 Dec canopy between the stucco fins). It is drawn with its own
+          // stretch, right after that stretch's fill and along its end, at
+          // the band's depth in the sort, so a nearer sheet rightly covers it.
+          const own = view.modelFills.find(f => f.seq === st.seq - 1);
+          if (own) {
+            const us = own.pts.map(q => q.u), es = own.pts.map(q => q.e);
+            const atEnd = Math.abs(Math.min(...us) - a.u) < 0.01 || Math.abs(Math.max(...us) - a.u) < 0.01;
+            if (atEnd && lo >= Math.min(...es) - 0.01 && hi <= Math.max(...es) + 0.01) continue;
+          }
           roofFills.forEach(fill => {
             if (fill.seq < st.seq) return;      // behind this stroke, not over it
             if (inSheet(foot, fill.pts, 0.05)) {

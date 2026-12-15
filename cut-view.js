@@ -289,16 +289,21 @@ if (!window.DraftCutView) {
     if (!label) return;
     const tag = elevTagOf(f);
     const moved = Math.abs(tag.along) > 1e-6 || Math.abs(tag.up) > 1e-6;
-    let backing = moved;
+    // ALWAYS ON ITS PAPER BACKING (jb, 15 Dec 2026, his TIMBER permit set):
+    // a tag that fitted inside its opening went straight onto the glass, so
+    // the mullions of a W 72 X 42 ran through the 4 and the 2, and on a
+    // dark entry door the D14/36/14 was dark on dark. The backing used to
+    // be only for a moved or a squeezed tag; every tag now sits on its own
+    // little patch of paper, so frame lines stop at the words.
     let px = null;
-    if (tag.size) { px = 9 * tag.size; backing = true; } else if (!fitTagText(ctx, label, at.roomPx, at.tallPx)) {
+    if (tag.size) { px = 9 * tag.size; } else if (!fitTagText(ctx, label, at.roomPx, at.tallPx)) {
       // The old rule first (it leaves the font it chose set on ctx); a tag
       // it cannot fit goes on at 7 px on a backing. EXCEPT ON A THUMBNAIL:
       // a view so small a foot is under half the 7 px tag's height (the
       // rail's seats, a sheet's little previews) would be speckled with
       // sizes no one can read, so those stay bare unless moved by hand.
       if (!moved && !(at.pxPerFt >= textPx(7) / 2)) return;
-      px = 7; backing = true;
+      px = 7;
     }
     if (px != null) ctx.font = `600 ${textPx(px)}px 'Barlow Condensed', system-ui, sans-serif`;
     const x = at.x + (at.du || 1) * tag.along * at.pxPerFt;
@@ -313,10 +318,8 @@ if (!window.DraftCutView) {
       && String(opts.selectedTag) === String(f.id));
     ctx.save();
     ctx.setLineDash([]);
-    if (backing || hot) {
-      ctx.fillStyle = C.ground;
-      ctx.fillRect(box.x, box.y, box.w, box.h);
-    }
+    ctx.fillStyle = C.ground;
+    ctx.fillRect(box.x, box.y, box.w, box.h);
     if (hot) {
       ctx.strokeStyle = (opts && opts.selectColor) || '#2f6fd6';
       ctx.lineWidth = th / 9;
@@ -10138,6 +10141,8 @@ if (!window.DraftCutView) {
     // the concrete itself does there. A window run up into the wall above
     // (or one dropped into this wall from above) shows its piece here, and
     // the wall above draws the rest; no head line where it goes on up.
+    // Their size tags wait for the painter's sort to finish (fdnLateTags).
+    const fdnLateTags = [];
     shownFdn.forEach(({ g, runs }) => {
       const wall = g.wall;
       if (!wall || g.garage || wall.endCapOf || !wall.start || !wall.end) return;
@@ -10215,8 +10220,21 @@ if (!window.DraftCutView) {
             if (tagAt && edgeL && edgeR && showFenTags && window.DraftFenLabels) {
               const label = window.DraftFenLabels.fenLabel({ type: p.f.type === 'door' ? 'door' : 'window', garage: !!p.f.garage, exterior: p.f.type === 'door', widthFt: p.f.width,
                 heightFt: (p.whole ? p.whole.head - p.whole.sill : p.head - p.sill), units: env.units });
-              drawSizeTag(ctx, p.f, label, { x: (x0 + x1) / 2, y: Y(tagAt.e), roomPx: x1 - x0,
-                tallPx: tagAt.tall * pxPerFt, du: perFt, pxPerFt }, opts, C);
+              // A BASEMENT WINDOW MOSTLY UNDER GRADE GETS ITS TAG OVER ITS HEAD
+              // (jb, 15 Dec 2026, TIMBER E3 on his permit set: both W 30 X 30
+              // tags cut in half). The tag went in the middle of the little
+              // piece of glass left above grade, too short to hold it, and the
+              // window well's rim and the grade drawn after it ran through
+              // the words. Where that piece is under two tags tall the tag
+              // sits just over the window's head instead, on its backing.
+              const tagPx = textPx(9) * 1.3;
+              const lowShow = !p.whole && (top - showsLo) * pxPerFt < 2 * tagPx;
+              const tagY = lowShow ? Y(top) - tagPx / 2 - 2 : Y(tagAt.e);
+              // AND AFTER EVERYTHING ELSE: the band, cladding and well rim
+              // over the foundation paint later in the sort and used to
+              // wipe the tag out. It waits for them (fdnLateTags, below).
+              fdnLateTags.push(() => drawSizeTag(ctx, p.f, label, { x: (x0 + x1) / 2, y: tagY, roomPx: x1 - x0,
+                tallPx: lowShow ? tagPx : tagAt.tall * pxPerFt, du: perFt, pxPerFt }, opts, C));
             }
           }
           if (bot < fdn.grade - 0.02) {
@@ -12003,7 +12021,32 @@ if (!window.DraftCutView) {
       // a sider starts over a water table. A garage keeps its own.
       const courseFrom = face.garage ? null : Y(houseCourseFt);
       const panelFor = panelForOf(geom);
-      const boxAt = (lo, hi, x0 = Math.min(xa, xb), x1 = Math.max(xa, xb)) => ({
+      // ── ONE PIXEL OVER A JOINT WHERE THE SAME CLADDING RUNS ON (jb, 15 Dec
+      // 2026, TIMBER E1 on his permit set: a white hairline up the main
+      // gable's shingles beside the stucco front gable).
+      //
+      // The main gable over the stair is two faces in one plane: the wall's
+      // own gable on the right and the gable carried on from it over the
+      // bedroom on the left. X() puts both their ends on the same pixel's
+      // centre, so each face's cladding took half that column, and the one
+      // painted second laid its paper over half of the first one's course
+      // lines before its own lines covered only the half they were clipped
+      // to. Every course line came out lighter in that one column: a light
+      // line up the shingles. Where a face of this plane carries the same
+      // cladding on (its own gable, or the wall it is the gable of, or a
+      // piece in the same finish), this face's cladding reaches one pixel
+      // over the joint, so the column is wholly one face's and the courses
+      // run through. A joint between two different finishes keeps its seam.
+      const sameSkinBeside = (u, side) => faceGeoms.some(g => g !== geom
+        && Math.abs(g.face.depth - face.depth) < 0.05
+        && Math.abs((side < 0 ? g.hiU : g.loU) - u) < 0.05
+        && g.face.wall && (g.face.wall.gableOf === wall.id || (wall.gableOf && wall.gableOf === g.face.wall.id)
+          || (g.face.wall.finish || DEFAULT_FINISH_ID) === (wall.finish || DEFAULT_FINISH_ID)
+            && gableFinishIdOf(g.face.wall) === gableFinishIdOf(wall)));
+      const outward = xb >= xa ? 1 : -1;
+      const xaF = xa - (sameSkinBeside(loU, -1) ? outward : 0);
+      const xbF = xb + (sameSkinBeside(hiU, 1) ? outward : 0);
+      const boxAt = (lo, hi, x0 = Math.min(xaF, xbF), x1 = Math.max(xaF, xbF)) => ({
         x0, x1, yTop: Y(hi), yBottom: Y(lo), pxPerFt,
         ...(courseFrom != null && lo <= lines.sill + 0.05 ? { courseFrom } : {}),
         ...(panelFor ? { panelFor } : {}),
@@ -12046,9 +12089,11 @@ if (!window.DraftCutView) {
       // is run over the rim band and the plate to the top of the concrete,
       // which is what the sill is.
       ctx.beginPath();
-      ctx.moveTo(xa, Y(lines.sill));
+      ctx.moveTo(xaF, Y(lines.sill));
+      if (xaF !== xa && tops.length) ctx.lineTo(xaF, Y(tops[0].top));
       tops.forEach(s => ctx.lineTo(X(s.u), Y(s.top)));
-      ctx.lineTo(xb, Y(lines.sill));
+      if (xbF !== xb && tops.length) ctx.lineTo(xbF, Y(tops[tops.length - 1].top));
+      ctx.lineTo(xbF, Y(lines.sill));
       ctx.closePath();
       ctx.clip();
       // THE BASE RUNS FROM THE SILL, not from the wall's foot -- which is the
@@ -12205,7 +12250,7 @@ if (!window.DraftCutView) {
       const gableId = gableFinishIdOf(wall);
       const heelId = heelFinishIdOf(wall);
       const heelTop = Math.min(lines.head, heelTopOfLines(lines));
-      const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb);
+      const x0 = Math.min(xaF, xbF), x1 = Math.max(xaF, xbF);
       const below = wallSkinAtPlate(wall, lines);
       const paintArea = (lo, hi, id) => {
         const yLo = Y(lo), yHi = Y(hi);
@@ -13168,6 +13213,7 @@ if (!window.DraftCutView) {
             + 'any elevation carries its size tag -- the glass draws, the size '
             + 'does not.');
         }
+        let windowTagLater = null;
         if (f.type === 'window' && window.DraftFenLabels && showFenTags && tagAt) {
           const sizeLabel = window.DraftFenLabels.fenLabel({
             type: 'window', widthFt: f.width,
@@ -13186,7 +13232,11 @@ if (!window.DraftCutView) {
             // AND NOW NOT OFF THE SHEET AT ALL (jb, 4 Dec 2026): one that does
             // not fit at 7 px draws at 7 px on a paper backing, and the drafter
             // moves or sizes it from there -- see drawSizeTag.
-            drawSizeTag(ctx, f, sizeLabel, { x: ox + ow / 2, y: Y(tagAt.e), roomPx: ow,
+            // OVER THE GLASS, NOT UNDER IT (jb, 15 Dec 2026, permit set:
+            // the mullions ran through W 72 X 42). The frame, glass and
+            // mullion lines below draw after this point, so the tag waits
+            // for them and goes down last, backing and all.
+            windowTagLater = () => drawSizeTag(ctx, f, sizeLabel, { x: ox + ow / 2, y: Y(tagAt.e), roomPx: ow,
               tallPx: tagAt.tall * pxPerFt, du, pxPerFt }, opts, C);
           }
         }
@@ -13200,7 +13250,8 @@ if (!window.DraftCutView) {
             // line above reads as "use the default window sill").
             heightFt: head, units: env.units });
           if (doorLabel) {
-            drawSizeTag(ctx, f, doorLabel, { x: ox + ow / 2, y: (Y(top) + Y(bottom)) / 2, roomPx: ow,
+            // Last too, over the leaf and sidelight lines, as the window's.
+            windowTagLater = () => drawSizeTag(ctx, f, doorLabel, { x: ox + ow / 2, y: (Y(top) + Y(bottom)) / 2, roomPx: ow,
               tallPx: (top - bottom) * pxPerFt, du, pxPerFt }, opts, C);
           }
         }
@@ -13391,6 +13442,7 @@ if (!window.DraftCutView) {
             }
           }
         }
+        if (windowTagLater) windowTagLater();
       });
     };
 
@@ -13509,6 +13561,63 @@ if (!window.DraftCutView) {
             const lo = ends[0], hi = ends[ends.length - 1];
             if (hi.x - lo.x < 1) return;   // truly edge on: no paper either way
             const drop = roofFasciaFt(roof) * pxPerFt;
+            // ── AND ONE DEPTH PER STRETCH OF IT, NOT ONE FOR THE WHOLE BAND
+            // (jb, 15 Dec 2026, TIMBER E2 / E4 on his permit set: a white gap
+            // across the stucco column where the entry canopy meets it). The
+            // canopy is notched round the two 1 ft stucco columns: between
+            // them it stops at their inside faces, and only past them does it
+            // run out 6" proud of their outside faces. Seen from the side it
+            // is edge on, and the band took the depth of its nearest corner
+            // -- the part 6" proud -- for its whole length, so the stretch
+            // tucked in between the columns was painted over the near column
+            // too, a blank strip across the stucco with no line round it (the
+            // band's lines are asked point by point and were rightly hidden
+            // there). Cut at every corner along the line, each stretch goes
+            // down at its own nearest depth, so a nearer wall covers the
+            // stretch that is behind it and the rest still laps over.
+            const bandAt = x => {
+              const t = hi.x - lo.x > 1e-9 ? (x - lo.x) / (hi.x - lo.x) : 0;
+              return lo.y + (hi.y - lo.y) * t;
+            };
+            const nearestAt = x => {
+              let best = -Infinity;
+              for (let i = 0; i < pts.length; i++) {
+                const a = pts[i], b = pts[(i + 1) % pts.length];
+                if ((x - a.x) * (x - b.x) > 0) continue;
+                const t = Math.abs(b.x - a.x) > 1e-9 ? (x - a.x) / (b.x - a.x) : 0;
+                const d = a.d + (b.d - a.d) * Math.min(1, Math.max(0, t));
+                if (d > best) best = d;
+              }
+              return best;
+            };
+            const cuts = [...new Set(pts.map(pt => pt.x).filter(x => x >= lo.x && x <= hi.x))]
+              .sort((p, q) => p - q);
+            const stretches = [];
+            for (let i = 0; i + 1 < cuts.length; i++) {
+              const x0 = cuts[i], x1 = cuts[i + 1];
+              if (x1 - x0 < 1e-6) continue;
+              const d = nearestAt((x0 + x1) / 2);
+              if (!Number.isFinite(d)) continue;
+              const last = stretches[stretches.length - 1];
+              if (last && Math.abs(last.d - d) < 1e-6 && Math.abs(last.x1 - x0) < 1e-6) last.x1 = x1;
+              else stretches.push({ x0, x1, d });
+            }
+            if (stretches.length > 1) {
+              // Where a stretch stands nearer than the one beside it, the
+              // step between them is a corner of the sheet seen end on: one
+              // upright line down the band's thickness, drawn with the nearer
+              // stretch so whatever stands nearer still covers it.
+              stretches.forEach(({ x0, x1, d }, i) => {
+                const y0 = bandAt(x0), y1 = bandAt(x1);
+                const prev = stretches[i - 1], next = stretches[i + 1];
+                const ends = [];
+                if (prev && prev.d < d - 0.01) ends.push([{ x: x0, y: y0 }, { x: x0, y: y0 + drop }]);
+                if (next && next.d < d - 0.01) ends.push([{ x: x1, y: y1 }, { x: x1, y: y1 + drop }]);
+                roofFills.push({ depth: d, ends, parts: [[{ x: x0, y: y0 }, { x: x1, y: y1 },
+                  { x: x1, y: y1 + drop }, { x: x0, y: y0 + drop }]] });
+              });
+              return;
+            }
             parts.push([{ x: lo.x, y: lo.y }, { x: hi.x, y: hi.y },
               { x: hi.x, y: hi.y + drop }, { x: lo.x, y: lo.y + drop }]);
             const depthEdge = Math.max(...pts.map(pt => pt.d));
@@ -13570,7 +13679,7 @@ if (!window.DraftCutView) {
         });
       });
     }
-    const paintRoof = ({ parts, roof, eave }) => {
+    const paintRoof = ({ parts, roof, eave, ends }) => {
       ctx.fillStyle = C.face;
       parts.forEach(part => {
         ctx.beginPath();
@@ -13579,6 +13688,15 @@ if (!window.DraftCutView) {
         ctx.closePath();
         ctx.fill();
       });
+      if (ends && ends.length) {
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ends.forEach(([p, q]) => { ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); });
+        ctx.stroke();
+        ctx.restore();
+      }
       // ── AND WHAT THE ROOF IS COVERED IN GOES ONTO THAT FILL ─────────
       //
       // ASKED FOR WITH THE WALL FINISHES, off the same `opts.finishes`: a
@@ -14463,6 +14581,7 @@ if (!window.DraftCutView) {
       ...deckStairItems,
       ...wellItems,
     ].sort((a, b) => a.depth - b.depth).forEach(item => item.go());
+    fdnLateTags.forEach(draw => { ctx.save(); draw(); ctx.restore(); });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-deck-stairs-elev', JSON.stringify(deckStairSays));
     if (ctx.canvas && ctx.canvas.setAttribute) {
       ctx.canvas.setAttribute('data-decks', JSON.stringify(deckBands.map(b => ({

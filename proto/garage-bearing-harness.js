@@ -1762,8 +1762,12 @@ function run(win) {
           return painted.modelFills.some(o => {
             if (o.seq <= f.seq) return false;
             const q = boxOf(o);
+            // Across the whole opening: the door's own size tag sits on a
+            // little paper backing at its middle (jb, 15 Dec 2026), and that
+            // patch is not a wall in front of it.
             return u > q.lo + 1e-6 && u < q.hi - 1e-6
-              && e > q.bot + 1e-6 && e < q.top - 1e-6;
+              && e > q.bot + 1e-6 && e < q.top - 1e-6
+              && q.hi - q.lo > b.hi - b.lo - 0.05;
           });
         };
         want.forEach(door => {
@@ -3521,9 +3525,11 @@ const MUTATIONS = [
   // mutation.
   ['the cladding is clipped to the face polygon again, so it stops at the floor',
     src => src.replace(`      ctx.beginPath();
-      ctx.moveTo(xa, Y(lines.sill));
+      ctx.moveTo(xaF, Y(lines.sill));
+      if (xaF !== xa && tops.length) ctx.lineTo(xaF, Y(tops[0].top));
       tops.forEach(s => ctx.lineTo(X(s.u), Y(s.top)));
-      ctx.lineTo(xb, Y(lines.sill));
+      if (xbF !== xb && tops.length) ctx.lineTo(xbF, Y(tops[tops.length - 1].top));
+      ctx.lineTo(xbF, Y(lines.sill));
       ctx.closePath();
       ctx.clip();`, '      ctx.clip();')],
   // AND THE SECOND IS THE ORDER. The bands move to the end of the same
