@@ -420,9 +420,64 @@
   // to nothing once the cut is gone, and because the NAME is free again: the
   // next + CUT takes the first free S number (armCut), and marks left behind
   // under "S2" would turn up on the new S2. ONE UNDO puts the lot back, in
-  // place. The names of the others do not change: delete S2 of S1-S3 and S3
-  // stays S3; the next cut made is the new S2.
+  // place. The rest renumber in seat order (renumberSections): delete S2 of
+  // S1-S3 and S3 becomes S2, its marks with it.
   //
+  // THE SECTIONS RUN S1, S2, S3 IN SEAT ORDER (jb, 15 Dec 2026: "can you
+  // renumber them when they are moved (the numbers aren't in order
+  // currently, but put them in order"). Asked after a seat is slid and after
+  // a section is deleted -- not on open, so a file reads as it was saved
+  // until he moves one. What is drawn on a section (its marks and photos,
+  // filed by NAME) is renamed with it; LAYOUT viewports hold the cut by id
+  // and follow without a word. A section he named himself (not S + number)
+  // keeps its name and takes no number.
+  //
+  // Returns a 'props' undo step (not pushed), or null when nothing moved.
+  const renumberSections = () => {
+    const stored = cuts();
+    const rename = new Map();
+    let n = 0;
+    stored.forEach(cut => {
+      if (!cut || !/^S\d+$/.test(String(cut.name || ''))) return;
+      n += 1;
+      if (cut.name !== `S${n}`) rename.set(cut, `S${n}`);
+    });
+    if (!rename.size) return null;
+    const byOld = new Map([...rename].map(([cut, name]) => [cut.name, name]));
+    const edits = [];
+    const edit = (item, key, value) => {
+      edits.push({ item, before: { ...item } });
+      item[key] = value;
+    };
+    // Every rename read off the OLD names first, so S1<->S2 swap cleanly.
+    const marks = (drawing.elevationMarks || []).filter(m => m && byOld.has(m.cut));
+    const photos = (drawing.underlays || []).filter(u => u && byOld.has(u.cut));
+    marks.forEach(m => edit(m, 'cut', byOld.get(m.cut)));
+    photos.forEach(u => edit(u, 'cut', byOld.get(u.cut)));
+    rename.forEach((name, cut) => edit(cut, 'name', name));
+    return { kind: 'props', edits };
+  };
+  // SLIDE A SECTION SEAT (jb, 15 Dec 2026: "allow me to grab and slide /
+  // reorder the SECTIONS - but leave everything else as is"). The seats are
+  // drawing.cuts in order, so the list is reordered in place (every reader
+  // holds it by reference) and the sections renumbered. One UNDO.
+  const moveSection = (from, to) => {
+    const stored = cuts();
+    if (!drawing || from === to || from < 0 || to < 0 || from >= stored.length || to >= stored.length) return false;
+    const before = stored.slice();
+    const [cut] = stored.splice(from, 1);
+    stored.splice(to, 0, cut);
+    const steps = [{ kind: 'reorder', lists: [{ list: stored, before }] }];
+    const renamed = renumberSections();
+    if (renamed) steps.push(renamed);
+    undoStack.push({ kind: 'batch', steps });
+    markDirty();
+    sayOnStrip(`Section moved${renamed ? ' and the sections renumbered in order' : ''}. UNDO puts it back.`);
+    buildChrome();
+    paint();
+    return true;
+  };
+
   // Returns the undo step (already pushed), or null.
   const removeSection = cut => {
     if (!drawing || !cut) return null;
@@ -441,7 +496,10 @@
       && Number(v.cutId) === Number(cut.id)));
     // 'remove-items' puts them back last first, so they go in the order
     // they came out -- each index right again when it is used.
-    const step = { kind: 'remove-items', removed };
+    const taken = { kind: 'remove-items', removed };
+    // AND THE REST CLOSE UP: delete S2 of three and S3 becomes S2.
+    const renamed = renumberSections();
+    const step = renamed ? { kind: 'batch', steps: [taken, renamed] } : taken;
     undoStack.push(step);
     // A drafter looking AT the section being deleted has to be moved off
     // it, or the page keeps painting a cut the drawing no longer has.
@@ -1868,7 +1926,38 @@
       const del = seat.querySelector('.seat-x');
       const section = spec.cut && !spec.cut.auto && /^S/.test(String(spec.seatId)) ? spec.cut : null;
       del.hidden = !section;
+      // A SECTION SEAT SLIDES (jb, 15 Dec 2026): drag it onto another
+      // section seat and it takes that place; the rest shift along and all
+      // renumber in order (moveSection). Only seats holding a section, and
+      // only onto one -- every other seat stays where it is.
+      const slot = section ? Number(String(spec.seatId).slice(1)) - 1 : -1;
+      seat.draggable = !!section;
+      if (section) seat.dataset.sectionSlot = String(slot); else delete seat.dataset.sectionSlot;
+      seat.ondragstart = section ? event => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/x-section-slot', String(slot));
+        seat.classList.add('seat-dragging');
+      } : null;
+      seat.ondragend = () => {
+        seat.classList.remove('seat-dragging');
+        rail.querySelectorAll('.seat-drop').forEach(el => el.classList.remove('seat-drop'));
+      };
+      seat.ondragover = section ? event => {
+        if (!event.dataTransfer.types.includes('text/x-section-slot')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        seat.classList.add('seat-drop');
+      } : null;
+      seat.ondragleave = () => seat.classList.remove('seat-drop');
+      seat.ondrop = section ? event => {
+        const from = Number(event.dataTransfer.getData('text/x-section-slot'));
+        seat.classList.remove('seat-drop');
+        if (!Number.isInteger(from)) return;
+        event.preventDefault();
+        moveSection(from, slot);
+      } : null;
       del.title = section ? `Delete section ${section.name || section.id} (UNDO brings it back)` : '';
+      if (section) seat.title = `${spec.title} -- or drag it onto another section to reorder`;
       del.onclick = section ? event => {
         event.stopPropagation();
         event.preventDefault();

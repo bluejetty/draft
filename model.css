@@ -1492,6 +1492,9 @@
     border:1px solid var(--edge-panel); }
   .seat-x[hidden] { display:none; }
   .seat-x:hover { color: var(--surface-page); background: var(--draw-cut, #b04060); border-color: var(--draw-cut, #b04060); }
+  /* A SECTION SEAT BEING SLID, and the seat it would land on. */
+  .seat.seat-dragging { opacity:0.45; }
+  .seat.seat-drop { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   .seat[disabled] { cursor:default; }
   .seat[disabled]:hover { border-color: var(--edge-panel); }
   .seat canvas { display:block; width:82px; height:54px; }
