@@ -125,6 +125,9 @@ test('SAVE PDF writes a PDF of the ticked sheets at the paper size, takes 5 bone
   });
   await page.locator('#bone').click();
   await page.locator('[data-print-sheet="2"]').uncheck();
+  // The picture-per-sheet checks below are FLAT's; VECTOR is the default
+  // now and has its own spec (pdf-vector.spec.js).
+  await page.locator('[data-print-pdfkind="flat"]').click();
   await pdf(page).click();
   await page.waitForFunction(() => window.__pdf, null, { timeout: 60000 });
   const got = await page.evaluate(() => window.__pdf);
@@ -264,6 +267,7 @@ test('B&W on the print card writes a grey PDF, about half the size of COLOUR', a
     });
     await page.locator('#bone').click();
     await page.locator(`[data-print-ink="${ink}"]`).click();
+    await page.locator('[data-print-pdfkind="flat"]').click();   // the grey-picture press
     await pdf(page).click();
     await page.waitForFunction(() => window.__pdf, null, { timeout: 60000 });
     // The backup email is offered after each PDF; close it before the next.

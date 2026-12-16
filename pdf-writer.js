@@ -31,6 +31,13 @@
 // work at the same 300 dpi, about half the file (an 8-sheet set went from
 // 1.9 MB to 0.9 MB). Grey is the usual luminance mix of red, green, blue.
 //
+// OR AS DRAWING (jb, 16 Dec 2026: "an option to save PDF as vector, or
+// save PDF as flattened"). A page whose canvas came from
+// DraftPdfCanvas.create (pdf-canvas.js) carries no pixels at all: its
+// painting was recorded as PDF lines and text, and goes in as that, with
+// the app's type embedded. Objects are numbered as they are needed for
+// that reason -- a vector page brings fonts and pictures of its own.
+//
 // Pure: canvases in, a Blob out. Nothing here touches the page.
 if (!window.DraftPdfWriter) {
 (() => {
@@ -83,20 +90,62 @@ if (!window.DraftPdfWriter) {
   const encodeImage = (canvas, grey) => (typeof CompressionStream === 'function'
     ? flateImage(canvas, grey) : jpegImage(canvas));
 
+  const deflate = async raw => {
+    if (typeof CompressionStream !== 'function') return null;
+    const stream = new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  };
+
+  // A picture off a VECTOR sheet (a logo, a 3D view): its pixels, deflated,
+  // with its transparency as a soft mask where it has any.
+  const pictureObjects = async ({ rgba, width, height }, alloc, put) => {
+    const pixels = width * height;
+    let opaque = true, colour = false;
+    for (let i = 0; i < rgba.length; i += 4) {
+      if (rgba[i + 3] !== 255) opaque = false;
+      if (rgba[i] !== rgba[i + 1] || rgba[i + 1] !== rgba[i + 2]) colour = true;
+    }
+    const raw = new Uint8Array(pixels * (colour ? 3 : 1));
+    for (let i = 0, j = 0; i < rgba.length; i += 4) {
+      if (colour) { raw[j++] = rgba[i]; raw[j++] = rgba[i + 1]; raw[j++] = rgba[i + 2]; } else raw[j++] = rgba[i];
+    }
+    const n = alloc();
+    let smask = '';
+    if (!opaque) {
+      const a = new Uint8Array(pixels);
+      for (let i = 0, j = 0; i < rgba.length; i += 4, j += 1) a[j] = rgba[i + 3];
+      const m = alloc();
+      const packed = await deflate(a);
+      put(m, [`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray `
+        + `/BitsPerComponent 8 ${packed ? '/Filter /FlateDecode ' : ''}/Length ${(packed || a).length} >>\nstream\n`, packed || a, '\nendstream']);
+      smask = `/SMask ${m} 0 R `;
+    }
+    const packed = await deflate(raw);
+    put(n, [`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /${colour ? 'DeviceRGB' : 'DeviceGray'} `
+      + `/BitsPerComponent 8 /Interpolate true ${smask}${packed ? '/Filter /FlateDecode ' : ''}/Length ${(packed || raw).length} >>\nstream\n`,
+    packed || raw, '\nendstream']);
+    return n;
+  };
+
   // pages: [{ canvas, widthIn, heightIn }] -- the canvas is read here and
   // may be released by the caller afterwards. title: the document's name.
   // grey: true writes every sheet as one grey channel (the B&W press).
+  //
+  // A canvas from DraftPdfCanvas.create (canvas.pdfVector) is a VECTOR
+  // sheet: its drawing goes in as drawing (pdf-canvas.js). Any other canvas
+  // goes in as a picture, as it always has. One file can hold both.
   const write = async ({ pages, title = 'Sheets', grey = false }) => {
     if (!pages?.length) throw new Error('no sheets to write');
-    const images = [];
-    for (const page of pages) images.push(await encodeImage(page.canvas, grey));
 
-    // Objects by number: 1 catalog, 2 pages, 3 info, then per page three
-    // (page, content, image). The parts are byte chunks; offsets are summed
-    // as they are pushed so the xref is right by construction.
+    // Objects by number, allocated as they are needed (1 catalog, 2 pages,
+    // 3 info, then whatever each page brings) and written in any order. The
+    // parts are byte chunks; offsets are summed as they are pushed so the
+    // xref is right by construction.
     const chunks = [];
     const offsets = [];
     let length = 0;
+    let next = 4;
+    const alloc = () => next++;
     const push = part => {
       const b = part instanceof Uint8Array ? part : bytes(part);
       chunks.push(b);
@@ -108,34 +157,52 @@ if (!window.DraftPdfWriter) {
       if (Array.isArray(body)) body.forEach(push); else push(body);
       push('\nendobj\n');
     };
-    const pageObj = i => 4 + i * 3;
     const safe = s => String(s).replace(/[\\()]/g, m => `\\${m}`).replace(/[^\x20-\x7e]/g, '');
 
     push('%PDF-1.4\n%âãÏÓ\n');
     object(1, '<< /Type /Catalog /Pages 2 0 R >>');
-    object(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${pageObj(i)} 0 R`).join(' ')}] >>`);
     const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
     object(3, `<< /Title (${safe(title)}) /Producer (ROUGH-DRAFTER) /CreationDate (D:${stamp}) >>`);
-    pages.forEach((page, i) => {
-      const n = pageObj(i);
-      const img = images[i];
+
+    const vectors = pages.filter(page => page.canvas?.pdfVector).map(page => page.canvas.pdfVector);
+    const vec = vectors.length ? await window.DraftPdfCanvas.writer({
+      contexts: vectors, alloc, put: object, deflate, bytes,
+      encodeImage: image => pictureObjects(image, alloc, object),
+    }) : null;
+
+    const kids = [];
+    for (const page of pages) {
+      const n = alloc();
+      kids.push(n);
       const w = (page.widthIn * 72).toFixed(2);
       const h = (page.heightIn * 72).toFixed(2);
+      if (page.canvas?.pdfVector) {
+        const { resources, contents } = await vec.page(page.canvas.pdfVector, +w, +h);
+        object(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources ${resources} /Contents ${contents} 0 R >>`);
+        continue;
+      }
+      const img = await encodeImage(page.canvas, grey);
+      const contents = alloc(), image = alloc();
       object(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] `
-        + `/Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
+        + `/Resources << /XObject << /Im0 ${image} 0 R >> >> /Contents ${contents} 0 R >>`);
       const content = `q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`;
-      object(n + 1, `<< /Length ${bytes(content).length} >>\nstream\n${content}\nendstream`);
-      object(n + 2, [
+      object(contents, `<< /Length ${bytes(content).length} >>\nstream\n${content}\nendstream`);
+      object(image, [
         `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} `
         + `/ColorSpace /${img.colorSpace} /BitsPerComponent 8 /Filter /${img.filter} /Length ${img.data.length} >>\nstream\n`,
         img.data,
         '\nendstream',
       ]);
-    });
-    const count = 4 + pages.length * 3;
+    }
+    if (vec) await vec.finish();
+    object(2, `<< /Type /Pages /Count ${pages.length} /Kids [${kids.map(n => `${n} 0 R`).join(' ')}] >>`);
+
+    const count = next;
     const xref = length;
     push(`xref\n0 ${count}\n0000000000 65535 f \n`);
-    for (let n = 1; n < count; n += 1) push(`${String(offsets[n]).padStart(10, '0')} 00000 n \n`);
+    for (let n = 1; n < count; n += 1) {
+      push(offsets[n] == null ? '0000000000 65535 f \n' : `${String(offsets[n]).padStart(10, '0')} 00000 n \n`);
+    }
     push(`trailer\n<< /Size ${count} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
     return new Blob(chunks, { type: 'application/pdf' });
   };
