@@ -7629,6 +7629,8 @@ class Component extends PageLogic {
       blob = await window.DraftPdfWriter.write({
         title: `${name} \u2014 ${named.replace(/-/g, ', ')}`,
         pages: pages.map(page => ({ canvas: page.canvas, widthIn: page.pw, heightIn: page.ph })),
+        // B&W writes grey sheets: the same line work, about half the file.
+        grey: this._printInk() === 'bw',
       });
     } catch (error) {
       release();
