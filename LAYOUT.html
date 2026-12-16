@@ -963,8 +963,8 @@
          each sheet as a picture, locked, the kind a permit office asks for.
          PRINT is the same either way. -->
     <div class="lay-print-all" data-print-pdfkinds>
-      <button type="button" data-print-pdfkind="vector" aria-pressed="false" title="SAVE PDF as lines and text: sharp, searchable, small">PDF: VECTOR</button>
-      <button type="button" data-print-pdfkind="flat" aria-pressed="true" title="SAVE PDF as pictures of the sheets, for permits">PDF: FLAT</button>
+      <button type="button" data-print-pdfkind="vector" aria-pressed="true" title="SAVE PDF as lines and text: sharp, searchable, small">PDF: VECTOR</button>
+      <button type="button" data-print-pdfkind="flat" aria-pressed="false" title="SAVE PDF as pictures of the sheets, for permits">PDF: FLAT</button>
     </div>
     <!-- THE PRICES (jb, 11 Nov 2026: paper 2 bones, PDF 5): painted from
          the bone wallet on every paint; a press the wallet cannot cover is
@@ -7523,11 +7523,13 @@ class Component extends PageLogic {
     return { canvas, pw, ph };
   }
 
-  // VECTOR OR FLAT for SAVE PDF, kept between visits like the ink. FLAT is
-  // the default: it is what SAVE PDF always wrote.
+  // VECTOR OR FLAT for SAVE PDF, kept between visits like the ink. VECTOR
+  // is the default (jb, 16 Dec 2026: "can you make the default save for
+  // vector those are better"); FLAT is one press away for a permit office
+  // that wants pictures. Without pdf-canvas.js it can only be FLAT.
   _pdfKind() {
     if (!window.DraftPdfCanvas) return 'flat';
-    try { return localStorage.getItem('layout.pdfKind') === 'vector' ? 'vector' : 'flat'; } catch (e) { return 'flat'; }
+    try { return localStorage.getItem('layout.pdfKind') === 'flat' ? 'flat' : 'vector'; } catch (e) { return 'vector'; }
   }
 
   _setPdfKind(kind) {

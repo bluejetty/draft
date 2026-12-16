@@ -134,7 +134,7 @@ test('specs set to 11 x 17 on SPECS print as the letter page blown up, centred, 
   const pdf = await page.evaluate(() => window.__pdf);
   expect(pdf.sheets).toEqual([]);
   expect(pdf.specs).toBeGreaterThan(1);
-  expect(pdf.name).toMatch(/ specs\.pdf$/);
+  expect(pdf.name, 'VECTOR is the default, marked NF').toMatch(/ specs NF\.pdf$/);
   expect(pdf.boxes).toHaveLength(pdf.specs);
   pdf.boxes.forEach(box => expect(box, '17 x 11 in points').toEqual([1224, 792]));
 

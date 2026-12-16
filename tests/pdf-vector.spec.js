@@ -6,8 +6,9 @@
 // exactly as it draws onto the 300 dpi canvas, and it keeps the drawing as
 // PDF lines and real text instead of pixels. These check that the stand-in
 // draws what a real canvas draws, that its text is text, that B&W stays
-// grey, and that LAYOUT's print card offers the choice, remembers it, and
-// names the file the way jb marks his own (NF, not flattened).
+// grey, and that LAYOUT's print card offers the choice (VECTOR by default,
+// jb: "those are better"), remembers it, and names the vector file the way
+// jb marks his own (NF, not flattened).
 const { test, expect } = require('@playwright/test');
 
 const loadPdfJs = () => new Promise((resolve, reject) => {
@@ -189,29 +190,29 @@ const savePdf = async (page, kind) => {
   return page.evaluate(() => window.__pdf);
 };
 
-test('the print card: FLAT by default as before, VECTOR on asking, remembered, and marked NF', async ({ page }) => {
+test('the print card: VECTOR by default, FLAT on asking, remembered, and VECTOR marked NF', async ({ page }) => {
   await openLayout(page);
   await page.locator('#bone').click();
-  await expect(page.locator('[data-print-pdfkind="flat"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-print-pdfkind="vector"]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('[data-print-pdfkind="vector"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-print-pdfkind="flat"]')).toHaveAttribute('aria-pressed', 'false');
   await page.locator('#lay-print-close').click();
 
-  const flat = await savePdf(page);
-  expect(flat.sheetImages, 'FLAT: one 300 dpi picture per sheet, as always').toBe(flat.pages);
-  expect(flat.name).not.toMatch(/ NF\.pdf$/);
-
-  const vector = await savePdf(page, 'vector');
+  const vector = await savePdf(page);
   expect(vector.head).toBe('%PDF-1.4');
   expect(vector.tail).toBe('%%EOF');
-  expect(vector.pages).toBe(flat.pages);
   expect(vector.sheetImages, 'VECTOR: no sheet is a picture').toBe(0);
   expect(vector.fonts, 'the type is embedded').toBeGreaterThan(0);
   expect(vector.name).toMatch(/ NF\.pdf$/);
-  expect(vector.size, 'a fraction of the flattened file').toBeLessThan(flat.size / 2);
   await expect(page.locator('[data-layout-status]')).toHaveText(/AS VECTOR PDF/);
+
+  const flat = await savePdf(page, 'flat');
+  expect(flat.pages).toBe(vector.pages);
+  expect(flat.sheetImages, 'FLAT: one 300 dpi picture per sheet, as always').toBe(flat.pages);
+  expect(flat.name).not.toMatch(/ NF\.pdf$/);
+  expect(vector.size, 'a fraction of the flattened file').toBeLessThan(flat.size / 2);
 
   await page.reload();
   await page.waitForFunction(() => document.body.dataset.layoutReady === '1');
   await page.locator('#bone').click();
-  await expect(page.locator('[data-print-pdfkind="vector"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-print-pdfkind="flat"]'), 'the choice is kept').toHaveAttribute('aria-pressed', 'true');
 });
