@@ -9,11 +9,27 @@
 // needs care (byte offsets, so everything is counted in bytes, not chars).
 //
 // THE PIXELS GO IN LOSSLESS. A sheet is line work and small text, where a
-// JPEG rings; the image is raw RGB under FlateDecode, which the browser's
+// JPEG rings; the image is raw pixels under FlateDecode, which the browser's
 // CompressionStream('deflate') writes as the zlib stream PDF wants. Line
 // drawings deflate to a few hundred kilobytes a sheet. Where there is no
 // CompressionStream (none of the tested browsers), a JPEG at 0.95 under
 // DCTDecode stands in, so the press still works.
+//
+// A SHEET WITH NO COLOUR GOES IN AS GREY (jb, 16 Dec 2026, after a plan
+// set came in at 5-7 MB: "can you shrink them without losing details").
+// Most sheets are black line work on white, where red, green and blue are
+// the same number in every pixel, so storing all three is the same picture
+// three times. Such a sheet is written as one grey channel (DeviceGray):
+// the same pixels exactly, about a third of the data before the compressor.
+// One pixel whose channels differ (a coloured view, a red markup) keeps the
+// whole sheet in RGB, so nothing that has colour loses it.
+//
+// B&W ASKS FOR GREY OUTRIGHT. Real sheets nearly always carry a little
+// colour (the logo, a tinted line), so the rule above rarely fires on its
+// own. When the print card is on B&W, the caller passes grey: true and
+// every sheet goes in as one grey channel, colour or not: the same line
+// work at the same 300 dpi, about half the file (an 8-sheet set went from
+// 1.9 MB to 0.9 MB). Grey is the usual luminance mix of red, green, blue.
 //
 // Pure: canvases in, a Blob out. Nothing here touches the page.
 if (!window.DraftPdfWriter) {
@@ -21,34 +37,59 @@ if (!window.DraftPdfWriter) {
   const enc = new TextEncoder();
   const bytes = s => enc.encode(s);
 
-  // Raw RGB off the canvas, deflated. RGBA -> RGB drops a quarter of it
-  // before the compressor sees it; the alpha of a painted sheet is 255.
-  const flateImage = async canvas => {
+  // True when every pixel's red, green and blue are equal: a sheet with no
+  // colour in it, which can go in as one grey channel without changing a
+  // single pixel.
+  const isGrey = rgba => {
+    for (let i = 0; i < rgba.length; i += 4) {
+      if (rgba[i] !== rgba[i + 1] || rgba[i + 1] !== rgba[i + 2]) return false;
+    }
+    return true;
+  };
+
+  // Raw pixels off the canvas, deflated: one grey channel for a sheet with
+  // no colour, otherwise RGB. Either way the alpha is dropped before the
+  // compressor sees it; the alpha of a painted sheet is 255.
+  const flateImage = async (canvas, forceGrey) => {
     const { width, height } = canvas;
     const rgba = canvas.getContext('2d').getImageData(0, 0, width, height).data;
-    const rgb = new Uint8Array(width * height * 3);
-    for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
-      rgb[j] = rgba[i]; rgb[j + 1] = rgba[i + 1]; rgb[j + 2] = rgba[i + 2];
+    const exact = isGrey(rgba);
+    const grey = forceGrey || exact;
+    let raw;
+    if (exact) {
+      raw = new Uint8Array(width * height);
+      for (let i = 0, j = 0; i < rgba.length; i += 4, j += 1) raw[j] = rgba[i];
+    } else if (grey) {
+      raw = new Uint8Array(width * height);
+      for (let i = 0, j = 0; i < rgba.length; i += 4, j += 1) {
+        raw[j] = (rgba[i] * 77 + rgba[i + 1] * 150 + rgba[i + 2] * 29 + 128) >> 8;
+      }
+    } else {
+      raw = new Uint8Array(width * height * 3);
+      for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+        raw[j] = rgba[i]; raw[j + 1] = rgba[i + 1]; raw[j + 2] = rgba[i + 2];
+      }
     }
-    const stream = new Blob([rgb]).stream().pipeThrough(new CompressionStream('deflate'));
+    const stream = new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'));
     const data = new Uint8Array(await new Response(stream).arrayBuffer());
-    return { width, height, data, filter: 'FlateDecode' };
+    return { width, height, data, filter: 'FlateDecode', colorSpace: grey ? 'DeviceGray' : 'DeviceRGB' };
   };
   const jpegImage = async canvas => {
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
     if (!blob) throw new Error('the sheet could not be encoded');
     const data = new Uint8Array(await blob.arrayBuffer());
-    return { width: canvas.width, height: canvas.height, data, filter: 'DCTDecode' };
+    return { width: canvas.width, height: canvas.height, data, filter: 'DCTDecode', colorSpace: 'DeviceRGB' };
   };
-  const encodeImage = canvas => (typeof CompressionStream === 'function'
-    ? flateImage(canvas) : jpegImage(canvas));
+  const encodeImage = (canvas, grey) => (typeof CompressionStream === 'function'
+    ? flateImage(canvas, grey) : jpegImage(canvas));
 
   // pages: [{ canvas, widthIn, heightIn }] -- the canvas is read here and
   // may be released by the caller afterwards. title: the document's name.
-  const write = async ({ pages, title = 'Sheets' }) => {
+  // grey: true writes every sheet as one grey channel (the B&W press).
+  const write = async ({ pages, title = 'Sheets', grey = false }) => {
     if (!pages?.length) throw new Error('no sheets to write');
     const images = [];
-    for (const page of pages) images.push(await encodeImage(page.canvas));
+    for (const page of pages) images.push(await encodeImage(page.canvas, grey));
 
     // Objects by number: 1 catalog, 2 pages, 3 info, then per page three
     // (page, content, image). The parts are byte chunks; offsets are summed
@@ -86,7 +127,7 @@ if (!window.DraftPdfWriter) {
       object(n + 1, `<< /Length ${bytes(content).length} >>\nstream\n${content}\nendstream`);
       object(n + 2, [
         `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} `
-        + `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /${img.filter} /Length ${img.data.length} >>\nstream\n`,
+        + `/ColorSpace /${img.colorSpace} /BitsPerComponent 8 /Filter /${img.filter} /Length ${img.data.length} >>\nstream\n`,
         img.data,
         '\nendstream',
       ]);
