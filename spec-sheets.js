@@ -306,9 +306,12 @@ if (!window.DraftSpecSheets) {
   // every rule, every legend mark -- and drawn again at the printer's dpi.
   // Word by word rather than line by line so the canvas never re-spaces a
   // line the browser already set: what prints is what SPECS shows.
-  const paintSheet = (sheet, paper, dpi = 300) => {
+  // `vector` paints onto pdf-canvas.js's stand-in, for a VECTOR PDF: the
+  // same words in the same places, kept as text.
+  const paintSheet = (sheet, paper, dpi = 300, { vector = false, grey = false } = {}) => {
     const doc = sheet.ownerDocument;
-    const canvas = doc.createElement('canvas');
+    const V = vector ? window.DraftPdfCanvas : null;
+    const canvas = V ? V.create(paper.wIn * dpi, paper.hIn * dpi, { grey }) : doc.createElement('canvas');
     canvas.width = Math.round(paper.wIn * dpi);
     canvas.height = Math.round(paper.hIn * dpi);
     const ctx = canvas.getContext('2d');
@@ -418,9 +421,9 @@ if (!window.DraftSpecSheets) {
     }
   };
   const countPages = drawing => withSheets(drawing, ({ paper, count }) => ({ paper, count }));
-  const renderForPrint = ({ drawing, dpi = 300 }) => withSheets(drawing, ({ host, paper }) =>
+  const renderForPrint = ({ drawing, dpi = 300, vector = false, grey = false }) => withSheets(drawing, ({ host, paper }) =>
     [...host.querySelectorAll('.sheet')].map(sheet => ({
-      canvas: paintSheet(sheet, paper, dpi), widthIn: paper.wIn, heightIn: paper.hIn,
+      canvas: paintSheet(sheet, paper, dpi, { vector, grey }), widthIn: paper.wIn, heightIn: paper.hIn,
     })));
 
   window.DraftSpecSheets = Object.freeze({

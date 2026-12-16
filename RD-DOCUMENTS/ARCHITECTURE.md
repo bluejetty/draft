@@ -157,7 +157,7 @@ comment saying what it is; read that before editing.
 | `line-styles.js`, `pen-table.js`, `layer-views.js` | Line weights/dashes, pen per CAD layer, which drawing of a level is shown. |
 | `finish-patterns.js`, `roof-patterns.js`, `finish-settings-panel.js` | Exterior finish and roofing hatches; finish thickness and texture settings. |
 | `plan-rotate.js`, `north.js` | Turning the house a quarter; construction vs true north. |
-| `dxf-reader.js`, `dxf-writer.js`, `pdf-writer.js`, `pdf-scan.js` | DXF in and out, PDF of the sheets, PDF/photo underlays. |
+| `dxf-reader.js`, `dxf-writer.js`, `pdf-writer.js`, `pdf-canvas.js`, `pdf-scan.js` | DXF in and out, PDF of the sheets (flattened pictures, or vector via `pdf-canvas.js`'s stand-in 2D context and the TrueType copies in `vendor/fonts/pdf/`), PDF/photo underlays. |
 | `detail-snapshot.js`, `wall-section.js`, `stair-section.js` | Detail snapshots, the typical wall section, the stair section. |
 
 **Building parts and rules**

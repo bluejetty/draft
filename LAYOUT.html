@@ -130,6 +130,7 @@
 <script src="./viewport-kit.js"></script>
 <!-- SAVE DXF: the sheets as AutoCAD files for an engineer. -->
 <script src="./dxf-writer.js"></script>
+<script src="./pdf-canvas.js"></script>
 <script src="./pdf-writer.js"></script>
 <!-- THE SPECS AT THE BACK OF THE SET (jb, 15 Dec 2026): the SPECS page's own
      sheets, built by the same builder, added after the last drawing sheet. -->
@@ -954,6 +955,16 @@
     <div class="lay-print-all" data-print-inks>
       <button type="button" data-print-ink="colour" aria-pressed="true">COLOUR</button>
       <button type="button" data-print-ink="bw" aria-pressed="false">B&amp;W</button>
+    </div>
+    <!-- VECTOR OR FLAT, for SAVE PDF only (jb, 16 Dec 2026: "an option to
+         save PDF as vector, or save PDF as flattened"). VECTOR keeps the
+         drawing as lines and real text: sharp at any zoom, searchable, a
+         fraction of the size, the kind for records and clients. FLAT is
+         each sheet as a picture, locked, the kind a permit office asks for.
+         PRINT is the same either way. -->
+    <div class="lay-print-all" data-print-pdfkinds>
+      <button type="button" data-print-pdfkind="vector" aria-pressed="false" title="SAVE PDF as lines and text: sharp, searchable, small">PDF: VECTOR</button>
+      <button type="button" data-print-pdfkind="flat" aria-pressed="true" title="SAVE PDF as pictures of the sheets, for permits">PDF: FLAT</button>
     </div>
     <!-- THE PRICES (jb, 11 Nov 2026: paper 2 bones, PDF 5): painted from
          the bone wallet on every paint; a press the wallet cannot cover is
@@ -7475,6 +7486,8 @@ class Component extends PageLogic {
     }
     const ink = this._printInk();
     document.querySelectorAll('[data-print-ink]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.printInk === ink)));
+    const pdfKind = this._pdfKind();
+    document.querySelectorAll('[data-print-pdfkind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.printPdfkind === pdfKind)));
     const busy = this._printBusy;
     const go = document.querySelector('[data-print-go]');
     go.disabled = !pages || busy || shortPrint;
@@ -7488,20 +7501,38 @@ class Component extends PageLogic {
     message.textContent = this._printMessage;
   }
 
-  // ONE SHEET AS IT PRINTS, onto a canvas of its own at `dpi`.
-  _printSheetCanvas(sheet, dpi = 300) {
+  // ONE SHEET AS IT PRINTS, onto a canvas of its own at `dpi`. `vector`
+  // paints the very same sheet onto pdf-canvas.js's stand-in instead, which
+  // keeps it as lines and text for a VECTOR PDF; the 300 dpi grid is still
+  // its coordinate system, so the two kinds cannot land differently.
+  _printSheetCanvas(sheet, dpi = 300, vector = false) {
     const { paperKey, orientation } = this.state;
     const paper = PAPER_SIZES[paperKey];
     const pw = orientation === 'landscape' ? paper.h : paper.w;
     const ph = orientation === 'landscape' ? paper.w : paper.h;
-    const canvas = document.createElement('canvas');
+    const mono = this._printInk() === 'bw';
+    const V = vector ? window.DraftPdfCanvas : null;
+    const canvas = V ? V.create(pw * dpi, ph * dpi, { grey: mono }) : document.createElement('canvas');
     canvas.width = Math.round(pw * dpi);
     canvas.height = Math.round(ph * dpi);
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpi / PRINT_PX_PER_IN, 0, 0, dpi / PRINT_PX_PER_IN, 0, 0);
-    this._paintSheet(ctx, { width: pw * PRINT_PX_PER_IN, height: ph * PRINT_PX_PER_IN },
-      { zoom: PRINT_PX_PER_IN, panX: 0, panY: 0 }, sheet, { print: true, mono: this._printInk() === 'bw' });
+    const paint = () => this._paintSheet(ctx, { width: pw * PRINT_PX_PER_IN, height: ph * PRINT_PX_PER_IN },
+      { zoom: PRINT_PX_PER_IN, panX: 0, panY: 0 }, sheet, { print: true, mono });
+    if (V) V.withPath2D(paint); else paint();
     return { canvas, pw, ph };
+  }
+
+  // VECTOR OR FLAT for SAVE PDF, kept between visits like the ink. FLAT is
+  // the default: it is what SAVE PDF always wrote.
+  _pdfKind() {
+    if (!window.DraftPdfCanvas) return 'flat';
+    try { return localStorage.getItem('layout.pdfKind') === 'vector' ? 'vector' : 'flat'; } catch (e) { return 'flat'; }
+  }
+
+  _setPdfKind(kind) {
+    try { localStorage.setItem('layout.pdfKind', kind === 'vector' ? 'vector' : 'flat'); } catch (e) {}
+    this._paintPrintDialog();
   }
 
   // COLOUR OR BLACK AND WHITE (jb, 6 Dec 2026: "they can still print in color
@@ -7534,6 +7565,7 @@ class Component extends PageLogic {
     const toll = this._printToll(mode);
     if (W && toll && W.read().balance < toll) { this._paintPrintDialog(); return; }
     this._printBusy = mode;
+    const vector = mode === 'pdf' && this._pdfKind() === 'vector';
     // Every page of the package, in order: { canvas | url, pw, ph, specs }.
     // The drawing sheets share the layout's paper; the spec pages after
     // them may be another (8.5 x 11 behind 11 x 17 sheets).
@@ -7565,7 +7597,7 @@ class Component extends PageLogic {
         this._paintPrintDialog();
         // Let the dialog say so before the drawing holds the page.
         await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-        const { canvas, pw, ph } = this._printSheetCanvas(sheets[i]);
+        const { canvas, pw, ph } = this._printSheetCanvas(sheets[i], 300, vector);
         await take(canvas, pw, ph, false);
       }
       // THE SPECS, last: the SPECS page's own sheets, laid out off screen
@@ -7574,7 +7606,9 @@ class Component extends PageLogic {
         this._printMessage = 'Drawing the specifications\u2026';
         this._paintPrintDialog();
         await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-        const specPages = await window.DraftSpecSheets.renderForPrint({ drawing: await this._specsDrawing(), dpi: 300 });
+        const specPages = await window.DraftSpecSheets.renderForPrint({
+          drawing: await this._specsDrawing(), dpi: 300, vector, grey: this._printInk() === 'bw',
+        });
         for (const page of specPages) await take(page.canvas, page.widthIn, page.heightIn, true);
       }
       if (!pages.length) throw new Error('nothing to print');
@@ -7586,7 +7620,7 @@ class Component extends PageLogic {
       document.querySelector('[data-print-message]').classList.add('lay-bad');
       return;
     }
-    if (mode === 'pdf') { await this._savePdf(pages, sheets, release); return; }
+    if (mode === 'pdf') { await this._savePdf(pages, sheets, release, vector); return; }
     // THE TOLL IS TAKEN HERE, once every sheet is drawn and nothing can
     // fail on this page any more: a sheet that would not draw costs nothing
     // (the catch above), and a wallet another tab emptied while the sheets
@@ -7612,14 +7646,16 @@ class Component extends PageLogic {
   // written and handed to the browser -- a sheet or a PDF that will not
   // write costs nothing -- and the BACKUP FILE email is offered after, as
   // it is after a SAVE AS, with the PDF in hand rather than a picker.
-  async _savePdf(pages, sheets, release) {
+  async _savePdf(pages, sheets, release, vector = false) {
     const withSpecs = pages.some(page => page.specs);
     const named = `${sheets.length ? `sheets ${sheets.join('-')}` : ''}${withSpecs ? `${sheets.length ? ' + ' : ''}specs` : ''}`;
     const W = window.DraftBoneWallet;
     const toll = this._printToll('pdf');
     const name = (this._saved?.name || this._fileName || 'drawing').toString()
       .replace(/\.(draft|json|model|plan)$/i, '').replace(/[<>&"\/\\:*?|]/g, '') || 'drawing';
-    const fileName = `${name} ${named}.pdf`;
+    // A VECTOR file says so in its name, the way jb marks his own: NF, not
+    // flattened. A FLAT file keeps the name SAVE PDF always gave it.
+    const fileName = `${name} ${named}${vector ? ' NF' : ''}.pdf`;
     let blob;
     try {
       this._printMessage = 'Writing the PDF\u2026';
@@ -7665,7 +7701,7 @@ class Component extends PageLogic {
       setTimeout(() => URL.revokeObjectURL(url), 0);
     }
     const status = document.querySelector('[data-layout-status]');
-    if (status) status.textContent = `SAVED ${sheets.length} SHEET${sheets.length === 1 ? '' : 'S'}${withSpecs ? ' + SPECS' : ''} AS PDF`;
+    if (status) status.textContent = `SAVED ${sheets.length} SHEET${sheets.length === 1 ? '' : 'S'}${withSpecs ? ' + SPECS' : ''} AS ${vector ? 'VECTOR ' : ''}PDF`;
     window.DraftBackupEmail?.offer({ name: fileName, blob });
   }
 
@@ -7844,6 +7880,8 @@ class Component extends PageLogic {
     on('[data-print-specs]', 'change', event => this._setPrintSpecs(event.target.checked));
     on('[data-print-ink="colour"]', 'click', () => this._setPrintInk('colour'));
     on('[data-print-ink="bw"]', 'click', () => this._setPrintInk('bw'));
+    on('[data-print-pdfkind="vector"]', 'click', () => this._setPdfKind('vector'));
+    on('[data-print-pdfkind="flat"]', 'click', () => this._setPdfKind('flat'));
     on('[data-print-go]', 'click', () => { this._printPackage('print'); });
     on('[data-print-pdf]', 'click', () => { this._printPackage('pdf'); });
     on('#lay-dialog-close', 'click', () => this._closeProfileDialog());
