@@ -67,9 +67,12 @@ const MUTANTS = [
     with: "        return;\n        const again = window.DraftHouseMesh.build(saved);\n",
     test: IN_3D },
   { file: 'model/17-boot-save.js',
-    name: 'a saved drawing\'s signs are lost on opening',
+    // Re-aimed: the drawing is made from `...parsed`, so leaving the key out
+    // here would still carry the file's raw list -- the defect that line
+    // guards is a sign not CLEANED as it opens.
+    name: 'a saved drawing\'s signs are not cleaned on opening (a broken one kept)',
     find: "        ? { signs: F.signs(parsed.signs, levelIds) } : {}),\n",
-    with: "        ? {} : {}),\n",
+    with: "        ? { signs: parsed.signs } : {}),\n",
     test: SLIDE },
   { file: 'model/36-signs.js',
     name: 'the words typed in OBJ / PROP are not kept',

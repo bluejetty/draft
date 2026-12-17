@@ -90,7 +90,9 @@ test('SIGN: one click outside a wall hangs it on that face, its middle at the cl
 });
 
 test('a picked sign slides along its wall', async ({ page }) => {
-  await open(page, FIXTURE({ signs: [{ id: 'sign-1', levelId: 3, wallId: 'me', alongFt: 4, side: -1 }] }));
+  // A broken record beside it (no wall) is dropped as the file opens.
+  await open(page, FIXTURE({ signs: [{ id: 'sign-1', levelId: 3, wallId: 'me', alongFt: 4, side: -1 }, { id: 'sign-bad', levelId: 3, alongFt: 2 }] }));
+  expect(await page.evaluate(() => drawing.signs.map(s => s.id))).toEqual(['sign-1']);
   const side = await page.evaluate(() => {
     const w = drawing.walls.find(x => x.id === 'me');
     return window.DraftSigns.frame(drawing.signs[0], w).out.x;
