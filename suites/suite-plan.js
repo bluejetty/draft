@@ -402,6 +402,42 @@
     return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
   };
 
+  // SUITES OFF THEIR WALL. jb, on PHASE 2 in the planner: "this 1 BD
+  // sticks out a bit on the ext wall" -- 8 3/4" proud of the shell, placed so
+  // by hand before this program; and his ask from the start, "it should always
+  // drop it with the exterior wall automatically lined up with the shell
+  // exterior wall". The test is MODEL's own (hologram.js suiteSnap): a suite
+  // wall running beside a shell wall of the same thickness, its faces within
+  // a foot of lining up -- the slide that lines them up. Anything over a
+  // sixteenth is reported, with that slide, once per suite.
+  const OFF_WALL_REACH_FT = 1;
+  const OFF_WALL_MIN_FT = 1 / 192;
+  const offWallOf = (saved, pieces) => {
+    const H = window.DraftHologram;
+    if (!H?.suiteSnap) return [];
+    const out = [];
+    const seen = new Set();
+    pieces.forEach(p => {
+      if (seen.has(p.id)) return;
+      const holo = (saved.holograms || []).find(h => h && String(h.id) === p.id);
+      if (!holo) return;
+      const snap = H.suiteSnap(saved, holo, p.levelId, OFF_WALL_REACH_FT);
+      const ft = Math.hypot(snap.x, snap.z);
+      if (ft <= OFF_WALL_MIN_FT) return;
+      seen.add(p.id);
+      out.push({ id: p.id, type: p.type, levelId: p.levelId, dx: snap.x, dz: snap.z, inches: ft * 12 });
+    });
+    return out;
+  };
+  // LINE UP: the slide onto the wall, written to the hologram's x/z.
+  const lineUp = (saved, item) => {
+    const holo = (saved.holograms || []).find(h => h && String(h.id) === String(item.id));
+    if (!holo) return false;
+    holo.x = round6((Number(holo.x) || 0) + item.dx);
+    holo.z = round6((Number(holo.z) || 0) + item.dz);
+    return true;
+  };
+
   // Everything the page needs from one drawing, worked out once.
   const read = saved => {
     const pieces = piecesOf(saved);
@@ -411,6 +447,7 @@
       pieces, storeys, stacked,
       types: typesOf(pieces),
       overlaps: overlapsOf(pieces, stacked),
+      offWall: offWallOf(saved, pieces),
       extents: extentsOf(saved, storeys, pieces),
     };
   };
@@ -536,7 +573,7 @@
   };
 
   window.DraftSuitePlan = Object.freeze({
-    removeSuites, restoreSuites,
+    removeSuites, restoreSuites, offWallOf, lineUp, OFF_WALL_REACH_FT,
     AREA_NAMES, areasOf, addArea, moveArea, renameArea, deleteArea, cleanAreaName,
     SITE_LEVEL_ID, ROOF_LEVEL_ID, STACK_TOL_FT, OVERLAP_SQFT, CLICK_FT, TOUCH_FT, JOIN_FT,
     wallBodies, piecesOf, storeysOf, shellBodies, shellBoxes, typesOf, stackedOf, overlapsOf, extentsOf, read,

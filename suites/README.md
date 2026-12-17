@@ -54,6 +54,10 @@ placement — so a suite stands here exactly where MODEL draws it.
   standing on his plan. A note the drafter wrote is shown but never moved.
 - SAVE .DRAFT lights up while there are changes not saved, and the browser
   asks before closing the page on them.
+- **LINE UP** (jb, on PHASE 2: *"this 1 BD sticks out a bit on the ext
+  wall"*) — CHECK lists a suite whose outside wall is within a foot of the
+  shell's but not on it (MODEL's own test, hologram.js `suiteSnap`), and
+  LINE UP slides it on. UNDO takes it back.
 
 ## Coming
 

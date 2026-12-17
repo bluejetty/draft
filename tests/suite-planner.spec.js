@@ -340,6 +340,23 @@ test('an AREA name waiting is put down with Esc, and a press on a suite does not
   expect(await holoX(page, 'h1')).toBe(10);
 });
 
+test('a suite off its exterior wall is reported; LINE UP puts it on the wall, UNDO takes it back', async ({ page }) => {
+  await openPlanner(page);
+  const d = buildDrawing();
+  d.holograms[0].z = 0.75;   // h1 9" proud of the front wall
+  await openBuilding(page, d);
+  const row = page.locator('#checks li', { hasText: 'off the exterior wall' });
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('span')).toHaveText('1BD sits 0\'-9" off the exterior wall on MAIN FL');
+  await row.locator('.line-up').click();
+  expect(await page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms[0].z)).toBe(0);
+  await expect(page.locator('#checks li', { hasText: 'off the exterior wall' })).toHaveCount(0);
+  await expect(page.locator('#save')).toHaveClass(/lit/);
+  await page.locator('#undo').click();
+  expect(await page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms[0].z)).toBe(0.75);
+  await expect(page.locator('#checks li', { hasText: 'off the exterior wall' })).toHaveCount(1);
+});
+
 test('SAVE .DRAFT writes the building back out, nothing in it changed', async ({ page }) => {
   await openPlanner(page);
   const drawing = buildDrawing();

@@ -741,6 +741,21 @@
       rm.addEventListener('click', () => removeExtras(g));
       add(`${g.count} × ${g.type} stacked in one spot on ${levelName(g.levelId)}`, g.levelId, g.ids, rm);
     });
+    // A SUITE OFF ITS WALL, with LINE UP to put it on (UNDO takes it back).
+    state.plan.offWall.forEach(o => {
+      const fix = document.createElement('button');
+      fix.type = 'button';
+      fix.className = 'line-up';
+      fix.textContent = 'LINE UP';
+      fix.title = `Move this ${o.type} onto the exterior wall, its outside face on the shell's`;
+      fix.addEventListener('click', () => {
+        state.undo.push({ kind: 'move', places: SP.placesOf(state.saved, [o.id]) });
+        SP.lineUp(state.saved, o);
+        changed();
+        setStatus(`${o.type} lined up with the exterior wall on ${levelName(o.levelId)}. UNDO puts it back.`);
+      });
+      add(`${o.type} sits ${feetIn(o.inches / 12)} off the exterior wall on ${levelName(o.levelId)}`, o.levelId, [o.id], fix);
+    });
     state.plan.overlaps.forEach(o => {
       const a = state.plan.pieces.find(p => p.id === o.a), b = state.plan.pieces.find(p => p.id === o.b);
       add(`${a.type} overlaps ${b.type} on ${levelName(o.levelId)}`, o.levelId, [o.a, o.b]);

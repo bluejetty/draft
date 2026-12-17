@@ -272,6 +272,26 @@ check('a suite slides along its ICF front: 1BD along x, and the turned, mirrored
     pcs.map(q => q.bodies.length).join(','));
 }
 
+// ── OFF THE WALL ───────────────────────────────────────────────────────────
+//
+// jb, PHASE 2 in the planner: "this 1 BD sticks out a bit on the ext wall".
+{
+  check('the fixture as built: every suite on its wall', plan.offWall.length === 0, JSON.stringify(plan.offWall));
+  const d = buildDrawing();
+  d.holograms[0].z = 0.5;   // h1 pulled 6" out past the front wall
+  const r = SP.read(d);
+  const o = r.offWall.find(x => x.id === 'h1');
+  check('a suite 6" off its wall is reported once, with the slide that lines it up (6" back)',
+    r.offWall.length === 1 && o && close(o.dz, -0.5, 1e-6) && close(o.dx, 0, 1e-6) && close(o.inches, 6, 1e-6),
+    JSON.stringify(r.offWall));
+  SP.lineUp(d, o);
+  check('LINE UP puts it back on the wall: z 0, nothing reported', d.holograms[0].z === 0 && SP.read(d).offWall.length === 0,
+    `${d.holograms[0].z} ${JSON.stringify(SP.read(d).offWall)}`);
+  const far = buildDrawing();
+  far.holograms[0].z = 3;   // 3' off: a suite placed away from the wall on purpose
+  check('a suite more than a foot from any wall is not called off its wall', SP.read(far).offWall.length === 0, '');
+}
+
 const failed = CHECKS.filter(c => !c.ok);
 failed.forEach(c => console.log(`FAIL  ${c.label}\n      got  ${c.got}`));
 console.log(`\n${CHECKS.length - failed.length}/${CHECKS.length} checks passed`);
