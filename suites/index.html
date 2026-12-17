@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="draft-build" content="dev">
+    <script src="../build-id.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SUITE PLANNER</title>
+    <meta name="description" content="SUITE PLANNER: open a building's .draft and see its suites on every floor." />
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="stylesheet" href="../vendor/fonts.css" />
+    <!--
+      THE SUITE PLANNER (jb, 17 Dec 2026). A separate program, like viewer/
+      and neighborhood/: nothing in the drafter loads this page or anything in
+      suites/, so deleting the folder leaves every other page working. It
+      borrows the drafter's own modules from the folder above -- the wall
+      types, the wall faces, the hologram placement -- so a suite stands here
+      exactly where MODEL draws it. See suites/README.md.
+
+      Its look is ROUGH 3D's (jb: "make the layout similar to rough3d so we
+      maintain a nice look"), with ONE side menu ("maybe only one side menu").
+    -->
+    <style>
+      :root {
+        --bar: #0f2a4a;
+        --bar-ink: #f2f5f9;
+        --chip: #1f4778;
+        --chip-lit: #f0b429;
+        --chip-lit-ink: #0f2a4a;
+        --stage: #dfe6ee;
+        --warn: #ffb4a8;
+        --bar-w: 250px;
+      }
+      html, body { margin: 0; height: 100%; }
+      body {
+        display: grid; grid-template-columns: var(--bar-w) minmax(0, 1fr); grid-template-rows: 100%;
+        background: var(--stage);
+        font-family: "Barlow Condensed", system-ui, sans-serif;
+        color: var(--bar-ink);
+      }
+      #rail {
+        display: flex; flex-direction: column; gap: 16px; padding: 12px 10px;
+        background: var(--bar); overflow: auto; min-width: 0; box-sizing: border-box;
+      }
+      #rail h1 { margin: 0; font-size: 26px; letter-spacing: 0.06em; font-weight: 700; line-height: 1.05; }
+      #rail h1 small { display: block; font-size: 13px; font-weight: 500; opacity: 0.7; letter-spacing: 0.1em; margin-top: 3px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .grp { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+      .gl {
+        display: block; flex: 0 0 100%; margin: 0 0 1px; font-size: 13px; opacity: 0.7; letter-spacing: 0.12em;
+        border-bottom: 1px solid rgba(255,255,255,0.18); padding-bottom: 3px;
+      }
+      button {
+        font: inherit; font-size: 15px; font-weight: 600; letter-spacing: 0.04em;
+        color: var(--bar-ink); background: var(--chip);
+        border: 1px solid rgba(255,255,255,0.25); border-radius: 4px;
+        padding: 4px 10px; cursor: pointer;
+      }
+      button:hover:not(:disabled) { filter: brightness(1.2); }
+      button.lit { background: var(--chip-lit); color: var(--chip-lit-ink); }
+      button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+      /* THE SUITE TYPES: a row each, its own colour down the left edge; lit,
+         the row takes the colour the suites light up in on the plan. */
+      #types { display: flex; flex-direction: column; gap: 5px; flex: 0 0 100%; }
+      .type {
+        display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center;
+        text-align: left; padding: 5px 8px; border-left: 6px solid var(--c);
+      }
+      .type .sw { width: 14px; height: 14px; border-radius: 3px; background: var(--c); border: 1px solid rgba(255,255,255,0.5); }
+      .type .nm { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .type .ct { font-size: 17px; }
+      .type .fl { grid-column: 2 / 4; font-size: 12px; font-weight: 500; opacity: 0.8; letter-spacing: 0.05em; }
+      .type.lit { background: var(--c); color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,0.35); }
+      .type.lit .sw { border-color: #fff; }
+      #types-empty { font-size: 14px; opacity: 0.75; margin: 0; }
+
+      /* CHECK: what the file has that it should not. */
+      #checks { list-style: none; margin: 0; padding: 0; flex: 0 0 100%; font-size: 14px; }
+      #checks li { display: flex; gap: 6px; align-items: center; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.12); }
+      #checks li span { flex: 1; color: var(--warn); }
+      #checks li button { font-size: 12px; padding: 1px 7px; }
+      #checks-ok { font-size: 14px; opacity: 0.75; margin: 0; }
+
+      #status { margin-top: auto; font-size: 14px; opacity: 0.9; line-height: 1.3; }
+      #status.warn { color: var(--warn); opacity: 1; }
+
+      /* THE FLOORS: one pane each, top floor first ("main on bottom and 2nd
+         floor on top"). FULL SCREEN keeps one. */
+      #stage { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+        border-left: 1px solid #0b1f38; }
+      #stage.dropping { outline: 4px dashed var(--chip-lit); outline-offset: -8px; }
+      #floors { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
+      .floor { position: relative; flex: 1 1 0; min-height: 0; background: #fff; touch-action: none; user-select: none; }
+      .floor + .floor { border-top: 3px solid var(--bar); }
+      .floor canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+      .floor canvas:active { cursor: grabbing; }
+      .floor-name {
+        position: absolute; left: 10px; top: 8px; z-index: 2; pointer-events: none;
+        background: var(--bar); color: var(--bar-ink); border-radius: 4px; padding: 2px 10px;
+        font-size: 17px; font-weight: 700; letter-spacing: 0.08em;
+      }
+      .floor-full { position: absolute; right: 10px; top: 8px; z-index: 2; font-size: 14px; padding: 3px 10px; }
+      body[data-one] .floor:not(.only) { display: none; }
+      #drop-hint {
+        position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+        color: #34506f; font-size: 24px; text-align: center; padding: 16px; pointer-events: none;
+      }
+      #drop-hint[hidden], #help[hidden] { display: none; }
+      #help {
+        position: absolute; left: 10px; bottom: 8px; z-index: 2; font-size: 13px; color: #34506f;
+        pointer-events: none; opacity: 0.85;
+      }
+
+      /* A NARROW OR UPRIGHT SCREEN: the menu runs across the top. */
+      @media (max-aspect-ratio: 1/1), (max-width: 760px) {
+        body { grid-template-columns: 100%; grid-template-rows: auto minmax(0, 1fr); }
+        #rail { flex-direction: row; flex-wrap: wrap; gap: 10px 16px; max-height: 42vh; }
+        #rail h1 { flex: 0 0 100%; }
+        .grp { flex: 1 1 200px; }
+        #status { flex: 0 0 100%; margin-top: 0; }
+        #stage { border-left: 0; border-top: 1px solid #0b1f38; }
+      }
+    </style>
+  </head>
+  <body>
+    <aside id="rail">
+      <h1 id="brand">SUITE PLANNER<small id="file-name">NO FILE OPEN</small></h1>
+      <span class="grp" role="group" aria-label="File">
+        <span class="gl">FILE</span>
+        <button id="open" type="button" title="Open the building's .draft (or a SAVE AS ZIP)">OPEN FILE</button>
+        <input id="file" type="file" accept=".draft,.zip,.json,application/json,application/zip" hidden />
+        <button id="save" type="button" title="Save the building as a .draft on this computer, to send to your drafter" disabled>SAVE .DRAFT</button>
+        <button id="open-3d" type="button" title="See the building in 3D in a new tab (viewing is free)" disabled>OPEN IN 3D</button>
+      </span>
+      <span class="grp" role="group" aria-label="View" id="view-group">
+        <span class="gl">VIEW</span>
+        <button id="fit" type="button" title="Fit the building to the window (F)" disabled>FIT</button>
+        <button id="both" type="button" class="lit" title="Every floor, one above the other" disabled>ALL FLOORS</button>
+        <span id="floor-btns" style="display:contents"></span>
+      </span>
+      <span class="grp" role="group" aria-label="Suites">
+        <span class="gl">SUITES</span>
+        <div id="types"><p id="types-empty">Open a building to see its suites.</p></div>
+        <button id="light-all" type="button" title="Light up every suite type" disabled>LIGHT ALL</button>
+        <button id="light-none" type="button" title="Turn every suite type back to plain" disabled>LIGHT NONE</button>
+      </span>
+      <span class="grp" role="group" aria-label="Check">
+        <span class="gl">CHECK</span>
+        <ul id="checks"></ul>
+        <p id="checks-ok">Nothing to report.</p>
+      </span>
+      <div id="status" role="status"></div>
+    </aside>
+    <main id="stage">
+      <div id="floors"></div>
+      <div id="drop-hint">OPEN FILE, or drop the building's .draft here</div>
+      <div id="help" hidden>Drag to move around · wheel or pinch to zoom · F fits</div>
+    </main>
+
+    <script src="../wall-types.js"></script>
+    <script src="../geometry-2d.js"></script>
+    <script src="../drawing-format.js"></script>
+    <script src="../hologram.js"></script>
+    <script src="../zip-bundle.js"></script>
+    <script src="./suite-plan.js"></script>
+    <script src="./planner.js"></script>
+  </body>
+</html>
