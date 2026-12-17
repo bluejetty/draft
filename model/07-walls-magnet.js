@@ -950,8 +950,16 @@
   // a corner went down where the hand was, an inch or two off it. A node is
   // what the hand aims at, so it holds eight on the screen; the yellow
   // corners and the faces keep four. The nearest still wins; Ctrl still lets go.
+  // BUT NEVER PAST SIX INCHES ON THE PLAN: zoomed out to the whole house a
+  // foot is eight pixels, and eight would take the house's corner when he
+  // presses a one-foot jog beside it (entry-door-clear's traced garage). So
+  // the node's floor is the lesser of eight pixels and six inches, and never
+  // under the four everything else keeps.
   const SNAP_NODE_FLOOR_PX = 8;
-  const snapFloorPx = kind => (kind === NODE_REACH ? SNAP_NODE_FLOOR_PX : SNAP_FLOOR_PX);
+  const SNAP_NODE_FLOOR_MAX_FT = 0.5;
+  const snapFloorPx = (kind, pxPerFt) => (kind === NODE_REACH
+    ? Math.max(SNAP_FLOOR_PX, Math.min(SNAP_NODE_FLOOR_PX, SNAP_NODE_FLOOR_MAX_FT * pxPerFt))
+    : SNAP_FLOOR_PX);
   const SNAP_CEILING_PX = 16;
   // CTRL HELD (13-suites-trim-follow.js): nothing reaches, so every catch
   // below finds nothing and the point goes where the hand is.
@@ -975,7 +983,7 @@
     // A SUITE LINES UP BY THE BUILDING'S OWN TOLERANCE, in inches whatever
     // the zoom; every other target by the floor and ceiling on the screen.
     if (kind === 'suite') return ft;
-    const px = Math.min(SNAP_CEILING_PX, Math.max(snapFloorPx(kind), ft * view.scale));
+    const px = Math.min(SNAP_CEILING_PX, Math.max(snapFloorPx(kind, view.scale), ft * view.scale));
     return px / view.scale;
   };
   // ── EVERY RUN AND LOOP ON THE LEVEL FEEDS ONE MAGNET (Movie, 19 Oct) ──

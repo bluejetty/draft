@@ -165,7 +165,7 @@ test('MODEL reads the strength: at 150% every reach is half again as long', asyn
 // catches. Sixteen keeps the two inches whole at every working zoom: the
 // 17 Oct press 1.7" off a node at up to 90 px a foot (snap-track.spec.js)
 // still lands on it. Measured through reachFt, in pixels at each zoom.
-test('zoomed in close a node reaches 16 px, not two inches; zoomed out 8 px; between, the inches', async ({ page }) => {
+test('zoomed in close a node reaches 16 px, not two inches; zoomed out 8 px but never past six inches; between, the inches', async ({ page }) => {
   await h.openModel(page, { webgl: false });
   await page.goto('/MODEL.html');
   await page.waitForFunction(() => typeof reachFt === 'function');
@@ -178,11 +178,15 @@ test('zoomed in close a node reaches 16 px, not two inches; zoomed out 8 px; bet
   }, scale);
   // 300 px a foot: two inches would be 50 px. Capped at sixteen.
   expect(await pxAt(300)).toBeCloseTo(16, 6);
-  // 12 px a foot: two inches is 2 px, under the floor. A node's floor is
-  // eight (jb, 16 Dec 2026: a press five pixels off a hole's corner missed
-  // it); a yellow corner and a face keep four.
-  expect(await pxAt(12)).toBeCloseTo(8, 6);
-  expect(await page.evaluate(() => { const was = view.scale; view.scale = 12; const px = reachFt('corner') * 12; view.scale = was; return px; })).toBeCloseTo(4, 6);
+  // A node's floor is eight (jb, 16 Dec 2026: a press five pixels off a
+  // hole's corner missed it), but never past six inches on the plan, nor
+  // under four. 25 px a foot (his whole floor): eight. 12 px a foot: six
+  // inches is 6 px. 6 px a foot: six inches is 3, so four.
+  expect(await pxAt(25)).toBeCloseTo(8, 6);
+  expect(await pxAt(12)).toBeCloseTo(6, 6);
+  expect(await pxAt(6)).toBeCloseTo(4, 6);
+  // A yellow corner and a face keep four.
+  expect(await page.evaluate(() => { const was = view.scale; view.scale = 25; const px = reachFt('corner') * 25; view.scale = was; return px; })).toBeCloseTo(4, 6);
   // 60 and 90 px a foot: two inches is 10 and 15 px, inside both. The inches.
   expect(await pxAt(60)).toBeCloseTo(10, 6);
   expect(await pxAt(90)).toBeCloseTo(15, 6);
