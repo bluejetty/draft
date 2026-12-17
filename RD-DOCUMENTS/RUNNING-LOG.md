@@ -51,6 +51,23 @@ Guard:  proto/suite-plan-harness.js (compiled plan and LOCK checks),
 ```
 
 ```
+2026-12-17  STAIR HOLE HARD TO PICK AND MOVE (NORTH POINT)
+Seen:   "i'm still having a hard time selecting the 'stair hole' in the
+        floor so i can either move the hole or move a point on the hole".
+Cause:  a picked floor's or hole's corners were 7 px squares caught from
+        11 px; a hole sits under its floor (and the joist callout), so a
+        click took the floor; and a press-drag inside a picked hole opened
+        a selection box instead of moving it.
+Fix:    floor and hole corners draw 11 px and catch from 15 px. A
+        DOUBLE-CLICK on a floor lights its holes with big nodes; a click
+        then picks one, ESC or a click away puts them back. A picked hole
+        drags whole from inside it (off its edges, which still push), with
+        UNDO. PR: floor-hole-nodes.
+Guard:  tests/floor-hole-focus.spec.js; stair-well-hand-edit and
+        split-crossed-loop still pass (edges and shapes keep their reach).
+```
+
+```
 2026-12-17  3D VIEWER SLOW TO OPEN A BIG SITE (NORTH POINT PHASE 2)
 Seen:   "it takes about 30 seconds for it to load up in the 3d program".
 Cause:  two clean-up passes after the build (seam blending, finish bands)

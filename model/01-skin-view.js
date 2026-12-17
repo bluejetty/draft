@@ -956,6 +956,16 @@
   const ROOM_HANDLE_PX = 7;
   // How far off a picked loop's corner square a press still takes it (was 9).
   const ROOM_CORNER_REACH_PX = 11;
+  // A PICKED FLOOR'S OR HOLE'S NODES, BIGGER (jb, 17 Dec 2026: "i'm still
+  // having a hard time selecting the 'stair hole' in the floor so i can
+  // either move the hole or move a point on the hole ... light up and
+  // enlarge the exterior nodes"). A floor, a hole, a shape and the ground
+  // draw 11 px squares and rings. A floor's or a hole's corner catches from
+  // 15 px; a shape's and a room tag's keep 11, as theirs sit among the
+  // walls' and an edge pressed near one must still push the edge.
+  const LOOP_NODE_PX = 11;
+  const LOOP_CORNER_REACH_PX = 15;
+  const isBigNodeLoop = tag => (drawing?.floors || []).includes(tag) || (drawing?.surfaceOpenings || []).includes(tag);
   const ROOM_EDGE_PICK_PX = 5;
   const roomShapeOf = tag => (Array.isArray(tag?.points) && tag.points.length >= 3 ? tag.points : null);
   // A corner is LINKED when a wall stands on the same point object (the
@@ -1023,7 +1033,7 @@
     // square, and the nearest corner wins, not the first in the ring -- so
     // two close corners of a small hole each catch on their own side.
     const dist = q => { const s2 = toS(q); return Math.hypot(s2.x - p.x, s2.y - p.y); };
-    let corner = -1, best = ROOM_CORNER_REACH_PX;
+    let corner = -1, best = isBigNodeLoop(tag) ? LOOP_CORNER_REACH_PX : ROOM_CORNER_REACH_PX;
     pts.forEach((q, i) => { const d = dist(q); if (d <= best) { best = d; corner = i; } });
     if (corner >= 0) return { kind: 'corner', index: corner };
     // AN ARC'S MIDPOINT HANDLE SITS ON THE ARC (jb, 11 Nov), not its chord.

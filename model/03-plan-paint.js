@@ -2876,6 +2876,9 @@
         // (:7380 against :7432), so the highlight is never buried under the
         // geometry it marks but never covers the annotation either.
         paintSelection();
+        // A FLOOR'S HOLES BROUGHT FORWARD by a double-click (model/11).
+        if (canvas && canvas.removeAttribute) canvas.removeAttribute('data-hole-focus');
+        paintHoleFocus();
         // A PICKED OPENING'S CENTRE-TO-CORNER READOUT (Movie, 15 Oct) WAS
         // TAKEN OFF (jb, 29 Nov 2026: "i don't need that measurement or blue
         // line"). The dimension strings and OBJ / PROP's SET TO still give

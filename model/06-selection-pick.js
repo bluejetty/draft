@@ -1800,7 +1800,11 @@
   // WHAT IS IN HAND, SAID: which of how many, so the drafter sees there is
   // more under it and what each one is.
   const sayPickUnder = under => {
-    if (under.of > 1) sayOnStrip(`${under.at + 1} OF ${under.of} HERE: ${hitSays(under.hit)} \u2014 click again on the same spot for the one under it.`);
+    // A FLOOR WITH HOLES IN IT says how to reach them (jb, 17 Dec 2026).
+    const holeTip = under.hit?.type === 'floor' && typeof holesOfFloor === 'function' && holesOfFloor(under.hit.item).length
+      ? ' DOUBLE-CLICK THE FLOOR TO BRING ITS HOLES FORWARD.' : '';
+    if (under.of > 1) sayOnStrip(`${under.at + 1} OF ${under.of} HERE: ${hitSays(under.hit)} \u2014 click again on the same spot for the one under it.${holeTip}`);
+    else if (holeTip) sayOnStrip(`FLOOR picked: drag a corner to reshape it.${holeTip}`);
   };
 
   // EVERY SELECTED ITEM, not just the one wall. The highlight is what tells a
@@ -1911,7 +1915,7 @@
         pts.forEach((pt, i) => window.DraftRender2D.traceSegTo2D(ctx, toS, G.loopSegment(pts, i), { controlPoint: G.lineControlPoint }, screen[(i + 1) % screen.length]));
         ctx.closePath();
         ctx.stroke();
-        const h = ROOM_HANDLE_PX;
+        const h = LOOP_NODE_PX;
         screen.forEach(p => {
           ctx.fillStyle = skin['surface-page'];
           ctx.fillRect(p.x - h / 2, p.y - h / 2, h, h);

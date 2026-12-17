@@ -235,6 +235,92 @@
       && floorIds.has(String(hole.hostId)))];
   };
 
+  // ── A FLOOR'S HOLES, BROUGHT FORWARD (jb, 17 Dec 2026) ──────────────────
+  //
+  // "if i click 2x double click on the floor can it light up the floor holes
+  // and enlarge the nodes for the stair holes so a user can either select a
+  // stair hole and move it or select a node in the stair hole and move it".
+  // A double-click on a floor lights every hole cut in it -- a stair's well
+  // or one cut by hand -- with the big corner squares and edge rings a
+  // picked floor shows. While they are lit, a press on one of them is that
+  // hole's before anything else's: its corner drags the corner, its edge
+  // ring grows a corner, inside it picks it to move. A press anywhere else,
+  // or Esc, puts them back.
+  let holeFocus = null;
+  const holesOfFloor = floor => (floor ? pickHolesShown().filter(hole => hole.hostType === 'floor'
+    && String(hole.hostId) === String(floor.id)) : []);
+  const focusedHoles = () => {
+    if (holeFocus && !floors().includes(holeFocus)) holeFocus = null;
+    return holeFocus ? holesOfFloor(holeFocus) : [];
+  };
+  // The double-click: a floor under the hand with holes in it. Returns true
+  // when it took the click.
+  const focusFloorHoles = at => {
+    const floor = (typeof floorsAt === 'function' ? floorsAt(at) : [])[0] || null;
+    const holes = holesOfFloor(floor);
+    if (!floor) return false;
+    if (!holes.length) { sayOnStrip('This floor has no holes cut in it.'); return true; }
+    holeFocus = floor;
+    const inside = holes.slice().reverse().find(hole => pointInRing(loopRing(hole.points), at)) || null;
+    setSelection(inside ? [{ type: 'hole', item: inside }] : []);
+    sayOnStrip(`${holes.length} HOLE${holes.length === 1 ? '' : 'S'} IN THIS FLOOR, LIT: press a hole's corner to drag it, `
+      + 'its edge ring to add a corner, or inside it to pick it and move it. Esc puts them back.');
+    paint();
+    return true;
+  };
+  // A press while they are lit: on one of them, it is picked (and the press
+  // carries on to its grips or its move); anywhere else, they go out.
+  const holeFocusPress = at => {
+    if (!holeFocus) return;
+    const holes = focusedHoles();
+    const hole = holes.find(h => roomHandleAt(h, at))
+      || holes.slice().reverse().find(h => pointInRing(loopRing(h.points), at)) || null;
+    if (!hole) { holeFocus = null; return; }
+    if (!(selection.length === 1 && selection[0].item === hole)) setSelection([{ type: 'hole', item: hole }]);
+  };
+  const endHoleFocus = () => {
+    if (!holeFocus) return false;
+    holeFocus = null;
+    paint();
+    return true;
+  };
+  // Painted after the selection: every lit hole but the picked one (which
+  // draws its own handles), tinted, with the big nodes.
+  const paintHoleFocus = () => {
+    const holes = focusedHoles();
+    if (!holes.length) return;
+    const h = LOOP_NODE_PX;
+    ctx.save();
+    ctx.strokeStyle = selectInk();
+    holes.forEach(hole => {
+      if (selection.some(en => en.item === hole) || !roomShapeOf(hole)) return;
+      const screen = hole.points.map(toS);
+      ctx.beginPath();
+      screen.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.globalAlpha = 0.14;
+      ctx.fillStyle = selectInk();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      screen.forEach(p => {
+        ctx.fillStyle = skin['surface-page'];
+        ctx.fillRect(p.x - h / 2, p.y - h / 2, h, h);
+        ctx.strokeRect(p.x - h / 2, p.y - h / 2, h, h);
+      });
+      ctx.lineWidth = 1.5;
+      hole.points.forEach((p, i) => {
+        const m = toS(loopEdgeMid(hole.points, i));
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, h / 2 - 0.5, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+    });
+    ctx.restore();
+    if (canvas && canvas.setAttribute) canvas.setAttribute('data-hole-focus', String(holes.length));
+  };
+
   // ── SHAPE ─────────────────────────────────────────────────────────────────
   // A closed outline of the drafter's own, corner by corner, closed on the
   // first corner -- the FLOOR gesture, saving a SHAPE. Movie, 1 Oct: a
