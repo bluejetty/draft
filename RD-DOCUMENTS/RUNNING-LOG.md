@@ -35,6 +35,19 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
+2026-12-17  3D VIEWER SLOW TO OPEN A BIG SITE (NORTH POINT PHASE 2)
+Seen:   "it takes about 30 seconds for it to load up in the 3d program".
+Cause:  two clean-up passes after the build (seam blending, finish bands)
+        compared every face with every other face in its plane; 21 suites
+        made 49,000 faces, so the time went with the square of them.
+Fix:    a grid of face boxes so each face asks only its neighbours
+        (viewer/house-mesh.js boxGrid). 7.1 s to 3.5 s on the test box, the
+        model face for face the same. PR #1622.
+Guard:  fingerprints of the 3D output for PHASE 2 and all 63 proto/*.draft
+        drawings, before and after; the viewer specs.
+```
+
+```
 2026-12-16  STAIR HOLE JUMPED BACK AFTER IT WAS MOVED (TIMBERHOUSE)
 Seen:   "the stair hole moved down previously, and i moved it back and then
         i moved down again into this position".
