@@ -125,6 +125,11 @@
     // and sizes in OBJ / PROP, standing up in ROUGH 3D (model/36-signs.js,
     // signs.js). No letter yet.
     { id: 'sign',         name: 'SIGN',         group: 'build', kind: 'contextual', command: null },
+    // ELEVATOR (jb, 17 Dec 2026, North Point: "we need a special BUILD button
+    // for it, and allow the users to change properties"): a shaft through the
+    // floors, drawn from its sizes in OBJ / PROP (model/37-elevators.js,
+    // elevators.js). No letter yet.
+    { id: 'elevator',     name: 'ELEVATOR',     group: 'build', kind: 'contextual', command: null },
     // ROOF VENT (jb, 12 Dec 2026: "a BUILD feature that will be used on the
     // roofs only"): click a ridge on the ROOF plan and 1'-0" vents go each
     // side of it, evenly 5'-0" to 10'-0" apart (model/34-roof-vents.js,

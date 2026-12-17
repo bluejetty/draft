@@ -7745,6 +7745,8 @@
     roofvent: items => window.ModelRoofVents?.panel(items) || null,
     // A SIGN (jb, 17 Dec 2026): its words, font, sizes and colour (model/36).
     sign: items => window.ModelSigns?.panel(items) || null,
+    // AN ELEVATOR (jb, 17 Dec 2026): its shaft, door, floors and pit (model/37).
+    elevator: items => window.ModelElevators?.panel(items) || null,
     // AN ELECTRIC ITEM (jb, 6 Dec 2026): its symbol, side, wire (model/33).
     electric: items => window.ModelElectricHand?.panel(items) || null,
     // A NOTE'S LOOK (jb, 10 Nov): pointer, its line and end, text size and

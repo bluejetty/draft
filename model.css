@@ -941,6 +941,15 @@
      rail stays 210 (shell-bars.css, --rail-w). SELECT's bar keeps 40px keys. */
   .tool-keys { display:grid; grid-template-columns:repeat(5, 34px); gap:1px; }
   #tool-slot .tool-key { width:34px; height:34px; }
+  /* BUILD SIX WIDE AT 31px (jb, 17 Dec 2026, BUILD > ELEVATOR): the ELEVATOR
+     key made BUILD's grid sixteen -- its fourteen tools with CEILING and
+     SITE PLAN -- and five wide that is a fourth row, 29px past the rail's
+     fold at 1366x768 with PROPERTIES up (model-html-left-tabs measures it).
+     The rail is 194px inside: six 34px keys are 209, six 31px keys and five
+     1px gaps are 191. So BUILD alone steps down 3px and holds sixteen in
+     three rows, with room for two more; DRAW / EDIT keeps its 34px. */
+  #tool-slot [data-tool-group="build"] .tool-keys { grid-template-columns:repeat(6, 31px); }
+  #tool-slot [data-tool-group="build"] .tool-key { width:31px; height:31px; }
   /* THE BAR UNDER THE TOP BAR, FLUSH LEFT (Movie, 20 Oct: "the SELECT
      ASSEMBLY TRIM DIMENSIONS - new buttons overlap the tab - we should push
      those so they are right underneath the top bar and could also be pushed

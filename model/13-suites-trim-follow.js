@@ -2227,6 +2227,8 @@
     || activeTool === 'roofvent'
     // A SIGN's footprint on the wall face under the hand (model/36).
     || activeTool === 'sign'
+    // An ELEVATOR's outside under the hand (model/37).
+    || activeTool === 'elevator'
     // A POINTER's leader, from the thing tapped to wherever the text will go.
     || planNoteInHand()
     // OFFSET, MIRROR, ROTATE, FILLET from their first press (model/18): the

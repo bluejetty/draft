@@ -14,7 +14,7 @@ const path = require('path');
 const { buildDrawing } = require('./suite-planner-fixture.js');
 
 global.window = global;
-['wall-types.js', 'geometry-2d.js', 'drawing-format.js', 'hologram.js', 'suites/suite-plan.js']
+['wall-types.js', 'geometry-2d.js', 'drawing-format.js', 'hologram.js', 'elevators.js', 'suites/suite-plan.js']
   .forEach(f => require(path.join(__dirname, '..', f)));
 const SP = window.DraftSuitePlan;
 
@@ -235,6 +235,41 @@ check('a suite slides along its ICF front: 1BD along x, and the turned, mirrored
   check('a floor\'s notes elsewhere (another view, another floor) are not areas',
     SP.areasOf({ notes: [{ id: 1, anchor: { x: 0, z: 0 }, text: { x: 0, z: 0 }, levelId: 3, view: 'stair', body: 'X' },
       { id: 2, anchor: { x: 0, z: 0 }, text: { x: 0, z: 0 }, levelId: 1, view: 'plan', body: 'Y' }] }, [3, 5]).length === 0, '');
+}
+
+// ── TWO FLOORS: a two-storey suite, and an elevator brought in as one ─────
+//
+// jb: "that hologram will need to span 2 or more floors like the elevator".
+{
+  const d = buildDrawing();
+  const two = JSON.parse(JSON.stringify(d.holograms[0].source));
+  two.walls = two.walls.concat(two.walls.map((w, i) => ({ ...w, id: `up-${i}`, levelId: 5 })));
+  d.holograms.push({ ...d.holograms[0], id: 'h7', name: 'TOWN', source: two, x: 70, z: 32, angleDeg: 180, flip: false, pivotX: 13, pivotZ: 15 });
+  const p = SP.read(d);
+  const pcs = p.pieces.filter(q => q.id === 'h7');
+  check('a suite drawn on MAIN FL and 2ND FL is a piece on each, standing in the same place',
+    pcs.map(q => q.levelId).sort().join(',') === '3,5' && boxIs(pcs[0].box, pcs[1].box.x0, pcs[1].box.x1, pcs[1].box.z0, pcs[1].box.z1),
+    pcs.map(q => `${q.levelId}:${fmtBox(q.box)}`).join(' | '));
+  const r = SP.slideRange(p.pieces, SP.shellBoxes(d, [3, 5]), ['h7'], pcs[0].axis);
+  // Upstairs h4 stands 60..96 at the back; h7 (70..96 x 32..62 turned) sits
+  // over it there and so slides from under it; downstairs nothing is at the back.
+  check('slid, both floors are asked what is in the way', Number.isFinite(r.lo) && Number.isFinite(r.hi), fmtR(r));
+}
+{
+  const d = buildDrawing();
+  const lift = { version: 1, levels: d.levels.map(l => ({ ...l })), walls: [], suiteKind: 'commercial',
+    elevators: [{ id: 'elevator-1', levelId: 3, at: { x: 0, z: 0 } }] };
+  d.holograms.push({ id: 'h8', name: 'ELEVATOR', x: 100, z: 20, angleDeg: 0, pivotX: 0, pivotZ: 0, hidden: false, flip: false,
+    mode: 'suite', source: lift, layer: 'HOLOGRAM' });
+  const p = SP.read(d);
+  const pcs = p.pieces.filter(q => q.id === 'h8');
+  // The Sask Shines shaft: 6'-9" x 8'-0" outside, its middle at 100,20.
+  check('an ELEVATOR brought in as a suite is a type on both floors it serves, its shaft 6\'-9" x 8\'-0" outside',
+    pcs.map(q => q.levelId).sort().join(',') === '3,5' && pcs.every(q => boxIs(q.box, 96.625, 103.375, 16, 24))
+    && p.types.some(t => t.type === 'ELEVATOR' && t.perLevel[3] === 1 && t.perLevel[5] === 1),
+    pcs.map(q => `${q.levelId}:${fmtBox(q.box)}`).join(' | '));
+  check('its walls are drawn on both floors, the door side in two pieces (5 blocks)', pcs.every(q => q.bodies.length === 5),
+    pcs.map(q => q.bodies.length).join(','));
 }
 
 const failed = CHECKS.filter(c => !c.ok);

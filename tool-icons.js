@@ -66,6 +66,8 @@ if (!window.DraftToolIcons) {
     // SIGN (jb, 17 Dec 2026): the letters A B standing on a wall's face.
     sign: '<path d="M3 20h18" stroke-width="2.6" /><path d="M4 16l3-10 3 10M5.2 12.5h3.6" />'
       + '<path d="M13 6v10h4a2.5 2.5 0 0 0 0-5h-4M13 11V6h3.5a2.5 2.5 0 0 1 0 5" />',
+    // ELEVATOR (jb, 17 Dec 2026): the shaft in plan, crossed, its door gap.
+    elevator: '<path d="M5 4h14v16h-5M10 20H5V4" /><path d="M5 4l14 16M19 4L5 20" stroke-width="1.2" />',
     // ROOF VENT (jb, 12 Dec 2026): the ridge dashed across, a square vent
     // each side of it.
     roofvent: '<path d="M2 12h20" stroke-dasharray="3 2" stroke-width="1.4" /><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" />',
@@ -121,6 +123,7 @@ if (!window.DraftToolIcons) {
     windowwell: 'put a window well outside a basement window',
     roofvent: 'click a ridge on the ROOF plan to lay 1 ft roof vents along both sides of it',
     sign: 'put raised 3D lettering on a wall -- a store name or a house number',
+    elevator: 'place an elevator shaft through the floors -- its sizes, door and pit in OBJ / PROP',
     siteplan: 'size the lot, draw it, or bring a site plan in',
     ceiling: 'draw trays, vaults and bulkheads on the CEILING plan',
     outline: 'trace the house outline',

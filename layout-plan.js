@@ -1554,6 +1554,23 @@ if (!window.DraftLayoutPlan) {
     // A FLOOR LAYOUT HAS FLOORS, NOT WALLS of its own: the deck, its holes,
     // the beams and posts under it and its dimensions.
     const floorLayout = view === 'floor' && hasFloorLayout(saved, levelId);
+    // THE ELEVATORS (jb, 17 Dec 2026, elevators.js): drawn from their
+    // properties on every floor they serve, their pit dashed on the floor
+    // under them. A hologram's too: its `toS` carries the hologram's turn
+    // and mirror, and elevators.js draws every point through it. On a
+    // storey with no walls as well -- an ELEVATOR.draft brought in as a
+    // hologram has none, and a FOUNDATION sheet may have none yet.
+    const drawElevatorsHere = () => {
+      const EL = window.DraftElevators;
+      const sheet = env.view || null;
+      // No view named is the plan, as it is for every stage below.
+      if (!EL || !(sheet == null || sheet === 'plan' || sheet === 'foundation')) return false;
+      if (!Array.isArray(saved?.elevators) || !saved.elevators.length) return false;
+      try { ctx.__paperColor = env.paperColor || '#ffffff'; } catch (e) { /* a context that takes no names */ }
+      const drew = EL.paintAll(ctx, toS, saved, num(levelId), { ink: '#1d1f20', words: env.shell !== true });
+      try { delete ctx.__paperColor; } catch (e) { /* as above */ }
+      return drew;
+    };
     if (!walls.length && !floorLayout && !foundationUnder.length) {
       // A ROOF LEVEL, OR A STOREY WITH NO WALLS YET: its roofs, then the
       // lines and notes drawn on it (Movie, 6 Nov). drawRoofPlan carries the
@@ -1574,7 +1591,8 @@ if (!window.DraftLayoutPlan) {
       const drewRoof = drawRoofPlan(ctx, toS, saved, levelId, env);
       const drewMarks = drawLevelMarks(ctx, toS, saved, levelId, env, { dimensions: !drewRoof });
       const drewCeilings = drawCeilingSheetMarks(ctx, toS, saved, levelId, env);
-      return drewRoof || drewMarks || drewUnder || drewCeilings;
+      const drewElevators = drawElevatorsHere();
+      return drewRoof || drewMarks || drewUnder || drewCeilings || drewElevators;
     }
 
     // THE STOREY UNDER THIS ONE, FIRST OF ALL, so every other line on the
@@ -2224,6 +2242,7 @@ if (!window.DraftLayoutPlan) {
       roomTags: only(of('roomTags')).filter(tag => !((listing || env.noStamps === true) && tag?.stamp)),
       noteEnv: hologram ? null : unless({ color: '#1d1f20', fillColor: paperColor, inkScale: env.inkScale }),
     });
+    drawElevatorsHere();
     if (!shell && !listing && !hologram) drawElectric(ctx, toS, saved, num(levelId), sheetView, env);
     return true;
   }

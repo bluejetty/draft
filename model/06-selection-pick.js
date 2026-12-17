@@ -404,6 +404,10 @@
       const ring = window.ModelSigns.footprintOf(item);
       if (ring) out.push({ type: 'sign', item, parts: [ring] });
     });
+    if (filterAllows('elevator')) (window.ModelElevators?.list() || []).forEach(item => {
+      const ring = window.ModelElevators.footprintOf(item);
+      if (ring) out.push({ type: 'elevator', item, parts: [ring] });
+    });
     if (filterAllows('roofvent')) (window.ModelRoofVents?.list() || []).forEach(item => {
       out.push({ type: 'roofvent', item, parts: [window.ModelRoofVents.footprintOf(item)] });
     });
@@ -1671,6 +1675,11 @@
     if (filterAllows('sign')) {
       const sign = window.ModelSigns?.at(worldPt);
       if (sign && take({ type: 'sign', item: sign })) return out;
+    }
+    // AN ELEVATOR (jb, 17 Dec 2026), model/37: ahead of the floor it is on.
+    if (filterAllows('elevator')) {
+      const elev = window.ModelElevators?.at(worldPt);
+      if (elev && take({ type: 'elevator', item: elev })) return out;
     }
     // A ROOF VENT (jb, 12 Dec 2026), model/34: ahead of the roof it sits on.
     if (filterAllows('roofvent')) {

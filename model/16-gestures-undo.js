@@ -622,6 +622,7 @@
     if (hit.type === 'windowwell') return 'WINDOW WELL -- press and drag along the wall (it catches a window\'s middle)';
     if (hit.type === 'sign') return 'SIGN -- press and drag along the wall; OBJ / PROP has its words and font';
     if (hit.type === 'roofvent') return 'ROOF VENT -- press and drag to move it; DELETE takes it off';
+    if (hit.type === 'elevator') return 'ELEVATOR -- press and drag to move it; OBJ / PROP has its sizes, door and floors';
     if (hit.type === 'shape') return 'SHAPE';
     if (hit.type === 'hole') return 'OPENING';
     if (hit.type === 'ground') return 'GROUND';
@@ -789,6 +790,8 @@
     if (activeTool === 'roofvent') { window.ModelRoofVents?.place(at); return; }
     // SIGN (jb, 17 Dec 2026), model/36: one click beside a wall.
     if (activeTool === 'sign') { window.ModelSigns?.place(at); return; }
+    // ELEVATOR (jb, 17 Dec 2026), model/37: one click, the shaft's middle.
+    if (activeTool === 'elevator') { window.ModelElevators?.place(at); return; }
     if (activeTool === 'cut') { cutPress(at); return; }
     if (activeTool === 'stretch') { stretchPress(at); return; }
     // THE CLASSIC EDITS (18-draft-commands.js): OFFSET, MIRROR, ROTATE
@@ -984,6 +987,15 @@
       const held = window.ModelSigns.grab(at);
       if (held) {
         moveDrag = { kind: 'sign', ...held, grab: at, sx: e.clientX, sy: e.clientY, active: false };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    // A PICKED ELEVATOR (jb, 17 Dec 2026), model/37: dragged anywhere.
+    if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelElevators) {
+      const held = window.ModelElevators.grab(at);
+      if (held) {
+        moveDrag = { kind: 'elevator', ...held, grab: at, sx: e.clientX, sy: e.clientY, active: false };
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -1515,6 +1527,7 @@
         if (md.kind === 'deckstair') { window.ModelDeckStairs.dragTo(md, raw); paint(); return; }
         if (md.kind === 'windowwell') { window.ModelWindowWells.dragTo(md, raw); paint(); return; }
         if (md.kind === 'roofvent') { window.ModelRoofVents.dragTo(md, raw); paint(); return; }
+        if (md.kind === 'elevator') { window.ModelElevators.dragTo(md, raw); paint(); return; }
         if (md.kind === 'sign') { window.ModelSigns.dragTo(md, raw); paint(); return; }
         if (md.kind === 'electric') { window.ModelElectricHand.dragTo(md, raw); paint(); return; }
         if (md.kind === 'electricwire') { window.ModelElectricHand.wireDragTo(md, raw); paint(); return; }
@@ -2238,6 +2251,14 @@
         moveDrag = null;
         if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         if (md.active) window.ModelElectricHand.wireDragEnd(md);
+        paint();
+        return;
+      }
+      // An ELEVATOR moved (model/37), or only pressed.
+      if (md.kind === 'elevator') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        if (md.active) window.ModelElevators.dragEnd(md);
         paint();
         return;
       }

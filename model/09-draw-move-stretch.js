@@ -94,6 +94,8 @@
     if (type === 'sign') return [];
     // A ROOF VENT is its centre (model/34): MOVE, the arrows and ROTATE carry it.
     if (type === 'roofvent') return item.point ? [item.point] : [];
+    // AN ELEVATOR is its middle (model/37): MOVE, the arrows and ROTATE carry it.
+    if (type === 'elevator') return item.at ? [item.at] : [];
     // An electric item rides its wall or ceiling spot (model/33).
     if (type === 'electric') return [];
     if (type === 'roomtag') return [item.at, ...(roomShapeOf(item) || [])].filter(Boolean);
