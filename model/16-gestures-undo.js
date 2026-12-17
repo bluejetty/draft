@@ -2565,6 +2565,9 @@
         // AN ASSEMBLY'S CARRIED FIXTURES land, in the same step.
         const carried = md.kind === 'group' ? fixtureCarryFinish(md.carry) : null;
         if (carried) settledOpenings.push(carried.step);
+        // A STAIR'S WELL MOVED ON ITS OWN keeps where it was put (model/11).
+        const heldWells = holdMovedWells(md.before);
+        if (heldWells) settledOpenings.push(heldWells);
         undoStack.push(settledOpenings.length ? { kind: 'batch', steps: [moveStep, ...settledOpenings] } : moveStep);
         markDirty();
         // §5: the bone moved, so what the storey above covers has changed and
