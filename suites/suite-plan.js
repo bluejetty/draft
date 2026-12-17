@@ -113,22 +113,36 @@
     .filter(({ holo }) => holo && holo.mode === 'suite' && holo.hidden !== true
       && holo.source && typeof holo.source === 'object');
 
+  // AN ELEVATOR IN A SUITE'S FILE (elevators.js, jb 17 Dec 2026: "can we make
+  // the elevator and stairs both holograms"): its shaft's walls are blocks on
+  // every floor it serves, the same as a suite's walls, so an ELEVATOR.draft
+  // brought in as a suite is a type here, on both floors, sliding as one.
+  const elevatorBodiesOn = (source, levelId) => {
+    const EL = window.DraftElevators;
+    if (!EL || !Array.isArray(source?.elevators)) return [];
+    return EL.cleanList(source.elevators)
+      .filter(e => EL.roleOn(e, levelId, source.levels) === 'shaft')
+      .flatMap(e => EL.wallBodies(e));
+  };
+  const storeyId = id => id !== null && id > 0 && id !== SITE_LEVEL_ID && id !== ROOF_LEVEL_ID;
   const piecesOf = saved => {
-    const H = window.DraftHologram, F = window.DraftDrawingFormat;
+    const H = window.DraftHologram, F = window.DraftDrawingFormat, EL = window.DraftElevators;
     return suitesOf(saved).flatMap(({ holo, index }) => {
       const moved = H.levelsMoved(holo);
       const byLevel = new Map();
+      const on = id => { if (!byLevel.has(id)) byLevel.set(id, []); return byLevel.get(id); };
       (Array.isArray(moved.walls) ? moved.walls : []).filter(isPlanWall).forEach(w => {
         const id = num(w.levelId);
-        if (id === null || id <= 0 || id === SITE_LEVEL_ID || id === ROOF_LEVEL_ID) return;
-        if (!byLevel.has(id)) byLevel.set(id, []);
-        byLevel.get(id).push(w);
+        if (storeyId(id)) on(id).push(w);
       });
+      if (EL && Array.isArray(moved.elevators)) {
+        EL.cleanList(moved.elevators).forEach(e => EL.floorsOf(e, moved.levels).forEach(id => { if (storeyId(id)) on(id); }));
+      }
       return [...byLevel].map(([levelId, walls]) => {
         // The rectangle and the wall bodies are worked in the suite's own
         // feet, where its walls' left and right faces are its own, then every
         // point goes through the placement.
-        const local = wallBodies(walls);
+        const local = [...wallBodies(walls), ...elevatorBodiesOn(moved, levelId)];
         const pts = local.flat();
         if (pts.length < 3) return null;
         const xs = pts.map(p => p.x), zs = pts.map(p => p.z);
@@ -142,7 +156,7 @@
           box: { x0: Math.min(...rxs), x1: Math.max(...rxs), z0: Math.min(...rzs), z1: Math.max(...rzs) },
           bodies: local.map(poly => poly.map(put)),
           widthFt: x1 - x0, depthFt: z1 - z0,
-          axis: slideAxis(walls, put),
+          axis: walls.length ? slideAxis(walls, put) : { x: 1, z: 0 },
         };
       }).filter(Boolean);
     });

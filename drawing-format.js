@@ -2149,6 +2149,14 @@ if (!window.DraftDrawingFormat) {
     return SG.cleanList(raw, { levelIds });
   };
 
+  // ELEVATORS (jb, 17 Dec 2026): a shaft through the floors, drawn from its
+  // properties. elevators.js owns what one is (DraftElevators.clean).
+  const elevators = (raw, levelIds) => {
+    const EL = typeof window !== 'undefined' ? window.DraftElevators : null;
+    if (!EL) return (Array.isArray(raw) ? raw : []).filter(r => r && typeof r === 'object');
+    return EL.cleanList(raw, { levelIds });
+  };
+
   const stairs = (rawStairs, levelIds) => {
     const seen = new Set();
     return (Array.isArray(rawStairs) ? rawStairs : []).map(stair => {
@@ -4080,6 +4088,7 @@ if (!window.DraftDrawingFormat) {
     windowWells,
     roofVents,
     signs,
+    elevators,
     notes,
     roomTags,
     areaStamp,

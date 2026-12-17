@@ -86,6 +86,8 @@ const ROSTER = [
   ['build', 'windowwell', 'WINDOW WELL', ''],
   // SIGN (jb, 17 Dec 2026: "the 3D lettering... i should create those for ROUGH DRAFTER too").
   ['build', 'sign', 'SIGN', ''],
+  // ELEVATOR (jb, 17 Dec 2026, North Point: "we need a special BUILD button for it").
+  ['build', 'elevator', 'ELEVATOR', ''],
   // ROOF VENT (jb, 12 Dec 2026) has no key since 13 Dec 2026: it pops out of
   // the ROOF key (tests/roof-pop.spec.js).
 ];
@@ -160,7 +162,7 @@ test('nineteen keys carry a letter and the rest are deliberately bare',
     // letters were ever loosened to ''.
     expect(got.filter(k => k.key !== '')).toHaveLength(19);
     expect(got.filter(k => k.key === '').map(k => k.id))
-      .toEqual(['annotation', 'roomtag', 'array', 'snapshot', 'dormer', 'column', 'beam', 'stair', 'fixture', 'railing', 'deckstair', 'windowwell', 'sign']);
+      .toEqual(['annotation', 'roomtag', 'array', 'snapshot', 'dormer', 'column', 'beam', 'stair', 'fixture', 'railing', 'deckstair', 'windowwell', 'sign', 'elevator']);
   });
 
 test('a SETTINGS remap moves the letter on the key face', async ({ page }) => {

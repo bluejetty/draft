@@ -200,6 +200,9 @@
       // SIGNS (jb, 17 Dec 2026), the same way (model/36).
       ...(parsed.signs !== undefined && F.signs
         ? { signs: F.signs(parsed.signs, levelIds) } : {}),
+      // ELEVATORS (jb, 17 Dec 2026), the same way (model/37).
+      ...(parsed.elevators !== undefined && F.elevators
+        ? { elevators: F.elevators(parsed.elevators, levelIds) } : {}),
     };
     if (WT.adoptFinishSettings) WT.adoptFinishSettings(drawing);
     adoptNotes();
