@@ -2740,6 +2740,8 @@
         // line neon), over everything the view drew.
         if (typeof paintElevSnap === 'function') paintElevSnap();
         if (typeof paintElevDimNode === 'function') paintElevDimNode();
+        // A PICKED SIGN's box on the elevation (model/36).
+        window.ModelSigns?.paintElevation(ctx);
 
         // THE MASK CLIMBS BOTTOM TO TOP, dotted underground first, footing to
         // ridge -- the order a house is actually built in, which is why the

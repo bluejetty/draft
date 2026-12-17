@@ -725,6 +725,10 @@
     // this command in an elevation"), model/36: the press is the middle of
     // the letters, on the wall face seen there.
     if (activeTool === 'sign') { window.ModelSigns?.placeOnElevation(raw, cut); return true; }
+    // A SIGN PRESSED with the SELECT arrow: picked, and dragged along its
+    // wall and up and down (jb, 17 Dec 2026: "allow it to be selected and
+    // moved on the plan and elevation views both").
+    if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelSigns?.elevPress(e, raw, cut)) return true;
     if (activeTool === 'snapshot') {
       if (!elevSnapStart) {
         elevSnapStart = raw;

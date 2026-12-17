@@ -110,6 +110,107 @@
     if (typeof showSelectionProps === 'function') showSelectionProps();
     paint();
   };
+  // ── PICKED AND DRAGGED ON AN ELEVATION ──────────────────────────────────
+  // jb, 17 Dec 2026: "allow it to be selected and moved on the plan and
+  // elevation views both". Its box on the elevation -- the letters' width
+  // across, foot to capitals' top -- in the view's feet (u along, e up),
+  // worked out the way cut-view.js draws it. A press inside picks it; a
+  // drag slides it along its wall (onto no other) and up and down: across
+  // is alongFt, up is baseIn. One UNDO step for the drag.
+  const sgElevBox = (sign, cut) => {
+    const wall = sgWallOf(sign), F = wall && SGX().frame(sign, wall);
+    const CV = window.DraftCutView;
+    if (!F || !cut || !cut.dirVec || !CV) return null;
+    const dir = cut.dirVec;
+    if (F.out.x * dir.x + F.out.z * dir.z < 0.05) return null;
+    let stack = null;
+    try { stack = CV.sectionLevelStack(cutEnv()); } catch (e) { stack = null; }
+    const level = (stack?.floors || []).find(l => Number(l.id) === Number(sign.levelId));
+    const floorTop = level ? level.floorTop
+      : (Number(sign.levelId) === 1 && stack?.foundation ? stack.foundation.slabTop : null);
+    if (!Number.isFinite(floorTop)) return null;
+    const ax = CV.cutAxis(cut);
+    const d = SGX().valueOf(sign, 'depthIn') / 12, half = SGX().widthFt(sign) / 2;
+    const u = p => p.x * ax.x + p.z * ax.z;
+    const ua = u(F.at(-half, d)), ub = u(F.at(half, d));
+    const foot = floorTop + SGX().valueOf(sign, 'baseIn') / 12;
+    // How far across the view one foot along its wall moves it.
+    const fr = F.wallFrame;
+    return { lo: Math.min(ua, ub), hi: Math.max(ua, ub), foot, top: foot + SGX().valueOf(sign, 'heightIn') / 12,
+      floorTop, du: fr ? fr.u.x * ax.x + fr.u.z * ax.z : 0 };
+  };
+  const sgElevList = () => {
+    const cut = sgOnElevation() ? activeCut() : null;
+    return cut ? sgAll().filter(s => sgWallOf(s)) : [];
+  };
+  const sgElevSignAt = (raw, cut) => {
+    const pad = elevFrame && elevFrame.pxPerFt > 0 ? 4 / elevFrame.pxPerFt : 0.2;
+    return sgElevList().slice().reverse().find(s => {
+      const b = sgElevBox(s, cut);
+      return b && raw.u >= b.lo - pad && raw.u <= b.hi + pad && raw.e >= b.foot - pad && raw.e <= b.top + pad;
+    }) || null;
+  };
+  let sgElevDrag = null;
+  const sgElevPress = (e, raw, cut) => {
+    const sign = sgElevSignAt(raw, cut);
+    if (!sign) return false;
+    setSelection([{ type: 'sign', item: sign }]);
+    if (typeof showSelectionProps === 'function') showSelectionProps();
+    const b = sgElevBox(sign, cut);
+    sgElevDrag = { sign, cut, before: JSON.parse(JSON.stringify(sign)), from: raw,
+      along: Number(sign.alongFt) || 0, baseIn: SGX().valueOf(sign, 'baseIn'), du: b ? b.du : 0,
+      sx: e.clientX, sy: e.clientY, moved: false };
+    sayOnStrip('SIGN -- drag it along the wall or up and down; DELETE takes it off.');
+    paint();
+    return true;
+  };
+  window.addEventListener('pointermove', e => {
+    const d = sgElevDrag;
+    if (!d || !elevFrame || !canvas) return;
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) return;
+    d.moved = true;
+    const rect = canvas.getBoundingClientRect();
+    const u = elevFrame.uMin + (e.clientX - rect.left - elevFrame.x0) / elevFrame.pxPerFt;
+    const ev = elevFrame.yTop - (e.clientY - rect.top - elevFrame.y0) / elevFrame.pxPerFt;
+    const wall = sgWallOf(d.sign), fr = wall && window.DraftWindowWells ? window.DraftWindowWells.wallFrame(wall) : null;
+    if (fr && Math.abs(d.du) > 1e-6) {
+      const along = d.along + (u - d.from.u) / d.du;
+      d.sign.alongFt = Math.round(Math.max(0, Math.min(fr.len, along)) * 192) / 192;
+    }
+    const L = SGX().LIMITS.baseIn;
+    const base = Math.round((d.baseIn + (ev - d.from.e) * 12) * 4) / 4;
+    d.sign.baseIn = Math.max(L[0], Math.min(L[1], base));
+    if (d.sign.baseIn === SGX().DEFAULTS.baseIn) delete d.sign.baseIn;
+    paint();
+  });
+  window.addEventListener('pointerup', () => {
+    const d = sgElevDrag;
+    sgElevDrag = null;
+    if (!d || !d.moved || JSON.stringify(d.sign) === JSON.stringify(d.before)) return;
+    undoStack.push({ kind: 'props', edits: [{ item: d.sign, before: d.before }] });
+    markDirty();
+    sayOnStrip(`SIGN moved: its foot ${sgFeetInches(SGX().valueOf(d.sign, 'baseIn'))} over the floor.`);
+    sgRefresh();
+    paint();
+  });
+  const sgPaintElevation = c => {
+    if (!elevFrame || !sgOnElevation()) return;
+    const cut = activeCut();
+    const px = (u, ev) => ({ x: elevFrame.x0 + (u - elevFrame.uMin) * elevFrame.pxPerFt, y: elevFrame.y0 + (elevFrame.yTop - ev) * elevFrame.pxPerFt });
+    sgElevList().filter(sgPicked).forEach(s => {
+      const b = sgElevBox(s, cut);
+      if (!b) return;
+      const a = px(b.lo, b.top), z = px(b.hi, b.foot);
+      c.save();
+      c.strokeStyle = typeof selectInk === 'function' ? selectInk() : (skin['draw-selected'] || '#d4500a');
+      c.globalAlpha = 0.7;
+      c.lineWidth = 2;
+      c.setLineDash([5, 3]);
+      c.strokeRect(a.x - 3, a.y - 3, z.x - a.x + 6, z.y - a.y + 6);
+      c.restore();
+    });
+  };
+
   toolListeners.push(next => {
     if (next !== 'sign') return;
     if (sgOnElevation()) {
@@ -393,6 +494,7 @@
     grab: sgGrab, moveGrab: sgMoveGrab, nudge: sgNudge, dragTo: sgDragTo, dragEnd: sgDragEnd,
     footprintOf: sgFootprintOf, viewOk: sgViewOk, hitAt: sgHitAt,
     placeOnElevation: sgPlaceOnElevation, fontsIn: sgFontsIn,
+    elevPress: sgElevPress, paintElevation: sgPaintElevation, elevBox: sgElevBox,
   });
   if (typeof paint === 'function') paint();
 })();

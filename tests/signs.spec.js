@@ -228,3 +228,31 @@ test('SIGN on an elevation: a press on the wall face hangs it there, the letters
   expect(drawn.top).toBeCloseTo(39 / 12 + 1.5, 2);
   await shot(page, '3-elevation');
 });
+
+test('on an elevation a sign is picked by a press on its letters and dragged along its wall and up', async ({ page }) => {
+  await open(page, FIXTURE({ signs: [{ id: 'sign-1', levelId: 3, wallId: 'ms', alongFt: 8, side: -1, baseIn: 36 }] }));
+  await page.goto('/MODEL.html?left=1&right=1&level=3&view=cut%3AE1&mode=day');
+  await expect.poll(() => page.evaluate(() => !!window.__elevFrame)).toBe(true);
+  // The middle of its box, and a spot 3 ft further along the view and 2 ft up.
+  const px = await page.evaluate(() => {
+    const f = window.__elevFrame, c = document.getElementById('plan').getBoundingClientRect();
+    const b = window.ModelSigns.elevBox(drawing.signs[0], activeCut());
+    const at = (u, e) => ({ x: c.left + f.x0 + (u - f.uMin) * f.pxPerFt, y: c.top + f.y0 + (f.yTop - e) * f.pxPerFt });
+    const mid = { u: (b.lo + b.hi) / 2, e: (b.foot + b.top) / 2 };
+    return { from: at(mid.u, mid.e), to: at(mid.u + 3, mid.e + 2), du: b.du };
+  });
+  await page.mouse.move(px.from.x, px.from.y);
+  await page.mouse.down();
+  expect(await page.evaluate(() => selection.map(s => s.type))).toEqual(['sign']);
+  await page.mouse.move((px.from.x + px.to.x) / 2, (px.from.y + px.to.y) / 2, { steps: 4 });
+  await page.mouse.move(px.to.x, px.to.y, { steps: 4 });
+  await page.mouse.up();
+  const s = await page.evaluate(() => drawing.signs[0]);
+  // 3 ft across the view is 3 ft along the wall, whichever way it runs.
+  expect(Math.abs(s.alongFt - 8)).toBeCloseTo(3, 1);
+  expect(s.alongFt - 8).toBeCloseTo(3 / px.du, 1);
+  expect(s.baseIn).toBeCloseTo(36 + 24, 0);
+  // One UNDO puts it back.
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => page.evaluate(() => [drawing.signs[0].alongFt, drawing.signs[0].baseIn])).toEqual([8, 36]);
+});

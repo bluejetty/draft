@@ -15,6 +15,7 @@ const SLIDE = 'a picked sign slides along its wall';
 const IN_3D = 'ROUGH 3D stands the letters out';
 const RECORD = 'the record keeps only what differs';
 const ELEV = 'SIGN on an elevation';
+const ELEV_DRAG = 'on an elevation a sign is picked';
 
 const MUTANTS = [
   { file: 'signs.js',
@@ -105,6 +106,26 @@ const MUTANTS = [
     find: "    if (activeTool === 'sign') { window.ModelSigns?.placeOnElevation(raw, cut); return true; }\n",
     with: "",
     test: ELEV },
+  { file: 'model/13-suites-trim-follow.js',
+    name: 'a sign on an elevation cannot be picked',
+    find: "    if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelSigns?.elevPress(e, raw, cut)) return true;\n",
+    with: "",
+    test: ELEV_DRAG },
+  { file: 'model/36-signs.js',
+    name: 'dragged on an elevation, it does not go up or down',
+    find: "    d.sign.baseIn = Math.max(L[0], Math.min(L[1], base));\n",
+    with: "",
+    test: ELEV_DRAG },
+  { file: 'model/36-signs.js',
+    name: 'dragged on an elevation, it does not slide along its wall',
+    find: "      d.sign.alongFt = Math.round(Math.max(0, Math.min(fr.len, along)) * 192) / 192;\n",
+    with: "",
+    test: ELEV_DRAG },
+  { file: 'model/36-signs.js',
+    name: 'a drag on an elevation leaves nothing to UNDO',
+    find: "    undoStack.push({ kind: 'props', edits: [{ item: d.sign, before: d.before }] });\n    markDirty();\n    sayOnStrip(`SIGN moved: its foot",
+    with: "    markDirty();\n    sayOnStrip(`SIGN moved: its foot",
+    test: ELEV_DRAG },
   { file: 'model/16-gestures-undo.js',
     name: 'SIGN in hand: a click places nothing',
     find: "    if (activeTool === 'sign') { window.ModelSigns?.place(at); return; }",
