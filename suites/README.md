@@ -54,17 +54,39 @@ placement — so a suite stands here exactly where MODEL draws it.
   standing on his plan. A note the drafter wrote is shown but never moved.
 - SAVE .DRAFT lights up while there are changes not saved, and the browser
   asks before closing the page on them.
+- **LINE UP** (jb, on PHASE 2: *"this 1 BD sticks out a bit on the ext
+  wall"*) — CHECK lists a suite whose outside wall is within a foot of the
+  shell's but not on it (MODEL's own test, hologram.js `suiteSnap`), and
+  LINE UP slides it on. UNDO takes it back.
+
+## Putting suites down (17 Dec 2026, later)
+
+One route for all of these (`suite-plan.js` `settle`): the suite's middle
+where it was put, its outside wall lined up on the nearest exterior wall of
+the same make (MODEL's `suiteSnap`), turned to face that wall if the far one
+is nearer, slid to the nearest spot where it overlaps nothing, and clicked to
+a neighbour within 2 ft. A spot it cannot have is said; nothing is left
+behind. Each is one UNDO.
+
+- **COPY / PASTE** (Ctrl+C / Ctrl+V): PASTE, then tap the floor. Another
+  floor works; a two-storey suite keeps its floors together.
+- **DRAG FROM THE MENU**: press a type in SUITES and pull it onto a floor. A
+  tap still lights it up.
+- **CHANGE TO**: with one suite picked, a chip for every other type; it
+  becomes that type where it stood.
+- **LOOSE**: a suite pulled more than 4 ft off its wall comes loose. Let go
+  within 6 ft of an exterior wall and it goes on that wall; anywhere else it
+  is PARKED where it was let go (not on another suite), to be put on later.
+- **FLIP**: the picked suite mirrored side to side along its wall.
 
 ## Coming
 
-- **Stage 3** — drag a suite type from the menu onto a floor: it finds the
-  nearest place it fits, its outside wall against the shell's, and clicks
-  against a neighbour within 2 ft. **UPDATE TYPE** from a newer file of it.
-  Elevators and stairs as hologram types that move freely, not only along a
-  wall.
+- **UPDATE TYPE** from a newer file of it. Opening a phase from the site
+  file it sits in.
 
-What it writes into the drawing: a suite's place (`x`, `z`), suites taken
-out by REMOVE EXTRAS, and area notes. Everything else goes back out exactly
+What it writes into the drawing: a suite's place (`x`, `z`, its turn and
+mirror), suites added by COPY / PASTE and the menu, a suite's type by CHANGE
+TO, suites taken out by REMOVE EXTRAS, and area notes. Everything else goes back out exactly
 as it came in.
 
 ## Fast, on purpose
