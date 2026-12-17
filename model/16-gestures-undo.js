@@ -568,6 +568,20 @@
     paint();
     editNoteText(note);
   });
+  // A DOUBLE-CLICK ON A FLOOR BRINGS ITS HOLES FORWARD (jb, 17 Dec 2026),
+  // model/11 focusFloorHoles. After a dimension's figure and a note, which
+  // have their own double-clicks; never inside a hole already lit.
+  canvas.addEventListener('dblclick', e => {
+    if (!drawing || activeTool !== RESTING_TOOL || activeCut() || stairWorkspaceOn() || e.defaultPrevented) return;
+    if (!filterAllows('floor') && !filterAllows('hole')) return;
+    const rect = canvas.getBoundingClientRect();
+    const world = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+    if (noteAt(world)) return;
+    if (focusFloorHoles(world)) e.preventDefault();
+  });
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) endHoleFocus();
+  });
   // ── WHAT A CLICK WOULD TAKE, BESIDE THE CURSOR (Movie, 13 Oct) ───────
   //
   // "can we make a little text area come up along side the cursor when it
@@ -905,7 +919,24 @@
       paint();
       return true;
     };
+    // A FLOOR'S HOLES BROUGHT FORWARD (model/11): a press on one of them
+    // picks it, and its grips or its move take the press below.
+    if (activeTool === RESTING_TOOL && !e.shiftKey) holeFocusPress(at);
     if (activeTool === RESTING_TOOL && !e.shiftKey && loopHandlePress()) return;
+    // A PICKED HOLE DRAGS WHOLE (jb, 17 Dec 2026: "so a user can either
+    // select a stair hole and move it or select a node in the stair hole and
+    // move it"): pressed inside, off its grips and its edges (an edge pushes),
+    // it goes with the hand. It used to open a selection box there; MOVE was
+    // the only way to shift it.
+    if (activeTool === RESTING_TOOL && !e.shiftKey && selection.length === 1 && selection[0].type === 'hole'
+      && roomShapeOf(selection[0].item) && pointInRing(loopRing(selection[0].item.points), at)
+      && !roomEdgeNear(selection[0].item, at)) {
+      const hole = selection[0].item;
+      moveDrag = { kind: 'holebody', hole, before: { ...hole, points: hole.points.slice() }, grab: at,
+        sx: e.clientX, sy: e.clientY, active: false, moved: false };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     // A FLUSH / DROPPED TAG TAKES THE PRESS (jb, 19 Nov 2026): it flips its
     // span (flipBeamSpanAt, model/08) ahead of the pick, the box and the pan.
     if (activeTool === RESTING_TOOL && !e.shiftKey
@@ -1587,6 +1618,14 @@
           const by = p => ({ x: p.x + dx, z: p.z + dz });
           if (md.part !== 'tip') md.note.text = by(md.text);
           if (md.part !== 'text') md.note.anchor = by(md.anchor);
+          paint();
+          return;
+        }
+        if (md.kind === 'holebody') {
+          // The whole hole with the hand, on the half inch of travel.
+          const dx = Math.round((raw.x - md.grab.x) * 24) / 24, dz = Math.round((raw.z - md.grab.z) * 24) / 24;
+          md.hole.points = md.before.points.map(p => ({ ...p, x: p.x + dx, z: p.z + dz }));
+          md.moved = Math.abs(dx) + Math.abs(dz) > 0;
           paint();
           return;
         }
@@ -2377,6 +2416,26 @@
           }
           moveDrag = null;
           if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+          paint();
+          return;
+        }
+        if (md.kind === 'holebody') {
+          const hole = md.hole;
+          if (md.moved) {
+            // A stair's well moved on its own is the drafter's now, as a
+            // MOVE of it is (model/11 holdMovedWells), so a change to the
+            // stair does not cut it back where it was.
+            if (stairWellHole(hole)) hole.handShaped = true;
+            undoStack.push({ kind: 'props', edits: [{ item: hole, before: md.before }] });
+            markDirty();
+            const d = { x: hole.points[0].x - md.before.points[0].x, z: hole.points[0].z - md.before.points[0].z };
+            sayOnStrip(`The opening moved ${feetLabel(Math.hypot(d.x, d.z))}. UNDO puts it back.${tallWallNote(hole)}`);
+          } else {
+            hole.points = md.before.points;
+          }
+          moveDrag = null;
+          if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+          showSelectionProps();
           paint();
           return;
         }
