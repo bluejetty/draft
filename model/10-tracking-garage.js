@@ -109,6 +109,16 @@
     if (locked) return onTheFoot_if() ? onTheFoot(drawStart, locked) : locked;
     // THE PROTRACTOR, LIT: the run turns in its steps, 45 or 30, and the hand
     // sets the length along the step it is nearest.
+    // A NODE IT LIGHTS BEATS THE STEP (jb, 16 Dec 2026: "the snap cirle
+    // works good but when the lineis placed its a bit off"). The ring is
+    // painted from drawSnap with the protractor up, and the press went down
+    // on the step's bearing at the hand's length -- half an inch to an inch
+    // and a half off a corner that is not dead on the step. What the ring
+    // shows is where it lands, as it is with the T-square.
+    if (protractorOn && drawStart) {
+      const lit = drawSnap(at);
+      if (lit.node || lit.bullseye) return lit.pt;
+    }
     const stepped = protractorPoint(drawStart, at);
     if (stepped) return onTheFoot_if() ? onTheFoot(drawStart, stepped) : stepped;
     const wanted = squareTo(drawStart, at);

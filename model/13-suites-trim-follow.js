@@ -478,7 +478,7 @@
   const elevReachFt = kind => {
     if (!elevFrame || !(elevFrame.pxPerFt > 0) || !snapLive()) return -1;
     const ft = (SNAP_REACH_IN[kind] || SNAP_REACH_IN.node) / 12 * snapStrength();
-    const px = Math.min(SNAP_CEILING_PX, Math.max(SNAP_FLOOR_PX, ft * elevFrame.pxPerFt));
+    const px = Math.min(SNAP_CEILING_PX, Math.max(snapFloorPx(kind, elevFrame.pxPerFt), ft * elevFrame.pxPerFt));
     return px / elevFrame.pxPerFt;
   };
   const elevMarkPieces = () => {
