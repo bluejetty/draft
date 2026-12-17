@@ -721,6 +721,14 @@
     // A PHOTO IN HAND takes the press, whatever tool is up.
     if (typeof elevPhotoPress === 'function' && elevPhotoPress(e)) return true;
     const cut = activeCut();
+    // SIGN ON AN ELEVATION (jb, 17 Dec 2026: "we should allow them to do
+    // this command in an elevation"), model/36: the press is the middle of
+    // the letters, on the wall face seen there.
+    if (activeTool === 'sign') { window.ModelSigns?.placeOnElevation(raw, cut); return true; }
+    // A SIGN PRESSED with the SELECT arrow: picked, and dragged along its
+    // wall and up and down (jb, 17 Dec 2026: "allow it to be selected and
+    // moved on the plan and elevation views both").
+    if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelSigns?.elevPress(e, raw, cut)) return true;
     if (activeTool === 'snapshot') {
       if (!elevSnapStart) {
         elevSnapStart = raw;
@@ -2217,6 +2225,8 @@
     || activeTool === 'windowwell'
     // A ROOF VENT lights the ridge under the hand (model/34).
     || activeTool === 'roofvent'
+    // A SIGN's footprint on the wall face under the hand (model/36).
+    || activeTool === 'sign'
     // A POINTER's leader, from the thing tapped to wherever the text will go.
     || planNoteInHand()
     // OFFSET, MIRROR, ROTATE, FILLET from their first press (model/18): the

@@ -624,6 +624,8 @@ test.describe('MODEL.html tier 1', () => {
       './window-wells.js',
       // ROOF VENT's rules and even spacing (jb, 12 Dec 2026), roof-vents.js.
       './roof-vents.js',
+      // SIGN's record, fonts and letter outlines (jb, 17 Dec 2026), signs.js.
+      './signs.js',
       // A STAIR BY HAND (Movie, 25 Oct): the downward record for a press, an
       // aim, a shape and UP or DOWN. Pure, beside the geometry it reads.
       './stair-place.js',
@@ -758,6 +760,8 @@ test.describe('MODEL.html tier 1', () => {
       './model/34-roof-vents.js',
       // STAIR ANNOTATION: the STAIR key's second choice (jb, 14 Dec 2026).
       './model/35-stair-annotation.js',
+      // SIGN: raised 3D lettering on a wall (jb, 17 Dec 2026).
+      './model/36-signs.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT

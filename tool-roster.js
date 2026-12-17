@@ -120,6 +120,11 @@
     // a basement window, rock fill and a drain to the footing tile
     // (model/28-window-wells.js, window-wells.js). No letter yet.
     { id: 'windowwell',   name: 'WINDOW WELL',  group: 'build', kind: 'contextual', command: null },
+    // SIGN (jb, 17 Dec 2026: "the 3D lettering... i should create those for
+    // ROUGH DRAFTER too"): raised letters on a wall's face, the words, font
+    // and sizes in OBJ / PROP, standing up in ROUGH 3D (model/36-signs.js,
+    // signs.js). No letter yet.
+    { id: 'sign',         name: 'SIGN',         group: 'build', kind: 'contextual', command: null },
     // ROOF VENT (jb, 12 Dec 2026: "a BUILD feature that will be used on the
     // roofs only"): click a ridge on the ROOF plan and 1'-0" vents go each
     // side of it, evenly 5'-0" to 10'-0" apart (model/34-roof-vents.js,
