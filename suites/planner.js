@@ -39,6 +39,9 @@
     areaArmed: null,          // an area name waiting for a tap on a floor
     areaSel: null,            // the note id of the area picked
     areaDrag: null,           // { id, levelId, at } while an area is dragged
+    selLevel: null,           // the floor the picked suite was tapped on
+    copied: null,             // { id, levelId, type } -- COPY's suite
+    pasteArmed: false,        // PASTE pressed, waiting for a tap on a floor
   };
   const SELECT_INK = '#f0b429';
 
@@ -84,8 +87,9 @@
   };
   // A suite being slid is drawn where the slide has it; the drawing itself
   // only changes when the slide is let go.
-  const shiftOf = p => (state.drag && state.drag.ids.includes(p.id)
-    ? { x: state.drag.axis.x * state.drag.t, z: state.drag.axis.z * state.drag.t } : NO_SHIFT);
+  const shiftOf = p => (!state.drag || !state.drag.ids.includes(p.id) ? NO_SHIFT
+    : state.drag.free ? { x: state.drag.dx, z: state.drag.dz }
+      : { x: state.drag.axis.x * state.drag.t, z: state.drag.axis.z * state.drag.t });
   const shiftedBox = p => {
     const d = shiftOf(p);
     return { x0: p.box.x0 + d.x, x1: p.box.x1 + d.x, z0: p.box.z0 + d.z, z1: p.box.z1 + d.z };
@@ -296,7 +300,7 @@
       // Only the main button (or a finger) slides a suite or an area; the
       // others pan. An area is on top of the suites, so it is asked first.
       const area = e.button === 0 && !state.areaArmed ? areaAt(pane, at) : null;
-      const hit = e.button === 0 && !area && !state.areaArmed ? suiteAt(pane, at) : null;
+      const hit = e.button === 0 && !area && !state.areaArmed && !state.pasteArmed ? suiteAt(pane, at) : null;
       press = { at, hit, area, add: e.shiftKey || e.ctrlKey || e.metaKey, moved: false };
     });
     pane.canvas.addEventListener('pointermove', e => {
@@ -329,6 +333,18 @@
       if (state.drag) {
         const dx = (now.x - press.at.x) / state.cam.ppf, dz = (now.y - press.at.y) / state.cam.ppf;
         const a = state.drag.axis;
+        // PULLED OFF THE WALL (jb: "bring it outside the suite and just place
+        // it floating in air so they can move stuff around"): more than
+        // LOOSE_FT across the wall and it comes loose, to go anywhere.
+        if (!state.drag.free && Math.abs(dx * -a.z + dz * a.x) > LOOSE_FT) state.drag.free = true;
+        if (state.drag.free) {
+          state.drag.dx = Math.round(dx * 24) / 24;
+          state.drag.dz = Math.round(dz * 24) / 24;
+          state.drag.pane = pane;
+          setStatus('Loose — let go near an exterior wall to put it on that wall (it turns to face it), or anywhere else to park it.');
+          redraw();
+          return;
+        }
         state.drag.t = SP.settleSlide(dx * a.x + dz * a.z, state.drag.range);
         setStatus(slideSaid());
         redraw();
@@ -349,10 +365,13 @@
       if (p.moved) return;
       // A tap with an area name waiting: it goes here.
       if (state.areaArmed) { placeArea(pane, p.at); return; }
+      // A tap with PASTE waiting: the copy goes here.
+      if (state.pasteArmed) { putDown(pane, p.at, state.copied); return; }
       if (p.area) { pickArea(p.area.mine ? p.area.id : null); if (!p.area.mine) setStatus('That note is your drafter\'s: it is shown, not moved.'); return; }
       // A tap: pick.
       pickArea(null);
       if (!p.hit) { if (!p.add) pick([]); return; }
+      state.selLevel = pane.levelId;
       if (p.add) pick(state.sel.has(p.hit.id) ? [...state.sel].filter(id => id !== p.hit.id) : [...state.sel, p.hit.id]);
       else pick([p.hit.id]);
     };
@@ -410,8 +429,138 @@
     $('joined').disabled = !n;
     $('unpick').disabled = !n;
     $('undo').disabled = !state.undo.length;
+    $('copy').disabled = n !== 1;
+    $('flip').disabled = n !== 1;
+    $('paste').disabled = !state.copied;
+    $('paste').classList.toggle('lit', state.pasteArmed);
     $('save').classList.toggle('lit', state.unsaved);
+    syncChangeTo();
   };
+
+  // ── COPY, PASTE, DROP FROM THE MENU, CHANGE TO ──────────────────────────
+  //
+  // jb: "select a hologram and then COPY and PASTE it in new location";
+  // "click and drag a hologram from the side menu and drop it into the
+  // plan"; "change a suite from one type of hologram to a different kind".
+  // All three put a suite down the one way (suite-plan.js settle): lined up
+  // on the nearest exterior wall, slid to the nearest spot where it overlaps
+  // nothing, clicked to a neighbour within 2 ft. Each is one UNDO.
+
+  // A suite of each type to copy from: the first of it on any floor.
+  const templateOf = type => state.plan.pieces.find(p => p.type === type) || null;
+
+  const copyPicked = () => {
+    if (state.sel.size !== 1) return;
+    const id = [...state.sel][0];
+    const piece = state.plan.pieces.find(p => p.id === id && (state.selLevel == null || p.levelId === state.selLevel))
+      || pieceById(id);
+    if (!piece) return;
+    state.copied = { id, levelId: piece.levelId, type: piece.type };
+    syncMove();
+    setStatus(`${piece.type} copied. Press PASTE (Ctrl+V), then tap the floor where the copy goes.`);
+  };
+  const armPaste = on => {
+    state.pasteArmed = Boolean(on && state.copied);
+    if (state.pasteArmed) { state.areaArmed = null; syncAreas(); }
+    syncMove();
+    if (state.pasteArmed) setStatus(`Tap the floor where the ${state.copied.type} goes — it lines up on the nearest exterior wall. (Esc to stop.)`);
+  };
+  // Put a copy of `what` ({ id, levelId, type }) down on a floor at a point.
+  const putDown = (pane, at, what) => {
+    state.pasteArmed = false;
+    if (!what) { syncMove(); return; }
+    const p = toPlan(pane, at.x, at.y);
+    const r = SP.placeCopy(state.saved, what.id, what.levelId, pane.levelId, { x: p.x, z: p.z });
+    if (!r.ok) {
+      syncMove();
+      setStatus(`The ${what.type} could not go there: ${r.why}. Try nearer an exterior wall.`, true);
+      return;
+    }
+    state.undo.push({ kind: 'added', id: r.id });
+    state.selLevel = pane.levelId;
+    state.sel = new Set([r.id]);
+    changed();
+    setStatus(`${what.type} put down on ${pane.name}, lined up on the wall. Drag it to slide it; UNDO takes it away.`);
+  };
+
+  // CHANGE TO: a chip for every other type, while one suite is picked.
+  const syncChangeTo = () => {
+    const host = $('change-to');
+    if (!host) return;
+    host.textContent = '';
+    const one = state.plan && state.sel.size === 1 ? pieceById([...state.sel][0]) : null;
+    host.hidden = !one;
+    if (!one) return;
+    const label = document.createElement('span');
+    label.className = 'ct-label';
+    label.textContent = `CHANGE THIS ${one.type} TO`;
+    host.appendChild(label);
+    state.plan.types.filter(t => t.type !== one.type).forEach(t => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.changeTo = t.type;
+      b.textContent = t.type;
+      b.style.borderLeft = `4px solid ${state.colour.get(t.type) || '#888'}`;
+      b.addEventListener('click', () => changePickedTo(t.type));
+      host.appendChild(b);
+    });
+  };
+  const changePickedTo = type => {
+    const id = [...state.sel][0];
+    const piece = state.plan.pieces.find(p => p.id === id && (state.selLevel == null || p.levelId === state.selLevel)) || pieceById(id);
+    const tpl = templateOf(type);
+    if (!piece || !tpl) return;
+    const r = SP.changeType(state.saved, id, tpl.id, piece.levelId);
+    if (!r.ok) { setStatus(`It could not become a ${type}: ${r.why}.`, true); return; }
+    state.undo.push({ kind: 'holo', id, before: r.before });
+    changed();
+    setStatus(`${piece.type} changed to ${type}, lined up on the wall. UNDO changes it back.`);
+  };
+
+  // DRAG FROM THE MENU: press a type and pull it onto a floor. A press that
+  // does not move is still a tap, and lights the type up as before.
+  let menuDrag = null;
+  const ghost = () => {
+    let g = document.getElementById('type-ghost');
+    if (!g) {
+      g = document.createElement('div');
+      g.id = 'type-ghost';
+      document.body.appendChild(g);
+    }
+    return g;
+  };
+  const startMenuDrag = (e, type) => { lastMenuDrag = null; menuDrag = { type, x: e.clientX, y: e.clientY, moved: false, id: e.pointerId }; };
+  window.addEventListener('pointermove', e => {
+    if (!menuDrag || e.pointerId !== menuDrag.id) return;
+    if (!menuDrag.moved && Math.hypot(e.clientX - menuDrag.x, e.clientY - menuDrag.y) < 6) return;
+    menuDrag.moved = true;
+    const g = ghost();
+    g.textContent = menuDrag.type;
+    g.style.borderColor = state.colour.get(menuDrag.type) || '#888';
+    g.style.left = `${e.clientX + 12}px`;
+    g.style.top = `${e.clientY + 12}px`;
+    g.hidden = false;
+    document.body.classList.add('dragging-type');
+  });
+  window.addEventListener('pointerup', e => {
+    if (!menuDrag || e.pointerId !== menuDrag.id) return;
+    const d = menuDrag;
+    menuDrag = null;
+    document.body.classList.remove('dragging-type');
+    const g = document.getElementById('type-ghost');
+    if (g) g.hidden = true;
+    if (!d.moved) return;
+    d.swallowClick = true;
+    lastMenuDrag = d;
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const el = under && under.closest('.floor');
+    const pane = el && state.panes.find(p => p.el === el);
+    const tpl = templateOf(d.type);
+    if (!pane || !tpl) { setStatus(`Drop the ${d.type} on a floor.`); return; }
+    const r = pane.canvas.getBoundingClientRect();
+    putDown(pane, { x: e.clientX - r.left, y: e.clientY - r.top }, { id: tpl.id, levelId: tpl.levelId, type: d.type });
+  });
+  let lastMenuDrag = null;
 
   // A slide moves everything picked when the suite pressed is one of them,
   // or just that suite when it is not; along the wall of the one pressed.
@@ -437,6 +586,7 @@
 
   const endSlide = () => {
     const d = state.drag;
+    if (d && d.free) { endLoose(d); return; }
     const said = slideSaid();
     state.drag = null;
     if (!d || Math.abs(d.t) < 1e-6) { setStatus(summary()); redraw(); return; }
@@ -444,6 +594,55 @@
     SP.slideSuites(state.saved, d.ids, d.axis, d.t);
     changed();
     setStatus(said);
+  };
+  // LET GO OF A LOOSE SUITE. Near an exterior wall (within LAND_FT), it goes
+  // on that wall, turned to face it if it has to (jb: "DRAG it to the other
+  // side and then flip it so it fits into the exterior wall"), in the
+  // nearest room, clicked to a neighbour. Anywhere else it is PARKED where
+  // it was let go -- outside the building, or inside if it overlaps no
+  // suite -- to be put on a wall later.
+  const LOOSE_FT = 4;
+  const LAND_FT = 6;
+  const endLoose = d => {
+    state.drag = null;
+    if (Math.hypot(d.dx, d.dz) < 1e-6) { redraw(); return; }
+    state.undo.push({ kind: 'move', places: SP.placesOf(state.saved, d.ids) });
+    d.ids.forEach(id => {
+      const h = state.saved.holograms.find(x => String(x.id) === id);
+      if (h) SP.shiftHolo(h, d.dx, d.dz);
+    });
+    const level = d.pane ? d.pane.levelId : null;
+    let said = '';
+    if (d.ids.length === 1 && level != null) {
+      const r = SP.settle(state.saved, d.ids[0], level, null, { turn: true, reachFt: LAND_FT });
+      if (r.ok) said = `${pieceById(d.ids[0])?.type || 'Suite'} put on the wall there, lined up.`;
+    }
+    if (!said) {
+      // Parked: refused only where it would sit on another suite.
+      const plan = SP.read(state.saved);
+      const clash = plan.overlaps.some(o => d.ids.includes(o.a) || d.ids.includes(o.b))
+        || plan.stacked.some(g => g.ids.some(id => d.ids.includes(id)));
+      if (clash) {
+        SP.putPlaces(state.saved, state.undo.pop().places);
+        setStatus('It cannot be parked on another suite. Let go in a clear spot, or near an exterior wall.', true);
+        redraw();
+        return;
+      }
+      said = `${d.ids.length === 1 ? (pieceById(d.ids[0])?.type || 'Suite') : `${d.ids.length} suites`} parked. Drag it near an exterior wall to put it on.`;
+    }
+    changed();
+    setStatus(said);
+  };
+  const flipPicked = () => {
+    if (state.sel.size !== 1) return;
+    const id = [...state.sel][0];
+    const piece = state.plan.pieces.find(p => p.id === id && (state.selLevel == null || p.levelId === state.selLevel)) || pieceById(id);
+    if (!piece) return;
+    const r = SP.flipSuite(state.saved, id, piece.levelId);
+    if (!r.ok) { setStatus(`It cannot be flipped there: ${r.why}.`, true); return; }
+    state.undo.push({ kind: 'move', places: [{ id, ...r.before }] });
+    changed();
+    setStatus(`${piece.type} flipped side to side, still on its wall. UNDO flips it back.`);
   };
   const changed = () => {
     state.unsaved = true;
@@ -476,7 +675,12 @@
     if (!step) return;
     if (step.kind === 'move') SP.putPlaces(state.saved, step.places);
     else if (step.kind === 'remove') SP.restoreSuites(state.saved, step.removed);
-    else if (step.kind === 'notes') {
+    else if (step.kind === 'added') {
+      state.saved.holograms = (state.saved.holograms || []).filter(h => !(h && String(h.id) === step.id));
+    } else if (step.kind === 'holo') {
+      const at = (state.saved.holograms || []).findIndex(h => h && String(h.id) === step.id);
+      if (at >= 0) state.saved.holograms[at] = step.before;
+    } else if (step.kind === 'notes') {
       state.saved.notes = step.notes;
       if (!state.saved.notes.some(n => n && n.id === state.areaSel)) state.areaSel = null;
       syncAreas();
@@ -687,7 +891,9 @@
       b.querySelector('.nm').textContent = t.type;
       b.querySelector('.ct').textContent = `×${t.count}`;
       b.querySelector('.fl').textContent = floors;
+      b.addEventListener('pointerdown', e => { if (e.button === 0) startMenuDrag(e, t.type); });
       b.addEventListener('click', () => {
+        if (lastMenuDrag && lastMenuDrag.swallowClick) { lastMenuDrag = null; return; }
         if (state.lit.has(t.type)) state.lit.delete(t.type); else state.lit.add(t.type);
         syncTypes();
         redraw();
@@ -813,6 +1019,9 @@
     state.areaArmed = null;
     state.areaSel = null;
     state.areaDrag = null;
+    state.selLevel = null;
+    state.copied = null;
+    state.pasteArmed = false;
     state.shellBoxes = SP.shellBoxes(saved, state.plan.storeys.map(s => s.id));
     $('file-name').textContent = state.name.toUpperCase();
     document.title = `SUITE PLANNER — ${state.name}`;
@@ -907,6 +1116,9 @@
   });
 
   $('joined').addEventListener('click', selectJoined);
+  $('copy').addEventListener('click', copyPicked);
+  $('flip').addEventListener('click', flipPicked);
+  $('paste').addEventListener('click', () => armPaste(!state.pasteArmed));
   $('unpick').addEventListener('click', () => pick([]));
   $('undo').addEventListener('click', undo);
   $('area-rename').addEventListener('click', renamePicked);
@@ -917,10 +1129,13 @@
   window.addEventListener('keydown', e => {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undo(); }
+    else if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C') && state.sel.size === 1) { e.preventDefault(); copyPicked(); }
+    else if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V') && state.copied) { e.preventDefault(); armPaste(true); }
     else if (e.key === 'f' || e.key === 'F') fit();
     else if ((e.key === 'Delete' || e.key === 'Backspace') && state.areaSel != null) { e.preventDefault(); deletePicked(); }
     else if (e.key === 'Escape') {
-      if (state.areaArmed) armArea(null);
+      if (state.pasteArmed) { armPaste(false); setStatus(summary()); }
+      else if (state.areaArmed) armArea(null);
       else if (state.drag) { state.drag = null; setStatus(summary()); redraw(); }
       else if (state.areaSel != null) pickArea(null);
       else if (state.sel.size) pick([]);

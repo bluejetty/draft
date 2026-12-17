@@ -180,9 +180,10 @@ test('dragging the empty floor moves both floors together, so they stay one over
 test('a suite dragged slides along its wall, clicks against its neighbour inside 2\', and never overlaps', async ({ page }) => {
   await openPlanner(page);
   await openBuilding(page);
-  // h1 stands 10..36, h2 40..66. Dragged 2.5' toward h2 -- and well off the
-  // wall, which a slide ignores -- it clicks the last 1.5' and stops touching.
-  await dragOnPlan(page, 3, { x: 20, z: 15 }, { x: 22.5, z: 25 });
+  // h1 stands 10..36, h2 40..66. Dragged 2.5' toward h2 -- and 3' off the
+  // wall, which a slide ignores (past 4' it would come loose) -- it clicks
+  // the last 1.5' and stops touching.
+  await dragOnPlan(page, 3, { x: 20, z: 15 }, { x: 22.5, z: 18 });
   expect(await holoX(page, 'h1')).toBeCloseTo(14, 6);
   expect(await page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms[0].z)).toBe(0);
   await expect(page.locator('#status')).toContainText('clicked against its neighbour');
@@ -355,6 +356,120 @@ test('a suite off its exterior wall is reported; LINE UP puts it on the wall, UN
   await page.locator('#undo').click();
   expect(await page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms[0].z)).toBe(0.75);
   await expect(page.locator('#checks li', { hasText: 'off the exterior wall' })).toHaveCount(1);
+});
+
+// ── COPY / PASTE, DRAG FROM THE MENU, CHANGE TO ──────────────────────────
+
+const holoIds = page => page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms.map(h => h.id).join(','));
+const pieceBox = (page, id, lv) => page.evaluate(([i, l]) => {
+  const p = window.DraftSuitePlanner.state.plan.pieces.find(q => q.id === i && q.levelId === l);
+  return p ? p.box : null;
+}, [id, lv]);
+
+test('COPY a suite, PASTE, tap a floor: the copy lands lined up on the nearest wall; UNDO takes it away', async ({ page }) => {
+  await openPlanner(page);
+  await openBuilding(page);
+  await expect(page.locator('#copy')).toBeDisabled();
+  const p1 = await at(page, 3, 20, 15);
+  await page.mouse.click(p1.x, p1.y);
+  await page.locator('#copy').click();
+  await expect(page.locator('#paste')).toBeEnabled();
+  await page.locator('#paste').click();
+  await expect(page.locator('#paste')).toHaveClass(/lit/);
+  // A tap on the 2ND FL near its front wall, in the empty stretch.
+  const spot = await at(page, 5, 30, 8);
+  await page.mouse.click(spot.x, spot.y);
+  expect(await holoIds(page)).toBe('h1,h2,h3,h4,h5,h6,hologram-1');
+  const b = await pieceBox(page, 'hologram-1', 5);
+  expect(b.z0).toBeCloseTo(0, 6);       // on the front wall
+  expect(b.x1 - b.x0).toBeCloseTo(26, 6);
+  await expect(page.locator('#status')).toContainText('1BD put down on 2ND FL');
+  await expect(page.locator('#types .type[data-type="1BD"] .ct')).toHaveText('×4');
+  // Ctrl+C / Ctrl+V do the same.
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Control+v');
+  await expect(page.locator('#paste')).toHaveClass(/lit/);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#paste')).not.toHaveClass(/lit/);
+  await page.locator('#undo').click();
+  expect(await holoIds(page)).toBe('h1,h2,h3,h4,h5,h6');
+});
+
+test('a suite type dragged from the SUITES menu and dropped on a floor is put down there', async ({ page }) => {
+  await openPlanner(page);
+  await openBuilding(page);
+  const row = await page.locator('#types .type[data-type="2BD"]').boundingBox();
+  // Dropped on the MAIN FL nearer the back wall: it turns to face it.
+  const spot = await at(page, 3, 30, 50);
+  await page.mouse.move(row.x + 40, row.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(spot.x, spot.y, { steps: 10 });
+  await page.mouse.up();
+  const ids = (await holoIds(page)).split(',');
+  expect(ids).toHaveLength(7);
+  const b = await pieceBox(page, ids[6], 3);
+  expect(b.z1).toBeCloseTo(62, 6);      // its front on the back wall
+  expect(b.x1 - b.x0).toBeCloseTo(36, 6);
+  // The drag did not toggle the light; a plain tap still does.
+  await expect(page.locator('#types .type[data-type="2BD"]')).not.toHaveClass(/lit/);
+  await page.locator('#types .type[data-type="2BD"]').click();
+  await expect(page.locator('#types .type[data-type="2BD"]')).toHaveClass(/lit/);
+});
+
+test('CHANGE TO turns the picked suite into another type, where it stood, without overlapping; UNDO turns it back', async ({ page }) => {
+  await openPlanner(page);
+  await openBuilding(page);
+  await expect(page.locator('#change-to')).toBeHidden();
+  const p1 = await at(page, 3, 20, 15);
+  await page.mouse.click(p1.x, p1.y);
+  await expect(page.locator('#change-to')).toBeVisible();
+  await expect(page.locator('#change-to .ct-label')).toHaveText('CHANGE THIS 1BD TO');
+  await expect(page.locator('#change-to button')).toHaveText(['2BD']);
+  await page.locator('#change-to button[data-change-to="2BD"]').click();
+  const b = await pieceBox(page, 'h1', 3);
+  expect([b.x0, b.x1]).toEqual([4, 40]);   // 36' wide, against h2, not over it
+  await expect(page.locator('#types .type[data-type="2BD"] .ct')).toHaveText('×2');
+  await page.locator('#undo').click();
+  const back = await pieceBox(page, 'h1', 3);
+  expect([back.x0, back.x1]).toEqual([10, 36]);
+  await expect(page.locator('#types .type[data-type="1BD"] .ct')).toHaveText('×3');
+});
+
+test('pulled off its wall a suite comes loose: let go near the far wall it lands there turned to face it; let go outside it parks', async ({ page }) => {
+  await openPlanner(page);
+  await openBuilding(page);
+  // h1 (10..36 x 0..30) carried to the back wall's stretch at 20..46 x 32..62.
+  await dragOnPlan(page, 3, { x: 23, z: 15 }, { x: 33, z: 50 });
+  const b = await pieceBox(page, 'h1', 3);
+  expect(b.z1).toBeCloseTo(62, 6);
+  expect(await page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms[0].angleDeg)).toBe(180);
+  await expect(page.locator('#status')).toContainText('put on the wall there');
+  // Pulled off the wall and carried out past the end wall: parked where it
+  // was let go. (Straight along the wall it would only slide to the end.)
+  const c = { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 };
+  await dragOnPlan(page, 3, c, { x: c.x - 70, z: c.z + 25 });
+  const parked = await pieceBox(page, 'h1', 3);
+  expect(parked.x1).toBeLessThan(0);
+  await expect(page.locator('#status')).toContainText('parked');
+  // UNDO twice: back where it started.
+  await page.locator('#undo').click();
+  await page.locator('#undo').click();
+  const home = await pieceBox(page, 'h1', 3);
+  expect([home.x0, home.x1, home.z0, home.z1]).toEqual([10, 36, 0, 30]);
+  expect(await page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms[0].angleDeg)).toBe(0);
+});
+
+test('FLIP mirrors the picked suite side to side on its wall; UNDO flips it back', async ({ page }) => {
+  await openPlanner(page);
+  await openBuilding(page);
+  const p1 = await at(page, 3, 20, 15);
+  await page.mouse.click(p1.x, p1.y);
+  await page.locator('#flip').click();
+  expect(await page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms[0].flip)).toBe(true);
+  const b = await pieceBox(page, 'h1', 3);
+  expect([b.x0, b.x1, b.z0, b.z1]).toEqual([10, 36, 0, 30]);
+  await page.locator('#undo').click();
+  expect(await page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms[0].flip)).toBe(false);
 });
 
 test('SAVE .DRAFT writes the building back out, nothing in it changed', async ({ page }) => {

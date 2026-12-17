@@ -84,6 +84,15 @@
       #checks li { flex-wrap: wrap; }
       #checks li span { flex: 1 1 60%; }
       #sel-said, #area-said { flex: 0 0 100%; margin: 0 0 2px; font-size: 14px; opacity: 0.85; line-height: 1.25; }
+      #change-to { display: flex; flex-wrap: wrap; gap: 4px; flex: 0 0 100%; margin-top: 4px; }
+      #change-to[hidden] { display: none; }
+      #change-to .ct-label { flex: 0 0 100%; font-size: 12px; opacity: 0.75; letter-spacing: 0.08em; }
+      #change-to button { font-size: 13px; padding: 2px 8px; }
+      #type-ghost { position: fixed; z-index: 50; pointer-events: none; background: #fff; color: #0f2a4a;
+        border: 3px solid #888; border-radius: 4px; padding: 2px 10px; font-weight: 700; font-size: 16px; }
+      #type-ghost[hidden] { display: none; }
+      body.dragging-type, body.dragging-type * { cursor: copy !important; }
+      #types .type { touch-action: none; }
       #area-names { display: flex; flex-wrap: wrap; gap: 4px; flex: 0 0 100%; }
       #area-names button { font-size: 12px; padding: 2px 7px; }
 
@@ -156,6 +165,10 @@
         <button id="joined" type="button" title="Pick every suite joined to the picked one along its wall, to slide the whole row" disabled>SELECT JOINED</button>
         <button id="unpick" type="button" title="Pick nothing (Esc)" disabled>CLEAR</button>
         <button id="undo" type="button" title="Take back the last move (Ctrl+Z)" disabled>UNDO</button>
+        <button id="copy" type="button" title="Copy the picked suite (Ctrl+C)" disabled>COPY</button>
+        <button id="paste" type="button" title="Put a copy down: press, then tap the floor where it goes (Ctrl+V)" disabled>PASTE</button>
+        <button id="flip" type="button" title="Mirror the picked suite side to side, along its wall" disabled>FLIP</button>
+        <div id="change-to" hidden></div>
       </span>
       <!-- AREAS (jb: "leave a space with no suite and then mark it 'nurse
            area' or 'lounge area' or 'office' etc."): written as notes on the

@@ -292,6 +292,69 @@ check('a suite slides along its ICF front: 1BD along x, and the turned, mirrored
   check('a suite more than a foot from any wall is not called off its wall', SP.read(far).offWall.length === 0, '');
 }
 
+// ── PASTE, DROP, CHANGE TO ─────────────────────────────────────────────────
+//
+// "COPY and PASTE it in new location"; "drag a hologram from the side menu
+// and drop it into the plan"; "change a suite from one type of hologram to a
+// different kind" -- each put down lined up on the nearest exterior wall,
+// in the nearest room, clicked to a neighbour within 2 ft.
+{
+  const boxOfId = (d, id, lv) => SP.read(d).pieces.find(p => p.id === id && p.levelId === lv)?.box;
+  let d = buildDrawing();
+  let r = SP.placeCopy(d, 'h1', 3, 3, { x: 85, z: 10 });
+  check('a copy put down near the front wall stands on it, its middle where it was put: 72..98 x 0..30',
+    r.ok && boxIs(boxOfId(d, r.id, 3), 72, 98, 0, 30), `${JSON.stringify(r)} ${fmtBox(boxOfId(d, r.id, 3))}`);
+  check('the copy has its own id, from the drawing\'s counter; the file is the same suite\'s',
+    r.id === 'hologram-1' && d.nextDrawingItemId === 2 && d.holograms.at(-1).source === d.holograms[0].source && d.holograms.at(-1).name === '1BD',
+    `${r.id} ${d.nextDrawingItemId}`);
+  d = buildDrawing();
+  r = SP.placeCopy(d, 'h1', 3, 3, { x: 30, z: 50 });
+  check('put down nearer the back wall, it turns about to face it: 17..43 x 32..62, turned 180',
+    r.ok && boxIs(boxOfId(d, r.id, 3), 17, 43, 32, 62) && d.holograms.find(h => h.id === r.id).angleDeg === 180,
+    `${fmtBox(boxOfId(d, r.id, 3))} ${d.holograms.find(h => h.id === r.id)?.angleDeg}`);
+  d = buildDrawing();
+  r = SP.placeCopy(d, 'h1', 3, 3, { x: 50, z: 12 });
+  check('put down on top of h2 (40..66), it goes to the nearest room: against h2\'s far end, 66..92 -- never over it',
+    r.ok && boxIs(boxOfId(d, r.id, 3), 66, 92, 0, 30), fmtBox(boxOfId(d, r.id, 3)));
+  d = buildDrawing();
+  r = SP.placeCopy(d, 'h1', 3, 3, { x: 38.5, z: 12 });
+  check('put down within 2\' of a neighbour, it clicks to it: 37..63 would overlap; it lands against h2 or h1',
+    r.ok && (() => { const b = boxOfId(d, r.id, 3); return b && (close(b.x1, 40) || close(b.x0, 66) || close(b.x0, 36)); })(),
+    fmtBox(boxOfId(d, r.id, 3)));
+  d = buildDrawing();
+  r = SP.placeCopy(d, 'h1', 3, 5, { x: 20, z: 10 });
+  check('pasted on the 2ND FL: it stands on the 2ND FL only (levelMap 3 -> 5), 7..33 x 0..30',
+    r.ok && boxIs(boxOfId(d, r.id, 5), 7, 33, 0, 30) && !boxOfId(d, r.id, 3) && d.holograms.at(-1).levelMap['3'] === 5,
+    `${fmtBox(boxOfId(d, r.id, 5))} ${JSON.stringify(d.holograms.at(-1).levelMap)}`);
+  d = buildDrawing();
+  const n = d.holograms.length;
+  r = SP.placeCopy(d, 'h4', 5, 3, { x: 60, z: 80 });
+  check('a copy that cannot be put where asked leaves nothing behind', d.holograms.length === n + (r.ok ? 1 : 0), JSON.stringify(r));
+  // CHANGE TO
+  d = buildDrawing();
+  r = SP.changeType(d, 'h1', 'h4', 3);
+  const h1 = SP.read(d).pieces.find(p => p.id === 'h1');
+  check('h1 changed from 1BD to 2BD: the same id and floor, now 36\' wide, against h2 (4..40), not over it',
+    r.ok && h1.type === '2BD' && h1.levelId === 3 && boxIs(h1.box, 4, 40, 0, 30) && r.before.name === '1BD',
+    `${h1?.type} ${fmtBox(h1?.box)}`);
+  const restored = buildDrawing();
+  SP.changeType(restored, 'h1', 'h4', 3);
+  const at = restored.holograms.findIndex(h => h.id === 'h1');
+  restored.holograms[at] = r.before;
+  check('UNDO is the old record put back', JSON.stringify(restored.holograms[at]) === JSON.stringify(buildDrawing().holograms[0]), '');
+}
+
+// ── FLIP ───────────────────────────────────────────────────────────────────
+{
+  const d = buildDrawing();
+  const r = SP.flipSuite(d, 'h1', 3);
+  const b = SP.read(d).pieces.find(p => p.id === 'h1' && p.levelId === 3).box;
+  check('FLIP mirrors h1 side to side: flipped, still 10..36 on the front wall',
+    r.ok && d.holograms[0].flip === true && boxIs(b, 10, 36, 0, 30), `${JSON.stringify(r)} ${fmtBox(b)}`);
+  SP.putPlaces(d, [{ id: 'h1', ...r.before }]);
+  check('UNDO of a FLIP is the record as it was', JSON.stringify(d.holograms[0]) === JSON.stringify(buildDrawing().holograms[0]), '');
+}
+
 const failed = CHECKS.filter(c => !c.ok);
 failed.forEach(c => console.log(`FAIL  ${c.label}\n      got  ${c.got}`));
 console.log(`\n${CHECKS.length - failed.length}/${CHECKS.length} checks passed`);
