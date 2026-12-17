@@ -1622,6 +1622,8 @@
     windowwell: 'windowWells',
     // A ROOF VENT (jb, 12 Dec 2026), model/34.
     roofvent: 'roofVents',
+    // A SIGN (jb, 17 Dec 2026), model/36.
+    sign: 'signs',
     // AN ELECTRIC ITEM (jb, 6 Dec 2026), model/33.
     electric: 'electricDevices',
   });
@@ -1662,6 +1664,8 @@
   NOT_COPIED.add('deckstair');
   // A WINDOW WELL is bound to its wall by id: not carried.
   NOT_COPIED.add('windowwell');
+  // A SIGN hangs on its wall by id: not carried (place another and type it).
+  NOT_COPIED.add('sign');
   // A ROOF VENT COPIES (jb, 13 Dec 2026: "can i copy a 'roof vent and
   // paste (like how the elec stuff is pasted)"); it was left out as laid by
   // its ridge. Where it lands is ModelRoofVents.pasted's (model/34): on the
@@ -1962,7 +1966,7 @@
     // touched (jb, 12 Dec 2026, an outlet picked: the strip spoke of holes,
     // deck stairs and window wells).
     if (!held.length) {
-      const names = { hole: 'A hand-cut HOLE', deckstair: 'A DECK STAIR', windowwell: 'A WINDOW WELL' };
+      const names = { hole: 'A hand-cut HOLE', deckstair: 'A DECK STAIR', windowwell: 'A WINDOW WELL', sign: 'A SIGN' };
       const picked = [...new Set(selection.map(entry => entry.type))].filter(t => names[t]).map(t => names[t]);
       sayOnStrip(picked.length
         ? `NOTHING COPIED -- ${picked.join(', ')} does not copy; draw a new one.`

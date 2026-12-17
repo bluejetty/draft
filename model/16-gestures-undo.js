@@ -620,6 +620,7 @@
     if (hit.type === 'deckstair') return 'DECK STAIR -- press and drag along the deck (the square at its top carries it by its middle)';
     if (hit.type === 'electric') return 'ELECTRIC -- press and drag to move it (a wall one slides along the walls); DELETE takes it off';
     if (hit.type === 'windowwell') return 'WINDOW WELL -- press and drag along the wall (it catches a window\'s middle)';
+    if (hit.type === 'sign') return 'SIGN -- press and drag along the wall; OBJ / PROP has its words and font';
     if (hit.type === 'roofvent') return 'ROOF VENT -- press and drag to move it; DELETE takes it off';
     if (hit.type === 'shape') return 'SHAPE';
     if (hit.type === 'hole') return 'OPENING';
@@ -786,6 +787,8 @@
     if (activeTool === 'windowwell') { window.ModelWindowWells?.place(at); return; }
     // ROOF VENT (jb, 12 Dec 2026), model/34: one click on a ridge.
     if (activeTool === 'roofvent') { window.ModelRoofVents?.place(at); return; }
+    // SIGN (jb, 17 Dec 2026), model/36: one click beside a wall.
+    if (activeTool === 'sign') { window.ModelSigns?.place(at); return; }
     if (activeTool === 'cut') { cutPress(at); return; }
     if (activeTool === 'stretch') { stretchPress(at); return; }
     // THE CLASSIC EDITS (18-draft-commands.js): OFFSET, MIRROR, ROTATE
@@ -972,6 +975,15 @@
       const held = window.ModelWindowWells.grab(at);
       if (held) {
         moveDrag = { kind: 'windowwell', ...held, grab: at, sx: e.clientX, sy: e.clientY, active: false };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    // A PICKED SIGN (jb, 17 Dec 2026), model/36: slid along its wall.
+    if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelSigns) {
+      const held = window.ModelSigns.grab(at);
+      if (held) {
+        moveDrag = { kind: 'sign', ...held, grab: at, sx: e.clientX, sy: e.clientY, active: false };
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -1503,6 +1515,7 @@
         if (md.kind === 'deckstair') { window.ModelDeckStairs.dragTo(md, raw); paint(); return; }
         if (md.kind === 'windowwell') { window.ModelWindowWells.dragTo(md, raw); paint(); return; }
         if (md.kind === 'roofvent') { window.ModelRoofVents.dragTo(md, raw); paint(); return; }
+        if (md.kind === 'sign') { window.ModelSigns.dragTo(md, raw); paint(); return; }
         if (md.kind === 'electric') { window.ModelElectricHand.dragTo(md, raw); paint(); return; }
         if (md.kind === 'electricwire') { window.ModelElectricHand.wireDragTo(md, raw); paint(); return; }
         if (md.kind === 'gablewall') { gableWallDragTo(md, raw); cursorWorld = raw; paint(); return; }
@@ -2236,6 +2249,14 @@
         paint();
         return;
       }
+      // A SIGN slid along its wall (model/36), or only pressed.
+      if (md.kind === 'sign') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        if (md.active) window.ModelSigns.dragEnd(md);
+        paint();
+        return;
+      }
       // A WINDOW WELL slid along its wall (model/28), or only pressed.
       if (md.kind === 'windowwell') {
         moveDrag = null;
@@ -2900,6 +2921,12 @@
     // A DECK STAIR slides along its deck's edge (model/26).
     if (selection.length === 1 && selection[0].type === 'deckstair' && window.ModelDeckStairs) {
       if (!window.ModelDeckStairs.nudge(selection[0].item, dx, dz)) sayOnStrip('DECK STAIR: it slides along its deck edge only, and that edge ends there.');
+      paint();
+      return true;
+    }
+    // A SIGN slides along its wall (model/36).
+    if (selection.length === 1 && selection[0].type === 'sign' && window.ModelSigns) {
+      if (!window.ModelSigns.nudge(selection[0].item, dx, dz)) sayOnStrip('SIGN: it slides along its wall only, and the wall ends there.');
       paint();
       return true;
     }
