@@ -2087,6 +2087,8 @@ if (!window.DraftLayoutPlan) {
         columnColor: '#1d1f20',
         // The beam's tag at its printed size too (jb, 5 Dec 2026).
         labelFont: `600 ${9 * (env.inkScale || 1)}px 'Barlow Condensed', system-ui, sans-serif`,
+        // and its gap to the line with it (jb, 17 Dec 2026), render-2d inkOf.
+        inkScale: env.inkScale,
         // A FLUSH beam's tag carries the joist depth of the deck it sits in
         // (build-house beamDepthLabel, 16 Nov 2026). On a FLOOR LAYOUT the
         // storey under's beams are re-filed onto this level, which is the

@@ -467,6 +467,9 @@ if (!window.DraftRender2D) {
   // back keeps one answer in one home. A caller that wants a box measures its
   // own string, because measuring costs a `measureText` per label and most
   // callers here never take a click.
+  // A painter's ink scale: the sheet zoom over its print zoom on LAYOUT and
+  // REAL ESTATE, MODEL's TEXT LOCK multiplier, 1 when absent.
+  const inkOf = env => (env && Number.isFinite(env.inkScale) && env.inkScale > 0 ? env.inkScale : 1);
   function labelAlongLine2D(ctx, a, b, text, options = {}) {
     if (!text) return null;
     const {
@@ -1504,6 +1507,12 @@ if (!window.DraftRender2D) {
       // the same text at +offset, hung from its top so it still clears the
       // line.
       const flip = tag === 1 || tag === '+';
+      // THE GAP TO THE LINE ZOOMS WITH THE WORDS (jb, 17 Dec 2026: "the text
+      // for FLUSH BEAM etc changes size as i zoom in and out"). The letters
+      // already took the sheet's ink scale; the 5px gap did not, so zooming in
+      // walked the name onto the line and zooming out floated it off. 1 on
+      // paper and in MODEL's FREE text, so neither moves.
+      const gap = 5 * inkOf(env);
       // A MARK the engineer typed names the beam instead (Movie, 19 Oct).
       // A FLUSH beam in a known deck is the engineered LVL that frames it
       // (jb, 16 Nov 2026: "should say ENGD LVL FLUSH BEAM", the 14" belongs
@@ -1527,13 +1536,13 @@ if (!window.DraftRender2D) {
       // other side -- unless the engineer has named the beam already.
       if (options.warn && !(typeof beam.mark === 'string' && beam.mark.trim())) {
         labelAlongLine2D(ctx, a, b, options.warn,
-          { font: env.labelFont, color: env.beamColor, offset: flip ? 5 : -5, baseline: flip ? 'bottom' : 'top' });
+          { font: env.labelFont, color: env.beamColor, offset: flip ? gap : -gap, baseline: flip ? 'bottom' : 'top' });
       }
       labelAlongLine2D(ctx, a, b,
         // NO "BELOW" (jb, 25 Nov 2026: "don't show BELOW, just ENGINEERED
         // LVL"): the lighter line already says it is under this floor.
         named + (above ? ' ABOVE' : ''),
-        { font: env.labelFont, color: env.beamColor, offset: flip ? -5 : 5,
+        { font: env.labelFont, color: env.beamColor, offset: flip ? -gap : gap,
           baseline: flip ? 'top' : 'bottom' });
     }
     ctx.restore();
@@ -1657,7 +1666,9 @@ if (!window.DraftRender2D) {
       const beam = list.find(span => span.beam.id === id)?.beam;
       if (beam) named.push({ ...lineKey(beam), flip: side === 1 || side === '+' });
     });
-    const fontPx = 9;
+    // At the sheet's ink scale, gap and hit box with the letters (see drawBeam2D).
+    const k = inkOf(env);
+    const fontPx = 9 * k;
     ctx.save();
     if (env.labelFont) ctx.font = env.labelFont;
     // Over the cut lighter, under this floor lighter still: the line's own.
@@ -1669,13 +1680,14 @@ if (!window.DraftRender2D) {
       const a = toS(span.start), b = toS(span.end);
       const text = span.mode === 'dropped' ? 'DROPPED' : 'FLUSH';
       // Opposite the name: the name sits at -offset 5 (or +5 flipped).
-      const offset = flip ? 5 : -5;
+      const offset = (flip ? 5 : -5) * k;
       const placed = labelAlongLine2D(ctx, a, b, text, { color: env.beamColor, offset,
         baseline: flip ? 'bottom' : 'top' });
       if (!placed) return;
-      const halfW = ctx.measureText(text).width / 2 + 3;
-      const y0 = flip ? -offset - fontPx - 3 : -offset - 3;
-      const y1 = flip ? -offset + 3 : -offset + fontPx + 3;
+      const pad = 3 * k;
+      const halfW = ctx.measureText(text).width / 2 + pad;
+      const y0 = flip ? -offset - fontPx - pad : -offset - pad;
+      const y1 = flip ? -offset + pad : -offset + fontPx + pad;
       hits.push({ span, text, cx: placed.cx, cy: placed.cy, angle: placed.angle, halfW, y0, y1 });
     });
     ctx.restore();
