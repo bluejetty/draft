@@ -2442,6 +2442,60 @@
   // the band, or what is behind it is house (a floor's rim, a wall): never
   // over a window or a door.
   const BAND_MAX_FT = 2;
+  // ── A GRID OF BOXES, so a pass over the faces asks only its neighbours ──
+  //
+  // jb, 17 Dec 2026: NORTH POINT's PHASE 2, 21 suites as holograms, took
+  // about 30 s to open in 3D (8 s on the test box), against 0.3 s without
+  // them. Building the suites was 1.3 s of it; the rest was blendSeams and
+  // bridgeFinishBands, which asked EVERY face in a plane about every other
+  // face in it -- 49,000 faces, so the work went as the square of them.
+  //
+  // `boxGrid(boxes)` files each box [x0, x1, y0, y1] in the 4 ft cells it
+  // covers, and `near(box)` hands back the index of every box filed in a
+  // cell the query box touches, in no set order (every caller only asks
+  // whether ANY of them holds a point). That is never fewer
+  // than the boxes that meet it, and every caller still tests its own
+  // overlap after, so what each pass decides is exactly what the walk over
+  // all of them decided -- only the boxes nowhere near are no longer asked.
+  // A box too big for the grid (a floor the size of the site) is kept in
+  // `wide` and handed back every time.
+  const GRID_CELL_FT = 4;
+  const GRID_WIDE_CELLS = 256;
+  function boxGrid(boxes, cell = GRID_CELL_FT) {
+    const cells = new Map();
+    const wide = [];
+    const span = b => [Math.floor(b[0] / cell), Math.floor(b[1] / cell), Math.floor(b[2] / cell), Math.floor(b[3] / cell)];
+    // A cell's number: a lot is never 8 miles across.
+    const key = (i, j) => (i + 32768) * 65536 + (j + 32768);
+    boxes.forEach((b, k) => {
+      const [i0, i1, j0, j1] = span(b);
+      if (![i0, i1, j0, j1].every(Number.isFinite) || (i1 - i0 + 1) * (j1 - j0 + 1) > GRID_WIDE_CELLS) { wide.push(k); return; }
+      for (let i = i0; i <= i1; i += 1) {
+        for (let j = j0; j <= j1; j += 1) {
+          const list = cells.get(key(i, j));
+          if (list) list.push(k); else cells.set(key(i, j), [k]);
+        }
+      }
+    });
+    const seen = new Int32Array(boxes.length);
+    let stamp = 0;
+    const all = boxes.map((_, k) => k);
+    return box => {
+      const [i0, i1, j0, j1] = span(box);
+      if (![i0, i1, j0, j1].every(Number.isFinite) || (i1 - i0 + 1) * (j1 - j0 + 1) > GRID_WIDE_CELLS * 4) return all;
+      stamp += 1;
+      const out = [];
+      const take = k => { if (seen[k] !== stamp) { seen[k] = stamp; out.push(k); } };
+      wide.forEach(take);
+      for (let i = i0; i <= i1; i += 1) {
+        for (let j = j0; j <= j1; j += 1) {
+          const list = cells.get(key(i, j));
+          if (list) list.forEach(take);
+        }
+      }
+      return out;
+    };
+  }
   const BAND_SKINS = new Set(['finish', 'wall', 'garageWall']);
   const DRYWALL = COLOURS.drywall.join(',');
   const BAND_BEHIND = new Set(['floor', 'wall', 'garageWall', 'finish', 'beam', 'foundation', 'slab']);
@@ -2455,7 +2509,7 @@
       const d = n.x * f.pts[0].x + n.z * f.pts[0].z;
       const nk = `${n.x.toFixed(3)},${n.z.toFixed(3)}`;
       if (!parallel.has(nk)) parallel.set(nk, []);
-      parallel.get(nk).push({ f, d });
+      parallel.get(nk).push({ f, d, fi });
       // The outside of the house: a finish's skin, or a wall face that wears
       // its finish flat (no thickness). Never the drywall in the rooms.
       if (!BAND_SKINS.has(f.kind) || f.ownFloor || f.colour.join(',') === DRYWALL) return;
@@ -2482,26 +2536,40 @@
       return c;
     };
     const added = [];
+    // Each facing's faces sorted by how far out they stand, so a group takes
+    // the few a foot and a half either side of it by halving (boxGrid's
+    // note) and not by walking them all; back in their own order after, so
+    // a tie for the nearest goes the way it always went.
+    parallel.forEach(list => list.sort((a, b) => a.d - b.d));
     groups.forEach(g => {
       if (!g.tops.length || !g.bottoms.length) return;
       const u = { x: -g.n.z, z: g.n.x };
       const along = p => p.x * u.x + p.z * u.z;
       // Everything facing the same way, in (s, y), with how far behind.
-      const near = (parallel.get(g.nk) || []).map(o => ({
-        f: o.f, back: g.d - o.d, poly: o.f.pts.map(p => [along(p), p.y]),
-      })).filter(o => o.back > -0.005 && o.back < 1.5);
+      const facing = parallel.get(g.nk) || [];
+      let lo = 0, hi = facing.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (g.d - facing[mid].d >= 1.5) lo = mid + 1; else hi = mid; }
+      let end = lo;
+      while (end < facing.length && g.d - facing[end].d > -0.005) end += 1;
+      const near = facing.slice(lo, end).sort((a, b) => a.fi - b.fi).map(o => {
+        const poly = o.f.pts.map(p => [along(p), p.y]);
+        return { f: o.f, back: g.d - o.d, poly, box: poly.reduce((b, p) => [Math.min(b[0], p[0]), Math.max(b[1], p[0]),
+          Math.min(b[2], p[1]), Math.max(b[3], p[1])], [Infinity, -Infinity, Infinity, -Infinity]) };
+      }).filter(o => o.back > -0.005 && o.back < 1.5);
       g.tops.forEach(t => {
         g.bottoms.forEach(b => {
           const gap = b.y - t.y;
           if (!(gap > 0.005 && gap <= BAND_MAX_FT)) return;
           const s0 = Math.max(t.s0, b.s0), s1 = Math.min(t.s1, b.s1);
           if (!(s1 - s0 > 0.05)) return;
+          // Only what stands over the band's own stretch can hold a sample.
+          const here = near.filter(o => o.box[0] <= s1 && o.box[1] >= s0 && o.box[2] <= b.y && o.box[3] >= t.y);
           // Open all the way across: nothing in the skin's plane there, and
           // the nearest thing behind every sample is house.
           const ok = [0.02, 0.25, 0.5, 0.75, 0.98].every(fs => [0.2, 0.5, 0.8].every(fy => {
             const q = [s0 + (s1 - s0) * fs, t.y + gap * fy];
             let best = null;
-            near.forEach(o => {
+            here.forEach(o => {
               if (!inside(o.poly, q)) return;
               if (!best || o.back < best.back) best = o;
             });
@@ -2610,9 +2678,11 @@
         const poly = faces[m.fi].pts.map(p => flat(b.n, p));
         return { ...m, poly, box: boxOf(poly) };
       });
+      // The plane's faces filed by where they sit (boxGrid).
+      b.near = boxGrid(b.polys.map(o => o.box));
       // Glass is see-through: it buries nothing.
       const solid = b.polys.filter(m => !m.glass).sort((p, q) => p.d - q.d);
-      if (solid.length) planes.push({ n: b.n, list: solid, ds: solid.map(m => m.d) });
+      if (solid.length) planes.push({ n: b.n, list: solid, ds: solid.map(m => m.d), near: boxGrid(solid.map(o => o.box)) });
     });
     const across = (D, n) => {
       const w = { x: D.y * n.z - D.z * n.y, y: D.z * n.x - D.x * n.z, z: D.x * n.y - D.y * n.x };
@@ -2621,8 +2691,11 @@
     };
     const T5 = [0.03, 0.25, 0.5, 0.75, 0.97];
     const splits = [];
-    buckets.forEach(({ n, list, polys }) => {
-      list.forEach(({ fi, d, colour, finish, fascia }) => {
+    buckets.forEach(({ n, list, polys, near }) => {
+      // The surfaces a face's edge could be buried in are never in its own
+      // plane's direction: asked once a facing, not once an edge.
+      const across0 = planes.filter(P => !(Math.abs(P.n.x * n.x + P.n.y * n.y + P.n.z * n.z) > 0.999));
+      list.forEach(({ fi, d, colour, finish, fascia }, li) => {
         const f = faces[fi];
         // A FASCIA IN THE WALL'S OWN FINISH (jb, 1 Dec 2026, TIMBER's dark
         // stucco entry) stands a hair proud of the wall's skin (dressRoof,
@@ -2630,9 +2703,13 @@
         // elevations take them. Only a board and a face wearing the same
         // finish id, and only that far apart.
         const flush = o => (finish && o.finish === finish && fascia !== o.fascia ? FASCIA_SKIN_FLUSH_FT : 0.005);
-        const same0 = polys.filter(o => o.fi !== fi && o.colour === colour && !(o.finish && finish && o.finish !== finish)
+        // Only the faces near this one can lie beside one of its edges: an
+        // edge's box (edgeBox) is inside this face's own, 0.02 over.
+        const fb = polys[li].box;
+        const around = near([fb[0] - 0.02, fb[1] + 0.02, fb[2] - 0.02, fb[3] + 0.02]).map(k => polys[k]);
+        const same0 = around.filter(o => o.fi !== fi && o.colour === colour && !(o.finish && finish && o.finish !== finish)
           && Math.abs(o.d - d) < flush(o));
-        const over0 = polys.filter(o => o.d - d > 0.001 && o.d - d < 0.1);
+        const over0 = around.filter(o => o.d - d > 0.001 && o.d - d < 0.1);
         const c = f.pts.reduce((m, p) => ({ x: m.x + p.x / f.pts.length, y: m.y + p.y / f.pts.length, z: m.z + p.z / f.pts.length }), { x: 0, y: 0, z: 0 });
         const cuts = [];
         f.pts.forEach((a, i) => {
@@ -2646,9 +2723,8 @@
           if ((c.x - a.x) * w.x + (c.y - a.y) * w.y + (c.z - a.z) * w.z > 0) w = { x: -w.x, y: -w.y, z: -w.z };
           // The surfaces this edge could be buried in.
           const da0 = n.x * a.x + n.y * a.y + n.z * a.z;
-          const graves = planes.map(P => {
+          const graves = across0.map(P => {
             const m = P.n;
-            if (Math.abs(m.x * n.x + m.y * n.y + m.z * n.z) > 0.999) return null;
             if (Math.abs(m.x * D.x + m.y * D.y + m.z * D.z) > 1e-3 * L) return null;
             const da = m.x * a.x + m.y * a.y + m.z * a.z;
             let lo = 0, hi = P.ds.length;
@@ -2656,7 +2732,15 @@
             if (lo >= P.ds.length || P.ds[lo] >= da + BURIED_FT) return null;
             const eb = edgeBox(m, a, b);
             const on = [];
-            for (let k = lo; k < P.ds.length && P.ds[k] < da + BURIED_FT; k += 1) if (meets(P.list[k].box, eb)) on.push(P.list[k]);
+            let top = lo;
+            while (top < P.ds.length && P.ds[top] < da + BURIED_FT && top - lo <= 32) top += 1;
+            if (top - lo <= 32) {
+              for (let k = lo; k < top; k += 1) if (meets(P.list[k].box, eb)) on.push(P.list[k]);
+            } else {
+              // A crowded plane (every suite's floor at one height): the
+              // grid's faces near the edge, then the same two tests.
+              P.near(eb).forEach(k => { if (k >= lo && P.ds[k] < da + BURIED_FT && meets(P.list[k].box, eb)) on.push(P.list[k]); });
+            }
             if (!on.length) return null;
             // The face behind the surface, all of it.
             if (f.pts.some(p => m.x * p.x + m.y * p.y + m.z * p.z > da + 0.005)) return null;
