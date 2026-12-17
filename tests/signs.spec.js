@@ -241,6 +241,7 @@ test('on an elevation a sign is picked by a press on its letters and dragged alo
     const mid = { u: (b.lo + b.hi) / 2, e: (b.foot + b.top) / 2 };
     return { from: at(mid.u, mid.e), to: at(mid.u + 3, mid.e + 2), du: b.du };
   });
+  const undoBefore = await page.evaluate(() => undoStack.length);
   await page.mouse.move(px.from.x, px.from.y);
   await page.mouse.down();
   expect(await page.evaluate(() => selection.map(s => s.type))).toEqual(['sign']);
@@ -252,7 +253,9 @@ test('on an elevation a sign is picked by a press on its letters and dragged alo
   expect(Math.abs(s.alongFt - 8)).toBeCloseTo(3, 1);
   expect(s.alongFt - 8).toBeCloseTo(3 / px.du, 1);
   expect(s.baseIn).toBeCloseTo(36 + 24, 0);
-  // One UNDO puts it back.
+  // ONE UNDO STEP for the whole drag (Ctrl+Z on an empty history reloads
+  // the file, which would also put it back -- so the step is counted).
+  expect(await page.evaluate(() => undoStack.length)).toBe(undoBefore + 1);
   await page.keyboard.press('Control+z');
   await expect.poll(() => page.evaluate(() => [drawing.signs[0].alongFt, drawing.signs[0].baseIn])).toEqual([8, 36]);
 });
