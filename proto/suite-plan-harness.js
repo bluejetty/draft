@@ -1,0 +1,243 @@
+#!/usr/bin/env node
+// THE SUITE PLANNER'S ARITHMETIC (suites/suite-plan.js, jb 17 Dec 2026).
+//
+// What the page draws and counts is only as right as this: which floors are
+// shown and in what order, where each suite stands once its hologram
+// placement (turn, mirror, slide, levelMap) is applied, how many of each type
+// there are, which are the same suite twice, and that the shell's corners
+// come out solid. The building is proto/suite-planner-fixture.js, whose
+// header lists every number checked here.
+//
+// Run: node proto/suite-plan-harness.js
+require('./harness-args.js').noFlags();
+const path = require('path');
+const { buildDrawing } = require('./suite-planner-fixture.js');
+
+global.window = global;
+['wall-types.js', 'geometry-2d.js', 'drawing-format.js', 'hologram.js', 'suites/suite-plan.js']
+  .forEach(f => require(path.join(__dirname, '..', f)));
+const SP = window.DraftSuitePlan;
+
+const CHECKS = [];
+const check = (label, ok, got) => CHECKS.push({ label, ok: Boolean(ok), got });
+const close = (a, b, tol = 0.01) => Math.abs(a - b) < tol;
+const boxIs = (box, x0, x1, z0, z1) => box && close(box.x0, x0) && close(box.x1, x1) && close(box.z0, z0) && close(box.z1, z1);
+const fmtBox = b => (b ? `${b.x0.toFixed(2)}..${b.x1.toFixed(2)} x ${b.z0.toFixed(2)}..${b.z1.toFixed(2)}` : 'none');
+
+const saved = buildDrawing();
+const plan = SP.read(saved);
+
+// ── THE FLOORS ─────────────────────────────────────────────────────────────
+check('floors: 2ND FL on top, MAIN FL under it -- no SITE, ROOF or FOUNDATION',
+  plan.storeys.map(s => s.name).join(',') === '2ND FL,MAIN FL', plan.storeys.map(s => s.name).join(','));
+{
+  const withSuiteOnFdn = buildDrawing();
+  withSuiteOnFdn.holograms[0].levelMap = { 3: 1 };
+  const names = SP.storeysOf(withSuiteOnFdn).map(s => s.name).join(',');
+  check('a FOUNDATION with a suite on it is shown (a basement suite), at the bottom',
+    names === '2ND FL,MAIN FL,FOUNDATION', names);
+}
+
+// ── WHERE THE SUITES STAND ─────────────────────────────────────────────────
+const piece = (id, levelId) => plan.pieces.find(p => p.id === id && p.levelId === levelId);
+check('h1 (1BD, slid 10\'): stands 10..36 x 0..30 on MAIN FL',
+  boxIs(piece('h1', 3)?.box, 10, 36, 0, 30), fmtBox(piece('h1', 3)?.box));
+check('h4 (2BD, mirrored, turned 180, levelMap 3->5): stands 60..96 x 32..62 on 2ND FL, not on MAIN FL',
+  boxIs(piece('h4', 5)?.box, 60, 96, 32, 62) && !piece('h4', 3), fmtBox(piece('h4', 5)?.box));
+check('a suite\'s size is its walls out to their outside faces: 1BD 26 x 30, 2BD 36 x 30',
+  close(piece('h1', 3)?.widthFt, 26) && close(piece('h1', 3)?.depthFt, 30)
+  && close(piece('h4', 5)?.widthFt, 36) && close(piece('h4', 5)?.depthFt, 30),
+  `${piece('h1', 3)?.widthFt} x ${piece('h1', 3)?.depthFt}, ${piece('h4', 5)?.widthFt} x ${piece('h4', 5)?.depthFt}`);
+check('the hidden suite (h5) and the blue hologram (h6) are not suites on the plan',
+  !plan.pieces.some(p => p.id === 'h5' || p.id === 'h6'), plan.pieces.map(p => p.id).join(','));
+{
+  // Every wall body of h4 inside its rectangle: the mirror and the turn went
+  // through the bodies too, not only the corners.
+  const p = piece('h4', 5) || { bodies: [[{ x: NaN, z: NaN }]], box: { x0: 0, x1: 0, z0: 0, z1: 0 } };
+  const inside = p.bodies.flat().every(q => q.x > p.box.x0 - 0.01 && q.x < p.box.x1 + 0.01 && q.z > p.box.z0 - 0.01 && q.z < p.box.z1 + 0.01);
+  // Its ICF front, drawn along its own z = 0, ends up against the back wall
+  // (z = 62) after the turn: the thickest body sits at the top of the box.
+  const icf = p.bodies.find(poly => {
+    const zs = poly.map(q => q.z);
+    return close(Math.max(...zs) - Math.min(...zs), 0.9375) && Math.max(...poly.map(q => q.x)) - Math.min(...poly.map(q => q.x)) > 30;
+  });
+  check('h4\'s walls are drawn inside its rectangle, its ICF front against the back wall (z 61.06..62)',
+    inside && icf && close(Math.min(...icf.map(q => q.z)), 61.0625) && close(Math.max(...icf.map(q => q.z)), 62),
+    icf ? icf.map(q => `${q.x.toFixed(2)},${q.z.toFixed(2)}`).join(' ') : 'no icf body');
+}
+
+// ── THE COUNTS ─────────────────────────────────────────────────────────────
+const t = name => plan.types.find(x => x.type === name);
+check('1BD x3, all on MAIN FL (the stacked copy is in the file, so it counts)',
+  t('1BD')?.count === 3 && t('1BD')?.perLevel[3] === 3 && !t('1BD')?.perLevel[5], JSON.stringify(t('1BD')));
+check('2BD x1, on 2ND FL (the hidden one is not counted)',
+  t('2BD')?.count === 1 && t('2BD')?.perLevel[5] === 1, JSON.stringify(t('2BD')));
+check('types in name order', plan.types.map(x => x.type).join(',') === '1BD,2BD', plan.types.map(x => x.type).join(','));
+
+// ── STACKED AND OVERLAPPING ────────────────────────────────────────────────
+check('h2 and h3 found STACKED: one group, 1BD on MAIN FL, h2 kept first',
+  plan.stacked.length === 1 && plan.stacked[0].type === '1BD' && plan.stacked[0].levelId === 3
+  && plan.stacked[0].ids.join(',') === 'h2,h3', JSON.stringify(plan.stacked));
+check('a stacked pair is not ALSO reported as an overlap; nothing else overlaps',
+  plan.overlaps.length === 0, JSON.stringify(plan.overlaps));
+{
+  const moved = buildDrawing();
+  moved.holograms[2].x = 50;   // h3 half over h2 now, not on it
+  const r = SP.read(moved);
+  check('a suite slid half over another: no longer STACKED, reported as an OVERLAP of 16 x 30',
+    r.stacked.length === 0 && r.overlaps.length === 1 && close(r.overlaps[0].sqft, 16 * 30),
+    `${JSON.stringify(r.stacked)} ${JSON.stringify(r.overlaps)}`);
+}
+{
+  const touching = buildDrawing();
+  touching.holograms[2].x = 66;   // h3 against h2's side, sharing a face line
+  const r = SP.read(touching);
+  check('two suites side by side, touching, are not an overlap', r.overlaps.length === 0, JSON.stringify(r.overlaps));
+}
+
+// ── THE SHELL ──────────────────────────────────────────────────────────────
+{
+  const bodies = SP.shellBodies(saved, 3);
+  check('the shell on MAIN FL: 4 walls and 4 corner patches', bodies.length === 8, bodies.length);
+  // The patch at the (0,0) corner fills 0..0.9375 both ways -- the square the
+  // two bodies would otherwise leave open or overlap.
+  const corner = bodies.slice(4).find(poly => poly.some(q => close(q.x, 0) && close(q.z, 0)));
+  const xs = corner ? corner.map(q => q.x) : [], zs = corner ? corner.map(q => q.z) : [];
+  check('the corner patch at 0,0 is the 11 1/4" square inside the corner',
+    corner && close(Math.min(...xs), 0) && close(Math.max(...xs), 0.9375) && close(Math.min(...zs), 0) && close(Math.max(...zs), 0.9375),
+    corner ? corner.map(q => `${q.x.toFixed(3)},${q.z.toFixed(3)}`).join(' ') : 'none');
+}
+check('the frame holds the shell and every suite on the floors shown: 0..120 x 0..62',
+  boxIs(plan.extents, 0, 120, 0, 62), fmtBox(plan.extents));
+
+// ── A LOCKED COPY ──────────────────────────────────────────────────────────
+check('a locked copy is known as one (it cannot be planned)',
+  SP.isLockedCopy({ format: 'rough-3d', version: 1, view: {}, pack: 'abc' }) && !SP.isLockedCopy(saved), '');
+
+// ── READ ONLY ──────────────────────────────────────────────────────────────
+check('reading a drawing changes nothing in it',
+  JSON.stringify(saved) === JSON.stringify(buildDrawing()), '');
+
+// ── STAGE 2: SLIDING ───────────────────────────────────────────────────────
+//
+// "select 1 suite and move it away from another suite or ... click all the
+// suites that are 'joined' so they can slide all of them back and forth";
+// "if he places it within 1 or 2 feet of another suite it would 'click them
+// together' (and NEVER overlap suite)".
+const shell = SP.shellBoxes(saved, [3, 5]);
+const range = (pieces, ids, axis) => SP.slideRange(pieces, shell, ids, axis);
+const fmtR = r => `${r.lo.toFixed(4)} .. ${r.hi.toFixed(4)}`;
+check('a suite slides along its ICF front: 1BD along x, and the turned, mirrored 2BD along x too',
+  piece('h1', 3).axis.x === 1 && piece('h1', 3).axis.z === 0 && piece('h4', 5).axis.x === 1 && piece('h4', 5).axis.z === 0,
+  `${JSON.stringify(piece('h1', 3).axis)} ${JSON.stringify(piece('h4', 5).axis)}`);
+{
+  const r = range(plan.pieces, ['h1'], piece('h1', 3).axis);
+  check('h1 (10..36) can go back to the end wall\'s inside face (0.9375) and on to h2 (40): -9.0625 .. 4, exactly face to face',
+    close(r.lo, -9.0625, 1e-6) && close(r.hi, 4, 1e-6), fmtR(r));
+}
+{
+  const r = range(plan.pieces, ['h3'], piece('h3', 3).axis);
+  check('h3 can come out from under its stacked twin h2: back to h1 (-4), on to the far wall (53.0625)',
+    close(r.lo, -4, 1e-6) && close(r.hi, 53.0625, 1e-6), fmtR(r));
+}
+{
+  const r = range(plan.pieces, ['h4'], piece('h4', 5).axis);
+  check('the 2BD upstairs has only the shell\'s end walls: -59.0625 .. 23.0625', close(r.lo, -59.0625, 1e-6) && close(r.hi, 23.0625, 1e-6), fmtR(r));
+}
+{
+  const r = range(plan.pieces, ['h1', 'h2', 'h3'], piece('h1', 3).axis);
+  check('the three 1BDs slid together: stopped only by the end walls, -9.0625 .. 53.0625',
+    close(r.lo, -9.0625, 1e-6) && close(r.hi, 53.0625, 1e-6), fmtR(r));
+}
+{
+  const into = buildDrawing();
+  into.holograms[0].x = 0.5;   // h1 drawn half a foot into the end wall: 0.5..26.5
+  const p = SP.read(into);
+  const r = SP.slideRange(p.pieces, SP.shellBoxes(into, [3, 5]), ['h1'], p.pieces.find(q => q.id === 'h1').axis);
+  check('a suite drawn a hair into the end wall: it cannot go deeper (lo 0), it can come out (hi 13.5)',
+    close(r.lo, 0, 1e-6) && close(r.hi, 13.5, 1e-6), fmtR(r));
+}
+{
+  // Stops at -9.0625 (the end wall) and 4 (h2). A slide leaving 2' or less
+  // to either closes it; 2.08' (from 1.9) does not; past a stop is the stop.
+  const r = { lo: -9.0625, hi: 4 };
+  const ins = [3, 2.5, 2.01, 1.9, 9, -3, -7.2, -8, -20, 0.3];
+  const want = [4, 4, 4, 1.9167, 4, -3, -9.0625, -9.0625, -9.0625, 0.2917];
+  const got = ins.map(t => SP.settleSlide(t, r));
+  check('within 2\' of a stop it clicks to it, never past it; otherwise it lands on the half inch',
+    got.every((v, i) => close(v, want[i], 1e-3)), ins.map((t, i) => `${t}->${got[i].toFixed(4)}`).join(' '));
+  check('the half inch exactly: 6.3 lands on 151/24', close(SP.settleSlide(6.3, { lo: -20, hi: 20 }), 151 / 24, 1e-9),
+    SP.settleSlide(6.3, { lo: -20, hi: 20 }));
+}
+{
+  check('h1 on its own is joined to nothing (4\' gap)', SP.joinedTo(plan.pieces, 'h1').join(',') === 'h1',
+    SP.joinedTo(plan.pieces, 'h1').join(','));
+  const moved = buildDrawing();
+  SP.slideSuites(moved, ['h1'], { x: 1, z: 0 }, 3.75);   // a 3" gap left
+  const p = SP.read(moved);
+  const j = SP.joinedTo(p.pieces, 'h1').sort().join(',');
+  check('slid to within 3" of h2, h1 is joined to h2 and its stacked twin h3', j === 'h1,h2,h3', j);
+  check('the 2BD upstairs is never joined to suites on another floor', SP.joinedTo(p.pieces, 'h4').join(',') === 'h4', '');
+}
+{
+  const d = buildDrawing();
+  const before = SP.placesOf(d, ['h1', 'h4']);
+  SP.slideSuites(d, ['h1', 'h4'], { x: 1, z: 0 }, 2.5);
+  const h1 = d.holograms[0], h4 = d.holograms[3];
+  const ok1 = h1.x === 12.5 && h1.z === 0 && h4.x === 62.5 && h4.z === 32;
+  const p = SP.read(d);
+  const ok2 = boxIs(p.pieces.find(q => q.id === 'h4').box, 62.5, 98.5, 32, 62);
+  SP.putPlaces(d, before);
+  check('a slide writes the hologram\'s x/z only (h1 10 -> 12.5; h4 60 -> 62.5, its box with it), and UNDO puts both back',
+    ok1 && ok2 && JSON.stringify(d) === JSON.stringify(buildDrawing()), `${h1.x} ${h4.x}`);
+}
+{
+  const d = buildDrawing();
+  const removed = SP.removeSuites(d, ['h3']);
+  const gone = d.holograms.length === 5 && !d.holograms.some(h => h.id === 'h3') && SP.read(d).stacked.length === 0;
+  SP.restoreSuites(d, removed);
+  check('REMOVE EXTRAS takes the stacked copy out (no stack left); UNDO puts it back in its place',
+    gone && JSON.stringify(d) === JSON.stringify(buildDrawing()), removed.map(r => `${r.holo.id}@${r.index}`).join(','));
+}
+
+// ── AREAS ──────────────────────────────────────────────────────────────────
+//
+// "leave a space with no suite and then mark it 'nurse area' or 'lounge
+// area' or 'office' etc." -- an ordinary MODEL note, so the drafter finds it
+// on his plan.
+{
+  const d = buildDrawing();
+  d.notes = [{ id: 4, anchor: { x: 1, y: 0, z: 1 }, text: { x: 5, y: 0, z: 5 }, levelId: 3, view: 'plan', body: 'DRAFTER NOTE', end: 'arrow' }];
+  const a = SP.addArea(d, 5, { x: 30.123456789, z: 40 }, '  nurse   station ');
+  check('an area is a note: the next id (5), on its floor\'s plan, no leader, its name in capitals',
+    a && a.id === 5 && a.levelId === 5 && a.view === 'plan' && a.end === 'none' && a.body === 'NURSE STATION'
+    && a.areaMark === true && a.text.x === 30.123457 && a.anchor.z === 40, JSON.stringify(a));
+  // What MODEL reads it as: drawing-format.js's own note reader keeps it.
+  const read = window.DraftDrawingFormat.notes(d.notes, new Set([8, 7, 5, 3, 1]));
+  const kept = read.find(n => n.id === 5);
+  check('MODEL\'s note reader keeps it: same place, floor, words, no leader, boxed',
+    kept && kept.levelId === 5 && kept.body === 'NURSE STATION' && kept.end === 'none' && kept.fill === true && kept.outline === true
+    && Math.abs(kept.text.x - 30.123457) < 1e-9, JSON.stringify(kept));
+  const listed = SP.areasOf(d, [3, 5]);
+  check('both floors\' notes are listed; only the area this program placed is its own to move',
+    listed.length === 2 && listed.find(n => n.id === 4).mine === false && listed.find(n => n.id === 5).mine === true,
+    JSON.stringify(listed));
+  check('the drafter\'s own note cannot be moved, renamed or deleted from here',
+    !SP.moveArea(d, 4, { x: 0, z: 0 }) && !SP.renameArea(d, 4, 'X') && !SP.deleteArea(d, 4) && d.notes.length === 2, '');
+  SP.moveArea(d, 5, { x: 50, z: 20 });
+  SP.renameArea(d, 5, 'lounge');
+  const n5 = d.notes.find(n => n.id === 5);
+  check('an area moves (anchor and words together) and renames',
+    n5.text.x === 50 && n5.anchor.x === 50 && n5.text.z === 20 && n5.body === 'LOUNGE', JSON.stringify(n5));
+  check('an empty name is no area', SP.addArea(d, 3, { x: 0, z: 0 }, '   ') === null && !SP.renameArea(d, 5, ' '), '');
+  SP.deleteArea(d, 5);
+  check('an area deletes, the drafter\'s note stays', d.notes.length === 1 && d.notes[0].id === 4, JSON.stringify(d.notes));
+  check('a floor\'s notes elsewhere (another view, another floor) are not areas',
+    SP.areasOf({ notes: [{ id: 1, anchor: { x: 0, z: 0 }, text: { x: 0, z: 0 }, levelId: 3, view: 'stair', body: 'X' },
+      { id: 2, anchor: { x: 0, z: 0 }, text: { x: 0, z: 0 }, levelId: 1, view: 'plan', body: 'Y' }] }, [3, 5]).length === 0, '');
+}
+
+const failed = CHECKS.filter(c => !c.ok);
+failed.forEach(c => console.log(`FAIL  ${c.label}\n      got  ${c.got}`));
+console.log(`\n${CHECKS.length - failed.length}/${CHECKS.length} checks passed`);
+if (failed.length) process.exitCode = 1;

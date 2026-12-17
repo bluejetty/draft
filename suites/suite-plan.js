@@ -1,0 +1,532 @@
+// SUITE PLANNER: WHERE EVERY SUITE STANDS, WORKED OUT FROM THE FILE.
+//
+// jb, 17 Dec 2026, on North Point: "create another small 'side program' ...
+// would only show very basic black and white PLAN view for each floor level
+// ... and i can place and move around the SUITES", with a side menu that
+// "shows each hologram, how many, and when they pick one, all of that TYPE of
+// hologram would light up (maybe make the 'light up' different colors for
+// each type and allow them to LIGHT up multiple types at a time". Then: "show
+// main and 2nd story on a splitscreen ... main on bottom and 2nd floor on
+// top", and "allow him to click something so he can bring up only one ...
+// to full screen so he can zoom in further".
+//
+// THIS FILE IS THE ARITHMETIC, NO PAGE. It reads a drawing and answers: which
+// floors to show, where each suite stands on them, how many of each type,
+// which are stacked on top of each other, and what to fill black. The page
+// (index.html) draws the answers. Nothing here changes the drawing.
+//
+// A SUITE IS A HOLOGRAM WITH mode 'suite' (drawing-format.js holograms):
+// a copy of the suite's own .draft, turned `angleDeg` about its pivot,
+// mirrored when `flip`, slid by x/z, and put on this drawing's floors by
+// `levelMap`. All of that is hologram.js's (levelsMoved, and the placement in
+// drawing-format.js hologramPoint), read here, never copied -- so a suite
+// stands in this program exactly where MODEL and LAYOUT draw it.
+//
+// It reads its neighbours off `window` when called, like every shared module:
+// DraftHologram, DraftDrawingFormat, DraftGeometry2D, DraftWallTypes.
+(() => {
+  if (typeof window !== 'undefined' && window.DraftSuitePlan) return;
+
+  // The two levels that are never a floor of suites: MODEL's SITE and ROOF.
+  const SITE_LEVEL_ID = 8;
+  const ROOF_LEVEL_ID = 7;
+  // A suite this close to another of its type on the same floor -- every
+  // corner within a quarter inch -- is the same suite twice. Found in jb's own
+  // PHASE 2 file: three 1BDs at one spot on the 2nd floor, two 1BDENs at
+  // another, invisible on the plan and counted in every total.
+  const STACK_TOL_FT = 0.02;
+  // Two suites overlapping by less than this (square feet) are touching, not
+  // overlapping: a shared wall face is a line, and rounding makes it a sliver.
+  const OVERLAP_SQFT = 0.5;
+
+  const num = v => (Number.isFinite(Number(v)) ? Number(v) : null);
+  const isPlanWall = w => Boolean(w && w.start && w.end && (w.view == null || w.view === 'plan'));
+  const thicknessFt = w => window.DraftWallTypes.wallThicknessFt(w);
+
+  // ── A WALL'S BODY, FILLED ────────────────────────────────────────────────
+  //
+  // Each wall is the band between its two faces (geometry-2d wallFaceOffsets,
+  // the rule every painter uses). Two walls meeting end to end leave a notch
+  // at the outside of the corner, so each joint also gets the patch between
+  // the two walls' four face lines -- the square the corner is missing on the
+  // outside, or one already inside both bodies on the inside. A wall bulged
+  // into an arc is drawn as its chord: this is a block plan.
+  const frameOf = wall => {
+    const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+    const len = Math.hypot(dx, dz);
+    if (!(len > 1e-6)) return null;
+    const u = { x: dx / len, z: dz / len }, n = { x: -u.z, z: u.x };
+    const { startOff, endOff } = window.DraftGeometry2D.wallFaceOffsets(wall, thicknessFt(wall));
+    return { wall, u, n, len, offs: [startOff, endOff] };
+  };
+  const at = (p, f, along, across) => ({ x: p.x + f.u.x * along + f.n.x * across, z: p.z + f.u.z * along + f.n.z * across });
+  const cross = (p, d, q, e) => {
+    const k = d.x * e.z - d.z * e.x;
+    if (Math.abs(k) < 1e-9) return null;
+    const t = ((q.x - p.x) * e.z - (q.z - p.z) * e.x) / k;
+    return { x: p.x + d.x * t, z: p.z + d.z * t };
+  };
+  const hull = pts => {
+    const P = pts.slice().sort((a, b) => a.x - b.x || a.z - b.z);
+    if (P.length < 3) return P;
+    const turn = (o, a, b) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
+    const lo = [], hi = [];
+    P.forEach(p => { while (lo.length > 1 && turn(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); });
+    P.slice().reverse().forEach(p => { while (hi.length > 1 && turn(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); });
+    return lo.slice(0, -1).concat(hi.slice(0, -1));
+  };
+  const near = (a, b) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.z - b.z) < 0.01;
+  const wallBodies = walls => {
+    const frames = (walls || []).filter(isPlanWall).map(frameOf).filter(Boolean);
+    const out = frames.map(f => [
+      at(f.wall.start, f, 0, f.offs[0]), at(f.wall.start, f, f.len, f.offs[0]),
+      at(f.wall.start, f, f.len, f.offs[1]), at(f.wall.start, f, 0, f.offs[1]),
+    ]);
+    for (let i = 0; i < frames.length; i++) {
+      for (let j = i + 1; j < frames.length; j++) {
+        const A = frames[i], B = frames[j];
+        if (Math.abs(A.u.x * B.u.z - A.u.z * B.u.x) < 1e-3) continue;   // running straight on
+        const P = [A.wall.start, A.wall.end].find(p => near(p, B.wall.start) || near(p, B.wall.end));
+        if (!P) continue;
+        const pts = [];
+        A.offs.forEach(oa => B.offs.forEach(ob => {
+          const c = cross(at(A.wall.start, A, 0, oa), A.u, at(B.wall.start, B, 0, ob), B.u);
+          if (c && Math.hypot(c.x - P.x, c.z - P.z) < 4) pts.push(c);
+        }));
+        if (pts.length === 4) out.push(hull(pts));
+      }
+    }
+    return out;
+  };
+
+  // ── THE SUITES ON THE FLOORS ─────────────────────────────────────────────
+  //
+  // One PIECE per suite per floor it stands on (a two-storey suite is two).
+  // `rect` is the rectangle holding every wall of that floor out to the
+  // walls' outside faces, in the suite's own frame, then placed -- the same
+  // rectangle hologram.js stands a suite's corner rings and end lines on.
+  // Only this drawing's own suites: a suite inside another hologram (a PHASE
+  // 1 shell brought in whole) is that hologram's, and moves with it.
+  const typeOf = holo => String(holo?.name || holo?.source?.suiteKind || 'SUITE').trim().toUpperCase() || 'SUITE';
+  const suitesOf = saved => (Array.isArray(saved?.holograms) ? saved.holograms : [])
+    .map((holo, index) => ({ holo, index }))
+    .filter(({ holo }) => holo && holo.mode === 'suite' && holo.hidden !== true
+      && holo.source && typeof holo.source === 'object');
+
+  const piecesOf = saved => {
+    const H = window.DraftHologram, F = window.DraftDrawingFormat;
+    return suitesOf(saved).flatMap(({ holo, index }) => {
+      const moved = H.levelsMoved(holo);
+      const byLevel = new Map();
+      (Array.isArray(moved.walls) ? moved.walls : []).filter(isPlanWall).forEach(w => {
+        const id = num(w.levelId);
+        if (id === null || id <= 0 || id === SITE_LEVEL_ID || id === ROOF_LEVEL_ID) return;
+        if (!byLevel.has(id)) byLevel.set(id, []);
+        byLevel.get(id).push(w);
+      });
+      return [...byLevel].map(([levelId, walls]) => {
+        // The rectangle and the wall bodies are worked in the suite's own
+        // feet, where its walls' left and right faces are its own, then every
+        // point goes through the placement.
+        const local = wallBodies(walls);
+        const pts = local.flat();
+        if (pts.length < 3) return null;
+        const xs = pts.map(p => p.x), zs = pts.map(p => p.z);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+        const put = p => F.hologramPoint(holo, p);
+        const rect = [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }].map(put);
+        const rxs = rect.map(p => p.x), rzs = rect.map(p => p.z);
+        return {
+          id: String(holo.id), index, type: typeOf(holo), levelId,
+          rect,
+          box: { x0: Math.min(...rxs), x1: Math.max(...rxs), z0: Math.min(...rzs), z1: Math.max(...rzs) },
+          bodies: local.map(poly => poly.map(put)),
+          widthFt: x1 - x0, depthFt: z1 - z0,
+          axis: slideAxis(walls, put),
+        };
+      }).filter(Boolean);
+    });
+  };
+
+  // ── WHICH WAY A SUITE SLIDES ─────────────────────────────────────────────
+  //
+  // jb: "select 1 suite and move it away from another suite or ... click all
+  // the suites that are 'joined' so they can slide all of them back and
+  // forth" -- along the building, its outside wall staying on the shell's.
+  // The outside wall is the suite's THICKEST wall (a suite is drawn with the
+  // shell's own ICF along its front, 2x6 party and corridor walls, 2x4
+  // inside), the longest of those if several tie; the slide runs along it.
+  // Returned placed, as a unit vector on the drawing.
+  const slideAxis = (walls, put) => {
+    const frames = walls.map(w => ({ w, t: thicknessFt(w), len: Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z) }))
+      .filter(f => f.len > 1e-6);
+    if (!frames.length) return { x: 1, z: 0 };
+    const tMax = Math.max(...frames.map(f => f.t));
+    const best = frames.filter(f => f.t > tMax - 1e-6).sort((a, b) => b.len - a.len)[0];
+    const a = put(best.w.start), b = put(best.w.end);
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    let u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+    // One way round for every suite on a wall, so "right" means the same thing
+    // for a whole row: +x first, then +z.
+    if (u.x < -1e-6 || (Math.abs(u.x) <= 1e-6 && u.z < 0)) u = { x: -u.x, z: -u.z };
+    // A drawn wall a hair off square slides square.
+    if (Math.abs(u.x) > 0.9999) u = { x: Math.sign(u.x), z: 0 };
+    if (Math.abs(u.z) > 0.9999) u = { x: 0, z: Math.sign(u.z) };
+    return u;
+  };
+
+  // ── HOW FAR A SUITE CAN SLIDE ────────────────────────────────────────────
+  //
+  // "NEVER overlap suite". The suites being moved go `t` feet along `axis`;
+  // what stops them is anything on their floor they would run into: another
+  // suite, or a block of the shell's walls (an end wall, a corner, a stair
+  // wall). Each is a box; the slide that would push a moving box into one by
+  // more than a sliver is cut off at the point where the two touch. Something
+  // the suite ALREADY overlaps when the slide starts -- the shell's outside
+  // wall its own ICF front sits on, or its own stacked twin -- never stops it:
+  // sliding along that wall is the whole point, and a stacked copy has to be
+  // able to come out from under the other one.
+  //
+  // Returns { lo, hi }: how far back (lo <= 0) and forward (hi >= 0) the
+  // group can go. Infinite where nothing is in the way.
+  const TOUCH_FT = 0.02;
+  const boxOfPoly = poly => {
+    const xs = poly.map(p => p.x), zs = poly.map(p => p.z);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  };
+  // The open interval of t over which box m, slid t along a, overlaps box o
+  // by more than TOUCH_FT both ways; null if it never does.
+  const blockedRange = (m, o, a) => {
+    let L = -Infinity, H = Infinity;
+    const axis = (m0, m1, o0, o1, d) => {
+      if (Math.abs(d) < 1e-9) {
+        if (Math.min(m1, o1) - Math.max(m0, o0) <= TOUCH_FT) { L = Infinity; H = -Infinity; }
+        return;
+      }
+      const p = (o0 - m1 + TOUCH_FT) / d, q = (o1 - m0 - TOUCH_FT) / d;
+      L = Math.max(L, Math.min(p, q));
+      H = Math.min(H, Math.max(p, q));
+    };
+    axis(m.x0, m.x1, o.x0, o.x1, a.x);
+    axis(m.z0, m.z1, o.z0, o.z1, a.z);
+    return L < H ? { L, H } : null;
+  };
+  const slideRange = (pieces, shellBoxesByLevel, movingIds, axis) => {
+    const moving = new Set(movingIds.map(String));
+    const mine = pieces.filter(p => moving.has(p.id));
+    let lo = -Infinity, hi = Infinity;
+    const lengthAlong = (b, a) => Math.abs((b.x1 - b.x0) * a.x) + Math.abs((b.z1 - b.z0) * a.z);
+    const lengthAcross = (b, a) => Math.abs((b.x1 - b.x0) * a.z) + Math.abs((b.z1 - b.z0) * a.x);
+    mine.forEach(m => {
+      const stop = (o, shell) => {
+        const r = blockedRange(m.box, o, axis);
+        if (!r) return;
+        if (r.L < 0 && r.H > 0) {
+          // ALREADY OVER IT when the slide starts. Another suite: its stacked
+          // twin, never a stop. The shell wall the suite runs along: never a
+          // stop either. But a shell wall ACROSS the slide -- the building's
+          // end wall a suite was drawn a hair into -- stops it going any
+          // deeper; it can still come back out.
+          if (!shell || lengthAlong(o, axis) >= lengthAcross(o, axis)) return;
+          const ahead = ((o.x0 + o.x1) - (m.box.x0 + m.box.x1)) * axis.x + ((o.z0 + o.z1) - (m.box.z0 + m.box.z1)) * axis.z;
+          if (ahead > 0) hi = Math.min(hi, 0); else lo = Math.max(lo, 0);
+          return;
+        }
+        // The stop is where the two TOUCH, not where they would overlap by
+        // the sliver blockedRange lets pass: clicked together means face to
+        // face, not a quarter inch into each other.
+        if (r.H <= 0) lo = Math.max(lo, r.H + TOUCH_FT);
+        else hi = Math.min(hi, r.L - TOUCH_FT);
+      };
+      pieces.filter(p => p.levelId === m.levelId && !moving.has(p.id)).forEach(p => stop(p.box, false));
+      (shellBoxesByLevel.get(m.levelId) || []).forEach(o => stop(o, true));
+    });
+    return { lo: Math.min(0, lo), hi: Math.max(0, hi) };
+  };
+
+  // "IF HE PLACES IT WITHIN 1 OR 2 FEET OF ANOTHER SUITE IT WOULD 'CLICK THEM
+  // TOGETHER'": a slide that leaves a gap of CLICK_FT or less to a stop, on
+  // either side, closes it -- so a suite pulled less than that away from its
+  // neighbour clicks back, and one brought that close clicks on. Two suites
+  // are either together or properly apart. Otherwise it lands on the half
+  // inch.
+  const CLICK_FT = 2;
+  const settleSlide = (t, range) => {
+    const v = Math.max(range.lo, Math.min(range.hi, t));
+    const ahead = range.hi - v, behind = v - range.lo;
+    if (ahead <= CLICK_FT && ahead <= behind) return range.hi;
+    if (behind <= CLICK_FT) return range.lo;
+    return Math.max(range.lo, Math.min(range.hi, Math.round(v * 24) / 24));
+  };
+
+  // THE SUITES JOINED TO ONE: on its floor, sliding the same way, in the same
+  // row (their spans across the slide overlapping by more than a foot), and
+  // end to end within JOIN_FT -- then everything joined to those, and so on
+  // down the row. "click all the suites that are 'joined' so they can slide
+  // all of them back and forth". Half a foot, not zero: in jb's own PHASE 2,
+  // placed by hand before this program, neighbours stand 1" to 3" apart.
+  const JOIN_FT = 0.5;
+  const joinedTo = (pieces, id) => {
+    const start = pieces.filter(p => p.id === String(id));
+    const out = new Set(start.map(p => p.id));
+    const queue = [...start];
+    const along = (p, a) => [p.box.x0 * a.x + p.box.z0 * a.z, p.box.x1 * a.x + p.box.z1 * a.z].sort((m, n) => m - n);
+    const across = (p, a) => [p.box.x0 * -a.z + p.box.z0 * a.x, p.box.x1 * -a.z + p.box.z1 * a.x].sort((m, n) => m - n);
+    while (queue.length) {
+      const p = queue.shift();
+      const a = p.axis;
+      pieces.forEach(q => {
+        if (out.has(q.id) || q.levelId !== p.levelId) return;
+        if (Math.abs(q.axis.x * a.z - q.axis.z * a.x) > 1e-3) return;
+        const [p0, p1] = along(p, a), [q0, q1] = along(q, a);
+        const [c0, c1] = across(p, a), [d0, d1] = across(q, a);
+        if (Math.min(c1, d1) - Math.max(c0, d0) <= 1) return;
+        if (Math.abs(p1 - q0) > JOIN_FT && Math.abs(q1 - p0) > JOIN_FT) return;
+        out.add(q.id);
+        queue.push(...pieces.filter(r => r.id === q.id));
+      });
+    }
+    return [...out];
+  };
+
+  // ── THE FLOORS TO SHOW ───────────────────────────────────────────────────
+  //
+  // Every storey that holds a suite or the shell's walls, top floor first --
+  // "main on bottom and 2nd floor on top". Never SITE or ROOF, the boneyard's
+  // shelves (below zero), or a FOUNDATION with no suite on it: the shell's
+  // foundation walls are under the main floor, not a floor to plan.
+  const isFoundationName = name => /FOUND|FDN|FTG|FOOTING/i.test(String(name || ''));
+  const storeysOf = (saved, pieces = piecesOf(saved)) => {
+    const levels = Array.isArray(saved?.levels) ? saved.levels : [];
+    const withSuites = new Set(pieces.map(p => p.levelId));
+    const withWalls = new Set((Array.isArray(saved?.walls) ? saved.walls : []).filter(isPlanWall)
+      .map(w => num(w.levelId)).filter(id => id !== null));
+    return levels
+      .filter(l => {
+        const id = num(l?.id);
+        if (id === null || id <= 0 || id === SITE_LEVEL_ID || id === ROOF_LEVEL_ID) return false;
+        if (withSuites.has(id)) return true;
+        return withWalls.has(id) && !isFoundationName(l.name) && id !== 1;
+      })
+      .map(l => ({ id: num(l.id), name: String(l.name || `LEVEL ${l.id}`).toUpperCase(), elev: num(l.elev) ?? 0 }))
+      .sort((a, b) => b.elev - a.elev || b.id - a.id);
+  };
+
+  // The shell's own walls on a floor, as filled bodies.
+  const shellBodies = (saved, levelId) => wallBodies((Array.isArray(saved?.walls) ? saved.walls : [])
+    .filter(w => isPlanWall(w) && num(w.levelId) === levelId));
+
+  // ── THE MENU'S NUMBERS ───────────────────────────────────────────────────
+  //
+  // Each type once, by name, with its count on every floor. A stacked copy is
+  // counted where it stands -- it IS in the file -- and named separately, so
+  // the menu can say "9 (2 stacked)" rather than a number that silently
+  // disagrees with what is on the plan.
+  const typesOf = pieces => {
+    const by = new Map();
+    pieces.forEach(p => {
+      if (!by.has(p.type)) by.set(p.type, { type: p.type, count: 0, perLevel: {}, suites: new Set() });
+      const t = by.get(p.type);
+      t.suites.add(p.id);
+      t.perLevel[p.levelId] = (t.perLevel[p.levelId] || 0) + 1;
+    });
+    return [...by.values()]
+      .map(t => ({ type: t.type, count: t.suites.size, perLevel: t.perLevel }))
+      .sort((a, b) => a.type.localeCompare(b.type, undefined, { numeric: true }));
+  };
+
+  // SUITES STANDING ON SUITES. Same floor, same type, every corner of one on
+  // a corner of the other: the same suite twice. Each group lists its ids,
+  // the first being the one to keep.
+  const stackedOf = pieces => {
+    const groups = [];
+    const used = new Set();
+    pieces.forEach((p, i) => {
+      if (used.has(i)) return;
+      const same = [p];
+      pieces.forEach((q, j) => {
+        if (j <= i || used.has(j) || q.levelId !== p.levelId || q.type !== p.type) return;
+        const on = p.rect.every(a => q.rect.some(b => Math.abs(a.x - b.x) < STACK_TOL_FT && Math.abs(a.z - b.z) < STACK_TOL_FT));
+        if (on) { same.push(q); used.add(j); }
+      });
+      if (same.length > 1) groups.push({ levelId: p.levelId, type: p.type, ids: same.map(s => s.id), count: same.length });
+    });
+    return groups;
+  };
+
+  // SUITES OVERLAPPING SUITES, other than stacked copies: two different
+  // suites on one floor whose rectangles share more than a sliver. The
+  // planner's rule is that this never happens (jb: "NEVER overlap suite");
+  // a file that already has it is told, not silently fixed.
+  const overlapsOf = (pieces, stacked = stackedOf(pieces)) => {
+    const twin = new Set(stacked.flatMap(g => g.ids.slice(1)));
+    const out = [];
+    for (let i = 0; i < pieces.length; i++) {
+      for (let j = i + 1; j < pieces.length; j++) {
+        const a = pieces[i], b = pieces[j];
+        if (a.levelId !== b.levelId || twin.has(a.id) || twin.has(b.id)) continue;
+        if (stacked.some(g => g.ids.includes(a.id) && g.ids.includes(b.id))) continue;
+        const w = Math.min(a.box.x1, b.box.x1) - Math.max(a.box.x0, b.box.x0);
+        const d = Math.min(a.box.z1, b.box.z1) - Math.max(a.box.z0, b.box.z0);
+        if (w > 0 && d > 0 && w * d > OVERLAP_SQFT) out.push({ levelId: a.levelId, a: a.id, b: b.id, sqft: w * d });
+      }
+    }
+    return out;
+  };
+
+  // What a view frames: the shell and the suites on every floor shown, so
+  // the floors stacked in the split line up one over the other.
+  const extentsOf = (saved, storeys, pieces) => {
+    const ids = new Set(storeys.map(s => s.id));
+    const pts = [
+      ...(Array.isArray(saved?.walls) ? saved.walls : []).filter(w => isPlanWall(w) && ids.has(num(w.levelId)))
+        .flatMap(w => [w.start, w.end]),
+      ...pieces.filter(p => ids.has(p.levelId)).flatMap(p => p.rect),
+    ].filter(p => Number.isFinite(p?.x) && Number.isFinite(p?.z));
+    if (!pts.length) return null;
+    const xs = pts.map(p => p.x), zs = pts.map(p => p.z);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  };
+
+  // Everything the page needs from one drawing, worked out once.
+  const read = saved => {
+    const pieces = piecesOf(saved);
+    const storeys = storeysOf(saved, pieces);
+    const stacked = stackedOf(pieces);
+    return {
+      pieces, storeys, stacked,
+      types: typesOf(pieces),
+      overlaps: overlapsOf(pieces, stacked),
+      extents: extentsOf(saved, storeys, pieces),
+    };
+  };
+
+  // A LOCKED COPY (locked-copy.js) is a .draft too, but a sealed one: its
+  // drawing is encrypted, and only the drafter's pad code opens it.
+  const isLockedCopy = saved => Boolean(saved && typeof saved === 'object'
+    && saved.format === 'rough-3d' && saved.pack);
+
+  // The shell's wall blocks on each floor, as boxes: what a slide stops at.
+  const shellBoxes = (saved, levelIds) => new Map(levelIds.map(id => [id, shellBodies(saved, id).map(boxOfPoly)]));
+
+  // ── WRITING A MOVE BACK ──────────────────────────────────────────────────
+  //
+  // The only thing this program ever writes into a suite: its place. A slide
+  // is a shift of the whole hologram on the drawing, so it is added to `x`
+  // and `z` -- after the turn and the mirror (drawing-format.js
+  // hologramPoint), which is why no angle comes into it. Rounded to a
+  // millionth of a foot, as plan-rotate.js keeps its lattice, so a suite slid
+  // and slid back is the number it started as.
+  const round6 = v => Math.round(v * 1e6) / 1e6;
+  const slideSuites = (saved, ids, axis, t) => {
+    const want = new Set(ids.map(String));
+    (Array.isArray(saved?.holograms) ? saved.holograms : []).forEach(holo => {
+      if (!holo || !want.has(String(holo.id))) return;
+      holo.x = round6((Number(holo.x) || 0) + axis.x * t);
+      holo.z = round6((Number(holo.z) || 0) + axis.z * t);
+    });
+  };
+  // Where each suite stands, to put back for UNDO.
+  const placesOf = (saved, ids) => {
+    const want = new Set(ids.map(String));
+    return (Array.isArray(saved?.holograms) ? saved.holograms : [])
+      .filter(holo => holo && want.has(String(holo.id)))
+      .map(holo => ({ id: String(holo.id), x: holo.x, z: holo.z }));
+  };
+  const putPlaces = (saved, places) => {
+    const by = new Map(places.map(p => [p.id, p]));
+    (Array.isArray(saved?.holograms) ? saved.holograms : []).forEach(holo => {
+      const p = holo && by.get(String(holo.id));
+      if (!p) return;
+      holo.x = p.x;
+      holo.z = p.z;
+    });
+  };
+
+  // ── AREAS: WHERE THE SPECIAL ROOMS GO ────────────────────────────────────
+  //
+  // jb: "allow him to place additional 'room tag' or text for the areas he
+  // wants me to put a 'special' room or area so he can leave a space with no
+  // suite and then mark it 'nurse area' or 'lounge area' or 'office' etc."
+  //
+  // AN AREA IS AN ORDINARY MODEL NOTE: on its floor's PLAN, no leader
+  // (`end: 'none'`, so the words sit on the spot), boxed and filled so it
+  // reads as a label -- the record drawing-format.js `notes` reads, so the
+  // drafter opens the customer's file and finds every area already standing
+  // on his plan, to draw the room round. `areaMark` says this program put it
+  // there and may move, rename or delete it; MODEL drops the flag when it
+  // saves, and from then on the note is the drafter's.
+  const AREA_NAMES = Object.freeze(['NURSE STATION', 'LOUNGE', 'OFFICE', 'ELEVATOR', 'STAIRS', 'STORAGE',
+    'LAUNDRY', 'MECHANICAL', 'AMENITY', 'DINING']);
+  const isPlanNote = n => n && (n.view == null || n.view === 'plan') && n.anchor && n.text && String(n.body || '').trim();
+  const areasOf = (saved, levelIds) => {
+    const on = new Set(levelIds.map(Number));
+    return (Array.isArray(saved?.notes) ? saved.notes : [])
+      .filter(n => isPlanNote(n) && on.has(Number(n.levelId)))
+      .map(n => ({ id: n.id, levelId: Number(n.levelId), body: String(n.body).trim(), at: { x: Number(n.text.x), z: Number(n.text.z) },
+        mine: n.areaMark === true }));
+  };
+  const cleanAreaName = text => String(text || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 60);
+  const addArea = (saved, levelId, at, name) => {
+    const body = cleanAreaName(name);
+    if (!body) return null;
+    if (!Array.isArray(saved.notes)) saved.notes = [];
+    const id = saved.notes.reduce((top, n) => Math.max(top, Number(n?.id) || 0), 0) + 1;
+    const p = { x: round6(at.x), y: 0, z: round6(at.z) };
+    const note = {
+      id, anchor: { ...p }, text: { ...p }, levelId: Number(levelId), view: 'plan',
+      body, end: 'none', fill: true, fillOpacity: 0.85, outline: true, bullnose: 0,
+      align: 'center', node: 'c', caps: true,
+      layer: 'A-ANNO-NOTE', areaMark: true,
+    };
+    saved.notes.push(note);
+    return note;
+  };
+  const noteById = (saved, id) => (Array.isArray(saved?.notes) ? saved.notes : []).find(n => n && n.id === id && n.areaMark === true);
+  const moveArea = (saved, id, at) => {
+    const n = noteById(saved, id);
+    if (!n) return false;
+    const p = { x: round6(at.x), y: 0, z: round6(at.z) };
+    n.anchor = { ...p };
+    n.text = { ...p };
+    return true;
+  };
+  const renameArea = (saved, id, name) => {
+    const n = noteById(saved, id);
+    const body = cleanAreaName(name);
+    if (!n || !body) return false;
+    n.body = body;
+    return true;
+  };
+  const deleteArea = (saved, id) => {
+    if (!noteById(saved, id)) return false;
+    saved.notes = saved.notes.filter(n => !(n && n.id === id));
+    return true;
+  };
+
+  // REMOVE EXTRAS: the hidden copies of a stacked suite, out of the file.
+  // Returns what came out, with where it was, so UNDO can put it back.
+  const removeSuites = (saved, ids) => {
+    const want = new Set(ids.map(String));
+    const removed = [];
+    if (!Array.isArray(saved?.holograms)) return removed;
+    saved.holograms = saved.holograms.filter((holo, index) => {
+      if (holo && want.has(String(holo.id))) { removed.push({ index, holo }); return false; }
+      return true;
+    });
+    return removed;
+  };
+  const restoreSuites = (saved, removed) => {
+    if (!Array.isArray(saved.holograms)) saved.holograms = [];
+    removed.slice().sort((a, b) => a.index - b.index).forEach(r => saved.holograms.splice(r.index, 0, r.holo));
+  };
+
+  window.DraftSuitePlan = Object.freeze({
+    removeSuites, restoreSuites,
+    AREA_NAMES, areasOf, addArea, moveArea, renameArea, deleteArea, cleanAreaName,
+    SITE_LEVEL_ID, ROOF_LEVEL_ID, STACK_TOL_FT, OVERLAP_SQFT, CLICK_FT, TOUCH_FT, JOIN_FT,
+    wallBodies, piecesOf, storeysOf, shellBodies, shellBoxes, typesOf, stackedOf, overlapsOf, extentsOf, read,
+    isLockedCopy, typeOf, slideAxis, blockedRange, slideRange, settleSlide, joinedTo,
+    slideSuites, placesOf, putPlaces,
+  });
+})();

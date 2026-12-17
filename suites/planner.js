@@ -1,0 +1,930 @@
+// SUITE PLANNER, the page: open a building, draw its floors, light up types.
+//
+// jb, 17 Dec 2026 (see suite-plan.js for the whole ask). Stage 1 of three:
+// the floors one above the other, the suite types with their counts and
+// colours, FULL SCREEN on one floor, OPEN / SAVE .DRAFT and OPEN IN 3D.
+// Moving suites (stage 2) and dropping them in from the menu (stage 3) come
+// next; nothing on this page changes the drawing yet.
+//
+// "MAKE THIS ONE REALLY SIMPLISTIC ... SO IT OPERATES QUICKLY AND WON'T STALL
+// OR BE CHOPPY" (jb). So: everything about the drawing is worked out ONCE,
+// when the file opens (DraftSuitePlan.read) -- the floors, every suite's
+// rectangle and wall blocks, the counts. A frame only fills those shapes, and
+// a frame is only drawn when something changed, at most once per screen
+// refresh. Nothing is drawn for a suite off the screen.
+(() => {
+  const SP = window.DraftSuitePlan;
+  const $ = id => document.getElementById(id);
+
+  // ONE COLOUR PER TYPE, lit. Picked to stay apart from each other and from
+  // the black of the shell; a type keeps its colour while the file is open.
+  const TYPE_COLOURS = ['#e8590c', '#2f9e44', '#7048e8', '#1098ad', '#d6336c', '#c08000', '#1971c2', '#5c940d', '#ae3ec9', '#0b7285'];
+  const PLAIN = { fill: '#f4f6f8', wall: '#8a96a3', edge: '#9aa5b1' };
+  const SHELL_INK = '#111';
+
+  const state = {
+    saved: null, name: '', plan: null,
+    lit: new Set(),           // suite types lit up
+    colour: new Map(),        // type -> colour
+    one: null,                // the floor in FULL SCREEN, or null for all
+    cam: { x: 0, z: 0, ppf: 4 },
+    panes: [],                // { levelId, name, el, canvas, ctx }
+    frameQueued: false,
+    flash: null,              // { levelId, box, until } -- a FIND
+    sel: new Set(),           // suite ids picked
+    drag: null,               // { ids, axis, range, t } while a slide is under way
+    undo: [],                 // { kind: 'move', places } | { kind: 'remove', removed }
+    unsaved: false,
+    shellBoxes: new Map(),    // levelId -> the shell's wall blocks, as boxes
+    areaArmed: null,          // an area name waiting for a tap on a floor
+    areaSel: null,            // the note id of the area picked
+    areaDrag: null,           // { id, levelId, at } while an area is dragged
+  };
+  const SELECT_INK = '#f0b429';
+
+  const setStatus = (text, warn = false) => {
+    const el = $('status');
+    el.textContent = text;
+    el.classList.toggle('warn', Boolean(warn));
+  };
+
+  // ── DRAWING ──────────────────────────────────────────────────────────────
+
+  const redraw = () => {
+    if (state.frameQueued) return;
+    state.frameQueued = true;
+    requestAnimationFrame(() => { state.frameQueued = false; paintAll(); });
+  };
+
+  const sizeCanvas = pane => {
+    const dpr = window.devicePixelRatio || 1;
+    const box = pane.el.getBoundingClientRect();
+    const w = Math.max(1, Math.round(box.width * dpr)), h = Math.max(1, Math.round(box.height * dpr));
+    if (pane.canvas.width !== w || pane.canvas.height !== h) { pane.canvas.width = w; pane.canvas.height = h; }
+    return { w: box.width, h: box.height, dpr };
+  };
+
+  // Plan feet to the pane's CSS pixels: x across, z down, as MODEL draws it.
+  const toS = (pane, p) => ({
+    x: pane.w / 2 + (p.x - state.cam.x) * state.cam.ppf,
+    y: pane.h / 2 + (p.z - state.cam.z) * state.cam.ppf,
+  });
+  const toPlan = (pane, sx, sy) => ({
+    x: state.cam.x + (sx - pane.w / 2) / state.cam.ppf,
+    z: state.cam.z + (sy - pane.h / 2) / state.cam.ppf,
+  });
+
+  const NO_SHIFT = { x: 0, z: 0 };
+  const polyPath = (ctx, pane, poly, d = NO_SHIFT) => {
+    poly.forEach((p, i) => {
+      const s = toS(pane, { x: p.x + d.x, z: p.z + d.z });
+      if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y);
+    });
+    ctx.closePath();
+  };
+  // A suite being slid is drawn where the slide has it; the drawing itself
+  // only changes when the slide is let go.
+  const shiftOf = p => (state.drag && state.drag.ids.includes(p.id)
+    ? { x: state.drag.axis.x * state.drag.t, z: state.drag.axis.z * state.drag.t } : NO_SHIFT);
+  const shiftedBox = p => {
+    const d = shiftOf(p);
+    return { x0: p.box.x0 + d.x, x1: p.box.x1 + d.x, z0: p.box.z0 + d.z, z1: p.box.z1 + d.z };
+  };
+
+  const paintPane = pane => {
+    const { w, h, dpr } = sizeCanvas(pane);
+    pane.w = w; pane.h = h;
+    const ctx = pane.ctx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+    const plan = state.plan;
+    if (!plan) return;
+    const view = { ...toPlan(pane, 0, 0), x1: toPlan(pane, w, h).x, z1: toPlan(pane, w, h).z };
+    const onScreen = b => b.x1 >= view.x && b.x0 <= view.x1 && b.z1 >= view.z && b.z0 <= view.z1;
+    const pieces = plan.pieces.filter(p => p.levelId === pane.levelId && onScreen(shiftedBox(p)));
+    const moving = p => Boolean(state.drag && state.drag.ids.includes(p.id));
+
+    // The suites: plain first, then the lit ones, then whatever is being slid,
+    // on top of everything.
+    const draw = (list, lit) => {
+      list.forEach(p => {
+        const c = lit ? state.colour.get(p.type) : null;
+        ctx.beginPath();
+        polyPath(ctx, pane, p.rect, shiftOf(p));
+        ctx.fillStyle = lit ? `${c}38` : PLAIN.fill;
+        ctx.fill();
+      });
+      // Each type's walls in one fill: one path per colour, not per wall.
+      const byColour = new Map();
+      list.forEach(p => {
+        const c = lit ? state.colour.get(p.type) : PLAIN.wall;
+        if (!byColour.has(c)) byColour.set(c, []);
+        byColour.get(c).push(p);
+      });
+      byColour.forEach((ps, c) => {
+        ctx.beginPath();
+        ps.forEach(p => { const d = shiftOf(p); p.bodies.forEach(poly => polyPath(ctx, pane, poly, d)); });
+        ctx.fillStyle = c;
+        ctx.fill('nonzero');
+      });
+      list.forEach(p => {
+        ctx.beginPath();
+        polyPath(ctx, pane, p.rect, shiftOf(p));
+        ctx.lineWidth = lit ? 2 : 1;
+        ctx.strokeStyle = lit ? state.colour.get(p.type) : PLAIN.edge;
+        ctx.stroke();
+      });
+    };
+    const still = pieces.filter(p => !moving(p));
+    draw(still.filter(p => !state.lit.has(p.type)), false);
+    draw(still.filter(p => state.lit.has(p.type)), true);
+    draw(pieces.filter(p => moving(p) && !state.lit.has(p.type)), false);
+    draw(pieces.filter(p => moving(p) && state.lit.has(p.type)), true);
+
+    // The shell's walls, black, over the suites: a suite's outside wall
+    // lines up with the shell's and the shell is what is built.
+    ctx.beginPath();
+    (pane.shell || []).forEach(poly => polyPath(ctx, pane, poly));
+    ctx.fillStyle = SHELL_INK;
+    ctx.fill('nonzero');
+
+    // The picked suites: a thick yellow edge, ROUGH 3D's lit colour.
+    pieces.filter(p => state.sel.has(p.id)).forEach(p => {
+      ctx.beginPath();
+      polyPath(ctx, pane, p.rect, shiftOf(p));
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = SELECT_INK;
+      ctx.stroke();
+    });
+
+    // The names, where a suite is big enough on screen to hold one.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    pieces.forEach(p => {
+      const sb = shiftedBox(p);
+      const a = toS(pane, { x: sb.x0, z: sb.z0 }), b = toS(pane, { x: sb.x1, z: sb.z1 });
+      const across = Math.min(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+      if (across < 26) return;
+      const px = Math.max(11, Math.min(22, across / 4));
+      const lit = state.lit.has(p.type);
+      ctx.font = `${lit ? 700 : 600} ${px}px "Barlow Condensed", system-ui, sans-serif`;
+      ctx.fillStyle = lit ? state.colour.get(p.type) : '#5b6673';
+      ctx.fillText(p.type, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    });
+
+    // A stacked suite: a red count on it, so the copy nobody can see is seen.
+    (pane.stacked || []).forEach(g => {
+      const p = plan.pieces.find(q => q.id === g.ids[0] && q.levelId === pane.levelId);
+      if (!p || !onScreen(p.box)) return;
+      const c = toS(pane, { x: (p.box.x0 + p.box.x1) / 2, z: (p.box.z0 + p.box.z1) / 2 });
+      ctx.beginPath();
+      ctx.arc(c.x, c.y + 20, 12, 0, Math.PI * 2);
+      ctx.fillStyle = '#d63230';
+      ctx.fill();
+      ctx.font = '700 13px "Barlow Condensed", system-ui, sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(`×${g.count}`, c.x, c.y + 20);
+    });
+
+    // THE AREAS, over everything: a dark label for each this program placed,
+    // a pale one for a note the drafter wrote (shown, not touched). Their
+    // boxes are kept for the press that picks or drags one.
+    pane.areaHits = [];
+    const areas = SP.areasOf(state.saved, [pane.levelId]);
+    const px = Math.max(11, Math.min(18, state.cam.ppf * 1.4));
+    ctx.font = `700 ${px}px "Barlow Condensed", system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    areas.forEach(a => {
+      const where = state.areaDrag && state.areaDrag.id === a.id ? state.areaDrag.at : a.at;
+      const s = toS(pane, where);
+      const w = ctx.measureText(a.body).width + px * 1.2, h = px * 1.7;
+      const box = { x0: s.x - w / 2, y0: s.y - h / 2, x1: s.x + w / 2, y1: s.y + h / 2 };
+      if (box.x1 < 0 || box.x0 > pane.w || box.y1 < 0 || box.y0 > pane.h) return;
+      ctx.beginPath();
+      ctx.rect(box.x0, box.y0, w, h);
+      ctx.fillStyle = a.mine ? 'rgba(15,42,74,0.92)' : 'rgba(255,255,255,0.92)';
+      ctx.fill();
+      ctx.lineWidth = state.areaSel === a.id ? 4 : 1;
+      ctx.strokeStyle = state.areaSel === a.id ? SELECT_INK : (a.mine ? '#0b1f38' : '#9aa5b1');
+      ctx.stroke();
+      ctx.fillStyle = a.mine ? '#f2f5f9' : '#34506f';
+      ctx.fillText(a.body, s.x, s.y + 1);
+      pane.areaHits.push({ id: a.id, mine: a.mine, box });
+    });
+
+    // FIND: a yellow ring round what was asked for, for a moment.
+    if (state.flash && state.flash.levelId === pane.levelId && performance.now() < state.flash.until) {
+      const a = toS(pane, { x: state.flash.box.x0, z: state.flash.box.z0 });
+      const b = toS(pane, { x: state.flash.box.x1, z: state.flash.box.z1 });
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#f0b429';
+      ctx.strokeRect(a.x - 6, a.y - 6, b.x - a.x + 12, b.y - a.y + 12);
+    }
+  };
+
+  const paintAll = () => {
+    state.panes.forEach(pane => {
+      if (state.one != null && pane.levelId !== state.one) return;
+      paintPane(pane);
+    });
+    document.body.dataset.painted = String((Number(document.body.dataset.painted) || 0) + 1);
+  };
+
+  // ── THE CAMERA, shared by every floor so they line up one over another ──
+
+  const visiblePane = () => state.panes.find(p => state.one == null || p.levelId === state.one);
+
+  const fit = () => {
+    const ext = state.plan?.extents;
+    const pane = visiblePane();
+    if (!ext || !pane) return;
+    const box = pane.el.getBoundingClientRect();
+    const pad = 24;
+    const w = Math.max(1, ext.x1 - ext.x0), h = Math.max(1, ext.z1 - ext.z0);
+    state.cam.ppf = Math.max(0.05, Math.min((box.width - pad * 2) / w, (box.height - pad * 2 - 30) / h));
+    state.cam.x = (ext.x0 + ext.x1) / 2;
+    state.cam.z = (ext.z0 + ext.z1) / 2 - 15 / state.cam.ppf;
+    redraw();
+  };
+
+  const zoomAt = (pane, sx, sy, k) => {
+    const before = toPlan(pane, sx, sy);
+    state.cam.ppf = Math.max(0.05, Math.min(400, state.cam.ppf * k));
+    const after = toPlan(pane, sx, sy);
+    state.cam.x += before.x - after.x;
+    state.cam.z += before.z - after.z;
+    redraw();
+  };
+
+  // The suite under a point on a floor: the last drawn, so the top one of a
+  // stack.
+  const suiteAt = (pane, at) => {
+    if (!state.plan) return null;
+    const p = toPlan(pane, at.x, at.y);
+    const hits = state.plan.pieces.filter(q => q.levelId === pane.levelId
+      && p.x >= q.box.x0 && p.x <= q.box.x1 && p.z >= q.box.z0 && p.z <= q.box.z1);
+    return hits[hits.length - 1] || null;
+  };
+
+  // Press on a suite and drag: it slides along its wall (stage 2). Press on
+  // the floor and drag: the view moves. Two fingers pinch. A press that does
+  // not move picks: a suite on its own, with SHIFT (or CTRL) one more; the
+  // empty floor picks nothing.
+  const DRAG_PX = 4;
+  const wirePane = pane => {
+    const pts = new Map();
+    let pinch = null;
+    let press = null;     // { at, hit, add, moved }
+    const local = e => {
+      const r = pane.canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    pane.canvas.addEventListener('contextmenu', e => e.preventDefault());
+    pane.canvas.addEventListener('pointerdown', e => {
+      pane.canvas.setPointerCapture(e.pointerId);
+      const at = local(e);
+      pts.set(e.pointerId, at);
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) };
+        if (state.drag) { state.drag = null; redraw(); }
+        press = null;
+        return;
+      }
+      // Only the main button (or a finger) slides a suite or an area; the
+      // others pan. An area is on top of the suites, so it is asked first.
+      const area = e.button === 0 && !state.areaArmed ? areaAt(pane, at) : null;
+      const hit = e.button === 0 && !area && !state.areaArmed ? suiteAt(pane, at) : null;
+      press = { at, hit, area, add: e.shiftKey || e.ctrlKey || e.metaKey, moved: false };
+    });
+    pane.canvas.addEventListener('pointermove', e => {
+      const was = pts.get(e.pointerId);
+      const now = local(e);
+      if (!was) { hover(pane, now); return; }
+      pts.set(e.pointerId, now);
+      if (pts.size === 2 && pinch) {
+        const [a, b] = [...pts.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch.d > 0) zoomAt(pane, (a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch.d);
+        pinch.d = d;
+        return;
+      }
+      if (press && !press.moved) {
+        if (Math.hypot(now.x - press.at.x, now.y - press.at.y) < DRAG_PX) return;
+        press.moved = true;
+        if (press.area && press.area.mine) {
+          pickArea(press.area.id);
+          state.areaDrag = { id: press.area.id, levelId: pane.levelId, at: null };
+        } else if (press.hit && !press.add) startSlide(press.hit);
+      }
+      if (state.areaDrag) {
+        // An area goes where it is put, anywhere on its floor, on the half inch.
+        const p = toPlan(pane, now.x, now.y);
+        state.areaDrag.at = { x: Math.round(p.x * 24) / 24, z: Math.round(p.z * 24) / 24 };
+        redraw();
+        return;
+      }
+      if (state.drag) {
+        const dx = (now.x - press.at.x) / state.cam.ppf, dz = (now.y - press.at.y) / state.cam.ppf;
+        const a = state.drag.axis;
+        state.drag.t = SP.settleSlide(dx * a.x + dz * a.z, state.drag.range);
+        setStatus(slideSaid());
+        redraw();
+        return;
+      }
+      state.cam.x -= (now.x - was.x) / state.cam.ppf;
+      state.cam.z -= (now.y - was.y) / state.cam.ppf;
+      redraw();
+    });
+    const up = e => {
+      pts.delete(e.pointerId);
+      if (pts.size < 2) pinch = null;
+      if (!press || pts.size) return;
+      const p = press;
+      press = null;
+      if (state.areaDrag) { endAreaDrag(); return; }
+      if (state.drag) { endSlide(); return; }
+      if (p.moved) return;
+      // A tap with an area name waiting: it goes here.
+      if (state.areaArmed) { placeArea(pane, p.at); return; }
+      if (p.area) { pickArea(p.area.mine ? p.area.id : null); if (!p.area.mine) setStatus('That note is your drafter\'s: it is shown, not moved.'); return; }
+      // A tap: pick.
+      pickArea(null);
+      if (!p.hit) { if (!p.add) pick([]); return; }
+      if (p.add) pick(state.sel.has(p.hit.id) ? [...state.sel].filter(id => id !== p.hit.id) : [...state.sel, p.hit.id]);
+      else pick([p.hit.id]);
+    };
+    pane.canvas.addEventListener('pointerup', up);
+    pane.canvas.addEventListener('pointercancel', e => {
+      if (state.drag) { state.drag = null; redraw(); }
+      if (state.areaDrag) { state.areaDrag = null; redraw(); }
+      press = null;
+      pts.delete(e.pointerId);
+      if (pts.size < 2) pinch = null;
+    });
+    pane.canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const at = local(e);
+      zoomAt(pane, at.x, at.y, Math.pow(1.0015, -e.deltaY));
+    }, { passive: false });
+  };
+
+  // Pointing at a suite names it.
+  let lastHover = null;
+  const hover = (pane, at) => {
+    if (!state.plan) return;
+    const p = toPlan(pane, at.x, at.y);
+    const hit = state.plan.pieces.find(q => q.levelId === pane.levelId
+      && p.x >= q.box.x0 && p.x <= q.box.x1 && p.z >= q.box.z0 && p.z <= q.box.z1);
+    const key = hit ? `${hit.id}@${hit.levelId}` : null;
+    if (key === lastHover) return;
+    lastHover = key;
+    if (hit) setStatus(`${hit.type} on ${pane.name} — ${feetIn(hit.widthFt)} × ${feetIn(hit.depthFt)}`);
+    else setStatus(summary());
+  };
+  const feetIn = ft => {
+    const inches = Math.round(ft * 12 * 2) / 2;
+    return `${Math.floor(inches / 12)}'-${(inches % 12).toString().replace(/\.5$/, '½')}"`;
+  };
+
+  // ── PICKING AND SLIDING (stage 2) ────────────────────────────────────────
+
+  const pieceById = id => state.plan.pieces.find(p => p.id === id);
+
+  const pick = ids => {
+    state.sel = new Set(ids.map(String));
+    if (ids.length && state.areaSel != null) { state.areaSel = null; syncAreas(); }
+    syncMove();
+    redraw();
+  };
+
+  const syncMove = () => {
+    const n = state.sel.size;
+    const first = n ? pieceById([...state.sel][0]) : null;
+    $('sel-said').textContent = !state.plan ? 'Open a building to move its suites.'
+      : !n ? 'Tap a suite to pick it, then drag it to slide it along the wall.'
+        : n === 1 ? `${first?.type || 'Suite'} picked — drag it to slide it along the wall.`
+          : `${n} suites picked — drag one to slide them together.`;
+    $('joined').disabled = !n;
+    $('unpick').disabled = !n;
+    $('undo').disabled = !state.undo.length;
+    $('save').classList.toggle('lit', state.unsaved);
+  };
+
+  // A slide moves everything picked when the suite pressed is one of them,
+  // or just that suite when it is not; along the wall of the one pressed.
+  const startSlide = hit => {
+    if (!state.sel.has(hit.id)) pick([hit.id]);
+    const ids = [...state.sel];
+    const range = SP.slideRange(state.plan.pieces, state.shellBoxes, ids, hit.axis);
+    state.drag = { ids, axis: hit.axis, range, t: 0 };
+  };
+
+  const DIRS = a => (Math.abs(a.x) >= Math.abs(a.z) ? ['left', 'right'] : ['up', 'down']);
+  const slideSaid = () => {
+    const d = state.drag;
+    if (!d) return '';
+    const n = d.ids.length;
+    const what = n === 1 ? (pieceById(d.ids[0])?.type || 'Suite') : `${n} suites`;
+    if (Math.abs(d.t) < 1e-6) return `${what}: not moved.`;
+    const [back, fwd] = DIRS(d.axis);
+    const sign = Math.sign(d.axis.x || d.axis.z) * Math.sign(d.t);
+    const against = (d.t > 0 && Math.abs(d.t - d.range.hi) < 1e-6) || (d.t < 0 && Math.abs(d.t - d.range.lo) < 1e-6);
+    return `${what}: ${feetIn(Math.abs(d.t))} ${sign > 0 ? fwd : back}${against ? ' — clicked against its neighbour' : ''}`;
+  };
+
+  const endSlide = () => {
+    const d = state.drag;
+    const said = slideSaid();
+    state.drag = null;
+    if (!d || Math.abs(d.t) < 1e-6) { setStatus(summary()); redraw(); return; }
+    state.undo.push({ kind: 'move', places: SP.placesOf(state.saved, d.ids) });
+    SP.slideSuites(state.saved, d.ids, d.axis, d.t);
+    changed();
+    setStatus(said);
+  };
+  const changed = () => {
+    state.unsaved = true;
+    refresh();
+  };
+
+  // After any change to the drawing: work it all out again (a tenth of a
+  // second at most, and only on letting go), keep the view, the lit types and
+  // what is picked.
+  const refresh = () => {
+    state.plan = SP.read(state.saved);
+    state.panes.forEach(p => { p.stacked = state.plan.stacked.filter(g => g.levelId === p.levelId); });
+    const ids = new Set(state.plan.pieces.map(p => p.id));
+    state.sel = new Set([...state.sel].filter(id => ids.has(id)));
+    buildTypes();
+    buildChecks();
+    syncMove();
+    redraw();
+  };
+
+  const selectJoined = () => {
+    const all = new Set();
+    state.sel.forEach(id => SP.joinedTo(state.plan.pieces, id).forEach(j => all.add(j)));
+    pick([...all]);
+    setStatus(`${all.size} suite${all.size === 1 ? '' : 's'} joined — drag one to slide them together.`);
+  };
+
+  const undo = () => {
+    const step = state.undo.pop();
+    if (!step) return;
+    if (step.kind === 'move') SP.putPlaces(state.saved, step.places);
+    else if (step.kind === 'remove') SP.restoreSuites(state.saved, step.removed);
+    else if (step.kind === 'notes') {
+      state.saved.notes = step.notes;
+      if (!state.saved.notes.some(n => n && n.id === state.areaSel)) state.areaSel = null;
+      syncAreas();
+    }
+    state.unsaved = true;
+    refresh();
+    setStatus('Undone.');
+  };
+
+  // REMOVE EXTRAS on a stacked group: the copies under the first come out.
+  const removeExtras = group => {
+    const removed = SP.removeSuites(state.saved, group.ids.slice(1));
+    if (!removed.length) return;
+    state.undo.push({ kind: 'remove', removed });
+    changed();
+    setStatus(`Removed ${removed.length} hidden ${group.type}${removed.length === 1 ? '' : 's'} from ${levelName(group.levelId)}. UNDO puts ${removed.length === 1 ? 'it' : 'them'} back.`);
+  };
+
+  // ── AREAS: the special rooms marked on the floors ─────────────────────────
+
+  const areaAt = (pane, at) => {
+    const hits = (pane.areaHits || []).filter(h => at.x >= h.box.x0 && at.x <= h.box.x1 && at.y >= h.box.y0 && at.y <= h.box.y1);
+    return hits[hits.length - 1] || null;
+  };
+  // An area change is undone by putting the notes back as they were.
+  const notesBefore = () => ({ kind: 'notes', notes: JSON.parse(JSON.stringify(state.saved.notes || [])) });
+
+  const armArea = name => {
+    state.areaArmed = name ? SP.cleanAreaName(name) : null;
+    if (state.areaArmed) { pick([]); pickArea(null); }
+    syncAreas();
+    setStatus(state.areaArmed ? `Tap the floor where the ${state.areaArmed} goes. (Esc to stop.)` : summary());
+  };
+  const placeArea = (pane, at) => {
+    const name = state.areaArmed;
+    const p = toPlan(pane, at.x, at.y);
+    const step = notesBefore();
+    const note = SP.addArea(state.saved, pane.levelId, { x: Math.round(p.x * 24) / 24, z: Math.round(p.z * 24) / 24 }, name);
+    state.areaArmed = null;
+    if (!note) { syncAreas(); return; }
+    state.undo.push(step);
+    state.unsaved = true;
+    state.areaSel = note.id;
+    syncAreas();
+    syncMove();
+    redraw();
+    setStatus(`${name} marked on ${pane.name}. Drag it to move it; RENAME or DELETE it in AREAS.`);
+  };
+  const pickArea = id => {
+    state.areaSel = id;
+    if (id != null && state.sel.size) { state.sel = new Set(); syncMove(); }
+    syncAreas();
+    redraw();
+  };
+  const endAreaDrag = () => {
+    const d = state.areaDrag;
+    state.areaDrag = null;
+    if (!d || !d.at) { redraw(); return; }
+    const step = notesBefore();
+    if (SP.moveArea(state.saved, d.id, d.at)) {
+      state.undo.push(step);
+      state.unsaved = true;
+      syncMove();
+    }
+    redraw();
+  };
+  const renamePicked = () => {
+    const note = (state.saved.notes || []).find(n => n && n.id === state.areaSel);
+    if (!note) return;
+    const name = window.prompt('Name this area', note.body);
+    if (name == null || !SP.cleanAreaName(name)) return;
+    const step = notesBefore();
+    if (SP.renameArea(state.saved, note.id, name)) {
+      state.undo.push(step);
+      state.unsaved = true;
+      syncMove();
+      redraw();
+    }
+  };
+  const deletePicked = () => {
+    if (state.areaSel == null) return;
+    const step = notesBefore();
+    if (SP.deleteArea(state.saved, state.areaSel)) {
+      state.undo.push(step);
+      state.unsaved = true;
+      state.areaSel = null;
+      syncAreas();
+      syncMove();
+      redraw();
+      setStatus('Area deleted. UNDO puts it back.');
+    }
+  };
+
+  const buildAreaNames = () => {
+    const host = $('area-names');
+    host.textContent = '';
+    [...SP.AREA_NAMES, 'OTHER…'].forEach(name => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'area-name';
+      b.dataset.name = name;
+      b.textContent = name;
+      b.title = name === 'OTHER…' ? 'Type your own name for the area, then tap the floor' : `Mark a ${name}: press, then tap the floor`;
+      b.addEventListener('click', () => {
+        if (!state.saved) return;
+        if (state.areaArmed && (state.areaArmed === name || name === 'OTHER…' && !SP.AREA_NAMES.includes(state.areaArmed))) { armArea(null); return; }
+        if (name === 'OTHER…') {
+          const typed = window.prompt('Name the area (it is written on the plan for your drafter)', '');
+          if (typed && SP.cleanAreaName(typed)) armArea(typed);
+          return;
+        }
+        armArea(name);
+      });
+      host.appendChild(b);
+    });
+  };
+  const syncAreas = () => {
+    document.querySelectorAll('#area-names .area-name').forEach(b => {
+      const n = b.dataset.name;
+      b.classList.toggle('lit', Boolean(state.areaArmed) && (n === state.areaArmed || (n === 'OTHER…' && !SP.AREA_NAMES.includes(state.areaArmed))));
+      b.disabled = !state.saved;
+    });
+    $('area-rename').disabled = state.areaSel == null;
+    $('area-delete').disabled = state.areaSel == null;
+  };
+
+  // ── THE FLOORS ───────────────────────────────────────────────────────────
+
+  const buildPanes = () => {
+    const host = $('floors');
+    host.textContent = '';
+    state.panes = (state.plan?.storeys || []).map(s => {
+      const el = document.createElement('section');
+      el.className = 'floor';
+      el.dataset.level = String(s.id);
+      const canvas = document.createElement('canvas');
+      const name = document.createElement('div');
+      name.className = 'floor-name';
+      name.textContent = s.name;
+      const full = document.createElement('button');
+      full.type = 'button';
+      full.className = 'floor-full';
+      full.textContent = 'FULL SCREEN';
+      full.title = `Show ${s.name} alone, to zoom in further`;
+      full.addEventListener('click', () => showOne(state.one === s.id ? null : s.id));
+      el.append(canvas, name, full);
+      host.appendChild(el);
+      const pane = { levelId: s.id, name: s.name, el, canvas, ctx: canvas.getContext('2d'), full,
+        shell: SP.shellBodies(state.saved, s.id),
+        stacked: state.plan.stacked.filter(g => g.levelId === s.id) };
+      wirePane(pane);
+      return pane;
+    });
+    // The VIEW group: ALL FLOORS, then a button per floor.
+    const btns = $('floor-btns');
+    btns.textContent = '';
+    state.panes.forEach(pane => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.level = String(pane.levelId);
+      b.textContent = pane.name;
+      b.title = `${pane.name} alone, full screen`;
+      b.addEventListener('click', () => showOne(pane.levelId));
+      btns.appendChild(b);
+    });
+  };
+
+  // FULL SCREEN on one floor, or back to all of them. The camera stays where
+  // it was, so a floor zoomed in on keeps its spot.
+  const showOne = levelId => {
+    state.one = levelId;
+    if (levelId == null) delete document.body.dataset.one;
+    else document.body.dataset.one = String(levelId);
+    state.panes.forEach(p => {
+      p.el.classList.toggle('only', p.levelId === levelId);
+      p.full.textContent = p.levelId === levelId ? 'ALL FLOORS' : 'FULL SCREEN';
+    });
+    $('both').classList.toggle('lit', levelId == null);
+    document.querySelectorAll('#floor-btns button').forEach(b => b.classList.toggle('lit', Number(b.dataset.level) === levelId));
+    redraw();
+  };
+
+  // ── THE MENU ─────────────────────────────────────────────────────────────
+
+  const levelName = id => state.plan.storeys.find(s => s.id === id)?.name || `LEVEL ${id}`;
+
+  const buildTypes = () => {
+    const host = $('types');
+    host.textContent = '';
+    const types = state.plan.types;
+    if (!types.length) {
+      const p = document.createElement('p');
+      p.id = 'types-empty';
+      p.textContent = 'This file has no suites in it yet.';
+      host.appendChild(p);
+    }
+    types.forEach((t, i) => {
+      if (!state.colour.has(t.type)) state.colour.set(t.type, TYPE_COLOURS[i % TYPE_COLOURS.length]);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'type';
+      b.dataset.type = t.type;
+      b.style.setProperty('--c', state.colour.get(t.type));
+      b.title = `Light up every ${t.type}`;
+      const floors = state.plan.storeys.filter(s => t.perLevel[s.id])
+        .map(s => `${s.name} ${t.perLevel[s.id]}`).join(' · ');
+      b.innerHTML = '<span class="sw"></span><span class="nm"></span><span class="ct"></span><span class="fl"></span>';
+      b.querySelector('.nm').textContent = t.type;
+      b.querySelector('.ct').textContent = `×${t.count}`;
+      b.querySelector('.fl').textContent = floors;
+      b.addEventListener('click', () => {
+        if (state.lit.has(t.type)) state.lit.delete(t.type); else state.lit.add(t.type);
+        syncTypes();
+        redraw();
+      });
+      host.appendChild(b);
+    });
+    syncTypes();
+  };
+  const syncTypes = () => {
+    document.querySelectorAll('#types .type').forEach(b => b.classList.toggle('lit', state.lit.has(b.dataset.type)));
+  };
+
+  const buildChecks = () => {
+    const list = $('checks');
+    list.textContent = '';
+    const find = (levelId, ids) => {
+      const ps = state.plan.pieces.filter(p => p.levelId === levelId && ids.includes(p.id));
+      if (!ps.length) return;
+      const box = {
+        x0: Math.min(...ps.map(p => p.box.x0)), x1: Math.max(...ps.map(p => p.box.x1)),
+        z0: Math.min(...ps.map(p => p.box.z0)), z1: Math.max(...ps.map(p => p.box.z1)),
+      };
+      if (state.one != null && state.one !== levelId) showOne(levelId);
+      const pane = visiblePane();
+      const r = pane.el.getBoundingClientRect();
+      state.cam.ppf = Math.max(0.05, Math.min(r.width / (box.x1 - box.x0 + 40), r.height / (box.z1 - box.z0 + 40)));
+      state.cam.x = (box.x0 + box.x1) / 2;
+      state.cam.z = (box.z0 + box.z1) / 2;
+      state.flash = { levelId, box, until: performance.now() + 2500 };
+      redraw();
+      setTimeout(redraw, 2600);
+    };
+    const add = (text, levelId, ids, extra) => {
+      const li = document.createElement('li');
+      const span = document.createElement('span');
+      span.textContent = text;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'FIND';
+      b.addEventListener('click', () => find(levelId, ids));
+      li.append(span, b);
+      if (extra) li.appendChild(extra);
+      list.appendChild(li);
+    };
+    state.plan.stacked.forEach(g => {
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'remove-extras';
+      rm.textContent = 'REMOVE EXTRAS';
+      rm.title = `Take the ${g.count - 1} hidden ${g.type}${g.count > 2 ? 's' : ''} out, keeping the one on top (UNDO puts them back)`;
+      rm.addEventListener('click', () => removeExtras(g));
+      add(`${g.count} × ${g.type} stacked in one spot on ${levelName(g.levelId)}`, g.levelId, g.ids, rm);
+    });
+    state.plan.overlaps.forEach(o => {
+      const a = state.plan.pieces.find(p => p.id === o.a), b = state.plan.pieces.find(p => p.id === o.b);
+      add(`${a.type} overlaps ${b.type} on ${levelName(o.levelId)}`, o.levelId, [o.a, o.b]);
+    });
+    $('checks-ok').hidden = list.children.length > 0;
+  };
+
+  const summary = () => {
+    if (!state.plan) return '';
+    const n = new Set(state.plan.pieces.map(p => p.id)).size;
+    return `${n} suite${n === 1 ? '' : 's'} on ${state.plan.storeys.length} floor${state.plan.storeys.length === 1 ? '' : 's'}.`;
+  };
+
+  // ── OPEN ─────────────────────────────────────────────────────────────────
+
+  const readFile = async file => {
+    const Z = window.DraftZipBundle;
+    if (Z && await Z.looksLikeZip(file)) {
+      const got = await Z.readBundle(file);
+      return { saved: JSON.parse(await got.drawingFile.text()), name: got.drawingFile.name };
+    }
+    return { saved: JSON.parse(await file.text()), name: file.name };
+  };
+
+  const openFile = async file => {
+    if (!file) return;
+    setStatus(`Opening ${file.name}…`);
+    let got;
+    try { got = await readFile(file); } catch (err) {
+      setStatus(`${file.name} is not a drawing this can open.`, true);
+      return;
+    }
+    if (SP.isLockedCopy(got.saved)) {
+      setStatus(`${file.name} is a locked copy, made for looking at in 3D. Ask your drafter for the building's .draft to plan the suites.`, true);
+      return;
+    }
+    if (!got.saved || !Array.isArray(got.saved.levels)) {
+      setStatus(`${file.name} is not a drawing this can open.`, true);
+      return;
+    }
+    loadDrawing(got.saved, got.name);
+  };
+
+  const loadDrawing = (saved, name) => {
+    state.saved = saved;
+    state.name = /\.(draft|json)$/i.test(name) ? name.replace(/\.json$/i, '.draft') : `${name}.draft`;
+    state.plan = SP.read(saved);
+    state.lit = new Set();
+    state.colour = new Map();
+    state.flash = null;
+    state.sel = new Set();
+    state.drag = null;
+    state.undo = [];
+    state.unsaved = false;
+    state.areaArmed = null;
+    state.areaSel = null;
+    state.areaDrag = null;
+    state.shellBoxes = SP.shellBoxes(saved, state.plan.storeys.map(s => s.id));
+    $('file-name').textContent = state.name.toUpperCase();
+    document.title = `SUITE PLANNER — ${state.name}`;
+    buildPanes();
+    buildTypes();
+    buildChecks();
+    syncMove();
+    syncAreas();
+    showOne(null);
+    ['save', 'open-3d', 'fit', 'both', 'light-all', 'light-none'].forEach(id => { $(id).disabled = false; });
+    $('drop-hint').hidden = true;
+    $('help').hidden = false;
+    if (!state.plan.storeys.length) setStatus('This file has no floors with walls or suites to show.', true);
+    else setStatus(summary());
+    requestAnimationFrame(() => { fit(); document.body.dataset.plannerLoaded = '1'; });
+  };
+
+  // ── SAVE .DRAFT, OPEN IN 3D ──────────────────────────────────────────────
+
+  // The drawing goes out as it came in, but for what this page changes: a
+  // suite's place (x, z), and suites taken out by REMOVE EXTRAS.
+  const saved = () => { state.unsaved = false; syncMove(); };
+  const save = async () => {
+    if (!state.saved) return;
+    const text = JSON.stringify(state.saved);
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({ suggestedName: state.name,
+          types: [{ description: 'Rough Drafter drawing', accept: { 'application/json': ['.draft'] } }] });
+        const w = await handle.createWritable();
+        await w.write(text);
+        await w.close();
+        saved();
+        setStatus(`Saved ${handle.name}. Send it to your drafter.`);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = state.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    saved();
+    setStatus(`Saved ${state.name} to your downloads. Send it to your drafter.`);
+  };
+
+  // The 3D viewer's own hand-over, the one MODEL's OPEN IN 3D uses: open the
+  // tab, wait for it to say ready, send the drawing as it stands now.
+  const open3d = () => {
+    if (!state.saved) return;
+    const tab = window.open('../viewer/index.html?from=drafter', '_blank');
+    if (!tab) { setStatus('The browser blocked the 3D tab. Allow pop-ups for this site and press OPEN IN 3D again.', true); return; }
+    const send = e => {
+      if (e.source !== tab || e.origin !== location.origin || !e.data) return;
+      if (e.data.type === 'draft-viewer-ready') {
+        try {
+          tab.postMessage({ type: 'draft-viewer-drawing', name: state.name, drawing: state.saved }, location.origin);
+        } catch (err) { setStatus('The building could not be handed to the 3D tab.', true); }
+      } else if (e.data.type === 'draft-viewer-save-finishes') {
+        // EXT FINISH's SAVE TO DRAWING is the drafter's: answered no at once.
+        try { tab.postMessage({ type: 'draft-viewer-finishes-saved', id: e.data.id, ok: false, drawing: null }, location.origin); } catch (err) { /* gone */ }
+      }
+    };
+    window.addEventListener('message', send);
+    const watch = setInterval(() => {
+      if (tab.closed) { clearInterval(watch); window.removeEventListener('message', send); }
+    }, 5000);
+    setStatus('The building opens in 3D in a new tab.');
+  };
+
+  // ── WIRING ───────────────────────────────────────────────────────────────
+
+  $('open').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', e => { openFile(e.target.files[0]); e.target.value = ''; });
+  $('save').addEventListener('click', save);
+  $('open-3d').addEventListener('click', open3d);
+  $('fit').addEventListener('click', fit);
+  $('both').addEventListener('click', () => showOne(null));
+  $('light-all').addEventListener('click', () => { state.plan.types.forEach(t => state.lit.add(t.type)); syncTypes(); redraw(); });
+  $('light-none').addEventListener('click', () => { state.lit.clear(); syncTypes(); redraw(); });
+
+  const stage = $('stage');
+  ['dragenter', 'dragover'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); stage.classList.add('dropping'); }));
+  stage.addEventListener('dragleave', () => stage.classList.remove('dropping'));
+  stage.addEventListener('drop', e => {
+    e.preventDefault();
+    stage.classList.remove('dropping');
+    openFile(e.dataTransfer?.files?.[0]);
+  });
+
+  $('joined').addEventListener('click', selectJoined);
+  $('unpick').addEventListener('click', () => pick([]));
+  $('undo').addEventListener('click', undo);
+  $('area-rename').addEventListener('click', renamePicked);
+  $('area-delete').addEventListener('click', deletePicked);
+  buildAreaNames();
+  syncAreas();
+
+  window.addEventListener('keydown', e => {
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undo(); }
+    else if (e.key === 'f' || e.key === 'F') fit();
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && state.areaSel != null) { e.preventDefault(); deletePicked(); }
+    else if (e.key === 'Escape') {
+      if (state.areaArmed) armArea(null);
+      else if (state.drag) { state.drag = null; setStatus(summary()); redraw(); }
+      else if (state.areaSel != null) pickArea(null);
+      else if (state.sel.size) pick([]);
+      else if (state.one != null) showOne(null);
+    }
+  });
+  window.addEventListener('resize', redraw);
+  // Moved suites not saved: the browser asks before the page goes.
+  window.addEventListener('beforeunload', e => {
+    if (!state.unsaved) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+
+  setStatus('Open the building\'s .draft to see its suites.');
+  syncMove();
+  window.DraftSuitePlanner = { state, openFile, loadDrawing, fit, showOne, redraw, pick, undo, toS: (levelId, p) => {
+    const pane = state.panes.find(q => q.levelId === levelId);
+    return pane ? toS(pane, p) : null;
+  } };
+  document.body.dataset.plannerReady = '1';
+})();
