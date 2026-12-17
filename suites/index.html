@@ -81,6 +81,11 @@
       #checks li span { flex: 1; color: var(--warn); }
       #checks li button { font-size: 12px; padding: 1px 7px; }
       #checks-ok { font-size: 14px; opacity: 0.75; margin: 0; }
+      #checks li { flex-wrap: wrap; }
+      #checks li span { flex: 1 1 60%; }
+      #sel-said, #area-said { flex: 0 0 100%; margin: 0 0 2px; font-size: 14px; opacity: 0.85; line-height: 1.25; }
+      #area-names { display: flex; flex-wrap: wrap; gap: 4px; flex: 0 0 100%; }
+      #area-names button { font-size: 12px; padding: 2px 7px; }
 
       #status { margin-top: auto; font-size: 14px; opacity: 0.9; line-height: 1.3; }
       #status.warn { color: var(--warn); opacity: 1; }
@@ -145,6 +150,23 @@
         <button id="light-all" type="button" title="Light up every suite type" disabled>LIGHT ALL</button>
         <button id="light-none" type="button" title="Turn every suite type back to plain" disabled>LIGHT NONE</button>
       </span>
+      <span class="grp" role="group" aria-label="Move">
+        <span class="gl">MOVE</span>
+        <p id="sel-said"></p>
+        <button id="joined" type="button" title="Pick every suite joined to the picked one along its wall, to slide the whole row" disabled>SELECT JOINED</button>
+        <button id="unpick" type="button" title="Pick nothing (Esc)" disabled>CLEAR</button>
+        <button id="undo" type="button" title="Take back the last move (Ctrl+Z)" disabled>UNDO</button>
+      </span>
+      <!-- AREAS (jb: "leave a space with no suite and then mark it 'nurse
+           area' or 'lounge area' or 'office' etc."): written as notes on the
+           floor's plan, so the drafter finds them in MODEL. -->
+      <span class="grp" role="group" aria-label="Areas">
+        <span class="gl">AREAS</span>
+        <p id="area-said">Mark what goes in a space: press a name, then tap the floor.</p>
+        <div id="area-names"></div>
+        <button id="area-rename" type="button" title="Give the picked area another name" disabled>RENAME</button>
+        <button id="area-delete" type="button" title="Take the picked area off the plan (Delete)" disabled>DELETE</button>
+      </span>
       <span class="grp" role="group" aria-label="Check">
         <span class="gl">CHECK</span>
         <ul id="checks"></ul>
@@ -155,7 +177,7 @@
     <main id="stage">
       <div id="floors"></div>
       <div id="drop-hint">OPEN FILE, or drop the building's .draft here</div>
-      <div id="help" hidden>Drag to move around · wheel or pinch to zoom · F fits</div>
+      <div id="help" hidden>Drag a suite to slide it · drag the floor to move around · wheel or pinch to zoom · F fits · Ctrl+Z undoes</div>
     </main>
 
     <script src="../wall-types.js"></script>

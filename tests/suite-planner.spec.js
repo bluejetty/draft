@@ -82,7 +82,7 @@ test('the menu lists each suite type with its count and its floors', async ({ pa
   await expect(page.locator('#checks li span')).toHaveText('2 × 1BD stacked in one spot on MAIN FL');
   await expect(page.locator('#checks-ok')).toBeHidden();
   const before = await page.evaluate(() => ({ ...window.DraftSuitePlanner.state.cam }));
-  await page.locator('#checks li button').click();
+  await page.locator('#checks li button', { hasText: 'FIND' }).click();
   const after = await page.evaluate(() => ({ ...window.DraftSuitePlanner.state.cam }));
   expect(after.ppf).toBeGreaterThan(before.ppf);
   expect(after.x).toBeCloseTo(53, 0);     // h2/h3 stand 40..66
@@ -144,18 +144,200 @@ test('FULL SCREEN shows one floor to zoom in on; ALL FLOORS brings both back', a
   await expect(page.locator('.floor[data-level="3"]')).toBeVisible();
 });
 
-test('dragging moves both floors together, so they stay one over the other', async ({ page }) => {
+// A point on a floor, in page pixels.
+async function at(page, levelId, x, z) {
+  const box = await page.locator(`.floor[data-level="${levelId}"]`).boundingBox();
+  const s = await page.evaluate(([l, p]) => window.DraftSuitePlanner.toS(l, p), [levelId, { x, z }]);
+  return { x: box.x + s.x, y: box.y + s.y };
+}
+async function dragOnPlan(page, levelId, from, toFt) {
+  const a = await at(page, levelId, from.x, from.z);
+  const b = await at(page, levelId, toFt.x, toFt.z);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+  await page.mouse.up();
+}
+const holoX = (page, id) => page.evaluate(i => window.DraftSuitePlanner.state.saved.holograms.find(h => h.id === i).x, id);
+
+test('dragging the empty floor moves both floors together, so they stay one over the other', async ({ page }) => {
   await openPlanner(page);
   await openBuilding(page);
-  const box = await page.locator('.floor[data-level="3"]').boundingBox();
   const before = await page.evaluate(() => ({ ...window.DraftSuitePlanner.state.cam }));
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  // 100,45 on MAIN FL: inside the shell, no suite there.
+  const a = await at(page, 3, 100, 45);
+  await page.mouse.move(a.x, a.y);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.move(a.x + 100, a.y, { steps: 5 });
   await page.mouse.up();
   const after = await page.evaluate(() => ({ ...window.DraftSuitePlanner.state.cam }));
   expect(after.x).toBeCloseTo(before.x - 100 / before.ppf, 1);
   expect(after.z).toBeCloseTo(before.z, 3);
+});
+
+// ── STAGE 2: picking and sliding ─────────────────────────────────────────
+
+test('a suite dragged slides along its wall, clicks against its neighbour inside 2\', and never overlaps', async ({ page }) => {
+  await openPlanner(page);
+  await openBuilding(page);
+  // h1 stands 10..36, h2 40..66. Dragged 2.5' toward h2 -- and well off the
+  // wall, which a slide ignores -- it clicks the last 1.5' and stops touching.
+  await dragOnPlan(page, 3, { x: 20, z: 15 }, { x: 22.5, z: 25 });
+  expect(await holoX(page, 'h1')).toBeCloseTo(14, 6);
+  expect(await page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms[0].z)).toBe(0);
+  await expect(page.locator('#status')).toContainText('clicked against its neighbour');
+  await expect(page.locator('#save')).toHaveClass(/lit/);
+  // Pushed on into h2: it does not go.
+  await dragOnPlan(page, 3, { x: 25, z: 15 }, { x: 45, z: 15 });
+  expect(await holoX(page, 'h1')).toBeCloseTo(14, 6);
+  // Pulled 5' away: free, on the half inch.
+  await dragOnPlan(page, 3, { x: 25, z: 15 }, { x: 20, z: 15 });
+  expect(await holoX(page, 'h1')).toBeCloseTo(9, 1);
+  // Pulled 1' away from the end wall's face: clicks back onto the wall.
+  await dragOnPlan(page, 3, { x: 25, z: 15 }, { x: 15, z: 15 });
+  expect(await holoX(page, 'h1')).toBeCloseTo(0.9375, 6);
+});
+
+test('a tap picks a suite, SHIFT adds one, SELECT JOINED takes the whole row, the floor clears it', async ({ page }) => {
+  await openPlanner(page);
+  await openBuilding(page);
+  const sel = () => page.evaluate(() => [...window.DraftSuitePlanner.state.sel].sort().join(','));
+  const tap = async (levelId, x, z, shift = false) => {
+    const p = await at(page, levelId, x, z);
+    if (shift) await page.keyboard.down('Shift');
+    await page.mouse.click(p.x, p.y);
+    if (shift) await page.keyboard.up('Shift');
+  };
+  await tap(3, 20, 15);
+  expect(await sel()).toBe('h1');
+  await expect(page.locator('#sel-said')).toContainText('1BD picked');
+  await tap(5, 80, 45, true);
+  expect(await sel()).toBe('h1,h4');
+  await tap(3, 100, 45);
+  expect(await sel()).toBe('');
+  // Slide h1 up against h2, then SELECT JOINED: h1, h2 and h2's stacked twin.
+  await dragOnPlan(page, 3, { x: 20, z: 15 }, { x: 23, z: 15 });
+  await page.locator('#joined').click();
+  expect(await sel()).toBe('h1,h2,h3');
+  // Dragging one slides them all: 10' along.
+  await dragOnPlan(page, 3, { x: 30, z: 15 }, { x: 40, z: 15 });
+  expect(await holoX(page, 'h1')).toBeCloseTo(24, 1);
+  expect(await holoX(page, 'h2')).toBeCloseTo(50, 1);
+  expect(await holoX(page, 'h3')).toBeCloseTo(50, 1);
+  await page.locator('#unpick').click();
+  expect(await sel()).toBe('');
+});
+
+test('UNDO (and Ctrl+Z) takes back each move in turn', async ({ page }) => {
+  await openPlanner(page);
+  await openBuilding(page);
+  await expect(page.locator('#undo')).toBeDisabled();
+  await dragOnPlan(page, 3, { x: 20, z: 15 }, { x: 22.5, z: 15 });
+  await dragOnPlan(page, 3, { x: 25, z: 15 }, { x: 20, z: 15 });
+  const after = await holoX(page, 'h1');
+  expect(after).not.toBeCloseTo(14, 3);
+  await page.locator('#undo').click();
+  expect(await holoX(page, 'h1')).toBeCloseTo(14, 6);
+  await page.keyboard.press('Control+z');
+  expect(await holoX(page, 'h1')).toBe(10);
+  await expect(page.locator('#undo')).toBeDisabled();
+});
+
+test('REMOVE EXTRAS takes the hidden copy of a stacked suite out; UNDO brings it back', async ({ page }) => {
+  await openPlanner(page);
+  await openBuilding(page);
+  await expect(page.locator('#types .type[data-type="1BD"] .ct')).toHaveText('×3');
+  await page.locator('#checks .remove-extras').click();
+  await expect(page.locator('#checks li')).toHaveCount(0);
+  await expect(page.locator('#checks-ok')).toBeVisible();
+  await expect(page.locator('#types .type[data-type="1BD"] .ct')).toHaveText('×2');
+  await expect(page.locator('#status')).toContainText('Removed 1 hidden 1BD from MAIN FL');
+  expect(await page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms.map(h => h.id).join(','))).toBe('h1,h2,h4,h5,h6');
+  await page.locator('#undo').click();
+  await expect(page.locator('#types .type[data-type="1BD"] .ct')).toHaveText('×3');
+  expect(await page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms.map(h => h.id).join(','))).toBe('h1,h2,h3,h4,h5,h6');
+});
+
+test('a slide saved goes out as the suite\'s new x, everything else as it came in', async ({ page }) => {
+  await openPlanner(page);
+  const drawing = buildDrawing();
+  await openBuilding(page, drawing);
+  await dragOnPlan(page, 3, { x: 20, z: 15 }, { x: 22.5, z: 15 });
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#save').click()]);
+  const fs = require('fs');
+  const out = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+  const want = buildDrawing();
+  want.holograms[0].x = 14;
+  expect(out).toEqual(want);
+  await expect(page.locator('#save')).not.toHaveClass(/lit/);
+});
+
+// ── AREAS: the special rooms ─────────────────────────────────────────────
+
+test('an AREA is marked on a floor, dragged, renamed, deleted and undone -- and saved as a MODEL note', async ({ page }) => {
+  await openPlanner(page);
+  await openBuilding(page);
+  const notes = () => page.evaluate(() => JSON.parse(JSON.stringify(window.DraftSuitePlanner.state.saved.notes || [])));
+  // NURSE STATION, then a tap in the empty space upstairs (20..56 x 32..62 is free).
+  await page.locator('#area-names button[data-name="NURSE STATION"]').click();
+  await expect(page.locator('#area-names button[data-name="NURSE STATION"]')).toHaveClass(/lit/);
+  await expect(page.locator('#status')).toContainText('Tap the floor where the NURSE STATION goes');
+  const spot = await at(page, 5, 30, 45);
+  await page.mouse.click(spot.x, spot.y);
+  let n = await notes();
+  expect(n).toHaveLength(1);
+  expect(n[0]).toMatchObject({ id: 1, levelId: 5, view: 'plan', body: 'NURSE STATION', end: 'none', layer: 'A-ANNO-NOTE', areaMark: true });
+  expect(n[0].text.x).toBeCloseTo(30, 0);
+  expect(n[0].text.z).toBeCloseTo(45, 0);
+  await expect(page.locator('#area-names button.lit')).toHaveCount(0);
+  await expect(page.locator('#area-delete')).toBeEnabled();
+  await expect(page.locator('#save')).toHaveClass(/lit/);
+  // Dragged 10' along: anchor and words go together.
+  await dragOnPlan(page, 5, { x: 30, z: 45 }, { x: 40, z: 45 });
+  n = await notes();
+  expect(n[0].text.x).toBeCloseTo(40, 0);
+  expect(n[0].anchor.x).toBe(n[0].text.x);
+  // The suite under it did not move (none there), and nothing else did.
+  expect(await holoX(page, 'h4')).toBe(60);
+  // OTHER...: its own name, on MAIN FL.
+  page.once('dialog', d => d.accept('mech room'));
+  await page.locator('#area-names button[data-name="OTHER…"]').click();
+  const spot2 = await at(page, 3, 100, 45);
+  await page.mouse.click(spot2.x, spot2.y);
+  n = await notes();
+  expect(n.map(x => `${x.id}:${x.levelId}:${x.body}`)).toEqual(['1:5:NURSE STATION', '2:3:MECH ROOM']);
+  // RENAME the first.
+  const first = await at(page, 5, 40, 45);
+  await page.mouse.click(first.x, first.y);
+  page.once('dialog', d => d.accept('Lounge'));
+  await page.locator('#area-rename').click();
+  expect((await notes())[0].body).toBe('LOUNGE');
+  // DELETE it (the key does the same as the button), then UNDO.
+  await page.keyboard.press('Delete');
+  expect((await notes()).map(x => x.body)).toEqual(['MECH ROOM']);
+  await page.locator('#undo').click();
+  expect((await notes()).map(x => x.body)).toEqual(['LOUNGE', 'MECH ROOM']);
+  // Saved: the areas go out as notes.
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#save').click()]);
+  const fs = require('fs');
+  const out = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+  expect(out.notes.map(x => x.body)).toEqual(['LOUNGE', 'MECH ROOM']);
+  expect(out.holograms).toEqual(buildDrawing().holograms);
+});
+
+test('an AREA name waiting is put down with Esc, and a press on a suite does not slide it while one waits', async ({ page }) => {
+  await openPlanner(page);
+  await openBuilding(page);
+  await page.locator('#area-names button[data-name="LOUNGE"]').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#area-names button.lit')).toHaveCount(0);
+  const spot = await at(page, 3, 100, 45);
+  await page.mouse.click(spot.x, spot.y);
+  expect(await page.evaluate(() => (window.DraftSuitePlanner.state.saved.notes || []).length)).toBe(0);
+  // Armed, a drag on a suite moves the view, not the suite.
+  await page.locator('#area-names button[data-name="OFFICE"]').click();
+  await dragOnPlan(page, 3, { x: 20, z: 15 }, { x: 22.5, z: 15 });
+  expect(await holoX(page, 'h1')).toBe(10);
 });
 
 test('SAVE .DRAFT writes the building back out, nothing in it changed', async ({ page }) => {

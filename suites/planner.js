@@ -29,9 +29,18 @@
     one: null,                // the floor in FULL SCREEN, or null for all
     cam: { x: 0, z: 0, ppf: 4 },
     panes: [],                // { levelId, name, el, canvas, ctx }
-    dirty: false,
+    frameQueued: false,
     flash: null,              // { levelId, box, until } -- a FIND
+    sel: new Set(),           // suite ids picked
+    drag: null,               // { ids, axis, range, t } while a slide is under way
+    undo: [],                 // { kind: 'move', places } | { kind: 'remove', removed }
+    unsaved: false,
+    shellBoxes: new Map(),    // levelId -> the shell's wall blocks, as boxes
+    areaArmed: null,          // an area name waiting for a tap on a floor
+    areaSel: null,            // the note id of the area picked
+    areaDrag: null,           // { id, levelId, at } while an area is dragged
   };
+  const SELECT_INK = '#f0b429';
 
   const setStatus = (text, warn = false) => {
     const el = $('status');
@@ -42,9 +51,9 @@
   // ── DRAWING ──────────────────────────────────────────────────────────────
 
   const redraw = () => {
-    if (state.dirty) return;
-    state.dirty = true;
-    requestAnimationFrame(() => { state.dirty = false; paintAll(); });
+    if (state.frameQueued) return;
+    state.frameQueued = true;
+    requestAnimationFrame(() => { state.frameQueued = false; paintAll(); });
   };
 
   const sizeCanvas = pane => {
@@ -65,12 +74,21 @@
     z: state.cam.z + (sy - pane.h / 2) / state.cam.ppf,
   });
 
-  const polyPath = (ctx, pane, poly) => {
+  const NO_SHIFT = { x: 0, z: 0 };
+  const polyPath = (ctx, pane, poly, d = NO_SHIFT) => {
     poly.forEach((p, i) => {
-      const s = toS(pane, p);
+      const s = toS(pane, { x: p.x + d.x, z: p.z + d.z });
       if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y);
     });
     ctx.closePath();
+  };
+  // A suite being slid is drawn where the slide has it; the drawing itself
+  // only changes when the slide is let go.
+  const shiftOf = p => (state.drag && state.drag.ids.includes(p.id)
+    ? { x: state.drag.axis.x * state.drag.t, z: state.drag.axis.z * state.drag.t } : NO_SHIFT);
+  const shiftedBox = p => {
+    const d = shiftOf(p);
+    return { x0: p.box.x0 + d.x, x1: p.box.x1 + d.x, z0: p.box.z0 + d.z, z1: p.box.z1 + d.z };
   };
 
   const paintPane = pane => {
@@ -84,14 +102,16 @@
     if (!plan) return;
     const view = { ...toPlan(pane, 0, 0), x1: toPlan(pane, w, h).x, z1: toPlan(pane, w, h).z };
     const onScreen = b => b.x1 >= view.x && b.x0 <= view.x1 && b.z1 >= view.z && b.z0 <= view.z1;
-    const pieces = plan.pieces.filter(p => p.levelId === pane.levelId && onScreen(p.box));
+    const pieces = plan.pieces.filter(p => p.levelId === pane.levelId && onScreen(shiftedBox(p)));
+    const moving = p => Boolean(state.drag && state.drag.ids.includes(p.id));
 
-    // The suites: plain first, then the lit ones over them.
+    // The suites: plain first, then the lit ones, then whatever is being slid,
+    // on top of everything.
     const draw = (list, lit) => {
       list.forEach(p => {
         const c = lit ? state.colour.get(p.type) : null;
         ctx.beginPath();
-        polyPath(ctx, pane, p.rect);
+        polyPath(ctx, pane, p.rect, shiftOf(p));
         ctx.fillStyle = lit ? `${c}38` : PLAIN.fill;
         ctx.fill();
       });
@@ -104,20 +124,23 @@
       });
       byColour.forEach((ps, c) => {
         ctx.beginPath();
-        ps.forEach(p => p.bodies.forEach(poly => polyPath(ctx, pane, poly)));
+        ps.forEach(p => { const d = shiftOf(p); p.bodies.forEach(poly => polyPath(ctx, pane, poly, d)); });
         ctx.fillStyle = c;
         ctx.fill('nonzero');
       });
       list.forEach(p => {
         ctx.beginPath();
-        polyPath(ctx, pane, p.rect);
+        polyPath(ctx, pane, p.rect, shiftOf(p));
         ctx.lineWidth = lit ? 2 : 1;
         ctx.strokeStyle = lit ? state.colour.get(p.type) : PLAIN.edge;
         ctx.stroke();
       });
     };
-    draw(pieces.filter(p => !state.lit.has(p.type)), false);
-    draw(pieces.filter(p => state.lit.has(p.type)), true);
+    const still = pieces.filter(p => !moving(p));
+    draw(still.filter(p => !state.lit.has(p.type)), false);
+    draw(still.filter(p => state.lit.has(p.type)), true);
+    draw(pieces.filter(p => moving(p) && !state.lit.has(p.type)), false);
+    draw(pieces.filter(p => moving(p) && state.lit.has(p.type)), true);
 
     // The shell's walls, black, over the suites: a suite's outside wall
     // lines up with the shell's and the shell is what is built.
@@ -126,11 +149,21 @@
     ctx.fillStyle = SHELL_INK;
     ctx.fill('nonzero');
 
+    // The picked suites: a thick yellow edge, ROUGH 3D's lit colour.
+    pieces.filter(p => state.sel.has(p.id)).forEach(p => {
+      ctx.beginPath();
+      polyPath(ctx, pane, p.rect, shiftOf(p));
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = SELECT_INK;
+      ctx.stroke();
+    });
+
     // The names, where a suite is big enough on screen to hold one.
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     pieces.forEach(p => {
-      const a = toS(pane, { x: p.box.x0, z: p.box.z0 }), b = toS(pane, { x: p.box.x1, z: p.box.z1 });
+      const sb = shiftedBox(p);
+      const a = toS(pane, { x: sb.x0, z: sb.z0 }), b = toS(pane, { x: sb.x1, z: sb.z1 });
       const across = Math.min(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
       if (across < 26) return;
       const px = Math.max(11, Math.min(22, across / 4));
@@ -152,6 +185,33 @@
       ctx.font = '700 13px "Barlow Condensed", system-ui, sans-serif';
       ctx.fillStyle = '#fff';
       ctx.fillText(`×${g.count}`, c.x, c.y + 20);
+    });
+
+    // THE AREAS, over everything: a dark label for each this program placed,
+    // a pale one for a note the drafter wrote (shown, not touched). Their
+    // boxes are kept for the press that picks or drags one.
+    pane.areaHits = [];
+    const areas = SP.areasOf(state.saved, [pane.levelId]);
+    const px = Math.max(11, Math.min(18, state.cam.ppf * 1.4));
+    ctx.font = `700 ${px}px "Barlow Condensed", system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    areas.forEach(a => {
+      const where = state.areaDrag && state.areaDrag.id === a.id ? state.areaDrag.at : a.at;
+      const s = toS(pane, where);
+      const w = ctx.measureText(a.body).width + px * 1.2, h = px * 1.7;
+      const box = { x0: s.x - w / 2, y0: s.y - h / 2, x1: s.x + w / 2, y1: s.y + h / 2 };
+      if (box.x1 < 0 || box.x0 > pane.w || box.y1 < 0 || box.y0 > pane.h) return;
+      ctx.beginPath();
+      ctx.rect(box.x0, box.y0, w, h);
+      ctx.fillStyle = a.mine ? 'rgba(15,42,74,0.92)' : 'rgba(255,255,255,0.92)';
+      ctx.fill();
+      ctx.lineWidth = state.areaSel === a.id ? 4 : 1;
+      ctx.strokeStyle = state.areaSel === a.id ? SELECT_INK : (a.mine ? '#0b1f38' : '#9aa5b1');
+      ctx.stroke();
+      ctx.fillStyle = a.mine ? '#f2f5f9' : '#34506f';
+      ctx.fillText(a.body, s.x, s.y + 1);
+      pane.areaHits.push({ id: a.id, mine: a.mine, box });
     });
 
     // FIND: a yellow ring round what was asked for, for a moment.
@@ -198,10 +258,25 @@
     redraw();
   };
 
-  // Drag to move around, one finger or any mouse button; two fingers pinch.
+  // The suite under a point on a floor: the last drawn, so the top one of a
+  // stack.
+  const suiteAt = (pane, at) => {
+    if (!state.plan) return null;
+    const p = toPlan(pane, at.x, at.y);
+    const hits = state.plan.pieces.filter(q => q.levelId === pane.levelId
+      && p.x >= q.box.x0 && p.x <= q.box.x1 && p.z >= q.box.z0 && p.z <= q.box.z1);
+    return hits[hits.length - 1] || null;
+  };
+
+  // Press on a suite and drag: it slides along its wall (stage 2). Press on
+  // the floor and drag: the view moves. Two fingers pinch. A press that does
+  // not move picks: a suite on its own, with SHIFT (or CTRL) one more; the
+  // empty floor picks nothing.
+  const DRAG_PX = 4;
   const wirePane = pane => {
     const pts = new Map();
     let pinch = null;
+    let press = null;     // { at, hit, add, moved }
     const local = e => {
       const r = pane.canvas.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -209,11 +284,20 @@
     pane.canvas.addEventListener('contextmenu', e => e.preventDefault());
     pane.canvas.addEventListener('pointerdown', e => {
       pane.canvas.setPointerCapture(e.pointerId);
-      pts.set(e.pointerId, local(e));
+      const at = local(e);
+      pts.set(e.pointerId, at);
       if (pts.size === 2) {
         const [a, b] = [...pts.values()];
         pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) };
+        if (state.drag) { state.drag = null; redraw(); }
+        press = null;
+        return;
       }
+      // Only the main button (or a finger) slides a suite or an area; the
+      // others pan. An area is on top of the suites, so it is asked first.
+      const area = e.button === 0 && !state.areaArmed ? areaAt(pane, at) : null;
+      const hit = e.button === 0 && !area && !state.areaArmed ? suiteAt(pane, at) : null;
+      press = { at, hit, area, add: e.shiftKey || e.ctrlKey || e.metaKey, moved: false };
     });
     pane.canvas.addEventListener('pointermove', e => {
       const was = pts.get(e.pointerId);
@@ -227,13 +311,59 @@
         pinch.d = d;
         return;
       }
+      if (press && !press.moved) {
+        if (Math.hypot(now.x - press.at.x, now.y - press.at.y) < DRAG_PX) return;
+        press.moved = true;
+        if (press.area && press.area.mine) {
+          pickArea(press.area.id);
+          state.areaDrag = { id: press.area.id, levelId: pane.levelId, at: null };
+        } else if (press.hit && !press.add) startSlide(press.hit);
+      }
+      if (state.areaDrag) {
+        // An area goes where it is put, anywhere on its floor, on the half inch.
+        const p = toPlan(pane, now.x, now.y);
+        state.areaDrag.at = { x: Math.round(p.x * 24) / 24, z: Math.round(p.z * 24) / 24 };
+        redraw();
+        return;
+      }
+      if (state.drag) {
+        const dx = (now.x - press.at.x) / state.cam.ppf, dz = (now.y - press.at.y) / state.cam.ppf;
+        const a = state.drag.axis;
+        state.drag.t = SP.settleSlide(dx * a.x + dz * a.z, state.drag.range);
+        setStatus(slideSaid());
+        redraw();
+        return;
+      }
       state.cam.x -= (now.x - was.x) / state.cam.ppf;
       state.cam.z -= (now.y - was.y) / state.cam.ppf;
       redraw();
     });
-    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+    const up = e => {
+      pts.delete(e.pointerId);
+      if (pts.size < 2) pinch = null;
+      if (!press || pts.size) return;
+      const p = press;
+      press = null;
+      if (state.areaDrag) { endAreaDrag(); return; }
+      if (state.drag) { endSlide(); return; }
+      if (p.moved) return;
+      // A tap with an area name waiting: it goes here.
+      if (state.areaArmed) { placeArea(pane, p.at); return; }
+      if (p.area) { pickArea(p.area.mine ? p.area.id : null); if (!p.area.mine) setStatus('That note is your drafter\'s: it is shown, not moved.'); return; }
+      // A tap: pick.
+      pickArea(null);
+      if (!p.hit) { if (!p.add) pick([]); return; }
+      if (p.add) pick(state.sel.has(p.hit.id) ? [...state.sel].filter(id => id !== p.hit.id) : [...state.sel, p.hit.id]);
+      else pick([p.hit.id]);
+    };
     pane.canvas.addEventListener('pointerup', up);
-    pane.canvas.addEventListener('pointercancel', up);
+    pane.canvas.addEventListener('pointercancel', e => {
+      if (state.drag) { state.drag = null; redraw(); }
+      if (state.areaDrag) { state.areaDrag = null; redraw(); }
+      press = null;
+      pts.delete(e.pointerId);
+      if (pts.size < 2) pinch = null;
+    });
     pane.canvas.addEventListener('wheel', e => {
       e.preventDefault();
       const at = local(e);
@@ -257,6 +387,220 @@
   const feetIn = ft => {
     const inches = Math.round(ft * 12 * 2) / 2;
     return `${Math.floor(inches / 12)}'-${(inches % 12).toString().replace(/\.5$/, '½')}"`;
+  };
+
+  // ── PICKING AND SLIDING (stage 2) ────────────────────────────────────────
+
+  const pieceById = id => state.plan.pieces.find(p => p.id === id);
+
+  const pick = ids => {
+    state.sel = new Set(ids.map(String));
+    if (ids.length && state.areaSel != null) { state.areaSel = null; syncAreas(); }
+    syncMove();
+    redraw();
+  };
+
+  const syncMove = () => {
+    const n = state.sel.size;
+    const first = n ? pieceById([...state.sel][0]) : null;
+    $('sel-said').textContent = !state.plan ? 'Open a building to move its suites.'
+      : !n ? 'Tap a suite to pick it, then drag it to slide it along the wall.'
+        : n === 1 ? `${first?.type || 'Suite'} picked — drag it to slide it along the wall.`
+          : `${n} suites picked — drag one to slide them together.`;
+    $('joined').disabled = !n;
+    $('unpick').disabled = !n;
+    $('undo').disabled = !state.undo.length;
+    $('save').classList.toggle('lit', state.unsaved);
+  };
+
+  // A slide moves everything picked when the suite pressed is one of them,
+  // or just that suite when it is not; along the wall of the one pressed.
+  const startSlide = hit => {
+    if (!state.sel.has(hit.id)) pick([hit.id]);
+    const ids = [...state.sel];
+    const range = SP.slideRange(state.plan.pieces, state.shellBoxes, ids, hit.axis);
+    state.drag = { ids, axis: hit.axis, range, t: 0 };
+  };
+
+  const DIRS = a => (Math.abs(a.x) >= Math.abs(a.z) ? ['left', 'right'] : ['up', 'down']);
+  const slideSaid = () => {
+    const d = state.drag;
+    if (!d) return '';
+    const n = d.ids.length;
+    const what = n === 1 ? (pieceById(d.ids[0])?.type || 'Suite') : `${n} suites`;
+    if (Math.abs(d.t) < 1e-6) return `${what}: not moved.`;
+    const [back, fwd] = DIRS(d.axis);
+    const sign = Math.sign(d.axis.x || d.axis.z) * Math.sign(d.t);
+    const against = (d.t > 0 && Math.abs(d.t - d.range.hi) < 1e-6) || (d.t < 0 && Math.abs(d.t - d.range.lo) < 1e-6);
+    return `${what}: ${feetIn(Math.abs(d.t))} ${sign > 0 ? fwd : back}${against ? ' — clicked against its neighbour' : ''}`;
+  };
+
+  const endSlide = () => {
+    const d = state.drag;
+    const said = slideSaid();
+    state.drag = null;
+    if (!d || Math.abs(d.t) < 1e-6) { setStatus(summary()); redraw(); return; }
+    state.undo.push({ kind: 'move', places: SP.placesOf(state.saved, d.ids) });
+    SP.slideSuites(state.saved, d.ids, d.axis, d.t);
+    changed();
+    setStatus(said);
+  };
+  const changed = () => {
+    state.unsaved = true;
+    refresh();
+  };
+
+  // After any change to the drawing: work it all out again (a tenth of a
+  // second at most, and only on letting go), keep the view, the lit types and
+  // what is picked.
+  const refresh = () => {
+    state.plan = SP.read(state.saved);
+    state.panes.forEach(p => { p.stacked = state.plan.stacked.filter(g => g.levelId === p.levelId); });
+    const ids = new Set(state.plan.pieces.map(p => p.id));
+    state.sel = new Set([...state.sel].filter(id => ids.has(id)));
+    buildTypes();
+    buildChecks();
+    syncMove();
+    redraw();
+  };
+
+  const selectJoined = () => {
+    const all = new Set();
+    state.sel.forEach(id => SP.joinedTo(state.plan.pieces, id).forEach(j => all.add(j)));
+    pick([...all]);
+    setStatus(`${all.size} suite${all.size === 1 ? '' : 's'} joined — drag one to slide them together.`);
+  };
+
+  const undo = () => {
+    const step = state.undo.pop();
+    if (!step) return;
+    if (step.kind === 'move') SP.putPlaces(state.saved, step.places);
+    else if (step.kind === 'remove') SP.restoreSuites(state.saved, step.removed);
+    else if (step.kind === 'notes') {
+      state.saved.notes = step.notes;
+      if (!state.saved.notes.some(n => n && n.id === state.areaSel)) state.areaSel = null;
+      syncAreas();
+    }
+    state.unsaved = true;
+    refresh();
+    setStatus('Undone.');
+  };
+
+  // REMOVE EXTRAS on a stacked group: the copies under the first come out.
+  const removeExtras = group => {
+    const removed = SP.removeSuites(state.saved, group.ids.slice(1));
+    if (!removed.length) return;
+    state.undo.push({ kind: 'remove', removed });
+    changed();
+    setStatus(`Removed ${removed.length} hidden ${group.type}${removed.length === 1 ? '' : 's'} from ${levelName(group.levelId)}. UNDO puts ${removed.length === 1 ? 'it' : 'them'} back.`);
+  };
+
+  // ── AREAS: the special rooms marked on the floors ─────────────────────────
+
+  const areaAt = (pane, at) => {
+    const hits = (pane.areaHits || []).filter(h => at.x >= h.box.x0 && at.x <= h.box.x1 && at.y >= h.box.y0 && at.y <= h.box.y1);
+    return hits[hits.length - 1] || null;
+  };
+  // An area change is undone by putting the notes back as they were.
+  const notesBefore = () => ({ kind: 'notes', notes: JSON.parse(JSON.stringify(state.saved.notes || [])) });
+
+  const armArea = name => {
+    state.areaArmed = name ? SP.cleanAreaName(name) : null;
+    if (state.areaArmed) { pick([]); pickArea(null); }
+    syncAreas();
+    setStatus(state.areaArmed ? `Tap the floor where the ${state.areaArmed} goes. (Esc to stop.)` : summary());
+  };
+  const placeArea = (pane, at) => {
+    const name = state.areaArmed;
+    const p = toPlan(pane, at.x, at.y);
+    const step = notesBefore();
+    const note = SP.addArea(state.saved, pane.levelId, { x: Math.round(p.x * 24) / 24, z: Math.round(p.z * 24) / 24 }, name);
+    state.areaArmed = null;
+    if (!note) { syncAreas(); return; }
+    state.undo.push(step);
+    state.unsaved = true;
+    state.areaSel = note.id;
+    syncAreas();
+    syncMove();
+    redraw();
+    setStatus(`${name} marked on ${pane.name}. Drag it to move it; RENAME or DELETE it in AREAS.`);
+  };
+  const pickArea = id => {
+    state.areaSel = id;
+    if (id != null && state.sel.size) { state.sel = new Set(); syncMove(); }
+    syncAreas();
+    redraw();
+  };
+  const endAreaDrag = () => {
+    const d = state.areaDrag;
+    state.areaDrag = null;
+    if (!d || !d.at) { redraw(); return; }
+    const step = notesBefore();
+    if (SP.moveArea(state.saved, d.id, d.at)) {
+      state.undo.push(step);
+      state.unsaved = true;
+      syncMove();
+    }
+    redraw();
+  };
+  const renamePicked = () => {
+    const note = (state.saved.notes || []).find(n => n && n.id === state.areaSel);
+    if (!note) return;
+    const name = window.prompt('Name this area', note.body);
+    if (name == null || !SP.cleanAreaName(name)) return;
+    const step = notesBefore();
+    if (SP.renameArea(state.saved, note.id, name)) {
+      state.undo.push(step);
+      state.unsaved = true;
+      syncMove();
+      redraw();
+    }
+  };
+  const deletePicked = () => {
+    if (state.areaSel == null) return;
+    const step = notesBefore();
+    if (SP.deleteArea(state.saved, state.areaSel)) {
+      state.undo.push(step);
+      state.unsaved = true;
+      state.areaSel = null;
+      syncAreas();
+      syncMove();
+      redraw();
+      setStatus('Area deleted. UNDO puts it back.');
+    }
+  };
+
+  const buildAreaNames = () => {
+    const host = $('area-names');
+    host.textContent = '';
+    [...SP.AREA_NAMES, 'OTHER…'].forEach(name => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'area-name';
+      b.dataset.name = name;
+      b.textContent = name;
+      b.title = name === 'OTHER…' ? 'Type your own name for the area, then tap the floor' : `Mark a ${name}: press, then tap the floor`;
+      b.addEventListener('click', () => {
+        if (!state.saved) return;
+        if (state.areaArmed && (state.areaArmed === name || name === 'OTHER…' && !SP.AREA_NAMES.includes(state.areaArmed))) { armArea(null); return; }
+        if (name === 'OTHER…') {
+          const typed = window.prompt('Name the area (it is written on the plan for your drafter)', '');
+          if (typed && SP.cleanAreaName(typed)) armArea(typed);
+          return;
+        }
+        armArea(name);
+      });
+      host.appendChild(b);
+    });
+  };
+  const syncAreas = () => {
+    document.querySelectorAll('#area-names .area-name').forEach(b => {
+      const n = b.dataset.name;
+      b.classList.toggle('lit', Boolean(state.areaArmed) && (n === state.areaArmed || (n === 'OTHER…' && !SP.AREA_NAMES.includes(state.areaArmed))));
+      b.disabled = !state.saved;
+    });
+    $('area-rename').disabled = state.areaSel == null;
+    $('area-delete').disabled = state.areaSel == null;
   };
 
   // ── THE FLOORS ───────────────────────────────────────────────────────────
@@ -376,7 +720,7 @@
       redraw();
       setTimeout(redraw, 2600);
     };
-    const add = (text, levelId, ids) => {
+    const add = (text, levelId, ids, extra) => {
       const li = document.createElement('li');
       const span = document.createElement('span');
       span.textContent = text;
@@ -385,9 +729,18 @@
       b.textContent = 'FIND';
       b.addEventListener('click', () => find(levelId, ids));
       li.append(span, b);
+      if (extra) li.appendChild(extra);
       list.appendChild(li);
     };
-    state.plan.stacked.forEach(g => add(`${g.count} × ${g.type} stacked in one spot on ${levelName(g.levelId)}`, g.levelId, g.ids));
+    state.plan.stacked.forEach(g => {
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'remove-extras';
+      rm.textContent = 'REMOVE EXTRAS';
+      rm.title = `Take the ${g.count - 1} hidden ${g.type}${g.count > 2 ? 's' : ''} out, keeping the one on top (UNDO puts them back)`;
+      rm.addEventListener('click', () => removeExtras(g));
+      add(`${g.count} × ${g.type} stacked in one spot on ${levelName(g.levelId)}`, g.levelId, g.ids, rm);
+    });
     state.plan.overlaps.forEach(o => {
       const a = state.plan.pieces.find(p => p.id === o.a), b = state.plan.pieces.find(p => p.id === o.b);
       add(`${a.type} overlaps ${b.type} on ${levelName(o.levelId)}`, o.levelId, [o.a, o.b]);
@@ -438,11 +791,21 @@
     state.lit = new Set();
     state.colour = new Map();
     state.flash = null;
+    state.sel = new Set();
+    state.drag = null;
+    state.undo = [];
+    state.unsaved = false;
+    state.areaArmed = null;
+    state.areaSel = null;
+    state.areaDrag = null;
+    state.shellBoxes = SP.shellBoxes(saved, state.plan.storeys.map(s => s.id));
     $('file-name').textContent = state.name.toUpperCase();
     document.title = `SUITE PLANNER — ${state.name}`;
     buildPanes();
     buildTypes();
     buildChecks();
+    syncMove();
+    syncAreas();
     showOne(null);
     ['save', 'open-3d', 'fit', 'both', 'light-all', 'light-none'].forEach(id => { $(id).disabled = false; });
     $('drop-hint').hidden = true;
@@ -454,8 +817,9 @@
 
   // ── SAVE .DRAFT, OPEN IN 3D ──────────────────────────────────────────────
 
-  // The drawing goes out as it came in: this page changes nothing in it yet,
-  // and later only a suite's place (x, z, angleDeg, flip, levelMap).
+  // The drawing goes out as it came in, but for what this page changes: a
+  // suite's place (x, z), and suites taken out by REMOVE EXTRAS.
+  const saved = () => { state.unsaved = false; syncMove(); };
   const save = async () => {
     if (!state.saved) return;
     const text = JSON.stringify(state.saved);
@@ -466,6 +830,7 @@
         const w = await handle.createWritable();
         await w.write(text);
         await w.close();
+        saved();
         setStatus(`Saved ${handle.name}. Send it to your drafter.`);
         return;
       } catch (err) {
@@ -478,6 +843,7 @@
     a.download = state.name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
+    saved();
     setStatus(`Saved ${state.name} to your downloads. Send it to your drafter.`);
   };
 
@@ -525,14 +891,40 @@
     openFile(e.dataTransfer?.files?.[0]);
   });
 
+  $('joined').addEventListener('click', selectJoined);
+  $('unpick').addEventListener('click', () => pick([]));
+  $('undo').addEventListener('click', undo);
+  $('area-rename').addEventListener('click', renamePicked);
+  $('area-delete').addEventListener('click', deletePicked);
+  buildAreaNames();
+  syncAreas();
+
   window.addEventListener('keydown', e => {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-    if (e.key === 'f' || e.key === 'F') fit();
-    else if (e.key === 'Escape' && state.one != null) showOne(null);
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undo(); }
+    else if (e.key === 'f' || e.key === 'F') fit();
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && state.areaSel != null) { e.preventDefault(); deletePicked(); }
+    else if (e.key === 'Escape') {
+      if (state.areaArmed) armArea(null);
+      else if (state.drag) { state.drag = null; setStatus(summary()); redraw(); }
+      else if (state.areaSel != null) pickArea(null);
+      else if (state.sel.size) pick([]);
+      else if (state.one != null) showOne(null);
+    }
   });
   window.addEventListener('resize', redraw);
+  // Moved suites not saved: the browser asks before the page goes.
+  window.addEventListener('beforeunload', e => {
+    if (!state.unsaved) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
 
   setStatus('Open the building\'s .draft to see its suites.');
-  window.DraftSuitePlanner = { state, openFile, loadDrawing, fit, showOne, redraw };
+  syncMove();
+  window.DraftSuitePlanner = { state, openFile, loadDrawing, fit, showOne, redraw, pick, undo, toS: (levelId, p) => {
+    const pane = state.panes.find(q => q.levelId === levelId);
+    return pane ? toS(pane, p) : null;
+  } };
   document.body.dataset.plannerReady = '1';
 })();

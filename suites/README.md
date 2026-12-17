@@ -16,7 +16,7 @@ where every suite stands, and send the file back. It borrows the drafter's own
 modules from the folder above — wall types, wall faces, the hologram
 placement — so a suite stands here exactly where MODEL draws it.
 
-## Stage 1 (this one)
+## Stage 1
 
 - **OPEN FILE** — a `.draft` or a SAVE AS ZIP, or drop either on the page. A
   locked copy is refused in plain words: it is sealed, and only the drafter
@@ -35,17 +35,37 @@ placement — so a suite stands here exactly where MODEL draws it.
   to the drafter. **OPEN IN 3D** — the 3D viewer in a new tab, with the
   building as it stands (the same hand-over MODEL's OPEN IN 3D uses).
 
+## Stage 2
+
+- **MOVE** — tap a suite to pick it (SHIFT or CTRL adds one); drag it and it
+  slides along its outside wall (the suite's thickest wall, its ICF front).
+  It never overlaps another suite or runs into the shell's walls, and a gap of
+  2 ft or less to either neighbour closes (*"click them together"*); otherwise
+  it lands on the half inch. **SELECT JOINED** picks the whole row it is in
+  (neighbours within 6") to slide together. **UNDO** / Ctrl+Z takes back each
+  change. A suite on two floors moves on both.
+- **CHECK** gains **REMOVE EXTRAS** for a stacked suite: the hidden copies
+  come out, the one on top stays. UNDO puts them back.
+- **AREAS** (*"leave a space with no suite and then mark it 'nurse area' or
+  'lounge area' or 'office' etc."*) — press a name (NURSE STATION, LOUNGE,
+  OFFICE, ELEVATOR ... or OTHER to type one) and tap the floor. Drag it,
+  RENAME it, DELETE it. Each is written as an ordinary MODEL note on that
+  floor's plan, no leader, so the drafter opens the file and finds them
+  standing on his plan. A note the drafter wrote is shown but never moved.
+- SAVE .DRAFT lights up while there are changes not saved, and the browser
+  asks before closing the page on them.
+
 ## Coming
 
-- **Stage 2** — select a suite and slide it along the wall; select a joined
-  row and slide it as one; never an overlap.
 - **Stage 3** — drag a suite type from the menu onto a floor: it finds the
   nearest place it fits, its outside wall against the shell's, and clicks
-  against a neighbour within 2 ft.
+  against a neighbour within 2 ft. **UPDATE TYPE** from a newer file of it.
+  Elevators and stairs as hologram types that move freely, not only along a
+  wall.
 
-What it will ever write into the drawing is a suite's place: `x`, `z`,
-`angleDeg`, `flip`, `levelMap` (and, at stage 3, new suites copied from ones
-already in the file). Everything else goes back out exactly as it came in.
+What it writes into the drawing: a suite's place (`x`, `z`), suites taken
+out by REMOVE EXTRAS, and area notes. Everything else goes back out exactly
+as it came in.
 
 ## Fast, on purpose
 

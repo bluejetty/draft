@@ -142,9 +142,151 @@
           box: { x0: Math.min(...rxs), x1: Math.max(...rxs), z0: Math.min(...rzs), z1: Math.max(...rzs) },
           bodies: local.map(poly => poly.map(put)),
           widthFt: x1 - x0, depthFt: z1 - z0,
+          axis: slideAxis(walls, put),
         };
       }).filter(Boolean);
     });
+  };
+
+  // ── WHICH WAY A SUITE SLIDES ─────────────────────────────────────────────
+  //
+  // jb: "select 1 suite and move it away from another suite or ... click all
+  // the suites that are 'joined' so they can slide all of them back and
+  // forth" -- along the building, its outside wall staying on the shell's.
+  // The outside wall is the suite's THICKEST wall (a suite is drawn with the
+  // shell's own ICF along its front, 2x6 party and corridor walls, 2x4
+  // inside), the longest of those if several tie; the slide runs along it.
+  // Returned placed, as a unit vector on the drawing.
+  const slideAxis = (walls, put) => {
+    const frames = walls.map(w => ({ w, t: thicknessFt(w), len: Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z) }))
+      .filter(f => f.len > 1e-6);
+    if (!frames.length) return { x: 1, z: 0 };
+    const tMax = Math.max(...frames.map(f => f.t));
+    const best = frames.filter(f => f.t > tMax - 1e-6).sort((a, b) => b.len - a.len)[0];
+    const a = put(best.w.start), b = put(best.w.end);
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    let u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+    // One way round for every suite on a wall, so "right" means the same thing
+    // for a whole row: +x first, then +z.
+    if (u.x < -1e-6 || (Math.abs(u.x) <= 1e-6 && u.z < 0)) u = { x: -u.x, z: -u.z };
+    // A drawn wall a hair off square slides square.
+    if (Math.abs(u.x) > 0.9999) u = { x: Math.sign(u.x), z: 0 };
+    if (Math.abs(u.z) > 0.9999) u = { x: 0, z: Math.sign(u.z) };
+    return u;
+  };
+
+  // ── HOW FAR A SUITE CAN SLIDE ────────────────────────────────────────────
+  //
+  // "NEVER overlap suite". The suites being moved go `t` feet along `axis`;
+  // what stops them is anything on their floor they would run into: another
+  // suite, or a block of the shell's walls (an end wall, a corner, a stair
+  // wall). Each is a box; the slide that would push a moving box into one by
+  // more than a sliver is cut off at the point where the two touch. Something
+  // the suite ALREADY overlaps when the slide starts -- the shell's outside
+  // wall its own ICF front sits on, or its own stacked twin -- never stops it:
+  // sliding along that wall is the whole point, and a stacked copy has to be
+  // able to come out from under the other one.
+  //
+  // Returns { lo, hi }: how far back (lo <= 0) and forward (hi >= 0) the
+  // group can go. Infinite where nothing is in the way.
+  const TOUCH_FT = 0.02;
+  const boxOfPoly = poly => {
+    const xs = poly.map(p => p.x), zs = poly.map(p => p.z);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  };
+  // The open interval of t over which box m, slid t along a, overlaps box o
+  // by more than TOUCH_FT both ways; null if it never does.
+  const blockedRange = (m, o, a) => {
+    let L = -Infinity, H = Infinity;
+    const axis = (m0, m1, o0, o1, d) => {
+      if (Math.abs(d) < 1e-9) {
+        if (Math.min(m1, o1) - Math.max(m0, o0) <= TOUCH_FT) { L = Infinity; H = -Infinity; }
+        return;
+      }
+      const p = (o0 - m1 + TOUCH_FT) / d, q = (o1 - m0 - TOUCH_FT) / d;
+      L = Math.max(L, Math.min(p, q));
+      H = Math.min(H, Math.max(p, q));
+    };
+    axis(m.x0, m.x1, o.x0, o.x1, a.x);
+    axis(m.z0, m.z1, o.z0, o.z1, a.z);
+    return L < H ? { L, H } : null;
+  };
+  const slideRange = (pieces, shellBoxesByLevel, movingIds, axis) => {
+    const moving = new Set(movingIds.map(String));
+    const mine = pieces.filter(p => moving.has(p.id));
+    let lo = -Infinity, hi = Infinity;
+    const lengthAlong = (b, a) => Math.abs((b.x1 - b.x0) * a.x) + Math.abs((b.z1 - b.z0) * a.z);
+    const lengthAcross = (b, a) => Math.abs((b.x1 - b.x0) * a.z) + Math.abs((b.z1 - b.z0) * a.x);
+    mine.forEach(m => {
+      const stop = (o, shell) => {
+        const r = blockedRange(m.box, o, axis);
+        if (!r) return;
+        if (r.L < 0 && r.H > 0) {
+          // ALREADY OVER IT when the slide starts. Another suite: its stacked
+          // twin, never a stop. The shell wall the suite runs along: never a
+          // stop either. But a shell wall ACROSS the slide -- the building's
+          // end wall a suite was drawn a hair into -- stops it going any
+          // deeper; it can still come back out.
+          if (!shell || lengthAlong(o, axis) >= lengthAcross(o, axis)) return;
+          const ahead = ((o.x0 + o.x1) - (m.box.x0 + m.box.x1)) * axis.x + ((o.z0 + o.z1) - (m.box.z0 + m.box.z1)) * axis.z;
+          if (ahead > 0) hi = Math.min(hi, 0); else lo = Math.max(lo, 0);
+          return;
+        }
+        // The stop is where the two TOUCH, not where they would overlap by
+        // the sliver blockedRange lets pass: clicked together means face to
+        // face, not a quarter inch into each other.
+        if (r.H <= 0) lo = Math.max(lo, r.H + TOUCH_FT);
+        else hi = Math.min(hi, r.L - TOUCH_FT);
+      };
+      pieces.filter(p => p.levelId === m.levelId && !moving.has(p.id)).forEach(p => stop(p.box, false));
+      (shellBoxesByLevel.get(m.levelId) || []).forEach(o => stop(o, true));
+    });
+    return { lo: Math.min(0, lo), hi: Math.max(0, hi) };
+  };
+
+  // "IF HE PLACES IT WITHIN 1 OR 2 FEET OF ANOTHER SUITE IT WOULD 'CLICK THEM
+  // TOGETHER'": a slide that leaves a gap of CLICK_FT or less to a stop, on
+  // either side, closes it -- so a suite pulled less than that away from its
+  // neighbour clicks back, and one brought that close clicks on. Two suites
+  // are either together or properly apart. Otherwise it lands on the half
+  // inch.
+  const CLICK_FT = 2;
+  const settleSlide = (t, range) => {
+    const v = Math.max(range.lo, Math.min(range.hi, t));
+    const ahead = range.hi - v, behind = v - range.lo;
+    if (ahead <= CLICK_FT && ahead <= behind) return range.hi;
+    if (behind <= CLICK_FT) return range.lo;
+    return Math.max(range.lo, Math.min(range.hi, Math.round(v * 24) / 24));
+  };
+
+  // THE SUITES JOINED TO ONE: on its floor, sliding the same way, in the same
+  // row (their spans across the slide overlapping by more than a foot), and
+  // end to end within JOIN_FT -- then everything joined to those, and so on
+  // down the row. "click all the suites that are 'joined' so they can slide
+  // all of them back and forth". Half a foot, not zero: in jb's own PHASE 2,
+  // placed by hand before this program, neighbours stand 1" to 3" apart.
+  const JOIN_FT = 0.5;
+  const joinedTo = (pieces, id) => {
+    const start = pieces.filter(p => p.id === String(id));
+    const out = new Set(start.map(p => p.id));
+    const queue = [...start];
+    const along = (p, a) => [p.box.x0 * a.x + p.box.z0 * a.z, p.box.x1 * a.x + p.box.z1 * a.z].sort((m, n) => m - n);
+    const across = (p, a) => [p.box.x0 * -a.z + p.box.z0 * a.x, p.box.x1 * -a.z + p.box.z1 * a.x].sort((m, n) => m - n);
+    while (queue.length) {
+      const p = queue.shift();
+      const a = p.axis;
+      pieces.forEach(q => {
+        if (out.has(q.id) || q.levelId !== p.levelId) return;
+        if (Math.abs(q.axis.x * a.z - q.axis.z * a.x) > 1e-3) return;
+        const [p0, p1] = along(p, a), [q0, q1] = along(q, a);
+        const [c0, c1] = across(p, a), [d0, d1] = across(q, a);
+        if (Math.min(c1, d1) - Math.max(c0, d0) <= 1) return;
+        if (Math.abs(p1 - q0) > JOIN_FT && Math.abs(q1 - p0) > JOIN_FT) return;
+        out.add(q.id);
+        queue.push(...pieces.filter(r => r.id === q.id));
+      });
+    }
+    return [...out];
   };
 
   // ── THE FLOORS TO SHOW ───────────────────────────────────────────────────
@@ -264,9 +406,127 @@
   const isLockedCopy = saved => Boolean(saved && typeof saved === 'object'
     && saved.format === 'rough-3d' && saved.pack);
 
+  // The shell's wall blocks on each floor, as boxes: what a slide stops at.
+  const shellBoxes = (saved, levelIds) => new Map(levelIds.map(id => [id, shellBodies(saved, id).map(boxOfPoly)]));
+
+  // ── WRITING A MOVE BACK ──────────────────────────────────────────────────
+  //
+  // The only thing this program ever writes into a suite: its place. A slide
+  // is a shift of the whole hologram on the drawing, so it is added to `x`
+  // and `z` -- after the turn and the mirror (drawing-format.js
+  // hologramPoint), which is why no angle comes into it. Rounded to a
+  // millionth of a foot, as plan-rotate.js keeps its lattice, so a suite slid
+  // and slid back is the number it started as.
+  const round6 = v => Math.round(v * 1e6) / 1e6;
+  const slideSuites = (saved, ids, axis, t) => {
+    const want = new Set(ids.map(String));
+    (Array.isArray(saved?.holograms) ? saved.holograms : []).forEach(holo => {
+      if (!holo || !want.has(String(holo.id))) return;
+      holo.x = round6((Number(holo.x) || 0) + axis.x * t);
+      holo.z = round6((Number(holo.z) || 0) + axis.z * t);
+    });
+  };
+  // Where each suite stands, to put back for UNDO.
+  const placesOf = (saved, ids) => {
+    const want = new Set(ids.map(String));
+    return (Array.isArray(saved?.holograms) ? saved.holograms : [])
+      .filter(holo => holo && want.has(String(holo.id)))
+      .map(holo => ({ id: String(holo.id), x: holo.x, z: holo.z }));
+  };
+  const putPlaces = (saved, places) => {
+    const by = new Map(places.map(p => [p.id, p]));
+    (Array.isArray(saved?.holograms) ? saved.holograms : []).forEach(holo => {
+      const p = holo && by.get(String(holo.id));
+      if (!p) return;
+      holo.x = p.x;
+      holo.z = p.z;
+    });
+  };
+
+  // ── AREAS: WHERE THE SPECIAL ROOMS GO ────────────────────────────────────
+  //
+  // jb: "allow him to place additional 'room tag' or text for the areas he
+  // wants me to put a 'special' room or area so he can leave a space with no
+  // suite and then mark it 'nurse area' or 'lounge area' or 'office' etc."
+  //
+  // AN AREA IS AN ORDINARY MODEL NOTE: on its floor's PLAN, no leader
+  // (`end: 'none'`, so the words sit on the spot), boxed and filled so it
+  // reads as a label -- the record drawing-format.js `notes` reads, so the
+  // drafter opens the customer's file and finds every area already standing
+  // on his plan, to draw the room round. `areaMark` says this program put it
+  // there and may move, rename or delete it; MODEL drops the flag when it
+  // saves, and from then on the note is the drafter's.
+  const AREA_NAMES = Object.freeze(['NURSE STATION', 'LOUNGE', 'OFFICE', 'ELEVATOR', 'STAIRS', 'STORAGE',
+    'LAUNDRY', 'MECHANICAL', 'AMENITY', 'DINING']);
+  const isPlanNote = n => n && (n.view == null || n.view === 'plan') && n.anchor && n.text && String(n.body || '').trim();
+  const areasOf = (saved, levelIds) => {
+    const on = new Set(levelIds.map(Number));
+    return (Array.isArray(saved?.notes) ? saved.notes : [])
+      .filter(n => isPlanNote(n) && on.has(Number(n.levelId)))
+      .map(n => ({ id: n.id, levelId: Number(n.levelId), body: String(n.body).trim(), at: { x: Number(n.text.x), z: Number(n.text.z) },
+        mine: n.areaMark === true }));
+  };
+  const cleanAreaName = text => String(text || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 60);
+  const addArea = (saved, levelId, at, name) => {
+    const body = cleanAreaName(name);
+    if (!body) return null;
+    if (!Array.isArray(saved.notes)) saved.notes = [];
+    const id = saved.notes.reduce((top, n) => Math.max(top, Number(n?.id) || 0), 0) + 1;
+    const p = { x: round6(at.x), y: 0, z: round6(at.z) };
+    const note = {
+      id, anchor: { ...p }, text: { ...p }, levelId: Number(levelId), view: 'plan',
+      body, end: 'none', fill: true, fillOpacity: 0.85, outline: true, bullnose: 0,
+      align: 'center', node: 'c', caps: true,
+      layer: 'A-ANNO-NOTE', areaMark: true,
+    };
+    saved.notes.push(note);
+    return note;
+  };
+  const noteById = (saved, id) => (Array.isArray(saved?.notes) ? saved.notes : []).find(n => n && n.id === id && n.areaMark === true);
+  const moveArea = (saved, id, at) => {
+    const n = noteById(saved, id);
+    if (!n) return false;
+    const p = { x: round6(at.x), y: 0, z: round6(at.z) };
+    n.anchor = { ...p };
+    n.text = { ...p };
+    return true;
+  };
+  const renameArea = (saved, id, name) => {
+    const n = noteById(saved, id);
+    const body = cleanAreaName(name);
+    if (!n || !body) return false;
+    n.body = body;
+    return true;
+  };
+  const deleteArea = (saved, id) => {
+    if (!noteById(saved, id)) return false;
+    saved.notes = saved.notes.filter(n => !(n && n.id === id));
+    return true;
+  };
+
+  // REMOVE EXTRAS: the hidden copies of a stacked suite, out of the file.
+  // Returns what came out, with where it was, so UNDO can put it back.
+  const removeSuites = (saved, ids) => {
+    const want = new Set(ids.map(String));
+    const removed = [];
+    if (!Array.isArray(saved?.holograms)) return removed;
+    saved.holograms = saved.holograms.filter((holo, index) => {
+      if (holo && want.has(String(holo.id))) { removed.push({ index, holo }); return false; }
+      return true;
+    });
+    return removed;
+  };
+  const restoreSuites = (saved, removed) => {
+    if (!Array.isArray(saved.holograms)) saved.holograms = [];
+    removed.slice().sort((a, b) => a.index - b.index).forEach(r => saved.holograms.splice(r.index, 0, r.holo));
+  };
+
   window.DraftSuitePlan = Object.freeze({
-    SITE_LEVEL_ID, ROOF_LEVEL_ID, STACK_TOL_FT, OVERLAP_SQFT,
-    wallBodies, piecesOf, storeysOf, shellBodies, typesOf, stackedOf, overlapsOf, extentsOf, read,
-    isLockedCopy, typeOf,
+    removeSuites, restoreSuites,
+    AREA_NAMES, areasOf, addArea, moveArea, renameArea, deleteArea, cleanAreaName,
+    SITE_LEVEL_ID, ROOF_LEVEL_ID, STACK_TOL_FT, OVERLAP_SQFT, CLICK_FT, TOUCH_FT, JOIN_FT,
+    wallBodies, piecesOf, storeysOf, shellBodies, shellBoxes, typesOf, stackedOf, overlapsOf, extentsOf, read,
+    isLockedCopy, typeOf, slideAxis, blockedRange, slideRange, settleSlide, joinedTo,
+    slideSuites, placesOf, putPlaces,
   });
 })();
