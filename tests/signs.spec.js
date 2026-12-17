@@ -193,3 +193,38 @@ test('the record keeps only what differs from a new sign, and a bad one is dropp
   // An 18" capital B stands 1'-6" (its height is the capitals' height).
   expect(got.capFt).toBeCloseTo(1.5, 2);
 });
+
+test('SIGN on an elevation: a press on the wall face hangs it there, the letters centred on the press, and the elevation draws them', async ({ page }) => {
+  await open(page, FIXTURE());
+  await page.goto('/MODEL.html?left=1&right=1&level=3&view=cut%3AE1&mode=day');
+  await expect.poll(() => page.evaluate(() => !!window.__elevFrame)).toBe(true);
+  await page.evaluate(() => setTool('sign'));
+  // E1 looks at the south wall (z = 16, drawn from x 20 to x 0): press
+  // where x = 12, 8 ft along it from its start, 4'-0" up.
+  const at = await page.evaluate(() => {
+    const f = window.__elevFrame, c = document.getElementById('plan').getBoundingClientRect();
+    const cut = activeCut(), ax = window.DraftCutView.cutAxis(cut);
+    const u = 12 * ax.x + 16 * ax.z;
+    return { x: c.left + f.x0 + (u - f.uMin) * f.pxPerFt, y: c.top + f.y0 + (f.yTop - 4) * f.pxPerFt };
+  });
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => page.evaluate(() => (drawing.signs || []).length)).toBe(1);
+  const s = await page.evaluate(() => drawing.signs[0]);
+  expect(s.wallId).toBe('ms');
+  expect(s.alongFt).toBeCloseTo(8, 1);
+  // The press is the letters' middle: an 18" sign's foot 9" under it.
+  expect(s.baseIn).toBeCloseTo(48 - 9, 0);
+  // Its face is the one turned to E1's viewer, outside (+z).
+  const outZ = await page.evaluate(() => window.DraftSigns.frame(drawing.signs[0], drawing.walls.find(w => w.id === 'ms')).out.z);
+  expect(outZ).toBeGreaterThan(0);
+  // The elevation draws its letters once the font is in.
+  await expect.poll(async () => page.evaluate(() => {
+    paint();
+    const got = JSON.parse(document.getElementById('plan').getAttribute('data-signs-elev') || '[]');
+    return got.length ? got[0].letters : -1;
+  }), { timeout: 10000 }).toBe(4);
+  const drawn = await page.evaluate(() => JSON.parse(document.getElementById('plan').getAttribute('data-signs-elev'))[0]);
+  expect(drawn.foot).toBeCloseTo(39 / 12, 2);
+  expect(drawn.top).toBeCloseTo(39 / 12 + 1.5, 2);
+  await shot(page, '3-elevation');
+});

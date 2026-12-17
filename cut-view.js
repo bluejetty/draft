@@ -3411,6 +3411,95 @@ if (!window.DraftCutView) {
     };
   };
 
+  // ── SIGNS ON AN ELEVATION (signs.js) ─────────────────────────────────
+  // The floor a sign's height is measured from: its level's, as ROUGH 3D
+  // stands it (viewer/house-mesh.js buildSigns); the basement's slab.
+  const signFloorTop = (stack, levelId) => {
+    const level = (stack && stack.floors || []).find(l => Number(l.id) === Number(levelId));
+    if (level && Number.isFinite(level.floorTop)) return level.floorTop;
+    return Number(levelId) === 1 && stack && stack.foundation && Number.isFinite(stack.foundation.slabTop)
+      ? stack.foundation.slabTop : null;
+  };
+  function elevationSignItems(env, stack, dir, proj, X, Y, ctx, INK) {
+    const SG = window.DraftSigns;
+    const list = SG && typeof env.signs === 'function' ? (env.signs() || []) : [];
+    const items = [], says = [];
+    if (list.length) {
+      const walls = typeof env.allWalls === 'function' ? env.allWalls() : (env.walls() || []);
+      list.forEach(sign => {
+        const wall = walls.find(w => w && String(w.id) === String(sign.wallId));
+        const F = wall && SG.frame(sign, wall);
+        if (!F || F.out.x * dir.x + F.out.z * dir.z < 0.05) return;   // turned away
+        const floorTop = signFloorTop(stack, sign.levelId);
+        if (floorTop === null) return;
+        const foot = floorTop + SG.valueOf(sign, 'baseIn') / 12;
+        const depthFt = SG.valueOf(sign, 'depthIn') / 12;
+        const capFt = SG.valueOf(sign, 'heightIn') / 12;
+        const half = SG.widthFt(sign) / 2;
+        const got = SG.shapes(sign);
+        const ua = proj(F.at(-half, depthFt)).u, ub = proj(F.at(half, depthFt)).u;
+        says.push({ id: sign.id, lo: Number(Math.min(ua, ub).toFixed(3)), hi: Number(Math.max(ua, ub).toFixed(3)),
+          foot: Number(foot.toFixed(4)), top: Number((foot + capFt).toFixed(4)), letters: got ? got.shapes.length : 0 });
+        items.push({ depth: proj(F.at(0, depthFt)).d, go: () => {
+          ctx.save();
+          ctx.setLineDash([]);
+          if (got) {
+            ctx.beginPath();
+            got.shapes.forEach(sh => [sh.outer, ...sh.holes].forEach(ring => {
+              ring.forEach((p, i) => {
+                const x = X(proj(F.at(p.u, depthFt)).u), y = Y(foot + p.v);
+                if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+              });
+              ctx.closePath();
+            }));
+            ctx.fillStyle = SG.valueOf(sign, 'colour');
+            ctx.fill('evenodd');
+            ctx.lineWidth = 0.75; ctx.strokeStyle = INK; ctx.stroke();
+          } else {
+            ctx.setLineDash([4, 3]); ctx.lineWidth = 1; ctx.strokeStyle = INK;
+            const x0 = X(Math.min(ua, ub)), x1 = X(Math.max(ua, ub));
+            ctx.strokeRect(x0, Y(foot + capFt), x1 - x0, capFt * (Y(foot) - Y(foot + 1)));
+          }
+          ctx.restore();
+        } });
+      });
+    }
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-signs-elev', JSON.stringify(says));
+    return items;
+  }
+  // WHICH WALL FACE A PRESS ON AN ELEVATION LANDS ON (SIGN, model/36): the
+  // nearest face covering that spot, walked from the near end of the very
+  // list the painter drew from (elevationFaces), so a press means the wall
+  // the drafter sees. `u` along the view, `e` the elevation, in feet.
+  // Returns the wall, the spot along it from its start, its face turned to
+  // the viewer (signs.js side) and that wall's floor; null off any wall, or
+  // on a section.
+  function elevationWallAt(env, cut, u, e) {
+    const stack = sectionLevelStack(env);
+    if (!stack || !cut || !cut.dirVec) return null;
+    const axis = cutAxis(cut);
+    if (sectionWallCrossings(env, cut, axis).length) return null;
+    const reached = reachingEaves(env, cut, axis);
+    const { faces, proj } = elevationFaces(env, reached, stack, axis);
+    const walls = typeof env.allWalls === 'function' ? env.allWalls() : (env.walls() || []);
+    for (let i = faces.length - 1; i >= 0; i -= 1) {
+      const f = faces[i];
+      if (f.endCap || !f.side || !f.level) continue;
+      if (u < Math.min(f.u1, f.u2) - 1e-6 || u > Math.max(f.u1, f.u2) + 1e-6) continue;
+      if (e < f.level.floorTop - 1e-6 || e > f.level.wallTop + 1e-6) continue;
+      const wall = walls.find(w => w && String(w.id) === String(f.wall.id)) || f.wall;
+      const len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+      if (!(len > 1e-6)) continue;
+      const du = ((wall.end.x - wall.start.x) * axis.x + (wall.end.z - wall.start.z) * axis.z) / len;
+      if (Math.abs(du) < 1e-6) continue;
+      const along = (u - proj(wall.start).u) / du;
+      const floorTop = signFloorTop(stack, wall.levelId);
+      return { wall, alongFt: Math.max(0, Math.min(len, along)), side: f.side === 'left' ? 1 : -1,
+        levelId: Number(wall.levelId), floorTop: floorTop === null ? f.level.floorTop : floorTop };
+    }
+    return null;
+  }
+
   function cutViewExtents(env, cut) {
     const stack = sectionLevelStack(env);
     if (!stack) return null;
@@ -14564,6 +14653,13 @@ if (!window.DraftCutView) {
       }
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-window-wells-elev', JSON.stringify(wellSays));
+    // ── SIGNS (jb, 17 Dec 2026: "the 3D lettering", and "we should allow
+    // them to do this command in an elevation") ─────────────────────────
+    // A sign whose face is turned to the viewer: each letter's own outline
+    // (signs.js shapes), its holes open, filled in the sign's colour, set
+    // in front of its wall by its depth. Before its font has loaded, a
+    // dashed box the size it will be.
+    const signItems = elevationSignItems(env, stack, dir, proj, X, Y, ctx, INK);
     [
       ...wallItems,
       ...roofFills.map(fill => ({ depth: fill.depth, go: () => paintRoof(fill) })),
@@ -14580,6 +14676,7 @@ if (!window.DraftCutView) {
       ...ponyItems,
       ...deckStairItems,
       ...wellItems,
+      ...signItems,
     ].sort((a, b) => a.depth - b.depth).forEach(item => item.go());
     fdnLateTags.forEach(draw => { ctx.save(); draw(); ctx.restore(); });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-deck-stairs-elev', JSON.stringify(deckStairSays));
@@ -16304,6 +16401,7 @@ if (!window.DraftCutView) {
     sectionLevelStack,
     deckStairBuilds, deckSkirtBuilds,
     windowWellBuilds,
+    elevationWallAt,
     extendRunsToEaves,
     sectionWallCrossings,
     cutViewExtents,

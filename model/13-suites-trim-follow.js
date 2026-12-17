@@ -721,6 +721,10 @@
     // A PHOTO IN HAND takes the press, whatever tool is up.
     if (typeof elevPhotoPress === 'function' && elevPhotoPress(e)) return true;
     const cut = activeCut();
+    // SIGN ON AN ELEVATION (jb, 17 Dec 2026: "we should allow them to do
+    // this command in an elevation"), model/36: the press is the middle of
+    // the letters, on the wall face seen there.
+    if (activeTool === 'sign') { window.ModelSigns?.placeOnElevation(raw, cut); return true; }
     if (activeTool === 'snapshot') {
       if (!elevSnapStart) {
         elevSnapStart = raw;

@@ -1184,6 +1184,8 @@
       // EVERY WINDOW WELL (jb, 2 Dec 2026), for the elevations, sections and
       // 3D (model/28-window-wells.js, window-wells.js).
       windowWells: () => drawing?.windowWells || [],
+      // EVERY SIGN (jb, 17 Dec 2026), for the elevations (model/36, signs.js).
+      signs: () => drawing?.signs || [],
       // EVERY LEVEL'S FIXTURES, for the bath pieces a section looks at.
       fixtures: () => drawing?.fixtures || [],
       // EVERY LEVEL'S RAILINGS (jb, 30 Nov 2026), for the elevations and
@@ -2656,6 +2658,8 @@
         // WHAT THE PAINTER DRAWS IS RECORDED for the snap (elev-snap.js):
         // the view keeps no records of its own to catch.
         const inkRec = window.DraftElevSnap ? window.DraftElevSnap.recorder(ctx, cssW, cssH) : null;
+        // A SIGN'S FONT loads on first use (model/36); this paints again once in.
+        window.ModelSigns?.fontsIn();
         const cutInk = cutTextInk(cut);
         window.DraftCutView.drawCutView(cutEnv(), inkRec ? inkRec.ctx : ctx, cssW, cssH, cut,
           // AND A TENTH OF THE DRAWING OF AIR ROUND IT (Movie, 23 Oct: "make

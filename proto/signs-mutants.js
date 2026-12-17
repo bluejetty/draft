@@ -14,6 +14,7 @@ const PLACE = 'SIGN: one click outside a wall';
 const SLIDE = 'a picked sign slides along its wall';
 const IN_3D = 'ROUGH 3D stands the letters out';
 const RECORD = 'the record keeps only what differs';
+const ELEV = 'SIGN on an elevation';
 
 const MUTANTS = [
   { file: 'signs.js',
@@ -84,6 +85,26 @@ const MUTANTS = [
     find: "    md.sign.alongFt = Math.round(Math.max(0, Math.min(fr ? fr.len : hit.alongFt, along)) * 192) / 192;\n",
     with: "",
     test: SLIDE },
+  { file: 'cut-view.js',
+    name: 'a press on an elevation hangs it on the wall\'s other face',
+    find: "      return { wall, alongFt: Math.max(0, Math.min(len, along)), side: f.side === 'left' ? 1 : -1,\n",
+    with: "      return { wall, alongFt: Math.max(0, Math.min(len, along)), side: 1,\n",
+    test: ELEV },
+  { file: 'model/36-signs.js',
+    name: 'a press on an elevation ignores how high it was',
+    find: "    if (baseIn !== D.baseIn) sign.baseIn = Math.max(SGX().LIMITS.baseIn[0], Math.min(SGX().LIMITS.baseIn[1], baseIn));\n",
+    with: "",
+    test: ELEV },
+  { file: 'cut-view.js',
+    name: 'the elevation draws the signs turned away, not the ones facing it',
+    find: "        if (!F || F.out.x * dir.x + F.out.z * dir.z < 0.05) return;   // turned away\n",
+    with: "        if (!F || F.out.x * dir.x + F.out.z * dir.z > -0.05) return;   // turned away\n",
+    test: ELEV },
+  { file: 'model/13-suites-trim-follow.js',
+    name: 'SIGN in hand on an elevation: a press places nothing',
+    find: "    if (activeTool === 'sign') { window.ModelSigns?.placeOnElevation(raw, cut); return true; }\n",
+    with: "",
+    test: ELEV },
   { file: 'model/16-gestures-undo.js',
     name: 'SIGN in hand: a click places nothing',
     find: "    if (activeTool === 'sign') { window.ModelSigns?.place(at); return; }",

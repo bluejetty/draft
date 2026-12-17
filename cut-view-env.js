@@ -310,6 +310,13 @@ if (!window.DraftCutViewEnv) {
         return () => read || (read = format && format.windowWells
           ? format.windowWells(saved.windowWells, levelIds) : (Array.isArray(saved.windowWells) ? saved.windowWells : []));
       })(),
+      // THE SIGNS (jb, 17 Dec 2026), read through the format's reader
+      // (signs.js): the elevations draw them.
+      signs: (() => {
+        let read = null;
+        return () => read || (read = format && format.signs
+          ? format.signs(saved.signs, levelIds) : (Array.isArray(saved.signs) ? saved.signs : []));
+      })(),
       fixtures: () => (Array.isArray(saved.fixtures) ? saved.fixtures : []),
       // THE RAILINGS (jb, 30 Nov 2026), read through the format's reader.
       railings: (() => {

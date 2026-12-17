@@ -84,10 +84,41 @@
     if (typeof showSelectionProps === 'function') showSelectionProps();
     paint();
   };
+  // ON AN ELEVATION (jb, 17 Dec 2026: "we should allow them to do this
+  // command in an elevation"): a press on a wall face seen there hangs the
+  // sign on that face, its letters centred on the press -- across, and up
+  // and down. cut-view.js elevationWallAt says which face the press is on,
+  // from the same list the elevation was painted from.
+  const sgOnElevation = () => !sgOffBoard() && typeof activeCut === 'function' && !!activeCut();
+  const sgPlaceOnElevation = (raw, cut) => {
+    let hit = null;
+    try { hit = window.DraftCutView.elevationWallAt(cutEnv(), cut, raw.u, raw.e); } catch (e) { hit = null; }
+    if (!hit) { sayOnStrip('SIGN: press on a wall seen on this elevation, where the middle of the letters goes.'); return; }
+    drawing.signs = Array.isArray(drawing.signs) ? drawing.signs : [];
+    const D = SGX().DEFAULTS;
+    const baseIn = Math.round(((raw.e - hit.floorTop) * 12 - D.heightIn / 2) * 4) / 4;
+    const sign = { id: newDrawingItemId('sign'), levelId: hit.levelId, wallId: hit.wall.id,
+      alongFt: Math.round(hit.alongFt * 192) / 192, side: hit.side };
+    if (baseIn !== D.baseIn) sign.baseIn = Math.max(SGX().LIMITS.baseIn[0], Math.min(SGX().LIMITS.baseIn[1], baseIn));
+    drawing.signs.push(sign);
+    undoStack.push({ kind: 'add-item', list: drawing.signs, item: sign });
+    markDirty();
+    sgFontsIn();
+    setTool(RESTING_TOOL);
+    setSelection([{ type: 'sign', item: sign }]);
+    sayOnStrip(`SIGN placed, its foot ${sgFeetInches(SGX().valueOf(sign, 'baseIn'))} over the floor. Type its words in OBJ / PROP.`);
+    if (typeof showSelectionProps === 'function') showSelectionProps();
+    paint();
+  };
   toolListeners.push(next => {
     if (next !== 'sign') return;
+    if (sgOnElevation()) {
+      sgFontsIn();
+      sayOnStrip('SIGN: press on a wall face on this elevation, where the middle of the letters goes.');
+      return;
+    }
     if (!sgViewOk()) {
-      sayOnStrip('SIGN goes on a floor plan -- go to one first.');
+      sayOnStrip('SIGN goes on a floor plan or an elevation -- go to one first.');
       setTimeout(() => { if (activeTool === 'sign') setTool(RESTING_TOOL); }, 0);
       return;
     }
@@ -361,6 +392,7 @@
     all: sgAll, list: sgList, isSign, place: sgPlace, paint: sgPaintAll, at: sgSignAt, panel: sgPanel,
     grab: sgGrab, moveGrab: sgMoveGrab, nudge: sgNudge, dragTo: sgDragTo, dragEnd: sgDragEnd,
     footprintOf: sgFootprintOf, viewOk: sgViewOk, hitAt: sgHitAt,
+    placeOnElevation: sgPlaceOnElevation, fontsIn: sgFontsIn,
   });
   if (typeof paint === 'function') paint();
 })();
