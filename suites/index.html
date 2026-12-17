@@ -77,6 +77,11 @@
 
       /* CHECK: what the file has that it should not. */
       #checks { list-style: none; margin: 0; padding: 0; flex: 0 0 100%; font-size: 14px; }
+      #buildings { list-style: none; margin: 0; padding: 0; flex: 0 0 100%; }
+      #buildings li { display: flex; gap: 6px; align-items: center; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.12); }
+      #buildings li span { flex: 1; font-size: 15px; }
+      #buildings li small { display: block; font-size: 12px; opacity: 0.75; letter-spacing: 0.04em; }
+      #buildings li button { font-size: 12px; padding: 1px 9px; }
       #checks li { display: flex; gap: 6px; align-items: center; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.12); }
       #checks li span { flex: 1; color: var(--warn); }
       #checks li button { font-size: 12px; padding: 1px 7px; }
@@ -85,7 +90,7 @@
       #checks li span { flex: 1 1 60%; }
       #sel-said, #area-said { flex: 0 0 100%; margin: 0 0 2px; font-size: 14px; opacity: 0.85; line-height: 1.25; }
       #change-to { display: flex; flex-wrap: wrap; gap: 4px; flex: 0 0 100%; margin-top: 4px; }
-      #change-to[hidden] { display: none; }
+      #change-to[hidden], #buildings-group[hidden] { display: none; }
       #change-to .ct-label { flex: 0 0 100%; font-size: 12px; opacity: 0.75; letter-spacing: 0.08em; }
       #change-to button { font-size: 13px; padding: 2px 8px; }
       #type-ghost { position: fixed; z-index: 50; pointer-events: none; background: #fff; color: #0f2a4a;
@@ -159,6 +164,14 @@
         <button id="light-all" type="button" title="Light up every suite type" disabled>LIGHT ALL</button>
         <button id="light-none" type="button" title="Turn every suite type back to plain" disabled>LIGHT NONE</button>
       </span>
+      <!-- BUILDINGS (jb, 17 Dec 2026): a PHASE brought in whole is drawn as
+           shell, its suites shown inside it; "phase 1 is completed so we
+           should have the ability to LOCK that phase one suites in". Only
+           shown when the file has one. -->
+      <span class="grp" role="group" aria-label="Buildings" id="buildings-group" hidden>
+        <span class="gl">BUILDINGS</span>
+        <ul id="buildings"></ul>
+      </span>
       <span class="grp" role="group" aria-label="Move">
         <span class="gl">MOVE</span>
         <p id="sel-said"></p>
@@ -168,6 +181,7 @@
         <button id="copy" type="button" title="Copy the picked suite (Ctrl+C)" disabled>COPY</button>
         <button id="paste" type="button" title="Put a copy down: press, then tap the floor where it goes (Ctrl+V)" disabled>PASTE</button>
         <button id="flip" type="button" title="Mirror the picked suite side to side, along its wall" disabled>FLIP</button>
+        <button id="lock" type="button" title="Lock the picked suites so they cannot be moved (press again to unlock)" disabled>LOCK</button>
         <div id="change-to" hidden></div>
       </span>
       <!-- AREAS (jb: "leave a space with no suite and then mark it 'nurse

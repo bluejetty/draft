@@ -79,6 +79,37 @@ behind. Each is one UNDO.
   is PARKED where it was let go (not on another suite), to be put on later.
 - **FLIP**: the picked suite mirrored side to side along its wall.
 
+## A compiled plan, and LOCK (17 Dec 2026, later)
+
+jb: "within Phase 1 and Phase 2 there are holograms placed ... in the
+compiled plan those are dropped off ... can we keep the multiple levels of
+holograms so the suites will also show up?" -- and PHASE 2 looked like "a
+large square building with a T inside it". Then: "phase 1 is completed so we
+should have the ability to LOCK that phase one suites in so they can't be
+moved by the user".
+
+- A suite hologram that holds suites of its own is a **BUILDING**
+  (`suite-plan.js` walk, up to `NEST_DEPTH` 3 deep). Its walls are drawn as
+  shell -- black, no rectangle round it, not a type in the menu -- with its
+  name over its top edge. That rectangle round the whole phase was the
+  "large square".
+- Its suites are pieces like any other, id `BUILDING/suite` (hologram.js's
+  own naming), placed through every hologram they sit in and their
+  levelMaps. They are counted, lit, stacked and overlap-checked with the
+  rest.
+- One inside a building **slides** along its wall. The move is written into
+  the building's copy inside this file (`localMove` turns it back through
+  the building's turn and mirror). It never comes loose. Copy, flip, change
+  type and REMOVE EXTRAS are refused there, with "open PHASE1.draft" --
+  that is where it lives. **A REFRESH of the building in MODEL brings back
+  the phase file's own places**, so a move made here has to be carried into
+  the phase file to keep it.
+- **LOCK**: `locked: true` on a hologram, saved in the .draft and kept by
+  MODEL (drawing-format.js). The BUILDINGS group locks a whole phase; the
+  LOCK button locks picked suites. A locked suite does not slide, flip,
+  change or line up, and a press on it doesn't pan. It can still be copied:
+  the copy is free. Each lock is one UNDO.
+
 ## Coming
 
 - **UPDATE TYPE** from a newer file of it. Opening a phase from the site

@@ -35,6 +35,22 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
+2026-12-17  SUITES INSIDE THE PHASES MISSING IN THE PLANNER (NORTH POINT COMPILED PLAN)
+Seen:   "within Phase 1 and Phase 2 there are holograms placed ... but in
+        the compiled plan those are dropped off"; PHASE 2 "look like a
+        large square building with a T inside it".
+Cause:  the SUITE PLANNER only read the file's own holograms. Each phase
+        was one "suite", drawn with a rectangle round the whole phase, and
+        the suites inside it were never looked at.
+Fix:    a hologram holding suites is a BUILDING: its walls are drawn as
+        shell, and its suites are shown, counted and checked, and slide
+        along their walls. LOCK added for a finished phase (or picked
+        suites), saved in the .draft. PR: planner-nested.
+Guard:  proto/suite-plan-harness.js (compiled plan and LOCK checks),
+        tests/suite-planner-compiled.spec.js.
+```
+
+```
 2026-12-17  3D VIEWER SLOW TO OPEN A BIG SITE (NORTH POINT PHASE 2)
 Seen:   "it takes about 30 seconds for it to load up in the 3d program".
 Cause:  two clean-up passes after the build (seam blending, finish bands)

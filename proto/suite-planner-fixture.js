@@ -17,6 +17,9 @@
 //        middle, slid to the back wall: stands 60..96 x 32..62.
 //   h5   2BD, hidden -- not on the plan, not counted.
 //   h6   an ordinary blue hologram (an existing house) -- not a suite.
+//
+// buildCompiled (at the bottom) brings two of these in whole, as a compiled
+// site plan does.
 const ICF = 'icf', S6 = 'stud_2x6', S4 = 'stud_2x4';
 const LEVELS = [
   { id: 8, name: 'SITE', elev: 0, visible: true },
@@ -78,4 +81,24 @@ function buildDrawing() {
   };
 }
 
-module.exports = { buildDrawing };
+// A COMPILED PLAN (jb, 17 Dec 2026): a site with two phases brought in
+// whole, each one the building above with its suites inside it.
+//   P1   PHASE1, turned 90 and slid 300' along x: a point (x, z) of the
+//        building lands at (300 - z, x). Its h1 stands 270..300 x 10..36;
+//        its h4 (2ND FL) 238..268 x 60..96.
+//   P2   PHASE2, slid 200' along z, with its h1 switched off inside it.
+function buildCompiled() {
+  return {
+    version: 1,
+    levels: LEVELS.map(l => ({ ...l })),
+    activeLevelIdx: 3,
+    planTurn: 0,
+    walls: [], fenestrations: [], fixtures: [], dimensions: [], notes: [],
+    holograms: [
+      holo('P1', 'PHASE1', buildDrawing(), { x: 300, angleDeg: 90 }),
+      holo('P2', 'PHASE2', buildDrawing(), { z: 200, hiddenInside: ['h1'] }),
+    ],
+  };
+}
+
+module.exports = { buildDrawing, buildCompiled };
