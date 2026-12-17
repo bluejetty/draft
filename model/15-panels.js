@@ -7743,6 +7743,8 @@
     windowwell: items => window.ModelWindowWells?.panel(items) || null,
     // A ROOF VENT (jb, 12 Dec 2026), model/34.
     roofvent: items => window.ModelRoofVents?.panel(items) || null,
+    // A SIGN (jb, 17 Dec 2026): its words, font, sizes and colour (model/36).
+    sign: items => window.ModelSigns?.panel(items) || null,
     // AN ELECTRIC ITEM (jb, 6 Dec 2026): its symbol, side, wire (model/33).
     electric: items => window.ModelElectricHand?.panel(items) || null,
     // A NOTE'S LOOK (jb, 10 Nov): pointer, its line and end, text size and
@@ -8820,6 +8822,12 @@
     dimLinkTargets().forEach(({ v, ref }) => {
       const d = Math.hypot(v.x - p.x, v.z - p.z);
       if (ref.kind === 'fixture' && d > DIM_LINK_ON_FT) return;
+      // AND A FLOOR OPENING'S, the same (jb, 16 Dec 2026: "sometimes the dims
+      // don't stick to the floor hole nodes"): a press that missed the corner
+      // and caught a cross line or an edge two inches off took hold of the
+      // corner a foot away anyway, so the dimension rode the hole two inches
+      // short of it. On the corner, or not held by it.
+      if (ref.kind === 'hole' && d > DIM_LINK_ON_FT) return;
       if (d <= within && (!best || d < best.d)) best = { d, ref };
     });
     return best ? { ref: best.ref } : {};

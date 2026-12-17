@@ -195,6 +195,28 @@
   // the drafter's edits; a MOVE still carries it with the flight.
   const stairWellHole = hole => !!hole && hole.hostType === 'floor' && !handHole(hole)
     && Array.isArray(hole.points) && hole.points.length >= 3;
+  // A STAIR'S WELL MOVED ON ITS OWN IS THE DRAFTER'S FROM THEN ON (jb, 16
+  // Dec 2026: "the stair hole moved down previously, and i moved it back and
+  // then i moved down again"). A corner or an edge dragged marks the well
+  // `handShaped`; a MOVE of the whole well did not, so the next change to
+  // the stair cut it fresh around the flight and it jumped back where the
+  // stair said. `before` is the move's own vertex list; the step returned
+  // (or null) rides the move's UNDO, which takes the mark off again. A well
+  // whose stair moved with it is the stair's business (recutWells).
+  const holdMovedWells = before => {
+    const moved = new Set((before || []).map(b => b && b.vtx).filter(Boolean));
+    if (!moved.size) return null;
+    const edits = [];
+    (drawing?.surfaceOpenings || []).forEach(hole => {
+      if (!stairWellHole(hole) || hole.handShaped || !hole.points.some(p => moved.has(p))) return;
+      const ids = [hole.stairId, ...(hole.stairIds || [])].map(Number);
+      const own = (drawing.stairs || []).filter(st => ids.includes(Number(st.id)));
+      if (own.some(st => moved.has(st.start) || moved.has(st.end))) return;
+      edits.push({ item: hole, before: { ...hole } });
+      hole.handShaped = true;
+    });
+    return edits.length ? { kind: 'props', edits } : null;
+  };
   // WHAT THE STRIP SAYS when a floor opening now runs out through a wall:
   // the stretch with no floor under it, which every view draws as one tall
   // wall through the floor package (geometry-2d tallWallSpans).

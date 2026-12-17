@@ -409,6 +409,22 @@
       + ` (${Math.round(performance.now() - t0)} ms)`, !state.faces.length);
     document.body.dataset.loaded = String(state.faces.length);
     redraw();
+    // SIGNS (signs.js, jb 17 Dec 2026): their fonts load on first use, so a
+    // house with lettering is built once without it and again, in place,
+    // when the fonts are in -- the camera left where it is.
+    const SG = window.DraftSigns;
+    if (!pre && SG && Array.isArray(saved.signs) && saved.signs.length && SG.missing(saved.signs).length) {
+      SG.load(saved.signs).then(() => {
+        if (state.saved !== saved) return;
+        const again = window.DraftHouseMesh.build(saved);
+        state.whole = { faces: again.faces, bounds: again.bounds, dirt: again.dirt || null };
+        state.counts = again.counts;
+        state.groups = again.groups || [];
+        useFaces();
+        document.body.dataset.loaded = String(state.faces.length);
+        document.body.dataset.signsLoaded = String(again.counts.signs || 0);
+      });
+    } else if (SG) document.body.dataset.signsLoaded = String(built.counts.signs || 0);
     return built;
   }
 

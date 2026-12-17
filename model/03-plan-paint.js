@@ -1184,6 +1184,8 @@
       // EVERY WINDOW WELL (jb, 2 Dec 2026), for the elevations, sections and
       // 3D (model/28-window-wells.js, window-wells.js).
       windowWells: () => drawing?.windowWells || [],
+      // EVERY SIGN (jb, 17 Dec 2026), for the elevations (model/36, signs.js).
+      signs: () => drawing?.signs || [],
       // EVERY LEVEL'S FIXTURES, for the bath pieces a section looks at.
       fixtures: () => drawing?.fixtures || [],
       // EVERY LEVEL'S RAILINGS (jb, 30 Nov 2026), for the elevations and
@@ -2656,6 +2658,8 @@
         // WHAT THE PAINTER DRAWS IS RECORDED for the snap (elev-snap.js):
         // the view keeps no records of its own to catch.
         const inkRec = window.DraftElevSnap ? window.DraftElevSnap.recorder(ctx, cssW, cssH) : null;
+        // A SIGN'S FONT loads on first use (model/36); this paints again once in.
+        window.ModelSigns?.fontsIn();
         const cutInk = cutTextInk(cut);
         window.DraftCutView.drawCutView(cutEnv(), inkRec ? inkRec.ctx : ctx, cssW, cssH, cut,
           // AND A TENTH OF THE DRAWING OF AIR ROUND IT (Movie, 23 Oct: "make
@@ -2736,6 +2740,8 @@
         // line neon), over everything the view drew.
         if (typeof paintElevSnap === 'function') paintElevSnap();
         if (typeof paintElevDimNode === 'function') paintElevDimNode();
+        // A PICKED SIGN's box on the elevation (model/36).
+        window.ModelSigns?.paintElevation(ctx);
 
         // THE MASK CLIMBS BOTTOM TO TOP, dotted underground first, footing to
         // ridge -- the order a house is actually built in, which is why the
@@ -2834,6 +2840,8 @@
         window.ModelWindowWells?.paint(ctx);
         // THE ROOF VENTS (jb, 12 Dec 2026), model/34: on the ROOF plan.
         window.ModelRoofVents?.paint(ctx);
+        // THE SIGNS (jb, 17 Dec 2026), model/36: on a floor plan's walls.
+        window.ModelSigns?.paint(ctx);
         // ── BEAMS AND COLUMNS ON TOP (jb, 28 Nov 2026: "can you bring the
         // BEAM and columns to the top layer") ─────────────────────────────
         // A beam running along a stairwell was buried under the stair's

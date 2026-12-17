@@ -2141,6 +2141,14 @@ if (!window.DraftDrawingFormat) {
     return RV.cleanList(raw, { levelIds });
   };
 
+  // SIGNS (jb, 17 Dec 2026): raised 3D lettering on a wall's face.
+  // signs.js owns what one is (DraftSigns.clean).
+  const signs = (raw, levelIds) => {
+    const SG = typeof window !== 'undefined' ? window.DraftSigns : null;
+    if (!SG) return (Array.isArray(raw) ? raw : []).filter(r => r && typeof r === 'object');
+    return SG.cleanList(raw, { levelIds });
+  };
+
   const stairs = (rawStairs, levelIds) => {
     const seen = new Set();
     return (Array.isArray(rawStairs) ? rawStairs : []).map(stair => {
@@ -4071,6 +4079,7 @@ if (!window.DraftDrawingFormat) {
     deckStairs,
     windowWells,
     roofVents,
+    signs,
     notes,
     roomTags,
     areaStamp,

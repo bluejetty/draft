@@ -2333,6 +2333,14 @@
       });
     }
 
+    // ── SIGNS (jb, 17 Dec 2026: "the 3D lettering... i should create those
+    // for ROUGH DRAFTER too") ─────────────────────────────────────────────
+    // Each letter the font's own outline (signs.js shapes), stood out from
+    // its wall's face: its back offIn off the face, depthIn thick, its foot
+    // baseIn over its floor. A sign whose font has not loaded yet is left
+    // out; the viewer builds again once it has (viewer.js loadDrawing).
+    buildSigns(saved, levelById, fdn, faces, counts, holedSlab, mark);
+
     // ── RAILINGS (jb, 30 Nov 2026) ───────────────────────────────────────
     const railFrom = faces.length;
     buildRailings(env, stack, faces, counts);
@@ -3214,6 +3222,49 @@
   //
   // `under`, when given, is the colour of what is seen from below: the
   // bottom and the inside of each hole (the ceiling and the stair well).
+  // ── SIGNS: RAISED LETTERING ON A WALL (signs.js) ──────────────────────
+  // A letter is built lying flat -- its outline in plan as (u, -v), its
+  // depth up -- with holedSlab (the middle of an O is a hole through it),
+  // then turned to stand on the wall: plan x to the sign's right, plan y to
+  // its out, plan z to its down. That turn keeps every face turned out.
+  function buildSigns(saved, levelById, fdn, faces, counts, slab, mark) {
+    const S = window.DraftSigns;
+    const list = S && Array.isArray(saved.signs) ? saved.signs : [];
+    if (!list.length) return;
+    const walls = Array.isArray(saved.walls) ? saved.walls : [];
+    list.forEach(raw => {
+      const sign = S.clean(raw);
+      if (!sign) return;
+      const wall = walls.find(w => w && String(w.id) === String(sign.wallId));
+      const F = wall && S.frame(sign, wall);
+      const got = F && S.shapes(sign);
+      if (!got || !got.shapes.length) return;
+      const level = levelById[sign.levelId];
+      const floorY = level && Number.isFinite(level.floorTop) ? level.floorTop
+        : (Number(sign.levelId) === 1 && fdn && Number.isFinite(fdn.slabTop) ? fdn.slabTop : null);
+      if (floorY === null) return;
+      const foot = floorY + S.valueOf(sign, 'baseIn') / 12;
+      const depth = S.valueOf(sign, 'depthIn') / 12;
+      const colour = rgbOf(S.valueOf(sign, 'colour')) || [26, 26, 26];
+      const n0 = faces.length;
+      try {
+        const flat = [];
+        got.shapes.forEach(sh => {
+          const ring = sh.outer.map(p => ({ x: p.u, z: -p.v }));
+          const holes = sh.holes.map(h => h.map(p => ({ x: p.u, z: -p.v })));
+          slab(ring, holes, 0, depth, 'sign', colour, flat);
+        });
+        const R = F.right, N = F.out;
+        const place = p => ({ x: F.o.x + R.x * p.x + N.x * p.y, y: foot - p.z, z: F.o.z + R.z * p.x + N.z * p.y });
+        flat.forEach(f => faces.push({ ...f, pts: f.pts.map(place), kind: 'sign', colour, signId: sign.id }));
+      } catch (e) { faces.length = n0; return; }
+      if (faces.length > n0) {
+        counts.signs = (counts.signs || 0) + 1;
+        mark(n0, level && level.group ? level.group : (Number(sign.levelId) === 1 ? 'fdn' : `L${sign.levelId}`));
+      }
+    });
+  }
+
   function holedSlab(ring, holes, bottom, top, kind, colour, out, under) {
     const below = under || colour;
     if (!holes.length) {

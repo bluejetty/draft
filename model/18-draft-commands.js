@@ -160,7 +160,9 @@
     });
     if (after) edits.push(...(after(entries, holos) || []));
     const reframed = entries.filter(e => e.type === 'stair').map(({ item }) => reframeStair(item));
-    const steps = [moved, ...(edits.length ? [{ kind: 'props', edits }] : []), ...reframed.flatMap(r => r.steps)];
+    const heldWells = holdMovedWells(before);
+    const steps = [moved, ...(edits.length ? [{ kind: 'props', edits }] : []), ...reframed.flatMap(r => r.steps),
+      ...(heldWells ? [heldWells] : [])];
     foldRedim(moved);
     undoStack.push(steps.length > 1 ? { kind: 'batch', steps } : moved);
     markDirty();
@@ -416,6 +418,10 @@
   const draftPickAt = (at, from = null) => {
     if (!at) return null;
     if (from) {
+      // A NODE THE RING LIGHTS beats the protractor's step, as it does for
+      // the LINE tool (model/10 drawPoint, jb 16 Dec 2026).
+      const lit = protractorOn ? drawSnap(at) : {};
+      if (lit.node || lit.bullseye) return { x: lit.pt.x, z: lit.pt.z };
       const steered = lockedPoint(from, at) || protractorPoint(from, at);
       if (steered) return { x: steered.x, z: steered.z };
     }

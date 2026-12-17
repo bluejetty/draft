@@ -26,6 +26,7 @@ the state of the program), then
 
 | | |
 |---|---|
+| [`RUNNING-LOG.md`](RD-DOCUMENTS/RUNNING-LOG.md) | **mistakes jb found drafting real houses, and how each was fixed** — add to it with every such fix |
 | [`DEEP-CLEANUP-ITEMS.md`](RD-DOCUMENTS/DEEP-CLEANUP-ITEMS.md) | work deliberately left for a deep clean, with the traps already mapped |
 | [`RUNNING-THE-HARNESSES.md`](RD-DOCUMENTS/RUNNING-THE-HARNESSES.md) | the Node harnesses under `proto/` — how to run them, what CI does differently, and which scripts edit your tree |
 | [`DEFINITIONS.md`](RD-DOCUMENTS/DEFINITIONS.md) | **what our words mean here** — the terms we use in a particular way, and the ones that collide |

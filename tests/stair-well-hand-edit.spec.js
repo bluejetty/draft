@@ -211,3 +211,75 @@ test('elevation: no tick through the floor strip where the tall stretch ends bes
   }));
   expect(ticks).toEqual([]);
 });
+
+// jb, 16 Dec 2026: "the floor plan the stair hole moved down previously, and
+// i moved it back and then i moved down again into this position" -- and "if
+// it moves the dims should also move too". A corner or edge dragged marked
+// the well handShaped; MOVE of the whole well did not, so the next change to
+// the stair cut it fresh around the flight and it jumped back. Moved whole
+// now marks it too, in the move's own UNDO step, and a hand dimension held
+// on its corner rides with it.
+test('MOVE of a stair\'s well keeps it where it was put; a dimension on its corner rides; UNDO takes both back', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const file = FILE();
+  // A hand dimension from the floor's corner to the well's first corner (-5, -1).
+  file.dimensions = [{ id: 1, levelId: 5, view: 'floor', start: P(0, -1), end: P(-5, -1),
+    endRef: { kind: 'hole', id: 'well', end: 0, x: -5, z: -1 } }];
+  await h.openEditor(page, { drawing: file, url: '/MODEL.html?right=1&level=5&view=floor', webgl: false });
+  await page.keyboard.press('0');
+  await page.waitForTimeout(200);
+  const f = await h.planFrame(page);
+  await page.mouse.click(...f.at(-8.8, -6));
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => selection.map(s => `${s.type}:${s.item.id}`))).toEqual(['hole:well']);
+  await page.keyboard.press('m');
+  await page.waitForTimeout(150);
+  const [x0, y0] = f.at(-8.8, -6);
+  const [x1, y1] = f.at(-8.8, -8);
+  await page.mouse.move(x0, y0);
+  await page.mouse.down();
+  await page.mouse.move(x0, (y0 + y1) / 2, { steps: 4 });
+  await page.mouse.move(x1, y1, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  const read = () => page.evaluate(() => {
+    const o = drawing.surfaceOpenings.find(x => x.id === 'well');
+    return { hand: o.handShaped, zs: o.points.map(p => Math.round(p.z * 1000) / 1000),
+      dim: Math.round(drawing.dimensions[0].end.x * 1000) / 1000 };
+  });
+  const moved = await read();
+  expect(moved.hand).toBe(true);
+  const dz = moved.zs[0] + 1;
+  expect(dz, 'the well went down the plan').toBeLessThan(-0.5);
+  expect(moved.zs).toEqual(WELL.map(p => Math.round((p.z + dz) * 1000) / 1000));
+  // The dimension runs along x: its end keeps its row and takes the corner's x.
+  expect(moved.dim).toBe(-5);
+  // A change to the stair no longer cuts it back round the flight.
+  await page.keyboard.press('Escape');
+  const after = await page.evaluate(() => {
+    editStair(drawing.stairs[0], s => { s.widthFt = 3.25; });
+    return drawing.surfaceOpenings.find(o => o.id === 'well').points.map(p => Math.round(p.z * 1000) / 1000);
+  });
+  expect(after).toEqual(moved.zs);
+  // UNDO the stair change, then the move: the well and its mark go back.
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  const undone = await read();
+  expect(undone.hand).toBeUndefined();
+  expect(undone.zs).toEqual(WELL.map(p => p.z));
+});
+
+// jb, 16 Dec 2026: "sometimes the dims don't stick to the floor hole nodes".
+// A dimension's end takes hold of a hole's corner only when it is ON it: a
+// press that caught an edge or a cross line two inches off used to take the
+// corner a foot away, and rode the hole two inches short of it.
+test('a dimension end holds a hole corner only when it is on the corner', async ({ page }) => {
+  await h.openEditor(page, { drawing: FILE({ handShaped: true }), url: '/MODEL.html?left=1&right=1&level=5&view=floor', webgl: false });
+  const got = await page.evaluate(() => {
+    setTool('dimension');
+    return { on: dimLinkAt({ x: -5, z: -1 }).ref || null, off: dimLinkAt({ x: -5, z: -1 - 2 / 12 }).ref || null };
+  });
+  expect(got.on).toMatchObject({ kind: 'hole', id: 'well', end: 0 });
+  expect(got.off).toBeNull();
+});

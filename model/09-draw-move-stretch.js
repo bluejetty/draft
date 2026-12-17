@@ -90,6 +90,8 @@
     if (type === 'deckstair') return [];
     // A WINDOW WELL rides its foundation wall (model/28) the same way.
     if (type === 'windowwell') return [];
+    // A SIGN hangs on its wall (model/36) the same way.
+    if (type === 'sign') return [];
     // A ROOF VENT is its centre (model/34): MOVE, the arrows and ROTATE carry it.
     if (type === 'roofvent') return item.point ? [item.point] : [];
     // An electric item rides its wall or ceiling spot (model/33).
@@ -272,7 +274,9 @@
       return { item: holo, before: was };
     });
     const reframed = entries.filter(entry => entry.type === 'stair').map(({ item }) => reframeStair(item));
-    const steps = [...(holoEdits.length ? [{ kind: 'props', edits: holoEdits }] : []), ...reframed.flatMap(r => r.steps)];
+    const heldWells = holdMovedWells(before);
+    const steps = [...(holoEdits.length ? [{ kind: 'props', edits: holoEdits }] : []), ...reframed.flatMap(r => r.steps),
+      ...(heldWells ? [heldWells] : [])];
     foldRedim(turn);   // the auto strings re-laid round what turned (redimAfterMove)
     // THE LIFT GOES BACK LAST, after the turn is undone (a batch undoes
     // last first), so the pieces are back on their walls as they stood.
@@ -529,7 +533,9 @@
     // THE SAME UNDO RECORD AS A TURN: the points back, the corners joined.
     const flipped = { kind: 'rotate', before, detached, wells };
     const reframed = entries.filter(e => e.type === 'stair').map(({ item }) => reframeStair(item));
-    const steps = [flipped, ...(edits.length ? [{ kind: 'props', edits }] : []), ...reframed.flatMap(r => r.steps)];
+    const heldWells = holdMovedWells(before);
+    const steps = [flipped, ...(edits.length ? [{ kind: 'props', edits }] : []), ...reframed.flatMap(r => r.steps),
+      ...(heldWells ? [heldWells] : [])];
     foldRedim(flipped);
     undoStack.push(steps.length > 1 ? { kind: 'batch', steps } : flipped);
     markDirty();
@@ -2014,9 +2020,11 @@
     const reframed = [...(set.stairs || []).map(reframeStair),
       ...(carrying ? reframeStairsOn([Number(set.run[0].levelId)], set.stairs || []) : [])];
     const framedSaid = stairFramingSaid(reframed);
+    // A STAIR'S WELL MOVED ON ITS OWN keeps where it was put (model/11).
+    const heldWells = holdMovedWells(set.before);
     return {
       steps: [...(stepped.edits.length ? [{ kind: 'props', edits: stepped.edits }] : []),
-        ...reframed.flatMap(r => r.steps)],
+        ...reframed.flatMap(r => r.steps), ...(heldWells ? [heldWells] : [])],
       said: `${stepped.said.length ? ` ${stepped.said.join('. ')}.` : ''}${framedSaid}`,
     };
   };
@@ -2175,8 +2183,9 @@
     });
     const settled = settleSelectionMove({ run: null, stairs: stairsMoved });
     const stretchStep = foldRedim({ kind: 'rotate', before, detached: [], wells });
+    const heldWells = holdMovedWells(before);
     const steps = [stretchStep,
-      ...(props.length ? [{ kind: 'props', edits: props }] : []), ...settled.steps];
+      ...(props.length ? [{ kind: 'props', edits: props }] : []), ...settled.steps, ...(heldWells ? [heldWells] : [])];
     undoStack.push(steps.length > 1 ? { kind: 'batch', steps } : steps[0]);
     markDirty();
     setTool(RESTING_TOOL);
@@ -2341,6 +2350,14 @@
         canvas.setPointerCapture(event.pointerId);
         return;
       }
+      // A SIGN slides along its wall the same way (model/36).
+      const sign = selection.length === 1 && selection[0].type === 'sign' && window.ModelSigns
+        ? selection[0].item : null;
+      if (sign) {
+        moveState.drag = { kind: 'sign', at, md: { kind: 'sign', ...window.ModelSigns.moveGrab(sign, at) }, moved: false };
+        canvas.setPointerCapture(event.pointerId);
+        return;
+      }
       const set = fixtureSetSlide(at);
       if (set) {
         moveState.drag = set;
@@ -2463,6 +2480,11 @@
     if (d.kind === 'windowwell') {
       window.ModelWindowWells.dragTo(d.md, at);
       d.lit = d.md.lit;
+      paint();
+      return;
+    }
+    if (d.kind === 'sign') {
+      window.ModelSigns.dragTo(d.md, at);
       paint();
       return;
     }
@@ -2691,6 +2713,12 @@
     }
     if (d.kind === 'windowwell') {
       if (d.moved) window.ModelWindowWells.dragEnd(d.md);
+      finishTypedMidDrag();
+      paint();
+      return;
+    }
+    if (d.kind === 'sign') {
+      if (d.moved) window.ModelSigns.dragEnd(d.md);
       finishTypedMidDrag();
       paint();
       return;

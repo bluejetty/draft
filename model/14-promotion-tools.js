@@ -391,7 +391,12 @@
     if (jogged) {
       jogRingsFollow({ jog: step.jog });
       step.jog.forEach(j => (j.farRings || []).forEach(({ pt }) => { pt.x = j.far.x; pt.z = j.far.z; }));
-    } else undoStack.push(step);
+    } else {
+      // The drag's UNDO took a moved stair well's mark off with it: put
+      // back, in this step (model/11 holdMovedWells).
+      const held = holdMovedWells(m.before);
+      undoStack.push(held ? { kind: 'batch', steps: [step, held] } : step);
+    }
     foldRedim(step);
     m.step = step; m.dx = dx; m.dz = dz;
     lengthBox.blur();

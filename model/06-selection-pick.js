@@ -400,6 +400,10 @@
       const ring = window.ModelWindowWells.footprintOf(item);
       if (ring) out.push({ type: 'windowwell', item, parts: [ring] });
     });
+    if (filterAllows('sign')) (window.ModelSigns?.list() || []).forEach(item => {
+      const ring = window.ModelSigns.footprintOf(item);
+      if (ring) out.push({ type: 'sign', item, parts: [ring] });
+    });
     if (filterAllows('roofvent')) (window.ModelRoofVents?.list() || []).forEach(item => {
       out.push({ type: 'roofvent', item, parts: [window.ModelRoofVents.footprintOf(item)] });
     });
@@ -1662,6 +1666,11 @@
     if (filterAllows('windowwell')) {
       const well = window.ModelWindowWells?.at(worldPt);
       if (well && take({ type: 'windowwell', item: well })) return out;
+    }
+    // A SIGN (jb, 17 Dec 2026), model/36: ahead of the wall it hangs on.
+    if (filterAllows('sign')) {
+      const sign = window.ModelSigns?.at(worldPt);
+      if (sign && take({ type: 'sign', item: sign })) return out;
     }
     // A ROOF VENT (jb, 12 Dec 2026), model/34: ahead of the roof it sits on.
     if (filterAllows('roofvent')) {

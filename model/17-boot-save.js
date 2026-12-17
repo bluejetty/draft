@@ -197,6 +197,9 @@
       // ROOF VENTS (jb, 12 Dec 2026), the same way (model/34).
       ...(parsed.roofVents !== undefined && F.roofVents
         ? { roofVents: F.roofVents(parsed.roofVents, levelIds) } : {}),
+      // SIGNS (jb, 17 Dec 2026), the same way (model/36).
+      ...(parsed.signs !== undefined && F.signs
+        ? { signs: F.signs(parsed.signs, levelIds) } : {}),
     };
     if (WT.adoptFinishSettings) WT.adoptFinishSettings(drawing);
     adoptNotes();
