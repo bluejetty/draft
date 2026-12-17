@@ -1,0 +1,110 @@
+# RUNNING LOG — mistakes found in use, and how they were fixed
+
+jb, 16 Dec 2026: "ok do you want to make the RUNNING LOG and next time i find
+mistakes i'll ask you to log them there".
+
+This is the readable record of what went wrong **while drafting real
+houses**, and what was done about it. The commit history has every change;
+this has the ones that came from using the program, in a few lines each, so
+a new session (or jb) can see what has already been found and fixed.
+
+## How to add an entry
+
+- **Newest first**, under the right section.
+- **No client names, addresses, legal descriptions or permit numbers.** Name
+  a house by a short label (the file name, e.g. TIMBERHOUSE), never the owner.
+- Each entry has five lines:
+
+```
+YYYY-MM-DD  SHORT TITLE (HOUSE LABEL)
+Seen:   what jb saw, in his words where possible.
+Cause:  why it happened.
+Fix:    what changed, and the PR.
+Guard:  the test (or harness check) that stops it coming back.
+```
+
+- A mistake not fixed yet still goes in, with `Fix: open` and what is known.
+- **HOUSE TEXT** mistakes go in their own section. When one is fixed, the
+  AI instructions (`house-text-ai/ROUGH-DRAFTER-HOUSE-TEXT-INSTRUCTIONS.txt`)
+  get a "not this ... this" line in the same change, and a convention that
+  changes is noted here with why. The instructions file stays the one place
+  the conventions are written; this log is how they got there.
+
+---
+
+## Drafting
+
+```
+2026-12-16  STAIR HOLE JUMPED BACK AFTER IT WAS MOVED (TIMBERHOUSE)
+Seen:   "the stair hole moved down previously, and i moved it back and then
+        i moved down again into this position".
+Cause:  a corner or edge dragged marked a stair's well handShaped; MOVE (and
+        ROTATE, MIRROR, STRETCH, a nudge) of the whole well did not, so the
+        next change to the stair cut it fresh round the flight.
+Fix:    any move of the well on its own marks it, in the move's own UNDO
+        step (model/11 holdMovedWells). PR #1619.
+Guard:  tests/stair-well-hand-edit.spec.js "MOVE of a stair's well keeps it
+        where it was put; a dimension on its corner rides; UNDO takes both
+        back".
+```
+
+```
+2026-12-16  RING ON THE CORNER, LINE LANDS OFF IT (TIMBERHOUSE)
+Seen:   "the snap cirle works good but when the lineis placed its a bit off".
+Cause:  with the protractor (45 / 30 steps) up, the hover ring lit the node
+        but the press went down on the protractor's step: 0.6" to 1.6" off
+        corners that were not dead on the step.
+Fix:    a node the ring lights beats the protractor's step, for LINE and the
+        drawing tools (model/10 drawPoint) and MIRROR / ROTATE picks
+        (model/18 draftPickAt). PR #1619.
+Guard:  tests/protractor-node-catch.spec.js.
+```
+
+```
+2026-12-16  A PRESS NEAR A HOLE CORNER DIDN'T SNAP (TIMBERHOUSE)
+Seen:   "i try to start a line on the node of the floor hole and it is off
+        abit".
+Cause:  a node caught from 2" on the plan, but never less than 4 px; at
+        whole-floor zoom (about 25 px a foot) that was 4 px, so a press 5 or
+        6 px off went down where the hand was.
+Fix:    a node's floor is 8 px, but never past 6" on the plan (zoomed right
+        out a foot is 8 px, and 8 px took the neighbouring corner of a
+        one-foot jog), and never under 4 px. Yellow corners and faces keep
+        4 px. PR #1619.
+Guard:  tests/snap-settings.spec.js "zoomed in close a node reaches 16 px";
+        proto/snap-strength-mutants.js; tests/entry-door-clear.spec.js and
+        tests/roof-against-wall.spec.js (the one-foot jogs).
+```
+
+```
+2026-12-16  DIMENSIONS DIDN'T STICK TO THE HOLE CORNERS (TIMBERHOUSE)
+Seen:   "sometimes the dims don't stick to the floor hole nodes", and "if it
+        moves the dims should also move too".
+Cause:  a dimension end took hold of any hole corner within a foot, so an
+        end that missed the corner (caught an edge or a cross line instead)
+        rode the hole about 2" short of it. TIMBERHOUSE's dimension 75680 is
+        one: redraw it.
+Fix:    a dimension end holds a floor opening's corner only when it is on
+        it (model/15 dimLinkAt). Ends on the corner already followed a moved
+        hole. PR #1619.
+Guard:  tests/stair-well-hand-edit.spec.js "a dimension end holds a hole
+        corner only when it is on the corner".
+```
+
+```
+2026-12-16  FLUSH / BEAM NAME SEEMED TO CHANGE SIZE WITH THE ZOOM (LAYOUT)
+Seen:   "the text for FLUSH BEAM etc changes size as i zoom in and out can
+        we make it fixed size".
+Cause:  the letters already scaled with the sheet, but their 5 px gap to the
+        beam line did not, so zooming in walked the words onto the line and
+        zooming out floated them off it.
+Fix:    the gap and the FLUSH / DROPPED click box scale with the letters
+        (render-2d inkOf). PR #1620.
+Guard:  proto/render-2d-harness.js "beam tag gap", and its mutants.
+```
+
+---
+
+## HOUSE TEXT
+
+Nothing logged yet.

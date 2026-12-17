@@ -23,6 +23,14 @@ program, RUFF DRAFTER and ROUGH DRAFTER. Live at roughdrafter.com (GitHub
 Pages) and ruffdrafter.com (Cloudflare Pages); both deploy from `main` on
 every merge, so **a merge is a release**.
 
+**THE RUNNING LOG** (jb, 16 Dec 2026). When jb reports a mistake he hit
+drafting a real house, the fix adds an entry to
+`RD-DOCUMENTS/RUNNING-LOG.md` in the same PR: what he saw, the cause, the
+fix and the test that guards it. A HOUSE TEXT mistake also gets a "not
+this ... this" line in `house-text-ai/ROUGH-DRAFTER-HOUSE-TEXT-INSTRUCTIONS.txt`.
+No client names or addresses in either. Read the log before chasing a
+report: it may already be there.
+
 **Where things are** (full map in `RD-DOCUMENTS/ARCHITECTURE.md`):
 
 - **`MODEL.html` is the editor jb uses**, about 1,600 lines of markup; its
