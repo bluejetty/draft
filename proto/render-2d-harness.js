@@ -1072,6 +1072,24 @@ suite('drawBeamSpanTags2D', 'each span says FLUSH or DROPPED, opposite the name'
   R.drawBeamSpanTags2D(printing, toS, spans, {}, structEnv({ isPrinting: true }));
   expect('a printing pass writes none', count(printing, 'fillText'), 0);
 });
+// jb, 17 Dec 2026: "the text for FLUSH BEAM etc changes size as i zoom in
+// and out". The letters took the sheet's ink scale; the gap to the line did
+// not, so the words walked onto the line zooming in and off it zooming out.
+suite('beam tag gap', 'the name and the span tags stand off the line at the ink scale', R => {
+  const at = inkScale => {
+    const ctx = recordingCtx();
+    const env = structEnv(inkScale ? { inkScale } : {});
+    R.drawBeam2D(ctx, toS, SPAN, { spanTags: true }, env);
+    const tags = recordingCtx();
+    const hits = R.drawBeamSpanTags2D(tags, toS, R.beamSpans([SPAN], []), {}, env);
+    return { name: calls(ctx, 'fillText')[0][2], tag: calls(tags, 'fillText')[0][2], hit: hits[0].y1 - hits[0].y0 };
+  };
+  const one = at(null), two = at(2), half = at(0.5);
+  expect('no ink scale: the 5px of old', `${one.name},${one.tag}`, '-5,5');
+  expect('twice the zoom, twice the gap', `${two.name},${two.tag}`, '-10,10');
+  expect('half the zoom, half the gap', `${half.name},${half.tag}`, '-2.5,2.5');
+  expect('the click box grows with it', two.hit, one.hit * 2);
+});
 suite('beamSpanRuns', 'touching spans of one mode on one line share one tag, never across a column', R => {
   const ctx = recordingCtx();
   const pieces = [{ ...SPAN, end: { x: 4, z: 0 } }, { ...SPAN, id: 2, start: { x: 4, z: 0 }, end: { x: 7, z: 0 } }, { ...SPAN, id: 3, start: { x: 7, z: 0 } }];
@@ -5068,7 +5086,13 @@ function coverage() {
     ['beamTagSides takes a row anywhere on the floor for this beam\'s string',
       src => src.replace('if (Math.abs(off) <= ON_LINE_FT || Math.abs(off) > nearFt) return;', '')],
     ['drawBeam2D draws a +across tag on the old side',
-      src => src.replace("offset: flip ? -5 : 5,", 'offset: 5,')],
+      src => src.replace("offset: flip ? -gap : gap,", 'offset: gap,')],
+    ['drawBeam2D holds the name 5px off the line whatever the zoom',
+      src => src.replace('const gap = 5 * inkOf(env);', 'const gap = 5;')],
+    ['drawBeamSpanTags2D holds its tag 5px off the line whatever the zoom',
+      src => src.replace('const offset = (flip ? 5 : -5) * k;', 'const offset = flip ? 5 : -5;')],
+    ['drawBeamSpanTags2D keeps a 9px click box under zoomed letters',
+      src => src.replace('const fontPx = 9 * k;', 'const fontPx = 9;')],
     ['drawBeam2D hangs a +across tag from its bottom, across the line',
       src => src.replace("baseline: flip ? 'top' : 'bottom'", "baseline: 'bottom'")],
     ['drawBeam2D tags a piece told to say nothing',
