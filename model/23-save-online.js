@@ -221,7 +221,7 @@
   const lastName = () => { try { return localStorage.getItem(LAST_NAME_STORE) || ''; } catch { return ''; } };
   const rememberName = name => { try { localStorage.setItem(LAST_NAME_STORE, name); } catch { /* private window */ } };
   const generated = () => {
-    try { return nameFrom(window.DraftDrawingFormat.drawingFileName('draft', undefined, drawing?.projectInfo?.name)); } catch { return ''; }
+    try { return nameFrom(window.DraftDrawingFormat.drawingFileName('draft', undefined, drawing?.projectInfo)); } catch { return ''; }
   };
   const paintPreview = () => {
     const n = cleanName(nameBox.value);

@@ -732,6 +732,8 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // send or open the drawing as SAVE AS, ONLINE and OPEN do and
             // author nothing, so no absence row moves.
             'save-as-binder', 'online-mode-binder', 'binder-save', 'binder-save-anyway',
+            // SAVE AS's FOLDER name, copied (18 Dec 2026).
+            'save-as-folder-copy',
             'binder-cancel', 'binder-refresh',
             // SAVE AS ON A SHELF ASKS WHICH (jb, 18 Dec 2026: "make a prompt so
             // the user doesn't get confused as to what he's saving"): this
@@ -1303,8 +1305,8 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
           // AND THE LESSON'S "Don't show this again" tick, a setting.
           inputs: ['size-w', 'size-d', 'frozen-length', 'frozen-angle',
             'file-input', 'save-as-name', 'garage-lesson-off',
-            // SAVE AS's PROJECT box, the PROJECT NAME in the file name (18 Dec 2026).
-            'save-as-project',
+            // SAVE AS's OWNER and ADDRESS boxes, in the file name (18 Dec 2026).
+            'save-as-owner', 'save-as-address', 'save-as-start',
             // The ONLINE card's name, password and "remember" tick (28 Nov 2026).
             'online-name', 'online-password', 'online-remember',
             // The binder card's job, file name, password and tick, and SAVE

@@ -1065,31 +1065,62 @@
   const fileGuardLease = fileGuard && fileGuard.querySelector('[data-guard-lease]');
   const saveAsBox = document.getElementById('save-as');
   const saveAsName = document.getElementById('save-as-name');
-  // THE PROJECT BOX on the SAVE AS card (jb, 18 Dec 2026): the PROJECT tab's
-  // PROJECT NAME, in the file name after the date. Typing it re-names the
-  // file below while that is still the name it was given; a name typed over
-  // by hand is left alone. Written to the drawing when the file is saved.
-  const saveAsProject = saveAsBox ? saveAsBox.querySelector('[data-save-as-project]') : null;
+  // OWNER AND ADDRESS on the SAVE AS card (jb, 18 Dec 2026: "prompt the guy
+  // to enter OWNER and ADDRESS and if he only enters one use only one, or if
+  // both use both"): the PROJECT tab's OWNER and CIVIC ADDRESS, in the file
+  // name after the date. Typing re-names the file below while that is still
+  // the name it was given; a name typed over by hand is left alone. Written
+  // to the drawing when the file is saved, so the titleblock has them too.
+  const saveAsOwner = saveAsBox ? saveAsBox.querySelector('[data-save-as-owner]') : null;
+  const saveAsAddress = saveAsBox ? saveAsBox.querySelector('[data-save-as-address]') : null;
   const saveAsProjectRow = saveAsBox ? saveAsBox.querySelector('[data-save-as-project-row]') : null;
-  if (saveAsProjectRow) saveAsProjectRow.hidden = false;
+  if (saveAsProjectRow && saveAsOwner && saveAsAddress) saveAsProjectRow.hidden = false;
+  const saveAsStart = saveAsBox ? saveAsBox.querySelector('[data-save-as-start]') : null;
+  const saveAsFolder = saveAsBox ? saveAsBox.querySelector('[data-save-as-folder-name]') : null;
+  const saveAsTyped = () => ({ ...(drawing?.projectInfo || {}),
+    client: (saveAsOwner?.value || '').replace(/\s+/g, ' ').trim(),
+    address: (saveAsAddress?.value || '').replace(/\s+/g, ' ').trim(),
+    ...(saveAsStart && /^\d{4}-\d{2}-\d{2}$/.test(saveAsStart.value) ? { startDate: saveAsStart.value } : {}) });
+  // THE FOLDER the job's files go in (jb, 18 Dec 2026: the start date "should
+  // only be used for the FOLDER for the projects"), shown to copy -- a page
+  // cannot make one.
+  const paintSaveAsFolder = () => {
+    if (saveAsFolder) saveAsFolder.textContent = window.DraftDrawingFormat.projectFolderName(saveAsTyped());
+  };
   let saveAsGiven = '';
-  if (saveAsProject) {
-    saveAsProject.addEventListener('input', () => {
-      if (saveAsName.value !== saveAsGiven) return;
-      saveAsGiven = generatedFileName(saveAsProject.value);
-      saveAsName.value = saveAsGiven;
-    });
-  }
+  [saveAsOwner, saveAsAddress].filter(Boolean).forEach(box => box.addEventListener('input', () => {
+    paintSaveAsFolder();
+    if (saveAsName.value !== saveAsGiven) return;
+    saveAsGiven = generatedFileName(saveAsTyped());
+    saveAsName.value = saveAsGiven;
+  }));
+  if (saveAsStart) saveAsStart.addEventListener('input', paintSaveAsFolder);
+  const saveAsFolderCopy = saveAsBox ? saveAsBox.querySelector('[data-save-as-folder-copy]') : null;
+  if (saveAsFolderCopy) saveAsFolderCopy.addEventListener('click', async () => {
+    const name = saveAsFolder ? saveAsFolder.textContent : '';
+    try { await navigator.clipboard.writeText(name); sayOnStrip(`Copied ${name} \u2014 make a folder with that name and save into it.`); }
+    catch { sayOnStrip(`Folder name: ${name}`); }
+  });
+  // THE PROJECT NAME FROM THEM (jb, 18 Dec 2026: "derive the PROJECT NAME
+  // from that automatically and the guy won't need to make the project
+  // name"): OWNER - ADDRESS, owner first. Only while the name is blank or is
+  // still the one made this way -- a name typed on the PROJECT tab is his.
+  const autoProjectName = info => [info?.client, info?.address]
+    .map(v => String(v || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' - ');
   const takeSaveAsProject = () => {
-    if (!saveAsProject || !drawing) return;
-    const name = saveAsProject.value.replace(/\s+/g, ' ').trim();
-    if (name === String(drawing.projectInfo?.name || '')) return;
-    drawing.projectInfo = { ...(drawing.projectInfo || {}), name };
+    if (!saveAsOwner || !saveAsAddress || !drawing) return;
+    const typed = saveAsTyped(), had = drawing.projectInfo || {};
+    const oldName = String(had.name || '').trim();
+    if (!oldName || oldName === autoProjectName(had)) typed.name = autoProjectName(typed);
+    if (typed.client === String(had.client || '') && typed.address === String(had.address || '')
+      && String(typed.name || '') === String(had.name || '')
+      && String(typed.startDate || '') === String(had.startDate || '')) return;
+    drawing.projectInfo = typed;
     markDirty();
   };
 
   const chosenExtension = () => (fileExtPick ? fileExtPick.value : 'draft');
-  const generatedFileName = (project = drawing?.projectInfo?.name) =>
+  const generatedFileName = (project = drawing?.projectInfo) =>
     window.DraftDrawingFormat.drawingFileName(chosenExtension(), undefined, project);
   // THE LAST FILE A SAVE DIALOG WROTE, so the NOTES pad's SAVE AS TXT can
   // open its dialog in the same folder (`startIn` takes a handle and opens
@@ -1813,7 +1844,13 @@
   };
   const openSaveAsCard = () => {
     if (!drawing || !saveAsBox || !saveAsName) return;
-    if (saveAsProject) saveAsProject.value = drawing.projectInfo?.name || '';
+    if (saveAsOwner) saveAsOwner.value = drawing.projectInfo?.client || '';
+    if (saveAsAddress) saveAsAddress.value = drawing.projectInfo?.address || '';
+    if (saveAsStart) {
+      const d = new Date(), two = n => String(n).padStart(2, '0');
+      saveAsStart.value = drawing.projectInfo?.startDate || `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+    }
+    paintSaveAsFolder();
     saveAsName.value = saveAsGiven = generatedFileName();
     paintSaveAsToll();
     // TOLD ON THE CARD, before the press (jb, 1 Dec 2026).
@@ -1823,11 +1860,17 @@
     }
     saveAsBox.hidden = false;
     paint();
+    // NO OWNER OR ADDRESS YET: the cursor waits in OWNER (jb, 18 Dec 2026),
+    // so the first save of a job asks for them by being where the typing
+    // goes -- type, Tab, type, Enter, saved. Not required: Enter on the empty
+    // boxes saves with the date alone, as before.
     saveAsName.focus();
     // SELECTED, NOT EMPTY. The generated name is the answer most of the time
     // and typing over a selection is one keystroke; an empty box would make
     // the drafter invent a name they did not want to think about.
     saveAsName.select();
+    // The file name keeps its selection for a click back into it.
+    if (saveAsOwner && saveAsAddress && !saveAsOwner.value.trim() && !saveAsAddress.value.trim()) saveAsOwner.focus();
   };
   const closeSaveAs = () => {
     if (saveAsBox) saveAsBox.hidden = true;
@@ -1904,10 +1947,10 @@
       }
     });
     saveAsBox.querySelector('[data-save-as-cancel]').addEventListener('click', closeSaveAs);
-    if (saveAsProject) saveAsProject.addEventListener('keydown', event => {
+    [saveAsOwner, saveAsAddress].filter(Boolean).forEach(box => box.addEventListener('keydown', event => {
       if (event.key === 'Enter') { event.preventDefault(); saveAsBox.querySelector('[data-save-as-go]').click(); }
       else if (event.key === 'Escape') { event.preventDefault(); closeSaveAs(); }
-    });
+    }));
     saveAsName.addEventListener('keydown', event => {
       if (event.key === 'Enter') {
         event.preventDefault();
