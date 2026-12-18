@@ -1065,10 +1065,32 @@
   const fileGuardLease = fileGuard && fileGuard.querySelector('[data-guard-lease]');
   const saveAsBox = document.getElementById('save-as');
   const saveAsName = document.getElementById('save-as-name');
+  // THE PROJECT BOX on the SAVE AS card (jb, 18 Dec 2026): the PROJECT tab's
+  // PROJECT NAME, in the file name after the date. Typing it re-names the
+  // file below while that is still the name it was given; a name typed over
+  // by hand is left alone. Written to the drawing when the file is saved.
+  const saveAsProject = saveAsBox ? saveAsBox.querySelector('[data-save-as-project]') : null;
+  const saveAsProjectRow = saveAsBox ? saveAsBox.querySelector('[data-save-as-project-row]') : null;
+  if (saveAsProjectRow) saveAsProjectRow.hidden = false;
+  let saveAsGiven = '';
+  if (saveAsProject) {
+    saveAsProject.addEventListener('input', () => {
+      if (saveAsName.value !== saveAsGiven) return;
+      saveAsGiven = generatedFileName(saveAsProject.value);
+      saveAsName.value = saveAsGiven;
+    });
+  }
+  const takeSaveAsProject = () => {
+    if (!saveAsProject || !drawing) return;
+    const name = saveAsProject.value.replace(/\s+/g, ' ').trim();
+    if (name === String(drawing.projectInfo?.name || '')) return;
+    drawing.projectInfo = { ...(drawing.projectInfo || {}), name };
+    markDirty();
+  };
 
   const chosenExtension = () => (fileExtPick ? fileExtPick.value : 'draft');
-  const generatedFileName = () =>
-    window.DraftDrawingFormat.drawingFileName(chosenExtension());
+  const generatedFileName = (project = drawing?.projectInfo?.name) =>
+    window.DraftDrawingFormat.drawingFileName(chosenExtension(), undefined, project);
   // THE LAST FILE A SAVE DIALOG WROTE, so the NOTES pad's SAVE AS TXT can
   // open its dialog in the same folder (`startIn` takes a handle and opens
   // beside it).
@@ -1791,7 +1813,8 @@
   };
   const openSaveAsCard = () => {
     if (!drawing || !saveAsBox || !saveAsName) return;
-    saveAsName.value = generatedFileName();
+    if (saveAsProject) saveAsProject.value = drawing.projectInfo?.name || '';
+    saveAsName.value = saveAsGiven = generatedFileName();
     paintSaveAsToll();
     // TOLD ON THE CARD, before the press (jb, 1 Dec 2026).
     if (!holdsLease() && saveAsTollLine) {
@@ -1835,6 +1858,7 @@
   document.getElementById('file-save-as').addEventListener('click', paintZipToll);
   if (saveAsBox && saveAsBox.querySelector('[data-save-as-zip]')) {
     saveAsBox.querySelector('[data-save-as-zip]').addEventListener('click', async () => {
+      takeSaveAsProject();
       const typed = saveAsName.value.trim() || generatedFileName();
       const zipName = `${typed.replace(/\.(zip|draft|json|model|plan)$/i, '')}.zip`;
       if (!zipAffordable()) { paintZipToll(); return; }
@@ -1853,6 +1877,7 @@
   }
   if (saveAsBox) {
     saveAsBox.querySelector('[data-save-as-go]').addEventListener('click', async () => {
+      takeSaveAsProject();
       const typed = saveAsName.value.trim() || generatedFileName();
       // NO BONE, NO PICKER: the card stays up with the price line in red.
       if (!saveAsAffordable()) { paintSaveAsToll(); return; }
@@ -1879,6 +1904,10 @@
       }
     });
     saveAsBox.querySelector('[data-save-as-cancel]').addEventListener('click', closeSaveAs);
+    if (saveAsProject) saveAsProject.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); saveAsBox.querySelector('[data-save-as-go]').click(); }
+      else if (event.key === 'Escape') { event.preventDefault(); closeSaveAs(); }
+    });
     saveAsName.addEventListener('keydown', event => {
       if (event.key === 'Enter') {
         event.preventDefault();

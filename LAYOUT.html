@@ -8064,7 +8064,8 @@ page.componentDidMount();
     if (title) button.title = title;
   };
   const extension = () => (fileExt && fileExt.value) || 'draft';
-  const fileName = () => window.DraftDrawingFormat.drawingFileName(extension());
+  const fileName = () => window.DraftDrawingFormat.drawingFileName(extension(), undefined,
+    window.DraftDrawingFormat.projectInfo(page._saved?.projectInfo).name);
   // EVERY SHEET CHANGE WRITTEN BEFORE ANYTHING READS THE STORE.
   const settle = async () => { try { await page._saveQueue; } catch { /* said at the foot */ } };
   const blobUrl = blob => new Promise((resolve, reject) => {

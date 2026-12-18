@@ -949,6 +949,12 @@ ${trio(true)}
     <!-- THE PRICE, painted on open from the bone wallet (jb, 11 Nov 2026:
          a SAVE AS costs 1 bone; refused at 0). The plain SAVE is free. -->
     <p class="save-as-toll" data-save-as-toll></p>
+    <!-- THE PROJECT'S NAME, put in the file name after the date (jb, 18 Dec
+         2026). MODEL shows it and writes it to the PROJECT tab's PROJECT
+         NAME; a page that does not wire it leaves it hidden. -->
+    <label class="save-as-project" data-save-as-project-row hidden>PROJECT
+      <input id="save-as-project" data-save-as-project type="text" spellcheck="false" autocomplete="off"
+        aria-label="Project name" placeholder="Project name (goes in the file name)" /></label>
     <input id="save-as-name" data-save-as-name type="text" spellcheck="false"
       autocomplete="off" aria-label="File name" />
     <div class="promote-row">

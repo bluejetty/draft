@@ -4028,12 +4028,21 @@ if (!window.DraftDrawingFormat) {
     .replace(/^\./, '')
     .replace(/[^a-z0-9_-]/g, '') || 'json';
 
-  const drawingFileName = (extension, at) => {
+  // THE PROJECT'S NAME AFTER THE DATE (jb, 18 Dec 2026: "my rough drafter
+  // file saving system ... doesn't have the name of the project (just the date
+  // but no project name)" -- his ArchiCAD folders are dated AND named). The
+  // date stays first, so a folder still sorts oldest to newest; the name is
+  // the PROJECT tab's PROJECT NAME, with the characters a file name cannot
+  // carry taken out. No name, the date alone, as before.
+  const fileNamePart = value => String(value ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
+    .replace(/\s+/g, ' ').trim().replace(/^\.+|\.+$/g, '').slice(0, 60).trim();
+  const drawingFileName = (extension, at, project) => {
     const when = at instanceof Date ? at : new Date();
     const pad = n => String(n).padStart(2, '0');
     const stamp = `${when.getFullYear()}${pad(when.getMonth() + 1)}${pad(when.getDate())}`
       + `T${pad(when.getHours())}${pad(when.getMinutes())}`;
-    return `${stamp}.${drawingFileExtension(extension)}`;
+    const name = fileNamePart(project);
+    return `${stamp}${name ? `_${name}` : ''}.${drawingFileExtension(extension)}`;
   };
 
   // ── A SUITE OPENED BY ITSELF (jb, 8 Dec 2026: "i'm trying to save just a

@@ -2531,7 +2531,7 @@
     const sheet = document.createElement('div');
     sheet.id = 'presentation';
     sheet.dataset.presentation = '';
-    const name = drawing?.projectInfo?.projectName || 'UNTITLED';
+    const name = drawing?.projectInfo?.name || drawing?.projectInfo?.projectName || 'UNTITLED';
     inDaylight(() => {
       // Page 1 is taken BEFORE page 2, because page 2 moves the camera to fit
       // and page 1 is the whole point of the button: the view as it stands.

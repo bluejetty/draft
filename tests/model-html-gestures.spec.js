@@ -1303,6 +1303,8 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
           // AND THE LESSON'S "Don't show this again" tick, a setting.
           inputs: ['size-w', 'size-d', 'frozen-length', 'frozen-angle',
             'file-input', 'save-as-name', 'garage-lesson-off',
+            // SAVE AS's PROJECT box, the PROJECT NAME in the file name (18 Dec 2026).
+            'save-as-project',
             // The ONLINE card's name, password and "remember" tick (28 Nov 2026).
             'online-name', 'online-password', 'online-remember',
             // The binder card's job, file name, password and tick, and SAVE
