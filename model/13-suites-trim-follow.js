@@ -4379,6 +4379,11 @@
     const F = window.DraftDrawingFormat;
     const name = file.name.replace(/\.[^.]+$/, '');
     if (refreshing) {
+      // A FOOTPRINT REFRESHES AS A FOOTPRINT, and a site plan placed by its
+      // footprint is placed again by the footprint as it now stands.
+      const boiled = siteFootprintFor(parsed, name, file.name);
+      if (boiled) parsed = boiled.source;
+      const bySite = siteByFootprint(parsed, { x: Number(refreshing.pivotX) || 0, z: Number(refreshing.pivotZ) || 0 });
       const [fresh] = F.holograms([{ ...refreshing, source: parsed }]);
       if (!fresh) return;
       // EVERY COPY OF THE SAME FILE TAKES THE NEWER ONE (Movie, 17 Oct:
@@ -4389,7 +4394,7 @@
       const edits = copies.map(h => {
         const before = { ...h };
         // ...and now says which file that was, the one just picked.
-        Object.assign(h, { source: fresh.source, name, fileName: file.name });
+        Object.assign(h, { source: fresh.source, name, fileName: file.name }, bySite ? bySite.place : {});
         delete h.fromShelf;
         return { item: h, before };
       });
@@ -4408,9 +4413,34 @@
   // file is not a drawing.
   // `from` is where it came from: { fileName } off a file, { fromShelf } off
   // a shelf square (see the FILE line on its card).
+  // A BUILDING ON A SITE PLAN IS ITS FOOTPRINT (jb, 18 Dec 2026: "for when
+  // the site plan loads the compiled plan we only need the outline ... very
+  // simplified and easy to manipulate"). site-footprint.js boils a drawing
+  // with floors down to its ground floor's outline and its lot; null when
+  // this is not a site plan or the file has no floors to boil.
+  const siteFootprintFor = (parsed, name, fileName) => {
+    const SF = window.DraftSiteFootprint;
+    if (!SF || drawing?.standalone !== 'site' || !SF.hasFloors(parsed)) return null;
+    return SF.footprintSource(parsed, { name, fileName });
+  };
+  // AND THE SITE PLAN ON THE BUILDING, placed by that footprint (jb: "can
+  // the compiled plan get rid of showing the outline but use the outline to
+  // position itself properly"): the opposite of where the footprint stands in
+  // the site plan, and the footprint switched off inside it. Null when this
+  // drawing's footprint is not in it.
+  const siteByFootprint = (parsed, pivot) => {
+    const SF = window.DraftSiteFootprint;
+    if (!SF || drawing?.standalone === 'site' || parsed?.standalone !== 'site') return null;
+    const own = SF.ownFootprintIn(parsed, drawing);
+    if (!own) return null;
+    const hiddenInside = [String(own.id)];
+    return { place: { ...SF.inverseOf(own, pivot), hiddenInside }, own };
+  };
   const bringInHologram = (parsed, name, from = {}) => {
     const F = window.DraftDrawingFormat;
-    const pivot = hologramPivot(parsed);
+    const boiled = siteFootprintFor(parsed, name, from.fileName);
+    if (boiled) parsed = boiled.source;
+    const pivot = boiled ? boiled.pivot : hologramPivot(parsed);
     // A NEW FILE TAKES THE FIRST COLOUR NO FILE HERE HAS; the same file
     // brought in again is that file, and wears its colour.
     const sameFile = holograms().some(h => H()?.fileOf(h) === name);
@@ -4418,6 +4448,17 @@
       x: 0, z: 0, angleDeg: 0, pivotX: pivot.x, pivotZ: pivot.z,
       ...(!sameFile && H()?.nextColour ? { colour: H().nextColour(drawing) } : {}) }]);
     if (!holo) return null;
+    const bySite = siteByFootprint(parsed, pivot);
+    if (bySite) {
+      Object.assign(holo, bySite.place);
+      if (!Array.isArray(drawing.holograms)) drawing.holograms = [];
+      if (window.DraftWallTypes?.adoptDrawing) window.DraftWallTypes.adoptDrawing(holo.source);
+      addItem(drawing.holograms, holo);
+      traceAsk.hidden = true;
+      sayOnStrip(`${name} is in, placed by ${bySite.own.name || 'this building'}'s footprint in it \u2014 the footprint is hidden here. REFRESH it after the site plan changes.`);
+      paint();
+      return { holo, registeredAt: null, placedBySite: true };
+    }
     // ON THE FLOOR THE DRAFTER IS STANDING ON (Movie, 20 Oct: "can we load
     // them in the CURRENT PLAN LEVEL.. so if i'm in MAIN FLOOR PLAN - it
     // would align into that floor, or 2nd floor --- same thing"). Its lowest

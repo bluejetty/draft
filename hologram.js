@@ -655,6 +655,9 @@
     ink.lineCap = 'butt';
     ink.setLineDash([9, 5]);
     loops.forEach(outline => {
+      // A BUILDING'S FOOTPRINT ON A SITE PLAN (site-footprint.js) is the
+      // building, not a traced line: solid, and named.
+      ink.setLineDash(outline.footprint === true ? [] : [9, 5]);
       const count = G?.outlineSegmentCount ? G.outlineSegmentCount(outline)
         : (outline.open === true ? outline.points.length - 1 : outline.points.length);
       ink.beginPath();
@@ -674,9 +677,26 @@
         }
       }
       ink.stroke();
+      if (outline.footprint === true && outline.label && !(layersOff && layersOff.has(WORDS))) footprintLabel(ink, place, outline);
     });
     ink.restore();
     return true;
+  };
+  // ITS NAME IN ITS MIDDLE, upright whatever the plan's turn, sized to the
+  // screen like the plan's other words. Off with HOLO-TEXT, as words are.
+  const footprintLabel = (ink, place, outline) => {
+    const pts = outline.points.map(place);
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const wide = Math.max(...xs) - Math.min(...xs);
+    ink.save();
+    ink.fillStyle = '#1d1f20';
+    ink.textAlign = 'center';
+    ink.textBaseline = 'middle';
+    const px = Math.max(9, Math.min(22, wide / Math.max(6, String(outline.label).length) * 1.2));
+    ink.font = `700 ${px}px Arial, sans-serif`;
+    ink.fillText(String(outline.label), cx, cy);
+    ink.restore();
   };
 
   // ── PAINTING: BLUE, ON ANY GROUND ─────────────────────────────────────────
