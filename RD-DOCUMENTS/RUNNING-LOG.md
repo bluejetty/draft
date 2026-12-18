@@ -35,6 +35,18 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
+2026-12-18  SAVE AS DID NOTHING IN THE WIREFRAME (NORTH POINT)
+Seen:   "can we allow the user to SAVE AS in the wireframe too".
+Cause:  the WIREFRAME page (BONEYARD.html) never wired its top bar's file
+        row, so shell-bars.js greyed NEW, OPEN, SAVE and SAVE AS there.
+Fix:    the page wires them through file-row.js, as SPECS does: SAVE AS
+        waits for the page's last write and downloads the drawing with it;
+        NEW goes through MODEL's blank and comes back. PR: wireframe-save-as.
+Guard:  tests/boneyard-file-row.spec.js (a wall pushed, then SAVE AS: the
+        pushed wall is in the file).
+```
+
+```
 2026-12-18  SAVE AS ON A SHELF SAVED THE WHOLE PLAN OVER A SUITE (1BDEN)
 Seen:   "i accidentaly saved over my 1BDEN plan with a full plan" -- "i
         pressed the SAVE AS upper right" instead of SAVE SHELF.
