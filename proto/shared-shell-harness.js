@@ -105,7 +105,7 @@ const OWNED = [
   'frozen-angle', 'house-strip', 'page-row', 'sheet-row', 'file-row',
   'mode-corner', 'units-corner', 'settings-corner', 'settings-stack',
   'lower-left', 'readout', 'readout-tab', 'readout-text', 'dt-bar',
-  'bone', 'bone-balance', 'delete', 'save-as', 'save-as-name', 'file-guard',
+  'bone', 'bone-balance', 'delete', 'save-as', 'save-as-name', 'save-as-project', 'file-guard',
 ];
 const OWNED_RE = new RegExp(
   `#(?:${OWNED.join('|')})(?![-\\w])|(?:^|[\\s,>+~])\\.(?:chip|strip-half)(?![-\\w])`);

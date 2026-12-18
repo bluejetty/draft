@@ -1104,6 +1104,15 @@
     background-color: var(--surface-chip); color: var(--ink-primary);
     font-family: var(--font-mono); font-size:13px; }
   #save-as-name:focus { border-color: var(--accent); outline:none; }
+  /* THE PROJECT BOX above the file name (MODEL only; hidden elsewhere). */
+  #save-as .save-as-project { display:flex; align-items:center; gap:8px; margin:0 0 8px;
+    font-size:11px; letter-spacing:.08em; opacity:.85; }
+  #save-as .save-as-project[hidden] { display:none; }
+  #save-as .save-as-project input { flex:1; min-width:0; box-sizing:border-box; padding:6px 8px;
+    letter-spacing:normal; border-radius:3px; border:1px solid var(--edge-panel);
+    background-color: var(--surface-chip); color: var(--ink-primary);
+    font-family: var(--font-mono); font-size:13px; }
+  #save-as .save-as-project input:focus { border-color: var(--accent); outline:none; }
 
   /* ══ THE RAILS ══════════════════════════════════════════════════════════
      The two pull-out sidebars and their tabs, moved here on 23 Sep so
