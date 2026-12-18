@@ -47,6 +47,24 @@ Guard:  tests/suite-planner-compiled.spec.js (F5 keeps a slide; CLOSE
 ```
 
 ```
+2026-12-18  COLUMN EDGE MISSING ON THE SIDE VIEW (TIMBER)
+Seen:   "on the side view the thick line is missing in that location" --
+        the front stucco column's outside edge, from the porch roof up to
+        the cap under the 2nd floor.
+Cause:  the porch roof's little gable stands on the column's wall line,
+        past its end. The edge rule (cut-view.js carriesOn) read it as
+        covering the column's end up to its storey's plate (19'-5"),
+        though the piece stops under its rake at 8'-8 3/4", so the end
+        was taken for a wall carrying on and its line was left out. Not
+        new: the same file drew it the same way on 1 Dec.
+Fix:    a gable piece covers a neighbour's end only to its own top. PR:
+        fin-corner-gable-piece.
+Guard:  tests/fin-corner-gable-piece.spec.js on his file
+        (proto/repro-jb-timber-fin-corner.draft, address and site notes
+        taken out).
+```
+
+```
 2026-12-17  SUITES INSIDE THE PHASES MISSING IN THE PLANNER (NORTH POINT COMPILED PLAN)
 Seen:   "within Phase 1 and Phase 2 there are holograms placed ... but in
         the compiled plan those are dropped off"; PHASE 2 "look like a
