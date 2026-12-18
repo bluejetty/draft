@@ -165,3 +165,59 @@ test('LOCK on picked suites in a plain building: they stay put until unlocked', 
   await dragOnPlan(page, 3, { x: 20, z: 15 }, { x: 22.5, z: 15 });
   expect(await x()).toBeCloseTo(14, 6);
 });
+
+// ── THE FILE STAYS OPEN THROUGH A RELOAD (jb, 18 Dec 2026) ────────────────
+//
+// "when i press F5 the file that is loaded is removed and goes to empty ...
+// can we make it so it stays in the browser unless the user opens a new one,
+// or maybe close it out by different method" -- "or both".
+const remembered = page => page.waitForFunction(() => document.body.dataset.plannerRemembered);
+test('F5 opens the same file again, a slide not yet saved included; CLOSE puts it away for good', async ({ page }) => {
+  await openPlanner(page);
+  await openFile(page, buildCompiled());
+  await remembered(page);
+  await look(page, 285, 30);
+  await dragOnPlan(page, 3, { x: 285, z: 20 }, { x: 285, z: 22.5 });
+  expect((await insideH1(page)).x).toBeCloseTo(14, 6);
+  await page.evaluate(() => { delete document.body.dataset.plannerRemembered; });
+  await remembered(page);
+  // A reload: no question asked, the file and its slide are back.
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.plannerLoaded === '1');
+  await expect(page.locator('#file-name')).toHaveText('COMPILED.DRAFT');
+  await expect(page.locator('#buildings li')).toHaveCount(2);
+  expect((await insideH1(page)).x).toBeCloseTo(14, 6);
+  await expect(page.locator('#status')).toContainText('opened again from last time, with your changes not yet saved');
+  await expect(page.locator('#save')).toHaveClass(/lit/);
+  // CLOSE asks about the unsaved slide; saying no keeps it open.
+  page.once('dialog', d => d.dismiss());
+  await page.locator('#close').click();
+  await expect(page.locator('#file-name')).toHaveText('COMPILED.DRAFT');
+  // Saying yes: an empty planner, and a reload stays empty.
+  page.once('dialog', d => d.accept());
+  await Promise.all([page.waitForEvent('load'), page.locator('#close').click()]);
+  await page.waitForFunction(() => document.body.dataset.plannerRecalled === '1');
+  await expect(page.locator('#drop-hint')).toBeVisible();
+  await expect(page.locator('.floor')).toHaveCount(0);
+  await expect(page.locator('#close')).toBeDisabled();
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.plannerRecalled === '1');
+  await expect(page.locator('.floor')).toHaveCount(0);
+});
+
+test('OPEN FILE replaces the remembered one; a saved file closes without asking', async ({ page }) => {
+  await openPlanner(page);
+  await openFile(page, buildCompiled());
+  await remembered(page);
+  await page.evaluate(() => { delete document.body.dataset.plannerRemembered; });
+  await page.setInputFiles('#file', fileOf(buildDrawing(), 'PHASE1.draft'));
+  await page.waitForFunction(() => document.body.dataset.plannerRemembered);
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.plannerLoaded === '1');
+  await expect(page.locator('#file-name')).toHaveText('PHASE1.DRAFT');
+  await expect(page.locator('#status')).not.toContainText('not yet saved');
+  let asked = false;
+  page.once('dialog', d => { asked = true; d.accept(); });
+  await Promise.all([page.waitForEvent('load'), page.locator('#close').click()]);
+  expect(asked).toBe(false);
+});
