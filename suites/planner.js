@@ -44,6 +44,7 @@
     pasteArmed: false,        // PASTE pressed, waiting for a tap on a floor
   };
   const SELECT_INK = '#f0b429';
+  const LOCK_INK = '#3d4753';
 
   const setStatus = (text, warn = false) => {
     const el = $('status');
@@ -176,6 +177,33 @@
       ctx.fillStyle = lit ? state.colour.get(p.type) : '#5b6673';
       ctx.fillText(p.type, (a.x + b.x) / 2, (a.y + b.y) / 2);
     });
+
+    // A LOCKED suite: a small padlock in its corner.
+    pieces.filter(p => p.locked).forEach(p => {
+      const sb = shiftedBox(p);
+      const a = toS(pane, { x: sb.x1, z: sb.z0 }), b = toS(pane, { x: sb.x0, z: sb.z1 });
+      const x = Math.max(a.x, b.x) - 14, y = Math.min(a.y, b.y) + 8;
+      if (Math.abs(a.x - b.x) < 30 || Math.abs(a.y - b.y) < 30) return;
+      ctx.beginPath();
+      ctx.arc(x + 4, y + 5, 3.2, Math.PI, 0);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = LOCK_INK;
+      ctx.stroke();
+      ctx.fillStyle = LOCK_INK;
+      ctx.fillRect(x, y + 5, 8, 7);
+    });
+
+    // A BUILDING's name (a PHASE brought in whole) over its walls' top edge.
+    ctx.font = '700 15px "Barlow Condensed", system-ui, sans-serif';
+    ctx.textBaseline = 'bottom';
+    (pane.buildings || []).forEach(bd => {
+      if (!onScreen(bd.box)) return;
+      const a = toS(pane, { x: bd.box.x0, z: bd.box.z0 }), b = toS(pane, { x: bd.box.x1, z: bd.box.z1 });
+      const locked = state.plan.buildings.find(x => x.id === bd.id);
+      ctx.fillStyle = '#3d4753';
+      ctx.fillText(`${bd.name}${locked && (locked.locked || locked.lockedAbove) ? ' · LOCKED' : ''}`, (a.x + b.x) / 2, Math.min(a.y, b.y) - 4);
+    });
+    ctx.textBaseline = 'middle';
 
     // A stacked suite: a red count on it, so the copy nobody can see is seen.
     (pane.stacked || []).forEach(g => {
@@ -321,8 +349,9 @@
         if (press.area && press.area.mine) {
           pickArea(press.area.id);
           state.areaDrag = { id: press.area.id, levelId: pane.levelId, at: null };
-        } else if (press.hit && !press.add) startSlide(press.hit);
+        } else if (press.hit && !press.add && !startSlide(press.hit)) press.dead = true;
       }
+      if (press && press.dead) return;
       if (state.areaDrag) {
         // An area goes where it is put, anywhere on its floor, on the half inch.
         const p = toPlan(pane, now.x, now.y);
@@ -336,7 +365,7 @@
         // PULLED OFF THE WALL (jb: "bring it outside the suite and just place
         // it floating in air so they can move stuff around"): more than
         // LOOSE_FT across the wall and it comes loose, to go anywhere.
-        if (!state.drag.free && Math.abs(dx * -a.z + dz * a.x) > LOOSE_FT) state.drag.free = true;
+        if (!state.drag.free && !state.drag.nested && Math.abs(dx * -a.z + dz * a.x) > LOOSE_FT) state.drag.free = true;
         if (state.drag.free) {
           state.drag.dx = Math.round(dx * 24) / 24;
           state.drag.dz = Math.round(dz * 24) / 24;
@@ -400,7 +429,7 @@
     const key = hit ? `${hit.id}@${hit.levelId}` : null;
     if (key === lastHover) return;
     lastHover = key;
-    if (hit) setStatus(`${hit.type} on ${pane.name} — ${feetIn(hit.widthFt)} × ${feetIn(hit.depthFt)}`);
+    if (hit) setStatus(`${hit.type}${hit.inside ? ` in ${hit.inside}` : ''} on ${pane.name} — ${feetIn(hit.widthFt)} × ${feetIn(hit.depthFt)}${hit.locked ? ' · LOCKED' : ''}`);
     else setStatus(summary());
   };
   const feetIn = ft => {
@@ -411,6 +440,23 @@
   // ── PICKING AND SLIDING (stage 2) ────────────────────────────────────────
 
   const pieceById = id => state.plan.pieces.find(p => p.id === id);
+
+  // WHAT A LOCKED OR NESTED SUITE REFUSES. A LOCKED one does nothing (jb:
+  // "LOCK that phase one suites in so they can't be moved by the user"). One
+  // inside a BUILDING (a PHASE in a compiled plan) slides along its wall and
+  // locks; copying, flipping, changing it or pulling it loose is done in that
+  // building's own file, where it lives.
+  const lockedWhy = p => (p.lockedOwn ? `${p.type} is locked — press LOCK again to unlock it.`
+    : `${p.type} is in ${p.inside || 'a building'}, which is locked — unlock it under BUILDINGS.`);
+  const refuse = (ids, what) => {
+    for (const id of ids) {
+      const p = pieceById(id);
+      if (!p) continue;
+      if (p.locked) return lockedWhy(p);
+      if (what !== 'move' && p.nested) return `${p.type} is inside ${p.inside}: it slides here, but to ${what} it, open ${p.inside}.draft.`;
+    }
+    return null;
+  };
 
   const pick = ids => {
     state.sel = new Set(ids.map(String));
@@ -424,13 +470,18 @@
     const first = n ? pieceById([...state.sel][0]) : null;
     $('sel-said').textContent = !state.plan ? 'Open a building to move its suites.'
       : !n ? 'Tap a suite to pick it, then drag it to slide it along the wall.'
-        : n === 1 ? `${first?.type || 'Suite'} picked — drag it to slide it along the wall.`
+        : n === 1 && first?.locked ? `${first.type} picked — LOCKED, it stays where it is.`
+        : n === 1 ? `${first?.type || 'Suite'}${first?.inside ? ` in ${first.inside}` : ''} picked — drag it to slide it along the wall.`
           : `${n} suites picked — drag one to slide them together.`;
     $('joined').disabled = !n;
     $('unpick').disabled = !n;
     $('undo').disabled = !state.undo.length;
     $('copy').disabled = n !== 1;
     $('flip').disabled = n !== 1;
+    $('lock').disabled = !n;
+    const picked = [...state.sel].map(pieceById).filter(Boolean);
+    $('lock').textContent = picked.length && picked.every(p => p.lockedOwn) ? 'UNLOCK' : 'LOCK';
+    $('lock').classList.toggle('lit', picked.length > 0 && picked.every(p => p.locked));
     $('paste').disabled = !state.copied;
     $('paste').classList.toggle('lit', state.pasteArmed);
     $('save').classList.toggle('lit', state.unsaved);
@@ -447,7 +498,7 @@
   // nothing, clicked to a neighbour within 2 ft. Each is one UNDO.
 
   // A suite of each type to copy from: the first of it on any floor.
-  const templateOf = type => state.plan.pieces.find(p => p.type === type) || null;
+  const templateOf = type => state.plan.pieces.find(p => p.type === type && !p.nested) || null;
 
   const copyPicked = () => {
     if (state.sel.size !== 1) return;
@@ -455,6 +506,8 @@
     const piece = state.plan.pieces.find(p => p.id === id && (state.selLevel == null || p.levelId === state.selLevel))
       || pieceById(id);
     if (!piece) return;
+    // A locked suite copies (the copy is free); one inside a building does not.
+    if (piece.nested) { setStatus(`${piece.type} is inside ${piece.inside}: to copy it, open ${piece.inside}.draft.`, true); return; }
     state.copied = { id, levelId: piece.levelId, type: piece.type };
     syncMove();
     setStatus(`${piece.type} copied. Press PASTE (Ctrl+V), then tap the floor where the copy goes.`);
@@ -488,7 +541,8 @@
     const host = $('change-to');
     if (!host) return;
     host.textContent = '';
-    const one = state.plan && state.sel.size === 1 ? pieceById([...state.sel][0]) : null;
+    const pickedOne = state.plan && state.sel.size === 1 ? pieceById([...state.sel][0]) : null;
+    const one = pickedOne && !pickedOne.locked && !pickedOne.nested ? pickedOne : null;
     host.hidden = !one;
     if (!one) return;
     const label = document.createElement('span');
@@ -510,6 +564,8 @@
     const piece = state.plan.pieces.find(p => p.id === id && (state.selLevel == null || p.levelId === state.selLevel)) || pieceById(id);
     const tpl = templateOf(type);
     if (!piece || !tpl) return;
+    const why = refuse([id], 'change');
+    if (why) { setStatus(why, true); return; }
     const r = SP.changeType(state.saved, id, tpl.id, piece.levelId);
     if (!r.ok) { setStatus(`It could not become a ${type}: ${r.why}.`, true); return; }
     state.undo.push({ kind: 'holo', id, before: r.before });
@@ -556,6 +612,7 @@
     const el = under && under.closest('.floor');
     const pane = el && state.panes.find(p => p.el === el);
     const tpl = templateOf(d.type);
+    if (pane && !tpl) { setStatus(`Every ${d.type} here is inside a building: open its own file to add one there.`, true); return; }
     if (!pane || !tpl) { setStatus(`Drop the ${d.type} on a floor.`); return; }
     const r = pane.canvas.getBoundingClientRect();
     putDown(pane, { x: e.clientX - r.left, y: e.clientY - r.top }, { id: tpl.id, levelId: tpl.levelId, type: d.type });
@@ -567,8 +624,11 @@
   const startSlide = hit => {
     if (!state.sel.has(hit.id)) pick([hit.id]);
     const ids = [...state.sel];
+    const why = refuse(ids, 'move');
+    if (why) { setStatus(why, true); return false; }
     const range = SP.slideRange(state.plan.pieces, state.shellBoxes, ids, hit.axis);
-    state.drag = { ids, axis: hit.axis, range, t: 0 };
+    state.drag = { ids, axis: hit.axis, range, t: 0, nested: ids.some(id => pieceById(id)?.nested) };
+    return true;
   };
 
   const DIRS = a => (Math.abs(a.x) >= Math.abs(a.z) ? ['left', 'right'] : ['up', 'down']);
@@ -638,11 +698,58 @@
     const id = [...state.sel][0];
     const piece = state.plan.pieces.find(p => p.id === id && (state.selLevel == null || p.levelId === state.selLevel)) || pieceById(id);
     if (!piece) return;
+    const why = refuse([id], 'flip');
+    if (why) { setStatus(why, true); return; }
     const r = SP.flipSuite(state.saved, id, piece.levelId);
     if (!r.ok) { setStatus(`It cannot be flipped there: ${r.why}.`, true); return; }
     state.undo.push({ kind: 'move', places: [{ id, ...r.before }] });
     changed();
     setStatus(`${piece.type} flipped side to side, still on its wall. UNDO flips it back.`);
+  };
+  // LOCK / UNLOCK the picked suites, one UNDO.
+  const lockPicked = () => {
+    const picked = [...state.sel].map(pieceById).filter(Boolean);
+    if (!picked.length) return;
+    // Every one locked by itself: unlock them. Otherwise lock the ones not
+    // locked yet (one locked by its building can only be freed there).
+    const unlock = picked.every(p => p.lockedOwn);
+    const ids = [...new Set(picked.filter(p => unlock || !p.locked).map(p => p.id))];
+    if (!ids.length) { setStatus(lockedWhy(picked[0]), true); return; }
+    state.undo.push({ kind: 'lock', was: ids.map(id => ({ id, on: Boolean(pieceById(id)?.lockedOwn) })) });
+    ids.forEach(id => SP.setLocked(state.saved, id, !unlock));
+    changed();
+    const n = ids.length;
+    setStatus(`${n === 1 ? picked[0].type : `${n} suites`} ${unlock ? 'unlocked — free to move again' : 'locked — it stays where it is'}. UNDO takes it back.`);
+  };
+  const lockBuilding = b => {
+    state.undo.push({ kind: 'lock', was: [{ id: b.id, on: b.locked }] });
+    SP.setLocked(state.saved, b.id, !b.locked);
+    changed();
+    setStatus(`${b.name} ${b.locked ? 'unlocked: its suites slide again' : `locked: its ${b.suites} suite${b.suites === 1 ? '' : 's'} stay where they are`}. UNDO takes it back.`);
+  };
+  const buildBuildings = () => {
+    const list = $('buildings');
+    list.textContent = '';
+    const bs = state.plan.buildings || [];
+    $('buildings-group').hidden = !bs.length;
+    bs.forEach(b => {
+      const li = document.createElement('li');
+      li.dataset.building = b.id;
+      const span = document.createElement('span');
+      span.textContent = b.name;
+      const small = document.createElement('small');
+      small.textContent = `${b.suites} suite${b.suites === 1 ? '' : 's'} inside${b.locked || b.lockedAbove ? ' · LOCKED' : ''}`;
+      span.appendChild(small);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = b.locked ? 'UNLOCK' : 'LOCK';
+      btn.classList.toggle('lit', b.locked);
+      btn.disabled = b.lockedAbove;
+      btn.title = b.lockedAbove ? 'The building this is in is locked' : `${b.locked ? 'Free' : 'Lock'} every suite in ${b.name}`;
+      btn.addEventListener('click', () => lockBuilding(b));
+      li.append(span, btn);
+      list.appendChild(li);
+    });
   };
   const changed = () => {
     state.unsaved = true;
@@ -658,6 +765,7 @@
     const ids = new Set(state.plan.pieces.map(p => p.id));
     state.sel = new Set([...state.sel].filter(id => ids.has(id)));
     buildTypes();
+    buildBuildings();
     buildChecks();
     syncMove();
     redraw();
@@ -675,6 +783,7 @@
     if (!step) return;
     if (step.kind === 'move') SP.putPlaces(state.saved, step.places);
     else if (step.kind === 'remove') SP.restoreSuites(state.saved, step.removed);
+    else if (step.kind === 'lock') step.was.forEach(w => SP.setLocked(state.saved, w.id, w.on));
     else if (step.kind === 'added') {
       state.saved.holograms = (state.saved.holograms || []).filter(h => !(h && String(h.id) === step.id));
     } else if (step.kind === 'holo') {
@@ -830,6 +939,7 @@
       host.appendChild(el);
       const pane = { levelId: s.id, name: s.name, el, canvas, ctx: canvas.getContext('2d'), full,
         shell: SP.shellBodies(state.saved, s.id),
+        buildings: SP.buildingsOn(state.saved, s.id).map(({ id, name, box }) => ({ id, name, box })),
         stacked: state.plan.stacked.filter(g => g.levelId === s.id) };
       wirePane(pane);
       return pane;
@@ -945,7 +1055,9 @@
       rm.textContent = 'REMOVE EXTRAS';
       rm.title = `Take the ${g.count - 1} hidden ${g.type}${g.count > 2 ? 's' : ''} out, keeping the one on top (UNDO puts them back)`;
       rm.addEventListener('click', () => removeExtras(g));
-      add(`${g.count} × ${g.type} stacked in one spot on ${levelName(g.levelId)}`, g.levelId, g.ids, rm);
+      // Inside a building or locked, the copies are taken out in its own file.
+      const fixed = g.ids.some(id => { const q = pieceById(id); return q && (q.nested || q.locked); });
+      add(`${g.count} × ${g.type} stacked in one spot on ${levelName(g.levelId)}`, g.levelId, g.ids, fixed ? null : rm);
     });
     // A SUITE OFF ITS WALL, with LINE UP to put it on (UNDO takes it back).
     state.plan.offWall.forEach(o => {
@@ -1027,6 +1139,7 @@
     document.title = `SUITE PLANNER — ${state.name}`;
     buildPanes();
     buildTypes();
+    buildBuildings();
     buildChecks();
     syncMove();
     syncAreas();
@@ -1118,6 +1231,7 @@
   $('joined').addEventListener('click', selectJoined);
   $('copy').addEventListener('click', copyPicked);
   $('flip').addEventListener('click', flipPicked);
+  $('lock').addEventListener('click', lockPicked);
   $('paste').addEventListener('click', () => armPaste(!state.pasteArmed));
   $('unpick').addEventListener('click', () => pick([]));
   $('undo').addEventListener('click', undo);

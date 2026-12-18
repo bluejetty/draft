@@ -1,0 +1,167 @@
+// THE SUITE PLANNER ON A COMPILED PLAN, and LOCK (jb, 17 Dec 2026).
+//
+// "i have a 'complied plan' and when i upload it it places Phase 1 and Phase
+// 2 together, but within Phase 1 and Phase 2 there are holograms placed ...
+// in the compiled plan those are dropped off ... can we keep the multiple
+// levels of holograms so the suites will also show up?"; "phase 2 is a
+// sidewys T, but there is extra filled in lines that make it look like a
+// large square building with a T inside it"; and "phase 1 is completed so
+// we should have the ability to LOCK that phase one suites in so they can't
+// be moved by the user".
+//
+// The site is proto/suite-planner-fixture.js buildCompiled: PHASE1 turned 90
+// and slid to x 300 (its h1 stands 270..300 x 10..36, h2 and h3 stacked at
+// 270..300 x 40..66), PHASE2 slid to z 200 with its h1 switched off. The
+// arithmetic is proto/suite-plan-harness.js's; these check the page.
+const { test, expect } = require('@playwright/test');
+const { buildDrawing, buildCompiled } = require('../proto/suite-planner-fixture.js');
+
+const fileOf = (drawing, name = 'COMPILED.draft') => ({
+  name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(drawing)),
+});
+async function openPlanner(page) {
+  await page.addInitScript(() => { delete window.showSaveFilePicker; });
+  await page.goto('/suites/');
+  await page.waitForFunction(() => document.body.dataset.plannerReady === '1');
+}
+async function openFile(page, drawing) {
+  await page.setInputFiles('#file', fileOf(drawing));
+  await page.waitForFunction(() => document.body.dataset.plannerLoaded === '1');
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+// The whole site fits small; a test zooms in on a spot, 12 px to the foot.
+async function look(page, x, z) {
+  await page.evaluate(([x, z]) => {
+    const P = window.DraftSuitePlanner;
+    Object.assign(P.state.cam, { x, z, ppf: 12 });
+    P.redraw();
+  }, [x, z]);
+}
+async function at(page, levelId, x, z) {
+  const box = await page.locator(`.floor[data-level="${levelId}"]`).boundingBox();
+  const s = await page.evaluate(([l, p]) => window.DraftSuitePlanner.toS(l, p), [levelId, { x, z }]);
+  return { x: box.x + s.x, y: box.y + s.y };
+}
+async function dragOnPlan(page, levelId, from, to) {
+  const a = await at(page, levelId, from.x, from.z);
+  const b = await at(page, levelId, to.x, to.z);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+  await page.mouse.up();
+}
+async function tap(page, levelId, x, z) {
+  const a = await at(page, levelId, x, z);
+  await page.mouse.click(a.x, a.y);
+}
+// PHASE1's own h1, inside the compiled file.
+const insideH1 = page => page.evaluate(() => {
+  const p1 = window.DraftSuitePlanner.state.saved.holograms[0];
+  return { x: p1.source.holograms[0].x, z: p1.source.holograms[0].z, p1x: p1.x, locked: p1.locked };
+});
+
+test('a compiled plan shows the phases as buildings and the suites inside them, counted', async ({ page }) => {
+  await openPlanner(page);
+  await openFile(page, buildCompiled());
+  await expect(page.locator('#buildings-group')).toBeVisible();
+  await expect(page.locator('#buildings li')).toHaveCount(2);
+  await expect(page.locator('#buildings li').nth(0)).toContainText('PHASE1');
+  await expect(page.locator('#buildings li').nth(0)).toContainText('4 suites inside');
+  await expect(page.locator('#buildings li').nth(1)).toContainText('3 suites inside');
+  // The menu lists the suites, not the phases.
+  await expect(page.locator('#types .type')).toHaveCount(2);
+  await expect(page.locator('#types .type[data-type="1BD"] .ct')).toHaveText('×5');
+  await expect(page.locator('#types .type[data-type="PHASE1"]')).toHaveCount(0);
+  // Pointing at one names it and its building.
+  const p = await at(page, 3, 285, 23);
+  await page.mouse.move(p.x, p.y);
+  await expect(page.locator('#status')).toContainText('1BD in PHASE1 on MAIN FL');
+  // A plain building has no BUILDINGS group.
+  await openFile(page, buildDrawing());
+  await expect(page.locator('#buildings-group')).toBeHidden();
+});
+
+test('a suite inside a phase slides along its wall, written into that phase; it never comes loose', async ({ page }) => {
+  await openPlanner(page);
+  await openFile(page, buildCompiled());
+  await look(page, 285, 30);
+  // PHASE1 is turned 90: its h1 slides along z. 2.5' toward h2 clicks the
+  // last 1.5', as it does in PHASE1's own file (10 -> 14).
+  await dragOnPlan(page, 3, { x: 285, z: 20 }, { x: 285, z: 22.5 });
+  let h = await insideH1(page);
+  expect(h.x).toBeCloseTo(14, 6);
+  expect(h.p1x).toBe(300);
+  await expect(page.locator('#status')).toContainText('clicked against its neighbour');
+  // Pulled 10' across its wall: a suite in a phase stays on it.
+  await dragOnPlan(page, 3, { x: 285, z: 24 }, { x: 275, z: 24 });
+  await expect(page.locator('#status')).not.toContainText('Loose');
+  h = await insideH1(page);
+  expect(h.z).toBe(0);
+  await page.keyboard.press('Control+z');
+  h = await insideH1(page);
+  expect(h.x).toBe(10);
+});
+
+test('copy, flip and change-to are refused for a suite inside a phase, with where to do it', async ({ page }) => {
+  await openPlanner(page);
+  await openFile(page, buildCompiled());
+  await look(page, 285, 30);
+  await tap(page, 3, 285, 23);
+  await expect(page.locator('#sel-said')).toContainText('1BD in PHASE1 picked');
+  await expect(page.locator('#change-to')).toBeHidden();
+  await page.locator('#flip').click();
+  await expect(page.locator('#status')).toContainText('open PHASE1.draft');
+  await page.locator('#copy').click();
+  await expect(page.locator('#status')).toContainText('to copy it, open PHASE1.draft');
+  await expect(page.locator('#paste')).toBeDisabled();
+});
+
+test('LOCK on PHASE1 holds every suite in it; UNDO frees them; SAVE writes the lock', async ({ page }) => {
+  await openPlanner(page);
+  await openFile(page, buildCompiled());
+  await page.locator('#buildings li').nth(0).locator('button').click();
+  await expect(page.locator('#buildings li').nth(0)).toContainText('LOCKED');
+  await expect(page.locator('#buildings li').nth(0).locator('button')).toHaveText('UNLOCK');
+  await look(page, 285, 30);
+  const cam = await page.evaluate(() => ({ ...window.DraftSuitePlanner.state.cam }));
+  await dragOnPlan(page, 3, { x: 285, z: 20 }, { x: 285, z: 22.5 });
+  expect((await insideH1(page)).x).toBe(10);
+  await expect(page.locator('#status')).toContainText('PHASE1, which is locked');
+  // The press did not pan the view either.
+  expect(await page.evaluate(() => window.DraftSuitePlanner.state.cam.z)).toBeCloseTo(cam.z, 6);
+  // PHASE2's still slide.
+  await look(page, 50, 215);
+  await dragOnPlan(page, 3, { x: 50, z: 215 }, { x: 47, z: 215 });
+  // (The press takes the top one of its stacked pair, h2 or h3.)
+  expect(await page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms[1].source.holograms
+    .filter(h => h.id === 'h2' || h.id === 'h3').map(h => h.x).sort((a, b) => a - b)[0])).toBeCloseTo(37, 6);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#save').click()]);
+  const out = JSON.parse(require('fs').readFileSync(await download.path(), 'utf8'));
+  expect(out.holograms[0].locked).toBe(true);
+  expect(out.holograms[1].locked).toBeUndefined();
+  // UNDO twice: PHASE2's slide, then the lock.
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect((await insideH1(page)).locked).toBeUndefined();
+  await expect(page.locator('#buildings li').nth(0).locator('button')).toHaveText('LOCK');
+});
+
+test('LOCK on picked suites in a plain building: they stay put until unlocked', async ({ page }) => {
+  await openPlanner(page);
+  await openFile(page, buildDrawing());
+  await tap(page, 3, 20, 15);
+  await page.locator('#lock').click();
+  await expect(page.locator('#lock')).toHaveText('UNLOCK');
+  await expect(page.locator('#sel-said')).toContainText('LOCKED');
+  await dragOnPlan(page, 3, { x: 20, z: 15 }, { x: 22.5, z: 15 });
+  const x = () => page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms[0].x);
+  expect(await x()).toBe(10);
+  await expect(page.locator('#status')).toContainText('press LOCK again to unlock');
+  // A locked suite still copies; the copy is free.
+  await page.locator('#copy').click();
+  await expect(page.locator('#paste')).toBeEnabled();
+  await page.locator('#lock').click();
+  await expect(page.locator('#lock')).toHaveText('LOCK');
+  await dragOnPlan(page, 3, { x: 20, z: 15 }, { x: 22.5, z: 15 });
+  expect(await x()).toBeCloseTo(14, 6);
+});

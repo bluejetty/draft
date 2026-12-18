@@ -3020,6 +3020,10 @@ if (!window.DraftDrawingFormat) {
         pivotZ: num(holo?.pivotZ) ?? 0,
         hidden: holo?.hidden === true,
         flip: holo?.flip === true,
+        // LOCKED in the SUITE PLANNER (jb, 17 Dec 2026: "phase 1 is completed
+        // so we should have the ability to LOCK that phase one suites in so
+        // they can't be moved by the user"). Absent is free to move.
+        ...(holo?.locked === true ? { locked: true } : {}),
         // ITS FILE'S COLOUR (Movie, 20 Oct: "1 color per file"), an index into
         // hologram.js's COLOURS, given when the file came in. Absent reads as
         // its place among the drawing's files.
