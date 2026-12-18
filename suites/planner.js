@@ -1293,7 +1293,12 @@
 
   $('open').addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', e => { openFile(e.target.files[0]); e.target.value = ''; });
-  $('save').addEventListener('click', save);
+  // SAVE .DRAFT ASKS WHERE while 3DBONES is on the pad: the binder (lit) or
+  // this computer -- the binder card below. Without the code, as it was.
+  $('save').addEventListener('click', () => {
+    if (window.DraftBinder && typeof padHasCode === 'function' && padHasCode('3DBONES')) showBinderCard(true);
+    else save();
+  });
   $('open-3d').addEventListener('click', open3d);
   $('fit').addEventListener('click', fit);
   $('both').addEventListener('click', () => showOne(null));
@@ -1484,6 +1489,162 @@
   setStatus('Open the building\'s .draft to see its suites.');
   syncMove();
   syncOnline();
+
+  // ── ROUGH-BINDER (jb, 18 Dec 2026) ───────────────────────────────────
+  //
+  // "SAVE TO BINDER from MODEL and the Suite Planner, so a drawing with
+  // holograms saves into the binder without leaving the drawing." The same
+  // calls as MODEL (binder/binder-api.js) and the same note on the drawing,
+  // saved.binder = { job, fileName, v }: a plan opened from the binder, or
+  // saved into it once, goes back there as its next version. Every save is a
+  // new version; nothing in the binder is saved over. Only while 3DBONES is
+  // on the pad (jb: "only me for now"); the lock is the upload password.
+  const BD = window.DraftBinder;
+  let binderSession = '';
+  const binderKey = () => binderSession || (BD ? BD.savedKey() : '');
+  const binderLink = () => (state.saved && state.saved.binder && state.saved.binder.job ? state.saved.binder : null);
+  const binderSaid = (text, warn = false) => { $('binder-said').textContent = text; $('binder-said').classList.toggle('warn', warn); };
+  const syncBinder = () => {
+    const on = !!BD && padHasCode('3DBONES');
+    $('binder').hidden = !on;
+    if (!on) $('binder-card').hidden = true;
+  };
+  const binderPageLink = () => {
+    const job = BD.cleanJob($('binder-job').value);
+    $('binder-page').hidden = !job;
+    if (job) $('binder-page').href = BD.binderPageUrl(job);
+  };
+  const showBinderCard = on => {
+    $('binder-card').hidden = !on;
+    $('binder').classList.toggle('lit', on);
+    if (!on) return;
+    const link = binderLink();
+    $('binder-job').value = (link && link.job) || BD.lastJob() || '';
+    $('binder-file').value = (link && link.fileName) || (state.saved ? state.name : '');
+    $('binder-pw-row').hidden = Boolean(binderKey());
+    $('binder-save-anyway').hidden = true;
+    ['binder-save', 'binder-computer'].forEach(id => { $(id).disabled = !state.saved; });
+    binderSaid(state.saved ? (link ? `This plan is ${link.fileName} in ${link.job.toUpperCase()}'s binder (v${link.v || '?'}). SAVE TO BINDER saves the next version.` : 'Type the job, then SAVE TO BINDER. Every save is a new version.')
+      : 'Open a plan from the list below, or OPEN FILE.');
+    binderPageLink();
+    (state.saved ? $('binder-save') : $('binder-job')).focus();
+    binderList();
+  };
+  const takeBinderPw = () => {
+    const typed = $('binder-pw').value;
+    if (!typed) return;
+    binderSession = typed;
+    if ($('binder-remember').checked) BD.rememberKey(typed);
+    $('binder-pw').value = '';
+    $('binder-pw-row').hidden = true;
+  };
+  const binderRefused = r => {
+    binderSession = '';
+    if (r.status === 401) BD.rememberKey('');
+    $('binder-pw-row').hidden = false;
+    binderSaid(r.error, true);
+  };
+  const binderList = async () => {
+    const ul = $('binder-list');
+    ul.textContent = '';
+    const job = BD.cleanJob($('binder-job').value);
+    if (!job || !binderKey()) return;
+    const r = await BD.list(job, binderKey());
+    if (!r.ok) { if (r.status === 401 || r.status === 429) binderRefused(r); else binderSaid(r.error, true); return; }
+    (r.data.files || []).forEach(f => {
+      const li = document.createElement('li');
+      li.dataset.binderRow = f.key;
+      const nm = document.createElement('span');
+      nm.textContent = f.fileName + (f.locked ? ' (locked)' : '');
+      const when = document.createElement('small');
+      when.textContent = `v${f.versions[0].v} \u00b7 ${new Date(f.versions[0].savedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
+      const pick = document.createElement('select');
+      f.versions.forEach(v => { const o = document.createElement('option'); o.value = String(v.v); o.textContent = `v${v.v}`; pick.appendChild(o); });
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.textContent = 'OPEN';
+      open.dataset.binderOpen = f.key;
+      open.addEventListener('click', () => openFromBinder(job, f.key, Number(pick.value), f.fileName));
+      li.append(nm, when, pick, open);
+      ul.appendChild(li);
+    });
+    if (!(r.data.files || []).length) {
+      const li = document.createElement('li');
+      li.textContent = 'Nothing in this binder yet.';
+      ul.appendChild(li);
+    }
+  };
+  const saveToBinder = async (overwrite = false) => {
+    if (!state.saved) return;
+    takeBinderPw();
+    if (!binderKey()) { $('binder-pw-row').hidden = false; binderSaid('Type your upload password, then SAVE TO BINDER again.', true); return; }
+    const job = BD.cleanJob($('binder-job').value);
+    const fileName = BD.cleanFileName($('binder-file').value);
+    if (!job) { binderSaid('Type the job: the binder\'s name, e.g. north-point.', true); $('binder-job').focus(); return; }
+    if (!fileName) { binderSaid('Type the file name, e.g. PHASE1.draft.', true); $('binder-file').focus(); return; }
+    const link = binderLink();
+    const basedOn = link && link.job === job && BD.fileKeyOf(link.fileName) === BD.fileKeyOf(fileName) ? Number(link.v) || null : null;
+    $('binder-save').disabled = true;
+    $('binder-save-anyway').hidden = true;
+    binderSaid('Saving to the binder…');
+    // The copy sent carries the link without its version number, so the same
+    // plan saved twice reads as the same and makes no new version.
+    const text = JSON.stringify({ ...state.saved, binder: { job, fileName } });
+    const r = await BD.save({ job, fileName, text, key: binderKey(), from: 'suites', basedOn, overwrite, uses: BD.usesOf(state.saved) });
+    $('binder-save').disabled = false;
+    if (!r.ok) {
+      if (r.status === 401 || r.status === 429) { binderRefused(r); return; }
+      if (r.status === 409 && r.data && r.data.newer) {
+        binderSaid(`${r.error} Open v${r.data.latest} below to work on it, or SAVE ANYWAY to make this the newest.`, true);
+        $('binder-save-anyway').hidden = false;
+        return;
+      }
+      binderSaid(r.status === 423 ? `${fileName} is LOCKED in the binder (a finished file). Unlock it on the binder page to save a new version.` : r.error, true);
+      return;
+    }
+    state.saved.binder = { job, fileName, v: r.data.v };
+    state.name = fileName;
+    $('file-name').textContent = state.name.toUpperCase();
+    BD.rememberJob(job);
+    saved();
+    document.body.dataset.binderSaved = `${job}/${BD.fileKeyOf(fileName)}/v${r.data.v}`;
+    const words = r.data.unchanged
+      ? `${fileName} is the same as v${r.data.v} in ${job.toUpperCase()}'s binder: no new version needed.`
+      : `${fileName} saved to ${job.toUpperCase()}'s binder as v${r.data.v}.`;
+    binderSaid(words);
+    setStatus(words);
+    binderPageLink();
+    binderList();
+  };
+  const openFromBinder = async (job, fileKey, v, fileName) => {
+    if (state.unsaved && !window.confirm(`${state.name.toUpperCase()} has changes not saved yet. Open ${fileName} anyway?`)) return;
+    binderSaid(`Opening ${fileName} v${v}…`);
+    const r = await BD.fetchVersion(job, fileKey, v, binderKey());
+    if (!r.ok) { binderSaid(`Could not open ${fileName}: ${r.error}`, true); return; }
+    let saved;
+    try { saved = JSON.parse(r.text); } catch (e) { binderSaid(`${fileName} is not a drawing this can open.`, true); return; }
+    if (!saved || !Array.isArray(saved.levels)) { binderSaid(`${fileName} is not a drawing this can open.`, true); return; }
+    saved.binder = { job, fileName: r.fileName, v: r.v };
+    loadDrawing(saved, r.fileName, { source: `binder:${job}` });
+    BD.rememberJob(job);
+    document.body.dataset.openedBinder = `${job}/${fileKey}/v${r.v}`;
+    showBinderCard(false);
+    setStatus(`${r.fileName} v${r.v} opened from ${job.toUpperCase()}'s binder. SAVE .DRAFT > SAVE TO BINDER saves the next version.`);
+  };
+  if (BD) {
+    $('binder').addEventListener('click', () => showBinderCard($('binder-card').hidden));
+    $('binder-save').addEventListener('click', () => saveToBinder(false));
+    $('binder-save-anyway').addEventListener('click', () => saveToBinder(true));
+    $('binder-computer').addEventListener('click', () => { showBinderCard(false); save(); });
+    $('binder-list-go').addEventListener('click', () => { takeBinderPw(); binderList(); });
+    $('binder-job').addEventListener('change', () => { binderPageLink(); binderList(); });
+    ['binder-job', 'binder-file', 'binder-pw'].forEach(id => $(id).addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); saveToBinder(false); } else if (e.key === 'Escape') showBinderCard(false);
+    }));
+    window.addEventListener('draft-pad-changed', syncBinder);
+    window.addEventListener('storage', syncBinder);
+    syncBinder();
+  }
   $('close').addEventListener('click', closeFile);
   // A LINK (?p=NAME) opens that plan -- except where this browser holds the
   // same plan with changes not yet saved to a file: those are kept, not

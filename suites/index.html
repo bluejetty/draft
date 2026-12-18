@@ -173,6 +173,25 @@
       #online-said.warn { color: var(--warn); }
       #online-link { font-size: 14px; word-break: break-all; background: #183a63; border-radius: 4px; padding: 6px 8px; }
       #online-link button { margin-top: 5px; font-size: 13px; padding: 1px 8px; }
+      /* ROUGH-BINDER's card, ONLINE's look. */
+      #binder[hidden], #binder-card[hidden], #binder-pw-row[hidden], #binder-save-anyway[hidden], #binder-page[hidden] { display: none; }
+      #binder-card { flex: 0 0 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px; margin-top: 2px;
+        background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; }
+      #binder-card label { font-size: 13px; letter-spacing: 0.06em; display: flex; flex-direction: column; gap: 3px; }
+      #binder-card label.tick { flex-direction: row; align-items: center; gap: 6px; }
+      #binder-card input[type="text"], #binder-card input[type="password"] { font: inherit; font-size: 16px; padding: 4px 7px;
+        border-radius: 3px; border: 1px solid rgba(255,255,255,0.4); background: #fff; color: #111; }
+      #binder-card .binder-acts { display: flex; flex-wrap: wrap; gap: 5px; }
+      #binder-said { margin: 0; font-size: 13px; line-height: 1.3; }
+      #binder-said.warn { color: var(--warn); }
+      #binder-card .binder-in { font-size: 12px; letter-spacing: 0.1em; opacity: 0.85; display: flex; align-items: center; gap: 6px; }
+      #binder-card .binder-in button { font-size: 12px; padding: 1px 8px; }
+      #binder-card .binder-in a { color: var(--chip-lit); margin-left: auto; }
+      #binder-list { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+      #binder-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.12); }
+      #binder-list li span { flex: 1 1 100%; }
+      #binder-list li small { opacity: 0.75; flex: 1; }
+      #binder-list li button, #binder-list li select { font-size: 12px; padding: 1px 7px; }
       #change-to .ct-label { flex: 0 0 100%; font-size: 12px; opacity: 0.75; letter-spacing: 0.08em; }
       #change-to button { font-size: 13px; padding: 2px 8px; }
       #type-ghost { position: fixed; z-index: 50; pointer-events: none; background: #fff; color: #0f2a4a;
@@ -236,6 +255,7 @@
         <button id="close" type="button" title="Put this file away. This browser keeps the open file through a reload until it is closed or another is opened" disabled>CLOSE</button>
         <button id="pad-tab" type="button" title="NOTES / CALC: the drafter's own pad, with its calculator" aria-expanded="false">NOTES / CALC</button>
         <button id="online" type="button" title="Put this plan online and get a link to send (your upload password)" hidden>ONLINE</button>
+        <button id="binder" type="button" title="ROUGH-BINDER: save this plan as a new version, or open a file (any version) from a job's binder" hidden>BINDER</button>
         <div id="online-card" hidden>
           <label>ONLINE NAME <input id="online-name" type="text" spellcheck="false" autocomplete="off" placeholder="north-point"></label>
           <div id="online-pw-row">
@@ -245,6 +265,25 @@
           <button id="online-save" type="button" title="Save this plan online under that name; saving again replaces it">SAVE ONLINE</button>
           <p id="online-said"></p>
           <div id="online-link" hidden><span></span><br><button id="online-copy" type="button">COPY LINK</button></div>
+        </div>
+        <!-- ROUGH-BINDER (jb, 18 Dec 2026: "SAVE TO BINDER from MODEL and the
+             Suite Planner"). Only while 3DBONES is on the pad. Every save is a
+             new version; nothing in the binder is ever saved over. -->
+        <div id="binder-card" hidden>
+          <label>JOB <input id="binder-job" type="text" spellcheck="false" autocomplete="off" placeholder="north-point"></label>
+          <label>FILE <input id="binder-file" type="text" spellcheck="false" autocomplete="off" placeholder="PHASE1.draft"></label>
+          <div id="binder-pw-row" hidden>
+            <label>UPLOAD PASSWORD <input id="binder-pw" type="password" autocomplete="current-password"></label>
+            <label class="tick"><input id="binder-remember" type="checkbox" checked> remember on this computer</label>
+          </div>
+          <div class="binder-acts">
+            <button id="binder-save" type="button" class="lit" title="Save this plan into the job's binder as its next version">SAVE TO BINDER</button>
+            <button id="binder-save-anyway" type="button" hidden title="A newer version was saved since this one was opened: make this the newest anyway">SAVE ANYWAY</button>
+            <button id="binder-computer" type="button" title="Save a .draft on this computer instead">SAVE TO THIS COMPUTER</button>
+          </div>
+          <p id="binder-said"></p>
+          <div class="binder-in">IN THIS BINDER <button id="binder-list-go" type="button">LIST</button> <a id="binder-page" target="_blank" rel="noopener" hidden>OPEN BINDER</a></div>
+          <ul id="binder-list"></ul>
         </div>
       </span>
       <span class="grp" role="group" aria-label="View" id="view-group">
@@ -365,6 +404,7 @@
     <script src="../drawing-format.js"></script>
     <script src="../hologram.js"></script>
     <script src="../zip-bundle.js"></script>
+    <script src="../binder/binder-api.js"></script>
     <script src="../elevators.js"></script>
     <script src="../calc-engine.js"></script>
     <script src="../viewer/notepad.js"></script>

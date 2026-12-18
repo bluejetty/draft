@@ -73,18 +73,37 @@ the SUITE PLANNER remember). A binder is private; a client sees nothing in it.
 - A reminder under the heading when the binder has never been backed up to
   this computer, has newer saves than the last backup, or a week has passed.
 
+## Saving and opening from MODEL and the SUITE PLANNER (built 18 Dec 2026)
+
+jb: *"SAVE TO BINDER from MODEL and the Suite Planner, so a drawing with
+holograms saves into the binder without leaving the drawing"*. Both use
+`binder/binder-api.js`; MODEL's side is `model/38-save-to-binder.js`.
+
+- **Only while 3DBONES is on the NOTES pad** (jb: *"only me for now so
+  3DBONES -- but once we get the signin system we can use that and i can allow
+  my email"*). The lock is the upload password.
+- **The drawing remembers where it goes**: `binder: { job, fileName, v }` in
+  the `.draft`. A drawing opened from the binder, or saved into it once, goes
+  back as its next version; the first save asks the job and the file name.
+  `v` is sent as `X-Based-On`, so a newer version saved since (from the
+  planner, another computer) is not buried without asking (SAVE ANYWAY).
+  The copy sent leaves `v` out, so the same drawing saved twice reads as
+  "the same again" and makes no new version.
+- **MODEL**: SAVE AS has SAVE TO BINDER beside Save -- lit, and Enter's
+  choice, while the drawing holds holograms or already belongs to a binder;
+  one press once the drawing knows its binder. SAVE SHELF has "to the
+  binder", ticked once a job is known. ONLINE has a BINDER tab: the card, with
+  the binder's files to OPEN, any version.
+- **SUITE PLANNER**: SAVE .DRAFT asks -- SAVE TO BINDER (lit, Enter) or SAVE TO
+  THIS COMPUTER; the BINDER button opens the same card and its list.
+- A file LOCKED in the binder takes no new version, and both pages say so.
+
 ## Next steps (agreed with jb, not built yet)
 
-1. **SAVE TO BINDER from MODEL and the SUITE PLANNER.** Not a jump to this
-   page -- the drafter stays in the drawing (jb: "good idea leave MODEL
-   open"). When a drawing came from a binder, or holds holograms (jb: "or
-   even if it just has one or two holograms"), SAVE AS and SAVE SHELF offer
-   *SAVE TO BINDER -- new version* as the lit choice, with *save to this
-   computer* beside it. The strip then says "PHASE1 saved as v8 in
-   NORTH-POINT's binder" with an OPEN BINDER link (a new tab). OPEN FROM
-   BINDER beside OPEN.
-2. **A hologram remembers its binder file and version**, so its card can say
+1. **A hologram remembers its binder file and version**, so its card can say
    "there is a newer 2BD than this one" and UPDATE picks the right file.
-3. **PUBLISH**: SAVE stays the drafter's; PUBLISH says which version the
+2. **PUBLISH**: SAVE stays the drafter's; PUBLISH says which version the
    client's link (ROUGH3D, ROUGH-SUITE) shows, with "publish every save" as a
    per-project switch and one-press back to the version before.
+3. **Who may use the binder** moves from 3DBONES to sign-in: the emails jb
+   allows (RD-DOCUMENTS/BOARD-sign-in-and-the-bone-ledger.md).

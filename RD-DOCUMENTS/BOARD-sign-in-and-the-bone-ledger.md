@@ -156,6 +156,22 @@ bones, extras included, all go into the **paid** pot, one ledger line each
 touch the site. This is also the day the free drip moves to 10 a day (answer
 1 above).
 
+## Sign-in replaces the notepad codes (jb, 18 Dec 2026)
+
+> *"i guess only me for now so 3DBONES - but once we get the signin system we
+> can use that and i can allow my email (or other emails if i want to allow it
+> for other emails later"* -- *"once i get the sigin working we probably wont
+> need the secret notepad codes anymore we can just link any extra bonus stuff
+> to an email"*
+
+- **Perks belong to an account**, switched on per email on jb's admin page:
+  the binder (ROUGH-BINDER, SAVE TO BINDER), ONLINE saving, the viewer's
+  PROJECTS, and anything later. Today each hangs on a code on the NOTES pad
+  (3DBONES, 25BONES, 3DUNLOCK); once sign-in works the codes go, and nobody
+  can find a perk by reading the page source.
+- The worker checks the account (its session), not just a shared password,
+  for the binder and online saves -- jb's upload password can then retire too.
+
 ## Still open
 
 Nothing, for the first build.
