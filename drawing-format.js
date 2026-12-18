@@ -3024,6 +3024,18 @@ if (!window.DraftDrawingFormat) {
         // so we should have the ability to LOCK that phase one suites in so
         // they can't be moved by the user"). Absent is free to move.
         ...(holo?.locked === true ? { locked: true } : {}),
+        // WHERE IT CAME FROM (jb, 18 Dec 2026: "show what the filename is that
+        // the hologram is grabbing the saved shelf / suite draft file from").
+        // fileName is the .draft it was brought in or REFRESHED from,
+        // fromShelf the shelf square it was dragged off. Its folder is not
+        // kept: a browser is never told where a picked file sits, and jb:
+        // "if it can't be automatically save (folder name) just leave that
+        // part out". Absent is not recorded (brought in before this).
+        ...(() => {
+          const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+          const fileName = text(holo?.fileName, 255), fromShelf = text(holo?.fromShelf, 120);
+          return { ...(fileName ? { fileName } : {}), ...(fromShelf ? { fromShelf } : {}) };
+        })(),
         // ITS FILE'S COLOUR (Movie, 20 Oct: "1 color per file"), an index into
         // hologram.js's COLOURS, given when the file came in. Absent reads as
         // its place among the drawing's files.

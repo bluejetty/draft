@@ -101,6 +101,8 @@ test('press and hold a square and drag it onto MAIN FL: the suite comes down by 
   const d = await saved(page);
   expect(d.holograms).toHaveLength(1);
   expect(d.holograms[0].name).toBe('1BDEN');
+  // ...and says it came off that shelf (jb, 18 Dec 2026: show where it came from).
+  expect(d.holograms[0].fromShelf).toBe('1BDEN');
   const nodes = await page.evaluate(hg => window.DraftHologram.suiteSuperNodes(hg, 3), d.holograms[0]);
   expect(nodes, 'a suite, with its four corners').toHaveLength(4);
   const gold = nodes.find(n => n.registration);
