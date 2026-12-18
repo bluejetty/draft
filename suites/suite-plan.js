@@ -548,9 +548,14 @@
     const seen = new Set();
     pieces.forEach(p => {
       if (seen.has(p.id) || p.locked) return;
-      const holo = (saved.holograms || []).find(h => h && String(h.id) === p.id);
-      if (!holo) return;
-      const snap = H.suiteSnap(saved, holo, p.levelId, OFF_WALL_REACH_FT);
+      // Inside a building, against that building's walls, in its file: the
+      // slide comes back in the building's frame, which is where it is written.
+      const sc = scopeOf(saved, p.id);
+      if (!sc) return;
+      const lv = levelInto(sc.parents, p.levelId);
+      if (lv == null) return;
+      const holo = sc.own;
+      const snap = H.suiteSnap(sc.drawing, holo, lv, OFF_WALL_REACH_FT);
       const ft = Math.hypot(snap.x, snap.z);
       if (ft <= OFF_WALL_MIN_FT) return;
       seen.add(p.id);
@@ -560,7 +565,8 @@
   };
   // LINE UP: the slide onto the wall, written to the hologram's x/z.
   const lineUp = (saved, item) => {
-    const holo = (saved.holograms || []).find(h => h && String(h.id) === String(item.id));
+    const chain = chainOf(saved, item.id);
+    const holo = chain && chain[chain.length - 1];
     if (!holo) return false;
     holo.x = round6((Number(holo.x) || 0) + item.dx);
     holo.z = round6((Number(holo.z) || 0) + item.dz);
@@ -672,7 +678,7 @@
   // { ok: true, movedFt } or { ok: false, why }; on false nothing moved.
   // `turn`: may it face the other way round to reach a nearer wall (a drop
   // or a paste in the middle of a floor, nearer the far side)?
-  const settle = (saved, id, levelId, at, { turn = false, reachFt = PLACE_REACH_FT } = {}) => {
+  const settleIn = (saved, id, levelId, at, { turn = false, reachFt = PLACE_REACH_FT } = {}) => {
     const holo = (saved.holograms || []).find(h => h && String(h.id) === String(id));
     if (!holo) return { ok: false, why: 'no such suite' };
     const before = { x: holo.x, z: holo.z, angleDeg: holo.angleDeg };
@@ -723,16 +729,16 @@
   // PASTE / DROP: a copy of hologram `srcId` (as it stands on `fromLevel`)
   // put down on `toLevel` at `at`. The copy is the drafter's suite through
   // and through -- the same file, turn and mirror -- with its own id.
-  const placeCopy = (saved, srcId, fromLevel, toLevel, at) => {
-    const src = (saved.holograms || []).find(h => h && String(h.id) === String(srcId));
+  const placeCopyIn = (saved, src, fromLevel, toLevel, at) => {
     if (!src) return { ok: false, why: 'nothing copied' };
+    if (!Array.isArray(saved.holograms)) saved.holograms = [];
     const map = retarget(saved, src, fromLevel, toLevel);
     if (map === null && Number(fromLevel) !== Number(toLevel)) return { ok: false, why: 'it would run past the top or bottom floor' };
     const copy = { ...src, id: newHoloId(saved) };
     delete copy.hiddenInside;
     if (map && Object.keys(map).length) copy.levelMap = map; else delete copy.levelMap;
     saved.holograms.push(copy);
-    const r = settle(saved, copy.id, toLevel, at, { turn: true });
+    const r = settleIn(saved, copy.id, toLevel, at, { turn: true });
     if (!r.ok) { saved.holograms.pop(); return r; }
     return { ok: true, id: copy.id };
   };
@@ -740,20 +746,19 @@
   // CHANGE TO: suite `id` becomes the type `templateId` is -- its file, its
   // middle, its layers -- standing where `id` stood, the same way round, on
   // the same floor, then lined up and given room as anything put down is.
-  const changeType = (saved, id, templateId, levelId) => {
+  const changeTypeIn = (saved, id, tpl, tplLevel, levelId) => {
     const list = saved.holograms || [];
     const at = list.findIndex(h => h && String(h.id) === String(id));
-    const tpl = list.find(h => h && String(h.id) === String(templateId));
     if (at < 0 || !tpl) return { ok: false, why: 'no such suite' };
     const old = list[at];
     const piece = piecesFor(saved, id).find(p => p.levelId === Number(levelId));
     if (!piece) return { ok: false, why: 'it has nothing on that floor' };
-    const map = retarget(saved, tpl, (piecesFor(saved, tpl.id)[0] || {}).levelId, levelId);
+    const map = retarget(saved, tpl, tplLevel, levelId);
     const next = { ...tpl, id: old.id, angleDeg: old.angleDeg, flip: old.flip, x: old.x, z: old.z };
     delete next.hiddenInside;
     if (map && Object.keys(map).length) next.levelMap = map; else delete next.levelMap;
     list[at] = next;
-    const r = settle(saved, old.id, levelId, centreOf(piece.box));
+    const r = settleIn(saved, old.id, levelId, centreOf(piece.box));
     if (!r.ok) { list[at] = old; return r; }
     return { ok: true, before: old };
   };
@@ -765,7 +770,7 @@
   // on how the suite was drawn, so both ways are tried -- mirrored as is,
   // and mirrored and turned about -- and the one that stays on the same wall
   // is kept. Then it is given room as anything put down is.
-  const flipSuite = (saved, id, levelId) => {
+  const flipIn = (saved, id, levelId) => {
     const holo = (saved.holograms || []).find(h => h && String(h.id) === String(id));
     const piece = piecesFor(saved, id).find(p => p.levelId === Number(levelId));
     if (!holo || !piece) return { ok: false, why: 'no such suite' };
@@ -778,7 +783,7 @@
       Object.assign(holo, before);
       holo.flip = before.flip !== true;
       holo.angleDeg = (((Number(before.angleDeg) || 0) + spin) % 360 + 360) % 360;
-      const r = settle(saved, id, levelId, c, { reachFt: 2 });
+      const r = settleIn(saved, id, levelId, c, { reachFt: 2 });
       const now = piecesFor(saved, id).find(p => p.levelId === Number(levelId));
       if (r.ok && now) {
         const is = across(now.box);
@@ -788,6 +793,161 @@
     }
     Object.assign(holo, before);
     return { ok: false, why: 'its mirror would not stand on the same wall' };
+  };
+
+
+  // ── THE SAME TOOLS FOR A SUITE INSIDE A BUILDING ─────────────────────────
+  //
+  // jb, 18 Dec 2026, on the compiled plan: "i can't move the suite to rest it
+  // outside the building to move stuff around and then put it back in and i
+  // can't seperate it from the exterior wall and move it to the other side
+  // and (autoflip it) to line up the ext walls". A suite inside a BUILDING (a
+  // PHASE brought in whole) is worked in that building's own file -- its
+  // walls, its suites, its floors, its frame -- exactly as when that file is
+  // opened on its own, and seen through the building's placement again. The
+  // ids are the paths (`P2/hologram-12`), so the page does not need to know.
+  const scopeOf = (saved, id) => {
+    const chain = chainOf(saved, id);
+    if (!chain) return null;
+    const parents = chain.slice(0, -1);
+    const drawing = parents.length ? parents[parents.length - 1].source : saved;
+    return { chain, parents, drawing, own: chain[chain.length - 1], prefix: parents.length ? `${chainId(parents)}/` : '' };
+  };
+  // A point and a floor of this drawing, in the file the parents lead into.
+  const pointInto = (parents, p) => parents.reduce((q, h) => window.DraftDrawingFormat.hologramLocal(h, q), p);
+  const levelInto = (parents, id) => {
+    let v = Number(id);
+    for (const h of parents) {
+      const m = h.levelMap && typeof h.levelMap === 'object' ? h.levelMap : {};
+      const from = Object.keys(m).find(k => m[k] != null && Number(m[k]) === v);
+      if (from != null) { v = Number(from); continue; }
+      if (Object.prototype.hasOwnProperty.call(m, String(v))) return null;   // its own floor stands elsewhere
+    }
+    return v;
+  };
+  // The turn and mirror of a hologram as a 2x2: x' = a x + b z, z' = c x + d z.
+  const linearOf = h => {
+    const r = (Number(h?.angleDeg) || 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), m = h?.flip === true ? -1 : 1;
+    return [[c * m, -s], [s * m, c]];
+  };
+  const mul = (A, B) => [[A[0][0] * B[0][0] + A[0][1] * B[1][0], A[0][0] * B[0][1] + A[0][1] * B[1][1]],
+    [A[1][0] * B[0][0] + A[1][1] * B[1][0], A[1][0] * B[0][1] + A[1][1] * B[1][1]]];
+  const chainLinear = list => list.reduce((L, h) => mul(L, linearOf(h)), [[1, 0], [0, 1]]);
+  // A copy of the suite at the end of `srcChain`, made a suite of the file
+  // `parents` lead into, facing the same way on this drawing and standing on
+  // the same floors of it: its turn, mirror and levelMap worked over.
+  const recordFor = (srcChain, parents) => {
+    const src = srcChain[srcChain.length - 1];
+    const P = chainLinear(parents), W = chainLinear(srcChain);
+    const N = mul([[P[0][0], P[1][0]], [P[0][1], P[1][1]]], W);   // P is a turn and mirror: its inverse is its transpose
+    const flip = N[0][0] * N[1][1] - N[0][1] * N[1][0] < 0;
+    const R = flip ? [[-N[0][0], N[0][1]], [-N[1][0], N[1][1]]] : N;
+    const deg = Math.round(Math.atan2(R[1][0], R[0][0]) * 180 / Math.PI * 1e6) / 1e6;
+    const rec = { ...src, angleDeg: ((deg % 360) + 360) % 360, flip };
+    const own = new Set();
+    Object.keys(src.source || {}).forEach(k => (Array.isArray(src.source[k]) ? src.source[k] : []).forEach(item => {
+      const lv = num(item?.levelId);
+      if (item && typeof item === 'object' && storeyId(lv)) own.add(lv);
+    }));
+    const map = {};
+    own.forEach(k => {
+      const world = chainLevel(srcChain, k);
+      map[k] = world == null ? null : levelInto(parents, world);
+    });
+    if (Object.keys(map).some(k => map[k] !== Number(k))) rec.levelMap = map; else delete rec.levelMap;
+    delete rec.locked;
+    return rec;
+  };
+  // The building a point on a floor stands in, the innermost; none is this file.
+  const scopeAt = (saved, levelId, at) => {
+    const inside = buildingsOn(saved, Number(levelId))
+      .filter(b => at && at.x >= b.box.x0 && at.x <= b.box.x1 && at.z >= b.box.z0 && at.z <= b.box.z1)
+      .sort((a, b) => b.id.split('/').length - a.id.split('/').length);
+    const parents = inside.length ? chainOf(saved, inside[0].id) : [];
+    if (!parents) return { parents: [], drawing: saved, prefix: '' };
+    return { parents, drawing: parents.length ? parents[parents.length - 1].source : saved, prefix: parents.length ? `${chainId(parents)}/` : '' };
+  };
+
+  // A suite its building switches off (hiddenInside) is not on the plan, so
+  // nothing put down in that building makes room for it: hidden for the
+  // length of the one step, and given back.
+  const inScope = (parents, run) => {
+    const parent = parents[parents.length - 1];
+    const off = parent ? offSet(parent) : new Set();
+    const list = parent && Array.isArray(parent.source?.holograms) ? parent.source.holograms : [];
+    const was = list.filter(h => h && off.has(String(h.id)) && h.hidden !== true)
+      .map(h => ({ h, had: Object.prototype.hasOwnProperty.call(h, 'hidden'), v: h.hidden }));
+    was.forEach(({ h }) => { h.hidden = true; });
+    try { return run(); } finally { was.forEach(({ h, had, v }) => { if (had) h.hidden = v; else delete h.hidden; }); }
+  };
+
+  const settle = (saved, id, levelId, at, opts) => {
+    const sc = scopeOf(saved, id);
+    if (!sc) return { ok: false, why: 'no such suite' };
+    const lv = levelInto(sc.parents, levelId);
+    if (lv == null) return { ok: false, why: 'that floor is not in its building' };
+    return inScope(sc.parents, () => settleIn(sc.drawing, sc.own.id, lv, at ? pointInto(sc.parents, at) : at, opts));
+  };
+  const flipSuite = (saved, id, levelId) => {
+    const sc = scopeOf(saved, id);
+    if (!sc) return { ok: false, why: 'no such suite' };
+    const lv = levelInto(sc.parents, levelId);
+    if (lv == null) return { ok: false, why: 'that floor is not in its building' };
+    return inScope(sc.parents, () => flipIn(sc.drawing, sc.own.id, lv));
+  };
+  // PASTE / DROP: into the building the spot is in (or this file, outside
+  // every building), whichever building the copy came from.
+  const placeCopy = (saved, srcId, fromLevel, toLevel, at) => {
+    const srcChain = chainOf(saved, srcId);
+    if (!srcChain) return { ok: false, why: 'nothing copied' };
+    const target = scopeAt(saved, toLevel, at);
+    const from = levelInto(target.parents, fromLevel), to = levelInto(target.parents, toLevel);
+    if (from == null || to == null) return { ok: false, why: 'that floor is not in that building' };
+    // Into another building, two ways round to try: facing its new building
+    // as it faced its own (the phases are built alike), then facing the way
+    // it faced on this drawing. Into its own building the two are one.
+    const onSite = recordFor(srcChain, target.parents);
+    const src = srcChain[srcChain.length - 1];
+    const asBuilt = { ...onSite, angleDeg: src.angleDeg, flip: src.flip === true };
+    const localAt = at ? pointInto(target.parents, at) : at;
+    let r = inScope(target.parents, () => placeCopyIn(target.drawing, asBuilt, from, to, localAt));
+    if (!r.ok && (asBuilt.angleDeg !== onSite.angleDeg || asBuilt.flip !== onSite.flip)) r = inScope(target.parents, () => placeCopyIn(target.drawing, onSite, from, to, localAt));
+    return r.ok ? { ok: true, id: `${target.prefix}${r.id}` } : r;
+  };
+  const changeType = (saved, id, templateId, levelId) => {
+    const sc = scopeOf(saved, id);
+    const tplChain = chainOf(saved, templateId);
+    if (!sc || !tplChain) return { ok: false, why: 'no such suite' };
+    const tplPiece = piecesOf(saved).find(p => p.id === String(templateId));
+    const lv = levelInto(sc.parents, levelId);
+    const tplLv = tplPiece ? levelInto(sc.parents, tplPiece.levelId) : null;
+    if (lv == null || tplLv == null) return { ok: false, why: 'that floor is not in its building' };
+    return inScope(sc.parents, () => changeTypeIn(sc.drawing, sc.own.id, recordFor(tplChain, sc.parents), tplLv, lv));
+  };
+  // A move on this drawing, for any suite (PULLED LOOSE, parked).
+  const moveBy = (saved, id, v) => {
+    const chain = chainOf(saved, id);
+    if (!chain) return false;
+    const d = localMove(chain, v);
+    shiftHolo(chain[chain.length - 1], d.x, d.z);
+    return true;
+  };
+  // A suite's record put back, or taken out, wherever it sits (UNDO).
+  const listOf = (saved, id) => {
+    const sc = scopeOf(saved, id);
+    return sc ? { list: sc.drawing.holograms, at: sc.drawing.holograms.indexOf(sc.own) } : null;
+  };
+  const replaceHolo = (saved, id, record) => {
+    const l = listOf(saved, id);
+    if (!l || l.at < 0) return false;
+    l.list[l.at] = record;
+    return true;
+  };
+  const removeHolo = (saved, id) => {
+    const l = listOf(saved, id);
+    if (!l || l.at < 0) return false;
+    l.list.splice(l.at, 1);
+    return true;
   };
 
   // Everything the page needs from one drawing, worked out once.
@@ -916,18 +1076,27 @@
   // REMOVE EXTRAS: the hidden copies of a stacked suite, out of the file.
   // Returns what came out, with where it was, so UNDO can put it back.
   const removeSuites = (saved, ids) => {
-    const want = new Set(ids.map(String));
+    // Inside a building too: each comes out of the list it is in, and says
+    // which (`in`, the building's path, '' for this file).
     const removed = [];
-    if (!Array.isArray(saved?.holograms)) return removed;
-    saved.holograms = saved.holograms.filter((holo, index) => {
-      if (holo && want.has(String(holo.id))) { removed.push({ index, holo }); return false; }
-      return true;
+    [...new Set(ids.map(String))].forEach(id => {
+      const sc = scopeOf(saved, id);
+      if (!sc) return;
+      const list = sc.drawing.holograms;
+      const index = list.indexOf(sc.own);
+      if (index < 0) return;
+      list.splice(index, 1);
+      removed.push({ index, holo: sc.own, in: sc.prefix.replace(/\/$/, '') });
     });
     return removed;
   };
   const restoreSuites = (saved, removed) => {
-    if (!Array.isArray(saved.holograms)) saved.holograms = [];
-    removed.slice().sort((a, b) => a.index - b.index).forEach(r => saved.holograms.splice(r.index, 0, r.holo));
+    removed.slice().reverse().forEach(r => {
+      const parents = r.in ? chainOf(saved, r.in) : [];
+      const drawing = parents && parents.length ? parents[parents.length - 1].source : saved;
+      if (!Array.isArray(drawing.holograms)) drawing.holograms = [];
+      drawing.holograms.splice(r.index, 0, r.holo);
+    });
   };
 
   window.DraftSuitePlan = Object.freeze({
@@ -939,5 +1108,6 @@
     isLockedCopy, typeOf, slideAxis, blockedRange, slideRange, settleSlide, joinedTo,
     slideSuites, placesOf, putPlaces,
     NEST_DEPTH, buildingsOf, buildingsOn, buildingBodiesOn, chainOf, setLocked, localMove,
+    moveBy, replaceHolo, removeHolo, recordFor,
   });
 })();

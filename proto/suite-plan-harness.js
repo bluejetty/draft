@@ -406,6 +406,68 @@ check('a suite slides along its ICF front: 1BD along x, and the turned, mirrored
     close(fa.box.x0 - fb.box.x0, -3 * fb.axis.x) && close(fa.box.z0 - fb.box.z0, -3 * fb.axis.z), `${fmtBox(fb.box)} -> ${fmtBox(fa.box)}`);
 }
 
+// ── THE SAME TOOLS INSIDE A BUILDING ─────────────────────────────────────
+//
+// jb, 18 Dec 2026: "i can't move the suite to rest it outside the building
+// ... and i can't seperate it from the exterior wall and move it to the
+// other side and (autoflip it) to line up the ext walls". PHASE1 is turned
+// 90 at x 300: its front wall is x 300, its back wall x 238.
+{
+  const pieceOf = (d, id, lv) => SP.read(d).pieces.find(p => p.id === id && p.levelId === lv);
+  // FLIP inside PHASE1: mirrored, still on its wall, in PHASE1's copy.
+  const f = buildCompiled();
+  const fr = SP.flipSuite(f, 'P1/h1', 3);
+  const fb = pieceOf(f, 'P1/h1', 3);
+  check('FLIP of P1/h1: mirrored in PHASE1\'s copy, still 270..300 x 10..36',
+    fr.ok && f.holograms[0].source.holograms[0].flip === true && boxIs(fb.box, 270, 300, 10, 36), `${JSON.stringify(fr)} ${fmtBox(fb && fb.box)}`);
+  // PULLED LOOSE to the far side and let go: it turns to face PHASE1's back
+  // wall and lines up on it (local z 32..62 is free on MAIN FL).
+  const m = buildCompiled();
+  SP.moveBy(m, 'P1/h1', { x: -35, z: 0 });
+  const mr = SP.settle(m, 'P1/h1', 3, null, { turn: true, reachFt: 6 });
+  const mb = pieceOf(m, 'P1/h1', 3);
+  check('P1/h1 pulled loose to the far side lands on PHASE1\'s back wall, turned about: 238..268 x 10..36',
+    mr.ok && boxIs(mb.box, 238, 268, 10, 36) && Number(m.holograms[0].source.holograms[0].angleDeg) === 180 && m.holograms[0].x === 300,
+    `${JSON.stringify(mr)} ${fmtBox(mb && mb.box)} angle ${m.holograms[0].source.holograms[0].angleDeg}`);
+  // Parked outside: just moved, nothing else.
+  const k = buildCompiled();
+  SP.moveBy(k, 'P1/h1', { x: 40, z: 0 });
+  check('parked outside PHASE1: 40\' further out, still a suite of PHASE1', boxIs(pieceOf(k, 'P1/h1', 3).box, 310, 340, 10, 36), fmtBox(pieceOf(k, 'P1/h1', 3).box));
+  // PASTE a PHASE1 suite into PHASE2 where its h1 is switched off: it goes
+  // into PHASE2's copy, facing PHASE2 as it faced PHASE1, on the front wall.
+  const c = buildCompiled();
+  const cr = SP.placeCopy(c, 'P1/h1', 3, 3, { x: 23, z: 215 });
+  const cb = cr.ok && pieceOf(c, cr.id, 3);
+  check('PASTE of P1/h1 into PHASE2: a suite of PHASE2 on its front wall, 10..36 x 200..230',
+    cr.ok && cr.id.startsWith('P2/') && c.holograms[1].source.holograms.length === 7 && boxIs(cb.box, 10, 36, 200, 230),
+    `${JSON.stringify(cr)} ${fmtBox(cb && cb.box)}`);
+  SP.removeHolo(c, cr.id);
+  // (PHASE2's id counter stays moved on, as MODEL's does after an undo.)
+  check('UNDO of that paste takes it back out of PHASE2', JSON.stringify(c.holograms[1].source.holograms) === JSON.stringify(buildCompiled().holograms[1].source.holograms), '');
+  // CHANGE TO inside PHASE1: P1/h1 becomes a 2BD from PHASE2.
+  const t = buildCompiled();
+  const tr = SP.changeType(t, 'P1/h1', 'P2/h4', 3);
+  const tb = tr.ok && pieceOf(t, 'P1/h1', 3);
+  check('CHANGE P1/h1 to the 2BD: 36\' along PHASE1\'s front wall, against h2 (40..66 local)',
+    tr.ok && tb.type === '2BD' && Math.abs((tb.box.z1 - tb.box.z0) - 36) < 0.05 && Math.abs(tb.box.x1 - 300) < 0.01 && tb.box.z1 <= 40.01,
+    `${JSON.stringify(tr && tr.why)} ${fmtBox(tb && tb.box)}`);
+  SP.replaceHolo(t, 'P1/h1', tr.before);
+  check('UNDO puts the 1BD record back inside PHASE1', JSON.stringify(t) === JSON.stringify(buildCompiled()), '');
+  // REMOVE EXTRAS inside PHASE2, and back.
+  const r = buildCompiled();
+  const removed = SP.removeSuites(r, ['P2/h3']);
+  check('REMOVE EXTRAS takes P2/h3 out of PHASE2\'s copy', removed.length === 1 && !r.holograms[1].source.holograms.some(h => h.id === 'h3'), JSON.stringify(removed.map(x => x.in)));
+  SP.restoreSuites(r, removed);
+  check('and UNDO puts it back where it was', JSON.stringify(r) === JSON.stringify(buildCompiled()), '');
+  // OFF ITS WALL inside PHASE1, and LINE UP.
+  const o = buildCompiled();
+  o.holograms[0].source.holograms[0].z = 0.5;
+  const ow = SP.read(o).offWall.find(w => w.id === 'P1/h1');
+  check('P1/h1 6" off PHASE1\'s front wall is found', ow && Math.abs(ow.inches - 6) < 0.01, JSON.stringify(ow));
+  if (ow) SP.lineUp(o, ow);
+  check('LINE UP puts it back on, in PHASE1\'s copy', o.holograms[0].source.holograms[0].z === 0, String(o.holograms[0].source.holograms[0].z));
+}
+
 // ── LOCKED ───────────────────────────────────────────────────────────────
 //
 // jb: "phase 1 is completed so we should have the ability to LOCK that phase
