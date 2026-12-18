@@ -143,8 +143,10 @@ test('OBJ / PROP: a railing turns GLASS and takes a colour; a deck its surfaces;
   await panel.locator('[data-railing-colour="#f4f2ec"]').click();
   let r = await page.evaluate(() => ({ ...drawing.railings[0] }));
   expect(r).toMatchObject({ infill: 'glass', color: '#f4f2ec' });
-  // ONE UNDO puts the colour back.
-  await page.mouse.click(5, 500);
+  // ONE UNDO puts the colour back. Focus is taken off the panel first so the
+  // key reaches the page -- by blurring, not by clicking an "empty" spot: the
+  // left edge at (5, 500) has held the PROGRAMS tab since 18 Dec 2026.
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
   await page.keyboard.press('Control+z');
   r = await page.evaluate(() => ({ ...drawing.railings[0] }));
   expect(r.color).toBeUndefined();
