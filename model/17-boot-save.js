@@ -1823,11 +1823,17 @@
     }
     saveAsBox.hidden = false;
     paint();
+    // NO PROJECT NAME YET: the cursor waits in the PROJECT box (jb, 18 Dec
+    // 2026), so the first save of a job asks for its name by being where the
+    // typing goes -- type it, Enter, saved. Not required: Enter on the empty
+    // box saves with the date alone, as before.
     saveAsName.focus();
     // SELECTED, NOT EMPTY. The generated name is the answer most of the time
     // and typing over a selection is one keystroke; an empty box would make
     // the drafter invent a name they did not want to think about.
     saveAsName.select();
+    // The file name keeps its selection for a click back into it.
+    if (saveAsProject && !saveAsProject.value.trim()) saveAsProject.focus();
   };
   const closeSaveAs = () => {
     if (saveAsBox) saveAsBox.hidden = true;

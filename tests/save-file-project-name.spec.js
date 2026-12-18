@@ -63,3 +63,13 @@ test('a file name typed over by hand is not renamed by the PROJECT box', async (
   await page.locator('[data-save-as-project]').fill('PINE HOUSE');
   await expect(page.locator('#save-as-name')).toHaveValue('my own name.draft');
 });
+
+test('with no project name yet, SAVE AS puts the cursor in the PROJECT box; with one, in the file name', async ({ page }) => {
+  await open(page);
+  await page.locator('#file-save-as').click();
+  await expect(page.locator('[data-save-as-project]')).toBeFocused();
+  await page.locator('[data-save-as-cancel]').click();
+  await page.evaluate(() => { globalThis.eval('drawing').projectInfo = { name: 'NORTH POINT' }; });
+  await page.locator('#file-save-as').click();
+  await expect(page.locator('#save-as-name')).toBeFocused();
+});
