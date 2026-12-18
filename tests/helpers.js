@@ -831,7 +831,7 @@ const TOOL_PANE = Object.freeze({
 const LEFT_TAB = Object.freeze({
   // PROPERTIES has no tab of its own since 25 Oct: it stands under either
   // tool pane, so asking for it opens the rail on whichever is up.
-  drafting: '#left-tab', build: '#build-tab',
+  drafting: '#left-tab', build: '#build-tab', programs: '#programs-tab',
 });
 
 // BRINGS A TAB UP WITHOUT TOGGLING IT OFF. Pressing the tab that is already

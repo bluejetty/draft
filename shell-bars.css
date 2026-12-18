@@ -1191,10 +1191,10 @@
      70px, 102px and 162px of clearance. 22vh passes at 768 and 900 and FAILS
      at 700 by 14px, which is exactly the kind of "works where I looked"
      spacing the right edge's own note warns about. */
-  #left-tab, #build-tab, #props-tab { left:0; border-left:none;
+  #left-tab, #build-tab, #programs-tab, #props-tab { left:0; border-left:none;
     border-radius:0 4px 4px 0; max-height:18vh; }
   #build-tab { top: calc(var(--rail-top) + 18vh + 8px); }
-  #props-tab { top: calc(var(--rail-top) + 2 * (18vh + 8px)); }
+  #props-tab, #programs-tab { top: calc(var(--rail-top) + 2 * (18vh + 8px)); }
   /* The right tabs read bottom-to-top so both edges' tabs run outward from
      the edge they hang on. */
   #right-tab { right:0; border-right:none;
