@@ -35,6 +35,21 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
+2026-12-18  SUITES INSIDE A PHASE WOULD NOT COME LOOSE OR FLIP (NORTH POINT COMPILED PLAN)
+Seen:   "i can't move the suite to rest it outside the building ... and i
+        can't seperate it from the exterior wall and move it to the other
+        side and (autoflip it) to line up the ext walls".
+Cause:  by design in the first cut (PR planner-nested): a suite inside a
+        phase could only slide; the rest was refused.
+Fix:    every tool works on it, in its phase's own file and frame (scopeOf),
+        written into the phase's copy; a phase's switched-off suites are
+        out of the way. PR: planner-nested-moves.
+Guard:  proto/suite-plan-harness.js (flip, loose and land turned, park,
+        paste across phases, change to, remove extras, line up, undo);
+        tests/suite-planner-compiled.spec.js.
+```
+
+```
 2026-12-18  SUITE PLANNER FORGETS THE FILE ON F5 (NORTH POINT COMPILED PLAN)
 Seen:   "when i press F5 the file that is loaded is removed and goes to
         empty with no file loaded".

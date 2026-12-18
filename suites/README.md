@@ -97,11 +97,14 @@ moved by the user".
   own naming), placed through every hologram they sit in and their
   levelMaps. They are counted, lit, stacked and overlap-checked with the
   rest.
-- One inside a building **slides** along its wall. The move is written into
-  the building's copy inside this file (`localMove` turns it back through
-  the building's turn and mirror). It never comes loose. Copy, flip, change
-  type and REMOVE EXTRAS are refused there, with "open PHASE1.draft" --
-  that is where it lives. **A REFRESH of the building in MODEL brings back
+- One inside a building does **everything** a suite of this file does
+  (18 Dec 2026, jb: "rest it outside the building ... move it to the other
+  side and (autoflip it)"): slide, pull loose and park, land on another
+  wall turned to face it, FLIP, COPY / PASTE (into whichever building the
+  spot is in), CHANGE TO, REMOVE EXTRAS, LINE UP. Each is worked in that
+  building's own file (`suite-plan.js` scopeOf: its walls, suites, floors
+  and frame), with the suites it switches off (hiddenInside) out of the
+  way, and written into the building's copy inside this file. **A REFRESH of the building in MODEL brings back
   the phase file's own places**, so a move made here has to be carried into
   the phase file to keep it.
 - **LOCK**: `locked: true` on a hologram, saved in the .draft and kept by
