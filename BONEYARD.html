@@ -56,6 +56,7 @@
 <script src="./hologram.js"></script>
 <script src="./orientation-guard.js"></script>
 <script src="./touch-device.js"></script>
+<script src="./file-row.js"></script>
 <script>
   // THE SKIN IS ONE CHOICE ACROSS THE APP: the same `draft-skin` key MODEL
   // writes, read synchronously so the page has its colours on the first frame.
@@ -1442,6 +1443,21 @@
           return false;
         }
       };
+
+      // THE FILE ROW (jb, 18 Dec 2026: "can we allow the user to SAVE AS in
+      // the wireframe too"): NEW, OPEN, SAVE and SAVE AS, as SPECS has them
+      // (file-row.js). Every change here is written as it is made, so SAVE AS
+      // waits for the last write and downloads the drawing with it.
+      // NOT DURING THE GROW: the bone's reveal (`grow=1`) passes through this
+      // page on its way back to MODEL, and a file opened or saved in the
+      // middle of it would land on a page that is already leaving. The row
+      // stays greyed for those few seconds, as it always was.
+      if (!growing) window.DraftFileRow?.wire({
+        page: 'boneyard',
+        what: 'The whole drawing, with every change made here, as MODEL\u2019s SAVE AS writes it.',
+        settle: () => writing,
+        status: say,
+      });
 
       const commit = async result => {
         undo.push(raw);

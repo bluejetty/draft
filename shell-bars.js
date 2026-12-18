@@ -1332,7 +1332,9 @@ ${trio(true)}
       'file-ext', 'printscreen', 'units', 'instruments']),
     project: Object.freeze(['file-new', 'save']),
     'ext-finish': Object.freeze(['file-new']),
-    boneyard: Object.freeze([]),
+    // THE WIREFRAME wires its file row through file-row.js (jb, 18 Dec 2026:
+    // "can we allow the user to SAVE AS in the wireframe too").
+    boneyard: Object.freeze(['file-new', 'file-open', 'save', 'file-save-as', 'file-ext']),
     construction: Object.freeze(['file-new', 'file-open', 'save', 'file-save-as', 'file-ext']),
     // SPECS wires its file row through file-row.js (jb, 13 Dec 2026), and
     // PRINTSCREEN prints the spec sheets. Units stay grey: the spec is text.

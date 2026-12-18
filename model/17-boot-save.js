@@ -368,8 +368,9 @@
     const thenPage = new URLSearchParams(location.search).get('then');
     // AND FROM SPECS (jb, 13 Dec 2026: "make the SAVE AS (and other buttons
     // up there) work on the SPECIFICATIONS page too"), asked there likewise.
+    // AND FROM THE WIREFRAME (jb, 18 Dec 2026), the same way.
     const newForProject = wantsBlank
-      && (thenPage === 'project' || thenPage === 'layout' || thenPage === 'specs');
+      && (thenPage === 'project' || thenPage === 'layout' || thenPage === 'specs' || thenPage === 'boneyard');
     const alreadyAsked = newForProject
       && new URLSearchParams(location.search).get('asked') === '1';
     // KEEP THE NUMBERS, when PROJECT's NEW was answered KEEP (option C).
@@ -377,7 +378,8 @@
       && new URLSearchParams(location.search).get('keep') === '1';
     const backToProject = () => {
       window.location.href = thenPage === 'layout' ? './LAYOUT.html'
-        : thenPage === 'specs' ? './SPECS.html' : './PROJECT.html';
+        : thenPage === 'specs' ? './SPECS.html'
+          : thenPage === 'boneyard' ? './BONEYARD.html' : './PROJECT.html';
     };
     if (wantsBlank) {
       const spent = new URL(location.href);
