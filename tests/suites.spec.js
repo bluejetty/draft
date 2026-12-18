@@ -109,7 +109,10 @@ test('PROJECT: SUITE is the 4th card, RESIDENTIAL and COMMERCIAL beside it, and 
   expect(d.suiteKind).toBe('residential');
 });
 
-test('INSERTED INTO A HOUSE: it comes in a blue hologram, standing on a floor, and its card names the kind', async ({ page }) => {
+// A SUITE FILE COMES IN AS A SUITE (jb, 18 Dec 2026: "when i bring in a new
+// HOLOGRAM can the default for it be SUITE not HOLOGRAM (with the black lines
+// not the colored lines)") -- it used to arrive a blue hologram until set.
+test('INSERTED INTO A HOUSE: it comes in as a SUITE, standing on a floor, and its card names the kind', async ({ page }) => {
   // A SUITE DRAWN ON THE BONEYARD: its walls are on shelf 1, level -1.
   const suite = drawing({ suiteKind: 'commercial',
     boneyardShelves: [{ id: 1, name: 'SHELF 1' }], activeBoneyardShelfId: 1,
@@ -122,8 +125,20 @@ test('INSERTED INTO A HOUSE: it comes in a blue hologram, standing on a floor, a
   await page.keyboard.press('Escape');
   const d = await saved(page);
   const [holo] = d.holograms;
-  expect(holo.mode ?? null, 'a blue hologram until it is set to SUITE').toBeNull();
+  expect(holo.mode, 'a suite file arrives as a SUITE, in the normal colours').toBe('suite');
   expect(holo.source.walls.map(w => w.levelId), 'standing on its MAIN FL').toEqual([3, 3]);
   await h.underlayPick(page, 'hologram');
   await expect(page.locator('#hologram-ask [data-hologram-name]').first()).toHaveText('COMMERCIAL SUITE · cafe');
+});
+
+test('A PLAIN DRAWING brought in -- an existing house to mark DEMO on -- stays the blue HOLOGRAM', async ({ page }) => {
+  const house = drawing({ walls: [W('e1', [0, 0], [20, 0], 3), W('e2', [20, 0], [20, 12], 3)] });
+  await open(page, drawing(), '/MODEL.html?level=3');
+  await h.underlayPick(page, 'hologram');
+  await page.locator('[data-hologram-ask-upload]').click();
+  await page.locator('[data-hologram-file]').setInputFiles(
+    { name: 'existing-house.draft', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(house)) });
+  await page.keyboard.press('Escape');
+  const [holo] = (await saved(page)).holograms;
+  expect(holo.mode ?? null, 'no suite kind: the blue hologram, DEMO and all').toBeNull();
 });

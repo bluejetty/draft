@@ -4414,7 +4414,14 @@
     // A NEW FILE TAKES THE FIRST COLOUR NO FILE HERE HAS; the same file
     // brought in again is that file, and wears its colour.
     const sameFile = holograms().some(h => H()?.fileOf(h) === name);
-    const [holo] = F.holograms([{ id: newDrawingItemId('hologram'), name, source: parsed, ...from,
+    // A SUITE FILE COMES IN AS A SUITE (jb, 18 Dec 2026: "when i bring in a
+    // new HOLOGRAM can the default for it be SUITE not HOLOGRAM (with the
+    // black lines not the colored lines)"): a file saved as a RESIDENTIAL or
+    // COMMERCIAL SUITE arrives drawn in the normal colours. A plain drawing --
+    // an existing house brought in to mark DEMO on -- stays the blue
+    // HOLOGRAM. Either way the card's SUITE / HOLOGRAM button changes it.
+    const asSuite = F.suiteKind(parsed?.suiteKind) ? { mode: 'suite' } : {};
+    const [holo] = F.holograms([{ id: newDrawingItemId('hologram'), name, source: parsed, ...from, ...asSuite,
       x: 0, z: 0, angleDeg: 0, pivotX: pivot.x, pivotZ: pivot.z,
       ...(!sameFile && H()?.nextColour ? { colour: H().nextColour(drawing) } : {}) }]);
     if (!holo) return null;
