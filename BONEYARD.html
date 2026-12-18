@@ -1448,7 +1448,11 @@
       // the wireframe too"): NEW, OPEN, SAVE and SAVE AS, as SPECS has them
       // (file-row.js). Every change here is written as it is made, so SAVE AS
       // waits for the last write and downloads the drawing with it.
-      window.DraftFileRow?.wire({
+      // NOT DURING THE GROW: the bone's reveal (`grow=1`) passes through this
+      // page on its way back to MODEL, and a file opened or saved in the
+      // middle of it would land on a page that is already leaving. The row
+      // stays greyed for those few seconds, as it always was.
+      if (!growing) window.DraftFileRow?.wire({
         page: 'boneyard',
         what: 'The whole drawing, with every change made here, as MODEL\u2019s SAVE AS writes it.',
         settle: () => writing,
