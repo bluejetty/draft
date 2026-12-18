@@ -63,8 +63,8 @@ Each computer and browser signs in on its own.
 use the program without signing on right, they just get the PAID bones when
 they sign on right and may a few extra perks that we can determine later"*).
 Not signed in, everything works as today: the free bones drip in that
-browser's wallet, honour system and all. Signing in adds the welcome bonus,
-bones that follow the person between computers, bones jb issues (or, later,
+browser's wallet, honour system and all. Signing in adds bones that follow
+the person between computers, bones jb issues (or, later,
 that they buy), and perks to be decided later.
 
 ---
@@ -128,11 +128,10 @@ notes in `workers/accounts/README.md` when it is written.
    **sold** -- one an hour lets a heavy user collect up to 24 free in a day,
    which undercuts a paid pot. **When buying bones arrives, switch the free
    pot to "refills to 10 once a day, at midnight".**
-2. **First sign-in starts fresh**, the browser wallet left behind -- *"sure
-   sounds good give them a bonus"*: the new account gets its 10 free **plus a
-   welcome bonus of 10 paid bones**, written in the ledger as `welcome`. Not
-   more: *"i think the 10 is good still, don't want to give too many away,
-   they probably won't sign in until they want PAID bones"*.
+2. **First sign-in starts fresh**, the browser wallet left behind: the new
+   account gets its 10 free bones and **no welcome bonus** -- *"the 10 free
+   bones is good we won't give any bonus bones"*; *"don't want to give too
+   many away, they probably won't sign in until they want PAID bones"*.
 3. **Online saving for clients: probably, later** (*"probabl should hey but
    if everybody saves online that will be alot of files and take up alot of
    space"*). The space is cheap -- a .draft is 50 KB to 1 MB, R2 is free to
