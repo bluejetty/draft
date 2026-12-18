@@ -689,7 +689,7 @@ test.describe('MODEL.html tier 1', () => {
       // DEMO, the DEMO dashed -- shared with the LAYOUT sheets (8 Oct).
       // cut-view-env.js reads a saved drawing as the cut painter's world --
       // the hologram's copy, for the existing house in an elevation.
-      './cut-view-env.js', './hologram.js',
+      './cut-view-env.js', './hologram.js', './site-footprint.js',
       // THE CALC TAB'S ARITHMETIC (Movie, 18 Oct: "a construction calculator
       // tab under the notebook tab"): it defines DraftCalc and stops; nothing
       // runs until a line is typed on the pad.
