@@ -760,6 +760,7 @@
   // second at most, and only on letting go), keep the view, the lit types and
   // what is picked.
   const refresh = () => {
+    remember();
     state.plan = SP.read(state.saved);
     state.panes.forEach(p => { p.stacked = state.plan.stacked.filter(g => g.levelId === p.levelId); });
     const ids = new Set(state.plan.pieces.map(p => p.id));
@@ -831,7 +832,7 @@
     state.areaArmed = null;
     if (!note) { syncAreas(); return; }
     state.undo.push(step);
-    state.unsaved = true;
+    state.unsaved = true; remember();
     state.areaSel = note.id;
     syncAreas();
     syncMove();
@@ -851,7 +852,7 @@
     const step = notesBefore();
     if (SP.moveArea(state.saved, d.id, d.at)) {
       state.undo.push(step);
-      state.unsaved = true;
+      state.unsaved = true; remember();
       syncMove();
     }
     redraw();
@@ -864,7 +865,7 @@
     const step = notesBefore();
     if (SP.renameArea(state.saved, note.id, name)) {
       state.undo.push(step);
-      state.unsaved = true;
+      state.unsaved = true; remember();
       syncMove();
       redraw();
     }
@@ -874,7 +875,7 @@
     const step = notesBefore();
     if (SP.deleteArea(state.saved, state.areaSel)) {
       state.undo.push(step);
-      state.unsaved = true;
+      state.unsaved = true; remember();
       state.areaSel = null;
       syncAreas();
       syncMove();
@@ -1098,6 +1099,59 @@
     return { saved: JSON.parse(await file.text()), name: file.name };
   };
 
+  // ── THE FILE STAYS OPEN THROUGH A RELOAD ─────────────────────────────────
+  //
+  // jb, 18 Dec 2026: "when i press F5 the file that is loaded is removed and
+  // goes to empty with no file loaded... can we make it so it stays in the
+  // browser unless the user opens a new one, or maybe close it out by
+  // different method" -- "or both". The open drawing, its name and whether it
+  // has changes not saved to a file are kept in this browser (IndexedDB, its
+  // own little database: a compiled plan is several MB, past what
+  // localStorage holds), written after every change. A reload opens it again;
+  // OPEN FILE replaces it; CLOSE forgets it. UNDO's history is not kept.
+  const MEMORY_DB = 'draft-suite-planner';
+  const memoryDb = () => new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('no IndexedDB')); return; }
+    const req = indexedDB.open(MEMORY_DB, 1);
+    req.onupgradeneeded = () => { req.result.createObjectStore('open'); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('blocked'));
+  });
+  const memoryDo = async (mode, run) => {
+    const db = await memoryDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction('open', mode);
+        const req = run(tx.objectStore('open'));
+        tx.oncomplete = () => resolve(req && req.result);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+  };
+  let rememberTimer = null;
+  state.remembered = false;
+  const rememberNow = async () => {
+    clearTimeout(rememberTimer);
+    rememberTimer = null;
+    if (!state.saved) return;
+    try {
+      await memoryDo('readwrite', st => st.put({ name: state.name, saved: state.saved, unsaved: state.unsaved, at: Date.now() }, 'last'));
+      state.remembered = true;
+    } catch (err) { state.remembered = false; }
+    document.body.dataset.plannerRemembered = String(Date.now());
+  };
+  const remember = () => { clearTimeout(rememberTimer); rememberTimer = setTimeout(rememberNow, 250); };
+  const forget = async () => {
+    clearTimeout(rememberTimer);
+    rememberTimer = null;
+    try { await memoryDo('readwrite', st => st.delete('last')); } catch (err) { /* nothing kept */ }
+  };
+  const recall = async () => {
+    try { return await memoryDo('readonly', st => st.get('last')); } catch (err) { return null; }
+  };
+
   const openFile = async file => {
     if (!file) return;
     setStatus(`Opening ${file.name}…`);
@@ -1117,7 +1171,7 @@
     loadDrawing(got.saved, got.name);
   };
 
-  const loadDrawing = (saved, name) => {
+  const loadDrawing = (saved, name, opts = {}) => {
     state.saved = saved;
     state.name = /\.(draft|json)$/i.test(name) ? name.replace(/\.json$/i, '.draft') : `${name}.draft`;
     state.plan = SP.read(saved);
@@ -1149,14 +1203,27 @@
     $('help').hidden = false;
     if (!state.plan.storeys.length) setStatus('This file has no floors with walls or suites to show.', true);
     else setStatus(summary());
+    $('close').disabled = false;
+    if (opts.unsaved) { state.unsaved = true; syncMove(); }
+    remember();
     requestAnimationFrame(() => { fit(); document.body.dataset.plannerLoaded = '1'; });
+  };
+
+  // CLOSE: the file put away, and forgotten by this browser. Changes not
+  // saved to a file are asked about first.
+  const closeFile = async () => {
+    if (!state.saved) return;
+    if (state.unsaved && !window.confirm(`${state.name.toUpperCase()} has changes not saved to a file. Close it anyway? (SAVE .DRAFT keeps them.)`)) return;
+    state.unsaved = false;
+    await forget();
+    location.reload();
   };
 
   // ── SAVE .DRAFT, OPEN IN 3D ──────────────────────────────────────────────
 
   // The drawing goes out as it came in, but for what this page changes: a
   // suite's place (x, z), and suites taken out by REMOVE EXTRAS.
-  const saved = () => { state.unsaved = false; syncMove(); };
+  const saved = () => { state.unsaved = false; syncMove(); remember(); };
   const save = async () => {
     if (!state.saved) return;
     const text = JSON.stringify(state.saved);
@@ -1257,16 +1324,25 @@
     }
   });
   window.addEventListener('resize', redraw);
-  // Moved suites not saved: the browser asks before the page goes.
+  // Moved suites not saved: the browser asks before the page goes -- only
+  // when this browser could not keep them (a reload opens them again), or a
+  // change is still waiting to be written.
   window.addEventListener('beforeunload', e => {
-    if (!state.unsaved) return;
+    if (!state.unsaved || (state.remembered && !rememberTimer)) return;
     e.preventDefault();
     e.returnValue = '';
   });
 
   setStatus('Open the building\'s .draft to see its suites.');
   syncMove();
-  window.DraftSuitePlanner = { state, openFile, loadDrawing, fit, showOne, redraw, pick, undo, toS: (levelId, p) => {
+  $('close').addEventListener('click', closeFile);
+  const ready = recall().then(last => {
+    if (last && last.saved && Array.isArray(last.saved.levels) && !state.saved) {
+      loadDrawing(last.saved, last.name || 'BUILDING.draft', { unsaved: last.unsaved === true });
+      setStatus(`${state.name.toUpperCase()} opened again from last time${last.unsaved ? ', with your changes not yet saved to a file — SAVE .DRAFT keeps them' : ''}. CLOSE puts it away.`);
+    }
+  }).finally(() => { document.body.dataset.plannerRecalled = '1'; });
+  window.DraftSuitePlanner = { state, openFile, loadDrawing, closeFile, ready, fit, showOne, redraw, pick, undo, toS: (levelId, p) => {
     const pane = state.panes.find(q => q.levelId === levelId);
     return pane ? toS(pane, p) : null;
   } };

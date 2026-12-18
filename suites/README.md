@@ -110,6 +110,18 @@ moved by the user".
   change or line up, and a press on it doesn't pan. It can still be copied:
   the copy is free. Each lock is one UNDO.
 
+## The file stays open through a reload (18 Dec 2026)
+
+jb: "when i press F5 the file that is loaded is removed ... can we make it so
+it stays in the browser unless the user opens a new one, or maybe close it
+out by different method" -- "or both". The open drawing, its name and
+whether it has changes not saved to a file are kept in this browser
+(IndexedDB `draft-suite-planner`, its own database, not MODEL's store),
+written a quarter second after every change. A reload opens it again and
+says so; OPEN FILE replaces it; **CLOSE** forgets it, asking first when
+there are changes not saved to a file. UNDO's history is not kept. The
+leave-the-page warning now only comes when the browser could not keep it.
+
 ## Coming
 
 - **UPDATE TYPE** from a newer file of it. Opening a phase from the site

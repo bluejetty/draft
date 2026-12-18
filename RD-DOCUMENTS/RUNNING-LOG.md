@@ -35,6 +35,18 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
+2026-12-18  SUITE PLANNER FORGETS THE FILE ON F5 (NORTH POINT COMPILED PLAN)
+Seen:   "when i press F5 the file that is loaded is removed and goes to
+        empty with no file loaded".
+Cause:  the planner held the drawing only in the page; nothing kept it.
+Fix:    the open file (and whether it has unsaved changes) is kept in the
+        browser's IndexedDB after every change and opened again on a
+        reload; CLOSE puts it away. PR: planner-remember-file.
+Guard:  tests/suite-planner-compiled.spec.js (F5 keeps a slide; CLOSE
+        asks, then stays closed; OPEN FILE replaces it).
+```
+
+```
 2026-12-17  SUITES INSIDE THE PHASES MISSING IN THE PLANNER (NORTH POINT COMPILED PLAN)
 Seen:   "within Phase 1 and Phase 2 there are holograms placed ... but in
         the compiled plan those are dropped off"; PHASE 2 "look like a
