@@ -91,6 +91,88 @@
       #sel-said, #area-said { flex: 0 0 100%; margin: 0 0 2px; font-size: 14px; opacity: 0.85; line-height: 1.25; }
       #change-to { display: flex; flex-wrap: wrap; gap: 4px; flex: 0 0 100%; margin-top: 4px; }
       #change-to[hidden], #buildings-group[hidden] { display: none; }
+      /* THE NOTEPAD (jb, 18 Dec 2026: "can we add a notepad like on the
+         rough3d"): the viewer's own pad and its code, the same five pages
+         under the same keys, so what is typed on one shows on the other. */
+      body { --pad: #d6e9f8; --pad-gum: #a9cdea; --pad-ink: #2b2f33; --pad-rule: rgba(43,47,51,0.10); }
+      body[data-theme="ruff"] { --pad: #fbeea0; --pad-gum: #efd65c; }
+      /* The NOTEPAD key in the bar: the pad's own colours, a strip of gum
+         down its left like the drafter's tab. */
+      #pad-tab {
+        font-size: 15px; letter-spacing: 0.14em; color: var(--pad-ink);
+        border: 1px solid var(--pad-gum); border-radius: 3px;
+        background: linear-gradient(to right, var(--pad-gum) 0 6px, var(--pad) 6px);
+      }
+      #pad-tab.lit { border-color: var(--pad-ink); color: #000; }
+      /* The pad itself, drawn as the drafter draws it (model.css .np-*): down
+         the right of the picture, beside the bar, the house still turning
+         under the rest. With CALC showing, the calculator over the notes. */
+      #pad {
+        position: fixed; right: 0; top: 0; bottom: 0; z-index: 40; width: min(270px, calc(100% - 40px));
+        display: flex; flex-direction: column; background: var(--pad); color: var(--pad-ink);
+        border: 1px solid var(--pad-gum); box-shadow: 0 1px 6px rgba(0,0,0,0.3);
+        font-family: "Barlow Condensed", system-ui, sans-serif; box-sizing: border-box;
+      }
+      #pad .np-head { display: flex; align-items: center; gap: 6px; padding: 5px 6px; background: var(--pad-gum);
+        font-size: 12px; font-weight: 700; letter-spacing: 0.12em; }
+      #pad .np-title { flex: 1; }
+      #pad .np-count { font-weight: 600; font-size: 11px; letter-spacing: 0.04em; opacity: 0.75; white-space: nowrap; }
+      #pad .np-tabs { display: flex; gap: 2px; }
+      #pad button { color: var(--pad-ink); font-family: inherit; }
+      #pad .np-tab { font-size: 12px; font-weight: 700; letter-spacing: 0.12em; padding: 1px 6px; background: transparent;
+        border: 1px solid transparent; border-radius: 2px; opacity: 0.6; }
+      #pad .np-tab[aria-selected="true"] { opacity: 1; border-color: var(--pad-ink); background: var(--pad); }
+      #pad .np-x { font-size: 16px; line-height: 1; padding: 0 5px; background: transparent; border: 1px solid transparent; border-radius: 2px; }
+      #pad .np-x:hover { border-color: var(--pad-ink); }
+      #pad .np-split-label { background: var(--pad-gum); font-size: 11px; font-weight: 700; letter-spacing: 0.12em; padding: 2px 6px; }
+      #pad-text { flex: 1; min-height: 80px; width: 100%; box-sizing: border-box; resize: none; border: 0; outline: none; margin: 0;
+        padding: 4px 8px; overflow-y: auto; color: var(--pad-ink); font: 15px/22px "Barlow Condensed", system-ui, sans-serif;
+        background: repeating-linear-gradient(to bottom, transparent 0 21px, var(--pad-rule) 21px 22px) local, var(--pad); }
+      #pad-text::placeholder { color: var(--pad-ink); opacity: 0.45; }
+      #pad .np-foot { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 4px 6px 6px; }
+      #pad .np-foot-row { display: flex; gap: 4px; }
+      #pad .np-clear { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; padding: 2px 6px; background: var(--pad);
+        border: 1px solid var(--pad-ink); border-radius: 2px; }
+      #pad .np-clear:hover { background: #fff; filter: none; }
+      #pad .np-page { font-size: 12px; font-weight: 700; width: 22px; height: 20px; padding: 0; line-height: 1; background: var(--pad);
+        border: 1px solid var(--pad-ink); border-radius: 2px; opacity: 0.55; }
+      #pad .np-page[data-written] { opacity: 0.85; }
+      #pad .np-page[aria-pressed="true"] { opacity: 1; background: var(--pad-ink); color: var(--pad); }
+      #pad .calc { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px; max-height: 62%; overflow-y: auto; }
+      #pad .calc-tape { min-height: 36px; max-height: 96px; overflow-y: auto; font-size: 13px; line-height: 18px;
+        background: repeating-linear-gradient(to bottom, transparent 0 17px, var(--pad-rule) 17px 18px) local; }
+      #pad .calc-row { display: flex; gap: 6px; cursor: pointer; padding: 0 2px; }
+      #pad .calc-row:hover { background: rgba(255,255,255,0.45); }
+      #pad .calc-row .ex { flex: 1; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #pad .calc-row .an { font-weight: 700; white-space: nowrap; }
+      #pad .calc-line { width: 100%; box-sizing: border-box; font: 15px "Barlow Condensed", system-ui, sans-serif;
+        padding: 4px 6px; border: 1px solid var(--pad-ink); border-radius: 2px; background: #fff; color: #111; }
+      #pad .calc-answer { min-height: 34px; font-size: 18px; font-weight: 700; text-align: right; }
+      #pad .calc-answer small { display: block; font-size: 12px; font-weight: 600; opacity: 0.7; }
+      #pad .calc-answer[data-bad] { font-size: 13px; color: #8a1c1c; }
+      #pad .calc-keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+      #pad .calc-keys button { font-size: 14px; font-weight: 700; padding: 5px 0; letter-spacing: 0; background: #fff;
+        border: 1px solid var(--pad-gum); border-radius: 3px; }
+      #pad .calc-keys button:hover { border-color: var(--pad-ink); filter: none; }
+      #pad .calc-keys .op { background: var(--pad-gum); }
+      #pad .calc-keys .wide { font-size: 11px; }
+      #pad .calc-keys .eq { background: var(--pad-ink); color: var(--pad); }
+      #pad[hidden] { display: none; }
+      #pad-tab { flex: 0 0 auto; }
+      /* ONLINE (jb, 18 Dec 2026: "allow me to put in a password so i can save
+         the NORTH file online and i can just give shawn a link"): only while
+         3DBONES is on the pad, as MODEL's ONLINE and the viewer's PROJECTS. */
+      #online[hidden], #online-card[hidden], #online-pw-row[hidden], #online-link[hidden] { display: none; }
+      #online-card { flex: 0 0 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px; margin-top: 2px;
+        background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; }
+      #online-card label { font-size: 13px; letter-spacing: 0.06em; display: flex; flex-direction: column; gap: 3px; }
+      #online-card label.tick { flex-direction: row; align-items: center; gap: 6px; }
+      #online-card input[type="text"], #online-card input[type="password"] { font: inherit; font-size: 16px; padding: 4px 7px;
+        border-radius: 3px; border: 1px solid rgba(255,255,255,0.4); background: #fff; color: #111; }
+      #online-said { margin: 0; font-size: 13px; line-height: 1.3; }
+      #online-said.warn { color: var(--warn); }
+      #online-link { font-size: 14px; word-break: break-all; background: #183a63; border-radius: 4px; padding: 6px 8px; }
+      #online-link button { margin-top: 5px; font-size: 13px; padding: 1px 8px; }
       #change-to .ct-label { flex: 0 0 100%; font-size: 12px; opacity: 0.75; letter-spacing: 0.08em; }
       #change-to button { font-size: 13px; padding: 2px 8px; }
       #type-ghost { position: fixed; z-index: 50; pointer-events: none; background: #fff; color: #0f2a4a;
@@ -152,6 +234,18 @@
         <button id="save" type="button" title="Save the building as a .draft on this computer, to send to your drafter" disabled>SAVE .DRAFT</button>
         <button id="open-3d" type="button" title="See the building in 3D in a new tab (viewing is free)" disabled>OPEN IN 3D</button>
         <button id="close" type="button" title="Put this file away. This browser keeps the open file through a reload until it is closed or another is opened" disabled>CLOSE</button>
+        <button id="pad-tab" type="button" title="NOTES / CALC: the drafter's own pad, with its calculator" aria-expanded="false">NOTES / CALC</button>
+        <button id="online" type="button" title="Put this plan online and get a link to send (your upload password)" hidden>ONLINE</button>
+        <div id="online-card" hidden>
+          <label>ONLINE NAME <input id="online-name" type="text" spellcheck="false" autocomplete="off" placeholder="north-point"></label>
+          <div id="online-pw-row">
+            <label>UPLOAD PASSWORD <input id="online-pw" type="password" autocomplete="current-password"></label>
+            <label class="tick"><input id="online-remember" type="checkbox" checked> remember on this computer</label>
+          </div>
+          <button id="online-save" type="button" title="Save this plan online under that name; saving again replaces it">SAVE ONLINE</button>
+          <p id="online-said"></p>
+          <div id="online-link" hidden><span></span><br><button id="online-copy" type="button">COPY LINK</button></div>
+        </div>
       </span>
       <span class="grp" role="group" aria-label="View" id="view-group">
         <span class="gl">VIEW</span>
@@ -203,6 +297,63 @@
       </span>
       <div id="status" role="status"></div>
     </aside>
+      <aside id="pad" aria-label="Notes / Calc" hidden>
+        <div class="np-head">
+          <span class="np-tabs" role="tablist">
+            <button type="button" class="np-tab" data-pad-tab="notes" role="tab" aria-selected="true">NOTES</button>
+            <button type="button" class="np-tab" data-pad-tab="calc" role="tab" aria-selected="false">CALC</button>
+          </span>
+          <span class="np-title"></span>
+          <span id="pad-page-said" class="np-count"></span>
+          <button type="button" id="pad-close" class="np-x" title="Put the pad away" aria-label="Put the pad away">&times;</button>
+        </div>
+        <div class="calc" data-calc hidden>
+          <div class="calc-tape" data-calc-tape aria-live="polite"></div>
+          <input id="calc-line" class="calc-line" data-calc-line type="text" spellcheck="false" autocomplete="off"
+            aria-label="Calculator line" placeholder="367-10 1/4 - 10-1 1/4   or   12'6&quot; x 10'">
+          <div class="calc-answer" data-calc-answer></div>
+          <div class="calc-keys" data-calc-keys>
+            <button type="button" data-calc-key="7">7</button><button type="button" data-calc-key="8">8</button>
+            <button type="button" data-calc-key="9">9</button><button type="button" data-calc-key="/" class="op">&divide;</button>
+            <button type="button" data-calc-key="'" class="unit">FT</button>
+            <button type="button" data-calc-key="4">4</button><button type="button" data-calc-key="5">5</button>
+            <button type="button" data-calc-key="6">6</button><button type="button" data-calc-key=" x " class="op">&times;</button>
+            <button type="button" data-calc-key='"' class="unit">IN</button>
+            <button type="button" data-calc-key="1">1</button><button type="button" data-calc-key="2">2</button>
+            <button type="button" data-calc-key="3">3</button><button type="button" data-calc-key=" - " class="op">&minus;</button>
+            <button type="button" data-calc-key="/" class="unit" title="Fraction: 3/8">a/b</button>
+            <button type="button" data-calc-key="0">0</button><button type="button" data-calc-key=".">.</button>
+            <button type="button" data-calc-key=" " title="Space: 10 1/4">&#9251;</button><button type="button" data-calc-key=" + " class="op">+</button>
+            <button type="button" data-calc-key="m" class="unit">M</button>
+            <button type="button" data-calc-key="(">(</button><button type="button" data-calc-key=")">)</button>
+            <button type="button" data-calc-do="back" title="Take off the last">&#9003;</button>
+            <button type="button" data-calc-do="clear" title="Clear the line">C</button>
+            <button type="button" data-calc-key="mm" class="unit">MM</button>
+            <button type="button" data-calc-key="&#x221A;(" class="op" title="Square root: &#x221A;(3'&#xB2; + 4'&#xB2;)">&#x221A;</button>
+            <button type="button" data-calc-key="&#xB2;" class="op" title="Squared: 3'&#xB2; is 9 sq ft">x&#xB2;</button>
+            <button type="button" data-calc-do="units" class="wide" title="Answers first in ft-in, or in metric">FT-IN</button>
+            <button type="button" data-calc-do="notes" class="wide" title="Put this line and its answer on the NOTES pad">&rarr; NOTES</button>
+            <button type="button" data-calc-do="equals" class="eq">=</button>
+          </div>
+        </div>
+        <div class="np-split-label" id="pad-split" data-pad-split-label hidden>NOTES</div>
+        <textarea id="pad-text" class="np-text" spellcheck="false" aria-label="Notes" placeholder="Type or paste notes, numbers, anything..."></textarea>
+        <div class="np-foot">
+          <div class="np-foot-row">
+            <button type="button" class="np-clear" id="pad-save-txt" title="Save every page of NOTES and CALC as one .txt file (the drafter opens it too)">SAVE AS TXT</button>
+            <button type="button" class="np-clear" id="pad-open-txt" title="Open a notepad .txt onto the pad">OPEN TXT</button>
+            <input type="file" id="pad-open-file" accept=".txt,text/plain" hidden />
+            <button type="button" class="np-clear" id="pad-clear" title="Clear this page of the notes">CLEAR</button>
+          </div>
+          <div class="np-foot-row" role="tablist" aria-label="Pages">
+            <button type="button" class="np-page" data-pad-page="1" title="Page 1">1</button>
+            <button type="button" class="np-page" data-pad-page="2" title="Page 2">2</button>
+            <button type="button" class="np-page" data-pad-page="3" title="Page 3">3</button>
+            <button type="button" class="np-page" data-pad-page="4" title="Page 4">4</button>
+            <button type="button" class="np-page" data-pad-page="5" title="Page 5">5</button>
+          </div>
+        </div>
+      </aside>
     <main id="stage">
       <div id="floors"></div>
       <div id="drop-hint">OPEN FILE, or drop the building's .draft here</div>
@@ -215,6 +366,8 @@
     <script src="../hologram.js"></script>
     <script src="../zip-bundle.js"></script>
     <script src="../elevators.js"></script>
+    <script src="../calc-engine.js"></script>
+    <script src="../viewer/notepad.js"></script>
     <script src="./suite-plan.js"></script>
     <script src="./planner.js"></script>
   </body>

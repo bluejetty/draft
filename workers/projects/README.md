@@ -73,6 +73,19 @@ remembers it in MODEL too. The Worker's address is in two places, kept the
 same: `PROJECTS_API` at the top of `viewer/projects.js` and of
 `model/23-save-online.js`.
 
+## A wait after a wrong password (18 Dec 2026)
+
+After a wrong password the Worker tries no password at all for 25 seconds
+(the right one included, from any computer), then 30 seconds after the next
+wrong one, 35 after the next, and so on. The right password clears the count,
+and so does a day with no wrong one. It slows a program guessing from
+thousands of tries a second to one every half minute or more. A longer
+password is still the real lock: the two together are what keep it shut.
+
+It is in `worker.mjs`, so it starts working when that file is pasted into the
+Worker again (step 2.3). The same paste lets the SUITE PLANNER save online
+from draft.bluejetty.ca.
+
 ## A folder for each house
 
 Each project name is a folder in the bucket:
