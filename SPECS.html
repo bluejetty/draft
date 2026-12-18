@@ -615,7 +615,9 @@
         const box = document.createElement('textarea');
         box.className = 'in-place';
         box.dataset.inPlace = id;
-        box.spellcheck = false;
+        // SPELL CHECK ON while a spec is typed (jb, 18 Dec 2026); the printed
+        // sheet never shows the underline.
+        box.spellcheck = true;
         box.value = section.body || '';
         box.style.left = `${col.offsetLeft - 4}px`;
         box.style.top = `${top - 3}px`;

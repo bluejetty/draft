@@ -1226,7 +1226,11 @@
     ensureNoteRichStyle();
     const box = document.createElement('div');
     box.contentEditable = 'true';
-    box.spellcheck = false;
+    // SPELL CHECK ON (jb, 18 Dec 2026: "a spell check for my roughdrafter
+    // program too ... for the annotations and specification"): the browser's
+    // own red underline, in the box only -- a placed note on the plan is
+    // painted, and never shows it.
+    box.spellcheck = true;
     box.dataset.noteRich = '';
     box.setAttribute('role', 'textbox');
     box.setAttribute('aria-multiline', 'true');
