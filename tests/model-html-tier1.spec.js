@@ -318,6 +318,9 @@ test.describe('MODEL.html tier 1', () => {
       './shared-file-store.js', './backup-email.js',
       // SAVE AS ZIP's writer and reader (jb, 19 Nov 2026), plain script, no library.
       './zip-bundle.js',
+      // ROUGH-BINDER's calls (jb, 18 Dec 2026): SAVE TO BINDER / OPEN FROM
+      // BINDER, used by model/38. Talks to the binder only when asked.
+      './binder/binder-api.js',
       // THE BUILD RECORDING (jb, 5 Dec 2026): always on, every press kept for
       // MAKE VIDEO, saved in SAVE AS ZIP. Listens; paints nothing.
       './build-recorder.js',
@@ -766,6 +769,8 @@ test.describe('MODEL.html tier 1', () => {
       './model/36-signs.js',
       // ELEVATOR: a shaft through the floors, from its properties (jb, 17 Dec 2026).
       './model/37-elevators.js',
+      // SAVE TO BINDER / OPEN FROM BINDER (jb, 18 Dec 2026).
+      './model/38-save-to-binder.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT
