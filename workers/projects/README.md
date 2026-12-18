@@ -123,6 +123,14 @@ A house with no customer copy yet opens its drawing for anyone, as before.
 Pages -> roughdrafter-projects -> Edit code -> select all, paste, Deploy).
 Nothing else changes: same bucket, same password.
 
+## The project binder (18 Dec 2026)
+
+ROUGH-BINDER (`binder/`, and the PROGRAMS tab in MODEL) keeps a job's
+`.draft` files here too, every version of each, under
+`projects/NAME/binder/`. It needs **no new setup**: the same bucket, the
+same password. After this file changes, paste it into Cloudflare again
+(step 2.3). See [`binder/README.md`](../../binder/README.md).
+
 ## Notes
 
 - Anyone with a link can open that project. Names are letters, numbers and

@@ -44,6 +44,16 @@
 //   GET    /list          every project: name, size, when, file name, files,
 //                        shared (when its customer copy went up) (password)
 //   GET    /check         is this password right? (password)
+//
+// THE PROJECT BINDER (jb, 18 Dec 2026), every route password only:
+//   GET    /b/NAME              every file in the binder and all its versions
+//   GET    /b/NAME/FILE         the newest version (?v=N for an older one)
+//   PUT    /b/NAME/FILE         save a NEW version -- never replaces one
+//   DELETE /b/NAME/FILE         the file and all its versions (not if locked)
+//   PUT    /b/NAME/FILE/lock    lock it: no new versions, no delete
+//   DELETE /b/NAME/FILE/lock    unlock it
+//   DELETE /b/NAME              the whole binder (the page makes a backup first)
+// See the binder note further down, and binder/README.md.
 // The password is the secret UPLOAD_PASSWORD, sent as "Authorization: Bearer ...".
 //
 // The bucket is bound as PROJECTS. Names are letters, digits and dashes,
@@ -128,8 +138,9 @@ const cors = (request, env, open) => {
   const allow = open ? '*' : allowedOrigin(origin, env);
   const h = {
     'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-File-Name, X-Saved-From',
-    'Access-Control-Expose-Headers': 'X-File-Name, X-Uploaded',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-File-Name, X-Saved-From, '
+      + 'X-Note, X-Uses, X-Based-On, X-Overwrite-Newer, X-Restore-Version, X-Saved-At',
+    'Access-Control-Expose-Headers': 'X-File-Name, X-Uploaded, X-Version, X-Saved, X-Saved-From',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -220,6 +231,189 @@ const kindOf = bytes => {
   }
   return null;
 };
+
+// ── THE PROJECT BINDER ──────────────────────────────────────────────────
+//
+// jb, 18 Dec 2026, after saving a full plan over PHASE1 by accident: "maybe
+// we could create a completely seperate program that could keep a large set
+// of files like this organized and protected", kept online, "but we should
+// allow the user to save a backup on their comupter whenever they want too".
+//
+// A binder sits in the house's own folder, beside its drawing:
+//   projects/NAME/binder/FILE/v000001     each saved version, never replaced
+//   projects/NAME/binder/FILE/v000002     ...
+//   projects/NAME/binder/FILE/locked      there while the file is locked
+// FILE is the file's name made safe (PHASE1.draft -> phase1); the name as
+// typed, when it was saved, from where, a note and the files it holds as
+// holograms ride on each version's metadata, so the bucket's own listing IS
+// the binder's index -- there is no second list to fall out of step.
+//
+// SAVING NEVER OVERWRITES: a save is the next version. Saving exactly what
+// the newest version already holds makes no new one (jb: "i have been
+// oversaving stuff way too much"). A page that says which version it
+// started from (X-Based-On) is told when someone saved a newer one since,
+// rather than quietly burying it. A backup put back (X-Restore-Version)
+// keeps its own numbers and dates, and never lands on a version already
+// there.
+const BINDER_KEEP_V = 6;    // v000001: sorts by name in the bucket's listing
+const binderPrefixOf = name => `projects/${name}/binder/`;
+const cleanFileKey = raw => {
+  const key = String(raw || '').replace(/\.(draft|json)$/i, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/, '');
+  return key || null;
+};
+const versionKeyOf = (name, key, v) => `${binderPrefixOf(name)}${key}/v${String(v).padStart(BINDER_KEEP_V, '0')}`;
+const lockKeyOf = (name, key) => `${binderPrefixOf(name)}${key}/locked`;
+const cleanNote = raw => String(raw || '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+// The files a drawing holds as holograms, as the page read them: names only,
+// '|' between, kept short enough for the metadata (R2 allows 2 KB in all).
+const cleanUses = raw => String(raw || '').split('|').map(n => cleanNote(n).slice(0, 80)).filter(Boolean)
+  .filter((n, i, all) => all.indexOf(n) === i).join('|').slice(0, 1000);
+const hexOf = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+  .map(b => b.toString(16).padStart(2, '0')).join('');
+const versionOf = o => {
+  const m = /\/v(\d+)$/.exec(o.key);
+  return m ? Number(m[1]) : 0;
+};
+const versionRow = o => {
+  const m = o.customMetadata || {};
+  return {
+    v: versionOf(o), size: o.size, savedAt: m.savedAt || whenOf(o), savedFrom: m.savedFrom || '',
+    note: m.note || '', uses: m.uses ? m.uses.split('|') : [], fileName: m.fileName || '',
+  };
+};
+// Every file in a binder, newest version first in each.
+async function binderIndex(env, name) {
+  const files = new Map();
+  const fileOf = key => {
+    if (!files.has(key)) files.set(key, { key, fileName: '', locked: false, versions: [] });
+    return files.get(key);
+  };
+  for (const o of await listAll(env, binderPrefixOf(name))) {
+    const rest = o.key.slice(binderPrefixOf(name).length);
+    const [key, tail] = rest.split('/');
+    if (!key || !tail) continue;
+    if (tail === 'locked') fileOf(key).locked = true;
+    else if (/^v\d+$/.test(tail)) fileOf(key).versions.push(versionRow(o));
+  }
+  const out = [...files.values()].filter(f => f.versions.length).map(f => {
+    f.versions.sort((a, b) => b.v - a.v);
+    f.fileName = f.versions[0].fileName || `${f.key}.draft`;
+    f.versions.forEach(r => { if (!r.fileName) r.fileName = f.fileName; });
+    return f;
+  });
+  out.sort((a, b) => a.fileName.localeCompare(b.fileName));
+  return out;
+}
+
+async function binderRoute(request, env, url, path, headers) {
+  const [rawName, rawKey, ...rest] = path.slice(3).split('/');
+  const name = cleanName(decodeURIComponent(rawName || ''));
+  if (!name) return json({ error: 'Names are letters, numbers and dashes.' }, 400, headers);
+  { const pw = await checkPassword(request, env); if (!pw.ok) return refused(pw, headers); }
+
+  // THE WHOLE BINDER.
+  if (!rawKey) {
+    if (request.method === 'GET') return json({ name, files: await binderIndex(env, name) }, 200, headers);
+    if (request.method === 'DELETE') {
+      const keys = (await listAll(env, binderPrefixOf(name))).map(o => o.key);
+      for (let i = 0; i < keys.length; i += 1000) await env.PROJECTS.delete(keys.slice(i, i + 1000));
+      return json({ ok: true, name, removed: keys.length }, 200, headers);
+    }
+    return json({ error: 'Not allowed.' }, 405, headers);
+  }
+
+  const key = cleanFileKey(decodeURIComponent(rawKey));
+  if (!key) return json({ error: 'That is not a file name.' }, 400, headers);
+  const versionsOf = async () => (await listAll(env, `${binderPrefixOf(name)}${key}/`))
+    .filter(o => /\/v\d+$/.test(o.key)).sort((a, b) => versionOf(b) - versionOf(a));
+  const isLocked = async () => !!(await env.PROJECTS.head(lockKeyOf(name, key)));
+
+  if (rest.length) {
+    if (rest.join('/') !== 'lock') return json({ error: 'Nothing here.' }, 404, headers);
+    if (!(await versionsOf()).length) return json({ error: `No file called ${key} in ${name}'s binder.` }, 404, headers);
+    if (request.method === 'PUT') {
+      await env.PROJECTS.put(lockKeyOf(name, key), new Uint8Array(0), { customMetadata: { lockedAt: new Date(nowOf(env)).toISOString() } });
+      return json({ ok: true, key, locked: true }, 200, headers);
+    }
+    if (request.method === 'DELETE') {
+      await env.PROJECTS.delete(lockKeyOf(name, key));
+      return json({ ok: true, key, locked: false }, 200, headers);
+    }
+    return json({ error: 'Not allowed.' }, 405, headers);
+  }
+
+  if (request.method === 'GET') {
+    const all = await versionsOf();
+    const wantV = url.searchParams.has('v') ? Number(url.searchParams.get('v')) : null;
+    const pick = wantV === null ? all[0] : all.find(o => versionOf(o) === wantV);
+    if (!pick) return json({ error: wantV === null ? `No file called ${key} in ${name}'s binder.` : `${key} has no version ${wantV}.` }, 404, headers);
+    const obj = await env.PROJECTS.get(pick.key);
+    const row = versionRow({ ...pick, customMetadata: obj.customMetadata || pick.customMetadata });
+    return new Response(obj.body, {
+      status: 200,
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+        'X-File-Name': row.fileName || `${key}.draft`,
+        'X-Version': String(row.v),
+        'X-Saved': row.savedAt,
+        'X-Saved-From': row.savedFrom,
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
+  if (request.method === 'PUT') {
+    if (await isLocked()) return json({ error: `${key} is locked. Unlock it in the binder to save a new version.`, locked: true }, 423, headers);
+    const bytes = await readBody(request);
+    if (!bytes) return json({ error: 'Files can be up to 25 MB.' }, 413, headers);
+    if (kindOf(bytes) !== 'draft') return json({ error: 'A binder holds .draft files.' }, 415, headers);
+    const all = await versionsOf();
+    const latest = all[0] || null;
+    const sha = await hexOf(bytes);
+    const fileName = cleanFileName(request.headers.get('X-File-Name')) || (latest && latest.customMetadata && latest.customMetadata.fileName) || `${key}.draft`;
+    const restoreV = Number(request.headers.get('X-Restore-Version'));
+    let v;
+    let savedAt = new Date(nowOf(env)).toISOString();
+    if (Number.isInteger(restoreV) && restoreV > 0) {
+      // A BACKUP PUT BACK: its own number and date, and never over one there.
+      if (all.some(o => versionOf(o) === restoreV)) return json({ ok: true, key, v: restoreV, skipped: true }, 200, headers);
+      v = restoreV;
+      const at = Date.parse(request.headers.get('X-Saved-At') || '');
+      if (Number.isFinite(at)) savedAt = new Date(at).toISOString();
+    } else {
+      const basedOn = Number(request.headers.get('X-Based-On'));
+      if (latest && Number.isInteger(basedOn) && basedOn > 0 && versionOf(latest) > basedOn
+        && request.headers.get('X-Overwrite-Newer') !== 'yes') {
+        return json({ error: `${fileName} has a newer version (v${versionOf(latest)}) than the one this was opened from (v${basedOn}).`,
+          newer: true, latest: versionOf(latest) }, 409, headers);
+      }
+      // THE SAME AGAIN IS NOT A NEW VERSION.
+      if (latest && latest.customMetadata && latest.customMetadata.sha === sha) {
+        return json({ ok: true, key, v: versionOf(latest), fileName, unchanged: true }, 200, headers);
+      }
+      v = (latest ? versionOf(latest) : 0) + 1;
+    }
+    const savedFrom = String(request.headers.get('X-Saved-From') || 'binder').replace(/[^\w-]/g, '').slice(0, 20);
+    const meta = { fileName, savedAt, savedFrom, sha };
+    const note = cleanNote(request.headers.get('X-Note'));
+    const uses = cleanUses(request.headers.get('X-Uses'));
+    if (note) meta.note = note;
+    if (uses) meta.uses = uses;
+    await env.PROJECTS.put(versionKeyOf(name, key, v), bytes, { httpMetadata: { contentType: 'application/json' }, customMetadata: meta });
+    return json({ ok: true, key, v, fileName, savedAt, size: bytes.length }, 200, headers);
+  }
+
+  if (request.method === 'DELETE') {
+    if (await isLocked()) return json({ error: `${key} is locked. Unlock it first.`, locked: true }, 423, headers);
+    const keys = (await listAll(env, `${binderPrefixOf(name)}${key}/`)).map(o => o.key);
+    if (!keys.length) return json({ error: `No file called ${key} in ${name}'s binder.` }, 404, headers);
+    for (let i = 0; i < keys.length; i += 1000) await env.PROJECTS.delete(keys.slice(i, i + 1000));
+    return json({ ok: true, key, removed: keys.length }, 200, headers);
+  }
+  return json({ error: 'Not allowed.' }, 405, headers);
+}
 
 export default {
   async fetch(request, env) {
@@ -373,6 +567,8 @@ export default {
       return json({ error: 'Not allowed.' }, 405, headers);
     }
 
+    if (path.startsWith('/b/')) return binderRoute(request, env, url, path, headers);
+
     if (path === '/check' && request.method === 'GET') {
       { const pw = await checkPassword(request, env); if (!pw.ok) return refused(pw, headers); }
       return json({ ok: true }, 200, headers);
@@ -385,7 +581,7 @@ export default {
       { const pw = await checkPassword(request, env); if (!pw.ok) return refused(pw, headers); }
       const byName = new Map();
       const row = name => {
-        if (!byName.has(name)) byName.set(name, { name, size: 0, uploadedAt: '', fileName: '', files: 0, shared: '', hasDrawing: false });
+        if (!byName.has(name)) byName.set(name, { name, size: 0, uploadedAt: '', fileName: '', files: 0, shared: '', binder: 0, binderSaved: '', hasDrawing: false, binderKeys: new Set() });
         return byName.get(name);
       };
       for (const o of await listAll(env, 'projects/')) {
@@ -405,9 +601,14 @@ export default {
           r.shared = whenOf(o);   // when the customer copy went up
         } else if (tail.startsWith('files/')) {
           r.files += 1;
+        } else if (/^binder\/[^/]+\/v\d+$/.test(tail)) {
+          // THE BINDER: how many files, and when one was last saved.
+          r.binderKeys.add(tail.split('/')[1]);
+          const at = (o.customMetadata && o.customMetadata.savedAt) || whenOf(o);
+          if (at > r.binderSaved) r.binderSaved = at;
         }
       }
-      const out = [...byName.values()].map(({ hasDrawing, ...r }) => r);
+      const out = [...byName.values()].map(({ hasDrawing, binderKeys, ...r }) => ({ ...r, binder: binderKeys.size }));
       out.sort((a, b) => String(b.uploadedAt).localeCompare(String(a.uploadedAt)));
       return json({ projects: out }, 200, headers);
     }

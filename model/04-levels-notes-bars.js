@@ -1531,7 +1531,9 @@
   // DRAFTING IS THE DEFAULT because it is where a drafter starts: Select is
   // the resting tool, and its keys are on that tab. An unknown or hand-typed
   // value falls back to it rather than to a blank rail.
-  const LEFT_PANES = ['drafting', 'build'];
+  // PROGRAMS (jb, 18 Dec 2026): links to the site's other programs. It has
+  // nothing to do with what is in hand, so PROPERTIES stays off under it.
+  const LEFT_PANES = ['drafting', 'build', 'programs'];
   const leftPane = id => document.querySelector(`[data-left-pane="${id}"]`);
 
   // ── PROPERTIES IS NOT THE THIRD OF THREE ────────────────────────────────
@@ -1614,7 +1616,7 @@
     // what is on the rail and no chance of a pane nobody hid.
     leftPanel.querySelectorAll('[data-left-pane]').forEach(el => {
       el.hidden = el.dataset.leftPane === 'properties'
-        ? !propsUp : el.dataset.leftPane !== lpane;
+        ? !propsUp || lpane === 'programs' : el.dataset.leftPane !== lpane;
     });
     [...document.querySelectorAll('.rail-tab[data-left-pane-tab]')].forEach(tab => {
       tab.hidden = false;

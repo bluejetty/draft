@@ -58,7 +58,7 @@ const shownPanes = page => page.evaluate(() =>
   [...document.querySelectorAll('[data-left-pane]')]
     .filter(el => !el.hidden).map(el => el.dataset.leftPane));
 
-test('the left edge carries two tabs, and no PROPERTIES tab', async ({ page }) => {
+test('the left edge carries three tabs, and no PROPERTIES tab', async ({ page }) => {
   // Movie, 25 Oct: "keep the properties at the bottom of the BUILD and DRAFT
   // areas ... just leave them ON ... and we won't need the left side
   // PROPERTIES tab".
@@ -68,7 +68,9 @@ test('the left edge carries two tabs, and no PROPERTIES tab', async ({ page }) =
     await expect(page.locator(`#${id}`)).toHaveText(label);
   }
   await expect(page.locator('#props-tab')).toHaveCount(0);
-  await expect(page.locator('.rail-tab[data-left-pane-tab]')).toHaveCount(2);
+  // PROGRAMS (jb, 18 Dec 2026), under the two tool tabs: links, not tools.
+  await expect(page.locator('#programs-tab')).toHaveText('PROGRAMS');
+  await expect(page.locator('.rail-tab[data-left-pane-tab]')).toHaveCount(3);
 });
 
 test('each block is on the tab its tools are for', async ({ page }) => {

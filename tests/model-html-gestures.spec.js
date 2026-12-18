@@ -657,7 +657,9 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
           // told me twice. What I did differently the second time was
           // enumerate every spec that references a tool key and check each
           // one, rather than predict which would break.
-          buttons: ['left-tab', 'build-tab', 'right-tab',
+          // PROGRAMS (jb, 18 Dec 2026), the third left tab: links to the
+          // other programs, opened in new tabs. It draws nothing either.
+          buttons: ['left-tab', 'build-tab', 'programs-tab', 'right-tab',
             'BUNGALOW', 'BILEVEL', 'DETACHED GARAGE', 'bone',
             // THE SUITE'S TWO TILES (Movie, 20 Oct), standing in the family
             // row close together: each starts a suite on the BONEYARD, a door

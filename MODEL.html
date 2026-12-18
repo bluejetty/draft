@@ -262,6 +262,12 @@
   data-left-pane-tab="drafting" hidden><span class="rail-tab-text">DRAFTING</span></button>
 <button id="build-tab" class="rail-tab" type="button"
   data-left-pane-tab="build" hidden><span class="rail-tab-text">BUILD</span></button>
+<!-- PROGRAMS (jb, 18 Dec 2026: "a 3rd 'folder tab' under draft and build on
+     the left side that when opend will show links to the ROUGH-BINDER,
+     ROUGH3D, and ROUGH-SUITE programs"). The other programs on this site,
+     each in a tab of its own so the drawing here stays open. -->
+<button id="programs-tab" class="rail-tab" type="button"
+  data-left-pane-tab="programs" hidden><span class="rail-tab-text">PROGRAMS</span></button>
 <!-- NO PROPERTIES TAB (Movie, 25 Oct: "keep the properties at the bottom of
      the BUILD and DRAFT areas ... just leave them ON at the bottom of those
      other tabs, and we won't need the left side PROPERTIES tab"). The box
@@ -270,6 +276,16 @@
   <div id="tool-slot" data-tool-slot>
     <div data-left-pane="drafting"></div>
     <div data-left-pane="build"></div>
+    <div data-left-pane="programs" class="programs-pane">
+      <div class="programs-head">PROGRAMS</div>
+      <a class="program-link" data-program="binder" href="binder/" target="_blank" rel="noopener">
+        <b>ROUGH-BINDER</b><span>Every file of a job and every version of it, kept online and backed up to this computer</span></a>
+      <a class="program-link" data-program="rough3d" href="viewer/" target="_blank" rel="noopener">
+        <b>ROUGH3D</b><span>The house built in 3D, to walk round and share with the client</span></a>
+      <a class="program-link" data-program="suites" href="suites/" target="_blank" rel="noopener">
+        <b>ROUGH-SUITE</b><span>The SUITE PLANNER: a building's suites on every floor, to move, check and count</span></a>
+      <div class="programs-foot">Each opens in a new tab; this drawing stays open here.</div>
+    </div>
     <!-- PROPERTIES WAS A FOLD UNDER THE TOOLS. Movie, 19 Sep: "we should
          designate an area on the model page for the PROPERTIES box (which
          will change depending on what you are using) i'm thinking add a

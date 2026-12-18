@@ -62,7 +62,7 @@ function fakeBucket() {
     clock += 60 * 60 * 1000;
     const res = await worker.fetch(new Request(BASE + p, { method, headers: h, body }), env);
     const type = res.headers.get('Content-Type') || '';
-    const data = type.includes('json') && !(method === 'GET' && p.startsWith('/p/') && res.status === 200) ? await res.json() : new Uint8Array(await res.arrayBuffer());
+    const data = type.includes('json') && !(method === 'GET' && (p.startsWith('/p/') || /^\/b\/[^/]+\/[^/?]+/.test(p)) && res.status === 200) ? await res.json() : new Uint8Array(await res.arrayBuffer());
     return { status: res.status, data, res };
   };
   const DRAFT = JSON.stringify({ version: 1, walls: [] });
@@ -234,6 +234,78 @@ function fakeBucket() {
     check('a day with no wrong one forgets the count: 25 again', [w.status, w.body.waitSeconds], [401, 25]);
     check('the wait is kept outside projects/, so no list ever shows it',
       [...g.PROJECTS.items.keys()].filter(k => !k.startsWith('projects/')), ['guard/password-wait']);
+  }
+
+
+  // ── THE PROJECT BINDER (jb, 18 Dec 2026) ─────────────────────────────
+  {
+    const PW = 'hunter2-long';
+    const save = (file, body, headers = {}) => call('PUT', `/b/north-point/${encodeURIComponent(file)}`, { pw: PW, body, headers });
+    const V1 = JSON.stringify({ version: 1, walls: [1] });
+    const V2 = JSON.stringify({ version: 1, walls: [1, 2] });
+    let b = await call('GET', '/b/north-point');
+    check('binder: no password, no look', b.status, 401);
+    b = await call('GET', '/b/north-point', { pw: PW });
+    check('binder: an empty binder is just empty', [b.status, b.data.files], [200, []]);
+    b = await save('PHASE1.draft', V1, { 'X-File-Name': 'PHASE1.draft', 'X-Saved-From': 'model', 'X-Uses': '1BDph1.draft|2BDph1.draft|1BDph1.draft', 'X-Note': 'first' });
+    check('binder: the first save is v1', [b.status, b.data.key, b.data.v], [200, 'phase1', 1]);
+    b = await save('PHASE1.draft', V1, { 'X-File-Name': 'PHASE1.draft' });
+    check('binder: saving the same again makes no new version', [b.status, b.data.v, b.data.unchanged], [200, 1, true]);
+    b = await save('phase1', V2, { 'X-File-Name': 'PHASE1.draft', 'X-Saved-From': 'suites' });
+    check('binder: a changed save is v2 -- v1 is still there', [b.status, b.data.v], [200, 2]);
+    b = await save('PHASE1.draft', JSON.stringify({ walls: [9] }), { 'X-Based-On': '1' });
+    check('binder: a save opened from v1 is told v2 is newer, and nothing is saved', [b.status, b.data.newer, b.data.latest], [409, true, 2]);
+    b = await save('PHASE1.draft', JSON.stringify({ walls: [9] }), { 'X-Based-On': '1', 'X-Overwrite-Newer': 'yes' });
+    check('binder: ...unless the drafter says save it anyway: v3', [b.status, b.data.v], [200, 3]);
+    b = await save('notes.txt', 'just text');
+    check('binder: only .draft files', b.status, 415);
+    b = await call('GET', '/b/north-point', { pw: PW });
+    const phase = b.data.files.find(f => f.key === 'phase1');
+    check('binder: the index lists every version, newest first', phase.versions.map(v => v.v), [3, 2, 1]);
+    check('binder: with the name as typed', phase.fileName, 'PHASE1.draft');
+    check('binder: where each came from and its note', [phase.versions[2].savedFrom, phase.versions[2].note, phase.versions[1].savedFrom], ['model', 'first', 'suites']);
+    check('binder: and the files it holds, once each', phase.versions[2].uses, ['1BDph1.draft', '2BDph1.draft']);
+    b = await call('GET', '/b/north-point/phase1?v=2', { pw: PW });
+    check('binder: an older version comes back byte for byte', [b.status, Buffer.from(b.data).toString(), b.res.headers.get('X-Version')], [200, V2, '2']);
+    b = await call('GET', '/b/north-point/PHASE1.draft', { pw: PW });
+    check('binder: no version asked is the newest', b.res.headers.get('X-Version'), '3');
+    b = await call('GET', '/b/north-point/phase1', { pw: PW, origin: 'https://somewhere-else.example' });
+    check('binder: another site gets no CORS pass', b.res.headers.get('Access-Control-Allow-Origin'), null);
+    b = await call('GET', '/b/north-point/phase1?v=9', { pw: PW });
+    check('binder: a version that is not there: 404', b.status, 404);
+
+    b = await call('PUT', '/b/north-point/phase1/lock', { pw: PW });
+    check('binder: LOCK', [b.status, b.data.locked], [200, true]);
+    b = await save('PHASE1.draft', JSON.stringify({ walls: [7] }));
+    check('binder: a locked file takes no new version', [b.status, b.data.locked], [423, true]);
+    b = await call('DELETE', '/b/north-point/phase1', { pw: PW });
+    check('binder: and cannot be deleted', b.status, 423);
+    b = await call('GET', '/b/north-point', { pw: PW });
+    check('binder: the index says it is locked', b.data.files[0].locked, true);
+    b = await call('DELETE', '/b/north-point/phase1/lock', { pw: PW });
+    check('binder: UNLOCK', [b.status, b.data.locked], [200, false]);
+
+    b = await call('PUT', '/b/north-point/2bdph1', { pw: PW, body: V1, headers: { 'X-Restore-Version': '4', 'X-Saved-At': '2026-10-28T15:00:00Z', 'X-File-Name': '2BDph1.draft' } });
+    check('binder: a backup put back keeps its own number', [b.status, b.data.v], [200, 4]);
+    b = await call('PUT', '/b/north-point/2bdph1', { pw: PW, body: V2, headers: { 'X-Restore-Version': '4' } });
+    check('binder: and never lands on a version already there', [b.status, b.data.skipped], [200, true]);
+    b = await call('GET', '/b/north-point', { pw: PW });
+    const two = b.data.files.find(f => f.key === '2bdph1');
+    check('binder: its own date too', two.versions[0].savedAt, '2026-10-28T15:00:00.000Z');
+    b = await save('2BDph1.draft', V2);
+    check('binder: the next save after a restore follows on: v5', b.data.v, 5);
+
+    b = await call('GET', '/list', { pw: PW });
+    const row = b.data.projects.find(p => p.name === 'north-point');
+    check('binder: the project list counts the binder\'s files', row && row.binder, 2);
+
+    b = await call('DELETE', '/b/north-point/2bdph1', { pw: PW });
+    check('binder: delete one file, all its versions', [b.status, b.data.removed], [200, 2]);
+    await call('PUT', '/p/north-point', { pw: PW, body: DRAFT });
+    b = await call('DELETE', '/b/north-point', { pw: PW });
+    check('binder: delete the binder', b.status, 200);
+    check('binder: ...and only the binder: the house drawing stays',
+      [...env.PROJECTS.items.keys()].filter(k => k.startsWith('projects/north-point/')), ['projects/north-point/drawing']);
   }
 
   console.log(failed ? `\n  ${failed} of ${ran} checks FAILED\n` : `\n  ${ran} checks passed\n`);

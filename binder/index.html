@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="draft-build" content="dev">
+    <script src="../build-id.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ROUGH-BINDER</title>
+    <meta name="description" content="ROUGH-BINDER: every file of a job and every version of it, kept online and backed up to this computer." />
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="stylesheet" href="../vendor/fonts.css" />
+    <!--
+      ROUGH-BINDER (jb, 18 Dec 2026). A separate program, like suites/ and
+      viewer/: nothing else on the site loads this page, so deleting the
+      folder leaves every other page working. It keeps a job's .draft files
+      online, in the house's own folder on the projects worker, and never
+      overwrites one: every save is the next version. See binder/README.md.
+    -->
+    <style>
+      :root {
+        --bar: #0f2a4a; --bar-ink: #f2f5f9; --chip: #1f4778; --chip-lit: #f0b429; --chip-lit-ink: #0f2a4a;
+        --stage: #dfe6ee; --ink: #10243b; --quiet: #5a6b7d; --edge: #b9c6d4; --warn: #b3261e; --ok: #1d7a3a;
+        --bar-w: 270px;
+      }
+      [hidden] { display: none !important; }
+      html, body { margin: 0; height: 100%; }
+      body {
+        display: grid; grid-template-columns: var(--bar-w) minmax(0, 1fr); grid-template-rows: 100%;
+        background: var(--stage); color: var(--ink);
+        font-family: "Barlow Condensed", system-ui, sans-serif;
+      }
+      #rail { display: flex; flex-direction: column; gap: 14px; padding: 12px 10px; background: var(--bar); color: var(--bar-ink);
+        overflow: auto; box-sizing: border-box; min-width: 0; }
+      #rail h1 { margin: 0; font-size: 26px; letter-spacing: 0.06em; line-height: 1.05; }
+      #rail h1 small { display: block; font-size: 13px; font-weight: 500; opacity: 0.7; letter-spacing: 0.1em; margin-top: 3px; }
+      .grp { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+      .gl { display: block; flex: 0 0 100%; font-size: 13px; opacity: 0.7; letter-spacing: 0.12em;
+        border-bottom: 1px solid rgba(255,255,255,0.18); padding-bottom: 3px; }
+      button {
+        font: inherit; font-size: 15px; font-weight: 600; letter-spacing: 0.04em;
+        color: var(--bar-ink); background: var(--chip); border: 1px solid rgba(255,255,255,0.25); border-radius: 4px;
+        padding: 4px 10px; cursor: pointer;
+      }
+      button:hover:not(:disabled) { filter: brightness(1.2); }
+      button.lit { background: var(--chip-lit); color: var(--chip-lit-ink); }
+      button.danger { background: #7a1d16; }
+      button:disabled { opacity: 0.4; cursor: not-allowed; }
+      input[type=text], input[type=password] {
+        font: inherit; font-size: 16px; padding: 4px 6px; border-radius: 4px; border: 1px solid var(--edge);
+        min-width: 0; flex: 1 1 120px; box-sizing: border-box;
+      }
+      label.tick { font-size: 14px; display: flex; gap: 5px; align-items: center; flex: 0 0 100%; }
+      .said { flex: 0 0 100%; font-size: 14px; line-height: 1.3; margin: 0; min-height: 1em; }
+      .said.bad { color: #ffb4a8; }
+      #projects { list-style: none; margin: 0; padding: 0; flex: 0 0 100%; max-height: 40vh; overflow: auto; }
+      #projects li button { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 6px;
+        background: transparent; border-color: rgba(255,255,255,0.14); margin-bottom: 3px; }
+      #projects li button.lit { background: var(--chip-lit); color: var(--chip-lit-ink); }
+      #projects li small { opacity: 0.75; font-weight: 500; }
+
+      main { overflow: auto; padding: 18px 22px 40px; box-sizing: border-box; min-width: 0; }
+      main h2 { margin: 0 0 2px; font-size: 30px; letter-spacing: 0.05em; }
+      .sub { color: var(--quiet); font-size: 15px; margin: 0 0 12px; }
+      .sub b { color: var(--ink); }
+      .sub.warn b { color: var(--warn); }
+      .said-line { color: var(--ink); font-weight: 600; min-height: 1.2em; }
+      #drop {
+        border: 2px dashed var(--edge); border-radius: 8px; padding: 14px; text-align: center; color: var(--quiet);
+        font-size: 16px; margin: 0 0 14px; background: rgba(255,255,255,0.4);
+      }
+      #drop.over { border-color: var(--chip); background: #fff; color: var(--ink); }
+      #drop button { color: var(--bar-ink); }
+      #empty { color: var(--quiet); font-size: 17px; }
+      .file { background: #fff; border: 1px solid var(--edge); border-radius: 6px; margin: 0 0 8px; }
+      .file-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px 10px; align-items: center; }
+      .file-name { font-size: 20px; font-weight: 700; letter-spacing: 0.03em; overflow-wrap: anywhere; }
+      .file-name .lockmark { color: var(--warn); font-size: 14px; letter-spacing: 0.1em; margin-left: 6px; }
+      .file-meta { grid-column: 1; color: var(--quiet); font-size: 14px; }
+      .file-uses { grid-column: 1; font-size: 14px; color: var(--quiet); }
+      .file-uses span { color: var(--ink); }
+      .file-uses span.missing { color: var(--warn); }
+      .file-acts { grid-column: 2; grid-row: 1 / span 3; display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+      .file-acts button { font-size: 13px; padding: 3px 9px; }
+      .versions { list-style: none; margin: 0; padding: 0 10px 8px; border-top: 1px solid var(--edge); }
+      .versions li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 8px; align-items: center;
+        padding: 5px 0; border-bottom: 1px solid #edf1f5; font-size: 15px; }
+      .versions li:last-child { border-bottom: 0; }
+      .versions .vn { font-weight: 700; }
+      .versions .vw { color: var(--quiet); }
+      .versions .vw i { color: var(--ink); font-style: normal; }
+      .versions button { font-size: 12px; padding: 2px 8px; }
+
+      .card-back { position: fixed; inset: 0; background: rgba(9, 20, 33, 0.55); display: flex; align-items: center; justify-content: center; z-index: 20; }
+      .card-back[hidden] { display: none; }
+      .card { background: #fff; color: var(--ink); border-radius: 8px; padding: 18px 20px; width: min(460px, calc(100% - 32px));
+        box-shadow: 0 10px 40px rgba(0,0,0,0.35); display: flex; flex-direction: column; gap: 10px; }
+      .card h3 { margin: 0; font-size: 22px; letter-spacing: 0.05em; }
+      .card p { margin: 0; font-size: 16px; line-height: 1.35; }
+      .card .row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+      .card label { font-size: 16px; display: flex; gap: 6px; align-items: center; }
+      .card input[type=text] { flex: 1 1 auto; }
+      .card .said { color: var(--quiet); }
+      .card .said.bad { color: var(--warn); }
+      .card .said.good { color: var(--ok); }
+      @media (max-width: 720px) {
+        body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+        #rail { max-height: 45vh; }
+      }
+    </style>
+  </head>
+  <body>
+    <aside id="rail">
+      <h1>ROUGH-BINDER<small id="binder-title">NO BINDER OPEN</small></h1>
+
+      <div class="grp">
+        <span class="gl">PASSWORD</span>
+        <input id="pw" type="password" autocomplete="current-password" placeholder="upload password" />
+        <button id="pw-go" type="button">OK</button>
+        <label class="tick"><input id="pw-remember" type="checkbox" checked /> remember on this computer</label>
+        <p id="pw-said" class="said"></p>
+      </div>
+
+      <div class="grp">
+        <span class="gl">BINDERS</span>
+        <input id="new-name" type="text" placeholder="job name, e.g. north-point" spellcheck="false" />
+        <button id="new-go" type="button">OPEN</button>
+        <ul id="projects"></ul>
+      </div>
+
+      <div class="grp" id="binder-tools" hidden>
+        <span class="gl">THIS BINDER</span>
+        <button id="add" type="button">ADD .DRAFT FILES</button>
+        <button id="backup" type="button" class="lit">BACKUP TO COMPUTER</button>
+        <button id="restore" type="button">RESTORE FROM BACKUP</button>
+        <button id="refresh" type="button">REFRESH</button>
+        <button id="delete-binder" type="button" class="danger">DELETE BINDER</button>
+      </div>
+
+      <div class="grp">
+        <span class="gl">OTHER PROGRAMS</span>
+        <button type="button" data-open="../MODEL.html">ROUGH DRAFTER</button>
+        <button type="button" data-open="../viewer/">ROUGH3D</button>
+        <button type="button" data-open="../suites/">ROUGH-SUITE</button>
+      </div>
+      <input id="file-input" type="file" accept=".draft,.json,application/json" multiple hidden />
+      <input id="zip-input" type="file" accept=".zip,application/zip" hidden />
+    </aside>
+
+    <main>
+      <h2 id="heading">ROUGH-BINDER</h2>
+      <p class="sub" id="sub">Type the upload password, then open a binder or start one with a job name.</p>
+      <p class="sub said-line" id="said" aria-live="polite"></p>
+      <div id="drop" hidden>Drop .draft files here to save them into this binder as new versions -- or
+        <button id="drop-pick" type="button">PICK FILES</button>. A backup zip dropped here is put back.</div>
+      <div id="files"></div>
+      <p id="empty" hidden>Nothing in this binder yet. Drop the job's .draft files above.</p>
+    </main>
+
+    <!-- BACKUP TO COMPUTER -->
+    <div class="card-back" id="backup-card" hidden>
+      <div class="card" role="dialog" aria-labelledby="backup-h">
+        <h3 id="backup-h">BACKUP TO COMPUTER</h3>
+        <p>One zip of this binder. Unzipped, every file opens in Rough Drafter as it is; dropped back here, it rebuilds the binder.</p>
+        <label><input type="radio" name="backup-which" value="latest" checked /> Newest version of each file</label>
+        <label><input type="radio" name="backup-which" value="all" /> Every version (the whole history)</label>
+        <p class="said" id="backup-said"></p>
+        <div class="row">
+          <button type="button" id="backup-cancel">CANCEL</button>
+          <button type="button" id="backup-go" class="lit">MAKE BACKUP</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- DELETE BINDER: a full backup first, then the name typed. -->
+    <div class="card-back" id="delete-card" hidden>
+      <div class="card" role="dialog" aria-labelledby="delete-h">
+        <h3 id="delete-h">DELETE THIS BINDER</h3>
+        <p>This removes every file and every version from the binder online. The house's own drawing and its customer files stay.</p>
+        <p><b>1.</b> Make a full backup to this computer (every version). It is checked before you can go on.</p>
+        <div class="row"><button type="button" id="delete-backup" class="lit">MAKE FULL BACKUP</button></div>
+        <p><b>2.</b> Type the binder's name to confirm.</p>
+        <input id="delete-name" type="text" spellcheck="false" autocomplete="off" disabled />
+        <p class="said" id="delete-said"></p>
+        <div class="row">
+          <button type="button" id="delete-cancel">CANCEL</button>
+          <button type="button" id="delete-go" class="danger" disabled>DELETE BINDER</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="../zip-bundle.js"></script>
+    <script src="binder.js"></script>
+  </body>
+</html>
