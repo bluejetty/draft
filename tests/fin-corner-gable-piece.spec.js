@@ -52,3 +52,22 @@ test('his file: both side views draw the column\'s outside edge from the porch r
     expect(covered(seam, 9.2, 18.35), `${id}: no seam line up the column`).toBe(0);
   }
 });
+
+// AND ON THE FRONT (jb, 18 Dec 2026, TIMBER E1: "the front view column not
+// showing still"). The porch roof's little front gable stands in front of
+// both upper column pieces; the rule that hides a face behind a nearer one
+// (cut-view.js faceHidden) asked that piece's storey's plate (19'-5") for its
+// height, though it stops at 8'-6", and the left column's upper piece was
+// never painted. A gable piece now hides only up to its own top.
+test('his file, front view: both upper column pieces show, each outlined from the 2nd floor to its top', () => {
+  const win = H.loadDraftModules();
+  const env = H.buildEnv(win, JSON.parse(fs.readFileSync(FILE, 'utf8')));
+  // The harness's E2 is MODEL's front (E1): u runs along z; the columns
+  // stand at z -19.5 (1 ft wide, to -19.04) and -6.5 (to -6.96).
+  const cut = H.standardElevationCuts(env).find(c => c.id === 'E2');
+  const view = H.paintElevation(win, env, cut, { finishes: true });
+  for (const u of [-19.042, -6.958]) {
+    const ink = edgeOf(view, u).filter(r => r[2] === INK);
+    expect(covered(ink, 10.4, 19.35), `the column's inside edge at u ${u}, 2nd floor to its top`).toBeGreaterThan(0.99);
+  }
+});

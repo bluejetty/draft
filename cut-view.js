@@ -11567,13 +11567,36 @@ if (!window.DraftCutView) {
     });
     // A face standing entirely behind a nearer, taller face paints nothing
     // visible; skipping it keeps the shared corner verticals single-stroked.
+    // A GABLE PIECE HIDES ONLY UP TO ITS OWN TOP (jb, 18 Dec 2026, TIMBER E1:
+    // the front stucco column "not showing" above the porch roof). A porch
+    // roof's little gable standing in front of a column is a face of the
+    // upper storey, whose plate is 19'-5", but the piece itself stops under
+    // its rake (8'-6" there): asked with its storey's plate, it hid the
+    // column's whole upper piece. The same mistake carriesOn had on the side
+    // views (neighbourTopAt).
+    const piecesTopAt = (g, u) => {
+      const t = g.tops;
+      if (!t || !t.length) return -Infinity;
+      const lo = Math.min(t[0].u, t[t.length - 1].u), hi = Math.max(t[0].u, t[t.length - 1].u);
+      if (u < lo - 0.05 || u > hi + 0.05) return -Infinity;
+      let best = -Infinity;
+      for (let i = 0; i < t.length; i += 1) {
+        const a = t[i], b = t[i + 1] || t[i];
+        const p = Math.min(a.u, b.u), q = Math.max(a.u, b.u);
+        if (u < p - 0.05 || u > q + 0.05) continue;
+        const k = q - p > 1e-9 ? (Math.min(Math.max(u, p), q) - a.u) / (b.u - a.u) : 0;
+        best = Math.max(best, a.top + (b.top - a.top) * (Number.isFinite(k) ? k : 0));
+      }
+      return best;
+    };
     const faceHidden = geom => faceGeoms.some(other =>
       other !== geom && other.face.depth > geom.face.depth + SAME_POINT_FT
       && other.loU <= geom.loU + 0.05 && other.hiU >= geom.hiU - 0.05
       && other.floor <= geom.floor + SAME_POINT_FT
-      && geom.tops.every(s =>
-        gableTopAt(other.worldAt(s.u), other.face.level.wallTop, other.wallDir,
-          other.face.wall) >= s.top - SAME_POINT_FT));
+      && geom.tops.every(s => (other.face.gablePiece
+        ? piecesTopAt(other, s.u)
+        : gableTopAt(other.worldAt(s.u), other.face.level.wallTop, other.wallDir,
+          other.face.wall)) >= s.top - SAME_POINT_FT));
     // ── THE REST OF A GABLE, WHERE NO WALL STANDS UNDER THE RAKE ──────────
     //
     // Movie, 23 Oct, E3 of the clipped gable, the triangle between the 45
