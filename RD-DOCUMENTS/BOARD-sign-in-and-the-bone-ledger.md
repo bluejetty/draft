@@ -146,6 +146,16 @@ notes in `workers/accounts/README.md` when it is written.
    domain needs adding in Resend (DNS records on roughdrafter.com), part of
    jb's one-time setup.
 
+## Buying bones (a later phase)
+
+jb: *"i will set up the bone prices so if they buy larger quanities they will
+get extras"*. Bundles, the bigger the more extra -- the shape only, jb sets
+the sizes and prices (e.g. 50; 100 + 10 extra; 250 + 40 extra). A bundle's
+bones, extras included, all go into the **paid** pot, one ledger line each
+(`bought`, `extra`). Payment through Stripe Checkout, so card numbers never
+touch the site. This is also the day the free drip moves to 10 a day (answer
+1 above).
+
 ## Still open
 
 Nothing, for the first build.
