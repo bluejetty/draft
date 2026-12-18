@@ -116,17 +116,31 @@ notes in `workers/accounts/README.md` when it is written.
 
 ---
 
+## jb's answers (18 Dec 2026)
+
+1. **The free drip stays one an hour, up to 10** (*"one an hour"*). Asked
+   whether to change it: not yet. The thing to watch is the day bones are
+   **sold** -- one an hour lets a heavy user collect up to 24 free in a day,
+   which undercuts a paid pot. **When buying bones arrives, switch the free
+   pot to "refills to 10 once a day, at midnight".**
+2. **First sign-in starts fresh**, the browser wallet left behind -- *"sure
+   sounds good give them a bonus"*: the new account gets its 10 free **plus a
+   welcome bonus of paid bones** (suggested 15; jb to confirm the number),
+   written in the ledger as `welcome`.
+3. **Online saving for clients: probably, later** (*"probabl should hey but
+   if everybody saves online that will be alot of files and take up alot of
+   space"*). The space is cheap -- a .draft is 50 KB to 1 MB, R2 is free to
+   10 GB and about 2 cents a GB-month after (1,000 clients x 20 versions x
+   1 MB = 20 GB, about 30 cents a month). Kept tidy from the start by:
+   - a **limit per account** (say 50 MB, or the last 20 versions of each file);
+   - **an online save costs a bone**, which also gives the paid pot a use;
+   - **accounts idle a year** are emailed a warning, then their files removed.
+
+   A phase after sign-in and the two pots work, not in the first build.
+4. **From `sign-in@roughdrafter.com`** -- *"that sounds good to me"*. The
+   domain needs adding in Resend (DNS records on roughdrafter.com), part of
+   jb's one-time setup.
+
 ## Still open
 
-1. **The free drip: one an hour up to 10 (as now), or 10 a day?** jb said
-   *"10 free bones everyday"*. Today a heavy user who keeps spending gets up
-   to 24 free in a day (one every hour). "10 a day" would refill the free pot
-   to 10 once a day, at midnight.
-2. **The browser wallet on first sign-in.** Suggested: the account starts
-   with a fresh free pot of 10; bones left in the browser wallet are not
-   carried over (they were never real). jb's own 25BONES line becomes moot
-   once he can issue himself paid bones.
-3. **What else sign-in unlocks.** Bones only, to start? Or also the binder
-   and online saves for customers (today those are jb's password only)?
-4. **The sign-in email's From address and wording** — e.g.
-   `sign-in@roughdrafter.com`, which needs the domain added in Resend.
+- **The welcome bonus's size** (15 suggested).
