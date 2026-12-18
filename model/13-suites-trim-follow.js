@@ -3351,6 +3351,50 @@
   const hologramFile = document.querySelector('[data-hologram-file]');
   const hologramAsk = document.getElementById('hologram-ask');
   const hologramChip = document.querySelector('[data-mode-hologram]');
+  // ── THE HOLOGRAM SHEET FILLS THE DRAFTING AREA (jb, 18 Dec 2026: "can we
+  // have a 'scroll down' on the right side so i can scroll down the hologram
+  // list" and "can it open so the top of the hologram sheet is close to the
+  // top of the page, but not covering the rows of buttons (only the
+  // drafting area)"). On a short window the sheet opened part way down and
+  // ran off the bottom, the list's scroll bar with it. While the HOLOGRAM
+  // section shows, the card stands in the drafting area -- under the top
+  // strip, over the house strip, between the side rails -- from its top,
+  // and the list takes the height that is left, scrolling inside it.
+  const underlayAskEl = document.getElementById('underlay-ask');
+  const fitHologramSheet = () => {
+    if (!underlayAskEl || !hologramAsk) return;
+    const on = !hologramAsk.hidden;
+    underlayAskEl.classList.toggle('hologram-sheet', on);
+    if (!on) { ['top', 'bottom', 'left', 'right'].forEach(k => { underlayAskEl.style[k] = ''; }); return; }
+    const rectOf = id => {
+      const el = document.getElementById(id);
+      if (!el || el.hidden) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? r : null;
+    };
+    const W = window.innerWidth, Hh = window.innerHeight;
+    const strip = rectOf('strip'), house = rectOf('house-strip');
+    const leftRail = rectOf('left-rail'), rightRail = rectOf('right-rail');
+    // The view chips (3D, turn, landscape, fill) stand in a column beside
+    // the left rail; the sheet stays clear of them.
+    const chips = ['strip-3d', 'strip-rotate', 'strip-landscape', 'strip-fill'].map(rectOf).filter(r => r && r.left < W / 2);
+    const chipRight = chips.length ? Math.max(...chips.map(r => r.right)) + 4 : 0;
+    const top = Math.max(0, strip ? strip.bottom : 0);
+    const bottom = Math.max(0, Hh - (house ? house.top : Hh));
+    // The rail tabs stand at the very edges whether a rail is open or not.
+    const left = Math.max(32, leftRail ? leftRail.right : 0, chipRight);
+    const right = Math.max(32, rightRail ? W - rightRail.left : 0);
+    // Too narrow between the rails for the sheet: let it go over them.
+    const roomy = W - left - right >= 420;
+    underlayAskEl.style.top = `${Math.round(top)}px`;
+    underlayAskEl.style.bottom = `${Math.round(bottom)}px`;
+    underlayAskEl.style.left = roomy ? `${Math.round(left)}px` : '0px';
+    underlayAskEl.style.right = roomy ? `${Math.round(right)}px` : '0px';
+  };
+  if (hologramAsk && window.MutationObserver) {
+    new MutationObserver(fitHologramSheet).observe(hologramAsk, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  window.addEventListener('resize', () => { if (hologramAsk && !hologramAsk.hidden) fitHologramSheet(); });
   // CLOSE TAKES THE WHOLE CARD DOWN, every section: the card is one thing
   // to the drafter even when it shows one kind.
   const closeUnderlayCard = () => {
