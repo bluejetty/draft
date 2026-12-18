@@ -1422,11 +1422,16 @@
       return;
     }
     $('online-save').disabled = false;
+    // A wrong password starts a wait at the Worker (25 s, then 5 s more
+    // for each wrong one after); it says how long, and so does this.
+    let wait = 0;
+    if (res.status === 401 || res.status === 429) { try { wait = Number((await res.clone().json()).waitSeconds) || 0; } catch (e) { /* not JSON */ } }
+    if (res.status === 429) { onlineSaid(`Too many wrong passwords: wait ${wait} seconds, then try again.`, true); return; }
     if (res.status === 401) {
       try { localStorage.removeItem(KEY_STORE); } catch (e) { /* private window */ }
       $('online-pw-row').hidden = false;
       $('online-pw').value = '';
-      onlineSaid('That password was not right.', true);
+      onlineSaid(`That password was not right.${wait ? ` Wait ${wait} seconds before the next try.` : ''}`, true);
       return;
     }
     if (!res.ok) {

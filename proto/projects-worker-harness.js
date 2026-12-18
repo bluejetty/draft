@@ -50,11 +50,16 @@ function fakeBucket() {
 
 (async () => {
   const worker = (await import(pathToFileURL(path.join(__dirname, '..', 'workers', 'projects', 'worker.mjs')).href)).default;
-  const env = { PROJECTS: fakeBucket(), UPLOAD_PASSWORD: 'hunter2-long' };
+  // The Worker's clock (env.NOW): an hour on between calls, so the wait a
+  // wrong password starts (checked on its own below) never lands on the
+  // next check here.
+  let clock = Date.UTC(2026, 11, 18);
+  const env = { PROJECTS: fakeBucket(), UPLOAD_PASSWORD: 'hunter2-long', NOW: () => clock };
   const BASE = 'https://roughdrafter-projects.example.workers.dev';
   const call = async (method, p, { pw, body, headers = {}, origin = 'https://roughdrafter.com' } = {}) => {
     const h = { Origin: origin, ...headers };
     if (pw) h.Authorization = `Bearer ${pw}`;
+    clock += 60 * 60 * 1000;
     const res = await worker.fetch(new Request(BASE + p, { method, headers: h, body }), env);
     const type = res.headers.get('Content-Type') || '';
     const data = type.includes('json') && !(method === 'GET' && p.startsWith('/p/') && res.status === 200) ? await res.json() : new Uint8Array(await res.arrayBuffer());
@@ -66,7 +71,7 @@ function fakeBucket() {
   check('no password: an upload is refused', r.status, 401);
   r = await call('PUT', '/p/smith-house', { pw: 'guess', body: DRAFT });
   check('a wrong password: refused', r.status, 401);
-  check('and nothing was saved', env.PROJECTS.items.size, 0);
+  check('and nothing was saved', [...env.PROJECTS.items.keys()].filter(k => k.startsWith('projects/')).length, 0);
 
   r = await call('PUT', '/p/Smith-House', { pw: 'hunter2-long', body: DRAFT, headers: { 'X-File-Name': 'SMITH HOUSE.draft' } });
   check('the password saves it', r.status, 200);
@@ -187,6 +192,49 @@ function fakeBucket() {
   const bare = { PROJECTS: fakeBucket() };
   r = await worker.fetch(new Request(`${BASE}/check`, { headers: { Authorization: 'Bearer ' } }), bare);
   check('no password set in Cloudflare: nobody gets in, not even with a blank one', r.status, 401);
+
+  // ── THE WAIT AFTER A WRONG PASSWORD (jb, 18 Dec 2026: "25 seconds if a
+  // wrong password entered", "add 5 seconds for each additional wrong
+  // password"). Its own bucket and clock, moved by hand.
+  {
+    let t = Date.UTC(2026, 11, 18);
+    const g = { PROJECTS: fakeBucket(), UPLOAD_PASSWORD: 'hunter2-long', NOW: () => t };
+    const go = async (pw, p = '/check') => {
+      const res = await worker.fetch(new Request(BASE + p, { headers: { Origin: 'https://roughdrafter.com', Authorization: `Bearer ${pw}` } }), g);
+      return { status: res.status, body: res.headers.get('Content-Type')?.includes('json') ? await res.json() : null };
+    };
+    let w = await go('1234');
+    check('a wrong password: refused, and it says to wait 25 seconds', [w.status, w.body.waitSeconds], [401, 25]);
+    t += 10 * 1000;
+    w = await go('hunter2-long');
+    check('10 seconds on: even the right password waits, 15 seconds left', [w.status, w.body.waitSeconds], [429, 15]);
+    w = await go('5678');
+    check('and a guess in the wait is not even tried (and adds nothing)', [w.status, w.body.waitSeconds], [429, 15]);
+    t += 15 * 1000;
+    w = await go('5678');
+    check('the second wrong one: 30 seconds', [w.status, w.body.waitSeconds], [401, 30]);
+    t += 30 * 1000;
+    w = await go('9999');
+    check('the third: 35 seconds', [w.status, w.body.waitSeconds], [401, 35]);
+    t += 35 * 1000;
+    w = await go('hunter2-long');
+    check('the wait over, the right password gets in', w.status, 200);
+    w = await go('0000');
+    check('and the count started again: 25 seconds', [w.status, w.body.waitSeconds], [401, 25]);
+    t += 25 * 1000;
+    // Reading a project with a wrong password: the customer's copy, and a
+    // wait, so reading cannot be used to test passwords either.
+    await g.PROJECTS.put('projects/house/drawing', new TextEncoder().encode('{"levels":[]}'), { httpMetadata: { contentType: 'application/json' }, customMetadata: {} });
+    let res = await worker.fetch(new Request(`${BASE}/p/house`, { headers: { Authorization: 'Bearer 1111' } }), g);
+    check('a read with a wrong password still opens the house for a customer', res.status, 200);
+    w = await go('hunter2-long');
+    check('but starts the wait (30 seconds, the second in the day)', [w.status, w.body.waitSeconds], [429, 30]);
+    t += 25 * 60 * 60 * 1000;
+    w = await go('2222');
+    check('a day with no wrong one forgets the count: 25 again', [w.status, w.body.waitSeconds], [401, 25]);
+    check('the wait is kept outside projects/, so no list ever shows it',
+      [...g.PROJECTS.items.keys()].filter(k => !k.startsWith('projects/')), ['guard/password-wait']);
+  }
 
   console.log(failed ? `\n  ${failed} of ${ran} checks FAILED\n` : `\n  ${ran} checks passed\n`);
   process.exit(failed ? 1 : 0);

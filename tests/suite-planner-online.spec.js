@@ -24,7 +24,7 @@ async function folder(page, seed = {}) {
     const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-File-Name' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, PUT' } });
     if (req.method() === 'PUT') {
-      if (req.headers().authorization !== `Bearer ${PASSWORD}`) return route.fulfill({ status: 401, headers: cors, body: '{"error":"Wrong password."}' });
+      if (req.headers().authorization !== `Bearer ${PASSWORD}`) return route.fulfill({ status: 401, headers: cors, body: '{"error":"Wrong password. Wait 25 seconds before the next try.","waitSeconds":25}' });
       store[name] = { body: req.postData(), file: req.headers()['x-file-name'] };
       return route.fulfill({ status: 200, headers: cors, body: '{"ok":true}' });
     }
@@ -75,7 +75,7 @@ test('SAVE ONLINE: a wrong password is refused; the right one saves the plan and
   await page.locator('#online-name').fill('north-point');
   await page.locator('#online-pw').fill('wrong');
   await page.locator('#online-save').click();
-  await expect(page.locator('#online-said')).toContainText('password was not right');
+  await expect(page.locator('#online-said')).toContainText('password was not right. Wait 25 seconds before the next try');
   await expect(page.locator('#online-link')).toBeHidden();
   await page.locator('#online-pw').fill(PASSWORD);
   await page.locator('#online-save').click();

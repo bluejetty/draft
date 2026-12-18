@@ -143,6 +143,61 @@ const json = (body, status, headers) => new Response(JSON.stringify(body), {
 
 // The password check, in the same time whatever is typed: both sides are
 // hashed first, then every byte compared.
+// ── A WAIT AFTER A WRONG PASSWORD (jb, 18 Dec 2026) ─────────────────────
+//
+// "is there a way to slow down the program when a password is entered so a
+// computer can['t] test a bunch of passwords really fast, like have a 25
+// second delay after a password is entered before next attempt allowed" --
+// "25 seconds if a wrong password entered" -- "maybe add 5 seconds for each
+// additional wrong password".
+//
+// After a wrong password, NO password is tried for 25 seconds -- the right
+// one included, from anywhere -- then 30 after the next wrong one, 35 after
+// the next... A right password clears the count, and so does a day with no
+// wrong one. It is one wait for everyone, not per computer, so many
+// computers guessing at once gain nothing; the price is that someone
+// guessing makes jb wait too. Kept in the bucket beside the projects
+// (outside projects/, so /list never shows it), on the object's metadata.
+//
+// A wait slows guessing, it does not stop it: a 4-digit password still
+// falls in days at 25+ seconds a try. A longer password is what puts it out
+// of reach; the two together are the lock.
+const GUARD_KEY = 'guard/password-wait';
+const FIRST_WAIT_S = 25;
+const MORE_WAIT_S = 5;
+const FORGET_MS = 24 * 60 * 60 * 1000;
+const nowOf = env => (env && typeof env.NOW === 'function' ? env.NOW() : Date.now());
+const guardOf = async env => {
+  try {
+    const o = await env.PROJECTS.head(GUARD_KEY);
+    const m = (o && o.customMetadata) || {};
+    return { streak: Number(m.streak) || 0, until: Number(m.until) || 0, last: Number(m.last) || 0 };
+  } catch (e) { return { streak: 0, until: 0, last: 0 }; }
+};
+// { ok } -- or { ok: false, waitS } while a wait is on (the password is not
+// even looked at), or { ok: false, wrong: true, waitS } for a wrong one.
+async function checkPassword(request, env) {
+  const got = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!got) return { ok: false };
+  const now = nowOf(env);
+  const g = await guardOf(env);
+  if (now < g.until) return { ok: false, waitS: Math.ceil((g.until - now) / 1000) };
+  if (await passwordOk(request, env)) {
+    if (g.streak) await env.PROJECTS.delete(GUARD_KEY);
+    return { ok: true };
+  }
+  const streak = (now - g.last > FORGET_MS ? 0 : g.streak) + 1;
+  const waitS = FIRST_WAIT_S + MORE_WAIT_S * (streak - 1);
+  await env.PROJECTS.put(GUARD_KEY, new Uint8Array(0), {
+    customMetadata: { streak: String(streak), until: String(now + waitS * 1000), last: String(now) },
+  });
+  return { ok: false, wrong: true, waitS };
+}
+const refused = (pw, headers) => (pw.waitS && !pw.wrong
+  ? json({ error: `Too many wrong passwords. Wait ${pw.waitS} seconds and try again.`, waitSeconds: pw.waitS }, 429, headers)
+  : json({ error: pw.wrong ? `Wrong password. Wait ${pw.waitS} seconds before the next try.` : 'Wrong password.',
+    ...(pw.waitS ? { waitSeconds: pw.waitS } : {}) }, 401, headers));
+
 async function passwordOk(request, env) {
   const want = String((env && env.UPLOAD_PASSWORD) || '');
   if (!want) return false;
@@ -185,7 +240,8 @@ export default {
       if (rest.length) {
         if (rest.join('/') !== 'view') return json({ error: 'Nothing here. Try /p/NAME.' }, 404, headers);
         if (request.method !== 'PUT') return json({ error: 'Not allowed.' }, 405, headers);
-        if (!(await passwordOk(request, env))) return json({ error: 'Wrong password.' }, 401, headers);
+        const pw = await checkPassword(request, env);
+        if (!pw.ok) return refused(pw, headers);
         const bytes = await readBody(request);
         if (!bytes) return json({ error: 'Files can be up to 25 MB.' }, 413, headers);
         if (!isCustomerCopy(bytes)) return json({ error: 'That is not a 3D customer copy.' }, 415, headers);
@@ -202,7 +258,7 @@ export default {
       if (request.method === 'GET') {
         // The password gets the drawing; anyone else the customer copy,
         // or the drawing while the house has none.
-        const view = (await passwordOk(request, env)) ? null : await env.PROJECTS.get(viewKeyOf(name));
+        const view = (await checkPassword(request, env)).ok ? null : await env.PROJECTS.get(viewKeyOf(name));
         const obj = view || await getDrawing(env, name);
         if (!obj) return json({ error: `No project called ${name}.` }, 404, headers);
         const meta = obj.customMetadata || {};
@@ -220,7 +276,7 @@ export default {
         });
       }
 
-      if (!(await passwordOk(request, env))) return json({ error: 'Wrong password.' }, 401, headers);
+      { const pw = await checkPassword(request, env); if (!pw.ok) return refused(pw, headers); }
 
       if (request.method === 'PUT') {
         const bytes = await readBody(request);
@@ -296,7 +352,7 @@ export default {
         });
       }
 
-      if (!(await passwordOk(request, env))) return json({ error: 'Wrong password.' }, 401, headers);
+      { const pw = await checkPassword(request, env); if (!pw.ok) return refused(pw, headers); }
 
       if (request.method === 'PUT') {
         const bytes = await readBody(request);
@@ -318,7 +374,7 @@ export default {
     }
 
     if (path === '/check' && request.method === 'GET') {
-      if (!(await passwordOk(request, env))) return json({ error: 'Wrong password.' }, 401, headers);
+      { const pw = await checkPassword(request, env); if (!pw.ok) return refused(pw, headers); }
       return json({ ok: true }, 200, headers);
     }
 
@@ -326,7 +382,7 @@ export default {
     // name (what the viewer's PROJECTS list and MODEL's OPEN ONLINE show),
     // and how many other files the folder holds.
     if (path === '/list' && request.method === 'GET') {
-      if (!(await passwordOk(request, env))) return json({ error: 'Wrong password.' }, 401, headers);
+      { const pw = await checkPassword(request, env); if (!pw.ok) return refused(pw, headers); }
       const byName = new Map();
       const row = name => {
         if (!byName.has(name)) byName.set(name, { name, size: 0, uploadedAt: '', fileName: '', files: 0, shared: '', hasDrawing: false });
