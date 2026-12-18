@@ -1311,6 +1311,12 @@
   const saveShelfSuite = async kind => {
     if (!shelfSuiteAsk) return;
     const pending = shelfSuitePending || { shelfId: activeShelfId(), after: null };
+    // TO THE BINDER, when its box is ticked (model/38, jb 18 Dec 2026): a new
+    // version in ROUGH-BINDER instead of a file on this computer.
+    if (window.DraftBinderModel && window.DraftBinderModel.shelfToBinder()) {
+      if (await window.DraftBinderModel.saveShelf(pending, kind)) shelfSuitePending = null;
+      return;
+    }
     const shelfId = pending.shelfId;
     const shelf = shelves().find(sh => Number(sh.id) === shelfId);
     const name = `${shelf?.name || `SHELF ${shelfId}`}.draft`;
