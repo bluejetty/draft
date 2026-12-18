@@ -479,6 +479,7 @@
     $('copy').disabled = n !== 1;
     $('flip').disabled = n !== 1;
     $('lock').disabled = !n;
+    $('delete-suite').disabled = !n;
     const picked = [...state.sel].map(pieceById).filter(Boolean);
     $('lock').textContent = picked.length && picked.every(p => p.lockedOwn) ? 'UNLOCK' : 'LOCK';
     $('lock').classList.toggle('lit', picked.length > 0 && picked.every(p => p.locked));
@@ -789,6 +790,25 @@
     state.unsaved = true;
     refresh();
     setStatus('Undone.');
+  };
+
+  // DELETE (jb, 18 Dec 2026: "allow the user to select a suite/hologram and
+  // then press DELETE or BACKSPACE to delete the hologram"): the picked
+  // suites come out of the file -- out of their phase's copy, inside one --
+  // and one UNDO puts them all back. A locked one stays.
+  const deleteSuites = () => {
+    const ids = [...state.sel];
+    if (!ids.length) return;
+    const why = refuse(ids, 'delete');
+    if (why) { setStatus(why, true); return; }
+    const picked = ids.map(pieceById).filter(Boolean);
+    const removed = SP.removeSuites(state.saved, ids);
+    if (!removed.length) return;
+    state.undo.push({ kind: 'remove', removed });
+    state.sel = new Set();
+    changed();
+    const what = removed.length === 1 ? (picked[0]?.type || 'Suite') : `${removed.length} suites`;
+    setStatus(`${what} deleted. UNDO (Ctrl+Z) puts ${removed.length === 1 ? 'it' : 'them'} back.`);
   };
 
   // REMOVE EXTRAS on a stacked group: the copies under the first come out.
@@ -1295,6 +1315,7 @@
   $('undo').addEventListener('click', undo);
   $('area-rename').addEventListener('click', renamePicked);
   $('area-delete').addEventListener('click', deletePicked);
+  $('delete-suite').addEventListener('click', deleteSuites);
   buildAreaNames();
   syncAreas();
 
@@ -1305,6 +1326,7 @@
     else if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V') && state.copied) { e.preventDefault(); armPaste(true); }
     else if (e.key === 'f' || e.key === 'F') fit();
     else if ((e.key === 'Delete' || e.key === 'Backspace') && state.areaSel != null) { e.preventDefault(); deletePicked(); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && state.sel.size) { e.preventDefault(); deleteSuites(); }
     else if (e.key === 'Escape') {
       if (state.pasteArmed) { armPaste(false); setStatus(summary()); }
       else if (state.areaArmed) armArea(null);

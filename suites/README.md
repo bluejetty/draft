@@ -125,6 +125,14 @@ says so; OPEN FILE replaces it; **CLOSE** forgets it, asking first when
 there are changes not saved to a file. UNDO's history is not kept. The
 leave-the-page warning now only comes when the browser could not keep it.
 
+## DELETE (18 Dec 2026)
+
+jb: "allow the user to select a suite/hologram and then press DELETE or
+BACKSPACE to delete the hologram". The picked suites come out of the file
+(out of their phase's copy, inside one) on DELETE, BACKSPACE or the DELETE
+button in MOVE; one UNDO puts them all back where they were. A locked suite
+is refused. An AREA picked takes the key first, as before.
+
 ## Coming
 
 - **UPDATE TYPE** from a newer file of it. Opening a phase from the site
