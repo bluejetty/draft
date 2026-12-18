@@ -55,6 +55,9 @@ const NAME = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const SITES = [
   'https://roughdrafter.com', 'https://www.roughdrafter.com',
   'https://ruffdrafter.com', 'https://www.ruffdrafter.com',
+  // jb's own address for the same site (18 Dec 2026, the SUITE PLANNER's
+  // SAVE ONLINE from draft.bluejetty.ca/suites/).
+  'https://draft.bluejetty.ca',
 ];
 
 const cleanName = raw => {

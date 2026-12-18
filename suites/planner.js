@@ -1148,7 +1148,7 @@
     rememberTimer = null;
     if (!state.saved) return;
     try {
-      await memoryDo('readwrite', st => st.put({ name: state.name, saved: state.saved, unsaved: state.unsaved, at: Date.now() }, 'last'));
+      await memoryDo('readwrite', st => st.put({ name: state.name, saved: state.saved, unsaved: state.unsaved, source: state.source || null, at: Date.now() }, 'last'));
       state.remembered = true;
     } catch (err) { state.remembered = false; }
     document.body.dataset.plannerRemembered = String(Date.now());
@@ -1184,7 +1184,8 @@
 
   const loadDrawing = (saved, name, opts = {}) => {
     state.saved = saved;
-    state.name = /\.(draft|json)$/i.test(name) ? name.replace(/\.json$/i, '.draft') : `${name}.draft`;
+    state.source = opts.source || null;   // 'online:NAME' when it came from a link
+    state.name = /\.(draft|json)$/i.test(name) ? name.replace(/\.(draft|json)$/i, '.draft') : `${name}.draft`;
     state.plan = SP.read(saved);
     state.lit = new Set();
     state.colour = new Map();
@@ -1216,6 +1217,7 @@
     else setStatus(summary());
     $('close').disabled = false;
     if (opts.unsaved) { state.unsaved = true; syncMove(); }
+    if (typeof syncOnline === 'function') syncOnline();
     remember();
     requestAnimationFrame(() => { fit(); document.body.dataset.plannerLoaded = '1'; });
   };
@@ -1227,7 +1229,8 @@
     if (state.unsaved && !window.confirm(`${state.name.toUpperCase()} has changes not saved to a file. Close it anyway? (SAVE .DRAFT keeps them.)`)) return;
     state.unsaved = false;
     await forget();
-    location.reload();
+    // Opened from a link: the page without it, or the link would open it again.
+    if (location.search) location.replace(location.pathname); else location.reload();
   };
 
   // ── SAVE .DRAFT, OPEN IN 3D ──────────────────────────────────────────────
@@ -1346,15 +1349,157 @@
     e.returnValue = '';
   });
 
+
+  // ── ONLINE: SAVE IT FOR A LINK, AND OPEN ONE ─────────────────────────────
+  //
+  // jb, 18 Dec 2026: "allow me to put in a password so i can save the NORTH
+  // file online and i can just give shawn a link that he can open and the
+  // file will already be saved for him... and then he can save it to his
+  // computer or change it and save that one to his computer".
+  //
+  // The same online folder MODEL's SAVE ONLINE and the viewer's PROJECTS use
+  // (workers/projects/worker.mjs), under the same upload password, which this
+  // site remembers in one place for all three. ONLINE only shows while
+  // 3DBONES is on lines 1 to 5 of the NOTES pad's page 1 (bone-wallet.js
+  // padHas) -- that only shows the button; the password is the lock. The
+  // link is this page with ?p=NAME: anyone opens it, no password; what they
+  // change stays theirs (this browser, SAVE .DRAFT).
+  const PROJECTS_API = 'https://roughdrafter-projects.bluejetty.workers.dev';
+  const KEY_STORE = 'draft-viewer-projects-key';
+  const ONLINE_NAME = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
+  const cleanOnlineName = raw => { const n = String(raw || '').trim().toLowerCase(); return ONLINE_NAME.test(n) ? n : null; };
+  const onlineNameFrom = text => String(text || '').replace(/\.(draft|json|zip)$/i, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/, '');
+  const padHasCode = code => {
+    try {
+      return String(localStorage.getItem('draft.notepad') || '').split('\n').slice(0, 5)
+        .map(l => l.trim().toUpperCase()).includes(code);
+    } catch (e) { return false; }
+  };
+  const savedKey = () => { try { return localStorage.getItem(KEY_STORE); } catch (e) { return null; } };
+  const linkFor = name => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}?p=${name}`;
+  const onlineSaid = (text, warn = false) => { $('online-said').textContent = text; $('online-said').classList.toggle('warn', warn); };
+  const syncOnline = () => {
+    const on = padHasCode('3DBONES');
+    $('online').hidden = !on;
+    if (!on) $('online-card').hidden = true;
+    $('online').disabled = !state.saved;
+  };
+  const showOnlineCard = on => {
+    $('online-card').hidden = !on;
+    $('online').classList.toggle('lit', on);
+    if (!on) return;
+    const was = state.source && state.source.startsWith('online:') ? state.source.slice(7) : null;
+    $('online-name').value = was || onlineNameFrom(state.name);
+    $('online-pw-row').hidden = Boolean(savedKey());
+    $('online-link').hidden = true;
+    onlineSaid(savedKey() ? 'Your upload password is remembered on this computer.' : 'Your upload password, the one MODEL and the 3D viewer use.');
+  };
+  const showLink = name => {
+    const url = linkFor(name);
+    $('online-link').querySelector('span').textContent = url;
+    $('online-link').hidden = false;
+  };
+  const saveOnline = async () => {
+    if (!state.saved) return;
+    const name = cleanOnlineName($('online-name').value);
+    if (!name) { onlineSaid('A name of small letters, numbers and dashes, like north-point.', true); return; }
+    const typed = $('online-pw').value;
+    const pw = savedKey() || typed;
+    if (!pw) { $('online-pw-row').hidden = false; onlineSaid('Type your upload password.', true); return; }
+    $('online-save').disabled = true;
+    onlineSaid('Saving online…');
+    let res;
+    try {
+      res = await fetch(`${PROJECTS_API}/p/${encodeURIComponent(name)}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${pw}`, 'X-File-Name': state.name.toUpperCase(), 'X-Saved-From': 'suites' },
+        body: JSON.stringify(state.saved),
+      });
+    } catch (err) {
+      $('online-save').disabled = false;
+      onlineSaid(`The online folder could not be reached from ${location.host}. Saving online works from roughdrafter.com/suites/ (or add this site to the Worker, workers/projects/README.md).`, true);
+      return;
+    }
+    $('online-save').disabled = false;
+    if (res.status === 401) {
+      try { localStorage.removeItem(KEY_STORE); } catch (e) { /* private window */ }
+      $('online-pw-row').hidden = false;
+      $('online-pw').value = '';
+      onlineSaid('That password was not right.', true);
+      return;
+    }
+    if (!res.ok) {
+      let why = '';
+      try { why = (await res.json()).error || ''; } catch (e) { /* not JSON */ }
+      onlineSaid(`It did not save online${why ? `: ${why}` : '.'}`, true);
+      return;
+    }
+    if (typed && $('online-remember').checked) { try { localStorage.setItem(KEY_STORE, typed); } catch (e) { /* private window */ } }
+    $('online-pw-row').hidden = true;
+    $('online-pw').value = '';
+    state.source = `online:${name}`;
+    remember();
+    showLink(name);
+    onlineSaid(`Saved online as ${name}. Saving again replaces it; the link opens the latest.`);
+    setStatus(`${state.name.toUpperCase()} saved online. Send the link: anyone with it opens this plan.`);
+  };
+  const openOnline = async name => {
+    setStatus(`Opening ${name.toUpperCase()} from your drafter's link…`);
+    let res;
+    try {
+      const k = savedKey();
+      res = await fetch(`${PROJECTS_API}/p/${encodeURIComponent(name)}`, { cache: 'no-cache', headers: k ? { Authorization: `Bearer ${k}` } : {} });
+    } catch (err) {
+      setStatus('The plan could not be fetched. Check your internet connection and open the link again.', true);
+      return;
+    }
+    if (res.status === 404) { setStatus(`There is no plan online called ${name}. Check the link with your drafter.`, true); return; }
+    if (!res.ok) { setStatus('The plan could not be fetched. Open the link again in a minute.', true); return; }
+    const blob = await res.blob();
+    const fileName = res.headers.get('X-File-Name') || `${name}.draft`;
+    await openFile(new File([blob], fileName));
+    if (!state.saved) return;
+    state.source = `online:${name}`;
+    remember();
+    setStatus(`${state.name.toUpperCase()} opened from your drafter's link. Move suites as you like; SAVE .DRAFT keeps your own copy on this computer.`);
+  };
+  $('online').addEventListener('click', () => showOnlineCard($('online-card').hidden));
+  $('online-save').addEventListener('click', saveOnline);
+  $('online-name').addEventListener('keydown', e => { if (e.key === 'Enter') saveOnline(); });
+  $('online-pw').addEventListener('keydown', e => { if (e.key === 'Enter') saveOnline(); });
+  $('online-copy').addEventListener('click', async () => {
+    const url = $('online-link').querySelector('span').textContent;
+    try { await navigator.clipboard.writeText(url); $('online-copy').textContent = 'COPIED'; } catch (e) { $('online-copy').textContent = 'SELECT AND COPY'; }
+    setTimeout(() => { $('online-copy').textContent = 'COPY LINK'; }, 1600);
+  });
+  window.addEventListener('draft-pad-changed', syncOnline);
+  window.addEventListener('storage', syncOnline);
+
   setStatus('Open the building\'s .draft to see its suites.');
   syncMove();
+  syncOnline();
   $('close').addEventListener('click', closeFile);
-  const ready = recall().then(last => {
-    if (last && last.saved && Array.isArray(last.saved.levels) && !state.saved) {
-      loadDrawing(last.saved, last.name || 'BUILDING.draft', { unsaved: last.unsaved === true });
-      setStatus(`${state.name.toUpperCase()} opened again from last time${last.unsaved ? ', with your changes not yet saved to a file — SAVE .DRAFT keeps them' : ''}. CLOSE puts it away.`);
+  // A LINK (?p=NAME) opens that plan -- except where this browser holds the
+  // same plan with changes not yet saved to a file: those are kept, not
+  // wiped by the drafter's copy.
+  const linkName = (() => { try { return cleanOnlineName(new URLSearchParams(location.search).get('p')); } catch (e) { return null; } })();
+  const ready = recall().then(async last => {
+    const kept = last && last.saved && Array.isArray(last.saved.levels) ? last : null;
+    if (linkName) {
+      if (kept && kept.source === `online:${linkName}` && kept.unsaved) {
+        loadDrawing(kept.saved, kept.name || `${linkName}.draft`, { unsaved: true, source: kept.source });
+        setStatus(`${state.name.toUpperCase()}: your changes from last time are kept (not yet saved to a file — SAVE .DRAFT keeps them). To start again from your drafter's latest, press CLOSE, then open the link again.`);
+        return;
+      }
+      await openOnline(linkName);
+      return;
     }
-  }).finally(() => { document.body.dataset.plannerRecalled = '1'; });
+    if (kept && !state.saved) {
+      loadDrawing(kept.saved, kept.name || 'BUILDING.draft', { unsaved: kept.unsaved === true, source: kept.source || null });
+      setStatus(`${state.name.toUpperCase()} opened again from last time${kept.unsaved ? ', with your changes not yet saved to a file — SAVE .DRAFT keeps them' : ''}. CLOSE puts it away.`);
+    }
+  }).finally(() => { syncOnline(); document.body.dataset.plannerRecalled = '1'; });
   window.DraftSuitePlanner = { state, openFile, loadDrawing, closeFile, ready, fit, showOne, redraw, pick, undo, toS: (levelId, p) => {
     const pane = state.panes.find(q => q.levelId === levelId);
     return pane ? toS(pane, p) : null;

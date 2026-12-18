@@ -133,6 +133,35 @@ BACKSPACE to delete the hologram". The picked suites come out of the file
 button in MOVE; one UNDO puts them all back where they were. A locked suite
 is refused. An AREA picked takes the key first, as before.
 
+## NOTES / CALC and ONLINE (18 Dec 2026)
+
+jb: "can we add a notepad like on the rough3d and allow me to put in a
+password so i can save the NORTH file online and i can just give shawn a link
+that he can open and the file will already be saved for him... and then he
+can save it to his computer or change it and save that one to his computer".
+
+- **NOTES / CALC** is the 3D viewer's pad (`viewer/notepad.js`, with
+  `calc-engine.js`), the same five pages under the same keys, so what is
+  typed in MODEL, the viewer or here shows in all three.
+- **ONLINE** shows only while `3DBONES` is on lines 1 to 5 of the pad's
+  page 1, as MODEL's ONLINE and the viewer's PROJECTS. **SAVE ONLINE** puts
+  the open plan in the projects folder (`workers/projects/worker.mjs`)
+  under a name, with the **upload password** (the same one, remembered in
+  one place for all three), and gives the link: this page with `?p=NAME`.
+  Saving again replaces it.
+- **The link** opens the plan for anyone, no password. Changes stay in that
+  browser (kept through a reload, the same as any open file) and SAVE .DRAFT
+  gives a file. A browser holding the same plan with changes not yet saved
+  to a file keeps them rather than taking the drafter's copy; CLOSE, then
+  the link, gets the latest.
+- A plan name that also has a 3D **customer copy** hands that locked copy
+  to anyone without the password, which the planner cannot open: give the
+  planner its own name (`north-point-plan`).
+- Saving online is allowed from roughdrafter.com and ruffdrafter.com, and
+  from draft.bluejetty.ca once the Worker is re-pasted with this change (or
+  `ALLOWED_ORIGINS` set to `https://draft.bluejetty.ca` on it). Opening a
+  link works from anywhere.
+
 ## Coming
 
 - **UPDATE TYPE** from a newer file of it. Opening a phase from the site
