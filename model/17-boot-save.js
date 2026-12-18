@@ -1726,7 +1726,68 @@
     const W = window.DraftBoneWallet;
     return !W || !saveAsToll() || W.read().balance >= saveAsToll();
   };
+  // ── SAVE AS ON A SHELF ASKS WHICH (jb, 18 Dec 2026) ────────────────────
+  //
+  // "i accidentaly saved over my 1BDEN plan with a full plan" -- "i pressed
+  // the SAVE AS upper right" instead of SAVE SHELF, then "make a prompt so
+  // the user doesn't get confused as to what he's saving". SAVE AS writes the
+  // whole drawing, every level and shelf; SAVE SHELF writes the shelf alone
+  // as its SUITE .draft. Looking at a shelf, SAVE AS now asks which, the
+  // shelf first (Enter takes it). Not switched silently: on a shelf of
+  // PHASE2, a SAVE AS meant for the whole project would then overwrite it
+  // with one suite -- the same accident turned round.
+  //
+  // Asked only where the two differ: a drawing with work on its own floors
+  // as well. A suite file opened by itself lives on its shelf, and its
+  // whole drawing IS the shelf.
+  const saveWhich = (() => {
+    const box = document.createElement('div');
+    box.id = 'save-which';
+    box.dataset.saveWhich = '';
+    box.hidden = true;
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'What to save');
+    box.innerHTML = `
+  <div class="promote-card">
+    <p><b>SAVE AS</b><br><span data-save-which-said></span></p>
+    <div class="promote-row save-which-row">
+      <button type="button" id="save-which-shelf" data-save-which-shelf></button>
+      <button type="button" id="save-which-whole" data-save-which-whole>SAVE THE WHOLE DRAWING</button>
+      <button type="button" id="save-which-cancel" data-save-which-cancel>CANCEL</button>
+    </div>
+  </div>`;
+    document.body.appendChild(box);
+    return box;
+  })();
+  const shelfNow = () => (typeof activeShelfId === 'function' && typeof shelves === 'function'
+    ? shelves().find(sh => Number(sh.id) === Number(activeShelfId())) : null);
+  const drawingHasFloors = () => (drawing?.walls || []).some(w => Number(w?.levelId) > 0);
+  const closeSaveWhich = () => { saveWhich.hidden = true; };
+  const askSaveWhich = () => {
+    const shelf = shelfNow();
+    const name = shelf?.name || 'THIS SHELF';
+    saveWhich.querySelector('[data-save-which-said]').textContent =
+      `You are looking at the ${name} shelf. Save just that shelf as its own SUITE file, or the whole drawing -- every level and every shelf?`;
+    const b = saveWhich.querySelector('[data-save-which-shelf]');
+    b.textContent = `SAVE THIS SHELF \u2014 ${name}`;
+    saveWhich.hidden = false;
+    b.focus();
+  };
+  saveWhich.querySelector('[data-save-which-shelf]').addEventListener('click', () => {
+    closeSaveWhich();
+    if (typeof askShelfSuite === 'function') askShelfSuite();
+  });
+  saveWhich.querySelector('[data-save-which-whole]').addEventListener('click', () => { closeSaveWhich(); openSaveAsCard(); });
+  saveWhich.querySelector('[data-save-which-cancel]').addEventListener('click', closeSaveWhich);
+  saveWhich.addEventListener('mousedown', e => { saveWhich.dataset.downOn = e.target === saveWhich ? '1' : ''; });
+  saveWhich.addEventListener('click', e => { if (e.target === saveWhich && saveWhich.dataset.downOn === '1') closeSaveWhich(); });
+  saveWhich.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSaveWhich(); } });
   const openSaveAs = () => {
+    if (!drawing) return;
+    if (boneyardActive && drawingHasFloors() && shelfNow()) { askSaveWhich(); return; }
+    openSaveAsCard();
+  };
+  const openSaveAsCard = () => {
     if (!drawing || !saveAsBox || !saveAsName) return;
     saveAsName.value = generatedFileName();
     paintSaveAsToll();

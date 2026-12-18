@@ -35,6 +35,19 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
+2026-12-18  SAVE AS ON A SHELF SAVED THE WHOLE PLAN OVER A SUITE (1BDEN)
+Seen:   "i accidentaly saved over my 1BDEN plan with a full plan" -- "i
+        pressed the SAVE AS upper right" instead of SAVE SHELF.
+Cause:  SAVE AS always writes the whole drawing, whatever the sheet shows;
+        standing on a shelf, the name typed was the shelf's file.
+Fix:    SAVE AS on a shelf (in a drawing with floors) now asks first:
+        SAVE THIS SHELF -- NAME (lit, the default), SAVE THE WHOLE DRAWING,
+        or CANCEL. PR: save-as-shelf-ask.
+Guard:  tests/save-as-shelf-ask.spec.js; model-html-gestures declares the
+        three new buttons.
+```
+
+```
 2026-12-18  FRONT COLUMN'S UPPER PIECE NOT SHOWING (TIMBER)
 Seen:   "the side thick line has returned but the front view column not
         showing still" -- on E1 the left stucco column stopped at the porch
