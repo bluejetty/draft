@@ -949,12 +949,25 @@ ${trio(true)}
     <!-- THE PRICE, painted on open from the bone wallet (jb, 11 Nov 2026:
          a SAVE AS costs 1 bone; refused at 0). The plain SAVE is free. -->
     <p class="save-as-toll" data-save-as-toll></p>
-    <!-- THE PROJECT'S NAME, put in the file name after the date (jb, 18 Dec
-         2026). MODEL shows it and writes it to the PROJECT tab's PROJECT
-         NAME; a page that does not wire it leaves it hidden. -->
-    <label class="save-as-project" data-save-as-project-row hidden>PROJECT
-      <input id="save-as-project" data-save-as-project type="text" spellcheck="false" autocomplete="off"
-        aria-label="Project name" placeholder="Project name (goes in the file name)" /></label>
+    <!-- OWNER AND ADDRESS, put in the file name after the date, whichever are
+         filled (jb, 18 Dec 2026). MODEL shows them and writes them to the
+         PROJECT tab's OWNER and CIVIC ADDRESS; a page that does not wire
+         them leaves them hidden. -->
+    <div data-save-as-project-row hidden>
+      <label class="save-as-project">OWNER
+        <input id="save-as-owner" data-save-as-owner type="text" spellcheck="false" autocomplete="off"
+          aria-label="Owner" placeholder="Owner or builder" /></label>
+      <label class="save-as-project">ADDRESS
+        <input id="save-as-address" data-save-as-address type="text" spellcheck="false" autocomplete="off"
+          aria-label="Address" placeholder="Street address" /></label>
+      <!-- THE JOB'S START DATE, for its FOLDER (jb, 18 Dec 2026): a page
+           cannot make a folder, so the name is shown here to copy. -->
+      <label class="save-as-project">STARTED
+        <input id="save-as-start" data-save-as-start type="date" aria-label="Job start date" /></label>
+      <p class="save-as-folder">FOLDER <code data-save-as-folder-name></code>
+        <button type="button" id="save-as-folder-copy" data-save-as-folder-copy
+          title="Copy this name, then make a folder with it and save the file into it">COPY</button></p>
+    </div>
     <input id="save-as-name" data-save-as-name type="text" spellcheck="false"
       autocomplete="off" aria-label="File name" />
     <div class="promote-row">

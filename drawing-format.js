@@ -3133,6 +3133,10 @@ if (!window.DraftDrawingFormat) {
       // the drafter's own name lives in SETTINGS. Additive -- old drawings
       // load with them empty and the titleblock prints the empty cell.
       projectNumber: line(raw?.projectNumber).slice(0, 40),
+      // THE JOB'S START DATE (jb, 18 Dec 2026), for the folder the job's files
+      // go in: "i will need to date my filefolders myself with the date the
+      // project started". YYYY-MM-DD, or blank. Additive.
+      startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(raw?.startDate || '')) ? String(raw.startDate) : '',
       checkedBy: line(raw?.checkedBy).slice(0, 60),
       client: line(raw?.client),
       contractor: line(raw?.contractor),
@@ -4035,13 +4039,34 @@ if (!window.DraftDrawingFormat) {
   // the PROJECT tab's PROJECT NAME, with the characters a file name cannot
   // carry taken out. No name, the date alone, as before.
   const fileNamePart = value => String(value ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
-    .replace(/\s+/g, ' ').trim().replace(/^\.+|\.+$/g, '').slice(0, 60).trim();
+    .replace(/\s+/g, ' ').trim().replace(/^\.+|\.+$/g, '').slice(0, 110).trim();
+  // OWNER AND ADDRESS, whichever are filled (jb, 18 Dec 2026: "prompt the guy
+  // to enter OWNER and ADDRESS and if he only enters one use only one, or if
+  // both use both") -- a builder's jobs share an owner and differ by street,
+  // a homeowner's are told apart by name. The PROJECT tab's OWNER (`client`)
+  // and CIVIC ADDRESS (`address`); neither, its PROJECT NAME.
+  const projectFileLabel = info => {
+    if (!info || typeof info !== 'object') return fileNamePart(info);
+    const parts = [info.client, info.address].map(v => fileNamePart(v).slice(0, 50).trim()).filter(Boolean);
+    return parts.length ? parts.join('_') : fileNamePart(info.name);
+  };
+  // THE JOB'S FOLDER NAME, in jb's own folder style: the start date as
+  // 18DEC2026, then OWNER_ADDRESS. A browser cannot make a folder, so MODEL
+  // shows it to copy. No start date, today's.
+  const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  const projectFolderName = (info, today = new Date()) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(info?.startDate || ''));
+    const day = m ? `${Number(m[3])}${MONTHS[Number(m[2]) - 1] || ''}${m[1]}`
+      : `${today.getDate()}${MONTHS[today.getMonth()]}${today.getFullYear()}`;
+    const label = projectFileLabel(info);
+    return label ? `${day}_${label}` : day;
+  };
   const drawingFileName = (extension, at, project) => {
     const when = at instanceof Date ? at : new Date();
     const pad = n => String(n).padStart(2, '0');
     const stamp = `${when.getFullYear()}${pad(when.getMonth() + 1)}${pad(when.getDate())}`
       + `T${pad(when.getHours())}${pad(when.getMinutes())}`;
-    const name = fileNamePart(project);
+    const name = projectFileLabel(project);
     return `${stamp}${name ? `_${name}` : ''}.${drawingFileExtension(extension)}`;
   };
 
@@ -4095,6 +4120,8 @@ if (!window.DraftDrawingFormat) {
     VERSION,
     drawingFileExtension,
     drawingFileName,
+    projectFileLabel,
+    projectFolderName,
     checkEnvelope,
     point,
     levelId,

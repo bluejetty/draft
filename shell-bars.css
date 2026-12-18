@@ -1107,7 +1107,13 @@
   /* THE PROJECT BOX above the file name (MODEL only; hidden elsewhere). */
   #save-as .save-as-project { display:flex; align-items:center; gap:8px; margin:0 0 8px;
     font-size:11px; letter-spacing:.08em; opacity:.85; }
-  #save-as .save-as-project[hidden] { display:none; }
+  #save-as [data-save-as-project-row][hidden] { display:none; }
+  #save-as .save-as-folder { display:flex; align-items:center; gap:8px; margin:0 0 10px; font-size:11px;
+    letter-spacing:.08em; opacity:.85; }
+  #save-as .save-as-folder code { flex:1; min-width:0; overflow-wrap:anywhere;
+    font-family: var(--font-mono); font-size:12px; letter-spacing:normal; }
+  #save-as .save-as-folder button { font-size:11px; padding:3px 8px; }
+  #save-as .save-as-project { display:grid; grid-template-columns:64px 1fr; }
   #save-as .save-as-project input { flex:1; min-width:0; box-sizing:border-box; padding:6px 8px;
     letter-spacing:normal; border-radius:3px; border:1px solid var(--edge-panel);
     background-color: var(--surface-chip); color: var(--ink-primary);
