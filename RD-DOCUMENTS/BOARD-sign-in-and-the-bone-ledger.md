@@ -59,8 +59,13 @@ Each computer and browser signs in on its own.
   free and 15 paid, and tomorrow the free pot refills as usual.
 - The foot shows both: **7 free + 150**.
 
-**Not signed in** keeps today's wallet in the browser, honour system and all
-— nothing breaks for anyone who never signs in.
+**Signing in is a bonus, never a gate** (jb: *"people will be able to still
+use the program without signing on right, they just get the PAID bones when
+they sign on right and may a few extra perks that we can determine later"*).
+Not signed in, everything works as today: the free bones drip in that
+browser's wallet, honour system and all. Signing in adds the welcome bonus,
+bones that follow the person between computers, bones jb issues (or, later,
+that they buy), and perks to be decided later.
 
 ---
 
