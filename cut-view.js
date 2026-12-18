@@ -12893,6 +12893,20 @@ if (!window.DraftCutView) {
       // An end is a corner only where the face stops: if faces in the same
       // plane abut it and, with the floor bands between them, cover the whole
       // height of this end, the cladding runs straight across.
+      // HOW HIGH A NEIGHBOUR IN THIS PLANE COVERS THIS END: up to its plate,
+      // or its own top there where it climbs past it. EXCEPT A GABLE PIECE
+      // (jb, 18 Dec 2026, TIMBER E2: the stucco column's thick edge "missing
+      // in that location", from the porch roof up to the cap). A porch
+      // roof's little gable standing on the column's wall line, past its
+      // end, is a piece of that wall's plane whose storey is the upper one:
+      // its level's plate is the 2nd floor's (19'-5"), but the piece itself
+      // stops under its own rake (8'-8 3/4" there). Read as reaching the
+      // plate it covered the column's end all the way up, and the corner
+      // line went missing. A piece covers only to its own top.
+      const neighbourTopAt = (g, side, top) => {
+        const theirs = side < 0 ? g.tops[g.tops.length - 1].top : g.tops[0].top;
+        return g.face.gablePiece ? Math.min(theirs, top) : Math.max(g.face.level.wallTop, Math.min(theirs, top));
+      };
       const carriesOn = (u, side, foot, top) => {
         const near = (a, b) => Math.abs(a - b) < 0.05;
         const cover = faceGeoms
@@ -12907,10 +12921,7 @@ if (!window.DraftCutView) {
           // neighbour covers up to its own top at this end. Where the two
           // wear different finishes the joint is a SEAM, drawn thin by
           // finishSeamsAt below, not a corner.
-          .map(g => {
-            const theirs = side < 0 ? g.tops[g.tops.length - 1].top : g.tops[0].top;
-            return { lo: g.floor, hi: Math.max(g.face.level.wallTop, Math.min(theirs, top)) };
-          })
+          .map(g => ({ lo: g.floor, hi: neighbourTopAt(g, side, top) }))
           // A floor band reaching into the neighbour's side of u.
           .concat(rimBands.filter(b => near(b.depth, face.depth) && (side < 0
             ? b.lo < u - 0.05 && b.hi >= u - SAME_POINT_FT
@@ -12953,7 +12964,6 @@ if (!window.DraftCutView) {
         faceGeoms.forEach(g => {
           if (g === geom || !near(g.face.depth, face.depth)
             || !(side < 0 ? near(g.hiU, u) : near(g.loU, u))) return;
-          const theirs = side < 0 ? g.tops[g.tops.length - 1].top : g.tops[0].top;
           const next = faceLines(g);
           // DOWN TO THE SILL, NOT THE FLOOR (jb, 6 Dec 2026, TIMBER E2: the
           // stucco column's edge "missing at floors"). Both claddings run on
@@ -12961,7 +12971,7 @@ if (!window.DraftCutView) {
           // (paintFaceFinish), so the seam between them does too; stopped
           // at the floor it left the strip at each floor line open.
           const lo = Math.max(Math.min(foot, mine.sill), Math.min(g.floor, next.sill));
-          const hi = Math.min(top, Math.max(g.face.level.wallTop, theirs));
+          const hi = Math.min(top, neighbourTopAt(g, side, top));
           if (hi - lo <= SAME_POINT_FT) return;
           const n = Math.max(2, Math.ceil((hi - lo) / 0.25));
           const runs = [];
