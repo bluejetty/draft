@@ -4044,6 +4044,7 @@
       align.addEventListener('click', () => { alignHolograms(holo => H().fileOf(holo) === key); renderHologramList(); });
       head.append(swatch, name, count, align, edit, refresh);
       fileCard.appendChild(head);
+      fileCard.appendChild(hologramWhereRow(copies));
       // ITS OWN HOLOGRAMS, ON AND OFF (Movie, 21 Oct: "a little button to
       // show a list of the HOLOGRAMS within a HOLOGRAM and a checkbox beside
       // all of them and allow the user to turn on and off the other
@@ -4302,6 +4303,30 @@
     if (!file || !drawing) return;
     takeHologramFile(file, refreshing);
   });
+  // ── WHICH FILE IT IS ────────────────────────────────────────────────────
+  //
+  // jb, 18 Dec 2026: "in the hologram page can we show what the filename is
+  // that the hologram is grabbing the saved shelf / suite draft file from".
+  // Recorded when it comes in or is REFRESHED (fileName), or the shelf it was
+  // dragged off (fromShelf). Not its folder: a browser hands a page the file
+  // and its name, never the path it was picked from -- and jb: "if it can't
+  // be automatically save (folder name) just leave that part out".
+  const hologramWhereRow = copies => {
+    const first = copies[0];
+    const row = document.createElement('div');
+    row.className = 'trace-row hologram-where';
+    const file = document.createElement('span');
+    file.dataset.hologramFileName = first.fileName || '';
+    if (first.fileName) file.textContent = `FILE: ${first.fileName}`;
+    else if (first.fromShelf) file.textContent = `FROM THE ${first.fromShelf} SHELF`;
+    else {
+      file.textContent = 'FILE NOT RECORDED \u2014 REFRESH from its .draft to record it';
+      file.classList.add('hologram-where-unknown');
+    }
+    file.title = 'The .draft this hologram was brought in or last REFRESHED from';
+    row.appendChild(file);
+    return row;
+  };
   // ONE READER FOR BOTH DOORS: the HOLOGRAM section's BRING IN and the
   // UNDERLAY card's OPEN ANY FILE (13 Nov) hand their .draft here.
   async function takeHologramFile(file, refreshing) {
@@ -4319,7 +4344,9 @@
       const copies = holograms().filter(h => h.name === refreshing.name);
       const edits = copies.map(h => {
         const before = { ...h };
-        Object.assign(h, { source: fresh.source, name });
+        // ...and now says which file that was, the one just picked.
+        Object.assign(h, { source: fresh.source, name, fileName: file.name });
+        delete h.fromShelf;
         return { item: h, before };
       });
       undoStack.push({ kind: 'props', edits });
@@ -4330,18 +4357,20 @@
         : `${name} is refreshed \u2014 it stays where it sat.`);
       return;
     }
-    if (!bringInHologram(parsed, name)) sayOnStrip(`${file.name} is not a drawing this page can read.`);
+    if (!bringInHologram(parsed, name, { fileName: file.name })) sayOnStrip(`${file.name} is not a drawing this page can read.`);
   }
   // A PARSED FILE INTO A HOLOGRAM IN HAND -- the upload's own tail, shared
   // since 23 Oct with a shelf square dragged onto the plan. Null when the
   // file is not a drawing.
-  const bringInHologram = (parsed, name) => {
+  // `from` is where it came from: { fileName } off a file, { fromShelf } off
+  // a shelf square (see the FILE line on its card).
+  const bringInHologram = (parsed, name, from = {}) => {
     const F = window.DraftDrawingFormat;
     const pivot = hologramPivot(parsed);
     // A NEW FILE TAKES THE FIRST COLOUR NO FILE HERE HAS; the same file
     // brought in again is that file, and wears its colour.
     const sameFile = holograms().some(h => H()?.fileOf(h) === name);
-    const [holo] = F.holograms([{ id: newDrawingItemId('hologram'), name, source: parsed,
+    const [holo] = F.holograms([{ id: newDrawingItemId('hologram'), name, source: parsed, ...from,
       x: 0, z: 0, angleDeg: 0, pivotX: pivot.x, pivotZ: pivot.z,
       ...(!sameFile && H()?.nextColour ? { colour: H().nextColour(drawing) } : {}) }]);
     if (!holo) return null;

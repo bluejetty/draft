@@ -1687,6 +1687,10 @@
   .hologram-file-head [data-hologram-swatch] { width:12px; height:12px; border-radius:2px;
     background: var(--holo-ink); flex:0 0 auto; }
   .hologram-file-head [data-hologram-copies] { opacity:0.7; }
+  /* WHICH FILE IT IS, under the card's head (jb, 18 Dec 2026). */
+  .hologram-where { padding:0 0 2px 18px; }
+  .hologram-where [data-hologram-file-name] { font-size:11px; letter-spacing:0.03em; opacity:0.85; overflow-wrap:anywhere; }
+  .hologram-where .hologram-where-unknown { opacity:0.55; font-style:italic; }
   .hologram-copy [data-hologram-number] { min-width:2.2em; font-weight:600; color: var(--holo-ink); }
   .hologram-copy { cursor:pointer; border-radius:3px; }
   .hologram-copy:hover, .hologram-copy[data-lit] { box-shadow: 0 0 0 1px var(--holo-ink), 0 0 8px var(--holo-ink); }

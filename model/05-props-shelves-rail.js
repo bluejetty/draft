@@ -900,7 +900,7 @@
     const count = SHELF_FILE_COUNTED
       .reduce((n, key) => n + (Array.isArray(file[key]) ? file[key].length : 0), 0);
     if (!count) { sayOnStrip(`${name} is empty -- draw ${generic ? 'something' : 'the suite'} on it first.`); return; }
-    const made = bringInHologram(suiteOnFloor(file), name);
+    const made = bringInHologram(suiteOnFloor(file), name, { fromShelf: name });
     if (!made) return;
     const { holo } = made;
     const at = tracePoint(event);
