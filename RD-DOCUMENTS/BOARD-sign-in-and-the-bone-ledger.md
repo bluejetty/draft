@@ -130,8 +130,9 @@ notes in `workers/accounts/README.md` when it is written.
    pot to "refills to 10 once a day, at midnight".**
 2. **First sign-in starts fresh**, the browser wallet left behind -- *"sure
    sounds good give them a bonus"*: the new account gets its 10 free **plus a
-   welcome bonus of paid bones** (suggested 15; jb to confirm the number),
-   written in the ledger as `welcome`.
+   welcome bonus of 10 paid bones**, written in the ledger as `welcome`. Not
+   more: *"i think the 10 is good still, don't want to give too many away,
+   they probably won't sign in until they want PAID bones"*.
 3. **Online saving for clients: probably, later** (*"probabl should hey but
    if everybody saves online that will be alot of files and take up alot of
    space"*). The space is cheap -- a .draft is 50 KB to 1 MB, R2 is free to
@@ -148,4 +149,4 @@ notes in `workers/accounts/README.md` when it is written.
 
 ## Still open
 
-- **The welcome bonus's size** (15 suggested).
+Nothing, for the first build.
