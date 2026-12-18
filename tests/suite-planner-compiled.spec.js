@@ -255,3 +255,44 @@ test('OPEN FILE replaces the remembered one; a saved file closes without asking'
   await Promise.all([page.waitForEvent('load'), page.locator('#close').click()]);
   expect(asked).toBe(false);
 });
+
+// ── DELETE (jb, 18 Dec 2026) ─────────────────────────────────────────────
+//
+// "can we allow the user to select a suite/hologram and then press DELETE or
+// BACKSPACE to delete the hologram".
+test('DELETE or BACKSPACE takes the picked suites out, inside a phase too; UNDO puts them back; a locked one stays', async ({ page }) => {
+  await openPlanner(page);
+  await openFile(page, buildDrawing());
+  const ids = () => page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms.map(h => h.id).join(','));
+  const all = await ids();
+  // DELETE on h1.
+  await tap(page, 3, 20, 15);
+  await expect(page.locator('#delete-suite')).toBeEnabled();
+  await page.keyboard.press('Delete');
+  expect(await ids()).toBe(all.replace('h1,', ''));
+  await expect(page.locator('#status')).toContainText('1BD deleted');
+  await expect(page.locator('#save')).toHaveClass(/lit/);
+  await page.keyboard.press('Control+z');
+  expect(await ids()).toBe(all);
+  // The button does the same.
+  await tap(page, 3, 20, 15);
+  await page.locator('#delete-suite').click();
+  expect(await ids()).toBe(all.replace('h1,', ''));
+  await page.keyboard.press('Control+z');
+  // Locked: it stays.
+  await tap(page, 3, 20, 15);
+  await page.locator('#lock').click();
+  await page.keyboard.press('Delete');
+  expect(await ids()).toBe(all);
+  await expect(page.locator('#status')).toContainText('locked');
+  // Inside a phase, with BACKSPACE: out of PHASE1's copy, and back.
+  await openFile(page, buildCompiled());
+  await look(page, 285, 30);
+  await tap(page, 3, 285, 23);
+  await page.keyboard.press('Backspace');
+  const inner = () => page.evaluate(() => window.DraftSuitePlanner.state.saved.holograms[0].source.holograms.map(h => h.id).join(','));
+  expect(await inner()).not.toContain('h1');
+  expect(await page.evaluate(() => window.DraftSuitePlanner.state.plan.pieces.some(p => p.id === 'P1/h1'))).toBe(false);
+  await page.keyboard.press('Control+z');
+  expect(await inner()).toBe('h1,h2,h3,h4,h5,h6');
+});
