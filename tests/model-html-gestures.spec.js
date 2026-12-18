@@ -725,6 +725,11 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // TAKE OVER AND SAVE ONLINE (jb, 1 Dec 2026): the banner's TAKE
             // OVER, repeated in the card when another tab has the drawing.
             'online-take-over',
+            // SAVE AS ON A SHELF ASKS WHICH (jb, 18 Dec 2026: "make a prompt so
+            // the user doesn't get confused as to what he's saving"): this
+            // shelf, the whole drawing, or neither. Both write a file and
+            // author nothing, so no absence row moves.
+            'save-which-shelf', 'save-which-whole', 'save-which-cancel',
             // REAL ESTATE LAYOUT LEFT THIS ROW FOR `anchors` ON 27 SEP, when
             // the page arrived: an unbuilt chip is a disabled BUTTON and a
             // built one is a LINK, which is the row's own rule working rather
