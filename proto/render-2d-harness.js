@@ -1687,6 +1687,20 @@ suite('shapeHatchOf', 'names a hatch or nothing', R => {
   expect('GRASS is scattered', R.shapeHatchOf('grass').scatter, 'grass');
 });
 
+suite('shapeHatchFill2D', 'a SHAPE hatch in any painter\'s ring (the deck stair pad), marks in the ink given', R => {
+  const pts = TRI.map(toS);
+  let ctx = recordingCtx();
+  expect('an unknown hatch draws nothing and says so', R.shapeHatchFill2D(ctx, toS, pts, 'earth', '#ff0000'), false);
+  expect('and paints nothing', ctx.tape.length, 0);
+  ctx = recordingCtx();
+  expect('BLACK fills', R.shapeHatchFill2D(ctx, toS, pts, 'black', '#ff0000'), true);
+  expect('in its own black, not the ink', sets(ctx, 'fillStyle').includes('#000000'), true);
+  ctx = recordingCtx();
+  R.shapeHatchFill2D(ctx, toS, pts, 'dots', '#FF0000');
+  expect('DOTS are inked in the colour given', sets(ctx, 'fillStyle').includes('#ff0000'), true);
+  expect('and clipped to the ring', count(ctx, 'clip') >= 1, true);
+});
+
 suite('shapeHatchInk', 'a shape\'s HATCH COLOUR, or black', R => {
   expect('a #rrggbb is kept, lower case', R.shapeHatchInk('#2E8B57'), '#2e8b57');
   expect('absent is black', R.shapeHatchInk(undefined), '#000000');
