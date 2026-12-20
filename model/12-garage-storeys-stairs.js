@@ -4693,6 +4693,133 @@
     }
     return ok;
   };
+  // ── HOW FAR A FLIGHT'S WALL SIDE STANDS IN FROM THE OUTSIDE WALL (jb,
+  // 20 Dec 2026) ───────────────────────────────────────────────────────
+  //
+  // "a location to enter the distance from the ext wall edge line to the
+  // edge of the stairs (would be 5.5" on 2nd fl stairs) and more in the
+  // basement (8" conc plus 1/2" air space plus 5.5" wall = 14" total) but i
+  // might need to adjust it... this way i can make sure the stair hole is
+  // properly located easily". Measured from the house outline (the outside
+  // walls' exterior face) of the floor the stair stands on -- the floor it
+  // lands on; the basement takes the floor's outline above when it has none
+  // -- straight out from the middle of each flight's wall side, when that
+  // face is within 6 ft. A flight's wall side is the one FIXED WALL holds:
+  // the first flight's side away from the turn, a U's return flight's side
+  // away from the first, the far end past an L's second flight or a U's
+  // middle flight. A straight flight has two: LEFT and RIGHT looking up.
+  const STAIR_WALL_GAP_REACH_FT = 6;
+  const STAIR_WALL_GAP_STD_IN = { floor: 5.5, basement: 14 };
+  const stairWallSides = stair => {
+    const SG = window.DraftStairGeometry;
+    const B = window.DraftBuildingBodies;
+    if (!stair?.start || !stair?.end || !B?.houseOutlineOn) return [];
+    const levels = stairLevels();
+    const layout = SG.stairCurrentLayout(stair, levels);
+    const split = SG.stairShapeSplit(stair, layout);
+    const parts = SG.stairPlanParts(stair, layout);
+    if (!parts?.runs?.length) return [];
+    const landing = SG.stairLandingLevelId(stair.levelId, levels.floors);
+    const ring = lv => { try { const o = lv != null ? B.houseOutlineOn(drawing, lv) : null; return o && o.points?.length >= 3 ? o.points : null; } catch (_) { return null; } };
+    const pts = ring(landing) || ring(stair.levelId);
+    if (!pts) return [];
+    const basement = landing != null && levels.floors.length && Number(landing) === SG.stairLandingLevelId(levels.floors[0].id, levels.floors);
+    const std = basement ? STAIR_WALL_GAP_STD_IN.basement : STAIR_WALL_GAP_STD_IN.floor;
+    const dx = stair.end.x - stair.start.x, dz = stair.end.z - stair.start.z, len = Math.hypot(dx, dz) || 1;
+    const u = { x: dx / len, z: dz / len };
+    const sg = split && split.turn === 'left' ? -1 : 1;
+    const v = { x: -u.z * sg, z: u.x * sg };
+    const O = stair.start;
+    const U = q => (q.x - O.x) * u.x + (q.z - O.z) * u.z;
+    const V = q => (q.x - O.x) * v.x + (q.z - O.z) * v.z;
+    const W = (a, b) => ({ x: O.x + u.x * a + v.x * b, z: O.z + u.z * a + v.z * b });
+    const corners = r => {
+      const n = { x: -r.dir.z, z: r.dir.x }, h = (Number(r.widthFt) || 3) / 2;
+      const e = { x: r.start.x + r.dir.x * r.lenFt, z: r.start.z + r.dir.z * r.lenFt };
+      return [{ x: r.start.x + n.x * h, z: r.start.z + n.z * h }, { x: r.start.x - n.x * h, z: r.start.z - n.z * h },
+        { x: e.x + n.x * h, z: e.z + n.z * h }, { x: e.x - n.x * h, z: e.z - n.z * h }];
+    };
+    const all = [...parts.runs.flatMap(corners), ...(parts.middle ? corners(parts.middle) : []),
+      ...(parts.landings || []).flatMap(l => l.poly || [])];
+    const mid = (qs, f) => { const a = qs.map(f); return (Math.min(...a) + Math.max(...a)) / 2; };
+    const hit = (from, dir) => {
+      let best = Infinity;
+      pts.forEach((a, i) => {
+        const b = pts[(i + 1) % pts.length];
+        const ex = b.x - a.x, ez = b.z - a.z;
+        const den = dir.x * ez - dir.z * ex;
+        if (Math.abs(den) < 1e-9) return;
+        const t = ((a.x - from.x) * ez - (a.z - from.z) * ex) / den;
+        const k = ((a.x - from.x) * dir.z - (a.z - from.z) * dir.x) / den;
+        if (t > -1e-6 && k >= -1e-6 && k <= 1 + 1e-6) best = Math.min(best, t);
+      });
+      return best;
+    };
+    const sides = [];
+    const add = (key, label, from, dir) => {
+      const gap = hit(from, dir);
+      if (gap <= STAIR_WALL_GAP_REACH_FT) sides.push({ key, label, gapIn: Math.round(gap * 12 * 16) / 16, std, dir, from });
+    };
+    const r0 = corners(parts.runs[0]);
+    if (!split) {
+      // Walking down +u, LEFT looking up is +n (n = u turned, as stairFrame).
+      const n = { x: -u.z, z: u.x };
+      const N = q => (q.x - O.x) * n.x + (q.z - O.z) * n.z;
+      const um = mid(r0, U);
+      const at = b => ({ x: O.x + u.x * um + n.x * b, z: O.z + u.z * um + n.z * b });
+      add('left', 'LEFT', at(Math.max(...r0.map(N))), n);
+      add('right', 'RIGHT', at(Math.min(...r0.map(N))), { x: -n.x, z: -n.z });
+      return sides;
+    }
+    add(0, 'TOP', W(mid(r0, U), Math.min(...r0.map(V))), { x: -v.x, z: -v.z });
+    // A U with no middle flight: its landings' far end.
+    const r1 = split.shape === 'U' ? parts.middle : parts.runs[1];
+    const farPts = r1 ? corners(r1) : split.shape === 'U' ? (parts.landings || []).flatMap(l => l.poly || []) : [];
+    if (farPts.length) add(1, split.shape === 'U' ? (r1 ? 'MIDDLE' : 'LANDING') : 'BOTTOM', W(Math.max(...all.map(U)), mid(farPts, V)), u);
+    if (split.shape === 'U' && parts.runs[1]) {
+      const r2 = corners(parts.runs[1]);
+      add(2, 'BOTTOM', W(mid(r2, U), Math.max(...r2.map(V))), v);
+    }
+    return sides;
+  };
+  // TYPED: the flight slides so its wall side stands that far in. The top
+  // flight, the far end, or a straight flight's side takes the whole stair
+  // with it; a U's return flight moves alone (the space between the
+  // flights, uGapIn, takes it up), so the top flight stays on its own wall.
+  // This floor's flight alone: each floor's walls are their own.
+  const setStairWallGap = (stair, key, inches) => {
+    const SG = window.DraftStairGeometry;
+    const side = stairWallSides(stair).find(x => x.key === key);
+    if (!side) { sayOnStrip('FROM WALL -- no outside wall within 6 ft of that side.'); return false; }
+    const want = Math.round(Number(inches) * 16) / 16;
+    if (!(want >= 0) || want > STAIR_WALL_GAP_REACH_FT * 12 * 2) {
+      sayOnStrip('FROM WALL -- inches from the outside face of the wall, 0 or more.');
+      return false;
+    }
+    const d = (side.gapIn - want) / 12;
+    if (Math.abs(d) < 1e-6) return true;
+    let refused = null;
+    const ok = editStair(stair, st => {
+      if (key === 2) {
+        const split = SG.stairShapeSplit(st, SG.stairCurrentLayout(st, stairLevels()));
+        const midIn = split.midTreads * SG.stairStandards().treadRunIn;
+        const gap = Math.round((split.sepFt + d) * 12 * 16) / 16;
+        if (gap < Math.max(0, midIn - 1e-6) || gap > SG.STAIR_U_GAP_MAX_IN) {
+          refused = `FROM WALL -- ${gap < midIn ? `the middle flight needs ${window.DraftFormatters.formatInchesOnly(midIn)} between the flights`
+            : `${SG.STAIR_U_GAP_MAX_IN}" between the flights at the most`}.`;
+          return refused;
+        }
+        st.uGapIn = gap;
+        return null;
+      }
+      st.start = { ...st.start, x: st.start.x + side.dir.x * d, z: st.start.z + side.dir.z * d };
+      st.end = { ...st.end, x: st.end.x + side.dir.x * d, z: st.end.z + side.dir.z * d };
+      return null;
+    }, { follow: true });
+    if (refused) return false;
+    if (ok) sayOnStrip(`${side.label} FLIGHT ${window.DraftFormatters.formatInchesOnly(want)} in from the outside face of the wall. UNDO puts it back.`);
+    return ok;
+  };
   // ITS WIDTH, IN INCHES. A STRAIGHT FLIGHT: the side picked in FIXED
   // holds (LEFT / RIGHT looking up); on AUTO a side that lies on a wall's
   // face stays on it and the flight grows away from it, and free on both
