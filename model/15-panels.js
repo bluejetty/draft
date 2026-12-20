@@ -3914,7 +3914,10 @@
     let flightRows;
     if (!split) {
       flightRows = [take('risers'), tag(take('width'), 'w-all', 'WIDTH (IN)'),
-        take('fixed 1'), tag(take('shift 1'), 'sh-0'), take('match stack')];
+        take('fixed 1'), tag(take('shift 1'), 'sh-0'),
+        tag(take('from wall left'), 'wall-vMax', 'LEFT FROM WALL — inches in from the outside face'),
+        tag(take('from wall right'), 'wall-vMin', 'RIGHT FROM WALL — inches in from the outside face'),
+        take('match stack')];
     } else {
       // THE GRID: ALL, then one line per flight.
       const grid = document.createElement('div');
@@ -3948,7 +3951,11 @@
         grid.append(line, cell(w, `w-${leg}`, `${label} FLIGHT WIDTH`), cell(s, `sh-${leg}`, `SHIFT ${label} FLIGHT — + / − slides it sideways`),
           cell(fx, `fx-${leg}`, `${label} FLIGHT — WALL or WELL edge stays put when its width changes`));
       }
-      flightRows = [take('risers'), take('flights'), take('steps between'), grid];
+      // FROM WALL under the grid, keyed by the side of the stair it measures
+      // (u down the top flight, v across it toward the turn).
+      const wallRows = [[0, 'wall-vMin'], [1, 'wall-uMax'], [2, 'wall-vMax']]
+        .map(([k, key]) => tag(take(`from wall ${k}`), key, 'FROM WALL — inches in from the outside face'));
+      flightRows = [take('risers'), take('flights'), take('steps between'), grid, ...wallRows];
     }
 
     const landingRows = [];
@@ -4629,6 +4636,49 @@
         row.title = !split
           ? 'Which edge stays put when the width changes: LEFT or RIGHT looking up, or AUTO (a side on a wall holds, else both ways).'
           : 'Which edge stays put when this flight gets wider or narrower: WALL keeps the outside edge and moves the inner one; WELL keeps the inside edge and moves the wall one. Press to switch.';
+        box.append(row);
+      });
+    }
+
+    // ── FROM THE OUTSIDE WALL (jb, 20 Dec 2026) ────────────────────────
+    //
+    // "the distance from the ext wall edge line to the edge of the stairs
+    // (would be 5.5" on 2nd fl stairs) and more in the basement (... 14"
+    // total) but i might need to adjust it". One box per flight whose wall
+    // side has the house's outside face within 6 ft, reading the inches
+    // there now; typed, the flight slides to it (setStairWallGap). The chip
+    // beside it sets the usual figure for this floor.
+    {
+      const F = window.DraftFormatters;
+      const after = () => { showSelectionProps(); if (typeof renderObjProp === 'function') renderObjProp(); };
+      stairWallSides(stair).forEach(side => {
+        const row = document.createElement('div');
+        row.dataset.propRow = `from wall ${side.key}`;
+        const name = document.createElement('div');
+        name.className = 'props-title';
+        name.textContent = `${side.label} FROM WALL (IN)`;
+        const chips = document.createElement('div');
+        chips.className = 'chip-row';
+        const inch = document.createElement('input');
+        inch.type = 'number';
+        inch.dataset.stairWallGap = String(side.key);
+        inch.min = '0';
+        inch.step = '0.5';
+        inch.value = String(side.gapIn);
+        inch.style.width = '60px';
+        inch.title = 'Inches from the outside face of the outside wall to this flight\'s edge. Type a number and the flight slides to it.';
+        inch.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') inch.blur(); });
+        inch.addEventListener('change', () => { setStairWallGap(stair, side.key, inch.value); after(); });
+        const stdBtn = document.createElement('button');
+        stdBtn.type = 'button';
+        stdBtn.className = 'sel-chip';
+        stdBtn.dataset.stairWallStd = String(side.key);
+        stdBtn.textContent = F.formatInchesOnly(side.std);
+        stdBtn.title = side.std > 6 ? 'Basement: 8" concrete + 1/2" air + 5 1/2" wall' : '2x6 wall: 5 1/2"';
+        stdBtn.setAttribute('aria-pressed', String(Math.abs(side.gapIn - side.std) < 1e-3));
+        stdBtn.addEventListener('click', () => { setStairWallGap(stair, side.key, side.std); after(); });
+        chips.append(inch, stdBtn);
+        row.append(name, chips);
         box.append(row);
       });
     }
