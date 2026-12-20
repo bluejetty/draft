@@ -4895,6 +4895,9 @@ if (!window.DraftRender2D) {
     font: "'Barlow', Arial, sans-serif", weight: 400, lift: 6.5,
   });
 
+  // The sizes, for the elevation and section painter (cut-view) to share.
+  function archicadDim2D() { return ARCHICAD_DIM; }
+
   function drawDimension2D(ctx, toS, dimension, options = {}, env) {
     let a = toS(dimension.start);
     let b = toS(dimension.end);
@@ -6569,7 +6572,7 @@ if (!window.DraftRender2D) {
     drawDimension2D,
     archicadFigure2D,
     drawDimTick2D,
-    ARCHICAD_DIM,
+    archicadDim2D,
     dimensionDividePoints2D,
     dimensionTextAt2D,
     dimensionTextSize2D,

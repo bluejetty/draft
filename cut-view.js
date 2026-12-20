@@ -3893,11 +3893,11 @@ if (!window.DraftCutView) {
     // IN PAPER UNITS like the figure (jb, 14 Dec 2026: dims fixed at their
     // print position and size at any zoom).
     const gap = 3 * TEXT_SCALE, past = 3 * TEXT_SCALE;
-    // DIM STYLE ARCHICAD (jb, 19-20 Dec 2026; render-2d's ARCHICAD_DIM):
+    // DIM STYLE ARCHICAD (jb, 19-20 Dec 2026; render-2d's archicadDim2D):
     // thin grey lines, black 45-degree slashes, plain figure above the line.
     const R2 = typeof window !== 'undefined' ? window.DraftRender2D : null;
-    const arch = Boolean(env && env.dimStyle === 'archicad' && R2 && R2.ARCHICAD_DIM);
-    const AD = arch ? R2.ARCHICAD_DIM : null;
+    const arch = Boolean(env && env.dimStyle === 'archicad' && R2 && R2.archicadDim2D);
+    const AD = arch ? R2.archicadDim2D() : null;
     const ext = (f, d) => {
       const l = Math.hypot(d.x - f.x, d.y - f.y);
       if (l <= gap) return;

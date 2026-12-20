@@ -2115,8 +2115,8 @@ suite('drawDimTick2D', 'a 45-degree slash through the point, bottom-left to top-
   expect('the same slash whichever way the line was drawn',
     JSON.stringify(calls(back, 'lineTo')[0].map(v => +v.toFixed(6))), JSON.stringify(to.map(v => +v.toFixed(6))));
 });
-suite('ARCHICAD_DIM', 'drawDimension2D in ARCHICAD: no arrowheads, ink slashes, grey lines, no plate', R => {
-  expect('sizes are numbers', [R.ARCHICAD_DIM.lineWidth, R.ARCHICAD_DIM.tickWidth, R.ARCHICAD_DIM.tickHalf]
+suite('archicadDim2D', 'drawDimension2D in ARCHICAD: no arrowheads, ink slashes, grey lines, no plate', R => {
+  expect('sizes are numbers', [R.archicadDim2D().lineWidth, R.archicadDim2D().tickWidth, R.archicadDim2D().tickHalf]
     .every(v => typeof v === 'number' && v > 0), true);
   const rough = recordingCtx();
   R.drawDimension2D(rough, toS, { start: { x: 0, z: 0 }, end: { x: 13, z: 0 } }, {}, dimEnv);
@@ -2126,8 +2126,8 @@ suite('ARCHICAD_DIM', 'drawDimension2D in ARCHICAD: no arrowheads, ink slashes, 
   expect('rough has its two arrowheads', count(rough, 'fill'), 2);
   expect('archicad has none', count(arch, 'fill'), 0);
   expect('in the ink', sets(arch, 'strokeStyle').includes('#111'), true);
-  expect('lines grey', sets(arch, 'globalAlpha').includes(R.ARCHICAD_DIM.lineAlpha), true);
-  expect('slashes heavier than the line', sets(arch, 'lineWidth').includes(R.ARCHICAD_DIM.tickWidth), true);
+  expect('lines grey', sets(arch, 'globalAlpha').includes(R.archicadDim2D().lineAlpha), true);
+  expect('slashes heavier than the line', sets(arch, 'lineWidth').includes(R.archicadDim2D().tickWidth), true);
   expect('whole feet short', calls(arch, 'fillText')[0][0], '13\'');
   expect('no plate', count(arch, 'fillRect'), 0);
 });
