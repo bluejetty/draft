@@ -15,8 +15,8 @@ const SPEC = 'tests/dim-text-scale.spec.js';
 const MUTANTS = [
   { file: 'render-2d.js',
     name: 'the figure ignores its text scale',
-    find: "    const FULL_FONT = `600 ${11 * k * t}px",
-    with: "    const FULL_FONT = `600 ${11 * k}px",
+    find: "      : `600 ${11 * k * t}px",
+    with: "      : `600 ${11 * k}px",
     test: 'most detailed LAYOUT scale' },
   { file: 'model/03-plan-paint.js',
     name: 'MODEL hands the painter no text scale',

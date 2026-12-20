@@ -2093,6 +2093,45 @@ suite('drawDimension2D', 'the measurement is the world distance, formatted by th
 // ON A SHEET THE LINE IS WHERE IT IS STORED (Movie's roof plan, 11 Oct):
 // the screen stands it 19 px off its record, and a sheet's frame -- sized to
 // the records -- clipped the outer rows of every stack off the paper.
+// DIM STYLE ARCHICAD (jb, 19-20 Dec 2026): slashes for arrowheads, grey
+// lines, plain figure above the line, whole feet short.
+suite('archicadFigure2D', 'whole feet short, inches and fractions kept', R => {
+  expect('13 feet', R.archicadFigure2D('13\'-0"'), '13\'');
+  expect('6\'-8"', R.archicadFigure2D('6\'-8"'), '6\'-8"');
+  expect('a fraction keeps its zero inches', R.archicadFigure2D('10\'-0 1/4"'), '10\'-0 1/4"');
+  expect('words ride along', R.archicadFigure2D('46\'-0" HEEL'), '46\' HEEL');
+  expect('metric untouched', R.archicadFigure2D('915'), '915');
+});
+suite('drawDimTick2D', 'a 45-degree slash through the point, bottom-left to top-right on a level line', R => {
+  const ctx = recordingCtx();
+  R.drawDimTick2D(ctx, { x: 10, y: 10 }, 0, 4);
+  const [from] = calls(ctx, 'moveTo'), [to] = calls(ctx, 'lineTo');
+  expect('one stroke', count(ctx, 'stroke'), 1);
+  expect('starts low left', from[0] < 10 && from[1] > 10, true);
+  expect('ends high right', to[0] > 10 && to[1] < 10, true);
+  expect('at 45 degrees', Math.abs(Math.abs(to[0] - from[0]) - Math.abs(to[1] - from[1])) < 1e-9, true);
+  const back = recordingCtx();
+  R.drawDimTick2D(back, { x: 10, y: 10 }, Math.PI, 4);
+  expect('the same slash whichever way the line was drawn',
+    JSON.stringify(calls(back, 'lineTo')[0].map(v => +v.toFixed(6))), JSON.stringify(to.map(v => +v.toFixed(6))));
+});
+suite('archicadDim2D', 'drawDimension2D in ARCHICAD: no arrowheads, ink slashes, grey lines, no plate', R => {
+  expect('sizes are numbers', [R.archicadDim2D().lineWidth, R.archicadDim2D().tickWidth, R.archicadDim2D().tickHalf]
+    .every(v => typeof v === 'number' && v > 0), true);
+  const rough = recordingCtx();
+  R.drawDimension2D(rough, toS, { start: { x: 0, z: 0 }, end: { x: 13, z: 0 } }, {}, dimEnv);
+  const arch = recordingCtx();
+  R.drawDimension2D(arch, toS, { start: { x: 0, z: 0 }, end: { x: 13, z: 0 } }, {},
+    { ...dimEnv, colors: { ...dimColors, ink: '#111' }, dimStyle: 'archicad', label: () => '13\'-0"' });
+  expect('rough has its two arrowheads', count(rough, 'fill'), 2);
+  expect('archicad has none', count(arch, 'fill'), 0);
+  expect('in the ink', sets(arch, 'strokeStyle').includes('#111'), true);
+  expect('lines grey', sets(arch, 'globalAlpha').includes(R.archicadDim2D().lineAlpha), true);
+  expect('slashes heavier than the line', sets(arch, 'lineWidth').includes(R.archicadDim2D().tickWidth), true);
+  expect('whole feet short', calls(arch, 'fillText')[0][0], '13\'');
+  expect('no plate', count(arch, 'fillRect'), 0);
+});
+
 suite('drawDimension2D', 'a sheet draws the line on its record, the screen stands it off', R => {
   const dim = { start: { x: 0, z: 0 }, end: { x: 12, z: 0 } };
   const lineYs = env => {

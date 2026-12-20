@@ -382,6 +382,8 @@ if (!window.DraftCutViewEnv) {
       elevationDatum: () => datum,
       // The size tags read the same switch the level marks do.
       units,
+      // DIM STYLE ROUGH / ARCHICAD (jb, 19 Dec 2026), the file's own.
+      dimStyle: saved.dimStyle === 'archicad' ? 'archicad' : 'rough',
     };
   }
 
