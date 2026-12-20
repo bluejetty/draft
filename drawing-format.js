@@ -2258,6 +2258,11 @@ if (!window.DraftDrawingFormat) {
             const v = Number(stair.flightShift[i]);
             return Number.isFinite(v) ? Math.max(-24, Math.min(24, v)) : 0;
           }) } : {}),
+        // WHICH EDGE EACH FLIGHT HOLDS WHEN ITS WIDTH CHANGES (jb, 20 Dec
+        // 2026): 'wall' / 'well' on an L or U, 'left' / 'right' / 'auto' on
+        // a straight flight. Written only when one differs from the default.
+        ...(Array.isArray(stair?.flightFix) && stair.flightFix.some(v => ['well', 'left', 'right'].includes(v))
+          ? { flightFix: [0, 1, 2].map(i => oneOf(stair.flightFix[i], ['wall', 'well', 'left', 'right', 'auto'], null)) } : {}),
         // THE LANDING (jb, 24 Nov 2026): inches past the flights along the
         // first flight (`landExtraU`, an L's or a U's landing length) and
         // toward the turn (`landExtraV`, an L), 3" each when unset; `uGapIn`

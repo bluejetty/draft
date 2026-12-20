@@ -2387,7 +2387,7 @@
 .stair-display-hint[data-lit] { color:#f2b705; font-weight:700; }
 .stair-section { margin-top:8px; padding-top:3px; border-top:2px solid var(--accent-mark, #f0b429); }
 .stair-section-head { font-weight:700; font-size:10px; letter-spacing:.8px; color:var(--accent-mark, #f0b429); margin-bottom:2px; }
-.stair-flight-grid { display:grid; grid-template-columns:auto auto 1fr; gap:3px 6px; align-items:center; margin-top:4px; }
+.stair-flight-grid { display:grid; grid-template-columns:auto auto 1fr auto; gap:3px 6px; align-items:center; margin-top:4px; }
 .stair-flight-grid .stair-grid-name { font-size:9px; font-weight:700; }
 .stair-flight-grid .stair-grid-cell { display:flex; align-items:center; gap:3px; min-width:0; }
 .stair-flight-grid .stair-grid-cell .chip-row { flex-wrap:nowrap; gap:3px; }

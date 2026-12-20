@@ -391,6 +391,23 @@ if (!window.DraftStairGeometry) {
     const v = Number(Array.isArray(stair?.flightShift) ? stair.flightShift[i] : 0);
     return Number.isFinite(v) ? Math.max(-STAIR_FLIGHT_SHIFT_MAX_IN, Math.min(STAIR_FLIGHT_SHIFT_MAX_IN, v)) : 0;
   };
+  // ── WHICH EDGE A FLIGHT HOLDS WHEN ITS WIDTH CHANGES (jb, 20 Dec 2026) ─
+  //
+  // "want to fix the side by the WALL so that the inner edge will move, but
+  // sometimes the edge may need to move on other side, so i'd like to be
+  // able to pick which side". `flightFix` holds one entry per leg, numbered
+  // as `flightShift`. On an L or a U: 'wall' (the stair's outside edge --
+  // the first flight's side away from the turn, a U's return flight's side
+  // away from the first, an L's second flight's or a U's middle flight's
+  // far end) or 'well' (the inside edge, toward the turn). WALL unless set
+  // (jb chose it as the default). A straight flight: 'left' / 'right'
+  // looking up it, or 'auto' (unset) -- a side on a wall's face holds,
+  // else it grows both ways.
+  const stairFlightFix = (stair, i, straight) => {
+    const v = Array.isArray(stair?.flightFix) ? stair.flightFix[i] : null;
+    if (straight) return v === 'left' || v === 'right' ? v : 'auto';
+    return v === 'well' ? 'well' : 'wall';
+  };
   // The upper landing's share of the spare, in inches: half unless set.
   const stairUpperLandExtraIn = (stair, spareIn) => {
     const v = Number(stair?.upperLandExtraIn);
@@ -1389,6 +1406,7 @@ if (!window.DraftStairGeometry) {
     stairFlightWidthFt,
     stairUpperLandExtraIn,
     stairFlightShiftIn,
+    stairFlightFix,
     STAIR_FLIGHT_SHIFT_MAX_IN,
     stairLandExtraIn,
     STAIR_LANDING_EXTRA_IN,
