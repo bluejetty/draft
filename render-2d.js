@@ -4896,7 +4896,9 @@ if (!window.DraftRender2D) {
   });
 
   // The sizes, for the elevation and section painter (cut-view) to share.
-  function archicadDim2D() { return ARCHICAD_DIM; }
+  function archicadDim2D() {
+    return ARCHICAD_DIM;
+  }
 
   function drawDimension2D(ctx, toS, dimension, options = {}, env) {
     let a = toS(dimension.start);
