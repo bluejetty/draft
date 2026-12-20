@@ -299,6 +299,37 @@
     }
     c.restore();
   };
+  // THE DECKS ON SITE (jb, 20 Dec 2026: "can we show the deck lines in a
+  // similar way as the outdoor stairs are shown on the site plan", then
+  // "can you just make the inner deck area transparent like the stairs
+  // are"). Every deck in the file, any storey: its outline only, in an ink
+  // that reads on DAY and NIGHT, the grass showing through. Painted from
+  // model/03 under the roof footprint, so an eave over the deck hides its
+  // edge the way a roof plan would; the stair paints later, over it.
+  const dsSiteDecks = () => {
+    const levels = [...new Set((drawing?.floors || []).filter(f => f && f.levelId != null)
+      .map(f => Number(f.levelId)))].filter(id => id !== SITE_LEVEL_ID);
+    return levels.flatMap(id => dsDecksOn(id));
+  };
+  const paintSiteDecks = c => {
+    if (!drawing || !onSiteDS()) return;
+    const decks = dsSiteDecks();
+    // The wall-edge ink: near black on DAY as the stair's is, light on NIGHT
+    // where the stair's fixed dark ink would vanish on the dark page.
+    const ink = skin['draw-wall-edge'] || dsInk();
+    decks.forEach(deck => {
+      const pts = dsFlat(deck.points);
+      if (!Array.isArray(pts) || pts.length < 3) return;
+      c.save();
+      c.setLineDash([]);
+      pathOf(c, pts);
+      c.strokeStyle = ink;
+      c.lineWidth = 1;
+      c.stroke();
+      c.restore();
+    });
+    try { document.getElementById('plan')?.setAttribute('data-site-decks', String(decks.length)); } catch (e) {}
+  };
   const paintStairPicked = (c, stair, lay) => {
     const parts = DSX().planParts(stair, lay);
     c.save();
@@ -974,7 +1005,7 @@
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && !dsPop.hidden) { closeDsPop(); e.stopPropagation(); } }, true);
 
   window.ModelDeckStairs = Object.freeze({
-    all: dsAll, list: dsList, isDeckStair, place, paint: paintAll, at: deckStairAt, panel: dsPanel, grab: dsGrab, moveGrab, nudge, dragTo, dragEnd,
+    all: dsAll, list: dsList, isDeckStair, place, paint: paintAll, paintSiteDecks, at: deckStairAt, panel: dsPanel, grab: dsGrab, moveGrab, nudge, dragTo, dragEnd,
     layoutOf, settleGrade, decksOn: dsDecksOn, viewOk: dsViewOk, footprintOf, nosingLinesOn, gapsOn, railSides,
     snapNodes, snapPointsOf, armPreset, placePreset, presetAt, presetArmed: () => preset.armed,
   });
