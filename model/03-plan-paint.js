@@ -384,7 +384,11 @@
       // measured against, or the contrast the palette harness proves is a
       // contrast against something this page never paints.
       labelBack: skin['surface-panel'],
+      // DIM STYLE ARCHICAD draws in the note (text) ink, its lines grey (render-2d).
+      ink: skin['draw-note'],
     },
+    // DIM STYLE (jb, 19 Dec 2026): ROUGH or ARCHICAD, the file's own.
+    dimStyle: drawing?.dimStyle,
   });
 
   // THE FIGURES AS LAST PAINTED, in screen pixels (render-2d textPlates).
@@ -1313,6 +1317,8 @@
       // adjust the window and door ... dimensions to metric"), so the
       // elevation's W 915 X 1065 agrees with the plan's.
       units: drawing?.units === 'metric' ? 'metric' : 'imperial',
+      // DIM STYLE ROUGH / ARCHICAD (jb, 19 Dec 2026) for the view dims.
+      dimStyle: drawing?.dimStyle,
     };
   };
 
@@ -1905,8 +1911,41 @@
     });
     return pick;
   };
+  // ── DIM STYLE: ROUGH / ARCHICAD (jb, 19-20 Dec 2026) ──────────────────
+  //
+  // "leave the original rough drafter dimensions as they are, but also make
+  // it so they can switch ALL the dimension styles at once". One pick for
+  // the whole file (`drawing.dimStyle`, at the top of the drawing like
+  // `dimScales`): every plan, auto and hand dim, elevation and section dim,
+  // LAYOUT sheet, print, PDF and DXF reads it. ROUGH (no key) is the old
+  // look; ARCHICAD is render-2d's ARCHICAD_DIM. Stands beside SCALE on the
+  // plan's dims chips and on an elevation or section's.
+  const DIM_STYLE_CHOICES = [['rough', 'ROUGH'], ['archicad', 'ARCHICAD']];
+  const dimStyleNow = () => (drawing?.dimStyle === 'archicad' ? 'archicad' : 'rough');
+  const makeStylePick = id => {
+    const pick = document.createElement('select');
+    pick.className = 'sel-chip';
+    pick.id = id;
+    pick.dataset.dimStyle = '';
+    pick.title = 'DIM STYLE -- how every dimension in this house is drawn, on screen and on the sheets: ROUGH (arrowheads) or ARCHICAD (thin grey lines, slash ticks, 13\' for whole feet)';
+    DIM_STYLE_CHOICES.forEach(([value, label]) => pick.append(new Option(`DIMS: ${label}`, value)));
+    pick.addEventListener('change', () => {
+      if (!drawing) return;
+      const before = drawing.dimStyle;
+      if (pick.value === 'archicad') drawing.dimStyle = 'archicad'; else delete drawing.dimStyle;
+      if (before === drawing.dimStyle) return;
+      undoStack.push({ kind: 'node', undo: () => {
+        if (before) drawing.dimStyle = before; else delete drawing.dimStyle;
+      } });
+      markDirty();
+      paint();
+    });
+    return pick;
+  };
   // Their words and value, for the view on screen.
   const syncScaleChips = box => {
+    const style = box.querySelector('[data-dim-style]');
+    if (style) style.value = dimStyleNow();
     const pick = box.querySelector('[data-dim-scale], [data-cut-scale]');
     if (pick) {
       const id = scaleKeyHere();
@@ -1927,6 +1966,7 @@
       cutScaleBox = document.createElement('div');
       cutScaleBox.id = 'cut-scale';
       cutScaleBox.append(makeScalePick({ id: 'cut-dim-scale', data: 'cutScale' }));
+      cutScaleBox.append(makeStylePick('cut-dim-style'));
       document.body.append(cutScaleBox);
     }
     cutScaleBox.hidden = false;
@@ -2002,6 +2042,7 @@
       dimsShowBox.append(regenBtn);
       // DIM SCALE (makeScalePick); the words always follow it.
       dimsShowBox.append(makeScalePick({ id: 'dim-scale', data: 'dimScale' }));
+      dimsShowBox.append(makeStylePick('dim-style'));
       // ROWS: the four auto rows on each side, a tick each -- off is a row a
       // DELETE took away; ticking it lays the side again with it back in.
       const rowsBtn = document.createElement('button');
@@ -2351,6 +2392,7 @@
           selectedHalo: 'rgba(89,128,166,0.35)',
           preview: skin['draw-dim'],
           labelBack: skin['surface-page'],
+          ink: skin['draw-note'],
         },
       });
       ctx.restore();

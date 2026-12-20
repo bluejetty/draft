@@ -398,6 +398,8 @@ if (!window.DraftLayoutPlan) {
     selectedHalo: 'rgba(89,128,166,0.35)',
     preview: 'rgba(89,128,166,0.58)',
     labelBack: 'rgba(255,255,255,0.92)',
+    // DIM STYLE ARCHICAD's black (render-2d): slashes and figures, lines grey.
+    ink: '#1d1f20',
   });
 
   const thicknessFt = wall =>
@@ -733,6 +735,8 @@ if (!window.DraftLayoutPlan) {
       && env.hologram !== true && env.siteFootprint !== true) {
       const dimensionEnv = {
         label: dimLabel(saved),
+        // DIM STYLE, the file's (render-2d: ROUGH or ARCHICAD).
+        dimStyle: saved?.dimStyle,
         colors: DIMENSION_COLORS,
         atLine: true,
         // Figures placed so far this draw (render-2d: an overflowing figure
@@ -1338,6 +1342,8 @@ if (!window.DraftLayoutPlan) {
       inkScale: env.inkScale,
       dimensionEnv: {
         label: dimLabel(saved),
+        // DIM STYLE, the file's (render-2d: ROUGH or ARCHICAD).
+        dimStyle: saved?.dimStyle,
         colors: DIMENSION_COLORS,
         atLine: true,
         // Figures placed so far this draw (render-2d: an overflowing figure
@@ -1478,6 +1484,8 @@ if (!window.DraftLayoutPlan) {
       if ('dxfLayer' in ctx) ctx.dxfLayer = 'A-SITE-DIMS';
       const dimensionEnv = {
         label: dimLabel(saved),
+        // DIM STYLE, the file's (render-2d: ROUGH or ARCHICAD).
+        dimStyle: saved?.dimStyle,
         colors: env.siteDimColors || DIMENSION_COLORS,
         // ON THE LINE, because the line is already where it belongs: the rows
         // stand 3/8" and 3/4" of paper off the lot, and the screen's default
@@ -2217,6 +2225,8 @@ if (!window.DraftLayoutPlan) {
       shapeEnv: unless(shapeEnv(saved, env.inkScale)),
       dimensionEnv: hologram ? null : forConstruction({
         label: dimLabel(saved),
+        // DIM STYLE, the file's (render-2d: ROUGH or ARCHICAD).
+        dimStyle: saved?.dimStyle,
         colors: DIMENSION_COLORS,
         // THE LINE WHERE IT IS STORED, so the frame (sized to the records)
         // holds every row of a stack (render-2d drawDimension2D).

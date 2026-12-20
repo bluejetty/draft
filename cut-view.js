@@ -3893,6 +3893,11 @@ if (!window.DraftCutView) {
     // IN PAPER UNITS like the figure (jb, 14 Dec 2026: dims fixed at their
     // print position and size at any zoom).
     const gap = 3 * TEXT_SCALE, past = 3 * TEXT_SCALE;
+    // DIM STYLE ARCHICAD (jb, 19-20 Dec 2026; render-2d's ARCHICAD_DIM):
+    // thin grey lines, black 45-degree slashes, plain figure above the line.
+    const R2 = typeof window !== 'undefined' ? window.DraftRender2D : null;
+    const arch = Boolean(env && env.dimStyle === 'archicad' && R2 && R2.ARCHICAD_DIM);
+    const AD = arch ? R2.ARCHICAD_DIM : null;
     const ext = (f, d) => {
       const l = Math.hypot(d.x - f.x, d.y - f.y);
       if (l <= gap) return;
@@ -3903,8 +3908,11 @@ if (!window.DraftCutView) {
       ctx.stroke();
     };
     ctx.lineWidth = Math.min(ctx.lineWidth, 1);
+    const lineW = ctx.lineWidth, baseAlpha = ctx.globalAlpha;
+    if (arch) { ctx.lineWidth = AD.lineWidth * TEXT_SCALE; ctx.globalAlpha = baseAlpha * AD.lineAlpha; }
     ext(fa, da); ext(fb, db);
     ctx.beginPath(); ctx.moveTo(da.x, da.y); ctx.lineTo(db.x, db.y); ctx.stroke();
+    ctx.globalAlpha = baseAlpha;
     const ang = Math.atan2(db.y - da.y, db.x - da.x);
     const arrow = (p, a) => {
       const size = 5 * TEXT_SCALE;
@@ -3915,14 +3923,22 @@ if (!window.DraftCutView) {
       ctx.closePath(); ctx.fill();
     };
     ctx.setLineDash([]);
-    arrow(da, ang + Math.PI);
-    arrow(db, ang);
+    if (arch) {
+      ctx.lineWidth = AD.tickWidth * TEXT_SCALE;
+      R2.drawDimTick2D(ctx, da, ang, AD.tickHalf * TEXT_SCALE);
+      R2.drawDimTick2D(ctx, db, ang, AD.tickHalf * TEXT_SCALE);
+      ctx.lineWidth = lineW;
+    } else {
+      arrow(da, ang + Math.PI);
+      arrow(db, ang);
+    }
     const feet = Math.hypot(m.lb.u - m.la.u, m.lb.e - m.la.e);
     const F = typeof window !== 'undefined' ? window.DraftFormatters : null;
     const figure = env && env.units === 'metric' && F && F.formatMetres
       ? F.formatMetres(feet) : (env && env.ftIn ? env.ftIn(feet) : feet.toFixed(2));
     // WORDS ON IT (jb, 13 Dec 2026): `text`, `<>` the measured figure.
-    const label = typeof m.text === 'string' && m.text.trim() ? m.text.split('<>').join(figure) : figure;
+    const wordsLabel = typeof m.text === 'string' && m.text.trim() ? m.text.split('<>').join(figure) : figure;
+    const label = arch ? R2.archicadFigure2D(wordsLabel) : wordsLabel;
     const midX = (da.x + db.x) / 2, midY = (da.y + db.y) / 2;
     let tx = midX, ty = midY;
     const at = m.textAt;
@@ -3958,18 +3974,25 @@ if (!window.DraftCutView) {
     // `textSize` from OBJ / PROP, 100% when unset.
     const sizeK = Number(m.textSize) >= 0.25 && Number(m.textSize) <= 4 ? Number(m.textSize) : 1;
     const th = viewDimTextPx(notePx) * sizeK;
-    ctx.font = `600 ${th}px 'Barlow Condensed', system-ui, sans-serif`;
+    ctx.font = arch ? `${AD.weight} ${th}px ${AD.font}` : `600 ${th}px 'Barlow Condensed', system-ui, sans-serif`;
     const tw = ctx.measureText(label).width;
+    // ARCHICAD: a figure left where it belongs sits just above its line, as
+    // it reads, with no plate; one put by hand keeps its plate.
+    const above = arch && !(at && (Number(at.along) || Number(at.off)));
+    const lift = above ? th * AD.lift / 11 : 0;
     if (opts && Array.isArray(opts.dimPlates) && m.id) {
       const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
       const w = (tw + 4) * c + (th + 2) * s, h = (tw + 4) * s + (th + 2) * c;
-      opts.dimPlates.push({ id: String(m.id), figure, x: tx - w / 2, y: ty - h / 2, w, h });
+      const px = tx + Math.sin(turn) * lift, py = ty - Math.cos(turn) * lift;
+      opts.dimPlates.push({ id: String(m.id), figure, x: px - w / 2, y: py - h / 2, w, h });
     }
-    ctx.fillStyle = C.ground;
-    ctx.fillRect(-tw / 2 - 2, -th / 2 - 1, tw + 4, th + 2);
+    if (!above) {
+      ctx.fillStyle = C.ground;
+      ctx.fillRect(-tw / 2 - 2, -th / 2 - 1, tw + 4, th + 2);
+    }
     ctx.fillStyle = ctx.strokeStyle;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(label, 0, 0);
+    ctx.fillText(label, 0, -lift);
     ctx.restore();
   }
 

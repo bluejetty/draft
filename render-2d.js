@@ -4858,6 +4858,44 @@ if (!window.DraftRender2D) {
     return out;
   }
 
+  // ── DIM STYLE (jb, 19-20 Dec 2026) ──────────────────────────────────
+  //
+  // "leave the original rough drafter dimensions as they are, but also make
+  // it so they can switch ALL the dimension styles at once, and the line and
+  // ticks could be matched to look like these ones" -- his ArchiCAD sheets
+  // (project files archicad-dim-style/). One switch on the drawing,
+  // `drawing.dimStyle`: absent or 'rough' is the old look (filled
+  // arrowheads in the dimension ink), 'archicad' is thin grey dimension and
+  // extension lines, short heavier 45-degree slashes in black at each end,
+  // extension lines run a little past the line, plain Barlow figures sitting
+  // just above it, and whole feet written short (13', but 6'-8 1/2").
+  const DIM_STYLES = Object.freeze(['rough', 'archicad']);
+  const dimStyleIsArchicad = env => Boolean(env && env.dimStyle === 'archicad');
+  // jb, 20 Dec 2026: "my drawing only shortens the dimension if it is full
+  // feet ... if 1/2" or 1/4" was on the dimension that would also be added".
+  function archicadFigure2D(text) {
+    return typeof text === 'string' ? text.replace(/(\d)'-0"/g, "$1'") : text;
+  }
+  // THE SLASH: at 45 degrees to the line, turned the way the figure reads,
+  // so a level string's slashes run bottom-left to top-right and an upright
+  // string's (read from the right) top-left to bottom-right, as on his sheet.
+  function drawDimTick2D(ctx, p, lineAngle, half) {
+    let a = lineAngle;
+    while (a > Math.PI / 2 + 1e-9) a -= Math.PI;
+    while (a <= -Math.PI / 2 + 1e-9) a += Math.PI;
+    const d = a - Math.PI / 4;
+    const ux = Math.cos(d) * half, uy = Math.sin(d) * half;
+    ctx.beginPath();
+    ctx.moveTo(p.x - ux, p.y - uy);
+    ctx.lineTo(p.x + ux, p.y + uy);
+    ctx.stroke();
+  }
+  // The look's sizes, in the painter's own pixel units (times its k).
+  const ARCHICAD_DIM = Object.freeze({
+    lineWidth: 0.75, lineAlpha: 0.55, tickWidth: 1.8, tickHalf: 4.5, past: 3,
+    font: "'Barlow', Arial, sans-serif", weight: 400, lift: 6.5,
+  });
+
   function drawDimension2D(ctx, toS, dimension, options = {}, env) {
     let a = toS(dimension.start);
     let b = toS(dimension.end);
@@ -4896,8 +4934,12 @@ if (!window.DraftRender2D) {
     // WORDS ON IT (jb, 13 Dec 2026): `text`, `<>` the measured figure.
     const figure = env.label(value, dimension);
     const words = typeof dimension.text === 'string' && dimension.text.trim() ? dimension.text : '';
-    const label = words ? words.split('<>').join(figure) : figure;
+    const arch = dimStyleIsArchicad(env);
+    const wordsLabel = words ? words.split('<>').join(figure) : figure;
+    const label = arch ? archicadFigure2D(wordsLabel) : wordsLabel;
     const color = options.preview ? env.colors.preview : options.selected ? env.colors.selected : env.colors.stroke;
+    // ARCHICAD draws in the sheet's black (`colors.ink`), its lines grey.
+    const ink = arch && !options.preview && !options.selected && env.colors.ink ? env.colors.ink : color;
     const arrow = (point, angle) => {
       const size = 5 * k;
       ctx.beginPath();
@@ -4917,9 +4959,11 @@ if (!window.DraftRender2D) {
       ctx.stroke();
       ctx.lineCap = 'butt';
     }
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = (options.selected ? 2 : 1) * k;
+    ctx.strokeStyle = ink;
+    ctx.fillStyle = ink;
+    ctx.lineWidth = (options.selected ? 2 : arch ? ARCHICAD_DIM.lineWidth : 1) * k;
+    const baseAlpha = ctx.globalAlpha;
+    if (arch && !options.selected) ctx.globalAlpha = baseAlpha * ARCHICAD_DIM.lineAlpha;
     // THE EXTENSION LINES STAND OFF WHAT THEY MEASURE (Movie, 17-18 Oct:
     // hand dimensions "same as the autodims look", and both with the small
     // gap a drafter leaves between the object and its extension line, so the
@@ -4932,16 +4976,31 @@ if (!window.DraftRender2D) {
       return { x: from.x + (to.x - from.x) / len * gap, y: from.y + (to.y - from.y) / len * gap };
     };
     const ea = startOff(a, da), eb = startOff(b, db);
+    // ARCHICAD's extension lines run a little past the dimension line.
+    const pastOf = (e, d) => {
+      if (!arch || !e) return d;
+      const l = Math.hypot(d.x - e.x, d.y - e.y) || 1;
+      const p = ARCHICAD_DIM.past * k;
+      return { x: d.x + (d.x - e.x) / l * p, y: d.y + (d.y - e.y) / l * p };
+    };
     ctx.beginPath();
-    if (ea) { ctx.moveTo(ea.x, ea.y); ctx.lineTo(da.x, da.y); }
-    if (eb) { ctx.moveTo(eb.x, eb.y); ctx.lineTo(db.x, db.y); }
+    if (ea) { const q = pastOf(ea, da); ctx.moveTo(ea.x, ea.y); ctx.lineTo(q.x, q.y); }
+    if (eb) { const q = pastOf(eb, db); ctx.moveTo(eb.x, eb.y); ctx.lineTo(q.x, q.y); }
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(da.x, da.y); ctx.lineTo(db.x, db.y);
     ctx.stroke();
+    ctx.globalAlpha = baseAlpha;
     const angle = Math.atan2(db.y - da.y, db.x - da.x);
-    arrow(da, angle);
-    arrow(db, angle + Math.PI);
+    if (arch) {
+      ctx.lineWidth = (options.selected ? 2.4 : ARCHICAD_DIM.tickWidth) * k;
+      drawDimTick2D(ctx, da, angle, ARCHICAD_DIM.tickHalf * k);
+      drawDimTick2D(ctx, db, angle, ARCHICAD_DIM.tickHalf * k);
+      ctx.lineWidth = (options.selected ? 2 : ARCHICAD_DIM.lineWidth) * k;
+    } else {
+      arrow(da, angle);
+      arrow(db, angle + Math.PI);
+    }
     // THE DIVIDE'S MARKS, where the page asks for them (`env.divideTicks`,
     // Model Space only; a sheet, a print, a PDF and a DXF carry none): a
     // short tick across the dimension line at each division, and a small
@@ -4964,7 +5023,7 @@ if (!window.DraftRender2D) {
           ctx.arc(s.x, s.y, ring, 0, Math.PI * 2);
           ctx.stroke();
         });
-        ctx.lineWidth = (options.selected ? 2 : 1) * k;
+        ctx.lineWidth = (options.selected ? 2 : arch ? ARCHICAD_DIM.lineWidth : 1) * k;
       }
     }
     // Aligned text: the label runs along the dimension line, normalized so it
@@ -5017,8 +5076,10 @@ if (!window.DraftRender2D) {
     // 2026: "maybe change text scale in OBJ PROP"): `textSize`, 1 when absent.
     const own = dimensionTextSize2D(dimension);
     const t = (env && Number.isFinite(env.textScale) && env.textScale > 0 ? env.textScale : 1) * own;
-    const FULL_FONT = `600 ${11 * k * t}px 'Barlow Condensed', system-ui, sans-serif`;
-    const TIGHT_FONT = `600 ${8 * k * t}px 'Barlow Condensed', system-ui, sans-serif`;
+    const FULL_FONT = arch ? `${ARCHICAD_DIM.weight} ${11 * k * t}px ${ARCHICAD_DIM.font}`
+      : `600 ${11 * k * t}px 'Barlow Condensed', system-ui, sans-serif`;
+    const TIGHT_FONT = arch ? `${ARCHICAD_DIM.weight} ${8 * k * t}px ${ARCHICAD_DIM.font}`
+      : `600 ${8 * k * t}px 'Barlow Condensed', system-ui, sans-serif`;
     ctx.font = FULL_FONT;
     const room = length - 12 * k;
     const labelFont = ctx.measureText(label).width > room ? TIGHT_FONT : FULL_FONT;
@@ -5128,6 +5189,13 @@ if (!window.DraftRender2D) {
         y: midS.y + f.alongS.y * moved.along + f.offS.y * moved.off,
       } : null;
     }
+    // ARCHICAD: a figure with room sits just ABOVE its line, as it reads,
+    // with no plate knocked out of the line.
+    const above = arch && !moved && !tight;
+    if (!centre && above) {
+      const lift = ARCHICAD_DIM.lift * k * t;
+      centre = { x: midS.x + Math.sin(angleT) * lift, y: midS.y - Math.cos(angleT) * lift };
+    }
     if (!centre) centre = { x: midS.x + nx * push, y: midS.y + ny * push };
     const box = (() => {
       const c = Math.abs(Math.cos(angleT)), s = Math.abs(Math.sin(angleT));
@@ -5173,7 +5241,7 @@ if (!window.DraftRender2D) {
       { x: centre.x + ux, y: centre.y + uy },
       label, {
         font: labelFont,
-        color, background: env.colors.labelBack, offset: 0, scale: k * t,
+        color: ink, background: above ? null : env.colors.labelBack, offset: 0, scale: k * t,
       });
     ctx.restore();
   }
@@ -6500,6 +6568,10 @@ if (!window.DraftRender2D) {
     deckHatch2D,
     drawBoneyardMark2D,
     drawDimension2D,
+    DIM_STYLES,
+    archicadFigure2D,
+    drawDimTick2D,
+    ARCHICAD_DIM,
     dimensionDividePoints2D,
     dimensionTextAt2D,
     dimensionTextSize2D,
