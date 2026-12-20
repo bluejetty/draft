@@ -1568,6 +1568,9 @@
 <script src="./cut-view.js"></script>
 <script src="./elev-snap.js"></script>
 <script src="./drawing-format.js"></script>
+<!-- TEXT: ROUGH / BARLOW (plan-font.js) wraps the canvas font setter, so it
+     loads before anything letters a canvas. -->
+<script src="./plan-font.js"></script>
 <script src="./render-2d.js"></script>
 <!-- Fixtures. fixture-geometry.js after wall-types.js (it reads the assembly
      width lazily, so this is convention rather than a hard order) and

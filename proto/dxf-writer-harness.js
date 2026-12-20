@@ -41,6 +41,12 @@ const MUTATIONS = [
     c => c.replace("    if (d.length >= 4) return 'CENTER';\n", '')],
   ['a coloured line loses its colour', 'dxf-writer.js',
     c => c.replace('        if (Number.isInteger(e.color)) put(62, e.color);\n', '')],
+  ['text goes out in STANDARD whatever its face', 'dxf-writer.js',
+    c => c.replace("        if (e.style) put(7, e.style[0]);\n", '')],
+  ['the style table forgets the Barlow fonts', 'dxf-writer.js',
+    c => c.replace("      put(42, 2.5); put(3, file); put(4, '');", "      put(42, 2.5); put(3, 'txt'); put(4, '');")],
+  ['the TEXT pick is not read for the DXF', 'dxf-writer.js',
+    c => c.replace("if (PF && PF.current() === 'barlow') font = PF.rewrite(font);", '')],
   ['the ZIP lies about its CRC', 'dxf-writer.js',
     c => c.replace('return (c ^ 0xffffffff) >>> 0;', 'return 0;')],
 ];
@@ -163,6 +169,30 @@ const box = (geo, layer) => {
   check('turned with the page', Math.round((t.rot * 180) / Math.PI), 90);
   check('centred on its point', `${t.align} ${t.baseline}`, 'center middle');
   check('and the degree sign as AutoCAD writes it', /12'-6" %%d/.test(text), true);
+}
+
+// ── THE LETTERING BY NAME (jb, 20 Dec 2026: "make it so DXF will have the
+// same (Barlow) text style as i use") ──────────────────────────────────────
+{
+  const ctx = W.recorder({ layer: 'A' });
+  ctx.font = "600 10px 'Barlow Condensed', sans-serif"; ctx.fillText('ROOM', 0, 0);
+  ctx.font = "400 9px 'Barlow', Arial, sans-serif"; ctx.fillText('13', 0, 20);
+  ctx.font = '400 12px Arial, Helvetica, sans-serif'; ctx.fillText('PLAIN', 0, 40);
+  const text = written(ctx);
+  check('ROUGH lettering goes out naming Barlow Condensed SemiBold',
+    /\r\n1\r\nROOM\r\n7\r\nBARLOW-CONDENSED-SEMIBOLD\r\n/.test(text), true);
+  check('Barlow lettering goes out naming Barlow Regular', /\r\n1\r\n13\r\n7\r\nBARLOW\r\n/.test(text), true);
+  check('another face keeps STANDARD', /\r\n1\r\nPLAIN\r\n7\r\n/.test(text), false);
+  check('the table names each font file once', [/STYLE\r\n2\r\nBARLOW-CONDENSED-SEMIBOLD\r\n[\s\S]*?\r\n3\r\nBarlowCondensed-SemiBold\.ttf\r\n/.test(text),
+    /STYLE\r\n2\r\nBARLOW\r\n[\s\S]*?\r\n3\r\nBarlow-Regular\.ttf\r\n/.test(text), /\r\nSTYLE\r\n70\r\n3\r\n/.test(text)].join(), 'true,true,true');
+  check('and the reader still reads the words', D.parse(text).texts.map(t => t.lines.join()).join(), 'ROOM,13,PLAIN');
+  // TEXT: BARLOW on the drawing (plan-font.js): the condensed hand goes out as Barlow.
+  win.DraftPlanFont = { current: () => 'barlow', rewrite: css => css.replace("'Barlow Condensed'", "'Barlow'").replace(/^600 /, '500 ') };
+  const b = W.recorder({ layer: 'A' });
+  b.font = "600 10px 'Barlow Condensed', sans-serif"; b.fillText('ROOM', 0, 0);
+  check('with TEXT: BARLOW the same words go out naming Barlow Medium',
+    /\r\n1\r\nROOM\r\n7\r\nBARLOW-MEDIUM\r\n/.test(written(b)) && /\r\n3\r\nBarlow-Medium\.ttf\r\n/.test(written(b)), true);
+  delete win.DraftPlanFont;
 }
 
 // ── WHAT AN OPAQUE FILL HIDES (`hide`, for DETAIL SNAPSHOT) ────────────────

@@ -369,7 +369,12 @@ test.describe('MODEL.html tier 1', () => {
       // canvas the cut view paints through, so a hand drawing over it can
       // catch the corners it drew. Nothing else on the page holds them.
       './elev-snap.js',
-      './drawing-format.js', './render-2d.js',
+      './drawing-format.js',
+      // plan-font.js (jb, 20 Dec 2026: TEXT: ROUGH / BARLOW): wraps the canvas
+      // font setter so the whole drawing can be lettered in plain Barlow. It
+      // loads before render-2d.js, ahead of anything that letters a canvas.
+      './plan-font.js',
+      './render-2d.js',
       './fixture-geometry.js', './closets.js',
       // fixture-kinds.js joined with the FIXTURE tool, and by this list's own
       // rule it is the kind of entry it should grow by: it DELETES a
