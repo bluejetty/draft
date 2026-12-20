@@ -14,6 +14,7 @@ const MAIN_FL = 3, SECOND = 5;
 const STAIR_ID = 8911;
 const SHOTS = process.env.STAIR_DISPLAY_SHOTS || '';
 if (SHOTS) test.use({ deviceScaleFactor: 2 });
+test.setTimeout(60000);
 
 const rect = (wide = 40, deep = 32) => [
   { x: -wide / 2, y: 0, z: -deep / 2 }, { x: wide / 2, y: 0, z: -deep / 2 },
@@ -141,5 +142,54 @@ test('a straight flight: WIDTH lights the line across it; no landings section', 
   await expect(display(page)).toHaveAttribute('data-lit', 'w-all');
   expect(await litFigures(page)).toEqual(['36"']);
   await shot(page, '1-straight-width-lit');
+  expect(errors).toEqual([]);
+});
+
+// (jb, 20 Dec 2026) "can we show dims like this on the stair sidebar
+// drawing so i can click which one i need to change". Every size with a
+// box is drawn on the little stair at once; a click puts the cursor in
+// its box, the number picked, so typing replaces it.
+const picks = page => win(page).locator('[data-stair-pick]').evaluateAll(g => g.map(e => e.dataset.stairPick));
+test('the little stair shows every dimension; a click on one goes to its box', async ({ page }) => {
+  const errors = await openPicked(page, stair({ midRisers: 3 }));
+  expect((await picks(page)).sort()).toEqual(['between', 'land-u', 'land-v', 'ov-u', 'ov-v', 'split', 'w-0', 'w-1', 'w-2']);
+  // Each quiet figure is that box's own number.
+  const landingWidth = await win(page).locator('[data-prop-row="landing width"] input').inputValue();
+  await expect(win(page).locator('[data-stair-pick="land-v"] [data-pick-figure]')).toHaveText(`${landingWidth}"`);
+  await shot(page, '6-U-all-dims');
+  // Hover: gold, named under the picture.
+  await win(page).locator('[data-stair-pick="w-1"] [data-pick-figure]').hover();
+  await expect(display(page)).toHaveAttribute('data-lit', 'w-1');
+  await expect(hint(page)).toContainText('MIDDLE FLIGHT WIDTH');
+  // Click: the cursor lands in MIDDLE FLIGHT WIDTH, number picked.
+  await win(page).locator('[data-stair-pick="w-1"] [data-pick-figure]').click();
+  const box = win(page).locator('[data-prop-row="flight width 2"] input');
+  await expect(box).toBeFocused();
+  // The number is picked: typing replaces it (a number box keeps no
+  // selection range to read, so the typing is the check).
+  await page.keyboard.type('42');
+  await expect(box).toHaveValue('42');
+  await page.keyboard.press('Enter');
+  // The middle flight now draws 42" (the panel rebuilds; its box reads it).
+  await expect(win(page).locator('[data-prop-row="flight width 2"] input')).toHaveValue('42');
+  await expect(win(page).locator('[data-stair-pick="w-1"] [data-pick-figure]')).toHaveText('42"');
+  // OVERALL WIDTH, from its line on the picture.
+  await win(page).locator('[data-stair-pick="ov-v"] [data-pick-figure]').click();
+  await expect(win(page).locator('[data-prop-row="overall width"] input')).toBeFocused();
+  await expect(display(page)).toHaveAttribute('data-lit', 'ov-v');
+  expect(errors).toEqual([]);
+});
+
+test('an L and a straight flight carry their own dimensions to click', async ({ page }) => {
+  let errors = await openPicked(page, stair({ shape: 'L' }));
+  expect((await picks(page)).sort()).toEqual(['lx-u', 'lx-v', 'ov-u', 'ov-v', 'split', 'w-0', 'w-1']);
+  await shot(page, '7-L-all-dims');
+  await win(page).locator('[data-stair-pick="lx-u"] [data-pick-figure]').click();
+  await expect(win(page).locator('[data-prop-row="landing u"] input')).toBeFocused();
+  expect(errors).toEqual([]);
+  errors = await openPicked(page, stair({ shape: 'straight' }));
+  expect((await picks(page)).sort()).toEqual(['risers', 'w-all']);
+  await win(page).locator('[data-stair-pick="w-all"] [data-pick-figure]').click();
+  await expect(win(page).locator('[data-prop-row="width"] input')).toBeFocused();
   expect(errors).toEqual([]);
 });
