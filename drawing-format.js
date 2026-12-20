@@ -1491,12 +1491,17 @@ if (!window.DraftDrawingFormat) {
       };
     }), env.drops).filter(Boolean))(Array.isArray(rawFloors) ? rawFloors : []));
 
-  // The fourteen hatches render-2d.js draws and the four linetypes line-styles.js
+  // The sixteen hatches render-2d.js draws and the four linetypes line-styles.js
   // names, spelled here because this module loads before both and a reader
   // that reached across would throw on the Real Estate page, which has no
   // painter.
   const SHAPE_HATCH_IDS = Object.freeze(['black', 'grey', 'lightgrey', 'white', 'transparent', 'dots',
-    'siding_h', 'siding_v_bb', 'shake', 'ledgestone', 'ashlar', 'roundstone', 'fieldstone', 'brick']);
+    'siding_h', 'siding_v_bb', 'shake', 'ledgestone', 'ashlar', 'roundstone', 'fieldstone', 'brick', 'conc', 'grass']);
+  // THE HATCH'S OWN COLOUR (jb, 20 Dec 2026), a #rrggbb or nothing.
+  const shapeHatchColor = raw => {
+    const hex = String(raw ?? '').trim();
+    return /^#[0-9a-f]{6}$/i.test(hex) ? { hatchColor: hex.toLowerCase() } : {};
+  };
   const SHAPE_STYLE_IDS = Object.freeze(['solid', 'dashed', 'dotdash', 'dotted']);
   // A TRAY OR A VAULT ON THE CEILING PLAN (jb, 29 Nov 2026: "FLAT, TRAYS,
   // VAULTS" -- "make a shape and allow the user to raise that area for roof
@@ -1570,6 +1575,7 @@ if (!window.DraftDrawingFormat) {
         ...(String(shape?.label ?? '').trim() ? { label: String(shape.label).trim().slice(0, 60) } : {}),
         ...(typeof shape?.showArea === 'boolean' ? { showArea: shape.showArea } : {}),
         ...(SHAPE_HATCH_IDS.includes(String(shape?.hatch ?? '')) ? { hatch: String(shape.hatch) } : {}),
+        ...shapeHatchColor(shape?.hatchColor),
         ...(SHAPE_STYLE_IDS.includes(String(shape?.style ?? '')) ? { style: String(shape.style) } : {}),
         // NO DRAFT (jb, 6 Nov: "DRAFT or NO DRAFT ... maybe can use the
         // existing layers"): a shape put on the line tool's never-printing
@@ -2550,6 +2556,7 @@ if (!window.DraftDrawingFormat) {
         seen.add(id);
         return { id, cut, kind: 'shape', points,
           ...(SHAPE_HATCH_IDS.includes(String(m.hatch ?? '')) ? { hatch: String(m.hatch) } : {}),
+          ...shapeHatchColor(m.hatchColor),
           ...(SHAPE_STYLE_IDS.includes(String(m.style ?? '')) ? { style: String(m.style) } : {}) };
       }
       if (m?.kind === 'dim') {

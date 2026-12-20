@@ -2620,12 +2620,14 @@
     return {
       hatch: R?.shapeHatchOf?.(raw.hatch) ? String(raw.hatch) : null,
       style: LS?.styleOf?.(raw.style) ? String(raw.style) : null,
+      hatchColor: /^#[0-9a-f]{6}$/i.test(String(raw.hatchColor ?? '')) ? String(raw.hatchColor).toLowerCase() : null,
     };
   })();
   // What a new shape is born with: nothing unless a chip was picked.
   const shapeStyleDefaults = () => ({
     ...(shapeDefaults.hatch ? { hatch: shapeDefaults.hatch } : {}),
     ...(shapeDefaults.style ? { style: shapeDefaults.style } : {}),
+    ...(shapeDefaults.hatchColor ? { hatchColor: shapeDefaults.hatchColor } : {}),
   });
   const keepShapeDefaults = () => {
     try {
@@ -2647,10 +2649,11 @@
       shape.layer = shape.layer === 'no-draft' ? 'no-draft' : (shape.flooring ? 'A-FL-FLOORING' : 'SHAPE');
     });
     undoStack.push({ kind: 'props', edits });
-    if ('hatch' in patch || 'style' in patch) {
+    if ('hatch' in patch || 'style' in patch || 'hatchColor' in patch) {
       shapeDefaults = { ...shapeDefaults,
         ...('hatch' in patch ? { hatch: patch.hatch ?? null } : {}),
-        ...('style' in patch ? { style: patch.style ?? null } : {}) };
+        ...('style' in patch ? { style: patch.style ?? null } : {}),
+        ...('hatchColor' in patch ? { hatchColor: patch.hatchColor ?? null } : {}) };
       keepShapeDefaults();
     }
     markDirty();
@@ -2776,6 +2779,47 @@
     }
     return wrap;
   };
+  // HATCH COLOUR (jb, 20 Dec 2026: "a seperate PROP. for it so the color of
+  // the hatch can be changes seperate from the hatch type"): the colour of a
+  // patterned hatch's marks -- CONC, GRASS, DOTS, the finishes. A picker
+  // that previews as it drags and writes one undo on release (as the LINE's
+  // COLOUR does), and BLACK to hand the marks back to black ink.
+  const hatchColourRow = (items, write, title) => {
+    const frag = document.createDocumentFragment();
+    frag.append(title('HATCH COLOUR'));
+    const row = document.createElement('div');
+    row.className = 'chip-row';
+    const first = items[0]?.hatchColor ?? null;
+    const now = items.every(it => (it.hatchColor ?? null) === first) ? first : undefined;
+    const pick = document.createElement('input');
+    pick.type = 'color';
+    pick.dataset.shapeHatchColor = '';
+    pick.value = now || '#000000';
+    pick.title = 'Hatch colour';
+    let preview = null;
+    pick.addEventListener('input', () => {
+      if (!preview) preview = items.map(it => [it, it.hatchColor ?? null]);
+      items.forEach(it => { it.hatchColor = pick.value.toLowerCase(); });
+      paint();
+    });
+    pick.addEventListener('change', () => {
+      if (preview) { preview.forEach(([it, was]) => { if (was == null) delete it.hatchColor; else it.hatchColor = was; }); preview = null; }
+      write({ hatchColor: pick.value.toLowerCase() === '#000000' ? null : pick.value.toLowerCase() });
+    });
+    row.append(pick);
+    const black = document.createElement('button');
+    black.type = 'button';
+    black.className = 'sel-chip';
+    black.dataset.shapeHatchColorBlack = '';
+    black.textContent = 'BLACK';
+    black.title = 'Black hatch marks';
+    black.setAttribute('aria-pressed', String(now === null));
+    black.classList.toggle('lit', now === null);
+    black.addEventListener('click', () => write({ hatchColor: null }));
+    row.append(black);
+    frag.append(row);
+    return frag;
+  };
   const shapePropsNode = shapes => {
     const R = window.DraftRender2D, LS = window.DraftLineStyles;
     const FMT = window.DraftDrawingFormat;
@@ -2896,6 +2940,7 @@
         }));
       });
       box.append(hatchRow);
+      box.append(hatchColourRow(shapes, patch => writeShapeProps(shapes, patch), title));
     }
     // LINETYPE: the outline's dash, from the four a LINE can wear. A shape
     // with none is DASHED, which is what it has always drawn as.
@@ -2924,6 +2969,7 @@
   const elevShapeDefaults = () => ({
     ...(shapeDefaults.hatch ? { hatch: shapeDefaults.hatch } : {}),
     ...(shapeDefaults.style ? { style: shapeDefaults.style } : {}),
+    ...(shapeDefaults.hatchColor ? { hatchColor: shapeDefaults.hatchColor } : {}),
   });
   const writeElevShapeProps = (mark, patch) => {
     const edits = [{ item: mark, before: { ...mark } }];
@@ -2933,7 +2979,8 @@
     undoStack.push({ kind: 'props', edits });
     shapeDefaults = { ...shapeDefaults,
       ...('hatch' in patch ? { hatch: patch.hatch ?? null } : {}),
-      ...('style' in patch ? { style: patch.style ?? null } : {}) };
+      ...('style' in patch ? { style: patch.style ?? null } : {}),
+      ...('hatchColor' in patch ? { hatchColor: patch.hatchColor ?? null } : {}) };
     keepShapeDefaults();
     markDirty();
     showElevMarkProps();
@@ -2970,6 +3017,7 @@
           () => writeElevShapeProps(mark, { hatch: h.id })));
       });
       box.append(row);
+      box.append(hatchColourRow([mark], patch => writeElevShapeProps(mark, patch), title));
     }
     if (LS?.STYLES) {
       box.append(title('LINETYPE'));

@@ -1669,7 +1669,9 @@ suite('shapeHatches', 'the five fills jb named, the dot screen, and the eight fi
   expect('black, grey, light grey, white, transparent, dots lead the list',
     ids.slice(0, 6).join(','), 'black,grey,lightgrey,white,transparent,dots');
   expect('then the eight exterior finishes, stucco left out because it draws nothing',
-    ids.slice(6).join(','), 'siding_h,siding_v_bb,shake,ledgestone,ashlar,roundstone,fieldstone,brick');
+    ids.slice(6, 14).join(','), 'siding_h,siding_v_bb,shake,ledgestone,ashlar,roundstone,fieldstone,brick');
+  expect('then CONC and GRASS, scattered marks (jb, 20 Dec 2026)',
+    ids.slice(14).join(','), 'conc,grass');
   expect('BLACK is black ink, not a skin role', H[0].fill, '#000000');
   expect('WHITE is opaque paper', H.find(h => h.id === 'white').fill, '#ffffff');
   expect('TRANSPARENT fills nothing', H.find(h => h.id === 'transparent').fill, null);
@@ -1681,6 +1683,14 @@ suite('shapeHatchOf', 'names a hatch or nothing', R => {
   expect('a finish id carries its finish', R.shapeHatchOf('brick').finish, 'brick');
   expect('an unknown id is nothing, not a default', R.shapeHatchOf('earth'), null);
   expect('absent is nothing', R.shapeHatchOf(undefined), null);
+  expect('CONC is scattered', R.shapeHatchOf('conc').scatter, 'conc');
+  expect('GRASS is scattered', R.shapeHatchOf('grass').scatter, 'grass');
+});
+
+suite('shapeHatchInk', 'a shape\'s HATCH COLOUR, or black', R => {
+  expect('a #rrggbb is kept, lower case', R.shapeHatchInk('#2E8B57'), '#2e8b57');
+  expect('absent is black', R.shapeHatchInk(undefined), '#000000');
+  expect('anything else is black', R.shapeHatchInk('green'), '#000000');
 });
 
 suite('shapeDashOf', 'absent and DASHED are the 7,4 the shape has always worn', R => {
