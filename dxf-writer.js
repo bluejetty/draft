@@ -559,7 +559,7 @@ if (!window.DraftDxfWriter) {
         entities.push({ type: 'text', layer: state.dxfLayer, x: px, y: py,
           // A CAD text height is its capitals; a CSS font size is the em.
           h: size * s * 0.7, rot: Math.atan2(state.m[1], state.m[0]), text: words,
-          align: state.textAlign, baseline: state.textBaseline });
+          align: state.textAlign, baseline: state.textBaseline, style: textStyleOf(state.font) });
       },
       strokeText(text, x, y) { ctx.fillText(text, x, y); },
       measureText(text) {
@@ -645,6 +645,34 @@ if (!window.DraftDxfWriter) {
     .replace(/°/g, '%%d').replace(/±/g, '%%p').replace(/[⌀Ø]/g, '%%c')
     .replace(/[^\x20-\x7e]/g, ch => `\\U+${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
   const H_ALIGN = { left: 0, start: 0, center: 1, right: 2, end: 2 };
+  // THE LETTERING BY NAME (jb, 20 Dec 2026: "make it so DXF will have the
+  // same (Barlow) text style as i use"). A DXF carries no letter shapes, only
+  // a text style naming a font file; the CAD program draws it in that font
+  // when it is installed there, and in its own default when it is not. Text
+  // lettered in Barlow or Barlow Condensed goes out in a style naming that
+  // TrueType file (the names Google Fonts ships), by weight; anything else
+  // keeps STANDARD (txt). The drawing's TEXT pick is read through
+  // plan-font.js, so BARLOW lettering goes out BARLOW like the screen.
+  // A font of jb's own later is one more row here.
+  const TEXT_STYLES = Object.freeze({
+    'barlow': { 400: ['BARLOW', 'Barlow-Regular.ttf'], 500: ['BARLOW-MEDIUM', 'Barlow-Medium.ttf'],
+      600: ['BARLOW-SEMIBOLD', 'Barlow-SemiBold.ttf'], 700: ['BARLOW-BOLD', 'Barlow-Bold.ttf'] },
+    'barlow condensed': { 400: ['BARLOW-CONDENSED', 'BarlowCondensed-Regular.ttf'],
+      500: ['BARLOW-CONDENSED-MEDIUM', 'BarlowCondensed-Medium.ttf'],
+      600: ['BARLOW-CONDENSED-SEMIBOLD', 'BarlowCondensed-SemiBold.ttf'],
+      700: ['BARLOW-CONDENSED-BOLD', 'BarlowCondensed-Bold.ttf'] },
+  });
+  function textStyleOf(css) {
+    let font = String(css || '');
+    const PF = typeof window !== 'undefined' ? window.DraftPlanFont : null;
+    if (PF && PF.current() === 'barlow') font = PF.rewrite(font);
+    const fam = (/(?:^|\s)\d*\.?\d+px\s+(["']?)([^,"']+)\1/.exec(font) || [])[2];
+    const table = fam && TEXT_STYLES[fam.trim().toLowerCase()];
+    if (!table) return null;
+    const w = Number((/(?:^|\s)([1-9]00)(?=\s)/.exec(font) || [])[1]) || (/\bbold\b/i.test(font) ? 700 : 400);
+    const key = w >= 650 ? 700 : w >= 550 ? 600 : w >= 450 ? 500 : 400;
+    return table[key];
+  }
   const V_ALIGN = { alphabetic: 0, bottom: 1, ideographic: 1, middle: 2, top: 3, hanging: 3 };
   const n = v => (Math.abs(v) < 1e-9 ? 0 : Number(v.toFixed(6)));
 
@@ -705,9 +733,15 @@ if (!window.DraftDxfWriter) {
       if (pen && Number.isInteger(pen.lineweight)) put(370, pen.lineweight);
     });
     put(0, 'ENDTAB');
-    put(0, 'TABLE'); put(2, 'STYLE'); put(70, 1);
+    const styles = new Map();
+    entities.forEach(e => { if (e.type === 'text' && e.style) styles.set(e.style[0], e.style[1]); });
+    put(0, 'TABLE'); put(2, 'STYLE'); put(70, 1 + styles.size);
     put(0, 'STYLE'); put(2, 'STANDARD'); put(70, 0); put(40, 0); put(41, 1); put(50, 0); put(71, 0);
     put(42, 2.5); put(3, 'txt'); put(4, '');
+    styles.forEach((file, name) => {
+      put(0, 'STYLE'); put(2, name); put(70, 0); put(40, 0); put(41, 1); put(50, 0); put(71, 0);
+      put(42, 2.5); put(3, file); put(4, '');
+    });
     put(0, 'ENDTAB');
     put(0, 'ENDSEC');
 
@@ -758,6 +792,7 @@ if (!window.DraftDxfWriter) {
         put(0, 'TEXT'); put(8, layer);
         put(10, n(e.x)); put(20, n(e.y)); put(30, 0);
         put(40, n(Math.max(e.h, 1e-3))); put(1, textOf(e.text));
+        if (e.style) put(7, e.style[0]);
         if (Math.abs(e.rot) > 1e-9) put(50, deg(e.rot));
         if (h || v) { put(72, h); put(11, n(e.x)); put(21, n(e.y)); put(31, 0); put(73, v); }
       }
