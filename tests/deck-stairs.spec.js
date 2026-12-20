@@ -488,3 +488,61 @@ test('DECK STAIR rail drawn on past its foot, over the pad: the end post stands 
   expect(end.topFt - end.bottomFt).toBeCloseTo(3, 4);
   expect(end.topFt).toBeLessThan(head - 1);
 });
+
+// THE PAD'S HATCH (jb, 20 Dec 2026: "make the conc pad for the deck stairs
+// to ahve the conc hatch" -- "transparent with the hatch marks light grey" --
+// "make it so i can also adjust that hatch myself").
+test('DECK STAIR pad: CONC in light grey on no fill; PAD HATCH and PAD HATCH COLOUR change it, save, and UNDO', async ({ page }) => {
+  await open(page, 'floor', WITH_STAIR);
+  await page.evaluate(() => { selection = []; paint(); });
+  // The pad's box, 4 ft square from the stair's foot: read its pixels.
+  const padInk = () => page.evaluate(() => {
+    const st = drawing.deckStairs[0];
+    const DS = window.DraftDeckStairs;
+    const lay = DS.layout(st, { deckTopFt: -2 / 12, houseGradeFt: -1 });
+    const pad = DS.padSpan(st, lay);
+    const c = document.getElementById('plan');
+    const [cx, cz, scale] = c.getAttribute('data-view').trim().split(/\s+/).map(Number);
+    const r = c.getBoundingClientRect(), dpr = c.width / r.width;
+    // Middle of the pad, in from its edges.
+    const u = (pad.u0 + pad.u1) / 2, x = st.start.x + st.dir.x * u, z = st.start.z + st.dir.z * u;
+    const px = Math.round(((x - cx) * scale + r.width / 2) * dpr), py = Math.round(((z - cz) * scale + r.height / 2) * dpr);
+    const size = Math.round(scale * 1.2 * dpr);
+    const d = c.getContext('2d').getImageData(px - size, py - size, size * 2, size * 2).data;
+    let grey = 0, red = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      n += 1;
+      const [R, G, B] = [d[i], d[i + 1], d[i + 2]];
+      if (Math.abs(R - G) < 12 && Math.abs(G - B) < 12 && R > 110 && R < 200) grey += 1;
+      if (R > 150 && G < 90 && B < 90) red += 1;
+    }
+    return { grey: grey / n, red: red / n };
+  });
+  const conc = await padInk();
+  // PAD HATCH NONE: nothing inside.
+  await page.evaluate(() => { setSelection([{ type: 'deckstair', item: drawing.deckStairs[0] }]); showSelectionProps(); });
+  await expect(page.locator('[data-deck-stair-pad-hatch="conc"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-deck-stair-pad-hatch="none"]').click();
+  expect(await page.evaluate(() => drawing.deckStairs[0].padHatch)).toBe('none');
+  await page.evaluate(() => { selection = []; paint(); });
+  const bare = await padInk();
+  expect(conc.grey, 'CONC puts light grey marks in the pad, NONE leaves it bare').toBeGreaterThan(bare.grey + 0.002);
+  // Back to CONC takes the key off; a red colour inks the marks red.
+  await page.evaluate(() => { setSelection([{ type: 'deckstair', item: drawing.deckStairs[0] }]); showSelectionProps(); });
+  await page.locator('[data-deck-stair-pad-hatch="conc"]').click();
+  expect(await page.evaluate(() => 'padHatch' in drawing.deckStairs[0])).toBe(false);
+  await page.locator('[data-deck-stair-pad-hatch-color]').evaluate(el => {
+    el.value = '#dd0000';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(await page.evaluate(() => drawing.deckStairs[0].padHatchColor)).toBe('#dd0000');
+  await page.evaluate(() => { selection = []; paint(); });
+  expect((await padInk()).red, 'PAD HATCH COLOUR inks the marks').toBeGreaterThan(bare.red + 0.002);
+  // The file keeps them and reads them back.
+  const DS = await page.evaluate(() => window.DraftDeckStairs.clean({ ...drawing.deckStairs[0], padHatch: 'grass' }));
+  expect([DS.padHatch, DS.padHatchColor]).toEqual(['grass', '#dd0000']);
+  // One UNDO takes the colour back off.
+  await page.evaluate(() => { undoOnce(); paint(); });
+  expect(await page.evaluate(() => 'padHatchColor' in drawing.deckStairs[0])).toBe(false);
+});

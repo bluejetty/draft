@@ -1160,7 +1160,6 @@ if (!window.DraftRender2D) {
     ctx.restore();
   };
   const SCATTER_SCREENS = Object.freeze({ conc: concScreen, grass: grassScreen });
-
   // THE NEWSPAPER SCREEN: black dots on a staggered grid, 6 px apart on the
   // SCREEN whatever the zoom, so the tone reads as a tone at every scale
   // rather than closing to a wash when zoomed out or opening to polka dots
@@ -1200,6 +1199,23 @@ if (!window.DraftRender2D) {
     ctx.fill();
     ctx.restore();
   };
+
+  // A SHAPE HATCH FOR ANY PAINTER that fills a ring of its own with one (jb,
+  // 20 Dec 2026: the deck stair's concrete pad wears CONC, "transparent with
+  // the hatch marks light grey", and "i can also adjust that hatch myself").
+  // Fills the path the caller has just traced -- solid, dots, a finish, CONC
+  // or GRASS, exactly as a SHAPE does -- with `ink` for the marks. False for
+  // an id it does not know, so the caller draws nothing.
+  function shapeHatchFill2D(ctx, toS, screenPoints, id, ink) {
+    const hatch = shapeHatchOf(id);
+    if (!hatch || !Array.isArray(screenPoints) || screenPoints.length < 3) return false;
+    const mark = shapeHatchInk(ink);
+    if (hatch.fill) { ctx.fillStyle = hatch.fill; ctx.fill(); }
+    if (hatch.dots) dotScreen(ctx, screenPoints, mark);
+    if (hatch.finish) finishScreen(ctx, toS, screenPoints, hatch.finish, mark);
+    if (hatch.scatter) SCATTER_SCREENS[hatch.scatter](ctx, screenPoints, mark);
+    return true;
+  }
 
   // THE OUTLINE'S LINETYPE (jb, 6 Nov: "LINETYPE for the exterior line. offer
   // all the linetypes we have already"): the four of line-styles.js. A shape
@@ -6604,6 +6620,7 @@ if (!window.DraftRender2D) {
     shapeHatches,
     shapeHatchOf,
     shapeHatchInk,
+    shapeHatchFill2D,
     shapeDashOf,
     drawFixture2D,
     drawWetFloors2D,

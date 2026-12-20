@@ -56,6 +56,8 @@ if (!window.DraftDeckStairs) {
     padLengthFt: 4,
     padThickIn: 4,
     padAboveGradeIn: 1,
+    padHatch: 'conc',
+    padHatchColor: '#a8a8a8',
   });
   const LIMITS = Object.freeze({
     widthIn: [30, 120],
@@ -124,6 +126,11 @@ if (!window.DraftDeckStairs) {
     const g = num(raw.gradeIn);
     if (Number.isFinite(g)) out.gradeIn = clamp(g, LIMITS.gradeIn);
     if (raw.gradeHand === true) out.gradeHand = true;
+    // THE PAD'S HATCH AND ITS MARKS' COLOUR (jb, 20 Dec 2026: "i can also
+    // adjust that hatch myself"): a SHAPE hatch id or 'none', and a #rrggbb.
+    // Absent is CONC in light grey.
+    if (typeof raw.padHatch === 'string' && /^[a-z_]{1,24}$/.test(raw.padHatch)) out.padHatch = raw.padHatch;
+    if (/^#[0-9a-f]{6}$/i.test(String(raw.padHatchColor ?? ''))) out.padHatchColor = String(raw.padHatchColor).toLowerCase();
     return out;
   };
   const cleanList = (list, opts) => {

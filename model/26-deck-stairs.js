@@ -219,22 +219,32 @@
     const colour = ghost ? (skin['draw-selected'] || '#d4500a') : dsInk();
     c.save();
     c.setLineDash(ghost ? [6, 4] : []);
-    // THE PAD: concrete, light grey with a scatter of dots.
+    // THE PAD: the SHAPE's CONC hatch -- dots and small open triangles --
+    // on no fill, the marks light grey (jb, 20 Dec 2026: "make the conc pad
+    // for the deck stairs to have the conc hatch" -- "transparent with the
+    // hatch marks light grey"). The outline keeps the stair's own ink.
     pathOf(c, parts.pad);
-    c.fillStyle = ghost ? 'rgba(212,80,10,0.08)' : 'rgba(150,150,150,0.22)';
-    c.fill();
+    if (ghost) {
+      c.fillStyle = 'rgba(212,80,10,0.08)';
+      c.fill();
+    }
     c.strokeStyle = colour;
     c.lineWidth = full ? 1.25 : 1;
     c.stroke();
-    if (!ghost) {
-      const F = DSX().frame(stair), pad = DSX().padSpan(stair, lay);
-      c.fillStyle = colour;
-      for (let u = pad.u0 + 0.4; u < pad.u1 - 0.2; u += 0.55) {
-        for (let v = -pad.half + 0.3; v < pad.half - 0.2; v += 0.55) {
-          const p = toS(F.at(u + ((Math.round(v * 7) % 3) * 0.08), v + ((Math.round(u * 5) % 3) * 0.07)));
-          c.fillRect(p.x - 0.6, p.y - 0.6, 1.2, 1.2);
-        }
-      }
+    // PAD HATCH / PAD HATCH COLOUR on OBJ / PROP change it; NONE leaves
+    // the outline alone.
+    const R2 = window.DraftRender2D;
+    const padHatch = stair.padHatch || DSX().DEFAULTS.padHatch;
+    if (!ghost && padHatch !== 'none' && R2 && typeof R2.shapeHatchFill2D === 'function') {
+      c.save();
+      pathOf(c, parts.pad);
+      R2.shapeHatchFill2D(c, toS, parts.pad.map(toS), padHatch, stair.padHatchColor || DSX().DEFAULTS.padHatchColor);
+      c.restore();
+      pathOf(c, parts.pad);
+      c.setLineDash([]);
+      c.strokeStyle = colour;
+      c.lineWidth = full ? 1.25 : 1;
+      c.stroke();
     }
     // THE FLIGHT: its outline, a dsLine at every riser.
     if (parts.outline) {
@@ -574,6 +584,37 @@
       (s, v) => { if (v === D.padLengthFt) delete s.padLengthFt; else s.padLengthFt = v; }, 'padLength'));
     box.append(dsField('PAD THICK, IN', stairs, s => DSX().padOf(s).thickFt * 12, L.padThickIn[0], L.padThickIn[1], 0.5,
       (s, v) => { if (v === D.padThickIn) delete s.padThickIn; else s.padThickIn = v; }, 'padThick', { fractions: true }));
+    // PAD HATCH + PAD HATCH COLOUR (jb, 20 Dec 2026: "i can also adjust
+    // that hatch myself"): the SHAPE hatches, CONC in light grey unless
+    // picked. Picking the default takes the key off the record.
+    const R2 = window.DraftRender2D;
+    if (R2?.shapeHatches) {
+      const hatchNow = dsAgreed(stairs, s => s.padHatch || D.padHatch);
+      box.append(dsRow('PAD HATCH', dsChips(
+        ...[{ id: 'none', label: 'NONE' }, ...R2.shapeHatches()].map(h => dsChip(h.label, { deckStairPadHatch: h.id }, hatchNow === h.id,
+          () => dsEdit(stairs, s => { if (h.id === D.padHatch) delete s.padHatch; else s.padHatch = h.id; })))),
+      ));
+      const colourNow = dsAgreed(stairs, s => s.padHatchColor || D.padHatchColor);
+      const pick = document.createElement('input');
+      pick.type = 'color';
+      pick.dataset.deckStairPadHatchColor = '';
+      pick.value = colourNow || D.padHatchColor;
+      pick.title = 'Pad hatch colour';
+      let preview = null;
+      pick.addEventListener('input', () => {
+        if (!preview) preview = stairs.map(s => [s, s.padHatchColor ?? null]);
+        stairs.forEach(s => { s.padHatchColor = pick.value.toLowerCase(); });
+        paint();
+      });
+      pick.addEventListener('change', () => {
+        if (preview) { preview.forEach(([s, was]) => { if (was == null) delete s.padHatchColor; else s.padHatchColor = was; }); preview = null; }
+        const v = pick.value.toLowerCase();
+        dsEdit(stairs, s => { if (v === D.padHatchColor) delete s.padHatchColor; else s.padHatchColor = v; });
+      });
+      box.append(dsRow('PAD HATCH COLOUR', dsChips(pick,
+        dsChip('LIGHT GREY', { deckStairPadHatchColorReset: '' }, colourNow === D.padHatchColor,
+          () => dsEdit(stairs, s => { delete s.padHatchColor; }), 'The pad\'s light grey hatch marks'))));
+    }
     // THE GROUND AT THE PAD: the GROUND's, until typed.
     const hand = dsAgreed(stairs, s => s.gradeHand === true);
     box.append(dsField('GROUND AT PAD, IN', stairs, s => DSX().gradeInOf(s), L.gradeIn[0], L.gradeIn[1], 0.0625,
