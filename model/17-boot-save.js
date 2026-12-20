@@ -1400,6 +1400,13 @@
     return kept;
   };
   const blankDrawingFile = (keep = {}) => new File([JSON.stringify({
+    // A NEW FILE STARTS FINE-SLASH AND BARLOW (jb, 20 Dec 2026: "make
+    // FINE-SLASH the default too" ... "and the TEXT make BARLOW the default
+    // too"). Only new files: a file saved before, with no pick in it, still
+    // opens THICK-ARROW and ROUGH as it always looked. The drafter can switch
+    // either back on the bottom bar.
+    dimStyle: 'archicad',
+    textStyle: 'barlow',
     ...keep,
     version: window.DraftDrawingFormat.VERSION,
     levels: BLANK_LEVELS.map(level => ({ ...level })),
