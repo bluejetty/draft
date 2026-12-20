@@ -1942,10 +1942,42 @@
     });
     return pick;
   };
+  // ── TEXT: ROUGH / BARLOW (jb, 20 Dec 2026) ──────────────────────────
+  //
+  // "can we make that barlow font available so i can change the text on the
+  // entire plan too". One pick for the whole file (`drawing.textStyle`):
+  // every word the plan, elevations, sections, LAYOUT sheets, title block,
+  // print and PDF letter in Barlow Condensed is lettered in plain Barlow
+  // instead (plan-font.js). ROUGH (no key) is the old look. A note set to
+  // PLAIN, SERIF or MONO keeps its own face. Stands beside DIMS.
+  const textStyleNow = () => (window.DraftPlanFont ? window.DraftPlanFont.styleOf(drawing) : 'rough');
+  const makeTextPick = id => {
+    const pick = document.createElement('select');
+    pick.className = 'sel-chip';
+    pick.id = id;
+    pick.dataset.textStyle = '';
+    pick.title = 'TEXT -- the lettering on the whole drawing, on screen and on the sheets: ROUGH (Barlow Condensed, the hand) or BARLOW (plain Barlow, like the ARCHICAD dims)';
+    (window.DraftPlanFont ? window.DraftPlanFont.CHOICES : [['rough', 'ROUGH']])
+      .forEach(([value, label]) => pick.append(new Option(`TEXT: ${label}`, value)));
+    pick.addEventListener('change', () => {
+      if (!drawing) return;
+      const before = drawing.textStyle;
+      if (pick.value === 'barlow') drawing.textStyle = 'barlow'; else delete drawing.textStyle;
+      if (before === drawing.textStyle) return;
+      undoStack.push({ kind: 'node', undo: () => {
+        if (before) drawing.textStyle = before; else delete drawing.textStyle;
+      } });
+      markDirty();
+      paint();
+    });
+    return pick;
+  };
   // Their words and value, for the view on screen.
   const syncScaleChips = box => {
     const style = box.querySelector('[data-dim-style]');
     if (style) style.value = dimStyleNow();
+    const text = box.querySelector('[data-text-style]');
+    if (text) text.value = textStyleNow();
     const pick = box.querySelector('[data-dim-scale], [data-cut-scale]');
     if (pick) {
       const id = scaleKeyHere();
@@ -1967,6 +1999,7 @@
       cutScaleBox.id = 'cut-scale';
       cutScaleBox.append(makeScalePick({ id: 'cut-dim-scale', data: 'cutScale' }));
       cutScaleBox.append(makeStylePick('cut-dim-style'));
+      cutScaleBox.append(makeTextPick('cut-text-style'));
       document.body.append(cutScaleBox);
     }
     cutScaleBox.hidden = false;
@@ -2043,6 +2076,7 @@
       // DIM SCALE (makeScalePick); the words always follow it.
       dimsShowBox.append(makeScalePick({ id: 'dim-scale', data: 'dimScale' }));
       dimsShowBox.append(makeStylePick('dim-style'));
+      dimsShowBox.append(makeTextPick('text-style'));
       // ROWS: the four auto rows on each side, a tick each -- off is a row a
       // DELETE took away; ticking it lays the side again with it back in.
       const rowsBtn = document.createElement('button');
@@ -2637,6 +2671,8 @@
   var paintFrame = 0;
   const paint = () => {
     paintFrame += 1;
+    // TEXT: ROUGH / BARLOW, the open file's (plan-font.js), before any letter.
+    if (window.DraftPlanFont) window.DraftPlanFont.use(drawing);
     clearBeamSpanTags();
     if (syncDragLength) syncDragLength();
     // REGISTRATION's box, outside the timed paint body: it is DOM, not ink.

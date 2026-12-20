@@ -77,6 +77,9 @@
 <script src="./finish-patterns.js"></script>
 <script src="./roof-patterns.js"></script>
 <script src="./level-assembly.js"></script>
+<!-- TEXT: ROUGH / BARLOW (plan-font.js) wraps the canvas font setter, so it
+     loads before anything letters a canvas. -->
+<script src="./plan-font.js"></script>
 <script src="./render-2d.js"></script>
 <script src="./geometry-2d.js"></script>
 <script src="./line-styles.js"></script>
@@ -3887,6 +3890,8 @@ class Component extends PageLogic {
   // keeps the border, the titleblock and the drawings, and each drawing's
   // title in ink, the way a set is captioned.
   _paintSheet(ctx, canvas, view, sheet, opts = {}) {
+    // TEXT: ROUGH / BARLOW, this file's (plan-font.js): screen, print and PDF.
+    if (window.DraftPlanFont) window.DraftPlanFont.use(this._saved);
     const thumb = opts.thumb === true;
     const print = opts.print === true;
     const { paperKey, orientation } = this.state;
