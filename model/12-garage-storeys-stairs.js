@@ -4598,10 +4598,55 @@
   // The figure on a flight, double-clicked on the plan, changes THAT flight
   // only. `leg` as legWiden numbers them: 0 the top flight, 1 an L's second
   // flight or a U's middle flight (its landings' depth), 2 a U's return
-  // flight. The top flight keeps its edge on the turn side and grows out,
-  // so the flights after it stay where they are; a later flight keeps its
-  // edge toward the stair's top and grows away from it (stair-geometry
-  // stairFlightWidthFt). A straight flight is the whole stair (setStairWidth).
+  // flight. A straight flight is the whole stair (setStairWidth).
+  //
+  // THE EDGE THAT HOLDS IS THE FLIGHT'S PICK (jb, 20 Dec 2026: "fix the side
+  // by the WALL so that the inner edge will move ... i'd like to be able to
+  // pick which side"; stair-geometry stairFlightFix, WALL unless set):
+  // WALL keeps the stair's outside edge where it is and moves the inner one
+  // -- a U's first or return flight into the well between them (uGapIn
+  // gives it up, down to the 4.5" rail space or the middle flight's run;
+  // past that the other flight has to move out, and the strip says so), an
+  // L's second flight or a U's middle flight toward the stair's top (the
+  // flights before it slide back, so the far end stays on its wall). WELL
+  // keeps the inside edge and moves the outside one -- how every width
+  // change worked before. Writes into `st` (inside editStair); returns the
+  // inches another flight was pushed out, if any.
+  const flightWidthInto = (st, leg, want) => {
+    const SG = window.DraftStairGeometry;
+    const split = SG.stairShapeSplit(st, SG.stairCurrentLayout(st, stairLevels()));
+    if (!split) return 0;
+    const legs = split.shape === 'U' ? [0, 1, 2] : [0, 1];
+    const fix = SG.stairFlightFix(st, leg, false);
+    const own = [0, 1, 2].map(i => SG.stairFlightWidthFt(st, i) * 12);
+    const grow = (want - own[leg]) / 12;
+    const dx = st.end.x - st.start.x, dz = st.end.z - st.start.z, len = Math.hypot(dx, dz) || 1;
+    const s = st.turn === 'left' ? -1 : 1;
+    const u = { x: dx / len, z: dz / len };
+    const toTurn = { x: -u.z * s, z: u.x * s };
+    const move = (dir, by) => {
+      st.start = { ...st.start, x: st.start.x + dir.x * by, z: st.start.z + dir.z * by };
+      st.end = { ...st.end, x: st.end.x + dir.x * by, z: st.end.z + dir.z * by };
+    };
+    if (leg === 0) {
+      move(toTurn, fix === 'well' ? -grow / 2 : grow / 2);
+      st.widthFt = want / 12;
+    }
+    own[leg] = want;
+    const top = Number(st.widthFt) * 12;
+    const arr = [null, ...legs.slice(1).map(i => (Math.abs(own[i] - top) > 1e-6 ? own[i] : null))];
+    if (arr.some(v => v != null)) st.flightWidthIn = arr; else delete st.flightWidthIn;
+    if (fix !== 'wall') return 0;
+    if (leg === 1) { move(u, -grow); return 0; }
+    if (split.shape !== 'U') return 0;
+    const gapNow = Number.isFinite(Number(st.uGapIn)) && st.uGapIn != null ? Number(st.uGapIn) : SG.STAIR_U_GAP_IN;
+    const floorIn = Math.min(SG.STAIR_U_GAP_IN, gapNow);
+    const midIn = split.midTreads * SG.stairStandards().treadRunIn;
+    const target = split.sepFt * 12 - grow * 12;
+    const gap = Math.min(SG.STAIR_U_GAP_MAX_IN, Math.max(floorIn, target));
+    if (Math.abs(gap - gapNow) > 1e-6) st.uGapIn = Math.round(gap * 8) / 8;
+    return Math.max(0, Math.max(gap, midIn) - target);
+  };
   const setStairFlightWidth = (stair, leg, inches) => {
     const SG = window.DraftStairGeometry;
     const split = SG.stairShapeSplit(stair, SG.stairCurrentLayout(stair, stairLevels()));
@@ -4613,39 +4658,79 @@
     }
     const legs = split.shape === 'U' ? [0, 1, 2] : [0, 1];
     if (!legs.includes(leg)) return false;
+    const fix = SG.stairFlightFix(stair, leg, false);
+    let pushed = 0;
     const ok = stairEditMatched(stair, () => editStair(stair, st => {
-      const own = [0, 1, 2].map(i => SG.stairFlightWidthFt(st, i) * 12);
-      if (leg === 0) {
-        const grow = (want - own[0]) / 12;
-        const dx = st.end.x - st.start.x, dz = st.end.z - st.start.z, len = Math.hypot(dx, dz) || 1;
-        const s = st.turn === 'left' ? -1 : 1;
-        const toTurn = { x: -dz / len * s, z: dx / len * s };
-        st.start = { ...st.start, x: st.start.x - toTurn.x * grow / 2, z: st.start.z - toTurn.z * grow / 2 };
-        st.end = { ...st.end, x: st.end.x - toTurn.x * grow / 2, z: st.end.z - toTurn.z * grow / 2 };
-        st.widthFt = want / 12;
-      }
-      own[leg] = want;
-      const top = Number(st.widthFt) * 12;
-      const arr = [null, ...legs.slice(1).map(i => (Math.abs(own[i] - top) > 1e-6 ? own[i] : null))];
-      if (arr.some(v => v != null)) st.flightWidthIn = arr; else delete st.flightWidthIn;
+      pushed = flightWidthInto(st, leg, want);
       return null;
     }, { follow: true }));
-    if (ok) sayOnStrip(`FLIGHT ${want}" wide -- the other flights stay as they were. UNDO puts it back.`);
+    if (ok) {
+      sayOnStrip(pushed > 1e-6
+        ? `FLIGHT ${want}" wide -- the well ran out, so the other flight moved out ${window.DraftFormatters.formatInchesOnly(pushed)}. UNDO puts it back.`
+        : `FLIGHT ${want}" wide -- its ${fix === 'well' ? 'WELL' : 'WALL'} side held. UNDO puts it back.`);
+    }
     return ok;
   };
-  // ITS WIDTH, IN INCHES: a side that lies on a wall's face stays on it and
-  // the flight grows away from it; free on both sides, it grows both ways.
-  // A later flight with a width of its own (flightWidthIn) changes by as
-  // much, so the flights keep their difference.
+  // WHICH EDGE A FLIGHT HOLDS (jb, 20 Dec 2026): 'wall' / 'well' on an L or
+  // U, 'left' / 'right' / 'auto' on a straight flight. Nothing moves now;
+  // the next width change keeps that side.
+  const setStairFlightFix = (stair, leg, side) => {
+    const SG = window.DraftStairGeometry;
+    const straight = !SG.stairShapeSplit(stair, SG.stairCurrentLayout(stair, stairLevels()));
+    const ok = stairEditMatched(stair, () => editStair(stair, st => {
+      const arr = [0, 1, 2].map(i => SG.stairFlightFix(st, i, straight));
+      arr[leg] = side;
+      const plain = straight ? 'auto' : 'wall';
+      if (arr.some(v => v !== plain)) st.flightFix = arr; else delete st.flightFix;
+      return null;
+    }, { follow: true }));
+    if (ok) {
+      const said = side === 'wall' ? 'its WALL side holds, the inner edge moves'
+        : side === 'well' ? 'its WELL side holds, the wall edge moves'
+        : side === 'auto' ? 'a side on a wall holds, else it grows both ways'
+        : `its ${side.toUpperCase()} side holds`;
+      sayOnStrip(`WIDTH CHANGES: ${said}.`);
+    }
+    return ok;
+  };
+  // ITS WIDTH, IN INCHES. A STRAIGHT FLIGHT: the side picked in FIXED
+  // holds (LEFT / RIGHT looking up); on AUTO a side that lies on a wall's
+  // face stays on it and the flight grows away from it, and free on both
+  // sides it grows both ways. AN L OR A U: every flight changes by as much,
+  // each holding its own FIXED side (flightWidthInto), so the flights keep
+  // their difference.
   const setStairWidth = (stair, inches) => {
+    const SG = window.DraftStairGeometry;
     const want = Math.round(Number(inches) * 8) / 8;
     if (!(want >= stairMinWidthIn())) {
       sayOnStrip(`STAIR WIDTH -- ${stairMinWidthIn()}" at the least.`);
       return false;
     }
+    const split = SG.stairShapeSplit(stair, SG.stairCurrentLayout(stair, stairLevels()));
+    if (split) {
+      let pushed = 0;
+      const ok = stairEditMatched(stair, () => editStair(stair, st => {
+        const by = want - (Number(st.widthFt) || 3) * 12;
+        const legs = split.shape === 'U' ? [0, 1, 2] : [0, 1];
+        const before = legs.map(i => SG.stairFlightWidthFt(st, i) * 12);
+        legs.forEach((leg, k) => {
+          const to = leg === 0 ? want : Math.max(stairMinWidthIn(), before[k] + by);
+          pushed += flightWidthInto(st, leg, to);
+        });
+        return null;
+      }, { follow: true }));
+      if (ok) {
+        sayOnStrip(pushed > 1e-6
+          ? `STAIR ${want}" wide -- the well ran out, so a flight moved out ${window.DraftFormatters.formatInchesOnly(pushed)}. UNDO puts it back.`
+          : `STAIR ${want}" wide -- each flight held its FIXED side. UNDO puts it back.`);
+      }
+      return ok;
+    }
     return stairEditMatched(stair, () => editStair(stair, st => {
       const frame = stairFrame(st);
-      const lock = stairLockNow(st);
+      const pick = SG.stairFlightFix(st, 0, true);
+      // LEFT looking up is the frame's +n side (stairLockNow's left).
+      const lock = pick === 'left' ? { left: true } : pick === 'right' ? { right: true } : stairLockNow(st);
       const half = (Number(st.widthFt) || 3) / 2, now = want / 24;
       const shift = lock?.left && !lock?.right ? half - now : lock?.right && !lock?.left ? now - half : 0;
       if (frame && shift) {
@@ -4871,7 +4956,7 @@
   // worked out again after, so the 9" stays on the wall side. UNTICKED, an
   // edit is the one flight's alone, as before.
   const STAIR_MATCH_FIELDS = ['shape', 'turn', 'winders', 'lowerWinders', 'midRisers',
-    'landExtraU', 'landExtraV', 'uGapIn', 'widthFt', 'flightWidthIn', 'upperLandExtraIn', 'rail', 'underside', 'riserBoards'];
+    'landExtraU', 'landExtraV', 'uGapIn', 'widthFt', 'flightWidthIn', 'flightFix', 'upperLandExtraIn', 'rail', 'underside', 'riserBoards'];
   const stairStackMates = stair => (stair ? stairStackOf(stair) : [])
     .filter(st => (st.view || 'plan') === (stair.view || 'plan'));
   const stairMatchOnto = (src, mate) => editStair(mate, st => {

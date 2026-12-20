@@ -89,9 +89,12 @@ const timberFixture = () => {
 
 
 const UP_ID = 12;
+// These pin every flight's FIXED side to WELL -- how a width change worked
+// before 20 Dec 2026 (the inside edge held). WALL, the default now, is in
+// stair-flight-fixed-side.spec.js.
 const fileWith = (extra = {}) => {
   const f = timberFixture();
-  f.stairs = f.stairs.filter(s => s.id === UP_ID).map(s => ({ ...s, ...extra }));
+  f.stairs = f.stairs.filter(s => s.id === UP_ID).map(s => ({ flightFix: ['well', 'well', 'well'], ...s, ...extra }));
   return f;
 };
 // Each flight's two edges and width, each landing's ring, in inches.
