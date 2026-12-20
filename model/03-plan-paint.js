@@ -2392,6 +2392,9 @@
       // THE GROUND FIRST, under the lot and the footprint (jb, 29 Nov 2026:
       // "fill in the site area and leave a hole for the house"), model/24.
       window.ModelGround?.paint(ctx);
+      // THE DECKS, over the grass and under the roof footprint (jb, 20 Dec
+      // 2026: drawn like the deck stairs are here), model/26.
+      window.ModelDeckStairs?.paintSiteDecks?.(ctx);
       ctx.save();
       // AND THE PROPERTY LINE IN THE SKIN'S INK (Movie, 14 Oct: "on the
       // NIGHT make them bright thick white"). The sheet paints it black,
