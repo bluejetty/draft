@@ -1920,14 +1920,19 @@
   // LAYOUT sheet, print, PDF and DXF reads it. ROUGH (no key) is the old
   // look; ARCHICAD is render-2d's ARCHICAD_DIM. Stands beside SCALE on the
   // plan's dims chips and on an elevation or section's.
-  const DIM_STYLE_CHOICES = [['rough', 'ROUGH'], ['archicad', 'ARCHICAD']];
+  // THE WORDS ON THE PICK (jb, 20 Dec 2026: "rename the ARCHICAD dims to
+  // FINE-SLASH and name the ROUGH one THICK-ARROW"), after what each draws:
+  // filled arrowheads on a heavy line, or 45-degree slash ticks on a fine
+  // one. The saved values stay 'rough' / 'archicad', so every file keeps
+  // its pick.
+  const DIM_STYLE_CHOICES = [['rough', 'THICK-ARROW'], ['archicad', 'FINE-SLASH']];
   const dimStyleNow = () => (drawing?.dimStyle === 'archicad' ? 'archicad' : 'rough');
   const makeStylePick = id => {
     const pick = document.createElement('select');
     pick.className = 'sel-chip';
     pick.id = id;
     pick.dataset.dimStyle = '';
-    pick.title = 'DIM STYLE -- how every dimension in this house is drawn, on screen and on the sheets: ROUGH (arrowheads) or ARCHICAD (thin grey lines, slash ticks, 13\' for whole feet)';
+    pick.title = 'DIM STYLE -- how every dimension in this house is drawn, on screen and on the sheets: THICK-ARROW (filled arrowheads) or FINE-SLASH (thin grey lines, 45-degree slash ticks, 13\' for whole feet)';
     DIM_STYLE_CHOICES.forEach(([value, label]) => pick.append(new Option(`DIMS: ${label}`, value)));
     pick.addEventListener('change', () => {
       if (!drawing) return;

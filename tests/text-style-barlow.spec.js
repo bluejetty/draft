@@ -177,3 +177,27 @@ for (const style of ['rough', 'barlow']) {
     if (style === 'barlow') expect(condensed).toBe(0); else expect(condensed).toBeGreaterThan(0);
   });
 }
+
+// THE WORDS ON THE DIMS PICK (jb, 20 Dec 2026): "rename the ARCHICAD dims to
+// FINE-SLASH and name the ROUGH one THICK-ARROW". The saved values are the
+// same, so a file keeps its pick.
+test('DIMS reads THICK-ARROW / FINE-SLASH, values unchanged', async ({ page }) => {
+  await open(page, drawing({}));
+  const opts = await page.locator('#dim-style option').evaluateAll(o => o.map(x => [x.value, x.textContent]));
+  expect(opts).toEqual([['rough', 'DIMS: THICK-ARROW'], ['archicad', 'DIMS: FINE-SLASH']]);
+});
+
+// A NEW FILE STARTS FINE-SLASH AND BARLOW (jb, 20 Dec 2026: "make
+// FINE-SLASH the default too" ... "and the TEXT make BARLOW the default
+// too"); a file saved before with no pick still opens as it always looked.
+test('NEW starts FINE-SLASH and BARLOW; an old file without a pick stays THICK-ARROW / ROUGH', async ({ page }) => {
+  await open(page, drawing({}));
+  await expect(page.locator('#dim-style')).toHaveValue('rough');
+  await expect(page.locator('#text-style')).toHaveValue('rough');
+  await page.locator('#file-new').click();
+  const discard = page.locator('[data-guard-discard]');
+  if (await discard.isVisible().catch(() => false)) await discard.click();
+  await page.waitForFunction(() => drawing && (drawing.walls || []).length === 0, null, { timeout: 10000 });
+  expect(await page.evaluate(() => [drawing.dimStyle, drawing.textStyle])).toEqual(['archicad', 'barlow']);
+  expect(await page.evaluate(() => window.DraftPlanFont.current())).toBe('barlow');
+});
