@@ -1271,7 +1271,9 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
           // moves.
           // + ELECTRIC (jb, 6 Dec 2026): the symbol to place by hand on a
           // floor's ELECTRIC card (model/33).
-          selects: ['dim-scale', 'electric-place', 'file-ext'],
+          // + DIMS: ROUGH / ARCHICAD beside DIM SCALE (jb, 19 Dec 2026): how
+          // every dimension is drawn; it builds nothing, so no absence row moves.
+          selects: ['dim-scale', 'dim-style', 'electric-place', 'file-ext'],
           // THE LENGTH BOX and the SAVE AS name, plus ONE file input -- the
           // drawing picker OPEN hangs on. It is named here rather than
           // counted because this row is what the INSERT UNDERLAY absence
