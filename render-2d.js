@@ -4869,7 +4869,6 @@ if (!window.DraftRender2D) {
   // extension lines, short heavier 45-degree slashes in black at each end,
   // extension lines run a little past the line, plain Barlow figures sitting
   // just above it, and whole feet written short (13', but 6'-8 1/2").
-  const DIM_STYLES = Object.freeze(['rough', 'archicad']);
   const dimStyleIsArchicad = env => Boolean(env && env.dimStyle === 'archicad');
   // jb, 20 Dec 2026: "my drawing only shortens the dimension if it is full
   // feet ... if 1/2" or 1/4" was on the dimension that would also be added".
@@ -6568,7 +6567,6 @@ if (!window.DraftRender2D) {
     deckHatch2D,
     drawBoneyardMark2D,
     drawDimension2D,
-    DIM_STYLES,
     archicadFigure2D,
     drawDimTick2D,
     ARCHICAD_DIM,
