@@ -4037,14 +4037,27 @@
       addPick('risers', g => runDim(runs[0], 'risers', 1, g));
     }
     // STAIR TO WALL (jb's sketch, 20 Dec 2026): from each side of the stair
-    // straight out to the inside face of an outside wall within 6 ft, the
-    // gap in inches. Read-only for now (no box sets it yet): grey, no click.
+    // straight out to an outside wall within 6 ft. Where the panel has a
+    // FROM WALL box for that side it is a clickable dimension to the house
+    // outline (the wall's outside face, as the box measures); where it has
+    // none, a grey gap to the inside face, read-only.
+    // The boxes name v toward the turn (straight: v = the flight's left-
+    // hand normal, as here); on a stair turning the other way, swap.
+    const mid = r => r && (r.start ? { x: r.start.x + r.dir.x * r.lenFt / 2, z: r.start.z + r.dir.z * r.lenFt / 2 } : null);
+    const turnSign = runs[1] ? Math.sign(V(mid(runs[1])) - V(mid(runs[0]))) || 1 : 1;
+    const wallKey = side => `wall-${turnSign < 0 && side[0] === 'v' ? (side === 'vMin' ? 'vMax' : 'vMin') : side}`;
     if (inn) {
       const wallDims = el('g', { 'data-stair-wall-dims': '', 'pointer-events': 'none' });
       svg.insertBefore(wallDims, picks);
       const grey = '#aab3c2';
-      sides.forEach(({ from, dir, gap: t }) => {
+      sides.forEach(({ side, from, dir, gap: t }) => {
         if (!(t < 6) || t < 0.04) return;
+        const key = wallKey(side);
+        if (hasKey(key) && opts.pick && opts.keys) {
+          const out = { x: from.x + dir.x * (t + wallThick), z: from.z + dir.z * (t + wallThick) };
+          addPick(key, (g, txt) => dim(from, out, txt ?? sayIn(key), g));
+          return;
+        }
         const to = { x: from.x + dir.x * t, z: from.z + dir.z * t };
         const [x1, y1] = P(from), [x2, y2] = P(to);
         el('line', { x1, y1, x2, y2, stroke: grey, 'stroke-width': 1, 'stroke-dasharray': '3 2' }, wallDims);
