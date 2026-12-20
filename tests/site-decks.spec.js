@@ -1,7 +1,8 @@
 // DECKS ON THE SITE PLAN (jb, 20 Dec 2026): "can we show the deck lines in a
 // similar way as the outdoor stairs are shown on the site plan". Every deck
 // draws on SITE as its stair does: page-coloured, outlined in the stair ink,
-// with the deck's light diagonal hatch (model/26 paintSiteDecks).
+// see-through like the stair (jb: "make the inner deck area transparent";
+// model/26 paintSiteDecks).
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers');
 
@@ -38,7 +39,7 @@ const FILE = {
   deckStairs: [{ id: 'deckstair-1', levelId: 3, deckId: 'deck-e', start: { x: 8, z: -10 }, dir: { x: 1, z: 0 }, widthIn: 42 }],
 };
 
-test('SITE plan: a deck is drawn like its stair, page-coloured with an inked edge and the deck hatch', async ({ page }) => {
+test('SITE plan: a deck is drawn like its stair, an inked edge with the grass showing through', async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 900 });
   await h.openModel(page, { webgl: false });
   await page.evaluate(async file => {
@@ -66,10 +67,8 @@ test('SITE plan: a deck is drawn like its stair, page-coloured with an inked edg
   if (process.env.SITE_DECK_SHOTS) await page.screenshot({ path: `${process.env.SITE_DECK_SHOTS}/site-decks.png` });
   const dark = p => p[0] + p[1] + p[2] < 450;
   expect(px.edge.some(dark)).toBe(true);
-  // Across the deck: mostly the light page, with the faint hatch lines crossing it.
+  // Across the deck: no fill and no hatch, every pixel the same as the ground beside it.
   const sum = p => p[0] + p[1] + p[2];
-  const light = px.ink.filter(p => sum(p) > 600).length;
-  const marked = px.ink.filter(p => sum(p) < Math.max(...px.ink.map(sum)) - 30).length;
-  expect(light).toBeGreaterThan(px.ink.length * 0.7);
-  expect(marked).toBeGreaterThan(0);
+  const sums = px.ink.map(sum);
+  expect(Math.max(...sums) - Math.min(...sums)).toBeLessThan(40);
 });
