@@ -1669,7 +1669,9 @@ suite('shapeHatches', 'the five fills jb named, the dot screen, and the eight fi
   expect('black, grey, light grey, white, transparent, dots lead the list',
     ids.slice(0, 6).join(','), 'black,grey,lightgrey,white,transparent,dots');
   expect('then the eight exterior finishes, stucco left out because it draws nothing',
-    ids.slice(6).join(','), 'siding_h,siding_v_bb,shake,ledgestone,ashlar,roundstone,fieldstone,brick');
+    ids.slice(6, 14).join(','), 'siding_h,siding_v_bb,shake,ledgestone,ashlar,roundstone,fieldstone,brick');
+  expect('then CONC and GRASS, scattered marks (jb, 20 Dec 2026)',
+    ids.slice(14).join(','), 'conc,grass');
   expect('BLACK is black ink, not a skin role', H[0].fill, '#000000');
   expect('WHITE is opaque paper', H.find(h => h.id === 'white').fill, '#ffffff');
   expect('TRANSPARENT fills nothing', H.find(h => h.id === 'transparent').fill, null);
@@ -1681,6 +1683,28 @@ suite('shapeHatchOf', 'names a hatch or nothing', R => {
   expect('a finish id carries its finish', R.shapeHatchOf('brick').finish, 'brick');
   expect('an unknown id is nothing, not a default', R.shapeHatchOf('earth'), null);
   expect('absent is nothing', R.shapeHatchOf(undefined), null);
+  expect('CONC is scattered', R.shapeHatchOf('conc').scatter, 'conc');
+  expect('GRASS is scattered', R.shapeHatchOf('grass').scatter, 'grass');
+});
+
+suite('shapeHatchFill2D', 'a SHAPE hatch in any painter\'s ring (the deck stair pad), marks in the ink given', R => {
+  const pts = TRI.map(toS);
+  let ctx = recordingCtx();
+  expect('an unknown hatch draws nothing and says so', R.shapeHatchFill2D(ctx, toS, pts, 'earth', '#ff0000'), false);
+  expect('and paints nothing', ctx.tape.length, 0);
+  ctx = recordingCtx();
+  expect('BLACK fills', R.shapeHatchFill2D(ctx, toS, pts, 'black', '#ff0000'), true);
+  expect('in its own black, not the ink', sets(ctx, 'fillStyle').includes('#000000'), true);
+  ctx = recordingCtx();
+  R.shapeHatchFill2D(ctx, toS, pts, 'dots', '#FF0000');
+  expect('DOTS are inked in the colour given', sets(ctx, 'fillStyle').includes('#ff0000'), true);
+  expect('and clipped to the ring', count(ctx, 'clip') >= 1, true);
+});
+
+suite('shapeHatchInk', 'a shape\'s HATCH COLOUR, or black', R => {
+  expect('a #rrggbb is kept, lower case', R.shapeHatchInk('#2E8B57'), '#2e8b57');
+  expect('absent is black', R.shapeHatchInk(undefined), '#000000');
+  expect('anything else is black', R.shapeHatchInk('green'), '#000000');
 });
 
 suite('shapeDashOf', 'absent and DASHED are the 7,4 the shape has always worn', R => {
@@ -5160,7 +5184,7 @@ function coverage() {
     ['drawRoof2D wash left on the old brown while the outline moves', unDeriveRoofWash],
     ['drawShape2D preview back on the hardcoded night green', unDeriveShapePreview],
     ['drawShape2D the outline strokes the dots instead of the shape', src => {
-      const out = src.replace("      if (hatch && hatch.dots) { dotScreen(ctx, flatPoints); trace(); }\n", "      if (hatch && hatch.dots) { dotScreen(ctx, flatPoints); }\n");
+      const out = src.replace("      if (hatch && hatch.dots) { dotScreen(ctx, flatPoints, ink); trace(); }\n", "      if (hatch && hatch.dots) { dotScreen(ctx, flatPoints, ink); }\n");
       if (out === src) throw new Error('the dot pass moved');
       return out;
     }],

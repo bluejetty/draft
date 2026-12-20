@@ -1012,6 +1012,14 @@ if (!window.DraftRender2D) {
     Object.freeze({ id: 'roundstone',  label: 'ROUNDSTONE',  fill: null, finish: 'roundstone' }),
     Object.freeze({ id: 'fieldstone',  label: 'FIELDSTONE',  fill: null, finish: 'fieldstone' }),
     Object.freeze({ id: 'brick',       label: 'BRICK',       fill: null, finish: 'brick' }),
+    // CONCRETE AND GRASS (jb, 20 Dec 2026: "for SHAPE can we add CONC hatch
+    // ... it has triangle and little lines" -- read off his 142 MAZ section
+    // sheet, the foundation wall: dots scattered through it and small open
+    // triangles turned every which way; and "add both GRASS and CONCRETE
+    // hatch ... it should show little clumps of about 3 blades of grass").
+    // No grass hatch was in his PDFs, so GRASS is clumps of three blades.
+    Object.freeze({ id: 'conc',        label: 'CONC',        fill: null, scatter: 'conc' }),
+    Object.freeze({ id: 'grass',       label: 'GRASS',       fill: null, scatter: 'grass' }),
   ]);
   function shapeHatchOf(id) {
     return SHAPE_HATCHES.find(h => h.id === String(id ?? '')) || null;
@@ -1021,7 +1029,7 @@ if (!window.DraftRender2D) {
   // the "wall face", clipped to the shape, at the plan's own scale, in black
   // ink. Both modules are read at draw time, so a page that loads neither
   // (the Real Estate plan) draws the wash and nothing throws.
-  const finishScreen = (ctx, toS, screenPoints, finishId) => {
+  const finishScreen = (ctx, toS, screenPoints, finishId, ink = DOT_INK) => {
     const FP = window.DraftFinishPatterns, WT = window.DraftWallTypes;
     const finish = FP && WT && WT.finishById ? WT.finishById(finishId) : null;
     if (!finish || finish.id !== finishId) return;
@@ -1032,10 +1040,126 @@ if (!window.DraftRender2D) {
     const box = { x0: Math.min(...xs), x1: Math.max(...xs), yTop: Math.min(...ys), yBottom: Math.max(...ys), pxPerFt };
     ctx.save();
     ctx.clip();
-    FP.drawFinish(ctx, box, finish, { line: DOT_INK });
+    FP.drawFinish(ctx, box, finish, { line: ink });
     ctx.restore();
   };
 
+  // THE HATCH'S OWN COLOUR (jb, 20 Dec 2026: "a seperate PROP. for it so
+  // the color of the hatch can be changes seperate from the hatch type"). A
+  // shape's `hatchColor` inks the marks of a patterned hatch -- the dots,
+  // CONC, GRASS and the finishes. The solid fills are colours by name and
+  // keep them. Absent or not a #rrggbb, the marks are black as before.
+  function shapeHatchInk(color) {
+    const hex = String(color ?? '').trim();
+    return /^#[0-9a-f]{6}$/i.test(hex) ? hex.toLowerCase() : DOT_INK;
+  }
+
+  // CONC AND GRASS ARE SCATTERED, not ruled: each cell of a screen grid
+  // (hung off the shape's first corner, like the dots, so a pan carries the
+  // marks with the shape) throws its own marks from a number made of its
+  // column and row. The same cell always throws the same marks, so a repaint
+  // never shimmers, and no two neighbours match, so no tile repeat shows.
+  // Sized on the SCREEN like the dot screen, so the hatch reads as concrete
+  // or grass at every zoom.
+  const cellRandom = (col, row) => {
+    let seed = (Math.imul(col | 0, 73856093) ^ Math.imul(row | 0, 19349663) ^ 0x5bd1e995) >>> 0;
+    return () => {
+      seed = (seed + 0x6d2b79f5) >>> 0;
+      let t = seed;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  const CONC_CELL_PX = 16;
+  const GRASS_CELL_PX = 18;
+  // Each visible cell of the screen, with its own random stream and corner.
+  const eachScreenCell = (ctx, screenPoints, pitch, visit) => {
+    const xs = screenPoints.map(p => p.x), ys = screenPoints.map(p => p.y);
+    const glassW = ctx.canvas ? ctx.canvas.width : Infinity;
+    const glassH = ctx.canvas ? ctx.canvas.height : Infinity;
+    const x0 = Math.max(Math.min(...xs), -pitch), x1 = Math.min(Math.max(...xs), glassW + pitch);
+    const y0 = Math.max(Math.min(...ys), -pitch), y1 = Math.min(Math.max(...ys), glassH + pitch);
+    if (x1 <= x0 || y1 <= y0) return;
+    const ax = screenPoints[0].x, ay = screenPoints[0].y;
+    const r0 = Math.floor((y0 - ay) / pitch) - 1, r1 = Math.ceil((y1 - ay) / pitch);
+    const c0 = Math.floor((x0 - ax) / pitch) - 1, c1 = Math.ceil((x1 - ax) / pitch);
+    for (let row = r0; row <= r1; row += 1) {
+      for (let col = c0; col <= c1; col += 1) {
+        visit(ax + col * pitch, ay + row * pitch, cellRandom(col, row));
+      }
+    }
+  };
+  // CONCRETE, as on jb's MAZ sheet: two dots a cell (r 0.8-1.2 px), and in
+  // about one cell in six a small OPEN triangle, 6-8 px a side, turned any
+  // way -- the PDF's triangle is about four dots across -- and in about one
+  // in ten a short stroke, jb's "little lines".
+  const concScreen = (ctx, screenPoints, ink) => {
+    const dots = new Path2D(), strokes = new Path2D();
+    eachScreenCell(ctx, screenPoints, CONC_CELL_PX, (cx, cy, rnd) => {
+      for (let k = 0; k < 2; k += 1) {
+        const x = cx + rnd() * CONC_CELL_PX, y = cy + rnd() * CONC_CELL_PX, r = 0.8 + rnd() * 0.4;
+        dots.moveTo(x + r, y);
+        dots.arc(x, y, r, 0, Math.PI * 2);
+      }
+      if (rnd() < 0.17) {
+        const x = cx + rnd() * CONC_CELL_PX, y = cy + rnd() * CONC_CELL_PX;
+        const side = 6 + rnd() * 2, turn = rnd() * Math.PI * 2, rad = side / Math.sqrt(3);
+        for (let k = 0; k <= 3; k += 1) {
+          const a = turn + (k % 3) * (Math.PI * 2 / 3);
+          const px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad;
+          if (k) strokes.lineTo(px, py); else strokes.moveTo(px, py);
+        }
+      }
+      if (rnd() < 0.1) {
+        const x = cx + rnd() * CONC_CELL_PX, y = cy + rnd() * CONC_CELL_PX;
+        const len = 3 + rnd() * 2, turn = rnd() * Math.PI;
+        strokes.moveTo(x - Math.cos(turn) * len / 2, y - Math.sin(turn) * len / 2);
+        strokes.lineTo(x + Math.cos(turn) * len / 2, y + Math.sin(turn) * len / 2);
+      }
+    });
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = ink;
+    ctx.fill(dots);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1;
+    ctx.lineJoin = 'round';
+    ctx.setLineDash([]);
+    ctx.stroke(strokes);
+    ctx.restore();
+  };
+  // GRASS: a tuft of three blades in every cell, its foot thrown round the
+  // cell -- jb's "little clumps of about 3 blades". The feet stand a little
+  // apart and the outer two bow outward as they rise, so a tuft reads as
+  // grass and not as an arrowhead: a middle blade 6-8 px, near upright, and
+  // one either side about three quarters of it.
+  const grassScreen = (ctx, screenPoints, ink) => {
+    const blades = new Path2D();
+    eachScreenCell(ctx, screenPoints, GRASS_CELL_PX, (cx, cy, rnd) => {
+      const x = cx + (0.15 + rnd() * 0.7) * GRASS_CELL_PX, y = cy + (0.45 + rnd() * 0.5) * GRASS_CELL_PX;
+      const tilt = (rnd() - 0.5) * 0.25;
+      const middle = 6 + rnd() * 2;
+      [[-1, 0.75], [0, 1], [1, 0.75]].forEach(([side, share]) => {
+        const len = middle * share * (0.9 + rnd() * 0.2);
+        const foot = x + side * 1.6;
+        const lean = tilt + side * (0.45 + rnd() * 0.15);
+        const tipX = foot + Math.sin(lean) * len, tipY = y - Math.cos(lean) * len;
+        // Bent: the blade leaves the ground near upright and leans at the tip.
+        blades.moveTo(foot, y);
+        blades.quadraticCurveTo(foot + Math.sin(tilt) * len * 0.5, y - len * 0.6, tipX, tipY);
+      });
+    });
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([]);
+    ctx.stroke(blades);
+    ctx.restore();
+  };
+  const SCATTER_SCREENS = Object.freeze({ conc: concScreen, grass: grassScreen });
   // THE NEWSPAPER SCREEN: black dots on a staggered grid, 6 px apart on the
   // SCREEN whatever the zoom, so the tone reads as a tone at every scale
   // rather than closing to a wash when zoomed out or opening to polka dots
@@ -1047,7 +1171,7 @@ if (!window.DraftRender2D) {
   const DOT_PITCH_PX = 6;
   const DOT_RADIUS_PX = Math.sqrt(0.25 * DOT_PITCH_PX * DOT_PITCH_PX / Math.PI);
   const DOT_INK = '#000000';
-  const dotScreen = (ctx, screenPoints) => {
+  const dotScreen = (ctx, screenPoints, ink = DOT_INK) => {
     const xs = screenPoints.map(p => p.x), ys = screenPoints.map(p => p.y);
     // Clipped to the glass as well as the shape: a shape zoomed far in is
     // acres of off-screen dots nobody sees.
@@ -1060,7 +1184,7 @@ if (!window.DraftRender2D) {
     const startRow = Math.floor((y0 - ay) / DOT_PITCH_PX);
     ctx.save();
     ctx.clip();
-    ctx.fillStyle = DOT_INK;
+    ctx.fillStyle = ink;
     ctx.beginPath();
     for (let row = startRow; ay + row * DOT_PITCH_PX <= y1; row += 1) {
       const y = ay + row * DOT_PITCH_PX;
@@ -1075,6 +1199,23 @@ if (!window.DraftRender2D) {
     ctx.fill();
     ctx.restore();
   };
+
+  // A SHAPE HATCH FOR ANY PAINTER that fills a ring of its own with one (jb,
+  // 20 Dec 2026: the deck stair's concrete pad wears CONC, "transparent with
+  // the hatch marks light grey", and "i can also adjust that hatch myself").
+  // Fills the path the caller has just traced -- solid, dots, a finish, CONC
+  // or GRASS, exactly as a SHAPE does -- with `ink` for the marks. False for
+  // an id it does not know, so the caller draws nothing.
+  function shapeHatchFill2D(ctx, toS, screenPoints, id, ink) {
+    const hatch = shapeHatchOf(id);
+    if (!hatch || !Array.isArray(screenPoints) || screenPoints.length < 3) return false;
+    const mark = shapeHatchInk(ink);
+    if (hatch.fill) { ctx.fillStyle = hatch.fill; ctx.fill(); }
+    if (hatch.dots) dotScreen(ctx, screenPoints, mark);
+    if (hatch.finish) finishScreen(ctx, toS, screenPoints, hatch.finish, mark);
+    if (hatch.scatter) SCATTER_SCREENS[hatch.scatter](ctx, screenPoints, mark);
+    return true;
+  }
 
   // THE OUTLINE'S LINETYPE (jb, 6 Nov: "LINETYPE for the exterior line. offer
   // all the linetypes we have already"): the four of line-styles.js. A shape
@@ -1138,8 +1279,10 @@ if (!window.DraftRender2D) {
         ctx.fillStyle = hatch.fill;
         ctx.fill();
       }
-      if (hatch && hatch.dots) { dotScreen(ctx, flatPoints); trace(); }
-      if (hatch && hatch.finish) { finishScreen(ctx, toS, flatPoints, hatch.finish); trace(); }
+      const ink = shapeHatchInk(shape.hatchColor);
+      if (hatch && hatch.dots) { dotScreen(ctx, flatPoints, ink); trace(); }
+      if (hatch && hatch.finish) { finishScreen(ctx, toS, flatPoints, hatch.finish, ink); trace(); }
+      if (hatch && hatch.scatter) { SCATTER_SCREENS[hatch.scatter](ctx, flatPoints, ink); trace(); }
     }
     ctx.strokeStyle = preview ? atAlpha(env.shapeColor, 0.72) : env.shapeColor;
     ctx.lineWidth = 1.5;
@@ -6548,6 +6691,8 @@ if (!window.DraftRender2D) {
     drawShape2D,
     shapeHatches,
     shapeHatchOf,
+    shapeHatchInk,
+    shapeHatchFill2D,
     shapeDashOf,
     drawFixture2D,
     drawWetFloors2D,

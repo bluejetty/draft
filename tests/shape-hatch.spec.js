@@ -95,13 +95,13 @@ const inside = (page, x, z, half) => page.evaluate(([wx, wz, hw]) => {
   return { dark: dark / n, light: light / n, same: same / n, tone: ink / n, mid: [d[mid], d[mid + 1], d[mid + 2]] };
 }, [x, z, half]);
 
-test('the SHAPE panel offers fourteen hatches, four linetypes, a label, SHOW AREA and the floorings; each writes the shape and one UNDO takes it back', async ({ page }) => {
+test('the SHAPE panel offers sixteen hatches, four linetypes, a label, SHOW AREA and the floorings; each writes the shape and one UNDO takes it back', async ({ page }) => {
   await open(page, drawing([S('s1', square(0, 0, 10, 8))]));
   const { at } = await zoomTo(page, 40);
   await selectShape(page, at, 5, 4);
-  // NONE and the fourteen: the five jb named, the dots, and the eight
-  // exterior finishes that put a mark on the sheet.
-  await expect(page.locator('[data-shape-hatch]')).toHaveCount(15);
+  // NONE and the sixteen: the five jb named, the dots, the eight exterior
+  // finishes that put a mark on the sheet, and CONC and GRASS.
+  await expect(page.locator('[data-shape-hatch]')).toHaveCount(17);
   await expect(page.locator('[data-shape-hatch="dots"]')).toContainText('DOTS 25%');
   await expect(page.locator('[data-shape-hatch="brick"]')).toContainText('BRICK');
   await expect(page.locator('[data-shape-style]')).toHaveCount(4);
@@ -259,4 +259,67 @@ test('two shapes picked together take one hatch in one undo, and the next shape 
   d = await saved(page);
   expect(d.shapes).toHaveLength(3);
   expect([d.shapes[2].hatch, d.shapes[2].style]).toEqual(['dots', 'dotdash']);
+});
+
+// CONC AND GRASS, AND THE HATCH'S OWN COLOUR (jb, 20 Dec 2026: "for SHAPE can
+// we add CONC hatch ... it has triangle and little lines" -- "add both GRASS
+// and CONCRETE hatch" -- "little clumps of about 3 blades of grass" -- "a
+// seperate PROP. for it so the color of the hatch can be changes seperate
+// from the hatch type").
+test('CONC and GRASS mark the shape; HATCH COLOUR inks the marks, is saved, read back, remembered, and one UNDO takes it back', async ({ page }) => {
+  await open(page, drawing([
+    S('s1', square(0, 0, 10, 8), { hatch: 'conc' }),
+    S('s2', square(12, 0, 10, 8), { hatch: 'grass', hatchColor: '#1e8c3a' }),
+    S('s3', square(24, 0, 10, 8), { hatch: 'transparent' }),
+  ]));
+  const { at } = await zoomTo(page, 20);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  const conc = await inside(page, 5, 4, 15);
+  const grass = await inside(page, 17, 4, 15);
+  const bare = await inside(page, 29, 4, 15);
+  // Marks, not a wash: some ink, most of the box still paper.
+  expect(conc.tone, 'CONC puts marks down').toBeGreaterThan(bare.tone + 0.03);
+  expect(conc.tone, 'CONC is a hatch, not a fill').toBeLessThan(0.4);
+  expect(grass.tone, 'GRASS puts marks down').toBeGreaterThan(bare.tone + 0.02);
+  // GRASS's marks are the green it was given.
+  const green = await page.evaluate(([wx, wz, hw]) => {
+    const c = document.getElementById('plan');
+    const [cx, cz, scale] = c.getAttribute('data-view').trim().split(/\s+/).map(Number);
+    const r = c.getBoundingClientRect();
+    const dpr = c.width / r.width;
+    const px = Math.round(((wx - cx) * scale + r.width / 2) * dpr);
+    const py = Math.round(((wz - cz) * scale + r.height / 2) * dpr);
+    const size = Math.round(hw * dpr);
+    const d = c.getContext('2d').getImageData(px - size, py - size, size * 2 + 1, size * 2 + 1).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 1] - d[i] > 40 && d[i + 1] - d[i + 2] > 40) n += 1;
+    return n;
+  }, [17, 4, 30]);
+  expect(green, 'GRASS drawn in its HATCH COLOUR').toBeGreaterThan(20);
+  // THE PANEL: the chips, and HATCH COLOUR under HATCH.
+  await selectShape(page, at, 5, 4);
+  await expect(page.locator('[data-shape-hatch="conc"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-shape-hatch="grass"]')).toContainText('GRASS');
+  await expect(page.locator('[data-shape-hatch-color-black]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-shape-hatch-color]').evaluate(el => {
+    el.value = '#aa3300';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.waitForTimeout(80);
+  let d = await saved(page);
+  expect(d.shapes.find(s => s.id === 's1').hatchColor).toBe('#aa3300');
+  expect(d.shapes.find(s => s.id === 's1').hatch, 'the colour leaves the hatch type alone').toBe('conc');
+  expect(d.shapes.find(s => s.id === 's2').hatchColor, 'and the file keeps the colour it read').toBe('#1e8c3a');
+  // ONE UNDO takes the whole pick back.
+  await undo(page);
+  d = await saved(page);
+  expect('hatchColor' in d.shapes.find(s => s.id === 's1')).toBe(false);
+  // BLACK takes the colour off the record.
+  await selectShape(page, at, 17, 4);
+  await expect(page.locator('[data-shape-hatch-color]')).toHaveValue('#1e8c3a');
+  await page.locator('[data-shape-hatch-color-black]').click();
+  d = await saved(page);
+  expect('hatchColor' in d.shapes.find(s => s.id === 's2')).toBe(false);
 });
