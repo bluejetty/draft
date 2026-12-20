@@ -14,6 +14,7 @@ const MAIN_FL = 3, SECOND = 5;
 const STAIR_ID = 8911;
 const SHOTS = process.env.STAIR_DISPLAY_SHOTS || '';
 if (SHOTS) test.use({ deviceScaleFactor: 2 });
+test.setTimeout(60000);
 
 const rect = (wide = 40, deep = 32) => [
   { x: -wide / 2, y: 0, z: -deep / 2 }, { x: wide / 2, y: 0, z: -deep / 2 },
@@ -141,5 +142,115 @@ test('a straight flight: WIDTH lights the line across it; no landings section', 
   await expect(display(page)).toHaveAttribute('data-lit', 'w-all');
   expect(await litFigures(page)).toEqual(['36"']);
   await shot(page, '1-straight-width-lit');
+  expect(errors).toEqual([]);
+});
+
+// (jb, 20 Dec 2026) "can we show dims like this on the stair sidebar
+// drawing so i can click which one i need to change". Every size with a
+// box is drawn on the little stair at once; a click puts the cursor in
+// its box, the number picked, so typing replaces it.
+const picks = page => win(page).locator('[data-stair-pick]').evaluateAll(g => g.map(e => e.dataset.stairPick));
+// The stair's own sizes (the FROM WALL gaps are checked on their own).
+const sizePicks = async page => (await picks(page)).filter(k => !k.startsWith('wall-'));
+test('the little stair shows every dimension; a click on one goes to its box', async ({ page }) => {
+  const errors = await openPicked(page, stair({ midRisers: 3 }));
+  expect((await sizePicks(page)).sort()).toEqual(['between', 'land-u', 'land-v', 'land-v', 'ov-u', 'ov-v', 'split', 'w-0', 'w-1', 'w-2']);
+  // Each quiet figure is that box's own number.
+  const landingWidth = await win(page).locator('[data-prop-row="landing width"] input').inputValue();
+  await expect(win(page).locator('[data-stair-pick="land-v"] [data-pick-figure]').last()).toHaveText(`${landingWidth}"`);
+  // (jb's mark-up) LANDING LENGTH on both sides; each landing's own width
+  // down the far end, beside the middle run (no room to split here, so
+  // they go to LANDING WIDTH; with room, to UPPER LANDING EXTRA below).
+  await expect(win(page).locator('[data-stair-pick="land-u"] [data-pick-figure]')).toHaveCount(2);
+  await expect(win(page).locator('[data-stair-pick="land-v"] [data-pick-figure]')).toHaveCount(3);
+  await shot(page, '6-U-all-dims');
+  // Hover: gold, named under the picture.
+  await win(page).locator('[data-stair-pick="w-1"] [data-pick-figure]').hover();
+  await expect(display(page)).toHaveAttribute('data-lit', 'w-1');
+  await expect(hint(page)).toContainText('MIDDLE FLIGHT WIDTH');
+  // Click: the cursor lands in MIDDLE FLIGHT WIDTH, number picked.
+  await win(page).locator('[data-stair-pick="w-1"] [data-pick-figure]').click();
+  const box = win(page).locator('[data-prop-row="flight width 2"] input');
+  await expect(box).toBeFocused();
+  // The number is picked: typing replaces it (a number box keeps no
+  // selection range to read, so the typing is the check).
+  await page.keyboard.type('42');
+  await expect(box).toHaveValue('42');
+  await page.keyboard.press('Enter');
+  // The middle flight now draws 42" (the panel rebuilds; its box reads it).
+  await expect(win(page).locator('[data-prop-row="flight width 2"] input')).toHaveValue('42');
+  await expect(win(page).locator('[data-stair-pick="w-1"] [data-pick-figure]')).toHaveText('42"');
+  // OVERALL WIDTH, from its line on the picture.
+  await win(page).locator('[data-stair-pick="ov-v"] [data-pick-figure]').click();
+  await expect(win(page).locator('[data-prop-row="overall width"] input')).toBeFocused();
+  await expect(display(page)).toHaveAttribute('data-lit', 'ov-v');
+  expect(errors).toEqual([]);
+});
+
+test('an L and a straight flight carry their own dimensions to click', async ({ page }) => {
+  let errors = await openPicked(page, stair({ shape: 'L' }));
+  expect((await sizePicks(page)).sort()).toEqual(['lx-u', 'lx-v', 'ov-u', 'ov-v', 'split', 'w-0', 'w-1']);
+  await shot(page, '7-L-all-dims');
+  await win(page).locator('[data-stair-pick="lx-u"] [data-pick-figure]').click();
+  await expect(win(page).locator('[data-prop-row="landing u"] input')).toBeFocused();
+  expect(errors).toEqual([]);
+  errors = await openPicked(page, stair({ shape: 'straight' }));
+  expect((await sizePicks(page)).sort()).toEqual(['risers', 'w-all']);
+  await win(page).locator('[data-stair-pick="w-all"] [data-pick-figure]').click();
+  await expect(win(page).locator('[data-prop-row="width"] input')).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+// (jb, 20 Dec 2026) "draw the ext wall line on the sidebar stair - show
+// the entire ext wall outline, but allow the part that isn't near the
+// stair to go out of frame". A U against the north wall: the wall band
+// (outline = exterior face, in by the wall thickness) is drawn, the frame
+// stays on the stair, the far walls run off the picture.
+test('the little stair draws the outside walls, the frame kept on the stair', async ({ page }) => {
+  const errors = await openPicked(page, stair({ midRisers: 3, start: { x: -4, y: 0, z: -13 }, end: { x: 1, y: 0, z: -13 } }));
+  const walls = win(page).locator('[data-stair-ext-walls] path');
+  await expect(walls).toHaveCount(1);
+  // Two rings: the exterior face and the inside face.
+  expect(await walls.getAttribute('d')).toMatch(/Z\s+M.*Z$/);
+  // The outline runs past the picture: the house is far bigger than it.
+  const sticksOut = await win(page).locator('[data-stair-display]').evaluate(svg => {
+    const b = svg.querySelector('[data-stair-ext-walls] path').getBBox();
+    const [, , w, h] = svg.getAttribute('viewBox').split(' ').map(Number);
+    return b.x < 0 || b.y < 0 || b.x + b.width > w || b.y + b.height > h;
+  });
+  expect(sticksOut).toBe(true);
+  // The inside face is inside the house: the north wall's inner line at
+  // z = -16 + its thickness, under the stair's top edge, not out past -16.
+  const innerNorth = await page.evaluate(() => {
+    const pts = window.DraftBuildingBodies.houseOutlineOn(drawing, 5).points;
+    return Math.min(...pts.map(p => p.z));
+  });
+  expect(innerNorth).toBe(-16);
+  const ys = await win(page).locator('[data-stair-display]').evaluate(svg => {
+    const d = svg.querySelector('[data-stair-ext-walls] path').getAttribute('d');
+    const rings = d.split('Z').filter(r => r.trim()).map(r => r.match(/-?[\d.]+/g).map(Number));
+    const minY = r => Math.min(...r.filter((_, i) => i % 2));
+    return rings.map(minY);
+  });
+  // The inner ring's top sits below (larger y than) the outer ring's top.
+  expect(ys[1]).toBeGreaterThan(ys[0]);
+  // The north wall is 18" off the stair (to its outside face at z = -16,
+  // the stair's north edge at -13 - 1.5): a FROM WALL dimension, the box's
+  // own number, that clicks into its box.
+  const gap = win(page).locator('[data-stair-pick="wall-vMin"] [data-pick-figure]');
+  await expect(gap).toHaveText('18"');
+  await gap.click();
+  await expect(win(page).locator('[data-stair-dim="wall-vMin"] input')).toBeFocused();
+  await shot(page, '8-U-ext-walls');
+  expect(errors).toEqual([]);
+});
+
+test('a U with room to spare: each landing width goes to UPPER LANDING EXTRA', async ({ page }) => {
+  const errors = await openPicked(page, stair({ midRisers: 3, uGapIn: 80 }));
+  const upx = win(page).locator('[data-stair-pick="upx"] [data-pick-figure]');
+  await expect(upx).toHaveCount(2);
+  await shot(page, '9-U-landing-widths');
+  await upx.first().click();
+  await expect(win(page).locator('[data-prop-row="upper landing extra"] input')).toBeFocused();
   expect(errors).toEqual([]);
 });

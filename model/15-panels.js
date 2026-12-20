@@ -3640,7 +3640,56 @@
   // Every dimension is drawn hidden; the box the cursor is in (or over)
   // lights its one, gold, with the box's own number on it.
   const STAIR_DIM_GOLD = '#f2b705';
-  const stairDisplayNode = (stair, layout) => {
+  // (jb, 20 Dec 2026) "can we show dims like this on the stair sidebar
+  // drawing so i can click which one i need to change". Every dimension
+  // that has a box is drawn too, quiet blue, all at once, like a plan; a
+  // pointer over one turns it gold and a click puts the cursor in its box.
+  // `opts.keys` is the set of keys the panel has boxes for, `opts.valueOf`
+  // a key's number now, `opts.pick` what a click does.
+  const STAIR_DIM_QUIET = '#7fa3d1';
+  // A closed ring moved in (toward its inside) by d feet, each corner the
+  // meeting of its two edges moved in; null if it can't be made.
+  const stairRingOffset = (pts, d) => {
+    const n = pts.length;
+    const area = pts.reduce((a, p, i) => { const q = pts[(i + 1) % n]; return a + p.x * q.z - q.x * p.z; }, 0);
+    if (!n || Math.abs(area) < 1e-6) return null;
+    const k = area > 0 ? 1 : -1;
+    const edge = i => {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const nx = -(b.z - a.z) / L * k, nz = (b.x - a.x) / L * k;
+      return { a: { x: a.x + nx * d, z: a.z + nz * d }, dx: (b.x - a.x) / L, dz: (b.z - a.z) / L };
+    };
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const e1 = edge((i - 1 + n) % n), e2 = edge(i);
+      const den = e1.dx * e2.dz - e1.dz * e2.dx;
+      if (Math.abs(den) < 1e-9) { out.push(e2.a); continue; }
+      const t = ((e2.a.x - e1.a.x) * e2.dz - (e2.a.z - e1.a.z) * e2.dx) / den;
+      out.push({ x: e1.a.x + e1.dx * t, z: e1.a.z + e1.dz * t });
+    }
+    return out;
+  };
+  // The outside walls of the stair's storey for its picture: the house
+  // outline there (the walls' exterior face) and how thick they are.
+  const stairExtWalls = stair => {
+    try {
+      const B = window.DraftBuildingBodies, WT = window.DraftWallTypes, G = window.DraftGeometry2D;
+      const outline = B && B.houseOutlineOn ? B.houseOutlineOn(drawing, stair.levelId) : null;
+      const pts = outline && Array.isArray(outline.points) && outline.points.length >= 3 ? outline.points : null;
+      if (!pts) return null;
+      const on = q => pts.some((a, i) => G.pointToSegment(q, { start: a, end: pts[(i + 1) % pts.length] }).d < 1);
+      const thick = (drawing.walls || [])
+        .filter(w => Number(w.levelId) === Number(stair.levelId) && (w.view || 'plan') === 'plan' && w.start && w.end
+          && on(w.start) && on(w.end) && on({ x: (w.start.x + w.end.x) / 2, z: (w.start.z + w.end.z) / 2 }))
+        .map(w => (WT && WT.wallThicknessFt ? WT.wallThicknessFt(w) : 0))
+        .filter(t => t > 0.2 && t < 2.5)
+        .sort((a, b) => a - b);
+      return { points: pts, thickFt: thick.length ? thick[Math.floor(thick.length / 2)] : 6.5 / 12 };
+    } catch (_) { return null; }
+  };
+  const stairDisplayNode = (stair, layout, opts = {}) => {
+    const hasKey = k => !opts.keys || opts.keys.has(k);
     const SG = window.DraftStairGeometry;
     const NS = 'http://www.w3.org/2000/svg';
     let parts = null;
@@ -3667,12 +3716,40 @@
     const range = (pts, f) => { const vals = pts.map(f); return [Math.min(...vals), Math.max(...vals)]; };
     const [uMin, uMax] = range(all, U), [vMin, vMax] = range(all, V);
     const M = 1.4; // feet out from the stair for an outside dimension
+    // The outside walls' inside face, and how far each side of the stair
+    // stands from it (6 ft or less). A side with a wall that close has its
+    // dimension strings stood out past the wall, not drawn over it.
+    const wallsOn = opts.walls && Array.isArray(opts.walls.points) && opts.walls.points.length >= 3;
+    const wallThick = wallsOn ? (opts.walls.thickFt || 0.5) : 0;
+    const inn = wallsOn ? stairRingOffset(opts.walls.points, wallThick) : null;
+    const hit = (from, dir) => {
+      let best = Infinity;
+      (inn || []).forEach((a, i) => {
+        const b = inn[(i + 1) % inn.length];
+        const ex = b.x - a.x, ez = b.z - a.z;
+        const den = dir.x * ez - dir.z * ex;
+        if (Math.abs(den) < 1e-9) return;
+        const t = ((a.x - from.x) * ez - (a.z - from.z) * ex) / den;
+        const s2 = ((a.x - from.x) * dir.z - (a.z - from.z) * dir.x) / den;
+        if (t > 1e-3 && s2 >= -1e-6 && s2 <= 1 + 1e-6) best = Math.min(best, t);
+      });
+      return best;
+    };
+    const sides = [
+      ['vMin', W((uMin + uMax) / 2, vMin), { x: -dv.x, z: -dv.z }], ['vMax', W((uMin + uMax) / 2, vMax), dv],
+      ['uMin', W(uMin, (vMin + vMax) / 2), { x: -du.x, z: -du.z }], ['uMax', W(uMax, (vMin + vMax) / 2), du],
+    ].map(([side, from, dir]) => ({ side, from, dir, gap: inn ? hit(from, dir) : Infinity }));
+    const shift = side => { const g = sides.find(x => x.side === side).gap; return g < 6 ? g + wallThick : 0; };
+    const oVmin = vMin - shift('vMin'), oVmax = vMax + shift('vMax');
+    const oUmin = uMin - shift('uMin'), oUmax = uMax + shift('uMax');
+    // The frame takes in the strings so stood out.
+    all.push(W(oUmin, oVmin), W(oUmax, oVmax), W(oUmin, oVmax), W(oUmax, oVmin));
 
     // Plan space to the picture: x east, z south (down), fitted with room
     // for the outside dimensions and their figures.
     const [xMin, xMax] = range(all, q => q.x), [zMin, zMax] = range(all, q => q.z);
-    const PAD = M + 1.1;
-    const BW = 280, BH = 160;
+    const PAD = M * 2 + 1.3;
+    const BW = 280, BH = 190;
     const scale = Math.min(BW / (xMax - xMin + PAD * 2), BH / (zMax - zMin + PAD * 2));
     const ox = (BW - (xMax - xMin) * scale) / 2, oz = (BH - (zMax - zMin) * scale) / 2;
     const P = q => [ox + (q.x - xMin) * scale, oz + (q.z - zMin) * scale];
@@ -3699,6 +3776,19 @@
       const [x1, y1] = P(a), [x2, y2] = P(b);
       return el('line', { x1, y1, x2, y2, ...attrs }, parent);
     };
+    // THE HOUSE'S OUTSIDE WALLS (jb, 20 Dec 2026): "draw the ext wall line
+    // on the sidebar stair - show the entire ext wall outline, but allow
+    // the part that isn't near the stair to go out of frame". The storey's
+    // house outline is the walls' exterior face; the inside face is that
+    // ring offset in by the walls' thickness. The frame stays fitted to the
+    // stair: what is farther off runs past the picture's edge.
+    if (wallsOn) {
+      const out = opts.walls.points;
+      const ring = pts => pts.map((q, i) => `${i ? 'L' : 'M'}${P(q).join(' ')}`).join(' ') + 'Z';
+      const g = el('g', { 'data-stair-ext-walls': '', 'pointer-events': 'none' }, svg);
+      el('path', { d: `${ring(out)} ${inn ? ring(inn) : ''}`, 'fill-rule': 'evenodd',
+        fill: 'rgba(143,155,176,0.28)', stroke: '#8f9bb0', 'stroke-width': 1.1 }, g);
+    }
     // THE STAIR ITSELF, every piece tagged so a lit box can fill it.
     const pieceOf = new Map();
     const drawRun = (r, key) => {
@@ -3732,37 +3822,49 @@
     }
 
     // THE DIMENSIONS, all hidden until lit.
-    const lit = el('g', { 'data-stair-dims': '', filter: 'url(#stair-dim-glow)' }, svg);
-    const figure = (x, y, text) => {
-      const t = el('text', { x, y: y + 3.5, fill: STAIR_DIM_GOLD, 'font-size': 10, 'font-weight': 700,
-        'text-anchor': 'middle', 'data-dim-figure': '' }, lit);
+    const lit = el('g', { 'data-stair-dims': '', filter: 'url(#stair-dim-glow)', 'pointer-events': 'none' }, svg);
+    const figure = (x, y, text, into = lit, colour = STAIR_DIM_GOLD) => {
+      const quiet = into !== lit;
+      const t = el('text', { x, y: y + (quiet ? 3 : 3.5), fill: colour, 'font-size': quiet ? 8 : 10, 'font-weight': 700,
+        'text-anchor': 'middle', [quiet ? 'data-pick-figure' : 'data-dim-figure']: '' }, into);
       t.textContent = text;
       // The dark back sits behind the words, sized once they are drawn.
-      const back = el('rect', { fill: '#14181f', rx: 2 });
-      lit.insertBefore(back, t);
+      const back = el('rect', { fill: '#14181f', rx: 2, 'data-figure-back': '' });
+      into.insertBefore(back, t);
       try {
         const b = t.getBBox();
         if (b.width) { back.setAttribute('x', b.x - 3); back.setAttribute('y', b.y - 1); back.setAttribute('width', b.width + 6); back.setAttribute('height', b.height + 2); }
       } catch (_) { /* not laid out yet: the words still read */ }
     };
     const gold = { stroke: STAIR_DIM_GOLD, 'stroke-width': 2, 'stroke-linecap': 'round' };
-    const dim = (a, b, text) => {
+    const quietInk = { stroke: STAIR_DIM_QUIET, 'stroke-width': 1, 'stroke-linecap': 'round' };
+    const dim = (a, b, text, into = lit) => {
       if (Math.hypot(b.x - a.x, b.z - a.z) < 1e-4) return;
-      line(a, b, gold, lit);
+      const quiet = into !== lit;
+      const ink2 = quiet ? quietInk : gold;
+      const colour = quiet ? STAIR_DIM_QUIET : STAIR_DIM_GOLD;
+      // A quiet one is easy to hit: a wide clear stroke under its line.
+      if (quiet) line(a, b, { stroke: 'transparent', 'stroke-width': 9, 'data-pick-hit': '' }, into);
+      line(a, b, ink2, into);
       const [x1, y1] = P(a), [x2, y2] = P(b);
       const L = Math.hypot(x2 - x1, y2 - y1) || 1;
-      const nx = -(y2 - y1) / L * 5, ny = (x2 - x1) / L * 5;
+      const T = quiet ? 3.5 : 5;
+      const nx = -(y2 - y1) / L * T, ny = (x2 - x1) / L * T;
       const sx = (x2 - x1) / L * 3.5, sy = (y2 - y1) / L * 3.5;
       [[x1, y1], [x2, y2]].forEach(([x, y]) => {
-        el('line', { x1: x - nx, y1: y - ny, x2: x + nx, y2: y + ny, ...gold }, lit);
-        el('line', { x1: x - sx - nx * 0.6, y1: y - sy - ny * 0.6, x2: x + sx + nx * 0.6, y2: y + sy + ny * 0.6, ...gold }, lit);
+        el('line', { x1: x - nx, y1: y - ny, x2: x + nx, y2: y + ny, ...ink2 }, into);
+        el('line', { x1: x - sx - nx * 0.6, y1: y - sy - ny * 0.6, x2: x + sx + nx * 0.6, y2: y + sy + ny * 0.6, ...ink2 }, into);
       });
       // The figure beside the line, on the side away from the stair's middle.
       const [cx, cy] = P(W((uMin + uMax) / 2, (vMin + vMax) / 2));
       const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
       const away = (mx - cx) * nx + (my - cy) * ny >= 0 ? 1 : -1;
       const horiz = Math.abs(x2 - x1) >= Math.abs(y2 - y1);
-      figure(mx + (horiz ? 0 : away * Math.sign(nx || 1) * 18), my + (horiz ? away * Math.sign(ny || 1) * 9 : 0), text);
+      // A quiet figure sits ON its line (its dark back breaks the line), so
+      // strings a tier apart never lay one's figure over the next.
+      const off = quiet ? 0 : 1;
+      figure(mx + (horiz ? 0 : away * Math.sign(nx || 1) * 18 * off), my + (horiz ? away * Math.sign(ny || 1) * 9 * off : 0),
+        text, into, colour);
     };
     const arrow = (r, text) => {
       const n = { x: -r.dir.z, z: r.dir.x }, hw = r.widthFt / 2 + 0.8;
@@ -3800,6 +3902,8 @@
     // What each key draws; `text` is the box's own number.
     const draw = (key, text) => {
       const k = String(key);
+      // A size with a quiet dimension lights in the same place, gold.
+      if (quietDraw.has(k) && !['split', 'between', 'risers'].includes(k)) { quietDraw.get(k)(lit, say(text)); return; }
       if (k === 'w-all') legs.forEach(r => { if (r) dim(...across(r), say(Math.round(r.widthFt * 12 * 8) / 8)); });
       else if (/^w-\d$/.test(k)) { const r = legs[Number(k.slice(2))]; if (r) dim(...across(r), say(text)); }
       else if (/^sh-\d$/.test(k)) { const r = legs[Number(k.slice(3))]; if (r) arrow(r, say(text)); }
@@ -3816,10 +3920,10 @@
       } else if (/^ldg-\d$/.test(k)) fillPiece(k);
       else if (k === 'land-u' && landings.length) {
         const [a, b] = range(landings.flatMap(l => l.poly), U);
-        dim(W(a, vMax + M), W(b, vMax + M), say(text));
+        dim(W(a, oVmax + M), W(b, oVmax + M), say(text));
       } else if (k === 'land-v' && landings.length) {
         const [a, b] = range(landings.flatMap(l => l.poly), V);
-        dim(W(uMax + M, a), W(uMax + M, b), say(text));
+        dim(W(oUmax + M, a), W(oUmax + M, b), say(text));
       } else if (k === 'lx-u' && landings[0] && runs[1]) {
         const [a, b] = pastFlight(landings[0], runs[1], U);
         fillPiece('ldg-0');
@@ -3835,9 +3939,146 @@
         fillPiece('ldg-0');
         const u = atLanding(landings[0], U);
         dim(W(u, a), W(u, b), say(text));
-      } else if (k === 'ov-u') dim(W(uMin, vMin - M), W(uMax, vMin - M), say(text));
-      else if (k === 'ov-v') dim(W(uMax + M, vMin), W(uMax + M, vMax), say(text));
+      } else if (k === 'ov-u') dim(W(uMin, oVmin - M), W(uMax, oVmin - M), say(text));
+      else if (k === 'ov-v') dim(W(oUmax + M, vMin), W(oUmax + M, vMax), say(text));
     };
+    // THE QUIET DIMENSIONS, one clickable group per box. Outside the stair
+    // they stand in tiers like a plan's strings: the flights' runs and the
+    // landings first, OVERALL past them.
+    const picks = el('g', { 'data-stair-picks': '' });
+    svg.insertBefore(picks, lit);
+    const flightAlongU = r => Math.abs(r.dir.x * du.x + r.dir.z * du.z) > 0.7;
+    const riserSay = r => `${Math.max(0, Number(r.treads) || 0) + 1}R`;
+    const pickDims = [];
+    const quietDraw = new Map();
+    const addPick = (key, drawIt) => {
+      if (!hasKey(key) || !opts.pick) return;
+      const g = el('g', { 'data-stair-pick': key, class: 'stair-pick' }, picks);
+      const t = el('title', {}, g);
+      t.textContent = (opts.nameOf && opts.nameOf(key)) || key;
+      drawIt(g);
+      quietDraw.set(key, drawIt);
+      g.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); opts.pick(key); });
+      // Hover lights the same as pointing at the box: the hint names it.
+      g.addEventListener('mouseenter', () => { if (opts.hover) opts.hover(key); });
+      g.addEventListener('mouseleave', () => { if (opts.hover) opts.hover(null); });
+      pickDims.push(g);
+    };
+    const val = k => (opts.valueOf ? opts.valueOf(k) : '') || '';
+    const sayIn = k => { const v = val(k); return v === '' ? '' : say(v); };
+    // The run of a flight along the stair's side, on its outside.
+    const runDim = (r, key, tier, g) => {
+      const n = { x: -r.dir.z, z: r.dir.x };
+      const e = { x: r.start.x + r.dir.x * r.lenFt, z: r.start.z + r.dir.z * r.lenFt };
+      const mid = W((uMin + uMax) / 2, (vMin + vMax) / 2);
+      const c = { x: (r.start.x + e.x) / 2, z: (r.start.z + e.z) / 2 };
+      const side = ((c.x - mid.x) * n.x + (c.z - mid.z) * n.z) >= 0 ? 1 : -1;
+      // Out to the stair's own edge on that side, then a tier past it.
+      let a, b;
+      if (flightAlongU(r)) {
+        const v = (V(c) + side * (n.x * dv.x + n.z * dv.z) >= V(mid) ? vMax : vMin);
+        const sgn = v === vMax ? 1 : -1;
+        const ov = v === vMax ? oVmax : oVmin;
+        a = W(U(r.start), ov + sgn * M * tier); b = W(U(e), ov + sgn * M * tier);
+      } else {
+        const u = (U(c) >= (uMin + uMax) / 2 ? uMax : uMin);
+        const sgn = u === uMax ? 1 : -1;
+        const ou = u === uMax ? oUmax : oUmin;
+        a = W(ou + sgn * M * tier, V(r.start)); b = W(ou + sgn * M * tier, V(e));
+      }
+      dim(a, b, riserSay(r), g);
+    };
+    if (parts.shape === 'U') {
+      ['w-0', 'w-1', 'w-2'].forEach((k, i) => { const r = legs[i]; if (r) addPick(k, (g, t) => dim(...across(r), t ?? sayIn(k), g)); });
+      if (runs[0]) addPick('split', g => { runDim(runs[0], 'split', 1, g); if (runs[1]) runDim(runs[1], 'split', 1, g); });
+      if (parts.middle) addPick('between', g => runDim(parts.middle, 'between', 1, g));
+      if (landings.length) {
+        // LANDING LENGTH beside the bottom flight's run, one string along
+        // that side; LANDING WIDTH past the middle flight's.
+        const [a, b] = range(landings.flatMap(l => l.poly), U);
+        const vSide = runs[1] && V(runs[1].start) >= (vMin + vMax) / 2 ? oVmax + M : oVmin - M;
+        // (jb, 20 Dec 2026, marked up) on both sides: beside the top
+        // flight's run too.
+        const vOther = vSide > (vMin + vMax) / 2 ? oVmin - M : oVmax + M;
+        addPick('land-u', (g, t) => {
+          dim(W(a, vSide), W(b, vSide), t ?? sayIn('land-u'), g);
+          dim(W(a, vOther), W(b, vOther), t ?? sayIn('land-u'), g);
+        });
+        // Each landing's own width, down the far end either side of the
+        // middle flight's run: how the landing room splits, which UPPER
+        // LANDING EXTRA sets (shown only when there is room to split; else
+        // LANDING WIDTH is the box that changes them). Their figures are
+        // the drawn inches.
+        addPick(hasKey('upx') ? 'upx' : 'land-v', g => landings.forEach(l => {
+          const [c, d] = range(l.poly, V);
+          dim(W(oUmax + M, c), W(oUmax + M, d), say(Math.round((d - c) * 12 * 8) / 8), g);
+        }));
+        const [c, d] = range(landings.flatMap(l => l.poly), V);
+        addPick('land-v', (g, t) => dim(W(oUmax + M * 2, c), W(oUmax + M * 2, d), t ?? sayIn('land-v'), g));
+      }
+      const ovSide = runs[1] && V(runs[1].start) >= (vMin + vMax) / 2 ? oVmin - M * 2 : oVmax + M * 2;
+      addPick('ov-u', (g, t) => dim(W(uMin, ovSide), W(uMax, ovSide), t ?? sayIn('ov-u'), g));
+      addPick('ov-v', (g, t) => dim(W(oUmin - M, vMin), W(oUmin - M, vMax), t ?? sayIn('ov-v'), g));
+    } else if (parts.shape === 'L') {
+      ['w-0', 'w-1'].forEach((k, i) => { const r = legs[i]; if (r) addPick(k, (g, t) => dim(...across(r), t ?? sayIn(k), g)); });
+      addPick('split', g => { runs.forEach(r => runDim(r, 'split', 1, g)); });
+      if (landings[0] && runs[1]) addPick('lx-u', (g, t) => {
+        const [a, b] = pastFlight(landings[0], runs[1], U);
+        dim(W(a, atLanding(landings[0], V)), W(b, atLanding(landings[0], V)), t ?? sayIn('lx-u'), g);
+      });
+      if (landings[0]) addPick('lx-v', (g, t) => {
+        const [a, b] = pastFlight(landings[0], runs[0], V);
+        dim(W(atLanding(landings[0], U), a), W(atLanding(landings[0], U), b), t ?? sayIn('lx-v'), g);
+      });
+      addPick('ov-u', (g, t) => dim(W(uMin, oVmin - M * 2), W(uMax, oVmin - M * 2), t ?? sayIn('ov-u'), g));
+      addPick('ov-v', (g, t) => dim(W(oUmax + M * 2, vMin), W(oUmax + M * 2, vMax), t ?? sayIn('ov-v'), g));
+    } else if (runs[0]) {
+      addPick('w-all', (g, t) => dim(...across(runs[0]), t ?? sayIn('w-all'), g));
+      addPick('risers', g => runDim(runs[0], 'risers', 1, g));
+    }
+    // STAIR TO WALL (jb's sketch, 20 Dec 2026): from each side of the stair
+    // straight out to an outside wall within 6 ft. Where the panel has a
+    // FROM WALL box for that side it is a clickable dimension to the house
+    // outline (the wall's outside face, as the box measures); where it has
+    // none, a grey gap to the inside face, read-only.
+    // The boxes name v toward the turn (straight: v = the flight's left-
+    // hand normal, as here); on a stair turning the other way, swap.
+    const mid = r => r && (r.start ? { x: r.start.x + r.dir.x * r.lenFt / 2, z: r.start.z + r.dir.z * r.lenFt / 2 } : null);
+    const turnSign = runs[1] ? Math.sign(V(mid(runs[1])) - V(mid(runs[0]))) || 1 : 1;
+    const wallKey = side => `wall-${turnSign < 0 && side[0] === 'v' ? (side === 'vMin' ? 'vMax' : 'vMin') : side}`;
+    if (inn) {
+      const wallDims = el('g', { 'data-stair-wall-dims': '', 'pointer-events': 'none' });
+      svg.insertBefore(wallDims, picks);
+      const grey = '#aab3c2';
+      sides.forEach(({ side, from, dir, gap: t }) => {
+        if (!(t < 6) || t < 0.04) return;
+        const key = wallKey(side);
+        if (hasKey(key) && opts.pick && opts.keys) {
+          const out = { x: from.x + dir.x * (t + wallThick), z: from.z + dir.z * (t + wallThick) };
+          addPick(key, (g, txt) => dim(from, out, txt ?? sayIn(key), g));
+          return;
+        }
+        const to = { x: from.x + dir.x * t, z: from.z + dir.z * t };
+        const [x1, y1] = P(from), [x2, y2] = P(to);
+        el('line', { x1, y1, x2, y2, stroke: grey, 'stroke-width': 1, 'stroke-dasharray': '3 2' }, wallDims);
+        const L = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / L * 3.5, ny = (x2 - x1) / L * 3.5;
+        [[x1, y1], [x2, y2]].forEach(([x, y]) => el('line', { x1: x - nx, y1: y - ny, x2: x + nx, y2: y + ny, stroke: grey, 'stroke-width': 1 }, wallDims));
+        const fig = el('text', { x: (x1 + x2) / 2 + (Math.abs(nx) > Math.abs(ny) ? 0 : 0), y: (y1 + y2) / 2 + 3,
+          fill: grey, 'font-size': 8, 'font-weight': 700, 'text-anchor': 'middle', 'data-wall-figure': '' }, wallDims);
+        fig.textContent = say(Math.round(t * 12 * 8) / 8);
+        const back = el('rect', { fill: '#14181f', rx: 2 });
+        wallDims.insertBefore(back, fig);
+      });
+    }
+    // The back behind each quiet figure, sized now the words are laid out.
+    const sizeBacks = () => svg.querySelectorAll('[data-stair-picks] text, [data-stair-wall-dims] text').forEach(t => {
+      const back = t.previousSibling;
+      if (!back || back.tagName !== 'rect') return;
+      try {
+        const b = t.getBBox();
+        if (b.width) { back.setAttribute('x', b.x - 2); back.setAttribute('y', b.y - 0.5); back.setAttribute('width', b.width + 4); back.setAttribute('height', b.height + 1); }
+      } catch (_) { /* not laid out */ }
+    });
     const reset = () => {
       lit.replaceChildren();
       pieceOf.forEach(g => {
@@ -3851,15 +4092,22 @@
     const hint = document.createElement('div');
     hint.className = 'stair-display-hint';
     hint.dataset.stairDisplayHint = '';
-    const IDLE = 'POINT AT A BOX — ITS DIMENSION LIGHTS UP HERE';
+    const IDLE = pickDims.length ? 'CLICK A DIMENSION TO CHANGE IT — OR POINT AT A BOX'
+      : 'POINT AT A BOX — ITS DIMENSION LIGHTS UP HERE';
     hint.textContent = IDLE;
     wrap.append(svg, hint);
+    // The figures' backs need the words laid out: once the picture is in
+    // the page (the panel is built off-page).
+    requestAnimationFrame(sizeBacks);
     return {
       node: wrap,
+      sizeBacks,
       // Light `key` with `text`, named `name` under the picture; no key = idle.
+      // The quiet one for that key steps aside while the gold one shows.
       light: (key, text, name) => {
         reset();
         svg.dataset.lit = key || '';
+        pickDims.forEach(g => g.toggleAttribute('data-hidden', !!key && g.dataset.stairPick === String(key)));
         if (!key) { hint.textContent = IDLE; hint.removeAttribute('data-lit'); return; }
         draw(key, text);
         hint.textContent = name || '';
@@ -3972,10 +4220,43 @@
     }
     const overallRows = [tag(take('overall length'), 'ov-u'), tag(take('overall width'), 'ov-v')];
     const lookRows = ['rail', 'riser boards', 'soffit', 'backing'].map(take);
+    // Rows by the dimension they light, for the little stair's own figures.
+    const byKeyDim = new Map();
+    kids.forEach(k => { if (k.dataset && k.dataset.stairDim && !byKeyDim.has(k.dataset.stairDim)) byKeyDim.set(k.dataset.stairDim, k); });
+    const textOfRow = row => {
+      const input = row.querySelector('input[type="number"]');
+      if (input) return input.value;
+      const said = row.querySelector('[data-stair-step-said], [data-stair-risers-said]');
+      return said ? said.textContent : '';
+    };
     const rest = kids.filter(k => !used.has(k));
 
-    const display = stairDisplayNode(stair, layout);
     const out = document.createElement('div');
+    const rowFor = key => out.querySelector(`[data-stair-dim="${key}"]`);
+    let showRow = () => {};
+    const display = stairDisplayNode(stair, layout, {
+      walls: stairExtWalls(stair),
+      keys: new Set(kids.filter(k => k.dataset && k.dataset.stairDim).map(k => k.dataset.stairDim)),
+      valueOf: key => { const r = byKeyDim.get(key); return r ? textOfRow(r) : ''; },
+      nameOf: key => { const r = byKeyDim.get(key); return r ? r.dataset.stairDimName : ''; },
+      // A click on a dimension: the cursor into its box, the number picked
+      // so typing replaces it, the box brought into view.
+      pick: key => {
+        const r = rowFor(key);
+        if (!r) return;
+        const box = r.querySelector('input[type="number"], input:not([type]), input[type="text"], select, button');
+        pickedAt = performance.now();
+        r.scrollIntoView({ block: 'nearest' });
+        if (box) {
+          box.focus();
+          if (typeof box.select === 'function' && box.tagName === 'INPUT') box.select();
+        }
+        r.classList.remove('stair-row-flash');
+        void r.offsetWidth;
+        r.classList.add('stair-row-flash');
+      },
+      hover: key => showRow(key ? rowFor(key) : null, key),
+    });
     out.className = 'stair-props';
     if (display) out.append(display.node);
     out.append(...topRows.filter(Boolean));
@@ -3999,6 +4280,13 @@
       if (!el) { display.light(null); return; }
       display.light(el.dataset.stairDim, textOf(el), el.dataset.stairDimName);
     };
+    // Pointing at a quiet dimension lights it like pointing at its box;
+    // leaving puts back the box being typed in. While the pointer is on
+    // one, the rows' own hovers wait: a click scrolls its box into view,
+    // and the row that slides under the pointer must not take the light.
+    let onPick = null, pickedAt = 0;
+    const rowsWait = () => onPick || performance.now() - pickedAt < 600;
+    showRow = (el, key) => { onPick = key || null; show(el || focused); };
     out.addEventListener('focusin', ev => {
       const el = ev.target.closest && ev.target.closest('[data-stair-dim]');
       focused = el && out.contains(el) ? el : null;
@@ -4013,11 +4301,13 @@
       if (el) show(el);
     });
     out.addEventListener('mouseover', ev => {
+      if (rowsWait()) return;
       const el = ev.target.closest && ev.target.closest('[data-stair-dim]');
       if (el && out.contains(el)) show(el);
     });
-    out.addEventListener('mouseleave', () => show(focused));
+    out.addEventListener('mouseleave', () => { onPick = null; show(focused); });
     out.addEventListener('mouseout', ev => {
+      if (rowsWait()) return;
       const to = ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest('[data-stair-dim]');
       if (!to || !out.contains(to)) show(focused);
     });
