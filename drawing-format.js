@@ -66,6 +66,16 @@ if (!window.DraftDrawingFormat) {
     return parsed;
   };
 
+  // A cut's picked headroom colours, kept only as `key -> #rrggbb`.
+  const headroomInkSaid = map => {
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
+    const out = {};
+    Object.keys(map).slice(0, 500).forEach(k => {
+      const v = map[k];
+      if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) && String(k).length < 64) out[String(k)] = v.toLowerCase();
+    });
+    return Object.keys(out).length ? { headroomInk: out } : {};
+  };
   const levelId = (value, levelIds) => {
     const id = Number(value);
     return levelIds.has(id) ? id : null;
@@ -145,6 +155,9 @@ if (!window.DraftDrawingFormat) {
         // (jb, 14 Dec 2026), as `stairId:flight` keys.
         ...(Array.isArray(cut?.headroomOff) && cut.headroomOff.length
           ? { headroomOff: [...new Set(cut.headroomOff.map(String))].slice(0, 500) } : {}),
+        // THE COLOURS PICKED for its headroom dimensions (jb, 21 Dec 2026),
+        // `stairId:flight` -> '#rrggbb'.
+        ...headroomInkSaid(cut?.headroomInk),
       };
     }).filter(Boolean);
   };
