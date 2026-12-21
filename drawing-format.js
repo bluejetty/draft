@@ -1503,6 +1503,17 @@ if (!window.DraftDrawingFormat) {
     return /^#[0-9a-f]{6}$/i.test(hex) ? { hatchColor: hex.toLowerCase() } : {};
   };
   const SHAPE_STYLE_IDS = Object.freeze(['solid', 'dashed', 'dotdash', 'dotted']);
+  // THE OUTLINE'S WEIGHT AND COLOUR (jb, 21 Dec 2026): `lineWeight` one of
+  // line-styles.js's six (1 HAIR .. 6 XTRA-BOLD), `lineColor` a #rrggbb.
+  // Absent is the outline every shape had: 1.5 px in the page's shape ink.
+  const shapeLineProps = raw => {
+    const w = Number(raw?.lineWeight);
+    const hex = String(raw?.lineColor ?? '').trim();
+    return {
+      ...(Number.isInteger(w) && w >= 1 && w <= 6 ? { lineWeight: w } : {}),
+      ...(/^#[0-9a-f]{6}$/i.test(hex) ? { lineColor: hex.toLowerCase() } : {}),
+    };
+  };
   // A TRAY OR A VAULT ON THE CEILING PLAN (jb, 29 Nov 2026: "FLAT, TRAYS,
   // VAULTS" -- "make a shape and allow the user to raise that area for roof
   // truss builtin tray (or lower the outside edges of the area to frame down
@@ -1577,6 +1588,7 @@ if (!window.DraftDrawingFormat) {
         ...(SHAPE_HATCH_IDS.includes(String(shape?.hatch ?? '')) ? { hatch: String(shape.hatch) } : {}),
         ...shapeHatchColor(shape?.hatchColor),
         ...(SHAPE_STYLE_IDS.includes(String(shape?.style ?? '')) ? { style: String(shape.style) } : {}),
+        ...shapeLineProps(shape),
         // NO DRAFT (jb, 6 Nov: "DRAFT or NO DRAFT ... maybe can use the
         // existing layers"): a shape put on the line tool's never-printing
         // layer stays there; every other shape sits on the layer its
@@ -2562,7 +2574,8 @@ if (!window.DraftDrawingFormat) {
         return { id, cut, kind: 'shape', points,
           ...(SHAPE_HATCH_IDS.includes(String(m.hatch ?? '')) ? { hatch: String(m.hatch) } : {}),
           ...shapeHatchColor(m.hatchColor),
-          ...(SHAPE_STYLE_IDS.includes(String(m.style ?? '')) ? { style: String(m.style) } : {}) };
+          ...(SHAPE_STYLE_IDS.includes(String(m.style ?? '')) ? { style: String(m.style) } : {}),
+          ...shapeLineProps(m) };
       }
       if (m?.kind === 'dim') {
         const a = pt(m.a), b = pt(m.b), la = pt(m.la), lb = pt(m.lb);

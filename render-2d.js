@@ -1284,9 +1284,18 @@ if (!window.DraftRender2D) {
       if (hatch && hatch.finish) { finishScreen(ctx, toS, flatPoints, hatch.finish, ink); trace(); }
       if (hatch && hatch.scatter) { SCATTER_SCREENS[hatch.scatter](ctx, flatPoints, ink); trace(); }
     }
-    ctx.strokeStyle = preview ? atAlpha(env.shapeColor, 0.72) : env.shapeColor;
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash(preview ? SHAPE_DASH : shapeDashOf(shape.style));
+    // ITS OUTLINE'S OWN WEIGHT AND COLOUR (jb, 21 Dec 2026), when picked:
+    // a weight from line-styles.js's six, the dash grown with it so a BOLD
+    // dashed edge keeps its rhythm; a #rrggbb ink. Neither picked is the
+    // 1.5 px outline in the page's shape colour every shape has drawn with.
+    const LS = typeof window !== 'undefined' ? window.DraftLineStyles : null;
+    const weight = !preview && LS && LS.weightOf ? LS.weightOf(shape.lineWeight) : null;
+    const lineInk = !preview && /^#[0-9a-f]{6}$/i.test(String(shape.lineColor ?? '')) ? shape.lineColor : null;
+    const width = weight ? weight.px : 1.5;
+    ctx.strokeStyle = preview ? atAlpha(env.shapeColor, 0.72) : (lineInk || env.shapeColor);
+    ctx.lineWidth = width;
+    const dash = preview ? SHAPE_DASH : shapeDashOf(shape.style);
+    ctx.setLineDash(width > 1.5 ? dash.map(d => d * width / 1.5) : dash);
     ctx.stroke();
     ctx.setLineDash([]);
     if (!preview && !env.isPrinting) {
