@@ -7885,6 +7885,32 @@ if (!window.DraftCutView) {
     const v = map && typeof map === 'object' ? map[String(key)] : null;
     return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null;
   };
+  // ITS LINE AND TEXT, picked in OBJ / PROP (jb, 21 Dec 2026: "i need to be
+  // able to change the thickness of the dimension line and text too. can we
+  // have another choice to MATCH TEXT and MATCH DIMS to main dims"). The cut
+  // keeps `headroomLook[stairId:flight] = { matchDims, lineWeight,
+  // matchText, textSize }`:
+  //   matchDims  -- the line and its ends drawn as the view's own dimensions
+  //                 are, by the DIMS pick (THICK-ARROW / FINE-SLASH), read
+  //                 at paint time so a later DIMS pick carries it along.
+  //   lineWeight -- else one of line-styles' six weights (HAIR..XTRA-BOLD).
+  //   matchText  -- the figure lettered as the view's dimensions are (face,
+  //                 weight and size), whatever the DIMS and TEXT picks say.
+  //   textSize   -- else its size, 50% to 300% of the dimension size.
+  // None set is the look it always had: 2 px on MODEL, 1 px on the sheets.
+  const HEADROOM_TEXT_SIZES = [0.5, 0.625, 0.75, 0.875, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+  const headroomLookOf = (cut, key) => {
+    const map = cut && cut.headroomLook;
+    const v = map && typeof map === 'object' ? map[String(key)] : null;
+    if (!v || typeof v !== 'object') return null;
+    const LS = typeof window !== 'undefined' ? window.DraftLineStyles : null;
+    const out = {};
+    if (v.matchDims === true) out.matchDims = true;
+    else if (LS && LS.weightOf(v.lineWeight)) out.lineWeight = Number(v.lineWeight);
+    if (v.matchText === true) out.matchText = true;
+    else if (HEADROOM_TEXT_SIZES.includes(Number(v.textSize)) && Number(v.textSize) !== 1) out.textSize = Number(v.textSize);
+    return Object.keys(out).length ? out : null;
+  };
   function sectionStairHeadroom(env, stack, cut, axis, cutSolids, info, pieces) {
     const runs = info && Array.isArray(info.runs) ? info.runs : [];
     if (!runs.length) return [];
@@ -7948,8 +7974,9 @@ if (!window.DraftCutView) {
       if (!best) return;
       const band = headroomBand(best.h, targetFt);
       const ink = headroomInkOf(cut, r.key);
+      const look = headroomLookOf(cut, r.key);
       out.push({ key: r.key, stair: r.stair, level: r.level, u: best.u, nose: best.nose, top: best.top,
-        h: best.h, band, what: best.what, ...(ink ? { ink } : {}) });
+        h: best.h, band, what: best.what, ...(ink ? { ink } : {}), ...(look ? { look } : {}) });
     });
     return out;
   }
@@ -7959,7 +7986,7 @@ if (!window.DraftCutView) {
   function paintStairHeadroom(env, ctx, marks, X, Y, C, opts, pxPerFt) {
     const said = marks.map(m => ({ key: m.key, stair: m.stair, u: Number(m.u.toFixed(3)),
       nose: Number(m.nose.toFixed(4)), top: Number(m.top.toFixed(4)), h: Number(m.h.toFixed(4)),
-      band: m.band, what: m.what, ...(m.ink ? { ink: m.ink } : {}) }));
+      band: m.band, what: m.what, ...(m.ink ? { ink: m.ink } : {}), ...(m.look ? { look: m.look } : {}) }));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-headroom', JSON.stringify(said));
     if (!marks.length) return;
     const screen = Boolean(opts && opts.markScreen);
@@ -7971,7 +7998,11 @@ if (!window.DraftCutView) {
         : `${Math.floor(ft)}'-${Math.round((ft - Math.floor(ft)) * 12)}"`);
     // THE SAME SIZE AS THE VIEW'S OTHER DIMENSIONS (jb, 14 Dec 2026), not
     // the 11 px it was: one rule, viewDimTextPx, on MODEL, LAYOUT and print.
-    const px = viewDimTextPx(viewNotePx(Number(pxPerFt) > 0 ? pxPerFt : 0));
+    const dimPx = viewDimTextPx(viewNotePx(Number(pxPerFt) > 0 ? pxPerFt : 0));
+    const LS = typeof window !== 'undefined' ? window.DraftLineStyles : null;
+    const R2 = typeof window !== 'undefined' ? window.DraftRender2D : null;
+    const arch = Boolean(env && env.dimStyle === 'archicad' && R2 && R2.archicadDim2D && R2.drawDimTick2D);
+    const AD = arch ? R2.archicadDim2D() : null;
     ctx.save();
     marks.forEach(m => {
       const x = X(m.u), yA = Y(m.nose), yB = Y(m.top);
@@ -7991,14 +8022,47 @@ if (!window.DraftCutView) {
         ctx.stroke();
         ctx.restore();
       }
+      const look = m.look || {};
       ctx.strokeStyle = ink;
-      ctx.lineWidth = screen ? 2 : 1;
-      ctx.beginPath();
-      ctx.moveTo(x, yA); ctx.lineTo(x, yB);
-      [yA, yB].forEach(y => { ctx.moveTo(x - tk, y + tk); ctx.lineTo(x + tk, y - tk); });
-      ctx.stroke();
+      ctx.fillStyle = ink;
+      ctx.setLineDash([]);
+      if (look.matchDims) {
+        // AS THE VIEW'S OWN DIMENSIONS ARE (paintElevDim): FINE-SLASH thin
+        // faded line + slash ticks, THICK-ARROW 1 px + filled arrowheads.
+        const ang = yB < yA ? -Math.PI / 2 : Math.PI / 2;
+        if (arch) {
+          const alpha = ctx.globalAlpha;
+          ctx.lineWidth = AD.lineWidth * TEXT_SCALE;
+          ctx.globalAlpha = alpha * AD.lineAlpha;
+          ctx.beginPath(); ctx.moveTo(x, yA); ctx.lineTo(x, yB); ctx.stroke();
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = AD.tickWidth * TEXT_SCALE;
+          R2.drawDimTick2D(ctx, { x, y: yA }, ang, AD.tickHalf * TEXT_SCALE);
+          R2.drawDimTick2D(ctx, { x, y: yB }, ang, AD.tickHalf * TEXT_SCALE);
+        } else {
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(x, yA); ctx.lineTo(x, yB); ctx.stroke();
+          const size = 5 * TEXT_SCALE;
+          [[yA, ang + Math.PI], [yB, ang]].forEach(([y, a]) => {
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + size * Math.cos(a + 2.65), y + size * Math.sin(a + 2.65));
+            ctx.lineTo(x + size * Math.cos(a - 2.65), y + size * Math.sin(a - 2.65));
+            ctx.closePath(); ctx.fill();
+          });
+        }
+      } else {
+        const wt = look.lineWeight && LS ? LS.weightOf(look.lineWeight) : null;
+        ctx.lineWidth = wt ? wt.px * TEXT_SCALE : (screen ? 2 : 1);
+        ctx.beginPath();
+        ctx.moveTo(x, yA); ctx.lineTo(x, yB);
+        [yA, yB].forEach(y => { ctx.moveTo(x - tk, y + tk); ctx.lineTo(x + tk, y - tk); });
+        ctx.stroke();
+      }
       const text = `${label(m.h)} HEADROOM`;
-      ctx.font = `600 ${px}px 'Barlow Condensed', system-ui, sans-serif`;
+      const px = look.matchText ? dimPx : dimPx * (Number(look.textSize) > 0 ? Number(look.textSize) : 1);
+      ctx.font = look.matchText && arch ? `${AD.weight} ${px}px ${AD.font}`
+        : `600 ${px}px 'Barlow Condensed', system-ui, sans-serif`;
       const w = ctx.measureText(text).width;
       const cy = (yA + yB) / 2, tx = x - 3 * TEXT_SCALE;
       ctx.save();
@@ -16511,6 +16575,8 @@ if (!window.DraftCutView) {
     stairNosingLinesBy,
     headroomBand,
     headroomInkOf,
+    headroomLookOf,
+    HEADROOM_TEXT_SIZES,
     HEADROOM_CODE_MIN_FT,
     heldOver,
     framingPieces,
