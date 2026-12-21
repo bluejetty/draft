@@ -53,7 +53,11 @@ async function drive(page, at, x, z, typed) {
     if (/DIM/.test(await page.locator('#hover-name').textContent())) { off = dz; break; }
   }
   expect(off, 'the dimension is under the cursor somewhere beside its points').not.toBeNull();
+  // ONE PIECE IS A SHIFT-CLICK from an empty hand (jb, 21 Dec 2026).
+  await page.evaluate(() => setSelection([]));
+  await page.keyboard.down('Shift');
   await page.mouse.click(...at(x, z + off));
+  await page.keyboard.up('Shift');
   await page.waitForTimeout(120);
 
   await expect(page.locator('#frozen-length'), 'the box reads the dimension').toBeEnabled();
