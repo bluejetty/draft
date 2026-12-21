@@ -2146,9 +2146,13 @@ if (!window.DraftRender2D) {
   // middle -- TRAY CEILING / RAISED 1'-0", VAULTED CEILING / 3/12 SCISSOR.
   // The tag holds its printed size on a sheet by `inkScale`, as a shape's
   // label does.
+  // RETURNS EACH TAG'S BOX ON SCREEN ({ id, x0, y0, x1, y1 }), as the room
+  // tag's painter does, so the page can pick and drag the words (jb, 21 Dec
+  // 2026). A mark's `size` scales its lettering (OBJ / PROP TEXT).
   function drawCeilingMarks2D(ctx, toS, marks, options = {}, env = {}) {
     const list = (marks || []).filter(m => Array.isArray(m?.ring) && m.ring.length >= 3);
-    if (!list.length) return;
+    const hits = [];
+    if (!list.length) return hits;
     const ink = Number.isFinite(env.inkScale) && env.inkScale > 0 ? env.inkScale : 1;
     const colour = env.ceilingColor || env.shapeColor || '#3a3a3a';
     const ring = pts => {
@@ -2174,23 +2178,30 @@ if (!window.DraftRender2D) {
       ctx.setLineDash([]);
       if (options.tags === false || !Array.isArray(m.lines) || !m.lines.length) return;
       const c = toS({ x: m.at.x, y: 0, z: m.at.z });
+      const k = ink * (Number(m.size) > 0 ? Number(m.size) : 1);
       const lines = m.lines.map((text, i) => ({ text,
-        font: `${i ? 600 : 700} ${(i ? 10 : 11) * ink}px 'Barlow Condensed', system-ui, sans-serif`,
-        high: (i ? 13 : 14) * ink }));
+        font: `${i ? 600 : 700} ${(i ? 10 : 11) * k}px 'Barlow Condensed', system-ui, sans-serif`,
+        high: (i ? 13 : 14) * k }));
       let y = c.y - lines.reduce((t, l) => t + l.high, 0) / 2;
+      const hit = { id: m.id, x0: c.x, y0: y, x1: c.x, y1: y };
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       lines.forEach(line => {
         ctx.font = line.font;
         const w = ctx.measureText(line.text).width;
         ctx.fillStyle = 'rgba(255,255,255,0.88)';
-        ctx.fillRect(c.x - w / 2 - 2 * ink, y, w + 4 * ink, line.high);
+        ctx.fillRect(c.x - w / 2 - 2 * k, y, w + 4 * k, line.high);
         ctx.fillStyle = colour;
         ctx.fillText(line.text, c.x, y + line.high / 2);
+        hit.x0 = Math.min(hit.x0, c.x - w / 2 - 2 * k);
+        hit.x1 = Math.max(hit.x1, c.x + w / 2 + 2 * k);
         y += line.high;
       });
+      hit.y1 = y;
+      hits.push(hit);
     });
     ctx.restore();
+    return hits;
   }
 
   function drawOpeningAbove2D(ctx, toS, points, options = {}, env) {

@@ -690,6 +690,31 @@
   });
   canvas.addEventListener('pointerleave', hideHoverName);
   canvas.addEventListener('pointerdown', hideHoverName);
+  // A PRESS ON A CEILING TAG (paintCeilingMarks' boxes, model/01): picks the
+  // tray, vault or bulkhead it names and arms a drag of its words (the
+  // 'ceilingtag' kind below). CEILING and ROOF plans only -- the floor plan
+  // shows a tray dotted with no words.
+  const ceilingTagPress = (e, rect, at) => {
+    if (!drawing || !filterAllows('shape')) return false;
+    const lv = Number(activeLevelId());
+    if (lv !== CEILING_PLAN_LEVEL_ID && lv !== 7) return false;
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    const hit = (ceilingTagHits || []).slice().reverse()
+      .find(h => x >= h.x0 && x <= h.x1 && y >= h.y0 && y <= h.y1);
+    if (!hit) return false;
+    const shape = (drawing.shapes || []).find(s => s && String(s.id) === String(hit.id)
+      && Number(s.levelId) === CEILING_PLAN_LEVEL_ID && s.ceiling);
+    if (!shape) return false;
+    if (!(selection.length === 1 && selection[0].item === shape)) {
+      setSelection([{ type: 'shape', item: shape }]);
+      showSelectionProps();
+    }
+    moveDrag = { kind: 'ceilingtag', shape, before: { ...shape }, ceiling: shape.ceiling, grab: at,
+      sx: e.clientX, sy: e.clientY, active: false, moved: false };
+    canvas.setPointerCapture(e.pointerId);
+    paint();
+    return true;
+  };
 
   canvas.addEventListener('pointerdown', e => {
     if (e.pointerType === 'touch') {
@@ -923,6 +948,13 @@
     // picks it, and its grips or its move take the press below.
     if (activeTool === RESTING_TOOL && !e.shiftKey) holeFocusPress(at);
     if (activeTool === RESTING_TOOL && !e.shiftKey && loopHandlePress()) return;
+    // A TRAY'S, VAULT'S OR BULKHEAD'S WORDS (jb, 21 Dec 2026: "i'd like to be
+    // able to select and move over the TRAY ceiling text, currently i can't
+    // seem to grab or move it"): on the CEILING and ROOF plans a press on the
+    // tag picks its shape (OBJ / PROP, TEXT size there) and a drag carries
+    // the words alone; the shape stays put. tagX / tagZ on its ceiling
+    // record (drawing-format ceilingTagKeys).
+    if (activeTool === RESTING_TOOL && !e.shiftKey && ceilingTagPress(e, rect, at)) return;
     // A PICKED HOLE DRAGS WHOLE (jb, 17 Dec 2026: "so a user can either
     // select a stair hole and move it or select a node in the stair hole and
     // move it"): pressed inside, off its grips and its edges (an edge pushes),
@@ -1576,6 +1608,15 @@
         if (md.kind === 'sign') { window.ModelSigns.dragTo(md, raw); paint(); return; }
         if (md.kind === 'electric') { window.ModelElectricHand.dragTo(md, raw); paint(); return; }
         if (md.kind === 'electricwire') { window.ModelElectricHand.wireDragTo(md, raw); paint(); return; }
+        if (md.kind === 'ceilingtag') {
+          // Half an inch of travel; a new record each event, so the undo
+          // step's `before` keeps the old one.
+          const dx = Math.round((raw.x - md.grab.x) * 24) / 24, dz = Math.round((raw.z - md.grab.z) * 24) / 24;
+          md.shape.ceiling = { ...md.ceiling, tagX: (Number(md.ceiling.tagX) || 0) + dx, tagZ: (Number(md.ceiling.tagZ) || 0) + dz };
+          md.moved = !!(dx || dz);
+          paint();
+          return;
+        }
         if (md.kind === 'gablewall') { gableWallDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'roofend') { roofEndDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'beamend') {
@@ -2282,6 +2323,21 @@
         if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         if (md.kind === 'railend') window.ModelRailings.endDragEnd(md);
         else window.ModelRailings.slideEnd(md);
+        paint();
+        return;
+      }
+      // A CEILING TAG'S WORDS moved, or only pressed (the pick stands).
+      if (md.kind === 'ceilingtag') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        if (md.moved) {
+          const F = window.DraftDrawingFormat;
+          if (F?.ceilingOf) md.shape.ceiling = F.ceilingOf(md.shape.ceiling) || md.shape.ceiling;
+          undoStack.push({ kind: 'props', edits: [{ item: md.shape, before: md.before }] });
+          markDirty();
+          sayOnStrip('Ceiling text moved \u2014 TEXT BACK on OBJ / PROP puts it in the middle again. UNDO puts it back.');
+          showSelectionProps();
+        } else md.shape.ceiling = md.ceiling;
         paint();
         return;
       }
