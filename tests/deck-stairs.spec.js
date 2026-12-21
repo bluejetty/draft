@@ -546,3 +546,19 @@ test('DECK STAIR pad: CONC in light grey on no fill; PAD HATCH and PAD HATCH COL
   await page.evaluate(() => { undoOnce(); paint(); });
   expect(await page.evaluate(() => 'padHatchColor' in drawing.deckStairs[0])).toBe(false);
 });
+
+// PAD HATCH SCALE (jb, 20 Dec 2026: "lock the hatch scale (and allow that
+// scale to be changed in the OBJ PROP please)").
+test('DECK STAIR pad: PAD HATCH SCALE writes the stair, reads back, and UNDO takes it off', async ({ page }) => {
+  await open(page, 'floor', WITH_STAIR);
+  await page.evaluate(() => { setSelection([{ type: 'deckstair', item: drawing.deckStairs[0] }]); showSelectionProps(); });
+  const field = page.locator('[data-deck-stair-field="padHatchScale"] input');
+  await expect(field).toHaveValue('1');
+  await field.fill('2');
+  await field.press('Enter');
+  expect(await page.evaluate(() => drawing.deckStairs[0].padHatchScale)).toBe(2);
+  const back = await page.evaluate(() => window.DraftDeckStairs.clean({ ...drawing.deckStairs[0] }).padHatchScale);
+  expect(back).toBe(2);
+  await page.evaluate(() => { undoOnce(); paint(); });
+  expect(await page.evaluate(() => 'padHatchScale' in drawing.deckStairs[0])).toBe(false);
+});

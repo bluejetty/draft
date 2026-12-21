@@ -1502,6 +1502,12 @@ if (!window.DraftDrawingFormat) {
     const hex = String(raw ?? '').trim();
     return /^#[0-9a-f]{6}$/i.test(hex) ? { hatchColor: hex.toLowerCase() } : {};
   };
+  // THE HATCH'S SCALE (jb, 20 Dec 2026): CONC / GRASS cell size times this,
+  // 0.1 to 20; 1 or absent is the plain size and writes nothing.
+  const shapeHatchScale = raw => {
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 && n !== 1 ? { hatchScale: Math.max(0.1, Math.min(20, n)) } : {};
+  };
   const SHAPE_STYLE_IDS = Object.freeze(['solid', 'dashed', 'dotdash', 'dotted']);
   // A TRAY OR A VAULT ON THE CEILING PLAN (jb, 29 Nov 2026: "FLAT, TRAYS,
   // VAULTS" -- "make a shape and allow the user to raise that area for roof
@@ -1576,6 +1582,7 @@ if (!window.DraftDrawingFormat) {
         ...(typeof shape?.showArea === 'boolean' ? { showArea: shape.showArea } : {}),
         ...(SHAPE_HATCH_IDS.includes(String(shape?.hatch ?? '')) ? { hatch: String(shape.hatch) } : {}),
         ...shapeHatchColor(shape?.hatchColor),
+        ...shapeHatchScale(shape?.hatchScale),
         ...(SHAPE_STYLE_IDS.includes(String(shape?.style ?? '')) ? { style: String(shape.style) } : {}),
         // NO DRAFT (jb, 6 Nov: "DRAFT or NO DRAFT ... maybe can use the
         // existing layers"): a shape put on the line tool's never-printing
@@ -2562,6 +2569,7 @@ if (!window.DraftDrawingFormat) {
         return { id, cut, kind: 'shape', points,
           ...(SHAPE_HATCH_IDS.includes(String(m.hatch ?? '')) ? { hatch: String(m.hatch) } : {}),
           ...shapeHatchColor(m.hatchColor),
+          ...shapeHatchScale(m.hatchScale),
           ...(SHAPE_STYLE_IDS.includes(String(m.style ?? '')) ? { style: String(m.style) } : {}) };
       }
       if (m?.kind === 'dim') {

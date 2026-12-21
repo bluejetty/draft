@@ -238,7 +238,8 @@
     if (!ghost && padHatch !== 'none' && R2 && typeof R2.shapeHatchFill2D === 'function') {
       c.save();
       pathOf(c, parts.pad);
-      R2.shapeHatchFill2D(c, toS, parts.pad.map(toS), padHatch, stair.padHatchColor || DSX().DEFAULTS.padHatchColor);
+      R2.shapeHatchFill2D(c, toS, parts.pad.map(toS), padHatch, stair.padHatchColor || DSX().DEFAULTS.padHatchColor,
+        stair.padHatchScale);
       c.restore();
       pathOf(c, parts.pad);
       c.setLineDash([]);
@@ -645,6 +646,11 @@
       box.append(dsRow('PAD HATCH COLOUR', dsChips(pick,
         dsChip('LIGHT GREY', { deckStairPadHatchColorReset: '' }, colourNow === D.padHatchColor,
           () => dsEdit(stairs, s => { delete s.padHatchColor; }), 'The pad\'s light grey hatch marks'))));
+      // PAD HATCH SCALE (jb, 20 Dec 2026: "lock the hatch scale (and allow
+      // that scale to be changed in the OBJ PROP)"): the CONC / GRASS marks'
+      // size on the drawing, 1 the plain size.
+      box.append(dsField('PAD HATCH SCALE', stairs, s => R2.shapeHatchScaleOf(s.padHatchScale), 0.1, 20, 0.1,
+        (s, v) => { if (v === 1) delete s.padHatchScale; else s.padHatchScale = v; }, 'padHatchScale'));
     }
     // THE GROUND AT THE PAD: the GROUND's, until typed.
     const hand = dsAgreed(stairs, s => s.gradeHand === true);

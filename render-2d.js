@@ -1059,8 +1059,14 @@ if (!window.DraftRender2D) {
   // marks with the shape) throws its own marks from a number made of its
   // column and row. The same cell always throws the same marks, so a repaint
   // never shimmers, and no two neighbours match, so no tile repeat shows.
-  // Sized on the SCREEN like the dot screen, so the hatch reads as concrete
-  // or grass at every zoom.
+  // SIZED IN THE DRAWING'S FEET, not on the screen (jb, 20 Dec 2026: "the
+  // sidewalk conc hatch is changing scale in the construction plan as i zoom
+  // in can we lock the hatch scale (and allow that scale to be changed in
+  // the OBJ PROP please)"): a CONC cell is 1'-0" and a GRASS cell 1'-3" at
+  // HATCH SCALE 1, so the marks zoom with the drawing and print at the size
+  // they show on the sheet. Every mark is drawn to its cell; zoomed so far
+  // out a cell would be under 5 px, the cell doubles until it is not, so the
+  // hatch never closes to a blot.
   const cellRandom = (col, row) => {
     let seed = (Math.imul(col | 0, 73856093) ^ Math.imul(row | 0, 19349663) ^ 0x5bd1e995) >>> 0;
     return () => {
@@ -1071,8 +1077,21 @@ if (!window.DraftRender2D) {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   };
-  const CONC_CELL_PX = 16;
-  const GRASS_CELL_PX = 18;
+  const CONC_CELL_FT = 1;
+  const GRASS_CELL_FT = 1.25;
+  const HATCH_SCALE_RANGE = Object.freeze([0.1, 20]);
+  // A HATCH SCALE as typed, or 1.
+  function shapeHatchScaleOf(raw) {
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? Math.max(HATCH_SCALE_RANGE[0], Math.min(HATCH_SCALE_RANGE[1], n)) : 1;
+  }
+  const MIN_CELL_PX = 5;
+  const cellPxOf = (cellFt, pxPerFt, scale) => {
+    let px = cellFt * shapeHatchScaleOf(scale) * pxPerFt;
+    if (!(px > 0) || !Number.isFinite(px)) return 0;
+    while (px < MIN_CELL_PX) px *= 2;
+    return px;
+  };
   // Each visible cell of the screen, with its own random stream and corner.
   const eachScreenCell = (ctx, screenPoints, pitch, visit) => {
     const xs = screenPoints.map(p => p.x), ys = screenPoints.map(p => p.y);
@@ -1090,21 +1109,26 @@ if (!window.DraftRender2D) {
       }
     }
   };
-  // CONCRETE, as on jb's MAZ sheet: two dots a cell (r 0.8-1.2 px), and in
-  // about one cell in six a small OPEN triangle, 6-8 px a side, turned any
-  // way -- the PDF's triangle is about four dots across -- and in about one
-  // in ten a short stroke, jb's "little lines".
-  const concScreen = (ctx, screenPoints, ink) => {
+  // The marks' line: a pixel at the size they were drawn to (a 16 px cell),
+  // thinner or heavier as the cell is, inside half to two pixels.
+  const markLine = (cell, drawnAt) => Math.max(0.5, Math.min(2, cell / drawnAt));
+  // CONCRETE, as on jb's MAZ sheet: two dots a cell (r 5-7.5% of it), and in
+  // about one cell in six a small OPEN triangle, 3/8 to 1/2 of a cell a side,
+  // turned any way -- the PDF's triangle is about four dots across -- and in
+  // about one in ten a short stroke, jb's "little lines".
+  const concScreen = (ctx, screenPoints, ink, cell) => {
+    if (!(cell > 0)) return;
+    const u = cell / 16;
     const dots = new Path2D(), strokes = new Path2D();
-    eachScreenCell(ctx, screenPoints, CONC_CELL_PX, (cx, cy, rnd) => {
+    eachScreenCell(ctx, screenPoints, cell, (cx, cy, rnd) => {
       for (let k = 0; k < 2; k += 1) {
-        const x = cx + rnd() * CONC_CELL_PX, y = cy + rnd() * CONC_CELL_PX, r = 0.8 + rnd() * 0.4;
+        const x = cx + rnd() * cell, y = cy + rnd() * cell, r = Math.max(0.5, (0.8 + rnd() * 0.4) * u);
         dots.moveTo(x + r, y);
         dots.arc(x, y, r, 0, Math.PI * 2);
       }
       if (rnd() < 0.17) {
-        const x = cx + rnd() * CONC_CELL_PX, y = cy + rnd() * CONC_CELL_PX;
-        const side = 6 + rnd() * 2, turn = rnd() * Math.PI * 2, rad = side / Math.sqrt(3);
+        const x = cx + rnd() * cell, y = cy + rnd() * cell;
+        const side = (6 + rnd() * 2) * u, turn = rnd() * Math.PI * 2, rad = side / Math.sqrt(3);
         for (let k = 0; k <= 3; k += 1) {
           const a = turn + (k % 3) * (Math.PI * 2 / 3);
           const px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad;
@@ -1112,8 +1136,8 @@ if (!window.DraftRender2D) {
         }
       }
       if (rnd() < 0.1) {
-        const x = cx + rnd() * CONC_CELL_PX, y = cy + rnd() * CONC_CELL_PX;
-        const len = 3 + rnd() * 2, turn = rnd() * Math.PI;
+        const x = cx + rnd() * cell, y = cy + rnd() * cell;
+        const len = (3 + rnd() * 2) * u, turn = rnd() * Math.PI;
         strokes.moveTo(x - Math.cos(turn) * len / 2, y - Math.sin(turn) * len / 2);
         strokes.lineTo(x + Math.cos(turn) * len / 2, y + Math.sin(turn) * len / 2);
       }
@@ -1123,7 +1147,7 @@ if (!window.DraftRender2D) {
     ctx.fillStyle = ink;
     ctx.fill(dots);
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = markLine(cell, 16);
     ctx.lineJoin = 'round';
     ctx.setLineDash([]);
     ctx.stroke(strokes);
@@ -1132,17 +1156,19 @@ if (!window.DraftRender2D) {
   // GRASS: a tuft of three blades in every cell, its foot thrown round the
   // cell -- jb's "little clumps of about 3 blades". The feet stand a little
   // apart and the outer two bow outward as they rise, so a tuft reads as
-  // grass and not as an arrowhead: a middle blade 6-8 px, near upright, and
-  // one either side about three quarters of it.
-  const grassScreen = (ctx, screenPoints, ink) => {
+  // grass and not as an arrowhead: a middle blade a third to near half a
+  // cell, near upright, and one either side about three quarters of it.
+  const grassScreen = (ctx, screenPoints, ink, cell) => {
+    if (!(cell > 0)) return;
+    const u = cell / 18;
     const blades = new Path2D();
-    eachScreenCell(ctx, screenPoints, GRASS_CELL_PX, (cx, cy, rnd) => {
-      const x = cx + (0.15 + rnd() * 0.7) * GRASS_CELL_PX, y = cy + (0.45 + rnd() * 0.5) * GRASS_CELL_PX;
+    eachScreenCell(ctx, screenPoints, cell, (cx, cy, rnd) => {
+      const x = cx + (0.15 + rnd() * 0.7) * cell, y = cy + (0.45 + rnd() * 0.5) * cell;
       const tilt = (rnd() - 0.5) * 0.25;
-      const middle = 6 + rnd() * 2;
+      const middle = (6 + rnd() * 2) * u;
       [[-1, 0.75], [0, 1], [1, 0.75]].forEach(([side, share]) => {
         const len = middle * share * (0.9 + rnd() * 0.2);
-        const foot = x + side * 1.6;
+        const foot = x + side * 1.6 * u;
         const lean = tilt + side * (0.45 + rnd() * 0.15);
         const tipX = foot + Math.sin(lean) * len, tipY = y - Math.cos(lean) * len;
         // Bent: the blade leaves the ground near upright and leans at the tip.
@@ -1153,11 +1179,21 @@ if (!window.DraftRender2D) {
     ctx.save();
     ctx.clip();
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = markLine(cell, 18);
     ctx.lineCap = 'round';
     ctx.setLineDash([]);
     ctx.stroke(blades);
     ctx.restore();
+  };
+  const SCATTER_CELL_FT = Object.freeze({ conc: CONC_CELL_FT, grass: GRASS_CELL_FT });
+  // The drawing's px per foot under toS, and the scattered hatch drawn at it.
+  const pxPerFtOf = toS => {
+    const o = toS({ x: 0, y: 0, z: 0 }), u = toS({ x: 1, y: 0, z: 0 });
+    return Math.hypot(u.x - o.x, u.y - o.y);
+  };
+  const scatterIn = (ctx, toS, screenPoints, id, ink, scale) => {
+    const cell = cellPxOf(SCATTER_CELL_FT[id], pxPerFtOf(toS), scale);
+    SCATTER_SCREENS[id](ctx, screenPoints, ink, cell);
   };
   const SCATTER_SCREENS = Object.freeze({ conc: concScreen, grass: grassScreen });
   // THE NEWSPAPER SCREEN: black dots on a staggered grid, 6 px apart on the
@@ -1206,14 +1242,14 @@ if (!window.DraftRender2D) {
   // Fills the path the caller has just traced -- solid, dots, a finish, CONC
   // or GRASS, exactly as a SHAPE does -- with `ink` for the marks. False for
   // an id it does not know, so the caller draws nothing.
-  function shapeHatchFill2D(ctx, toS, screenPoints, id, ink) {
+  function shapeHatchFill2D(ctx, toS, screenPoints, id, ink, scale) {
     const hatch = shapeHatchOf(id);
     if (!hatch || !Array.isArray(screenPoints) || screenPoints.length < 3) return false;
     const mark = shapeHatchInk(ink);
     if (hatch.fill) { ctx.fillStyle = hatch.fill; ctx.fill(); }
     if (hatch.dots) dotScreen(ctx, screenPoints, mark);
     if (hatch.finish) finishScreen(ctx, toS, screenPoints, hatch.finish, mark);
-    if (hatch.scatter) SCATTER_SCREENS[hatch.scatter](ctx, screenPoints, mark);
+    if (hatch.scatter) scatterIn(ctx, toS, screenPoints, hatch.scatter, mark, scale);
     return true;
   }
 
@@ -1282,7 +1318,7 @@ if (!window.DraftRender2D) {
       const ink = shapeHatchInk(shape.hatchColor);
       if (hatch && hatch.dots) { dotScreen(ctx, flatPoints, ink); trace(); }
       if (hatch && hatch.finish) { finishScreen(ctx, toS, flatPoints, hatch.finish, ink); trace(); }
-      if (hatch && hatch.scatter) { SCATTER_SCREENS[hatch.scatter](ctx, flatPoints, ink); trace(); }
+      if (hatch && hatch.scatter) { scatterIn(ctx, toS, flatPoints, hatch.scatter, ink, shape.hatchScale); trace(); }
     }
     ctx.strokeStyle = preview ? atAlpha(env.shapeColor, 0.72) : env.shapeColor;
     ctx.lineWidth = 1.5;
@@ -6692,6 +6728,7 @@ if (!window.DraftRender2D) {
     shapeHatches,
     shapeHatchOf,
     shapeHatchInk,
+    shapeHatchScaleOf,
     shapeHatchFill2D,
     shapeDashOf,
     drawFixture2D,

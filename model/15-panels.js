@@ -2820,6 +2820,26 @@
     frag.append(row);
     return frag;
   };
+  // HATCH SCALE (jb, 20 Dec 2026: "lock the hatch scale (and allow that
+  // scale to be changed in the OBJ PROP please)"): CONC and GRASS are drawn
+  // to the drawing's feet, and this sizes them -- 1 the plain size, 2 twice
+  // as big, 0.5 half. 0.1 to 20.
+  const hatchScaleRow = (items, write) => {
+    const R = window.DraftRender2D;
+    if (!window.ModelGroundNumberField || !R?.shapeHatchScaleOf) return document.createDocumentFragment();
+    const first = R.shapeHatchScaleOf(items[0]?.hatchScale);
+    const now = items.every(it => R.shapeHatchScaleOf(it.hatchScale) === first) ? first : '';
+    const field = window.ModelGroundNumberField('HATCH SCALE', now, 0.1, 20, 0.1, v => {
+      if (v === null || !(v > 0)) {
+        sayOnStrip('HATCH SCALE runs from 0.1 to 20 (1 is the plain size).');
+        return now;
+      }
+      write({ hatchScale: v === 1 ? null : v });
+      return v;
+    });
+    field.dataset.shapeHatchScale = '';
+    return field;
+  };
   const shapePropsNode = shapes => {
     const R = window.DraftRender2D, LS = window.DraftLineStyles;
     const FMT = window.DraftDrawingFormat;
@@ -2941,6 +2961,7 @@
       });
       box.append(hatchRow);
       box.append(hatchColourRow(shapes, patch => writeShapeProps(shapes, patch), title));
+      box.append(hatchScaleRow(shapes, patch => writeShapeProps(shapes, patch)));
     }
     // LINETYPE: the outline's dash, from the four a LINE can wear. A shape
     // with none is DASHED, which is what it has always drawn as.
@@ -3018,6 +3039,7 @@
       });
       box.append(row);
       box.append(hatchColourRow([mark], patch => writeElevShapeProps(mark, patch), title));
+      box.append(hatchScaleRow([mark], patch => writeElevShapeProps(mark, patch)));
     }
     if (LS?.STYLES) {
       box.append(title('LINETYPE'));

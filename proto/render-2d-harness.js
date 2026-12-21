@@ -1701,6 +1701,14 @@ suite('shapeHatchFill2D', 'a SHAPE hatch in any painter\'s ring (the deck stair 
   expect('and clipped to the ring', count(ctx, 'clip') >= 1, true);
 });
 
+suite('shapeHatchScaleOf', 'a HATCH SCALE as typed, held to 0.1 - 20, or 1', R => {
+  expect('a typed scale is kept', R.shapeHatchScaleOf(2.5), 2.5);
+  expect('absent is 1', R.shapeHatchScaleOf(undefined), 1);
+  expect('nothing or less is 1', R.shapeHatchScaleOf(0), 1);
+  expect('too big is held to 20', R.shapeHatchScaleOf(99), 20);
+  expect('too small is held to 0.1', R.shapeHatchScaleOf(0.01), 0.1);
+});
+
 suite('shapeHatchInk', 'a shape\'s HATCH COLOUR, or black', R => {
   expect('a #rrggbb is kept, lower case', R.shapeHatchInk('#2E8B57'), '#2e8b57');
   expect('absent is black', R.shapeHatchInk(undefined), '#000000');
