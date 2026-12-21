@@ -2641,14 +2641,15 @@ suite('drawStairs2D', 'the tread ladder is spaced by the run increment, not by t
   expect('an 11in run steps further', Math.round(firstGap(11)), Math.round(11 / 12 * 10));
 });
 
-suite('drawStairs2D', 'rails, landing, winders and the U gap are each drawn only when present', R => {
+suite('drawStairs2D', 'landing, winders and the U gap are each drawn only when present; rails never', R => {
   const strokesFor = parts => {
     const ctx = recordingCtx();
     R.drawStairs2D(ctx, toS, stairsEnv({}, parts));
     return count(ctx, 'stroke');
   };
   const bare = strokesFor({});
-  expect('a rail path adds a stroke', strokesFor({ rails: [[{ x: 0, z: 0 }, { x: 9, z: 0 }]] }) > bare, true);
+  // No handrail on the plan (jb, 21 Dec 2026): a rail path adds nothing.
+  expect('a rail path adds no stroke', strokesFor({ rails: [[{ x: 0, z: 0 }, { x: 9, z: 0 }]] }), bare);
   expect('a landing adds strokes', strokesFor({
     landing: { poly: [{ x: 0, z: 0 }, { x: 3, z: 0 }, { x: 3, z: 3 }, { x: 0, z: 3 }], winderLines: [] },
   }) > bare, true);

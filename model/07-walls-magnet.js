@@ -1897,7 +1897,8 @@
     const segs = [];
     const seg = (a, b) => { if (a && b && Math.hypot(b.x - a.x, b.z - a.z) > 1e-6) segs.push({ start: a, end: b }); };
     rings.forEach(ring => ring.forEach((p, i) => { add(p); seg(p, ring[(i + 1) % ring.length]); }));
-    (parts.rails || []).forEach(rail => rail.forEach((p, i) => { add(p); if (i) seg(rail[i - 1], p); }));
+    // The handrail bars are not drawn on the plan (jb, 21 Dec 2026), so
+    // they give no snap points either.
     if (parts.gap) { add(parts.gap[0]); add(parts.gap[1]); seg(parts.gap[0], parts.gap[1]); }
     const landings = parts.landings && parts.landings.length ? parts.landings : parts.landing ? [parts.landing] : [];
     landings.forEach(l => (l.winderLines || []).forEach(wl => { add(wl[0]); add(wl[1]); }));
