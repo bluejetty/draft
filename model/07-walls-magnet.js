@@ -1673,6 +1673,14 @@
     hologramSnapNodes().forEach(v => {
       if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
     });
+    // AND A BEAM'S TWO ENDS, while DIMENSION is up (jb, 21 Dec 2026: "can we
+    // make the end of the beam a snap node for dims"): every beam this plan
+    // draws, the level under's on a floor layout too (model/01 beams()). The
+    // dimension holds the end it took (dimLinkTargets 'beam'), so it follows
+    // the beam when the end is dragged.
+    beamDimEnds().forEach(v => {
+      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+    });
     // AND THE TRACE IN HAND'S FIRST CORNER, once it can be closed on (Movie,
     // 21 Oct): the last corner finds the first as it finds any node.
     traceHome().forEach(v => {
@@ -1786,6 +1794,14 @@
   // box corner, a deck's too (the peninsula's and the CORNER cabinet's),
   // and every corner of the counter as it is drawn -- its overhang, where it
   // turns, and where it stops against a wall (fixtureDimCorners).
+  const beamDimEnds = () => {
+    if (activeTool !== 'dimension' || !drawing) return [];
+    const out = [];
+    beams().forEach(b => [b.start, b.end].forEach(v => {
+      if (v && Number.isFinite(v.x) && Number.isFinite(v.z)) out.push(v);
+    }));
+    return out;
+  };
   const FIXTURE_NODE_TOOLS = new Set(['floor', 'shape', 'dimension']);
   const fixtureNodes = () => {
     if (!FIXTURE_NODE_TOOLS.has(activeTool)) return [];
