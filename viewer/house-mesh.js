@@ -1548,6 +1548,7 @@
     };
     const joined = wall => joinedFrame(wall, wallThick(wall), peersOf(wall));
     const raisedEaves = [];
+    const heelSpans = new Map();   // wall -> the stretches its raised edges run over (heelTopFor)
     env.roofs().forEach(roof => {
       const pts = (roof && roof.points) || [];
       const n = pts.length;
@@ -1559,6 +1560,9 @@
       let base;
       try { base = CV.roofBaseElev(roof, stack, env); } catch (e) { return; }
       if (!Number.isFinite(base)) return;
+      // Which side of an edge the roof lies on: the side its middle is.
+      const mid = { x: pts.reduce((t, p) => t + p.x, 0) / n, z: pts.reduce((t, p) => t + p.z, 0) / n };
+      const sideOf = (a, b) => Math.sign((mid.x - a.x) * (b.z - a.z) - (mid.z - a.z) * (b.x - a.x));
       pts.forEach((a, i) => {
         const kind = roof.edges && roof.edges[i];
         if (kind === 'sloped' || kind === 'joint' || kind === 'flush') return;
@@ -1572,14 +1576,14 @@
           if (!(raise > 0)) return;
           const overG = Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))
             ? Number(roof.edgeOverhang[i]) : Number(roof.overhang) || 0;
-          raisedEaves.push({ a, b: pts[(i + 1) % n], base, lift: raise, reach: overG + 1 });
+          raisedEaves.push({ a, b: pts[(i + 1) % n], base, lift: raise, reach: overG + 1, inSide: sideOf(a, pts[(i + 1) % n]) });
           return;
         }
         const lift = (heel ? Math.max(0, Number(heel[i]) || 0) / 12 : 0) + raise;
         if (!(lift > 0)) return;
         const over = Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))
           ? Number(roof.edgeOverhang[i]) : Number(roof.overhang) || 0;
-        raisedEaves.push({ a, b: pts[(i + 1) % n], base, lift, reach: over + 1 });
+        raisedEaves.push({ a, b: pts[(i + 1) % n], base, lift, reach: over + 1, inSide: sideOf(a, pts[(i + 1) % n]) });
       });
     });
     const footedLevels = new Set();
@@ -1666,7 +1670,8 @@
       if (!(wLen > 1e-6)) return top;
       const mid = { x: (wall.start.x + wall.end.x) / 2, z: (wall.start.z + wall.end.z) / 2 };
       let out = top;
-      raisedEaves.forEach(({ a, b, base, lift, reach }) => {
+      const spans = [];
+      raisedEaves.forEach(({ a, b, base, lift, reach, inSide }) => {
         if (Math.abs(base - top) > 0.6) return;
         const gx = b.x - a.x, gz = b.z - a.z;
         const gLen = Math.hypot(gx, gz);
@@ -1674,10 +1679,53 @@
         if (Math.abs(wx * gz - wz * gx) / (wLen * gLen) > 0.2) return;
         const along = ((mid.x - a.x) * gx + (mid.z - a.z) * gz) / gLen;
         const off = Math.abs((mid.x - a.x) * gz - (mid.z - a.z) * gx) / gLen;
-        if (along < 0 || along > gLen || off > reach) return;
+        if (off > reach) return;
+        // ONLY UNDER ITS OWN ROOF (jb, 21 Dec 2026, 119 Bottomley: "the
+        // walls are doing something funny poking through the roof"). The
+        // bay's front wall stood a foot out past the main roof's raised
+        // gable end, under the bay's own lower roof, and climbed to the main
+        // heel anyway, up through the bay roof at its eaves. A wall outside
+        // the edge (on the side away from the roof) does not climb under it.
+        if (off > 0.05 && Math.sign((mid.x - a.x) * gz - (mid.z - a.z) * gx) !== inSide) return;
+        // The stretch of the wall (feet from its start) the edge runs over.
+        const tA = ((a.x - wall.start.x) * wx + (a.z - wall.start.z) * wz) / wLen;
+        const tB = ((b.x - wall.start.x) * wx + (b.z - wall.start.z) * wz) / wLen;
+        spans.push([Math.min(tA, tB), Math.max(tA, tB), base + lift]);
+        if (along < 0 || along > gLen) return;
         out = Math.max(out, base + lift);
       });
+      heelSpans.set(wall, out > top ? spans : null);
       return out;
+    }
+    // A CLIMBED WALL IN PIECES: the stretches its raised edges run over
+    // stand at the raised top, the rest at the plate -- [t0, t1, top] in
+    // feet along the frame, in order, end to end. One piece when the whole
+    // wall climbs (or none does).
+    function heelPieces(wall, frame, plateTop, top) {
+      const spans = heelSpans.get(wall);
+      if (!spans || !spans.length || !frame || !(top - plateTop > 0.05)) return [[frame && frame.t0, frame && frame.t1, top]];
+      const T0 = frame.t0, T1 = frame.t1, tol = 0.05;
+      // Each stretch stands as high as the highest raised edge over it (no
+      // higher than the wall's own climb), else at the plate.
+      const cuts = [...new Set([T0, T1, ...spans.flatMap(([lo, hi]) => [lo, hi]).filter(t => t > T0 + tol && t < T1 - tol)])].sort((p, q) => p - q);
+      const heightAt = t => spans.reduce((h, [lo, hi, y]) => (t > lo - 1e-6 && t < hi + 1e-6 ? Math.max(h, Math.min(y, top)) : h), plateTop);
+      const out = [];
+      for (let i = 0; i + 1 < cuts.length; i += 1) {
+        const y = heightAt((cuts[i] + cuts[i + 1]) / 2);
+        const last = out[out.length - 1];
+        if (last && Math.abs(last[2] - y) < 1e-9) last[1] = cuts[i + 1]; else out.push([cuts[i], cuts[i + 1], y]);
+      }
+      return out.length ? out : [[T0, T1, top]];
+    }
+    // The frame cut to the stretch a..b: a cut end is square and meets the
+    // next piece (never free).
+    function framePiece(frame, a, b) {
+      if (Math.abs(a - frame.t0) < 1e-9 && Math.abs(b - frame.t1) < 1e-9) return frame;
+      const E = frame.ends || { lo: [frame.t0, frame.t1], hi: [frame.t0, frame.t1] };
+      const keepLo = Math.abs(a - frame.t0) < 1e-9, keepHi = Math.abs(b - frame.t1) < 1e-9;
+      const free = frame.free ? [keepLo && frame.free[0], keepHi && frame.free[1]] : frame.free;
+      return { ...frame, t0: a, t1: b, free,
+        ends: { lo: [keepLo ? E.lo[0] : a, keepHi ? E.lo[1] : b], hi: [keepLo ? E.hi[0] : a, keepHi ? E.hi[1] : b] } };
     }
     function wallOne(wall) {
       const view = wall.view || 'plan';
@@ -1767,10 +1815,15 @@
       const frame = joined(wall);
       const holes = holesFor(wall, floor, top, garage);
       const paint = withPlate(paintFor(wall, frame, bottom, top, Math.min(plateTop, storey.wallTop)), storey.floorTop);
-      const bodyFrom = faces.length;
-      wallWithOpenings(frame, bottom, top, holes,
-        garage ? 'garageWall' : 'wall', garage ? COLOURS.garageWall : COLOURS.wall, faces, counts, paint);
-      finishSkin(wall, frame, bottom, top, paint, holes, floor, bodyFrom);
+      const pieces = garage || !frame ? [[frame && frame.t0, frame && frame.t1, top]] : heelPieces(wall, frame, plateTop, top);
+      pieces.forEach(([a, b, pieceTop]) => {
+        const f = pieces.length > 1 ? framePiece(frame, a, b) : frame;
+        const own = pieces.length > 1 ? holes.filter(h => h.t1 > a + 0.05 && h.t0 < b - 0.05) : holes;
+        const bodyFrom = faces.length;
+        wallWithOpenings(f, bottom, pieceTop, own,
+          garage ? 'garageWall' : 'wall', garage ? COLOURS.garageWall : COLOURS.wall, faces, counts, paint);
+        finishSkin(wall, f, bottom, pieceTop, paint, own, floor, bodyFrom);
+      });
       counts.walls += 1;
     }
 
@@ -2092,7 +2145,7 @@
       const gx = wb.x - wa.x, gz = wb.z - wa.z;
       const gLen = Math.hypot(gx, gz);
       if (!(gLen > 1e-6)) return null;
-      let best = null;
+      let best = null, plane = null;
       env.walls().forEach(wall => {
         if (!wall || !wall.start || !wall.end || (wall.view || 'plan') !== 'plan') return;
         const storey = levelById[wall.levelId];
@@ -2105,9 +2158,25 @@
         // A GABLE DRAGGED OUT PAST THE WALL BELOW (jb, 1 Dec 2026) still
         // wears that wall: the nearest one within the gable's reach, when
         // none stands right under it.
+        // A WALL IN THE GABLE'S OWN PLANE DRESSES IT FIRST (jb, 21 Dec 2026,
+        // 119 Bottomley: "the front gable is no longer hatched and colored").
+        // As the elevations pick (cut-view.js gableInfills): a wall standing
+        // on the gable's wall line anywhere along it, the gable running on
+        // from it; only then the nearest wall under its middle. The main
+        // front gable stood on the 1 ft jog (shake gable) but its middle
+        // fell over the bay's wall a foot in front, so 3D dressed it in the
+        // bay's stucco while E1 showed shake.
+        const lineOff = p => Math.abs((p.x - wa.x) * gz - (p.z - wa.z) * gx) / gLen;
+        const tOf = p => ((p.x - wa.x) * gx + (p.z - wa.z) * gz) / gLen;
+        const t0 = Math.min(tOf(wall.start), tOf(wall.end)), t1 = Math.max(tOf(wall.start), tOf(wall.end));
+        if (lineOff(wall.start) < 0.05 && lineOff(wall.end) < 0.05 && t1 > 0.05 && t0 < gLen - 0.05) {
+          const gap = Math.max(0, t0 - tOf(pt), tOf(pt) - t1);
+          if (!plane || gap < plane.gap) plane = { wall, storey, off: 0, gap };
+        }
         if (along < -0.5 || along > wLen + 0.5 || off > 4) return;
         if (!best || off < best.off) best = { wall, storey, off };
       });
+      if (plane && !(best && best.off < 0.05)) best = plane;
       if (!best) return null;
       const { wall, storey } = best;
       const wx0 = wall.end.x - wall.start.x, wz0 = wall.end.z - wall.start.z, wLen0 = Math.hypot(wx0, wz0);
