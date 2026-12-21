@@ -1044,6 +1044,11 @@
     color: var(--ink); font-family: var(--font-ui); font-size:11px;
     letter-spacing:0.02em; line-height:1.2; }
   .prop-field:focus { outline:none; border-color: var(--accent); }
+  /* A FIGURE THE PANEL WORKS OUT AND NOBODY TYPES (TO MAIN FL, jb 21 Dec
+     2026): the field's reading voice and padding, without its box, so it is
+     read like a value and never pressed like one. */
+  .prop-readout { padding:4px 5px; color: var(--ink); font-family: var(--font-ui);
+    font-size:11px; letter-spacing:0.02em; line-height:1.2; }
   /* THE BUILT-INS' SHELF LIST (jb, 29 Nov 2026): one row a shelf, top
      first -- its name, HEIGHT and DEPTH boxes side by side, and an x. */
   .built-in-shelves { display:flex; flex-direction:column; gap:3px; margin:2px 0 4px; }

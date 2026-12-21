@@ -1211,6 +1211,11 @@
       wrap.append(titled(propField(label, mains[key],
         feet => setWallMain(group, kin, key, feet), showSelectionProps), `${label}${tail(key)}`));
     });
+    // TO MAIN FL for the walls that follow MAIN (a SPECIAL CASE height is its own).
+    const followers = kin.filter(wall => ['baseHeight', 'topHeight']
+      .every(key => mains[key] != null && Math.abs((Number(wall[key]) || 0) - mains[key]) < 1 / 192));
+    const mainToMain = followers.length ? wallToMainFlNode(followers) : null;
+    if (mainToMain) wrap.append(mainToMain);
     wrap.append(titled(wallOffsetField('OFFSET', mains.offsetFt,
       feet => setWallMain(group, kin, 'offsetFt', feet)), `OFFSET${tail('offsetFt')}`));
     if (!lone) {
@@ -1307,7 +1312,67 @@
       row.append(name, line);
       wrap.append(row);
     });
+    const loneToMain = wallToMainFlNode([lone]);
+    if (loneToMain) { loneToMain.dataset.propRow = 'special to main fl'; wrap.append(loneToMain); }
     return wrap;
+  };
+
+  // ── TO MAIN FL (jb, 21 Dec 2026) ────────────────────────────────────────
+  // BASE and TOP stay measured from the wall's own floor; under them, on
+  // every floor but MAIN, the same two heights off MAIN FL 0'-0" -- "TO MAIN
+  // FL (10'-3 7/8") bottom, (19'-5") top", negative in the basement. The
+  // datum each wall is measured from is the one the elevations and 3D build
+  // it on (cut-view stackWallSpanFt): a storey's floor top, the basement
+  // slab top for a basement wall, the bottom of the pour for a foundation
+  // wall. Garage walls stand on their own concrete and eave walls are typed
+  // off MAIN FL already, so neither gets the line.
+  const wallMainFlDatumFt = (wall, stack, env, cache) => {
+    if (!wall || wall.hoodOf != null || wall.pony) return null;
+    const CV = window.DraftCutView;
+    if (CV.garageOfWall && CV.garageOfWall(wall, env, cache)) return null;
+    const fdn = stack.foundation;
+    if ((wall.view || 'plan') === 'foundation') return fdn ? fdn.wallBottom : null;
+    if (Number(wall.levelId) === 1) return fdn && Number.isFinite(fdn.slabTop) ? fdn.slabTop : null;
+    const storey = (stack.floors || []).find(level => Number(level.id) === Number(wall.levelId));
+    return storey ? storey.floorTop : null;
+  };
+  const wallToMainFlNode = walls => {
+    let stack = null;
+    let env = null;
+    try {
+      const CV = window.DraftCutView;
+      env = CV && CV.sectionLevelStack ? cutEnv() : null;
+      stack = env ? CV.sectionLevelStack(env) : null;
+    } catch (error) {
+      stack = null;
+    }
+    if (!stack) return null;
+    const cache = {};
+    const spans = walls.map(wall => {
+      const datum = wallMainFlDatumFt(wall, stack, env, cache);
+      return datum == null ? null : {
+        datum,
+        base: datum + (Number(wall.baseHeight) || 0),
+        top: datum + (Number(wall.topHeight) || 0),
+      };
+    });
+    // Only where every picked wall has a datum, and not on MAIN FL itself,
+    // where the two figures would only say BASE and TOP again.
+    if (spans.some(span => !span) || spans.every(span => Math.abs(span.datum) < 1 / 192)) return null;
+    const F = window.DraftFormatters;
+    const agreed = key => (spans.every(span => Math.abs(span[key] - spans[0][key]) < 1 / 192)
+      ? F.formatArchitecturalInches(spans[0][key] * 12) : 'VARIES');
+    const row = document.createElement('div');
+    row.dataset.propRow = 'to main fl';
+    const name = document.createElement('div');
+    name.className = 'props-title';
+    name.textContent = 'TO MAIN FL';
+    const value = document.createElement('div');
+    value.className = 'prop-readout';
+    value.dataset.wallToMainFl = '';
+    value.textContent = `(${agreed('base')}) BOTTOM, (${agreed('top')}) TOP`;
+    row.append(name, value);
+    return row;
   };
 
   const wallPropsNode = walls => {
@@ -1394,7 +1459,11 @@
       }, showSelectionProps);
     // A PONY WALL'S HEIGHTS ARE ITS OWN ROWS (model/27): the stair sets its
     // base and top, so BASE and TOP would edit numbers nothing draws from.
-    if (!walls.every(wall => wall.pony)) box.append(height('base', 'BASE'), height('top', 'TOP'));
+    if (!walls.every(wall => wall.pony)) {
+      box.append(height('base', 'BASE'), height('top', 'TOP'));
+      const toMain = wallToMainFlNode(walls);
+      if (toMain) box.append(toMain);
+    }
     // A SUITE'S HEIGHT IS SET WHERE IT IS PLACED, and PROPERTIES says so over
     // the stand-in it is drawn at (Movie, 20 Oct).
     const standIn = drawing?.suiteKind && walls.every(wall => Number(wall.levelId) < 0)
@@ -2621,6 +2690,8 @@
       hatch: R?.shapeHatchOf?.(raw.hatch) ? String(raw.hatch) : null,
       style: LS?.styleOf?.(raw.style) ? String(raw.style) : null,
       hatchColor: /^#[0-9a-f]{6}$/i.test(String(raw.hatchColor ?? '')) ? String(raw.hatchColor).toLowerCase() : null,
+      lineWeight: LS?.weightOf?.(raw.lineWeight) ? Number(raw.lineWeight) : null,
+      lineColor: /^#[0-9a-f]{6}$/i.test(String(raw.lineColor ?? '')) ? String(raw.lineColor).toLowerCase() : null,
     };
   })();
   // What a new shape is born with: nothing unless a chip was picked.
@@ -2628,6 +2699,8 @@
     ...(shapeDefaults.hatch ? { hatch: shapeDefaults.hatch } : {}),
     ...(shapeDefaults.style ? { style: shapeDefaults.style } : {}),
     ...(shapeDefaults.hatchColor ? { hatchColor: shapeDefaults.hatchColor } : {}),
+    ...(shapeDefaults.lineWeight ? { lineWeight: shapeDefaults.lineWeight } : {}),
+    ...(shapeDefaults.lineColor ? { lineColor: shapeDefaults.lineColor } : {}),
   });
   const keepShapeDefaults = () => {
     try {
@@ -2649,11 +2722,13 @@
       shape.layer = shape.layer === 'no-draft' ? 'no-draft' : (shape.flooring ? 'A-FL-FLOORING' : 'SHAPE');
     });
     undoStack.push({ kind: 'props', edits });
-    if ('hatch' in patch || 'style' in patch || 'hatchColor' in patch) {
+    if (['hatch', 'style', 'hatchColor', 'lineWeight', 'lineColor'].some(key => key in patch)) {
       shapeDefaults = { ...shapeDefaults,
         ...('hatch' in patch ? { hatch: patch.hatch ?? null } : {}),
         ...('style' in patch ? { style: patch.style ?? null } : {}),
-        ...('hatchColor' in patch ? { hatchColor: patch.hatchColor ?? null } : {}) };
+        ...('hatchColor' in patch ? { hatchColor: patch.hatchColor ?? null } : {}),
+        ...('lineWeight' in patch ? { lineWeight: patch.lineWeight ?? null } : {}),
+        ...('lineColor' in patch ? { lineColor: patch.lineColor ?? null } : {}) };
       keepShapeDefaults();
     }
     markDirty();
@@ -2840,6 +2915,73 @@
     field.dataset.shapeHatchScale = '';
     return field;
   };
+  // THE OUTLINE'S THICKNESS AND COLOUR (jb, 21 Dec 2026: "on the SHAPE
+  // i'd like to be able to change the line thickness and color .. the
+  // outline of the shape line"). LINE WEIGHT is the LINE's six weights,
+  // each chip a stroke of its own thickness; no weight is the 1.5 px every
+  // shape has drawn with, which is MEDIUM, so MEDIUM is lit for those.
+  // LINE COLOUR is a picker that previews as it drags and writes one undo
+  // on release, and DEFAULT hands the outline back to the page's own shape
+  // colour (the skin's green on MODEL, the sheet's on LAYOUT).
+  const SHAPE_PLAIN_WEIGHT = 3;
+  const shapeOutlineRows = (items, write, title) => {
+    const LS = window.DraftLineStyles;
+    const frag = document.createDocumentFragment();
+    if (!LS?.WEIGHTS) return frag;
+    const weightOfIt = it => (LS.weightOf(it.lineWeight) ? Number(it.lineWeight) : SHAPE_PLAIN_WEIGHT);
+    const weightNow = items.every(it => weightOfIt(it) === weightOfIt(items[0])) ? weightOfIt(items[0]) : undefined;
+    frag.append(title('LINE WEIGHT'));
+    const weights = document.createElement('div');
+    weights.className = 'chip-row';
+    LS.WEIGHTS.forEach(w => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sel-chip';
+      b.dataset.shapeLineWeight = String(w.id);
+      b.title = `${w.name} \u2014 ${w.px} px`;
+      b.setAttribute('aria-pressed', String(weightNow === w.id));
+      b.classList.toggle('lit', weightNow === w.id);
+      const bar = document.createElement('span');
+      bar.style.cssText = `display:inline-block;width:22px;height:${w.px}px;background:currentColor;vertical-align:middle;margin-right:5px;`;
+      b.append(bar, document.createTextNode(w.name));
+      b.addEventListener('click', () => write({ lineWeight: w.id === SHAPE_PLAIN_WEIGHT ? null : w.id }));
+      weights.append(b);
+    });
+    frag.append(weights);
+    frag.append(title('LINE COLOUR'));
+    const row = document.createElement('div');
+    row.className = 'chip-row';
+    const first = items[0]?.lineColor ?? null;
+    const now = items.every(it => (it.lineColor ?? null) === first) ? first : undefined;
+    const pick = document.createElement('input');
+    pick.type = 'color';
+    pick.dataset.shapeLineColor = '';
+    pick.value = now || '#000000';
+    pick.title = 'Outline colour';
+    let preview = null;
+    pick.addEventListener('input', () => {
+      if (!preview) preview = items.map(it => [it, it.lineColor ?? null]);
+      items.forEach(it => { it.lineColor = pick.value.toLowerCase(); });
+      paint();
+    });
+    pick.addEventListener('change', () => {
+      if (preview) { preview.forEach(([it, was]) => { if (was == null) delete it.lineColor; else it.lineColor = was; }); preview = null; }
+      write({ lineColor: pick.value.toLowerCase() });
+    });
+    row.append(pick);
+    const plain = document.createElement('button');
+    plain.type = 'button';
+    plain.className = 'sel-chip';
+    plain.dataset.shapeLineColorDefault = '';
+    plain.textContent = 'DEFAULT';
+    plain.title = 'The page\'s own shape colour';
+    plain.setAttribute('aria-pressed', String(now === null));
+    plain.classList.toggle('lit', now === null);
+    plain.addEventListener('click', () => write({ lineColor: null }));
+    row.append(plain);
+    frag.append(row);
+    return frag;
+  };
   const shapePropsNode = shapes => {
     const R = window.DraftRender2D, LS = window.DraftLineStyles;
     const FMT = window.DraftDrawingFormat;
@@ -2977,6 +3119,7 @@
       });
       box.append(styleRow);
     }
+    box.append(shapeOutlineRows(shapes, patch => writeShapeProps(shapes, patch), title));
     return box;
   };
 
@@ -2991,6 +3134,8 @@
     ...(shapeDefaults.hatch ? { hatch: shapeDefaults.hatch } : {}),
     ...(shapeDefaults.style ? { style: shapeDefaults.style } : {}),
     ...(shapeDefaults.hatchColor ? { hatchColor: shapeDefaults.hatchColor } : {}),
+    ...(shapeDefaults.lineWeight ? { lineWeight: shapeDefaults.lineWeight } : {}),
+    ...(shapeDefaults.lineColor ? { lineColor: shapeDefaults.lineColor } : {}),
   });
   const writeElevShapeProps = (mark, patch) => {
     const edits = [{ item: mark, before: { ...mark } }];
@@ -3001,7 +3146,9 @@
     shapeDefaults = { ...shapeDefaults,
       ...('hatch' in patch ? { hatch: patch.hatch ?? null } : {}),
       ...('style' in patch ? { style: patch.style ?? null } : {}),
-      ...('hatchColor' in patch ? { hatchColor: patch.hatchColor ?? null } : {}) };
+      ...('hatchColor' in patch ? { hatchColor: patch.hatchColor ?? null } : {}),
+      ...('lineWeight' in patch ? { lineWeight: patch.lineWeight ?? null } : {}),
+      ...('lineColor' in patch ? { lineColor: patch.lineColor ?? null } : {}) };
     keepShapeDefaults();
     markDirty();
     showElevMarkProps();
@@ -3052,6 +3199,7 @@
       });
       box.append(row);
     }
+    if (mark.hatch !== 'white') box.append(shapeOutlineRows([mark], patch => writeElevShapeProps(mark, patch), title));
     return box;
   };
 
@@ -4146,7 +4294,8 @@
   // sections -- the shape, its FLIGHTS, its LANDINGS, OVERALL, and how it
   // LOOKS -- under the little stair, and each one that changes a size is
   // told which dimension to light there. An L or U's flights stand in a
-  // grid, one line per flight, its WIDTH and SHIFT side by side.
+  // grid, one line per flight, its WIDTH and SHIFT side by side (no ALL
+  // line: each flight's width is typed on its own).
   const arrangeStairPanel = (box, stair, layout, split) => {
     const shape = split ? split.shape : 'straight';
     const kids = [...box.children];
@@ -4189,7 +4338,7 @@
         tag(take('from wall right'), 'wall-vMin', 'RIGHT FROM WALL — inches in from the outside face'),
         take('match stack')];
     } else {
-      // THE GRID: ALL, then one line per flight.
+      // THE GRID: one line per flight.
       const grid = document.createElement('div');
       grid.className = 'stair-flight-grid';
       grid.dataset.stairFlightGrid = '';
@@ -4207,8 +4356,12 @@
         tag(row, key, name || full);
         return row;
       };
+      // No ALL line (jb, 21 Dec 2026: "when there are more than 1 flight can
+      // we take that off the user can put each in induvidually"). It showed
+      // one figure while the flights each read their own, so the WIDTH row
+      // is dropped here and each flight is typed on its own line below.
       const widthAll = take('width');
-      grid.append(head('ALL', 'stair-grid-name'), cell(widthAll, 'w-all', 'WIDTH — every flight'), document.createElement('div'), document.createElement('div'));
+      if (widthAll) widthAll.remove();
       const legCount = shape === 'U' ? 3 : 2;
       for (let leg = 0; leg < legCount; leg++) {
         const w = take(`flight width ${leg + 1}`);
@@ -10074,7 +10227,12 @@
       chip({ noteOutline: '' }, 'BORDER', outlineNow === true, () => write({ outline: outlineNow === true ? false : true }),
         'A line round the text block.'),
       chip({ noteCaps: '' }, 'CAPS', capsNow === true, () => write({ caps: capsNow === true ? false : true }),
-        'Letter the note in capitals.')));
+        'Letter the note in capitals.'),
+      // A BOX SIZED BY ITS HANDLES (jb, 21 Dec 2026) goes back to fitting
+      // its words, lines breaking only where ENTER was pressed.
+      ...(notes && notes.some(n => Number(n.wrapEm) > 0 || Number(n.boxHEm) > 0)
+        ? [chip({ noteFit: '' }, 'FIT TO WORDS', false, () => write({ wrapEm: null, boxHEm: null }),
+          'Drop the size you dragged the box to: it fits the words again.')] : [])));
     // INSIDE THE BOX (jb, 14 Dec 2026): TRANSPARENT, the default, or OPAQUE
     // WHITE -- solid paper that covers the lines behind the block. Was the
     // MASK chip (an 85% wash); a note with MASK on reads OPAQUE WHITE.

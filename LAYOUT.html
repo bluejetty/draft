@@ -1973,6 +1973,15 @@ class Component extends PageLogic {
     // ONE SAVED id MEANT BOTH ANSWERS until 14 Oct, so it is read through
     // pickFrom: 'bluejetty' comes back as the ROUND frame with BLUEJETTY's
     // mark in it, and a drawing saved since carries the two separately.
+    // A LOGO THE HOUSE CARRIES goes back into COMPANY STANDARDS first, so
+    // the mark below finds it. A house naming a logo this browser has, but
+    // saved before the logo rode in the file, takes its copy on the next
+    // layout write -- made now, once, so it does not wait for a change.
+    if (layout) this._restoreCarriedLogo(layout);
+    const LOGO = window.DraftTitleblock?.LOGO_ID_PREFIX || 'logo:';
+    this._logoCopyDue = !!layout && !layout.titleblockLogo && typeof layout.titleblockMark === 'string'
+      && layout.titleblockMark.startsWith(LOGO)
+      && this._companyLogos().some(entry => entry && `${LOGO}${entry.id}` === layout.titleblockMark);
     if (layout?.titleblock) {
       const pick = window.DraftTitleblock.pickFrom(layout.titleblock);
       patch.titleblock = layout.titleblockMark ? layout.titleblock : pick.frame;
@@ -1981,6 +1990,13 @@ class Component extends PageLogic {
     if (typeof layout?.northArrow === 'boolean') patch.northArrow = layout.northArrow;
     if (layout?.north) patch.north = layout.north;
     this.setState(patch, () => {
+      if (this._logoCopyDue) {
+        this._logoCopyDue = false;
+        this._saveQueue = (this._saveQueue || Promise.resolve())
+          .catch(() => {})
+          .then(() => this._writeLayoutToStore())
+          .catch(error => console.warn('Unable to keep the logo in the file:', error));
+      }
       // The bone's request: a fresh build asks for the default sheet set, and
       // the sheets stay the composer's until a hand touches them. A drawing
       // whose sheets were ever arranged by hand loads exactly as saved.
@@ -3556,7 +3572,7 @@ class Component extends PageLogic {
     // and if there is not one either there is no drawing to put a sheet on.
     if (!base || typeof base !== 'object') base = this._savedRaw;
     if (!base) return;
-    const merged = { ...base, layout: this._layoutKey() };
+    const merged = { ...base, layout: { ...this._layoutKey(), ...this._titleblockLogoKey(base) } };
     // PROJECT INFO TYPED ON THIS PAGE (the PROJECT INFO tab) goes into the
     // drawing itself, key by key, so a box PROJECT changed meanwhile and this
     // page did not touch is not put back.
@@ -3574,6 +3590,46 @@ class Component extends PageLogic {
     this._saved = this._seenAsPlan(merged);
     this._projectInfoToWrite = null;
     this._fillProjectInfo();
+  }
+
+  // THE LOGO RIDES IN THE FILE (jb, 21 Dec 2026). The picture of the office
+  // logo the titleblock wears goes into the layout record beside the mark
+  // that names it, so a house carries its own logo to a browser that lost
+  // it, to another computer, or past a re-upload. Not in _layoutKey: that is
+  // also every undo step, and a logo is up to 400 KB. A logo this browser no
+  // longer has keeps the copy the file already carried.
+  _titleblockLogoKey(base = null) {
+    const T = window.DraftTitleblock;
+    const mark = this.state.titleblockMark;
+    if (!T || typeof mark !== 'string' || !mark.startsWith(T.LOGO_ID_PREFIX)) return {};
+    const id = mark.slice(T.LOGO_ID_PREFIX.length);
+    const logo = this._companyLogos().find(entry => entry && entry.id === id);
+    if (logo) {
+      return { titleblockLogo: { id: logo.id, label: logo.label, dataUrl: logo.dataUrl,
+        ...(logo.seq ? { seq: logo.seq } : {}) } };
+    }
+    const carried = base?.layout?.titleblockLogo;
+    return carried && carried.id === id ? { titleblockLogo: carried } : {};
+  }
+
+  // A HOUSE NAMING A LOGO THIS BROWSER LACKS, carrying the picture: the logo
+  // goes back into COMPANY STANDARDS under the file's own id, so the mark
+  // finds it. True when it was put back (or was there already).
+  _restoreCarriedLogo(layout) {
+    const T = window.DraftTitleblock;
+    const manager = window.DraftProfileManager;
+    const logo = layout?.titleblockLogo;
+    if (!T || !manager || !logo || layout.titleblockMark !== `${T.LOGO_ID_PREFIX}${logo.id}`) return false;
+    const logos = this._companyLogos();
+    if (logos.some(entry => entry && entry.id === logo.id)) return true;
+    const next = T.normaliseCompanyLogos([...logos, logo]);
+    if (!next.some(entry => entry.id === logo.id)) return false; // the standard is full
+    const active = manager.getActive('standards');
+    const content = active?.content || {};
+    manager.saveActive(manager.createPackage('standards', active?.name || manager.defaultName(),
+      { ...content, model: { ...(content.model || {}), companyLogos: next } }));
+    this._loadTitleblockLogos();
+    return true;
   }
 
   // ─── Personal settings and company standards packages ───────────────────────
@@ -3638,7 +3694,11 @@ class Component extends PageLogic {
   _titleblockStyle(sheet = this.state.activeSheet) {
     const T = window.DraftTitleblock;
     if (!T) return null;
-    return T.compose(this._frameForSheet(sheet), this.state.titleblockMark, this._companyLogos());
+    // KEEPING THE FRAME when its logo is not in this browser (jb, 20 Dec
+    // 2026): the block is drawn with an empty logo cell, never swapped for
+    // the grey placeholder band. See composeKeepingFrame.
+    const compose = T.composeKeepingFrame || T.compose;
+    return compose(this._frameForSheet(sheet), this.state.titleblockMark, this._companyLogos());
   }
 
   // A SHEET MAY WEAR ITS OWN FRAME (THIS SHEET ONLY): `titleblock` on its
@@ -3980,14 +4040,32 @@ class Component extends PageLogic {
       // THE PAGE TITLE IS PRESSABLE ON THE DESK: the titleblock says where
       // it drew it, in paper inches, for _onMouseDown to rename from.
       const desk = !print;
+      let missingCell = null;
       if (desk) { this._titleHitIn = null; this._logoHitIn = null; this._projectHitIn = null; this._fieldHitsIn = []; }
       const inches = r => ({ xIn: (r.x - panX) / zoom, yIn: (r.y - panY) / zoom, wIn: r.w / zoom, hIn: r.h / zoom });
       const info = { ...this._titleblockInfo(sheet), inkScale: zoom / PRINT_PX_PER_IN,
         ...(desk ? { onPageTitle: r => { this._titleHitIn = inches(r); },
           onProjectName: r => { this._projectHitIn = inches(r); },
           onField: (key, r) => { this._fieldHitsIn.push({ key, ...inches(r) }); },
-          onLogoCell: r => { this._logoHitIn = inches(r); } } : {}) };
-      window.DraftTitleblock.draw(ctx, tbBox, style, info, this._logos?.[style.markId] || null);
+          onLogoCell: r => { this._logoHitIn = inches(r); missingCell = r; } } : {}) };
+      window.DraftTitleblock.draw(ctx, tbBox, style, info, style.missing ? null : (this._logos?.[style.markId] || null));
+      // THE LOGO IT NAMES IS NOT IN THIS BROWSER: said in the empty cell, on
+      // the desk only (the print keeps the cell blank).
+      if (desk && style.missing && missingCell) {
+        const c = missingCell;
+        ctx.save();
+        ctx.fillStyle = 'rgba(29,31,32,0.45)';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const px = Math.max(7, Math.min(c.w * 0.09, c.h * 0.12));
+        ctx.font = `600 ${px}px 'Barlow Condensed', sans-serif`;
+        const cx = c.x + c.w / 2;
+        const cy = c.y + c.h / 2;
+        ctx.fillText('LOGO MISSING', cx, cy - px * 0.7, c.w * 0.9);
+        ctx.font = `500 ${px * 0.75}px 'Barlow Condensed', sans-serif`;
+        ctx.fillText('ADD IT IN STANDARDS', cx, cy + px * 0.5, c.w * 0.9);
+        ctx.restore();
+      }
     } else {
       ctx.strokeStyle = 'rgba(29,31,32,0.25)';
       ctx.lineWidth = 1;
@@ -6571,8 +6649,14 @@ class Component extends PageLogic {
         ownBox.checked = !!own;
         ownBox.onchange = () => this._setOwnFrame(ownBox.checked ? this._frameForSheet() : null);
       }
+      // A LOGO THE FILE NAMES BUT THIS BROWSER LACKS keeps its place in the
+      // menu, so the box says what is wrong instead of standing blank.
+      const marks = this._titleblockMarks().map(m => ({ key: m.id, label: m.label }));
+      if (this.state.titleblockMark && !marks.some(m => m.key === this.state.titleblockMark)) {
+        marks.push({ key: this.state.titleblockMark, label: 'LOGO MISSING (NOT IN THIS BROWSER)' });
+      }
       menu('[data-layout-mark]',
-        this._titleblockMarks().map(m => ({ key: m.id, label: m.label })),
+        marks,
         this.state.titleblockMark, id => this._setTitleblockMark(id));
     }
 

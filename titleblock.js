@@ -356,6 +356,37 @@ if (!window.DraftTitleblock) {
     });
   };
 
+  // ── A FRAME WHOSE LOGO THIS BROWSER NO LONGER HAS ────────────────────────
+  // jb, 20 Dec 2026: "my construction layouts just flipped to something else,
+  // thats not the titleblock i had in there earlier". His file named his own
+  // uploaded logo (logo:<id>), which lives in this browser's COMPANY
+  // STANDARDS, not in the file. With it gone compose() answered null for
+  // EVERY frame, so the sheet drew the grey TITLE BLOCK placeholder band
+  // whichever frame he picked: LSQUARE, LROUND and LBAND all looked the same.
+  //
+  // The frame is the sheet's and is still known, so it is drawn: every box,
+  // the project's words, the sheet number, and an EMPTY logo cell rather than
+  // somebody else's logo. `missing` says so, for the desk to point it out.
+  // A frame that is unknown is still null, as compose() is.
+  const composeKeepingFrame = (frameId, markId, logos) => {
+    const style = compose(frameId, markId, logos);
+    if (style) return style;
+    const frame = frameById(frameId);
+    const base = frame && compose(frame.id, MARKS[0].id, logos);
+    if (!base) return null;
+    return Object.freeze({
+      ...base,
+      id: `${frame.id}/${markId || ''}`,
+      markId: markId || '',
+      label: `${frame.label} · LOGO MISSING`,
+      company: '',
+      logoSrc: null,
+      logoOnly: true,
+      uploaded: false,
+      missing: true,
+    });
+  };
+
   // ── WHAT A DRAWING SAVED BEFORE THE SPLIT ────────────────────────────────
   // Four ids were in the field, each carrying both answers, plus `logo:<id>`
   // for an uploaded one. Every drawing and every settings package holds one.
@@ -790,6 +821,7 @@ if (!window.DraftTitleblock) {
     marksFor,
     markById,
     compose,
+    composeKeepingFrame,
     pickFrom,
     styleById,
     logoMark,

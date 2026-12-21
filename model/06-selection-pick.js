@@ -1938,6 +1938,9 @@
         ctx.lineWidth = 3;
         ctx.strokeRect(b.left, b.top, b.right - b.left, b.bottom - b.top);
         const pts = type === 'roomtag' ? roomShapeOf(item) : null;
+        // A picked note's size handles (noteSizeHandles): hollow squares on
+        // its box's right side, bottom and bottom-right corner.
+        if (type === 'note' && selection.length === 1) paintNoteSizeHandles(ctx, noteSizeHandles(item), selectInk(), skin['surface-page']);
         if (pts) {
           // THE SHAPE, and its handles: a square on each corner (filled
           // where the corner is a wall's node, hollow where it is free) and

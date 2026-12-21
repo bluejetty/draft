@@ -1095,6 +1095,81 @@
   // What a drag of a selection moves as one piece.
   const MOVE_TOGETHER = new Set(['line', 'note']);
   const noteBox = note => window.DraftRender2D.noteBoxScreen2D(ctx, toS(note.anchor), toS(note.text), note, view.scale, textInk());
+  // ── SIZING A PLACED NOTE'S BOX (jb, 21 Dec 2026) ──────────────────────────
+  // "can we make the annotation note boxes so i can adjust the size of the
+  // box after its placed". A picked note shows three handles on its box: the
+  // right side (width -- the words wrap to it), the bottom (room inside) and
+  // the bottom-right corner (both). render-2d keeps the size as `wrapEm` and
+  // `boxHEm`, in the letters' ems, so the box keeps its shape at any zoom and
+  // on every sheet. A DXF note set by its baseline has none.
+  const NOTE_SIZE_GRAB_PX = 7;
+  const noteSizeHandlesOf = b => {
+    if (!b || b.dxf) return null;
+    const mid = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+    const [, tr, br, bl] = b.quad;
+    return { box: b, r: mid(tr, br), b: mid(br, bl), br };
+  };
+  const noteSizeHandles = note => noteSizeHandlesOf(noteBox(note));
+  const noteSizeHandleOn = (h, screenPt) => (h
+    // The corner first: it sits between the other two.
+    ? ['br', 'r', 'b'].find(k => Math.hypot(h[k].x - screenPt.x, h[k].y - screenPt.y) <= NOTE_SIZE_GRAB_PX) || null
+    : null);
+  const noteSizeHandleAt = (note, screenPt) => noteSizeHandleOn(noteSizeHandles(note), screenPt);
+  // The three handles, drawn: hollow squares (plan and view notes alike).
+  const paintNoteSizeHandles = (c, h, ink, paper) => {
+    if (!h) return;
+    const hs = 8;
+    c.save();
+    c.setLineDash([]);
+    c.lineWidth = 1.5;
+    c.strokeStyle = ink;
+    c.fillStyle = paper;
+    ['r', 'b', 'br'].forEach(k => {
+      const q = h[k];
+      c.fillRect(q.x - hs / 2, q.y - hs / 2, hs, hs);
+      c.strokeRect(q.x - hs / 2, q.y - hs / 2, hs, hs);
+    });
+    c.restore();
+  };
+  // The box's new size for the pointer at screen point p, its left and top
+  // edges held where they were: the text point slides along the box when its
+  // NODE is not on that edge. `env` says where the text point started on
+  // screen (t0), how to measure the note now (boxOf) and how to put its
+  // text point at a screen point (setText) -- a plan note's world feet or a
+  // view note's u/e. Writes wrapEm / boxHEm on the note.
+  const noteSizeTo = (md, p, env) => {
+    const { note, box, handle } = md;
+    const cos = Math.cos(box.angle), sin = Math.sin(box.angle);
+    const t0 = env.t0;
+    const vx = p.x - t0.x, vy = p.y - t0.y;
+    const lx = vx * cos + vy * sin, ly = -vx * sin + vy * cos;
+    const colF = box.boxW ? box.x0 / box.boxW : 0, rowF = box.boxH ? box.y0 / box.boxH : 0;
+    const place = (w, h) => {
+      const sx = colF * box.boxW - colF * w, sy = rowF * box.boxH - rowF * h;
+      env.setText({ x: t0.x + sx * cos - sy * sin, y: t0.y + sx * sin + sy * cos });
+    };
+    let w = box.boxW;
+    if (handle !== 'b') {
+      w = Math.max(box.padX * 2 + box.fontPx * 2, lx - box.x0);
+      note.wrapEm = Math.round((w - box.padX * 2) / box.fontPx * 100) / 100;
+    }
+    if (handle !== 'r') {
+      // Room the words do not need is kept; less than they take is not.
+      const h = Math.max(box.padY * 2 + box.lineH, ly - box.y0);
+      delete note.boxHEm;
+      const fit = env.boxOf();
+      const inside = h - box.padY * 2;
+      if (fit && inside > fit.lines.length * fit.lineH + 0.5) note.boxHEm = Math.round(inside / box.fontPx * 100) / 100;
+    }
+    // A box grown from a centred, right or bottom NODE holds its top-left.
+    const now = env.boxOf();
+    place(handle !== 'b' ? w : box.boxW, now ? now.boxH : box.boxH);
+  };
+  const planNoteSizeEnv = md => ({
+    t0: toS(md.text),
+    boxOf: () => noteBox(md.note),
+    setText: ts => { md.note.text = { ...md.text, ...toWorld(ts.x, ts.y) }; },
+  });
   const noteAt = worldPt => {
     const p = toS(worldPt);
     return notes().slice().reverse().find(note => {
