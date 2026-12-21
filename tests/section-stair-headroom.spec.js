@@ -282,3 +282,47 @@ test('MATCH DIMS on THICK-ARROW dims draws 1 px with arrowheads; a file opens wi
   expect(got.find(m => m.key === '1:2').look).toEqual({ lineWeight: 5 });
   expect((await spyHeadroomInk(page)).strokes).toEqual([1]);
 });
+
+// ITS WORDS MOVE (jb, 21 Dec 2026: "can we allow the user to select the
+// dimension text on that top autodim so the user cn move it around a bit"):
+// a press on the words holds the dimension and a drag carries the words
+// alone; the line stays. TEXT BACK, UNDO and the file.
+test('a headroom dimension\'s words drag on their own; TEXT BACK, UNDO and the file', async ({ page }) => {
+  const errors = await s2(page);
+  await page.locator('#objprop-tab').click();
+  const before = await page.evaluate(() => ({
+    text: elevHeadroomPlates.find(p => p.key === '2:2' && p.text),
+    line: (JSON.parse(document.querySelector('#plan').getAttribute('data-section-headroom')).find(m => m.key === '2:2')),
+  }));
+  expect(before.text).toBeTruthy();
+  const box = await page.locator('#plan').boundingBox();
+  const sx = box.x + before.text.x + before.text.w / 2, sy = box.y + before.text.y + before.text.h / 2;
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  await page.mouse.move(sx + 20, sy - 10, { steps: 4 });
+  await page.mouse.move(sx + 40, sy - 30, { steps: 4 });
+  await page.mouse.up();
+  const look = (await marks(page)).find(m => m.key === '2:2').look;
+  const ppf = before.text.pxPerFt;
+  expect(look.textAt.side).toBeCloseTo(40 / ppf, 1);
+  expect(look.textAt.up).toBeCloseTo(30 / ppf, 1);
+  // The words moved; the line and what it reads did not.
+  const after = await page.evaluate(() => elevHeadroomPlates.find(p => p.key === '2:2' && p.text));
+  expect(after.x - before.text.x).toBeCloseTo(40, -1);
+  expect(after.y - before.text.y).toBeCloseTo(-30, -1);
+  const line = (await marks(page)).find(m => m.key === '2:2');
+  expect([line.u, line.nose, line.top]).toEqual([before.line.u, before.line.nose, before.line.top]);
+  // Held, so OBJ / PROP is up, with TEXT BACK lit up to press.
+  const win = page.locator('[data-objprop-kind="elev-headroom"]');
+  await expect(win.locator('[data-elev-headroom-text-back]')).toBeEnabled();
+  // The file keeps it.
+  const saved = await page.evaluate(() => window.DraftDrawingFormat.cuts(drawing.cuts, new Set(drawing.levels.map(l => l.id))).find(c => c.id === 2).headroomLook);
+  expect(saved['2:2'].textAt.side).toBeCloseTo(look.textAt.side, 3);
+  // UNDO puts the words back; drag again, then TEXT BACK.
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').look).toBeUndefined();
+  await page.evaluate(() => { activeCut().headroomLook = { '2:2': { textAt: { up: 1, side: 2 } } }; elevHeadroomHeld = '2:2'; showElevMarkProps(); paint(); });
+  await win.locator('[data-elev-headroom-text-back]').click();
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').look).toBeUndefined();
+  expect(errors).toEqual([]);
+});

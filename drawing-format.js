@@ -77,7 +77,8 @@ if (!window.DraftDrawingFormat) {
     return Object.keys(out).length ? { headroomInk: out } : {};
   };
   // Their picked LINE and TEXT (jb, 21 Dec 2026), `key -> { matchDims,
-  // lineWeight 1-6, matchText, textSize }`, only what makes sense kept.
+  // lineWeight 1-6, matchText, textSize, textAt {up, side} }`, only what
+  // makes sense kept.
   const HEADROOM_TEXT_SIZES = [0.5, 0.625, 0.75, 0.875, 1.25, 1.5, 1.75, 2, 2.5, 3];
   const headroomLookSaid = map => {
     if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
@@ -90,6 +91,11 @@ if (!window.DraftDrawingFormat) {
       else if (Number.isInteger(Number(v.lineWeight)) && Number(v.lineWeight) >= 1 && Number(v.lineWeight) <= 6) one.lineWeight = Number(v.lineWeight);
       if (v.matchText === true) one.matchText = true;
       else if (HEADROOM_TEXT_SIZES.includes(Number(v.textSize))) one.textSize = Number(v.textSize);
+      const at = v.textAt;
+      if (at && typeof at === 'object' && (Number(at.up) || Number(at.side))
+        && [at.up, at.side].every(n => n == null || Number.isFinite(Number(n)))) {
+        one.textAt = { up: Number(at.up) || 0, side: Number(at.side) || 0 };
+      }
       if (Object.keys(one).length) out[String(k)] = one;
     });
     return Object.keys(out).length ? { headroomLook: out } : {};

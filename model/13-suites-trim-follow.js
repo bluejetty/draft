@@ -345,6 +345,50 @@
   };
   window.addEventListener('pointerup', elevDimTextDragEnd);
   window.addEventListener('pointercancel', elevDimTextDragEnd);
+  // ── CARRYING A HEADROOM DIMENSION'S WORDS (jb, 21 Dec 2026) ──────────
+  //
+  // "can we allow the user to select the dimension text on that top autodim
+  // so the user cn move it around a bit". The section draws the headroom
+  // dimension itself, so where its words stand is kept on the cut, with its
+  // other picks: `headroomLook[key].textAt = { up, side }`, feet from their
+  // own spot (cut-view paintStairHeadroom). 3 px before they move; one
+  // 'props' undo step on the map.
+  let elevHeadroomTextDrag = null;
+  const elevHeadroomTextDragStart = (plate, e) => {
+    const cut = activeCut();
+    if (!cut) return;
+    if (!cut.headroomLook || typeof cut.headroomLook !== 'object') cut.headroomLook = {};
+    const map = cut.headroomLook;
+    const CV = window.DraftCutView;
+    const look = (CV && typeof CV.headroomLookOf === 'function' ? CV.headroomLookOf(cut, plate.key) : null) || {};
+    elevHeadroomTextDrag = { map, key: plate.key, look, sx: e.clientX, sy: e.clientY, moved: false,
+      pxPerFt: Number(plate.pxPerFt) > 0 ? Number(plate.pxPerFt) : 1,
+      up: Number(look.textAt?.up) || 0, side: Number(look.textAt?.side) || 0, before: { ...map } };
+  };
+  window.addEventListener('pointermove', e => {
+    const d = elevHeadroomTextDrag;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) return;
+    d.moved = true;
+    const clean = v => Math.round(v * 1e4) / 1e4;
+    const up = clean(d.up - (e.clientY - d.sy) / d.pxPerFt), side = clean(d.side + (e.clientX - d.sx) / d.pxPerFt);
+    const next = { ...d.look };
+    if (Math.abs(up) > 1e-6 || Math.abs(side) > 1e-6) next.textAt = { up, side }; else delete next.textAt;
+    if (Object.keys(next).length) d.map[d.key] = next; else delete d.map[d.key];
+    paint();
+  });
+  const elevHeadroomTextDragEnd = () => {
+    const d = elevHeadroomTextDrag;
+    elevHeadroomTextDrag = null;
+    if (!d || !d.moved) return;
+    undoStack.push({ kind: 'props', edits: [{ item: d.map, before: d.before }] });
+    markDirty();
+    sayOnStrip('Headroom words moved \u2014 TEXT BACK in OBJ / PROP puts them by the line again; UNDO puts them back.');
+    showElevMarkProps();
+    paint();
+  };
+  window.addEventListener('pointerup', elevHeadroomTextDragEnd);
+  window.addEventListener('pointercancel', elevHeadroomTextDragEnd);
   // ── TAKING OUT THE POINT BETWEEN TWO DIMENSIONS (jb, 13 Dec 2026) ─────
   //
   // "remove that node between then so the dim will be 8-1.5" total". As on
@@ -816,7 +860,11 @@
         if (elevTagSelected) elevTagSelected = null;
         if (selection.length) setSelection([]);
         elevHeadroomHeld = room.key;
-        sayOnStrip('Headroom dimension held \u2014 DELETE takes it off this section; UNDO brings it back.');
+        // ITS WORDS, pressed, drag on their own (jb, 21 Dec 2026).
+        if (room.text) elevHeadroomTextDragStart(room, e);
+        sayOnStrip(room.text
+          ? 'Headroom dimension held \u2014 drag the words to move them; TEXT BACK in OBJ / PROP puts them back; DELETE takes it off this section.'
+          : 'Headroom dimension held \u2014 DELETE takes it off this section; UNDO brings it back.');
         showElevMarkProps();
         paint();
         return true;
