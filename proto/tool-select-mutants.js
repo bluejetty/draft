@@ -84,8 +84,9 @@ const MUTANTS = [
     // branch while still reporting a result.
     // RE-POINTED AGAIN (18 Oct): the roof edge pick sits between the comment
     // and the call now, so the anchor is the call itself, which is unique.
-    find: "        setSelection(roofHit && !hit ? [{ type: 'roof', item: roofHit }] : withGroup(hit));",
-    with: "        setSelection(roofHit && !hit ? [{ type: 'roof', item: roofHit }] : (hit ? withGroup(hit) : selection));",
+    // RE-POINTED (21 Dec 2026): a click on a dimension takes its chain first.
+    find: "        setSelection(roofHit && !hit ? [{ type: 'roof', item: roofHit }] : (chain || withGroup(hit)));",
+    with: "        setSelection(roofHit && !hit ? [{ type: 'roof', item: roofHit }] : (chain || (hit ? withGroup(hit) : selection)));",
     test: 'a plain click on empty space',
   },
   {
