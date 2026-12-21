@@ -4582,34 +4582,39 @@ if (!window.DraftRender2D) {
       // heights dimension, they can get that on the stair section. just show
       // DN in the middle at the top of the stairs, or UP in the middle at the
       // bottom of the stairs ... centered within the stair width, parallel
-      // to the tread"). DN sits in the SECOND tread down -- the first is
-      // MODEL's width mark (model/03 stairWidthMarks) -- and UP in the last
-      // tread at the foot. The walk line stops short of the word so the two
+      // to the tread"). The walk line stops short of the word so the two
       // never cross.
+      //
+      // ON THE FLOOR ITSELF (jb, 21 Dec 2026: "move the DN to the very top
+      // tread (the floor level tread)" ... "move the UP to the main floor
+      // level (before the first step)", the basement's UP too). The floor a
+      // stair leaves is its top tread, so DN stands on it half a tread back
+      // from the top nosing, and UP on the floor half a tread out from the
+      // foot. Each flight's width figure keeps the tread next to the word:
+      // the first tread down at a top, the last one at a foot.
       const up = role === 'lands';
       const tag = (() => {
         const runs = parts.runs || [];
-        // A top flight of one riser has no tread (jb, 1 Dec 2026: UPPER 1):
-        // DN goes on the first flight down that has one.
+        // DN off the top of the stair: the top flight's start is the floor's
+        // nosing even when that flight has no tread (jb, 1 Dec 2026: UPPER
+        // 1); failing a top flight, the first flight down that has one.
         const run = up ? runs[runs.length - 1]
-          : [runs[0], parts.middle, runs[1]].find(r => r && r.lenFt > 0);
-        if (!run || !(run.lenFt > 0)) return null;
+          : (runs[0] && runs[0].start && runs[0].dir ? runs[0]
+            : [parts.middle, runs[1]].find(r => r && r.lenFt > 0));
+        if (!run || !run.start || !run.dir || (up && !(run.lenFt > 0))) return null;
         const step = (env.treadRunIn || 10) / 12;
-        const treads = Math.max(1, Math.round(run.lenFt / step));
-        // Along the flight from its top, in feet: the middle of tread 2
-        // (tread 1 when the flight is one tread long) or of the last one.
-        const along = up ? run.lenFt - step / 2 : (treads >= 2 ? step * 1.5 : step / 2);
+        // Along the flight from its top, in feet: half a tread back up onto
+        // the floor, or half a tread past the foot, out on the floor.
+        const along = up ? run.lenFt + step / 2 : -step / 2;
         const c = { x: run.start.x + run.dir.x * along, z: run.start.z + run.dir.z * along };
         const w = (Number(run.widthFt) || stair.widthFt || 3) / 2;
         const side = { x: -run.dir.z * w, z: run.dir.x * w };
-        // How far in from the labelled end of the walk the word reaches.
-        // The tread next to the word holds the width figure (MODEL's
-        // stairWidthMarks): tread 1 at a DN top, the one above UP at a foot.
-        const clear = treads >= 2 ? step * 2 : step;
+        // The walk line stops short of the width figure's tread, next to
+        // the word.
         return {
           a: pt({ x: c.x - side.x, z: c.z - side.z }),
           b: pt({ x: c.x + side.x, z: c.z + side.z }),
-          clearPx: clear * pxPerFt,
+          clearPx: step * pxPerFt,
         };
       })();
       const showTag = !!tag && (!env.isPrinting || std.printable);
@@ -4640,7 +4645,9 @@ if (!window.DraftRender2D) {
         ctx.lineTo(wb.x - wux * 8 + wpx * 4, wb.y - wuy * 8 + wpy * 4);
         ctx.stroke();
       }
-      if (showTag && coverSeen2D(cover, (tag.a.x + tag.b.x) / 2, (tag.a.y + tag.b.y) / 2)) {
+      // The word stands on this floor, off the stair, so the floor's cover
+      // never hides it.
+      if (showTag) {
         labelAlongLine2D(ctx, tag.a, tag.b, up ? 'UP' : 'DN', { font, offset: 0 });
       }
       ctx.restore();
@@ -4658,10 +4665,10 @@ if (!window.DraftRender2D) {
   // The figure is the flight's own drawn width in inches, centred across the
   // flight in one tread, its foot on that tread's nosing and upright to the
   // flight. Going DN: the first tread down of every flight with a tread. A
-  // stair landing here (UP): the tread above UP at its foot and the first
-  // step up of each flight above it. A broken UP stair's top, past the Z, is
-  // not drawn, so it gets no figure; nor does a tread the Z or the floor over
-  // it hides. Returns what it drew, in screen space, for MODEL's double-click.
+  // stair landing here (UP): the last tread at its foot, UP standing on the
+  // floor past it, and the first step up of each flight above it. A broken
+  // UP stair's top, past the Z, is not drawn, so it gets no figure; nor does
+  // a tread the Z or the floor over it hides. Returns what it drew, in screen space, for MODEL's double-click.
   //
   // env: shown [{ stair, role }], layoutFor, partsFor, treadRunIn, stairColor,
   //      breakFor, coverFor, paperColor (the plate under the figure).
@@ -4745,9 +4752,9 @@ if (!window.DraftRender2D) {
         // flight above, in the order they are climbed.
         const foot = runs[runs.length - 1];
         const footLeg = parts.shape === 'U' ? 2 : parts.shape === 'L' ? 1 : 0;
-        // Beside UP the walk line is already stopped short: no plate, which
-        // would only cover the word.
-        if (Math.round(foot.lenFt / step) >= 2) mark(foot, foot.lenFt - 2 * step, foot.lenFt - step, footLeg, false);
+        // In the last tread, UP being on the floor past it (jb, 21 Dec
+        // 2026); the walk line already stops short of it, so no plate.
+        if (hasTread(foot)) mark(foot, foot.lenFt - step, foot.lenFt, footLeg, false);
         const above = [...(parts.middle ? [[parts.middle, 1]] : []), ...runs.slice(0, -1).reverse().map(r => [r, 0])];
         above.forEach(([run, leg]) => { if (hasTread(run)) mark(run, run.lenFt - step, run.lenFt, leg); });
         return;

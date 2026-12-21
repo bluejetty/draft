@@ -245,7 +245,8 @@ test('a DN U under an UP U shows its landing and middle flight to a Z 1\'-0" sho
 // THE WIDTH ON THE WAY UP (jb, 1 Dec 2026: "can you put the stair width for
 // UP stairs (near the UP)" ... "also on the first step on the middle flight
 // of steps after the 90"). TIMBER's 2ND FL U lands on MAIN FL: a figure in
-// the tread above UP at its foot, and one on the middle flight's first step
+// the last tread at its foot (UP is on the floor past it since jb's 21 Dec
+// 2026 ask), and one on the middle flight's first step
 // up after the landing, each that flight's own drawn width.
 test('an UP stair says its width beside UP and on the first step after the turn', async ({ page }) => {
   await openModel(page, timberFixture());
@@ -262,7 +263,7 @@ test('an UP stair says its width beside UP and on the first step after the turn'
     const step = SG.STAIR_TREAD_RUN_IN / 12;
     const pt = (run, along) => ({ x: run.start.x + run.dir.x * along, z: run.start.z + run.dir.z * along });
     const foot = p.runs[p.runs.length - 1];
-    return [pt(foot, foot.lenFt - 1.5 * step), pt(p.middle, p.middle.lenFt - step / 2)];
+    return [pt(foot, foot.lenFt - step / 2), pt(p.middle, p.middle.lenFt - step / 2)];
   });
   want.forEach((w, i) => {
     const [sx, sy] = at(w.x, w.z);
