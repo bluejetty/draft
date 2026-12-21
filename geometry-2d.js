@@ -6003,12 +6003,20 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     return list.map(c => ({
       id: c.id, ring: c.ring, band: c.band || null, kind: c.spec.kind,
       dotted: !onCeiling, lines: bare(c) ? [] : ceilingTagLines(c), at: ceilingTagAt(c, list),
+      size: Number(c.spec.tagSize) > 0 ? Number(c.spec.tagSize) : 1,
     }));
   };
   // WHERE A TAG SITS: the middle of the shape -- but a bulkhead's middle
   // is mostly a hole, so its tag moves in off its longest edge to the
   // first spot that is in the bulkhead itself.
+  // MOVED BY HAND (drawing-format ceilingTagKeys): the drafter's tagX /
+  // tagZ from the spot it picks by itself.
   const ceilingTagAt = (c, list) => {
+    const p = ceilingTagHome(c, list);
+    const dx = Number(c.spec.tagX) || 0, dz = Number(c.spec.tagZ) || 0;
+    return dx || dz ? { x: p.x + dx, z: p.z + dz } : p;
+  };
+  const ceilingTagHome = (c, list) => {
     const mid = ringMiddle(c.ring);
     if (c.spec.kind !== 'drop') return mid;
     const inOther = p => list.some(o => o !== c && o.spec.kind !== 'drop' && ringInside(p, o.ring));

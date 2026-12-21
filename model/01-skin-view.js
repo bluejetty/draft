@@ -2849,11 +2849,15 @@
   // THE TRAYS AND VAULTS, dotted on the top floor plan and the ROOF plan,
   // solid with their tags on the CEILING plan (jb, 29 Nov 2026;
   // geometry-2d.js ceilingMarksFor, render-2d.js drawCeilingMarks2D).
+  // THE TAGS' BOXES ON SCREEN, as last painted: a press on one picks the
+  // tray and drags its words (model/16 ceilingTagPress; jb, 21 Dec 2026).
+  let ceilingTagHits = [];
   const paintCeilingMarks = () => {
+    ceilingTagHits = [];
     const G = window.DraftGeometry2D, R = window.DraftRender2D;
     if (!drawing || !G?.ceilingMarksFor || !R?.drawCeilingMarks2D || showingBoneyard()) return;
     const marks = G.ceilingMarksFor(drawing, activeLevelId(), activeViewId() || 'plan');
-    if (marks.length) R.drawCeilingMarks2D(ctx, toS, marks, {}, paintEnv());
+    if (marks.length) ceilingTagHits = R.drawCeilingMarks2D(ctx, toS, marks, {}, paintEnv()) || [];
   };
   // THE BASEMENT PLAN SHOWS THE FOUNDATION IT STANDS IN (Movie, 7 Oct): "on
   // the 'BASEMENT' plan ... can you show the FOUNDATION WALL (slightly
