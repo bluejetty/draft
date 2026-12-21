@@ -1174,6 +1174,9 @@ if (!window.DraftStairGeometry) {
   // among that level's (a basement's furring and foundation walls), whose
   // faces sit further in.
   const STAIR_LANDING_WALL_REACH_FT = 1.25;
+  // A foundation wall under the landing's wall counts as part of it while
+  // its outside face stands no further than this past that wall's own.
+  const STAIR_LANDING_FAR_PAST_FT = 0.75;
   const stairLandingWallSets = (stair, levels, walls, belowLevelId) => {
     const floors = (levels && levels.floors) || [];
     const idx = floors.findIndex(level => Number(level.id) === Number(stair.levelId));
@@ -1257,10 +1260,29 @@ if (!window.DraftStairGeometry) {
           if (gap == null || g < gap) gap = g;
           if (f.wall && !by.includes(f.wall)) by.push(f.wall);
         });
-        if (gap != null) out.push({ i, a, b, out: n, gapFt: Math.max(0, gap), walls: by });
+        if (gap == null) return;
+        // THE WALL'S OUTSIDE EDGE (jb, 21 Dec 2026): how far off the far
+        // face of that wall stands, or of the foundation wall under it when
+        // that reaches further -- where the landing's sheathing ends.
+        const farOf = (list, keep) => list.reduce((m, f) => {
+          if (!keep(f)) return m;
+          const fx = f.b.x - f.a.x, fz = f.b.z - f.a.z, fl = Math.hypot(fx, fz);
+          if (fl < 1e-6 || Math.abs((fx * d.z - fz * d.x) / fl) > 0.09) return m;
+          const g = (f.a.x - a.x) * n.x + (f.a.z - a.z) * n.z;
+          const t0 = (f.a.x - a.x) * d.x + (f.a.z - a.z) * d.z, t1 = (f.b.x - a.x) * d.x + (f.b.z - a.z) * d.z;
+          const lap = Math.min(len, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1));
+          return lap >= len * 0.5 && g > m ? g : m;
+        }, gap);
+        const ownFar = farOf(fs, f => by.includes(f.wall));
+        const below = facesOf('below');
+        const farFt = Math.max(ownFar, farOf(below, f => {
+          const g = (f.a.x - a.x) * n.x + (f.a.z - a.z) * n.z;
+          return g >= gap - 0.05 && g <= ownFar + STAIR_LANDING_FAR_PAST_FT;
+        }));
+        out.push({ i, a, b, out: n, gapFt: Math.max(0, gap), farFt: Math.max(0, farFt), walls: by });
       });
       // A door in one of those walls, its opening along that edge.
-      const doored = out.some(e => (doors || []).some(f => {
+      const doorOn = e => (doors || []).some(f => {
         if (!f || f.type !== 'door' || !(f.width > 0)) return false;
         const wall = e.walls.find(w => w.id === f.wallId);
         if (!wall) return false;
@@ -1271,14 +1293,26 @@ if (!window.DraftStairGeometry) {
         const el = Math.hypot(e.b.x - e.a.x, e.b.z - e.a.z);
         const t = ((c.x - e.a.x) * (e.b.x - e.a.x) + (c.z - e.a.z) * (e.b.z - e.a.z)) / el;
         return t > -f.width / 2 && t < el + f.width / 2;
-      }));
-      return doored ? out : [];
+      });
+      if (!out.some(doorOn)) return [];
+      // Only the wall with the door is crossed to its outside edge: a wall
+      // of the stair's own beside the landing stays a face to stop at.
+      return out.map(e => (doorOn(e) ? e : { ...e, farFt: e.gapFt }));
     });
   };
   // The landing's outline as the plan draws it: its edges against a wall
   // left out, and every edge meeting one run on to the wall face. A list of
   // segments [a, b].
-  const stairLandingOutline = (poly, wallEdges) => {
+  //
+  // ACROSS THE WALL TO ITS OUTSIDE EDGE (jb, 21 Dec 2026, TIMBER's entry on
+  // the BASEMENT (WALLS) plan): "when the landing sheathing overlaps the ext
+  // foundation wall (for the door access) can we show the purple line on
+  // each side of the landing extend all the way to the edge of the wall on
+  // both sides of the landing". With `toOutside` the edges meeting the wall
+  // run on to its far face instead, and a side of the landing that stands
+  // against a wall of its own (so draws no line along it) still gets the
+  // stretch from the landing's corner out across that wall.
+  const stairLandingOutline = (poly, wallEdges, toOutside) => {
     const against = new Map((wallEdges || []).map(e => [e.i, e]));
     const n = poly.length;
     const segs = [];
@@ -1292,12 +1326,33 @@ if (!window.DraftStairGeometry) {
       const prev = against.get((i - 1 + n) % n), next = against.get((i + 1) % n);
       const reach = (e, sign) => {
         const along = (d.x * e.out.x + d.z * e.out.z) * sign;
-        return along > 0.5 ? e.gapFt / along : 0;
+        return along > 0.5 ? (toOutside ? e.farFt : e.gapFt) / along : 0;
       };
       if (prev) { const r = reach(prev, -1); p = { x: p.x - d.x * r, z: p.z - d.z * r }; }
       if (next) { const r = reach(next, 1); q = { x: q.x + d.x * r, z: q.z + d.z * r }; }
       segs.push([p, q]);
     });
+    if (toOutside) {
+      // A side against a wall of its own, at a corner with an edge against
+      // the outside wall: from the corner, along that wall's face, across.
+      poly.forEach((a, i) => {
+        const own = against.get(i);
+        if (!own) return;
+        const b = poly[(i + 1) % n];
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (len < 1e-9) return;
+        const d = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+        const face = { x: own.out.x * own.gapFt, z: own.out.z * own.gapFt };
+        [[a, against.get((i - 1 + n) % n), -1], [b, against.get((i + 1) % n), 1]].forEach(([c, e, sign]) => {
+          if (!e) return;
+          const along = (d.x * e.out.x + d.z * e.out.z) * sign;
+          if (!(along > 0.5) || !(e.farFt > e.gapFt + 1e-3)) return;
+          const r = e.farFt / along;
+          const p = { x: c.x + face.x, z: c.z + face.z };
+          segs.push([p, { x: p.x + d.x * r * sign, z: p.z + d.z * r * sign }]);
+        });
+      });
+    }
     return segs;
   };
   // The rails as drawn: each bar with the pieces over a landing that run
@@ -1378,6 +1433,9 @@ if (!window.DraftStairGeometry) {
       edges,
       rails: stairRailsOffWalls(parts, edges),
       outlines: landings.map((l, k) => (edges[k] && edges[k].length ? stairLandingOutline(l.poly, edges[k]) : null)),
+      // The same, run across the wall to its outside edge: what the floor
+      // below draws, where the landing's sheathing lies over the foundation.
+      outlinesOut: landings.map((l, k) => (edges[k] && edges[k].length ? stairLandingOutline(l.poly, edges[k], true) : null)),
     };
   };
 
@@ -1436,6 +1494,7 @@ if (!window.DraftStairGeometry) {
     STAIR_U_GAP_MAX_IN,
     STAIR_RAIL_INSET_FT,
     STAIR_LANDING_WALL_REACH_FT,
+    STAIR_LANDING_FAR_PAST_FT,
     stairLandingWallSets,
     stairLandingWallEdges,
     stairLandingOutline,
