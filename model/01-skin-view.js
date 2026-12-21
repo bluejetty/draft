@@ -2085,9 +2085,26 @@
     const baseAlpha = ctx.globalAlpha;
     lines().forEach(line => {
       if (!line.start || !line.end) return;
-      // A CONSTRUCTION LINE (jb, 14 Dec 2026) draws lighter, so the drafter
-      // can tell which lines the CONSTRUCTION LAYOUT leaves off.
-      ctx.globalAlpha = baseAlpha * (line.constructionLine === true ? 0.4 : 1);
+      // A CONSTRUCTION LINE (jb, 14 Dec 2026) is MODEL's alone. Red and
+      // orange dashes taking turns (21 Dec: "to make it obvious its not a
+      // normal line", line-styles.js strokeConstruction), and left off a
+      // print of this page as the sheets leave it off (`presenting`, model/05
+      // inDaylight: jb, 21 Dec, "not seen when printed in PDF or on paper").
+      if (line.constructionLine === true && LS && LS.strokeConstruction && !line.joist) {
+        if (presenting) return;
+        LS.strokeConstruction(ctx, c => {
+          const a = toS(line.start);
+          c.beginPath(); c.moveTo(a.x, a.y);
+          if (line.bulge && R.traceSegTo2D) R.traceSegTo2D(c, toS, line, { controlPoint: G.lineControlPoint });
+          else { const b = toS(line.end); c.lineTo(b.x, b.y); }
+        });
+        if (line.arrows && R.drawLineArrows2D) {
+          ctx.fillStyle = LS.CONSTRUCTION_INK.red;
+          R.drawLineArrows2D(ctx, toS, line);
+        }
+        return;
+      }
+      ctx.globalAlpha = baseAlpha;
       // ITS OWN WEIGHT, COLOUR AND STYLE (Movie, 19 Oct), off line-styles.js;
       // a line with none set is FINE, solid, in the skin's line ink -- what
       // every line drew before today.

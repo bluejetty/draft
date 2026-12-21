@@ -3,7 +3,7 @@
 // or how about call it CONSTRUCTION LINE (don't show) and then just LINE
 // (show)".
 //
-// A CONSTRUCTION LINE draws in MODEL, lighter, and is left off the
+// A CONSTRUCTION LINE draws in MODEL, red and orange (21 Dec), and is left off the
 // CONSTRUCTION LAYOUT sheets (and so their prints, PDFs and DXFs, which paint
 // the sheet). Every picked line in one UNDO; saved with the file; carried by
 // COPY / PASTE; the next line drawn is a plain LINE.
@@ -58,15 +58,17 @@ const redAt = (page, x, z) => page.evaluate(([wx, wz]) => {
   const px = Math.round(((wx - cx) * scale + r.width / 2) * dpr);
   const py = Math.round(((wz - cz) * scale + r.height / 2) * dpr);
   const d = c.getContext('2d').getImageData(px - 6, py - 6, 13, 13).data;
-  let strong = 0, any = 0;
+  let strong = 0, any = 0, orange = 0;
   for (let i = 0; i < d.length; i += 4) {
     if (d[i] > 180 && d[i + 1] < 90 && d[i + 2] < 90) strong += 1;
     if (d[i] > 70 && d[i] - d[i + 1] > 40) any += 1;
+    // THE CONSTRUCTION ORANGE (line-styles.js, #ff9a1f): a red line has none.
+    if (d[i] > 200 && d[i + 1] > 110 && d[i + 1] < 190 && d[i + 2] < 90) orange += 1;
   }
-  return { strong, any };
+  return { strong, any, orange };
 }, [x, z]);
 
-test('LINE / CONSTRUCTION LINE on the panel: every picked line, one UNDO, saved, drawn lighter, next line plain', async ({ page }) => {
+test('LINE / CONSTRUCTION LINE on the panel: every picked line, one UNDO, saved, drawn red and orange, next line plain', async ({ page }) => {
   await open(page, drawing([
     L('l1', [0, 0], [10, 0], { color: '#ff0000', weight: 4 }),
     L('l2', [0, 3], [10, 3], { color: '#ff0000', weight: 4 }),
@@ -74,6 +76,7 @@ test('LINE / CONSTRUCTION LINE on the panel: every picked line, one UNDO, saved,
   const { at } = await zoomTo(page, 40);
   const before = await redAt(page, 5, 0);
   expect(before.strong).toBeGreaterThan(5);
+  expect(before.orange, 'a red LINE has no orange').toBe(0);
   await page.keyboard.press('s');
   await page.mouse.click(...at(5, 0));
   await page.keyboard.down('Shift');
@@ -88,12 +91,12 @@ test('LINE / CONSTRUCTION LINE on the panel: every picked line, one UNDO, saved,
   await expect(page.locator('[data-line-construction="construction"]')).toHaveAttribute('aria-pressed', 'true');
   let d = await saved(page);
   expect(d.lines.map(l => l.constructionLine)).toEqual([true, true]);
-  // Lighter in MODEL, but still drawn.
+  // Red and orange dashes in MODEL (jb, 21 Dec 2026), whatever its own colour.
   await page.keyboard.press('Escape');
   await page.waitForTimeout(100);
   const after = await redAt(page, 5, 0);
-  expect(after.strong, 'no full-strength red').toBe(0);
-  expect(after.any, 'but the line is still there').toBeGreaterThan(5);
+  expect(after.orange, 'orange dashes').toBeGreaterThan(3);
+  expect(after.strong, 'and red ones').toBeGreaterThan(3);
   // One UNDO takes both back.
   await page.locator('#model-undo').click();
   await page.waitForTimeout(100);

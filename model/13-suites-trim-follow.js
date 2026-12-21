@@ -843,7 +843,9 @@
       // lineStyleDefaults): what the LINE panel last set.
       addElevMark({ id: newMarkId(), cut: cut.name, kind: 'line',
         a: { ...elevLineStart }, b: here,
-        ...(typeof lineStyleDefaults === 'function' ? lineStyleDefaults() : {}) });
+        ...(typeof lineStyleDefaults === 'function' ? lineStyleDefaults() : {}),
+        // The LINE key's CONSTRUCTION row (19-line-arcs.js, jb 21 Dec 2026).
+        ...(typeof lineConstructionField === 'function' ? lineConstructionField() : {}) });
       elevLineStart = here;
       paint();
       return true;

@@ -84,7 +84,32 @@
     if (d.length >= 4) return 'CENTER';
     return d[0] * 1.5 <= d[1] ? 'DOT' : 'DASHED';
   };
+  // A CONSTRUCTION LINE'S LOOK (jb, 21 Dec 2026: "maybe these lines can be
+  // red or red and orange alternating on a line to make it obvious its not a
+  // normal line"): red and orange dashes taking turns, thin, the same on
+  // screen at any zoom, whatever weight, style or colour the line was given.
+  // MODEL only -- the sheets leave a construction line off. `trace(ctx)`
+  // builds the path (beginPath and all); it is stroked twice, the orange
+  // half a step on from the red.
+  const CONSTRUCTION_INK = Object.freeze({ red: '#e8261c', orange: '#ff9a1f', dashPx: 9, lineWidth: 2 });
+  const strokeConstruction = (ctx, trace) => {
+    const { red, orange, dashPx, lineWidth } = CONSTRUCTION_INK;
+    ctx.save();
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = 'butt';
+    ctx.setLineDash([dashPx, dashPx]);
+    ctx.strokeStyle = red;
+    ctx.lineDashOffset = 0;
+    trace(ctx);
+    ctx.stroke();
+    ctx.strokeStyle = orange;
+    ctx.lineDashOffset = dashPx;
+    trace(ctx);
+    ctx.stroke();
+    ctx.restore();
+  };
   window.DraftLineStyles = Object.freeze({
+    CONSTRUCTION_INK, strokeConstruction,
     WEIGHTS, STYLES, DEFAULT_WEIGHT, DEFAULT_STYLE,
     weightOf, styleOf, weightId, styleId, colorHex, strokeFor, dxfLinetypeForDash,
     ARROWS, arrowsId, arrowHeadPx,
