@@ -7875,6 +7875,16 @@ if (!window.DraftCutView) {
   // Which band a clearance (feet) falls in, against the office's target.
   const headroomBand = (hFt, targetFt) => (hFt >= targetFt - 1 / 192 ? 'green'
     : hFt >= HEADROOM_CODE_MIN_FT - 1e-6 ? 'yellow' : 'red');
+  // A COLOUR THE DRAFTER PICKED for one headroom dimension (jb, 21 Dec
+  // 2026: "can i also select the GREEN HEADROOM dim to change the color"):
+  // the cut keeps `headroomInk[stairId:flight] = '#rrggbb'`. It stands in
+  // for the band's colour on MODEL's screen; LAYOUT and prints still draw
+  // the drawing's own ink (jb, 14 Dec: "black and white").
+  const headroomInkOf = (cut, key) => {
+    const map = cut && cut.headroomInk;
+    const v = map && typeof map === 'object' ? map[String(key)] : null;
+    return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null;
+  };
   function sectionStairHeadroom(env, stack, cut, axis, cutSolids, info, pieces) {
     const runs = info && Array.isArray(info.runs) ? info.runs : [];
     if (!runs.length) return [];
@@ -7937,8 +7947,9 @@ if (!window.DraftCutView) {
       });
       if (!best) return;
       const band = headroomBand(best.h, targetFt);
+      const ink = headroomInkOf(cut, r.key);
       out.push({ key: r.key, stair: r.stair, level: r.level, u: best.u, nose: best.nose, top: best.top,
-        h: best.h, band, what: best.what });
+        h: best.h, band, what: best.what, ...(ink ? { ink } : {}) });
     });
     return out;
   }
@@ -7948,7 +7959,7 @@ if (!window.DraftCutView) {
   function paintStairHeadroom(env, ctx, marks, X, Y, C, opts, pxPerFt) {
     const said = marks.map(m => ({ key: m.key, stair: m.stair, u: Number(m.u.toFixed(3)),
       nose: Number(m.nose.toFixed(4)), top: Number(m.top.toFixed(4)), h: Number(m.h.toFixed(4)),
-      band: m.band, what: m.what }));
+      band: m.band, what: m.what, ...(m.ink ? { ink: m.ink } : {}) }));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-headroom', JSON.stringify(said));
     if (!marks.length) return;
     const screen = Boolean(opts && opts.markScreen);
@@ -7965,12 +7976,25 @@ if (!window.DraftCutView) {
     marks.forEach(m => {
       const x = X(m.u), yA = Y(m.nose), yB = Y(m.top);
       const isHeld = held === m.key;
-      const ink = isHeld ? (opts.selectColor || '#2f7bff') : screen ? HEADROOM_INKS[m.band] : C.line;
+      // Held, it keeps its own colour under a select-blue glow, so a colour
+      // being picked for it shows while it is in hand.
+      const ink = screen ? (m.ink || HEADROOM_INKS[m.band]) : C.line;
+      const tk = 4 * TEXT_SCALE;
+      if (isHeld) {
+        ctx.save();
+        ctx.globalAlpha = 0.35;
+        ctx.strokeStyle = opts.selectColor || '#2f7bff';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x, yA); ctx.lineTo(x, yB);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.strokeStyle = ink;
       ctx.lineWidth = screen ? 2 : 1;
       ctx.beginPath();
       ctx.moveTo(x, yA); ctx.lineTo(x, yB);
-      const tk = 4 * TEXT_SCALE;
       [yA, yB].forEach(y => { ctx.moveTo(x - tk, y + tk); ctx.lineTo(x + tk, y - tk); });
       ctx.stroke();
       const text = `${label(m.h)} HEADROOM`;
@@ -7982,7 +8006,14 @@ if (!window.DraftCutView) {
       ctx.rotate(-Math.PI / 2);
       ctx.fillStyle = C.ground;
       ctx.fillRect(-w / 2 - 2, -px - 1, w + 4, px + 2);
-      ctx.fillStyle = ink === HEADROOM_INKS.yellow ? '#a88400' : ink;
+      if (isHeld) {
+        ctx.save();
+        ctx.globalAlpha = 0.25;
+        ctx.fillStyle = opts.selectColor || '#2f7bff';
+        ctx.fillRect(-w / 2 - 2, -px - 1, w + 4, px + 2);
+        ctx.restore();
+      }
+      ctx.fillStyle = !m.ink && ink === HEADROOM_INKS.yellow ? '#a88400' : ink;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       ctx.fillText(text, 0, 0);
@@ -16479,6 +16510,7 @@ if (!window.DraftCutView) {
     ponyWallProfiles,
     stairNosingLinesBy,
     headroomBand,
+    headroomInkOf,
     HEADROOM_CODE_MIN_FT,
     heldOver,
     framingPieces,

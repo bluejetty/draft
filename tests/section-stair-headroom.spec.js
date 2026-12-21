@@ -141,3 +141,47 @@ test('a held headroom figure fills OBJ / PROP: what it reads, and DELETE', async
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await marks(page)).map(m => m.key).sort()).toEqual(['1:2', '2:2']);
 });
+
+// ITS COLOUR (jb, 21 Dec 2026: "can i also select the GREEN HEADROOM dim to
+// change the color"): held, OBJ / PROP gives COLOUR + AUTO; the cut keeps it,
+// the file keeps it, UNDO takes it back; LAYOUT stays black and white.
+test('a held headroom figure takes a picked COLOUR; AUTO, UNDO and the file', async ({ page }) => {
+  await s2(page);
+  await page.locator('#objprop-tab').click();
+  const plate = await page.evaluate(() => elevHeadroomPlates.find(p => p.key === '2:2'));
+  const box = await page.locator('#plan').boundingBox();
+  await page.mouse.click(box.x + plate.x + plate.w / 2, box.y + plate.y + plate.h / 2);
+  const win = page.locator('[data-objprop-kind="elev-headroom"]');
+  await expect(win.locator('[data-elev-headroom-color-auto]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(win.locator('[data-elev-headroom-color]')).toHaveValue('#1d9a3e');
+  await win.locator('[data-elev-headroom-color]').evaluate(el => {
+    el.value = '#7a2ff0';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').ink).toBe('#7a2ff0');
+  expect((await marks(page)).find(m => m.key === '1:2').ink).toBeUndefined();
+  await page.evaluate(() => { window.__hrTexts = []; elevHeadroomHeld = null; paint(); });
+  expect(await page.evaluate(() => window.__hrTexts)).toEqual(expect.arrayContaining([
+    { t: '7\'-7 5/8" HEADROOM', fill: '#7a2ff0' }, { t: '6\'-8 7/16" HEADROOM', fill: '#a88400' }]));
+  // The file keeps it.
+  const saved = await page.evaluate(() => window.DraftDrawingFormat.cuts(drawing.cuts, new Set(drawing.levels.map(l => l.id))).find(c => c.id === 2).headroomInk);
+  expect(saved).toEqual({ '2:2': '#7a2ff0' });
+  // UNDO takes it back to the band's green.
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').ink).toBeUndefined();
+  // Picked again, then AUTO.
+  await page.evaluate(() => { activeCut().headroomInk = { '2:2': '#123456' }; elevHeadroomHeld = '2:2'; showElevMarkProps(); paint(); });
+  await expect(win.locator('[data-elev-headroom-color-auto]')).toHaveAttribute('aria-pressed', 'false');
+  await win.locator('[data-elev-headroom-color-auto]').click();
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').ink).toBeUndefined();
+});
+
+test('a file with a picked headroom colour opens with it', async ({ page }) => {
+  const d = JB();
+  d.cuts.find(c => c.id === 2).headroomInk = { '1:2': '#FF00AA', '9:9': 'nope' };
+  await s2(page, d);
+  const got = await marks(page);
+  expect(got.find(m => m.key === '1:2').ink).toBe('#ff00aa');
+  expect(got.find(m => m.key === '2:2').ink).toBeUndefined();
+});

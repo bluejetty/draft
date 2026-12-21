@@ -3671,8 +3671,8 @@
   };
   // A HELD AUTOMATIC HEADROOM DIMENSION (jb, 14 Dec 2026: held, OBJ / PROP
   // still said PICK ANYTHING). It has no record of its own -- the section
-  // draws it from the stair and what is over it -- so it has nothing to set:
-  // the panel says what it reads and gives DELETE. Its size is the view's
+  // draws it from the stair and what is over it -- so the panel says what it
+  // reads, gives its COLOUR (kept on the cut) and DELETE. Its size is the view's
   // dimension size (cut-view viewDimTextPx).
   const elevHeadroomPropsNode = key => {
     const box = document.createElement('div');
@@ -3686,6 +3686,57 @@
     const band = m ? { green: 'MEETS THE STANDARDS HEADROOM', yellow: 'UNDER THE STANDARDS HEADROOM', red: 'UNDER 1950 MM (6\'-4 3/4")' }[m.band] : '';
     reads.textContent = m ? `${feetLabel(m.h)} HEADROOM${band ? ` \u2014 ${band}` : ''}` : 'HEADROOM';
     box.append(reads);
+    // ITS COLOUR (jb, 21 Dec 2026: "can i also select the GREEN HEADROOM
+    // dim to change the color"): the cut keeps `headroomInk[key]`; AUTO goes
+    // back to green / yellow / red by the reading. MODEL's screen only --
+    // LAYOUT and prints stay black and white.
+    const cut = typeof activeCut === 'function' ? activeCut() : null;
+    if (cut) {
+      const cTitle = document.createElement('div');
+      cTitle.className = 'props-title';
+      cTitle.textContent = 'COLOUR';
+      box.append(cTitle);
+      const CV = window.DraftCutView;
+      const inkNow = CV && typeof CV.headroomInkOf === 'function' ? CV.headroomInkOf(cut, key) : null;
+      const bandInk = m ? { green: '#1d9a3e', yellow: '#e0b000', red: '#d8262b' }[m.band] : null;
+      const writeInk = value => {
+        if (!cut.headroomInk || typeof cut.headroomInk !== 'object') cut.headroomInk = {};
+        const map = cut.headroomInk;
+        if ((map[key] ?? null) === (value ?? null)) return;
+        undoStack.push({ kind: 'props', edits: [{ item: map, before: { ...map } }] });
+        if (value == null) delete map[key]; else map[key] = value;
+        markDirty();
+        showElevMarkProps();
+        paint();
+      };
+      const cRow = document.createElement('div');
+      cRow.className = 'chip-row';
+      const pick = document.createElement('input');
+      pick.type = 'color';
+      pick.dataset.elevHeadroomColor = '';
+      pick.value = inkNow || bandInk || '#1d9a3e';
+      pick.title = 'Colour of this headroom dimension on MODEL';
+      let was;
+      pick.addEventListener('input', () => {
+        if (!cut.headroomInk || typeof cut.headroomInk !== 'object') cut.headroomInk = {};
+        if (was === undefined) was = cut.headroomInk[key] ?? null;
+        cut.headroomInk[key] = pick.value.toLowerCase();
+        paint();
+      });
+      pick.addEventListener('change', () => {
+        if (was !== undefined) { if (was == null) delete cut.headroomInk[key]; else cut.headroomInk[key] = was; was = undefined; }
+        writeInk(pick.value.toLowerCase());
+      });
+      const auto = document.createElement('button');
+      auto.type = 'button'; auto.className = 'sel-chip'; auto.dataset.elevHeadroomColorAuto = '';
+      auto.textContent = 'AUTO';
+      auto.title = 'Green / yellow / red by the reading';
+      auto.setAttribute('aria-pressed', String(!inkNow));
+      auto.classList.toggle('lit', !inkNow);
+      auto.addEventListener('click', () => writeInk(null));
+      cRow.append(pick, auto);
+      box.append(cRow);
+    }
     const row = document.createElement('div');
     row.className = 'chip-row';
     const del = document.createElement('button');
