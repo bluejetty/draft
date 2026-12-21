@@ -143,10 +143,12 @@ test('ticked: FLIGHTS, TURN, WIDTH and RAIL on MAIN FL are made on 2ND FL too; u
   expect((await live(page, UPPER_ID)).turn).toBe('left');
   expect(await drawn(page, UPPER_ID).then(d => d.landing)).toEqual(await drawn(page, BASE_ID).then(d => d.landing));
 
-  const w = page.locator('[data-stair-width]').first();
+  // An L has no ALL width box: each flight's width is typed on its own.
+  const w = page.locator('[data-prop-row="flight width 2"] input').first();
   await w.fill('42');
   await w.press('Enter');
-  expect((await live(page, UPPER_ID)).widthFt * 12).toBeCloseTo(42, 4);
+  expect((await live(page, BASE_ID)).flightWidthIn[1]).toBeCloseTo(42, 4);
+  expect((await live(page, UPPER_ID)).flightWidthIn).toEqual((await live(page, BASE_ID)).flightWidthIn);
 
   await page.locator('[data-prop-row="rail"] [data-prop-value="both"]').first().click();
   expect((await live(page, UPPER_ID)).rail).toBe('both');
