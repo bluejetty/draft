@@ -4124,7 +4124,8 @@
   // sections -- the shape, its FLIGHTS, its LANDINGS, OVERALL, and how it
   // LOOKS -- under the little stair, and each one that changes a size is
   // told which dimension to light there. An L or U's flights stand in a
-  // grid, one line per flight, its WIDTH and SHIFT side by side.
+  // grid, one line per flight, its WIDTH and SHIFT side by side (no ALL
+  // line: each flight's width is typed on its own).
   const arrangeStairPanel = (box, stair, layout, split) => {
     const shape = split ? split.shape : 'straight';
     const kids = [...box.children];
@@ -4167,7 +4168,7 @@
         tag(take('from wall right'), 'wall-vMin', 'RIGHT FROM WALL — inches in from the outside face'),
         take('match stack')];
     } else {
-      // THE GRID: ALL, then one line per flight.
+      // THE GRID: one line per flight.
       const grid = document.createElement('div');
       grid.className = 'stair-flight-grid';
       grid.dataset.stairFlightGrid = '';
@@ -4185,8 +4186,12 @@
         tag(row, key, name || full);
         return row;
       };
+      // No ALL line (jb, 21 Dec 2026: "when there are more than 1 flight can
+      // we take that off the user can put each in induvidually"). It showed
+      // one figure while the flights each read their own, so the WIDTH row
+      // is dropped here and each flight is typed on its own line below.
       const widthAll = take('width');
-      grid.append(head('ALL', 'stair-grid-name'), cell(widthAll, 'w-all', 'WIDTH — every flight'), document.createElement('div'), document.createElement('div'));
+      if (widthAll) widthAll.remove();
       const legCount = shape === 'U' ? 3 : 2;
       for (let leg = 0; leg < legCount; leg++) {
         const w = take(`flight width ${leg + 1}`);
