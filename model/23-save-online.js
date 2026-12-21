@@ -93,6 +93,10 @@
       <p class="online-small">Project name (letters, numbers, dashes). Saving again under the same name replaces it, and the customer's link shows the new one.</p>
       <input id="online-name" data-online-name type="text" spellcheck="false" autocomplete="off" aria-label="Project name" />
       <p class="online-small" data-online-link-preview></p>
+      <div data-online-save-pick hidden>
+        <p class="online-small">Already online. Press a name to save over it.</p>
+        <table class="online-list online-pick" data-online-save-list></table>
+      </div>
       <div class="promote-row">
         <button type="button" id="online-save-go" data-online-save-go>SAVE ONLINE</button>
         <button type="button" id="online-cancel-save" data-online-cancel>Cancel</button>
@@ -217,6 +221,48 @@
     });
   };
 
+  // SAVE ONLINE SHOWS WHAT IS ALREADY ONLINE (jb, 21 Dec 2026): "when i
+  // save online is it possible to list what i have already saved online so
+  // i can save over the old one if i need to". Pressing a name puts it in
+  // the name box; SAVE ONLINE then asks REPLACE NAME? as for any house
+  // already online that this page did not last save or open.
+  const markPicked = () => {
+    const n = cleanName(nameBox.value);
+    $('[data-online-save-list]').querySelectorAll('tr[data-pick-project]').forEach(tr => {
+      tr.classList.toggle('picked', tr.dataset.pickProject === n);
+    });
+  };
+  const paintSaveList = list => {
+    const wrap = $('[data-online-save-pick]');
+    const table = $('[data-online-save-list]');
+    table.textContent = '';
+    wrap.hidden = !list || !list.length;
+    if (wrap.hidden) return;
+    // Newest first: the house worked on last is the likeliest to save over.
+    const t = p => { const v = Date.parse(p.uploadedAt); return Number.isNaN(v) ? 0 : v; };
+    [...list].sort((a, b) => t(b) - t(a) || a.name.localeCompare(b.name)).forEach(p => {
+      const tr = table.insertRow();
+      tr.dataset.pickProject = p.name;
+      tr.insertCell().textContent = p.name;
+      const when = tr.insertCell();
+      when.className = 'when';
+      when.textContent = whenWords(p.uploadedAt);
+      const acts = tr.insertCell();
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'SAVE OVER';
+      b.title = `Put ${p.name} in the name box, to replace it with this drawing`;
+      acts.append(b);
+      tr.addEventListener('click', () => {
+        nameBox.value = p.name;
+        paintPreview();
+        said(p.name === lastName() ? '' : `Press SAVE ONLINE to replace ${p.name} with this drawing.`);
+        goButton.focus();
+      });
+    });
+    markPicked();
+  };
+
   // ── OPENING AND CLOSING THE CARD ─────────────────────────────────────
   const lastName = () => { try { return localStorage.getItem(LAST_NAME_STORE) || ''; } catch { return ''; } };
   const rememberName = name => { try { localStorage.setItem(LAST_NAME_STORE, name); } catch { /* private window */ } };
@@ -232,6 +278,7 @@
     else if (!n) line.textContent = 'Letters, numbers and dashes only, no spaces (smith-house).';
     else line.textContent = `Customer link: ${linkFor(n)}`;
     line.dataset.kind = nameBox.value.trim() && !n ? 'error' : '';
+    markPicked();
   };
 
   const enter = async want => {
@@ -252,7 +299,10 @@
       if (!holdsLease()) { said(LEASE_REFUSED.replace(', so nothing was saved or sent', ''), true); takeOverRow.hidden = false; }
       nameBox.focus();
       nameBox.select();
-      fetchList(); // quietly, for the replace check
+      // The list, for the replace check and to pick a house to save over.
+      $('[data-online-save-pick]').hidden = !known || !known.length;
+      if (known) paintSaveList(known);
+      fetchList().then(list => { if (list && onlineMode === 'save' && !box.hidden) paintSaveList(list); });
     } else {
       show('open');
       said('Getting your projects...');
@@ -358,7 +408,8 @@
     }
     rememberName(name);
     nameBox.value = name;
-    known = (known || []).filter(p => p.name !== name).concat([{ name }]);
+    known = (known || []).filter(p => p.name !== name).concat([{ name, uploadedAt: new Date().toISOString() }]);
+    paintSaveList(known);
     const link = linkFor(name);
     said(`Saved online at ${new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}. The customer's link shows this save.`);
     const done = $('[data-online-done]');
