@@ -377,7 +377,13 @@ test('CONC and GRASS marks are sized in the drawing\'s feet, and HATCH SCALE siz
   await page.waitForTimeout(80);
   let d = await saved(page);
   expect(d.shapes[0].hatchScale).toBe(2.5);
+  const withScale = JSON.parse(JSON.stringify(d));
   await undo(page);
   d = await saved(page);
   expect('hatchScale' in d.shapes[0]).toBe(false);
+  // THE FILE READ BACK KEEPS IT.
+  await open(page, withScale, { keepStorage: true });
+  const again = await zoomTo(page, 40);
+  await selectShape(page, again.at, 5, 4);
+  await expect(page.locator('[data-shape-hatch-scale] input')).toHaveValue('2.5');
 });
