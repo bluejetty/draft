@@ -3873,6 +3873,24 @@ if (!window.DraftDrawingFormat) {
       orientation: oneOf(raw?.orientation, ['landscape', 'portrait'], null),
       titleblock: tbName(raw?.titleblock) || 'roughdrafter',
       titleblockMark: tbName(raw?.titleblockMark),
+      // THE UPLOADED LOGO THE MARK NAMES, carried in the file (jb, 21 Dec
+      // 2026: "how do we make sure that doesn't happen in the future?"). An
+      // office logo lives in the browser's COMPANY STANDARDS under an id made
+      // at upload; a browser that lost it, another computer, or a re-upload
+      // (a new id) left the file naming a logo nobody had, and the sheet lost
+      // its titleblock. LAYOUT writes the picture here and puts it back into
+      // COMPANY STANDARDS on open. Kept here because MODEL writes back what
+      // this returns. Only a real image data URL, of a logo's size.
+      ...(() => {
+        const logo = raw?.titleblockLogo;
+        if (!logo || typeof logo !== 'object') return {};
+        const id = typeof logo.id === 'string' ? logo.id.trim().slice(0, 40) : '';
+        const dataUrl = typeof logo.dataUrl === 'string' ? logo.dataUrl : '';
+        if (!id || !/^data:image\/(png|jpeg|gif|webp|svg\+xml);/i.test(dataUrl) || dataUrl.length > 400 * 1024) return {};
+        const label = typeof logo.label === 'string' ? logo.label.trim().slice(0, 40) : '';
+        const seq = Number.isFinite(Number(logo.seq)) && Number(logo.seq) > 0 ? Math.floor(Number(logo.seq)) : 0;
+        return { titleblockLogo: { id, label, dataUrl, ...(seq ? { seq } : {}) } };
+      })(),
       // ON UNLESS THE DRAWING SAYS OFF (9 Nov, the review: "north arrow off
       // by default"). A record that never carried the field is one the
       // LAYOUT page never wrote, and it opens the way a new drawing does.

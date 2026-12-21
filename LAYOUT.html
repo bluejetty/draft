@@ -1973,6 +1973,15 @@ class Component extends PageLogic {
     // ONE SAVED id MEANT BOTH ANSWERS until 14 Oct, so it is read through
     // pickFrom: 'bluejetty' comes back as the ROUND frame with BLUEJETTY's
     // mark in it, and a drawing saved since carries the two separately.
+    // A LOGO THE HOUSE CARRIES goes back into COMPANY STANDARDS first, so
+    // the mark below finds it. A house naming a logo this browser has, but
+    // saved before the logo rode in the file, takes its copy on the next
+    // layout write -- made now, once, so it does not wait for a change.
+    if (layout) this._restoreCarriedLogo(layout);
+    const LOGO = window.DraftTitleblock?.LOGO_ID_PREFIX || 'logo:';
+    this._logoCopyDue = !!layout && !layout.titleblockLogo && typeof layout.titleblockMark === 'string'
+      && layout.titleblockMark.startsWith(LOGO)
+      && this._companyLogos().some(entry => entry && `${LOGO}${entry.id}` === layout.titleblockMark);
     if (layout?.titleblock) {
       const pick = window.DraftTitleblock.pickFrom(layout.titleblock);
       patch.titleblock = layout.titleblockMark ? layout.titleblock : pick.frame;
@@ -1981,6 +1990,13 @@ class Component extends PageLogic {
     if (typeof layout?.northArrow === 'boolean') patch.northArrow = layout.northArrow;
     if (layout?.north) patch.north = layout.north;
     this.setState(patch, () => {
+      if (this._logoCopyDue) {
+        this._logoCopyDue = false;
+        this._saveQueue = (this._saveQueue || Promise.resolve())
+          .catch(() => {})
+          .then(() => this._writeLayoutToStore())
+          .catch(error => console.warn('Unable to keep the logo in the file:', error));
+      }
       // The bone's request: a fresh build asks for the default sheet set, and
       // the sheets stay the composer's until a hand touches them. A drawing
       // whose sheets were ever arranged by hand loads exactly as saved.
@@ -3556,7 +3572,7 @@ class Component extends PageLogic {
     // and if there is not one either there is no drawing to put a sheet on.
     if (!base || typeof base !== 'object') base = this._savedRaw;
     if (!base) return;
-    const merged = { ...base, layout: this._layoutKey() };
+    const merged = { ...base, layout: { ...this._layoutKey(), ...this._titleblockLogoKey(base) } };
     // PROJECT INFO TYPED ON THIS PAGE (the PROJECT INFO tab) goes into the
     // drawing itself, key by key, so a box PROJECT changed meanwhile and this
     // page did not touch is not put back.
@@ -3574,6 +3590,46 @@ class Component extends PageLogic {
     this._saved = this._seenAsPlan(merged);
     this._projectInfoToWrite = null;
     this._fillProjectInfo();
+  }
+
+  // THE LOGO RIDES IN THE FILE (jb, 21 Dec 2026). The picture of the office
+  // logo the titleblock wears goes into the layout record beside the mark
+  // that names it, so a house carries its own logo to a browser that lost
+  // it, to another computer, or past a re-upload. Not in _layoutKey: that is
+  // also every undo step, and a logo is up to 400 KB. A logo this browser no
+  // longer has keeps the copy the file already carried.
+  _titleblockLogoKey(base = null) {
+    const T = window.DraftTitleblock;
+    const mark = this.state.titleblockMark;
+    if (!T || typeof mark !== 'string' || !mark.startsWith(T.LOGO_ID_PREFIX)) return {};
+    const id = mark.slice(T.LOGO_ID_PREFIX.length);
+    const logo = this._companyLogos().find(entry => entry && entry.id === id);
+    if (logo) {
+      return { titleblockLogo: { id: logo.id, label: logo.label, dataUrl: logo.dataUrl,
+        ...(logo.seq ? { seq: logo.seq } : {}) } };
+    }
+    const carried = base?.layout?.titleblockLogo;
+    return carried && carried.id === id ? { titleblockLogo: carried } : {};
+  }
+
+  // A HOUSE NAMING A LOGO THIS BROWSER LACKS, carrying the picture: the logo
+  // goes back into COMPANY STANDARDS under the file's own id, so the mark
+  // finds it. True when it was put back (or was there already).
+  _restoreCarriedLogo(layout) {
+    const T = window.DraftTitleblock;
+    const manager = window.DraftProfileManager;
+    const logo = layout?.titleblockLogo;
+    if (!T || !manager || !logo || layout.titleblockMark !== `${T.LOGO_ID_PREFIX}${logo.id}`) return false;
+    const logos = this._companyLogos();
+    if (logos.some(entry => entry && entry.id === logo.id)) return true;
+    const next = T.normaliseCompanyLogos([...logos, logo]);
+    if (!next.some(entry => entry.id === logo.id)) return false; // the standard is full
+    const active = manager.getActive('standards');
+    const content = active?.content || {};
+    manager.saveActive(manager.createPackage('standards', active?.name || manager.defaultName(),
+      { ...content, model: { ...(content.model || {}), companyLogos: next } }));
+    this._loadTitleblockLogos();
+    return true;
   }
 
   // ─── Personal settings and company standards packages ───────────────────────
