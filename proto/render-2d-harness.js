@@ -2581,6 +2581,11 @@ suite('drawStairWidthMarks2D', 'going DN every flight says its own width once; a
   const marks = R.drawStairWidthMarks2D(ctx, toS, widthEnv());
   expect('top, middle and bottom flight', figures(ctx).join(','), '36,48,42');
   expect('each mark names its flight', marks.map(m => m.leg).join(','), '0,1,2');
+  // Each figure in its flight's first tread, DN being up on the floor.
+  const top = U_PARTS.runs[0], step = 10 / 12;
+  expect('top figure in tread 1', Math.round(marks[0].x), Math.round(toS({ x: top.start.x + 0.5 * step, z: 0 }).x));
+  const mid = U_PARTS.middle;
+  expect('middle figure in its first tread', Math.round(marks[1].y), Math.round(toS({ x: 0, z: mid.start.z + 0.5 * step }).y));
   const below = recordingCtx();
   R.drawStairWidthMarks2D(below, toS, widthEnv({ shown: [{ stair: WSTAIR, role: 'below' }] }));
   expect('a stair under this floor carries none', count(below, 'fillText'), 0);
@@ -2590,10 +2595,11 @@ suite('drawStairWidthMarks2D', 'coming UP: beside UP at the foot, then the first
   const ctx = recordingCtx();
   const marks = R.drawStairWidthMarks2D(ctx, toS, widthEnv({ shown: [{ stair: WSTAIR, role: 'lands' }] }));
   expect('foot, middle, top', figures(ctx).join(','), '42,48,36');
-  // The foot's figure sits in the tread above the last one (UP's).
+  // The foot's figure sits in the last tread, UP standing on the floor past
+  // it (jb, 21 Dec 2026).
   const foot = U_PARTS.runs[1], step = 10 / 12;
-  const want = toS({ x: foot.start.x + foot.dir.x * (foot.lenFt - 1.5 * step), z: foot.start.z });
-  expect('foot figure one tread up from UP', Math.round(marks[0].x), Math.round(want.x));
+  const want = toS({ x: foot.start.x + foot.dir.x * (foot.lenFt - 0.5 * step), z: foot.start.z });
+  expect('foot figure in the last tread', Math.round(marks[0].x), Math.round(want.x));
 });
 
 suite('drawStairWidthMarks2D', 'a plate under the figures off DN\'s flight, and only on paper', R => {
@@ -2665,8 +2671,9 @@ suite('drawStairs2D', 'rails, landing, winders and the U gap are each drawn only
 
 // JUST THE WORD (jb, 25 Nov 2026): no riser count or height on the plan --
 // that lives on the stair section -- only DN, centred across the flight in
-// its second tread down, turned to run parallel to the treads.
-suite('drawStairs2D', 'the plan says DN and nothing else, in the second tread, along the treads', R => {
+// the floor at the top of the stair, half a tread back from the nosing (jb,
+// 21 Dec 2026: "the floor level tread"), turned to run parallel to the treads.
+suite('drawStairs2D', 'the plan says DN and nothing else, on the floor at the top, along the treads', R => {
   const ctx = recordingCtx();
   R.drawStairs2D(ctx, toS, stairsEnv());
   expect('one label', count(ctx, 'fillText'), 1);
@@ -2674,8 +2681,8 @@ suite('drawStairs2D', 'the plan says DN and nothing else, in the second tread, a
   expect('centred on its own point', calls(ctx, 'fillText')[0][1], 0);
   const at = calls(ctx, 'translate')[0];
   const step = 10 / 12;
-  const want = toS({ x: step * 1.5, z: 0 });
-  expect('the middle of tread 2 down the flight', Math.abs(at[0] - want.x) < 0.01, true);
+  const want = toS({ x: -step / 2, z: 0 });
+  expect('half a tread back from the top nosing', Math.abs(at[0] - want.x) < 0.01, true);
   expect('and the middle of the stair width', Math.abs(at[1] - want.y) < 0.01, true);
   // The flight runs along x, so its treads run along z: a quarter turn.
   expect('turned parallel to the treads', Math.abs(Math.abs(calls(ctx, 'rotate')[0][0]) - Math.PI / 2) < 1e-6, true);
@@ -2716,30 +2723,30 @@ suite('drawStairs2D', 'the floor a stair lands on reads it UP, at the foot, the 
   const ctx = recordingCtx();
   R.drawStairs2D(ctx, toS, stairsEnv({ roleFor: () => 'lands' }));
   expect('the tag says UP and nothing else', calls(ctx, 'fillText')[0][0], 'UP');
-  // UP sits in the LAST tread, at the foot of the flight.
+  // UP stands on the floor half a tread past the foot (jb, 21 Dec 2026:
+  // "move the UP to the main floor level (before the first step)").
   const step = 10 / 12;
-  const foot = toS({ x: 10 - step / 2, z: 0 });
+  const foot = toS({ x: 10 + step / 2, z: 0 });
   const at = calls(ctx, 'translate')[0];
-  expect('in the bottom tread', Math.abs(at[0] - foot.x) < 0.01 && Math.abs(at[1] - foot.y) < 0.01, true);
+  expect('on the floor before the first step', Math.abs(at[0] - foot.x) < 0.01 && Math.abs(at[1] - foot.y) < 0.01, true);
   // The arrowhead's tip is the last lineTo of the head; it sits at the top of
   // the walk (walk[0]) rather than at its foot.
   const lineTosAt = (c, p) => calls(c, 'lineTo').filter(a => a.length === 2
     && Math.abs(a[0] - toS(p).x) < 0.01 && Math.abs(a[1] - toS(p).y) < 0.01).length;
   expect('and the arrow points up the stair', lineTosAt(ctx, { x: 0.5, z: 1.5 }), 1);
-  // THE WALK LINE STOPS SHORT OF THE WORD AND THE WIDTH: the foot of the
-  // walk is cut back two treads (UP, then MODEL's width figure above it), so
-  // nothing reaches the old end.
+  // THE WALK LINE STOPS SHORT OF THE WIDTH: the foot of the walk is cut
+  // back one tread, the last, where MODEL's width figure sits.
   expect('the walk line no longer reaches the foot', lineTosAt(ctx, { x: 9.5, z: 1.5 }), 0);
-  expect('it stops two treads short', lineTosAt(ctx, { x: 9.5 - 2 * step, z: 1.5 }), 1);
+  expect('it stops one tread short', lineTosAt(ctx, { x: 9.5 - step, z: 1.5 }), 1);
   const own = recordingCtx();
   R.drawStairs2D(own, toS, stairsEnv({ roleFor: () => 'own' }));
   expect('its own floor still reads DN', calls(own, 'fillText')[0][0], 'DN');
   // THE WALK LINE ITSELF ENDS AT THE FOOT, so one lineTo there is the line;
   // the arrowhead's tip is a second.
   expect('with the arrowhead at the foot of the walk', lineTosAt(own, { x: 9.5, z: 1.5 }), 2);
-  // ...and its top is cut back two treads, past the DN in tread 2.
+  // ...and its top is cut back one tread, past the width figure in tread 1.
   const moves = calls(own, 'moveTo').filter(a => Math.abs(a[1] - toS({ z: 1.5 }).y) < 0.01).map(a => a[0]);
-  expect('the walk starts below the DN', moves.includes(toS({ x: 0.5 + step * 2 }).x), true);
+  expect('the walk starts below the width figure', moves.includes(toS({ x: 0.5 + step }).x), true);
   expect('not at the top tread', moves.includes(toS({ x: 0.5 }).x), false);
   const plain = recordingCtx();
   R.drawStairs2D(plain, toS, stairsEnv());
@@ -5101,14 +5108,23 @@ function coverage() {
       src => src.replace("      if (role === 'below') { ctx.restore(); return; }\n", '')],
     ['drawStairs2D draws the stair under this floor at full weight',
       src => src.replace("      if (role === 'below') ctx.globalAlpha *= STAIR_BELOW_ALPHA;\n", '')],
-    // JUST THE WORD (jb, 25 Nov 2026): DN in tread 2 at the top, UP in the
-    // last tread at the foot, and the walk line stopping short of it.
+    // JUST THE WORD (jb, 25 Nov 2026), on the floor (jb, 21 Dec 2026): DN
+    // half a tread back from the top nosing, UP half a tread past the foot,
+    // and the walk line stopping short of the width figures beside them.
     ['drawStairs2D puts the UP at the top of the flight like the DN',
-      src => src.replace('        const along = up ? run.lenFt - step / 2 : (treads >= 2 ? step * 1.5 : step / 2);',
-        '        const along = treads >= 2 ? step * 1.5 : step / 2;')],
-    ['drawStairs2D puts the DN in the top tread, under the width mark',
-      src => src.replace('        const along = up ? run.lenFt - step / 2 : (treads >= 2 ? step * 1.5 : step / 2);',
-        '        const along = up ? run.lenFt - step / 2 : step / 2;')],
+      src => src.replace('        const along = up ? run.lenFt + step / 2 : -step / 2;',
+        '        const along = -step / 2;')],
+    ['drawStairs2D puts the DN back on the stair, in tread 1',
+      src => src.replace('        const along = up ? run.lenFt + step / 2 : -step / 2;',
+        '        const along = up ? run.lenFt + step / 2 : step / 2;')],
+    ['drawStairs2D puts the UP back in the last tread',
+      src => src.replace('        const along = up ? run.lenFt + step / 2 : -step / 2;',
+        '        const along = up ? run.lenFt - step / 2 : -step / 2;')],
+    ['drawStairs2D cuts the walk back two treads',
+      src => src.replace('          clearPx: step * pxPerFt,', '          clearPx: 2 * step * pxPerFt,')],
+    ['drawStairWidthMarks2D puts the foot figure in the tread above the last',
+      src => src.replace('        if (hasTread(foot)) mark(foot, foot.lenFt - step, foot.lenFt, footLeg, false);',
+        '        if (hasTread(foot)) mark(foot, foot.lenFt - 2 * step, foot.lenFt - step, footLeg, false);')],
     ['drawStairs2D runs the walk line through the word',
       src => src.replace('      if (showTag) walk = trimWalkEnd2D(walk, up, tag.clearPx);\n', '')],
     ['drawStairs2D writes the riser count back on the plan',
