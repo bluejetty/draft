@@ -2767,6 +2767,58 @@
     showSelectionProps();
     paint();
   };
+  // The words' own keys (moved / sized by hand), kept when FLAT / TRAY /
+  // VAULT / BULKHEAD or the vault's slope changes.
+  const ceilingTagOnly = now => {
+    const out = {};
+    ['tagX', 'tagZ', 'tagSize'].forEach(k => { if (now && now[k] != null) out[k] = now[k]; });
+    return out;
+  };
+  // ITS TEXT: smaller / bigger by the dimension's steps, and TEXT BACK to
+  // the middle at 100% (jb, 21 Dec 2026: "allow the user to change the
+  // size of the text for TRAY CEILING ... in OBJ PROP").
+  const ceilingTextRow = (shapes, title, same) => {
+    const box = document.createElement('div');
+    box.dataset.ceilingText = '';
+    box.append(title('TEXT'));
+    const row = document.createElement('div');
+    row.className = 'chip-row';
+    const sizeNow = same(s => Number(s.ceiling?.tagSize) > 0 ? Number(s.ceiling.tagSize) : 1) ?? 1;
+    const step = by => {
+      const at = DIM_TEXT_SIZES.indexOf(sizeNow);
+      const near = at >= 0 ? at : DIM_TEXT_SIZES.reduce((best, v, i) =>
+        Math.abs(v - sizeNow) < Math.abs(DIM_TEXT_SIZES[best] - sizeNow) ? i : best, 0);
+      const i = Math.min(DIM_TEXT_SIZES.length - 1, Math.max(0, near + by));
+      writeCeilings(shapes, now => ({ ...now, tagSize: DIM_TEXT_SIZES[i] }));
+    };
+    const button = (data, text, tip, off, act) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'sel-chip'; b.textContent = text; b.title = tip; b.disabled = off;
+      Object.entries(data).forEach(([k, v]) => { b.dataset[k] = v; });
+      b.addEventListener('click', act);
+      return b;
+    };
+    const shown = document.createElement('span');
+    shown.className = 'sel-help';
+    shown.dataset.ceilingTextSize = '';
+    shown.textContent = `${Math.round(sizeNow * 100)}%`;
+    shown.style.minWidth = '3.5em';
+    shown.style.textAlign = 'center';
+    const moved = shapes.some(s => s.ceiling && (s.ceiling.tagX || s.ceiling.tagZ || s.ceiling.tagSize));
+    row.append(
+      button({ ceilingTextStep: '-1' }, '\u2212', 'Smaller text', sizeNow <= DIM_TEXT_SIZES[0], () => step(-1)),
+      shown,
+      button({ ceilingTextStep: '1' }, '+', 'Bigger text', sizeNow >= DIM_TEXT_SIZES[DIM_TEXT_SIZES.length - 1], () => step(1)),
+      button({ ceilingTextBack: '' }, 'TEXT BACK', 'Put the words back in the middle at 100%', !moved,
+        () => writeCeilings(shapes, now => { const next = { ...now }; delete next.tagX; delete next.tagZ; delete next.tagSize; return next; })),
+    );
+    box.append(row);
+    const hint = document.createElement('div');
+    hint.className = 'sel-help';
+    hint.textContent = 'DRAG THE WORDS ON THE CEILING OR ROOF PLAN TO MOVE THEM. LAYOUT AND PRINTS FOLLOW.';
+    box.append(hint);
+    return box;
+  };
   const ceilingPropsNode = (shapes, title, chip) => {
     const wrap = document.createElement('div');
     wrap.dataset.ceilingProps = '';
@@ -2781,7 +2833,7 @@
     [['flat', 'FLAT'], ['tray', 'TRAY'], ['vault', 'VAULT'], ['drop', 'BULKHEAD'], ['hole', 'HOLE']].forEach(([id, label]) => {
       kinds.append(chip({ shapeCeiling: id }, label, kind === id, () => {
         if (kind === id) return;
-        writeCeilings(shapes, now => (id === 'flat' ? null : now?.kind === id ? now : { kind: id }));
+        writeCeilings(shapes, now => (id === 'flat' ? null : now?.kind === id ? now : { ...ceilingTagOnly(now), kind: id }));
       }));
     });
     wrap.append(kinds);
@@ -2837,7 +2889,7 @@
       row.className = 'chip-row';
       [['half', 'HALF ROOF PITCH'], ['follow', 'FOLLOW ROOF']].forEach(([id, label]) => {
         row.append(chip({ ceilingSlope: id }, label, slope === id, () => {
-          if (slope !== id) writeCeilings(shapes, () => ({ kind: 'vault', slope: id }));
+          if (slope !== id) writeCeilings(shapes, now => ({ ...ceilingTagOnly(now), kind: 'vault', slope: id }));
         }));
       });
       wrap.append(row);
@@ -2852,6 +2904,7 @@
         wrap.append(note);
       }
     }
+    if (kind && kind !== 'flat') wrap.append(ceilingTextRow(shapes, title, same));
     return wrap;
   };
   // HATCH COLOUR (jb, 20 Dec 2026: "a seperate PROP. for it so the color of

@@ -1542,8 +1542,22 @@ if (!window.DraftDrawingFormat) {
     const n = Number(value);
     return Number.isFinite(n) && value !== null && value !== '' ? Math.max(lo, Math.min(hi, n)) : fallback;
   };
-  const ceilingOf = raw => {
-    if (!raw || typeof raw !== 'object' || !CEILING_KINDS.includes(raw.kind)) return null;
+  // ITS WORDS MOVED AND SIZED BY HAND (jb, 21 Dec 2026: "i'd like to be
+  // able to select and move over the TRAY ceiling text" + "change the size
+  // of the text ... in OBJ PROP"): tagX / tagZ are feet from the spot the
+  // tag picks by itself, so the words ride along when the shape moves;
+  // tagSize scales the lettering (1 = as before, carried by no key).
+  const ceilingTagKeys = raw => {
+    const out = {};
+    const x = Number(raw.tagX), z = Number(raw.tagZ), size = Number(raw.tagSize);
+    if (Number.isFinite(x) && Number.isFinite(z) && (x || z)) {
+      out.tagX = Math.max(-500, Math.min(500, x));
+      out.tagZ = Math.max(-500, Math.min(500, z));
+    }
+    if (Number.isFinite(size) && size > 0 && size !== 1) out.tagSize = Math.max(0.25, Math.min(4, size));
+    return out;
+  };
+  const ceilingSpecOf = raw => {
     if (raw.kind === 'vault') return { kind: 'vault', slope: raw.slope === 'follow' ? 'follow' : 'half' };
     if (raw.kind === 'drop') {
       return { kind: 'drop', dropIn: ceilingInches(raw.dropIn, CEILING_DEFAULTS.dropIn, 1, 48) };
@@ -1554,6 +1568,10 @@ if (!window.DraftDrawingFormat) {
         bandIn: ceilingInches(raw.bandIn, CEILING_DEFAULTS.bandIn, 6, 96),
         dropIn: ceilingInches(raw.dropIn, CEILING_DEFAULTS.dropIn, 1, 48) }
       : { kind: 'tray', edges: 'raise', riseIn: ceilingInches(raw.riseIn, CEILING_DEFAULTS.riseIn, 1, 48) };
+  };
+  const ceilingOf = raw => {
+    if (!raw || typeof raw !== 'object' || !CEILING_KINDS.includes(raw.kind)) return null;
+    return { ...ceilingSpecOf(raw), ...ceilingTagKeys(raw) };
   };
   const shapes = (rawShapes, levelIds, env = {}) => collectRefusals(
     Array.isArray(rawShapes) ? rawShapes : [],
