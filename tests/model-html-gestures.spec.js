@@ -735,6 +735,8 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // SAVE AS's FOLDER name, copied (18 Dec 2026).
             'save-as-folder-copy',
             'binder-cancel', 'binder-refresh',
+            // The SAVED popup's OK after SAVE TO BINDER (21 Dec 2026): closes the card.
+            'binder-ok',
             // SAVE AS ON A SHELF ASKS WHICH (jb, 18 Dec 2026: "make a prompt so
             // the user doesn't get confused as to what he's saving"): this
             // shelf, the whole drawing, or neither. Both write a file and

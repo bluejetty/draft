@@ -104,7 +104,13 @@ test('a drawing with holograms: SAVE TO BINDER is lit; the first save asks job a
   const meta = env.PROJECTS.items.get('projects/north-point/binder/phase1/v000001').customMetadata;
   expect(meta.uses).toBe('1BDph1.draft');
   expect(meta.savedFrom).toBe('model');
-  await card.locator('#binder-cancel').click();
+  // SAVED popup: says so, and OK closes it and the card.
+  const done = card.locator('[data-binder-done]');
+  await expect(done).toBeVisible();
+  await expect(done).toContainText("PHASE1.draft saved to NORTH-POINT's binder as v1");
+  await expect(card.locator('#binder-ok')).toBeFocused();
+  await card.locator('#binder-ok').click();
+  await expect(card).toBeHidden();
   expect(await page.evaluate(() => drawing.binder)).toEqual({ job: 'north-point', fileName: 'PHASE1.draft', v: 1 });
 
   // A CHANGE, then ONE PRESS: no card, the next version.
@@ -155,9 +161,14 @@ test('OPEN FROM BINDER: an older version opens; saving it is asked before it bur
   await expect(card).toBeVisible();
   await expect(card.locator('[data-binder-said]')).toContainText('newer version (v2)');
   expect(versionsIn(env, 'phase1')).toEqual([1, 2]);
+  // A refusal shows no SAVED popup: the card stays open to choose.
+  await expect(card.locator('[data-binder-done]')).toBeHidden();
   await card.locator('#binder-save-anyway').click();
   await expect(card.locator('[data-binder-said]')).toContainText('as v3');
   expect(versionsIn(env, 'phase1')).toEqual([1, 2, 3]);
+  await expect(card.locator('[data-binder-done]')).toContainText('as v3');
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
 });
 
 test('a LOCKED file in the binder takes no new version, and says so', async ({ page }) => {
