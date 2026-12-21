@@ -188,8 +188,8 @@ const unDeriveRoofWash = src => {
 const unDeriveShapePreview = src => {
   const before = src;
   const out = src.replace(
-    "ctx.strokeStyle = preview ? atAlpha(env.shapeColor, 0.72) : env.shapeColor;",
-    "ctx.strokeStyle = preview ? 'rgba(63,143,122,0.72)' : env.shapeColor;",
+    "ctx.strokeStyle = preview ? atAlpha(env.shapeColor, 0.72) : (lineInk || env.shapeColor);",
+    "ctx.strokeStyle = preview ? 'rgba(63,143,122,0.72)' : (lineInk || env.shapeColor);",
   );
   if (out === before) throw new Error('unDeriveShapePreview matched nothing -- the preview line moved');
   return out;

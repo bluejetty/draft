@@ -2690,6 +2690,8 @@
       hatch: R?.shapeHatchOf?.(raw.hatch) ? String(raw.hatch) : null,
       style: LS?.styleOf?.(raw.style) ? String(raw.style) : null,
       hatchColor: /^#[0-9a-f]{6}$/i.test(String(raw.hatchColor ?? '')) ? String(raw.hatchColor).toLowerCase() : null,
+      lineWeight: LS?.weightOf?.(raw.lineWeight) ? Number(raw.lineWeight) : null,
+      lineColor: /^#[0-9a-f]{6}$/i.test(String(raw.lineColor ?? '')) ? String(raw.lineColor).toLowerCase() : null,
     };
   })();
   // What a new shape is born with: nothing unless a chip was picked.
@@ -2697,6 +2699,8 @@
     ...(shapeDefaults.hatch ? { hatch: shapeDefaults.hatch } : {}),
     ...(shapeDefaults.style ? { style: shapeDefaults.style } : {}),
     ...(shapeDefaults.hatchColor ? { hatchColor: shapeDefaults.hatchColor } : {}),
+    ...(shapeDefaults.lineWeight ? { lineWeight: shapeDefaults.lineWeight } : {}),
+    ...(shapeDefaults.lineColor ? { lineColor: shapeDefaults.lineColor } : {}),
   });
   const keepShapeDefaults = () => {
     try {
@@ -2718,11 +2722,13 @@
       shape.layer = shape.layer === 'no-draft' ? 'no-draft' : (shape.flooring ? 'A-FL-FLOORING' : 'SHAPE');
     });
     undoStack.push({ kind: 'props', edits });
-    if ('hatch' in patch || 'style' in patch || 'hatchColor' in patch) {
+    if (['hatch', 'style', 'hatchColor', 'lineWeight', 'lineColor'].some(key => key in patch)) {
       shapeDefaults = { ...shapeDefaults,
         ...('hatch' in patch ? { hatch: patch.hatch ?? null } : {}),
         ...('style' in patch ? { style: patch.style ?? null } : {}),
-        ...('hatchColor' in patch ? { hatchColor: patch.hatchColor ?? null } : {}) };
+        ...('hatchColor' in patch ? { hatchColor: patch.hatchColor ?? null } : {}),
+        ...('lineWeight' in patch ? { lineWeight: patch.lineWeight ?? null } : {}),
+        ...('lineColor' in patch ? { lineColor: patch.lineColor ?? null } : {}) };
       keepShapeDefaults();
     }
     markDirty();
@@ -2889,6 +2895,73 @@
     frag.append(row);
     return frag;
   };
+  // THE OUTLINE'S THICKNESS AND COLOUR (jb, 21 Dec 2026: "on the SHAPE
+  // i'd like to be able to change the line thickness and color .. the
+  // outline of the shape line"). LINE WEIGHT is the LINE's six weights,
+  // each chip a stroke of its own thickness; no weight is the 1.5 px every
+  // shape has drawn with, which is MEDIUM, so MEDIUM is lit for those.
+  // LINE COLOUR is a picker that previews as it drags and writes one undo
+  // on release, and DEFAULT hands the outline back to the page's own shape
+  // colour (the skin's green on MODEL, the sheet's on LAYOUT).
+  const SHAPE_PLAIN_WEIGHT = 3;
+  const shapeOutlineRows = (items, write, title) => {
+    const LS = window.DraftLineStyles;
+    const frag = document.createDocumentFragment();
+    if (!LS?.WEIGHTS) return frag;
+    const weightOfIt = it => (LS.weightOf(it.lineWeight) ? Number(it.lineWeight) : SHAPE_PLAIN_WEIGHT);
+    const weightNow = items.every(it => weightOfIt(it) === weightOfIt(items[0])) ? weightOfIt(items[0]) : undefined;
+    frag.append(title('LINE WEIGHT'));
+    const weights = document.createElement('div');
+    weights.className = 'chip-row';
+    LS.WEIGHTS.forEach(w => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sel-chip';
+      b.dataset.shapeLineWeight = String(w.id);
+      b.title = `${w.name} \u2014 ${w.px} px`;
+      b.setAttribute('aria-pressed', String(weightNow === w.id));
+      b.classList.toggle('lit', weightNow === w.id);
+      const bar = document.createElement('span');
+      bar.style.cssText = `display:inline-block;width:22px;height:${w.px}px;background:currentColor;vertical-align:middle;margin-right:5px;`;
+      b.append(bar, document.createTextNode(w.name));
+      b.addEventListener('click', () => write({ lineWeight: w.id === SHAPE_PLAIN_WEIGHT ? null : w.id }));
+      weights.append(b);
+    });
+    frag.append(weights);
+    frag.append(title('LINE COLOUR'));
+    const row = document.createElement('div');
+    row.className = 'chip-row';
+    const first = items[0]?.lineColor ?? null;
+    const now = items.every(it => (it.lineColor ?? null) === first) ? first : undefined;
+    const pick = document.createElement('input');
+    pick.type = 'color';
+    pick.dataset.shapeLineColor = '';
+    pick.value = now || '#000000';
+    pick.title = 'Outline colour';
+    let preview = null;
+    pick.addEventListener('input', () => {
+      if (!preview) preview = items.map(it => [it, it.lineColor ?? null]);
+      items.forEach(it => { it.lineColor = pick.value.toLowerCase(); });
+      paint();
+    });
+    pick.addEventListener('change', () => {
+      if (preview) { preview.forEach(([it, was]) => { if (was == null) delete it.lineColor; else it.lineColor = was; }); preview = null; }
+      write({ lineColor: pick.value.toLowerCase() });
+    });
+    row.append(pick);
+    const plain = document.createElement('button');
+    plain.type = 'button';
+    plain.className = 'sel-chip';
+    plain.dataset.shapeLineColorDefault = '';
+    plain.textContent = 'DEFAULT';
+    plain.title = 'The page\'s own shape colour';
+    plain.setAttribute('aria-pressed', String(now === null));
+    plain.classList.toggle('lit', now === null);
+    plain.addEventListener('click', () => write({ lineColor: null }));
+    row.append(plain);
+    frag.append(row);
+    return frag;
+  };
   const shapePropsNode = shapes => {
     const R = window.DraftRender2D, LS = window.DraftLineStyles;
     const FMT = window.DraftDrawingFormat;
@@ -3025,6 +3098,7 @@
       });
       box.append(styleRow);
     }
+    box.append(shapeOutlineRows(shapes, patch => writeShapeProps(shapes, patch), title));
     return box;
   };
 
@@ -3039,6 +3113,8 @@
     ...(shapeDefaults.hatch ? { hatch: shapeDefaults.hatch } : {}),
     ...(shapeDefaults.style ? { style: shapeDefaults.style } : {}),
     ...(shapeDefaults.hatchColor ? { hatchColor: shapeDefaults.hatchColor } : {}),
+    ...(shapeDefaults.lineWeight ? { lineWeight: shapeDefaults.lineWeight } : {}),
+    ...(shapeDefaults.lineColor ? { lineColor: shapeDefaults.lineColor } : {}),
   });
   const writeElevShapeProps = (mark, patch) => {
     const edits = [{ item: mark, before: { ...mark } }];
@@ -3049,7 +3125,9 @@
     shapeDefaults = { ...shapeDefaults,
       ...('hatch' in patch ? { hatch: patch.hatch ?? null } : {}),
       ...('style' in patch ? { style: patch.style ?? null } : {}),
-      ...('hatchColor' in patch ? { hatchColor: patch.hatchColor ?? null } : {}) };
+      ...('hatchColor' in patch ? { hatchColor: patch.hatchColor ?? null } : {}),
+      ...('lineWeight' in patch ? { lineWeight: patch.lineWeight ?? null } : {}),
+      ...('lineColor' in patch ? { lineColor: patch.lineColor ?? null } : {}) };
     keepShapeDefaults();
     markDirty();
     showElevMarkProps();
@@ -3099,6 +3177,7 @@
       });
       box.append(row);
     }
+    if (mark.hatch !== 'white') box.append(shapeOutlineRows([mark], patch => writeElevShapeProps(mark, patch), title));
     return box;
   };
 
