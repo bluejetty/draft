@@ -313,6 +313,8 @@
     // A GABLE WALL DRAGGED, AND A ROOF EDGE MOVED (jb, 4 Dec 2026).
     if (m.gableWall) return gableWallByTyped(m, feet);
     if (m.roofEdge) return roofEdgeByTyped(m, feet);
+    // A FLOOR'S, SHAPE'S, ROOM'S OR HOLE'S CORNER DRAGGED (jb, 21 Dec 2026).
+    if (m.loopCorner) return loopCornerByTyped(m, feet);
     if (m.drag) return dragByTyped(m, feet);
     const wx = m.way ? m.way.x : m.dx, wz = m.way ? m.way.z : m.dz;
     const len = Math.hypot(wx, wz);
@@ -402,6 +404,55 @@
     lengthBox.blur();
     markDirty();
     sayOnStrip(`Moved ${feetLabel(feet)}. UNDO puts it back.`);
+    paint();
+  };
+  // A LOOP CORNER'S TYPED PLACE: `feet` from where it started, along `way`,
+  // as a floor's (with its y), a room's / shape's / hole's own point (x, z).
+  const loopCornerAt = (loopKind, from, way, feet) => {
+    const len = Math.hypot(way.x, way.z);
+    const x = from.x + way.x / len * feet, z = from.z + way.z / len * feet;
+    return loopKind === 'floor' ? { x, y: 0, z } : { x, z };
+  };
+  // A LENGTH TYPED WITH THE BUTTON STILL DOWN on a loop corner (model/16
+  // roomcorner release, jb 21 Dec 2026: "i'd like to move the point over
+  // 1/4""): the corner in hand is put the typed distance from where it
+  // started, the way the hand pointed, before the release finishes it.
+  const loopCornerTyped = (md, text) => {
+    const parsed = readLength(text);
+    if (!parsed.ok) { sayOnStrip(parsed.error); return null; }
+    const feet = parsed.inches / 12;
+    const from = md.from || md.before.points[md.index];
+    const aim = md.aim || md.cursor;
+    const way = from && aim ? { x: aim.x - from.x, z: aim.z - from.z } : null;
+    if (!(feet > 0) || !way || Math.hypot(way.x, way.z) < 1e-9) {
+      sayOnStrip('Point the corner the way it should go, then type a length over zero.');
+      return null;
+    }
+    const pt = loopCornerAt(md.loopKind, from, way, feet);
+    md.points = md.points.map((p, i) => (i === md.index ? pt : p));
+    md.tag.points = md.points;
+    md.moved = true;
+    return { aim, said: `Corner moved ${feetLabel(feet)}.` };
+  };
+  // AND AFTER THE RELEASE: R, the length, ENTER. The drag's own UNDO entry
+  // (the loop's points before it) stays; the corner is set again from where
+  // it started, the typed distance the way the drag went.
+  const loopCornerByTyped = (m, feet) => {
+    const c = m.loopCorner;
+    if (!(feet > 0)) { sayOnStrip('Type a length over zero.'); return; }
+    if (c.index >= c.tag.points.length) return;
+    const pts = c.tag.points.slice();
+    pts[c.index] = loopCornerAt(c.loopKind, c.from, c.way, feet);
+    if (window.DraftGeometry2D.selfIntersects(pts)) {
+      sayOnStrip('That length would make the shape cross itself, so the corner stays where it is.');
+      return;
+    }
+    c.tag.points = pts;
+    if (c.loopKind === 'hole' && stairWellHole(c.tag)) c.tag.handShaped = true;
+    lengthBox.blur();
+    markDirty();
+    showSelectionProps();
+    sayOnStrip(`Corner moved ${feetLabel(feet)}.${c.loopKind === 'hole' ? tallWallNote(c.tag) : ''} UNDO puts it back.`);
     paint();
   };
   // ANOTHER TOOL PUT IN HAND ENDS IT: the box is that tool's from then on.
@@ -888,7 +939,7 @@
   // line command"); it was a second opener here until then. At any other
   // time R is whatever the profile says, exactly as before: this listener
   // lets it through.
-  const dragInHand = () => !!((moveDrag && moveDrag.active && ['wall', 'group', 'corner', 'fixtures', 'gablewall', 'roofend'].includes(moveDrag.kind))
+  const dragInHand = () => !!((moveDrag && moveDrag.active && ['wall', 'group', 'corner', 'fixtures', 'gablewall', 'roofend', 'roomcorner'].includes(moveDrag.kind))
     || (moveState?.drag && ['selection', 'opening', 'fixtures'].includes(moveState.drag.kind))
     || (moveState?.drag?.kind === 'edge' && moveState.drag.moved));
   window.addEventListener('keydown', event => {
