@@ -4549,7 +4549,10 @@ if (!window.DraftRender2D) {
       const landings = parts.landings && parts.landings.length ? parts.landings
         : parts.landing ? [parts.landing] : [];
       landings.forEach((landing, k) => {
-        const outline = fit && fit.outlines ? fit.outlines[k] : null;
+        // On the floor it lands on (the basement under TIMBER's entry) the
+        // sides run on across the wall to its outside edge (jb, 21 Dec 2026).
+        const outlines = fit && (role === 'lands' && fit.outlinesOut ? fit.outlinesOut : fit.outlines);
+        const outline = outlines ? outlines[k] : null;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         if (outline) outline.forEach(([a, b]) => path([pt(a), pt(b)], false));

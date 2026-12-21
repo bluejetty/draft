@@ -35,8 +35,9 @@ const fitOf = page => page.evaluate(() => {
   const r = v => Math.round(v * 100) / 100;
   const pt = p => [r(p.x), r(p.z)];
   return { landings: parts.landings.map(l => l.poly.map(pt)), raw: parts.rails.map(b => b.map(pt)),
-    rails: fit.rails.map(b => b.map(pt)), edges: fit.edges.map(list => list.map(e => ({ i: e.i, gap: r(e.gapFt) }))),
-    outlines: fit.outlines.map(o => o && o.map(([a, b]) => [pt(a), pt(b)])) };
+    rails: fit.rails.map(b => b.map(pt)), edges: fit.edges.map(list => list.map(e => ({ i: e.i, gap: r(e.gapFt), far: r(e.farFt) }))),
+    outlines: fit.outlines.map(o => o && o.map(([a, b]) => [pt(a), pt(b)])),
+    outlinesOut: fit.outlinesOut.map(o => o && o.map(([a, b]) => [pt(a), pt(b)])) };
 });
 const inside = (poly, [x, z]) => {
   let hit = false;
@@ -119,5 +120,45 @@ test('S4: no short level rail over the entry landing; the 2 steps up show their 
   expect(up).toBeTruthy();
   expect(up.top - up.bottom).toBeGreaterThan(1);
   expect(up.top - up.bottom).toBeLessThan(1.5);
+  expect(errors).toEqual([]);
+});
+
+// jb, 21 Dec 2026, on the BASEMENT (WALLS) plan: "when the landing sheathing
+// overlaps the ext foundation wall (for the door access) can we show the
+// purple line on each side of the landing extend all the way to the edge of
+// the wall on both sides of the landing" -- and not on the OBJ / PROP
+// sidebar's little stair, which draws from the plain plan parts.
+test('on the floor below, both sides of the entry landing run across the door wall to its outside edge', async ({ page }) => {
+  // TIMBER as it stands since 14 Dec: the landing 8" in off the outside wall.
+  const file = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'proto', 'repro-jb-timber-stair-headroom.draft'), 'utf8'));
+  const errors = await open(page, file, '/MODEL.html?left=0&right=0&level=1&view=plan');
+  const fit = await fitOf(page);
+  const upper = fit.landings[0];
+  const door = fit.edges[0].find(e => e.gap > 0.2);
+  const side = fit.edges[0].find(e => e !== door);
+  // The door wall is crossed to its far face (5 1/2" at least past its
+  // near one); the stair's own wall beside the landing is not.
+  expect(door.far - door.gap).toBeGreaterThan(0.45);
+  expect(side.far).toBe(side.gap);
+  // The door edge's line and its outward side.
+  const a = upper[door.i], b = upper[(door.i + 1) % upper.length];
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  let n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  if (inside(upper, [mid[0] + n[0] * 0.05, mid[1] + n[1] * 0.05])) n = [-n[0], -n[1]];
+  const past = p => (p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1];
+  const ends = o => o.flat().filter(p => Math.abs(past(p) - door.far) < 0.02);
+  // Two lines reach the outside edge, one at each end of the door edge ...
+  const out = ends(fit.outlinesOut[0]);
+  expect(out.length).toBe(2);
+  const along = p => (p[0] - a[0]) * (b[0] - a[0]) / len + (p[1] - a[1]) * (b[1] - a[1]) / len;
+  const at = out.map(along).sort((x, y) => x - y);
+  expect(at[0]).toBeLessThan(0.05);
+  expect(at[1]).toBeGreaterThan(len - 0.05);
+  // ... while the stair's own floor keeps stopping at the wall's near face.
+  expect(ends(fit.outlines[0])).toEqual([]);
+  expect(fit.outlines[0].flat().some(p => Math.abs(past(p) - door.gap) < 0.02)).toBe(true);
+  // The lower landing, with no door, is untouched.
+  expect(fit.outlinesOut[1]).toBeNull();
   expect(errors).toEqual([]);
 });
