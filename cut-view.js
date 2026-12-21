@@ -3842,6 +3842,7 @@ if (!window.DraftCutView) {
       // building should not tint what it rings.
       hatch: !m.hatch || mask ? 'transparent' : m.hatch, style: m.style || 'solid',
       ...(m.hatchColor ? { hatchColor: m.hatchColor } : {}),
+      ...(m.hatchScale ? { hatchScale: m.hatchScale } : {}),
       ...(m.lineWeight ? { lineWeight: m.lineWeight } : {}),
       ...(m.lineColor ? { lineColor: m.lineColor } : {}) };
     const toS = p => ({ x: X(p.x), y: Y(p.z) });

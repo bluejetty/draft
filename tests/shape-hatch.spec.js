@@ -323,3 +323,67 @@ test('CONC and GRASS mark the shape; HATCH COLOUR inks the marks, is saved, read
   d = await saved(page);
   expect('hatchColor' in d.shapes.find(s => s.id === 's2')).toBe(false);
 });
+
+// THE HATCH SCALE IS LOCKED TO THE DRAWING (jb, 20 Dec 2026: "the sidewalk
+// conc hatch is changing scale in the construction plan as i zoom in can we
+// lock the hatch scale (and allow that scale to be changed in the OBJ PROP
+// please)"). The same 10 ft square drawn at 10 and at 20 px a foot carries
+// the same marks in the same feet: the ink in each 1 ft block agrees. And
+// HATCH SCALE on the panel writes the shape and one UNDO takes it back.
+test('CONC and GRASS marks are sized in the drawing\'s feet, and HATCH SCALE sizes them', async ({ page }) => {
+  await open(page, drawing([S('s1', square(0, 0, 10, 8), { hatch: 'conc' })]));
+  const agree = await page.evaluate(() => {
+    const R = window.DraftRender2D;
+    const blocks = (id, k, scale) => {
+      const c = document.createElement('canvas');
+      c.width = 10 * k; c.height = 10 * k;
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      const toS = p => ({ x: p.x * k, y: p.z * k });
+      const pts = [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 10 }, { x: 0, z: 10 }].map(toS);
+      g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath();
+      R.shapeHatchFill2D(g, toS, pts, id, '#000000', scale);
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      const out = new Array(100).fill(0);
+      for (let y = 0; y < c.height; y += 1) for (let x = 0; x < c.width; x += 1) {
+        out[Math.floor(y / k) * 10 + Math.floor(x / k)] += 1 - d[(y * c.width + x) * 4] / 255;
+      }
+      return out.map(v => v / (k * k));
+    };
+    const corr = (a, b) => {
+      const ma = a.reduce((s, v) => s + v, 0) / a.length, mb = b.reduce((s, v) => s + v, 0) / b.length;
+      let n = 0, da = 0, db = 0;
+      a.forEach((v, i) => { n += (v - ma) * (b[i] - mb); da += (v - ma) ** 2; db += (b[i] - mb) ** 2; });
+      return n / Math.sqrt(da * db);
+    };
+    const ink = a => a.reduce((s, v) => s + v, 0);
+    return {
+      conc: corr(blocks('conc', 12, 1), blocks('conc', 24, 1)),
+      grass: corr(blocks('grass', 12, 1), blocks('grass', 24, 1)),
+      // HATCH SCALE 3: three times the cell, a ninth the marks; less ink.
+      bigger: ink(blocks('conc', 24, 3)) < ink(blocks('conc', 24, 1)) * 0.8,
+    };
+  });
+  expect(agree.conc, 'CONC: the same marks in the same feet at twice the zoom').toBeGreaterThan(0.6);
+  expect(agree.grass, 'GRASS: the same').toBeGreaterThan(0.6);
+  expect(agree.bigger, 'HATCH SCALE 3 spreads the marks').toBe(true);
+  // THE PANEL.
+  const { at } = await zoomTo(page, 40);
+  await selectShape(page, at, 5, 4);
+  const field = page.locator('[data-shape-hatch-scale] input');
+  await expect(field).toHaveValue('1');
+  await field.fill('2.5');
+  await field.press('Enter');
+  await page.waitForTimeout(80);
+  let d = await saved(page);
+  expect(d.shapes[0].hatchScale).toBe(2.5);
+  const withScale = JSON.parse(JSON.stringify(d));
+  await undo(page);
+  d = await saved(page);
+  expect('hatchScale' in d.shapes[0]).toBe(false);
+  // THE FILE READ BACK KEEPS IT.
+  await open(page, withScale, { keepStorage: true });
+  const again = await zoomTo(page, 40);
+  await selectShape(page, again.at, 5, 4);
+  await expect(page.locator('[data-shape-hatch-scale] input')).toHaveValue('2.5');
+});

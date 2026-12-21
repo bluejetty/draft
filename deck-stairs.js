@@ -131,6 +131,9 @@ if (!window.DraftDeckStairs) {
     // Absent is CONC in light grey.
     if (typeof raw.padHatch === 'string' && /^[a-z_]{1,24}$/.test(raw.padHatch)) out.padHatch = raw.padHatch;
     if (/^#[0-9a-f]{6}$/i.test(String(raw.padHatchColor ?? ''))) out.padHatchColor = String(raw.padHatchColor).toLowerCase();
+    // ITS HATCH SCALE (jb, 20 Dec 2026), 0.1 to 20; absent is 1.
+    const hs = num(raw.padHatchScale);
+    if (Number.isFinite(hs) && hs > 0 && hs !== 1) out.padHatchScale = Math.max(0.1, Math.min(20, hs));
     return out;
   };
   const cleanList = (list, opts) => {
