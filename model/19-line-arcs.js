@@ -897,7 +897,9 @@
     // from anywhere, middles included, as it always has.
     if (!selection.every(entry => entry.type === 'line')) return [];
     const shown = lines();
-    return selection.filter(entry => entry.type === 'line' && entry.item?.start && entry.item?.end
+    // A joist callout carried as a line (model/08, `joist`) is an arrow and
+    // its words, not linework: it never bends.
+    return selection.filter(entry => entry.type === 'line' && entry.item?.start && entry.item?.end && !entry.item.joist
       && shown.includes(entry.item)
       && Math.hypot(entry.item.end.x - entry.item.start.x, entry.item.end.z - entry.item.start.z) * view.scale >= LINE_BEND_MIN_PX)
       .map(entry => entry.item);
