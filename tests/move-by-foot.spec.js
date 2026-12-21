@@ -100,7 +100,8 @@ test('and so do lines moved together', async ({ page }) => {
   await page.keyboard.up('Shift');
   await expect(page.locator('#delete')).toBeVisible();
   await lightFoot(page, true);
-  await drag(page, at(-16, -12), at(-10.6, -10.4));
+  // Off the very middle, which is the diamond that bends a line.
+  await drag(page, at(-17.5, -12), at(-12.1, -10.4));
   const d = await saved(page);
   expect(line(d, 'la').start.x, 'five feet across').toBeCloseTo(-15, 6);
   expect(line(d, 'la').start.z, 'two feet down').toBeCloseTo(-10, 6);

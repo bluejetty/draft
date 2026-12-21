@@ -2096,6 +2096,18 @@
 /* BUILDING AREA TAG's name is long: its button is wider. */
 #roomtag-pop button[data-roomtag-pop-choice="areatag"] { width:96px; }
 #arc-pop button[data-arc-pop-choice="arc3"] { width:90px; }
+/* THE LINE KEY'S CONSTRUCTION ROW (jb, 21 Dec 2026): four by two under a
+   CONSTRUCTION heading, the drawings dashed red and orange. SHAPE keeps
+   its one row. */
+#arc-pop:not([hidden]) { display:grid; grid-template-columns: 76px 76px 90px 76px; }
+#arc-pop .arc-pop-head { grid-column: 1 / -1; font-family: var(--font-ui); font-weight:700; font-size:10px;
+    letter-spacing:0.12em; color:#e8261c; padding:3px 2px 0; border-top:1px dashed #ff9a1f; }
+#arc-pop:not([data-arc-pop-for="line"]) .arc-pop-head, #arc-pop:not([data-arc-pop-for="line"]) [data-arc-pop-construction] { display:none; }
+#arc-pop button[data-arc-pop-construction] svg { stroke:#e8261c; stroke-dasharray:3 2.5; }
+#arc-pop button[data-arc-pop-construction="arc3"] { width:90px; }
+/* The LINE key says what it draws is a CONSTRUCTION LINE: a red dashed
+   ring round its drawing. */
+[data-line-construction-choice] [data-tool-icon] { outline:1.5px dashed #e8261c; outline-offset:2px; border-radius:50%; }
 #deckstair-pop button[data-deckstair-pop-choice="deck"] { width:110px; }
 #stair-pop button[data-stair-pop-choice="info"] { width:120px; }
 /* ROOF VENT under the ROOF key (jb, 13 Dec 2026): the key wears a dashed

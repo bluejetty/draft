@@ -346,6 +346,17 @@
       levelAssemblies: drawing?.levelAssemblies,
     }) : [];
     canvas.setAttribute('data-footing-outline', String(segs.length));
+    // THE STEPS OF A STEPPED FOUNDATION WALL (jb, 21 Dec 2026: "we will
+    // need to identify the drop of both the top and bot of the concrete at
+    // each line where it drops"): a line across the wall and footing, the
+    // T/C and B/C drops of each side written beside it.
+    const marks = on && FO.stepMarks ? FO.stepMarks({
+      walls: drawing?.walls || [], levelId: activeLevelId(), levelAssemblies: drawing?.levelAssemblies,
+    }) : [];
+    canvas.setAttribute('data-fdn-step-marks', String(marks.length));
+    if (marks.length) {
+      FO.drawStepMarks2D(ctx, toS, marks, { ink: skin['draw-wall-edge'] || skin['ink-primary'] });
+    }
     if (!segs.length) return;
     FO.drawFootingOutline2D(ctx, toS, segs, {
       ink: skin['draw-wall-edge'] || skin['ink-primary'], alpha: 0.85,

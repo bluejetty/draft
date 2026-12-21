@@ -293,6 +293,8 @@ function buildEnv(win, saved) {
       // it, in front of the main wall and over its window (Movie, 9 Oct, on E3:
       // "the lines look like they are effected by the 2nd floor").
       ...(wall?.hoodOf != null ? { hoodOf: String(wall.hoodOf) } : {}),
+      ...(wall?.fdnStep === true ? { fdnStep: true } : {}),
+      ...(wall?.fdnHung === true ? { fdnHung: true } : {}),
       topHeight: topHeight !== null && topHeight > 0 ? topHeight : DEFAULT_WALL_TOP_FT,
       // ── WHAT THE WALL WEARS ───────────────────────────────────────────
       //

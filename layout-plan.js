@@ -94,6 +94,10 @@ if (!window.DraftLayoutPlan) {
           // showed through it. With it, plan-composition draws the low wall's
           // grey outline over the stairs, filled with the paper.
           ...(wall.pony && typeof wall.pony === 'object' ? { pony: wall.pony } : {}),
+          // A STEPPED FOUNDATION PIECE (jb, 21 Dec 2026): its footing and
+          // the T/C / B/C drops at each step on the FOUNDATION sheet.
+          ...(wall.fdnStep === true ? { fdnStep: true } : {}),
+          ...(wall.fdnHung === true ? { fdnHung: true } : {}),
         };
       })
       .filter(Boolean);
@@ -1982,6 +1986,12 @@ if (!window.DraftLayoutPlan) {
         : [],
       footingOutline: view === 'foundation' && !shell && window.DraftFootingOutline
         ? window.DraftFootingOutline.footingOutline({
+          walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies,
+        }) : [],
+      // THE STEPS OF A STEPPED FOUNDATION WALL (jb, 21 Dec 2026): T/C and
+      // B/C drops either side of each step line, as MODEL's FOUNDATION writes.
+      stepMarks: view === 'foundation' && !shell && window.DraftFootingOutline?.stepMarks
+        ? window.DraftFootingOutline.stepMarks({
           walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies,
         }) : [],
       // isPrinting: the walls' centreline end dots are MODEL's editing

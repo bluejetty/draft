@@ -1470,6 +1470,11 @@ if (!window.DraftDrawingFormat) {
         // A PONY WALL (jb, 2 Dec 2026; pony-walls.js): its top set by the
         // stair beside it. Kept when it is an object, its numbers bounded.
         ...(ponyOf(wall) ? { pony: ponyOf(wall) } : {}),
+        // A PIECE OF A STEPPED FOUNDATION WALL (jb, 21 Dec 2026;
+        // footing-outline.js STEPPED FOUNDATION): bears on a footing of its
+        // own whatever its BASE says.
+        ...(wall?.fdnStep === true && wall?.view === 'foundation' ? { fdnStep: true } : {}),
+        ...(wall?.fdnStep === true && wall?.fdnHung === true && wall?.view === 'foundation' ? { fdnHung: true } : {}),
         // THE ROOF A CAVITY WALL CLOSES IN UNDER (boneyard-edit.js roofHood):
         // the walls an upper roof stands on where it runs out over the main
         // roof, regenerated whenever that roof is pushed -- so they carry the
@@ -4191,6 +4196,26 @@ if (!window.DraftDrawingFormat) {
     return `${stamp}${name ? `_${name}` : ''}.${drawingFileExtension(extension)}`;
   };
 
+  // A CONSTRUCTION LINE (jb, 14 Dec 2026, and 21 Dec: "i'd like them in
+  // the sections and elevations too ... but not seen when printed in PDF or
+  // on paper") is MODEL's alone. The CONSTRUCTION LAYOUT and the REAL ESTATE
+  // PLAN paint this copy: the plan lines and the E1-E4 / section lines marked
+  // `constructionLine` are left out. Hand dims keep their own two points, so
+  // one snapped to a construction line still prints. The drawing handed in
+  // is never changed; with none to leave out it comes back as it was.
+  function withoutConstructionLines(saved) {
+    if (!saved || typeof saved !== 'object') return saved;
+    const off = item => item?.constructionLine === true;
+    const lines = Array.isArray(saved.lines) && saved.lines.some(off);
+    const marks = Array.isArray(saved.elevationMarks) && saved.elevationMarks.some(off);
+    if (!lines && !marks) return saved;
+    return {
+      ...saved,
+      ...(lines ? { lines: saved.lines.filter(item => !off(item)) } : {}),
+      ...(marks ? { elevationMarks: saved.elevationMarks.filter(item => !off(item)) } : {}),
+    };
+  }
+
   // ── A SUITE OPENED BY ITSELF (jb, 8 Dec 2026: "i'm trying to save just a
   // suite online so i can look at it in 3D by itself but it isn't showing
   // anything"). A suite drawn on a BONEYARD shelf keeps every wall, door,
@@ -4324,6 +4349,7 @@ if (!window.DraftDrawingFormat) {
     shelfKind,
     isGenericHologramFile,
     shelfOnFloor,
+    withoutConstructionLines,
     STANDALONE_KINDS,
     standalone,
     DETAIL_CATEGORIES,

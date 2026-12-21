@@ -1464,6 +1464,9 @@
       const toMain = wallToMainFlNode(walls);
       if (toMain) box.append(toMain);
     }
+    // STEPPED FOUNDATION (jb, 21 Dec 2026; model/39-fdn-steps.js): STEP
+    // LINES on a foundation wall, TOP DOWN / BOTTOM DOWN on a stepped piece.
+    box.append(...(window.ModelFdnSteps?.panelNodes(walls) || []));
     // A SUITE'S HEIGHT IS SET WHERE IT IS PLACED, and PROPERTIES says so over
     // the stand-in it is drawn at (Movie, 20 Oct).
     const standIn = drawing?.suiteKind && walls.every(wall => Number(wall.levelId) < 0)
@@ -3411,6 +3414,21 @@
       rad.textContent = same ? `RADIUS ${feetLabel(radii[0])}` : `RADIUS ${feetLabel(Math.min(...radii))} TO ${feetLabel(Math.max(...radii))}`;
       box.append(rad);
     }
+    // STRAIGHTEN (jb, 21 Dec 2026): a piece bent by its middle diamond, or
+    // drawn as an arc, back to a straight line between its own two ends.
+    if (!opts.lengthOf && typeof straightenLines === 'function' && lines.some(line => line.bulge)) {
+      const row = document.createElement('div');
+      row.className = 'chip-row';
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'sel-chip';
+      chip.dataset.lineStraighten = '';
+      chip.textContent = 'STRAIGHTEN';
+      chip.title = 'Put the bent pieces back to straight lines between their ends (UNDO bends them again)';
+      chip.addEventListener('click', () => { straightenLines(lines); });
+      row.append(chip);
+      box.append(row);
+    }
     // MAKE SHAPE (jb, 11 Nov): lines that chain into one closed ring become
     // one AREA / SHAPE with the same outline, arcs and all (19-line-arcs.js
     // linesToShape). Greyed, with the reason, when they make no ring.
@@ -3521,9 +3539,11 @@
       // DON'T SHOW ON CONST. LAYOUT ... or how about call it CONSTRUCTION
       // LINE (don't show) and then just LINE (show)"). A CONSTRUCTION LINE
       // draws in MODEL, lighter, and is left off every CONSTRUCTION LAYOUT
-      // sheet, print and PDF (LAYOUT.html _seenAsPlan). Plan lines only: a
-      // line held on an elevation keeps its panel as it was.
-      if (!opts.lengthOf) {
+      // sheet, print and PDF (LAYOUT.html _seenAsPlan). A line held on
+      // E1-E4 or a section has it too (jb, 21 Dec 2026: "i'd like them in
+      // the sections and elevations too ... but not seen when printed").
+      // Drawn red and orange in MODEL (line-styles.js strokeConstruction).
+      {
         const kindNow = (() => {
           const first = lines[0].constructionLine === true;
           return lines.every(l => (l.constructionLine === true) === first) ? (first ? 'construction' : 'line') : undefined;
@@ -3534,7 +3554,7 @@
         kinds.dataset.propRow = 'line-construction';
         [
           { id: 'line', name: 'LINE', tip: 'Shows on the CONSTRUCTION LAYOUT sheets, prints and PDFs' },
-          { id: 'construction', name: 'CONSTRUCTION LINE', tip: 'Drawn here in MODEL only (lighter): left off the CONSTRUCTION LAYOUT sheets, prints and PDFs' },
+          { id: 'construction', name: 'CONSTRUCTION LINE', tip: 'Drawn here in MODEL only (red and orange): left off the CONSTRUCTION LAYOUT, REAL ESTATE PLAN, prints and PDFs' },
         ].forEach(k => {
           const chip = document.createElement('button');
           chip.type = 'button';

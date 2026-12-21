@@ -250,10 +250,11 @@ test('a selected LINE drags by its BODY, moving whole', async ({ page }) => {
   await page.keyboard.press('Escape');
   await h.selectTool(page, 'Select');
 
-  // Selection first, then the press on the middle -- the body grab's rule,
-  // the same one the ends keep.
-  await tapWorld(page, 16, 2);
-  await dragWorld(page, [16, 2], [16, 8]);
+  // Selection first, then the press on the body -- the body grab's rule,
+  // the same one the ends keep. Off the very middle, which is the diamond
+  // that bends the line into an arc (jb, 21 Dec 2026, line-bend-middle).
+  await tapWorld(page, 12, 2);
+  await dragWorld(page, [12, 2], [12, 8]);
 
   const saved = await save(page);
   expect(saved.lines, 'still one line').toHaveLength(1);

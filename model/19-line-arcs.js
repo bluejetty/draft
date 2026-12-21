@@ -51,7 +51,17 @@
     through: null,          // the through point, set for the one commit it steers
     centre: null,           // a loop tool's CIRCLE: the centre pressed, waiting for the radius
     closing: false,         // a loop tool: the end waited on is the first corner (CLOSE)
+    construction: false,    // the LINE key's CONSTRUCTION row: what is drawn is a CONSTRUCTION LINE
   };
+  // THE NEXT LINE A CONSTRUCTION LINE (jb, 21 Dec 2026: "on the LINE submenu
+  // add under each linetype ... another of that linetype but CONSTRUCTION
+  // LINES"): picked from the LINE key's pop-up, it holds until the LINE tool
+  // is put down or a plain choice is picked. The LINE tool's own pieces read
+  // it -- a run (08 commitDrawnPiece), a circle (below), a line on E1-E4 or
+  // a section (13) -- never a SHAPE, FLOOR or TURTLE.
+  function lineConstructionField() {
+    return lineArcState.construction && activeTool === 'line' ? { constructionLine: true } : {};
+  }
   const LINE_ARC_MODES = Object.freeze([
     { id: 'straight', label: 'STRAIGHT', title: 'Plain lines, as before' },
     { id: 'arc', label: 'ARC', title: 'The next press ends an arc that leaves the last piece smoothly; on a fresh run, press the end then the point it passes through' },
@@ -184,6 +194,7 @@
       // circle each way round.
       bulge: 2 * r,
       ...lineStyleDefaults(),
+      ...lineConstructionField(),
     });
     const top = piece(west, east), bottom = piece(east, west);
     drawing.lines.push(top, bottom);
@@ -264,6 +275,8 @@
   function lineArcCancel() { lineArcState.end = null; lineArcState.through = null; lineArcState.centre = null; lineArcState.closing = false; }
   toolListeners.push(next => {
     if (!['line', 'shape', 'floor'].includes(next)) { lineArcState.mode = 'straight'; }
+    // A CONSTRUCTION choice is the LINE tool's for as long as it is up.
+    if (next !== 'line') lineArcState.construction = false;
     lineArcCancel();
     // The row comes and goes with the tool, not with the next paint.
     syncLineBar();
@@ -273,6 +286,11 @@
   function lineArcStrip() {
     if (loopArcToolUp()) return loopArcStrip();
     if (!lineToolUp()) return null;
+    const said = lineArcStripWords();
+    // The CONSTRUCTION row's pieces say so (jb, 21 Dec 2026).
+    return said && lineArcState.construction ? said.replace(/^line —/, 'CONSTRUCTION line —') : said;
+  }
+  function lineArcStripWords() {
     if (lineArcModeIs('straight')) {
       // The right button opens the menu here, not FINISH as on a WALL run.
       return drawStart
@@ -772,31 +790,53 @@
   arcPop.setAttribute('role', 'menu');
   arcPop.setAttribute('aria-label', 'Straight, arc, 3-point arc or circle');
   arcPop.hidden = true;
-  LINE_ARC_MODES.forEach(m => {
+  const arcPopButton = (m, construction) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.setAttribute('role', 'menuitem');
-    btn.dataset.arcPopChoice = m.id;
-    btn.title = `${m.label} — ${m.title}`;
+    if (construction) btn.dataset.arcPopConstruction = m.id; else btn.dataset.arcPopChoice = m.id;
+    btn.title = construction
+      ? `CONSTRUCTION ${m.label} — drawn here in MODEL only (red and orange), left off the CONSTRUCTION LAYOUT, prints and PDFs`
+      : `${m.label} — ${m.title}`;
     btn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" '
       + `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ARC_POP_ICONS[m.id]}</svg>`;
     const name = document.createElement('span');
     name.textContent = m.label;
     btn.append(name);
-    arcPop.append(btn);
-  });
+    return btn;
+  };
+  LINE_ARC_MODES.forEach(m => arcPop.append(arcPopButton(m, false)));
+  // THE CONSTRUCTION ROW (jb, 21 Dec 2026), the LINE key's only (jb: SHAPE
+  // "no lets leave them out for now"). CONSTRUCTION is a long word, so it is
+  // said once over the row and each button keeps its short name; its
+  // drawings are dashed red and orange, as the lines will be.
+  const constructionHead = document.createElement('div');
+  constructionHead.className = 'arc-pop-head';
+  constructionHead.dataset.arcPopConstructionHead = '';
+  constructionHead.textContent = 'CONSTRUCTION';
+  arcPop.append(constructionHead);
+  LINE_ARC_MODES.forEach(m => arcPop.append(arcPopButton(m, true)));
   document.body.append(arcPop);
   let arcPopKey = null;
   let arcPopTimer = null;
   const markArcChoice = () => {
     const tool = arcPopKey?.dataset.toolKey;
+    const built = tool === 'line' && lineArcState.construction;
     arcPop.querySelectorAll('[data-arc-pop-choice]').forEach(btn => {
-      btn.classList.toggle('lit', !!tool && activeTool === tool && lineArcModeIs(btn.dataset.arcPopChoice));
+      btn.classList.toggle('lit', !!tool && activeTool === tool && !built && lineArcModeIs(btn.dataset.arcPopChoice));
     });
+    arcPop.querySelectorAll('[data-arc-pop-construction]').forEach(btn => {
+      btn.classList.toggle('lit', activeTool === 'line' && built && lineArcModeIs(btn.dataset.arcPopConstruction));
+    });
+    // The row is the LINE key's alone.
+    arcPop.dataset.arcPopFor = tool || '';
     // The key says when it is up bending: an ARC or CIRCLE is on.
     document.querySelectorAll(ARC_POP_KEYS).forEach(key => {
       if (activeTool === key.dataset.toolKey && !lineArcModeIs('straight')) key.dataset.arcChoice = lineArcState.mode;
       else delete key.dataset.arcChoice;
+      // ...and when what it draws is a CONSTRUCTION LINE.
+      if (key.dataset.toolKey === 'line' && activeTool === 'line' && lineArcState.construction) key.dataset.lineConstructionChoice = '';
+      else delete key.dataset.lineConstructionChoice;
     });
   };
   lineArcKeyMark = () => setTimeout(markArcChoice, 0);
@@ -819,17 +859,22 @@
   };
   const leaveArcPop = () => { clearTimeout(arcPopTimer); arcPopTimer = setTimeout(closeArcPop, 250); };
   // A CHOICE ARMS THE KEY'S TOOL -- never toggles it down.
-  const pickArcChoice = mode => {
+  const pickArcChoice = (mode, construction = false) => {
     const tool = arcPopKey?.dataset.toolKey;
     closeArcPop();
     if (!tool) return;
     if (activeTool !== tool) setTool(tool);
     if (activeTool !== tool) return;
+    // Set before the mode, so the strip's word for it reads the row.
+    if (tool === 'line') lineArcState.construction = construction;
     setLineArcMode(mode);
     markArcChoice();
   };
   arcPop.querySelectorAll('[data-arc-pop-choice]').forEach(btn => {
     btn.addEventListener('click', () => pickArcChoice(btn.dataset.arcPopChoice));
+  });
+  arcPop.querySelectorAll('[data-arc-pop-construction]').forEach(btn => {
+    btn.addEventListener('click', () => pickArcChoice(btn.dataset.arcPopConstruction, true));
   });
   arcPop.addEventListener('pointerenter', () => clearTimeout(arcPopTimer));
   arcPop.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') leaveArcPop(); });
@@ -858,3 +903,160 @@
     closeArcPop();
   }, true);
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && !arcPop.hidden) { closeArcPop(); e.stopPropagation(); } }, true);
+
+  // ── A PLACED LINE BENT BY ITS MIDDLE (jb, 21 Dec 2026: "draw the 2nd line
+  // from point to point on the ends of the arch points im copying and then
+  // pull the middle over once the full line is drawn so i can match all the
+  // rounded parts later once the full line chain is drawn") ────────────────
+  //
+  // With SELECT, every picked LINE piece wears a small diamond at its middle
+  // -- a whole string picked at once wears one on each piece. Press the
+  // diamond and drag: the piece becomes the true arc from its own two ends
+  // through the hand, the same `bulge` an ARC drawn in the LINE run writes,
+  // so it prints, pens, picks and goes to DXF as one already does. The ends
+  // never move, so the pieces either side stay joined.
+  //
+  //   - The arc's middle follows the hand square off the line (every arc
+  //     through two fixed ends is even about the middle, so nothing is lost).
+  //   - Over a node (a corner, an end, a traced point) the arc passes
+  //     through that node exactly.
+  //   - Within a few pixels of the straight line it snaps STRAIGHT, and near
+  //     a half circle it snaps to one.
+  //   - The diamond sits on the arc after, so the piece can be pulled again.
+  //   - STRAIGHTEN in OBJ / PROP puts the picked pieces back to straight.
+  //   - One UNDO a pull.
+  const LINE_BEND_REACH_PX = 10;
+  const LINE_BEND_SNAP_PX = 6;
+  const LINE_BEND_MAX_PIECES = 400;
+  // A PIECE SHORTER THAN THIS ON SCREEN wears no diamond: its ends' grabs
+  // (CORNER_GRAB_PX each) and the diamond would leave no body to move it by.
+  // Zoom in and the diamond comes.
+  const LINE_BEND_MIN_PX = 100;
+  // THE PIECES THAT WEAR A DIAMOND: picked lines (and nothing but lines),
+  // under SELECT, LINE allowed by the type filter, and not so many that the
+  // sheet is all diamonds.
+  const lineBendPieces = () => {
+    if (activeTool !== RESTING_TOOL || !filterAllows('line')) return [];
+    if (!selection.length || selection.length > LINE_BEND_MAX_PIECES) return [];
+    // Lines alone: a pick with a note or a wall in it drags as one piece
+    // from anywhere, middles included, as it always has.
+    if (!selection.every(entry => entry.type === 'line')) return [];
+    const shown = lines();
+    // A joist callout carried as a line (model/08, `joist`) is an arrow and
+    // its words, not linework: it never bends.
+    return selection.filter(entry => entry.type === 'line' && entry.item?.start && entry.item?.end && !entry.item.joist
+      && shown.includes(entry.item)
+      && Math.hypot(entry.item.end.x - entry.item.start.x, entry.item.end.z - entry.item.start.z) * view.scale >= LINE_BEND_MIN_PX)
+      .map(entry => entry.item);
+  };
+  // THE MIDDLE OF A PIECE, on the arc when it is one.
+  const lineBendMid = line => {
+    const arc = line.bulge ? window.DraftGeometry2D?.lineArc(line) : null;
+    return arc ? { x: arc.mid.x, z: arc.mid.z } : { x: (line.start.x + line.end.x) / 2, z: (line.start.z + line.end.z) / 2 };
+  };
+  const lineBendGripOn = line => lineBendPieces().includes(line);
+  // THE PIECE WHOSE DIAMOND IS UNDER THE HAND, the nearest within reach --
+  // and nearer than `corner`, the end the corner grab offers, when there is
+  // one (a short piece's end reaches over its middle).
+  const lineBendGripAt = (at, corner = null) => {
+    if (!at) return null;
+    const p = toS(at);
+    let best = null;
+    lineBendPieces().forEach(line => {
+      const m = toS(lineBendMid(line));
+      const d = Math.hypot(m.x - p.x, m.y - p.y);
+      if (d <= LINE_BEND_REACH_PX && (!best || d < best.d)) best = { line, d };
+    });
+    if (best && corner) {
+      const c = toS(corner);
+      if (Math.hypot(c.x - p.x, c.y - p.y) <= best.d) return null;
+    }
+    return best ? best.line : null;
+  };
+  // THE PRESS ON A DIAMOND: noted before the page's own press handler runs,
+  // and tied to the drag that handler starts (a line's body, or the picked
+  // lot) -- when that drag arms, model/16 turns it into the bend instead.
+  let lineBendPress = null;
+  canvas.addEventListener('pointerdown', e => {
+    lineBendPress = null;
+    if (e.button !== 0 || e.shiftKey || activeTool !== RESTING_TOOL) return;
+    const rect = canvas.getBoundingClientRect();
+    const at = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const line = lineBendGripAt(at, cornerAt(at));
+    if (!line) return;
+    // Matched to the drag the page's handler starts by where it was pressed.
+    lineBendPress = { line, sx: e.clientX, sy: e.clientY };
+  }, true);
+  const lineBendBegin = line => ({ kind: 'linebend', line, before: { ...line }, moved: false });
+  // THE BULGE FOR THE HAND AT `p`.
+  const lineBendFor = (line, p) => {
+    const G = window.DraftGeometry2D;
+    const a = line.start, b = line.end;
+    const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+    if (L < 1e-9) return 0;
+    // Over a node -- not the piece's own ends or middle -- the arc goes
+    // through it exactly.
+    const node = typeof snapNodeAt === 'function' ? snapNodeAt(p) : null;
+    const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+    const own = v => [a, b, { x: mx, z: mz }].some(q => Math.hypot(q.x - v.x, q.z - v.z) < 1e-4);
+    if (node && !own(node) && G?.bulgeThrough) {
+      const through = G.bulgeThrough(a, b, node);
+      if (through) return through;
+    }
+    const nx = -dz / L, nz = dx / L;
+    let s = nx * (p.x - mx) + nz * (p.z - mz);
+    const px = view.scale;
+    if (Math.abs(s) * px < LINE_BEND_SNAP_PX) return 0;
+    if (Math.abs(Math.abs(s) - L / 2) * px < LINE_BEND_SNAP_PX) s = Math.sign(s) * L / 2;
+    // Past a half circle the arc runs the long way round; held at twice
+    // the chord, well past anything an arch asks for.
+    s = Math.max(-2 * L, Math.min(2 * L, s));
+    return 2 * s;
+  };
+  const lineBendDragTo = (md, p) => {
+    const bulge = lineBendFor(md.line, p);
+    if (bulge) md.line.bulge = bulge; else md.line.bulge = 0;
+    md.moved = (md.line.bulge || 0) !== (md.before.bulge || 0);
+    const arc = md.line.bulge ? window.DraftGeometry2D.lineArc(md.line) : null;
+    sayOnStrip(arc
+      ? `ARC: rise ${feetLabel(Math.abs(md.line.bulge) / 2)}, radius ${feetLabel(arc.r)} \u2014 let go to keep it; back onto the line makes it straight.`
+      : 'STRAIGHT \u2014 drag off the line to bend it into an arc.');
+  };
+  const lineBendEnd = md => {
+    if (!md.moved) return;
+    // A straight piece keeps the plain 0 it was drawn with.
+    if (!md.line.bulge) md.line.bulge = 0;
+    undoStack.push({ kind: 'props', edits: [{ item: md.line, before: md.before }] });
+    markDirty();
+    sayOnStrip(md.line.bulge
+      ? 'Line bent into an arc \u2014 pull its diamond again to change it, STRAIGHTEN in OBJ / PROP to undo the bend. UNDO puts it back.'
+      : 'Line straight again. UNDO puts the arc back.');
+    if (typeof showSelectionProps === 'function') showSelectionProps();
+  };
+  // STRAIGHTEN: every picked piece back to straight, one UNDO.
+  const straightenLines = list => {
+    const bent = list.filter(line => line.bulge);
+    if (!bent.length) return;
+    undoStack.push({ kind: 'props', edits: bent.map(line => ({ item: line, before: { ...line } })) });
+    bent.forEach(line => { line.bulge = 0; });
+    markDirty();
+    sayOnStrip(`${bent.length === 1 ? 'Line' : `${bent.length} lines`} straight again. UNDO puts the arc back.`);
+    if (typeof showSelectionProps === 'function') showSelectionProps();
+    paint();
+  };
+  // THE DIAMOND, painted by paintSelection (model/06) on each piece.
+  const paintLineBendGrip = (c, line) => {
+    const m = toS(lineBendMid(line));
+    if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
+    const h = 5.5;
+    c.save();
+    c.fillStyle = skin['surface-page'];
+    c.strokeStyle = selectHandle();
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(m.x, m.y - h); c.lineTo(m.x + h, m.y); c.lineTo(m.x, m.y + h); c.lineTo(m.x - h, m.y);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.restore();
+  };

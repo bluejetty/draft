@@ -2139,13 +2139,11 @@ class Component extends PageLogic {
     // Whether a shelf-only suite was stood on its floor (read on open).
     this._stoodOnFloor = !!stood && stood !== saved;
     const seen = stood || saved;
-    // A CONSTRUCTION LINE (jb, 14 Dec 2026) is MODEL's alone: every sheet,
-    // print and PDF here paints this copy, so it leaves them off. The file
-    // in the store (`_savedRaw`) keeps them.
-    if (seen && Array.isArray(seen.lines) && seen.lines.some(line => line?.constructionLine === true)) {
-      return { ...seen, lines: seen.lines.filter(line => line?.constructionLine !== true) };
-    }
-    return seen;
+    // A CONSTRUCTION LINE (jb, 14 Dec 2026), on a plan or on E1-E4 and the
+    // sections (21 Dec), is MODEL's alone: every sheet, print and PDF here
+    // paints this copy, so it leaves them off. The file in the store
+    // (`_savedRaw`) keeps them.
+    return format.withoutConstructionLines ? format.withoutConstructionLines(seen) : seen;
   }
 
   _blankOverHouse() {

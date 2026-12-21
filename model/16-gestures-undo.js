@@ -1590,6 +1590,20 @@
       const md = moveDrag;
       if (!md.active && Math.hypot(e.clientX - md.sx, e.clientY - md.sy) > DRAG_ARM_PX) {
         md.active = true;
+        // A PRESS ON A PICKED LINE PIECE'S MIDDLE DIAMOND that turns into a
+        // drag bends that piece (model/19); a plain click there still picks,
+        // as any click on the line does.
+        const bend = lineBendPress && lineBendPress.sx === md.sx && lineBendPress.sy === md.sy ? lineBendPress.line : null;
+        if (bend && (md.kind === 'wall' || md.kind === 'items' || md.kind === 'group')) {
+          moveDrag = { ...lineBendBegin(bend), grab: md.grab, sx: md.sx, sy: md.sy, active: true };
+          lineBendPress = null;
+          const rect = canvas.getBoundingClientRect();
+          const raw = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+          lineBendDragTo(moveDrag, raw);
+          cursorWorld = raw;
+          paint();
+          return;
+        }
         // §4: unshare any corner this wall shares with a COLLINEAR neighbour,
         // before the first delta lands, so the connector grows with the drag
         // instead of appearing at the end of it.
@@ -1608,6 +1622,7 @@
         if (md.kind === 'sign') { window.ModelSigns.dragTo(md, raw); paint(); return; }
         if (md.kind === 'electric') { window.ModelElectricHand.dragTo(md, raw); paint(); return; }
         if (md.kind === 'electricwire') { window.ModelElectricHand.wireDragTo(md, raw); paint(); return; }
+        if (md.kind === 'linebend') { lineBendDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'ceilingtag') {
           // Half an inch of travel; a new record each event, so the undo
           // step's `before` keeps the old one.
@@ -2187,7 +2202,7 @@
       pointerScreen = { x: e.clientX, y: e.clientY, type: e.pointerType };
       stripRefresh();
       const corner = cornerAt(at);
-      canvas.classList.toggle('over-corner', !!corner || loopGripUnder(at));
+      canvas.classList.toggle('over-corner', !!corner || loopGripUnder(at) || !!lineBendGripAt(at, corner));
       canvas.classList.toggle('over-wall', !corner && !!segmentBodyAt(at));
       // REPAINT ONLY WHEN THE ANSWER CHANGES, and identity is what decides:
       // cornerAt hands back the POOLED VERTEX OBJECT, so `!==` is "a different
@@ -2362,6 +2377,14 @@
         moveDrag = null;
         if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         if (md.active) window.ModelElectricHand.dragEnd(md);
+        paint();
+        return;
+      }
+      // A LINE PIECE BENT BY ITS MIDDLE (model/19), or only pressed.
+      if (md.kind === 'linebend') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        if (md.active) lineBendEnd(md);
         paint();
         return;
       }

@@ -154,7 +154,14 @@ if (!window.DraftProjectReload) {
       let next = wall;
       const top = num(wall.topHeight);
       const want = topFor(wall);
-      if (top != null && Number.isFinite(want)
+      // A STEPPED FOUNDATION PIECE (jb, 21 Dec 2026) keeps its drop under
+      // the pour, which moves with the tallest of its group.
+      const tall = tallest.get(groupKey(wall));
+      if (wall.fdnStep === true && top != null && Number.isFinite(want) && Number.isFinite(tall)
+        && top < tall - EPS && Math.abs(tall - want) > EPS) {
+        next = { ...next, topHeight: want - (tall - top) };
+        moved += 1;
+      } else if (top != null && Number.isFinite(want)
         && Math.abs(top - tallest.get(groupKey(wall))) < EPS
         && Math.abs(top - want) > EPS) {
         next = { ...next, topHeight: want };

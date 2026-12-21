@@ -1179,7 +1179,9 @@
     return {
       // THE DRAFTER'S OWN LINES AND NOTES on this view (cut-view.js paints
       // them last, over the building).
-      elevationMarks: name => (drawing?.elevationMarks || []).filter(m => m.cut === name),
+      // A CONSTRUCTION LINE among them is left off a print (`presenting`).
+      elevationMarks: name => (drawing?.elevationMarks || [])
+        .filter(m => m.cut === name && !(presenting && m.constructionLine === true)),
       // EVERY LEVEL'S STAIRS, not the active level's: a section cuts them all.
       stairs: () => drawing?.stairs || [],
       // EVERY DECK STAIR (jb, 30 Nov 2026), for the elevations and sections
@@ -2933,6 +2935,8 @@
         // THE ELEVATORS (jb, 17 Dec 2026), model/37: the shaft on every floor
         // it serves, its pit dashed on the floor under them.
         window.ModelElevators?.paint(ctx);
+        // STEP LINES on a picked foundation wall (jb, 21 Dec 2026), model/39.
+        window.ModelFdnSteps?.paint(ctx);
         // ── BEAMS AND COLUMNS ON TOP (jb, 28 Nov 2026: "can you bring the
         // BEAM and columns to the top layer") ─────────────────────────────
         // A beam running along a stairwell was buried under the stair's

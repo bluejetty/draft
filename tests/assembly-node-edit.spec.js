@@ -99,8 +99,10 @@ test('a corner of a WC held whole drags, and the two walls meeting there stay jo
 
 test('a press on the body of a held lot still slides the whole lot', async ({ page }) => {
   const { at } = await open(page);
-  await click(page, at, 10, 5);
-  await drag(page, at, [10, 5], [10, 9]);
+  // Off the piece's very middle, which is the diamond that bends it
+  // (line-bend-middle).
+  await click(page, at, 10, 3);
+  await drag(page, at, [10, 3], [10, 7]);
   const d = await ends(page);
   expect(d.lines.l1.start).toEqual([0, 4]);
   expect(d.lines.l2.end).toEqual([10, 14]);

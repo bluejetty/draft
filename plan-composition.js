@@ -334,6 +334,14 @@ if (!window.DraftPlanComposition) {
       onLayer(ctx, 'S-FOOTING');
       window.DraftFootingOutline.drawFootingOutline2D(ctx, toS, env.footingOutline, { ink: '#1d1f20' });
     }
+    // THE STEPS OF A STEPPED FOUNDATION WALL (jb, 21 Dec 2026), worked out
+    // by the caller: the step line and both sides' T/C and B/C drops.
+    if (Array.isArray(env.stepMarks) && env.stepMarks.length && window.DraftFootingOutline?.drawStepMarks2D
+      && !off('S-FOOTING')) {
+      onLayer(ctx, 'S-FOOTING');
+      window.DraftFootingOutline.drawStepMarks2D(ctx, toS, env.stepMarks, { ink: '#1d1f20',
+        ...(env.labelFont ? { font: env.labelFont } : {}) });
+    }
     // THE DOOR BUCKS, over the concrete they are cut from (Movie, 16 Oct):
     // worked out by the caller (door-bucks.js through layout-plan), painted
     // here after the walls so the knock-out lands on the hatch.

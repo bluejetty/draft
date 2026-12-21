@@ -518,6 +518,8 @@
       // THE LAST STYLE CHOSEN STICKS (Movie, 19 Oct): the next line drawn
       // takes the weight, colour and style the panel last set.
       ...lineStyleDefaults(),
+      // The LINE key's CONSTRUCTION row (19-line-arcs.js, jb 21 Dec 2026).
+      ...(typeof lineConstructionField === 'function' ? lineConstructionField() : {}),
     });
     return { type: 'line', item: line };
   };

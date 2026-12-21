@@ -34,8 +34,8 @@ const MUTANTS = [
 
   { file: 'model/16-gestures-undo.js',
     name: 'the ring follows the CURSOR rather than the grab: lit on bare sheet',
-    find: '      const corner = cornerAt(at);\n      canvas.classList.toggle(\'over-corner\', !!corner || loopGripUnder(at));',
-    with: '      const corner = cornerAt(at) || { x: at.x, z: at.z };\n      canvas.classList.toggle(\'over-corner\', !!corner || loopGripUnder(at));',
+    find: '      const corner = cornerAt(at);\n      canvas.classList.toggle(\'over-corner\', !!corner || loopGripUnder(at) || !!lineBendGripAt(at, corner));',
+    with: '      const corner = cornerAt(at) || { x: at.x, z: at.z };\n      canvas.classList.toggle(\'over-corner\', !!corner || loopGripUnder(at) || !!lineBendGripAt(at, corner));',
     test: 'bare sheet gets no ring' },
 
   { file: 'model/07-walls-magnet.js',
