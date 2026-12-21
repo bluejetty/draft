@@ -40,7 +40,17 @@ const drag = async (page, at, from, to) => {
   await page.mouse.up();
   await page.waitForTimeout(120);
 };
-const r = v => Math.round(v * 100) / 100 + 0;
+// ZOOMED IN TILL A 10 FT PIECE IS WELL PAST THE 100 PX A DIAMOND NEEDS, on
+// the middle of the drawing, and the frame read again.
+async function zoomIn(page) {
+  const { at } = await h.planFrame(page);
+  await page.mouse.move(...at(0, 3));
+  for (let i = 0; i < 20 && await page.evaluate(() => view.scale) < 16; i += 1) {
+    await page.mouse.wheel(0, -120);
+    await page.waitForTimeout(60);
+  }
+  return (await h.planFrame(page)).at;
+}
 const drawn = page => page.evaluate(() => drawing.lines.slice(2).map(l =>
   [l.start.x, l.start.z, l.end.x, l.end.z, l.bulge || 0].map(v => Math.round(v * 100) / 100 + 0)));
 const arcOf = (page, index) => page.evaluate(i => {
@@ -49,7 +59,7 @@ const arcOf = (page, index) => page.evaluate(i => {
 }, index);
 
 test('a string of lines drawn point to point: each piece pulled by its middle becomes an arc, the ends stay joined', async ({ page }) => {
-  const { at } = await open(page);
+  let { at } = await open(page);
   // Three straight pieces, a chain: (-10,0) -> (0,0) -> (10,0) -> (10,8).
   await page.keyboard.press('l');
   await click(page, at, -10, 0);
@@ -60,9 +70,13 @@ test('a string of lines drawn point to point: each piece pulled by its middle be
   expect(await drawn(page)).toEqual([[-10, 0, 0, 0, 0], [0, 0, 10, 0, 0], [10, 0, 10, 8, 0]]);
   // The string picks whole; every piece wears its middle diamond.
   await page.keyboard.press('s');
+  at = await zoomIn(page);
   await click(page, at, -7, 0);
   expect((await page.evaluate(() => selection.length))).toBe(3);
   expect(await page.evaluate(() => lineBendPieces().length)).toBe(3);
+  // Zoomed out till a piece is under 100 px, no diamonds: the ends' grabs
+  // and the body are all there is room for.
+  expect(await page.evaluate(() => { const s0 = view.scale; view.scale = 5; const n = lineBendPieces().length; view.scale = s0; return n; })).toBe(0);
   // The first piece's middle (-5, 0) pulled 5 ft up: a half circle on its
   // own ends, centred on (-5, 0), radius 5.
   await drag(page, at, [-5, 0], [-5, 5]);
@@ -93,12 +107,13 @@ test('a string of lines drawn point to point: each piece pulled by its middle be
 });
 
 test('the diamond rides the arc and pulls again; dragged back onto the line it is straight; STRAIGHTEN in OBJ / PROP', async ({ page }) => {
-  const { at } = await open(page);
+  let { at } = await open(page);
   await page.keyboard.press('l');
   await click(page, at, -10, 0);
   await click(page, at, 10, 0);
   await page.keyboard.press('Enter');
   await page.keyboard.press('s');
+  at = await zoomIn(page);
   await click(page, at, -6, 0);
   expect(await page.evaluate(() => selection.map(s => s.item.id))).toEqual(['line-50']);
   await expect(page.locator('[data-line-straighten]')).toHaveCount(0);
@@ -124,12 +139,13 @@ test('the diamond rides the arc and pulls again; dragged back onto the line it i
 });
 
 test('a press on a picked line off its middle still moves the line, as it always did', async ({ page }) => {
-  const { at } = await open(page);
+  let { at } = await open(page);
   await page.keyboard.press('l');
   await click(page, at, -10, 0);
   await click(page, at, 10, 0);
   await page.keyboard.press('Enter');
   await page.keyboard.press('s');
+  at = await zoomIn(page);
   await click(page, at, -6, 0);
   await drag(page, at, [-6, 0], [-6, 3]);
   const [l] = await drawn(page);

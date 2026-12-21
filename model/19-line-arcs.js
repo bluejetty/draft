@@ -883,15 +883,23 @@
   const LINE_BEND_REACH_PX = 10;
   const LINE_BEND_SNAP_PX = 6;
   const LINE_BEND_MAX_PIECES = 400;
-  // THE PIECES THAT WEAR A DIAMOND: picked lines, under SELECT, LINE allowed
-  // by the type filter, and not so many that the sheet is all diamonds.
+  // A PIECE SHORTER THAN THIS ON SCREEN wears no diamond: its ends' grabs
+  // (CORNER_GRAB_PX each) and the diamond would leave no body to move it by.
+  // Zoom in and the diamond comes.
+  const LINE_BEND_MIN_PX = 100;
+  // THE PIECES THAT WEAR A DIAMOND: picked lines (and nothing but lines),
+  // under SELECT, LINE allowed by the type filter, and not so many that the
+  // sheet is all diamonds.
   const lineBendPieces = () => {
     if (activeTool !== RESTING_TOOL || !filterAllows('line')) return [];
     if (!selection.length || selection.length > LINE_BEND_MAX_PIECES) return [];
+    // Lines alone: a pick with a note or a wall in it drags as one piece
+    // from anywhere, middles included, as it always has.
+    if (!selection.every(entry => entry.type === 'line')) return [];
     const shown = lines();
     return selection.filter(entry => entry.type === 'line' && entry.item?.start && entry.item?.end
       && shown.includes(entry.item)
-      && Math.hypot(entry.item.end.x - entry.item.start.x, entry.item.end.z - entry.item.start.z) > 1e-6)
+      && Math.hypot(entry.item.end.x - entry.item.start.x, entry.item.end.z - entry.item.start.z) * view.scale >= LINE_BEND_MIN_PX)
       .map(entry => entry.item);
   };
   // THE MIDDLE OF A PIECE, on the arc when it is one.
@@ -918,6 +926,20 @@
     }
     return best ? best.line : null;
   };
+  // THE PRESS ON A DIAMOND: noted before the page's own press handler runs,
+  // and tied to the drag that handler starts (a line's body, or the picked
+  // lot) -- when that drag arms, model/16 turns it into the bend instead.
+  let lineBendPress = null;
+  canvas.addEventListener('pointerdown', e => {
+    lineBendPress = null;
+    if (e.button !== 0 || e.shiftKey || activeTool !== RESTING_TOOL) return;
+    const rect = canvas.getBoundingClientRect();
+    const at = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const line = lineBendGripAt(at, cornerAt(at));
+    if (!line) return;
+    // Matched to the drag the page's handler starts by where it was pressed.
+    lineBendPress = { line, sx: e.clientX, sy: e.clientY };
+  }, true);
   const lineBendBegin = line => ({ kind: 'linebend', line, before: { ...line }, moved: false });
   // THE BULGE FOR THE HAND AT `p`.
   const lineBendFor = (line, p) => {

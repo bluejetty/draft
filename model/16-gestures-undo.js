@@ -1260,16 +1260,6 @@
         return;
       }
     }
-    // A PICKED LINE PIECE'S MIDDLE DIAMOND bends it into an arc (jb, 21 Dec
-    // 2026, model/19): the ends stay, so a string of lines stays joined. It
-    // beats the lot sliding below. On a short piece the end's wide grab
-    // reaches over the middle too: the nearer of the two takes the press.
-    const bendLine = e.shiftKey || activeTool !== RESTING_TOOL ? null : lineBendGripAt(at, cornerAt(at));
-    if (bendLine) {
-      moveDrag = { ...lineBendBegin(bendLine), grab: at, sx: e.clientX, sy: e.clientY, active: false };
-      canvas.setPointerCapture(e.pointerId);
-      return;
-    }
     const movable = selection.length > 1
       && selection.every(entry => MOVE_TOGETHER.has(entry.type))
       && !cornerAt(at);
@@ -1600,6 +1590,20 @@
       const md = moveDrag;
       if (!md.active && Math.hypot(e.clientX - md.sx, e.clientY - md.sy) > DRAG_ARM_PX) {
         md.active = true;
+        // A PRESS ON A PICKED LINE PIECE'S MIDDLE DIAMOND that turns into a
+        // drag bends that piece (model/19); a plain click there still picks,
+        // as any click on the line does.
+        const bend = lineBendPress && lineBendPress.sx === md.sx && lineBendPress.sy === md.sy ? lineBendPress.line : null;
+        if (bend && (md.kind === 'wall' || md.kind === 'items' || md.kind === 'group')) {
+          moveDrag = { ...lineBendBegin(bend), grab: md.grab, sx: md.sx, sy: md.sy, active: true };
+          lineBendPress = null;
+          const rect = canvas.getBoundingClientRect();
+          const raw = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+          lineBendDragTo(moveDrag, raw);
+          cursorWorld = raw;
+          paint();
+          return;
+        }
         // §4: unshare any corner this wall shares with a COLLINEAR neighbour,
         // before the first delta lands, so the connector grows with the drag
         // instead of appearing at the end of it.

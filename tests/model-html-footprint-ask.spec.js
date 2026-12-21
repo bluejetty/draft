@@ -495,9 +495,11 @@ test('a LINE dragged off the footprint is not asked about: it is not the buildin
     const { at } = await h.planFrame(page);
     await page.mouse.click(...at(0, -10));
     await page.waitForTimeout(100);
-    await page.mouse.move(...at(0, -10));
+    // Off the line's very middle, which is the diamond that bends it
+    // (line-bend-middle).
+    await page.mouse.move(...at(4, -10));
     await page.mouse.down();
-    await page.mouse.move(...at(0, -7), { steps: 8 });
+    await page.mouse.move(...at(4, -7), { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(200);
 
