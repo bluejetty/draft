@@ -68,6 +68,15 @@ if (!window.DraftPlanFont) {
     use(drawing) { style = styleOf(drawing); return style; },
     current: () => style,
     rewrite,
+    // A paint that must keep the face it was laid out in (the SPECS sheets:
+    // HTML set in Barlow Condensed, read back word by word onto a canvas --
+    // lettered in wider Barlow the words ran into each other). Runs `fn`
+    // with the setter untouched and puts the pick back after.
+    asLaidOut(fn) {
+      const keep = style;
+      style = 'rough';
+      try { return fn(); } finally { style = keep; }
+    },
   });
 })();
 }

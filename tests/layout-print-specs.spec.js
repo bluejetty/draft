@@ -183,3 +183,29 @@ test('SPECS: the paper pick saves with the job and sets the printed page', async
   const saved = await page.evaluate(async () => JSON.parse(await (await window.SharedFileStore.loadSharedFile('model-drawing')).text()).specs);
   expect(saved.paper).toBe('ledger');
 });
+
+// jb, 21 Dec 2026: with TEXT: BARLOW picked, the spec pages in a SAVE PDF
+// came out with their words run into each other. The sheets are set in
+// Barlow Condensed (HTML) and read back word by word onto the canvas, where
+// plan-font.js's setter lettered them in wider Barlow. The spec pages keep
+// the face they were set in, in both PDF kinds; the plan's pick still holds
+// after.
+test('TEXT: BARLOW does not re-letter the spec pages (words set in Barlow Condensed stay in it)', async ({ page }) => {
+  await page.goto('/LAYOUT.html');
+  await page.waitForFunction(() => document.body.dataset.layoutReady === '1');
+  const out = await page.evaluate(async () => {
+    window.DraftPlanFont.use({ textStyle: 'barlow' });
+    const pages = await window.DraftSpecSheets.renderForPrint({ drawing: { specs: { sections: [] } }, dpi: 72, vector: true });
+    const keys = new Set();
+    pages.forEach(p => p.canvas.pdfVector._fonts.forEach(k => keys.add(k)));
+    // A FLAT page: one word painted where the sheet set it, letter for letter.
+    const probe = document.createElement('canvas').getContext('2d');
+    let flatFont = '';
+    window.DraftPlanFont.asLaidOut(() => { probe.font = '400 9.5px "Barlow Condensed", sans-serif'; flatFont = probe.font; });
+    return { keys: [...keys], flatFont, after: window.DraftPlanFont.current() };
+  });
+  expect(out.keys.length).toBeGreaterThan(0);
+  expect(out.keys.every(k => k.startsWith('barlow-condensed-')), out.keys.join(', ')).toBe(true);
+  expect(out.flatFont).toMatch(/Barlow Condensed/);
+  expect(out.after, 'the drawing\'s own pick is put back').toBe('barlow');
+});

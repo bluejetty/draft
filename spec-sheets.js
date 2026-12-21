@@ -308,7 +308,13 @@ if (!window.DraftSpecSheets) {
   // line the browser already set: what prints is what SPECS shows.
   // `vector` paints onto pdf-canvas.js's stand-in, for a VECTOR PDF: the
   // same words in the same places, kept as text.
-  const paintSheet = (sheet, paper, dpi = 300, { vector = false, grey = false } = {}) => {
+  // TEXT: BARLOW (plan-font.js) is not followed here: the words were set
+  // in the sheet's own Barlow Condensed, so they are lettered in it too.
+  const paintSheet = (sheet, paper, dpi = 300, options = {}) => {
+    const F = window.DraftPlanFont;
+    return F?.asLaidOut ? F.asLaidOut(() => paintSheetNow(sheet, paper, dpi, options)) : paintSheetNow(sheet, paper, dpi, options);
+  };
+  const paintSheetNow = (sheet, paper, dpi, { vector = false, grey = false } = {}) => {
     const doc = sheet.ownerDocument;
     const V = vector ? window.DraftPdfCanvas : null;
     const canvas = V ? V.create(paper.wIn * dpi, paper.hIn * dpi, { grey }) : doc.createElement('canvas');
