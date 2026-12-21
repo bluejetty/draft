@@ -1,10 +1,11 @@
 // EVERY CORNER A STAIR DRAWS IS A NODE, INSIDE ONES TOO (jb, 25 Nov 2026:
 // "the interior corner of the stair don't SNAP NODES can you make them
-// snap?"). The outline corners caught already; now the handrail turning
-// across a landing, the U's middle flight, its second landing and its gap
+// snap?"). The outline corners caught already; now the U's middle flight,
+// its second landing and its gap
 // line, winder ends, and every spot one drawn edge meets another. And on the
 // FLOOR LAYOUT, where the stair is the walls plan's drawn behind (BG), its
-// corners catch too.
+// corners catch too. (The handrail across a landing caught too until jb took
+// it off the plan on 21 Dec 2026; it draws on the sections only now.)
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers');
 
@@ -62,7 +63,9 @@ test('walls plan: every outline corner, and the inside ones, are nodes', async (
   const f = await open(page, 'plan', []);
   f.outline.forEach(p => expect(has(f.nodes, p), `outline ${p.x},${p.z}`).toBe(true));
   expect(f.lRail.length, 'the L has a rail').toBeGreaterThan(2);
-  f.lRail.forEach(p => expect(has(f.nodes, p), `L rail ${p.x},${p.z}`).toBe(true));
+  // No rail on the plan (jb, 21 Dec 2026), so its inside corner is no node;
+  // its ends sit on the outline or a landing and may still be.
+  expect(has(f.nodes, f.lRail[1]), 'the L rail corner is not a node').toBe(false);
   f.uMiddle.forEach(p => expect(has(f.nodes, p), `U run/middle ${p.x},${p.z}`).toBe(true));
   expect(f.uLandings.length, 'the U has its two landings').toBeGreaterThanOrEqual(8);
   f.uLandings.forEach(p => expect(has(f.nodes, p), `U landing ${p.x},${p.z}`).toBe(true));
@@ -71,7 +74,7 @@ test('walls plan: every outline corner, and the inside ones, are nodes', async (
   expect(f.nodes.length).toBeGreaterThan(new Set(f.outline.map(p => `${p.x},${p.z}`)).size);
 });
 
-test('LINE starts on the L\'s rail corner, inside the stair', async ({ page }) => {
+test('LINE does not catch the L\'s rail corner: the plan draws no rail (jb, 21 Dec 2026)', async ({ page }) => {
   const f = await open(page, 'plan', []);
   // The rail's turn: a vertex that is not one of its ends.
   const c = f.lRail[1];
@@ -79,13 +82,13 @@ test('LINE starts on the L\'s rail corner, inside the stair', async ({ page }) =
   const [x, y] = (await h.planFrame(page)).at(c.x, c.z);
   await page.mouse.move(x + 2, y + 2);
   await page.waitForTimeout(150);
-  expect(await attr(page, 'data-snap-node')).toEqual([r4(c.x), r4(c.z)]);
+  expect(await attr(page, 'data-snap-node')).not.toEqual([r4(c.x), r4(c.z)]);
 });
 
 test('FLOOR LAYOUT: the stair drawn from the walls plan (BG) has its nodes', async ({ page }) => {
   const f = await open(page, 'floor', [`${MAIN_FL}:plan`]);
   f.outline.forEach(p => expect(has(f.nodes, p), `outline ${p.x},${p.z}`).toBe(true));
-  f.lRail.forEach(p => expect(has(f.nodes, p), `L rail ${p.x},${p.z}`).toBe(true));
+  expect(has(f.nodes, f.lRail[1]), 'no rail, so no rail corner node').toBe(false);
   const c = f.outline[0];
   const [x, y] = (await h.planFrame(page)).at(c.x, c.z);
   await page.mouse.move(x + 2, y + 2);

@@ -4528,20 +4528,14 @@ if (!window.DraftRender2D) {
         }
         ctx.stroke();
       });
-      // Handrail bars, 3" inside the stringer on the picked side(s), running
-      // continuously through a turn: level along the landing edge between the
-      // flights, and 36" above the walking surface the whole way.
-      // A LANDING THAT RUNS TO THE WALL (jb, 4 Dec 2026; stair-geometry
-      // stairPlanWallFit): no rail level along it, no floor line along the
-      // wall, and the edges meeting the wall run on to its face.
+      // NO HANDRAIL ON THE PLAN (jb, 21 Dec 2026): "take the RAIL off the
+      // floor plan (but leave it on the sections) it kindof is confusing on
+      // the floor plan". The bars are still worked out (stair-geometry
+      // parts.rails, stairPlanWallFit) for the sections, which draw them;
+      // the plan paints none. `fit` stays for the landing outlines below:
+      // A LANDING THAT RUNS TO THE WALL (jb, 4 Dec 2026) has no floor line
+      // along the wall, and the edges meeting the wall run on to its face.
       const fit = typeof env.wallFitFor === 'function' ? env.wallFitFor(stair, parts) : null;
-      const rails = fit ? fit.rails : parts.rails;
-      if (rails && rails.length) {
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        rails.forEach(rail => path(rail.map(pt), false));
-        ctx.stroke();
-      }
       // Landing square, with winder division lines fanning from the inside
       // corner when the landing converts to 2 or 3 winders.
       // A U's TWO landings (jb, 14 Nov 2026) draw square by square, so the
