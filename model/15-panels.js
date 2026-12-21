@@ -3806,7 +3806,11 @@
     shown.style.textAlign = 'center';
     const more = chip('+', { elevHeadroomSize: '1' }, false, 'Bigger text', () => step(1));
     more.disabled = sizeNow >= SIZES[SIZES.length - 1];
-    tRow.append(less, shown, more);
+    // TEXT BACK: words dragged off their spot go back beside the line.
+    const back = chip('TEXT BACK', { elevHeadroomTextBack: '' }, false,
+      'Put the words back beside the headroom line', () => writeLook({ textAt: null }));
+    back.disabled = !lookNow.textAt;
+    tRow.append(less, shown, more, back);
     frag.append(tRow);
     return frag;
   };

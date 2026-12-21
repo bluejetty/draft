@@ -7897,6 +7897,7 @@ if (!window.DraftCutView) {
   //   matchText  -- the figure lettered as the view's dimensions are (face,
   //                 weight and size), whatever the DIMS and TEXT picks say.
   //   textSize   -- else its size, 50% to 300% of the dimension size.
+  //   textAt     -- the words dragged off their spot: { up, side } feet.
   // None set is the look it always had: 2 px on MODEL, 1 px on the sheets.
   const HEADROOM_TEXT_SIZES = [0.5, 0.625, 0.75, 0.875, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
   const headroomLookOf = (cut, key) => {
@@ -7909,6 +7910,11 @@ if (!window.DraftCutView) {
     else if (LS && LS.weightOf(v.lineWeight)) out.lineWeight = Number(v.lineWeight);
     if (v.matchText === true) out.matchText = true;
     else if (HEADROOM_TEXT_SIZES.includes(Number(v.textSize)) && Number(v.textSize) !== 1) out.textSize = Number(v.textSize);
+    const at = v.textAt;
+    if (at && typeof at === 'object' && [at.up, at.side].every(n => n == null || Number.isFinite(Number(n)))
+      && (Number(at.up) || Number(at.side))) {
+      out.textAt = { up: Math.max(-50, Math.min(50, Number(at.up) || 0)), side: Math.max(-50, Math.min(50, Number(at.side) || 0)) };
+    }
     return Object.keys(out).length ? out : null;
   };
   function sectionStairHeadroom(env, stack, cut, axis, cutSolids, info, pieces) {
@@ -8064,7 +8070,24 @@ if (!window.DraftCutView) {
       ctx.font = look.matchText && arch ? `${AD.weight} ${px}px ${AD.font}`
         : `600 ${px}px 'Barlow Condensed', system-ui, sans-serif`;
       const w = ctx.measureText(text).width;
-      const cy = (yA + yB) / 2, tx = x - 3 * TEXT_SCALE;
+      // WHERE THE WORDS STAND (jb, 21 Dec 2026: "allow the user to select
+      // the dimension text on that top autodim so the user can move it
+      // around a bit"): `look.textAt` {up, side} in the view's feet from
+      // their own spot beside the line's middle, so LAYOUT and prints put
+      // them in the same place at any scale. Moved off, a thin leader runs
+      // from the line's middle to them.
+      const midY = (yA + yB) / 2, baseX = x - 3 * TEXT_SCALE;
+      const at = look.textAt;
+      const moved = Boolean(at && (Number(at.up) || Number(at.side)));
+      const cy = moved ? Y((m.nose + m.top) / 2 + (Number(at.up) || 0)) : midY;
+      const tx = moved ? baseX + (X(m.u + (Number(at.side) || 0)) - x) : baseX;
+      if (moved && Math.hypot(tx - px / 2 - x, cy - midY) > 4) {
+        ctx.save();
+        ctx.lineWidth = Math.min(1, ctx.lineWidth);
+        ctx.globalAlpha *= 0.8;
+        ctx.beginPath(); ctx.moveTo(x, midY); ctx.lineTo(tx - px / 2, cy); ctx.stroke();
+        ctx.restore();
+      }
       ctx.save();
       ctx.translate(tx, cy);
       ctx.rotate(-Math.PI / 2);
@@ -8082,8 +8105,15 @@ if (!window.DraftCutView) {
       ctx.textBaseline = 'bottom';
       ctx.fillText(text, 0, 0);
       ctx.restore();
-      if (plates) plates.push({ key: m.key, x: tx - px - 2, y: Math.min(yB, cy - w / 2) - 2,
-        w: px + 2 + 3 * TEXT_SCALE + tk + 4, h: Math.max(Math.abs(yA - yB), w) + 4 });
+      if (plates) {
+        // The line (with the words where they always stood), then the words
+        // alone: the last drawn is asked first, so a press on the words
+        // carries them.
+        plates.push({ key: m.key, x: Math.min(baseX - px, x - tk) - 2, y: Math.min(yA, yB, midY - w / 2) - 2,
+          w: Math.max(px + 3 * TEXT_SCALE + tk, 2 * tk) + 4, h: Math.max(Math.abs(yA - yB), w) + 4 });
+        plates.push({ key: m.key, text: true, x: tx - px - 2, y: cy - w / 2 - 2, w: px + 4, h: w + 4,
+          pxPerFt: Math.abs(X(m.u + 1) - x) });
+      }
     });
     ctx.restore();
   }
