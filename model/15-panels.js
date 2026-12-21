@@ -3411,6 +3411,21 @@
       rad.textContent = same ? `RADIUS ${feetLabel(radii[0])}` : `RADIUS ${feetLabel(Math.min(...radii))} TO ${feetLabel(Math.max(...radii))}`;
       box.append(rad);
     }
+    // STRAIGHTEN (jb, 21 Dec 2026): a piece bent by its middle diamond, or
+    // drawn as an arc, back to a straight line between its own two ends.
+    if (!opts.lengthOf && typeof straightenLines === 'function' && lines.some(line => line.bulge)) {
+      const row = document.createElement('div');
+      row.className = 'chip-row';
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'sel-chip';
+      chip.dataset.lineStraighten = '';
+      chip.textContent = 'STRAIGHTEN';
+      chip.title = 'Put the bent pieces back to straight lines between their ends (UNDO bends them again)';
+      chip.addEventListener('click', () => { straightenLines(lines); });
+      row.append(chip);
+      box.append(row);
+    }
     // MAKE SHAPE (jb, 11 Nov): lines that chain into one closed ring become
     // one AREA / SHAPE with the same outline, arcs and all (19-line-arcs.js
     // linesToShape). Greyed, with the reason, when they make no ring.

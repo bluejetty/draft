@@ -1260,6 +1260,16 @@
         return;
       }
     }
+    // A PICKED LINE PIECE'S MIDDLE DIAMOND bends it into an arc (jb, 21 Dec
+    // 2026, model/19): the ends stay, so a string of lines stays joined. It
+    // beats the lot sliding below. On a short piece the end's wide grab
+    // reaches over the middle too: the nearer of the two takes the press.
+    const bendLine = e.shiftKey || activeTool !== RESTING_TOOL ? null : lineBendGripAt(at, cornerAt(at));
+    if (bendLine) {
+      moveDrag = { ...lineBendBegin(bendLine), grab: at, sx: e.clientX, sy: e.clientY, active: false };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     const movable = selection.length > 1
       && selection.every(entry => MOVE_TOGETHER.has(entry.type))
       && !cornerAt(at);
@@ -1608,6 +1618,7 @@
         if (md.kind === 'sign') { window.ModelSigns.dragTo(md, raw); paint(); return; }
         if (md.kind === 'electric') { window.ModelElectricHand.dragTo(md, raw); paint(); return; }
         if (md.kind === 'electricwire') { window.ModelElectricHand.wireDragTo(md, raw); paint(); return; }
+        if (md.kind === 'linebend') { lineBendDragTo(md, raw); cursorWorld = raw; paint(); return; }
         if (md.kind === 'ceilingtag') {
           // Half an inch of travel; a new record each event, so the undo
           // step's `before` keeps the old one.
@@ -2187,7 +2198,7 @@
       pointerScreen = { x: e.clientX, y: e.clientY, type: e.pointerType };
       stripRefresh();
       const corner = cornerAt(at);
-      canvas.classList.toggle('over-corner', !!corner || loopGripUnder(at));
+      canvas.classList.toggle('over-corner', !!corner || loopGripUnder(at) || !!lineBendGripAt(at, corner));
       canvas.classList.toggle('over-wall', !corner && !!segmentBodyAt(at));
       // REPAINT ONLY WHEN THE ANSWER CHANGES, and identity is what decides:
       // cornerAt hands back the POOLED VERTEX OBJECT, so `!==` is "a different
@@ -2362,6 +2373,14 @@
         moveDrag = null;
         if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         if (md.active) window.ModelElectricHand.dragEnd(md);
+        paint();
+        return;
+      }
+      // A LINE PIECE BENT BY ITS MIDDLE (model/19), or only pressed.
+      if (md.kind === 'linebend') {
+        moveDrag = null;
+        if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        if (md.active) lineBendEnd(md);
         paint();
         return;
       }

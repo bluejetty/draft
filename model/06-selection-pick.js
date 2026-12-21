@@ -2009,6 +2009,9 @@
           ctx.fillStyle = selectHandle();
           [a, b].forEach(pt => ctx.fillRect(pt.x - 4, pt.y - 4, 8, 8));
         }
+        // A PICKED LINE PIECE'S MIDDLE DIAMOND (jb, 21 Dec 2026): pressed and
+        // dragged, it bends the piece into an arc (model/19 lineBendGripAt).
+        if (type === 'line' && typeof lineBendGripOn === 'function' && lineBendGripOn(item)) paintLineBendGrip(ctx, item);
         return;
       }
       // AN OPENING HAS NO `points` OF ITS OWN -- it is a width and an offset

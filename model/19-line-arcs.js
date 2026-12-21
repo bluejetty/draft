@@ -858,3 +858,136 @@
     closeArcPop();
   }, true);
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && !arcPop.hidden) { closeArcPop(); e.stopPropagation(); } }, true);
+
+  // ── A PLACED LINE BENT BY ITS MIDDLE (jb, 21 Dec 2026: "draw the 2nd line
+  // from point to point on the ends of the arch points im copying and then
+  // pull the middle over once the full line is drawn so i can match all the
+  // rounded parts later once the full line chain is drawn") ────────────────
+  //
+  // With SELECT, every picked LINE piece wears a small diamond at its middle
+  // -- a whole string picked at once wears one on each piece. Press the
+  // diamond and drag: the piece becomes the true arc from its own two ends
+  // through the hand, the same `bulge` an ARC drawn in the LINE run writes,
+  // so it prints, pens, picks and goes to DXF as one already does. The ends
+  // never move, so the pieces either side stay joined.
+  //
+  //   - The arc's middle follows the hand square off the line (every arc
+  //     through two fixed ends is even about the middle, so nothing is lost).
+  //   - Over a node (a corner, an end, a traced point) the arc passes
+  //     through that node exactly.
+  //   - Within a few pixels of the straight line it snaps STRAIGHT, and near
+  //     a half circle it snaps to one.
+  //   - The diamond sits on the arc after, so the piece can be pulled again.
+  //   - STRAIGHTEN in OBJ / PROP puts the picked pieces back to straight.
+  //   - One UNDO a pull.
+  const LINE_BEND_REACH_PX = 10;
+  const LINE_BEND_SNAP_PX = 6;
+  const LINE_BEND_MAX_PIECES = 400;
+  // THE PIECES THAT WEAR A DIAMOND: picked lines, under SELECT, LINE allowed
+  // by the type filter, and not so many that the sheet is all diamonds.
+  const lineBendPieces = () => {
+    if (activeTool !== RESTING_TOOL || !filterAllows('line')) return [];
+    if (!selection.length || selection.length > LINE_BEND_MAX_PIECES) return [];
+    const shown = lines();
+    return selection.filter(entry => entry.type === 'line' && entry.item?.start && entry.item?.end
+      && shown.includes(entry.item)
+      && Math.hypot(entry.item.end.x - entry.item.start.x, entry.item.end.z - entry.item.start.z) > 1e-6)
+      .map(entry => entry.item);
+  };
+  // THE MIDDLE OF A PIECE, on the arc when it is one.
+  const lineBendMid = line => {
+    const arc = line.bulge ? window.DraftGeometry2D?.lineArc(line) : null;
+    return arc ? { x: arc.mid.x, z: arc.mid.z } : { x: (line.start.x + line.end.x) / 2, z: (line.start.z + line.end.z) / 2 };
+  };
+  const lineBendGripOn = line => lineBendPieces().includes(line);
+  // THE PIECE WHOSE DIAMOND IS UNDER THE HAND, the nearest within reach --
+  // and nearer than `corner`, the end the corner grab offers, when there is
+  // one (a short piece's end reaches over its middle).
+  const lineBendGripAt = (at, corner = null) => {
+    if (!at) return null;
+    const p = toS(at);
+    let best = null;
+    lineBendPieces().forEach(line => {
+      const m = toS(lineBendMid(line));
+      const d = Math.hypot(m.x - p.x, m.y - p.y);
+      if (d <= LINE_BEND_REACH_PX && (!best || d < best.d)) best = { line, d };
+    });
+    if (best && corner) {
+      const c = toS(corner);
+      if (Math.hypot(c.x - p.x, c.y - p.y) <= best.d) return null;
+    }
+    return best ? best.line : null;
+  };
+  const lineBendBegin = line => ({ kind: 'linebend', line, before: { ...line }, moved: false });
+  // THE BULGE FOR THE HAND AT `p`.
+  const lineBendFor = (line, p) => {
+    const G = window.DraftGeometry2D;
+    const a = line.start, b = line.end;
+    const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+    if (L < 1e-9) return 0;
+    // Over a node -- not the piece's own ends or middle -- the arc goes
+    // through it exactly.
+    const node = typeof snapNodeAt === 'function' ? snapNodeAt(p) : null;
+    const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+    const own = v => [a, b, { x: mx, z: mz }].some(q => Math.hypot(q.x - v.x, q.z - v.z) < 1e-4);
+    if (node && !own(node) && G?.bulgeThrough) {
+      const through = G.bulgeThrough(a, b, node);
+      if (through) return through;
+    }
+    const nx = -dz / L, nz = dx / L;
+    let s = nx * (p.x - mx) + nz * (p.z - mz);
+    const px = view.scale;
+    if (Math.abs(s) * px < LINE_BEND_SNAP_PX) return 0;
+    if (Math.abs(Math.abs(s) - L / 2) * px < LINE_BEND_SNAP_PX) s = Math.sign(s) * L / 2;
+    // Past a half circle the arc runs the long way round; held at twice
+    // the chord, well past anything an arch asks for.
+    s = Math.max(-2 * L, Math.min(2 * L, s));
+    return 2 * s;
+  };
+  const lineBendDragTo = (md, p) => {
+    const bulge = lineBendFor(md.line, p);
+    if (bulge) md.line.bulge = bulge; else md.line.bulge = 0;
+    md.moved = (md.line.bulge || 0) !== (md.before.bulge || 0);
+    const arc = md.line.bulge ? window.DraftGeometry2D.lineArc(md.line) : null;
+    sayOnStrip(arc
+      ? `ARC: rise ${feetLabel(Math.abs(md.line.bulge) / 2)}, radius ${feetLabel(arc.r)} \u2014 let go to keep it; back onto the line makes it straight.`
+      : 'STRAIGHT \u2014 drag off the line to bend it into an arc.');
+  };
+  const lineBendEnd = md => {
+    if (!md.moved) return;
+    // A straight piece keeps the plain 0 it was drawn with.
+    if (!md.line.bulge) md.line.bulge = 0;
+    undoStack.push({ kind: 'props', edits: [{ item: md.line, before: md.before }] });
+    markDirty();
+    sayOnStrip(md.line.bulge
+      ? 'Line bent into an arc \u2014 pull its diamond again to change it, STRAIGHTEN in OBJ / PROP to undo the bend. UNDO puts it back.'
+      : 'Line straight again. UNDO puts the arc back.');
+    if (typeof showSelectionProps === 'function') showSelectionProps();
+  };
+  // STRAIGHTEN: every picked piece back to straight, one UNDO.
+  const straightenLines = list => {
+    const bent = list.filter(line => line.bulge);
+    if (!bent.length) return;
+    undoStack.push({ kind: 'props', edits: bent.map(line => ({ item: line, before: { ...line } })) });
+    bent.forEach(line => { line.bulge = 0; });
+    markDirty();
+    sayOnStrip(`${bent.length === 1 ? 'Line' : `${bent.length} lines`} straight again. UNDO puts the arc back.`);
+    if (typeof showSelectionProps === 'function') showSelectionProps();
+    paint();
+  };
+  // THE DIAMOND, painted by paintSelection (model/06) on each piece.
+  const paintLineBendGrip = (c, line) => {
+    const m = toS(lineBendMid(line));
+    if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
+    const h = 5.5;
+    c.save();
+    c.fillStyle = skin['surface-page'];
+    c.strokeStyle = selectHandle();
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(m.x, m.y - h); c.lineTo(m.x + h, m.y); c.lineTo(m.x, m.y + h); c.lineTo(m.x - h, m.y);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.restore();
+  };
