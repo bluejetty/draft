@@ -51,7 +51,17 @@
     through: null,          // the through point, set for the one commit it steers
     centre: null,           // a loop tool's CIRCLE: the centre pressed, waiting for the radius
     closing: false,         // a loop tool: the end waited on is the first corner (CLOSE)
+    construction: false,    // the LINE key's CONSTRUCTION row: what is drawn is a CONSTRUCTION LINE
   };
+  // THE NEXT LINE A CONSTRUCTION LINE (jb, 21 Dec 2026: "on the LINE submenu
+  // add under each linetype ... another of that linetype but CONSTRUCTION
+  // LINES"): picked from the LINE key's pop-up, it holds until the LINE tool
+  // is put down or a plain choice is picked. The LINE tool's own pieces read
+  // it -- a run (08 commitDrawnPiece), a circle (below), a line on E1-E4 or
+  // a section (13) -- never a SHAPE, FLOOR or TURTLE.
+  function lineConstructionField() {
+    return lineArcState.construction && activeTool === 'line' ? { constructionLine: true } : {};
+  }
   const LINE_ARC_MODES = Object.freeze([
     { id: 'straight', label: 'STRAIGHT', title: 'Plain lines, as before' },
     { id: 'arc', label: 'ARC', title: 'The next press ends an arc that leaves the last piece smoothly; on a fresh run, press the end then the point it passes through' },
@@ -184,6 +194,7 @@
       // circle each way round.
       bulge: 2 * r,
       ...lineStyleDefaults(),
+      ...lineConstructionField(),
     });
     const top = piece(west, east), bottom = piece(east, west);
     drawing.lines.push(top, bottom);
@@ -264,6 +275,8 @@
   function lineArcCancel() { lineArcState.end = null; lineArcState.through = null; lineArcState.centre = null; lineArcState.closing = false; }
   toolListeners.push(next => {
     if (!['line', 'shape', 'floor'].includes(next)) { lineArcState.mode = 'straight'; }
+    // A CONSTRUCTION choice is the LINE tool's for as long as it is up.
+    if (next !== 'line') lineArcState.construction = false;
     lineArcCancel();
     // The row comes and goes with the tool, not with the next paint.
     syncLineBar();
@@ -273,6 +286,11 @@
   function lineArcStrip() {
     if (loopArcToolUp()) return loopArcStrip();
     if (!lineToolUp()) return null;
+    const said = lineArcStripWords();
+    // The CONSTRUCTION row's pieces say so (jb, 21 Dec 2026).
+    return said && lineArcState.construction ? said.replace(/^line —/, 'CONSTRUCTION line —') : said;
+  }
+  function lineArcStripWords() {
     if (lineArcModeIs('straight')) {
       // The right button opens the menu here, not FINISH as on a WALL run.
       return drawStart
@@ -772,31 +790,53 @@
   arcPop.setAttribute('role', 'menu');
   arcPop.setAttribute('aria-label', 'Straight, arc, 3-point arc or circle');
   arcPop.hidden = true;
-  LINE_ARC_MODES.forEach(m => {
+  const arcPopButton = (m, construction) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.setAttribute('role', 'menuitem');
-    btn.dataset.arcPopChoice = m.id;
-    btn.title = `${m.label} — ${m.title}`;
+    if (construction) btn.dataset.arcPopConstruction = m.id; else btn.dataset.arcPopChoice = m.id;
+    btn.title = construction
+      ? `CONSTRUCTION ${m.label} — drawn here in MODEL only (red and orange), left off the CONSTRUCTION LAYOUT, prints and PDFs`
+      : `${m.label} — ${m.title}`;
     btn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" '
       + `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ARC_POP_ICONS[m.id]}</svg>`;
     const name = document.createElement('span');
     name.textContent = m.label;
     btn.append(name);
-    arcPop.append(btn);
-  });
+    return btn;
+  };
+  LINE_ARC_MODES.forEach(m => arcPop.append(arcPopButton(m, false)));
+  // THE CONSTRUCTION ROW (jb, 21 Dec 2026), the LINE key's only (jb: SHAPE
+  // "no lets leave them out for now"). CONSTRUCTION is a long word, so it is
+  // said once over the row and each button keeps its short name; its
+  // drawings are dashed red and orange, as the lines will be.
+  const constructionHead = document.createElement('div');
+  constructionHead.className = 'arc-pop-head';
+  constructionHead.dataset.arcPopConstructionHead = '';
+  constructionHead.textContent = 'CONSTRUCTION';
+  arcPop.append(constructionHead);
+  LINE_ARC_MODES.forEach(m => arcPop.append(arcPopButton(m, true)));
   document.body.append(arcPop);
   let arcPopKey = null;
   let arcPopTimer = null;
   const markArcChoice = () => {
     const tool = arcPopKey?.dataset.toolKey;
+    const built = tool === 'line' && lineArcState.construction;
     arcPop.querySelectorAll('[data-arc-pop-choice]').forEach(btn => {
-      btn.classList.toggle('lit', !!tool && activeTool === tool && lineArcModeIs(btn.dataset.arcPopChoice));
+      btn.classList.toggle('lit', !!tool && activeTool === tool && !built && lineArcModeIs(btn.dataset.arcPopChoice));
     });
+    arcPop.querySelectorAll('[data-arc-pop-construction]').forEach(btn => {
+      btn.classList.toggle('lit', activeTool === 'line' && built && lineArcModeIs(btn.dataset.arcPopConstruction));
+    });
+    // The row is the LINE key's alone.
+    arcPop.dataset.arcPopFor = tool || '';
     // The key says when it is up bending: an ARC or CIRCLE is on.
     document.querySelectorAll(ARC_POP_KEYS).forEach(key => {
       if (activeTool === key.dataset.toolKey && !lineArcModeIs('straight')) key.dataset.arcChoice = lineArcState.mode;
       else delete key.dataset.arcChoice;
+      // ...and when what it draws is a CONSTRUCTION LINE.
+      if (key.dataset.toolKey === 'line' && activeTool === 'line' && lineArcState.construction) key.dataset.lineConstructionChoice = '';
+      else delete key.dataset.lineConstructionChoice;
     });
   };
   lineArcKeyMark = () => setTimeout(markArcChoice, 0);
@@ -819,17 +859,22 @@
   };
   const leaveArcPop = () => { clearTimeout(arcPopTimer); arcPopTimer = setTimeout(closeArcPop, 250); };
   // A CHOICE ARMS THE KEY'S TOOL -- never toggles it down.
-  const pickArcChoice = mode => {
+  const pickArcChoice = (mode, construction = false) => {
     const tool = arcPopKey?.dataset.toolKey;
     closeArcPop();
     if (!tool) return;
     if (activeTool !== tool) setTool(tool);
     if (activeTool !== tool) return;
+    // Set before the mode, so the strip's word for it reads the row.
+    if (tool === 'line') lineArcState.construction = construction;
     setLineArcMode(mode);
     markArcChoice();
   };
   arcPop.querySelectorAll('[data-arc-pop-choice]').forEach(btn => {
     btn.addEventListener('click', () => pickArcChoice(btn.dataset.arcPopChoice));
+  });
+  arcPop.querySelectorAll('[data-arc-pop-construction]').forEach(btn => {
+    btn.addEventListener('click', () => pickArcChoice(btn.dataset.arcPopConstruction, true));
   });
   arcPop.addEventListener('pointerenter', () => clearTimeout(arcPopTimer));
   arcPop.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') leaveArcPop(); });

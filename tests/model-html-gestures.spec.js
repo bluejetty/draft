@@ -1080,6 +1080,11 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // buttons with circle in it also"): the right-click menu's four
             // modes beside the key (model/19), so no absence row moves.
             'STRAIGHT', 'ARC', '3-POINT ARC', 'CIRCLE',
+            // ...and the LINE key's CONSTRUCTION row under them (jb, 21 Dec
+            // 2026): the same four drawing CONSTRUCTION LINES, a field on
+            // the line the OBJ / PROP chips already wrote, so no absence row
+            // moves.
+            'STRAIGHT', 'ARC', '3-POINT ARC', 'CIRCLE',
             // THE DECK STAIR KEY'S POP-UP (jb, 8 Dec 2026: "can we have a
             // scroll over for STAIR"): the key's own tool and DECK WITH STAIR,
             // a deck + stair + rails + beam + posts in one click (model/26),

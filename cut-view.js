@@ -3720,6 +3720,28 @@ if (!window.DraftCutView) {
       ctx.lineWidth = hot ? 2 : 1.25;
       const isLive = live.includes(m);
       ctx.setLineDash(isLive ? [5, 4] : []);
+      // A CONSTRUCTION LINE (jb, 21 Dec 2026: "i'd like them in the sections
+      // and elevations too ... but not seen when printed in PDF or on
+      // paper"): red and orange dashes taking turns, as on the plan
+      // (line-styles.js strokeConstruction). The sheets and a print never
+      // hand one in (drawing-format.js withoutConstructionLines); held, it
+      // is the pick blue as any line is.
+      const LSC = typeof window !== 'undefined' ? window.DraftLineStyles : null;
+      if (m.kind === 'line' && m.a && m.b && m.constructionLine === true && !hot && LSC && LSC.strokeConstruction) {
+        LSC.strokeConstruction(ctx, c => {
+          c.beginPath();
+          c.moveTo(X(m.a.u), Y(m.a.e));
+          c.lineTo(X(m.b.u), Y(m.b.e));
+        });
+        const R = typeof window !== 'undefined' ? window.DraftRender2D : null;
+        if (m.arrows && R && R.drawLineArrows2D) {
+          ctx.fillStyle = LSC.CONSTRUCTION_INK.red;
+          R.drawLineArrows2D(ctx, p => ({ x: X(p.x), y: Y(p.z) }),
+            { arrows: m.arrows, weight: m.weight, start: { x: m.a.u, z: m.a.e }, end: { x: m.b.u, z: m.b.e } },
+            { inkScale: TEXT_SCALE });
+        }
+        return;
+      }
       if (m.kind === 'line' && m.a && m.b) {
         // ITS OWN WEIGHT, STYLE, ARROWS AND COLOUR (jb, 19 Nov: the LINE
         // OBJ / PROP on the elevations), off line-styles.js as the plan's

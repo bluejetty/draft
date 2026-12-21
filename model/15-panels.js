@@ -3521,9 +3521,11 @@
       // DON'T SHOW ON CONST. LAYOUT ... or how about call it CONSTRUCTION
       // LINE (don't show) and then just LINE (show)"). A CONSTRUCTION LINE
       // draws in MODEL, lighter, and is left off every CONSTRUCTION LAYOUT
-      // sheet, print and PDF (LAYOUT.html _seenAsPlan). Plan lines only: a
-      // line held on an elevation keeps its panel as it was.
-      if (!opts.lengthOf) {
+      // sheet, print and PDF (LAYOUT.html _seenAsPlan). A line held on
+      // E1-E4 or a section has it too (jb, 21 Dec 2026: "i'd like them in
+      // the sections and elevations too ... but not seen when printed").
+      // Drawn red and orange in MODEL (line-styles.js strokeConstruction).
+      {
         const kindNow = (() => {
           const first = lines[0].constructionLine === true;
           return lines.every(l => (l.constructionLine === true) === first) ? (first ? 'construction' : 'line') : undefined;
@@ -3534,7 +3536,7 @@
         kinds.dataset.propRow = 'line-construction';
         [
           { id: 'line', name: 'LINE', tip: 'Shows on the CONSTRUCTION LAYOUT sheets, prints and PDFs' },
-          { id: 'construction', name: 'CONSTRUCTION LINE', tip: 'Drawn here in MODEL only (lighter): left off the CONSTRUCTION LAYOUT sheets, prints and PDFs' },
+          { id: 'construction', name: 'CONSTRUCTION LINE', tip: 'Drawn here in MODEL only (red and orange): left off the CONSTRUCTION LAYOUT, REAL ESTATE PLAN, prints and PDFs' },
         ].forEach(k => {
           const chip = document.createElement('button');
           chip.type = 'button';

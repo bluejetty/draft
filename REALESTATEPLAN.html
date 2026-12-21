@@ -2920,7 +2920,10 @@
         // The sheet reads it stood on its lowest floor (drawing-format.js
         // shelfOnFloor, as the 3D page does); `raw`, and the file, keep it
         // on the shelf.
-        const seen = (FORMAT.shelfOnFloor && FORMAT.shelfOnFloor(raw)) || raw;
+        // CONSTRUCTION LINES (jb, 21 Dec 2026: "yes hide there too") stay
+        // in MODEL: this sheet, its print and PDF leave them off.
+        const stood = (FORMAT.shelfOnFloor && FORMAT.shelfOnFloor(raw)) || raw;
+        const seen = FORMAT.withoutConstructionLines ? FORMAT.withoutConstructionLines(stood) : stood;
         levels = FORMAT.levels(seen.levels);
         drawing = {
           ...seen,

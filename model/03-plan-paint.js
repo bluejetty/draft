@@ -1179,7 +1179,9 @@
     return {
       // THE DRAFTER'S OWN LINES AND NOTES on this view (cut-view.js paints
       // them last, over the building).
-      elevationMarks: name => (drawing?.elevationMarks || []).filter(m => m.cut === name),
+      // A CONSTRUCTION LINE among them is left off a print (`presenting`).
+      elevationMarks: name => (drawing?.elevationMarks || [])
+        .filter(m => m.cut === name && !(presenting && m.constructionLine === true)),
       // EVERY LEVEL'S STAIRS, not the active level's: a section cuts them all.
       stairs: () => drawing?.stairs || [],
       // EVERY DECK STAIR (jb, 30 Nov 2026), for the elevations and sections
