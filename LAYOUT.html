@@ -3638,7 +3638,11 @@ class Component extends PageLogic {
   _titleblockStyle(sheet = this.state.activeSheet) {
     const T = window.DraftTitleblock;
     if (!T) return null;
-    return T.compose(this._frameForSheet(sheet), this.state.titleblockMark, this._companyLogos());
+    // KEEPING THE FRAME when its logo is not in this browser (jb, 20 Dec
+    // 2026): the block is drawn with an empty logo cell, never swapped for
+    // the grey placeholder band. See composeKeepingFrame.
+    const compose = T.composeKeepingFrame || T.compose;
+    return compose(this._frameForSheet(sheet), this.state.titleblockMark, this._companyLogos());
   }
 
   // A SHEET MAY WEAR ITS OWN FRAME (THIS SHEET ONLY): `titleblock` on its
@@ -3980,14 +3984,32 @@ class Component extends PageLogic {
       // THE PAGE TITLE IS PRESSABLE ON THE DESK: the titleblock says where
       // it drew it, in paper inches, for _onMouseDown to rename from.
       const desk = !print;
+      let missingCell = null;
       if (desk) { this._titleHitIn = null; this._logoHitIn = null; this._projectHitIn = null; this._fieldHitsIn = []; }
       const inches = r => ({ xIn: (r.x - panX) / zoom, yIn: (r.y - panY) / zoom, wIn: r.w / zoom, hIn: r.h / zoom });
       const info = { ...this._titleblockInfo(sheet), inkScale: zoom / PRINT_PX_PER_IN,
         ...(desk ? { onPageTitle: r => { this._titleHitIn = inches(r); },
           onProjectName: r => { this._projectHitIn = inches(r); },
           onField: (key, r) => { this._fieldHitsIn.push({ key, ...inches(r) }); },
-          onLogoCell: r => { this._logoHitIn = inches(r); } } : {}) };
-      window.DraftTitleblock.draw(ctx, tbBox, style, info, this._logos?.[style.markId] || null);
+          onLogoCell: r => { this._logoHitIn = inches(r); missingCell = r; } } : {}) };
+      window.DraftTitleblock.draw(ctx, tbBox, style, info, style.missing ? null : (this._logos?.[style.markId] || null));
+      // THE LOGO IT NAMES IS NOT IN THIS BROWSER: said in the empty cell, on
+      // the desk only (the print keeps the cell blank).
+      if (desk && style.missing && missingCell) {
+        const c = missingCell;
+        ctx.save();
+        ctx.fillStyle = '#b3261e';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const px = Math.max(7, Math.min(c.w * 0.09, c.h * 0.12));
+        ctx.font = `600 ${px}px 'Barlow Condensed', sans-serif`;
+        const cx = c.x + c.w / 2;
+        const cy = c.y + c.h / 2;
+        ctx.fillText('LOGO MISSING', cx, cy - px * 0.7, c.w * 0.9);
+        ctx.font = `500 ${px * 0.75}px 'Barlow Condensed', sans-serif`;
+        ctx.fillText('ADD IT IN STANDARDS', cx, cy + px * 0.5, c.w * 0.9);
+        ctx.restore();
+      }
     } else {
       ctx.strokeStyle = 'rgba(29,31,32,0.25)';
       ctx.lineWidth = 1;
@@ -6571,8 +6593,14 @@ class Component extends PageLogic {
         ownBox.checked = !!own;
         ownBox.onchange = () => this._setOwnFrame(ownBox.checked ? this._frameForSheet() : null);
       }
+      // A LOGO THE FILE NAMES BUT THIS BROWSER LACKS keeps its place in the
+      // menu, so the box says what is wrong instead of standing blank.
+      const marks = this._titleblockMarks().map(m => ({ key: m.id, label: m.label }));
+      if (this.state.titleblockMark && !marks.some(m => m.key === this.state.titleblockMark)) {
+        marks.push({ key: this.state.titleblockMark, label: 'LOGO MISSING (NOT IN THIS BROWSER)' });
+      }
       menu('[data-layout-mark]',
-        this._titleblockMarks().map(m => ({ key: m.id, label: m.label })),
+        marks,
         this.state.titleblockMark, id => this._setTitleblockMark(id));
     }
 
