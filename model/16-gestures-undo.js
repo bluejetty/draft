@@ -1686,6 +1686,10 @@
               : (f => (f ? { pt: { x: f.pt.x, y: 0, z: f.pt.z }, seg: f.seg } : null))(magnet ? nearestFace(magnet.segs, wanted) : null);
           md.lit = hit;
           md.cursor = raw;
+          // THE WAY THE HAND POINTS, squared, unsnapped and unrounded: a
+          // length typed with R (loopCornerTyped) goes this way from where
+          // the corner started, even while the foot holds the corner home.
+          md.aim = { x: wanted.x, z: wanted.z };
           cursorWorld = raw;
           const snapped = hit?.pt || null;
           const tracked = !snapped && !fixed
@@ -2475,6 +2479,15 @@
         }
         if (md.kind === 'roomcorner') {
           const tag = md.tag;
+          // A LENGTH TYPED WITH THE BUTTON STILL DOWN (jb, 21 Dec 2026: "when
+          // i pick a corner of the floor hole, i'd like to move the point over
+          // 1/4" but when i press R ... it doesn't go that distance it just
+          // drops when the mouse is located"): the corner goes the typed
+          // distance from where it started, the way the hand pointed, and
+          // not where the hand let go.
+          const typedNow = typedMidDrag && String(lengthBox.value).trim() !== '' ? loopCornerTyped(md, lengthBox.value) : null;
+          if (typedMidDrag) { typedMidDrag = false; lengthBox.value = ''; lengthBox.blur(); }
+          const typedSaid = typedNow?.said || '';
           if (md.moved) {
             // A CORNER DROPPED ON ITS NEIGHBOUR IS LET GO: three must stay.
             const pts = md.points.slice();
@@ -2498,9 +2511,21 @@
               if (md.loopKind === 'hole' && stairWellHole(tag)) tag.handShaped = true;
               const linked = md.loopKind === 'roomtag' && pts.includes(md.points[i]) && wallsOnCorner(md.points[i]).length > 0;
               const byFace = linked && !!md.points[i].link;
-              undoStack.push({ kind: 'props', edits: [{ item: tag, before: md.before }] });
+              const step = { kind: 'props', edits: [{ item: tag, before: md.before }] };
+              undoStack.push(step);
               markDirty();
-              sayOnStrip(merged && !linked
+              // A LENGTH TYPED AFTER THE RELEASE makes it exact too (R, then
+              // the length, then ENTER): from where the corner started, the
+              // way the drag went (model/14 moveByTyped -> loopCornerByTyped).
+              const from = md.from || md.before.points[md.index] || null;
+              const aim = typedNow?.aim || md.aim;
+              const way = from && aim ? { x: aim.x - from.x, z: aim.z - from.z } : null;
+              moveTyped = !merged && !typedNow && from && way && Math.hypot(way.x, way.z) > 1e-6 && i < pts.length
+                ? { drag: true, loopCorner: { tag, index: i, from: { x: from.x, z: from.z }, way, loopKind: md.loopKind }, before: md.before, step }
+                : null;
+              if (moveTyped) stripRefresh();
+              if (typedSaid) sayOnStrip(`${typedSaid}${md.loopKind === 'hole' ? tallWallNote(tag) : ''} UNDO puts it back.`);
+              else sayOnStrip(merged && !linked
                 ? `Corner merged into the one beside it \u2014 ${pts.length} corners left. UNDO puts it back.${md.loopKind === 'hole' ? tallWallNote(tag) : ''}`
                 : linked
                 ? `Corner linked to the wall\u2019s ${byFace ? 'corner' : 'node'} \u2014 the floor follows the wall now. UNDO frees it.`
