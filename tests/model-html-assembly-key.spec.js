@@ -127,7 +127,38 @@ test('Y with an assembly picked and nothing loose busts it; UNDO puts it back', 
   expect(ids(d.groups[0])).toEqual(['wc1', 'wc2']);
 });
 
-test('Y with a loose wall among the picks arms ASSEMBLY as before, and UNDO takes the new unit away', async ({ page }) => {
+// PICK FIRST, THEN Y (jb, 21 Dec 2026: "i'd like it to also work if i choose
+// all the object i'd like to assemble and then select Y assemble after
+// choosing the items"): two or more units picked, Y makes the assembly at once.
+test('pick two loose walls, then Y: one new assembly at once, nothing left armed', async ({ page }) => {
+  const { at } = await open(page);
+  await page.keyboard.press('s');
+  await click(page, at, 3, 0);
+  await page.keyboard.down('Shift');
+  await click(page, at, 3, 4);
+  await page.keyboard.up('Shift');
+  await page.keyboard.press('y');
+  await expect(key(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#strip-message')).toContainText('ASSEMBLY 2 made');
+  const d = await saved(page);
+  expect(d.groups).toHaveLength(2);
+  expect(ids(d.groups[1])).toEqual(['a', 'b']);
+});
+
+test('one loose wall picked, then Y: ASSEMBLY arms with it in, the next click adds, Y closes', async ({ page }) => {
+  const { at } = await open(page);
+  await page.keyboard.press('s');
+  await click(page, at, 3, 0);
+  await page.keyboard.press('y');
+  await expect(key(page)).toHaveAttribute('aria-pressed', 'true');
+  await click(page, at, 3, 8);
+  await page.keyboard.press('y');
+  const d = await saved(page);
+  expect(d.groups).toHaveLength(2);
+  expect(ids(d.groups[1])).toEqual(['a', 'c']);
+});
+
+test('Y with a loose wall beside a picked assembly makes the new unit at once, and UNDO takes it away', async ({ page }) => {
   const { at } = await open(page);
   await page.keyboard.press('s');
   await click(page, at, 13, 0);
@@ -135,8 +166,7 @@ test('Y with a loose wall among the picks arms ASSEMBLY as before, and UNDO take
   await click(page, at, 3, 0);
   await page.keyboard.up('Shift');
   await page.keyboard.press('y');
-  await expect(key(page)).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('Enter');
+  await expect(key(page)).toHaveAttribute('aria-pressed', 'false');
   let d = await saved(page);
   expect(d.groups).toHaveLength(1);
   expect(ids(d.groups[0])).toEqual(['a', 'wc1', 'wc2']);

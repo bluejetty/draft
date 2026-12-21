@@ -1991,7 +1991,7 @@
       pressMove();
       return;
     }
-    if (id === 'assembly' && bustByKey()) return;
+    if (id === 'assembly' && (bustByKey() || assembleByKey())) return;
     setTool(id === activeTool ? RESTING_TOOL : id);
   }
   // SELECT GLOWS WHILE STRETCH IS UP -- the box is the rectangle select's.
@@ -2153,6 +2153,23 @@
     if (!going.length) return false;
     ungroupSelected();
     sayOnStrip(`${going.map(group => group.name).join(', ')} busted: the items are single again. UNDO puts it back; Y on loose items makes a new assembly.`);
+    return true;
+  };
+
+  // PICK FIRST, THEN Y, ALSO WORKS (jb, 21 Dec 2026: "i'd like it to also
+  // work if i choose all the object i'd like to assemble and then select Y
+  // assemble after choosing the items"). With two or more units picked --
+  // loose items, or a loose item beside an assembly -- Y makes the assembly
+  // at once, as CTRL+G does. One loose item alone still arms ASSEMBLY with it
+  // in, so the drafter can click the rest and close with Y / ENTER as before.
+  const assembleByKey = () => {
+    if (activeTool === 'assembly' || !selection.length) return false;
+    const units = new Set(selection.map(entry => groupOf(entry)?.id || memberKey(entry)));
+    if (units.size < 2) return false;
+    const n = selection.length;
+    createAssembly(true);
+    const group = selectedGroups()[0];
+    sayOnStrip(`${group?.name || 'ASSEMBLY'} made: ${n} item${n === 1 ? '' : 's'} move, copy and rotate as one. Y on it again busts it.`);
     return true;
   };
 
