@@ -2933,6 +2933,8 @@
         // THE ELEVATORS (jb, 17 Dec 2026), model/37: the shaft on every floor
         // it serves, its pit dashed on the floor under them.
         window.ModelElevators?.paint(ctx);
+        // STEP LINES on a picked foundation wall (jb, 21 Dec 2026), model/39.
+        window.ModelFdnSteps?.paint(ctx);
         // ── BEAMS AND COLUMNS ON TOP (jb, 28 Nov 2026: "can you bring the
         // BEAM and columns to the top layer") ─────────────────────────────
         // A beam running along a stairwell was buried under the stair's

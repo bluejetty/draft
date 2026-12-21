@@ -776,6 +776,8 @@ test.describe('MODEL.html tier 1', () => {
       './model/37-elevators.js',
       // SAVE TO BINDER / OPEN FROM BINDER (jb, 18 Dec 2026).
       './model/38-save-to-binder.js',
+      // STEPPED FOUNDATION WALLS: STEP LINES, TOP / BOTTOM DOWN (jb, 21 Dec 2026).
+      './model/39-fdn-steps.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT

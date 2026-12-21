@@ -73,6 +73,10 @@ if (!window.DraftCutViewEnv) {
         // it, in front of the main wall and over its window (Movie, 9 Oct, on E3:
         // "the lines look like they are effected by the 2nd floor").
         ...(wall?.hoodOf != null ? { hoodOf: String(wall.hoodOf) } : {}),
+        // A PIECE OF A STEPPED FOUNDATION WALL (jb, 21 Dec 2026): it bears
+        // on its own footing whatever its base (footing-outline.js).
+        ...(wall?.fdnStep === true ? { fdnStep: true } : {}),
+      ...(wall?.fdnHung === true ? { fdnHung: true } : {}),
         topHeight: topHeight !== null && topHeight > 0 ? topHeight : DEFAULT_WALL_TOP_FT,
         // WHAT THE WALL WEARS, carried through rather than re-validated. The
         // record was normalised by drawing-format.js when the file was opened,

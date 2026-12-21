@@ -567,6 +567,12 @@ if (!window.DraftLevelAssembly) {
       const onDefault = Math.abs(top - was) < 1e-9
         || (fdn && Math.abs(top - step.was) < 1e-9)
         || Math.abs(top - LEGACY_WALL_TOP_FT) < 1 / 192;
+      // A STEPPED FOUNDATION PIECE KEEPS ITS DROP (jb, 21 Dec 2026): a top
+      // stepped down 2'-0" stays 2'-0" under the new pour.
+      if (!onDefault && fdn && wall.fdnStep === true && Number.isFinite(top) && top < was) {
+        changed = true;
+        return { ...wall, topHeight: now - (was - top) };
+      }
       if (!onDefault) return wall;
       changed = true;
       return { ...bandsFollowingTop(wall, top, now, sillDropFt(before, wall.levelId, lowest)), topHeight: now };

@@ -1464,6 +1464,9 @@
       const toMain = wallToMainFlNode(walls);
       if (toMain) box.append(toMain);
     }
+    // STEPPED FOUNDATION (jb, 21 Dec 2026; model/39-fdn-steps.js): STEP
+    // LINES on a foundation wall, TOP DOWN / BOTTOM DOWN on a stepped piece.
+    box.append(...(window.ModelFdnSteps?.panelNodes(walls) || []));
     // A SUITE'S HEIGHT IS SET WHERE IT IS PLACED, and PROPERTIES says so over
     // the stand-in it is drawn at (Movie, 20 Oct).
     const standIn = drawing?.suiteKind && walls.every(wall => Number(wall.levelId) < 0)

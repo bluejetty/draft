@@ -43,6 +43,11 @@ if (!window.DraftCutView) {
   // reaches that catch a near miss on purpose (0.05 ft and up, each with its
   // reason written beside it). Those are their own rules, not "same point".
   const SAME_POINT_FT = 1e-6;
+  // A FOUNDATION WALL ON A STRIP FOOTING: its base at the footing, or a
+  // piece of a stepped wall (jb, 21 Dec 2026), whose footing steps with its
+  // base. Any other raised base is a grade beam hung off piles.
+  const bearsOnFooting = wall => !(wall && wall.fdnStep === true && wall.fdnHung === true)
+    && (!(Number(wall && wall.baseHeight) > SAME_POINT_FT) || !!(wall && wall.fdnStep === true));
 
   // A WINDOW'S SILL IS THE NUMBER ON ITS RECORD, 0" INCLUDED (jb, 2 Dec 2026:
   // "trying to change the window to 36 height but it isn't working"). The old
@@ -2930,7 +2935,7 @@ if (!window.DraftCutView) {
       const windowFootFt = f && span ? span.floor + sill : null;
       // The footing's outside edge past the wall's outside face: centred on
       // the concrete (footing-outline.js), so half of what it is wider.
-      const bearing = !(Number(wall.baseHeight) > SAME_POINT_FT);
+      const bearing = bearsOnFooting(wall);
       let concIn = WW.wallFrame(wall) ? WW.wallFrame(wall).t * 12 : 8;
       try { const band = FO && FO.concreteBandIn ? FO.concreteBandIn(wall) : null; if (band) concIn = band.to - band.from; } catch (e) { /* the whole wall */ }
       const fw0 = Number(fdn.footingWidthIn) > 0 ? Number(fdn.footingWidthIn) : 20;
@@ -3251,7 +3256,7 @@ if (!window.DraftCutView) {
           ...concreteSpanOf(wall, type),
           firstAtLo: f1.u <= f2.u,
           endOn: fdnWall !== wall,
-          bearing: wall.baseHeight <= SAME_POINT_FT,   // on a strip footing, not hung
+          bearing: bearsOnFooting(wall),   // on a strip footing, not hung
           // WHOSE CONCRETE IT IS, for the sill plate on top of it: the house
           // bears on SILL_PLATE_IN, a garage on GARAGE_BEAM_PLATE_IN, and
           // the note at houseSillPlateFt is emphatic that those are the same
@@ -4542,6 +4547,7 @@ if (!window.DraftCutView) {
       return inside === 0 ? 0 : (-inside * Math.sign(across));
     };
     const sectionTileSays = [];
+    const sectionStepPonies = [];
     fdnCrossings.forEach(c => {
       // THE BUCK COMES OFF THE TOP, so the concrete drawn here is only what is
       // left under it. The slab poured over it fills the rest and is drawn by
@@ -4660,6 +4666,38 @@ if (!window.DraftCutView) {
           ctx.strokeRect(pLo, Y(plateTop), pWid, plateFt * pxPerFt);
         }
       }
+      // ── A STEPPED-DOWN PIECE CARRIES A PONY WALL (jb, 21 Dec 2026) ────
+      //
+      // "usually a 2x6 pony wall or whatever is being used for the main
+      // floor wall type". Where a step piece's concrete stops under the
+      // regular pour, a sill plate sits on it and the main floor's wall
+      // runs down to that plate: cut here as that wall is (its own layers,
+      // on its own faces where the cut also crosses it), else as wide as
+      // the pour.
+      if (c.wall.fdnStep === true && !c.garage && buck == null
+        && plateTop - top > 0.5) {
+        const first = stack.floors[0];
+        const over = crossings.filter(o => first && Number(o.wall.levelId) === Number(first.id)
+          && (o.wall.view || 'plan') === 'plan' && !o.garage && Math.abs(o.u - c.u) < c.width)
+          .sort((p, q) => Math.abs(p.u - c.u) - Math.abs(q.u - c.u))[0];
+        const lo = over ? over.u - over.width / 2 : span.lo;
+        const hi = over ? over.u + over.width / 2 : span.hi;
+        const plate = houseSillPlateFt();
+        ctx.save();
+        ctx.fillStyle = weight(C.assembly, 0.22);
+        ctx.strokeStyle = INK; ctx.lineWidth = 1;
+        ctx.fillRect(X(span.lo), Y(top + plate), (span.hi - span.lo) * pxPerFt, plate * pxPerFt);
+        ctx.strokeRect(X(span.lo), Y(top + plate), (span.hi - span.lo) * pxPerFt, plate * pxPerFt);
+        const pb = top + plate;
+        ctx.fillStyle = ink(0.12);
+        ctx.lineWidth = 1.25;
+        ctx.fillRect(X(lo), Y(plateTop), (hi - lo) * pxPerFt, (plateTop - pb) * pxPerFt);
+        if (over) sectionSlices(ctx, X, Y, pxPerFt, over, plateTop, pb, C);
+        ctx.strokeRect(X(lo), Y(plateTop), (hi - lo) * pxPerFt, (plateTop - pb) * pxPerFt);
+        ctx.restore();
+        sectionStepPonies.push({ id: c.wall.id, lo: Number(lo.toFixed(3)), hi: Number(hi.toFixed(3)),
+          bottom: Number(pb.toFixed(4)), top: Number(plateTop.toFixed(4)) });
+      }
       ctx.fillStyle = weight(C.concrete, 0.5);
       ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
       // ── AND THE TOP THE BUCK CAME OUT OF, DRAWN LIGHT ────────────────
@@ -4684,7 +4722,7 @@ if (!window.DraftCutView) {
         ctx.stroke();
         ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
       }
-      if (c.wall.baseHeight <= SAME_POINT_FT) {
+      if (bearsOnFooting(c.wall)) {
         // ── CENTRED ON THE CONCRETE ─────────────────────────────────────
         //
         // jb, 20 Nov 2026, on S1: "on 8\" conc wall it will be centered on
@@ -4721,6 +4759,7 @@ if (!window.DraftCutView) {
         }
       }
     });
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-step-ponies', JSON.stringify(sectionStepPonies));
     // ── A WINDOW IN THE CONCRETE (jb, 2 Dec 2026) ─────────────────────────
     //
     // The section cut every foundation wall solid, window or no. Where the
@@ -4855,7 +4894,7 @@ if (!window.DraftCutView) {
     // The house slab spans the HOUSE's bearing walls. A frost-wall garage
     // bears too, but its slab is its own, higher and sloped, so its
     // crossings are kept out of the house span and drawn below.
-    const bearingCrossings = fdnCrossings.filter(c => c.wall.baseHeight <= SAME_POINT_FT && !c.garage);
+    const bearingCrossings = fdnCrossings.filter(c => bearsOnFooting(c.wall) && !c.garage);
     // The house slab, by the same rule as the floors above: its own polygon
     // where there is one, the bearing crossings where there is not. The
     // garage slab is a separate polygon, already flagged, and stays out.
@@ -4977,7 +5016,7 @@ if (!window.DraftCutView) {
     };
     // A frost-wall garage's slab, between the garage's own bearing walls.
     const frostGarages = [...new Set(fdnCrossings
-      .filter(c => c.garage && c.wall.baseHeight <= SAME_POINT_FT && env.garageFoundation(c.garage) === 'frostwall')
+      .filter(c => c.garage && bearsOnFooting(c.wall) && env.garageFoundation(c.garage) === 'frostwall')
       .map(c => c.garage))];
     frostGarages.forEach(garage => {
       const cs = fdnCrossings.filter(c => c.garage === garage);
@@ -5057,7 +5096,7 @@ if (!window.DraftCutView) {
     // Hung grade beams carry a slab poured over the plate on graded fill:
     // the 4" garage slab, its under-slab line dashed, gravel dotted below —
     // section detail only, elevations keep just the buried outline.
-    const beamCrossings = fdnCrossings.filter(c => c.wall.baseHeight > SAME_POINT_FT);
+    const beamCrossings = fdnCrossings.filter(c => !bearsOnFooting(c.wall));
     if (beamCrossings.length) {
       // The slab spans its GARAGE, not the pair of legs the cut happened to
       // clip (audit C5): a cut through a single grade-beam leg used to draw
@@ -5358,7 +5397,7 @@ if (!window.DraftCutView) {
     // AND A FOUNDATION STUB STICKING OUT PAST THE HOUSE (jb, 3 Dec 2026),
     // over the decks behind it: what of it is out of the ground whole, what
     // the ground and a window well hide dotted. The cut footings hide it too.
-    const cutFootings = fdnCrossings.filter(c => c.wall.baseHeight <= SAME_POINT_FT).map(c => {
+    const cutFootings = fdnCrossings.filter(c => bearsOnFooting(c.wall)).map(c => {
       const sp = sectionConcreteSpan(c), mid = (sp.lo + sp.hi) / 2, fw = fdn.footingWidthIn / 12;
       const base = fdn.wallBottom + (Number(c.wall.baseHeight) || 0);
       return { lo: mid - fw / 2, hi: mid + fw / 2, bottom: base - fdn.footingIn / 12, top: base };
@@ -7351,7 +7390,7 @@ if (!window.DraftCutView) {
       const faceTop = standsOn ? firstStorey.floorTop : concTop;
       // Its footing, as the plan draws it.
       const fr = footRects.filter(r => ch.chain.includes(r.wall));
-      const bearing = ch.chain.every(w => !(Number(w.baseHeight) > SAME_POINT_FT));
+      const bearing = ch.chain.every(w => bearsOnFooting(w));
       const fus = fr.flatMap(r => r.ring.map(projU));
       const foot = bearing && fus.length ? { lo: Math.min(...fus), hi: Math.max(...fus),
         bottom: base - (Number(fdn.footingIn) || 0) / 12, top: base } : null;
@@ -9883,6 +9922,17 @@ if (!window.DraftCutView) {
         baseE: fdn.wallBottom + face.base,
         ...footingProj(face),
       }));
+    // A STEPPED WALL'S FOOTING RUNS ON THROUGH ITS STEPS (jb, 21 Dec 2026,
+    // marking E2: the shoulders and the wall lines either side of a step
+    // struck out, the footing run straight to the step and down). Where two
+    // pieces of one stepped wall meet in line, neither footing ends there.
+    fdnGeoms.forEach(g => {
+      if (!(g.wall && g.wall.fdnStep === true)) return;
+      const inLine = u => fdnGeoms.some(o => o !== g && o.wall && o.wall.fdnStep === true
+        && Math.abs(o.depth - g.depth) < 0.05 && (Math.abs(o.lo - u) < 0.02 || Math.abs(o.hi - u) < 0.02));
+      if (inLine(g.lo)) g.projLo = 0;
+      if (inLine(g.hi)) g.projHi = 0;
+    });
     const exposed = fdnGeoms.filter(g => g.topE > fdn.grade)
       .sort((a, b) => a.depth - b.depth);   // far first
     // ── A NEARER FACE HIDES THE PART IT COVERS, NOT ALL OR NOTHING ──────
@@ -10506,9 +10556,15 @@ if (!window.DraftCutView) {
     ctx.strokeStyle = ink(0.5); ctx.lineWidth = 1;
     ctx.setLineDash([5, 4]);
     runs.forEach(run => {
-      const edgeFace = u => run.faces.reduce((best, g) =>
-        Math.min(Math.abs(g.lo - u), Math.abs(g.hi - u))
-          < Math.min(Math.abs(best.lo - u), Math.abs(best.hi - u)) ? g : best);
+      // Of two faces ending at the run's end, the deeper one (jb, 21 Dec
+      // 2026: a stepped-down wall meeting a regular one end on at a corner
+      // drew the regular footing's shoulder as a stray tick over the deeper).
+      const edgeFace = u => run.faces.reduce((best, g) => {
+        const dg = Math.min(Math.abs(g.lo - u), Math.abs(g.hi - u));
+        const db = Math.min(Math.abs(best.lo - u), Math.abs(best.hi - u));
+        if (Math.abs(dg - db) < SAME_POINT_FT) return bottomOf(g) < bottomOf(best) - SAME_POINT_FT ? g : best;
+        return dg < db ? g : best;
+      });
       const leftF = edgeFace(run.lo), rightF = edgeFace(run.hi);
       // Bottom silhouette: the deepest concrete under each stretch of the
       // run — a footing under bearing walls, the beam base where it hangs.
@@ -10733,6 +10789,11 @@ if (!window.DraftCutView) {
           if (b - a < 0.05) continue;
           if (bottomAt((a + b) / 2) > mine - SAME_POINT_FT) continue;
           walls.reduce(clipOut, [{ lo: a, hi: b }])
+            // ... and not inside a stepped wall's deeper concrete, which
+            // stands there wall and footing both (jb, 21 Dec 2026).
+            .flatMap(p => run.faces.filter(o => o !== g && o.wall && o.wall.fdnStep === true
+              && o.bearing && o.baseE <= mine + SAME_POINT_FT && o.topE > mine + SAME_POINT_FT)
+              .map(o => ({ lo: footLo(o), hi: footHi(o) })).reduce(clipOut, [p]))
             .forEach(p => { if (p.hi - p.lo >= 0.05) into.segs.push(p); });
         }
       });
@@ -10800,6 +10861,11 @@ if (!window.DraftCutView) {
           if (lo <= startU + SHOULDER_SLACK_FT || hi >= endU - SHOULDER_SLACK_FT) return;
           if (run.faces.some(o => o !== g && o.baseE <= g.baseE + SAME_POINT_FT
             && o.lo <= lo + SAME_POINT_FT && o.hi >= hi - SAME_POINT_FT)) return;
+          // A stepped wall's deeper footing under the same stretch: the
+          // shoulder would stand in it (jb, 21 Dec 2026).
+          if (run.faces.some(o => o !== g && o.wall && o.wall.fdnStep === true && o.bearing
+            && bottomOf(o) < bottomOf(g) - SAME_POINT_FT
+            && footLo(o) <= lo + SAME_POINT_FT && footHi(o) >= hi - SAME_POINT_FT)) return;
           const key = `${g.baseE.toFixed(4)}|${lo.toFixed(4)}|${hi.toFixed(4)}`;
           if (shoulders.has(key)) return;
           shoulders.add(key);
@@ -10859,6 +10925,10 @@ if (!window.DraftCutView) {
             && o.depth < g.depth - SAME_POINT_FT
             && u > o.lo + 0.05 && u < o.hi - 0.05);
           if (!behind) return;
+          // Not where the next piece of the same stepped wall carries on in
+          // line: that is a step in one wall, drawn by its own pass below.
+          if (g.wall && g.wall.fdnStep === true && run.faces.some(o => o !== g && o.wall && o.wall.fdnStep === true
+            && Math.abs(o.depth - g.depth) < 0.05 && (Math.abs(o.lo - u) < 0.02 || Math.abs(o.hi - u) < 0.02))) return;
           ctx.beginPath();
           ctx.moveTo(X(u), Y(Math.min(g.topE, fdn.grade)));
           ctx.lineTo(X(u), Y(g.baseE));
@@ -10896,6 +10966,115 @@ if (!window.DraftCutView) {
         });
       });
     });
+
+    // ── A STEPPED FOUNDATION WALL SHOWS ITS STEPS (jb, 21 Dec 2026) ──────
+    //
+    // "a typical step down is 2ft down (every 4ft min. usually every 4ft)".
+    // The pieces of a stepped wall are foundation walls end to end, each at
+    // its own top and bottom (footing-outline.js STEPPED FOUNDATION), so the
+    // concrete above grade already fills to each piece's own top. What this
+    // adds, for the nearest face only: the top of concrete where it is lower
+    // than the regular pour and the riser at each step (dashed under grade);
+    // the pony wall framed on a lowered top up to the bearing line, filled
+    // as wall where it is out of the ground; and the footing, which steps
+    // with each piece's bottom and which the silhouette above (the deepest
+    // concrete under each stretch, the far wall's included) cannot show.
+    {
+      const regTop = fdn.wallTop - houseSillPlateFt();
+      const stepFaces = fdnGeoms.filter(g => g.wall && g.wall.fdnStep === true && !g.endOn && !g.garage);
+      const mid = g => (g.lo + g.hi) / 2;
+      const hidden = g => fdnGeoms.some(o => o !== g && o.depth > g.depth + 1
+        && o.lo < mid(g) && o.hi > mid(g) && o.topE >= g.topE - SAME_POINT_FT
+        && !(o.wall && o.wall.fdnStep === true));
+      const shown = stepFaces.filter(g => !hidden(g)).sort((a, b) => a.lo - b.lo);
+      const ponyFinish = g => {
+        const WT = window.DraftWallTypes;
+        if (!(opts && opts.finishes) || !window.DraftFinishPatterns || !WT || !WT.finishAtFt) return null;
+        const first = stack.floors[0];
+        const m = mid(g);
+        const over = faces.filter(f => f.level && f.level.id === first.id && !f.garage && f.wall
+          && Math.min(f.u1, f.u2) < m && Math.max(f.u1, f.u2) > m).sort((a, b) => b.depth - a.depth)[0];
+        if (!over) return null;
+        const sill = faceSillFt(env, over, stack);
+        try {
+          const f = WT.finishAtFt(over.wall, sill + 0.25, { sill, plate: first.wallTop, head: first.wallTop });
+          return f && f.id ? finishById(f.id) : null;
+        } catch (e) { return null; }
+      };
+      const nextTo = (g, u) => shown.find(o => o !== g && Math.abs(o.depth - g.depth) < 0.5
+        && (Math.abs(o.lo - u) < 0.02 || Math.abs(o.hi - u) < 0.02));
+      // A plumb or level line, solid out of the ground and dashed under it.
+      const seg = (u0, e0, u1, e1) => {
+        const lo = Math.min(e0, e1), hi = Math.max(e0, e1);
+        const vertical = Math.abs(u1 - u0) < SAME_POINT_FT;
+        const parts = vertical
+          ? [[Math.max(lo, fdn.grade), hi, false], [lo, Math.min(hi, fdn.grade), true]]
+          : [[e0, e0, e0 < fdn.grade - SAME_POINT_FT]];
+        parts.forEach(([a, b, under]) => {
+          if (vertical && !(b - a > SAME_POINT_FT)) return;
+          ctx.save();
+          ctx.strokeStyle = under ? ink(0.5) : INK;
+          ctx.lineWidth = under ? 1 : 1.25;
+          ctx.setLineDash(under ? [5, 4] : []);
+          ctx.beginPath();
+          if (vertical) { ctx.moveTo(X(u0), Y(a)); ctx.lineTo(X(u0), Y(b)); } else { ctx.moveTo(X(u0), Y(e0)); ctx.lineTo(X(u1), Y(e0)); }
+          ctx.stroke();
+          ctx.restore();
+        });
+      };
+      shown.forEach(g => {
+        const lowered = g.topE < regTop - 1 / 96;
+        if (lowered) {
+          // The pony wall, out of the ground.
+          const from = Math.max(g.topE, fdn.grade);
+          if (fdn.wallTop > from + SAME_POINT_FT) {
+            ctx.save();
+            // Solid: the buried pass above leaves its dash set.
+            ctx.setLineDash([]);
+            ctx.fillStyle = C.face;
+            ctx.fillRect(X(g.lo), Y(fdn.wallTop), (g.hi - g.lo) * pxPerFt, (fdn.wallTop - from) * pxPerFt);
+            // In the finish of the main floor wall standing on it, coursed
+            // with the house, so the siding runs on down to the concrete.
+            const fin = ponyFinish(g);
+            if (fin) {
+              const x0 = X(g.lo), x1 = X(g.hi);
+              ctx.beginPath();
+              ctx.rect(x0, Y(fdn.wallTop), x1 - x0, (fdn.wallTop - from) * pxPerFt);
+              ctx.clip();
+              window.DraftFinishPatterns.drawFinish(ctx, { x0, x1, yTop: Y(fdn.wallTop), yBottom: Y(from), pxPerFt,
+                courseFrom: Y(stack.floors[0].floorBottom - houseSillPlateFt()) }, fin, C);
+            }
+            ctx.restore();
+          }
+          seg(g.lo, g.topE, g.hi, g.topE);
+        }
+        // The riser at each end, to the neighbour's top (or the regular top
+        // at a run's end).
+        [g.lo, g.hi].forEach(u => {
+          const o = nextTo(g, u);
+          const other = o ? o.topE : null;
+          if (other != null && other < g.topE - SAME_POINT_FT) return;   // drawn from the lower side
+          const up = other != null ? other : (lowered ? fdn.wallTop : g.topE);
+          if (up > g.topE + SAME_POINT_FT) seg(u, g.topE, u, up);
+        });
+        // The footing, stepping with the bottom.
+        const bot = bottomOf(g);
+        const nLo = nextTo(g, g.lo), nHi = nextTo(g, g.hi);
+        // The footing's top runs the whole stepped wall once any of it steps
+        // (jb, 21 Dec 2026, marking E2 in blue), and steps with it.
+        const differs = Math.abs(g.baseE - fdn.wallBottom) > 1 / 96
+          || shown.some(o => Math.abs(o.depth - g.depth) < 0.5 && Math.abs(o.baseE - g.baseE) > 1 / 96);
+        if (!differs) return;
+        seg(g.lo, bot, g.hi, bot);
+        seg(g.lo, g.baseE, g.hi, g.baseE);
+        [[g.lo, nLo], [g.hi, nHi]].forEach(([u, o]) => {
+          if (o && o.baseE < g.baseE - SAME_POINT_FT) return;            // the deeper side draws it
+          if (o && Math.abs(o.baseE - g.baseE) < 1 / 96) return;           // no step here
+          const reach = o ? bottomOf(o) : bot;
+          seg(u, Math.min(bot, reach), u, Math.max(g.baseE, o ? o.baseE : g.baseE));
+        });
+      });
+    }
 
     // ── WHERE THE PILES ARE, DASHED ──────────────────────────────────────
     //
