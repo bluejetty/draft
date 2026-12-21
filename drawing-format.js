@@ -76,6 +76,24 @@ if (!window.DraftDrawingFormat) {
     });
     return Object.keys(out).length ? { headroomInk: out } : {};
   };
+  // Their picked LINE and TEXT (jb, 21 Dec 2026), `key -> { matchDims,
+  // lineWeight 1-6, matchText, textSize }`, only what makes sense kept.
+  const HEADROOM_TEXT_SIZES = [0.5, 0.625, 0.75, 0.875, 1.25, 1.5, 1.75, 2, 2.5, 3];
+  const headroomLookSaid = map => {
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
+    const out = {};
+    Object.keys(map).slice(0, 500).forEach(k => {
+      const v = map[k];
+      if (!v || typeof v !== 'object' || String(k).length >= 64) return;
+      const one = {};
+      if (v.matchDims === true) one.matchDims = true;
+      else if (Number.isInteger(Number(v.lineWeight)) && Number(v.lineWeight) >= 1 && Number(v.lineWeight) <= 6) one.lineWeight = Number(v.lineWeight);
+      if (v.matchText === true) one.matchText = true;
+      else if (HEADROOM_TEXT_SIZES.includes(Number(v.textSize))) one.textSize = Number(v.textSize);
+      if (Object.keys(one).length) out[String(k)] = one;
+    });
+    return Object.keys(out).length ? { headroomLook: out } : {};
+  };
   const levelId = (value, levelIds) => {
     const id = Number(value);
     return levelIds.has(id) ? id : null;
@@ -158,6 +176,8 @@ if (!window.DraftDrawingFormat) {
         // THE COLOURS PICKED for its headroom dimensions (jb, 21 Dec 2026),
         // `stairId:flight` -> '#rrggbb'.
         ...headroomInkSaid(cut?.headroomInk),
+        // AND THEIR LINE AND TEXT (jb, 21 Dec 2026: MATCH DIMS / MATCH TEXT).
+        ...headroomLookSaid(cut?.headroomLook),
       };
     }).filter(Boolean);
   };

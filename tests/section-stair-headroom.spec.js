@@ -185,3 +185,100 @@ test('a file with a picked headroom colour opens with it', async ({ page }) => {
   expect(got.find(m => m.key === '1:2').ink).toBe('#ff00aa');
   expect(got.find(m => m.key === '2:2').ink).toBeUndefined();
 });
+
+// ITS LINE AND TEXT (jb, 21 Dec 2026: "i need to be able to change the
+// thickness of the dimension line and text too. can we have another choice to
+// MATCH TEXT and MATCH DIMS to main dims"): held, OBJ / PROP gives LINE
+// (MATCH DIMS, AUTO, the six weights) and TEXT (MATCH TEXT, size); the cut
+// keeps them, the file keeps them, UNDO takes them back.
+async function spyHeadroomInk(page) {
+  await page.evaluate(() => {
+    window.__hrStrokes = []; window.__hrFonts = [];
+    const proto = CanvasRenderingContext2D.prototype;
+    if (!window.__hrSpied) {
+      window.__hrSpied = true;
+      const st = proto.stroke, ft = proto.fillText;
+      proto.stroke = function (...a) {
+        if (String(this.strokeStyle) === '#1d9a3e') window.__hrStrokes.push(Number(this.lineWidth.toFixed(3)));
+        return st.apply(this, a);
+      };
+      proto.fillText = function (t, ...a) {
+        if (/^7'-7 5\/8" HEADROOM$/.test(String(t))) window.__hrFonts.push(String(this.font));
+        return ft.call(this, t, ...a);
+      };
+    }
+    elevHeadroomHeld = null; paint();
+  });
+  return page.evaluate(() => ({ strokes: [...new Set(window.__hrStrokes)].sort(), fonts: [...new Set(window.__hrFonts)] }));
+}
+
+test('a held headroom figure takes MATCH DIMS / a LINE weight and MATCH TEXT / a TEXT size', async ({ page }) => {
+  const d = JB();
+  d.dimStyle = 'archicad';
+  d.textStyle = 'barlow';
+  const errors = await s2(page, d);
+  const before = await spyHeadroomInk(page);
+  expect(before.strokes).toEqual([2]);
+  expect(before.fonts[0]).toMatch(/^500 /);   // Barlow Condensed 600 lettered in Barlow 500
+  await page.locator('#objprop-tab').click();
+  const plate = await page.evaluate(() => elevHeadroomPlates.find(p => p.key === '2:2'));
+  const box = await page.locator('#plan').boundingBox();
+  await page.mouse.click(box.x + plate.x + plate.w / 2, box.y + plate.y + plate.h / 2);
+  const win = page.locator('[data-objprop-kind="elev-headroom"]');
+  await expect(win.locator('[data-elev-headroom-line-auto]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(win.locator('[data-elev-headroom-match-dims]')).toHaveAttribute('aria-pressed', 'false');
+  // A weight: HEAVY 2.5 px, scaled with the sheet's ink as the view's own
+  // lines are; FINE 1 px, the same scale.
+  await win.locator('[data-elev-headroom-weight="4"]').click();
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').look).toEqual({ lineWeight: 4 });
+  const heavy = (await spyHeadroomInk(page)).strokes;
+  expect(heavy.length).toBe(1);
+  expect(heavy[0]).toBeGreaterThan(2);
+  await page.evaluate(() => { elevHeadroomHeld = '2:2'; showElevMarkProps(); paint(); });
+  await win.locator('[data-elev-headroom-weight="2"]').click();
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').look).toEqual({ lineWeight: 2 });
+  const fine = (await spyHeadroomInk(page)).strokes;
+  expect(heavy[0] / fine[0]).toBeCloseTo(2.5, 2);
+  // MATCH DIMS: FINE-SLASH's thin line and slash ticks.
+  await page.evaluate(() => { elevHeadroomHeld = '2:2'; showElevMarkProps(); paint(); });
+  await win.locator('[data-elev-headroom-match-dims]').click();
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').look).toEqual({ matchDims: true });
+  const AD = await page.evaluate(() => window.DraftRender2D.archicadDim2D());
+  const matched = await spyHeadroomInk(page);
+  expect(matched.strokes.length).toBe(2);
+  expect(matched.strokes[1] / matched.strokes[0]).toBeCloseTo(AD.tickWidth / AD.lineWidth, 2);
+  // MATCH TEXT: lettered as the FINE-SLASH dims are (Barlow 400).
+  await page.evaluate(() => { elevHeadroomHeld = '2:2'; showElevMarkProps(); paint(); });
+  await win.locator('[data-elev-headroom-match-text]').click();
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').look).toEqual({ matchDims: true, matchText: true });
+  const lettered = await spyHeadroomInk(page);
+  // (the canvas reads weight 400 back as no weight at all)
+  expect(lettered.fonts[0]).toBe(`${before.fonts[0].split(' ')[1]} Barlow, Arial, sans-serif`);
+  // The other flight's figure is untouched.
+  expect((await marks(page)).find(m => m.key === '1:2').look).toBeUndefined();
+  // A TEXT size takes MATCH TEXT off.
+  await page.evaluate(() => { elevHeadroomHeld = '2:2'; showElevMarkProps(); paint(); });
+  await win.locator('[data-elev-headroom-size="1"]').click();
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').look).toEqual({ matchDims: true, textSize: 1.25 });
+  await expect(win.locator('[data-elev-headroom-size-shown]')).toHaveText('125%');
+  // The file keeps it.
+  const saved = await page.evaluate(() => window.DraftDrawingFormat.cuts(drawing.cuts, new Set(drawing.levels.map(l => l.id))).find(c => c.id === 2).headroomLook);
+  expect(saved).toEqual({ '2:2': { matchDims: true, textSize: 1.25 } });
+  // UNDO walks it back.
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').look).toEqual({ matchDims: true, matchText: true });
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await marks(page)).find(m => m.key === '2:2').look).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('MATCH DIMS on THICK-ARROW dims draws 1 px with arrowheads; a file opens with its look', async ({ page }) => {
+  const d = JB();
+  delete d.dimStyle;
+  d.cuts.find(c => c.id === 2).headroomLook = { '2:2': { matchDims: true, lineWeight: 5, textSize: 9 }, '1:2': { lineWeight: 5 }, '9:9': 'nope' };
+  await s2(page, d);
+  const got = await marks(page);
+  expect(got.find(m => m.key === '2:2').look).toEqual({ matchDims: true });
+  expect(got.find(m => m.key === '1:2').look).toEqual({ lineWeight: 5 });
+  expect((await spyHeadroomInk(page)).strokes).toEqual([1]);
+});

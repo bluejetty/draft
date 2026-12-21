@@ -3727,6 +3727,89 @@
   // draws it from the stair and what is over it -- so the panel says what it
   // reads, gives its COLOUR (kept on the cut) and DELETE. Its size is the view's
   // dimension size (cut-view viewDimTextPx).
+  const elevHeadroomLookRows = (cut, key) => {
+    const frag = document.createDocumentFragment();
+    const LS = window.DraftLineStyles;
+    const CV = window.DraftCutView;
+    const SIZES = (CV && CV.HEADROOM_TEXT_SIZES) || [0.5, 0.625, 0.75, 0.875, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+    const lookNow = (CV && typeof CV.headroomLookOf === 'function' ? CV.headroomLookOf(cut, key) : null) || {};
+    const writeLook = patch => {
+      if (!cut.headroomLook || typeof cut.headroomLook !== 'object') cut.headroomLook = {};
+      const map = cut.headroomLook;
+      const next = { ...lookNow };
+      Object.entries(patch).forEach(([k, v]) => { if (v == null || v === false) delete next[k]; else next[k] = v; });
+      undoStack.push({ kind: 'props', edits: [{ item: map, before: { ...map } }] });
+      if (Object.keys(next).length) map[key] = next; else delete map[key];
+      markDirty();
+      showElevMarkProps();
+      paint();
+    };
+    const chip = (text, data, lit, title, onClick) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'sel-chip';
+      Object.entries(data).forEach(([k, v]) => { b.dataset[k] = v; });
+      b.textContent = text;
+      b.title = title;
+      b.setAttribute('aria-pressed', String(Boolean(lit)));
+      b.classList.toggle('lit', Boolean(lit));
+      b.addEventListener('click', onClick);
+      return b;
+    };
+    const title = text => {
+      const t = document.createElement('div');
+      t.className = 'props-title';
+      t.textContent = text;
+      return t;
+    };
+    // LINE: MATCH DIMS, AUTO, or one of the six weights.
+    frag.append(title('LINE'));
+    const lRow = document.createElement('div');
+    lRow.className = 'chip-row';
+    lRow.dataset.propRow = 'elev-headroom-line';
+    lRow.append(chip('MATCH DIMS', { elevHeadroomMatchDims: '' }, lookNow.matchDims,
+      'Draw this line and its ends the way the other dimensions on this view are drawn (follows the DIMS pick)',
+      () => writeLook({ matchDims: !lookNow.matchDims, lineWeight: null })));
+    lRow.append(chip('AUTO', { elevHeadroomLineAuto: '' }, !lookNow.matchDims && !lookNow.lineWeight,
+      'The headroom line as it always was: 2 px on MODEL, 1 px on the sheets',
+      () => writeLook({ matchDims: null, lineWeight: null })));
+    (LS && LS.WEIGHTS ? LS.WEIGHTS : []).forEach(w => {
+      const b = chip('', { elevHeadroomWeight: String(w.id) }, !lookNow.matchDims && lookNow.lineWeight === w.id,
+        `${w.name} \u2014 ${w.px} px`, () => writeLook({ matchDims: null, lineWeight: w.id }));
+      const bar = document.createElement('span');
+      bar.style.cssText = `display:inline-block;width:22px;height:${w.px}px;background:currentColor;vertical-align:middle;margin-right:5px;`;
+      b.append(bar, document.createTextNode(w.name));
+      lRow.append(b);
+    });
+    frag.append(lRow);
+    // TEXT: MATCH TEXT, or its own size against the dimension size.
+    frag.append(title('TEXT'));
+    const tRow = document.createElement('div');
+    tRow.className = 'chip-row';
+    tRow.dataset.propRow = 'elev-headroom-text';
+    tRow.append(chip('MATCH TEXT', { elevHeadroomMatchText: '' }, lookNow.matchText,
+      'Letter this figure the way the other dimensions on this view are lettered (follows the DIMS and TEXT picks)',
+      () => writeLook({ matchText: !lookNow.matchText, textSize: null })));
+    const sizeNow = lookNow.matchText ? 1 : (Number(lookNow.textSize) > 0 ? Number(lookNow.textSize) : 1);
+    const step = by => {
+      const at = SIZES.indexOf(sizeNow);
+      const near = at >= 0 ? at : SIZES.indexOf(1);
+      const v = SIZES[Math.min(SIZES.length - 1, Math.max(0, near + by))];
+      writeLook({ matchText: null, textSize: v === 1 ? null : v });
+    };
+    const less = chip('\u2212', { elevHeadroomSize: '-1' }, false, 'Smaller text', () => step(-1));
+    less.disabled = sizeNow <= SIZES[0];
+    const shown = document.createElement('span');
+    shown.className = 'sel-help';
+    shown.dataset.elevHeadroomSizeShown = '';
+    shown.textContent = `${Math.round(sizeNow * 100)}%`;
+    shown.style.minWidth = '3.5em';
+    shown.style.textAlign = 'center';
+    const more = chip('+', { elevHeadroomSize: '1' }, false, 'Bigger text', () => step(1));
+    more.disabled = sizeNow >= SIZES[SIZES.length - 1];
+    tRow.append(less, shown, more);
+    frag.append(tRow);
+    return frag;
+  };
   const elevHeadroomPropsNode = key => {
     const box = document.createElement('div');
     box.dataset.propRow = 'elev-headroom';
@@ -3790,6 +3873,13 @@
       cRow.append(pick, auto);
       box.append(cRow);
     }
+    // ITS LINE AND TEXT (jb, 21 Dec 2026: "i need to be able to change the
+    // thickness of the dimension line and text too. can we have another
+    // choice to MATCH TEXT and MATCH DIMS to main dims"): the cut keeps
+    // `headroomLook[key]`. MATCH DIMS draws the line as the view's own
+    // dimensions are (the DIMS pick); MATCH TEXT letters the figure as they
+    // are (the DIMS and TEXT picks). AUTO is the look it always had.
+    if (cut) box.append(elevHeadroomLookRows(cut, key));
     const row = document.createElement('div');
     row.className = 'chip-row';
     const del = document.createElement('button');
