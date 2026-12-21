@@ -1548,6 +1548,7 @@
     };
     const joined = wall => joinedFrame(wall, wallThick(wall), peersOf(wall));
     const raisedEaves = [];
+    let roofBases = null;          // lowerRoofsBelow, filled on first use
     const heelSpans = new Map();   // wall -> the stretches its raised edges run over (heelTopFor)
     env.roofs().forEach(roof => {
       const pts = (roof && roof.points) || [];
@@ -1563,6 +1564,11 @@
       // Which side of an edge the roof lies on: the side its middle is.
       const mid = { x: pts.reduce((t, p) => t + p.x, 0) / n, z: pts.reduce((t, p) => t + p.z, 0) / n };
       const sideOf = (a, b) => Math.sign((mid.x - a.x) * (b.z - a.z) - (mid.z - a.z) * (b.x - a.x));
+      const overOf = i => (Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))
+        ? Number(roof.edgeOverhang[i]) : Number(roof.overhang) || 0);
+      // How far each end of edge i runs past the wall line of the edge it
+      // meets there (that edge's overhang), for heelTopFor's lower-roof trim.
+      const endOvers = i => [Math.max(0, overOf((i + n - 1) % n)), Math.max(0, overOf((i + 1) % n))];
       pts.forEach((a, i) => {
         const kind = roof.edges && roof.edges[i];
         if (kind === 'sloped' || kind === 'joint' || kind === 'flush') return;
@@ -1576,14 +1582,15 @@
           if (!(raise > 0)) return;
           const overG = Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))
             ? Number(roof.edgeOverhang[i]) : Number(roof.overhang) || 0;
-          raisedEaves.push({ a, b: pts[(i + 1) % n], base, lift: raise, reach: overG + 1, inSide: sideOf(a, pts[(i + 1) % n]) });
+          raisedEaves.push({ a, b: pts[(i + 1) % n], base, lift: raise, reach: overG + 1, inSide: sideOf(a, pts[(i + 1) % n]),
+            gable: true, over: overG, roof, ends: endOvers(i) });
           return;
         }
         const lift = (heel ? Math.max(0, Number(heel[i]) || 0) / 12 : 0) + raise;
         if (!(lift > 0)) return;
         const over = Array.isArray(roof.edgeOverhang) && Number.isFinite(Number(roof.edgeOverhang[i]))
           ? Number(roof.edgeOverhang[i]) : Number(roof.overhang) || 0;
-        raisedEaves.push({ a, b: pts[(i + 1) % n], base, lift, reach: over + 1, inSide: sideOf(a, pts[(i + 1) % n]) });
+        raisedEaves.push({ a, b: pts[(i + 1) % n], base, lift, reach: over + 1, inSide: sideOf(a, pts[(i + 1) % n]), roof, ends: endOvers(i) });
       });
     });
     const footedLevels = new Set();
@@ -1595,6 +1602,7 @@
       if (isInteriorWall(wall)) for (let k = n0; k < faces.length; k++) faces[k].ownFloor = true;
       mark(n0, (wall.view || 'plan') === 'foundation' || wall.levelId === 1 ? 'fdn' : `L${wall.levelId}`);
     });
+    heelInfills();
     {
       const n0 = faces.length;
       footedLevels.forEach(levelId => footingSolid(levelId));
@@ -1671,7 +1679,7 @@
       const mid = { x: (wall.start.x + wall.end.x) / 2, z: (wall.start.z + wall.end.z) / 2 };
       let out = top;
       const spans = [];
-      raisedEaves.forEach(({ a, b, base, lift, reach, inSide }) => {
+      raisedEaves.forEach(({ a, b, base, lift, reach, inSide, roof, ends }) => {
         if (Math.abs(base - top) > 0.6) return;
         const gx = b.x - a.x, gz = b.z - a.z;
         const gLen = Math.hypot(gx, gz);
@@ -1688,14 +1696,130 @@
         // the edge (on the side away from the roof) does not climb under it.
         if (off > 0.05 && Math.sign((mid.x - a.x) * gz - (mid.z - a.z) * gx) !== inSide) return;
         // The stretch of the wall (feet from its start) the edge runs over.
-        const tA = ((a.x - wall.start.x) * wx + (a.z - wall.start.z) * wz) / wLen;
-        const tB = ((b.x - wall.start.x) * wx + (b.z - wall.start.z) * wz) / wLen;
+        let tA = ((a.x - wall.start.x) * wx + (a.z - wall.start.z) * wz) / wLen;
+        let tB = ((b.x - wall.start.x) * wx + (b.z - wall.start.z) * wz) / wLen;
+        // NOT OUT OVER A LOWER ROOF (jb, 21 Dec 2026, 119 Bottomley: "on the
+        // left the wall pops up above the roof"). Each end of the edge runs
+        // past the wall line it meets by that edge's overhang; where a lower
+        // roof covers that bit of this wall (the bay roof the side wall runs
+        // on under), the wall stays at its plate there instead of standing
+        // up to the soffit through the lower roof.
+        if (ends) {
+          const dir = tB >= tA ? 1 : -1;
+          const trimA = lowerRoofOver(wall, tA, tA + dir * ends[0], roof, base + lift);
+          const trimB = lowerRoofOver(wall, tB, tB - dir * ends[1], roof, base + lift);
+          if (trimA) tA += dir * ends[0];
+          if (trimB) tB -= dir * ends[1];
+        }
         spans.push([Math.min(tA, tB), Math.max(tA, tB), base + lift]);
         if (along < 0 || along > gLen) return;
         out = Math.max(out, base + lift);
       });
       heelSpans.set(wall, out > top ? spans : null);
       return out;
+    }
+    // Another roof, below `top`, over the wall's stretch t0..t1 (feet from
+    // its start, the middle of it on the wall's line).
+    function lowerRoofsBelow(top, own) {
+      if (!roofBases) {
+        roofBases = [];
+        env.roofs().forEach(r => {
+          if (!r || !Array.isArray(r.points) || r.points.length < 3) return;
+          let b; try { b = CV.roofBaseElev(r, stack, env); } catch (e) { return; }
+          if (Number.isFinite(b)) roofBases.push({ roof: r, base: b });
+        });
+      }
+      return roofBases.filter(o => o.roof !== own && o.base < top - 0.05);
+    }
+    function lowerRoofOver(wall, t0, t1, own, top) {
+      if (!(Math.abs(t1 - t0) > 0.05) || !G.pointInLoop) return false;
+      const wx = wall.end.x - wall.start.x, wz = wall.end.z - wall.start.z;
+      const wLen = Math.hypot(wx, wz);
+      const t = (t0 + t1) / 2;
+      const q = { x: wall.start.x + wx / wLen * t, z: wall.start.z + wz / wLen * t };
+      return lowerRoofsBelow(top, own).some(o => G.pointInLoop(q, o.roof.points));
+    }
+    // THE MAIN WALL CARRIED ON OVER A LOWER ROOF (jb, 21 Dec 2026, 119
+    // Bottomley: "the little extra wall and different color wall showing in
+    // little triangle areas above the 2nd front roof ... it would be better
+    // if the main wall siding hatch filled in these areas"). A raised gable
+    // end stands on its wall line, the heel band (plate to raised plate)
+    // under it. Where a bay or porch jogs out under its own lower roof, no
+    // wall is drawn on that line, so between the lower roof and the gable
+    // the house stood open. Each such stretch of the line, with a lower roof
+    // outside it and no wall on it, is filled plate to raised plate by a
+    // copy of the wall the line does carry (its finish, its thickness); the
+    // lower roof hides all of it but what shows above its slope.
+    function heelInfills() {
+      raisedEaves.forEach(({ a, b, base, lift, inSide, gable, over, roof }) => {
+        if (!gable || !(lift > 0.05)) return;
+        const gx = b.x - a.x, gz = b.z - a.z;
+        const gLen = Math.hypot(gx, gz);
+        if (!(gLen > 1e-6)) return;
+        const ux = gx / gLen, uz = gz / gLen;
+        // In toward the roof.
+        let nx = -uz, nz = ux;
+        if (Math.sign((-uz) * gz - ux * gx) === 0) return;
+        const sideN = Math.sign((a.x + nx - a.x) * gz - (a.z + nz - a.z) * gx);
+        if (sideN !== inSide) { nx = -nx; nz = -nz; }
+        const L0 = { x: a.x + nx * over, z: a.z + nz * over };
+        const at = (t, off) => ({ x: L0.x + ux * t + nx * off, z: L0.z + uz * t + nz * off });
+        // Walls standing on the line, on the plate this roof bears on.
+        const onLine = env.walls().filter(w => {
+          if (!w || !w.start || !w.end || (w.view || 'plan') !== 'plan' || w.levelId <= 1 || isInteriorWall(w)) return false;
+          const storey = levelById[w.levelId];
+          if (!storey || Math.abs(storey.wallTop - base) > 0.6) return false;
+          const wx = w.end.x - w.start.x, wz = w.end.z - w.start.z;
+          const wLen = Math.hypot(wx, wz);
+          if (!(wLen > 1e-6) || Math.abs(wx * uz - wz * ux) / wLen > 0.02) return false;
+          const off = q => (q.x - L0.x) * nx + (q.z - L0.z) * nz;
+          return Math.abs(off(w.start)) < 0.1 && Math.abs(off(w.end)) < 0.1;
+        }).map(w => {
+          const t = q => (q.x - L0.x) * ux + (q.z - L0.z) * uz;
+          return { wall: w, lo: Math.min(t(w.start), t(w.end)), hi: Math.max(t(w.start), t(w.end)) };
+        });
+        if (!onLine.length) return;
+        const lower = lowerRoofsBelow(base + lift, roof);
+        if (!lower.length) return;
+        // Break points: wall ends and the lower roofs' corners, on the line.
+        const cuts = new Set([0, gLen]);
+        onLine.forEach(o => { cuts.add(o.lo); cuts.add(o.hi); });
+        lower.forEach(o => o.roof.points.forEach(q => cuts.add((q.x - L0.x) * ux + (q.z - L0.z) * uz)));
+        const ts = [...cuts].filter(t => t >= -1e-6 && t <= gLen + 1e-6).sort((p, q) => p - q);
+        const runs = [];
+        for (let i = 0; i + 1 < ts.length; i += 1) {
+          const t0 = ts[i], t1 = ts[i + 1];
+          if (!(t1 - t0 > 0.05)) continue;
+          const tm = (t0 + t1) / 2;
+          if (onLine.some(o => tm > o.lo - 1e-6 && tm < o.hi + 1e-6)) continue;
+          // A lower roof just outside the line, and this roof just inside it.
+          if (!lower.some(o => G.pointInLoop(at(tm, -0.3), o.roof.points))) continue;
+          if (!G.pointInLoop(at(tm, 0.3), roof.points)) continue;
+          const last = runs[runs.length - 1];
+          if (last && t0 - last[1] < 0.06) last[1] = t1; else runs.push([t0, t1]);
+        }
+        runs.forEach(([t0, t1]) => {
+          // The wall the line carries nearest the run lends its finish.
+          const gap = o => Math.max(0, o.lo - t1, t0 - o.hi);
+          const donor = onLine.slice().sort((p, q) => gap(p) - gap(q))[0].wall;
+          const storey = levelById[donor.levelId];
+          // Along the donor's own stored line, so its reference line holds.
+          const dx = donor.end.x - donor.start.x, dz = donor.end.z - donor.start.z;
+          const dLen = Math.hypot(dx, dz);
+          const dt = t => { const q = at(t, 0); return ((q.x - donor.start.x) * dx + (q.z - donor.start.z) * dz) / dLen; };
+          const onDonor = s => ({ x: donor.start.x + dx / dLen * s, z: donor.start.z + dz / dLen * s });
+          const copy = { ...donor, id: `${donor.id}~heel`, start: onDonor(dt(t0)), end: onDonor(dt(t1)), finishBands: [] };
+          const frame = wallFrame(copy, wallThick(donor));
+          if (!frame) return;
+          frame.t0 = 0; frame.t1 = frame.len;
+          const n0 = faces.length;
+          const bottom = CV.faceSillFt(env, { level: storey, garage: null }, stack);
+          const paint = paintFor(copy, frame, bottom, base + lift, base);
+          wallWithOpenings(frame, base, base + lift, [], 'wall', COLOURS.wall, faces, counts, paint);
+          finishSkin(copy, frame, base, base + lift, paint, [], storey.floorTop, n0);
+          mark(n0, `L${donor.levelId}`);
+        });
+      });
     }
     // A CLIMBED WALL IN PIECES: the stretches its raised edges run over
     // stand at the raised top, the rest at the plate -- [t0, t1, top] in
