@@ -142,6 +142,39 @@ test('saving over a different house already online asks twice', async ({ page })
   expect(JSON.parse(bucket.get('smith-house').body.toString()).walls.length).toBe(4);
 });
 
+test('SAVE ONLINE lists what is already online; pressing one saves over it (jb, 21 Dec 2026)', async ({ page }) => {
+  const { bucket } = await standInWorker(page, {
+    'smith-house': { body: Buffer.from('{"version":1}'), fileName: 'SMITH.draft' },
+    'north': { body: Buffer.from('{"version":1}'), fileName: 'NORTH.draft' },
+  });
+  await openWithPad(page, '3DBONES', BOX, { password: PASSWORD });
+  await page.locator('#file-online').click();
+  const card = page.locator('#save-online');
+  const pick = card.locator('[data-online-save-list]');
+  await expect(card.locator('[data-online-save-pick]')).toBeVisible();
+  await expect(pick.locator('tr[data-pick-project]')).toHaveCount(2);
+  await pick.locator('tr[data-pick-project="smith-house"] button').click();
+  await expect(card.locator('[data-online-name]')).toHaveValue('smith-house');
+  await expect(pick.locator('tr[data-pick-project="smith-house"]')).toHaveClass(/picked/);
+  await expect(card.locator('[data-online-link-preview]')).toContainText('/viewer/smith-house');
+  await card.locator('[data-online-save-go]').click();
+  await expect(card.locator('[data-online-save-go]')).toHaveText('REPLACE SMITH-HOUSE?');
+  await card.locator('[data-online-save-go]').click();
+  await page.waitForFunction(() => document.body.dataset.savedOnline === 'smith-house');
+  expect(JSON.parse(bucket.get('smith-house').body.toString()).walls.length).toBe(4);
+  expect(bucket.get('north').body.toString()).toBe('{"version":1}');
+});
+
+test('SAVE ONLINE with nothing online yet shows no list', async ({ page }) => {
+  await standInWorker(page);
+  await openWithPad(page, '3DBONES', BOX, { password: PASSWORD });
+  await page.locator('#file-online').click();
+  const card = page.locator('#save-online');
+  await expect(card.locator('[data-online-save]')).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(card.locator('[data-online-save-pick]')).toBeHidden();
+});
+
 test('OPEN ONLINE lists the projects and opens one to keep editing', async ({ page }) => {
   const three = JSON.stringify(drawing(BOX.slice(0, 3)));
   await standInWorker(page, { 'jones-garage': { body: Buffer.from(three), fileName: 'JONES-GARAGE.draft' } });
