@@ -1628,9 +1628,22 @@
       try {
         rects = FO.footingRects({ walls: env.walls(), levelId, levelAssemblies: saved && saved.levelAssemblies });
       } catch (e) { rects = []; }
-      const rings = rects.map(r => r.ring).filter(r => r && r.length >= 3);
+      // A STEPPED WALL'S FOOTING STEPS WITH IT (jb, 21 Dec 2026): each
+      // piece's footing tops out at its own base, so the rectangles go up as
+      // one solid per height, lapping where they meet at a step.
+      const depth = fdn.wallBottom - fdn.footingBottom;
+      const byBase = new Map();
+      rects.forEach(r => {
+        const base = Math.round(num(r.wall && r.wall.baseHeight) * 192) / 192;
+        if (!byBase.has(base)) byBase.set(base, []);
+        byBase.get(base).push(r);
+      });
+      byBase.forEach((list, base) => footingSolidAt(list.map(r => r.ring).filter(r => r && r.length >= 3),
+        fdn.wallBottom + base, fdn.wallBottom + base - depth));
+    }
+    function footingSolidAt(rings, top, bottom) {
+      const FO = window.DraftFootingOutline;
       if (!rings.length) return;
-      const top = fdn.wallBottom, bottom = fdn.footingBottom;
       if (!(top - bottom > 1e-4)) return;
       // A PRINT is closed solids a slicer welds: a box per rectangle, the
       // boxes lapping where footings meet, as a printer takes them.
@@ -1851,6 +1864,23 @@
       return { ...frame, t0: a, t1: b, free,
         ends: { lo: [keepLo ? E.lo[0] : a, keepHi ? E.lo[1] : b], hi: [keepLo ? E.hi[0] : a, keepHi ? E.hi[1] : b] } };
     }
+    // The record a stepped piece's pony wall is painted as: the piece's
+    // line, on the first storey (so inside and outside are read off the
+    // floor it carries), in the finish of the main floor wall standing on it.
+    function ponyOver(wall) {
+      const first = (stack.floors || []).filter(l => l && Number(l.id) !== 1).slice().sort((a, b) => a.floorTop - b.floorTop)[0] || null;
+      const levelId = first ? first.id : 3;
+      const wx = wall.end.x - wall.start.x, wz = wall.end.z - wall.start.z, wl = Math.hypot(wx, wz) || 1;
+      const mid = { x: (wall.start.x + wall.end.x) / 2, z: (wall.start.z + wall.end.z) / 2 };
+      const above = env.walls().find(w => w && Number(w.levelId) === Number(levelId) && (w.view || 'plan') === 'plan'
+        && w.start && w.end && Math.abs((w.end.x - w.start.x) * wz - (w.end.z - w.start.z) * wx)
+          / ((Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z) || 1) * wl) < 0.05
+        && Math.abs(((mid.x - w.start.x) * (w.end.z - w.start.z) - (mid.z - w.start.z) * (w.end.x - w.start.x))
+          / (Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z) || 1)) < 1.5);
+      const keep = above ? { finish: above.finish, finishColor: above.finishColor, finishBands: above.finishBands,
+        sideFinishes: above.sideFinishes, sideColors: above.sideColors } : {};
+      return { ...wall, ...keep, levelId, view: 'plan', fdnStep: undefined };
+    }
     function wallOne(wall) {
       const view = wall.view || 'plan';
       if (view === 'foundation') {
@@ -1864,6 +1894,16 @@
         const fFrame = joined(wall);
         wallWithOpenings(fFrame, bottom, top, holesFor(wall, bottom, top, garage),
           'foundation', COLOURS.foundation, faces, counts, garage ? null : withPlate(basementGyp(wall, fFrame, bottom, top), Math.max(bottom, fdn.slabTop)));
+        // A STEPPED PIECE'S PONY WALL (jb, 21 Dec 2026: "usually a 2x6 pony
+        // wall or whatever is being used for the main floor wall type"):
+        // framed from its lowered top of concrete up to the bearing line,
+        // wearing the finish of the main floor wall over it.
+        if (!garage && wall.fdnStep === true && fdn.wallTop - plateFt - top > 1 / 96) {
+          const pony = ponyOver(wall);
+          const pPaint = paintFor(pony, fFrame, top, fdn.wallTop, fdn.wallTop);
+          wallWithOpenings(fFrame, top, fdn.wallTop, holesFor(wall, top, fdn.wallTop, null),
+            'wall', COLOURS.wall, faces, counts, withPlate(pPaint, top));
+        }
         // The strip footing under a wall that bears on one (base at 0).
         // Bearing CONCRETE (8" concrete, ICF, the stock 8" CONC + 2X6) is
         // footed as one solid after the walls (footingSolids), from the

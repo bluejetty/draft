@@ -22,6 +22,16 @@ if (!window.DraftFootingOutline) {
 (() => {
   const EPS = 1e-6;
   const TOUCH_FT = 0.05;
+  // A PIECE OF A STEPPED FOUNDATION WALL (jb, 21 Dec 2026; see the STEPPED
+  // FOUNDATION section below). Its BASE may sit above the footing level and
+  // it still bears on a footing of its own -- not a grade beam hung off
+  // piles, which is what a raised base means on any other foundation wall.
+  const isStepPiece = wall => !!(wall && wall.fdnStep === true
+    && (wall.view || 'plan') === 'foundation');
+  // ... unless it is set GRADE BEAM ON PILES (jb, 21 Dec 2026: "other times
+  // it might be a 2ft deep grade beam - min but sometimes deeper.. with piles
+  // every so often"): then it hangs, no footing, on the piles drawn under it.
+  const isHungPiece = wall => isStepPiece(wall) && wall.fdnHung === true;
   // The concrete a strip footing sits under. A PT wood foundation stands on
   // gravel, not a poured strip, and a grade beam hung off piles has none.
   const FOOTED_TYPES = ['concrete_8', 'icf', 'icf_13'];
@@ -30,7 +40,7 @@ if (!window.DraftFootingOutline) {
   const isFooted = wall => wall && (wall.view || 'plan') === 'foundation'
     && (FOOTED_TYPES.includes(String(wall.wallType || ''))
       || !!(typeof window !== 'undefined' && window.DraftWallTypes?.isStockWallType?.(wall.wallType)))
-    && !(Number(wall.baseHeight) > 0.01);
+    && (!(Number(wall.baseHeight) > 0.01) || isStepPiece(wall)) && !isHungPiece(wall);
 
   // The footing's projection past each face, in feet. The OUTSIDE one is a
   // clean 1/2" ("try to keep it to 1/2""), rounded down, and what is left of
@@ -378,6 +388,253 @@ if (!window.DraftFootingOutline) {
     ctx.restore();
   };
 
-  window.DraftFootingOutline = Object.freeze({ footingOutline, footingRects, drainTileLines, outlineOf, drawFootingOutline2D, projectionFt, isFooted, concreteBandIn });
+  // ── STEPPED FOUNDATION WALLS (jb, 21 Dec 2026) ─────────────────────────
+  //
+  // "later i will need to add stepped down foundation wall for walkout"; "i
+  // will want to mark on the foundation where the steps down will be myself
+  // so i can be precise"; "sometimes the top will stay at the regular
+  // foundation height before dropping so the top and bottom of the stepped
+  // foundation walls will need to have two entry options"; "a typical step
+  // down is 2ft down ... usually every 4ft but sometimes only go 1ft down or
+  // 1'6 etc."
+  //
+  // A STEPPED WALL IS ITS PIECES: a straight run of foundation walls end to
+  // end, each cut where it steps (`fdnStep: true` on every piece), each with
+  // its own TOP (topHeight) and BOTTOM (baseHeight, up from the regular
+  // bottom; negative is deeper). Everything that draws a foundation wall
+  // already draws a piece; what is new is that a piece whose bottom is
+  // raised still stands on a footing (isStepPiece above).
+  //
+  // WHERE A STEP CAN GO is where the forms break (jb's pick, 21 Dec): 2'-0"
+  // panels with a 4"x4" inside corner, so on an 8" wall the joints land at
+  // 1'-0", 3'-0", 5'-0" ... from the OUTSIDE corner. The first good step is
+  // 3'-0" back, then every 4'-0" ("that should be easy for a foundation guy
+  // to adjust to his form type if he needs to"). Each end of a run is laid
+  // out from its own corner; the filler goes in the middle.
+  const STEP_FORM = Object.freeze({ cornerFt: 1, panelFt: 2, firstFt: 3, everyFt: 4, dropFt: 2 });
+  const STEP_SAME_FT = 1e-3;
+
+  // The regular TOP of concrete a drop is measured from: PROJECT's
+  // foundation height, as a wall top (the pour, not the bearing line).
+  const regularPourFt = (levelAssemblies, levelId = 1) => {
+    const LA = window.DraftLevelAssembly;
+    if (!LA || !LA.levelAssemblyFor) return 8;
+    const h = LA.storeyWallTopFt(levelId, LA.levelAssemblyFor(levelAssemblies, levelId).wallHeightFt);
+    return Number.isFinite(h) ? h : 8;
+  };
+
+  // THE STRAIGHT RUN A FOUNDATION WALL IS PART OF: every foundation wall on
+  // its level on the same line, end to end with it. `s` is along `u` from
+  // the picked wall's start; the run's ends are its corners.
+  const stepRun = (walls, wall) => {
+    if (!wall || !wall.start || !wall.end || (wall.view || 'plan') !== 'foundation') return null;
+    const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.01) return null;
+    const o = { x: wall.start.x, z: wall.start.z };
+    const u = { x: dx / len, z: dz / len }, n = { x: -u.z, z: u.x };
+    const sOf = p => (p.x - o.x) * u.x + (p.z - o.z) * u.z;
+    const off = p => (p.x - o.x) * n.x + (p.z - o.z) * n.z;
+    const line = (walls || []).filter(w => w && w.start && w.end && (w.view || 'plan') === 'foundation'
+      && Number(w.levelId) === Number(wall.levelId)
+      && Math.abs(off(w.start)) < STEP_SAME_FT * 10 && Math.abs(off(w.end)) < STEP_SAME_FT * 10)
+      .map(w => {
+        const a = sOf(w.start), b = sOf(w.end);
+        return { wall: w, a: Math.min(a, b), b: Math.max(a, b), flip: b < a };
+      })
+      .filter(p => p.b - p.a > 0.01)
+      .sort((p, q) => p.a - q.a);
+    const at = line.findIndex(p => p.wall === wall);
+    if (at < 0) return null;
+    // A CORNER ENDS THE RUN: where a foundation wall off the line meets it,
+    // that is the outside corner the forms are laid out from, even when a
+    // stub carries on in line past it (TIMBER's front stubs under the
+    // columns).
+    const crossAt = s => {
+      const p = { x: o.x + u.x * s, z: o.z + u.z * s };
+      return (walls || []).some(w => w && w.start && w.end && (w.view || 'plan') === 'foundation'
+        && Number(w.levelId) === Number(wall.levelId) && !line.some(q => q.wall === w)
+        && (Math.hypot(w.start.x - p.x, w.start.z - p.z) < 0.05 || Math.hypot(w.end.x - p.x, w.end.z - p.z) < 0.05));
+    };
+    let lo = at, hi = at;
+    while (lo > 0 && Math.abs(line[lo - 1].b - line[lo].a) < STEP_SAME_FT * 10 && !crossAt(line[lo].a)) lo -= 1;
+    while (hi < line.length - 1 && Math.abs(line[hi + 1].a - line[hi].b) < STEP_SAME_FT * 10 && !crossAt(line[hi].b)) hi += 1;
+    const pieces = line.slice(lo, hi + 1);
+    const s0 = pieces[0].a, s1 = pieces[pieces.length - 1].b;
+    const point = s => ({ x: o.x + u.x * s, z: o.z + u.z * s });
+    return { origin: o, u, n, s0, s1, len: s1 - s0, pieces, point, sOf,
+      levelId: wall.levelId, start: point(s0), end: point(s1) };
+  };
+
+  // THE FORM JOINTS ALONG A RUN, as `t` from the run's start: every 2'-0"
+  // from 1'-0" off each corner, each corner's own up to the middle.
+  // `suggested`: 3'-0" from a corner and every 4'-0" after it.
+  const stepLines = run => {
+    if (!run || !(run.len > 0)) return [];
+    const L = run.len, half = L / 2, out = [];
+    const F = STEP_FORM;
+    const good = k => k >= F.firstFt - 1e-6 && Math.abs(((k - F.firstFt) / F.everyFt) - Math.round((k - F.firstFt) / F.everyFt)) < 1e-6;
+    for (let k = F.cornerFt; k < L - 0.25; k += F.panelFt) {
+      if (k <= half + 1e-6) out.push({ t: k, fromStart: true, k, suggested: good(k) });
+      const t = L - k;
+      if (t > half + 1e-6 && t > 0.25) out.push({ t, fromStart: false, k, suggested: good(k) });
+    }
+    return out.sort((a, b) => a.t - b.t);
+  };
+
+  // The drops a piece stands at, against the regular top and bottom: down is
+  // positive. A top stored over the pour (the doubled plate of older files)
+  // reads as no drop; the concrete is drawn at the pour either way.
+  const pieceDrops = (wall, regularTop) => {
+    const r = v => Math.round(v * 192) / 192;
+    const top = Number(wall.topHeight);
+    const topDrop = Number.isFinite(top) && top < regularTop - 1 / 96 ? r(regularTop - top) : 0;
+    const botDrop = r(-(Number(wall.baseHeight) || 0));
+    return { top: topDrop, bottom: Math.abs(botDrop) < 1 / 192 ? 0 : botDrop };
+  };
+
+  // EVERY STEP ON A LEVEL, for the plan and the sheet: where two pieces of a
+  // stepped run meet and their top or bottom differ. Each carries the drops
+  // of both sides and the side that is outside the building.
+  const stepMarks = ({ walls, levelId, levelAssemblies }) => {
+    const all = (walls || []).filter(w => w && Number(w.levelId) === Number(levelId)
+      && (w.view || 'plan') === 'foundation' && w.start && w.end);
+    const steps = all.filter(isStepPiece);
+    if (!steps.length) return [];
+    const regular = regularPourFt(levelAssemblies, levelId);
+    const enclosed = p => {
+      let odd = false;
+      all.forEach(w => {
+        const a = w.start, b = w.end;
+        if ((a.z > p.z) !== (b.z > p.z)) {
+          const x = a.x + (p.z - a.z) * (b.x - a.x) / (b.z - a.z);
+          if (x > p.x) odd = !odd;
+        }
+      });
+      return odd;
+    };
+    const seen = new Set(), out = [], corners = new Set();
+    steps.forEach(wall => {
+      if (seen.has(wall)) return;
+      const run = stepRun(all, wall);
+      if (!run) return;
+      run.pieces.forEach(p => seen.add(p.wall));
+      for (let i = 0; i + 1 < run.pieces.length; i += 1) {
+        const A = run.pieces[i], B = run.pieces[i + 1];
+        if (!isStepPiece(A.wall) && !isStepPiece(B.wall)) continue;
+        const dA = pieceDrops(A.wall, regular), dB = pieceDrops(B.wall, regular);
+        if (Math.abs(dA.top - dB.top) < 1 / 192 && Math.abs(dA.bottom - dB.bottom) < 1 / 192) continue;
+        const p = run.point(A.b);
+        const pos = enclosed({ x: p.x + run.n.x * 0.75, z: p.z + run.n.z * 0.75 });
+        const neg = enclosed({ x: p.x - run.n.x * 0.75, z: p.z - run.n.z * 0.75 });
+        const sign = pos && !neg ? -1 : 1;
+        out.push({ at: p, u: run.u, out: { x: run.n.x * sign, z: run.n.z * sign },
+          before: dA, after: dB, footingStep: Math.abs(dA.bottom - dB.bottom) >= 1 / 192,
+          walls: [A.wall, B.wall] });
+      }
+      // ── AND AT A CORNER (jb, 21 Dec 2026) ─────────────────────────────
+      // A back wall dropped all the way across meets the side walls at the
+      // corners: the drops either side of the corner are written there too,
+      // the wall round the corner first, then this run's end piece.
+      const ends = [[run.s0, run.pieces[0], 1], [run.s1, run.pieces[run.pieces.length - 1], -1]];
+      ends.forEach(([sEnd, piece, into]) => {
+        if (!piece) return;
+        const p = run.point(sEnd);
+        const key = `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
+        if (corners.has(key)) return;
+        const other = all.find(w => !run.pieces.some(q => q.wall === w)
+          && [w.start, w.end].some(v => Math.hypot(v.x - p.x, v.z - p.z) < 0.5));
+        if (!other) return;
+        const dO = pieceDrops(other, regular), dP = pieceDrops(piece.wall, regular);
+        if (Math.abs(dO.top - dP.top) < 1 / 192 && Math.abs(dO.bottom - dP.bottom) < 1 / 192) return;
+        corners.add(key);
+        const u = { x: run.u.x * into, z: run.u.z * into };
+        const pos = enclosed({ x: p.x + run.n.x * 0.75 + u.x * 1.5, z: p.z + run.n.z * 0.75 + u.z * 1.5 });
+        const neg = enclosed({ x: p.x - run.n.x * 0.75 + u.x * 1.5, z: p.z - run.n.z * 0.75 + u.z * 1.5 });
+        const sign = pos && !neg ? -1 : 1;
+        out.push({ at: p, u, out: { x: run.n.x * sign, z: run.n.z * sign },
+          before: dO, after: dP, footingStep: Math.abs(dO.bottom - dP.bottom) >= 1 / 192,
+          walls: [other, piece.wall], corner: true });
+      });
+    });
+    return out;
+  };
+
+  // T/C and B/C beside each step line, a drop as "-2'-0"" (up as "+").
+  const dropText = (feet, fmt) => {
+    if (Math.abs(feet) < 1 / 192) return '0"';
+    const f = fmt || (window.DraftFormatters && window.DraftFormatters.formatArchitecturalInches);
+    const body = f ? f(Math.abs(feet) * 12) : `${(Math.abs(feet) * 12).toFixed(1)}"`;
+    return `${feet > 0 ? '-' : '+'}${body}`;
+  };
+  // The step line across the wall and footing, solid, and the two pieces'
+  // drops written outside it, each on its own side of the line.
+  const drawStepMarks2D = (ctx, toS, marks, { ink = '#1d1f20', font = "600 10px 'Barlow Condensed', system-ui, sans-serif", alpha = 1 } = {}) => {
+    const list = Array.isArray(marks) ? marks : [];
+    if (!list.length) return;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.strokeStyle = ink;
+    ctx.fillStyle = ink;
+    ctx.lineWidth = 1.5;
+    ctx.font = font;
+    // STEPS CLOSE TOGETHER (2'-0" apart is common) would write over each
+    // other: a block that would land on one already written moves out
+    // another two lines, and its step line runs on out to it.
+    const taken = [];
+    const hits = r => taken.some(o => r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0);
+    const lh = 11;
+    list.forEach(m => {
+      const P = (along, outFt) => toS({ x: m.at.x + m.u.x * along + m.out.x * outFt, z: m.at.z + m.u.z * along + m.out.z * outFt });
+      // Written along the wall, reading upright.
+      const s0 = P(0, 0), s1 = P(1, 0);
+      let ang = Math.atan2(s1.y - s0.y, s1.x - s0.x);
+      let flip = 1;
+      if (ang > Math.PI / 2 || ang < -Math.PI / 2) { ang += Math.PI; flip = -1; }
+      const px = Math.hypot(s1.x - s0.x, s1.y - s0.y) || 1;   // px per foot
+      const blocks = [[m.before, -1], [m.after, 1]].map(([d, side]) => {
+        const lines = [`T/C ${dropText(d.top)}`, `B/C ${dropText(d.bottom)}`];
+        const w = Math.max(...lines.map(t => ctx.measureText(t).width));
+        return { d, side, lines, w };
+      });
+      // The screen box a block covers when written `outPx` off the wall.
+      const boxAt = (blk, outPx) => {
+        const at = P(blk.side * 0.25, 1.4 + outPx / px);
+        const far = P(blk.side * 0.25, 1.4 + (outPx + 1.5 * lh) / px);
+        const along = P(blk.side * 0.25 + blk.side * blk.w / px, 1.4 + outPx / px);
+        const xs = [at.x, far.x, along.x, along.x + far.x - at.x], ys = [at.y, far.y, along.y, along.y + far.y - at.y];
+        const pad = lh / 2;
+        return { x0: Math.min(...xs) - pad, x1: Math.max(...xs) + pad, y0: Math.min(...ys) - pad, y1: Math.max(...ys) + pad };
+      };
+      let tier = 0;
+      while (tier < 6 && blocks.some(b => hits(boxAt(b, 9 + tier * 2.2 * lh)))) tier++;
+      const outPx = 9 + tier * 2.2 * lh;
+      const a = P(0, -1.6), b = P(0, 1.4 + (tier ? (outPx + 2 * lh) / px : 0));
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      blocks.forEach(blk => {
+        taken.push(boxAt(blk, outPx));
+        const at = P(blk.side * 0.25, 1.4 + outPx / px);
+        ctx.save();
+        ctx.translate(at.x, at.y);
+        ctx.rotate(ang);
+        ctx.textAlign = blk.side * flip > 0 ? 'left' : 'right';
+        ctx.textBaseline = 'middle';
+        // Outside first: the line nearer the wall is T/C, the next B/C.
+        const q = P(blk.side * 0.25, 2.4 + outPx / px);
+        const dx = q.x - at.x, dy = q.y - at.y;
+        const outY = (-Math.sin(ang) * dx + Math.cos(ang) * dy) >= 0 ? 1 : -1;
+        ctx.fillText(blk.lines[0], 0, 0);
+        ctx.fillText(blk.lines[1], 0, outY * lh);
+        ctx.restore();
+      });
+    });
+    ctx.restore();
+  };
+
+  window.DraftFootingOutline = Object.freeze({ footingOutline, footingRects, drainTileLines, outlineOf, drawFootingOutline2D, projectionFt, isFooted, concreteBandIn,
+    isStepPiece, isHungPiece, STEP_FORM, regularPourFt, stepRun, stepLines, pieceDrops, stepMarks, dropText, drawStepMarks2D });
 })();
 }

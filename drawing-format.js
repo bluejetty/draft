@@ -1470,6 +1470,11 @@ if (!window.DraftDrawingFormat) {
         // A PONY WALL (jb, 2 Dec 2026; pony-walls.js): its top set by the
         // stair beside it. Kept when it is an object, its numbers bounded.
         ...(ponyOf(wall) ? { pony: ponyOf(wall) } : {}),
+        // A PIECE OF A STEPPED FOUNDATION WALL (jb, 21 Dec 2026;
+        // footing-outline.js STEPPED FOUNDATION): bears on a footing of its
+        // own whatever its BASE says.
+        ...(wall?.fdnStep === true && wall?.view === 'foundation' ? { fdnStep: true } : {}),
+        ...(wall?.fdnStep === true && wall?.fdnHung === true && wall?.view === 'foundation' ? { fdnHung: true } : {}),
         // THE ROOF A CAVITY WALL CLOSES IN UNDER (boneyard-edit.js roofHood):
         // the walls an upper roof stands on where it runs out over the main
         // roof, regenerated whenever that roof is pushed -- so they carry the
