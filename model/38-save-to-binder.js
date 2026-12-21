@@ -79,6 +79,13 @@
     <p class="online-small binder-in">IN THIS BINDER <button type="button" id="binder-refresh" data-binder-refresh>LIST</button>
       <a data-binder-page target="_blank" rel="noopener">OPEN BINDER</a></p>
     <table class="online-list" data-binder-list></table>
+  </div>
+  <div class="binder-done" data-binder-done hidden role="alertdialog" aria-labelledby="binder-done-said">
+    <div class="promote-card">
+      <p class="binder-head">SAVED</p>
+      <p class="binder-done-said" id="binder-done-said" data-binder-done-said></p>
+      <div class="promote-row"><button type="button" id="binder-ok" data-binder-ok>OK</button></div>
+    </div>
   </div>`;
   document.body.append(binderBox);
   const bq = sel => binderBox.querySelector(sel);
@@ -90,7 +97,21 @@
     el.textContent = text || '';
     el.dataset.kind = warn ? 'error' : '';
   };
-  const binderClose = () => { binderBox.hidden = true; binderSaid(''); bq('[data-binder-anyway]').hidden = true; };
+  const binderClose = () => {
+    binderBox.hidden = true;
+    binderSaid('');
+    bq('[data-binder-anyway]').hidden = true;
+    bq('[data-binder-done]').hidden = true;
+  };
+  // jb, 21 Dec 2026: "after its save we should make a popup that tells the
+  // guy its saved and then ask him to press ok and then close down that
+  // binder window". Only a save that went in (or was already there, "no new
+  // version needed") shows it; a refusal keeps the card open to fix.
+  const showSavedPopup = text => {
+    bq('[data-binder-done-said]').textContent = text;
+    bq('[data-binder-done]').hidden = false;
+    bq('[data-binder-ok]').focus();
+  };
   const paintPageLink = () => {
     const job = B.cleanJob(binderJobBox.value);
     const a = bq('[data-binder-page]');
@@ -229,6 +250,7 @@
     binderSaid(savedWords(job, fileName, r));
     sayOnStrip(savedWords(job, fileName, r));
     paintPageLink();
+    showSavedPopup(savedWords(job, fileName, r));
     await paintBinderList();
   };
 
@@ -388,6 +410,11 @@
   bq('[data-binder-save]').addEventListener('click', () => goSave(false));
   bq('[data-binder-anyway]').addEventListener('click', () => goSave(true));
   bq('[data-binder-cancel]').addEventListener('click', binderClose);
+  bq('[data-binder-ok]').addEventListener('click', binderClose);
+  bq('[data-binder-done]').addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Escape') binderClose();
+  });
   bq('[data-binder-refresh]').addEventListener('click', () => { if (binderPwBox.value) takeTypedKey(); if (!needKey()) paintBinderList(); });
   [binderJobBox, binderFileBox, binderPwBox].forEach(el => el.addEventListener('keydown', e => {
     e.stopPropagation();
