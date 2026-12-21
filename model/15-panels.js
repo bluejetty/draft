@@ -1211,6 +1211,11 @@
       wrap.append(titled(propField(label, mains[key],
         feet => setWallMain(group, kin, key, feet), showSelectionProps), `${label}${tail(key)}`));
     });
+    // TO MAIN FL for the walls that follow MAIN (a SPECIAL CASE height is its own).
+    const followers = kin.filter(wall => ['baseHeight', 'topHeight']
+      .every(key => mains[key] != null && Math.abs((Number(wall[key]) || 0) - mains[key]) < 1 / 192));
+    const mainToMain = followers.length ? wallToMainFlNode(followers) : null;
+    if (mainToMain) wrap.append(mainToMain);
     wrap.append(titled(wallOffsetField('OFFSET', mains.offsetFt,
       feet => setWallMain(group, kin, 'offsetFt', feet)), `OFFSET${tail('offsetFt')}`));
     if (!lone) {
@@ -1307,7 +1312,67 @@
       row.append(name, line);
       wrap.append(row);
     });
+    const loneToMain = wallToMainFlNode([lone]);
+    if (loneToMain) { loneToMain.dataset.propRow = 'special to main fl'; wrap.append(loneToMain); }
     return wrap;
+  };
+
+  // ── TO MAIN FL (jb, 21 Dec 2026) ────────────────────────────────────────
+  // BASE and TOP stay measured from the wall's own floor; under them, on
+  // every floor but MAIN, the same two heights off MAIN FL 0'-0" -- "TO MAIN
+  // FL (10'-3 7/8") bottom, (19'-5") top", negative in the basement. The
+  // datum each wall is measured from is the one the elevations and 3D build
+  // it on (cut-view stackWallSpanFt): a storey's floor top, the basement
+  // slab top for a basement wall, the bottom of the pour for a foundation
+  // wall. Garage walls stand on their own concrete and eave walls are typed
+  // off MAIN FL already, so neither gets the line.
+  const wallMainFlDatumFt = (wall, stack, env, cache) => {
+    if (!wall || wall.hoodOf != null || wall.pony) return null;
+    const CV = window.DraftCutView;
+    if (CV.garageOfWall && CV.garageOfWall(wall, env, cache)) return null;
+    const fdn = stack.foundation;
+    if ((wall.view || 'plan') === 'foundation') return fdn ? fdn.wallBottom : null;
+    if (Number(wall.levelId) === 1) return fdn && Number.isFinite(fdn.slabTop) ? fdn.slabTop : null;
+    const storey = (stack.floors || []).find(level => Number(level.id) === Number(wall.levelId));
+    return storey ? storey.floorTop : null;
+  };
+  const wallToMainFlNode = walls => {
+    let stack = null;
+    let env = null;
+    try {
+      const CV = window.DraftCutView;
+      env = CV && CV.sectionLevelStack ? cutEnv() : null;
+      stack = env ? CV.sectionLevelStack(env) : null;
+    } catch (error) {
+      stack = null;
+    }
+    if (!stack) return null;
+    const cache = {};
+    const spans = walls.map(wall => {
+      const datum = wallMainFlDatumFt(wall, stack, env, cache);
+      return datum == null ? null : {
+        datum,
+        base: datum + (Number(wall.baseHeight) || 0),
+        top: datum + (Number(wall.topHeight) || 0),
+      };
+    });
+    // Only where every picked wall has a datum, and not on MAIN FL itself,
+    // where the two figures would only say BASE and TOP again.
+    if (spans.some(span => !span) || spans.every(span => Math.abs(span.datum) < 1 / 192)) return null;
+    const F = window.DraftFormatters;
+    const agreed = key => (spans.every(span => Math.abs(span[key] - spans[0][key]) < 1 / 192)
+      ? F.formatArchitecturalInches(spans[0][key] * 12) : 'VARIES');
+    const row = document.createElement('div');
+    row.dataset.propRow = 'to main fl';
+    const name = document.createElement('div');
+    name.className = 'props-title';
+    name.textContent = 'TO MAIN FL';
+    const value = document.createElement('div');
+    value.className = 'prop-readout';
+    value.dataset.wallToMainFl = '';
+    value.textContent = `(${agreed('base')}) BOTTOM, (${agreed('top')}) TOP`;
+    row.append(name, value);
+    return row;
   };
 
   const wallPropsNode = walls => {
@@ -1394,7 +1459,11 @@
       }, showSelectionProps);
     // A PONY WALL'S HEIGHTS ARE ITS OWN ROWS (model/27): the stair sets its
     // base and top, so BASE and TOP would edit numbers nothing draws from.
-    if (!walls.every(wall => wall.pony)) box.append(height('base', 'BASE'), height('top', 'TOP'));
+    if (!walls.every(wall => wall.pony)) {
+      box.append(height('base', 'BASE'), height('top', 'TOP'));
+      const toMain = wallToMainFlNode(walls);
+      if (toMain) box.append(toMain);
+    }
     // A SUITE'S HEIGHT IS SET WHERE IT IS PLACED, and PROPERTIES says so over
     // the stand-in it is drawn at (Movie, 20 Oct).
     const standIn = drawing?.suiteKind && walls.every(wall => Number(wall.levelId) < 0)
