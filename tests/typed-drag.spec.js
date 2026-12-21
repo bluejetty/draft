@@ -56,9 +56,9 @@ test('a line dragged by its body, then a typed length: exactly that far, one UND
   await drag(page, at(-5, 0), at(-5, -2));
   // PICKED, THEN GRABBED: the page's own two-step.
   await page.keyboard.press('Escape');
-  await page.mouse.click(...at(-5, 6));
+  await page.mouse.click(...at(-6.5, 6));
   await page.waitForTimeout(120);
-  await drag(page, at(-5, 6), at(-5, 8));
+  await drag(page, at(-6.5, 6), at(-6.5, 8));
   const box = page.locator('#frozen-length');
   await expect(box, 'the box takes a number after the drag').toBeEnabled();
   await page.keyboard.type("4'6");
@@ -100,9 +100,9 @@ test('an end NODE dragged a hair, then 1/16" typed: it sits a sixteenth from whe
 
 test('another tool put in hand ends it: the box is that tool\'s again', async ({ page }) => {
   const { at } = await open(page);
-  await page.mouse.click(...at(-5, 6));
+  await page.mouse.click(...at(-6.5, 6));
   await page.waitForTimeout(120);
-  await drag(page, at(-5, 6), at(-5, 8));
+  await drag(page, at(-6.5, 6), at(-6.5, 8));
   await expect(page.locator('#frozen-length')).toBeEnabled();
   await h.armFromRail(page, 'line');
   await page.mouse.move(...at(4, 10));

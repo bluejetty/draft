@@ -76,13 +76,15 @@ async function breakSouth(page) {
 }
 async function dragEastHalf(page, toZ) {
   const { at } = await h.planFrame(page);
-  const [gx, gy] = at(4, D);
+  // Off the half's very middle: on a picked line that is the diamond that
+  // bends it (line-bend-middle).
+  const [gx, gy] = at(5, D);
   await page.mouse.click(gx, gy);
   await page.waitForTimeout(120);
   await page.mouse.move(gx, gy);
   await page.mouse.down();
   await page.mouse.move(gx + 1, gy + 8);
-  const [tx, ty] = at(4, toZ);
+  const [tx, ty] = at(5, toZ);
   await page.mouse.move(tx, ty, { steps: 6 });
   await page.waitForTimeout(80);
   await page.mouse.up();
