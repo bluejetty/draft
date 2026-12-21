@@ -78,7 +78,7 @@ test('a U: the little stair on top, the panel in sections, a box lights its dime
   await expect(display(page)).toBeVisible();
   expect(await sections(page)).toEqual(['FLIGHTS', 'LANDINGS', 'OVERALL', 'LOOK']);
   const grid = win(page).locator('[data-stair-flight-grid]');
-  await expect(grid.locator('.stair-grid-name')).toHaveText(['ALL', 'TOP', 'MIDDLE', 'BOTTOM']);
+  await expect(grid.locator('.stair-grid-name')).toHaveText(['TOP', 'MIDDLE', 'BOTTOM']);
   // Nothing lit until a box is in use.
   await expect(display(page)).toHaveAttribute('data-lit', '');
   expect(await litFigures(page)).toEqual([]);
@@ -96,13 +96,12 @@ test('a U: the little stair on top, the panel in sections, a box lights its dime
   expect(await litFigures(page)).toEqual(['150"']);
   await box.fill(now);
 
-  // Each flight's own width; WIDTH ALL lights all three.
+  // Each flight's own width; no ALL box on a stair of more than one flight.
   await win(page).locator('[data-prop-row="flight width 2"] input').focus();
   await expect(display(page)).toHaveAttribute('data-lit', 'w-1');
-  await win(page).locator('[data-prop-row="width"] input').focus();
-  await expect(display(page)).toHaveAttribute('data-lit', 'w-all');
-  expect((await litFigures(page)).length).toBe(3);
-  await shot(page, '4-U-width-all-lit');
+  expect(await litFigures(page)).toHaveLength(1);
+  await expect(win(page).locator('[data-prop-row="width"]')).toHaveCount(0);
+  await shot(page, '4-U-flight-width-lit');
   // SHIFT is an arrow across its flight.
   await win(page).locator('[data-prop-row="shift 1"] input').focus();
   await expect(display(page)).toHaveAttribute('data-lit', 'sh-0');
@@ -123,7 +122,8 @@ test('a U: the little stair on top, the panel in sections, a box lights its dime
 test('an L: LANDING E-W / N-S light the strip past the stairs; a box still works after the regroup', async ({ page }) => {
   const errors = await openPicked(page, stair({ shape: 'L' }));
   expect(await sections(page)).toEqual(['FLIGHTS', 'LANDING', 'OVERALL', 'LOOK']);
-  await expect(win(page).locator('[data-stair-flight-grid] .stair-grid-name')).toHaveText(['ALL', 'TOP', 'BOTTOM']);
+  await expect(win(page).locator('[data-stair-flight-grid] .stair-grid-name')).toHaveText(['TOP', 'BOTTOM']);
+  await expect(win(page).locator('[data-prop-row="width"]')).toHaveCount(0);
   const v = win(page).locator('[data-prop-row="landing v"] input');
   await v.focus();
   await expect(display(page)).toHaveAttribute('data-lit', 'lx-v');
