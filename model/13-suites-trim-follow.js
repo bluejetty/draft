@@ -872,6 +872,9 @@
         paint();
         return true;
       }
+      // THE HELD NOTE'S SIZE HANDLES (jb, 21 Dec 2026), as on a plan note.
+      const sizing = elevNoteSizeStart(cx, cy, e);
+      if (sizing) return true;
       const hit = elevMarkAt(cx, cy);
       // A STAIR ON A SECTION (jb, 13 Dec 2026: "can we select the stairs in
       // the elevation/sections and then press the OBJ PROP and change
@@ -1121,6 +1124,41 @@
   };
   // A press on a held note's block or pointer, and its drag.
   let elevNoteDrag = null;
+  // A HELD VIEW NOTE'S BOX SIZED BY ITS HANDLES (jb, 21 Dec 2026): the plan
+  // note's handles and rule (model/01 noteSizeTo), the text point in u/e.
+  const elevHeldNotePlate = () => {
+    if (!elevSelected) return null;
+    const m = (drawing?.elevationMarks || []).find(x => x.id === elevSelected);
+    const plate = m && m.kind === 'note' ? elevNotePlates.find(p => p.id === m.id) : null;
+    return plate && plate.box ? { m, plate } : null;
+  };
+  const elevNoteSizeHandles = () => {
+    const held = elevHeldNotePlate();
+    return held ? noteSizeHandlesOf(held.plate.box) : null;
+  };
+  const elevNoteSizeEnv = d => ({
+    t0: elevPx(d.at),
+    boxOf: () => {
+      const R = window.DraftRender2D;
+      const m = d.m;
+      const text = elevPx(m.at), anchor = m.tip ? elevPx(m.tip) : text;
+      return R.noteBoxScreen2D(ctx, anchor, text, { ...m, end: m.tip ? (m.end || 'arrow') : 'none' },
+        d.plate.pxPerFt, d.plate.inkScale);
+    },
+    setText: ts => {
+      const p = elevAt(ts.x, ts.y);
+      if (p) d.m.at = { u: Math.round(p.u * 1e6) / 1e6, e: Math.round(p.e * 1e6) / 1e6 };
+    },
+  });
+  const elevNoteSizeStart = (cx, cy, e) => {
+    const held = elevHeldNotePlate();
+    const handle = held ? noteSizeHandleOn(noteSizeHandlesOf(held.plate.box), { x: cx, y: cy }) : null;
+    if (!handle) return false;
+    elevNoteToBox(held.m);
+    elevNoteDrag = { m: held.m, part: 'size', note: held.m, handle, box: held.plate.box, plate: held.plate,
+      at: { ...held.m.at }, before: elevNoteBefore(held.m), sx: e.clientX, sy: e.clientY, moved: false };
+    return true;
+  };
   const elevNoteDragStart = (m, e) => {
     const rect = canvas.getBoundingClientRect();
     const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
@@ -1139,6 +1177,11 @@
     const raw = elevAt(e.clientX - rect.left, e.clientY - rect.top);
     if (!raw) return;
     d.moved = true;
+    if (d.part === 'size') {
+      noteSizeTo(d, { x: e.clientX - rect.left, y: e.clientY - rect.top }, elevNoteSizeEnv(d));
+      paint();
+      return;
+    }
     const du = raw.u - d.grab.u, de = raw.e - d.grab.e;
     const clean = v => Math.round(v * 1e6) / 1e6;
     if (d.part === 'tip') { const p = elevPoint(raw, null); d.m.tip = { u: clean(p.u), e: clean(p.e) }; }
@@ -1151,7 +1194,9 @@
     if (!d || !d.moved) return;
     undoStack.push({ kind: 'props', edits: [{ item: d.m, before: d.before }] });
     markDirty();
-    sayOnStrip(d.part === 'tip' ? 'Pointer moved \u2014 UNDO puts it back.' : 'Note moved \u2014 UNDO puts it back.');
+    sayOnStrip(d.part === 'size' ? 'Note box sized \u2014 the words wrap to its width; FIT TO WORDS in OBJ / PROP undoes it.'
+      : d.part === 'tip' ? 'Pointer moved \u2014 UNDO puts it back.' : 'Note moved \u2014 UNDO puts it back.');
+    if (d.part === 'size') showElevMarkProps();
     paint();
   };
   window.addEventListener('pointerup', elevNoteDragEnd);

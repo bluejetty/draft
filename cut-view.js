@@ -3763,7 +3763,9 @@ if (!window.DraftCutView) {
         if (!isLive && m.id && opts && Array.isArray(opts.notePlates)) {
           const b = elevNoteBox(ctx, m, X, Y, pxPerFt, TEXT_SCALE);
           if (b) opts.notePlates.push({ id: m.id, quad: b.quad, from: b.leaderFrom,
-            tip: m.tip ? { x: X(m.tip.u), y: Y(m.tip.e) } : null });
+            tip: m.tip ? { x: X(m.tip.u), y: Y(m.tip.e) } : null,
+            // Its box as measured, and how, for the size handles (MODEL model/13).
+            box: b, pxPerFt, inkScale: TEXT_SCALE });
         }
         return;
       }

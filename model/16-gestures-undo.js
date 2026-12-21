@@ -1214,6 +1214,20 @@
     // A CORNER OF A PICKED ASSEMBLY BEATS THE PIECE DRAG: a lot of lines
     // held whole offers its corners now (assemblyCornerAt), and the press on
     // one is a corner drag, not the lot sliding.
+    // A PICKED NOTE'S SIZE HANDLE (noteSizeHandles, model/01): the box is
+    // made wider, narrower or taller, the words wrapping to its width.
+    if (selection.length === 1 && selection[0].type === 'note') {
+      const sized = selection[0].item;
+      const handle = noteSizeHandleAt(sized, toS(at));
+      if (handle) {
+        moveDrag = {
+          kind: 'notesize', note: sized, before: { ...sized }, handle, box: noteBox(sized),
+          text: { ...sized.text }, sx: e.clientX, sy: e.clientY, active: false,
+        };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
     const movable = selection.length > 1
       && selection.every(entry => MOVE_TOGETHER.has(entry.type))
       && !cornerAt(at);
@@ -1609,6 +1623,12 @@
             if (type === 'note') { item.anchor = by(before.anchor); item.text = by(before.text); }
           });
           md.moved = Math.abs(dx) > 1e-9 || Math.abs(dz) > 1e-9;
+          paint();
+          return;
+        }
+        if (md.kind === 'notesize') {
+          noteSizeTo(md, toS(raw), planNoteSizeEnv(md));
+          md.moved = true;
           paint();
           return;
         }
@@ -2401,6 +2421,20 @@
           if (md.moved) {
             undoStack.push({ kind: 'props', edits: md.items.map(({ item, before }) => ({ item, before })) });
             markDirty();
+          }
+          moveDrag = null;
+          if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+          paint();
+          return;
+        }
+        if (md.kind === 'notesize') {
+          if (md.moved) {
+            undoStack.push({ kind: 'props', edits: [{ item: md.note, before: md.before }] });
+            markDirty();
+            sayOnStrip('Note box sized \u2014 the words wrap to its width. FIT TO WORDS on the NOTE panel undoes the size.');
+            // The NOTE panel gains its FIT TO WORDS chip.
+            showSelectionProps();
+            renderObjProp();
           }
           moveDrag = null;
           if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);

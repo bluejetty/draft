@@ -1832,6 +1832,28 @@ suite('noteBoxScreen2D', 'the box grows away from the anchor and fits every line
     JSON.stringify([box.left, box.top, box.width, box.height]));
 });
 
+// A NOTE BOX SIZED BY HAND (jb, 21 Dec 2026): the words wrap at the spaces
+// to the width, ENTER still breaks, a word longer than the box breaks where
+// it must, and the box is as wide as set and as tall as asked.
+suite('noteWrapRanges', 'words wrap at spaces to the width; ENTER and long words break', R => {
+  const shown = 'AB CD EF\nGHIJKLMN';
+  const measure = (a, b) => (b - a) * 10;
+  const lines = R.noteWrapRanges(shown, 55, measure).map(([a, b]) => shown.slice(a, b));
+  expect('wrapped at the spaces, ENTER kept, the long word cut to fit',
+    JSON.stringify(lines), JSON.stringify(['AB CD', 'EF', 'GHIJK', 'LMN']));
+  const wide = R.noteWrapRanges(shown, 1000, measure).map(([a, b]) => shown.slice(a, b));
+  expect('wide enough, only ENTER breaks', JSON.stringify(wide), JSON.stringify(['AB CD EF', 'GHIJKLMN']));
+  const blank = R.noteWrapRanges('A\n\nB', 100, measure).map(([a, b]) => shown.slice(a, b).length);
+  expect('an empty line stays a line', blank.length, 3);
+  const at = { x: 100, y: 100 };
+  const sized = R.noteBoxScreen2D(recordingCtx(), at, at, { ...NOTE, body: 'ONE TWO THREE FOUR', node: 'tl', wrapEm: 3, boxHEm: 10 });
+  expect('the box is the width it was set to', sized.boxW, 3 * 12 + 12);
+  expect('the words take more than one line', sized.lines.length > 1, true);
+  expect('the box is as tall as asked', sized.boxH, 10 * 12 + 8);
+  const fits = R.noteBoxScreen2D(recordingCtx(), at, at, { ...NOTE, body: 'ONE TWO THREE FOUR', node: 'tl', wrapEm: 3, boxHEm: 0.1 });
+  expect('never shorter than the words', fits.boxH, fits.lines.length * 14 + 8);
+});
+
 // A NOTE AT ITS REAL SIZE (DXF text): lettered heightFt tall at the plan's
 // scale, so it doubles when the plan zooms in twice as far, and turned.
 suite('noteBoxScreen2D', 'a note with heightFt is sized by the plan, not the screen', R => {

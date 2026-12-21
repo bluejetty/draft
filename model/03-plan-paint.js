@@ -2826,6 +2826,8 @@
         // line neon), over everything the view drew.
         if (typeof paintElevSnap === 'function') paintElevSnap();
         if (typeof paintElevDimNode === 'function') paintElevDimNode();
+        // The held note's size handles (model/13), over the view.
+        if (typeof elevNoteSizeHandles === 'function') paintNoteSizeHandles(ctx, elevNoteSizeHandles(), skin['draw-selected'], skin['surface-page']);
         // A PICKED SIGN's box on the elevation (model/36).
         window.ModelSigns?.paintElevation(ctx);
 
