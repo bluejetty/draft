@@ -2353,6 +2353,7 @@ if (!window.DraftDrawingFormat) {
         ...lineStyleFields({ weight: note?.weight, style: note?.style }),
         ...noteFmtField(note?.fmt, body.length),
         ...stairInfoField(note?.stairInfo),
+        ...noteSizeFields(note),
       };
       return {
         id,
@@ -2488,6 +2489,17 @@ if (!window.DraftDrawingFormat) {
   // is placed in that view's own feet -- `u` along it, `e` the elevation --
   // which is what cut-view.js paints it by. A line is two points; a note is a
   // point and its text, and a leader arrow's tip when it has one.
+  // A NOTE BOX SIZED BY HAND (jb, 21 Dec 2026): the width inside it in ems,
+  // the words wrapping to it, and the room inside top to bottom (render-2d
+  // noteBoxScreen2D). Written only when set, so a note that fits its words
+  // saves as it always did.
+  function noteSizeFields(m) {
+    const w = Number(m?.wrapEm), h = Number(m?.boxHEm);
+    return {
+      ...(w > 0 ? { wrapEm: Math.min(400, Math.max(1, Math.round(w * 100) / 100)) } : {}),
+      ...(h > 0 ? { boxHEm: Math.min(400, Math.round(h * 100) / 100) } : {}),
+    };
+  }
   const NOTE_NODE_IDS = ['auto', 'tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'];
   // A STAIR ANNOTATION's choices (MODEL model/35): which lines it carries.
   const stairInfoField = raw => (raw && typeof raw === 'object'
@@ -2510,6 +2522,7 @@ if (!window.DraftDrawingFormat) {
       ...lineStyleFields({ weight: m.weight, style: m.style }),
       ...noteFmtField(m.fmt, body.length),
       ...stairInfoField(m.stairInfo),
+      ...noteSizeFields(m),
     };
   };
   const elevationMarks = raw => {

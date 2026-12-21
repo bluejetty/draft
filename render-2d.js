@@ -5692,9 +5692,23 @@ if (!window.DraftRender2D) {
   const NOTE_PAD_X = 6, NOTE_LINE_H = 14, NOTE_SCREEN_PX = 12;
   // DXF height is the capital's height; the font's em is about 1.4 of that.
   const NOTE_EM_PER_CAP = 1.4;
-  const noteLines = note => {
+  const noteShown = note => {
     const body = String(note?.body || '');
-    return (note?.caps === true ? body.toUpperCase() : body).split('\n');
+    return note?.caps === true ? body.toUpperCase() : body;
+  };
+  // Each line of the block as [start, end) over the shown words: one per
+  // ENTER, and more where a SIZED box wraps them (noteWrapRanges).
+  const noteBreakRanges = shown => {
+    const out = [];
+    let s = 0;
+    for (let i = 0; i <= shown.length; i += 1) {
+      if (i === shown.length || shown[i] === '\n') { out.push([s, i]); s = i + 1; }
+    }
+    return out;
+  };
+  const noteLines = (note, ranges) => {
+    const shown = noteShown(note);
+    return (ranges || noteBreakRanges(shown)).map(([a, b]) => shown.slice(a, b));
   };
   // BOLD, ITALIC AND UNDERLINE ON PART OF A NOTE (jb, 14 Dec 2026: "i'd like
   // to underline titles in the text boxes annotations can we allow CTL-U to
@@ -5703,9 +5717,9 @@ if (!window.DraftRender2D) {
   // string of b / i / u. A note with none draws exactly as it always did.
   // noteRuns gives each line as its runs: { text, b, i, u }.
   const noteHasFmt = note => Array.isArray(note?.fmt) && note.fmt.length > 0;
-  function noteRuns(note) {
+  const noteFlags = note => {
     const body = String(note?.body || '');
-    const shown = note?.caps === true ? body.toUpperCase() : body;
+    const shown = noteShown(note);
     // Capitals that change a word's length (rare) lose the marks, not the words.
     const marks = noteHasFmt(note) && shown.length === body.length ? note.fmt : [];
     const flags = new Array(shown.length).fill('');
@@ -5718,22 +5732,61 @@ if (!window.DraftRender2D) {
         flags[i] = ['b', 'i', 'u'].filter(k => flags[i].includes(k) || want.includes(k)).join('');
       }
     });
-    const lines = [];
-    let line = [], run = null;
-    for (let i = 0; i <= shown.length; i += 1) {
-      if (i === shown.length || shown[i] === '\n') {
-        if (run) line.push(run);
-        lines.push(line);
-        line = []; run = null;
-        continue;
-      }
+    return flags;
+  };
+  const runsOf = (shown, flags, a, b) => {
+    const line = [];
+    let run = null;
+    for (let i = a; i < b; i += 1) {
       if (!run || run.flags !== flags[i]) {
         if (run) line.push(run);
         run = { text: '', flags: flags[i], b: flags[i].includes('b'), i: flags[i].includes('i'), u: flags[i].includes('u') };
       }
       run.text += shown[i];
     }
-    return lines;
+    if (run) line.push(run);
+    return line;
+  };
+  function noteRuns(note, ranges) {
+    const shown = noteShown(note);
+    const flags = noteFlags(note);
+    return (ranges || noteBreakRanges(shown)).map(([a, b]) => runsOf(shown, flags, a, b));
+  }
+  // A SIZED NOTE BOX (jb, 21 Dec 2026: "can we make the annotation note boxes
+  // so i can adjust the size of the box after its placed"). `wrapEm` is the
+  // width inside the box in letters' ems (the font's size), so the box keeps
+  // its shape at any zoom, sheet scale or TEXT SIZE; the words wrap at the
+  // spaces to fit it, as a CAD paragraph does, and a word longer than the box
+  // breaks where it must. `boxHEm` is the room inside, top to bottom, and is
+  // never less than the words take. A note with neither fits its words.
+  const noteWrapEm = note => { const v = Number(note?.wrapEm); return v > 0 ? Math.max(1, v) : 0; };
+  const noteBoxHEm = note => { const v = Number(note?.boxHEm); return v > 0 ? v : 0; };
+  function noteWrapRanges(shown, maxW, measure) {
+    const out = [];
+    noteBreakRanges(shown).forEach(([a, b]) => {
+      let s = a;
+      while (s < b) {
+        if (measure(s, b) <= maxW) { out.push([s, b]); return; }
+        // The last space that still fits; else as many letters as fit.
+        let cut = -1;
+        for (let i = s + 1; i < b; i += 1) {
+          if (shown[i] === ' ' && measure(s, i) <= maxW) cut = i;
+          else if (shown[i] === ' ') break;
+        }
+        if (cut > s) {
+          out.push([s, cut]);
+          s = cut;
+          while (s < b && shown[s] === ' ') s += 1;
+          continue;
+        }
+        let e = s + 1;
+        while (e < b && measure(s, e + 1) <= maxW) e += 1;
+        out.push([s, e]);
+        s = e;
+      }
+      if (a === b) out.push([a, b]);
+    });
+    return out;
   }
   const noteRunFontCss = (note, px, run) => {
     const f = noteFontOf(note?.font);
@@ -5771,15 +5824,28 @@ if (!window.DraftRender2D) {
     const lineH = world ? fontPx * 1.2 : NOTE_LINE_H * k;
     const padX = dxf ? 0 : world ? fontPx * 0.4 : NOTE_PAD_X * k;
     const padY = dxf ? 0 : world ? fontPx * 0.25 : 4 * k;
-    const lines = noteLines(note);
-    const runs = noteHasFmt(note) ? noteRuns(note) : null;
+    const fmt = noteHasFmt(note);
+    const wrapEm = dxf ? 0 : noteWrapEm(note);
     ctx.save();
     ctx.font = noteFontCss(note, fontPx);
+    let ranges = null;
+    if (wrapEm) {
+      const shown = noteShown(note);
+      const flags = fmt ? noteFlags(note) : null;
+      const measure = (a, b) => (flags
+        ? noteRunsWidth(ctx, note, fontPx, runsOf(shown, flags, a, b))
+        : (ctx.font = noteFontCss(note, fontPx), ctx.measureText(shown.slice(a, b)).width));
+      ranges = noteWrapRanges(shown, wrapEm * fontPx + 0.5, measure);
+      ctx.font = noteFontCss(note, fontPx);
+    }
+    const lines = noteLines(note, ranges);
+    const runs = fmt ? noteRuns(note, ranges) : null;
     const widths = runs ? runs.map(line => noteRunsWidth(ctx, note, fontPx, line))
       : lines.map(line => ctx.measureText(line).width);
     ctx.restore();
-    const width = Math.max(world ? 0 : 24 * k, ...widths) + padX * 2;
-    const height = lines.length * lineH + padY * 2;
+    const width = (wrapEm ? wrapEm * fontPx : Math.max(world ? 0 : 24 * k, ...widths)) + padX * 2;
+    const boxHEm = dxf ? 0 : noteBoxHEm(note);
+    const height = Math.max(lines.length * lineH, boxHEm * fontPx) + padY * 2;
     const align = ['center', 'right'].includes(note.align) ? note.align : 'left';
     let x0, y0;
     if (dxf) {
@@ -5819,7 +5885,7 @@ if (!window.DraftRender2D) {
     return { ...(world ? { world: true } : {}), dxf, left, top, right: Math.max(...xs), bottom: Math.max(...ys),
       width: Math.max(...xs) - left, height: Math.max(...ys) - top,
       boxW: width, boxH: height, lines, ...(runs ? { runs, widths } : {}),
-      fontPx, lineH, padX, padY, align, x0, y0, angle, quad, leaderFrom };
+      fontPx, lineH, padX, padY, align, x0, y0, angle, quad, leaderFrom, ...(wrapEm || boxHEm ? { sized: true } : {}) };
   }
   // THE LEADER'S INK: a note may carry a LINE's weight and style (line-
   // styles.js); one without draws the hairline it always did.
@@ -6738,7 +6804,7 @@ if (!window.DraftRender2D) {
     counterSpans2D,
     drawNoteScreen2D,
     noteBoxScreen2D,
-    noteFonts, noteNodes, noteEnds, noteFontOf, noteRuns,
+    noteFonts, noteNodes, noteEnds, noteFontOf, noteRuns, noteWrapRanges,
     drawStairNotes2D,
     drawCutMarks2D,
     drawCutPreview2D,

@@ -10052,7 +10052,12 @@
       chip({ noteOutline: '' }, 'BORDER', outlineNow === true, () => write({ outline: outlineNow === true ? false : true }),
         'A line round the text block.'),
       chip({ noteCaps: '' }, 'CAPS', capsNow === true, () => write({ caps: capsNow === true ? false : true }),
-        'Letter the note in capitals.')));
+        'Letter the note in capitals.'),
+      // A BOX SIZED BY ITS HANDLES (jb, 21 Dec 2026) goes back to fitting
+      // its words, lines breaking only where ENTER was pressed.
+      ...(notes && notes.some(n => Number(n.wrapEm) > 0 || Number(n.boxHEm) > 0)
+        ? [chip({ noteFit: '' }, 'FIT TO WORDS', false, () => write({ wrapEm: null, boxHEm: null }),
+          'Drop the size you dragged the box to: it fits the words again.')] : [])));
     // INSIDE THE BOX (jb, 14 Dec 2026): TRANSPARENT, the default, or OPAQUE
     // WHITE -- solid paper that covers the lines behind the block. Was the
     // MASK chip (an 85% wash); a note with MASK on reads OPAQUE WHITE.
