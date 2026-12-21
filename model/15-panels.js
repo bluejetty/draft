@@ -8415,7 +8415,8 @@
       if (stairViews) stairViews.hidden = false;
       const SG = window.DraftStairGeometry, F = window.DraftFormatters;
       const layout = SG.stairCurrentLayout(stair, stairLevels());
-      title.textContent = `STAIR \u2014 ${layout.risers}R @ ${F.formatInchesOnly(layout.riserIn)} \u00b7 ${stairWidthsSaid(stair, layout)}" WIDE`;
+      const floorWord = window.ModelStairInfo?.floorName ? window.ModelStairInfo.floorName(stair) : null;
+      title.textContent = `${floorWord ? `${floorWord} STAIRS` : 'STAIR'} \u2014 ${layout.risers}R @ ${F.formatInchesOnly(layout.riserIn)} \u00b7 ${stairWidthsSaid(stair, layout)}" WIDE`;
       props.replaceChildren(stairPropsNode(stair));
       drawObjStairViews(stair);
       return;

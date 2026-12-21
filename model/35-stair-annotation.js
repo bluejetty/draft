@@ -50,6 +50,37 @@
     : n === 3 ? ['UPPER', 'MIDDLE', 'LOWER']
       : Array.from({ length: n }, (_, i) => (i === 0 ? 'UPPER' : i === n - 1 ? 'LOWER' : `${['', '2ND', '3RD', '4TH', '5TH'][i] || `${i + 1}TH`}`)));
 
+  // WHICH FLOOR A STAIR SERVES (jb, 21 Dec 2026): "name the main fl to
+  // basement stairs BASEMENT STAIRS and the main floor to 2nd floor 2ND FL
+  // STAIRS.. if there is a 3rd floor or 4th floor etc it would continue like
+  // that 3RD FL STAIRS for 2nd to 3rd floor". A stair is drawn on the floor
+  // it climbs to and descends to the one below (stair-geometry stairDescent),
+  // so the lowest floor's stair is the BASEMENT's, the next floor up's is
+  // 2ND FL, then 3RD FL ... counted up the floors, whatever the levels are
+  // named. A split house's half-levels do not stack one on the next, and a
+  // room over a garage is not a storey of the house: those keep the name of
+  // their own level. Returns the word before STAIRS, e.g. '2ND FL'.
+  const ORDINAL = n => {
+    const t = n % 100;
+    const suffix = t >= 11 && t <= 13 ? 'TH' : ({ 1: 'ST', 2: 'ND', 3: 'RD' }[n % 10] || 'TH');
+    return `${n}${suffix}`;
+  };
+  const stairFloorName = (stair, levels = (typeof stairLevels === 'function' ? stairLevels() : null)) => {
+    if (!stair || !levels) return 'MAIN FL';
+    const level = (drawing?.levels || []).find(l => Number(l.id) === Number(stair.levelId));
+    const own = String(level?.name || 'MAIN FL').toUpperCase();
+    let descent = null;
+    try { descent = SG().stairDescent(stair.levelId, levels); } catch (_) { descent = null; }
+    if (descent && /basement slab/i.test(String(descent.landing || ''))) return 'BASEMENT';
+    const LA = window.DraftLevelAssembly;
+    if (LA?.isSplitType && LA.isSplitType(drawing?.buildType)) return own;
+    const idx = (levels.floors || []).findIndex(l => Number(l.id) === Number(stair.levelId));
+    // A stair whose fall is not one storey of the house (a garage slab, a
+    // level off the floor stack) keeps its own level's name.
+    if (idx < 1 || (descent && !/subfloor/i.test(String(descent.landing || '')))) return own;
+    return `${ORDINAL(idx + 1)} FL`;
+  };
+
   // One stair, as the note says it: its title and its lines.
   const stairBlock = stair => {
     const levels = typeof stairLevels === 'function' ? stairLevels() : null;
@@ -66,10 +97,7 @@
       }
     } catch (_) { return null; }
     if (!layout || !(layout.risers > 0)) return null;
-    const descent = SG().stairDescent(stair.levelId, levels);
-    const level = (drawing?.levels || []).find(l => Number(l.id) === Number(stair.levelId));
-    const toSlab = descent && /basement slab/i.test(String(descent.landing || ''));
-    const title = toSlab ? 'BASEMENT' : String(level?.name || 'MAIN FL').toUpperCase();
+    const title = stairFloorName(stair, levels);
     const total = flights ? flights.reduce((a, f) => a + f.risers, 0) : layout.risers;
     const lines = [];
     if (!flights) {
@@ -295,5 +323,5 @@
     return box;
   };
 
-  window.ModelStairInfo = Object.freeze({ text: stairInfoText, refresh: refreshAll, refreshOne, arm, isArmed, take, panelRows, optsOf });
+  window.ModelStairInfo = Object.freeze({ text: stairInfoText, floorName: stairFloorName, refresh: refreshAll, refreshOne, arm, isArmed, take, panelRows, optsOf });
 })();
