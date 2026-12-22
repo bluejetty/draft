@@ -5064,6 +5064,12 @@ if (!window.DraftCutView) {
     // ── RIGID INSULATION (jb, 22 Dec 2026; RIGID_KINDS above) ────────────
     {
       const recs = typeof env.rigidInsulation === 'function' ? rigidInsulationRecords(env.rigidInsulation()) : [];
+      // NOTHING TO DRAW, NOTHING WRITTEN: a section paints inside a frame
+      // budget (model-html-cut-views.spec.js), and a canvas attribute set on
+      // every repaint is DOM work the drawing never asked for.
+      const cv = ctx.canvas && ctx.canvas.setAttribute ? ctx.canvas : null;
+      if (!recs.length) { if (cv && cv.hasAttribute('data-section-rigid')) cv.removeAttribute('data-section-rigid'); }
+      else {
       const held = opts && opts.heldRigid != null ? String(opts.heldRigid) : null;
       const plates = opts && Array.isArray(opts.rigidPlates) ? opts.rigidPlates : null;
       const said = [];
@@ -5117,7 +5123,11 @@ if (!window.DraftCutView) {
           said.push({ kind: r.kind, q: q.map(p => ({ u: Number(p.u.toFixed(4)), e: Number(p.e.toFixed(4)) })) });
         });
       });
-      if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-rigid', JSON.stringify(said));
+      if (cv) {
+        const told = JSON.stringify(said);
+        if (cv.getAttribute('data-section-rigid') !== told) cv.setAttribute('data-section-rigid', told);
+      }
+      }
     }
     // ── THE GARAGE FLOOR ALONG THE CUT ──────────────────────────────────
     //
