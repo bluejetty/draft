@@ -1020,7 +1020,7 @@
     const arc = md.line.bulge ? window.DraftGeometry2D.lineArc(md.line) : null;
     sayOnStrip(arc
       ? `ARC: rise ${feetLabel(Math.abs(md.line.bulge) / 2)}, radius ${feetLabel(arc.r)} \u2014 let go to keep it; back onto the line makes it straight.`
-      : 'STRAIGHT \u2014 drag off the line to bend it into an arc.');
+      : 'STRAIGHT \u2014 drag off the line to bend it into an arc (hold SHIFT to split it into two lines instead).');
   };
   const lineBendEnd = md => {
     if (!md.moved) return;
@@ -1029,7 +1029,7 @@
     undoStack.push({ kind: 'props', edits: [{ item: md.line, before: md.before }] });
     markDirty();
     sayOnStrip(md.line.bulge
-      ? 'Line bent into an arc \u2014 pull its diamond again to change it, STRAIGHTEN in OBJ / PROP to undo the bend. UNDO puts it back.'
+      ? 'Line bent into an arc \u2014 pull its diamond again to change it (SHIFT + pull splits it into two lines), STRAIGHTEN in OBJ / PROP to undo the bend. UNDO puts it back.'
       : 'Line straight again. UNDO puts the arc back.');
     if (typeof showSelectionProps === 'function') showSelectionProps();
   };
@@ -1058,5 +1058,121 @@
     c.closePath();
     c.fill();
     c.stroke();
+    c.restore();
+  };
+
+  // ── SHIFT + PULL THE DIAMOND: THE PIECE SPLITS INTO TWO (jb, 21 Dec 2026:
+  // "arc works good, but if i want to grab that point and make 2 lines is
+  // that possible too?" -- "press and hold shift and grab the point to split
+  // the line into 2") ────────────────────────────────────────────────────────
+  //
+  // Same diamond, Shift held: instead of bending, the piece breaks at a new
+  // corner that follows the hand -- two straight lines, A to the hand and the
+  // hand to B. The ends never move, so the pieces either side stay joined.
+  //
+  //   - Over a node (a corner, an end, a traced point) the new corner lands
+  //     on it exactly.
+  //   - An arc pulled this way comes out as two straight pieces.
+  //   - Both halves are picked after, each with its own diamond, so either
+  //     can be bent or split again.
+  //   - Let go back on the straight line (within a few pixels) and nothing
+  //     changes. One UNDO puts the single line back.
+  //
+  // The press is taken whole here, before the page's own handler, because a
+  // Shift press there means "add to / take from the pick".
+  let lineSplitDrag = null;
+  const lineSplitPoint = (line, p) => {
+    const node = typeof snapNodeAt === 'function' ? snapNodeAt(p) : null;
+    const own = v => [line.start, line.end].some(q => Math.hypot(q.x - v.x, q.z - v.z) < 1e-4);
+    return node && !own(node) ? { x: node.x, z: node.z } : { x: p.x, z: p.z };
+  };
+  // THE HAND STILL ON THE STRAIGHT LINE: no split to make.
+  const lineSplitOnChord = (line, p) => {
+    const a = line.start, b = line.end;
+    const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+    if (L < 1e-9) return true;
+    return Math.abs((-dz * (p.x - a.x) + dx * (p.z - a.z)) / L) * view.scale < LINE_BEND_SNAP_PX;
+  };
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !e.shiftKey || activeTool !== RESTING_TOOL) return;
+    const rect = canvas.getBoundingClientRect();
+    const at = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const line = lineBendGripAt(at, cornerAt(at));
+    if (!line) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    canvas.setPointerCapture?.(e.pointerId);
+    lineSplitDrag = { line, sx: e.clientX, sy: e.clientY, active: false, hand: null, pointerId: e.pointerId };
+  }, true);
+  canvas.addEventListener('pointermove', e => {
+    const sd = lineSplitDrag;
+    if (!sd) return;
+    e.stopImmediatePropagation();
+    if (!sd.active && Math.hypot(e.clientX - sd.sx, e.clientY - sd.sy) <= DRAG_ARM_PX) return;
+    sd.active = true;
+    const rect = canvas.getBoundingClientRect();
+    const raw = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+    sd.hand = lineSplitOnChord(sd.line, raw) ? null : lineSplitPoint(sd.line, raw);
+    cursorWorld = raw;
+    if (sd.hand) {
+      const a = sd.line.start, b = sd.line.end, h = sd.hand;
+      sayOnStrip(`SPLIT: ${feetLabel(Math.hypot(h.x - a.x, h.z - a.z))} + ${feetLabel(Math.hypot(b.x - h.x, b.z - h.z))} \u2014 let go to make two lines; back onto the line leaves it whole.`);
+    } else {
+      sayOnStrip('SHIFT + PULL \u2014 drag off the line to split it into two lines at the hand.');
+    }
+    paint();
+  }, true);
+  const lineSplitFinish = e => {
+    const sd = lineSplitDrag;
+    if (!sd) return;
+    lineSplitDrag = null;
+    e?.stopImmediatePropagation?.();
+    if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    if (!sd.active || !sd.hand || e?.type === 'pointercancel') { paint(); return; }
+    const line = sd.line;
+    const before = { ...line };
+    const corner = poolVertex({ x: sd.hand.x, z: sd.hand.z }, line.levelId, line.view);
+    const tail = { ...line, id: newDrawingItemId('line'), start: corner, end: line.end, bulge: 0 };
+    line.end = corner;
+    line.bulge = 0;
+    drawing.lines = drawing.lines || [];
+    const at = drawing.lines.indexOf(line);
+    drawing.lines.splice(at >= 0 ? at + 1 : drawing.lines.length, 0, tail);
+    const steps = [
+      { kind: 'props', edits: [{ item: line, before }] },
+      { kind: 'add-item', list: drawing.lines, item: tail },
+    ];
+    // A piece that belongs to a group (a SHAPE turned to lines, a block)
+    // keeps both halves in it: a new members list, so UNDO hands the old one back.
+    (drawing.groups || []).forEach(group => {
+      if (!(group.members || []).some(m => m.type === 'line' && m.id === line.id)) return;
+      steps.push({ kind: 'props', edits: [{ item: group, before: { ...group } }] });
+      group.members = [...group.members, { type: 'line', id: tail.id }];
+    });
+    undoStack.push({ kind: 'batch', steps });
+    markDirty();
+    setSelection([...selection.filter(s => s.item !== line), { type: 'line', item: line }, { type: 'line', item: tail }]);
+    sayOnStrip(`Line split in two at the hand (${feetLabel(Math.hypot(corner.x - before.start.x, corner.z - before.start.z))} + ${feetLabel(Math.hypot(before.end.x - corner.x, before.end.z - corner.z))}). Pull either diamond to bend or split again; UNDO puts the one line back.`);
+    if (typeof showSelectionProps === 'function') showSelectionProps();
+    paint();
+  };
+  canvas.addEventListener('pointerup', lineSplitFinish, true);
+  canvas.addEventListener('pointercancel', lineSplitFinish, true);
+  // THE GHOST WHILE PULLING: the two halves to the hand, dashed, painted by
+  // paintSelection (model/06) over the line itself.
+  const paintLineSplitGhost = c => {
+    const sd = lineSplitDrag;
+    if (!sd || !sd.active || !sd.hand) return;
+    const a = toS(sd.line.start), h = toS(sd.hand), b = toS(sd.line.end);
+    c.save();
+    c.strokeStyle = selectHandle();
+    c.lineWidth = 1.5;
+    c.setLineDash([6, 4]);
+    c.beginPath();
+    c.moveTo(a.x, a.y); c.lineTo(h.x, h.y); c.lineTo(b.x, b.y);
+    c.stroke();
+    c.setLineDash([]);
+    c.fillStyle = skin['surface-page'];
+    c.beginPath(); c.arc(h.x, h.y, 4, 0, Math.PI * 2); c.fill(); c.stroke();
     c.restore();
   };
