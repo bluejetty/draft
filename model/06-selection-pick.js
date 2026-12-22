@@ -2021,6 +2021,8 @@
         // A PICKED LINE PIECE'S MIDDLE DIAMOND (jb, 21 Dec 2026): pressed and
         // dragged, it bends the piece into an arc (model/19 lineBendGripAt).
         if (type === 'line' && typeof lineBendGripOn === 'function' && lineBendGripOn(item)) paintLineBendGrip(ctx, item);
+        // SHIFT + pulled, it splits in two: the halves to the hand, dashed.
+        if (type === 'line' && typeof lineSplitDrag !== 'undefined' && lineSplitDrag?.line === item) paintLineSplitGhost(ctx);
         return;
       }
       // AN OPENING HAS NO `points` OF ITS OWN -- it is a width and an offset
