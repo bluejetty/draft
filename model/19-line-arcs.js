@@ -1078,9 +1078,30 @@
   //   - Let go back on the straight line (within a few pixels) and nothing
   //     changes. One UNDO puts the single line back.
   //
-  // The press is taken whole here, before the page's own handler, because a
-  // Shift press there means "add to / take from the pick".
+  // A SHIFT-CLICK STILL ADDS TO / TAKES FROM THE PICK: the press is only
+  // noted, and the page's own handler runs as it always has. The split takes
+  // over only once the hand has travelled -- the page's drag has not armed
+  // by then, so nothing has moved, and it is simply dropped.
+  //
+  // ONLY ON ONE PIECE OR ONE JOINED STRING. Shift-dragging a box-picked lot
+  // of separate lines moves them together, as it did before; a picked string
+  // drawn point to point (or a single line) splits instead.
+  let lineSplitPress = null;
   let lineSplitDrag = null;
+  const lineSplitOneString = pieces => {
+    if (pieces.length <= 1) return true;
+    const same = (p, q) => p === q || Math.hypot(p.x - q.x, p.z - q.z) < 1e-4;
+    const reached = new Set([pieces[0]]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      pieces.forEach(l => {
+        if (reached.has(l)) return;
+        if ([...reached].some(r => [r.start, r.end].some(p => same(p, l.start) || same(p, l.end)))) { reached.add(l); grew = true; }
+      });
+    }
+    return reached.size === pieces.length;
+  };
   const lineSplitPoint = (line, p) => {
     const node = typeof snapNodeAt === 'function' ? snapNodeAt(p) : null;
     const own = v => [line.start, line.end].some(q => Math.hypot(q.x - v.x, q.z - v.z) < 1e-4);
@@ -1094,22 +1115,27 @@
     return Math.abs((-dz * (p.x - a.x) + dx * (p.z - a.z)) / L) * view.scale < LINE_BEND_SNAP_PX;
   };
   canvas.addEventListener('pointerdown', e => {
+    lineSplitPress = null;
+    lineSplitDrag = null;
     if (e.button !== 0 || !e.shiftKey || activeTool !== RESTING_TOOL) return;
     const rect = canvas.getBoundingClientRect();
     const at = toWorld(e.clientX - rect.left, e.clientY - rect.top);
     const line = lineBendGripAt(at, cornerAt(at));
-    if (!line) return;
-    e.stopImmediatePropagation();
-    e.preventDefault();
-    canvas.setPointerCapture?.(e.pointerId);
-    lineSplitDrag = { line, sx: e.clientX, sy: e.clientY, active: false, hand: null, pointerId: e.pointerId };
+    if (!line || !lineSplitOneString(lineBendPieces())) return;
+    lineSplitPress = { line, sx: e.clientX, sy: e.clientY };
   }, true);
   canvas.addEventListener('pointermove', e => {
+    if (!lineSplitDrag && lineSplitPress) {
+      if (!(e.buttons & 1)) { lineSplitPress = null; return; }
+      if (Math.hypot(e.clientX - lineSplitPress.sx, e.clientY - lineSplitPress.sy) <= DRAG_ARM_PX) return;
+      // The page's own drag from this press has not armed: drop it.
+      if (moveDrag && !moveDrag.active) moveDrag = null;
+      lineSplitDrag = { line: lineSplitPress.line, active: true, hand: null };
+      lineSplitPress = null;
+    }
     const sd = lineSplitDrag;
     if (!sd) return;
     e.stopImmediatePropagation();
-    if (!sd.active && Math.hypot(e.clientX - sd.sx, e.clientY - sd.sy) <= DRAG_ARM_PX) return;
-    sd.active = true;
     const rect = canvas.getBoundingClientRect();
     const raw = toWorld(e.clientX - rect.left, e.clientY - rect.top);
     sd.hand = lineSplitOnChord(sd.line, raw) ? null : lineSplitPoint(sd.line, raw);
@@ -1123,6 +1149,7 @@
     paint();
   }, true);
   const lineSplitFinish = e => {
+    lineSplitPress = null;
     const sd = lineSplitDrag;
     if (!sd) return;
     lineSplitDrag = null;

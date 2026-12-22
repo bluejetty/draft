@@ -96,3 +96,13 @@ test('an arc SHIFT-pulled comes out as two straight lines; let go on the line an
   await drag(page, at, [-5, 1.5], [-5, 1.5 + 0.01], true);
   expect(await drawn(page)).toEqual(before);
 });
+
+test('a SHIFT-click on the diamond (no drag) still takes the line out of the pick, as any Shift-click does', async ({ page }) => {
+  const at = await oneLine(page);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...at(0, 0));
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(120);
+  expect(await drawn(page)).toEqual([[-10, 0, 10, 0, 0]]);
+  expect(await page.evaluate(() => selection.length)).toBe(0);
+});
