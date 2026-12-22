@@ -3915,7 +3915,22 @@ if (!window.DraftCutView) {
   // the automatic HEADROOM figure over a stair (jb, 14 Dec 2026: "the text on
   // the auto generated headroom measure is different scale than the regular
   // dimenesion, can we match them at the smaller size").
-  const viewNotePx = pxPerFt => Math.max(9, Math.min(16, pxPerFt * 0.55));
+  //
+  // FROM THE PAPER'S PX A FOOT, NOT THE SCREEN'S (jb, 22 Dec 2026: "lock scale
+  // of the dimension text / dimension and anything else in the sections /
+  // elevations so when i zoom in and out it won't effect the sizes"). The
+  // size used to follow the view's px a foot AND be multiplied by TEXT_SCALE,
+  // which follows the zoom as well -- so a word grew as the square of the
+  // zoom, half as big again against the building at twice the zoom. With
+  // TEXT_SCALE set (TEXT LOCKED: zoom over 72 a paper inch), pxPerFt over it
+  // is the paper's px a foot, the same at every zoom, so the size is the
+  // sheet's and only textPx scales it. On the sheet at print zoom the two are
+  // the same number, so nothing printed moves. Unlocked (TEXT_SCALE 1) it is
+  // as it was.
+  const viewNotePx = pxPerFt => {
+    const paper = TEXT_SCALE > 0 ? pxPerFt / TEXT_SCALE : pxPerFt;
+    return Math.max(9, Math.min(16, paper * 0.55));
+  };
   const viewDimTextPx = notePx => textPx(Math.max(9, notePx * 0.85));
 
   function paintElevDim(env, ctx, m, X, Y, notePx, C, opts) {
@@ -4199,6 +4214,98 @@ if (!window.DraftCutView) {
     if (pinClip) ctx.restore();
     return true;
   }
+
+  // ── RIGID INSULATION AT THE FOUNDATION (jb, 22 Dec 2026) ───────────────
+  //
+  // "i need to add 2 layers of 1.5\" rigid insulation under the basement slab
+  // and would like to show it on the section ... in cases when the foundation
+  // is 4-5ft deep in the ground (or less) the ext footing will need 2 layers
+  // of 2\" rigid (typical sometimes more) around the perimeter of the house
+  // 4ft out from the footing sloped slightly so if water drains down to it, it
+  // will drain away from the footing ... sometimes the ext of the foundation
+  // wall will need a layer or two of rigid (thickness specified by engineer)
+  // ... the under slab rigid is gapped at the exterior by 4ft from the
+  // foundation wall (on inside) so that heat from the house will warm the
+  // footing".
+  //
+  // THREE KINDS, AT MOST ONE OF EACH, FOR THE WHOLE HOUSE: they are the
+  // foundation's, so every section through it draws them and the FOUNDATION
+  // plan shows the under-slab gap. Stored on the drawing as
+  // `rigidInsulation: [{ id, kind, layers, layerIn, ... }]`:
+  //   underslab  under the basement slab, wall face to wall face; gapFt > 0
+  //              leaves that much bare inside the walls all the way round
+  //   footing    the wing laid out from the footing's outside edge, reachFt
+  //              long, its top falling slopeInPerFt every foot away
+  //   wall       up the outside face of the concrete, footing to top of pour
+  // A record this does not understand is dropped; numbers are held to sane
+  // ranges so a typo cannot draw a foot-thick board.
+  const RIGID_KINDS = Object.freeze(['underslab', 'footing', 'wall']);
+  const RIGID_LABELS = Object.freeze({ underslab: 'UNDER SLAB', footing: 'FOOTING', wall: 'FOUNDATION WALL' });
+  const RIGID_DEFAULTS = Object.freeze({
+    underslab: Object.freeze({ layers: 2, layerIn: 1.5, gapFt: 0 }),
+    footing: Object.freeze({ layers: 2, layerIn: 2, reachFt: 4, slopeInPerFt: 0.5 }),
+    wall: Object.freeze({ layers: 1, layerIn: 2 }),
+  });
+  const RIGID_GAP_FT = 4;
+  const rigidNum = (v, lo, hi, d) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
+  };
+  const rigidInsulationRecords = raw => {
+    const seen = new Set();
+    return (Array.isArray(raw) ? raw : []).map(r => {
+      const kind = r && RIGID_KINDS.includes(r.kind) ? r.kind : null;
+      if (!kind || seen.has(kind)) return null;
+      seen.add(kind);
+      const d = RIGID_DEFAULTS[kind];
+      const out = { id: String(r.id || `rigid-${kind}`), kind,
+        layers: Math.round(rigidNum(r.layers, 1, 6, d.layers)),
+        layerIn: rigidNum(r.layerIn, 0.25, 6, d.layerIn) };
+      if (kind === 'underslab') out.gapFt = rigidNum(r.gapFt, 0, 20, d.gapFt);
+      if (kind === 'footing') {
+        out.reachFt = rigidNum(r.reachFt, 0.5, 12, d.reachFt);
+        out.slopeInPerFt = rigidNum(r.slopeInPerFt, 0, 3, d.slopeInPerFt);
+      }
+      return out;
+    }).filter(Boolean);
+  };
+  const rigidTotalIn = r => r.layers * r.layerIn;
+  // ONE PIECE OF BOARD, a quad in the view's feet (u along the cut, e up),
+  // outlined, filled light and crossed both ways -- the way rigid insulation
+  // is drawn in a section. `hot` draws it in the pick colour.
+  const paintRigidPiece = (ctx, q, X, Y, ink, ground, hot, selectColor) => {
+    const pts = q.map(p => ({ x: X(p.u), y: Y(p.e) }));
+    ctx.save();
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fillStyle = ground;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    // The cross is as tall as the board is thick, so one board reads as one
+    // row of X's however long it runs.
+    const thick = Math.max(2.5, Math.min(x1 - x0, y1 - y0));
+    ctx.strokeStyle = hot ? selectColor : ink;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    for (let x = x0 - (y1 - y0); x <= x1 + thick; x += thick) {
+      ctx.moveTo(x, y1); ctx.lineTo(x + (y1 - y0), y0);
+      ctx.moveTo(x, y0); ctx.lineTo(x + (y1 - y0), y1);
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.strokeStyle = hot ? selectColor : ink;
+    ctx.lineWidth = hot ? 2 : 1;
+    ctx.stroke();
+    ctx.restore();
+  };
 
   function drawCutView(env, ctx, w, h, cut, opts) {
     // 1 unless the caller is drawing to a sheet at some zoom other than print.
@@ -4570,6 +4677,9 @@ if (!window.DraftCutView) {
     };
     const sectionTileSays = [];
     const sectionStepPonies = [];
+    // Each house foundation wall the cut crosses, standing on its footing:
+    // where the RIGID INSULATION on its outside goes (paintRigidAtFoundation).
+    const rigidSites = [];
     fdnCrossings.forEach(c => {
       // THE BUCK COMES OFF THE TOP, so the concrete drawn here is only what is
       // left under it. The slab poured over it fills the rest and is drawn by
@@ -4587,6 +4697,7 @@ if (!window.DraftCutView) {
       const plateFt = buck == null ? plateTop - top : 0;
       const sill = plateFt > SAME_POINT_FT && plateFt < 0.5;
       const base = fdn.wallBottom + c.wall.baseHeight;
+      if (!c.garage && bearsOnFooting(c.wall)) rigidSites.push({ c, base, top });
       ctx.fillStyle = weight(C.concrete, 0.5);
       ctx.strokeStyle = INK; ctx.lineWidth = 1.25;
       const x = X(c.u - c.width / 2), wid = c.width * pxPerFt;
@@ -4950,6 +5061,78 @@ if (!window.DraftCutView) {
       ctx.fillRect(x, Y(fdn.slabTop), wid, (fdn.slabIn / 12) * pxPerFt);
       ctx.strokeRect(x, Y(fdn.slabTop), wid, (fdn.slabIn / 12) * pxPerFt);
     });
+    // ── RIGID INSULATION (jb, 22 Dec 2026; RIGID_KINDS above) ────────────
+    {
+      const recs = typeof env.rigidInsulation === 'function' ? rigidInsulationRecords(env.rigidInsulation()) : [];
+      // NOTHING TO DRAW, NOTHING WRITTEN: a section paints inside a frame
+      // budget (model-html-cut-views.spec.js), and a canvas attribute set on
+      // every repaint is DOM work the drawing never asked for.
+      // A HARNESS'S STAND-IN CANVAS may have setAttribute alone, or nothing.
+      const cv = ctx.canvas && typeof ctx.canvas.setAttribute === 'function' ? ctx.canvas : null;
+      const said0 = cv && typeof cv.getAttribute === 'function' ? cv.getAttribute('data-section-rigid') : undefined;
+      if (!recs.length) {
+        if (cv && said0 != null && typeof cv.removeAttribute === 'function') cv.removeAttribute('data-section-rigid');
+      }
+      else {
+      const held = opts && opts.heldRigid != null ? String(opts.heldRigid) : null;
+      const plates = opts && Array.isArray(opts.rigidPlates) ? opts.rigidPlates : null;
+      const said = [];
+      const ground = C.ground;
+      recs.forEach(r => {
+        const t = r.layerIn / 12, hot = held === r.kind;
+        const pieces = [];
+        if (r.kind === 'underslab') {
+          const topE = fdn.slabTop - fdn.slabIn / 12;
+          fdnSpans.forEach(span0 => {
+            const face = insideFace(houseFdnCrossings, span0.min, span0.max);
+            const gap = r.gapFt > 0 ? r.gapFt : 0;
+            const lo = face.lo + gap, hi = face.hi - gap;
+            if (hi - lo <= 0.05) return;
+            for (let i = 0; i < r.layers; i += 1) {
+              const a = topE - i * t, b = topE - (i + 1) * t;
+              pieces.push([{ u: lo, e: a }, { u: hi, e: a }, { u: hi, e: b }, { u: lo, e: b }]);
+            }
+          });
+        } else {
+          rigidSites.forEach(site => {
+            const side = sectionOutsideSign(site.c);
+            if (!side) return;
+            const span = sectionConcreteSpan(site.c);
+            if (r.kind === 'wall') {
+              const face = side < 0 ? span.lo : span.hi;
+              if (!(site.top - site.base > 0.05)) return;
+              for (let i = 0; i < r.layers; i += 1) {
+                const a = face + side * i * t, b = face + side * (i + 1) * t;
+                pieces.push([{ u: a, e: site.top }, { u: b, e: site.top }, { u: b, e: site.base }, { u: a, e: site.base }]);
+              }
+            } else {
+              // THE WING: from the footing's outside edge (the footing is
+              // centred on the concrete), past the wall's own boards if any.
+              const fw = fdn.footingWidthIn / 12, mid = (span.lo + span.hi) / 2;
+              const x0 = mid + side * fw / 2, x1 = x0 + side * r.reachFt;
+              const fall = r.slopeInPerFt * r.reachFt / 12;
+              for (let i = 0; i < r.layers; i += 1) {
+                const a0 = site.base - i * t, b0 = site.base - (i + 1) * t;
+                pieces.push([{ u: x0, e: a0 }, { u: x1, e: a0 - fall }, { u: x1, e: b0 - fall }, { u: x0, e: b0 }]);
+              }
+            }
+          });
+        }
+        pieces.forEach(q => {
+          paintRigidPiece(ctx, q, X, Y, INK, ground, hot, (opts && opts.selectColor) || '#2f6fd6');
+          const xs = q.map(p => X(p.u)), ys = q.map(p => Y(p.e));
+          const box = { kind: r.kind, x: Math.min(...xs), y: Math.min(...ys),
+            w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+          if (plates) plates.push(box);
+          said.push({ kind: r.kind, q: q.map(p => ({ u: Number(p.u.toFixed(4)), e: Number(p.e.toFixed(4)) })) });
+        });
+      });
+      if (cv) {
+        const told = JSON.stringify(said);
+        if (said0 !== told) cv.setAttribute('data-section-rigid', told);
+      }
+      }
+    }
     // ── THE GARAGE FLOOR ALONG THE CUT ──────────────────────────────────
     //
     // A slab of one thickness whose TOP is measured down from the top of the
@@ -16814,6 +16997,13 @@ if (!window.DraftCutView) {
     openPadPosts,
     overhangSoffitRuns,
     POST_SIZE_IN,
+    // RIGID INSULATION (jb, 22 Dec 2026): the records, their defaults and words.
+    rigidInsulationRecords,
+    rigidTotalIn,
+    RIGID_KINDS,
+    RIGID_LABELS,
+    RIGID_DEFAULTS,
+    RIGID_GAP_FT,
     garageBearing,
     garageLiftFt,
     garageLevel,

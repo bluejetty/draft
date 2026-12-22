@@ -1192,6 +1192,8 @@
       windowWells: () => drawing?.windowWells || [],
       // EVERY SIGN (jb, 17 Dec 2026), for the elevations (model/36, signs.js).
       signs: () => drawing?.signs || [],
+      // THE FOUNDATION'S RIGID INSULATION (jb, 22 Dec 2026; model/40).
+      rigidInsulation: () => drawing?.rigidInsulation || [],
       // EVERY LEVEL'S FIXTURES, for the bath pieces a section looks at.
       fixtures: () => drawing?.fixtures || [],
       // EVERY LEVEL'S RAILINGS (jb, 30 Nov 2026), for the elevations and
@@ -2687,6 +2689,8 @@
     if (syncDragLength) syncDragLength();
     // REGISTRATION's box, outside the timed paint body: it is DOM, not ink.
     paintRegistration();
+    // THE RIGID KEY is up on a SECTION only (model/40).
+    if (window.ModelRigid) window.ModelRigid.sync();
     sealDrawnChain();
     // THE RAILS' FOOTPRINT, read outside the timed paint body too. Reading it
     // is the first layout query after a resize, so it pays the browser's whole
@@ -2809,6 +2813,9 @@
             stairPlates: (elevStairPlates = []),
             headroomPlates: (elevHeadroomPlates = []),
             heldHeadroom: elevHeadroomHeld,
+            // THE RIGID INSULATION's boards for SELECT, and the kind in hand (model/40).
+            rigidPlates: (elevRigidPlates = []),
+            heldRigid: window.ModelRigid ? window.ModelRigid.held() : null,
             selectedStair: selection.length === 1 && selection[0].type === 'stair' ? selection[0].item.id : null,
             selectColor: skin['draw-selected'],
             markScreen: true,

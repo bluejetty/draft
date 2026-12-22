@@ -131,6 +131,8 @@
   // THE HEADROOM DIMENSIONS OVER THE STAIRS ON A SECTION (jb, 14 Dec 2026):
   // their boxes off the last paint, and the one held for DELETE.
   let elevHeadroomPlates = [];
+  // THE RIGID INSULATION's boards on a section, for SELECT (model/40).
+  let elevRigidPlates = [];
   let elevHeadroomHeld = null;
   let elevTagDrag = null;
   // A DIMENSION ROW SLID IN OR OUT ON THE VIEW (jb, 12 Dec 2026).

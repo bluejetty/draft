@@ -367,6 +367,77 @@ if (!window.DraftFootingOutline) {
     }).filter(Boolean);
   };
 
+  // ── THE UNDER-SLAB RIGID INSULATION'S GAP (jb, 22 Dec 2026) ──────────
+  //
+  // "that interior rigid can be shown on the foundation plan as a dotted line
+  // 4ft in too please when it is placed on the section of the foundation".
+  // The under-slab boards stop `gapFt` short of the concrete's INSIDE face
+  // all the way round (cut-view.js RIGID_KINDS); this is that edge. Worked
+  // out the way the footing outline is, with the "footing" made the concrete
+  // plus `gapFt` each side: the inside edges of that ring -- the ones with the
+  // house on their far side -- are the line, cut and joined at the corners by
+  // the same outline union.
+  const rigidGapLines = (args, gapFt) => {
+    if (!(gapFt > 0)) return [];
+    const mine = (args.walls || []).filter(w => Number(w.levelId) === Number(args.levelId) && isFooted(w));
+    if (!mine.length) return [];
+    const band = concreteBandIn(mine[0]);
+    const concreteIn = band ? band.to - band.from : 8;
+    const rects = footingRects({ ...args, footingWidthIn: () => concreteIn + gapFt * 24 });
+    if (!rects.length) return [];
+    const rings = rects.map(r => r.ring);
+    const walls = rects.map(r => r.wall);
+    const enclosed = p => {
+      let odd = false;
+      walls.forEach(w => {
+        const a = w.start, b = w.end;
+        if ((a.z > p.z) !== (b.z > p.z)) {
+          const x = a.x + (p.z - a.z) * (b.x - a.x) / (b.z - a.z);
+          if (x > p.x) odd = !odd;
+        }
+      });
+      return odd;
+    };
+    return outlineOf(rings).filter(sg => {
+      const len = Math.hypot(sg.end.x - sg.start.x, sg.end.z - sg.start.z);
+      if (len < EPS) return false;
+      const n = { x: -(sg.end.z - sg.start.z) / len, z: (sg.end.x - sg.start.x) / len };
+      const mid = { x: (sg.start.x + sg.end.x) / 2, z: (sg.start.z + sg.end.z) / 2 };
+      const p1 = { x: mid.x + n.x * 0.01, z: mid.z + n.z * 0.01 }, p2 = { x: mid.x - n.x * 0.01, z: mid.z - n.z * 0.01 };
+      const in1 = rings.some(r => inside(p1, r)), in2 = rings.some(r => inside(p2, r));
+      if (in1 === in2) return false;
+      const away = in1 ? { x: -n.x, z: -n.z } : n;
+      return enclosed({ x: mid.x + away.x * 0.25, z: mid.z + away.z * 0.25 });
+    }).map(sg => ({ start: { ...sg.start }, end: { ...sg.end } }));
+  };
+  // DOTTED, finer than the footing's dashes, so the two never read as one.
+  const RIGID_GAP_DASH = [1.5, 3];
+  const drawRigidGap2D = (ctx, toS, segs, { ink = '#1d1f20', alpha = 1 } = {}) => {
+    const list = Array.isArray(segs) ? segs : [];
+    if (!list.length) return;
+    ctx.save();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.2;
+    ctx.lineCap = 'round';
+    ctx.globalAlpha *= alpha;
+    ctx.setLineDash(RIGID_GAP_DASH);
+    ctx.beginPath();
+    list.forEach(seg => {
+      const a = toS(seg.start), b = toS(seg.end);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  };
+  // The gap the drawing's under-slab insulation asks for, or 0.
+  const rigidGapFt = saved => {
+    const r = (Array.isArray(saved?.rigidInsulation) ? saved.rigidInsulation : []).find(x => x && x.kind === 'underslab');
+    const g = r ? Number(r.gapFt) : 0;
+    return Number.isFinite(g) && g > 0 ? Math.min(20, g) : 0;
+  };
+
   // Dashed, the way a footing under the concrete is shown on a plan.
   const FOOTING_DASH = [6, 4];
   const drawFootingOutline2D = (ctx, toS, segs, { ink = '#1d1f20', alpha = 1 } = {}) => {
@@ -635,6 +706,7 @@ if (!window.DraftFootingOutline) {
   };
 
   window.DraftFootingOutline = Object.freeze({ footingOutline, footingRects, drainTileLines, outlineOf, drawFootingOutline2D, projectionFt, isFooted, concreteBandIn,
+    rigidGapLines, drawRigidGap2D, rigidGapFt,
     isStepPiece, isHungPiece, STEP_FORM, regularPourFt, stepRun, stepLines, pieceDrops, stepMarks, dropText, drawStepMarks2D });
 })();
 }

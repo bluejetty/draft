@@ -3352,6 +3352,7 @@
       if (!selection.length && selectPicking) setSelectPicking(false);
       elevSelected = null;
       elevHeadroomHeld = null;
+      if (window.ModelRigid) window.ModelRigid.release();
       if (elevTagSelected) { elevTagSelected = null; if (typeof showElevMarkProps === 'function') showElevMarkProps(); }
       setSelection([]);
       stripRefresh();
@@ -3372,6 +3373,7 @@
     if (e.key === 'Delete' || e.key === 'Backspace') {
       if (activeCut() && elevDimNode) { e.preventDefault(); joinElevDims(); return; }
       if (activeCut() && elevHeadroomHeld != null) { e.preventDefault(); deleteElevHeadroom(); return; }
+      if (activeCut() && window.ModelRigid && window.ModelRigid.held()) { e.preventDefault(); window.ModelRigid.remove(); return; }
       if (activeCut() && elevSelected) { e.preventDefault(); deleteElevMark(); return; }
       if (!selection.length) return;
       e.preventDefault();

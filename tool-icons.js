@@ -83,6 +83,16 @@ if (!window.DraftToolIcons) {
     tray: '<path d="M2 10h5V5h10v5h5" /><path d="M4 10v10M20 10v10" stroke-width="1" />',
     vault: '<path d="M2 12l10-7 10 7" /><path d="M4 12v8M20 12v8" stroke-width="1" />',
     flat: '<path d="M2 7h20" /><path d="M4 7v13M20 7v13" stroke-width="1" />',
+    // RIGID INSULATION (jb, 22 Dec 2026), on a SECTION: boards drawn as the
+    // section draws them, an X in each. RIGID is the stack; the three choices
+    // show where it goes -- under the slab, a wing off the footing, up the wall.
+    rigid: '<path d="M3 8h18v4H3zM3 12h18v4H3z" /><path d="M3 8l18 4M3 12l18-4M3 12l18 4M3 16l18-4" stroke-width="0.8" />',
+    rigidunderslab: '<path d="M2 7h20" stroke-width="2.4" /><path d="M7 10h10v3H7z" /><path d="M7 10l10 3M7 13l10-3" stroke-width="0.8" />'
+      + '<path d="M3 7v13M21 7v13" stroke-width="1" />',
+    rigidfooting: '<path d="M5 3v12M9 3v12" stroke-width="1" /><path d="M3 15h8v3H3z" />'
+      + '<path d="M11 15l10 2v3l-10-2z" /><path d="M11 15l10 5M11 18l10-1" stroke-width="0.8" />',
+    rigidwall: '<path d="M8 3v17M13 3v17" stroke-width="1" /><path d="M13 3h3v17h-3z" /><path d="M13 3l3 17M16 3l-3 17" stroke-width="0.8" />'
+      + '<path d="M2 9h6" stroke-width="1" stroke-dasharray="1.5 1.5" />',
     siteplan: '<path d="M3 4h18v16H3z" stroke-dasharray="3 1.4 0.8 1.4" />'
       + '<path d="M7 17v-6l4-3 4 3v6z" /><path d="M7 11h8" stroke-width="1" />'
       + '<path d="M18 11V6.5" stroke-width="1.2" /><path d="M16.6 8.2L18 6.3l1.4 1.9" stroke-width="1.2" />',
@@ -126,6 +136,10 @@ if (!window.DraftToolIcons) {
     elevator: 'place an elevator shaft through the floors -- its sizes, door and pit in OBJ / PROP',
     siteplan: 'size the lot, draw it, or bring a site plan in',
     ceiling: 'draw trays, vaults and bulkheads on the CEILING plan',
+    rigid: 'add rigid insulation to the foundation on a SECTION -- under the slab, off the footing, or up the wall',
+    rigidunderslab: 'boards under the basement slab, with a 4 ft gap at the walls when the footing needs the house\'s heat',
+    rigidfooting: 'boards off the footing, 4 ft out and sloped so water runs away',
+    rigidwall: 'boards up the outside of the foundation wall',
     outline: 'trace the house outline',
   });
 

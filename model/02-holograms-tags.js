@@ -357,6 +357,13 @@
     if (marks.length) {
       FO.drawStepMarks2D(ctx, toS, marks, { ink: skin['draw-wall-edge'] || skin['ink-primary'] });
     }
+    // THE UNDER-SLAB RIGID'S GAP, dotted that far inside the walls (jb, 22
+    // Dec 2026), when the section's insulation leaves one (model/40).
+    const gapFt = on && FO.rigidGapFt ? FO.rigidGapFt(drawing) : 0;
+    const gap = gapFt > 0 ? FO.rigidGapLines({ walls: drawing?.walls || [], levelId: activeLevelId(),
+      levelAssemblies: drawing?.levelAssemblies }, gapFt) : [];
+    canvas.setAttribute('data-rigid-gap', String(gap.length));
+    if (gap.length) FO.drawRigidGap2D(ctx, toS, gap, { ink: skin['draw-wall-edge'] || skin['ink-primary'], alpha: 0.85 });
     if (!segs.length) return;
     FO.drawFootingOutline2D(ctx, toS, segs, {
       ink: skin['draw-wall-edge'] || skin['ink-primary'], alpha: 0.85,
