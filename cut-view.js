@@ -11097,6 +11097,45 @@ if (!window.DraftCutView) {
         });
       });
     }
+    // ── THE FOUNDATION BEHIND, WHERE IT ENDS (jb, 22 Dec 2026) ──────────
+    //
+    // "draw a background foundation wall dotted ... not as dark as the main
+    // foundation dotted line - make it grey", "where that background wall
+    // runs to the edge ... from grade to the footing straight down": TIMBER
+    // E2, the right side wall stopping a foot short of the front line,
+    // behind the left wall's concrete. Where a farther foundation wall ends
+    // behind a nearer one's buried concrete, its end is a light grey dotted
+    // plumb line from grade to the bottom of its footing.
+    {
+      const backEdges = new Set();
+      const near = fdnGeoms.filter(g => !g.garage && !g.endOn && g.baseE < fdn.grade);
+      fdnGeoms.forEach(o => {
+        if (o.garage || o.endOn) return;
+        [o.lo, o.hi].forEach(u => {
+          // A joint in one wall line, or a corner it turns, is no end.
+          if (fdnGeoms.some(q => q !== o && !q.garage && q.depth <= o.depth + 0.5 && q.depth >= o.depth - 0.5
+            && u >= q.lo - 0.05 && u <= q.hi + 0.05 && (q.lo < u - 0.05 || q.hi > u + 0.05 || Math.abs(q.lo - u) < 0.05 || Math.abs(q.hi - u) < 0.05))) return;
+          if (fdnGeoms.some(q => q !== o && !q.garage && q.endOn && u >= q.lo - 0.05 && u <= q.hi + 0.05)) return;
+          const front = near.find(g => g !== o && g.depth > o.depth + 1 && u > g.lo + 0.05 && u < g.hi - 0.05);
+          if (!front) return;
+          const key = u.toFixed(3);
+          if (backEdges.has(key)) return;
+          const top = Math.min(o.topE, fdn.grade), bot = bottomOf(o);
+          if (!(top - bot > SAME_POINT_FT)) return;
+          backEdges.add(key);
+          ctx.save();
+          ctx.strokeStyle = ink(0.35)   // the light grey of a beyond line;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 3]);
+          ctx.beginPath();
+          ctx.moveTo(X(u), Y(top));
+          ctx.lineTo(X(u), Y(bot));
+          ctx.stroke();
+          ctx.restore();
+        });
+      });
+      if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-elevation-fdn-back-edges', JSON.stringify([...backEdges].map(Number)));
+    }
 
     // ── WHERE THE PILES ARE, DASHED ──────────────────────────────────────
     //

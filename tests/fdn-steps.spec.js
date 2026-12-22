@@ -222,3 +222,16 @@ test('a whole wall drops from its boxes, turns GRADE BEAM ON PILES, and the corn
   expect(w.footed).toBe(true);
   expect(errors).toEqual([]);
 });
+
+// jb, 22 Dec 2026, on TIMBER E2: "draw a background foundation wall dotted
+// ... make it grey", "from grade to the footing straight down" -- the right
+// side wall stops a foot short of the front line, behind the left wall.
+test('the end of a foundation wall behind a nearer one is drawn, grey dotted, on the elevation', async ({ page }) => {
+  const raw = JSON.parse(require('fs').readFileSync('proto/repro-jb-timberhouse-5dec.draft', 'utf8'));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await h.openEditor(page, { drawing: raw.drawing || raw, bucket: 'model-drawing', url: '/MODEL.html?mode=day&view=cut%3AE2', webgl: false });
+  await expect.poll(() => page.locator('#plan').getAttribute('data-elevation-fdn-back-edges')).not.toBeNull();
+  const edges = JSON.parse(await page.locator('#plan').getAttribute('data-elevation-fdn-back-edges'));
+  // One: the right side wall's front end, a foot back from the left wall's.
+  expect(edges).toHaveLength(1);
+});
