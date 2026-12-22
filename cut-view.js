@@ -5085,8 +5085,26 @@ if (!window.DraftCutView) {
           const topE = fdn.slabTop - fdn.slabIn / 12;
           fdnSpans.forEach(span0 => {
             const face = insideFace(houseFdnCrossings, span0.min, span0.max);
+            // TO THE FOOTING'S INSIDE EDGE, NOT OVER IT (jb, 22 Dec 2026:
+            // "it should only go to the edge of the footing (not over)"):
+            // the boards lie on the fill between the footings, and the slab
+            // edge bears on the footing past them. The footing is centred on
+            // the concrete, so its inside edge is half its width in from the
+            // wall's middle -- where that is further in than the wall face.
+            const footEdge = (u, sign) => {
+              const near = houseFdnCrossings.filter(c => Math.abs(c.u - u) <= c.width + 0.5).sort(
+                (x, y) => Math.abs(x.u - u) - Math.abs(y.u - u))[0];
+              if (!near || !bearsOnFooting(near.wall)) return null;
+              const sp = sectionConcreteSpan(near), mid = (sp.lo + sp.hi) / 2;
+              return mid + sign * (fdn.footingWidthIn / 12) / 2;
+            };
+            const fLo = footEdge(face.lo, 1), fHi = footEdge(face.hi, -1);
+            const edgeLo = fLo != null ? Math.max(face.lo, fLo) : face.lo;
+            const edgeHi = fHi != null ? Math.min(face.hi, fHi) : face.hi;
+            // THE 4'-0" GAP is still measured from the WALL's inside face, as
+            // jb set it out; the boards never come nearer than the footing.
             const gap = r.gapFt > 0 ? r.gapFt : 0;
-            const lo = face.lo + gap, hi = face.hi - gap;
+            const lo = Math.max(edgeLo, face.lo + gap), hi = Math.min(edgeHi, face.hi - gap);
             if (hi - lo <= 0.05) return;
             for (let i = 0; i < r.layers; i += 1) {
               const a = topE - i * t, b = topE - (i + 1) * t;
