@@ -5067,8 +5067,12 @@ if (!window.DraftCutView) {
       // NOTHING TO DRAW, NOTHING WRITTEN: a section paints inside a frame
       // budget (model-html-cut-views.spec.js), and a canvas attribute set on
       // every repaint is DOM work the drawing never asked for.
-      const cv = ctx.canvas && ctx.canvas.setAttribute ? ctx.canvas : null;
-      if (!recs.length) { if (cv && cv.hasAttribute('data-section-rigid')) cv.removeAttribute('data-section-rigid'); }
+      // A HARNESS'S STAND-IN CANVAS may have setAttribute alone, or nothing.
+      const cv = ctx.canvas && typeof ctx.canvas.setAttribute === 'function' ? ctx.canvas : null;
+      const said0 = cv && typeof cv.getAttribute === 'function' ? cv.getAttribute('data-section-rigid') : undefined;
+      if (!recs.length) {
+        if (cv && said0 != null && typeof cv.removeAttribute === 'function') cv.removeAttribute('data-section-rigid');
+      }
       else {
       const held = opts && opts.heldRigid != null ? String(opts.heldRigid) : null;
       const plates = opts && Array.isArray(opts.rigidPlates) ? opts.rigidPlates : null;
@@ -5125,7 +5129,7 @@ if (!window.DraftCutView) {
       });
       if (cv) {
         const told = JSON.stringify(said);
-        if (cv.getAttribute('data-section-rigid') !== told) cv.setAttribute('data-section-rigid', told);
+        if (said0 !== told) cv.setAttribute('data-section-rigid', told);
       }
       }
     }
