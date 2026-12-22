@@ -388,6 +388,9 @@ if (!window.DraftCutViewEnv) {
       units,
       // DIM STYLE ROUGH / ARCHICAD (jb, 19 Dec 2026), the file's own.
       dimStyle: saved.dimStyle === 'archicad' ? 'archicad' : 'rough',
+      // THE FOUNDATION'S RIGID INSULATION (jb, 22 Dec 2026; cut-view.js
+      // RIGID_KINDS), read as the painter reads it.
+      rigidInsulation: () => (Array.isArray(saved.rigidInsulation) ? saved.rigidInsulation : []),
     };
   }
 

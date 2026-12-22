@@ -897,6 +897,9 @@
       return true;
     }
     if (activeTool === RESTING_TOOL) {
+      // RIGID INSULATION's boards (model/40): a press on one holds it for
+      // OBJ / PROP; a press anywhere else lets it go and carries on.
+      if (window.ModelRigid && window.ModelRigid.press(cx, cy)) return true;
       // A STAIR'S HEADROOM DIMENSION (jb, 14 Dec 2026: "allow the user to
       // delete that dimension"): a press on it holds it, DELETE takes it off
       // this section, UNDO brings it back.
@@ -1020,6 +1023,13 @@
   };
   // THE PANEL FOR A HELD SHAPE: its HATCH and LINETYPE (model/15).
   const showElevMarkProps = () => {
+    // HELD RIGID INSULATION: layers, each, total, gap / reach / slope (model/40).
+    if (window.ModelRigid && window.ModelRigid.held() && activeCut() && window.ModelProps) {
+      window.ModelProps.set('RIGID INSULATION', window.ModelRigid.panel());
+      selectionPanelUp = true;
+      if (typeof renderObjProp === 'function') renderObjProp();
+      return;
+    }
     const tagF = elevTagSelected && activeCut()
       && (drawing?.fenestrations || []).find(x => String(x.id) === String(elevTagSelected));
     if (tagF && typeof elevTagPropsNode === 'function' && window.ModelProps) {

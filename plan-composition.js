@@ -334,6 +334,11 @@ if (!window.DraftPlanComposition) {
       onLayer(ctx, 'S-FOOTING');
       window.DraftFootingOutline.drawFootingOutline2D(ctx, toS, env.footingOutline, { ink: '#1d1f20' });
     }
+    // THE UNDER-SLAB RIGID INSULATION'S GAP (jb, 22 Dec 2026), dotted.
+    if (Array.isArray(env.rigidGap) && env.rigidGap.length && !off('S-FOOTING') && window.DraftFootingOutline?.drawRigidGap2D) {
+      onLayer(ctx, 'S-FOOTING');
+      window.DraftFootingOutline.drawRigidGap2D(ctx, toS, env.rigidGap, { ink: '#1d1f20' });
+    }
     // THE STEPS OF A STEPPED FOUNDATION WALL (jb, 21 Dec 2026), worked out
     // by the caller: the step line and both sides' T/C and B/C drops.
     if (Array.isArray(env.stepMarks) && env.stepMarks.length && window.DraftFootingOutline?.drawStepMarks2D
