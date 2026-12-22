@@ -37,6 +37,13 @@ const plate = (page, id) => page.evaluate(i => {
   const p = dimTextPlates.find(q => q.dimension.id === i);
   return p ? { x: p.cx, y: p.cy } : null;
 }, id);
+// ONE PIECE IS A SHIFT-CLICK (jb, 21 Dec 2026): a plain click on a
+// dimension takes its whole chain (dim-click-whole-line.spec.js).
+async function pickOne(page, xy) {
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...xy);
+  await page.keyboard.up('Shift');
+}
 async function client(page, p) {
   const box = await page.locator('#plan').boundingBox();
   return [box.x + p.x, box.y + p.y];
@@ -56,7 +63,7 @@ test('a click on the small figure takes the dimension, not a DIM POINT, and DELE
   await open(page, drawing(TWO()));
   const p = await plate(page, 8);
   expect(p).not.toBeNull();
-  await page.mouse.click(...await client(page, p));
+  await pickOne(page, await client(page, p));
   await page.waitForTimeout(150);
   expect(await page.evaluate(() => selection.map(s => [s.type, s.item.id, s.point || null]))).toEqual([['dimension', 8, null]]);
   await page.keyboard.press('Delete');
@@ -69,7 +76,7 @@ test('dragging the figure moves only the text, with a leader; UNDO, TEXT BACK, s
   const p = await plate(page, 7);
   const from = await client(page, p);
   // The first click picks it; the drag is on a picked dimension's figure.
-  await page.mouse.click(...from);
+  await pickOne(page, from);
   await page.waitForTimeout(150);
   await page.mouse.move(...from);
   await page.mouse.down();
@@ -108,7 +115,7 @@ test('dragging the figure moves only the text, with a leader; UNDO, TEXT BACK, s
   const saved = await h.savedDrawing(page);
   expect(saved.dimensions.find(q => q.id === 7).textAt).toBeTruthy();
   // TEXT BACK.
-  await page.mouse.click(...await client(page, await plate(page, 7)));
+  await pickOne(page, await client(page, await plate(page, 7)));
   await page.waitForTimeout(150);
   await page.locator('[data-dim-text-back]').click();
   expect(await page.evaluate(() => drawing.dimensions.find(q => q.id === 7).textAt ?? null)).toBeNull();
@@ -116,7 +123,7 @@ test('dragging the figure moves only the text, with a leader; UNDO, TEXT BACK, s
 
 test('TEXT size steps per dimension, and the format keeps it off the default only', async ({ page }) => {
   await open(page, drawing(TWO()));
-  await page.mouse.click(...await client(page, await plate(page, 7)));
+  await pickOne(page, await client(page, await plate(page, 7)));
   await page.waitForTimeout(150);
   await page.locator('[data-dim-text-size="1"]').click();
   await page.locator('[data-dim-text-size="1"]').click();
@@ -180,7 +187,7 @@ test('on an AUTO string the 3 1/2" figure is clicked and DELETEd alone, and stay
     return window.DraftFormatters.formatDimension(Math.hypot(d.end.x - d.start.x, d.end.z - d.start.z), 'imperial');
   }, target);
   expect(label).toBe('3 1/2"');
-  await page.mouse.click(...await client(page, await plate(page, target)));
+  await pickOne(page, await client(page, await plate(page, target)));
   await page.waitForTimeout(150);
   expect(await page.evaluate(() => selection.map(s => [s.type, s.item.id, s.point || null]))).toEqual([['dimension', target, null]]);
   await page.keyboard.press('Delete');

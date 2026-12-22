@@ -1540,43 +1540,52 @@
       return parallel && Math.abs(at(d.start) - line) < 0.01 && Math.abs(at(d.end) - line) < 0.01;
     });
   };
-  // ONE CLICK ONE PIECE, THE SAME PIECE AGAIN THE WHOLE LINE (jb, 5 Dec
-  // 2026: "1 click is one peice / 2 clicks whole thing / on the same peice";
-  // "if they select a 2nd peice on the line switch to the 2nd peice (not
-  // whole line unless they click same peice twice in a row"). Asked when a
-  // click lands on a dimension already in hand (model/16, the release of a
-  // press that never travelled). `hit` is the top thing under the click.
-  // Returns { pick, says } or null, and null leaves the click to pickUnder:
-  // - the lone piece in hand clicked again: its whole line (dimRow), so
-  //   DELETE takes every piece of it (deleteSelection takes an AUTO row off
-  //   whole when every piece of it is picked);
-  // - a line in hand and one of its pieces clicked: just that piece -- but
-  //   the same spot again steps to what is under it, as any click again does
-  //   (and back to the piece when nothing is);
+  // A CLICK TAKES THE WHOLE CHAIN, SHIFT TAKES ONE LEG (jb, 21 Dec 2026:
+  // "when i select dims can it select the whole line of all dimensions in
+  // the chain, unless i'm holding down the SHIFT key while i select the line
+  // - in that case only one leg of the dimension"). This replaces 5 Dec's
+  // "1 click is one peice / 2 clicks whole thing". The chain is dimRow: every
+  // shown dimension parallel to the one clicked and on its line. A lone
+  // dimension, or a press on a dim POINT (its tick, for dragging), is still
+  // the one thing. Returns the entries to pick, the clicked piece first, or
+  // null when there is no chain to take.
+  const dimChainPick = hit => {
+    if (hit?.type !== 'dimension' || hit.point) return null;
+    const row = dimRow(hit.item);
+    if (row.length < 2) return null;
+    return [hit.item, ...row.filter(d => d !== hit.item)].map(item => ({ type: 'dimension', item }));
+  };
+  const dimChainSays = n => `Whole dimension line picked: ${n} pieces. DELETE takes them all; SHIFT-click a piece to pick just that one.`;
+  // WHAT A CLICK DOES TO A DIMENSION ALREADY IN HAND (model/16, the release
+  // of a press that never travelled). `hit` is the top thing under the
+  // click, `shift` whether SHIFT was held. Returns { pick, says } or null,
+  // and null leaves the click to pickUnder (plain) or shiftToggle (SHIFT):
+  // - plain click on a piece of a chain held only in part (one leg picked
+  //   with SHIFT): the whole chain;
+  // - plain click on the whole chain in hand: null, so the same spot again
+  //   steps to what is under it (and back to the one piece when nothing is);
+  // - SHIFT-click on a piece of the whole chain in hand: just that piece;
   // - anything else in hand (a box of mixed things): left alone.
-  const dimRowPick = (hit, sx, sy) => {
+  const dimRowPick = (hit, sx, sy, shift = false) => {
     if (hit?.type !== 'dimension' || hit.point) return null;
     const piece = hit.item;
     const dims = selection.filter(entry => entry.type === 'dimension' && !entry.point);
     if (!dims.length || dims.length !== selection.length) return null;
     if (!dims.some(entry => entry.item === piece)) return null;
     const row = dimRow(piece);
-    if (dims.length === 1) {
-      if (row.length < 2) return null;
+    if (row.length < 2 || !dims.every(entry => row.includes(entry.item))) return null;
+    const whole = row.every(d => dims.some(entry => entry.item === d));
+    if (shift) {
+      if (!whole) return null;
       lastPick = { sx, sy, item: piece };
       return {
-        pick: [piece, ...row.filter(d => d !== piece)].map(item => ({ type: 'dimension', item })),
-        says: `Whole dimension line picked: ${row.length} pieces. DELETE takes them all; click one piece to pick just that one.`,
+        pick: [{ type: 'dimension', item: piece }],
+        says: 'One dimension piece picked. DELETE takes just it; click it without SHIFT for its whole line.',
       };
     }
-    if (!dims.every(entry => row.includes(entry.item))) return null;
-    const again = lastPick && lastPick.item === piece && Math.hypot(sx - lastPick.sx, sy - lastPick.sy) <= PICK_AGAIN_PX;
-    if (again) return null;
+    if (whole) return null;
     lastPick = { sx, sy, item: piece };
-    return {
-      pick: [{ type: 'dimension', item: piece }],
-      says: 'One dimension piece picked. DELETE takes just it; click it again for its whole line.',
-    };
+    return { pick: dimChainPick(hit), says: dimChainSays(row.length) };
   };
 
   // EVERYTHING UNDER A PRESS, top first, in the pick chain's own order:

@@ -1,8 +1,9 @@
-// ONE CLICK ONE PIECE, THE SAME PIECE AGAIN ITS WHOLE LINE (jb, 5 Dec 2026).
+// A CLICK TAKES THE WHOLE CHAIN, SHIFT-CLICK ONE LEG (jb, 21 Dec 2026).
 //
-// "1 click is one peice" -- "2 clicks whole thing" -- "on the same peice" --
-// "if they select a 2nd peice on the line switch to the 2nd peice (not whole
-// line unless they click same peice twice in a row".
+// "when i select dims can it select the whole line of all dimensions in the
+// chain, unless i'm holding down the SHIFT key while i select the line - in
+// that case only one leg of the dimension". (Replaces 5 Dec's "1 click is
+// one peice / 2 clicks whole thing".)
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers');
 
@@ -45,13 +46,16 @@ async function click(page, xy) {
   await page.waitForTimeout(150);
 }
 
-test('first click one piece, the same piece again its whole line, DELETE takes the line', async ({ page }) => {
+async function shiftClick(page, xy) {
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...xy);
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(150);
+}
+
+test('one click takes the whole chain, DELETE takes the line', async ({ page }) => {
   await open(page);
   await click(page, await at(page, 8, 0.3));
-  expect(await picked(page)).toEqual([8]);
-  // The same piece again, even somewhere else along it: the whole line,
-  // not the piece on the other line.
-  await click(page, await at(page, 8, 0.7));
   expect(await picked(page)).toEqual([7, 8, 9]);
   await page.keyboard.press('Delete');
   await page.waitForTimeout(150);
@@ -61,35 +65,52 @@ test('first click one piece, the same piece again its whole line, DELETE takes t
   expect(await page.evaluate(() => drawing.dimensions.map(d => d.id).sort((a, b) => a - b))).toEqual([7, 8, 9, 10]);
 });
 
-test('a second, different piece switches to that piece; only the same piece twice takes the line', async ({ page }) => {
+test('SHIFT-click takes one leg, from an empty hand or from the whole chain in hand', async ({ page }) => {
   await open(page);
-  await click(page, await at(page, 8));
+  await shiftClick(page, await at(page, 8, 0.3));
   expect(await picked(page)).toEqual([8]);
-  await click(page, await at(page, 9));
-  expect(await picked(page)).toEqual([9]);
-  await click(page, await at(page, 9, 0.3));
+  // A plain click on that leg: its whole chain.
+  await click(page, await at(page, 8, 0.7));
   expect(await picked(page)).toEqual([7, 8, 9]);
-  // With the line in hand, a click on one of its pieces is that piece.
-  await click(page, await at(page, 7));
-  expect(await picked(page)).toEqual([7]);
+  // SHIFT on a piece of the chain in hand: just that piece.
+  await shiftClick(page, await at(page, 9));
+  expect(await picked(page)).toEqual([9]);
   await page.keyboard.press('Delete');
   await page.waitForTimeout(150);
-  expect(await page.evaluate(() => drawing.dimensions.map(d => d.id))).toEqual([8, 9, 10]);
+  expect(await page.evaluate(() => drawing.dimensions.map(d => d.id))).toEqual([7, 8, 10]);
 });
 
-test('the same spot a third time goes back to the one piece', async ({ page }) => {
+test('SHIFT adds one leg of another line to what is in hand', async ({ page }) => {
+  await open(page);
+  await click(page, await at(page, 7));
+  expect(await picked(page)).toEqual([7, 8, 9]);
+  await shiftClick(page, await at(page, 10, 0.3));
+  expect(await picked(page)).toEqual([7, 8, 9, 10]);
+});
+
+test('the chain in hand clicked on another of its pieces stays the chain; the same spot again is the one piece', async ({ page }) => {
   await open(page);
   const spot = await at(page, 8, 0.3);
   await click(page, spot);
-  await click(page, spot);
+  await click(page, await at(page, 9));
   expect(await picked(page)).toEqual([7, 8, 9]);
-  await click(page, spot);
-  expect(await picked(page)).toEqual([8]);
+  await click(page, await at(page, 9));
+  expect(await picked(page)).toEqual([9]);
+  await click(page, await at(page, 9, 0.6));
+  expect(await picked(page)).toEqual([7, 8, 9]);
 });
 
-test('a lone dimension clicked again stays a lone dimension', async ({ page }) => {
+test('a lone dimension is still a lone dimension', async ({ page }) => {
   await open(page);
   await click(page, await at(page, 10, 0.3));
+  expect(await picked(page)).toEqual([10]);
   await click(page, await at(page, 10, 0.3));
   expect(await picked(page)).toEqual([10]);
+});
+
+test('a double-click still opens the typing box on the one piece', async ({ page }) => {
+  await open(page);
+  await page.mouse.dblclick(...(await at(page, 8, 0.3)));
+  await expect(page.locator('#dim-figure-edit')).toBeVisible();
+  expect(await picked(page)).toEqual([8]);
 });

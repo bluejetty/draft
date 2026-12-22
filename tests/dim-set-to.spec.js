@@ -58,7 +58,12 @@ async function dimSpot(page, at, x, z) {
 }
 async function pick(page, at, x, z) {
   const spot = await dimSpot(page, at, x, z);
+  // ONE PIECE IS A SHIFT-CLICK (jb, 21 Dec 2026); a plain click takes the
+  // chain. The hand is emptied first: SHIFT adds to what is held.
+  await page.evaluate(() => { document.activeElement?.blur?.(); setSelection([]); });
+  await page.keyboard.down('Shift');
   await page.mouse.click(...spot);
+  await page.keyboard.up('Shift');
   await page.waitForTimeout(120);
   return spot;
 }

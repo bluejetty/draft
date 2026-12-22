@@ -131,7 +131,11 @@ test('a selected auto dimension deletes just that piece; its row stays', async (
   const row = frontRow(before);
   expect(row.length, 'the front row has more than one piece').toBeGreaterThan(1);
   const [x, y] = await onLine(page, row[0]);
+  // ONE PIECE IS A SHIFT-CLICK (jb, 21 Dec 2026); a plain click takes the
+  // whole chain (dim-click-whole-line.spec.js).
+  await page.keyboard.down('Shift');
   await page.mouse.click(x, y);
+  await page.keyboard.up('Shift');
   await page.keyboard.press('Delete');
   await save(page);
   const after = await saved(page);

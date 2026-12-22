@@ -123,7 +123,11 @@ test('after the first line, each click lays another line of the same points unti
   for (const dz of [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75]) {
     await page.mouse.move(...at(mx, outer.start.z + dz));
     await page.waitForTimeout(40);
-    if (/DIM/.test(await page.locator('#hover-name').textContent())) { await page.mouse.click(...at(mx, outer.start.z + dz)); hit = true; break; }
+    if (/DIM/.test(await page.locator('#hover-name').textContent())) {
+      // ONE PIECE IS A SHIFT-CLICK (jb, 21 Dec 2026).
+      await page.keyboard.down('Shift'); await page.mouse.click(...at(mx, outer.start.z + dz)); await page.keyboard.up('Shift');
+      hit = true; break;
+    }
   }
   expect(hit, 'the outer piece is under the cursor').toBe(true);
   await page.locator('#delete').click();

@@ -33,11 +33,9 @@ test('MAIN FL FLOOR LAYOUT: the stair opening line picked whole is deleted, and 
   await page.setViewportSize({ width: 1366, height: 768 });
   await open(page);
   await expect.poll(() => sInt(page)).toEqual(['-22.42>2.00', '-38.50>-22.42', '-39.50>-38.50']);
-  // One click a piece, the same piece again its whole line -- jb's pick.
+  // One click takes the whole line -- jb's pick (21 Dec 2026).
   const spot = await spotOf(page, 2);
   await page.mouse.move(spot.x, spot.y);
-  await page.mouse.click(spot.x, spot.y);
-  await page.waitForTimeout(400);
   await page.mouse.click(spot.x, spot.y);
   await expect(page.locator('body')).toContainText(/whole dimension line picked: 3 pieces/i);
   await page.keyboard.press('Delete');
