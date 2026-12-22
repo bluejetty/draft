@@ -71,12 +71,14 @@ test('hovering RIGID offers the three; UNDER SLAB goes in at 2 x 1 1/2", held in
   await expect(page.locator('#rigid-pop')).toBeHidden();
   expect(await page.evaluate(() => drawing.rigidInsulation)).toEqual([
     { id: 'rigid-underslab', kind: 'underslab', layers: 2, layerIn: 1.5, gapFt: 0 }]);
-  // Two layers under the slab, wall face to wall face (the inside of 8"
-  // concrete is 30 ft - 2 x 8" across), 1 1/2" each.
+  // Two layers under the slab, 1 1/2" each, FOOTING EDGE TO FOOTING EDGE
+  // (jb, 22 Dec 2026: "it should only go to the edge of the footing (not
+  // over)"): the inside of 8" concrete is 30 ft - 2 x 8" across, and each
+  // 20" footing reaches 6" in past the wall's face.
   const slab = ofKind(await boards(page), 'underslab');
   expect(slab).toHaveLength(2);
   const span = slab[0].q[1].u - slab[0].q[0].u;
-  expect(span).toBeCloseTo(30 - 16 / 12, 1);
+  expect(span).toBeCloseTo(30 - 16 / 12 - 2 * 6 / 12, 2);
   expect(slab[0].q[0].e - slab[0].q[3].e).toBeCloseTo(1.5 / 12, 3);
   expect(slab[1].q[0].e).toBeCloseTo(slab[0].q[3].e, 4);
   // OBJ / PROP: LAYERS 2, EACH 1 1/2", TOTAL 3".
@@ -107,9 +109,10 @@ test('layers, thickness and the 4\'-0" gap change the drawing, save with it, and
   await page.locator('[data-rigid-gap]').click();
   await expect(page.locator('[data-rigid-gap]')).toHaveText('ON');
   const gapped = ofKind(await boards(page), 'underslab')[0];
-  // 4 ft in at each end.
-  expect(gapped.q[0].u - wide.q[0].u).toBeCloseTo(4, 2);
-  expect(wide.q[1].u - gapped.q[1].u).toBeCloseTo(4, 2);
+  // 4 ft in at each end, measured from the WALL's inside face -- the
+  // ungapped boards already start 6" in, at the footing's edge.
+  expect(gapped.q[0].u - wide.q[0].u).toBeCloseTo(4 - 0.5, 2);
+  expect(wide.q[1].u - gapped.q[1].u).toBeCloseTo(4 - 0.5, 2);
   await page.locator('#save').click();
   await h.waitForSaved(page);
   await expect.poll(async () => (await h.savedDrawing(page))?.rigidInsulation)
