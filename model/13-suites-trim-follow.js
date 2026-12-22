@@ -273,12 +273,31 @@
   // corner by the same amount, so it keeps its length and turn. 3 px before
   // it moves, so a click only picks; one 'props' undo step.
   let elevMarkDrag = null;
-  const elevMarkDragStart = (m, e) => {
+  // A LINE'S END, PRESSED, MOVES THAT END ALONE (jb, 22 Dec 2026: "might need
+  // to adjust the line but there is no node at the end of the construction
+  // line"). The held line shows a node at each end (cut-view.js); a press
+  // within this many px of one takes the end, and it catches what the hand
+  // catches -- a node, a crossing, a line -- as a line being drawn does.
+  const ELEV_END_GRIP_PX = 9;
+  // ONLY ON A LINE ALREADY HELD, whose nodes are showing, and only nearer an
+  // end than a third of the way along: a short line pressed in its middle
+  // still moves whole (elevation-line-move.spec.js).
+  const elevLineEndAt = (m, cx, cy) => {
+    if (!m || m.kind !== 'line' || !m.a || !m.b) return null;
+    const pa = elevPx(m.a), pb = elevPx(m.b);
+    const reach = Math.min(ELEV_END_GRIP_PX, Math.hypot(pb.x - pa.x, pb.y - pa.y) / 3);
+    const da = Math.hypot(pa.x - cx, pa.y - cy);
+    const db = Math.hypot(pb.x - cx, pb.y - cy);
+    if (Math.min(da, db) > reach) return null;
+    return da <= db ? 'a' : 'b';
+  };
+  const elevMarkDragStart = (m, e, wasHeld = false) => {
     const rect = canvas.getBoundingClientRect();
     const grab = elevAt(e.clientX - rect.left, e.clientY - rect.top);
     if (!grab) return;
     const copy = p => ({ ...p });
     elevMarkDrag = { m, grab, sx: e.clientX, sy: e.clientY, moved: false,
+      end: wasHeld ? elevLineEndAt(m, e.clientX - rect.left, e.clientY - rect.top) : null,
       a: m.a ? copy(m.a) : null, b: m.b ? copy(m.b) : null, points: (m.points || []).map(copy),
       before: { ...m, ...(m.a ? { a: copy(m.a) } : {}), ...(m.b ? { b: copy(m.b) } : {}),
         ...(m.points ? { points: m.points.map(copy) } : {}) } };
@@ -294,7 +313,14 @@
     const du = raw.u - d.grab.u, de = raw.e - d.grab.e;
     const clean = v => Math.round(v * 1e6) / 1e6;
     const off = p => ({ ...p, u: clean(p.u + du), e: clean(p.e + de) });
-    if (d.m.kind === 'line') { d.m.a = off(d.a); d.m.b = off(d.b); }
+    if (d.m.kind === 'line' && d.end) {
+      // The other end is where the square is held from; the line's own
+      // nodes are kept out of the catch (elevMarkPieces), or the end would
+      // catch itself and never leave.
+      const other = d.end === 'a' ? d.b : d.a;
+      const at = elevPoint(raw, other);
+      d.m[d.end] = { ...d[d.end], u: clean(at.u), e: clean(at.e) };
+    } else if (d.m.kind === 'line') { d.m.a = off(d.a); d.m.b = off(d.b); }
     else d.m.points = d.points.map(off);
     paint();
   });
@@ -304,7 +330,8 @@
     if (!d || !d.moved) return;
     undoStack.push({ kind: 'props', edits: [{ item: d.m, before: d.before }] });
     markDirty();
-    sayOnStrip((d.m.kind === 'line' ? 'Line' : 'Shape') + ' moved \u2014 UNDO puts it back.');
+    elevSnapLit = null;
+    sayOnStrip((d.m.kind === 'line' ? (d.end ? 'Line end' : 'Line') : 'Shape') + ' moved \u2014 UNDO puts it back.');
     paint();
   };
   window.addEventListener('pointerup', elevMarkDragEnd);
@@ -572,7 +599,8 @@
   const elevMarkPieces = () => {
     const cut = activeCut();
     const segs = [], nodes = [];
-    (drawing?.elevationMarks || []).filter(m => cut && m.cut === cut.name).forEach(m => {
+    const dragging = elevMarkDrag && elevMarkDrag.end ? elevMarkDrag.m : null;
+    (drawing?.elevationMarks || []).filter(m => cut && m.cut === cut.name && m !== dragging).forEach(m => {
       if (m.kind === 'line') { segs.push({ a: m.a, b: m.b }); nodes.push(m.a, m.b); }
       if (m.kind === 'shape') {
         m.points.forEach((p, i) => { segs.push({ a: p, b: m.points[(i + 1) % m.points.length] }); nodes.push(p); });
@@ -610,7 +638,7 @@
   };
   const elevDrawTool = () => ['line', 'shape', 'dimension', 'annotation', 'snapshot'].includes(activeTool);
   const paintElevSnap = () => {
-    if (!elevSnapLit || !elevFrame || !elevDrawTool()) return;
+    if (!elevSnapLit || !elevFrame || !(elevDrawTool() || (elevMarkDrag && elevMarkDrag.end))) return;
     const tier = elevSnapLit.kind === 'node' ? 'orange' : elevSnapLit.kind === 'corner' ? 'yellow' : 'neon';
     const c = DONUT[tier] || DONUT.orange;
     const p = elevPx(elevSnapLit.at);
@@ -802,6 +830,88 @@
     if (lift) elevSnapshotTake(elevSnapStart, lift);
   };
 
+  // Where segment p0-p1 crosses q0-q1: `t` along p (any value), `s` along q.
+  const elevCross = (p0, p1, q0, q1) => {
+    const rx = p1.u - p0.u, ry = p1.e - p0.e, sx = q1.u - q0.u, sy = q1.e - q0.e;
+    const den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-9) return null;
+    const qx = q0.u - p0.u, qy = q0.e - p0.e;
+    return { t: (qx * sy - qy * sx) / den, s: (qx * ry - qy * rx) / den };
+  };
+  // Every piece that can cut `m`: the other marks' lines and shape edges, the
+  // dimension lines, and what the painter drew of the building.
+  const elevCutters = m => {
+    const cut = activeCut();
+    const out = [];
+    (drawing?.elevationMarks || []).filter(x => cut && x.cut === cut.name && x !== m).forEach(x => {
+      if (x.kind === 'line' && x.a && x.b) out.push({ a: x.a, b: x.b });
+      if (x.kind === 'shape') (x.points || []).forEach((p, i, pts) => out.push({ a: p, b: pts[(i + 1) % pts.length] }));
+      if (x.kind === 'dim' && x.la && x.lb) out.push({ a: x.la, b: x.lb });
+    });
+    return out.concat(elevInkFeet());
+  };
+  const elevTrimPress = (cx, cy, raw, e) => {
+    const mode = (activeTool === 'extend') !== !!(e && e.shiftKey) ? 'extend' : 'trim';
+    const hit = elevMarkAt(cx, cy);
+    if (!hit || hit.kind !== 'line' || !hit.a || !hit.b) {
+      sayOnStrip(mode === 'trim' ? 'TRIM \u2014 press on the piece of a line to take away.'
+        : 'EXTEND \u2014 press near the end of a line to run it on to the next line it meets.');
+      return;
+    }
+    const m = hit, A = m.a, B = m.b;
+    const len2 = (B.u - A.u) ** 2 + (B.e - A.e) ** 2;
+    if (!(len2 > 1e-9)) return;
+    const tp = ((raw.u - A.u) * (B.u - A.u) + (raw.e - A.e) * (B.e - A.e)) / len2;
+    const at = t => ({ u: Math.round((A.u + (B.u - A.u) * t) * 1e6) / 1e6, e: Math.round((A.e + (B.e - A.e) * t) * 1e6) / 1e6 });
+    const EPS = 1e-4, S_EPS = 1e-6;
+    const hits = elevCutters(m).map(q => elevCross(A, B, q.a, q.b))
+      .filter(x => x && x.s >= -S_EPS && x.s <= 1 + S_EPS).map(x => x.t);
+    const before = { ...m, a: { ...A }, b: { ...B } };
+    if (mode === 'extend') {
+      const end = tp >= 0.5 ? 'b' : 'a';
+      const ahead = end === 'b' ? hits.filter(t => t > 1 + EPS) : hits.filter(t => t < -EPS);
+      if (!ahead.length) { sayOnStrip('EXTEND \u2014 nothing ahead of that end for the line to meet.'); return; }
+      const t = end === 'b' ? Math.min(...ahead) : Math.max(...ahead);
+      m[end] = at(t);
+      undoStack.push({ kind: 'props', edits: [{ item: m, before }] });
+      markDirty();
+      sayOnStrip('EXTEND \u2014 line run on to the next line it meets. UNDO puts it back.');
+      paint();
+      return;
+    }
+    const inside = hits.filter(t => t > EPS && t < 1 - EPS);
+    const lo = Math.max(0, ...inside.filter(t => t < tp));
+    const hi = Math.min(1, ...inside.filter(t => t > tp));
+    if (lo <= EPS && hi >= 1 - EPS) {
+      sayOnStrip('TRIM \u2014 nothing crosses this line, so there is no piece to take away. Delete removes the whole line.');
+      return;
+    }
+    if (elevSelected === m.id) elevSelected = null;
+    if (lo <= EPS) {
+      m.a = at(hi);
+      undoStack.push({ kind: 'props', edits: [{ item: m, before }] });
+    } else if (hi >= 1 - EPS) {
+      m.b = at(lo);
+      undoStack.push({ kind: 'props', edits: [{ item: m, before }] });
+    } else {
+      // THE MIDDLE PIECE GOES: the line becomes two, each keeping its own
+      // end's arrow.
+      const arrows = m.arrows;
+      const keepStart = arrows === 'start' || arrows === 'both';
+      const keepEnd = arrows === 'end' || arrows === 'both';
+      const second = { ...m, id: newMarkId(), a: at(hi), b: { ...B } };
+      if (keepEnd) second.arrows = 'end'; else delete second.arrows;
+      m.b = at(lo);
+      if (keepStart) m.arrows = 'start'; else delete m.arrows;
+      elevMarks().push(second);
+      undoStack.push({ kind: 'batch', steps: [{ kind: 'props', edits: [{ item: m, before }] },
+        { kind: 'add-item', list: elevMarks(), item: second }] });
+    }
+    markDirty();
+    showElevMarkProps();
+    sayOnStrip('TRIM \u2014 piece taken away. UNDO puts it back; Shift+press extends.');
+    paint();
+  };
   const elevPress = (e, rect) => {
     const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
     const raw = elevAt(cx, cy);
@@ -829,6 +939,12 @@
       elevSnapshotTake(elevSnapStart, raw);
       return true;
     }
+    // TRIM AND EXTEND ON A VIEW (jb, 22 Dec 2026: "the Q / cut line / doesn't
+    // seem to work on the construction lines"): on the drafter's own lines,
+    // construction lines among them, cut by every other line drawn over the
+    // view and by the building's own ink. ALWAYS TAKEN HERE: falling through
+    // would trim the hidden plan through its camera.
+    if (activeTool === 'trim' || activeTool === 'extend') { elevTrimPress(cx, cy, raw, e); return true; }
     if (activeTool === 'line') {
       const here = elevPoint(raw, elevLineStart);
       if (!elevLineStart) {
@@ -995,10 +1111,11 @@
         return false;
       }
       if (selection.length) setSelection([]);
+      const wasHeld = elevSelected === hit.id;
       elevSelected = hit.id;
       if (hit.kind === 'dim') elevDimDragStart(hit, e);
       if (hit.kind === 'note') elevNoteDragStart(hit, e);
-      if (hit.kind === 'line' || hit.kind === 'shape') elevMarkDragStart(hit, e);
+      if (hit.kind === 'line' || hit.kind === 'shape') elevMarkDragStart(hit, e, wasHeld);
       sayOnStrip(hit.kind === 'dim' ? 'Dimension held — drag it to slide its row in or out; Delete removes it.'
         : hit.kind === 'note' ? 'Note held — drag it (or its pointer\'s tip) to move it, double-click to retype; OBJ / PROP for its box; Delete removes it.'
           : { line: 'Line', shape: 'Shape' }[hit.kind] + ' held — drag it to move it; Delete removes it.');

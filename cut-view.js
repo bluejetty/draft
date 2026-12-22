@@ -3760,10 +3760,34 @@ if (!window.DraftCutView) {
         ctx.fillStyle = ctx.strokeStyle;
         ctx.lineWidth = Math.max(hot ? 2 : 0, s ? s.lineWidth : 1.25);
         if (s && !isLive) ctx.setLineDash(s.dash);
+        // A HELD CONSTRUCTION LINE STAYS THIN (jb, 22 Dec 2026: "when i select
+        // construction line the blue thick line is too big and awkward"): it
+        // is drawn at the construction stroke's own width, in the pick blue
+        // and its dashes, not at its WEIGHT grown with the zoom.
+        const heldConstruction = hot && m.constructionLine === true && LSC && LSC.CONSTRUCTION_INK;
+        if (heldConstruction) {
+          ctx.lineWidth = Math.max(1.5, Number(LSC.CONSTRUCTION_INK.lineWidth) || 1.5);
+          ctx.setLineDash([LSC.CONSTRUCTION_INK.dashPx || 6, (LSC.CONSTRUCTION_INK.dashPx || 6) / 2]);
+        }
         ctx.beginPath();
         ctx.moveTo(X(m.a.u), Y(m.a.e));
         ctx.lineTo(X(m.b.u), Y(m.b.e));
         ctx.stroke();
+        // ITS ENDS, HELD: a node at each, the grip that moves that end alone
+        // (model/13 elevLineEndAt).
+        if (hot && !isLive) {
+          ctx.save();
+          ctx.setLineDash([]);
+          ctx.lineWidth = 1.5;
+          ctx.fillStyle = '#ffffff';
+          [m.a, m.b].forEach(p => {
+            ctx.beginPath();
+            ctx.rect(X(p.u) - 4, Y(p.e) - 4, 8, 8);
+            ctx.fill();
+            ctx.stroke();
+          });
+          ctx.restore();
+        }
         const R = typeof window !== 'undefined' ? window.DraftRender2D : null;
         if (m.arrows && R && R.drawLineArrows2D) {
           R.drawLineArrows2D(ctx, p => ({ x: X(p.x), y: Y(p.z) }),
