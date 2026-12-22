@@ -421,6 +421,10 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
           // CEILING, after FLOOR (jb, 29 Nov 2026): goes to the CEILING plan
           // and arms SHAPE drawing a tray, so it is named like SITE PLAN.
           : el.dataset.ceilingKey !== undefined ? 'ceiling-key'
+          // RIGID, after WINDOW WELL (jb, 22 Dec 2026): opens its pop-up of
+          // UNDER SLAB / FOOTING / FOUNDATION WALL on a section and arms
+          // nothing, so it is named like CEILING (model/40).
+          : el.dataset.rigidKey !== undefined ? 'rigid-key'
           : el.dataset.selMode !== undefined ? 'sel-mode'
             : el.dataset.selFilter !== undefined ? 'sel-filter'
               : el.dataset.assemblyStart !== undefined ? 'assembly-start'
@@ -1094,6 +1098,12 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // button as a subbutton of the roof button"): ROOF, and ROOF VENT,
             // which lost its own key (model/34), so no absence row moves.
             'ROOF', 'ROOF VENT',
+            // THE RIGID KEY'S POP-UP (jb, 22 Dec 2026: "when it is scrolled
+            // over they can choose which type of insulation they would like -
+            // underslab / footing / foundation wall"): each adds that rigid
+            // insulation to the drawing on a section (model/40), a new verb
+            // rather than a way round an absence, so no absence row moves.
+            'UNDER SLAB', 'FOOTING', 'FOUNDATION WALL',
             // THE STAIR KEY'S POP-UP (jb, 14 Dec 2026: "in the STAIR button
             // for SUBBUTTONS can you add a STAIR ANNOTATION"): STAIR, and
             // STAIR ANNOTATION, which arms ANNOTATION with the stairs' words
@@ -1429,6 +1439,8 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // KITCHEN L1, one control kind (see toolKind).
             'kitchen',
             'level-lock', 'level-lock-break',
+            // THE RIGID KEY (jb, 22 Dec 2026), see toolKind.
+            'rigid-key',
             // THE FOLD CROSSED OVER on 29 Sep: the PROPERTIES box moved into
             // the slot with the tabs, so it leaves `buttons` above and
             // arrives here. One control, one list, still counted once.
