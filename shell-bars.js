@@ -417,9 +417,20 @@ if (!window.DraftShellBars) {
       title="FOOT — every point and every drag lands on the whole foot">
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
         <rect x="1.5" y="1.5" width="13" height="13" rx="1"></rect>
-        <path d="M6.6 4.8 V11.2" stroke-width="1.2"></path>
-        <path d="M5.1 6.1 L6.6 4.8" stroke-width="1.2"></path>
-        <path d="M9.7 4.8 L10.6 7.1" stroke-width="1.1"></path>
+        <!-- One of three, by the step picked in #foot-pop: 1', 6" or 1". -->
+        <g data-foot-glyph="12">
+          <path d="M6.6 4.8 V11.2" stroke-width="1.2"></path>
+          <path d="M5.1 6.1 L6.6 4.8" stroke-width="1.2"></path>
+          <path d="M9.7 4.8 L10.6 7.1" stroke-width="1.1"></path>
+        </g>
+        <g data-foot-glyph="6" style="display:none">
+          <path d="M7.4 4.8 C5.4 5.4 4.5 7.2 4.5 9.2 A1.9 1.9 0 1 0 6.4 7.4 C5.4 7.4 4.7 8 4.5 9" stroke-width="1.2"></path>
+          <path d="M10 4.8 V7.1 M12 4.8 V7.1" stroke-width="1.1"></path>
+        </g>
+        <g data-foot-glyph="1" style="display:none">
+          <path d="M6.2 4.8 V11.2 M4.7 6.1 L6.2 4.8" stroke-width="1.2"></path>
+          <path d="M9.2 4.8 V7.1 M11.2 4.8 V7.1" stroke-width="1.1"></path>
+        </g>
       </svg>
     </button>
     <!-- SNAP AND TRACK, on by default (Movie, 17 Oct): "make those 2 features

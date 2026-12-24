@@ -2591,6 +2591,11 @@
     angleWord?.setAttribute('aria-pressed', String(angleOn));
     angleBox.classList.toggle('locked', angleLockDeg() != null);
     scaleChip.classList.toggle('lit', footOn);
+    scaleChip.querySelectorAll('[data-foot-glyph]').forEach(g => {
+      g.style.display = Number(g.getAttribute('data-foot-glyph')) === footStepIn ? '' : 'none';
+    });
+    scaleChip.title = `ROUND TO ${FOOT_STEP_SAYS[footStepIn]} — every point and every drag lands on the nearest ${
+      FOOT_STEP_WORDS[footStepIn]}. Press for on / off; hover for 1", 6" or 1'-0"`;
     snapChip?.classList.toggle('lit', snapOn);
     snapChip?.classList.toggle('held-off', snapHeldOff);
     trackChip?.classList.toggle('lit', trackOn);
@@ -2831,6 +2836,52 @@
     stripRefresh();
     paint();
   });
+  // THE STEP'S POP-UP (jb, 24 Dec 2026): hover the tile and 1", 6" and 1'-0"
+  // drop under it, the one in use lit. A pick turns the light on: he picked
+  // it to use it. It goes the way the house chip's pop-up does.
+  const footPop = document.getElementById('foot-pop');
+  let footPopTimer = null;
+  const closeFootPop = () => { clearTimeout(footPopTimer); if (footPop) footPop.hidden = true; };
+  const openFootPop = () => {
+    clearTimeout(footPopTimer);
+    if (!footPop) return;
+    footPop.querySelectorAll('[data-foot-step]').forEach(btn => {
+      const on = Number(btn.dataset.footStep) === footStepIn;
+      btn.classList.toggle('lit', on);
+      btn.setAttribute('aria-checked', String(on));
+    });
+    footPop.hidden = false;
+    const r = scaleChip.getBoundingClientRect(), w = footPop.offsetWidth;
+    footPop.style.left = `${Math.max(4, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 4))}px`;
+    footPop.style.top = `${r.bottom + 4}px`;
+  };
+  if (footPop) {
+    const leave = e => {
+      if (e.pointerType === 'touch') return;
+      clearTimeout(footPopTimer);
+      footPopTimer = setTimeout(closeFootPop, 250);
+    };
+    scaleChip.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') openFootPop(); });
+    scaleChip.addEventListener('pointerleave', leave);
+    scaleChip.addEventListener('contextmenu', e => { e.preventDefault(); openFootPop(); });
+    footPop.addEventListener('pointerenter', () => clearTimeout(footPopTimer));
+    footPop.addEventListener('pointerleave', leave);
+    footPop.querySelectorAll('[data-foot-step]').forEach(btn => btn.addEventListener('click', () => {
+      footStepIn = Number(btn.dataset.footStep);
+      footOn = true;
+      rememberLight('footStepIn', footStepIn);
+      rememberLight('footLight', true);
+      closeFootPop();
+      stripRefresh();
+      paint();
+    }));
+    window.addEventListener('pointerdown', e => {
+      if (!footPop.hidden && !footPop.contains(e.target) && !scaleChip.contains(e.target)) closeFootPop();
+    }, true);
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !footPop.hidden) { closeFootPop(); e.stopPropagation(); }
+    }, true);
+  }
 
   // ── TRACE: A PHOTO OR A PDF UNDER THE PLAN ────────────────────────────────
   //

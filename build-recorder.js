@@ -327,7 +327,8 @@
     let kept = {};
     try { kept = JSON.parse(localStorage.getItem(SKIN_KEY) || 'null') || {}; } catch { kept = {}; }
     return { tsquare: kept.tsquare !== false, protractor: false, foot: kept.footLight !== false,
-      snap: kept.snapLight !== false, track: kept.trackLight !== false, step: kept.protractorStep === 30 ? 30 : 45 };
+      snap: kept.snapLight !== false, track: kept.trackLight !== false, step: kept.protractorStep === 30 ? 30 : 45,
+      ...(kept.footStepIn === 1 || kept.footStepIn === 6 ? { footIn: kept.footStepIn } : {}) };
   };
 
   const sessionEvent = () => ({

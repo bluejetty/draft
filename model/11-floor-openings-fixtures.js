@@ -1366,7 +1366,9 @@
     if (!footOn || !kind.casework) return placement.along;
     const len = placement.frame.len;
     const datum = placement.along <= len / 2 ? 0 : len;
-    const onGrain = datum + Math.round((placement.along - datum) / 0.5) * 0.5;
+    // At 1" the light is finer than the half foot, and casework goes with it.
+    const grain = Math.min(0.5, footStepFt());
+    const onGrain = datum + Math.round((placement.along - datum) / grain) * grain;
     return Math.max(0, Math.min(len, onGrain));
   };
   // ── A SHELF OR ROD IN A SMALL CLOSET (jb, 1 Dec 2026: "i'm having a hard
