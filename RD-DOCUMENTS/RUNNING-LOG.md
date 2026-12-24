@@ -115,6 +115,18 @@ Guard:  tests/save-as-shelf-ask.spec.js; model-html-gestures declares the
 ```
 
 ```
+2026-12-24  A SHOWER'S SIZE MARK WRONG, WHATEVER WAS TYPED (NORTH POINT)
+Seen:   "the shower is marked wrong, and im not able to change the numbers"
+        -- a 36 x 72 shower marked 36X36.
+Cause:  it is attached by its side, so its depth lies along the wall, and the
+        mark read the run along the wall as its width.
+Fix:    the mark says the piece's own width (render-2d.js
+        drawFixtureSizeMarks2D); vanities, cabinets and sinks attached by
+        their side too. Branch: claude/shower-size-words.
+Guard:  tests/size-marks.spec.js
+```
+
+```
 2026-12-18  FRONT COLUMN'S UPPER PIECE NOT SHOWING (TIMBER)
 Seen:   "the side thick line has returned but the front view column not
         showing still" -- on E1 the left stucco column stopped at the porch
