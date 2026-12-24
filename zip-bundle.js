@@ -11,7 +11,10 @@
 //
 // THE BUNDLE (bundleEntries / readBundle) is what goes in it:
 //   <name>.draft            the full drawing, opens on its own as it always has
-//   holograms/<file>.draft  each hologram's own file, to open or edit alone
+//   <site plan>.draft       a site plan brought in, beside it (jb, 24 Dec 2026)
+//   SHELLS/<phase>.draft    each building with suites in it
+//   SHELLS/<phase>/<suite>.draft  that building's own suites, one of each
+//   holograms/<file>.draft  any other hologram's own file, to open or edit alone
 //   underlays/<file>        the photos, PDFs and DXFs under the plan, as they came in
 //   logos/<logo>.png        the uploaded logo the titleblock wears
 //   logos/<name>.draft.standards  this office's standards, logos and all
@@ -197,19 +200,43 @@
     return { type: match[1], bytes };
   };
 
-  // EVERY HOLOGRAM FILE ONCE, its own holograms too, however many copies of
-  // it sit on the plan: the same source twice is one file.
-  const hologramFiles = drawing => {
-    const seen = new Set();
+  // EVERY HOLOGRAM FILE ONCE IN ITS FOLDER, its own holograms too, however
+  // many copies of it sit on the plan. The folders are the plan's own shape
+  // (jb, 24 Dec 2026: "the main file (that has all the holograms in it) and
+  // site plan are in the top folder, and then the next level folder down
+  // would ideally contain each 'shell plan' ... and then the level down from
+  // there would be in folders named phase 1 which would contain all the
+  // phase 1 holograms"). Two PHASES using one suite each get their copy: a
+  // phase's folder is whole by itself.
+  //
+  // THE SAME DRAWING is told without its id counter, which a save moves on
+  // by itself: five SUITEs came out as two files over a 354 and a 355. Two
+  // drawings that really differ under one name are both kept, SUITE (2).
+  // A FOOTPRINT (site-footprint.js) is a trace of another file, not a file.
+  const holoList = drawing => (drawing && Array.isArray(drawing.holograms) ? drawing.holograms : [])
+    .filter(holo => holo && holo.source && typeof holo.source === 'object' && !holo.source.footprintOf);
+  const isSitePlan = source => !(Array.isArray(source.walls) && source.walls.length)
+    && (Array.isArray(source.outlines) ? source.outlines : []).some(outline => outline && outline.site === true);
+  const hologramFiles = (drawing, topName) => {
     const out = [];
-    const walk = (list, depth) => (Array.isArray(list) ? list : []).forEach(holo => {
-      const source = holo && holo.source;
-      if (!source || typeof source !== 'object') return;
-      const text = JSON.stringify(source);
-      if (!seen.has(text)) { seen.add(text); out.push({ name: holo.name || 'HOLOGRAM', text }); }
-      if (depth < 4) walk(source.holograms, depth + 1);
-    });
-    walk(drawing && drawing.holograms, 0);
+    const folders = new Map();
+    const folderOf = path => {
+      if (!folders.has(path)) folders.set(path, { seen: new Map(), unique: uniqueIn(new Set(path ? [] : [topName.toLowerCase()])) });
+      return folders.get(path);
+    };
+    const put = (path, holo, depth) => {
+      const { source } = holo;
+      const { nextDrawingItemId, ...drawn } = source;
+      const folder = folderOf(path);
+      const key = `${holo.name || ''}\n${JSON.stringify(drawn)}`;
+      if (folder.seen.has(key)) return;
+      const file = folder.unique(`${safeName(holo.name, 'HOLOGRAM')}.draft`);
+      folder.seen.set(key, file);
+      out.push({ path: path + file, text: JSON.stringify(source) });
+      if (depth < 4) holoList(source).forEach(inner => put(`${path}${file.replace(/\.draft$/, '')}/`, inner, depth + 1));
+    };
+    holoList(drawing).forEach(holo => put(isSitePlan(holo.source) ? ''
+      : holoList(holo.source).length ? 'SHELLS/' : 'holograms/', holo, 0));
     return out;
   };
 
@@ -228,9 +255,8 @@
     const entries = [{ name: `${base}.draft`, data: drawingText }];
     const report = { holograms: 0, underlays: 0, logos: 0, notes: false, recording: false };
 
-    const holoNames = uniqueIn(new Set());
-    hologramFiles(drawing).forEach(file => {
-      entries.push({ name: `holograms/${holoNames(`${safeName(file.name, 'HOLOGRAM')}.draft`)}`, data: file.text });
+    hologramFiles(drawing, `${base}.draft`).forEach(file => {
+      entries.push({ name: file.path, data: file.text });
       report.holograms += 1;
     });
 
@@ -273,12 +299,17 @@
     return { entries, report };
   };
 
-  // OPENING A BUNDLE: the .draft at the top (the first one, if somebody put
-  // two there), and the standards package beside the logos.
+  // OPENING A BUNDLE: the .draft at the top, and the standards package beside
+  // the logos. A SITE PLAN MAY STAND BESIDE IT, and a zip the drafter made
+  // over again lists them by the alphabet, so the main one is the BIGGEST:
+  // it holds every other whole. Zipped inside a folder of its own, the top is
+  // the shallowest folder with a drawing in it.
   const readBundle = async file => {
     const files = await readZip(file);
-    const top = files.filter(f => !f.name.includes('/') && /\.(draft|json|model|plan)$/i.test(f.name));
-    const main = top[0] || files.find(f => /\.(draft|json)$/i.test(f.name) && !/^holograms\//i.test(f.name));
+    const depthOf = f => f.name.split('/').length;
+    const main = files
+      .filter(f => /\.(draft|json|model|plan)$/i.test(f.name) && !/(^|\/)(holograms|shells|__MACOSX)\//i.test(f.name))
+      .sort((a, b) => depthOf(a) - depthOf(b) || b.bytes.length - a.bytes.length)[0];
     if (!main) throw new Error('The zip has no drawing (.draft) at its top.');
     const decoder = new TextDecoder();
     const standardsFile = files.find(f => /\.standards$/i.test(f.name));

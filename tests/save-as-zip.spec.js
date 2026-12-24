@@ -138,3 +138,58 @@ test('a zip squeezed by another program (stored or deflated) reads back the same
   });
   expect(back).toEqual([['a.draft', 2500], ['sub/b.txt', 2]]);
 });
+
+// THE FOLDERS (jb, 24 Dec 2026): "the main file (that has all the holograms in
+// it) and site plan are in the top folder, and then the next level folder down
+// would ideally contain each 'shell plan' ... and then the level down from
+// there would be in folders named phase 1 ...".
+const LEVELS = [{ id: 8, name: 'SITE', elev: 0 }, { id: 3, name: 'MAIN FL', elev: 0 }];
+const holo = (id, name, source) => ({ id, name, x: 0, z: 0, angleDeg: 0, pivotX: 0, pivotZ: 0, source });
+const suite = (len, next = 20) => ({ version: 1, levels: LEVELS, nextDrawingItemId: next, walls: [W('s', [0, 0], [len, 0])] });
+const shell = (...holograms) => ({ version: 1, levels: LEVELS, walls: [W('h', [0, 0], [90, 0])], holograms });
+const SITE = { version: 1, levels: LEVELS, walls: [],
+  outlines: [{ id: 'lot', levelId: 8, site: true, points: [{ x: 0, z: 0 }, { x: 99, z: 0 }, { x: 99, z: 99 }] }],
+  // A trace of the building, not a file of its own.
+  holograms: [holo('f', 'COMPILED', { version: 1, levels: LEVELS, walls: [], footprintOf: { fileName: 'COMPILED.draft' } })] };
+const COMPILED = { version: 1, levels: LEVELS, walls: [], holograms: [
+  holo('1', 'PHASE1', shell(holo('a', 'SUITE', suite(10)), holo('b', 'SUITE', suite(10, 21)),
+    holo('c', '1BD', suite(20)), holo('d', '1BD', suite(21)))),
+  holo('2', 'SITEPLAN', SITE),
+  holo('3', 'PHASE2', shell(holo('e', 'SUITE', suite(10)))),
+  holo('4', 'SHED', suite(8)),
+] };
+
+test('a compiled plan zips into its shells and each shell\'s suites, and opens on the compiled plan', async ({ page }) => {
+  await openModel(page);
+  const got = await page.evaluate(async drawing => {
+    const Z = window.DraftZipBundle;
+    const text = JSON.stringify(drawing);
+    const { entries, report } = await Z.bundleEntries({ baseName: 'ZCOMPILED', drawingText: text, drawing });
+    const drafts = entries.filter(e => /draft$/.test(e.name));
+    const opens = async list => {
+      const back = await Z.readBundle(new File([await Z.writeZip(list)], 'x.zip'));
+      return [back.drawingFile.name, (await back.drawingFile.text()) === text];
+    };
+    const sorted = [...drafts].sort((a, b) => (a.name < b.name ? -1 : 1));
+    return { names: drafts.map(e => e.name), holograms: report.holograms,
+      ours: await opens(entries),
+      // Zipped over again on the drafter's computer: by the alphabet, then in a folder.
+      again: await opens(sorted),
+      foldered: await opens(sorted.map(e => ({ ...e, name: `MY JOB/${e.name}` }))),
+      // An older zip, everything in holograms/.
+      old: await opens([{ name: 'holograms/A.draft', data: text + ' ' }, { name: 'ZCOMPILED.draft', data: text }]) };
+  }, COMPILED);
+  expect(got.names).toEqual([
+    'ZCOMPILED.draft',
+    'SHELLS/PHASE1.draft',
+    'SHELLS/PHASE1/SUITE.draft',
+    'SHELLS/PHASE1/1BD.draft',
+    'SHELLS/PHASE1/1BD (2).draft',
+    'SITEPLAN.draft',
+    'SHELLS/PHASE2.draft',
+    'SHELLS/PHASE2/SUITE.draft',
+    'holograms/SHED.draft',
+  ]);
+  expect(got.holograms).toBe(8);
+  for (const way of ['ours', 'again', 'foldered', 'old']) expect(got[way], way).toEqual(['ZCOMPILED.draft', true]);
+});
