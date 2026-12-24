@@ -59,6 +59,13 @@
   // is put down or a plain choice is picked. The LINE tool's own pieces read
   // it -- a run (08 commitDrawnPiece), a circle (below), a line on E1-E4 or
   // a section (13) -- never a SHAPE, FLOOR or TURTLE.
+  // WHAT A PLAIN L DRAWS (jb, 24 Dec 2026: "make CONSTRUCTION LINE the default
+  // when a guy presses 'L' ... a little 'D' in the upper corner that is either
+  // lit up ... the user can press the 'D' in the corner to light up a
+  // different command and the other will extinguish ... we only need this for
+  // LINE and CONSTRUCTION LINE"): a CONSTRUCTION LINE until the drafter lights
+  // LINE's D, kept with his lights on this computer.
+  let lineKeyConstruction = stored.lineKeyDefault !== 'line';
   function lineConstructionField() {
     return lineArcState.construction && activeTool === 'line' ? { constructionLine: true } : {};
   }
@@ -273,10 +280,14 @@
   // Esc and a tool change put the half-taken arc down; the mode stays
   // through Esc and goes back to STRAIGHT with the tool.
   function lineArcCancel() { lineArcState.end = null; lineArcState.through = null; lineArcState.centre = null; lineArcState.closing = false; }
+  let lineArcWasTool = activeTool;
   toolListeners.push(next => {
     if (!['line', 'shape', 'floor'].includes(next)) { lineArcState.mode = 'straight'; }
     // A CONSTRUCTION choice is the LINE tool's for as long as it is up.
+    // Put up fresh it is the D's kind; TURTLE TRACE only borrows the tool.
     if (next !== 'line') lineArcState.construction = false;
+    else if (lineArcWasTool !== 'line') lineArcState.construction = lineKeyConstruction && !turtleTrace;
+    lineArcWasTool = next;
     lineArcCancel();
     // The row comes and goes with the tool, not with the next paint.
     syncLineBar();
@@ -816,6 +827,27 @@
   constructionHead.textContent = 'CONSTRUCTION';
   arcPop.append(constructionHead);
   LINE_ARC_MODES.forEach(m => arcPop.append(arcPopButton(m, true)));
+  // THE TWO D'S (jb, 24 Dec 2026), in the corner of STRAIGHT and of
+  // CONSTRUCTION STRAIGHT: the lit one is what a plain L draws. ARC, 3-POINT
+  // ARC and CIRCLE have none (jb: "they aren't used as often").
+  const setLineKeyDefault = construction => {
+    lineKeyConstruction = construction;
+    keepLight('lineKeyDefault', construction ? 'construction' : 'line');
+    // LINE up and STRAIGHT follows the D; a piece half drawn stays in hand.
+    if (activeTool === 'line' && lineArcModeIs('straight') && !turtleTrace) lineArcState.construction = construction;
+    markArcChoice();
+    sayOnStrip(`L now draws a ${construction ? 'CONSTRUCTION LINE' : 'plain LINE'}.`);
+  };
+  [false, true].forEach(construction => {
+    const d = document.createElement('button');
+    d.type = 'button';
+    d.className = 'arc-pop-default';
+    d.dataset.arcPopDefault = construction ? 'construction' : 'line';
+    d.textContent = 'D';
+    d.title = `DEFAULT — L draws a ${construction ? 'CONSTRUCTION LINE' : 'plain LINE'}`;
+    d.addEventListener('click', () => setLineKeyDefault(construction));
+    arcPop.append(d);
+  });
   document.body.append(arcPop);
   let arcPopKey = null;
   let arcPopTimer = null;
@@ -827,6 +859,11 @@
     });
     arcPop.querySelectorAll('[data-arc-pop-construction]').forEach(btn => {
       btn.classList.toggle('lit', activeTool === 'line' && built && lineArcModeIs(btn.dataset.arcPopConstruction));
+    });
+    arcPop.querySelectorAll('[data-arc-pop-default]').forEach(d => {
+      const on = (d.dataset.arcPopDefault === 'construction') === lineKeyConstruction;
+      d.classList.toggle('lit', on);
+      d.setAttribute('aria-pressed', String(on));
     });
     // The row is the LINE key's alone.
     arcPop.dataset.arcPopFor = tool || '';

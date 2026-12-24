@@ -127,17 +127,68 @@ test('LINE pop-up: a CONSTRUCTION row under the four, on LINE only; what it draw
   await expect(pop.locator('[data-arc-pop-construction="straight"]')).toBeHidden();
 });
 
-test('another tool puts CONSTRUCTION down: the next LINE is plain', async ({ page }) => {
+// THE D (jb, 24 Dec 2026): "make CONSTRUCTION LINE the default when a guy
+// presses 'L' ... a little 'D' in the upper corner that is either lit up ...
+// press the 'D' in the corner to light up a different command and the other
+// will extinguish".
+test('L draws a CONSTRUCTION LINE until LINE\'s D is lit; the D is kept on this computer', async ({ page }) => {
   await open(page);
+  const pop = page.locator('#arc-pop');
+  const d = id => pop.locator(`[data-arc-pop-default="${id}"]`);
+  const draw = async z => {
+    await page.keyboard.press('l');
+    await page.mouse.click(...await at(page, -6, z));
+    await page.mouse.click(...await at(page, 6, z));
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('s');
+  };
+  const kinds = () => page.evaluate(() => drawing.lines.map(l => l.constructionLine === true));
+  await draw(2);
+  expect(await kinds()).toEqual([true]);
+
   await key(page, 'line').hover();
-  await page.locator('#arc-pop [data-arc-pop-construction="straight"]').click();
+  await expect(d('construction')).toHaveAttribute('aria-pressed', 'true');
+  await expect(d('line')).toHaveAttribute('aria-pressed', 'false');
+  // Each D sits in the corner of its own STRAIGHT.
+  for (const [id, sel] of [['line', '[data-arc-pop-choice="straight"]'], ['construction', '[data-arc-pop-construction="straight"]']]) {
+    const a = await d(id).boundingBox(), b = await pop.locator(sel).boundingBox();
+    expect(a.x + a.width).toBeLessThanOrEqual(b.x + b.width);
+    expect(a.x).toBeGreaterThan(b.x + b.width / 2);
+    expect(a.y).toBeGreaterThanOrEqual(b.y);
+    expect(a.y).toBeLessThan(b.y + b.height / 2);
+  }
+  await d('line').click();
+  await expect(d('line')).toHaveAttribute('aria-pressed', 'true');
+  await expect(d('construction')).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => activeTool), 'the D arms nothing').toBe('select');
+  await draw(4);
+  expect(await kinds()).toEqual([true, false]);
+
+  // A choice from the pop-up is for this once; L is the D's again after.
+  await key(page, 'line').hover();
+  await pop.locator('[data-arc-pop-construction="straight"]').click();
   await page.keyboard.press('s');
-  expect(await page.evaluate(() => lineArcState.construction)).toBe(false);
-  await key(page, 'line').click();
-  await page.mouse.click(...await at(page, -6, 2));
-  await page.mouse.click(...await at(page, 6, 2));
-  await page.keyboard.press('Escape');
-  expect(await page.evaluate(() => drawing.lines.map(l => 'constructionLine' in l))).toEqual([false]);
+  await draw(6);
+  expect(await kinds()).toEqual([true, false, false]);
+
+  // Kept through a reload, and lit back with LINE up it takes at once.
+  await page.locator('#save').click();
+  await h.waitForSaved(page);
+  await page.reload();
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await page.keyboard.press('s');
+  await page.keyboard.press('l');
+  expect(await page.evaluate(() => [activeTool, lineArcState.construction])).toEqual(['line', false]);
+  await key(page, 'line').hover();
+  await d('construction').click();
+  expect(await page.evaluate(() => lineArcState.construction)).toBe(true);
+
+  // SHAPE has no D.
+  await page.mouse.move(700, 600);
+  await expect(pop).toBeHidden();
+  await key(page, 'shape').hover();
+  await expect(d('line')).toBeHidden();
+  await expect(d('construction')).toBeHidden();
 });
 
 test('MODEL PRINT leaves a construction line off the paper and puts it back after', async ({ page }) => {

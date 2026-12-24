@@ -109,8 +109,10 @@ test('LINE / CONSTRUCTION LINE on the panel: every picked line, one UNDO, saved,
   await page.mouse.click(...again.at(5, 0));
   await page.waitForTimeout(120);
   await expect(page.locator('[data-line-construction="construction"]')).toHaveAttribute('aria-pressed', 'true');
-  // The next line drawn is a plain LINE.
+  // The next line drawn takes nothing from it: with LINE's D lit (jb, 24
+  // Dec 2026) it is a plain LINE.
   await page.keyboard.press('Escape');
+  await page.evaluate(() => document.querySelector('[data-arc-pop-default="line"]').click());
   await page.keyboard.press('l');
   await page.mouse.click(...again.at(0, 6));
   await page.mouse.click(...again.at(8, 6));

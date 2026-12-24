@@ -41,6 +41,8 @@ const marksOf = async page => (await h.savedDrawing(page))?.elevationMarks || []
 
 test('a line picked on E2 shows LINE in OBJ / PROP; WEIGHT, STYLE and ARROWS write the mark and save', async ({ page }) => {
   await openE2(page);
+  // A plain LINE: L draws a CONSTRUCTION LINE, always thin, until its D says so.
+  await page.evaluate(() => document.querySelector('[data-arc-pop-default="line"]').click());
   await h.armFromRail(page, 'line');
   await page.mouse.click(450, 480);
   await page.mouse.click(700, 480);
