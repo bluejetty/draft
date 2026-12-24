@@ -1006,6 +1006,92 @@
     return any || suiteDrew;
   };
 
+  // ── THE STOREY BELOW, OF THE BUILDINGS BROUGHT IN (jb, 24 Dec 2026, a
+  // compiled plan of PHASE 1, one storey, and PHASE 2, two: "on the second
+  // floor can we show the outline of the main floor in a grey, light line (or
+  // maybe should show a light line for the roof too ...)", "just the ext
+  // wall ... so then the construction plan gets printed it will show too") ──
+  //
+  // layout-plan.js ghosts the storey below off this drawing's OWN outlines,
+  // and a drawing made of holograms has none. Each building's outline of the
+  // storey below is drawn here in the same light line, and with it every
+  // LOWER ROOF: one that does not stand over this floor, so it is looked down
+  // on from it. The roof over this floor's own walls is above the reader and
+  // is left out. Buildings only -- a suite's outline is a room line.
+  //
+  // Returns [{ holo, loops, roofs }], loops placed in this drawing's feet and
+  // roofs left in the hologram's own.
+  const LOWER_ROOF_SHARE = 0.5;   // more than this of it over the floor: above
+  const roofShareOver = (points, loops) => {
+    const inLoop = window.DraftBuildingBodies?.pointInLoop;
+    if (!inLoop || !loops.length) return 0;
+    const xs = points.map(p => p.x), zs = points.map(p => p.z);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const N = 24;
+    let on = 0, over = 0;
+    for (let i = 0; i < N; i += 1) {
+      for (let j = 0; j < N; j += 1) {
+        const at = { x: x0 + ((i + 0.5) / N) * (x1 - x0), z: z0 + ((j + 0.5) / N) * (z1 - z0) };
+        if (!inLoop(points, at)) continue;
+        on += 1;
+        if (loops.some(loop => inLoop(loop, at))) over += 1;
+      }
+    }
+    return on ? over / on : 0;
+  };
+  const below = (saved, levelId) => {
+    const LP = window.DraftLayoutPlan;
+    if (!LP?.floorBelowLoops) return [];
+    const loopKey = pts => JSON.stringify(pts.map(p => [Math.round(p.x * 100), Math.round(p.z * 100)]));
+    return shown(saved).filter(holo => !isSuiteFile(holo)).map(holo => {
+      const moved = levelsMoved(holo);
+      const under = { ...moved, outlines: (moved.outlines || []).filter(o => o && o.site !== true) };
+      const loops = LP.floorBelowLoops(under, Number(levelId));
+      if (!loops.length) return null;
+      const here = under.outlines.filter(o => Number(o.levelId) === Number(levelId)
+        && Array.isArray(o.points) && o.points.length >= 3).map(o => o.points);
+      const drawnHere = new Set(here.map(loopKey));
+      // A STOREY OF WALLS WITH NO OUTLINE cannot be told from the roof over
+      // it, so it gets no roof rather than its own drawn as a lower one.
+      const untraced = !here.length && (moved.walls || []).some(w => Number(w?.levelId) === Number(levelId)
+        && (w.view || 'plan') === 'plan');
+      // `drawnOn` is what layout-plan.js prints a lower roof GREY by.
+      const roofs = (untraced ? [] : moved.roofs || []).filter(r => r && Array.isArray(r.points) && r.points.length >= 3
+        && roofShareOver(r.points, here) <= LOWER_ROOF_SHARE)
+        .map(r => ({ ...r, drawnOn: r.drawnOn ?? Number(levelId) }));
+      return { holo, roofs, loops: placed(holo, loops.filter(loop => !drawnHere.has(loopKey(loop)))) };
+    }).filter(Boolean);
+  };
+  // What `paintBelow` draws, for a caller framing the drawing.
+  const belowPoints = (saved, levelId) => below(saved, levelId)
+    .flatMap(b => [...b.loops.flat(), ...placed(b.holo, b.roofs.map(r => r.points)).flat()]);
+  const BELOW_ALPHA = 0.3;        // layout-plan.js GHOST_BELOW_ALPHA
+  const paintBelow = (ctx, toS, saved, levelId, env = {}) => {
+    const list = below(saved, levelId);
+    if (!list.length) return false;
+    ctx.save();
+    ctx.globalAlpha *= BELOW_ALPHA;
+    // THE ROOFS through the suites' own pass, which knows a night page.
+    const roofed = list.filter(b => b.roofs.length);
+    [...new Set(roofed.flatMap(b => b.roofs.map(r => Number(r.levelId))))].forEach(roofLevel => {
+      paint(ctx, toS, { holograms: roofed.map(b => {
+        const { demo, levelMap, layersOwn, layersOff, ...at } = b.holo;
+        return { ...at, mode: 'suite', source: { levels: b.holo.source.levels, roofs: b.roofs } };
+      }) }, roofLevel, { view: null, show: { demo: false }, paperColor: env.paperColor, noWords: true });
+    });
+    ctx.strokeStyle = darkGround(env.paperColor) ? '#ffffff' : '#1d1f20';
+    ctx.lineWidth = env.lineWidth || 1;
+    ctx.setLineDash([]);
+    list.forEach(b => b.loops.forEach(points => {
+      ctx.beginPath();
+      points.forEach((pt, i) => { const p = toS(pt); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
+      ctx.closePath();
+      ctx.stroke();
+    }));
+    ctx.restore();
+    return true;
+  };
+
   // The shown holograms' walls where they are placed, for a caller framing
   // the drawing -- every level, or one.
   const framePoints = (saved, levelId = null) => {
@@ -1400,7 +1486,7 @@
   window.DraftHologram = Object.freeze({
     edgesOn,
     BLUE, PALE, ALPHA, VIEWS, COLOURS, colourOf, colourIndex, nextColour, fileOf,
-    planViewFor, parts, shapes, wallThicknessFt, paint, framePoints,
+    planViewFor, parts, shapes, wallThicknessFt, paint, framePoints, below, belowPoints, paintBelow,
     placed, paintCut, cutOptions, cutExtents, itemsOn, standsInFront, isSuite, shared, hostOpenings, clashes, suiteSnap, levelsMoved, suiteNear,
     drawn, siteLots, lotShown, suiteSuperNodes, shelfSuperNodes, suiteEndLines, suiteLineSnap,
     LAYER_GROUPS, TEXT_OFF, WORDS, layerSetFor, layersOffFor,

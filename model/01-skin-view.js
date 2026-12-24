@@ -2806,11 +2806,22 @@
   // of it, so a bungalow (no 0.5 or 1.5 floor) draws exactly as before.
   const HALF_LEVEL_GHOST_ALPHA = 0.5;
   // THE BG LAYERS, faded, under everything this layer draws.
+  // AND THE HOLOGRAMS' SHELLS ON THAT LAYER: a compiled plan has no walls of
+  // its own, so its BG was blank. The buildings only, no suites and no words.
+  const paintBgHolograms = entry => {
+    const H = window.DraftHologram;
+    if (!H || !drawing || !(drawing.holograms || []).length) return;
+    const shells = { ...drawing, holograms: drawing.holograms.map(holo => ({ ...holo,
+      source: { ...(holo.source || {}), holograms: [] } })) };
+    H.paint(ctx, toS, shells, Number(entry.levelId), { view: entry.viewId, show: { demo: false },
+      paperColor: skin['surface-page'], noWords: true });
+  };
   const paintBackgrounds = () => {
     bgEntries().forEach(entry => withBg(entry, () => {
       ctx.save();
       ctx.globalAlpha = BG_ALPHA;
       paintFloors(); paintRoofs(); paintLines(); paintWalls(); paintStairs();
+      paintBgHolograms(entry);
       // ITS DIMENSIONS TOO (jb, 14 Dec 2026), to line this floor's rows up
       // against: ink only, at the same fade (paintBgDimensions, model/03).
       paintBgDimensions();

@@ -35,6 +35,22 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
+2026-12-24  2ND FLOOR DIDN'T SHOW THE FLOOR AND ROOF BELOW (NORTH POINT)
+Seen:   "on the second floor can we show the outline of the main floor in a
+        grey, light line (or maybe should show a light line for the roof too
+        ...)", "just the ext wall ... so then the construction plan gets
+        printed it will show too"; BG on ROOF PLAN "doesn't seem to show".
+Cause:  the light line of the floor below, and BG, both read this drawing's
+        own work, and a compiled plan is all holograms.
+Fix:    each building brought in shows its storey below as a light outline,
+        with its lower roofs in grey, on MODEL and on the sheets
+        (hologram.js paintBelow); the sheet's window takes them in; BG shows
+        the buildings, without suites or words. Branch:
+        claude/fervent-cori-ne62q1.
+Guard:  tests/hologram-below.spec.js.
+```
+
+```
 2026-12-18  SAVE AS DID NOTHING IN THE WIREFRAME (NORTH POINT)
 Seen:   "can we allow the user to SAVE AS in the wireframe too".
 Cause:  the WIREFRAME page (BONEYARD.html) never wired its top bar's file

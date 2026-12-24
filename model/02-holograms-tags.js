@@ -274,6 +274,11 @@
     // (Its consts may still be ahead of us on the first paint.)
     try { setHologramChip(); } catch { /* not wired yet */ }
     if (!H()) return;
+    // THE STOREY BELOW OF EACH BUILDING BROUGHT IN, light, under them (jb, 24
+    // Dec 2026): its outline and the lower roofs, as the sheets print it.
+    if (hologramShow.existing !== false && activeLevelId() != null) {
+      H().paintBelow(ctx, toS, drawing, activeLevelId(), { paperColor: skin['surface-page'] });
+    }
     const drew = H().paint(ctx, toS, drawing, activeLevelId(),
       { view: activeViewId(), show: hologramShow, paperColor: skin['surface-page'],
         pictures: true, pictureKey: String(modelEpoch) });
