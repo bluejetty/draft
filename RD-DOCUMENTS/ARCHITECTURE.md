@@ -138,6 +138,7 @@ comment saying what it is; read that before editing.
 | --- | --- |
 | `drawing-format.js` | The `.draft` format: version number and a reader per collection. Every load goes through it. |
 | `shared-file-store.js` | IndexedDB wrapper (`SharedFileStore`), buckets with revision checks. The working drawing is bucket `model-drawing`. |
+| `hologram-shelves.js` | A compiled plan's suites, each on a shelf while the file is open: put on as it is read, taken off as it is written, with what changed put in every copy. The shelves are never in the file. |
 | `zip-bundle.js` | SAVE AS ZIP (drawing plus folders of attached files) and opening a zip back. |
 | `backup-email.js`, `error-report.js` | BACKUP FILE email and the problem-report card; both send through jb's Cloudflare mail worker. Reports go to `REPORT_TO` in `error-report.js`. |
 | `profile-manager.js` | Personal settings / company standards packages, key bindings. |

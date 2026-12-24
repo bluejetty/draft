@@ -116,12 +116,14 @@ test('the saved shelf comes into another plan as a suite, standing on its floor'
   expect(d.holograms[0].source.walls.map(w => w.levelId), 'on MAIN FL').toEqual([3, 3, 3, 3]);
 });
 
-test('EDIT ON SHELF puts a suite\'s drawing on a new shelf named for it, its window on its wall', async ({ page }) => {
-  const SUITE = { version: 1, levels: LEVELS, activeLevelIdx: 2, ...EMPTY, suiteKind: 'residential',
+// A SUITE is on a shelf already, from the open (24 Dec 2026,
+// hologram-shelves.spec.js); a plain HOLOGRAM is copied to a new one.
+test('EDIT ON SHELF puts a hologram\'s drawing on a new shelf named for it, its window on its wall', async ({ page }) => {
+  const SUITE = { version: 1, levels: LEVELS, activeLevelIdx: 2, ...EMPTY,
     walls: [W('s1', [0, 0], [20, 0], 3), W('s2', [20, 0], [20, 15], 3)],
     fenestrations: [{ id: 'w1', wallId: 's1', levelId: 3, view: 'plan', type: 'window', offset: 8, width: 4, sillHeight: 3, headHeight: 6.67 }] };
   const plan = { ...drawing(), walls: drawing().walls.filter(w => w.levelId === 3), fenestrations: [], lines: [],
-    holograms: [{ id: 'h1', name: '2 bedroom', mode: 'suite', x: 0, z: 0, angleDeg: 0, pivotX: 10, pivotZ: 7.5, source: SUITE }] };
+    holograms: [{ id: 'h1', name: '2 bedroom', x: 0, z: 0, angleDeg: 0, pivotX: 10, pivotZ: 7.5, source: SUITE }] };
   await open(page, plan);
   await h.underlayPick(page, 'hologram');
   await page.locator('[data-hologram-edit-shelf="h1"]').click();

@@ -4081,6 +4081,13 @@
   const editOnShelf = holo => {
     const src = holo?.source;
     if (!drawing || !src) return;
+    // ALREADY ON ONE since the file was opened (hologram-shelves.js).
+    const own = holo.id && window.DraftHologramShelves?.linkFor(holoShelves, holo);
+    if (own) {
+      enterShelf(own.shelfId);
+      sayOnStrip(`${own.name} is on its shelf to change. SAVE SHELF updates every copy in this plan.`);
+      return;
+    }
     const floor = floorsOf(src.levels)[0];
     const floorId = floor ? Number(floor.id) : null;
     const TYPE_OF = { walls: 'wall', lines: 'line', floors: 'floor', fenestrations: 'fenestration',
@@ -5554,7 +5561,16 @@
       if (!drawing) return;
       const ROT = window.DraftPlanRotate;
       if (!ROT) { sayOnStrip('Rotation is not loaded on this page.'); return; }
+      const was = drawing;
       drawing = ROT.rotateDrawing(drawing, 1);
+      // A SUITE'S SHELF STAYS AS ITS SUITE IS DRAWN (hologram-shelves.js): the
+      // plan turns, and a turned shelf would read as every suite redrawn.
+      if (holoShelves) {
+        const owners = new Set(holoShelves.list.map(link => -link.shelfId));
+        LEVEL_OWNED_COLLECTIONS.forEach(key => {
+          if (Array.isArray(was[key])) drawing[key] = drawing[key].map((item, i) => (owners.has(Number(item?.levelId)) ? was[key][i] : item));
+        });
+      }
       // markDirty FIRST, because it bumps the model epoch and the elevation
       // marks are cached on it -- fit() asks for those marks, and asking
       // before the bump would frame the house against the ring it had in its
