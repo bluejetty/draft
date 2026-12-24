@@ -1795,7 +1795,7 @@
     // SIZE with it: a fresh piece takes them from the piece it replaces --
     // the same ends first, else (a wall moved and the string with it) the
     // nearest piece of the same layer, direction and length within 3 ft.
-    const withText = removed.filter(d => d.textAt || d.textSize || d.text);
+    const withText = removed.filter(d => d.textAt || d.textSize || d.text || d.round);
     const claimed = new Set();
     const keepText = (dimension, wordsOnly = false) => {
       if (!withText.length) return;
@@ -1803,7 +1803,7 @@
       const dir = d => { const l = len(d) || 1; return { x: (d.end.x - d.start.x) / l, z: (d.end.z - d.start.z) / l }; };
       const mid = d => ({ x: (d.start.x + d.end.x) / 2, z: (d.start.z + d.end.z) / 2 });
       const near = (p, q, tol) => Math.abs(p.x - q.x) < tol && Math.abs(p.z - q.z) < tol;
-      const free = withText.filter(d => !claimed.has(d) && d.layer === dimension.layer && (!wordsOnly || d.text));
+      const free = withText.filter(d => !claimed.has(d) && d.layer === dimension.layer && (!wordsOnly || d.text || d.round));
       let from = free.find(d => near(d.start, dimension.start, 0.01) && near(d.end, dimension.end, 0.01));
       if (!from) {
         const u = dir(dimension), m = mid(dimension);
@@ -1815,6 +1815,8 @@
       if (!from) return;
       claimed.add(from);
       if (from.text) dimension.text = from.text;
+      // Rounded is how it READS, like its words, so REGENERATE keeps it too.
+      if (from.round) dimension.round = from.round;
       if (wordsOnly) return;
       if (from.textAt) dimension.textAt = { ...from.textAt };
       if (from.textSize) dimension.textSize = from.textSize;

@@ -307,6 +307,8 @@ if (!window.DraftDrawingFormat) {
   // DIMENSION tool, on their own layer so AUTO and HAND switch apart (Movie:
   // "add a layer for AUTO-dims and then a second for HAND-dims").
   const DIMENSION_UNITS = Object.freeze(['imperial', 'metric', 'both']);
+  const DIMENSION_ROUNDS = Object.freeze(['half-down', 'half-up', 'inch-down', 'inch-up',
+    'six-down', 'six-up', 'foot-down', 'foot-up']);
   // A DIMENSION'S DIVIDE: a whole number of pieces from 1 (no snap along it)
   // to 100; anything else is no key, which reads as two.
   const DIMENSION_DIVIDE_MAX = 100;
@@ -350,6 +352,9 @@ if (!window.DraftDrawingFormat) {
       // 'both' on one line. No key follows the drawing's switch. Written
       // only when present, the same rule as `layer`.
       const units = oneOf(dimension?.units, DIMENSION_UNITS, null);
+      // ITS FIGURE ROUNDED (jb, 24 Dec 2026): to the 1/2, 1 or 6 inches or
+      // the foot, down or up. Written only when present, the same rule as `units`.
+      const round = oneOf(dimension?.round, DIMENSION_ROUNDS, null);
       // HOW MANY PIECES ITS SNAPS CUT IT INTO (jb, 10 Nov: "place a
       // 'midpoint snap' on the dimension line ... DEFAULT (2 PIECES) can
       // change to 3, 4, 5, or whatever number ... like a divide type of
@@ -410,6 +415,7 @@ if (!window.DraftDrawingFormat) {
         id, start, end, levelId: dimensionLevelId, view,
         ...(layer ? { layer } : {}),
         ...(units ? { units } : {}),
+        ...(round ? { round } : {}),
         ...(divide ? { divide } : {}),
         auto: dimension?.auto === true,
         ...(moved ? { moved } : {}),
