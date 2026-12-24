@@ -338,5 +338,9 @@
   const linkFor = (links, holo) => (links && isType(holo) ? links.list.find(link => link.path === pathOf('', holo)
     && link.states.has(keyOf(holo.source))) : null) || null;
 
-  window.DraftHologramShelves = Object.freeze({ expand, settle, apply, collapse, linkOf, linkFor });
+  // The shelves this plan gave a file standing right on it, by the file's name,
+  // whatever its drawing says now: a REFRESH changes the drawing under them.
+  const linksNamed = (links, name) => (links ? links.list.filter(link => link.path === pathOf('', { name })) : []);
+
+  window.DraftHologramShelves = Object.freeze({ expand, settle, apply, collapse, linkOf, linkFor, linksNamed });
 })();

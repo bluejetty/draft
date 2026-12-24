@@ -187,3 +187,55 @@ test('UNDO on the shelf and SAVE takes the change back out of every copy; a quar
   expect(file.planTurn).toBe(1);
   expect(suites(file, 0, 'SUITE')).toEqual([was]);
 });
+
+// jb, 24 Dec 2026: "when i REFRESH it should replace the wider previous ...
+// it looks like the update happened on the actual plan, but the suite file
+// still looks like the old wider one".
+const refresh = (page, len, name = '1BD') => page.evaluate(async ({ source, name }) => {
+  const at = drawing.holograms.find(x => x.name === '1BD');
+  await takeHologramFile(new File([JSON.stringify(source)], `${name}.draft`, { type: 'application/json' }), at);
+}, { source: suite(len), name });
+const onPlan = () => { const f = plan(); f.holograms = [holo('hologram-1', '1BD', suite(30)), holo('hologram-2', '1BD', suite(30), 40), holo('hologram-3', 'SUITE', suite(14), 90)]; return f; };
+// How long each suite's shelf is drawn, by the shelf's name.
+const lengths = page => page.evaluate(() => Object.fromEntries(shelves().map(s => [s.name,
+  Math.max(0, ...drawing.walls.filter(w => w.levelId === -s.id).flatMap(w => [w.start.x, w.end.x]))])));
+
+test('REFRESH puts the newer drawing on the suite\'s shelf too, and SAVE SHELF follows it', async ({ page }) => {
+  await open(page, onPlan());
+  expect(await lengths(page)).toEqual({ 'SHELF 1': 0, '1BD': 30, SUITE: 14 });
+  await stand(page, '1BD');
+  await refresh(page, 20);
+  await expect(page.locator('body')).toContainText('1BD is refreshed on all 2 copies');
+  expect(await lengths(page)).toEqual({ 'SHELF 1': 0, '1BD': 20, SUITE: 14 });
+  expect(await page.evaluate(() => [boneyardActive, shelves().find(s => s.id === activeShelfId()).name]), 'still on its shelf').toEqual([true, '1BD']);
+  await drawWall(page);
+  await page.locator('#shelf-save-suite').click();
+  await expect(page.locator('#shelf-suite'), 'the plan\'s own suite, no file asked for').toBeHidden();
+  await h.waitForSaved(page);
+  expect((await stored(page)).holograms.map(x => [x.source.walls[0].end.x, x.source.walls.length, x.x])).toEqual([[20, 6, 0], [20, 6, 40], [14, 5, 90]]);
+  // A newer file by another name: the shelf goes by that name.
+  await refresh(page, 24, '1BD-20');
+  expect(await lengths(page)).toEqual({ 'SHELF 1': 0, '1BD-20': 24, SUITE: 14 });
+});
+
+test('UNDO after a REFRESH brings back the plan and the shelf together', async ({ page }) => {
+  await open(page, onPlan());
+  await page.waitForTimeout(100);
+  await refresh(page, 20);
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => lengths(page)).toEqual({ 'SHELF 1': 0, '1BD': 30, SUITE: 14 });
+  expect(await page.evaluate(() => drawing.holograms.map(x => x.source.walls[0].end.x))).toEqual([30, 30, 14]);
+});
+
+test('REFRESH keeps a shelf changed and not saved, brings a closed one back new, and leaves another closed', async ({ page }) => {
+  await open(page, onPlan());
+  await stand(page, '1BD');
+  await drawWall(page);
+  await page.evaluate(() => closeShelf(shelves().find(s => s.name === 'SUITE').id));
+  await refresh(page, 20);
+  expect(await lengths(page), 'his change is not lost').toEqual({ 'SHELF 1': 0, '1BD': 30, '1BD (IN PLAN)': 20 });
+  await page.evaluate(() => closeShelf(shelves().find(s => s.name === '1BD (IN PLAN)').id));
+  await refresh(page, 22);
+  expect(await lengths(page)).toEqual({ 'SHELF 1': 0, '1BD': 30, '1BD (IN PLAN)': 22 });
+});

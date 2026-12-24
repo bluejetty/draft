@@ -4669,6 +4669,7 @@
       // from, so the name is what says they are one block. Each keeps where
       // it sits and what it has marked DEMO; one UNDO takes them all back.
       const copies = holograms().filter(h => h.name === refreshing.name);
+      const shelved = Boolean(window.DraftHologramShelves?.linksNamed(holoShelves, refreshing.name).length);
       const edits = copies.map(h => {
         const before = { ...h };
         // ...and now says which file that was, the one just picked.
@@ -4679,6 +4680,8 @@
       undoStack.push({ kind: 'props', edits });
       markDirty();
       paint();
+      // AND ITS SHELF, if this plan gave it one (reshelveHolograms, model/16).
+      if (shelved && await reshelveHolograms(name)) renderHologramList();
       sayOnStrip(copies.length > 1
         ? `${name} is refreshed on all ${copies.length} copies \u2014 each stays where it sat.`
         : `${name} is refreshed \u2014 it stays where it sat.`);
