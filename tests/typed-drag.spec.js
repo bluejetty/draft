@@ -115,3 +115,68 @@ test('another tool put in hand ends it: the box is that tool\'s again', async ({
     .toBeCloseTo((await saved(page)).lines.find(l => l.id === 'l1').end.z, 6);
   await expect(page.locator('#strip-message')).not.toContainText('Moved 3');
 });
+
+// THE SAME WITH A DOOR AND A WINDOW ON THE WALL (jb, 24 Dec 2026: "i'd like
+// to move this wall node over 2ft ... press 'm' .. and enter 2' into the
+// distance box, when it places the node it only moves it to where the cursor
+// position is (not the distance that was specified)"). The end's openings
+// stay put, which puts the drag on the undo stack as a batch.
+const withOpenings = () => ({ ...drawing(), fenestrations: [
+  { id: 'far', wallId: 'w1', levelId: 3, view: 'plan', type: 'window', offset: 8, width: 2, sillHeight: 3, headHeight: 6.67 },
+  { id: 'near', wallId: 'w1', levelId: 3, view: 'plan', type: 'window', offset: 2.5, width: 2, sillHeight: 3, headHeight: 6.67 }] });
+async function openWith(page) {
+  await h.openEditor(page, { drawing: withOpenings(), bucket: BUCKET, url: '/MODEL.html', webgl: false });
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  await page.keyboard.press('0');
+  await page.waitForTimeout(200);
+  const { at } = await h.planFrame(page);
+  await page.mouse.click(...at(-5, 0));
+  await page.waitForTimeout(120);
+  return at;
+}
+const wallAt = d => d.walls.find(w => w.id === 'w1').start.x;
+const offsets = d => Object.fromEntries(d.fenestrations.map(f => [f.id, f.offset]));
+
+for (const when of ['before the release', 'after it']) {
+  test(`an end NODE with windows on its wall, M and 1' typed ${when}: one foot, the windows where they stood`, async ({ page }) => {
+    const at = await openWith(page);
+    await page.mouse.move(...at(-10, 0));
+    await page.mouse.down();
+    await page.mouse.move(...at(-9.7, 0), { steps: 4 });
+    await page.mouse.move(...at(-9.4, 0), { steps: 4 });
+    if (when === 'after it') await page.mouse.up();
+    await page.keyboard.press('m');
+    await page.keyboard.type("1'");
+    await expect(page.locator('#frozen-length')).toHaveValue("1'");
+    if (when === 'after it') await page.keyboard.press('Enter'); else await page.mouse.up();
+    await expect(page.locator('#strip-message')).toContainText('Moved');
+    let d = await saved(page);
+    expect(wallAt(d)).toBeCloseTo(-9, 6);
+    expect(offsets(d)).toEqual({ far: 7, near: 1.5 });
+    await page.keyboard.press('Control+z');
+    d = await saved(page);
+    expect(wallAt(d), 'one UNDO').toBeCloseTo(-10, 6);
+    expect(offsets(d)).toEqual({ far: 8, near: 2.5 });
+  });
+}
+
+test('typed past a window, the window goes; typed short of it after, it is back', async ({ page }) => {
+  const at = await openWith(page);
+  await drag(page, at(-10, 0), at(-9.4, 0));
+  await page.keyboard.type("3'");
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#strip-message')).toContainText('1 off the wall now');
+  let d = await saved(page);
+  expect(wallAt(d)).toBeCloseTo(-7, 6);
+  expect(offsets(d)).toEqual({ far: 5 });
+  await page.keyboard.press('r');
+  await page.keyboard.type("0'6");
+  await page.keyboard.press('Enter');
+  d = await saved(page);
+  expect(wallAt(d)).toBeCloseTo(-9.5, 6);
+  expect(offsets(d)).toEqual({ far: 7.5, near: 2 });
+  await page.keyboard.press('Control+z');
+  d = await saved(page);
+  expect(wallAt(d)).toBeCloseTo(-10, 6);
+  expect(offsets(d)).toEqual({ far: 8, near: 2.5 });
+});

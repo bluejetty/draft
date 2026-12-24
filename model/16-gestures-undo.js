@@ -2873,10 +2873,17 @@
         // refused the typed length to every one of them -- which is why L
         // mid-drag under SELECT moved nothing until 20 Oct.
         // NOR ONE THAT CARRIED FIXTURES, which landed where it let go.
+        // THE STEP IT WATCHES IS THE ONE ON THE STACK: an end whose wall's
+        // doors and windows stayed put, or a wall over a stair's well, went
+        // on as a batch, and naming the move inside it read as "something
+        // else was done since" -- the typed 2' was dropped and the node stood
+        // where the cursor let go (jb, 24 Dec 2026). A jog in a batch has no
+        // typed answer yet.
+        const top = undoStack[undoStack.length - 1];
         moveTyped = !offered && !md.loose && !(md.lockBefore && md.lockBefore.length) && !master
-          && !carried
+          && !carried && !(jogs && top !== moveStep)
           && (md.kind === 'wall' || md.kind === 'group' || md.kind === 'corner') && Math.hypot(ddx, ddz) > 1e-6
-          ? { drag: true, before: md.before, dx: ddx, dz: ddz, step: moveStep } : null;
+          ? { drag: true, before: md.before, dx: ddx, dz: ddz, step: top, ends: md.kind === 'corner' ? md : null } : null;
         if (moveTyped) stripRefresh();
         finishTypedMidDrag();
       } else if (e && e.shiftKey && activeTool !== 'assembly') {
