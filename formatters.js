@@ -256,12 +256,34 @@ if (!window.DraftFormatters) {
   // drawing's switch through formatLength. Both on one line is the imperial
   // figure, a slash, the metres -- the order the chip is named in.
   const DIMENSION_UNITS = Object.freeze(['imperial', 'metric', 'both']);
-  function formatDimension(feet, drawingUnits, dimensionUnits) {
+  // ── A DIMENSION ROUNDED TO READ CLEAN (jb, 24 Dec 2026) ───────────────
+  //
+  // "sometimes dimensions are 3'-6 9/16" ... and the exact dims don't matter
+  // because its more just a dimension to show space for a person to walk
+  // between.. i'd like the dimension to show only 3'-6" ... round to nearest
+  // 1/2" up or down", then "1/2" , 1", 6", or to nearest FOOT ... DEFAULT
+  // nearest 1" rounding DOWN". A dimension may carry `round`: a step, down or
+  // up. No key reads as measured. ONLY THE FIGURE changes -- what it measures and the
+  // line stay. It rounds the figure as it would have read (the sixteenth), so
+  // a length a hair over 3'-6" never goes UP to 3'-7". Imperial only: metres
+  // read as measured. A length that would round away to nothing keeps its
+  // own figure.
+  const DIMENSION_ROUNDS = Object.freeze(['half-down', 'half-up', 'inch-down', 'inch-up',
+    'six-down', 'six-up', 'foot-down', 'foot-up']);
+  function roundDimensionInches(inches, round) {
+    if (!DIMENSION_ROUNDS.includes(round)) return inches;
+    const [size, way] = round.split('-');
+    const step = { half: 0.5, inch: 1, six: 6, foot: 12 }[size];
+    const read = Math.round(inches * 16) / 16;
+    const out = Math[way === 'up' ? 'ceil' : 'floor'](read / step) * step;
+    return out > 0 ? out : inches;
+  }
+  function formatDimension(feet, drawingUnits, dimensionUnits, round) {
     const mode = DIMENSION_UNITS.includes(dimensionUnits) ? dimensionUnits
       : (drawingUnits === 'metric' ? 'metric' : 'imperial');
-    if (mode === 'both') return `${inchesOnlyUnderAFoot(formatArchitecturalInches(feet * 12))} / ${formatMetres(feet)}`;
-    const text = formatLength(feet, mode);
-    return mode === 'imperial' ? inchesOnlyUnderAFoot(text) : text;
+    if (mode === 'metric') return formatLength(feet, mode);
+    const text = inchesOnlyUnderAFoot(formatArchitecturalInches(roundDimensionInches(feet * 12, round)));
+    return mode === 'both' ? `${text} / ${formatMetres(feet)}` : text;
   }
   // WORDS ON A DIMENSION (jb, 13 Dec 2026: "double click the dims and
   // change what is say or add to it (i want to add HEEL after this
@@ -340,6 +362,7 @@ if (!window.DraftFormatters) {
     dimensionText,
     dimensionTemplate,
     DIMENSION_UNITS,
+    DIMENSION_ROUNDS,
     parseArchitecturalLength,
     parseAssemblyInches,
     parseInches,

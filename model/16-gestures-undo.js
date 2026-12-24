@@ -529,7 +529,7 @@
     const plate = dimTextPlates.find(p => p.dimension === dim && typeof p.figure === 'string');
     if (plate) return plate.figure;
     const was = Math.hypot(dim.end.x - dim.start.x, dim.end.z - dim.start.z);
-    return window.DraftFormatters.formatDimension(was, drawing?.units, dim.units);
+    return window.DraftFormatters.formatDimension(was, drawing?.units, dim.units, dim.round);
   };
   const editDimensionAt = (dim, clientX, clientY) => {
     const figure = planDimFigure(dim);

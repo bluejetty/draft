@@ -393,7 +393,7 @@ if (!window.DraftLayoutPlan) {
   const dimLabel = saved => {
     const fmt = window.DraftFormatters || {};
     return (ft, dimension) => (fmt.formatDimension
-      ? fmt.formatDimension(ft, saved?.units, dimension?.units) : `${Math.round(ft)}'`);
+      ? fmt.formatDimension(ft, saved?.units, dimension?.units, dimension?.round) : `${Math.round(ft)}'`);
   };
 
   const DIMENSION_COLORS = Object.freeze({

@@ -8898,6 +8898,26 @@
     renderObjProp();
     paint();
   };
+  // ITS FIGURE ROUNDED (jb, 24 Dec 2026), the same one step. `next` is given
+  // the dimension's rounding as { size, way } (null when it has none) and
+  // returns the new one, or null to read as measured.
+  const dimensionRoundOf = dim => {
+    if (!dim.round) return null;
+    const [size, way] = dim.round.split('-');
+    return { size, way };
+  };
+  const writeDimensionRound = (list, next) => {
+    const edits = list.map(dim => ({ item: dim, before: { ...dim } }));
+    list.forEach(dim => {
+      const to = next(dimensionRoundOf(dim));
+      if (to) dim.round = `${to.size}-${to.way}`; else delete dim.round;
+    });
+    undoStack.push({ kind: 'props', edits });
+    markDirty();
+    showSelectionProps();
+    renderObjProp();
+    paint();
+  };
   // THE DIVIDE (jb, 10 Nov): how many equal pieces the dimension's snaps cut
   // it into. Two is the default and carries no key (drawing-format); one is
   // no snap along it at all. The record is what the snap and the painter
@@ -8933,6 +8953,15 @@
     { id: 'metric', label: 'METRIC' },
     { id: 'both', label: 'IMPERIAL / METRIC' },
   ]);
+  // "DEFAULT nearest 1" rounding DOWN" (jb): what ROUND puts on.
+  const DIMENSION_ROUND_DEFAULT = Object.freeze({ size: 'inch', way: 'down' });
+  const DIMENSION_ROUND_SIZES = Object.freeze([
+    { id: 'half', label: '1/2"' },
+    { id: 'inch', label: '1"' },
+    { id: 'six', label: '6"' },
+    { id: 'foot', label: '1\'' },
+  ]);
+  const DIMENSION_ROUND_WAYS = Object.freeze([{ id: 'down', label: 'DOWN' }, { id: 'up', label: 'UP' }]);
   const dimensionInfo = dims => {
     const F = window.DraftFormatters;
     const box = document.createElement('div');
@@ -8942,6 +8971,10 @@
       const ft = Math.hypot(dim.end.x - dim.start.x, dim.end.z - dim.start.z);
       row.textContent = `MEASURES ${F.formatDimension(ft, drawing?.units, dim.units)}`
         + (dim.auto ? ' \u00b7 AUTO' : ' \u00b7 HAND');
+      // ROUNDED: what it reads said beside what it measures, so nobody takes
+      // the round figure for the length.
+      const reads = F.formatDimension(ft, drawing?.units, dim.units, dim.round);
+      if (reads !== F.formatDimension(ft, drawing?.units, dim.units)) row.textContent += ` \u00b7 READS ${reads}`;
       box.append(row);
     });
     // TYPE THE FIGURE AND WHAT IT MEASURES MOVES (jb, 27 Nov 2026: "could
@@ -9019,6 +9052,52 @@
     hint.textContent = now === null ? `NOTHING LIT: FOLLOWS THE DRAWING (${drawing?.units === 'metric' ? 'METRIC' : 'IMPERIAL'})`
       : now === 'both' ? 'BOTH FIGURES ON ONE LINE' : now === undefined ? 'THE PICKED DIMENSIONS DIFFER' : 'THIS DIMENSION ONLY';
     box.append(hint);
+    // ROUND: off reads as measured; pressed, the figure goes to the 1" DOWN,
+    // and the size and the way are picked beside it (jb, 24 Dec 2026).
+    const rTitle = document.createElement('div');
+    rTitle.className = 'props-title';
+    rTitle.textContent = 'ROUND';
+    box.append(rTitle);
+    const rounds = dims.map(dimensionRoundOf);
+    const allMetric = dims.every(d => (d.units || (drawing?.units === 'metric' ? 'metric' : 'imperial')) === 'metric');
+    const roundChip = (key, id, label, lit, title, next) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sel-chip';
+      b.dataset[key] = id;
+      b.textContent = label;
+      b.setAttribute('aria-pressed', String(lit));
+      b.classList.toggle('lit', lit);
+      b.disabled = allMetric;
+      b.title = title;
+      b.addEventListener('click', () => writeDimensionRound(dims, next));
+      return b;
+    };
+    const roundOn = rounds.every(Boolean);
+    const rRow = document.createElement('div');
+    rRow.className = 'chip-row';
+    rRow.dataset.propRow = 'round';
+    rRow.append(roundChip('dimRound', '', 'ROUND', roundOn,
+      roundOn ? 'Press again to read as measured' : 'Round the figure to the 1" DOWN; the line stays where it is',
+      was => (roundOn ? null : (was || DIMENSION_ROUND_DEFAULT))));
+    DIMENSION_ROUND_SIZES.forEach(c => rRow.append(roundChip('dimRoundSize', c.id, c.label,
+      rounds.every(r => r?.size === c.id), `Round to the ${c.label}`,
+      was => ({ ...(was || DIMENSION_ROUND_DEFAULT), size: c.id }))));
+    box.append(rRow);
+    const wayRow = document.createElement('div');
+    wayRow.className = 'chip-row';
+    wayRow.dataset.propRow = 'round-way';
+    DIMENSION_ROUND_WAYS.forEach(c => wayRow.append(roundChip('dimRoundWay', c.id, c.label,
+      rounds.every(r => r?.way === c.id), `Round ${c.label}`,
+      was => ({ ...(was || DIMENSION_ROUND_DEFAULT), way: c.id }))));
+    box.append(wayRow);
+    const rHint = document.createElement('div');
+    rHint.className = 'sel-help';
+    rHint.dataset.propRow = 'round-hint';
+    rHint.textContent = allMetric ? 'FEET AND INCHES ONLY: METRES READ AS MEASURED'
+      : dims.some(d => (d.round || null) !== (dims[0].round || null)) ? 'THE PICKED DIMENSIONS DIFFER'
+        : roundOn ? 'THE FIGURE ONLY: NOTHING MOVES' : 'NOTHING LIT: READS AS MEASURED';
+    box.append(rHint);
     // DIVIDE: [-] N [+] with the number typed or stepped.
     const dTitle = document.createElement('div');
     dTitle.className = 'props-title';

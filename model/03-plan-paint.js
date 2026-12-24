@@ -356,7 +356,7 @@
     // AND A DIMENSION MAY OVERRULE THE SWITCH for itself (jb, 10 Nov): its
     // own `units` -- imperial, metric or both on one line -- through
     // formatDimension, which keeps this polarity for the no-key case.
-    label: (value, dimension) => window.DraftFormatters.formatDimension(value, drawing?.units, dimension?.units),
+    label: (value, dimension) => window.DraftFormatters.formatDimension(value, drawing?.units, dimension?.units, dimension?.round),
     // THE DIVIDE'S TICKS AND RINGS SHOW HERE ONLY (jb, 10 Nov): the snap
     // points along a dimension are a drafting aid, not ink for the sheet.
     divideTicks: true,
