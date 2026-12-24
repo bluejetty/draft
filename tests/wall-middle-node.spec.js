@@ -46,6 +46,9 @@ for (const type of ['door', 'window']) {
     await page.mouse.click(...at(6.75, 0.05));
     const offs = () => page.evaluate(() => drawing.fenestrations.map(f => f.offset));
     expect(await offs()).toEqual([6.5]);
+    // The middle is taken now, so it offers no other.
+    await page.mouse.move(...at(6.7, 0.05));
+    expect(await mid(page)).toBe(null);
     await page.mouse.click(...at(2.8, 0));
     expect((await offs())[1]).toBeCloseTo(2.8, 1);
     expect(await page.evaluate(() => drawing.fenestrations[0].type)).toBe(type);

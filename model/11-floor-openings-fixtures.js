@@ -3798,21 +3798,31 @@
   // than 2' shows; a press near it along the wall puts the opening's centre
   // on it. SNAP off or Ctrl held, the opening goes where the hand is.
   const MID_PRESS_PX = 16, MID_PRESS_FT = 0.5;
+  // NOT WHERE A DOOR OR WINDOW ALREADY STANDS: the ring would sit on top of it
+  // (and on the brush's TOO BIG glow), and nothing more fits there. And not
+  // under a brush that is not holding an opening: its press places nothing.
+  const midIsTaken = w => {
+    const half = Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z) / 2;
+    return (drawing.fenestrations || []).some(f => f.wallId === w.id
+      && Math.abs((Number(f.offset) || 0) - half) <= (Number(f.width) || 0) / 2);
+  };
+  const openingMidsShow = () => activeTool === 'fenestration' && !holeHost && snapLive()
+    && (!brushOn || brushLoad?.kind === 'fenestration');
   const openingMidAt = at => {
-    if (!at || activeTool !== 'fenestration' || holeHost || !snapLive()) return null;
+    if (!at || !openingMidsShow()) return null;
     const best = wallForOpening(at);
-    const mid = best && midNodeOf(best.wall);
+    const mid = best && !midIsTaken(best.wall) && midNodeOf(best.wall);
     if (!mid) return null;
     const { start, end } = best.wall;
     const off = Math.abs(best.t - 0.5) * Math.hypot(end.x - start.x, end.z - start.z);
     return off <= Math.min(MID_PRESS_PX / view.scale, MID_PRESS_FT) ? { wall: best.wall, pt: mid } : null;
   };
   const paintOpeningMids = () => {
-    if (activeTool !== 'fenestration' || holeHost || !snapLive()) { canvas.removeAttribute('data-opening-mid'); return; }
+    if (!openingMidsShow()) { canvas.removeAttribute('data-opening-mid'); return; }
     ctx.save();
     ctx.strokeStyle = skin['draw-selected'] || '#2f6fd6';
     ctx.lineWidth = 1.5;
-    walls().map(midNodeOf).filter(Boolean).forEach(m => {
+    walls().filter(w => !midIsTaken(w)).map(midNodeOf).filter(Boolean).forEach(m => {
       const p = toS(m);
       ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.stroke();
     });
