@@ -1165,7 +1165,7 @@
   };
   // The magnets a point being drawn answers to; null when SNAP is off.
   const drawMagnet = () => (snapLive()
-    ? { nodes: nodeEnds({ faces: false }), corners: actLikeNodes(), segs: magnetSegs() } : null);
+    ? { nodes: [...nodeEnds({ faces: false }), ...midSnapNodes()], corners: actLikeNodes(), segs: magnetSegs() } : null);
   // A DRAGGED NODE answers to every wall but its own: the walls it is an end
   // of move with it, so their faces are not where they were. Worked out once
   // when the drag starts.
@@ -1625,6 +1625,7 @@
   const isOwnNode = v => [...walls(), ...lines()].some(seg => [seg.start, seg.end]
     .some(e => e && Math.abs(e.x - v.x) < 1e-6 && Math.abs(e.z - v.z) < 1e-6))
     || loopCorners().some(e => Math.abs(e.x - v.x) < 1e-6 && Math.abs(e.z - v.z) < 1e-6)
+    || midSnapNodes().some(e => Math.abs(e.x - v.x) < 1e-6 && Math.abs(e.z - v.z) < 1e-6)
     // A POST'S CENTRE IS THE PLAN'S OWN NODE, orange like a wall's end.
     || columnSnapPoints().some(e => Math.abs(e.x - v.x) < 1e-6 && Math.abs(e.z - v.z) < 1e-6)
     // A STAIR'S CORNER, while ROTATE or MIRROR is up (stairSnapNodes).
@@ -1642,6 +1643,37 @@
       .map(v => ({ x: v.x, y: 0, z: v.z }));
     holoSnapCache = { key, list };
     return list;
+  };
+  // ── THE MIDDLE OF A WALL OR A LINE (jb, 24 Dec 2026) ─────────────────
+  //
+  // "sometimes i like to put a door or window right in the middle of a wall.
+  // can we make it so a node appears at the midpoint on walls or lines longer
+  // that 2' (under 2' i don't think will be needed and might make too many
+  // nodes". The middle of what was drawn, end to end; an arc's is on its arc.
+  // Not in nodeEnds: a wall dragged would be caught by its own middle, and
+  // every middle would throw TRACK's cross lines.
+  const MID_NODE_MIN_FT = 2;
+  const midNodeOf = seg => {
+    if (!seg?.start || !seg?.end) return null;
+    const dx = seg.end.x - seg.start.x, dz = seg.end.z - seg.start.z;
+    if (Math.hypot(dx, dz) <= MID_NODE_MIN_FT + 1e-6) return null;
+    const arc = seg.bulge ? window.DraftGeometry2D?.lineArc?.(seg) : null;
+    return arc?.mid ? { x: arc.mid.x, y: 0, z: arc.mid.z }
+      : { x: (seg.start.x + seg.end.x) / 2, y: 0, z: (seg.start.z + seg.end.z) / 2 };
+  };
+  const midNodes = () => [...walls(), ...lines()].map(midNodeOf).filter(Boolean);
+  // WHERE TWO RUNS CROSS RIGHT AT A MIDDLE the crossing keeps the spot, its
+  // own yellow and its own reach: it is the same point either way.
+  // Worked out once per change, as the faces are: it is asked on every move.
+  let midSnapCache = { key: null, list: [] };
+  const midSnapNodes = () => {
+    if (!drawing) return [];
+    const key = `${modelEpoch}|${activeLevelId()}|${activeViewId() || ''}`;
+    if (midSnapCache.key === key) return midSnapCache.list;
+    const taken = actLikeNodes();
+    midSnapCache = { key, list: midNodes()
+      .filter(m => !taken.some(c => Math.abs(c.x - m.x) < 1e-6 && Math.abs(c.z - m.z) < 1e-6)) };
+    return midSnapCache.list;
   };
   const nodeEnds = ({ faces = true } = {}) => {
     const out = [];
@@ -2177,7 +2209,7 @@
       });
     } catch { /* no openings to line up with */ }
     return { frame, startOff, endOff,
-      nodes: nodeEnds({ faces: false }).filter(kept),
+      nodes: [...nodeEnds({ faces: false }), ...midSnapNodes()].filter(kept),
       corners: [...actLikeNodes().filter(kept), ...others],
       segs: [] };
   };
@@ -2337,7 +2369,7 @@
       });
       return best ? best.v : null;
     };
-    const nodes = nodeEnds({ faces: false }), corners = actLikeNodes();
+    const nodes = [...nodeEnds({ faces: false }), ...midSnapNodes()], corners = actLikeNodes();
     return cornerUnderHand(at, nodes, corners)?.v || nearest(nodes)
       || strongerPoint(at, nodes, corners)?.v || ceilingCornerAt(at) || null;
   };

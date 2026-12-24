@@ -1166,6 +1166,7 @@
   // "node snape orange glow"). And a cross line snapped to from a node that
   // sends no ray of its own, lit while it holds the point.
   const paintSnapNode = () => {
+    paintOpeningMids();
     // A FIXTURE THAT CAUGHT ITS NEIGHBOUR: the orange ring on the joint.
     // A SELECT drag holds it in moveDrag, a MOVE drag in moveState.
     // A BLOCK OF THEM TOO (fixtureSetSlide).
