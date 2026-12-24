@@ -4066,7 +4066,9 @@ if (!window.DraftRender2D) {
     wet.forEach(loop => {
       if (!(loop.area <= WC_MAX_SQFT)) return;
       if (own.some(p => pointInLoop(p, loop.points))) return;
-      rooms.push({ points: loop.points.map(p => ({ x: p.x, z: p.z })), flooring: { type: 'tile' }, wcTile: true });
+      // ON ITS WALLS, not on the welds between them (geometry-2d loopOnWalls).
+      const ring = window.DraftGeometry2D?.loopOnWalls?.(loop) || loop.points;
+      rooms.push({ points: ring.map(p => ({ x: p.x, z: p.z })), flooring: { type: 'tile' }, wcTile: true });
     });
     shaped.forEach(ring => rooms.push({ points: ring, flooring: { type: 'tile' }, wcTile: true }));
     return rooms;
