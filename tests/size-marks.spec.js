@@ -290,3 +290,31 @@ test('while a wall is dragged the LENGTH box reads how far it has gone', async (
   expect(went).not.toBe("0\"");
   expect(said).toBe(went);
 });
+
+// A PIECE ATTACHED BY ITS SIDE has its depth along the wall (jb, 24 Dec
+// 2026, a 36 x 72 shower marked 36X36: "im not able to change the numbers -
+// can we make the numbers change to match the actual size").
+test('a piece attached by its side is marked with its own size, and a typed one shows', async ({ page }) => {
+  const f = drawing();
+  f.fixtures = [
+    FX('shw', 'shower', 'k', 3, 6, 3, { attach: 'right' }),
+    FX('back', 'shower', 'k', 10, 5, 3),
+    FX('vanL', 'vanity', 'v', 4, 5, 2, { attach: 'left' }),
+    FX('cabL', 'cabinet', 's', 4, 4, 2, { attach: 'left' }),
+    FX('sbL', 'sinkbase', 's', 12, 3, 2, { attach: 'left' }),
+  ];
+  await open(page, f);
+  const says = async () => Object.fromEntries([...await fixtureTags(page),
+    ...(await marks(page)).filter(m => m.what !== 'upper')].map(m => [m.id, m.label]));
+  expect(await says()).toEqual({ shw: '36X72', back: '36X60', vanL: '60', cabL: '48', sbL: '36' });
+  const tag = (await fixtureTags(page)).find(t => t.id === 'shw');
+  const { box } = await h.planFrame(page);
+  await page.mouse.click(box.x + tag.cx, box.y + tag.cy);
+  await expect(page.locator('input:focus')).toHaveValue('36X72');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('36X66');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await says()).shw).toBe('36X66');
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await says()).shw).toBe('36X72');
+});

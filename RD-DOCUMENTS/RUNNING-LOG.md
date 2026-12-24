@@ -90,6 +90,19 @@ Guard:  tests/boneyard-file-row.spec.js (a wall pushed, then SAVE AS: the
 ```
 
 ```
+2026-12-24  A DOOR HELD OFF THE WALL IT IS BESIDE (NORTH POINT)
+Seen:   "this door i'd like to push closer to the top / seperation wall. but
+        something is blocking it" -- a 2'-0" door stopped 7" short.
+Cause:  its wall is butted into the side of the separation wall, sharing no
+        corner with it, so that end read as free and kept a 6x6 post and the
+        bearing back.
+Fix:    an end that runs into another wall's side is met by it, and the door
+        goes up to its face (geometry-2d.js teeReserveFt). Branch:
+        claude/door-to-tee-wall.
+Guard:  tests/opening-to-the-edge.spec.js; proto/opening-geometry-harness.js
+```
+
+```
 2026-12-24  A TYPED DISTANCE WAS DROPPED ON A WALL'S END NODE
 Seen:   drag the node, M, 2', ENTER: it "only moves it to where the cursor
         position is (not the distance that was specified)".
@@ -112,6 +125,18 @@ Fix:    SAVE AS on a shelf (in a drawing with floors) now asks first:
         or CANCEL. PR: save-as-shelf-ask.
 Guard:  tests/save-as-shelf-ask.spec.js; model-html-gestures declares the
         three new buttons.
+```
+
+```
+2026-12-24  A SHOWER'S SIZE MARK WRONG, WHATEVER WAS TYPED (NORTH POINT)
+Seen:   "the shower is marked wrong, and im not able to change the numbers"
+        -- a 36 x 72 shower marked 36X36.
+Cause:  it is attached by its side, so its depth lies along the wall, and the
+        mark read the run along the wall as its width.
+Fix:    the mark says the piece's own width (render-2d.js
+        drawFixtureSizeMarks2D); vanities, cabinets and sinks attached by
+        their side too. Branch: claude/shower-size-words.
+Guard:  tests/size-marks.spec.js
 ```
 
 ```

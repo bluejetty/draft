@@ -5269,9 +5269,49 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
   // this wall; a wall going on in line (a joint, not a corner) reserves
   // nothing. A FREE END keeps the post and the bearing: nothing is there to
   // be the edge.
+  // How far back from `point` the near face is of the wall this one runs into
+  // partway along, or null when it runs into none. An end up to an inch short
+  // of that face is butted against it all the same.
+  const TEE_GAP_FT = 1 / 12;
+  const teeReserveFt = (wall, point, { walls, thicknessFt }) => {
+    const other = distance(wall.start, point) < distance(wall.end, point) ? wall.end : wall.start;
+    const len = distance(point, other);
+    if (!(len > 1e-9)) return null;
+    const d = { x: (other.x - point.x) / len, z: (other.z - point.z) / len };
+    const reach = [];
+    (walls || []).forEach(w => {
+      if (w === wall || (w.id !== undefined && wall.id !== undefined && String(w.id) === String(wall.id))
+        || w.levelId !== wall.levelId || (w.view || 'plan') !== (wall.view || 'plan')) return;
+      const wlen = distance(w.start, w.end);
+      if (!(wlen > 1e-9)) return;
+      const u = { x: (w.end.x - w.start.x) / wlen, z: (w.end.z - w.start.z) / wlen };
+      const n = { x: -u.z, z: u.x };
+      const c = d.x * n.x + d.z * n.z;
+      if (Math.abs(c) < 0.2) return;                       // running along it, not into it
+      const rx = point.x - w.start.x, rz = point.z - w.start.z;
+      const along = rx * u.x + rz * u.z, across = rx * n.x + rz * n.z;
+      if (along < -1e-6 || along > wlen + 1e-6) return;
+      const { startOff, endOff } = wallFaceOffsets(w, thicknessFt(w));
+      const lo = Math.min(startOff, endOff), hi = Math.max(startOff, endOff);
+      const near = c > 0 ? hi : lo;
+      const gap = (across - near) * Math.sign(c);          // past the face, toward the room
+      if (gap > TEE_GAP_FT || gap < -(hi - lo) - 1e-6) return;
+      reach.push(Math.max(0, (near - across) / c));
+    });
+    return reach.length ? Math.max(...reach) : null;
+  };
   const openingEndReserveFt = (wall, point, bearingFt, { walls, thicknessFt }) => {
     const meeting = wallMeetingAt(wall, point, walls);
-    if (!meeting) return OPENING_FREE_END_POST_IN / 12 + bearingFt;
+    if (!meeting) {
+      // AN END BUTTED INTO THE SIDE OF ANOTHER WALL IS MET BY IT (jb, 24 Dec
+      // 2026: "this door i'd like to push closer to the top / seperation wall.
+      // but something is blocking it"). The two share no end point, so this
+      // read as a free end and kept a post back. Never more than the post, so
+      // nothing already drawn is moved by it.
+      const post = OPENING_FREE_END_POST_IN / 12 + bearingFt;
+      const tee = teeReserveFt(wall, point, { walls, thicknessFt });
+      return tee == null ? post : Math.min(post, tee);
+    }
     const other = distance(wall.start, point) < distance(wall.end, point) ? wall.end : wall.start;
     const len = distance(point, other);
     const mlen = distance(meeting.start, meeting.end);

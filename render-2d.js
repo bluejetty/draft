@@ -3138,6 +3138,11 @@ if (!window.DraftRender2D) {
       if (!geo || !geo.frame) return;
       const a0 = geo.tub ? geo.tubAlongStart : geo.alongStart;
       const a1 = geo.tub ? geo.tubAlongEnd : geo.alongEnd;
+      // ITS OWN WIDTH, however it stands. A piece attached by its side has its
+      // DEPTH along the wall, so a run along the wall said a 36X72 shower was
+      // 36X36, whatever was typed on it (jb, 24 Dec 2026: "can we make the
+      // numbers change to match the actual size").
+      const wide = raw.piece ? raw.piece.width : a1 - a0;
       const P = (along, across) => toS(geo.frame.at(along, across));
       if (showFixtures && SIZE_MARKED_KINDS.has(fx.kind)) {
         // AN APPLIANCE'S MARK ONLY SAYS, as a cabinet's does: MODEL's press
@@ -3145,7 +3150,7 @@ if (!window.DraftRender2D) {
         // when zoomed out, and the press meant to pick it never arrives.
         const what = APPLIANCE_MARKED_KINDS.includes(fx.kind) ? 'appliance' : 'fixture';
         const label = WIDTH_ONLY_MARKED_KINDS.has(fx.kind)
-          ? say(a1 - a0) : `${say(fx.depth)}X${say(a1 - a0)}`;
+          ? say(wide) : `${say(fx.depth)}X${say(wide)}`;
         if (fx.kind === 'tub' || (APPLIANCE_MARKED_KINDS.includes(fx.kind) && !FRONT_LEFT_MARKED_KINDS.includes(fx.kind))) {
           draw(lineAt(geo, a0, a1, geo.frontOff, IN_PX), label, what, fx);
         } else if (FRONT_LEFT_MARKED_KINDS.includes(fx.kind)) {
@@ -3170,13 +3175,14 @@ if (!window.DraftRender2D) {
       if (CABINET_MARKED_KINDS.has(fx.kind)) {
         // EACH RUN UNDER THE COUNTER, a stove standing in it cut out.
         counterSpans2D(fx, list, env).forEach(([c0, c1]) => {
-          if (c1 - c0 >= MARKED_RUN_MIN_FT) draw(lineAt(geo, c0, c1, geo.frontOff, IN_PX), say(c1 - c0), 'cabinet', fx);
+          if (c1 - c0 >= MARKED_RUN_MIN_FT) draw(lineAt(geo, c0, c1, geo.frontOff, IN_PX),
+            say(raw.piece && c1 - c0 > a1 - a0 - 1e-6 ? wide : c1 - c0), 'cabinet', fx);
         });
       } else if (fx.kind === 'sinkbase' || fx.kind === 'sink') {
         const leftLow = viewerLeftIsLow(P, a0, a1, geo.backOff, geo.frontOff);
         const bowls = sinkBowlSpans(a0, a1, sinkBowlsOf(fx), leftLow, fx.kind === 'sink' ? 0.15 : undefined, sinkRimFtOf(fx));
         const [b0, b1] = bowls.spans[bowls.mark];
-        draw(lineAt(geo, b0, b1, (geo.backOff + geo.frontOff) / 2, 0), say(a1 - a0), 'sink', fx);
+        draw(lineAt(geo, b0, b1, (geo.backOff + geo.frontOff) / 2, 0), say(wide), 'sink', fx);
       }
       // THE UPPERS OVER IT, each run its own width, lighter.
       const spans = upperSpans2D(fx, list, env);
