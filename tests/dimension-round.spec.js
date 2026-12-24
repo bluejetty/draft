@@ -139,9 +139,9 @@ test('an AUTO piece rounded by hand stays rounded when AUTO DIMS lays the level 
   await h.openEditor(page, { drawing: { ...drawing([]), walls: [W('n', [0, 0], [30, 0]), W('e', [30, 0], [30, 20]), W('s', [30, 20], [0, 20]), W('w', [0, 20], [0, 0])] },
     bucket: BUCKET, url: '/MODEL.html?left=1&lpane=drafting', webgl: false });
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
-  await page.evaluate(() => { placeAutoDims(3, 'plan'); drawing.dimensions.find(d => d.auto).round = 'inch-down'; placeAutoDims(3, 'plan'); });
+  await page.evaluate(() => { pressAutoDims(); drawing.dimensions.find(d => d.auto).round = 'inch-down'; placeAutoDims(3, 'plan'); paint(); });
   const rounded = () => page.evaluate(() => drawing.dimensions.filter(d => d.auto && d.round === 'inch-down').length);
   expect(await rounded()).toBe(1);
-  await page.locator('#regenerate-dims, [data-regenerate-dims], button:has-text("REGENERATE")').first().click();
+  await page.locator('[data-auto-dims-regen]').click();
   expect(await rounded()).toBe(1);
 });
