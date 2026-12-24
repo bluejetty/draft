@@ -63,6 +63,18 @@ Guard:  tests/boneyard-file-row.spec.js (a wall pushed, then SAVE AS: the
 ```
 
 ```
+2026-12-24  A TYPED DISTANCE WAS DROPPED ON A WALL'S END NODE
+Seen:   drag the node, M, 2', ENTER: it "only moves it to where the cursor
+        position is (not the distance that was specified)".
+Cause:  a wall with doors or windows on it writes the drag to UNDO as a
+        batch; the typed distance watched the move inside it, so it read as
+        something else done since, and the box did nothing.
+Fix:    it watches the step on the stack, and settles the doors and windows
+        again for where the typed distance leaves the end.
+Guard:  tests/typed-drag.spec.js, an end node with windows on its wall.
+```
+
+```
 2026-12-18  SAVE AS ON A SHELF SAVED THE WHOLE PLAN OVER A SUITE (1BDEN)
 Seen:   "i accidentaly saved over my 1BDEN plan with a full plan" -- "i
         pressed the SAVE AS upper right" instead of SAVE SHELF.

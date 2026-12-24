@@ -397,13 +397,20 @@
       // The drag's UNDO took a moved stair well's mark off with it: put
       // back, in this step (model/11 holdMovedWells).
       const held = holdMovedWells(m.before);
-      undoStack.push(held ? { kind: 'batch', steps: [step, held] } : step);
+      // AN END'S DOORS AND WINDOWS STAY WHERE THEY STAND, as on the release:
+      // the UNDO put their old places back, and they are settled again for
+      // where the typed distance leaves the wall's end (model/10).
+      if (m.ends) keepOpeningsPut(m.ends, m.before[0]);
+      const settled = m.ends ? settleOpeningsPut(m.ends) : [];
+      if (held) settled.push(held);
+      undoStack.push(settled.length ? { kind: 'batch', steps: [step, ...settled] } : step);
     }
     foldRedim(step);
-    m.step = step; m.dx = dx; m.dz = dz;
+    m.step = undoStack[undoStack.length - 1]; m.dx = dx; m.dz = dz;
     lengthBox.blur();
     markDirty();
-    sayOnStrip(`Moved ${feetLabel(feet)}. UNDO puts it back.`);
+    const off = m.step.kind === 'batch' ? m.step.steps.filter(s => s.kind === 'remove-item').length : 0;
+    sayOnStrip(`Moved ${feetLabel(feet)}.${off ? ` ${off} off the wall now, deleted.` : ''} UNDO puts it ${off ? 'all ' : ''}back.`);
     paint();
   };
   // A LOOP CORNER'S TYPED PLACE: `feet` from where it started, along `way`,
