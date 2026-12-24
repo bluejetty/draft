@@ -736,7 +736,7 @@
     saveShelf.textContent = 'SAVE SHELF';
     saveShelf.hidden = !boneyardActive;
     saveShelf.title = 'Save what is on this shelf, and only it, as its own SUITE .draft';
-    saveShelf.addEventListener('click', event => { event.stopPropagation(); askShelfSuite(); });
+    saveShelf.addEventListener('click', event => { event.stopPropagation(); saveShelfNow(); });
     // OPEN SUITE (Movie, 21 Oct: "where a suite will open in the shelf and i
     // can put all the SUITES in the same file as the SHELL and go into the
     // SHELFS if i need to edit them"): a suite .draft onto a new shelf of its
@@ -999,7 +999,7 @@
         side('shelf-open-suite', 'OPEN SHELF', 'Open a SUITE .draft onto a new shelf, kept in this file to change', () => openShelfSuite()),
         add,
         tab,
-        side('shelf-save-suite', 'SAVE SHELF', 'Save what is on this shelf, and only it, as its own SUITE .draft', () => askShelfSuite()));
+        side('shelf-save-suite', 'SAVE SHELF', 'Save what is on this shelf: a suite of this plan updates every copy in it; any other shelf saves as its own SUITE .draft', () => saveShelfNow()));
       strip.append(previews, row);
       bar.append(strip);
       // A DRAG THAT LEFT A SQUARE ENDS WHEREVER THE HAND LETS GO.
@@ -1104,7 +1104,7 @@
     if (shelfId == null) return;
     // SAVE FIRST MEANS SAVED: the shelf closes only once its suite file has
     // been written; a cancelled picker or kind question closes nothing.
-    if (choice === 'save') askShelfSuite(shelfId, () => closeShelf(shelfId));
+    if (choice === 'save') saveShelfNow(shelfId, () => closeShelf(shelfId));
     else if (choice === 'discard') closeShelf(shelfId);
   };
   if (shelfCloseAsk) {
@@ -1236,7 +1236,7 @@
   // the shelf, filed on that shelf, marked a suite of the kind asked: brought
   // in elsewhere it comes in as a suite, standing on a floor (suiteOnFloor).
   const shelfSuiteFile = (shelfId, kind) => {
-    const full = serializeDrawing();
+    const full = serializeWhole();
     const owner = -Number(shelfId);
     const out = Object.create(Object.prototype);
     Object.keys(full).forEach(key => {
@@ -1307,6 +1307,28 @@
     shelfSuitePending = { shelfId: Number(shelfId), after };
     shelfSuiteAsk.querySelector('[data-shelf-suite-name]').textContent = name;
     shelfSuiteAsk.hidden = false;
+  };
+  // SAVE SHELF ON A SUITE OF THIS PLAN'S OWN (jb, 24 Dec 2026: "saving them
+  // will update the upper level 'shell plans' and the highest level 'compiled
+  // plan'"): no file to pick, every copy in the plan takes it and the plan is
+  // saved. Any other shelf asks what it is and writes its own file, as ever;
+  // SAVE AS while standing on one of these still does that too.
+  const saveShelfNow = async (shelfId = activeShelfId(), after = null) => {
+    const link = window.DraftHologramShelves?.linkOf(holoShelves, shelfId);
+    if (!link) { askShelfSuite(shelfId, after); return; }
+    const did = applyHoloShelves().find(d => d.link === link);
+    if (did && !did.found) { askShelfSuite(shelfId, after); return; }
+    const where = link.parent ? ` in ${link.parent}` : '';
+    if (did?.emptied) {
+      sayOnStrip(`${link.name} has no walls left on its shelf, so the plan keeps the one it has.`);
+      return;
+    }
+    const saved = await save({ tell: 'SAVE SHELF' });
+    if (!saved) return;
+    if (typeof after === 'function') after();
+    sayOnStrip(did?.copies
+      ? `${link.name} is saved \u2014 ${did.copies === 1 ? 'its copy' : `all ${did.copies} copies`}${where} updated.`
+      : `${link.name} is saved \u2014 nothing on it had changed.`);
   };
   const saveShelfSuite = async kind => {
     if (!shelfSuiteAsk) return;

@@ -79,6 +79,17 @@
     // A shelf's owner id is -shelfId. boneyardShelves always yields at least
     // SHELF 1 (drawing-format.js:827), so a drawing saved before shelves
     // existed still gets its default shelf and nothing changes for it.
+    // EACH SUITE OF A COMPILED PLAN ON A SHELF OF ITS OWN (jb, 24 Dec 2026;
+    // hologram-shelves.js): put on here, before the shelves are counted as
+    // owners, and taken off again by serializeDrawing. A shelf being stood on
+    // is stood on again when a version of the same plan is stepped to.
+    const HS = window.DraftHologramShelves;
+    const stoodOn = boneyardActive ? HS?.linkOf(holoShelves, activeShelfId())?.path : null;
+    const shelved = HS ? HS.expand(parsed) : { parsed, links: null };
+    parsed = shelved.parsed;
+    holoShelves = shelved.links;
+    const stand = stoodOn && holoShelves?.list.find(link => link.path === stoodOn);
+    if (stand) parsed.activeBoneyardShelfId = stand.shelfId;
     const shelfIds = window.DraftDrawingFormat
       .boneyardShelves(parsed.boneyardShelves).map(shelf => -shelf.id);
     // THE CEILING PLAN under ROOF, on a file saved before it existed (jb,
@@ -333,6 +344,7 @@
     // is the site's and not MAIN FL's empty sheet (settleSiteOnlyUrl,
     // model/04).
     settleSiteOnlyUrl();
+    if (holoShelves) HS.settle(serializeWhole({ trim: false }), holoShelves);
     return true;
   };
 
@@ -704,7 +716,25 @@
     }
     return trimmed;
   }
-  const serializeDrawing = ({ trim = true } = {}) => {
+  // THE FILE, without the shelves its suites were put on when it was opened,
+  // and with what was changed on them in every copy (hologram-shelves.js).
+  const serializeDrawing = opts => {
+    const whole = serializeWhole(opts);
+    return holoShelves ? window.DraftHologramShelves.collapse(whole, holoShelves) : whole;
+  };
+  // The plan on screen takes the shelves' changes at a SAVE. Not an UNDO step
+  // of its own: UNDO takes back the change on the shelf, and the next SAVE
+  // follows it. Returns what each shelf did (hologram-shelves.js update).
+  const applyHoloShelves = () => {
+    if (!holoShelves || !drawing) return [];
+    const got = window.DraftHologramShelves.apply(serializeWhole(), holoShelves);
+    (drawing.holograms || []).forEach((holo, i) => {
+      if (got.holograms[i] && got.holograms[i].source !== holo.source) holo.source = got.holograms[i].source;
+    });
+    if (got.any) paint();
+    return got.done;
+  };
+  const serializeWhole = ({ trim = true } = {}) => {
     // THE HISTORY TAB ASKS WITHOUT THE TRIM: a version is the drawing as it
     // stands, and a snapshot that tidied the sheet would be an edit.
     if (trim) trimSlivers();
@@ -773,6 +803,7 @@
   // is the one they meant, which is what the guard was asking. The lease guard
   // stays on: a window that does not hold the lease still takes it first.
   const writeDrawing = async ({ overTop = false } = {}) => {
+    applyHoloShelves();
     const contents = JSON.stringify(serializeDrawing());
     const file = new File([contents], 'model-drawing.json', { type: 'application/json' });
     storeRev = await window.SharedFileStore.saveSharedFile(file, BUCKET, {

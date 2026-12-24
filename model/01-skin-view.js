@@ -399,6 +399,9 @@
   // without a default shelf being written into a file that never had one.
   // Only + SHELF writes the key, and that is the drafter's own instruction.
   const shelves = () => window.DraftDrawingFormat.boneyardShelves(drawing?.boneyardShelves);
+  // The shelves the open plan's own suites stand on (hologram-shelves.js), or
+  // null: set as a file is read, never written to it.
+  let holoShelves = null;
   const activeShelfId = () => {
     const want = Number(drawing?.activeBoneyardShelfId);
     return shelves().some(s => Number(s.id) === want) ? want

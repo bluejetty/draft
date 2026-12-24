@@ -88,7 +88,8 @@ test('on the plan, each suite\'s corner rings wear its file\'s colour, and the r
 test('the shelf squares above the bone paint each shelf\'s corners in its copies\' colour; a shelf no copy came from keeps aqua', async ({ page }) => {
   await open(page);
   if (await page.locator('#shelf-previews').isHidden()) await page.locator('#shelf-tab').click();
-  await expect(page.locator('.shelf-preview')).toHaveCount(4);
+  // His four, then each suite of the plan on its own (hologram-shelves.js).
+  await expect(page.locator('.shelf-preview')).toHaveCount(6);
   const { green, magenta } = await inks(page);
   const square = i => page.locator('.shelf-preview').nth(i).locator('canvas');
   await expect.poll(() => count(square(0), rgb(green)), '1BDEN in green').toBeGreaterThan(4);
@@ -96,8 +97,8 @@ test('the shelf squares above the bone paint each shelf\'s corners in its copies
   await expect.poll(() => count(square(1), rgb(magenta)), '2BD in magenta').toBeGreaterThan(4);
   await expect.poll(() => count(square(2), AQUA), 'SHELF 3 in the plain aqua').toBeGreaterThan(4);
   expect(await count(square(2), rgb(green))).toBe(0);
-  // THE SHEET'S COUNT IS THE SHEET'S: the squares paint after it, the empty
-  // SHELF 4 last of all with no gold corner, and the sheet still says two
+  await expect.poll(() => count(square(4), rgb(green)), '1BDEN (IN PLAN) in green too').toBeGreaterThan(4);
+  // THE SHEET'S COUNT IS THE SHEET'S: the squares paint after it, and the sheet still says two
   // (one registration corner per suite on the plan).
   await page.waitForTimeout(300);
   expect(await page.locator('#plan').getAttribute('data-gold-super-nodes')).toBe('2');
