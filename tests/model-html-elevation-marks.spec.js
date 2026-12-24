@@ -44,6 +44,12 @@ const inkNear = (page, x, y) => page.evaluate(({ x, y }) => {
   return dark;
 }, { x, y });
 
+// A PLAIN LINE, the grey hairline inkNear reads: L draws a CONSTRUCTION LINE
+// until LINE's D is lit (jb, 24 Dec 2026).
+const plainLine = async page => {
+  await page.evaluate(() => document.querySelector('[data-arc-pop-default="line"]').click());
+  await h.armFromRail(page, 'line');
+};
 const marksOf = async page => (await h.savedDrawing(page))?.elevationMarks || [];
 
 test('a line, a note and a note with an arrow, drawn on E2, saved and back after a reload', async ({ page }) => {
@@ -51,7 +57,7 @@ test('a line, a note and a note with an arrow, drawn on E2, saved and back after
   // An open bit of wall, so the line is the only ink there.
   expect(await inkNear(page, 560, 480)).toBe(0);
 
-  await h.armFromRail(page, 'line');
+  await plainLine(page);
   await page.mouse.click(450, 480);
   await page.mouse.click(700, 480);
   await expect.poll(() => inkNear(page, 560, 480)).toBeGreaterThan(0);
@@ -134,7 +140,7 @@ test('POINTER: tap the thing, tap where the text goes, and the leader ends strai
 
 test('a mark is picked with SELECT, deleted, and UNDO puts it back', async ({ page }) => {
   await openE2(page);
-  await h.armFromRail(page, 'line');
+  await plainLine(page);
   await page.mouse.click(450, 480);
   await page.mouse.click(700, 480);
   await page.keyboard.press('Escape');
