@@ -90,6 +90,19 @@ Guard:  tests/boneyard-file-row.spec.js (a wall pushed, then SAVE AS: the
 ```
 
 ```
+2026-12-24  A DOOR HELD OFF THE WALL IT IS BESIDE (NORTH POINT)
+Seen:   "this door i'd like to push closer to the top / seperation wall. but
+        something is blocking it" -- a 2'-0" door stopped 7" short.
+Cause:  its wall is butted into the side of the separation wall, sharing no
+        corner with it, so that end read as free and kept a 6x6 post and the
+        bearing back.
+Fix:    an end that runs into another wall's side is met by it, and the door
+        goes up to its face (geometry-2d.js teeReserveFt). Branch:
+        claude/door-to-tee-wall.
+Guard:  tests/opening-to-the-edge.spec.js; proto/opening-geometry-harness.js
+```
+
+```
 2026-12-24  A TYPED DISTANCE WAS DROPPED ON A WALL'S END NODE
 Seen:   drag the node, M, 2', ENTER: it "only moves it to where the cursor
         position is (not the distance that was specified)".

@@ -137,6 +137,17 @@ check('the carrier is the meeting wall, not the wall being opened',
 check('a free end reserves a dressed 6x6 post plus the bearing',
   G => [ft(G.openingEndReserveFt(HOST, HOST.end, 0.125, opts())), ft(5.5 / 12 + 0.125)]);
 
+// BUTTED INTO ANOTHER WALL'S SIDE, partway along it (jb, 24 Dec 2026): met,
+// though the two share no end. 'small' is 3" thick, on its centre line.
+const TEE = z => ({ id: 't', levelId: 3, view: 'plan', wallType: 'small', refLine: 'center',
+  start: { x: 20 + z, y: 0, z: -10 }, end: { x: 20 + z, y: 0, z: 10 } });
+const teeAt = (G, z, over = {}) => ft(G.openingEndReserveFt(HOST, HOST.end, 0.125, { walls: [HOST, { ...TEE(z), ...over }], thicknessFt }));
+check('an end on the line of a wall it runs into goes to that wall\'s face', G => [teeAt(G, 0), ft(0.125)]);
+check('an end on that wall\'s near face reserves nothing', G => [teeAt(G, 0.125), ft(0)]);
+check('nor does one a half inch short of it', G => [teeAt(G, 0.125 + 0.5 / 12), ft(0)]);
+check('two inches short of it is a free end', G => [teeAt(G, 0.125 + 2 / 12), ft(5.5 / 12 + 0.125)]);
+check('and so is one a wall on another level crosses', G => [teeAt(G, 0, { levelId: 5 }), ft(5.5 / 12 + 0.125)]);
+
 // ── the clamp ──
 // Wall 20' long, opening 3' wide: 1.5 + 0.125 (the meeting wall's face) at
 // the met end, and 1.5 + (5.5/12 + 0.125) at the free one.

@@ -45,3 +45,31 @@ for (const type of ['door', 'window']) {
     expect(errors).toEqual([]);
   });
 }
+
+// THE WALL IS BUTTED INTO THE SIDE OF THE OTHER, sharing no corner (jb, 24
+// Dec 2026: "this door i'd like to push closer to the top / seperation wall.
+// but something is blocking it"): drawn to its near face, to its line, or a
+// half inch short of it, the door still goes right up to that face.
+for (const [how, end] of [['on its face', 2.75 / 12], ['on its line', 0], ['a half inch short of it', 3.25 / 12]]) {
+  test(`into the middle of a wall, drawn ${how}: the door slides right up to the face`, async ({ page }) => {
+    const f = drawing('door');
+    f.walls = [W('top', [-8, 0], [8, 0], 'stud_2x6'), W('v', [0, 10], [0, end], 'stud_2x4')];
+    await h.openEditor(page, { drawing: f, bucket: 'model-drawing', url: '/MODEL.html', webgl: false });
+    await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+    await page.keyboard.press('0');
+    await page.waitForTimeout(200);
+    await page.keyboard.press('s');
+    const { at } = await h.planFrame(page);
+    await page.waitForTimeout(150);
+    await page.mouse.click(...at(0, 5));
+    await expect.poll(() => page.evaluate(() => selection.map(s => s.type).join())).toBe('fenestration');
+    await page.mouse.move(...at(0, 5));
+    await page.mouse.down();
+    await page.mouse.move(...at(0, 4.9), { steps: 2 });
+    await page.mouse.move(...at(0.02, -1), { steps: 20 });
+    await page.mouse.up();
+    // The jamb nearest the wall across the top, up the page.
+    const jamb = 10 - await page.evaluate(() => drawing.fenestrations[0].offset) - 16 / 12;
+    expect(jamb).toBeCloseTo(Math.max(2.75 / 12, end), 6);
+  });
+}
