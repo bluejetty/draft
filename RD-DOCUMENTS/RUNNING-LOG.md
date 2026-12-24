@@ -64,6 +64,20 @@ Guard:  tests/hologram-below.spec.js.
 ```
 
 ```
+2026-12-24  REFRESH LEFT THE SUITE'S SHELF ON THE OLD DRAWING (NORTH POINT)
+Seen:   "when i REFRESH it should replace the wider previous 1BDphase2
+        hologram with the new one ... it looks like the update happened on
+        the actual plan, but the suite file still looks like the old wider
+        one".
+Cause:  a suite's shelf was only filled when the plan was opened; REFRESH
+        changed the copies on the plan and never the shelf.
+Fix:    REFRESH makes the shelves again from the plan (model/16
+        reshelveHolograms). A shelf changed and not saved is kept beside the
+        new one. Branch: claude/refresh-updates-shelf.
+Guard:  tests/hologram-shelves.spec.js
+```
+
+```
 2026-12-18  SAVE AS DID NOTHING IN THE WIREFRAME (NORTH POINT)
 Seen:   "can we allow the user to SAVE AS in the wireframe too".
 Cause:  the WIREFRAME page (BONEYARD.html) never wired its top bar's file
