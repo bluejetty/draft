@@ -2208,7 +2208,9 @@ class Component extends PageLogic {
       // THE SITE PLAN TAKES IN EVERY HOLOGRAM'S BUILDING, whatever level its
       // walls stand on (jb, 24 Nov 2026: a file of suites alone).
       const extra = levelId < 0 ? [] : window.DraftHologram
-        ? window.DraftHologram.framePoints(this._saved, levelId === SITE_LEVEL_ID ? null : levelId) : [];
+        ? window.DraftHologram.framePoints(this._saved, levelId === SITE_LEVEL_ID ? null : levelId)
+          // AND THE STOREY BELOW IT DRAWS LIGHT (hologram.js paintBelow).
+          .concat(levelId === SITE_LEVEL_ID ? [] : window.DraftHologram.belowPoints(this._saved, levelId)) : [];
       if (extra.length) {
         box = extra.reduce((b, pt) => ({
           minX: Math.min(b.minX, pt.x), maxX: Math.max(b.maxX, pt.x),
@@ -4196,6 +4198,11 @@ class Component extends PageLogic {
         const show = this._viewportHologramShow(viewport);
         if (window.DraftHologram) {
           if ('dxfLayer' in ctx) ctx.dxfLayer = 'A-EXST';
+          // THE STOREY BELOW AND ITS LOWER ROOFS, light, under everything.
+          if (show.existing) {
+            window.DraftHologram.paintBelow(ctx, toS, this._viewportSaved(viewport), viewport.levelId,
+              { paperColor: '#ffffff' });
+          }
           window.DraftHologram.paint(ctx, toS, this._viewportSaved(viewport), viewport.levelId,
             { view: viewport.view || 'plan', show, paperColor: '#ffffff',
               // SHOW LAYERS reaches the holograms too (jb, 25 Nov 2026).
