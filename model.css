@@ -2105,6 +2105,14 @@
 #arc-pop:not([data-arc-pop-for="line"]) .arc-pop-head, #arc-pop:not([data-arc-pop-for="line"]) [data-arc-pop-construction] { display:none; }
 #arc-pop button[data-arc-pop-construction] svg { stroke:#e8261c; stroke-dasharray:3 2.5; }
 #arc-pop button[data-arc-pop-construction="arc3"] { width:90px; }
+/* THE D'S (jb, 24 Dec 2026): over the corner of STRAIGHT and CONSTRUCTION
+   STRAIGHT, the lit one what a plain L draws. */
+#arc-pop button.arc-pop-default { position:absolute; grid-column:1 / 2; justify-self:end; align-self:start; margin:2px;
+    width:18px; height:18px; font-size:10px; opacity:0.55; background: var(--surface-page); }
+#arc-pop button.arc-pop-default[data-arc-pop-default="line"] { grid-row:1 / 2; }
+#arc-pop button.arc-pop-default[data-arc-pop-default="construction"] { grid-row:3 / 4; }
+#arc-pop button.arc-pop-default.lit { opacity:1; background: var(--accent); border-color: var(--accent); color: var(--surface-page); }
+#arc-pop:not([data-arc-pop-for="line"]) .arc-pop-default { display:none; }
 /* The LINE key says what it draws is a CONSTRUCTION LINE: a red dashed
    ring round its drawing. */
 [data-line-construction-choice] [data-tool-icon] { outline:1.5px dashed #e8261c; outline-offset:2px; border-radius:50%; }

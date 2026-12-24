@@ -1129,6 +1129,10 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // bone already opens; BUILD IT fires the seam the bone already
             // fires. So no absence row moves.
             'Change it', 'Build it',
+            // THE TWO D'S on the LINE key's pop-up (jb, 24 Dec 2026): which of
+            // LINE and CONSTRUCTION LINE a plain L draws. A setting on a tool
+            // already there, so no absence row moves.
+            'D', 'D',
             // PROFESSOR GRUFF'S GARAGE LESSON (Movie, 6 Oct), the old page's
             // card: it teaches how the garage run connects and authors
             // nothing, so no absence row moves.
