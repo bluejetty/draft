@@ -35,18 +35,6 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
-2026-12-24  A TYPED DISTANCE WAS DROPPED ON A WALL'S END NODE
-Seen:   drag the node, M, 2', ENTER: it "only moves it to where the cursor
-        position is (not the distance that was specified)".
-Cause:  a wall with doors or windows on it writes the drag to UNDO as a
-        batch; the typed distance watched the move inside it, so it read as
-        something else done since, and the box did nothing.
-Fix:    it watches the step on the stack, and settles the doors and windows
-        again for where the typed distance leaves the end.
-Guard:  tests/typed-drag.spec.js, an end node with windows on its wall.
-```
-
-```
 2026-12-18  SAVE AS DID NOTHING IN THE WIREFRAME (NORTH POINT)
 Seen:   "can we allow the user to SAVE AS in the wireframe too".
 Cause:  the WIREFRAME page (BONEYARD.html) never wired its top bar's file
@@ -56,6 +44,18 @@ Fix:    the page wires them through file-row.js, as SPECS does: SAVE AS
         NEW goes through MODEL's blank and comes back. PR: wireframe-save-as.
 Guard:  tests/boneyard-file-row.spec.js (a wall pushed, then SAVE AS: the
         pushed wall is in the file).
+```
+
+```
+2026-12-24  A TYPED DISTANCE WAS DROPPED ON A WALL'S END NODE
+Seen:   drag the node, M, 2', ENTER: it "only moves it to where the cursor
+        position is (not the distance that was specified)".
+Cause:  a wall with doors or windows on it writes the drag to UNDO as a
+        batch; the typed distance watched the move inside it, so it read as
+        something else done since, and the box did nothing.
+Fix:    it watches the step on the stack, and settles the doors and windows
+        again for where the typed distance leaves the end.
+Guard:  tests/typed-drag.spec.js, an end node with windows on its wall.
 ```
 
 ```
