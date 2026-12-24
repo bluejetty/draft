@@ -196,7 +196,16 @@
   // toy-constraints.js's quantiseFeet, reached from here so that "on the
   // foot" meant one thing on the page; the module went with TOY and the one
   // line it was asked for lives here now.
-  const quantiseFeet = ft => Math.round(Number(ft) || 0);
+  // THE STEP IT ROUNDS TO: 1", 6" or 1'-0" (jb, 24 Dec 2026: "when it is
+  // scrolled over the user can change that to the nearest 1", 6", 1'-0""),
+  // picked in the pop-up under the 1' tile and kept with the lights. The
+  // whole foot until he picks. Worked in whole inches, so 1" adds up exactly.
+  const FOOT_STEPS_IN = Object.freeze([1, 6, 12]);
+  let footStepIn = FOOT_STEPS_IN.includes(stored.footStepIn) ? stored.footStepIn : 12;
+  const FOOT_STEP_SAYS = Object.freeze({ 1: '1"', 6: '6"', 12: '1\'-0"' });
+  const FOOT_STEP_WORDS = Object.freeze({ 1: 'inch', 6: '6 inches', 12: 'foot' });
+  const footStepFt = () => footStepIn / 12;
+  const quantiseFeet = ft => Math.round((Number(ft) || 0) * 12 / footStepIn) * footStepIn / 12;
   // SNAP AND TRACK, ON UNLESS TURNED OFF (Movie, 17 Oct: "make those 2
   // features that we can turn on and off in the Instrument pannel" -- "have
   // them ON default yes"). Kept beside the 1' light, for the same reason.

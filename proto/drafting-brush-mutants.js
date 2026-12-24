@@ -143,8 +143,8 @@ const MUTANTS = [
 
   { file: 'shell-bars.js',
     name: 'THE FOOT TILE IS THE OLD SCALE TRIANGLE AGAIN',
-    find: '        <rect x="1.5" y="1.5" width="13" height="13" rx="1"></rect>\n        <path d="M6.6 4.8 V11.2" stroke-width="1.2"></path>',
-    with: '        <path d="M2 11 L8 4 L14 11 Z"></path>\n        <path d="M6.6 4.8 V11.2" stroke-width="1.2"></path>',
+    find: '        <rect x="1.5" y="1.5" width="13" height="13" rx="1"></rect>\n        <!-- One of three',
+    with: '        <path d="M2 11 L8 4 L14 11 Z"></path>\n        <!-- One of three',
     test: 'the foot switch is a square tile with a 1 in it' },
 
   { file: 'model/13-suites-trim-follow.js',

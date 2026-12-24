@@ -43,7 +43,7 @@ const MUTANTS = [
 
   { file: 'model/17-boot-save.js',
     name: 'the recording reads the lights from the store and not the page: the T-square on the chip and in the file disagree',
-    find: "      lights: () => ({ tsquare: !!tsquareOn, protractor: !!protractorOn, foot: !!footOn,\n        snap: !!snapOn, track: !!trackOn, step: protractorStep === 30 ? 30 : 45 }),\n    });",
+    find: "      lights: () => ({ tsquare: !!tsquareOn, protractor: !!protractorOn, foot: !!footOn,\n        snap: !!snapOn, track: !!trackOn, step: protractorStep === 30 ? 30 : 45,\n        ...(footStepIn === 12 ? {} : { footIn: footStepIn }) }),\n    });",
     with: "    });",
     test: 'the replay starts with the T-square as he had it' },
 

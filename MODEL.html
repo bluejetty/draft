@@ -1083,6 +1083,18 @@
     <span>HOLOGRAM</span>
   </button>
 </div>
+<!-- THE 1' TILE'S POP-UP (jb, 24 Dec 2026: "when it is scrolled over the user
+     can change that to the nearest 1", 6", 1'-0""). Hovering the tile shows
+     it, a right-click (a long press on a tablet) too; a press on the tile
+     itself still turns the light on and off. -->
+<div id="foot-pop" data-foot-pop role="menu" hidden aria-label="Round to the nearest">
+  <button type="button" id="foot-pop-1" data-foot-step="1" role="menuitemradio"
+    title="What you draw and move lands on the nearest inch">1"</button>
+  <button type="button" id="foot-pop-6" data-foot-step="6" role="menuitemradio"
+    title="What you draw and move lands on the nearest 6 inches">6"</button>
+  <button type="button" id="foot-pop-12" data-foot-step="12" role="menuitemradio"
+    title="What you draw and move lands on the nearest foot">1'-0"</button>
+</div>
 <!-- THE FLOOR KEY'S POP-UP (jb, 27 Nov 2026: "on the FLOOR button can we
      make it so when a user scrolls over it it shows 3 choices - FLOOR -
      FLOORING - and DECK"). Hovering the key shows it beside the key, and so

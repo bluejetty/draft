@@ -2408,7 +2408,8 @@
       // THE LIGHTS, kept on each session and each video mark so the replay
       // starts with them as the drafter had them (build-recorder.js `li`).
       lights: () => ({ tsquare: !!tsquareOn, protractor: !!protractorOn, foot: !!footOn,
-        snap: !!snapOn, track: !!trackOn, step: protractorStep === 30 ? 30 : 45 }),
+        snap: !!snapOn, track: !!trackOn, step: protractorStep === 30 ? 30 : 45,
+        ...(footStepIn === 12 ? {} : { footIn: footStepIn }) }),
     });
   } catch (error) {
     console.warn('MODEL: the build recorder did not attach:', error);
@@ -2450,17 +2451,19 @@
         try {
           lightInstrument(li.protractor ? 'protractor' : (li.tsquare ? 'tsquare' : null));
           footOn = li.foot !== false;
+          footStepIn = FOOT_STEPS_IN.includes(li.footIn) ? li.footIn : 12;
           snapOn = li.snap !== false;
           trackOn = li.track !== false;
           protractorStep = li.step === 30 ? 30 : 45;
           const keep = JSON.parse(localStorage.getItem(SKIN_KEY) || '{}');
           localStorage.setItem(SKIN_KEY, JSON.stringify({ ...keep, tsquare: li.tsquare !== false,
-            footLight: footOn, snapLight: snapOn, trackLight: trackOn, protractorStep }));
+            footLight: footOn, footStepIn, snapLight: snapOn, trackLight: trackOn, protractorStep }));
         } catch { /* the page's own lights stand */ }
         try { stripRefresh(); paint(); } catch { /* painted on the next press */ }
       },
       lights: () => ({ tsquare: !!tsquareOn, protractor: !!protractorOn, foot: !!footOn,
-        snap: !!snapOn, track: !!trackOn, step: protractorStep === 30 ? 30 : 45 }),
+        snap: !!snapOn, track: !!trackOn, step: protractorStep === 30 ? 30 : 45,
+        ...(footStepIn === 12 ? {} : { footIn: footStepIn }) }),
       // WHERE THE DRAFTER STANDS, for a part's title: "PART 2 · MAIN FL".
       levelName: () => {
         const cut = activeCut();

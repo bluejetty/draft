@@ -3363,13 +3363,14 @@
   // a corner nudged four inches with the light lit SHOULD round back to where
   // it started and stay there, and forcing it a whole foot would make the
   // light a thing that moves geometry the hand did not.
-  const onTheFoot = (from, pt, minFeet = 1) => {
+  // The least a drawn run can be is one step: a foot, 6" or 1" (footStepIn).
+  const onTheFoot = (from, pt, minFeet = footStepFt()) => {
     if (!from) return pt;
     const dx = pt.x - from.x, dz = pt.z - from.z;
     // One of these is zero under the square, so this is the run's length.
     const len = Math.hypot(dx, dz);
     if (len < 1e-9) return pt;
-    const feet = Math.max(minFeet, Math.round(len));
+    const feet = Math.max(minFeet, quantiseFeet(len));
     return { x: from.x + (dx / len) * feet, y: 0, z: from.z + (dz / len) * feet };
   };
 

@@ -188,6 +188,7 @@
   // times started the other way.
   const LIGHT_CHIPS = Object.freeze({
     '#strip-tsquare': 'tsquare', '#strip-protractor': 'protractor', '#strip-protractor-step': 'step',
+    '#foot-pop-1': 'foot-1', '#foot-pop-6': 'foot-6', '#foot-pop-12': 'foot-12',
     '#strip-angle-word': 'angle', '#strip-scale': 'foot', '#strip-snap': 'snap', '#strip-track': 'track',
   });
   const chipOf = ev => {
@@ -211,6 +212,7 @@
     else if (which === 'protractor') { s.protractor = !s.protractor; s.tsquare = false; }
     else if (which === 'step') { s.step = s.step === 30 ? 45 : 30; s.protractor = true; s.tsquare = false; }
     else if (which === 'angle' || which === 'angle-typed') { s.tsquare = false; s.protractor = false; }
+    else if (which.startsWith('foot-')) { s.foot = true; s.footIn = Number(which.slice(5)); }
     else s[which] = !s[which];
     return s;
   };
@@ -218,6 +220,8 @@
   const cleanLights = li => ({
     tsquare: li.tsquare !== false, protractor: li.protractor === true, foot: li.foot !== false,
     snap: li.snap !== false, track: li.track !== false, step: li.step === 30 ? 30 : 45,
+    // The 1' light's step, kept only when it is not the foot.
+    ...(li.footIn === 1 || li.footIn === 6 ? { footIn: li.footIn } : {}),
   });
   const pressThrough = (events, start, upTo) => {
     const made = madeByKey(events);
@@ -1168,7 +1172,7 @@
     try {
       const keep = JSON.parse(localStorage.getItem('draft-skin') || '{}');
       localStorage.setItem('draft-skin', JSON.stringify({ ...keep, tsquare: plan.li.tsquare,
-        footLight: plan.li.foot, snapLight: plan.li.snap, trackLight: plan.li.track, protractorStep: plan.li.step }));
+        footLight: plan.li.foot, footStepIn: plan.li.footIn || 12, snapLight: plan.li.snap, trackLight: plan.li.track, protractorStep: plan.li.step }));
     } catch { /* the frame sets them itself below */ }
     await openFrame(firstSession && firstSession.q);
     if (!host) { film.getTracks().forEach(t => t.stop()); cleanup(); say('The replay did not open.'); return; }

@@ -1158,6 +1158,8 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // only opening its part of the same card.
             'strip-underlay', 'underlay-open-any', 'underlay-close', 'strip-dxf',
             'underlay-pop-underlay', 'underlay-pop-hologram',
+            // The 1' tile's pop-up (jb, 24 Dec): what the light rounds to.
+            'foot-pop-1', 'foot-pop-6', 'foot-pop-12',
             'trace-dxf-upload', 'trace-dxf-convert', 'trace-dxf-later', 'trace-off', 'trace-dxf-page',
             'strip-trace', 'trace-upload', 'trace-later', 'trace-prev', 'trace-next',
             'trace-calibrate', 'trace-cal-apply', 'trace-go', 'trace-other', 'trace-cancel',
