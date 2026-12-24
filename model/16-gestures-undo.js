@@ -2232,6 +2232,8 @@
         const key = snap.pt ? `${snap.pt.x},${snap.pt.z},${snap.node ? 'n' : snap.bullseye ? 'b' : 'r'}` : '';
         if (key !== lastSnapKey) { lastSnapKey = key; paint(); }
       }
+      // AND DOOR / WINDOW, when the middle under the hand changes (model/11).
+      else if (activeTool === 'fenestration' && (openingMidAt(at)?.wall.id ?? '') !== (canvas.getAttribute('data-opening-mid') ?? '')) paint();
       // AND WITH MOVE ARMED, when what the hand would catch changes, or the
       // hand has gone a few pixels -- the faint glow around it follows at
       // that grain, not per pixel.
