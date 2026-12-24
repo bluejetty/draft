@@ -2458,9 +2458,12 @@
         chip.textContent = finish.label;
         chip.setAttribute('aria-pressed', String((tag.flooring?.type || null) === finish.id));
         chip.addEventListener('click', () => edit(() => {
+          // NO FLOORING IN A WC keeps the tile from laying itself back.
+          delete tag.bare;
           // THE NEXT FLOORING (FLOOR key) lays this finish too.
           if (finish.id && typeof flooringDefault !== 'undefined') flooringDefault = finish.id;
           if (finish.id) tag.flooring = { type: finish.id }; else delete tag.flooring;
+          if (!finish.id && wcTileRooms().some(room => pointInRing(room.points, tag.at))) tag.bare = true;
         }));
         floorRow.append(chip);
       });

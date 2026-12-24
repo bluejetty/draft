@@ -614,6 +614,7 @@
     const F = window.DraftFormatters;
     const ftIn = feet => F.formatArchitecturalInches((Number(feet) || 0) * 12);
     const it = hit.item;
+    if (hit.type === 'wctile') return 'WC FLOORING';
     const shared = shortName(hit.type, it);
     if (shared) return shared;
     if (hit.type === 'hologram') return `${it.mode === 'suite' ? 'SUITE' : 'HOLOGRAM'} ${it.name || ''}`.trim();
@@ -676,7 +677,7 @@
     const says = endOver ? 'GABLE END -- drag out or in to change the overhang'
       : gableOver ? 'GABLE WALL -- press and drag in or out'
       : grip ? (grip.kind === 'corner' ? 'CORNER -- press and drag to move it' : 'NEW CORNER -- press and drag to add one')
-      : hitSays(hitAt(overAt));
+      : hitSays(hitsAt(overAt, true, activeTool === RESTING_TOOL)[0]);
     if (!says) { hideHoverName(); return; }
     hoverName.textContent = says;
     // BESIDE THE CURSOR, not under it, and flipped near the right edge so the
@@ -3015,7 +3016,7 @@
       // A PLAIN CLICK AGAIN ON THE SAME SPOT TAKES THE NEXT THING UNDER IT
       // (pickUnder); a shift-click or an ASSEMBLY click keeps the top one.
       const plainClick = !e.shiftKey && activeTool !== 'assembly';
-      const under = plainClick ? pickUnder(e.clientX - rect.left, e.clientY - rect.top) : null;
+      const under = plainClick ? pickUnder(e.clientX - rect.left, e.clientY - rect.top, activeTool === RESTING_TOOL) : null;
       const hit = plainClick ? under.hit : hitAt(toWorld(e.clientX - rect.left, e.clientY - rect.top));
       // SHIFT ADDS OR REMOVES, which is what the mode help line promises and
       // the only way to build a selection of more than one by clicking. A
@@ -3067,12 +3068,16 @@
         // The wall a click landed on, for WALL OFF: a click on a WC wall now
         // picks the whole WC, and the verb still needs to know which wall.
         wallPicked = hit?.type === 'wall' ? hit.item : null;
+        // THE TILE A WC LAID ITSELF is taken up as flooring (model/11).
+        if (hit?.type === 'wctile') lastPick.item = takeUpTile(hit.item);
+        else {
         // A CLICK ON A DIMENSION TAKES ITS WHOLE CHAIN (jb, 21 Dec 2026);
         // SHIFT-click takes one leg (the shiftToggle above).
         const chain = roofHit && !hit ? null : dimChainPick(hit);
         setSelection(roofHit && !hit ? [{ type: 'roof', item: roofHit }] : (chain || withGroup(hit)));
         if (chain && under && under.of < 2) sayOnStrip(dimChainSays(chain.length));
         else if (under) sayPickUnder(under);
+        }
       }
       paint();
     }

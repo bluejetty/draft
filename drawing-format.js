@@ -2823,6 +2823,9 @@ if (!window.DraftDrawingFormat) {
         // not stored.
         ...(shaped && tag?.nameShown === false ? { nameShown: false } : {}),
         ...(shaped && tagFlooring ? { flooring: { type: tagFlooring } } : {}),
+        // NO FLOORING picked on it (jb, 24 Dec 2026): a WC lays its own tile,
+        // and this room keeps none.
+        ...(shaped && !tagFlooring && tag?.bare === true ? { bare: true } : {}),
         // THE GARAGE IT WAS PLACED FOR (jb, 9 Dec 2026, model/08
         // settleGarageTags): the outline's id, so the tag goes with it.
         ...(String(tag?.garageOf ?? '').trim() ? { garageOf: String(tag.garageOf).trim() } : {}),
