@@ -450,14 +450,17 @@ if (!window.DraftFixtureGeometry) {
   // face its front and not the wall. The drafter's left, standing at the
   // front in plan (x right, z down the sheet), is (-F.z, F.x) for a front F:
   // the side named goes to the wall.
-  const sideGeometry = (fixture, wall, frame, attach) => {
+  const sideGeometry = (walls, fixture, wall, frame, attach) => {
     const side = fixture.side === -1 ? -1 : 1;
     // A SIDE PANEL is its own 3/4" (jb, 29 Nov 2026), not the half foot
     // every other piece is held to.
     const width = Math.max(Number(fixture.width) || 0, isBuiltIn(fixture) ? 0.25 / 12 : 0.5);
     const depth = Math.max(Number(fixture.depth) || 0, 0.5);
     const half = depth / 2;
-    const along = Math.min(Math.max(Number(fixture.offset), half + 0.01), Math.max(frame.len - half - 0.01, half + 0.01));
+    // PAST ITS WALL'S END as a piece on its back goes (jb, 24 Dec 2026).
+    const [endLo, endHi] = fixture.wallId != null ? pieceEnds(walls, wall, side) : [0, frame.len];
+    const lo = endLo + half + (endLo < 0 ? 0 : 0.01), hi = endHi - half - (endHi > frame.len ? 0 : 0.01);
+    const along = Math.min(Math.max(Number(fixture.offset), lo), Math.max(hi, lo));
     const faceOff = side === -1 ? frame.startOff : frame.endOff;
     const wallGap = wallGapOf(fixture);
     const backOff = faceOff + side * wallGap;
@@ -506,7 +509,7 @@ if (!window.DraftFixtureGeometry) {
     // stands past the wall's end, rather than shrinking to fit. It used to
     // be cut down to the wall.
     const attach = attachOf(fixture);
-    if (attach !== 'back') return sideGeometry(fixture, wall, frame, attach);
+    if (attach !== 'back') return sideGeometry(walls, fixture, wall, frame, attach);
     // A built-in keeps its own size: a SIDE PANEL is 3/4" (jb, 29 Nov 2026).
     const width = Math.max(fixture.width, isBuiltIn(fixture) ? 0.25 / 12 : 0.5);
     const half = width / 2;
@@ -1233,10 +1236,66 @@ if (!window.DraftFixtureGeometry) {
   // -- a slide stops there, rather than going into the wall and being put
   // back by settleWallGaps on the release, which took the piece beside it
   // along too. [lo, hi], feet along the wall.
+  //
+  // AND ON ALONG THE NEXT WALL, where that wall's face carries this one's on
+  // (jb, 24 Dec 2026, a shower in the corner: "it is getting stuck where the
+  // 2x4 wall meets the 2x6 wall can you look at that and make it so it can go
+  // past that point"). One flat face to the piece, drawn as two walls.
+  // THE WALLS THAT CARRY A FACE ON: parallel, on this floor, their face on
+  // side `s` flush with it within FLUSH_FT, end to end with it -- or with
+  // only a wall that turns away standing between them. [{ wall, lo, hi }],
+  // feet along `wall`, nearest first each way, with [lo, hi] of the lot.
+  const FLUSH_FT = 0.5 / 12, JOIN_FT = 0.05;
+  const flushRun = (walls, wall, side) => {
+    const frame = wall && wallFrame(wall);
+    if (!frame) return { lo: 0, hi: 0, parts: [] };
+    const s = side === -1 ? -1 : 1;
+    const face = s === 1 ? frame.endOff : frame.startOff;
+    const here = (walls || []).filter(o => o && o !== wall && o.start && o.end && onSameFloor(wall, o));
+    const flush = [], turns = [];
+    here.forEach(other => {
+      const of = wallFrame(other);
+      if (!of) return;
+      const along = p => (p.x - wall.start.x) * frame.ux + (p.z - wall.start.z) * frame.uz;
+      const across = p => (p.x - wall.start.x) * frame.nx + (p.z - wall.start.z) * frame.nz;
+      if (Math.abs(of.ux * frame.nx + of.uz * frame.nz) < 0.002) {
+        const turned = of.nx * frame.nx + of.nz * frame.nz > 0 ? 1 : -1;
+        const off = s * turned === 1 ? of.endOff : of.startOff;
+        const [a, b] = [of.at(0, off), of.at(of.len, off)];
+        if (Math.abs(across(a) - face) <= FLUSH_FT && Math.abs(across(b) - face) <= FLUSH_FT) {
+          flush.push({ wall: other, side: s * turned, lo: Math.min(along(a), along(b)), hi: Math.max(along(a), along(b)) });
+        }
+      } else if (!reachesSide(wall, frame, other, s)) {
+        const hit = wallCross(wall, frame, other);
+        // It turns away from the FAR side of the next wall as often as not,
+        // so its end may stand its own thickness back as well as this wall's.
+        const tol = (frame.totalFt + of.totalFt + 1 / 12) / of.len;
+        if (hit && hit.s >= -tol && hit.s <= 1 + tol) turns.push(facesAlong(frame, other, hit.along).sort((p, q) => p - q));
+      }
+    });
+    let lo = 0, hi = frame.len;
+    const parts = [];
+    for (let grew = true; grew;) {
+      grew = false;
+      flush.forEach(f => {
+        if (parts.includes(f)) return;
+        const bridged = (p, q) => q - p <= JOIN_FT
+          || turns.some(([f0, f1]) => f0 <= p + JOIN_FT && f1 >= q - JOIN_FT);
+        const below = f.lo < lo - JOIN_FT && f.hi < hi && bridged(f.hi, lo);
+        const above = f.hi > hi + JOIN_FT && f.lo > lo && bridged(hi, f.lo);
+        if (!below && !above) return;
+        parts.push(f);
+        if (below) lo = f.lo; else hi = f.hi;
+        grew = true;
+      });
+    }
+    return { lo, hi, parts };
+  };
   const pieceEnds = (walls, wall, side, { inside = false, gap = 0 } = {}) => {
     const frame = wall && wallFrame(wall);
     if (!frame) return [0, 0];
-    let lo = 0, hi = frame.len;
+    const run = flushRun(walls, wall, side);
+    let { lo, hi } = run;
     const s = side === -1 ? -1 : 1;
     (walls || []).forEach(other => {
       if (!other || other === wall || !other.start || !other.end) return;
@@ -1246,7 +1305,8 @@ if (!window.DraftFixtureGeometry) {
       const hit = wallCross(wall, frame, other);
       if (!meetsHost(hit, other, frame)) return;
       const [f0, f1] = facesAlong(frame, other, hit.along).sort((p, q) => p - q);
-      const atLo = f0 <= 0.02 && f1 >= -0.02, atHi = f0 <= frame.len + 0.02 && f1 >= frame.len - 0.02;
+      // At either end of the face, or anywhere past its own wall's end.
+      const atLo = f0 <= 0.02 && f1 >= run.lo - 0.02, atHi = f0 <= run.hi + 0.02 && f1 >= frame.len - 0.02;
       if (reaches) {
         if (atLo) lo = Math.max(lo, f1 + gap);
         if (atHi) hi = Math.min(hi, f0 - gap);
@@ -1259,9 +1319,35 @@ if (!window.DraftFixtureGeometry) {
   };
   // A PIECE'S OWN [lo, hi] on its wall, a slide's bounds: inside walls and
   // its half inch included.
-  const pieceSlideEnds = (walls, fixture) => {
+  //
+  // ITS MIDDLE STAYS ON ITS OWN WALL unless `past`: `offset` is kept from
+  // that wall's start and a file does not take one below it. A drag passes
+  // `past` and hands the piece to the wall its middle came down on when it
+  // lets go (rehostAlong).
+  const pieceSlideEnds = (walls, fixture, { past = false } = {}) => {
     const wall = hostOf(walls, fixture);
-    return pieceEnds(walls, wall, fixture?.side, { inside: true, gap: wallGapOf(fixture) });
+    const ends = pieceEnds(walls, wall, fixture?.side, { inside: true, gap: wallGapOf(fixture) });
+    const frame = wall && wallFrame(wall);
+    if (past || !frame) return ends;
+    const half = alongWidth(fixture) / 2;
+    return [Math.max(ends[0], Math.min(0, -half)), Math.min(ends[1], frame.len + half)];
+  };
+  // THE WALL A PIECE'S MIDDLE STANDS ON, when it was slid past its own:
+  // { wallId, offset, side, reversed }, the piece where it stood; or null.
+  const rehostAlong = (walls, fixture) => {
+    const wall = fixture?.wallId != null ? hostOf(walls, fixture) : null;
+    const frame = wall && wallFrame(wall);
+    const at = Number(fixture?.offset);
+    if (!frame || (at >= 0 && at <= frame.len)) return null;
+    const parts = flushRun(walls, wall, fixture.side).parts;
+    const near = p => Math.max(p.lo - at, at - p.hi, 0);
+    const to = parts.slice().sort((p, q) => near(p) - near(q))[0];
+    const of = to && wallFrame(to.wall);
+    if (!of) return null;
+    const p = frame.at(at, 0);
+    const along = (p.x - to.wall.start.x) * of.ux + (p.z - to.wall.start.z) * of.uz;
+    return { wallId: to.wall.id, offset: Math.min(Math.max(along, 0), of.len), side: to.side,
+      reversed: of.ux * frame.ux + of.uz * frame.uz < 0 };
   };
   const builtInRunEnds = (walls, wall, lo, hi, reach = BUILT_IN_SNAP_FT, side = null) => {
     const frame = wall && wallFrame(wall);
@@ -1457,6 +1543,8 @@ if (!window.DraftFixtureGeometry) {
     settleWallGaps,
     pieceEnds,
     pieceSlideEnds,
+    flushRun,
+    rehostAlong,
     TOILET_BOX_FT,
     growToilets,
     runMates,

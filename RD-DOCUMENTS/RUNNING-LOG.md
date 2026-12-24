@@ -35,6 +35,19 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
+2026-12-24  A SHOWER STUCK WHERE THE 2X4 MEETS THE 2X6 (NORTH POINT)
+Seen:   "i am trying to move this shower so it is back against the hallway
+        wall (to the left) but it is getting stuck where the 2x4 wall meets
+        the 2x6 wall ... make it so it can go past that point".
+Cause:  a piece was held between the ends of the one wall it stands on,
+        though the next wall carries the same flat face on; and a piece held
+        by its side was drawn no further than its own wall's end.
+Fix:    it slides on along the next wall when the faces are flush, up to the
+        wall that stops it, and belongs to that wall once its middle is on
+        it (fixture-geometry.js flushRun). Branch:
+        claude/slide-past-wall-joint.
+Guard:  tests/fixture-slide-past-joint.spec.js
+
 2026-12-24  2ND FLOOR DIDN'T SHOW THE FLOOR AND ROOF BELOW (NORTH POINT)
 Seen:   "on the second floor can we show the outline of the main floor in a
         grey, light line (or maybe should show a light line for the roof too

@@ -2279,6 +2279,32 @@
     return true;
   };
   const setStandoff = (item, standoff) => { if (standoff > 0) item.standoff = standoff; else delete item.standoff; };
+  // PAST ITS WALL'S END on to the next (jb, 24 Dec 2026): a corner piece and a
+  // shelf, rod or side panel keep their middles on their own wall.
+  const slidesPast = f => f.kind !== 'cornerbase' && f.kind !== 'tub' && !window.DraftFixtureGeometry.isBuiltIn(f);
+  const nextWallBlocks = (fixture, host, frame, runs) => {
+    const FG = window.DraftFixtureGeometry;
+    return FG.flushRun(fixtureWallsHere(), host, fixture.side).parts.flatMap(part => fixtures()
+      .filter(o => o !== fixture && String(o.wallId) === String(part.wall.id) && (o.side === -1 ? -1 : 1) === part.side
+        && o.kind !== 'island' && o.kind !== 'tub' && !runs(o))
+      .flatMap(o => {
+        // Where it is DRAWN, which its own wall's ends may have a say in.
+        const ring = FG.fixtureGeometry(fixtureWallsHere(), o)?.corners;
+        if (!ring) return [];
+        const at = ring.map(p => (p.x - host.start.x) * frame.ux + (p.z - host.start.z) * frame.uz);
+        return [[Math.min(...at), Math.max(...at)]];
+      }));
+  };
+  // LET GO WITH ITS MIDDLE PAST ITS WALL'S END, it is the next wall's piece.
+  const rehostSlid = fixture => {
+    const to = slidesPast(fixture) ? window.DraftFixtureGeometry.rehostAlong(fixtureWallsHere(), fixture) : null;
+    if (!to) return;
+    fixture.wallId = to.wallId;
+    fixture.offset = to.offset;
+    fixture.side = to.side;
+    // Run the other way, a sink slid off centre stays where it is.
+    if (to.reversed && Number(fixture.sinkShift)) fixture.sinkShift = -Number(fixture.sinkShift);
+  };
   const fixtureMoveTo = (md, raw) => {
     const FG = window.DraftFixtureGeometry;
     const K = window.DraftFixtureKinds;
@@ -2358,10 +2384,12 @@
       // where its wall's face runs on (FG.pieceEnds).
       const bounds = md.island
         ? [Number(md.island.offset) - Number(md.island.width) / 2, Number(md.island.offset) + Number(md.island.width) / 2]
-        : fixture.wallId != null ? FG.pieceSlideEnds(fixtureWallsHere(), fixture) : [0, frame.len];
+        : fixture.wallId != null ? FG.pieceSlideEnds(fixtureWallsHere(), fixture, { past: slidesPast(fixture) }) : [0, frame.len];
       const blocks = runs(fixture) ? []
         : FG.runMates(fixtures(), fixture).filter(o => o.kind !== 'island' && !runs(o))
           .map(o => [Number(o.offset) - FG.alongWidth(o) / 2, Number(o.offset) + FG.alongWidth(o) / 2]);
+      // NOR OVER ONE ON THE NEXT WALL its face carries on to (FG.flushRun).
+      if (!runs(fixture) && fixture.wallId != null && !md.island) blocks.push(...nextWallBlocks(fixture, md.host, frame, runs));
       // NOR OVER ITS ISLAND'S OWN SINK (jb, 2 Dec 2026).
       const islandSink = md.island && !runs(fixture) ? FG.islandSinkSpan(md.island) : null;
       if (islandSink) blocks.push(islandSink);
@@ -3091,7 +3119,7 @@
         + `${laundry.mateOffset != null ? ` -- the ${fixtureLabel(laundry.mate)} slid over to make room` : ''}. UNDO puts it back.`);
       return;
     }
-    if (md.moved && !md.free) { gapIn(); carryFixtureLinks(md); }
+    if (md.moved && !md.free) { if (!md.island && !md.endDrag) rehostSlid(md.fixture); gapIn(); carryFixtureLinks(md); }
     if (md.moved && md.free) {
       const onto = freeFixtureLand(md);
       gapIn();
