@@ -115,6 +115,17 @@ Guard:  tests/typed-drag.spec.js, an end node with windows on its wall.
 ```
 
 ```
+2026-12-24  A WINDOW SLID PAST THE 1' LIGHT (NORTH POINT)
+Seen:   "the 1' button doesn't work for when i move windows i noticed (it
+        slides at 1/16" rate when its clicked)". 9'-0" became 9'-5 1/16".
+Cause:  a door's or window's slide has its own code, for SELECT and for MOVE,
+        and neither read the 1' light.
+Fix:    lit, it goes by whole steps from where it stood; a snap still wins.
+        Branch: claude/window-foot-steps.
+Guard:  tests/opening-slide-snap.spec.js
+```
+
+```
 2026-12-18  SAVE AS ON A SHELF SAVED THE WHOLE PLAN OVER A SUITE (1BDEN)
 Seen:   "i accidentaly saved over my 1BDEN plan with a full plan" -- "i
         pressed the SAVE AS upper right" instead of SAVE SHELF.

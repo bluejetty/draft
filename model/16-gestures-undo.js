@@ -1415,7 +1415,7 @@
       const host = openingWallsHere().find(wall => String(wall.id) === String(slide.wallId));
       if (host) {
         moveDrag = {
-          kind: 'opening', opening: slide, host,
+          kind: 'opening', opening: slide, host, grab: { x: at.x, z: at.z },
           // THE OFFSET IT STARTED AT, for the undo. One number, because that
           // is the whole of what a slide changes: an opening is a width and
           // an offset along a wall, and nothing else about it moves.
@@ -1932,7 +1932,11 @@
           const G = window.DraftGeometry2D;
           // PAST A JOINT IN A STRAIGHT WALL, onto the next piece (jb, 29 Nov
           // 2026; openingHostFor): the hand's spot on the wall's line decides.
-          { const f = openingSlideFrame(md.host); if (f) openingHostFor(md, f.at(f.along(raw))); }
+          // With the 1' light lit it goes by whole steps from the press
+          // (openingSlidePoint), not to the hand.
+          const line = footOn ? openingSlideLine(md) : null;
+          const stepped = line ? openingSlidePoint(md, (raw.x - md.grab.x) * line.u.x + (raw.z - md.grab.z) * line.u.z) : null;
+          { const f = openingSlideFrame(md.host); if (f) openingHostFor(md, stepped || f.at(f.along(raw))); }
           const wall = md.host;
           const dx = wall.end.x - wall.start.x, dz = wall.end.z - wall.start.z;
           const length = Math.hypot(dx, dz);
@@ -1954,7 +1958,7 @@
           // off the end and be pulled back on release would be a drawing that
           // was briefly impossible -- and would stay impossible if the drag
           // ended off-canvas.
-          const clamped = caught ? { offset: caught.offset } : G.clampOpeningToWall(wall, along, md.opening.width, {
+          const clamped = caught ? { offset: caught.offset } : G.clampOpeningToWall(wall, stepped ? openingSlideFrame(wall).along(stepped) : along, md.opening.width, {
             walls: openingHostSiblings(wall),
             thicknessFt: openingThicknessFt(),
           });
