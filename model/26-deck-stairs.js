@@ -200,7 +200,7 @@
   });
 
   // ── THE PLAN ────────────────────────────────────────────────────────────
-  const dsInk = () => skin['draw-dsLine'] || '#222';
+  const dsInk = () => skin['draw-line'] || '#222';
   const stairPicked = s => selection.some(en => en.item === s);
   const pathOf = (c, pts, close = true) => {
     c.beginPath();
@@ -213,93 +213,8 @@
   };
   // `mode`: 'full' on the FLOOR LAYOUT, 'thin' on the walls plan and SITE,
   // 'ghost' for the one following the cursor.
-  const dsPaintOne = (c, stair, lay, mode) => {
-    const parts = DSX().planParts(stair, lay);
-    const full = mode === 'full', ghost = mode === 'ghost';
-    const colour = ghost ? (skin['draw-selected'] || '#d4500a') : dsInk();
-    c.save();
-    c.setLineDash(ghost ? [6, 4] : []);
-    // THE PAD: the SHAPE's CONC hatch -- dots and small open triangles --
-    // on no fill, the marks light grey (jb, 20 Dec 2026: "make the conc pad
-    // for the deck stairs to have the conc hatch" -- "transparent with the
-    // hatch marks light grey"). The outline keeps the stair's own ink.
-    pathOf(c, parts.pad);
-    if (ghost) {
-      c.fillStyle = 'rgba(212,80,10,0.08)';
-      c.fill();
-    }
-    c.strokeStyle = colour;
-    c.lineWidth = full ? 1.25 : 1;
-    c.stroke();
-    // PAD HATCH / PAD HATCH COLOUR on OBJ / PROP change it; NONE leaves
-    // the outline alone.
-    const R2 = window.DraftRender2D;
-    const padHatch = stair.padHatch || DSX().DEFAULTS.padHatch;
-    if (!ghost && padHatch !== 'none' && R2 && typeof R2.shapeHatchFill2D === 'function') {
-      c.save();
-      pathOf(c, parts.pad);
-      R2.shapeHatchFill2D(c, toS, parts.pad.map(toS), padHatch, stair.padHatchColor || DSX().DEFAULTS.padHatchColor,
-        stair.padHatchScale);
-      c.restore();
-      pathOf(c, parts.pad);
-      c.setLineDash([]);
-      c.strokeStyle = colour;
-      c.lineWidth = full ? 1.25 : 1;
-      c.stroke();
-    }
-    // THE FLIGHT: its outline, a dsLine at every riser.
-    if (parts.outline) {
-      pathOf(c, parts.outline);
-      c.fillStyle = ghost ? 'rgba(212,80,10,0.06)' : (skin['surface-page'] || '#ffffff');
-      c.fill();
-      c.strokeStyle = colour;
-      c.lineWidth = full ? 1.5 : 1;
-      c.stroke();
-      c.lineWidth = full ? 1 : 0.75;
-      parts.risers.forEach(([a, b]) => dsLine(c, a, b));
-      if (full) {
-        // The board joint on each tread, faint.
-        c.lineWidth = 0.5;
-        c.globalAlpha = 0.5;
-        parts.joints.forEach(([a, b]) => dsLine(c, a, b));
-        c.globalAlpha = 1;
-      }
-    }
-    // DN, down the middle to the pad.
-    if (full || ghost) {
-      const a = toS(parts.arrow.from), b = toS(parts.arrow.to);
-      c.setLineDash([]);
-      c.strokeStyle = colour;
-      c.lineWidth = 1;
-      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
-      const ang = Math.atan2(b.y - a.y, b.x - a.x), hd = 7;
-      c.beginPath();
-      c.moveTo(b.x, b.y);
-      c.lineTo(b.x - hd * Math.cos(ang - 0.4), b.y - hd * Math.sin(ang - 0.4));
-      c.moveTo(b.x, b.y);
-      c.lineTo(b.x - hd * Math.cos(ang + 0.4), b.y - hd * Math.sin(ang + 0.4));
-      c.stroke();
-      c.fillStyle = colour;
-      c.font = '700 10px system-ui, sans-serif';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      const label = lay.warn === 'low' ? 'NO STEP' : `DN ${lay.risers}R`;
-      const lx = a.x + (b.x - a.x) * 0.25, ly = a.y + (b.y - a.y) * 0.25;
-      c.lineWidth = 3;
-      c.strokeStyle = skin['surface-page'] || '#ffffff';
-      c.strokeText(label, lx, ly);
-      c.fillText(label, lx, ly);
-    }
-    // A RISER NO COUNT KEEPS IN 6" TO 7 1/2": said in red beside it.
-    if (full && (lay.warn === 'short' || lay.warn === 'high')) {
-      const p = toS(DSX().frame(stair).at(0.4, DSX().widthFt(stair) / 2 + 0.6));
-      c.fillStyle = '#d0281e';
-      c.font = '700 10px system-ui, sans-serif';
-      c.textAlign = 'left';
-      c.fillText(`RISER ${FMTX().formatInchesOnly(Math.round(lay.riserIn * 16) / 16)}`, p.x, p.y);
-    }
-    c.restore();
-  };
+  const dsPaintOne = (c, stair, lay, mode) => DSX().paintPlan2D(c, toS, stair, lay, { mode, ink: dsInk(),
+    page: skin['surface-page'] || '#ffffff', ghostInk: skin['draw-selected'] || '#d4500a' });
   // THE DECKS ON SITE (jb, 20 Dec 2026: "can we show the deck lines in a
   // similar way as the outdoor stairs are shown on the site plan", then
   // "can you just make the inner deck area transparent like the stairs
