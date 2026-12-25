@@ -105,3 +105,26 @@ test('looked at, it is not saved; changed and undone, it lays itself again', asy
   expect(await tags(page)).toEqual([]);
   expect(await laid(page)).toBe(1);
 });
+
+// jb, 24 Dec 2026: "when i placed the WC room tag it put in flooring but in
+// obj prop no flooring" -- he had to press LAMINATE and then NO FLOORING.
+test('a WC tag tiling its own shape shows TILE lit, and one press of NO FLOORING takes it off', async ({ page }) => {
+  const { at } = await open(page);
+  await page.evaluate(() => {
+    drawing.fixtures = [];
+    drawing.roomTags.push({ id: 9, at: { x: 6, z: 5 }, levelId: 3, view: 'plan', name: 'WC', areaSqFt: 9, underMin: false,
+      stamped: true, layer: 'A-ROOM', points: [{ x: 4.5, z: 3.5 }, { x: 7.5, z: 3.5 }, { x: 7.5, z: 6.5 }, { x: 4.5, z: 6.5 }] });
+    paint();
+  });
+  expect(await laid(page)).toBe(1);
+  await page.mouse.click(...at(6, 5));
+  await expect.poll(() => picked(page)).toBe('roomtag');
+  const chip = kind => page.locator(`[data-room-flooring="${kind}"]`);
+  await expect(chip('tile')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip('none')).toHaveAttribute('aria-pressed', 'false');
+  await chip('none').click();
+  await expect(chip('none')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip('tile')).toHaveAttribute('aria-pressed', 'false');
+  expect(await laid(page), 'the tile is off').toBe(0);
+  expect((await tags(page)).map(t => [t.name, t.flooring, t.bare])).toEqual([['WC', null, true]]);
+});
