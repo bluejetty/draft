@@ -966,23 +966,42 @@ if (!window.DraftLayoutPlan) {
   // carry it; alone (no full floor drawn yet) it still prints by itself.
   // The basement plan's faded foundation: the house's walls, not the garage's.
   const BASEMENT_LEVEL_ID = 1;
-  // A FILE'S WINDOW WELLS, laid out once per saved object: the cut env is
-  // the same one the sheet's sections and elevations read.
-  const wellBuildsCache = new WeakMap();
-  const windowWellBuildsFor = saved => {
-    if (!saved || !Array.isArray(saved.windowWells) || !saved.windowWells.length) return [];
-    if (wellBuildsCache.has(saved)) return wellBuildsCache.get(saved);
-    let builds = [];
-    try {
-      const CV = window.DraftCutView, CE = window.DraftCutViewEnv, fmt = window.DraftDrawingFormat;
-      if (CV && CV.windowWellBuilds && CE && window.DraftWindowWells) {
-        const levels = fmt && fmt.levels ? fmt.levels(saved.levels) : (Array.isArray(saved.levels) ? saved.levels : []);
-        const env = CE.buildCutViewEnv(saved, levels);
-        builds = env ? CV.windowWellBuilds(env, CV.sectionLevelStack(env)) : [];
-      }
-    } catch (e) { builds = []; }
-    wellBuildsCache.set(saved, builds);
-    return builds;
+  // WHAT THE CUT VIEW LAYS OUT AND A PLAN DRAWS TOO, once per saved object:
+  // the cut env is the same one the sheet's sections and elevations read.
+  const cutBuildsOf = (key, builder, kit) => {
+    const cache = new WeakMap();
+    return saved => {
+      if (!saved || !Array.isArray(saved[key]) || !saved[key].length) return [];
+      if (cache.has(saved)) return cache.get(saved);
+      let builds = [];
+      try {
+        const CV = window.DraftCutView, CE = window.DraftCutViewEnv, fmt = window.DraftDrawingFormat;
+        if (CV && CV[builder] && CE && window[kit]) {
+          const levels = fmt && fmt.levels ? fmt.levels(saved.levels) : (Array.isArray(saved.levels) ? saved.levels : []);
+          const env = CE.buildCutViewEnv(saved, levels);
+          builds = env ? CV[builder](env, CV.sectionLevelStack(env)) : [];
+        }
+      } catch (e) { builds = []; }
+      cache.set(saved, builds);
+      return builds;
+    };
+  };
+  const windowWellBuildsFor = cutBuildsOf('windowWells', 'windowWellBuilds', 'DraftWindowWells');
+  const deckStairBuildsFor = cutBuildsOf('deckStairs', 'deckStairBuilds', 'DraftDeckStairs');
+  // A STOREY'S RAILINGS, each with where its posts stand: none at an end
+  // against a wall, one at a corner two guards share (as MODEL, model/25).
+  const railingsFor = (saved, levelId) => {
+    const RL = window.DraftRailings, WT = window.DraftWallTypes;
+    if (!RL || !RL.paintPlan2D || !Array.isArray(saved?.railings)) return [];
+    const walls = (saved.walls || []).filter(w => w && w.start && w.end && num(w.levelId) === num(levelId) && (w.view || 'plan') === 'plan');
+    const halfThickFt = w => {
+      let inches = 5.5;
+      try { inches = Number(WT?.wallTypeOf?.(w)?.totalIn) || 5.5; } catch (e) { inches = 5.5; }
+      return inches / 24;
+    };
+    return saved.railings.filter(r => r && r.start && r.end && num(r.levelId) === num(levelId)).map(railing => ({ railing,
+      standing: RL.standingPosts(railing, RL.postStations(railing, { endOnWall: RL.endOnWallIn(railing, walls, halfThickFt) }),
+        RL.endSharedIn(railing, saved.railings)) }));
   };
   const BASEMENT_FOUNDATION_ALPHA = HALF_LEVEL_SHEET_ALPHA;
   function basementGhostKeeps(saved, wallId) {
@@ -1410,6 +1429,21 @@ if (!window.DraftLayoutPlan) {
     // than borrowing `listing` or `shell`, which mean other things and would
     // read as this painter pretending to be a sheet it is not.
     let drewFootprint = false;
+    // THE DECKS, an outline each, under the roof (jb, 20 Dec 2026: "show the
+    // deck lines in a similar way as the outdoor stairs are shown on the
+    // site plan"), and the stairs off them after it. MODEL paints its own.
+    const decksToo = marks && env.hologram !== true && env.siteFootprint !== true && !off('A-STR');
+    if (decksToo && geo?.deckFloors) {
+      const floors = (Array.isArray(saved?.floors) ? saved.floors : []).filter(floor => (floor?.view || 'floor') === 'floor'
+        && num(floor.levelId) !== SITE_LEVEL_ID && Array.isArray(floor.points) && floor.points.length >= 3);
+      if ('dxfLayer' in ctx) ctx.dxfLayer = 'A-STR';
+      ctx.strokeStyle = '#1d1f20';
+      ctx.lineWidth = env.inkScale || 1;
+      (floors.length ? geo.deckFloors(floors, saved.walls || []) : []).forEach(deck => {
+        siteLoop(ctx, toS, geo.flattenLoop ? geo.flattenLoop(deck.points) : deck.points);
+        ctx.stroke();
+      });
+    }
     [...new Set((off('A-ROOF') ? [] : roofs).map(roof => num(roof.levelId)))]
       .filter(id => id !== null)
       .forEach(id => {
@@ -1456,6 +1490,11 @@ if (!window.DraftLayoutPlan) {
         ctx.fill();
         ctx.stroke();
       });
+    }
+    if (decksToo) {
+      if ('dxfLayer' in ctx) ctx.dxfLayer = 'A-STR';
+      deckStairBuildsFor(saved).forEach(({ stair, lay }) => window.DraftDeckStairs.paintPlan2D(ctx, toS, stair, lay,
+        { mode: 'thin', ink: '#1d1f20', page: env.paperColor || '#ffffff', inkScale: env.inkScale || 1 }));
     }
     // AND THE LOT LINE OVER EVERYTHING, heavy: it is the boundary the whole
     // sheet is about, and on a crowded corner lot the footprint may touch it.
@@ -1980,6 +2019,12 @@ if (!window.DraftLayoutPlan) {
       // by window-wells.js paintPlan2D, MODEL's own painter.
       windowWells: Number(levelId) === BASEMENT_LEVEL_ID && (view === 'foundation' || view === 'plan')
         && !shell && !hologram && !foundationGhost ? windowWellBuildsFor(saved) : [],
+      // THE RAILINGS AND DECK STAIRS (the full audit, 25 Dec 2026), on the
+      // storey's walls plan and its FLOOR LAYOUT as in MODEL.
+      ...((sheetView === 'plan' || sheetView === 'floor') && !shell && !listing && !hologram && !halfLevel ? {
+        railings: railingsFor(saved, levelId),
+        deckStairs: deckStairBuildsFor(saved).filter(build => num(build.stair.levelId) === num(levelId)),
+      } : {}),
       // THE PAD FOOTINGS UNDER THE POSTS (jb, 14 Dec 2026: "on construction
       // layout can you show the PAD footings"), grouped and named by
       // build-house.js as MODEL's FOUNDATION plan does (model/01

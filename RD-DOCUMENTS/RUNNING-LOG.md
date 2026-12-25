@@ -305,6 +305,22 @@ Guard:  tests/wc-tile-select.spec.js
 ```
 
 ```
+2026-12-25  RAILINGS AND DECK STAIRS PRINTED ON NO PLAN (THE AUDIT)
+Seen:   a deck's railing and its stair stood on MODEL's FLOOR PLAN, FLOOR
+        LAYOUT and SITE, and on the elevations; the CONSTRUCTION LAYOUT's
+        plans had neither, and its SITE PLAN no deck. On NIGHT a deck
+        stair's lines were dark on dark.
+Cause:  their painters lived in MODEL's own page parts (model/25, 26), so
+        the sheets had nothing to call. The ink asked for a colour name
+        that does not exist (`draw-dsLine`) and fell back to near black.
+Fix:    the painters moved to railings.js and deck-stairs.js (paintPlan2D),
+        called by MODEL and by plan-composition.js; SITE PLAN draws the
+        decks' outlines and stairs. SHOW LAYERS: with the stairs. Branch:
+        claude/audit-print-rails.
+Guard:  tests/deck-rails-on-sheets.spec.js
+```
+
+```
 2026-12-18  SUITES INSIDE A PHASE WOULD NOT COME LOOSE OR FLIP (NORTH POINT COMPILED PLAN)
 Seen:   "i can't move the suite to rest it outside the building ... and i
         can't seperate it from the exterior wall and move it to the other

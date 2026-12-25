@@ -137,52 +137,14 @@
   });
 
   // ── THE PLAN ────────────────────────────────────────────────────────────
-  // The rail as two lines its width apart (a handrail its own 1 1/2"), the
-  // posts solid. No balusters: at plan scale they are a smear, and the
-  // elevations and sections draw every one.
-  const MIN_RAIL_PX = 3;
+  // railings.js paintPlan2D, the sheets' painter too.
   const railIsPicked = r => selection.some(en => en.item === r);
   const railInk = () => skin['draw-line'] || '#222';
-  const frameOf = r => {
-    const len = RL().lengthOf(r) || 1;
-    const ux = (r.end.x - r.start.x) / len, uz = (r.end.z - r.start.z) / len;
-    return { len, ux, uz, nx: -uz, nz: ux };
-  };
+  const frameOf = r => RL().frameOf(r);
   const paintOne = (c, r) => {
-    const s = RL().spec(r);
-    const f = frameOf(r);
-    const a = toS(r.start), b = toS(r.end);
-    const pxPerFt = Math.hypot(b.x - a.x, b.y - a.y) / f.len;
-    const halfFt = Math.max((s.kind === 'handrail' ? s.handrailIn : s.railWIn) / 24, MIN_RAIL_PX / 2 / (pxPerFt || 1));
-    const off = (p, k) => toS({ x: p.x + f.nx * k, z: p.z + f.nz * k });
-    const corners = [off(r.start, halfFt), off(r.end, halfFt), off(r.end, -halfFt), off(r.start, -halfFt)];
+    RL().paintPlan2D(c, toS, r, { standing: standingOf(r), ink: railInk() });
     c.save();
     c.setLineDash([]);
-    c.lineWidth = 1;
-    c.strokeStyle = railInk();
-    c.fillStyle = s.style === 'metal' ? 'rgba(40, 40, 40, 0.28)' : 'rgba(196, 160, 108, 0.45)';
-    c.beginPath();
-    corners.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
-    c.closePath();
-    c.fill();
-    c.stroke();
-    // THE POSTS, solid, turned with the run.
-    c.fillStyle = s.style === 'metal' ? '#1d1d1d' : railInk();
-    standingOf(r).forEach(t => {
-      const p = RL().pointAt(r, t);
-      const half = s.postIn / 24;
-      if (s.postShape === 'round') {
-        const q = toS(p), rr = Math.max(2, half * pxPerFt);
-        c.beginPath(); c.arc(q.x, q.y, rr, 0, Math.PI * 2); c.fill();
-        return;
-      }
-      const at = (du, dv) => toS({ x: p.x + f.ux * du + f.nx * dv, z: p.z + f.uz * du + f.nz * dv });
-      const pts = [at(-half, -half), at(half, -half), at(half, half), at(-half, half)];
-      c.beginPath();
-      pts.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
-      c.closePath();
-      c.fill();
-    });
     // A PICKED RUN'S POSTS ARE HANDLES (drag along it).
     if (railIsPicked(r) && selection.length === 1) {
       c.strokeStyle = skin['draw-selected'] || '#d4500a';

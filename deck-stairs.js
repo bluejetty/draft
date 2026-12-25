@@ -510,11 +510,112 @@ if (!window.DraftDeckStairs) {
     return t1 - t0 > 1e-6 ? [t0 / len, t1 / len] : null;
   };
 
+  // ── DRAWN ON A PLAN ─────────────────────────────────────────────────────
+  // By MODEL (model/26) and by the sheets (plan-composition.js). `mode`:
+  // 'full' on a FLOOR LAYOUT, 'thin' on a walls plan and SITE, 'ghost' the
+  // one following the cursor. `inkScale` is the sheet's paper scale.
+  const paintPlan2D = (c, toS, stair, lay, { mode = 'full', ink = '#222', page = '#ffffff', ghostInk = '#d4500a', inkScale: k = 1 } = {}) => {
+    const pathOf = (cx, pts) => {
+      cx.beginPath();
+      pts.map(toS).forEach((q, i) => (i ? cx.lineTo(q.x, q.y) : cx.moveTo(q.x, q.y)));
+      cx.closePath();
+    };
+    const oneLine = (cx, from, to) => {
+      const q = toS(from), w = toS(to);
+      cx.beginPath(); cx.moveTo(q.x, q.y); cx.lineTo(w.x, w.y); cx.stroke();
+    };
+    const parts = planParts(stair, lay);
+    const full = mode === 'full', ghost = mode === 'ghost';
+    const colour = ghost ? ghostInk : ink;
+    c.save();
+    c.setLineDash(ghost ? [6, 4] : []);
+    // THE PAD: the SHAPE's CONC hatch -- dots and small open triangles --
+    // on no fill, the marks light grey (jb, 20 Dec 2026: "make the conc pad
+    // for the deck stairs to have the conc hatch" -- "transparent with the
+    // hatch marks light grey"). The outline keeps the stair's own ink.
+    pathOf(c, parts.pad);
+    if (ghost) {
+      c.fillStyle = 'rgba(212,80,10,0.08)';
+      c.fill();
+    }
+    c.strokeStyle = colour;
+    c.lineWidth = (full ? 1.25 : 1) * k;
+    c.stroke();
+    // PAD HATCH / PAD HATCH COLOUR on OBJ / PROP change it; NONE leaves
+    // the outline alone.
+    const R2 = window.DraftRender2D;
+    const padHatch = stair.padHatch || DEFAULTS.padHatch;
+    if (!ghost && padHatch !== 'none' && R2 && typeof R2.shapeHatchFill2D === 'function') {
+      c.save();
+      pathOf(c, parts.pad);
+      R2.shapeHatchFill2D(c, toS, parts.pad.map(toS), padHatch, stair.padHatchColor || DEFAULTS.padHatchColor,
+        stair.padHatchScale);
+      c.restore();
+      pathOf(c, parts.pad);
+      c.setLineDash([]);
+      c.strokeStyle = colour;
+      c.lineWidth = (full ? 1.25 : 1) * k;
+      c.stroke();
+    }
+    // THE FLIGHT: its outline, a line at every riser.
+    if (parts.outline) {
+      pathOf(c, parts.outline);
+      c.fillStyle = ghost ? 'rgba(212,80,10,0.06)' : page;
+      c.fill();
+      c.strokeStyle = colour;
+      c.lineWidth = (full ? 1.5 : 1) * k;
+      c.stroke();
+      c.lineWidth = (full ? 1 : 0.75) * k;
+      parts.risers.forEach(([a, b]) => oneLine(c, a, b));
+      if (full) {
+        // The board joint on each tread, faint.
+        c.lineWidth = 0.5 * k;
+        c.globalAlpha = 0.5;
+        parts.joints.forEach(([a, b]) => oneLine(c, a, b));
+        c.globalAlpha = 1;
+      }
+    }
+    // DN, down the middle to the pad.
+    if (full || ghost) {
+      const a = toS(parts.arrow.from), b = toS(parts.arrow.to);
+      c.setLineDash([]);
+      c.strokeStyle = colour;
+      c.lineWidth = 1 * k;
+      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+      const ang = Math.atan2(b.y - a.y, b.x - a.x), hd = 7 * k;
+      c.beginPath();
+      c.moveTo(b.x, b.y);
+      c.lineTo(b.x - hd * Math.cos(ang - 0.4), b.y - hd * Math.sin(ang - 0.4));
+      c.moveTo(b.x, b.y);
+      c.lineTo(b.x - hd * Math.cos(ang + 0.4), b.y - hd * Math.sin(ang + 0.4));
+      c.stroke();
+      c.fillStyle = colour;
+      c.font = `700 ${10 * k}px system-ui, sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      const label = lay.warn === 'low' ? 'NO STEP' : `DN ${lay.risers}R`;
+      const lx = a.x + (b.x - a.x) * 0.25, ly = a.y + (b.y - a.y) * 0.25;
+      c.lineWidth = 3 * k;
+      c.strokeStyle = page;
+      c.strokeText(label, lx, ly);
+      c.fillText(label, lx, ly);
+    }
+    // A RISER NO COUNT KEEPS IN 6" TO 7 1/2": said in red beside it.
+    if (full && (lay.warn === 'short' || lay.warn === 'high')) {
+      const p = toS(frame(stair).at(0.4, widthFt(stair) / 2 + 0.6));
+      c.fillStyle = '#d0281e';
+      c.font = `700 ${10 * k}px system-ui, sans-serif`;
+      c.textAlign = 'left';
+      c.fillText(`RISER ${window.DraftFormatters.formatInchesOnly(Math.round(lay.riserIn * 16) / 16)}`, p.x, p.y);
+    }
+    c.restore();
+  };
+
   window.DraftDeckStairs = Object.freeze({
     DEFAULTS, LIMITS, BACKER_IN, TOP_NOSE_IN, BOARD_IN, BOARD_WIDE_IN, NOSE_IN, STRINGER_THICK_IN, STRINGER_DEEP_IN, RISER_BOARD_IN,
     clean, cleanList, widthFt, padOf, gradeInOf, treadRunIn, riserRange, layout, frame,
     stringerProfile, padSpan, stringerStations, planParts, solids, corners, seen, sliceSolid, onEdge,
-    nosingLine, spanOn,
+    nosingLine, spanOn, paintPlan2D,
   });
 })();
 }
