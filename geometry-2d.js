@@ -462,12 +462,14 @@ if (!window.DraftGeometry2D) {
     half.forEach(start => {
       if (visited.has(start)) return;
       const points = [];
+      const edgeSegs = [];
       const faceSegs = new Set();
       let h = start, guard = half.length + 2;
       while (h && guard-- > 0) {
         visited.add(h);
         points.push(h.from);
         faceSegs.add(h.seg);
+        edgeSegs.push(h.seg);
         h = next(h);
         if (h === start) break;
       }
@@ -483,10 +485,47 @@ if (!window.DraftGeometry2D) {
       faces.push({
         points: points.map(p => ({ x: p.x, z: p.z })),
         segments: [...faceSegs],
+        edgeSegments: edgeSegs,       // the segment each side runs on, side i from points[i]
         area: -doubled / 2,
       });
     });
     return faces;
+  };
+
+  // A ROOM'S RING ON ITS WALLS' OWN LINES (jb, 24 Dec 2026: "the flooring
+  // goes outside the WC"). roomLoops welds wall ends up to 0.7 ft apart, so
+  // where a 2x4 partition ends beside a 2x6 corner the side between the welds
+  // leans off the wall it stands for. Here each side is its wall's line again:
+  // a corner is where two of them cross, and two running the same way meet in
+  // a step. A crossing far off its weld is not that corner; the weld stays.
+  const loopOnWalls = loop => {
+    const pts = loop?.points || [], segs = loop?.edgeSegments || [];
+    const n = pts.length;
+    if (n < 3 || segs.length !== n) return pts;
+    const FAR_FT = 1.5, PARALLEL = 0.17;                  // about 10 degrees
+    const lineOf = s => {
+      const len = distance(s.start, s.end);
+      return { x: s.start.x, z: s.start.z, ux: (s.end.x - s.start.x) / len, uz: (s.end.z - s.start.z) / len };
+    };
+    const onto = (l, p) => {
+      const t = (p.x - l.x) * l.ux + (p.z - l.z) * l.uz;
+      return { x: l.x + l.ux * t, z: l.z + l.uz * t };
+    };
+    const out = [];
+    const put = p => {
+      const last = out[out.length - 1];
+      if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 1e-6) out.push({ x: p.x, z: p.z });
+    };
+    pts.forEach((p, i) => {
+      const a = lineOf(segs[(i - 1 + n) % n]), b = lineOf(segs[i]);
+      const den = a.ux * b.uz - a.uz * b.ux;
+      if (Math.abs(den) < PARALLEL) { put(onto(a, p)); put(onto(b, p)); return; }
+      const t = ((b.x - a.x) * b.uz - (b.z - a.z) * b.ux) / den;
+      const c = { x: a.x + a.ux * t, z: a.z + a.uz * t };
+      put(Math.hypot(c.x - p.x, c.z - p.z) <= FAR_FT ? c : p);
+    });
+    if (out.length > 1 && Math.hypot(out[0].x - out[out.length - 1].x, out[0].z - out[out.length - 1].z) <= 1e-6) out.pop();
+    return out.length >= 3 ? out : pts;
   };
 
   // Offset a closed outline outward by a distance: each edge line shifts along
@@ -6262,6 +6301,7 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     uncoveredRegions,
     nearestIntersection,
     roomLoops,
+    loopOnWalls,
     deckFloors,
     isDeckFloor,
     deckSpec,

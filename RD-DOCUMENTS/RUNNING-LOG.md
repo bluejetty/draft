@@ -156,6 +156,19 @@ Guard:  tests/fin-corner-gable-piece.spec.js (front view, both upper
 ```
 
 ```
+2026-12-24  THE WC TILE WENT OUTSIDE THE ROOM (NORTH POINT)
+Seen:   "the flooring goes outside the WC" -- a thin wedge of tile under the
+        bathroom's bottom wall.
+Cause:  the room's ring is traced through wall ends welded up to 0.7' apart.
+        A 2x4 partition ends beside a 2x6 corner, so the side between the
+        welds leaned off the partition.
+Fix:    the tile's corners are where its walls' own lines cross
+        (geometry-2d.js loopOnWalls, used by render-2d.js wcTileRooms: the
+        plan, the sheets and the 3D). Branch: claude/wc-tile-on-walls.
+Guard:  tests/model-wc-tile.spec.js
+```
+
+```
 2026-12-18  SUITES INSIDE A PHASE WOULD NOT COME LOOSE OR FLIP (NORTH POINT COMPILED PLAN)
 Seen:   "i can't move the suite to rest it outside the building ... and i
         can't seperate it from the exterior wall and move it to the other
