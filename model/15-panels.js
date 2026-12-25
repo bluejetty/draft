@@ -9862,6 +9862,29 @@
       if (!ends.length) return;
       const same = ends.length === 2 && dim.startRef && dim.endRef
         && Math.abs(ends[0].dx - ends[1].dx) < 1e-6 && Math.abs(ends[0].dz - ends[1].dz) < 1e-6;
+      // A WALL TURNED SQUARE TO THE DIMENSION ON IT (the full audit, 25 Dec
+      // 2026): slid along its old line, the two ends met, and a dimension of
+      // no length has no line to come back along -- it stayed a dot, UNDO or
+      // not. There the dimension turns with what it measures. Where the two
+      // corners meet, it waits as it was until they part.
+      if (!same) {
+        const slid = at => { const e = ends.find(x => x.at === at); return e ? e.dx * u.x + e.dz * u.z : 0; };
+        if (Math.abs(len + slid('end') - slid('start')) < 1e-6) {
+          const a = dim.startRef, b = dim.endRef;
+          if (!a || !b) return;
+          const now = r => { const e = ends.find(x => x.ref === r); return { x: r.x + (e ? e.dx : 0), z: r.z + (e ? e.dz : 0) }; };
+          const a1 = now(a), b1 = now(b);
+          if (Math.hypot(b1.x - a1.x, b1.z - a1.z) < 1e-6 || Math.hypot(b.x - a.x, b.z - a.z) < 1e-6) return;
+          const turn = Math.atan2(b1.z - a1.z, b1.x - a1.x) - Math.atan2(b.z - a.z, b.x - a.x);
+          const c = Math.cos(turn), s = Math.sin(turn);
+          [['start', a, a1], ['end', b, b1]].forEach(([at, was, is]) => {
+            const ox = dim[at].x - was.x, oz = dim[at].z - was.z;
+            dim[at] = { ...dim[at], x: is.x + ox * c - oz * s, z: is.z + ox * s + oz * c };
+            was.x = is.x; was.z = is.z;
+          });
+          return;
+        }
+      }
       ends.forEach(({ ref, at, dx, dz }) => {
         const along = dx * u.x + dz * u.z;
         dim[at] = same
