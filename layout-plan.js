@@ -1557,10 +1557,15 @@ if (!window.DraftLayoutPlan) {
     // THE WALLS A FIXTURE ON THIS SHEET MAY STAND ON: its own, and on the
     // BASEMENT plan the house's foundation walls too, as MODEL's BASEMENT
     // plan hosts them (model/11 fixtureWallsHere = walls + basementGhostWalls).
+    // AND A SUITE'S WALLS THE SHELL HAS TAKEN (hologram.js takenWalls): not
+    // drawn, but the vanity on one still is.
+    const taken = Array.isArray(saved?.takenWalls) && saved.takenWalls.length
+      ? planWalls({ ...saved, walls: saved.takenWalls }, levelId, view) : [];
+    const ownHosts = taken.length ? walls.concat(taken) : walls;
     const fixtureHosts = levelId === BASEMENT_LEVEL_ID && view === 'plan' && env.foundationGhost !== true
-      ? walls.concat(planWalls(saved, levelId, 'foundation').filter(wall => basementGhostKeeps(saved, wall.id)
-        && !walls.some(own => own.id === wall.id)))
-      : walls;
+      ? ownHosts.concat(planWalls(saved, levelId, 'foundation').filter(wall => basementGhostKeeps(saved, wall.id)
+        && !ownHosts.some(own => own.id === wall.id)))
+      : ownHosts;
     const foundationUnder = levelId === BASEMENT_LEVEL_ID && view === 'plan' && env.foundationGhost !== true
       ? planWalls(saved, levelId, 'foundation').filter(fullOnBasement) : [];
     // A FLOOR LAYOUT HAS FLOORS, NOT WALLS of its own: the deck, its holes,

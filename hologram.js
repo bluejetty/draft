@@ -562,10 +562,17 @@
   // was read at turn 0, so a turned drawing showed gold on two corners.
   const shelfSuperNodes = (walls, levelId, turn = 0) => registered(cornerSuperNodes(walls, levelId), walls, levelId, turn);
   // A suite's own plan less the walls the shell has taken, and their openings.
+  // WHAT STANDS ON A TAKEN WALL STAYS (jb, 24 Dec 2026: "the sink isn't
+  // showing" -- his care room's vanity stands on the outside wall, which is
+  // the shell's once the suite is in place): a fixture is drawn only when its
+  // wall is, so the taken walls go along as `takenWalls`, to stand on and not
+  // to draw (layout-plan's fixtureHosts).
+  const takenOf = (walls, gone) => (walls || []).filter(w => gone.has(w.id));
   const suiteExisting = (holo, existing, info) => {
     const gone = info?.hidden.get(holo.id);
     if (!gone || !gone.size) return existing;
     return { ...existing,
+      takenWalls: takenOf(existing.walls, gone),
       walls: (existing.walls || []).filter(w => !gone.has(w.id)),
       fenestrations: (existing.fenestrations || []).filter(o => !gone.has(o.wallId)) };
   };
@@ -795,7 +802,10 @@
     const inner = drawn(src, depth + 1).map(child => {
       const moved = placed(child, levelsMoved(child));
       const hidden = own.hidden.get(child.id);
-      if (hidden && Array.isArray(moved.walls)) moved.walls = moved.walls.filter(w => !hidden.has(w.id));
+      if (hidden && Array.isArray(moved.walls)) {
+        moved.takenWalls = takenOf(moved.walls, hidden);
+        moved.walls = moved.walls.filter(w => !hidden.has(w.id));
+      }
       return { ...holo, id: `${holo.id}/${child.id}`, demo: child.demo, source: moved, nested: true };
     });
     return [outer, ...inner];
