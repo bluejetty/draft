@@ -8202,6 +8202,38 @@
         box.append(row);
       });
     }
+    // ITS WORDS ON THE PLAN (jb, 24 Dec 2026: "an option to turn on a text
+    // ... and the user can change the text if he wants"): ON or OFF, and
+    // while on a box with the words; emptied, it goes back to its own.
+    if (shelfKinds) {
+      const row = propRow('TEXT', [['on', 'ON'], ['off', 'OFF']],
+        agreedOn(items, f => (FG.builtInText(f).on ? 'on' : 'off')), id => {
+          commitFixtureEdits(items.map(f => ({ item: f,
+            patch: { textOn: (id === 'on') === (f.kind === 'pantryshelf') ? null : id === 'on' } })));
+        });
+      row.dataset.builtInText = '';
+      if (items.every(f => FG.builtInText(f).on)) {
+        const now = agreedOn(items, f => FG.builtInText(f).words);
+        const words = document.createElement('input');
+        words.type = 'text';
+        words.className = 'prop-field';
+        words.dataset.builtInWords = '';
+        words.setAttribute('aria-label', 'TEXT ON THE SHELF');
+        words.maxLength = 40;
+        words.value = now || '';
+        if (!now) words.placeholder = 'VARIES';
+        const was = words.value;
+        words.addEventListener('blur', () => {
+          const text = words.value.trim().toUpperCase();
+          if (text === was) return;
+          commitFixtureEdits(items.map(f => ({ item: f, patch: {
+            text: text && text !== FG.builtInText({ ...f, text: null }).words ? text : null } })));
+        });
+        words.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); words.blur(); } });
+        row.append(words);
+      }
+      box.append(row);
+    }
     // MIDDLE SUPPORT (jb, 2 Dec 2026): 0 to 3 more 3/4" boards between the
     // ends, the space split evenly; a pantry's only.
     if (every('pantryshelf')) {

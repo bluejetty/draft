@@ -812,6 +812,10 @@ if (!window.DraftDrawingFormat) {
     if (kind === 'closetshelf' && fixture?.rodOn === false) out.rodOn = false;
     if (WOOD_SHELF_KINDS.includes(kind) && fixture?.panelL === true) out.panelL = true;
     if (WOOD_SHELF_KINDS.includes(kind) && fixture?.panelR === true) out.panelR = true;
+    // ITS WORDS ON THE PLAN (jb, 24 Dec 2026): on or off when said, and the
+    // drafter's own words; no key is fixture-geometry.js builtInText's answer.
+    if (WOOD_SHELF_KINDS.includes(kind) && typeof fixture?.textOn === 'boolean') out.textOn = fixture.textOn;
+    if (WOOD_SHELF_KINDS.includes(kind) && typeof fixture?.text === 'string' && fixture.text.trim()) out.text = fixture.text.trim().slice(0, 40);
     if (kind === 'pantryshelf' && [1, 2, 3].includes(Number(fixture?.mids))) out.mids = Number(fixture.mids);
     if (kind === 'sidepanel' && pos(fixture?.height) != null) out.height = pos(fixture.height);
     return out;
