@@ -927,7 +927,7 @@
 
   window.ModelDeckStairs = Object.freeze({
     all: dsAll, list: dsList, isDeckStair, place, paint: paintAll, paintSiteDecks, at: deckStairAt, panel: dsPanel, grab: dsGrab, moveGrab, nudge, dragTo, dragEnd,
-    layoutOf, settleGrade, decksOn: dsDecksOn, viewOk: dsViewOk, footprintOf, nosingLinesOn, gapsOn, railSides,
+    layoutOf, settleGrade, edgeNear, decksOn: dsDecksOn, viewOk: dsViewOk, footprintOf, nosingLinesOn, gapsOn, railSides,
     snapNodes, snapPointsOf, armPreset, placePreset, presetAt, presetArmed: () => preset.armed,
   });
   if (typeof paint === 'function') paint();
