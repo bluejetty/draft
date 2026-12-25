@@ -432,6 +432,19 @@ Guard:  proto/suite-plan-harness.js (compiled plan and LOCK checks),
 ```
 
 ```
+25 Dec 2026 -- THE REAL ESTATE PLAN DREW AN EMPTY SHELL (NORTH POINT)
+Seen:  in the full audit, a building with its suites and care rooms placed
+       showed bare walls on the REAL ESTATE PLAN. jb: "Show suites there".
+Cause: the suites are holograms, and that page never loaded hologram.js. A
+       drawing made of holograms alone was offered no plan at all.
+Fix:   hologram.js paintListing draws each as the house is drawn there: solid
+       walls, no sizes, the page's own ink. The page frames them and gives
+       their floors a plan. A customer's copy keeps TEXT OFF off
+       (sheet-styles.js record).
+Guard: tests/realestate-holograms.spec.js.
+```
+
+```
 2026-12-24  THE WHOLE PLAN CAME IN WHERE A SUITE WAS PICKED (NORTH POINT)
 Seen:  LAYOUT, + ADD VIEWPORT, OPEN A .DRAFT FILE, a suite's file, then a
        click on the sheet: the plan open here went down, twice.
