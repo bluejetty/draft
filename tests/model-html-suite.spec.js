@@ -74,13 +74,32 @@ test('moved, turned over, the window follows: a mirrored suite in the far corner
 // windows even if its up to 1ft off (not alligned) at the sides"). Slid 7"
 // left, the suite's bottom wall runs 7" past the shell's corner, faces still
 // lined up: the window still goes into the shell wall, 7" further along.
-// Past a foot, it does not.
+// Past a foot the wall is not the shell's whole, and only the stretch on it
+// is (jb, 24 Dec 2026: "can we allow the window to punch a hole in the wall if
+// it is in appropriate location even if another part of the wall isn't"): the
+// window there still goes into the shell, and the part past the corner stays
+// the suite's own wall. Before that day, past a foot it shared nothing.
 test('a suite wall running up to a foot past the shell corner still hands over its window', async ({ page }) => {
   await open(page, shell({ x: -0.6 }));
   const d = await saved(page);
   expect(await hostOpenings(page, d)).toEqual([['a', 7.4, 4, 'h1:w1']]);
-  expect(await hostOpenings(page, { ...d, holograms: [{ ...d.holograms[0], x: -1.5 }] }), 'a foot and a half is too far')
-    .toEqual([]);
+  const sharedOf = d => page.evaluate(d => {
+    const got = window.DraftHologram.shared(d);
+    const round = v => Math.round(v * 100) / 100;
+    return { whole: [...(got.hidden.get('h1') || [])].sort(),
+      left: Object.fromEntries([...(got.cuts.get('h1') || [])].map(([id, cut]) => [id, cut.runs.map(r => r.map(round))])) };
+  }, d);
+  // UP TO A FOOT the whole wall is the shell's.
+  expect(await sharedOf(d)).toMatchObject({ left: {} });
+  expect((await sharedOf(d)).whole).toContain('s1');
+  // A FOOT AND A HALF: its window still, but 1'-6" of the wall stays its own.
+  const past = { ...d, holograms: [{ ...d.holograms[0], x: -1.5 }] };
+  expect(await hostOpenings(page, past)).toEqual([['a', 6.5, 4, 'h1:w1']]);
+  const split = await sharedOf(past);
+  expect(split.whole).not.toContain('s1');
+  expect(split.left.s1).toEqual([[0, 1.5]]);
+  // SO FAR PAST that the window itself is over the corner: it stays the suite's.
+  expect(await hostOpenings(page, { ...d, holograms: [{ ...d.holograms[0], x: -8 }] })).toEqual([]);
   // AND THE FAR END TOO: 9" past the shell's right corner.
   expect(await hostOpenings(page, { ...d, holograms: [{ ...d.holograms[0], x: 40.75 }] }))
     .toEqual([['a', 48.75, 4, 'h1:w1']]);
