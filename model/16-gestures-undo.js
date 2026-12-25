@@ -3408,7 +3408,7 @@
         return;
       }
       e.preventDefault();
-      undoOnce();
+      pressUndo();
       return;
     }
     // REDO (Movie, 20 Oct): Ctrl+Shift+Z steps forward through the versions
@@ -3449,10 +3449,12 @@
     ['notes', 'note'], ['stairs', 'stair'], ['columns', 'column'], ['beams', 'beam'],
     ['shapes', 'shape'], ['outlines', 'outline'], ['roomTags', 'room tag'], ['groups', 'assembly'],
     ['levels', 'level'], ['holograms', 'hologram'], ['underlays', 'picture'],
-    ['cuts', 'section']];
+    ['cuts', 'section'], ['surfaceOpenings', 'floor hole'], ['elevators', 'elevator'], ['signs', 'sign'],
+    ['railings', 'railing'], ['deckStairs', 'deck stair'], ['windowWells', 'window well'],
+    ['roofVents', 'roof vent'], ['electricDevices', 'electric symbol']];
   // NAMED versions, NOT history: window.history is the URL bar's, and a
   // local by that name shadowed it (syncUrl's replaceState went missing).
-  const versions = { entries: [], cursor: -1, muted: false, pending: false };
+  const versions = { entries: [], cursor: -1, muted: false, pending: false, undoing: false };
   const historyHash = text => {
     let h = 2166136261;
     for (let i = 0; i < text.length; i += 1) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -3518,14 +3520,58 @@
       historyList.append(row);
     }
   };
+  // AN UNDO STEPS BACK THROUGH THE VERSIONS (the full audit, 25 Dec 2026).
+  // Each Ctrl+Z was noted as an edit of its own, a new version at the front,
+  // so nothing was ever left ahead of the cursor and Ctrl+Shift+Z did nothing
+  // after it. Now the cursor goes back to the version the undo landed on, what
+  // was undone stays ahead of it, and REDO puts it on the sheet again. An undo
+  // that lands on none of the last few is put in just behind what it undid.
+  // The same drawing: whatever order its lists stand in (an UNDO puts a swept
+  // string back at the end), and whatever the next id would be.
+  const historySame = json => {
+    const saved = JSON.parse(json);
+    delete saved.nextDrawingItemId;
+    Object.keys(saved).forEach(key => {
+      if (Array.isArray(saved[key])) saved[key] = saved[key].map(item => JSON.stringify(item)).sort();
+    });
+    return JSON.stringify(saved);
+  };
+  const HISTORY_UNDO_LOOK = 4;
+  const historyUndone = (json, saved) => {
+    const now = historySame(json);
+    for (let k = versions.cursor - 1; k >= Math.max(0, versions.cursor - HISTORY_UNDO_LOOK); k -= 1) {
+      if (historySame(versions.entries[k].json) !== now) continue;
+      // Kept as it now reads, so a dirty mark after it is no edit.
+      versions.entries[k].json = json;
+      versions.cursor = k;
+      renderHistory();
+      return;
+    }
+    const shape = historyShape(saved);
+    versions.entries.splice(versions.cursor, 0, { at: Date.now(), json, ...shape,
+      label: historyLabel(versions.entries[versions.cursor - 1] || null, shape) });
+    if (versions.entries.length > HISTORY_BACK + 1 && versions.cursor > 0) { versions.entries.shift(); versions.cursor -= 1; }
+    renderHistory();
+  };
+  const pressUndo = () => {
+    if (undoStack.length && !pendingCornerList()) {
+      // An edit still waiting for its version gets it before it is undone.
+      if (versions.pending) historyTake();
+      versions.undoing = true;
+    }
+    return undoOnce();
+  };
   const historyTake = () => {
     versions.pending = false;
+    const undoing = versions.undoing;
+    versions.undoing = false;
     if (!drawing || versions.muted) return;
     const saved = serializeDrawing({ trim: false });
     const json = JSON.stringify(saved);
     const at = versions.entries[versions.cursor] || null;
     // NOTHING CHANGED, NO VERSION: a dirty mark with nothing behind it.
     if (at && at.json === json) return;
+    if (undoing && at) { historyUndone(json, saved); return; }
     const shape = historyShape(saved);
     // AN EDIT ON AN OLDER VERSION DROPS THE VERSIONS AFTER IT.
     versions.entries.length = versions.cursor + 1;
