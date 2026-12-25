@@ -1666,6 +1666,14 @@
     }
     const tool = roster.TOOLS.find(entry => entry.command
       && kb.eventMatchesBinding(event, map[entry.command]));
+    // F IS THE FOOT'S FLIP (jb, 24 Dec 2026: "F FLip, N floor"): its row
+    // opens, and F again puts it away. Not a tool, so a tool the drafter
+    // moved onto the same letter is pressed first.
+    if (!tool && map.flip && kb.eventMatchesBinding(event, map.flip)) {
+      event.preventDefault();
+      flipByKey();
+      return;
+    }
     if (!tool) return;
     // ASKED OF THE ROSTER BEFORE THE PRESS IS SPENT. setTool would refuse a
     // tool the roster does not offer and fall back to SELECT, which would put

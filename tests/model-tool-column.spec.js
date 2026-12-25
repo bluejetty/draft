@@ -70,7 +70,8 @@ const ROSTER = [
   ['draw', 'snapshot', 'DETAIL SNAPSHOT', ''],
   ['build', 'wall', 'WALL', 'W'],
   ['build', 'fenestration', 'FENESTRATION', 'E'],
-  ['build', 'floor', 'FLOOR', 'F'],
+  // N since 24 Dec 2026, when F became FLIP (jb: "F FLip, N floor").
+  ['build', 'floor', 'FLOOR', 'N'],
   ['build', 'roof', 'ROOF', 'O'],
   // DORMER (Movie, 18 Oct): "can we make a DORMER command in the BUILD tab?"
   ['build', 'dormer', 'DORMER', ''],
