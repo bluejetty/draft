@@ -348,6 +348,19 @@ Guard:  tests/hands-wait-for-page.spec.js
 ```
 
 ```
+2026-12-25  A SIGN PRINTED ON NO SHEET (THE AUDIT)
+Seen:   a SIGN stood on MODEL's elevations and in ROUGH 3D, not on the
+        CONSTRUCTION LAYOUT's ELEVATIONS nor on EXT. FINISH.
+Cause:  the elevation painter asks signs.js for the letters, and neither
+        page loaded it. Nothing says so: a missing module draws nothing.
+Fix:    both load it, draw again when the font is in, and a print waits for
+        it (LAYOUT `_signsIn`). Fonts load for a hologram's signs too.
+        Branch: claude/audit-print-signs.
+Guard:  tests/signs.spec.js, "the ELEVATION sheet and EXT. FINISH draw the
+        letters"
+```
+
+```
 2026-12-18  SUITE PLANNER FORGETS THE FILE ON F5 (NORTH POINT COMPILED PLAN)
 Seen:   "when i press F5 the file that is loaded is removed and goes to
         empty with no file loaded".

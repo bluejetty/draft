@@ -155,6 +155,8 @@
 <script src="./fen-labels.js"></script>
 <script src="./railings.js"></script>
 <script src="./pony-walls.js"></script>
+<!-- SIGNS (jb, 17 Dec 2026): raised lettering, on the elevations. -->
+<script src="./signs.js"></script>
 <script src="./cut-view.js"></script>
 <script src="./cut-view-env.js"></script>
 <!-- THE SCHEDULES AND THE WALL SECTION (jb, 9 Nov): the door / window
@@ -1969,6 +1971,11 @@ class Component extends PageLogic {
     }
     // THE OTHER FILES' COPIES, each painted through its own context.
     this._sourceCtx = new WeakMap();
+    // A SIGN'S LETTERS come from its font, read on first use (signs.js): the
+    // sheets are drawn again once it is in, and a print waits for it.
+    const SG = window.DraftSigns;
+    const sheetSigns = SG ? SG.signsOf({ ...saved, layout }) : [];
+    this._signsIn = SG && SG.missing(sheetSigns).length ? SG.load(sheetSigns).then(() => this._draw()) : null;
     (layout?.sources || []).forEach(src => window.DraftWallTypes?.adoptDrawing?.(src.drawing));
     const patch = {
       sources: layout?.sources || [],
@@ -7750,6 +7757,7 @@ class Component extends PageLogic {
       canvas.width = canvas.height = 0;
     };
     try {
+      await this._signsIn;
       // THE 3D VIEWS, drawn sharp for paper before the sheets are.
       if (this.state.viewports.some(v => isView3d(v) && sheets.includes(v.sheet || 1))) {
         this._printMessage = 'Drawing the 3D views\u2026';
