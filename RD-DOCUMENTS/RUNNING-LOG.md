@@ -221,6 +221,18 @@ Guard:  tests/mirror-wall-fixtures.spec.js
 ```
 
 ```
+24 Dec 2026  NORTH POINT: A SUITE'S SINK GONE ONCE ON THE SHELL
+Seen:  jb put his care room on the shell and "the sink isn't showing". Its
+       vanity stands on the outside wall.
+Cause: a suite wall that lines up with the shell's is left to the shell, and
+       a fixture is drawn only when its wall is. The windows were handed to
+       the shell's wall; nothing was done for the fixtures.
+Fix:   the walls taken go along to the painter as `takenWalls`, to stand on
+       and not to draw (hologram.js, layout-plan.js).
+Guard: tests/suite-pieces-on-shell-wall.spec.js
+```
+
+```
 2026-12-24  THE WC TILE WENT OUTSIDE THE ROOM (NORTH POINT)
 Seen:   "the flooring goes outside the WC" -- a thin wedge of tile under the
         bathroom's bottom wall.
