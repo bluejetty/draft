@@ -123,3 +123,44 @@ test('FLIP has LINE / 45: it moves the pieces round the corner, and J still keep
   await page.keyboard.press('j');
   await expect(page.locator('[data-mirror-keep]')).toHaveText('KEEP ORIGINAL');
 });
+
+// jb, 24 Dec 2026: "on the new 45 FLIP i can't lock into the angle (45 or 30)
+// it is just locking on on 90's still". The press read the protractor; the
+// line shown on the way there read the T-SQUARE alone.
+const shownDeg = page => page.evaluate(() => {
+  // The guide as it is drawn: the segments from the first point to the hand.
+  const from = toS(draftCmd.mirror.a), found = [];
+  let pen = null;
+  const move = ctx.moveTo, line = ctx.lineTo;
+  ctx.moveTo = function (x, y) { pen = [x, y]; return move.call(this, x, y); };
+  ctx.lineTo = function (x, y) {
+    if (pen && Math.hypot(pen[0] - from.x, pen[1] - from.y) < 0.01) found.push([x - pen[0], y - pen[1]]);
+    pen = [x, y];
+    return line.call(this, x, y);
+  };
+  try { paintMirror(); } finally { delete ctx.moveTo; delete ctx.lineTo; }
+  return found.map(([x, y]) => Math.round(Math.atan2(y, x) * 180 / Math.PI))[0];
+});
+
+test('the line shown locks at 45, or at 30, as the press does; LINE / 45 lights the protractor and hands the T-SQUARE back', async ({ page }) => {
+  const at = await open(page);
+  await page.evaluate(() => { lightInstrument('tsquare'); stripRefresh(); });
+  await pick(page, ['t', 'v']);
+  await page.locator('#model-flip').click();
+  await page.locator('[data-flip-line]').click();
+  expect(await page.evaluate(() => [protractorOn, protractorStep])).toEqual([true, 45]);
+  await page.mouse.click(...at(F, F));
+  await page.waitForTimeout(80);
+  // The hand is off the angle; the line is on it.
+  await page.mouse.move(...at(F + 5.6, F + 4.6), { steps: 4 });
+  expect(await shownDeg(page)).toBe(45);
+  await page.locator('[data-protractor-step]').click();
+  await page.mouse.move(...at(F + 5.6, F + 3.6), { steps: 4 });
+  expect(await shownDeg(page), 'the chip steps it to 30').toBe(30);
+  await page.locator('[data-protractor-step]').click();
+  await page.mouse.click(...at(F + 5.6, F + 4.6));
+  await page.waitForTimeout(150);
+  expect((await all(page)).map(f => [f.id, f.wall])).toEqual([['t', 'd'], ['v', 'd']]);
+  await page.keyboard.press('s');
+  expect(await page.evaluate(() => [tsquareOn, protractorOn]), 'the T-SQUARE is back').toEqual([true, false]);
+});

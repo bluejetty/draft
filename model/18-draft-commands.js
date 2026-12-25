@@ -555,6 +555,19 @@
       sayOnStrip(mirrorKeep ? 'MIRROR: the original stays and a mirrored copy is made.' : 'MIRROR: the original itself is mirrored.');
     });
   }
+  // LINE / 45 LIGHTS THE PROTRACTOR AT 45 (the same words of jb's), and what
+  // was lit before is handed back when the line is done -- unless he touched
+  // an instrument himself on the way.
+  let litBeforeFlip = null;
+  toolListeners.push(() => {
+    if (activeTool === 'mirror' || !litBeforeFlip) return;
+    const was = litBeforeFlip;
+    litBeforeFlip = null;
+    if (!protractorOn || protractorStep !== 45) return;
+    lightInstrument(was.lit);
+    protractorStep = was.step;
+    stripRefresh();
+  });
   toolListeners.push(() => {
     if (activeTool === 'mirror' || mirrorKeepBeforeFlip == null) return;
     setMirrorKeep(mirrorKeepBeforeFlip);
@@ -567,11 +580,21 @@
     setMirrorKeep(false);
     setTool('mirror');
     mirrorKeepBeforeFlip = was;
+    litBeforeFlip = { step: protractorStep,
+      lit: tsquareOn ? 'tsquare' : protractorOn ? 'protractor' : angleOn ? 'angle' : null };
+    protractorStep = 45;
+    lightInstrument('protractor');
+    stripRefresh();
+    paint();
   });
   const paintMirror = () => {
     const st = draftCmd.mirror;
     if (activeTool !== 'mirror' || !st.a) return;
-    const b = cursorWorld ? squareTo(st.a, cursorWorld) : null;
+    // WHERE THE PRESS WOULD LAND, protractor and all (jb, 24 Dec 2026: "i
+    // can't lock into the angle (45 or 30) it is just locking on on 90's
+    // still"): this read the T-SQUARE alone, so the line shown was not the
+    // line pressed.
+    const b = cursorWorld ? draftPickAt(cursorWorld, st.a) : null;
     strokeGuide(st.a, b);
     if (b && Math.hypot(b.x - st.a.x, b.z - st.a.z) > 1e-6) strokeGhost(ghostSegs(selection, reflectAcross(st.a, b)));
   };
