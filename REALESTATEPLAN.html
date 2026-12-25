@@ -287,6 +287,11 @@
   }
   #rp-card .rp-layer.sub { margin-left: 18px; width: calc(100% - 18px); font-size: 11px; padding: 2px 6px; }
   #rp-card .rp-layer.off .rp-layer-name { color: var(--ink-quiet); }
+  /* TEXT SIZE: a kind of lettering a row, its size between - and +. */
+  #rp-card .rp-text-row { display: flex; align-items: center; gap: 4px; }
+  #rp-card .rp-text-row .rp-layer { flex: 1 1 auto; min-width: 0; }
+  #rp-card .rp-text-row .rp-text-step { flex: 0 0 28px; width: 28px; justify-content: center; font-size: 15px; }
+  #rp-card .rp-text-now { flex: 0 0 38px; text-align: center; font: 600 12px 'Barlow Condensed', system-ui, sans-serif; color: var(--ink-primary); }
   #rp-card .rp-layer.reset { justify-content: center; margin-top: 6px; }
   #rp-card .rp-layer:disabled { opacity: .45; cursor: default; }
   #rp-card .rp-onoff { flex: none; min-width: 34px; text-align: center; border: 1px solid currentColor; font-size: 10px; }
@@ -528,6 +533,8 @@
             }
             const off = Array.isArray(it.layersOff) ? it.layersOff.map(String).filter(Boolean) : [];
             if (off.length) item.layersOff = [...new Set(off)];
+            const sizes = FORMAT.cleanTextSize(it.textSize);
+            if (sizes) item.textSize = sizes;
           }
           if (it.kind === 'view3d') {
             item.preset = typeof it.preset === 'string' ? it.preset : 'front-left';
@@ -1177,7 +1184,7 @@
         // CONSTRUCTION LAYOUT, and SHOW LAYERS reaches them too.
         const layersOff = item.layersOff?.length ? new Set(item.layersOff) : null;
         HOLO?.paintListing(ctx, toS, drawing, Number(item.levelId), { paperColor: '#ffffff', pif: item.pif || undefined,
-          inkScale: k / LOGICAL_PX_PER_IN, viewportLayersOff: layersOff });
+          inkScale: k / LOGICAL_PX_PER_IN, viewportLayersOff: layersOff, textSize: item.textSize });
         LP.drawPlan(ctx, toS, drawing, item.levelId, {
           view: 'plan',
           paperColor: '#ffffff',
@@ -1190,6 +1197,8 @@
           // paper. 1 on paper (k = 96 there).
           inkScale: k / LOGICAL_PX_PER_IN,
           layersOff,
+          // ITS OWN TEXT SIZE (jb, 25 Dec 2026), as on CONSTRUCTION LAYOUT.
+          textSize: item.textSize,
         });
         ctx.restore();
       };
@@ -1962,6 +1971,8 @@
         ...(item.kind === 'plan' ? [
           { id: 'show-layers', label: 'SHOW LAYERS', title: 'Switch this viewport\'s layers on and off',
             run: () => openCard(item.id, clientX, clientY) },
+          { id: 'text-size', label: 'TEXT SIZE', title: 'Make this plan\'s words bigger or smaller, or switch them off',
+            run: () => openCard(item.id, clientX, clientY) },
           { id: 'edit-in-model', label: 'EDIT IN MODEL SPACE', title: 'Open this floor in the Model Space (or double-click it)',
             run: () => goToModel(item) },
           { id: 'change-scale', label: 'CHANGE SCALE', title: 'Pick or type a scale; the window stays the size it is',
@@ -2169,6 +2180,44 @@
           if (pif) setScale(item.id, pif); else say(`"${typed.value}" is not a scale I can read.`);
         });
         cardEl.append(typed);
+
+        // TEXT SIZE (jb, 25 Dec 2026: "allow the user to adjust it or turn
+        // it off if he wants too"): CONSTRUCTION LAYOUT's rows, a listing
+        // having no dimensions to size.
+        cardEl.append(el('div', 'rp-card-section', 'TEXT SIZE · THIS VIEWPORT ONLY'));
+        const sizes = item.textSize || {};
+        const setText = next => change(null, () => {
+          const it = itemById(item.id), clean = FORMAT.cleanTextSize(next);
+          if (clean) it.textSize = clean; else delete it.textSize;
+        });
+        kit.textKinds('listing').forEach(kind => {
+          const isOff = kind.layers.every(layer => (item.layersOff || []).includes(layer));
+          const now = sizes[kind.id] > 0 ? sizes[kind.id] : 1;
+          const line = el('div', 'rp-text-row');
+          line.dataset.textKind = kind.id;
+          const press = el('button', `rp-layer${isOff ? ' off' : ''}`);
+          press.type = 'button';
+          press.dataset.textOnoff = isOff ? 'OFF' : 'ON';
+          press.title = isOff ? `Show ${kind.label} again` : `Switch ${kind.label} off in this viewport`;
+          press.append(el('span', `rp-onoff rp-onoff-${isOff ? 'off' : 'on'}`, isOff ? 'OFF' : 'ON'), el('span', 'rp-layer-name', kind.label));
+          press.addEventListener('click', () => toggleLayers(item.id, kind.layers));
+          line.append(press);
+          const step = (word, dir) => {
+            const to = kit.textStep(now, dir);
+            const b = el('button', 'rp-layer rp-text-step', word);
+            b.type = 'button';
+            b.title = `${kind.label} ${dir > 0 ? 'bigger' : 'smaller'}`;
+            b.setAttribute('aria-label', b.title);
+            b.dataset.textStep = String(dir);
+            b.disabled = isOff || to == null;
+            b.addEventListener('click', () => setText({ ...sizes, [kind.id]: to }));
+            return b;
+          };
+          const shown = el('span', 'rp-text-now', `${Math.round(now * 100)}%`);
+          shown.dataset.textNow = '1';
+          line.append(step('−', -1), shown, step('+', 1));
+          cardEl.append(line);
+        });
 
         // LAYERS: CONSTRUCTION LAYOUT's SHOW LAYERS rows, ON / OFF / PART in
         // words, this viewport only. A row with kinds under it lists them

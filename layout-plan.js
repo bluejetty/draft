@@ -341,7 +341,16 @@ if (!window.DraftLayoutPlan) {
     }
     return Math.abs(doubled) / 2;
   };
-  const shapeEnv = (saved, inkScale) => ({
+  // A VIEWPORT'S TEXT SIZE (jb, 25 Dec 2026: "i might need to adjust the sizes
+  // of text for drawings ... allow the user to adjust it"): `env.textSize`,
+  // { names, dims, other }, each a multiplier on that lettering's printed
+  // size and absent at 1. The line work keeps its own ink.
+  const textSizeOf = (env, kind) => {
+    const v = Number(env?.textSize?.[kind]);
+    return v > 0 ? v : 1;
+  };
+  const shapeEnv = (saved, inkScale, textScale = 1) => ({
+    textScale,
     shapeColor: SHAPE_COLOR,
     inkScale,
     isPrinting: true,
@@ -361,7 +370,8 @@ if (!window.DraftLayoutPlan) {
   // nag reaches paper.
   // `inkScale` locks a SCREEN-size tag to the size it prints, so it zooms
   // with the paper like the dimensions (jb, 19 Nov).
-  const roomTagEnv = (saved, inkScale) => ({
+  const roomTagEnv = (saved, inkScale, textScale = 1) => ({
+    textScale,
     color: '#1d1f20',
     inkScale,
     isPrinting: true,
@@ -742,6 +752,7 @@ if (!window.DraftLayoutPlan) {
         // DIM STYLE, the file's (render-2d: ROUGH or ARCHICAD).
         dimStyle: saved?.dimStyle,
         colors: DIMENSION_COLORS,
+        textScale: textSizeOf(env, 'dims'),
         atLine: true,
         // Figures placed so far this draw (render-2d: an overflowing figure
         // steps out a row only past one of these).
@@ -937,7 +948,7 @@ if (!window.DraftLayoutPlan) {
     const marks = geo.ceilingMarksFor(saved, levelId, 'plan');
     if (!marks.length) return false;
     render.drawCeilingMarks2D(penned(ctx, env), toS, marks,
-      { tags: !(env.layersOff && env.layersOff.has('BUILTIN-TEXT')) }, shapeEnv(saved, env.inkScale));
+      { tags: !(env.layersOff && env.layersOff.has('BUILTIN-TEXT')) }, shapeEnv(saved, env.inkScale, textSizeOf(env, 'other')));
     return true;
   }
   const CEILING_GHOST_ALPHA = 0.45;
@@ -1352,9 +1363,9 @@ if (!window.DraftLayoutPlan) {
       walls: [], floors: [], roofs: [], fixtures: [], stairs: [],
       beams: [], columns: [], fenestrations: [],
       roomTags,
-      roomTagEnv: roomTagEnv(saved, env.inkScale),
+      roomTagEnv: roomTagEnv(saved, env.inkScale, textSizeOf(env, 'names')),
       shapes,
-      shapeEnv: shapeEnv(saved, env.inkScale),
+      shapeEnv: shapeEnv(saved, env.inkScale, textSizeOf(env, 'other')),
       lines,
       notes,
       dimensions: dims,
@@ -1368,13 +1379,15 @@ if (!window.DraftLayoutPlan) {
         // DIM STYLE, the file's (render-2d: ROUGH or ARCHICAD).
         dimStyle: saved?.dimStyle,
         colors: DIMENSION_COLORS,
+        textScale: textSizeOf(env, 'dims'),
         atLine: true,
         // Figures placed so far this draw (render-2d: an overflowing figure
         // steps out a row only past one of these).
         placedPlates: [],
         inkScale: env.inkScale,
       },
-      noteEnv: { color: '#1d1f20', fillColor: env.paperColor || '#ffffff', inkScale: env.inkScale },
+      noteEnv: { color: '#1d1f20', fillColor: env.paperColor || '#ffffff', inkScale: env.inkScale,
+        textScale: textSizeOf(env, 'other') },
     });
     return true;
   }
@@ -1530,6 +1543,7 @@ if (!window.DraftLayoutPlan) {
         // DIM STYLE, the file's (render-2d: ROUGH or ARCHICAD).
         dimStyle: saved?.dimStyle,
         colors: env.siteDimColors || DIMENSION_COLORS,
+        textScale: textSizeOf(env, 'dims'),
         // ON THE LINE, because the line is already where it belongs: the rows
         // stand 3/8" and 3/4" of paper off the lot, and the screen's default
         // 19px stand-off would add a second offset in a different unit on top
@@ -1896,7 +1910,7 @@ if (!window.DraftLayoutPlan) {
       // render-2d.js's TIGHT_FONT, which is what prints 5 1/2" and 3 1/2"
       // between the studs. Movie named that text as the one to match, so it
       // is the same arithmetic rather than a number that looks like it.
-      labelFont: `600 ${8 * (env.inkScale || 1)}px 'Barlow Condensed', system-ui, sans-serif`,
+      labelFont: `600 ${8 * (env.inkScale || 1) * textSizeOf(env, 'other')}px 'Barlow Condensed', system-ui, sans-serif`,
       // ── WHICH OUTLINE IS THE HOUSE, for the window size tag ───────────
       //
       // The tag sits on the EXTERIOR side of the glass and nothing can say
@@ -2099,7 +2113,7 @@ if (!window.DraftLayoutPlan) {
         // UP / DN AT THEIR PRINTED SIZE (jb, 5 Dec 2026: "the FULL HEIGHT
         // mark and i think REF mark change with the zoom"): the sheet's
         // `inkScale`, 1 on paper, the zoom on screen -- as MODEL's TEXT LOCK.
-        textInk: env.inkScale,
+        textInk: (env.inkScale || 1) * textSizeOf(env, 'other'),
       } : null,
       stairs: of('stairs'),
       // WHICH STAIRS THIS SHEET SHOWS, AND HOW (Movie, 16 Oct; stair-geometry
@@ -2156,7 +2170,7 @@ if (!window.DraftLayoutPlan) {
         meldCounters: true,
         // FULL HT., REF, DW, W / D, a closet's shelves, a fireplace's name
         // at their printed size (jb, 5 Dec 2026), zooming with the paper.
-        textInk: env.inkScale,
+        textInk: (env.inkScale || 1) * textSizeOf(env, 'other'),
       } : null,
       fixtures: only(of('fixtures')),
 
@@ -2177,7 +2191,7 @@ if (!window.DraftLayoutPlan) {
         beamColor: '#7a4a21',
         columnColor: '#1d1f20',
         // The beam's tag at its printed size too (jb, 5 Dec 2026).
-        labelFont: `600 ${9 * (env.inkScale || 1)}px 'Barlow Condensed', system-ui, sans-serif`,
+        labelFont: `600 ${9 * (env.inkScale || 1) * textSizeOf(env, 'other')}px 'Barlow Condensed', system-ui, sans-serif`,
         // and its gap to the line with it (jb, 17 Dec 2026), render-2d inkOf.
         inkScale: env.inkScale,
         // A FLUSH beam's tag carries the joist depth of the deck it sits in
@@ -2287,12 +2301,13 @@ if (!window.DraftLayoutPlan) {
       // shape traced on a shelf "isn't showing the AREA / SHAPE house
       // outline in the hologram"); its dimensions and notes stay off, a
       // shell draws none, and a NO-DRAFT shape is kept off by the composer.
-      shapeEnv: unless(shapeEnv(saved, env.inkScale)),
+      shapeEnv: unless(shapeEnv(saved, env.inkScale, textSizeOf(env, 'other'))),
       dimensionEnv: hologram ? null : forConstruction({
         label: dimLabel(saved),
         // DIM STYLE, the file's (render-2d: ROUGH or ARCHICAD).
         dimStyle: saved?.dimStyle,
         colors: DIMENSION_COLORS,
+        textScale: textSizeOf(env, 'dims'),
         // THE LINE WHERE IT IS STORED, so the frame (sized to the records)
         // holds every row of a stack (render-2d drawDimension2D).
         atLine: true,
@@ -2307,7 +2322,7 @@ if (!window.DraftLayoutPlan) {
       // both (jb, 2 Dec 2026), where it was once a listing's alone (Movie,
       // 1 Oct: "the 2nd line will be only for REAL ESTATE LAYOUTS").
       // Printing, so no UNDER MIN nag reaches paper.
-      roomTagEnv: unless(roomTagEnv(saved, env.inkScale)),
+      roomTagEnv: unless(roomTagEnv(saved, env.inkScale, textSizeOf(env, 'names'))),
       // NO BUILDING AREA TAG IN A LISTING'S PLANS (jb, 5 Dec 2026: "don't
       // show the Building areas on the real estate plans in the viewports,
       // we'll just use the 'special' Building area tag"): the sheet prints
@@ -2315,7 +2330,8 @@ if (!window.DraftLayoutPlan) {
       // AND NOT ON A CONSTRUCTION SHEET THAT PRINTS ITS OWN BUILDING AREAS
       // item (jb, 5 Dec 2026, `noStamps`): the figures once, where he put them.
       roomTags: only(of('roomTags')).filter(tag => !((listing || env.noStamps === true) && tag?.stamp)),
-      noteEnv: hologram ? null : unless({ color: '#1d1f20', fillColor: paperColor, inkScale: env.inkScale }),
+      noteEnv: hologram ? null : unless({ color: '#1d1f20', fillColor: paperColor, inkScale: env.inkScale,
+        textScale: textSizeOf(env, 'other') }),
     });
     drawElevatorsHere();
     if (!shell && !listing && !hologram) drawElectric(ctx, toS, saved, num(levelId), sheetView, env);

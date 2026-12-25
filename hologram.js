@@ -918,7 +918,7 @@
         const paperColor = night ? '#ffffff' : (env.paperColor || '#ffffff');
         const draw = target => {
           const plan = withoutWords(target, layersOff, () => LP.drawPlan(target, place, existing, levelId,
-            { view, hologram: true, paperColor, layersOff }));
+            { view, hologram: true, paperColor, layersOff, inkScale: env.inkScale, textSize: env.textSize }));
           return paintOutlines(target, place, existing, levelId, layersOff) || plan;
         };
         // OFF THE SCREEN, NOT DRAWN; ON IT, DRAWN ONCE AND LAID ON AFTER.
@@ -1050,7 +1050,8 @@
           if (show.existing) {
             const layersOff = wordless(layersOffFor(holo, saved), env);
             drew = withoutWords(ink, layersOff, () => LP.drawPlan(ink, place, lotLess(holo, saved, split.existing, levelId), levelId,
-              { view, hologram: true, paperColor: env.paperColor || '#ffffff', layersOff })) || drew;
+              { view, hologram: true, paperColor: env.paperColor || '#ffffff', layersOff,
+                inkScale: env.inkScale, textSize: env.textSize })) || drew;
             drew = paintOutlines(ink, place, split.existing, levelId, layersOff) || drew;
           }
           if (show.demo) drew = paintDemo(ink, place, holo, split, levelId, view || 'plan') || drew;
@@ -1105,7 +1106,7 @@
         const layersOff = wordless(layersOffFor(holo, saved), env);
         drew = withoutWords(ctx, layersOff, () => LP.drawPlan(ctx, place, existing, levelId, {
           view: 'plan', hologram: true, listing: true, paperColor: env.paperColor || '#ffffff',
-          pif: env.pif, inkScale: env.inkScale, layersOff })) || drew;
+          pif: env.pif, inkScale: env.inkScale, textSize: env.textSize, layersOff })) || drew;
       } catch (error) {
         console.warn(`hologram ${holo.name || holo.id} could not be drawn`, error);
       }
@@ -1464,7 +1465,7 @@
     clear(ink);
     const paperColor = env.paperColor || '#ffffff';
     // In the drawing's own inks, so a night page gets night faces.
-    const pass = { hologram: true, frame, paperColor, ...(env.colors ? { colors: env.colors } : {}) };
+    const pass = { hologram: true, frame, paperColor, inkScale: env.inkScale, textSize: env.textSize, ...(env.colors ? { colors: env.colors } : {}) };
     let drew = false;
     const info = shared(saved);
     // A SUITE IN THE DRAWING'S OWN INKS, straight onto the target, less the
