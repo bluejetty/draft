@@ -181,7 +181,17 @@ if (!window.DraftCutView) {
   // the value set at the top of drawCutView is the value every helper under it
   // reads. If this file is ever refactored, make it an argument.
   let TEXT_SCALE = 1;
-  const textPx = px => px * TEXT_SCALE;
+  // A SHEET VIEWPORT'S TEXT SIZE (jb, 25 Dec 2026), as the plans take it: the
+  // window and door sizes (0 = left off) and every other word, each a
+  // multiplier on its printed size and 1 when the page gives none.
+  let SIZES_K = 1, WORDS_K = 1;
+  const textPx = px => px * TEXT_SCALE * WORDS_K;
+  // A HOLOGRAM'S PASS IS A drawCutView INSIDE THIS ONE and sets all three for
+  // itself; the view it is drawn in gets its own back after it.
+  const keepingText = draw => {
+    const was = [TEXT_SCALE, SIZES_K, WORDS_K];
+    try { return draw(); } finally { [TEXT_SCALE, SIZES_K, WORDS_K] = was; }
+  };
   // ── LEVEL READINGS THAT WOULD PRINT ON TOP OF EACH OTHER ──────────────
   //
   // Audit, 27 Nov 2026, the corner-garage house's E1: +10'-1 3/4" printed
@@ -290,7 +300,13 @@ if (!window.DraftCutView) {
     return { along: Number.isFinite(along) ? along : 0, up: Number.isFinite(up) ? up : 0,
       size: Number.isFinite(size) && size > 0 ? Math.min(4, Math.max(0.25, size)) : null };
   };
-  const drawSizeTag = (ctx, f, label, at, opts, C) => {
+  const drawSizeTag = (...args) => {
+    if (SIZES_K === 0) return;
+    const words = WORDS_K;
+    WORDS_K = SIZES_K;
+    try { drawSizeTagAt(...args); } finally { WORDS_K = words; }
+  };
+  const drawSizeTagAt = (ctx, f, label, at, opts, C) => {
     if (!label) return;
     const tag = elevTagOf(f);
     const moved = Math.abs(tag.along) > 1e-6 || Math.abs(tag.up) > 1e-6;
@@ -3863,7 +3879,7 @@ if (!window.DraftCutView) {
     ctx.save();
     ctx.setLineDash([]);
     R.drawNoteScreen2D(ctx, anchor, text, elevBoxNote(m), { pxPerFt, preview: preview === true },
-      { color, fillColor: (C && C.ground) || '#ffffff', inkScale: TEXT_SCALE });
+      { color, fillColor: (C && C.ground) || '#ffffff', inkScale: TEXT_SCALE, textScale: WORDS_K });
     ctx.restore();
   }
   // Its box on screen (for a page's hit test): render-2d noteBoxScreen2D.
@@ -4106,7 +4122,7 @@ if (!window.DraftCutView) {
       ctx.rect(clip.x, clip.y, Math.max(0, clip.w), Math.max(0, clip.h));
       ctx.clip();
     }
-    try { opts.underlay(frame); } finally { if (ctx && clip) ctx.restore(); }
+    try { keepingText(() => opts.underlay(frame)); } finally { if (ctx && clip) ctx.restore(); }
     return Boolean(opts.underlayOnly);
   };
   // ── PHOTOS BEHIND (OR IN FRONT OF) AN ELEVATION (jb, 7 Dec 2026) ────────
@@ -4161,7 +4177,7 @@ if (!window.DraftCutView) {
   // nearer building from E1, and under the PHASE 2 gable it was hidden).
   const runOverlay = (opts, frame) => {
     if (!opts || typeof opts.overlay !== 'function' || hologramPass(opts)) return;
-    opts.overlay(frame);
+    keepingText(() => opts.overlay(frame));
   };
 
   // ── A DRAWING MADE OF HOLOGRAMS ALONE (jb, 24 Nov 2026) ──────────────────
@@ -4334,6 +4350,9 @@ if (!window.DraftCutView) {
   function drawCutView(env, ctx, w, h, cut, opts) {
     // 1 unless the caller is drawing to a sheet at some zoom other than print.
     TEXT_SCALE = Number((opts || {}).inkScale) > 0 ? Number(opts.inkScale) : 1;
+    const own = (opts || {}).textSize || {};
+    SIZES_K = own.sizes === 0 ? 0 : Number(own.sizes) > 0 ? Number(own.sizes) : 1;
+    WORDS_K = Number(own.other) > 0 ? Number(own.other) : 1;
     const fit = externalFit(opts);
     const C = inksFor(opts);
     const ink = a => weight(C.ink, a);

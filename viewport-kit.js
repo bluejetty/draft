@@ -141,6 +141,35 @@
   // handed cannot change what the other page is handed next.
   const layerGroups = () => JSON.parse(JSON.stringify(LAYER_GROUPS));
 
+  // ── TEXT SIZE (jb, 25 Dec 2026: "don't take out tight names automatically,
+  // allow the user to adjust it or turn it off if he wants too") ───────────
+  //
+  // One viewport's own lettering, bigger or smaller than it prints by
+  // default, a kind at a time. A plan's OFF is SHOW LAYERS' own switch for
+  // the same words (`layers`), so the two cards never disagree; the sizes on
+  // an elevation have no layer, and are off at 0.
+  const layersOfGroup = id => LAYER_GROUPS.find(g => g.id === id).layers;
+  const TEXT_KINDS = {
+    plan: [
+      { id: 'names', label: 'ROOM NAMES', layers: ['ROOM-IDS-AREA'] },
+      { id: 'dims', label: 'DIMENSIONS', layers: layersOfGroup('dims') },
+      { id: 'other', label: 'NOTES & MARKS', layers: layersOfGroup('text').filter(l => l !== 'ROOM-IDS-AREA') },
+    ],
+    listing: [
+      { id: 'names', label: 'ROOM NAMES', layers: ['ROOM-IDS-AREA'] },
+      { id: 'other', label: 'NOTES & MARKS', layers: layersOfGroup('text').filter(l => l !== 'ROOM-IDS-AREA') },
+    ],
+    cut: [
+      { id: 'sizes', label: 'WINDOW & DOOR SIZES', zeroOff: true },
+      { id: 'other', label: 'OTHER TEXT' },
+    ],
+  };
+  const textKinds = which => JSON.parse(JSON.stringify(TEXT_KINDS[which] || []));
+  const TEXT_STEPS = Object.freeze([0.25, 0.35, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4]);
+  // The next size up or down from `v`, or null at the end of the list.
+  const textStep = (v, dir) => (dir > 0 ? TEXT_STEPS.find(s => s > v + 1e-6)
+    : [...TEXT_STEPS].reverse().find(s => s < v - 1e-6)) ?? null;
+
   // ── HANDLING A VIEWPORT'S WINDOW ─────────────────────────────────────
   //
   // ONE FEEL ON BOTH SHEETS (jb, 3 Dec 2026: "the viewports in the real
@@ -189,6 +218,6 @@
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   };
 
-  window.DraftViewportKit = Object.freeze({ SCALES, scaleLabelOf, parseScale, layerGroups,
+  window.DraftViewportKit = Object.freeze({ SCALES, scaleLabelOf, parseScale, layerGroups, textKinds, textStep,
     EDGE_BAND_PX, EDGE_BAND_TOUCH_PX, bandPx, GRIP_CURSORS, handlesOf, handleAt, onEdge, resizeRect });
 })();

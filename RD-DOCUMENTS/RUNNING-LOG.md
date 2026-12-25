@@ -369,6 +369,20 @@ Guard: tests/layout-from-other-file.spec.js
 ```
 
 ```
+25 Dec 2026 -- ROOM NAMES PILED UP ON A SMALL SCALE SHEET (NORTH POINT)
+Seen:  at 1" = 30' and smaller the room names cover the plan. jb: "don't take
+       out tight names automatically, allow the user to adjust it or turn it
+       off if he wants too".
+Fix:   TEXT SIZE on a viewport's right-click menu, CONSTRUCTION LAYOUT and REAL
+       ESTATE PLAN: room names, dimensions, notes and marks, and an elevation's
+       window sizes, each - / + and ON / OFF. Saved on the viewport
+       (`textSize`). Nothing is hidden or resized unless the user does it.
+Also:  a hologram's words did not follow the sheet's zoom on screen, and its
+       pass under an elevation reset the elevation's own text scale.
+Guard: tests/sheet-text-size.spec.js.
+```
+
+```
 2026-12-17  STAIR HOLE HARD TO PICK AND MOVE (NORTH POINT)
 Seen:   "i'm still having a hard time selecting the 'stair hole' in the
         floor so i can either move the hole or move a point on the hole".
