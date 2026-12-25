@@ -518,6 +518,22 @@ if (!window.DraftPlanComposition) {
       }
     }
     paintPonyWalls();
+    // THE RAILINGS AND THE DECK STAIRS (the full audit, 25 Dec 2026: on
+    // MODEL's plans, on no sheet), worked out by the caller (layout-plan) and
+    // painted by MODEL's own painters. Off with the stairs.
+    if (!off('A-STR')) {
+      const k = env.inkScale || 1;
+      list(env.railings).forEach(({ railing, standing }) => {
+        onLayer(ctx, 'A-STR');
+        window.DraftRailings.paintPlan2D(ctx, toS, railing, { standing, ink: '#1d1f20', inkScale: k });
+      });
+      list(env.deckStairs).forEach(({ stair, lay }) => {
+        onLayer(ctx, 'A-STR');
+        window.DraftDeckStairs.paintPlan2D(ctx, toS, stair, lay, {
+          mode: viewId === 'floor' ? 'full' : 'thin', ink: '#1d1f20', page: env.paperColor || '#ffffff', inkScale: k,
+        });
+      });
+    }
     if (env.cutMarkEnv) { onLayer(ctx, 'A-SECT-MARK'); render.drawCutMarks2D(ctx, toS, env.cutMarkEnv); }
     if (env.outlineEnv && !off('OUTLINE')) { onLayer(ctx, 'OUTLINE'); render.drawOutlines2D(ctx, toS, env.outlineEnv); }
 
