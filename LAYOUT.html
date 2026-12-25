@@ -3654,7 +3654,13 @@ class Component extends PageLogic {
     if (['landscape', 'portrait'].includes(values.orientation)) patch.orientation = values.orientation;
     const byPif = SCALES.findIndex(s => s.pif === values.activeScalePif);
     if (byPif >= 0) patch.activeScale = byPif;
-    else if (Number.isInteger(values.activeScale) && SCALES[values.activeScale]) patch.activeScale = values.activeScale;
+    else {
+      // A NUMBER ON ITS OWN is from before the scale went with it, and counts
+      // the nine architect's scales smallest first, as the list then stood.
+      const then = [1 / 16, 3 / 32, 1 / 8, 3 / 16, 1 / 4, 3 / 8, 1 / 2, 3 / 4, 1][values.activeScale];
+      const was = SCALES.findIndex(s => s.pif === then);
+      if (was >= 0) patch.activeScale = was;
+    }
     // THE PACKAGE'S OWN LOGOS ANSWER FOR ITS OWN MARK. A standards file
     // carrying a company's logo also names that logo as the sheet's; asked
     // against the shipped two alone the id would be unknown, and the import
@@ -6254,10 +6260,14 @@ class Component extends PageLogic {
     const region = this._composeRegionIn();
     const fits = pif => foot.wFt * pif + (foot.padIn || 0) <= region.w
       && foot.hFt * pif + (foot.padIn || 0) + COMPOSE_LABEL_IN <= region.h;
-    for (let i = start; i >= 0; i -= 1) {
-      if (fits(SCALES[i].pif)) return SCALES[i].pif;
-    }
-    return SCALES[0].pif;
+    // DOWN THE LIST TO THE FIRST THAT FITS. An architect's scale steps through
+    // the architect's scales, then the engineer's past them (1/16" to
+    // 1" = 20'), so a long plan is not left at 1/16" hanging off the sheet.
+    const rungs = SCALES.slice(start);
+    const engineers = s => s.label.startsWith('1" = ') && !s.label.endsWith('-0"');
+    const last = Math.min(...SCALES.filter(s => !engineers(s)).map(s => s.pif));
+    const walk = engineers(rungs[0]) ? rungs.filter(engineers) : rungs.filter(s => !engineers(s) || s.pif < last);
+    return (walk.find(s => fits(s.pif)) || walk[walk.length - 1]).pif;
   }
 
   // THE SCALE LIST'S RUNG, OR THE LARGEST THAT FITS IF THAT ONE DOES NOT:

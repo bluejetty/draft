@@ -9,7 +9,10 @@
 // Pure data, string helpers and rectangle sums: no DOM, no drawing,
 // nothing to load first.
 (() => {
-  // ARCHITECTURAL SCALES, label and paper inches per FOOT (pif).
+  // THE SCALES, label and paper inches per FOOT (pif), written by kind and
+  // listed BY SIZE, the largest drawing first (jb, 24 Dec 2026: "can we resort
+  // them according to size so biggest on one end and littlest on the other
+  // end"): 1" = 10' falls between 1/8" and 3/32".
   const SCALES = Object.freeze([
     { label: '1/16" = 1\'-0"', pif: 1 / 16 },
     { label: '3/32" = 1\'-0"', pif: 3 / 32 },
@@ -35,7 +38,7 @@
     { label: '1" = 300\'', pif: 1 / 300 },
     { label: '1" = 400\'', pif: 1 / 400 },
     { label: '1" = 500\'', pif: 1 / 500 },
-  ].map(s => Object.freeze(s)));
+  ].map(s => Object.freeze(s)).sort((a, b) => b.pif - a.pif));
 
   // A SCALE'S NAME, for any pif: the list's own label when it is on the list,
   // else one written the way the list writes its two kinds -- an engineer's

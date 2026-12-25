@@ -156,12 +156,13 @@
   const DIM_TEXT_EM_PER_CAP = 1.4;   // render-2d's NOTE_EM_PER_CAP
   const DIM_TEXT_MIN_PX = 7;
   const DIM_TEXT_DEFAULT_PIF = 1 / 4;
+  // By size, as the sheet's list is (viewport-kit.js; jb, 24 Dec 2026).
   const DIM_SCALE_CHOICES = [
     ['1/16"', 1 / 16], ['3/32"', 3 / 32], ['1/8"', 1 / 8], ['3/16"', 3 / 16], ['1/4"', 1 / 4],
     ['3/8"', 3 / 8], ['1/2"', 1 / 2], ['3/4"', 3 / 4], ['1"', 1],
     ['1"=10\'', 1 / 10], ['1"=20\'', 1 / 20], ['1"=30\'', 1 / 30], ['1"=40\'', 1 / 40],
     ['1"=50\'', 1 / 50], ['1"=60\'', 1 / 60], ['1"=80\'', 1 / 80], ['1"=100\'', 1 / 100], ['1"=200\'', 1 / 200],
-  ];
+  ].sort((a, b) => b[1] - a[1]);
   const dimScaleLabel = pif => {
     const listed = DIM_SCALE_CHOICES.find(([, p]) => Math.abs(p - pif) < 1e-9);
     if (listed) return listed[0];
