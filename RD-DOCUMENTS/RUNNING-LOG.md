@@ -119,6 +119,18 @@ Guard:  tests/opening-to-the-edge.spec.js; proto/opening-geometry-harness.js
 ```
 
 ```
+2026-12-24  A CLOSET DOOR HELD OFF THE CORNER ABOVE IT (NORTH POINT)
+Seen:   "can't move it too close to the upper wall but it will go all the
+        way down to the lower wall" -- stopped 7" short at the top.
+Cause:  the closet's thin front wall butts in at a corner, past where the
+        upper wall's own line ends though inside its drawn body, so that end
+        still read as free and kept a post back.
+Fix:    a wall counts as solid out to its corner's outside face
+        (geometry-2d.js teeReserveFt). Branch: claude/door-to-corner-tee.
+Guard:  tests/opening-to-the-edge.spec.js
+```
+
+```
 2026-12-24  A TYPED DISTANCE WAS DROPPED ON A WALL'S END NODE
 Seen:   drag the node, M, 2', ENTER: it "only moves it to where the cursor
         position is (not the distance that was specified)".

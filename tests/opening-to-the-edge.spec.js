@@ -73,3 +73,31 @@ for (const [how, end] of [['on its face', 2.75 / 12], ['on its line', 0], ['a ha
     expect(jamb).toBeCloseTo(Math.max(2.75 / 12, end), 6);
   });
 }
+
+// BUTTED IN AT A CORNER, past where the other wall's own line ends (jb, 24 Dec
+// 2026: "can't move it too close to the upper wall but it will go all the way
+// down to the lower wall"): a closet's 2x4 front under the corner two 2x6
+// walls make, its line beyond their shared point but inside their thickness.
+for (const flipped of [false, true]) {
+  test(`butted into the outside of a corner${flipped ? ', the wall drawn the other way' : ''}: right up to the face`, async ({ page }) => {
+    const f = drawing('door');
+    const top = flipped ? W('top', [0, 0], [-8, 0], 'stud_2x6') : W('top', [-8, 0], [0, 0], 'stud_2x6');
+    f.walls = [top, W('up', [0, 0], [0, -8], 'stud_2x6'), W('v', [1 / 12, 10], [1 / 12, 2.75 / 12], 'stud_2x4')];
+    await h.openEditor(page, { drawing: f, bucket: 'model-drawing', url: '/MODEL.html', webgl: false });
+    await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+    await page.keyboard.press('0');
+    await page.waitForTimeout(200);
+    await page.keyboard.press('s');
+    const { at } = await h.planFrame(page);
+    await page.waitForTimeout(150);
+    await page.mouse.click(...at(1 / 12, 5));
+    await expect.poll(() => page.evaluate(() => selection.map(s => s.type).join())).toBe('fenestration');
+    await page.mouse.move(...at(1 / 12, 5));
+    await page.mouse.down();
+    await page.mouse.move(...at(1 / 12, 4.9), { steps: 2 });
+    await page.mouse.move(...at(1 / 12, -1), { steps: 20 });
+    await page.mouse.up();
+    const jamb = 10 - await page.evaluate(() => drawing.fenestrations[0].offset) - 16 / 12;
+    expect(jamb).toBeCloseTo(2.75 / 12, 6);
+  });
+}

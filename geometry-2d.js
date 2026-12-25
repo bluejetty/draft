@@ -5290,7 +5290,22 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
       if (Math.abs(c) < 0.2) return;                       // running along it, not into it
       const rx = point.x - w.start.x, rz = point.z - w.start.z;
       const along = rx * u.x + rz * u.z, across = rx * n.x + rz * n.z;
-      if (along < -1e-6 || along > wlen + 1e-6) return;
+      // A CORNER IS SOLID OUT TO ITS OUTSIDE FACE: where another wall meets
+      // this one's end, the body goes on past the stored end by as far as
+      // that wall's faces stand off it (jb, 24 Dec 2026: "can't move it too
+      // close to the upper wall", a closet's thin wall butted in there).
+      const past = (end, sign) => {
+        const m = wallMeetingAt(w, end, walls);
+        const mlen = m ? distance(m.start, m.end) : 0;
+        if (!(mlen > 1e-9)) return 0;
+        const mn = { x: -(m.end.z - m.start.z) / mlen, z: (m.end.x - m.start.x) / mlen };
+        const k = (mn.x * u.x + mn.z * u.z) * sign;
+        if (Math.abs(k) < 0.2) return 0;                   // straight on, not a corner
+        const f = wallFaceOffsets(m, thicknessFt(m));
+        return Math.max(0, f.startOff / k, f.endOff / k);
+      };
+      if (along < -1e-6 && along < -past(w.start, -1) - 1e-6) return;
+      if (along > wlen + 1e-6 && along > wlen + past(w.end, 1) + 1e-6) return;
       const { startOff, endOff } = wallFaceOffsets(w, thicknessFt(w));
       const lo = Math.min(startOff, endOff), hi = Math.max(startOff, endOff);
       const near = c > 0 ? hi : lo;
