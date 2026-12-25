@@ -153,3 +153,33 @@ test('a moved, sized tag draws there on the CONSTRUCTION LAYOUT elevations too',
   expect(px(moved.font) / px(plain.font)).toBeCloseTo(18 / 7, 1);
   expect(moved.y).toBeLessThan(plain.y);
 });
+
+// NORTH POINT'S PDF, 25 Dec 2026: at 1" = 20' each tag's backing was wider
+// than its window and more than half as tall, so a row of windows printed as
+// a row of sizes with no windows.
+test('on a small scale sheet the windows print, not their tags; 3/32" keeps the tags', async ({ page }) => {
+  await page.goto('/LAYOUT.html');
+  await page.waitForFunction(() => document.body.dataset.layoutReady === '1');
+  const tags = (pif, tag) => page.evaluate(({ saved, pif, small }) => {
+    const env = window.DraftCutViewEnv.buildCutViewEnv(saved, window.DraftDrawingFormat.levels(saved.levels));
+    const plates = [];
+    const c = document.createElement('canvas');
+    c.width = c.height = 3000;
+    // From outside the wall the small window is in, whichever way it runs.
+    const w = saved.walls.find(q => q.id === saved.fenestrations.find(f => f.id === small).wallId);
+    const alongX = Math.abs(w.end.x - w.start.x) > Math.abs(w.end.z - w.start.z);
+    const mid = saved.walls.filter(q => q.levelId === w.levelId).reduce((t, q, i, all) => t + (alongX ? q.start.z : q.start.x) / all.length, 0);
+    const out = (alongX ? w.start.z : w.start.x) > mid ? 1 : -1;
+    const at = u => (alongX ? { x: u, z: 200 * out } : { x: 200 * out, z: u });
+    const cut = { id: 'EX', name: 'EX', elev: 0, levelId: null, auto: true,
+      startPt: at(-200), endPt: at(200), dirVec: alongX ? { x: 0, z: -out } : { x: -out, z: 0 } };
+    window.DraftCutView.drawCutView(env, c.getContext('2d'), 3000, 3000, cut, { pxPerFt: pif * 300, inkScale: 300 / 72,
+      extents: window.DraftCutView.cutViewExtents(env, cut), paperColor: '#ffffff', tagPlates: plates });
+    return plates.map(p => p.id);
+  }, { saved: withSmallWindow(tag), pif, small: SMALL });
+  expect(await tags(3 / 32)).toContain(SMALL);
+  expect(await tags(1 / 16)).not.toContain(SMALL);
+  expect(await tags(1 / 20)).not.toContain(SMALL);
+  // One he moved or sized himself stays where he put it.
+  expect(await tags(1 / 20, { up: 3 })).toContain(SMALL);
+});

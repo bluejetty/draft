@@ -303,11 +303,14 @@ if (!window.DraftCutView) {
     let px = null;
     if (tag.size) { px = 9 * tag.size; } else if (!fitTagText(ctx, label, at.roomPx, at.tallPx)) {
       // The old rule first (it leaves the font it chose set on ctx); a tag
-      // it cannot fit goes on at 7 px on a backing. EXCEPT ON A THUMBNAIL:
-      // a view so small a foot is under half the 7 px tag's height (the
-      // rail's seats, a sheet's little previews) would be speckled with
-      // sizes no one can read, so those stay bare unless moved by hand.
-      if (!moved && !(at.pxPerFt >= textPx(7) / 2)) return;
+      // it cannot fit goes on at 7 px on a backing. EXCEPT ON A THUMBNAIL
+      // OR A BIG BUILDING'S SMALL SCALE: with a foot under three quarters
+      // of the 7 px tag's height (1/16", 1" = 20'; the rail's seats) the
+      // backing is most of a window tall and wider than it, so the windows
+      // print as their tags (NORTH POINT's PDF, 25 Dec 2026; the line was
+      // half, which 1" = 20' just cleared). Those stay bare unless moved
+      // by hand.
+      if (!moved && !(at.pxPerFt >= textPx(7) * 0.75)) return;
       px = 7;
     }
     if (px != null) ctx.font = `600 ${textPx(px)}px 'Barlow Condensed', system-ui, sans-serif`;
