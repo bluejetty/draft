@@ -286,3 +286,92 @@ test('a window from another file prints and goes into the DXF with its note', as
   expect(out.texts.join(' ')).toContain('LEGAL LAND DESCRIPTION');
   expect(out.texts.join(' ')).toContain('SITE PLAN');
 });
+
+// jb, 24 Dec 2026, on North Point: "i picked SUITEph2.DRAFT and it brought in
+// phase2 complete (current plan), and then i tried to bring in a CARE ROOM -
+// and it still brought in PHASE 2 plan".
+test('a click on the sheet before anything of the other file is picked puts nothing down and says to pick', async ({ page }) => {
+  await openLayout(page, houseDrawing());
+  await openSiteFile(page);
+  const button = page.locator('[data-layout-add-viewport]');
+  await expect(button).toHaveText('PICK ONE BELOW…');
+  const before = (await frames(page)).length;
+  const at = await sheetToClient(page, 11, 5);
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('body')).toContainText('First pick what to bring in from SITE.draft');
+  expect((await frames(page)).length).toBe(before);
+  // STILL OPEN ON THAT FILE: the pick and the next click bring it in.
+  await page.click('[data-add-pick="F1|plan:8"]');
+  await expect(button).toHaveText('CLICK THE SHEET…');
+  await withLayoutSave(page, () => page.mouse.click(at.x, at.y));
+  expect((await savedLayout(page)).viewports.map(v => v.source || null)).toEqual([null, 'F1']);
+  // A VIEW OF THIS FILE PICKED FIRST is let go when the other file's list opens.
+  await button.click();
+  await page.locator('[data-add-pick^="plan:1"]').first().click();
+  await page.click('[data-add-file="F1"]');
+  await expect(button).toHaveText('PICK ONE BELOW…');
+  await page.mouse.click(at.x, at.y);
+  expect((await frames(page)).length).toBe(before + 1);
+});
+
+// jb, 24 Dec 2026: "maybe in the construcion layout where it offers ELEVATIONS,
+// MAIN FLOOR, etc also have a section where each SHELF can be brought into a
+// viewport?"
+test('each shelf of this file is offered right under the plans, and goes on the sheet', async ({ page }) => {
+  const house = houseDrawing();
+  house.boneyardShelves = [{ id: 1, name: '1BD' }, { id: 2, name: 'CARE' }, { id: 3, name: 'EMPTY' }];
+  house.walls.push(...house.walls.map((w, i) => ({ ...w, id: 20 + i, levelId: -1 })),
+    ...house.walls.map((w, i) => ({ ...w, id: 40 + i, levelId: -2 })));
+  await openLayout(page, house);
+  await page.click('[data-layout-add-viewport]');
+  const heads = await page.locator('[data-add-menu] .lay-add-head').allTextContents();
+  expect(heads.slice(0, 3)).toEqual(['PLANS', 'SHELVES', 'ELEVATIONS']);
+  await expect(page.locator('[data-add-pick="plan:-1"]')).toHaveText('1BD PLAN');
+  await expect(page.locator('[data-add-pick="plan:-3"]')).toHaveCount(0);   // nothing drawn on it
+  await page.click('[data-add-pick="plan:-2"]');
+  const at = await sheetToClient(page, 11, 6);
+  await withLayoutSave(page, () => page.mouse.click(at.x, at.y));
+  const put = (await savedLayout(page)).viewports.at(-1);
+  expect(put).toMatchObject({ kind: 'plan', levelId: -2, pif: 0.25 });
+  expect(put.source).toBeUndefined();
+});
+
+// THE SUITES OF A PLAN MADE OF THEM (jb, 24 Dec 2026, North Point): MODEL shows
+// each on a shelf and writes the file without the shelves, so his PHASE 2 had
+// no SHELVES to pick from here.
+const suitePlan = (color = '#ff0000') => {
+  const suite = { ...houseDrawing(), layout: undefined, suiteKind: 'suite',
+    lines: [{ id: 9, start: point(2, 2), end: point(20, 12), levelId: 1, view: 'plan', layer: 'draft', color, weight: 6 }] };
+  const holo = (id, name, x) => ({ id, name, x, z: 0, angleDeg: 0, pivotX: 0, pivotZ: 0, hidden: false, flip: false, mode: 'suite', source: suite });
+  return { ...houseDrawing(), holograms: [holo('hologram-1', '1BDPH2', 60), holo('hologram-2', '1BDPH2', 90), holo('hologram-3', 'CAREPH2', 120)] };
+};
+
+test('each suite in the plan is offered under SHELVES, comes in alone at 1/4", and follows the suite when it is changed', async ({ page }) => {
+  await openLayout(page, suitePlan());
+  await page.click('[data-layout-add-viewport]');
+  const picks = page.locator('[data-add-pick^="suite:"]');
+  await expect(picks).toHaveText(['1BDPH2 PLAN', 'CAREPH2 PLAN']);   // two copies, one suite
+  await picks.first().click();
+  const at = await sheetToClient(page, 11, 6);
+  await withLayoutSave(page, () => page.mouse.click(at.x, at.y));
+  let layout = await savedLayout(page);
+  expect(layout.sources.map(s => [s.id, s.name, s.suite])).toEqual([['S1', '1BDPH2', '/1BDPH2']]);
+  expect(layout.viewports.at(-1)).toMatchObject({ kind: 'plan', levelId: 1, source: 'S1', pif: 0.25 });
+  // THE SUITE ALONE: 24' at 1/4", not the plan with its copies out to 144'.
+  const frame = (await frames(page)).find(f => f.source === 'S1');
+  expect(frame).toBeTruthy();
+  expect(await inkOf(page, 'red')).toBeGreaterThan(50);
+  // It is not offered as another file, and has no file to reload from.
+  await page.click('[data-layout-add-viewport]');
+  await expect(page.locator('[data-add-file]')).toHaveCount(0);
+
+  // THE SUITE CHANGED IN THE PLAN: the window shows it so when the page opens.
+  const next = { ...suitePlan('#0000ff'), layout };
+  await page.evaluate(async ({ bucket, saved }) => {
+    await window.SharedFileStore.saveSharedFile(new File([JSON.stringify(saved)], 'model-drawing.json', { type: 'application/json' }), bucket);
+  }, { bucket: BUCKET, saved: next });
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.layoutReady === '1');
+  await page.waitForTimeout(300);
+  expect(await inkOf(page, 'blue')).toBeGreaterThan(50);
+});

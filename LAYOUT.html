@@ -147,6 +147,7 @@
 <!-- HOLOGRAMS (8 Oct): another .draft under this one, its DEMO dashed --
      the same painter the Model Space draws them with. -->
 <script src="./hologram.js"></script>
+<script src="./hologram-shelves.js"></script>
 <script src="./formatters.js"></script>
 <!-- The window size tag's formatter. cut-view.js guards on
      DraftFenLabels and draws no tag without it -- silently, which is
@@ -1954,6 +1955,18 @@ class Component extends PageLogic {
     const cutIds = new Set(this._cuts.map(cut => cut.id));
     const viewLevelIds = new Set([...levelIds, ...this._shelfLevels.map(level => level.id)]);
     const layout = saved?.layout ? format.layout(saved.layout, viewLevelIds, cutIds) : null;
+    // THE SUITES OF THIS PLAN, and any on a sheet as it is drawn NOW: change
+    // the suite on its shelf and its window here follows. One no longer in the
+    // plan keeps the drawing it had.
+    this._suites = window.DraftHologramShelves?.suitesOf(this._saved) || [];
+    if (layout?.sources) {
+      layout.sources = layout.sources.map(src => {
+        const now = src.suite && this._suites.find(suite => suite.key === src.suite);
+        const drawing = now && format.layoutSourceDrawing(now.source);
+        const fits = drawing && layout.viewports.every(v => v.source !== src.id || v.levelId === now.levelId);
+        return fits ? { ...src, name: now.name, drawing } : src;
+      });
+    }
     // THE OTHER FILES' COPIES, each painted through its own context.
     this._sourceCtx = new WeakMap();
     (layout?.sources || []).forEach(src => window.DraftWallTypes?.adoptDrawing?.(src.drawing));
@@ -4452,7 +4465,7 @@ class Component extends PageLogic {
     // WHERE IT CAME FROM, on the desk only: a window from another file says
     // which, and when it was copied, so a stale one can be seen.
     const src = viewport.source != null ? this._sourceById(viewport.source) : null;
-    if (src) {
+    if (src && !src.suite) {
       const stamp = this._sourceStamp(src);
       ctx.fillStyle = '#5980a6';
       ctx.font = `600 10px 'Barlow Condensed', sans-serif`;
@@ -4847,6 +4860,9 @@ class Component extends PageLogic {
     if (this._foreign(viewport)) return this._inSource(viewport.source, () => this._planTitle(viewport));
     const level = [...this._levels, ...(this._shelfLevels || [])].find(l => l.id === viewport.levelId);
     if (!level) return 'PLAN';
+    // A SUITE OF THIS PLAN is called by its own name, as its shelf is.
+    const suite = this._sourceById(this._activeSourceId)?.suite && this._sourceById(this._activeSourceId);
+    if (suite) return `${suite.name} PLAN`;
     if (level.shelf) return `${level.name} PLAN`;
     if (viewport.view === 'foundation') return 'FOUNDATION PLAN';
     if (viewport.view === 'floor') return `${level.name} FLOOR LAYOUT`;
@@ -5298,6 +5314,7 @@ class Component extends PageLogic {
       { key: 'edit-in-model', label: 'EDIT IN MODEL SPACE', on: Boolean(url),
         title: url && isLibDetail(viewport) ? `Open ${src?.name || 'the details library'} at this detail; BACK TO HOUSE brings you back to this sheet`
           : url ? 'Open this drawing in the Model Space to edit it'
+          : src?.suite ? `${src.name} is changed on its shelf in the Model Space; this window follows it`
           : src ? `This window comes from ${src.name}: open that file to change it` : 'This viewport has no drawing to open',
         run: () => this._goToModel(id) },
       // A WINDOW FROM ANOTHER FILE: pick that file again to bring its
@@ -5305,7 +5322,7 @@ class Component extends PageLogic {
       ...(src && src.library ? [{ key: 'reload-from-library', label: 'RELOAD FROM LIBRARY', on: true,
         title: `Bring in ${src.name} as this browser keeps it now, onto every detail from it`,
         run: () => this._reloadLibrary(src.id) }] : []),
-      ...(src && !src.library ? [{ key: 'reload-from-file', label: 'RELOAD FROM FILE', on: true,
+      ...(src && !src.library && !src.suite ? [{ key: 'reload-from-file', label: 'RELOAD FROM FILE', on: true,
         title: `Pick ${src.name} again to bring its changes onto every window from it`,
         run: () => this._askSourceFile(src.id) }] : []),
       ...(isView3d(viewport) ? [{ key: 'turn-3d', label: 'TURN 3D VIEW', on: Boolean(window.DraftView3dHost),
@@ -5835,7 +5852,10 @@ class Component extends PageLogic {
     const sections = siteOnly ? [] : (this._cuts || []).map(cut =>
       ({ kind: 'section', cutId: cut.id, label: `SECTION ${cut.name}` }));
     const shelves = (this._shelfLevels || []).map(level =>
-      ({ kind: 'plan', levelId: level.id, label: `${level.name} PLAN` }));
+      ({ kind: 'plan', levelId: level.id, label: `${level.name} PLAN` }))
+      // AND EACH SUITE IN THIS PLAN, which MODEL shows on a shelf of its own.
+      .concat(this._activeSourceId == null ? (this._suites || []).map(suite =>
+        ({ kind: 'plan', levelId: suite.levelId, suite: suite.key, label: `${suite.name} PLAN` })) : []);
     // THE SCHEDULES (jb, 9 Nov), offered whether or not the drawing has an
     // opening yet, like every other view here. NOT PROJECT'S WALL SECTION OR
     // ITS DETAILS (jb, 28 Nov 2026: "don't allow it to be added for a
@@ -5843,8 +5863,11 @@ class Component extends PageLogic {
     // The drafter's own details come from a DETAILS LIBRARY below.
     const schedules = siteOnly || !this._saved ? [] : SCHEDULE_TABLES.map(table =>
       ({ kind: 'schedule', table, label: table === 'door' ? 'DOOR SCHEDULE' : 'WINDOW SCHEDULE' }));
-    return [['PLANS', this._saved ? plans : []], ['FLOOR LAYOUTS', this._saved ? floors : []],
-      ['SHELVES', shelves], ['ELEVATIONS', this._saved ? elevations : []], ['SECTIONS', sections],
+    // THE SHELVES RIGHT UNDER THE PLANS (jb, 24 Dec 2026: "also have a section
+    // where each SHELF can be brought into a viewport?"). They were here, but
+    // under the floor layouts, where he had not seen them.
+    return [['PLANS', this._saved ? plans : []],
+      ['SHELVES', shelves], ['FLOOR LAYOUTS', this._saved ? floors : []], ['ELEVATIONS', this._saved ? elevations : []], ['SECTIONS', sections],
       ['SCHEDULES', schedules],
       // THE HOUSE IN 3D (jb, 27 Nov 2026), turned to taste once placed.
       ['3D VIEW', siteOnly || !this._saved ? [] : [{ kind: 'view3d', label: '3D VIEW' }]],
@@ -5860,6 +5883,7 @@ class Component extends PageLogic {
   // of its layout windows is `window:F1:4`.
   _pickKey(view) {
     if (!view || typeof view !== 'object') return '';
+    if (view.suite != null) return `suite:${view.suite}`;
     if (view.fromWindow != null) return `window:${view.source}:${view.fromWindow}`;
     const own = view.kind === 'plan' ? `plan:${view.levelId}${view.view ? `:${view.view}` : ''}`
       : view.kind === 'elevation' ? `elevation:${view.elevId}`
@@ -5939,9 +5963,9 @@ class Component extends PageLogic {
     head('FROM ANOTHER FILE');
     press('OPEN A .DRAFT FILE…', 'Pick a .draft file, then one of its layout windows or levels',
       { addFileOpen: '1' }, () => this._askSourceFile(null));
-    (this.state.sources || []).filter(other => !other.library).forEach(other => press(other.name,
+    (this.state.sources || []).filter(other => !other.library && !other.suite).forEach(other => press(other.name,
       `Windows and levels from ${other.name}${other.copiedAt ? `, copied ${this._sourceStamp(other)}` : ''}`,
-      { addFile: other.id }, () => this.setState({ addMenuFile: other.id }, () => this._draw())));
+      { addFile: other.id }, () => this.setState({ addMenuFile: other.id, addingViewport: true }, () => this._draw())));
   }
 
   // ── DETAILS FROM A DETAILS LIBRARY (jb's DETAILS plan, step 4) ─────────
@@ -6284,14 +6308,43 @@ class Component extends PageLogic {
     if (isLibDetail(view)) return this._libDetail(view)?.card.scale || 1;
     // A SHELF STARTS AT 1/4" = 1' (Movie, 26 Oct), or smaller if a big one
     // needs it.
-    const working = view?.kind === 'plan' && view.levelId < 0 ? SHELF_PIF : SCALES[this.state.activeScale].pif;
+    // A SUITE OF THIS PLAN is a shelf's drawing too.
+    const suite = this._sourceById(view?.source)?.suite;
+    const working = view?.kind === 'plan' && (view.levelId < 0 || suite) ? SHELF_PIF : SCALES[this.state.activeScale].pif;
     const foot = this._viewFootprintFt(view);
     if (!foot) return working;
     return Math.min(working, this._autoScaleFor([{ ...view, ...foot }], this._composeRegionIn()));
   }
 
+  // A SUITE OF THIS PLAN PICKED: its drawing joins the other files' copies
+  // under its key (one copy however many windows), and the view names it.
+  _suiteView({ suite: key, ...view }) {
+    const suite = (this._suites || []).find(item => item.key === key);
+    const drawing = suite && window.DraftDrawingFormat.layoutSourceDrawing(suite.source);
+    if (!drawing) return null;
+    const sources = this.state.sources || [];
+    let src = sources.find(other => other.suite === key);
+    if (!src) {
+      const n = 1 + sources.reduce((top, other) => Math.max(top, Number(String(other.id).replace(/^[A-Z]/, '')) || 0), 0);
+      src = { id: `S${n}`, name: suite.name, suite: key, drawing };
+      this.state.sources = [...sources, src];
+    }
+    return { ...view, source: src.id };
+  }
+
   _placeViewport(ptIn) {
-    const picked = typeof this.state.addingViewport === 'object' ? this.state.addingViewport : null;
+    const asked = typeof this.state.addingViewport === 'object' ? this.state.addingViewport : null;
+    const picked = asked?.suite != null ? this._suiteView(asked) : asked;
+    if (asked && !picked) { this.setState({ addingViewport: false }); return; }
+    // ANOTHER FILE'S LIST IS OPEN AND NOTHING ON IT IS PICKED (jb, 24 Dec
+    // 2026, North Point: "i picked SUITEph2.DRAFT and it brought in phase2
+    // complete (current plan)"). The press used to put down this drawing's own
+    // floor. It puts down nothing now, and says what to do.
+    const from = picked ? null : this._sourceById(this.state.addMenuFile);
+    if (from) {
+      this._sourceNote(`First pick what to bring in from ${from.name}: press one of its windows or levels in the list, then click the sheet.`, true);
+      return;
+    }
     const levelId = this.state.activeLevelId;
     if (!this._saved || (!picked && levelId == null)) {
       this.setState({ addingViewport: false });
@@ -6323,6 +6376,7 @@ class Component extends PageLogic {
       })() : {}),
     };
     this.setState({
+      sources: this.state.sources,
       viewports: [...this.state.viewports, this._lockNewViewport(viewport)],
       nextViewportId: viewport.id + 1,
       selectedViewportId: viewport.id,
@@ -6683,7 +6737,9 @@ class Component extends PageLogic {
     addViewport.classList.toggle('arming', Boolean(addingViewport));
     if (!addingViewport && this.state.addMenuOpen) this.state.addMenuOpen = false;
     this._paintAddMenu();
-    addViewport.textContent = addingViewport ? 'CLICK THE SHEET…' : '+ Add Viewport';
+    // Another file's list with nothing picked on it yet asks for the pick.
+    const unpicked = addingViewport === true && this._sourceById(this.state.addMenuFile);
+    addViewport.textContent = unpicked ? 'PICK ONE BELOW…' : addingViewport ? 'CLICK THE SHEET…' : '+ Add Viewport';
 
     const deal = document.querySelector('[data-layout-deal-sheets]');
     deal.disabled = !this._saved;
@@ -7872,6 +7928,8 @@ class Component extends PageLogic {
     const src = viewport?.source != null ? this._sourceById(viewport.source) : null;
     document.querySelector('#lay-edit-description').textContent = src && url && isLibDetail(viewport)
       ? `Open ${title || 'this detail'} in ${src.name} to edit it. The sheet is saved first; BACK TO HOUSE brings you back here.`
+      : src?.suite
+      ? `${title || 'This window'} is a suite of this plan. Change it on its shelf in the Model Space and SAVE SHELF; this window follows it.`
       : src
       ? `${title || 'This window'} comes from ${src.name}. Open that file to change it, then RELOAD FROM FILE on this window's right-click menu.`
       : url

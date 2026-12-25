@@ -348,5 +348,30 @@
     return listOf(shelves).filter(s => [word, `${word} (IN PLAN)`].includes(String(s?.name || '').toUpperCase()));
   };
 
-  window.DraftHologramShelves = Object.freeze({ expand, settle, apply, collapse, linkOf, linkFor, linksNamed, shelvesLike });
+  // THE SUITES OF A SAVED FILE, for the sheets (jb, 24 Dec 2026: "have a
+  // section where each SHELF can be brought into a viewport?"). MODEL shows
+  // each on a shelf and takes the shelves off again as it writes the file, so
+  // LAYOUT finds them here: the same types `expand` makes shelves of, each by
+  // a key that finds it again after it has been changed.
+  const suitesOf = parsed => {
+    const F = format();
+    if (!parsed || !F || ['site', 'details'].includes(F.standalone(parsed.standalone))) return [];
+    const seen = new Set();
+    const count = new Map();
+    const out = [];
+    eachType(F.holograms(parsed.holograms), (holo, path, parent) => {
+      const drawn = `${path}\n${keyOf(holo.source)}`;
+      if (seen.has(drawn)) return;
+      seen.add(drawn);
+      const n = (count.get(path) || 0) + 1;
+      count.set(path, n);
+      const inside = parent.split('/').filter(Boolean).pop();
+      const name = String(holo.name || 'SUITE').replace(/\.draft$/i, '').toUpperCase();
+      out.push({ key: n > 1 ? `${path}#${n}` : path, levelId: planLevelOf(holo.source), source: holo.source,
+        name: `${name}${n > 1 ? ` (${n})` : ''}${inside ? ` · ${inside.toUpperCase()}` : ''}` });
+    });
+    return out;
+  };
+
+  window.DraftHologramShelves = Object.freeze({ suitesOf, expand, settle, apply, collapse, linkOf, linkFor, linksNamed, shelvesLike });
 })();
