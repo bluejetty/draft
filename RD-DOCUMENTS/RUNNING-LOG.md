@@ -143,6 +143,18 @@ Guard:  tests/typed-drag.spec.js, an end node with windows on its wall.
 ```
 
 ```
+2026-12-24  MOVE COULD NOT LEAVE A COPY BEHIND
+Seen:   "in archicad if i press C (copy i can MOVE and item and leave one
+        behind in the original position". Here it was COPY, PASTE, MOVE, and a
+        door or fixture copied without its wall did not paste at all.
+Fix:    K (COPY's key) tapped while a move is in hand: the copy lands where it
+        is let go, the original stays. Not CTRL, SHIFT or ALT: in a drag they
+        are SNAP OFF, the T-square and letting a corner go. model/41.
+        Branch: claude/move-leaves-copy.
+Guard:  tests/move-leave-copy.spec.js
+```
+
+```
 2026-12-24  A WINDOW SLID PAST THE 1' LIGHT (NORTH POINT)
 Seen:   "the 1' button doesn't work for when i move windows i noticed (it
         slides at 1/16" rate when its clicked)". 9'-0" became 9'-5 1/16".
