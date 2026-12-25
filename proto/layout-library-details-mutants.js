@@ -65,7 +65,7 @@ const MUTANTS = [
     test: 'links a library' },
   { file: 'LAYOUT.html',
     name: 'a library is not listed as a file from disk',
-    find: "    (this.state.sources || []).filter(other => !other.library).forEach(other => press(other.name,",
+    find: "    (this.state.sources || []).filter(other => !other.library && !other.suite).forEach(other => press(other.name,",
     with: "    (this.state.sources || []).forEach(other => press(other.name,",
     test: 'links a library' },
   { file: 'LAYOUT.html',

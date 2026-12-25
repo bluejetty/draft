@@ -3799,7 +3799,11 @@ if (!window.DraftDrawingFormat) {
       // A DETAILS LIBRARY KEPT IN THIS BROWSER (jb's DETAILS plan, step 4):
       // brought in from the browser's store, not off the disk, so RELOAD
       // reads it again from there by its name.
-      return { id, name, ...(copiedAt ? { copiedAt } : {}), ...(src?.library === true ? { library: true } : {}), drawing };
+      // A SUITE OF THIS PLAN (jb, 24 Dec 2026): which of its holograms this
+      // is (hologram-shelves.js suitesOf). LAYOUT reads it fresh each time.
+      const suite = typeof src?.suite === 'string' && src.suite.trim() ? src.suite.slice(0, 400) : null;
+      return { id, name, ...(copiedAt ? { copiedAt } : {}), ...(suite ? { suite } : {}),
+        ...(src?.library === true ? { library: true } : {}), drawing };
     }).filter(Boolean).slice(0, LAYOUT_SOURCE_LIMIT);
   };
   // What a window from that file may point at: its levels and shelves, and

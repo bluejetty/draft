@@ -285,6 +285,18 @@ Guard:  proto/suite-plan-harness.js (compiled plan and LOCK checks),
 ```
 
 ```
+2026-12-24  THE WHOLE PLAN CAME IN WHERE A SUITE WAS PICKED (NORTH POINT)
+Seen:  LAYOUT, + ADD VIEWPORT, OPEN A .DRAFT FILE, a suite's file, then a
+       click on the sheet: the plan open here went down, twice.
+Cause: nothing on the other file's list was picked yet, and a press with
+       no pick put down this drawing's own floor. And the suites MODEL
+       shows on shelves are not shelves in the file, so SHELVES was empty.
+Fix:   that press puts nothing down and says to pick. Every suite of the
+       plan is offered under SHELVES, and its window follows the suite.
+Guard: tests/layout-from-other-file.spec.js
+```
+
+```
 2026-12-17  STAIR HOLE HARD TO PICK AND MOVE (NORTH POINT)
 Seen:   "i'm still having a hard time selecting the 'stair hole' in the
         floor so i can either move the hole or move a point on the hole".

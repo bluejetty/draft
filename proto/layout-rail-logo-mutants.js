@@ -34,7 +34,7 @@ const MUTANTS = [
     test: '+ ADD PAGE at the end of the rail adds a blank page and goes to it' },
   { file: 'LAYOUT.html',
     name: 'a shelf takes the working scale',
-    find: "    const working = view?.kind === 'plan' && view.levelId < 0 ? SHELF_PIF : SCALES[this.state.activeScale].pif;\n",
+    find: "    const working = view?.kind === 'plan' && (view.levelId < 0 || suite) ? SHELF_PIF : SCALES[this.state.activeScale].pif;\n",
     with: "    const working = SCALES[this.state.activeScale].pif;\n",
     test: '+ ADD VIEWPORT offers a SHELF with a drawing on it, and puts it on the sheet' },
 ];
