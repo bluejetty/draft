@@ -342,5 +342,11 @@
   // whatever its drawing says now: a REFRESH changes the drawing under them.
   const linksNamed = (links, name) => (links ? links.list.filter(link => link.path === pathOf('', { name })) : []);
 
-  window.DraftHologramShelves = Object.freeze({ expand, settle, apply, collapse, linkOf, linkFor, linksNamed });
+  // Shelves still up by a file's name, its own or `(IN PLAN)`.
+  const shelvesLike = (shelves, name) => {
+    const word = String(name || '').toUpperCase();
+    return listOf(shelves).filter(s => [word, `${word} (IN PLAN)`].includes(String(s?.name || '').toUpperCase()));
+  };
+
+  window.DraftHologramShelves = Object.freeze({ expand, settle, apply, collapse, linkOf, linkFor, linksNamed, shelvesLike });
 })();

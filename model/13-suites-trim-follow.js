@@ -4415,9 +4415,17 @@
       align.title = 'Line this file\'s site plan green registration mark up on the drawing\'s';
       align.hidden = !window.DraftLotSizes?.siteOutlineOf(first.source?.outlines);
       align.addEventListener('click', () => { alignHolograms(holo => H().fileOf(holo) === key); renderHologramList(); });
+      const off = document.createElement('button');
+      off.type = 'button';
+      off.textContent = copies.length === 1 ? 'DELETE' : 'DELETE ALL';
+      off.dataset.hologramDeleteAll = key;
+      off.title = 'Take every copy of this file off the plan, and its shelf; UNDO brings them back';
+      off.addEventListener('click', async () => { await takeFileOff(key); renderHologramList(); });
       head.append(swatch, name, count, align, edit, refresh);
       fileCard.appendChild(head);
-      fileCard.appendChild(hologramWhereRow(copies));
+      const whereRow = hologramWhereRow(copies);
+      whereRow.appendChild(off);
+      fileCard.appendChild(whereRow);
       // ITS OWN HOLOGRAMS, ON AND OFF (Movie, 21 Oct: "a little button to
       // show a list of the HOLOGRAMS within a HOLOGRAM and a checkbox beside
       // all of them and allow the user to turn on and off the other
@@ -4700,6 +4708,33 @@
     row.appendChild(file);
     return row;
   };
+  // ── EVERY COPY OF ONE FILE OFF THE PLAN (jb, 24 Dec 2026) ──────────────
+  // "delete all of one certain TYPE of hologram and take them all out of the
+  // drawing" -- "so i can see that it is gone before i bring in another one".
+  // DELETE ALL on the file's card, or on the question a shelf's X asks. Its
+  // shelf goes with it (reshelveHolograms, model/16), but for one changed and
+  // not saved, which is his work and stays. UNDO brings the lot back.
+  const copiesOfFile = name => holograms().filter(h => H().fileOf(h) === name);
+  const takeFileOff = async name => {
+    const gone = copiesOfFile(name);
+    if (!gone.length) return 0;
+    const before = drawing.holograms.slice();
+    const list = drawing.holograms;
+    const shelved = Boolean(window.DraftHologramShelves?.linksNamed(holoShelves, name).length);
+    for (let i = list.length - 1; i >= 0; i -= 1) if (gone.includes(list[i])) list.splice(i, 1);
+    if (gone.includes(traceMoving?.underlay)) traceMoving = null;
+    if (gone.includes(hologramHover)) hologramHover = null;
+    setSelection(selection.filter(entry => !gone.includes(entry.item)));
+    undoStack.push({ kind: 'node', undo: () => { list.splice(0, list.length, ...before); } });
+    markDirty();
+    paint();
+    if (shelved) await reshelveHolograms(name);
+    const kept = window.DraftHologramShelves?.shelvesLike?.(shelves(), name).length;
+    sayOnStrip(`${name}: ${gone.length === 1 ? 'its 1 copy is' : `all ${gone.length} copies are`} off the plan${
+      shelved && !kept ? ', and its shelf' : ''} \u2014 UNDO brings ${gone.length === 1 ? 'it' : 'them'} back.${
+      shelved && kept ? ' A shelf by its name stays: it is your own, or has changes not saved.' : ''}`);
+    return gone.length;
+  };
   // ONE READER FOR BOTH DOORS: the HOLOGRAM section's BRING IN and the
   // UNDERLAY card's OPEN ANY FILE (13 Nov) hand their .draft here.
   async function takeHologramFile(file, refreshing) {
@@ -4738,7 +4773,21 @@
         : `${name} is refreshed \u2014 it stays where it sat.`);
       return;
     }
-    if (!bringInHologram(parsed, name, { fileName: file.name })) sayOnStrip(`${file.name} is not a drawing this page can read.`);
+    const older = copiesOfFile(name).length;
+    const made = bringInHologram(parsed, name, { fileName: file.name });
+    if (!made) { sayOnStrip(`${file.name} is not a drawing this page can read.`); return; }
+    // ITS SHELF IS THE FILE JUST BROUGHT IN (jb, 24 Dec 2026: "when i ... want
+    // to bring it it doesn't update it"): the copies deleted, the shelf still
+    // held the older drawing. Made again, and the copy still in hand.
+    if (made.holo.mode === 'suite' && await reshelveHolograms(name)) {
+      const inHand = holograms().find(h => h.id === made.holo.id);
+      if (inHand && !made.placedBySite) {
+        traceMoving = { underlay: inHand, from: null, before: null, hologram: true };
+        sayOnStrip(`${name} is in${made.registeredAt ? ' on the gold target' : ''} \u2014 ${traceMoveWord(traceMoving)}`);
+        paint();
+      }
+    }
+    if (older) sayOnStrip(`${name} is in. The ${older === 1 ? 'copy' : `${older} copies`} already here ${older === 1 ? 'keeps its' : 'keep their'} own drawing \u2014 REFRESH on the HOLOGRAM card puts the newest file in all of them.`);
   }
   // A PARSED FILE INTO A HOLOGRAM IN HAND -- the upload's own tail, shared
   // since 23 Oct with a shelf square dragged onto the plan. Null when the
