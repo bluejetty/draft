@@ -546,6 +546,22 @@
     sayOnStrip(`Flipped ${axis === 'x' ? 'left for right' : 'top for bottom'} about its middle.${stairFramingSaid(reframed)} UNDO flips it back.`);
   };
   const setFlipOpen = open => { flipState.open = !!open; paint(); };
+  // ITS LETTER ON THE BUTTON'S TIP, read from the drafter's own keys.
+  flipButton?.addEventListener('pointerenter', () => {
+    const key = window.DraftKeyboard?.keyBindingLabel(window.DraftToolRoster?.bindings().flip || '') || '';
+    flipButton.title = `Mirror what is selected about its middle${key ? ` (${key})` : ''}`;
+  });
+  const flipByKey = () => {
+    if (flipState.open) { setFlipOpen(false); return; }
+    if (!drawing || modalUp() || activeCut()) return;
+    if (!selection.length) { sayOnStrip('FLIP: pick what to flip first \u2014 click it, or box it \u2014 then press the key again.'); return; }
+    // Only where its button stands, not in the middle of another command.
+    if (rotateState?.open) rotateState.open = false;
+    if (orderState?.open) orderState.open = false;
+    paint();
+    if (!flipButton || flipButton.hidden) return;
+    setFlipOpen(true);
+  };
   // ── ORDER: TO FRONT / TO BACK (Movie, 6 Nov) ─────────────────────────
   //
   // "we should have a feature to bring a item, or group 'to the top' so it

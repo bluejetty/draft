@@ -103,9 +103,14 @@ if (!window.DraftProfileManager) {
   const DEFAULT_KEYBINDINGS = Object.freeze({
     select: 'S',
     line: 'L',
-    node: 'N',
+    // The old page's NODE / ARC gave N up to FLOOR (24 Dec 2026, below).
+    node: 'Shift+N',
     wall: 'W',
-    floor: 'F',
+    // F IS FLIP, N IS FLOOR (jb, 24 Dec 2026: "maybe we could use that and
+    // FLOOR could be something else, because most cases for floor i think id
+    // just go into the buttons and select it there").
+    floor: 'N',
+    flip: 'F',
     fenestration: 'E',
     shape: 'A',
     outline: 'U',
@@ -147,6 +152,10 @@ if (!window.DraftProfileManager) {
     group: 'G',
     trim: 'T',
     shape: 'P',
+    // FLOOR before NODE: a saved F for FLOOR meets FLIP and goes to N, and
+    // then a saved N for NODE meets FLOOR.
+    floor: 'F',
+    node: 'N',
   });
   // G belongs to the grid-snap double-tap, so nothing may sit on it.
   const RESERVED_KEYS = Object.freeze(['G']);

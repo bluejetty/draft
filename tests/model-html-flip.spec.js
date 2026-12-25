@@ -148,3 +148,37 @@ test('crowded, the verbs draw in and leave the BONE clear', async ({ page }) => 
   await page.locator('#bone').click({ timeout: 5000 });
   await expect(page.locator('#drivethru')).not.toHaveAttribute('data-shut', '');
 });
+
+test('F opens FLIP on what is picked and puts it away; N is FLOOR (jb, 24 Dec 2026: "F FLip, N floor")', async ({ page }) => {
+  const { at } = await open(page);
+  await page.keyboard.press('f');
+  await expect(page.locator('#strip-message')).toContainText('FLIP: pick what to flip first');
+  await expect(page.locator('#flip-bar')).toBeHidden();
+  expect(await page.evaluate(() => activeTool), 'F arms no tool').toBe('select');
+  await click(page, at, 6, 0);
+  await page.locator('#model-flip').hover();
+  await expect(page.locator('#model-flip')).toHaveAttribute('title', /\(F\)$/);
+  await page.keyboard.press('f');
+  await expect(page.locator('#flip-bar')).toBeVisible();
+  await page.keyboard.press('f');
+  await expect(page.locator('#flip-bar')).toBeHidden();
+  // Over ROTATE's row too.
+  await page.locator('#model-rotate').click();
+  await page.keyboard.press('f');
+  await expect(page.locator('#flip-bar')).toBeVisible();
+  await expect(page.locator('#rotate-bar')).toBeHidden();
+  await page.keyboard.press('f');
+  await page.keyboard.press('n');
+  expect(await page.evaluate(() => activeTool)).toBe('floor');
+});
+
+test('keys saved before F was FLIP follow it: FLOOR to N, NODE out of its way; a letter chosen since stays', async ({ page }) => {
+  await open(page);
+  const read = stored => page.evaluate(s => {
+    const k = window.DraftKeyboard.resolveKeybindings(s);
+    return [k.flip, k.floor, k.node];
+  }, stored);
+  expect(await read({})).toEqual(['F', 'N', 'Shift+N']);
+  expect(await read({ floor: 'F', node: 'N' }), 'a saved old set').toEqual(['F', 'N', 'Shift+N']);
+  expect(await read({ floor: 'F', flip: 'Shift+F', node: 'Shift+N' }), 'FLOOR put back on F by hand').toEqual(['Shift+F', 'F', 'Shift+N']);
+});
