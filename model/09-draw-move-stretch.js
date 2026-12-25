@@ -209,6 +209,19 @@
     });
     return wells;
   };
+  // AN ELEVATOR TURNS AND FLIPS WITH THE SET (jb, 24 Dec 2026: "the elevator
+  // is resistance to FLIP, or ROTATE"): its middle went round and the shaft
+  // stood as it was. `vec` is the turn or the mirror of a direction. The
+  // property edits, for the caller's UNDO. A shaft stands on the quarters.
+  const carryElevators = (entries, vec) => entries.filter(e => e.type === 'elevator').flatMap(({ item }) => {
+    const EL = window.DraftElevators;
+    const to = EL.carried(item, vec);
+    if (to.turn === (Number(item.turn) || 0) && to.doorSide === EL.valueOf(item, 'doorSide')) return [];
+    const before = { ...item };
+    if (to.turn) item.turn = to.turn; else delete item.turn;
+    if (to.doorSide === EL.DEFAULTS.doorSide) delete item.doorSide; else item.doorSide = to.doorSide;
+    return [{ item, before }];
+  });
   const rotateSelection = degrees => {
     const photo = photoInHand() || selectedPhoto();
     if (photo) {
@@ -275,6 +288,7 @@
       holo.angleDeg = ((((Number(holo.angleDeg) || 0) + degrees) % 360) + 360) % 360;
       return { item: holo, before: was };
     });
+    holoEdits.push(...carryElevators(entries, ({ dx, dz }) => ({ dx: dx * cos - dz * sin, dz: dx * sin + dz * cos })));
     const reframed = entries.filter(entry => entry.type === 'stair').map(({ item }) => reframeStair(item));
     const heldWells = holdMovedWells(before);
     const steps = [...(holoEdits.length ? [{ kind: 'props', edits: holoEdits }] : []), ...reframed.flatMap(r => r.steps),
@@ -286,10 +300,12 @@
     undoStack.push(steps.length || head.length ? { kind: 'batch', steps: [...head, turn, ...steps] } : turn);
     markDirty();
     paint();
-    if (lift) { showSelectionProps(); renderObjProp(); }
+    if (lift || entries.some(e => e.type === 'elevator')) { showSelectionProps(); renderObjProp(); }
+    const offQuarter = entries.some(e => e.type === 'elevator') && Math.abs(degrees / 90 - Math.round(degrees / 90)) > 1e-6;
     const shown = Math.round(((degrees % 360) + 360) % 360 * 100) / 100;
     sayOnStrip(`Turned ${shown}° clockwise about its middle.${stairFramingSaid(reframed)}`
       + `${lift ? ' Off its wall, standing free -- let it go with its back (or a side) against a wall to put it there.' : ''}`
+      + `${offQuarter ? ' An ELEVATOR stands square: it took the nearest quarter turn.' : ''}`
       + ' UNDO turns it back.');
   };
 
@@ -511,6 +527,7 @@
       edits.push({ item: o, before: { ...o } });
       o.swingFlip = o.swingFlip !== true;
     });
+    edits.push(...carryElevators(entries, ({ dx, dz }) => (axis === 'x' ? { dx: -dx, dz } : { dx, dz: -dz })));
     // THE PIECES ON WALLS THAT STAY flip where they stand.
     edits.push(...flipWallFixtures(onWalls, axis).edits);
     entries.filter(e => e.type === 'stair').forEach(({ item }) => {

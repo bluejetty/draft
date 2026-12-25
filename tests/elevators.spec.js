@@ -282,3 +282,74 @@ test('ELEVATOR: the CEILING plan is not a floor it stops at', async ({ page }) =
   expect(await page.evaluate(() => [drawing.levels.some(l => l.id === 6), window.DraftElevators.floorsOf(drawing.elevators[0], drawing.levels)]))
     .toEqual([true, [5]]);
 });
+
+// jb, 24 Dec 2026, on North Point: "the elevator is resistance to FLIP, or
+// ROTATE". Its middle went round and the shaft and its door stood still.
+const doorNow = page => page.evaluate(() => {
+  const e = drawing.elevators[0], EL = window.DraftElevators;
+  const ends = EL.doorAt ? EL.doorAt(e) : null, r = v => Math.round(v * 100) / 100 + 0;
+  return ends ? { x: r((ends[0].x + ends[1].x) / 2 - e.at.x), z: r((ends[0].z + ends[1].z) / 2 - e.at.z) } : null;
+});
+const openPicked = async (page, elev) => {
+  await open(page, FIXTURE({ elevators: [{ id: 'e1', levelId: 3, at: { x: 12, z: 9 }, ...elev }] }));
+  await page.evaluate(() => { setSelection([{ type: 'elevator', item: drawing.elevators[0] }]); paint(); });
+};
+
+test('ELEVATOR: ROTATE turns the shaft and its door where it stands; UNDO turns it back', async ({ page }) => {
+  await openPicked(page, {});
+  const lean = await page.evaluate(() => JSON.stringify(drawing.elevators));
+  const door = await doorNow(page), out = (await onPlan(page))[0].outside;
+  const size = ring => [Math.max(...ring.map(p => p.x)) - Math.min(...ring.map(p => p.x)), Math.max(...ring.map(p => p.z)) - Math.min(...ring.map(p => p.z))];
+  expect([door.x, door.z < 0], 'the door is at the top to start').toEqual([0, true]);
+
+  await page.locator('#model-rotate').click();
+  await page.locator('[data-rotate-by="90"]').click();
+  expect(await doorNow(page), 'a quarter clockwise: the door is on the right').toEqual({ x: -door.z, z: 0 });
+  const turned = (await onPlan(page))[0];
+  expect(turned.at).toEqual({ x: 12, z: 9 });
+  expect(size(turned.outside).map(v => v.toFixed(2)), 'width and depth change over').toEqual(size(out).reverse().map(v => v.toFixed(2)));
+  await page.locator('[data-rotate-by="90"]').click();
+  expect(await doorNow(page), 'and again: at the bottom').toEqual({ x: 0, z: -door.z });
+  await undo(page);
+  await undo(page);
+  expect(await page.evaluate(() => JSON.stringify(drawing.elevators))).toBe(lean);
+});
+
+test('ELEVATOR: FLIP and MIRROR carry the door across, on any side and any turn', async ({ page }) => {
+  await openPicked(page, {});
+  for (const turn of [0, 1, 2, 3]) {
+    for (const doorSide of ['front', 'back', 'left', 'right']) {
+      await page.evaluate(([t, d]) => Object.assign(drawing.elevators[0], { turn: t, doorSide: d }), [turn, doorSide]);
+      const was = await doorNow(page), says = `turn ${turn}, door ${doorSide}`;
+      await page.evaluate(() => flipSelection('x'));
+      expect(await doorNow(page), `left for right, ${says}`).toEqual({ x: -was.x + 0, z: was.z });
+      await page.evaluate(() => flipSelection('z'));
+      expect(await doorNow(page), `then top for bottom, ${says}`).toEqual({ x: -was.x + 0, z: -was.z + 0 });
+      await undo(page);
+      await undo(page);
+      expect(await doorNow(page), `UNDO, ${says}`).toEqual(was);
+      // Across a 45 through its middle, x and z change over.
+      await page.evaluate(() => {
+        const { x, z } = drawing.elevators[0].at;
+        transformSelection(reflectAcross({ x, z }, { x: x + 1, z: z + 1 }));
+      });
+      expect(await doorNow(page), `across a 45, ${says}`).toEqual({ x: was.z, z: was.x });
+      await undo(page);
+      expect(await doorNow(page), `UNDO of the 45, ${says}`).toEqual(was);
+    }
+  }
+});
+
+test('ELEVATOR: turned with the walls round it, it goes round with them', async ({ page }) => {
+  await openPicked(page, {});
+  const door = await doorNow(page);
+  await page.evaluate(() => {
+    setSelection([{ type: 'elevator', item: drawing.elevators[0] },
+      ...drawing.walls.filter(w => w.levelId === 3).map(item => ({ type: 'wall', item }))]);
+    rotateSelection(90);
+  });
+  expect(await doorNow(page)).toEqual({ x: -door.z, z: 0 });
+  // The building's middle is 15, 10: 3 left and 1 up of it goes to 1 right and 3 up.
+  const at = await page.evaluate(() => drawing.elevators[0].at);
+  expect([at.x, at.z].map(v => Math.round(v * 100) / 100)).toEqual([16, 7]);
+});
