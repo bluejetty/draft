@@ -125,7 +125,9 @@ test('NOTHING COPIED no longer lists holes and window wells for what was not pic
     copySelection();
     return String(stripNotice);
   });
-  expect(said).toContain('HOLE');
+  // A hand-cut hole copies now (jb, 25 Dec 2026); a stair's says so.
+  expect(said).toContain('hole');
+  expect(said).not.toContain('DECK STAIR');
   expect(said).not.toContain('WINDOW WELL');
 });
 

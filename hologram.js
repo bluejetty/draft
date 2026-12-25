@@ -945,7 +945,7 @@
         const paperColor = night ? '#ffffff' : (env.paperColor || '#ffffff');
         const draw = target => {
           const plan = withoutWords(target, layersOff, () => LP.drawPlan(target, place, existing, levelId,
-            { view, hologram: true, paperColor, layersOff }));
+            { view, hologram: true, paperColor, layersOff, inkScale: env.inkScale, textSize: env.textSize }));
           return paintOutlines(target, place, existing, levelId, layersOff) || plan;
         };
         // OFF THE SCREEN, NOT DRAWN; ON IT, DRAWN ONCE AND LAID ON AFTER.
@@ -1077,7 +1077,8 @@
           if (show.existing) {
             const layersOff = wordless(layersOffFor(holo, saved), env);
             drew = withoutWords(ink, layersOff, () => LP.drawPlan(ink, place, lotLess(holo, saved, split.existing, levelId), levelId,
-              { view, hologram: true, paperColor: env.paperColor || '#ffffff', layersOff })) || drew;
+              { view, hologram: true, paperColor: env.paperColor || '#ffffff', layersOff,
+                inkScale: env.inkScale, textSize: env.textSize })) || drew;
             drew = paintOutlines(ink, place, split.existing, levelId, layersOff) || drew;
           }
           if (show.demo) drew = paintDemo(ink, place, holo, split, levelId, view || 'plan') || drew;
@@ -1107,6 +1108,38 @@
       ctx.restore();
     });
     return any || suiteDrew;
+  };
+
+  // ── ON A REAL ESTATE PLAN (jb, 25 Dec 2026: "show suites there") ─────────
+  // The buyer's plan of NORTH POINT was an empty shell: its suites and care
+  // rooms are holograms and that page drew none. Here each one is drawn as
+  // the house is: a listing (solid walls, no sizes), in the page's own ink
+  // and never the file's colour, strokes straight onto the sheet so its
+  // STYLES and a customer's copy take them. What is coming out (DEMO) is not
+  // the house a buyer gets, so it is left out.
+  const paintListing = (ctx, toS, saved, levelId, env = {}) => {
+    const list = drawn(saved);
+    const LP = window.DraftLayoutPlan;
+    const F = window.DraftDrawingFormat;
+    if (!list.length || !LP || !F) return false;
+    const info = shared(saved);
+    let drew = false;
+    list.forEach(holo => {
+      ctx.save();
+      try {
+        const place = pt => toS(F.hologramPoint(holo, pt));
+        const own = lotLess(holo, saved, parts(holo).existing, levelId);
+        const existing = isSuite(holo) ? suiteExisting(holo, own, info) : own;
+        const layersOff = wordless(layersOffFor(holo, saved), env);
+        drew = withoutWords(ctx, layersOff, () => LP.drawPlan(ctx, place, existing, levelId, {
+          view: 'plan', hologram: true, listing: true, paperColor: env.paperColor || '#ffffff',
+          pif: env.pif, inkScale: env.inkScale, textSize: env.textSize, layersOff })) || drew;
+      } catch (error) {
+        console.warn(`hologram ${holo.name || holo.id} could not be drawn`, error);
+      }
+      ctx.restore();
+    });
+    return drew;
   };
 
   // ── THE STOREY BELOW, OF THE BUILDINGS BROUGHT IN (jb, 24 Dec 2026, a
@@ -1230,18 +1263,51 @@
   // its placement. Lengths along a wall -- an opening's offset, a piece's
   // run -- do not move, and a turn does not change them.
   //
+  // A fixture's own left and right, changed over in place (FLIP's too).
+  const handSwapped = f => {
+    if (f.attach === 'left' || f.attach === 'right') f.attach = f.attach === 'left' ? 'right' : 'left';
+    if (f.bowls === 'right' || f.bowls === 'left') f.bowls = f.bowls === 'right' ? 'left' : 'right';
+    const o = f.overhang;
+    if (o && typeof o === 'object' && (o.left != null || o.right != null)) {
+      const next = { ...o };
+      delete next.left; delete next.right;
+      if (o.right != null) next.left = o.right;
+      if (o.left != null) next.right = o.left;
+      f.overhang = next;
+    }
+    return f;
+  };
   // A MIRRORED HOLOGRAM TURNS ITS RECORDS OVER TOO (17 Oct). Its points go
   // through the mirror like any other, but a wall keeps start and end, so
   // the left of its line is now its right: a face line, a fixture's side and
   // a door's swing are all named by that left, and each is flipped so the
   // cut painter stands them where the plan shows them.
+  //
+  // AND THE REST OF WHAT HAS A HAND (the full audit, 25 Dec 2026), as FLIP
+  // turns it on the drawing itself (model/09): an arc bends the other way, a
+  // stair that turned left turns right, a corner cabinet and a sink's bowls
+  // change ends, and what hangs on a wall by its side -- a sign, a window
+  // well, an electric symbol -- crosses with it. Turned or mirrored, an
+  // elevator's door faces where the shaft was carried, and a deck stair runs
+  // the way its deck went: its `dir` is a direction, and was moved as a point.
   const placed = (holo, value) => {
     const F = window.DraftDrawingFormat;
+    const flipped = holo?.flip === true;
+    const vec = ({ dx, dz }) => {
+      const o = F.hologramPoint(holo, { x: 0, z: 0 }), p = F.hologramPoint(holo, { x: dx, z: dz });
+      return { dx: p.x - o.x, dz: p.z - o.z };
+    };
     const walk = v => {
       if (Array.isArray(v)) return v.map(walk);
       if (!v || typeof v !== 'object') return v;
       const out = {};
-      Object.keys(v).forEach(key => { out[key] = walk(v[key]); });
+      Object.keys(v).forEach(key => {
+        if (key === 'dir' && Number.isFinite(v.dir?.x) && Number.isFinite(v.dir?.z)) {
+          const d = vec({ dx: v.dir.x, dz: v.dir.z });
+          out.dir = { ...v.dir, x: d.dx, z: d.dz };
+        } else out[key] = walk(v[key]);
+      });
+      if (flipped && Number(v.bulge)) out.bulge = -v.bulge;
       if (Number.isFinite(v.x) && Number.isFinite(v.z)) {
         const p = F.hologramPoint(holo, v);
         out.x = p.x; out.z = p.z;
@@ -1249,6 +1315,10 @@
       return out;
     };
     const moved = walk(value);
+    const EL = window.DraftElevators;
+    if (EL && Array.isArray(moved?.elevators)) {
+      moved.elevators = moved.elevators.map(e => (e ? { ...e, ...EL.carried(e, vec) } : e));
+    }
     if (holo?.flip !== true || !moved || typeof moved !== 'object' || Array.isArray(moved)) return moved;
     const other = { left: 'right', right: 'left' };
     if (Array.isArray(moved.walls)) {
@@ -1256,7 +1326,13 @@
         : w && Number(w.offsetFt) ? { ...w, offsetFt: -Number(w.offsetFt) } : w));
     }
     if (Array.isArray(moved.fixtures)) {
-      moved.fixtures = moved.fixtures.map(f => (f && Number.isFinite(f.side) ? { ...f, side: -f.side } : f));
+      moved.fixtures = moved.fixtures.map(f => (f && Number.isFinite(f.side) ? handSwapped({ ...f, side: -f.side }) : f));
+    }
+    ['signs', 'windowWells', 'electricDevices'].forEach(key => {
+      if (Array.isArray(moved[key])) moved[key] = moved[key].map(i => (i && Number.isFinite(i.side) ? { ...i, side: -i.side } : i));
+    });
+    if (Array.isArray(moved.stairs)) {
+      moved.stairs = moved.stairs.map(st => (st && other[st.turn] ? { ...st, turn: other[st.turn] } : st));
     }
     if (Array.isArray(moved.fenestrations)) {
       moved.fenestrations = moved.fenestrations.map(o => (o ? { ...o, swingFlip: o.swingFlip !== true } : o));
@@ -1416,7 +1492,7 @@
     clear(ink);
     const paperColor = env.paperColor || '#ffffff';
     // In the drawing's own inks, so a night page gets night faces.
-    const pass = { hologram: true, frame, paperColor, ...(env.colors ? { colors: env.colors } : {}) };
+    const pass = { hologram: true, frame, paperColor, inkScale: env.inkScale, textSize: env.textSize, ...(env.colors ? { colors: env.colors } : {}) };
     let drew = false;
     const info = shared(saved);
     // A SUITE IN THE DRAWING'S OWN INKS, straight onto the target, less the
@@ -1589,7 +1665,7 @@
   window.DraftHologram = Object.freeze({
     edgesOn, hostBalconies, lessBalconies,
     BLUE, PALE, ALPHA, VIEWS, COLOURS, colourOf, colourIndex, nextColour, fileOf,
-    planViewFor, parts, shapes, wallThicknessFt, paint, framePoints, below, belowPoints, paintBelow,
+    planViewFor, parts, shapes, wallThicknessFt, paint, paintListing, framePoints, below, belowPoints, paintBelow,
     placed, paintCut, cutOptions, cutExtents, itemsOn, standsInFront, isSuite, shared, hostOpenings, clashes, suiteSnap, levelsMoved, suiteNear,
     drawn, siteLots, lotShown, suiteSuperNodes, shelfSuperNodes, suiteEndLines, suiteLineSnap,
     LAYER_GROUPS, TEXT_OFF, WORDS, layerSetFor, layersOffFor,

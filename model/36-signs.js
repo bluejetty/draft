@@ -52,7 +52,7 @@
   // width is a guess; the plan is painted again when they arrive.
   let sgLoading = false;
   const sgFontsIn = () => {
-    const list = sgAll();
+    const list = SGX().signsOf(drawing);
     if (!list.length || sgLoading || !SGX().missing(list).length) return;
     sgLoading = true;
     SGX().load(list).then(() => { sgLoading = false; if (typeof paint === 'function') paint(); });

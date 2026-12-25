@@ -279,6 +279,9 @@
         const value = target[prop];
         if (typeof value !== 'function') return value;
         if (!CALL_SET.has(prop)) return value.bind(target);
+        // SILENCED FOR A PASS (hologram.js withoutWords puts its own fillText
+        // on the context): it draws nothing, so nothing is written down.
+        if (Object.prototype.hasOwnProperty.call(target, prop)) return value;
         return (...args) => {
           if (args.every(plainArg)) {
             ops.push([prop, ...args.map(a => (Array.isArray(a) ? a.map(r2) : r2(a)))]);

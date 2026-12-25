@@ -96,8 +96,9 @@
     if (type === 'roofvent') return item.point ? [item.point] : [];
     // AN ELEVATOR is its middle (model/37): MOVE, the arrows and ROTATE carry it.
     if (type === 'elevator') return item.at ? [item.at] : [];
-    // An electric item rides its wall or ceiling spot (model/33).
-    if (type === 'electric') return [];
+    // AN ELECTRIC ITEM rides its wall (model/33); one on the ceiling is its
+    // spot, and goes with the set and the arrows.
+    if (type === 'electric') return item.wallId == null && item.at ? [item.at] : [];
     if (type === 'roomtag') return [item.at, ...(roomShapeOf(item) || [])].filter(Boolean);
     if (type === 'note') return [item.anchor, item.text].filter(Boolean);
     if (type === 'column') return item.point ? [item.point] : [];
@@ -246,7 +247,7 @@
     const freeOnes = entries.filter(e => e.type === 'fixture' && e.item.wallId == null && e.item.host).map(e => e.item);
     const freeLines = new Set([...freeOnes.flatMap(f => [f.host.start, f.host.end]), ...liftedLines]);
     const freeBodies = freeOnes.flatMap(f => window.DraftFixtureGeometry?.fixtureGeometry(drawing.walls || [], f)?.corners || []);
-    const spread = [...points.filter(pt => !freeLines.has(pt)), ...holos.flatMap(hologramCorners), ...freeBodies];
+    const spread = [...points.filter(pt => !freeLines.has(pt)), ...holos.flatMap(hologramSpread), ...freeBodies];
     const xs = spread.map(pt => pt.x), zs = spread.map(pt => pt.z);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
     const a = degrees * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
@@ -453,6 +454,24 @@
     if (typeof showSelectionProps === 'function') showSelectionProps();
     if (typeof renderObjProp === 'function') renderObjProp();
   };
+  // AN ARC MIRRORED BENDS THE OTHER WAY (the full audit, 25 Dec 2026). A
+  // `bulge` is measured to the LEFT of start -> end, and left is right in a
+  // mirror: a flipped arc moved its ends and kept its bulge, so it bowed in
+  // where it had bowed out. Lines, and the arc edges of a shape, a floor or an
+  // outline (a corner carries the bulge of the edge leaving it). The step
+  // keeps what each one was (undoOnce, model/16).
+  const turnArcsOver = (entries, points) => [...new Set([...entries.map(e => e.item), ...points])]
+    .filter(o => o && Number(o.bulge))
+    .map(at => { const bulge = at.bulge; at.bulge = -bulge; return { at, bulge }; });
+  // THE MIDDLE OF A HOLOGRAM WITH NOTHING ON THIS LEVEL is its own pivot: with
+  // no corner to read, the middle was no number and the hologram was lost.
+  const hologramSpread = holo => { const c = hologramCorners(holo); return c.length ? c : [hologramPivotPlaced(holo)]; };
+  // WHAT HANGS ON A MIRRORED WALL BY ITS SIDE crosses with it: a sign, a
+  // window well, a wall electric symbol. Left as it was, a sign outside the
+  // house was inside once the house was flipped.
+  const crossHung = wallIds => ['signs', 'windowWells', 'electricDevices']
+    .flatMap(key => (drawing[key] || []).filter(i => i.wallId != null && wallIds.has(String(i.wallId))))
+    .map(item => { const before = { ...item }; item.side = Number(item.side) < 0 ? 1 : -1; return { item, before }; });
   var flipState = { open: false };
   const flipButton = document.getElementById('model-flip');
   const flipBar = document.getElementById('flip-bar');
@@ -484,12 +503,13 @@
     const freeOnes = entries.filter(e => e.type === 'fixture' && e.item.wallId == null && e.item.host).map(e => e.item);
     const freeLines = new Set(freeOnes.flatMap(f => [f.host.start, f.host.end]));
     const freeBodies = freeOnes.flatMap(f => window.DraftFixtureGeometry?.fixtureGeometry(drawing.walls || [], f)?.corners || []);
-    const vals = [...points.filter(pt => !freeLines.has(pt)), ...holos.flatMap(hologramCorners), ...freeBodies].map(pt => pt[axis]);
+    const vals = [...points.filter(pt => !freeLines.has(pt)), ...holos.flatMap(hologramSpread), ...freeBodies].map(pt => pt[axis]);
     const mid = (Math.min(...vals) + Math.max(...vals)) / 2;
     const before = points.map(vtx => ({ vtx, x: vtx.x, z: vtx.z,
       ...(vtx.offX !== undefined ? { offX: vtx.offX, offZ: vtx.offZ } : {}) }));
     const mirror = pt => { pt[axis] = 2 * mid - pt[axis]; };
     points.forEach(mirror);
+    const arcs = turnArcsOver(entries, points);
     // A KEPT LINK'S OFFSET MIRRORS TOO.
     linked.forEach(pt => {
       const was = before.find(b => b.vtx === pt);
@@ -527,6 +547,7 @@
       edits.push({ item: o, before: { ...o } });
       o.swingFlip = o.swingFlip !== true;
     });
+    edits.push(...crossHung(wallIds));
     edits.push(...carryElevators(entries, ({ dx, dz }) => (axis === 'x' ? { dx: -dx, dz } : { dx, dz: -dz })));
     // THE PIECES ON WALLS THAT STAY flip where they stand.
     edits.push(...flipWallFixtures(onWalls, axis).edits);
@@ -550,7 +571,7 @@
       holo.angleDeg = ((((axis === 'x' ? -a : 180 - a) % 360) + 360) % 360);
     });
     // THE SAME UNDO RECORD AS A TURN: the points back, the corners joined.
-    const flipped = { kind: 'rotate', before, detached, wells };
+    const flipped = { kind: 'rotate', before, detached, wells, arcs };
     const reframed = entries.filter(e => e.type === 'stair').map(({ item }) => reframeStair(item));
     const heldWells = holdMovedWells(before);
     const steps = [flipped, ...(edits.length ? [{ kind: 'props', edits }] : []), ...reframed.flatMap(r => r.steps),

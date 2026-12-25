@@ -470,6 +470,10 @@ if (!window.DraftRender2D) {
   // A painter's ink scale: the sheet zoom over its print zoom on LAYOUT and
   // REAL ESTATE, MODEL's TEXT LOCK multiplier, 1 when absent.
   const inkOf = env => (env && Number.isFinite(env.inkScale) && env.inkScale > 0 ? env.inkScale : 1);
+  // THE WORDS SIZED ON THEIR OWN (jb, 25 Dec 2026: "i might need to adjust the
+  // sizes of text for drawings"): a sheet viewport's TEXT SIZE, on top of the
+  // ink scale and on the lettering alone. 1 when absent.
+  const textScaleOf = env => (env && Number.isFinite(env.textScale) && env.textScale > 0 ? env.textScale : 1);
   function labelAlongLine2D(ctx, a, b, text, options = {}) {
     if (!text) return null;
     const {
@@ -1353,7 +1357,7 @@ if (!window.DraftRender2D) {
         .filter(Boolean).join(' · ');
       // On a sheet the lettering holds its printed size (jb, 19 Nov), by the
       // sheet's `inkScale` as the dimensions do; 1 at print and on MODEL.
-      const ink = Number.isFinite(env.inkScale) && env.inkScale > 0 ? env.inkScale : 1;
+      const ink = inkOf(env) * textScaleOf(env);
       const lines = [
         ...(name ? [{ text: name, font: `700 ${12 * ink}px 'Barlow Condensed', system-ui, sans-serif`, high: 16 * ink }] : []),
         ...(detail ? [{ text: detail, font: `600 ${11 * ink}px 'Barlow Condensed', system-ui, sans-serif`, high: 15 * ink }] : []),
@@ -2178,7 +2182,7 @@ if (!window.DraftRender2D) {
       ctx.setLineDash([]);
       if (options.tags === false || !Array.isArray(m.lines) || !m.lines.length) return;
       const c = toS({ x: m.at.x, y: 0, z: m.at.z });
-      const k = ink * (Number(m.size) > 0 ? Number(m.size) : 1);
+      const k = ink * textScaleOf(env) * (Number(m.size) > 0 ? Number(m.size) : 1);
       const lines = m.lines.map((text, i) => ({ text,
         font: `${i ? 600 : 700} ${(i ? 10 : 11) * k}px 'Barlow Condensed', system-ui, sans-serif`,
         high: (i ? 13 : 14) * k }));
@@ -2371,7 +2375,7 @@ if (!window.DraftRender2D) {
     if (tag && tag.stamp) {
       const world = Number(tag.heightFt) > 0 && Number(pxPerFt) > 0;
       const ink = env && Number.isFinite(env.inkScale) && env.inkScale > 0 ? env.inkScale : 1;
-      const namePx = world ? Number(tag.heightFt) * pxPerFt * NOTE_EM_PER_CAP : TAG_NAME_PX * ink;
+      const namePx = (world ? Number(tag.heightFt) * pxPerFt * NOTE_EM_PER_CAP : TAG_NAME_PX * ink) * textScaleOf(env);
       const k = namePx / TAG_NAME_PX;
       const subPx = TAG_SUB_PX * k, nameH = TAG_NAME_H * k, subH = TAG_SUB_H * k;
       const stamp = stampLayout(ctx, tag, env, namePx, subPx, nameH, subH, k);
@@ -2392,7 +2396,7 @@ if (!window.DraftRender2D) {
     // A SCREEN tag on a sheet holds its printed size, as a SCREEN note does
     // (jb, 19 Nov): the sheet's `inkScale`, 1 at print and on MODEL.
     const ink = env && Number.isFinite(env.inkScale) && env.inkScale > 0 ? env.inkScale : 1;
-    const namePx = world ? Number(tag.heightFt) * pxPerFt * NOTE_EM_PER_CAP : TAG_NAME_PX * ink;
+    const namePx = (world ? Number(tag.heightFt) * pxPerFt * NOTE_EM_PER_CAP : TAG_NAME_PX * ink) * textScaleOf(env);
     const k = namePx / TAG_NAME_PX;
     const subPx = TAG_SUB_PX * k, nameH = TAG_NAME_H * k, subH = TAG_SUB_H * k;
     ctx.save();
@@ -5893,15 +5897,15 @@ if (!window.DraftRender2D) {
   // its print zoom, as the dimensions take it: 1 at print, PDF and DXF and on
   // MODEL (which passes none), so a SCREEN note prints at the 12px it always
   // did and the desk view grows and shrinks it with the paper.
-  function noteBoxScreen2D(ctx, anchor, text, note, pxPerFt, inkScale) {
+  function noteBoxScreen2D(ctx, anchor, text, note, pxPerFt, inkScale, textScale = 1) {
     const k = Number.isFinite(inkScale) && inkScale > 0 ? inkScale : 1;
     const world = Number(note.heightFt) > 0 && Number(pxPerFt) > 0;
-    const fontPx = world ? Number(note.heightFt) * pxPerFt * NOTE_EM_PER_CAP : NOTE_SCREEN_PX * k;
+    const fontPx = (world ? Number(note.heightFt) * pxPerFt * NOTE_EM_PER_CAP : NOTE_SCREEN_PX * k) * textScale;
     // A DXF note set by its baseline keeps the file's bare block.
     const dxf = !NOTE_NODES.includes(note.node) && typeof note.baseline === 'string' && world;
-    const lineH = world ? fontPx * 1.2 : NOTE_LINE_H * k;
-    const padX = dxf ? 0 : world ? fontPx * 0.4 : NOTE_PAD_X * k;
-    const padY = dxf ? 0 : world ? fontPx * 0.25 : 4 * k;
+    const lineH = world ? fontPx * 1.2 : NOTE_LINE_H * k * textScale;
+    const padX = dxf ? 0 : world ? fontPx * 0.4 : NOTE_PAD_X * k * textScale;
+    const padY = dxf ? 0 : world ? fontPx * 0.25 : 4 * k * textScale;
     const fmt = noteHasFmt(note);
     const wrapEm = dxf ? 0 : noteWrapEm(note);
     ctx.save();
@@ -5980,7 +5984,7 @@ if (!window.DraftRender2D) {
     const preview = options.preview === true;
     const alpha = preview ? 0.6 : 1;
     const k = env && Number.isFinite(env.inkScale) && env.inkScale > 0 ? env.inkScale : 1;
-    const box = noteBoxScreen2D(ctx, anchor, text, note, options.pxPerFt, k);
+    const box = noteBoxScreen2D(ctx, anchor, text, note, options.pxPerFt, k, textScaleOf(env));
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = env.color;

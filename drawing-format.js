@@ -3757,6 +3757,20 @@ if (!window.DraftDrawingFormat) {
   const LAYOUT_PAPER_KEYS = ['11x17', '8.5x11', '9x12', '12x18', '17x22', '18x24', '22x34', '24x36', 'A3', 'A1'];
   const tbName = value => (typeof value === 'string' && value && value.length <= 64 ? value : null);
   const LAYOUT_ELEV_IDS = ['E1', 'E2', 'E3', 'E4'];
+  // A SHEET VIEWPORT'S TEXT SIZE (jb, 25 Dec 2026), CONSTRUCTION LAYOUT's and
+  // the REAL ESTATE PLAN's: a multiplier for each kind of lettering, a quarter
+  // to four times, only what is not 1. An elevation's window and door `sizes`
+  // may be 0, which leaves them off. Null when there is nothing to keep.
+  const cleanTextSize = raw => {
+    const out = {};
+    ['names', 'dims', 'other', 'sizes'].forEach(kind => {
+      const v = raw?.[kind];
+      if (typeof v !== 'number' || !Number.isFinite(v)) return;
+      if (kind === 'sizes' && v === 0) out[kind] = 0;
+      else if (v >= 0.25 && v <= 4 && Math.abs(v - 1) > 1e-6) out[kind] = v;
+    });
+    return Object.keys(out).length ? out : null;
+  };
   // TWO MORE KINDS (jb, 9 Nov), each with its own reference:
   //   schedule  → table, 'door' or 'window' -- the opening schedule it lists
   //   detail    → detail, the wall section or one of its three windows
@@ -3890,6 +3904,7 @@ if (!window.DraftDrawingFormat) {
       const base = { id, kind, pif, xIn, yIn, sheet, ...(crop ? { crop } : {}),
         ...(Object.keys(hologram).length ? { hologram } : {}),
         ...(layersOff.length ? { layersOff } : {}),
+        ...(cleanTextSize(viewport?.textSize) ? { textSize: cleanTextSize(viewport.textSize) } : {}),
         ...(hologramsOff.length ? { hologramsOff } : {}),
         // THE PHOTOS UNDER ITS VIEW LEFT OUT (jb, 7 Dec 2026); absent = shown.
         ...(viewport?.photosOff === true ? { photosOff: true } : {}),
@@ -4288,6 +4303,7 @@ if (!window.DraftDrawingFormat) {
     projectFileLabel,
     projectFolderName,
     checkEnvelope,
+    cleanTextSize,
     point,
     levelId,
     levels,

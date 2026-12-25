@@ -179,6 +179,23 @@ Guard:  tests/save-as-shelf-ask.spec.js; model-html-gestures declares the
 ```
 
 ```
+2026-12-25  FLIP LEFT ARCS, SIGNS AND DIMENSIONS BEHIND (THE FULL AUDIT)
+Seen:   every pickable item put through every command and its UNDO, the
+        drawing read back. An arc flipped bent the wrong way; a wall flipped
+        left its sign, outlet and window well on the old side; a dimension on
+        a wall turned 90 closed to a dot, and UNDO left it so; a hologram
+        with nothing on the level in view lost its place; a ceiling light
+        stayed when the rest was moved; a mirrored suite's stair and arcs
+        were the wrong hand on the elevations.
+Cause:  a mirror changes left for right, and FLIP, MIRROR and the hologram
+        each listed only some of what has a left and a right.
+Fix:    model/09 turnArcsOver, crossHung, hologramSpread; model/15
+        followDimLinks turns the dimension with its wall; hologram.js
+        placed. Branch: claude/audit-flip-turn.
+Guard:  tests/flip-keeps-the-hand.spec.js
+```
+
+```
 2026-12-24  A SHOWER'S SIZE MARK WRONG, WHATEVER WAS TYPED (NORTH POINT)
 Seen:   "the shower is marked wrong, and im not able to change the numbers"
         -- a 36 x 72 shower marked 36X36.
@@ -207,6 +224,19 @@ Guard:  tests/fin-corner-gable-piece.spec.js (front view, both upper
 ```
 
 ```
+2026-12-25  CTRL+SHIFT+Z DID NOTHING AFTER CTRL+Z (THE FULL AUDIT)
+Seen:   REDO pressed after a plain UNDO: nothing, on every item in the
+        program. It worked only after a jump in the UNDO / REDO list.
+Cause:  each UNDO was noted as an edit, a new version at the front, so
+        there was never a version ahead to step forward to.
+Fix:    an UNDO moves the cursor back to the version it lands on and keeps
+        what it undid ahead of it (model/16 historyUndone). The list also
+        names elevators, signs, railings and floor holes, not "settings".
+        Branch: claude/audit-redo.
+Guard:  tests/history-tab.spec.js
+```
+
+```
 2026-12-24  MIRROR LEFT A TOILET AND VANITY BEHIND (NORTH POINT)
 Seen:   a washroom's fixtures wanted on the wall round the corner: "select
         the 1st point of the 'reflection line' ... then make a 45 line down
@@ -230,6 +260,21 @@ Cause: a suite wall that lines up with the shell's is left to the shell, and
 Fix:   the walls taken go along to the painter as `takenWalls`, to stand on
        and not to draw (hologram.js, layout-plan.js).
 Guard: tests/suite-pieces-on-shell-wall.spec.js
+```
+
+```
+2026-12-25  A WALL CORNER WALKED A HAIR EVERY PAINT (NORTH POINT, THE AUDIT)
+Seen:   one suite wall's end stood somewhere new after every edit, always by
+        the same hair and the same way. jb had asked "think i have a crooked
+        wall again?" and found an extra 1/8" before.
+Cause:  a room's corner saved a hair off a wall's end is joined to it when
+        the file opens (a thousandth of a foot or closer), one point for
+        both. Its link then stood it that hair off itself, every paint, and
+        the wall went with it: up to 1/85" a paint.
+Fix:    a corner that is its wall's own end stands off nothing (model/01
+        followRoomLinks, and as the file opens, model/17). Branch:
+        claude/audit-corner-creep.
+Guard:  tests/room-corner-stays.spec.js
 ```
 
 ```
@@ -303,6 +348,19 @@ Guard:  tests/hands-wait-for-page.spec.js
 ```
 
 ```
+2026-12-25  A SIGN PRINTED ON NO SHEET (THE AUDIT)
+Seen:   a SIGN stood on MODEL's elevations and in ROUGH 3D, not on the
+        CONSTRUCTION LAYOUT's ELEVATIONS nor on EXT. FINISH.
+Cause:  the elevation painter asks signs.js for the letters, and neither
+        page loaded it. Nothing says so: a missing module draws nothing.
+Fix:    both load it, draw again when the font is in, and a print waits for
+        it (LAYOUT `_signsIn`). Fonts load for a hologram's signs too.
+        Branch: claude/audit-print-signs.
+Guard:  tests/signs.spec.js, "the ELEVATION sheet and EXT. FINISH draw the
+        letters"
+```
+
+```
 2026-12-18  SUITE PLANNER FORGETS THE FILE ON F5 (NORTH POINT COMPILED PLAN)
 Seen:   "when i press F5 the file that is loaded is removed and goes to
         empty with no file loaded".
@@ -323,6 +381,20 @@ Cause:  the BUILD key with the toilet on it armed whatever fixture was used
 Fix:    that key gives a toilet; any lit fixture button pressed again goes
         back to SELECT. Branch: claude/fixture-buttons-off.
 Guard:  tests/fixture-buttons-off.spec.js
+```
+
+```
+2026-12-25  THE PDF PRINTED WINDOW SIZES WITH NO WINDOWS (NORTH POINT)
+Seen:   ELEVATION E1 at 1" = 20': on screen the windows, in the PDF a row of
+        "W 30 X 42" with the windows gone behind them.
+Cause:  a tag that does not fit its window is drawn on a paper patch, off
+        only when a foot is under half the tag's height; 1" = 20' is just
+        over half. The patch is wider than the window and half as tall.
+Fix:    off under three quarters (cut-view.js drawSizeTag): 3/32" and up
+        keep every tag, 1/16", 1" = 20' and smaller draw the windows. A tag
+        moved or sized by hand always draws. Branch:
+        claude/audit-elevation-tags.
+Guard:  tests/elevation-size-tags-move.spec.js, "on a small scale sheet"
 ```
 
 ```
@@ -360,6 +432,19 @@ Guard:  proto/suite-plan-harness.js (compiled plan and LOCK checks),
 ```
 
 ```
+25 Dec 2026 -- THE REAL ESTATE PLAN DREW AN EMPTY SHELL (NORTH POINT)
+Seen:  in the full audit, a building with its suites and care rooms placed
+       showed bare walls on the REAL ESTATE PLAN. jb: "Show suites there".
+Cause: the suites are holograms, and that page never loaded hologram.js. A
+       drawing made of holograms alone was offered no plan at all.
+Fix:   hologram.js paintListing draws each as the house is drawn there: solid
+       walls, no sizes, the page's own ink. The page frames them and gives
+       their floors a plan. A customer's copy keeps TEXT OFF off
+       (sheet-styles.js record).
+Guard: tests/realestate-holograms.spec.js.
+```
+
+```
 2026-12-24  THE WHOLE PLAN CAME IN WHERE A SUITE WAS PICKED (NORTH POINT)
 Seen:  LAYOUT, + ADD VIEWPORT, OPEN A .DRAFT FILE, a suite's file, then a
        click on the sheet: the plan open here went down, twice.
@@ -369,6 +454,20 @@ Cause: nothing on the other file's list was picked yet, and a press with
 Fix:   that press puts nothing down and says to pick. Every suite of the
        plan is offered under SHELVES, and its window follows the suite.
 Guard: tests/layout-from-other-file.spec.js
+```
+
+```
+25 Dec 2026 -- ROOM NAMES PILED UP ON A SMALL SCALE SHEET (NORTH POINT)
+Seen:  at 1" = 30' and smaller the room names cover the plan. jb: "don't take
+       out tight names automatically, allow the user to adjust it or turn it
+       off if he wants too".
+Fix:   TEXT SIZE on a viewport's right-click menu, CONSTRUCTION LAYOUT and REAL
+       ESTATE PLAN: room names, dimensions, notes and marks, and an elevation's
+       window sizes, each - / + and ON / OFF. Saved on the viewport
+       (`textSize`). Nothing is hidden or resized unless the user does it.
+Also:  a hologram's words did not follow the sheet's zoom on screen, and its
+       pass under an elevation reset the elevation's own text scale.
+Guard: tests/sheet-text-size.spec.js.
 ```
 
 ```

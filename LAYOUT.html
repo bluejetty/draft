@@ -155,6 +155,8 @@
 <script src="./fen-labels.js"></script>
 <script src="./railings.js"></script>
 <script src="./pony-walls.js"></script>
+<!-- SIGNS (jb, 17 Dec 2026): raised lettering, on the elevations. -->
+<script src="./signs.js"></script>
 <script src="./cut-view.js"></script>
 <script src="./cut-view-env.js"></script>
 <!-- THE SCHEDULES AND THE WALL SECTION (jb, 9 Nov): the door / window
@@ -743,6 +745,16 @@
     font-size:10px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color: var(--ink-secondary); }
   #lay-layers .lay-layers-group { grid-column:1 / -1; margin-top:4px; font-family:'Barlow Condensed', system-ui, sans-serif;
     font-size:10px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color: var(--ink-secondary); }
+  /* TEXT SIZE: a kind of lettering a row, its size between - and +. */
+  #lay-layers .lay-text-row { display:flex; align-items:center; gap:4px; margin-bottom:3px; }
+  #lay-layers .lay-text-row .lay-pick { margin:0; }
+  #lay-layers .lay-text-row .lay-layers-row { flex:1 1 auto; min-width:0; }
+  #lay-layers .lay-text-name { flex:1 1 auto; padding-left:8px; font-family:'Barlow Condensed', system-ui, sans-serif;
+    font-size:12px; font-weight:600; letter-spacing:0.04em; color: var(--ink-primary); }
+  #lay-layers .lay-text-step { flex:0 0 30px; width:30px; text-align:center; font-size:15px; }
+  #lay-layers .lay-text-step:disabled { opacity:0.4; cursor:default; }
+  #lay-layers .lay-text-now { flex:0 0 40px; text-align:center; font-family:'Barlow Condensed', system-ui, sans-serif;
+    font-size:12px; font-weight:600; color: var(--ink-primary); }
   #lay-layers .lay-layers-foot { display:flex; gap:4px; margin-top:6px; }
   #lay-layers .lay-layers-foot .lay-pick { margin:0; text-align:center; }
   #lay-rename { position:fixed; z-index:40; height:24px; padding:0 6px; box-sizing:border-box;
@@ -1969,6 +1981,11 @@ class Component extends PageLogic {
     }
     // THE OTHER FILES' COPIES, each painted through its own context.
     this._sourceCtx = new WeakMap();
+    // A SIGN'S LETTERS come from its font, read on first use (signs.js): the
+    // sheets are drawn again once it is in, and a print waits for it.
+    const SG = window.DraftSigns;
+    const sheetSigns = SG ? SG.signsOf({ ...saved, layout }) : [];
+    this._signsIn = SG && SG.missing(sheetSigns).length ? SG.load(sheetSigns).then(() => this._draw()) : null;
     (layout?.sources || []).forEach(src => window.DraftWallTypes?.adoptDrawing?.(src.drawing));
     const patch = {
       sources: layout?.sources || [],
@@ -4225,7 +4242,9 @@ class Component extends PageLogic {
           window.DraftHologram.paint(ctx, toS, this._viewportSaved(viewport), viewport.levelId,
             { view: viewport.view || 'plan', show, paperColor: '#ffffff',
               // SHOW LAYERS reaches the holograms too (jb, 25 Nov 2026).
-              viewportLayersOff: this._viewportLayersOff(viewport) });
+              viewportLayersOff: this._viewportLayersOff(viewport),
+              // THE SUITES' WORDS AT THEIR PRINTED SIZE, as the sheet's own.
+              inkScale: zoom / PRINT_PX_PER_IN, textSize: viewport.textSize });
         }
         // In a DXF, the existing house is its own layer, and what the plan
         // draws outside a tagged piece falls on A-PLAN.
@@ -4263,6 +4282,8 @@ class Component extends PageLogic {
           // on screen, in print, in the PDF and in the DXF alike. Null is
           // the whole drawing, which is every viewport saved before this.
           layersOff: this._viewportLayersOff(viewport),
+          // AND ITS OWN TEXT SIZE (jb, 25 Dec 2026).
+          textSize: viewport.textSize,
           // BLACK AND WHITE (the print package's B&W): the electric prints a
           // black thin-medium line instead of red (jb, 6 Dec 2026).
           electricMono: opts.mono === true,
@@ -4377,6 +4398,8 @@ class Component extends PageLogic {
           // are the one thing in the viewport that does not scale with the
           // sheet.
           inkScale: zoom / PRINT_PX_PER_IN,
+          // THIS VIEWPORT'S TEXT SIZE (jb, 25 Dec 2026), or its sizes off.
+          textSize: viewport.textSize,
           extents,
           paperColor: '#ffffff',
           // THE FINISHES SET ON EXT. FINISH -- siding, shake, stucco, bands,
@@ -4396,7 +4419,8 @@ class Component extends PageLogic {
           // THE EXISTING HOUSE UNDER IT (hologram PR 5), in this viewport's
           // EXISTING, DEMO and NEW.
           ...(window.DraftHologram ? window.DraftHologram.cutOptions(ctx, full.wIn * zoom, full.hIn * zoom,
-            cut, this._viewportSaved(viewport), { show: this._viewportHologramShow(viewport), paperColor: '#ffffff' }) : {}),
+            cut, this._viewportSaved(viewport), { show: this._viewportHologramShow(viewport), paperColor: '#ffffff',
+              inkScale: zoom / PRINT_PX_PER_IN, textSize: viewport.textSize }) : {}),
         });
         ctx.restore();
       }
@@ -5316,6 +5340,10 @@ class Component extends PageLogic {
       { key: 'show-layers', label: 'SHOW LAYERS', on: plan,
         title: plan ? 'Switch this viewport\'s layers on and off' : 'Only a plan viewport has layers to switch',
         run: (x, y) => this._openLayersCard(id, x, y) },
+      { key: 'text-size', label: 'TEXT SIZE', on: Boolean(this._textKindsOf(viewport)),
+        title: this._textKindsOf(viewport) ? 'Make this viewport\'s words bigger or smaller, or switch them off'
+          : 'Only a plan, an elevation or a section has text to size',
+        run: (x, y) => this._openTextCard(id, x, y) },
       { rule: true },
       { key: 'edit-in-model', label: 'EDIT IN MODEL SPACE', on: Boolean(url),
         title: url && isLibDetail(viewport) ? `Open ${src?.name || 'the details library'} at this detail; BACK TO HOUSE brings you back to this sheet`
@@ -5520,6 +5548,77 @@ class Component extends PageLogic {
     this._paintLayersCard();
   }
 
+  // ── TEXT SIZE (jb, 25 Dec 2026: "i might need to adjust the sizes of text
+  // for drawings ... allow the user to adjust it or turn it off if he wants
+  // too") ── a card of its own in the SHOW LAYERS card's place: each kind of
+  // lettering with − and +, and ON / OFF. Saved on the viewport as `textSize`.
+  _textKindsOf(viewport) {
+    const which = viewport?.kind === 'plan' ? 'plan'
+      : viewport?.kind === 'elevation' || viewport?.kind === 'section' ? 'cut' : null;
+    return which ? window.DraftViewportKit.textKinds(which) : null;
+  }
+
+  _openTextCard(id, clientX, clientY) {
+    const viewport = this.state.viewports.find(v => v.id === id);
+    if (!this._textKindsOf(viewport)) return;
+    this._layersCard = { id, text: true, left: clientX, top: clientY };
+    this._paintLayersCard();
+  }
+
+  _setTextSize(id, sizes) {
+    const clean = window.DraftDrawingFormat.cleanTextSize(sizes);
+    this.setState({
+      viewports: this.state.viewports.map(viewport => {
+        if (viewport.id !== id) return viewport;
+        const { textSize: _old, ...rest } = viewport;
+        return clean ? { ...rest, textSize: clean } : rest;
+      }),
+      auto: false,
+    }, () => { this._persistLayout(); this._draw(); });
+  }
+
+  _paintTextRows(card, viewport, el, chip) {
+    const kit = window.DraftViewportKit;
+    const sizes = viewport.textSize || {};
+    const layersOff = new Set(viewport.layersOff || []);
+    card.append(el('div', 'lay-layers-note', 'THIS VIEWPORT ONLY · 100% IS THE USUAL PRINTED SIZE'));
+    this._textKindsOf(viewport).forEach(kind => {
+      const isOff = kind.zeroOff ? sizes[kind.id] === 0 : Boolean(kind.layers) && kind.layers.every(l => layersOff.has(l));
+      const now = sizes[kind.id] > 0 ? sizes[kind.id] : 1;
+      const line = el('div', 'lay-text-row');
+      line.dataset.textKind = kind.id;
+      if (kind.zeroOff || kind.layers) {
+        const state = isOff ? 'OFF' : 'ON';
+        const press = chip('', isOff, isOff ? `Show ${kind.label} again` : `Switch ${kind.label} off in this viewport`, () => {
+          if (kind.zeroOff) this._setTextSize(viewport.id, { ...sizes, [kind.id]: isOff ? 1 : 0 });
+          else this._toggleViewportLayers(viewport.id, kind.layers);
+        }, ' lay-layers-row');
+        press.append(el('span', `lay-onoff lay-onoff-${state.toLowerCase()}`, state), el('span', 'lay-layers-name', kind.label));
+        press.dataset.textOnoff = state;
+        line.append(press);
+      } else line.append(el('span', 'lay-text-name', kind.label));
+      const step = (word, dir) => {
+        const to = kit.textStep(now, dir);
+        const b = chip(word, false, `${kind.label} ${dir > 0 ? 'bigger' : 'smaller'}`,
+          () => this._setTextSize(viewport.id, { ...sizes, [kind.id]: to }), ' lay-text-step');
+        b.dataset.textStep = String(dir);
+        b.setAttribute('aria-label', b.title);
+        b.disabled = isOff || to == null;
+        return b;
+      };
+      const shown = el('span', 'lay-text-now', `${Math.round(now * 100)}%`);
+      shown.dataset.textNow = '1';
+      line.append(step('−', -1), shown, step('+', 1));
+      card.append(line);
+    });
+    const foot = el('div', 'lay-layers-foot');
+    const reset = chip('RESET SIZES', false, 'Every size back to 100%', () => this._setTextSize(viewport.id, {}));
+    reset.dataset.textReset = '1';
+    reset.disabled = !viewport.textSize;
+    foot.append(reset);
+    card.append(foot);
+  }
+
   // THE KINDS OF A GROUP, BESIDE IT (jb, 25 Nov 2026: "when you scroll over
   // it could show different categories"). Over the row or its arrow the
   // list stands beside the card; a press on the arrow pins it open for a
@@ -5605,13 +5704,18 @@ class Component extends PageLogic {
       return button;
     };
     const head = el('div', 'lay-layers-head');
-    head.append(el('div', 'lay-layers-title', `SHOW LAYERS · ${this._viewportTitle(viewport)}`));
+    head.append(el('div', 'lay-layers-title', `${open.text ? 'TEXT SIZE' : 'SHOW LAYERS'} · ${this._viewportTitle(viewport)}`));
     const close = el('button', 'lay-layers-close', '×');
     close.type = 'button';
     close.setAttribute('aria-label', 'Close');
     close.addEventListener('click', () => this._closeLayersCard());
     head.append(close);
     card.append(head);
+    if (open.text) {
+      this._paintTextRows(card, viewport, el, chip);
+      this._placeLayersCard(card, open);
+      return;
+    }
     card.append(el('div', 'lay-layers-note', 'THIS VIEWPORT ONLY · PRESS A ROW TO SWITCH IT'));
     card.append(el('div', 'lay-layers-section', 'LAYERS'));
     Component.VIEWPORT_LAYER_GROUPS.forEach(group => {
@@ -5705,6 +5809,10 @@ class Component extends PageLogic {
       });
       card.append(grid);
     }
+    this._placeLayersCard(card, open);
+  }
+
+  _placeLayersCard(card, open) {
     card.hidden = false;
     const w = card.offsetWidth, h = card.offsetHeight;
     const left = Math.max(4, Math.min(open.left, window.innerWidth - w - 4));
@@ -7750,6 +7858,7 @@ class Component extends PageLogic {
       canvas.width = canvas.height = 0;
     };
     try {
+      await this._signsIn;
       // THE 3D VIEWS, drawn sharp for paper before the sheets are.
       if (this.state.viewports.some(v => isView3d(v) && sheets.includes(v.sheet || 1))) {
         this._printMessage = 'Drawing the 3D views\u2026';

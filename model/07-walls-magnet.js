@@ -1761,6 +1761,11 @@
     (window.ModelElevators?.snapNodes?.() || []).forEach(v => {
       if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
     });
+    // AND A ROOM TAG'S AREA CORNERS while a LINE or DIMENSION is drawn (jb,
+    // 25 Dec 2026, with the beams above).
+    roomShapeNodes().forEach(v => {
+      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+    });
     stairSnapNodes().forEach(v => {
       if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
     });
@@ -1787,6 +1792,9 @@
     });
     return out;
   };
+  const roomShapeNodes = () => (!BEAM_END_TOOLS.has(activeTool) || !drawing ? []
+    : roomTags().flatMap(tag => roomShapeOf(tag) || [])
+      .filter(v => Number.isFinite(v?.x) && Number.isFinite(v?.z)).map(v => ({ x: v.x, y: 0, z: v.z })));
   const dimensionDivideNodes = () => {
     const R = window.DraftRender2D;
     if (!R?.dimensionDividePoints2D) return [];
@@ -1830,15 +1838,20 @@
   // box corner, a deck's too (the peninsula's and the CORNER cabinet's),
   // and every corner of the counter as it is drawn -- its overhang, where it
   // turns, and where it stops against a wall (fixtureDimCorners).
+  // AND A LINE (jb, 25 Dec 2026, "do the snapping", off the audit's list: a
+  // line caught neither a beam's end nor a cabinet that stands on no wall).
+  // The point is copied (a line keeps its own ends), and never while SELECT
+  // or MOVE carries the thing itself.
+  const BEAM_END_TOOLS = new Set(['dimension', 'line']);
   const beamDimEnds = () => {
-    if (activeTool !== 'dimension' || !drawing) return [];
+    if (!BEAM_END_TOOLS.has(activeTool) || !drawing) return [];
     const out = [];
     beams().forEach(b => [b.start, b.end].forEach(v => {
       if (v && Number.isFinite(v.x) && Number.isFinite(v.z)) out.push(v);
     }));
     return out;
   };
-  const FIXTURE_NODE_TOOLS = new Set(['floor', 'shape', 'dimension']);
+  const FIXTURE_NODE_TOOLS = new Set(['floor', 'shape', 'dimension', 'line']);
   const fixtureNodes = () => {
     if (!FIXTURE_NODE_TOOLS.has(activeTool)) return [];
     if (activeTool === 'dimension') return fixtureDimCorners();
