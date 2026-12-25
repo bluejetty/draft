@@ -1158,6 +1158,20 @@ if (!window.DraftFixtureGeometry) {
     const mids = kind === 'pantryshelf' ? Math.max(0, Math.min(BUILT_IN_MAX_MIDS, Math.round(Number(fixture.mids) || 0))) : 0;
     return { kind, depth, thick, shelves, rod, panelH, ends, endH, mids };
   };
+  // THE WORDS A SHELF WEARS ON THE PLAN (jb, 24 Dec 2026: "an option to turn
+  // on a text on that will say SHELF by default (and the user can change the
+  // text if he wants)" -- "i won't want it in most case, just sometimes" --
+  // "i'm thinking SHELF does the job"). A CLOSET SHELF says nothing until
+  // TEXT is turned on, then SHELF; a PANTRY SHELF goes on saying how many it holds
+  // (jb, 1 Dec 2026) until it is turned off. The drafter's own words win.
+  const builtInText = fixture => {
+    if (!isBuiltIn(fixture) || !SHELF_KINDS.includes(fixture.kind)) return { on: false, words: '', own: false };
+    const pantry = fixture.kind === 'pantryshelf';
+    const own = typeof fixture.text === 'string' ? fixture.text.trim() : '';
+    const n = pantry ? builtInParts(fixture).shelves.length : 0;
+    return { on: pantry ? fixture.textOn !== false : fixture.textOn === true,
+      words: own || (pantry ? `${n} ${n === 1 ? 'SHELF' : 'SHELVES'}` : 'SHELF'), own: !!own };
+  };
   // WHERE THE MIDDLE SUPPORTS STAND between a run's two ends `a0` < `a1`
   // (with `in0` / `in1` taken by side panels there): the space between the
   // ends' inner faces split into equal bays, `n` boards `t` thick between
@@ -1513,6 +1527,7 @@ if (!window.DraftFixtureGeometry) {
     BUILT_IN_DEFAULTS,
     isBuiltIn,
     builtInParts,
+    builtInText,
     builtInFace,
     builtInRunEnds,
     builtInPanelEnds,

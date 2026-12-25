@@ -3267,13 +3267,23 @@ if (!window.DraftRender2D) {
       ctx.restore();
     }
     // A CLOSET SHELF CARRIES NO WORDS (jb, 1 Dec 2026: "the shef and rod
-    // doesn't need the 'SHELF AND ROD' text"): its wood and dashed rod say it.
-    const word = parts.kind === 'pantryshelf'
-      ? `${parts.shelves.length} ${parts.shelves.length === 1 ? "SHELF" : "SHELVES"}`
-      : null;
-    if (word && pxPerFt > 14 && (a1 - a0) * pxPerFt > 50) {
+    // doesn't need the 'SHELF AND ROD' text"): its wood and dashed rod say
+    // it -- until its TEXT is turned on in OBJ / PROP (jb, 24 Dec 2026).
+    const said = window.DraftFixtureGeometry.builtInText(fixture);
+    const word = said.on ? said.words : null;
+    // TURNED ON BY HAND, it shows wherever it fits the shelf's length: a
+    // sheet at 1/8" is under the size the pantry's own count waits for.
+    const asked = fixture.textOn === true || said.own;
+    ctx.font = `600 ${9 * textInkOf(env)}px 'Barlow Condensed', system-ui, sans-serif`;
+    const fits = !!word && (asked ? ctx.measureText(word).width <= (a1 - a0) * pxPerFt - 4
+      : pxPerFt > 14 && (a1 - a0) * pxPerFt > 50);
+    if (fits) {
       const depth = parts.shelves.length ? Math.max(...parts.shelves.map(sh => sh.d)) : 0;
-      const off = parts.rod && parts.rod.off < depth ? (parts.rod.off + depth) / 2 : depth / 2;
+      // CENTRED IN THE SHELF ("centered in the shelf running paralel with the
+      // shelf length"); with a rod under it, in the wider side of the rod's
+      // dashed line, so the two never cross.
+      const rodAt = parts.rod && parts.rod.off < depth ? parts.rod.off : null;
+      const off = rodAt == null ? depth / 2 : rodAt >= depth - rodAt ? rodAt / 2 : (rodAt + depth) / 2;
       // In the middle bay, off any MIDDLE SUPPORT standing at the centre.
       const FGw = window.DraftFixtureGeometry;
       const endsW = FGw.builtInPanelEnds(fixture);
@@ -3282,7 +3292,6 @@ if (!window.DraftRender2D) {
       const bay = bays[Math.floor((bays.length - 1) / 2)];
       const c = P((bay[0] + bay[1]) / 2, at(Math.max(off, 0.25)));
       ctx.fillStyle = env.FIXTURE_COLOR;
-      ctx.font = `600 ${9 * textInkOf(env)}px 'Barlow Condensed', system-ui, sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       // ALONG THE SHELF'S LENGTH (jb, 4 Dec 2026), as its size marks run.
       wordAlongPiece2D(ctx, P, a0, a1, cFront, word, c);
