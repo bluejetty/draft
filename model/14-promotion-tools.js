@@ -1118,6 +1118,10 @@
         btn.addEventListener('click', () => {
           // A PLACEHOLDER KEY says it is coming and arms nothing.
           if (tool.placeholder) { sayOnStrip(`${tool.name} is coming soon.`); return; }
+          // THE KEY WITH THE TOILET ON IT GIVES A TOILET (jb, 24 Dec 2026:
+          // "if i select toilet it gives me a shelf instead"). It used to
+          // give whatever fixture was placed last. ENTER's repeat still does.
+          if (tool.id === 'fixture' && pressFixtureKey && !selectPicking) { pressFixtureKey(); return; }
           pressToolKey(tool.id);
         });
         return btn;
