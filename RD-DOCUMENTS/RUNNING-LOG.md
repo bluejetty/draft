@@ -310,6 +310,20 @@ Guard:  tests/fixture-buttons-off.spec.js
 ```
 
 ```
+2026-12-25  THE PDF PRINTED WINDOW SIZES WITH NO WINDOWS (NORTH POINT)
+Seen:   ELEVATION E1 at 1" = 20': on screen the windows, in the PDF a row of
+        "W 30 X 42" with the windows gone behind them.
+Cause:  a tag that does not fit its window is drawn on a paper patch, off
+        only when a foot is under half the tag's height; 1" = 20' is just
+        over half. The patch is wider than the window and half as tall.
+Fix:    off under three quarters (cut-view.js drawSizeTag): 3/32" and up
+        keep every tag, 1/16", 1" = 20' and smaller draw the windows. A tag
+        moved or sized by hand always draws. Branch:
+        claude/audit-elevation-tags.
+Guard:  tests/elevation-size-tags-move.spec.js, "on a small scale sheet"
+```
+
+```
 2026-12-18  COLUMN EDGE MISSING ON THE SIDE VIEW (TIMBER)
 Seen:   "on the side view the thick line is missing in that location" --
         the front stucco column's outside edge, from the porch roof up to
