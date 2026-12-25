@@ -3167,8 +3167,94 @@
   // neighbours' corners, assemblies keep their shape and one UNDO takes each
   // press back. Up is up the sheet.
   const NUDGE_FT = 1 / 12;
+  // DOORS, WINDOWS AND WHAT STANDS ON A WALL SLIDE ALONG IT (jb, 25 Dec 2026:
+  // the arrows left them where they were). An arrow pointing along the wall
+  // moves it the full step that way, a slanted wall's too; one pointing
+  // across it does nothing and says so. EXACTLY the step: no catch, or a
+  // piece touching its neighbour would be pulled back at every press.
+  const nudgeAlong = (u, dx, dz) => {
+    const step = Math.hypot(dx, dz), dot = dx * u.x + dz * u.z;
+    return Math.abs(dot) > step * 0.5 ? Math.sign(dot) * step : 0;
+  };
+  const nudgeOpenings = (dx, dz) => {
+    const G = window.DraftGeometry2D;
+    const items = selection.map(entry => entry.item);
+    const plans = [];
+    for (const o of items) {
+      const host = (drawing.walls || []).find(w => String(w.id) === String(o.wallId));
+      const frame = host && openingSlideFrame(host);
+      const k = frame ? nudgeAlong(frame.u, dx, dz) : 0;
+      if (k) plans.push({ o, host, want: Number(o.offset) + k });
+    }
+    if (!plans.length) { sayOnStrip('A door or window slides along its wall only -- use the arrows that point along it.'); return; }
+    // ALL OF THEM OR NONE, so a set keeps its spacing.
+    for (const p of plans) {
+      const c = G.clampOpeningToWall(p.host, p.want, p.o.width, { walls: openingHostSiblings(p.host), thicknessFt: openingThicknessFt() });
+      if (!c || Math.abs(c.offset - p.want) > 1e-4) { sayOnStrip(`The ${openingNoun(p.o)} is as far as its wall carries it that way.`); return; }
+      const clash = (drawing.fenestrations || []).find(x => !items.includes(x) && openingClashAt(p.o, p.want, Number(p.o.width) || 0) === x);
+      if (clash) { sayOnStrip(`The ${openingNoun(p.o)} would run into the ${openingNoun(clash)} beside it.`); return; }
+    }
+    const steps = plans.map(({ o, want }) => {
+      const step = { kind: 'move-opening', opening: o, was: o.offset, ...openingSlideWas(o) };
+      o.offset = want;
+      return step;
+    });
+    foldRedim(steps[steps.length - 1]);
+    undoStack.push(steps.length > 1 ? { kind: 'batch', steps } : steps[0]);
+    markDirty();
+    sayOnStrip(`Slid ${feetLabel(Math.hypot(dx, dz))} along ${plans.length > 1 ? 'their walls' : 'its wall'}. UNDO puts ${plans.length > 1 ? 'them' : 'it'} back.`);
+  };
+  // False for pieces that stand free: those go any way, as a line does.
+  const nudgeFixtures = (dx, dz) => {
+    const items = selection.map(entry => entry.item);
+    const FG = window.DraftFixtureGeometry;
+    if (!items.some(f => f.wallId != null || (f.kind !== 'island' && FG.islandHolding(fixtures(), f)))) return false;
+    const far = { x: 1e4, z: 1e4 };          // no tab, no end: the piece itself
+    const tub = items.find(f => f.kind === 'tub' && f.endWallId);
+    if (tub) { sayOnStrip('That TUB is held in its corner -- drag it out of it first.'); return true; }
+    const one = items.length === 1 ? fixtureMoveBegin(items[0], far) : null;
+    const block = one ? null : fixtureSetSlide(far);
+    const frame = one ? one.frame : block?.frame;
+    if (!frame) {
+      sayOnStrip('Pieces on different walls do not slide together -- pick the ones on one wall.');
+      return true;
+    }
+    const u = { x: frame.ux, z: frame.uz };
+    const island = one && one.fixture.kind === 'island';
+    const k = nudgeAlong(u, dx, dz);
+    if (!k && !island) {
+      sayOnStrip(`${one ? `${fixtureLabel(one.fixture)} slides along its wall` : 'They slide along their wall'} only -- use the arrows that point along it.`);
+      return true;
+    }
+    const to = island ? { x: far.x + dx, z: far.z + dz } : { x: far.x + u.x * k, z: far.z + u.z * k };
+    const heldOff = snapHeldOff, foot = footOn;
+    const edits = (one || block).edits;
+    snapHeldOff = true; footOn = false;
+    try { if (one) fixtureMoveTo(one, to); else fixtureSetTo(block, to); } finally { snapHeldOff = heldOff; footOn = foot; }
+    const back = () => edits.forEach(({ item, before }) => {
+      Object.keys(item).forEach(key => { if (!(key in before)) delete item[key]; });
+      Object.assign(item, before);
+    });
+    const covered = items.flatMap(f => openingsUnderFireplace(f));
+    if (covered.length) { back(); sayOnStrip(`The FIREPLACE would cover the ${openingWords(covered[0])}.`); return true; }
+    // NEVER HOPPED OVER ITS NEIGHBOUR to the free wall past it.
+    const hopped = one && !island && Math.abs(Number(one.fixture.offset) - one.was.offset) > Math.abs(k) + 1e-6;
+    if (hopped || !(one || block).moved || (!one && Math.abs(block.along) < 1e-6)) {
+      back();
+      sayOnStrip(`${one ? fixtureLabel(one.fixture) : 'They'} can't go further that way -- something stands there, or the wall ends.`);
+      return true;
+    }
+    if (one && !one.island && !island) rehostSlid(one.fixture);
+    undoStack.push({ kind: 'props', edits });
+    markDirty();
+    sayOnStrip(`Slid ${feetLabel(Math.hypot(dx, dz))}${island ? '' : one && one.island ? ' inside its island' : ` along ${one ? 'its' : 'their'} wall`}. UNDO puts ${one ? 'it' : 'them'} back.`);
+    return true;
+  };
   const nudgeSelection = (dx, dz) => {
     if (!selection.length) return false;
+    const all = type => selection.every(entry => entry.type === type);
+    if (all('fenestration')) { nudgeOpenings(dx, dz); setSelection([...selection]); paint(); return true; }
+    if (all('fixture') && nudgeFixtures(dx, dz)) { setSelection([...selection]); paint(); return true; }
     // A DECK STAIR slides along its deck's edge (model/26).
     if (selection.length === 1 && selection[0].type === 'deckstair' && window.ModelDeckStairs) {
       if (!window.ModelDeckStairs.nudge(selection[0].item, dx, dz)) sayOnStrip('DECK STAIR: it slides along its deck edge only, and that edge ends there.');
@@ -3190,7 +3276,7 @@
     const set = selectionMoveSet();
     if (!set.before.length) {
       set.detached.forEach(x => { x.wall[x.key] = x.orig; });
-      sayOnStrip('The arrows move walls, lines, shapes, floors, stairs and assemblies; slide a door or window along its wall.');
+      sayOnStrip('The arrows do not move that -- drag it instead.');
       return true;
     }
     if (set.slide) ({ dx, dz } = slideDelta(set.slide, dx, dz));
