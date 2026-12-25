@@ -775,7 +775,8 @@
       ...(drawing.railings !== undefined ? { railings: withRefused('railings', drawing.railings || []) } : {}),
       // A SHAPED TAG'S CORNERS ARE POOLED OBJECTS, written as plain points;
       // its area is the shape's as it stands, the figure the roll-ups read.
-      roomTags: (drawing.roomTags || []).map(tag => (roomShapeOf(tag)
+      // A WC's own tile that is only being looked at is not written (model/11).
+      roomTags: (drawing.roomTags || []).filter(tag => !tileOnlyLookedAt(tag)).map(tag => (roomShapeOf(tag)
         ? { ...tag, points: tag.points.map(p => ({ ...point(p), ...(p.link ? { link: { ...p.link } } : {}) })), areaSqFt: roomTagArea(tag) }
         : tag)),
     };

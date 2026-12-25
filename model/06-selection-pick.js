@@ -1591,7 +1591,7 @@
   // EVERYTHING UNDER A PRESS, top first, in the pick chain's own order:
   // hitAt is its first, and a click again on the same spot steps down it
   // (pickUnder). `first` stops at the first, which is every hover's need.
-  const hitsAt = (worldPt, first = false) => {
+  const hitsAt = (worldPt, first = false, laid = false) => {
     const out = [];
     // NOTHING OF THE PLAN IS ON SCREEN IN A SECTION OR ELEVATION (jb, 2 Dec
     // 2026: "i'm trying to adjust height and size of this window and its not
@@ -1747,6 +1747,15 @@
         .filter(sh => (sh.points || []).length >= 3 && pointInRing(loopRing(sh.points), worldPt));
       if (takeAll('shape', inside)) return out;
     }
+    // A ROOM'S FLOORING, from anywhere on it (jb, 24 Dec 2026: "the flooring
+    // should lay itself but then be editable later by the user, he should be
+    // able to select it"), over the floor it covers. The tile a WC lays by
+    // itself is no record, so only a click that can take it up asks for it.
+    if (filterAllows('roomtag') || filterAllows('floor')) {
+      if (takeAll('roomtag', flooringAt(worldPt))) return out;
+      const tile = laid ? wcTileAt(worldPt) : null;
+      if (tile && take({ type: 'wctile', item: tile })) return out;
+    }
     if (filterAllows('outline')) {
       // ON SITE, THE FOOTPRINT TOO (siteBodiesAt): the ground storey's
       // outlines, picked from inside their shading or on its edge, so the
@@ -1792,8 +1801,8 @@
   // grab, so a click meant for the next line along is not read as a repeat.
   const PICK_AGAIN_PX = 10;
   let lastPick = null;
-  const pickUnder = (sx, sy) => {
-    const hits = hitsAt(toWorld(sx, sy));
+  const pickUnder = (sx, sy, laid = false) => {
+    const hits = hitsAt(toWorld(sx, sy), false, laid);
     let at = 0;
     const again = lastPick && Math.hypot(sx - lastPick.sx, sy - lastPick.sy) <= PICK_AGAIN_PX;
     const held = h => selection.some(entry => entry.item === h.item);

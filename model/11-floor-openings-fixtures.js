@@ -407,6 +407,76 @@
     return tag;
   };
 
+  // ── THE FLOOR THAT LAID ITSELF, PICKED (jb, 24 Dec 2026) ──────────────
+  // "the flooring should lay itself but then be editable later by the user,
+  // he should be able to select it". A WC's tile is found, not stored
+  // (render-2d wcTileRooms), so there was nothing to pick. A click on it now
+  // takes it up as FLOORING -- the room tag commitFlooring makes, its name
+  // off -- with its corners, edges and panel. PUT DOWN UNTOUCHED IT GOES
+  // BACK to laying itself: a look at the floor is no change to the drawing,
+  // so taking it up is no UNDO step and does not mark it unsaved.
+  let tileInHand = null;             // { tag, was, nextId }
+  const wcTileAt = worldPt => (roomTagsShown()
+    ? wcTileRooms().find(room => pointInRing(room.points, worldPt)) || null : null);
+  const flooringAt = worldPt => (roomTagsShown()
+    ? roomTags().slice().reverse().filter(tag => (tag.flooring || tag.bare) && roomShapeOf(tag) && pointInRing(tag.points, worldPt)) : []);
+  // ONLY WHERE THE RING TURNS: a corner lying along a wall is a cut the room
+  // tracer made at a tee, not a corner to drag.
+  const turningPoints = pts => {
+    const n = pts.length;
+    const out = pts.filter((p, i) => {
+      const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
+      const cross = (p.x - a.x) * (b.z - p.z) - (p.z - a.z) * (b.x - p.x);
+      return Math.abs(cross) > 1e-3 * Math.hypot(p.x - a.x, p.z - a.z) * Math.hypot(b.x - p.x, b.z - p.z);
+    });
+    return out.length >= 3 ? out : pts;
+  };
+  const tileSays = tag => JSON.stringify([tag.name, tag.at, tag.nameShown, tag.areaShown, tag.flooring, tag.bare, tag.size,
+    tag.rot, tag.font, tag.heightFt, tag.anchor, tag.end, tag.outline, tag.fill, tag.weight, tag.style, tag.stamp,
+    (tag.points || []).map(p => [Math.round(p.x * 1e6), Math.round(p.z * 1e6)])]);
+  const takeUpTile = room => {
+    const { levelId } = onActiveLevel();
+    drawing.roomTags = drawing.roomTags || [];
+    const nextId = drawing.nextRoomTagId;
+    const ids = drawing.roomTags.map(t => Number(t.id)).filter(Number.isInteger);
+    const id = Math.max(0, ...ids, (Number(nextId) || 1) - 1) + 1;
+    const points = turningPoints(room.points).map(p => {
+      const tie = roomLinkAt(p);
+      return { x: p.x, z: p.z, ...(tie ? { link: tie } : {}) };
+    });
+    const xs = points.map(p => p.x), zs = points.map(p => p.z);
+    const mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
+    const tag = {
+      id, at: pointInRing(points, mid) ? mid : { x: points[0].x, z: points[0].z }, levelId, view: 'plan',
+      name: 'WC', nameShown: false, areaShown: false, areaSqFt: 0, underMin: false, stamped: true, layer: ROOM_TAG_LAYER,
+      points, flooring: { type: 'tile' },
+    };
+    drawing.nextRoomTagId = id + 1;
+    drawing.roomTags.push(tag);
+    tileInHand = { tag, was: tileSays(tag), nextId };
+    setSelection([{ type: 'roomtag', item: tag }]);
+    sayOnStrip('WC FLOORING picked \u2014 drag a corner or an edge to change it; its finish is on its panel.');
+    return tag;
+  };
+  // PUT DOWN: unchanged, it lays itself again; changed, it is the drafter's.
+  const settleTile = () => {
+    if (!tileInHand) return;
+    const { tag, was, nextId } = tileInHand;
+    if (selection.some(entry => entry.item === tag)) return;
+    tileInHand = null;
+    const list = drawing?.roomTags || [];
+    const i = list.indexOf(tag);
+    if (i < 0 || tileSays(tag) !== was) return;
+    // An UNDO step still holds it: changed and changed back by hand.
+    if (undoStack.some(step => (step.edits || []).some(e => e.item === tag))) return;
+    list.splice(i, 1);
+    if (nextId === undefined) delete drawing.nextRoomTagId; else drawing.nextRoomTagId = nextId;
+  };
+  selectionWatchers.push(settleTile);
+  // LOOKED AT AND NOT CHANGED: a save, or a version, leaves it out, so no
+  // file carries a floor nobody touched.
+  const tileOnlyLookedAt = tag => !!tileInHand && tileInHand.tag === tag && tileSays(tag) === tileInHand.was;
+
   // A TRAY OR A VAULT IS A SHAPE ON THE CEILING PLAN (jb, 29 Nov 2026:
   // "FLAT, TRAYS, VAULTS"), carrying its `ceiling` record
   // (drawing-format.js ceilingOf): a tray RAISED 12", a vault at half the

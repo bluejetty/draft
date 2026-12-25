@@ -180,6 +180,20 @@ Guard:  tests/model-wc-tile.spec.js
 ```
 
 ```
+2026-12-24  THE WC TILE COULD NOT BE PICKED (NORTH POINT)
+Seen:   "i'm trying to select it but i'm not able to grab it", then "the
+        flooring should lay itself but then be editable later by the user, he
+        should be able to select it".
+Cause:  the tile is found from the walls and fixtures, never stored, so there
+        was nothing to pick. NO FLOORING on a WC's tag laid it straight back.
+Fix:    a click takes it up as FLOORING (a room tag, its name off); put down
+        untouched it lays itself again. Flooring picks from anywhere on it,
+        and NO FLOORING in a WC stays bare (`bare` on the tag).
+        Branch: claude/wc-tile-select.
+Guard:  tests/wc-tile-select.spec.js
+```
+
+```
 2026-12-18  SUITES INSIDE A PHASE WOULD NOT COME LOOSE OR FLIP (NORTH POINT COMPILED PLAN)
 Seen:   "i can't move the suite to rest it outside the building ... and i
         can't seperate it from the exterior wall and move it to the other
