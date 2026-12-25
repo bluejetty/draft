@@ -1587,10 +1587,10 @@
   };
 
   window.DraftHologram = Object.freeze({
-    edgesOn,
+    edgesOn, hostBalconies, lessBalconies,
     BLUE, PALE, ALPHA, VIEWS, COLOURS, colourOf, colourIndex, nextColour, fileOf,
     planViewFor, parts, shapes, wallThicknessFt, paint, framePoints, below, belowPoints, paintBelow,
-    placed, paintCut, cutOptions, cutExtents, itemsOn, standsInFront, isSuite, shared, hostOpenings, hostBalconies, lessBalconies, clashes, suiteSnap, levelsMoved, suiteNear,
+    placed, paintCut, cutOptions, cutExtents, itemsOn, standsInFront, isSuite, shared, hostOpenings, clashes, suiteSnap, levelsMoved, suiteNear,
     drawn, siteLots, lotShown, suiteSuperNodes, shelfSuperNodes, suiteEndLines, suiteLineSnap,
     LAYER_GROUPS, TEXT_OFF, WORDS, layerSetFor, layersOffFor,
   });
