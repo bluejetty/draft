@@ -90,6 +90,22 @@ Guard:  tests/boneyard-file-row.spec.js (a wall pushed, then SAVE AS: the
 ```
 
 ```
+2026-12-24  AN OLD SUITE WOULD NOT GO, OR COME BACK NEW (NORTH POINT)
+Seen:   "is there an easy way to delete holograms so i can see that it is
+        gone before i bring in another one", and the one brought in did not
+        look updated. "delete all of one certain TYPE of hologram and take
+        them all out of the drawing".
+Cause:  the X on a shelf square closed the shelf and left its copies on the
+        plan; copies deleted one by one left the old shelf up, and BRING IN
+        never made it again.
+Fix:    DELETE ALL on a file's HOLOGRAM card, and DELETE IT AND ALL ITS
+        COPIES on the X's question, take the copies and the shelf together;
+        BRING IN puts the new file on its shelf. Branch:
+        claude/remove-suite-file.
+Guard:  tests/hologram-shelves.spec.js
+```
+
+```
 2026-12-24  A DOOR HELD OFF THE WALL IT IS BESIDE (NORTH POINT)
 Seen:   "this door i'd like to push closer to the top / seperation wall. but
         something is blocking it" -- a 2'-0" door stopped 7" short.

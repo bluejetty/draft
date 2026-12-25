@@ -1094,8 +1094,34 @@
     if (!shelf || !shelfCloseAsk) return;
     shelfClosePending = shelfId;
     shelfCloseAsk.querySelector('[data-shelf-close-name]').textContent = shelf.name || `SHELF ${shelfId}`;
+    // A SUITE'S SHELF WITH COPIES ON THE PLAN can take them with it (jb, 24
+    // Dec 2026: "if there isn't a way to remove holograms from the SHELF
+    // area, we should add that in").
+    const file = shelfFileOnPlan(shelfId);
+    const off = shelfCloseAsk.querySelector('[data-shelf-close-copies]');
+    off.hidden = !file;
+    if (file) off.textContent = `DELETE IT AND ${file.copies === 1 ? 'ITS COPY' : `ALL ${file.copies} COPIES`} ON THE PLAN`;
     shelfCloseAsk.hidden = false;
     setTimeout(() => shelfCloseAsk.querySelector('[data-shelf-close-save]')?.focus(), 0);
+  };
+  // The file whose copies stand right on the plan, as { name, copies }.
+  const shelfFileOnPlan = shelfId => {
+    const link = window.DraftHologramShelves?.linkOf(holoShelves, shelfId);
+    const names = new Set(holograms().map(h => window.DraftHologram.fileOf(h)));
+    const name = link && [...names].find(n => window.DraftHologramShelves.linksNamed(holoShelves, n).includes(link));
+    return name == null || !link ? null : { name, copies: copiesOfFile(name).length };
+  };
+  // Every copy off, then the shelf if it is still up: it had changes of its
+  // own, and the press said it goes.
+  const deleteShelfAndCopies = async shelfId => {
+    const file = shelfFileOnPlan(shelfId);
+    if (!file) return;
+    const label = shelves().find(sh => Number(sh.id) === shelfId)?.name;
+    const own = shelves().filter(sh => sh.name === label).length;
+    await takeFileOff(file.name);
+    const left = shelves().filter(sh => sh.name === label);
+    if (left.length === own && left.length) closeShelf(Number(left[left.length - 1].id));
+    sayOnStrip(`${file.name} is gone: its shelf and ${file.copies === 1 ? 'its copy' : `all ${file.copies} copies`} on the plan \u2014 UNDO brings them back.`);
   };
   const settleShelfClose = choice => {
     const shelfId = shelfClosePending;
@@ -1106,10 +1132,12 @@
     // been written; a cancelled picker or kind question closes nothing.
     if (choice === 'save') saveShelfNow(shelfId, () => closeShelf(shelfId));
     else if (choice === 'discard') closeShelf(shelfId);
+    else if (choice === 'copies') deleteShelfAndCopies(shelfId);
   };
   if (shelfCloseAsk) {
     shelfCloseAsk.querySelector('[data-shelf-close-save]').addEventListener('click', () => settleShelfClose('save'));
     shelfCloseAsk.querySelector('[data-shelf-close-discard]').addEventListener('click', () => settleShelfClose('discard'));
+    shelfCloseAsk.querySelector('[data-shelf-close-copies]').addEventListener('click', () => settleShelfClose('copies'));
     shelfCloseAsk.querySelector('[data-shelf-close-cancel]').addEventListener('click', () => settleShelfClose(null));
   }
   // WHAT CLOSING TAKES: the shelf's own geometry (everything owned by

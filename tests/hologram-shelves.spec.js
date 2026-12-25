@@ -239,3 +239,52 @@ test('REFRESH keeps a shelf changed and not saved, brings a closed one back new,
   await refresh(page, 22);
   expect(await lengths(page)).toEqual({ 'SHELF 1': 0, '1BD': 30, '1BD (IN PLAN)': 22 });
 });
+
+// jb, 24 Dec 2026: "delete all of one certain TYPE of hologram and take them
+// all out of the drawing" -- "so i can see that it is gone before i bring in
+// another one".
+const bringIn = (page, len, name = '1BD') => page.evaluate(({ source, name }) =>
+  takeHologramFile(new File([JSON.stringify(source)], `${name}.draft`, { type: 'application/json' }), null), { source: suite(len), name });
+const onSheet = page => page.evaluate(() => drawing.holograms.map(x => [x.name, x.source.walls[0].end.x]));
+
+test('DELETE ALL on the card takes every copy of a file and its shelf; UNDO brings them back', async ({ page }) => {
+  await open(page, onPlan());
+  await page.evaluate(() => { hologramAsk.hidden = false; renderHologramList(); });
+  await page.locator('[data-hologram-delete-all="1BD"]').click();
+  await expect.poll(() => lengths(page)).toEqual({ 'SHELF 1': 0, SUITE: 14 });
+  expect(await onSheet(page)).toEqual([['SUITE', 14]]);
+  await expect(page.locator('[data-hologram-delete-all]')).toHaveCount(1);
+  await expect(page.locator('#strip-message')).toContainText('all 2 copies are off the plan');
+  await page.evaluate(() => closeHologramCards());
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => lengths(page)).toEqual({ 'SHELF 1': 0, '1BD': 30, SUITE: 14 });
+  expect(await onSheet(page)).toEqual([['1BD', 30], ['1BD', 30], ['SUITE', 14]]);
+});
+
+test('the X on a suite\'s shelf offers its copies too, even with a change on it', async ({ page }) => {
+  await open(page, onPlan());
+  await stand(page, '1BD');
+  await drawWall(page);
+  await page.evaluate(() => askShelfClose(shelves().find(s => s.name === '1BD').id));
+  await expect(page.locator('[data-shelf-close-copies]')).toHaveText('DELETE IT AND ALL 2 COPIES ON THE PLAN');
+  await page.locator('[data-shelf-close-copies]').click();
+  await expect.poll(() => lengths(page)).toEqual({ 'SHELF 1': 0, SUITE: 14 });
+  expect(await onSheet(page)).toEqual([['SUITE', 14]]);
+  await page.evaluate(() => askShelfClose(shelves().find(s => s.name === 'SHELF 1').id));
+  await expect(page.locator('[data-shelf-close-copies]')).toBeHidden();
+});
+
+test('its copies gone, the newer file brought in is on the plan, in hand, and on its shelf', async ({ page }) => {
+  await open(page, onPlan());
+  // Deleted one at a time, as before: the shelf still holds the old drawing.
+  await page.evaluate(() => { drawing.holograms.splice(0, 2); markDirty(); });
+  await bringIn(page, 20);
+  expect(await lengths(page)).toEqual({ 'SHELF 1': 0, SUITE: 14, '1BD': 20 });
+  expect(await onSheet(page)).toEqual([['SUITE', 14], ['1BD', 20]]);
+  expect(await page.evaluate(() => traceMoving?.underlay === drawing.holograms[1])).toBe(true);
+  // Older copies still there: it says how to bring them up to date.
+  await page.evaluate(() => { traceMoving = null; });
+  await bringIn(page, 24);
+  await expect(page.locator('#strip-message')).toContainText('REFRESH on the HOLOGRAM card');
+});
