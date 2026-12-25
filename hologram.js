@@ -375,10 +375,11 @@
     return out;
   };
   const sharedFresh = saved => {
-    const out = { openings: [], hidden: new Map(), cuts: new Map(), clashes: [] };
+    const out = { openings: [], hidden: new Map(), cuts: new Map(), clashes: [], balconies: { floors: [], railings: [] } };
     const suites = shown(saved).filter(isSuite);
     if (!suites.length || !window.DraftGeometry2D || !window.DraftWallTypes) return out;
     const hosts = hostWalls(saved).map(wallFrame).filter(Boolean);
+    if (hosts.length) out.balconies = balconiesOf(suites);
     suites.forEach(holo => {
       const split = parts(holo);
       const walls = placed(holo, { walls: split.existing.walls || [] }).walls;
@@ -645,6 +646,28 @@
   // The openings the shell's walls carry from the suites placed on them --
   // what every painter of the shell adds to its own.
   // Copies, so a caller's change to one is never kept for the next.
+  // A SUITE'S BALCONY STANDS OUTSIDE THE SHELL (jb, 25 Dec 2026: "sure try it
+  // out"). The shell's pass goes on last and painted over it, so an elevation
+  // is handed the suites' decks and guards as the shell's own, as it is their
+  // windows, and the suite's pass leaves them out. With no shell wall there is
+  // nothing to stand them on, and the suite keeps them.
+  const isBalcony = floor => Boolean(floor && floor.deck === true && floor.view !== 'foundation');
+  const balconiesOf = suites => {
+    const out = { floors: [], railings: [] };
+    suites.forEach(holo => {
+      const src = parts(holo).existing;
+      const decks = (src.floors || []).filter(isBalcony);
+      if (!decks.length) return;
+      const moved = placed(holo, { floors: decks, railings: (src.railings || []).filter(Boolean) });
+      const mine = item => ({ ...item, id: `${holo.id}:${item.id}`, suite: holo.id });
+      out.floors.push(...moved.floors.map(mine));
+      out.railings.push(...moved.railings.map(mine));
+    });
+    return out;
+  };
+  const hostBalconies = saved => shared(saved).balconies;
+  const lessBalconies = (existing, info) => (info?.balconies.floors.length && (existing.floors || []).some(isBalcony)
+    ? { ...existing, floors: existing.floors.filter(f => !isBalcony(f)), railings: [] } : existing);
   const hostOpenings = saved => shared(saved).openings.map(o => ({ ...o }));
   const clashes = saved => shared(saved).clashes.map(c => ({ ...c }));
 
@@ -829,6 +852,8 @@
       .forEach(wall => { if (wall.start && wall.end) pts.push(wall.start, wall.end); });
     (existing.outlines || []).filter(o => o && Number(o.levelId) === Number(levelId) && Array.isArray(o.points))
       .forEach(o => o.points.forEach(pt => { if (Number.isFinite(pt?.x) && Number.isFinite(pt?.z)) pts.push(pt); }));
+    // A balcony reaches out past the suite's walls.
+    (existing.floors || []).filter(f => isBalcony(f) && Number(f.levelId) === Number(levelId)).forEach(f => pts.push(...(f.points || [])));
     if (!pts.length) return null;
     const devs = pts.map(toDev);
     const o = toDev({ x: 0, z: 0 }), e = toDev({ x: 1, z: 0 });
@@ -864,9 +889,11 @@
     if (depth > 4 || !shown(src).length) return [holo];
     const own = shared(src);
     const outer = { ...holo, source: { ...src, holograms: [],
-      fenestrations: [...(Array.isArray(src.fenestrations) ? src.fenestrations : []), ...own.openings] } };
+      fenestrations: [...(Array.isArray(src.fenestrations) ? src.fenestrations : []), ...own.openings],
+      ...(own.balconies.floors.length ? { floors: [...(src.floors || []), ...own.balconies.floors],
+        railings: [...(src.railings || []), ...own.balconies.railings] } : {}) } };
     const inner = drawn(src, depth + 1).map(child => {
-      const moved = placed(child, levelsMoved(child));
+      const moved = placed(child, isSuite(child) ? lessBalconies(levelsMoved(child), own) : levelsMoved(child));
       const hidden = own.hidden.get(child.id), cuts = own.cuts.get(child.id);
       if ((hidden || cuts) && Array.isArray(moved.walls)) {
         Object.assign(moved, lessTaken(moved.walls, moved.fenestrations, hidden || new Set(), cuts || new Map()));
@@ -1403,7 +1430,7 @@
           // shell has none of.
           const levels = shellLevels(holo, saved);
           const cutEnv = CE.buildCutViewEnv(
-            { ...placed(holo, suiteExisting(holo, parts(holo).existing, info)), ...shellHeights(saved) }, levels);
+            { ...placed(holo, lessBalconies(suiteExisting(holo, parts(holo).existing, info), info)), ...shellHeights(saved) }, levels);
           if (cutEnv) { CV.drawCutView(cutEnv, ctx, w, h, cut, pass); suiteDrew = true; }
         } catch (error) {
           console.warn(`suite ${holo.name || holo.id} could not be drawn in ${cut.name}`, error);
@@ -1495,7 +1522,7 @@
       try {
         let built = null;
         if (isSuite(holo)) {
-          built = CE.buildCutViewEnv({ ...placed(holo, suiteExisting(holo, parts(holo).existing, info)),
+          built = CE.buildCutViewEnv({ ...placed(holo, lessBalconies(suiteExisting(holo, parts(holo).existing, info), info)),
             ...shellHeights(saved) }, shellLevels(holo, saved));
         } else {
           const suiteFile = isSuiteFile(holo);
@@ -1563,7 +1590,7 @@
     edgesOn,
     BLUE, PALE, ALPHA, VIEWS, COLOURS, colourOf, colourIndex, nextColour, fileOf,
     planViewFor, parts, shapes, wallThicknessFt, paint, framePoints, below, belowPoints, paintBelow,
-    placed, paintCut, cutOptions, cutExtents, itemsOn, standsInFront, isSuite, shared, hostOpenings, clashes, suiteSnap, levelsMoved, suiteNear,
+    placed, paintCut, cutOptions, cutExtents, itemsOn, standsInFront, isSuite, shared, hostOpenings, hostBalconies, lessBalconies, clashes, suiteSnap, levelsMoved, suiteNear,
     drawn, siteLots, lotShown, suiteSuperNodes, shelfSuperNodes, suiteEndLines, suiteLineSnap,
     LAYER_GROUPS, TEXT_OFF, WORDS, layerSetFor, layersOffFor,
   });

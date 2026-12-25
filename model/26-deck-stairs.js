@@ -160,7 +160,7 @@
     return `${lay.risers} riser${lay.risers > 1 ? 's' : ''} of ${dsInch(lay.riserIn)}${warn}${runs}`;
   };
   const place = at => {
-    if (preset.armed && dsViewOk()) return placePreset(at);
+    if (preset.armed && (dsViewOk() || (preset.balcony && onShelf()))) return placePreset(at);
     if (!dsViewOk()) {
       sayOnStrip('DECK STAIR goes on a storey\'s FLOOR LAYOUT, on the edge of a deck.');
       return;
@@ -193,7 +193,8 @@
     if (next !== 'deckstair') return;
     if (!dsViewOk()) {
       sayOnStrip('DECK STAIR goes on a storey\'s FLOOR LAYOUT, on the edge of a deck -- go to one first.');
-      setTimeout(() => { if (activeTool === 'deckstair') setTool(RESTING_TOOL); }, 0);
+      // A BALCONY goes on a suite's shelf; it is armed just after the tool.
+      setTimeout(() => { if (activeTool === 'deckstair' && !(preset.armed && preset.balcony && onShelf())) setTool(RESTING_TOOL); }, 0);
       return;
     }
     sayOnStrip('DECK STAIR: click the edge of a deck where the stair comes down. It runs straight out, 42" wide, to a 4\'-0" x 4\'-0" concrete pad.');
@@ -692,8 +693,13 @@
   // THE PIECES THE CURSOR WOULD PUT DOWN, worked out from the nearest wall:
   // { levelId, points (the deck), stair, beam: [a, b], posts: [p, q] } or
   // null with no outside wall near.
+  // A SUITE'S SHELF TAKES A BALCONY (jb, 25 Dec 2026: "sure try it out", asked
+  // whether one drawn in a suite should show in every copy). The shelf is one
+  // flat floor with no ground under it, so the deck and its guards go on it,
+  // and what holds it up is drawn on the building.
+  const onShelf = () => Boolean(drawing && typeof boneyardActive !== 'undefined' && boneyardActive);
   const presetAt = at => {
-    if (!at || !dsViewOk()) return null;
+    if (!at || !(dsViewOk() || (preset.balcony && onShelf()))) return null;
     const levelId = Number(onActiveLevel().levelId);
     if (presetInHouse(levelId, at)) return null;
     const reach = Math.max(PRESET.reachFt, PRESET.reachPx / dsPxPerFt());
@@ -803,7 +809,9 @@
       ? floorRecord(g.points, g.levelId, 'floor')
       : { id: newDrawingItemId('floor'), points: g.points.map(p => ({ x: p.x, y: 0, z: p.z })), levelId: g.levelId, view: 'floor', structure: 'floor' };
     deck.deck = true;
+    const shelf = onShelf();
     const cantilever = preset.balcony && preset.cantilever;
+    const bare = cantilever || shelf;     // no beam or posts put under it here
     if (cantilever) deck.cantilever = true;
     put('floors', deck);
     // THE STAIR AND ITS PAD.
@@ -814,11 +822,11 @@
     const stair = balcony ? null : put('deckStairs', stairAt);
     if (typeof bumpModelEpoch === 'function') bumpModelEpoch();
     settleGrade(stairAt);
-    const heightFt = presetHeightFt(stairAt);
+    const heightFt = shelf ? NaN : presetHeightFt(stairAt);
     // THE RAILS, over 2 ft.
     const RLX = window.DraftRailings, MR = window.ModelRailings;
     const guardOver = RLX?.GUARD_OVER_FT ?? 2;
-    const railed = Number.isFinite(heightFt) && heightFt > guardOver + 1e-6;
+    const railed = shelf || Number.isFinite(heightFt) && heightFt > guardOver + 1e-6;
     let rails = [];
     if (railed) {
       rails = [...(MR?.openEdgeGuards ? MR.openEdgeGuards(deck) : []), ...(stair ? sideGuards(stair) : [])];
@@ -834,9 +842,9 @@
     const pile = Number.isFinite(heightFt) && heightFt > PRESET.pileOverFt + 1e-6;
     const nextId = key => (typeof newStructureId === 'function' ? newStructureId(drawing[key] || [])
       : 1 + Math.max(0, ...(drawing[key] || []).map(i => Number(i.id)).filter(Number.isInteger)));
-    if (!cantilever) put('beams', { id: nextId('beams'), start: { x: g.beam[0].x, y: 0, z: g.beam[0].z }, end: { x: g.beam[1].x, y: 0, z: g.beam[1].z },
+    if (!bare) put('beams', { id: nextId('beams'), start: { x: g.beam[0].x, y: 0, z: g.beam[0].z }, end: { x: g.beam[1].x, y: 0, z: g.beam[1].z },
       levelId: home.levelId, view: home.view, mode: 'flush' });
-    if (!cantilever) g.posts.forEach(p => put('columns', { id: nextId('columns'), point: { x: p.x, y: 0, z: p.z },
+    if (!bare) g.posts.forEach(p => put('columns', { id: nextId('columns'), point: { x: p.x, y: 0, z: p.z },
       levelId: fdnId, view: 'foundation', footing: pile ? 'pile10' : 'efoot' }));
     undoStack.push({ kind: 'batch', steps });
     markDirty();
@@ -846,7 +854,8 @@
     if (typeof showSelectionProps === 'function') showSelectionProps();
     const ft = v => FMTX().formatArchitecturalInches(v * 12);
     const hSays = Number.isFinite(heightFt) ? `${ft(Math.round(heightFt * 48) / 48)} above grade` : 'height unknown';
-    sayOnStrip(cantilever ? `CANTILEVER BALCONY — ${presetSizeSays()}, ${hSays}: ${railed ? 'rails on its open edges, ' : ''}no beam or posts. The floor's joists run out through the wall to hold it: the ENGINEER sizes them. UNDO takes it all.`
+    sayOnStrip(shelf ? `${cantilever ? 'CANTILEVER BALCONY' : 'BALCONY'} — ${presetSizeSays()}, with rails on its open edges. It shows in every copy of this suite. ${cantilever ? 'The ENGINEER sizes the joists that hold it.' : 'Its beam and posts go on the building, not the shelf.'} UNDO takes it all.`
+      : cantilever ? `CANTILEVER BALCONY — ${presetSizeSays()}, ${hSays}: ${railed ? 'rails on its open edges, ' : ''}no beam or posts. The floor's joists run out through the wall to hold it: the ENGINEER sizes them. UNDO takes it all.`
       : `${balcony ? `BALCONY — ${presetSizeSays()}, ${hSays}: ` : `DECK WITH STAIR — 4'-0" x 4'-0" deck, ${hSays}: stair off the ${g.which.toUpperCase()}, `}`
       + `${railed ? `rails on its open edges${balcony ? '' : ' and down the stair'}` : 'no rails (2\'-0" or less above grade)'}, `
       + `a beam and 2 posts on ${pile ? 'PILES' : 'ELEPHANT FEET'}. Drag the deck's edges to size it; UNDO takes it all.`);
