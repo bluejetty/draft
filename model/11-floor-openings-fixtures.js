@@ -2210,7 +2210,34 @@
   const centreTabCatch = (md, raw) => {
     if (!md.centreGrab || !snapLive() || typeof snapNodeAt !== 'function') return null;
     const node = snapNodeAt(raw);
-    return node ? { node, along: md.local(node).along } : null;
+    return node && node.fixture !== md.fixture ? { node, along: md.local(node).along } : null;
+  };
+  // ── ITS MIDDLE CATCHES THE MIDDLE OF THE SPACE (jb, 24 Dec 2026) ───────
+  //
+  // "i'l like the outside edges to even out -  seems like they like to STICK
+  // to the side wall but can we allow them to not stick". The side walls
+  // caught from a node's reach, 3" at that zoom, and the vanity had 1" to
+  // spare each side: there was no spot left where it was not caught. Now the
+  // middle of the space (FG.centreSpace) is a catch too. Between two walls
+  // with less to spare than the reach, the middle comes first, and pushing
+  // on past it still takes the piece to either wall; anywhere else the
+  // nearer catch wins. Beside a neighbour it is offered only when there is
+  // more than the half inch rule would close up again on release.
+  const middleCatch = (md, target, others) => {
+    const FG = window.DraftFixtureGeometry;
+    if (!snapLive() || md.island) return null;
+    const space = FG.centreSpace(fixtureWallsHere(), fixtures(), md.fixture, target);
+    if (!space || (!space.walls && space.spare < FG.GAP_SNAP_FT)) return null;
+    const reach = reachFt('node'), d = Math.abs(target - space.mid);
+    const tight = space.walls && space.spare <= reach;
+    if (d > (tight ? reach : Math.min(reach, space.spare / 2))) return null;
+    if (!tight && others.some(at => at != null && Math.abs(at - target) < d)) return null;
+    return { offset: space.mid };
+  };
+  const middleLit = md => {
+    const geo = window.DraftFixtureGeometry.fixtureGeometry(fixtureWallsHere(), md.fixture);
+    const p = geo && md.frame.at(geo.along, geo.frontOff);
+    return p ? { pt: { x: p.x, y: 0, z: p.z }, node: true } : null;
   };
   // BESIDE A STOVE the side lands on the stove's half-inch line instead
   // (FG.sideGapBetween): tight against it is no catch at all. Further out
@@ -2470,11 +2497,14 @@
       // on the crossing wall, like a magnet (cornerSeatCatch); then corners.
       const corner = md.joint != null ? null : cornerSeatCatch(fixture, sided) || builtInCornerCatch(md, sided, half)
         || (FG.isBuiltIn(fixture) ? null : wallPieceCornerCatch(md, sided));
-      const caught = corner ? corner.offset : sided;
+      const middle = middleCatch(md, md.was.offset + dAlong, [md.joint != null ? sided : null, corner?.offset]);
+      if (middle) md.joint = null;
+      const caught = middle ? middle.offset : corner ? corner.offset : sided;
       const at = FG.slideClamp(caught, half, bounds, blocks);
       if (at != null) fixture.offset = at;
       md.lit = fixtureLit(md, caught);
       if (corner && Math.abs(fixture.offset - caught) < 1e-6) md.lit = corner.lit;
+      if (middle) md.lit = Math.abs(fixture.offset - caught) < 1e-6 ? middleLit(md) : null;
     }
     md.moved = md.edits.some(({ item, before }) => item.offset !== before.offset || item.width !== before.width
       || (Number(item.standoff) || 0) !== (Number(before.standoff) || 0));

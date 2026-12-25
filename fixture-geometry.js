@@ -1089,7 +1089,43 @@ if (!window.DraftFixtureGeometry) {
     const p = geo.frame.at(geo.along, geo.frontOff - dir * inset);
     return { x: p.x, z: p.z, along: geo.along };
   };
-  const CENTRE_TAB_KINDS = Object.freeze(['fireplace']);
+  // EVERY PIECE THAT SLIDES ALONG A WALL HAS ONE (jb, 24 Dec 2026: "can we
+  // make the sink and other cabinets and fixtures get a node in the center"
+  // -- "the center node for sure"). Not a corner, an island, a closet, a tub
+  // or a built-in: each of those has its own way of meeting its walls.
+  const CENTRE_TAB_KINDS = Object.freeze(['fireplace', 'cabinet', 'vanity', 'vanitydrawers', 'sink', 'sinkbase',
+    'drawerbase', 'doorbase', 'tallcab', 'pantry', 'fridge', 'fridge30', 'stove', 'dish', 'washer', 'dryer',
+    'laundrysink', 'mopsink', 'toilet', 'shower', 'stall', 'pedestal', 'pedestal30']);
+  // THE MIDDLE OF THE SPACE A PIECE STANDS IN (jb, 24 Dec 2026: "so i can
+  // move it to the center - i'l like the outside edges to even out"): from
+  // the nearest wall face or neighbour's side below it to the nearest above,
+  // on its side of its wall. { mid, spare, walls } -- `spare` what is left at
+  // each end with it centred, `walls` a wall at both ends -- or null when an
+  // end is open, or nothing is to spare. A sink in a cabinet is centred in
+  // the cabinet, or in what its other pieces leave of it.
+  const centreSpace = (walls, fixtures, fixture, offset = Number(fixture?.offset)) => {
+    if (!fixture || !CENTRE_TAB_KINDS.includes(fixture.kind)) return null;
+    const wall = hostOf(walls || [], fixture);
+    const frame = wall ? wallFrame(wall) : null;
+    const w = alongWidth(fixture);
+    if (!frame || !(w > 0)) return null;
+    let lo = null, hi = null, loWall = false, hiWall = false;
+    const below = (at, isWall) => { if (lo == null || at > lo) { lo = at; loWall = isWall; } };
+    const above = (at, isWall) => { if (hi == null || at < hi) { hi = at; hiWall = isWall; } };
+    crossFacesOn(walls || [], wall, frame, fixture.side === -1 ? -1 : 1, true).forEach(([f0, f1]) => {
+      if ((f0 + f1) / 2 <= offset) below(f1, true); else above(f0, true);
+    });
+    runMates(fixtures || [], fixture).filter(o => o.kind !== 'island').forEach(o => {
+      const m = Number(o.offset), mw = alongWidth(o);
+      const m0 = m - mw / 2, m1 = m + mw / 2;
+      if (mw > w && offset > m0 && offset < m1) { below(m0, false); above(m1, false); }   // the cabinet it sits in
+      else if (mw < w && m > offset - w / 2 && m < offset + w / 2) return;                 // one sitting in it
+      else if (m <= offset) below(m1, false); else above(m0, false);
+    });
+    if (lo == null || hi == null) return null;
+    const spare = (hi - lo - w) / 2;
+    return spare > 1e-4 ? { mid: (lo + hi) / 2, spare, walls: loWall && hiWall } : null;
+  };
 
   // ── THE BUILT-INS (jb, 28-29 Nov 2026) ──────────────────────────────────
   //
@@ -1509,6 +1545,8 @@ if (!window.DraftFixtureGeometry) {
   window.DraftFixtureGeometry = Object.freeze({
     centreTab,
     CENTRE_TAB_KINDS,
+    centreSpace,
+    GAP_SNAP_FT,
     BUILT_IN_KINDS,
     BUILT_IN_DEFAULTS,
     isBuiltIn,
