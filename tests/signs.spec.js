@@ -259,3 +259,18 @@ test('on an elevation a sign is picked by a press on its letters and dragged alo
   await page.keyboard.press('Control+z');
   await expect.poll(() => page.evaluate(() => [drawing.signs[0].alongFt, drawing.signs[0].baseIn])).toEqual([8, 36]);
 });
+
+// THE FULL AUDIT, 25 Dec 2026: LAYOUT and EXT. FINISH never loaded signs.js,
+// so a sign stood on MODEL's elevation and on no sheet.
+test('the ELEVATION sheet and EXT. FINISH draw the letters', async ({ page }) => {
+  await open(page, FIXTURE({ signs: [{ id: 'sign-1', levelId: 3, wallId: 'me', alongFt: 8, side: -1, text: 'SHOP' }],
+    layout: { paperKey: '11x17', orientation: 'landscape', auto: false, sheets: [{ title: 'E' }],
+      viewports: [{ id: 1, kind: 'elevation', elevId: 'E4', pif: 0.125, xIn: 8, yIn: 5, sheet: 1 }] } }));
+  const letters = () => page.evaluate(() => [...document.querySelectorAll('canvas[data-signs-elev]')]
+    .flatMap(c => JSON.parse(c.getAttribute('data-signs-elev'))).reduce((most, s) => Math.max(most, s.letters), 0));
+  await page.goto('/LAYOUT.html');
+  await expect.poll(letters, { timeout: 10000 }).toBe(4);
+  await page.goto('/EXTFINISH.html');
+  await page.locator('[data-elev="E4"]').click();
+  await expect.poll(letters, { timeout: 10000 }).toBe(4);
+});

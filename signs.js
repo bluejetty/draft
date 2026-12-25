@@ -155,6 +155,15 @@ if (!window.DraftSigns) {
   // Every font these signs use; settles (never rejects) once all have tried.
   const load = signs => Promise.all(missing(signs).map(k => loadFont(k).catch(() => null))).then(() => missing(signs).length === 0);
 
+  // THE SAME FOR A WHOLE FILE: its own signs, those of the holograms standing
+  // in it and of the other files its sheets show. True once they are in.
+  const signsOf = d => (!d || typeof d !== 'object' ? [] : [
+    ...(Array.isArray(d.signs) ? d.signs : []),
+    ...(Array.isArray(d.holograms) ? d.holograms : []).flatMap(h => signsOf(h?.source)),
+    ...(Array.isArray(d.layout?.sources) ? d.layout.sources : []).flatMap(src => signsOf(src?.drawing)),
+  ]);
+  const loadFor = drawing => load(signsOf(drawing));
+
   // ── SIZE ────────────────────────────────────────────────────────────────
   // The font size (in feet) that makes the CAPITALS heightIn tall.
   const capRatio = font => {
@@ -327,7 +336,7 @@ if (!window.DraftSigns) {
   window.DraftSigns = Object.freeze({
     FONTS, DEFAULTS, LIMITS, NUM_KEYS, MAX_TEXT,
     fontOf, valueOf, clean, cleanList,
-    load, loadFont, useFont, fontIfReady, missing,
+    load, loadFor, signsOf, loadFont, useFont, fontIfReady, missing,
     capRatio, sizeFt, widthFt, ringsOf, shapesOf, shapes, area,
     frame, footprint, onWall,
   });

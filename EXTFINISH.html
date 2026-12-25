@@ -52,6 +52,8 @@
 <script src="./deck-skirt.js"></script>
 <script src="./deck-finishes.js"></script>
 <script src="./window-wells.js"></script>
+<!-- SIGNS (jb, 17 Dec 2026): raised lettering, on the elevations. -->
+<script src="./signs.js"></script>
 <script src="./cut-view.js"></script>
 <!-- SUITES' WINDOWS IN THE SHELL'S WALLS (hologram.js hostOpenings, Movie, 18
      Oct): cut-view-env.js adds them when this is here. -->
@@ -2911,6 +2913,9 @@
         paintRoofProps();
         paintDeckList();
         paintDeckProps();
+        // A SIGN'S LETTERS, once its font is in (signs.js).
+        const SG = window.DraftSigns;
+        if (SG && SG.missing(SG.signsOf(drawing)).length) SG.loadFor(drawing).then(paintElevation);
       };
 
       // ── AND IT IS WIRED BEFORE THE DRAWING IS READ ───────────────
