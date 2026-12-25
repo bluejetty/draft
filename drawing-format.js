@@ -1530,6 +1530,8 @@ if (!window.DraftDrawingFormat) {
         // DECK (jb, 20 Nov 2026): the drafter's word, kept only when said --
         // unset leaves it to where the floor is drawn (geometry-2d deckFloors).
         ...(typeof floor?.deck === 'boolean' ? { deck: floor.deck } : {}),
+        // A CANTILEVERED BALCONY (jb, 25 Dec 2026): no beam or posts under it.
+        ...(floor?.cantilever === true ? { cantilever: true } : {}),
         ...(Number.isFinite(Number(floor?.deckDropIn)) && floor?.deckDropIn !== null
           && floor?.deckDropIn !== '' && Number(floor.deckDropIn) >= 0
           ? { deckDropIn: Number(floor.deckDropIn) } : {}),
