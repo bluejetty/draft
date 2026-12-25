@@ -1024,6 +1024,11 @@
     }));
     return best ? best.link : null;
   };
+  // A CORNER THAT IS ITS WALL'S END (the full audit, 25 Dec 2026). Opening a
+  // file joins a room corner to a wall's node a hair away (mergeVertex, a
+  // thousandth of a foot) and the two are one point from then on, its link
+  // naming itself. Its offset is nothing.
+  const ownCornerLink = pt => { if (pt.link.dx || pt.link.dz) pt.link = { ...pt.link, dx: 0, dz: 0 }; };
   // EVERY PAINT, A LINKED CORNER STANDS ITS OFFSET OFF ITS WALL'S END, so it
   // follows the wall's node wherever a drag or an UNDO puts it. A wall that
   // is gone drops the link and the corner stays where it stood: the floor
@@ -1036,6 +1041,9 @@
         const w = linkWall(pt);
         const v = w && w[pt.link.end];
         if (!v) { delete pt.link; return; }
+        // THE WALL'S OWN CORNER stands off nothing (ownCornerLink below): the
+        // offset added to itself walked the wall, a hair every paint.
+        if (v === pt) { ownCornerLink(pt); return; }
         const x = v.x + pt.link.dx, z = v.z + pt.link.dz;
         if (Math.abs(pt.x - x) > 1e-9 || Math.abs(pt.z - z) > 1e-9) { pt.x = x; pt.z = z; }
       });

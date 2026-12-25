@@ -233,6 +233,21 @@ Guard: tests/suite-pieces-on-shell-wall.spec.js
 ```
 
 ```
+2026-12-25  A WALL CORNER WALKED A HAIR EVERY PAINT (NORTH POINT, THE AUDIT)
+Seen:   one suite wall's end stood somewhere new after every edit, always by
+        the same hair and the same way. jb had asked "think i have a crooked
+        wall again?" and found an extra 1/8" before.
+Cause:  a room's corner saved a hair off a wall's end is joined to it when
+        the file opens (a thousandth of a foot or closer), one point for
+        both. Its link then stood it that hair off itself, every paint, and
+        the wall went with it: up to 1/85" a paint.
+Fix:    a corner that is its wall's own end stands off nothing (model/01
+        followRoomLinks, and as the file opens, model/17). Branch:
+        claude/audit-corner-creep.
+Guard:  tests/room-corner-stays.spec.js
+```
+
+```
 2026-12-24  THE WC TILE WENT OUTSIDE THE ROOM (NORTH POINT)
 Seen:   "the flooring goes outside the WC" -- a thin wedge of tile under the
         bathroom's bottom wall.
