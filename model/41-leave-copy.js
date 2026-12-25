@@ -13,8 +13,9 @@
 // then taken, the move undone, and the copies laid: one UNDO takes them back,
 // and nothing joined to the original is ever pulled out of place.
 (() => {
-  const SELECT_KINDS = ['wall', 'group', 'items', 'fixture', 'fixtures', 'opening'];
-  const MOVE_KINDS = ['selection', 'fixture', 'fixtures', 'opening'];
+  const SELECT_KINDS = ['wall', 'group', 'items', 'fixture', 'fixtures', 'opening',
+    'elevator', 'sign', 'windowwell', 'deckstair', 'holebody'];
+  const MOVE_KINDS = ['selection', 'fixture', 'fixtures', 'opening', 'sign', 'windowwell', 'deckstair'];
   let leaving = false;
   let cursorWas = '';
 

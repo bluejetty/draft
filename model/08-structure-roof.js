@@ -1662,16 +1662,9 @@
   // and paste it on that story, and the properties change if he does it").
   // Where it lands is pasteHeld's: on the ROOF plan it is the top roof, on a
   // storey it is that storey's lower roof (SITS ON the storey under it).
-  // A HOLE CUT BY HAND is bound to its floor or roof by id: not carried.
-  const NOT_COPIED = new Set(['hole']);
-  // A DECK STAIR is bound to its deck's edge: not carried.
-  NOT_COPIED.add('deckstair');
-  // A WINDOW WELL is bound to its wall by id: not carried.
-  NOT_COPIED.add('windowwell');
-  // A SIGN hangs on its wall by id: not carried (place another and type it).
-  NOT_COPIED.add('sign');
-  // AN ELEVATOR is not carried yet: place another (BUILD > ELEVATOR).
-  NOT_COPIED.add('elevator');
+  // ELEVATORS, SIGNS, WINDOW WELLS, DECK STAIRS AND HAND-CUT HOLES COPY (jb,
+  // 25 Dec 2026). Where each lands is ModelPasteHosted's (model/42).
+  const NOT_COPIED = new Set([]);
   // A ROOF VENT COPIES (jb, 13 Dec 2026: "can i copy a 'roof vent and
   // paste (like how the elec stuff is pasted)"); it was left out as laid by
   // its ridge. Where it lands is ModelRoofVents.pasted's (model/34): on the
@@ -1962,20 +1955,15 @@
     stackedCopy.clear();
     held = copiedEntries()
       .filter(entry => entry.type === 'wall'
-        || (SELECTION_LISTS[entry.type] && !NOT_COPIED.has(entry.type)))
+        || (SELECTION_LISTS[entry.type] && !NOT_COPIED.has(entry.type) && window.ModelPasteHosted.copies(entry)))
       .map(entry => ({ type: entry.type, raw: JSON.parse(JSON.stringify(entry.item)),
         ...(stackedCopy.has(entry.item) ? { stacked: Math.abs(stackedCopy.get(entry.item)),
           ...(stackedCopy.get(entry.item) < 0 ? { pickedPiece: true } : {}) } : {}) }));
     // NOTHING TAKEN SAYS SO, rather than a COPY that looks pressed and a
     // PASTE that never comes.
-    // Named for what was picked, rather than a list of things he never
-    // touched (jb, 12 Dec 2026, an outlet picked: the strip spoke of holes,
-    // deck stairs and window wells).
     if (!held.length) {
-      const names = { hole: 'A hand-cut HOLE', deckstair: 'A DECK STAIR', windowwell: 'A WINDOW WELL', sign: 'A SIGN', elevator: 'An ELEVATOR' };
-      const picked = [...new Set(selection.map(entry => entry.type))].filter(t => names[t]).map(t => names[t]);
-      sayOnStrip(picked.length
-        ? `NOTHING COPIED -- ${picked.join(', ')} does not copy; draw a new one.`
+      sayOnStrip(selection.some(entry => entry.type === 'hole')
+        ? 'NOTHING COPIED -- that hole is its stair\u2019s; copy the stair and it cuts its own.'
         : 'NOTHING COPIED -- what is picked does not copy; draw a new one.');
       return 0;
     }
@@ -2104,7 +2092,12 @@
     let stacked = 0;
     let stackedStructure = 0;
     const pasting = thisLevel ? thisLevelOnly(held, owner, viewNow) : held;
-    const ordered = [...pasting.filter(h => h.type === 'wall'), ...pasting.filter(h => h.type !== 'wall')];
+    // And what hangs on a floor, a deck or a wall comes last (model/42).
+    const PH = window.ModelPasteHosted;
+    const ordered = [...pasting.filter(h => h.type === 'wall'), ...pasting.filter(h => h.type !== 'wall' && !PH.holds(h.type)),
+      ...pasting.filter(h => PH.holds(h.type))];
+    const hostIds = new Map();
+    const hostedNowhere = [];
     // ELECTRIC COPIES STEP 2 FT OVER (model/33) -- unless walls come in the
     // same paste: those land on their originals, and what is on them with
     // them.
@@ -2304,6 +2297,11 @@
         if (!RVM || !RVM.pasted(copy, raw, { nudge, levelId: owner })) { roofVentNowhere += 1; return; }
         roofVentsPasted += 1;
       }
+      if (PH.holds(type) && !PH.land(copy, raw, { type, wallIds, hostIds, exact: !nudge, turned: !nudge && !stay })) {
+        hostedNowhere.push(type);
+        return;
+      }
+      if (type === 'floor' || type === 'roof') hostIds.set(String(raw.id), copy.id);
       drawing[key] = drawing[key] || [];
       drawing[key].push(copy);
       landed.push({ type, item: copy });
@@ -2328,6 +2326,9 @@
     if (stackedStructure) {
       sayOnStrip(`${stackedStructure === 1 ? 'That beam or column is' : `${stackedStructure} beams or columns are`} already there \u2014 not pasted on top again.`);
     }
+    const hostedLanded = landed.filter(e => PH.holds(e.type)).map(e => e.type);
+    if (hostedNowhere.length && nudge) sayOnStrip(PH.nowhere(hostedNowhere));
+    else if (nudge && hostedLanded.length && hostedLanded.length === landed.length) sayOnStrip(PH.landed(hostedLanded));
     if (!landed.length) return 0;
     // A PASTED STAIR'S WELL AND OPEN SIDE, as a placed one's: only the copies,
     // every stair already there is served.
