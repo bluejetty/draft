@@ -133,9 +133,10 @@ test('closing the shelf you stand on lands you on the other; the last shelf is e
   // THE LAST ONE.
   await squareX(page, 1).click();
   await card(page).locator('[data-shelf-close-discard]').click();
-  await expect(page.locator('#strip-message')).toContainText('last shelf');
+  await expect(page.locator('#strip-message')).toContainText('One shelf always stays: it is the EMPTY SHELF now');
+  expect(await page.evaluate(() => shelves().map(s => s.name))).toEqual(['EMPTY SHELF']);
   await expect(page.locator('.shelf-preview')).toHaveCount(1);
   d = await saved(page);
-  expect(d.boneyardShelves).toEqual([{ id: 1, name: '1BDEN' }]);
+  expect(d.boneyardShelves).toEqual([{ id: 1, name: 'EMPTY SHELF' }]);
   expect(onShelf(d)(1), 'emptied').toBe(0);
 });

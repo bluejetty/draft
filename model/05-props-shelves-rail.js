@@ -1144,7 +1144,10 @@
   // -shelfId, deleteLevel's cascade), its masters, and the shelf itself.
   // Suites brought into a plan are the plan's and stay. THE LAST SHELF IS
   // EMPTIED, NOT CLOSED: the format always yields one shelf, so closing it
-  // would only bring an empty SHELF 1 straight back under another name.
+  // would only bring an empty SHELF 1 straight back under another name. It is
+  // called EMPTY SHELF from then (jb, 24 Dec 2026: "rename LAST SHEFT to EMPTY
+  // SHELF rather than keeping a previous name" -- his still read 1BDENPH2, and
+  // looked like a suite the X could not delete).
   const closeShelf = shelfId => {
     if (!drawing) return false;
     const list = shelves();
@@ -1179,6 +1182,7 @@
     const rest = list.filter(sh => Number(sh.id) !== shelfId);
     const emptied = !rest.length;
     drawing.boneyardShelves = emptied ? [shelf] : rest;
+    if (emptied) drawing.boneyardShelves = [{ ...shelf, name: 'EMPTY SHELF' }];
     if (!emptied && Number(drawing.activeBoneyardShelfId) === shelfId) {
       drawing.activeBoneyardShelfId = Number(rest[0].id);
     }
@@ -1193,7 +1197,7 @@
     buildChrome();
     paint();
     sayOnStrip(emptied
-      ? `${name} is the last shelf, so it is emptied rather than closed.`
+      ? `${name === 'EMPTY SHELF' ? '' : `${name} is off its shelf. `}One shelf always stays: it is the EMPTY SHELF now.`
       : `${name} closed${wasHere ? ` \u2014 you are on ${rest[0].name || `SHELF ${rest[0].id}`}` : ''}.`);
     return true;
   };
