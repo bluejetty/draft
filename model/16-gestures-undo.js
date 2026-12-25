@@ -3527,10 +3527,11 @@
   // was undone stays ahead of it, and REDO puts it on the sheet again. An undo
   // that lands on none of the last few is put in just behind what it undid.
   // The same drawing: whatever order its lists stand in (an UNDO puts a swept
-  // string back at the end), and whatever the next id would be.
+  // string back at the end), whatever the next ids would be, and to a hair (a
+  // shelf's suite, settled again, comes back a millionth of a foot over).
   const historySame = json => {
-    const saved = JSON.parse(json);
-    delete saved.nextDrawingItemId;
+    const saved = JSON.parse(json, (key, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v));
+    Object.keys(saved).forEach(key => { if (/^next\w*Id$/.test(key)) delete saved[key]; });
     Object.keys(saved).forEach(key => {
       if (Array.isArray(saved[key])) saved[key] = saved[key].map(item => JSON.stringify(item)).sort();
     });
