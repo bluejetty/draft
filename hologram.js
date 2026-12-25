@@ -1082,6 +1082,38 @@
     return any || suiteDrew;
   };
 
+  // ── ON A REAL ESTATE PLAN (jb, 25 Dec 2026: "show suites there") ─────────
+  // The buyer's plan of NORTH POINT was an empty shell: its suites and care
+  // rooms are holograms and that page drew none. Here each one is drawn as
+  // the house is: a listing (solid walls, no sizes), in the page's own ink
+  // and never the file's colour, strokes straight onto the sheet so its
+  // STYLES and a customer's copy take them. What is coming out (DEMO) is not
+  // the house a buyer gets, so it is left out.
+  const paintListing = (ctx, toS, saved, levelId, env = {}) => {
+    const list = drawn(saved);
+    const LP = window.DraftLayoutPlan;
+    const F = window.DraftDrawingFormat;
+    if (!list.length || !LP || !F) return false;
+    const info = shared(saved);
+    let drew = false;
+    list.forEach(holo => {
+      ctx.save();
+      try {
+        const place = pt => toS(F.hologramPoint(holo, pt));
+        const own = lotLess(holo, saved, parts(holo).existing, levelId);
+        const existing = isSuite(holo) ? suiteExisting(holo, own, info) : own;
+        const layersOff = wordless(layersOffFor(holo, saved), env);
+        drew = withoutWords(ctx, layersOff, () => LP.drawPlan(ctx, place, existing, levelId, {
+          view: 'plan', hologram: true, listing: true, paperColor: env.paperColor || '#ffffff',
+          pif: env.pif, inkScale: env.inkScale, layersOff })) || drew;
+      } catch (error) {
+        console.warn(`hologram ${holo.name || holo.id} could not be drawn`, error);
+      }
+      ctx.restore();
+    });
+    return drew;
+  };
+
   // ── THE STOREY BELOW, OF THE BUILDINGS BROUGHT IN (jb, 24 Dec 2026, a
   // compiled plan of PHASE 1, one storey, and PHASE 2, two: "on the second
   // floor can we show the outline of the main floor in a grey, light line (or
@@ -1562,7 +1594,7 @@
   window.DraftHologram = Object.freeze({
     edgesOn,
     BLUE, PALE, ALPHA, VIEWS, COLOURS, colourOf, colourIndex, nextColour, fileOf,
-    planViewFor, parts, shapes, wallThicknessFt, paint, framePoints, below, belowPoints, paintBelow,
+    planViewFor, parts, shapes, wallThicknessFt, paint, paintListing, framePoints, below, belowPoints, paintBelow,
     placed, paintCut, cutOptions, cutExtents, itemsOn, standsInFront, isSuite, shared, hostOpenings, clashes, suiteSnap, levelsMoved, suiteNear,
     drawn, siteLots, lotShown, suiteSuperNodes, shelfSuperNodes, suiteEndLines, suiteLineSnap,
     LAYER_GROUPS, TEXT_OFF, WORDS, layerSetFor, layersOffFor,

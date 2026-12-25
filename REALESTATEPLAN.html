@@ -128,6 +128,8 @@
 <script src="./railings.js"></script>
 <script src="./pony-walls.js"></script>
 <script src="./cut-view.js"></script>
+<!-- The suites and buildings brought in, drawn on the plans as the house is. -->
+<script src="./hologram.js"></script>
 <script src="./orientation-guard.js"></script>
 <script src="./touch-device.js"></script>
 <!-- The 3D tile: a frame on viewer/, no 3D code on this page (view3d-host.js). -->
@@ -601,7 +603,11 @@
       // auto-layout works the same way, and for the same reason Movie gave on
       // 21 Sep about empty sheets: a seat holding a level nothing is drawn on
       // is a rectangle that teaches the drafter the plan is missing.
-      const planned = levelId => LP.planWalls(drawing, levelId, 'plan').length > 0;
+      // Walls brought in as holograms count: a plan put together from other
+      // files has none of its own (jb, 25 Dec 2026: "show suites there").
+      const HOLO = window.DraftHologram;
+      const planned = levelId => LP.planWalls(drawing, levelId, 'plan').length > 0
+        || !!HOLO?.itemsOn(drawing, 'walls').some(w => Number(w.levelId) === Number(levelId) && (w.view || 'plan') === 'plan');
       // A HALF-FLOOR prints on its full floor's plan, not as a seat of its own.
       const planLevels = () => levels.filter(level => planned(level.id) && !LP.ridesOnFullFloor(drawing, level.id))
         .sort((a, b) => (a.elev || 0) - (b.elev || 0));
@@ -788,7 +794,16 @@
       // WHAT A LISTING PLAN TAKES IN: what it draws, and it draws no
       // dimensions, so none are measured (a stray hand dimension far off the
       // house made the whole plan a smudge -- jb's TIMBER, 3 Dec 2026).
-      const boundsOf = levelId => (drawing ? LP.planBounds(drawing, levelId, { dims: false, stamps: false }) : null);
+      // The holograms are drawn too, so they are framed too.
+      const boundsOf = levelId => {
+        if (!drawing) return null;
+        const own = LP.planBounds(drawing, levelId, { dims: false, stamps: false });
+        const extra = HOLO ? HOLO.framePoints(drawing, Number(levelId)) : [];
+        return extra.reduce((b, pt) => ({
+          minX: Math.min(b.minX, pt.x), maxX: Math.max(b.maxX, pt.x),
+          minZ: Math.min(b.minZ, pt.z), maxZ: Math.max(b.maxZ, pt.z),
+        }), own || (extra.length ? { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity } : null));
+      };
       // A PLAN AT A NAMED SCALE, ITS OWN SIZE: the drawing's extent at that
       // scale, a little paper round it and its title line under it. What
       // FIT WINDOW sizes the window to, never bigger than the paper.
@@ -1158,6 +1173,11 @@
         // line; stairs and fixtures stay (not `shell: true`, which drops
         // them). And this viewport's own layers switched off, the same
         // `layersOff` CONSTRUCTION LAYOUT's SHOW LAYERS hands the composer.
+        // THE SUITES FIRST, UNDER THE HOUSE'S OWN, as on the sheets of
+        // CONSTRUCTION LAYOUT, and SHOW LAYERS reaches them too.
+        const layersOff = item.layersOff?.length ? new Set(item.layersOff) : null;
+        HOLO?.paintListing(ctx, toS, drawing, Number(item.levelId), { paperColor: '#ffffff', pif: item.pif || undefined,
+          inkScale: k / LOGICAL_PX_PER_IN, viewportLayersOff: layersOff });
         LP.drawPlan(ctx, toS, drawing, item.levelId, {
           view: 'plan',
           paperColor: '#ffffff',
@@ -1169,7 +1189,7 @@
           // sized letter drawn as large as it prints, so it zooms with the
           // paper. 1 on paper (k = 96 there).
           inkScale: k / LOGICAL_PX_PER_IN,
-          layersOff: item.layersOff?.length ? new Set(item.layersOff) : null,
+          layersOff,
         });
         ctx.restore();
       };
