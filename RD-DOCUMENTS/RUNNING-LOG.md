@@ -224,6 +224,19 @@ Guard:  tests/fin-corner-gable-piece.spec.js (front view, both upper
 ```
 
 ```
+2026-12-25  CTRL+SHIFT+Z DID NOTHING AFTER CTRL+Z (THE FULL AUDIT)
+Seen:   REDO pressed after a plain UNDO: nothing, on every item in the
+        program. It worked only after a jump in the UNDO / REDO list.
+Cause:  each UNDO was noted as an edit, a new version at the front, so
+        there was never a version ahead to step forward to.
+Fix:    an UNDO moves the cursor back to the version it lands on and keeps
+        what it undid ahead of it (model/16 historyUndone). The list also
+        names elevators, signs, railings and floor holes, not "settings".
+        Branch: claude/audit-redo.
+Guard:  tests/history-tab.spec.js
+```
+
+```
 2026-12-24  MIRROR LEFT A TOILET AND VANITY BEHIND (NORTH POINT)
 Seen:   a washroom's fixtures wanted on the wall round the corner: "select
         the 1st point of the 'reflection line' ... then make a 45 line down

@@ -11214,7 +11214,7 @@
     renderObjProp();
   });
   deleteButton.addEventListener('click', pressDelete);
-  if (undoButton) undoButton.addEventListener('click', () => { if (!modalUp()) undoOnce(); });
+  if (undoButton) undoButton.addEventListener('click', () => { if (!modalUp()) pressUndo(); });
   // The storey arrows, guarded the same way: the sign covers this strip, so a
   // press that arrives while it is up did not come from a drafter who could
   // see the button.

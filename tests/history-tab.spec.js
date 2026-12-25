@@ -123,6 +123,41 @@ test('Ctrl+Z with no fine-grained undo left steps back a version; Ctrl+Shift+Z s
   expect((await saved(page)).walls).toHaveLength(0);
 });
 
+// THE FULL AUDIT, 25 Dec 2026: Ctrl+Shift+Z after a plain Ctrl+Z did nothing.
+test('Ctrl+Shift+Z puts back what Ctrl+Z took off, one for one, and a new edit drops what was ahead', async ({ page }) => {
+  const { at } = await open(page);
+  await openTab(page);
+  const count = () => page.evaluate(() => drawing.walls.length);
+  const first = await count();
+  await wall(page, at, [2, 2], [8, 2]);
+  await wall(page, at, [2, 5], [8, 5]);
+  await wall(page, at, [2, 8], [8, 8]);
+  const drawn = await count();
+  expect(drawn).toBe(first + 3);
+  await page.evaluate(() => { setTool('select'); setSelection([]); document.activeElement?.blur?.(); });
+  // Three back, the last two as fast as they can be pressed.
+  await page.keyboard.press('Control+z');
+  await expect.poll(count).toBe(drawn - 1);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect.poll(count).toBe(first);
+  await expect(rows(page), 'an undo is no version of its own').toHaveCount(4);
+  await expect(rows(page).nth(3)).toHaveAttribute('aria-selected', 'true');
+  for (const n of [1, 2, 3]) {
+    await page.keyboard.press('Control+Shift+z');
+    await expect.poll(count, `redo ${n}`).toBe(first + n);
+    await page.waitForTimeout(120);
+  }
+  // Back once more, and a wall drawn there: the redo is gone.
+  await page.keyboard.press('Control+z');
+  await expect.poll(count).toBe(drawn - 1);
+  await page.waitForTimeout(120);
+  await wall(page, at, [2, 11], [8, 11]);
+  await expect.poll(count).toBe(drawn);
+  await expect(rows(page).first()).toHaveAttribute('aria-selected', 'true');
+  await expect(rows(page)).toHaveCount(4);
+});
+
 test('the versions are the session\'s: the saved file carries none of them', async ({ page }) => {
   const { at } = await open(page);
   await wall(page, at, [2, 2], [8, 2]);
