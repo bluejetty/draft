@@ -306,6 +306,8 @@
       tag.points = tag.points.map(p => {
         const v = G.mergeVertex(vertexPool, p, tag.levelId, 'plan', 'house');
         if (p.link && !v.link) v.link = { ...p.link };
+        // Joined to the very end it is linked to, it stands off nothing.
+        if (v.link && linkWall(v)?.[v.link.end] === v) ownCornerLink(v);
         return v;
       });
     });
