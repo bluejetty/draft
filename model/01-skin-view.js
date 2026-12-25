@@ -7,6 +7,23 @@
 // as they did inside the page; the indent is the page's, kept so every
 // line reads as it did there.
 
+  // ── THE WHOLE PAGE FIRST ──────────────────────────────────────────────────
+  // The parts arrive one after another, and one already here may call one that
+  // is not: the mouse over the canvas reached model/19 before it had loaded
+  // (jb, 24 Dec 2026, "lineBendGripAt is not defined"). So until every part is
+  // in, the page's own listeners hear no mouse and no keys, and what follows the
+  // opening of the drawing waits (`wholePage`, model/17).
+  const HAND_EVENTS = ['pointermove', 'pointerdown', 'pointerup', 'mousemove', 'mousedown', 'mouseup', 'click',
+    'dblclick', 'contextmenu', 'wheel', 'touchstart', 'touchmove', 'touchend', 'keydown', 'keyup'];
+  const wholePage = document.readyState !== 'loading' ? Promise.resolve() : new Promise(done => {
+    const wait = event => event.stopImmediatePropagation();
+    HAND_EVENTS.forEach(type => window.addEventListener(type, wait, { capture: true, passive: true }));
+    document.addEventListener('DOMContentLoaded', () => {
+      HAND_EVENTS.forEach(type => window.removeEventListener(type, wait, { capture: true }));
+      done();
+    }, { once: true });
+  });
+
   // ── skin ──────────────────────────────────────────────────────────────────
   // Four dashboards: RUFF DRAFTER and ROUGH DRAFTER, each night and day
   // (RD-DOCUMENTS/SPEC-skins.md). The skins themselves get designed later;

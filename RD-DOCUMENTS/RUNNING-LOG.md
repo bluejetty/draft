@@ -239,6 +239,18 @@ Guard:  proto/suite-plan-harness.js (flip, loose and land turned, park,
 ```
 
 ```
+2026-12-24  "LINEBENDGRIPAT IS NOT DEFINED", OPENING E1 FROM THE LAYOUT
+Seen:   the fault card "popped up" on MODEL.html?view=cut:E1.
+Cause:  the page's script comes in 40 parts. The mouse moved over the drawing
+        when part 16 was in and part 19, which it calls, was not. What
+        follows the opening (part 17) could run ahead of part 22 likewise.
+Fix:    until every part is in, the page hears no mouse and no keys, and what
+        follows the opening waits (model/01 wholePage). Branch:
+        claude/hands-wait-for-page.
+Guard:  tests/hands-wait-for-page.spec.js
+```
+
+```
 2026-12-18  SUITE PLANNER FORGETS THE FILE ON F5 (NORTH POINT COMPILED PLAN)
 Seen:   "when i press F5 the file that is loaded is removed and goes to
         empty with no file loaded".

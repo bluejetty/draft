@@ -2508,7 +2508,9 @@
       tool: () => activeTool,
     });
   }
-  boot().then(() => {
+  // EVERY PART IN FIRST (model/01 wholePage): what follows the opening calls
+  // into parts that load after this one.
+  boot().then(() => wholePage).then(() => {
     // CARRY ON WITH THIS BROWSER'S RECORDING (or start one), measured against
     // the drawing in the store: one MODEL did not save last is taken in as a
     // checkpoint. A start above (NEW, a first blank) has already won.
