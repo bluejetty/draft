@@ -192,6 +192,7 @@
     (drawing.fixtures || []).filter(f => wallIds.has(String(f.wallId)) || freeOnes.includes(f)).forEach(f => {
       edits.push({ item: f, before: { ...f } });
       f.side = f.side === -1 ? 1 : -1;
+      swapHand(f);
     });
     (drawing.fenestrations || []).filter(o => wallIds.has(String(o.wallId)) && o.type === 'door').forEach(o => {
       edits.push({ item: o, before: { ...o } });
@@ -227,6 +228,11 @@
       if (!item) return;
       if (type === 'fixture' && item.wallId == null && item.host?.start && item.host?.end) {
         out.push([mapped(item.host.start), mapped(item.host.end)]);
+      }
+      // A FIXTURE SHOWS ITS OUTLINE where it would land.
+      if (type === 'fixture') {
+        const box = (window.DraftFixtureGeometry?.fixtureGeometry(drawing.walls || [], item)?.corners || []).map(mapped);
+        box.forEach((p, i) => out.push([p, box[(i + 1) % box.length]]));
         return;
       }
       if (Array.isArray(item.points) && item.points.length >= 2) {
@@ -455,10 +461,59 @@
     st.a = null;
     mirrorAcross(a, b, mirrorKeep);
   };
+  // PIECES ON A WALL THAT STAYS GO TOO (jb, 24 Dec 2026, a toilet and a
+  // vanity on the top wall wanted on the wall round the corner: "select the
+  // 1st point of the 'reflection line' ... then make a 45 line down to the
+  // right and press the mouse button and it mirrors to the other wall").
+  // They come off their wall first, as ROTATE takes them (fixtureTurnLift),
+  // mirror as free pieces do, and each goes onto the wall its back then
+  // stands against; with none there it stands free. For a kept original the
+  // copies are made off the lifted pieces, and the originals put straight
+  // back on their wall.
+  const mirrorLift = () => {
+    const entries = selection.slice();
+    selection.forEach(entry => {
+      const owner = groupOf(entry);
+      if (owner?.fixed !== true) return;
+      itemsOfGroup(owner).forEach(w => { if (!entries.some(e => e.item === w.item)) entries.push(w); });
+    });
+    const lift = fixtureTurnLift(entries);
+    // An island's pieces go with it.
+    lift?.items.forEach(item => { if (!selection.some(e => e.item === item)) selection.push({ type: 'fixture', item }); });
+    return lift;
+  };
+  const mirrorPutBack = lift => lift.edits.forEach(({ item, before }) => {
+    Object.keys(item).forEach(k => { if (!(k in before)) delete item[k]; });
+    Object.assign(item, before);
+  });
+  const mirrorLand = items => {
+    const FG = window.DraftFixtureGeometry;
+    const all = fixtures();
+    const lead = items.filter(f => f.kind === 'island' || !items.includes(FG.islandHolding(all, f)));
+    const riders = new Map(lead.map(f => [f, f.kind === 'island' ? FG.islandPieces(all, f).map(item => ({ item })) : []]));
+    const free = lead.filter(f => !freeFixtureLand({ fixture: f, riders: riders.get(f), prefer: null })).length;
+    const edits = settleFixtureGaps();
+    if (edits.length) undoStack.push({ kind: 'props', edits });
+    return { onWall: lead.length - free, free };
+  };
   const mirrorAcross = (a, b, keep) => {
     const mark = undoStack.length;
     const n = selection.length;
-    if (keep && !duplicateSelection()) { sayOnStrip('MIRROR: nothing in the selection can be copied -- turn KEEP ORIGINAL off to mirror it in place.'); return; }
+    const pickedWas = selection.slice();
+    const lift = mirrorLift();
+    let landing = lift ? lift.items : [];
+    if (lift && keep) {
+      // WHICH COPIES CAME OFF A WALL: a piece that stood free before stays
+      // free, and only the lifted ones look for a wall.
+      const looseKey = f => JSON.stringify([f.kind, f.offset, f.host?.start, f.host?.end]);
+      const loose = new Set(pickedWas.filter(e => e.type === 'fixture' && !lift.items.includes(e.item)).map(e => looseKey(e.item)));
+      const was = new Set(drawing.fixtures || []);
+      const made = duplicateSelection();
+      mirrorPutBack(lift);
+      if (!made) { selection.splice(0, selection.length, ...pickedWas); sayOnStrip('MIRROR: nothing in the selection can be copied -- turn KEEP ORIGINAL off to mirror it in place.'); return; }
+      landing = selection.filter(e => e.type === 'fixture' && !was.has(e.item) && e.item.wallId == null && !loose.has(looseKey(e.item))).map(e => e.item);
+    } else if (lift) undoStack.push({ kind: 'props', edits: lift.edits });
+    else if (keep && !duplicateSelection()) { sayOnStrip('MIRROR: nothing in the selection can be copied -- turn KEEP ORIGINAL off to mirror it in place.'); return; }
     const map = reflectAcross(a, b);
     const done = transformSelection(map, {
       alone: !!keep,
@@ -475,19 +530,43 @@
       sayOnStrip('Nothing in the selection can be mirrored on its own -- doors, windows and fixtures mirror with their walls.');
       return;
     }
+    const landed = landing.length ? mirrorLand(landing) : null;
     foldUndo(mark);
     setTool(RESTING_TOOL);
-    sayOnStrip(`MIRRORED ${n === 1 ? hitSays(done.entries[0]) : `${n} things`}${keep ? ' -- a copy, the original kept' : ' in place'}.${stairFramingSaid(done.reframed)} UNDO takes it back.`);
+    const stands = landed?.free ? ` ${landed.onWall ? `${landed.free} of them stand${landed.free === 1 ? 's' : ''}` : 'Standing'} free, no wall at the back.` : '';
+    sayOnStrip(`MIRRORED ${n === 1 ? hitSays(done.entries[0]) : `${n} things`}${keep ? ' -- a copy, the original kept' : ' in place'}.${stands}${stairFramingSaid(done.reframed)} UNDO takes it back.`);
     paint();
   };
+  const setMirrorKeep = keep => {
+    mirrorKeep = keep;
+    mirrorKeepButton?.setAttribute('aria-pressed', String(keep));
+    if (mirrorKeepButton) mirrorKeepButton.textContent = keep ? 'KEEP ORIGINAL' : 'MIRROR IN PLACE';
+  };
+  // FLIP'S LINE / 45 (jb, 24 Dec 2026: "flip might work but we need a 45",
+  // "maybe incorporating it into FLIP might be a good idea"): MIRROR from
+  // FLIP's row, in place, since a flip moves the thing itself. What J does is
+  // handed back when the line is done, unless he pressed the button himself.
+  let mirrorKeepBeforeFlip = null;
   if (mirrorKeepButton) {
     mirrorKeepButton.addEventListener('click', () => {
-      mirrorKeep = !mirrorKeep;
-      mirrorKeepButton.setAttribute('aria-pressed', String(mirrorKeep));
-      mirrorKeepButton.textContent = mirrorKeep ? 'KEEP ORIGINAL' : 'MIRROR IN PLACE';
+      mirrorKeepBeforeFlip = null;
+      setMirrorKeep(!mirrorKeep);
       sayOnStrip(mirrorKeep ? 'MIRROR: the original stays and a mirrored copy is made.' : 'MIRROR: the original itself is mirrored.');
     });
   }
+  toolListeners.push(() => {
+    if (activeTool === 'mirror' || mirrorKeepBeforeFlip == null) return;
+    setMirrorKeep(mirrorKeepBeforeFlip);
+    mirrorKeepBeforeFlip = null;
+  });
+  document.querySelector('[data-flip-line]')?.addEventListener('click', () => {
+    if (!selection.length) return;
+    setFlipOpen(false);
+    const was = mirrorKeep;
+    setMirrorKeep(false);
+    setTool('mirror');
+    mirrorKeepBeforeFlip = was;
+  });
   const paintMirror = () => {
     const st = draftCmd.mirror;
     if (activeTool !== 'mirror' || !st.a) return;

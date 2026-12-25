@@ -746,6 +746,7 @@ ${trio(true)}
   <span id="flip-bar" data-flip-bar hidden>
     <button type="button" data-flip-axis="x" title="Left for right">&#x21C6; L/R</button>
     <button type="button" data-flip-axis="z" title="Top for bottom">&#x21C5; U/D</button>
+    <button type="button" data-flip-line title="Across a line you draw: press two points, as at 45 to go round a corner">&#x2921; LINE / 45&deg;</button>
     <button type="button" data-flip-done title="Put FLIP down">DONE</button>
   </span>
   <!-- ORDER (Movie, 6 Nov): "we should have a feature to bring a item, or

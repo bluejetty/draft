@@ -183,6 +183,20 @@ Guard:  tests/fin-corner-gable-piece.spec.js (front view, both upper
 ```
 
 ```
+2026-12-24  MIRROR LEFT A TOILET AND VANITY BEHIND (NORTH POINT)
+Seen:   a washroom's fixtures wanted on the wall round the corner: "select
+        the 1st point of the 'reflection line' ... then make a 45 line down
+        to the right and press the mouse button and it mirrors to the other
+        wall". "flip might work but we need a 45".
+Cause:  MIRROR (J) refused a fixture whose wall was not picked with it, and
+        FLIP only went left / right and up / down.
+Fix:    the pieces come off their wall, mirror, and go onto the wall their
+        back then stands against; FLIP has LINE / 45, which moves them.
+        Branch: claude/mirror-fixtures.
+Guard:  tests/mirror-wall-fixtures.spec.js
+```
+
+```
 2026-12-24  THE WC TILE WENT OUTSIDE THE ROOM (NORTH POINT)
 Seen:   "the flooring goes outside the WC" -- a thin wedge of tile under the
         bathroom's bottom wall.
