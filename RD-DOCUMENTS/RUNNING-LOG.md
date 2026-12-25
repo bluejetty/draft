@@ -179,6 +179,23 @@ Guard:  tests/save-as-shelf-ask.spec.js; model-html-gestures declares the
 ```
 
 ```
+2026-12-25  FLIP LEFT ARCS, SIGNS AND DIMENSIONS BEHIND (THE FULL AUDIT)
+Seen:   every pickable item put through every command and its UNDO, the
+        drawing read back. An arc flipped bent the wrong way; a wall flipped
+        left its sign, outlet and window well on the old side; a dimension on
+        a wall turned 90 closed to a dot, and UNDO left it so; a hologram
+        with nothing on the level in view lost its place; a ceiling light
+        stayed when the rest was moved; a mirrored suite's stair and arcs
+        were the wrong hand on the elevations.
+Cause:  a mirror changes left for right, and FLIP, MIRROR and the hologram
+        each listed only some of what has a left and a right.
+Fix:    model/09 turnArcsOver, crossHung, hologramSpread; model/15
+        followDimLinks turns the dimension with its wall; hologram.js
+        placed. Branch: claude/audit-flip-turn.
+Guard:  tests/flip-keeps-the-hand.spec.js
+```
+
+```
 2026-12-24  A SHOWER'S SIZE MARK WRONG, WHATEVER WAS TYPED (NORTH POINT)
 Seen:   "the shower is marked wrong, and im not able to change the numbers"
         -- a 36 x 72 shower marked 36X36.

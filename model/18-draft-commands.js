@@ -138,6 +138,8 @@
     const before = points.map(vtx => ({ vtx, x: vtx.x, z: vtx.z,
       ...(vtx.offX !== undefined ? { offX: vtx.offX, offZ: vtx.offZ } : {}) }));
     points.forEach(map.pt);
+    // A MIRROR'S MAP (it carries its line's angle) turns the arcs over.
+    const arcs = map.theta === undefined ? [] : turnArcsOver(entries, points);
     linked.forEach(pt => {
       const was = before.find(b => b.vtx === pt);
       if (was) was.link = { ...pt.link };
@@ -148,7 +150,7 @@
     framing.forEach(map.pt);
     const wells = recutWells(entries, map.pt);
     points.forEach(relinkVertex);
-    const moved = { kind: 'rotate', before, detached, wells };
+    const moved = { kind: 'rotate', before, detached, wells, arcs };
     const edits = holos.map(h => {
       const was = { ...h };
       const p = hologramPivotPlaced(h);
@@ -199,6 +201,7 @@
       edits.push({ item: o, before: { ...o } });
       o.swingFlip = o.swingFlip !== true;
     });
+    edits.push(...crossHung(wallIds));
     entries.filter(e => e.type === 'stair').forEach(({ item }) => {
       if (item.turn !== 'left' && item.turn !== 'right') return;
       edits.push({ item, before: { ...item } });

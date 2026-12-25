@@ -1179,7 +1179,7 @@ const MUTATIONS = [
   ['a mirrored wall keeps its face line',
     'hologram.js', c => c.replace("moved.walls = moved.walls.map(w => (w && other[w.refLine] ? { ...w, refLine: other[w.refLine] }\n        : w && Number(w.offsetFt) ? { ...w, offsetFt: -Number(w.offsetFt) } : w));", '')],
   ['a mirrored fixture faces the wrong way',
-    'hologram.js', c => c.replace("moved.fixtures = moved.fixtures.map(f => (f && Number.isFinite(f.side) ? { ...f, side: -f.side } : f));", '')],
+    'hologram.js', c => c.replace("moved.fixtures = moved.fixtures.map(f => (f && Number.isFinite(f.side) ? handSwapped({ ...f, side: -f.side }) : f));", '')],
   ['a mirrored door swings the wrong way',
     'hologram.js', c => c.replace("moved.fenestrations = moved.fenestrations.map(o => (o ? { ...o, swingFlip: o.swingFlip !== true } : o));", '')],
   ['a piece keeps its ends as clicked',

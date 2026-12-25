@@ -3684,6 +3684,7 @@
         // A ROOM CORNER'S LINK, as it was before the turn or the flip.
         if (b.link) b.vtx.link = b.link;
       });
+      (step.arcs || []).forEach(a => { a.at.bulge = a.bulge; });
       step.detached.forEach(d => { d.wall[d.key] = d.orig; });
       (step.wells || []).forEach(w => { w.hole.points = w.points; });
     } else if (step.kind === 'move') {
