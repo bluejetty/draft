@@ -2475,13 +2475,18 @@
       const floorRow = document.createElement('div');
       floorRow.className = 'chip-row';
       const finishes = [{ id: null, label: 'NO FLOORING' }, ...FMT.FLOORING_FINISHES];
+      // THE TILE A WC LAYS ITSELF IS LIT AS TILE (jb, 24 Dec 2026: "it put in
+      // flooring but in obj prop no flooring"): nothing is stored on the tag,
+      // so the panel said NO FLOORING over a tiled floor.
+      const laid = tag.flooring?.type
+        || (!tag.bare && wcTileRooms().some(room => pointInRing(room.points, tag.at)) ? 'tile' : null);
       finishes.forEach(finish => {
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'sel-chip';
         chip.dataset.roomFlooring = finish.id || 'none';
         chip.textContent = finish.label;
-        chip.setAttribute('aria-pressed', String((tag.flooring?.type || null) === finish.id));
+        chip.setAttribute('aria-pressed', String(laid === finish.id));
         chip.addEventListener('click', () => edit(() => {
           // NO FLOORING IN A WC keeps the tile from laying itself back.
           delete tag.bare;
