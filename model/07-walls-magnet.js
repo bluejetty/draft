@@ -2172,6 +2172,19 @@
     md.opening.wallId = host.id;
     md.magnet = null;
   };
+  // THE 1' LIGHT STEPS A SLIDE (jb, 24 Dec 2026: "the 1' button doesn't work
+  // for when i move windows", it slid "at 1/16" rate"): lit, the opening goes
+  // by whole steps -- 1", 6" or a foot -- from where it stood at the press, as
+  // every other drag does. `k` is the hand's travel along the wall from the
+  // press; the point it asks for comes back on the wall's own line, kept from
+  // the press so a slide across a joint goes on by the same steps. A catch
+  // still wins when the hand is on one (openingSlideSeek).
+  const openingSlideLine = md => (md.line ||= (() => { const f = openingSlideFrame(md.host); return f && { o: f.at(md.was), u: f.u }; })());
+  const openingSlidePoint = (md, k) => {
+    const line = openingSlideLine(md);
+    const go = footOn ? quantiseFeet(k) : k;
+    return { x: line.o.x + line.u.x * go, z: line.o.z + line.u.z * go };
+  };
   // What a slide changed besides the offset, for its UNDO step.
   const openingSlideWas = opening => ({ wasWallId: opening.wallId,
     wasHinge: opening.hingeFlip, wasSwing: opening.swingFlip });

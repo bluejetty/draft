@@ -2455,15 +2455,17 @@
       // reasons, the same bearing kept under the lintel.
       // FROM WHERE IT STOOD AT THE PRESS, along the wall's line, so a slide
       // across a joint onto the next piece (openingHostFor) keeps going.
-      const f0 = (d.line ||= (() => { const f = openingSlideFrame(d.host); return { o: f.at(d.was), u: f.u }; })());
+      const f0 = openingSlideLine(d);
       const k = dx * f0.u.x + dz * f0.u.z;
-      openingHostFor(d, { x: f0.o.x + f0.u.x * k, z: f0.o.z + f0.u.z * k });
+      // By whole steps with the 1' light lit (openingSlidePoint).
+      const stepped = openingSlidePoint(d, k);
+      openingHostFor(d, stepped);
       const wall = d.host;
       const along = openingSlideFrame(wall).along({ x: f0.o.x + f0.u.x * k, z: f0.o.z + f0.u.z * k });
       // AND IT CATCHES as it slides (jb, 29 Nov 2026; openingSlideSeek).
       const caught = openingSlideSeek(d, along, at);
       d.lit = caught ? caught.lit : null;
-      const clamped = caught ? { offset: caught.offset } : window.DraftGeometry2D.clampOpeningToWall(wall, along, d.opening.width, {
+      const clamped = caught ? { offset: caught.offset } : window.DraftGeometry2D.clampOpeningToWall(wall, openingSlideFrame(wall).along(stepped), d.opening.width, {
         walls: openingHostSiblings(wall), thicknessFt: openingThicknessFt(),
       });
       if (clamped && clamped.offset !== d.opening.offset) {

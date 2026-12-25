@@ -105,3 +105,36 @@ test('a window under MOVE catches the crossing wall\'s face too', async ({ page 
   expect(seen).not.toBeNull();
   expect(await offset(page, 'win')).toBeCloseTo(10 + FACE - 1.5, 6);
 });
+
+// ── THE 1' LIGHT (jb, 24 Dec 2026): "the 1' button doesn't work for when i
+// move windows i noticed (it slides at 1/16" rate when its clicked)".
+const light = (page, inches) => page.evaluate(n => { footOn = true; footStepIn = n; }, inches);
+
+test('with the 1\' light lit a window slides by whole feet, and by the step picked', async ({ page }) => {
+  const at = await open(page, drawing({ fenestrations: [WIN] }));
+  await light(page, 12);
+  // Grabbed off its middle: the travel is what is stepped, not the hand's spot.
+  await drag(page, at(-4.6, 0), at(-6.75, 1.5));
+  expect(await offset(page, 'win')).toBeCloseTo(4, 6);
+  await page.keyboard.press('Control+z');
+  expect(await offset(page, 'win')).toBeCloseTo(6, 6);
+  await light(page, 6);
+  await drag(page, at(-4, 0), at(-5.4, 1.5));
+  expect(await offset(page, 'win')).toBeCloseTo(4.5, 6);
+  await light(page, 1);
+  await drag(page, at(-5.5, 0), at(-4.2, 1.5));
+  const inches = (await offset(page, 'win')) * 12;
+  expect(Math.abs(inches - Math.round(inches))).toBeLessThan(1e-6);
+});
+
+test('MOVE goes by the light too, and a crossing wall still catches', async ({ page }) => {
+  const at = await open(page, drawing({ fenestrations: [WIN] }));
+  await light(page, 12);
+  await drag(page, at(-4, 0), at(FACE - 1.5 - 0.04, 1.5));
+  expect(await offset(page, 'win'), 'the catch wins').toBeCloseTo(10 + FACE - 1.5, 6);
+  await page.keyboard.press('Control+z');
+  await page.locator('#model-move').click();
+  await expect(page.locator('#model-move')).toHaveAttribute('aria-pressed', 'true');
+  await drag(page, at(-4, 1.5), at(-6.2, 1.5));
+  expect(await offset(page, 'win')).toBeCloseTo(4, 6);
+});
