@@ -13,7 +13,7 @@
   const TYPES = new Set(['elevator', 'sign', 'windowwell', 'deckstair', 'hole']);
   const GAP_FT = 1;
   const STEPS = 40;
-  const G = () => window.DraftGeometry2D;
+  const PG = () => window.DraftGeometry2D;
   const same = (a, b) => String(a) === String(b);
   // 0, then a step one way and the other, further out each time.
   const tries = (step, ok) => {
@@ -138,7 +138,7 @@
   };
 
   // ── A HOLE CUT BY HAND, inside the same floor, roof or ground ───────────
-  const ringOf = pts => (G()?.flattenLoop ? G().flattenLoop(pts) : pts);
+  const ringOf = pts => (PG()?.flattenLoop ? PG().flattenLoop(pts) : pts);
   const inside = (ring, p) => {
     let on = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
