@@ -980,6 +980,9 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // close without save". Three answers about a shelf already
             // there; none makes anything, so no absence row moves.
             'SAVE SHELF FIRST', 'CLOSE WITHOUT SAVING', 'CANCEL',
+            // And a suite's copies with its shelf (jb, 24 Dec 2026), shown
+            // only for a suite standing on the plan.
+            'DELETE IT AND ITS COPIES ON THE PLAN',
             // TOO BIG (Movie, 20 Oct: "a popup warning good idea"): the
             // brush's refusal said where he is looking, and its one answer.
             // It changes nothing in the drawing, so no absence row moves.
