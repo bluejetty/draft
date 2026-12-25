@@ -308,6 +308,42 @@
     const dir = dot(sf.u, hf.u) >= 0 ? 1 : -1;
     return { a, dir, lo: Math.min(a, a + dir * sf.len), hi: Math.max(a, a + dir * sf.len) };
   };
+  // ── PART OF A WALL ON THE SHELL'S (jb, 24 Dec 2026) ─────────────────────
+  //
+  // His care room runs past the end of the shell's outside wall, its washroom
+  // in the part that is not on it: "the window isn't going into the EXT wall -
+  // can we allow the window to punch a hole in the wall if it is in
+  // appropriate location even if another part of the wall isn't". A wall whose
+  // faces line up is the shell's for the stretch the two share, with the doors
+  // and windows wholly in that stretch; the rest stays the suite's own wall.
+  // An opening across the end of the stretch stays whole on the suite's part.
+  // `covers`: { host, lo, hi, openings }; `runs`: what is left, in feet from
+  // the suite wall's start. Null when under a foot is shared.
+  const partOnShell = (sf, hosts, openings) => {
+    const covers = hosts.filter(h => h.wall.levelId === sf.wall.levelId && parallel(sf, h)
+      && faceGaps(sf, h).every(g => Math.abs(g) < FACE_TOL_FT)).map(host => {
+      const { a, dir } = alongHost(sf, host);
+      const ends = [-a * dir, (host.len - a) * dir].sort((p, q) => p - q);
+      return { host, lo: Math.max(0, ends[0]), hi: Math.min(sf.len, ends[1]) };
+    }).filter(c => c.hi - c.lo > SIDE_TOL_FT).sort((p, q) => p.lo - q.lo);
+    let from = 0;
+    covers.forEach(c => { c.lo = Math.max(c.lo, from); from = Math.max(from, c.hi); });
+    const edges = o => [(Number(o.offset) || 0) - (Number(o.width) || 0) / 2, (Number(o.offset) || 0) + (Number(o.width) || 0) / 2];
+    covers.forEach(c => openings.map(edges).forEach(([p, q]) => {
+      if (p < c.lo - 1e-6 && q > c.lo) c.lo = q;
+      if (p < c.hi && q > c.hi + 1e-6) c.hi = p;
+    }));
+    const kept = covers.filter(c => c.hi - c.lo > SIDE_TOL_FT);
+    if (!kept.length) return null;
+    kept.forEach(c => {
+      c.openings = openings.filter(o => { const [p, q] = edges(o); return p >= c.lo - 1e-6 && q <= c.hi + 1e-6; });
+    });
+    const runs = [];
+    let at = 0;
+    kept.forEach(c => { if (c.lo - at > FACE_TOL_FT) runs.push([at, c.lo]); at = c.hi; });
+    if (sf.len - at > FACE_TOL_FT) runs.push([at, sf.len]);
+    return { covers: kept, runs };
+  };
   const hostWalls = saved => (Array.isArray(saved?.walls) ? saved.walls : []);
   // WORKED OUT ONCE PER CHANGE, not on every paint (Movie, 26 Oct, his
   // 22-suite file: a suite drag ran at seven frames a second, and this was
@@ -339,7 +375,7 @@
     return out;
   };
   const sharedFresh = saved => {
-    const out = { openings: [], hidden: new Map(), clashes: [] };
+    const out = { openings: [], hidden: new Map(), cuts: new Map(), clashes: [] };
     const suites = shown(saved).filter(isSuite);
     if (!suites.length || !window.DraftGeometry2D || !window.DraftWallTypes) return out;
     const hosts = hostWalls(saved).map(wallFrame).filter(Boolean);
@@ -347,28 +383,39 @@
       const split = parts(holo);
       const walls = placed(holo, { walls: split.existing.walls || [] }).walls;
       const fens = placed(holo, { fenestrations: split.existing.fenestrations || [] }).fenestrations;
-      const hidden = new Set();
+      const hidden = new Set(), cuts = new Map();
       walls.forEach(wall => {
         const sf = wallFrame(wall);
         if (!sf) return;
         const hf = hosts.find(h => h.wall.levelId === wall.levelId && parallel(sf, h)
           && faceGaps(sf, h).every(g => Math.abs(g) < FACE_TOL_FT)
           && (() => { const r = alongHost(sf, h); return r.lo > -SIDE_TOL_FT && r.hi < h.len + SIDE_TOL_FT; })());
-        if (!hf) return;
+        const onWall = fens.filter(o => o && o.wallId === wall.id);
+        const part = hf ? null : partOnShell(sf, hosts, onWall);
+        if (!hf && !part) return;
+        const give = (host, openings) => {
+          const { a, dir } = alongHost(sf, host);
+          openings.forEach(o => {
+            // AN OPENING'S OFFSET IS ITS MIDDLE (clampOpeningToWall), so it
+            // maps straight across, whichever way the two walls run.
+            const offset = Math.max(0, a + dir * o.offset);
+            const flipped = dir < 0;
+            out.openings.push({ ...o, id: `${holo.id}:${o.id}`, wallId: host.wall.id, levelId: host.wall.levelId,
+              offset, suite: holo.id,
+              ...(flipped && o.type === 'door' ? { hingeFlip: o.hingeFlip !== true } : {}),
+              ...(flipped ? { swingFlip: o.swingFlip !== true } : {}) });
+          });
+        };
+        if (part) {
+          part.covers.forEach(c => give(c.host, c.openings));
+          cuts.set(wall.id, { runs: part.runs, given: new Set(part.covers.flatMap(c => c.openings.map(o => o.id))) });
+          return;
+        }
         hidden.add(wall.id);
-        const { a, dir } = alongHost(sf, hf);
-        fens.filter(o => o && o.wallId === wall.id).forEach(o => {
-          // AN OPENING'S OFFSET IS ITS MIDDLE (clampOpeningToWall), so it
-          // maps straight across, whichever way the two walls run.
-          const offset = Math.max(0, a + dir * o.offset);
-          const flipped = dir < 0;
-          out.openings.push({ ...o, id: `${holo.id}:${o.id}`, wallId: hf.wall.id, levelId: hf.wall.levelId,
-            offset, suite: holo.id,
-            ...(flipped && o.type === 'door' ? { hingeFlip: o.hingeFlip !== true } : {}),
-            ...(flipped ? { swingFlip: o.swingFlip !== true } : {}) });
-        });
+        give(hf, onWall);
       });
       if (hidden.size) out.hidden.set(holo.id, hidden);
+      if (cuts.size) out.cuts.set(holo.id, cuts);
     });
     // THE CLASH: a suite opening over a shell opening, or over another
     // suite's, on the same wall.
@@ -567,14 +614,33 @@
   // the shell's once the suite is in place): a fixture is drawn only when its
   // wall is, so the taken walls go along as `takenWalls`, to stand on and not
   // to draw (layout-plan's fixtureHosts).
-  const takenOf = (walls, gone) => (walls || []).filter(w => gone.has(w.id));
+  // A wall taken in part (partOnShell) is drawn as the runs left of it, each a
+  // wall of its own with the openings still on it; its pieces stand on the
+  // whole wall, as it was.
+  const lessTaken = (walls, fens, gone, cuts) => {
+    const runsOf = new Map([...cuts].map(([id, cut]) => {
+      const wall = (walls || []).find(w => w.id === id);
+      const len = wall ? Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z) : 0;
+      return [id, !wall ? [] : cut.runs.map(([a, b], i) => ({ a, b, wall: { ...wall, id: `${id}~own${i + 1}`,
+        start: wallAlong(wall, len, a), end: wallAlong(wall, len, b) } }))];
+    }));
+    return {
+      takenWalls: (walls || []).filter(w => gone.has(w.id) || cuts.has(w.id)),
+      walls: (walls || []).flatMap(w => (gone.has(w.id) ? [] : cuts.has(w.id) ? runsOf.get(w.id).map(r => r.wall) : [w])),
+      fenestrations: (fens || []).flatMap(o => {
+        if (gone.has(o.wallId)) return [];
+        if (!cuts.has(o.wallId)) return [o];
+        const run = cuts.get(o.wallId).given.has(o.id) ? null
+          : runsOf.get(o.wallId).find(r => Number(o.offset) >= r.a - 1e-6 && Number(o.offset) <= r.b + 1e-6);
+        return run ? [{ ...o, wallId: run.wall.id, offset: Number(o.offset) - run.a }] : [];
+      }),
+    };
+  };
   const suiteExisting = (holo, existing, info) => {
-    const gone = info?.hidden.get(holo.id);
-    if (!gone || !gone.size) return existing;
-    return { ...existing,
-      takenWalls: takenOf(existing.walls, gone),
-      walls: (existing.walls || []).filter(w => !gone.has(w.id)),
-      fenestrations: (existing.fenestrations || []).filter(o => !gone.has(o.wallId)) };
+    const gone = info?.hidden.get(holo.id) || new Set();
+    const cuts = info?.cuts.get(holo.id) || new Map();
+    if (!gone.size && !cuts.size) return existing;
+    return { ...existing, ...lessTaken(existing.walls, existing.fenestrations, gone, cuts) };
   };
   // The openings the shell's walls carry from the suites placed on them --
   // what every painter of the shell adds to its own.
@@ -801,10 +867,9 @@
       fenestrations: [...(Array.isArray(src.fenestrations) ? src.fenestrations : []), ...own.openings] } };
     const inner = drawn(src, depth + 1).map(child => {
       const moved = placed(child, levelsMoved(child));
-      const hidden = own.hidden.get(child.id);
-      if (hidden && Array.isArray(moved.walls)) {
-        moved.takenWalls = takenOf(moved.walls, hidden);
-        moved.walls = moved.walls.filter(w => !hidden.has(w.id));
+      const hidden = own.hidden.get(child.id), cuts = own.cuts.get(child.id);
+      if ((hidden || cuts) && Array.isArray(moved.walls)) {
+        Object.assign(moved, lessTaken(moved.walls, moved.fenestrations, hidden || new Set(), cuts || new Map()));
       }
       return { ...holo, id: `${holo.id}/${child.id}`, demo: child.demo, source: moved, nested: true };
     });
@@ -848,7 +913,7 @@
         const place = pt => toS(F.hologramPoint(holo, pt));
         const own = parts(holo).existing;
         const existing = suiteExisting(holo, own, info);
-        const gone = info.hidden.get(holo.id);
+        const gone = info.hidden.get(holo.id), cuts = info.cuts.get(holo.id);
         const layersOff = wordless(layersOffFor(holo, env.saved), env);
         const paperColor = night ? '#ffffff' : (env.paperColor || '#ffffff');
         const draw = target => {
@@ -867,6 +932,7 @@
         const ux = dev(place({ x: 1, z: 0 })), uz = dev(place({ x: 0, z: 1 }));
         // WHERE IT STANDS IS NOT IN THE KEY: a move slides the picture.
         const key = [holoKey({ ...holo, x: 0, z: 0 }), gone ? [...gone].sort().join(',') : '',
+          cuts ? JSON.stringify([...cuts].map(([id, c]) => [id, c.runs, [...c.given]])) : '',
           levelId, view, paperColor, [...(layersOff || [])].join(','), env.pictureKey || '',
           [ux.x - anchor.x, ux.y - anchor.y, uz.x - anchor.x, uz.y - anchor.y].map(v => v.toFixed(6)).join(',')].join('|');
         used.add(holo.id);
