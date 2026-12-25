@@ -657,7 +657,22 @@
   // pull at once; rails, posts and stair ride along (model/25 carry).
   const PRESET = Object.freeze({ widthFt: 4, depthFt: 4, beamInFt: 1, postInFt: 0.5, pileOverFt: 6, reachPx: 90, reachFt: 6 });
   const PRESET_SIDES = Object.freeze(['front', 'right', 'left']);
-  const preset = { armed: false, side: 0 };
+  // ── BALCONY (jb, 25 Dec 2026) ───────────────────────────────────────────
+  // "i should do the balconies ... the ext deck i guess will do that hey, but
+  // with no stairs on most of them" -- "will need piles under those due to
+  // height". DECK WITH STAIR less its stair, a guard on every open edge, the
+  // beam and its two posts on piles the same way. A suite's is wider than a
+  // landing, and a building has a row of them, so TAB steps through sizes and
+  // the size stays for the next one.
+  const BALCONY_SIZES = Object.freeze([[10, 5], [12, 5], [12, 6], [6, 4], [8, 5]].map(([w, d]) => Object.freeze({ widthFt: w, depthFt: d })));
+  // CANTILEVER (jb, the same day: "maybe they could be build as cantilevers in
+  // thise situation if they are only 4 ft out , or maybe 5"): no beam, posts
+  // or piles; the floor's joists carry it. 4 ft out first, 5 ft the most.
+  const CANTILEVER_SIZES = Object.freeze([[10, 4], [12, 4], [10, 5], [12, 5], [6, 4], [8, 4]].map(([w, d]) => Object.freeze({ widthFt: w, depthFt: d })));
+  const preset = { armed: false, side: 0, balcony: false, cantilever: false, size: 0 };
+  const balconySizes = () => (preset.cantilever ? CANTILEVER_SIZES : BALCONY_SIZES);
+  const presetSize = () => (preset.balcony ? balconySizes()[preset.size] : PRESET);
+  const presetSizeSays = () => `${presetSize().widthFt}'-0" x ${presetSize().depthFt}'-0"`;
   const snap2 = v => Math.round(v * 6) / 6;  // 2" on plan, the one snap rule
   const presetLevelWalls = levelId => dsLevelWalls(levelId).filter(w => Math.hypot(w.end.x - w.start.x, w.end.z - w.start.z) > 0.5);
   const presetInHouse = (levelId, p) => {
@@ -701,7 +716,7 @@
     } catch (e) { /* the centre line's quarter foot */ }
     const o = { x: n.x * side, z: n.z * side };  // out from the house
     const along = snap2((at.x - w.start.x) * u.x + (at.z - w.start.z) * u.z);
-    const half = PRESET.widthFt / 2, D = PRESET.depthFt;
+    const half = presetSize().widthFt / 2, D = presetSize().depthFt;
     const face = s => ({ x: w.start.x + u.x * s + n.x * off, z: w.start.z + u.z * s + n.z * off });
     const out = (p, k) => ({ x: p.x + o.x * k, z: p.z + o.z * k });
     const b0 = face(along - half), b1 = face(along + half);
@@ -731,7 +746,7 @@
   const paintPresetGhost = c => {
     if (!preset.armed || activeTool !== 'deckstair' || typeof cursorWorld === 'undefined' || !cursorWorld) return;
     const g = presetAt(cursorWorld);
-    if (canvas && canvas.setAttribute) canvas.setAttribute('data-deck-preset-ghost', g ? g.which : '');
+    if (canvas && canvas.setAttribute) canvas.setAttribute('data-deck-preset-ghost', g ? (preset.balcony ? 'balcony' : g.which) : '');
     if (!g) return;
     const colour = skin['draw-selected'] || '#d4500a';
     c.save();
@@ -743,20 +758,29 @@
     c.lineWidth = 1.5;
     c.stroke();
     c.lineWidth = 1;
-    dsLine(c, g.beam[0], g.beam[1]);
+    const cantilever = preset.balcony && preset.cantilever;
+    if (!cantilever) dsLine(c, g.beam[0], g.beam[1]);
     c.setLineDash([]);
-    g.posts.forEach(p => { const s = toS(p); c.strokeRect(s.x - 4, s.y - 4, 8, 8); });
+    if (!cantilever) g.posts.forEach(p => { const s = toS(p); c.strokeRect(s.x - 4, s.y - 4, 8, 8); });
     c.restore();
+    if (preset.balcony) return;
     settleGrade(g.stair);
     const lay = layoutOf(g.stair);
     if (lay) dsPaintOne(c, g.stair, lay, 'ghost');
   };
-  const presetSay = () => `DECK WITH STAIR: click by an outside wall -- a 4'-0" x 4'-0" deck, its stair off the ${PRESET_SIDES[((preset.side % 3) + 3) % 3].toUpperCase()} `
-    + '(TAB / SHIFT+TAB turns it), a beam and 2 posts under it; rails when it is over 2\'-0" above grade.';
-  const armPreset = () => {
+  const presetSay = () => (preset.balcony && preset.cantilever
+    ? `CANTILEVER BALCONY: click by an outside wall the floor's joists run out through -- ${presetSizeSays()} (TAB / SHIFT+TAB changes the size), a guard round it, nothing under it.`
+    : preset.balcony ? `BALCONY: click by an outside wall -- ${presetSizeSays()} (TAB / SHIFT+TAB changes the size), `
+    + 'a guard round its open edges, a beam and 2 posts under it, on PILES when it is over 6\'-0" above grade.'
+    : `DECK WITH STAIR: click by an outside wall -- a 4'-0" x 4'-0" deck, its stair off the ${PRESET_SIDES[((preset.side % 3) + 3) % 3].toUpperCase()} `
+    + '(TAB / SHIFT+TAB turns it), a beam and 2 posts under it; rails when it is over 2\'-0" above grade.');
+  const armPreset = (balcony = false, cantilever = false) => {
     if (activeTool !== 'deckstair') setTool('deckstair');
     if (activeTool !== 'deckstair') return false;
     preset.armed = true;
+    if (preset.cantilever !== cantilever) preset.size = 0;
+    preset.balcony = balcony;
+    preset.cantilever = cantilever;
     sayOnStrip(presetSay());
     paint();
     return true;
@@ -764,7 +788,7 @@
   const placePreset = at => {
     const g = presetAt(at);
     if (!g) {
-      sayOnStrip('DECK WITH STAIR: click OUTSIDE the house, near the outside wall the deck goes against.');
+      sayOnStrip(`${preset.balcony ? 'BALCONY' : 'DECK WITH STAIR'}: click OUTSIDE the house, near the outside wall it goes against.`);
       return null;
     }
     const steps = [];
@@ -779,20 +803,25 @@
       ? floorRecord(g.points, g.levelId, 'floor')
       : { id: newDrawingItemId('floor'), points: g.points.map(p => ({ x: p.x, y: 0, z: p.z })), levelId: g.levelId, view: 'floor', structure: 'floor' };
     deck.deck = true;
+    const cantilever = preset.balcony && preset.cantilever;
+    if (cantilever) deck.cantilever = true;
     put('floors', deck);
     // THE STAIR AND ITS PAD.
-    const stair = put('deckStairs', { id: newDrawingItemId('deckstair'), levelId: g.levelId, deckId: deck.id ?? null,
-      start: { x: g.stair.start.x, z: g.stair.start.z }, dir: { x: g.stair.dir.x, z: g.stair.dir.z }, widthIn: g.stair.widthIn });
+    // A BALCONY has none; the one it would have had still measures its height.
+    const balcony = preset.balcony;
+    const stairAt = { id: balcony ? 'ghost' : newDrawingItemId('deckstair'), levelId: g.levelId, deckId: deck.id ?? null,
+      start: { x: g.stair.start.x, z: g.stair.start.z }, dir: { x: g.stair.dir.x, z: g.stair.dir.z }, widthIn: g.stair.widthIn };
+    const stair = balcony ? null : put('deckStairs', stairAt);
     if (typeof bumpModelEpoch === 'function') bumpModelEpoch();
-    settleGrade(stair);
-    const heightFt = presetHeightFt(stair);
+    settleGrade(stairAt);
+    const heightFt = presetHeightFt(stairAt);
     // THE RAILS, over 2 ft.
     const RLX = window.DraftRailings, MR = window.ModelRailings;
     const guardOver = RLX?.GUARD_OVER_FT ?? 2;
     const railed = Number.isFinite(heightFt) && heightFt > guardOver + 1e-6;
     let rails = [];
     if (railed) {
-      rails = [...(MR?.openEdgeGuards ? MR.openEdgeGuards(deck) : []), ...sideGuards(stair)];
+      rails = [...(MR?.openEdgeGuards ? MR.openEdgeGuards(deck) : []), ...(stair ? sideGuards(stair) : [])];
       rails.forEach(r => put('railings', r));
     }
     // THE BEAM where a beam under this layout files (model/08 columnHome:
@@ -805,9 +834,9 @@
     const pile = Number.isFinite(heightFt) && heightFt > PRESET.pileOverFt + 1e-6;
     const nextId = key => (typeof newStructureId === 'function' ? newStructureId(drawing[key] || [])
       : 1 + Math.max(0, ...(drawing[key] || []).map(i => Number(i.id)).filter(Number.isInteger)));
-    put('beams', { id: nextId('beams'), start: { x: g.beam[0].x, y: 0, z: g.beam[0].z }, end: { x: g.beam[1].x, y: 0, z: g.beam[1].z },
+    if (!cantilever) put('beams', { id: nextId('beams'), start: { x: g.beam[0].x, y: 0, z: g.beam[0].z }, end: { x: g.beam[1].x, y: 0, z: g.beam[1].z },
       levelId: home.levelId, view: home.view, mode: 'flush' });
-    g.posts.forEach(p => put('columns', { id: nextId('columns'), point: { x: p.x, y: 0, z: p.z },
+    if (!cantilever) g.posts.forEach(p => put('columns', { id: nextId('columns'), point: { x: p.x, y: 0, z: p.z },
       levelId: fdnId, view: 'foundation', footing: pile ? 'pile10' : 'efoot' }));
     undoStack.push({ kind: 'batch', steps });
     markDirty();
@@ -817,8 +846,9 @@
     if (typeof showSelectionProps === 'function') showSelectionProps();
     const ft = v => FMTX().formatArchitecturalInches(v * 12);
     const hSays = Number.isFinite(heightFt) ? `${ft(Math.round(heightFt * 48) / 48)} above grade` : 'height unknown';
-    sayOnStrip(`DECK WITH STAIR — 4'-0" x 4'-0" deck, ${hSays}: stair off the ${g.which.toUpperCase()}, `
-      + `${railed ? 'rails on its open edges and down the stair' : 'no rails (2\'-0" or less above grade)'}, `
+    sayOnStrip(cantilever ? `CANTILEVER BALCONY — ${presetSizeSays()}, ${hSays}: ${railed ? 'rails on its open edges, ' : ''}no beam or posts. The floor's joists run out through the wall to hold it: the ENGINEER sizes them. UNDO takes it all.`
+      : `${balcony ? `BALCONY — ${presetSizeSays()}, ${hSays}: ` : `DECK WITH STAIR — 4'-0" x 4'-0" deck, ${hSays}: stair off the ${g.which.toUpperCase()}, `}`
+      + `${railed ? `rails on its open edges${balcony ? '' : ' and down the stair'}` : 'no rails (2\'-0" or less above grade)'}, `
       + `a beam and 2 posts on ${pile ? 'PILES' : 'ELEPHANT FEET'}. Drag the deck's edges to size it; UNDO takes it all.`);
     paint();
     return { deck, stair, rails, heightFt };
@@ -833,7 +863,9 @@
     if (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    preset.side += e.shiftKey ? -1 : 1;
+    const by = e.shiftKey ? -1 : 1;
+    if (preset.balcony) preset.size = (preset.size + by + balconySizes().length) % balconySizes().length;
+    else preset.side += by;
     sayOnStrip(presetSay());
     paint();
   }, true);
@@ -850,12 +882,16 @@
       icon: '<path d="M2 6h6v4h4v4h4v4h3"></path><path d="M14 21h8" stroke-width="2.4"></path>' },
     { id: 'deck', label: 'DECK WITH STAIR', title: 'a 4\'-0" x 4\'-0" deck by a wall, its stair, pad, rails, beam and posts',
       icon: '<rect x="2" y="3" width="11" height="9"></rect><path d="M5 12v4h4v4h4"></path><path d="M11 21h8" stroke-width="2.4"></path><path d="M2 3v9M13 3v9" stroke-width="2.2"></path>' },
+    { id: 'balcony', label: 'BALCONY', title: 'a deck with no stair: rails round it, a beam and 2 posts on piles',
+      icon: '<path d="M2 11h20M3 4h18M3 4v7M7.5 4v7M12 4v7M16.5 4v7M21 4v7"></path><path d="M5 11v10M19 11v10" stroke-width="2.2"></path>' },
+    { id: 'cantilever', label: 'CANTILEVER BALCONY', title: 'a balcony the floor\'s joists hold, with no posts: rails round it',
+      icon: '<path d="M3 2v20" stroke-width="2.6"></path><path d="M3 13h18v-2H3M8 4h13M8 4v7M12.3 4v7M16.6 4v7M21 4v7"></path>' },
   ];
   const dsPop = document.createElement('div');
   dsPop.id = 'deckstair-pop';
   dsPop.dataset.deckstairPop = '';
   dsPop.setAttribute('role', 'menu');
-  dsPop.setAttribute('aria-label', 'Deck stair or deck with stair');
+  dsPop.setAttribute('aria-label', 'Deck stair, deck with stair or balcony');
   dsPop.hidden = true;
   DS_POP_CHOICES.forEach(m => {
     const btn = document.createElement('button');
@@ -873,7 +909,7 @@
   document.body.append(dsPop);
   let dsPopTimer = null;
   const markDsChoice = () => dsPop.querySelectorAll('[data-deckstair-pop-choice]').forEach(btn => {
-    const on = activeTool === 'deckstair' && (btn.dataset.deckstairPopChoice === 'deck') === preset.armed;
+    const on = activeTool === 'deckstair' && btn.dataset.deckstairPopChoice === (!preset.armed ? 'stair' : !preset.balcony ? 'deck' : preset.cantilever ? 'cantilever' : 'balcony');
     btn.classList.toggle('lit', on);
   });
   const closeDsPop = () => { clearTimeout(dsPopTimer); if (!dsPop.hidden) dsPop.hidden = true; };
@@ -891,7 +927,7 @@
   const leaveDsPop = () => { clearTimeout(dsPopTimer); dsPopTimer = setTimeout(closeDsPop, 250); };
   const pickDsChoice = id => {
     closeDsPop();
-    if (id === 'deck') { armPreset(); return; }
+    if (id !== 'stair') { armPreset(id !== 'deck', id === 'cantilever'); return; }
     preset.armed = false;
     if (activeTool !== 'deckstair') setTool('deckstair');
     else sayOnStrip('DECK STAIR: click the edge of a deck where the stair comes down. It runs straight out, 42" wide, to a 4\'-0" x 4\'-0" concrete pad.');

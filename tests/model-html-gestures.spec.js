@@ -1098,6 +1098,10 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // a deck + stair + rails + beam + posts in one click (model/26),
             // so no absence row moves.
             'DECK STAIR', 'DECK WITH STAIR',
+            // ...and BALCONY and CANTILEVER BALCONY under them (jb, 25 Dec
+            // 2026): the same deck, by a house wall with no stair, so no
+            // absence row moves.
+            'BALCONY', 'CANTILEVER BALCONY',
             // THE ROOF KEY'S POP-UP (jb, 13 Dec 2026: "put the roof vent
             // button as a subbutton of the roof button"): ROOF, and ROOF VENT,
             // which lost its own key (model/34), so no absence row moves.

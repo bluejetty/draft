@@ -62,7 +62,7 @@ test('hovering DECK STAIR shows DECK STAIR / DECK WITH STAIR; a plain press is t
   await expect(pop).toBeHidden();
   await page.locator('[data-tool-key="deckstair"]').hover();
   await expect(pop).toBeVisible();
-  await expect(pop.locator('[data-deckstair-pop-choice]')).toHaveText(['DECK STAIR', 'DECK WITH STAIR']);
+  await expect(pop.locator('[data-deckstair-pop-choice]')).toHaveText(['DECK STAIR', 'DECK WITH STAIR', 'BALCONY', 'CANTILEVER BALCONY']);
   await shot(page, '0-pop-up');
   await page.locator('[data-tool-key="deckstair"]').click();
   await expect(pop).toBeHidden();

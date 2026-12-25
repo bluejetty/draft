@@ -1515,6 +1515,9 @@ if (!window.DraftBuildHouse) {
   // `warn` is the engineering mark of a bay past what its joist reaches;
   // and the area's framing: { axis, bays, spanFt, label } (joistBays).
   const DECK_JOIST_CALLOUT = '2x10 DECK JOISTS';
+  // A BALCONY WITH NOTHING UNDER IT (jb, 25 Dec 2026) hangs on the floor's
+  // own joists run out through the wall, not on a deck's 2x10s.
+  const CANTILEVER_CALLOUT = 'CANTILEVER JOISTS';
   const joistCalloutSeeds = (saved, levelId, beamsUnder = []) => {
     const LA = window.DraftLevelAssembly;
     const VIEWS = window.DraftLayerViews;
@@ -1568,7 +1571,7 @@ if (!window.DraftBuildHouse) {
     floorsHere.filter(isDeck).forEach(floor => {
       const seed = `deck:${floor.id}`;
       if (taken.has(seed)) return;
-      const arrow = arrowFor(loop(floor.points), {}, DECK_JOIST_CALLOUT, null);
+      const arrow = arrowFor(loop(floor.points), {}, floor.cantilever === true ? CANTILEVER_CALLOUT : DECK_JOIST_CALLOUT, null);
       if (arrow) out.push({ seed, ...arrow });
     });
     return out;
