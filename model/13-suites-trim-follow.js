@@ -4394,7 +4394,7 @@
       refresh.textContent = 'REFRESH';
       refresh.dataset.hologramRefresh = first.id;
       refresh.title = 'Pick the newer copy of its .draft; every copy of the same file takes it';
-      refresh.addEventListener('click', () => { hologramRefreshing = first; hologramFile.click(); });
+      refresh.addEventListener('click', () => { hologramRefreshing = first; hologramFile.multiple = false; hologramFile.click(); });
       // EDIT ON SHELF (Movie, 20 Oct: "they can also use that area to modify
       // the SUITES for the existing SHELL"): the file's own drawing put on a
       // new shelf here to change, then SAVE AS SUITE and REFRESH.
@@ -4677,11 +4677,13 @@
     return suiteOnFloor(parsed);
   };
   hologramFile.addEventListener('change', () => {
-    const file = hologramFile.files && hologramFile.files[0];
+    const picked = [...(hologramFile.files || [])];
+    const file = picked[0];
     hologramFile.value = '';
     const refreshing = hologramRefreshing;
     hologramRefreshing = null;
     if (!file || !drawing) return;
+    if (picked.length > 1 && !refreshing) { takeHologramFiles(picked); return; }
     takeHologramFile(file, refreshing);
   });
   // ── WHICH FILE IT IS ────────────────────────────────────────────────────
@@ -4789,6 +4791,49 @@
     }
     if (older) sayOnStrip(`${name} is in. The ${older === 1 ? 'copy' : `${older} copies`} already here ${older === 1 ? 'keeps its' : 'keep their'} own drawing \u2014 REFRESH on the HOLOGRAM card puts the newest file in all of them.`);
   }
+  // ── SEVERAL FILES AT ONCE (jb, 24 Dec 2026) ────────────────────────────
+  //
+  // "can we allow the user to bring in multiple holograms at a time by
+  // pressing SHIFT or CTL when he is selecting his files". Every suite lands
+  // on the gold target, so several would sit on top of each other: the first
+  // lands where it would alone, each next one HOLOGRAM_ROW_GAP_FT to the
+  // right of the one before. None is left in hand -- there is no saying
+  // which -- so each is dragged from the row to its place. One UNDO takes
+  // the lot back off. A file that cannot be read is named, the rest come in.
+  const HOLOGRAM_ROW_GAP_FT = 4;
+  const takeHologramFiles = async files => {
+    const read = [], bad = [];
+    for (const file of files) {
+      const source = await readHologramFile(file);
+      if (source) read.push({ file, source }); else bad.push(file.name);
+    }
+    if (!drawing) return;
+    const mark = undoStack.length;
+    const names = [], suites = [];
+    let right = null;
+    read.forEach(({ file, source }) => {
+      const name = file.name.replace(/\.[^.]+$/, '');
+      const made = bringInHologram(source, name, { fileName: file.name });
+      if (!made) { bad.push(file.name); return; }
+      const { holo } = made;
+      names.push(name);
+      if (holo.mode === 'suite' && !suites.includes(name)) suites.push(name);
+      if (made.placedBySite) return;
+      const xs = () => hologramCorners(holo).map(p => p.x).filter(Number.isFinite);
+      const own = xs();
+      if (right != null) holo.x += own.length ? right + HOLOGRAM_ROW_GAP_FT - Math.min(...own) : right - holo.x + ADD_ANOTHER_STEP_FT;
+      right = own.length ? Math.max(...xs()) : holo.x;
+    });
+    traceMoving = null;
+    foldUndo(mark);
+    // Their shelves, as one brought in alone gets its own.
+    for (const name of suites) await reshelveHolograms(name);
+    paint();
+    renderHologramList();
+    const missed = bad.length ? ` Not a drawing this page can read: ${bad.join(', ')}.` : '';
+    if (names.length) sayOnStrip(`${names.length} ${names.length === 1 ? 'hologram is' : 'holograms are'} in${names.length > 1 ? ', side by side' : ''}: ${names.join(', ')}. Drag each one where it belongs.${missed}`);
+    else sayOnStrip(missed.trim());
+  };
   // A PARSED FILE INTO A HOLOGRAM IN HAND -- the upload's own tail, shared
   // since 23 Oct with a shelf square dragged onto the plan. Null when the
   // file is not a drawing.
@@ -4888,6 +4933,7 @@
   [hologramAsk?.querySelector('[data-hologram-ask-upload]')].forEach(b => b?.addEventListener('click', () => {
     closeHologramCards();
     hologramRefreshing = null;
+    hologramFile.multiple = true;
     hologramFile.click();
   }));
   // ── MARKING DEMO ON THE PLAN ─────────────────────────────────────────────
