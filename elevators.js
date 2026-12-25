@@ -47,6 +47,7 @@ if (!window.DraftElevators) {
 (() => {
   const SITE_LEVEL_ID = 8;
   const ROOF_LEVEL_ID = 7;
+  const CEILING_LEVEL_ID = 6;   // the CEILING PLAN: a drawing of the top floor, not a floor to stop at
 
   const DEFAULTS = Object.freeze({
     floors: 2,
@@ -121,7 +122,8 @@ if (!window.DraftElevators) {
   // ── WHICH FLOORS ────────────────────────────────────────────────────────
   // The drawing's storeys, lowest first.
   const storeysOf = levels => (Array.isArray(levels) ? levels : [])
-    .filter(l => Number.isInteger(Number(l?.id)) && Number(l.id) > 0 && Number(l.id) !== SITE_LEVEL_ID && Number(l.id) !== ROOF_LEVEL_ID)
+    .filter(l => Number.isInteger(Number(l?.id)) && Number(l.id) > 0 && Number(l.id) !== SITE_LEVEL_ID && Number(l.id) !== ROOF_LEVEL_ID
+      && Number(l.id) !== CEILING_LEVEL_ID)
     .slice().sort((a, b) => (Number(a.elev) || 0) - (Number(b.elev) || 0) || Number(a.id) - Number(b.id));
   const floorsOf = (elev, levels) => {
     const list = storeysOf(levels);
@@ -152,6 +154,23 @@ if (!window.DraftElevators) {
     const v = { x: -u.z, z: u.x };
     const c = { x: Number(elev?.at?.x) || 0, z: Number(elev?.at?.z) || 0 };
     return { u, v, c, at: (p, q) => ({ x: c.x + u.x * p + v.x * q, z: c.z + u.z * p + v.z * q }) };
+  };
+  // CARRIED BY A TURN OR A MIRROR (jb, 24 Dec 2026: "the elevator is
+  // resistance to FLIP, or ROTATE"): `vec` maps a direction { dx, dz }, and
+  // the answer is the quarter its depth now runs nearest, with LEFT and RIGHT
+  // changed over by a mirror. The middle is the caller's to move.
+  const carried = (elev, vec) => {
+    const map = d => { const r = vec({ dx: d.x, dz: d.z }); return { x: r.dx, z: r.dz }; };
+    const dot = (a, b) => a.x * b.x + a.z * b.z;
+    const F = frame(elev), u = map(F.u), v = map(F.v);
+    let turn = 0, best = -Infinity;
+    [0, 1, 2, 3].forEach(t => {
+      const d = dot(frame({ turn: t }).v, v);
+      if (d > best + 1e-9) { best = d; turn = t; }
+    });
+    const side = valueOf(elev, 'doorSide');
+    const mirrored = F.u.x * F.v.z - F.u.z * F.v.x > 0 !== u.x * v.z - u.z * v.x > 0;
+    return { turn, doorSide: mirrored && side === 'left' ? 'right' : mirrored && side === 'right' ? 'left' : side };
   };
   const rect = (F, p0, p1, q0, q1) => [F.at(p0, q0), F.at(p1, q0), F.at(p1, q1), F.at(p0, q1)];
   const sizes = elev => {
@@ -339,7 +358,7 @@ if (!window.DraftElevators) {
 
   window.DraftElevators = Object.freeze({
     DEFAULTS, LIMITS, SIDES, KEYS, valueOf, doorWIn, clean, cleanList,
-    storeysOf, floorsOf, pitLevelOf, roleOn, frame, wallBodies, inside, outside, pitRings, doorAt, hit, inRing,
+    storeysOf, floorsOf, pitLevelOf, roleOn, frame, carried, wallBodies, inside, outside, pitRings, doorAt, hit, inRing,
     paintPlan, paintAll, pitWords, describe, inchesText,
   });
 })();

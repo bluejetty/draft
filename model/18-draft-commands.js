@@ -158,6 +158,7 @@
       if (holo) holo(h);
       return { item: h, before: was };
     });
+    edits.push(...carryElevators(entries, map.vec));
     if (after) edits.push(...(after(entries, holos) || []));
     const reframed = entries.filter(e => e.type === 'stair').map(({ item }) => reframeStair(item));
     const heldWells = holdMovedWells(before);

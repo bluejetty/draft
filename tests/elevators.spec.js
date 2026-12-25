@@ -218,3 +218,138 @@ test('ELEVATOR in a hologram: an ELEVATOR.draft brought into a building shows on
   // A solid wall on one side (the back), the door gap's jambs on the other.
   expect(ink.west || ink.east).toBe(true);
 });
+
+// jb, 24 Dec 2026, on North Point: it "doesn't appear to allow NODES to
+// appear on the corners of the" elevator.
+const inHand = async (page, at = { x: 12, z: 9 }, extra = {}) => {
+  await open(page, FIXTURE({ elevators: [{ id: 'e1', levelId: 3, at }], ...extra }));
+  await page.evaluate(() => {
+    footOn = false; tsquareOn = false; snapOn = true;
+    setSelection([{ type: 'elevator', item: drawing.elevators[0] }]);
+    paint();
+  });
+  return (await h.planFrame(page)).at;
+};
+const ringOf = page => page.evaluate(() => window.DraftElevators.outside(drawing.elevators[0]).map(p => [p.x, p.z]));
+
+test('ELEVATOR: its corners, outside and in, are nodes for any tool, and its own are out while it moves', async ({ page }) => {
+  await inHand(page);
+  const got = await page.evaluate(() => {
+    const EL = window.DraftElevators, e = drawing.elevators[0];
+    const caught = p => { const s = drawSnap({ x: p.x + 0.05, z: p.z + 0.04 }); return !!s.node && Math.hypot(s.pt.x - p.x, s.pt.z - p.z) < 1e-9; };
+    return { out: EL.outside(e).map(caught), in: EL.inside(e).map(caught),
+      own: magnetExcluding([e.at]).nodes.some(v => v.elevatorAt) };
+  });
+  expect(got).toEqual({ out: [true, true, true, true], in: [true, true, true, true], own: false });
+});
+
+test('ELEVATOR: M takes it by a corner and puts that corner exactly on a wall corner; UNDO puts it back', async ({ page }) => {
+  const at = await inHand(page);
+  const ring = await ringOf(page);
+  const corner = [...ring].sort((a, b) => a[0] + a[1] - b[0] - b[1])[0];   // top left
+  const goal = await page.evaluate(() => {   // the room's inside top left corner
+    const c = window.DraftGeometry2D.wallFaceCorners(drawing.walls.filter(w => w.levelId === 3), () => 5.5 / 12);
+    return c.map(p => [p.x, p.z]).filter(p => p[0] > 0 && p[1] > 0).sort((a, b) => a[0] + a[1] - b[0] - b[1])[0];
+  });
+  await page.keyboard.press('m');
+  await page.mouse.move(...at(corner[0] + 0.05, corner[1] + 0.05));
+  await page.mouse.down();
+  await page.mouse.move(...at(4, 4), { steps: 4 });
+  await page.mouse.move(...at(goal[0] + 0.06, goal[1] + 0.05), { steps: 4 });
+  await page.mouse.up();
+  const now = [...await ringOf(page)].sort((a, b) => a[0] + a[1] - b[0] - b[1])[0];
+  expect(Math.hypot(now[0] - goal[0], now[1] - goal[1]), `${now} on ${goal}`).toBeLessThan(1e-4);
+  await undo(page);
+  expect(await page.evaluate(() => drawing.elevators[0].at)).toEqual({ x: 12, z: 9 });
+});
+
+test('ELEVATOR: dragged near a wall, its side goes flat against the face', async ({ page }) => {
+  const at = await inHand(page);
+  const ring = await ringOf(page);
+  const left = Math.min(...ring.map(p => p[0]));
+  const face = await page.evaluate(() => Math.max(...magnetSegs().filter(s => Math.abs(s.a.x - s.b.x) < 1e-6 && s.a.x < 2).map(s => s.a.x)));
+  await page.mouse.move(...at(12, 9));
+  await page.mouse.down();
+  await page.mouse.move(...at(9, 9), { steps: 3 });
+  await page.mouse.move(...at(12 - (left - face) + 0.12, 9), { steps: 5 });
+  await page.mouse.up();
+  const now = Math.min(...(await ringOf(page)).map(p => p[0]));
+  expect(Math.abs(now - face), `${now} on ${face}`).toBeLessThan(1e-4);
+});
+
+test('ELEVATOR: the CEILING plan is not a floor it stops at', async ({ page }) => {
+  await open(page, FIXTURE({ elevators: [{ id: 'e1', levelId: 5, at: { x: 12, z: 9 } }] }), 5);
+  expect(await page.evaluate(() => [drawing.levels.some(l => l.id === 6), window.DraftElevators.floorsOf(drawing.elevators[0], drawing.levels)]))
+    .toEqual([true, [5]]);
+});
+
+// jb, 24 Dec 2026, on North Point: "the elevator is resistance to FLIP, or
+// ROTATE". Its middle went round and the shaft and its door stood still.
+const doorNow = page => page.evaluate(() => {
+  const e = drawing.elevators[0], EL = window.DraftElevators;
+  const ends = EL.doorAt ? EL.doorAt(e) : null, r = v => Math.round(v * 100) / 100 + 0;
+  return ends ? { x: r((ends[0].x + ends[1].x) / 2 - e.at.x), z: r((ends[0].z + ends[1].z) / 2 - e.at.z) } : null;
+});
+const openPicked = async (page, elev) => {
+  await open(page, FIXTURE({ elevators: [{ id: 'e1', levelId: 3, at: { x: 12, z: 9 }, ...elev }] }));
+  await page.evaluate(() => { setSelection([{ type: 'elevator', item: drawing.elevators[0] }]); paint(); });
+};
+
+test('ELEVATOR: ROTATE turns the shaft and its door where it stands; UNDO turns it back', async ({ page }) => {
+  await openPicked(page, {});
+  const lean = await page.evaluate(() => JSON.stringify(drawing.elevators));
+  const door = await doorNow(page), out = (await onPlan(page))[0].outside;
+  const size = ring => [Math.max(...ring.map(p => p.x)) - Math.min(...ring.map(p => p.x)), Math.max(...ring.map(p => p.z)) - Math.min(...ring.map(p => p.z))];
+  expect([door.x, door.z < 0], 'the door is at the top to start').toEqual([0, true]);
+
+  await page.locator('#model-rotate').click();
+  await page.locator('[data-rotate-by="90"]').click();
+  expect(await doorNow(page), 'a quarter clockwise: the door is on the right').toEqual({ x: -door.z, z: 0 });
+  const turned = (await onPlan(page))[0];
+  expect(turned.at).toEqual({ x: 12, z: 9 });
+  expect(size(turned.outside).map(v => v.toFixed(2)), 'width and depth change over').toEqual(size(out).reverse().map(v => v.toFixed(2)));
+  await page.locator('[data-rotate-by="90"]').click();
+  expect(await doorNow(page), 'and again: at the bottom').toEqual({ x: 0, z: -door.z });
+  await undo(page);
+  await undo(page);
+  expect(await page.evaluate(() => JSON.stringify(drawing.elevators))).toBe(lean);
+});
+
+test('ELEVATOR: FLIP and MIRROR carry the door across, on any side and any turn', async ({ page }) => {
+  await openPicked(page, {});
+  for (const turn of [0, 1, 2, 3]) {
+    for (const doorSide of ['front', 'back', 'left', 'right']) {
+      await page.evaluate(([t, d]) => Object.assign(drawing.elevators[0], { turn: t, doorSide: d }), [turn, doorSide]);
+      const was = await doorNow(page), says = `turn ${turn}, door ${doorSide}`;
+      await page.evaluate(() => flipSelection('x'));
+      expect(await doorNow(page), `left for right, ${says}`).toEqual({ x: -was.x + 0, z: was.z });
+      await page.evaluate(() => flipSelection('z'));
+      expect(await doorNow(page), `then top for bottom, ${says}`).toEqual({ x: -was.x + 0, z: -was.z + 0 });
+      await undo(page);
+      await undo(page);
+      expect(await doorNow(page), `UNDO, ${says}`).toEqual(was);
+      // Across a 45 through its middle, x and z change over.
+      await page.evaluate(() => {
+        const { x, z } = drawing.elevators[0].at;
+        transformSelection(reflectAcross({ x, z }, { x: x + 1, z: z + 1 }));
+      });
+      expect(await doorNow(page), `across a 45, ${says}`).toEqual({ x: was.z, z: was.x });
+      await undo(page);
+      expect(await doorNow(page), `UNDO of the 45, ${says}`).toEqual(was);
+    }
+  }
+});
+
+test('ELEVATOR: turned with the walls round it, it goes round with them', async ({ page }) => {
+  await openPicked(page, {});
+  const door = await doorNow(page);
+  await page.evaluate(() => {
+    setSelection([{ type: 'elevator', item: drawing.elevators[0] },
+      ...drawing.walls.filter(w => w.levelId === 3).map(item => ({ type: 'wall', item }))]);
+    rotateSelection(90);
+  });
+  expect(await doorNow(page)).toEqual({ x: -door.z, z: 0 });
+  // The building's middle is 15, 10: 3 left and 1 up of it goes to 1 right and 3 up.
+  const at = await page.evaluate(() => drawing.elevators[0].at);
+  expect([at.x, at.z].map(v => Math.round(v * 100) / 100)).toEqual([16, 7]);
+});
