@@ -1242,7 +1242,7 @@
     const G = window.DraftGeometry2D;
     if (!G?.wallFaceLines) return { nodes: [], corners: [], segs: [] };
     const moving = new Set(pts);
-    const stillPt = v => v && !moving.has(v)
+    const stillPt = v => v && !moving.has(v) && !moving.has(v.elevatorAt)
       && !pts.some(p => Math.abs(p.x - v.x) < 0.001 && Math.abs(p.z - v.z) < 0.001);
     const stillRun = r => stillPt(r.start) && stillPt(r.end);
     const tops = roofPlanWallTops();
@@ -1755,6 +1755,10 @@
     });
     // AND A WINDOW WELL'S CORNERS and its middle on the wall (model/28).
     (window.ModelWindowWells?.snapNodes?.() || []).forEach(v => {
+      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+    });
+    // AND AN ELEVATOR'S CORNERS, outside and in (model/37 snapNodes).
+    (window.ModelElevators?.snapNodes?.() || []).forEach(v => {
       if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
     });
     stairSnapNodes().forEach(v => {

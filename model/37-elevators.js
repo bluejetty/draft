@@ -121,6 +121,25 @@
       ? ELX().inRing(ELX().pitRings(elev).pad, p) : ELX().hit(elev, p, pad))) || null;
   };
 
+  // ── ITS CORNERS ARE NODES ───────────────────────────────────────────────
+  // jb, 24 Dec 2026, on North Point: it "doesn't appear to allow NODES to
+  // appear on the corners of the" elevator. The shaft's outside and inside
+  // corners (on the pit's floor, the pad's), for every tool, each carrying
+  // the middle it belongs to so a shaft in hand never catches on itself
+  // (model/07 magnetExcluding). And its outline as a stair's is read, corners
+  // and outside edges, for stairSeek.
+  const elvCorners = (elev, lv = elvLevelNow()) => (ELX().roleOn(elev, lv, drawing.levels) === 'pit'
+    ? ELX().pitRings(elev).pad : [...ELX().outside(elev), ...ELX().inside(elev)]).map(p => ({ x: p.x, z: p.z }));
+  const elvSnapNodes = () => elvList().flatMap(elev => elvCorners(elev).map(p => ({ x: p.x, y: 0, z: p.z, elevatorAt: elev.at })));
+  const elvOutline = elev => {
+    const ring = elvRingOn(elev);
+    return { corners: elvCorners(elev), edges: ring.map((a, i) => {
+      const b = ring[(i + 1) % ring.length], len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const u = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+      return { a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, u, n: { x: -u.z, z: u.x }, len };
+    }) };
+  };
+
   // ── DRAGGED ─────────────────────────────────────────────────────────────
   // The one pressed goes with the pointer; other elevators picked with it
   // keep their distance from it.
@@ -130,12 +149,20 @@
     const others = selection.filter(en => en.type === 'elevator' && en.item !== elev && isElev(en.item))
       .map(en => ({ item: en.item, before: JSON.parse(JSON.stringify(en.item)), from: { ...en.item.at } }));
     return { elev, before: JSON.parse(JSON.stringify(elev)), from: { ...elev.at },
-      off: { x: p.x - elev.at.x, z: p.z - elev.at.z }, others };
+      off: { x: p.x - elev.at.x, z: p.z - elev.at.z }, others,
+      outline: elvOutline(elev), magnet: magnetExcluding([elev.at, ...others.map(o => o.item.at)]) };
   };
   const elvDragTo = (md, p) => {
-    md.elev.at = { x: elvRound(p.x - md.off.x), z: elvRound(p.z - md.off.z) };
-    const dx = md.elev.at.x - md.from.x, dz = md.elev.at.z - md.from.z;
-    (md.others || []).forEach(o => { o.item.at = { x: elvRound(o.from.x + dx), z: elvRound(o.from.z + dz) }; });
+    // By the 1' light's steps when it is lit, else on the half inch; then a
+    // corner on a node, or a side on a wall's face, wins, as for a stair.
+    let dx = p.x - md.off.x - md.from.x, dz = p.z - md.off.z - md.from.z;
+    if (footOn) { dx = quantiseFeet(dx); dz = quantiseFeet(dz); }
+    else { dx = elvRound(md.from.x + dx) - md.from.x; dz = elvRound(md.from.z + dz) - md.from.z; }
+    const seek = snapLive() ? stairSeek([md.outline], dx, dz, md.magnet) : null;
+    md.lit = seek?.lit || null;
+    if (seek) { dx = seek.dx; dz = seek.dz; }
+    md.elev.at = { x: md.from.x + dx, z: md.from.z + dz };
+    (md.others || []).forEach(o => { o.item.at = { x: o.from.x + dx, z: o.from.z + dz }; });
   };
   const elvDragEnd = md => {
     const edits = [{ item: md.elev, before: md.before }, ...(md.others || [])]
@@ -253,6 +280,7 @@
   window.ModelElevators = Object.freeze({
     all: elvAll, list: elvList, isElev, place: elvPlace, paint: elvPaintAll, at: elvAt, panel: elvPanel,
     grab: elvGrab, dragTo: elvDragTo, dragEnd: elvDragEnd, footprintOf: elvFootprintOf, viewOk: elvViewOk,
+    snapNodes: elvSnapNodes, corners: elvCorners, outline: elvOutline,
   });
   if (typeof paint === 'function') paint();
 })();

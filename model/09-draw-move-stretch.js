@@ -1820,6 +1820,9 @@
     // A STAIR BY ITS OUTLINE'S CORNERS, any shape (jb, 15 Nov 2026).
     entries.filter(e => e.type === 'stair').forEach(({ item }) => stairCorners(item)
       .forEach(v => pts.push({ x: v.x, z: v.z, node: true })));
+    // AN ELEVATOR BY ITS SHAFT'S CORNERS, outside or in (jb, 24 Dec 2026).
+    entries.filter(e => e.type === 'elevator').forEach(({ item }) => window.ModelElevators.corners(item)
+      .forEach(v => pts.push({ x: v.x, z: v.z, node: true })));
     const G = window.DraftGeometry2D;
     const ws = entries.filter(e => e.type === 'wall').map(e => e.item);
     if (G?.wallFaceCorners && ws.length) {
@@ -2009,7 +2012,9 @@
       stairs: entries.filter(e => e.type === 'stair').map(e => e.item),
       // ITS OUTLINE AS IT STOOD, for stairSeek: corners and edges onto
       // nodes, T corners and wall faces (jb, 15 Nov 2026).
-      stairOutlines: entries.filter(e => e.type === 'stair').map(e => stairOutlineOf(e.item)),
+      // AND AN ELEVATOR'S (jb, 24 Dec 2026), the same way.
+      stairOutlines: [...entries.filter(e => e.type === 'stair').map(e => stairOutlineOf(e.item)),
+        ...entries.filter(e => e.type === 'elevator').map(e => window.ModelElevators.outline(e.item))],
       holos: entries.filter(e => e.type === 'hologram').map(e => e.item),
       // THE FIXTURES IN HAND WHOSE WALL STAYS go with it as a block (jb, 1
       // Dec 2026), lifted off their walls and landed again on the release.

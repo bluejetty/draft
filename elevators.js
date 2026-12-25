@@ -47,6 +47,7 @@ if (!window.DraftElevators) {
 (() => {
   const SITE_LEVEL_ID = 8;
   const ROOF_LEVEL_ID = 7;
+  const CEILING_LEVEL_ID = 6;   // the CEILING PLAN: a drawing of the top floor, not a floor to stop at
 
   const DEFAULTS = Object.freeze({
     floors: 2,
@@ -121,7 +122,8 @@ if (!window.DraftElevators) {
   // ── WHICH FLOORS ────────────────────────────────────────────────────────
   // The drawing's storeys, lowest first.
   const storeysOf = levels => (Array.isArray(levels) ? levels : [])
-    .filter(l => Number.isInteger(Number(l?.id)) && Number(l.id) > 0 && Number(l.id) !== SITE_LEVEL_ID && Number(l.id) !== ROOF_LEVEL_ID)
+    .filter(l => Number.isInteger(Number(l?.id)) && Number(l.id) > 0 && Number(l.id) !== SITE_LEVEL_ID && Number(l.id) !== ROOF_LEVEL_ID
+      && Number(l.id) !== CEILING_LEVEL_ID)
     .slice().sort((a, b) => (Number(a.elev) || 0) - (Number(b.elev) || 0) || Number(a.id) - Number(b.id));
   const floorsOf = (elev, levels) => {
     const list = storeysOf(levels);

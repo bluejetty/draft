@@ -1229,6 +1229,13 @@
     // or the corner cyan in the hand.
     // HELD ANYWHERE, what its outline caught (stairSeek): an edge lit on the
     // face it lies on, a corner ringed on what it landed on.
+    // AN ELEVATOR DRAGGED (model/37): what its corner or its side has caught.
+    if (moveDrag?.kind === 'elevator' && moveDrag.lit) {
+      if (moveDrag.lit.own) paintFaceLit(moveDrag.lit.own);
+      paintDonut(moveDrag.lit.pt, tierOf(moveDrag.lit));
+      markMagnet(moveDrag.lit);
+      return;
+    }
     if (moveDrag?.kind === 'stair' && (moveDrag.corner || moveDrag.lit)) {
       canvas.removeAttribute('data-snap-node');
       if (moveDrag.lit?.own) paintFaceLit(moveDrag.lit.own);
