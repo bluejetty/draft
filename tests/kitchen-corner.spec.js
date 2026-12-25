@@ -42,11 +42,15 @@ async function saved(page) {
 }
 async function place(page, at, kind, x, z) {
   const chip = page.locator(`[data-fixture-kind="${kind}"]`);
-  await chip.click();
+  // A LIT CHIP PRESSED AGAIN GOES OFF (jb, 24 Dec 2026), so a second of the
+  // same kind is placed without pressing it again.
+  if (await chip.getAttribute('aria-pressed') !== 'true') await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
   await page.mouse.move(...at(x, z));
   await page.mouse.click(...at(x, z));
   await page.waitForTimeout(120);
+  // ATTACH TO BACK / LEFT / RIGHT, answered BACK, or it takes the next press.
+  if (await page.locator('#attach-ask').isVisible()) await page.keyboard.press('Enter');
 }
 const FACE = 0.229;          // a 2x6's face off its line, to the 1/1000 ft
 const LEG = 28 / 12;
