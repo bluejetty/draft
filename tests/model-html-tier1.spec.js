@@ -780,6 +780,8 @@ test.describe('MODEL.html tier 1', () => {
       './model/39-fdn-steps.js',
       // RIGID INSULATION on a SECTION (jb, 22 Dec 2026).
       './model/40-rigid-insulation.js',
+      // LEAVE A COPY BEHIND: K while a move is in hand (jb, 24 Dec 2026).
+      './model/41-leave-copy.js',
       // traffic-counter.js is the app's one deliberate off-site voice, and it
       // has been on every other page since it was written -- index, PROJECT,
       // SETTINGS, STANDARDS, SPECS, both DC pages. This page carried the SLOT

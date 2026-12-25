@@ -1477,7 +1477,7 @@
       if (!selection.length) return;
       moveState.on = true; moveState.roof = null; moveState.node = null;
       syncMoveVerb();
-      sayOnStrip('MOVE: drag anywhere to move what is selected -- the doors, windows and fixtures on its walls go with them. Esc or MOVE again ends.');
+      sayOnStrip('MOVE: drag anywhere to move what is selected -- the doors, windows and fixtures on its walls go with them. K while dragging leaves a copy behind. Esc or MOVE again ends.');
       paint();
       return;
     }

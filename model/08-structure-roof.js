@@ -2067,7 +2067,9 @@
     });
   };
 
-  const pasteHeld = ({ nudge = true, thisLevel = false } = {}) => {
+  // `stay` LEAVES A PIECE COPIED WITHOUT ITS WALL ON THAT WALL, and `pairs`
+  // is told which copy came from which (model/41 leave a copy behind).
+  const pasteHeld = ({ nudge = true, thisLevel = false, stay = false, pairs = null } = {}) => {
     if (!drawing || !held.length) return 0;
     const owner = activeLevelId();
     const landed = [];
@@ -2118,6 +2120,11 @@
       // wall to wait for: it comes with its own wall line.
       const free = type === 'fixture' && raw.wallId == null && raw.host;
       if (onWall(type) && !free) {
+        if (stay) {
+          [raw.wallId, raw.endWallId].forEach(id => {
+            if (id != null && !wallIds.has(String(id)) && (drawing.walls || []).some(w => String(w.id) === String(id))) wallIds.set(String(id), id);
+          });
+        }
         if (!wallIds.has(String(raw.wallId))) return;
         if (raw.endWallId != null && !wallIds.has(String(raw.endWallId))) return;
       }
@@ -2300,6 +2307,7 @@
       drawing[key] = drawing[key] || [];
       drawing[key].push(copy);
       landed.push({ type, item: copy });
+      pairs?.push({ type, from: raw.id, item: copy });
     });
     if (roofVentNowhere) {
       sayOnStrip(`${roofVentNowhere === 1 ? 'The roof vent was' : `${roofVentNowhere} roof vents were`} not pasted -- a ROOF VENT pastes on the ROOF plan. Go to it, then PASTE.`);
