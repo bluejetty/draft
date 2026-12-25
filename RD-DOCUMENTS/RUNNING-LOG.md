@@ -251,6 +251,17 @@ Guard:  tests/suite-planner-compiled.spec.js (F5 keeps a slide; CLOSE
 ```
 
 ```
+2026-12-24  THE TOILET KEY GAVE A SHELF, AND BUILT-INS WOULD NOT GO OFF
+Seen:   "if i select toilet it gives me a shelf instead"; "can't turn off
+        the built in".
+Cause:  the BUILD key with the toilet on it armed whatever fixture was used
+        last, and a lit fixture button only ever armed itself again.
+Fix:    that key gives a toilet; any lit fixture button pressed again goes
+        back to SELECT. Branch: claude/fixture-buttons-off.
+Guard:  tests/fixture-buttons-off.spec.js
+```
+
+```
 2026-12-18  COLUMN EDGE MISSING ON THE SIDE VIEW (TIMBER)
 Seen:   "on the side view the thick line is missing in that location" --
         the front stucco column's outside edge, from the porch roof up to

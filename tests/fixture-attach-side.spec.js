@@ -45,7 +45,11 @@ const card = page => page.locator('#attach-ask');
 
 async function pressSink(page, at) {
   // THE SINK CHIP: a press arms the SINK CABINET (jb, 27 Nov 2026).
-  await page.locator('[data-fixture-pop="sink"]').click();
+  // Pressed only when it is not lit already: pressed again it goes off (jb,
+  // 24 Dec 2026).
+  const chip = page.locator('[data-fixture-pop="sink"]');
+  if (await chip.getAttribute('aria-pressed') !== 'true') await chip.click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
   // On the room side of wall a (z > 0), a foot off it.
   const [x, y] = at(9, 1);
   await page.mouse.move(x, y);

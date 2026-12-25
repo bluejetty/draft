@@ -1265,6 +1265,7 @@
   let fixtureKindId = 'cabinet';
   let fixtureRunStart = null;          // { wallId, along, side }
   let syncFixturePanel = () => {};
+  let pressFixtureKey = null;          // set with the fixture chips (model/15)
 
   // ── THE NEXT ONE'S SIZE, PER KIND (jb, 2 Dec 2026: "show the OBJ PROP of
   // what will be placed so i can change it if i need to as i go") ──────────
