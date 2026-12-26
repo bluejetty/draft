@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="draft-build" content="dev">
+  <script src="./build-id.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>Sign In · Rough Drafter</title>
+  <!-- SIGN IN BY EMAILED LINK (jb, 26 Dec 2026: "yes email linked (no
+       password)"). Nothing links here yet: signing in is worth something once
+       the bones follow the account (step 2 of
+       RD-DOCUMENTS/BOARD-sign-in-and-the-bone-ledger.md). It follows the skin
+       chosen elsewhere, as SETTINGS does, and carries no landscape guard: the
+       link is as likely to be pressed on a phone. -->
+  <script src="./palette.js"></script>
+  <script>
+    (() => {
+      const P = window.DraftPalette;
+      const params = new URLSearchParams(location.search);
+      let stored = {};
+      try { stored = JSON.parse(localStorage.getItem('draft-skin') || 'null') || {}; } catch { /* the home skin */ }
+      const pick = (nm, allowed, fallback) => [params.get(nm), stored[nm]].find(v => allowed.includes(v)) || fallback;
+      const theme = pick('theme', P.THEMES, P.homeTheme());
+      P.apply(document, theme, pick('mode', P.MODES, P.homeMode(theme)));
+    })();
+  </script>
+  <script src="./account.js"></script>
+  <link rel="stylesheet" href="vendor/fonts.css" />
+  <style>
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; background:var(--surface-page); color:var(--ink-primary); font-family:'Barlow',system-ui,sans-serif; font-size:16px; line-height:1.5; }
+    main { width:min(440px, calc(100vw - 32px)); margin:0 auto; padding:9vh 0 48px; }
+    .home { display:inline-block; margin-bottom:18px; color:var(--ink-secondary); text-decoration:none; font-family:'Barlow Condensed',system-ui,sans-serif; font-size:14px; font-weight:600; letter-spacing:.06em; }
+    section { padding:22px; border:1px solid var(--edge-panel); background:var(--surface-panel); }
+    h1 { margin:0 0 8px; font-family:'Barlow Condensed',system-ui,sans-serif; font-size:27px; font-weight:600; letter-spacing:.05em; }
+    p { margin:0 0 14px; }
+    .who { overflow-wrap:anywhere; font-weight:600; }
+    label { display:block; margin-bottom:5px; color:var(--ink-secondary); font-size:14px; }
+    input { width:100%; height:44px; padding:0 12px; border:1px solid var(--edge-panel); background:var(--surface-chip); color:var(--ink-primary); font:inherit; }
+    button { width:100%; min-height:44px; margin-top:12px; border:1px solid var(--edge-panel); background:var(--surface-chip); color:var(--ink-primary); font-family:'Barlow Condensed',system-ui,sans-serif; font-size:16px; font-weight:600; letter-spacing:.06em; cursor:pointer; }
+    button.primary { border-color:var(--accent); background:var(--accent); color:var(--accent-ink); }
+    button:disabled { cursor:default; opacity:.6; }
+    input:focus-visible, button:focus-visible, a:focus-visible { outline:2px solid var(--accent-mark); outline-offset:2px; }
+    #said { min-height:1.5em; margin:14px 0 0; color:var(--ink-warn); }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="home" href="./">ROUGH DRAFTER</a>
+    <section aria-live="polite">
+      <form data-view="ask" hidden>
+        <h1>SIGN IN</h1>
+        <p>Type your email and we'll send you a link to sign in. There is no password.</p>
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="email" required maxlength="254">
+        <button class="primary" type="submit">SEND THE LINK</button>
+      </form>
+      <div data-view="sent" hidden>
+        <h1>CHECK YOUR EMAIL</h1>
+        <p>We sent a link to <span class="who" data-who></span>. It works once, for 15 minutes. If you don't see it, look in your junk mail.</p>
+        <button type="button" data-again>USE A DIFFERENT EMAIL</button>
+      </div>
+      <div data-view="link" hidden>
+        <h1>SIGN IN</h1>
+        <p>Press the button to sign in on this browser.</p>
+        <button class="primary" type="button" data-enter>SIGN IN</button>
+      </div>
+      <div data-view="in" hidden>
+        <h1>SIGNED IN</h1>
+        <p>You're signed in as <span class="who" data-who></span>.</p>
+        <button type="button" data-out>SIGN OUT</button>
+        <button type="button" data-everywhere>SIGN OUT EVERYWHERE</button>
+      </div>
+      <p id="said" role="status"></p>
+    </section>
+  </main>
+  <script>
+    (() => {
+      const A = window.DraftAccount;
+      const $ = sel => document.querySelector(sel);
+      const say = text => { $('#said').textContent = text || ''; };
+      const show = (view, who = '') => {
+        document.querySelectorAll('[data-view]').forEach(el => { el.hidden = el.dataset.view !== view; });
+        document.querySelectorAll('[data-who]').forEach(el => { el.textContent = who; });
+        document.body.dataset.accountView = view;
+      };
+      // One press at a time, and the button says it is working by going quiet.
+      const press = async (button, work) => {
+        if (button.disabled) return;
+        button.disabled = true;
+        say('');
+        try { await work(); } finally { button.disabled = false; }
+      };
+
+      $('form').addEventListener('submit', event => {
+        event.preventDefault();
+        press($('form button'), async () => {
+          const email = $('#email').value.trim();
+          const r = await A.askLink(email);
+          if (r.ok) show('sent', email); else say(r.error);
+        });
+      });
+      $('[data-again]').addEventListener('click', () => { say(''); show('ask'); $('#email').focus(); });
+      $('[data-out]').addEventListener('click', event => press(event.currentTarget, async () => { await A.signOut(); show('ask'); }));
+      $('[data-everywhere]').addEventListener('click', event => press(event.currentTarget, async () => {
+        const r = await A.signOutEverywhere();
+        if (r.ok) show('ask'); else say(r.error);
+      }));
+
+      // ARRIVED BY THE LINK. A press, not the page opening, uses it: mail
+      // scanners open every link in a message, and would burn it first. The
+      // token comes off the address bar at once, so it is not left in history.
+      let token = null;
+      const arrive = () => {
+        const found = /^#link=([0-9a-f]{64})$/.exec(location.hash);
+        if (!found) return false;
+        token = found[1];
+        history.replaceState(null, '', location.pathname + location.search);
+        say('');
+        show('link');
+        return true;
+      };
+      $('[data-enter]').addEventListener('click', event => press(event.currentTarget, async () => {
+        const r = await A.enter(token);
+        if (r.ok) { show('in', A.email()); return; }
+        say(r.error);
+        if (r.dead) show('ask');
+      }));
+      // The link opened while this page is already up in that tab.
+      window.addEventListener('hashchange', arrive);
+
+      if (!arrive()) {
+        if (A.email()) show('in', A.email()); else show('ask');
+        A.check().then(now => {
+          if (document.body.dataset.accountView === 'in' && !now.email) show('ask');
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
