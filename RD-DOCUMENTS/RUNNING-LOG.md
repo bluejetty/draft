@@ -35,6 +35,18 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
+2026-12-26  THE SECOND UNDO LEFT THE DIMENSIONS BEHIND (FOUND BY A TEST)
+Seen:   not seen by jb; found testing the interior row on suites. Two moves
+        with AUTO DIMS on, two UNDOs: the walls went back and the strings of
+        the first move stayed.
+Cause:  each re-lay made a new list of dimensions, and the step before still
+        held the old one, so its UNDO took nothing off the drawing.
+Fix:    the list is thinned where it stands (model/12 keepDims). Branch:
+        claude/auto-dims-suite-walls.
+Guard:  tests/auto-dims-suite-walls.spec.js "two moves of a wall".
+```
+
+```
 2026-12-24  A SHOWER STUCK WHERE THE 2X4 MEETS THE 2X6 (NORTH POINT)
 Seen:   "i am trying to move this shower so it is back against the hallway
         wall (to the left) but it is getting stuck where the 2x4 wall meets

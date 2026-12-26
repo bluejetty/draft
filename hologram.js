@@ -677,6 +677,18 @@
     if (!gone.size && !cuts.size) return existing;
     return { ...existing, ...lessTaken(existing.walls, existing.fenestrations, gone, cuts) };
   };
+  // THE SUITES' OWN WALLS WHERE THEY STAND ON THE PLAN, less what the shell's
+  // walls have taken over: what AUTO DIMS strings its interior row to (jb, 26
+  // Dec 2026). Whatever the SUITES switch says -- a dimension is the
+  // drawing's, not the screen's.
+  const suiteWalls = saved => {
+    const suites = shown(saved).filter(isSuite);
+    if (!suites.length) return [];
+    const info = shared(saved);
+    return suites.flatMap(holo =>
+      placed(holo, { walls: suiteExisting(holo, parts(holo).existing, info).walls || [] }).walls
+        .map(wall => ({ ...wall, suite: holo.id })));
+  };
   // The openings the shell's walls carry from the suites placed on them --
   // what every painter of the shell adds to its own.
   // Copies, so a caller's change to one is never kept for the next.
@@ -1784,7 +1796,7 @@
     edgesOn, hostBalconies, lessBalconies,
     BLUE, PALE, ALPHA, VIEWS, COLOURS, colourOf, colourIndex, nextColour, fileOf,
     planViewFor, parts, shapes, wallThicknessFt, paint, paintListing, framePoints, below, belowPoints, paintBelow,
-    placed, paintCut, cutOptions, cutExtents, itemsOn, standsInFront, isSuite, shared, hostOpenings, clashes, suiteSnap, levelsMoved, suiteNear,
+    placed, paintCut, cutOptions, cutExtents, itemsOn, standsInFront, isSuite, shared, hostOpenings, suiteWalls, clashes, suiteSnap, levelsMoved, suiteNear,
     drawn, siteLots, lotShown, suiteSuperNodes, shelfSuperNodes, suiteEndLines, suiteLineSnap,
     LAYER_GROUPS, TEXT_OFF, WORDS, layerSetFor, layersOffFor,
   });

@@ -1910,7 +1910,7 @@
       undoStack.push({ kind: 'node', undo: () => {
         if (before) drawing.dimScales = before; else delete drawing.dimScales;
         if (beforeSheets) drawing.dimScaleSheets = beforeSheets; else delete drawing.dimScaleSheets;
-        drawing.dimensions = (drawing.dimensions || []).filter(dim => !placed.includes(dim));
+        keepDims(dim => !placed.includes(dim));
         removed.forEach(dim => { if (!drawing.dimensions.includes(dim)) drawing.dimensions.push(dim); });
       } });
       markDirty();

@@ -40,7 +40,8 @@
   // merged and covered; this leaves it alone.
   const addItem = (list, item) => {
     list.push(item);
-    undoStack.push({ kind: 'add-item', list, item });
+    // A SUITE brings the auto strings round to its walls (model/12).
+    undoStack.push(foldSuiteRedim({ kind: 'add-item', list, item }));
     markDirty();
     paint();
     return item;
@@ -1816,7 +1817,8 @@
     const index = list.indexOf(entry.item);
     if (index < 0) return false;
     list.splice(index, 1);
-    undoStack.push({ kind: 'remove-item', list, index, item: entry.item });
+    const gone = { kind: 'remove-item', list, index, item: entry.item };
+    undoStack.push(entry.type === 'hologram' ? foldSuiteRedim(gone) : gone);
     markDirty();
     return true;
   };

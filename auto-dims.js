@@ -70,6 +70,8 @@ if (!window.DraftAutoDims) {
   // measure stuff on the other side" -- for every kind of auto dim, "but
   // exspecially the int. ones and the roof one". See SIDE_BAND_FT below.
   const PARTITION_REACH_FT = 2;
+  // The most air between two suites' walls that still reads as one party wall.
+  const PARTY_GAP_FT = 2 / 12;
   // THE 2 FT CUT (jb, 12 Dec 2026, two marked-up roof plans: the band along
   // the bottom follows the porch roof's edge and steps down to the main
   // roof's; the band on the right hugs the right-hand eave and wall line).
@@ -160,6 +162,12 @@ if (!window.DraftAutoDims) {
     // never known a wall type. Guessing a thickness here would print a figure
     // that is wrong by a wall and says nothing about it.
     thicknessFt, faceOffsets,
+    // THE WALLS OF THE SUITES STANDING ON THE PLAN (jb, 26 Dec 2026, his 2ND
+    // FL of suites: "looks like the INTERIOR WALL line doesn't pick up the
+    // suites.. can we get it to find those walls too"). On the interior row
+    // only: their windows already come through `openings`, and the outline is
+    // the shell's.
+    suiteWalls,
     // THE BEAMS ON A FRAMING SHEET, whose lines are located on the outside
     // of the plan (Movie, 11 Oct: "only need 1 mark for beams (if the beams
     // are lined up) and put it on the EXT of the plan").
@@ -555,8 +563,8 @@ if (!window.DraftAutoDims) {
     const interiorFaces = (group, along, across, sideFace, side) => {
       if (!thicknessFt || !faceOffsets) return [];
       const box = group.bbox;
-      const coords = [];
-      walls.forEach(wall => {
+      const coords = [], suiteSpans = [];
+      [...walls, ...(suiteWalls || [])].forEach(wall => {
         if (!wall || !wall.start || !wall.end) return;
         const midX = (wall.start.x + wall.end.x) / 2;
         const midZ = (wall.start.z + wall.end.z) / 2;
@@ -582,9 +590,29 @@ if (!window.DraftAutoDims) {
         if (reach > PARTITION_REACH_FT) return;
         const normal = { x: -u.z, z: u.x };
         const offsets = faceOffsets(wall, thicknessFt(wall));
+        if (wall.suite) {
+          const at = [offsets.startOff, offsets.endOff].map(off => wall.start[along] + normal[along] * off);
+          suiteSpans.push({ lo: Math.min(...at), hi: Math.max(...at), suite: wall.suite });
+          return;
+        }
         coords.push(wall.start[along] + normal[along] * offsets.startOff);
         coords.push(wall.start[along] + normal[along] * offsets.endOff);
       });
+      // TWO SUITES BACK TO BACK ARE ONE PARTY WALL: each carries its own
+      // half with an inch between, which would print as 3 1/2", 1", 3 1/2"
+      // on top of each other. Its two outside faces are strung, 8" in one.
+      suiteSpans.sort((a, b) => a.lo - b.lo);
+      let party = null;
+      suiteSpans.forEach(span => {
+        const gap = party ? span.lo - party.hi : Infinity;
+        if (gap <= 0.01 || (gap <= PARTY_GAP_FT && span.suite !== party.suite)) {
+          if (span.hi > party.hi) { party.hi = span.hi; party.suite = span.suite; }
+          return;
+        }
+        if (party) coords.push(party.lo, party.hi);
+        party = { ...span };
+      });
+      if (party) coords.push(party.lo, party.hi);
       return uniqSorted(coords);
     };
 
