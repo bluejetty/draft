@@ -167,9 +167,13 @@ test('a super node left in an old file is ignored: the suite holds by its own fo
   expect(r3(d.holograms[0].x), 'no pull to the old node').not.toBe(30);
 });
 
-test('MOVE takes the end of the line too, and it is the corner that lands', async ({ page }) => {
-  const { at } = await open(page, shell());
-  await page.evaluate(() => setSelection([{ type: 'hologram', item: drawing.holograms[0] }]));
+test('MOVE with two suites picked: the end of one\'s line takes both, and it is its corner that lands', async ({ page }) => {
+  const f = shell();
+  // Blue, so the shell's own slide (SUITE only) is not what lands it.
+  const blue = { ...f.holograms[0], mode: 'hologram', source: { ...SUITE, suiteKind: 'residential' } };
+  f.holograms = [blue, { ...blue, id: 'h2', x: 45 }];
+  const { at } = await open(page, f);
+  await page.evaluate(() => setSelection(drawing.holograms.map(item => ({ type: 'hologram', item }))));
   await page.keyboard.press('m');
   const [x, y] = at(...TIP);
   await page.mouse.move(x + 3, y - 3);
@@ -181,5 +185,5 @@ test('MOVE takes the end of the line too, and it is the corner that lands', asyn
   await page.mouse.up();
   await page.waitForTimeout(150);
   const d = await saved(page);
-  expect([r3(d.holograms[0].x), r3(d.holograms[0].z)], 'the suite exactly in the corner').toEqual([0, 0]);
+  expect(d.holograms.map(o => [r3(o.x), r3(o.z)]), 'one exactly in the corner, the other 25 ft along').toEqual([[0, 0], [25, 0]]);
 });

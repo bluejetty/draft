@@ -5194,6 +5194,9 @@
   window.addEventListener('pointerdown', event => {
     if (traceMoving || event.target !== canvas || event.button !== 0) return;
     if (activeTool !== RESTING_TOOL) return;
+    // MOVE WITH SEVERAL THINGS PICKED takes them all (model/09 moveGrabAt):
+    // this drag would carry the one suite off and leave the rest behind.
+    if (moveState?.on && selection.length > 1) return;
     const at = tracePoint(event);
     const holo = suiteLineAt(event) || holograms().filter(h => !h.hidden).find(h => suiteGrabAt(h, at));
     if (!holo) return;

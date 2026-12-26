@@ -51,7 +51,12 @@ const MUTANTS = [
     name: 'MOVE lands the end of the line, not the corner',
     find: "    const held = d.catchAt || d.at;\n",
     with: "    const held = d.at;\n",
-    test: 'MOVE takes the end of the line too' },
+    test: 'MOVE with two suites picked' },
+  { file: 'model/13-suites-trim-follow.js',
+    name: 'MOVE with two picked carries off the one',
+    find: "    if (moveState?.on && selection.length > 1) return;\n",
+    with: "",
+    test: 'MOVE with two suites picked' },
 ];
 
 const run = name => {
