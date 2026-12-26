@@ -516,7 +516,40 @@ async function removeNamedFile(name, bucket) {
     records.filter((r) => r.name !== name));
 }
 
+// ── IS THIS DRAWING ALREADY A FILE ON THE COMPUTER ─────────────────────────
+//
+// jb, 26 Dec 2026: "directly after a guy saves, and then he presses OPEN, can
+// we bypass the 'save just in case' window, since he just saved it last action?
+// ... this way he will not be wondering if he didn't just save it". The mark is
+// of the stored drawing's own text at the moment a copy went to the disk (or
+// came from it), so one change after that and the question is asked again.
+// Kept in localStorage: a SAVE AS on MODEL counts for an OPEN on LAYOUT. A
+// plain SAVE is not a copy: it writes this browser's store, which is what OPEN
+// is about to write over.
+const DISK_COPY_KEY = 'draft-disk-copy';
+function textMark(text) {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  return `${text.length}:${(a >>> 0).toString(36)}:${(b >>> 0).toString(36)}`;
+}
+function noteDiskCopy(text) {
+  try { localStorage.setItem(DISK_COPY_KEY, textMark(text)); } catch { /* asked next time */ }
+}
+// The drawing in `bucket`, as it stands now, is the one last put on the disk.
+async function onDisk(bucket) {
+  try {
+    const mark = localStorage.getItem(DISK_COPY_KEY);
+    const file = mark && await loadSharedFile(bucket);
+    return Boolean(file) && textMark(await file.text()) === mark;
+  } catch { return false; }
+}
+
 window.SharedFileStore = {
+  noteDiskCopy, onDisk,
   addSharedFile, saveSharedFiles, loadSharedFiles, clearSharedFiles,
   saveSharedFile, loadSharedFile, loadSharedFileAt, clearSharedFile,
   saveNamedFile, loadNamedFile, removeNamedFile,

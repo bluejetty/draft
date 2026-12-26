@@ -1023,6 +1023,9 @@
         // EMAIL (backup-email.js) -- offered only after a local save.
         lastLocalSave = { name: (handle && handle.name) || download, contents: packed };
       }
+      // LAYOUT AND THE OTHER PAGES DO NOT ASK AGAIN for a copy of what is
+      // already on the disk when OPEN is pressed there (onDisk).
+      if (download) window.SharedFileStore.noteDiskCopy?.(contents);
       // The note described a difference this save has just resolved.
       if (elsewhereNote) elsewhereNote.hidden = true;
       saveButton.disabled = false;

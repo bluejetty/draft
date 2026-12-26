@@ -8347,6 +8347,7 @@ page.componentDidMount();
   });
   // THE STORED DRAWING'S TEXT, its underlay pictures packed in as MODEL's
   // withUnderlayFiles does (`underlayFiles`, a data URL by underlay id).
+  let storedAsRead = null;   // the store's own text behind the last copy made
   const storedText = async () => {
     await settle();
     let text = null;
@@ -8355,6 +8356,7 @@ page.componentDidMount();
       text = file ? await file.text() : null;
     } catch { text = null; }
     if (!text) return null;
+    storedAsRead = text;
     let parsed = null;
     try { parsed = JSON.parse(text); } catch { return text; }
     const list = (parsed?.underlays || []).filter(u => u && u.id != null);
@@ -8378,7 +8380,7 @@ page.componentDidMount();
   };
   const saveCurrent = async () => {
     const text = await storedText();
-    if (text) download(text, fileName());
+    if (text) { download(text, fileName()); window.SharedFileStore.noteDiskCopy(storedAsRead); }
     return !!text;
   };
 
@@ -8419,9 +8421,14 @@ page.componentDidMount();
   }
   if (fileOpen && fileInput && newScrim) {
     wake(fileOpen, 'OPEN — open a drawing file, its sheets with it');
-    fileOpen.addEventListener('click', () => ask('Open a drawing',
-      'OPEN replaces this drawing and its sheets in this browser. Save a copy to your computer first?',
-      () => fileInput.click()));
+    fileOpen.addEventListener('click', async () => {
+      await settle();
+      // JUST SAVED TO THE COMPUTER, NOTHING TO ASK (shared-file-store onDisk).
+      if (await window.SharedFileStore.onDisk(MODEL_STORAGE_BUCKET)) { fileInput.click(); return; }
+      ask('Open a drawing',
+        'SAVE keeps this drawing and its sheets in this browser only, and OPEN replaces them. Save a copy to your computer first?',
+        () => fileInput.click());
+    });
     fileInput.addEventListener('change', async event => {
       const file = event.target.files && event.target.files[0];
       event.target.value = '';
@@ -8447,6 +8454,7 @@ page.componentDidMount();
       await settle();
       await window.SharedFileStore.saveSharedFile(
         new File([JSON.stringify(parsed)], 'model-drawing.json', { type: 'application/json' }), MODEL_STORAGE_BUCKET);
+      window.SharedFileStore.noteDiskCopy(JSON.stringify(parsed));
       window.location.reload();
     });
   }
@@ -8497,6 +8505,7 @@ page.componentDidMount();
       const text = await storedText();
       if (text) {
         download(text, name);
+        window.SharedFileStore.noteDiskCopy(storedAsRead);
         if (window.DraftBoneWallet && toll()) {
           window.DraftBoneWallet.spend(toll());
           window.dispatchEvent(new CustomEvent('draft-bones-changed'));
