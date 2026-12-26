@@ -65,6 +65,7 @@
   <script src="./geometry-2d.js"></script>
   <script src="./level-assembly.js"></script>
   <script src="./joist-spans.js"></script>
+  <script src="./icf-blocks.js"></script>
   <script src="./traced-plans.js"></script>
   <script src="./garage-roofs.js"></script>
   <script src="./project-reload.js"></script>
@@ -546,6 +547,8 @@
     .joist-pick-open:hover:not(:disabled) { border-color:var(--accent); }
     .joist-pick-open:disabled { cursor:default; color:var(--ink-quiet); }
     .joist-reach { font-size:10px; letter-spacing:.03em; color:var(--ink-quiet); text-align:left; white-space:nowrap; overflow:visible; }
+    .sched-row[data-sched-row="icfWallBlocks"] { grid-template-columns:auto minmax(0,1fr); }
+    .sched-row[data-sched-row^="icfBlocks"] .joist-reach { white-space:normal; }
     .joist-pick-menu { position:fixed; z-index:60; min-width:132px; max-height:70vh; overflow:auto; padding:3px; background:var(--surface-page); border:1px solid var(--accent); display:flex; flex-direction:column; }
     .joist-pick-head { font-family:'Barlow Condensed',system-ui,sans-serif; font-size:10px; font-weight:600; letter-spacing:.08em; color:var(--ink-quiet); padding:4px 6px 2px; }
     .joist-pick { text-align:left; border:0; background:transparent; color:var(--ink-primary); font-family:'Barlow Condensed',system-ui,sans-serif; font-size:12px; padding:3px 8px; cursor:pointer; }
@@ -1175,6 +1178,9 @@
       // 4 Oct: "make 3.5\" the DEFAULT").
       let foundationLadderIn = projectPage.ladderDepthIn(drawing?.foundationLadderIn);
       const ladderIn = () => foundationLadderIn;
+      // THE ICF BLOCK (jb, 26 Dec 2026): brand and its sizes. Null
+      // until somebody types one, so a drawing nobody asked stores nothing.
+      let icfBlock = drawing?.icfBlock ? window.DraftIcfBlocks.block(drawing.icfBlock) : null;
       const LADDER_CHOICES = () => projectPage.LADDER_DEPTHS_IN
         .map(inches => ({ id: String(inches), label: inches === 3.5 ? '3 1/2" (2x4)' : '5 1/2" (2x6)' }));
       const attachmentFt = () => attachmentIn() / 12;
@@ -1336,6 +1342,7 @@
         foundationAttachment,
         foundationAttachmentIn,
         foundationLadderIn,
+        ...(icfBlock ? { icfBlock } : {}),
         ...(methodPressedHere ? { buildType } : {}),
         ...(garagePlanPressedHere ? { garagePlan } : {}),
         ...(suitePressedHere ? { suiteKind } : {}),
@@ -3128,6 +3135,65 @@
         },
       });
       addChip('heel', 'HEEL', () => fmt.formatArchitecturalInches(roofHeelIn()));
+      // ── ICF, COUNTED IN BLOCKS (jb, 26 Dec 2026) ───────────────────────
+      //
+      // "then the user can put in how many blocks and we can offer 1/2
+      // blocks". A count is another way of typing the wall height beside it
+      // (icf-blocks.js): nothing but the height is stored, so the two rows
+      // always agree. The row is there only on an ICF wall.
+      const IB = window.DraftIcfBlocks;
+      const isIcf = type => /^icf/.test(type || '');
+      const floorOver = levelId => {
+        const over = floorLevels[floorLevels.findIndex(l => l.id === levelId) + 1];
+        return over && levelDrawn(over.id) ? over : null;
+      };
+      // A WOOD STOREY ON AN ICF ONE STANDS ON A SILL PLATE inside the lower
+      // storey's height (project-page.js transitionAt), so the plate is not
+      // block.
+      const icfPlateIn = levelId => {
+        const over = floorOver(levelId);
+        return over && assembly(over.id).framing === 'balloon' && /^stud_/.test(floorWallType(over.id))
+          ? projectPage.SILL_PLATE_IN : 0;
+      };
+      const icfCount = (heightIn, write) => ({
+        icfPicks: heightIn,
+        icfWrite: write,
+        get: () => IB.say(IB.countOf(heightIn(), icfBlock)),
+        set: text => {
+          const count = IB.parse(text);
+          if (!count) {
+            showStatus('Full or half blocks: 6, 3 1/2, or 6 + 3" for an adjuster or a short block.');
+            return false;
+          }
+          return write(IB.heightInOf(count, icfBlock));
+        },
+      });
+      const setIcfBlock = change => {
+        icfBlock = IB.block({ ...IB.block(icfBlock), ...change });
+        return true;
+      };
+      // THE ICF FROM THE FOOTING UP, storey on storey for as long as it stays
+      // ICF. A hung floor adds only its sheathing to the climb, and the pour
+      // runs on through where the plate would have been. Null when there is
+      // only the one lift, which its own row already counts.
+      const icfOff = count => (count.offIn
+        ? `${IB.inchWords(Math.abs(count.offIn))} ${count.offIn > 0 ? 'over' : 'short'}` : '');
+      const icfWholeWall = () => {
+        const drawn = floorLevels.filter(l => levelDrawn(l.id));
+        const fromFooting = fdnIsIcf();
+        let inches = 0, lifts = fromFooting ? 1 : 0;
+        if (fromFooting) inches = housePourFt() * 12;
+        for (const [i, level] of drawn.entries()) {
+          if (!isIcf(floorWallType(level.id))) { if (lifts) break; continue; }
+          const asm = assembly(level.id);
+          if (i === 0 && fromFooting) inches += attachmentIn();
+          if (lifts) inches += asm.sheathingIn;
+          inches += asm.wallHeightFt * 12 - icfPlateIn(level.id);
+          lifts += 1;
+        }
+        return lifts > 1 ? { inches, fromFooting } : null;
+      };
+
       // TOP DOWN, like the drawing. floorLevels runs bottom-up -- MAIN FL then
       // 2ND FL -- which put the main floor's rows ABOVE the second floor's in
       // a schedule sitting beside a section where the second floor is higher.
@@ -3181,6 +3247,14 @@
             holdIcfLedgers();
             return true;
           },
+        });
+        addInput(`icfBlocks-${level.id}`, `${level.name} ICF BLOCKS`, {
+          name: `icfBlocks-${level.id}`,
+          levelId: level.id,
+          offSection: true,
+          goneWhen: () => !isIcf(floorWallType(level.id)),
+          ...icfCount(() => assembly(level.id).wallHeightFt * 12 - icfPlateIn(level.id),
+            heightIn => { setAssembly(level.id, 'wallHeightFt', (heightIn + icfPlateIn(level.id)) / 12); return true; }),
         });
         // ── HOW THIS FLOOR MEETS ITS WALL (Movie, 13 Oct) ──────────────
         //
@@ -3341,6 +3415,12 @@
         get: () => ftIn(housePourFt()),
         set: text => setHousePourFt(parseFtIn(text)),
       });
+      addInput('icfBlocks-1', 'FDN ICF BLOCKS', {
+        name: 'icfBlocks-1',
+        offSection: true,
+        goneWhen: () => !fdnIsIcf(),
+        ...icfCount(() => housePourFt() * 12, heightIn => setHousePourFt(heightIn / 12)),
+      });
       addInput('slab', 'SLAB', {
         name: 'slab',
         get: () => inchesOnly(assembly(1).slabThicknessIn),
@@ -3379,6 +3459,42 @@
           return true;
         },
       });
+
+      // THE BLOCK ITSELF, last in the column and only on a house with ICF in
+      // it: brand, height, length, short block and height adjuster. WIDTH is not asked: the
+      // foam and core are the wall type's (ICF 11 1/4" is a 6" core, 13 1/4"
+      // an 8"), picked per floor above.
+      const noIcf = () => !fdnIsIcf()
+        && !floorLevels.some(l => levelDrawn(l.id) && isIcf(floorWallType(l.id)));
+      const icfBox = (key, tag, field, ok) => addInput(key, tag, {
+        name: key,
+        offSection: true,
+        goneWhen: noIcf,
+        get: () => (field === 'brand' ? IB.block(icfBlock).brand : inchesOnly(IB.block(icfBlock)[field])),
+        set: text => {
+          if (field === 'brand') return setIcfBlock({ brand: text });
+          const zero = (field === 'adjusterIn' || field === 'shortIn') && /^\s*0\s*"?\s*$/.test(text);
+          const value = zero ? 0 : parseInches(text);
+          if (value == null || !ok(value)) return false;
+          return setIcfBlock({ [field]: value });
+        },
+      });
+      icfBox('icfBrand', 'BRAND', 'brand');
+      icfBox('icfHeight', 'BLOCK HEIGHT', 'heightIn', v => v >= 6 && v <= 48);
+      icfBox('icfLength', 'BLOCK LENGTH', 'lengthIn', v => v >= 12 && v <= 192);
+      icfBox('icfShort', 'SHORT BLOCK', 'shortIn', v => v >= 0 && v <= 24);
+      icfBox('icfAdjuster', 'HT ADJUSTER', 'adjusterIn', v => v >= 0 && v <= 12);
+      // THE WHOLE WALL, FOOTING TO TOP: the one height that has to land on a
+      // block, since a ledger bolts on anywhere.
+      addChip('icfWall', 'WHOLE WALL', () => { const w = icfWholeWall(); return w ? ftIn(w.inches / 12) : ''; });
+      addChip('icfWallBlocks', 'IN BLOCKS', () => {
+        const w = icfWholeWall();
+        if (!w) return '';
+        const count = IB.countOf(w.inches, icfBlock);
+        return [IB.say(count), icfOff(count)].filter(Boolean).join(' · ');
+      });
+      controls.filter(c => c.key === 'icfWall' || c.key === 'icfWallBlocks').forEach(c =>
+        Object.assign(c, { offSection: true, goneWhen: () => !icfWholeWall() }));
 
       // THE NUMBERS COME OFF THE DRAWING.
       //
@@ -3473,6 +3589,7 @@
         // the garage's own dropdown, so the two columns ask one question.
         attachment: 'Attachment',
         fdnWallType: 'FDN type:',
+        'icfBlocks-1': 'ICF blocks',
       };
       // STRIPPED BEFORE THE SHORT FORMS ARE SPELT OUT, and the order is the
       // whole of it: the tag is "2ND FL JST", and expanding that first leaves
@@ -3545,7 +3662,7 @@
       };
       const joistPickAway = e => {
         if (joistPickMenu && !joistPickMenu.contains(e.target)
-          && !e.target.closest?.('[data-joist-pick-open]')) closeJoistPicks();
+          && !e.target.closest?.('.joist-pick-open')) closeJoistPicks();
       };
       const joistPickEscape = e => { if (e.key === 'Escape') closeJoistPicks(); };
       const openJoistPicks = (control, button) => {
@@ -3582,6 +3699,9 @@
           });
           menu.appendChild(item);
         });
+        showPickMenu(menu, button);
+      };
+      const showPickMenu = (menu, button) => {
         document.body.appendChild(menu);
         const at = button.getBoundingClientRect();
         const width = menu.offsetWidth;
@@ -3614,6 +3734,73 @@
         });
         box.appendChild(open);
         joistReachLine(control, cell);
+        return cell;
+      };
+      // THE SAME ▾ ON A BLOCK COUNT (icf-blocks.js picks), and under it how
+      // far the wall is off a block, when it is.
+      const openIcfPicks = (control, button) => {
+        closeJoistPicks();
+        const menu = document.createElement('div');
+        menu.className = 'joist-pick-menu';
+        menu.dataset.icfPickMenu = control.key;
+        menu.setAttribute('role', 'menu');
+        const now = control.icfPicks();
+        let family = null;
+        IB.picks(now, icfBlock).forEach(pick => {
+          if (pick.family !== family) {
+            family = pick.family;
+            const head = document.createElement('div');
+            head.className = 'joist-pick-head';
+            head.textContent = family;
+            menu.appendChild(head);
+          }
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'joist-pick';
+          item.setAttribute('role', 'menuitem');
+          item.dataset.icfPick = pick.label;
+          item.textContent = `${pick.label} = ${ftIn(pick.heightIn / 12)}`;
+          if (Math.abs(pick.heightIn - now) < 1 / 64) item.setAttribute('aria-current', 'true');
+          item.addEventListener('click', () => {
+            const done = control.icfWrite(pick.heightIn);
+            closeJoistPicks();
+            if (done) save(`${pick.label} blocks: ${ftIn(pick.heightIn / 12)} saved.`);
+            repaint();
+          });
+          menu.appendChild(item);
+        });
+        showPickMenu(menu, button);
+      };
+      const icfPickBox = (control, input) => {
+        const cell = document.createElement('span');
+        cell.className = 'joist-pick-cell';
+        const box = document.createElement('span');
+        box.className = 'joist-pick-box';
+        cell.appendChild(box);
+        box.appendChild(input);
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'joist-pick-open';
+        open.dataset.icfPickOpen = control.key;
+        open.textContent = '▾';
+        open.title = 'Pick a block count';
+        open.setAttribute('aria-label', `${control.tag} picks`);
+        open.disabled = readOnly;
+        open.addEventListener('click', () => {
+          if (joistPickMenu?.dataset.icfPickMenu === control.key) closeJoistPicks();
+          else openIcfPicks(control, open);
+        });
+        box.appendChild(open);
+        const line = document.createElement('span');
+        line.className = 'joist-reach';
+        line.dataset.icfOff = control.key;
+        cell.appendChild(line);
+        const sync = () => {
+          line.textContent = icfOff(IB.countOf(control.icfPicks(), icfBlock));
+          line.hidden = !line.textContent;
+        };
+        joistReachLines.push(sync);
+        sync();
         return cell;
       };
       const joistReachText = levelId => {
@@ -4208,7 +4395,8 @@
           });
           // A row stays exactly a name and a value (project-sched-pairs): the
           // ▾ and the reach line live inside the value cell.
-          const valueEl = control.joistPicks ? joistPickBox(control, input) : input;
+          const valueEl = control.joistPicks ? joistPickBox(control, input)
+            : control.icfPicks ? icfPickBox(control, input) : input;
           link(schedRow(houseSched, control.key, fullName(control), valueEl), tag);
           controlEls.set(control.key, { control, el: input, tag, host: wrap });
         } else {
@@ -4243,6 +4431,8 @@
       [...floorLevels].reverse().forEach(level =>
         insertHead(`wallHeight-${level.id}`, level.name, level.id));
       insertHead('attachment', 'Foundation');
+      insertHead('icfBrand', 'ICF block');
+      houseSched.querySelector('[data-sched-row="icfBrand"]').previousElementSibling.dataset.schedHeadIcf = '';
 
       // ── AND THE ROOF GROUP CROSSES TO THE LEFT COLUMN ──────────────────
       //
@@ -5046,6 +5236,12 @@
             if (row) row.hidden = true;
             return;
           }
+          // A ROW FOR A WALL THIS HOUSE DOES NOT HAVE: block counts off ICF.
+          if (control.goneWhen && control.goneWhen()) {
+            tag.style.display = 'none';
+            if (row) row.hidden = true;
+            return;
+          }
           if (!garageShown() && key.startsWith('garage')) {
             tag.style.display = 'none';
             if (row) row.hidden = true;
@@ -5168,6 +5364,8 @@
         houseSched.querySelectorAll('[data-sched-head-level]').forEach(head => {
           head.hidden = !levelDrawn(Number(head.dataset.schedHeadLevel));
         });
+        const icfHead = houseSched.querySelector('[data-sched-head-icf]');
+        if (icfHead) icfHead.hidden = noIcf();
         // The columns have settled now, so ask once whether the section was
         // drawn at the right height -- and if it was not, draw it again at the
         // right one. Everything placed against the old scale (the margin
