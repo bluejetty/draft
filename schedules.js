@@ -29,7 +29,7 @@
 if (!window.DraftSchedules) {
 (() => {
   const STYLE_WORD = Object.freeze({
-    single: '', french: 'FRENCH', pocket: 'POCKET', barn: 'BARN', slide: 'SLIDING',
+    single: '', french: 'FRENCH', 'french-opposite': 'FRENCH OPP. SWING', pocket: 'POCKET', barn: 'BARN', slide: 'SLIDING',
     bypass: 'BYPASS', garden: 'GARDEN', sidelight: 'W/ SIDELIGHT', overhead: 'OVERHEAD',
     // An OPENING, no door (jb, 8 Dec 2026), square or round headed.
     opening: 'OPENING', 'opening-round': 'ARCHED OPENING',
@@ -62,7 +62,8 @@ if (!window.DraftSchedules) {
       const h = sizeIn(o.headHeight, metric);
       const kind = garage ? 'garage' : (o.doorType === 'ext' ? 'ext' : 'int');
       const style = garage ? 'overhead'
-        : o.doorStyle === 'opening' && o.archHead === 'round' ? 'opening-round' : (o.doorStyle || 'single');
+        : o.doorStyle === 'opening' && o.archHead === 'round' ? 'opening-round'
+          : o.doorStyle === 'french' && o.oppositeSwing === true ? 'french-opposite' : (o.doorStyle || 'single');
       const key = garage ? `8-A:garage:${w}x${h}` : `8-A:${kind}:${style}:${w}`;
       if (!groups.has(key)) {
         groups.set(key, { key, type: 'door', count: 0, garage, kind, style, w, h,

@@ -4988,6 +4988,12 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     { id: 'int-barn', type: 'int', style: 'barn', label: 'INT – BARN', sizes: inches([30, 36, 42]), defaultFt: 36 / 12 },
     { id: 'int-bypass', type: 'int', style: 'bypass', label: 'INT – BYPASS', sizes: inches([48, 60, 72]), defaultFt: 48 / 12 },
     { id: 'int-french', type: 'int', style: 'french', label: 'INT – FRENCH', sizes: inches([48, 60]), defaultFt: 48 / 12 },
+    // A FRENCH PAIR WHOSE LEAVES SWING OPPOSITE WAYS (jb, 26 Dec 2026: "add
+    // the opposite swing"), the DOUBLE EGRESS door of a care home corridor:
+    // one frame, no post, each leaf away from you when it is on your right.
+    // Still style 'french' (`oppositeSwing` beside it), so every reader that
+    // knows a pair knows this one.
+    { id: 'int-french-opposite', type: 'int', style: 'french', oppositeSwing: true, label: 'INT – FRENCH OPPOSITE SWING', sizes: inches([60, 64, 72]), defaultFt: 72 / 12 },
     // AN OPENING WITH NO DOOR IN IT (jb, 8 Dec 2026: "i need a DOOR that is
     // just an OPENING (no door) thats size can be adjusted", "SQUARE arch,
     // rounded arch"). A cased opening: no leaf, no swing, no threshold; its
@@ -5005,7 +5011,8 @@ const roofProfile = (roof, faces, cutA, cutB, axis) => {
     if (opening.garage === true) return DOOR_CATALOG.find(e => e.type === 'garage');
     const style = opening.doorStyle || 'single';
     const leaf = doorLeafOf(opening);
-    const same = e => e.style === style && (e.leaf || 'panel') === leaf;
+    const opposite = style === 'french' && opening.oppositeSwing === true;
+    const same = e => e.style === style && (e.leaf || 'panel') === leaf && (e.oppositeSwing === true) === opposite;
     return DOOR_CATALOG.find(e => same(e) && e.type === opening.doorType)
       || DOOR_CATALOG.find(same) || DOOR_CATALOG.find(e => e.style === style) || DOOR_CATALOG[0];
   };

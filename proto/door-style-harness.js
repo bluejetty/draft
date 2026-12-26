@@ -46,7 +46,7 @@ const MUTATIONS = [
     c => c.replace("        : (isGarage ? 'overhead' : oneOf(opening?.doorStyle, DOOR_STYLES.filter(s => s !== 'overhead'), 'single'));",
       "        : (isGarage ? 'overhead' : opening?.doorStyle);")],
   ['a FRENCH door is drawn with one leaf', 'render-2d.js',
-    c => c.replace('        swing(0, W / 2, 1);\n        swing(W, W / 2, -1);', '        swing(0, W, 1);')],
+    c => c.replace('        swing(0, W / 2, 1);\n        swing(W, W / 2, -1, opening.oppositeSwing === true ? -1 : 1);', '        swing(0, W, 1);')],
   ['FLIP HINGE is ignored', 'render-2d.js',
     c => c.replace('      const flipH = opening.hingeFlip === true;', '      const flipH = false;')],
 ];
@@ -163,6 +163,27 @@ const fingerprint = tape => JSON.stringify(tape.map(e => [e.op, ...e.args.map(a 
 eq('a single swings once', swings(paint({ doorStyle: 'single' })), 1);
 eq('a door with no style swings once', swings(paint({})), 1);
 eq('a FRENCH door swings twice', swings(paint({ doorStyle: 'french' })), 2);
+// OPPOSITE SWING (jb, 26 Dec 2026): one leaf each side of the wall, and the
+// leaf on your RIGHT goes away from you from both sides, however it is hung.
+const leafTips = over => paint({ doorStyle: 'french', ...over }).filter(e => e.op === 'lineTo')
+  .map(e => e.args.map(Math.round)).filter(([, y]) => Math.abs(y - 300) === 20).map(([x, y]) => [x, Math.sign(y - 300)]);
+eq('a plain FRENCH pair stands both leaves on one side', new Set(leafTips({}).map(t => t[1])).size, 1);
+{
+  const [near, far] = leafTips({ oppositeSwing: true });
+  eq('an OPPOSITE SWING pair stands one leaf each side', near[1], -far[1]);
+  eq('and still swings twice', swings(paint({ doorStyle: 'french', oppositeSwing: true })), 2);
+  // On the page y is down, +y toward the reader. Walking up the page (-y)
+  // the right hand is +x; walking down it, -x.
+  const tips = leafTips({ oppositeSwing: true });
+  eq('walking up the page the right leaf goes up', tips.find(t => t[1] === -1)[0], 420);
+  eq('walking down it the right leaf goes down', tips.find(t => t[1] === 1)[0], 380);
+  check('FLIP HINGE changes which leaf goes which way', fingerprint(paint({ doorStyle: 'french', oppositeSwing: true, hingeFlip: true }))
+    !== fingerprint(paint({ doorStyle: 'french', oppositeSwing: true })));
+}
+eq('only a FRENCH keeps the key', [read({ doorStyle: 'french', oppositeSwing: true }).oppositeSwing,
+  read({ doorStyle: 'french' }).oppositeSwing, read({ doorStyle: 'single', oppositeSwing: true }).oppositeSwing].map(String).join(), 'true,undefined,undefined');
+eq('its own line in the DOOR list', G.doorCatalogEntry({ type: 'door', doorType: 'int', doorStyle: 'french', oppositeSwing: true }).id, 'int-french-opposite');
+eq('a plain INT FRENCH still reads as itself', G.doorCatalogEntry({ type: 'door', doorType: 'int', doorStyle: 'french' }).id, 'int-french');
 eq('a GARDEN swings once', swings(paint({ doorStyle: 'garden' })), 1);
 ['pocket', 'barn', 'slide', 'bypass'].forEach(style =>
   eq(`a ${style.toUpperCase()} door does not swing`, swings(paint({ doorStyle: style })), 0));

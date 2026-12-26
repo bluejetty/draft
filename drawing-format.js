@@ -736,6 +736,9 @@ if (!window.DraftDrawingFormat) {
         // AN OPENING'S HEAD (jb, 8 Dec 2026: "SQUARE arch, rounded arch"):
         // only a ROUNDED one carries the key; absent is SQUARE.
         ...(doorStyle === 'opening' && opening?.archHead === 'round' ? { archHead: 'round' } : {}),
+        // A FRENCH pair whose leaves swing opposite ways (jb, 26 Dec 2026),
+        // a double egress door. Absent: both swing the one way, as always.
+        ...(doorStyle === 'french' && opening?.oppositeSwing === true ? { oppositeSwing: true } : {}),
         hingeFlip: isDoor ? opening?.hingeFlip === true : null,
         swingFlip: isDoor ? opening?.swingFlip === true : null,
         // 2D OPEN ANGLE (jb, 1 Dec 2026: "default 90 as they are" ... "down

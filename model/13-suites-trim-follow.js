@@ -5764,7 +5764,7 @@
     // `offset` and `wallId` are the two that must NEVER travel -- they are
     // where it is.
     fenestration: ['type', 'layer', 'width', 'sillHeight', 'headHeight', 'garage', 'casement',
-      'doorType', 'doorStyle', 'gardenWindowWidth', 'sidelightWidth', 'sidelightSides', 'hingeFlip', 'swingFlip', 'showHeight', 'openAngle', 'fromFloor', 'archHead',
+      'doorType', 'doorStyle', 'gardenWindowWidth', 'sidelightWidth', 'sidelightSides', 'hingeFlip', 'swingFlip', 'showHeight', 'openAngle', 'fromFloor', 'archHead', 'oppositeSwing',
       'rakeLow', 'rakeLowEnd', 'rakeLock'],
     // NOT `structure`. Whether a floor is framed or a slab is read from the
     // layer set it lives on (layer-views.js's floorHomeView), so copying it

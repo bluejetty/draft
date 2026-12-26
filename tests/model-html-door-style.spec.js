@@ -185,3 +185,56 @@ test('on a door already drawn: style keeps the size, type resets it, flips flip'
   [o] = await survives(page);
   expect(o.width, '0-42 typed is 3\'-6"').toBeCloseTo(3.5, 6);
 });
+
+// jb, 26 Dec 2026: "yes Sir add the opposite swing" -- a care home corridor's
+// fire doors, one leaf each way.
+test('INT FRENCH OPPOSITE SWING: placed from the list, kept by a reload, one leaf each side of the wall, and picked away to a plain FRENCH', async ({ page }) => {
+  await open(page);
+  await armOpening(page);
+  await pickDoor(page, 'int-french-opposite');
+  await expect(note(page)).toContainText(`INT – FRENCH OPPOSITE SWING 6'-0"`);
+  const f = await h.planFrame(page);
+  await page.mouse.click(...f.at(0, -10));
+  await page.waitForTimeout(150);
+  await save(page);
+  let [o] = await survives(page);
+  expect([o.doorType, o.doorStyle, o.oppositeSwing]).toEqual(['int', 'french', true]);
+  expect(o.width).toBeCloseTo(6, 6);
+  // Shown for him to look at, and in the schedule under its own name.
+  if (process.env.DOOR_SHOT) await page.screenshot({ path: process.env.DOOR_SHOT });
+  const style = await page.evaluate(() => window.DraftSchedules
+    ? window.DraftSchedules.openingSchedules({ fenestrations: drawing.fenestrations, levels: drawing.levels }).doors[0].styleWord : null);
+  if (style !== null) expect(style).toBe('FRENCH OPP. SWING');
+  await h.armFromRail(page, 'select');
+  await page.mouse.click(...f.at(0, -10));
+  const panel = page.locator('#props-slot');
+  await expect(panel.locator('[data-prop-select="door"]')).toHaveValue('int-french-opposite');
+  await panel.locator('[data-prop-select="door"]').selectOption('int-french');
+  await page.waitForTimeout(150);
+  await save(page);
+  [o] = await survives(page);
+  expect([o.doorStyle, o.oppositeSwing]).toEqual(['french', undefined]);
+  expect(o.width, 'a new style keeps the size').toBeCloseTo(6, 6);
+});
+
+// The 3D VIEWER's walkthrough opens the same leaves the same way as the plan.
+test('in 3D the pair opens one leaf each way, as the plan draws it, FLIP HINGE and FLIP SWING too', async ({ page }) => {
+  await page.goto('/viewer/index.html');
+  const out = await page.evaluate(file => {
+    const run = over => {
+      const saved = { ...file, fenestrations: [{ id: 'd', wallId: 'n', levelId: 3, view: 'plan', type: 'door', offset: 10,
+        width: 6, sillHeight: 0, headHeight: 6.67, doorType: 'int', doorStyle: 'french', ...over }] };
+      const mesh = window.DraftHouseMesh.build(saved);
+      const tips = {};
+      mesh.faces.filter(f => f.swing).forEach(f => { tips[f.swing.hx < 0 ? 'west' : 'east'] = Math.sign(f.swing.nz); });
+      return `${tips.west},${tips.east}`;
+    };
+    return { plain: run({}), opp: run({ oppositeSwing: true }), hinge: run({ oppositeSwing: true, hingeFlip: true }),
+      swing: run({ oppositeSwing: true, swingFlip: true }), both: run({ oppositeSwing: true, hingeFlip: true, swingFlip: true }) };
+  }, base({ floors: [{ id: 'f', levelId: 3, points: [V(-10, -10), V(10, -10), V(10, 10), V(-10, 10)] }] }));
+  expect(out.plain).toBe('1,1');
+  expect(out.opp).toBe('1,-1');
+  expect(out.hinge).toBe('-1,1');
+  expect(out.swing).toBe('-1,1');
+  expect(out.both, 'turned end for end it is the same pair').toBe('1,-1');
+});

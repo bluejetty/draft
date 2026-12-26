@@ -10,7 +10,8 @@
 //   a single, a GARDEN or SIDELIGHT leaf   swings 90 degrees on its hinge, to
 //                                          the side the plan swings it
 //                                          (FLIP HINGE, FLIP SWING)
-//   FRENCH                                 both leaves swing
+//   FRENCH                                 both leaves swing (OPPOSITE
+//                                          SWING: one each way)
 //   POCKET                                 slides back into the wall
 //   BARN                                   slides along the wall's face
 //   SLIDE, BYPASS                          one panel slides over the other
