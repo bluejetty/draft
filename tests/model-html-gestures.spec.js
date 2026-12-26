@@ -710,6 +710,9 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // + ADD SHELF between OPEN SHELF and the tab (jb, 10 Nov): the
             // LEVELS pane's + SHELF press again, so no absence row moves.
             'shelf-add',
+            // + ADD SHELF after the last shelf square (jb, 26 Dec 2026): the
+            // HOLOGRAM card's own file picker, pressed from the shelves.
+            'shelf-load',
             // THE DETAILS TAB right of the bone (jb, 20 Nov 2026): it opens
             // the panel of the library loaded into the house; loading one is
             // a copy kept on the drawing, not an entity, so no absence row
