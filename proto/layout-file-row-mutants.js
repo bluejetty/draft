@@ -32,8 +32,8 @@ const MUTANTS = [
     test: 'OPEN asks first, then reads the file in -- its sheets and its pictures' },
   { file: 'LAYOUT.html',
     name: 'OPEN goes straight to the picker',
-    find: "    fileOpen.addEventListener('click', () => ask('Open a drawing',\n",
-    with: "    fileOpen.addEventListener('click', () => fileInput.click() || ask('Open a drawing',\n",
+    find: "      if (await window.SharedFileStore.onDisk(MODEL_STORAGE_BUCKET)) { fileInput.click(); return; }",
+    with: "      { fileInput.click(); return; }",
     test: 'OPEN asks first, then reads the file in -- its sheets and its pictures' },
 ];
 

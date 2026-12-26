@@ -128,6 +128,7 @@
 
     // THE STORED DRAWING'S TEXT, its underlay pictures packed in as MODEL's
     // withUnderlayFiles does (`underlayFiles`, a data URL by underlay id).
+    let storedAsRead = null;   // the store's own text behind the last copy made
     const storedText = async () => {
       await settle();
       let text = null;
@@ -136,6 +137,7 @@
         text = file ? await file.text() : null;
       } catch { text = null; }
       if (!text) return null;
+      storedAsRead = text;
       let parsed = null;
       try { parsed = JSON.parse(text); } catch { return text; }
       const list = (parsed?.underlays || []).filter(u => u && u.id != null);
@@ -151,7 +153,7 @@
     };
     const saveCurrent = async () => {
       const text = await storedText();
-      if (text) download(text, fileName());
+      if (text) { download(text, fileName()); store.noteDiskCopy(storedAsRead); }
       return !!text;
     };
 
@@ -189,7 +191,9 @@
       wake(fileOpen, 'OPEN — open a drawing file in place of this one');
       fileOpen.addEventListener('click', async () => {
         await settle();
-        ask('Open a drawing', 'OPEN replaces this drawing in this browser. Save a copy to your computer first?',
+        // JUST SAVED TO THE COMPUTER, NOTHING TO ASK (shared-file-store onDisk).
+        if (await store.onDisk(BUCKET)) { fileInput.click(); return; }
+        ask('Open a drawing', 'SAVE keeps this drawing in this browser only, and OPEN replaces it. Save a copy to your computer first?',
           () => fileInput.click());
       });
       fileInput.addEventListener('change', async event => {
@@ -219,6 +223,7 @@
         await settle();
         await store.saveSharedFile(
           new File([JSON.stringify(parsed)], 'model-drawing.json', { type: 'application/json' }), BUCKET);
+        store.noteDiskCopy(JSON.stringify(parsed));
         window.location.reload();
       });
     }
@@ -271,6 +276,7 @@
         const text = await storedText();
         if (!text) { say('No drawing to save.'); return; }
         download(text, name);
+        store.noteDiskCopy(storedAsRead);
         if (window.DraftBoneWallet && toll()) {
           window.DraftBoneWallet.spend(toll());
           window.dispatchEvent(new CustomEvent('draft-bones-changed'));
