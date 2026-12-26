@@ -2035,9 +2035,11 @@ if (!window.DraftLayoutPlan) {
         && !shell && !hologram && !foundationGhost ? windowWellBuildsFor(saved) : [],
       // THE RAILINGS AND DECK STAIRS (the full audit, 25 Dec 2026), on the
       // storey's walls plan and its FLOOR LAYOUT as in MODEL.
-      ...((sheetView === 'plan' || sheetView === 'floor') && !shell && !listing && !hologram && !halfLevel ? {
+      ...((sheetView === 'plan' || sheetView === 'floor') && !shell && !listing && !halfLevel ? {
         railings: railingsFor(saved, levelId),
-        deckStairs: deckStairBuildsFor(saved).filter(build => num(build.stair.levelId) === num(levelId)),
+        // A hologram's balcony has its guards; a deck stair needs the ground
+        // under it, which its file has not.
+        deckStairs: hologram ? [] : deckStairBuildsFor(saved).filter(build => num(build.stair.levelId) === num(levelId)),
       } : {}),
       // THE PAD FOOTINGS UNDER THE POSTS (jb, 14 Dec 2026: "on construction
       // layout can you show the PAD footings"), grouped and named by

@@ -120,7 +120,9 @@ if (!window.DraftCutViewEnv) {
     }).filter(Boolean);
     const standingWalls = walls.filter(wall => !wall.pony);
     const ponyWalls = walls.filter(wall => wall.pony);
-    const floors = (Array.isArray(saved.floors) ? saved.floors : []).map(floor => {
+    // AND THE SUITES' BALCONIES, decks and guards (hologram.js hostBalconies).
+    const balconies = (typeof window !== 'undefined' && window.DraftHologram?.hostBalconies?.(saved)) || { floors: [], railings: [] };
+    const floors = [...(Array.isArray(saved.floors) ? saved.floors : []), ...balconies.floors].map(floor => {
       const points = (Array.isArray(floor?.points) ? floor.points : []).map(point).filter(Boolean);
       if (points.length < 3 || !levelIds.has(Number(floor?.levelId))) return null;
       return {
@@ -325,8 +327,9 @@ if (!window.DraftCutViewEnv) {
       // THE RAILINGS (jb, 30 Nov 2026), read through the format's reader.
       railings: (() => {
         let read = null;
+        const railingsHere = [...(Array.isArray(saved.railings) ? saved.railings : []), ...balconies.railings];
         return () => read || (read = format && format.railings
-          ? format.railings(saved.railings, levelIds, {}) : (Array.isArray(saved.railings) ? saved.railings : []));
+          ? format.railings(railingsHere, levelIds, {}) : railingsHere);
       })(),
       // THE ROOM TAGS, for the flooring a shaped tag lays (cut-view.js).
       roomTags: () => (format && format.roomTags

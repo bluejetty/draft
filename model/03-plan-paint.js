@@ -93,6 +93,8 @@
   // own, but never picked: they belong to the suite's .draft.
   const shellOpenings = () => [...(drawing?.fenestrations || []),
     ...(H()?.hostOpenings ? H().hostOpenings(drawing) : [])];
+  // And their balconies, for the elevations and sections (hologram.js).
+  const suiteBalconies = () => H()?.hostBalconies?.(drawing) || { floors: [], railings: [] };
   const openingsOn = (shown, withSuites = false) => {
     // Resolved HERE rather than captured at module scope: eight modules in
     // this repo bind a global at load and break when their dependency arrives
@@ -1199,7 +1201,7 @@
       fixtures: () => drawing?.fixtures || [],
       // EVERY LEVEL'S RAILINGS (jb, 30 Nov 2026), for the elevations and
       // sections (model/25-railings.js, railings.js).
-      railings: () => drawing?.railings || [],
+      railings: () => [...(drawing?.railings || []), ...suiteBalconies().railings],
       // MAIN WINDOWS / MAIN DOORS: frames, mullions, colours (15-panels openingLookNode).
       openingLook: () => window.DraftDrawingFormat.openingLook?.(drawing?.openingLook),
       floorOpenings: floorId => (drawing?.surfaceOpenings || [])
@@ -1270,7 +1272,7 @@
       // cut-view-env.js gives the sheets them.
       ceilings: () => (window.DraftGeometry2D?.ceilingShapes
         ? window.DraftGeometry2D.ceilingShapes(drawing, drawing?.roofs || []) : []),
-      floors: () => drawing?.floors || [],
+      floors: () => [...(drawing?.floors || []), ...suiteBalconies().floors],
       // EVERY LEVEL'S ROOM TAGS, for the flooring a shaped one lays.
       roomTags: () => drawing?.roomTags || [],
       // THE WHOLE DRAWING'S COLUMNS, by the same rule as the four above: the

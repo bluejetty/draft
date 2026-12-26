@@ -4217,7 +4217,9 @@
         const levels = fits ? [...hostLevels, ...own.filter(l => !hostLevels.some(h => h.id === l.id))] : own;
         const heights = {};
         if (fits) SHELL_HEIGHT_KEYS.forEach(key => { heights[key] = saved[key]; });
-        const moved = H.placed(holo, H.parts(holo).existing);
+        // The shell carries a suite's balcony, as cut-view-env.js hands it one.
+        const mine = H.parts(holo).existing;
+        const moved = H.placed(holo, suite && !holo.nested ? H.lessBalconies(mine, H.shared(saved)) : mine);
         const built = build({ ...moved, holograms: [], ...heights }, { inner: true, levels });
         // A house hologram's foundation is a hole in the ground (not a suite's:
         // it stands inside a house that has its own).

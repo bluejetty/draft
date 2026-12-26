@@ -38,6 +38,10 @@
     const { nextDrawingItemId, ...drawn } = source;
     return JSON.stringify(drawn);
   };
+  // What of a suite's floor goes on its shelf: the plan, and its BALCONIES
+  // (jb, 25 Dec 2026), whose deck and guards are filed on the floor layout.
+  const onShelf = (list, item) => (item.view || 'plan') === 'plan'
+    || (item.view === 'floor' && (list === 'railings' || (list === 'floors' && item.deck === true)));
   const planLevelOf = source => {
     const ids = new Set(listOf(source.walls).filter(w => w && (w.view || 'plan') === 'plan').map(w => Number(w.levelId)));
     return ids.size === 1 ? [...ids][0] : null;
@@ -157,7 +161,7 @@
       // HE MAY KEEP A SHELF OF HIS OWN BY THAT NAME, which is another thing.
       if (shelves.some(s => s.name === link.name)) link.name += ' (IN PLAN)';
       const taken = LISTS.flatMap(list => listOf(source[list])
-        .filter(item => item && item.id != null && Number(item.levelId) === link.floorId && (item.view || 'plan') === 'plan')
+        .filter(item => item && item.id != null && Number(item.levelId) === link.floorId && onShelf(list, item))
         .map(item => ({ list, item })));
       const refs = new Map();
       const ids = new Map();   // `list:shelf id` -> the suite's own id

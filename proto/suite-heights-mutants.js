@@ -14,8 +14,8 @@ const ROOT = require('path').resolve(__dirname, '..');
 const SPEC = 'tests/suite-heights.spec.js';
 const MUTANTS = [
   { file: 'hologram.js', name: 'a placed suite keeps its own file\'s heights',
-    find: "            { ...placed(holo, suiteExisting(holo, parts(holo).existing, info)), ...shellHeights(saved) }, levels);\n",
-    with: "            placed(holo, suiteExisting(holo, parts(holo).existing, info)), levels);\n",
+    find: "            { ...placed(holo, lessBalconies(suiteExisting(holo, parts(holo).existing, info), info)), ...shellHeights(saved) }, levels);\n",
+    with: "            placed(holo, lessBalconies(suiteExisting(holo, parts(holo).existing, info), info)), levels);\n",
     test: 'PLACED AS A SUITE' },
   { file: 'hologram.js', name: 'the floor\'s wall heights are not handed over',
     find: "  const SHELL_HEIGHT_KEYS = ['levelAssemblies', 'sectionTable',",

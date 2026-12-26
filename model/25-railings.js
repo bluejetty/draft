@@ -41,7 +41,9 @@
   // On a storey's walls plan and FLOOR LAYOUT (and the basement plan), both
   // showing every railing of the level.
   const viewOk = () => {
-    if (!drawing || (typeof boneyardActive !== 'undefined' && boneyardActive)) return false;
+    if (!drawing) return false;
+    // A shelf is one flat floor: a suite's balcony shows its guards there.
+    if (typeof boneyardActive !== 'undefined' && boneyardActive) return true;
     const v = onActiveLevel().viewId;
     return v === 'plan' || v === 'floor';
   };
