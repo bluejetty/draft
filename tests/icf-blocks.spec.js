@@ -84,17 +84,43 @@ test('ICF up through the main floor counts the whole wall, and the block is save
   await box(page, 'wallType-3').selectOption('icf');
   await type(page, 'icfBlocks-1', '4');
   await type(page, 'icfBlocks-3', '6');
-  await expect(box(page, 'wallHeight-3')).toHaveValue('9\'-0"');
-  // 6'-0" pour, 1 1/2" where the plate would be, 3/4" sheathing, 9'-0" wall.
+  await expect(box(page, 'wallHeight-3'), '9\'-0" of block and the plate under the roof').toHaveValue('9\'-1 1/2"');
+  // 6'-0" pour, 1 1/2" where the plate would be, 3/4" sheathing, 9'-0" of
+  // block. The plate on top is not in it.
   await expect(page.locator('[data-detail-chip="icfWall"]')).toHaveText('15\'-2 1/4"');
   await expect(page.locator('[data-detail-chip="icfWallBlocks"]')).toHaveText('~10 · 2 1/4" over');
 
   await type(page, 'icfBrand', 'Other Block');
   await type(page, 'icfHeight', '16');
-  await expect(box(page, 'wallHeight-3'), 'a new block never moves a wall').toHaveValue('9\'-0"');
+  await expect(box(page, 'wallHeight-3'), 'a new block never moves a wall').toHaveValue('9\'-1 1/2"');
   await expect.poll(async () => (await stored(page))?.icfBlock)
     .toEqual({ brand: 'Other Block', heightIn: 16, lengthIn: 96, shortIn: 12, adjusterIn: 3 });
   await page.reload();
   await expect(box(page, 'icfBrand')).toHaveValue('Other Block', { timeout: 10000 });
   await expect(box(page, 'icfHeight')).toHaveValue('16"');
+});
+
+test('the plate is on top of the ICF only: none between ICF storeys, one under a wood storey', async ({ page }) => {
+  await page.goto('/PROJECT.html?type=bungalow');
+  await page.locator('#family-row button', { hasText: /^2 STOREY$/ }).first().click();
+  await expect(box(page, 'wallType-5')).toBeVisible({ timeout: 10000 });
+  await box(page, 'fdnWallType').selectOption('icf_13');
+  await box(page, 'wallType-3').selectOption('icf');
+  await box(page, 'wallType-5').selectOption('icf');
+  await type(page, 'icfBlocks-3', '7');
+  await expect(box(page, 'wallHeight-3'), 'ICF over it: all block').toHaveValue('10\'-6"');
+  await type(page, 'icfBlocks-5', '5');
+  await expect(box(page, 'wallHeight-5'), 'the roof over it').toHaveValue('7\'-7 1/2"');
+  await box(page, 'wallType-5').selectOption('stud_2x6');
+  await expect(row(page, 'icfBlocks-5')).toBeHidden();
+  await type(page, 'icfBlocks-3', '7');
+  await expect(box(page, 'wallHeight-3'), 'wood over it').toHaveValue('10\'-7 1/2"');
+
+  // jb's North Point, 26 Dec 2026: 15 full blocks and one short one.
+  await box(page, 'wallType-5').selectOption('icf');
+  await type(page, 'icfBlocks-1', '3 1/2');
+  await type(page, 'wallHeight-3', '10\'-1 1/8"');
+  await type(page, 'wallHeight-5', '8\'-0 3/8"');
+  await expect(page.locator('[data-detail-chip="icfWall"]')).toHaveText('23\'-6"');
+  await expect(page.locator('[data-detail-chip="icfWallBlocks"]')).toHaveText('15 + 12"');
 });

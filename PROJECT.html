@@ -3147,13 +3147,17 @@
         const over = floorLevels[floorLevels.findIndex(l => l.id === levelId) + 1];
         return over && levelDrawn(over.id) ? over : null;
       };
-      // A WOOD STOREY ON AN ICF ONE STANDS ON A SILL PLATE inside the lower
-      // storey's height (project-page.js transitionAt), so the plate is not
-      // block.
+      // THE PLATE IS ON TOP OF THE ICF AND NOWHERE ELSE IN IT. jb, 26 Dec 2026:
+      // "the sill plate will only be at the bottom of door openings (not
+      // effecting the other blocks, and then at the top of the wall either
+      // under the ceiling joists or floor joists depending on ... if wood
+      // walls are used on upper floors". So a storey with ICF over it is all
+      // block, and one with wood or the roof over it gives up a plate. Under a
+      // hung floor that plate stands beside the joists, not under them ("the
+      // sill will be higher"), which is the same height of ICF.
       const icfPlateIn = levelId => {
         const over = floorOver(levelId);
-        return over && assembly(over.id).framing === 'balloon' && /^stud_/.test(floorWallType(over.id))
-          ? projectPage.SILL_PLATE_IN : 0;
+        return over && isIcf(floorWallType(over.id)) ? 0 : projectPage.SILL_PLATE_IN;
       };
       const icfCount = (heightIn, write) => ({
         icfPicks: heightIn,
@@ -3174,7 +3178,8 @@
       };
       // THE ICF FROM THE FOOTING UP, storey on storey for as long as it stays
       // ICF. A hung floor adds only its sheathing to the climb, and the pour
-      // runs on through where the plate would have been. Null when there is
+      // runs on through where the plate would have been; the plate on the very
+      // top is not block. Null when there is
       // only the one lift, which its own row already counts.
       const icfOff = count => (count.offIn
         ? `${IB.inchWords(Math.abs(count.offIn))} ${count.offIn > 0 ? 'over' : 'short'}` : '');
