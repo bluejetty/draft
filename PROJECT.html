@@ -3143,21 +3143,24 @@
       // always agree. The row is there only on an ICF wall.
       const IB = window.DraftIcfBlocks;
       const isIcf = type => /^icf/.test(type || '');
-      const floorOver = levelId => {
-        const over = floorLevels[floorLevels.findIndex(l => l.id === levelId) + 1];
-        return over && levelDrawn(over.id) ? over : null;
-      };
-      // THE PLATE IS ON TOP OF THE ICF AND NOWHERE ELSE IN IT. jb, 26 Dec 2026:
+      // A FLOOR'S BLOCKS RUN FROM DOOR SILL TO DOOR SILL. jb, 26 Dec 2026:
       // "the sill plate will only be at the bottom of door openings (not
-      // effecting the other blocks, and then at the top of the wall either
-      // under the ceiling joists or floor joists depending on ... if wood
-      // walls are used on upper floors". So a storey with ICF over it is all
-      // block, and one with wood or the roof over it gives up a plate. Under a
-      // hung floor that plate stands beside the joists, not under them ("the
-      // sill will be higher"), which is the same height of ICF.
-      const icfPlateIn = levelId => {
-        const over = floorOver(levelId);
-        return over && isIcf(floorWallType(over.id)) ? 0 : projectPage.SILL_PLATE_IN;
+      // effecting the other blocks, and then at the top of the wall", then "if
+      // there are ext doors might be better if the sill plate is on a factory
+      // cut too". The block under a door stops a sill plate and the sheathing
+      // below the floor, and the storey's top stops a plate below its height:
+      // the plate under the roof, the one a wood storey stands on, or the one
+      // in the door above. So a whole count puts a factory edge at the doors
+      // and at the top, and the storeys add up to the whole wall.
+      const icfBaseIn = levelId => (levelId === MAIN_FLOOR_LEVEL_ID ? attachmentIn() : projectPage.SILL_PLATE_IN)
+        + assembly(levelId).sheathingIn;
+      const icfIn = levelId => assembly(levelId).wallHeightFt * 12
+        + icfBaseIn(levelId) - projectPage.SILL_PLATE_IN;
+      const setIcfIn = (levelId, inches) => {
+        const wallIn = inches - icfBaseIn(levelId) + projectPage.SILL_PLATE_IN;
+        if (!(wallIn > 0)) return false;
+        setAssembly(levelId, 'wallHeightFt', wallIn / 12);
+        return true;
       };
       const icfCount = (heightIn, write) => ({
         icfPicks: heightIn,
@@ -3177,26 +3180,17 @@
         return true;
       };
       // THE ICF FROM THE FOOTING UP, storey on storey for as long as it stays
-      // ICF. A hung floor adds only its sheathing to the climb, and the pour
-      // runs on through where the plate would have been; the plate on the very
-      // top is not block. Null when there is
-      // only the one lift, which its own row already counts.
+      // ICF. Null when there is only the one lift, which its own row counts.
       const icfOff = count => (count.offIn
         ? `${IB.inchWords(Math.abs(count.offIn))} ${count.offIn > 0 ? 'over' : 'short'}` : '');
       const icfWholeWall = () => {
-        const drawn = floorLevels.filter(l => levelDrawn(l.id));
-        const fromFooting = fdnIsIcf();
-        let inches = 0, lifts = fromFooting ? 1 : 0;
-        if (fromFooting) inches = housePourFt() * 12;
-        for (const [i, level] of drawn.entries()) {
+        let inches = fdnIsIcf() ? housePourFt() * 12 : 0, lifts = fdnIsIcf() ? 1 : 0;
+        for (const level of floorLevels.filter(l => levelDrawn(l.id))) {
           if (!isIcf(floorWallType(level.id))) { if (lifts) break; continue; }
-          const asm = assembly(level.id);
-          if (i === 0 && fromFooting) inches += attachmentIn();
-          if (lifts) inches += asm.sheathingIn;
-          inches += asm.wallHeightFt * 12 - icfPlateIn(level.id);
+          inches += icfIn(level.id);
           lifts += 1;
         }
-        return lifts > 1 ? { inches, fromFooting } : null;
+        return lifts > 1 ? { inches } : null;
       };
 
       // TOP DOWN, like the drawing. floorLevels runs bottom-up -- MAIN FL then
@@ -3258,8 +3252,7 @@
           levelId: level.id,
           offSection: true,
           goneWhen: () => !isIcf(floorWallType(level.id)),
-          ...icfCount(() => assembly(level.id).wallHeightFt * 12 - icfPlateIn(level.id),
-            heightIn => { setAssembly(level.id, 'wallHeightFt', (heightIn + icfPlateIn(level.id)) / 12); return true; }),
+          ...icfCount(() => icfIn(level.id), heightIn => setIcfIn(level.id, heightIn)),
         });
         // ── HOW THIS FLOOR MEETS ITS WALL (Movie, 13 Oct) ──────────────
         //
