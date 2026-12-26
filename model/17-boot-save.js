@@ -1423,7 +1423,7 @@
   // choice goes too, because PROJECT reads it as the house's type.
   const PROJECT_NUMBER_KEYS = ['zoneHeights', 'sectionTable', 'levelAssemblies',
     'roofPitch', 'roofOverhang', 'roofSideOverhang', 'roofHeelIn', 'activeWallType',
-    'foundationAttachment', 'foundationAttachmentIn', 'foundationLadderIn'];
+    'foundationAttachment', 'foundationAttachmentIn', 'foundationLadderIn', 'icfBlock'];
   const projectNumbersOf = d => {
     const kept = {};
     PROJECT_NUMBER_KEYS.forEach(key => {
@@ -1607,7 +1607,7 @@
   // A DETACHED GARAGE WITH NO OUTLINE IS 24' x 24' (his answer).
   const PROJECT_KEYS = ['projectInfo', 'zoneHeights', 'sectionTable', 'levelAssemblies',
     'roofPitch', 'roofOverhang', 'roofSideOverhang', 'roofHeelIn', 'activeWallType', 'foundationAttachment',
-    'foundationAttachmentIn', 'foundationLadderIn', 'buildType', 'garagePlan'];
+    'foundationAttachmentIn', 'foundationLadderIn', 'icfBlock', 'buildType', 'garagePlan'];
   const blankKeepingProject = from => {
     const blank = {
       version: window.DraftDrawingFormat.VERSION,

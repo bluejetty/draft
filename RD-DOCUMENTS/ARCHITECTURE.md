@@ -170,6 +170,7 @@ comment saying what it is; read that before editing.
 | `build-house.js`, `outline-master.js`, `traced-plans.js`, `premade-plans.js`, `starter-shape.js` | The autohouse: outline to walls, floors, slab and footings. |
 | `garage-roofs.js`, `garage-site.js`, `door-bucks.js` | Garages: roofs, detached placement, door bucks. |
 | `roof-types.js` | Roofing materials and gable corner styles. |
+| `icf-blocks.js` | ICF counted in blocks on PROJECT: the block (`icfBlock` in the file) and the wall height a count makes. |
 | `joist-spans.js`, `beam-pockets.js`, `footing-outline.js`, `overhead-lines.js` | Joist picks by span, beam pockets, strip footing outline, what hangs over a floor. |
 | `stair-geometry.js`, `stair-place.js`, `stair-rules.js`, `auto-stair.js` | Stairs: riser math and plan parts, placing by hand, the rulebook, auto placement. |
 | `fixture-kinds.js`, `fixture-geometry.js`, `fixture-profiles.js`, `closets.js`, `washroom.js`, `washroom-presets.js`, `kitchen-presets.js` | Fixtures (cabinets, sinks, fireplace, baths...), closets, preset washrooms and kitchens. |
