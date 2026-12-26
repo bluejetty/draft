@@ -2845,13 +2845,17 @@
   // THE BG LAYERS, faded, under everything this layer draws.
   // AND THE HOLOGRAMS' SHELLS ON THAT LAYER: a compiled plan has no walls of
   // its own, so its BG was blank. The buildings only, no suites and no words.
+  // NOR THEIR FLOORING (jb, 26 Dec 2026, a 2nd floor's layout with its plan lit
+  // behind: "we won't need to show the FLOORING on that page, only on the
+  // plans for the flooring"): the drawing's own is not in its BG either.
+  const BG_LAYERS_OFF = new Set(['A-FL-FLOORING']);
   const paintBgHolograms = entry => {
     const H = window.DraftHologram;
     if (!H || !drawing || !(drawing.holograms || []).length) return;
     const shells = { ...drawing, holograms: drawing.holograms.map(holo => ({ ...holo,
       source: { ...(holo.source || {}), holograms: [] } })) };
     H.paint(ctx, toS, shells, Number(entry.levelId), { view: entry.viewId, show: { demo: false },
-      paperColor: skin['surface-page'], noWords: true });
+      paperColor: skin['surface-page'], noWords: true, viewportLayersOff: BG_LAYERS_OFF });
   };
   const paintBackgrounds = () => {
     bgEntries().forEach(entry => withBg(entry, () => {

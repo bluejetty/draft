@@ -1046,7 +1046,14 @@
     && !lotShown(String(holo.id).split('/')[0], saved)
     ? { ...existing, outlines: (existing.outlines || []).filter(o => !o?.site) } : existing);
 
+  // NO FLOORING ON A FLOOR LAYOUT (jb, 26 Dec 2026: "we won't need to show the
+  // FLOORING on that page, only on the plans for the flooring"): the joists
+  // and beams are read there, on screen and on its sheet.
+  const LAYOUT_OFF = 'A-FL-FLOORING';
   const paint = (ctx, toS, saved, levelId, env = {}) => {
+    if (env.view === 'floor') {
+      env = { ...env, viewportLayersOff: new Set([...(env.viewportLayersOff || []), LAYOUT_OFF]) };
+    }
     const list = drawn(saved);
     const LP = window.DraftLayoutPlan;
     const F = window.DraftDrawingFormat;

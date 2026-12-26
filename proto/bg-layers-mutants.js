@@ -43,6 +43,14 @@ const MUTANTS = [
     find: "        floors: drawing.floors || [], levels: drawing.levels || [] }) : [])).concat(bgWalls());",
     with: "        floors: drawing.floors || [], levels: drawing.levels || [] }) : []));",
     test: 'lands on that corner' },
+  { file: 'model/01-skin-view.js', name: 'a suite\'s flooring in the BG',
+    find: ", noWords: true, viewportLayersOff: BG_LAYERS_OFF });",
+    with: ", noWords: true });",
+    test: 'no flooring in the BG' },
+  { file: 'hologram.js', name: 'a suite\'s flooring on the floor layout itself',
+    find: "    if (env.view === 'floor') {\n      env = ",
+    with: "    if (false) {\n      env = ",
+    test: 'no flooring in the BG' },
 ];
 const run = name => {
   try {
