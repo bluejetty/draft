@@ -37,8 +37,8 @@ const MUTANTS = [
     test: 'a moved suite slides its picture; lined up on the shell, it is drawn afresh without the wall the shell takes' },
   { file: 'hologram.js',
     name: 'its layers are not in the key',
-    find: "          levelId, view, paperColor, [...(layersOff || [])].join(','), env.pictureKey || '',\n",
-    with: "          levelId, view, paperColor, env.pictureKey || '',\n",
+    find: "          levelId, view, paperColor, [...(layersOff || [])].join(','), env.pictureKey || '', direct && night,\n",
+    with: "          levelId, view, paperColor, env.pictureKey || '', direct && night,\n",
     test: 'its layers changed, a suite is drawn afresh' },
   { file: 'hologram.js',
     name: 'a sheet is laid on from pictures too',
@@ -90,6 +90,16 @@ const MUTANTS = [
     find: "      for (const c of near) {\n",
     with: "      for (const c of [cellOf(v.x, v.z)]) {\n",
     test: 'two ends on one spot' },
+  { file: 'hologram.js',
+    name: 'a kept picture is not turned over at night',
+    find: "          if (any && direct && night) {\n",
+    with: "          if (false) {\n",
+    test: 'at night a suite looks' },
+  { file: 'hologram.js',
+    name: 'one too big to keep is black on black at night',
+    find: "          if (!direct || !night) return draw(ink);\n",
+    with: "          return draw(ink);\n",
+    test: 'at night a suite looks' },
 ];
 
 const run = name => {
