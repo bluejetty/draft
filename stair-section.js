@@ -17,8 +17,12 @@ if (!window.DraftStairSection) {
 (() => {
   const SG = () => window.DraftStairGeometry;
   const STAIR_COLOR = '#5d4a8a';
-  // THE TREAD RUN, READ LIVE: it is the office's (STANDARDS, STAIRS).
-  const treadRunIn = () => SG().STAIR_TREAD_RUN_IN;
+  // THE TREAD RUN, off the layout in hand: the office's (STANDARDS,
+  // STAIRS), PRIVATE or PUBLIC as the stair is (jb, 26 Dec 2026).
+  const treadRunIn = layout => (layout && Number.isFinite(layout.treadRunIn) ? layout.treadRunIn : SG().STAIR_TREAD_RUN_IN);
+  // AND ITS TREAD, nosing to riser face: 11" PRIVATE, run + nosing when the
+  // nosing is typed or the stair is PUBLIC.
+  const faceIn = layout => (layout && Number.isFinite(layout.treadDepthIn) ? layout.treadDepthIn : STAIR_RISER_FACE_IN);
   const STAIR_TREAD_THICK_IN = 1.5;    // full 2x12 tread
   const STAIR_TREAD_BOARD_IN = 11.25;  // 2x12 actual width, left full
   const STAIR_RISER_THICK_IN = 0.75;   // 3/4" plywood riser
@@ -55,7 +59,7 @@ if (!window.DraftStairSection) {
     (flight && Number.isFinite(flight.riserIn) ? flight.riserIn : layout.riserIn) / 12;
   const stairUnfold = (layout, split) => {
     const riseStep = layout.riserIn / 12;
-    const runStep = treadRunIn() / 12;
+    const runStep = treadRunIn(layout) / 12;
     const seq = SG().stairSequence ? SG().stairSequence(split) : null;
     const hasFlat = !!(seq && seq.some(item => item.flatFt));
     if (!hasFlat) {
@@ -178,9 +182,10 @@ if (!window.DraftStairSection) {
   // landing runs its underside back up under the landing to meet it there.
   const drawFlight = (ctx, flight, layout, uToX, yOf, inks, opts = {}) => {
     const riseStep = flightRiseFt(flight, layout);
-    const runStep = treadRunIn() / 12;
+    const runStep = treadRunIn(layout) / 12;
     const treadThk = STAIR_TREAD_THICK_IN / 12;
-    const boardW = STAIR_TREAD_BOARD_IN / 12;
+    // A 2x12 reaches 1/4" past the riser's face; a deeper tread the same.
+    const boardW = Math.max(STAIR_TREAD_BOARD_IN, faceIn(layout) + 0.25) / 12;
     const riserThk = STAIR_RISER_THICK_IN / 12;
     const drop = STAIR_STRINGER_DROP_IN / 12;
     const slope = riseStep / runStep;
@@ -197,12 +202,12 @@ if (!window.DraftStairSection) {
     // tread it stands on, in stair u.
     const backing = opts.topBacking || null;
     const backFaceU = flight.u0 - STAIR_TOP_NOSING_IN / 12;
-    const faceU = j => (backing && j === 1 ? backFaceU : flight.u0 + j * runStep - STAIR_RISER_FACE_IN / 12);
+    const faceU = j => (backing && j === 1 ? backFaceU : flight.u0 + j * runStep - faceIn(layout) / 12);
     const elevAt = j => flight.e0 - j * riseStep;
     const bandFt = STAIR_LANDING_BAND_IN / 12;
     // Where the underside line (its throat plumb under the notch roots)
     // reaches elevation e.
-    const undersideU = e => flight.u0 - STAIR_RISER_FACE_IN / 12 + (flight.e0 - e - drop) / slope;
+    const undersideU = e => flight.u0 - faceIn(layout) / 12 + (flight.e0 - e - drop) / slope;
     // Cut stringer: sawtooth at the finished profile (the boards draw over
     // it), a plumb cut against the top edge, and a level cut at the bottom.
     ctx.beginPath();
@@ -225,7 +230,7 @@ if (!window.DraftStairSection) {
       // 2026, S4: "cut the line that overlaps the landing").
       const cutE = footE - bandFt;
       const endU = faceU(flight.risers) - riserThk;
-      const meetE = flight.e0 - drop - (endU - (flight.u0 - STAIR_RISER_FACE_IN / 12)) * slope;
+      const meetE = flight.e0 - drop - (endU - (flight.u0 - faceIn(layout) / 12)) * slope;
       ctx.lineTo(uToX(endU), yOf(footE));
       if (meetE > cutE) {
         ctx.lineTo(uToX(endU), yOf(Math.min(footE, meetE)));
@@ -286,17 +291,17 @@ if (!window.DraftStairSection) {
   // The line through the notch roots (each tread's top at its riser face)
   // at stair u: the stringer's throat is measured plumb down from it.
   const notchRootE = (flight, layout, u) => flight.e0
-    - (flightRiseFt(flight, layout) * 12 / treadRunIn()) * (u - flight.u0 + STAIR_RISER_FACE_IN / 12);
+    - (flightRiseFt(flight, layout) * 12 / treadRunIn(layout)) * (u - flight.u0 + faceIn(layout) / 12);
 
   // The flights a stair descends in, in unfolded stair u: one for a straight
   // stair (or winders, which unfold straight), two around the flat landing
   // for an L or U. `landU` is where the last riser meets the floor below.
   const stairFlights = (layout, split) => {
-    const runStep = treadRunIn() / 12;
+    const runStep = treadRunIn(layout) / 12;
     const { flights, flats } = stairUnfold(layout, split);
     const flat = flats.length ? split : null;
     const last = flights[flights.length - 1];
-    const landU = last.u0 + last.risers * runStep - STAIR_RISER_FACE_IN / 12;
+    const landU = last.u0 + last.risers * runStep - faceIn(layout) / 12;
     return { flat, flats, flights, landU };
   };
 
@@ -311,7 +316,7 @@ if (!window.DraftStairSection) {
   // and runs level to the last riser's face. Points { u, e } in stair u and
   // elevation under the top floor; add the 36" to draw.
   const flightRailPoints = (flight, layout) => {
-    const run = treadRunIn() / 12, rise = flightRiseFt(flight, layout);
+    const run = treadRunIn(layout) / 12, rise = flightRiseFt(flight, layout);
     const last = Math.max(0, flight.risers - 1);
     const pts = [{ u: flight.u0, e: flight.e0 }];
     if (last > 0) pts.push({ u: flight.u0 + last * run, e: flight.e0 - last * rise });
@@ -324,7 +329,7 @@ if (!window.DraftStairSection) {
     return pts;
   };
   const flightRailEnd = (flight, layout) => ({
-    u: flight.u0 + flight.risers * treadRunIn() / 12 - STAIR_RISER_FACE_IN / 12,
+    u: flight.u0 + flight.risers * treadRunIn(layout) / 12 - faceIn(layout) / 12,
     e: flight.e0 - flight.risers * flightRiseFt(flight, layout),
   });
 
@@ -336,9 +341,9 @@ if (!window.DraftStairSection) {
       ? ` · ${split.shape} SHAPE UNFOLDED (${turnWord(split)})`
       : '';
     env.header(ctx, rect,
-      `STAIR SECTION — ${layout.risers}R @ ${env.inchesOnly(layout.riserIn)} · TREADS FULL 2x12 · RISERS 3/4" PLY FACE @ ${env.inchesOnly(STAIR_RISER_FACE_IN)}${shapeNote}`);
+      `${layout.use === 'public' ? 'PUBLIC ' : ''}STAIR SECTION — ${layout.risers}R @ ${env.inchesOnly(layout.riserIn)} · TREADS ${faceIn(layout) > STAIR_TREAD_BOARD_IN ? `${env.inchesOnly(faceIn(layout))} DEEP` : 'FULL 2x12'} · RISERS 3/4" PLY FACE @ ${env.inchesOnly(faceIn(layout))}${shapeNote}`);
     const riseStep = layout.riserIn / 12;
-    const runStep = treadRunIn() / 12;
+    const runStep = treadRunIn(layout) / 12;
     const fadeFill = 'rgba(89,128,166,0.14)';
     const fadeLine = 'rgba(89,128,166,0.55)';
     const noteFont = "600 9px 'Barlow Condensed', system-ui, sans-serif";
@@ -371,7 +376,7 @@ if (!window.DraftStairSection) {
     // stringer meets its end, and it stops at the backing of the flight
     // below, as the floor stops at the top -- 1 1/2" backing, 1/2" nosing.
     flats.forEach((band, i) => {
-      const u0 = band.u0 - (STAIR_RISER_FACE_IN - treadRunIn() + STAIR_RISER_THICK_IN) / 12;
+      const u0 = band.u0 - (faceIn(layout) - treadRunIn(layout) + STAIR_RISER_THICK_IN) / 12;
       const u1 = band.u1 - STAIR_OPENING_NOSING_MIN_IN / 12;
       const x = uToX(u0), w = (u1 - u0) * pxPerFt;
       ctx.fillStyle = 'rgba(93,74,138,0.12)';
@@ -475,7 +480,7 @@ if (!window.DraftStairSection) {
       ? ` · ${split.shape} SHAPE UNFOLDED (${turnWord(split)})`
       : '';
     env.header(ctx, rect, `STAIR PLAN — DN ${layout.risers}R TO THE RIGHT · ${env.ftIn(stair.widthFt)} WIDE${shapeNote}`);
-    const runStep = treadRunIn() / 12;
+    const runStep = treadRunIn(layout) / 12;
     const vMid = vToY(0);
     // Stair-local frame: u downhill along the run, v to the right walking down.
     const dx = stair.end.x - stair.start.x, dz = stair.end.z - stair.start.z;

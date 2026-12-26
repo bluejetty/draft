@@ -66,7 +66,7 @@ const MUTANTS = [
     test: 'WIDTH 42' },
   { file: 'model/12-garage-storeys-stairs.js',
     name: 'a stair under 36" is let through',
-    find: "    if (!(want >= stairMinWidthIn())) {\n",
+    find: "    if (!(want >= stairMinWidthIn(stair))) {\n",
     with: "    if (!(want > 0)) {\n",
     test: 'WIDTH 42' },
   { file: 'model/12-garage-storeys-stairs.js',

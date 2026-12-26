@@ -3742,7 +3742,7 @@
     const perFlight = parts.split && SG.stairFlightRisers ? SG.stairFlightRisers(parts.split, layout).riserIn.map(v => v / 12) : null;
     let flightNo = 0;
     let riser = perFlight ? perFlight[0] : layout.riseFt / layout.risers;
-    const step = SG.stairStandards().treadRunIn / 12;
+    const step = layout.treadRunIn / 12;
     // In descending order: flights and landings as stairSequence lays them.
     const seq = parts.split ? SG.stairSequence(parts.split) : [{ treads: layout.treads }];
     const flights = [parts.runs[0], ...(parts.middle ? [parts.middle] : []), ...parts.runs.slice(1)];

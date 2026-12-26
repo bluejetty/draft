@@ -4856,7 +4856,7 @@
       const own = { ...(stair.landDropIn || {}) };
       if (dropIn == null) delete own[which]; else own[which] = Math.round(dropIn * 64) / 64;
       const patch = { landDropIn: Object.keys(own).length ? own : null };
-      const maxIn = SG.stairStandards().maxRiserIn;
+      const maxIn = SG.stairStandards(stair).maxRiserIn;
       const name = which === 'lower' ? 'LOWER LANDING' : 'LANDING';
       let added = 0;
       for (let tries = 0; tries < 3; tries++) {
@@ -4866,14 +4866,14 @@
         const per = sp ? SG.stairFlightRisers(sp, lay) : null;
         if (!per) break;
         if (dropIn != null && !per.fixed.includes(which)) {
-          sayOnStrip(`STAIR -- ${name} ${F.formatArchitecturalInches(dropIn)} down leaves a flight's risers under the ${F.formatInchesOnly(SG.stairStandards().minRiserIn)} least. Not set.`);
+          sayOnStrip(`STAIR -- ${name} ${F.formatArchitecturalInches(dropIn)} down leaves a flight's risers under the ${F.formatInchesOnly(SG.stairStandards(stair).minRiserIn)} least. Not set.`);
           if (typeof renderObjProp === 'function') renderObjProp();
           return;
         }
         let worst = -1;
         per.riserIn.forEach((r, i) => { if (r > maxIn + 1e-6 && (worst < 0 || r > per.riserIn[worst])) worst = i; });
         if (worst < 0) break;
-        const range = SG.stairRiserRange(lay.riseFt);
+        const range = SG.stairRiserRange(lay.riseFt, stair);
         if (!range || lay.risers + 1 > range.most || added >= 2) {
           sayOnStrip(`STAIR -- ${name} ${F.formatArchitecturalInches(dropIn)} down makes risers of ${F.formatInchesOnly(per.riserIn[worst])}, over the ${F.formatInchesOnly(maxIn)} most. Not set.`);
           if (typeof renderObjProp === 'function') renderObjProp();
@@ -4899,6 +4899,15 @@
         + (told ? ` · risers ${told}` : '') + '. UNDO puts it back.');
     };
 
+    // PRIVATE OR PUBLIC (jb, 26 Dec 2026: "user can just pick PRIVATE or
+    // PUBLIC"): which of STANDARDS' two sets this stair is laid out by.
+    const useRow = propRow('USE', [['private', 'PRIVATE'], ['public', 'PUBLIC']], SG.stairUseOf(stair), id => {
+      setStairUse(stair, id);
+      showSelectionProps();
+      if (typeof renderObjProp === 'function') renderObjProp();
+    });
+    useRow.title = 'PRIVATE: a house, one suite, their garage. PUBLIC: every other stair -- a care home, an exit two suites share. STANDARDS, STAIRS has both sets of numbers.';
+    box.append(useRow);
     const shapeRow = propRow('SHAPE',
       SG.STAIR_SHAPE_OPTIONS.map(option => [option.id, option.label]),
       stair.shape || 'straight',
@@ -5115,7 +5124,7 @@
         const said = document.createElement('div');
         said.className = 'chip-row';
         said.dataset.stairFlightRisers = fl.map(f => f.riserIn.toFixed(4)).join(',');
-        const maxIn = SG.stairStandards().maxRiserIn;
+        const maxIn = SG.stairStandards(stair).maxRiserIn;
         fl.forEach((f, i) => {
           const t = document.createElement('span');
           t.textContent = `${names[i] || ''} ${f.risers} @ ${window.DraftFormatters.formatInchesOnly(f.riserIn)}${i < fl.length - 1 ? ' \u00b7 ' : ''}`;
@@ -5412,7 +5421,7 @@
     const wInput = document.createElement('input');
     wInput.type = 'number';
     wInput.dataset.stairWidth = '';
-    wInput.min = String(stairMinWidthIn());
+    wInput.min = String(stairMinWidthIn(stair));
     wInput.step = '1';
     wInput.value = String(Math.round((Number(stair.widthFt) || 3) * 12 * 8) / 8);
     wInput.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') wInput.blur(); });
@@ -5445,7 +5454,7 @@
         const inch = document.createElement('input');
         inch.type = 'number';
         inch.dataset.stairFlightWidth = String(leg + 1);
-        inch.min = String(stairMinWidthIn() + Math.max(0, extra));
+        inch.min = String(stairMinWidthIn(stair) + Math.max(0, extra));
         inch.step = '1';
         inch.value = String(Math.round(seenIn * 8) / 8);
         inch.title = 'This flight alone, in inches, as its figure on the plan reads. The other flights stay where they are.';

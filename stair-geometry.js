@@ -72,23 +72,81 @@ if (!window.DraftStairGeometry) {
   // under the code's 1 950 mm.
   const STAIR_CODE_WARN_LEAST = Object.freeze({ headroomIn: 76.875 });
   const STAIR_CODE_REF = Object.freeze({
-    maxRiserIn: '9.8.4.1.', minRiserIn: '9.8.4.1.', treadRunIn: '9.8.4.2.', minWidthIn: '9.8.2.1.', headroomIn: '9.8.2.2.',
+    maxRiserIn: '9.8.4.1.', minRiserIn: '9.8.4.1.', treadRunIn: '9.8.4.2.', nosingIn: '9.8.4.2.', minWidthIn: '9.8.2.1.', headroomIn: '9.8.2.2.',
     handrailIn: '9.8.7.4.', guardIn: '9.8.8.3.', guardHighIn: '9.8.8.3.', maxFlightIn: '9.8.3.3.',
   });
-  const normaliseStairStandards = raw => {
+  // ── PUBLIC STAIRS HAVE NUMBERS OF THEIR OWN (jb, 26 Dec 2026: "in the
+  // STANDARDS we should add PUBLIC and a PRIVATE stairs are and can be
+  // different and user can just pick PRIVATE or PUBLIC") ─────────────────
+  //
+  // The code's PUBLIC stair is every one that is not a single dwelling's or
+  // its garage's (Table 9.8.4.1. note 2): a care home, an apartment
+  // building, an exit two suites share. Its own limits, same articles:
+  //   rise 125-180 mm, run 280 mm and up, width 900 mm (9.8.2.1.), headroom
+  //   2 050 mm (9.8.2.2.), guard 1 070 mm (9.8.8.3.).
+  // Handrail and flight height are the same for both. MIN WIDTH starts at
+  // 44", the office's number, over the code's 900 mm.
+  //
+  // A stair says which it is in `use`: 'public', or nothing for PRIVATE, so
+  // every stair drawn before this is PRIVATE and lays out as it did.
+  const PUBLIC_STAIR_DEFAULTS = Object.freeze({
+    maxRiserIn: 7.0625, minRiserIn: 6, treadRunIn: 11.0625, minWidthIn: 44, headroomIn: 82,
+    handrailIn: 36, guardIn: 42.125, guardHighIn: 42.125, maxFlightIn: 145.625,
+  });
+  const PUBLIC_STAIR_SPANS = Object.freeze({ ...STAIR_STANDARD_SPANS,
+    maxRiserIn: [4.9375, 7.0625], minRiserIn: [4.9375, 7.0625], treadRunIn: [11.0625, 24],
+    minWidthIn: [35.4375, 72], guardIn: [42.125, 54],
+  });
+  const PUBLIC_STAIR_WARN_LEAST = Object.freeze({ headroomIn: 80.75 });
+  const stairUseOf = of => (of === 'public' || (of && of.use === 'public') ? 'public' : 'private');
+  // ── THE NOSING IS A NUMBER TOO (jb, 26 Dec 2026: "why no nosing? don't
+  // we need nosing") ─────────────────────────────────────────────────────
+  //
+  // Every tread was 11" deep, so its nosing was what the run left of it and
+  // an 11 1/16" run left none. `nosingIn`, once typed, is the nosing and the
+  // tread is run + nosing. Not typed: a PRIVATE tread stays 11" (or its run,
+  // when that is more) and a PUBLIC one takes 15/16". The code's most is
+  // 25 mm (9.8.4.2.(2)); PRIVATE's span goes to 1", which a 10" run in an
+  // 11" tread has always drawn.
+  const STAIR_NOSING_SPANS = Object.freeze({ private: [0, 1], public: [0, 0.9375] });
+  const PUBLIC_NOSING_IN = 0.9375;
+  const normaliseStairStandards = (raw, use = 'private') => {
     const src = raw && typeof raw === 'object' ? raw : {};
     const out = {};
-    const defaults = { ...STAIR_STANDARD_DEFAULTS, ...STAIR_RAIL_DEFAULTS };
+    const isPublic = stairUseOf(use) === 'public';
+    const defaults = isPublic ? PUBLIC_STAIR_DEFAULTS : { ...STAIR_STANDARD_DEFAULTS, ...STAIR_RAIL_DEFAULTS };
+    const spans = isPublic ? PUBLIC_STAIR_SPANS : STAIR_STANDARD_SPANS;
     Object.keys(defaults).forEach(key => {
       const v = Number(src[key]);
-      const [lo, hi] = STAIR_STANDARD_SPANS[key];
+      const [lo, hi] = spans[key];
       out[key] = Number.isFinite(v) && v > 0 ? Math.min(hi, Math.max(lo, v)) : defaults[key];
     });
     if (out.minRiserIn > out.maxRiserIn) out.minRiserIn = out.maxRiserIn;
+    const nosing = src.nosingIn == null || src.nosingIn === '' ? NaN : Number(src.nosingIn);
+    if (Number.isFinite(nosing) && nosing >= 0) {
+      const [lo, hi] = STAIR_NOSING_SPANS[isPublic ? 'public' : 'private'];
+      out.nosingIn = Math.min(hi, Math.max(lo, nosing));
+    }
     return Object.freeze(out);
   };
+  // THE WHOLE TREAD, nosing to riser face: its run and its nosing.
+  const stairTreadDepthIn = (of, std = stairStandards(of)) => {
+    if (Number.isFinite(std.nosingIn)) return std.treadRunIn + std.nosingIn;
+    return stairUseOf(of) === 'public' ? std.treadRunIn + PUBLIC_NOSING_IN
+      : Math.max(STAIR_RISER_FACE_IN, std.treadRunIn);
+  };
   let standards = null;
-  const stairStandards = () => {
+  let publicStandards = null;
+  // `of`: a stair, its layout, or 'public' / 'private'. Nothing is PRIVATE.
+  const stairStandards = of => {
+    if (stairUseOf(of) === 'public') {
+      if (!publicStandards) {
+        let raw = null;
+        try { raw = window.DraftProfileManager?.getActive?.('standards')?.content?.model?.publicStairStandards; } catch { raw = null; }
+        publicStandards = normaliseStairStandards(raw, 'public');
+      }
+      return publicStandards;
+    }
     if (!standards) {
       let raw = null;
       try { raw = window.DraftProfileManager?.getActive?.('standards')?.content?.model?.stairStandards; } catch { raw = null; }
@@ -98,8 +156,11 @@ if (!window.DraftStairGeometry) {
   };
   // A PAGE OR A SPEC HANDING IT ITS OWN: the STANDARDS page as it edits, a
   // harness checking a non-default office.
-  const useStairStandards = raw => { standards = normaliseStairStandards(raw); return standards; };
-  const STAIR_RISER_FACE_IN = 11;      // nosing to riser face
+  const useStairStandards = (raw, use = 'private') => {
+    if (stairUseOf(use) === 'public') { publicStandards = normaliseStairStandards(raw, 'public'); return publicStandards; }
+    standards = normaliseStairStandards(raw); return standards;
+  };
+  const STAIR_RISER_FACE_IN = 11;      // nosing to riser face, a PRIVATE tread's (stairTreadDepthIn has any stair's)
   const STAIR_LANDING_MIN_FT = 3;      // 36" x 36" minimum CLEAR landing
   const STAIR_LANDING_DRYWALL_IN = 0.5; // finish allowance at a walled landing edge
   const STAIR_U_GAP_IN = 4.5;          // between U runs, for the rail or wall
@@ -122,20 +183,27 @@ if (!window.DraftStairGeometry) {
   // tread than risers because the upper floor itself is the top tread.
   // `count`, when given, is the drafter's own number of risers (the stair's
   // riserCount, set with OBJ / PROP's - / +); the rise is shared among them.
-  const stairLayout = (riseFt, count = null) => {
+  // `of` is the stair (or 'public'): whose numbers it is laid out by. The
+  // layout carries them on -- its tread run, its tread's whole depth, and
+  // `use` when it is PUBLIC -- so whoever is handed the layout alone draws
+  // the same stair.
+  const stairLayout = (riseFt, count = null, of = null) => {
+    const std = stairStandards(of);
     const riseIn = Math.max(0, (riseFt || 0) * 12);
     const risers = Number.isInteger(count) && count > 0 ? count
-      : Math.max(1, Math.ceil(riseIn / stairStandards().maxRiserIn));
+      : Math.max(1, Math.ceil(riseIn / std.maxRiserIn));
     const riserIn = riseIn / risers;
     const treads = Math.max(1, risers - 1);
-    return { riseFt: riseIn / 12, risers, riserIn, treads, runFt: treads * stairStandards().treadRunIn / 12 };
+    return { riseFt: riseIn / 12, risers, riserIn, treads, runFt: treads * std.treadRunIn / 12,
+      treadRunIn: std.treadRunIn, treadDepthIn: stairTreadDepthIn(of),
+      ...(stairUseOf(of) === 'public' ? { use: 'public' } : {}) };
   };
 
   // The 36" landing is CLEAR: measured to the nosing of the run above
   // (which projects ~1" over it) with 1/2" of drywall at a walled edge.
-  const stairLandFt = (widthFt) => {
+  const stairLandFt = (widthFt, of = null) => {
     const clearFt = STAIR_LANDING_MIN_FT
-      + (STAIR_RISER_FACE_IN - stairStandards().treadRunIn + STAIR_LANDING_DRYWALL_IN) / 12;
+      + (stairTreadDepthIn(of) - stairStandards(of).treadRunIn + STAIR_LANDING_DRYWALL_IN) / 12;
     return Math.max(clearFt, widthFt);
   };
 
@@ -185,10 +253,10 @@ if (!window.DraftStairGeometry) {
     // THE DRAFTER'S COUNT HOLDS while it keeps every riser inside the limits;
     // a floor height changed under it so far that it would not falls back to
     // the fewest that fit, rather than drawing a stair no code allows.
-    const range = stairRiserRange(riseFt);
+    const range = stairRiserRange(riseFt, stair);
     const count = Number.isInteger(stair.riserCount) && range
       && stair.riserCount >= range.fewest && stair.riserCount <= range.most ? stair.riserCount : null;
-    const layout = stairLayout(riseFt, count);
+    const layout = stairLayout(riseFt, count, stair);
     // A SET LANDING NEVER LEAVES A FLIGHT OVER THE MOST (jb, 14 Dec 2026, his
     // TIMBER basement stair: landing 14" down, the 12 risers under it at
     // 7 15/16": "please add a step to the bottom 2 flights"). OBJ/PROP adds
@@ -196,7 +264,7 @@ if (!window.DraftStairGeometry) {
     // a file saved before, gets it here: one riser more (two at most) into
     // the stretch below, as long as the even share stays inside the limits.
     if (!stair.landDropIn || !range) return layout;
-    const maxIn = stairStandards().maxRiserIn + 1e-6;
+    const maxIn = stairStandards(stair).maxRiserIn + 1e-6;
     const over = lay => {
       const split = stairShapeSplit(stair, lay);
       const per = split ? stairFlightRisers(split, lay) : null;
@@ -205,13 +273,17 @@ if (!window.DraftStairGeometry) {
     let best = layout;
     for (let more = 1; more <= 2 && over(best); more++) {
       if (layout.risers + more > range.most) break;
-      best = stairLayout(riseFt, layout.risers + more);
+      best = stairLayout(riseFt, layout.risers + more, stair);
     }
     return best;
   };
   // HOW MANY RISERS A RISE MAY TAKE: the fewest that keep each under the
   // maximum, the most that keep each over the minimum. Null with no rise.
-  const stairRiserRange = (riseFt, { maxIn = stairStandards().maxRiserIn, minIn = stairStandards().minRiserIn } = {}) => {
+  // `of` is the stair whose limits they are, or { maxIn, minIn } outright.
+  const stairRiserRange = (riseFt, of = null) => {
+    const std = stairStandards(of);
+    const maxIn = of && Number.isFinite(of.maxIn) ? of.maxIn : std.maxRiserIn;
+    const minIn = of && Number.isFinite(of.minIn) ? of.minIn : std.minRiserIn;
     const riseIn = (riseFt || 0) * 12;
     if (!(riseIn > 0)) return null;
     const fewest = Math.max(1, Math.ceil(riseIn / maxIn - 1e-9));
@@ -309,7 +381,7 @@ if (!window.DraftStairGeometry) {
     const t1 = override != null ? Math.max(0, override)
       : Math.max(1, Math.floor(avail / 2));
     const t2 = Math.max(1, avail - t1);
-    const runStep = stairStandards().treadRunIn / 12;
+    const runStep = stairStandards(stair).treadRunIn / 12;
     // THE SPACE BETWEEN A U'S FLIGHTS: the 4.5" for the rail or wall, or the
     // drafter's own (`uGapIn`, written by the U landing's WIDTH box), or the
     // middle flight's run where that is more.
@@ -446,7 +518,7 @@ if (!window.DraftStairGeometry) {
     // spare to each landing, or `upperLandExtraIn` to the upper and the rest
     // to the lower. The middle flight starts where the upper landing ends
     // and the lower landing starts at its foot -- no gap either end.
-    const spareIn = mid ? Math.max(0, (split.sepFt - split.midTreads * stairStandards().treadRunIn / 12) * 12) : 0;
+    const spareIn = mid ? Math.max(0, (split.sepFt - split.midTreads * stairStandards(stair).treadRunIn / 12) * 12) : 0;
     const upX = stairUpperLandExtraIn(stair, spareIn) / 12;
     const midV0 = base.hi1 + push + upX;
     const floor3 = mid ? base.lo3 + push : hi1;
@@ -454,7 +526,7 @@ if (!window.DraftStairGeometry) {
     const hi3 = lo3 + (base.hi3 - base.lo3);
     const upTop0 = mid ? midV0 : base.hi1 + split.sepFt / 2 + push;
     const upTop = mid ? upTop0 : Math.max(hi1, Math.min(upTop0, lo3));
-    const lowBot = mid ? midV0 + split.midTreads * stairStandards().treadRunIn / 12 : upTop;
+    const lowBot = mid ? midV0 + split.midTreads * stairStandards(stair).treadRunIn / 12 : upTop;
     return { ...base, lo1, hi1, landLo, lo3, hi3, landU: base.landU + bm,
       upTop, lowBot, landHi: hi3, spareIn, upperExtraIn: upX * 12,
       midU0: bm, midW: base.landU, midV0 };
@@ -544,7 +616,7 @@ if (!window.DraftStairGeometry) {
     counts.push(open + 1); ends.push(null);
     const totalFt = layout.riseFt;
     const want = split.landDropFt || {};
-    const minFt = stairStandards().minRiserIn / 12;
+    const minFt = stairStandards(layout).minRiserIn / 12;
     const after = i => counts.slice(i + 1).reduce((a, b) => a + b, 0);
     const anchors = [{ at: 0, drop: 0 }];
     const fixed = counts.map(() => null);
@@ -599,7 +671,7 @@ if (!window.DraftStairGeometry) {
     const dx = stair.end.x - stair.start.x, dz = stair.end.z - stair.start.z;
     const len = Math.hypot(dx, dz) || 1;
     const d = { x: dx / len, z: dz / len };
-    const runStep = stairStandards().treadRunIn / 12;
+    const runStep = stairStandards(stair).treadRunIn / 12;
     const S = { x: stair.start.x, z: stair.start.z };
     // Rail bars sit STAIR_RAIL_INSET_FT inside the stringer on the picked
     // side(s), and stay continuous through a turn: on the run edges they
@@ -742,7 +814,7 @@ if (!window.DraftStairGeometry) {
   // it answerable from any board.
   const stairEndFor = (stair, layout) => {
     const split = stairShapeSplit(stair, layout);
-    const lenFt = split ? split.t1 * stairStandards().treadRunIn / 12 : layout.runFt;
+    const lenFt = split ? split.t1 * stairStandards(stair).treadRunIn / 12 : layout.runFt;
     const dx = stair.end.x - stair.start.x, dz = stair.end.z - stair.start.z;
     const len = Math.hypot(dx, dz) || 1;
     return {
@@ -1486,6 +1558,11 @@ if (!window.DraftStairGeometry) {
     STAIR_CODE_REF,
     normaliseStairStandards,
     stairStandards,
+    stairUseOf,
+    stairTreadDepthIn,
+    PUBLIC_STAIR_SPANS,
+    PUBLIC_STAIR_WARN_LEAST,
+    STAIR_NOSING_SPANS,
     useStairStandards,
     STAIR_RISER_FACE_IN,
     STAIR_LANDING_MIN_FT,

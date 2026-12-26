@@ -107,7 +107,7 @@
       const names = FLIGHT_NAMES(flights.length);
       flights.forEach((f, i) => lines.push(`${f.risers} ${names[i]} FLIGHT RISERS ${siInch(f.riserIn)}`));
     }
-    return { title, lines, rail: stair.rail || 'left', order: (levels.floors || []).findIndex(l => Number(l.id) === Number(stair.levelId)) };
+    return { title, lines, rail: stair.rail || 'left', use: SG().stairUseOf(stair), order: (levels.floors || []).findIndex(l => Number(l.id) === Number(stair.levelId)) };
   };
 
   // A deck stair: its own risers off its deck (model/26 layoutOf).
@@ -145,17 +145,24 @@
       b.lines.forEach(push);
     });
     if (!all.length) push('NO STAIRS DRAWN YET');
-    const tread = SG().STAIR_RISER_FACE_IN, run = SG().STAIR_TREAD_RUN_IN;
-    const nosing = tread - run;
+    // PRIVATE AND PUBLIC TREADS DIFFER (jb, 26 Dec 2026): a line for each
+    // kind drawn, named when both are.
+    const uses = ['private', 'public'].filter(use => blocks.some(b => b.use === use));
+    if (!uses.length) uses.push('private');
     push('');
-    push(`${siInch(tread)} TREADS RUN AT ${siInch(run)}${nosing > 1e-6 ? ` W ${siInch(nosing)} NOSING` : ''}`);
+    uses.forEach(use => {
+      const tread = SG().stairTreadDepthIn(use), run = SG().stairStandards(use).treadRunIn;
+      const nosing = tread - run;
+      push(`${uses.length > 1 ? `${use.toUpperCase()}: ` : ''}${siInch(tread)} TREADS RUN AT ${siInch(run)}${nosing > 1e-6 ? ` W ${siInch(nosing)} NOSING` : ''}`);
+    });
     if (o.handrail) {
       const both = blocks.length && blocks.every(b => b.rail === 'both');
       push(`${siFtIn(HANDRAIL_IN)} HEIGHT HANDRAIL ON ${both ? 'BOTH SIDES' : 'ONE SIDE'}`);
     }
     if (o.guard) {
       push('');
-      push(`${siFtIn(GUARD_IN)} HEIGHT GUARDRAIL OR PONY WALL AROUND OPENING OF STAIRS.`);
+      const guardIn = uses.includes('public') ? Math.max(GUARD_IN, SG().stairStandards('public').guardIn) : GUARD_IN;
+      push(`${siFtIn(guardIn)} HEIGHT GUARDRAIL OR PONY WALL AROUND OPENING OF STAIRS.`);
       push(`IF RAIL WITH SPINDLES IS USED MAX ${siInch(SPINDLE_GAP_IN)} SPACING BETWEEN SPINDLES`);
     }
     return { body: paras.join('\n'), fmt };

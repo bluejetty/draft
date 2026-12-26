@@ -532,7 +532,7 @@
     house.stairs.forEach(st => {
       const descent = SG.stairDescent(st.level, stairLevels());
       if (!descent || !(descent.riseFt > 0)) { missed.push(st.line); return; }
-      const layout = SG.stairLayout(descent.riseFt, st.risers || null);
+      const layout = SG.stairLayout(descent.riseFt, st.risers || null, st);
       const on = legsOn(legs, st.level);
       const leg = on[st.wall - 1];
       const len = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
@@ -553,7 +553,8 @@
         widthFt: st.widthFt || 3,
         riseFt: layout.riseFt,
         risers: layout.risers,
-        treadRunIn: SG.STAIR_TREAD_RUN_IN,
+        treadRunIn: layout.treadRunIn,
+        ...(layout.use ? { use: layout.use } : {}),
         rail: st.rail || 'left',
         shape: st.shape,
         turn: st.turn || 'right',

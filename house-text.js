@@ -630,6 +630,7 @@ if (!window.DraftHouseText) {
     [/^RISERS\s+(\d+)\b/i, (s, m) => { s.risers = Number(m[1]); return s.risers >= 2 && s.risers <= 30 ? null : 'RISERS is a count from 2 to 30'; }],
     [/^RAIL\s+(LEFT|RIGHT|BOTH|NONE)\b/i, (s, m) => { s.rail = m[1].toLowerCase(); }],
     [/^WINDERS\s+([23])\b/i, (s, m) => { s.winders = Number(m[1]); }],
+    [/^PUBLIC\b/i, s => { s.use = 'public'; }],
   ];
   const parseStair = (line, say) => {
     let rest = line;
@@ -655,7 +656,7 @@ if (!window.DraftHouseText) {
     const s = { name: nm[1].toUpperCase(), level, shape, turn: turn || 'right', wall: Number(top[1]), atFt: at, inFt, down: top[4].toUpperCase().replace(/\s+/g, ' ') };
     const before = rest.slice(0, top.index).trim();
     const after = rest.slice(top.index + top[0].length).trim();
-    if (!takeOpts(`${before} ${after}`, FLIGHT_OPTS, s, say, 'after the shape come WIDTH, TOP .. DOWN .., RISERS, RAIL, WINDERS')) return null;
+    if (!takeOpts(`${before} ${after}`, FLIGHT_OPTS, s, say, 'after the shape come WIDTH, TOP .. DOWN .., RISERS, RAIL, WINDERS, PUBLIC')) return null;
     if (s.winders && shape === 'straight') { say('WINDERS are for an L or a U'); return null; }
     return s;
   };
@@ -1974,6 +1975,7 @@ if (!window.DraftHouseText) {
         if (st.risers) o.push(`RISERS ${st.risers}`);
         if (st.rail && st.rail !== 'left') o.push(`RAIL ${st.rail.toUpperCase()}`);
         if (st.winders) o.push(`WINDERS ${st.winders}`);
+        if (st.use === 'public') o.push('PUBLIC');
         out.push(`${st.level === UPPER_FL ? '2ND FL  ' : 'MAIN FL  '}${pad(st.name, 4)}${pad(shape, 9)}${o.join('  ')}`);
       });
     }
@@ -2927,6 +2929,7 @@ if (!window.DraftHouseText) {
       if (Number.isInteger(Number(st.riserCount)) && Number(st.riserCount) > 0) rec.risers = Number(st.riserCount);
       if (st.rail && st.rail !== 'left') rec.rail = st.rail;
       if (rec.shape !== 'straight' && [2, 3].includes(Number(st.winders))) rec.winders = Number(st.winders);
+      if (st.use === 'public') rec.use = 'public';
       house.stairs.push(rec);
     });
     [MAIN_FL, UPPER_FL].forEach(level => house.stairs.filter(st => st.level === level).forEach((st, i) => { st.name = `S${i + 1}`; }));

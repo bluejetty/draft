@@ -417,6 +417,7 @@ MAIN FL  S1  U LEFT    WIDTH 3'-6"  TOP WALL 6 AT 20'-0" IN 9'-0"  DOWN S
 | `RISERS 15` | the riser count (the fewest the rise allows unless it says) |
 | `RAIL LEFT/RIGHT/BOTH/NONE` | the handrail side walking down (LEFT unless it says) |
 | `WINDERS 2` or `3` | winders in place of an L or U's landing |
+| `PUBLIC` | laid out by STANDARDS' PUBLIC stair numbers; PRIVATE when absent |
 
 A text with a STAIRS section builds its stairs in place of the
 autobuilder's, and cuts each one's floor hole where the text puts it. A text

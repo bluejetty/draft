@@ -688,7 +688,7 @@
           } catch { return; }
           if (!parts || !parts.runs || !parts.runs.length || !(layout.risers > 0)) return;
           const riser = layout.riseFt / layout.risers;
-          const step = SG.stairStandards().treadRunIn / 12;
+          const step = layout.treadRunIn / 12;
           const seq = parts.split ? SG.stairSequence(parts.split) : [{ treads: layout.treads }];
           const flights = [parts.runs[0], ...(parts.middle ? [parts.middle] : []), ...parts.runs.slice(1)];
           const landings = parts.landings && parts.landings.length ? parts.landings : (parts.landing ? [parts.landing] : []);

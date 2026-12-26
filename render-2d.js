@@ -4600,7 +4600,7 @@ if (!window.DraftRender2D) {
         ctx.lineWidth = 1;
         ctx.beginPath();
         for (let i = 0; i <= run.treads; i++) {
-          const t = (i * env.treadRunIn / 12) * pxPerFt;
+          const t = (i * (layout.treadRunIn || env.treadRunIn) / 12) * pxPerFt;
           const cx = a.x + ux * t, cy = a.y + uy * t;
           line(cx - px * half, cy - py * half, cx + px * half, cy + py * half);
         }
@@ -4680,7 +4680,7 @@ if (!window.DraftRender2D) {
           : (runs[0] && runs[0].start && runs[0].dir ? runs[0]
             : [parts.middle, runs[1]].find(r => r && r.lenFt > 0));
         if (!run || !run.start || !run.dir || (up && !(run.lenFt > 0))) return null;
-        const step = (env.treadRunIn || 10) / 12;
+        const step = (layout.treadRunIn || env.treadRunIn || 10) / 12;
         // Along the flight from its top, in feet: half a tread back up onto
         // the floor, or half a tread past the foot, out on the floor.
         const along = up ? run.lenFt + step / 2 : -step / 2;
@@ -4754,10 +4754,11 @@ if (!window.DraftRender2D) {
     const marks = [];
     const shown = (env.shown || []).filter(entry => entry && entry.stair && entry.role !== 'below');
     if (!shown.length) return marks;
-    const step = (Number(env.treadRunIn) || 10) / 12;
     const color = env.stairColor || '#5d4a8a';
     shown.forEach(({ stair, role }) => {
       const layout = env.layoutFor(stair);
+      // The stair's own run: PRIVATE and PUBLIC differ (jb, 26 Dec 2026).
+      const step = (Number(layout && layout.treadRunIn) || Number(env.treadRunIn) || 10) / 12;
       const parts = env.partsFor(stair, layout);
       const runs = (parts && parts.runs) || [];
       if (!runs.length) return;
