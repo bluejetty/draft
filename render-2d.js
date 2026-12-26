@@ -6576,10 +6576,10 @@ if (!window.DraftRender2D) {
       const openDeg = opening.openAngle == null || opening.openAngle === '' || !Number.isFinite(openRaw)
         ? 90 : Math.min(175, Math.max(0, openRaw));
       const openRad = openDeg * Math.PI / 180;
-      const swing = (sHinge, len, dir) => {
+      const swing = (sHinge, len, dir, side = 1) => {
         const hinge = P(sHinge, 0);
-        const tip = openDeg === 90 ? P(sHinge, len)
-          : P(sHinge + dir * len * Math.cos(openRad), len * Math.sin(openRad));
+        const tip = openDeg === 90 ? P(sHinge, side * len)
+          : P(sHinge + dir * len * Math.cos(openRad), side * len * Math.sin(openRad));
         const latch = P(sHinge + dir * len, 0);
         ctx.lineWidth = 1.5;
         line(hinge, tip);
@@ -6606,8 +6606,11 @@ if (!window.DraftRender2D) {
         ctx.setLineDash([]);
       } else if (style === 'french') {
         // Two leaves, each hung at its own jamb, meeting in the middle.
+        // OPPOSITE SWING (jb, 26 Dec 2026): the far leaf goes the other
+        // way, so whichever side you come from, the leaf on your right
+        // swings away from you -- the way a corridor's pair has to.
         swing(0, W / 2, 1);
-        swing(W, W / 2, -1);
+        swing(W, W / 2, -1, opening.oppositeSwing === true ? -1 : 1);
       } else if (style === 'pocket') {
         // The pocket: a dashed cavity inside the wall, one door's width past
         // the hinge jamb. The slab is drawn half way out of it.

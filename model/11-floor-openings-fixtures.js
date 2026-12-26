@@ -940,6 +940,7 @@
         ...(dusting.doorStyle === 'sidelight' ? { sidelightWidth: dusting.sidelightWidth ?? null,
           sidelightSides: dusting.sidelightSides || 'latch' } : {}),
         ...(dusting.doorStyle === 'opening' && dusting.archHead === 'round' ? { archHead: 'round' } : {}),
+        ...(dusting.doorStyle === 'french' && dusting.oppositeSwing === true ? { oppositeSwing: true } : {}),
         hingeFlip: dusting.hingeFlip === true,
         swingFlip: dusting.swingFlip === true,
       };
@@ -958,6 +959,7 @@
         return { sidelightWidth: p.lightFt, sidelightSides: p.sides };
       })() : {}),
       ...(entry.style === 'opening' && openingArchPick === 'round' ? { archHead: 'round' } : {}),
+      ...(entry.oppositeSwing ? { oppositeSwing: true } : {}),
       hingeFlip: doorHingeFlip,
       swingFlip: doorSwingFlip,
     };
