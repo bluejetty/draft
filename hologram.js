@@ -88,6 +88,9 @@
     if (env && env.noWords) set = new Set([...(set || []), ...TEXT_OFF]);
     return set;
   };
+  // A SUITE AT ITS WALLS (`env.suites` 'walls', the SUITES switch by the
+  // shelves on MODEL): walls, doors and windows; no fixtures, tile or words.
+  const WALLS_ALONE = Object.freeze([...new Set([...LAYER_GROUPS.find(g => g.id === 'fixtures').layers, 'A-FL-FLOORING', ...TEXT_OFF])]);
   const cleanOff = raw => [...new Set((Array.isArray(raw) ? raw : []).map(v => String(v ?? '').trim()).filter(Boolean))];
   // WHICH SET A HOLOGRAM WEARS: its own (THIS ONE ONLY), else its file's
   // (THIS TYPE ONLY), else the drawing's main set. `{ off, from }`, `from`
@@ -1002,7 +1005,8 @@
         const own = parts(holo).existing;
         const existing = suiteExisting(holo, own, info);
         const gone = info.hidden.get(holo.id), cuts = info.cuts.get(holo.id);
-        const layersOff = wordless(layersOffFor(holo, env.saved), env);
+        const worn = wordless(layersOffFor(holo, env.saved), env);
+        const layersOff = env.suites === 'walls' ? new Set([...(worn || []), ...WALLS_ALONE]) : worn;
         const paperColor = night ? '#ffffff' : (env.paperColor || '#ffffff');
         const draw = target => {
           const plan = withoutWords(target, layersOff, () => LP.drawPlan(target, place, existing, levelId,
@@ -1129,7 +1133,8 @@
     if (env.view === 'floor') {
       env = { ...env, viewportLayersOff: new Set([...(env.viewportLayersOff || []), LAYOUT_OFF]) };
     }
-    const list = drawn(saved);
+    // `env.suites` 'off': every suite left out, a building kept.
+    const list = env.suites === 'off' ? drawn(saved).filter(holo => !isSuite(holo)) : drawn(saved);
     const LP = window.DraftLayoutPlan;
     const F = window.DraftDrawingFormat;
     if (!list.length || !LP || !F) return false;

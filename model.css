@@ -1587,7 +1587,13 @@
     background-color: var(--surface-chip); background-image: var(--surface-chip-tex, none);
     border:1px solid var(--edge-panel); border-radius:6px 6px 0 0; }
   .shelf-tab-side:hover { color: var(--accent); border-color: var(--accent); }
-  .shelf-tab-side[hidden] { display:none; }
+  .shelf-tab-side[hidden], #shelf-tab[hidden] { display:none; }
+  /* SUITES and BG hang off either side of the tab, which stays centred on
+     the bone (jb, 26 Dec 2026). Lit while something is left out. */
+  #shelf-tab-row { position:relative; }
+  #seen-suites { position:absolute; right:calc(100% + 6px); bottom:0; }
+  #seen-bg { position:absolute; left:calc(100% + 6px); bottom:0; width:56px; }
+  #seen-suites:not([data-seen="full"]), #seen-bg:not([data-seen="full"]) { color: var(--accent); border-color: var(--accent); }
   /* + ADD SHELF SQUEEZED BETWEEN OPEN SHELF AND THE TAB (jb, 10 Nov): a
      narrower one, and the row slides left by half of it so the tab stays
      centred on the bone. */

@@ -4908,6 +4908,8 @@
     // ITS FILE'S MADE WALL TYPES, so its walls draw their slices here too.
     if (window.DraftWallTypes?.adoptDrawing) window.DraftWallTypes.adoptDrawing(holo.source);
     addItem(drawing.holograms, holo);
+    // ONE BROUGHT IN IS SEEN: the SUITES switch back on if it was OFF.
+    if (suitesSeen === 'off') setSuitesSeen('full');
     // ── AND IT ARRIVES IN HAND ────────────────────────────────────────────
     //
     // Movie, 14 Oct: "i need a better way to place the hologram too".
@@ -5165,7 +5167,7 @@
     const r = canvas.getBoundingClientRect();
     const p = { x: event.clientX - r.left, y: event.clientY - r.top };
     let best = null;
-    holograms().filter(holo => !holo.hidden).forEach(holo => H().suiteEndLines(holo, activeLevelId()).forEach(L => {
+    holograms().filter(holo => !holoOut(holo)).forEach(holo => H().suiteEndLines(holo, activeLevelId()).forEach(L => {
       const a = toS(L.ea), b = toS(L.eb);
       const dx = b.x - a.x, dy = b.y - a.y;
       const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
@@ -5186,7 +5188,7 @@
     const at = tracePoint(event);
     // A SELECTED FLIGHT'S CORNER rings cyan the same way (stairCornerAt).
     const g = armed ? suiteGrabAt(traceMoving.underlay, at)
-      : holograms().filter(h => !h.hidden).map(h => suiteGrabAt(h, at)).find(Boolean)
+      : holograms().filter(h => !holoOut(h)).map(h => suiteGrabAt(h, at)).find(Boolean)
         || selection.filter(e => e.type === 'stair').map(e => stairCornerAt(e.item, at)).find(Boolean);
     const key = g ? `${g.x},${g.z}` : '';
     if (key !== suiteHoverKey) { suiteHoverKey = key; requestAnimationFrame(() => paint()); }
@@ -5195,7 +5197,7 @@
     if (traceMoving || event.target !== canvas || event.button !== 0) return;
     if (activeTool !== RESTING_TOOL) return;
     const at = tracePoint(event);
-    const holo = suiteLineAt(event) || holograms().filter(h => !h.hidden).find(h => suiteGrabAt(h, at));
+    const holo = suiteLineAt(event) || holograms().filter(h => !holoOut(h)).find(h => suiteGrabAt(h, at));
     if (!holo) return;
     traceMoving = { underlay: holo, from: null, before: null, hologram: true, grabbed: true };
     sayOnStrip(traceMoveWord(traceMoving));
@@ -5291,7 +5293,7 @@
     }
     m.lineLock = null;
     if (m.hologram && !m.pointLock && H()?.suiteLineSnap) {
-      const lock = H().suiteLineSnap(m.underlay, holograms().filter(o => o !== m.underlay && !o.hidden),
+      const lock = H().suiteLineSnap(m.underlay, holograms().filter(o => o !== m.underlay && !holoOut(o)),
         activeLevelId(), suiteLineReachFt());
       if (lock) {
         const held = squaredAxis(m.from, at);

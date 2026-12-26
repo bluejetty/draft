@@ -31,6 +31,21 @@
   const HOLOGRAM_BLUE = 'rgb(82,151,218)';
   const HOLOGRAM_VIEWS = new Set(['plan', 'floor', 'foundation']);
   const holograms = () => (Array.isArray(drawing?.holograms) ? drawing.holograms : []);
+  // ── SUITES: FULL / WALLS / OFF, for every suite at once ────────────────
+  //
+  // jb, 26 Dec 2026, NORTH POINT's floor of suites: "maybe we should add a
+  // button somewhere so i can turn off a bunch of uneccesary hologram parts
+  // that i can turn back on when i want them back and won't be zooming around
+  // so much". How the plan is LOOKED at, so it is this browser's and never the
+  // file's: no sheet, print, elevation or shelf square reads it. A suite OFF
+  // is not drawn, picked or snapped to; one in hand is always seen.
+  var suitesSeen = ['walls', 'off'].includes(stored.suitesSeen) ? stored.suitesSeen : 'full';
+  const suitesNow = () => {
+    let held = false;
+    try { held = !!traceMoving?.hologram; } catch { /* not up yet */ }
+    return held && suitesSeen === 'off' ? 'full' : suitesSeen;
+  };
+  const holoOut = holo => !holo || holo.hidden === true || (!!H()?.isSuite(holo) && suitesNow() === 'off');
   // ── DEMO (Movie, 8 Oct) ──────────────────────────────────────────────
   //
   // "would it be possible to make stuff for 'demo' and redraw the new stuff
@@ -56,6 +71,7 @@
     return all;
   })();
   const hologramShapes = (holo, items, levelId, view) => H().shapes(holo, items, levelId, view);
+  // (Whatever the SUITES switch says: the elevation marks stand off these.)
   const hologramWallsPlaced = () => (H() ? holograms().filter(holo => !holo.hidden)
     .flatMap(holo => H().placed(holo, H().parts(holo).existing.walls || [])) : []);
   // ── A HOLOGRAM PICKED LIKE AN ASSEMBLY (Movie, 20 Oct) ─────────────────
@@ -85,7 +101,7 @@
   // EVERY EDGE IT DRAWS HERE (hologram.js edgesOn): walls, lines, outlines
   // and shapes, so a hologram with no walls -- a shape and two lines on the
   // SITE plan -- is grabbed where it is seen (jb, 10 Nov 2026).
-  const hologramWallsHere = holo => hologramWallsOn(holo, activeLevelId());
+  const hologramWallsHere = holo => (holoOut(holo) ? [] : hologramWallsOn(holo, activeLevelId()));
   const hologramWallsOn = (holo, levelId) => (H() && !holo?.hidden
     ? [...(H().edgesOn ? H().edgesOn(holo, levelId)
       : H().placed(holo, (H().parts(holo).existing.walls || []).filter(w => w?.levelId === levelId)))
@@ -206,7 +222,7 @@
     const lineLock = (traceMoving?.hologram ? traceMoving.lineLock : moveState?.drag?.lineLock) || null;
     let litLines = 0;
     const drawnLines = [];
-    holograms().filter(holo => !holo.hidden).forEach(holo => {
+    holograms().filter(holo => !holoOut(holo)).forEach(holo => {
       const ink = H().colourOf?.(holo, drawing)?.ink || null;
       (H().suiteEndLines?.(holo, activeLevelId()) || []).forEach(L => {
         drawnLines.push({ L, holo, ink: ink || SUPER_NODE_INK });
@@ -298,7 +314,7 @@
       H().paintBelow(ctx, toS, drawing, activeLevelId(), { paperColor: skin['surface-page'] });
     }
     const drew = H().paint(ctx, toS, drawing, activeLevelId(),
-      { view: activeViewId(), show: hologramShow, paperColor: skin['surface-page'],
+      { view: activeViewId(), show: hologramShow, suites: suitesNow(), paperColor: skin['surface-page'],
         pictures: true, pictureKey: String(modelEpoch), soft: zoomSoft });
     // A SUITE IN HAND LIGHTS THE SHELL WALL IT IS LINING UP WITH, and the
     // doors and windows it will cut there (Movie, 18 Oct: "light up the walls
