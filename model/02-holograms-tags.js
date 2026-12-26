@@ -166,16 +166,25 @@
   let goldDots = 0;   // how many came out gold this paint, for the specs
   // `ink` names a colour of the node's own -- a hologram's corners wear
   // their file's colour (Movie, 23 Oct) -- and gold still wins.
+  // A GLOW DRAWN AS TWO WIDE, FAINT STROKES of the line's own ink.
+  const softGlow = (spread, stroke) => {
+    ctx.save();
+    const a = ctx.globalAlpha;
+    [[2.5 + spread * 1.6, 0.14], [2.5 + spread * 0.8, 0.22]].forEach(([w, k]) => {
+      ctx.lineWidth = w; ctx.globalAlpha = a * k; stroke();
+    });
+    ctx.restore();
+  };
   const superDot = (pt, { ring = false, bright = false, faint = false, gold = false, ink: own = null } = {}) => {
     const p = toS(pt);
     if (gold) goldDots += 1;
     const ink = gold ? (skin['draw-origin'] || SUPER_NODE_INK) : (own || SUPER_NODE_INK);
     ctx.save();
-    ctx.shadowColor = gold || own ? ink : SUPER_NODE_GLOW;
-    ctx.shadowBlur = bright ? 16 : faint ? 6 : 10;
+    if (bright) { ctx.shadowColor = gold || own ? ink : SUPER_NODE_GLOW; ctx.shadowBlur = 16; }
     ctx.globalAlpha = faint ? 0.55 : 1;
     ctx.fillStyle = ink;
     ctx.strokeStyle = ink;
+    if (!bright) softGlow(4, () => { ctx.beginPath(); ctx.arc(p.x, p.y, ring ? 6 : 3.5, 0, Math.PI * 2); ctx.stroke(); });
     ctx.lineWidth = bright ? 3 : 2;
     if (ring || bright) { ctx.beginPath(); ctx.arc(p.x, p.y, bright ? 9 : 6, 0, Math.PI * 2); ctx.stroke(); }
     if (!ring || bright) { ctx.beginPath(); ctx.arc(p.x, p.y, bright ? 3 : 3.5, 0, Math.PI * 2); ctx.fill(); }
@@ -215,10 +224,13 @@
         const a = toS(L.ea), b = toS(L.eb);
         ctx.save();
         ctx.strokeStyle = ink || SUPER_NODE_INK;
-        ctx.shadowColor = ink || SUPER_NODE_GLOW;
-        ctx.shadowBlur = bright ? 14 : 6;
-        ctx.lineWidth = bright ? 4 : 2.5;
         ctx.lineCap = 'round';
+        // THE GLOW IS A WIDE FAINT STROKE, not a canvas shadow (jb, 26 Dec
+        // 2026, a computer with no graphics card): eighty blurred lines were
+        // a third of every paint. The pair that has caught keeps the blur.
+        if (bright) { ctx.shadowColor = ink || SUPER_NODE_GLOW; ctx.shadowBlur = 14; }
+        else softGlow(5, () => { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); });
+        ctx.lineWidth = bright ? 4 : 2.5;
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
         ctx.restore();
       });
@@ -286,6 +298,9 @@
     if (thumbTarget) return;
     canvas.dataset.goldSuperNodes = String(goldDots);
   };
+  // THE WHEEL IS TURNING: the suites' pictures stretch instead of being drawn
+  // again (hologram.js paintSuites `soft`). Null otherwise.
+  var zoomSoft = null;
   const paintHolograms = () => {
     // The HOLOGRAM chip lit while any is loaded -- after an UNDO, an open.
     // (Its consts may still be ahead of us on the first paint.)
@@ -298,7 +313,7 @@
     }
     const drew = H().paint(ctx, toS, drawing, activeLevelId(),
       { view: activeViewId(), show: hologramShow, paperColor: skin['surface-page'],
-        pictures: true, pictureKey: String(modelEpoch) });
+        pictures: true, pictureKey: String(modelEpoch), soft: zoomSoft });
     // A SUITE IN HAND LIGHTS THE SHELL WALL IT IS LINING UP WITH, and the
     // doors and windows it will cut there (Movie, 18 Oct: "light up the walls
     // when they are close enough for auto snap allignment and then show where

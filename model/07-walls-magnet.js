@@ -1691,25 +1691,41 @@
   };
   const nodeEnds = ({ faces = true } = {}) => {
     const out = [];
+    // EACH POINT ONCE, a millionth of a foot apart or more. Looked up by the
+    // half-foot square it stands in, not against every point so far: forty
+    // suites have thousands, and this is asked several times a mouse move
+    // (jb, 26 Dec 2026, NORTH POINT: "its getting a bit choppy").
+    const cells = new Map();
+    const cellOf = (x, z) => Math.floor(x * 2) * 4194304 + Math.floor(z * 2);
+    const add = v => {
+      const near = new Set([cellOf(v.x - 1e-6, v.z - 1e-6), cellOf(v.x + 1e-6, v.z - 1e-6),
+        cellOf(v.x - 1e-6, v.z + 1e-6), cellOf(v.x + 1e-6, v.z + 1e-6)]);
+      for (const c of near) {
+        if (cells.get(c)?.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) return;
+      }
+      const home = cellOf(v.x, v.z);
+      if (cells.has(home)) cells.get(home).push(v); else cells.set(home, [v]);
+      out.push(v);
+    };
     [...walls(), ...lines()].forEach(seg => [seg.start, seg.end].forEach(v => {
-      if (v && !out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      if (v) add(v);
     }));
     // A LOOP'S CORNERS ARE ITS NODES (Movie, 19 Oct).
     loopCorners().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND A FIXTURE'S CORNERS, while a FLOOR or SHAPE is drawn (Movie, 23
     // Oct: "make the corners of tub and sink mini- snap nodes if possible for
     // connecting the flooring").
     fixtureNodes().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND EACH FIXTURE'S HALF-INCH CORNERS, for every tool (Movie, 24 Oct:
     // "the corner where the 2 X 1/2" faint lines meet ... if there is a
     // corner node the use can 'connect' them"): a wall drawn or dragged to
     // one lands on it. It does not ride the fixture after (jb, 26 Nov 2026).
     fixtureGapNodes().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND A HOLOGRAM'S CORNERS (Movie, 25 Oct: "i'd like to snap the
     // startpoint of my line to the corner of the hologram (if i go withing the
@@ -1717,7 +1733,7 @@
     // exactly where the node circled by the purple ring"): its coloured
     // corner rings and its walls' own ends, every tool, as nodes.
     hologramSnapNodes().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND A BEAM'S TWO ENDS, while DIMENSION is up (jb, 21 Dec 2026: "can we
     // make the end of the beam a snap node for dims"): every beam this plan
@@ -1725,37 +1741,37 @@
     // dimension holds the end it took (dimLinkTargets 'beam'), so it follows
     // the beam when the end is dragged.
     beamDimEnds().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND THE TRACE IN HAND'S FIRST CORNER, once it can be closed on (Movie,
     // 21 Oct): the last corner finds the first as it finds any node.
     traceHome().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND A TURTLE TRACE'S (jb, 19 Nov 2026): back on it closes the trace.
     turtleTraceHome().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     if (faces) wallFaceNodes().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND THE BG STOREYS' WALL ENDS (Movie, 21 Oct: "i would like the NODES
     // to work in the BG"): nodes like the level's own, so they are asked
     // before the cross lines, not after.
     bgWalls().forEach(w => [w.start, w.end].forEach(v => {
-      if (v && !out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      if (v) add(v);
     }));
     // AND THE BG LAYERS' FLOOR AND ROOF CORNERS AND LINE ENDS (jb, 2 Dec
     // 2026: "can i make the background corners snap"; model/01 bgSnapPoints).
     bgSnapPoints().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND EVERY COLUMN'S CENTRE (jb, 19 Nov 2026: "make the column node a
     // snappoint for the walls (also lines shapes etc)") -- each post this
     // plan draws, and on the FOUNDATION view its pad's corners
     // (model/01 columnSnapPoints).
     columnSnapPoints().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND A STAIR'S CORNERS while ROTATE or MIRROR is up (jb, 20 Nov 2026:
     // "can we make the node snap work on the corner of the stairs when i'm
@@ -1765,30 +1781,30 @@
     // work"): its top centre and corners on the deck, the flight's foot,
     // the pad's corners and middle (model/26 snapNodes).
     (window.ModelDeckStairs?.snapNodes?.() || []).forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND A WINDOW WELL'S CORNERS and its middle on the wall (model/28).
     (window.ModelWindowWells?.snapNodes?.() || []).forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND AN ELEVATOR'S CORNERS, outside and in (model/37 snapNodes).
     (window.ModelElevators?.snapNodes?.() || []).forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND A ROOM TAG'S AREA CORNERS while a LINE or DIMENSION is drawn (jb,
     // 25 Dec 2026, with the beams above).
     roomShapeNodes().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     stairSnapNodes().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND ON THE SITE, THE REGISTRATION TARGET and the roof drawn over it
     // (Movie, 26 Oct: "the roof plan doesn't seem to have NODE SNAPS working
     // - i really would like the REGISTRATION TARGET to have a node snap so i
     // can position the property site plan properly").
     siteSnapNodes().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND A DIMENSION'S DIVIDE POINTS (jb, 10 Nov: "place a 'midpoint snap'
     // on the dimension line so i can dimension something and then find the
@@ -1797,12 +1813,12 @@
     // span, so a LINE or WALL drawn to one runs down the centre of what was
     // dimensioned; and in the TRACK pool, so a cross line stands up off it.
     dimensionDivideNodes().forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     // AND ROTATE'S ARM CIRCLE CROSSINGS (jb, 11 Nov; model/18 turnCircleNodes),
     // while the third press is waited for.
     (typeof turnCircleNodes === 'function' ? turnCircleNodes() : []).forEach(v => {
-      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);
+      add(v);
     });
     return out;
   };

@@ -19,7 +19,7 @@ const MUTANTS = [
     test: 'the roof outline in hand sends cross lines from its corners, its first corner glows, and the last corner lands on its line' },
   { file: 'model/07-walls-magnet.js',
     name: 'the first corner is no node',
-    find: "    traceHome().forEach(v => {\n      if (!out.some(o => Math.abs(o.x - v.x) < 1e-6 && Math.abs(o.z - v.z) < 1e-6)) out.push(v);\n    });\n",
+    find: "    traceHome().forEach(v => {\n      add(v);\n    });\n",
     with: "",
     test: 'the roof outline in hand sends cross lines from its corners, its first corner glows, and the last corner lands on its line' },
   { file: 'model/10-tracking-garage.js',

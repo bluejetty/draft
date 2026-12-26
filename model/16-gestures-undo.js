@@ -3307,6 +3307,32 @@
     return true;
   };
 
+  // ONE PAINT A FRAME WHILE THE WHEEL TURNS (jb, 26 Dec 2026: "the zoom isn't
+  // very smooth anymore and goes out way too far or in too far"): notches
+  // queued behind a slow paint kept zooming after the hand had stopped. The
+  // first in a frame paints, the rest join the next one; the suites stretch,
+  // and are drawn sharp a few a frame once the wheel rests.
+  const WHEEL_REST_MS = 140;
+  const SHARPEN_MS = 20;
+  let wheelFrame = 0, wheelOwes = false, wheelRest = 0;
+  const wheelPaint = () => {
+    zoomSoft = { budgetMs: 0, spent: 0, pending: false };
+    window.clearTimeout(wheelRest);
+    wheelRest = window.setTimeout(sharpen, WHEEL_REST_MS);
+    if (wheelFrame) { wheelOwes = true; return; }
+    wheelFrame = requestAnimationFrame(() => {
+      wheelFrame = 0;
+      if (wheelOwes) { wheelOwes = false; paint(); }
+    });
+    paint();
+  };
+  const sharpen = () => {
+    if (!zoomSoft) return;
+    zoomSoft = { budgetMs: SHARPEN_MS, spent: 0, pending: false };
+    paint();
+    if (zoomSoft.pending) wheelRest = window.setTimeout(sharpen, 0);
+    else zoomSoft = null;
+  };
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     const rect = canvas.getBoundingClientRect();
@@ -3341,7 +3367,7 @@
     const after = toWorld(sx, sy);
     view.cx += before.x - after.x;
     view.cz += before.z - after.z;
-    paint();
+    wheelPaint();
   }, { passive: false });
 
   window.addEventListener('keydown', e => {
