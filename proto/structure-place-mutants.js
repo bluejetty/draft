@@ -46,7 +46,7 @@ const MUTANTS = [
     test: 'a beam of no length is not written at all' },
   { file: 'model/08-structure-roof.js',
     name: 'structure undo rides the wall step, and silently spends it',
-    find: "    undoStack.push({ kind: 'add-item', list, item });",
+    find: "    undoStack.push(foldSuiteRedim({ kind: 'add-item', list, item }));",
     with: "    undoStack.push({ kind: 'add', item });",
     test: 'undo takes back a placed column' },
   { file: 'model/08-structure-roof.js',

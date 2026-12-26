@@ -1285,6 +1285,16 @@
     if (removed.length) (step.restored = step.restored || []).push({ list: drawing.dimensions, items: removed });
     return step;
   };
+  // THE ONE LIST, THINNED WHERE IT STANDS. An undo step holds the list it put
+  // its strings on (foldRedim); a re-lay that made a new list left the step
+  // before it holding the old one, so with two moves made, the second UNDO
+  // took nothing off and the strings stood where the walls no longer were.
+  const keepDims = keep => {
+    if (!Array.isArray(drawing.dimensions)) { drawing.dimensions = []; return; }
+    const kept = drawing.dimensions.filter(keep);
+    drawing.dimensions.length = 0;
+    kept.forEach(dim => drawing.dimensions.push(dim));
+  };
   const foldRedim = step => {
     const redim = redimAfterMove();
     if (!redim) return step;
@@ -1293,6 +1303,34 @@
     if (redim.removed.length) {
       (step.restored = step.restored || [])
         .push({ list: drawing.dimensions, items: redim.removed });
+    }
+    return step;
+  };
+
+  // ── AND WHEN A SUITE MOVES (jb, 26 Dec 2026) ───────────────────────────
+  //
+  // The interior row lands on the suites' walls, so a suite put down, moved,
+  // turned, mirrored, hidden or taken off re-lays the auto strings of every
+  // floor it stands or stood on -- one that has them, as redimAfterMove --
+  // and the same step puts them back. `step` holds the suite as an 'add-item',
+  // a 'remove-item' or a 'props', before and after.
+  const foldSuiteRedim = step => {
+    const suites = [step.item, ...(step.edits || []).flatMap(e => [e.item, e.before])]
+      .filter(holo => holo?.source && H()?.isSuite(holo));
+    if (!suites.length) return step;
+    const on = new Set(suites.flatMap(holo => (H().levelsMoved(holo).walls || []).map(w => Number(w.levelId))));
+    const strung = new Set((drawing.dimensions || []).filter(d => d.auto === true && (d.view || 'plan') === 'plan')
+      .map(d => Number(d.levelId)));
+    // On a step that already re-laid them (put down, then dragged to its
+    // place), the strings from in between are neither placed nor swept.
+    const placed = (step.items || []).map(i => i.item), swept = (step.restored || []).flatMap(r => r.items);
+    [...on].filter(id => strung.has(id)).forEach(id => {
+      const result = placeAutoDims(id, 'plan');
+      if (result !== -1) gatherAutoDims(placed, swept, result);
+    });
+    if (placed.length || swept.length) {
+      step.items = placed.map(item => ({ list: drawing.dimensions, item }));
+      step.restored = [{ list: drawing.dimensions, items: swept }];
     }
     return step;
   };
@@ -1427,14 +1465,14 @@
       setAutoPointsOff(levelId, view, [...before, { side, layer: dim.layer, at: at[axis] }]);
       result = placeAutoDims(levelId, view);
       if (result !== -1 && stillThere()) {
-        drawing.dimensions = (drawing.dimensions || []).filter(d => !result.placed.includes(d));
+        keepDims(d => !result.placed.includes(d));
         result.removed.forEach(d => { if (!drawing.dimensions.includes(d)) drawing.dimensions.push(d); });
         result = -1;
       } else if (result !== -1) {
         const placed = result.placed, removed = result.removed;
         undoStack.push({ kind: 'node', undo: () => {
           setAutoPointsOff(levelId, view, before);
-          drawing.dimensions = (drawing.dimensions || []).filter(d => !placed.includes(d));
+          keepDims(d => !placed.includes(d));
           removed.forEach(d => { if (!drawing.dimensions.includes(d)) drawing.dimensions.push(d); });
         } });
         markDirty();
@@ -1447,7 +1485,7 @@
     const removed = result === -1 ? [] : result.removed;
     undoStack.push({ kind: 'node', undo: () => {
       setAutoPointsOff(levelId, view, before);
-      drawing.dimensions = (drawing.dimensions || []).filter(d => !placed.includes(d));
+      keepDims(d => !placed.includes(d));
       removed.forEach(d => { if (!drawing.dimensions.includes(d)) drawing.dimensions.push(d); });
     } });
     markDirty();
@@ -1518,7 +1556,7 @@
     const removed = result === -1 ? [] : result.removed;
     undoStack.push({ kind: 'node', undo: () => {
       setAutoPiecesOff(levelId, view, before);
-      drawing.dimensions = (drawing.dimensions || []).filter(d => !placed.includes(d));
+      keepDims(d => !placed.includes(d));
       removed.forEach(d => { if (!drawing.dimensions.includes(d)) drawing.dimensions.push(d); });
     } });
     markDirty();
@@ -1536,7 +1574,7 @@
     const removed = result === -1 ? [] : result.removed;
     undoStack.push({ kind: 'node', undo: () => {
       setAutoRowsOff(levelId, view, before);
-      drawing.dimensions = (drawing.dimensions || []).filter(dim => !placed.includes(dim));
+      keepDims(dim => !placed.includes(dim));
       removed.forEach(dim => { if (!drawing.dimensions.includes(dim)) drawing.dimensions.push(dim); });
     } });
     markDirty();
@@ -1578,7 +1616,7 @@
       setAutoRowsOff(levelId, view, before.rows);
       setAutoPointsOff(levelId, view, before.points);
       setAutoPiecesOff(levelId, view, before.pieces);
-      drawing.dimensions = (drawing.dimensions || []).filter(d => !placed.includes(d));
+      keepDims(d => !placed.includes(d));
       removed.forEach(d => { if (!drawing.dimensions.includes(d)) drawing.dimensions.push(d); });
       setSelection([]);
     } });
@@ -1606,6 +1644,8 @@
     });
     placed.push(...result.placed);
   };
+  const suiteWallsHere = (levelId, view) => (H()?.suiteWalls ? H().suiteWalls(drawing) : [])
+    .filter(wall => Number(wall.levelId) === Number(levelId) && (wall.view || 'plan') === view);
   // `opts.segmentsOnly`: the strings as they would lay, and nothing in the
   // drawing changed (deleteAutoDimPieces asks which stack a piece is in).
   const placeAutoDims = (levelId, view, opts = {}) => {
@@ -1676,6 +1716,7 @@
       // face a jamb was drawn against rather than near it.
       thicknessFt: openingThicknessFt(),
       faceOffsets: G.wallFaceOffsets,
+      suiteWalls: suiteWallsHere(levelId, wallView),
       // THE BEAM LINES, LOCATED ON THE OUTSIDE OF A FRAMING SHEET (Movie, 11
       // Oct: "put it on the EXT of the plan"). The same beams the column
       // stack below reads, and none on any other sheet.
@@ -1758,7 +1799,7 @@
     const made = [];
     const removed = [];
     const COLS = 'A-DIMS-COLS';
-    drawing.dimensions = (drawing.dimensions || []).filter(dimension => {
+    keepDims(dimension => {
       // EACH SHEET ITS OWN BEAM ROW (jb, 15 Dec 2026, "Each sheet its own
       // string"): a floor layout's column strings for the beam under it were
       // filed with that structure, on the FOUNDATION (or floor) sheet under,

@@ -3935,7 +3935,7 @@
     // the keys its copy has.
     const before = { ...holo };
     Object.assign(holo, change);
-    undoStack.push({ kind: 'props', edits: [{ item: holo, before }] });
+    undoStack.push(foldSuiteRedim({ kind: 'props', edits: [{ item: holo, before }] }));
     markDirty();
     paint();
     if (message) sayOnStrip(message);
@@ -4083,7 +4083,7 @@
     if (!map) { sayOnStrip(`${hologramNoun(holo)} has no ${isGenericHolo(holo) ? 'level' : 'floor'} ${step > 0 ? 'above' : 'below'} to go to in this drawing.`); return; }
     const before = { ...holo };
     if (sameMap(holo, map)) delete holo.levelMap; else holo.levelMap = map;
-    undoStack.push({ kind: 'props', edits: [{ item: holo, before }] });
+    undoStack.push(foldSuiteRedim({ kind: 'props', edits: [{ item: holo, before }] }));
     markDirty();
     paint();
     sayOnStrip(`${hologramNoun(holo)} is on ${suiteFloorName(holo)} \u2014 where it stands on the plan is unchanged.`);
@@ -4538,7 +4538,7 @@
           const next = suite ? null : 'suite';
           const before = { ...holo };
           if (next) holo.mode = next; else delete holo.mode;
-          undoStack.push({ kind: 'props', edits: [{ item: holo, before }] });
+          undoStack.push(foldSuiteRedim({ kind: 'props', edits: [{ item: holo, before }] }));
           markDirty();
           paint();
           sayOnStrip(next ? `${hologramNoun(holo)} is a SUITE \u2014 normal colours, moved and copied whole; edit it in its own file and REFRESH.`
@@ -4622,7 +4622,7 @@
           const at = drawing.holograms.indexOf(holo);
           if (at < 0) return;
           drawing.holograms.splice(at, 1);
-          undoStack.push({ kind: 'remove-item', list: drawing.holograms, index: at, item: holo });
+          undoStack.push(foldSuiteRedim({ kind: 'remove-item', list: drawing.holograms, index: at, item: holo }));
           markDirty();
           paint();
           sayOnStrip(`${hologramNoun(holo)} is gone \u2014 UNDO brings it back.`);
@@ -4765,7 +4765,7 @@
         delete h.fromShelf;
         return { item: h, before };
       });
-      undoStack.push({ kind: 'props', edits });
+      undoStack.push(foldSuiteRedim({ kind: 'props', edits }));
       markDirty();
       paint();
       // AND ITS SHELF, if this plan gave it one (reshelveHolograms, model/16).
@@ -5123,8 +5123,11 @@
         const at = (drawing?.holograms || []).indexOf(m.underlay);
         if (at >= 0) drawing.holograms.splice(at, 1);
         const top = undoStack[undoStack.length - 1];
-        if (top?.kind === 'add-item' && top.item === m.underlay) undoStack.pop();
+        if (top?.kind === 'add-item' && top.item === m.underlay) undoRedim(undoStack.pop());
         markDirty();
+      } else {
+        const top = undoStack[undoStack.length - 1];
+        if (top?.item === m.underlay) foldSuiteRedim(top);
       }
       sayOnStrip(commit ? `${hologramNoun(m.underlay)} is down \u2014 UNDO takes it off; its card has MOVE, turn and MIRROR.` : '');
       paint();
@@ -5134,8 +5137,8 @@
     if (m.before && !commit) (m.riders || []).forEach(r => Object.assign(r.item, r.before));
     if (m.before && commit && (m.before.x !== m.underlay.x || m.before.z !== m.underlay.z)) {
       // THE RIDERS GO INTO THE SAME STEP: one UNDO puts the assembly back.
-      undoStack.push({ kind: 'props', edits: [{ item: m.underlay, before: m.before },
-        ...(m.riders || []).map(r => ({ item: r.item, before: r.before }))] });
+      undoStack.push(foldSuiteRedim({ kind: 'props', edits: [{ item: m.underlay, before: m.before },
+        ...(m.riders || []).map(r => ({ item: r.item, before: r.before }))] }));
       markDirty();
     }
     sayOnStrip('');

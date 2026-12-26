@@ -3935,11 +3935,13 @@
       // own way back.
       step.undo();
     } else if (step.kind === 'add-item') {
+      undoRedim(step);   // the strings a suite re-laid (foldSuiteRedim)
       // Structure placement. The list is captured in the step, so this works
       // for columns and beams without knowing which it is holding.
       const at = step.list.indexOf(step.item);
       if (at >= 0) step.list.splice(at, 1);
     } else if (step.kind === 'props') {
+      undoRedim(step);
       // A DUST GOES BACK. The step holds each item and a copy of it as it
       // was, and the record is mutated IN PLACE rather than swapped for the
       // copy -- the selection, the properties panel and every painter hold
@@ -3971,6 +3973,7 @@
       // so every reference to the list stays good.
       step.lists.forEach(({ list, before }) => list.splice(0, list.length, ...before));
     } else if (step.kind === 'remove-item') {
+      undoRedim(step);
       // The mirror of 'add-item', and the same trick: the list is captured
       // in the step, so one branch puts a line, floor, outline, column or
       // beam back without knowing which it is holding.
