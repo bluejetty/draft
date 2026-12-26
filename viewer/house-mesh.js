@@ -341,7 +341,8 @@
       opens: o,
       // `t0`..`t1` the leaf along the wall; `hingeAtEnd` hangs it on its
       // far edge (a FRENCH door's second leaf), else on the hinge jamb's side.
-      leaf(face, t0, t1, mode, hingeAtEnd) {
+      // `side` -1 swings it to the other side (an OPPOSITE SWING pair).
+      leaf(face, t0, t1, mode, hingeAtEnd, side = 1) {
         if (!face) return;
         const len = t1 - t0;
         if (mode === 'lift') {
@@ -354,7 +355,7 @@
         // Along the wall from the hinge toward the latch.
         const towardLatch = hingeAtEnd === undefined ? !flipH : !hingeAtEnd;
         const ux = towardLatch ? U.x : -U.x, uz = towardLatch ? U.z : -U.z;
-        const sw = o.swingSign || 1;
+        const sw = (o.swingSign || 1) * side;
         const nx = N.x * sw, nz = N.z * sw;
         const hingeT = towardLatch ? t0 : t1;
         const hp = frame.at(hingeT, mid, h.y0);
@@ -685,7 +686,7 @@
       const door = doorOpener(h, frame, mid, lo, hi);
       // ONE LEAF over the opening `ta`..`tb` (as the elevation measures it),
       // within `clip`, framed or a plain slab, hung on its hinge for WALK.
-      const leafOf = (ta, tb, clip, framed, hingeAtEnd, mode) => {
+      const leafOf = (ta, tb, clip, framed, hingeAtEnd, mode, side = 1) => {
         const flipH = !!(h.opens && h.opens.hingeFlip === true);
         const hingeAtStart = hingeAtEnd === undefined ? !flipH : !hingeAtEnd;
         const G2 = window.DraftGeometry2D;
@@ -696,7 +697,7 @@
           : { members: [], panels: [], knob: null };
         const slab = h.look && h.look.slabColour ? rgbOf(h.look.slabColour) : null;
         const faces = doorLeafPieces(at, frame, mid, { ta, tb, ya: h.y0 }, clip, parts, slab || COLOURS.door, hingeAtStart, out);
-        if (door) faces.forEach(face => door.leaf(face, clip.t0, clip.t1, mode, hingeAtEnd));
+        if (door) faces.forEach(face => door.leaf(face, clip.t0, clip.t1, mode, hingeAtEnd, side));
       };
       // THE FRAME (jb, 28 Nov 2026): a ring of its own width and colour
       // round the glass or the leaf, 3" deep at the middle of the wall (no
@@ -776,8 +777,11 @@
       const pullY = Math.min((h.floor != null ? h.floor : h.y0) + 3, (h.y0 + h.y1) / 2);
       if (st === 'french') {
         const c = (g0 + g1) / 2, oc = (h.t0 + h.t1) / 2;
-        leafOf(h.t0, oc, { t0: g0, t1: c, y0: gy0, y1: gy1 }, true, false, 'swing');
-        leafOf(oc, h.t1, { t0: c, t1: g1, y0: gy0, y1: gy1 }, true, true, 'swing');
+        // OPPOSITE SWING: the leaf far from the hinge jamb goes the other
+        // way, as the plan draws it (render-2d.js).
+        const opp = door.opens.oppositeSwing === true;
+        leafOf(h.t0, oc, { t0: g0, t1: c, y0: gy0, y1: gy1 }, true, false, 'swing', opp && hingeFlip ? -1 : 1);
+        leafOf(oc, h.t1, { t0: c, t1: g1, y0: gy0, y1: gy1 }, true, true, 'swing', opp && !hingeFlip ? -1 : 1);
       } else if (st === 'slide' || st === 'bypass') {
         // Two panels; the one at the hinge jamb slides over the other.
         const c = (g0 + g1) / 2;
@@ -970,7 +974,8 @@
         } catch (e) { inSign = 1; }
         return { style: 'overhead', inSign };
       }
-      return { style: f.doorStyle || 'single', hingeFlip: f.hingeFlip === true, swingSign: f.swingFlip === true ? -1 : 1 };
+      return { style: f.doorStyle || 'single', hingeFlip: f.hingeFlip === true, swingSign: f.swingFlip === true ? -1 : 1,
+        oppositeSwing: f.oppositeSwing === true };
     };
     // Is the wall at `c` feet along it on the house's outline: inside a
     // floor loop on one side, not on the other?

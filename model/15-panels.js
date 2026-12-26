@@ -1743,6 +1743,7 @@
           : { garage: false, doorType: next.type, doorStyle: next.style, doorLeaf: next.leaf || null,
             // An OPENING keeps its head; any other door has none.
             archHead: next.style === 'opening' && opening.archHead === 'round' ? 'round' : undefined,
+            oppositeSwing: next.oppositeSwing === true ? true : undefined,
             // A door that comes in its own colours (the SLATE HALF GLASS) wears
             // them; picked away to one that does not, an untouched copy goes.
             ...lookFor(opening, next),

@@ -264,7 +264,7 @@ if (!window.DraftEstimates) {
   // row here is a row there, under the same mark. The keys are unchanged --
   // a price is stored against its key -- and the labels read as they did;
   // `mark` is the one new field, and the page prints it beside the item.
-  const STYLE_WORD = { single: '', french: 'FRENCH', pocket: 'POCKET', barn: 'BARN', slide: 'SLIDING', bypass: 'BYPASS', garden: 'GARDEN', sidelight: 'SIDELIGHT', overhead: 'OVERHEAD' };
+  const STYLE_WORD = { single: '', french: 'FRENCH', 'french-opposite': 'FRENCH OPPOSITE SWING', pocket: 'POCKET', barn: 'BARN', slide: 'SLIDING', bypass: 'BYPASS', garden: 'GARDEN', sidelight: 'SIDELIGHT', overhead: 'OVERHEAD' };
   const schedulesOf = d => window.DraftSchedules.openingSchedules(
     { fenestrations: d.fenestrations, levels: d.levels, metric: d.metric });
   const doorRows = d => {
