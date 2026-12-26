@@ -986,6 +986,18 @@
     const px = Math.min(SNAP_CEILING_PX, Math.max(snapFloorPx(kind, view.scale), ft * view.scale));
     return px / view.scale;
   };
+  // A SUITE'S COLOURED LINE MEETING ANOTHER SUITE'S (jb, 26 Dec 2026: "it
+  // will be easier to snap those together if i'm zoomed out" -- "increase it
+  // a bit but not too much haha"). Three inches is a pixel or two with a
+  // whole care home on the screen, so this one catch holds eight pixels
+  // there, and never more than a foot on the plan. Zoomed in it is the three
+  // inches it was; the shell wall's own snap stays at three.
+  const SUITE_LINE_FLOOR_PX = 8, SUITE_LINE_MAX_FT = 1;
+  const suiteLineReachFt = () => {
+    const ft = reachFt('suite');
+    if (ft <= 0) return ft;
+    return Math.max(ft, Math.min(SUITE_LINE_MAX_FT, SUITE_LINE_FLOOR_PX / view.scale));
+  };
   // ── EVERY RUN AND LOOP ON THE LEVEL FEEDS ONE MAGNET (Movie, 19 Oct) ──
   //
   // "id like the lines / walls / areas / floors/ roofs etc to all act in

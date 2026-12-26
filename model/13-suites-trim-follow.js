@@ -5292,7 +5292,7 @@
     m.lineLock = null;
     if (m.hologram && !m.pointLock && H()?.suiteLineSnap) {
       const lock = H().suiteLineSnap(m.underlay, holograms().filter(o => o !== m.underlay && !o.hidden),
-        activeLevelId(), reachFt('suite'));
+        activeLevelId(), suiteLineReachFt());
       if (lock) {
         const held = squaredAxis(m.from, at);
         m.underlay.x += held === 'x' ? 0 : lock.dx;

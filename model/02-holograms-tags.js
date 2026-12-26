@@ -194,14 +194,14 @@
     // its top and bottom, in its file's colour, 2 ft past each corner so it
     // is easy to see and to grab; the pair a held suite has caught, bright.
     // The gold registration corner keeps its ring; nothing else does now.
-    const lineLock = traceMoving?.hologram ? traceMoving.lineLock : null;
+    const lineLock = (traceMoving?.hologram ? traceMoving.lineLock : moveState?.drag?.lineLock) || null;
     let litLines = 0;
     const drawnLines = [];
     holograms().filter(holo => !holo.hidden).forEach(holo => {
       const ink = H().colourOf?.(holo, drawing)?.ink || null;
       (H().suiteEndLines?.(holo, activeLevelId()) || []).forEach(L => {
         drawnLines.push({ L, holo, ink: ink || SUPER_NODE_INK });
-        const bright = !!lineLock && ((traceMoving.underlay === holo && lineLock.mine.end === L.end)
+        const bright = !!lineLock && ((lineLock.holo === holo && lineLock.mine.end === L.end)
           || (lineLock.other === holo && lineLock.line.end === L.end));
         if (bright) litLines += 1;
         const a = toS(L.ea), b = toS(L.eb);
