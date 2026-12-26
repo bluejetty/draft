@@ -2290,6 +2290,9 @@ if (!window.DraftDrawingFormat) {
         riseFt,
         risers: Number.isInteger(risers) && risers > 0 ? risers : 1,
         treadRunIn: positive(stair?.treadRunIn, 10.5),
+        // PUBLIC (jb, 26 Dec 2026): laid out by STANDARDS' PUBLIC numbers.
+        // Written only then; a stair without it is PRIVATE.
+        ...(stair?.use === 'public' ? { use: 'public' } : {}),
         rail: oneOf(stair?.rail, ['left', 'right', 'both', 'none'], 'left'),
         shape,
         turn: oneOf(stair?.turn, ['left', 'right'], 'right'),

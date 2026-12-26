@@ -2928,7 +2928,7 @@
     const clearIn = headroomFt * 12
       + window.DraftLevelAssembly.levelFloorFt(assemblyFor(stair.levelId)) * 12;
     const slots = clearIn / layout.riserIn;
-    const runStep = SG.STAIR_TREAD_RUN_IN / 12;
+    const runStep = layout.treadRunIn / 12;
     const inchUp = ft => Math.ceil(ft * 12 - 0.0001) / 12;
     const noseFt = STAIR_OPENING_NOSING_MIN_IN / 12;
     // EACH LEG AS WIDE AS IT IS (stairLegFrame): a leg wider on the wall
@@ -3413,7 +3413,7 @@
       landFt: stairWidthFt + SG.STAIR_LANDING_EXTRA_IN / 12, // the landing as drawn (stairShapeSplit)
       finishIn: STAIR_OPENING_FINISH_IN,
       gapIn: STAIR_BEAM_CLEAR_IN,
-      runStepFt: SG.STAIR_TREAD_RUN_IN / 12,
+      runStepFt: layout.treadRunIn / 12,
       softInterior: lowest,   // rule B: basement stairs prefer interior, softly
       lowerStair,
       // THE GARAGE SQUARE under this floor: no candidate may stand in it.
@@ -3458,7 +3458,7 @@
       widthFt,
       riseFt: sug.layout.riseFt,
       risers: sug.layout.risers,
-      treadRunIn: SG.STAIR_TREAD_RUN_IN,
+      treadRunIn: sug.layout.treadRunIn,
       rail: stairRailSide,
       shape: sug.stair.shape,
       turn: sug.stair.turn,
@@ -3473,12 +3473,11 @@
   // stair stores its top run and derives the rest. drawing-format.js:598 says
   // start is the upper-floor nosing; the direction is start -> end, downhill.
   const stairEndPoint = (shape, layout) => {
-    const SG = window.DraftStairGeometry;
     const dx = shape.end.x - shape.start.x, dz = shape.end.z - shape.start.z;
     const len = Math.hypot(dx, dz) || 1;
     const firstLen = shape.shape === 'straight' ? layout.runFt
       : (shape.splitTreads || Math.max(1, Math.floor((layout.treads - 1) / 2)))
-        * SG.STAIR_TREAD_RUN_IN / 12;
+        * layout.treadRunIn / 12;
     return {
       x: shape.start.x + (dx / len) * firstLen,
       y: 0,
@@ -3495,7 +3494,7 @@
   // caller pushes it only once stairPlacementLegal says the well still fits.
   const buildStackedStair = (below, levelId, layout, widthFt, id) => {
     const SG = window.DraftStairGeometry;
-    const runStep = SG.STAIR_TREAD_RUN_IN / 12;
+    const runStep = layout.treadRunIn / 12;
     const dxb = below.end.x - below.start.x, dzb = below.end.z - below.start.z;
     const lb = Math.hypot(dxb, dzb) || 1;
     const d = { x: dxb / lb, z: dzb / lb };
@@ -3510,7 +3509,8 @@
       widthFt,
       riseFt: layout.riseFt,
       risers: layout.risers,
-      treadRunIn: SG.STAIR_TREAD_RUN_IN,
+      treadRunIn: layout.treadRunIn,
+      ...(layout.use ? { use: layout.use } : {}),
       rail: below.rail,
       shape: below.shape || 'straight',
       turn: below.turn || 'right',
@@ -3570,7 +3570,7 @@
       });
       const pSplit = SG.stairShapeSplit(probe, layout);
       const Fu = pSplit ? SG.stairLegFrame(probe, pSplit) : null;
-      const Lu = Fu ? Fu.landU : SG.stairLandFt(widthFt);
+      const Lu = Fu ? Fu.landU : SG.stairLandFt(widthFt, layout);
       const cvu = Fu && pSplit.shape === 'L' ? (Fu.lo1 + Fu.v1) / 2 : (-widthFt / 2 + Lu / 2);
       const start = {
         x: landingCentre.x - du.x * (run1u + Lu / 2) - perpU.x * cvu,
@@ -3607,10 +3607,11 @@
     const planStairs = (drawing?.stairs || [])
       .filter(stair => (stair.view || 'plan') === 'plan');
     if (planStairs.some(stair => Number(stair.levelId) === Number(levelId))) return null;
-    const layout = SG.stairLayout(descent.riseFt);
     const below = idx > 0
       ? planStairs.find(stair => Number(stair.levelId) === Number(floors[idx - 1].id))
       : null;
+    // A flight stacked on a PUBLIC one is PUBLIC.
+    const layout = SG.stairLayout(descent.riseFt, null, below);
     // RULE B: a basement descent running beside an exterior wall makes every
     // flight stacked above it wider on the wall side -- 3'-9" over a 3'-0"
     // basement run (jb, 23 Nov 2026: "always place upstairs as 3-9W and
@@ -3851,7 +3852,7 @@
       widthFt,
       riseFt: layout.riseFt,
       risers: layout.risers,
-      treadRunIn: SG.STAIR_TREAD_RUN_IN,
+      treadRunIn: layout.treadRunIn,
       rail: stairRailSide,
       shape: 'straight',
       turn: 'right',
@@ -4087,7 +4088,7 @@
   // AUTO STAIR flight's are, by the same two calls, and one UNDO takes the
   // three back.
   const stairPickCard = document.querySelector('[data-stair-pick]');
-  let stairHand = { shape: 'straight', turn: 'right', up: false, allLevels: true,
+  let stairHand = { shape: 'straight', turn: 'right', up: false, allLevels: true, use: 'private',
     widthIn: Math.max(36, window.DraftStairGeometry?.STAIR_MIN_WIDTH_IN || 36), at: null };
   // THE FLOOR A FLIGHT PLACED FROM HERE IS FILED ON: this one going DOWN; the
   // one above going UP -- from the basement plan, the lowest floor.
@@ -4103,7 +4104,7 @@
     const levelId = stairHandLevel();
     const SG = window.DraftStairGeometry;
     const descent = levelId == null ? null : SG.stairDescent(levelId, stairLevels());
-    return descent && descent.riseFt > 0 ? { levelId, layout: SG.stairLayout(descent.riseFt) } : null;
+    return descent && descent.riseFt > 0 ? { levelId, layout: SG.stairLayout(descent.riseFt, null, stairHand.use) } : null;
   };
   // THE WAY IT RUNS, as the hand points it (jb, 19 Nov: "when i'm placing
   // the stairs the T-Square isn't locking"): node snap first, as the first
@@ -4145,12 +4146,14 @@
     });
     stairPickCard.querySelectorAll('[data-stair-levels]').forEach(btn =>
       btn.setAttribute('aria-pressed', String((btn.dataset.stairLevels === 'all') === stairHand.allLevels)));
+    stairPickCard.querySelectorAll('[data-stair-use]').forEach(btn =>
+      btn.setAttribute('aria-pressed', String(btn.dataset.stairUse === stairHand.use)));
     const turns = stairPickCard.querySelector('[data-stair-turns]');
     if (turns) turns.hidden = stairHand.shape === 'straight';
     // THE WIDTH IT WILL PLACE, never under the office's least.
     const width = stairPickCard.querySelector('[data-stair-width]');
     if (width && document.activeElement !== width) {
-      width.min = String(window.DraftStairGeometry.STAIR_MIN_WIDTH_IN);
+      width.min = String(stairMinWidthIn(stairHand));
       width.value = String(stairHand.widthIn);
     }
     const said = stairPickCard.querySelector('[data-stair-pick-say]');
@@ -4183,7 +4186,8 @@
       start: shaped.start, end: shaped.end,
       levelId, view: 'plan',
       widthFt: stairHand.widthIn / 12,
-      riseFt: layout.riseFt, risers: layout.risers, treadRunIn: SG.STAIR_TREAD_RUN_IN,
+      riseFt: layout.riseFt, risers: layout.risers, treadRunIn: layout.treadRunIn,
+      ...(layout.use ? { use: layout.use } : {}),
       rail: stairRailSide, shape: shaped.shape, turn: shaped.turn, winders: 0,
     };
     drawing.stairs.push(stair);
@@ -4261,7 +4265,7 @@
     const stackOnto = (from, levelId) => {
       const descent = SG.stairDescent(levelId, levels);
       if (!descent || !(descent.riseFt > 0)) return null;
-      const layout = SG.stairLayout(descent.riseFt);
+      const layout = SG.stairLayout(descent.riseFt, null, placed);
       const cand = buildStackedStair(from, levelId, layout, Number(placed.widthFt) || from.widthFt, nextId);
       delete cand.auto;
       cand.view = view;
@@ -4338,10 +4342,21 @@
   stairPickCard?.querySelectorAll('[data-stair-levels]').forEach(btn => btn.addEventListener('click', () => {
     stairHand.allLevels = btn.dataset.stairLevels === 'all'; syncStairPick(); paint();
   }));
+  // PRIVATE OR PUBLIC (jb, 26 Dec 2026): the flight takes that set of
+  // STANDARDS' numbers, and the WIDTH box moves to its least when the other
+  // set's least was all it held.
+  stairPickCard?.querySelectorAll('[data-stair-use]').forEach(btn => btn.addEventListener('click', () => {
+    const was = stairMinWidthIn(stairHand);
+    const stock = stairHand.widthIn === Math.max(36, was);
+    stairHand.use = btn.dataset.stairUse === 'public' ? 'public' : 'private';
+    const least = stairMinWidthIn(stairHand);
+    stairHand.widthIn = stock ? Math.max(36, least) : Math.max(least, stairHand.widthIn);
+    syncStairPick(); sayOnStrip(stairHandSay()); paint();
+  }));
   stairPickCard?.querySelector('[data-stair-width]')?.addEventListener('change', e => {
     const inches = Math.round(Number(e.target.value));
     // NEVER UNDER THE OFFICE'S LEAST (STANDARDS, STAIRS).
-    const least = window.DraftStairGeometry.STAIR_MIN_WIDTH_IN;
+    const least = stairMinWidthIn(stairHand);
     stairHand.widthIn = Number.isFinite(inches) ? Math.min(72, Math.max(least, inches)) : Math.max(36, least);
     e.target.value = String(stairHand.widthIn);
     paint();
@@ -4533,7 +4548,28 @@
     sayOnStrip(`${said} UNDO puts it back.`);
     return true;
   };
-  const stairMinWidthIn = () => window.DraftStairGeometry.STAIR_MIN_WIDTH_IN;
+  const stairMinWidthIn = stair => window.DraftStairGeometry.stairStandards(stair).minWidthIn;
+  // PRIVATE OR PUBLIC, on a stair already drawn (OBJ / PROP's USE): its
+  // risers, treads and well laid again by that set of numbers. Its width is
+  // the drafter's and is left, and said when PUBLIC wants more.
+  const setStairUse = (stair, use) => {
+    const SG = window.DraftStairGeometry;
+    const next = use === 'public' ? 'public' : 'private';
+    if (SG.stairUseOf(stair) === next) return true;
+    const done = stairEditMatched(stair, () => editStair(stair, st => {
+      if (next === 'public') st.use = 'public'; else delete st.use;
+      return null;
+    }));
+    if (!done) return done;
+    const F = window.DraftFormatters;
+    const layout = SG.stairCurrentLayout(stair, stairLevels());
+    const least = stairMinWidthIn(stair);
+    const narrow = Number(stair.widthFt) * 12 < least - 1e-6;
+    sayOnStrip(`STAIR ${next.toUpperCase()} -- ${layout.risers} risers at ${F.formatInchesOnly(layout.riserIn)}, treads run ${F.formatInchesOnly(layout.treadRunIn)}, its run ${F.formatArchitecturalInches(layout.runFt * 12)}.`
+      + (narrow ? ` It is ${F.formatInchesOnly(Number(stair.widthFt) * 12)} wide, under the ${F.formatInchesOnly(least)} least -- set its WIDTH.` : '')
+      + ' UNDO puts it back.');
+    return done;
+  };
   // `follow`: the stair is being lined up with another (CHANGE BOTH
   // FLIGHTS), so its own LOCK does not hold it -- where its part stands is only noted.
   const editStair = (stair, change, { follow = false } = {}) => {
@@ -4643,7 +4679,7 @@
     if (split.shape !== 'U') return 0;
     const gapNow = Number.isFinite(Number(st.uGapIn)) && st.uGapIn != null ? Number(st.uGapIn) : SG.STAIR_U_GAP_IN;
     const floorIn = Math.min(SG.STAIR_U_GAP_IN, gapNow);
-    const midIn = split.midTreads * SG.stairStandards().treadRunIn;
+    const midIn = split.midTreads * SG.stairStandards(st).treadRunIn;
     const target = split.sepFt * 12 - grow * 12;
     const gap = Math.min(SG.STAIR_U_GAP_MAX_IN, Math.max(floorIn, target));
     if (Math.abs(gap - gapNow) > 1e-6) st.uGapIn = Math.round(gap * 8) / 8;
@@ -4654,8 +4690,8 @@
     const split = SG.stairShapeSplit(stair, SG.stairCurrentLayout(stair, stairLevels()));
     if (!split) return setStairWidth(stair, inches);
     const want = Math.round(Number(inches) * 8) / 8;
-    if (!Number.isFinite(want) || want < stairMinWidthIn()) {
-      sayOnStrip(`STAIR WIDTH -- ${stairMinWidthIn()}" at the least.`);
+    if (!Number.isFinite(want) || want < stairMinWidthIn(stair)) {
+      sayOnStrip(`STAIR WIDTH -- ${stairMinWidthIn(stair)}" at the least.`);
       return false;
     }
     const legs = split.shape === 'U' ? [0, 1, 2] : [0, 1];
@@ -4804,7 +4840,7 @@
     const ok = editStair(stair, st => {
       if (key === 2) {
         const split = SG.stairShapeSplit(st, SG.stairCurrentLayout(st, stairLevels()));
-        const midIn = split.midTreads * SG.stairStandards().treadRunIn;
+        const midIn = split.midTreads * SG.stairStandards(st).treadRunIn;
         const gap = Math.round((split.sepFt + d) * 12 * 16) / 16;
         if (gap < Math.max(0, midIn - 1e-6) || gap > SG.STAIR_U_GAP_MAX_IN) {
           refused = `FROM WALL -- ${gap < midIn ? `the middle flight needs ${window.DraftFormatters.formatInchesOnly(midIn)} between the flights`
@@ -4831,8 +4867,8 @@
   const setStairWidth = (stair, inches) => {
     const SG = window.DraftStairGeometry;
     const want = Math.round(Number(inches) * 8) / 8;
-    if (!(want >= stairMinWidthIn())) {
-      sayOnStrip(`STAIR WIDTH -- ${stairMinWidthIn()}" at the least.`);
+    if (!(want >= stairMinWidthIn(stair))) {
+      sayOnStrip(`STAIR WIDTH -- ${stairMinWidthIn(stair)}" at the least.`);
       return false;
     }
     const split = SG.stairShapeSplit(stair, SG.stairCurrentLayout(stair, stairLevels()));
@@ -4843,7 +4879,7 @@
         const legs = split.shape === 'U' ? [0, 1, 2] : [0, 1];
         const before = legs.map(i => SG.stairFlightWidthFt(st, i) * 12);
         legs.forEach((leg, k) => {
-          const to = leg === 0 ? want : Math.max(stairMinWidthIn(), before[k] + by);
+          const to = leg === 0 ? want : Math.max(stairMinWidthIn(stair), before[k] + by);
           pushed += flightWidthInto(st, leg, to);
         });
         return null;
@@ -4868,7 +4904,7 @@
       }
       if (Array.isArray(st.flightWidthIn)) {
         const by = want - (Number(st.widthFt) || 3) * 12;
-        st.flightWidthIn = st.flightWidthIn.map(v => (Number.isFinite(Number(v)) && v != null ? Math.max(stairMinWidthIn(), Number(v) + by) : null));
+        st.flightWidthIn = st.flightWidthIn.map(v => (Number.isFinite(Number(v)) && v != null ? Math.max(stairMinWidthIn(stair), Number(v) + by) : null));
       }
       st.widthFt = want / 12;
       return null;
@@ -5085,7 +5121,7 @@
   // worked out again after, so the 9" stays on the wall side. UNTICKED, an
   // edit is the one flight's alone, as before.
   const STAIR_MATCH_FIELDS = ['shape', 'turn', 'winders', 'lowerWinders', 'midRisers',
-    'landExtraU', 'landExtraV', 'uGapIn', 'widthFt', 'flightWidthIn', 'flightFix', 'upperLandExtraIn', 'rail', 'underside', 'riserBoards'];
+    'landExtraU', 'landExtraV', 'uGapIn', 'widthFt', 'flightWidthIn', 'flightFix', 'upperLandExtraIn', 'rail', 'underside', 'riserBoards', 'use'];
   const stairStackMates = stair => (stair ? stairStackOf(stair) : [])
     .filter(st => (st.view || 'plan') === (stair.view || 'plan'));
   const stairMatchOnto = (src, mate) => editStair(mate, st => {
@@ -5229,15 +5265,15 @@
   const stepStairRisers = (stair, by) => {
     const SG = window.DraftStairGeometry;
     const layout = SG.stairCurrentLayout(stair, stairLevels());
-    const range = SG.stairRiserRange(layout.riseFt);
+    const range = SG.stairRiserRange(layout.riseFt, stair);
     const next = layout.risers + by;
     const F = window.DraftFormatters;
     if (!range || next < range.fewest) {
-      sayOnStrip(`STAIR -- ${next} risers would be ${F.formatInchesOnly(layout.riseFt * 12 / next)} each, over the ${F.formatInchesOnly(SG.STAIR_MAX_RISER_IN)} most.`);
+      sayOnStrip(`STAIR -- ${next} risers would be ${F.formatInchesOnly(layout.riseFt * 12 / next)} each, over the ${F.formatInchesOnly(SG.stairStandards(stair).maxRiserIn)} most.`);
       return false;
     }
     if (next > range.most) {
-      sayOnStrip(`STAIR -- ${next} risers would be ${F.formatInchesOnly(layout.riseFt * 12 / next)} each, under the ${F.formatInchesOnly(SG.STAIR_MIN_RISER_IN)} least.`);
+      sayOnStrip(`STAIR -- ${next} risers would be ${F.formatInchesOnly(layout.riseFt * 12 / next)} each, under the ${F.formatInchesOnly(SG.stairStandards(stair).minRiserIn)} least.`);
       return false;
     }
     const was = undoStack.length;
@@ -5246,7 +5282,7 @@
     const steps = undoStack.splice(was);
     if (steps.length === 1) undoStack.push(steps[0]);
     else if (steps.length) undoStack.push({ kind: 'batch', steps });
-    if (done) sayOnStrip(`STAIR ${next} risers at ${F.formatInchesOnly(layout.riseFt * 12 / next)} -- its run ${F.formatArchitecturalInches(Math.max(1, next - 1) * SG.STAIR_TREAD_RUN_IN)}. UNDO puts it back.`);
+    if (done) sayOnStrip(`STAIR ${next} risers at ${F.formatInchesOnly(layout.riseFt * 12 / next)} -- its run ${F.formatArchitecturalInches(Math.max(1, next - 1) * layout.treadRunIn)}. UNDO puts it back.`);
     return done;
   };
 
@@ -5543,7 +5579,7 @@
         widthFt: run.widthFt,
         riseFt: layout.riseFt,
         risers: layout.risers,
-        treadRunIn: SG.STAIR_TREAD_RUN_IN,
+        treadRunIn: layout.treadRunIn,
         rail: stairRailSide,
         shape: 'straight',
         turn: 'right',
