@@ -1374,7 +1374,9 @@
   const moveSeek = (d, dx, dz, axis) => {
     const catchAt = at => (axis ? axisCatch(at, axis, d.magnet) : pointCatch(at, d.magnet));
     const by = (from, hit) => ({ dx: dx + hit.land.x - from.x, dz: dz + hit.land.z - from.z, lit: hit });
-    const hand = { x: d.at.x + dx, z: d.at.z + dz };
+    // A suite held by the end of its line catches with its corner (`catchAt`).
+    const held = d.catchAt || d.at;
+    const hand = { x: held.x + dx, z: held.z + dz };
     const own = catchAt(hand);
     if (own) return by(hand, own);
     let best = null;

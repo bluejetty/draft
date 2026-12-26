@@ -101,7 +101,7 @@ const MUTANTS = [
     test: 'on SITE a hologram is picked by its lot line' },
   { file: 'model/09-draw-move-stretch.js',
     name: 'a hologram is not taken by its corners',
-    find: "    entries.filter(e => e.type === 'hologram').forEach(({ item }) => hologramCorners(item)\n      .forEach(v => pts.push({ x: v.x, z: v.z, node: true })));\n",
+    find: "      else hologramCorners(item).forEach(v => pts.push({ x: v.x, z: v.z, node: true }));\n",
     with: "",
     test: 'on SITE a hologram is picked by its lot line' },
 ];

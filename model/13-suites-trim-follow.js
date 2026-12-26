@@ -5196,6 +5196,9 @@
   window.addEventListener('pointerdown', event => {
     if (traceMoving || event.target !== canvas || event.button !== 0) return;
     if (activeTool !== RESTING_TOOL) return;
+    // MOVE WITH SEVERAL THINGS PICKED takes them all (model/09 moveGrabAt):
+    // this drag would carry the one suite off and leave the rest behind.
+    if (moveState?.on && selection.length > 1) return;
     const at = tracePoint(event);
     const holo = suiteLineAt(event) || holograms().filter(h => !h.hidden).find(h => suiteGrabAt(h, at));
     if (!holo) return;
@@ -5209,13 +5212,17 @@
   // a house node or face corner it is brought to (suitePointLock), before
   // the end lines and the shell are asked -- a point beats a line. A press
   // away from the corners holds the suite loosely, as before.
+  // BY THE END OF ITS COLOURED LINE since 26 Dec 2026, not the corner itself
+  // (suiteLineTips): anywhere in the tip's ring takes it, and the corner that
+  // tip belongs to is what lands on the house.
+  const SUITE_TIP_GRAB_PX = 9;
   const suiteGrabAt = (holo, at) => {
-    if (!holo || !at || !H()?.suiteSuperNodes) return null;
-    const r = reachFt(NODE_REACH);
+    if (!holo || !at) return null;
+    const r = Math.max(reachFt(NODE_REACH), SUITE_TIP_GRAB_PX / view.scale);
     let best = null;
-    H().suiteSuperNodes(holo, activeLevelId()).forEach(n => {
-      const d = Math.hypot(n.point.x - at.x, n.point.z - at.z);
-      if (d <= r && (!best || d < best.d)) best = { d, p: { x: n.point.x, z: n.point.z } };
+    suiteLineTips(holo).forEach(t => {
+      const d = Math.hypot(t.point.x - at.x, t.point.z - at.z);
+      if (d <= r && (!best || d < best.d)) best = { d, p: { x: t.point.x, z: t.point.z, corner: t.corner } };
     });
     return best ? best.p : null;
   };
@@ -5223,7 +5230,8 @@
   // null. The house's points only: suite meets suite by the end lines.
   const suitePointLock = m => {
     if (!m.grab || !snapLive()) return null;
-    const at = { x: m.grab.x + (m.underlay.x - m.before.x), z: m.grab.z + (m.underlay.z - m.before.z) };
+    const own = m.grab.corner || m.grab;
+    const at = { x: own.x + (m.underlay.x - m.before.x), z: own.z + (m.underlay.z - m.before.z) };
     m.magnet ||= { nodes: nodeEnds({ faces: false }), corners: actLikeNodes(), segs: [] };
     const hit = pointCatch(at, m.magnet);
     return hit ? { dx: hit.land.x - at.x, dz: hit.land.z - at.z, lit: hit } : null;

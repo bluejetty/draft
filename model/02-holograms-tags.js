@@ -139,6 +139,14 @@
   const SUPER_NODE_GLOW = 'rgba(30, 242, 255, 0.95)';
   // A HOLOGRAM'S SUPER NODES, placed, on this level.
   const hologramSuperNodes = holo => (H()?.suiteSuperNodes ? H().suiteSuperNodes(holo, activeLevelId()) : []);
+  // THE NODES A SUITE IS HELD BY (jb, 26 Dec 2026: "the node is on the corner
+  // of the suite, i'd like the node to be on the end of the colored line so i
+  // don't accidently grab a part of the suite, will be easiest to grab and
+  // place at the ends"): the two tips of each end line, 2 ft clear of the
+  // walls. `corner` is the suite's own corner that tip belongs to -- what
+  // lands on the house when the tip is dragged.
+  const suiteLineTips = holo => (H()?.suiteEndLines?.(holo, activeLevelId()) || [])
+    .flatMap(L => [{ point: L.ea, corner: L.a }, { point: L.eb, corner: L.b }]);
   // THE COLOUR A SHELF'S SUITE WEARS ON THE PLAN: that of the hologram file
   // named for the shelf (EDIT ON SHELF names the shelf for the file, and a
   // shelf saved as a suite is filed under the shelf's name), or none.
@@ -193,7 +201,7 @@
     // A SUITE'S END LINES, NOT ITS CORNER RINGS (Movie, 25 Oct): a line on
     // its top and bottom, in its file's colour, 2 ft past each corner so it
     // is easy to see and to grab; the pair a held suite has caught, bright.
-    // The gold registration corner keeps its ring; nothing else does now.
+    // A ring on each tip since 26 Dec 2026, the registration corner's gold.
     const lineLock = (traceMoving?.hologram ? traceMoving.lineLock : moveState?.drag?.lineLock) || null;
     let litLines = 0;
     const drawnLines = [];
@@ -214,8 +222,14 @@
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
         ctx.restore();
       });
-      hologramSuperNodes(holo).forEach(n => {
-        if (n.registration === true) superDot(n.point, { ring: true, ink, gold: true });
+      // A RING ON EACH TIP, where the hand takes it; gold on the end of the
+      // registration corner's own line (suiteLineTips).
+      const gold = hologramSuperNodes(holo).find(n => n.registration === true)?.point;
+      let goldDone = false;
+      suiteLineTips(holo).forEach(t => {
+        const isGold = !goldDone && !!gold && Math.hypot(t.corner.x - gold.x, t.corner.z - gold.z) < 1e-6;
+        if (isGold) goldDone = true;
+        superDot(t.point, { ring: true, ink, gold: isGold });
       });
     });
     // JOINED, THE TWO COLOURS TAKE TURNS (Movie, 25 Oct: "when the 2 suites
