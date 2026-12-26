@@ -2848,10 +2848,23 @@
   const paintBgHolograms = entry => {
     const H = window.DraftHologram;
     if (!H || !drawing || !(drawing.holograms || []).length) return;
-    const shells = { ...drawing, holograms: drawing.holograms.map(holo => ({ ...holo,
-      source: { ...(holo.source || {}), holograms: [] } })) };
+    // THE SAME SHELLS EVERY PAINT, so what hologram.js keeps against them (its
+    // pictures, the shell's share) is still theirs the next time.
+    if (bgShells.of !== drawing) { bgShells.of = drawing; bgShells.saved = {}; }
+    Object.keys(bgShells.saved).forEach(k => { if (!(k in drawing)) delete bgShells.saved[k]; });
+    const shells = Object.assign(bgShells.saved, drawing, { holograms: drawing.holograms.map(holo => ({ ...holo,
+      source: shellSource(holo.source) })) });
     H.paint(ctx, toS, shells, Number(entry.levelId), { view: entry.viewId, show: { demo: false },
-      paperColor: skin['surface-page'], noWords: true });
+      paperColor: skin['surface-page'], noWords: true,
+      pictures: true, pictureKey: String(modelEpoch), pictureSet: `bg:${entry.levelId}:${entry.viewId}`, soft: zoomSoft });
+  };
+  const bgShells = { of: null, saved: null };
+  const shellSources = new WeakMap();
+  const shellSource = source => {
+    if (!source || typeof source !== 'object') return { holograms: [] };
+    if (!(source.holograms || []).length) return source;
+    if (!shellSources.has(source)) shellSources.set(source, { ...source, holograms: [] });
+    return shellSources.get(source);
   };
   const paintBackgrounds = () => {
     bgEntries().forEach(entry => withBg(entry, () => {
