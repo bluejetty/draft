@@ -20,7 +20,7 @@ const box = (p, x0, x1, z0, z1, extra) => [W(`${p}1`, [x0, z0], [x1, z0], extra)
   W(`${p}3`, [x1, z1], [x0, z1], extra), W(`${p}4`, [x0, z1], [x0, z0], extra)];
 // A 20 x 15 suite with a room name in it.
 const SUITE = { version: 1, levels: LEVELS, activeLevelIdx: 3, ...EMPTY, walls: box('s', 0, 20, 0, 15),
-  roomTags: [{ id: 't1', levelId: 3, view: 'plan', kind: 'room', name: 'BEDROOM', point: { x: 10, y: 0, z: 7 } }] };
+  roomTags: [{ id: 1, levelId: 3, name: 'BEDROOM', at: { x: 10, y: 0, z: 7 } }] };
 const HOUSE = { version: 1, board: 'drafting', planTurn: 0, levels: LEVELS, activeLevelIdx: 3, ...EMPTY,
   nextDrawingItemId: 20, walls: [...box('m', 0, 60, 0, 30), ...box('u', 5, 55, 40, 60, { levelId: 5 })],
   holograms: [{ id: 'h1', name: 'suite-a', mode: 'suite', x: 20, z: 5, angleDeg: 0, pivotX: 10, pivotZ: 7.5, source: SUITE }] };
@@ -73,16 +73,17 @@ test('SUITES: FULL, then its walls alone, then off, then back -- and it is remem
   await open(page);
   const saved = await page.evaluate(() => JSON.stringify(serializeDrawing()));
   await expect(suites(page)).toHaveText('SUITES: FULL');
+  expect(await inkOn(page, [20, 7], [20, 18]), 'its left wall is drawn').toBeGreaterThan(50);
   expect(await page.evaluate(() => window.__off[0]), 'in full: nothing left out').toEqual([]);
   await suites(page).click();
   await expect(suites(page)).toHaveText('SUITES: WALLS');
   const off = await page.evaluate(() => window.__off[window.__off.length - 1]);
   expect(off).toEqual(expect.arrayContaining(['A-FIXT', 'A-FL-FLOORING']));
   expect(off.filter(l => /WALL|DOOR$|GLAZ/.test(l)), 'its walls, doors and windows stay').toEqual(['A-DIMS-DOOR'].filter(l => off.includes(l)));
-  expect(await inkOn(page, [22, 20], [38, 20]), 'its bottom wall is drawn').toBeGreaterThan(50);
+  expect(await inkOn(page, [20, 7], [20, 18]), 'its walls are still drawn').toBeGreaterThan(50);
   await suites(page).click();
   await expect(suites(page)).toHaveText('SUITES: OFF');
-  expect(await inkOn(page, [22, 20], [38, 20]), 'nothing of it left').toBeLessThan(GRID_ONLY);
+  expect(await inkOn(page, [20, 7], [20, 18]), 'nothing of it left').toBeLessThan(GRID_ONLY);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('draft-skin')).suitesSeen)).toBe('off');
   expect(await page.evaluate(() => JSON.stringify(serializeDrawing())), 'the file says nothing of it').toBe(saved);
   // Zoom to fit and the elevation marks still stand off the building with it.
@@ -90,7 +91,7 @@ test('SUITES: FULL, then its walls alone, then off, then back -- and it is remem
     'fitted and marked as before').toEqual([8, 4]);
   await suites(page).click();
   await expect(suites(page)).toHaveText('SUITES: FULL');
-  expect(await inkOn(page, [22, 20], [38, 20])).toBeGreaterThan(50);
+  expect(await inkOn(page, [20, 7], [20, 18])).toBeGreaterThan(50);
 });
 
 test('a suite that is off is not picked or snapped to; one brought in turns them back on', async ({ page }) => {
