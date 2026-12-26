@@ -995,7 +995,16 @@
       // press as + SHELF on the LEVELS pane's BONEYARD card.
       const add = side('shelf-add', '+ ADD SHELF', 'Add a shelf — park geometry at the same spot on different shelves without overlap', () => addShelf());
       add.dataset.add = '';
-      row.append(
+      // SUITES AND BG, EITHER SIDE OF THE TAB ON A PLAN (jb, 26 Dec 2026:
+      // "maybe the best location for the turn off and on stuf would be near
+      // the SHELF area some where"). See syncSeen.
+      const seenSuites = side('seen-suites', '', '', () => setSuitesSeen({ full: 'walls', walls: 'off', off: 'full' }[suitesSeen]));
+      const seenBg = side('seen-bg', '', '', () => {
+        bgAllOff = !bgAllOff;
+        sayOnStrip(bgAllOff ? 'BG layers off \u2014 zooming and drawing are quicker. Press BG again for the same ones back.' : 'BG layers back on.');
+        paint();
+      });
+      row.append(seenSuites, seenBg,
         side('shelf-open-suite', 'OPEN SHELF', 'Open a SUITE .draft onto a new shelf, kept in this file to change', () => openShelfSuite()),
         add,
         tab,
@@ -1013,8 +1022,10 @@
     // NOT ON A DETAILS LIBRARY: its shelves are its details, listed with
     // their cards on the LEVELS / LAYERS pane, and SAVE SHELF's suite and
     // hologram kinds mean nothing there.
-    strip.hidden = !list.length || drawing?.standalone === 'details';
+    strip.dataset.shelves = String(list.length);
     const tab = strip.querySelector('#shelf-tab');
+    tab.hidden = !list.length;
+    syncSeen();
     tab.textContent = `SHELVES ${shelfStripOpen ? '\u25BE' : '\u25B4'}`;
     tab.title = shelfStripOpen ? 'Put the shelf previews away' : 'Show the shelf previews';
     strip.dataset.open = String(shelfStripOpen);
@@ -1076,6 +1087,40 @@
       previews.append(load);
     }
     paintShelfPreviews();
+  };
+  // THE TWO SWITCHES, up only where they have something to switch: a plan that
+  // holds suites, a plan with a BG layer lit. Asked every paint; written only
+  // when what they say changes.
+  let seenSaid = '';
+  const setSuitesSeen = to => {
+    suitesSeen = to;
+    keepLight('suitesSeen', to);
+    sayOnStrip({ full: 'SUITES: all of them, drawn in full.',
+      walls: 'SUITES: walls, doors and windows only. The sheets still print them in full.',
+      off: 'SUITES off \u2014 zooming and drawing are quicker. The sheets still print them.' }[to]);
+    paint();
+  };
+  const syncSeen = () => {
+    const strip = shelfStrip();
+    if (!strip) return;
+    const onPlan = !!drawing && !boneyardActive && !activeCut() && drawing.standalone !== 'details';
+    const holds = list => (list || []).some(holo => holo && !holo.hidden
+      && (window.DraftHologram?.isSuite(holo) || holds(holo.source?.holograms)));
+    const suites = onPlan && holds(drawing.holograms), bg = onPlan && bgLit().length > 0;
+    const count = Number(strip.dataset.shelves) || 0;
+    const says = `${suites}|${suitesSeen}|${bg}|${bgAllOff}|${count}|${drawing?.standalone}`;
+    if (says === seenSaid) return;
+    seenSaid = says;
+    strip.hidden = drawing?.standalone === 'details' || !(count || suites || bg);
+    const a = strip.querySelector('#seen-suites'), b = strip.querySelector('#seen-bg');
+    a.hidden = !suites;
+    a.textContent = `SUITES: ${suitesSeen.toUpperCase()}`;
+    a.dataset.seen = suitesSeen;
+    a.title = 'Every suite at once: FULL, then WALLS (no fixtures, tile or words), then OFF. OFF also speeds up zooming and drawing. The sheets are not changed';
+    b.hidden = !bg;
+    b.textContent = `BG: ${bgAllOff ? 'OFF' : 'ON'}`;
+    b.dataset.seen = bgAllOff ? 'off' : 'full';
+    b.title = 'Every BG layer behind this plan off, or the same ones back on. OFF also speeds up zooming and drawing';
   };
   const paintShelfPreviews = () => {
     const strip = shelfStrip();
@@ -1911,6 +1956,7 @@
   let railKeys = '';
   const syncRail = () => {
     if (!drawing) return;
+    syncSeen();
     const chart = seatingChart();
     const specs = chart.map(seatSpec);
     const keys = specs.map(spec => spec.key).join('|');
@@ -2045,13 +2091,15 @@
       const bg = seat.querySelector('.seat-bg');
       bg.hidden = !spec.plan;
       if (spec.plan) {
-        const lit = bgLayers.has(spec.seatId);
+        const lit = !bgAllOff && bgLayers.has(spec.seatId);
         if (lit) bg.dataset.lit = ''; else delete bg.dataset.lit;
         bg.title = lit ? `${spec.label} drawn behind this plan — click to take it away`
           : `Draw ${spec.label} faded behind the plan you are on`;
         bg.onclick = event => {
           event.stopPropagation();
-          if (bgLayers.has(spec.seatId)) bgLayers.delete(spec.seatId); else bgLayers.add(spec.seatId);
+          // ALL OFF, A PRESS ON ONE BRINGS THEM BACK, that one lit.
+          if (bgAllOff) { bgAllOff = false; bgLayers.add(spec.seatId); }
+          else if (bgLayers.has(spec.seatId)) bgLayers.delete(spec.seatId); else bgLayers.add(spec.seatId);
           saveBgLayers();
           sayOnStrip(bgLayers.has(spec.seatId) ? `BG: ${spec.label} behind, faded.` : `BG: ${spec.label} taken away.`);
           paint();

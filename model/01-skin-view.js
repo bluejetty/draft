@@ -604,8 +604,16 @@
   const saveBgLayers = () => {
     try { localStorage.setItem(BG_KEY, JSON.stringify([...bgLayers])); } catch { /* private window */ }
   };
+  // ALL OF THEM AT ONCE (jb, 26 Dec 2026: "near the toggle to turn stuff on
+  // on off in the suites we should put something there to turn off all the BG
+  // layers"): which are lit is kept, so ON brings the same ones back. For this
+  // sitting only; a page opened again shows what is lit.
+  var bgAllOff = false;
   // THE ONES TO DRAW HERE: every lit layer but the one in view.
   function bgEntries() {
+    return bgAllOff ? [] : bgLit();
+  }
+  function bgLit() {
     if (!drawing) return [];
     const ids = new Set((drawing.levels || []).map(l => Number(l.id)));
     return [...bgLayers].map(key => {
@@ -1682,9 +1690,9 @@
   // EVERY placed suite on every level, so a suite on another storey, or
   // far off on another floor, pulled the frame away from what is on the
   // sheet and left this level's own suite small in a corner. The walls
-  // hologramWallsHere hands the painter are the walls this level shows.
+  // hologramWallsOn gives here are the walls this level shows.
   const hologramFramePoints = () => holograms()
-    .flatMap(holo => hologramWallsHere(holo).flatMap(w => [w.start, w.end]))
+    .flatMap(holo => hologramWallsOn(holo, activeLevelId()).flatMap(w => [w.start, w.end]))
     .filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.z));
   const thumbHologramPoints = () => {
     const H = window.DraftHologram;

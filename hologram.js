@@ -88,6 +88,9 @@
     if (env && env.noWords) set = new Set([...(set || []), ...TEXT_OFF]);
     return set;
   };
+  // A SUITE AT ITS WALLS (`env.suites` 'walls', the SUITES switch by the
+  // shelves on MODEL): walls, doors and windows; no fixtures, tile or words.
+  const WALLS_ALONE = Object.freeze([...new Set([...LAYER_GROUPS.find(g => g.id === 'fixtures').layers, 'A-FL-FLOORING', ...TEXT_OFF])]);
   const cleanOff = raw => [...new Set((Array.isArray(raw) ? raw : []).map(v => String(v ?? '').trim()).filter(Boolean))];
   // WHICH SET A HOLOGRAM WEARS: its own (THIS ONE ONLY), else its file's
   // (THIS TYPE ONLY), else the drawing's main set. `{ off, from }`, `from`
@@ -979,10 +982,11 @@
     const night = darkGround(env.paperColor);
     const { ink: inkCanvas } = canvasesFor(ctx.canvas);
     const w = inkCanvas.width, h = inkCanvas.height;
-    // STRAIGHT ONTO THE PAGE on a day ground: the scratch is only there for a
-    // night page's invert and a faded pass laid on as one, and clearing and
-    // copying a whole screen of it is most of the cost with no graphics card.
-    const direct = !!env.pictures && !night && ctx.globalAlpha === 1;
+    // STRAIGHT ONTO THE PAGE: the scratch is only there for a faded pass laid
+    // on as one, and for a sheet's night invert; clearing and copying a whole
+    // screen of it is most of the cost with no graphics card. At night each
+    // picture is turned over once, when it is drawn, not the screen each paint.
+    const direct = !!env.pictures && ctx.globalAlpha === 1;
     const ink = direct ? ctx : inkCanvas.getContext('2d');
     if (!direct) {
       ink.setTransform(1, 0, 0, 1, 0, 0);
@@ -1002,12 +1006,30 @@
         const own = parts(holo).existing;
         const existing = suiteExisting(holo, own, info);
         const gone = info.hidden.get(holo.id), cuts = info.cuts.get(holo.id);
-        const layersOff = wordless(layersOffFor(holo, env.saved), env);
+        const worn = wordless(layersOffFor(holo, env.saved), env);
+        const layersOff = env.suites === 'walls' ? new Set([...(worn || []), ...WALLS_ALONE]) : worn;
         const paperColor = night ? '#ffffff' : (env.paperColor || '#ffffff');
         const draw = target => {
           const plan = withoutWords(target, layersOff, () => LP.drawPlan(target, place, existing, levelId,
             { view, hologram: true, paperColor, layersOff, inkScale: env.inkScale, textSize: env.textSize }));
           return paintOutlines(target, place, existing, levelId, layersOff) || plan;
+        };
+        // ONE TOO BIG TO KEEP, at night: through the scratch, turned over.
+        const drawBig = () => {
+          if (!direct || !night) return draw(ink);
+          const sc = inkCanvas.getContext('2d');
+          sc.setTransform(1, 0, 0, 1, 0, 0);
+          sc.clearRect(0, 0, w, h);
+          sc.setTransform(T);
+          const any = draw(sc);
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.filter = 'invert(1)';
+          ctx.drawImage(inkCanvas, 0, 0);
+          ctx.restore();
+          sc.setTransform(1, 0, 0, 1, 0, 0);
+          sc.clearRect(0, 0, w, h);
+          return any;
         };
         // OFF THE SCREEN, NOT DRAWN; ON IT, DRAWN ONCE AND LAID ON AFTER.
         const box = suiteBox(existing, levelId, pt => dev(place(pt)));
@@ -1018,7 +1040,7 @@
         }
         const big = !box || (box.x1 - box.x0) * (box.y1 - box.y0) > PICTURE_MAX_PX;
         if (!env.pictures || (big && !(soft && soft.spent >= soft.budgetMs && pictures.has(holo.id)))) {
-          drew = draw(ink) || drew;
+          drew = drawBig() || drew;
           return;
         }
         const anchor = dev(place({ x: 0, z: 0 }));
@@ -1026,7 +1048,7 @@
         // WHERE IT STANDS IS NOT IN THE KEY: a move slides the picture.
         const key = [holoKey({ ...holo, x: 0, z: 0 }), gone ? [...gone].sort().join(',') : '',
           cuts ? JSON.stringify([...cuts].map(([id, c]) => [id, c.runs, [...c.given]])) : '',
-          levelId, view, paperColor, [...(layersOff || [])].join(','), env.pictureKey || '',
+          levelId, view, paperColor, [...(layersOff || [])].join(','), env.pictureKey || '', direct && night,
         ].join('|');
         const axes = [ux.x - anchor.x, ux.y - anchor.y, uz.x - anchor.x, uz.y - anchor.y];
         const turn = axes.map(v => v.toFixed(6)).join(',');
@@ -1046,7 +1068,7 @@
             return;
           }
         }
-        if (big) { drew = draw(ink) || drew; return; }
+        if (big) { drew = drawBig() || drew; return; }
         if (!pic || pic.key !== key || pic.turn !== turn) {
           const t0 = soft ? performance.now() : 0;
           const x0 = Math.floor(box.x0), y0 = Math.floor(box.y0);
@@ -1056,6 +1078,12 @@
           const pc = c.getContext('2d');
           pc.setTransform(T.a, T.b, T.c, T.d, T.e - x0, T.f - y0);
           const any = draw(pc);
+          if (any && direct && night) {
+            pc.setTransform(1, 0, 0, 1, 0, 0);
+            pc.globalCompositeOperation = 'copy';
+            pc.filter = 'invert(1)';
+            pc.drawImage(c, 0, 0);
+          }
           pic = { key, turn, axes, canvas: c, any, x0, y0, anchor };
           pictures.set(holo.id, pic);
           if (soft) soft.spent += performance.now() - t0;
@@ -1129,7 +1157,8 @@
     if (env.view === 'floor') {
       env = { ...env, viewportLayersOff: new Set([...(env.viewportLayersOff || []), LAYOUT_OFF]) };
     }
-    const list = drawn(saved);
+    // `env.suites` 'off': every suite left out, a building kept.
+    const list = env.suites === 'off' ? drawn(saved).filter(holo => !isSuite(holo)) : drawn(saved);
     const LP = window.DraftLayoutPlan;
     const F = window.DraftDrawingFormat;
     if (!list.length || !LP || !F) return false;

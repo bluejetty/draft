@@ -1259,7 +1259,7 @@
     }
     const suiteHover = !cursorWorld || (tm && (!tm.hologram || tm.from)) ? null
       : tm ? suiteGrabAt(tm.underlay, cursorWorld)
-        : activeTool === RESTING_TOOL ? holograms().filter(h => !h.hidden).map(h => suiteGrabAt(h, cursorWorld)).find(Boolean) : null;
+        : activeTool === RESTING_TOOL ? holograms().filter(h => !holoOut(h)).map(h => suiteGrabAt(h, cursorWorld)).find(Boolean) : null;
     if (suiteHover) {
       canvas.removeAttribute('data-snap-node');
       paintDonut({ x: suiteHover.x, y: 0, z: suiteHover.z }, 'grab');

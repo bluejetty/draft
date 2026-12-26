@@ -36,7 +36,7 @@ const MUTANTS = [
     with: "  const SUITE_LINE_REACH_FT = 0;",
     test: 'the end lines' },
   { file: 'model/13-suites-trim-follow.js', name: 'a press on a line picks nothing up',
-    find: "    const holo = suiteLineAt(event) || holograms().filter(h => !h.hidden).find(h => suiteGrabAt(h, at));\n    if (!holo) return;",
+    find: "    const holo = suiteLineAt(event) || holograms().filter(h => !holoOut(h)).find(h => suiteGrabAt(h, at));\n    if (!holo) return;",
     with: "    const holo = null;\n    if (!holo) return;",
     test: 'press on a suite' },
   { file: 'model/13-suites-trim-follow.js', name: 'a click on a line leaves the suite in hand',

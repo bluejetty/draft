@@ -2178,7 +2178,7 @@
       [dim.start, dim.end].forEach(p => { if (p && inBox(box, p)) points.add(p); });
     });
     const valid = [...points].filter(pt => Number.isFinite(pt?.x) && Number.isFinite(pt?.z));
-    const holos = holograms().filter(holo => !holo.hidden && H()
+    const holos = holograms().filter(holo => !holoOut(holo) && H()
       && boxTouches(box, H().placed(holo, H().parts(holo).existing.walls || [])
         .filter(w => w?.start && w?.end && Number(w.levelId) === Number(activeLevelId()))
         .map(w => [w.start, w.end]), true));
@@ -2945,7 +2945,7 @@
   const suiteLinesUnderMove = d => {
     const held = d.set.holos || [];
     if (!held.length || d.set.points.length || !snapLive() || !H()?.suiteLineSnap) return null;
-    const others = holograms().filter(o => !o.hidden && !held.includes(o));
+    const others = holograms().filter(o => !holoOut(o) && !held.includes(o));
     if (!others.length) return null;
     return held.map(holo => H().suiteLineSnap(holo, others, activeLevelId(), suiteLineReachFt())).filter(Boolean)
       .reduce((best, lock) => (!best || Math.abs(lock.d) < Math.abs(best.d) ? lock : best), null);

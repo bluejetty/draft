@@ -38,7 +38,7 @@ const MUTANTS = [
     test: 'ZOOM TO FILL with no dimensions' },
   { file: 'model/01-skin-view.js',
     name: 'a suite on another level is framed with this one',
-    find: "  const hologramFramePoints = () => holograms()\n    .flatMap(holo => hologramWallsHere(holo).flatMap(w => [w.start, w.end]))\n",
+    find: "  const hologramFramePoints = () => holograms()\n    .flatMap(holo => hologramWallsOn(holo, activeLevelId()).flatMap(w => [w.start, w.end]))\n",
     with: "  const hologramFramePoints = () => (window.DraftHologram ? window.DraftHologram.framePoints(drawing) : [])\n",
     test: 'frames this level' },
   { file: 'model/01-skin-view.js',

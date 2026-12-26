@@ -249,3 +249,22 @@ test('two ends on one spot are one node, across the squares they are looked up b
   });
   expect(got, 'the shared end, and the one a tenth of an inch off').toBe(2);
 });
+
+// NIGHT TURNS EACH PICTURE OVER ONCE, not the whole screen every paint (jb, 26
+// Dec 2026, no graphics card): the same picture either way, kept or too big.
+test('at night a suite looks as it does drawn line by line, and by day too', async ({ page }) => {
+  await open(page);
+  for (const paper of ['#1c1e20', '#ffffff']) {
+    for (const scale of [12, 200]) { // 200: past PICTURE_MAX_PX, so drawn straight
+      const inks = await page.evaluate(([paper, scale]) => {
+        skin['surface-page'] = paper; view.cx = 30; view.cz = 8; view.scale = scale;
+        paint();
+        const p = toS({ x: 30, z: 8 }), c = canvas.getContext('2d'), k = canvas.width / canvas.getBoundingClientRect().width;
+        const d = c.getImageData(Math.round(p.x * k) - 60, Math.round(p.y * k), 121, 1).data;
+        return Math.max(...[...d].filter((v, i) => i % 4 !== 3)) - Math.min(...[...d].filter((v, i) => i % 4 !== 3));
+      }, [paper, scale]);
+      expect(inks, `${paper} at ${scale}: there is ink`).toBeGreaterThan(40);
+      expect(await differsFromLines(page), `${paper} at ${scale}`).toBe(0);
+    }
+  }
+});

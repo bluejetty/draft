@@ -1648,9 +1648,9 @@
   // every move of the mouse: a plan of twenty suites is a lot of walls.
   let holoSnapCache = { key: null, list: [] };
   const hologramSnapNodes = () => {
-    const shown = holograms().filter(holo => !holo.hidden);
+    const shown = holograms().filter(holo => !holoOut(holo));
     if (!shown.length) return [];
-    const key = `${modelEpoch}|${activeLevelId()}|${shown.map(holo => `${holo.id},${holo.x},${holo.z},${holo.angleDeg},${holo.flip === true}`).join(';')}`;
+    const key = `${modelEpoch}|${activeLevelId()}|${suitesNow()}|${shown.map(holo => `${holo.id},${holo.x},${holo.z},${holo.angleDeg},${holo.flip === true}`).join(';')}`;
     if (holoSnapCache.key === key) return holoSnapCache.list;
     const list = shown.flatMap(holo => [...hologramSuperNodes(holo).map(n => n.point), ...hologramCorners(holo)])
       .filter(v => v && Number.isFinite(v.x) && Number.isFinite(v.z))
