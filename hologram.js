@@ -581,8 +581,13 @@
   // one line" -- and ONLY across: "sometimes the suite will jog in or out so
   // will need to slide back and forth to allow that", the along-the-line
   // place being the shell wall's to set ("lock into the ext wall to ext
-  // wall (to show the windows and doors)"). The nearest pair wins. Returns
-  // { dx, dz, mine, line, other } or null.
+  // wall (to show the windows and doors)"). The nearest pair wins.
+  // AND THE ENDS MEET (jb, 26 Dec 2026: "can we make the end of the colored
+  // lines snapable it will be easier to snap those together if i'm zoomed
+  // out"): two lines that meet, with an end of one within `reachFt` of an end
+  // of the other, slide along too, so the ends land on each other. An end
+  // further off than that is a jog, and is kept. Returns
+  // { dx, dz, mine, line, other, holo, ends } or null.
   const suiteLineSnap = (holo, others, levelId, reachFt = 0.25) => {
     const mine = suiteEndLines(holo, levelId);
     if (!mine.length) return null;
@@ -595,7 +600,13 @@
       const t0 = (M.a.x - L.a.x) * u.x + (M.a.z - L.a.z) * u.z;
       const t1 = (M.b.x - L.a.x) * u.x + (M.b.z - L.a.z) * u.z;
       if (Math.min(L.len, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1)) <= 0.01) return;
-      if (!best || Math.abs(d) < Math.abs(best.d)) best = { d, dx: L.n.x * d, dz: L.n.z * d, mine: L, line: M, other };
+      const along = [t0, t1, t0 - L.len, t1 - L.len].reduce((p, q) => (Math.abs(q) < Math.abs(p) ? q : p));
+      const ends = Math.abs(along) <= reachFt;
+      const e = ends ? along : 0;
+      const off = Math.abs(d) - (best ? Math.abs(best.d) : Infinity);
+      if (off < -1e-6 || (off < 1e-6 && ends && (!best.ends || Math.abs(e) < Math.abs(best.e)))) {
+        best = { d, e, ends, dx: L.n.x * d + u.x * e, dz: L.n.z * d + u.z * e, mine: L, line: M, other, holo };
+      }
     })));
     return best;
   };

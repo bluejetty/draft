@@ -121,14 +121,15 @@ test('lines that do not quite meet stay solid: nothing is drawn joined', async (
   await expect(page.locator('#plan')).toHaveAttribute('data-joined-lines', '1');
 });
 
-test('six inches short, nothing catches', async ({ page }) => {
+// The reach grew with the zoom (jb, 26 Dec 2026): eight pixels, a foot at most.
+test('fifteen inches short, nothing catches', async ({ page }) => {
   const { at } = await open(page, plan());
   const gap = (await lines(page, 'h2'))[0].z - (await lines(page, 'h1'))[1].z;
   await grab(page, at, [10, 7.5]);
-  await to(page, at, [10, 7.5 + gap - 0.5]);
+  await to(page, at, [10, 7.5 + gap - 1.25]);
   expect(await lineLock(page)).toBeNull();
   await drop(page);
-  expect((await saved(page)).holograms[0].z).toBeCloseTo(gap - 0.5, 1);
+  expect((await saved(page)).holograms[0].z).toBeCloseTo(gap - 1.25, 1);
 });
 
 test('the corners no longer pull: corner to corner across, with the lines not facing, nothing catches', async ({ page }) => {
@@ -175,4 +176,57 @@ test('a press on a suite\'s line picks it up and drags it -- no card, no MOVE; a
   d = await saved(page);
   expect(d.holograms[0].z).toBeCloseTo(gap, 4);
   expect(d.holograms[0].x).toBeCloseTo(1, 1);
+});
+
+// jb, 26 Dec 2026: "can we make the end of the colored lines snapable it will
+// be easier to snap those together if i'm zoomed out", with the MOVE button.
+async function zoomTo(page, scale) {
+  await page.evaluate(s => { view.scale = s; paint(); }, scale);
+  await page.waitForTimeout(100);
+  return h.planFrame(page);
+}
+async function moveKey(page, at) {
+  await page.evaluate(() => { setSelection([{ type: 'hologram', item: drawing.holograms[0] }]); });
+  await page.keyboard.press('m');
+  await page.mouse.move(...at(10, 7.5));
+  await page.mouse.down();
+}
+test('zoomed out, MOVE catches the coloured lines and their ends: the suites land end to end', async ({ page }) => {
+  await open(page, plan());
+  const { at } = await zoomTo(page, 6);
+  const gap = (await lines(page, 'h2'))[0].z - (await lines(page, 'h1'))[1].z;
+  await moveKey(page, at);
+  // Nine inches short of meeting and seven inches over.
+  await to(page, at, [10 + 7 / 12, 7.5 + gap - 9 / 12]);
+  expect(await lineLock(page)).toBe('h2:top');
+  expect(await page.locator('#plan').getAttribute('data-suite-lines'), 'both lines lit').toBe('2');
+  await drop(page);
+  const [h1] = (await saved(page)).holograms;
+  expect(h1.z, 'the lines are one line').toBeCloseTo(gap, 4);
+  expect(h1.x, 'and their ends meet').toBeCloseTo(0, 4);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => page.evaluate(() => Math.abs(drawing.holograms[0].z) + Math.abs(drawing.holograms[0].x)), { message: 'one UNDO' }).toBeLessThan(1e-6);
+});
+
+test('zoomed out, a jog of two feet is kept, and more than a foot short nothing catches', async ({ page }) => {
+  await open(page, plan());
+  const { at } = await zoomTo(page, 6);
+  const gap = (await lines(page, 'h2'))[0].z - (await lines(page, 'h1'))[1].z;
+  await moveKey(page, at);
+  await to(page, at, [10, 7.5 + gap - 1.5]);
+  expect(await lineLock(page)).toBeNull();
+  await to(page, at, [12, 7.5 + gap - 0.5]);
+  expect(await lineLock(page)).toBe('h2:top');
+  await drop(page);
+  const [h1] = (await saved(page)).holograms;
+  expect(h1.z).toBeCloseTo(gap, 4);
+  expect(Math.abs(h1.x - 2), 'the jog, to a pixel').toBeLessThan(0.2);
+});
+
+test('zoomed in, it is three inches as before', async ({ page }) => {
+  await open(page, plan());
+  const reach = await page.evaluate(() => [6, 12, 48].map(s => { view.scale = s; return suiteLineReachFt(); }));
+  expect(reach[0]).toBeCloseTo(1, 6);
+  expect(reach[1]).toBeCloseTo(8 / 12, 6);
+  expect(reach[2]).toBeCloseTo(0.25, 6);
 });

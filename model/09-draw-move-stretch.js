@@ -2615,6 +2615,15 @@
         if (seek) { dx = seek.dx; dz = seek.dz; }
       }
       d.set.before.forEach(b => { b.vtx.x = b.x + dx; b.vtx.z = b.z + dz; });
+      // A SUITE'S COLOURED LINES CATCH UNDER MOVE TOO (jb, 26 Dec 2026), as
+      // they do when the line itself is dragged (model/13): the nearest of
+      // the suites in hand, and the whole set goes by its slide.
+      d.lineLock = suiteLinesUnderMove(d);
+      if (d.lineLock) {
+        dx += axis === 'z' ? 0 : d.lineLock.dx;
+        dz += axis === 'x' ? 0 : d.lineLock.dz;
+        d.set.before.forEach(b => { b.vtx.x = b.x + dx; b.vtx.z = b.z + dz; });
+      }
       if (d.set.fixtureCarry) fixtureCarryTo(d.set.fixtureCarry, dx, dz);
       d.dx = dx; d.dz = dz;
       if (d.set.run) reclipRun(d.set.run, d.set.runFree);
@@ -2825,6 +2834,11 @@
       const suite = !d.set.points.length && holos.find(holo => holo.mode === 'suite');
       if (suite && H()?.suiteSnap) {
         const slide = H().suiteSnap(drawing, suite, activeLevelId(), reachFt('suite'));
+        // Never back across what a line just lined up.
+        if (d.lineLock) {
+          const n = d.lineLock.mine.n, across = slide.x * n.x + slide.z * n.z;
+          slide.x -= n.x * across; slide.z -= n.z * across;
+        }
         if (slide.x || slide.z) {
           holos.forEach(holo => { holo.x += slide.x; holo.z += slide.z; });
           d.dx = (d.dx || 0) + slide.x; d.dz = (d.dz || 0) + slide.z;
@@ -2919,6 +2933,16 @@
           : 'Edge moved; its overhang kept. UNDO puts it back.');
     paint();
   }, true);
+  // The coloured line a suite under MOVE has caught, or null. Suites alone:
+  // with walls in hand too, the walls' own catches have the say.
+  const suiteLinesUnderMove = d => {
+    const held = d.set.holos || [];
+    if (!held.length || d.set.points.length || !snapLive() || !H()?.suiteLineSnap) return null;
+    const others = holograms().filter(o => !o.hidden && !held.includes(o));
+    if (!others.length) return null;
+    return held.map(holo => H().suiteLineSnap(holo, others, activeLevelId(), suiteLineReachFt())).filter(Boolean)
+      .reduce((best, lock) => (!best || Math.abs(lock.d) < Math.abs(best.d) ? lock : best), null);
+  };
   // THE TYPED LENGTH for a roof edge MOVEd: the edge slid `feet` from where
   // it stood, the way the drag went (a minus turns it round), into the
   // drag's own undo entry.
