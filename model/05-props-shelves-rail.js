@@ -1056,6 +1056,25 @@
       });
       previews.append(square);
     });
+    // + ADD SHELF AFTER THE LAST SQUARE (jb, 26 Dec 2026: "another method to
+    // make it easier to understand for new users ... on the right side of the
+    // shelfes would be better because people read left to right, we could have
+    // a little +ADD SHELF that wouldn't need to be full height ... press it
+    // and load the holograms from that spot instead"). The HOLOGRAM card's
+    // own BRING IN: a suite lands on the plan and gets its square here. On a
+    // shelf the tab row's OPEN SHELF and + ADD SHELF have the job, so it is
+    // not up there. It hangs off the row's right end (its CSS), so the
+    // squares stay centred on the bone.
+    if (!boneyardActive) {
+      const load = document.createElement('button');
+      load.type = 'button';
+      load.id = 'shelf-load';
+      load.dataset.shelfLoad = '';
+      load.textContent = '+ ADD SHELF';
+      load.title = 'Bring in a saved suite (.draft): it goes on this plan and gets its own shelf here. Hold Shift or Ctrl in the file window to pick several';
+      load.addEventListener('click', event => { event.stopPropagation(); pickHologramFiles(); });
+      previews.append(load);
+    }
     paintShelfPreviews();
   };
   const paintShelfPreviews = () => {

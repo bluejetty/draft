@@ -3719,10 +3719,15 @@
   // UNDO after it steps back a version.
   const reshelveHolograms = async name => {
     const HS = window.DraftHologramShelves;
-    if (!HS || !holoShelves || !drawing || versions.muted) return false;
+    if (!HS || !drawing || versions.muted) return false;
+    // THE FIRST SUITE OF A PLAN GETS ITS SHELF TOO (jb, 26 Dec 2026, + ADD
+    // SHELF): a drawing opened with none had no shelves made, so its first
+    // one showed no square until the file was opened again. A drawing whose
+    // suites take no shelves (a site plan, a suite itself) is left alone.
+    if (!holoShelves && !HS.expand(serializeDrawing({ trim: false })).links) return false;
     const up = new Set(shelves().map(sh => Number(sh.id)));
     const fresh = new Set(HS.linksNamed(holoShelves, name));
-    const closed = new Set(holoShelves.list.filter(link => !up.has(link.shelfId) && !fresh.has(link)).map(link => link.path));
+    const closed = new Set((holoShelves?.list || []).filter(link => !up.has(link.shelfId) && !fresh.has(link)).map(link => link.path));
     historyTake();
     const json = JSON.stringify(serializeDrawing({ trim: false }));
     versions.muted = true;

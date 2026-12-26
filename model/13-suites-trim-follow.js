@@ -4930,12 +4930,14 @@
     paint();
     return { holo, registeredAt };
   };
-  [hologramAsk?.querySelector('[data-hologram-ask-upload]')].forEach(b => b?.addEventListener('click', () => {
+  // The card's BRING IN .DRAFT, and + ADD SHELF beside the shelf squares.
+  function pickHologramFiles() {
     closeHologramCards();
     hologramRefreshing = null;
     hologramFile.multiple = true;
     hologramFile.click();
-  }));
+  }
+  hologramAsk?.querySelector('[data-hologram-ask-upload]')?.addEventListener('click', pickHologramFiles);
   // ── MARKING DEMO ON THE PLAN ─────────────────────────────────────────────
   //
   // While a hologram is being marked, a press on the plan finds the thing of
