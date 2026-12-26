@@ -8,8 +8,21 @@ day for the drip:
 > ahead and start working on that and then i can issue myself a bunch of
 > bones"*
 
-Status: **DESIGN — agreed in conversation, not built.** Mark it up; the open
-questions are at the foot. This is the server-side ledger `bone-wallet.js`
+Status: **STEP 1 BUILT (26 Dec 2026), not yet set up in Cloudflare** -- see
+`workers/accounts/README.md`. Steps 2 to 4 are design. Two things changed in
+the building:
+
+- **No cookie.** A cookie from the worker's address is a third-party cookie to
+  our sites, and Brave (jb's browser) and Safari drop those. The page keeps
+  the session and sends it as a header instead.
+- **The mail comes from `sign-in@bluejetty.ca` to start**, the domain the
+  BACKUP FILE mail already uses. `sign-in@roughdrafter.com` is one setting
+  (`MAIL_FROM`) once that domain is in Resend.
+
+And one rule added: **the link opens a page with a SIGN IN button.** Mail
+scanners open every link in a message, and would use it up first.
+
+The rest as agreed 18 Dec. This is the server-side ledger `bone-wallet.js`
 has been pointing at since board #261 ("Real enforcement arrives with the
 server-side ledger (#52)"), so this is board #52's first concrete shape.
 
