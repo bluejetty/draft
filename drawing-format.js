@@ -3916,6 +3916,10 @@ if (!window.DraftDrawingFormat) {
         ...(viewport?.photosOff === true ? { photosOff: true } : {}),
         // THE TITLE / SCALE LINE JUSTIFIED (jb, 5 Dec 2026): absent = centred.
         ...(viewport?.titleAlign === 'left' || viewport?.titleAlign === 'right' ? { titleAlign: viewport.titleAlign } : {}),
+        // AND DRAGGED OFF ITS PLACE (jb, 26 Dec 2026), in paper inches; absent
+        // = under the window, as always.
+        ...(viewport?.titleAt && Number.isFinite(viewport.titleAt.dx) && Number.isFinite(viewport.titleAt.dy)
+          ? { titleAt: { dx: viewport.titleAt.dx, dy: viewport.titleAt.dy } } : {}),
         ...(sourceId ? { source: sourceId } : {}) };
       if (kind === 'plan') {
         const viewportLevelId = levelId(viewport?.levelId, levelIds);

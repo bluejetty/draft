@@ -1391,6 +1391,12 @@ const VIEWPORT_TITLE_GAP_IN = 4 / PRINT_PX_PER_IN;
 // CENTER / RIGHT"). Under the window, centred when not set, as before; LEFT
 // and RIGHT line up with the window's own edges.
 const titleAlignOf = viewport => (viewport.titleAlign === 'left' || viewport.titleAlign === 'right' ? viewport.titleAlign : 'center');
+// THE TITLE DRAGGED SOMEWHERE ELSE (jb, 26 Dec 2026: "can we allow the user to
+// click on the title and move it independant from the viewport so i could move
+// it to a new location on the page" -- a tall window had pushed it off the
+// sheet). Held as paper inches off its own place under the window, so it still
+// goes along when the window is moved.
+const titleAtOf = viewport => viewport.titleAt || { dx: 0, dy: 0 };
 const titleXOf = (align, px) => (align === 'left' ? px.x : align === 'right' ? px.x + px.w : px.x + px.w / 2);
 // The move band along a viewport's border, in screen pixels either side of
 // the line; inside it the drag MOVES the window, inside the body it PANS the
@@ -1876,10 +1882,12 @@ class Component extends PageLogic {
       if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return;
       // Two quick presses on a padlock are two lock presses, not EDIT IN MODEL.
       if (this._lockIconAt(pt)) { e.preventDefault(); return; }
+      if (this._titleHitAt(pt)) { e.preventDefault(); return; }
       const hit = this._viewportAt(pt);
       if (!hit) return;
       this._draggingViewport = null;
       this._panningViewport = null;
+      this._draggingTitle = null;
       this._croppingViewport = null;
       e.preventDefault();
       // A 3D VIEW IS TURNED WHERE IT IS: the live viewer over the window.
@@ -3104,9 +3112,45 @@ class Component extends PageLogic {
     const grip = this._cropHandleAt(ptIn);
     if (grip) return GRIP_CURSORS[grip.handle];
     if (this._lockIconAt(ptIn)) return 'pointer';
+    if (this._titleHitAt(ptIn)) return 'move';
     const hit = this._viewportAt(ptIn);
     if (!hit) return '';
     return this._viewportEdgeAt(hit, ptIn, e) ? 'move' : 'grab';
+  }
+
+  // The title / scale line as it is lettered.
+  _titleLine(viewport) {
+    const scale = isSchedule(viewport) || isView3d(viewport) ? '' : `  \u00b7  ${scaleLabelOf(viewport.pif)}`;
+    return `${this._viewportTitle(viewport)}${scale}`;
+  }
+
+  // Where it stands, in sheet inches; null for the two that wear none.
+  _titleRectIn(viewport) {
+    if (!this._ctx || isLibDetail(viewport) || isAreaTag(viewport)) return null;
+    const r = this._viewportRectIn(viewport);
+    const at = titleAtOf(viewport), align = titleAlignOf(viewport);
+    const ctx = this._ctx;
+    ctx.save();
+    ctx.font = "600 100px 'Barlow Condensed', sans-serif";
+    const wIn = ctx.measureText(this._titleLine(viewport)).width / 100 * VIEWPORT_TITLE_IN;
+    ctx.restore();
+    const x = titleXOf(align, { x: r.xIn, w: r.wIn }) + at.dx;
+    return { xIn: align === 'left' ? x : align === 'right' ? x - wIn : x - wIn / 2,
+      yIn: r.yIn + r.hIn + VIEWPORT_TITLE_GAP_IN + at.dy, wIn, hIn: VIEWPORT_TITLE_IN };
+  }
+
+  // Whose title is under a sheet point. A title still in its own place gives
+  // way to a window standing over it; one put there by hand does not.
+  _titleHitAt(ptIn) {
+    const over = this._viewportAt(ptIn);
+    return this._sheetViewports().slice().reverse().find(viewport => {
+      if (over && !viewport.titleAt) return false;
+      const t = this._titleRectIn(viewport);
+      if (!t) return false;
+      const slack = 3 / (this.state.zoom || 1);
+      return ptIn.xIn >= t.xIn - slack && ptIn.xIn <= t.xIn + t.wIn + slack
+        && ptIn.yIn >= t.yIn && ptIn.yIn <= t.yIn + t.hIn + slack;
+    }) || null;
   }
 
   // The sheet as this page owns it — the ONLY key this page may write, and
@@ -3958,6 +4002,8 @@ class Component extends PageLogic {
         return { id: vp.id, xIn: r.xIn, yIn: r.yIn, wIn: r.wIn, hIn: r.hIn };
       }));
     this._paintSheet(ctx, canvas, { zoom, panX, panY }, this.state.activeSheet);
+    document.body.dataset.layoutTitles = JSON.stringify(
+      this._sheetViewports(this.state.activeSheet).map(vp => ({ id: vp.id, ...this._titleRectIn(vp) })));
     // AND WHERE THE TITLEBLOCK'S PAGE TITLE AND LOGO CELL LANDED, in paper
     // inches -- the two places a press renames the sheet or opens the logo
     // picker, which a check can find no other way.
@@ -4440,11 +4486,11 @@ class Component extends PageLogic {
       const scale = isSchedule(viewport) || isView3d(viewport) ? null : { label: scaleLabelOf(viewport.pif) };
       ctx.fillStyle = '#1d1f20';
       ctx.font = `600 ${zoom * VIEWPORT_TITLE_IN}px 'Barlow Condensed', sans-serif`;
-      const align = titleAlignOf(viewport);
+      const align = titleAlignOf(viewport), titleAt = titleAtOf(viewport);
       ctx.textAlign = align;
       ctx.textBaseline = 'top';
       ctx.fillText(`${this._viewportTitle(viewport)}${scale ? `  \u00b7  ${scale.label}` : ''}`,
-        titleXOf(align, px), px.y + px.h + zoom * VIEWPORT_TITLE_GAP_IN);
+        titleXOf(align, px) + titleAt.dx * zoom, px.y + px.h + (VIEWPORT_TITLE_GAP_IN + titleAt.dy) * zoom);
       return;
     }
     // The frame is desk furniture, not ink: faint always, blue when selected.
@@ -4511,12 +4557,12 @@ class Component extends PageLogic {
     const scale = isSchedule(viewport) || isView3d(viewport) ? null : { label: scaleLabelOf(viewport.pif) };
     ctx.fillStyle = selected ? '#5980a6' : 'rgba(29,31,32,0.45)';
     ctx.font = `600 ${zoom * VIEWPORT_TITLE_IN}px 'Barlow Condensed', sans-serif`;
-    const align = titleAlignOf(viewport);
+    const align = titleAlignOf(viewport), titleAt = titleAtOf(viewport);
     ctx.textAlign = align;
     ctx.textBaseline = 'top';
     ctx.fillText(
       `${this._viewportTitle(viewport)}${scale ? `  ·  ${scale.label}` : ''}`,
-      titleXOf(align, px), px.y + px.h + zoom * VIEWPORT_TITLE_GAP_IN,
+      titleXOf(align, px) + titleAt.dx * zoom, px.y + px.h + (VIEWPORT_TITLE_GAP_IN + titleAt.dy) * zoom,
     );
   }
 
@@ -4719,10 +4765,11 @@ class Component extends PageLogic {
     if (camera) this._setView3dCamera(id, camera);
   }
 
+  // ALSO THE WAY BACK for a title dragged off: under the window again.
   _setTitleAlign(id, align) {
     const viewports = this.state.viewports.map(v => {
       if (v.id !== id) return v;
-      const { titleAlign: _old, ...rest } = v;
+      const { titleAlign: _old, titleAt: _at, ...rest } = v;
       return align === 'left' || align === 'right' ? { ...rest, titleAlign: align } : rest;
     });
     this.setState({ viewports }, () => { this._persistLayout(); this._draw(); });
@@ -5056,6 +5103,7 @@ class Component extends PageLogic {
     this._panning = false;
     this._draggingViewport = null;
     this._panningViewport = null;
+    this._draggingTitle = null;
     this._croppingViewport = null;
     this._draw();
   }
@@ -5095,6 +5143,14 @@ class Component extends PageLogic {
     if (padlock) {
       e.preventDefault();
       this._toggleLock(padlock.id);
+      return;
+    }
+    // THE TITLE BY ITSELF: the window and its drawing stay where they are.
+    const titled = this._titleHitAt(ptIn);
+    if (titled) {
+      this._draggingTitle = { id: titled.id, from: ptIn, at: titleAtOf(titled) };
+      this.setState({ selectedViewportId: titled.id }, () => this._draw());
+      e.preventDefault();
       return;
     }
     const hit = this._viewportAt(ptIn);
@@ -5152,6 +5208,16 @@ class Component extends PageLogic {
       this._draw();
       return;
     }
+    if (this._draggingTitle) {
+      const ptIn = this._sheetPointIn(e);
+      const { id, from, at } = this._draggingTitle;
+      const titleAt = { dx: at.dx + ptIn.xIn - from.xIn, dy: at.dy + ptIn.yIn - from.yIn };
+      this.state.viewports = this.state.viewports.map(viewport =>
+        (viewport.id === id ? { ...viewport, titleAt } : viewport));
+      this._draggingTitle.moved = true;
+      this._draw();
+      return;
+    }
     if (this._croppingViewport) {
       const ptIn = this._sheetPointIn(e);
       const grip = this._croppingViewport;
@@ -5204,6 +5270,12 @@ class Component extends PageLogic {
 
   _onMouseUp() {
     this._panning = false;
+    if (this._draggingTitle) {
+      const moved = this._draggingTitle.moved;
+      this._draggingTitle = null;
+      if (moved) this.setState({ viewports: this.state.viewports, auto: false }, () => this._persistLayout());
+      return;
+    }
     if (this._croppingViewport) {
       const moved = this._croppingViewport.moved;
       this._croppingViewport = null;
@@ -5316,9 +5388,10 @@ class Component extends PageLogic {
     // sheet's.
     this._draggingViewport = null;
     this._panningViewport = null;
+    this._draggingTitle = null;
     this._croppingViewport = null;
     const ptIn = this._sheetPointIn(e);
-    const hit = this.state.addingViewport ? null : this._viewportAt(ptIn);
+    const hit = this.state.addingViewport ? null : this._titleHitAt(ptIn) || this._viewportAt(ptIn);
     if (hit) {
       this.setState({ selectedViewportId: hit.id, addingViewport: false, addMenuOpen: false }, () => this._draw());
     } else if (this.state.addingViewport) {
@@ -5380,7 +5453,7 @@ class Component extends PageLogic {
         { rule: true },
         { head: 'TITLE / SCALE' },
         ...[['left', 'LEFT'], ['center', 'CENTER'], ['right', 'RIGHT']].map(([align, word]) => ({
-          key: `title-${align}`, label: `${titleAlignOf(viewport) === align ? '\u2713 ' : ''}${word}`, on: true,
+          key: `title-${align}`, label: `${!viewport.titleAt && titleAlignOf(viewport) === align ? '\u2713 ' : ''}${word}`, on: true,
           title: `The title and scale line under this viewport at the ${word.toLowerCase()}, printed too`,
           run: () => this._setTitleAlign(id, align),
         })),
@@ -6875,7 +6948,7 @@ class Component extends PageLogic {
     note.textContent = 'Draw a house in the MODEL space first — viewports project the saved drawing.';
 
     const canvas = document.querySelector('[data-layout-canvas]');
-    canvas.classList.toggle('grabbing', Boolean(this._panning || this._draggingViewport || this._croppingViewport));
+    canvas.classList.toggle('grabbing', Boolean(this._panning || this._draggingViewport || this._draggingTitle || this._croppingViewport));
     canvas.classList.toggle('arming', Boolean(addingViewport) && !this._panning && !this._draggingViewport);
 
     const status = document.querySelector('[data-layout-status]');
