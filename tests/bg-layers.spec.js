@@ -204,3 +204,38 @@ test('with the floor layout not lit as BG, the same press is not pulled to it', 
   const drawn = await wallFrom(page, at, [10.06, 5.05], [10.06, 12]);
   expect(r3(drawn.start.z)).toBe(5.05);
 });
+
+// NO FLOORING IN THE BG (jb, 26 Dec 2026, his joist page with the floor's plan
+// lit behind it: "we won't need to show the FLOORING on that page, only on the
+// plans for the flooring"). A suite's tile is on the plan it is laid on, and
+// neither on the FLOOR LAYOUT nor behind it; its walls still are.
+test('no flooring in the BG: a suite\'s tile is on its plan and not behind the floor layout, its walls are', async ({ page }) => {
+  await open(page);
+  await page.evaluate(async ({ bucket, f }) => {
+    await window.SharedFileStore.saveSharedFile(
+      new File([JSON.stringify(f)], 'drawing.json', { type: 'application/json' }), bucket);
+    localStorage.setItem('draft-bg-layers', JSON.stringify(['5:plan']));
+  }, { bucket: BUCKET, f: { ...drawing(), holograms: [{ id: 'h1', name: 'SUITE A', mode: 'suite', x: 0, z: 10, angleDeg: 0,
+    pivotX: 0, pivotZ: 0, source: { version: 1, suiteKind: 'residential', levels: LEVELS, walls: box('s', 0, 12, 0, 10, 5),
+      roomTags: [{ id: 1, name: 'WC', levelId: 5, at: { x: 6, y: 0, z: 5 }, flooring: { type: 'tile' },
+        points: [[1, 1], [11, 1], [11, 9], [1, 9]].map(([x, z]) => ({ x, y: 0, z })) }] } }] } });
+  // What each paint draws of the suite: its walls, and the floors laid in it.
+  const drawnOn = async view => {
+    await page.goto(`/MODEL.html?level=5&view=${view}`);
+    await expect(page.locator('#readout')).toContainText(/walls|floor/i, { timeout: 10000 });
+    return page.evaluate(() => {
+      const R = window.DraftRender2D, seen = { tile: 0, walls: 0 };
+      window.DraftRender2D = { ...R,
+        drawRoomShape2D(...a) { if (a[2]?.flooring) seen.tile += 1; return R.drawRoomShape2D(...a); },
+        drawWallSeg2D(...a) { if (/^s\d/.test(String(a[2]?.id))) seen.walls += 1; return R.drawWallSeg2D(...a); } };
+      modelEpoch += 1;
+      paint();
+      window.DraftRender2D = R;
+      return seen;
+    });
+  };
+  expect((await drawnOn('plan')).tile, 'tiled on its own plan').toBeGreaterThan(0);
+  const layout = await drawnOn('floor');
+  expect(layout.walls, 'its walls behind the layout').toBeGreaterThan(0);
+  expect(layout.tile, 'and no tile').toBe(0);
+});
