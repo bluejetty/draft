@@ -388,68 +388,91 @@
          stair. -->
     <section class="group" style="margin-top:14px;" aria-label="Stairs" data-stair-standards>
       <div class="group-title">Stairs</div>
-      <p class="intro" style="margin:6px 0 8px;">The office&#8217;s stair numbers. A stair takes the fewest risers that keep each under MAX RISER; OBJ / PROP&#8217;s RISERS &minus; / + keeps each between MIN and MAX; every tread runs TREAD RUN; WIDTH is refused under MIN WIDTH. Every box is held inside the National Building Code 2020, Section 9.8, for private stairs (a house, a house with a secondary suite, their garage): a number past the code&#8217;s limit is taken back to it, and each row says its limit and article. Type inches (7 7/8) or feet and inches (6&#8242;10&#8243;). A change reaches a page the next time it opens.</p>
+      <p class="intro" style="margin:6px 0 8px;">The office&#8217;s stair numbers, in two sets. <b>PRIVATE</b> is a house, a house with a secondary suite, and their garage; <b>PUBLIC</b> is every other stair &mdash; a care home, an apartment building, an exit two suites share. Pick which a stair is under USE in OBJ / PROP, or on the STAIR card as it is placed; it is PRIVATE unless you say. A stair takes the fewest risers that keep each under MAX RISER; OBJ / PROP&#8217;s RISERS &minus; / + keeps each between MIN and MAX; every tread runs TREAD RUN; WIDTH is refused under MIN WIDTH. Every box is held inside the National Building Code 2020, Section 9.8: a number past the code&#8217;s limit is taken back to it, and each row says its limit and article. Type inches (7 7/8) or feet and inches (6&#8242;10&#8243;). A change reaches a page the next time it opens. A big building (over three storeys or 600 m&#178;) or a care home answers to Part 3 as well: check its exit stairs there.</p>
+      <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;min-height:0;">
+        <span></span><span></span>
+        <span class="layer-print" style="justify-content:flex-start;gap:10px;"><b style="width:90px;">PRIVATE</b><b style="width:90px;">PUBLIC</b></span>
+      </div>
       <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
         <span class="default-name">MAX RISER</span>
-        <span class="layer-use">The tallest riser a stair is laid out with &mdash; 7 7/8&#8243; (200 mm) by default.</span>
-        <span class="layer-print" style="justify-content:flex-start;">
+        <span class="layer-use">The tallest riser a stair is laid out with &mdash; 7 7/8&#8243; PRIVATE, 7 1/16&#8243; PUBLIC by default.</span>
+        <span class="layer-print" style="justify-content:flex-start;gap:10px;">
           <input class="layer-name-input" id="stair-std-maxRiserIn" data-stair-std="maxRiserIn" aria-label="MAX RISER" style="width:90px;" />
+          <input class="layer-name-input" id="stair-public-maxRiserIn" data-stair-public="maxRiserIn" aria-label="PUBLIC MAX RISER" style="width:90px;" />
         </span>
       </div>
       <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
         <span class="default-name">MIN RISER</span>
         <span class="layer-use">The shortest riser RISERS + may make &mdash; 6&#8243; by default.</span>
-        <span class="layer-print" style="justify-content:flex-start;">
+        <span class="layer-print" style="justify-content:flex-start;gap:10px;">
           <input class="layer-name-input" id="stair-std-minRiserIn" data-stair-std="minRiserIn" aria-label="MIN RISER" style="width:90px;" />
+          <input class="layer-name-input" id="stair-public-minRiserIn" data-stair-public="minRiserIn" aria-label="PUBLIC MIN RISER" style="width:90px;" />
         </span>
       </div>
       <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
         <span class="default-name">TREAD RUN</span>
-        <span class="layer-use">The run of every tread, nosing to nosing &mdash; 10&#189;&#8243; by default. <b data-stair-tread-say></b></span>
-        <span class="layer-print" style="justify-content:flex-start;">
+        <span class="layer-use">The run of every tread, nosing to nosing &mdash; 10&#189;&#8243; PRIVATE, 11 1/16&#8243; PUBLIC by default. <b data-stair-tread-say></b></span>
+        <span class="layer-print" style="justify-content:flex-start;gap:10px;">
           <input class="layer-name-input" id="stair-std-treadRunIn" data-stair-std="treadRunIn" aria-label="TREAD RUN" style="width:90px;" />
+          <input class="layer-name-input" id="stair-public-treadRunIn" data-stair-public="treadRunIn" aria-label="PUBLIC TREAD RUN" style="width:90px;" />
+        </span>
+      </div>
+      <!-- NOSING (jb, 26 Dec 2026: "why no nosing? don't we need nosing" ...
+           "under tread run ok"): the tread is its run and this. -->
+      <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
+        <span class="default-name">NOSING</span>
+        <span class="layer-use">How far each tread reaches out past the riser under it. The run and the nosing are the whole tread.</span>
+        <span class="layer-print" style="justify-content:flex-start;gap:10px;">
+          <input class="layer-name-input" id="stair-std-nosingIn" data-stair-std="nosingIn" aria-label="NOSING" style="width:90px;" />
+          <input class="layer-name-input" id="stair-public-nosingIn" data-stair-public="nosingIn" aria-label="PUBLIC NOSING" style="width:90px;" />
         </span>
       </div>
       <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
         <span class="default-name">MIN WIDTH</span>
-        <span class="layer-use">The narrowest stair the WIDTH box and the plan&#8217;s width mark accept &mdash; 36&#8243; by default.</span>
-        <span class="layer-print" style="justify-content:flex-start;">
+        <span class="layer-use">The narrowest stair the WIDTH box and the plan&#8217;s width mark accept &mdash; 36&#8243; PRIVATE, 44&#8243; PUBLIC by default.</span>
+        <span class="layer-print" style="justify-content:flex-start;gap:10px;">
           <input class="layer-name-input" id="stair-std-minWidthIn" data-stair-std="minWidthIn" aria-label="MIN WIDTH" style="width:90px;" />
+          <input class="layer-name-input" id="stair-public-minWidthIn" data-stair-public="minWidthIn" aria-label="PUBLIC MIN WIDTH" style="width:90px;" />
         </span>
       </div>
       <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
         <span class="default-name">MIN HEADROOM</span>
         <span class="layer-use">Clear height over the nosings &mdash; 6&#8242;-10&#8243; by default. Kept with the office&#8217;s numbers; nothing checks it yet.</span>
-        <span class="layer-print" style="justify-content:flex-start;">
+        <span class="layer-print" style="justify-content:flex-start;gap:10px;">
           <input class="layer-name-input" id="stair-std-headroomIn" data-stair-std="headroomIn" aria-label="MIN HEADROOM" style="width:90px;" />
+          <input class="layer-name-input" id="stair-public-headroomIn" data-stair-public="headroomIn" aria-label="PUBLIC MIN HEADROOM" style="width:90px;" />
         </span>
       </div>
       <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
         <span class="default-name">HANDRAIL</span>
         <span class="layer-use">Top of the handrail over the nosing line &mdash; 3&#8242;-0&#8243; by default.</span>
-        <span class="layer-print" style="justify-content:flex-start;">
+        <span class="layer-print" style="justify-content:flex-start;gap:10px;">
           <input class="layer-name-input" id="stair-std-handrailIn" data-stair-std="handrailIn" aria-label="HANDRAIL" style="width:90px;" />
+          <input class="layer-name-input" id="stair-public-handrailIn" data-stair-public="handrailIn" aria-label="PUBLIC HANDRAIL" style="width:90px;" />
         </span>
       </div>
       <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
         <span class="default-name">GUARD</span>
-        <span class="layer-use">A guard inside the house, or outside where the floor is no more than 6&#8242; above grade &mdash; 3&#8242;-0&#8243; by default.</span>
-        <span class="layer-print" style="justify-content:flex-start;">
+        <span class="layer-use">A guard inside the house, or outside where the floor is no more than 6&#8242; above grade &mdash; 3&#8242;-0&#8243; by default; PUBLIC, 3&#8242;-6 1/8&#8243; everywhere.</span>
+        <span class="layer-print" style="justify-content:flex-start;gap:10px;">
           <input class="layer-name-input" id="stair-std-guardIn" data-stair-std="guardIn" aria-label="GUARD" style="width:90px;" />
+          <input class="layer-name-input" id="stair-public-guardIn" data-stair-public="guardIn" aria-label="PUBLIC GUARD" style="width:90px;" />
         </span>
       </div>
       <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
         <span class="default-name">GUARD, HIGH</span>
         <span class="layer-use">A guard outside more than 6&#8242; above grade &mdash; 3&#8242;-6 1/8&#8243; (1 070 mm) by default.</span>
-        <span class="layer-print" style="justify-content:flex-start;">
+        <span class="layer-print" style="justify-content:flex-start;gap:10px;">
           <input class="layer-name-input" id="stair-std-guardHighIn" data-stair-std="guardHighIn" aria-label="GUARD, HIGH" style="width:90px;" />
+          <input class="layer-name-input" id="stair-public-guardHighIn" data-stair-public="guardHighIn" aria-label="PUBLIC GUARD, HIGH" style="width:90px;" />
         </span>
       </div>
       <div class="layer-row" style="grid-template-columns:120px minmax(0,1fr) 240px;">
         <span class="default-name">MAX FLIGHT HEIGHT</span>
         <span class="layer-use">The tallest one flight may climb before it needs a landing &mdash; 12&#8242;-1 5/8&#8243; (3.7 m) by default.</span>
-        <span class="layer-print" style="justify-content:flex-start;">
+        <span class="layer-print" style="justify-content:flex-start;gap:10px;">
           <input class="layer-name-input" id="stair-std-maxFlightIn" data-stair-std="maxFlightIn" aria-label="MAX FLIGHT HEIGHT" style="width:90px;" />
+          <input class="layer-name-input" id="stair-public-maxFlightIn" data-stair-public="maxFlightIn" aria-label="PUBLIC MAX FLIGHT HEIGHT" style="width:90px;" />
         </span>
       </div>
     </section>
@@ -483,6 +506,7 @@
       let fenestrationStandards = window.DraftFenLabels.normaliseFenStandards(active?.content?.model?.fenestrationStandards);
       const SG = window.DraftStairGeometry;
       let stairStandards = SG.normaliseStairStandards(active?.content?.model?.stairStandards);
+      let publicStairStandards = SG.normaliseStairStandards(active?.content?.model?.publicStairStandards, 'public');
       // NORMALISED ON THE WAY IN like every other standard on this page: a
       // package can arrive from a file somebody edited or mailed, and
       // titleblock.js is where what counts as a logo is decided.
@@ -497,7 +521,7 @@
       };
 
       const saveActive = message => {
-        const pkg = manager.createPackage('standards', packageName, { model:{ layerStandards, structureStandards, roomMinimums, roomTray, fenestrationStandards, stairStandards, companyLogos } });
+        const pkg = manager.createPackage('standards', packageName, { model:{ layerStandards, structureStandards, roomMinimums, roomTray, fenestrationStandards, stairStandards, publicStairStandards, companyLogos } });
         manager.saveActive(pkg);
         packageName = pkg.name;
         showStatus(message);
@@ -788,8 +812,13 @@
       });
 
       // ── STAIRS ──────────────────────────────────────────────────────────
-      const stairInputs = [...document.querySelectorAll('[data-stair-std]')];
-      const stairNames = { maxRiserIn: 'MAX RISER', minRiserIn: 'MIN RISER', treadRunIn: 'TREAD RUN',
+      // TWO SETS (jb, 26 Dec 2026): `data-stair-std` is PRIVATE's box,
+      // `data-stair-public` PUBLIC's.
+      const stairInputs = [...document.querySelectorAll('[data-stair-std], [data-stair-public]')];
+      const stairUse = input => (input.dataset.stairPublic ? 'public' : 'private');
+      const stairKey = input => input.dataset.stairPublic || input.dataset.stairStd;
+      const stairSet = use => (use === 'public' ? publicStairStandards : stairStandards);
+      const stairNames = { maxRiserIn: 'MAX RISER', minRiserIn: 'MIN RISER', treadRunIn: 'TREAD RUN', nosingIn: 'NOSING',
         minWidthIn: 'MIN WIDTH', headroomIn: 'MIN HEADROOM', handrailIn: 'HANDRAIL', guardIn: 'GUARD',
         guardHighIn: 'GUARD, HIGH', maxFlightIn: 'MAX FLIGHT HEIGHT' };
       const FMT = window.DraftFormatters;
@@ -799,6 +828,7 @@
       // information into the company standards for stairs so that we will
       // comply with it"): stair-geometry.js holds every number inside it.
       const stairCodeSay = key => {
+        if (key === 'nosingIn') return 'CODE: 25 mm (1\u2033) MOST \u00b7 NBC 9.8 9.8.4.2.';
         const [lo, hi] = SG.STAIR_STANDARD_SPANS[key];
         const ref = `NBC 9.8 ${SG.STAIR_CODE_REF[key]}`;
         if (key === 'maxRiserIn') return `CODE: ${sayInches(key, hi)} (200 mm) MOST \u00b7 ${ref}`;
@@ -812,13 +842,25 @@
         if (key === 'maxFlightIn') return `CODE: ${sayInches(key, hi)} (3.7 m) MOST \u00b7 ${ref}`;
         return ref;
       };
+      // PUBLIC'S OWN LIMIT, where it is not the same.
+      const publicCodeSay = key => {
+        const [lo, hi] = SG.PUBLIC_STAIR_SPANS[key] || [];
+        if (key === 'maxRiserIn') return `PUBLIC: ${sayInches(key, hi)} (180 mm) MOST`;
+        if (key === 'treadRunIn') return `PUBLIC: ${sayInches(key, lo)} (280 mm) LEAST`;
+        if (key === 'minWidthIn') return `PUBLIC: ${sayInches(key, lo)} (900 mm) LEAST, more when many people use it`;
+        if (key === 'headroomIn') return `PUBLIC: ${sayInches(key, SG.PUBLIC_STAIR_WARN_LEAST.headroomIn)} (2 050 mm) LEAST`;
+        if (key === 'guardIn') return `PUBLIC: ${sayInches(key, lo)} (1 070 mm) LEAST`;
+        return '';
+      };
       document.querySelectorAll('[data-stair-std]').forEach(input => {
         const use = input.closest('.layer-row')?.querySelector('.layer-use');
         if (!use) return;
         const code = document.createElement('div');
         code.dataset.stairCode = input.dataset.stairStd;
         code.style.cssText = 'margin-top:3px;font-weight:600;opacity:0.85;';
-        code.textContent = stairCodeSay(input.dataset.stairStd);
+        const own = publicCodeSay(input.dataset.stairStd);
+        code.textContent = `${own ? 'PRIVATE ' : ''}${stairCodeSay(input.dataset.stairStd)}`;
+        if (own) code.append(document.createElement('br'), own);
         use.append(code);
       });
       // INCHES UNLESS SAID OTHERWISE: "7 7/8" is a riser, not seven feet;
@@ -834,36 +876,39 @@
         if (m[4]) return Number(m[4]) / Number(m[5]);
         return Number(m[1]) + (m[2] ? Number(m[2]) / Number(m[3]) : 0);
       };
-      // THE TREAD AND ITS NOSING, READ OFF THE RUN (jb, 14 Dec 2026: "11"
-      // treads run 10.5" (1/2" nosings)"): the tread board is fixed at the
-      // nosing-to-riser-face depth every page draws (STAIR_RISER_FACE_IN),
-      // so the nosing is what the tread has past the run.
+      // THE WHOLE TREAD, its run and its nosing (stair-geometry
+      // stairTreadDepthIn): a PRIVATE one is 11" until a nosing is typed
+      // (jb, 14 Dec 2026: "11" treads run 10.5" (1/2" nosings)").
+      const treadDepth = use => SG.stairTreadDepthIn(use, stairSet(use));
+      const boxValue = (use, key) => (key === 'nosingIn' ? treadDepth(use) - stairSet(use).treadRunIn : stairSet(use)[key]);
       const treadSay = document.querySelector('[data-stair-tread-say]');
       const fillStairStandards = () => {
-        stairInputs.forEach(input => { input.value = sayInches(input.dataset.stairStd, stairStandards[input.dataset.stairStd]); });
+        stairInputs.forEach(input => { input.value = sayInches(stairKey(input), boxValue(stairUse(input), stairKey(input))); });
         if (treadSay) {
-          const tread = SG.STAIR_RISER_FACE_IN, nosing = tread - stairStandards.treadRunIn;
-          treadSay.textContent = `TREAD ${FMT.formatInchesOnly(tread)} \u00b7 ${nosing > 1e-6 ? `NOSING ${FMT.formatInchesOnly(nosing)}` : 'NO NOSING'}`;
+          treadSay.textContent = `TREAD ${FMT.formatInchesOnly(treadDepth('private'))} PRIVATE \u00b7 ${FMT.formatInchesOnly(treadDepth('public'))} PUBLIC`;
         }
       };
       fillStairStandards();
       stairInputs.forEach(input => {
         input.addEventListener('change', () => {
-          const key = input.dataset.stairStd;
+          const key = stairKey(input), use = stairUse(input);
+          const name = `${use === 'public' ? 'PUBLIC ' : ''}${stairNames[key]}`;
           const inches = readInches(input.value);
-          if (!Number.isFinite(inches) || !(inches > 0)) {
+          if (!Number.isFinite(inches) || !(inches > 0 || (key === 'nosingIn' && inches === 0))) {
             fillStairStandards();
-            showStatus(`${stairNames[key]}: type inches (7 7/8) or feet and inches (6'10").`, true);
+            showStatus(`${name}: type inches (7 7/8) or feet and inches (6'10").`, true);
             return;
           }
-          stairStandards = SG.normaliseStairStandards({ ...stairStandards, [key]: inches });
+          const next = SG.normaliseStairStandards({ ...stairSet(use), [key]: inches }, use);
+          if (use === 'public') publicStairStandards = next; else stairStandards = next;
           fillStairStandards();
           // PAST THE CODE'S LIMIT: taken back to it, and said.
-          const held = Math.abs(stairStandards[key] - inches) > 1e-6;
+          const held = Math.abs(next[key] - inches) > 1e-6;
           // UNDER THE CODE BUT ALLOWED (headroom): kept, and warned.
-          const warnLeast = SG.STAIR_CODE_WARN_LEAST[key];
-          const under = !held && warnLeast && stairStandards[key] < warnLeast - 1e-6;
-          saveActive(`${stairNames[key]} is ${sayInches(key, stairStandards[key])}${held ? ` -- held at the code's limit (NBC 9.8 ${SG.STAIR_CODE_REF[key]})` : ''}${under ? ` -- UNDER THE CODE'S ${sayInches(key, warnLeast)} (NBC 9.8 ${SG.STAIR_CODE_REF[key]}): allowed, the drafter must address it` : ''}.`);
+          const warnLeast = (use === 'public' ? SG.PUBLIC_STAIR_WARN_LEAST : SG.STAIR_CODE_WARN_LEAST)[key];
+          const ref = SG.STAIR_CODE_REF[key];
+          const under = !held && warnLeast && next[key] < warnLeast - 1e-6;
+          saveActive(`${name} is ${sayInches(key, next[key])}${held ? ` -- held at the code's limit (NBC 9.8 ${ref})` : ''}${under ? ` -- UNDER THE CODE'S ${sayInches(key, warnLeast)} (NBC 9.8 ${ref}): allowed, the drafter must address it` : ''}.`);
         });
       });
 
@@ -878,12 +923,13 @@
         fenestrationStandards = window.DraftFenLabels.normaliseFenStandards(null);
         fillFenStandards();
         stairStandards = SG.normaliseStairStandards(null);
+        publicStairStandards = SG.normaliseStairStandards(null, 'public');
         fillStairStandards();
         saveActive('Default layer standards restored.');
         render();
       });
       document.querySelector('#download').addEventListener('click', () => {
-        const pkg = manager.createPackage('standards', packageName, { model:{ layerStandards, structureStandards, roomMinimums, roomTray, fenestrationStandards, stairStandards, companyLogos } });
+        const pkg = manager.createPackage('standards', packageName, { model:{ layerStandards, structureStandards, roomMinimums, roomTray, fenestrationStandards, stairStandards, publicStairStandards, companyLogos } });
         manager.saveActive(pkg);
         packageName = pkg.name;
         const fileName = manager.download(pkg);
@@ -1273,6 +1319,7 @@
           roomTray = window.DraftRoomStandards.normaliseRoomTray(model.roomTray);
           fenestrationStandards = window.DraftFenLabels.normaliseFenStandards(model.fenestrationStandards);
           stairStandards = SG.normaliseStairStandards(model.stairStandards);
+          publicStairStandards = SG.normaliseStairStandards(model.publicStairStandards, 'public');
           fillStairStandards();
           companyLogos = window.DraftTitleblock.normaliseCompanyLogos(model.companyLogos);
           manager.saveActive(pkg);

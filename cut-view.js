@@ -6198,7 +6198,7 @@ if (!window.DraftCutView) {
           const layout = SG.stairCurrentLayout(stair, { floors: [], riseFtFor: () => ({ riseFt: top.floorTop - bottomFt }) });
           if (!(layout.riseFt > 0.5)) return;
           const lines = RL.nosingLines(SG.stairPlanParts(stair, layout), {
-            topFt: top.floorTop, bottomFt, riserFt: layout.riserIn / 12, treadFt: SG.STAIR_TREAD_RUN_IN / 12,
+            topFt: top.floorTop, bottomFt, riserFt: layout.riserIn / 12, treadFt: layout.treadRunIn / 12,
             layout, landings: true });
           // ON THE FLOOR IT LEAVES a guard along the flight is the well's,
           // level over that floor; only a handrail follows the nosings there.
@@ -8447,7 +8447,6 @@ if (!window.DraftCutView) {
     const dir = cut.dirVec || { x: -axis.z, z: axis.x };
     const depthOf = pt => -((pt.x - cut.startPt.x) * dir.x + (pt.z - cut.startPt.z) * dir.z);
     const RAIL_FT = 3;
-    const runStep = SG.STAIR_TREAD_RUN_IN / 12;
     const railSays = [];
     const endOnSays = [];
     const headSays = [];
@@ -8538,6 +8537,7 @@ if (!window.DraftCutView) {
       if (!(layout.riseFt > 0.5)) return;
       const parts = SG.stairPlanParts(stair, layout);
       const { flights } = SS.stairFlights(layout, parts.split);
+      const runStep = layout.treadRunIn / 12;
       // ── A LANDING THAT RUNS TO THE WALL CARRIES NO LEVEL RAIL (jb, 4 Dec
       // 2026, TIMBER S4: "delete short horiz rail"). The plan's answer
       // (stair-geometry stairPlanWallFit): a landing keeps a level rail only
@@ -8766,7 +8766,7 @@ if (!window.DraftCutView) {
         const station = u => projU(run.start) + (u - flight.u0) * c;
         if (flight.ontoLanding) {
           landingEnds.push({ e: flight.e0 - flight.risers * SS.flightRiseFt(flight, layout),
-            u: station(flight.u0 + flight.risers * runStep - SG.STAIR_RISER_FACE_IN / 12 - riserThkFt),
+            u: station(flight.u0 + flight.risers * runStep - layout.treadDepthIn / 12 - riserThkFt),
             railU: station(flight.u0 + flight.risers * runStep) });
           footSays.push({ level: Number(stair.levelId), e: Number((top.floorTop + flight.e0 - flight.risers * SS.flightRiseFt(flight, layout)).toFixed(4)),
             u: Number(landingEnds[landingEnds.length - 1].u.toFixed(3)) });
@@ -8876,7 +8876,7 @@ if (!window.DraftCutView) {
         const d = run.dir;
         const rp = { x: -d.z, z: d.x };   // right hand, walking down
         const at = (s, v) => ({ x: run.start.x + d.x * s + rp.x * v, z: run.start.z + d.z * s + rp.z * v });
-        const lenFt = Math.max(run.lenFt, flight.risers * runStep - SG.STAIR_RISER_FACE_IN / 12);
+        const lenFt = Math.max(run.lenFt, flight.risers * runStep - layout.treadDepthIn / 12);
         const rect = [at(0, -half), at(lenFt, -half), at(lenFt, half), at(0, half)];
         const spans = floorRuns(cut, axis, [{ points: rect }]);
         // ── A FLIGHT THE CUT MISSES IS STILL IN THE ROOM ─────────────────

@@ -968,6 +968,10 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             'STRAIGHT', 'L', 'U', 'TURN LEFT', 'TURN RIGHT', 'DOWN FROM HERE', 'UP FROM HERE',
             // ...on every floor or this one (jb, 22 Nov 2026).
             'ALL LEVELS', 'THIS LEVEL ONLY', 'DONE',
+            // PRIVATE AND PUBLIC (jb, 26 Dec 2026: "user can just pick PRIVATE or
+            // PUBLIC"): the same pop-up's pick of which STANDARDS numbers the
+            // stair is laid out by.
+            'PRIVATE', 'PUBLIC',
             // A LOCKED STAIR FOLLOWED ITS WALL (Movie, 18 Oct): the pop-up's
             // one answer.
             'OK',

@@ -57,8 +57,8 @@ const MUTATIONS = [
   ['the turned stair\'s landing is not drawn', 'cut-view.js',
     c => c.replace('        if (!band) return;\n        const eL = band.e;', '        if (true) return;\n        const eL = band.e;')],
   ['the stringer throat is measured off the nosings again', 'stair-section.js',
-    c => c.replace('- (flightRiseFt(flight, layout) * 12 / treadRunIn()) * (u - flight.u0 + STAIR_RISER_FACE_IN / 12);',
-      '- (flightRiseFt(flight, layout) * 12 / treadRunIn()) * (u - flight.u0);')],
+    c => c.replace('- (flightRiseFt(flight, layout) * 12 / treadRunIn(layout)) * (u - flight.u0 + faceIn(layout) / 12);',
+      '- (flightRiseFt(flight, layout) * 12 / treadRunIn(layout)) * (u - flight.u0);')],
   ['a flight draws one tread short', 'stair-section.js',
     c => c.replace('    for (let k = 1; k < flight.risers; k++) {', '    for (let k = 2; k < flight.risers; k++) {')],
   // jb, 22 Nov 2026: "the stairs on the section seem to not position

@@ -372,7 +372,8 @@ MAIN FL  S1  STRAIGHT  WIDTH 3'-0"  TOP WALL 3 AT 14'-4" IN 4'-0"  DOWN S
 2ND FL   S1  U LEFT    WIDTH 3'-6"  TOP WALL 6 AT 16'-0" IN 9'-0"  DOWN N  RAIL BOTH
 
 Shapes: STRAIGHT, L LEFT, L RIGHT, U LEFT, U RIGHT (the way it turns walking DOWN). Options: WIDTH
-(3'-0" default), RISERS 14, RAIL LEFT/RIGHT/BOTH/NONE, WINDERS 2 or 3 (L or U only).
+(3'-0" default), RISERS 14, RAIL LEFT/RIGHT/BOTH/NONE, WINDERS 2 or 3 (L or U only),
+PUBLIC (a stair more than one dwelling uses, or a care home's; left off, it is a house's own stair).
 Read the 2nd floor stair off the 2nd floor plan (where it arrives, the "DN" end) and check it lands
 where the main floor plan shows the "UP" stair. Read the basement stair off the main floor plan.
 
