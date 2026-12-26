@@ -1853,8 +1853,13 @@
     const entries = selectionEntries();
     const pts = carriedPoints(entries).map(v => ({ x: v.x, z: v.z, node: true }));
     // A HOLOGRAM IS TAKEN BY ITS CORNERS -- on SITE, its lot's (Movie, 28 Oct).
-    entries.filter(e => e.type === 'hologram').forEach(({ item }) => hologramCorners(item)
-      .forEach(v => pts.push({ x: v.x, z: v.z, node: true })));
+    // A SUITE BY THE ENDS OF ITS COLOURED LINES (jb, 26 Dec 2026), clear of
+    // its own walls; what they land is the corner (suiteLineTips).
+    entries.filter(e => e.type === 'hologram').forEach(({ item }) => {
+      const tips = suiteLineTips(item);
+      if (tips.length) tips.forEach(t => pts.push({ x: t.point.x, z: t.point.z, node: true, corner: t.corner }));
+      else hologramCorners(item).forEach(v => pts.push({ x: v.x, z: v.z, node: true }));
+    });
     // A STAIR BY ITS OUTLINE'S CORNERS, any shape (jb, 15 Nov 2026).
     entries.filter(e => e.type === 'stair').forEach(({ item }) => stairCorners(item)
       .forEach(v => pts.push({ x: v.x, z: v.z, node: true })));
@@ -1870,10 +1875,11 @@
   };
   const moveGrabAt = at => {
     if (!at || !selection.length) return null;
-    const r = reachFt(NODE_REACH);
+    const node = reachFt(NODE_REACH), tip = Math.max(node, SUITE_TIP_GRAB_PX / view.scale);
     let best = null;
     moveGrabPoints().forEach(p => {
       const d = Math.hypot(p.x - at.x, p.z - at.z);
+      const r = p.corner ? tip : node;
       // PLAIN NEAREST; a node beats a face corner only at the same distance.
       if (d <= r && (!best || d < best.d - 1e-9 || (Math.abs(d - best.d) < 1e-9 && p.node && !best.p.node))) best = { d, p };
     });
@@ -2439,6 +2445,7 @@
       try { stackSet = selectionMoveSet(); } finally { stairStackAlone = false; }
       if (stackSet.column?.say) sayOnStrip(stackSet.column.say);
       moveState.drag = { kind: 'selection', at: grab ? { x: grab.x, z: grab.z } : at, grab: grab || null, press: at,
+        ...(grab?.corner ? { catchAt: grab.corner } : {}),
         set: stackSet, moved: false };
       canvas.setPointerCapture(event.pointerId);
       return;

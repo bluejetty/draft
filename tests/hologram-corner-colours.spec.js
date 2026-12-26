@@ -67,7 +67,7 @@ const count = (loc, ink) => loc.evaluate((c, ink) => {
   return n;
 }, ink);
 
-test('on the plan, each suite\'s corner rings wear its file\'s colour, and the registration corner stays gold', async ({ page }) => {
+test('on the plan, the ring on each end of a suite\'s lines wears its file\'s colour, and the registration corner\'s is gold', async ({ page }) => {
   await open(page);
   const { green, magenta, gold } = await inks(page);
   const { at } = await h.planFrame(page);
@@ -76,7 +76,13 @@ test('on the plan, each suite\'s corner rings wear its file\'s colour, and the r
     const nodes = await page.evaluate(hg => window.DraftHologram.suiteSuperNodes(hg, 3), hg);
     expect(nodes).toHaveLength(4);
     expect(nodes.filter(n => n.registration)).toHaveLength(1);
-    for (const n of nodes) {
+    // ON THE ENDS OF ITS LINES, 2 ft past the corners (jb, 26 Dec 2026).
+    const tips = (await page.evaluate(hg => window.DraftHologram.suiteEndLines(hg, 3), hg))
+      .flatMap(L => [{ point: L.ea, corner: L.a }, { point: L.eb, corner: L.b }]);
+    expect(tips).toHaveLength(4);
+    const gold1 = nodes.find(n => n.registration).point;
+    for (const t of tips) {
+      const n = { point: t.point, registration: Math.hypot(t.corner.x - gold1.x, t.corner.z - gold1.z) < 1e-6 };
       const samples = await ringInk(page, ...at(n.point.x, n.point.z));
       if (n.registration) expect(hasInk(samples, rgb(gold)), `${hg.name} registration corner gold`).toBe(true);
       else expect(hasInk(samples, ink), `${hg.name} corner in its colour, got ${JSON.stringify(samples)}`).toBe(true);

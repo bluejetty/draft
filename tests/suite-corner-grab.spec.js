@@ -56,6 +56,10 @@ const magnetAt = async page => JSON.parse(await page.locator('#plan').getAttribu
 const grabAt = async page => JSON.parse(await page.locator('#plan').getAttribute('data-move-grab') || 'null');
 // The suite's outside corner: a 2x6 on its centre line, 2 3/4" out each way.
 const OUT = 2.75 / 12;
+// HELD BY THE END OF ITS COLOURED LINE since 26 Dec 2026 (jb: "i'd like the
+// node to be on the end of the colored line so i don't accidently grab a part
+// of the suite"): 2 ft past that corner. The corner is still what lands.
+const TIP = [20 - OUT - 2, -OUT];
 // MOVE on the HOLOGRAM card, then the suite dragged from inside it.
 async function dragSuite(page, at, from, to, { release = true } = {}) {
   await h.underlayPick(page, 'hologram');
@@ -74,22 +78,25 @@ async function lightTsquare(page) {
 const hostOpenings = (page, d) => page.evaluate(d => window.DraftHologram.hostOpenings(d)
   .map(o => [o.wallId, Math.round(o.offset * 100) / 100, o.width, o.id]), d);
 
-test('a press by the suite\'s corner takes that corner exactly: cyan before the press, held under the hand', async ({ page }) => {
+test('a press by the end of the suite\'s line takes that end exactly: cyan before the press, held under the hand', async ({ page }) => {
   const { at } = await open(page, shell());
   await h.underlayPick(page, 'hologram');
   await page.locator('#hologram-ask [data-hologram-move="h1"]').click();
-  // A pixel or two off the bottom-left outside corner, (20 - 2 3/4", -2 3/4").
-  const [cx, cy] = at(20 - OUT, -OUT);
+  // Nothing to take at the corner itself; a pixel or two off its line's end.
+  await page.mouse.move(...at(20 - OUT, -OUT));
+  await page.waitForTimeout(150);
+  expect(await grabAt(page), 'the corner is not a handle').toBeNull();
+  const [cx, cy] = at(...TIP);
   await page.mouse.move(cx + 1, cy - 1);
   await page.waitForTimeout(150);
-  expect((await grabAt(page)).map(r3), 'the corner a press would take').toEqual([r3(20 - OUT), r3(-OUT)]);
+  expect((await grabAt(page)).map(r3), 'the end a press would take').toEqual(TIP.map(r3));
   await page.mouse.down();
-  // Straight down from the corner itself: the corner, not the pixel the
+  // Straight down from the end itself: the end, not the pixel the
   // press was off it, is what rides the hand, so the suite goes nowhere across.
   await page.mouse.move(cx, cy + 40, { steps: 6 });
   await page.waitForTimeout(100);
   const held = await grabAt(page);
-  expect(held, 'the corner rides the hand').toBeTruthy();
+  expect(held, 'the end rides the hand').toBeTruthy();
   await page.mouse.up();
   await page.waitForTimeout(150);
   const s = await saved(page);
@@ -98,7 +105,7 @@ test('a press by the suite\'s corner takes that corner exactly: cyan before the 
 
 test('brought within an inch of the shell\'s outside corner, the suite\'s corner lands on it exactly and its window cuts the shell', async ({ page }) => {
   const { at } = await open(page, shell());
-  await dragSuite(page, at, [20 - OUT, -OUT], [-OUT + 1 / 12, -OUT], { release: false });
+  await dragSuite(page, at, TIP, [-OUT - 2 + 1 / 12, -OUT], { release: false });
   const lit = await magnetAt(page);
   expect(lit?.at, 'the shell corner holding it').toEqual([-OUT, -OUT].map(n => Number(n.toFixed(4))));
   await page.mouse.up();
@@ -122,7 +129,7 @@ test('T-square lit: the corner\'s catch moves the suite along the hand\'s axis o
   // it on its line.
   const { at } = await open(page, shell({ drop: 1 / 12 }));
   await lightTsquare(page);
-  await dragSuite(page, at, [20 - OUT, -OUT], [-OUT + 1 / 12, -OUT + 0.6 / 12]);
+  await dragSuite(page, at, TIP, [-OUT - 2 + 1 / 12, -OUT + 0.6 / 12]);
   const d = await saved(page);
   expect([r3(d.holograms[0].x), r3(d.holograms[0].z)], 'into the corner, not down').toEqual([0, 0]);
 });
@@ -130,7 +137,7 @@ test('T-square lit: the corner\'s catch moves the suite along the hand\'s axis o
 // A BLUE SUITE FILE CATCHES TOO (Movie, 23 Oct: "all suites attrached and glow").
 test('a blue suite file is held by its corner too', async ({ page }) => {
   const { at } = await open(page, shell({ holo: { mode: 'hologram', source: { ...SUITE, suiteKind: 'residential' } } }));
-  await dragSuite(page, at, [20 - OUT, -OUT], [-OUT + 1 / 12, -OUT]);
+  await dragSuite(page, at, TIP, [-OUT - 2 + 1 / 12, -OUT]);
   const d = await saved(page);
   expect([r3(d.holograms[0].x), r3(d.holograms[0].z)]).toEqual([0, 0]);
 });
@@ -139,10 +146,10 @@ test('Ctrl held: nothing catches, the corner goes where the hand is', async ({ p
   const { at } = await open(page, shell());
   await h.underlayPick(page, 'hologram');
   await page.locator('#hologram-ask [data-hologram-move="h1"]').click();
-  await page.mouse.move(...at(20 - OUT, -OUT));
+  await page.mouse.move(...at(...TIP));
   await page.mouse.down();
   await page.keyboard.down('Control');
-  await page.mouse.move(...at(-OUT + 1 / 12, -OUT), { steps: 8 });
+  await page.mouse.move(...at(-OUT - 2 + 1 / 12, -OUT), { steps: 8 });
   await page.waitForTimeout(100);
   expect(await magnetAt(page), 'nothing lit').toBeNull();
   await page.mouse.up();
@@ -155,7 +162,24 @@ test('Ctrl held: nothing catches, the corner goes where the hand is', async ({ p
 test('a super node left in an old file is ignored: the suite holds by its own four corners', async ({ page }) => {
   const SN = (id, x, z) => ({ id, levelId: 3, view: 'plan', point: { x, y: 0, z } });
   const { at } = await open(page, shell({ superNodes: [SN('hn1', 30, 0)] }));
-  await dragSuite(page, at, [20 - OUT, -OUT], [30 - OUT + 2 / 12, -OUT]);
+  await dragSuite(page, at, TIP, [30 - OUT - 2 + 2 / 12, -OUT]);
   const d = await saved(page);
   expect(r3(d.holograms[0].x), 'no pull to the old node').not.toBe(30);
+});
+
+test('MOVE takes the end of the line too, and it is the corner that lands', async ({ page }) => {
+  const { at } = await open(page, shell());
+  await page.evaluate(() => setSelection([{ type: 'hologram', item: drawing.holograms[0] }]));
+  await page.keyboard.press('m');
+  const [x, y] = at(...TIP);
+  await page.mouse.move(x + 3, y - 3);
+  await page.waitForTimeout(150);
+  expect((await grabAt(page)).map(r3), 'anywhere in its ring').toEqual(TIP.map(r3));
+  await page.mouse.down();
+  await page.mouse.move(...at(-OUT - 2 + 1 / 12, -OUT), { steps: 8 });
+  await page.waitForTimeout(100);
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  const d = await saved(page);
+  expect([r3(d.holograms[0].x), r3(d.holograms[0].z)], 'the suite exactly in the corner').toEqual([0, 0]);
 });
