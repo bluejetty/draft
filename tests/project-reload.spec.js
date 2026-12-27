@@ -117,6 +117,31 @@ test('while the house stands its type is locked, and the BONE says it reloads', 
   await expect(page.locator('#bone')).not.toHaveAttribute('title', /reload/i);
 });
 
+test('the BONE wears its number here too, and an empty wallet greys a build but not a free reload', async ({ page }) => {
+  const wallet = balance => page.evaluate(n => localStorage.setItem('draft-bone-wallet',
+    JSON.stringify({ balance: n, lastDripAt: Date.now(), createdAt: Date.now() })), balance);
+  await openProject(page, drawn());
+  await wallet(7);
+  await page.reload();
+  const bone = page.locator('#bone');
+  await expect(page.locator('#bone-balance')).toHaveText('7');
+  await expect(bone).toHaveAttribute('title', /^7 bones.*reload the house.*free\./);
+
+  await wallet(0);
+  await page.reload();
+  await expect(page.locator('#bone-balance')).toHaveText(/^0 /);
+  await expect(bone).not.toHaveAttribute('data-broke', /.*/);
+
+  const traced = drawn();
+  traced.walls = [];
+  await openProject(page, traced);
+  await wallet(0);
+  await page.reload();
+  await expect(page.locator('#bone-balance')).toHaveText(/^0 /);
+  await expect(bone).toHaveAttribute('data-broke', /.*/);
+  await expect(bone).toHaveAttribute('title', /press to build it: 1 bone\./);
+});
+
 test('CANCEL reloads nothing, and a house already at its numbers says so and stays', async ({ page }) => {
   await openProject(page, drawn());
   await page.locator('#bone').click();

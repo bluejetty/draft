@@ -60,6 +60,8 @@
     })();
   </script>
   <script src="./shared-file-store.js"></script>
+  <script src="./account.js"></script>
+  <script src="./bone-wallet.js"></script>
   <script src="./formatters.js"></script>
   <script src="./drawing-format.js"></script>
   <script src="./geometry-2d.js"></script>
@@ -5677,15 +5679,23 @@
       // cause problems". Walls on the sheet lock the home card's own row --
       // every number on it stays live, and the BONE reloads the house to
       // them (project-reload.js). NEW is the way to another type.
+      // THE NUMBER ON THE BONE (jb, 27 Dec 2026: "just noticed the NUMBER on
+      // the BONE doesn't show in the PROJECT area"): the wallet MODEL's press
+      // shows. Building is a bone, taken on MODEL; reloading is free.
+      let boneCount = null;
+      let boneStanding = false;
       const applyHome = () => {
         const home = homeType();
         const standing = window.DraftProjectReload?.houseStands(drawing) === true;
-        const boneEl = document.getElementById('bone');
-        if (boneEl) {
-          boneEl.title = standing
-            ? 'Reload the house to the numbers on this page'
-            : "Gruff's drive-thru: pick a house type, then build it";
-        }
+        boneStanding = standing;
+        boneCount ??= window.DraftShellBars.wireBoneWallet({
+          free: () => boneStanding,
+          costs: () => (boneStanding
+            ? 'Press to reload the house to the numbers on this page, free.'
+            : `Pick a house type, then press to build it: ${
+              window.DraftBoneWallet.bonesWord(window.DraftBoneWallet.COSTS.buildHouse)}.`),
+        });
+        boneCount?.paint();
         typeCards.forEach(card => card.classList.toggle('home', card.dataset.type === home));
         stageEls.forEach((el, key) => {
           const locked = home != null && key !== home;
