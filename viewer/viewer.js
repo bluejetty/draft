@@ -70,6 +70,8 @@
     const el = $('status');
     el.textContent = text;
     el.classList.toggle('warn', !!warn);
+    // Something went wrong: nothing is on its way any more.
+    if (warn) waiting(false);
   }
 
   // ── PAINTERS ───────────────────────────────────────────────────────────
@@ -357,6 +359,30 @@
     $('cut-flip').classList.toggle('lit', state.cut.flip);
   }
 
+  // ── PLEASE WAIT ────────────────────────────────────────────────────────
+  // jb, 26 Dec 2026, with a 29-suite building on its way and the page still
+  // asking for a file: "so they realize that it will be coming soon and don't
+  // close it out". Up from the ask until the house is on the screen, or until
+  // the status line says what went wrong.
+  const WAIT_TEXT = 'Please wait, the plan is loading...';
+  const LONG_WAIT_MS = 45000;
+  let longWait = 0;
+  function waiting(on) {
+    clearTimeout(longWait);
+    if (!on) { delete document.body.dataset.loading; return; }
+    $('loading-text').textContent = WAIT_TEXT;
+    document.body.dataset.loading = '1';
+    longWait = setTimeout(() => {
+      $('loading-text').textContent = 'Still loading. If nothing shows up, close this tab and open the plan again.';
+    }, LONG_WAIT_MS);
+  }
+  // Building the house holds the page still, so the message has to be on the
+  // screen first. A tab in the background paints nothing: the clock lets it on.
+  const painted = () => new Promise(done => {
+    setTimeout(done, 250);
+    requestAnimationFrame(() => setTimeout(done, 0));
+  });
+
   // ── OPENING A FILE ─────────────────────────────────────────────────────
   async function readDrawing(file) {
     const Z = window.DraftZipBundle;
@@ -401,6 +427,7 @@
     applyView();
     window.dispatchEvent(new Event('draft-viewer-loaded'));
     $('drop-hint').hidden = state.faces.length > 0;
+    waiting(false);
     document.title = `${state.name} - ${state.brand}`;
     const c = built.counts;
     const extra = [[c.windows, 'windows'], [c.doors, 'doors'], [c.stairs, 'stairs'], [c.decks, 'decks'], [c.beams, 'beams'], [c.posts, 'posts'], [c.railings, 'railings'], [c.fixtures, 'fixtures'], [c.holograms, 'holograms']]
@@ -431,8 +458,10 @@
   async function openFile(file) {
     if (!file) return null;
     setStatus(`Opening ${file.name}...`);
+    waiting(true);
     try {
       const { saved, name, locked } = await readDrawing(file);
+      await painted();
       if (locked) {
         const view = await window.DraftLockedCopy.openView(locked);
         return loadDrawing({ planTurn: view.planTurn, projectInfo: view.projectInfo || {} }, name,
@@ -1452,14 +1481,17 @@
     const L = window.DraftLockedCopy;
     const got = L && L.takeHandOff();
     if (got) openFile(new File([got.text], got.name, { type: 'application/json' }));
+    else waiting(false);
   }
 
   function listenForDrafter() {
     const from = new URLSearchParams(location.search).get('from');
     if (from !== 'drafter') return;
-    window.addEventListener('message', e => {
+    window.addEventListener('message', async e => {
       if (e.origin !== location.origin || !e.data || e.data.type !== 'draft-viewer-drawing') return;
+      waiting(true);
       try {
+        await painted();
         loadDrawing(e.data.drawing, e.data.name || 'drawing');
         // SAVE ONLINE in ROUGH-DRAFTER sent it (?share=NAME): its customer
         // copy goes up beside the drawing (projects.js shareCopy).
@@ -1476,13 +1508,15 @@
     const opener = window.opener;
     if (opener && !opener.closed) {
       setStatus('Bringing the drawing over from the drafter...');
+      waiting(true);
       try { opener.postMessage({ type: 'draft-viewer-ready' }, location.origin); } catch (e) { /* the drafter went away */ }
     } else {
       setStatus('Open a .draft or a SAVE AS ZIP to see the house. (The drafter tab that opened this one is gone.)');
+      waiting(false);
     }
   }
 
-  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, houseMiddle, redraw, applyView, useFaces, mirror, exportFile, savePrint, saveLocked, lockedText, showLockSave, drafterNow, validEmail, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus };
+  window.DraftViewer = { state, LOOK, openFile, loadDrawing, fit, home, startCamera, houseMiddle, redraw, applyView, useFaces, mirror, exportFile, savePrint, saveLocked, lockedText, showLockSave, drafterNow, validEmail, presetCamera, frontYaw, picture, writeOut, closePanel, closeOthers, setStatus, waiting };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

@@ -25,7 +25,7 @@ async function open(p, query = '') {
 test('a suite file drawn on a shelf builds in 3D by OPEN FILE', async ({ page: p }) => {
   const errors = await open(p);
   await p.setInputFiles('#file', SUITE);
-  await expect(p.locator('body')).not.toHaveAttribute('data-loaded', /^(0|error)?$/);
+  await expect(p.locator('body')).toHaveAttribute('data-loaded', /^[1-9]/);
   const r = await p.evaluate(() => ({ counts: DraftViewer.state.counts, faces: DraftViewer.state.faces.length,
     hint: document.getElementById('drop-hint').hidden }));
   expect(r.counts.walls).toBe(17);
