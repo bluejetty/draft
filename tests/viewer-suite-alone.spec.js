@@ -71,6 +71,27 @@ test('a house with walls on its floors keeps its shelves parked', async ({ page:
   expect(r.after).toBe(r.before);
 });
 
+// jb, 27 Dec 2026, North Point's compiled plan: "that extra suite is showing
+// still but i can't see it on the plan".
+test('a compiled plan, its buildings all holograms, keeps the suite on its shelf parked', async ({ page: p }) => {
+  await open(p);
+  const suite = JSON.parse(fs.readFileSync(SUITE, 'utf8'));
+  const house = JSON.parse(fs.readFileSync(HOUSE, 'utf8'));
+  const r = await p.evaluate(({ suite: s, house: h }) => {
+    const M = window.DraftHouseMesh;
+    const holo = { id: 'hologram-1', name: 'PHASE1', x: 0, z: 0, angleDeg: 0, pivotX: 0, pivotZ: 0, hidden: false, flip: false, mode: 'shell', source: h };
+    const site = { ...holo, id: 'hologram-2', name: 'SITEPLAN', mode: undefined, source: { ...h, walls: [] } };
+    const walls = holograms => M.build({ ...s, holograms }).counts.walls;
+    return { compiled: walls([holo]), hidden: walls([{ ...holo, hidden: true }]), site: walls([site]),
+      holograms: M.build({ ...s, holograms: [holo] }).counts.holograms };
+  }, { suite, house });
+  expect(r.compiled).toBe(0);
+  expect(r.holograms).toBe(1);
+  // A site plan under it, or a building switched off, is no building.
+  expect(r.site).toBe(17);
+  expect(r.hidden).toBe(17);
+});
+
 test('only the shelf the drafter stood on comes up, on the lowest floor', async ({ page: p }) => {
   await open(p);
   const saved = JSON.parse(fs.readFileSync(SUITE, 'utf8'));

@@ -4279,9 +4279,17 @@ if (!window.DraftDrawingFormat) {
   // read it; the file itself is never changed.
   // `opts.keep` (CONSTRUCTION LAYOUT): the shelf keeps its own drawing too,
   // and the floor gets a copy, so a viewport placed on the shelf still draws.
+  //
+  // NOR IN A COMPILED PLAN (jb, 27 Dec 2026, North Point: "that extra suite is
+  // showing still but i can't see it on the plan"). Its buildings are all
+  // holograms, so it has no floor walls of its own either, and the suite
+  // parked on its shelf was stood against PHASE 1. A hologram showing with
+  // walls on a floor is the building; the shelf stays parked.
   function shelfOnFloor(saved, opts = {}) {
     const walls = saved && Array.isArray(saved.walls) ? saved.walls.filter(w => w && w.start && w.end) : [];
     if (!walls.length || walls.some(w => !(Number(w.levelId) < 0))) return null;
+    const holos = Array.isArray(saved.holograms) ? saved.holograms : [];
+    if (holos.some(h => h && !h.hidden && (h.source?.walls || []).some(w => w && Number(w.levelId) >= 0))) return null;
     const onShelf = new Set(walls.map(w => Number(w.levelId)));
     const active = -Number(saved.activeBoneyardShelfId);
     const shelf = onShelf.has(active) ? active : [...onShelf].sort((a, b) => b - a)[0];
