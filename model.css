@@ -1418,6 +1418,15 @@
   #props-slot { font-family: var(--font-ui); font-size:10px;
     color: var(--ink-quiet); }
   #props-slot[hidden] { display:none; }
+  /* A LABEL BELONGS TO THE BOX UNDER IT (jb, 27 Dec 2026: "the spacing in the
+     menus makes it seem like the boxes are the wrong thing"). Labels sat as
+     close to the box above as to their own, and a RAISE HEEL figure went into
+     FASCIA. So: tight under the label, open above it, in the left rail's box
+     and in the OBJ / PROP window alike. The panel's own name, first in the
+     box, and the stair grid's column heads keep their fit. */
+  :is(#props-slot, .objprop-props) .props-title { margin:12px 0 2px; }
+  :is(#props-slot, .objprop-props) > .props-title:first-child { margin:0 0 6px; }
+  :is(#props-slot, .objprop-props) :is(.stair-flight-grid, .finish-settings) > .props-title { margin:0; }
   [data-folded] > #props-slot { display:none; }
 
   /* THE SEATING CHART: six cut views, all six always shown. The shape is
