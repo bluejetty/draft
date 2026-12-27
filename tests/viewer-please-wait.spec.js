@@ -80,7 +80,7 @@ test('a project link: until the house is there, or the page says why not', async
 test('an empty page asks for a file; a picked one says to wait; a bad one does not hang', async ({ page }) => {
   await page.goto('/viewer/index.html');
   await expect(page.locator('body')).toHaveAttribute('data-ready', '1');
-  await expect(hint(page)).toHaveText('OPEN .DRAFT FILE, or DROP .DRAFT INTO DISPLAY AREA');
+  await expect(hint(page)).toHaveText('Open .draft file, or drop .draft into display area');
   await expect(hint(page)).toBeVisible();
   await expect(wait(page)).toBeHidden();
   await watchBuild(page);
