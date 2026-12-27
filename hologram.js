@@ -297,6 +297,16 @@
   // shell opening and a suite opening land on the same stretch, BOTH are
   // drawn and the clash is reported ("Show both + warn").
   const isSuite = holo => holo?.mode === 'suite';
+  // ── A SHELL IS A WHOLE BUILDING IN THE NORMAL COLOURS (jb, 27 Dec 2026,
+  // the compiled plan of PHASE 1 and PHASE 2: "maybe we should add a second
+  // type called SHELLS") ────────────────────────────────────────────────────
+  //
+  // A SUITE wears the normal colours but takes this drawing's heights and has
+  // no foundation of its own; a HOLOGRAM keeps its own heights and foundation
+  // but is tinted as existing work. A compiled plan wants the one thing
+  // neither was: the hologram's heights and hole in the ground, in the
+  // drawing's own inks. Its suites come with it (drawn()), as they always did.
+  const isShell = holo => holo?.mode === 'shell';
   const FACE_TOL_FT = 0.02;        // a quarter inch: faces "line up"
   // AND A FOOT AT THE ENDS (Movie, 20 Oct: "if i go past the corner a bit it
   // doesn't allow to switch the windows, can we allow it to change the
@@ -1165,6 +1175,41 @@
   // FLOORING on that page, only on the plans for the flooring"): the joists
   // and beams are read there, on screen and on its sheet.
   const LAYOUT_OFF = 'A-FL-FLOORING';
+  // THE SHELLS, in the drawing's own inks: all of them through the scratch
+  // once, turned over once on a night page (paintSuites' own invert).
+  const paintShells = (ctx, toS, list, levelId, view, env) => {
+    if (!list.length) return false;
+    const LP = window.DraftLayoutPlan, F = window.DraftDrawingFormat;
+    const night = darkGround(env.paperColor);
+    const { ink: inkCanvas } = canvasesFor(ctx.canvas);
+    const ink = inkCanvas.getContext('2d');
+    ink.setTransform(1, 0, 0, 1, 0, 0);
+    ink.globalCompositeOperation = 'source-over';
+    ink.clearRect(0, 0, inkCanvas.width, inkCanvas.height);
+    ink.setTransform(ctx.getTransform());
+    let drew = false;
+    list.forEach(holo => {
+      try {
+        const place = pt => toS(F.hologramPoint(holo, pt));
+        const own = parts(holo).existing;
+        const layersOff = wordless(layersOffFor(holo, env.saved), env);
+        drew = withoutWords(ink, layersOff, () => LP.drawPlan(ink, place, lotLess(holo, env.saved, own, levelId), levelId,
+          { view, hologram: true, paperColor: night ? '#ffffff' : (env.paperColor || '#ffffff'), layersOff,
+            inkScale: env.inkScale, textSize: env.textSize })) || drew;
+        drew = paintOutlines(ink, place, own, levelId, layersOff) || drew;
+      } catch (error) {
+        console.warn(`shell ${holo.name || holo.id} could not be drawn`, error);
+      }
+    });
+    if (!drew) return false;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // Light for dark and no more: a plain invert turns the roofs' brown blue.
+    if (night) ctx.filter = 'invert(1) hue-rotate(180deg)';
+    ctx.drawImage(inkCanvas, 0, 0);
+    ctx.restore();
+    return true;
+  };
   const paint = (ctx, toS, saved, levelId, env = {}) => {
     if (env.view === 'floor') {
       env = { ...env, viewportLayersOff: new Set([...(env.viewportLayersOff || []), LAYOUT_OFF]) };
@@ -1187,7 +1232,8 @@
     // ONE PASS PER COLOUR: each file's holograms drawn, tinted its colour
     // through the mask, laid on, and the scratch cleared for the next.
     const groups = new Map();
-    list.filter(holo => !isSuite(holo)).forEach(holo => {
+    const shellDrew = show.existing ? paintShells(ctx, toS, list.filter(isShell), levelId, view, { ...env, saved }) : false;
+    list.filter(holo => !isSuite(holo) && !isShell(holo)).forEach(holo => {
       const i = colourIndex(holo, saved);
       if (!groups.has(i)) groups.set(i, []);
       groups.get(i).push(holo);
@@ -1237,7 +1283,7 @@
       ctx.drawImage(inkCanvas, 0, 0);
       ctx.restore();
     });
-    return any || suiteDrew;
+    return any || suiteDrew || shellDrew;
   };
 
   // ── ON A REAL ESTATE PLAN (jb, 25 Dec 2026: "show suites there") ─────────
@@ -1643,10 +1689,46 @@
         }
       });
     }
+    // WHAT IS WAITING ON THE SCRATCH, laid on in its tint. Once at the end --
+    // and before a SHELL, which goes straight onto the target: the far
+    // buildings must be down before the near one is painted over them.
+    const lay = () => {
+      if (!drew) return;
+      ink.setTransform(1, 0, 0, 1, 0, 0);
+      extra.setTransform(1, 0, 0, 1, 0, 0);
+      extra.globalCompositeOperation = 'copy';
+      extra.drawImage(inkCanvas, 0, 0);
+      extra.globalCompositeOperation = 'source-over';
+      ink.globalCompositeOperation = 'screen';
+      ink.fillStyle = BLUE;
+      ink.fillRect(0, 0, W, H);
+      ink.globalCompositeOperation = 'multiply';
+      ink.fillStyle = PALE;
+      ink.fillRect(0, 0, W, H);
+      ink.globalCompositeOperation = 'destination-in';
+      ink.drawImage(maskCanvas, 0, 0);
+      ink.globalCompositeOperation = 'source-over';
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha *= ALPHA;
+      ctx.drawImage(inkCanvas, 0, 0);
+      ctx.restore();
+      clear(ink);
+      drew = false;
+      laid = true;
+    };
+    let laid = false;
     list.filter(holo => !isSuite(holo)).forEach(holo => {
       try {
         const split = parts(holo);
         const source = holo.source || {};
+        if (isShell(holo)) {
+          if (!show.existing) return;
+          lay();
+          const shellEnv = CE.buildCutViewEnv(placed(holo, split.existing), F.levels ? F.levels(source.levels) : (source.levels || []));
+          if (shellEnv) { CV.drawCutView(shellEnv, ctx, w, h, cut, pass); laid = true; }
+          return;
+        }
         // A SUITE FILE STILL BLUE fits the floor it is stood on all the same.
         const fits = isSuiteFile(holo);
         const levels = fits ? shellLevels(holo, saved)
@@ -1680,28 +1762,8 @@
         console.warn(`hologram ${holo.name || holo.id} could not be drawn in ${cut.name}`, error);
       }
     });
-    if (!drew) return suiteDrew;
-    // Tint, through the mask, exactly as the plan does.
-    ink.setTransform(1, 0, 0, 1, 0, 0);
-    extra.setTransform(1, 0, 0, 1, 0, 0);
-    extra.globalCompositeOperation = 'copy';
-    extra.drawImage(inkCanvas, 0, 0);
-    extra.globalCompositeOperation = 'source-over';
-    ink.globalCompositeOperation = 'screen';
-    ink.fillStyle = BLUE;
-    ink.fillRect(0, 0, W, H);
-    ink.globalCompositeOperation = 'multiply';
-    ink.fillStyle = PALE;
-    ink.fillRect(0, 0, W, H);
-    ink.globalCompositeOperation = 'destination-in';
-    ink.drawImage(maskCanvas, 0, 0);
-    ink.globalCompositeOperation = 'source-over';
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha *= ALPHA;
-    ctx.drawImage(inkCanvas, 0, 0);
-    ctx.restore();
-    return true;
+    lay();
+    return laid || suiteDrew;
   };
 
   // The cut painter's options for a drawing that may carry a hologram: its
@@ -1731,7 +1793,7 @@
           built = CE.buildCutViewEnv({ ...placed(holo, lessBalconies(suiteExisting(holo, parts(holo).existing, info), info)),
             ...shellHeights(saved) }, shellLevels(holo, saved));
         } else {
-          const suiteFile = isSuiteFile(holo);
+          const suiteFile = isSuiteFile(holo) && !isShell(holo);
           const source = holo.source || {};
           const levels = suiteFile ? shellLevels(holo, saved)
             : (F.levels ? F.levels(source.levels) : (source.levels || []));
@@ -1796,7 +1858,7 @@
     edgesOn, hostBalconies, lessBalconies,
     BLUE, PALE, ALPHA, VIEWS, COLOURS, colourOf, colourIndex, nextColour, fileOf,
     planViewFor, parts, shapes, wallThicknessFt, paint, paintListing, framePoints, below, belowPoints, paintBelow,
-    placed, paintCut, cutOptions, cutExtents, itemsOn, standsInFront, isSuite, shared, hostOpenings, suiteWalls, clashes, suiteSnap, levelsMoved, suiteNear,
+    placed, paintCut, cutOptions, cutExtents, itemsOn, standsInFront, isSuite, isShell, shared, hostOpenings, suiteWalls, clashes, suiteSnap, levelsMoved, suiteNear,
     drawn, siteLots, lotShown, suiteSuperNodes, shelfSuperNodes, suiteEndLines, suiteLineSnap,
     LAYER_GROUPS, TEXT_OFF, WORDS, layerSetFor, layersOffFor,
   });

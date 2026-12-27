@@ -2624,10 +2624,15 @@
     // file with a house): a hologram house's foundation cuts its hole in the
     // ground too, and a hologram house alone still stands in grass.
     const holoFaces = [];
-    const holoFoot = { rings: [], grade: null };
+    const holoFoot = { rings: [], grade: null, shellGrade: null };
     if (!opts.inner) buildHolograms(saved, holoFaces, counts, holoFoot);
     const allFoot = [...footprints, ...holoFoot.rings];
-    const grade = Number.isFinite(fdn.grade) ? fdn.grade : holoFoot.grade;
+    // A COMPILED PLAN HAS NO GROUND OF ITS OWN (jb, 27 Dec 2026, North Point:
+    // the grass 11 7/8" too low under PHASE 1 and 2): with no walls here, the
+    // stock foundation's grade is nobody's, and the first SHELL's is used.
+    const wallless = !(Array.isArray(saved.walls) && saved.walls.length);
+    const grade = wallless && Number.isFinite(holoFoot.shellGrade) ? holoFoot.shellGrade
+      : Number.isFinite(fdn.grade) ? fdn.grade : holoFoot.grade;
     let dirt = null;
     const GR = window.DraftGround;
     if (!PRINT && !opts.inner && Number.isFinite(grade) && allFoot.length && !(GR && GR.isOff(saved))) {
@@ -4217,7 +4222,10 @@
       try {
         const source = holo.source || {};
         const suite = H.isSuite(holo);
-        const fits = suite || Boolean(F.suiteKind && F.suiteKind(source.suiteKind));
+        // A SHELL (jb, 27 Dec 2026) is a building on its own heights and its
+        // own foundation, in the house's own colours.
+        const shell = H.isShell(holo);
+        const fits = suite || (!shell && Boolean(F.suiteKind && F.suiteKind(source.suiteKind)));
         const own = F.levels(source.levels);
         const levels = fits ? [...hostLevels, ...own.filter(l => !hostLevels.some(h => h.id === l.id))] : own;
         const heights = {};
@@ -4231,8 +4239,9 @@
         if (foot && !fits && Array.isArray(built.footprints)) {
           built.footprints.forEach(r => foot.rings.push(r));
           if (foot.grade == null && built.footprints.length && Number.isFinite(built.grade)) foot.grade = built.grade;
+          if (shell && foot.shellGrade == null && built.footprints.length && Number.isFinite(built.grade)) foot.shellGrade = built.grade;
         }
-        const tint = suite ? null
+        const tint = suite || shell ? null
           : HOLO_TINTS[(Number.isInteger(holo.colour) ? holo.colour : index) % HOLO_TINTS.length];
         built.faces.forEach(f => {
           if (tint) f.colour = f.colour.map((v, i) => Math.round(v * 0.45 + tint[i] * 0.55));

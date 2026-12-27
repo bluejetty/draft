@@ -178,7 +178,7 @@ comment saying what it is; read that before editing.
 | `stair-geometry.js`, `stair-place.js`, `stair-rules.js`, `auto-stair.js` | Stairs: riser math and plan parts, placing by hand, the rulebook, auto placement. |
 | `fixture-kinds.js`, `fixture-geometry.js`, `fixture-profiles.js`, `closets.js`, `washroom.js`, `washroom-presets.js`, `kitchen-presets.js` | Fixtures (cabinets, sinks, fireplace, baths...), closets, preset washrooms and kitchens. |
 | `auto-windows.js`, `auto-dims.js`, `fen-labels.js`, `schedules.js` | Window siting, AUTO DIMS, opening names, door/window schedules. |
-| `hologram.js` | HOLOGRAMS: another `.draft` shown under this one (suites compiled into one plan). |
+| `hologram.js` | HOLOGRAMS: another `.draft` shown under this one (suites compiled into one plan). Three kinds: HOLOGRAM (tinted, own heights), SUITE (normal colours, this drawing's heights), SHELL (normal colours, own heights and foundation). |
 | `turtle-path.js`, `turtle.js`, `trim-extend.js`, `calc-engine.js` | TURTLE (direction + distance table), TRIM/EXTEND, the construction calculator. |
 | `areas.js`, `room-standards.js`, `room-numbers.js`, `electric-rules.js`, `electric-symbols.js` | Areas for permits, room minimums and numbering, electrical devices. |
 | `estimates.js`, `spec-master.js`, `spec-pages.js`, `codes-catalog.js` | Estimates, specification, codes catalogue. |

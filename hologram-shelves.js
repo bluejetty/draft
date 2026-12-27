@@ -51,7 +51,7 @@
   const isType = holo => {
     const source = holo?.source;
     if (!source || typeof source !== 'object') return false;
-    return (holo.mode === 'suite' || Boolean(format()?.suiteKind?.(source.suiteKind)))
+    return holo.mode !== 'shell' && (holo.mode === 'suite' || Boolean(format()?.suiteKind?.(source.suiteKind)))
       && !listOf(source.holograms).length && !listOf(source.roofs).length && planLevelOf(source) != null;
   };
   const pathOf = (path, holo) => `${path}/${String(holo?.name || holo?.id || '')}`;

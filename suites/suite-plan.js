@@ -139,14 +139,15 @@
   const NEST_DEPTH = 3;
   const offSet = holo => new Set((Array.isArray(holo?.hiddenInside) ? holo.hiddenInside : []).map(String));
   const shownSuites = (list, off = new Set()) => (Array.isArray(list) ? list : [])
-    .filter(holo => holo && holo.mode === 'suite' && holo.hidden !== true
+    .filter(holo => holo && (holo.mode === 'suite' || holo.mode === 'shell') && holo.hidden !== true
       && holo.source && typeof holo.source === 'object' && !off.has(String(holo.id)));
   const holdsSuites = holo => shownSuites(holo?.source?.holograms, offSet(holo)).length > 0;
   const walk = saved => {
     const out = [];
     const go = (list, off, chain, depth) => shownSuites(list, off).forEach(holo => {
       const here = [...chain, holo];
-      const building = depth < NEST_DEPTH && holdsSuites(holo);
+      // A SHELL is a building by its own say, suites in it or not.
+      const building = depth < NEST_DEPTH && (holo.mode === 'shell' || holdsSuites(holo));
       out.push({ chain: here, building });
       if (building) go(holo.source.holograms, offSet(holo), here, depth + 1);
     });
