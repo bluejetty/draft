@@ -10,6 +10,7 @@ test.afterEach(() => at.close());
 
 async function signIn(page, email) {
   await page.goto('/ACCOUNT.html');
+  if (await page.evaluate(() => window.DraftAccount.email())) await page.locator('[data-out]').click();
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'SEND THE LINK' }).click();
   await expect(page.locator('body')).toHaveAttribute('data-account-view', 'sent');
@@ -110,6 +111,84 @@ test('an unknown email is said, and SIGN THEM OUT EVERYWHERE signs them out', as
   expect(await pat.evaluate(() => window.DraftAccount.check())).toEqual({ email: null, unsure: false });
   await state(page, 'open');
   await other.close();
+});
+
+const card = page => page.locator('[data-gift]');
+
+test('one of the first 20: 25 bones and a thank you on the drawing page, until OK', async ({ page }) => {
+  at.env.WELCOME_FIRST = '20';
+  await signIn(page, 'pat@example.ca');
+  await expect(card(page)).toContainText("You're one of the first 20 people to sign up to Rough Drafter. Thank you!");
+  await expect(card(page)).toContainText('Here are 25 free bones!');
+  // Not pressed: it is still there on the drawing, and leaves the keys alone.
+  await page.goto('/MODEL.html');
+  await expect(card(page)).toBeVisible();
+  await expect(page.locator('#foot-lane [data-account]')).toHaveText('10 FREE + 25 BONES');
+  expect(await page.evaluate(() => document.activeElement.closest('[data-gift]'))).toBeNull();
+  const saved = page.waitForResponse('**/read');
+  await card(page).getByRole('button', { name: 'OK' }).click();
+  await expect(card(page)).toHaveCount(0);
+  await saved;
+  await page.reload();
+  await expect(page.locator('#foot-lane [data-account]')).toHaveText('10 FREE + 25 BONES');
+  await page.evaluate(() => window.DraftAccount.sync());
+  await expect(card(page), 'said once').toHaveCount(0);
+});
+
+test('a gift with a message: the count, the message on their page, and one after another', async ({ page, browser, baseURL }) => {
+  await signIn(page, 'owner@example.ca');
+  const other = await browser.newContext({ baseURL });
+  await at.serve(other);
+  const pat = await other.newPage();
+  await signIn(pat, 'pat@example.ca');
+  at.env.WELCOME_FIRST = '20';
+  await page.goto('/BONES.html');
+  await expect(page.locator('[data-count]')).toHaveText('2 people have signed in, you included. 2 this week.');
+  await expect(page.locator('[data-welcome]')).toHaveText('Welcome gift for the first 20: 0 given, 20 left.');
+  await page.locator('[data-people] button', { hasText: 'pat@example.ca' }).click();
+  await page.getByLabel(/Message to them/).fill('Welcome <b>aboard</b>! Kris');
+  await give(page, 25, 'just for fun');
+  await expect(page.locator('#said')).toHaveText('Gave 25 bones to pat@example.ca.');
+  await give(page, 1);
+  await expect(page.locator('#said')).toHaveText('Gave 1 bone to pat@example.ca.');
+  await pat.goto('/SPECS.html');
+  await expect(card(pat)).toContainText('Welcome <b>aboard</b>! Kris');
+  await expect(card(pat)).toContainText("You've been given 25 bones.");
+  await expect(card(pat)).not.toContainText('just for fun');
+  await card(pat).getByRole('button', { name: 'OK' }).click();
+  await expect(card(pat)).toContainText("You've been given 1 bone.");
+  await card(pat).getByRole('button', { name: 'OK' }).click();
+  await expect(card(pat)).toHaveCount(0);
+  await other.close();
+});
+
+test('DELETE takes two presses, on the person it was armed for', async ({ page }) => {
+  await signIn(page, 'pat@example.ca');
+  await signIn(page, 'sam@example.ca');
+  await signIn(page, 'owner@example.ca');
+  await page.goto('/BONES.html');
+  const pick = who => page.locator('[data-people] button', { hasText: who }).click();
+  const button = page.locator('[data-remove]');
+  await pick('pat@example.ca');
+  await button.click();
+  await expect(button).toHaveText('YES, DELETE pat@example.ca');
+  await pick('sam@example.ca');
+  await expect(button, 'someone else: not armed').toHaveText('DELETE');
+  await pick('pat@example.ca');
+  await button.click();
+  await button.click();
+  await expect(page.locator('#said')).toHaveText('pat@example.ca is deleted.');
+  await expect(page.locator('[data-people] tbody tr')).toHaveCount(2);
+  await expect(page.locator('[data-person]').first()).toBeHidden();
+});
+
+test('the privacy page, off the sign-in page', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('/ACCOUNT.html');
+  await page.getByRole('link', { name: /What we keep/ }).click();
+  await expect(page.locator('h1')).toHaveText('PRIVACY');
+  await expect(page.locator('a[href^="mailto:"]')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test('it fits a phone', async ({ page }) => {

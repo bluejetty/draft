@@ -15,13 +15,15 @@
 //   POST /enter {token}   the link's token, once, within 15 minutes ->
 //                         {session, email, bones}. The first time makes the
 //                         account, with 10 free bones.
-//   GET  /me              {email, bones} for a session, or 401
+//   GET  /me              {email, bones, notes} for a session, or 401
 //   POST /spend {spends}  take bones: [{ref, n, why}] -> {bones}
+//   POST /read  {id}      that note has been seen; it is not sent again
 //   POST /out             end this session
 //   POST /admin/list      everyone, and what they hold      } only for an
 //   POST /admin/look      {email} one person, with history  } address in
-//   POST /admin/give      {email, n, why, ref} paid bones   } ADMIN_EMAIL
+//   POST /admin/give      {email, n, why, words, ref} paid  } ADMIN_EMAIL
 //   POST /admin/out       {email} sign them out everywhere  }
+//   POST /admin/remove    {email} delete the account        }
 //   POST /out-everywhere  end every session this account has
 // A session goes in "Authorization: Bearer ...".
 //
@@ -47,7 +49,8 @@
 //
 // BINDINGS: DB (a D1 database; the tables make themselves), RESEND_KEY
 // (secret), ADMIN_EMAIL (who may hand out bones; kept there and not here, as
-// this file is public), MAIL_FROM (who the mail is from), ALLOWED_ORIGINS (optional, extra
+// this file is public), WELCOME_FIRST (optional, how many people get the
+// welcome gift, 20 if not set, 0 to stop), MAIL_FROM (who the mail is from), ALLOWED_ORIGINS (optional, extra
 // sites, comma separated).
 
 const LINK_MS = 15 * 60 * 1000;
@@ -68,6 +71,13 @@ const SITES = [
 const FREE_CAP = 10;                       // bone-wallet.js DRIP_CAP and DRIP_MS
 const SPENDS_AT_ONCE = 50;
 const GIVE_AT_ONCE = 10000;
+// THE FIRST TWENTY (jb, 26 Dec 2026: "maybe i should give out 25 bones
+// automatically to the first 20 people who sign up ... so they can see how it
+// works"). The ref has a colon, which no page's own spend may have, so nobody
+// can write one of these lines but this Worker.
+const WELCOME_BONES = 25;
+const WELCOME_FIRST = 20;
+const WELCOME_REF = 'welcome:first';
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS accounts (
@@ -87,6 +97,11 @@ const TABLES = [
      id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, at INTEGER NOT NULL,
      change INTEGER NOT NULL, pot TEXT NOT NULL, why TEXT NOT NULL, by_account INTEGER NOT NULL,
      ref TEXT NOT NULL, UNIQUE (account_id, ref, pot))`,
+  // What a gift says when its drafter is next here, until they press OK.
+  `CREATE TABLE IF NOT EXISTS notes (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, at INTEGER NOT NULL,
+     n INTEGER NOT NULL, words TEXT NOT NULL, ref TEXT NOT NULL, read_at INTEGER,
+     UNIQUE (account_id, ref))`,
   'CREATE INDEX IF NOT EXISTS links_email ON links (email, created_at)',
   'CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account_id)',
 ];
@@ -111,25 +126,26 @@ const siteOf = (request, env) => {
   return origin && (SITES.includes(origin) || extra.includes(origin)) ? origin : null;
 };
 
-const mailLink = async (env, email, link) => {
-  const words = 'Press the link to sign in to RoughDrafter. It works once, for 15 minutes.';
-  const ignore = 'If you did not ask to sign in, ignore this email. Nothing happens unless the link is pressed.';
+const mail = async (env, to, { subject, text, html }) => {
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from: env.MAIL_FROM || DEFAULT_FROM,
-      to: [email],
-      subject: 'Sign in to RoughDrafter',
-      text: `${words}\n\n${link}\n\n${ignore}\n`,
-      html: `<div style="font-family:Arial,sans-serif;font-size:16px;color:#1d1f20">
-<p>${words}</p>
-<p><a href="${link}" style="display:inline-block;padding:12px 22px;background:#2f5d8c;color:#ffffff;text-decoration:none;font-weight:bold">SIGN IN</a></p>
-<p style="font-size:13px;color:#555555">${ignore}</p></div>`,
-    }),
+    body: JSON.stringify({ from: env.MAIL_FROM || DEFAULT_FROM, to, subject, text, html }),
   });
   if (!res.ok) console.log(`Resend said ${res.status}: ${(await res.text()).slice(0, 300)}`);
   return res.ok;
+};
+const mailLink = (env, email, link) => {
+  const words = 'Press the link to sign in to RoughDrafter. It works once, for 15 minutes.';
+  const ignore = 'If you did not ask to sign in, ignore this email. Nothing happens unless the link is pressed.';
+  return mail(env, [email], {
+    subject: 'Sign in to RoughDrafter',
+    text: `${words}\n\n${link}\n\n${ignore}\n`,
+    html: `<div style="font-family:Arial,sans-serif;font-size:16px;color:#1d1f20">
+<p>${words}</p>
+<p><a href="${link}" style="display:inline-block;padding:12px 22px;background:#2f5d8c;color:#ffffff;text-decoration:none;font-weight:bold">SIGN IN</a></p>
+<p style="font-size:13px;color:#555555">${ignore}</p></div>`,
+  });
 };
 
 export default {
@@ -207,10 +223,40 @@ const takeBones = (env, id, { ref, n, why }, now) => changeBones(env, id, { ref,
   return { free: 0 - free, paid: 0 - Math.min(purse.paid, n - free) };
 } }, now);
 
+// A GIFT AND ITS NOTE, under one ref: sent again after a lost answer, both are
+// there once.
+async function giveBones(env, id, { ref, n, why, words, by }, now) {
+  await changeBones(env, id, { ref, why, by, plan: purse => ({ free: 0, paid: Math.max(n, 0 - purse.paid) }) }, now);
+  if (n > 0) {
+    await env.DB.prepare('INSERT OR IGNORE INTO notes (account_id, at, n, words, ref) VALUES (?, ?, ?, ?, ?)')
+      .bind(id, now, n, words, ref).run();
+  }
+}
+const welcomeFirst = env => {
+  const set = String(env.WELCOME_FIRST ?? '').trim();
+  return /^\d{1,6}$/.test(set) ? Number(set) : WELCOME_FIRST;
+};
+const welcomed = async env => (await env.DB.prepare('SELECT COUNT(*) AS n FROM ledger WHERE ref = ?').bind(WELCOME_REF).first()).n;
+// AND A LINE TO THE OWNER (jb, 26 Dec 2026: "i'm interested in seeing when
+// people sign in at the begining, later will get boring"): it stops when the
+// gifts do.
+async function welcome(env, id, email, site, now) {
+  const first = welcomeFirst(env);
+  if (await welcomed(env) >= first) return;
+  await giveBones(env, id, { ref: WELCOME_REF, n: WELCOME_BONES, why: 'Welcome gift', by: id,
+    words: `You're one of the first ${first} people to sign up to Rough Drafter. Thank you!` }, now);
+  const given = await welcomed(env);
+  if (admins(env).length) {
+    await mail(env, admins(env), { subject: `New sign-up: ${given} of the first ${first}`,
+      text: `${email} just signed up to RoughDrafter and got ${WELCOME_BONES} bones.\n\nThat is ${given} of the first ${first}. These emails stop after that.\n\n${site}/BONES.html\n` });
+  }
+}
+
 // ── THE OWNER'S PAGE (BONES.html) ─────────────────────────────────────────
 // Only for an address in ADMIN_EMAIL, and an address is only ever signed in by
 // a link mailed to it.
-const isAdmin = (env, email) => String(env.ADMIN_EMAIL || '').split(',').map(cleanEmail).filter(Boolean).includes(email);
+const admins = env => String(env.ADMIN_EMAIL || '').split(',').map(cleanEmail).filter(Boolean);
+const isAdmin = (env, email) => admins(env).includes(email);
 
 async function answerAdmin(env, who, route, sent, now, say) {
   if (route === 'POST /admin/list') {
@@ -219,7 +265,12 @@ async function answerAdmin(env, who, route, sent, now, say) {
       GROUP BY accounts.id ORDER BY COALESCE(seen, 0) DESC, accounts.id DESC LIMIT 100`).all();
     const people = [];
     for (const row of results) people.push({ email: row.email, seen: row.seen, bones: bonesOf(await purseOf(env, row.id, now), now) });
-    return say(200, { people });
+    // EVERYONE, and not only the hundred listed. "This week" is a visit, or
+    // signing up, since a drafter who signed out again leaves no visit behind.
+    const week = now - 7 * DAY_MS;
+    const count = await env.DB.prepare(`SELECT COUNT(*) AS everyone, COALESCE(SUM(created_at > ? OR EXISTS (
+        SELECT 1 FROM sessions WHERE sessions.account_id = accounts.id AND sessions.last_seen > ?)), 0) AS week FROM accounts`).bind(week, week).first();
+    return say(200, { people, count, welcome: { given: await welcomed(env), first: welcomeFirst(env) } });
   }
   const email = cleanEmail(sent.email);
   const account = email && await env.DB.prepare('SELECT id, created_at FROM accounts WHERE email = ?').bind(email).first();
@@ -229,11 +280,21 @@ async function answerAdmin(env, who, route, sent, now, say) {
     if (!Number.isInteger(n) || !n || Math.abs(n) > GIVE_AT_ONCE || !/^[\w-]{8,64}$/.test(String(ref || ''))) {
       return say(400, { error: `Type a whole number of bones, up to ${GIVE_AT_ONCE}.` });
     }
+    const words = String(sent.words || '').trim().slice(0, 200);
+    if (n < 0 && words) return say(400, { error: 'A message only goes with bones you give, not ones you take back.' });
     // INTO THE PAID POT. A minus takes back, never below nothing.
-    await changeBones(env, account.id, { ref, why: String(sent.why || '').trim().slice(0, 80), by: who.id,
-      plan: purse => ({ free: 0, paid: Math.max(n, 0 - purse.paid) }) }, now);
+    await giveBones(env, account.id, { ref, n, why: String(sent.why || '').trim().slice(0, 80), words, by: who.id }, now);
   } else if (route === 'POST /admin/out') {
     await env.DB.prepare('DELETE FROM sessions WHERE account_id = ?').bind(account.id).run();
+  } else if (route === 'POST /admin/remove') {
+    // WHAT PRIVACY.html PROMISES: everything held under that address, gone.
+    if (account.id === who.id) return say(400, { error: 'That is your own account.' });
+    await env.DB.batch([
+      ...['sessions', 'purses', 'ledger', 'notes'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE account_id = ?`).bind(account.id)),
+      env.DB.prepare('DELETE FROM links WHERE email = ?').bind(email),
+      env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(account.id),
+    ]);
+    return say(200, { ok: true });
   } else if (route !== 'POST /admin/look') return say(404, { error: 'Nothing here.' });
   const { n: places } = await env.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE account_id = ? AND last_seen > ?')
     .bind(account.id, now - SESSION_MS).first();
@@ -287,8 +348,12 @@ async function answer(request, env, site, say) {
       now, key, now - LINK_MS);
     if (took.meta.changes !== 1) return stale();
     const { email } = await one('SELECT email FROM links WHERE token_hash = ?', key);
-    await run('INSERT OR IGNORE INTO accounts (email, created_at) VALUES (?, ?)', email, now);
+    const made = await run('INSERT OR IGNORE INTO accounts (email, created_at) VALUES (?, ?)', email, now);
     const account = await one('SELECT id FROM accounts WHERE email = ?', email);
+    // A gift that will not go through must not keep anyone from signing in.
+    if (made.meta.changes === 1 && !isAdmin(env, email)) {
+      try { await welcome(env, account.id, email, site, now); } catch (error) { console.log(`welcome: ${error && error.stack || error}`); }
+    }
     const session = newToken();
     await run('INSERT INTO sessions (token_hash, account_id, created_at, last_seen) VALUES (?, ?, ?, ?)',
       await hash(session), account.id, now, now);
@@ -297,7 +362,7 @@ async function answer(request, env, site, say) {
 
   // EVERYTHING BELOW IS FOR SOMEONE SIGNED IN.
   const adminRoute = route.startsWith('POST /admin/');
-  if (!adminRoute && !['GET /me', 'POST /spend', 'POST /out', 'POST /out-everywhere'].includes(route)) return say(404, { error: 'Nothing here.' });
+  if (!adminRoute && !['GET /me', 'POST /spend', 'POST /read', 'POST /out', 'POST /out-everywhere'].includes(route)) return say(404, { error: 'Nothing here.' });
   const sent = (/^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('Authorization') || '') || [])[1];
   const key = sent && await hash(sent);
   const who = key && await one(`SELECT sessions.account_id AS id, sessions.last_seen AS seen, accounts.email AS email
@@ -326,6 +391,12 @@ async function answer(request, env, site, say) {
       await takeBones(env, who.id, { ref, n, why: String(why || '').slice(0, 40) }, now);
     }
   }
+  if (route === 'POST /read') {
+    const { id } = await body();
+    if (Number.isInteger(id)) await run('UPDATE notes SET read_at = ? WHERE id = ? AND account_id = ? AND read_at IS NULL', now, id, who.id);
+  }
+  const { results: unread } = await env.DB.prepare('SELECT id, n, words, ref FROM notes WHERE account_id = ? AND read_at IS NULL ORDER BY id LIMIT 10').bind(who.id).all();
   return say(200, { email: who.email, bones: bonesOf(await purseOf(env, who.id, now), now),
+    notes: unread.map(({ ref, ...note }) => ({ ...note, welcome: ref === WELCOME_REF })),
     ...(isAdmin(env, who.email) ? { admin: true } : {}) });
 }

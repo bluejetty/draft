@@ -12,7 +12,10 @@ Status: **STEPS 1 AND 2 BUILT (26 Dec 2026).** Step 1 is set up in Cloudflare
 and jb has signed in; step 2 needs the newer code pasted in (`Putting in newer
 code` in `workers/accounts/README.md`), and until it is, a signed-in browser
 carries on with its own bones. **Step 3 BUILT (26 Dec 2026)**: `BONES.html`,
-for the address in the worker's `ADMIN_EMAIL` setting. Step 4 is design. Three things changed
+for the address in the worker's `ADMIN_EMAIL` setting. **Step 4
+BUILT (26 Dec 2026)**: `PRIVACY.html`, and DELETE on the owner's page. With it,
+jb's welcome gift: 25 bones to the first 20 people who sign up, and a message
+that pops up with any bones he gives. Three things changed
 in the building:
 
 - **A press does not wait for the server.** The page keeps its own copy of the

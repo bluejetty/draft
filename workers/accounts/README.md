@@ -73,6 +73,10 @@ the key and everyone's bones stay as they are.
   under **Domains** in Resend (check first whether your plan allows a second
   one), then add a variable to the Worker: type **Text**, name `MAIL_FROM`,
   value `RoughDrafter <sign-in@roughdrafter.com>`.
+- **More or fewer welcome gifts.** The first 20 people to sign up get 25 bones.
+  To change the 20, add a **Text** variable `WELCOME_FIRST`, for example `50`.
+  `0` stops them. You get an email for each one, and those stop when the gifts
+  do.
 - **Another site address.** Add a **Text** variable `ALLOWED_ORIGINS`, for
   example `https://something.example`. Commas between more than one.
 
@@ -80,6 +84,8 @@ the key and everyone's bones stay as they are.
 
 The email address, when the account was made, when each browser last visited,
 the bones, and a line for each time some were spent (how many, when, and from
-which page). Links and sessions are kept only as scrambled fingerprints, so a copy
+which page), and the message that went with a gift. `PRIVACY.html` tells
+people this, so change it there too if it changes. **DELETE** on `BONES.html`
+removes all of it for one person. Links and sessions are kept only as scrambled fingerprints, so a copy
 of the database could not sign anyone in. Used links are cleared after a day
 and sessions after 60 days without a visit.

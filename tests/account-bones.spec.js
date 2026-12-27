@@ -108,10 +108,11 @@ test('no internet: a spend still works, and is counted once it is back', async (
 
 test('a server from before the bones: signed in, and this browser\'s own carry on', async ({ page, context, baseURL }) => {
   at = await accountsServer(context, baseURL);
-  await signIn(page);
-  await page.evaluate(() => localStorage.removeItem(window.DraftAccount.BONES_KEY));
+  // Before signing in, so no answer with bones in it can land after they are cleared.
   await context.route('**/me', route => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' },
     contentType: 'application/json', body: JSON.stringify({ email: EMAIL }) }));
+  await signIn(page);
+  await page.evaluate(() => localStorage.removeItem(window.DraftAccount.BONES_KEY));
   await page.goto('/SPECS.html');
   await expect(lane(page)).toHaveText('SIGNED IN');
   expect(await page.evaluate(() => window.DraftBoneWallet.read().balance)).toBe(3);
