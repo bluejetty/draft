@@ -35,6 +35,17 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
+2026-12-27  A HEEL FIGURE TYPED INTO THE FASCIA BOX (OBJ / PROP)
+Seen:   "the spacing in the menus makes it seem like the boxes are the wrong
+        thing, can we fix that spaceing so the word is tighter to its text
+        box and space on the other side".
+Cause:  each label stood as close to the box above it as to its own.
+Fix:    2 px under a label, 12 px over it, in the OBJ / PROP window and the
+        left rail alike (model.css .props-title). PR #1759.
+Guard:  tests/props-label-spacing.spec.js.
+```
+
+```
 2026-12-26  THE SECOND UNDO LEFT THE DIMENSIONS BEHIND (FOUND BY A TEST)
 Seen:   not seen by jb; found testing the interior row on suites. Two moves
         with AUTO DIMS on, two UNDOs: the walls went back and the strings of
