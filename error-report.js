@@ -123,6 +123,8 @@
       out.push(line('KIND', fault.kind));
       out.push(line('MESSAGE', fault.message));
       if (fault.where) out.push(line('WHERE', fault.where));
+      const missing = window.DraftBuild ? window.DraftBuild.missing() : [];
+      if (missing.length) out.push(line('NOT LOADED', missing.join(', ')));
       out.push('', fault.stack || '(no stack)');
     } else {
       out.push('(none -- the drafter pressed REPORT A PROBLEM)');

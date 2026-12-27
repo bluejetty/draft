@@ -27,6 +27,14 @@
 // beside new scripts) still shows up as a boot fault. One retry, then the
 // card: a genuine crash reloads once and is then reported as before.
 //
+// A SCRIPT THAT NEVER ARRIVED (jb, 27 Dec 2026: "SELECTION_LISTS is not
+// defined" in model/09, "it happened other times too every now and then").
+// The name lives in model/08, which never came: the page is a hundred files
+// and one can be dropped. The browser says so on the tag itself, before any
+// other script trips over the gap, so the retry is taken there -- and at any
+// time while the page is still loading, for a slow line loses files too and
+// is past the boot window when it does.
+//
 // NO LOOP. The retry is remembered in sessionStorage for RETRY_HOLD_MS; a
 // page that is still mismatched after a fresh fetch is served that way by
 // the host and carries on (the stamps make that rare, not impossible).
@@ -72,6 +80,14 @@
     return true;
   };
 
+  const missing = [];
+  window.addEventListener('error', event => {
+    const src = event.target && event.target.tagName === 'SCRIPT' ? event.target.src : '';
+    if (!src || !src.startsWith(location.origin) || document.readyState !== 'loading') return;
+    missing.push(new URL(src).pathname);
+    retryFresh(`${missing[missing.length - 1]} did not arrive`);
+  }, true);
+
   // The retry param has done its job once the page is here; take it off.
   try {
     if (new URLSearchParams(location.search).has(PARAM)) {
@@ -90,6 +106,7 @@
     // arrives while the page is still booting on the live site.
     booting: () => Date.now() - started < BOOT_WINDOW_MS,
     reloading: () => reloading,
+    missing: () => missing.slice(),
     retryFresh,
   });
 

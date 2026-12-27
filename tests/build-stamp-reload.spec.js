@@ -118,3 +118,41 @@ test('a crash while booting on the live site gets one fresh fetch before the HIT
   await expect(card(page)).toContainText('oldPageHook is not defined');
   expect(fetches.fresh).toBe(1);
 });
+
+// jb, 27 Dec 2026: "SELECTION_LISTS is not defined (model/09...)": model/08,
+// which defines it, never came. The clock is put 30 s on, past the boot
+// window, the way a slow line is.
+const slowLine = page => page.addInitScript(() => {
+  const real = Date.now.bind(Date);
+  Date.now = () => real() + (window.DraftBuild ? 30e3 : 0);
+});
+const dropModel08 = async (page, times) => {
+  let dropped = 0;
+  await page.route(/\/model\/08-structure-roof\.js(\?.*)?$/, route => {
+    if (dropped < times) { dropped += 1; return route.abort(); }
+    return route.continue();
+  });
+};
+
+test('a script that never arrived fetches the page again, however slow the load, and no card opens', async ({ page }) => {
+  await seeded(page);
+  const fetches = await liveSite(page, { pageBuild: 'live5555', scriptBuild: 'live5555' });
+  await slowLine(page);
+  await dropModel08(page, 1);
+  await page.goto('/MODEL.html');
+  await expect.poll(() => fetches.fresh).toBe(1);
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 15000 });
+  await expect(card(page)).toHaveCount(0);
+});
+
+test('a script still missing after the retry opens the card, and the report names the file', async ({ page }) => {
+  await seeded(page);
+  const fetches = await liveSite(page, { pageBuild: 'live6666', scriptBuild: 'live6666' });
+  await dropModel08(page, 9);
+  await page.goto('/MODEL.html');
+  await expect.poll(() => fetches.fresh).toBe(1);
+  await expect(card(page)).toBeVisible({ timeout: 15000 });
+  expect(await page.evaluate(() => window.DraftErrorReport.compose({ fault: { kind: 'error', message: 'x' }, said: '', copyTo: '' })))
+    .toMatch(/NOT LOADED\s+\/model\/08-structure-roof\.js/);
+  expect(fetches.fresh).toBe(1);
+});
