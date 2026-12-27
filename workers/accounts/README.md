@@ -37,12 +37,20 @@ Variable name: `DB` (capitals, exactly). Database: `roughdrafter-accounts`. Save
 
 Never paste that key into a chat, an email or the repo.
 
-## 5. Try it
+## 5. Say who the owner is
+
+On the Worker: **Settings** → **Variables and secrets** → **Add variable**.
+Key: `ADMIN_EMAIL`. Value: the email you sign in with. Press **Add variable
+and deploy**. That email, and no other, can open `BONES.html` to hand out
+bones. (More than one: put commas between.)
+
+## 6. Try it
 
 1. Open `https://roughdrafter-accounts.bluejetty.workers.dev/me`. It should say
    `{"error":"This page cannot sign in here."}`. That means it is running.
 2. Open `https://draft.bluejetty.ca/ACCOUNT.html`, type your email, press
-   **SEND THE LINK**, and press the link in the email.
+   **SEND THE LINK**, and press the link in the email. Signed in as the owner,
+   the page has a **HAND OUT BONES** button.
 
 If the page says the email could not be sent, look at the Worker's **Logs**:
 the line starting "Resend said" gives the reason.

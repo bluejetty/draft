@@ -41,7 +41,8 @@
     .who { overflow-wrap:anywhere; font-weight:600; }
     label { display:block; margin-bottom:5px; color:var(--ink-secondary); font-size:14px; }
     input { width:100%; height:44px; padding:0 12px; border:1px solid var(--edge-panel); background:var(--surface-chip); color:var(--ink-primary); font:inherit; }
-    button { width:100%; min-height:44px; margin-top:12px; border:1px solid var(--edge-panel); background:var(--surface-chip); color:var(--ink-primary); font-family:'Barlow Condensed',system-ui,sans-serif; font-size:16px; font-weight:600; letter-spacing:.06em; cursor:pointer; }
+    button, .button { width:100%; min-height:44px; margin-top:12px; border:1px solid var(--edge-panel); background:var(--surface-chip); color:var(--ink-primary); font-family:'Barlow Condensed',system-ui,sans-serif; font-size:16px; font-weight:600; letter-spacing:.06em; cursor:pointer; }
+    .button { display:flex; align-items:center; justify-content:center; text-decoration:none; }
     button.primary { border-color:var(--accent); background:var(--accent); color:var(--accent-ink); }
     button:disabled { cursor:default; opacity:.6; }
     input:focus-visible, button:focus-visible, a:focus-visible { outline:2px solid var(--accent-mark); outline-offset:2px; }
@@ -72,6 +73,7 @@
       <div data-view="in" hidden>
         <h1>SIGNED IN</h1>
         <p>You're signed in as <span class="who" data-who></span>.</p>
+        <a class="button" href="./BONES.html" data-owner hidden>HAND OUT BONES</a>
         <button type="button" data-out>SIGN OUT</button>
         <button type="button" data-everywhere>SIGN OUT EVERYWHERE</button>
       </div>
@@ -111,6 +113,12 @@
         if (r.ok) show('ask'); else say(r.error);
       }));
 
+      // Signed out from somewhere else, or the owner (BONES.html)?
+      const owner = () => A.check().then(now => {
+        if (document.body.dataset.accountView === 'in' && !now.email) show('ask');
+        $('[data-owner]').hidden = !now.admin;
+      });
+
       // ARRIVED BY THE LINK. A press, not the page opening, uses it: mail
       // scanners open every link in a message, and would burn it first. The
       // token comes off the address bar at once, so it is not left in history.
@@ -126,7 +134,7 @@
       };
       $('[data-enter]').addEventListener('click', event => press(event.currentTarget, async () => {
         const r = await A.enter(token);
-        if (r.ok) { show('in', A.email()); return; }
+        if (r.ok) { show('in', A.email()); owner(); return; }
         say(r.error);
         if (r.dead) show('ask');
       }));
@@ -135,9 +143,7 @@
 
       if (!arrive()) {
         if (A.email()) show('in', A.email()); else show('ask');
-        A.check().then(now => {
-          if (document.body.dataset.accountView === 'in' && !now.email) show('ask');
-        });
+        owner();
       }
     })();
   </script>

@@ -33,7 +33,7 @@ const MUTANTS = [
     test: "a link used once is dead" },
   { file: "account.js",
     name: "an unreachable server signs you out",
-    find: "    return { email: mine.email, unsure: r.status !== 200 };",
+    find: "    return { email: mine.email, unsure: r.status !== 200, ...(r.data.admin ? { admin: true } : {}) };",
     with: "    if (r.status !== 200) keep(null);\n    return { email: r.status === 200 ? mine.email : null, unsure: r.status !== 200 };",
     test: "the server unreachable" },
   { file: "account.js",

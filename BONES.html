@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="draft-build" content="dev">
+  <script src="./build-id.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>Hand Out Bones · Rough Drafter</title>
+  <!-- THE OWNER'S PAGE (step 3 of RD-DOCUMENTS/BOARD-sign-in-and-the-bone-ledger.md):
+       jb, 18 Dec 2026, "then i can issue myself a bunch of bones". Reached
+       from the sign-in page, whose button shows only for the owner. The page
+       itself is no secret and holds nothing: every name and number comes from
+       workers/accounts/worker.mjs, which answers only the owner's session. -->
+  <script src="./palette.js"></script>
+  <script>
+    (() => {
+      const P = window.DraftPalette;
+      const params = new URLSearchParams(location.search);
+      let stored = {};
+      try { stored = JSON.parse(localStorage.getItem('draft-skin') || 'null') || {}; } catch { /* the home skin */ }
+      const pick = (nm, allowed, fallback) => [params.get(nm), stored[nm]].find(v => allowed.includes(v)) || fallback;
+      const theme = pick('theme', P.THEMES, P.homeTheme());
+      P.apply(document, theme, pick('mode', P.MODES, P.homeMode(theme)));
+    })();
+  </script>
+  <script src="./account.js"></script>
+  <link rel="stylesheet" href="vendor/fonts.css" />
+  <style>
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; background:var(--surface-page); color:var(--ink-primary); font-family:'Barlow',system-ui,sans-serif; font-size:16px; line-height:1.5; }
+    main { width:min(760px, calc(100vw - 32px)); margin:0 auto; padding:32px 0 48px; }
+    .home { display:inline-block; margin-bottom:14px; color:var(--ink-secondary); text-decoration:none; font-family:'Barlow Condensed',system-ui,sans-serif; font-size:14px; font-weight:600; letter-spacing:.06em; }
+    section { margin-bottom:18px; padding:20px; border:1px solid var(--edge-panel); background:var(--surface-panel); }
+    h1, h2 { margin:0 0 10px; font-family:'Barlow Condensed',system-ui,sans-serif; font-weight:600; letter-spacing:.05em; }
+    h1 { font-size:27px; }
+    h2 { font-size:19px; overflow-wrap:anywhere; }
+    p { margin:0 0 12px; }
+    form { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+    label { display:block; color:var(--ink-secondary); font-size:14px; }
+    input { display:block; width:100%; height:44px; margin-top:4px; padding:0 12px; border:1px solid var(--edge-panel); background:var(--surface-chip); color:var(--ink-primary); font:inherit; }
+    .wide { flex:1 1 240px; }
+    .short { flex:0 0 120px; }
+    button { min-height:44px; padding:0 18px; border:1px solid var(--edge-panel); background:var(--surface-chip); color:var(--ink-primary); font-family:'Barlow Condensed',system-ui,sans-serif; font-size:16px; font-weight:600; letter-spacing:.06em; cursor:pointer; }
+    button.primary { border-color:var(--accent); background:var(--accent); color:var(--accent-ink); }
+    button:disabled { cursor:default; opacity:.6; }
+    input:focus-visible, button:focus-visible, a:focus-visible { outline:2px solid var(--accent-mark); outline-offset:2px; }
+    .hint { margin:8px 0 0; color:var(--ink-secondary); font-size:14px; }
+    #said { min-height:1.5em; margin:0 0 12px; color:var(--ink-warn); }
+    #said[data-ok] { color:var(--ink-good); }
+    table { width:100%; border-collapse:collapse; font-size:15px; }
+    th { padding:6px 8px 6px 0; text-align:left; color:var(--ink-secondary); font-size:14px; font-weight:400; }
+    td { padding:8px 8px 8px 0; border-top:1px solid var(--edge-panel); vertical-align:top; overflow-wrap:anywhere; }
+    .n { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    td button { min-height:0; padding:0; border:0; background:none; font:inherit; letter-spacing:0; text-align:left; text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere; }
+    .gave { color:var(--ink-good); }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="home" href="./">ROUGH DRAFTER</a>
+    <h1>HAND OUT BONES</h1>
+    <p id="said" role="status"></p>
+
+    <section data-shut hidden>
+      <p data-why-shut></p>
+      <p><a href="./ACCOUNT.html" style="color:inherit">Go to the sign-in page</a></p>
+    </section>
+
+    <section data-open hidden>
+      <form data-find>
+        <label class="wide">Email<input name="email" type="email" required maxlength="254" autocomplete="off"></label>
+        <button type="submit">FIND</button>
+      </form>
+    </section>
+
+    <section data-person hidden>
+      <h2 data-name></h2>
+      <p data-holds></p>
+      <form data-give>
+        <label class="short">Bones<input name="n" type="number" step="1" min="-10000" max="10000" required></label>
+        <label class="wide">What for (if you like)<input name="why" maxlength="80" autocomplete="off"></label>
+        <button class="primary" type="submit">ADD BONES</button>
+      </form>
+      <p class="hint">They go in as paid bones and stay until they're used. A minus number takes some back.</p>
+    </section>
+
+    <section data-person hidden>
+      <h2>HISTORY</h2>
+      <p data-none hidden>Nothing yet.</p>
+      <table data-history><thead><tr><th>When</th><th>What</th><th class="n">Bones</th></tr></thead><tbody></tbody></table>
+    </section>
+
+    <section data-person hidden>
+      <h2>LOST LAPTOP</h2>
+      <p data-places></p>
+      <button type="button" data-out>SIGN THEM OUT EVERYWHERE</button>
+    </section>
+
+    <section data-open hidden>
+      <h2>EVERYONE</h2>
+      <table data-people><thead><tr><th>Email</th><th>Last visit</th><th class="n">Free</th><th class="n">Paid</th></tr></thead><tbody></tbody></table>
+    </section>
+  </main>
+  <script>
+    (() => {
+      const A = window.DraftAccount;
+      const $ = sel => document.querySelector(sel);
+      const all = (sel, shown) => document.querySelectorAll(sel).forEach(el => { el.hidden = !shown; });
+      const say = (text, ok) => { $('#said').textContent = text || ''; $('#said').toggleAttribute('data-ok', Boolean(ok)); };
+      const word = n => `${n} bone${Math.abs(n) === 1 ? '' : 's'}`;
+      const when = at => (at ? new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'signed out');
+      const row = (tbody, cells) => {
+        const tr = tbody.insertRow();
+        cells.forEach(({ text, cls, press }) => {
+          const td = tr.insertCell();
+          if (cls) td.className = cls;
+          if (!press) { td.textContent = text; return; }
+          const b = document.createElement('button');
+          b.type = 'button'; b.textContent = text; b.addEventListener('click', press);
+          td.append(b);
+        });
+      };
+      const newRef = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+      let person = null;
+      // THE SAME GIFT KEEPS ITS REF until the server has said yes, so pressing
+      // again after a lost connection cannot give it twice.
+      let gift = null;
+
+      const paint = data => {
+        person = data.email;
+        $('[data-name]').textContent = data.email;
+        $('[data-holds]').textContent = `Has ${data.bones.free} free and ${data.bones.paid} paid. First signed in ${when(data.since)}.`;
+        $('[data-places]').textContent = data.places
+          ? `Signed in on ${data.places} browser${data.places === 1 ? '' : 's'}. This ends all of them; their bones stay, and they can sign in again by email.`
+          : 'Not signed in anywhere right now.';
+        $('[data-out]').disabled = !data.places;
+        const tbody = $('[data-history] tbody');
+        tbody.replaceChildren();
+        // One spend can be two lines, free and paid: one row here.
+        const byRef = new Map();
+        data.history.forEach(line => byRef.set(line.ref, [...(byRef.get(line.ref) || []), line]));
+        [...byRef.values()].forEach(lines => {
+          const total = lines.reduce((sum, l) => sum + l.change, 0);
+          const split = lines.length > 1 ? ` (${lines.map(l => `${Math.abs(l.change)} ${l.pot}`).sort().join(', ')})` : '';
+          const [{ at, why, given }] = lines;
+          const what = given ? `${total < 0 ? 'Taken back' : 'Given'}${why ? `: ${why}` : ''}` : `Used${why ? ` in ${why}` : ''}`;
+          row(tbody, [{ text: when(at) }, { text: what + split }, { text: total > 0 ? `+${total}` : String(total), cls: total > 0 ? 'n gave' : 'n' }]);
+        });
+        $('[data-none]').hidden = byRef.size > 0;
+        $('[data-history]').hidden = byRef.size === 0;
+        all('[data-person]', true);
+      };
+      const everyone = async () => {
+        const r = await A.admin('list');
+        if (!r.ok) return r;
+        const tbody = $('[data-people] tbody');
+        tbody.replaceChildren();
+        r.data.people.forEach(p => row(tbody, [
+          { text: p.email, press: () => look(p.email) }, { text: when(p.seen) },
+          { text: String(p.bones.free), cls: 'n' }, { text: String(p.bones.paid), cls: 'n' }]));
+        return r;
+      };
+      const look = async email => {
+        say('');
+        const r = await A.admin('look', { email });
+        if (!r.ok) { person = null; all('[data-person]', false); say(r.error); return; }
+        gift = null;
+        $('[data-give]').reset();
+        $('[data-find] input').value = r.data.email;
+        paint(r.data);
+        $('[data-name]').scrollIntoView({ block: 'nearest' });
+      };
+      const press = async (button, work) => {
+        if (button.disabled) return;
+        button.disabled = true;
+        try { await work(); } finally { button.disabled = false; }
+      };
+
+      $('[data-find]').addEventListener('submit', event => {
+        event.preventDefault();
+        press($('[data-find] button'), () => look($('[data-find] input').value.trim()));
+      });
+      $('[data-give]').addEventListener('submit', event => {
+        event.preventDefault();
+        press($('[data-give] button'), async () => {
+          const n = Number(event.target.n.value), why = event.target.why.value.trim(), email = person;
+          const same = gift && gift.n === n && gift.why === why && gift.email === email;
+          if (!same) gift = { email, n, why, ref: newRef() };
+          say('');
+          const r = await A.admin('give', gift);
+          if (!r.ok) { say(r.error); return; }
+          gift = null;
+          event.target.reset();
+          paint(r.data);
+          say(n > 0 ? `Gave ${word(n)} to ${email}.` : `Took back up to ${word(-n)} from ${email}.`, true);
+          everyone();
+          if (email === A.email()) A.sync();
+        });
+      });
+      $('[data-out]').addEventListener('click', async () => {
+        const email = person;
+        $('[data-out]').disabled = true;
+        const r = await A.admin('out', { email });
+        if (!r.ok) { say(r.error); $('[data-out]').disabled = false; return; }
+        paint(r.data);
+        say(`${email} is signed out everywhere.`, true);
+        // That was this browser too, if it was the owner's own address.
+        if (email === A.email()) { await A.check(); start(); }
+      });
+
+      const start = async () => {
+        const r = A.email() ? await everyone() : { ok: false, error: 'Sign in with the owner\'s email first.' };
+        all('[data-open]', r.ok);
+        if (!r.ok) all('[data-person]', false);
+        $('[data-shut]').hidden = r.ok;
+        $('[data-why-shut]').textContent = r.error;
+        document.body.dataset.bonesPage = r.ok ? 'open' : 'shut';
+      };
+      start();
+    })();
+  </script>
+</body>
+</html>

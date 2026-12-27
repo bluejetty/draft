@@ -43,6 +43,7 @@ line and loads `build-id.js` first (the deploy build stamp; see Deploy).
 | `ESTIMATES.html` | Quantities laid out for pricing (`estimates.js`). |
 | `SPECS.html` | The written specification (`spec-master.js`, `spec-pages.js`). |
 | `ACCOUNT.html` | Sign in by an emailed link (`account.js`; the server is `workers/accounts/worker.mjs`). |
+| `BONES.html` | The owner's page: who has signed in, their bones and history, giving bones. Only for the address in the accounts worker's `ADMIN_EMAIL`. |
 | `CODES.html`, `LINKS.html` | Building-code / span-table catalogue and favourite links. |
 | `SETTINGS.html`, `STANDARDS.html` | Keyboard profiles and company standard layers. |
 | `MODEL.dc.html` | The OLD editor (DC framework, ~23,000 lines). Kept because tests use it. Not linked from the app. |

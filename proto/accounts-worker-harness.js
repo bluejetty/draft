@@ -178,6 +178,44 @@ const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
     check('the same cap and hour as the browser\'s wallet', [/DRIP_CAP = 10;/.test(page), /DRIP_MS = 60 \* 60 \* 1000;/.test(page)], [true, true]);
   }
 
+  // ── THE OWNER'S PAGE: only for ADMIN_EMAIL ──
+  {
+    clock += 2 * HOUR;
+    const owner = await signIn('owner@example.ca', { ip: '8.8.8.1' }), pat = await signIn('pat@example.ca', { ip: '8.8.8.2' });
+    const ask = (what, body, session = owner) => call('POST', `/admin/${what}`, { session, body });
+    const gift = (n, ref, extra = {}) => ({ email: 'pat@example.ca', n, ref, why: 'thanks', ...extra });
+    const paid = async () => (await call('GET', '/me', { session: pat })).data.bones.paid;
+    check('no owner set: nobody is', [(await ask('list')).status, (await call('GET', '/me', { session: owner })).data.admin], [403, undefined]);
+    env.ADMIN_EMAIL = ' Owner@Example.ca , second@example.ca';
+    check('the owner is told so', (await call('GET', '/me', { session: owner })).data.admin, true);
+    check('and nobody else is', (await call('GET', '/me', { session: pat })).data.admin, undefined);
+    for (const [what, body] of [['list', {}], ['look', { email: 'owner@example.ca' }], ['give', gift(5, 'pats-own-gift')], ['out', { email: 'owner@example.ca' }]]) {
+      check(`${what}: refused to anyone else, and to nobody`, [(await ask(what, body, pat)).status, (await ask(what, body, null)).status], [403, 401]);
+    }
+    check('nothing came of it', [await paid(), (await call('GET', '/me', { session: owner })).status], [0, 200]);
+    r = await ask('give', gift(500, 'gift-number-one', { email: ' Pat@example.ca' }));
+    check('a gift goes into the paid pot', [r.status, r.data.bones.free, r.data.bones.paid], [200, 10, 500]);
+    r = await ask('give', gift(500, 'gift-number-one'));
+    check('the same gift sent twice counts once', r.data.bones.paid, 500);
+    check('and is in the history, as given', r.data.history.map(h => [h.change, h.pot, h.why, h.given]), [[500, 'paid', 'thanks', 1]]);
+    await call('POST', '/spend', { session: pat, body: { spends: [{ ref: 'pats-dxf-save', n: 15, why: 'LAYOUT' }] } });
+    r = await ask('look', { email: 'pat@example.ca' });
+    check('a spend is there too, as used', r.data.history.slice(0, 2).map(h => [h.change, h.pot, h.why, h.given]), [[-5, 'paid', 'LAYOUT', 0], [-10, 'free', 'LAYOUT', 0]]);
+    r = await ask('give', gift(20, 'to-the-owner-too', { email: 'owner@example.ca' }));
+    check('the owner may be given some too, and it reads as given', [r.data.bones.paid, r.data.history[0].given], [20, 1]);
+    r = await ask('give', gift(-1000, 'taken-back-now'));
+    check('taking back stops at nothing, and leaves the free ones', [r.data.bones.free, r.data.bones.paid, r.data.history[0].change], [0, 0, -495]);
+    for (const n of [0, 1.5, '5', 10001, -10001, null]) check(`not a number of bones: ${JSON.stringify(n)}`, (await ask('give', gift(n, 'bad-number-ref'))).status, 400);
+    check('a gift with no ref is refused', (await ask('give', gift(5))).status, 400);
+    check('an email that never signed in gets nothing, and no account', [(await ask('give', gift(5, 'to-a-stranger', { email: 'who@example.ca' }))).status,
+      (await rows("SELECT * FROM accounts WHERE email = 'who@example.ca'")).length], [404, 0]);
+    r = await ask('list');
+    check('everyone is on the list, last visit first', [r.data.people.slice(0, 2).map(p => p.email).sort(), r.data.people.length], [['owner@example.ca', 'pat@example.ca'], (await rows('SELECT * FROM accounts')).length]);
+    r = await ask('out', { email: 'pat@example.ca' });
+    check('signed out everywhere, and only them', [r.data.places, (await call('GET', '/me', { session: pat })).status, (await call('GET', '/me', { session: owner })).status], [0, 401, 200]);
+    check('nothing else there', (await ask('erase', { email: 'pat@example.ca' })).status, 404);
+  }
+
   // ── NOT TOO MANY ──
   clock += 2 * HOUR;
   const five = [];
