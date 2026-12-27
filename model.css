@@ -1771,6 +1771,8 @@
   [data-trace-layers] button:hover { border-color: var(--accent); }
   .hologram-show button[aria-pressed="true"] { border-color: rgb(82,151,218); color: rgb(82,151,218); }
   .hologram-show button[aria-pressed="false"] { opacity: 0.55; text-decoration: line-through; }
+  /* HOLOGRAM / SUITE / SHELL: the kind it is now is lit. */
+  .hologram-tools [data-hologram-mode][aria-pressed="true"] { border-color: rgb(82,151,218); color: rgb(82,151,218); }
   /* THE HOLOGRAMS' LAYERS (Movie, 26 Oct): which set, OWN SET, the switches. */
   .hologram-layers { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 0;
     border-top:1px solid var(--edge-panel); border-bottom:1px solid var(--edge-panel); }

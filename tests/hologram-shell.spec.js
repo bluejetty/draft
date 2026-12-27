@@ -75,6 +75,8 @@ test('the card has HOLOGRAM, SUITE and SHELL; SHELL sticks through a save, and U
   await kind('shell').click();
   await expect(kind('shell')).toHaveAttribute('aria-pressed', 'true');
   await expect(kind('hologram')).toHaveAttribute('aria-pressed', 'false');
+  await expect(kind('shell')).toHaveCSS('color', 'rgb(82, 151, 218)');
+  await expect(kind('hologram')).not.toHaveCSS('color', 'rgb(82, 151, 218)');
   await expect(card.locator('[data-hologram-row="h1"] [data-hologram-where]')).toHaveText('SHELL');
   await expect(card.locator('[data-hologram-count]')).toContainText('(1 SHELL)');
   await expect(card.locator('[data-hologram-demo="h1"]')).toHaveCount(0);
