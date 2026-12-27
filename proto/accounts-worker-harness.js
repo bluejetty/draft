@@ -202,7 +202,7 @@ const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
     r = await ask('look', { email: 'pat@example.ca' });
     check('a spend is there too, as used', r.data.history.slice(0, 2).map(h => [h.change, h.pot, h.why, h.given]), [[-5, 'paid', 'LAYOUT', 0], [-10, 'free', 'LAYOUT', 0]]);
     r = await ask('give', gift(20, 'to-the-owner-too', { email: 'owner@example.ca' }));
-    check('the owner's own account can be given some, and it reads as given', [r.data.bones.paid, r.data.history[0].given], [20, 1]);
+    check('the owner may be given some too, and it reads as given', [r.data.bones.paid, r.data.history[0].given], [20, 1]);
     r = await ask('give', gift(-1000, 'taken-back-now'));
     check('taking back stops at nothing, and leaves the free ones', [r.data.bones.free, r.data.bones.paid, r.data.history[0].change], [0, 0, -495]);
     for (const n of [0, 1.5, '5', 10001, -10001, null]) check(`not a number of bones: ${JSON.stringify(n)}`, (await ask('give', gift(n, 'bad-number-ref'))).status, 400);
