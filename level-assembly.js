@@ -1019,6 +1019,7 @@ if (!window.DraftLevelAssembly) {
     LEVEL_ROLES,
     ROLE_BY_LEVEL_ID,
     FOUNDATION_POUR_FT,
+    STOREY_MIN_WALL_FT,
     SILL_PLATE_IN, TOP_PLATE_IN, topPlatesOf,
     FOUNDATION_WALL_TOP_FT,
     ENTRY_JOIST_IN,
