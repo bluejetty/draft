@@ -135,7 +135,7 @@ if (!window.DraftWallSection) {
       floors: drawnFloors.map(level => {
         const asm = assembly(level.id);
         return { id: level.id, name: level.name, wallHeightFt: asm.wallHeightFt,
-          joistDepthIn: asm.joistDepthIn, sheathingIn: asm.sheathingIn, framing: asm.framing,
+          joistDepthIn: asm.joistDepthIn, sheathingIn: asm.sheathingIn, framing: asm.framing, topPlates: asm.topPlates,
           wallIn: wallType(floorWallType(level.id)).totalIn, wallType: floorWallType(level.id),
           ...(wallType(floorWallType(level.id))?.user ? { slices: slicesOf(wallType(floorWallType(level.id)).layers) } : {}) };
       }),

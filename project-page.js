@@ -1051,6 +1051,15 @@ if (!window.DraftProjectPage) {
       const faceToY = y + level.wallHeightFt - (transitionAt(index + 1) ? SILL_FT : 0);
       line(0, faceFromY, 0, faceToY, 2);                  // exterior face
       line(levelWallFt, faceFromY, levelWallFt, faceToY, 1.5); // interior face
+      // THE TOP PLATE THE TRUSSES SIT ON, one or two, across an ICF wall
+      // under the roof (jb, 27 Dec 2026). Inside the wall's height.
+      if (index === floors.length - 1 && /^icf/.test(level.wallType || '')) {
+        const LAP = window.DraftLevelAssembly;
+        const plateFt = LAP.TOP_PLATE_IN / 12;
+        for (let n = 1; n <= LAP.topPlatesOf(level); n += 1) {
+          rect(0, y + level.wallHeightFt - n * plateFt, levelWallFt, plateFt, 1);
+        }
+      }
       // A MADE WALL TYPE (CREATE WALL TYPE, jb 16 Nov 2026): a line between
       // each of its slices, outside (x = 0) to inside.
       if (Array.isArray(level.slices)) {

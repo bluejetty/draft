@@ -4546,6 +4546,7 @@ if (!window.DraftCutView) {
     // Each window piece cut in a wall beside the wall's own opening (drawSectionWall).
     const stackedSays = [];
     const tallJointSays = [];
+    const topPlateSays = [];
     const levelRuns = levelId => {
       const polys = env.floors().filter(floor => floor.levelId === levelId
         && !floor.garage && (floor.view || 'plan') !== 'foundation'
@@ -5605,10 +5606,33 @@ if (!window.DraftCutView) {
           if (jointBelow) tallJointSays.push({ id: c.wall.id, below: jointBelow.id, e: Number(tallFoot.toFixed(4)),
             lo: Number(jointBelow.lo.toFixed(4)), hi: Number(jointBelow.hi.toFixed(4)) });
           drawSectionWall(env, ctx, X, Y, pxPerFt, c, own, { ...(opts || {}), stackedPieces, gableTop, stackedSays, jointBelow }, C, fdn);
+          // THE TOP PLATE ON AN ICF WALL (jb, 27 Dec 2026), one or two 2x's
+          // flat on the blocks where the trusses land: no wall of a storey
+          // above standing on it, and not one climbing to its gable.
+          const plated = gableTop == null && !c.garage && /^icf/.test(c.wall.wallType || '') && env.topPlates
+            && !crossings.some(d => (d.wall.view || 'plan') === 'plan' && Number(d.wall.levelId) > Number(c.wall.levelId)
+              && Math.min(c.u + c.width / 2, d.u + d.width / 2) - Math.max(c.u - c.width / 2, d.u - d.width / 2) > SAME_POINT_FT);
+          if (plated) {
+            const plateFt = window.DraftLevelAssembly.TOP_PLATE_IN / 12, count = env.topPlates(c.wall.levelId);
+            topPlateSays.push({ id: c.wall.id, count, top: Number(own.wallTop.toFixed(4)) });
+            // Closer than its own lines, it would only be a smudge.
+            if (plateFt * pxPerFt >= 1.5) {
+              const x = X(c.u - c.width / 2), wid = c.width * pxPerFt, tall = plateFt * pxPerFt;
+              ctx.save();
+              ctx.setLineDash([]);
+              ctx.fillStyle = C.face; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+              for (let n = 0; n < count; n += 1) {
+                ctx.fillRect(x, Y(own.wallTop - n * plateFt), wid, tall);
+                ctx.strokeRect(x, Y(own.wallTop - n * plateFt), wid, tall);
+              }
+              ctx.restore();
+            }
+          }
         });
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-stacked-windows', JSON.stringify(stackedSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-tall-wall-joints', JSON.stringify(tallJointSays));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-top-plates', JSON.stringify(topPlateSays));
 
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-decks', JSON.stringify(sectionDeckSays));
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-gable-walls', JSON.stringify(sectionGableSays));

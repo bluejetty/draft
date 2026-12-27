@@ -266,6 +266,7 @@ if (!window.DraftCutViewEnv) {
           window.DraftProfileManager.getActive('standards')?.content?.model?.fenestrationStandards)
         : null),
       floorLevels: () => floorLevels,
+      topPlates: levelId => window.DraftLevelAssembly.topPlatesOf(levelAssembly(levelId)),
       levelAssembly,
       // ASKS THE MODULE. This spelt the arithmetic out until 7 Sep -- one of
       // four hand copies of `(joistDepthIn + sheathingIn) / 12`, which is
