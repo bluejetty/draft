@@ -42,6 +42,7 @@
     label { display:block; color:var(--ink-secondary); font-size:14px; }
     input { display:block; width:100%; height:44px; margin-top:4px; padding:0 12px; border:1px solid var(--edge-panel); background:var(--surface-chip); color:var(--ink-primary); font:inherit; }
     .wide { flex:1 1 240px; }
+    .full { flex:1 1 100%; }
     .short { flex:0 0 120px; }
     button { min-height:44px; padding:0 18px; border:1px solid var(--edge-panel); background:var(--surface-chip); color:var(--ink-primary); font-family:'Barlow Condensed',system-ui,sans-serif; font-size:16px; font-weight:600; letter-spacing:.06em; cursor:pointer; }
     button.primary { border-color:var(--accent); background:var(--accent); color:var(--accent-ink); }
@@ -76,15 +77,20 @@
       </form>
     </section>
 
+    <p data-count hidden></p>
+    <p data-welcome hidden></p>
+
     <section data-person hidden>
       <h2 data-name></h2>
       <p data-holds></p>
       <form data-give>
         <label class="short">Bones<input name="n" type="number" step="1" min="-10000" max="10000" required></label>
         <label class="wide">What for (if you like)<input name="why" maxlength="80" autocomplete="off"></label>
+        <label class="full">Message to them (if you like)<input name="words" maxlength="200" autocomplete="off"></label>
         <button class="primary" type="submit">ADD BONES</button>
       </form>
-      <p class="hint">They go in as paid bones and stay until they're used. A minus number takes some back.</p>
+      <p class="hint">They go in as paid bones and stay until they're used. A minus number takes some back.
+        The message pops up the next time they're on. Only you see what it was for.</p>
     </section>
 
     <section data-person hidden>
@@ -97,6 +103,12 @@
       <h2>LOST LAPTOP</h2>
       <p data-places></p>
       <button type="button" data-out>SIGN THEM OUT EVERYWHERE</button>
+    </section>
+
+    <section data-person hidden>
+      <h2>DELETE THIS ACCOUNT</h2>
+      <p>For someone who asks. Their email, bones and history are gone for good. Delete any emails you have about them too.</p>
+      <button type="button" data-remove>DELETE</button>
     </section>
 
     <section data-open hidden>
@@ -138,6 +150,7 @@
           ? `Signed in on ${data.places} browser${data.places === 1 ? '' : 's'}. This ends all of them; their bones stay, and they can sign in again by email.`
           : 'Not signed in anywhere right now.';
         $('[data-out]').disabled = !data.places;
+        unarm();
         const tbody = $('[data-history] tbody');
         tbody.replaceChildren();
         // One spend can be two lines, free and paid: one row here.
@@ -159,6 +172,11 @@
         if (!r.ok) return r;
         const tbody = $('[data-people] tbody');
         tbody.replaceChildren();
+        const { count, welcome } = r.data;
+        $('[data-count]').hidden = !count;
+        if (count) $('[data-count]').textContent = `${count.everyone} ${count.everyone === 1 ? 'person has' : 'people have'} signed in, you included. ${count.week} this week.`;
+        $('[data-welcome]').hidden = !welcome || !welcome.first;
+        if (welcome) $('[data-welcome]').textContent = `Welcome gift for the first ${welcome.first}: ${welcome.given} given, ${Math.max(0, welcome.first - welcome.given)} left.`;
         r.data.people.forEach(p => row(tbody, [
           { text: p.email, press: () => look(p.email) }, { text: when(p.seen) },
           { text: String(p.bones.free), cls: 'n' }, { text: String(p.bones.paid), cls: 'n' }]));
@@ -187,9 +205,9 @@
       $('[data-give]').addEventListener('submit', event => {
         event.preventDefault();
         press($('[data-give] button'), async () => {
-          const n = Number(event.target.n.value), why = event.target.why.value.trim(), email = person;
-          const same = gift && gift.n === n && gift.why === why && gift.email === email;
-          if (!same) gift = { email, n, why, ref: newRef() };
+          const n = Number(event.target.n.value), why = event.target.why.value.trim(), words = event.target.words.value.trim(), email = person;
+          const same = gift && gift.n === n && gift.why === why && gift.words === words && gift.email === email;
+          if (!same) gift = { email, n, why, words, ref: newRef() };
           say('');
           const r = await A.admin('give', gift);
           if (!r.ok) { say(r.error); return; }
@@ -212,10 +230,24 @@
         if (email === A.email()) { await A.check(); start(); }
       });
 
+      // TWO PRESSES: the second is the one that deletes.
+      const unarm = () => { delete $('[data-remove]').dataset.armed; $('[data-remove]').textContent = 'DELETE'; };
+      $('[data-remove]').addEventListener('click', event => press(event.currentTarget, async () => {
+        const button = $('[data-remove]'), email = person;
+        if (!button.dataset.armed) { button.dataset.armed = '1'; button.textContent = `YES, DELETE ${email}`; return; }
+        const r = await A.admin('remove', { email });
+        unarm();
+        if (!r.ok) { say(r.error); return; }
+        person = null;
+        all('[data-person]', false);
+        await everyone();
+        say(`${email} is deleted.`, true);
+      }));
+
       const start = async () => {
         const r = A.email() ? await everyone() : { ok: false, error: 'Sign in with the owner\'s email first.' };
         all('[data-open]', r.ok);
-        if (!r.ok) all('[data-person]', false);
+        if (!r.ok) all('[data-person], [data-count], [data-welcome]', false);
         $('[data-shut]').hidden = r.ok;
         $('[data-why-shut]').textContent = r.error;
         document.body.dataset.bonesPage = r.ok ? 'open' : 'shut';

@@ -29,7 +29,7 @@ const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
     mails.push({ url, auth: opts.headers.Authorization, ...JSON.parse(opts.body) });
     return new Response('{}', { status: mailUp ? 200 : 500 });
   };
-  const env = { DB, RESEND_KEY: 'mail-key', ALLOWED_ORIGINS: 'https://try.example', NOW: () => clock };
+  const env = { DB, RESEND_KEY: 'mail-key', WELCOME_FIRST: '0', ALLOWED_ORIGINS: 'https://try.example', NOW: () => clock };
   const SITE = 'https://draft.bluejetty.ca';
   const call = async (method, p, { body, session, origin = SITE, ip = '1.1.1.1' } = {}) => {
     const h = { 'CF-Connecting-IP': ip };
@@ -214,6 +214,73 @@ const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
     r = await ask('out', { email: 'pat@example.ca' });
     check('signed out everywhere, and only them', [r.data.places, (await call('GET', '/me', { session: pat })).status, (await call('GET', '/me', { session: owner })).status], [0, 401, 200]);
     check('nothing else there', (await ask('erase', { email: 'pat@example.ca' })).status, 404);
+  }
+
+  // ── THE FIRST TWENTY, AND WHAT A GIFT SAYS ──
+  {
+    clock += 2 * HOUR;
+    const ask = async (what, body) => call('POST', `/admin/${what}`, { session: boss, body });
+    const boss = await signIn('second@example.ca', { ip: '9.9.9.1' });
+    const me = async session => (await call('GET', '/me', { session })).data;
+    check('0 stops the gifts', (await me(await signIn('early@example.ca', { ip: '9.9.9.1' }))).bones.paid, 0);
+    delete env.WELCOME_FIRST;
+    check('20 if nobody says', (await ask('list')).data.welcome, { given: 0, first: 20 });
+    env.WELCOME_FIRST = '2';
+    const before = mails.length, ann = await signIn('ann@example.ca', { ip: '9.9.9.2' });
+    let mine = await me(ann);
+    check('the first gets 25, on top of the 10', [mine.bones.free, mine.bones.paid], [10, 25]);
+    check('and is told why', mine.notes.map(n => [n.n, n.words, n.welcome]), [[25, "You're one of the first 2 people to sign up to Rough Drafter. Thank you!", true]]);
+    check('the owners hear of it', [mails.length - before, mails.at(-1).to, mails.at(-1).subject, mails.at(-1).text.startsWith('ann@example.ca ')],
+      [2, ['owner@example.ca', 'second@example.ca'], 'New sign-up: 1 of the first 2', true]);
+    const again = mails.length;
+    check('signing in again is no second gift', [(await me(await signIn('ann@example.ca', { ip: '9.9.9.2' }))).bones.paid, mails.length - again], [25, 1]);
+    env.ADMIN_EMAIL += ', third@example.ca';
+    check('an owner is not one of them', (await me(await signIn('third@example.ca', { ip: '9.9.9.3' }))).bones.paid, 0);
+    await call('POST', '/spend', { session: ann, body: { spends: [{ ref: 'welcome:first', n: 1, why: 'x' }] } });
+    check('nor can a page write that line', (await ask('list')).data.welcome, { given: 1, first: 2 });
+    await call('POST', '/link', { body: { email: 'bob@example.ca' }, ip: '9.9.9.4' });
+    const bobs = tokenIn(mails.at(-1));
+    mailUp = false;
+    r = await call('POST', '/enter', { body: { token: bobs } });
+    mailUp = true;
+    check('the mail being down keeps nobody out, or short', [r.status, r.data.bones.paid], [200, 25]);
+    const bob = r.data.session, last = mails.length;
+    const cat = await signIn('cat@example.ca', { ip: '9.9.9.5' });
+    check('the third gets none, and no email goes', [(await me(cat)).bones.paid, (await me(cat)).notes, mails.length - last], [0, [], 1]);
+
+    const id = mine.notes[0].id;
+    await call('POST', '/read', { session: bob, body: { id } });
+    check('nobody else can put your note away', (await me(ann)).notes.length, 1);
+    check('OK puts it away', (await call('POST', '/read', { session: ann, body: { id } })).data.notes, []);
+    const gift = (n, ref, words) => ask('give', { email: 'cat@example.ca', n, ref, why: 'secret', words });
+    await gift(5, 'cat-gift-one', '  Welcome aboard!  '); await gift(5, 'cat-gift-one', 'Welcome aboard!'); await gift(1, 'cat-gift-two');
+    mine = await me(cat);
+    check('a gift says what was typed, once, and nothing of what it was for', [mine.notes.map(n => [n.n, n.words, n.welcome]), JSON.stringify(mine).includes('secret')],
+      [[[5, 'Welcome aboard!', false], [1, '', false]], false]);
+    await gift(-2, 'cat-minus-one');
+    check('taking back says nothing', [(await me(cat)).bones.paid, (await me(cat)).notes.length], [4, 2]);
+    check('and takes no message', [(await gift(-2, 'cat-minus-two', 'sorry')).status, (await me(cat)).bones.paid], [400, 4]);
+
+    r = await ask('list');
+    check('everyone is counted', r.data.count.everyone, (await rows('SELECT * FROM accounts')).length);
+    await call('POST', '/out', { session: cat });
+    clock += 6 * DAY;
+    const week = (await ask('list')).data.count.week;
+    clock += 2 * DAY;
+    await me(bob);
+    check('and who was here this week, signed out since or not', [week >= 5, (await ask('list')).data.count.week], [true, 1]);
+
+    check('you cannot delete yourself', (await ask('remove', { email: 'second@example.ca' })).status, 400);
+    check('nor can anyone but the owner', (await call('POST', '/admin/remove', { session: bob, body: { email: 'ann@example.ca' } })).status, 403);
+    const annId = (await rows("SELECT id FROM accounts WHERE email = 'ann@example.ca'"))[0].id;
+    await call('POST', '/link', { body: { email: 'ann@example.ca' }, ip: '9.9.9.6' });
+    check('deleted', (await ask('remove', { email: 'Ann@example.ca' })).status, 200);
+    const left = [];
+    for (const table of ['sessions', 'purses', 'ledger', 'notes']) left.push((await rows(`SELECT * FROM ${table} WHERE account_id = ${annId}`)).length);
+    for (const table of ['accounts', 'links']) left.push((await rows(`SELECT * FROM ${table} WHERE email = 'ann@example.ca'`)).length);
+    check('nothing of theirs is left', [left, (await call('GET', '/me', { session: ann })).status], [[0, 0, 0, 0, 0, 0], 401]);
+    check('and nobody else lost anything', (await me(bob)).bones.paid, 25);
+    env.WELCOME_FIRST = '0';
   }
 
   // ── NOT TOO MANY ──

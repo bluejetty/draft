@@ -43,6 +43,8 @@
     input { width:100%; height:44px; padding:0 12px; border:1px solid var(--edge-panel); background:var(--surface-chip); color:var(--ink-primary); font:inherit; }
     button, .button { width:100%; min-height:44px; margin-top:12px; border:1px solid var(--edge-panel); background:var(--surface-chip); color:var(--ink-primary); font-family:'Barlow Condensed',system-ui,sans-serif; font-size:16px; font-weight:600; letter-spacing:.06em; cursor:pointer; }
     .button { display:flex; align-items:center; justify-content:center; text-decoration:none; }
+    .small { margin:14px 0 0; font-size:14px; }
+    .small a { color:var(--ink-secondary); text-underline-offset:2px; }
     button.primary { border-color:var(--accent); background:var(--accent); color:var(--accent-ink); }
     button:disabled { cursor:default; opacity:.6; }
     input:focus-visible, button:focus-visible, a:focus-visible { outline:2px solid var(--accent-mark); outline-offset:2px; }
@@ -79,6 +81,7 @@
       </div>
       <p id="said" role="status"></p>
     </section>
+    <p class="small"><a href="./PRIVACY.html">What we keep, and how to have it deleted</a></p>
   </main>
   <script>
     (() => {

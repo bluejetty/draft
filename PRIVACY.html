@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="draft-build" content="dev">
+  <script src="./build-id.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>Privacy · Rough Drafter</title>
+  <!-- WHAT SIGNING IN KEEPS, in plain words (step 4 of
+       RD-DOCUMENTS/BOARD-sign-in-and-the-bone-ledger.md). It says what
+       workers/accounts/worker.mjs really stores: change one, change both. -->
+  <script src="./palette.js"></script>
+  <script>
+    (() => {
+      const P = window.DraftPalette;
+      const params = new URLSearchParams(location.search);
+      let stored = {};
+      try { stored = JSON.parse(localStorage.getItem('draft-skin') || 'null') || {}; } catch { /* the home skin */ }
+      const pick = (nm, allowed, fallback) => [params.get(nm), stored[nm]].find(v => allowed.includes(v)) || fallback;
+      const theme = pick('theme', P.THEMES, P.homeTheme());
+      P.apply(document, theme, pick('mode', P.MODES, P.homeMode(theme)));
+    })();
+  </script>
+  <link rel="stylesheet" href="vendor/fonts.css" />
+  <style>
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--surface-page); color:var(--ink-primary); font-family:'Barlow',system-ui,sans-serif; font-size:17px; line-height:1.55; }
+    main { width:min(640px, calc(100vw - 32px)); margin:0 auto; padding:32px 0 56px; }
+    .home { display:inline-block; margin-bottom:14px; color:var(--ink-secondary); text-decoration:none; font-family:'Barlow Condensed',system-ui,sans-serif; font-size:14px; font-weight:600; letter-spacing:.06em; }
+    h1, h2 { margin:0 0 10px; font-family:'Barlow Condensed',system-ui,sans-serif; font-weight:600; letter-spacing:.05em; }
+    h1 { font-size:29px; }
+    h2 { margin-top:28px; font-size:20px; }
+    p, ul { margin:0 0 12px; }
+    ul { padding-left:22px; }
+    li { margin-bottom:6px; }
+    main a { color:inherit; overflow-wrap:anywhere; }
+    a:focus-visible { outline:2px solid var(--accent-mark); outline-offset:2px; }
+    .when { color:var(--ink-secondary); font-size:15px; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="home" href="./">ROUGH DRAFTER</a>
+    <h1>PRIVACY</h1>
+    <p>You can draft without signing in. If you do sign in, here is what we keep.</p>
+
+    <h2>WHAT WE KEEP</h2>
+    <ul>
+      <li>Your email address, and the day you first signed in.</li>
+      <li>When each browser you're signed in on last visited.</li>
+      <li>Your bones, and a history of them: how many were given or used, when, and from which page.</li>
+      <li>Any message we sent you with a gift of bones.</li>
+      <li>For about a day after you ask for a sign-in link: your email and a scrambled form of your internet address, so nobody can flood an inbox.</li>
+    </ul>
+    <p>There is no password to keep. We don't ask for your name, phone number or address.</p>
+
+    <h2>WHAT IT'S FOR</h2>
+    <p>So your bones follow you to any computer. We don't sell it, and we don't send ads to your email.</p>
+
+    <h2>YOUR DRAWINGS</h2>
+    <p>Your drawings stay on your own computer unless you press something that sends one, like mailing yourself a backup, saving online, or putting the drawing in a problem report.</p>
+
+    <h2>WHO HELPS US RUN IT</h2>
+    <ul>
+      <li><strong>Cloudflare</strong> stores the accounts and runs the site.</li>
+      <li><strong>Resend</strong> delivers the emails.</li>
+      <li><strong>GoatCounter</strong> counts visits to each page. We don't tell it who you are.</li>
+    </ul>
+    <p>Their computers may be outside Canada.</p>
+
+    <h2>HAVE IT DELETED</h2>
+    <p>Email <a href="mailto:roughdrafter.com@gmail.com">roughdrafter.com@gmail.com</a> from the address you sign in with and ask. Your account is deleted for good: your email, your history, and any bones left. You can ask what we have, too.</p>
+
+    <p class="when">Rough Drafter is run by BLUEJETTY in Saskatoon, Saskatchewan. Last changed December 26, 2026.</p>
+  </main>
+</body>
+</html>
