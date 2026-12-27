@@ -62,6 +62,8 @@ const EXEMPT = {
   // SIGN IN (26 Dec 2026): the emailed link opens here, as often as not on a
   // phone held upright. A box and a button; nobody drafts on it.
   'ACCOUNT.html': 'sign-in page, opened from an email on any device',
+  // HANDING OUT BONES (26 Dec 2026): the owner's list, off the sign-in page.
+  'BONES.html': 'the owner\'s bones page, off the sign-in page, on any device',
   // NOT FOUND (28 Nov 2026): what the host serves for an address that is not
   // a page; /viewer/NAME passes straight through it to the 3D viewer. A
   // visitor with a shared link on a phone held upright must get through.

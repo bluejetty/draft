@@ -14,7 +14,7 @@ module.exports = async function accountsServer(context, baseURL) {
   const DB = standInD1(), realFetch = global.fetch;
   const at = { DB, mails: [], calls: [], up: true, clock: Date.now() };
   global.fetch = async (url, opts) => { at.mails.push(JSON.parse(opts.body)); return new Response('{}'); };
-  const env = { DB, RESEND_KEY: 'k', ALLOWED_ORIGINS: new URL(baseURL).origin, NOW: () => at.clock };
+  const env = at.env = { DB, RESEND_KEY: 'k', ALLOWED_ORIGINS: new URL(baseURL).origin, NOW: () => at.clock };
   at.serve = where => where.route(`${API}/**`, async route => {
     const req = route.request();
     if (!at.up) return route.abort();

@@ -123,8 +123,11 @@
     if (!mine) return { email: null, unsure: false };
     const r = await sync();
     if (r.status === 401) return { email: null, unsure: false };
-    return { email: mine.email, unsure: r.status !== 200 };
+    return { email: mine.email, unsure: r.status !== 200, ...(r.data.admin ? { admin: true } : {}) };
   };
+  // THE OWNER'S PAGE (BONES.html): 'list', 'look', 'give' or 'out'. The Worker
+  // decides who may; here is only the asking.
+  const admin = async (what, body = {}) => { const r = await ask('POST', `/admin/${what}`, body); return { ...said(r), data: r.data }; };
   // Out of this browser whatever the server says; EVERYWHERE has to reach it.
   const signOut = async () => { if (purse()?.pending.length) await sync(); await ask('POST', '/out'); forget(); return { ok: true, error: '' }; };
   const signOutEverywhere = async () => {
@@ -136,7 +139,7 @@
 
   window.DraftAccount = Object.freeze({
     API, KEY, email: () => held()?.email || null, askLink, enter, check, signOut, signOutEverywhere,
-    BONES_KEY, purse, spend, sync,
+    BONES_KEY, purse, spend, sync, admin,
   });
 
   // A BUILD VIDEO'S REPLAY frame is a picture of the page, not a visit.

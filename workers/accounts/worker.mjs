@@ -4,7 +4,7 @@
 // program so their bones can stay linked to the email they sign in with", and
 // 26 Dec: "yes email linked (no password)". The plan is
 // RD-DOCUMENTS/BOARD-sign-in-and-the-bone-ledger.md; this is its step 1, who
-// you are, and step 2, your bones.
+// you are, step 2, your bones, and step 3, jb's page for handing them out.
 //
 // THIS FILE IS NOT RUN BY THE SITE. jb pastes it into the Cloudflare dashboard
 // (Workers & Pages -> roughdrafter-accounts -> Edit code); the steps are in
@@ -18,6 +18,10 @@
 //   GET  /me              {email, bones} for a session, or 401
 //   POST /spend {spends}  take bones: [{ref, n, why}] -> {bones}
 //   POST /out             end this session
+//   POST /admin/list      everyone, and what they hold      } only for an
+//   POST /admin/look      {email} one person, with history  } address in
+//   POST /admin/give      {email, n, why, ref} paid bones   } ADMIN_EMAIL
+//   POST /admin/out       {email} sign them out everywhere  }
 //   POST /out-everywhere  end every session this account has
 // A session goes in "Authorization: Bearer ...".
 //
@@ -42,7 +46,8 @@
 // stored only as SHA-256 hashes, and there are no passwords to store.
 //
 // BINDINGS: DB (a D1 database; the tables make themselves), RESEND_KEY
-// (secret), MAIL_FROM (who the mail is from), ALLOWED_ORIGINS (optional, extra
+// (secret), ADMIN_EMAIL (who may hand out bones; kept there and not here, as
+// this file is public), MAIL_FROM (who the mail is from), ALLOWED_ORIGINS (optional, extra
 // sites, comma separated).
 
 const LINK_MS = 15 * 60 * 1000;
@@ -62,6 +67,7 @@ const SITES = [
 
 const FREE_CAP = 10;                       // bone-wallet.js DRIP_CAP and DRIP_MS
 const SPENDS_AT_ONCE = 50;
+const GIVE_AT_ONCE = 10000;
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS accounts (
@@ -171,28 +177,70 @@ async function purseOf(env, id, now) {
 }
 const bonesOf = (purse, now) => ({ free: purse.free, paid: purse.paid, cap: FREE_CAP, since: Math.max(0, now - purse.freeAt), rev: purse.rev });
 
-async function takeBones(env, id, { ref, n, why }, now) {
+// ONE CHANGE TO A PURSE. `plan` says what it does to the purse just read:
+// { free, paid }, each a plus or a minus.
+async function changeBones(env, id, { ref, why, by, plan }, now) {
   for (let go = 0; go < 8; go += 1) {
     if (await env.DB.prepare('SELECT 1 AS there FROM ledger WHERE account_id = ? AND ref = ?').bind(id, ref).first()) return;
     const purse = await purseOf(env, id, now);
-    const free = Math.min(purse.free, n);
-    const paid = Math.min(purse.paid, n - free);
-    // ALL OR NOTHING, and only on the purse just read: if another spend got in
-    // between, rev has moved, nothing here lands, and it goes round again. The
-    // free line is written even at 0, as the mark that this ref is done. OR
-    // IGNORE for the same spend arriving twice at once: the first wrote it.
-    const line = (change, pot) => env.DB.prepare(`INSERT OR IGNORE INTO ledger (account_id, at, change, pot, why, by_account, ref)
+    const change = plan(purse);
+    // ALL OR NOTHING, and only on the purse just read: if another change got
+    // in between, rev has moved, nothing here lands, and it goes round again.
+    // A change of nothing still writes one line, the mark that this ref is
+    // done. OR IGNORE for the same one arriving twice at once: the first
+    // wrote it.
+    const line = (n, pot) => env.DB.prepare(`INSERT OR IGNORE INTO ledger (account_id, at, change, pot, why, by_account, ref)
       SELECT ?, ?, ?, ?, ?, ?, ? FROM purses WHERE account_id = ? AND rev = ? AND last_ref = ?`)
-      .bind(id, now, change, pot, why, id, ref, id, purse.rev + 1, ref);
+      .bind(id, now, n, pot, why, by, ref, id, purse.rev + 1, ref);
     const [took] = await env.DB.batch([
       env.DB.prepare('UPDATE purses SET free = ?, free_at = ?, paid = ?, rev = rev + 1, last_ref = ? WHERE account_id = ? AND rev = ?')
-        .bind(purse.free - free, purse.freeAt, purse.paid - paid, ref, id, purse.rev),
-      line(-free, 'free'),
-      ...(paid ? [line(-paid, 'paid')] : []),
+        .bind(purse.free + change.free, purse.freeAt, purse.paid + change.paid, ref, id, purse.rev),
+      ...(change.free || !change.paid ? [line(change.free, 'free')] : []),
+      ...(change.paid ? [line(change.paid, 'paid')] : []),
     ]);
     if (took.meta.changes === 1) return;
   }
-  throw new Error('a purse too busy to spend from');
+  throw new Error('a purse too busy to change');
+}
+const takeBones = (env, id, { ref, n, why }, now) => changeBones(env, id, { ref, why, by: id, plan: purse => {
+  const free = Math.min(purse.free, n);
+  return { free: 0 - free, paid: 0 - Math.min(purse.paid, n - free) };
+} }, now);
+
+// ── THE OWNER'S PAGE (BONES.html) ─────────────────────────────────────────
+// Only for an address in ADMIN_EMAIL, and an address is only ever signed in by
+// a link mailed to it.
+const isAdmin = (env, email) => String(env.ADMIN_EMAIL || '').split(',').map(cleanEmail).filter(Boolean).includes(email);
+
+async function answerAdmin(env, who, route, sent, now, say) {
+  if (route === 'POST /admin/list') {
+    const { results } = await env.DB.prepare(`SELECT accounts.id AS id, accounts.email AS email, MAX(sessions.last_seen) AS seen
+      FROM accounts LEFT JOIN sessions ON sessions.account_id = accounts.id
+      GROUP BY accounts.id ORDER BY COALESCE(seen, 0) DESC, accounts.id DESC LIMIT 100`).all();
+    const people = [];
+    for (const row of results) people.push({ email: row.email, seen: row.seen, bones: bonesOf(await purseOf(env, row.id, now), now) });
+    return say(200, { people });
+  }
+  const email = cleanEmail(sent.email);
+  const account = email && await env.DB.prepare('SELECT id, created_at FROM accounts WHERE email = ?').bind(email).first();
+  if (!account) return say(404, { error: 'Nobody has signed in with that email yet. They need to sign in once first.' });
+  if (route === 'POST /admin/give') {
+    const { n, ref } = sent;
+    if (!Number.isInteger(n) || !n || Math.abs(n) > GIVE_AT_ONCE || !/^[\w-]{8,64}$/.test(String(ref || ''))) {
+      return say(400, { error: `Type a whole number of bones, up to ${GIVE_AT_ONCE}.` });
+    }
+    // INTO THE PAID POT. A minus takes back, never below nothing.
+    await changeBones(env, account.id, { ref, why: String(sent.why || '').trim().slice(0, 80), by: who.id,
+      plan: purse => ({ free: 0, paid: Math.max(n, 0 - purse.paid) }) }, now);
+  } else if (route === 'POST /admin/out') {
+    await env.DB.prepare('DELETE FROM sessions WHERE account_id = ?').bind(account.id).run();
+  } else if (route !== 'POST /admin/look') return say(404, { error: 'Nothing here.' });
+  const { n: places } = await env.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE account_id = ? AND last_seen > ?')
+    .bind(account.id, now - SESSION_MS).first();
+  const { results: history } = await env.DB.prepare(`SELECT ledger.at AS at, ledger.change AS change, ledger.pot AS pot, ledger.why AS why,
+      ledger.ref AS ref, ledger.by_account <> ledger.account_id OR ledger.change > 0 AS given
+    FROM ledger WHERE ledger.account_id = ? ORDER BY ledger.id DESC LIMIT 200`).bind(account.id).all();
+  return say(200, { email, since: account.created_at, places, bones: bonesOf(await purseOf(env, account.id, now), now), history });
 }
 
 async function answer(request, env, site, say) {
@@ -248,7 +296,8 @@ async function answer(request, env, site, say) {
   }
 
   // EVERYTHING BELOW IS FOR SOMEONE SIGNED IN.
-  if (!['GET /me', 'POST /spend', 'POST /out', 'POST /out-everywhere'].includes(route)) return say(404, { error: 'Nothing here.' });
+  const adminRoute = route.startsWith('POST /admin/');
+  if (!adminRoute && !['GET /me', 'POST /spend', 'POST /out', 'POST /out-everywhere'].includes(route)) return say(404, { error: 'Nothing here.' });
   const sent = (/^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('Authorization') || '') || [])[1];
   const key = sent && await hash(sent);
   const who = key && await one(`SELECT sessions.account_id AS id, sessions.last_seen AS seen, accounts.email AS email
@@ -263,6 +312,10 @@ async function answer(request, env, site, say) {
     await run('DELETE FROM sessions WHERE account_id = ?', who.id);
     return say(200, { ok: true });
   }
+  if (adminRoute) {
+    if (!isAdmin(env, who.email)) return say(403, { error: 'This page is only for the owner of RoughDrafter.' });
+    return answerAdmin(env, who, route, await body(), now, say);
+  }
   // The 60 days start again on each visit; written down once an hour at most.
   if (now - who.seen > HOUR_MS) await run('UPDATE sessions SET last_seen = ? WHERE token_hash = ?', now, key);
   if (route === 'POST /spend') {
@@ -273,5 +326,6 @@ async function answer(request, env, site, say) {
       await takeBones(env, who.id, { ref, n, why: String(why || '').slice(0, 40) }, now);
     }
   }
-  return say(200, { email: who.email, bones: bonesOf(await purseOf(env, who.id, now), now) });
+  return say(200, { email: who.email, bones: bonesOf(await purseOf(env, who.id, now), now),
+    ...(isAdmin(env, who.email) ? { admin: true } : {}) });
 }

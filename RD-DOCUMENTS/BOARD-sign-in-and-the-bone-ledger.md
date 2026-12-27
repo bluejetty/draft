@@ -11,7 +11,8 @@ day for the drip:
 Status: **STEPS 1 AND 2 BUILT (26 Dec 2026).** Step 1 is set up in Cloudflare
 and jb has signed in; step 2 needs the newer code pasted in (`Putting in newer
 code` in `workers/accounts/README.md`), and until it is, a signed-in browser
-carries on with its own bones. Steps 3 and 4 are design. Three things changed
+carries on with its own bones. **Step 3 BUILT (26 Dec 2026)**: `BONES.html`,
+for the address in the worker's `ADMIN_EMAIL` setting. Step 4 is design. Three things changed
 in the building:
 
 - **A press does not wait for the server.** The page keeps its own copy of the
