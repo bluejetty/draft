@@ -47,6 +47,17 @@ Never paste that key into a chat, an email or the repo.
 If the page says the email could not be sent, look at the Worker's **Logs**:
 the line starting "Resend said" gives the reason.
 
+## Putting in newer code
+
+When this file's code changes, only the code needs doing again. The database,
+the key and everyone's bones stay as they are.
+
+1. Open [`worker.mjs`](worker.mjs) on GitHub and press the copy button at the
+   top right of the code.
+2. In Cloudflare: **Compute** → **Workers & Pages** → `roughdrafter-accounts`
+   → **Edit code**.
+3. Click in the code, **Ctrl+A**, **Delete**, **Ctrl+V**, then **Deploy**.
+
 ## Later, if you want
 
 - **Mail from roughdrafter.com.** It comes from `sign-in@bluejetty.ca` because
@@ -59,7 +70,8 @@ the line starting "Resend said" gives the reason.
 
 ## What it keeps
 
-The email address, when the account was made, and when each browser last
-visited. Links and sessions are kept only as scrambled fingerprints, so a copy
+The email address, when the account was made, when each browser last visited,
+the bones, and a line for each time some were spent (how many, when, and from
+which page). Links and sessions are kept only as scrambled fingerprints, so a copy
 of the database could not sign anyone in. Used links are cleared after a day
 and sessions after 60 days without a visit.

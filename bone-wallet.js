@@ -9,7 +9,9 @@
 // refill line while play-testing is simply
 //   localStorage.setItem('draft-bone-wallet',
 //     JSON.stringify({ balance: 99, lastDripAt: Date.now(), createdAt: Date.now() }))
-// Real enforcement arrives with the server-side ledger (#52). Do not add
+// Signed in (account.js), the bones are the account's instead, counted by
+// workers/accounts/worker.mjs, and this browser's own are left as they are
+// until SIGN OUT. Do not add
 // obfuscation or anti-tamper here — it would only complicate the tuning.
 if (!window.DraftBoneWallet) {
 (() => {
@@ -47,7 +49,9 @@ if (!window.DraftBoneWallet) {
     } catch { return []; }
   };
   const padHas = code => padCodes().includes(String(code).trim().toUpperCase());
-  const capNow = () => (padHas(BONES_CODE) ? BIG_CAP : DRIP_CAP);
+  // THE ACCOUNT'S BONES (26 Dec 2026), or null with nobody signed in.
+  const purse = () => (REPLAY ? null : window.DraftAccount?.purse?.() || null);
+  const capNow = () => purse()?.cap ?? (padHas(BONES_CODE) ? BIG_CAP : DRIP_CAP);
   // The spend registry — the growth point: elevation re-deals (#253)
   // register here later.
   // A BACKUP FILE BY EMAIL was 3 (Movie, 30 Oct: "charge them 3 bones per
@@ -133,12 +137,29 @@ if (!window.DraftBoneWallet) {
     catch { return null; }
   };
 
+  // THE ACCOUNT'S TWO POTS NOW: what the server last said, the hours since,
+  // less the spends it has not heard about yet. Free first, then paid -- the
+  // same order the server takes them in.
+  const ofAccount = (mine, now) => {
+    const { balance, lastDripAt } = applyDrip({ balance: mine.free, lastDripAt: mine.freeAt, createdAt: 0 }, now, mine.cap);
+    let free = balance, paid = mine.paid;
+    mine.pending.forEach(({ n }) => {
+      const taken = Math.min(free, n);
+      free -= taken;
+      paid = Math.max(0, paid - (n - taken));
+    });
+    return { balance: free + paid, free, paid, lastDripAt, createdAt: 0, cap: mine.cap,
+      nextDripMs: free >= mine.cap ? null : Math.max(0, lastDripAt + DRIP_MS - now) };
+  };
+
   // The wallet after the drip, persisted when anything changed (a first
   // run seeds and writes). nextDripMs is the wait for the next free bone —
   // null at the cap, where no bone is coming. cap is the ceiling in force
   // (10, or 25 with the code on the NOTES pad).
   const read = (now = Date.now(), cap = capNow()) => {
     if (REPLAY) return { balance: 999, lastDripAt: now, createdAt: now, cap, nextDripMs: null };
+    const mine = purse();
+    if (mine) return ofAccount(mine, now);
     const raw = loadRaw();
     const before = normalise(raw, now);
     const state = applyDrip(before, now, cap);
@@ -159,6 +180,8 @@ if (!window.DraftBoneWallet) {
     const count = Number(n);
     if (!Number.isFinite(count) || count <= 0) return false;
     if (REPLAY) return true;
+    const mine = purse();
+    if (mine) return ofAccount(mine, now).balance >= count && window.DraftAccount.spend(count);
     const state = applyDrip(normalise(loadRaw(), now), now, cap);
     if (state.balance < count) { store(state); return false; }
     store({ ...state, balance: state.balance - count });

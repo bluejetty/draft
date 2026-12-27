@@ -4,7 +4,7 @@
 // program so their bones can stay linked to the email they sign in with", and
 // 26 Dec: "yes email linked (no password)". The plan is
 // RD-DOCUMENTS/BOARD-sign-in-and-the-bone-ledger.md; this is its step 1, who
-// you are. The bones themselves come in step 2.
+// you are, and step 2, your bones.
 //
 // THIS FILE IS NOT RUN BY THE SITE. jb pastes it into the Cloudflare dashboard
 // (Workers & Pages -> roughdrafter-accounts -> Edit code); the steps are in
@@ -13,11 +13,24 @@
 // WHAT IT ANSWERS
 //   POST /link  {email}   mail a sign-in link. Nobody is signed in yet.
 //   POST /enter {token}   the link's token, once, within 15 minutes ->
-//                         {session, email}. The first time makes the account.
-//   GET  /me              {email} for a session, or 401
+//                         {session, email, bones}. The first time makes the
+//                         account, with 10 free bones.
+//   GET  /me              {email, bones} for a session, or 401
+//   POST /spend {spends}  take bones: [{ref, n, why}] -> {bones}
 //   POST /out             end this session
 //   POST /out-everywhere  end every session this account has
 // A session goes in "Authorization: Bearer ...".
+//
+// TWO POTS (jb, 18 and 26 Dec 2026). FREE refills one an hour up to 10. PAID
+// never refills and never runs out by itself; spent is gone. A spend takes the
+// free ones first. `bones` is {free, paid, cap, since, rev}: since is how long
+// ago the last free one landed, rev counts the changes so a page can tell an
+// old answer from a new one.
+//
+// THE PAGE HAS ALREADY DONE THE THING when a spend arrives (account.js: it
+// checks its own copy and never makes a drafter wait on the internet), so a
+// spend is never refused here. If two computers spent the same last bone, it
+// takes what is left. `ref` names one spend: sent twice, it counts once.
 //
 // A SESSION AND NOT A COOKIE. The board asked for an HttpOnly cookie on this
 // Worker's address, but workers.dev is another site to roughdrafter.com, so it
@@ -38,7 +51,7 @@ const DAY_MS = 24 * HOUR_MS;
 const SESSION_MS = 60 * DAY_MS;            // since the last visit, not since signing in
 const LINKS_PER_ADDRESS = 5;               // an hour, so nobody's inbox is flooded
 const LINKS_PER_CALLER = 20;               // an hour, one connection, any addresses
-const MAX_BODY = 2048;
+const MAX_BODY = 16384;
 const DEFAULT_FROM = 'RoughDrafter <sign-in@bluejetty.ca>';
 const PAGE = '/ACCOUNT.html';
 const SITES = [
@@ -46,6 +59,9 @@ const SITES = [
   'https://ruffdrafter.com', 'https://www.ruffdrafter.com',
   'https://draft.bluejetty.ca',
 ];
+
+const FREE_CAP = 10;                       // bone-wallet.js DRIP_CAP and DRIP_MS
+const SPENDS_AT_ONCE = 50;
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS accounts (
@@ -56,13 +72,22 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS sessions (
      token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL,
      created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS purses (
+     account_id INTEGER PRIMARY KEY, free INTEGER NOT NULL, free_at INTEGER NOT NULL,
+     paid INTEGER NOT NULL, rev INTEGER NOT NULL, last_ref TEXT NOT NULL)`,
+  // Every bone taken or given, and by which account. The hourly free one is
+  // not written down: it would be most of the table and says nothing.
+  `CREATE TABLE IF NOT EXISTS ledger (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, at INTEGER NOT NULL,
+     change INTEGER NOT NULL, pot TEXT NOT NULL, why TEXT NOT NULL, by_account INTEGER NOT NULL,
+     ref TEXT NOT NULL, UNIQUE (account_id, ref, pot))`,
   'CREATE INDEX IF NOT EXISTS links_email ON links (email, created_at)',
   'CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account_id)',
 ];
 const ready = new WeakSet();
 const tables = async env => {
   if (ready.has(env.DB)) return;
-  for (const sql of TABLES) await env.DB.prepare(sql).run();
+  await env.DB.batch(TABLES.map(sql => env.DB.prepare(sql)));
   ready.add(env.DB);
 };
 
@@ -126,6 +151,50 @@ export default {
   },
 };
 
+// WHAT AN ACCOUNT HOLDS NOW, the hourly ones counted in: whole hours land,
+// the part-hour carries, and at the cap the clock waits for a spend.
+async function purseOf(env, id, now) {
+  const read = () => env.DB.prepare('SELECT free, free_at, paid, rev FROM purses WHERE account_id = ?').bind(id).first();
+  let row = await read();
+  if (!row) {
+    await env.DB.prepare("INSERT OR IGNORE INTO purses VALUES (?, ?, ?, 0, 0, '')").bind(id, FREE_CAP, now).run();
+    row = await read();
+  }
+  let { free, free_at: freeAt } = row;
+  if (free < FREE_CAP) {
+    const landed = Math.min(FREE_CAP - free, Math.max(0, Math.floor((now - freeAt) / HOUR_MS)));
+    free += landed;
+    freeAt += landed * HOUR_MS;
+  }
+  if (free >= FREE_CAP) freeAt = now;
+  return { free, freeAt, paid: row.paid, rev: row.rev };
+}
+const bonesOf = (purse, now) => ({ free: purse.free, paid: purse.paid, cap: FREE_CAP, since: Math.max(0, now - purse.freeAt), rev: purse.rev });
+
+async function takeBones(env, id, { ref, n, why }, now) {
+  for (let go = 0; go < 8; go += 1) {
+    if (await env.DB.prepare('SELECT 1 AS there FROM ledger WHERE account_id = ? AND ref = ?').bind(id, ref).first()) return;
+    const purse = await purseOf(env, id, now);
+    const free = Math.min(purse.free, n);
+    const paid = Math.min(purse.paid, n - free);
+    // ALL OR NOTHING, and only on the purse just read: if another spend got in
+    // between, rev has moved, nothing here lands, and it goes round again. The
+    // free line is written even at 0, as the mark that this ref is done. OR
+    // IGNORE for the same spend arriving twice at once: the first wrote it.
+    const line = (change, pot) => env.DB.prepare(`INSERT OR IGNORE INTO ledger (account_id, at, change, pot, why, by_account, ref)
+      SELECT ?, ?, ?, ?, ?, ?, ? FROM purses WHERE account_id = ? AND rev = ? AND last_ref = ?`)
+      .bind(id, now, change, pot, why, id, ref, id, purse.rev + 1, ref);
+    const [took] = await env.DB.batch([
+      env.DB.prepare('UPDATE purses SET free = ?, free_at = ?, paid = ?, rev = rev + 1, last_ref = ? WHERE account_id = ? AND rev = ?')
+        .bind(purse.free - free, purse.freeAt, purse.paid - paid, ref, id, purse.rev),
+      line(-free, 'free'),
+      ...(paid ? [line(-paid, 'paid')] : []),
+    ]);
+    if (took.meta.changes === 1) return;
+  }
+  throw new Error('a purse too busy to spend from');
+}
+
 async function answer(request, env, site, say) {
   const now = env.NOW ? env.NOW() : Date.now();
   const route = `${request.method} ${new URL(request.url).pathname}`;
@@ -175,11 +244,11 @@ async function answer(request, env, site, say) {
     const session = newToken();
     await run('INSERT INTO sessions (token_hash, account_id, created_at, last_seen) VALUES (?, ?, ?, ?)',
       await hash(session), account.id, now, now);
-    return say(200, { session, email });
+    return say(200, { session, email, bones: bonesOf(await purseOf(env, account.id, now), now) });
   }
 
   // EVERYTHING BELOW IS FOR SOMEONE SIGNED IN.
-  if (!['GET /me', 'POST /out', 'POST /out-everywhere'].includes(route)) return say(404, { error: 'Nothing here.' });
+  if (!['GET /me', 'POST /spend', 'POST /out', 'POST /out-everywhere'].includes(route)) return say(404, { error: 'Nothing here.' });
   const sent = (/^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('Authorization') || '') || [])[1];
   const key = sent && await hash(sent);
   const who = key && await one(`SELECT sessions.account_id AS id, sessions.last_seen AS seen, accounts.email AS email
@@ -196,5 +265,13 @@ async function answer(request, env, site, say) {
   }
   // The 60 days start again on each visit; written down once an hour at most.
   if (now - who.seen > HOUR_MS) await run('UPDATE sessions SET last_seen = ? WHERE token_hash = ?', now, key);
-  return say(200, { email: who.email });
+  if (route === 'POST /spend') {
+    const { spends } = await body();
+    for (const spend of Array.isArray(spends) ? spends.slice(0, SPENDS_AT_ONCE) : []) {
+      const { ref, n, why } = spend || {};
+      if (!/^[\w-]{8,64}$/.test(String(ref || '')) || !Number.isInteger(n) || n < 1 || n > 1000) continue;
+      await takeBones(env, who.id, { ref, n, why: String(why || '').slice(0, 40) }, now);
+    }
+  }
+  return say(200, { email: who.email, bones: bonesOf(await purseOf(env, who.id, now), now) });
 }

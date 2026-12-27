@@ -98,7 +98,7 @@ const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
   // ── THE SESSION ──
   r = await call('GET', '/me', { session });
-  check('the session says who', [r.status, r.data], [200, { email: 'kris@example.ca' }]);
+  check('the session says who', [r.status, r.data.email], [200, 'kris@example.ca']);
   check('no session is not signed in', (await call('GET', '/me')).status, 401);
   check('a made-up one is not', (await call('GET', '/me', { session: 'a'.repeat(64) })).status, 401);
   check('a mailed token is not a session', (await call('GET', '/me', { session: tokenIn(mails.at(-1)) })).status, 401);
@@ -123,6 +123,60 @@ const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
   check('SIGN OUT EVERYWHERE ends them all', [r.status, (await call('GET', '/me', { session: b })).status, (await call('GET', '/me', { session: c })).status], [200, 401, 401]);
   check('but nobody else\'s', (await call('GET', '/me', { session: sam })).status, 200);
   check('signed out, it cannot sign others out', (await call('POST', '/out-everywhere', { session: b })).status, 401);
+
+  // ── THE TWO POTS (jb, 26 Dec 2026: 7 free + 150, a DXF at 15 leaves 0 + 142) ──
+  {
+    clock += 2 * HOUR;
+    const wallet = await signIn('bones@example.ca', { ip: '9.9.9.1' });
+    const id = (await DB.prepare("SELECT id FROM accounts WHERE email = 'bones@example.ca'").first()).id;
+    const now = async () => { const b = (await call('GET', '/me', { session: wallet })).data.bones; return [b.free, b.paid]; };
+    let refs = 0;
+    const one = (n, ref = `ref-${String(refs += 1).padStart(8, '0')}`) => ({ ref, n, why: 'LAYOUT' });
+    const spend = (...spends) => call('POST', '/spend', { session: wallet, body: { spends } });
+    const give = paid => DB.prepare('UPDATE purses SET paid = ?, rev = rev + 1 WHERE account_id = ?').bind(paid, id).run();
+    check('a new account has 10 free and none paid', await now(), [10, 0]);
+    r = await spend(one(3));
+    check('a spend comes off the free ones', [r.data.bones.free, r.data.bones.paid], [7, 0]);
+    await give(150);
+    r = await spend(one(15, 'the-dxf-save'));
+    check('free first, then paid', [r.data.bones.free, r.data.bones.paid], [0, 142]);
+    check('and both are written down', await rows("SELECT change, pot, why FROM ledger WHERE ref = 'the-dxf-save' ORDER BY id"),
+      [{ change: -7, pot: 'free', why: 'LAYOUT' }, { change: -8, pot: 'paid', why: 'LAYOUT' }]);
+    r = await spend(one(15, 'the-dxf-save'));
+    check('the same spend sent twice counts once', [r.data.bones.free, r.data.bones.paid], [0, 142]);
+    clock += 90 * MIN;
+    check('one free an hour', await now(), [1, 142]);
+    clock += 30 * MIN;
+    check('and the half hour before it was not lost', await now(), [2, 142]);
+    clock += 30 * HOUR;
+    check('up to 10, and the paid never refill', await now(), [10, 142]);
+    await spend(one(1));
+    clock += 59 * MIN;
+    check('a full pot does not save hours up', await now(), [9, 142]);
+    clock += MIN;
+    check('the next lands on the hour', await now(), [10, 142]);
+    await Promise.all(Array.from({ length: 6 }, () => spend(one(2))));
+    check('six spends at once all count', await now(), [0, 140]);
+    const twice = one(5);
+    const three = await Promise.all([spend(twice), spend(twice), spend(twice)]);
+    check('one spend sent three times at once counts once, and all are answered', [three.map(x => x.status), await now()], [[200, 200, 200], [0, 135]]);
+    const sum = (await rows(`SELECT SUM(change) AS n FROM ledger WHERE account_id = ${id} AND pot = 'paid'`))[0].n;
+    check('the paid lines add up to what was spent', sum, 135 - 150);
+    await spend(one(500));
+    check('never below nothing', await now(), [0, 0]);
+    await give(20);
+    r = await spend({ ref: 'x', n: 1 }, one(0), one(-5), one(1.5), one('3'), one(5000), null, 'junk');
+    check('nonsense is passed over, and never adds bones', [r.status, ...(await now())], [200, 0, 20]);
+    check('no list at all is harmless', [(await call('POST', '/spend', { session: wallet, body: {} })).status, ...(await now())], [200, 0, 20]);
+    check('nobody signed in cannot spend', (await call('POST', '/spend', { body: { spends: [one(1)] } })).status, 401);
+    const other = await signIn('sam@example.ca', { ip: '9.9.9.2' });
+    check('and another account is untouched', (await call('GET', '/me', { session: other })).data.bones.free, 10);
+    // Signed up in step 1, before there were bones.
+    await DB.prepare('DELETE FROM purses WHERE account_id = ?').bind(id).run();
+    check('an account from before the bones gets its 10', await now(), [10, 0]);
+    const page = require('fs').readFileSync(path.join(__dirname, '..', 'bone-wallet.js'), 'utf8');
+    check('the same cap and hour as the browser\'s wallet', [/DRIP_CAP = 10;/.test(page), /DRIP_MS = 60 \* 60 \* 1000;/.test(page)], [true, true]);
+  }
 
   // ── NOT TOO MANY ──
   clock += 2 * HOUR;

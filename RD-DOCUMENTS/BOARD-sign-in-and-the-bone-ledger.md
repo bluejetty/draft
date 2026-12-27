@@ -8,9 +8,18 @@ day for the drip:
 > ahead and start working on that and then i can issue myself a bunch of
 > bones"*
 
-Status: **STEP 1 BUILT (26 Dec 2026), not yet set up in Cloudflare** -- see
-`workers/accounts/README.md`. Steps 2 to 4 are design. Two things changed in
-the building:
+Status: **STEPS 1 AND 2 BUILT (26 Dec 2026).** Step 1 is set up in Cloudflare
+and jb has signed in; step 2 needs the newer code pasted in (`Putting in newer
+code` in `workers/accounts/README.md`), and until it is, a signed-in browser
+carries on with its own bones. Steps 3 and 4 are design. Three things changed
+in the building:
+
+- **A press does not wait for the server.** The page keeps its own copy of the
+  count, takes the bones off it at once, and sends the spend after, again and
+  again until the server has it (`account.js`). A slow or missing connection
+  never holds up a SAVE. The server's count is the real one.
+- **SIGN IN and "7 FREE + 150 BONES" stand in the foot lane**, beside REPORT A
+  PROBLEM; the number on the bone is the two together.
 
 - **No cookie.** A cookie from the worker's address is a third-party cookie to
   our sites, and Brave (jb's browser) and Safari drop those. The page keeps

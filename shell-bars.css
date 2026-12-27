@@ -819,6 +819,11 @@
      lived there, and for the same reason: a slot the count never arrives in
      must not be a gap holding the lane open. */
   #foot-lane > :empty { display:none; }
+  /* SIGN IN, or the bones on the account (account.js), in REPORT A PROBLEM's
+     voice beside it. */
+  #foot-lane > [data-account] { margin-left:12px; color:inherit; font-size:11px; letter-spacing:.5px;
+    text-decoration:underline; white-space:nowrap; text-underline-offset:2px; opacity:.7; }
+  #foot-lane > [data-account]:hover { opacity:1; }
 
   /* THE CLOCK'S TYPE, AND IT BELONGS HERE. Movie, 29 Sep, with the six pages
      side by side: *"see over in bottom right corner the TIME - text is
