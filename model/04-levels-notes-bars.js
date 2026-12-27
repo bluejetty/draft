@@ -419,6 +419,8 @@
     const cap = W.cap();
     if (cap === bonesCapShown) return;
     bonesCapShown = cap;
+    // Signing in moves the ceiling too, and the pad had no part in that.
+    if (window.DraftAccount?.purse()) return;
     window.dispatchEvent(new Event('draft-bones-changed'));
     sayOnStrip(cap === W.BIG_CAP
       ? `${W.BONES_CODE} on the pad: the wallet fills to ${cap} bones.`

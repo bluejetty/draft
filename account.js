@@ -21,6 +21,48 @@
       return true;
     } catch { return false; }
   };
+  // ── THE ACCOUNT'S BONES, as this browser last heard of them ────────────
+  // { email, free, freeAt, paid, cap, rev, pending: [{ ref, n, why }] }.
+  // bone-wallet.js counts from this, so a press never waits on the internet:
+  // a spend goes into `pending`, comes off the count at once, and is sent
+  // until the server has it. A purse we have not heard of yet is null, and
+  // the browser's own bones carry on until it is known.
+  const BONES_KEY = 'draft-account-bones';
+  const record = () => {
+    try {
+      const kept = JSON.parse(localStorage.getItem(BONES_KEY) || 'null');
+      return kept && kept.email && Array.isArray(kept.pending) ? kept : null;
+    } catch { return null; }
+  };
+  const write = kept => {
+    try {
+      if (kept) localStorage.setItem(BONES_KEY, JSON.stringify(kept)); else localStorage.removeItem(BONES_KEY);
+      return true;
+    } catch { return false; }
+  };
+  const changed = () => window.dispatchEvent(new Event('draft-bones-changed'));
+  const purse = () => {
+    const mine = held(), kept = mine && record();
+    return kept && kept.email === mine.email ? kept : null;
+  };
+  // The server's answer in, and the spends it has counted out of the queue.
+  // Two tabs' answers can land out of order: the lower rev is the older one.
+  const take = (bones, email, counted = []) => {
+    if (!bones || !Number.isFinite(bones.free) || !Number.isFinite(bones.paid)) return;
+    const was = record()?.email === email ? record() : { pending: [] };
+    const pending = was.pending.filter(s => !counted.includes(s.ref));
+    const now = was.rev > bones.rev ? {} : { free: bones.free, freeAt: Date.now() - bones.since, paid: bones.paid, cap: bones.cap, rev: bones.rev };
+    write({ ...was, ...now, email, pending });
+    changed();
+  };
+  // Signed out here. Spends the server never heard about wait for the next
+  // sign-in; otherwise nothing of the account is left behind.
+  const forget = () => {
+    keep(null);
+    if (!record()?.pending.length) write(null);
+    changed();
+  };
+
   // { status, data }; status 0 when the server could not be reached.
   const ask = async (method, path, body) => {
     const headers = {};
@@ -28,7 +70,7 @@
     const mine = held();
     if (mine) headers.Authorization = `Bearer ${mine.session}`;
     try {
-      const res = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      const res = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined, keepalive: path === '/spend' });
       return { status: res.status, data: await res.json().catch(() => ({})) };
     } catch { return { status: 0, data: { error: 'The sign-in server could not be reached. Check your internet and try again.' } }; }
   };
@@ -40,26 +82,100 @@
     if (r.status === 200 && !keep({ session: r.data.session, email: r.data.email })) {
       return { ok: false, error: 'This browser is not letting the page remember you. A private window can do that.' };
     }
+    if (r.status === 200) take(r.data.bones, r.data.email);
     // `dead`: used or too old, so pressing it again is no use.
     return { ...said(r), dead: r.status === 410 };
   };
+  // ASK AND TELL, one at a time: the spends still waiting go up, and what the
+  // account holds comes back.
+  let busy = null, askedAt = 0;
+  const sync = () => {
+    if (!busy) busy = talk().finally(() => { busy = null; });
+    return busy;
+  };
+  const talk = async () => {
+    const mine = held();
+    if (!mine) return { status: 401, data: {} };
+    askedAt = Date.now();
+    const spends = (purse()?.pending || []).slice(0, 50);
+    const r = spends.length ? await ask('POST', '/spend', { spends }) : await ask('GET', '/me');
+    if (held()?.session !== mine.session) return r;
+    if (r.status === 401) forget();
+    if (r.status !== 200) return r;
+    take(r.data.bones, mine.email, spends.map(s => s.ref));
+    return purse()?.pending.length ? talk() : r;
+  };
+  // bone-wallet.js has already seen that there are enough.
+  const spend = n => {
+    const kept = purse();
+    if (!kept) return false;
+    const ref = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const why = location.pathname.replace(/\/(index\.html)?$/, '').split('/').pop().replace(/\.html$/, '');
+    if (!write({ ...kept, pending: [...kept.pending, { ref, n, why }] })) return false;
+    changed();
+    sync();
+    return true;
+  };
+
   // The address signed in here, asked of the server: { email, unsure }.
   const check = async () => {
     const mine = held();
     if (!mine) return { email: null, unsure: false };
-    const r = await ask('GET', '/me');
-    if (r.status === 401) { if (held()?.session === mine.session) keep(null); return { email: null, unsure: false }; }
+    const r = await sync();
+    if (r.status === 401) return { email: null, unsure: false };
     return { email: mine.email, unsure: r.status !== 200 };
   };
   // Out of this browser whatever the server says; EVERYWHERE has to reach it.
-  const signOut = async () => { await ask('POST', '/out'); keep(null); return { ok: true, error: '' }; };
+  const signOut = async () => { if (purse()?.pending.length) await sync(); await ask('POST', '/out'); forget(); return { ok: true, error: '' }; };
   const signOutEverywhere = async () => {
+    if (purse()?.pending.length) await sync();
     const r = said(await ask('POST', '/out-everywhere'));
-    if (r.ok) keep(null);
+    if (r.ok) forget();
     return r;
   };
 
   window.DraftAccount = Object.freeze({
     API, KEY, email: () => held()?.email || null, askLink, enter, check, signOut, signOutEverywhere,
+    BONES_KEY, purse, spend, sync,
   });
+
+  // A BUILD VIDEO'S REPLAY frame is a picture of the page, not a visit.
+  if (new URLSearchParams(location.search).get('replay') === '1') return;
+
+  // ── KEEPING UP: on opening, on coming back to the tab or the internet, and
+  // every minute while a spend is still waiting. Nobody signed in, no calls.
+  if (held()) sync();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && held() && Date.now() - askedAt > 60000) sync();
+  });
+  window.addEventListener('online', () => { if (held()) sync(); });
+  window.setInterval(() => { if (purse()?.pending.length) sync(); }, 60000);
+  // Signed in, out or spent in another tab.
+  window.addEventListener('storage', event => { if (event.key === KEY || event.key === BONES_KEY) changed(); });
+
+  // ── SIGN IN, IN THE FOOT LANE (jb's "7 free + 150"), beside REPORT A
+  // PROBLEM. A tab of its own, so a drawing is never left to go and sign in.
+  const mount = () => {
+    const lane = document.querySelector('[data-foot-lane]');
+    if (!lane || lane.querySelector('[data-account]')) return;
+    const link = document.createElement('a');
+    link.dataset.account = '';
+    link.href = './ACCOUNT.html';
+    link.target = '_blank';
+    link.rel = 'noopener';
+    const paint = () => {
+      const mine = held(), bones = purse() && window.DraftBoneWallet?.read();
+      const text = !mine ? 'SIGN IN' : !bones ? 'SIGNED IN'
+        : bones.paid ? `${bones.free} FREE + ${bones.paid} BONES` : `${bones.free} FREE BONE${bones.free === 1 ? '' : 'S'}`;
+      if (link.textContent !== text) link.textContent = text;
+      link.title = !mine ? 'Sign in with your email, and your bones follow you to any computer. No password.'
+        : `Signed in as ${mine.email}. Free bones are used first and refill one an hour, up to ${bones ? bones.cap : 10}.`;
+    };
+    paint();
+    lane.insertBefore(link, lane.querySelector('[data-foot-note]'));
+    window.addEventListener('draft-bones-changed', paint);
+    window.setInterval(paint, 60000);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true });
+  else mount();
 })();

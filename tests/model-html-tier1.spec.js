@@ -536,6 +536,10 @@ test.describe('MODEL.html tier 1', () => {
       // pure, already extracted, already the OLD page's only copy, with
       // proto/bone-wallet-harness.js on the arithmetic. Carrying the rules
       // here instead would have given one economy two sets of books.
+      // account.js is who is signed in and the bones on their account (26 Dec
+      // 2026). It writes one link into the foot lane, and speaks off-site only
+      // for somebody signed in; bone-wallet.js reads it, so it comes first.
+      './account.js',
       './bone-wallet.js',
       // locked-copy.js (jb, 3 Dec 2026): a locked copy saved on the 3D page
       // opens here as its drawing with the drafter's code on the NOTES pad,

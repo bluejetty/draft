@@ -1305,6 +1305,8 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             'CLICK HERE TO GO OVER THE CONSTRUCTION DETAILS / SECTIONS FOR YOUR PROJECT',
             // The binder card's way to the binder page, in a new tab (model/38).
             'OPEN BINDER',
+            // The foot lane's way to the sign-in page, in a new tab (account.js).
+            'SIGN IN',
           ].sort(),
           // DIM SCALE beside AUTO DIMS / HAND DIMS (Movie, 25 Oct): how big
           // the dimension figures are -- the LAYOUT sheet's scale or one he
