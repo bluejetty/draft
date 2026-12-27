@@ -130,7 +130,7 @@ const dropModel08 = async (page, times) => {
   let dropped = 0;
   await page.route(/\/model\/08-structure-roof\.js(\?.*)?$/, route => {
     if (dropped < times) { dropped += 1; return route.abort(); }
-    return route.continue();
+    return route.fallback();
   });
 };
 
@@ -155,4 +155,21 @@ test('a script still missing after the retry opens the card, and the report name
   expect(await page.evaluate(() => window.DraftErrorReport.compose({ fault: { kind: 'error', message: 'x' }, said: '', copyTo: '' })))
     .toMatch(/NOT LOADED\s+\/model\/08-structure-roof\.js/);
   expect(fetches.fresh).toBe(1);
+});
+
+// roughdrafter.com is an unstamped copy of the repo: 'dev' on both sides.
+test('a site that was never stamped gets the retry too', async ({ page, baseURL }) => {
+  const site = 'https://roughdrafter.com';
+  let fresh = 0;
+  await page.route(`${site}/**`, async route => {
+    const url = route.request().url();
+    if (FRESH.test(url)) fresh += 1;
+    await route.fulfill({ response: await route.fetch({ url: url.replace(site, baseURL) }) });
+  });
+  await dropModel08(page, 1);
+  await page.goto(`${site}/MODEL.html`);
+  await expect.poll(() => fresh).toBe(1);
+  await expect.poll(() => page.evaluate(() => document.readyState === 'complete' && window.DraftBuild.page)).toBe('dev');
+  await expect(card(page)).toHaveCount(0);
+  expect(await page.evaluate(() => window.DraftBuild.missing())).toEqual([]);
 });

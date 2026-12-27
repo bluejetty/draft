@@ -16,6 +16,7 @@
 // scripts it was written for, and a new page can never pick up an old script
 // from a cache, because the address is new. In the repo, and on a desk or
 // under the tests, the id is 'dev' on both sides and this file does nothing.
+// (A site that was never stamped says 'dev' too, and still gets the retry.)
 //
 // THE RELOAD. The ten-minute window at GitHub Pages cannot be closed from
 // here: right after a merge, one edge can still hand out the old page while
@@ -49,7 +50,12 @@
 
   const meta = document.querySelector('meta[name="draft-build"]');
   const page = meta ? String(meta.getAttribute('content') || 'dev') : 'dev';
-  const live = BUILD !== 'dev' || page !== 'dev';
+  // A SITE NOBODY STAMPED IS STILL A SITE. roughdrafter.com is an hourly copy
+  // of the repo and draft.bluejetty.ca serves the branch, so both say 'dev'
+  // on both sides; by the stamp alone neither ever got its retry (27 Dec
+  // 2026). Only a desk or the tests are quiet: file://, localhost, 127.0.0.1.
+  const desk = !/^https?:$/.test(location.protocol) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const live = BUILD !== 'dev' || page !== 'dev' || !desk;
 
   const store = {
     get: () => { try { return sessionStorage.getItem(RETRY_KEY); } catch { return null; } },
