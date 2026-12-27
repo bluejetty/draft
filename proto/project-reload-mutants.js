@@ -49,6 +49,21 @@ const MUTANTS = [
     find: "        if (!out) return 'Nothing to reload — the house already stands at these numbers.';\n",
     with: "",
     test: 'CANCEL reloads nothing, and a house already at its numbers says so and stays' },
+  { file: 'PROJECT.html',
+    name: 'the bone wears no number',
+    find: "        boneCount?.paint();\n",
+    with: "        document.getElementById('bone-balance').textContent = '';\n",
+    test: 'the BONE wears its number here too' },
+  { file: 'PROJECT.html',
+    name: 'an empty wallet greys a free reload',
+    find: "          free: () => boneStanding,\n",
+    with: "",
+    test: 'the BONE wears its number here too' },
+  { file: 'PROJECT.html',
+    name: 'the bone always says it reloads',
+    find: "costs: () => (boneStanding\n",
+    with: "costs: () => (true\n",
+    test: 'the BONE wears its number here too' },
 ];
 
 const run = name => {

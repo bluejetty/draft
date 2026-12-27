@@ -1743,8 +1743,12 @@ ${trio(true)}
         const chars = broke ? 8 : String(balance).length;
         balanceEl.style.fontSize =
           `${chars <= 1 ? 15 : chars <= 3 ? 11 : chars <= 5 ? 8 : 7}px`;
-        press.toggleAttribute('data-broke', broke);
-        const costs = opts.costs ? ` ${opts.costs}` : '';
+        // A PRESS THAT IS FREE RIGHT NOW is not greyed for an empty wallet, and
+        // its words can change under it: both may be functions (PROJECT, whose
+        // bone builds for a bone and reloads for nothing).
+        press.toggleAttribute('data-broke', broke && !opts.free?.());
+        const words = typeof opts.costs === 'function' ? opts.costs() : opts.costs;
+        const costs = words ? ` ${words}` : '';
         press.title = broke
           ? `Out of bones \u2014 the next free bone lands in ${waitLabel(nextDripMs)}. `
             + `One drips in every hour, up to ${W.cap()}.${costs}`
@@ -1761,7 +1765,7 @@ ${trio(true)}
       refresh();
       window.setInterval(refresh, 60000);
       window.addEventListener('draft-bones-changed', refresh);
-      return { refresh };
+      return { refresh, paint };
     },
 
     // PROJECT INFO, THE DROP-DOWN TAB (jb, 26 Nov 2026): "a tab that comes

@@ -28,7 +28,7 @@ async function signIn(page) {
 
 test('nobody signed in: SIGN IN in the foot lane, the browser\'s own 3 bones, and no calls', async ({ page, context, baseURL }) => {
   at = await accountsServer(context, baseURL);
-  for (const file of ['MODEL', 'LAYOUT', 'BONEYARD', 'SPECS', 'REALESTATEPLAN']) {
+  for (const file of ['MODEL', 'PROJECT', 'LAYOUT', 'BONEYARD', 'SPECS', 'REALESTATEPLAN']) {
     await page.goto(`/${file}.html`);
     await expect(lane(page), file).toHaveText('SIGN IN');
   }
@@ -53,6 +53,9 @@ test('signed in: 10 free, spent free first and then paid, on the page and on the
   await page.reload();
   await expect(lane(page)).toHaveText('7 FREE + 150 BONES');
   await expect(page.locator('#bone-balance'), 'the bone shows them together').toHaveText('157');
+  await page.goto('/PROJECT.html');
+  await expect(page.locator('#bone-balance'), 'on PROJECT too').toHaveText('157');
+  await page.goto('/BONEYARD.html');
 
   expect(await spend(page, 15), 'a DXF').toBe(true);
   expect(await bones(page), 'off the count at once').toEqual([142, 0, 142]);
