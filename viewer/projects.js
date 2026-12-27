@@ -76,6 +76,7 @@
       return null;
     }
     v.setStatus(`Opening the project ${clean}...`);
+    v.waiting(true);
     document.body.dataset.project = 'loading';
     let res;
     try {

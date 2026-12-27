@@ -76,6 +76,21 @@
         position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
         color: #34506f; font-size: 24px; text-align: center; padding: 16px; pointer-events: none;
       }
+      /* PLEASE WAIT (viewer.js waiting): the ring turns by transform alone, so
+         it keeps turning while a big house is being built. */
+      #loading { display: none; }
+      body[data-loading]:not([data-embed="1"]) #loading {
+        position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 18px;
+        align-items: center; justify-content: center; padding: 16px; text-align: center; pointer-events: none;
+      }
+      body[data-loading] #drop-hint { display: none; }
+      #loading p, #drop-hint p { margin: 0; padding: 14px 24px; background: #17365d; color: #ffffff; font-size: 24px; }
+      #loading i {
+        width: 46px; height: 46px; border: 5px solid rgba(23, 54, 93, 0.25); border-top-color: #17365d; border-radius: 50%;
+        animation: loading-turn 1s linear infinite;
+      }
+      @keyframes loading-turn { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { #loading i { animation: none; } }
       #help {
         position: absolute; left: 10px; bottom: 8px; font-size: 13px; color: #34506f;
         pointer-events: none; opacity: 0.85; max-width: calc(50% - 50px);
@@ -923,7 +938,13 @@
           <button type="button" id="drafter-ask-skip" title="Save without: the customer types it when they send">SKIP</button>
         </div>
       </section>
-      <div id="drop-hint">Drop a .draft or a SAVE AS ZIP here, or press OPEN FILE.</div>
+      <div id="drop-hint"><p>Open .draft file, or drop .draft into display area</p></div>
+      <div id="loading" role="status"><i aria-hidden="true"></i><p id="loading-text">Please wait, the plan is loading...</p></div>
+      <script>
+        // A plan is on its way: say so before the rest of the page has loaded.
+        // viewer.js waiting() takes it from here.
+        if (/[?&](from=(drafter|file)|project=[^&])/.test(location.search)) document.body.dataset.loading = '1';
+      </script>
       <section id="export" class="panel" role="dialog" aria-label="Export the house" hidden>
         <h2>EXPORT THE HOUSE</h2>
         <p class="note">Writes what is on screen: the levels that are on, and the section as it is cut. Open formats only.</p>
