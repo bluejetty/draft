@@ -24,6 +24,7 @@
 //   POST /admin/give      {email, n, why, words, ref} paid  } ADMIN_EMAIL
 //   POST /admin/out       {email} sign them out everywhere  }
 //   POST /admin/remove    {email} delete the account        }
+//   POST /admin/lock      the owner's key for customer copies }
 //   POST /out-everywhere  end every session this account has
 // A session goes in "Authorization: Bearer ...".
 //
@@ -102,6 +103,12 @@ const TABLES = [
      id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, at INTEGER NOT NULL,
      n INTEGER NOT NULL, words TEXT NOT NULL, ref TEXT NOT NULL, read_at INTEGER,
      UNIQUE (account_id, ref))`,
+  // THE KEY CUSTOMER COPIES ARE SEALED WITH (locked-copy.js; jb, 27 Dec 2026).
+  // Made here by chance the first time the owner asks, and handed to nobody
+  // else. NEVER EMPTY THIS TABLE: a copy sealed with a lost key stays sealed.
+  // A second row is a new key; the older ones still open older copies.
+  `CREATE TABLE IF NOT EXISTS locks (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, at INTEGER NOT NULL)`,
   'CREATE INDEX IF NOT EXISTS links_email ON links (email, created_at)',
   'CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account_id)',
 ];
@@ -271,6 +278,12 @@ async function answerAdmin(env, who, route, sent, now, say) {
     const count = await env.DB.prepare(`SELECT COUNT(*) AS everyone, COALESCE(SUM(created_at > ? OR EXISTS (
         SELECT 1 FROM sessions WHERE sessions.account_id = accounts.id AND sessions.last_seen > ?)), 0) AS week FROM accounts`).bind(week, week).first();
     return say(200, { people, count, welcome: { given: await welcomed(env), first: welcomeFirst(env) } });
+  }
+  if (route === 'POST /admin/lock') {
+    // One statement, so two asks at once cannot make two.
+    await env.DB.prepare('INSERT INTO locks (code, at) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM locks)').bind(newToken(), now).run();
+    const { results } = await env.DB.prepare('SELECT code FROM locks ORDER BY id DESC').all();
+    return say(200, { codes: results.map(row => row.code) });
   }
   const email = cleanEmail(sent.email);
   const account = email && await env.DB.prepare('SELECT id, created_at FROM accounts WHERE email = ?').bind(email).first();

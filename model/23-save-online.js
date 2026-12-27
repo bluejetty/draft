@@ -14,7 +14,7 @@
 // OPEN ONLINE lists the folders and opens one here, on any computer, to keep
 // editing. Nothing is charged in bones: this is jb's own tool.
 //
-// WHO SEES IT. Only while 3DBONES sits on one of lines 1 to 5 of NOTES
+// WHO SEES IT. The owner signed in (account.js), or for now while 3DBONES sits on one of lines 1 to 5 of NOTES
 // page 1 (bone-wallet.js padHas), the code that shows the viewer's PROJECTS
 // button. The code is in the page source for anyone to read, so it only
 // shows the button: the lock is the password, checked by the Worker, asked
@@ -124,7 +124,7 @@
   // ── WHO SEES THE BUTTONS ────────────────────────────────────────────
   const codeOn = () => {
     const W = window.DraftBoneWallet;
-    return !!(W && W.padHas && W.PROJECTS_CODE && W.padHas(W.PROJECTS_CODE));
+    return !!(W && W.ownerTools && W.ownerTools());
   };
   const showButtons = () => {
     const on = codeOn();

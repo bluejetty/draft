@@ -49,6 +49,9 @@ if (!window.DraftBoneWallet) {
     } catch { return []; }
   };
   const padHas = code => padCodes().includes(String(code).trim().toUpperCase());
+  // WHO SEES THE OWNER'S OWN TOOLS (ONLINE, BINDER, PROJECTS): the owner
+  // signed in (account.js), or for now a 3DBONES line on the pad.
+  const ownerTools = () => !!window.DraftAccount?.owner?.() || padHas(PROJECTS_CODE);
   // THE ACCOUNT'S BONES (26 Dec 2026), or null with nobody signed in.
   const purse = () => (REPLAY ? null : window.DraftAccount?.purse?.() || null);
   const capNow = () => purse()?.cap ?? (padHas(BONES_CODE) ? BIG_CAP : DRIP_CAP);
@@ -200,6 +203,7 @@ if (!window.DraftBoneWallet) {
     PROJECTS_CODE,
     CODE_LINES,
     padHas,
+    ownerTools,
     cap: capNow,
     COSTS,
     STORAGE_KEY,

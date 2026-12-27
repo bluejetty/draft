@@ -1296,7 +1296,7 @@
   // SAVE .DRAFT ASKS WHERE while 3DBONES is on the pad: the binder (lit) or
   // this computer -- the binder card below. Without the code, as it was.
   $('save').addEventListener('click', () => {
-    if (window.DraftBinder && typeof padHasCode === 'function' && padHasCode('3DBONES')) showBinderCard(true);
+    if (window.DraftBinder && typeof ownerTools === 'function' && ownerTools()) showBinderCard(true);
     else save();
   });
   $('open-3d').addEventListener('click', open3d);
@@ -1381,11 +1381,21 @@
         .map(l => l.trim().toUpperCase()).includes(code);
     } catch (e) { return false; }
   };
+  // The owner signed in on this site (account.js, which this page does not
+  // load: it only looks at what is kept), or for now 3DBONES on the pad.
+  const ownerTools = () => {
+    try {
+      const mine = JSON.parse(localStorage.getItem('draft-account') || 'null');
+      const own = JSON.parse(localStorage.getItem('draft-account-owner') || 'null');
+      if (mine && own && mine.email && own.email === mine.email) return true;
+    } catch (e) { /* the pad, then */ }
+    return padHasCode('3DBONES');
+  };
   const savedKey = () => { try { return localStorage.getItem(KEY_STORE); } catch (e) { return null; } };
   const linkFor = name => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}?p=${name}`;
   const onlineSaid = (text, warn = false) => { $('online-said').textContent = text; $('online-said').classList.toggle('warn', warn); };
   const syncOnline = () => {
-    const on = padHasCode('3DBONES');
+    const on = ownerTools();
     $('online').hidden = !on;
     if (!on) $('online-card').hidden = true;
     $('online').disabled = !state.saved;
@@ -1505,7 +1515,7 @@
   const binderLink = () => (state.saved && state.saved.binder && state.saved.binder.job ? state.saved.binder : null);
   const binderSaid = (text, warn = false) => { $('binder-said').textContent = text; $('binder-said').classList.toggle('warn', warn); };
   const syncBinder = () => {
-    const on = !!BD && padHasCode('3DBONES');
+    const on = !!BD && ownerTools();
     $('binder').hidden = !on;
     if (!on) $('binder-card').hidden = true;
   };
