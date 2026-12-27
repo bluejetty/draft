@@ -16,6 +16,7 @@
 // scripts it was written for, and a new page can never pick up an old script
 // from a cache, because the address is new. In the repo, and on a desk or
 // under the tests, the id is 'dev' on both sides and this file does nothing.
+// (A site that was never stamped says 'dev' too, and still gets the retry.)
 //
 // THE RELOAD. The ten-minute window at GitHub Pages cannot be closed from
 // here: right after a merge, one edge can still hand out the old page while
@@ -26,6 +27,14 @@
 // site, because a mix the stamps did not catch (an old copy of THIS file
 // beside new scripts) still shows up as a boot fault. One retry, then the
 // card: a genuine crash reloads once and is then reported as before.
+//
+// A SCRIPT THAT NEVER ARRIVED (jb, 27 Dec 2026: "SELECTION_LISTS is not
+// defined" in model/09, "it happened other times too every now and then").
+// The name lives in model/08, which never came: the page is a hundred files
+// and one can be dropped. The browser says so on the tag itself, before any
+// other script trips over the gap, so the retry is taken there -- and at any
+// time while the page is still loading, for a slow line loses files too and
+// is past the boot window when it does.
 //
 // NO LOOP. The retry is remembered in sessionStorage for RETRY_HOLD_MS; a
 // page that is still mismatched after a fresh fetch is served that way by
@@ -41,7 +50,12 @@
 
   const meta = document.querySelector('meta[name="draft-build"]');
   const page = meta ? String(meta.getAttribute('content') || 'dev') : 'dev';
-  const live = BUILD !== 'dev' || page !== 'dev';
+  // A SITE NOBODY STAMPED IS STILL A SITE. roughdrafter.com is an hourly copy
+  // of the repo and draft.bluejetty.ca serves the branch, so both say 'dev'
+  // on both sides; by the stamp alone neither ever got its retry (27 Dec
+  // 2026). Only a desk or the tests are quiet: file://, localhost, 127.0.0.1.
+  const desk = !/^https?:$/.test(location.protocol) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const live = BUILD !== 'dev' || page !== 'dev' || !desk;
 
   const store = {
     get: () => { try { return sessionStorage.getItem(RETRY_KEY); } catch { return null; } },
@@ -72,6 +86,14 @@
     return true;
   };
 
+  const missing = [];
+  window.addEventListener('error', event => {
+    const src = event.target && event.target.tagName === 'SCRIPT' ? event.target.src : '';
+    if (!src || !src.startsWith(location.origin) || document.readyState !== 'loading') return;
+    missing.push(new URL(src).pathname);
+    retryFresh(`${missing[missing.length - 1]} did not arrive`);
+  }, true);
+
   // The retry param has done its job once the page is here; take it off.
   try {
     if (new URLSearchParams(location.search).has(PARAM)) {
@@ -90,6 +112,7 @@
     // arrives while the page is still booting on the live site.
     booting: () => Date.now() - started < BOOT_WINDOW_MS,
     reloading: () => reloading,
+    missing: () => missing.slice(),
     retryFresh,
   });
 
