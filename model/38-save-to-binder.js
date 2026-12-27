@@ -20,7 +20,7 @@
 //   ONLINE         gains a BINDER tab: this card, with the binder's files to
 //                  OPEN (the newest, or any older version).
 //
-// WHO SEES IT. Only while 3DBONES is on lines 1-5 of NOTES page 1, as ONLINE
+// WHO SEES IT. The owner signed in, or for now while 3DBONES is on lines 1-5 of NOTES page 1, as ONLINE
 // (jb: "only me for now so 3DBONES -- but once we get the signin system we can
 // use that and i can allow my email"). The lock is the upload password.
 //
@@ -40,7 +40,7 @@
 
   const binderCodeOn = () => {
     const W = window.DraftBoneWallet;
-    return !!(W && W.padHas && W.PROJECTS_CODE && W.padHas(W.PROJECTS_CODE));
+    return !!(W && W.ownerTools && W.ownerTools());
   };
   let binderSessionKey = '';
   const binderKey = () => binderSessionKey || B.savedKey();

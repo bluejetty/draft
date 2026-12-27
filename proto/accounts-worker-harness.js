@@ -189,6 +189,12 @@ const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
     env.ADMIN_EMAIL = ' Owner@Example.ca , second@example.ca';
     check('the owner is told so', (await call('GET', '/me', { session: owner })).data.admin, true);
     check('and nobody else is', (await call('GET', '/me', { session: pat })).data.admin, undefined);
+    const keys = await Promise.all([ask('lock'), ask('lock')]);
+    check('the key for customer copies is made once', [keys[0].status, keys[0].data.codes.length, /^[0-9a-f]{64}$/.test(keys[0].data.codes[0]), keys[1].data], [200, 1, true, keys[0].data]);
+    check('and only the owner gets it', [(await ask('lock', {}, pat)).status, (await call('POST', '/admin/lock')).status], [403, 401]);
+    await rows("INSERT INTO locks (code, at) SELECT 'b', 1 WHERE 1 RETURNING id");
+    check('a newer key goes first, the old one kept', (await ask('lock')).data.codes, ['b', keys[0].data.codes[0]]);
+    await rows("DELETE FROM locks WHERE code = 'b' RETURNING id");
     for (const [what, body] of [['list', {}], ['look', { email: 'owner@example.ca' }], ['give', gift(5, 'pats-own-gift')], ['out', { email: 'owner@example.ca' }]]) {
       check(`${what}: refused to anyone else, and to nobody`, [(await ask(what, body, pat)).status, (await ask(what, body, null)).status], [403, 401]);
     }

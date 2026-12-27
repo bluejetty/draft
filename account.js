@@ -40,6 +40,36 @@
       return true;
     } catch { return false; }
   };
+  // ── THE OWNER (jb, 27 Dec 2026: "i guess i don't need those passwords
+  // anymore now with the logins"): { email, codes }, kept while the server
+  // says this address is the owner's. It shows ONLINE, BINDER and PROJECTS in
+  // place of a code on the NOTES pad, and `codes` are the keys customer copies
+  // are sealed with (locked-copy.js), newest first. Kept here so both work
+  // with no internet. Showing a button is all it does by itself: the server
+  // and the upload password are what let anyone in.
+  const OWNER_KEY = 'draft-account-owner';
+  const owned = () => {
+    try {
+      const kept = JSON.parse(localStorage.getItem(OWNER_KEY) || 'null'), mine = held();
+      return kept && mine && kept.email === mine.email && Array.isArray(kept.codes) ? kept : null;
+    } catch { return null; }
+  };
+  const own = kept => {
+    const next = kept ? JSON.stringify(kept) : null;
+    try {
+      if (localStorage.getItem(OWNER_KEY) === next) return;
+      if (next) localStorage.setItem(OWNER_KEY, next); else localStorage.removeItem(OWNER_KEY);
+    } catch { return; }
+    // What shows and hides by the pad's codes listens to this one.
+    window.dispatchEvent(new Event('draft-pad-changed'));
+  };
+  const askOwner = async mine => {
+    if (!owned()) own({ email: mine.email, codes: [] });
+    if (owned()?.codes.length) return;
+    const r = await ask('POST', '/admin/lock');
+    if (held()?.session !== mine.session || r.status !== 200 || !Array.isArray(r.data.codes)) return;
+    own({ email: mine.email, codes: r.data.codes.filter(code => /^[0-9a-f]{64}$/.test(code)) });
+  };
   const changed = () => window.dispatchEvent(new Event('draft-bones-changed'));
   const purse = () => {
     const mine = held(), kept = mine && record();
@@ -59,6 +89,7 @@
   // sign-in; otherwise nothing of the account is left behind.
   const forget = () => {
     keep(null);
+    own(null);
     tell([]);
     if (!record()?.pending.length) write(null);
     changed();
@@ -141,6 +172,7 @@
     if (r.status === 401) forget();
     if (r.status !== 200) return r;
     take(r.data.bones, mine.email, spends.map(s => s.ref));
+    if (r.data.admin) await askOwner(mine); else own(null);
     tell(r.data.notes);
     return purse()?.pending.length ? talk() : r;
   };
@@ -179,6 +211,7 @@
   window.DraftAccount = Object.freeze({
     API, KEY, email: () => held()?.email || null, askLink, enter, check, signOut, signOutEverywhere,
     BONES_KEY, purse, spend, sync, admin,
+    OWNER_KEY, owner: () => !!owned(), lockCodes: () => owned()?.codes || [],
   });
 
   // A BUILD VIDEO'S REPLAY frame is a picture of the page, not a visit.
@@ -193,7 +226,10 @@
   window.addEventListener('online', () => { if (held()) sync(); });
   window.setInterval(() => { if (purse()?.pending.length) sync(); }, 60000);
   // Signed in, out or spent in another tab.
-  window.addEventListener('storage', event => { if (event.key === KEY || event.key === BONES_KEY) changed(); });
+  window.addEventListener('storage', event => {
+    if (event.key === KEY || event.key === BONES_KEY) changed();
+    if (event.key === KEY || event.key === OWNER_KEY) window.dispatchEvent(new Event('draft-pad-changed'));
+  });
 
   // ── SIGN IN, IN THE FOOT LANE (jb's "7 free + 150"), beside REPORT A
   // PROBLEM. A tab of its own, so a drawing is never left to go and sign in.

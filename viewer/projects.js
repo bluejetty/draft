@@ -356,7 +356,7 @@
   // ── THE BUTTON AND THE PANEL ───────────────────────────────────────────
   const codeOn = () => {
     const W = window.DraftBoneWallet;
-    return !!(W && W.padHas && W.padHas(W.PROJECTS_CODE));
+    return !!(W && W.ownerTools && W.ownerTools());
   };
   function showButton() {
     const on = codeOn() && document.body.dataset.embed !== '1';

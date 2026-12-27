@@ -193,7 +193,7 @@ touch the site. This is also the day the free drip moves to 10 a day (answer
 - **Perks belong to an account**, switched on per email on jb's admin page:
   the binder (ROUGH-BINDER, SAVE TO BINDER), ONLINE saving, the viewer's
   PROJECTS, and anything later. Today each hangs on a code on the NOTES pad
-  (3DBONES, 25BONES, 3DUNLOCK); once sign-in works the codes go, and nobody
+  (3DBONES, 25BONES and the lock code); once sign-in works the codes go, and nobody
   can find a perk by reading the page source.
 - The worker checks the account (its session), not just a shared password,
   for the binder and online saves -- jb's upload password can then retire too.

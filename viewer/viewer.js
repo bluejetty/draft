@@ -1038,6 +1038,7 @@
     b.addEventListener('click', saveLocked);
     wireDrafterAsk();
     window.addEventListener('draft-viewer-loaded', showLockSave);
+    window.addEventListener('draft-pad-changed', showLockSave);   // and the owner signing in or out
     let wait = null;
     document.addEventListener('input', e => {
       if (!(e.target && e.target.closest && e.target.closest('#pad'))) return;

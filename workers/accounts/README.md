@@ -89,3 +89,11 @@ people this, so change it there too if it changes. **DELETE** on `BONES.html`
 removes all of it for one person. Links and sessions are kept only as scrambled fingerprints, so a copy
 of the database could not sign anyone in. Used links are cleared after a day
 and sessions after 60 days without a visit.
+
+## The key for customer copies
+
+The first time the owner signs in, the Worker makes one random key and keeps it
+in the `locks` table. Customer copies (SAVE .DRAFT on the 3D page) are sealed
+with it, and only the owner's own sign-in is ever given it. **Never delete that
+table**: a copy sealed with a lost key cannot be opened again as a drawing. The
+3D view in it still can.

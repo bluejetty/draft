@@ -24,6 +24,11 @@
 // So the 3D page shows the house straight from `view`, and ROUGH-DRAFTER
 // can only turn it back into a drawing with the code on its NOTES pad.
 //
+// THE OWNER'S KEY COMES FIRST (jb, 27 Dec 2026): signed in, new copies are
+// sealed with the key the accounts server keeps for the owner (account.js
+// lockCodes), typed nowhere and saved in no drawing. Older copies still open
+// with the code on the pad.
+//
 // THE PAD CODE IS NEVER IN THIS FILE. Like 25BONES and 3DBONES it is a whole
 // line among the first five of page 1 of the NOTES pad, any case -- but here
 // the code itself is the key, so the site only keeps a CHECK of it (a slow
@@ -100,9 +105,16 @@
     } catch (e) { return []; }
   }
 
-  // The pad line that is a drafter's code, or null. With more than one,
+  const ownerCodes = () => {
+    const A = typeof window !== 'undefined' ? window.DraftAccount : null;
+    return A && A.lockCodes ? A.lockCodes().map(norm) : [];
+  };
+
+  // The owner's key, or the pad line that is a drafter's code, or null. With more than one,
   // the newest code (first in PAD_CHECKS) wins.
   async function padCode() {
+    const mine = ownerCodes();
+    if (mine.length) return mine[0];
     const lines = padLines();
     if (!lines.length) return null;
     const list = known();
@@ -194,8 +206,8 @@
     return null;
   }
 
-  // With whatever is on the pad's first five lines.
-  const unlockWithPad = obj => unlock(obj, padLines());
+  // With the owner's keys, then whatever is on the pad's first five lines.
+  const unlockWithPad = obj => unlock(obj, [...ownerCodes(), ...padLines()]);
 
   // A file opened in ROUGH-DRAFTER or LAYOUT: the drawing if it is one, or
   // a locked copy the pad's code opens. { drawing } or { locked } (no code
