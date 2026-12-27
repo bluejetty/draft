@@ -133,6 +133,9 @@ if (!window.DraftLevelAssembly) {
   // entry floor sits on that sill". Same composition, already correct there.
   // The house foundation is the one that never got it.
   const SILL_PLATE_IN = 1.5;
+  // A 2x laid flat on an ICF wall under the roof, one or two of them.
+  const TOP_PLATE_IN = 1.5;
+  const topPlatesOf = assembly => (Number(assembly?.topPlates) === 2 ? 2 : 1);
   // 8'-1 1/2" to the bearing line. Composed, not typed: quoting 97.5 here
   // would survive the pour changing, and the pour is the number a drafter
   // actually edits.
@@ -374,6 +377,9 @@ if (!window.DraftLevelAssembly) {
       // piers over its parking, or any basement standing wholly out of the
       // ground. Off, grade is the usual 1'-2" under the top of concrete.
       ...(raw.groundAtSlab === true ? { groundAtSlab: true } : {}),
+      // THE TOP PLATE OF AN ICF WALL UNDER THE ROOF, DOUBLED (jb, 27 Dec
+      // 2026): inside wallHeightFt, as the single one is. Absent is single.
+      ...(Number(raw.topPlates) === 2 ? { topPlates: 2 } : {}),
       // The engineer's own callout for this floor's joists, or null for the
       // one build-house works out (Movie, 19 Oct).
       joistCallout: typeof raw.joistCallout === 'string' && raw.joistCallout.trim()
@@ -1013,7 +1019,7 @@ if (!window.DraftLevelAssembly) {
     LEVEL_ROLES,
     ROLE_BY_LEVEL_ID,
     FOUNDATION_POUR_FT,
-    SILL_PLATE_IN,
+    SILL_PLATE_IN, TOP_PLATE_IN, topPlatesOf,
     FOUNDATION_WALL_TOP_FT,
     ENTRY_JOIST_IN,
     OVER_GARAGE_JOIST_IN,

@@ -1593,7 +1593,8 @@
           return { id: level.id, name: level.name, wallHeightFt: asm.wallHeightFt,
             joistDepthIn: asm.joistDepthIn, sheathingIn: asm.sheathingIn,
             framing: asm.framing,
-            wallIn: floorWallIn(level.id), wallType: floorWallType(level.id) };
+            wallIn: floorWallIn(level.id), wallType: floorWallType(level.id),
+            topPlates: asm.topPlates };
         }),
         foundation: (() => {
           const asm = assembly(1);
@@ -3152,8 +3153,11 @@
       // the plate under the roof, the one a wood storey stands on, or the one
       // in the door above. So a whole count puts a factory edge at the doors
       // and at the top, and the storeys add up to the whole wall.
+      // A SECOND TOP PLATE IS WOOD, NOT BLOCK: it comes off before counting.
+      const LAP = window.DraftLevelAssembly;
+      const secondPlateIn = levelId => (LAP.topPlatesOf(assembly(levelId)) - 1) * LAP.TOP_PLATE_IN;
       const icfBaseIn = levelId => (levelId === MAIN_FLOOR_LEVEL_ID ? attachmentIn() : projectPage.SILL_PLATE_IN)
-        + assembly(levelId).sheathingIn;
+        + assembly(levelId).sheathingIn - secondPlateIn(levelId);
       const icfIn = levelId => assembly(levelId).wallHeightFt * 12
         + icfBaseIn(levelId) - projectPage.SILL_PLATE_IN;
       const setIcfIn = (levelId, inches) => {
@@ -3253,6 +3257,29 @@
           offSection: true,
           goneWhen: () => !isIcf(floorWallType(level.id)),
           ...icfCount(() => icfIn(level.id), heightIn => setIcfIn(level.id, heightIn)),
+        });
+        // ── ONE PLATE OR TWO UNDER THE ROOF (jb, 27 Dec 2026) ──────────
+        //
+        // "i should make it so its all drawn how it is with the 3" rather
+        // than 1.5"". The blocks stay as they are: a second plate goes on top
+        // of them, so the wall height takes the 1 1/2" and the roof with it.
+        // Asked only where the roof lands, on the top storey -- or where a
+        // second plate is already on, so it can be taken off again.
+        addInput(`topPlate-${level.id}`, `${level.name} TOP PLATE`, {
+          name: `topPlate-${level.id}`,
+          levelId: level.id,
+          kind: 'choice',
+          offSection: true,
+          goneWhen: () => !isIcf(floorWallType(level.id))
+            || (drawnFloorLevels().at(-1)?.id !== level.id && !secondPlateIn(level.id)),
+          choices: () => [{ id: '1', label: 'SINGLE 1 1/2"' }, { id: '2', label: 'DOUBLE 3"' }],
+          get: () => String(LAP.topPlatesOf(assembly(level.id))),
+          set: value => {
+            if (value !== '1' && value !== '2') return false;
+            const heightIn = icfIn(level.id);
+            setAssembly(level.id, 'topPlates', Number(value));
+            return setIcfIn(level.id, heightIn);
+          },
         });
         // ── HOW THIS FLOOR MEETS ITS WALL (Movie, 13 Oct) ──────────────
         //
