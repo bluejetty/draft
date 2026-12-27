@@ -15,9 +15,11 @@
 // now, pressed on purpose.
 //
 // WHAT FOLLOWS, AND WHAT IS LEFT ALONE:
-//   - HEIGHT. On each level the TALLEST walls are the storey's walls and go
-//     to the storey's WALL HT; a shorter wall (a pony wall, a half wall) was
-//     cut down on purpose and keeps its height. The attached garage's walls
+//   - HEIGHT. On each level the walls at the height MOST OF THE SHELL stands
+//     at are the storey's walls and go to the storey's WALL HT; a shorter
+//     wall (a pony wall, a half wall) or a taller one (a foyer, a one-storey
+//     end typed up to meet the building beside it) is the drafter's and
+//     keeps its height. The attached garage's walls
 //     go to the garage's own top, the way the PROJECT page already treats
 //     them. Grade beams and frost walls under the garage, and a detached
 //     garage's walls, answer other rows and are not touched.
@@ -95,7 +97,7 @@ if (!window.DraftProjectReload) {
     const garageTop = R.garageTopFt(drawing, bodies ? bodies.garage : null);
     const activeType = exteriorIds().includes(drawing.activeWallType) ? drawing.activeWallType : null;
 
-    // THE TALLEST WALL IN EACH GROUP is the storey's wall. Grouped by level,
+    // THE TALLEST WALL IN EACH GROUP is that group's full height. Grouped by level,
     // view and body, because the garage's walls stand on the house's level
     // at a different height and must not make the house's look short -- and
     // a detached garage's, at its own, must not make the attached one's.
@@ -108,6 +110,30 @@ if (!window.DraftProjectReload) {
       if (top == null) return;
       const key = groupKey(wall);
       tallest.set(key, Math.max(tallest.get(key) ?? -Infinity, top));
+    });
+
+    // THE HOUSE'S STOREY IS THE HEIGHT MOST OF ITS SHELL STANDS AT, not its
+    // tallest wall (jb, 27 Dec 2026: "i thought the bone in project already
+    // left the odd wall heights alone, and only changed the ones that match
+    // the existing project data"). North Point's one-storey end, typed 1 1/2"
+    // over the rest, was the tallest: the bone took it back down and left
+    // every other wall where it was. Inside walls speak only on a storey
+    // with no shell of its own; a tie goes to the taller, as it always did.
+    const lengths = new Map();
+    walls.forEach(wall => {
+      const top = num(wall?.topHeight);
+      if (!standing(wall) || top == null || top < L.STOREY_MIN_WALL_FT || bodyOf(wall) !== 'house'
+        || viewOf(wall) !== 'plan' || wall.hoodOf != null || (num(wall.baseHeight) || 0) > 0.01) return;
+      const key = groupKey(wall);
+      if (!lengths.has(key)) lengths.set(key, { shell: new Map(), all: new Map() });
+      const at = Math.round(top * 1e6) / 1e6, len = Math.hypot(wall.end.x - wall.start.x, wall.end.z - wall.start.z);
+      const { shell, all } = lengths.get(key);
+      all.set(at, (all.get(at) || 0) + len);
+      if (ringsFor(byLevel, wall.levelId).some(ring => geo.edgeOnLoop(wall.start, wall.end, ring))) shell.set(at, (shell.get(at) || 0) + len);
+    });
+    lengths.forEach(({ shell, all }, key) => {
+      const [top] = [...(shell.size ? shell : all)].sort((a, b) => (Math.abs(b[1] - a[1]) > 1e-6 ? b[1] - a[1] : b[0] - a[0]))[0];
+      tallest.set(key, top);
     });
 
     const topFor = wall => {
@@ -162,7 +188,7 @@ if (!window.DraftProjectReload) {
         next = { ...next, topHeight: want - (tall - top) };
         moved += 1;
       } else if (top != null && Number.isFinite(want)
-        && Math.abs(top - tallest.get(groupKey(wall))) < EPS
+        && Math.abs(top - tallest.get(groupKey(wall))) < 2 * EPS
         && Math.abs(top - want) > EPS) {
         next = { ...next, topHeight: want };
         moved += 1;

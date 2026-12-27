@@ -5582,8 +5582,16 @@ if (!window.DraftCutView) {
       crossings.filter(c => c.wall.levelId === level.id && (c.wall.view || 'plan') === 'plan')
         .forEach(c => {
           // A thickened edge garage's walls stand on its slab (garageLevel).
-          const own = garageLevel(env, stack, level, c.garage);
+          let own = garageLevel(env, stack, level, c.garage);
           const gableTop = gableTopOf(c, own);
+          // A WALL TYPED TALLER THAN ITS STOREY is cut at its own top (jb,
+          // 27 Dec 2026), where the elevation and the 3D already stand it
+          // (ownTop): only ever up, and not one a storey above stands on.
+          const typedTop = level.floorTop + (Number(c.wall.topHeight) || 0);
+          const storeyOn = crossings.some(d => (d.wall.view || 'plan') === 'plan' && Number(d.wall.levelId) > Number(c.wall.levelId)
+            && Math.min(c.u + c.width / 2, d.u + d.width / 2) - Math.max(c.u - c.width / 2, d.u - d.width / 2) > SAME_POINT_FT);
+          const overFt = gableTop == null && !c.garage && !storeyOn && typedTop - own.wallTop > 1 / 192 ? typedTop - own.wallTop : 0;
+          if (overFt) own = { ...own, wallTop: typedTop };
           if (gableTop != null) sectionGableSays.push({ id: c.wall.id, u: Number(c.u.toFixed(3)), top: Number(gableTop.toFixed(4)), plate: Number(own.wallTop.toFixed(4)),
             lo: Number((c.u - c.width / 2).toFixed(4)), hi: Number((c.u + c.width / 2).toFixed(4)) });
           // A TALL WALL STANDING ON THE WALL BELOW (jb, 12 Dec 2026, TIMBER
@@ -5609,11 +5617,11 @@ if (!window.DraftCutView) {
           // THE TOP PLATE ON AN ICF WALL (jb, 27 Dec 2026), one or two 2x's
           // flat on the blocks where the trusses land: no wall of a storey
           // above standing on it, and not one climbing to its gable.
-          const plated = gableTop == null && !c.garage && /^icf/.test(c.wall.wallType || '') && env.topPlates
-            && !crossings.some(d => (d.wall.view || 'plan') === 'plan' && Number(d.wall.levelId) > Number(c.wall.levelId)
-              && Math.min(c.u + c.width / 2, d.u + d.width / 2) - Math.max(c.u - c.width / 2, d.u - d.width / 2) > SAME_POINT_FT);
+          const plated = gableTop == null && !c.garage && /^icf/.test(c.wall.wallType || '') && env.topPlates && !storeyOn;
           if (plated) {
-            const plateFt = window.DraftLevelAssembly.TOP_PLATE_IN / 12, count = env.topPlates(c.wall.levelId);
+            const plateFt = window.DraftLevelAssembly.TOP_PLATE_IN / 12, storeyPlates = env.topPlates(c.wall.levelId);
+            // Typed up by one plate over whole blocks, it is wearing the second.
+            const count = Math.abs((overFt * 12) % 18 - 1.5) < 1 / 16 ? 2 : storeyPlates;
             topPlateSays.push({ id: c.wall.id, count, top: Number(own.wallTop.toFixed(4)) });
             // Closer than its own lines, it would only be a smudge.
             if (plateFt * pxPerFt >= 1.5) {

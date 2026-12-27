@@ -103,3 +103,22 @@ test('the PROJECT section draws them at the top of the wall, inside its height',
   expect(two.at(-1)).toBeCloseTo(one.at(-1), 6);
   expect(two.at(-1) - two.at(-2)).toBeCloseTo(0.125, 6);
 });
+
+// jb, 27 Dec 2026: a wall typed taller than its storey (North Point's
+// one-storey end, meeting Phase 1) is cut at its own height.
+test('a wall typed taller than its storey is cut at its own top, wearing the second plate', async ({ page }) => {
+  await page.goto('/LAYOUT.html');
+  await page.waitForFunction(() => !!window.DraftCutView && !!window.DraftCutViewEnv);
+  const saved = icfHouse();
+  const before = await cutOf(page, saved);
+  const id = before.says[0].id;
+  const up = (by, view = icfHouse()) => { const w = view.walls.find(x => x.id === id); w.topHeight = one + by; return view; };
+  const one = 8 + 1.125 / 12;   // the storey, 8'-1 1/8"
+  const at = (cut, wall = id) => cut.says.find(p => p.id === wall);
+  const plate = await cutOf(page, up(0.125)), block = await cutOf(page, up(1.5)), low = await cutOf(page, up(-1));
+  expect(at(plate).top).toBeCloseTo(at(before).top + 0.125, 3);
+  expect(at(plate).count).toBe(2);
+  expect(at(block).top).toBeCloseTo(at(before).top + 1.5, 3);
+  expect(at(block).count, 'a whole block more is still one plate').toBe(1);
+  expect(at(low).top, 'only ever up').toBeCloseTo(at(before).top, 3);
+});

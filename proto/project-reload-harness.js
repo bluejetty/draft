@@ -5,7 +5,7 @@
 // bone in project area once you pick your numbers and kinds of stuff youd
 // like" ... "certain things need to be locked - BUNGALOW / number of stories".
 //
-// Pins project-reload.js: which walls change height (the storey's tallest),
+// Pins project-reload.js: which walls change height (most of the storey's shell),
 // which change type (the shell on an outline, the foundation borrowing the
 // storeys' outline), what is left alone (interior walls, a pony wall, grade
 // beams, a detached garage, the BONEYARD, a ROOF-tool roof), that the roofs
@@ -112,6 +112,18 @@ check('an interior wall rises with the storey and keeps its own framing',
 check('a wall cut short stays short',
   W => [says(run(W, bungalow()), 'pony'), 'stud_2x6@4']);
 
+// jb, 27 Dec 2026: "i thought the bone in project already left the odd wall
+// heights alone". One wall typed taller than the rest is not the storey.
+check('one shell wall typed taller keeps its height, and the rest still move',
+  W => { const d = bungalow(); d.walls = d.walls.map(w => (w.id === 'w2' ? { ...w, topHeight: 9.125 } : w));
+    const out = run(W, d);
+    return [['w1', 'w2', 'w3', 'w4', 'mid'].map(id => says(out, id)).join(' '), 'icf@9 icf@9.125 icf@9 icf@9 stud_2x6@9']; });
+
+check('long inside walls at another height do not outvote the shell',
+  W => { const d = bungalow(); [4, 8, 12, 24, 28, 32].forEach(x => d.walls.push(wall(`in${x}`, { x, z: 0 }, { x, z: 28 }, { top: 7 })));
+    const out = run(W, d);
+    return [['w1', 'w4', 'in4', 'in32'].map(id => says(out, id)).join(' '), 'icf@9 icf@9 stud_2x6@7 stud_2x6@7']; });
+
 // THE FOUNDATION WALL IS THE POUR (jb, 12 Dec 2026: "on the section the
 // wall is 8'1.5\" (seems like it has 2 sill plates"). The row's 8'-1 1/2" is
 // the bearing line; the walls stand at the 8'-0" concrete and the section
@@ -207,8 +219,12 @@ check('a house stands when walls do; an outline alone is a plan not yet raised',
     return [`${P.houseStands(bungalow())}|${P.houseStands({ outlines: [{}], walls: [] })}|${P.houseStands(null)}`, 'true|false|false']; });
 
 const MUTATIONS = [
+  ['the tallest wall is the storey again', 'project-reload.js',
+    s => s.replace('      tallest.set(key, top);\n    });\n\n    const topFor', '    });\n\n    const topFor')],
+  ['inside walls vote with the shell', 'project-reload.js',
+    s => s.replace('(shell.size ? shell : all)', '(all)')],
   ['every wall on the storey moves, the half wall too', 'project-reload.js',
-    s => s.replace('        && Math.abs(top - tallest.get(groupKey(wall))) < EPS\n', '')],
+    s => s.replace('        && Math.abs(top - tallest.get(groupKey(wall))) < 2 * EPS\n', '')],
   ['interior walls are retyped with the shell', 'project-reload.js',
     s => s.replace("      if (!rings.some(ring => geo.edgeOnLoop(wall.start, wall.end, ring))) return null;\n", '')],
   ['the foundation borrows nothing and is never retyped', 'project-reload.js',
