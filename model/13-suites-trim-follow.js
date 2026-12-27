@@ -3972,6 +3972,9 @@
   // the SITE plan, the ROOF, a floor -- through the same `levelMap` a suite
   // moves floor to floor by. Its "floors" are every level of this drawing,
   // lowest first, so FLOOR ▲▼ and COPY ▲▼ walk the whole ladder.
+  // A PROPERTY LINE AND NO WALLS: the site plan brought in, called that.
+  const isSitePlanHolo = holo => !(holo?.source?.walls || []).length
+    && (holo?.source?.outlines || []).some(o => o?.site === true);
   const isGenericHolo = holo => Boolean(window.DraftDrawingFormat.isGenericHologramFile?.(holo?.source));
   const allLevelsOf = levels => (Array.isArray(levels) ? levels : []).filter(l => l && Number.isFinite(Number(l.id)))
     .slice().sort((a, b) => (Number(a.elev) || 0) - (Number(b.elev) || 0));
@@ -4331,10 +4334,12 @@
   function renderHologramListInto(card) {
     const all = holograms();
     const suites = all.filter(holo => holo.mode === 'suite').length;
+    const shells = all.filter(holo => holo.mode === 'shell').length;
+    const kinds = [suites ? `${suites} SUITE${suites === 1 ? '' : 'S'}` : '', shells ? `${shells} SHELL${shells === 1 ? '' : 'S'}` : ''].filter(Boolean).join(', ');
     const clashCount = H()?.clashes ? H().clashes(drawing).length : 0;
     card.querySelector('[data-hologram-count]').textContent = (all.length
       ? `${all.length} hologram${all.length === 1 ? '' : 's'}`
-        + (suites ? ` (${suites} SUITE${suites === 1 ? '' : 'S'})` : '')
+        + (kinds ? ` (${kinds})` : '')
         + ' \u2014 another drawing shown under this one, never edited here.'
       : 'No hologram. Bring in a .draft to show it here (an existing house, or a SUITE).')
       + (clashCount ? ` \u26a0 ${clashCount} window clash${clashCount === 1 ? '' : 'es'} on the shell walls.` : '');
@@ -4502,7 +4507,8 @@
       // WHERE IT STANDS, on the line itself: its floor, and HIDDEN if so.
       const where = document.createElement('span');
       where.dataset.hologramWhere = '';
-      where.textContent = [holo.mode === 'suite' || isGenericHolo(holo) ? suiteFloorName(holo) : 'HOLOGRAM', holo.hidden ? 'HIDDEN' : '']
+      where.textContent = [holo.mode === 'suite' || isGenericHolo(holo) ? suiteFloorName(holo)
+        : holo.mode === 'shell' ? 'SHELL' : isSitePlanHolo(holo) ? 'SITE PLAN' : 'HOLOGRAM', holo.hidden ? 'HIDDEN' : '']
         .filter(Boolean).join(' \u00b7 ');
       // LIT BY A PASS OF THE POINTER (scrolling past it) and PICKED BY A
       // CLICK on the row, which is the same as picking it on the plan.
@@ -4532,30 +4538,41 @@
       // HOLOGRAM / SUITE (Movie, 18 Oct): a SUITE is drawn in the normal
       // colours and only ever moved, turned, mirrored, copied or deleted
       // here; its insides are its own .draft's. No DEMO on a suite.
-      const mode = button(suite ? 'SUITE' : 'HOLOGRAM', 'hologramMode',
-        suite ? 'Drawn in normal colours, its windows cut into the shell walls it lines up with; press for the blue HOLOGRAM'
-          : 'Press to make it a SUITE: normal colours, locked, its windows cut into the shell walls it lines up with', () => {
-          const next = suite ? null : 'suite';
+      // AND A SHELL (jb, 27 Dec 2026): a whole building in the normal colours,
+      // on its own heights and foundation. The one it is now is lit.
+      const nowKind = suite ? 'suite' : holo.mode === 'shell' ? 'shell' : 'hologram';
+      const modes = [
+        ['hologram', 'HOLOGRAM', 'An existing building: its file\'s colour, its own heights, walls can be marked DEMO',
+          'is a HOLOGRAM \u2014 in its file\'s colour, on its own heights.'],
+        ['suite', 'SUITE', 'A unit inside this building: normal colours, this building\'s heights, its windows cut into the shell walls it lines up with',
+          'is a SUITE \u2014 normal colours, moved and copied whole; edit it in its own file and REFRESH.'],
+        ['shell', 'SHELL', 'A whole building: normal colours, its own heights and its own foundation in the ground',
+          'is a SHELL \u2014 normal colours, on its own heights and foundation; edit it in its own file and REFRESH.'],
+      ].map(([kind, label, title, says]) => {
+        const b = button(label, 'hologramMode', title, () => {
+          if (kind === nowKind) return;
           const before = { ...holo };
-          if (next) holo.mode = next; else delete holo.mode;
+          if (kind === 'hologram') delete holo.mode; else holo.mode = kind;
           undoStack.push(foldSuiteRedim({ kind: 'props', edits: [{ item: holo, before }] }));
           markDirty();
           paint();
-          sayOnStrip(next ? `${hologramNoun(holo)} is a SUITE \u2014 normal colours, moved and copied whole; edit it in its own file and REFRESH.`
-            : `${hologramNoun(holo)} is a blue HOLOGRAM again.`);
+          sayOnStrip(`${hologramNoun(holo)} ${says}`);
           renderHologramList();
         });
-      mode.setAttribute('aria-pressed', suite ? 'true' : 'false');
+        b.dataset.kind = kind;
+        b.setAttribute('aria-pressed', kind === nowKind ? 'true' : 'false');
+        return b;
+      });
       const tools = document.createElement('div');
       tools.className = 'hologram-tools';
       row.append(number, where);
       if (open) row.append(tools);
-      tools.append(mode,
+      tools.append(...modes,
         button(holo.hidden ? 'SHOW' : 'HIDE', 'hologramShow', '', () => {
           hologramEdit(holo, { hidden: !holo.hidden });
           renderHologramList();
         }),
-        ...(suite ? [] : [button(hologramDemoCount(holo) ? `DEMO (${hologramDemoCount(holo)})` : 'DEMO', 'hologramDemo',
+        ...(suite || holo.mode === 'shell' ? [] : [button(hologramDemoCount(holo) ? `DEMO (${hologramDemoCount(holo)})` : 'DEMO', 'hologramDemo',
           'Click its walls, doors, windows and fixtures to mark them coming out', () => {
             closeHologramCards();
             hologramPicking = holo;
@@ -4876,7 +4893,13 @@
     // COMMERCIAL SUITE arrives drawn in the normal colours. A plain drawing --
     // an existing house brought in to mark DEMO on -- stays the blue
     // HOLOGRAM. Either way the card's SUITE / HOLOGRAM button changes it.
-    const asSuite = F.suiteKind(parsed?.suiteKind) ? { mode: 'suite' } : {};
+    // A BUILDING BROUGHT INTO A PLAN WITH NO WALLS OF ITS OWN IS A SHELL (jb,
+    // 27 Dec 2026, the compiled plan): it has its own foundation and floors,
+    // and nothing here for it to be "existing" beside.
+    const has = (list, on) => (Array.isArray(list) ? list : []).some(w => w && (w.view || 'plan') === 'plan' && on(Number(w.levelId)));
+    const isBuilding = has(parsed?.walls, id => id === 1) && has(parsed?.walls, id => id > 1)
+      && !has(drawing?.walls, id => id >= 0);
+    const asSuite = F.suiteKind(parsed?.suiteKind) ? { mode: 'suite' } : isBuilding ? { mode: 'shell' } : {};
     const [holo] = F.holograms([{ id: newDrawingItemId('hologram'), name, source: parsed, ...from, ...asSuite,
       x: 0, z: 0, angleDeg: 0, pivotX: pivot.x, pivotZ: pivot.z,
       ...(!sameFile && H()?.nextColour ? { colour: H().nextColour(drawing) } : {}) }]);

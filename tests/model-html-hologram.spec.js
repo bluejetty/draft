@@ -59,6 +59,13 @@ const bringIn = async page => {
     { name: 'existing-house.draft', mimeType: 'application/json', buffer: HOUSE });
   await expect.poll(async () => (await saved(page)).holograms?.length || 0).toBe(1);
 };
+// A building brought into a plan with no walls comes in a SHELL (27 Dec
+// 2026), in the normal colours: HOLOGRAM pressed, it is the blue one.
+const asBlue = async page => {
+  if (!await page.locator('#hologram-ask').isVisible()) await chip(page).click();
+  await page.locator('[data-hologram-mode][data-kind="hologram"]').click();
+  await closeCard(page);
+};
 // Pixels the hologram's blue puts on the plan, centred on the house.
 const bluePixels = page => page.evaluate(() => {
   const c = document.getElementById('plan');
@@ -73,6 +80,7 @@ const bluePixels = page => page.evaluate(() => {
 test('BRING IN keeps a copy of the other drawing, where its own file has it', async ({ page }) => {
   await open(page);
   await bringIn(page);
+  await asBlue(page);
   const d = await saved(page);
   const [holo] = d.holograms;
   expect(holo.name).toBe('existing-house');
@@ -90,6 +98,7 @@ test('BRING IN keeps a copy of the other drawing, where its own file has it', as
 test('HIDE takes the blue off, SHOW puts it back', async ({ page }) => {
   await open(page);
   await bringIn(page);
+  await asBlue(page);
   if (!await page.locator('#hologram-ask').isVisible()) await chip(page).click();
   await page.locator('[data-hologram-show]').click();
   await page.locator('[data-hologram-close]').click();
@@ -201,6 +210,7 @@ test('COPY puts another of the same file in hand, and REFRESH takes every copy t
 test('MIRROR turns it over across its own axis, F in hand does too, and the blue follows', async ({ page }) => {
   await open(page);
   await bringIn(page);
+  await asBlue(page);
   // The blue's own halves: the pivot is the centre of the walls' box, so a
   // mirror keeps the box and swaps what is in its left and right halves.
   const halves = async () => page.evaluate(() => {

@@ -58,7 +58,7 @@ const MUTANTS = [
     with: "    if (false) {",
     test: "a suite dragged within 3\" of lining up snaps onto the shell, both ways in a corner" },
   { file: 'model/13-suites-trim-follow.js', name: "a SUITE row still offers DEMO",
-    find: "        ...(suite ? [] : [button(hologramDemoCount(holo)",
+    find: "        ...(suite || holo.mode === 'shell' ? [] : [button(hologramDemoCount(holo)",
     with: "        ...(false ? [] : [button(hologramDemoCount(holo)",
     test: "the HOLOGRAM chip lists what is loaded; a SUITE row has no DEMO and switches back to HOLOGRAM" },
   { file: 'cut-view-env.js', name: "the elevations and sheets never get the suites' windows",

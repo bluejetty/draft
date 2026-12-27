@@ -155,12 +155,12 @@ test('the HOLOGRAM chip lists what is loaded; a SUITE row has no DEMO and switch
   // a numbered row under it.
   await expect(card.locator('[data-hologram-file-card="suite-a"] [data-hologram-name]')).toHaveText('suite-a');
   await expect(card.locator('[data-hologram-row="h1"]')).toContainText('#1');
-  await expect(card.locator('[data-hologram-mode="h1"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(card.locator('[data-hologram-mode="h1"][data-kind="suite"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(card.locator('[data-hologram-demo="h1"]')).toHaveCount(0);
   await expect(card.locator('[data-hologram-move="h1"]')).toBeVisible();
   await expect(card.locator('[data-hologram-mirror="h1"]')).toBeVisible();
   await expect(card.locator('[data-hologram-copy="h1"]')).toBeVisible();
-  await card.locator('[data-hologram-mode="h1"]').click();
+  await card.locator('[data-hologram-mode="h1"][data-kind="hologram"]').click();
   await expect(card.locator('[data-hologram-demo="h1"]')).toBeVisible();
   await card.locator('[data-hologram-close]').click();
   expect((await saved(page)).holograms[0].mode).toBeUndefined();

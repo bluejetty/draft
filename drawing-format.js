@@ -3173,7 +3173,9 @@ if (!window.DraftDrawingFormat) {
         // from the 'SHELL BUILDING' file except to MOVE, COPY or FLIP etc",
         // and its exterior walls' windows cut into the shell's where the two
         // walls' faces line up. Absent is the blue existing-house hologram.
-        ...(holo?.mode === 'suite' ? { mode: 'suite' } : {}),
+        // SHELL (jb, 27 Dec 2026): a whole building in the normal colours, on
+        // its own heights and its own foundation.
+        ...(holo?.mode === 'suite' || holo?.mode === 'shell' ? { mode: holo.mode } : {}),
         // ITS OWN LAYER SET (THIS ONE ONLY, Movie 26 Oct): the layer ids it
         // draws without, kept even when empty -- its own set with every layer
         // on is still its own. Absent, it wears its file's set or the main

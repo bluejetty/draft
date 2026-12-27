@@ -617,7 +617,7 @@
     if (hit.type === 'wctile') return 'WC FLOORING';
     const shared = shortName(hit.type, it);
     if (shared) return shared;
-    if (hit.type === 'hologram') return `${it.mode === 'suite' ? 'SUITE' : 'HOLOGRAM'} ${it.name || ''}`.trim();
+    if (hit.type === 'hologram') return `${it.mode === 'suite' ? 'SUITE' : it.mode === 'shell' ? 'SHELL' : 'HOLOGRAM'} ${it.name || ''}`.trim();
     if (hit.type === 'roomtag') return `ROOM TAG ${String(it.text || it.name || '').trim()}`.trim();
     if (hit.type === 'note') {
       const words = String(it.text?.body || it.body || it.text || '').trim().split(/\s+/);
