@@ -80,6 +80,9 @@ test('the card has HOLOGRAM, SUITE and SHELL; SHELL sticks through a save, and U
   await expect(card.locator('[data-hologram-demo="h1"]')).toHaveCount(0);
   await card.locator('[data-hologram-close]').click();
   expect((await saved(page)).holograms[0].mode).toBe('shell');
+  // And read back off the file: the page opened again.
+  await page.goto('/MODEL.html?level=3');
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
   await h.underlayPick(page, 'hologram');
   await kind('suite').click();
   await card.locator('[data-hologram-close]').click();
@@ -150,8 +153,9 @@ const inThreeD = async (page, mode, change = {}) => {
 test('in 3D a SHELL stands on its own heights in its own colours, and sets the ground of a plan with no walls', async ({ page }) => {
   await page.goto('/viewer/index.html?painter=plain');
   await page.waitForSelector('body[data-ready="1"]');
-  // Its main floor framed inside its walls, so its ground is not the stock house's.
-  const own = { levelAssemblies: { 3: { framing: 'balloon', joistDepthIn: 11.875 } } };
+  // Its main floor framed inside its walls, so its ground is not the stock
+  // house's, and those walls 11', so its heights are not either.
+  const own = { levelAssemblies: { 3: { framing: 'balloon', joistDepthIn: 11.875, wallHeightFt: 11 } } };
   const shell = await inThreeD(page, 'shell', own);
   expect(shell.ground).toBeCloseTo(shell.own, 6);
   expect(shell.wall).toEqual(shell.ownWall);
