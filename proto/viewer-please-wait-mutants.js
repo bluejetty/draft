@@ -13,9 +13,9 @@ const SPEC = 'tests/viewer-please-wait.spec.js';
 const MUTANTS = [
   { file: "viewer/viewer.js",
     name: "the house is built before the message is painted",
-    find: "        await painted();\n        loadDrawing(e.data.drawing",
-    with: "        loadDrawing(e.data.drawing",
-    test: "from the drafter" },
+    find: "readDrawing(file);\n      await painted();\n",
+    with: "readDrawing(file);\n",
+    test: "an empty page asks" },
   { file: "viewer/viewer.js",
     name: "it stays up over the house",
     find: "state.faces.length > 0;\n    waiting(false);",
