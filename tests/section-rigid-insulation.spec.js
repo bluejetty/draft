@@ -205,15 +205,15 @@ test('OUTER 4\'-0" ONLY: boards 4 ft in from each wall, crushed stone between, s
   expect(west.q[1].u - west.q[0].u).toBeCloseTo(4 - 0.5, 2);
   expect(east.q[1].u).toBeCloseTo(whole.q[1].u, 3);
   expect(east.q[1].u - east.q[0].u).toBeCloseTo(4 - 0.5, 2);
-  // The stone: a 4" bed under all of it, and up to the slab in the middle.
-  const [bed, middle, ...rest] = ofKind(all, 'stone');
-  expect(rest).toEqual([]);
-  expect(bed.q[0].e).toBeCloseTo(strip[1].q[3].e, 3);
-  expect(bed.q[0].e - bed.q[3].e).toBeCloseTo(4 / 12, 3);
-  expect(middle.q[0].u).toBeCloseTo(west.q[1].u, 3);
-  expect(middle.q[1].u).toBeCloseTo(east.q[0].u, 3);
-  expect(middle.q[0].e).toBeCloseTo(west.q[0].e, 3);
-  expect(middle.q[3].e).toBeCloseTo(bed.q[3].e, 3);
+  // The stone: ONE bed, slab to 4" under the boards, wall to wall, drawn
+  // before the boards so no line crosses it where they stop.
+  const stone = ofKind(all, 'stone');
+  expect(stone).toHaveLength(1);
+  expect(all[0].kind).toBe('stone');
+  expect(stone[0].q[0].e).toBeCloseTo(west.q[0].e, 3);
+  expect(strip[1].q[3].e - stone[0].q[3].e).toBeCloseTo(4 / 12, 3);
+  expect(stone[0].q[0].u).toBeCloseTo(west.q[0].u, 3);
+  expect(stone[0].q[1].u).toBeCloseTo(east.q[1].u, 3);
   await page.locator('#save').click();
   await h.waitForSaved(page);
   await expect.poll(async () => (await h.savedDrawing(page))?.rigidInsulation)
@@ -233,7 +233,7 @@ test('a section taken near an end wall still reads as strips, and a slab too nar
   await open(page, '/MODEL.html?left=1&lpane=build&level=3&view=cut:1', at(3, 4));
   let all = await boards(page);
   expect(ofKind(all, 'underslab')).toHaveLength(2);
-  expect(ofKind(all, 'stone')).toHaveLength(2);
+  expect(ofKind(all, 'stone')).toHaveLength(1);
   await page.evaluate(() => { drawing.rigidInsulation[0].stripFt = 15; paint(); });
   await expect.poll(async () => ofKind(await boards(page), 'underslab').length).toBe(1);
   all = await boards(page);
@@ -297,7 +297,9 @@ test('RIGID works on the FOUNDATION plan: both dotted lines, OBJ / PROP, DELETE,
   await page.locator('[data-rigid-pop-choice="footing"]').click();
   expect(await page.evaluate(() => window.ModelRigid.held())).toBe('footing');
   const box = await page.locator('#plan').boundingBox();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  // Off the section line, on bare floor: nothing else is picked.
+  await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.42);
+  expect(await page.evaluate(() => selection.length)).toBe(0);
   expect(await page.evaluate(() => window.ModelRigid.held())).toBe(null);
   await page.keyboard.press('Delete');
   expect(await page.evaluate(() => drawing.rigidInsulation.map(r => r.kind))).toEqual(['underslab', 'footing']);

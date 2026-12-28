@@ -31,9 +31,9 @@ const MUTANTS = [
     with: "if (true) runs = ",
     test: 'a section taken near an end wall' },
   { file: 'cut-view.js',
-    name: "no stone in the middle",
-    find: "if (p - from > 0.05) stones.push(",
-    with: "if (p - from > 999) stones.push(",
+    name: "no stone",
+    find: "stones.push(box(lo, hi, topE,",
+    with: "stones.concat(box(lo, hi, topE,",
     test: 'crushed stone between' },
   { file: 'cut-view.js',
     name: "the bed is not 4 inches",
@@ -88,7 +88,7 @@ const MUTANTS = [
   { file: 'layout-plan.js',
     name: "the sheet leaves the outside line off",
     find: "        ...window.DraftFootingOutline.rigidWingLines(",
-    with: "        ...[] && window.DraftFootingOutline.rigidGapLines(",
+    with: "        ...((a, b) => [])(",
     test: 'the FOUNDATION sheet prints both dotted lines' },
 ];
 const run = name => {

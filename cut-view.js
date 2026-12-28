@@ -5221,14 +5221,11 @@ if (!window.DraftCutView) {
             if (r.stripFt > 0) {
               const inLo = face.lo + r.stripFt, inHi = face.hi - r.stripFt;
               if (inHi - inLo > 0.05) runs = [[lo, inLo], [inHi, hi]].filter(([p, q]) => q - p > 0.05);
-              // The stone: 4" of it, and up to the slab where no board lies.
-              const bedE = topE - r.layers * t;
-              stones.push(box(lo, hi, bedE, bedE - RIGID_STONE_IN / 12));
-              let from = lo;
-              [...runs, [hi, hi]].forEach(([p, q]) => {
-                if (p - from > 0.05) stones.push(box(from, p, topE, bedE - RIGID_STONE_IN / 12));
-                from = q;
-              });
+              // ONE BED OF STONE from the slab down to 4" under the boards,
+              // which are drawn over it: no line where the strip stops (jb,
+              // 28 Dec 2026: "the crushed stone hatch should be clean
+              // without that line").
+              stones.push(box(lo, hi, topE, topE - r.layers * t - RIGID_STONE_IN / 12));
             }
             runs.forEach(([u0, u1]) => {
               for (let i = 0; i < r.layers; i += 1) pieces.push(box(u0, u1, topE - i * t, topE - (i + 1) * t));
