@@ -636,6 +636,39 @@
     if (lit) return { ...lit.at };
     return square ? squared(from, raw) : raw;
   };
+  // ── THE LINE OR SHAPE EDGE IN HAND ON A VIEW, AND ITS TYPED LENGTH ──────
+  //
+  // jb, 27 Dec 2026: "i'm trying to draw a line in the section but it isn't
+  // brining up the length box when i click R". The strip only knew the
+  // plan's runs. Null off a view, or with nothing started on one.
+  const elevRun = () => {
+    if (!drawing || !activeCut() || !elevCursor) return null;
+    const from = activeTool === 'line' ? elevLineStart
+      : activeTool === 'shape' ? elevShapePts[elevShapePts.length - 1] : null;
+    return from ? { from, to: elevCursor } : null;
+  };
+  const elevLineTo = here => {
+    // THE NEXT LINE'S WEIGHT, STYLE AND COLOUR, as on the plan (model/15
+    // lineStyleDefaults): what the LINE panel last set.
+    addElevMark({ id: newMarkId(), cut: activeCut().name, kind: 'line',
+      a: { ...elevLineStart }, b: here,
+      ...(typeof lineStyleDefaults === 'function' ? lineStyleDefaults() : {}),
+      // The LINE key's CONSTRUCTION row (19-line-arcs.js, jb 21 Dec 2026).
+      ...(typeof lineConstructionField === 'function' ? lineConstructionField() : {}) });
+    elevLineStart = here;
+  };
+  // That far from the start, the way the hand points. False with the hand
+  // still on the start: no direction to measure along.
+  const elevTypedRun = feet => {
+    const run = elevRun();
+    if (!run) return false;
+    const du = run.to.u - run.from.u, de = run.to.e - run.from.e, len = Math.hypot(du, de);
+    if (len < 1e-6) return false;
+    const end = { u: run.from.u + du / len * feet, e: run.from.e + de / len * feet };
+    if (activeTool === 'line') elevLineTo(end); else elevShapePts.push(end);
+    elevSnapLit = null;
+    return true;
+  };
   const elevDrawTool = () => ['line', 'shape', 'dimension', 'annotation', 'snapshot'].includes(activeTool);
   const paintElevSnap = () => {
     if (!elevSnapLit || !elevFrame || !(elevDrawTool() || (elevMarkDrag && elevMarkDrag.end))) return;
@@ -717,10 +750,12 @@
       elevLineStart = null;
       elevSnapLit = null;
       sayOnStrip('LINE on the elevation — press where it starts.');
+      stripRefresh();
       return true;
     }
     if (activeTool === 'shape' && elevShapePts.length) {
       elevCloseShape();
+      stripRefresh();
       return true;
     }
     if (activeTool === 'dimension' && elevDimPts.length && !elevDimPlacing) {
@@ -950,19 +985,14 @@
       if (!elevLineStart) {
         elevLineStart = here;
         elevCursor = here;
-        sayOnStrip('LINE on the elevation — press where it ends. ENTER or right click to finish.');
+        sayOnStrip('LINE on the elevation — press where it ends, or R types its length. ENTER or right click to finish.');
+        stripRefresh();
         paint();
         return true;
       }
       if (Math.hypot(here.u - elevLineStart.u, here.e - elevLineStart.e) < 0.05) return true;
-      // THE NEXT LINE'S WEIGHT, STYLE AND COLOUR, as on the plan (model/15
-      // lineStyleDefaults): what the LINE panel last set.
-      addElevMark({ id: newMarkId(), cut: cut.name, kind: 'line',
-        a: { ...elevLineStart }, b: here,
-        ...(typeof lineStyleDefaults === 'function' ? lineStyleDefaults() : {}),
-        // The LINE key's CONSTRUCTION row (19-line-arcs.js, jb 21 Dec 2026).
-        ...(typeof lineConstructionField === 'function' ? lineConstructionField() : {}) });
-      elevLineStart = here;
+      elevLineTo(here);
+      stripRefresh();
       paint();
       return true;
     }
@@ -980,6 +1010,7 @@
       if (last && Math.hypot(here.u - last.u, here.e - last.e) < 0.02) return true;
       elevShapePts.push(here);
       elevCursor = here;
+      stripRefresh();
       sayOnStrip(elevShapePts.length < 3
         ? 'SHAPE on the elevation — press the next corner.'
         : 'SHAPE — next corner, or ENTER / right click / the first corner to close it.');
@@ -1136,6 +1167,7 @@
     } else if (activeTool === 'annotation') elevCursor = elevPoint(raw, null);
     else { elevSnapLit = null; elevCursor = raw; }
     if (!elevSnapLit) delete canvas.dataset.elevSnap;
+    if (elevRun()) stripRefresh();
     paint();
   };
   // THE PANEL FOR A HELD SHAPE: its HATCH and LINETYPE (model/15).
@@ -2421,6 +2453,9 @@
   // a length that stays on screen after the gesture ends is the one thing a
   // drafter should never be able to misread.
   const runInHand = () => {
+    // On a view, up is up: `e` runs the other way from the plan's z.
+    const onView = elevRun();
+    if (onView) return { from: { x: onView.from.u, z: -onView.from.e }, to: { x: onView.to.u, z: -onView.to.e } };
     if (!cursorWorld) return null;
     // drawPoint, NOT squareTo, AND THAT IS A BUG FIX RATHER THAN A TIDY-UP.
     // squareTo only squares; drawPoint is what the commit calls, and in TOY it
@@ -2633,6 +2668,9 @@
       || !!shedRun() || loopTypable();
     // AND A DIMENSION STRING IN HAND takes the next point's length (model/15).
     if (!typable && typeof dimTypable === 'function' && dimTypable()) typable = true;
+    // AND A LINE OR SHAPE EDGE IN HAND ON A SECTION OR ELEVATION (elevRun).
+    const onView = !!elevRun();
+    if (onView) typable = true;
     if (lengthBox.disabled === typable) {
       lengthBox.disabled = !typable;
       if (!typable) lengthBox.value = '';
@@ -2666,7 +2704,7 @@
     const cornerEdge = (activeTool === 'floor' && floorCorners.length > 0)
       || (activeTool === 'shape' && shapeCorners.length > 0)
       || (typeof loopArcTypable === 'function' && loopArcTypable());
-    const live = !!cursorWorld && (typable || cornerEdge);
+    const live = onView || (!!cursorWorld && (typable || cornerEdge));
     syncLengthHint(live);
     lengthBox.classList.toggle('live', live);
     if (live && document.activeElement !== lengthBox) {
@@ -2674,7 +2712,9 @@
     } else if (!live && !typable && lengthBox.value) {
       lengthBox.value = '';
     }
-    if (dimReady && document.activeElement !== lengthBox) {
+    if (onView) {
+      // The edge's own length, set above.
+    } else if (dimReady && document.activeElement !== lengthBox) {
       const dim = selection[0].item;
       lengthBox.value = feetLabel(Math.hypot(dim.end.x - dim.start.x, dim.end.z - dim.start.z));
     } else if (stretchReady && document.activeElement !== lengthBox) {

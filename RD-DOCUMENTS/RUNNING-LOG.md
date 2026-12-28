@@ -58,6 +58,17 @@ Guard:  tests/auto-dims-suite-walls.spec.js "two moves of a wall".
 ```
 
 ```
+2026-12-27  R DID NOT OPEN THE LENGTH BOX ON A SECTION (TIMBERHOUSE)
+Seen:   "i'm trying to draw a line in the section but it isn't brining up
+        the length box when i click R".
+Cause:  the LENGTH box only knew the runs drawn on a plan. A LINE or SHAPE
+        on a section or elevation is kept apart, and was never offered.
+Fix:    with one in hand on a view the box opens to R or a digit; ENTER
+        puts the end that far along the way the hand points.
+Guard:  tests/section-typed-length.spec.js.
+```
+
+```
 2026-12-24  A SHOWER STUCK WHERE THE 2X4 MEETS THE 2X6 (NORTH POINT)
 Seen:   "i am trying to move this shower so it is back against the hallway
         wall (to the left) but it is getting stuck where the 2x4 wall meets
