@@ -2254,6 +2254,11 @@
         copy.start = { ...copy.start, x: copy.start.x + out.x, z: copy.start.z + out.z };
         copy.end = { ...copy.end, x: copy.end.x + out.x, z: copy.end.z + out.z };
       }
+      // A PASTED AREA goes on the plan the paste is made on, as a drawn one.
+      if (type === 'shape') {
+        delete copy.view;
+        Object.assign(copy, shapeViewField(copy.levelId, viewNow));
+      }
       // A PASTED NOTE: a whole-number id after the highest (the format reads
       // no other), where the first one stood -- PASTE, then MOVE it, as with
       // a line -- and on the plan the paste is made on.

@@ -169,3 +169,58 @@ test('the SHAPE panel offers DRAFT / NO DRAFT; NO DRAFT is the no-draft layer, D
   await page.locator('[data-shape-draft="draft"]').click();
   expect((await saved(page)).shapes[0].layer).toBe('SHAPE');
 });
+
+// ── THE PLAN AN AREA WAS DRAWN ON ─────────────────────────────────────────
+// jb, 28 Dec 2026, a hatch over the FOUNDATION wall: "the hatch isn't showing
+// on the PDF but was there". An area kept no view, so the sheet filed it on
+// the BASEMENT plan.
+test('an area drawn on FOUNDATION prints on the FOUNDATION sheet, an old one with no view too, and the basement\'s stay on the basement', async ({ page }) => {
+  await page.goto('/LAYOUT.html');
+  await page.waitForFunction(() => document.body.dataset.layoutReady === '1');
+  const got = await page.evaluate(() => {
+    const drawn = (viewId, hasLayerViews = true, levelId = 1) => {
+      const said = [];
+      const real = window.DraftRender2D;
+      window.DraftRender2D = { ...real, drawShape2D: (ctx, toS, shape) => said.push(shape.id) };
+      const a = (id, extra) => ({ id, levelId, points: [], layer: 'SHAPE', ...extra });
+      try {
+        window.DraftPlanComposition.drawPlan(document.createElement('canvas').getContext('2d'), p => p, {
+          levelId, viewId, hasLayerViews, shapeEnv: {},
+          shapes: [a('fdn', { view: 'foundation' }), a('bsmt', { view: 'plan' }), a('old'),
+            a('tile', { flooring: { type: 'tile' } }), a('suite', { suite: true }), a('off', { layer: 'no-draft' }),
+            { ...a('other'), levelId: 99 }],
+        });
+      } finally { window.DraftRender2D = real; }
+      return said;
+    };
+    return { foundation: drawn('foundation'), plan: drawn('plan'), floor: drawn('floor', true, 3), whole: drawn(null, false).length };
+  });
+  expect(got.foundation).toEqual(['fdn', 'old']);
+  expect(got.plan).toEqual(['bsmt', 'old', 'tile', 'suite']);
+  expect(got.floor, 'an old area on a floor layout prints where it did, on the walls plan').toEqual([]);
+  expect(got.whole).toBe(5);
+});
+
+test('a drawn area is filed on the plan showing, shows there alone, and a pasted one goes to the plan it is pasted on', async ({ page }) => {
+  const f = { ...modelDrawing([]), levels: [{ id: 3, name: 'MAIN FL', elev: 0 }, { id: 1, name: 'FOUNDATION', elev: -9 }], activeLevelIdx: 1 };
+  await h.openEditor(page, { drawing: f, bucket: BUCKET, url: '/MODEL.html?mode=day&level=1&view=foundation&left=1&lpane=drafting', webgl: false });
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  const { at } = await zoomTo(page, 30);
+  await page.keyboard.press('a');
+  for (const [x, z] of [[-4, -3], [4, -3], [4, 3], [-4, 3], [-4, -3]]) { await page.mouse.click(...at(x, z)); await page.waitForTimeout(120); }
+  await expect.poll(() => page.evaluate(() => drawing.shapes.map(s => s.view))).toEqual(['foundation']);
+  const shown = view => page.evaluate(v => { goToView(v); return shapes().length; }, view);
+  expect(await page.evaluate(() => shapes().length)).toBe(1);
+  let d = await saved(page);
+  expect(d.shapes[0].view).toBe('foundation');
+  await page.evaluate(() => setSelection([{ type: 'shape', item: drawing.shapes[0] }]));
+  await page.keyboard.press('Control+c');
+  expect(await shown('plan'), 'not on the basement plan').toBe(0);
+  await page.keyboard.press('Control+v');
+  await expect.poll(() => page.evaluate(() => drawing.shapes.map(s => s.view))).toEqual(['foundation', 'plan']);
+  d = await saved(page);
+  expect(d.shapes.map(s => s.view)).toEqual(['foundation', 'plan']);
+  // READ BACK, each is still on its own plan, and one that named none names none.
+  expect(await page.evaluate(d => window.DraftDrawingFormat.shapes([...d.shapes, { ...d.shapes[0], view: undefined }],
+    new Set(d.levels.map(l => l.id))).map(s => s.view ?? null), d)).toEqual(['foundation', 'plan', null]);
+});

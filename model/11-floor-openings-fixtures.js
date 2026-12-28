@@ -528,12 +528,13 @@
     // THE PROPERTY LINE drawn with these corners (model/24).
     if (window.ModelGround?.takesShapeLoop()) return window.ModelGround.commitLot(loop);
     if (floorChoice === 'tray' || floorChoice === 'vault' || floorChoice === 'hole') return commitCeiling(loop, floorChoice);
-    const { levelId } = onActiveLevel();
+    const { levelId, viewId } = onActiveLevel();
     drawing.shapes = drawing.shapes || [];
     const shape = addItem(drawing.shapes, {
       id: newDrawingItemId('shape'),
       points: loop,
       levelId,
+      ...shapeViewField(levelId, viewId),
       sourceLevelId: null,
       flooring: null,
       layer: 'SHAPE',

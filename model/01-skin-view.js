@@ -1448,8 +1448,12 @@
     }
   };
 
-  const shapes = () => (drawing?.shapes || [])
-    .filter(sh => onActiveLevel().byLevel(sh));
+  // An area filed on a plan shows on that plan alone; one saved before areas
+  // were filed shows on every plan of its level, as it always has.
+  const shapes = () => {
+    const f = onActiveLevel();
+    return (drawing?.shapes || []).filter(sh => f.byLevel(sh) && (!sh.view || f.onPlan(sh)));
+  };
 
   // BEAMS AND COLUMNS take the level AND view rule: a foundation beam has no
   // business on the main floor's plan, and the old page files them by view the

@@ -2785,6 +2785,12 @@
   // with no views. Borrowing the wall rule sent every line drawn on a
   // layout to the walls plan, where the layout never shows it.
   const lineHomeView = viewId => viewId || 'plan';
+  // AN AREA IS FILED ON THE PLAN IT WAS DRAWN ON (jb, 28 Dec 2026: "the hatch
+  // isn't showing on the PDF but was there"). It carried no view, so one drawn
+  // on FOUNDATION printed on the BASEMENT sheet. ELECTRIC and STAIR carry no
+  // areas on paper, so one drawn there stays unfiled, as before.
+  const shapeViewField = (levelId, viewId) => (['plan', 'floor', 'foundation'].includes(viewId)
+    && window.DraftLayerViews.layerViewsForLevelId(levelId).some(v => v.id === viewId) ? { view: viewId } : {});
 
   // MODEL.dc.html:3224 `_newDrawingItemId`, and :5982 is why the counter must
   // be BUMPED rather than left to heal itself. The old page's load takes

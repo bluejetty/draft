@@ -1666,6 +1666,9 @@ if (!window.DraftDrawingFormat) {
         id: String(shape?.id || '').trim(),
         points,
         levelId: shapeLevelId,
+        // THE PLAN IT WAS DRAWN ON (jb, 28 Dec 2026). Absent on an area saved
+        // before areas were filed, and on a level with one drawing.
+        ...(['plan', 'floor', 'foundation'].includes(shape?.view) ? { view: shape.view } : {}),
         sourceLevelId: levelId(shape?.sourceLevelId, levelIds),
         flooring: shapeFlooring,
         // A SECONDARY SUITE'S OUTLINE (Movie, 1 Oct: "the user will need to
