@@ -9037,6 +9037,16 @@
     { id: 'foot', label: '1\'' },
   ]);
   const DIMENSION_ROUND_WAYS = Object.freeze([{ id: 'down', label: 'DOWN' }, { id: 'up', label: 'UP' }]);
+  // `2'-0" TYP`: the longest start of it that reads as a length, and the
+  // words after it. Null when it does not start with one.
+  const lengthThenWords = text => {
+    const parts = String(text || '').trim().split(/\s+/);
+    for (let n = parts.length - 1; n > 0; n -= 1) {
+      const read = readLength(parts.slice(0, n).join(' '));
+      if (read.ok && read.inches > 0) return { inches: read.inches, words: parts.slice(n).join(' ').slice(0, 190) };
+    }
+    return null;
+  };
   const dimensionInfo = dims => {
     const F = window.DraftFormatters;
     const box = document.createElement('div');
@@ -9076,7 +9086,21 @@
       field.title = 'Type a length (6, 6-0 1/2, 72", 1.83m) and press ENTER: the window, door or wall at one end moves to make it so';
       const go = () => {
         const parsed = readLength(field.value);
-        if (!parsed.ok) { sayOnStrip(parsed.error); return; }
+        if (!parsed.ok) {
+          // A LENGTH AND WORDS (jb, 27 Dec 2026, 2'-0" TYP typed here): the
+          // length sets it, when it is another one, and the words go on it.
+          const split = lengthThenWords(field.value);
+          if (!split) { sayOnStrip(`${parsed.error} For words alone, use WORDS below.`); return; }
+          if (Math.abs(split.inches / 12 - ft) > 1 / 384 && !driveDimension(split.inches / 12, dim)) {
+            field.value = feetLabel(ft);
+            return;
+          }
+          setDimWords(dim, `<> ${split.words}`, planDimFigure(dim));
+          showSelectionProps();
+          renderObjProp();
+          paint();
+          return;
+        }
         if (driveDimension(parsed.inches / 12, dim)) { showSelectionProps(); renderObjProp(); }
         else field.value = feetLabel(ft);
       };
@@ -9096,7 +9120,7 @@
       const sHint = document.createElement('div');
       sHint.className = 'sel-help';
       sHint.dataset.propRow = 'set-to-hint';
-      sHint.textContent = 'THE WINDOW OR DOOR MOVES; THE WALL CORNER STAYS';
+      sHint.textContent = 'THE WINDOW OR DOOR MOVES; THE WALL CORNER STAYS. WORDS AFTER THE LENGTH (2\'-0" TYP) GO ON THE DIMENSION';
       box.append(sHint);
     }
     const title = document.createElement('div');

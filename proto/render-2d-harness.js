@@ -2386,7 +2386,14 @@ suite('drawDimension2D', 'preview and selected wear their own colours', R => {
   expect('plain', colourOf({}).includes('#233'), true);
   expect('preview', colourOf({ preview: true }).includes('#39f'), true);
   expect('selected', colourOf({ selected: true }).includes('#f60'), true);
-  expect('and selected draws a halo behind it', colourOf({ selected: true }).includes('#fd8'), true);
+  // jb, 27 Dec 2026: "maybe a blue line, but don't change thickness".
+  expect('and selected draws no halo behind it', colourOf({ selected: true }).includes('#fd8'), false);
+  const weightsOf = options => {
+    const ctx = recordingCtx();
+    R.drawDimension2D(ctx, toS, { start: { x: 0, z: 0 }, end: { x: 10, z: 0 } }, options, dimEnv);
+    return sets(ctx, 'lineWidth').join();
+  };
+  expect('nor any heavier line', weightsOf({ selected: true }), weightsOf({}));
 });
 
 // ── dimensionDividePoints2D ── (jb, 10 Nov: "place a 'midpoint snap' on
