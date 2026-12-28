@@ -21,7 +21,7 @@ const MUTANTS = [
     with: "",
     test: "CONSTRUCTION LAYOUT from inside the library opens the house's sheets, the detail just drawn on offer" },
   { file: "model/22-details-strip.js", name: "the house comes back but the page is not opened",
-    find: "    if (goTo || waiting.returnTo === 'layout') {\n",
+    find: "    if (goTo || (waiting.returnTo === 'layout' && !seatId)) {\n",
     with: "    if (waiting.returnTo === 'layout') {\n",
     test: "CONSTRUCTION LAYOUT from inside the library opens the house's sheets, the detail just drawn on offer" },
   { file: "model/21-details-library.js", name: "no way back while a detail is drawn",
