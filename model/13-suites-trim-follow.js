@@ -963,6 +963,8 @@
     // wall and up and down (jb, 17 Dec 2026: "allow it to be selected and
     // moved on the plan and elevation views both").
     if (activeTool === RESTING_TOOL && !e.shiftKey && window.ModelSigns?.elevPress(e, raw, cut)) return true;
+    // SEVERAL AT ONCE (jb, 28 Dec 2026), model/43: SHIFT or ASSEMBLY adds.
+    if (elevAddPress(cx, cy, e)) return true;
     if (activeTool === 'snapshot') {
       if (!elevSnapStart) {
         elevSnapStart = raw;
@@ -1092,6 +1094,8 @@
         }
       }
       if (elevTagSelected) { elevTagSelected = null; showElevMarkProps(); paint(); }
+      // A JOINED LOT, or one of several picked, goes as one (model/43).
+      if (elevPackPress(cx, cy, e)) { elevDimNode = null; return true; }
       // THE POINT WHERE TWO DIMENSIONS MEET, right on its tick (jb, 13 Dec
       // 2026): held for DELETE to take out.
       const node = elevDimNodeAt(cx, cy);
@@ -1197,6 +1201,13 @@
     // A HELD HEADROOM DIMENSION: what it reads, and DELETE (model/15).
     if (elevHeadroomHeld != null && activeCut() && typeof elevHeadroomPropsNode === 'function' && window.ModelProps) {
       window.ModelProps.set('HEADROOM DIMENSION', elevHeadroomPropsNode(String(elevHeadroomHeld)));
+      selectionPanelUp = true;
+      if (typeof renderObjProp === 'function') renderObjProp();
+      return;
+    }
+    const several = activeCut() ? elevPicksPanel() : null;
+    if (several && window.ModelProps) {
+      window.ModelProps.set(several.title, several.node);
       selectionPanelUp = true;
       if (typeof renderObjProp === 'function') renderObjProp();
       return;
@@ -1388,7 +1399,7 @@
   // A HELD VIEW NOTE'S BOX SIZED BY ITS HANDLES (jb, 21 Dec 2026): the plan
   // note's handles and rule (model/01 noteSizeTo), the text point in u/e.
   const elevHeldNotePlate = () => {
-    if (!elevSelected) return null;
+    if (!elevSelected || (typeof elevPicks === 'function' && elevPicks().length > 1)) return null;
     const m = (drawing?.elevationMarks || []).find(x => x.id === elevSelected);
     const plate = m && m.kind === 'note' ? elevNotePlates.find(p => p.id === m.id) : null;
     return plate && plate.box ? { m, plate } : null;
@@ -1761,6 +1772,7 @@
     paint();
   };
   const deleteElevMark = () => {
+    if (elevDeletePicks()) return;
     const list = elevMarks();
     const index = list.findIndex(m => m.id === elevSelected);
     elevSelected = null;

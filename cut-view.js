@@ -3738,7 +3738,9 @@ if (!window.DraftCutView) {
     const notePx = viewNotePx(pxPerFt);
     ctx.save();
     all.forEach(m => {
-      const hot = selected && m.id && m.id === selected;
+      // ONE HELD, OR SEVERAL (MODEL model/43): a list of ids is several.
+      const several = Array.isArray(selected);
+      const hot = selected && m.id && (several ? selected.includes(m.id) : m.id === selected);
       ctx.strokeStyle = hot ? ((opts && opts.selectColor) || '#2f6fd6') : ink;
       ctx.fillStyle = ctx.strokeStyle;
       ctx.lineWidth = hot ? 2 : 1.25;
@@ -3794,7 +3796,7 @@ if (!window.DraftCutView) {
         ctx.stroke();
         // ITS ENDS, HELD: a node at each, the grip that moves that end alone
         // (model/13 elevLineEndAt).
-        if (hot && !isLive) {
+        if (hot && !several && !isLive) {
           ctx.save();
           ctx.setLineDash([]);
           ctx.lineWidth = 1.5;

@@ -2647,6 +2647,9 @@ if (!window.DraftDrawingFormat) {
       return Number.isFinite(u) && Number.isFinite(e) ? { u, e } : null;
     };
     const seen = new Set();
+    // JOINED WITH OTHERS ON ITS VIEW (jb, 28 Dec 2026, MODEL model/43): the
+    // lot's name, kept only on a mark that has one.
+    const joined = m => (/^[\w-]{1,40}$/.test(String(m?.group ?? '')) ? { group: String(m.group) } : {});
     return (Array.isArray(raw) ? raw : []).map(m => {
       const id = String(m?.id ?? '').trim();
       const cut = String(m?.cut ?? '').trim();
@@ -2658,7 +2661,7 @@ if (!window.DraftDrawingFormat) {
         // ITS WEIGHT, STYLE, ARROWS AND COLOUR (jb, 19 Nov: "can we show the
         // LINE OBJ / PROP in the elevations too"): the plan line's own four
         // fields, kept by the plan line's own rule.
-        return { id, cut, kind: 'line', a, b, ...lineStyleFields(m) };
+        return { id, cut, ...joined(m), kind: 'line', a, b, ...lineStyleFields(m) };
       }
       if (m?.kind === 'note') {
         const at = pt(m.at);
@@ -2676,7 +2679,7 @@ if (!window.DraftDrawingFormat) {
         // CAPS, the leader's line, Ctrl+B / I / U. A note without `body` is
         // one from before, and keeps its one plain line.
         const box = typeof m.body === 'string' && m.body.trim() ? noteBoxFields(m) : {};
-        return { id, cut, kind: 'note', at, text, ...(tip ? { tip } : {}), ...end, ...box };
+        return { id, cut, ...joined(m), kind: 'note', at, text, ...(tip ? { tip } : {}), ...end, ...box };
       }
       // A SHAPE AND A DIMENSION drawn over the view (jb, 14 Nov 2026: "allow
       // the AREA / SHAPE and dimension commands to work on those pages too so
@@ -2688,7 +2691,7 @@ if (!window.DraftDrawingFormat) {
         const points = (Array.isArray(m.points) ? m.points : []).map(pt).filter(Boolean);
         if (points.length < 3) return null;
         seen.add(id);
-        return { id, cut, kind: 'shape', points,
+        return { id, cut, ...joined(m), kind: 'shape', points,
           ...(SHAPE_HATCH_IDS.includes(String(m.hatch ?? '')) ? { hatch: String(m.hatch) } : {}),
           ...shapeHatchColor(m.hatchColor),
           ...shapeHatchScale(m.hatchScale),
@@ -2711,7 +2714,7 @@ if (!window.DraftDrawingFormat) {
         const ts = Number(m.textSize);
         const textSize = Number.isFinite(ts) && ts >= 0.25 && ts <= 4 && Math.abs(ts - 1) > 1e-6
           ? { textSize: ts } : {};
-        return { id, cut, kind: 'dim', a, b, la, lb, ...textAt, ...textSize, ...dimensionParts(m),
+        return { id, cut, ...joined(m), kind: 'dim', a, b, la, lb, ...textAt, ...textSize, ...dimensionParts(m),
           ...(m.textFlip === true ? { textFlip: true } : {}), ...(words ? { text: words } : {}) };
       }
       return null;

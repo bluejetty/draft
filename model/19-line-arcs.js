@@ -69,6 +69,11 @@
   function lineConstructionField() {
     return lineArcState.construction && activeTool === 'line' ? { constructionLine: true } : {};
   }
+  // The kind the lines drawn next are, from OBJ / PROP (model/15).
+  function setLineConstruction(on) {
+    lineArcState.construction = on;
+    markArcChoice();
+  }
   const LINE_ARC_MODES = Object.freeze([
     { id: 'straight', label: 'STRAIGHT', title: 'Plain lines, as before' },
     { id: 'arc', label: 'ARC', title: 'The next press ends an arc that leaves the last piece smoothly; on a fresh run, press the end then the point it passes through' },
@@ -875,6 +880,7 @@
       if (key.dataset.toolKey === 'line' && activeTool === 'line' && lineArcState.construction) key.dataset.lineConstructionChoice = '';
       else delete key.dataset.lineConstructionChoice;
     });
+    refreshLineToolProps();
   };
   lineArcKeyMark = () => setTimeout(markArcChoice, 0);
   toolListeners.push(() => lineArcKeyMark());
