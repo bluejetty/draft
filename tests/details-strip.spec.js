@@ -170,6 +170,55 @@ test('EDIT opens the library at the detail, and BACK TO HOUSE brings the house b
   expect((await storedLibrary(page)).lines.some(l => l.id === 'new'), 'and in the browser library').toBe(true);
 });
 
+// FROM A DETAIL TO THE HOUSE'S SHEETS (jb, 27 Dec 2026: "when i went to the
+// construction layout the model pages aren't here how come?").
+test('CONSTRUCTION LAYOUT from inside the library opens the house\'s sheets, the detail just drawn on offer', async ({ page }) => {
+  const sheets = [{ id: 1, name: 'PLANS' }, { id: 2, name: 'SECTIONS' }];
+  await openHouse(page, { file: { ...house(), layout: { sheets, viewports: [], activeSheetId: 1 } } });
+  await loadLibrary(page);
+  await page.locator('[data-details-square="2"]').click();
+  await page.locator('[data-details-edit="2"]').click();
+  await expect.poll(() => page.evaluate(() => drawing.standalone)).toBe('details');
+  await page.evaluate(() => {
+    drawing.lines.push({ id: 'new', levelId: -2, view: 'plan', start: { x: 0, y: 0, z: 0 }, end: { x: 0.5, y: 0, z: 0.5 }, layer: 'draft' });
+    markDirty();
+  });
+  await page.locator('a[data-page][href$="LAYOUT.html"]').click();
+  await page.waitForURL(/LAYOUT\.html/);
+  await expect(page.locator('body')).toHaveAttribute('data-layout-ready', '1', { timeout: 10000 });
+  const d = await h.savedDrawing(page);
+  expect(d.standalone ?? null, 'the house is the drawing').toBeNull();
+  expect(d.lines.map(l => l.id)).toEqual(['h1']);
+  expect(d.layout.sheets.map(s => s.name)).toEqual(['PLANS', 'SECTIONS']);
+  expect(d.linkedDetails.drawing.lines.some(l => l.id === 'new'), 'the detail came along').toBe(true);
+  expect((await storedLibrary(page)).lines.some(l => l.id === 'new'), 'and is kept in the library').toBe(true);
+});
+
+test('BACK TO HOUSE stays on screen with the pane scrolled to the detail\'s card', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 520 });
+  await openHouse(page);
+  await loadLibrary(page);
+  await page.locator('[data-details-square="2"]').click();
+  await page.locator('[data-details-edit="2"]').click();
+  await expect.poll(() => page.evaluate(() => drawing.standalone)).toBe('details');
+  await h.openModelRail(page);
+  const back = page.locator('[data-back-to-house]');
+  await expect(back).toBeVisible();
+  const scrolled = await back.evaluate(b => {
+    let box = b.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (!box) return 0;
+    box.scrollTop = 9999;
+    return box.scrollTop;
+  });
+  expect(scrolled, 'the pane does scroll').toBeGreaterThan(40);
+  const hit = await back.evaluate(b => {
+    const r = b.getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b;
+  });
+  expect(hit, 'and the button is still there to press').toBe(true);
+});
+
 test('PUT ON SHEET goes to LAYOUT holding the detail, and a click places it', async ({ page }) => {
   await openHouse(page);
   await loadLibrary(page);

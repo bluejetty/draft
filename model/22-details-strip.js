@@ -382,8 +382,9 @@
 
   // BACK TO HOUSE: the library kept in this browser's libraries (as SAVE
   // DETAIL keeps it), the house adopted again, and its copy of the library
-  // brought up to date from what was just kept.
-  const backToHouse = async () => {
+  // brought up to date from what was just kept. `goTo`: the page the drafter
+  // pressed from inside the library, opened on the house.
+  const backToHouse = async (goTo = null) => {
     let waiting = null;
     try {
       const file = await window.SharedFileStore.loadNamedFile(HOUSE_WAITING_FILE, HOUSE_WAITING_BUCKET);
@@ -421,9 +422,9 @@
         if (src && names.has(String(src.name || ''))) Object.assign(src, { drawing: libAfter, copiedAt });
       });
     }
-    if (waiting.returnTo === 'layout') {
+    if (goTo || waiting.returnTo === 'layout') {
       await save();
-      window.location.href = './LAYOUT.html';
+      window.location.href = goTo || './LAYOUT.html';
       return true;
     }
     detailsStripOpen = true;

@@ -124,6 +124,18 @@ Guard:  tests/hologram-shelves.spec.js
 ```
 
 ```
+2026-12-27  THE SHEETS WERE GONE FROM INSIDE A DETAIL (TIMBERHOUSE)
+Seen:   "when i went to the construction layout the model pages aren't here
+        how come?" -- and "how do i go back to the model area?".
+Cause:  a detail is drawn in the library's own file while the house waits, so
+        CONSTRUCTION LAYOUT opened the library's blank sheet; and BACK TO HOUSE
+        scrolled away with the pane.
+Fix:    leaving the library for another page keeps it, brings the house back
+        and opens the page on the house; the button stays on screen.
+Guard:  tests/details-strip.spec.js.
+```
+
+```
 2026-12-18  SAVE AS DID NOTHING IN THE WIREFRAME (NORTH POINT)
 Seen:   "can we allow the user to SAVE AS in the wireframe too".
 Cause:  the WIREFRAME page (BONEYARD.html) never wired its top bar's file
