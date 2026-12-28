@@ -691,6 +691,18 @@
       canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerType: 'mouse' }));
       return;
     }
+    // A LINE OR SHAPE EDGE ON A SECTION OR ELEVATION (model/13 elevTypedRun).
+    // An empty box is the ENTER that ends it, as below.
+    if (elevRun() && String(lengthBox.value).trim() !== '') {
+      const parsed = readLength(lengthBox.value);
+      if (!parsed.ok) { sayOnStrip(parsed.error); return; }
+      if (!(parsed.inches > 0)) { sayOnStrip('Type a length over zero.'); return; }
+      if (!elevTypedRun(parsed.inches / 12)) { sayOnStrip('Point away from the start first.'); return; }
+      lengthBox.blur();
+      stripRefresh();
+      paint();
+      return;
+    }
     if (stretchTypable()) { stretchByTyped(); return; }
     if (moveTypedReady()) { moveByTyped(); return; }
     // A DIMENSION STRING'S NEXT POINT, TYPED (model/15 dimTypedPress). An
