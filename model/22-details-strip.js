@@ -717,8 +717,6 @@
 
   const buildDetailsStrip = () => {
     watchStripSnapshots();
-    // THE CARD IN OBJ / PROP GOES WITH THE LIBRARY.
-    if (drawing?.standalone !== 'details' && document.getElementById('objprop')?.dataset.objpropKind === 'detail') renderObjProp();
     if (typeof syncDetailsWay === 'function') syncDetailsWay();
     let strip = document.getElementById('details-strip');
     if (!strip) {
