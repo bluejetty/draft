@@ -35,17 +35,6 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
-2026-12-27  R DID NOT OPEN THE LENGTH BOX ON A SECTION (TIMBERHOUSE)
-Seen:   "i'm trying to draw a line in the section but it isn't brining up
-        the length box when i click R".
-Cause:  the LENGTH box only knew the runs drawn on a plan. A LINE or SHAPE
-        on a section or elevation is kept apart, and was never offered.
-Fix:    with one in hand on a view the box opens to R or a digit; ENTER
-        puts the end that far along the way the hand points.
-Guard:  tests/section-typed-length.spec.js.
-```
-
-```
 2026-12-26  THE SECOND UNDO LEFT THE DIMENSIONS BEHIND (FOUND BY A TEST)
 Seen:   not seen by jb; found testing the interior row on suites. Two moves
         with AUTO DIMS on, two UNDOs: the walls went back and the strings of
@@ -55,6 +44,17 @@ Cause:  each re-lay made a new list of dimensions, and the step before still
 Fix:    the list is thinned where it stands (model/12 keepDims). Branch:
         claude/auto-dims-suite-walls.
 Guard:  tests/auto-dims-suite-walls.spec.js "two moves of a wall".
+```
+
+```
+2026-12-27  R DID NOT OPEN THE LENGTH BOX ON A SECTION (TIMBERHOUSE)
+Seen:   "i'm trying to draw a line in the section but it isn't brining up
+        the length box when i click R".
+Cause:  the LENGTH box only knew the runs drawn on a plan. A LINE or SHAPE
+        on a section or elevation is kept apart, and was never offered.
+Fix:    with one in hand on a view the box opens to R or a digit; ENTER
+        puts the end that far along the way the hand points.
+Guard:  tests/section-typed-length.spec.js.
 ```
 
 ```
