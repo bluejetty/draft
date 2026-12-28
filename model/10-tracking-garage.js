@@ -1294,6 +1294,15 @@
     // "stuff should glow when i mouse over so i know its magnetic snapable").
     // THE SELECTION'S OWN CORNER UNDER THE HAND, before the press: the
     // circle the press will take hold of exactly (moveGrabAt).
+    // THE POINTER'S END OF A PICKED NOTE, ringed where a press takes it.
+    const tipHover = !moveDrag && !moveState?.drag && cursorWorld && activeTool === RESTING_TOOL
+      && pickedNotePartAt(cursorWorld) === 'tip' ? pickedPointerNote().anchor : null;
+    if (tipHover) {
+      canvas.removeAttribute('data-snap-node');
+      paintDonut({ x: tipHover.x, y: 0, z: tipHover.z }, 'grab');
+      grabMark(tipHover);
+      return;
+    }
     const grabHover = moveState?.on && !moveState.drag && !moveState.roof && cursorWorld ? moveGrabAt(cursorWorld) : null;
     if (grabHover) {
       canvas.removeAttribute('data-snap-node');

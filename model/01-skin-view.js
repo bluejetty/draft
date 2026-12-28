@@ -1138,7 +1138,11 @@
   // (noteBoxScreen2D), the one the painter draws in, so the pick and the
   // picture cannot disagree; the leader is picked within a few px of it.
   const NOTE_LEADER_GRAB_PX = 5;
-  const NOTE_TIP_GRAB_PX = 8;
+  // THE POINTER'S END IS EASY TO TAKE (jb, 27 Dec 2026: "i grab the text to
+  // move the text, and if i grab the pointer on the end it moves the
+  // pointer ... not quite sure where i need to grab it"): this far round it,
+  // and a picked note wears a round handle there (paintNoteTipHandle).
+  const NOTE_TIP_GRAB_PX = 14;
   // What a drag of a selection moves as one piece.
   const MOVE_TOGETHER = new Set(['line', 'note']);
   const noteBox = note => window.DraftRender2D.noteBoxScreen2D(ctx, toS(note.anchor), toS(note.text), note, view.scale, textInk());
@@ -1217,6 +1221,40 @@
     boxOf: () => noteBox(md.note),
     setText: ts => { md.note.text = { ...md.text, ...toWorld(ts.x, ts.y) }; },
   });
+  // WHAT A PRESS ON A PICKED NOTE TAKES: 'tip' round the pointer's end or on
+  // the half of its line nearer that end, 'text' on the words or the other
+  // half, null off the note. Words lying over the end win but close to it.
+  const notePartOf = (p, a, t, b) => {
+    const toTip = Math.hypot(a.x - p.x, a.y - p.y);
+    const onWords = p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom;
+    if (toTip <= (onWords ? NOTE_TIP_GRAB_PX / 2 : NOTE_TIP_GRAB_PX)) return 'tip';
+    if (onWords) return 'text';
+    const onLine = window.DraftGeometry2D.pointToSegment({ x: p.x, z: p.y },
+      { start: { x: a.x, z: a.y }, end: { x: t.x, z: t.y } }).d <= NOTE_LEADER_GRAB_PX;
+    return onLine ? (toTip < Math.hypot(t.x - p.x, t.y - p.y) ? 'tip' : 'text') : null;
+  };
+  // The one picked note with a pointer, and the part of it under a point.
+  const pickedPointerNote = () => (selection.length === 1 && selection[0].type === 'note'
+    && selection[0].item.end !== 'none' ? selection[0].item : null);
+  const pickedNotePartAt = worldPt => {
+    const note = worldPt && pickedPointerNote();
+    if (!note) return null;
+    const b = noteBox(note);
+    return notePartOf(toS(worldPt), toS(note.anchor), b.leaderFrom || toS(note.text), b);
+  };
+  const paintNoteTipHandle = (c, at, ink, paper) => {
+    if (!at) return;
+    c.save();
+    c.setLineDash([]);
+    c.lineWidth = 1.5;
+    c.strokeStyle = ink;
+    c.fillStyle = paper;
+    c.beginPath();
+    c.arc(at.x, at.y, 5, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.restore();
+  };
   const noteAt = worldPt => {
     const p = toS(worldPt);
     return notes().slice().reverse().find(note => {

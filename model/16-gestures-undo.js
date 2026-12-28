@@ -1275,11 +1275,11 @@
         return;
       }
     }
-    const noteGrab = noteAt(at);
+    // The picked note answers before another lying over it.
+    const heldPart = pickedNotePartAt(at);
+    const noteGrab = heldPart ? pickedPointerNote() : noteAt(at);
     if (noteGrab && selection.some(entry => entry.item === noteGrab)) {
-      const tip = toS(noteGrab.anchor), here = toS(at);
-      const part = noteGrab.end === 'none' ? 'whole'
-        : Math.hypot(tip.x - here.x, tip.y - here.y) <= NOTE_TIP_GRAB_PX ? 'tip' : 'text';
+      const part = noteGrab.end === 'none' ? 'whole' : heldPart || 'text';
       moveDrag = {
         kind: 'note', note: noteGrab, before: { ...noteGrab }, part,
         grab: at, anchor: { ...noteGrab.anchor }, text: { ...noteGrab.text },

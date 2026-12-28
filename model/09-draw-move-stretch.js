@@ -1899,7 +1899,8 @@
     return pts;
   };
   const moveGrabAt = at => {
-    if (!at || !selection.length) return null;
+    // A picked pointer note's ends are not the whole note's grab.
+    if (!at || !selection.length || pickedPointerNote()) return null;
     const node = reachFt(NODE_REACH), tip = Math.max(node, SUITE_TIP_GRAB_PX / view.scale);
     let best = null;
     moveGrabPoints().forEach(p => {
@@ -2398,6 +2399,10 @@
       // A PICKED BEAM ROW'S END SQUARE is the SELECT press's (model/16,
       // beamEndAt): that end alone, MOVE lit or not.
       if (beamEndAt(at)) return;
+      // SO IS A PICKED NOTE WITH A POINTER, pressed on the note (jb, 27 Dec
+      // 2026: "it moves the line and text as one unit"): its words move the
+      // words, its pointer's end moves the end. A press off it moves it whole.
+      if (pickedNotePartAt(at)) return;
       event.stopImmediatePropagation();
       event.preventDefault();
       // A DOOR OR WINDOW SLIDES ALONG ITS WALL (Movie, 19 Oct: "i'm trying
