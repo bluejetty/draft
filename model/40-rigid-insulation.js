@@ -24,7 +24,8 @@
 // (rigidInsulationRecords); this file is the key, its pop-up and the rigidPanel.
 //
 // THE RIGID_KEY sits in BUILD after WINDOW WELL, and is down (faded) everywhere but
-// a SECTION -- an elevation has no foundation cut to hang it on. Hovering it
+// a SECTION and the FOUNDATION plan (jb, 28 Dec 2026: "we should allow that on
+// the FOUNDATION plan too") -- an elevation has no foundation cut to hang it on. Hovering it
 // opens UNDER SLAB / FOOTING / FOUNDATION WALL; a choice adds that kind with
 // its usual stack (or holds the one already there) and opens OBJ / PROP.
 // A rigidPress on a board in the section holds it, DELETE takes it off, UNDO
@@ -47,6 +48,9 @@
     const cut = activeCut();
     return !!cut && (drawing.cuts || []).includes(cut);
   };
+  const rigidIsFoundation = () => !!drawing && !rigidIsSection()
+    && typeof activeViewId === 'function' && activeViewId() === 'foundation';
+  const rigidIsHere = () => rigidIsSection() || rigidIsFoundation();
   const rigidList = () => {
     if (!Array.isArray(drawing.rigidInsulation)) drawing.rigidInsulation = [];
     return drawing.rigidInsulation;
@@ -93,11 +97,13 @@
     return key;
   };
   const RIGID_TITLE_ON = 'RIGID INSULATION \u2014 under the slab, off the footing or up the foundation wall. Hover to choose.';
-  const RIGID_TITLE_OFF = 'RIGID INSULATION \u2014 open a SECTION to rigidAdd it.';
+  const RIGID_TITLE_OFF = 'RIGID INSULATION \u2014 open a SECTION or the FOUNDATION plan to add it.';
   const rigidSync = () => {
     const key = rigidEnsureKey();
-    const on = rigidIsSection();
+    const on = rigidIsHere();
     if (!on && rigidHeld) rigidHeld = null;
+    // ON THE PLAN, picking anything else lets it go, so DELETE is the pick's.
+    if (rigidHeld && selection.length && rigidIsFoundation()) rigidHeld = null;
     if (key) {
       if (key.disabled === on) key.disabled = !on;
       const t = on ? RIGID_TITLE_ON : RIGID_TITLE_OFF;
@@ -191,7 +197,7 @@
     return true;
   };
   function rigidAdd(kind) {
-    if (!RIGID_KINDS.includes(kind) || !rigidIsSection()) return;
+    if (!RIGID_KINDS.includes(kind) || !rigidIsHere()) return;
     if (!rigidRaw(kind)) {
       const item = { id: `rigid-${kind}`, kind, ...RIGID_DEFAULTS[kind] };
       rigidList().push(item);
@@ -217,6 +223,11 @@
     if (rigidRelease()) paint();
     return false;
   };
+  // ON THE FOUNDATION PLAN there is no board to press, so a press on the
+  // drawing lets it go; the RIGID key holds it again.
+  document.addEventListener('pointerdown', e => {
+    if (rigidHeld && e.button === 0 && e.target === canvas && rigidIsFoundation()) { rigidRelease(); paint(); }
+  }, true);
   const rigidRemove = () => {
     const kind = rigidHeld;
     rigidHeld = null;
@@ -372,14 +383,15 @@
     hint.textContent = kind === 'underslab'
       ? 'EVERY SECTION SHOWS IT. WHERE IT STOPS SHORT OF THE WHOLE SLAB, THE FOUNDATION PLAN SHOWS THE EDGE AS A DOTTED LINE.'
       : kind === 'footing'
-        ? 'A WING OFF THE OUTSIDE OF THE FOOTING, SLOPED DOWN AND AWAY SO WATER RUNS OFF IT.'
-        : 'UP THE OUTSIDE FACE OF THE FOUNDATION WALL, FOOTING TO TOP OF CONCRETE.';
+        ? 'A WING OFF THE OUTSIDE OF THE FOOTING, SLOPED DOWN AND AWAY SO WATER RUNS OFF IT. THE FOUNDATION PLAN SHOWS ITS EDGE AS A DOTTED LINE.'
+        : 'UP THE OUTSIDE FACE OF THE FOUNDATION WALL, FOOTING TO TOP OF CONCRETE. IT SHOWS ON THE SECTIONS.';
     box.append(hint);
     return box;
   };
 
   window.ModelRigid = Object.freeze({
     held: () => rigidHeld,
+    here: rigidIsHere,
     press: rigidPress,
     release: rigidRelease,
     remove: rigidRemove,

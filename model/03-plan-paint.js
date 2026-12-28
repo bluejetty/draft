@@ -2699,7 +2699,7 @@
     if (syncDragLength) syncDragLength();
     // REGISTRATION's box, outside the timed paint body: it is DOM, not ink.
     paintRegistration();
-    // THE RIGID KEY is up on a SECTION only (model/40).
+    // THE RIGID KEY is up on a SECTION and on FOUNDATION (model/40).
     if (window.ModelRigid) window.ModelRigid.sync();
     sealDrawnChain();
     // THE RAILS' FOOTPRINT, read outside the timed paint body too. Reading it

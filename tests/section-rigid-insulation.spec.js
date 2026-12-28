@@ -256,3 +256,102 @@ test('the FOUNDATION plan dots the strip\'s edge 4 ft in, as it does the gap\'s'
   expect(Math.min(...zs)).toBeCloseTo(8 / 12 + 4, 2);
   expect(Math.max(...zs)).toBeCloseTo(20 - 8 / 12 - 4, 2);
 });
+
+// ON FOUNDATION TOO (jb, 28 Dec 2026): "we should allow that on the FOUNDATION
+// plan too. (are we showing dotted lines if they pick the 4ft on the outside
+// (or also on the inside ...)".
+const attr = (page, name) => page.evaluate(n => Number(document.getElementById('plan').getAttribute(n) || 0), name);
+test('RIGID works on the FOUNDATION plan: both dotted lines, OBJ / PROP, DELETE, and a press lets go', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await open(page, '/MODEL.html?left=1&lpane=build&level=1&view=foundation');
+  const key = page.locator('[data-rigid-key]');
+  await expect(key).toBeEnabled();
+  await key.hover();
+  await page.locator('[data-rigid-pop-choice="underslab"]').click();
+  await expect(page.locator('[data-rigid-props="underslab"]')).toBeVisible();
+  expect(await attr(page, 'data-rigid-gap')).toBe(0);
+  await page.locator('[data-rigid-where="strip"]').click();
+  await expect.poll(() => attr(page, 'data-rigid-gap')).toBe(4);
+  expect(await attr(page, 'data-rigid-wing')).toBe(0);
+  await key.hover();
+  await page.locator('[data-rigid-pop-choice="footing"]').click();
+  await expect(page.locator('[data-rigid-props="footing"]')).toBeVisible();
+  await expect.poll(() => attr(page, 'data-rigid-wing')).toBe(4);
+  // 20" footing on 8" concrete: 6" past the wall, then the 4 ft.
+  const xs = await page.evaluate(() => {
+    const FO = window.DraftFootingOutline;
+    return FO.rigidWingLines({ walls: drawing.walls, levelId: 1 }, FO.rigidWingFt(drawing)).flatMap(s => [s.start.x, s.end.x]);
+  });
+  expect(Math.min(...xs)).toBeCloseTo(-4.5, 2);
+  expect(Math.max(...xs)).toBeCloseTo(34.5, 2);
+  // DELETE takes the held one off, UNDO brings it back.
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('Delete');
+  await expect.poll(() => attr(page, 'data-rigid-wing')).toBe(0);
+  expect(await attr(page, 'data-rigid-gap')).toBe(4);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => attr(page, 'data-rigid-wing')).toBe(4);
+  // LET GO by a press on the drawing: DELETE is then not the insulation's.
+  await key.hover();
+  await page.locator('[data-rigid-pop-choice="footing"]').click();
+  expect(await page.evaluate(() => window.ModelRigid.held())).toBe('footing');
+  const box = await page.locator('#plan').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  expect(await page.evaluate(() => window.ModelRigid.held())).toBe(null);
+  await page.keyboard.press('Delete');
+  expect(await page.evaluate(() => drawing.rigidInsulation.map(r => r.kind))).toEqual(['underslab', 'footing']);
+  expect(errors).toEqual([]);
+});
+
+test('how far out the footing line goes, and a garage has none', async ({ page }) => {
+  await open(page, '/MODEL.html?left=1&level=1&view=foundation');
+  const got = await page.evaluate(() => {
+    const FO = window.DraftFootingOutline, house = drawing.walls;
+    const ends = walls => FO.rigidWingLines({ walls, levelId: 1 }, 4).flatMap(s => [s.start.x, s.end.x]);
+    const G = (id, a, b) => ({ ...house[4], id, start: { x: a[0], y: 0, z: a[1] }, end: { x: b[0], y: 0, z: b[1] }, body: 'garage' });
+    const garage = [G(901, [30, 0], [50, 0]), G(902, [50, 0], [50, 20]), G(903, [50, 20], [30, 20])];
+    return { reach: [FO.rigidWingFt({ rigidInsulation: [{ kind: 'footing' }] }), FO.rigidWingFt({ rigidInsulation: [] }),
+      FO.rigidWingFt({ rigidInsulation: [{ kind: 'footing', reachFt: 6 }] })],
+    alone: Math.max(...ends(house)), withGarage: Math.max(...ends([...house, ...garage])) };
+  });
+  expect(got.reach).toEqual([4, 0, 6]);
+  expect(got.alone).toBeCloseTo(34.5, 2);
+  expect(got.withGarage).toBeLessThan(35);
+});
+
+// THE PRINTED SHEET: how many dotted pieces (setLineDash 1.5, 3) it draws.
+test('the FOUNDATION sheet prints both dotted lines', async ({ page }) => {
+  const saved = HOUSE({ layout: { auto: true }, rigidInsulation: [
+    { id: 'a', kind: 'underslab', layers: 2, layerIn: 1.5, gapFt: 0, stripFt: 4 },
+    { id: 'b', kind: 'footing', layers: 2, layerIn: 2, reachFt: 4, slopeInPerFt: 0.5 }] });
+  await page.addInitScript(() => {
+    const proto = CanvasRenderingContext2D.prototype, dash = proto.setLineDash, move = proto.moveTo;
+    let dotted = false;
+    window.dottedPieces = 0;
+    proto.setLineDash = function (d) { dotted = d.length === 2 && d[0] === 1.5 && d[1] === 3; return dash.call(this, d); };
+    proto.moveTo = function (...a) { if (dotted) window.dottedPieces += 1; return move.apply(this, a); };
+  });
+  const ready = () => page.waitForFunction(() => document.body.dataset.layoutReady === '1');
+  const drawnOn = async rigid => {
+    await page.goto('/LAYOUT.html');
+    await ready();
+    await page.evaluate(async d => {
+      await window.SharedFileStore.saveSharedFile(new File([JSON.stringify(d)], 'model-drawing.json', { type: 'application/json' }), 'model-drawing');
+    }, { ...saved, rigidInsulation: rigid });
+    await page.reload();
+    await ready();
+    const sheets = page.locator('[data-layout-sheet]');
+    await expect.poll(() => sheets.count()).toBeGreaterThan(1);
+    const at = await sheets.evaluateAll(els => els.findIndex(e => /FOUNDATION/i.test(e.textContent || e.title || '')));
+    expect(at).toBeGreaterThanOrEqual(0);
+    await page.evaluate(() => { window.dottedPieces = 0; });
+    await sheets.nth(at).click();
+    await page.waitForTimeout(400);
+    return page.evaluate(() => window.dottedPieces);
+  };
+  expect(await drawnOn([])).toBe(0);
+  const inside = await drawnOn(saved.rigidInsulation.slice(0, 1));
+  expect(inside).toBeGreaterThan(0);
+  expect(await drawnOn(saved.rigidInsulation)).toBe(inside * 2);
+});

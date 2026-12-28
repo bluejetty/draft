@@ -3512,7 +3512,7 @@
     if (e.key === 'Delete' || e.key === 'Backspace') {
       if (activeCut() && elevDimNode) { e.preventDefault(); joinElevDims(); return; }
       if (activeCut() && elevHeadroomHeld != null) { e.preventDefault(); deleteElevHeadroom(); return; }
-      if (activeCut() && window.ModelRigid && window.ModelRigid.held()) { e.preventDefault(); window.ModelRigid.remove(); return; }
+      if (window.ModelRigid && window.ModelRigid.held() && window.ModelRigid.here()) { e.preventDefault(); window.ModelRigid.remove(); return; }
       if (activeCut() && elevSelected) { e.preventDefault(); deleteElevMark(); return; }
       if (!selection.length) return;
       e.preventDefault();

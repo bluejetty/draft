@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// MUTATION GATE for the under-slab insulation's outer strip (jb, 28 Dec
+// MUTATION GATE for the rigid insulation's outer strip and FOUNDATION lines (jb, 28 Dec
 // 2026). Each row breaks one line, runs the one test that should notice, and
 // restores the file from HEAD.
 //
@@ -50,6 +50,46 @@ const MUTANTS = [
     find: "else if (r.stripFt > 0) patch.stripFt = 0;",
     with: "",
     test: 'crushed stone between' },
+  { file: 'model/40-rigid-insulation.js',
+    name: "RIGID is faded on FOUNDATION",
+    find: "const rigidIsHere = () => rigidIsSection() || rigidIsFoundation();",
+    with: "const rigidIsHere = () => rigidIsSection();",
+    test: 'RIGID works on the FOUNDATION plan' },
+  { file: 'model/13-suites-trim-follow.js',
+    name: "OBJ / PROP stays shut on FOUNDATION",
+    find: "window.ModelRigid.held() && window.ModelRigid.here() && window.ModelProps",
+    with: "window.ModelRigid.held() && activeCut() && window.ModelProps",
+    test: 'RIGID works on the FOUNDATION plan' },
+  { file: 'model/16-gestures-undo.js',
+    name: "DELETE does nothing on FOUNDATION",
+    find: "window.ModelRigid.held() && window.ModelRigid.here())",
+    with: "window.ModelRigid.held() && activeCut())",
+    test: 'RIGID works on the FOUNDATION plan' },
+  { file: 'model/40-rigid-insulation.js',
+    name: "a press on the plan keeps it held",
+    find: "e.target === canvas && rigidIsFoundation()",
+    with: "e.target === null && rigidIsFoundation()",
+    test: 'RIGID works on the FOUNDATION plan' },
+  { file: 'footing-outline.js',
+    name: "the outside line stops short of the footing",
+    find: "footingWidthIn: () => widthIn + reachFt * 24 })",
+    with: "footingWidthIn: () => reachFt * 24 })",
+    test: 'how far out the footing line goes' },
+  { file: 'footing-outline.js',
+    name: "a garage gets a wing",
+    find: ".filter(r => String(r.wall.body || '').trim() !== 'garage')",
+    with: "",
+    test: 'how far out the footing line goes' },
+  { file: 'footing-outline.js',
+    name: "the wing is drawn indoors too",
+    find: "return len >= EPS && !indoors(",
+    with: "return len >= EPS || !indoors(",
+    test: 'RIGID works on the FOUNDATION plan' },
+  { file: 'layout-plan.js',
+    name: "the sheet leaves the outside line off",
+    find: "        ...window.DraftFootingOutline.rigidWingLines(",
+    with: "        ...[] && window.DraftFootingOutline.rigidGapLines(",
+    test: 'the FOUNDATION sheet prints both dotted lines' },
 ];
 const run = name => {
   try {
