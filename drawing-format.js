@@ -3855,6 +3855,20 @@ if (!window.DraftDrawingFormat) {
       ? boneyardShelves(drawing.boneyardShelves).filter(shelf => shelf.detail).map(shelf => shelf.id) : []);
     return { levelIds, cutIds, detailShelfIds };
   };
+  // THE LINE ROUND A LIBRARY DETAIL ON A SHEET (jb, 27 Dec 2026: "if we could
+  // put it BLACK DOTTED, i probably would just leave it like that or maybe
+  // [edit] it a bit"). Only what differs from the plain one -- fine, dashed,
+  // black, on -- is written, so an untouched detail carries no key.
+  const cleanFrameLine = raw => {
+    if (!raw || typeof raw !== 'object') return null;
+    const style = oneOf(raw.style, ['solid', 'dotdash', 'dotted'], null);
+    const weight = [1, 3, 4, 5, 6].includes(Number(raw.weight)) ? Number(raw.weight) : null;
+    const hex = String(raw.color ?? '').trim().toLowerCase();
+    const color = /^#[0-9a-f]{6}$/.test(hex) && hex !== '#000000' ? hex : null;
+    const out = { ...(raw.off === true ? { off: true } : {}), ...(style ? { style } : {}),
+      ...(weight ? { weight } : {}), ...(color ? { color } : {}) };
+    return Object.keys(out).length ? out : null;
+  };
   const layout = (raw, hostLevelIds, hostCutIds = new Set()) => {
     const seen = new Set();
     const sources = layoutSources(raw?.sources);
@@ -3974,7 +3988,8 @@ if (!window.DraftDrawingFormat) {
         const shelfId = Number(viewport?.shelfId);
         if (!refs || !Number.isInteger(shelfId) || !refs.detailShelfIds.has(shelfId)) return null;
         seen.add(id);
-        return { ...base, shelfId };
+        const frameLine = cleanFrameLine(viewport?.frameLine);
+        return { ...base, shelfId, ...(frameLine ? { frameLine } : {}) };
       }
       // A 3D VIEW (jb, 27 Nov 2026: "the user can put them in Construction
       // plans too"): the house as the 3D viewer draws it from the camera
@@ -4330,6 +4345,7 @@ if (!window.DraftDrawingFormat) {
     projectFolderName,
     checkEnvelope,
     cleanTextSize,
+    cleanFrameLine,
     point,
     levelId,
     levels,

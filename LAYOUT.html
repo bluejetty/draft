@@ -4381,6 +4381,8 @@ class Component extends PageLogic {
           layersOff: this._viewportLayersOff(viewport),
         });
         ctx.restore();
+        this._paintFrameLine(ctx, viewport, found.card.crop
+          ? { x: panX + full.xIn * zoom, y: panY + full.yIn * zoom, w: full.wIn * zoom, h: full.hIn * zoom } : px, px, zoom);
       }
     } else if (isAreaTag(viewport)) {
       this._paintAreaTag(ctx, viewport, px, zoom, opts);
@@ -4542,7 +4544,8 @@ class Component extends PageLogic {
     // WHERE IT CAME FROM, on the desk only: a window from another file says
     // which, and when it was copied, so a stale one can be seen.
     const src = viewport.source != null ? this._sourceById(viewport.source) : null;
-    if (src && !src.suite) {
+    // Switched off by SHOW FILE NAME on its right-click menu.
+    if (src && !src.suite && this._fileNameShown()) {
       const stamp = this._sourceStamp(src);
       ctx.fillStyle = '#5980a6';
       ctx.font = `600 10px 'Barlow Condensed', sans-serif`;
@@ -5403,6 +5406,100 @@ class Component extends PageLogic {
     this._openContextMenu(hit ? this._viewportMenuItems(hit) : this._paperMenuItems(), e.clientX, e.clientY);
   }
 
+  // ── THE LINE ROUND A LIBRARY DETAIL ──────────────────────────────────
+  //
+  // Where the drawing stops, as the frame does in the library: the card's
+  // frame when it crops, the window otherwise, whichever is the smaller. Ink,
+  // not desk furniture: it prints, and goes out in the PDF and the DXF.
+  _frameLineOf(viewport) {
+    const own = viewport.frameLine || {};
+    return { off: own.off === true, style: own.style || 'dashed', weight: own.weight || 2, color: own.color || '#000000' };
+  }
+
+  _paintFrameLine(ctx, viewport, frame, win, zoom) {
+    const line = this._frameLineOf(viewport);
+    if (line.off || !window.DraftLineStyles) return;
+    const x0 = Math.max(frame.x, win.x), y0 = Math.max(frame.y, win.y);
+    const x1 = Math.min(frame.x + frame.w, win.x + win.w), y1 = Math.min(frame.y + frame.h, win.y + win.h);
+    if (!(x1 > x0) || !(y1 > y0)) return;
+    const pen = window.DraftLineStyles.strokeFor(line, { inkScale: zoom / PRINT_PX_PER_IN });
+    ctx.save();
+    if ('dxfLayer' in ctx) ctx.dxfLayer = 'A-DETL';
+    ctx.strokeStyle = pen.color;
+    ctx.lineWidth = pen.lineWidth;
+    ctx.setLineDash(pen.dash);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y0);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x0, y1);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _setFrameLine(id, patch) {
+    this.setState({
+      viewports: this.state.viewports.map(viewport => {
+        if (viewport.id !== id) return viewport;
+        const { frameLine, ...rest } = viewport;
+        const next = window.DraftDrawingFormat.cleanFrameLine({ ...(frameLine || {}), ...patch });
+        return next ? { ...rest, frameLine: next } : rest;
+      }),
+      auto: false,
+    }, () => { this._persistLayout(); this._draw(); });
+  }
+
+  _openFrameLineCard(id, clientX, clientY) {
+    this._layersCard = { id, frameLine: true, left: clientX, top: clientY };
+    this._paintLayersCard();
+  }
+
+  _paintFrameLineRows(card, viewport, el, chip, row) {
+    const LS = window.DraftLineStyles;
+    const line = this._frameLineOf(viewport);
+    const id = viewport.id;
+    card.append(el('div', 'lay-layers-note', 'THIS DETAIL ONLY \u00b7 IT PRINTS'));
+    const sw = row('FRAME LINE', line.off ? 'OFF' : 'ON', 'The line round this detail', () => this._setFrameLine(id, { off: !line.off }));
+    sw.dataset.frameLineSwitch = '';
+    card.append(sw);
+    const picks = (head, key, list, now) => {
+      card.append(el('div', 'lay-layers-section', head));
+      const grid = el('div', 'lay-layers-advanced');
+      list.forEach(({ id: value, name }) => {
+        const button = chip(name, false, `${head}: ${name}`, () => this._setFrameLine(id, { [key]: value, off: false }));
+        button.classList.toggle('on', value === now);
+        button.setAttribute('aria-pressed', String(value === now));
+        button.dataset[key === 'style' ? 'frameLineStyle' : 'frameLineWeight'] = String(value);
+        grid.append(button);
+      });
+      card.append(grid);
+    };
+    picks('LINETYPE', 'style', LS.STYLES, line.style);
+    picks('LINE WEIGHT', 'weight', LS.WEIGHTS, line.weight);
+    card.append(el('div', 'lay-layers-section', 'COLOUR'));
+    const inks = el('div', 'lay-layers-advanced');
+    const pick = el('input');
+    pick.type = 'color';
+    pick.value = line.color;
+    pick.setAttribute('aria-label', 'Frame line colour');
+    pick.dataset.frameLineColour = '';
+    pick.addEventListener('change', () => this._setFrameLine(id, { color: pick.value, off: false }));
+    const black = chip('BLACK', false, 'Back to black', () => this._setFrameLine(id, { color: null }));
+    black.classList.toggle('on', line.color === '#000000');
+    inks.append(pick, black);
+    card.append(inks);
+  }
+
+  _fileNameShown() {
+    try { return localStorage.getItem('layout.fileName') !== '0'; } catch (e) { return true; }
+  }
+
+  _toggleFileName() {
+    try { localStorage.setItem('layout.fileName', this._fileNameShown() ? '0' : '1'); } catch (e) {}
+    this._draw();
+  }
+
   _viewportMenuItems(viewport) {
     const id = viewport.id;
     const list = this._sheetViewports();
@@ -5433,6 +5530,15 @@ class Component extends PageLogic {
       ...(src && !src.library && !src.suite ? [{ key: 'reload-from-file', label: 'RELOAD FROM FILE', on: true,
         title: `Pick ${src.name} again to bring its changes onto every window from it`,
         run: () => this._askSourceFile(src.id) }] : []),
+      ...(isLibDetail(viewport) ? [{ key: 'frame-line', label: 'FRAME LINE', on: true,
+        title: 'The line round this detail: on or off, its linetype, weight and colour. It prints',
+        run: (x, y) => this._openFrameLineCard(id, x, y) }] : []),
+      // THE BLUE FILE NAME ON THESE WINDOWS (jb, 27 Dec 2026: "can we make it
+      // so that text in blue on the top can be not shown ... ON or OFF"):
+      // every window's at once, kept in this browser. It never prints.
+      ...(src && !src.suite ? [{ key: 'file-name', label: `${this._fileNameShown() ? '\u2713 ' : ''}SHOW FILE NAME`, on: true,
+        title: 'The blue file name and date at the top of these windows, on screen only: it never prints',
+        run: () => this._toggleFileName() }] : []),
       ...(isView3d(viewport) ? [{ key: 'turn-3d', label: 'TURN 3D VIEW', on: Boolean(window.DraftView3dHost),
         title: 'Turn the house in this window (or double-click it); DONE keeps the view',
         run: () => this._turnView3d(id) },
@@ -5778,13 +5884,18 @@ class Component extends PageLogic {
       return button;
     };
     const head = el('div', 'lay-layers-head');
-    head.append(el('div', 'lay-layers-title', `${open.text ? 'TEXT SIZE' : 'SHOW LAYERS'} · ${this._viewportTitle(viewport)}`));
+    head.append(el('div', 'lay-layers-title', `${open.frameLine ? 'FRAME LINE' : open.text ? 'TEXT SIZE' : 'SHOW LAYERS'} · ${this._viewportTitle(viewport)}`));
     const close = el('button', 'lay-layers-close', '×');
     close.type = 'button';
     close.setAttribute('aria-label', 'Close');
     close.addEventListener('click', () => this._closeLayersCard());
     head.append(close);
     card.append(head);
+    if (open.frameLine) {
+      this._paintFrameLineRows(card, viewport, el, chip, row);
+      this._placeLayersCard(card, open);
+      return;
+    }
     if (open.text) {
       this._paintTextRows(card, viewport, el, chip);
       this._placeLayersCard(card, open);
