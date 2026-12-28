@@ -6237,7 +6237,11 @@ class Component extends PageLogic {
       cx + r + 0.06 * zoom, cy - 0.03 * zoom);
     ctx.textBaseline = 'top';
     ctx.font = `400 ${zoom * VIEWPORT_TITLE_IN * 0.8}px 'Barlow Condensed', sans-serif`;
-    ctx.fillText(`SCALE: ${scaleLabelOf(viewport.pif)}`, cx + r + 0.06 * zoom, cy + 0.03 * zoom);
+    // The words typed for it on the card, and its extra lines under them.
+    const left = cx + r + 0.06 * zoom;
+    window.DraftDrawingFormat.detailTitleRows(found?.card, `SCALE: ${scaleLabelOf(viewport.pif)}`,
+      text => ctx.measureText(text).width, right - left)
+      .forEach((row, i) => ctx.fillText(row, left, cy + (0.03 + i * VIEWPORT_TITLE_IN) * zoom));
     ctx.restore();
   }
 

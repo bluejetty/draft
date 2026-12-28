@@ -118,7 +118,12 @@
     const under = Math.max(1, now.card.frameH * 0.22);
     return [{ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z0 }, { x: r.x1, z: r.z1 + under }, { x: r.x0, z: r.z1 + under }];
   };
+  const detailScaleText = card => `SCALE: ${scaleLabel(card.scale)}${card.kind === 'typ' ? '  TYP.' : ''}`;
+  // Where the title was last painted, in canvas px: a double-click on it goes
+  // to the card's box for the words under it.
+  let detailTitleBox = null;
   const paintDetailFrame = () => {
+    detailTitleBox = null;
     if (!isDetailsFile() || !boneyardActive || thumbTarget) return;
     const now = activeDetail();
     if (!now) return;
@@ -174,7 +179,10 @@
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(shelf.name || `DETAIL ${shelf.id}`, cx + 22, cy - 5);
     ctx.font = '11px "DM Mono", monospace';
-    ctx.fillText(`SCALE: ${scaleLabel(card.scale)}${card.kind === 'typ' ? '  TYP.' : ''}`, cx + 22, cy + 15);
+    const rows = window.DraftDrawingFormat.detailTitleRows(card, detailScaleText(card),
+      text => ctx.measureText(text).width, Math.max(240, b.x - cx - 22));
+    rows.forEach((row, i) => ctx.fillText(row, cx + 22, cy + 15 + i * 14));
+    detailTitleBox = { x0: cx - 16, x1: Math.max(cx + 120, b.x), y0: cy - 18, y1: cy + 20 + (rows.length - 1) * 14 };
     ctx.restore();
   };
 
@@ -294,6 +302,22 @@
     setDetailCrop(!now?.card.crop);
     hideDetailFramePopup();
   }, true);
+
+  canvas.addEventListener('dblclick', e => {
+    if (!detailTitleBox || !drawing || activeTool !== RESTING_TOOL) return;
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    const t = detailTitleBox;
+    if (sx < t.x0 || sx > t.x1 || sy < t.y0 || sy > t.y1 || hitAt(toWorld(sx, sy))) return;
+    const words = document.querySelector('#levels-panel [data-detail-title-lines]');
+    if (!words || !words.offsetParent) {
+      sayOnStrip('The words under the title are on the detail card: LEVELS / LAYERS tab, UNDER THE TITLE.');
+      return;
+    }
+    e.preventDefault();
+    words.scrollIntoView({ block: 'center' });
+    words.focus();
+  });
 
   // ── STARTING ONE, AND ADDING TO IT ─────────────────────────────────────────
   //
@@ -695,6 +719,14 @@
       window.DraftDrawingFormat.DETAIL_SCALES.map(s => el('option', { value: String(s), textContent: scaleLabel(s), selected: s === card.scale })));
     scale.addEventListener('change', () => writeCard({ scale: Number(scale.value) }, `Scale: ${scaleLabel(Number(scale.value))}.`));
 
+    // THE WORDS UNDER THE TITLE, on the drawing and on the sheet.
+    const scaleLine = el('input', { type: 'text', value: card.scaleLine || '', data: { detailScaleLine: '' },
+      placeholder: detailScaleText(card), title: 'The line right under the title. Empty, it is the scale' });
+    scaleLine.addEventListener('change', () => writeCard({ scaleLine: scaleLine.value }));
+    const titleLines = el('textarea', { rows: 4, value: card.titleLines || '', data: { detailTitleLines: '' },
+      placeholder: 'NOTE: ...', title: 'Extra lines under it, as many as you like: ENTER starts a new one. They print on the sheet' });
+    titleLines.addEventListener('change', () => writeCard({ titleLines: titleLines.value }));
+
     const tags = el('input', { type: 'text', value: card.tags.join(', '), data: { detailTags: '' },
       placeholder: 'basement, egress', title: 'Words to find it by, separated by commas' });
     tags.addEventListener('change', () => writeCard({ tags: tags.value }));
@@ -717,6 +749,8 @@
       field('FRAME', frameRow),
       field('CROP', cropRow),
       field('SCALE', scale),
+      field('SCALE LINE (EMPTY = THE SCALE)', scaleLine),
+      field('UNDER THE TITLE', titleLines),
       field('TAGS', tags),
       field('NOTE', note),
       saveBtn, status);
