@@ -2233,6 +2233,8 @@
   .dl-tray-key[data-waiting] { border-color: var(--accent); color: var(--accent); }
   .dl-tray { display:flex; flex-direction:column; gap:4px; margin:0 6px 6px; padding:4px;
     border:1px solid var(--rule); }
+  #details-board .dl-tray-key { margin:0; padding:4px 8px; align-self:auto; }
+  #details-board .dl-tray { flex:none; max-height:35%; overflow-y:auto; margin:0; }
   .dl-tray-row { display:flex; gap:4px; align-items:center; font-family: var(--font-ui); font-size:9px; }
   .dl-tray-thumb { width:56px; height:42px; flex:none; border:1px solid var(--rule);
     background: var(--surface-page, transparent); }

@@ -596,6 +596,16 @@
     kids.flat().forEach(kid => node.append(kid));
     return node;
   };
+  const snapshotTrayKey = () => {
+    const key = el('button', { type: 'button', className: 'lv-add dl-tray-key',
+      textContent: `SNAPSHOTS (${snapshotTray.length})`,
+      title: 'Pictures taken with DETAIL SNAPSHOT on an elevation or section, waiting to be made into details',
+      data: { openSnapshots: '', snapshotCount: String(snapshotTray.length) },
+      'aria-expanded': String(snapshotTrayOpen),
+      onclick: event => { event.stopPropagation(); snapshotTrayOpen = !snapshotTrayOpen; buildChrome(); } });
+    if (snapshotTray.length) key.toggleAttribute('data-waiting', true);
+    return key;
+  };
   const buildDetailsPanel = panel => {
     if (!panel || !drawing) return;
     const list = shelves();
@@ -612,14 +622,17 @@
     // own line under the head, with the count on its face, so a picture taken
     // a minute ago in the house's file is seen to have arrived.
     watchSnapshotTray();
-    const trayKey = el('button', { type: 'button', className: 'lv-add dl-tray-key',
-      textContent: `SNAPSHOTS (${snapshotTray.length})`,
-      title: 'Pictures taken with DETAIL SNAPSHOT on an elevation or section, waiting to be made into details',
-      data: { openSnapshots: '', snapshotCount: String(snapshotTray.length) },
-      'aria-expanded': String(snapshotTrayOpen),
-      onclick: event => { event.stopPropagation(); snapshotTrayOpen = !snapshotTrayOpen; buildChrome(); } });
-    if (snapshotTray.length) trayKey.toggleAttribute('data-waiting', true);
-    panel.append(head, lib, trayKey);
+    // OPENED FROM A HOUSE, THE PANE IS THE HOUSE'S (jb, 28 Dec 2026): its
+    // cards are on the rail above (model/22 houseCards), and the details,
+    // + DETAIL and the snapshots are the BOARD's.
+    if (typeof houseCards === 'function' && houseCards().length) {
+      syncRail();
+      syncDetailsBoard();
+      syncDetailsKeys();
+      renderObjProp();
+      return;
+    }
+    panel.append(head, lib, snapshotTrayKey());
     if (snapshotTrayOpen) panel.append(buildSnapshotTray());
 
     list.forEach((shelf, i) => {
@@ -1123,7 +1136,11 @@
         onclick: () => { saveLibrary(); } }));
     const grid = el('div', { className: 'db-grid', data: { boardGrid: '' } });
     const foot = el('div', { className: 'db-foot', data: { boardFoot: '' } });
-    boardNode.append(rail, el('div', { className: 'db-main' }, top, grid, foot));
+    // THE SNAPSHOTS, here while the pane is the house's.
+    const trays = typeof houseCards === 'function' && houseCards().length > 0;
+    if (trays) top.append(snapshotTrayKey());
+    boardNode.append(rail, el('div', { className: 'db-main' }, top,
+      trays && snapshotTrayOpen ? buildSnapshotTray() : '', grid, foot));
 
     const fillGrid = () => {
       grid.textContent = '';

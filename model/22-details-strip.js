@@ -249,8 +249,11 @@
   // With nothing linked yet the seat says + LOAD and opens the DETAILS
   // panel on its LOAD list.
   const DETAILS_SEAT_SHOWS = 4;
+  // The library itself while it is the drawing, so the card follows the work.
+  const detailsSeatLibrary = () => (isDetailsFile()
+    ? { name: libraryName(), drawing } : linkedDetails());
   const detailsSeatInfo = () => {
-    const lib = linkedDetails();
+    const lib = detailsSeatLibrary();
     return lib ? { name: lib.name.replace(/\.draft$/i, ''), count: libraryDetails(lib).length } : null;
   };
   // Up to four details, two across, in the seat's 2x canvas.
@@ -258,7 +261,7 @@
     const g = screen.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, screen.width, screen.height);
-    const lib = linkedDetails();
+    const lib = detailsSeatLibrary();
     const shown = lib ? libraryDetails(lib).slice(0, DETAILS_SEAT_SHOWS) : [];
     screen.dataset.detailsSeatShows = String(shown.length);
     if (!shown.length) return 0;
@@ -288,6 +291,63 @@
     return false;
   };
 
+  // ── THE HOUSE'S CARDS, WHILE THE LIBRARY IS OPEN ──────────────────────────
+  //
+  // jb, 28 Dec 2026: LEVELS / LAYERS stays put when the DETAILS LIBRARY card
+  // is pressed. The house is out of the page by then, so its cards are
+  // PICTURES of themselves, taken as it is put aside and kept with it: DETAILS
+  // LIBRARY is the lit one and opens the board, and any other card goes back
+  // to the house and on to that view. A house put aside without them (an
+  // older one, or a picture that failed) has none, and the pane lists the
+  // details as a library opened on its own does.
+  const takeHouseCards = () => {
+    try {
+      syncRail();
+      const env = cutEnv();
+      return seatingChart().map((entry, i) => {
+        const spec = seatSpec(entry);
+        // A CARD THAT CANNOT DRAW IS STILL A CARD (stepSeats' rule).
+        try { paintSeat(spec, i, env); } catch (error) { console.warn('draft: house card not drawn', spec.key, error); }
+        return { seatId: spec.seatId, label: spec.label, title: spec.title,
+          overlay: spec.addCut ? '+ CUT' : spec.overlay || null, shut: !spec.press, mode,
+          picture: spec.details ? null : rail.children[i].firstChild.toDataURL('image/png') };
+      });
+    } catch (error) {
+      console.warn('draft: the house cards were not kept', error);
+      return [];
+    }
+  };
+  // The kept cards with their pictures loading; the rail paints as each lands.
+  const readyHouseCards = cards => (Array.isArray(cards) ? cards : []).map(card => {
+    if (!card.picture) return card;
+    const image = new Image();
+    image.onload = () => { railEpoch = -1; if (houseCards().length) syncRail(); };
+    image.src = card.picture;
+    return { ...card, image };
+  });
+  const houseCards = () => (isDetailsFile() && houseWaiting?.cards) || [];
+  const houseCardSpec = card => {
+    if (card.seatId === 'DETAILS') {
+      const { name, count } = detailsSeatInfo();
+      return { cut: null, houseCard: card, key: 'house:DETAILS', seatId: 'DETAILS', label: `DETAILS LIBRARY (${count})`,
+        title: `${name} — open now; tap for the DETAILS BOARD`, active: true, press: () => openDetailsBoard() };
+    }
+    return { cut: null, houseCard: card, key: `house:${card.seatId}`, seatId: card.seatId, label: card.label,
+      title: `Back to the house: ${card.title}`, overlay: card.overlay, active: false,
+      press: card.shut ? null : () => backToHouse(null, card.seatId) };
+  };
+  const paintHouseCard = (screen, card) => {
+    if (card.seatId === 'DETAILS') { paintDetailsSeat(screen); return; }
+    const g = screen.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, screen.width, screen.height);
+    if (!card.image?.complete || !card.image.naturalWidth) return;
+    // TAKEN BY DAY AND SHOWN BY NIGHT (or the other way), its inks turn over.
+    g.filter = card.mode && card.mode !== mode ? 'invert(1) hue-rotate(180deg)' : 'none';
+    g.drawImage(card.image, 0, 0);
+    g.filter = 'none';
+  };
+
   // ── PUT ON SHEET, EDIT ────────────────────────────────────────────────────
   //
   // PUT ON SHEET: saved first (free), then LAYOUT, which brings the house's
@@ -314,16 +374,17 @@
     if (!now || !drawing) return false;
     const lib = (await storedLibrary(now.name)) || now.drawing;
     const houseText = JSON.stringify(serializeDrawing({ trim: false }));
+    const cards = takeHouseCards();
     try {
       await window.SharedFileStore.saveNamedFile(new File([JSON.stringify({
         libraryName: now.name, at: new Date().toISOString(), house: JSON.parse(houseText),
-        returnTo: from?.returnTo || null, panelOpen: detailsStripOpen,
+        returnTo: from?.returnTo || null, panelOpen: detailsStripOpen, cards,
       })], HOUSE_WAITING_FILE, { type: 'application/json' }), HOUSE_WAITING_BUCKET);
     } catch (error) {
       sayOnStrip(`The house could not be put aside: ${error?.message || error}. Nothing was opened.`);
       return false;
     }
-    houseWaiting = { libraryName: now.name };
+    houseWaiting = { libraryName: now.name, cards: readyHouseCards(cards) };
     detailsStripOpen = false;
     keepLight('detailsStrip', false);
     const libFile = new File([JSON.stringify(lib)], now.name, { type: 'application/json' });
@@ -384,8 +445,16 @@
   // BACK TO HOUSE: the library kept in this browser's libraries (as SAVE
   // DETAIL keeps it), the house adopted again, and its copy of the library
   // brought up to date from what was just kept. `goTo`: the page the drafter
-  // pressed from inside the library, opened on the house.
-  const backToHouse = async (goTo = null) => {
+  // pressed from inside the library, opened on the house. `seatId`: the card
+  // pressed on LEVELS / LAYERS, gone to once the house is up.
+  let goingHome = false;
+  const backToHouse = async (goTo = null, seatId = null) => {
+    // A SECOND PRESS WHILE THE HOUSE IS ON ITS WAY would keep it twice.
+    if (goingHome) return false;
+    goingHome = true;
+    try { return await bringHouseBack(goTo, seatId); } finally { goingHome = false; }
+  };
+  const bringHouseBack = async (goTo, seatId) => {
     let waiting = null;
     try {
       const file = await window.SharedFileStore.loadNamedFile(HOUSE_WAITING_FILE, HOUSE_WAITING_BUCKET);
@@ -423,7 +492,7 @@
         if (src && names.has(String(src.name || ''))) Object.assign(src, { drawing: libAfter, copiedAt });
       });
     }
-    if (goTo || waiting.returnTo === 'layout') {
+    if (goTo || (waiting.returnTo === 'layout' && !seatId)) {
       await save();
       window.location.href = goTo || './LAYOUT.html';
       return true;
@@ -434,6 +503,8 @@
     await save();
     buildChrome();
     paint();
+    const seat = seatId && seatingChart().map(seatSpec).find(spec => spec.seatId === seatId);
+    if (seat?.press) seat.press();
     sayOnStrip(`Back in the house. ${keptName || 'The library'} is kept in this browser and this house's copy is up to date.`);
     return true;
   };
@@ -441,7 +512,7 @@
     try {
       const file = await window.SharedFileStore.loadNamedFile(HOUSE_WAITING_FILE, HOUSE_WAITING_BUCKET);
       const rec = file ? JSON.parse(await file.text()) : null;
-      houseWaiting = rec?.house ? { libraryName: rec.libraryName || '' } : null;
+      houseWaiting = rec?.house ? { libraryName: rec.libraryName || '', cards: readyHouseCards(rec.cards) } : null;
     } catch { houseWaiting = null; }
     buildChrome();
   };

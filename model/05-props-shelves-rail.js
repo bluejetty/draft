@@ -1671,7 +1671,10 @@
     if (drawing?.standalone === 'site') return seats;
     // A DETAILS LIBRARY SEATS NOTHING: it has no plan, elevation or section
     // to preview, and its details are listed on the LEVELS / LAYERS pane.
-    if (drawing?.standalone === 'details') return [];
+    // Opened from a house, it keeps that house's cards up (model/22).
+    if (drawing?.standalone === 'details') {
+      return typeof houseCards === 'function' ? houseCards().map(card => ({ kind: 'house', card })) : [];
+    }
     ['E1', 'E2', 'E3', 'E4'].forEach(id => seats.push({ kind: 'cut', name: id }));
     planSeat(byId(ROOF_LEVEL_ID), null, 'ROOF PLAN');
     // THE CEILING PLAN, under the ROOF PLAN as its level sits under ROOF
@@ -1854,6 +1857,7 @@
   // it is the view on screen, and where a press goes -- so the rail below
   // does not care which it is holding.
   const seatSpec = entry => {
+    if (entry.kind === 'house') return houseCardSpec(entry.card);
     if (entry.kind === 'details') {
       const info = typeof detailsSeatInfo === 'function' ? detailsSeatInfo() : null;
       return {
@@ -2401,6 +2405,7 @@
       }
       return;
     }
+    if (spec.houseCard) { paintHouseCard(screen, spec.houseCard); return; }
     // THE DETAILS LIBRARY'S SEAT draws its first details (model/22).
     if (spec.details) {
       if (typeof paintDetailsSeat === 'function') paintDetailsSeat(screen);
