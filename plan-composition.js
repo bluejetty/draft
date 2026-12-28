@@ -207,7 +207,16 @@ if (!window.DraftPlanComposition) {
     // never-printing layer, asked here by name rather than through the
     // standards table, because a sheet composes with isPrinting false and
     // the table's print tick does not bind.
-    const shapes = pick(env.shapes).filter(shape => shape.layer !== 'no-draft'
+    //
+    // AN AREA SAVED WITH NO VIEW was drawn on whichever plan was up, and
+    // MODEL shows it on all of them (jb, 28 Dec 2026: "the hatch isn't
+    // showing on the PDF but was there"). So the FOUNDATION sheet draws it
+    // too, beside the walls plan it already fell to -- but not a room's
+    // flooring or a suite's outline, which are the walls plan's.
+    const areas = viewId !== 'foundation' ? pick(env.shapes)
+      : list(env.shapes).filter(shape => shape.levelId === levelId
+        && (!hasLayerViews || (shape.view ? shape.view === viewId : !shape.flooring && shape.suite !== true)));
+    const shapes = areas.filter(shape => shape.layer !== 'no-draft'
       && shows(shape.layer) && !off(shape.layer || 'SHAPE'));
     const roofs = pick(env.roofs, { views: false }).filter(roof => !off(roof.layer || 'A-ROOF'));
     const walls = pick(env.walls);

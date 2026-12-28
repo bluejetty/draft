@@ -630,6 +630,7 @@
       id: newDrawingItemId('shape'),
       points: ring.points,
       levelId: lines[0].levelId,
+      ...shapeViewField(lines[0].levelId, lines[0].view || 'plan'),
       sourceLevelId: null,
       flooring: null,
       layer: 'SHAPE',

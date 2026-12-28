@@ -1060,7 +1060,7 @@
     if (kind === 'area') {
       drawing.shapes = drawing.shapes || [];
       const shape = { id: newDrawingItemId('shape'), points: loop.map(p => ({ x: p.x, y: 0, z: p.z })), levelId,
-        sourceLevelId: null, flooring: null, layer: 'SHAPE',
+        ...shapeViewField(levelId, homeView), sourceLevelId: null, flooring: null, layer: 'SHAPE',
         ...(typeof shapeStyleDefaults === 'function' ? shapeStyleDefaults() : {}) };
       drawing.shapes.push(shape);
       return [shape];
