@@ -1512,6 +1512,11 @@
     event.preventDefault();
     const where = (link.textContent || 'another page').trim();
     const href = link.href;
+    // A DETAILS LIBRARY WITH A HOUSE WAITING (jb, 27 Dec 2026: CONSTRUCTION
+    // LAYOUT showed the library's own blank sheet, "how come?"): the sheets he
+    // is after are the house's, so the library is kept, the house comes back
+    // and the page opens on it (model/22 backToHouse).
+    if (drawing?.standalone === 'details' && houseWaiting) { backToHouse(href); return; }
     leaveSaving(`leaving for ${where}`, () => { window.location.href = href; });
   }, true);
 
