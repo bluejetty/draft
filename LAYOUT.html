@@ -4542,7 +4542,8 @@ class Component extends PageLogic {
     // WHERE IT CAME FROM, on the desk only: a window from another file says
     // which, and when it was copied, so a stale one can be seen.
     const src = viewport.source != null ? this._sourceById(viewport.source) : null;
-    if (src && !src.suite) {
+    // Switched off by SHOW FILE NAME on its right-click menu.
+    if (src && !src.suite && this._fileNameShown()) {
       const stamp = this._sourceStamp(src);
       ctx.fillStyle = '#5980a6';
       ctx.font = `600 10px 'Barlow Condensed', sans-serif`;
@@ -5403,6 +5404,15 @@ class Component extends PageLogic {
     this._openContextMenu(hit ? this._viewportMenuItems(hit) : this._paperMenuItems(), e.clientX, e.clientY);
   }
 
+  _fileNameShown() {
+    try { return localStorage.getItem('layout.fileName') !== '0'; } catch (e) { return true; }
+  }
+
+  _toggleFileName() {
+    try { localStorage.setItem('layout.fileName', this._fileNameShown() ? '0' : '1'); } catch (e) {}
+    this._draw();
+  }
+
   _viewportMenuItems(viewport) {
     const id = viewport.id;
     const list = this._sheetViewports();
@@ -5433,6 +5443,12 @@ class Component extends PageLogic {
       ...(src && !src.library && !src.suite ? [{ key: 'reload-from-file', label: 'RELOAD FROM FILE', on: true,
         title: `Pick ${src.name} again to bring its changes onto every window from it`,
         run: () => this._askSourceFile(src.id) }] : []),
+      // THE BLUE FILE NAME ON THESE WINDOWS (jb, 27 Dec 2026: "can we make it
+      // so that text in blue on the top can be not shown ... ON or OFF"):
+      // every window's at once, kept in this browser. It never prints.
+      ...(src && !src.suite ? [{ key: 'file-name', label: `${this._fileNameShown() ? '\u2713 ' : ''}SHOW FILE NAME`, on: true,
+        title: 'The blue file name and date at the top of these windows, on screen only: it never prints',
+        run: () => this._toggleFileName() }] : []),
       ...(isView3d(viewport) ? [{ key: 'turn-3d', label: 'TURN 3D VIEW', on: Boolean(window.DraftView3dHost),
         title: 'Turn the house in this window (or double-click it); DONE keeps the view',
         run: () => this._turnView3d(id) },

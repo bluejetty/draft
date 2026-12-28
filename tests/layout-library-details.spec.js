@@ -193,6 +193,51 @@ test('a detail comes in at its own scale, framed on its frame, with its bubble, 
   await expect(page.locator('[data-context-item="reload-from-file"]')).toHaveCount(0);
 });
 
+// jb, 27 Dec 2026: "can we make it so that text in blue on the top can be not
+// shown (maybe leave the text but have a checkbox for ON or OFF)".
+test('SHOW FILE NAME on the menu switches the blue file name off and on, and is remembered', async ({ page }) => {
+  await openLayout(page, houseDrawing());
+  await linkLibrary(page);
+  await place(page, 'L1|libdetail:1', 12, 4);
+  const placed = (await savedLayout(page)).viewports.find(v => v.kind === 'libdetail');
+  const frame = (await frames(page)).find(f => f.id === placed.id);
+  await page.keyboard.press('Escape');
+  // THE BLUE at the window's top left, where the name is written.
+  const blue = async () => {
+    const at = await sheetToClient(page, frame.xIn, frame.yIn);
+    return page.evaluate(({ x, y }) => {
+      const canvas = document.querySelector('[data-layout-canvas]');
+      const box = canvas.getBoundingClientRect();
+      const k = canvas.width / box.width;
+      const d = canvas.getContext('2d').getImageData((x - box.x + 4) * k, (y - box.y + 3) * k, 90 * k, 13 * k).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 2] - d[i] > 40) n += 1;
+      return n;
+    }, at);
+  };
+  const item = page.locator('[data-context-item="file-name"]');
+  const openMenu = async () => {
+    const mid = await sheetToClient(page, frame.xIn + frame.wIn / 2, frame.yIn + frame.hIn / 2);
+    await page.mouse.click(mid.x, mid.y, { button: 'right' });
+    await expect(item).toBeVisible();
+  };
+  await expect.poll(blue).toBeGreaterThan(40);
+  await openMenu();
+  await expect(item).toHaveText('\u2713 SHOW FILE NAME');
+  await item.click();
+  await page.keyboard.press('Escape');
+  await expect.poll(blue, 'the name is gone').toBeLessThan(5);
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.layoutReady === '1');
+  await page.waitForTimeout(300);
+  expect(await blue(), 'and stays off').toBeLessThan(5);
+  await openMenu();
+  await expect(item).toHaveText('SHOW FILE NAME');
+  await item.click();
+  await page.keyboard.press('Escape');
+  await expect.poll(blue, 'back on').toBeGreaterThan(40);
+});
+
 test('RELOAD FROM LIBRARY brings the newer library in, keeping place and scale', async ({ page }) => {
   await openLayout(page, houseDrawing());
   await linkLibrary(page);

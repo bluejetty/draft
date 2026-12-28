@@ -18,6 +18,16 @@ const ROOT = require('path').resolve(__dirname, '..');
 const SPEC = 'tests/layout-library-details.spec.js';
 
 const MUTANTS = [
+  { file: 'LAYOUT.html',
+    name: 'the blue file name ignores its switch',
+    find: "    if (src && !src.suite && this._fileNameShown()) {\n",
+    with: "    if (src && !src.suite) {\n",
+    test: 'SHOW FILE NAME' },
+  { file: 'LAYOUT.html',
+    name: 'the switch only ever turns it off',
+    find: "this._fileNameShown() ? '0' : '1'",
+    with: "'0'",
+    test: 'SHOW FILE NAME' },
   { file: 'drawing-format.js',
     name: 'the reader keeps a library detail window',
     find: "['plan', 'section', 'elevation', 'schedule', 'detail', 'libdetail', 'view3d', 'areatag']",
