@@ -292,11 +292,10 @@
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
     const t = detailTitleBox;
     if (sx < t.x0 || sx > t.x1 || sy < t.y0 || sy > t.y1 || hitAt(toWorld(sx, sy))) return;
-    const words = document.querySelector('#levels-panel [data-detail-title-lines]');
-    if (!words || !words.offsetParent) {
-      sayOnStrip('The words under the title are on the detail card: LEVELS / LAYERS tab, UNDER THE TITLE.');
-      return;
-    }
+    // THE WORDS ARE ON THE DETAIL'S CARD, in OBJ / PROP: opened on it.
+    setObjOpen(true);
+    const words = document.querySelector('#objprop [data-detail-title-lines]');
+    if (!words) return;
     e.preventDefault();
     words.scrollIntoView({ block: 'center' });
     words.focus();
@@ -603,15 +602,9 @@
     const activeId = activeShelfId();
     const head = el('div', { className: 'lv-head' },
       el('div', { className: 'lv-head-title', textContent: 'Details' }),
-      el('button', { type: 'button', className: 'lv-add', textContent: 'BOARD',
-        title: 'Back to the DETAILS BOARD: every detail as a card', data: { openBoard: '' },
-        onclick: event => { event.stopPropagation(); openDetailsBoard(); } }),
       el('button', { type: 'button', className: 'lv-add', textContent: '+ DETAIL',
         title: 'Add a detail: a new framed detail window', data: { addDetail: '' },
         onclick: event => { event.stopPropagation(); addDetail(); } }));
-    // BACK TO HOUSE while a house waits on its EDIT (model/22).
-    const back = typeof backToHouseButton === 'function' ? backToHouseButton() : null;
-    if (back) panel.append(back);
     const lib = el('div', { className: 'dl-library', data: { detailsLibraryName: '' },
       title: 'The library this file is. SAVE DETAIL keeps a copy of it in this browser under this name.' },
     `LIBRARY: ${libraryName()}`);
@@ -652,8 +645,22 @@
     });
 
     syncDetailsBoard();
+    syncDetailsKeys();
+    // ITS SETTINGS ARE IN OBJ / PROP, rebuilt with the pane.
+    renderObjProp();
+  };
+
+  // ── THE DETAIL'S CARD, IN OBJ / PROP ──────────────────────────────────────
+  //
+  // jb, 28 Dec 2026: "maybe the detail menu can move somewhere else so its
+  // less confusing for the user to back out of DETAILS area". The category,
+  // frame, crop, scale, words, tags and note are the detail's PROPERTIES, so
+  // they are where any thing's properties are: OBJ / PROP with nothing picked
+  // is the detail; pick a line and it is the line's (model/15 renderObjProp).
+  const detailCardNode = () => {
     const now = activeDetail();
-    if (!now) return;
+    if (!now) return null;
+    const list = shelves();
     const { card, shelf } = now;
     const box = el('div', { className: 'dl-card', data: { detailCard: String(shelf.id) } });
     const field = (label, control) => el('label', { className: 'dl-field' },
@@ -726,7 +733,6 @@
       detailsStoredAt ? ` · LIBRARY COPY ${detailsStoredAt.toTimeString().slice(0, 5)}` : '');
 
     box.append(
-      el('div', { className: 'lv-head-title dl-card-title', textContent: `Detail card — ${shelf.name}` }),
       field('CATEGORY', cat), datalist,
       field('KIND', kindRow),
       field('FRAME', frameRow),
@@ -737,8 +743,7 @@
       field('TAGS', tags),
       field('NOTE', note),
       saveBtn, status);
-    panel.append(box);
-    syncDetailsKeys();
+    return box;
   };
 
   // THE SITE PLAN KEY at the foot of the BUILD keys is not a roster tool, so
@@ -844,8 +849,9 @@
 
   // THE BOARD COVERS THE DRAWING AREA and nothing else: between the left
   // tabs and the right pane, under the top bar and over the foot lane.
-  const placeBoard = () => {
-    if (!boardNode || boardNode.hidden) return;
+  // THE DRAWING AREA BETWEEN THE RAILS: the board fills it, the way bar sits
+  // in its corner, and the details panel (model/22) stands at its right.
+  const detailsArea = () => {
     const box = canvas.getBoundingClientRect();
     const rect = sel => {
       const node = document.querySelector(sel);
@@ -866,8 +872,49 @@
     });
     const strip = rect('#house-strip');
     const bottom = Math.min(box.bottom, strip ? strip.top : box.bottom) - 8;
+    return { left, top, right, bottom };
+  };
+  const placeBoard = () => {
+    placeDetailsWay();
+    if (!boardNode || boardNode.hidden) return;
+    const { left, top, right, bottom } = detailsArea();
     Object.assign(boardNode.style, { left: `${left}px`, top: `${top}px`,
       width: `${Math.max(240, right - left)}px`, height: `${Math.max(200, bottom - top)}px` });
+  };
+
+  // ── THE WAY BACK, WHILE A DETAIL IS DRAWN ─────────────────────────────────
+  //
+  // BACK TO HOUSE and BOARD at the top left of the drawing, in the corner the
+  // board's own BACK TO HOUSE stands in, so the way out is in one place (jb,
+  // 28 Dec 2026). They were in the LEVELS / LAYERS pane, which could be shut,
+  // or under a message.
+  let wayNode = null;
+  const placeDetailsWay = () => {
+    if (!wayNode || wayNode.hidden) return;
+    const { left, top } = detailsArea();
+    // UNDER THE MESSAGE LINE, and past the S Y D Q keys where they stand.
+    const keys = document.getElementById('select-bar')?.getBoundingClientRect();
+    const bar = keys && keys.width > 0 && keys.height > 0 ? keys : null;
+    Object.assign(wayNode.style, { left: `${Math.max(left, bar ? bar.right + 8 : 0)}px`,
+      top: `${bar ? Math.max(top, bar.top) : top + 24}px` });
+  };
+  const syncDetailsWay = () => {
+    const show = isDetailsFile() && !boardOpen;
+    if (!wayNode) {
+      if (!show) return;
+      wayNode = el('div', { id: 'details-way', data: { detailsWay: '' } });
+      document.body.append(wayNode);
+      window.addEventListener('resize', placeDetailsWay);
+    }
+    wayNode.hidden = !show;
+    wayNode.textContent = '';
+    if (!show) return;
+    const back = typeof backToHouseButton === 'function' ? backToHouseButton() : null;
+    if (back) wayNode.append(back);
+    wayNode.append(el('button', { type: 'button', className: 'lv-add', textContent: 'BOARD',
+      title: 'Back to the DETAILS BOARD: every detail as a card', data: { openBoard: '' },
+      onclick: event => { event.stopPropagation(); openDetailsBoard(); } }));
+    placeDetailsWay();
   };
 
   const closeBoardMenu = () => { if (boardMenu) boardMenu.hidden = true; };
@@ -1033,7 +1080,10 @@
       }
       return btn;
     };
+    // BACK TO HOUSE at the top left, while a house waits on its EDIT (model/22).
+    const back = typeof backToHouseButton === 'function' ? backToHouseButton() : null;
     const rail = el('div', { className: 'db-rail', data: { boardRail: '' } },
+      ...(back ? [back] : []),
       el('div', { className: 'db-rail-title', textContent: 'CATEGORIES' }),
       railButton(DB_ALL), railButton(DB_FAVOURITES),
       el('div', { className: 'line-menu-rule' }),
@@ -1196,12 +1246,16 @@
         const grid = boardNode.querySelector('[data-board-grid]');
         if (grid) boardView.scroll = grid.scrollTop;
         boardNode.hidden = true;
+        // EMPTIED, so there is one BACK TO HOUSE on the page and not two.
+        boardNode.textContent = '';
       }
       closeBoardMenu();
+      syncDetailsWay();
       return;
     }
     buildBoard();
     boardNode.hidden = false;
+    syncDetailsWay();
     placeBoard();
     const grid = boardNode.querySelector('[data-board-grid]');
     if (grid) grid.scrollTop = boardView.scroll;

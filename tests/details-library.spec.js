@@ -73,7 +73,13 @@ const pressTile = async page => {
   await page.locator('[data-build-entry="details-library"]').click();
   await expect(page.locator('#drivethru'), 'the board goes down').toHaveAttribute('data-shut', '');
 };
-const card = page => page.locator('#levels-panel [data-detail-card]');
+// THE DETAIL'S CARD IS IN OBJ / PROP with nothing picked (jb, 28 Dec 2026).
+const card = page => page.locator('#objprop [data-detail-card]');
+const openCard = async page => {
+  const tab = page.locator('#objprop-tab');
+  if (await tab.getAttribute('aria-expanded') !== 'true') await tab.click();
+  await expect(card(page)).toBeVisible();
+};
 
 test('the tile is the lower half of the site-plan stack, under DRAW STANDALONE SITE PLAN', async ({ page }) => {
   // CLASSIC DRAFTING, which stood between them, moved to its own row under
@@ -99,6 +105,7 @@ test('the press builds nothing, marks the file details and stands in DETAIL 1 wi
   await h.openModelRail(page);
   await expect(page.locator('#levels-panel [data-detail]')).toHaveText([/DETAIL 1/]);
   // THE DEFAULTS HE ANSWERED: FOUNDATION first of his three, 4' x 4', 1" = 1'-0".
+  await openCard(page);
   await expect(card(page).locator('[data-detail-category]')).toHaveValue('FOUNDATION');
   await expect(card(page).locator('[data-detail-frame="frameW"]')).toHaveValue(`4'-0"`);
   await expect(card(page).locator('[data-detail-frame="frameH"]')).toHaveValue(`4'-0"`);
@@ -114,7 +121,8 @@ test('the press builds nothing, marks the file details and stands in DETAIL 1 wi
 test('nothing of a house is offered: no levels, no seats, house doors greyed, BUILD keys and CUT down', async ({ page }) => {
   await openModel(page, library());
   await h.openModelRail(page);
-  await expect(card(page), 'the pane holds the details, by its card').toHaveCount(1);
+  await openCard(page);
+  await expect(card(page), 'OBJ / PROP holds the detail\'s card').toHaveCount(1);
   await expect(page.locator('#levels-panel [data-level-row]'), 'no level rows').toHaveCount(0);
   await expect(page.locator('#levels-panel [data-view-row]'), 'no elevation or section rows').toHaveCount(0);
   await expect(page.locator('#levels-panel [data-add-level]')).toHaveCount(0);
@@ -144,6 +152,7 @@ test('nothing of a house is offered: no levels, no seats, house doors greyed, BU
 test('the card reaches the file, and each edit is one UNDO', async ({ page }) => {
   await openModel(page, library());
   await h.openModelRail(page);
+  await openCard(page);
   const c = card(page);
   await c.locator('[data-detail-category]').fill('window wells');
   await c.locator('[data-detail-category]').press('Enter');
@@ -179,6 +188,7 @@ test('the scale line can be typed over and lines added under the title; both are
   await boardCard(page, 1).dblclick();
   await expect(board(page)).toBeHidden();
   await h.openModelRail(page);
+  await openCard(page);
   const scaleLine = card(page).locator('[data-detail-scale-line]');
   await expect(scaleLine).toHaveAttribute('placeholder', 'SCALE: 1" = 1\'-0"');
   await scaleLine.fill('N.T.S.');
@@ -270,8 +280,9 @@ test('+ DETAIL makes another framed detail, and a line belongs to the detail it 
 test('SAVE DETAIL saves the drawing and keeps a copy of the library in this browser', async ({ page }) => {
   await openModel(page, library());
   await h.openModelRail(page);
+  await openCard(page);
   await card(page).locator('[data-save-detail]').click();
-  await expect(page.locator('#levels-panel [data-detail-status]')).toContainText('LIBRARY COPY');
+  await expect(page.locator('#objprop [data-detail-status]')).toContainText('LIBRARY COPY');
   const stored = await page.evaluate(async () => {
     const file = await window.SharedFileStore.loadNamedFile('DETAILS-LIBRARY.draft', 'details-libraries');
     return file ? JSON.parse(await file.text()) : null;
@@ -384,7 +395,7 @@ test('double-click opens the detail; BOARD comes back to the same category and s
   expect(await page.evaluate(() => ({ onShelf: boneyardActive, shelf: activeShelfId() })))
     .toEqual({ onShelf: true, shelf: 3 });
   await h.openModelRail(page);
-  await page.locator('#levels-panel [data-open-board]').click();
+  await page.locator('#details-way [data-open-board]').click();
   await expect(board(page)).toBeVisible();
   await expect(board(page).locator('[data-board-category="FOUNDATION"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(board(page).locator('[data-board-search]')).toHaveValue('well');

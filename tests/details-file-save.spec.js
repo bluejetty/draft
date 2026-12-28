@@ -65,7 +65,8 @@ async function openHouse(page) {
   }, { bucket: BUCKET, libs: LIBS, drawing: house(), lib: library() });
   await page.goto('/MODEL.html');
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
-  await page.locator('#details-tab').click();
+  await h.openModelRail(page);
+  await page.locator('[data-seat="DETAILS"] [data-seat-more]').click();
   await page.locator('[data-details-use="DETAILS-LIBRARY.draft"]').click();
   await expect(page.locator('[data-details-linked]')).toHaveAttribute('data-details-linked', 'DETAILS-LIBRARY.draft');
 }

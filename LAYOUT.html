@@ -2099,7 +2099,7 @@ class Component extends PageLogic {
       ? { ...viewport, sheet: moved(viewport.sheet || 1) } : viewport));
   }
 
-  // THE LIBRARY THE HOUSE LOADED (MODEL's DETAILS tab, jb 20 Nov 2026: "a
+  // THE LIBRARY THE HOUSE LOADED (MODEL's details panel, jb 20 Nov 2026: "a
   // little area in ther main model house area like the SHELFS to load all
   // the details into"). The house keeps a copy of it (`linkedDetails`); it
   // comes in here as this sheet set's library source -- linked, the last
@@ -2119,7 +2119,7 @@ class Component extends PageLogic {
     const raw = this._saved?.linkedDetails;
     const lib = raw && typeof raw === 'object' ? format.layoutSourceDrawing(raw.drawing) : null;
     if (!lib || format.standalone(lib.standalone) !== 'details') {
-      if (wanted != null) this._sourceNote('This house has no details library loaded. Load one with the DETAILS tab on MODEL.', true);
+      if (wanted != null) this._sourceNote('This house has no details library loaded. Load one with the DETAILS LIBRARY card on MODEL.', true);
       return;
     }
     const name = String(raw.name || 'DETAILS-LIBRARY.draft').replace(/\s+/g, ' ').trim().slice(0, 80);

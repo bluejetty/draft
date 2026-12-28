@@ -1515,6 +1515,16 @@
     border:1px solid var(--edge-panel); }
   .seat-x[hidden] { display:none; }
   .seat-x:hover { color: var(--surface-page); background: var(--draw-cut, #b04060); border-color: var(--draw-cut, #b04060); }
+  .seat-more { position:absolute; right:2px; top:2px; pointer-events:auto; cursor:pointer;
+    font-family: var(--font-ui); font-size:12px; font-weight:700; line-height:12px;
+    width:18px; height:14px; text-align:center; border-radius:2px;
+    background: var(--surface-panel); color: var(--ink-primary);
+    border:1px solid var(--edge-panel); }
+  .seat-more[hidden] { display:none; }
+  .seat-more:hover { border-color: var(--accent); color: var(--accent); }
+  .seat-more[data-lit] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+  .seat-more[data-waiting]::after { content:''; position:absolute; right:-3px; top:-3px; width:6px; height:6px;
+    border-radius:50%; background: var(--accent); }
   /* A SECTION SEAT BEING SLID, and the seat it would land on. */
   .seat.seat-dragging { opacity:0.45; }
   .seat.seat-drop { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
@@ -2300,23 +2310,13 @@
     color: var(--ink-quiet); padding:3px 10px; }
   #details-board-menu .line-menu-rule { height:1px; margin:3px 6px; background: var(--edge-panel); }
 
-  /* THE DETAILS TAB AND PANEL (jb, 20 Nov 2026: "a little area in ther main
-     model house area like the SHELFS to load all the details into"). On the
-     foot lane RIGHT of the bone, past SAVE SHELF's place: #dt-bar's left is
-     the sheet's axis, so 132px clears the SHELVES row (its widest, on a
-     shelf, ends ~123px right of the axis). The panel rises above the tab. */
-  #details-strip { position:absolute; left:132px; bottom:calc(100% - 14px);
-    display:flex; flex-direction:column; align-items:flex-start; gap:4px; pointer-events:auto;
-    font-family: var(--font-ui); }
+  /* THE DETAILS PANEL (jb, 20 Nov 2026: "a little area in ther main model
+     house area like the SHELFS to load all the details into"), beside the
+     DETAILS LIBRARY card whose ... opens it (jb, 28 Dec 2026). model/22
+     places it. */
+  #details-strip { position:fixed; z-index:9; font-family: var(--font-ui); }
   #details-strip[hidden], #details-panel[hidden] { display:none; }
-  #details-tab { height:14px; box-sizing:border-box; padding:0 10px; font-size:8px; letter-spacing:.08em;
-    cursor:pointer; line-height:12px; white-space:nowrap; color: var(--ink-primary);
-    background-color: var(--surface-chip); background-image: var(--surface-chip-tex, none);
-    border:1px solid var(--edge-panel); border-radius:6px 6px 0 0; }
-  #details-tab:hover, #details-strip[data-open="true"] #details-tab { color: var(--accent); border-color: var(--accent); }
-  #details-tab[data-waiting]::after { content:''; display:inline-block; width:5px; height:5px; margin-left:5px;
-    border-radius:50%; background: var(--accent); vertical-align:middle; }
-  #details-panel { width:320px; max-width:calc(50vw - 150px); min-width:240px; max-height:min(470px, 62vh);
+  #details-panel { width:320px; max-width:calc(100vw - 120px); min-width:240px; max-height:min(470px, 62vh);
     box-sizing:border-box; padding:8px; overflow:auto; display:flex; flex-direction:column; gap:5px;
     background-color: var(--surface-page, #111);
     background-image: linear-gradient(var(--surface-panel), var(--surface-panel));
@@ -2361,10 +2361,15 @@
   #details-panel .ds-look-name { font-size:11px; font-weight:600; letter-spacing:.06em; }
   #details-panel .ds-look-presses { display:flex; gap:6px; }
   #details-panel .ds-look-presses .ds-btn { flex:1; padding:5px 6px; font-size:9px; }
-  /* ALWAYS ON SCREEN (jb, 27 Dec 2026: "how do i go back to the model area?",
-     the pane scrolled down to the detail's card). */
-  .dl-back-house { margin:0 6px 4px; align-self:flex-start; border-color: var(--accent); color: var(--accent);
-    position:sticky; top:0; z-index:3; background: var(--surface-page); }
+  /* THE WAY OUT OF A DETAILS LIBRARY (jb, 27 Dec 2026: "how do i go back to
+     the model area?"; 28 Dec: out of the pane, to the drawing's top left). */
+  .dl-back-house { padding:7px 10px; font-family: var(--font-ui); font-size:11px; font-weight:700; letter-spacing:.06em;
+    white-space:nowrap; cursor:pointer; border:1px solid var(--accent); border-radius:4px;
+    background: var(--accent); color: var(--on-accent); }
+  .db-rail .dl-back-house { margin-bottom:8px; }
+  #details-way { position:fixed; z-index:9; display:flex; gap:6px; align-items:stretch; }
+  #details-way[hidden] { display:none; }
+  #details-way .lv-add { padding:4px 10px; font-size:11px; background: var(--surface-page); }
 
   /* SAVE TO BINDER / OPEN FROM BINDER (model/38-save-to-binder.js, jb 18 Dec
      2026): the ONLINE card's shell and its parts, for ROUGH-BINDER. */

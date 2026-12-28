@@ -2008,6 +2008,16 @@
         x.textContent = '\u00d7';
         x.hidden = true;
         seat.append(x);
+        // THE ⋯ ON THE DETAILS LIBRARY CARD (jb, 28 Dec 2026): its panel --
+        // PUT ON SHEET, RELOAD, SAVE DETAILS FILE, snapshots (model/22).
+        const more = document.createElement('span');
+        more.className = 'seat-more';
+        more.dataset.seatMore = '';
+        more.textContent = '\u22ef';
+        more.title = 'Put a detail on a sheet, load another details file, save or email this one';
+        more.hidden = true;
+        more.addEventListener('click', event => { event.stopPropagation(); toggleDetailsPanel(); });
+        seat.append(more);
         const label = document.createElement('div');
         label.className = 'seat-label';
         seat.append(label);
@@ -2026,6 +2036,8 @@
       seat.querySelector('.seat-cut').hidden = !overlay;
       if (overlay) seat.querySelector('.seat-cut span').textContent = overlay;
       if (spec.details) seat.dataset.seatDetails = ''; else delete seat.dataset.seatDetails;
+      seat.querySelector('.seat-more').hidden = !spec.details;
+      if (spec.details && typeof markDetailsMore === 'function') markDetailsMore();
       if (spec.addCut) seat.dataset.seatCut = ''; else delete seat.dataset.seatCut;
       const fold = seat.querySelector('.seat-fold');
       fold.hidden = !spec.fold;

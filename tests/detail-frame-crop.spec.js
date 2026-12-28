@@ -84,6 +84,7 @@ test('a press on the frame hides what is outside, deletes nothing, and UNDO / a 
   await page.mouse.move(s.inside.x, s.inside.y + 40);
   expect(await redAt(page, s.outside), 'hidden past the frame').toBe(0);
   expect(await redAt(page, s.inside), 'still drawn inside').toBeGreaterThan(0);
+  await page.locator('#objprop-tab').click();
   await expect(page.locator('[data-detail-crop="on"]')).toHaveAttribute('aria-pressed', 'true');
   // ONE UNDO.
   await page.keyboard.press('Control+z');

@@ -9000,6 +9000,15 @@
       props.replaceChildren(held.kind === 'line' ? elevLinePropsNode(held) : elevShapePropsNode(held));
       return;
     }
+    // NOTHING PICKED IN A DETAILS LIBRARY: the detail itself (model/21).
+    const detailCard = !selection.length && typeof detailCardNode === 'function' && isDetailsFile()
+      ? detailCardNode() : null;
+    if (detailCard) {
+      objWin.dataset.objpropKind = 'detail';
+      title.textContent = `DETAIL \u2014 ${activeDetail().shelf.name}`;
+      props.replaceChildren(detailCard);
+      return;
+    }
     const kinds = [...new Set(selection.map(entry => entry.type))];
     const picked = selection.map(entry => entry.item);
     const panel = kinds.length === 1 ? (SELECTION_PANELS[kinds[0]]?.(picked)
