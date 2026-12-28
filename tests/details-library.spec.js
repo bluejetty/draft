@@ -411,6 +411,26 @@ test('a card dragged onto another takes its place, the order is saved, and one U
   expect(await page.evaluate(() => drawing.boneyardShelves.map(s => s.id))).toEqual([1, 2, 3]);
 });
 
+// jb, 28 Dec 2026: "can we put little X in corner of details so i can delete
+// the ones i don't need".
+test('the X in a card\'s corner deletes it on the second press, and leaving the card takes the first back', async ({ page }) => {
+  await openModel(page, threeDetails());
+  const x = n => boardCard(page, n).locator('[data-board-delete]');
+  await x(2).click();
+  await expect(x(2)).toHaveText('DELETE?');
+  await expect(boardNames(page), 'one press deletes nothing').toHaveCount(3);
+  await boardCard(page, 3).hover();
+  await expect(x(2)).toHaveText('×');
+  // Two quick presses are the delete, never the double-click that opens it.
+  await x(2).dblclick();
+  await expect(boardNames(page)).toHaveText(['TYP. STRIP FOOTING', 'WINDOW WELL']);
+  await expect(board(page)).toBeVisible();
+  const d = await saved(page);
+  expect(d.boneyardShelves.map(s => s.id)).toEqual([1, 3]);
+  expect(d.lines.filter(l => l.levelId === -2), 'its drawing went with it').toHaveLength(0);
+  expect(d.lines.some(l => l.levelId === -1), 'the others keep theirs').toBe(true);
+});
+
 test('right-click: MOVE TO, FAVOURITE, RENAME and DELETE (twice); + CATEGORY is kept even empty', async ({ page }) => {
   await openModel(page, threeDetails());
   const menu = page.locator('#details-board-menu');

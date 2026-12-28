@@ -24,6 +24,17 @@ const SPEC = 'tests/details-library.spec.js';
 
 const MUTANTS = [
   { file: "model/21-details-library.js",
+    name: "the X deletes on the first press",
+    find: "            if (x.dataset.armed !== undefined) { dropDetail(id); return; }",
+    with: "            if (true) { dropDetail(id); return; }",
+    test: "the X in a card" },
+  { file: "model/21-details-library.js",
+    name: "leaving the card leaves its X armed",
+    find: "        node.addEventListener('mouseleave', () => { delete x.dataset.armed; x.textContent = '×'; });",
+    with: "",
+    test: "the X in a card" },
+
+  { file: "model/21-details-library.js",
     name: "the title is a fixed size on the glass again",
     find: "inchPx: Math.abs(b.x - a.x) / card.frameW / card.scale, ink,",
     with: "inchPx: 96, ink,",
