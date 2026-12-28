@@ -1662,6 +1662,7 @@ suite('drawDetailTitle2D', 'a library detail\'s title, in paper inches', R => {
   const box = R.drawDetailTitle2D(ctx, { x: 0, right: 500, bottom: 100, inchPx: 100, ink: '#112233',
     number: 3, sheet: 7, name: 'EAVE', card: { kind: 'typ' }, scaleText: 'SCALE: X' });
   expect('inked in the ink given', sets(ctx, 'strokeStyle').includes('#112233'), true);
+  expect('a TYP. detail is named as typed, no (TYP.) added', calls(ctx, 'fillText').some(c => c[0] === 'EAVE'), true);
   expect('the box starts at the frame and ends at its right', [box.x0, box.x1].join(), '0,500');
   expect('a bubble 0.48" across, 0.12" under the frame', [box.y0, box.y1].map(Math.round).join(), '112,160');
 });
@@ -5110,6 +5111,9 @@ function coverage() {
   const ticksNowhere = src => src.replace(
     'if (env && env.divideTicks === true) {', 'if (false) {');
   const BRANCH_MUTATIONS = [
+    ['a TYP. detail\'s title gets (TYP.) on its end again',
+      c => c.replace("    ctx.fillText(name, left, cy - 0.03 * inchPx);",
+        "    ctx.fillText(`${name}${card?.kind === 'typ' ? ' (TYP.)' : ''}`, left, cy - 0.03 * inchPx);")],
     ['drawDimension2D draws the divide marks on every page', ticksEverywhere],
     ['drawDimension2D never draws the divide marks', ticksNowhere],
     ['drawDimension2D never shrinks a figure too big for its run', neverShrinkTheFigure],

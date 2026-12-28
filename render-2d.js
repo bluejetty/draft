@@ -1326,7 +1326,9 @@ if (!window.DraftRender2D) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
     ctx.font = `600 ${T.name * inchPx}px 'Barlow Condensed', sans-serif`;
-    ctx.fillText(`${name}${card?.kind === 'typ' && !/^TYP\b/.test(name) ? ' (TYP.)' : ''}`, left, cy - 0.03 * inchPx);
+    // Only what is typed: no (TYP.) of our own on the end (jb, 28 Dec 2026:
+    // "i will add it in if i need the word 'TYP'").
+    ctx.fillText(name, left, cy - 0.03 * inchPx);
     ctx.textBaseline = 'top';
     ctx.font = `400 ${T.small * inchPx}px 'Barlow Condensed', sans-serif`;
     const F = window.DraftDrawingFormat;
