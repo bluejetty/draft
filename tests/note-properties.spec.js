@@ -161,6 +161,9 @@ test('FONT: DIMS letters a note in the dimensions\' own thin face, and a save ke
   });
   expect(fonts.note).toMatch(/^(400 )?[\d.]+px "?Barlow"?,/);
   expect(fonts.dims.weight).toBe(400);
+  // THE FORMAT'S READER keeps it too, for the pages that read through it.
+  expect(await page.evaluate(() => window.DraftDrawingFormat.notes(
+    [{ ...drawing.notes.find(n => n.id === 2) }], new Set([8]))[0].font)).toBe('dims');
   expect(fonts.other, 'a note left on HAND is as it was').toContain('Barlow Condensed');
 });
 
