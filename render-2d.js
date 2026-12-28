@@ -1240,6 +1240,52 @@ if (!window.DraftRender2D) {
     ctx.restore();
   };
 
+  // A LIBRARY DETAIL'S TITLE under its frame: the bubble, the name on its
+  // line, the scale and the lines typed under it. Every size is paper inches
+  // times `inchPx`, so LAYOUT and MODEL letter it alike (jb, 27 Dec 2026:
+  // "make it so the text on the bottom doesn't change when i zoom in and out
+  // ... it shows the size that will be shown on the layout"). `sheet` splits
+  // the bubble; MODEL, which has no sheet, leaves it out. Gives back the box
+  // it filled.
+  const DETAIL_TITLE_IN = Object.freeze({ bubble: 0.24, gap: 0.12, name: 0.14, small: 0.112 });
+  function drawDetailTitle2D(ctx, { x, right, bottom, inchPx, ink, number, sheet, name, card, scaleText }) {
+    const T = DETAIL_TITLE_IN;
+    const r = T.bubble * inchPx, cx = x + r, cy = bottom + T.gap * inchPx + r;
+    const left = cx + r + 0.06 * inchPx;
+    const end = Math.max(right, cx + r + 1.6 * inchPx);
+    const split = sheet !== undefined && sheet !== null;
+    ctx.save();
+    ctx.strokeStyle = ink;
+    ctx.fillStyle = ink;
+    ctx.lineWidth = Math.max(0.75, inchPx / 96 * 1.2);
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(split ? cx - r : cx + r, cy);
+    ctx.lineTo(end, cy);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `600 ${r * 0.8}px 'Barlow Condensed', sans-serif`;
+    ctx.fillText(String(number), cx, split ? cy - r * 0.45 : cy);
+    if (split) ctx.fillText(String(sheet), cx, cy + r * 0.48);
+    // THE NAME ON THE LINE, the scale and its lines under it.
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.font = `600 ${T.name * inchPx}px 'Barlow Condensed', sans-serif`;
+    ctx.fillText(`${name}${card?.kind === 'typ' && !/^TYP\b/.test(name) ? ' (TYP.)' : ''}`, left, cy - 0.03 * inchPx);
+    ctx.textBaseline = 'top';
+    ctx.font = `400 ${T.small * inchPx}px 'Barlow Condensed', sans-serif`;
+    const F = window.DraftDrawingFormat;
+    const rows = F && F.detailTitleRows
+      ? F.detailTitleRows(card, scaleText, text => ctx.measureText(text).width, end - left) : [scaleText];
+    rows.forEach((row, i) => ctx.fillText(row, left, cy + (0.03 + i * T.name) * inchPx));
+    ctx.restore();
+    return { x0: x, x1: end, y0: cy - r, y1: Math.max(cy + r, cy + (0.03 + rows.length * T.name) * inchPx) };
+  }
+
   // A SHAPE HATCH FOR ANY PAINTER that fills a ring of its own with one (jb,
   // 20 Dec 2026: the deck stair's concrete pad wears CONC, "transparent with
   // the hatch marks light grey", and "i can also adjust that hatch myself").
@@ -6849,6 +6895,7 @@ if (!window.DraftRender2D) {
     shapeHatchInk,
     shapeHatchScaleOf,
     shapeHatchFill2D,
+    drawDetailTitle2D,
     shapeDashOf,
     drawFixture2D,
     drawWetFloors2D,

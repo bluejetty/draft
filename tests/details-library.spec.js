@@ -180,7 +180,7 @@ test('the scale line can be typed over and lines added under the title; both are
   await expect(board(page)).toBeHidden();
   await h.openModelRail(page);
   const scaleLine = card(page).locator('[data-detail-scale-line]');
-  await expect(scaleLine).toHaveAttribute('placeholder', 'SCALE: 1" = 1\'-0"  TYP.');
+  await expect(scaleLine).toHaveAttribute('placeholder', 'SCALE: 1" = 1\'-0"');
   await scaleLine.fill('N.T.S.');
   await scaleLine.press('Tab');
   const lines = card(page).locator('[data-detail-title-lines]');
@@ -216,9 +216,39 @@ test('the scale line can be typed over and lines added under the title; both are
   await card(page).locator('[data-detail-title-lines]').press('Tab');
   await card(page).locator('[data-detail-scale-line]').fill('');
   await card(page).locator('[data-detail-scale-line]').press('Tab');
-  expect((await painted()).map(w => w[0])).toContain('SCALE: 1" = 1\'-0"  TYP.');
+  expect((await painted()).map(w => w[0])).toContain('SCALE: 1" = 1\'-0"');
   const bare = (await saved(page)).boneyardShelves[0].detail;
   expect('scaleLine' in bare || 'titleLines' in bare).toBe(false);
+});
+
+// jb, 27 Dec 2026: "can we make it so the text on the bottom doesn't change
+// when i zoom in and out, make it so it shows the size that will be shown on
+// the layout".
+test('the title under the frame is the sheet\'s size: it keeps its size against the drawing at every zoom', async ({ page }) => {
+  await openModel(page, library());
+  await boardCard(page, 2).dblclick(); // 3' x 2' at 1 1/2" = 1'-0"
+  await expect(board(page)).toBeHidden();
+  const read = () => page.evaluate(() => {
+    const fonts = [];
+    const was = ctx.fillText;
+    ctx.fillText = function (text, x, y) { fonts.push([text, parseFloat(/([\d.]+)px/.exec(this.font)[1])]); return was.call(this, text, x, y); };
+    paintDetailFrame();
+    delete ctx.fillText;
+    const pxPerFt = toS({ x: 1, z: 0 }).x - toS({ x: 0, z: 0 }).x;
+    return { pxPerFt, name: fonts.find(f => f[0] === 'TYP. EAVE')[1], scale: fonts.find(f => f[0].startsWith('SCALE'))[1] };
+  });
+  const near = await read();
+  const box = await page.locator('#plan').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(150);
+  const far = await read();
+  expect(far.pxPerFt, 'zoomed out').toBeLessThan(near.pxPerFt * 0.7);
+  for (const at of [near, far]) {
+    // LAYOUT's name is 0.14" on paper and the line under it 0.112".
+    expect(at.name / (at.pxPerFt / 1.5)).toBeCloseTo(0.14, 3);
+    expect(at.scale / (at.pxPerFt / 1.5)).toBeCloseTo(0.112, 3);
+  }
 });
 
 test('+ DETAIL makes another framed detail, and a line belongs to the detail it was drawn in', async ({ page }) => {

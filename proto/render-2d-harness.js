@@ -1709,6 +1709,15 @@ suite('shapeHatchScaleOf', 'a HATCH SCALE as typed, held to 0.1 - 20, or 1', R =
   expect('too small is held to 0.1', R.shapeHatchScaleOf(0.01), 0.1);
 });
 
+suite('drawDetailTitle2D', 'a library detail\'s title, in paper inches', R => {
+  const ctx = recordingCtx();
+  const box = R.drawDetailTitle2D(ctx, { x: 0, right: 500, bottom: 100, inchPx: 100, ink: '#112233',
+    number: 3, sheet: 7, name: 'EAVE', card: { kind: 'typ' }, scaleText: 'SCALE: X' });
+  expect('inked in the ink given', sets(ctx, 'strokeStyle').includes('#112233'), true);
+  expect('the box starts at the frame and ends at its right', [box.x0, box.x1].join(), '0,500');
+  expect('a bubble 0.48" across, 0.12" under the frame', [box.y0, box.y1].map(Math.round).join(), '112,160');
+});
+
 suite('shapeHatchInk', 'a shape\'s HATCH COLOUR, or black', R => {
   expect('a #rrggbb is kept, lower case', R.shapeHatchInk('#2E8B57'), '#2e8b57');
   expect('absent is black', R.shapeHatchInk(undefined), '#000000');

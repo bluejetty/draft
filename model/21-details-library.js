@@ -115,10 +115,12 @@
     const now = activeDetail();
     if (!now) return [];
     const r = detailFrameRect(now.card);
-    const under = Math.max(1, now.card.frameH * 0.22);
+    // The title: a paper inch of it, more for each line typed under it.
+    const lines = now.card.titleLines ? now.card.titleLines.split('\n').length : 0;
+    const under = Math.max(now.card.frameH * 0.22, (0.75 + 0.2 * lines) / now.card.scale);
     return [{ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z0 }, { x: r.x1, z: r.z1 + under }, { x: r.x0, z: r.z1 + under }];
   };
-  const detailScaleText = card => `SCALE: ${scaleLabel(card.scale)}${card.kind === 'typ' ? '  TYP.' : ''}`;
+  const detailScaleText = card => `SCALE: ${scaleLabel(card.scale)}`;
   // Where the title was last painted, in canvas px: a double-click on it goes
   // to the card's box for the words under it.
   let detailTitleBox = null;
@@ -157,33 +159,14 @@
     ctx.textAlign = 'right';
     ctx.textBaseline = 'bottom';
     ctx.fillText(`FRAME ${feetText(card.frameW)} x ${feetText(card.frameH)}${card.crop ? '  · CROPPED' : ''}`, b.x, a.y - 4);
-    // THE BUBBLE UNDER IT (the plan's mockup): number, name, scale. The
-    // number is the detail's place in the library for now; on a sheet it
-    // will be the sheet's own (step 4).
-    const cy = b.y + 26;
-    const cx = a.x + 16;
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 14, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(cx + 14, cy);
-    ctx.lineTo(Math.max(cx + 120, b.x), cy);
-    ctx.stroke();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '600 13px Barlow, sans-serif';
-    ctx.fillText(String(number), cx, cy + 1);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(shelf.name || `DETAIL ${shelf.id}`, cx + 22, cy - 5);
-    ctx.font = '11px "DM Mono", monospace';
-    const rows = window.DraftDrawingFormat.detailTitleRows(card, detailScaleText(card),
-      text => ctx.measureText(text).width, Math.max(240, b.x - cx - 22));
-    rows.forEach((row, i) => ctx.fillText(row, cx + 22, cy + 15 + i * 14));
-    detailTitleBox = { x0: cx - 16, x1: Math.max(cx + 120, b.x), y0: cy - 18, y1: cy + 20 + (rows.length - 1) * 14 };
     ctx.restore();
+    // THE TITLE UNDER IT, the sheet's own (render-2d.js) at the size it has
+    // there: a paper inch is 1/scale of a foot, so it zooms with the drawing.
+    // The number is the detail's place in the library; a sheet has its own.
+    detailTitleBox = window.DraftRender2D.drawDetailTitle2D(ctx, {
+      x: a.x, right: b.x, bottom: b.y, inchPx: Math.abs(b.x - a.x) / card.frameW / card.scale, ink,
+      number, name: shelf.name || `DETAIL ${shelf.id}`, card, scaleText: detailScaleText(card),
+    });
   };
 
   // ── CROP TO THE FRAME (jb, 21 Nov 2026) ────────────────────────────────

@@ -1516,9 +1516,6 @@ const isFramed = view => isView3d(view) || isAreaTag(view);
 const VIEW3D_DPI = 150;      // the picture on the desk
 const VIEW3D_PRINT_DPI = 300; // and on paper
 const DETAILS_LIBRARY_BUCKET = 'details-libraries';
-// THE BUBBLE: its circle, in paper inches, and the gap under the frame.
-const LIB_BUBBLE_R_IN = 0.24;
-const LIB_BUBBLE_GAP_IN = 0.12;
 // A DETAIL'S LADDER: the whole section no bigger than 1/2" = 1'-0", a blown-up
 // detail no bigger than 1" = 1'-0", each stepping down until it fits.
 const DETAIL_SCALE_PREFS = [1, 3 / 4, 1 / 2, 3 / 8, 1 / 4, 3 / 16, 1 / 8];
@@ -6203,46 +6200,12 @@ class Component extends PageLogic {
 
   _paintLibBubble(ctx, viewport, px, zoom, ink) {
     const found = this._libDetail(viewport);
-    const r = LIB_BUBBLE_R_IN * zoom;
-    const cx = px.x + r;
-    const cy = px.y + px.h + LIB_BUBBLE_GAP_IN * zoom + r;
-    const lw = Math.max(0.75, zoom / PRINT_PX_PER_IN * 1.2);
-    ctx.save();
-    ctx.strokeStyle = ink;
-    ctx.fillStyle = ink;
-    ctx.lineWidth = lw;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(cx - r, cy);
-    ctx.lineTo(cx + r, cy);
-    ctx.stroke();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `600 ${r * 0.8}px 'Barlow Condensed', sans-serif`;
-    ctx.fillText(String(this._libBubbleNumber(viewport)), cx, cy - r * 0.45);
-    ctx.fillText(String(viewport.sheet || 1), cx, cy + r * 0.48);
-    // THE NAME ON THE LINE, the scale under it.
-    const right = Math.max(px.x + px.w, cx + r + 1.6 * zoom);
-    ctx.beginPath();
-    ctx.moveTo(cx + r, cy);
-    ctx.lineTo(right, cy);
-    ctx.stroke();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'bottom';
-    ctx.font = `600 ${zoom * VIEWPORT_TITLE_IN}px 'Barlow Condensed', sans-serif`;
-    const name = found ? (found.shelf.name || `DETAIL ${found.shelf.id}`) : 'DETAIL';
-    ctx.fillText(`${name}${found?.card.kind === 'typ' && !/^TYP\b/.test(name) ? ' (TYP.)' : ''}`,
-      cx + r + 0.06 * zoom, cy - 0.03 * zoom);
-    ctx.textBaseline = 'top';
-    ctx.font = `400 ${zoom * VIEWPORT_TITLE_IN * 0.8}px 'Barlow Condensed', sans-serif`;
-    // The words typed for it on the card, and its extra lines under them.
-    const left = cx + r + 0.06 * zoom;
-    window.DraftDrawingFormat.detailTitleRows(found?.card, `SCALE: ${scaleLabelOf(viewport.pif)}`,
-      text => ctx.measureText(text).width, right - left)
-      .forEach((row, i) => ctx.fillText(row, left, cy + (0.03 + i * VIEWPORT_TITLE_IN) * zoom));
-    ctx.restore();
+    window.DraftRender2D.drawDetailTitle2D(ctx, {
+      x: px.x, right: px.x + px.w, bottom: px.y + px.h, inchPx: zoom, ink,
+      number: this._libBubbleNumber(viewport), sheet: viewport.sheet || 1,
+      name: found ? (found.shelf.name || `DETAIL ${found.shelf.id}`) : 'DETAIL',
+      card: found?.card, scaleText: `SCALE: ${scaleLabelOf(viewport.pif)}`,
+    });
   }
 
   // + ADD VIEWPORT's DETAILS LIBRARY: the linked library's details by
