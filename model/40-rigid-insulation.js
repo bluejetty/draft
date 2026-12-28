@@ -333,11 +333,29 @@
     total.textContent = rigidInches(r.layers * r.layerIn);
     box.append(rigidRow('TOTAL', total));
     if (kind === 'underslab') {
-      const on = r.gapFt > 0;
-      box.append(rigidRow(`${RIGID_GAP_FT}'-0" GAP AT THE WALLS`, rigidChip(on ? 'ON' : 'OFF', { rigidGap: on ? 'on' : 'off' },
-        () => rigidEdit(kind, { gapFt: on ? 0 : RIGID_GAP_FT }),
-        'Stop the boards 4 ft in from the foundation wall, so the house warms the footing. The FOUNDATION plan shows the line dotted.')));
-      if (on) box.lastChild.querySelector('button').classList.add('lit');
+      // WHERE IT GOES, one of three (jb, 28 Dec 2026: "can we make a 3rd
+      // option ... shown 4ft from the int perimeter wall and just the crushed
+      // stone in the middle").
+      const where = r.stripFt > 0 ? 'strip' : r.gapFt > 0 ? 'gap' : 'full';
+      const setWhere = to => {
+        const patch = { gapFt: to === 'gap' ? RIGID_GAP_FT : 0 };
+        // Only a drawing that has had a strip carries the figure.
+        if (to === 'strip') patch.stripFt = RIGID_GAP_FT;
+        else if (r.stripFt > 0) patch.stripFt = 0;
+        rigidEdit(kind, patch);
+      };
+      const whereRow = document.createElement('div');
+      whereRow.className = 'chip-row';
+      [['full', 'WHOLE SLAB', 'Boards under the whole slab.'],
+        ['strip', `OUTER ${RIGID_GAP_FT}'-0" ONLY`, 'Boards only in the 4 ft inside the foundation wall, crushed stone in the middle. The FOUNDATION plan shows where they stop as a dotted line.'],
+        ['gap', `ALL BUT OUTER ${RIGID_GAP_FT}'-0"`, 'Stop the boards 4 ft in from the foundation wall, so the house warms the footing. The FOUNDATION plan shows the line dotted.'],
+      ].forEach(([id, text, title]) => {
+        const chip = rigidChip(text, { rigidWhere: id }, () => setWhere(id), title);
+        chip.setAttribute('aria-pressed', String(where === id));
+        chip.classList.toggle('lit', where === id);
+        whereRow.append(chip);
+      });
+      box.append(rigidRow('WHERE', whereRow));
     }
     if (kind === 'footing') {
       box.append(rigidRow('OUT FROM FOOTING (FT)', rigidNumberField({ rigidReach: '' }, r.reachFt, 'Out from the footing, feet',
@@ -352,7 +370,7 @@
     const hint = document.createElement('div');
     hint.className = 'sel-help';
     hint.textContent = kind === 'underslab'
-      ? 'UNDER THE WHOLE SLAB, SO EVERY SECTION SHOWS IT. WITH THE GAP ON, THE FOUNDATION PLAN SHOWS WHERE IT STOPS AS A DOTTED LINE.'
+      ? 'EVERY SECTION SHOWS IT. WHERE IT STOPS SHORT OF THE WHOLE SLAB, THE FOUNDATION PLAN SHOWS THE EDGE AS A DOTTED LINE.'
       : kind === 'footing'
         ? 'A WING OFF THE OUTSIDE OF THE FOOTING, SLOPED DOWN AND AWAY SO WATER RUNS OFF IT.'
         : 'UP THE OUTSIDE FACE OF THE FOUNDATION WALL, FOOTING TO TOP OF CONCRETE.';

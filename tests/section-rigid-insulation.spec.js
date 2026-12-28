@@ -106,8 +106,9 @@ test('layers, thickness and the 4\'-0" gap change the drawing, save with it, and
   await page.locator('[data-rigid-each-typed]').press('Enter');
   await expect(page.locator('[data-rigid-total]')).toHaveText('7 1/2"');
   const wide = ofKind(await boards(page), 'underslab')[0];
-  await page.locator('[data-rigid-gap]').click();
-  await expect(page.locator('[data-rigid-gap]')).toHaveText('ON');
+  await expect(page.locator('[data-rigid-where="full"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-rigid-where="gap"]').click();
+  await expect(page.locator('[data-rigid-where="gap"]')).toHaveAttribute('aria-pressed', 'true');
   const gapped = ofKind(await boards(page), 'underslab')[0];
   // 4 ft in at each end, measured from the WALL's inside face -- the
   // ungapped boards already start 6" in, at the footing's edge.
@@ -178,4 +179,80 @@ test('the FOUNDATION plan draws the under-slab gap dotted, 4 ft in, only while t
   await expect.poll(() => page.evaluate(() => Number(document.getElementById('plan').getAttribute('data-rigid-gap') || 0))).toBe(4);
   await page.evaluate(() => { drawing.rigidInsulation[0].gapFt = 0; paint(); });
   await expect.poll(() => page.evaluate(() => Number(document.getElementById('plan').getAttribute('data-rigid-gap') || 0))).toBe(0);
+});
+
+// THE THIRD CHOICE (jb, 28 Dec 2026): "can we make a 3rd option ... where the
+// underslab insulation can be shown 4ft from the int perimeter wall and just
+// the crushed stone in the middle ... and also a dotted line that shows where
+// that insul will be on the foundation plan".
+test('OUTER 4\'-0" ONLY: boards 4 ft in from each wall, crushed stone between, saved, and back again', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await open(page, '/MODEL.html?left=1&lpane=build&level=3&view=cut:1');
+  await page.locator('[data-rigid-key]').hover();
+  await page.locator('[data-rigid-pop-choice="underslab"]').click();
+  const whole = ofKind(await boards(page), 'underslab')[0];
+  expect(ofKind(await boards(page), 'stone')).toHaveLength(0);
+  await page.locator('[data-rigid-where="strip"]').click();
+  await expect(page.locator('[data-rigid-where="strip"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-rigid-where="full"]')).toHaveAttribute('aria-pressed', 'false');
+  const all = await boards(page), strip = ofKind(all, 'underslab');
+  // Two layers at each end. 4 ft from the WALL's face; they start 6" in, at
+  // the footing's edge, where the whole-slab boards start.
+  expect(strip).toHaveLength(4);
+  const [west, east] = [strip[0], strip[2]];
+  expect(west.q[0].u).toBeCloseTo(whole.q[0].u, 3);
+  expect(west.q[1].u - west.q[0].u).toBeCloseTo(4 - 0.5, 2);
+  expect(east.q[1].u).toBeCloseTo(whole.q[1].u, 3);
+  expect(east.q[1].u - east.q[0].u).toBeCloseTo(4 - 0.5, 2);
+  // The stone: a 4" bed under all of it, and up to the slab in the middle.
+  const [bed, middle, ...rest] = ofKind(all, 'stone');
+  expect(rest).toEqual([]);
+  expect(bed.q[0].e).toBeCloseTo(strip[1].q[3].e, 3);
+  expect(bed.q[0].e - bed.q[3].e).toBeCloseTo(4 / 12, 3);
+  expect(middle.q[0].u).toBeCloseTo(west.q[1].u, 3);
+  expect(middle.q[1].u).toBeCloseTo(east.q[0].u, 3);
+  expect(middle.q[0].e).toBeCloseTo(west.q[0].e, 3);
+  expect(middle.q[3].e).toBeCloseTo(bed.q[3].e, 3);
+  await page.locator('#save').click();
+  await h.waitForSaved(page);
+  await expect.poll(async () => (await h.savedDrawing(page))?.rigidInsulation)
+    .toEqual([{ id: 'rigid-underslab', kind: 'underslab', layers: 2, layerIn: 1.5, gapFt: 0, stripFt: 4 }]);
+  // The other two put it away; the gap is the gap again, not both.
+  await page.locator('[data-rigid-where="gap"]').click();
+  const gapped = await boards(page);
+  expect(ofKind(gapped, 'stone')).toHaveLength(0);
+  expect(ofKind(gapped, 'underslab')).toHaveLength(2);
+  expect(ofKind(gapped, 'underslab')[0].q[0].u).toBeCloseTo(west.q[1].u, 2);
+  expect(errors).toEqual([]);
+});
+
+test('a section taken near an end wall still reads as strips, and a slab too narrow for two is board right across', async ({ page }) => {
+  const at = (z, stripFt) => HOUSE({ rigidInsulation: [{ kind: 'underslab', layers: 1, layerIn: 2, gapFt: 0, stripFt }],
+    cuts: [{ id: 1, name: 'S1', levelId: 3, startPt: { x: -5, z }, endPt: { x: 35, z }, dirVec: { x: 0, z: -1 } }] });
+  await open(page, '/MODEL.html?left=1&lpane=build&level=3&view=cut:1', at(3, 4));
+  let all = await boards(page);
+  expect(ofKind(all, 'underslab')).toHaveLength(2);
+  expect(ofKind(all, 'stone')).toHaveLength(2);
+  await page.evaluate(() => { drawing.rigidInsulation[0].stripFt = 15; paint(); });
+  await expect.poll(async () => ofKind(await boards(page), 'underslab').length).toBe(1);
+  all = await boards(page);
+  expect(ofKind(all, 'underslab')[0].q[1].u - ofKind(all, 'underslab')[0].q[0].u).toBeCloseTo(30 - 16 / 12 - 1, 2);
+  expect(ofKind(all, 'stone')).toHaveLength(1);
+});
+
+test('the FOUNDATION plan dots the strip\'s edge 4 ft in, as it does the gap\'s', async ({ page }) => {
+  await open(page, '/MODEL.html?left=1&level=1&view=foundation', HOUSE({
+    rigidInsulation: [{ kind: 'underslab', layers: 2, layerIn: 1.5, gapFt: 0, stripFt: 4 }] }));
+  await expect.poll(() => page.evaluate(() => Number(document.getElementById('plan').getAttribute('data-rigid-gap') || 0))).toBe(4);
+  const edges = await page.evaluate(() => {
+    const FO = window.DraftFootingOutline;
+    return FO.rigidGapLines({ walls: drawing.walls, levelId: 1 }, FO.rigidGapFt(drawing))
+      .flatMap(s => [s.start, s.end]).map(p => [p.x, p.z]);
+  });
+  const xs = edges.map(e => e[0]), zs = edges.map(e => e[1]);
+  expect(Math.min(...xs)).toBeCloseTo(8 / 12 + 4, 2);
+  expect(Math.max(...xs)).toBeCloseTo(30 - 8 / 12 - 4, 2);
+  expect(Math.min(...zs)).toBeCloseTo(8 / 12 + 4, 2);
+  expect(Math.max(...zs)).toBeCloseTo(20 - 8 / 12 - 4, 2);
 });

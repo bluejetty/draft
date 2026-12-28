@@ -431,10 +431,14 @@ if (!window.DraftFootingOutline) {
     ctx.setLineDash([]);
     ctx.restore();
   };
-  // The gap the drawing's under-slab insulation asks for, or 0.
+  // How far inside the walls the drawing's under-slab insulation has its
+  // edge, or 0: the foot of the GAP, or the far side of the STRIP (jb, 28 Dec
+  // 2026: "a dotted line that shows where that insul will be on the
+  // foundation plan (4ft from int. foundation perimeter)").
   const rigidGapFt = saved => {
     const r = (Array.isArray(saved?.rigidInsulation) ? saved.rigidInsulation : []).find(x => x && x.kind === 'underslab');
-    const g = r ? Number(r.gapFt) : 0;
+    const s = r ? Number(r.stripFt) : 0;
+    const g = s > 0 ? s : r ? Number(r.gapFt) : 0;
     return Number.isFinite(g) && g > 0 ? Math.min(20, g) : 0;
   };
 
