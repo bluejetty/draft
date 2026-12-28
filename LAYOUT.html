@@ -5424,6 +5424,7 @@ class Component extends PageLogic {
     if (!(x1 > x0) || !(y1 > y0)) return;
     const pen = window.DraftLineStyles.strokeFor(line, { inkScale: zoom / PRINT_PX_PER_IN });
     ctx.save();
+    if ('dxfLayer' in ctx) ctx.dxfLayer = 'A-DETL';
     ctx.strokeStyle = pen.color;
     ctx.lineWidth = pen.lineWidth;
     ctx.setLineDash(pen.dash);

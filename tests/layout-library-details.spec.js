@@ -283,6 +283,9 @@ test('FRAME LINE: black dashes round a detail from the start; type, weight, colo
   expect(plain.share, 'dashes, not a solid line').toBeGreaterThan(0.35);
   expect(plain.share).toBeLessThan(0.85);
   expect(plain.runs).toBeGreaterThan(6);
+  const inDxf = await page.evaluate(() => (0, eval)('page')._sheetDxfEntities(1)
+    .filter(e => e.type === 'poly' && e.layer === 'A-DETL').map(e => e.linetype));
+  expect(inDxf, 'and in the DXF, on the details layer').toEqual(['DASHED']);
   const openCard = async () => {
     const mid = await sheetToClient(page, frame.xIn + frame.wIn / 2, frame.yIn + frame.hIn / 2);
     await page.mouse.click(mid.x, mid.y, { button: 'right' });
