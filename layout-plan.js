@@ -1328,7 +1328,10 @@ if (!window.DraftLayoutPlan) {
   //
   // `dimensions: false` is for the roof path, whose own painter already
   // draws the level's strings; drawing them twice would double the ink.
-  function drawLevelMarks(ctx, toS, saved, levelId, env = {}, { dimensions = true } = {}) {
+  //
+  // `words: false` is a detail on a sheet's thumbnail: its lines and shapes,
+  // without the notes and tags that are a smear at that size.
+  function drawLevelMarks(ctx, toS, saved, levelId, env = {}, { dimensions = true, words = true } = {}) {
     ctx = penned(ctx, env);
     const composition = window.DraftPlanComposition;
     const geo = window.DraftGeometry2D;
@@ -1341,7 +1344,7 @@ if (!window.DraftLayoutPlan) {
     // which draws those and leaves its notes and dimensions off.
     const hologram = env.hologram === true;
     const lines = of('lines');
-    const notes = hologram ? [] : of('notes').filter(note => note.view !== 'stair');
+    const notes = hologram || !words ? [] : of('notes').filter(note => note.view !== 'stair');
     const dims = dimensions && !hologram ? of('dimensions') : [];
     // AND THE LEVEL'S SHAPES (jb, 6 Nov): a tree drawn on the SITE plan is
     // a shape, and it reached the screen and never the sheet exactly as
@@ -1352,7 +1355,7 @@ if (!window.DraftLayoutPlan) {
     // he labels a lot's parcels, and the sheet painted its note and not
     // its tag. A hologram's tags draw, as they do on a storey's pass.
     // A BUILDING AREA TAG is its own storey's, never a ghost on another's.
-    const roomTags = of('roomTags').filter(tag => !(hologram && tag?.stamp));
+    const roomTags = !words ? [] : of('roomTags').filter(tag => !(hologram && tag?.stamp));
     if (!lines.length && !notes.length && !dims.length && !shapes.length && !roomTags.length) return false;
     const fmt = window.DraftFormatters || {};
     composition.drawPlan(ctx, toS, {

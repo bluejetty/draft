@@ -15,9 +15,34 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const ROOT = require('path').resolve(__dirname, '..');
 
-const SPEC = 'tests/layout-library-details.spec.js';
+const SPEC = 'tests/layout-library-details.spec.js tests/detail-frame-crop.spec.js';
 
 const MUTANTS = [
+  { file: 'LAYOUT.html',
+    name: 'a detail wears the blue file name again',
+    find: "    if (src && !src.suite && !isLibDetail(viewport) && this._fileNameShown()) {\n",
+    with: "    if (src && !src.suite && this._fileNameShown()) {\n",
+    test: 'no blue file name' },
+  { file: 'LAYOUT.html',
+    name: 'SHOW ALL in the library puts the outside on the sheet',
+    find: "        ctx.rect(frame.x, frame.y, frame.w, frame.h);\n        ctx.clip();",
+    with: "        ctx.rect(frame.x, frame.y, frame.w, frame.h);\n        if (found.card.crop) ctx.clip();",
+    test: 'whichever way the library left it' },
+  { file: 'LAYOUT.html',
+    name: 'the dashed line goes to the window and not the frame',
+    find: "this._paintFrameLine(ctx, viewport, frame, px, zoom);",
+    with: "this._paintFrameLine(ctx, viewport, found.card.crop ? frame : px, px, zoom);",
+    test: 'whichever way the library left it' },
+  { file: 'LAYOUT.html',
+    name: 'the thumbnail pen fades with the sheet again',
+    find: "opts.thumb === true ? THUMB_DETAIL_INK : 0",
+    with: "opts.thumb === true ? 0 : 0",
+    test: 'thumbnail in the rail' },
+  { file: 'LAYOUT.html',
+    name: 'the thumbnail smears the notes into its picture',
+    find: "{ words: opts.thumb !== true, dimensions",
+    with: "{ words: true, dimensions",
+    test: 'thumbnail in the rail' },
   { file: 'LAYOUT.html',
     name: 'a detail starts with no line round it',
     find: "    return { off: own.off === true, style: own.style || 'dashed',",
@@ -45,8 +70,8 @@ const MUTANTS = [
     test: 'FRAME LINE' },
   { file: 'LAYOUT.html',
     name: 'the blue file name ignores its switch',
-    find: "    if (src && !src.suite && this._fileNameShown()) {\n",
-    with: "    if (src && !src.suite) {\n",
+    find: "    if (src && !src.suite && !isLibDetail(viewport) && this._fileNameShown()) {\n",
+    with: "    if (src && !src.suite && !isLibDetail(viewport)) {\n",
     test: 'SHOW FILE NAME' },
   { file: 'LAYOUT.html',
     name: 'the switch only ever turns it off',

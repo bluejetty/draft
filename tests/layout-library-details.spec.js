@@ -195,26 +195,27 @@ test('a detail comes in at its own scale, framed on its frame, with its bubble, 
 
 // jb, 27 Dec 2026: "can we make it so that text in blue on the top can be not
 // shown (maybe leave the text but have a checkbox for ON or OFF)".
+// THE BLUE at a window's top left, where the name is written.
+const blueAt = async (page, frame) => {
+  const at = await sheetToClient(page, frame.xIn, frame.yIn);
+  return page.evaluate(({ x, y }) => {
+    const canvas = document.querySelector('[data-layout-canvas]');
+    const box = canvas.getBoundingClientRect();
+    const k = canvas.width / box.width;
+    const d = canvas.getContext('2d').getImageData((x - box.x + 4) * k, (y - box.y + 3) * k, 90 * k, 13 * k).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 2] - d[i] > 40) n += 1;
+    return n;
+  }, at);
+};
 test('SHOW FILE NAME on the menu switches the blue file name off and on, and is remembered', async ({ page }) => {
-  await openLayout(page, houseDrawing());
-  await linkLibrary(page);
-  await place(page, 'L1|libdetail:1', 12, 4);
-  const placed = (await savedLayout(page)).viewports.find(v => v.kind === 'libdetail');
-  const frame = (await frames(page)).find(f => f.id === placed.id);
-  await page.keyboard.press('Escape');
-  // THE BLUE at the window's top left, where the name is written.
-  const blue = async () => {
-    const at = await sheetToClient(page, frame.xIn, frame.yIn);
-    return page.evaluate(({ x, y }) => {
-      const canvas = document.querySelector('[data-layout-canvas]');
-      const box = canvas.getBoundingClientRect();
-      const k = canvas.width / box.width;
-      const d = canvas.getContext('2d').getImageData((x - box.x + 4) * k, (y - box.y + 3) * k, 90 * k, 13 * k).data;
-      let n = 0;
-      for (let i = 0; i < d.length; i += 4) if (d[i + 2] - d[i] > 40) n += 1;
-      return n;
-    }, at);
-  };
+  // A PLAN FROM ANOTHER FILE: the windows that wear it (a detail does not).
+  const drawing = houseDrawing();
+  drawing.layout.sources = [{ id: 'F1', name: 'GARAGE.draft', copiedAt: '2026-12-27T00:00:00Z', drawing: houseDrawing() }];
+  drawing.layout.viewports.push({ id: 2, kind: 'plan', levelId: 1, pif: 0.25, xIn: 11, yIn: 6, sheet: 1, source: 'F1' });
+  await openLayout(page, drawing);
+  const frame = (await frames(page)).find(f => f.id === 2);
+  const blue = () => blueAt(page, frame);
   const item = page.locator('[data-context-item="file-name"]');
   const openMenu = async () => {
     const mid = await sheetToClient(page, frame.xIn + frame.wIn / 2, frame.yIn + frame.hIn / 2);
@@ -236,6 +237,23 @@ test('SHOW FILE NAME on the menu switches the blue file name off and on, and is 
   await item.click();
   await page.keyboard.press('Escape');
   await expect.poll(blue, 'back on').toBeGreaterThan(40);
+});
+
+// jb, 28 Dec 2026: "can that be left off the construction layouts actually and
+// only shown in the detail drawing area" -- "the blue text i meant up top".
+test('a detail on a sheet has no blue file name, and its menu does not offer one', async ({ page }) => {
+  await openLayout(page, houseDrawing());
+  await linkLibrary(page);
+  await place(page, 'L1|libdetail:1', 12, 4);
+  const placed = (await savedLayout(page)).viewports.find(v => v.kind === 'libdetail');
+  const frame = (await frames(page)).find(f => f.id === placed.id);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => blueAt(page, frame)).toBeLessThan(5);
+  const mid = await sheetToClient(page, frame.xIn + frame.wIn / 2, frame.yIn + frame.hIn / 2);
+  await page.mouse.click(mid.x, mid.y, { button: 'right' });
+  await expect(page.locator('[data-context-item="reload-from-library"]')).toBeVisible();
+  await expect(page.locator('[data-context-item="file-name"]')).toHaveCount(0);
 });
 
 // jb, 27 Dec 2026: "on the detail on construcion layout the outline isn't
@@ -398,4 +416,34 @@ test('a details .draft from the disk offers its details through FROM ANOTHER FIL
   await place(page, 'F1|libdetail:2', 12, 4);
   const placed = (await savedLayout(page)).viewports.find(v => v.kind === 'libdetail');
   expect(placed).toMatchObject({ source: 'F1', shelfId: 2, pif: 1.5 });
+});
+
+// THE RAIL'S LITTLE SHEET (jb, 28 Dec 2026: "the side layout doesn't show the
+// mini details on it in construction layout").
+test('a sheet\'s thumbnail in the rail draws the details on it, their lines and not their words', async ({ page }) => {
+  const lib = library();
+  lib.notes = [{ id: 1, levelId: -1, view: 'plan', anchor: point(0, 0), text: point(0, 0), body: 'NOTE', end: 'none' }];
+  await openLayout(page, houseDrawing(), { 'DETAILS-LIBRARY.draft': lib });
+  const red = () => page.evaluate(() => {
+    const c = document.querySelector('[data-sheet-thumb="1"] canvas');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0 && d[i] - d[i + 1] > 90) n += 1;
+    return n;
+  });
+  expect(await red()).toBe(0);
+  await page.evaluate(() => {
+    window.__noteOn = { thumb: 0, desk: 0 };
+    const P = CanvasRenderingContext2D.prototype, real = P.fillText;
+    P.fillText = function (text, ...rest) {
+      if (String(text) === 'NOTE') window.__noteOn[this.canvas.closest?.('[data-sheet-thumb]') ? 'thumb' : 'desk'] += 1;
+      return real.call(this, text, ...rest);
+    };
+  });
+  await linkLibrary(page);
+  await place(page, 'L1|libdetail:1', 12, 4);
+  await expect.poll(red, 'the footing\'s red lines can be seen on the little sheet').toBeGreaterThan(20);
+  const said = await page.evaluate(() => window.__noteOn);
+  expect(said.desk, 'the sheet itself writes the note').toBeGreaterThan(0);
+  expect(said.thumb, 'the little one does not').toBe(0);
 });
