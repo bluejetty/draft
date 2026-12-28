@@ -19,6 +19,11 @@ const SPEC = 'tests/layout-library-details.spec.js tests/detail-frame-crop.spec.
 
 const MUTANTS = [
   { file: 'LAYOUT.html',
+    name: 'a detail wears the blue file name again',
+    find: "    if (src && !src.suite && !isLibDetail(viewport) && this._fileNameShown()) {\n",
+    with: "    if (src && !src.suite && this._fileNameShown()) {\n",
+    test: 'no blue file name' },
+  { file: 'LAYOUT.html',
     name: 'SHOW ALL in the library puts the outside on the sheet',
     find: "        ctx.rect(frame.x, frame.y, frame.w, frame.h);\n        ctx.clip();",
     with: "        ctx.rect(frame.x, frame.y, frame.w, frame.h);\n        if (found.card.crop) ctx.clip();",
@@ -65,8 +70,8 @@ const MUTANTS = [
     test: 'FRAME LINE' },
   { file: 'LAYOUT.html',
     name: 'the blue file name ignores its switch',
-    find: "    if (src && !src.suite && this._fileNameShown()) {\n",
-    with: "    if (src && !src.suite) {\n",
+    find: "    if (src && !src.suite && !isLibDetail(viewport) && this._fileNameShown()) {\n",
+    with: "    if (src && !src.suite && !isLibDetail(viewport)) {\n",
     test: 'SHOW FILE NAME' },
   { file: 'LAYOUT.html',
     name: 'the switch only ever turns it off',

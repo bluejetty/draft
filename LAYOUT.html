@@ -4548,7 +4548,10 @@ class Component extends PageLogic {
     // which, and when it was copied, so a stale one can be seen.
     const src = viewport.source != null ? this._sourceById(viewport.source) : null;
     // Switched off by SHOW FILE NAME on its right-click menu.
-    if (src && !src.suite && this._fileNameShown()) {
+    // NOT ON A DETAIL (jb, 28 Dec 2026: "can that be left off the construction
+    // layouts actually and only shown in the detail drawing area"): the
+    // DETAILS board names its library.
+    if (src && !src.suite && !isLibDetail(viewport) && this._fileNameShown()) {
       const stamp = this._sourceStamp(src);
       ctx.fillStyle = '#5980a6';
       ctx.font = `600 10px 'Barlow Condensed', sans-serif`;
@@ -5539,7 +5542,7 @@ class Component extends PageLogic {
       // THE BLUE FILE NAME ON THESE WINDOWS (jb, 27 Dec 2026: "can we make it
       // so that text in blue on the top can be not shown ... ON or OFF"):
       // every window's at once, kept in this browser. It never prints.
-      ...(src && !src.suite ? [{ key: 'file-name', label: `${this._fileNameShown() ? '\u2713 ' : ''}SHOW FILE NAME`, on: true,
+      ...(src && !src.suite && !isLibDetail(viewport) ? [{ key: 'file-name', label: `${this._fileNameShown() ? '\u2713 ' : ''}SHOW FILE NAME`, on: true,
         title: 'The blue file name and date at the top of these windows, on screen only: it never prints',
         run: () => this._toggleFileName() }] : []),
       ...(isView3d(viewport) ? [{ key: 'turn-3d', label: 'TURN 3D VIEW', on: Boolean(window.DraftView3dHost),
