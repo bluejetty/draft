@@ -507,6 +507,10 @@
     if (document.fonts?.load && !document.fonts.check("500 10px 'Barlow Condensed'")) {
       document.fonts.load("500 10px 'Barlow Condensed'").then(() => paint()).catch(() => {});
     }
+    // And a note or tag lettered in DIMS, where no dimension has fetched it.
+    if (document.fonts?.load && !document.fonts.check("400 10px 'Barlow'")) {
+      document.fonts.load("400 10px 'Barlow'").then(() => paint()).catch(() => {});
+    }
     // The shell comes up with the drawing, for the same reason the switchers
     // do: a tab that opens an empty panel is furniture.
     syncShell();

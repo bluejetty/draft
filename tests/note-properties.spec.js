@@ -144,6 +144,29 @@ test('CAPS off shows the words as typed; EDIT TEXT retypes them', async ({ page 
   expect(n.body, 'kept as typed with CAPS off').toBe('Plan of Lot 12');
 });
 
+// THE DIMENSIONS' LETTERING (jb, 27 Dec 2026: "i'd like to change the text
+// type to the thinner kind of text like the dims").
+test('FONT: DIMS letters a note in the dimensions\' own thin face, and a save keeps it', async ({ page }) => {
+  await openSite(page);
+  await pickNote(page, LED);
+  await panel(page).locator('[data-note-font="dims"]').click();
+  expect((await noteById(page, 2)).font).toBe('dims');
+  await page.reload();
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  const fonts = await page.evaluate(() => {
+    const proto = CanvasRenderingContext2D.prototype, own = proto.fillText, seen = {};
+    proto.fillText = function (t, ...rest) { seen[t] = this.font; return own.call(this, t, ...rest); };
+    try { paint(); } finally { proto.fillText = own; }
+    return { note: seen['IRON PIN FOUND'], other: seen['PLAN HEADING'], dims: window.DraftRender2D.archicadDim2D() };
+  });
+  expect(fonts.note).toMatch(/^(400 )?[\d.]+px "?Barlow"?,/);
+  expect(fonts.dims.weight).toBe(400);
+  // THE FORMAT'S READER keeps it too, for the pages that read through it.
+  expect(await page.evaluate(() => window.DraftDrawingFormat.notes(
+    [{ ...drawing.notes.find(n => n.id === 2) }], new Set([8]))[0].font)).toBe('dims');
+  expect(fonts.other, 'a note left on HAND is as it was').toContain('Barlow Condensed');
+});
+
 test('the last picks are the ANNOTATION tool\'s defaults, and the next note is born with them', async ({ page }) => {
   await openSite(page);
   await pickNote(page, LED);

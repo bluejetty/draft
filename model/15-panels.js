@@ -10336,7 +10336,7 @@
   //   end       'arrow' | 'line' | 'dot' | 'none'   -- 'none' is POINTER off
   //   weight    1..6, style 'solid' | 'dashed' | ... -- the leader's ink
   //   heightFt  lettering height on the plan; none is the 12px screen note
-  //   font      'hand' | 'plain' | 'serif' | 'mono'
+  //   font      'hand' | 'dims' | 'plain' | 'serif' | 'mono'
   //   node      which point of the block the leader meets; 'auto' is the
   //             near side's middle, as every note before today
   //   align     'left' | 'center' | 'right'  -- the lines in the block
