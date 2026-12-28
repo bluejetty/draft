@@ -331,8 +331,9 @@ test('the FOUNDATION sheet prints both dotted lines', async ({ page }) => {
     const proto = CanvasRenderingContext2D.prototype, dash = proto.setLineDash, move = proto.moveTo;
     let dotted = false;
     window.dottedPieces = 0;
+    window.dottedWidth = 0;
     proto.setLineDash = function (d) { dotted = d.length === 2 && d[0] === 1.5 && d[1] === 3; return dash.call(this, d); };
-    proto.moveTo = function (...a) { if (dotted) window.dottedPieces += 1; return move.apply(this, a); };
+    proto.moveTo = function (...a) { if (dotted) { window.dottedPieces += 1; window.dottedWidth = this.lineWidth; } return move.apply(this, a); };
   });
   const ready = () => page.waitForFunction(() => document.body.dataset.layoutReady === '1');
   const drawnOn = async rigid => {
@@ -356,6 +357,8 @@ test('the FOUNDATION sheet prints both dotted lines', async ({ page }) => {
   const inside = await drawnOn(saved.rigidInsulation.slice(0, 1));
   expect(inside).toBeGreaterThan(0);
   expect(await drawnOn(saved.rigidInsulation)).toBe(inside * 2);
+  // As thin as the sheet goes, so words over it still read (jb, 28 Dec 2026).
+  expect(await page.evaluate(() => window.dottedWidth)).toBeCloseTo(0.3, 5);
 });
 
 // THE OBJ / PROP BOX, top right (jb, 28 Dec 2026): the strip said "held for
