@@ -162,6 +162,22 @@ const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
     check('one spend sent three times at once counts once, and all are answered', [three.map(x => x.status), await now()], [[200, 200, 200], [0, 135]]);
     const sum = (await rows(`SELECT SUM(change) AS n FROM ledger WHERE account_id = ${id} AND pot = 'paid'`))[0].n;
     check('the paid lines add up to what was spent', sum, 135 - 150);
+    // THE SAME SPEND IN BETWEEN: it lands after the first has looked for its ref
+    // and before the first has read the purse. By chance the three above meet
+    // like that about one run in fifteen; here it is every run.
+    const again = one(5);
+    env.DB = { ...DB, prepare: sql => {
+      const asked = DB.prepare(sql);
+      if (!sql.startsWith('SELECT 1 AS there')) return asked;
+      return { bind: (...v) => ({ first: async () => {
+        const there = await asked.bind(...v).first();
+        env.DB = DB;
+        await spend(again);
+        return there;
+      } }) };
+    } };
+    await spend(again);
+    check('the same spend landing in between counts once', [env.DB === DB, await now()], [true, [0, 130]]);
     await spend(one(500));
     check('never below nothing', await now(), [0, 0]);
     await give(20);

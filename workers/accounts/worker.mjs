@@ -210,14 +210,15 @@ async function changeBones(env, id, { ref, why, by, plan }, now) {
     // ALL OR NOTHING, and only on the purse just read: if another change got
     // in between, rev has moved, nothing here lands, and it goes round again.
     // A change of nothing still writes one line, the mark that this ref is
-    // done. OR IGNORE for the same one arriving twice at once: the first
-    // wrote it.
+    // done. The purse asks for that line once more as it changes: the same
+    // spend arriving twice at once can land after the look above and before
+    // the purse is read, and was taken twice.
     const line = (n, pot) => env.DB.prepare(`INSERT OR IGNORE INTO ledger (account_id, at, change, pot, why, by_account, ref)
       SELECT ?, ?, ?, ?, ?, ?, ? FROM purses WHERE account_id = ? AND rev = ? AND last_ref = ?`)
       .bind(id, now, n, pot, why, by, ref, id, purse.rev + 1, ref);
     const [took] = await env.DB.batch([
-      env.DB.prepare('UPDATE purses SET free = ?, free_at = ?, paid = ?, rev = rev + 1, last_ref = ? WHERE account_id = ? AND rev = ?')
-        .bind(purse.free + change.free, purse.freeAt, purse.paid + change.paid, ref, id, purse.rev),
+      env.DB.prepare('UPDATE purses SET free = ?, free_at = ?, paid = ?, rev = rev + 1, last_ref = ? WHERE account_id = ? AND rev = ? AND NOT EXISTS (SELECT 1 FROM ledger WHERE account_id = ? AND ref = ?)')
+        .bind(purse.free + change.free, purse.freeAt, purse.paid + change.paid, ref, id, purse.rev, id, ref),
       ...(change.free || !change.paid ? [line(change.free, 'free')] : []),
       ...(change.paid ? [line(change.paid, 'paid')] : []),
     ]);
