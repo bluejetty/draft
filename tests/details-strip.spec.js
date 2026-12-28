@@ -223,7 +223,7 @@ test('BACK TO HOUSE is at the top left of the board and of a detail, one of it, 
     return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b && r.x < window.innerWidth / 2;
   });
   await expect(back).toHaveCount(1);
-  expect(await pressable(), 'by the detail').toBe(true);
+  await expect.poll(pressable, 'by the detail, once it has settled').toBe(true);
   await page.locator('#details-way [data-open-board]').click();
   await expect(page.locator('#details-board')).toBeVisible();
   await expect(back).toHaveCount(1);
