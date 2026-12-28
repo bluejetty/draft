@@ -2890,7 +2890,9 @@
         if (showOwn) {
         paintBackgrounds();
         paintHalfLevelGhostFloors();
-        paintFloors(); paintDeckEdges(); paintRoofs(); paintShapes();
+        // SENT TO THE BACK (jb, 27 Dec 2026): under this level's own floors.
+        paintShapes('bottom'); paintLines('bottom');
+        paintFloors(); paintDeckEdges(); paintRoofs(); paintShapes('');
         // THE PADS stay down here, concrete in the ground under the walls;
         // the beams and columns on them go to the top (below, after stairs).
         paintColumnPads();
@@ -2910,7 +2912,7 @@
         // more (jb, 27 Nov 2026: a toilet used to tile its room with a grid
         // nobody could pick or clear; flooring is a room tag's or a shape's).
         paintRoomShapes();
-        paintLines(); paintWalls();
+        paintLines(''); paintWalls();
         paintCeilingMarks();
         // THE DOOR BUCKS, over the concrete they are cut from (Movie, 16 Oct).
         paintDoorBucks();
@@ -2972,6 +2974,8 @@
         // after the walls and lines (6960) so a string is never buried under
         // the geometry it measures.
         paintDimensions();
+        // BROUGHT TO THE FRONT (jb, 27 Dec 2026): over all of it but the notes.
+        paintShapes('top'); paintLines('top');
         if (detailClipped) ctx.restore();
         // The selection highlight sits where MODEL.dc.html puts it: after the
         // dimension strings (:6960) and immediately before the cut marks

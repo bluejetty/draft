@@ -610,10 +610,13 @@
   // moves what is held to the end of its list, TO BACK to the start; a
   // whole assembly goes together, in the order it had.
   //
-  // WITHIN ITS OWN KIND. Floors paint under shapes, shapes under lines,
-  // lines under walls, walls under fixtures: that is the drawing's
-  // convention (paint(), 03-plan-paint.js) and a line cannot be sent under
-  // a floor by this. The strip says so when a selection mixes kinds.
+  // WITHIN ITS OWN KIND, EXCEPT A LINE OR A SHAPE. Floors paint under
+  // shapes, shapes under lines, lines under walls, walls under fixtures: the
+  // drawing's convention (paint(), 03-plan-paint.js). A LINE OR A SHAPE
+  // LEAVES ITS SLOT (jb, 27 Dec 2026: TO FRONT left a line hidden behind the
+  // foundation wall it crossed): `drawOrder` 'top' or 'bottom' on the record
+  // paints it over or under the lot, here and on the sheets
+  // (plan-composition.js), and NORMAL takes it off.
   //
   // ONE VERB IN THE FOOT, its row over the others while it is up, as FLIP's
   // is: two more verbs at the full padding would not fit the 1280 foot that
@@ -622,8 +625,12 @@
   var orderState = { open: false };
   const orderButton = document.getElementById('model-order');
   const orderBar = document.getElementById('order-bar');
-  const reorderSelection = toFront => {
+  const BAND_TYPES = ['line', 'shape'];
+  const setDrawOrder = (item, band) => { if (band) item.drawOrder = band; else delete item.drawOrder; };
+  // `where`: 'top', 'bottom', or '' for NORMAL, which moves no list.
+  const reorderSelection = where => {
     if (!selection.length) return;
+    const toFront = where === 'top';
     const byList = new Map();
     selection.forEach(entry => {
       const key = ORDER_LISTS[entry.type];
@@ -634,7 +641,7 @@
     });
     if (!byList.size) { sayOnStrip('Nothing in the selection has a draw order to change.'); return; }
     const lists = [];
-    byList.forEach((items, list) => {
+    if (where) byList.forEach((items, list) => {
       const before = list.slice();
       const moving = before.filter(item => items.includes(item));
       const staying = before.filter(item => !items.includes(item));
@@ -643,18 +650,30 @@
       list.splice(0, list.length, ...after);
       lists.push({ list, before });
     });
+    const banded = selection.filter(entry => BAND_TYPES.includes(entry.type));
+    const bands = banded.filter(entry => (entry.item.drawOrder || '') !== where)
+      .map(entry => ({ item: entry.item, before: entry.item.drawOrder || '' }));
+    bands.forEach(({ item }) => setDrawOrder(item, where));
     const n = selection.length;
     const what = n === 1 ? hitSays(selection[0]) : `${n} things`;
-    if (!lists.length) {
-      sayOnStrip(`${what} is already at the ${toFront ? 'front' : 'back'} of its kind.`);
+    if (!lists.length && !bands.length) {
+      sayOnStrip(!where ? `${what} is already in its usual place.`
+        : `${what} is already at the ${toFront ? 'front' : 'back'}${banded.length === n ? '' : ' of its kind'}.`);
       return;
     }
-    undoStack.push({ kind: 'reorder', lists });
+    undoStack.push({ kind: 'reorder', lists, bands });
     markDirty();
     paint();
-    const kinds = new Set(selection.map(entry => entry.type));
-    sayOnStrip(`${what} ${toFront ? 'to the front' : 'to the back'}: painted ${toFront ? 'over' : 'under'} the other `
-      + `${kinds.size === 1 ? `${[...kinds][0]}s` : 'things of its kinds'}${toFront ? ', and picked first where they stack' : ''}. UNDO puts it back.`);
+    if (!where) { sayOnStrip(`${what} back in its usual place. UNDO puts it back.`); return; }
+    // WHAT WENT WHERE: a line or a shape over or under everything, the rest
+    // among their own kind only -- said, so a wall sent back does not look
+    // like a button that did nothing.
+    const kinds = new Set(selection.filter(entry => !BAND_TYPES.includes(entry.type)).map(entry => entry.type));
+    const over = toFront ? 'over' : 'under';
+    const reach = !kinds.size ? `${over} everything`
+      : `${over} the other ${kinds.size === 1 ? `${[...kinds][0]}s` : 'things of its kinds'} only`
+        + `${banded.length ? `, the lines and shapes ${over} everything` : ''}`;
+    sayOnStrip(`${what} ${toFront ? 'to the front' : 'to the back'}: painted ${reach}. UNDO puts it back.`);
   };
   const setOrderOpen = open => { orderState.open = !!open; paint(); };
   function syncOrderVerbs() {
@@ -664,6 +683,9 @@
     if (!able) orderState.open = false;
     orderButton.hidden = !able || orderState.open || !!flipState?.open || !!rotateState?.open || !!rescaleState?.open;
     orderBar.hidden = !orderState.open;
+    // NORMAL only where there is a line or a shape to put back.
+    const normal = orderBar.querySelector('[data-order-normal]');
+    if (normal) normal.hidden = !selection.some(entry => BAND_TYPES.includes(entry.type));
     // OVER THE OTHER VERBS while it is up, as FLIP's row is.
     if (orderState.open) {
       [deleteButton, undoButton, copyButton, pasteButton, pasteLevelButton].forEach(b => { if (b) b.hidden = true; }); // ORDER's row
@@ -671,8 +693,9 @@
   }
   if (orderButton) orderButton.addEventListener('click', () => setOrderOpen(true));
   if (orderBar) {
-    orderBar.querySelector('[data-order-front]')?.addEventListener('click', () => reorderSelection(true));
-    orderBar.querySelector('[data-order-back]')?.addEventListener('click', () => reorderSelection(false));
+    orderBar.querySelector('[data-order-front]')?.addEventListener('click', () => reorderSelection('top'));
+    orderBar.querySelector('[data-order-back]')?.addEventListener('click', () => reorderSelection('bottom'));
+    orderBar.querySelector('[data-order-normal]')?.addEventListener('click', () => reorderSelection(''));
     orderBar.querySelector('[data-order-done]')?.addEventListener('click', () => setOrderOpen(false));
   }
   function syncFlipVerbs() {
