@@ -2441,7 +2441,7 @@ if (!window.DraftDrawingFormat) {
       // drawn before today saves exactly as it did.
       const rot = number(note?.rot, 0);
       const look = {
-        ...(['hand', 'plain', 'serif', 'mono'].includes(note?.font) ? { font: note.font } : {}),
+        ...(['hand', 'dims', 'plain', 'serif', 'mono'].includes(note?.font) ? { font: note.font } : {}),
         ...(['auto', 'tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'].includes(note?.node) ? { node: note.node } : {}),
         // POINTER JOINS (jb, 13 Dec 2026): where the leader meets the block,
         // apart from the NODE that places it. Absent = at the node, as before.
@@ -2610,7 +2610,7 @@ if (!window.DraftDrawingFormat) {
     return {
       body,
       ...(h > 0 ? { heightFt: Math.min(50, h) } : {}),
-      ...(['hand', 'plain', 'serif', 'mono'].includes(m.font) ? { font: m.font } : {}),
+      ...(['hand', 'dims', 'plain', 'serif', 'mono'].includes(m.font) ? { font: m.font } : {}),
       ...(NOTE_NODE_IDS.includes(m.node) ? { node: m.node } : {}),
       ...(NOTE_NODE_IDS.includes(m.tie) ? { tie: m.tie } : {}),
       ...(['left', 'center', 'right'].includes(m.align) ? { align: m.align } : {}),
@@ -2811,7 +2811,7 @@ if (!window.DraftDrawingFormat) {
         ...(['dot', 'arrow', 'line', 'none'].includes(tag?.end) ? { end: tag.end } : {}),
         ...lineStyleFields({ weight: tag?.weight, style: tag?.style }),
         ...(number(tag?.heightFt, 0) > 0 ? { heightFt: number(tag.heightFt, 0) } : {}),
-        ...(['hand', 'plain', 'serif', 'mono'].includes(tag?.font) ? { font: tag.font } : {}),
+        ...(['hand', 'dims', 'plain', 'serif', 'mono'].includes(tag?.font) ? { font: tag.font } : {}),
         // JUSTIFY (jb, 3 Dec 2026): which of nine points of the block sits
         // on the tag's point, so a sheet at another scale grows the block
         // away from it. Absent = the name centred on its point, as always.

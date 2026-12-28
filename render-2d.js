@@ -5751,6 +5751,9 @@ if (!window.DraftRender2D) {
   // no padding, hung from its point as the file said.
   const NOTE_FONTS = Object.freeze([
     Object.freeze({ id: 'hand', name: 'HAND', weight: 600, family: "'Barlow Condensed', system-ui, sans-serif" }),
+    // THE DIMENSIONS' OWN LETTERING (jb, 27 Dec 2026: "the thinner kind of text
+    // like the dims"), FINE-SLASH's (ARCHICAD_DIM), whichever style is on.
+    Object.freeze({ id: 'dims', name: 'DIMS', weight: 400, family: "'Barlow', system-ui, sans-serif" }),
     Object.freeze({ id: 'plain', name: 'PLAIN', weight: 400, family: "Arial, Helvetica, system-ui, sans-serif" }),
     Object.freeze({ id: 'serif', name: 'SERIF', weight: 400, family: "Georgia, 'Times New Roman', serif" }),
     Object.freeze({ id: 'mono', name: 'MONO', weight: 400, family: "'Courier New', Courier, monospace" }),
