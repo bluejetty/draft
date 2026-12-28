@@ -7,7 +7,7 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const ROOT = require('path').resolve(__dirname, '..');
 
-const SPEC = 'tests/dim-set-to.spec.js';
+const SPEC = 'tests/dim-set-to.spec.js tests/dim-text-move.spec.js tests/elev-dim-text-size.spec.js tests/details-library.spec.js';
 // The test names are spelled out on every row: the anchors harness reads
 // this table on its own, with nothing declared above it.
 const MUTANTS = [
@@ -18,8 +18,8 @@ const MUTANTS = [
     test: "a picked dimension is the same" },
   { file: "render-2d.js",
     name: "a picked dimension's slashes are heavier",
-    find: "      ctx.lineWidth = ARCHICAD_DIM.tickWidth * k;",
-    with: "      ctx.lineWidth = (options.selected ? 2.4 : ARCHICAD_DIM.tickWidth) * k;",
+    find: "      ctx.lineWidth = ARCHICAD_DIM.tickWidth * k * tickK;",
+    with: "      ctx.lineWidth = (options.selected ? 2.4 : ARCHICAD_DIM.tickWidth) * k * tickK;",
     test: "a picked dimension is the same" },
   { file: "model/15-panels.js",
     name: "SET TO refuses words after the length",
@@ -36,6 +36,26 @@ const MUTANTS = [
     find: "setDimWords(dim, `<> ${split.words}`,",
     with: "setDimWords(dim, split.words,",
     test: "SET TO takes words" },
+  { file: "model/15-panels.js",
+    name: "ALL TOGETHER leaves the text alone",
+    find: "keys: ['textSize', 'tickSize', 'lineLen'],",
+    with: "keys: ['tickSize', 'lineLen'],",
+    test: "TICKS and LINES step" },
+  { file: "drawing-format.js",
+    name: "the file drops the two sizes",
+    find: "        ...dimensionParts(dimension),\n",
+    with: "",
+    test: "TICKS and LINES step" },
+  { file: "cut-view.js",
+    name: "a view dimension's lines ignore their length",
+    find: "tickK = part('tickSize'), lineK = part('lineLen');",
+    with: "tickK = part('tickSize'), lineK = 1;",
+    test: "view dim: TICKS" },
+  { file: "model/03-plan-paint.js",
+    name: "a detail is lettered at 1/4 in whatever its card says",
+    find: "dimOwnPif(levelId) || detailPif(levelId) || dimLayoutPif",
+    with: "dimOwnPif(levelId) || dimLayoutPif",
+    test: "a detail is lettered" },
 ];
 
 const run = name => {

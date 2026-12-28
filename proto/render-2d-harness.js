@@ -2426,6 +2426,23 @@ suite('dimensionTextAt2D', 'two finite numbers or nothing', R => {
   expect('kept', JSON.stringify(R.dimensionTextAt2D({ textAt: { along: '2', off: -3 } })), '{"along":2,"off":-3}');
   expect('no record', R.dimensionTextAt2D(null), null);
 });
+suite('dimensionPart2D', 'the ticks and the pointing lines take their own size, the line stands', R => {
+  expect('none', R.dimensionPart2D({}, 'tickSize'), 1);
+  expect('kept', R.dimensionPart2D({ lineLen: 0.5 }, 'lineLen'), 0.5);
+  expect('out of range', R.dimensionPart2D({ tickSize: 9 }, 'tickSize'), 1);
+  const drawn = extra => {
+    const ctx = recordingCtx();
+    R.drawDimension2D(ctx, toS, { start: { x: 0, z: 0 }, end: { x: 10, z: 0 }, ...extra }, {}, { ...dimEnv, dimStyle: 'archicad' });
+    return { from: calls(ctx, 'moveTo'), to: calls(ctx, 'lineTo') };
+  };
+  const plain = drawn({}), half = drawn({ lineLen: 0.5, tickSize: 0.5 });
+  const len = (d, i) => Math.hypot(d.to[i][0] - d.from[i][0], d.to[i][1] - d.from[i][1]);
+  // moveTo/lineTo in order: two pointing lines, the line itself, two ticks.
+  expect('the pointing line loses half its 19 px', Math.abs(len(plain, 0) - len(half, 0) - 9.5) < 1e-6, true);
+  expect('its end on the line stands', String(half.to[0]), String(plain.to[0]));
+  expect('the line itself stands', String([half.from[2], half.to[2]]), String([plain.from[2], plain.to[2]]));
+  expect('the tick is half', Math.abs(len(half, 3) * 2 - len(plain, 3)) < 1e-6, true);
+});
 suite('dimensionTextSize2D', 'its own size, a quarter to four times, else 1', R => {
   expect('none', R.dimensionTextSize2D({}), 1);
   expect('kept', R.dimensionTextSize2D({ textSize: 1.5 }), 1.5);

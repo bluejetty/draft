@@ -194,13 +194,20 @@
     const pif = Number(drawing?.dimScales?.[levelId]);
     return pif > 0 ? pif : null;
   };
+  // A DETAIL READS THE SCALE ON ITS OWN CARD (jb, 27 Dec 2026: the size "that
+  // will be shown on the layout"): that is the scale it lands on a sheet at,
+  // so at 1/4" its dimensions and notes stood twice too big on a 1/2" detail.
+  const detailPif = levelId => {
+    if (isCutScaleKey(levelId) || typeof isDetailsFile !== 'function' || !isDetailsFile()) return null;
+    return Number(levelId) === Number(activeLevelId()) ? activeDetail()?.card.scale || null : null;
+  };
   // THE SITE READS 1" = 30' WHEN NOTHING SAYS OTHERWISE, the sheet set's own
   // site scale: at 1/4" = 1' its rows would stand a foot and a half off the
   // lot. It is also the scale the site's dimension ROWS are laid out at here
   // (Movie, 26 Oct: "locked in the position and size that they will be
   // displayed on paper"): DIM SCALE, else the site sheet's viewport.
   const dimScalePif = (levelId = activeLevelId()) =>
-    dimOwnPif(levelId) || dimLayoutPif(levelId)
+    dimOwnPif(levelId) || detailPif(levelId) || dimLayoutPif(levelId)
     || (!isCutScaleKey(levelId) && Number(levelId) === SITE_LEVEL_ID ? (window.DraftLayoutPlan?.SITE_DIM_DEFAULT_PIF || 1 / 30) : DIM_TEXT_DEFAULT_PIF);
   // The key the SCALE pick works on: the elevation or section on screen, else the level.
   const scaleKeyHere = () => {
@@ -1994,8 +2001,8 @@
     if (pick) {
       const id = scaleKeyHere();
       const own = dimOwnPif(id);
-      const sheet = dimLayoutPif(id);
-      pick.options[0].textContent = `SCALE: ${sheet ? 'LAYOUT' : 'DEFAULT'} ${dimScaleLabel(sheet || DIM_TEXT_DEFAULT_PIF)}`;
+      const detail = detailPif(id), sheet = detail || dimLayoutPif(id);
+      pick.options[0].textContent = `SCALE: ${detail ? 'DETAIL' : sheet ? 'LAYOUT' : 'DEFAULT'} ${dimScaleLabel(sheet || DIM_TEXT_DEFAULT_PIF)}`;
       const match = own && DIM_SCALE_CHOICES.find(([, pif]) => Math.abs(pif - own) < 1e-9);
       pick.value = match ? String(match[1]) : '';
     }

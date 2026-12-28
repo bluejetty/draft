@@ -193,3 +193,28 @@ test('a held view dim number fills the OBJ / PROP window; FLIP TEXT turns it end
   d3 = (await marksOf(page)).find(m => m.id === 'd3');
   expect(d3.textFlip).toBeUndefined();
 });
+
+test('view dim: TICKS, LINES and ALL TOGETHER work as on the plan', async ({ page }) => {
+  await openE2(page);
+  const fig = await plateOf(page, 'd3');
+  // The pointing lines are the first two strokes: their length at each size.
+  const strokes = () => page.evaluate(() => {
+    const m = drawing.elevationMarks.find(x => x.id === 'd3'), out = [];
+    const P = CanvasRenderingContext2D.prototype, was = [P.moveTo, P.lineTo];
+    const d = elevPx(m.la); let from = null;
+    P.moveTo = function (x, y) { from = [x, y]; return was[0].call(this, x, y); };
+    P.lineTo = function (x, y) { if (from && Math.abs(y - d.y) < 0.5 && Math.abs(from[1] - d.y) < 0.5 && Math.abs(x - d.x) < 12) out.push(Math.abs(x - from[0])); return was[1].call(this, x, y); };
+    try { paint(); } finally { [P.moveTo, P.lineTo] = was; }
+    return Math.max(...out);
+  });
+  const full = await strokes();
+  await page.mouse.click(fig.x, fig.y);
+  for (let i = 0; i < 4; i += 1) await page.locator('[data-dim-part="lineLen-1"]').first().click();
+  expect(await strokes(), 'about half as long').toBeLessThan(full * 0.62);
+  await page.locator('[data-dim-part="tickSize-1"]').first().click();
+  let d3 = (await marksOf(page)).find(m => m.id === 'd3');
+  expect([d3.tickSize, d3.lineLen, d3.textSize]).toEqual([0.875, 0.5, undefined]);
+  await page.locator('[data-dim-part="all1"]').first().click();
+  d3 = (await marksOf(page)).find(m => m.id === 'd3');
+  expect([d3.tickSize, d3.lineLen, d3.textSize]).toEqual([1.25, 1.25, 1.25]);
+});

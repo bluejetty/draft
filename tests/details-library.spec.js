@@ -390,3 +390,25 @@ test('SAVE LIBRARY on the board saves the drawing and keeps the library copy', a
     return file ? JSON.parse(await file.text()).boneyardShelves.map(s => s.name) : null;
   })).toEqual(['TYP. STRIP FOOTING', 'TYP. EAVE', 'WINDOW WELL']);
 });
+
+// jb, 27 Dec 2026: "make it so it shows the size that will be shown on the
+// layout". A detail's words and dimensions are sized at its card's scale.
+test('a detail is lettered at the scale on its card, and follows it', async ({ page }) => {
+  const drawn = library();
+  drawn.dimensions = [{ id: 41, start: { x: -1, y: 0, z: 1 }, end: { x: 1, y: 0, z: 1 }, levelId: -1, view: 'plan', layer: 'A-DIMS-HAND', auto: false }];
+  await h.openEditor(page, { drawing: drawn, bucket: BUCKET, url: '/MODEL.html?left=1&lpane=drafting', webgl: false });
+  await expect.poll(() => page.evaluate(() => activeDetail()?.card.scale)).toBe(1);
+  await boardCard(page, 1).dblclick();
+  const ink = () => page.evaluate(() => textInk() * 72 / view.scale);
+  expect(await ink(), 'a paper inch is a foot at 1" = 1\'-0"').toBeCloseTo(1, 6);
+  await page.evaluate(() => writeCard({ scale: 0.5 }));
+  expect(await ink(), 'two feet at 1/2"').toBeCloseTo(2, 6);
+  await expect(page.locator('[data-dim-scale]').first().locator('option').first()).toHaveText('SCALE: DETAIL 1/2"');
+  // 3/8" is on the card too (jb's 14' window detail on an 11 x 17).
+  await page.evaluate(() => writeCard({ scale: 0.375 }));
+  expect(await page.evaluate(() => activeDetail().card.scale)).toBe(0.375);
+  await expect(page.locator('[data-dim-scale]').first().locator('option').first()).toHaveText('SCALE: DETAIL 3/8"');
+  // His own SCALE pick on the bottom bar still wins.
+  await page.locator('[data-dim-scale]').first().selectOption('1');
+  expect(await ink()).toBeCloseTo(1, 6);
+});

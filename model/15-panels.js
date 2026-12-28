@@ -3952,6 +3952,54 @@
     box.append(hint);
     return box;
   };
+  // TICKS AND LINES, each [-] N% [+] as TEXT (jb, 27 Dec 2026): the size of
+  // the slashes or arrowheads, and the length of the two lines that point at
+  // what is measured. `items` are plan dimensions or one view mark; `write`
+  // is that kind's own, so each press is one UNDO.
+  // TEXT, TICKS AND LINES TOGETHER ("or maybe change the text and dims at the
+  // same time"): one press puts all three at the one size.
+  const DIM_PARTS = Object.freeze([
+    { key: 'all', keys: ['textSize', 'tickSize', 'lineLen'], title: 'ALL TOGETHER: TEXT, TICKS, LINES', less: 'Everything on it smaller', more: 'Everything on it bigger' },
+    { key: 'tickSize', title: 'TICKS', less: 'Smaller ticks', more: 'Bigger ticks' },
+    { key: 'lineLen', title: 'LINES', less: 'Shorter lines, from the end that points at the work', more: 'Longer lines, toward the work' },
+  ]);
+  const dimPartRows = (items, write) => {
+    const sizes = [0.25, ...DIM_TEXT_SIZES];
+    const box = document.createElement('div');
+    DIM_PARTS.forEach(part => {
+      const title = document.createElement('div');
+      title.className = 'props-title';
+      title.textContent = part.title;
+      const row = document.createElement('div');
+      row.className = 'chip-row';
+      row.dataset.propRow = `dim-${part.key}`;
+      const keys = part.keys || [part.key];
+      const said = items.flatMap(item => keys.map(key => window.DraftRender2D.dimensionPart2D(item, key)));
+      const now = said.every(v => v === said[0]) ? said[0] : null;
+      const step = by => {
+        const near = sizes.reduce((best, s, i) => (Math.abs(s - (now ?? 1)) < Math.abs(sizes[best] - (now ?? 1)) ? i : best), 0);
+        const to = sizes[Math.min(sizes.length - 1, Math.max(0, near + by))];
+        write(item => keys.forEach(key => { if (to === 1) delete item[key]; else item[key] = to; }));
+      };
+      const chip = (by, face, said, off) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'sel-chip'; b.textContent = face; b.title = said; b.disabled = off;
+        b.dataset.dimPart = `${part.key}${by}`;
+        b.addEventListener('click', () => step(by));
+        return b;
+      };
+      const shown = document.createElement('span');
+      shown.className = 'sel-help';
+      shown.dataset.dimPartShown = part.key;
+      shown.textContent = now == null ? 'DIFFER' : `${Math.round(now * 100)}%`;
+      shown.style.minWidth = '3.5em';
+      shown.style.textAlign = 'center';
+      row.append(chip(-1, '\u2212', part.less, now != null && now <= sizes[0]), shown,
+        chip(1, '+', part.more, now != null && now >= sizes[sizes.length - 1]));
+      box.append(title, row);
+    });
+    return box;
+  };
   const elevDimPropsNode = mark => {
     const box = document.createElement('div');
     box.dataset.propRow = 'elev-dim';
@@ -4000,6 +4048,7 @@
     flip.addEventListener('click', () => writeElevDim(mark, m => { if (m.textFlip) delete m.textFlip; else m.textFlip = true; }));
     row.append(less, shownSize, more, back, flip);
     box.append(row);
+    box.append(dimPartRows([mark], change => writeElevDim(mark, change)));
     // ITS WORDS (jb, 13 Dec 2026 double-click; 14 Dec typed right here).
     const wTitle = document.createElement('div');
     wTitle.className = 'props-title';
@@ -9281,6 +9330,7 @@
     tHint.textContent = anyMoved ? 'MOVED BY HAND: DRAG THE TEXT AGAIN, OR TEXT BACK'
       : 'DRAG THE TEXT TO MOVE IT; A LEADER JOINS IT TO ITS LINE';
     box.append(tHint);
+    box.append(dimPartRows(dims, change => writeDimensionText(dims, change)));
     // ITS WORDS (jb, 13 Dec 2026): typed by double-clicking the figure;
     // MEASURED FIGURE takes them off again.
     const anyWords = dims.some(d => typeof d.text === 'string' && d.text.trim());
