@@ -387,3 +387,63 @@ test('CONC and GRASS marks are sized in the drawing\'s feet, and HATCH SCALE siz
   await selectShape(page, again.at, 5, 4);
   await expect(page.locator('[data-shape-hatch-scale] input')).toHaveValue('2.5');
 });
+
+// jb, 27 Dec 2026: "in the details or maybe in general ... i need to be able
+// to change the hatch scales". The box was there, and only CONC and GRASS
+// answered it.
+test('HATCH SCALE sizes the dots and the finishes too, on a shape as in any painter', async ({ page }) => {
+  await open(page, drawing([S('s1', square(0, 0, 10, 8), { hatch: 'brick' })]));
+  const got = await page.evaluate(() => {
+    const R = window.DraftRender2D;
+    const k = 40;
+    const toS = p => ({ x: p.x * k, y: p.z * k });
+    const ring = [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 10 }, { x: 0, z: 10 }];
+    const glass = () => {
+      const c = document.createElement('canvas');
+      c.width = 400; c.height = 400;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.fillStyle = '#fff'; g.fillRect(0, 0, 400, 400);
+      return g;
+    };
+    // Ink runs met going down the sheet, over many columns; and the tone.
+    const read = g => {
+      const d = g.getImageData(0, 0, 400, 400).data;
+      let runs = 0, ink = 0;
+      for (let x = 10; x < 390; x += 7) {
+        let on = false;
+        for (let y = 10; y < 390; y += 1) {
+          const dark = 1 - d[(y * 400 + x) * 4] / 255;
+          ink += dark;
+          if (dark > 0.15 && !on) runs += 1;
+          on = dark > 0.15;
+        }
+      }
+      return { runs, tone: ink / (55 * 380) };
+    };
+    const fill = (id, scale) => {
+      const g = glass(), pts = ring.map(toS);
+      g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath();
+      R.shapeHatchFill2D(g, toS, pts, id, '#000000', scale);
+      return read(g);
+    };
+    const shape = (hatch, hatchScale) => {
+      const g = glass();
+      R.drawShape2D(g, toS, { points: ring, hatch, hatchScale }, {}, { shapeColor: '#000000', isPrinting: true, outlineAreaSqFt: () => 0 });
+      return read(g);
+    };
+    const out = {};
+    for (const id of ['dots', 'siding_h', 'siding_v_bb', 'shake', 'ledgestone', 'ashlar', 'roundstone', 'fieldstone', 'brick']) {
+      out[id] = { fill: [fill(id, 1), fill(id, 3)], shape: [shape(id, undefined), shape(id, 3)] };
+    }
+    return out;
+  });
+  for (const [id, way] of Object.entries(got)) {
+    // Three quarters, not a third: up close a stone's joint reads as its two
+    // edges. Upright boards are counted across, not down: tone tells there.
+    for (const [who, [plain, big]] of Object.entries(way)) {
+      const read = id === 'siding_v_bb' ? 'tone' : 'runs';
+      expect(big[read], `${id}, ${who}: three times the size, far fewer marks`).toBeLessThan(plain[read] * 0.75);
+    }
+  }
+  expect(Math.abs(got.dots.fill[1].tone - got.dots.fill[0].tone), 'the dots keep their tone').toBeLessThan(0.05);
+});

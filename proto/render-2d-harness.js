@@ -5234,7 +5234,7 @@ function coverage() {
     ['drawRoof2D wash left on the old brown while the outline moves', unDeriveRoofWash],
     ['drawShape2D preview back on the hardcoded night green', unDeriveShapePreview],
     ['drawShape2D the outline strokes the dots instead of the shape', src => {
-      const out = src.replace("      if (hatch && hatch.dots) { dotScreen(ctx, flatPoints, ink); trace(); }\n", "      if (hatch && hatch.dots) { dotScreen(ctx, flatPoints, ink); }\n");
+      const out = src.replace("      if (hatch && hatch.dots) { dotScreen(ctx, flatPoints, ink, shape.hatchScale); trace(); }\n", "      if (hatch && hatch.dots) { dotScreen(ctx, flatPoints, ink, shape.hatchScale); }\n");
       if (out === src) throw new Error('the dot pass moved');
       return out;
     }],
