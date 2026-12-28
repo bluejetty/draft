@@ -19,6 +19,16 @@ const SPEC = 'tests/layout-library-details.spec.js';
 
 const MUTANTS = [
   { file: 'LAYOUT.html',
+    name: 'the thumbnail pen fades with the sheet again',
+    find: "opts.thumb === true ? THUMB_DETAIL_INK : 0",
+    with: "opts.thumb === true ? 0 : 0",
+    test: 'thumbnail in the rail' },
+  { file: 'LAYOUT.html',
+    name: 'the thumbnail smears the notes into its picture',
+    find: "{ words: opts.thumb !== true, dimensions",
+    with: "{ words: true, dimensions",
+    test: 'thumbnail in the rail' },
+  { file: 'LAYOUT.html',
     name: 'a detail starts with no line round it',
     find: "    return { off: own.off === true, style: own.style || 'dashed',",
     with: "    return { off: own.off !== false, style: own.style || 'dashed',",

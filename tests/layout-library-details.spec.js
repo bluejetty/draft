@@ -399,3 +399,33 @@ test('a details .draft from the disk offers its details through FROM ANOTHER FIL
   const placed = (await savedLayout(page)).viewports.find(v => v.kind === 'libdetail');
   expect(placed).toMatchObject({ source: 'F1', shelfId: 2, pif: 1.5 });
 });
+
+// THE RAIL'S LITTLE SHEET (jb, 28 Dec 2026: "the side layout doesn't show the
+// mini details on it in construction layout").
+test('a sheet\'s thumbnail in the rail draws the details on it, their lines and not their words', async ({ page }) => {
+  const lib = library();
+  lib.notes = [{ id: 1, levelId: -1, view: 'plan', anchor: point(0, 0), text: point(0, 0), body: 'NOTE', end: 'none' }];
+  await openLayout(page, houseDrawing(), { 'DETAILS-LIBRARY.draft': lib });
+  const red = () => page.evaluate(() => {
+    const c = document.querySelector('[data-sheet-thumb="1"] canvas');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0 && d[i] - d[i + 1] > 90) n += 1;
+    return n;
+  });
+  expect(await red()).toBe(0);
+  await page.evaluate(() => {
+    window.__noteOn = { thumb: 0, desk: 0 };
+    const P = CanvasRenderingContext2D.prototype, real = P.fillText;
+    P.fillText = function (text, ...rest) {
+      if (String(text) === 'NOTE') window.__noteOn[this.canvas.closest?.('[data-sheet-thumb]') ? 'thumb' : 'desk'] += 1;
+      return real.call(this, text, ...rest);
+    };
+  });
+  await linkLibrary(page);
+  await place(page, 'L1|libdetail:1', 12, 4);
+  await expect.poll(red, 'the footing\'s red lines can be seen on the little sheet').toBeGreaterThan(20);
+  const said = await page.evaluate(() => window.__noteOn);
+  expect(said.desk, 'the sheet itself writes the note').toBeGreaterThan(0);
+  expect(said.thumb, 'the little one does not').toBe(0);
+});
