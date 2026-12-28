@@ -2986,9 +2986,8 @@
     return frag;
   };
   // HATCH SCALE (jb, 20 Dec 2026: "lock the hatch scale (and allow that
-  // scale to be changed in the OBJ PROP please)"): CONC and GRASS are drawn
-  // to the drawing's feet, and this sizes them -- 1 the plain size, 2 twice
-  // as big, 0.5 half. 0.1 to 20.
+  // scale to be changed in the OBJ PROP please)"): sizes every patterned
+  // hatch -- 1 the plain size, 2 twice as big, 0.5 half. 0.1 to 20.
   const hatchScaleRow = (items, write) => {
     const R = window.DraftRender2D;
     if (!window.ModelGroundNumberField || !R?.shapeHatchScaleOf) return document.createDocumentFragment();

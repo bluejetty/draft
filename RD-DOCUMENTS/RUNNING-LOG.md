@@ -35,6 +35,16 @@ Guard:  the test (or harness check) that stops it coming back.
 ## Drafting
 
 ```
+2026-12-27  HATCH SCALE ONLY SIZED CONC AND GRASS (TIMBERHOUSE)
+Seen:   "in the details or maybe in general ... i need to be able to change
+        the hatch scales".
+Cause:  the box stood under all sixteen hatches; the dots and the eight
+        exterior finishes never read it.
+Fix:    render-2d.js passes the shape's scale to both.
+Guard:  tests/shape-hatch.spec.js.
+```
+
+```
 2026-12-27  A HEEL FIGURE TYPED INTO THE FASCIA BOX (OBJ / PROP)
 Seen:   "the spacing in the menus makes it seem like the boxes are the wrong
         thing, can we fix that spaceing so the word is tighter to its text
