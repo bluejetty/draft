@@ -238,6 +238,82 @@ test('SHOW FILE NAME on the menu switches the blue file name off and on, and is 
   await expect.poll(blue, 'back on').toBeGreaterThan(40);
 });
 
+// jb, 27 Dec 2026: "on the detail on construcion layout the outline isn't
+// showing , and can i change the outline 'LINE' type/ style / color etc" --
+// "if we could put it BLACK DOTTED, i probably would just leave it like that".
+test('FRAME LINE: black dashes round a detail from the start; type, weight, colour and OFF are its own, saved, printed and undone', async ({ page }) => {
+  await openLayout(page, houseDrawing());
+  await linkLibrary(page);
+  await place(page, 'L1|libdetail:1', 12, 4);
+  const lib = async () => (await savedLayout(page)).viewports.find(v => v.kind === 'libdetail');
+  const placed = await lib();
+  expect('frameLine' in placed, 'the plain one writes nothing').toBe(false);
+  const frame = (await frames(page)).find(f => f.id === placed.id);
+  // DOWN THE LEFT EDGE, off the detail's own lines: how much is inked, in how
+  // many runs, and how red.
+  const edge = () => page.evaluate(({ x, y, h }) => {
+    const canvas = document.querySelector('[data-layout-canvas]');
+    const box = canvas.getBoundingClientRect();
+    const k = canvas.width / box.width;
+    const w = 7;
+    const d = canvas.getContext('2d').getImageData(Math.round((x - box.x) * k) - 3, Math.round((y - box.y) * k), w, Math.round(h * k)).data;
+    const rows = d.length / 4 / w;
+    let inked = 0, runs = 0, on = false, red = 0;
+    for (let r = 0; r < rows; r += 1) {
+      let dark = 0, reddest = 0;
+      for (let q = 0; q < w; q += 1) {
+        const i = (r * w + q) * 4;
+        dark = Math.max(dark, 255 - d[i + 1]);
+        reddest = Math.max(reddest, d[i] - d[i + 1]);
+      }
+      const now = dark > 90;
+      if (now) inked += 1;
+      if (now && !on) runs += 1;
+      if (reddest > 90) red += 1;
+      on = now;
+    }
+    return { share: inked / rows, runs, red: red / rows };
+  }, edgeAt);
+  const at = await sheetToClient(page, frame.xIn, frame.yIn + 0.5);
+  const edgeAt = { x: at.x, y: at.y, h: at.zoom * (frame.hIn - 1) };
+  // LET GO of the window, so its blue is not read for ink.
+  const letGo = async () => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(120); };
+  await letGo();
+  const plain = await edge();
+  expect(plain.share, 'dashes, not a solid line').toBeGreaterThan(0.35);
+  expect(plain.share).toBeLessThan(0.85);
+  expect(plain.runs).toBeGreaterThan(6);
+  const openCard = async () => {
+    const mid = await sheetToClient(page, frame.xIn + frame.wIn / 2, frame.yIn + frame.hIn / 2);
+    await page.mouse.click(mid.x, mid.y, { button: 'right' });
+    await page.click('[data-context-item="frame-line"]');
+    await expect(page.locator('[data-layers-card]')).toContainText('FRAME LINE');
+  };
+  await openCard();
+  await withLayoutSave(page, () => page.click('[data-frame-line-style="solid"]'));
+  await withLayoutSave(page, () => page.click('[data-frame-line-weight="5"]'));
+  await withLayoutSave(page, () => page.locator('[data-frame-line-colour]').evaluate(el => {
+    el.value = '#cc0000';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }));
+  expect((await lib()).frameLine).toEqual({ style: 'solid', weight: 5, color: '#cc0000' });
+  await letGo();
+  const solid = await edge();
+  expect(solid.share, 'solid now').toBeGreaterThan(0.97);
+  expect(solid.red, 'and red').toBeGreaterThan(0.97);
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.layoutReady === '1');
+  await page.waitForTimeout(300);
+  expect((await edge()).red, 'read back from the file').toBeGreaterThan(0.97);
+  await openCard();
+  await withLayoutSave(page, () => page.click('[data-frame-line-switch]'));
+  expect((await lib()).frameLine.off).toBe(true);
+  await letGo();
+  expect((await edge()).share, 'OFF').toBeLessThan(0.05);
+  await withLayoutSave(page, () => page.click('[data-undo]'));
+  expect((await lib()).frameLine.off, 'one UNDO').toBeUndefined();
+});
+
 test('RELOAD FROM LIBRARY brings the newer library in, keeping place and scale', async ({ page }) => {
   await openLayout(page, houseDrawing());
   await linkLibrary(page);
