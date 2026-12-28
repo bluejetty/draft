@@ -1024,6 +1024,9 @@ if (!window.DraftRender2D) {
     // No grass hatch was in his PDFs, so GRASS is clumps of three blades.
     Object.freeze({ id: 'conc',        label: 'CONC',        fill: null, scatter: 'conc' }),
     Object.freeze({ id: 'grass',       label: 'GRASS',       fill: null, scatter: 'grass' }),
+    // DIAGONAL LINES (jb, 27 Dec 2026: "a 'hatch' type with diagonal lines
+    // spaced and allow one of the obj prop to change the spaceing").
+    Object.freeze({ id: 'diagonal',    label: 'DIAGONAL',    fill: null, lines: true }),
   ]);
   function shapeHatchOf(id) {
     return SHAPE_HATCHES.find(h => h.id === String(id ?? '')) || null;
@@ -1202,6 +1205,48 @@ if (!window.DraftRender2D) {
     SCATTER_SCREENS[id](ctx, screenPoints, ink, cell);
   };
   const SCATTER_SCREENS = Object.freeze({ conc: concScreen, grass: grassScreen });
+  // DIAGONAL: 45 degree lines, HATCH SPACING apart square across, in the
+  // drawing's own feet and inches. The spacing is kept as the hatch's scale
+  // over 6", so it rides wherever `hatchScale` does. Hung off the drawing's
+  // origin, so two shapes side by side hatch as one. Each line is CUT at the
+  // shape's edge rather than clipped, so a DXF, whose clip is a box, gets
+  // the shape's own lines too.
+  const DIAGONAL_SPACING_IN = 6;
+  function hatchSpacingIn(scale) {
+    return shapeHatchScaleOf(scale) * DIAGONAL_SPACING_IN;
+  }
+  const lineScreen = (ctx, toS, screenPoints, ink, scale) => {
+    const gap = cellPxOf(DIAGONAL_SPACING_IN / 12, pxPerFtOf(toS), scale);
+    if (!(gap > 0)) return;
+    const step = gap * Math.SQRT2;
+    const o = toS({ x: 0, y: 0, z: 0 });
+    // Along a line x + y holds still (`sum`); `at` is the place along it.
+    const ring = screenPoints.map(p => ({ sum: p.x + p.y - o.x - o.y, at: p.x - p.y }));
+    const glass = ctx.canvas ? [-o.x - o.y, ctx.canvas.width + ctx.canvas.height - o.x - o.y] : [-Infinity, Infinity];
+    const first = Math.ceil(Math.max(Math.min(...ring.map(p => p.sum)), glass[0]) / step);
+    const last = Math.floor(Math.min(Math.max(...ring.map(p => p.sum)), glass[1]) / step);
+    ctx.save();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    for (let n = first; n <= last; n += 1) {
+      const sum = n * step;
+      const cuts = [];
+      ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length];
+        if ((a.sum <= sum) !== (b.sum <= sum)) cuts.push(a.at + (b.at - a.at) * (sum - a.sum) / (b.sum - a.sum));
+      });
+      cuts.sort((p, q) => p - q);
+      const whole = sum + o.x + o.y;
+      for (let k = 0; k + 1 < cuts.length; k += 2) {
+        ctx.moveTo((whole + cuts[k]) / 2, (whole - cuts[k]) / 2);
+        ctx.lineTo((whole + cuts[k + 1]) / 2, (whole - cuts[k + 1]) / 2);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  };
   // THE NEWSPAPER SCREEN: black dots on a staggered grid, 6 px apart on the
   // SCREEN whatever the zoom, so the tone reads as a tone at every scale
   // rather than closing to a wash when zoomed out or opening to polka dots
@@ -1260,6 +1305,7 @@ if (!window.DraftRender2D) {
     if (hatch.dots) dotScreen(ctx, screenPoints, mark, scale);
     if (hatch.finish) finishScreen(ctx, toS, screenPoints, hatch.finish, mark, scale);
     if (hatch.scatter) scatterIn(ctx, toS, screenPoints, hatch.scatter, mark, scale);
+    if (hatch.lines) lineScreen(ctx, toS, screenPoints, mark, scale);
     return true;
   }
 
@@ -1329,6 +1375,7 @@ if (!window.DraftRender2D) {
       if (hatch && hatch.dots) { dotScreen(ctx, flatPoints, ink, shape.hatchScale); trace(); }
       if (hatch && hatch.finish) { finishScreen(ctx, toS, flatPoints, hatch.finish, ink, shape.hatchScale); trace(); }
       if (hatch && hatch.scatter) { scatterIn(ctx, toS, flatPoints, hatch.scatter, ink, shape.hatchScale); trace(); }
+      if (hatch && hatch.lines) { lineScreen(ctx, toS, flatPoints, ink, shape.hatchScale); trace(); }
     }
     // ITS OUTLINE'S OWN WEIGHT AND COLOUR (jb, 21 Dec 2026), when picked:
     // a weight from line-styles.js's six, the dash grown with it so a BOLD
@@ -6854,6 +6901,7 @@ if (!window.DraftRender2D) {
     shapeHatchOf,
     shapeHatchInk,
     shapeHatchScaleOf,
+    hatchSpacingIn,
     shapeHatchFill2D,
     shapeDashOf,
     drawFixture2D,

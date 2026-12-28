@@ -1671,7 +1671,8 @@ suite('shapeHatches', 'the five fills jb named, the dot screen, and the eight fi
   expect('then the eight exterior finishes, stucco left out because it draws nothing',
     ids.slice(6, 14).join(','), 'siding_h,siding_v_bb,shake,ledgestone,ashlar,roundstone,fieldstone,brick');
   expect('then CONC and GRASS, scattered marks (jb, 20 Dec 2026)',
-    ids.slice(14).join(','), 'conc,grass');
+    ids.slice(14, 16).join(','), 'conc,grass');
+  expect('then DIAGONAL lines (jb, 27 Dec 2026)', ids.slice(16).join(','), 'diagonal');
   expect('BLACK is black ink, not a skin role', H[0].fill, '#000000');
   expect('WHITE is opaque paper', H.find(h => h.id === 'white').fill, '#ffffff');
   expect('TRANSPARENT fills nothing', H.find(h => h.id === 'transparent').fill, null);
@@ -1707,6 +1708,11 @@ suite('shapeHatchScaleOf', 'a HATCH SCALE as typed, held to 0.1 - 20, or 1', R =
   expect('nothing or less is 1', R.shapeHatchScaleOf(0), 1);
   expect('too big is held to 20', R.shapeHatchScaleOf(99), 20);
   expect('too small is held to 0.1', R.shapeHatchScaleOf(0.01), 0.1);
+});
+
+suite('hatchSpacingIn', 'DIAGONAL\'s spacing in inches, off the hatch\'s scale', R => {
+  expect('6" when none is typed', R.hatchSpacingIn(undefined), 6);
+  expect('twice the scale, twice the gap', R.hatchSpacingIn(2), 12);
 });
 
 suite('shapeHatchInk', 'a shape\'s HATCH COLOUR, or black', R => {

@@ -2991,6 +2991,22 @@
   const hatchScaleRow = (items, write) => {
     const R = window.DraftRender2D;
     if (!window.ModelGroundNumberField || !R?.shapeHatchScaleOf) return document.createDocumentFragment();
+    // DIAGONAL is set by its lines' spacing, a length (jb, 27 Dec 2026).
+    if (items.length && R.hatchSpacingIn && items.every(it => it.hatch === 'diagonal')) {
+      const gap = R.hatchSpacingIn(items[0].hatchScale);
+      const gapNow = items.every(it => R.hatchSpacingIn(it.hatchScale) === gap) ? gap : '';
+      const box = window.ModelGroundNumberField('HATCH SPACING (IN)', gapNow, 0.6, 120, 0.5, v => {
+        if (v === null) {
+          sayOnStrip('HATCH SPACING runs from 5/8" to 10\'. Type inches, like 2 or 1 1/2, or feet, like 1\'-6".');
+          return gapNow;
+        }
+        const scale = v / R.hatchSpacingIn(1);
+        write({ hatchScale: scale === 1 ? null : scale });
+        return v;
+      }, { fractions: true });
+      box.dataset.shapeHatchSpacing = '';
+      return box;
+    }
     const first = R.shapeHatchScaleOf(items[0]?.hatchScale);
     const now = items.every(it => R.shapeHatchScaleOf(it.hatchScale) === first) ? first : '';
     const field = window.ModelGroundNumberField('HATCH SCALE', now, 0.1, 20, 0.1, v => {
@@ -9377,7 +9393,7 @@
       input.min = String(min); input.max = String(max); input.step = String(step);
     }
     const shown = v => {
-      if (!fractions) return String(v);
+      if (!fractions || v === '') return String(v);
       const n = Number(v);
       return Number.isFinite(n) ? FMT.formatInchesOnly(n).replace(/"$/, '') : String(v);
     };
