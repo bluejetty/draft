@@ -113,8 +113,8 @@ const MUTANTS = [
 
   { file: 'model/03-plan-paint.js',
     name: 'PASTE READS THE SELECTION, so it is dead exactly when it is wanted',
-    find: '      pasteButton.hidden = !held.length || !!activeCut() || modalUp();',
-    with: '      pasteButton.hidden = !selection.length || !!activeCut() || modalUp();',
+    find: "elevClip.marks : []) : held).length || modalUp();",
+    with: "elevClip.marks : []) : selection).length || modalUp();",
     test: 'copy a wall from a level, paste it on a shelf' },
 ];
 

@@ -3242,6 +3242,13 @@
     ...(shapeDefaults.lineWeight ? { lineWeight: shapeDefaults.lineWeight } : {}),
     ...(shapeDefaults.lineColor ? { lineColor: shapeDefaults.lineColor } : {}),
   });
+  // The look of the next shape alone, no drawn one touched.
+  const setShapeDefaults = patch => {
+    ['hatch', 'style', 'hatchColor', 'lineWeight', 'lineColor'].forEach(key => {
+      if (key in patch) shapeDefaults = { ...shapeDefaults, [key]: patch[key] ?? null };
+    });
+    keepShapeDefaults();
+  };
   const writeElevShapeProps = (mark, patch) => {
     const edits = [{ item: mark, before: { ...mark } }];
     Object.entries(patch).forEach(([key, value]) => {
@@ -3259,7 +3266,10 @@
     showElevMarkProps();
     paint();
   };
-  const elevShapePropsNode = mark => {
+  // `next` is the SHAPE key's own panel (showShapeToolProps): `next.write`
+  // takes the chips, `next.style` is what a shape with no linetype draws as.
+  const elevShapePropsNode = (mark, next = null) => {
+    const write = next ? next.write : patch => writeElevShapeProps(mark, patch);
     const R = window.DraftRender2D, LS = window.DraftLineStyles;
     const box = document.createElement('div');
     box.dataset.elevShapeProps = '';
@@ -3287,24 +3297,25 @@
       const now = R.shapeHatchOf(mark.hatch) ? mark.hatch : null;
       [{ id: null, label: 'NONE' }, ...R.shapeHatches()].forEach(h => {
         row.append(chip({ shapeHatch: h.id || 'none' }, h.id === 'white' ? 'WHITE (MASK)' : h.label, now === h.id,
-          () => writeElevShapeProps(mark, { hatch: h.id })));
+          () => write({ hatch: h.id })));
       });
       box.append(row);
-      box.append(hatchColourRow([mark], patch => writeElevShapeProps(mark, patch), title));
-      box.append(hatchScaleRow([mark], patch => writeElevShapeProps(mark, patch)));
+      box.append(hatchColourRow([mark], write, title));
+      // HATCH SCALE is a drawn shape's own, never the next one's.
+      if (!next) box.append(hatchScaleRow([mark], write));
     }
     if (LS?.STYLES) {
       box.append(title('LINETYPE'));
       const row = document.createElement('div');
       row.className = 'chip-row';
-      const now = LS.styleOf(mark.style) ? mark.style : 'solid';
+      const now = LS.styleOf(mark.style) ? mark.style : (next?.style || 'solid');
       LS.STYLES.forEach(st => {
         row.append(chip({ shapeStyle: st.id }, st.name, now === st.id,
-          () => writeElevShapeProps(mark, { style: st.id })));
+          () => write({ style: st.id })));
       });
       box.append(row);
     }
-    if (mark.hatch !== 'white') box.append(shapeOutlineRows([mark], patch => writeElevShapeProps(mark, patch), title));
+    if (mark.hatch !== 'white') box.append(shapeOutlineRows([mark], write, title));
     return box;
   };
 
@@ -3438,8 +3449,12 @@
     box.append(hint);
     return box;
   };
+  // `opts.next` is the LINE key's own panel (showLineToolProps): the same
+  // chips setting the next line, with no length and no arrows to show, and
+  // `opts.write` where a chip goes instead of onto drawn lines.
   const linePropsNode = (lines, opts = {}) => {
     const refresh = opts.refresh || (() => showSelectionProps());
+    const write = opts.write || (patch => writeLineStyle(lines, patch));
     const LS = window.DraftLineStyles;
     const box = document.createElement('div');
     // AN ARC'S LENGTH IS ALONG THE CURVE, and it shows its RADIUS (jb, 11
@@ -3453,7 +3468,7 @@
     len.dataset.propSpan = '';
     len.className = 'props-title';
     len.textContent = `${lines.length > 1 ? 'TOTAL ' : ''}LENGTH ${feetLabel(total)}`;
-    box.append(len);
+    if (!opts.next) box.append(len);
     const radii = (opts.lengthOf ? [] : lines.map(arcOf)).filter(Boolean).map(a => a.r);
     if (radii.length) {
       const same = radii.every(r => Math.abs(r - radii[0]) < 1e-6);
@@ -3523,7 +3538,7 @@
         const bar = document.createElement('span');
         bar.style.cssText = `display:inline-block;width:22px;height:${w.px}px;background:currentColor;vertical-align:middle;margin-right:5px;`;
         chip.append(bar, document.createTextNode(w.name));
-        chip.addEventListener('click', () => { writeLineStyle(lines, { weight: w.id }); refresh(); });
+        chip.addEventListener('click', () => { write({ weight: w.id }); refresh(); });
         weights.append(chip);
       });
       box.append(weights);
@@ -3539,7 +3554,7 @@
         chip.setAttribute('aria-pressed', String(styleNow === st.id));
         chip.classList.toggle('lit', styleNow === st.id);
         chip.textContent = st.name;
-        chip.addEventListener('click', () => { writeLineStyle(lines, { style: st.id }); refresh(); });
+        chip.addEventListener('click', () => { write({ style: st.id }); refresh(); });
         styles.append(chip);
       });
       box.append(styles);
@@ -3547,7 +3562,7 @@
       // one of the ends"). START is the end the line was drawn FROM (its
       // first click), END the end it was drawn TO -- never left or right,
       // which turn round with the line. Each chip shows its own line.
-      if (LS.ARROWS) {
+      if (LS.ARROWS && !opts.next) {
         const arrowsNow = (() => {
           const first = LS.arrowsId(lines[0].arrows);
           return lines.every(l => LS.arrowsId(l.arrows) === first) ? first : undefined;
@@ -3614,7 +3629,7 @@
           chip.classList.toggle('lit', kindNow === k.id);
           chip.textContent = k.name;
           chip.addEventListener('click', () => {
-            writeLineStyle(lines, { constructionLine: k.id === 'construction' ? true : null });
+            write({ constructionLine: k.id === 'construction' ? true : null });
             refresh();
           });
           kinds.append(chip);
@@ -3643,7 +3658,7 @@
       });
       pick.addEventListener('change', () => {
         if (preview) { preview.forEach(([line, was]) => { if (was == null) delete line.color; else line.color = was; }); preview = null; }
-        writeLineStyle(lines, { color: LS.colorHex(pick.value) });
+        write({ color: LS.colorHex(pick.value) });
         refresh();
       });
       colours.append(pick);
@@ -3655,7 +3670,7 @@
       skinChip.classList.toggle('lit', colorNow === null);
       skinChip.textContent = 'SKIN';
       skinChip.title = 'The page\'s own line ink';
-      skinChip.addEventListener('click', () => { writeLineStyle(lines, { color: null }); refresh(); });
+      skinChip.addEventListener('click', () => { write({ color: null }); refresh(); });
       colours.append(skinChip);
       box.append(colours);
     }
@@ -4094,10 +4109,11 @@
     box.append(hint);
     return box;
   };
-  const elevLinePropsNode = mark => linePropsNode([mark], {
+  // One mark, or several picked together (model/43).
+  const elevLinePropsNode = (mark, note) => linePropsNode([].concat(mark), {
     refresh: () => showElevMarkProps(),
     lengthOf: m => Math.hypot(m.b.u - m.a.u, m.b.e - m.a.e),
-    note: 'A LINE ON THE VIEW. DELETE REMOVES IT.',
+    note: note || 'A LINE ON THE VIEW. DELETE REMOVES IT.',
   });
 
   // ── A STAIR'S SHAPE, ITS TURN, AND ITS WINDERS ──────────────────────────
@@ -8868,7 +8884,7 @@
   // is already down. Put the tool down and it goes back to what is picked.
   let objToolPanelUp = () => false;     // the tool panels' flags, set below
   const OBJ_PLACING_TOOLS = new Set(['roof', 'dormer', 'wall', 'fenestration', 'dimension',
-    'beam', 'column', 'stair', 'annotation', 'fixture']);
+    'beam', 'column', 'stair', 'annotation', 'fixture', 'line', 'shape']);
   // THE NEXT FIXTURE AS A RECORD, standing on a wall of its own (`host`, the
   // shape a piece keeps when its wall is deleted) so the TOP painter and the
   // traced faces draw it as they draw a placed one.
@@ -8978,6 +8994,14 @@
       objWin.dataset.objpropKind = 'elev-headroom';
       title.textContent = 'HEADROOM DIMENSION';
       props.replaceChildren(elevHeadroomPropsNode(String(elevHeadroomHeld)));
+      return;
+    }
+    const several = typeof activeCut === 'function' && activeCut() && typeof elevPicksPanel === 'function'
+      ? elevPicksPanel() : null;
+    if (several) {
+      objWin.dataset.objpropKind = 'elev-several';
+      title.textContent = several.title;
+      props.replaceChildren(several.node);
       return;
     }
     if (held && held.kind === 'note' && typeof elevNotePropsNode === 'function') {
@@ -11132,6 +11156,61 @@
   // press after, until changed again or RESET. A run's width is its two
   // presses, so a run kind offers DEPTH only. A KITCHEN or WASHROOM set
   // drops its own pieces at their own sizes and says so.
+  // ── THE LINE KEY'S PANEL: THE NEXT LINE'S LOOK (jb, 28 Dec 2026) ───────
+  //
+  // "when i pick LINE on the drafting menu in section, can the OJ/PROP come
+  // up so i can adjust it prior to drawing the line ... if not we should
+  // also do it in the other areas". The held line's own chips -- WEIGHT,
+  // STYLE, LINE or CONSTRUCTION LINE, COLOUR -- on the plan and on every
+  // view. LINE / CONSTRUCTION is this pick's; the D's keep what L starts as.
+  // ARROWS stay a drawn line's own, never the next one's.
+  let linePanelUp = false;
+  const showLineToolProps = () => {
+    const P = window.ModelProps;
+    if (!P || !window.DraftLineStyles) return;
+    const next = { ...lineStyleDefaults(), ...lineConstructionField() };
+    const node = linePropsNode([next], {
+      next: true,
+      refresh: () => { showLineToolProps(); paint(); },
+      lengthOf: () => 0,
+      write: patch => {
+        if ('constructionLine' in patch) { setLineConstruction(patch.constructionLine === true); return; }
+        setLineDefaults(patch);
+      },
+      note: 'FOR THE NEXT LINES YOU DRAW. PICK ONE ALREADY DRAWN TO CHANGE IT.',
+    });
+    node.dataset.lineToolPanel = '';
+    P.set('LINE', node);
+    linePanelUp = true;
+  };
+  // AND THE SHAPE KEY'S (jb, 28 Dec 2026: "area obj prop not showing on the
+  // floor plan"): HATCH, LINETYPE, LINE WEIGHT and COLOUR of the next shape.
+  // FLOORING, TRAY, VAULT and BULKHEAD holes ride the SHAPE tool and are born
+  // without that look, so they show no panel for it.
+  let shapePanelUp = false;
+  const nextShapeHasLook = () => typeof floorChoice === 'undefined' || !['tray', 'vault', 'hole', 'flooring'].includes(floorChoice);
+  function dropShapeToolProps() {
+    if (shapePanelUp && !selectionPanelUp && !nextShapeHasLook()) showToolProps(activeTool);
+  }
+  const showShapeToolProps = () => {
+    const P = window.ModelProps;
+    if (!P) return;
+    const node = elevShapePropsNode({ ...shapeStyleDefaults() }, {
+      style: activeCut() ? 'solid' : 'dashed',
+      write: patch => { setShapeDefaults(patch); showShapeToolProps(); paint(); },
+    });
+    node.dataset.shapeToolPanel = '';
+    const note = document.createElement('div');
+    note.className = 'props-title';
+    note.textContent = 'FOR THE NEXT SHAPES YOU DRAW. PICK ONE ALREADY DRAWN TO CHANGE IT.';
+    node.append(note);
+    P.set('SHAPE', node);
+    shapePanelUp = true;
+  };
+  // The LINE key's pop-up and its D's say which kind too (model/19).
+  const refreshLineToolProps = () => {
+    if (linePanelUp && !selectionPanelUp && activeTool === 'line') showLineToolProps();
+  };
   let fixturePanelUp = false;
   const showFixtureToolProps = () => {
     const P = window.ModelProps;
@@ -11263,7 +11342,7 @@
   // WHETHER THE BOX IS HOLDING THE ARMED TOOL'S PANEL, which is what OBJ /
   // PROP copies while nothing picked has taken it over.
   const toolPanelUp = () => roofPanelUp || openingPanelUp || dimensionPanelUp || beamPanelUp
-    || stairPanelUp || notePanelUp || wallPanelUp || dormerPanelUp || fixturePanelUp;
+    || stairPanelUp || notePanelUp || wallPanelUp || dormerPanelUp || fixturePanelUp || linePanelUp || shapePanelUp;
   objToolPanelUp = toolPanelUp;
 
   const showToolProps = tool => {
@@ -11280,6 +11359,8 @@
     if (tool === 'stair') { showStairProps(); return; }
     if (tool === 'annotation') { showNoteProps(); return; }
     if (tool === 'fixture') { showFixtureToolProps(); return; }
+    if (tool === 'line') { showLineToolProps(); return; }
+    if (tool === 'shape' && nextShapeHasLook()) { showShapeToolProps(); return; }
     // Only clear what this panel put there. A COLUMN's or a BEAM's own rows
     // belong to the SELECTION, which a tool change does not touch, and
     // clearing them here would blank a panel the drafter is reading.
@@ -11298,6 +11379,8 @@
     if (notePanelUp) { window.ModelProps.clear(); notePanelUp = false; }
     if (dormerPanelUp) { window.ModelProps.clear(); dormerPanelUp = false; }
     if (fixturePanelUp) { window.ModelProps.clear(); fixturePanelUp = false; }
+    if (linePanelUp) { window.ModelProps.clear(); linePanelUp = false; }
+    if (shapePanelUp) { window.ModelProps.clear(); shapePanelUp = false; }
   };
 
   toolListeners.push(tool => {
@@ -11319,7 +11402,7 @@
   // see the button.
   if (levelUpButton) levelUpButton.addEventListener('click', () => { if (!modalUp()) levelStep(LEVEL_UP); });
   if (levelDownButton) levelDownButton.addEventListener('click', () => { if (!modalUp()) levelStep(LEVEL_DOWN); });
-  if (copyButton) copyButton.addEventListener('click', () => { copySelection(); paint(); });
-  if (pasteButton) pasteButton.addEventListener('click', () => { pasteHeld(); });
+  if (copyButton) copyButton.addEventListener('click', () => { if (activeCut()) elevCopy(); else copySelection(); paint(); });
+  if (pasteButton) pasteButton.addEventListener('click', () => { if (activeCut()) elevPaste(); else pasteHeld(); });
   if (pasteLevelButton) pasteLevelButton.addEventListener('click', () => { pasteHeld({ thisLevel: true }); });
 

@@ -58,7 +58,7 @@ test('a line picked on E2 shows LINE in OBJ / PROP; WEIGHT, STYLE and ARROWS wri
 
   const win = page.locator('#objprop');
   if (!(await win.isVisible())) await page.locator('#objprop-tab').click();
-  await expect(win.locator('[data-objprop-title]')).toHaveText('PICK ANYTHING TO SEE ITS PROPERTIES');
+  await expect(win.locator('[data-objprop-title]')).toHaveText('NEXT LINE — SET IT BEFORE YOU PLACE');
 
   await h.armFromRail(page, 'select');
   await page.mouse.click(560, 481);

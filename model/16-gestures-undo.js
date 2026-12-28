@@ -762,6 +762,9 @@
     // edits something the view does not show.
     if (drawing && activeCut() && (activeTool === RESTING_TOOL || activeTool === 'assembly')) {
       if (selection.length) { setSelection([]); paint(); }
+      // ...UNLESS THERE IS SOMETHING DRAWN ON IT TO CATCH: then the drag is
+      // the plan's box (model/43) and the right button pans, as on the plan.
+      if (elevBoxStart(e)) { canvas.setPointerCapture(e.pointerId); return; }
       dragging = startPan(e.clientX, e.clientY);
       canvas.classList.add('dragging');
       canvas.setPointerCapture(e.pointerId);
@@ -3423,7 +3426,8 @@
     }
     // CTRL+A SELECTS ALL (selectAll, above). A plain A is the SHAPE key.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a') {
-      if (!drawing || modalUp() || activeCut()) return;
+      if (!drawing || modalUp()) return;
+      if (activeCut()) { if (elevCtrlKey('a')) e.preventDefault(); return; }
       e.preventDefault();
       selectAll();
       return;
@@ -3435,8 +3439,10 @@
     // AND CTRL+X CUTS (Movie, 27 Oct: "COPY or CUT would be even better"):
     // the copy taken, then the DELETE, so one UNDO puts it back where it was.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && ['c', 'v', 'x'].includes(e.key.toLowerCase())) {
-      if (!drawing || modalUp() || activeCut()) return;
+      if (!drawing || modalUp()) return;
       const k = e.key.toLowerCase();
+      // ON A VIEW, what is drawn over it (model/43).
+      if (activeCut()) { if (elevCtrlKey(k)) e.preventDefault(); return; }
       // NOTHING PICKED, the browser's own copy stands (text on the page).
       if (k !== 'v' && !selection.length) return;
       e.preventDefault();

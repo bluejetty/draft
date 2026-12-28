@@ -2803,7 +2803,8 @@
             // DRAFTING TOOLS open, the left rail. Handed the corner that is
             // actually open instead; the drawing's own fit is not moved.
             titleAt: elevTitleAt(rails),
-            selectedMark: elevSelected,
+            // One held, or several picked (model/43, loaded after the first paint).
+            selectedMark: typeof elevPickIds === 'function' ? elevPickIds() : elevSelected,
             // PHOTOS UNDER (OR OVER) THIS VIEW (jb, 7 Dec 2026), and the one
             // in hand for MOVE drawn boxed.
             elevationPhotos: elevationPhotos(),
@@ -2845,6 +2846,8 @@
         // line neon), over everything the view drew.
         if (typeof paintElevSnap === 'function') paintElevSnap();
         if (typeof paintElevDimNode === 'function') paintElevDimNode();
+        // THE BOX in hand on the view (model/43).
+        if (typeof paintElevBox === 'function') paintElevBox();
         // The held note's size handles (model/13), over the view.
         if (typeof elevNoteSizeHandles === 'function') paintNoteSizeHandles(ctx, elevNoteSizeHandles(), skin['draw-selected'], skin['surface-page']);
         if (typeof elevHeldNoteTip === 'function') paintNoteTipHandle(ctx, elevHeldNoteTip(), skin['draw-selected'], skin['surface-page']);
@@ -3417,7 +3420,7 @@
       button.disabled = !levelStepTarget(direction);
     });
     if (copyButton) {
-      copyButton.hidden = !selection.length || !!activeCut() || modalUp();
+      copyButton.hidden = !(activeCut() ? (typeof elevPicks === 'function' ? elevPicks() : []) : selection).length || modalUp();
     }
     if (pasteButton) {
       // PASTE ASKS WHAT IS HELD, NOT WHAT IS SELECTED -- the two are different
@@ -3426,8 +3429,8 @@
       // selection, because a selection is a fact about one workspace) and
       // pastes. If PASTE read the selection it would be dead exactly when it
       // is wanted.
-      pasteButton.hidden = !held.length || !!activeCut() || modalUp();
-      const stack = !pasteButton.hidden && heldHasStack();
+      pasteButton.hidden = !(activeCut() ? (typeof elevClip === 'object' ? elevClip.marks : []) : held).length || modalUp();
+      const stack = !pasteButton.hidden && !activeCut() && heldHasStack();
       pasteButton.textContent = stack ? 'PASTE ALL LEVELS' : 'PASTE';
       if (pasteLevelButton) pasteLevelButton.hidden = !stack;
     }

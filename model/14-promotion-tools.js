@@ -1280,6 +1280,8 @@
   // drafter picked it off the FLOOR key, so the FLOOR key is the one lit.
   const markFloorChoice = () => {
     const key = floorKey();
+    // A TRAY picked with SHAPE already up takes the plain shape's panel down.
+    if (typeof dropShapeToolProps === 'function') dropShapeToolProps();
     const armedAny = FLOOR_CHOICE_TOOL[floorChoice] === activeTool ? floorChoice : null;
     // A TRAY OR A VAULT LIGHTS THE CEILING KEY, not the FLOOR key.
     const ceilingArmed = CEILING_CHOICES.has(armedAny) ? armedAny : null;
@@ -2073,6 +2075,7 @@
       pressMove();
       return;
     }
+    if (id === 'assembly' && activeTool !== 'assembly' && activeCut() && elevAssemblyKey()) return;
     if (id === 'assembly' && (bustByKey() || assembleByKey())) return;
     setTool(id === activeTool ? RESTING_TOOL : id);
   }
@@ -2258,6 +2261,7 @@
   // CTRL+G: what is picked becomes one FIXED assembly at once, the Y key's
   // closer without the arming; CTRL+SHIFT+G: UNGROUP on what is picked.
   const groupByKey = () => {
+    if (activeCut()) { elevJoin(); return; }
     const n = selection.length;
     if (!n) { sayOnStrip('Pick the items first, then CTRL+G makes them one assembly.'); return; }
     createAssembly(true);
@@ -2265,6 +2269,7 @@
     sayOnStrip(`${group?.name || 'ASSEMBLY'} made: ${n} item${n === 1 ? '' : 's'} move, copy and rotate as one. CTRL+SHIFT+G ungroups it.`);
   };
   const ungroupByKey = () => {
+    if (activeCut()) { elevApart(); return; }
     const going = selectedGroups();
     if (!going.length) { sayOnStrip('Pick an assembly first, then CTRL+SHIFT+G ungroups it.'); return; }
     ungroupSelected();
@@ -2285,7 +2290,8 @@
     if (activeTool !== 'assembly') return false;
     assemblyClosing = true;
     const n = selection.length;
-    if (n) {
+    if (activeCut()) elevJoin();
+    else if (n) {
       createAssembly(true);
       const group = selectedGroups()[0];
       sayOnStrip(`${group?.name || 'ASSEMBLY'} made: ${n} item${n === 1 ? '' : 's'} move, copy and rotate as one. Y on it again busts it.`);
@@ -2335,6 +2341,12 @@
   canvas.addEventListener('dblclick', e => {
     if (activeTool !== 'assembly') return;
     const rect = canvas.getBoundingClientRect();
+    if (activeCut()) {
+      const mark = elevMarkAt(e.clientX - rect.left, e.clientY - rect.top);
+      if (mark && !elevPicks().includes(mark)) elevToggle(mark);
+      closeAssemblyKey();
+      return;
+    }
     const hit = hitAt(toWorld(e.clientX - rect.left, e.clientY - rect.top));
     if (hit && !selection.some(entry => entry.item === hit.item)) {
       const owner = groupOf(hit);
