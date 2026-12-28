@@ -1296,12 +1296,14 @@ if (!window.DraftRender2D) {
   // times `inchPx`, so LAYOUT and MODEL letter it alike (jb, 27 Dec 2026:
   // "make it so the text on the bottom doesn't change when i zoom in and out
   // ... it shows the size that will be shown on the layout"). `sheet` splits
-  // the bubble; MODEL, which has no sheet, leaves it out. Gives back the box
-  // it filled.
+  // the bubble; MODEL, which has no sheet, leaves it out. `x` and `right` are
+  // the frame's dashed sides: the bubble hangs outside the left one, its right
+  // edge on it, and the line runs from there to the right one (jb, 28 Dec
+  // 2026). Gives back the box it filled.
   const DETAIL_TITLE_IN = Object.freeze({ bubble: 0.24, gap: 0.12, name: 0.14, small: 0.112 });
   function drawDetailTitle2D(ctx, { x, right, bottom, inchPx, ink, number, sheet, name, card, scaleText }) {
     const T = DETAIL_TITLE_IN;
-    const r = T.bubble * inchPx, cx = x + r, cy = bottom + T.gap * inchPx + r;
+    const r = T.bubble * inchPx, cx = x - r, cy = bottom + T.gap * inchPx + r;
     const left = cx + r + 0.06 * inchPx;
     const end = Math.max(right, cx + r + 1.6 * inchPx);
     const split = sheet !== undefined && sheet !== null;
@@ -1336,7 +1338,7 @@ if (!window.DraftRender2D) {
       ? F.detailTitleRows(card, scaleText, text => ctx.measureText(text).width, end - left) : [scaleText];
     rows.forEach((row, i) => ctx.fillText(row, left, cy + (0.03 + i * T.name) * inchPx));
     ctx.restore();
-    return { x0: x, x1: end, y0: cy - r, y1: Math.max(cy + r, cy + (0.03 + rows.length * T.name) * inchPx) };
+    return { x0: x - 2 * r, x1: end, y0: cy - r, y1: Math.max(cy + r, cy + (0.03 + rows.length * T.name) * inchPx) };
   }
 
   // A SHAPE HATCH FOR ANY PAINTER that fills a ring of its own with one (jb,
