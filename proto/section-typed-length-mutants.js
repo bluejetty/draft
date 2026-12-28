@@ -40,7 +40,7 @@ const run = (spec, grep) => {
 // EVERY FILE THIS GATE MUTATES. The restore is `git checkout -- <file>`, so a
 // file left out of this guard has any uncommitted work in it silently
 // destroyed the first time a mutant touches it.
-const dirty = execSync('git status --porcelain MODEL.html formatters.js',
+const dirty = execSync('git status --porcelain model/13-suites-trim-follow.js model/14-promotion-tools.js',
   { cwd: ROOT }).toString().trim();
 if (dirty) {
   console.error('REFUSING TO RUN: uncommitted changes; this restores from HEAD.\n' + dirty);
@@ -49,7 +49,7 @@ if (dirty) {
 
 // THE BASELINE FIRST. A spec that is already red kills every mutant and
 // prints a perfect sheet over broken code.
-for (const spec of ['tests/formatters.spec.js', 'tests/model-typed-length.spec.js']) {
+for (const spec of ['tests/section-typed-length.spec.js']) {
   if (run(spec, null) !== 'passed') {
     console.error(`BASELINE RED: ${spec} fails on an unmutated tree; nothing below would mean anything.`);
     process.exit(1);
