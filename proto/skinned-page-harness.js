@@ -141,6 +141,7 @@ const SUBJECTS = Object.freeze([
     // are roles -- see the two checks further down, which pin both halves.
     { what: 'its canvas painter', slice: NOT_STYLE, allowed: Object.freeze({
       '#ffffff': 'the sheet itself, and the paperColor both painters are handed',
+      '#000000': 'the line round a detail on the sheet, black ink until one is picked (jb, 27 Dec 2026: "BLACK DOTTED")',
       '#1d1f20': 'the margin border a right-strip titleblock draws ON the sheet',
       'rgba(29,31,32,0.18)': 'the dashed margin guide, the placeholder '
         + 'titleblock word and an unselected viewport frame -- all on the sheet',
@@ -298,7 +299,7 @@ check('the allowlists are exactly the ones recorded here',
   [
     'PROJECT.html/anywhere on the page: #557a46 #a06035 rgba(160,96,53,.08)',
     'LAYOUT.html/its stylesheet: #557a46 #b04050 #fff rgba(0,0,0,0.35)',
-    'LAYOUT.html/its canvas painter: #1d1f20 #5980a6 #ffffff rgba(0,0,0,0.22) '
+    'LAYOUT.html/its canvas painter: #000000 #1d1f20 #5980a6 #ffffff rgba(0,0,0,0.22) '
       + 'rgba(29,31,32,0.18) rgba(29,31,32,0.25) rgba(29,31,32,0.45)',
     'SETTINGS.html/its stylesheet: ',
     'SETTINGS.html/its markup and boot: #261',
