@@ -14,7 +14,8 @@
 //      what lay outside the frame is no longer painted. One UNDO puts it
 //      back; a press again (or SHOW ALL) shows it again.
 //   3. On a LAYOUT sheet, a detail window grown past its frame shows the
-//      outside of a cropped detail neither on the desk nor in the DXF.
+//      outside of it neither on the desk nor in the DXF, cropped in the
+//      library or not (jb, 28 Dec 2026).
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers');
 
@@ -143,17 +144,16 @@ const sheetRed = page => page.evaluate(() => {
   return n;
 });
 
-test('a cropped detail shows nothing past its frame on a grown sheet window, nor in the DXF', async ({ page }) => {
-  await openLayout(page, house(library(false)));
-  const redOpen = await sheetRed(page);
-  const reachOpen = await dxfLineReach(page);
+// jb, 28 Dec 2026: "for the construction layout can we always show the frame
+// no mater what MODE they leave it on in the details area".
+test('a sheet shows a detail inside its frame, the frame drawn, whichever way the library left it', async ({ page }) => {
   await openLayout(page, house(library(true)));
   const redCropped = await sheetRed(page);
   const reachCropped = await dxfLineReach(page);
-  expect(redOpen).toBeGreaterThan(0);
-  expect(redCropped, 'less red on the sheet').toBeLessThan(redOpen * 0.75);
+  await openLayout(page, house(library(false)));
   expect(redCropped).toBeGreaterThan(0);
-  // The line runs 5' from the frame's centre; cropped, only 2' of it is left.
-  expect(reachCropped, 'the DXF line stops at the frame').toBeLessThan(reachOpen * 0.75);
-  expect(reachCropped).toBeGreaterThan(0);
+  expect(await sheetRed(page), 'SHOW ALL in the library: the same red on the sheet').toBe(redCropped);
+  // THE FRAME LINE IS THE WIDEST THING LEFT: 4' across, not the 6' window's.
+  expect(reachCropped).toBeCloseTo(48, 0);
+  expect(await dxfLineReach(page), 'and the same frame round it').toBeCloseTo(48, 0);
 });

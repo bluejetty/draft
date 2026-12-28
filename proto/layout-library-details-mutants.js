@@ -15,9 +15,19 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const ROOT = require('path').resolve(__dirname, '..');
 
-const SPEC = 'tests/layout-library-details.spec.js';
+const SPEC = 'tests/layout-library-details.spec.js tests/detail-frame-crop.spec.js';
 
 const MUTANTS = [
+  { file: 'LAYOUT.html',
+    name: 'SHOW ALL in the library puts the outside on the sheet',
+    find: "        ctx.rect(frame.x, frame.y, frame.w, frame.h);\n        ctx.clip();",
+    with: "        ctx.rect(frame.x, frame.y, frame.w, frame.h);\n        if (found.card.crop) ctx.clip();",
+    test: 'whichever way the library left it' },
+  { file: 'LAYOUT.html',
+    name: 'the dashed line goes to the window and not the frame',
+    find: "this._paintFrameLine(ctx, viewport, frame, px, zoom);",
+    with: "this._paintFrameLine(ctx, viewport, found.card.crop ? frame : px, px, zoom);",
+    test: 'whichever way the library left it' },
   { file: 'LAYOUT.html',
     name: 'the thumbnail pen fades with the sheet again',
     find: "opts.thumb === true ? THUMB_DETAIL_INK : 0",

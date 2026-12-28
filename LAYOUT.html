@@ -4363,15 +4363,17 @@ class Component extends PageLogic {
         ctx.beginPath();
         ctx.rect(px.x, px.y, px.w, px.h);
         ctx.clip();
-        // CROPPED TO ITS FRAME in the library (card.crop, jb 21 Nov 2026):
-        // a window grown past the frame still shows nothing outside it --
-        // on the desk, in print, in the PDF and in the DXF (the recorder
+        // CROPPED TO ITS FRAME, AND THE FRAME DRAWN, WHICHEVER WAY THE
+        // LIBRARY WAS LEFT (jb, 28 Dec 2026: "for the construction layout can
+        // we always show the frame no mater what MODE they leave it on in the
+        // details area"). CROP TO FRAME / SHOW ALL is how the detail is
+        // worked on; a window grown past the frame shows nothing outside it
+        // -- on the desk, in print, in the PDF and in the DXF (the recorder
         // honours the clip).
-        if (found.card.crop) {
-          ctx.beginPath();
-          ctx.rect(panX + full.xIn * zoom, panY + full.yIn * zoom, full.wIn * zoom, full.hIn * zoom);
-          ctx.clip();
-        }
+        const frame = { x: panX + full.xIn * zoom, y: panY + full.yIn * zoom, w: full.wIn * zoom, h: full.hIn * zoom };
+        ctx.beginPath();
+        ctx.rect(frame.x, frame.y, frame.w, frame.h);
+        ctx.clip();
         if ('dxfLayer' in ctx) ctx.dxfLayer = 'A-DETL';
         window.DraftLayoutPlan.drawLevelMarks(ctx, toS, this._saved, -found.shelf.id, {
           paperColor: '#ffffff',
@@ -4383,8 +4385,7 @@ class Component extends PageLogic {
           layersOff: this._viewportLayersOff(viewport),
         }, { words: opts.thumb !== true, dimensions: opts.thumb !== true });
         ctx.restore();
-        this._paintFrameLine(ctx, viewport, found.card.crop
-          ? { x: panX + full.xIn * zoom, y: panY + full.yIn * zoom, w: full.wIn * zoom, h: full.hIn * zoom } : px, px, zoom);
+        this._paintFrameLine(ctx, viewport, frame, px, zoom);
       }
     } else if (isAreaTag(viewport)) {
       this._paintAreaTag(ctx, viewport, px, zoom, opts);
