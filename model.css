@@ -2262,7 +2262,7 @@
   #details-board .db-btn { padding:4px 8px; }
   #details-board .db-grid { flex:1; overflow-y:auto; display:grid; align-content:start; gap:10px;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-  #details-board .db-card { display:flex; flex-direction:column; border:1px solid var(--edge-panel);
+  #details-board .db-card { position:relative; display:flex; flex-direction:column; border:1px solid var(--edge-panel);
     border-radius:4px; background: var(--surface-page); cursor:pointer; overflow:hidden; }
   #details-board .db-card:hover { border-color: var(--ink-quiet); }
   #details-board .db-card[data-picked] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
@@ -2278,6 +2278,10 @@
     overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #details-board .db-name input { width:100%; font-family: var(--font-ui); font-size:12px; }
   #details-board .db-star { background:none; border:none; color: var(--accent); font-size:15px; cursor:pointer; padding:0 2px; }
+  #details-board .db-x { position:absolute; top:4px; right:4px; min-width:20px; height:20px; padding:0 5px;
+    font-family: var(--font-ui); font-size:12px; line-height:18px; border:1px solid var(--edge-panel); border-radius:3px;
+    background: var(--surface-page); color: var(--ink-quiet); cursor:pointer; }
+  #details-board .db-x:hover, #details-board .db-x[data-armed] { color: var(--ink-warn, #d32f2f); border-color: currentColor; }
   #details-board .db-sub, #details-board .db-tags { font-size:9px; letter-spacing:0.04em; color: var(--ink-quiet); }
   #details-board .db-tags { font-style:italic; }
   #details-board .db-empty { grid-column:1 / -1; padding:30px; text-align:center; color: var(--ink-quiet); font-size:12px; }

@@ -917,10 +917,7 @@
       item('DELETE', 'delete', btn => {
         if (btn.dataset.armed !== undefined) {
           closeBoardMenu();
-          if (boardView.picked === Number(shelf.id)) boardView.picked = null;
-          closeShelf(Number(shelf.id));
-          boneyardActive = true;
-          syncDetailsBoard();
+          dropDetail(shelf.id);
           return;
         }
         btn.dataset.armed = '';
@@ -930,6 +927,14 @@
     const r = boardMenu.getBoundingClientRect();
     boardMenu.style.left = `${Math.min(x, window.innerWidth - r.width - 6)}px`;
     boardMenu.style.top = `${Math.min(y, window.innerHeight - r.height - 6)}px`;
+  };
+
+  // Off the board and out of the library, for the menu's DELETE and the X.
+  const dropDetail = id => {
+    if (boardView.picked === Number(id)) boardView.picked = null;
+    closeShelf(Number(id));
+    boneyardActive = true;
+    syncDetailsBoard();
   };
 
   // A CARD DRAGGED ONTO A CARD takes its place in the library, before it or
@@ -1090,9 +1095,21 @@
             event.stopPropagation();
             writeCardOf(id, { favourite: !card.favourite });
           } });
+        // THE X IN THE CORNER (jb, 28 Dec 2026: "can we put little X in
+        // corner of details so i can delete the ones i don't need"). Two
+        // presses, as the menu's DELETE is; off the card takes the first back.
+        const x = el('button', { type: 'button', className: 'db-x', textContent: '×',
+          data: { boardDelete: String(id) }, title: 'Delete this detail (press twice)',
+          'aria-label': `Delete ${shelf.name || `DETAIL ${id}`}`,
+          onclick: event => {
+            event.stopPropagation();
+            if (x.dataset.armed !== undefined) { dropDetail(id); return; }
+            x.dataset.armed = '';
+            x.textContent = 'DELETE?';
+          } });
         const node = el('div', { className: 'db-card', data: { boardCard: String(id) }, draggable: true, tabIndex: 0,
           title: `${shelf.name}${card.note ? ` — ${card.note}` : ''}` },
-        screen,
+        screen, x,
         el('div', { className: 'db-meta' },
           el('div', { className: 'db-line' }, el('span', { className: 'db-num', textContent: String(number) }),
             el('span', { className: 'db-name', textContent: shelf.name || `DETAIL ${id}` }), star),
@@ -1106,12 +1123,13 @@
           node.dataset.picked = '';
         });
         node.addEventListener('dblclick', event => {
-          if (event.target.closest('input, .db-star')) return;
+          if (event.target.closest('input, .db-star, .db-x')) return;
           openDetailFromBoard(id);
         });
         node.addEventListener('keydown', event => {
-          if (event.key === 'Enter' && !event.target.closest('input')) { event.stopPropagation(); openDetailFromBoard(id); }
+          if (event.key === 'Enter' && !event.target.closest('input, .db-x')) { event.stopPropagation(); openDetailFromBoard(id); }
         });
+        node.addEventListener('mouseleave', () => { delete x.dataset.armed; x.textContent = '×'; });
         node.addEventListener('contextmenu', event => {
           event.preventDefault();
           boardView.picked = id;
