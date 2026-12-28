@@ -416,6 +416,11 @@
     const gap = gapFt > 0 ? FO.rigidGapLines({ walls: drawing?.walls || [], levelId: activeLevelId(),
       levelAssemblies: drawing?.levelAssemblies }, gapFt) : [];
     canvas.setAttribute('data-rigid-gap', String(gap.length));
+    // AND THE FOOTING'S, dotted that far outside (jb, 28 Dec 2026).
+    const wing = on && FO.rigidWingFt ? FO.rigidWingLines({ walls: drawing?.walls || [], levelId: activeLevelId(),
+      levelAssemblies: drawing?.levelAssemblies }, FO.rigidWingFt(drawing)) : [];
+    canvas.setAttribute('data-rigid-wing', String(wing.length));
+    if (wing.length) FO.drawRigidGap2D(ctx, toS, wing, { ink: skin['draw-wall-edge'] || skin['ink-primary'], alpha: 0.85 });
     if (gap.length) FO.drawRigidGap2D(ctx, toS, gap, { ink: skin['draw-wall-edge'] || skin['ink-primary'], alpha: 0.85 });
     if (!segs.length) return;
     FO.drawFootingOutline2D(ctx, toS, segs, {

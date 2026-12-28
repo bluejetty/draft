@@ -2058,10 +2058,12 @@ if (!window.DraftLayoutPlan) {
           walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies,
         }) : [],
       // THE UNDER-SLAB RIGID INSULATION'S GAP (jb, 22 Dec 2026), dotted, as
-      // MODEL's FOUNDATION shows it.
+      // MODEL's FOUNDATION shows it; and the footing's, outside.
       rigidGap: view === 'foundation' && !shell && window.DraftFootingOutline?.rigidGapLines
-        ? window.DraftFootingOutline.rigidGapLines({ walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies },
-          window.DraftFootingOutline.rigidGapFt(saved)) : [],
+        ? [...window.DraftFootingOutline.rigidGapLines({ walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies },
+          window.DraftFootingOutline.rigidGapFt(saved)),
+        ...window.DraftFootingOutline.rigidWingLines({ walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies },
+          window.DraftFootingOutline.rigidWingFt(saved))] : [],
       // THE STEPS OF A STEPPED FOUNDATION WALL (jb, 21 Dec 2026): T/C and
       // B/C drops either side of each step line, as MODEL's FOUNDATION writes.
       stepMarks: view === 'foundation' && !shell && window.DraftFootingOutline?.stepMarks

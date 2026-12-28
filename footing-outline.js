@@ -410,6 +410,48 @@ if (!window.DraftFootingOutline) {
       return enclosed({ x: mid.x + away.x * 0.25, z: mid.z + away.z * 0.25 });
     }).map(sg => ({ start: { ...sg.start }, end: { ...sg.end } }));
   };
+  // ── THE FOOTING'S RIGID, OUTSIDE (jb, 28 Dec 2026) ───────────────────
+  //
+  // "are we showing dotted lines if they pick the 4ft on the outside": the
+  // far edge of the wing the section lays off the footing (cut-view.js),
+  // `reachFt` out from the footing's outside edge, round the house. The same
+  // outline union with the footing made that much wider, its edges with open
+  // ground past them. A garage's own walls have no wing on a section, so none
+  // here; they still say which side is indoors.
+  const rigidWingLines = (args, reachFt) => {
+    if (!(reachFt > 0)) return [];
+    const real = footingRects(args);
+    if (!real.length) return [];
+    const LA = window.DraftLevelAssembly;
+    const widthIn = (args.footingWidthIn ? args.footingWidthIn(args.levelId)
+      : LA && LA.levelAssemblyFor ? LA.levelAssemblyFor(args.levelAssemblies, args.levelId).footingWidthIn : null) || 20;
+    const rings = footingRects({ ...args, footingWidthIn: () => widthIn + reachFt * 24 })
+      .filter(r => String(r.wall.body || '').trim() !== 'garage').map(r => r.ring);
+    if (!rings.length) return [];
+    const walls = real.map(r => r.wall);
+    const indoors = p => {
+      let odd = false;
+      walls.forEach(w => {
+        const a = w.start, b = w.end;
+        if ((a.z > p.z) !== (b.z > p.z)) {
+          const x = a.x + (p.z - a.z) * (b.x - a.x) / (b.z - a.z);
+          if (x > p.x) odd = !odd;
+        }
+      });
+      return odd;
+    };
+    return outlineOf(rings).filter(sg => {
+      const len = Math.hypot(sg.end.x - sg.start.x, sg.end.z - sg.start.z);
+      return len >= EPS && !indoors({ x: (sg.start.x + sg.end.x) / 2, z: (sg.start.z + sg.end.z) / 2 });
+    }).map(sg => ({ start: { ...sg.start }, end: { ...sg.end } }));
+  };
+  // How far out the drawing's footing insulation reaches, or 0.
+  const rigidWingFt = saved => {
+    const r = (Array.isArray(saved?.rigidInsulation) ? saved.rigidInsulation : []).find(x => x && x.kind === 'footing');
+    if (!r) return 0;
+    const n = Number(r.reachFt);
+    return r.reachFt != null && Number.isFinite(n) ? Math.min(12, Math.max(0.5, n)) : 4;
+  };
   // DOTTED, finer than the footing's dashes, so the two never read as one.
   const RIGID_GAP_DASH = [1.5, 3];
   const drawRigidGap2D = (ctx, toS, segs, { ink = '#1d1f20', alpha = 1 } = {}) => {
@@ -431,10 +473,14 @@ if (!window.DraftFootingOutline) {
     ctx.setLineDash([]);
     ctx.restore();
   };
-  // The gap the drawing's under-slab insulation asks for, or 0.
+  // How far inside the walls the drawing's under-slab insulation has its
+  // edge, or 0: the foot of the GAP, or the far side of the STRIP (jb, 28 Dec
+  // 2026: "a dotted line that shows where that insul will be on the
+  // foundation plan (4ft from int. foundation perimeter)").
   const rigidGapFt = saved => {
     const r = (Array.isArray(saved?.rigidInsulation) ? saved.rigidInsulation : []).find(x => x && x.kind === 'underslab');
-    const g = r ? Number(r.gapFt) : 0;
+    const s = r ? Number(r.stripFt) : 0;
+    const g = s > 0 ? s : r ? Number(r.gapFt) : 0;
     return Number.isFinite(g) && g > 0 ? Math.min(20, g) : 0;
   };
 
@@ -706,7 +752,7 @@ if (!window.DraftFootingOutline) {
   };
 
   window.DraftFootingOutline = Object.freeze({ footingOutline, footingRects, drainTileLines, outlineOf, drawFootingOutline2D, projectionFt, isFooted, concreteBandIn,
-    rigidGapLines, drawRigidGap2D, rigidGapFt,
+    rigidGapLines, drawRigidGap2D, rigidGapFt, rigidWingLines, rigidWingFt,
     isStepPiece, isHungPiece, STEP_FORM, regularPourFt, stepRun, stepLines, pieceDrops, stepMarks, dropText, drawStepMarks2D });
 })();
 }

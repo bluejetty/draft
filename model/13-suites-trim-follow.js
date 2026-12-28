@@ -1184,7 +1184,7 @@
   // THE PANEL FOR A HELD SHAPE: its HATCH and LINETYPE (model/15).
   const showElevMarkProps = () => {
     // HELD RIGID INSULATION: layers, each, total, gap / reach / slope (model/40).
-    if (window.ModelRigid && window.ModelRigid.held() && activeCut() && window.ModelProps) {
+    if (window.ModelRigid && window.ModelRigid.held() && window.ModelRigid.here() && window.ModelProps) {
       window.ModelProps.set('RIGID INSULATION', window.ModelRigid.panel());
       selectionPanelUp = true;
       if (typeof renderObjProp === 'function') renderObjProp();
