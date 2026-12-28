@@ -439,7 +439,7 @@
   // clicks directly on the dimension text it would be cool to change it
   // directly there too"). A double-click on a dimension opens a box over the
   // figure; ENTER runs driveDimension -- the same as the LENGTH box and OBJ /
-  // PROP's SET TO -- and Esc or a click away leaves it. A double-click, not a
+  // PROP's SET TO -- as a click away does; Esc leaves it. A double-click, not a
   // click: one click picks the dimension, and a second on the same spot
   // steps down to what is under it, so the dimension is taken back first.
   // WORDS ON A DIMENSION, IN THE SAME BOX (jb, 13 Dec 2026: "double click
@@ -462,7 +462,7 @@
     box.id = 'dim-figure-edit';
     box.dataset.dimFigureEdit = '';
     box.value = shown;
-    box.title = 'Add words before or after the figure (1\'-0" HEEL), type a new figure, or clear it for the measured figure. ENTER keeps it, Esc leaves it.';
+    box.title = 'Add words before or after the figure (1\'-0" HEEL), type a new figure, or clear it for the measured figure. ENTER or a click away keeps it, Esc leaves it.';
     const w = Math.max(150, Math.min(360, shown.length * 9 + 60));
     box.style.cssText = `position:fixed;left:${clientX - w / 2}px;top:${clientY - 14}px;width:${w}px;z-index:60;`
       + 'font:inherit;text-align:center;padding:3px 4px;';
@@ -483,7 +483,10 @@
       if (ev.key === 'Enter') { ev.preventDefault(); settle(true); }
       if (ev.key === 'Escape') { ev.preventDefault(); settle(false); }
     });
-    box.addEventListener('blur', () => settle(false));
+    // A CLICK AWAY KEEPS WHAT WAS TYPED (jb, 28 Dec 2026: "if i change it
+    // directly on the plan, the text goes back to just what the dimension
+    // says"), as OBJ / PROP's WORDS box does. Only Esc leaves it.
+    box.addEventListener('blur', () => settle(true));
     document.body.appendChild(box);
     box.focus();
     box.setSelectionRange(box.value.length, box.value.length);
