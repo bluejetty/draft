@@ -58,18 +58,6 @@ Guard:  tests/auto-dims-suite-walls.spec.js "two moves of a wall".
 ```
 
 ```
-2026-12-27  TO FRONT LEFT A LINE BEHIND THE WALL (TIMBERHOUSE)
-Seen:   "i drew a line but it is hiding behind, can i have somewhere to
-        'object to top'".
-Cause:  ORDER sorted a thing among its own kind only, and walls paint after
-        every line.
-Fix:    TO FRONT puts a line or a hatched shape over the walls, under the
-        dimensions; TO BACK under everything; NORMAL undoes it. MODEL and
-        the sheets alike (drawOrder on the record).
-Guard:  tests/order-front-back.spec.js.
-```
-
-```
 2026-12-24  A SHOWER STUCK WHERE THE 2X4 MEETS THE 2X6 (NORTH POINT)
 Seen:   "i am trying to move this shower so it is back against the hallway
         wall (to the left) but it is getting stuck where the 2x4 wall meets
@@ -96,6 +84,18 @@ Fix:    each building brought in shows its storey below as a light outline,
         the buildings, without suites or words. Branch:
         claude/fervent-cori-ne62q1.
 Guard:  tests/hologram-below.spec.js.
+```
+
+```
+2026-12-27  TO FRONT LEFT A LINE BEHIND THE WALL (TIMBERHOUSE)
+Seen:   "i drew a line but it is hiding behind, can i have somewhere to
+        'object to top'".
+Cause:  ORDER sorted a thing among its own kind only, and walls paint after
+        every line.
+Fix:    TO FRONT puts a line or a hatched shape over the walls, under the
+        dimensions; TO BACK under everything; NORMAL undoes it. MODEL and
+        the sheets alike (drawOrder on the record).
+Guard:  tests/order-front-back.spec.js.
 ```
 
 ```
