@@ -230,3 +230,57 @@ test('AUTO DIMS: words typed on a piece ride through REGENERATE (spot and size r
   }, before);
   expect(after).toEqual({ text: '<> HEEL', textAt: null });
 });
+
+// jb, 28 Dec 2026: "if i change it directly on the plan, the text goes back to
+// just what the dimension says (doesn't put the text i typed in)". He clicked
+// away; the box kept its words on ENTER alone.
+test('a section or elevation dim: words typed on the drawing are kept by a click away, and Esc still leaves them', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await h.openModel(page, { webgl: false });
+  const savedFile = JSON.parse(JSON.stringify(REPRO));
+  savedFile.elevationMarks = MARKS;
+  await page.evaluate(async ({ bucket, saved }) => {
+    const f = new File([JSON.stringify(saved)], 'model-drawing.json', { type: 'application/json' });
+    await window.SharedFileStore.saveSharedFile(f, bucket);
+  }, { bucket: h.STORAGE_BUCKET, saved: savedFile });
+  await page.goto(URL);
+  await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+  const spot = await page.evaluate(() => {
+    const p = elevDimPlates.find(q => q.id === 'd3');
+    const r = document.getElementById('plan').getBoundingClientRect();
+    return p ? [p.x + p.w / 2 + r.left, p.y + p.h / 2 + r.top] : null;
+  });
+  expect(spot).not.toBeNull();
+  await page.mouse.dblclick(...spot);
+  const box = page.locator('[data-dim-figure-edit]');
+  await box.press('End');
+  await page.keyboard.type(' HEADROOM');
+  const empty = await page.evaluate(() => { const r = document.getElementById('plan').getBoundingClientRect(); return [r.left + 520, r.top + 40]; });
+  await page.mouse.click(...empty);
+  await expect(box).toHaveCount(0);
+  expect(await paintedTexts(page)).toContain('1\'-0" HEADROOM');
+  expect(await page.evaluate(() => drawing.elevationMarks.find(m => m.id === 'd3').text)).toBe('<> HEADROOM');
+  await page.mouse.dblclick(...spot);
+  await expect(box).toHaveValue('1\'-0" HEADROOM');
+  await page.keyboard.type(' NOPE');
+  await box.press('Escape');
+  await expect(box).toHaveCount(0);
+  expect(await page.evaluate(() => drawing.elevationMarks.find(m => m.id === 'd3').text)).toBe('<> HEADROOM');
+});
+
+test('a plan dim: a click away keeps its words too, and an untouched box changes nothing', async ({ page }) => {
+  await open(page, drawing({ dimensions: [D(41, [-10, 3], [-4, 3])] }));
+  const box = page.locator('[data-dim-figure-edit]');
+  const undos = () => page.evaluate(() => undoStack.length);
+  const before = await undos();
+  await page.mouse.dblclick(...await planFigureSpot(page, 41));
+  await expect(box).toBeVisible();
+  const away = await page.evaluate(() => { const r = document.getElementById('plan').getBoundingClientRect(); return [r.left + 520, r.bottom - 160]; });
+  await page.mouse.click(...away);
+  await expect(box).toHaveCount(0);
+  expect(await undos(), 'nothing typed, nothing written').toBe(before);
+  await page.mouse.dblclick(...await planFigureSpot(page, 41));
+  await page.keyboard.type(' TYP.');
+  await page.mouse.click(...away);
+  expect(await page.evaluate(() => drawing.dimensions[0].text)).toBe('<> TYP.');
+});
