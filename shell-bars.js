@@ -753,13 +753,13 @@ ${trio(true)}
        group 'to the top' so it is seen over other items or lines". One verb,
        its row over the others while it is up, as FLIP's is: TO FRONT paints
        what is selected last of its kind, TO BACK first, and a click where
-       things stack takes the one painted last. A LINE OR A SHAPE goes over or
-       under everything (jb, 27 Dec 2026), and NORMAL puts it back in its
+       things stack takes the one painted last. A LINE OR A SHAPE goes over
+       the walls or under everything (jb, 27 Dec 2026), and NORMAL puts it back in its
        kind's own place. -->
   <button id="model-order" type="button" data-order hidden
     title="Bring what is selected to the front, or send it to the back">ORDER</button>
   <span id="order-bar" data-order-bar hidden>
-    <button type="button" data-order-front title="A line or a shape: over everything. Anything else: over the others of its kind">TO FRONT</button>
+    <button type="button" data-order-front title="A line or a shape: over the walls and fixtures. Anything else: over the others of its kind">TO FRONT</button>
     <button type="button" data-order-back title="A line or a shape: under everything. Anything else: under the others of its kind">TO BACK</button>
     <button type="button" data-order-normal title="A line or a shape back in its usual place, under the walls">NORMAL</button>
     <button type="button" data-order-done title="Put ORDER down">DONE</button>

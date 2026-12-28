@@ -615,7 +615,8 @@
   // drawing's convention (paint(), 03-plan-paint.js). A LINE OR A SHAPE
   // LEAVES ITS SLOT (jb, 27 Dec 2026: TO FRONT left a line hidden behind the
   // foundation wall it crossed): `drawOrder` 'top' or 'bottom' on the record
-  // paints it over or under the lot, here and on the sheets
+  // paints it over the walls, stairs and fixtures (the beams, dimensions
+  // and notes stay readable on it) or under the lot, here and on the sheets
   // (plan-composition.js), and NORMAL takes it off.
   //
   // ONE VERB IN THE FOOT, its row over the others while it is up, as FLIP's
@@ -670,9 +671,10 @@
     // like a button that did nothing.
     const kinds = new Set(selection.filter(entry => !BAND_TYPES.includes(entry.type)).map(entry => entry.type));
     const over = toFront ? 'over' : 'under';
-    const reach = !kinds.size ? `${over} everything`
+    const all = toFront ? 'over the walls and fixtures' : 'under everything';
+    const reach = !kinds.size ? all
       : `${over} the other ${kinds.size === 1 ? `${[...kinds][0]}s` : 'things of its kinds'} only`
-        + `${banded.length ? `, the lines and shapes ${over} everything` : ''}`;
+        + `${banded.length ? `, the lines and shapes ${all}` : ''}`;
     sayOnStrip(`${what} ${toFront ? 'to the front' : 'to the back'}: painted ${reach}. UNDO puts it back.`);
   };
   const setOrderOpen = open => { orderState.open = !!open; paint(); };

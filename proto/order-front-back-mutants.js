@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// MUTATION GATE for ORDER's front and back over everything
+// MUTATION GATE for ORDER's front and back past its own kind
 // (tests/order-front-back.spec.js).
 //
 // jb, 27 Dec 2026: a line across a foundation wall "is hiding behind, can i
@@ -34,11 +34,11 @@ const MUTANTS = [
   { file: 'plan-composition.js', name: 'a sheet never paints the front shapes',
     find: "    paintShapeBand('top');\n",
     with: "",
-    test: 'a sheet paints the same order: back under the floors, front over the dimensions' },
+    test: 'a sheet paints the same order: back under the floors, front over the walls and under the dimensions' },
   { file: 'plan-composition.js', name: 'a sheet strokes every line in the usual slot',
     find: "    strokeLines(ctx, toS, inBand(lines, ''), env);\n",
     with: "    strokeLines(ctx, toS, lines, env);\n",
-    test: 'a sheet paints the same order: back under the floors, front over the dimensions' },
+    test: 'a sheet paints the same order: back under the floors, front over the walls and under the dimensions' },
 ];
 
 const run = name => {

@@ -63,8 +63,9 @@ Seen:   "i drew a line but it is hiding behind, can i have somewhere to
         'object to top'".
 Cause:  ORDER sorted a thing among its own kind only, and walls paint after
         every line.
-Fix:    TO FRONT / TO BACK put a line or a shape over or under everything, in
-        MODEL and on the sheets; NORMAL undoes it (drawOrder on the record).
+Fix:    TO FRONT puts a line or a hatched shape over the walls, under the
+        dimensions; TO BACK under everything; NORMAL undoes it. MODEL and
+        the sheets alike (drawOrder on the record).
 Guard:  tests/order-front-back.spec.js.
 ```
 

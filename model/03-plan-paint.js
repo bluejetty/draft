@@ -2949,6 +2949,9 @@
         window.ModelElevators?.paint(ctx);
         // STEP LINES on a picked foundation wall (jb, 21 Dec 2026), model/39.
         window.ModelFdnSteps?.paint(ctx);
+        // BROUGHT TO THE FRONT (jb, 27 Dec 2026): over the walls, the stairs
+        // and the fixtures; the beams, dimensions and notes stay readable on it.
+        paintShapes('top'); paintLines('top');
         // ── BEAMS AND COLUMNS ON TOP (jb, 28 Nov 2026: "can you bring the
         // BEAM and columns to the top layer") ─────────────────────────────
         // A beam running along a stairwell was buried under the stair's
@@ -2974,8 +2977,6 @@
         // after the walls and lines (6960) so a string is never buried under
         // the geometry it measures.
         paintDimensions();
-        // BROUGHT TO THE FRONT (jb, 27 Dec 2026): over all of it but the notes.
-        paintShapes('top'); paintLines('top');
         if (detailClipped) ctx.restore();
         // The selection highlight sits where MODEL.dc.html puts it: after the
         // dimension strings (:6960) and immediately before the cut marks

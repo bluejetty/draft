@@ -2126,7 +2126,7 @@
   // to 'object to top'"). ORDER's TO FRONT and TO BACK put `drawOrder` on a
   // line or a shape (drawing-format.js), and the main paint takes the three
   // bands in turn: 'bottom' under the floors, '' in the kind's own slot,
-  // 'top' over the dimensions. Asked for no band, a painter draws the lot.
+  // 'top' over the walls and fixtures. Asked for no band, a painter draws the lot.
   const inOrderBand = (item, band) => band === undefined || (item.drawOrder || '') === band;
   const paintLines = band => {
     ctx.save();

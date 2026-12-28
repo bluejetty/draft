@@ -1,5 +1,5 @@
-// ORDER'S TO FRONT AND TO BACK, OVER AND UNDER EVERYTHING FOR A LINE OR A
-// SHAPE (jb, 27 Dec 2026: a line drawn across a foundation wall "is hiding
+// ORDER'S TO FRONT AND TO BACK, OVER THE WALLS AND UNDER EVERYTHING FOR A LINE
+// OR A SHAPE (jb, 27 Dec 2026: a line drawn across a foundation wall "is hiding
 // behind, can i have somewhere to 'object to top'").
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers');
@@ -16,7 +16,7 @@ const FIXTURE = {
   ],
   // ACROSS THE WALL, clear past both faces so there is somewhere to click it.
   lines: [{ id: 'l-1', start: V(0, -11), end: V(0, -5), levelId: 3, view: 'plan', layer: 'draft', bulge: 0, color: '#ff0000', weight: 6 }],
-  shapes: [{ id: 's-1', levelId: 3, points: [V(-6, -9), V(-3, -9), V(-3, -5), V(-6, -5)], layer: 'SHAPE' }],
+  shapes: [{ id: 's-1', levelId: 3, points: [V(-6, -9), V(-3, -9), V(-3, -5), V(-6, -5)], layer: 'SHAPE', hatch: 'black' }],
   outlines: [], groups: [], floors: [], roofs: [], fenestrations: [], dimensions: [],
   surfaceOpenings: [], stairs: [], notes: [], roomTags: [], columns: [], beams: [],
   boneyardOutlines: [], boneyardShelves: [], levelLocks: [], underlays: [],
@@ -72,7 +72,7 @@ test('TO FRONT brings a line out from behind the wall it crosses, NORMAL puts it
   expect(await redInWall(page), 'as drawn, the wall covers it').toBe(0);
   await pick(page, 'line', 'lines');
   await press(page, 'front');
-  expect(await strip(page)).toContain('over everything');
+  expect(await strip(page)).toContain('over the walls and fixtures');
   expect(await redInWall(page)).toBeGreaterThan(5);
   await pick(page, 'line', 'lines');
   await press(page, 'front');
@@ -84,6 +84,23 @@ test('TO FRONT brings a line out from behind the wall it crosses, NORMAL puts it
   expect(await band(page)).toBe('top');
   await page.keyboard.press('Control+z');
   expect(await band(page)).toBe('');
+});
+
+test('TO FRONT brings a hatched shape over the wall it lies on', async ({ page }) => {
+  await open(page);
+  const at = () => page.evaluate(() => {
+    setSelection([]); paint();
+    const canvas = document.getElementById('plan');
+    const p = toS({ x: -4.5, z: -8 }), k = canvas.width / canvas.getBoundingClientRect().width;
+    return [...canvas.getContext('2d').getImageData(Math.round(p.x * k), Math.round(p.y * k), 1, 1).data].join();
+  });
+  await page.evaluate(() => { drawing.shapes.splice(0); });
+  const bare = await at();
+  await page.evaluate(shape => { drawing.shapes.push(shape); }, FIXTURE.shapes[0]);
+  expect(await at(), 'as drawn, the wall covers it').toBe(bare);
+  await pick(page, 'shape', 'shapes');
+  await press(page, 'front');
+  expect(await at()).not.toBe(bare);
 });
 
 test('a wall still goes only among the walls: the strip says so, and NORMAL is not offered', async ({ page }) => {
@@ -107,12 +124,12 @@ test('the front and the back are kept with the drawing, and an unknown one is dr
   expect(read).toEqual(['top', 'bottom', null, 'top', 'bottom', null]);
 });
 
-test('a sheet paints the same order: back under the floors, front over the dimensions', async ({ page }) => {
+test('a sheet paints the same order: back under the floors, front over the walls and under the dimensions', async ({ page }) => {
   await open(page);
   await page.evaluate(() => { drawing.shapes[0].drawOrder = 'bottom'; drawing.lines[0].drawOrder = 'top'; });
-  expect(await sheetOrder(page)).toEqual(['shape', 'floor', 'wall', 'dim', 'line']);
+  expect(await sheetOrder(page)).toEqual(['shape', 'floor', 'wall', 'line', 'dim']);
   await page.evaluate(() => { drawing.shapes[0].drawOrder = 'top'; drawing.lines[0].drawOrder = 'bottom'; });
-  expect(await sheetOrder(page)).toEqual(['line', 'floor', 'wall', 'dim', 'shape']);
+  expect(await sheetOrder(page)).toEqual(['line', 'floor', 'wall', 'shape', 'dim']);
   await page.evaluate(() => { delete drawing.shapes[0].drawOrder; delete drawing.lines[0].drawOrder; });
   expect(await sheetOrder(page)).toEqual(['floor', 'shape', 'wall', 'line', 'dim']);
 });
