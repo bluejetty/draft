@@ -167,8 +167,8 @@ test('a detail comes in at its own scale, framed on its frame, with its bubble, 
   expect(frame.wIn).toBeCloseTo(4, 3);
   expect(frame.hIn).toBeCloseTo(4, 3);
   expect(await inkOf(page, 'red'), 'the footing is painted').toBeGreaterThan(200);
-  // THE BUBBLE: drawn under the frame.
-  const at = await sheetToClient(page, frame.xIn, frame.yIn + frame.hIn);
+  // THE BUBBLE: drawn under the frame, just outside its left side.
+  const at = await sheetToClient(page, frame.xIn - 0.5, frame.yIn + frame.hIn);
   const bubbleInk = await page.evaluate(({ x, y, s }) => {
     const canvas = document.querySelector('[data-layout-canvas]');
     const box = canvas.getBoundingClientRect();
@@ -360,7 +360,7 @@ test('RELOAD FROM LIBRARY brings the newer library in, keeping place and scale',
 test('the words under a detail\'s title come onto the sheet, a long line broken to the window\'s width', async ({ page }) => {
   const lib = library();
   Object.assign(lib.boneyardShelves[0].detail, { scaleLine: 'N.T.S.',
-    titleLines: 'NOTE: REINFORCING SHOWN IS IN ADDITION TO STANDARD WALL REINFORCING WHICH IS NOT SHOWN\nSEE SHEET 6' });
+    titleLines: 'NOTE: REINFORCING SHOWN IS IN ADDITION TO STANDARD WALL REINFORCING WHICH IS NOT SHOWN ON THIS SHEET OR ANY OTHER\nSEE SHEET 6' });
   await openLayout(page, houseDrawing(), { 'DETAILS-LIBRARY.draft': lib });
   await linkLibrary(page);
   await place(page, 'L1|libdetail:1', 12, 4);
@@ -379,11 +379,37 @@ test('the words under a detail\'s title come onto the sheet, a long line broken 
   expect(words.at(-1).text).toBe('SEE SHEET 6');
   expect(words.length, 'the long one is broken').toBeGreaterThan(3);
   expect(words.slice(1, -1).map(w => w.text).join(' '))
-    .toBe('NOTE: REINFORCING SHOWN IS IN ADDITION TO STANDARD WALL REINFORCING WHICH IS NOT SHOWN');
+    .toBe('NOTE: REINFORCING SHOWN IS IN ADDITION TO STANDARD WALL REINFORCING WHICH IS NOT SHOWN ON THIS SHEET OR ANY OTHER');
   words.forEach((w, i) => {
     expect(w.end, w.text).toBeLessThanOrEqual(289);
     if (i) expect(w.y).toBeGreaterThan(words[i - 1].y + 5);
   });
+});
+
+// jb, 28 Dec 2026: "line up with the left dashed line and the horizonalt line
+// ... is cut at where the right dashed detail line is" -- in a window grown past
+// the frame, the frame's own sides, not the window's.
+test('the title under a detail lines up with the dashed frame in a window grown past it', async ({ page }) => {
+  await openLayout(page, houseDrawing());
+  await linkLibrary(page);
+  await place(page, 'L1|libdetail:1', 12, 4);
+  const got = await page.evaluate(() => {
+    const app = (0, eval)('page');
+    const viewport = app.state.viewports.find(v => v.kind === 'libdetail');
+    const grown = { ...viewport, crop: { l: -0.5, r: -0.75, t: -0.25, b: -0.25 } };
+    const win = app._viewportRectIn(grown), full = app._naturalRectIn(grown);
+    const px = { x: win.xIn * 72, y: win.yIn * 72, w: win.wIn * 72, h: win.hIn * 72 };
+    const seen = { arcs: [], lines: [] };
+    const c = document.createElement('canvas').getContext('2d');
+    c.arc = (x, y, r) => seen.arcs.push(x + r);
+    c.lineTo = x => seen.lines.push(x);
+    app._paintLibBubble(c, grown, px, 72, '#000');
+    return { ...seen, left: full.xIn * 72, right: (full.xIn + full.wIn) * 72, win: [px.x, px.x + px.w] };
+  });
+  expect(got.win[0], 'the window is wider than the frame').toBeLessThan(got.left - 5);
+  expect(got.win[1]).toBeGreaterThan(got.right + 5);
+  expect(got.arcs[0], 'the circle\'s right edge on the left dashed line').toBeCloseTo(got.left, 3);
+  expect(got.lines[0], 'the line stops at the right dashed line').toBeCloseTo(got.right, 3);
 });
 
 test('one library linked at a time: CHANGE LIBRARY links another, placed details keep their copy', async ({ page }) => {

@@ -6320,8 +6320,13 @@ class Component extends PageLogic {
 
   _paintLibBubble(ctx, viewport, px, zoom, ink) {
     const found = this._libDetail(viewport);
+    // LINED UP WITH THE FRAME'S DASHED SIDES, not the window's (jb, 28 Dec
+    // 2026): a window grown past the frame leaves paper either side of it.
+    const full = this._naturalRectIn(viewport), win = this._viewportRectIn(viewport);
+    const x = Math.max(px.x, px.x + (full.xIn - win.xIn) * zoom);
+    const right = Math.min(px.x + px.w, px.x + (full.xIn + full.wIn - win.xIn) * zoom);
     window.DraftRender2D.drawDetailTitle2D(ctx, {
-      x: px.x, right: px.x + px.w, bottom: px.y + px.h, inchPx: zoom, ink,
+      x, right, bottom: px.y + px.h, inchPx: zoom, ink,
       number: this._libBubbleNumber(viewport), sheet: viewport.sheet || 1,
       name: found ? (found.shelf.name || `DETAIL ${found.shelf.id}`) : 'DETAIL',
       card: found?.card, scaleText: `SCALE: ${scaleLabelOf(viewport.pif)}`,
