@@ -133,7 +133,7 @@ test('a sized note saves and reopens wrapped', async ({ page }) => {
 
 // THE SAME ON A SECTION OR ELEVATION: a boxed view note held by a press shows
 // the handles, and the right one wraps its words.
-test('a boxed note on E2 sizes by its right handle', async ({ page }) => {
+async function openE2(page) {
   const fs = require('fs');
   const path = require('path');
   const h = require('./helpers');
@@ -145,6 +145,36 @@ test('a boxed note on E2 sizes by its right handle', async ({ page }) => {
   }, { bucket: h.STORAGE_BUCKET, saved: repro });
   await page.goto('/MODEL.html?theme=rough&mode=day&pane=previews&right=1&level=7&lpane=drafting&left=1&view=cut%3AE2');
   await expect(page.locator('#readout')).toContainText('walls', { timeout: 10000 });
+}
+// jb, 27 Dec 2026: the pointer's end is taken near it, not only on it.
+test('a held note on E2 moves its pointer by the end, taken from 11 px off', async ({ page }) => {
+  await openE2(page);
+  const at = await page.evaluate(() => {
+    const f = elevFrame;
+    const u = f.uMin + (560 - f.x0) / f.pxPerFt, e = f.yTop - (300 - f.y0) / f.pxPerFt;
+    drawing.elevationMarks = [{ id: 'n-tip', cut: 'E2', kind: 'note', at: { u, e }, text: 'SEE PLAN', body: 'SEE PLAN',
+      node: 'tl', tip: { u: u - 80 / f.pxPerFt, e: e - 60 / f.pxPerFt } }];
+    paint();
+    const r = document.getElementById('plan').getBoundingClientRect();
+    const p = elevNotePlates.find(q => q.id === 'n-tip');
+    return { x: r.left + p.box.left + 10, y: r.top + p.box.top + 8, tip: { px: r.left + 480, py: r.top + 360 } };
+  });
+  await page.mouse.click(at.x, at.y);
+  await page.waitForTimeout(80);
+  const read = () => page.evaluate(() => {
+    const m = drawing.elevationMarks.find(x => x.id === 'n-tip'), p = elevPx(m.tip);
+    return { at: { ...m.at }, tip: [Math.round(p.x), Math.round(p.y)] };
+  });
+  const before = await read();
+  expect(before.tip).toEqual([480, 360]);
+  await drag(page, { px: at.tip.px - 9, py: at.tip.py + 6 }, -60, 0);
+  const after = await read();
+  expect(after.at, 'the words stay').toEqual(before.at);
+  expect(after.tip[0], 'the end went with the hand').toBeLessThan(440);
+});
+
+test('a boxed note on E2 sizes by its right handle', async ({ page }) => {
+  await openE2(page);
   const at = await page.evaluate(body => {
     const f = elevFrame;
     // A spot left of the middle of the view, in its own feet.

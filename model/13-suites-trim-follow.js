@@ -1120,6 +1120,12 @@
       // THE HELD NOTE'S SIZE HANDLES (jb, 21 Dec 2026), as on a plan note.
       const sizing = elevNoteSizeStart(cx, cy, e);
       if (sizing) return true;
+      // ITS POINTER'S END, a little way round it as on a plan note.
+      const heldTip = elevHeldNoteTip();
+      if (heldTip && Math.hypot(heldTip.x - cx, heldTip.y - cy) <= NOTE_TIP_GRAB_PX) {
+        elevNoteDragStart(elevHeldNotePlate().m, e);
+        return true;
+      }
       const hit = elevMarkAt(cx, cy);
       // A STAIR ON A SECTION (jb, 13 Dec 2026: "can we select the stairs in
       // the elevation/sections and then press the OBJ PROP and change
@@ -1387,6 +1393,11 @@
     const plate = m && m.kind === 'note' ? elevNotePlates.find(p => p.id === m.id) : null;
     return plate && plate.box ? { m, plate } : null;
   };
+  // Its pointer's end on the glass, for the handle there and its grab.
+  const elevHeldNoteTip = () => {
+    const held = elevHeldNotePlate();
+    return held && held.m.tip ? elevPx(held.m.tip) : null;
+  };
   const elevNoteSizeHandles = () => {
     const held = elevHeldNotePlate();
     return held ? noteSizeHandlesOf(held.plate.box) : null;
@@ -1420,7 +1431,7 @@
     const grab = elevAt(cx, cy);
     if (!grab) return;
     const tip = m.tip ? elevPx(m.tip) : null;
-    const part = tip && Math.hypot(tip.x - cx, tip.y - cy) <= 8 ? 'tip' : 'text';
+    const part = tip && Math.hypot(tip.x - cx, tip.y - cy) <= NOTE_TIP_GRAB_PX ? 'tip' : 'text';
     elevNoteDrag = { m, part, grab, at: { ...m.at }, tip: m.tip ? { ...m.tip } : null, before: elevNoteBefore(m),
       sx: e.clientX, sy: e.clientY, moved: false };
   };
@@ -5258,7 +5269,9 @@
     // A SELECTED FLIGHT'S CORNER rings cyan the same way (stairCornerAt).
     const g = armed ? suiteGrabAt(traceMoving.underlay, at)
       : holograms().filter(h => !holoOut(h)).map(h => suiteGrabAt(h, at)).find(Boolean)
-        || selection.filter(e => e.type === 'stair').map(e => stairCornerAt(e.item, at)).find(Boolean);
+        || selection.filter(e => e.type === 'stair').map(e => stairCornerAt(e.item, at)).find(Boolean)
+        // A picked note's pointer end the same.
+        || (pickedNotePartAt(at) === 'tip' ? pickedPointerNote().anchor : null);
     const key = g ? `${g.x},${g.z}` : '';
     if (key !== suiteHoverKey) { suiteHoverKey = key; requestAnimationFrame(() => paint()); }
   });

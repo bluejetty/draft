@@ -134,6 +134,71 @@ test('dragging a note by its tip points it somewhere else', async ({ page }) => 
   expect(n.text, 'the words stay').toEqual({ x: 5, z: 4 });
 });
 
+// jb, 27 Dec 2026: "alot of the time it moves the line and text as one unit
+// ... i grab the text to move the text, and if i grab the pointer on the end
+// it moves the pointer".
+for (const way of ['SELECT', 'MOVE']) {
+  test(`with ${way}, near the pointer's end takes the end and the words take the words`, async ({ page }) => {
+    await open(page, NOTED());
+    await tapWords(page);
+    const move = async () => {
+      if (way !== 'MOVE') return;
+      if (!await page.evaluate(() => !!moveState.on)) await page.keyboard.press('m');
+      expect(await page.evaluate(() => !!moveState.on)).toBe(true);
+    };
+    await move();
+    // PAST THE END and off its line, 11 px away: the ring shows, the end goes.
+    const tip = await worldToPage(page, 2, 2);
+    const near = { px: tip.px - 9, py: tip.py - 6 };
+    await page.mouse.move(near.px, near.py);
+    await page.waitForTimeout(80);
+    expect(await page.locator('#plan').getAttribute('data-move-grab'), 'the end is ringed under the hand').toBe('[2,2]');
+    await dragPx(page, near, { px: near.px - 4 * tip.scale, py: near.py });
+    let [n] = (await save(page)).notes;
+    expect(n.anchor.x).toBeCloseTo(-2, 1);
+    expect(n.anchor.z).toBeCloseTo(2, 1);
+    expect(n.text, 'the words stay').toEqual({ x: 5, z: 4 });
+    // THE WORDS: the end stays.
+    if (!await page.evaluate(() => selection.length)) await tapWords(page);
+    await move();
+    const from = await onWords(page);
+    await dragPx(page, from, { px: from.px + 3 * from.scale, py: from.py });
+    const [m] = (await save(page)).notes;
+    expect(m.text.x).toBeCloseTo(8, 1);
+    expect(m.anchor, 'the end stays').toEqual(n.anchor);
+    // EACH IS ONE UNDO.
+    await page.locator('[data-model-undo]').click();
+    [n] = (await save(page)).notes;
+    expect(n.text).toEqual({ x: 5, z: 4 });
+  });
+}
+
+test('MOVE pressed off a note still carries it whole; a note with no pointer too', async ({ page }) => {
+  await open(page, NOTED());
+  await tapWords(page);
+  await page.keyboard.press('m');
+  const off = await worldToPage(page, -2, -2);
+  await dragPx(page, off, { px: off.px + 2 * off.scale, py: off.py });
+  const [n] = (await save(page)).notes;
+  expect(n.text.x).toBeCloseTo(7, 0);
+  expect(n.anchor.x, 'its end too').toBeCloseTo(4, 0);
+});
+
+test('a picked note wears a round handle on its pointer\'s end', async ({ page }) => {
+  await open(page, NOTED());
+  const drawn = () => page.evaluate(() => {
+    const at = toS({ x: 2, z: 2 }), was = ctx.arc;
+    let n = 0;
+    ctx.arc = function (x, y, r, ...rest) { if (r === 5 && Math.hypot(x - at.x, y - at.y) < 0.5) n += 1; return was.call(this, x, y, r, ...rest); };
+    paint();
+    delete ctx.arc;
+    return n;
+  });
+  expect(await drawn()).toBe(0);
+  await tapWords(page);
+  expect(await drawn()).toBe(1);
+});
+
 test('a double-click edits the words; Enter is a new line, CLOSE keeps, UNDO puts the old words back', async ({ page }) => {
   await open(page, NOTED());
   const { px, py } = await onWords(page);
