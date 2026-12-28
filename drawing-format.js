@@ -1554,12 +1554,13 @@ if (!window.DraftDrawingFormat) {
       };
     }), env.drops).filter(Boolean))(Array.isArray(rawFloors) ? rawFloors : []));
 
-  // The sixteen hatches render-2d.js draws and the four linetypes line-styles.js
+  // The seventeen hatches render-2d.js draws and the four linetypes line-styles.js
   // names, spelled here because this module loads before both and a reader
   // that reached across would throw on the Real Estate page, which has no
   // painter.
   const SHAPE_HATCH_IDS = Object.freeze(['black', 'grey', 'lightgrey', 'white', 'transparent', 'dots',
-    'siding_h', 'siding_v_bb', 'shake', 'ledgestone', 'ashlar', 'roundstone', 'fieldstone', 'brick', 'conc', 'grass']);
+    'siding_h', 'siding_v_bb', 'shake', 'ledgestone', 'ashlar', 'roundstone', 'fieldstone', 'brick', 'conc', 'grass',
+    'diagonal']);
   // THE HATCH'S OWN COLOUR (jb, 20 Dec 2026), a #rrggbb or nothing.
   const shapeHatchColor = raw => {
     const hex = String(raw ?? '').trim();

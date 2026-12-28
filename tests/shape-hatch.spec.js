@@ -95,13 +95,13 @@ const inside = (page, x, z, half) => page.evaluate(([wx, wz, hw]) => {
   return { dark: dark / n, light: light / n, same: same / n, tone: ink / n, mid: [d[mid], d[mid + 1], d[mid + 2]] };
 }, [x, z, half]);
 
-test('the SHAPE panel offers sixteen hatches, four linetypes, a label, SHOW AREA and the floorings; each writes the shape and one UNDO takes it back', async ({ page }) => {
+test('the SHAPE panel offers seventeen hatches, four linetypes, a label, SHOW AREA and the floorings; each writes the shape and one UNDO takes it back', async ({ page }) => {
   await open(page, drawing([S('s1', square(0, 0, 10, 8))]));
   const { at } = await zoomTo(page, 40);
   await selectShape(page, at, 5, 4);
-  // NONE and the sixteen: the five jb named, the dots, the eight exterior
-  // finishes that put a mark on the sheet, and CONC and GRASS.
-  await expect(page.locator('[data-shape-hatch]')).toHaveCount(17);
+  // NONE and the seventeen: the five jb named, the dots, the eight exterior
+  // finishes that put a mark on the sheet, CONC and GRASS, and DIAGONAL.
+  await expect(page.locator('[data-shape-hatch]')).toHaveCount(18);
   await expect(page.locator('[data-shape-hatch="dots"]')).toContainText('DOTS 25%');
   await expect(page.locator('[data-shape-hatch="brick"]')).toContainText('BRICK');
   await expect(page.locator('[data-shape-style]')).toHaveCount(4);
