@@ -98,6 +98,18 @@ Guard:  tests/hologram-below.spec.js.
 ```
 
 ```
+2026-12-27  TO FRONT LEFT A LINE BEHIND THE WALL (TIMBERHOUSE)
+Seen:   "i drew a line but it is hiding behind, can i have somewhere to
+        'object to top'".
+Cause:  ORDER sorted a thing among its own kind only, and walls paint after
+        every line.
+Fix:    TO FRONT puts a line or a hatched shape over the walls, under the
+        dimensions; TO BACK under everything; NORMAL undoes it. MODEL and
+        the sheets alike (drawOrder on the record).
+Guard:  tests/order-front-back.spec.js.
+```
+
+```
 2026-12-24  REFRESH LEFT THE SUITE'S SHELF ON THE OLD DRAWING (NORTH POINT)
 Seen:   "when i REFRESH it should replace the wider previous 1BDphase2
         hologram with the new one ... it looks like the update happened on

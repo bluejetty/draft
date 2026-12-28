@@ -3972,6 +3972,7 @@
       // TO FRONT / TO BACK: each list back in the order it had, in place,
       // so every reference to the list stays good.
       step.lists.forEach(({ list, before }) => list.splice(0, list.length, ...before));
+      (step.bands || []).forEach(({ item, before }) => setDrawOrder(item, before));
     } else if (step.kind === 'remove-item') {
       undoRedim(step);
       // The mirror of 'add-item', and the same trick: the list is captured

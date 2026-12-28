@@ -2121,7 +2121,14 @@
     canvas.setAttribute('data-deck-edges', decks.map(d => d.id).join(','));
   };
 
-  const paintLines = () => {
+  // OVER OR UNDER EVERYTHING (jb, 27 Dec 2026: a line drawn across a
+  // foundation wall was hidden behind the concrete -- "can i have somewhere
+  // to 'object to top'"). ORDER's TO FRONT and TO BACK put `drawOrder` on a
+  // line or a shape (drawing-format.js), and the main paint takes the three
+  // bands in turn: 'bottom' under the floors, '' in the kind's own slot,
+  // 'top' over the walls and fixtures. Asked for no band, a painter draws the lot.
+  const inOrderBand = (item, band) => band === undefined || (item.drawOrder || '') === band;
+  const paintLines = band => {
     ctx.save();
     // A CURVED LINE IS DRAWN CURVED. Every line here was a straight stroke
     // from end to end, so a `bulge` -- a DXF's arcs brought in EDITABLE, or
@@ -2132,6 +2139,7 @@
     const baseAlpha = ctx.globalAlpha;
     lines().forEach(line => {
       if (!line.start || !line.end) return;
+      if (!inOrderBand(line, band)) return;
       // A CONSTRUCTION LINE (jb, 14 Dec 2026) is MODEL's alone. Red and
       // orange dashes taking turns (21 Dec: "to make it obvious its not a
       // normal line", line-styles.js strokeConstruction), and left off a
@@ -2712,10 +2720,11 @@
       .forEach(opening => R.drawOpeningAbove2D(ctx, toS, opening.points, {}, env));
   };
 
-  const paintShapes = () => {
+  const paintShapes = band => {
     const R = window.DraftRender2D;
     shapes().forEach(shape => {
       if ((shape.points || []).length < 2) return;
+      if (!inOrderBand(shape, band)) return;
       R.drawShape2D(ctx, toS, shape, {}, paintEnv());
     });
   };

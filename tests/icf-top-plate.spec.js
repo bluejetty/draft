@@ -38,6 +38,10 @@ test('DOUBLE puts the wall up 1 1/2" and leaves the blocks alone, SINGLE takes i
   await type(page, 'icfBlocks-3', '7');
   await expect(box(page, 'wallHeight-3')).toHaveValue('10\'-6 3/4"');
   await type(page, 'icfBlocks-3', '6');
+  await expect(box(page, 'wallHeight-3')).toHaveValue('9\'-0 3/4"');
+  // THE SAVE IS IN before the page is thrown away: on a busy machine the
+  // reload beat it, and the 7 typed above came back.
+  await expect.poll(async () => (await stored(page))?.levelAssemblies?.[3]?.wallHeightFt).toBeCloseTo(9.0625, 3);
 
   await page.reload();
   await expect(box(page, 'topPlate-3')).toHaveValue('2', { timeout: 10000 });

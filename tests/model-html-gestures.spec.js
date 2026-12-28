@@ -956,7 +956,7 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // press DONE.
             'DONE',
             // ORDER's own row (Movie, 6 Nov): to the front, to the back, DONE.
-            'TO FRONT', 'TO BACK', 'DONE',
+            'TO FRONT', 'TO BACK', 'NORMAL', 'DONE',
             // THE CLASSIC EDITS' ROWS (9 Nov): MIRROR's KEEP ORIGINAL toggle
             // and ARRAY's MAKE. OFFSET, ROTATE and FILLET's rows are a box
             // and words only.

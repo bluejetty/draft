@@ -232,8 +232,18 @@ if (!window.DraftPlanComposition) {
     // caller that cannot honestly supply one would not draw a paler floor, it
     // would throw in the middle of a sheet. A caller says what it can draw by
     // supplying the env for it, and this is where that is honoured.
+    // ORDER'S FRONT AND BACK (jb, 27 Dec 2026), as MODEL paints them: a shape
+    // or a line sent to the back goes down before the floors, one brought to
+    // the front after the walls, stairs and fixtures, under the dimensions,
+    // the structure and the notes.
+    const inBand = (items, band) => items.filter(item => (item.drawOrder || '') === band);
+    const paintShapeBand = band => {
+      if (env.shapeEnv) muted(TEXT_IDS.builtin, () => inBand(shapes, band).forEach(shape => { onLayer(ctx, shape.layer || 'SHAPE'); render.drawShape2D(ctx, toS, shape, {}, env.shapeEnv); }));
+    };
+    paintShapeBand('bottom');
+    strokeLines(ctx, toS, inBand(lines, 'bottom'), env);
     if (env.floorEnv) floors.forEach(floor => { onLayer(ctx, floor.layer || 'A-FL'); render.drawFloor2D(ctx, toS, floor, {}, env.floorEnv); });
-    if (env.shapeEnv) muted(TEXT_IDS.builtin, () => shapes.forEach(shape => { onLayer(ctx, shape.layer || 'SHAPE'); render.drawShape2D(ctx, toS, shape, {}, env.shapeEnv); }));
+    paintShapeBand('');
     if (env.roofEnv) roofs.forEach(roof => { onLayer(ctx, roof.layer || 'A-ROOF'); render.drawRoof2D(ctx, toS, roof, {}, env.roofEnv); });
     // THE FLOORING A ROOM TAG LAYS (Movie, 23 Oct), under the walls so their
     // fill stops it at the face, on the finishes layer. Only a shaped tag
@@ -537,7 +547,9 @@ if (!window.DraftPlanComposition) {
     if (env.cutMarkEnv) { onLayer(ctx, 'A-SECT-MARK'); render.drawCutMarks2D(ctx, toS, env.cutMarkEnv); }
     if (env.outlineEnv && !off('OUTLINE')) { onLayer(ctx, 'OUTLINE'); render.drawOutlines2D(ctx, toS, env.outlineEnv); }
 
-    strokeLines(ctx, toS, lines, env);
+    strokeLines(ctx, toS, inBand(lines, ''), env);
+    paintShapeBand('top');
+    strokeLines(ctx, toS, inBand(lines, 'top'), env);
 
     // DIMENSIONS AND NOTES GO LAST of what this module draws, over the
     // geometry they measure. The model's overlay puts its selection halos

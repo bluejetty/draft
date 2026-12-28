@@ -1320,6 +1320,7 @@ if (!window.DraftDrawingFormat) {
         // drawn before today carries none of the three and reads exactly as
         // it always drew.
         ...lineStyleFields(line),
+        ...drawOrderField(line),
         // A JOIST CALLOUT picked up off a floor (jb, 25 Nov 2026): where it
         // came from, its words, the floor's own words for RESET, and which
         // side of the arrow they sit. Written only on one.
@@ -1347,6 +1348,9 @@ if (!window.DraftDrawingFormat) {
       ...(raw.warn ? { warn: text(raw.warn) } : {}),
     } };
   };
+  // BROUGHT TO THE FRONT OR SENT TO THE BACK of the whole drawing (jb, 27 Dec
+  // 2026): a line or a shape, by ORDER. Absent, it paints in its kind's slot.
+  const drawOrderField = item => (['top', 'bottom'].includes(item?.drawOrder) ? { drawOrder: item.drawOrder } : {});
   const lineStyleFields = line => {
     const LS = (typeof window !== 'undefined' && window.DraftLineStyles) || null;
     const out = {};
@@ -1673,6 +1677,7 @@ if (!window.DraftDrawingFormat) {
         ...shapeHatchScale(shape?.hatchScale),
         ...(SHAPE_STYLE_IDS.includes(String(shape?.style ?? '')) ? { style: String(shape.style) } : {}),
         ...shapeLineProps(shape),
+        ...drawOrderField(shape),
         // NO DRAFT (jb, 6 Nov: "DRAFT or NO DRAFT ... maybe can use the
         // existing layers"): a shape put on the line tool's never-printing
         // layer stays there; every other shape sits on the layer its

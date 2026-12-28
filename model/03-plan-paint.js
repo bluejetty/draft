@@ -2890,7 +2890,9 @@
         if (showOwn) {
         paintBackgrounds();
         paintHalfLevelGhostFloors();
-        paintFloors(); paintDeckEdges(); paintRoofs(); paintShapes();
+        // SENT TO THE BACK (jb, 27 Dec 2026): under this level's own floors.
+        paintShapes('bottom'); paintLines('bottom');
+        paintFloors(); paintDeckEdges(); paintRoofs(); paintShapes('');
         // THE PADS stay down here, concrete in the ground under the walls;
         // the beams and columns on them go to the top (below, after stairs).
         paintColumnPads();
@@ -2910,7 +2912,7 @@
         // more (jb, 27 Nov 2026: a toilet used to tile its room with a grid
         // nobody could pick or clear; flooring is a room tag's or a shape's).
         paintRoomShapes();
-        paintLines(); paintWalls();
+        paintLines(''); paintWalls();
         paintCeilingMarks();
         // THE DOOR BUCKS, over the concrete they are cut from (Movie, 16 Oct).
         paintDoorBucks();
@@ -2947,6 +2949,9 @@
         window.ModelElevators?.paint(ctx);
         // STEP LINES on a picked foundation wall (jb, 21 Dec 2026), model/39.
         window.ModelFdnSteps?.paint(ctx);
+        // BROUGHT TO THE FRONT (jb, 27 Dec 2026): over the walls, the stairs
+        // and the fixtures; the beams, dimensions and notes stay readable on it.
+        paintShapes('top'); paintLines('top');
         // ── BEAMS AND COLUMNS ON TOP (jb, 28 Nov 2026: "can you bring the
         // BEAM and columns to the top layer") ─────────────────────────────
         // A beam running along a stairwell was buried under the stair's
