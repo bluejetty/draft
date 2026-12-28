@@ -166,6 +166,7 @@ test('EDIT opens the library at the detail, and BACK TO HOUSE brings the house b
   expect(await page.evaluate(() => [activeShelfId(), boneyardActive])).toEqual([2, true]);
   await expect(page.locator('#details-strip'), 'no house tab on a library').toBeHidden();
   await h.openModelRail(page);
+  await expect(page.locator('#view-rail .seat[data-seat="3:plan"]'), 'the cards, from a sheet too').toBeVisible();
   await expect(page.locator('[data-back-to-house]')).toBeVisible();
   // AN EDIT IN THE LIBRARY.
   await page.evaluate(() => {
@@ -286,7 +287,10 @@ test('the DETAILS LIBRARY seat sits after the sections and opens the library on 
   await seat.click();
   await expect.poll(() => page.evaluate(() => drawing.standalone)).toBe('details');
   await expect(page.locator('#details-board')).toBeVisible();
-  await expect(page.locator('#view-rail .seat'), 'a library seats nothing').toHaveCount(0);
+  // THE HOUSE'S CARDS STAY PUT, this one lit.
+  await expect.poll(() => page.locator('#view-rail .seat').evaluateAll(els => els.map(el => el.dataset.seat))).toEqual(ids);
+  await expect(page.locator('#view-rail .seat.active')).toHaveCount(1);
+  await expect(seat).toHaveClass(/active/);
   await expect(page.locator('[data-back-to-house]')).toBeVisible();
   await page.locator('[data-back-to-house]').click();
   await expect.poll(() => page.evaluate(() => drawing.standalone ?? null)).toBeNull();
@@ -299,6 +303,74 @@ test('the DETAILS LIBRARY seat sits after the sections and opens the library on 
   await page.locator('[data-back-to-house]').click();
   await expect.poll(() => page.evaluate(() => drawing.standalone ?? null)).toBeNull();
   await expect(page.locator('#details-panel')).toBeHidden();
+});
+
+// jb, 28 Dec 2026: LEVELS / LAYERS keeps the house's cards while its details
+// library is open, and a press on one goes back to the house and straight there.
+const inkOf = (page, id) => page.locator(`#view-rail .seat[data-seat="${id}"] canvas`).evaluate(c => {
+  const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  let n = 0;
+  for (let i = 3; i < px.length; i += 4) if (px[i] > 0) n += 1;
+  return n;
+});
+test('the house\'s cards stay on the pane over the library, drawn, and one press goes back to that view', async ({ page }) => {
+  await openHouse(page);
+  await loadLibrary(page);
+  const main = page.locator('#view-rail .seat[data-seat="3:plan"]');
+  await expect.poll(() => inkOf(page, '3:plan')).toBeGreaterThan(0);
+  const ink = await inkOf(page, '3:plan');
+  await page.locator('[data-details-square="2"]').click();
+  await page.locator('[data-details-edit="2"]').click();
+  await expect.poll(() => page.evaluate(() => drawing.standalone)).toBe('details');
+  await expect(main).toBeVisible();
+  await expect.poll(() => inkOf(page, '3:plan'), 'the picture it had').toBe(ink);
+  await expect(page.locator('#levels-panel [data-detail]'), 'no list under them').toHaveCount(0);
+  // DETAILS LIBRARY IS THE LIT ONE, and opens the board from a detail.
+  const details = page.locator('#view-rail .seat[data-seat="DETAILS"]');
+  await expect(details).toHaveClass(/active/);
+  await expect(details.locator('[data-seat-more]')).toBeHidden();
+  await expect(page.locator('#details-board')).toBeHidden();
+  await details.click();
+  await expect(page.locator('#details-board')).toBeVisible();
+  // A RELOAD KEEPS THEM.
+  await page.evaluate(() => save());
+  await page.reload();
+  await expect(main).toBeVisible({ timeout: 10000 });
+  await expect.poll(() => inkOf(page, '3:plan')).toBe(ink);
+  await page.evaluate(() => {
+    drawing.lines.push({ id: 'new', levelId: -2, view: 'plan', start: { x: 0, y: 0, z: 0 }, end: { x: 0.5, y: 0, z: 0.5 }, layer: 'draft' });
+    markDirty();
+  });
+  await page.locator('#view-rail .seat[data-seat="5:floor"]').click();
+  await expect.poll(() => page.evaluate(() => drawing.standalone ?? null)).toBeNull();
+  await expect.poll(() => page.evaluate(() => [activeLevelId(), activeViewId()])).toEqual([5, 'floor']);
+  expect(await page.evaluate(() => drawing.lines.map(l => l.id))).toEqual(['h1']);
+  expect((await storedLibrary(page)).lines.some(l => l.id === 'new'), 'the detail is kept').toBe(true);
+  await expect(details.locator('[data-seat-more]'), 'its own cards again').toBeVisible();
+});
+
+test('come from a sheet, a card still goes to its own view and not back to the sheet', async ({ page }) => {
+  await openHouse(page);
+  await loadLibrary(page);
+  await page.evaluate(() => editLinkedDetail(2, { ...linkedDetails(), returnTo: 'layout' }));
+  await page.locator('#view-rail .seat[data-seat="1:foundation"]').click();
+  await expect.poll(() => page.evaluate(() => drawing.standalone ?? null)).toBeNull();
+  await expect.poll(() => page.evaluate(() => [activeLevelId(), activeViewId()])).toEqual([1, 'foundation']);
+  expect(page.url()).toContain('MODEL.html');
+});
+
+test('the snapshots waiting are on the board while the pane is the house\'s', async ({ page }) => {
+  await openHouse(page, { snapshot: true });
+  await loadLibrary(page);
+  await page.locator('#view-rail .seat[data-seat="DETAILS"]').click();
+  await expect(page.locator('#details-board')).toBeVisible();
+  const key = page.locator('[data-open-snapshots]');
+  await expect(key).toHaveCount(1);
+  await expect(key).toHaveText('SNAPSHOTS (1)');
+  await key.click();
+  await page.locator('#details-board [data-snapshot-use="snap1"]').click();
+  await expect.poll(() => page.evaluate(() => shelves().map(s => s.name))).toContain('E1 SNAPSHOT');
+  await expect(page.locator('#details-board'), 'and the new detail is the one up').toBeHidden();
 });
 
 // A DETAIL ON A SHEET OPENS THE LIBRARY ON IT (jb, 22 Nov 2026: "when i
@@ -327,6 +399,7 @@ test('a double-click on a detail on LAYOUT edits it in the library, and BACK TO 
   expect(await page.evaluate(() => activeShelfId())).toBe(2);
   expect(page.url(), 'the ask is spent').not.toContain('editDetail');
   await h.openModelRail(page);
+  await expect(page.locator('#view-rail .seat[data-seat="3:plan"]'), 'the cards, from a sheet too').toBeVisible();
   await expect(page.locator('[data-back-to-house]')).toBeVisible();
   await page.evaluate(() => {
     drawing.lines.push({ id: 'new', levelId: -2, view: 'plan', start: { x: 0, y: 0, z: 0 }, end: { x: 0.5, y: 0, z: 0.5 }, layer: 'draft' });
