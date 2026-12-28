@@ -1949,12 +1949,15 @@ suite('drawNoteScreen2D', 'a preview is drawn faint and dashed', R => {
 
 // THE NOTE'S LOOK (jb, 10 Nov, the NOTE properties panel): the tables the
 // panel reads, and what each field does to the box and the paint.
-suite('noteFonts', 'four faces, HAND first, each with a family and a weight', R => {
-  expect('four', R.noteFonts().length, 4);
+suite('noteFonts', 'five faces, HAND first, each with a family and a weight', R => {
+  expect('five', R.noteFonts().length, 5);
   expect('HAND is the first and the fallback', R.noteFonts()[0].id, 'hand');
   expect('every face has a family', R.noteFonts().every(f => typeof f.family === 'string' && f.family.length > 0), true);
   expect('and a weight', R.noteFonts().every(f => Number.isFinite(f.weight)), true);
-  expect('the ids the format keeps', R.noteFonts().map(f => f.id).join(','), 'hand,plain,serif,mono');
+  expect('the ids the format keeps', R.noteFonts().map(f => f.id).join(','), 'hand,dims,plain,serif,mono');
+  const dims = R.archicadDim2D();
+  expect('DIMS is the dimensions own weight', R.noteFontOf('dims').weight, dims.weight);
+  expect('and family', R.noteFontOf('dims').family.split(',')[0], dims.font.split(',')[0]);
 });
 suite('noteRuns', 'a note\'s lines as runs of bold / italic / underline (jb, 14 Dec 2026, Ctrl+B / I / U)', R => {
   const runs = R.noteRuns({ body: 'AB\nCD', fmt: [[1, 4, 'bu']] });
