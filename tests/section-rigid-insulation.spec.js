@@ -357,3 +357,31 @@ test('the FOUNDATION sheet prints both dotted lines', async ({ page }) => {
   expect(inside).toBeGreaterThan(0);
   expect(await drawnOn(saved.rigidInsulation)).toBe(inside * 2);
 });
+
+// THE OBJ / PROP BOX, top right (jb, 28 Dec 2026): the strip said "held for
+// OBJ / PROP" and the open box said PICK ANYTHING.
+test('the open OBJ / PROP box shows the held foam, sets WHERE, and empties when it is let go', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await open(page, '/MODEL.html?left=1&lpane=build&level=3&view=cut:1');
+  const title = page.locator('[data-objprop-title]');
+  const box = page.locator('[data-objprop-props]');
+  await page.locator('#objprop-tab').click();
+  await expect(title).toHaveText('PICK ANYTHING TO SEE ITS PROPERTIES');
+  await page.locator('[data-rigid-key]').hover();
+  await page.locator('[data-rigid-pop-choice="underslab"]').click();
+  await expect(title).toHaveText('RIGID INSULATION');
+  await box.locator('[data-rigid-where="strip"]').click();
+  expect(await page.evaluate(() => drawing.rigidInsulation[0].stripFt)).toBe(4);
+  await expect(title).toHaveText('RIGID INSULATION');
+  await page.keyboard.press('Escape');
+  await expect(title).toHaveText('PICK ANYTHING TO SEE ITS PROPERTIES');
+  await expect(box.locator('[data-rigid-props]')).toHaveCount(0);
+  // And on the FOUNDATION plan.
+  await page.evaluate(() => { params.set('view', 'foundation'); params.set('level', '1'); paint(); });
+  await page.locator('[data-rigid-key]').hover();
+  await page.locator('[data-rigid-pop-choice="underslab"]').click();
+  await expect(title).toHaveText('RIGID INSULATION');
+  await expect(box.locator('[data-rigid-where]')).toHaveCount(3);
+  expect(errors).toEqual([]);
+});

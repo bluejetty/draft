@@ -8982,6 +8982,16 @@
     // SHAPE panel, the one the left PROPERTIES box shows.
     const held = typeof activeCut === 'function' && activeCut() && elevSelected
       ? (drawing?.elevationMarks || []).find(m => m.id === elevSelected) : null;
+    // HELD RIGID INSULATION (jb, 28 Dec 2026: the strip said "held for OBJ /
+    // PROP" and the box said PICK ANYTHING): layers, each and WHERE (model/40),
+    // on a section and on the FOUNDATION plan.
+    const rigid = window.ModelRigid;
+    if (rigid && rigid.held() && rigid.here()) {
+      objWin.dataset.objpropKind = 'rigid';
+      title.textContent = 'RIGID INSULATION';
+      props.replaceChildren(rigid.panel());
+      return;
+    }
     const heldTag = typeof activeCut === 'function' && activeCut() && elevTagSelected
       ? (drawing?.fenestrations || []).find(f => String(f.id) === String(elevTagSelected)) : null;
     if (heldTag) {
