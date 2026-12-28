@@ -7,7 +7,7 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const ROOT = require('path').resolve(__dirname, '..');
 
-const SPEC = 'tests/dim-set-to.spec.js tests/dim-text-move.spec.js tests/elev-dim-text-size.spec.js tests/details-library.spec.js';
+const SPEC = 'tests/dim-set-to.spec.js tests/dim-text-move.spec.js tests/elev-dim-text-size.spec.js tests/details-library.spec.js tests/dim-words.spec.js';
 // The test names are spelled out on every row: the anchors harness reads
 // this table on its own, with nothing declared above it.
 const MUTANTS = [
@@ -56,6 +56,11 @@ const MUTANTS = [
     find: "dimOwnPif(levelId) || detailPif(levelId) || dimLayoutPif",
     with: "dimOwnPif(levelId) || dimLayoutPif",
     test: "a detail is lettered" },
+  { file: "model/16-gestures-undo.js",
+    name: "a click away throws the typed words out",
+    find: "Only Esc leaves it.\n    box.addEventListener('blur', () => settle(true));",
+    with: "Only Esc leaves it.\n    box.addEventListener('blur', () => settle(false));",
+    test: "kept by a click away" },
 ];
 
 const run = name => {
