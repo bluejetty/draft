@@ -13,9 +13,19 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const ROOT = require('path').resolve(__dirname, '..');
 
-const SPEC = 'tests/snap-track.spec.js';
+const SPEC = 'tests/snap-track.spec.js tests/snap-off-end-drag.spec.js';
 
 const MUTANTS = [
+  { file: 'model/07-walls-magnet.js',
+    name: 'the inch join ignores SNAP and Ctrl',
+    find: "    if (!snapLive()) return null;\n    const reach = Math.min(INCH_JOIN_FT",
+    with: "    const reach = Math.min(INCH_JOIN_FT",
+    test: 'stops halfway between two faces' },
+  { file: 'model/07-walls-magnet.js',
+    name: 'the inch join is an inch whatever the zoom',
+    find: "Math.min(INCH_JOIN_FT, SNAP_CEILING_PX / view.scale)",
+    with: "INCH_JOIN_FT",
+    test: '30 px off the line is off it' },
   { file: 'model/07-walls-magnet.js',
     name: 'the node snap reaches nowhere',
     find: "    // BILEVEL) was taken for a press on it.\n    const r = reachFt(NODE_REACH);\n",
