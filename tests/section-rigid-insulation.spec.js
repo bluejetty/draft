@@ -324,7 +324,7 @@ test('how far out the footing line goes, and a garage has none', async ({ page }
 
 // THE PRINTED SHEET: how many dotted pieces (setLineDash 1.5, 3) it draws.
 test('the FOUNDATION sheet prints both dotted lines', async ({ page }) => {
-  const saved = HOUSE({ layout: { auto: true }, rigidInsulation: [
+  const saved = HOUSE({ layout: { auto: true }, walls: [...HOUSE().walls, wall(301, 1, 'plan', 15, 1, 15, 19)], rigidInsulation: [
     { id: 'a', kind: 'underslab', layers: 2, layerIn: 1.5, gapFt: 0, stripFt: 4 },
     { id: 'b', kind: 'footing', layers: 2, layerIn: 2, reachFt: 4, slopeInPerFt: 0.5 }] });
   await page.addInitScript(() => {
@@ -336,7 +336,7 @@ test('the FOUNDATION sheet prints both dotted lines', async ({ page }) => {
     proto.moveTo = function (...a) { if (dotted) { window.dottedPieces += 1; window.dottedWidth = this.lineWidth; } return move.apply(this, a); };
   });
   const ready = () => page.waitForFunction(() => document.body.dataset.layoutReady === '1');
-  const drawnOn = async rigid => {
+  const drawnOn = async (rigid, name = 'FOUNDATION') => {
     await page.goto('/LAYOUT.html');
     await ready();
     await page.evaluate(async d => {
@@ -346,7 +346,7 @@ test('the FOUNDATION sheet prints both dotted lines', async ({ page }) => {
     await ready();
     const sheets = page.locator('[data-layout-sheet]');
     await expect.poll(() => sheets.count()).toBeGreaterThan(1);
-    const at = await sheets.evaluateAll(els => els.findIndex(e => /FOUNDATION/i.test(e.textContent || e.title || '')));
+    const at = await sheets.evaluateAll((els, word) => els.findIndex(e => (e.textContent || e.title || '').toUpperCase().includes(word)), name);
     expect(at).toBeGreaterThanOrEqual(0);
     await page.evaluate(() => { window.dottedPieces = 0; });
     await sheets.nth(at).click();
@@ -359,6 +359,8 @@ test('the FOUNDATION sheet prints both dotted lines', async ({ page }) => {
   expect(await drawnOn(saved.rigidInsulation)).toBe(inside * 2);
   // As thin as the sheet goes, so words over it still read (jb, 28 Dec 2026).
   expect(await page.evaluate(() => window.dottedWidth)).toBeCloseTo(0.3, 5);
+  // The BASEMENT plan, over the same concrete, has none.
+  expect(await drawnOn(saved.rigidInsulation, 'BASEMENT')).toBe(0);
 });
 
 // THE OBJ / PROP BOX, top right (jb, 28 Dec 2026): the strip said "held for
