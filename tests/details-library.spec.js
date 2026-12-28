@@ -114,6 +114,7 @@ test('the press builds nothing, marks the file details and stands in DETAIL 1 wi
 test('nothing of a house is offered: no levels, no seats, house doors greyed, BUILD keys and CUT down', async ({ page }) => {
   await openModel(page, library());
   await h.openModelRail(page);
+  await expect(card(page), 'the pane holds the details, by its card').toHaveCount(1);
   await expect(page.locator('#levels-panel [data-level-row]'), 'no level rows').toHaveCount(0);
   await expect(page.locator('#levels-panel [data-view-row]'), 'no elevation or section rows').toHaveCount(0);
   await expect(page.locator('#levels-panel [data-add-level]')).toHaveCount(0);
