@@ -125,21 +125,46 @@ test('with the SNAP light off the cross line alone pulls the end onto a free end
   expect(r3(wall.end.z), 'on the corner\'s line').toBe(9);
 });
 
-test('dropped within an inch of a face it crosses, with every light off, the end connects onto that face; beyond the inch it stays', async ({ page }) => {
+// SNAP OFF IS OFF (jb, 28 Dec 2026: "i turned off the snap, but seems like
+// snaps are partially still on"), so the inch join of 22 Oct, which worked with
+// every light off, goes by the SNAP light now.
+test('with every light off, an end dropped within an inch of a face it crosses stays where it was dropped', async ({ page }) => {
   const { at } = await open(page);
   await chipOn(page, '[data-mode-snap]', false);
   await chipOn(page, '[data-mode-track]', false);
   await h.armFromRail(page, 'select');
   await press(page, at, 10, 8);
-  // 0.84" short of the inside face: it connects.
+  // 0.84" short of the inside face.
   await page.mouse.move(...at(10, 3));
   await page.mouse.down();
   await page.mouse.move(...at(10, HALF + 0.07), { steps: 10 });
   await page.mouse.up();
   await page.waitForTimeout(100);
+  const wall = (await saved(page)).walls.find(w => w.id === 'int');
+  expect(Math.abs(wall.end.z - (HALF + 0.07)), 'where the hand left it').toBeLessThan(0.02);
+});
+
+test('dropped within an inch of a face it crosses, SNAP lit, the end connects onto that face, the foot light and all; beyond the inch it stays', async ({ page }) => {
+  const { at } = await open(page);
+  await chipOn(page, '[data-mode-snap]', true);
+  await chipOn(page, '[data-mode-track]', false);
+  await h.armFromRail(page, 'select');
+  await press(page, at, 10, 8);
+  // THE HAND IS OVER 2" OFF THE FACE, out of its reach, and the 6" light
+  // rounds the end to 1/4" short of it: the join takes it the rest of the way.
+  await page.evaluate(() => {
+    const w = drawing.walls.find(q => q.id === 'int');
+    w.end.z = 2.25; footOn = true; footStepIn = 6; paint();
+  });
+  await page.mouse.move(...at(10, 2.25));
+  await page.mouse.down();
+  await page.mouse.move(...at(10, 0.45), { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(100);
   let wall = (await saved(page)).walls.find(w => w.id === 'int');
   expect(r3(wall.end.z), 'within the inch: on the face').toBe(r3(HALF));
-  // 1.44" short: it stays where it was dropped.
+  // 1.44" short, no foot light: it stays where it was dropped.
+  await page.evaluate(() => { footOn = false; });
   await press(page, at, 10, 8);
   await page.mouse.move(...at(10, HALF));
   await page.mouse.down();
