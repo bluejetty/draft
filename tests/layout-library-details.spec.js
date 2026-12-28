@@ -338,6 +338,36 @@ test('RELOAD FROM LIBRARY brings the newer library in, keeping place and scale',
   expect(layout.sources[0].drawing.boneyardShelves[0].name).toBe('TYP. STRIP FOOTING 8"');
 });
 
+// jb, 27 Dec 2026: "extra lines to be added below".
+test('the words under a detail\'s title come onto the sheet, a long line broken to the window\'s width', async ({ page }) => {
+  const lib = library();
+  Object.assign(lib.boneyardShelves[0].detail, { scaleLine: 'N.T.S.',
+    titleLines: 'NOTE: REINFORCING SHOWN IS IN ADDITION TO STANDARD WALL REINFORCING WHICH IS NOT SHOWN\nSEE SHEET 6' });
+  await openLayout(page, houseDrawing(), { 'DETAILS-LIBRARY.draft': lib });
+  await linkLibrary(page);
+  await place(page, 'L1|libdetail:1', 12, 4);
+  const got = await page.evaluate(() => {
+    const app = (0, eval)('page');
+    const viewport = app.state.viewports.find(v => v.kind === 'libdetail');
+    const c = document.createElement('canvas').getContext('2d');
+    const seen = [];
+    const was = c.fillText;
+    c.fillText = function (text, x, y) { seen.push({ text, y, end: x + this.measureText(text).width }); return was.call(this, text, x, y); };
+    app._paintLibBubble(c, viewport, { x: 0, y: 0, w: 288, h: 288 }, 72, '#000');
+    return seen;
+  });
+  const words = got.slice(3);
+  expect(words[0].text).toBe('N.T.S.');
+  expect(words.at(-1).text).toBe('SEE SHEET 6');
+  expect(words.length, 'the long one is broken').toBeGreaterThan(3);
+  expect(words.slice(1, -1).map(w => w.text).join(' '))
+    .toBe('NOTE: REINFORCING SHOWN IS IN ADDITION TO STANDARD WALL REINFORCING WHICH IS NOT SHOWN');
+  words.forEach((w, i) => {
+    expect(w.end, w.text).toBeLessThanOrEqual(289);
+    if (i) expect(w.y).toBeGreaterThan(words[i - 1].y + 5);
+  });
+});
+
 test('one library linked at a time: CHANGE LIBRARY links another, placed details keep their copy', async ({ page }) => {
   const second = library('#0000ff');
   await openLayout(page, houseDrawing(), { 'DETAILS-LIBRARY.draft': library(), 'DUPLEX-DETAILS.draft': second });

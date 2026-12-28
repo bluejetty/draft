@@ -1657,6 +1657,15 @@ suite('drawShape2D', 'a preview never labels itself', R => {
   expect('no label', count(ctx, 'fillText'), 0);
 });
 
+suite('drawDetailTitle2D', 'a library detail\'s title, in paper inches', R => {
+  const ctx = recordingCtx();
+  const box = R.drawDetailTitle2D(ctx, { x: 0, right: 500, bottom: 100, inchPx: 100, ink: '#112233',
+    number: 3, sheet: 7, name: 'EAVE', card: { kind: 'typ' }, scaleText: 'SCALE: X' });
+  expect('inked in the ink given', sets(ctx, 'strokeStyle').includes('#112233'), true);
+  expect('the box starts at the frame and ends at its right', [box.x0, box.x1].join(), '0,500');
+  expect('a bubble 0.48" across, 0.12" under the frame', [box.y0, box.y1].map(Math.round).join(), '112,160');
+});
+
 // ── THE SHAPE'S HATCH AND LINETYPE (jb, 6 Nov) ──
 //
 // toS here is 1 px per ft, so TRI is a 10 px triangle: too small for a

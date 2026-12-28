@@ -114,6 +114,7 @@ test('the press builds nothing, marks the file details and stands in DETAIL 1 wi
 test('nothing of a house is offered: no levels, no seats, house doors greyed, BUILD keys and CUT down', async ({ page }) => {
   await openModel(page, library());
   await h.openModelRail(page);
+  await expect(card(page), 'the pane holds the details, by its card').toHaveCount(1);
   await expect(page.locator('#levels-panel [data-level-row]'), 'no level rows').toHaveCount(0);
   await expect(page.locator('#levels-panel [data-view-row]'), 'no elevation or section rows').toHaveCount(0);
   await expect(page.locator('#levels-panel [data-add-level]')).toHaveCount(0);
@@ -169,6 +170,85 @@ test('the card reaches the file, and each edit is one UNDO', async ({ page }) =>
   const after = await page.evaluate(() => drawing.boneyardShelves[0].detail);
   expect(after.note, 'the note is undone').toBe('');
   expect(after.frameW, 'the frame stays').toBe(2.5);
+});
+
+// jb, 27 Dec 2026: "i need to allow the note under the detail line to be
+// edited and extra lines to be added below".
+test('the scale line can be typed over and lines added under the title; both are saved, painted, and reached by a double-click', async ({ page }) => {
+  await openModel(page, library());
+  await boardCard(page, 1).dblclick();
+  await expect(board(page)).toBeHidden();
+  await h.openModelRail(page);
+  const scaleLine = card(page).locator('[data-detail-scale-line]');
+  await expect(scaleLine).toHaveAttribute('placeholder', 'SCALE: 1" = 1\'-0"');
+  await scaleLine.fill('N.T.S.');
+  await scaleLine.press('Tab');
+  const lines = card(page).locator('[data-detail-title-lines]');
+  await lines.fill('NOTE: ADDITIONAL TO STANDARD WALL REINFORCING\nSECOND LINE');
+  await lines.press('Tab');
+  const painted = () => page.evaluate(() => {
+    const seen = [];
+    const was = ctx.fillText;
+    ctx.fillText = function (text, x, y) { seen.push([text, x, y]); return was.call(this, text, x, y); };
+    paintDetailFrame();
+    delete ctx.fillText;
+    return seen;
+  });
+  const words = await painted();
+  const at = text => words.find(w => w[0].startsWith(text));
+  expect(words.some(w => /^SCALE:/.test(w[0])), 'the scale line is the words typed').toBe(false);
+  expect(at('N.T.S.')).toBeTruthy();
+  expect(at('NOTE: ADDITIONAL')[2], 'under it').toBeGreaterThan(at('N.T.S.')[2]);
+  expect(at('SECOND LINE')[2]).toBeGreaterThan(at('NOTE: ADDITIONAL')[2]);
+  const d = await saved(page);
+  expect(d.boneyardShelves[0].detail).toMatchObject({ scaleLine: 'N.T.S.',
+    titleLines: 'NOTE: ADDITIONAL TO STANDARD WALL REINFORCING\nSECOND LINE' });
+  // A DOUBLE-CLICK ON THE TITLE goes to the box.
+  await page.evaluate(() => document.activeElement?.blur());
+  const spot = await page.evaluate(() => {
+    const r = canvas.getBoundingClientRect();
+    return { x: r.x + detailTitleBox.x0 + 60, y: r.y + detailTitleBox.y1 - 4 };
+  });
+  await page.mouse.dblclick(spot.x, spot.y);
+  await expect(card(page).locator('[data-detail-title-lines]')).toBeFocused();
+  // EMPTIED, it reads as it always has and the file carries neither.
+  await card(page).locator('[data-detail-title-lines]').fill('');
+  await card(page).locator('[data-detail-title-lines]').press('Tab');
+  await card(page).locator('[data-detail-scale-line]').fill('');
+  await card(page).locator('[data-detail-scale-line]').press('Tab');
+  expect((await painted()).map(w => w[0])).toContain('SCALE: 1" = 1\'-0"');
+  const bare = (await saved(page)).boneyardShelves[0].detail;
+  expect('scaleLine' in bare || 'titleLines' in bare).toBe(false);
+});
+
+// jb, 27 Dec 2026: "can we make it so the text on the bottom doesn't change
+// when i zoom in and out, make it so it shows the size that will be shown on
+// the layout".
+test('the title under the frame is the sheet\'s size: it keeps its size against the drawing at every zoom', async ({ page }) => {
+  await openModel(page, library());
+  await boardCard(page, 2).dblclick(); // 3' x 2' at 1 1/2" = 1'-0"
+  await expect(board(page)).toBeHidden();
+  const read = () => page.evaluate(() => {
+    const fonts = [];
+    const was = ctx.fillText;
+    ctx.fillText = function (text, x, y) { fonts.push([text, parseFloat(/([\d.]+)px/.exec(this.font)[1])]); return was.call(this, text, x, y); };
+    paintDetailFrame();
+    delete ctx.fillText;
+    const pxPerFt = toS({ x: 1, z: 0 }).x - toS({ x: 0, z: 0 }).x;
+    return { pxPerFt, name: fonts.find(f => f[0] === 'TYP. EAVE')[1], scale: fonts.find(f => f[0].startsWith('SCALE'))[1] };
+  });
+  const near = await read();
+  const box = await page.locator('#plan').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(150);
+  const far = await read();
+  expect(far.pxPerFt, 'zoomed out').toBeLessThan(near.pxPerFt * 0.7);
+  for (const at of [near, far]) {
+    // LAYOUT's name is 0.14" on paper and the line under it 0.112".
+    expect(at.name / (at.pxPerFt / 1.5)).toBeCloseTo(0.14, 3);
+    expect(at.scale / (at.pxPerFt / 1.5)).toBeCloseTo(0.112, 3);
+  }
 });
 
 test('+ DETAIL makes another framed detail, and a line belongs to the detail it was drawn in', async ({ page }) => {

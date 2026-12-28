@@ -3431,6 +3431,12 @@ if (!window.DraftDrawingFormat) {
       frameW: detailFrameFt(card.frameW, DETAIL_DEFAULTS.frameW),
       frameH: detailFrameFt(card.frameH, DETAIL_DEFAULTS.frameH),
       scale: DETAIL_SCALES.includes(Number(card.scale)) ? Number(card.scale) : DETAIL_DEFAULTS.scale,
+      // THE WORDS UNDER ITS TITLE (jb, 27 Dec 2026: "i need to allow the note
+      // under the detail line to be edited and extra lines to be added
+      // below"): `scaleLine` stands in for the SCALE line, `titleLines` go
+      // under it. Absent, the title reads as it always has.
+      ...(String(card.scaleLine || '').trim() ? { scaleLine: String(card.scaleLine).replace(/\s+/g, ' ').trim().slice(0, 200) } : {}),
+      ...(String(card.titleLines || '').trim() ? { titleLines: String(card.titleLines).replace(/\r\n?/g, '\n').replace(/\s+$/, '').slice(0, 2000) } : {}),
       ...(card.favourite === true ? { favourite: true } : {}),
       // CROPPED TO THE FRAME (jb, 21 Nov 2026: "just hide the outside part
       // ... and can still adjust it later"): what lies outside the frame is
@@ -3439,6 +3445,24 @@ if (!window.DraftDrawingFormat) {
       ...(card.crop === true ? { crop: true } : {}),
       ...(typeof card.changed === 'string' && card.changed ? { changed: card.changed.slice(0, 40) } : {}),
     };
+  };
+
+  // WHAT IS WRITTEN UNDER A DETAIL'S TITLE, line by line, for MODEL and the
+  // sheet both: the scale line (or the words typed for it), then the extra
+  // lines, each broken at a space to fit `width` as `measure` reads it.
+  const detailTitleRows = (card, scaleText, measure, width) => {
+    const rows = [];
+    const put = text => {
+      let row = '';
+      text.split(' ').forEach(word => {
+        const next = row ? `${row} ${word}` : word;
+        if (row && measure(next) > width) { rows.push(row); row = word; } else row = next;
+      });
+      rows.push(row);
+    };
+    put(card?.scaleLine || scaleText);
+    if (card?.titleLines) card.titleLines.split('\n').forEach(line => put(line.trim()));
+    return rows;
   };
 
   // THE FIRST AUTO-DIMENSION OFFSET — the gap between the plan and the closest
@@ -4444,6 +4468,7 @@ if (!window.DraftDrawingFormat) {
     DETAIL_SCALES,
     DETAIL_DEFAULTS,
     detailCard,
+    detailTitleRows,
     BUILD_TYPES,
     CASEMENT_TYPES,
     OPENING_MATERIALS,
