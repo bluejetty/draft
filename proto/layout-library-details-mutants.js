@@ -83,6 +83,16 @@ const MUTANTS = [
     find: "    return libs.length ? libs[libs.length - 1] : null;",
     with: "    return libs.length ? libs[0] : null;",
     test: 'one library linked' },
+  { file: 'LAYOUT.html',
+    name: "the words under a detail's title stay off the sheet",
+    find: "detailTitleRows(found?.card, ",
+    with: "detailTitleRows(null, ",
+    test: "the words under a detail" },
+  { file: 'LAYOUT.html',
+    name: "a long line under the title runs past the window",
+    find: "text => ctx.measureText(text).width, right - left)",
+    with: "text => ctx.measureText(text).width, Infinity)",
+    test: "the words under a detail" },
 ];
 
 const run = name => {

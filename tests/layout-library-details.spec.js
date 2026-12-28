@@ -193,6 +193,27 @@ test('a detail comes in at its own scale, framed on its frame, with its bubble, 
   await expect(page.locator('[data-context-item="reload-from-file"]')).toHaveCount(0);
 });
 
+test('RELOAD FROM LIBRARY brings the newer library in, keeping place and scale', async ({ page }) => {
+  await openLayout(page, houseDrawing());
+  await linkLibrary(page);
+  await place(page, 'L1|libdetail:1', 12, 4);
+  const before = (await savedLayout(page)).viewports.find(v => v.kind === 'libdetail');
+  expect(await inkOf(page, 'blue')).toBe(0);
+  // THE LIBRARY CHANGES (SAVE DETAIL on MODEL): the footing redrawn in blue.
+  await storeLibrary(page, 'DETAILS-LIBRARY.draft', library('#0000ff', 'TYP. STRIP FOOTING 8"'));
+  expect(await inkOf(page, 'red'), 'the sheet keeps its copy until asked').toBeGreaterThan(200);
+  const frame = (await frames(page)).find(f => f.id === before.id);
+  const mid = await sheetToClient(page, frame.xIn + frame.wIn / 2, frame.yIn + frame.hIn / 2);
+  await page.mouse.click(mid.x, mid.y, { button: 'right' });
+  await withLayoutSave(page, () => page.click("[data-context-item=\"reload-from-library\"]"));
+  await expect.poll(() => inkOf(page, 'blue')).toBeGreaterThan(200);
+  expect(await inkOf(page, 'red')).toBe(0);
+  const layout = await savedLayout(page);
+  const after = layout.viewports.find(v => v.kind === 'libdetail');
+  expect({ x: after.xIn, y: after.yIn, pif: after.pif }).toEqual({ x: before.xIn, y: before.yIn, pif: before.pif });
+  expect(layout.sources[0].drawing.boneyardShelves[0].name).toBe('TYP. STRIP FOOTING 8"');
+});
+
 // jb, 27 Dec 2026: "extra lines to be added below".
 test('the words under a detail\'s title come onto the sheet, a long line broken to the window\'s width', async ({ page }) => {
   const lib = library();
@@ -221,27 +242,6 @@ test('the words under a detail\'s title come onto the sheet, a long line broken 
     expect(w.end, w.text).toBeLessThanOrEqual(289);
     if (i) expect(w.y).toBeGreaterThan(words[i - 1].y + 5);
   });
-});
-
-test('RELOAD FROM LIBRARY brings the newer library in, keeping place and scale', async ({ page }) => {
-  await openLayout(page, houseDrawing());
-  await linkLibrary(page);
-  await place(page, 'L1|libdetail:1', 12, 4);
-  const before = (await savedLayout(page)).viewports.find(v => v.kind === 'libdetail');
-  expect(await inkOf(page, 'blue')).toBe(0);
-  // THE LIBRARY CHANGES (SAVE DETAIL on MODEL): the footing redrawn in blue.
-  await storeLibrary(page, 'DETAILS-LIBRARY.draft', library('#0000ff', 'TYP. STRIP FOOTING 8"'));
-  expect(await inkOf(page, 'red'), 'the sheet keeps its copy until asked').toBeGreaterThan(200);
-  const frame = (await frames(page)).find(f => f.id === before.id);
-  const mid = await sheetToClient(page, frame.xIn + frame.wIn / 2, frame.yIn + frame.hIn / 2);
-  await page.mouse.click(mid.x, mid.y, { button: 'right' });
-  await withLayoutSave(page, () => page.click("[data-context-item=\"reload-from-library\"]"));
-  await expect.poll(() => inkOf(page, 'blue')).toBeGreaterThan(200);
-  expect(await inkOf(page, 'red')).toBe(0);
-  const layout = await savedLayout(page);
-  const after = layout.viewports.find(v => v.kind === 'libdetail');
-  expect({ x: after.xIn, y: after.yIn, pif: after.pif }).toEqual({ x: before.xIn, y: before.yIn, pif: before.pif });
-  expect(layout.sources[0].drawing.boneyardShelves[0].name).toBe('TYP. STRIP FOOTING 8"');
 });
 
 test('one library linked at a time: CHANGE LIBRARY links another, placed details keep their copy', async ({ page }) => {
