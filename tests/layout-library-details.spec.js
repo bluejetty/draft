@@ -167,8 +167,8 @@ test('a detail comes in at its own scale, framed on its frame, with its bubble, 
   expect(frame.wIn).toBeCloseTo(4, 3);
   expect(frame.hIn).toBeCloseTo(4, 3);
   expect(await inkOf(page, 'red'), 'the footing is painted').toBeGreaterThan(200);
-  // THE BUBBLE: drawn under the frame, just outside its left side.
-  const at = await sheetToClient(page, frame.xIn - 0.5, frame.yIn + frame.hIn);
+  // THE BUBBLE: drawn under the frame.
+  const at = await sheetToClient(page, frame.xIn, frame.yIn + frame.hIn);
   const bubbleInk = await page.evaluate(({ x, y, s }) => {
     const canvas = document.querySelector('[data-layout-canvas]');
     const box = canvas.getBoundingClientRect();
@@ -401,14 +401,14 @@ test('the title under a detail lines up with the dashed frame in a window grown 
     const px = { x: win.xIn * 72, y: win.yIn * 72, w: win.wIn * 72, h: win.hIn * 72 };
     const seen = { arcs: [], lines: [] };
     const c = document.createElement('canvas').getContext('2d');
-    c.arc = (x, y, r) => seen.arcs.push(x + r);
+    c.arc = (x, y, r) => seen.arcs.push(x - r);
     c.lineTo = x => seen.lines.push(x);
     app._paintLibBubble(c, grown, px, 72, '#000');
     return { ...seen, left: full.xIn * 72, right: (full.xIn + full.wIn) * 72, win: [px.x, px.x + px.w] };
   });
   expect(got.win[0], 'the window is wider than the frame').toBeLessThan(got.left - 5);
   expect(got.win[1]).toBeGreaterThan(got.right + 5);
-  expect(got.arcs[0], 'the circle\'s right edge on the left dashed line').toBeCloseTo(got.left, 3);
+  expect(got.arcs[0], 'the circle\'s left edge on the left dashed line').toBeCloseTo(got.left, 3);
   expect(got.lines[0], 'the line stops at the right dashed line').toBeCloseTo(got.right, 3);
 });
 
