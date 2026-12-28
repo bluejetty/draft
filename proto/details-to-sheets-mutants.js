@@ -5,7 +5,8 @@
 // jb, 27 Dec 2026: "when i went to the construction layout the model pages
 // aren't here how come?" -- "how do i go back to the model area?". Three
 // seams: the page opened on the library, the page never opened, and the
-// BACK TO HOUSE button that scrolls away.
+// BACK TO HOUSE button that goes missing. And (28 Dec 2026) the ⋯ on the
+// DETAILS LIBRARY card, the detail's card in OBJ / PROP.
 //
 // Run: node proto/details-to-sheets-mutants.js   (refuses a dirty tree; restores from HEAD)
 const { execSync } = require('child_process');
@@ -23,10 +24,22 @@ const MUTANTS = [
     find: "    if (goTo || waiting.returnTo === 'layout') {\n",
     with: "    if (waiting.returnTo === 'layout') {\n",
     test: "CONSTRUCTION LAYOUT from inside the library opens the house's sheets, the detail just drawn on offer" },
-  { file: "model.css", name: "the button scrolls away",
-    find: "position:sticky; top:0; z-index:3; background: var(--surface-page); }",
-    with: "}",
-    test: "BACK TO HOUSE stays on screen with the pane scrolled to the detail's card" },
+  { file: "model/21-details-library.js", name: "no way back while a detail is drawn",
+    find: "    const show = isDetailsFile() && !boardOpen;\n",
+    with: "    const show = false;\n",
+    test: "BACK TO HOUSE is at the top left" },
+  { file: "model/21-details-library.js", name: "two BACK TO HOUSE buttons, one of them hidden",
+    find: "        // EMPTIED, so there is one BACK TO HOUSE on the page and not two.\n        boardNode.textContent = '';\n",
+    with: "",
+    test: "BACK TO HOUSE is at the top left" },
+  { file: "model/22-details-strip.js", name: "the panel comes up on every way back",
+    find: "    detailsStripOpen = waiting.panelOpen === true;\n",
+    with: "    detailsStripOpen = true;\n",
+    test: "opens the library on its board" },
+  { file: "model/05-props-shelves-rail.js", name: "the \u22ef opens the library too",
+    find: "event => { event.stopPropagation(); toggleDetailsPanel(); }",
+    with: "() => { toggleDetailsPanel(); }",
+    test: "card opens the panel beside it" },
 ];
 
 const run = name => {

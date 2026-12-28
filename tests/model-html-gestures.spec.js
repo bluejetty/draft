@@ -716,11 +716,6 @@ test.describe('MODEL.html gestures — parity by driving, not by reading', () =>
             // + ADD SHELF after the last shelf square (jb, 26 Dec 2026): the
             // HOLOGRAM card's own file picker, pressed from the shelves.
             'shelf-load',
-            // THE DETAILS TAB right of the bone (jb, 20 Nov 2026): it opens
-            // the panel of the library loaded into the house; loading one is
-            // a copy kept on the drawing, not an entity, so no absence row
-            // moves.
-            'details-tab',
             // UNDO ON SCREEN (audit C4) is the Ctrl+Z row's own verb with a
             // button on it: the parity table already has Undo **present**,
             // and a second way to press it makes nothing new.
