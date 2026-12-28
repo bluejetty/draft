@@ -1899,8 +1899,8 @@
       // Only if it is still on screen's level: a selection kept across a level
       // change would paint a highlight over nothing.
       if (!(onScreen[type] || []).includes(item)) return;
-      // A DIMENSION IS DRAWN SELECTED BY ITS OWN PAINTER (paintDimensions),
-      // halo and all, so it reads as the same mark lit up.
+      // A DIMENSION IS DRAWN SELECTED BY ITS OWN PAINTER (paintDimensions):
+      // the same mark, in the selection's blue.
       if (type === 'dimension') return;
       // A ROOF WHOSE NODES ARE PICKED STAYS DARK (Movie, 18 Oct: "i'd like to
       // select just the NODE so it lights up and the rest of the roof

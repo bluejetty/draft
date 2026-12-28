@@ -199,3 +199,30 @@ test('on an AUTO string the 3 1/2" figure is clicked and DELETEd alone, and stay
   await page.waitForTimeout(150);
   expect((await thin()).length).toBe(ids.length - 1);
 });
+
+// jb, 27 Dec 2026: "change the little 'tick' marks and the length of the
+// lines ... or maybe change the text and dims at the same time".
+test('TICKS and LINES step on their own, ALL TOGETHER steps text with them; saved, and UNDO is one press', async ({ page }) => {
+  await open(page, drawing(TWO()));
+  await pickOne(page, await client(page, await plate(page, 7)));
+  await page.waitForTimeout(150);
+  const now = () => page.evaluate(() => { const d = drawing.dimensions[0]; return [d.textSize ?? null, d.tickSize ?? null, d.lineLen ?? null]; });
+  const press = name => page.locator(`[data-dim-part="${name}"]`).click();
+  await press('tickSize-1');
+  await press('lineLen-1'); await press('lineLen-1');
+  expect(await now()).toEqual([null, 0.875, 0.75]);
+  await expect(page.locator('[data-dim-part-shown="lineLen"]')).toHaveText('75%');
+  await expect(page.locator('[data-dim-part-shown="all"]')).toHaveText('DIFFER');
+  await press('all-1');
+  expect(await now()).toEqual([0.875, 0.875, 0.875]);
+  await page.locator('#save').click();
+  await h.waitForSaved(page);
+  const saved = (await h.savedDrawing(page)).dimensions[0];
+  expect([saved.textSize, saved.tickSize, saved.lineLen]).toEqual([0.875, 0.875, 0.875]);
+  const read = await page.evaluate(d => window.DraftDrawingFormat.dimensions([d, { ...d, id: 99, tickSize: 1, lineLen: 50 }], new Set([3]))
+    .map(o => [o.tickSize ?? null, o.lineLen ?? null]), saved);
+  expect(read).toEqual([[0.875, 0.875], [null, null]]);
+  await page.locator('[data-model-undo]').click();
+  expect(await now(), 'one UNDO for the three').toEqual([null, 0.875, 0.75]);
+  expect(await page.evaluate(() => drawing.dimensions[1].tickSize ?? null), 'the other dimension is left alone').toBeNull();
+});

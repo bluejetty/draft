@@ -78,7 +78,7 @@
     return at < 0 ? null : { shelf: list[at], card: detailCardOf(list[at]), number: at + 1 };
   };
   const scaleLabel = scale => {
-    const inches = { 3: '3"', 1.5: '1 1/2"', 1: '1"', 0.75: '3/4"', 0.5: '1/2"' }[scale] || `${scale}"`;
+    const inches = { 3: '3"', 1.5: '1 1/2"', 1: '1"', 0.75: '3/4"', 0.5: '1/2"', 0.375: '3/8"', 0.25: '1/4"' }[scale] || `${scale}"`;
     return `${inches} = 1'-0"`;
   };
   const feetText = ft => window.DraftFormatters.formatArchitecturalInches(ft * 12);

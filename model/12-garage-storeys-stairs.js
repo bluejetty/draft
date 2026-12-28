@@ -1836,7 +1836,7 @@
     // SIZE with it: a fresh piece takes them from the piece it replaces --
     // the same ends first, else (a wall moved and the string with it) the
     // nearest piece of the same layer, direction and length within 3 ft.
-    const withText = removed.filter(d => d.textAt || d.textSize || d.text || d.round);
+    const withText = removed.filter(d => d.textAt || d.textSize || d.tickSize || d.lineLen || d.text || d.round);
     const claimed = new Set();
     const keepText = (dimension, wordsOnly = false) => {
       if (!withText.length) return;
@@ -1860,7 +1860,7 @@
       if (from.round) dimension.round = from.round;
       if (wordsOnly) return;
       if (from.textAt) dimension.textAt = { ...from.textAt };
-      if (from.textSize) dimension.textSize = from.textSize;
+      ['textSize', 'tickSize', 'lineLen'].forEach(key => { if (from[key]) dimension[key] = from[key]; });
     };
     allSegments.forEach(segment => {
       // THE srcIds ARE DROPPED, AND THAT IS A REAL LOSS RATHER THAN A TIDY-UP.

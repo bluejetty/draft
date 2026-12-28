@@ -3989,7 +3989,11 @@ if (!window.DraftCutView) {
     const R2 = typeof window !== 'undefined' ? window.DraftRender2D : null;
     const arch = Boolean(env && env.dimStyle === 'archicad' && R2 && R2.archicadDim2D);
     const AD = arch ? R2.archicadDim2D() : null;
-    const ext = (f, d) => {
+    // Its own TICKS size and pointing lines' LENGTH, as a plan dimension's.
+    const part = key => (R2 && R2.dimensionPart2D ? R2.dimensionPart2D(m, key) : 1);
+    const tickK = part('tickSize'), lineK = part('lineLen');
+    const ext = (foot, d) => {
+      const f = lineK === 1 ? foot : { x: d.x + (foot.x - d.x) * lineK, y: d.y + (foot.y - d.y) * lineK };
       const l = Math.hypot(d.x - f.x, d.y - f.y);
       if (l <= gap) return;
       const ux = (d.x - f.x) / l, uy = (d.y - f.y) / l;
@@ -4006,7 +4010,7 @@ if (!window.DraftCutView) {
     ctx.globalAlpha = baseAlpha;
     const ang = Math.atan2(db.y - da.y, db.x - da.x);
     const arrow = (p, a) => {
-      const size = 5 * TEXT_SCALE;
+      const size = 5 * TEXT_SCALE * tickK;
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
       ctx.lineTo(p.x + size * Math.cos(a + 2.65), p.y + size * Math.sin(a + 2.65));
@@ -4015,9 +4019,9 @@ if (!window.DraftCutView) {
     };
     ctx.setLineDash([]);
     if (arch) {
-      ctx.lineWidth = AD.tickWidth * TEXT_SCALE;
-      R2.drawDimTick2D(ctx, da, ang, AD.tickHalf * TEXT_SCALE);
-      R2.drawDimTick2D(ctx, db, ang, AD.tickHalf * TEXT_SCALE);
+      ctx.lineWidth = AD.tickWidth * TEXT_SCALE * tickK;
+      R2.drawDimTick2D(ctx, da, ang, AD.tickHalf * TEXT_SCALE * tickK);
+      R2.drawDimTick2D(ctx, db, ang, AD.tickHalf * TEXT_SCALE * tickK);
       ctx.lineWidth = lineW;
     } else {
       arrow(da, ang + Math.PI);

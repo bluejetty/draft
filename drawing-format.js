@@ -320,6 +320,16 @@ if (!window.DraftDrawingFormat) {
     'A-DIMS-OVR', 'A-DIMS-EXT', 'A-DIMS-INT', 'A-DIMS-FENS', 'A-DIMS-COLS', 'A-DIMS-HAND',
   ]);
 
+  // A DIMENSION'S OWN TICKS SIZE AND POINTING LINES' LENGTH (jb, 27 Dec
+  // 2026), a plan's or a view's: a quarter to four times, kept when not 1.
+  const dimensionParts = dimension => {
+    const out = {};
+    ['tickSize', 'lineLen'].forEach(key => {
+      const n = Number(dimension?.[key]);
+      if (Number.isFinite(n) && n >= 0.25 && n <= 4 && n !== 1) out[key] = n;
+    });
+    return out;
+  };
   const dimensions = (rawDimensions, levelIds, env = {}) => {
     const seen = new Set();
     const raw = Array.isArray(rawDimensions) ? rawDimensions : [];
@@ -423,6 +433,7 @@ if (!window.DraftDrawingFormat) {
         ...(endRef ? { endRef } : {}),
         ...(textAt ? { textAt } : {}),
         ...(textSize ? { textSize } : {}),
+        ...dimensionParts(dimension),
         ...(words ? { text: words } : {}),
         // A FLOOR LAYOUT'S OWN BEAM ROW (jb, 15 Dec 2026): the string it lays
         // for the beam holding it up, filed on its own sheet.
@@ -2700,7 +2711,7 @@ if (!window.DraftDrawingFormat) {
         const ts = Number(m.textSize);
         const textSize = Number.isFinite(ts) && ts >= 0.25 && ts <= 4 && Math.abs(ts - 1) > 1e-6
           ? { textSize: ts } : {};
-        return { id, cut, kind: 'dim', a, b, la, lb, ...textAt, ...textSize,
+        return { id, cut, kind: 'dim', a, b, la, lb, ...textAt, ...textSize, ...dimensionParts(m),
           ...(m.textFlip === true ? { textFlip: true } : {}), ...(words ? { text: words } : {}) };
       }
       return null;
@@ -3393,7 +3404,7 @@ if (!window.DraftDrawingFormat) {
   // A CATEGORY the drafter made with + CATEGORY is kept as he typed it
   // (upper case), so the three are a starting list, not a fence.
   const DETAIL_CATEGORIES = Object.freeze(['FOUNDATION', 'FRAMING', 'SITE']);
-  const DETAIL_SCALES = Object.freeze([3, 1.5, 1, 0.75, 0.5]);
+  const DETAIL_SCALES = Object.freeze([3, 1.5, 1, 0.75, 0.5, 0.375, 0.25]);
   const DETAIL_FRAME_MIN_FT = 0.5;
   const DETAIL_FRAME_MAX_FT = 40;
   const DETAIL_DEFAULTS = Object.freeze({

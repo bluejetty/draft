@@ -5223,8 +5223,11 @@ if (!window.DraftRender2D) {
     const color = options.preview ? env.colors.preview : options.selected ? env.colors.selected : env.colors.stroke;
     // ARCHICAD draws in the sheet's black (`colors.ink`), its lines grey.
     const ink = arch && !options.preview && !options.selected && env.colors.ink ? env.colors.ink : color;
+    // Its own TICKS size, and its pointing lines' LENGTH: each line keeps the
+    // end on the dimension line, and the end toward the work moves.
+    const tickK = dimensionPart2D(dimension, 'tickSize'), lineK = dimensionPart2D(dimension, 'lineLen');
     const arrow = (point, angle) => {
-      const size = 5 * k;
+      const size = 5 * k * tickK;
       ctx.beginPath();
       ctx.moveTo(point.x, point.y);
       ctx.lineTo(point.x + size * Math.cos(angle + 2.65), point.y + size * Math.sin(angle + 2.65));
@@ -5233,18 +5236,12 @@ if (!window.DraftRender2D) {
       ctx.fill();
     };
     ctx.save();
-    if (options.selected) {
-      ctx.strokeStyle = env.colors.selectedHalo;
-      ctx.lineWidth = 7 * k;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(da.x, da.y); ctx.lineTo(db.x, db.y);
-      ctx.stroke();
-      ctx.lineCap = 'butt';
-    }
+    // A PICKED DIMENSION IS THE SAME LINES IN BLUE (jb, 27 Dec 2026: "when it
+    // is selected it doens't make that thick blue line, make it maybe a blue
+    // line, but don't change thickness"): no halo, no weight of its own.
     ctx.strokeStyle = ink;
     ctx.fillStyle = ink;
-    ctx.lineWidth = (options.selected ? 2 : arch ? ARCHICAD_DIM.lineWidth : 1) * k;
+    ctx.lineWidth = (arch ? ARCHICAD_DIM.lineWidth : 1) * k;
     const baseAlpha = ctx.globalAlpha;
     if (arch && !options.selected) ctx.globalAlpha = baseAlpha * ARCHICAD_DIM.lineAlpha;
     // THE EXTENSION LINES STAND OFF WHAT THEY MEASURE (Movie, 17-18 Oct:
@@ -5258,7 +5255,8 @@ if (!window.DraftRender2D) {
       if (len <= gap) return null;
       return { x: from.x + (to.x - from.x) / len * gap, y: from.y + (to.y - from.y) / len * gap };
     };
-    const ea = startOff(a, da), eb = startOff(b, db);
+    const footOf = (foot, d) => (lineK === 1 ? foot : { x: d.x + (foot.x - d.x) * lineK, y: d.y + (foot.y - d.y) * lineK });
+    const ea = startOff(footOf(a, da), da), eb = startOff(footOf(b, db), db);
     // ARCHICAD's extension lines run a little past the dimension line.
     const pastOf = (e, d) => {
       if (!arch || !e) return d;
@@ -5276,10 +5274,10 @@ if (!window.DraftRender2D) {
     ctx.globalAlpha = baseAlpha;
     const angle = Math.atan2(db.y - da.y, db.x - da.x);
     if (arch) {
-      ctx.lineWidth = (options.selected ? 2.4 : ARCHICAD_DIM.tickWidth) * k;
-      drawDimTick2D(ctx, da, angle, ARCHICAD_DIM.tickHalf * k);
-      drawDimTick2D(ctx, db, angle, ARCHICAD_DIM.tickHalf * k);
-      ctx.lineWidth = (options.selected ? 2 : ARCHICAD_DIM.lineWidth) * k;
+      ctx.lineWidth = ARCHICAD_DIM.tickWidth * k * tickK;
+      drawDimTick2D(ctx, da, angle, ARCHICAD_DIM.tickHalf * k * tickK);
+      drawDimTick2D(ctx, db, angle, ARCHICAD_DIM.tickHalf * k * tickK);
+      ctx.lineWidth = ARCHICAD_DIM.lineWidth * k;
     } else {
       arrow(da, angle);
       arrow(db, angle + Math.PI);
@@ -5293,7 +5291,7 @@ if (!window.DraftRender2D) {
     if (env && env.divideTicks === true) {
       const marks = dimensionDividePoints2D(dimension);
       if (marks.length) {
-        const tick = 4 * k, ring = 2.5 * k;
+        const tick = 4 * k * tickK, ring = 2.5 * k * tickK;
         ctx.lineWidth = 1 * k;
         marks.forEach(m => {
           const s = toS(m);
@@ -5306,7 +5304,7 @@ if (!window.DraftRender2D) {
           ctx.arc(s.x, s.y, ring, 0, Math.PI * 2);
           ctx.stroke();
         });
-        ctx.lineWidth = (options.selected ? 2 : arch ? ARCHICAD_DIM.lineWidth : 1) * k;
+        ctx.lineWidth = (arch ? ARCHICAD_DIM.lineWidth : 1) * k;
       }
     }
     // Aligned text: the label runs along the dimension line, normalized so it
@@ -5538,6 +5536,14 @@ if (!window.DraftRender2D) {
   // ITS OWN TEXT SIZE, 1 when it has none. Kept to a quarter .. four times.
   function dimensionTextSize2D(dimension) {
     const n = Number(dimension && dimension.textSize);
+    return Number.isFinite(n) && n >= 0.25 && n <= 4 ? n : 1;
+  }
+  // ITS TICKS' SIZE AND ITS POINTING LINES' LENGTH (jb, 27 Dec 2026: "change
+  // the little 'tick' marks and the length of the lines ... like how i can
+  // change the text from 75% to 50%"): `tickSize` and `lineLen`, on a plan
+  // dimension and a view's alike, 1 when absent.
+  function dimensionPart2D(dimension, key) {
+    const n = Number(dimension && dimension[key]);
     return Number.isFinite(n) && n >= 0.25 && n <= 4 ? n : 1;
   }
   // THE TWO PLAN DIRECTIONS textAt is measured in, and what one foot of each
@@ -6933,6 +6939,7 @@ if (!window.DraftRender2D) {
     dimensionDividePoints2D,
     dimensionTextAt2D,
     dimensionTextSize2D,
+    dimensionPart2D,
     dimensionTextFrame2D,
     drawOutlines2D,
     strokeSegPath2D,

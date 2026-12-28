@@ -177,3 +177,47 @@ test('refused, nothing moves: the window\'s own width, window to window, and int
   const d = await saved(page);
   expect(d.fenestrations.map(o => [o.offset, o.width]), 'both windows as they were').toEqual([[5.5, 3], [13.5, 3]]);
 });
+
+// jb, 27 Dec 2026: "can o change the dimension text - like i typed 2'-0" TYP
+// over in the side".
+test('SET TO takes words after the length: the same length only adds them, another one moves it too', async ({ page }) => {
+  const { at } = await open(page, drawing({
+    walls: [W('w', [-10, 0], [10, 0])],
+    fenestrations: [WIN('win-1', 9)],
+    dimensions: [D(41, [-10, 3], [-4, 3])],
+  }));
+  await page.locator('#objprop-tab').click();
+  await pick(page, at, -7, 3);
+  await setTo(page, `6'-0" TYP`);
+  let d = await saved(page);
+  expect(d.dimensions[0].text).toBe('<> TYP');
+  expect(d.fenestrations[0].offset, 'the window stands still').toBeCloseTo(9, 6);
+  await setTo(page, `5'-6 1/2" TYP. EA. SIDE`);
+  d = await saved(page);
+  expect(d.dimensions[0].text, 'the figure still follows the length').toBe('<> TYP. EA. SIDE');
+  expect(d.fenestrations[0].offset).toBeCloseTo(9 - 5.5 / 12, 3);
+  // WORDS ALONE are not a length: refused, nothing changed.
+  await setTo(page, 'VARIES');
+  expect((await saved(page)).dimensions[0].text).toBe('<> TYP. EA. SIDE');
+});
+
+// jb, 27 Dec 2026: "make it so when it is selected it doens't make that thick
+// blue line, make it maybe a blue line, but don't change thickness".
+test('a picked dimension is the same lines in blue, no heavier', async ({ page }) => {
+  await open(page, drawing({ dimensions: [D(41, [-10, 3], [-4, 3])] }));
+  for (const dimStyle of ['archicad', undefined]) {
+    const [plain, picked] = await page.evaluate(style => [false, true].map(selected => {
+      const env = { ...dimensionEnv(), ...(style ? { dimStyle: style } : { dimStyle: 'standard' }), textPlates: [] };
+      const widths = [], inks = new Set();
+      const was = ctx.stroke;
+      ctx.stroke = function (...a) { widths.push(this.lineWidth); inks.add(this.strokeStyle); return was.apply(this, a); };
+      window.DraftRender2D.drawDimension2D(ctx, toS, drawing.dimensions[0], { selected }, env);
+      delete ctx.stroke;
+      return { widths, inks: [...inks], blue: env.colors.selected };
+    }), dimStyle);
+    expect(plain.widths.length).toBeGreaterThan(1);
+    expect(picked.widths, 'stroke for stroke the same weight').toEqual(plain.widths);
+    expect(picked.inks).toEqual([picked.blue]);
+    expect(plain.inks).not.toEqual(picked.inks);
+  }
+});
