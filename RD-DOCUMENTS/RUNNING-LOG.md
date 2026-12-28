@@ -201,6 +201,16 @@ Guard:  tests/typed-drag.spec.js, an end node with windows on its wall.
 ```
 
 ```
+2026-12-27  THE SAME SPEND SENT TWICE AT ONCE COULD BE TAKEN TWICE (FOUND BY A TEST)
+Seen:   accounts-worker-harness failed about one run in fifteen: 130 paid bones
+        left, not 135.
+Cause:  the Worker looked for the spend's ref, then read the purse; the same
+        spend landing between the two was not seen.
+Fix:    the purse only changes if that ref is still not in the ledger.
+Guard:  proto/accounts-worker-harness.js, the in-between case made every run.
+```
+
+```
 2026-12-24  MOVE COULD NOT LEAVE A COPY BEHIND
 Seen:   "in archicad if i press C (copy i can MOVE and item and leave one
         behind in the original position". Here it was COPY, PASTE, MOVE, and a
