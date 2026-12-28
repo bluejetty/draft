@@ -35,12 +35,12 @@ const MUTANTS = [
     name: 'no inch join',
     find: "          const joined = inchJoin(grabbed.vtx, landed, (md.segs ||= dragMagnet(grabbed.vtx).segs));\n",
     with: "          const joined = null;\n",
-    test: 'dropped within an inch of a face it crosses' },
+    test: 'dropped within an inch of a face it crosses, SNAP lit' },
   { file: 'model/07-walls-magnet.js',
     name: 'the inch is two',
     find: "  const INCH_JOIN_FT = 1 / 12;\n",
     with: "  const INCH_JOIN_FT = 2 / 12;\n",
-    test: 'dropped within an inch of a face it crosses' },
+    test: 'dropped within an inch of a face it crosses, SNAP lit' },
 ];
 
 const run = name => {
