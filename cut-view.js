@@ -4728,6 +4728,7 @@ if (!window.DraftCutView) {
     };
     const sectionTileSays = [];
     const sectionStepPonies = [];
+    const sectionLadders = [];
     // Each house foundation wall the cut crosses, standing on its footing:
     // where the RIGID INSULATION on its outside goes (paintRigidAtFoundation).
     const rigidSites = [];
@@ -4747,6 +4748,10 @@ if (!window.DraftCutView) {
       const plateTop = c.garage ? garageBearing(env, fdn, c.garage) : fdn.wallTop;
       const plateFt = buck == null ? plateTop - top : 0;
       const sill = plateFt > SAME_POINT_FT && plateFt < 0.5;
+      // A PT LADDER IS CAST IN: the pour comes up between its two members to
+      // the top of them (jb, 28 Dec 2026, on S2: "there is a little blank
+      // spot that should fill in with concrete"). A sill plate sits on it.
+      const pourTop = sill && foundationHoldDownFt(env, c.wall, c.garage) > plateFt ? plateTop : top;
       const base = fdn.wallBottom + c.wall.baseHeight;
       if (!c.garage && bearsOnFooting(c.wall)) rigidSites.push({ c, base, top });
       ctx.fillStyle = weight(C.concrete, 0.5);
@@ -4773,7 +4778,7 @@ if (!window.DraftCutView) {
         const lineTop = sill ? plateTop : top;
         ctx.fillRect(x, Y(lineTop), cx - x, (lineTop - slabTop) * pxPerFt);
         ctx.fillRect(cx + cwid, Y(lineTop), x + wid - cx - cwid, (lineTop - slabTop) * pxPerFt);
-        ctx.fillRect(cx, Y(top), cwid, (top - slabTop) * pxPerFt);
+        ctx.fillRect(cx, Y(pourTop), cwid, (pourTop - slabTop) * pxPerFt);
         // The lining's slices only; the pour's are laid below in one go.
         ctx.save();
         ctx.beginPath();
@@ -4787,8 +4792,8 @@ if (!window.DraftCutView) {
         ctx.save();
         // The pour's hatch is laid top to footing in one go, so no seam
         // shows in it at the slab (jb, 22 Nov 2026).
-        ctx.beginPath(); ctx.rect(cx, Y(top), cwid, (top - base) * pxPerFt); ctx.clip();
-        sectionSlices(ctx, X, Y, pxPerFt, c, top, base, C);
+        ctx.beginPath(); ctx.rect(cx, Y(pourTop), cwid, (pourTop - base) * pxPerFt); ctx.clip();
+        sectionSlices(ctx, X, Y, pxPerFt, c, pourTop, base, C);
         ctx.restore();
         // ── ONE POUR, NO LINE ACROSS IT AT THE SLAB ─────────────────────
         //
@@ -4809,11 +4814,11 @@ if (!window.DraftCutView) {
         const wLo = c.u - c.width / 2, wHi = c.u + c.width / 2;
         box(wLo, span.lo, lineTop, slabTop);
         box(span.hi, wHi, lineTop, slabTop);
-        box(span.lo, span.hi, top, base);
+        box(span.lo, span.hi, pourTop, base);
       } else {
-        ctx.fillRect(x, Y(top), wid, (top - base) * pxPerFt);
-        sectionSlices(ctx, X, Y, pxPerFt, c, top, base, C);
-        ctx.strokeRect(x, Y(top), wid, (top - base) * pxPerFt);
+        ctx.fillRect(x, Y(pourTop), wid, (pourTop - base) * pxPerFt);
+        sectionSlices(ctx, X, Y, pxPerFt, c, pourTop, base, C);
+        ctx.strokeRect(x, Y(pourTop), wid, (pourTop - base) * pxPerFt);
       }
       // ── THE SILL PLATE ON THE CONCRETE (jb, 26 Nov 2026) ─────────────
       //
@@ -4845,6 +4850,9 @@ if (!window.DraftCutView) {
           ctx.beginPath();
           ctx.moveTo(pLo, Y(plateTop)); ctx.lineTo(pLo + pWid, Y(plateTop));
           ctx.stroke();
+          // The band between the members, over the old top of concrete.
+          sectionLadders.push({ id: c.wall.id, px: [X(span.lo + memberFt), Y(plateTop),
+            (span.hi - span.lo - 2 * memberFt) * pxPerFt, plateFt * pxPerFt] });
         } else {
           ctx.fillRect(pLo, Y(plateTop), pWid, plateFt * pxPerFt);
           ctx.strokeRect(pLo, Y(plateTop), pWid, plateFt * pxPerFt);
@@ -4944,6 +4952,7 @@ if (!window.DraftCutView) {
       }
     });
     if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-step-ponies', JSON.stringify(sectionStepPonies));
+    if (ctx.canvas && ctx.canvas.setAttribute) ctx.canvas.setAttribute('data-section-ladders', JSON.stringify(sectionLadders));
     // ── A WINDOW IN THE CONCRETE (jb, 2 Dec 2026) ─────────────────────────
     //
     // The section cut every foundation wall solid, window or no. Where the
