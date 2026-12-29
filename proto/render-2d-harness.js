@@ -1663,8 +1663,8 @@ suite('drawDetailTitle2D', 'a library detail\'s title, in paper inches', R => {
     number: 3, sheet: 7, name: 'EAVE', card: { kind: 'typ' }, scaleText: 'SCALE: X' });
   expect('inked in the ink given', sets(ctx, 'strokeStyle').includes('#112233'), true);
   expect('a TYP. detail is named as typed, no (TYP.) added', calls(ctx, 'fillText').some(c => c[0] === 'EAVE'), true);
-  expect('the bubble hangs left of the frame, the line ends at its right', [box.x0, box.x1].join(), '-48,500');
-  expect('the bubble\'s right edge is on the frame\'s left side', calls(ctx, 'arc').map(c => c[0] + c[2]).join(), '0');
+  expect('the box starts at the frame and ends at its right', [box.x0, box.x1].join(), '0,500');
+  expect('the bubble\'s left edge is on the frame\'s left side', calls(ctx, 'arc').map(c => c[0] - c[2]).join(), '0');
   expect('a bubble 0.48" across, 0.12" under the frame', [box.y0, box.y1].map(Math.round).join(), '112,160');
 });
 
