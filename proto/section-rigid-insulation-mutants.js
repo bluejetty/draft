@@ -10,6 +10,21 @@ const ROOT = require('path').resolve(__dirname, '..');
 
 const SPEC = 'tests/section-rigid-insulation.spec.js';
 const MUTANTS = [
+  { name: 'the dotted line prints on the BASEMENT plan',
+    file: 'layout-plan.js',
+    find: `rigidGap: view === 'foundation' && !shell && !foundationGhost &&`,
+    with: `rigidGap: view === 'foundation' && !shell &&`,
+    test: 'the FOUNDATION sheet prints both dotted lines' },
+  { name: 'the dotted line is heavy again',
+    file: 'footing-outline.js',
+    find: `const RIGID_GAP_WIDTH = 0.3;`,
+    with: `const RIGID_GAP_WIDTH = 1.2;`,
+    test: 'the FOUNDATION sheet prints both dotted lines' },
+  { name: 'the open OBJ / PROP box forgets the held foam',
+    file: 'model/15-panels.js',
+    find: `if (rigid && rigid.held() && rigid.here()) {`,
+    with: `if (false) {`,
+    test: 'the open OBJ' },
   { file: 'footing-outline.js',
     name: "the plan leaves the strip without its dotted line",
     find: "const g = s > 0 ? s : r ? Number(r.gapFt) : 0;",

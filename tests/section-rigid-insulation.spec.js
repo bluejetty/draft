@@ -324,18 +324,19 @@ test('how far out the footing line goes, and a garage has none', async ({ page }
 
 // THE PRINTED SHEET: how many dotted pieces (setLineDash 1.5, 3) it draws.
 test('the FOUNDATION sheet prints both dotted lines', async ({ page }) => {
-  const saved = HOUSE({ layout: { auto: true }, rigidInsulation: [
+  const saved = HOUSE({ layout: { auto: true }, walls: [...HOUSE().walls, wall(301, 1, 'plan', 15, 1, 15, 19)], rigidInsulation: [
     { id: 'a', kind: 'underslab', layers: 2, layerIn: 1.5, gapFt: 0, stripFt: 4 },
     { id: 'b', kind: 'footing', layers: 2, layerIn: 2, reachFt: 4, slopeInPerFt: 0.5 }] });
   await page.addInitScript(() => {
     const proto = CanvasRenderingContext2D.prototype, dash = proto.setLineDash, move = proto.moveTo;
     let dotted = false;
     window.dottedPieces = 0;
+    window.dottedWidth = 0;
     proto.setLineDash = function (d) { dotted = d.length === 2 && d[0] === 1.5 && d[1] === 3; return dash.call(this, d); };
-    proto.moveTo = function (...a) { if (dotted) window.dottedPieces += 1; return move.apply(this, a); };
+    proto.moveTo = function (...a) { if (dotted) { window.dottedPieces += 1; window.dottedWidth = this.lineWidth; } return move.apply(this, a); };
   });
   const ready = () => page.waitForFunction(() => document.body.dataset.layoutReady === '1');
-  const drawnOn = async rigid => {
+  const drawnOn = async (rigid, name = 'FOUNDATION') => {
     await page.goto('/LAYOUT.html');
     await ready();
     await page.evaluate(async d => {
@@ -345,7 +346,7 @@ test('the FOUNDATION sheet prints both dotted lines', async ({ page }) => {
     await ready();
     const sheets = page.locator('[data-layout-sheet]');
     await expect.poll(() => sheets.count()).toBeGreaterThan(1);
-    const at = await sheets.evaluateAll(els => els.findIndex(e => /FOUNDATION/i.test(e.textContent || e.title || '')));
+    const at = await sheets.evaluateAll((els, word) => els.findIndex(e => (e.textContent || e.title || '').toUpperCase().includes(word)), name);
     expect(at).toBeGreaterThanOrEqual(0);
     await page.evaluate(() => { window.dottedPieces = 0; });
     await sheets.nth(at).click();
@@ -356,4 +357,36 @@ test('the FOUNDATION sheet prints both dotted lines', async ({ page }) => {
   const inside = await drawnOn(saved.rigidInsulation.slice(0, 1));
   expect(inside).toBeGreaterThan(0);
   expect(await drawnOn(saved.rigidInsulation)).toBe(inside * 2);
+  // As thin as the sheet goes, so words over it still read (jb, 28 Dec 2026).
+  expect(await page.evaluate(() => window.dottedWidth)).toBeCloseTo(0.3, 5);
+  // The BASEMENT plan, over the same concrete, has none.
+  expect(await drawnOn(saved.rigidInsulation, 'BASEMENT')).toBe(0);
+});
+
+// THE OBJ / PROP BOX, top right (jb, 28 Dec 2026): the strip said "held for
+// OBJ / PROP" and the open box said PICK ANYTHING.
+test('the open OBJ / PROP box shows the held foam, sets WHERE, and empties when it is let go', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await open(page, '/MODEL.html?left=1&lpane=build&level=3&view=cut:1');
+  const title = page.locator('[data-objprop-title]');
+  const box = page.locator('[data-objprop-props]');
+  await page.locator('#objprop-tab').click();
+  await expect(title).toHaveText('PICK ANYTHING TO SEE ITS PROPERTIES');
+  await page.locator('[data-rigid-key]').hover();
+  await page.locator('[data-rigid-pop-choice="underslab"]').click();
+  await expect(title).toHaveText('RIGID INSULATION');
+  await box.locator('[data-rigid-where="strip"]').click();
+  expect(await page.evaluate(() => drawing.rigidInsulation[0].stripFt)).toBe(4);
+  await expect(title).toHaveText('RIGID INSULATION');
+  await page.keyboard.press('Escape');
+  await expect(title).toHaveText('PICK ANYTHING TO SEE ITS PROPERTIES');
+  await expect(box.locator('[data-rigid-props]')).toHaveCount(0);
+  // And on the FOUNDATION plan.
+  await page.evaluate(() => { params.set('view', 'foundation'); params.set('level', '1'); paint(); });
+  await page.locator('[data-rigid-key]').hover();
+  await page.locator('[data-rigid-pop-choice="underslab"]').click();
+  await expect(title).toHaveText('RIGID INSULATION');
+  await expect(box.locator('[data-rigid-where]')).toHaveCount(3);
+  expect(errors).toEqual([]);
 });

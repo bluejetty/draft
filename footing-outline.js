@@ -453,14 +453,17 @@ if (!window.DraftFootingOutline) {
     return r.reachFt != null && Number.isFinite(n) ? Math.min(12, Math.max(0.5, n)) : 4;
   };
   // DOTTED, finer than the footing's dashes, so the two never read as one.
+  // THE THINNEST LINE ON THE SHEET (jb, 28 Dec 2026: "make that dotted line the
+  // thinnest possible so in case text does cover it it won't matter as much");
+  // MODEL asks for a touch more, so a screen's own pixels still show it.
   const RIGID_GAP_DASH = [1.5, 3];
-  const drawRigidGap2D = (ctx, toS, segs, { ink = '#1d1f20', alpha = 1 } = {}) => {
+  const RIGID_GAP_WIDTH = 0.3;
+  const drawRigidGap2D = (ctx, toS, segs, { ink = '#1d1f20', alpha = 1, width = RIGID_GAP_WIDTH } = {}) => {
     const list = Array.isArray(segs) ? segs : [];
     if (!list.length) return;
     ctx.save();
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.2;
-    ctx.lineCap = 'round';
+    ctx.lineWidth = width;
     ctx.globalAlpha *= alpha;
     ctx.setLineDash(RIGID_GAP_DASH);
     ctx.beginPath();

@@ -2058,8 +2058,9 @@ if (!window.DraftLayoutPlan) {
           walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies,
         }) : [],
       // THE UNDER-SLAB RIGID INSULATION'S GAP (jb, 22 Dec 2026), dotted, as
-      // MODEL's FOUNDATION shows it; and the footing's, outside.
-      rigidGap: view === 'foundation' && !shell && window.DraftFootingOutline?.rigidGapLines
+      // MODEL's FOUNDATION shows it; and the footing's, outside. Not in the
+      // concrete lent to the BASEMENT plan.
+      rigidGap: view === 'foundation' && !shell && !foundationGhost && window.DraftFootingOutline?.rigidGapLines
         ? [...window.DraftFootingOutline.rigidGapLines({ walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies },
           window.DraftFootingOutline.rigidGapFt(saved)),
         ...window.DraftFootingOutline.rigidWingLines({ walls: of('walls'), levelId, levelAssemblies: saved?.levelAssemblies },
